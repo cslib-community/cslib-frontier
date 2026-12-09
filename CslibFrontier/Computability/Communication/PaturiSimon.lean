@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.UnboundedError
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # The Paturi–Simon theorem
@@ -205,19 +206,13 @@ private theorem exists_int_weights [Finite X] [Finite Y] {r : ℕ} (U : Matrix X
   have := Fintype.ofFinite Y
   set T : ℤ := ∑ x, ∑ i, |U x i| with hT
   set Q : ℤ := ∑ i, ∑ y, |V i y| with hQ
-  have hT0 : 0 ≤ T := sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _
-  have hUT : ∀ x i, |U x i| ≤ T := fun x i =>
-    (single_le_sum (f := fun i => |U x i|) (fun _ _ => abs_nonneg _) (mem_univ i)).trans
-      (single_le_sum (f := fun x => ∑ i, |U x i|)
-        (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ x))
-  have hVQ : ∀ i y, |V i y| ≤ Q := fun i y =>
-    (single_le_sum (f := fun y => |V i y|) (fun _ _ => abs_nonneg _) (mem_univ y)).trans
-      (single_le_sum (f := fun i => ∑ y, |V i y|)
-        (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ i))
+  have hT0 : 0 ≤ T := by sum_bound [T]
+  have hUT : ∀ x i, |U x i| ≤ T := fun x i => by sum_bound [T]
+  have hVQ : ∀ i y, |V i y| ≤ Q := fun i y => by sum_bound [Q]
   have hSQ : ∀ y, |∑ i, V i y| ≤ Q := fun y =>
     (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun i _ =>
       single_le_sum (f := fun y => |V i y|) (fun _ _ => abs_nonneg _) (mem_univ y))
-  have hQ0 : 0 ≤ Q := sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _
+  have hQ0 : 0 ≤ Q := by sum_bound [Q]
   obtain ⟨α, hα⟩ := exists_le_two_pow (2 * r * T)
   obtain ⟨L, hL⟩ := exists_le_two_pow (T * Q + 2 ^ α * Q)
   let S : Y → ℤ := fun y => ∑ i, V i y
@@ -228,9 +223,8 @@ private theorem exists_int_weights [Finite X] [Finite Y] {r : ℕ} (U : Matrix X
   · intro x j
     cases j with
     | none =>
-      have : ∑ i, (U x i + T) ≤ ∑ _i : Fin r, 2 * T := sum_le_sum fun i _ => by
-        linarith [(abs_le.mp (hUT x i)).2]
-      simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at this
+      have : ∑ i, (U x i + T) ≤ (r : ℤ) * (2 * T) := by
+        sum_bound [fun i => show U x i + T ≤ 2 * T by linarith [(abs_le.mp (hUT x i)).2]]
       simp only [Option.elim]
       linarith
     | some i =>

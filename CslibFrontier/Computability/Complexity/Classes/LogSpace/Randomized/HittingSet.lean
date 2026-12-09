@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Foundations.Probability.CoordinateExpectation
 import CslibFrontier.Probability.MedianOfMeans
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -955,33 +956,16 @@ theorem matrixRowL1Norm_le_card_mul_matrixMaxNorm {ι : Type*} [Fintype ι] [Non
   unfold matrixRowL1Norm
   rw [Finset.sup'_le_iff]
   intro u _
-  calc ∑ v : ι, |M u v|
-      ≤ ∑ _v : ι, matrixMaxNorm M := Finset.sum_le_sum fun v _ => abs_apply_le_matrixMaxNorm M u v
-    _ = Fintype.card ι * matrixMaxNorm M := by
-        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  sum_bound [abs_apply_le_matrixMaxNorm]
 
 /-- Submultiplicativity of the row-`ℓ¹` norm. -/
 theorem matrixRowL1Norm_mul_le {ι : Type*} [Fintype ι] [Nonempty ι]
     (A B : Matrix ι ι ℝ) :
     matrixRowL1Norm (A * B) ≤ matrixRowL1Norm A * matrixRowL1Norm B := by
-  unfold matrixRowL1Norm
+  conv_lhs => unfold matrixRowL1Norm
   rw [Finset.sup'_le_iff]
   intro u _
-  calc ∑ v : ι, |(A * B) u v|
-      ≤ ∑ v : ι, ∑ z : ι, |A u z| * |B z v| := by
-        refine Finset.sum_le_sum fun v _ => ?_
-        rw [Matrix.mul_apply]
-        refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun z _ => ?_)
-        rw [abs_mul]
-    _ = ∑ z : ι, |A u z| * ∑ v : ι, |B z v| := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun z _ => (Finset.mul_sum _ _ _).symm
-    _ ≤ ∑ z : ι, |A u z| * matrixRowL1Norm B := by
-        refine Finset.sum_le_sum fun z _ =>
-          mul_le_mul_of_nonneg_left (row_sum_abs_le_matrixRowL1Norm B z) (abs_nonneg _)
-    _ = (∑ z : ι, |A u z|) * matrixRowL1Norm B := (Finset.sum_mul _ _ _).symm
-    _ ≤ matrixRowL1Norm A * matrixRowL1Norm B :=
-        mul_le_mul_of_nonneg_right (row_sum_abs_le_matrixRowL1Norm A u) (matrixRowL1Norm_nonneg B)
+  sum_bound [Matrix.mul_apply, row_sum_abs_le_matrixRowL1Norm, matrixRowL1Norm_nonneg]
 
 theorem matrixRowL1Norm_pow_le {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι]
     (E : Matrix ι ι ℝ) (k : ℕ) :
@@ -1047,36 +1031,14 @@ theorem chengHoza_maxNorm_sandwich (P : ReadOnceProgram L S Bool)
     have hfac : 1 - P.layeredLaplacian * A = P.layeredLaplacian * (P.walkProbMatrix - A) := by
       rw [mul_sub, P.layeredLaplacian_mul_walkProbMatrix]
     rw [hfac, Matrix.mul_apply]
-    calc |∑ z, P.layeredLaplacian u z * (P.walkProbMatrix - A) z v|
-        ≤ ∑ z, |P.layeredLaplacian u z| * |(P.walkProbMatrix - A) z v| := by
-          refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun z _ => ?_)
-          rw [abs_mul]
-      _ ≤ ∑ z, |P.layeredLaplacian u z| * matrixMaxNorm (P.walkProbMatrix - A) :=
-          Finset.sum_le_sum fun z _ =>
-            mul_le_mul_of_nonneg_left (abs_apply_le_matrixMaxNorm _ z v) (abs_nonneg _)
-      _ = (∑ z, |P.layeredLaplacian u z|) * matrixMaxNorm (P.walkProbMatrix - A) :=
-          (Finset.sum_mul _ _ _).symm
-      _ ≤ 2 * matrixMaxNorm (P.walkProbMatrix - A) :=
-          mul_le_mul_of_nonneg_right (P.row_l1_layeredLaplacian_le u) (matrixMaxNorm_nonneg _)
+    sum_bound [abs_apply_le_matrixMaxNorm, P.row_l1_layeredLaplacian_le u, matrixMaxNorm_nonneg]
   · rw [matrixMaxNorm_le_iff]
     intro u v
     have hfac : P.walkProbMatrix - A = P.walkProbMatrix * (1 - P.layeredLaplacian * A) := by
       rw [mul_sub, mul_one, ← Matrix.mul_assoc, P.walkProbMatrix_mul_layeredLaplacian, one_mul]
     rw [hfac, Matrix.mul_apply]
-    calc |∑ z, P.walkProbMatrix u z * (1 - P.layeredLaplacian * A) z v|
-        ≤ ∑ z, |P.walkProbMatrix u z| * |(1 - P.layeredLaplacian * A) z v| := by
-          refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun z _ => ?_)
-          rw [abs_mul]
-      _ = ∑ z, P.walkProb u z * |(1 - P.layeredLaplacian * A) z v| := by
-          refine Finset.sum_congr rfl fun z _ => ?_
-          rw [walkProbMatrix, abs_of_nonneg (P.walkProb_nonneg u z)]
-      _ ≤ ∑ z, P.walkProb u z * matrixMaxNorm (1 - P.layeredLaplacian * A) :=
-          Finset.sum_le_sum fun z _ =>
-            mul_le_mul_of_nonneg_left (abs_apply_le_matrixMaxNorm _ z v) (P.walkProb_nonneg u z)
-      _ = (∑ z, P.walkProb u z) * matrixMaxNorm (1 - P.layeredLaplacian * A) :=
-          (Finset.sum_mul _ _ _).symm
-      _ ≤ (L + 1) * matrixMaxNorm (1 - P.layeredLaplacian * A) :=
-          mul_le_mul_of_nonneg_right (P.sum_walkProb_le u) (matrixMaxNorm_nonneg _)
+    sum_bound [walkProbMatrix, P.walkProb_nonneg u, abs_apply_le_matrixMaxNorm,
+      P.sum_walkProb_le u, matrixMaxNorm_nonneg]
 
 /-- **Cheng–Hoza accuracy ↔ local-consistency equivalence (row-`ℓ¹` form)** [ChengHoza2020],
 [ChengHoza2022]: for any candidate matrix `A`, with `N = |LayeredVertex L S| = (L + 1) * |S|`,
@@ -1317,30 +1279,15 @@ theorem chebyshev_empiricalWalkMatrix_good_ge (P : ReadOnceProgram L S Bool)
             simp only [matrixMaxNorm_le_iff, Matrix.sub_apply, walkProbMatrix, not_forall,
               not_le] at hx
             obtain ⟨u, v, huv⟩ := hx
-            calc (1 : ℝ)
-                = if γ < |P.walkProb u v - P.empiricalWalkMatrix eV m x u v| then 1 else 0 :=
-                  (ite_eq_left huv).symm
-              _ ≤ ∑ p : LayeredVertex L S × LayeredVertex L S,
-                    if γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|
-                      then 1 else 0 :=
-                  Finset.single_le_sum
-                    (f := fun p : LayeredVertex L S × LayeredVertex L S =>
-                      if γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|
-                        then (1 : ℝ) else 0)
-                    (a := (u, v)) (fun p _ => by split_ifs <;> norm_num) (Finset.mem_univ (u, v))
+            let p₀ : LayeredVertex L S × LayeredVertex L S := (u, v)
+            sum_bound [p₀]
       _ = ∑ p : LayeredVertex L S × LayeredVertex L S,
             𝔼 x : Fin (N * N * m * L) → Bool,
               if γ < |P.walkProb p.1 p.2 - P.empiricalWalkMatrix eV m x p.1 p.2|
                 then (1 : ℝ) else 0 :=
           Finset.expect_sum_comm _ _ _
-      _ ≤ ∑ _p : LayeredVertex L S × LayeredVertex L S, 1 / (4 * m * γ ^ 2) :=
-          Finset.sum_le_sum fun p _ => hbad_pair p.1 p.2
-      _ = (N : ℝ) ^ 2 / (4 * m * γ ^ 2) := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_prod,
-            Fintype.card_fin, nsmul_eq_mul]
-          dsimp only [N]
-          push_cast
-          ring
+      _ ≤ (N : ℝ) ^ 2 / (4 * m * γ ^ 2) := by
+          sum_bound [hbad_pair, N]
   have hgood :
       ((Finset.univ.filter fun x : Fin (N * N * m * L) → Bool =>
           matrixMaxNorm (P.walkProbMatrix - P.empiricalWalkMatrix eV m x) ≤ γ).card : ℝ) /
@@ -1643,8 +1590,7 @@ private theorem prefixState_accuracyVerifier_pair (P : ReadOnceProgram L S Bool)
     ∑ r ∈ Finset.range t, if hr : r < m then
       (if P.reaches u v (sampleWord ⟨r, hr⟩) = true then 1 else 0) else 0
   have hprefCnt_le (t : ℕ) : prefCnt t ≤ t := by
-    calc prefCnt t ≤ ∑ _r ∈ Finset.range t, 1 := Finset.sum_le_sum fun r _ => by split_ifs <;> omega
-      _ = t := by simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
+    sum_bound [prefCnt]
   have hprefCnt_succ (t : ℕ) (ht : t < m) :
       prefCnt (t + 1) = prefCnt t +
         if P.reaches u v (sampleWord ⟨t, ht⟩) = true then 1 else 0 := by

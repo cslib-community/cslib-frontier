@@ -14,6 +14,7 @@ public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Order.Filter.Defs
 public import Mathlib.Topology.Defs.Filter
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import Mathlib.Order.Filter.AtTopBot.Basic
 import Mathlib.Tactic.FieldSimp
@@ -200,11 +201,7 @@ private theorem dual_sum_le_dualObj {lp : LP κ ι} {x : κ → ι → ℝ} {α 
     (hx : lp.IsPrimalFeasible x) (hd : lp.IsDualFeasible α β) :
     ∑ i, ∑ j, (α i + lp.bid i j * β j) * x i j ≤ lp.dualObj α β := by
   rw [dual_sum_split, dualObj]
-  exact add_le_add
-    (Finset.sum_le_sum fun j _ =>
-      mul_le_mul_of_nonneg_right (hx.budget_le j) (hd.beta_nonneg j))
-    (Finset.sum_le_sum fun i _ =>
-      mul_le_mul_of_nonneg_right (hx.demand_le i) (hd.alpha_nonneg i))
+  sum_bound [hx.budget_le, hd.beta_nonneg, hx.demand_le, hd.alpha_nonneg]
 
 /-- **Weak duality** for the AdWords LP relaxation Eq. (28.11)
 ([LahaiePennockSaberiVohra2007], §28.4.1, p. 708). -/
@@ -1396,12 +1393,8 @@ private theorem discretePhi_sum_w_le {k : ℕ} (hk : 0 < k) {s w : Fin (k + 1) �
       ∑ i : Fin (k + 1) with 0 < i.val, discretePhi k i.val * w i
           ≤ (1 / (k : ℝ)) * ∑ i : Fin (k + 1) with 0 < i.val,
               discretePhi k i.val * ∑ j : Fin (k + 1) with i ≤ j, s j := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_le_sum fun i hi => ?_
-            have := mul_le_mul_of_nonneg_left (hw i (mem_filter.mp hi).2)
-              (discretePhi_nonneg hk i.val)
-            linarith [show discretePhi k i.val * ((∑ j with i ≤ j, s j) / k) =
-              1 / (k : ℝ) * (discretePhi k i.val * ∑ j with i ≤ j, s j) by ring]
+            sum_bound [fun i (hi : i ∈ Finset.univ.filter (fun i : Fin (k + 1) => 0 < i.val)) =>
+              hw i (mem_filter.mp hi).2, discretePhi_nonneg hk]
       _ = (1 / (k : ℝ)) * ∑ j : Fin (k + 1),
             (∑ i ∈ Finset.Icc 1 j.val, discretePhi k i) * s j := by
             congr 1

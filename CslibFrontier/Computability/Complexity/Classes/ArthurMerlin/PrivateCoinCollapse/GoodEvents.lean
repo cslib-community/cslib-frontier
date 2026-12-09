@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Protocol
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -331,12 +332,7 @@ theorem dens_filter_not_goodPi_le (spec : InstanceSpec)
   have hsum : ∑ t : Fin spec.P, ((PMF.uniformOfFintype _).toOuterMeasure
       {piCoins | tauMin spec.q spec.P / 2 < |piHatReal spec piCoins t - piReal spec t|}).toReal ≤
       (spec.P : ℝ) * (2 * ((2000 * spec.P : ℕ) : ℝ)⁻¹ ^ 4) := by
-    calc ∑ t : Fin spec.P, ((PMF.uniformOfFintype _).toOuterMeasure
-          {piCoins | tauMin spec.q spec.P / 2 < |piHatReal spec piCoins t - piReal spec t|}).toReal
-        ≤ ∑ _t : Fin spec.P, 2 * ((2000 * spec.P : ℕ) : ℝ)⁻¹ ^ 4 :=
-          Finset.sum_le_sum fun t _ => hterm t
-      _ = (spec.P : ℝ) * (2 * ((2000 * spec.P : ℕ) : ℝ)⁻¹ ^ 4) := by
-          simp [Finset.sum_const, nsmul_eq_mul]
+    sum_bound [hterm]
   have hbound : (spec.P : ℝ) * (2 * ((2000 * spec.P : ℕ) : ℝ)⁻¹ ^ 4) ≤ 1 / 1000 := by
     have hP1 : (1 : ℝ) ≤ spec.P := by exact_mod_cast spec.hP
     have hPpos : (0 : ℝ) < spec.P := by positivity
@@ -540,13 +536,7 @@ theorem dens_filter_not_goodMid_le (spec : InstanceSpec) (piHat : Fin spec.P →
       by_cases h : GoodMid spec piHat j
       · simp only [g, h, not_true_eq_false, ↓reduceIte]; linarith
       · simp only [g, h, not_false_eq_true, ↓reduceIte]; dsimp only [GoodMid] at h; linarith
-    calc ∑ j : Fin (paramR spec.q), g j
-        ≤ ∑ j : Fin (paramR spec.q), 200 * ((spec.q : ℝ) * pMid spec piHat j) :=
-          Finset.sum_le_sum fun j _ => hpt j
-      _ = 200 * (spec.q : ℝ) * ∑ j : Fin (paramR spec.q), pMid spec piHat j := by
-          simp_rw [← Finset.mul_sum]; ring
-      _ ≤ 200 * (spec.q : ℝ) * 1 := by gcongr; exact sum_pMid_le_one spec piHat
-      _ = 200 * (spec.q : ℝ) := by ring
+    sum_bound [hpt, sum_pMid_le_one spec piHat]
   have hdiv : (∑ j : Fin (paramR spec.q), g j) / (paramR spec.q : ℝ) ≤ 1 / 25 := by
     rw [div_le_iff₀ hRpos]
     calc ∑ j : Fin (paramR spec.q), g j ≤ 200 * (spec.q : ℝ) := hsum_ind
@@ -623,11 +613,10 @@ theorem dens_filter_goodPi_and_goodMid_ge (spec : InstanceSpec)
     Fintype.card_prod, Nat.cast_mul, hprod]
   have hcard1 : (0 : ℝ) < Fintype.card Ω₁ := Nat.cast_pos.mpr Fintype.card_pos
   have hcard2 : (0 : ℝ) < Fintype.card Ω₂ := Nat.cast_pos.mpr Fintype.card_pos
-  have hsum_ge : ∑ _piCoins ∈ G₁, (959 / 1000 : ℝ) * (Fintype.card Ω₂ : ℝ) ≤
+  have hsum_ge : (G₁.card : ℝ) * ((959 / 1000 : ℝ) * (Fintype.card Ω₂ : ℝ)) ≤
       ∑ piCoins ∈ G₁, (#{w : Ω₂ | GoodMid spec (piHatNum spec piCoins)
-        (modIdx (paramR_pos spec.hq) w)} : ℝ) :=
-    Finset.sum_le_sum fun piCoins _ => (le_div_iff₀ hcard2).1 (hG₂ piCoins)
-  simp only [Finset.sum_const, nsmul_eq_mul] at hsum_ge
+        (modIdx (paramR_pos spec.hq) w)} : ℝ) := by
+    sum_bound [fun (piCoins : Ω₁) => (le_div_iff₀ hcard2).1 (hG₂ piCoins)]
   have hdiv1 : (999 / 1000 : ℝ) * (Fintype.card Ω₁ : ℝ) ≤ G₁.card := (le_div_iff₀ hcard1).1 hG₁
   rw [le_div_iff₀ (mul_pos hcard1 hcard2)]
   nlinarith
@@ -715,14 +704,13 @@ theorem card_heavySet_lt {spec : InstanceSpec} {piCoins} (hpi : GoodPi spec piCo
   let M := max 1 (2 ^ (ellNatOfHat spec piHat j t - paramB spec.q))
   have hsum : #(heavySet spec piHat j t) * M ≤ piPoolCount spec t := by
     rw [piPoolCount_eq_sum_card_spool]
-    calc #(heavySet spec piHat j t) * M
-        = ∑ _ys ∈ heavySet spec piHat j t, M := by rw [Finset.sum_const, smul_eq_mul]
-      _ ≤ ∑ ys ∈ heavySet spec piHat j t, #(spool spec ys) :=
-          Finset.sum_le_sum fun ys hys => (Finset.mem_filter.mp hys).2.2.2
-      _ ≤ ∑ ys ∈ (queryRange spec).filter (fun ys =>
-            spec.isNonTrivial ys = true ∧ spec.tagOf ys = t), #(spool spec ys) :=
-          Finset.sum_le_sum_of_subset fun ys hys => by
-            simp only [heavySet, Finset.mem_filter] at hys ⊢; exact ⟨hys.1, hys.2.1, hys.2.2.1⟩
+    refine (by
+      sum_bound [fun (ys : List Bool × ℕ) (hys : ys ∈ heavySet spec piHat j t) =>
+        (Finset.mem_filter.mp hys).2.2.2] :
+      _ ≤ ∑ ys ∈ heavySet spec piHat j t, #(spool spec ys)).trans
+      (Finset.sum_le_sum_of_subset fun ys hys => by
+        simp only [heavySet, Finset.mem_filter] at hys ⊢
+        exact ⟨hys.1, hys.2.1, hys.2.2.1⟩)
   have hpool_lt_nat := piPoolCount_lt_two_mul_succ_quot hpi t
   dsimp only at hpool_lt_nat
   let K := piTildeNum spec piCoins t * 2 ^ spec.m / (5000 * spec.P * paramNpi spec.q spec.P)
@@ -905,15 +893,7 @@ private lemma badLight_tag_le (spec : InstanceSpec)
     have hnat_le : (∑ ys ∈ (queryRange spec).filter (fun ys =>
         isBadLight spec piHat j Ostar ys = true ∧ spec.tagOf ys = t), #(spool spec ys)) ≤
         2 ^ (spec.bWeight t + 1) * 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) := by
-      calc ∑ ys ∈ _, #(spool spec ys)
-          ≤ ∑ _ys ∈ _, 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) :=
-            Finset.sum_le_sum hterm_lt
-        _ = #((queryRange spec).filter fun ys =>
-              isBadLight spec piHat j Ostar ys = true ∧ spec.tagOf ys = t) *
-              2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) := by
-            rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ 2 ^ (spec.bWeight t + 1) * 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) :=
-            Nat.mul_le_mul_right _ hcnt.le
+      sum_bound [hterm_lt, hcnt.le]
     have hexp_eq : (spec.bWeight t + 1) + (ellNatOfHat spec piHat j t - paramB spec.q) +
         (1 + 2 * paramB spec.q) ≤ logTermOfHat spec piHat t := by
       have hell_z : (ellNatOfHat spec piHat j t : ℤ) = ellOfHat spec piHat j t := by
@@ -957,19 +937,12 @@ theorem q_mul_pBL_lt {spec : InstanceSpec}
     (spec.q : ℝ) * pBL spec (piHatNum spec piCoins) j Ostar < 1 / 10 ^ 14 := by
   have hq0 : (0 : ℝ) < spec.q := Nat.cast_pos.mpr spec.hq
   have h2m0 : (0 : ℝ) < (2 : ℝ) ^ spec.m := by positivity
-  have hsum_all := Finset.sum_le_sum fun t (_ : t ∈ Finset.univ) =>
-    badLight_tag_le spec piCoins j Ostar t (hcnt t)
   have hsum_pi := sum_piTildeReal_lt_two spec piCoins
   have hpBL_le : pBL spec (piHatNum spec piCoins) j Ostar < (2 : ℝ)⁻¹ ^ (2 * paramB spec.q) := by
     have hdiv_all : pBL spec (piHatNum spec piCoins) j Ostar ≤
         (∑ t : Fin spec.P, piTildeReal spec piCoins t) / (2 * (2 : ℝ) ^ (2 * paramB spec.q)) := by
       rw [pBL, card_badLight_eq_sum, Nat.cast_sum, div_le_iff₀ (mul_pos hq0 h2m0)]
-      calc (∑ t : Fin spec.P, ((∑ ys ∈ _, #(spool spec ys) : ℕ) : ℝ))
-          ≤ ∑ t : Fin spec.P, piTildeReal spec piCoins t * ((spec.q : ℝ) * (2 : ℝ) ^ spec.m) /
-              (2 * (2 : ℝ) ^ (2 * paramB spec.q)) := hsum_all
-        _ = ((∑ t : Fin spec.P, piTildeReal spec piCoins t) /
-              (2 * (2 : ℝ) ^ (2 * paramB spec.q))) * ((spec.q : ℝ) * (2 : ℝ) ^ spec.m) := by
-            simp_rw [div_eq_mul_inv, mul_assoc, ← Finset.sum_mul]; ring
+      sum_bound [fun (t : Fin spec.P) => badLight_tag_le spec piCoins j Ostar t (hcnt t)]
     have hlt2 : (∑ t : Fin spec.P, piTildeReal spec piCoins t) /
           (2 * (2 : ℝ) ^ (2 * paramB spec.q)) <
         2 / (2 * (2 : ℝ) ^ (2 * paramB spec.q)) :=

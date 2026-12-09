@@ -12,6 +12,7 @@ public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.MachineLearning.PACLearning.Packing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.Ring
 
@@ -574,11 +575,7 @@ theorem mul_sub_expect_card_image_le {m d : ℕ} (hm : 0 < m) {P : Finset (Fin m
     rwa [sum_fiberCount_eq_card] at hharm
   have hub_total : (∑ t : Fin (r + 1) → Fin m, ∑ k : Fin (r + 1), coordHarmonic P t k) ≤
       ((m : ℝ) ^ (r + 1)) * (2 * d * P.card) := by
-    calc (∑ t : Fin (r + 1) → Fin m, ∑ k : Fin (r + 1), coordHarmonic P t k)
-        ≤ ∑ _ : Fin (r + 1) → Fin m, (2 * d * (P.card : ℝ)) := sum_le_sum fun t _ => hub_t t
-      _ = ((m : ℝ) ^ (r + 1)) * (2 * d * P.card) := by
-          rw [sum_const, nsmul_eq_mul, card_univ, Fintype.card_fun, Fintype.card_fin,
-            Fintype.card_fin, Nat.cast_pow]
+    sum_bound [hub_t]
   -- Lower bound via symmetry across `k : Fin (r + 1)` and `sum_coordHarmonic_zero_ge`.
   have hsym : (∑ t : Fin (r + 1) → Fin m, ∑ k : Fin (r + 1), coordHarmonic P t k) =
       ((r : ℝ) + 1) * ∑ s : Fin r → Fin m, ∑ i : Fin m, coordHarmonic P (Fin.cons i s) 0 := by
@@ -684,12 +681,7 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
       Real.exp 1 * (2 * Real.exp 1 / ε) ^ d := by
     have hm_pow : (0 : ℝ) < (m : ℝ) ^ r := by positivity
     rw [div_le_iff₀ hm_pow]
-    calc (∑ s : Fin r → Fin m, ((P.image (fun u => u ∘ s)).card : ℝ))
-        ≤ ∑ _ : Fin r → Fin m, Real.exp 1 * (2 * Real.exp 1 / ε) ^ d :=
-          sum_le_sum fun s _ => hproj_le s
-      _ = Real.exp 1 * (2 * Real.exp 1 / ε) ^ d * (m : ℝ) ^ r := by
-          rw [sum_const, nsmul_eq_mul, card_univ, Fintype.card_fun, Fintype.card_fin,
-            Fintype.card_fin, Nat.cast_pow, mul_comm]
+    sum_bound [hproj_le]
   have hgap := mul_sub_expect_card_image_le hm hsh hP r
   set x : ℝ := ((r : ℝ) + 1) * ε
   have hx_sub_pos : 0 < x - 2 * d := by linarith

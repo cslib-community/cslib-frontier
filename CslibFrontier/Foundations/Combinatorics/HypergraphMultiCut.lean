@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeCentroid
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Inseparable
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Finset.SDiff
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -270,13 +271,9 @@ private theorem edgeSplitCount_le_pred (H : Hypergraph V E) (π : V → Fin k) (
 
 theorem kWayCutSize_le_kWaySplitCost (H : Hypergraph V E) [Fintype E] (π : V → Fin k) :
     kWayCutSize H π ≤ kWaySplitCost H π := by
-  calc kWayCutSize H π = ∑ e ∈ crossEdges H π, 1 := by
-        simp only [kWayCutSize, Finset.card_eq_sum_ones]
-    _ ≤ ∑ e ∈ crossEdges H π, edgeSplitCount H π e :=
-        Finset.sum_le_sum fun e he =>
-          (crosses_iff_one_le_edgeSplitCount H π e).mp ((mem_crossEdges H π e).mp he)
-    _ ≤ ∑ e : E, edgeSplitCount H π e :=
-        Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+  rw [kWayCutSize, Finset.card_eq_sum_ones, kWaySplitCost]
+  sum_bound [fun (e : E) (he : e ∈ crossEdges H π) =>
+    (crosses_iff_one_le_edgeSplitCount H π e).mp ((mem_crossEdges H π e).mp he)]
 
 theorem kWaySplitCost_le_mul_kWayCutSize (H : Hypergraph V E) [Fintype E] (π : V → Fin k) :
     kWaySplitCost H π ≤ (k - 1) * kWayCutSize H π := by
@@ -284,17 +281,16 @@ theorem kWaySplitCost_le_mul_kWayCutSize (H : Hypergraph V E) [Fintype E] (π : 
     intro e hnc
     have hlt : ¬(1 ≤ edgeSplitCount H π e) := mt (crosses_iff_one_le_edgeSplitCount H π e).mpr hnc
     omega
-  calc kWaySplitCost H π = ∑ e ∈ crossEdges H π, edgeSplitCount H π e := by
-        rw [kWaySplitCost, ← Finset.sum_filter_add_sum_filter_not (Finset.univ : Finset E)
-          (Crosses H π)]
-        have hrest : (∑ e ∈ Finset.univ.filter (fun e => ¬Crosses H π e),
-            edgeSplitCount H π e) = 0 :=
-          Finset.sum_eq_zero fun e he => hzero e (Finset.mem_filter.mp he).2
-        rw [hrest, add_zero]; rfl
-    _ ≤ ∑ _e ∈ crossEdges H π, (k - 1) :=
-        Finset.sum_le_sum fun e _ => edgeSplitCount_le_pred H π e
-    _ = (k - 1) * kWayCutSize H π := by
-        simp only [Finset.sum_const, smul_eq_mul, kWayCutSize, mul_comm]
+  have hrew : kWaySplitCost H π = ∑ e ∈ crossEdges H π, edgeSplitCount H π e := by
+    rw [kWaySplitCost, ← Finset.sum_filter_add_sum_filter_not (Finset.univ : Finset E)
+      (Crosses H π)]
+    have hrest : (∑ e ∈ Finset.univ.filter (fun e => ¬Crosses H π e),
+        edgeSplitCount H π e) = 0 :=
+      Finset.sum_eq_zero fun e he => hzero e (Finset.mem_filter.mp he).2
+    rw [hrest, add_zero]
+    rfl
+  rw [hrew, kWayCutSize]
+  sum_bound [edgeSplitCount_le_pred H π]
 
 end KWayCuts
 
@@ -855,9 +851,7 @@ theorem bagUnion_kWay_cutRank_le [Fintype V] [Fintype ι] [DecidableEq V]
       exact hconst C u huC v hvC
   obtain ⟨hcross, hrank⟩ := crosses_and_kWayMatrixCutRankMax_le_of_separator B π hno_cross
   refine ⟨hcross, fun {K} _ M hM => ⟨hrank M hM, ?_⟩⟩
-  calc (Q.biUnion D.bag).card ≤ ∑ q ∈ Q, (D.bag q).card := Finset.card_biUnion_le
-    _ ≤ ∑ _q ∈ Q, (D.width + 1) := Finset.sum_le_sum fun q _ => D.card_bag_le q
-    _ = Q.card * (D.width + 1) := by simp only [Finset.sum_const, smul_eq_mul]
+  exact Finset.card_biUnion_le.trans (by sum_bound [D.card_bag_le])
 
 private structure DyadicState {V : Type uV} {E : Type uE} [Fintype V] [DecidableEq V]
     (H : Hypergraph V E) (w : V → ℕ) (t : ℕ) where
@@ -940,11 +934,11 @@ private theorem dyadicStep_card_B [Fintype V] [DecidableEq V] {H : Hypergraph V 
     {w : V → ℕ} {t : ℕ} {st : DyadicState H w t} (sp : DyadicSplit H w t st) :
     (dyadicStepB sp).card ≤ (2 ^ (t + 1) - 1) * (H.treewidth + 1) := by
   have h2 : (Finset.univ.biUnion fun i => (sp.partSep i).S ∩ st.P i).card ≤
-      2 ^ t * (H.treewidth + 1) :=
-    Finset.card_biUnion_le.trans <|
-      (Finset.sum_le_sum fun i _ =>
-        (Finset.card_le_card Finset.inter_subset_left).trans (sp.partSep i).hS).trans
-        (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, le_refl])
+      2 ^ t * (H.treewidth + 1) := by
+    refine Finset.card_biUnion_le.trans ?_
+    have hpt (i : Fin (2 ^ t)) : ((sp.partSep i).S ∩ st.P i).card ≤ H.treewidth + 1 :=
+      (Finset.card_le_card Finset.inter_subset_left).trans (sp.partSep i).hS
+    sum_bound [hpt]
   have h1 := Finset.card_union_le st.B (Finset.univ.biUnion fun i => (sp.partSep i).S ∩ st.P i)
   have h3 := st.card_B
   have hp : 1 ≤ 2 ^ t := Nat.one_le_pow t 2 (by decide)

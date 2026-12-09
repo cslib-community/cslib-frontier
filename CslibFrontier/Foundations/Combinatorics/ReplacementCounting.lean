@@ -20,6 +20,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
@@ -857,13 +858,8 @@ theorem two_mul_card_measurementBox_mul_sum_card_localCube (t : Fin Q) :
 theorem sum_card_localCube_le (t : Fin Q) :
     (∑ g : Fin r, Fintype.card (M.LocalCube t g)) ≤
       r * 2 ^ ((2 * Fintype.card ι) / r) := by
-  calc
-    (∑ g : Fin r, Fintype.card (M.LocalCube t g)) = ∑ g : Fin r, 2 ^ #(M.groupSet t g) :=
-      sum_congr rfl fun g _ => M.card_localCube t g
-    _ ≤ ∑ _g : Fin r, 2 ^ ((2 * Fintype.card ι) / r) :=
-      sum_le_sum fun g _ => Nat.pow_le_pow_right (by decide : 0 < 2) (M.card_groupSet_le_div t g)
-    _ = r * 2 ^ ((2 * Fintype.card ι) / r) := by
-      simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+  sum_bound [fun g => M.card_localCube t g,
+    fun g => Nat.pow_le_pow_right (by decide : 0 < 2) (M.card_groupSet_le_div t g)]
 
 /-- Per-pair Boolean-vector scan bound at node `t` ([OpenAI2026ETH], equation (3.12), p. 25):
 two scans of all `r` local cubes across every tuple in `M.measurementBox t` inspect at most
@@ -874,13 +870,11 @@ theorem singlePairScanBound_real (t : Fin Q) :
         (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
   have hgroup : (∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ)) ≤
       (r : ℝ) * (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
-    calc (∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ))
-        ≤ ∑ _g : Fin r, (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) :=
-          sum_le_sum fun g _ => by
-            rw [M.card_localCube t g, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-            exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (M.card_groupSet_le_real t g)
-      _ = (r : ℝ) * (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
-          simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    have hpt (g : Fin r) : (Fintype.card (M.LocalCube t g) : ℝ) ≤
+        (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
+      rw [M.card_localCube t g, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
+      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (M.card_groupSet_le_real t g)
+    sum_bound [hpt]
   calc 2 * (#(M.measurementBox t) : ℝ) * ∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ)
       ≤ 2 * ((2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
           ((r : ℝ) * (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r))) := by
@@ -903,19 +897,7 @@ theorem domainExaminationBound_real (q : ℕ) :
         (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
         (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
   rw [card_subsetPairs_eq_subsetPairCount]
-  calc
-    (∑ t : Fin Q, (subsetPairCount (Fintype.card ι) q : ℝ) *
-        (2 * (#(M.measurementBox t) : ℝ) *
-          ∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ))) ≤
-        ∑ _t : Fin Q, (subsetPairCount (Fintype.card ι) q : ℝ) *
-          (2 * (r : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
-            (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r)) :=
-      sum_le_sum fun t _ =>
-        mul_le_mul_of_nonneg_left (M.singlePairScanBound_real t) (Nat.cast_nonneg _)
-    _ = 2 * (Q : ℝ) * (r : ℝ) * (subsetPairCount (Fintype.card ι) q : ℝ) *
-          (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
-          (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
-      simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+  sum_bound [M.singlePairScanBound_real]
 
 end Design
 

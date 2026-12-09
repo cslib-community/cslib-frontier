@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Logics.Propositional.CNF.Restrict
 import CslibFrontier.Logics.Propositional.DNF.ModelCount
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 
 /-!
@@ -146,8 +147,7 @@ theorem isPTF_of_update {d₁ d₂ : ℕ} {f : (ι → Bool) → Bool} (i : ι) 
   have hδpos : 0 < δ := (Finset.lt_inf'_iff hne).2 fun x _ => hp₁abs x
   set B : ℝ := (∑ x : ι → Bool, |p₂ x|) + 1
   have hBgt : ∀ x : ι → Bool, |p₂ x| < B := fun x => by
-    have hle : |p₂ x| ≤ ∑ y : ι → Bool, |p₂ y| :=
-      Finset.single_le_sum (fun y _ => abs_nonneg (p₂ y)) (mem_univ x)
+    have hle : |p₂ x| ≤ ∑ y : ι → Bool, |p₂ y| := by sum_bound
     linarith
   set M : ℝ := B / δ
   have hMpos : 0 < M := div_pos (lt_of_le_of_lt (abs_nonneg (p₂ fun _ => false)) (hBgt _)) hδpos
@@ -255,10 +255,7 @@ private theorem one_le_termViolations_of_eval_false {t : Term ι} {x : ι → Bo
 
 private theorem termViolations_le_length (t : Term ι) (x : ι → Bool) :
     termViolations t x ≤ t.length := by
-  calc termViolations t x
-      ≤ ∑ _j : Fin t.length, (1 : ℝ) :=
-        Finset.sum_le_sum fun j _ => litViolation_le_one t[j] x
-    _ = t.length := by simp
+  sum_bound [termViolations, fun j : Fin t.length => litViolation_le_one t[j] x]
 
 section WidthBounds
 
@@ -280,16 +277,15 @@ private theorem isPTF_dnf_of_termPoly {d : ℕ} {φ : DNF ι} (P : Term ι → (
   refine isPTF_of_mem_lowDegree hQdeg fun x => ?_
   cases hφ : φ.eval x
   · have hsum : ∑ j : Fin φ.length, P φ[j] x ≤ φ.length := by
-      calc ∑ j : Fin φ.length, P φ[j] x
-          ≤ ∑ _j : Fin φ.length, (1 : ℝ) := Finset.sum_le_sum fun j _ => by
-            have htj : φ[j].eval x = false := by
-              by_contra hne
-              have ht1 : φ[j].eval x = true := by cases h' : φ[j].eval x <;> simp_all
-              have := (DNF.eval_eq_true_iff x φ).2 ⟨φ[j], List.getElem_mem j.isLt, ht1⟩
-              rw [hφ] at this
-              exact Bool.noConfusion this
-            exact (abs_le.1 (hfalse φ[j] (List.getElem_mem j.isLt) x htj)).2
-        _ = φ.length := by simp
+      have hpt (j : Fin φ.length) : P φ[j] x ≤ 1 := by
+        have htj : φ[j].eval x = false := by
+          by_contra hne
+          have ht1 : φ[j].eval x = true := by cases h' : φ[j].eval x <;> simp_all
+          have := (DNF.eval_eq_true_iff x φ).2 ⟨φ[j], List.getElem_mem j.isLt, ht1⟩
+          rw [hφ] at this
+          exact Bool.noConfusion this
+        exact (abs_le.1 (hfalse φ[j] (List.getElem_mem j.isLt) x htj)).2
+      sum_bound [hpt]
     have hQx : Q x = (φ.length : ℝ) + 1 / 2 - ∑ j : Fin φ.length, P φ[j] x := by
       simp only [Q, Pi.sub_apply, Finset.sum_apply]
     rw [signVal_false, one_mul, hQx]
@@ -307,12 +303,8 @@ private theorem isPTF_dnf_of_termPoly {d : ℕ} {φ : DNF ι} (P : Term ι → (
         rw [Finset.card_erase_of_mem (mem_univ i₀), Finset.card_univ, Fintype.card_fin]
         have hpos : 1 ≤ φ.length := by omega
         rw [Nat.cast_sub hpos, Nat.cast_one]
-      calc -((φ.length : ℝ) - 1)
-          = ∑ _j ∈ Finset.univ.erase i₀, (-1 : ℝ) := by
-            rw [Finset.sum_const, nsmul_eq_mul, hcard]
-            ring
-        _ ≤ ∑ j ∈ Finset.univ.erase i₀, P φ[j] x :=
-            Finset.sum_le_sum fun j _ => hlo j
+      rw [show -((φ.length : ℝ) - 1) = (#(Finset.univ.erase i₀) : ℝ) * (-1) by linarith]
+      sum_bound [hlo]
     have hhi : 2 * (φ.length : ℝ) ≤ P φ[i₀] x := htrue φ[i₀] (List.getElem_mem hidx) x htx
     have hsplit : ∑ j : Fin φ.length, P φ[j] x =
         P φ[i₀] x + ∑ j ∈ Finset.univ.erase i₀, P φ[j] x :=
@@ -603,14 +595,7 @@ private theorem exists_heavy_literal (k : ℕ) {φ : DNF ι} (hnd : ∀ t ∈ φ
     simp [hemp] at hsum_pos
   obtain ⟨l₀, _, hl₀max⟩ := Finset.exists_max_image Finset.univ (fun l => litCount k l φ) hne
   have hsum_ub : ∑ l : Literal ι, litCount k l φ ≤ 2 * Fintype.card ι * litCount k l₀ φ := by
-    calc ∑ l : Literal ι, litCount k l φ
-        ≤ ∑ _l : Literal ι, litCount k l₀ φ :=
-          Finset.sum_le_sum fun l _ => hl₀max l (mem_univ l)
-      _ = Fintype.card (Literal ι) * litCount k l₀ φ := by
-          simp only [sum_const, card_univ, smul_eq_mul]
-      _ = 2 * Fintype.card ι * litCount k l₀ φ := by
-          rw [Fintype.card_prod, Fintype.card_bool]
-          ring
+    sum_bound [fun l => hl₀max l (mem_univ l)]
   have hbound : (k + 1) * longCount k φ ≤ 2 * Fintype.card ι * litCount k l₀ φ :=
     hsum_lb.trans hsum_ub
   have hl₀pos : 0 < litCount k l₀ φ := by

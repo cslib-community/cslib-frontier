@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
 import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Finset.BooleanAlgebra
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Data.Nat.Choose.Sum
@@ -181,23 +182,15 @@ private theorem two_mul_sub_card_filter_card_le {n m : ℕ} (hm : 2 * m < n) :
       _ = #(univ : Finset (Finset (Fin n))) := by rw [hunion]
       _ = 2 ^ n := by rw [card_univ, Fintype.card_finset, Fintype.card_fin]
   have hMid : #Mid ≤ (n - 2 * m - 1) * n.choose (n / 2) := by
-    calc #Mid
-        ≤ #((Icc (m + 1) (n - m - 1)).biUnion fun k =>
-            powersetCard k (univ : Finset (Fin n))) :=
-          card_le_card fun S hS => by
-            obtain ⟨h1, h2⟩ := (mem_filter.1 hS).2
-            exact mem_biUnion.2 ⟨#S, mem_Icc.2 ⟨by omega, by omega⟩,
-              mem_powersetCard.2 ⟨subset_univ S, rfl⟩⟩
-      _ ≤ ∑ k ∈ Icc (m + 1) (n - m - 1), #(powersetCard k (univ : Finset (Fin n))) :=
-          card_biUnion_le
-      _ ≤ ∑ _k ∈ Icc (m + 1) (n - m - 1), n.choose (n / 2) :=
-          sum_le_sum fun k _ => by
-            simpa only [card_powersetCard, card_univ, Fintype.card_fin] using
-              Nat.choose_le_middle k n
-      _ = (n - 2 * m - 1) * n.choose (n / 2) := by
-          rw [sum_const, Nat.card_Icc, smul_eq_mul]
-          congr 1
-          omega
+    have hcov : Mid ⊆ (Icc (m + 1) (n - m - 1)).biUnion fun k =>
+        powersetCard k (univ : Finset (Fin n)) := fun S hS => by
+      obtain ⟨h1, h2⟩ := (mem_filter.1 hS).2
+      exact mem_biUnion.2 ⟨#S, mem_Icc.2 ⟨by omega, by omega⟩,
+        mem_powersetCard.2 ⟨subset_univ S, rfl⟩⟩
+    have hpt (k : ℕ) : #(powersetCard k (univ : Finset (Fin n))) ≤ n.choose (n / 2) := by
+      simpa only [card_powersetCard, card_univ, Fintype.card_fin] using Nat.choose_le_middle k n
+    exact ((card_le_card hcov).trans card_biUnion_le).trans (by
+      sum_bound [Nat.card_Icc, show n - m - 1 + 1 - (m + 1) = n - 2 * m - 1 by omega, hpt])
   omega
 
 /-- The middle binomial coefficient satisfies `C(n, ⌊n / 2⌋) * √(n + 1) ≤ 2 ^ n` for every
@@ -246,11 +239,8 @@ theorem abfr_card_agree_parity_le_of_isPTF {n d : ℕ} {f : BooleanFunction n} (
           ≤ #(univ : Finset (BitString n)) := card_le_univ _
         _ = 2 ^ n := by rw [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
     have hpow : 2 ^ n ≤ (d + 1) * n.choose (n / 2) := by
-      calc 2 ^ n = ∑ k ∈ range (n + 1), n.choose k := (Nat.sum_range_choose n).symm
-        _ ≤ ∑ _k ∈ range (n + 1), n.choose (n / 2) :=
-            sum_le_sum fun k _ => Nat.choose_le_middle k n
-        _ = (n + 1) * n.choose (n / 2) := by rw [sum_const, card_range, smul_eq_mul]
-        _ ≤ (d + 1) * n.choose (n / 2) := Nat.mul_le_mul_right _ (Nat.add_le_add_right hnd 1)
+      rw [← Nat.sum_range_choose n]
+      sum_bound [Nat.choose_le_middle]
     omega
 
 /-- **ABFR correlation bound for degree-`d` PTFs against parity** [AspnesBeigelFurstRudich1994]:

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -221,11 +222,9 @@ private theorem fourierCoeff_sq_le_mul_spectralWeight {k : ℕ} (B : (α → Boo
   have hpos : (0 : ℝ) < #S := by exact_mod_cast card_pos.2 ⟨y, hy⟩
   have hle : (#S : ℝ) ≤ k := by exact_mod_cast hSk.le
   have hsingle : fourierCoeff (fun f => signVal (B f)) S ^ 2 / #S ≤ spectralWeight k B y := by
-    rw [spectralWeight]
-    exact single_le_sum
-      (f := fun S : Finset α => fourierCoeff (fun f => signVal (B f)) S ^ 2 / #S)
-      (fun _ _ => div_nonneg (sq_nonneg _) (Nat.cast_nonneg _))
-      (mem_filter.2 ⟨mem_univ S, hSk, hy⟩)
+    have hSmem : S ∈ univ.filter fun S : Finset α => #S < k ∧ y ∈ S :=
+      mem_filter.2 ⟨mem_univ S, hSk, hy⟩
+    sum_bound [spectralWeight]
   calc fourierCoeff (fun f => signVal (B f)) S ^ 2
     _ = #S * (fourierCoeff (fun f => signVal (B f)) S ^ 2 / #S) :=
         (mul_div_cancel₀ _ hpos.ne').symm
@@ -421,14 +420,8 @@ theorem two_mul_sub_le_sum_lowDegree_cube_mul {ρ ε δ : ℝ} (hρ0 : 0 < ρ) (
           exact mul_le_of_le_one_right (sq_nonneg _) hF
         exact mul_le_mul this hpow (pow_nonneg hw0 _) (sq_nonneg _)
   have hhigh : ∑ T ∈ univ.filter (fun T : Finset β => ¬ #T ≤ k), F T ^ 3 * w ^ #T ≤ ε := by
-    calc ∑ T ∈ univ.filter (fun T : Finset β => ¬ #T ≤ k), F T ^ 3 * w ^ #T
-        ≤ ∑ T ∈ univ.filter (fun T : Finset β => ¬ #T ≤ k), F T ^ 2 * w ^ k :=
-          sum_le_sum fun T hT => hterm T (mem_filter.1 hT).2
-      _ ≤ ∑ T : Finset β, F T ^ 2 * w ^ k :=
-          sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
-            mul_nonneg (sq_nonneg _) (pow_nonneg hw0 _)
-      _ = w ^ k := by rw [← sum_mul, sum_fourierCoeff_sq_signVal, one_mul]
-      _ ≤ ε := hwk
+    sum_bound [fun T (hT : T ∈ univ.filter (fun T : Finset β => ¬ #T ≤ k)) =>
+      hterm T (mem_filter.1 hT).2, F, sum_fourierCoeff_sq_signVal, hwk]
   have htotal : 2 * δ ≤ ∑ T : Finset β, F T ^ 3 * w ^ #T := by
     rw [linearProb_eq_add_linearCorr, linearCorr_id_eq_sum] at hA
     have : ∑ T : Finset β, F T ^ 3 * w ^ #T = ∑ T : Finset β, w ^ #T * F T ^ 3 :=

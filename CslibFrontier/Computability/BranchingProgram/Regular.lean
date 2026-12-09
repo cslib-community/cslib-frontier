@@ -17,6 +17,7 @@ public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
@@ -330,9 +331,8 @@ theorem abs_detRun_sub_avgRun_le {w : ℕ} (δ : ℕ → Fin w → Bool → Fin 
       · rw [show q' (δ t v true) - (q' (δ t v false) + q' (δ t v true)) / 2 =
             -(q' (δ t v false) - q' (δ t v true)) / 2 by ring, abs_div, abs_neg, habs2]
     have hsingle : |q' (δ t v false) - q' (δ t v true)| ≤
-        ∑ u : Fin w, |q' (δ t u false) - q' (δ t u true)| :=
-      Finset.single_le_sum (f := fun u : Fin w => |q' (δ t u false) - q' (δ t u true)|)
-        (fun _ _ => abs_nonneg _) (mem_univ v)
+        ∑ u : Fin w, |q' (δ t u false) - q' (δ t u true)| := by
+      sum_bound
     have htri : |q (detRun δ t y v) - avgRun δ t (m + 1) q v| ≤
         |q (detRun δ (t + 1) (Fin.tail y) (δ t v (y 0))) - q' (δ t v (y 0))| +
         |q' (δ t v (y 0)) - (q' (δ t v false) + q' (δ t v true)) / 2| := by
@@ -637,34 +637,24 @@ private lemma potential_step_add_weight_le {w : ℕ} {f₀ f₁ : Fin w → Fin 
             ∑ r : Fin w',
               Δ r * |(χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2| := by
         rw [hstep_sub]
-        refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun r _ => ?_)
-        rw [abs_mul, abs_of_nonneg (hΔ_nonneg r)]
+        sum_bound [hΔ_nonneg]
       calc potential (fun v => (q (f₀ v) + q (f₁ v)) / 2)
           ≤ ∑ i : Fin (w' + 1), ∑ j : Fin (w' + 1), ∑ r : Fin w',
-              Δ r * |(χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2| :=
-            Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => habs i j
+              Δ r * |(χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2| := by
+            sum_bound [potential, habs]
         _ = ∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2) := by
             sum_ring [potential]
     have hwt_le :
         ∑ v : Fin (w' + 1), |q (f₀ v) - q (f₁ v)| ≤
           ∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)| := by
-      have habs (v : Fin (w' + 1)) :
-          |q (f₀ v) - q (f₁ v)| ≤ ∑ r : Fin w', Δ r * |χ r (f₀ v) - χ r (f₁ v)| := by
-        rw [hpair_eq (f₀ v) (f₁ v)]
-      calc ∑ v : Fin (w' + 1), |q (f₀ v) - q (f₁ v)|
-          ≤ ∑ v : Fin (w' + 1), ∑ r : Fin w', Δ r * |χ r (f₀ v) - χ r (f₁ v)| :=
-            Finset.sum_le_sum fun v _ => habs v
-        _ = ∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)| := by
-            sum_ring
+      sum_bound [hpair_eq, hΔ_nonneg]
     have hcomb :
         (∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2)) +
         (∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)|) ≤
           ∑ r : Fin w', Δ r * potential (χ r) := by
       rw [← Finset.sum_add_distrib]
-      refine Finset.sum_le_sum fun r _ => ?_
-      rw [← mul_add]
-      exact mul_le_mul_of_nonneg_left
-        (potential_step_add_weight_le_of_indicator hreg (S r)) (hΔ_nonneg r)
+      sum_bound [fun r => (mul_add _ _ _).symm.trans_le (mul_le_mul_of_nonneg_left
+        (potential_step_add_weight_le_of_indicator hreg (S r)) (hΔ_nonneg r))]
     linarith
 
 private lemma potential_avgRun_add_sliceWeight_le {w : ℕ} (δ : ℕ → Fin w → Bool → Fin w) :

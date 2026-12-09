@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Tactic.NormNum
@@ -456,16 +457,13 @@ theorem isPairwiseStable_pathGraph {n : ℕ} (hn : 1 ≤ n) {α : ℝ}
     have hdeg := ncard_neighborSet_addEdge (G := pathGraph n) huv hnadj
     have hdist_ub : ∑ w : Fin n, ((pathGraph n).dist u w : ℝ) ≤
         (n : ℝ) * ((n - 1 : ℕ) : ℝ) := by
-      calc ∑ w : Fin n, ((pathGraph n).dist u w : ℝ)
-          ≤ ∑ _w : Fin n, ((n - 1 : ℕ) : ℝ) := sum_le_sum fun w _ => by
-            have hed := edist_pathGraph u w
-            rw [← (hc u w).coe_dist_eq_edist] at hed
-            have hd : (pathGraph n).dist u w = (w : ℕ) - u + (u - w) := Nat.cast_injective hed
-            have hle : (pathGraph n).dist u w ≤ n - 1 := by
-              have hu := u.isLt; have hw := w.isLt; omega
-            exact_mod_cast hle
-        _ = (n : ℝ) * ((n - 1 : ℕ) : ℝ) := by
-            rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+      have hpt (w : Fin n) : ((pathGraph n).dist u w : ℝ) ≤ ((n - 1 : ℕ) : ℝ) := by
+        have hed := edist_pathGraph u w
+        rw [← (hc u w).coe_dist_eq_edist] at hed
+        have hd : (pathGraph n).dist u w = (w : ℕ) - u + (u - w) := Nat.cast_injective hed
+        have hu := u.isLt; have hw := w.isLt
+        exact_mod_cast (show (pathGraph n).dist u w ≤ n - 1 by omega)
+      sum_bound [hpt]
     have hdist'_nn : (0 : ℝ) ≤ ∑ w : Fin n, (G'.dist u w : ℝ) :=
       sum_nonneg fun _ _ => Nat.cast_nonneg _
     rw [playerCost_def, playerCost_def, hdeg, Nat.cast_add, Nat.cast_one] at hcost_lt
@@ -558,11 +556,7 @@ theorem IsPairwiseStable.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0
     have hnbR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
         (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
       rw [Nat.cast_sum, mul_sum]
-      calc ∑ u : V, α * (#({ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }) : ℝ)
-          ≤ ∑ _u : V, (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) :=
-            sum_le_sum fun u _ => by convert mul_nonBridge_degree_le hα₀ hc hs u using 3
-        _ = (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-            rw [sum_const, card_univ, nsmul_eq_mul]; ring
+      sum_bound [fun u => by convert mul_nonBridge_degree_le hα₀ hc hs u using 3]
     linarith
   have hedge_eq : (2 * α) * (G.edgeSet.ncard : ℝ) =
       α * ((∑ u : V, (G.neighborSet u).ncard : ℕ) : ℝ) := by

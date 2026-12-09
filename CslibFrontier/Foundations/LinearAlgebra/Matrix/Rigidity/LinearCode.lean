@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Code.Justesen
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Linarith
@@ -242,9 +243,8 @@ theorem linearCode_rigidity_ge_div_mul_dist {m n : ℕ} {K : Type*} [Field K] [D
           rw [sum_image fun _ _ _ _ h => hinj t h]
           rfl
   calc (m / (r + 1)) * d
-      = ∑ _t : Fin (m / (r + 1)), d := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-    _ ≤ ∑ t : Fin (m / (r + 1)), ∑ i ∈ univ.image (emb t), hammingNorm (S i) :=
-        sum_le_sum fun t _ => hblock t
+      ≤ ∑ t : Fin (m / (r + 1)), ∑ i ∈ univ.image (emb t), hammingNorm (S i) := by
+        sum_bound [hblock]
     _ = ∑ i ∈ univ.biUnion (fun t => univ.image (emb t)), hammingNorm (S i) :=
         (sum_biUnion hdisj).symm
     _ ≤ ∑ i : Fin m, hammingNorm (S i) := sum_le_sum_of_subset (subset_univ _)
@@ -291,12 +291,9 @@ theorem distinctRows_two_mul_rigidity_ge {m n : ℕ} {K : Type*} [Field K] [Fint
         _ ≤ hammingDist (G i) b + hammingDist b (G i₀) := hammingDist_triangle (G i) b (G i₀)
         _ = hammingDist (G i) b + hammingDist (G i₀) b := by rw [hammingDist_comm b (G i₀)]
         _ ≤ 2 * hammingDist (G i) b := by have := hmin i hiP; omega
-    calc (#(P b) - 1) * d
-        = #((P b).erase i₀) * d := by rw [card_erase_of_mem hi₀]
-      _ = ∑ _i ∈ (P b).erase i₀, d := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ i ∈ (P b).erase i₀, 2 * hammingDist (G i) b := sum_le_sum fun i hi => hpair i hi
-      _ ≤ ∑ i ∈ P b, 2 * hammingDist (G i) b := sum_le_sum_of_subset (erase_subset i₀ (P b))
-      _ = 2 * ∑ i ∈ P b, hammingDist (G i) b := (mul_sum _ _ _).symm
+    rw [← card_erase_of_mem hi₀, mul_sum]
+    exact (by sum_bound [hpair] : _ ≤ ∑ i ∈ (P b).erase i₀, 2 * hammingDist (G i) b).trans
+      (sum_le_sum_of_subset (erase_subset i₀ (P b)))
   have hpartR : R.biUnion P = (univ : Finset (Fin m)) := by
     ext i
     simp only [mem_biUnion, P, mem_filter, mem_univ, true_and]
@@ -309,10 +306,8 @@ theorem distinctRows_two_mul_rigidity_ge {m n : ℕ} {K : Type*} [Field K] [Fint
     have := congrArg Finset.card hpartR
     rwa [card_biUnion hdisjP, card_univ, Fintype.card_fin] at this
   have hsub_sum : m - #R ≤ ∑ b ∈ R, (#(P b) - 1) := by
-    have hle : ∑ b ∈ R, #(P b) ≤ (∑ b ∈ R, (#(P b) - 1)) + ∑ _b ∈ R, 1 := by
-      rw [← sum_add_distrib]
-      exact sum_le_sum fun b _ => by omega
-    rw [sum_const, smul_eq_mul, mul_one, hm_eq] at hle
+    have hle : ∑ b ∈ R, #(P b) ≤ (∑ b ∈ R, (#(P b) - 1)) + #R := by
+      sum_bound [fun b : Fin n → K => (by omega : #(P b) ≤ (#(P b) - 1) + 1)]
     omega
   have htot : ∑ b ∈ R, ∑ i ∈ P b, hammingDist (G i) b = ∑ i : Fin m, hammingDist (G i) (B i) := by
     have hcongr : ∑ b ∈ R, ∑ i ∈ P b, hammingDist (G i) b =
@@ -322,11 +317,11 @@ theorem distinctRows_two_mul_rigidity_ge {m n : ℕ} {K : Type*} [Field K] [Fint
         rw [hBi]
     rw [hcongr, ← sum_biUnion hdisjP, hpartR]
   calc (m - Fintype.card K ^ r) * d
-      ≤ (m - #R) * d := Nat.mul_le_mul_right d (Nat.sub_le_sub_left hR_card m)
-    _ ≤ (∑ b ∈ R, (#(P b) - 1)) * d := Nat.mul_le_mul_right d hsub_sum
-    _ = ∑ b ∈ R, (#(P b) - 1) * d := sum_mul _ _ _
-    _ ≤ ∑ b ∈ R, 2 * ∑ i ∈ P b, hammingDist (G i) b := sum_le_sum fun b hb => hbucket b hb
-    _ = 2 * ∑ i : Fin m, hammingDist (G i) (B i) := by rw [← mul_sum, htot]
+      ≤ (∑ b ∈ R, (#(P b) - 1)) * d :=
+        Nat.mul_le_mul_right d ((Nat.sub_le_sub_left hR_card m).trans hsub_sum)
+    _ ≤ 2 * ∑ i : Fin m, hammingDist (G i) (B i) := by
+        rw [sum_mul, ← htot, mul_sum]
+        exact sum_le_sum hbucket
 
 /-- Stack `k` vertical copies of an `m × n` matrix `G` in the first `k * m` rows of an `N × n`
 matrix, padding any remaining rows with `0`. -/

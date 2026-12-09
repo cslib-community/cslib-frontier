@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.PivotSpace
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Data.Finset.Powerset
 import Mathlib.FieldTheory.Finite.Basic
@@ -107,8 +108,7 @@ theorem eq_of_covering {r : ℕ} (k : Fin r → ℕ) (hk : StrictAnti k) (hk0 : 
       fun v _ v' _ h => hsec_inj h).symm
   have h2 : ∑ v : (Σ i : I, Fin (k i)), w (sec v).1 ≤ ∑ p : (Σ j : J, Fin (k j)), w p.1 := by
     rw [himage]
-    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-      fun p _ _ => (hw_pos _).le
+    sum_bound [fun p => (hw_pos p).le]
   have hcardQ : ((I.card : ℕ) : ℚ) = J.card := by rw [hcard]
   -- every slot of `J` is the chosen preimage of a slot of `I`
   have hsurj : Function.Surjective sec := by
@@ -178,19 +178,16 @@ private theorem exists_subset_card_eq_forall_lt_and_mul_sum_le {n r M t : ℕ} {
   -- the blocks of dimension above `M`
   let S := Finset.univ.filter fun i => M < d i
   have hS : ∑ i, d i ≤ r * M + ∑ i ∈ S, d i := by
-    have hsmall : ∑ i ∈ Finset.univ.filter (fun i => ¬ M < d i), d i ≤ r * M :=
-      calc ∑ i ∈ Finset.univ.filter (fun i => ¬ M < d i), d i
-          ≤ ∑ _i ∈ Finset.univ.filter (fun i => ¬ M < d i), M :=
-            Finset.sum_le_sum fun i hi => not_lt.1 (Finset.mem_filter.1 hi).2
-        _ ≤ ∑ _i : Fin r, M := Finset.sum_le_sum_of_subset (Finset.filter_subset _ _)
-        _ = r * M := by simp
+    have hsmall : ∑ i ∈ Finset.univ.filter (fun i => ¬ M < d i), d i ≤ r * M := by
+      have hcf : (Finset.univ.filter (fun i : Fin r => ¬ M < d i)).card ≤ r := by
+        simpa using Finset.card_filter_le Finset.univ fun i : Fin r => ¬ M < d i
+      sum_bound [hcf, fun i (hi : i ∈ Finset.univ.filter (fun i => ¬ M < d i)) =>
+        not_lt.1 (Finset.mem_filter.1 hi).2]
     have := Finset.sum_filter_add_sum_filter_not Finset.univ (fun i => M < d i) d
     change ∑ i ∈ S, d i + _ = _ at this
     omega
   have hSr : S.card ≤ r := by simpa using Finset.card_filter_le Finset.univ fun i => M < d i
-  have hSn : ∑ i ∈ S, d i ≤ S.card * n :=
-    calc ∑ i ∈ S, d i ≤ ∑ _i ∈ S, n := Finset.sum_le_sum fun i _ => hdn i
-      _ = S.card * n := by simp
+  have hSn : ∑ i ∈ S, d i ≤ S.card * n := by sum_bound [hdn]
   have hSt : t ≤ S.card := by
     by_contra h
     have : S.card * n + n ≤ t * n := by
@@ -230,10 +227,8 @@ private theorem exists_subset_card_eq_sum_sub_gt {n r M t : ℕ} {d : Fin r → 
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun i hi =>
       Nat.sub_add_cancel ((Nat.sub_le (r + 1) i).trans (hM.trans (hI₀big i hi).le))
-  have hk : ∑ i ∈ I₀, (r + 1 - (i : ℕ)) ≤ t * (r + 1) :=
-    calc ∑ i ∈ I₀, (r + 1 - (i : ℕ))
-        ≤ ∑ _i ∈ I₀, (r + 1) := Finset.sum_le_sum fun _ _ => Nat.sub_le _ _
-      _ = t * (r + 1) := by simp [hI₀card]
+  have hk : ∑ i ∈ I₀, (r + 1 - (i : ℕ)) ≤ t * (r + 1) := by
+    sum_bound [hI₀card, fun i : Fin r => Nat.sub_le (r + 1) (i : ℕ)]
   omega
 
 variable {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]

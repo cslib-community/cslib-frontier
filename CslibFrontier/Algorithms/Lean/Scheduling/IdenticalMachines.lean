@@ -13,9 +13,9 @@ public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.List.ArgMin
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -121,7 +121,7 @@ theorem prefixLoad_succ (p : Fin n → α) (σ : Fin n → Fin m) (j : Fin n) (i
   refine sum_congr rfl fun k _ => ?_
   rcases eq_or_ne k j with rfl | hne
   · simp
-  · simp [Nat.lt_succ_iff, le_iff_lt_or_eq, ← Fin.ext_iff, hne]
+  · simp [le_iff_lt_or_eq, ← Fin.ext_iff, hne]
 
 /-- The machine loads before job `k` add up to the total processing time of the jobs `j < k`. -/
 theorem sum_prefixLoad (p : Fin n → α) (σ : Fin n → Fin m) (k : ℕ) :
@@ -177,10 +177,8 @@ variable [AddCommMonoid α] [LinearOrder α] [IsOrderedAddMonoid α] [NeZero m]
 /-- The total processing time is at most `m` times the makespan of any assignment. -/
 theorem sum_le_card_nsmul_makespan (p : Fin n → α) (σ : Fin n → Fin m) :
     ∑ j, p j ≤ m • makespan p σ := by
-  rw [← sum_load]
-  calc ∑ i, load p σ i ≤ ∑ _i : Fin m, makespan p σ :=
-        sum_le_sum fun i _ => load_le_makespan p σ i
-    _ = m • makespan p σ := by simp
+  rw [← sum_load p σ]
+  sum_bound [load_le_makespan p σ]
 
 /-- Every job's processing time is at most the makespan, for nonnegative processing times. -/
 theorem le_makespan (p : Fin n → α) (hp : ∀ j, 0 ≤ p j) (σ : Fin n → Fin m) (j : Fin n) :
@@ -234,14 +232,10 @@ theorem IsListSchedule.completion_le {p : Fin n → α} {σ : Fin n → Fin m} (
     (hp : ∀ j, 0 ≤ p j) (j : Fin n) :
     (m : α) * (prefixLoad p σ j (σ j) + p j) ≤ ∑ k, p k + (m - 1) * p j := by
   have h1 : (m : α) * prefixLoad p σ j (σ j) ≤ ∑ i, prefixLoad p σ j i := by
-    calc (m : α) * prefixLoad p σ j (σ j) = ∑ _i : Fin m, prefixLoad p σ j (σ j) := by
-          simp
-      _ ≤ ∑ i, prefixLoad p σ j i := sum_le_sum fun i _ => hσ j i
+    sum_bound [hσ j]
   have h2 : ∑ k : Fin n with k.val < j.val, p k + p j ≤ ∑ k, p k := by
-    calc ∑ k : Fin n with k.val < j.val, p k + p j
-        = ∑ k ∈ (univ.filter fun k : Fin n => (k : ℕ) < j) ∪ {j}, p k := by
-          rw [sum_union (by simp), sum_singleton]
-      _ ≤ ∑ k, p k := sum_le_sum_of_subset_of_nonneg (subset_univ _) fun k _ _ => hp k
+    rw [← sum_singleton (f := p) j, ← sum_union (by simp)]
+    sum_bound [hp]
   rw [sum_prefixLoad] at h1
   nlinarith
 
@@ -437,12 +431,7 @@ private theorem IsListSchedule.load_grahamTight {σ : Fin (m * (m - 1) + 1) → 
   have hc₀ : m - 1 ≤ c (m * (m - 1)) i₀ := by
     refine sub_one_le_of_mul_le ?_
     have hrest : ∑ i ∈ univ.erase i₀, c (m * (m - 1)) i ≤ (m - 1) * (c (m * (m - 1)) i₀ + 1) := by
-      calc ∑ i ∈ univ.erase i₀, c (m * (m - 1)) i
-          ≤ ∑ _i ∈ univ.erase i₀, (c (m * (m - 1)) i₀ + 1) :=
-            sum_le_sum fun i _ => hbal _ le_rfl i i₀
-        _ = (m - 1) * (c (m * (m - 1)) i₀ + 1) := by
-            rw [sum_const, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin,
-              smul_eq_mul]
+      sum_bound [fun i => hbal _ le_rfl i i₀, card_erase_of_mem (mem_univ i₀)]
     calc m * (m - 1) = c (m * (m - 1)) i₀ + ∑ i ∈ univ.erase i₀, c (m * (m - 1)) i := by
           rw [add_sum_erase _ _ (mem_univ i₀), hsum]
       _ ≤ c (m * (m - 1)) i₀ + (m - 1) * (c (m * (m - 1)) i₀ + 1) := Nat.add_le_add_left hrest _

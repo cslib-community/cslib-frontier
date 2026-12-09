@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Exponential
@@ -493,11 +494,10 @@ theorem exp3_pseudoRegret_le [Nonempty ι] (E : ObliviousBandit ι) {η : ℝ} (
   refine E.pseudoRegret_le_of_forall fun i => ?_
   rw [E.regretAt_def]
   have hsq_le : ∑ t ∈ range T, ∑ a : ι, E.loss t a ^ 2 ≤ T * Fintype.card ι := by
-    calc ∑ t ∈ range T, ∑ a : ι, E.loss t a ^ 2
-        ≤ ∑ _t ∈ range T, ∑ _a : ι, (1 : ℝ) := sum_le_sum fun t _ => sum_le_sum fun a _ => by
-          have h01 := E.mem_unitInterval t a
-          nlinarith [h01.1, h01.2]
-      _ = T * Fintype.card ι := by simp
+    have h1 (t : ℕ) (a : ι) : E.loss t a ^ 2 ≤ 1 := by
+      have h01 := E.mem_unitInterval t a
+      nlinarith [h01.1, h01.2]
+    sum_bound [h1]
   have hmain := exp3_regret_le_sq (T := T) hη (fun s _ a => (E.mem_unitInterval s a).1) i
   linarith [mul_le_mul_of_nonneg_left hsq_le (by positivity : (0 : ℝ) ≤ η / 2)]
 
@@ -945,14 +945,11 @@ theorem exp3Gamma_rewardRegret_le [Nonempty ι] {γ : ℝ} (hγ0 : 0 < γ) (hγ1
       rw [hest, hvar] at hsum
       exact hsum
     have hsq_le_Gmax : ∑ t ∈ range T, ∑ a : ι, g t a ^ 2 ≤ K * bestCumReward g T := by
-      calc ∑ t ∈ range T, ∑ a : ι, g t a ^ 2
-          ≤ ∑ t ∈ range T, ∑ a : ι, g t a := sum_le_sum fun t ht => sum_le_sum fun a _ => by
-            have h01 := hg t (mem_range.mp ht) a
-            nlinarith [h01.1, h01.2]
-        _ = ∑ a : ι, ∑ t ∈ range T, g t a := sum_comm
-        _ ≤ ∑ _a : ι, bestCumReward g T := sum_le_sum fun a _ =>
-            le_sup' (fun i => ∑ t ∈ range T, g t i) (mem_univ a)
-        _ = K * bestCumReward g T := by simp [K]
+      have hsq (t : ℕ) (ht : t ∈ range T) (a : ι) : g t a ^ 2 ≤ g t a := by
+        have h01 := hg t (mem_range.mp ht) a
+        nlinarith [h01.1, h01.2]
+      sum_bound [hsq, fun a => (le_sup' (fun i => ∑ t ∈ range T, g t i) (mem_univ a) :
+        ∑ t ∈ range T, g t a ≤ bestCumReward g T), K]
     have he2 : 0 ≤ exp 1 - 2 := by linarith [add_one_le_exp (1 : ℝ)]
     have hvar_bound : (exp 1 - 2) * (γ / K) * ∑ t ∈ range T, ∑ a : ι, g t a ^ 2 ≤
         (exp 1 - 2) * γ * bestCumReward g T := by
@@ -1001,9 +998,7 @@ theorem exp3Gamma_rewardRegret_le_sqrt [Nonempty ι] {g : ℕ → ι → ℝ} (T
       unfold bestCumReward
       rw [Finset.sup'_le_iff]
       intro i _
-      calc ∑ t ∈ range T, g t i
-          ≤ ∑ _t ∈ range T, (1 : ℝ) := sum_le_sum fun t ht => (hg t (mem_range.mp ht) i).2
-        _ = T := by simp
+      sum_bound [fun t (ht : t ∈ range T) => (hg t (mem_range.mp ht) i).2]
     have hrate : exp3GammaRate K T = min 1 √((K : ℝ) * log K / ((exp 1 - 1) * T)) := by
       have hnot : ¬ (K ≤ 1 ∨ T = 0) := by omega
       simp [exp3GammaRate, hnot]

@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -146,16 +147,14 @@ theorem mw_regret_le_stdSimplex {η : ℝ} (hη : 0 < η) (hη' : η ≤ 1 / 2)
     ∑ t ∈ range T, ∑ j, prob (mwFactor η) ℓ t j * ℓ t j ≤
       ∑ t ∈ range T, ∑ j, q.weights j * (ℓ t j + η * |ℓ t j|) + log (Fintype.card ι) / η := by
   have hq := q.total_of_fintype
-  calc ∑ t ∈ range T, ∑ j, prob (mwFactor η) ℓ t j * ℓ t j
-      = ∑ i, q.weights i * ∑ t ∈ range T, ∑ j, prob (mwFactor η) ℓ t j * ℓ t j := by
-        rw [← sum_mul, hq, one_mul]
-    _ ≤ ∑ i, q.weights i * (∑ t ∈ range T, ℓ t i + η * ∑ t ∈ range T, |ℓ t i| +
-          log (Fintype.card ι) / η) :=
-        sum_le_sum fun i _ =>
-          mul_le_mul_of_nonneg_left (mw_regret_le hη hη' hℓ i) (q.weights_nonneg i)
-    _ = _ := by
-        simp only [mul_add, mul_sum, sum_add_distrib, ← sum_mul, hq, one_mul]
-        rw [sum_comm (s := univ), sum_comm (s := univ)]
+  have h1 : ∑ t ∈ range T, ∑ j, prob (mwFactor η) ℓ t j * ℓ t j ≤
+      ∑ i, q.weights i * (∑ t ∈ range T, ℓ t i + η * ∑ t ∈ range T, |ℓ t i| +
+        log (Fintype.card ι) / η) := by
+    rw [← one_mul (∑ t ∈ range T, _), ← hq, Finset.sum_mul]
+    sum_bound [fun i => mw_regret_le hη hη' hℓ i, q.weights_nonneg]
+  refine h1.trans_eq ?_
+  simp only [mul_add, mul_sum, sum_add_distrib, ← sum_mul, hq, one_mul]
+  rw [sum_comm (s := univ), sum_comm (s := univ)]
 
 /-- **Tuned regret of multiplicative weights**: for `n ≥ 2` experts, losses in `[-1, 1]` and
 `T ≥ 4 ln n` rounds, MW with learning rate `η = √(ln n / T)` has regret at most `2 √(T ln n)`
@@ -172,9 +171,7 @@ theorem mw_regret_le_sqrt (hn : 2 ≤ Fintype.card ι) (hT : 4 * log (Fintype.ca
   have hη' : √(L / T) ≤ 1 / 2 := sqrt_le_iff.mpr ⟨by norm_num, hdiv⟩
   refine (mw_regret_le hη hη' hℓ i).trans ?_
   have habs : ∑ t ∈ range T, |ℓ t i| ≤ T := by
-    calc ∑ t ∈ range T, |ℓ t i| ≤ ∑ _t ∈ range T, (1 : ℝ) :=
-          sum_le_sum fun t ht => hℓ t (mem_range.mp ht) i
-      _ = T := by simp
+    sum_bound [fun t ht => hℓ t (mem_range.mp ht) i]
   rw [← sqrt_div_mul_add_div_sqrt_div hL hT0]
   nlinarith [mul_le_mul_of_nonneg_left habs hη.le]
 
@@ -222,14 +219,12 @@ theorem prob_regret_le_sqrt_of_mem_Icc {φ : ℝ → ℝ → ℝ} (i : ι)
     · rw [min_eq_right (le_sqrt_of_sq_le (by rw [le_div_iff₀ hT0]; linarith))]
       have hφ : ∀ s < T, ∀ j, 0 < φ (1 / 2) (ℓ s j) := fun s hs j => hpos_half _ (hℓ s hs j)
       have hloss : ∑ t ∈ range T, ∑ j, prob (φ (1 / 2)) ℓ t j * ℓ t j ≤ T := by
-        refine (sum_le_card_nsmul _ _ 1 fun t ht => ?_).trans_eq (by simp)
-        calc ∑ j, prob (φ (1 / 2)) ℓ t j * ℓ t j
-            ≤ ∑ j, prob (φ (1 / 2)) ℓ t j * 1 := sum_le_sum fun j _ =>
-              mul_le_mul_of_nonneg_left (hℓ t (mem_range.mp ht) j).2
-                (prob_nonneg (fun s hs => hφ s (lt_trans hs (mem_range.mp ht))) j)
-          _ = 1 := by
-              simp only [mul_one]
-              exact sum_prob fun s hs => hφ s (lt_trans hs (mem_range.mp ht))
+        have hstep (t : ℕ) (ht : t ∈ range T) :
+            ∑ j, prob (φ (1 / 2)) ℓ t j * ℓ t j ≤ 1 := by
+          have hφt : ∀ s < t, ∀ j, 0 < φ (1 / 2) (ℓ s j) :=
+            fun s hs => hφ s (lt_trans hs (mem_range.mp ht))
+          sum_bound [sum_prob hφt, fun j => (hℓ t (mem_range.mp ht) j).2, prob_nonneg hφt]
+        sum_bound [hstep]
       have hi_nn : 0 ≤ ∑ t ∈ range T, ℓ t i := sum_nonneg fun t ht => (hℓ t (mem_range.mp ht) i).1
       have hT_le : (T : ℝ) ≤ 2 * √(T * L) := by
         refine le_of_sq_le_sq ?_ (by positivity)

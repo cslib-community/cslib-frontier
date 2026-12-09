@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Concentration
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -196,22 +197,17 @@ theorem expect_sum_pow_le_of_sq_le {m : ℕ} (hm : 1 ≤ m) (hh : IsKWiseIndepen
   have hV_ge1 : 1 ≤ V := le_max_right _ _
   have hV_ge_sum : ∑ x ∈ S, v x ≤ V := le_max_left _ _
   have hsum_nonneg : 0 ≤ ∑ x ∈ S, v x := sum_nonneg hv
-  calc
-    (∑ t ∈ P_all, 𝔼 i, ∏ j, Z (t j) (h i (t j)))
-      ≤ ∑ t ∈ P_all, if #(univ.image t) ≤ m then ∏ x ∈ univ.image t, v x else 0 :=
-          sum_le_sum hterm
-    _ = ∑ r ∈ Icc 1 m,
-          ∑ t ∈ P_all.filter (fun t => #(univ.image t) = r), ∏ x ∈ univ.image t, v x := hpart
-    _ ≤ ∑ r ∈ Icc 1 m, (r : ℝ) ^ (2 * m) * (∑ x ∈ S, v x) ^ r := by
-          refine sum_le_sum fun r hr => ?_
-          exact sum_prod_image_eq_card_le S v hv (2 * m) (mem_Icc.mp hr).1
-    _ ≤ ∑ _r ∈ Icc 1 m, (m : ℝ) ^ (2 * m) * V ^ m := by
-          gcongr with r hr
-          · exact_mod_cast (mem_Icc.1 hr).2
-          · exact (pow_le_pow_left₀ hsum_nonneg hV_ge_sum r).trans
-              (pow_le_pow_right₀ hV_ge1 (mem_Icc.1 hr).2)
-    _ = (m : ℝ) * (m : ℝ) ^ (2 * m) * V ^ m := by
-          rw [sum_const, Nat.card_Icc, show m + 1 - 1 = m by omega, nsmul_eq_mul, mul_assoc]
+  have hstep : ∀ r ∈ Icc 1 m,
+      ∑ t ∈ P_all.filter (fun t => #(univ.image t) = r), ∏ x ∈ univ.image t, v x ≤
+        (m : ℝ) ^ (2 * m) * V ^ m := fun r hr =>
+    (sum_prod_image_eq_card_le S v hv (2 * m) (mem_Icc.mp hr).1).trans
+      (mul_le_mul (pow_le_pow_left₀ (Nat.cast_nonneg _) (by exact_mod_cast (mem_Icc.1 hr).2) _)
+        ((pow_le_pow_left₀ hsum_nonneg hV_ge_sum r).trans
+          (pow_le_pow_right₀ hV_ge1 (mem_Icc.1 hr).2))
+        (by positivity) (by positivity))
+  refine (sum_le_sum hterm).trans (hpart.trans_le ?_)
+  rw [mul_assoc]
+  sum_bound [hstep, Nat.card_Icc, show m + 1 - 1 = m by omega]
 
 /-- **Two-sided variance-aware tail bound for limited independence**:
 For `1 ≤ m`, `0 < a`, and `2 * m`-wise independent centered sums bounded in `[-1, 1]` with
@@ -387,11 +383,9 @@ private theorem dens_le_of_subset_biUnion_fresh {α : Type*} [DecidableEq ι] {r
   calc (dens E : ℝ)
       ≤ ((T.biUnion fun t => ({i : ι | ∀ k, H i (a t k) = H i (b t k)} : Finset ι)).dens : ℝ) := by
         exact_mod_cast dens_le_dens hsub
-    _ ≤ ∑ _t ∈ T, ((Fintype.card Y : ℝ)⁻¹) ^ r :=
-        (dens_biUnion_le_sum_real T _).trans
-          (sum_le_sum fun t ht => hh.dens_fresh_pair_collisions_le _ _ (hne t ht) (hfresh t ht))
-    _ ≤ N ^ r * ((Fintype.card Y : ℝ)⁻¹) ^ r := by
-        rw [sum_const, nsmul_eq_mul]; gcongr
+    _ ≤ N ^ r * ((Fintype.card Y : ℝ)⁻¹) ^ r :=
+        (dens_biUnion_le_sum_real T _).trans (by
+          sum_bound [hT, fun t ht => hh.dens_fresh_pair_collisions_le _ _ (hne t ht) (hfresh t ht)])
     _ = (N / Fintype.card Y) ^ r := by rw [← mul_pow, div_eq_mul_inv]
 
 /-- **Multi-salt intra-bucket collision-freedom bound**:

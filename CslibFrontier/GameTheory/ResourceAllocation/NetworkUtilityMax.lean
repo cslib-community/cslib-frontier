@@ -16,6 +16,7 @@ public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -1071,14 +1072,10 @@ theorem existsUnique_isWeightedPropFair [Fintype R] [Finite L] [DecidableEq L]
       have hx₀_pos : ∀ r, 0 < x₀ r := fun _ => div_pos hcMin_pos hcard_pos
       have hx₀_feas : M.IsFeasible x₀ := by
         refine ⟨fun r => (hx₀_pos r).le, fun l => ?_⟩
-        have h1 : M.linkLoad x₀ l ≤ ∑ _r : R, cMin / (Fintype.card R : ℝ) := by
-          rw [linkLoad]
-          exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
-            fun _ _ _ => (div_pos hcMin_pos hcard_pos).le
-        have h2 : ∑ _r : R, cMin / (Fintype.card R : ℝ) = cMin := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-            mul_div_cancel₀ _ hcard_pos.ne']
-        exact (h1.trans h2.le).trans (Finset.inf'_le M.capacity (Finset.mem_univ l))
+        have h1 : M.linkLoad x₀ l ≤ cMin := by
+          calc M.linkLoad x₀ l ≤ ∑ r : R, x₀ r := by sum_bound [linkLoad, fun r => (hx₀_pos r).le]
+            _ = cMin := by simp [x₀, mul_div_cancel₀ _ hcard_pos.ne']
+        exact h1.trans (Finset.inf'_le M.capacity (Finset.mem_univ l))
       have hfeas_le_cMax : ∀ x, M.IsFeasible x → ∀ r, x r ≤ cMax := fun x hx r => by
         obtain ⟨l, hl⟩ := hroute r
         have h1 : x r ≤ M.linkLoad x l :=
@@ -1130,13 +1127,9 @@ theorem existsUnique_isWeightedPropFair [Fintype R] [Finite L] [DecidableEq L]
             exact (mul_le_mul_of_nonneg_left hly (hw r₁).le).trans (hneg_w.trans hcancel.le)
           have h2 : ∑ r ∈ Finset.univ.erase r₁, w r * Real.log (y r) ≤
               ∑ r, w r * |Real.log cMax| := by
-            calc ∑ r ∈ Finset.univ.erase r₁, w r * Real.log (y r)
-                ≤ ∑ r ∈ Finset.univ.erase r₁, w r * |Real.log cMax| := by
-                  refine Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left ?_ (hw r).le
-                  exact (Real.log_le_log (hypos r) (hfeas_le_cMax y hy r)).trans (le_abs_self _)
-              _ ≤ ∑ r, w r * |Real.log cMax| :=
-                  Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _)
-                    fun r _ _ => mul_nonneg (hw r).le (abs_nonneg _)
+            have hpt (r : R) : Real.log (y r) ≤ |Real.log cMax| :=
+              (Real.log_le_log (hypos r) (hfeas_le_cMax y hy r)).trans (le_abs_self _)
+            sum_bound [hpt, fun r => (hw r).le]
           have h3 : -(∑ r, w r * |Real.log (x₀ r)|) ≤ ∑ r, w r * Real.log (x₀ r) := by
             rw [← Finset.sum_neg_distrib]
             refine Finset.sum_le_sum fun r _ => ?_
@@ -1263,12 +1256,8 @@ private theorem uniformContinuousOn_routePrice_of_bounded [Fintype R] [Finite L]
     have hu0 : 0 ≤ u := (le_min ht hs).trans hu.1.le
     have hload_nn : 0 ≤ M.linkLoad (x u) l := Finset.sum_nonneg fun r _ => (hx u hu0 r).1
     have hload_le : M.linkLoad (x u) l ≤ ∑ r : R, max (X r) 0 := by
-      calc M.linkLoad (x u) l
-          ≤ ∑ r ∈ Finset.univ.filter (fun r => l ∈ M.route r), max (X r) 0 :=
-            Finset.sum_le_sum fun r _ => (hx u hu0 r).2.trans (le_max_left _ _)
-        _ ≤ ∑ r : R, max (X r) 0 :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
-              fun _ _ _ => le_max_right _ _
+      sum_bound [linkLoad, fun r => (hx u hu0 r).1,
+        fun r => (hx u hu0 r).2.trans (le_max_left (X r) 0)]
     have hsvc_le : svc u l ≤ ∑ l' : L, max (M.capacity l') 0 :=
       (hsvc u hu0 l).2.trans ((le_max_left _ _).trans
         (Finset.single_le_sum (fun _ _ => le_max_right _ _) (Finset.mem_univ l)))
@@ -1281,14 +1270,10 @@ private theorem uniformContinuousOn_routePrice_of_bounded [Fintype R] [Finite L]
     (K := ⟨(Fintype.card L : ℝ) * B, mul_nonneg (Nat.cast_nonneg _) hB0⟩)
     fun s hs t ht => ?_).uniformContinuousOn
   rw [Real.dist_eq, Real.dist_eq, ← M.routePrice_sub, routePrice]
-  calc |∑ l ∈ M.route r, (p s l - p t l)|
-      ≤ ∑ l ∈ M.route r, |p s l - p t l| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _l ∈ M.route r, B * |s - t| := Finset.sum_le_sum fun l _ => hlink_lip l s hs t ht
-    _ = ((M.route r).card : ℝ) * (B * |s - t|) := by rw [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (Fintype.card L : ℝ) * (B * |s - t|) := by
-        apply mul_le_mul_of_nonneg_right _ (mul_nonneg hB0 (abs_nonneg _))
-        exact_mod_cast Finset.card_le_univ (M.route r)
-    _ = (Fintype.card L : ℝ) * B * |s - t| := by ring
+  have hcard_le : ((M.route r).card : ℝ) ≤ (Fintype.card L : ℝ) :=
+    Nat.cast_le.mpr (Finset.card_le_univ _)
+  change _ ≤ ((Fintype.card L : ℝ) * B) * |s - t|
+  sum_bound [fun l => hlink_lip l s hs t ht]
 
 /-- When `M.routePrice` is injective (full row rank of `R`), convergence of route prices
 `M.routePrice (p t) → M.routePrice pStar` implies convergence of link prices `p t → pStar`. -/
@@ -1868,15 +1853,7 @@ theorem scheduledCapacity_nonneg [Fintype S] [DecidableEq L]
 theorem scheduledCapacity_le_capacity [Fintype S] [DecidableEq L]
     (hcap : ∀ l, 0 ≤ W.capacity l) {f : S → ℝ} (hf : IsScheduleDist f) (l : L) :
     W.scheduledCapacity f l ≤ W.capacity l := by
-  calc W.scheduledCapacity f l
-      = (∑ s ∈ Finset.univ.filter (fun s => l ∈ W.schedule s), f s) * W.capacity l := by
-          rw [scheduledCapacity, Finset.sum_mul]
-    _ ≤ (∑ s : S, f s) * W.capacity l :=
-          mul_le_mul_of_nonneg_right
-            (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun s _ _ => hf.1 s)
-            (hcap l)
-    _ ≤ 1 * W.capacity l := mul_le_mul_of_nonneg_right hf.2 (hcap l)
-    _ = W.capacity l := one_mul _
+  sum_bound [scheduledCapacity, hf.1, hf.2]
 
 /-- **Max-Weight upper bound** ([OzdaglarSrikant2007], §22.1, p. 578, Eq. (22.20)): for
 nonnegative link prices and capacities, every schedule distribution `f` has weighted service rate
@@ -1891,13 +1868,9 @@ theorem sum_price_mul_scheduledCapacity_le_maxWeight [Fintype L] [Fintype S] [De
   have hM0 : 0 ≤ M :=
     (Finset.sum_nonneg fun l _ => mul_nonneg (hp l) (hcap l)).trans
       (Finset.le_sup' (W.scheduleWeight p) (Finset.mem_univ s₀))
-  calc ∑ l, p l * W.scheduledCapacity f l
-      = ∑ s, f s * W.scheduleWeight p s := W.sum_price_mul_scheduledCapacity_eq p f
-    _ ≤ ∑ s, f s * M := Finset.sum_le_sum fun s _ =>
-        mul_le_mul_of_nonneg_left (Finset.le_sup' (W.scheduleWeight p) (Finset.mem_univ s)) (hf.1 s)
-    _ = (∑ s, f s) * M := (Finset.sum_mul ..).symm
-    _ ≤ 1 * M := mul_le_mul_of_nonneg_right hf.2 hM0
-    _ = M := one_mul M
+  have hle (s : S) : W.scheduleWeight p s ≤ M := Finset.le_sup' _ (Finset.mem_univ s)
+  rw [W.sum_price_mul_scheduledCapacity_eq p f]
+  sum_bound [hf.1, hf.2, hle]
 
 /-- **Max-Weight corner-point attainment** ([OzdaglarSrikant2007], §22.1, p. 578, Eq. (22.20)):
 there exists a pure schedule `s*` whose corner distribution `Pi.single s* 1` attains the exact

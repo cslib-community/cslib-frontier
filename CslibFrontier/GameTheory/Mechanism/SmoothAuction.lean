@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.FirstPrice
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -438,15 +439,10 @@ theorem IsSmoothMechanism.integral_welfare_ge_of_isBayesNash {X : Set (ι → �
           sum_congr rfl fun z _ => by
             rw [integral_const_mul, M.integral_utility_update_eq
               (halloc_dev i (z : ℝ) z.coe_nonneg) (hpay_dev i (z : ℝ) z.coe_nonneg) (v i)]
-      _ ≤ ∑ z ∈ (D i).weights.support,
-            (D i).weights z * (v i * M.interimAllocation ν β i (β i (v i)) -
-              M.interimPayment ν β i (β i (v i))) :=
-          sum_le_sum fun z _ => mul_le_mul_of_nonneg_left
-            ((hβ i (v i) (hv i)).2 (z : ℝ) z.coe_nonneg)
-            (Convexity.StdSimplex.weights_nonneg z)
-      _ = v i * M.interimAllocation ν β i (β i (v i)) -
+      _ ≤ v i * M.interimAllocation ν β i (β i (v i)) -
             M.interimPayment ν β i (β i (v i)) := by
-          rw [← sum_mul, hDtot, one_mul]
+          sum_bound [fun z : ℝ≥0 => (hβ i (v i) (hv i)).2 (z : ℝ) z.coe_nonneg,
+            Convexity.StdSimplex.weights_nonneg, hDtot]
   have hmain := integral_mono_ae ((hx_int.const_mul lam).sub (integrable_const (μ * P)))
     (integrable_finsetSum _ fun i _ => M.interimSliceUtil_comp_integrable (hutil_eq i)) hpt
   dsimp only [Pi.sub_apply] at hmain
@@ -660,18 +656,9 @@ theorem isSmoothMechanism_grid {K : ℕ} (hK : 1 ≤ K) :
     have hsum_flt : ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
           1 / (K : ℝ) * (v i₀ * q ^ (k.val + 1)) ≤
         ∑ k : Fin K, 1 / (K : ℝ) *
-          FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) :=
-      calc ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
-            1 / (K : ℝ) * (v i₀ * q ^ (k.val + 1))
-          ≤ ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
-              1 / (K : ℝ) *
-                FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) :=
-            sum_le_sum fun k hk => mul_le_mul_of_nonneg_left
-              (hwin_ge k (mem_filter.1 hk).2) (by positivity)
-        _ ≤ ∑ k : Fin K, 1 / (K : ℝ) *
-              FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) :=
-            sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun k _ _ =>
-              mul_nonneg (by positivity) (utility_nonneg_of_le b i₀ (hgrid_le k))
+          FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) := by
+      sum_bound [fun k (hk : k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val)) =>
+        hwin_ge k (mem_filter.1 hk).2, fun k => utility_nonneg_of_le b i₀ (hgrid_le k)]
     have hico_eq : ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
           1 / (K : ℝ) * (v i₀ * q ^ (k.val + 1)) =
         ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) := by

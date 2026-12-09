@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Tree
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Positivity
 
 /-!
 # Sparsification -- explicit thresholds and the leaf count
@@ -162,14 +161,14 @@ private theorem card_introduced_le (P : Path (threshold k α) V) (hk0 : ∀ C �
   have hθ := one_le_threshold hk hα
   calc P.introduced.card = ∑ c ∈ Ico 1 k, (P.introducedOfCard c).card :=
         P.card_introduced_eq_sum hθ hk0
-    _ ≤ ∑ _c ∈ Ico 1 k, U.card * base k α ^ (2 * k) :=
-        sum_le_sum fun c hc => by
-          obtain ⟨hc1, hck⟩ := mem_Ico.mp hc
-          exact (card_introducedOfCard_le_pow hk hα P hleaf U hU c hc1 hck.le).trans
-            (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (one_le_base hk hα) (by omega)))
     _ ≤ U.card * (k * base k α ^ (2 * k)) := by
-        rw [sum_const, Nat.card_Ico, smul_eq_mul, mul_left_comm]
-        exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.sub_le k 1))
+        have hsub : k - 1 ≤ k := Nat.sub_le k 1
+        sum_bound [fun c (hc : c ∈ Ico 1 k) =>
+          (card_introducedOfCard_le_pow hk hα P hleaf U hU c (mem_Ico.mp hc).1
+            (mem_Ico.mp hc).2.le).trans
+            (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (one_le_base hk hα)
+              (Nat.sub_le_of_le_add (Nat.mul_le_mul_left 2 (mem_Ico.mp hc).2.le |>.trans
+                (Nat.le_succ _)))))]
 
 /-- **Branches are short.** A branch from a clause set of width `k` over the `N` variables of `U`,
 ending in a sparse node, has at most `N k X ^ (2 k)` steps. -/
@@ -215,9 +214,7 @@ theorem mul_card_petal_le (P : Path (threshold k α) V) (hk0 : ∀ C ∈ P.node 
   calc α * ((range P.len).filter fun i => P.dir i = true).card
       ≤ α * ∑ j ∈ Ico 1 k, (P.petalSteps j).card :=
         Nat.mul_le_mul_left _ (P.card_petal_le_sum hθ hk0)
-    _ = ∑ j ∈ Ico 1 k, α * (P.petalSteps j).card := mul_sum _ _ _
-    _ ≤ ∑ _j ∈ Ico 1 k, U.card := sum_le_sum hj
-    _ = (k - 1) * U.card := by rw [sum_const, Nat.card_Ico, smul_eq_mul]
+    _ ≤ (k - 1) * U.card := by sum_bound [Finset.mul_sum, hj]
 
 end Path
 
@@ -371,8 +368,7 @@ theorem card_le_of_sparse {θ : ℕ → ℕ} (hθ : ∀ j, 1 ≤ θ j) {ψ : Cla
         card_le_card hsub
     _ ≤ (U.biUnion fun v => ψ.filter fun C => ∃ l ∈ C, l.1 = v).card + 1 := card_insert_le _ _
     _ ≤ (∑ v ∈ U, ψ.occurrences v) + 1 := Nat.add_le_add_right card_biUnion_le _
-    _ ≤ (∑ _v ∈ U, 2 * ∑ c ∈ range k, θ c) + 1 :=
-        Nat.add_le_add_right (sum_le_sum fun v _ => occurrences_le_of_sparse hθ hsparse hk v) _
-    _ = 2 * (∑ c ∈ range k, θ c) * U.card + 1 := by rw [sum_const, smul_eq_mul, Nat.mul_comm]
+    _ ≤ 2 * (∑ c ∈ range k, θ c) * U.card + 1 := by
+        sum_bound [occurrences_le_of_sparse hθ hsparse hk]
 
 end Cslib.Logic.PL.ClauseSet.Sparsification

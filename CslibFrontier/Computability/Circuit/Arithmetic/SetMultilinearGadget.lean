@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjectionProd
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # The product gadget of set-multilinearization
@@ -310,21 +311,16 @@ theorem nodeCount_mulGadget_le {S : Finset (Fin d)} {a : ι → K}
         (prodOn ({r | Quotient.mk _ r = q} : Finset P.parts) fun r => g j r).nodeCount ≤
           #{r | Quotient.mk _ r = q} * w j + 1 := by
       rw [nodeCount_prodOn]
-      refine Nat.add_le_add_right
-        ((sum_le_sum fun (r : P.parts) _ => hg j r (P.le r.property)).trans ?_) 1
-      rw [sum_const, smul_eq_mul]
+      sum_bound [fun r : P.parts => hg j r (P.le r.property)]
     have hL4 (q : Quotient (SameCycle.setoid π)) :
         (sumOn Yᶜ (fun j => colScale a j ^ #{r | Quotient.mk _ r = q}) fun j =>
           prodOn {r | Quotient.mk _ r = q} fun r => g j r).nodeCount ≤
             #{r | Quotient.mk _ r = q} * W + (m + 1) := by
-      rw [nodeCount_sumOn]
-      calc _ ≤ ∑ j ∈ Yᶜ, (#{r | Quotient.mk _ r = q} * w j + 1) + 1 :=
-            Nat.add_le_add_right (sum_le_sum fun j _ => hL5 q j) 1
-        _ ≤ ∑ j, (#{r | Quotient.mk _ r = q} * w j + 1) + 1 :=
-            Nat.add_le_add_right (sum_le_sum_of_subset (subset_univ _)) 1
-        _ = _ := by
+      rw [nodeCount_sumOn, ← add_assoc]
+      refine Nat.add_le_add_right ?_ 1
+      calc _ ≤ ∑ j, (#{r | Quotient.mk _ r = q} * w j + 1) := by sum_bound [hL5]
+        _ = #{r | Quotient.mk _ r = q} * W + m := by
             rw [sum_add_distrib, ← mul_sum, sum_const, card_univ, smul_eq_mul, mul_one]
-            ring
     rw [nodeCount_prodOn]
     have hfib : ∑ q : Quotient (SameCycle.setoid π), #{r | Quotient.mk _ r = q} = #P.parts := by
       have hc : #(univ : Finset P.parts) = #P.parts := by rw [card_univ, Fintype.card_coe]
@@ -332,12 +328,8 @@ theorem nodeCount_mulGadget_le {S : Finset (Fin d)} {a : ι → K}
           (t := univ) fun _ _ => mem_univ _]
     have hq : Fintype.card (Quotient (SameCycle.setoid π)) ≤ d :=
       (Fintype.card_quotient_le _).trans ((Fintype.card_coe _).trans_le hk)
-    calc _ ≤ ∑ q : Quotient (SameCycle.setoid π),
-          (#{r | Quotient.mk _ r = q} * W + (m + 1)) + 1 :=
-          Nat.add_le_add_right (sum_le_sum fun q _ => hL4 q) 1
-      _ = #P.parts * W + Fintype.card (Quotient (SameCycle.setoid π)) * (m + 1) + 1 := by
-          rw [sum_add_distrib, ← sum_mul, hfib, sum_const, card_univ, smul_eq_mul]
-      _ ≤ d * W + d * (m + 1) + 1 := by gcongr
+    dsimp only [τ]
+    exact Nat.add_le_add_right (by sum_bound [hL4, hfib, hq, hk]) 1
   have hB : Fintype.card (Finpartition S) ≤ (d + 1) ^ d := by
     refine (Fintype.card_finpartition_le S).trans ?_
     gcongr <;> omega

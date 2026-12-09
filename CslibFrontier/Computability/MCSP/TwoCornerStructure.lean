@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.MCSP.Restrictions
 public import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Two-corner certificate accounting and gate classification
@@ -345,11 +346,9 @@ private theorem sum_card_inter_req_le (p : Program signature n g) (root : Wire n
 theorem mul_card_le_of_inter_req (p : Program signature n g) (root : Wire n g)
     (V : Finset (Fin g)) (S : Finset (Wire n g × Bool)) (c : ℕ)
     (hc : ∀ k ∈ V, c ≤ (req p root k ∩ S).card) :
-    c * V.card ≤ S.card + shared p root := by
-  calc
-    c * V.card = ∑ _k ∈ V, c := by simp [Finset.sum_const, mul_comm]
-    _ ≤ ∑ k ∈ V, (req p root k ∩ S).card := Finset.sum_le_sum hc
-    _ ≤ S.card + shared p root := sum_card_inter_req_le p root V S
+    c * V.card ≤ S.card + shared p root :=
+  (by sum_bound [hc] : c * V.card ≤ ∑ k ∈ V, (req p root k ∩ S).card).trans
+    (sum_card_inter_req_le p root V S)
 /-- Subset of requested states with value `b`. -/
 private noncomputable def allArgsBool (p : Program signature n g) (root : Wire n g) (b : Bool) :
     Finset (Wire n g × Bool) := open scoped Classical in
@@ -422,11 +421,8 @@ theorem sum_card_inter_req_le_bool (p : Program signature n g) (root : Wire n g)
 theorem card_badGates_le (p : Program signature n g) (root : Wire n g) :
     (badGates p root).card ≤ ∑ k : Fin g, unused p root k := by
   classical
-  calc
-    (badGates p root).card = ∑ _k ∈ badGates p root, 1 := by simp
-    _ ≤ ∑ k ∈ badGates p root, unused p root k :=
-      Finset.sum_le_sum fun k hk => (Finset.mem_filter.mp hk).2
-    _ ≤ ∑ k : Fin g, unused p root k := Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+  rw [Finset.card_eq_sum_ones]
+  sum_bound [fun (k : Fin g) (hk : k ∈ badGates p root) => (Finset.mem_filter.mp hk).2]
 /-- The number of `badGates` is bounded by `slack p root`. -/
 theorem card_badGates_le_slack (p : Program signature n g) (root : Wire n g) :
     (badGates p root).card ≤ slack p root :=
@@ -1247,12 +1243,9 @@ private theorem card_children_le_of_requests (p : Program signature n g) (root :
     obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hq
     obtain ⟨k, hk, hreq⟩ := h j hj
     exact Finset.mem_biUnion.mpr ⟨k, hk, hreq⟩
-  calc children.card = (children.image (gateState (n := n) v)).card :=
-      (Finset.card_image_of_injective _ (gateState_injective v)).symm
-    _ ≤ _ := Finset.card_le_card hsub
-    _ ≤ ∑ k ∈ parents, (reqCorner p root b k).card := Finset.card_biUnion_le
-    _ ≤ ∑ _k ∈ parents, 2 := Finset.sum_le_sum fun k _ => card_reqCorner_le p root b k
-    _ = _ := by simp [Finset.sum_const, mul_comm]
+  exact (Finset.card_image_of_injective _ (gateState_injective v)).symm.trans_le
+    ((Finset.card_le_card hsub).trans
+      (Finset.card_biUnion_le.trans (by sum_bound [card_reqCorner_le p root b])))
 
 /-- Add one opposite-corner request for each extra gate whose chosen edge is fresh. -/
 private theorem sum_requests_add_card_le (p : Program signature n g) (root : Wire n g)
@@ -1331,9 +1324,7 @@ private theorem card_flip_charge (p : Program signature n g) (root : Wire n g)
   have hLower : 2 * A.card + B.card ≤
       ∑ k ∈ S \ badGates p root, (reqCorner p root b k ∩ states).card := by
     rw [hPart, Finset.sum_union hDisj]
-    calc
-      _ = (∑ _k ∈ A, (2 : ℕ)) + ∑ _k ∈ B, (1 : ℕ) := by simp [mul_comm]
-      _ ≤ _ := Nat.add_le_add (Finset.sum_le_sum hA) (Finset.sum_le_sum hB)
+    sum_bound [hA, hB]
   have hBudget := sum_card_inter_req_le_allArgs_bool p root (!b) Finset.univ states
     (fun q hq => by obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hq; rfl)
   have hRoot : R.image stamp ⊆ states \ allArgs p root := by
@@ -1456,10 +1447,7 @@ private theorem card_side_charge (p : Program signature n g) (root : Wire n g) (
     (fun s hs => by obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hs; rfl)
   have hLower : 2 * D.card + Side.card ≤ ∑ k ∈ D ∪ Side, (req p root k ∩ ledger).card := by
     rw [Finset.sum_union hDisj]
-    calc
-      _ = (∑ _k ∈ D, (2 : ℕ)) + ∑ _k ∈ Side, (1 : ℕ) := by
-        simp [Finset.sum_const, mul_comm]
-      _ ≤ _ := Nat.add_le_add (Finset.sum_le_sum hZ) (Finset.sum_le_sum hSide)
+    sum_bound [hZ, hSide]
   have hShared : sharedBool p root v ≤ shared p root := by
     have hh := sharedBool_add p root
     cases v <;> omega

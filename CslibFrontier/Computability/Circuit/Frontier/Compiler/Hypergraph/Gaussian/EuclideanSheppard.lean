@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.MeasureTheory.Integral.Bochner.Basic
 
 /-!
@@ -114,14 +115,8 @@ theorem starCone_sum_offDiag_inner_le {V κ : Type*} [Fintype V]
     have hsum : ‖b v‖ ^ 2 + q * ‖M‖ ^ 2 ≤ (1 + q) * ⟪b v, M⟫ := by
       rw [EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq, PiLp.inner_apply]
       simp only [RCLike.inner_apply, conj_trivial]
-      calc (∑ z, b v z ^ 2) + q * ∑ z, M z ^ 2
-          = ∑ z, (b v z ^ 2 + q * M z ^ 2) := by rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-        _ ≤ ∑ z, (1 + q) * (b v z * M z) :=
-            Finset.sum_le_sum fun z _ =>
-              mul_le_one_add_mul_of_mem_cone (hcone_lo v hv z) (hcone_hi v hv z)
-        _ = (1 + q) * ∑ z, M z * b v z := by
-            rw [← Finset.mul_sum]
-            exact congrArg ((1 + q) * ·) (Finset.sum_congr rfl fun z _ => mul_comm _ _)
+      simp_rw [mul_comm (M _)]
+      sum_bound [fun z => mul_le_one_add_mul_of_mem_cone (hcone_lo v hv z) (hcone_hi v hv z)]
     rw [real_inner_smul_left, real_inner_smul_right]
     have hxv_pos := hx_pos v hv
     have hcalc : (x v + q / x v) / (1 + q) =
@@ -136,15 +131,15 @@ theorem starCone_sum_offDiag_inner_le {V κ : Type*} [Fintype V]
     have hcoord (z : V) : (1 + (k - 1) * q ^ 2) * M z ^ 2 ≤ ∑ v ∈ s, b v z ^ 2 := by
       obtain ⟨v₀, hv₀, hbv₀⟩ := hattain z
       rw [← Finset.add_sum_erase _ _ hv₀, hbv₀]
-      have hrest : ∑ _v ∈ s.erase v₀, q ^ 2 * M z ^ 2 ≤ ∑ v ∈ s.erase v₀, b v z ^ 2 := by
-        refine Finset.sum_le_sum fun v hv => ?_
-        have hvs := Finset.mem_of_mem_erase hv
-        exact (mul_pow q (M z) 2).symm.trans_le
-          (pow_le_pow_left₀ (mul_nonneg hq0.le (hM_nn z)) (hcone_lo v hvs z) 2)
+      have hpt (v : κ) (hv : v ∈ s.erase v₀) : q ^ 2 * M z ^ 2 ≤ b v z ^ 2 :=
+        (mul_pow q (M z) 2).symm.trans_le
+          (pow_le_pow_left₀ (mul_nonneg hq0.le (hM_nn z))
+            (hcone_lo v (Finset.mem_of_mem_erase hv) z) 2)
       have herase_card : ((s.erase v₀).card : ℝ) = k - 1 := by
         rw [Finset.card_erase_of_mem hv₀, Nat.cast_sub (by omega), Nat.cast_one]
-      have hconst : ∑ _v ∈ s.erase v₀, q ^ 2 * M z ^ 2 = (k - 1) * q ^ 2 * M z ^ 2 := by
-        rw [Finset.sum_const, nsmul_eq_mul, herase_card, mul_assoc]
+      have hrest : (k - 1) * q ^ 2 * M z ^ 2 ≤ ∑ v ∈ s.erase v₀, b v z ^ 2 := by
+        rw [← herase_card, mul_assoc]
+        sum_bound [hpt]
       linarith
     have hsum_b : (1 + (k - 1) * q ^ 2) * ‖M‖ ^ 2 ≤ ∑ v ∈ s, ‖b v‖ ^ 2 := by
       simp_rw [EuclideanSpace.real_norm_sq_eq]
@@ -308,18 +303,15 @@ theorem measureReal_straddlesOn_le_of_sum_angle {V : Type*} [Fintype V]
     integral_finsetSum _ hint_rhs] at hint_le
   have hsum_prob : ∑ p ∈ s.offDiag, ∫ ω, (sepSet p).indicator (fun _ => (1 : ℝ)) ω ∂P ≤
       ((s.card : ℝ) * ((s.card : ℝ) - 1) * θ_avg) / π := by
-    calc ∑ p ∈ s.offDiag, ∫ ω, (sepSet p).indicator (fun _ => (1 : ℝ)) ω ∂P
-        = ∑ p ∈ s.offDiag, P.real (sepSet p) :=
-          Finset.sum_congr rfl fun p _ => by
-            rw [integral_indicator_const _ (hmeas_sep p), smul_eq_mul, mul_one]
-      _ ≤ ∑ p ∈ s.offDiag, InnerProductGeometry.angle (u p.1) (u p.2) / π :=
-          Finset.sum_le_sum fun p hp => by
-            obtain ⟨h1, h2, -⟩ := Finset.mem_offDiag.mp hp
-            exact Gaussian.measureReal_mem_uIoc_le ((hu p.1 h1).trans (hu p.2 h2).symm) t
-      _ = (∑ p ∈ s.offDiag, InnerProductGeometry.angle (u p.1) (u p.2)) / π :=
-          (Finset.sum_div _ _ _).symm
-      _ ≤ ((s.card : ℝ) * ((s.card : ℝ) - 1) * θ_avg) / π :=
-          div_le_div_of_nonneg_right hangle pi_pos.le
+    have hpt' (p : V × V) (hp : p ∈ s.offDiag) :
+        ∫ ω, (sepSet p).indicator (fun _ => (1 : ℝ)) ω ∂P ≤
+          InnerProductGeometry.angle (u p.1) (u p.2) * π⁻¹ := by
+      obtain ⟨h1, h2, -⟩ := Finset.mem_offDiag.mp hp
+      rw [integral_indicator_const _ (hmeas_sep p), smul_eq_mul, mul_one, ← div_eq_mul_inv]
+      exact Gaussian.measureReal_mem_uIoc_le ((hu p.1 h1).trans (hu p.2 h2).symm) t
+    rw [div_eq_mul_inv]
+    refine le_trans ?_ (mul_le_mul_of_nonneg_right hangle (inv_nonneg.mpr pi_pos.le))
+    sum_bound [hpt']
   have hk1_pos : (0 : ℝ) < (s.card : ℝ) - 1 := by cast_linarith
   have hcomb := (le_div_iff₀ pi_pos).mp (hint_le.trans hsum_prob)
   rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]

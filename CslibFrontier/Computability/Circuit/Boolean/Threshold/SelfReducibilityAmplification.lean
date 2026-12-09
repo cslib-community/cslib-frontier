@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.IntervalCases
 
@@ -221,12 +222,7 @@ theorem AC0_eq_constDepthWires : AC0 = ConstDepthWires Unbounded.interpretation 
     omega
   · have hw : (Unbounded.dedup C).totalFanIn ≤ C.size * (n + C.size) := by
       rw [Circuit.totalFanIn, Program.cost_eq_sum]
-      calc ∑ k : Fin (Unbounded.dedup C).size,
-            Unbounded.signature.Arity (((Unbounded.dedup C).program.lines k).op)
-          ≤ ∑ _k : Fin (Unbounded.dedup C).size, (n + C.size) :=
-            sum_le_sum fun k _ => Unbounded.arity_lines_dedup_le C k
-        _ = C.size * (n + C.size) := by
-            rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, Unbounded.size_dedup]
+      sum_bound [Unbounded.arity_lines_dedup_le C, Unbounded.size_dedup, Circuit.size]
     have hmul : C.size * (n + C.size) ≤ s n * (n + s n) :=
       Nat.mul_le_mul hsz (Nat.add_le_add_left hsz n)
     beta_reduce
@@ -252,10 +248,8 @@ private theorem constDepthWires_of_modMult {τ : Signature} {J : Interpretation 
       (Unbounded.multCircuit C).program.cost (fun op => cost (impl op)) ≤
         C.size * S (n + C.size) := fun cost hcost => by
     rw [Program.cost_eq_sum]
-    refine (Finset.sum_le_card_nsmul _ _ (S (n + C.size))
-      fun (k : Fin (Unbounded.multCircuit C).size) _ =>
-        (hcost _).trans (hS (Unbounded.arity_lines_multCircuit_le C k))).trans_eq ?_
-    rw [card_univ, Fintype.card_fin, smul_eq_mul, Unbounded.size_multCircuit]
+    have hsz : (Unbounded.multCircuit C).size = C.size := Unbounded.size_multCircuit C
+    sum_bound [fun k => (hcost _).trans (hS (Unbounded.arity_lines_multCircuit_le C k)), hsz]
   have hmul : C.size * S (n + C.size) ≤ s n * S (n + s n) :=
     Nat.mul_le_mul hszC (hS (Nat.add_le_add_left hszC n))
   refine ⟨(Unbounded.multCircuit C).simulate impl, fun x => ?_, ?_,
@@ -311,8 +305,7 @@ theorem AC0Mod_eq_constDepthWires (q : ℕ) :
           ∑ i : Fin N, Unbounded.modMult q (mult i) :=
         Circuit.cost_program_oneGate (σ := Unbounded.extSignature) (.gate _) _ _
       rw [hw]
-      exact ((Finset.sum_le_card_nsmul _ _ (max q 1) fun _ _ => Unbounded.modMult_le q _).trans_eq
-        (by rw [card_univ, Fintype.card_fin, smul_eq_mul, mul_comm])).trans (Nat.le_succ _)
+      sum_bound [Unbounded.modMult_le]
 
 /-- A constant circuit over any basis extending `Unbounded.signature` has zero wires. -/
 private theorem totalFanIn_constCircuit {τ : Signature} (φ : Unbounded.signature.Hom τ) {n : ℕ}
@@ -372,12 +365,8 @@ private theorem totalFanIn_modCircuitOfMajority_le {τ : Signature}
       Circuit.cost_program_oneGate (σ := Unbounded.signature)]
   have hsum : (∑ k : Fin (n + 1), (if k.val % q ≠ 0 then exactlyCircuitOfMajority φ M k.val
       else Unbounded.constCircuit φ false).totalFanIn) ≤ (n + 1) * (2 * M.totalFanIn + 3) := by
-    refine (Finset.sum_le_card_nsmul _ _ (2 * M.totalFanIn + 3) fun k _ => ?_).trans_eq
-      (by rw [card_univ, Fintype.card_fin, smul_eq_mul])
-    split_ifs
-    · exact (totalFanIn_exactlyCircuitOfMajority φ M k.val).le
-    · rw [totalFanIn_constCircuit]
-      exact Nat.zero_le _
+    sum_bound [fun k : Fin (n + 1) => (totalFanIn_exactlyCircuitOfMajority φ M k.val).le,
+      totalFanIn_constCircuit]
   change (∑ k : Fin (n + 1), (if k.val % q ≠ 0 then exactlyCircuitOfMajority φ M k.val
       else Unbounded.constCircuit φ false).totalFanIn) +
       ((Circuit.oneGate (Unbounded.Op.or (n + 1) : Unbounded.signature.Op) id).mapOp
@@ -401,9 +390,7 @@ private theorem totalFanIn_modMultCircuit_le (q : ℕ) (op : Unbounded.MultOp) :
     dsimp only [Unbounded.modMultCircuit, Circuit.totalFanIn]
     rw [Circuit.cost_program_comp, Circuit.cost_program_wiring, zero_add]
     set K := ∑ i : Fin N, Unbounded.modMult q (mult i)
-    have hK : K ≤ max q 1 * N := by
-      simpa [K, mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-        (fun i => Unbounded.modMult q (mult i)) (max q 1) fun _ _ => Unbounded.modMult_le q _
+    have hK : K ≤ max q 1 * N := by sum_bound [K, Unbounded.modMult_le]
     have hM : (Circuit.oneGate (σ := Unbounded.extSignature) (.gate (K + (K + 2))) id).totalFanIn =
         2 * K + 2 := by
       rw [Circuit.totalFanIn, Circuit.cost_program_oneGate]
@@ -434,13 +421,8 @@ private theorem cost_simulate_linear_le {σ τ : Signature} {n m : ℕ} (c : Cir
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) (f : ∀ {k}, Circuit τ k 1 → ℕ)
     (a b : ℕ) (hf : ∀ op, f (impl op) ≤ a + b * σ.Arity op) :
     c.program.cost (fun op => f (impl op)) ≤ a * c.size + b * c.totalFanIn := by
-  rw [Program.cost_eq_sum]
-  calc ∑ k : Fin c.size, f (impl (c.program.lines k).op)
-      ≤ ∑ k : Fin c.size, (a + b * σ.Arity (c.program.lines k).op) :=
-        sum_le_sum fun k _ => hf _
-    _ = a * c.size + b * c.totalFanIn := by
-        rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul,
-          mul_comm c.size, ← mul_sum, Circuit.totalFanIn, Program.cost_eq_sum]
+  rw [Program.cost_eq_sum, Circuit.totalFanIn, Program.cost_eq_sum]
+  sum_bound [hf]
 
 /-- **`TC0Wires` equals wire-bounded threshold circuits**: majority gates are threshold gates of
 the same arity, and `Th^m_j` is simulated in depth `2`, `3` gates, and `2 m + 2` wires. -/

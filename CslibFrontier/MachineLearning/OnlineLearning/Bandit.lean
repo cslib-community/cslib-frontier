@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -568,12 +569,8 @@ private theorem mabPlay_round_loss_le_one [DecidableEq ι] [Nonempty ι] {m K : 
     {ℓ : ℕ → ι → ℝ} {t : ℕ} (hℓ : ∀ s ≤ t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
     ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j ≤ 1 := by
   have hprev : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs => hℓ s hs.le
-  calc
-    ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j
-      ≤ ∑ j, mabPlay hm sched H ω ℓ t j * 1 :=
-        sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hℓ t le_rfl j).2
-          (mabPlay_nonneg hm sched hH ω hprev j)
-    _ = 1 := by simp [sum_mabPlay_eq_one hm sched hH ω hprev]
+  sum_bound [sum_mabPlay_eq_one hm sched hH ω hprev, fun j => (hℓ t le_rfl j).2,
+    mabPlay_nonneg hm sched hH ω hprev]
 
 /-- Per-block loss bound: for every fixed `ω` and block `τ`, `mabPlay` pays at most `N` on its `N`
 exploration rounds plus the total block loss `m * ⟨p^τ, c^τ⟩` of `p^τ`. -/
@@ -640,11 +637,10 @@ private theorem mabPlay_expected_loss_le_mul [DecidableEq ι] [Nonempty ι] {m K
         (Fintype.card ι : ℝ) * K +
           (m : ℝ) * ∑ τ ∈ range K,
             ∑ j, H (exploredLoss sched ω ℓ) τ j * blockAvgLoss m ℓ τ j := fun ω => by
-    rw [Finset.sum_range_mul_blocks _ K m, ← Fin.sum_univ_eq_sum_range]
-    refine (sum_le_sum fun τ _ => mabPlay_block_loss_le hm sched hH ω hℓ τ).trans_eq ?_
-    simp only [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_sum]
-    rw [Fin.sum_univ_eq_sum_range (fun τ =>
-      ∑ j, H (exploredLoss sched ω ℓ) τ j * blockAvgLoss m ℓ τ j) K, mul_comm (K : ℝ)]
+    rw [Finset.sum_range_mul_blocks _ K m, ← Fin.sum_univ_eq_sum_range,
+      ← Fin.sum_univ_eq_sum_range (fun τ =>
+        ∑ j, H (exploredLoss sched ω ℓ) τ j * blockAvgLoss m ℓ τ j) K]
+    sum_bound [fun τ => mabPlay_block_loss_le hm sched hH ω hℓ τ]
   have hm_nn : (0 : ℝ) ≤ m := Nat.cast_nonneg m
   have hexp := expect_sum_online_mul_blockAvgLoss_le sched hH hℓ hreg
   calc (𝔼 ω : Fin K → Ω,
@@ -683,14 +679,9 @@ theorem mabPlay_expected_loss_le [DecidableEq ι] [Nonempty ι] {m K T : ℕ} {�
       ∑ r ∈ range (T - K * m),
         ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j ≤
         ((T - K * m : ℕ) : ℝ) := fun ω => by
-    calc
-      ∑ r ∈ range (T - K * m), ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j
-        ≤ ∑ _r ∈ range (T - K * m), (1 : ℝ) := sum_le_sum fun r hr =>
-            mabPlay_round_loss_le_one hm sched hH ω fun s hs => hℓ s <|
-              calc s ≤ K * m + r := hs
-                _ < K * m + (T - K * m) := Nat.add_lt_add_left (mem_range.mp hr) _
-                _ = T := Nat.add_sub_of_le hKm
-      _ = ((T - K * m : ℕ) : ℝ) := by simp
+    sum_bound [fun r (hr : r ∈ range (T - K * m)) => mabPlay_round_loss_le_one hm sched hH ω
+      fun s hs => hℓ s (hs.trans_lt ((Nat.add_lt_add_left (mem_range.mp hr) _).trans_eq
+        (Nat.add_sub_of_le hKm)))]
   have hmin_mono : minCumLoss ℓ (K * m) ≤ minCumLoss ℓ T := by
     obtain ⟨k₀, hk₀⟩ := exists_sum_eq_minCumLoss ℓ T
     exact hk₀ ▸ (minCumLoss_le ℓ (K * m) k₀).trans

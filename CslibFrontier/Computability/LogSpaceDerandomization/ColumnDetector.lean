@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.LinearAlgebra.Matrix.Defs
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -179,11 +180,7 @@ theorem columnDetector_le_one (hϕ0 : ∀ t, 0 ≤ ϕ t) (hϕ1 : ∀ t, ϕ t ≤
     (hρ1 : ∀ t, ρ t ≤ 1) : columnDetector X Y ϕ ρ J K f G y ≤ 1 := by
   rw [columnDetector_eq_sum]
   refine div_le_one_of_le₀ ?_ (by positivity)
-  calc ∑ s, ∑ t ∈ {t | Y t y}, detectorTrial ϕ ρ J K f G {x | X s x} {w | Y t w} y
-      ≤ ∑ _s : ι, ∑ _t ∈ ({t | Y t y} : Finset κ), (1 : ℝ) :=
-        sum_le_sum fun _ _ => sum_le_sum fun _ _ => detectorTrial_le_one hϕ0 hϕ1 hρ1
-    _ = Fintype.card ι * #({t | Y t y} : Finset κ) := by
-        simp only [sum_const, card_univ, nsmul_eq_mul, mul_one]
+  sum_bound [detectorTrial_le_one]
 
 omit [Fintype κ] in
 /-- **Row gates rarely fail** [OpenAI2026LogSpace, proofs of Lemmas 4.3 (1) and 5.1]. Let row `x`
@@ -280,14 +277,7 @@ theorem lt_card_of_lt_columnDetector (hch : RetentionChannels X Y f π cπ Cπ C
       linarith [show columnDetector X Y ϕ ρ J K f G y = 0 by simp [columnDetector_eq_sum]]
   have hUle : columnDetector X Y ϕ ρ J K f G y ≤ #A0 * π / J := by
     rw [columnDetector_eq_sum, div_le_div_iff₀ (by positivity) hJr]
-    calc (∑ s, ∑ t ∈ T, detectorTrial ϕ ρ J K f G {x | X s x} {w | Y t w} y) * J
-        ≤ (∑ s, ∑ _t ∈ T, (#{x ∈ A0 | X s x} : ℝ) / J) * J :=
-          mul_le_mul_of_nonneg_right
-            (sum_le_sum fun s _ => sum_le_sum fun t _ => htrial s t) hJr.le
-      _ = #T * ∑ s, (#{x ∈ A0 | X s x} : ℝ) := by
-          simp only [sum_const, nsmul_eq_mul, Finset.mul_sum, Finset.sum_mul]
-          exact sum_congr rfl fun s _ => by field_simp
-      _ = #A0 * π * (Fintype.card ι * #T) := by rw [hsumX]; ring
+    sum_bound [htrial, hsumX]
   have h1 : J / 4 < #A0 * π := by linarith [(lt_div_iff₀ hJr).1 (hU.trans_le hUle)]
   have hπ : 0 < π := pos_of_mul_pos_right (by linarith : (0 : ℝ) < #A0 * π) (Nat.cast_nonneg _)
   rw [div_lt_iff₀ (by linarith [hπ.trans_le hch.upper])]
@@ -350,14 +340,7 @@ theorem le_columnDetector (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) 
       exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
     rw [heq]
     have hKr : (0 : ℝ) < K := by exact_mod_cast hKpos
-    calc ∑ x ∈ A, (#{s | X s x} : ℝ) * #{t ∈ T | gate t x < 1}
-        ≤ ∑ _x ∈ A, π * Fintype.card ι * (#T * D / K) := by
-          refine sum_le_sum fun x _ => ?_
-          rw [card_X hch]
-          exact mul_le_mul_of_nonneg_left (by rw [le_div_iff₀ hKr]; exact hgate x)
-            (by positivity)
-      _ = #A * π * Fintype.card ι * (#T * D / K) := by
-          rw [sum_const, nsmul_eq_mul]; ring
+    sum_bound [card_X hch, fun x => (le_div_iff₀ hKr).2 (hgate x)]
   -- outside two bad events, at least `J` retained large rows pass their gates
   have hgood (s : ι) (t : κ) (h1 : ¬ 2 * N s < #A * π) (h2 : ¬ #A * π < 4 * L s t) :
       1 ≤ detectorTrial ϕ ρ J K f G {x | X s x} {w | Y t w} y := by

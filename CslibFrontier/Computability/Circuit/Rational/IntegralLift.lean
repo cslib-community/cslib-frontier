@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.Generator
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurComplement
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Integer form of the regular lift
@@ -228,16 +229,8 @@ private lemma entry_bound (e : ℕ) (T : Matrix (ZMod (dimension e)) (ZMod (dime
         _ = (A : ℤ) * (H : ℤ) ^ (2 * dimension e) := by
             rw [mul_one, mul_assoc, ← pow_add, two_mul]
     · simp only [abs_zero]; positivity
-  unfold entry
-  calc |∑ a : ZMod (dimension e), _|
-        ≤ ∑ a : ZMod (dimension e), |∑ b : ZMod (dimension e), _| :=
-          Finset.abs_sum_le_sum_abs _ _
-       _ ≤ ∑ _a : ZMod (dimension e), ∑ _b : ZMod (dimension e), ∑ _k : ZMod (dimension e),
-          (A : ℤ) * (H : ℤ) ^ (2 * dimension e) :=
-         Finset.sum_le_sum fun a _ => (Finset.abs_sum_le_sum_abs _ _).trans <|
-           Finset.sum_le_sum fun b _ => (Finset.abs_sum_le_sum_abs _ _).trans <|
-             Finset.sum_le_sum fun k _ => hterm a b k
-       _ = _ := by simp only [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]; ring
+  rw [entry]
+  sum_bound [ZMod.card, hterm]
 
 private lemma rho_rat_mul (e : ℕ) (q : ℚ) (z : R e) (i j : Fin (degree e)) :
     rho e (algebraMap ℚ (R e) q * z) i j = q * rho e z i j := by

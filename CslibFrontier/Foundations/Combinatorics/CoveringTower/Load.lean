@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sym
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
@@ -297,21 +298,10 @@ theorem end_norm {j : ℕ} (hj : j < J) (hb : 0 < b) (hbD : b ≤ 2 * D) {i : Fi
   set x : ℝ := (Fintype.card (T.X (j + 1)) : ℝ) with hx
   have hx0 : 0 ≤ x := Nat.cast_nonneg _
   have h1 : ∀ ω, √(T.NN2 (T.nEnd i n ω)) ^ 2 ≤ (b : ℝ) ^ 2 / 2 * ∑ q : Sym2 T.Fl,
-      (T.nEnd i n ω q : ℝ) ^ 2 := by
-    intro ω
+      (T.nEnd i n ω q : ℝ) ^ 2 := fun ω => by
     rw [Real.sq_sqrt (NN2_nonneg hb _)]
-    unfold NN2
-    have h2 : (∑ q : Sym2 T.Fl, if q.IsDiag then (0 : ℝ) else (T.nEnd i n ω q : ℝ) ^ 2) ≤
-        ∑ q : Sym2 T.Fl, (T.nEnd i n ω q : ℝ) ^ 2 := by
-      refine Finset.sum_le_sum fun q _ => ?_
-      split_ifs
-      exacts [sq_nonneg _, le_rfl]
-    have h3 : (0 : ℝ) ≤ ∑ q : Sym2 T.Fl,
-        (T.nEnd i n ω q : ℝ) ^ 2 := Finset.sum_nonneg fun q _ => sq_nonneg _
     have h4 : (b : ℝ) * (b - 1) / 2 ≤ (b : ℝ) ^ 2 / 2 := by linarith
-    calc _ ≤ (b : ℝ) * (b - 1) / 2 * ∑ q : Sym2 T.Fl, (T.nEnd i n ω q : ℝ) ^ 2 :=
-          mul_le_mul_of_nonneg_left h2 (mul_sub_one_div_two_nonneg hb)
-      _ ≤ _ := mul_le_mul_of_nonneg_right h4 h3
+    sum_bound [NN2, mul_sub_one_div_two_nonneg hb]
   have hrP : (0 : ℝ) ≤ r * x * Pn := by positivity
   calc x / b * ∑ ω, √(T.NN2 (T.nEnd i n ω)) ^ 2 ≤
       x / b * ∑ ω, (b : ℝ) ^ 2 / 2 * ∑ q : Sym2 T.Fl, (T.nEnd i n ω q : ℝ) ^ 2 :=
@@ -374,9 +364,7 @@ theorem other_le {j : ℕ} (hj : j < J) (hr : 0 < r) (hb : 0 < b) (hbD : b ≤ 2
   rw [h3]
   have h4 : x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 ≤
       C₁ * (x / b * ∑ ω, (f ω + a₁) ^ 2) := by
-    calc _ ≤ x / b * ∑ ω, C₁ * (f ω + a₁) ^ 2 :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun ω _ => h1 ω) hxb
-      _ = _ := by rw [← Finset.mul_sum]; ring
+    sum_bound [h1]
   refine h4.trans (mul_le_mul_of_nonneg_left ?_ hC)
   have hs0 : 0 ≤ ∑ ω, (f ω + a₁) ^ 2 := Finset.sum_nonneg fun ω _ => sq_nonneg _
   have h5 : √(x / b * ∑ ω, (f ω + a₁) ^ 2) ≤ √8 * N + a₁ * (x / b) := by

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -376,17 +377,8 @@ theorem abs_parity_agree_sub_half_le {n s e : ℕ} (C : Circuit Unbounded.signat
       intro ρ hρW hρNotBad
       exact hsum_good ρ hρW hρNotBad
     rw [hsplit]
-    calc |∑ ρ ∈ Bad, ∑ y : BitString n, f (ρ.fill y)|
-        ≤ ∑ ρ ∈ Bad, |∑ y : BitString n, f (ρ.fill y)| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _ρ ∈ Bad, (2 : ℝ) ^ n := Finset.sum_le_sum fun ρ _ => by
-          calc |∑ y : BitString n, f (ρ.fill y)|
-              ≤ ∑ y : BitString n, |f (ρ.fill y)| := Finset.abs_sum_le_sum_abs _ _
-            _ = ∑ _y : BitString n, (1 : ℝ) := Finset.sum_congr rfl fun y _ => by
-                dsimp [f]; split_ifs <;> norm_num
-            _ = (2 : ℝ) ^ n := by
-                rw [Finset.sum_const, Finset.card_univ, hcard_bs, nsmul_eq_mul, mul_one,
-                  Nat.cast_pow, Nat.cast_ofNat]
-      _ = (#Bad : ℝ) * (2 : ℝ) ^ n := by simp [nsmul_eq_mul]
+    have hf1 (y : BitString n) : |f y| ≤ 1 := by dsimp [f]; split_ifs <;> norm_num
+    sum_bound [fun (ρ : PartialAssignment (Fin n)) y => hf1 (ρ.fill y), hcard_bs]
   have hdouble := sum_withFree_fill (ℓ := ℓ) f
   have hsum_f : ∑ x : BitString n, f x =
       2 * (#{x : BitString n | C.eval Unbounded.interpretation x 0 = parity n x} : ℝ) -
@@ -463,10 +455,7 @@ private theorem exists_unbounded_circuit_of_dependsOn {q : ℕ} (g : BitString q
     circuit_bound [term, andOrCost_and, hlit_dw]
   have hterm_sz (v : {i : Fin q // i ∈ S} → Bool) : (term v).size ≤ #S + 1 := by
     simp only [term, Circuit.size_comp, Circuit.size_pi, Circuit.size_oneGate]
-    calc (∑ idx : Fin #S, (lit (eS idx).val (v (eS idx))).size) + 1
-        ≤ (∑ _idx : Fin #S, 1) + 1 :=
-          Nat.add_le_add_right (Finset.sum_le_sum fun _ _ => hlit_sz _ _) 1
-      _ = #S + 1 := by simp
+    sum_bound [fun idx : Fin #S => hlit_sz (eS idx).val (v (eS idx))]
   let C : Circuit Unbounded.signature q 1 :=
     (Circuit.oneGate (σ := Unbounded.signature) (.or #T) id).comp
       (Circuit.pi fun idx : Fin #T => term (eT idx).val)
@@ -498,9 +487,7 @@ private theorem exists_unbounded_circuit_of_dependsOn {q : ℕ} (g : BitString q
       calc #T ≤ Fintype.card ({i : Fin q // i ∈ S} → Bool) := Finset.card_le_univ T
         _ = 2 ^ #S := by simp
     calc (∑ idx : Fin #T, (term (eT idx).val).size) + 1
-        ≤ (∑ _idx : Fin #T, (#S + 1)) + 1 :=
-          Nat.add_le_add_right (Finset.sum_le_sum fun _ _ => hterm_sz _) 1
-      _ = #T * (#S + 1) + 1 := by simp
+        ≤ #T * (#S + 1) + 1 := by sum_bound [fun idx : Fin #T => hterm_sz (eT idx).val]
       _ ≤ 2 ^ #S * (#S + 1) + 1 :=
           Nat.add_le_add_right (Nat.mul_le_mul_right _ hT_le) 1
 
@@ -561,10 +548,7 @@ private theorem nw_unbounded_one_sided_le {L q a M s d : ℕ} (D : Design L q a 
   have hH_sz : H.size ≤ G.size + M * (2 ^ a * (a + 1) + 1) + 1 := by
     have hbase_sz : base.size ≤ G.size + M * (2 ^ a * (a + 1) + 1) := by
       simp only [base, Circuit.size_comp, Circuit.size_pi]
-      have hsum : ∑ j : Fin M, (Q j).size ≤ M * (2 ^ a * (a + 1) + 1) := by
-        calc ∑ j : Fin M, (Q j).size
-            ≤ ∑ _j : Fin M, (2 ^ a * (a + 1) + 1) := Finset.sum_le_sum fun j _ => hQ_sz j
-          _ = M * (2 ^ a * (a + 1) + 1) := by simp
+      have hsum : ∑ j : Fin M, (Q j).size ≤ M * (2 ^ a * (a + 1) + 1) := by sum_bound [hQ_sz]
       omega
     cases r <;> simp only [H, Bool.false_eq_true, ↓reduceIte, size_notCircuit] <;> omega
   have hhast := abs_parity_agree_sub_half_le H hs hH_dw hq

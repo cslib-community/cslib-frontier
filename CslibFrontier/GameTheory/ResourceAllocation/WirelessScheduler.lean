@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.Sort
@@ -301,11 +302,10 @@ theorem exists_isWirelessDualTrajectory_of_myopic [Fintype R] [Fintype L] [Finty
         _ ≤ ∑ r : R, X r :=
             Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun r _ _ => hX0 r
     have hsvc_nn : 0 ≤ W.scheduledCapacity f l := W.scheduledCapacity_nonneg hcap hf l
-    have hsvc_le : W.scheduledCapacity f l ≤ ∑ l' : L, W.capacity l' :=
-      (W.scheduledCapacity_le_capacity hcap hf l).trans
-        (Finset.single_le_sum (fun l' _ => hcap l') (Finset.mem_univ l))
-    have hsum_r_nn : 0 ≤ ∑ r : R, X r := Finset.sum_nonneg fun r _ => hX0 r
-    have hsum_l_nn : 0 ≤ ∑ l' : L, W.capacity l' := Finset.sum_nonneg fun l' _ => hcap l'
+    have hsvc_le : W.scheduledCapacity f l ≤ ∑ l' : L, W.capacity l' := by
+      sum_bound [W.scheduledCapacity_le_capacity hcap hf l]
+    have hsum_r_nn : 0 ≤ ∑ r : R, X r := by sum_bound
+    have hsum_l_nn : 0 ≤ ∑ l' : L, W.capacity l' := by sum_bound
     dsimp only [B]
     rw [abs_le]
     exact ⟨by linarith, by linarith⟩
@@ -586,16 +586,13 @@ theorem IsGammaApproxScheduler.le_scheduledCapacity_single [Fintype L] [Fintype 
       W.scheduleWeight p (sched p) := by
     rw [W.sum_price_mul_scheduledCapacity_eq]
     simp [Pi.single_apply]
-  rw [h1, h2, Finset.mul_sum]
+  rw [h1, h2]
   have hweight_nn : 0 ≤ W.scheduleWeight p (sched p) :=
     Finset.sum_nonneg fun l _ => mul_nonneg (hp l) (hcap l)
-  calc ∑ s, γ * (f s * W.scheduleWeight p s)
-      = ∑ s, f s * (γ * W.scheduleWeight p s) := Finset.sum_congr rfl fun s _ => by ring
-    _ ≤ ∑ s, f s * W.scheduleWeight p (sched p) :=
-        Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hsched p hp s) (hf.1 s)
-    _ = (∑ s, f s) * W.scheduleWeight p (sched p) := (Finset.sum_mul ..).symm
-    _ ≤ 1 * W.scheduleWeight p (sched p) := mul_le_mul_of_nonneg_right hf.2 hweight_nn
-    _ = W.scheduleWeight p (sched p) := one_mul _
+  sum_bound [fun s => show γ * (f s * W.scheduleWeight p s) ≤
+      f s * W.scheduleWeight p (sched p) by
+    rw [← mul_assoc, mul_comm γ, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (hsched p hp s) (hf.1 s), hf.2]
 
 /-- One discrete-time slot of single-schedule wireless dual congestion control with step size `α`:
 each link updates its queue/price by `max 0 (p_l + α (y_l(x(p)) - 1_{l ∈ M_{sched(p)}} c_l))`. -/
@@ -657,25 +654,22 @@ private theorem sum_wirelessDualDrift_sq_le [Fintype R] [Fintype L] [DecidableEq
       (Fintype.card L : ℝ) * ((∑ r : R, X r) + ∑ l : L, W.capacity l) ^ 2 := by
   have hX0 : ∀ r, 0 ≤ X r := fun r => (hx r).1.trans (hx r).2
   set B : ℝ := (∑ r : R, X r) + ∑ l : L, W.capacity l
-  calc ∑ l, (W.linkLoad x l - if l ∈ W.schedule s then W.capacity l else 0) ^ 2
-      ≤ ∑ _l : L, B ^ 2 := by
-        refine Finset.sum_le_sum fun l _ => ?_
-        have hload_nn : 0 ≤ W.linkLoad x l := Finset.sum_nonneg fun r _ => (hx r).1
-        have hload_le : W.linkLoad x l ≤ ∑ r : R, X r :=
-          (Finset.sum_le_sum fun r _ => (hx r).2).trans
-            (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun r _ _ => hX0 r)
-        have hsvc_nn : 0 ≤ if l ∈ W.schedule s then W.capacity l else 0 := by
-          split_ifs <;> [exact hcap l; exact le_rfl]
-        have hsvc_le : (if l ∈ W.schedule s then W.capacity l else 0) ≤
-            ∑ l' : L, W.capacity l' :=
-          (by split_ifs <;> [exact le_rfl; exact hcap l] : _ ≤ W.capacity l).trans
-            (Finset.single_le_sum (fun l' _ => hcap l') (Finset.mem_univ l))
-        have hsum_r_nn : 0 ≤ ∑ r : R, X r := Finset.sum_nonneg fun r _ => hX0 r
-        have hsum_l_nn : 0 ≤ ∑ l' : L, W.capacity l' := Finset.sum_nonneg fun l' _ => hcap l'
-        have habs : |W.linkLoad x l - if l ∈ W.schedule s then W.capacity l else 0| ≤ B := by
-          dsimp only [B]; rw [abs_le]; exact ⟨by linarith, by linarith⟩
-        exact sq_le_sq' (abs_le.mp habs).1 (abs_le.mp habs).2
-    _ = (Fintype.card L : ℝ) * B ^ 2 := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hpt (l : L) :
+      (W.linkLoad x l - if l ∈ W.schedule s then W.capacity l else 0) ^ 2 ≤ B ^ 2 := by
+    have hload_nn : 0 ≤ W.linkLoad x l := Finset.sum_nonneg fun r _ => (hx r).1
+    have hload_le : W.linkLoad x l ≤ ∑ r : R, X r := by
+      sum_bound [NetworkUtilityModel.linkLoad, fun r => (hx r).2]
+    have hsvc_nn : 0 ≤ if l ∈ W.schedule s then W.capacity l else 0 := by
+      split_ifs <;> [exact hcap l; exact le_rfl]
+    have hsvc_le : (if l ∈ W.schedule s then W.capacity l else 0) ≤
+        ∑ l' : L, W.capacity l' := by
+      sum_bound
+    have hsum_r_nn : 0 ≤ ∑ r : R, X r := by sum_bound
+    have hsum_l_nn : 0 ≤ ∑ l' : L, W.capacity l' := by sum_bound
+    have habs : |W.linkLoad x l - if l ∈ W.schedule s then W.capacity l else 0| ≤ B := by
+      dsimp only [B]; rw [abs_le]; exact ⟨by linarith, by linarith⟩
+    exact sq_le_sq' (abs_le.mp habs).1 (abs_le.mp habs).2
+  sum_bound [hpt]
 
 /-- **Discrete-time single-schedule `γ`-approximate Max-Weight drift-plus-penalty welfare bound**
 ([OzdaglarSrikant2007], §22.1, p. 578): running `W.wirelessDualIter` with any `γ`-approximate
@@ -1137,17 +1131,13 @@ theorem greedySchedule_approx {L : Type*} [Fintype L] [DecidableEq L]
     exact Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hx_pos).1, hch_eq ▸ hspec.2.1⟩
   have hcard_le : (Mpos.filter (fun x => blocker x = y)).card ≤ k :=
     (Finset.card_le_card hsub).trans (hdeg y hy)
-  calc ∑ x ∈ Mpos.filter (fun x => blocker x = y), weight x
-      ≤ ∑ _x ∈ Mpos.filter (fun x => blocker x = y), weight y := by
-        refine Finset.sum_le_sum fun x hx => ?_
-        obtain ⟨hx_pos, hblk_eq⟩ := Finset.mem_filter.mp hx
-        have hch_eq : Classical.choose (hdom x hx_pos) = y := by
-          simpa only [blocker, dite_eq_left hx_pos] using hblk_eq
-        exact hch_eq ▸ (Classical.choose_spec (hdom x hx_pos)).2.2
-    _ = ((Mpos.filter (fun x => blocker x = y)).card : ℝ) * weight y := by
-        rw [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (k : ℝ) * weight y :=
-        mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard_le) (hw y)
+  have hpt (x) (hx : x ∈ Mpos.filter (fun x => blocker x = y)) : weight x ≤ weight y := by
+    obtain ⟨hx_pos, hblk_eq⟩ := Finset.mem_filter.mp hx
+    have hch_eq : Classical.choose (hdom x hx_pos) = y := by
+      simpa only [blocker, dite_eq_left hx_pos] using hblk_eq
+    exact hch_eq ▸ (Classical.choose_spec (hdom x hx_pos)).2.2
+  have hcard_r : ((Mpos.filter (fun x => blocker x = y)).card : ℝ) ≤ k := Nat.cast_le.mpr hcard_le
+  sum_bound [hpt, hcard_r, hw y]
 
 /-- Primary-interference (node-exclusive) conflict relation between wireless links with endpoints
 `src l, dst l : V`: two links conflict when they share an endpoint. -/

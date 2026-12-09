@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
 import CslibFrontier.Computability.LogSpaceDerandomization.PilotCorrection
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -147,9 +148,8 @@ theorem cutoffCorrection_residual_dominates (hCf : ∀ x y, C x y ≤ f) (hf : 0
   have ha := (isCorrectionSeq_cutoffCorrectionIter hC0 hφ0 hφθ hθf).input_le_mul hCf hf hC1 k x y
   have he0 := cutoffCorrectionIter_nonneg (C := C) hφ0 (k + 1) x y
   have hea := (isCorrectionSeq_cutoffCorrectionIter hC0 hφ0 hφθ hθf).le_input k x y
-  have hFE : (F * C) x y ≤ (E * C) x y :=
-    Finset.sum_le_sum fun z _ =>
-      mul_le_mul_of_nonneg_right (cutoffCorrectionIter_le_succ hC0 hφ0 hφm k x z) (hC0 z y)
+  have hFE : (F * C) x y ≤ (E * C) x y := by
+    sum_bound [Matrix.mul_apply, cutoffCorrectionIter_le_succ hC0 hφ0 hφm k, hC0]
   have ht0 : 0 ≤ t := by positivity
   have ht1 : t ≤ 1 := by rw [div_le_one hk]; linarith
   have htf : t * a ≤ θ * f :=
@@ -391,25 +391,22 @@ theorem card_mul_le_of_incidences {V : Type*} [Fintype V] {k : ℕ}
     · exact (Finset.sum_le_sum fun y _ => hind i x y).trans (hGs i x)
     · refine le_of_eq (Finset.sum_eq_zero fun y _ => ?_)
       simp [not_imp_comm.1 (hGA i x y) hx, not_lt.mpr hδ.le]
-  calc (#O * N : ℝ) * δ = ∑ y ∈ O, (N : ℝ) * δ := by
-        rw [Finset.sum_const, nsmul_eq_mul, mul_assoc]
-    _ ≤ ∑ y ∈ O, ∑ i, ∑ x, if δ < G i x y then δ else 0 := by
-        refine Finset.sum_le_sum fun y hy => ?_
-        obtain ⟨i, hi⟩ := hO y hy
-        calc (N : ℝ) * δ ≤ (#{x | δ < G i x y} : ℝ) * δ :=
-              mul_le_mul_of_nonneg_right (by exact_mod_cast hi) hδ.le
-          _ = ∑ x, if δ < G i x y then δ else 0 := hcount i y
-          _ ≤ ∑ i, ∑ x, if δ < G i x y then δ else 0 :=
-              Finset.single_le_sum (f := fun i => ∑ x, if δ < G i x y then δ else 0)
-                (fun i _ => Finset.sum_nonneg fun x _ => by split_ifs <;> linarith) (mem_univ i)
-    _ ≤ ∑ y, ∑ i, ∑ x, if δ < G i x y then δ else 0 :=
-        Finset.sum_le_sum_of_subset_of_nonneg (subset_univ O) fun y _ _ =>
-          Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun x _ => by split_ifs <;> linarith
-    _ = ∑ i, ∑ x, ∑ y, if δ < G i x y then δ else 0 := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun i _ => Finset.sum_comm
-    _ ≤ ∑ i, ∑ x, if x ∈ A then s i else 0 :=
-        Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun x _ => hrowA i x
+  have hy_le (y) (hy : y ∈ O) :
+      (N : ℝ) * δ ≤ ∑ i, ∑ x, if δ < G i x y then δ else 0 := by
+    obtain ⟨i, hi⟩ := hO y hy
+    have hni : (N : ℝ) * δ ≤ (#{x | δ < G i x y} : ℝ) * δ :=
+      mul_le_mul_of_nonneg_right (by exact_mod_cast hi) hδ.le
+    rw [hcount i y] at hni
+    sum_bound [hni]
+  calc (#O * N : ℝ) * δ ≤ ∑ y ∈ O, ∑ i, ∑ x, if δ < G i x y then δ else 0 := by
+        rw [mul_assoc]
+        sum_bound [hy_le]
+    _ ≤ ∑ i, ∑ x, if x ∈ A then s i else 0 := by
+        calc _ ≤ ∑ y, ∑ i, ∑ x, if δ < G i x y then δ else 0 := by sum_bound
+          _ = ∑ i, ∑ x, ∑ y, if δ < G i x y then δ else 0 := by
+              rw [Finset.sum_comm]
+              exact Finset.sum_congr rfl fun i _ => Finset.sum_comm
+          _ ≤ ∑ i, ∑ x, if x ∈ A then s i else 0 := by sum_bound [hrowA]
     _ = #A * ∑ i, s i := by
         simp only [Finset.sum_ite_mem, univ_inter, Finset.sum_const, nsmul_eq_mul, ← Finset.mul_sum]
 

@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Order.Interval.Set.UnorderedInterval
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Interval.Finset.Nat
@@ -274,18 +275,17 @@ private theorem card_child_vertices_in_parent_cell_le_of_child_bands {α : Type*
       fun ⟨⟨hq, hqcol, _⟩, hqu⟩ => ⟨hq, hqu, hqcol⟩⟩
   have hO : (↑(O.filter fun q => divideCell d q = Q) : Set (ℕ × ℕ)).MapsTo Prod.snd ↑U :=
     fun _ hq => (mem_childBandRange hd).mpr (congrArg Prod.snd (Finset.mem_filter.mp hq).2)
-  calc
-    V.card = ∑ u ∈ U, (V.filter fun v => v.1 = u).card :=
-      Finset.card_eq_sum_card_fiberwise hU
-    _ ≤ ∑ u ∈ U, (1 + (O.filter fun q => q.2 = u ∧ q.1 / d = Q.1).card) :=
-      Finset.sum_le_sum fun u _ => card_child_vertices_row_le O E key time Q hd u
-    _ = d + (O.filter fun q => divideCell d q = Q).card := by
-      rw [Finset.sum_add_distrib]
-      congr 1
-      · simp only [Finset.sum_const, Nat.nsmul_eq_mul, mul_one]
-        exact card_childBandRange Q.2 d
-      · rw [Finset.card_eq_sum_card_fiberwise hO]
-        exact Finset.sum_congr rfl fun u hu => congrArg Finset.card (hrowOccupied u hu)
+  change V.card ≤ d + (O.filter fun q => divideCell d q = Q).card
+  have hUcard : U.card = d := card_childBandRange Q.2 d
+  rw [Finset.card_eq_sum_card_fiberwise hU, Finset.card_eq_sum_card_fiberwise hO]
+  conv_rhs =>
+    arg 1
+    rw [← hUcard]
+  have hcard : ∀ u ∈ U, (V.filter fun v => v.1 = u).card ≤
+      1 + ((O.filter fun q => divideCell d q = Q).filter fun q => q.2 = u).card := fun u hu => by
+    rw [← hrowOccupied u hu]
+    exact card_child_vertices_row_le O E key time Q hd u
+  sum_bound [hcard]
 
 /-- Summing the counts across occupied parent cells charges every occupied child cell once. The
 source labels need not come from a run. -/
@@ -296,17 +296,16 @@ theorem sum_card_child_vertices_in_occupied_parent_cells_le_of_child_bands {α :
         fun p => (time p, gapIndex O (time p) (key p))).card) ≤
       d * (O.image fun q => (q.1 / d, q.2 / d)).card + O.card := by
   let P := O.image (divideCell d)
-  calc
-    _ ≤ ∑ Q ∈ P, (d + (O.filter fun q => divideCell d q = Q).card) :=
-      Finset.sum_le_sum fun Q _ =>
-        card_child_vertices_in_parent_cell_le_of_child_bands O E key time Q (NeZero.pos d)
-    _ = _ := by
-      rw [Finset.sum_add_distrib]
-      have hmap : (↑O : Set (ℕ × ℕ)).MapsTo (divideCell d) ↑P :=
-        fun _ hq => Finset.mem_image_of_mem _ hq
-      rw [← Finset.card_eq_sum_card_fiberwise hmap, Finset.sum_const, Nat.nsmul_eq_mul,
-        Nat.mul_comm P.card d]
-      rfl
+  have hmap : (↑O : Set (ℕ × ℕ)).MapsTo (divideCell d) ↑P :=
+    fun _ hq => Finset.mem_image_of_mem _ hq
+  change (∑ Q ∈ P, _) ≤ d * P.card + O.card
+  rw [Finset.card_eq_sum_card_fiberwise hmap]
+  have hcell (Q : ℕ × ℕ) :
+      ((E.filter fun p => (key p / d, time p / d) = Q).image
+        fun p => (time p, gapIndex O (time p) (key p))).card ≤
+          d + (O.filter fun q => divideCell d q = Q).card :=
+    card_child_vertices_in_parent_cell_le_of_child_bands O E key time Q (NeZero.pos d)
+  sum_bound [hcell]
 
 /-- Available `(time band, gap index)` pairs. A row with `a` occupied cells has at most `a + 1`
 gap indices, some possibly unattained. -/
@@ -321,19 +320,16 @@ private theorem card_occupiedColumns_eq {O : Finset (ℕ × ℕ)} (u : ℕ) :
 /-- The number of available gap slots is at most one per time band plus one per occupied cell. -/
 theorem card_uniformGapSlots_le (O : Finset (ℕ × ℕ)) (b : ℕ) :
     (uniformGapSlots O b).card ≤ b + O.card := by
-  calc
-    _ ≤ ∑ u ∈ Finset.range b,
-        ((Finset.range ((occupiedColumns O u).card + 1)).image fun g => (u, g)).card :=
-      Finset.card_biUnion_le
-    _ ≤ ∑ u ∈ Finset.range b, ((occupiedColumns O u).card + 1) :=
-      Finset.sum_le_sum fun u _ => (Finset.card_image_le).trans_eq (Finset.card_range _)
-    _ = (O.filter fun q => q.2 ∈ Finset.range b).card + b := by
-      simp only [card_occupiedColumns_eq, Finset.sum_add_distrib, Finset.sum_const,
-        Nat.nsmul_eq_mul, mul_one, Finset.card_range]
-      rw [Finset.sum_card_fiberwise_eq_card_filter O (Finset.range b) Prod.snd]
-    _ ≤ b + O.card := by
-      rw [Nat.add_comm b O.card]
-      exact Nat.add_le_add_right (Finset.card_filter_le _ _) _
+  refine (Finset.card_biUnion_le.trans
+    (?_ : _ ≤ b + (O.filter fun q => q.2 ∈ Finset.range b).card)).trans
+      (Nat.add_le_add_left (Finset.card_filter_le _ _) _)
+  rw [← Finset.sum_card_fiberwise_eq_card_filter O (Finset.range b) Prod.snd]
+  have hpt (u : ℕ) :
+      ((Finset.range ((occupiedColumns O u).card + 1)).image fun g => (u, g)).card ≤
+        1 + (O.filter fun q => q.2 = u).card := by
+    rw [← card_occupiedColumns_eq, add_comm]
+    exact Finset.card_image_le.trans_eq (Finset.card_range _)
+  sum_bound [hpt]
 
 /-- Representatives with targets in one chosen parent key band. -/
 @[expose] def representativesInKeyBand {n : ℕ} (W : ℕ) (E : Finset (Point n))

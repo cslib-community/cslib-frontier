@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Convex.Jensen
@@ -505,13 +506,7 @@ private theorem avg_sum_sq_latency_sub_le [DecidableEq K] [Fintype E] {L : ℝ} 
     rw [sum_sub_distrib, ← avgCost_eq_sum_edgeFlow, ← avgPathLatency_eq_sum_edgeFlow]
     linarith [hreg.2 fbar hfbar]
   rw [sum_comm, sum_div]
-  calc ∑ e, (∑ t ∈ range T,
-          (G.latency e (G.edgeFlow (f t) e) - G.latency e (G.edgeFlow fbar e)) ^ 2) / T
-      ≤ ∑ e, L * ((∑ t ∈ range T, G.edgeFlow (f t) e * G.latency e (G.edgeFlow (f t) e)) / T -
-          G.edgeFlow fbar e * cbar e) := sum_le_sum fun e _ => hedge_sq e
-    _ = L * ∑ e, ((∑ t ∈ range T, G.edgeFlow (f t) e * G.latency e (G.edgeFlow (f t) e)) / T -
-          G.edgeFlow fbar e * cbar e) := by rw [← mul_sum]
-    _ ≤ L * ε := mul_le_mul_of_nonneg_left hsum_cov_le hL
+  sum_bound [hedge_sq, hsum_cov_le]
 
 /-- Key edge-fluctuation bound via `avg_sum_sq_latency_sub_le` and Cauchy–Schwarz:
 `∑ e, |(∑ t < T, latency e (edgeFlow (f t) e)) / T - latency e (edgeFlow (timeAverageFlow f T) e)|
@@ -546,14 +541,9 @@ private theorem sum_abs_avgLatency_sub_le [DecidableEq K] [Fintype E] {L : ℝ} 
       _ = ((∑ t ∈ range T, (G.latency e (G.edgeFlow (f t) e) - G.latency e xhat) ^ 2) / T) *
             (T : ℝ) ^ 2 := by field_simp [hT_pos.ne']
   have hsum_sq_le : ∑ e, (cbar e - G.latency e (G.edgeFlow fbar e)) ^ 2 ≤ L * ε := by
-    calc ∑ e, (cbar e - G.latency e (G.edgeFlow fbar e)) ^ 2
-        ≤ ∑ e, (∑ t ∈ range T,
-            (G.latency e (G.edgeFlow (f t) e) - G.latency e (G.edgeFlow fbar e)) ^ 2) / T :=
-          sum_le_sum fun e _ => hdiv_sq e
-      _ = (∑ t ∈ range T, ∑ e,
-            (G.latency e (G.edgeFlow (f t) e) - G.latency e (G.edgeFlow fbar e)) ^ 2) / T := by
-          rw [← sum_div, sum_comm]
-      _ ≤ L * ε := avg_sum_sq_latency_sub_le hL hm hlip hT hreg
+    refine (sum_le_sum fun e _ => hdiv_sq e).trans ?_
+    rw [← sum_div, sum_comm]
+    exact avg_sum_sq_latency_sub_le hL hm hlip hT hreg
   have hcs_E := _root_.sq_sum_le_card_mul_sum_sq (s := (univ : Finset E))
     (f := fun e => |cbar e - G.latency e (G.edgeFlow fbar e)|)
   simp only [card_univ, sq_abs] at hcs_E
@@ -595,20 +585,8 @@ private theorem abs_avgPathLatency_sub_pathLatency_le [DecidableEq K] [Fintype E
       ∑ e, G.edgeFlow g e * G.latency e (G.edgeFlow (timeAverageFlow f T) e) :=
     G.sum_mul_sum_resources g _
   rw [avgPathLatency_eq_sum_edgeFlow, h2, ← sum_sub_distrib]
-  calc |∑ e, (G.edgeFlow g e * ((∑ t ∈ range T, G.latency e (G.edgeFlow (f t) e)) / T) -
-          G.edgeFlow g e * G.latency e (G.edgeFlow (timeAverageFlow f T) e))|
-      ≤ ∑ e, |G.edgeFlow g e * ((∑ t ∈ range T, G.latency e (G.edgeFlow (f t) e)) / T -
-          G.latency e (G.edgeFlow (timeAverageFlow f T) e))| := by
-        simpa only [mul_sub] using abs_sum_le_sum_abs _ _
-    _ ≤ ∑ e, (∑ p, f 0 p) * |(∑ t ∈ range T, G.latency e (G.edgeFlow (f t) e)) / T -
-          G.latency e (G.edgeFlow (timeAverageFlow f T) e)| := by
-        refine sum_le_sum fun e _ => ?_
-        rw [abs_mul, abs_of_nonneg (G.edgeFlow_nonneg hg.1 e)]
-        exact mul_le_mul_of_nonneg_right (hedge_le e) (abs_nonneg _)
-    _ = (∑ p, f 0 p) * ∑ e, |(∑ t ∈ range T, G.latency e (G.edgeFlow (f t) e)) / T -
-          G.latency e (G.edgeFlow (timeAverageFlow f T) e)| := by rw [← mul_sum]
-    _ ≤ (∑ p, f 0 p) * √((Fintype.card E : ℝ) * L * ε) :=
-        mul_le_mul_of_nonneg_left habs (sum_nonneg fun p _ => hf0.1 p)
+  simp_rw [← mul_sub]
+  sum_bound [G.edgeFlow_nonneg hg.1, hedge_le, habs, hf0.1]
 
 /-- **Bounded-slope time-average convergence to approximate Wardrop equilibrium**
 ([BlumMansour2007AGT], Section 4.7, pp. 97–98): if every resource latency is nondecreasing and
@@ -747,18 +725,8 @@ private theorem abs_sum_mul_pathLatency_sub_le [DecidableEq K] [Fintype E]
       ∑ e, G.edgeFlow h e * G.latency e (G.edgeFlow (timeAverageFlow f T) e) :=
     G.sum_mul_sum_resources h _
   rw [h1, h2, ← sum_sub_distrib]
-  calc |∑ e, (G.edgeFlow h e * G.latency e (G.edgeFlow (f t) e) -
-          G.edgeFlow h e * G.latency e (G.edgeFlow (timeAverageFlow f T) e))|
-      ≤ ∑ e, |G.edgeFlow h e * (G.latency e (G.edgeFlow (f t) e) -
-          G.latency e (G.edgeFlow (timeAverageFlow f T) e))| := by
-        simpa only [mul_sub] using abs_sum_le_sum_abs _ _
-    _ ≤ ∑ e, (∑ p, f 0 p) * |G.latency e (G.edgeFlow (f t) e) -
-          G.latency e (G.edgeFlow (timeAverageFlow f T) e)| := by
-        refine sum_le_sum fun e _ => ?_
-        rw [abs_mul, abs_of_nonneg (G.edgeFlow_nonneg hh.1 e)]
-        exact mul_le_mul_of_nonneg_right (hedge_le e) (abs_nonneg _)
-    _ = (∑ p, f 0 p) * ∑ e, |G.latency e (G.edgeFlow (f t) e) -
-          G.latency e (G.edgeFlow (timeAverageFlow f T) e)| := by rw [← mul_sum]
+  simp_rw [← mul_sub]
+  sum_bound [G.edgeFlow_nonneg hh.1, hedge_le]
 
 /-- Per-day nonnegative Wardrop slack witness `Z t`: each daily flow `f t` (`t < T`) is
 `(Z t)`-Wardrop with `0 ≤ Z t`, and the time average `(∑ t < T, Z t) / T` is at most

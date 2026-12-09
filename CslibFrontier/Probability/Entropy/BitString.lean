@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Shannon Entropy Lemmas for BitString Distributions
@@ -96,15 +97,12 @@ theorem entropy_ge_of_dist_uniform {n : ℕ} (hn : 1 ≤ n) (p : PMF (BitString 
     exact mul_le_mul_of_nonneg_left (le_neg.mpr <|
       (Real.logb_le_iff_le_rpow (by norm_num) hpx).mpr (Finset.mem_filter.1 hx).2) hpx.le
   rw [entropy_eq_sum_surprisal]
-  calc ((n : ℝ) - 1) * (1 - 2 * dist p U) ≤ ((n : ℝ) - 1) * ∑ x ∈ S₁, (p x).toReal :=
-        mul_le_mul_of_nonneg_left
-          (by linarith [Finset.sum_add_sum_compl S₁ fun x => (p x).toReal, sum_toReal p])
-          (by linarith [(Nat.one_le_cast.2 hn : (1 : ℝ) ≤ n)])
-    _ = ∑ x ∈ S₁, (p x).toReal * ((n : ℝ) - 1) := by rw [mul_comm, Finset.sum_mul]
-    _ ≤ ∑ x ∈ S₁, (p x).toReal * surprisal p x := Finset.sum_le_sum hsurp
-    _ ≤ ∑ x, (p x).toReal * surprisal p x :=
-        Finset.sum_le_univ_sum_of_nonneg fun x =>
-          mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg p x)
+  have hmass : 1 - 2 * dist p U ≤ ∑ x ∈ S₁, (p x).toReal := by
+    linarith [Finset.sum_add_sum_compl S₁ fun x => (p x).toReal, sum_toReal p]
+  have hn1 : (0 : ℝ) ≤ (n : ℝ) - 1 := by linarith [(Nat.one_le_cast.2 hn : (1 : ℝ) ≤ n)]
+  exact (mul_le_mul_of_nonneg_left hmass hn1).trans (by
+    rw [mul_comm]
+    sum_bound [hsurp, fun x => surprisal_nonneg p x])
 
 /-- **[Liu and Pass, Lemma 2.2, §2.5, p. 9 of arXiv:2009.11514v1][LiuPass2020]: Statistical
 distance to uniform bounds Shannon entropy from below.**
@@ -136,14 +134,12 @@ theorem sum_filter_mass_le_ge_of_entropy_ge {m : ℕ} (hm : 1 ≤ m) (p : PMF (B
   let q : ℝ := ∑ y ∈ S, (p y).toReal
   change 1 / (m : ℝ) ≤ q
   -- Every `y ∉ S` has surprisal at most `B - 3`.
-  have hout : ∑ y ∈ Sᶜ, (p y).toReal * surprisal p y ≤ B - 3 :=
-    calc ∑ y ∈ Sᶜ, (p y).toReal * surprisal p y ≤ ∑ y ∈ Sᶜ, (p y).toReal * (B - 3) :=
-          Finset.sum_le_sum fun y hy => mul_le_mul_of_nonneg_left
-            (surprisal_le_of_mass_ge p y (le_of_lt (by simpa [S] using hy))) ENNReal.toReal_nonneg
-      _ ≤ B - 3 := by
-          rw [← Finset.sum_mul]
-          exact mul_le_of_le_one_left (by linarith) ((Finset.sum_le_univ_sum_of_nonneg
-            fun _ => ENNReal.toReal_nonneg).trans (sum_toReal p).le)
+  have hout : ∑ y ∈ Sᶜ, (p y).toReal * surprisal p y ≤ B - 3 := by
+    have hB0 : 0 ≤ B - 3 := by linarith
+    have hpt (y : BitString m) (hy : y ∈ Sᶜ) : surprisal p y ≤ B - 3 :=
+      surprisal_le_of_mass_ge p y (le_of_lt (by simpa [S] using hy))
+    rw [← one_mul (B - 3), ← sum_toReal p]
+    sum_bound [hB0, hpt]
   -- The contribution inside `S` is at most `q * m + 2`.
   have hin : ∑ y ∈ S, (p y).toReal * surprisal p y ≤ q * (m : ℝ) + 2 := by
     rcases (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg : 0 ≤ q).eq_or_lt with hq0 | hq_pos

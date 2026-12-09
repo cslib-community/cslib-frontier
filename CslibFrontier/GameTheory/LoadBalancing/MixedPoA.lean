@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Real.Sqrt
@@ -240,18 +241,14 @@ at most `|M| * q`. -/
 private theorem sum_ite_le_card_mul_of_exists_le (hw : ∀ A, 0 ≤ w A) {F : α → ℝ}
     {f : α → M → ℝ} (hF : ∀ A, ∃ j, F A ≤ f A j) {t q : ℝ}
     (htail : ∀ j, (∑ A, if t ≤ f A j then w A else 0) ≤ q) :
-    (∑ A, if t ≤ F A then w A else 0) ≤ Fintype.card M * q := calc
-  (∑ A, if t ≤ F A then w A else 0) ≤ ∑ A, ∑ j, if t ≤ f A j then w A else 0 :=
-      sum_le_sum fun A _ => by
-        obtain ⟨j, hj⟩ := hF A
-        split_ifs with h
-        · refine (single_le_sum (f := fun j => if t ≤ f A j then w A else 0)
-            (fun _ _ => ite_nonneg (hw A) le_rfl) (mem_univ j)).trans' ?_
-          rw [ite_eq_left (h.trans hj)]
-        · exact sum_nonneg fun _ _ => ite_nonneg (hw A) le_rfl
-  _ = ∑ j, ∑ A, if t ≤ f A j then w A else 0 := sum_comm
-  _ ≤ ∑ _j : M, q := sum_le_sum fun j _ => htail j
-  _ = Fintype.card M * q := by rw [sum_const, card_univ, nsmul_eq_mul]
+    (∑ A, if t ≤ F A then w A else 0) ≤ Fintype.card M * q := by
+  have hpt (A : α) : (if t ≤ F A then w A else 0) ≤ ∑ j, if t ≤ f A j then w A else 0 := by
+    obtain ⟨j, hj⟩ := hF A
+    split_ifs with h
+    · have hfj : t ≤ f A j := h.trans hj
+      sum_bound
+    · sum_bound
+  sum_bound [hpt, htail]
 
 /-- Layer-cake expectation bound from geometric tails: if `w` is a probability weight and
 `F ≥ (r + 1) * u` has `w`-mass at most `(1 / 2) ^ (r + 1)` for every `r`, then

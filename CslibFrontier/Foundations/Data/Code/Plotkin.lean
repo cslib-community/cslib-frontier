@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Basic
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -131,12 +132,9 @@ theorem card_mul_sum_sum_hammingDist_add_le {C : Finset (ι → α)} {T : Finset
   have hDP : D + P = #T * #C ^ 2 := sum_sum_hammingDist_add_sum_sum_sum_ite hT
   have hP : #T * #C ^ 2 ≤ q * P := by
     have hswap : P = ∑ i ∈ T, ∑ x ∈ C, ∑ y ∈ C, (if x i = y i then 1 else 0) :=
-      calc P = ∑ x ∈ C, ∑ i ∈ T, ∑ y ∈ C, (if x i = y i then 1 else 0) :=
-            sum_congr rfl fun x _ => sum_comm
-        _ = _ := sum_comm
-    have hconst : #T * #C ^ 2 = ∑ _i ∈ T, #C ^ 2 := by rw [sum_const, smul_eq_mul]
-    rw [hswap, mul_sum, hconst]
-    exact sum_le_sum fun i _ => sq_card_le_card_mul_sum_sum_ite C i
+      (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+    rw [hswap, mul_sum]
+    sum_bound [q, fun i => sq_card_le_card_mul_sum_sum_ite C i]
   calc q * D + #T * #C ^ 2 ≤ q * D + q * P := Nat.add_le_add_left hP _
     _ = q * (#T * #C ^ 2) := by rw [← mul_add, hDP]
 
@@ -146,16 +144,14 @@ the ordered pairs of codewords, add up to at least `|C| (|C| - 1) d`. -/
 theorem card_mul_card_sub_one_mul_le_sum_sum_hammingDist {C : Finset (ι → α)}
     {d : ℕ} (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α))) :
     #C * (#C - 1) * d ≤ ∑ x ∈ C, ∑ y ∈ C, hammingDist x y := by
-  calc #C * (#C - 1) * d = ∑ x ∈ C, (#C - 1) * d := by
-        rw [sum_const, smul_eq_mul, mul_assoc]
-    _ ≤ ∑ x ∈ C, ∑ y ∈ C, hammingDist x y := by
-        refine sum_le_sum fun x hx => ?_
-        calc (#C - 1) * d = ∑ y ∈ C.erase x, d := by
-              rw [sum_const, card_erase_of_mem hx, smul_eq_mul]
-          _ ≤ ∑ y ∈ C.erase x, hammingDist x y := sum_le_sum fun y hy =>
-              Nat.cast_le.1 (le_minDist_iff.1 hd x hx y (mem_of_mem_erase hy)
-                (ne_of_mem_erase hy).symm)
-          _ ≤ ∑ y ∈ C, hammingDist x y := sum_le_sum_of_subset (erase_subset x C)
+  have hrow (x : ι → α) (hx : x ∈ C) : (#C - 1) * d ≤ ∑ y ∈ C, hammingDist x y := by
+    calc (#C - 1) * d ≤ ∑ y ∈ C.erase x, hammingDist x y := by
+          rw [← card_erase_of_mem hx]
+          sum_bound [fun y (hy : y ∈ C.erase x) => Nat.cast_le.1 (le_minDist_iff.1 hd x hx y
+            (mem_of_mem_erase hy) (ne_of_mem_erase hy).symm)]
+      _ ≤ ∑ y ∈ C, hammingDist x y := sum_le_sum_of_subset (erase_subset x C)
+  rw [mul_assoc]
+  sum_bound [hrow]
 
 /-- **The Plotkin bound for codes that agree outside `T`.** If the words of a code `C` of minimum
 distance at least `d` over `q` letters agree outside a set `T` of coordinates, then
@@ -203,11 +199,9 @@ theorem card_mul_sub_le_pow_mul_of_le_minDist {C : Finset (ι → α)} {d : ℕ}
       (T := T) fun x hx y hy i hi =>
         (congrFun (mem_filter.1 hx).2 ⟨i, mem_compl.2 hi⟩).trans
           (congrFun (mem_filter.1 hy).2 ⟨i, mem_compl.2 hi⟩).symm
-  calc #C * k = ∑ v : (Tᶜ : Finset ι) → α, #{x ∈ C | Tᶜ.restrict x = v} * k := by
-        rw [← sum_mul, ← card_eq_sum_card_fiberwise fun x _ => mem_coe.2 (mem_univ _)]
-    _ ≤ ∑ _v : (Tᶜ : Finset ι) → α, Fintype.card α * d := sum_le_sum fun v _ => hfiber v
-    _ = _ := by rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_coe, card_compl, hTm,
-        smul_eq_mul]
+  rw [card_eq_sum_card_fiberwise (t := (univ : Finset ((Tᶜ : Finset ι) → α)))
+    (f := Tᶜ.restrict) fun _ _ => mem_coe.2 (mem_univ _), sum_mul]
+  sum_bound [hfiber, card_compl, hTm]
 
 /-- **The Plotkin bound** [Plotkin1960], [GuruswamiRudraSudan2019, Theorem 4.4.1, part 2]: a code
 `C` of length `n` and minimum distance at least `d` over `q` letters satisfies

@@ -14,6 +14,7 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
 import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import CslibFrontier.Foundations.Topology.FirstContact
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -173,10 +174,7 @@ private theorem edgeFlow_mem_Icc_of_isFeasible (h1 : G.rate () = 1) {x : P → �
     (hx : G.IsFeasible x) (e : E) : G.edgeFlow x e ∈ Icc (0 : ℝ) 1 := by
   obtain ⟨hnn, hsum⟩ := (isFeasible_unit_iff h1).1 hx
   refine ⟨Finset.sum_nonneg fun p _ => hnn p, ?_⟩
-  calc G.edgeFlow x e
-      = ∑ p with e ∈ G.resources p, x p := rfl
-    _ ≤ ∑ p, x p := Finset.sum_le_univ_sum_of_nonneg hnn
-    _ = 1 := hsum
+  sum_bound [edgeFlow, hnn, hsum]
 
 private theorem pathLatency_nonneg_of_isFeasible (h1 : G.rate () = 1)
     (hnonneg : ∀ e, ∀ u ∈ Icc (0 : ℝ) 1, 0 ≤ G.latency e u) {x : P → ℝ}
@@ -666,11 +664,8 @@ private theorem clampedDrift_bounded_and_lipschitz (G : NonatomicCongestionGame 
     lipschitzWith_sum (G.resources p) fun e _ => (hlat_lip e).comp (hedge_lip e)
   have hpath_bdd : ∀ p, ∃ Bp : ℝ≥0, ∀ x, |clampedPathLatency G x p| ≤ Bp := fun p => by
     refine ⟨∑ e ∈ G.resources p, Be e, fun x => ?_⟩
-    calc |clampedPathLatency G x p|
-        ≤ ∑ e ∈ G.resources p, |G.latency e (clamp01 (G.edgeFlow x e))| :=
-          Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ e ∈ G.resources p, (Be e : ℝ) := Finset.sum_le_sum fun e _ => hBe e _
-      _ = ↑(∑ e ∈ G.resources p, Be e) := by push_cast; rfl
+    push_cast
+    sum_bound [clampedPathLatency, fun e => hBe e (clamp01 (G.edgeFlow x e))]
   choose Bpath hBpath using hpath_bdd
   have hclamp_coord_lip (p : P) : LipschitzWith 1 (fun x : P → ℝ => clamp02 (x p)) := by
     simpa only [one_mul] using!
@@ -685,12 +680,9 @@ private theorem clampedDrift_bounded_and_lipschitz (G : NonatomicCongestionGame 
       lipschitzWith_mul_of_bdd (hclamp_coord_lip q) (hKpath q) (hclamp_coord_bdd q) (hBpath q)
   let Bc : ℝ≥0 := ∑ q, (2 : ℝ≥0) * Bpath q
   have hBc : ∀ x, |clampedCost G x| ≤ Bc := fun x => by
-    calc |clampedCost G x|
-        ≤ ∑ q, |clamp02 (x q) * clampedPathLatency G x q| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ q, (2 : ℝ) * (Bpath q : ℝ) := Finset.sum_le_sum fun q _ => by
-          rw [abs_mul]
-          exact mul_le_mul (hclamp_coord_bdd q x) (hBpath q x) (abs_nonneg _) (by norm_num)
-      _ = (Bc : ℝ) := by simp only [Bc]; push_cast; rfl
+    simp only [Bc]
+    push_cast
+    sum_bound [clampedCost, fun q => hclamp_coord_bdd q x, fun q => hBpath q x]
   let Br : ℝ≥0 := ⟨(lStar / 2)⁻¹, by positivity⟩
   have hBr : ∀ x, |clampedRate G lStar x| ≤ Br := fun x => by
     have hge : lStar / 2 ≤ max (lStar / 2) (clampedCost G x) := le_max_left _ _

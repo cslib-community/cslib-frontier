@@ -17,6 +17,7 @@ import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Positivity.Finset
 import Mathlib.Tactic.TypeStar
 
@@ -136,20 +137,17 @@ private theorem mem_symbolSet_of_lt {s : MultiSymbol} (hs : s.pos < k) :
 private theorem card_symbolSet_le (k : ℕ) : #(symbolSet k) ≤ 8 * k := by
   have hpair : #({false, true} : Finset Bool) = 2 := by decide
   refine card_biUnion_le.trans ?_
-  calc ∑ _p ∈ range k, #(({false, true} : Finset Bool).biUnion fun y =>
-          ({false, true} : Finset Bool).biUnion fun x =>
-            ({false, true} : Finset Bool).image fun e => (⟨_p, y, x, e⟩ : MultiSymbol))
-      ≤ ∑ _p ∈ range k, 8 := sum_le_sum fun p _ => by
-        refine card_biUnion_le.trans ?_
-        calc ∑ _y ∈ ({false, true} : Finset Bool), _
-            ≤ ∑ _y ∈ ({false, true} : Finset Bool), 4 := sum_le_sum fun y _ => by
-              refine card_biUnion_le.trans ?_
-              calc ∑ _x ∈ ({false, true} : Finset Bool), _
-                  ≤ ∑ _x ∈ ({false, true} : Finset Bool), 2 := sum_le_sum fun x _ =>
-                    card_image_le.trans (by rw [hpair])
-                _ = 4 := by rw [sum_const, hpair, smul_eq_mul]
-          _ = 8 := by rw [sum_const, hpair, smul_eq_mul]
-    _ = 8 * k := by rw [sum_const, card_range, smul_eq_mul, mul_comm]
+  have hp (p : ℕ) : #(({false, true} : Finset Bool).biUnion fun y =>
+      ({false, true} : Finset Bool).biUnion fun x =>
+        ({false, true} : Finset Bool).image fun e => (⟨p, y, x, e⟩ : MultiSymbol)) ≤ 2 * 4 := by
+    refine card_biUnion_le.trans ?_
+    have hy (y : Bool) : #(({false, true} : Finset Bool).biUnion fun x =>
+        ({false, true} : Finset Bool).image fun e => (⟨p, y, x, e⟩ : MultiSymbol)) ≤ 2 * 2 :=
+      card_biUnion_le.trans (by
+        sum_bound [fun (x : Bool) =>
+          (card_image_le (f := fun e => (⟨p, y, x, e⟩ : MultiSymbol))).trans hpair.le, hpair.le])
+    sum_bound [hy, hpair.le]
+  sum_bound [hp]
 
 private theorem term_satisfying_of_mem {t : Term (Fin n)} (ht : (t.map Prod.fst).Nodup)
     {v : Fin n} {b : Bool} (hl : (v, b) ∈ t) : t.satisfying v = b := by
@@ -1443,13 +1441,9 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
         have := (card_le_card hbad_sub).trans card_biUnion_le
         calc (2 ^ m) ^ acur * (2 ^ r * _) = 2 ^ r * ((2 ^ m) ^ acur * _) := by ring
           _ ≤ _ := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ this)
-    _ = 2 ^ r * ∑ σ ∈ L, (2 ^ m) ^ acur * #{ρ' ∈ ρ.extensions ℓcur |
-          Compatible σ ρ' ∧ ¬ GoodDepthTree Δ m p (j + 2) (join σ ρ')} := by rw [mul_sum]
-    _ ≤ 2 ^ r * ∑ _σ ∈ L, (2 * M ^ acur * #(ρ.extensions ℓcur)) :=
-        Nat.mul_le_mul_left _ (sum_le_sum fun σ hσ => hleaf_bound σ hσ)
-    _ = 2 ^ r * (#L * (2 * M ^ acur)) * #(ρ.extensions ℓcur) := by rw [sum_const, smul_eq_mul]; ring
-    _ ≤ 2 ^ r * (2 ^ Dprev * (2 * M ^ acur)) * #(ρ.extensions ℓcur) :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hLcard))
+    _ ≤ 2 ^ r * (2 ^ Dprev * (2 * M ^ acur)) * #(ρ.extensions ℓcur) := by
+        rw [mul_sum, mul_assoc (2 ^ r), mul_assoc (2 ^ Dprev)]
+        sum_bound [hleaf_bound, hLcard]
     _ ≤ (2 ^ m) ^ acur * #(ρ.extensions ℓcur) := Nat.mul_le_mul_right _ hfactor
 
 open scoped Classical in
@@ -1695,12 +1689,9 @@ private theorem topGate_leaf_stitch_step {m ℓprev ℓ Dprev e : ℕ}
     _ ≤ 2 ^ stop * ∑ σ ∈ L, #{ρ' ∈ ρ.extensions ℓ |
           Compatible σ ρ' ∧ ¬ Shallow stop (join σ ρ') fun x => C.eval interpretation x 0} :=
         Nat.mul_le_mul_left _ ((card_le_card hsub).trans card_biUnion_le)
-    _ = ∑ σ ∈ L, 2 ^ stop * #{ρ' ∈ ρ.extensions ℓ |
-          Compatible σ ρ' ∧ ¬ Shallow stop (join σ ρ') fun x => C.eval interpretation x 0} :=
-        mul_sum _ _ _
-    _ ≤ ∑ _σ ∈ L, (1 * #(ρ.extensions ℓ)) := sum_le_sum fun σ hσ => hleaf_bound σ hσ
-    _ = #L * #(ρ.extensions ℓ) := by rw [sum_const, smul_eq_mul, one_mul]
-    _ ≤ 2 ^ Dprev * #(ρ.extensions ℓ) := Nat.mul_le_mul_right _ hLcard
+    _ ≤ 2 ^ Dprev * #(ρ.extensions ℓ) := by
+        rw [mul_sum]
+        sum_bound [hleaf_bound, hLcard]
 
 open scoped Classical in
 /-- Master `AC⁰` collapse theorem: after `d - 1` multi-switching stages and one top-gate stage,

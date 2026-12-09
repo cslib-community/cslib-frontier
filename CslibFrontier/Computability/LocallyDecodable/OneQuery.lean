@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.FiberWeight
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -153,18 +154,10 @@ private theorem two_mul_abs_sum_mul_decodeLaw_le_aux (Y : M → P → Γ) (φ : 
         simp only [sub_mul]
         rw [sum_sub_distrib, ← mul_sum, hT, mul_zero, sub_zero, hpT]
       rw [hsum]
-      calc 2 * |∑ σ, (p σ - 1 / 2) * T σ| ≤ 2 * ∑ σ, |(p σ - 1 / 2) * T σ| :=
-            mul_le_mul_of_nonneg_left (abs_sum_le_sum_abs _ _) zero_le_two
-        _ ≤ 2 * ∑ σ, 1 / 2 * |T σ| := by
-            refine mul_le_mul_of_nonneg_left (sum_le_sum fun σ _ => ?_) zero_le_two
-            rw [abs_mul]
-            refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
-            have h1 : p σ ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
-            have h2 : 0 ≤ p σ := ENNReal.toReal_nonneg
-            rw [abs_le]
-            constructor <;> linarith
-        _ = ∑ σ, |T σ| := by
-            sum_ring
+      have hp (σ : Γ) : |p σ - 1 / 2| ≤ 1 / 2 :=
+        abs_le.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := decodeLaw (cont σ) z a)],
+          by linarith [Probability.PMF.toReal_apply_le_one (decodeLaw (cont σ) z) a]⟩
+      sum_bound [hp]
 
 /-- **A one-query decoder sees one symbol**: for a weight `φ` on received words `Y m` with total
 zero, twice the correlation of `φ` with the probability that a decoder making at most one query
@@ -248,26 +241,22 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
   -- Sum over the message indices.
   set X : ℝ := ∑ j, ∑ σ, ∑ i, F j σ i
   have hsum : 2 * K * ε ≤ c / n * X := by
-    have h := sum_le_sum fun i (_ : i ∈ univ) => hindex i
-    rw [sum_const, card_univ, nsmul_eq_mul, ← mul_sum] at h
     have hX : ∑ i, ∑ j, ∑ σ, F j σ i = X := by
       sum_ring [X]
-    rw [hX] at h
-    linarith
+    rw [← hX, mul_right_comm, Finset.mul_sum]
+    sum_bound [K, hindex]
   -- Each position carries little degree-one weight.
   set B : ℝ := K * (Fintype.card Γ - 1)
   have hY (j : P) : (∑ σ, ∑ i, F j σ i) ^ 2 ≤ B :=
     sq_sum_sum_abs_fourierCoeff_fiber_le fun x => C x j
   have hB : 0 ≤ B := mul_nonneg (Nat.cast_nonneg _) (by cast_linarith [Fintype.card_pos (α := Γ)])
   have hXsq : X ^ 2 ≤ n ^ 2 * B := by
-    calc X ^ 2 ≤ n * ∑ j, (∑ σ, ∑ i, F j σ i) ^ 2 := by
-          simpa only [card_univ] using sq_sum_le_card_mul_sum_sq (s := univ)
-            (f := fun j => ∑ σ, ∑ i, F j σ i)
-      _ ≤ n * ∑ _j : P, B := mul_le_mul_of_nonneg_left (sum_le_sum fun j _ => hY j)
-          (Nat.cast_nonneg _)
-      _ = n ^ 2 * B := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
-          ring
+    have hcs : X ^ 2 ≤ n * ∑ j, (∑ σ, ∑ i, F j σ i) ^ 2 := by
+      simpa only [card_univ] using sq_sum_le_card_mul_sum_sq (s := univ)
+        (f := fun j => ∑ σ, ∑ i, F j σ i)
+    refine hcs.trans ?_
+    rw [sq, mul_assoc]
+    sum_bound [n, hY]
   -- Square the bound, using `0 ≤ 2 K ε ≤ c / n * X` and `(X / n) ^ 2 ≤ B`, and divide by `K`.
   have hK : 0 ≤ K := Nat.cast_nonneg _
   have hsq : (2 * K * ε) ^ 2 ≤ c ^ 2 * B := by

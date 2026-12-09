@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.Table
 public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Probability.HashFamily.Collisions
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Building an FKS table
@@ -430,15 +431,12 @@ theorem evalWith_buildRest_none_le (hF : ∀ r, IsTwoUniversal (F.seed r) (F.has
   refine le_trans (MeasureTheory.measure_mono fun sec hsec => ?_)
     ((toOuterMeasure_evalWith_pi_exists_le (answer F) _ fun _ o => o = none).trans ?_)
   · simpa [assemble] using hsec
-  · calc ∑ j : Fin (keys.length - 1 + 1), (evalWith (answer F)
-          (buildSecondary F fuel (bucketOf keys t.values j))).toOuterMeasure {o | o = none}
-        ≤ ∑ _j : Fin (keys.length - 1 + 1), (2⁻¹ : ℝ≥0∞) ^ fuel := by
-          refine sum_le_sum fun j _ => ?_
-          rw [Set.ofPred_eq_eq_singleton, PMF.toOuterMeasure_apply_singleton]
-          exact evalWith_buildSecondary_none_le hF fuel
-            ((bucketOf_sublist keys t.values j).nodup hkeys)
-      _ = ((keys.length - 1 + 1 : ℕ) : ℝ≥0∞) * 2⁻¹ ^ fuel := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+  · have hsec (j : Fin (keys.length - 1 + 1)) :
+        (evalWith (answer F) (buildSecondary F fuel (bucketOf keys t.values j))).toOuterMeasure
+          {o | o = none} ≤ (2⁻¹ : ℝ≥0∞) ^ fuel := by
+      rw [Set.ofPred_eq_eq_singleton, PMF.toOuterMeasure_apply_singleton]
+      exact evalWith_buildSecondary_none_le hF fuel ((bucketOf_sublist keys t.values j).nodup hkeys)
+    sum_bound [hsec]
 
 /-- **Failure probability of the construction.** With at most `fuel` attempts per level, the
 construction for a duplicate-free list of `n ≥ 1` keys fails with probability at most
@@ -475,14 +473,9 @@ theorem expectedCost_build_draw_le (hF : ∀ r, IsTwoUniversal (F.seed r) (F.has
   refine (expectedCost_bind_elim_le (answer F) drawCost _ _ (c := 2 * (keys.length - 1 + 1 : ℕ))
     fun t => ?_).trans ?_
   · rw [buildRest, expectedCost_map, expectedCost_pi]
-    calc ∑ j : Fin (keys.length - 1 + 1), expectedCost (answer F) drawCost
-          (buildSecondary F fuel (bucketOf keys t.values j))
-        ≤ ∑ _j : Fin (keys.length - 1 + 1), (2 : ℝ≥0∞) := by
-          refine sum_le_sum fun j _ => ?_
-          simpa using expectedCost_buildSecondary_le hF drawCost fuel
-            ((bucketOf_sublist keys t.values j).nodup hkeys)
-      _ = 2 * (keys.length - 1 + 1 : ℕ) := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+    sum_bound [fun j => by
+      simpa using expectedCost_buildSecondary_le hF drawCost fuel
+        ((bucketOf_sublist keys t.values j).nodup hkeys)]
   · calc expectedCost (answer F) drawCost
           (retry (TopGood keys) (trial F (keys.length - 1) keys) fuel) +
           2 * ((keys.length - 1 + 1 : ℕ) : ℝ≥0∞)
@@ -501,16 +494,12 @@ theorem expectedCost_build_eval_le (hF : ∀ r, IsTwoUniversal (F.seed r) (F.has
   refine (expectedCost_bind_elim_le (answer F) evalCost _ _ (c := 2 * keys.length)
     fun t => ?_).trans ?_
   · rw [buildRest, expectedCost_map, expectedCost_pi]
-    calc ∑ j : Fin (keys.length - 1 + 1), expectedCost (answer F) evalCost
-          (buildSecondary F fuel (bucketOf keys t.values j))
-        ≤ ∑ j : Fin (keys.length - 1 + 1), 2 * ((bucketOf keys t.values j).length : ℝ≥0∞) := by
-          refine sum_le_sum fun j _ => ?_
-          simpa using expectedCost_buildSecondary_le hF evalCost fuel
-            ((bucketOf_sublist keys t.values j).nodup hkeys)
-      _ ≤ 2 * keys.length := by
-          rw [← mul_sum]
-          gcongr
-          exact_mod_cast sum_length_bucketOf_le keys t.values
+    have hlen : (∑ j : Fin (keys.length - 1 + 1), ((bucketOf keys t.values j).length : ℝ≥0∞)) ≤
+        keys.length := by exact_mod_cast sum_length_bucketOf_le keys t.values
+    refine le_trans ?_ (mul_le_mul_right hlen 2)
+    sum_bound [fun j => by
+      simpa using expectedCost_buildSecondary_le hF evalCost fuel
+        ((bucketOf_sublist keys t.values j).nodup hkeys)]
   · calc expectedCost (answer F) evalCost
           (retry (TopGood keys) (trial F (keys.length - 1) keys) fuel) + 2 * (keys.length : ℝ≥0∞)
         ≤ 2 * keys.length + 2 * (keys.length : ℝ≥0∞) := by

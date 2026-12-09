@@ -13,6 +13,7 @@ public import CslibFrontier.GameTheory.Strategic.Potential
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Finset.Fold
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Basic
@@ -417,16 +418,16 @@ theorem IsValid.profileValue_le_two_mul_expected_of_isCoarseCorrelatedEquilibriu
       (Convexity.StdSimplex.weights_nonneg s)
   have h2 : ∑ s ∈ σ.weights.support, σ.weights s * ∑ i, G.utility i (Function.update s i (o i))
       ≤ ∑ s ∈ σ.weights.support, σ.weights s * ∑ i, G.utility i s := by
-    simp only [Finset.mul_sum]
+    have hσ' (i : ι) :
+        ∑ s ∈ σ.weights.support, σ.weights s * G.utility i (Function.update s i (o i)) ≤
+          ∑ s ∈ σ.weights.support, σ.weights s * G.utility i s := by
+      simpa only [mul_neg, Finset.sum_neg_distrib, neg_le_neg_iff] using hσ i (o i)
+    simp_rw [Finset.mul_sum]
     rw [Finset.sum_comm, Finset.sum_comm (s := σ.weights.support)]
-    refine Finset.sum_le_sum fun i _ => ?_
-    have hi := hσ i (o i)
-    simp only [mul_neg, Finset.sum_neg_distrib, neg_le_neg_iff] at hi
-    exact hi
+    sum_bound [hσ']
   have h3 : ∑ s ∈ σ.weights.support, σ.weights s * ∑ i, G.utility i s
-      ≤ ∑ s ∈ σ.weights.support, σ.weights s * G.profileValue s :=
-    Finset.sum_le_sum fun s _ =>
-      mul_le_mul_of_nonneg_left (hG.sum_utility_le s) (Convexity.StdSimplex.weights_nonneg s)
+      ≤ ∑ s ∈ σ.weights.support, σ.weights s * G.profileValue s := by
+    sum_bound [hG.sum_utility_le, Convexity.StdSimplex.weights_nonneg]
   linarith
 
 /-- **Mixed Nash Price of Anarchy for Monotone Utility Games** ([Vetta2002];
@@ -699,11 +700,7 @@ theorem IsBasic.mul_profileValue_le_expectedWalkValue {G : UtilityGame ι S} [No
             (Function.update s₀ i₀ (br i₀ s₀)) (Fin.tail seq))
       have hexp : G.profileValue o ≤ G.expectedWalkValue br s₀ (t' + 1) := by
         rw [expectedWalkValue, hcard1, Nat.cast_one, inv_one, one_pow, one_mul]
-        have hsum : ∑ _seq : Fin (t' + 1) → ι, G.profileValue o ≤
-            ∑ seq : Fin (t' + 1) → ι, G.profileValue (bestResponseWalk br s₀ (t' + 1) seq) :=
-          Finset.sum_le_sum fun seq _ => hall seq
-        simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_pi, hcard1,
-          Finset.prod_const_one, one_smul] using hsum
+        sum_bound [hall, hcard1]
       exact (mul_le_of_le_one_left hVo (by linarith)).trans hexp
     · have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr (by omega)
       have hfactor_nonneg : 0 ≤ 1 - 2 / (Fintype.card ι : ℝ) := one_sub_two_div_card_nonneg hn2
@@ -1049,11 +1046,9 @@ theorem exists_neighborhoodGame_isPureNash_mul_lt {ε : ℝ} (hε : 0 < ε) :
             (1 : ℝ) / (Finset.univ.filter fun j' : Fin (k + 2) =>
               Function.update s i (Sum.inl r) j' ∈
                 closedNeighborhood (starPlusIsolates k) v).card
-          ≤ ∑ _v ∈ closedNeighborhood (starPlusIsolates k) (Sum.inl r),
-              (1 : ℝ) / (k + 2 : ℕ) := Finset.sum_le_sum hterm_le
-        _ ≤ ∑ _v ∈ (Finset.univ.map Function.Embedding.inl :
-              Finset (Fin (k + 2) ⊕ Fin (k + 1))), (1 : ℝ) / (k + 2 : ℕ) :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
+          ≤ ∑ _v ∈ (Finset.univ.map Function.Embedding.inl :
+              Finset (Fin (k + 2) ⊕ Fin (k + 1))), (1 : ℝ) / (k + 2 : ℕ) := by
+            sum_bound [hterm_le, hsub]
         _ = 1 := by
             rw [Finset.sum_const, card_map, card_univ, Fintype.card_fin, nsmul_eq_mul]
             exact mul_one_div_cancel hm_pos.ne'

@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
@@ -341,16 +342,11 @@ private lemma sum_le_of_dominant {α : Type*} [DecidableEq α] {R T S : Finset �
   · obtain ⟨j₀, hj₀, hmax⟩ := Finset.exists_max_image (S \ T) g hne
     have hj₀RT : j₀ ∈ R \ T := Finset.mem_sdiff.mpr
       ⟨hSR (Finset.mem_sdiff.mp hj₀).1, (Finset.mem_sdiff.mp hj₀).2⟩
-    have h1 : ∑ j ∈ S \ T, g j ≤ ((S \ T).card : ℝ) * g j₀ := by
-      calc ∑ j ∈ S \ T, g j ≤ ∑ _j ∈ S \ T, g j₀ := Finset.sum_le_sum fun j hj => hmax j hj
-        _ = ((S \ T).card : ℝ) * g j₀ := by simp only [Finset.sum_const, nsmul_eq_mul]
+    have h1 : ∑ j ∈ S \ T, g j ≤ ((S \ T).card : ℝ) * g j₀ := by sum_bound [hmax]
     have h2 : ((S \ T).card : ℝ) * g j₀ ≤ ((T \ S).card : ℝ) * g j₀ :=
       mul_le_mul_of_nonneg_right (by exact_mod_cast hcard_diff) (hg j₀)
     have h3 : ((T \ S).card : ℝ) * g j₀ ≤ ∑ i ∈ T \ S, g i := by
-      calc ((T \ S).card : ℝ) * g j₀ = ∑ _i ∈ T \ S, g j₀ := by
-            simp only [Finset.sum_const, nsmul_eq_mul]
-        _ ≤ ∑ i ∈ T \ S, g i :=
-            Finset.sum_le_sum fun i hi => hdom i (Finset.mem_sdiff.mp hi).1 j₀ hj₀RT
+      sum_bound [fun i (hi : i ∈ T \ S) => hdom i (Finset.mem_sdiff.mp hi).1 j₀ hj₀RT]
     linarith
   · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.sum_empty]
     exact Finset.sum_nonneg fun _ _ => hg _
@@ -455,20 +451,19 @@ theorem l2Norm_compl_topSupport_le {N s : ℕ} (hs : 1 ≤ s) (v : Fin N → ℝ
     have hab : a + b = l1Norm v := l1Norm_split T v
     have hbound : ∀ j ∈ Tᶜ, |v j| ≤ a / s := fun j hj => by
       have hsum : (s : ℝ) * |v j| ≤ a := by
-        calc (s : ℝ) * |v j| = (T.card : ℝ) * |v j| := by rw [hTs]
-          _ = ∑ _i ∈ T, |v j| := by simp only [Finset.sum_const, nsmul_eq_mul]
-          _ ≤ ∑ i ∈ T, |v i| := Finset.sum_le_sum fun i hi => hdom i hi j hj
-          _ = a := (l1Norm_restrictSupport_eq T v).symm
+        dsimp only [a]
+        rw [l1Norm_restrictSupport_eq, ← hTs]
+        sum_bound [fun i (hi : i ∈ T) => hdom i hi j hj]
       exact (le_div_iff₀ hs_pos).mpr (by linarith)
     have hsq : l2NormSq (restrictSupport Tᶜ v) ≤ (l1Norm v / (2 * Real.sqrt s)) ^ 2 := by
       rw [l2NormSq_restrictSupport_eq]
       have h1 : ∑ j ∈ Tᶜ, v j ^ 2 ≤ (a / s) * b := by
-        calc ∑ j ∈ Tᶜ, v j ^ 2 = ∑ j ∈ Tᶜ, |v j| * |v j| :=
-              Finset.sum_congr rfl fun j _ => by rw [← sq, sq_abs]
-          _ ≤ ∑ j ∈ Tᶜ, (a / s) * |v j| :=
-              Finset.sum_le_sum fun j hj =>
-                mul_le_mul_of_nonneg_right (hbound j hj) (abs_nonneg _)
-          _ = (a / s) * b := by rw [← Finset.mul_sum, ← l1Norm_restrictSupport_eq]
+        have hpt (j : Fin N) (hj : j ∈ Tᶜ) : v j ^ 2 ≤ (a / s) * |v j| := by
+          rw [← sq_abs]
+          nlinarith [hbound j hj, abs_nonneg (v j)]
+        dsimp only [b]
+        rw [l1Norm_restrictSupport_eq]
+        sum_bound [hpt]
       have hamgm : 4 * (a * b) ≤ (l1Norm v) ^ 2 := by rw [← hab]; nlinarith [sq_nonneg (a - b)]
       have h2 : (a / s) * b ≤ (l1Norm v) ^ 2 / (4 * s) := by
         rw [div_mul_eq_mul_div, div_le_div_iff₀ hs_pos (by positivity)]; nlinarith
@@ -611,20 +606,16 @@ private lemma l2Norm_shell_le_l1Norm_div_sqrt {N s : ℕ} (hs : 1 ≤ s) (v : Fi
   have hsqrt_pos : 0 < Real.sqrt s := Real.sqrt_pos.mpr hs_pos
   have hpoint : ∀ j ∈ B, |v j| ≤ l1Norm (restrictSupport A v) / s := fun j hj => by
     have hsum : (s : ℝ) * |v j| ≤ l1Norm (restrictSupport A v) := by
-      calc (s : ℝ) * |v j| = (A.card : ℝ) * |v j| := by rw [hA]
-        _ = ∑ _i ∈ A, |v j| := by simp only [Finset.sum_const, nsmul_eq_mul]
-        _ ≤ ∑ i ∈ A, |v i| := Finset.sum_le_sum fun i hi => hdom i hi j hj
-        _ = l1Norm (restrictSupport A v) := (l1Norm_restrictSupport_eq A v).symm
+      rw [l1Norm_restrictSupport_eq, ← hA]
+      sum_bound [fun i (hi : i ∈ A) => hdom i hi j hj]
     exact (le_div_iff₀ hs_pos).mpr (by linarith)
   have hsq : l2NormSq (restrictSupport B v) ≤ (l1Norm (restrictSupport A v) / Real.sqrt s) ^ 2 := by
     rw [l2NormSq_restrictSupport_eq]
     have h1 : ∑ j ∈ B, v j ^ 2 ≤ (B.card : ℝ) * (l1Norm (restrictSupport A v) / s) ^ 2 := by
-      calc ∑ j ∈ B, v j ^ 2 = ∑ j ∈ B, |v j| ^ 2 :=
-            Finset.sum_congr rfl fun j _ => (sq_abs (v j)).symm
-        _ ≤ ∑ _j ∈ B, (l1Norm (restrictSupport A v) / s) ^ 2 :=
-            Finset.sum_le_sum fun j hj => by nlinarith [hpoint j hj, abs_nonneg (v j)]
-        _ = (B.card : ℝ) * (l1Norm (restrictSupport A v) / s) ^ 2 := by
-            simp only [Finset.sum_const, nsmul_eq_mul]
+      have hpt (j : Fin N) (hj : j ∈ B) : v j ^ 2 ≤ (l1Norm (restrictSupport A v) / s) ^ 2 := by
+        rw [← sq_abs]
+        nlinarith [hpoint j hj, abs_nonneg (v j)]
+      sum_bound [hpt]
     have h2 : (B.card : ℝ) * (l1Norm (restrictSupport A v) / s) ^ 2 ≤
         (s : ℝ) * (l1Norm (restrictSupport A v) / s) ^ 2 :=
       mul_le_mul_of_nonneg_right (by exact_mod_cast hB) (sq_nonneg _)
@@ -1212,13 +1203,10 @@ theorem hasL1RobustNSP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin
     div_nonneg hs0 hD.le, fun v S hS => ?_⟩
   have hsum : (1 + μ) * l1Norm (restrictSupport S v) ≤
       (S.card : ℝ) * l2Norm (A.mulVec v) + (S.card : ℝ) * μ * l1Norm v := by
-    rw [l1Norm_restrictSupport_eq, Finset.mul_sum]
-    calc ∑ j ∈ S, (1 + μ) * |v j|
-        ≤ ∑ _j ∈ S, (l2Norm (A.mulVec v) + μ * l1Norm v) :=
-          Finset.sum_le_sum fun j _ => abs_entry_le_of_mutualCoherence hunit v j
-      _ = (S.card : ℝ) * (l2Norm (A.mulVec v) + μ * l1Norm v) := by
-          simp only [Finset.sum_const, nsmul_eq_mul]
-      _ = (S.card : ℝ) * l2Norm (A.mulVec v) + (S.card : ℝ) * μ * l1Norm v := by ring
+    rw [l1Norm_restrictSupport_eq,
+      show (S.card : ℝ) * l2Norm (A.mulVec v) + (S.card : ℝ) * μ * l1Norm v =
+        (S.card : ℝ) * (l2Norm (A.mulVec v) + μ * l1Norm v) by ring]
+    sum_bound [abs_entry_le_of_mutualCoherence hunit v]
   have hSc : (S.card : ℝ) ≤ (s : ℝ) := by exact_mod_cast hS
   have h1 := mul_le_mul_of_nonneg_right hSc (l2Norm_nonneg (A.mulVec v))
   have h2 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hSc hμ0) (l1Norm_nonneg v)
@@ -1389,29 +1377,23 @@ private lemma omp_corr_bounds {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ} (huni
   · rw [hcorr_eq jMax, ← Finset.add_sum_erase T _ hjMaxT, colInner_self_eq_sum_sq, hunit jMax,
       one_mul]
     have hoff : |∑ k ∈ T.erase jMax, colInner A jMax k * u k| ≤ ((T.card : ℝ) - 1) * μ * M := by
-      refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-      calc ∑ k ∈ T.erase jMax, |colInner A jMax k * u k|
-          ≤ ∑ _k ∈ T.erase jMax, μ * M := Finset.sum_le_sum fun k hk => by
-            rw [abs_mul]
-            exact mul_le_mul (abs_colInner_le_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm)
-              (hjMax k (Finset.mem_of_mem_erase hk)) (abs_nonneg _) hμ0
-        _ = ((T.erase jMax).card : ℝ) * (μ * M) := by simp only [Finset.sum_const, nsmul_eq_mul]
-        _ = ((T.card : ℝ) - 1) * μ * M := by
-            rw [Finset.card_erase_of_mem hjMaxT,
-              Nat.cast_sub (Finset.card_pos.mpr ⟨jMax, hjMaxT⟩), Nat.cast_one]; ring
+      have hpt (k : Fin N) (hk : k ∈ T.erase jMax) : |colInner A jMax k| * |u k| ≤ μ * M :=
+        mul_le_mul (abs_colInner_le_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm)
+          (hjMax k (Finset.mem_of_mem_erase hk)) (abs_nonneg _) hμ0
+      rw [mul_assoc, ← show ((T.erase jMax).card : ℝ) = (T.card : ℝ) - 1 by
+        rw [Finset.card_erase_of_mem hjMaxT, Nat.cast_sub (Finset.card_pos.mpr ⟨jMax, hjMaxT⟩),
+          Nat.cast_one]]
+      sum_bound [hpt]
     have htri := abs_add_le (u jMax + ∑ k ∈ T.erase jMax, colInner A jMax k * u k)
       (-(∑ k ∈ T.erase jMax, colInner A jMax k * u k))
     rw [show u jMax + ∑ k ∈ T.erase jMax, colInner A jMax k * u k +
       -(∑ k ∈ T.erase jMax, colInner A jMax k * u k) = u jMax by ring, abs_neg] at htri
     linarith
-  · rw [hcorr_eq j]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-    calc ∑ k ∈ T, |colInner A j k * u k|
-        ≤ ∑ _k ∈ T, μ * M := Finset.sum_le_sum fun k hk => by
-          rw [abs_mul]
-          exact mul_le_mul (abs_colInner_le_mutualCoherence hunit (fun h => hj (h ▸ hk)))
-            (hjMax k hk) (abs_nonneg _) hμ0
-      _ = (T.card : ℝ) * μ * M := by simp only [Finset.sum_const, nsmul_eq_mul]; ring
+  · rw [hcorr_eq j, mul_assoc]
+    have hpt (k : Fin N) (hk : k ∈ T) : |colInner A j k| * |u k| ≤ μ * M :=
+      mul_le_mul (abs_colInner_le_mutualCoherence hunit (fun h => hj (h ▸ hk)))
+        (hjMax k hk) (abs_nonneg _) hμ0
+    sum_bound [hpt]
 
 private lemma omp_step_selects_new_in_support {m N s : ℕ} (hN : 0 < N)
     {A : Matrix (Fin m) (Fin N) ℝ} (hunit : HasUnitCols A)

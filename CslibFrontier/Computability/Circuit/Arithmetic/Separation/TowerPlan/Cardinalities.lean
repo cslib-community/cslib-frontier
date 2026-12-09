@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Plan
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.ProxyType
 import Mathlib.Tactic.Ring
@@ -118,9 +119,8 @@ private theorem card_Ed_le_pow {j : ℕ} (hj : j ≤ J) : Fintype.card (T.Ed j) 
     exact Nat.mul_le_mul (Nat.mul_le_mul hV.types_le hV.degree_le) hV.card_X_zero_le
 
 omit hD in
-private theorem sum_stages_le {f : Fin J → ℕ} {B : ℕ} (hf : ∀ j, f j ≤ B) : ∑ j, f j ≤ V * B :=
-  (sum_le_card_nsmul _ _ B fun j _ => hf j).trans <| by
-    simpa using Nat.mul_le_mul_right B hV.stages_le
+private theorem sum_stages_le {f : Fin J → ℕ} {B : ℕ} (hf : ∀ j, f j ≤ B) : ∑ j, f j ≤ V * B := by
+  sum_bound [hf, hV.stages_le]
 
 /-- The relays are at most `8 V ^ 5`. -/
 theorem card_relay_le : Fintype.card (Relay T m A) ≤ 8 * V ^ 5 := by
@@ -148,9 +148,8 @@ theorem card_vertexMove_le (hb : 0 < b) : Fintype.card (VertexMove FL) ≤ V ^ 4
     (by ring)
 
 private theorem sum_vertexMove_le (hb : 0 < b) (g : VertexMove FL → ℕ)
-    (hg : ∀ l, g l ≤ V) : ∑ l, g l ≤ V ^ 5 :=
-  (sum_le_card_nsmul _ _ V fun l _ => hg l).trans <| by
-    simpa [pow_succ] using Nat.mul_le_mul_right V (card_vertexMove_le hD hV hb)
+    (hg : ∀ l, g l ≤ V) : ∑ l, g l ≤ V ^ 5 := by
+  sum_bound [hg, card_vertexMove_le hD hV hb]
 
 private theorem card_relay_mul_add_le {a k : ℕ} (hk : 8 * a + 1 ≤ k) {s : ℕ} (hs : s ≤ V ^ 5) :
     Fintype.card (Relay T m A) * a + s ≤ k * V ^ 5 := by
@@ -217,9 +216,9 @@ theorem card_target_le (hb : 0 < b) : Fintype.card (Target T m A) ≤ 12 * V ^ 5
   have hpair : Fintype.card (Sym2 T.Fl) ≤ V * V :=
     (Fintype.card_le_of_surjective _ Sym2.mk_surjective).trans
       (by simpa [T.card_fl] using Nat.mul_le_mul hV.places_le hV.places_le)
-  have h1 : ∑ j : Fin (J + 1), Fintype.card (T.Ed j) ≤ (V + 1) * V ^ 3 :=
-    (sum_le_card_nsmul _ _ _ fun j _ => card_Ed_le_pow hD hV (Nat.le_of_lt_succ j.isLt)).trans <| by
-      simpa using Nat.mul_le_mul_right (V ^ 3) (Nat.succ_le_succ hV.stages_le)
+  have h1 : ∑ j : Fin (J + 1), Fintype.card (T.Ed j) ≤ (V + 1) * V ^ 3 := by
+    sum_bound [fun j : Fin (J + 1) => card_Ed_le_pow hD hV (Nat.le_of_lt_succ j.isLt),
+      hV.stages_le]
   have h2 := sum_stages_le hV fun j : Fin J => (sum_le_card_nsmul univ _ (V * (V * V)) fun i _ =>
     Nat.mul_le_mul ((Tower.card_V_le hD hb j.isLt i).trans hV.card_X_zero_le) hpair).trans
       (by simpa using Nat.mul_le_mul_right (V * (V * V)) hV.types_le)
@@ -232,10 +231,9 @@ theorem card_target_le (hb : 0 < b) : Fintype.card (Target T m A) ≤ 12 * V ^ 5
 theorem card_node_le : Fintype.card T.Node ≤ 3 * V ^ 2 := by
   rw [← Fintype.card_congr (proxy_equiv% T.Node)]
   simp only [Fintype.card_sum, Fintype.card_sigma, Fintype.card_unique]
-  have : ∑ j : Fin (J + 1), Fintype.card (T.X j) ≤ (V + 1) * V :=
-    (sum_le_card_nsmul _ _ V fun j _ => (Tower.card_X_le hD (Nat.le_of_lt_succ j.isLt)).trans
-      hV.card_X_zero_le).trans <| by
-        simpa using Nat.mul_le_mul_right V (Nat.succ_le_succ hV.stages_le)
+  have : ∑ j : Fin (J + 1), Fintype.card (T.X j) ≤ (V + 1) * V := by
+    sum_bound [fun j : Fin (J + 1) =>
+      (Tower.card_X_le hD (Nat.le_of_lt_succ j.isLt)).trans hV.card_X_zero_le, hV.stages_le]
   nlinarith [hV.one_le]
 
 end Cslib.Circuits.Arithmetic.Separation.TowerPlan

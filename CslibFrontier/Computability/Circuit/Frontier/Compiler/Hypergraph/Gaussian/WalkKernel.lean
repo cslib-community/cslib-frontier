@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.C
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Adaptive Bipartite Walk-Maximum Kernel and Non-Backtracking Boundary-Mass Bounds
@@ -157,9 +158,8 @@ theorem one_le_norm_walkMax (r : ℕ) (θ : ℝ) (m : ℕ) (v : HyperNode c) :
   have hv1 : 1 ≤ walkMax c K₀ r θ m (.inl v) v := one_le_walkMax_self c K₀ r θ m v
   have hsq : 1 ≤ ‖WithLp.toLp 2 (walkMax c K₀ r θ m (.inl v))‖ ^ 2 := by
     rw [EuclideanSpace.real_norm_sq_eq]
-    calc (1 : ℝ) ≤ walkMax c K₀ r θ m (.inl v) v ^ 2 := by nlinarith
-      _ ≤ ∑ z, walkMax c K₀ r θ m (.inl v) z ^ 2 :=
-          Finset.single_le_sum (fun z _ => sq_nonneg _) (Finset.mem_univ v)
+    have hv1sq : (1 : ℝ) ≤ walkMax c K₀ r θ m (.inl v) v ^ 2 := by nlinarith
+    sum_bound [hv1sq]
   nlinarith [norm_nonneg (WithLp.toLp 2 (walkMax c K₀ r θ m (.inl v)))]
 
 /-! ### Degree, support, and non-backtracking boundary-mass bounds -/
@@ -352,13 +352,9 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
             Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
         _ ≤ ∑ y ∈ N, ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 / √(bipBranch c K₀ r x : ℝ) :=
             Finset.sum_biUnion_le_of_nonneg N Fy fun _ _ => by positivity
-        _ ≤ ∑ _y ∈ N, (θ ^ 2 / (bipBranch c K₀ r x : ℝ)) * θ ^ (2 * m) :=
-            Finset.sum_le_sum fun y _ => hterm y
-        _ = N.card * ((θ ^ 2 / (bipBranch c K₀ r x : ℝ)) * θ ^ (2 * m)) := by
-            rw [Finset.sum_const, nsmul_eq_mul]
         _ ≤ (bipBranch c K₀ r x : ℝ) * ((θ ^ 2 / (bipBranch c K₀ r x : ℝ)) * θ ^ (2 * m)) := by
-            gcongr
-            exact_mod_cast card_bipAdj_ne_le c K₀ hfan hpx
+            sum_bound [hterm, show (N.card : ℝ) ≤ bipBranch c K₀ r x by
+              exact_mod_cast card_bipAdj_ne_le c K₀ hfan hpx]
         _ = θ ^ (2 * (m + 1)) := by
             have hne := hbr_pos.ne'
             field_simp
@@ -416,11 +412,9 @@ theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost 
         Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => sq_nonneg _
     _ ≤ ∑ y ∈ N, ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 :=
         Finset.sum_biUnion_le_of_nonneg N Fy fun _ _ => sq_nonneg _
-    _ ≤ ∑ _y ∈ N, θ ^ (2 * (m + 1)) := Finset.sum_le_sum fun y _ => hterm y
-    _ = N.card * θ ^ (2 * (m + 1)) := by rw [Finset.sum_const, nsmul_eq_mul]
     _ ≤ (max (r + 1) K₀ : ℝ) * θ ^ (2 * (m + 1)) := by
-        gcongr
-        exact_mod_cast card_bipAdj_le c K₀ hfan x
+        sum_bound [hterm, show (N.card : ℝ) ≤ max (r + 1) K₀ by
+          exact_mod_cast card_bipAdj_le c K₀ hfan x]
 
 /-- Two-step boundary mass bound: coordinates where `walkMax (m + 2) x z > walkMax m x z` have
 sum of squares at most `2 * max (r + 1) K₀ * θ ^ (2 * m + 2)`. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Identifying a word from the reports of its hashed batches
@@ -69,14 +70,8 @@ theorem card_reports_eq_le (F : ℕ → ℕ)
       simp only [mem_biUnion, mem_filter, mem_univ, true_and]
       exact ⟨chain σ x P, ⟨hx.1 P (Nat.lt_succ_self P), hx.2⟩,
         fun a ha => hx.1 a (Nat.lt_succ_of_lt ha), rfl⟩
-    calc _ ≤ _ := card_le_card hsplit
-      _ ≤ ∑ w ∈ univ.filter (fun w : A P => R P w = ω P ∧ σ P w = z),
-            ∏ a ∈ range P, F a := card_biUnion_le.trans (sum_le_sum fun w _ => ih w)
-      _ = (univ.filter fun w : A P => R P w = ω P ∧ σ P w = z).card * ∏ a ∈ range P, F a := by
-            rw [sum_const]
-            rfl
-      _ ≤ F P * ∏ a ∈ range P, F a := Nat.mul_le_mul_right _ (hF P z)
-      _ = ∏ a ∈ range (P + 1), F a := by rw [prod_range_succ, mul_comm]
+    rw [prod_range_succ]
+    exact ((card_le_card hsplit).trans card_biUnion_le).trans (by sum_bound [ih, hF P z])
 
 /-- **The list bound** [OpenAI2026HamiltonianPermanent, proof of Lemma 7.2]: at most
 `|A P| ∏_{a < P} F_a` words give the prescribed first `P` reports. -/
@@ -91,10 +86,6 @@ theorem card_reports_le (F : ℕ → ℕ)
     ext x
     simp
   rw [hsplit]
-  calc _ ≤ ∑ z : A P, ∏ a ∈ range P, F a :=
-        card_biUnion_le.trans (sum_le_sum fun z _ => card_reports_eq_le σ R ω F hF P z)
-    _ = Fintype.card (A P) * ∏ a ∈ range P, F a := by
-        rw [sum_const, card_univ]
-        rfl
+  exact card_biUnion_le.trans (by sum_bound [card_reports_eq_le σ R ω F hF P])
 
 end Cslib.HashChain

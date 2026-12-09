@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Probability.PairwiseIndependentHash.Mixing
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -323,22 +324,13 @@ private theorem expect_sum_abs_filter_le [Fintype ι] [Fintype X] [DecidableEq X
         (A s s').dens * (B s' s'').dens)|
       ≤ 𝔼 i, ∑ s'', ∑ s, ∑ s', π s * |(dens {x ∈ A s s' | h i x ∈ B s' s''} : ℝ) -
           (A s s').dens * (B s' s'').dens| := by
-        refine expect_le_expect fun i _ => sum_le_sum fun s'' _ => ?_
-        refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun s _ => ?_)
-        rw [abs_mul, abs_of_nonneg (hπ s), ← mul_sum]
-        exact mul_le_mul_of_nonneg_left (abs_sum_le_sum_abs _ _) (hπ s)
+        refine expect_le_expect fun i _ => sum_le_sum fun s'' _ => by sum_bound [hπ]
     _ = ∑ s, ∑ s', ∑ s'', π s * 𝔼 i, |(dens {x ∈ A s s' | h i x ∈ B s' s''} : ℝ) -
           (A s s').dens * (B s' s'').dens| := by
         simp only [expect_sum_comm, ← mul_expect]
         exact sum_comm.trans (sum_congr rfl fun s _ => sum_comm)
-    _ ≤ ∑ s, ∑ s', ∑ s'', π s * √((A s s').dens * (B s' s'').dens / Fintype.card X) :=
-        sum_le_sum fun s _ => sum_le_sum fun s' _ => sum_le_sum fun s'' _ =>
-          mul_le_mul_of_nonneg_left (hh.expect_abs_dens_filter_apply_mem_sub_le _ _) (hπ s)
-    _ ≤ ∑ s, π s * (Fintype.card S / √(Fintype.card X)) :=
-        sum_le_sum fun s _ => by
-          simp only [← mul_sum]
-          exact mul_le_mul_of_nonneg_left (hrow s) (hπ s)
-    _ = Fintype.card S / √(Fintype.card X) := by rw [← sum_mul, hπ1, one_mul]
+    _ ≤ Fintype.card S / √(Fintype.card X) := by
+        sum_bound [hh.expect_abs_dens_filter_apply_mem_sub_le, hrow, hπ, hπ1]
 
 /-- **The junction bound**: a random member of a pairwise independent family correlates two runs,
 one from `s` on `x` and one from the intermediate state on `h i x`, by at most `w / √|X|` in total,
@@ -390,8 +382,7 @@ private theorem sum_abs_step_le (π : S → ℝ) (G₁ U₁ G₂ U₂ : S → S 
         rw [key]
         refine (abs_add_le _ _).trans (add_le_add ((abs_add_le _ _).trans (add_le_add ?_ le_rfl))
           le_rfl)
-        exact (abs_sum_le_sum_abs _ _).trans_eq
-          (sum_congr rfl fun s' _ => by rw [abs_mul, abs_of_nonneg (hG₂ s' s'')])
+        sum_bound [hG₂]
     _ = _ := by
         rw [sum_add_distrib, sum_add_distrib, sum_comm]
         congr 2
@@ -559,20 +550,19 @@ theorem dens_hashSeeds_far_le [Fintype ι] [Fintype X] [DecidableEq X] [Fintype 
           dens {u : Fin (2 ^ k) → X | (List.ofFn u).foldlIdx δ s = s'}| then (1 : ℝ) else 0)
       ≤ 𝔼 hs : Fin k → ι, ∑ s, (∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε := by
         refine expect_le_expect fun hs _ => ?_
-        have hnn (s : S) : 0 ≤ (∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε :=
-          div_nonneg (sum_nonneg fun _ _ => abs_nonneg _) hε.le
         split_ifs with hfar
-        · obtain ⟨s, hs⟩ := hfar
-          exact ((one_le_div hε).2 hs.le).trans (single_le_sum (fun s _ => hnn s) (mem_univ s))
-        · exact sum_nonneg fun s _ => hnn s
+        · obtain ⟨s, hs'⟩ := hfar
+          have h1 : 1 ≤ (∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε :=
+            (one_le_div hε).2 hs'.le
+          sum_bound [h1]
+        · sum_bound
     _ = ∑ s, (𝔼 hs : Fin k → ι, ∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε := by
         rw [expect_sum_comm]
         simp only [expect_div]
-    _ ≤ ∑ _s : S, (2 ^ k - 1) * (Fintype.card S / √(Fintype.card X)) / ε :=
-        sum_le_sum fun s _ => div_le_div_of_nonneg_right (hbound s) hε.le
-    _ = Fintype.card S * ((2 ^ k - 1) * Fintype.card S / √(Fintype.card X)) / ε := by
-        rw [sum_const, card_univ, nsmul_eq_mul]
-        ring
+    _ ≤ Fintype.card S * ((2 ^ k - 1) * Fintype.card S / √(Fintype.card X)) / ε := by
+        rw [← sum_div]
+        gcongr
+        sum_bound [hbound]
 
 /-- **Nisan's generator fools read-once branching programs** [Nisan1992]: for a pairwise independent
 family `h i : X → X` and every read-once branching program `P` of length `2 ^ k` over `X` with

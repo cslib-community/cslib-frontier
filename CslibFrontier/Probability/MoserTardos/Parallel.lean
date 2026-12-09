@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.MoserTardos.Symmetric
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 
@@ -629,9 +630,7 @@ private theorem table_parallelEvent_le [Fintype V] [DecidableEq V] [DecidableEq 
         simp_rw [hinner]
         rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => hterm _]
         refine ENNReal.ofReal_le_ofReal ?_
-        simp_rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ =>
-          sum_prod_shapes_le vbl Γ hΓ hx hy0 (fun _ => le_rfl) i k) (pow_nonneg h1e0 _)
+        sum_bound [fun (i : ι) => sum_prod_shapes_le vbl Γ hΓ hx hy0 (fun _ => le_rfl) i k]
 
 /-- **Parallel Moser–Tardos tail bound** ([MoserTardos2010, Section 4]): under
 `Pr[A i] ≤ (1 - ε) * x i * ∏ j ∈ Γ i, (1 - x j)` with `ε ∈ (0, 1]`, for every admissible
@@ -661,17 +660,13 @@ private theorem tsum_min_one_split_bound {ε M : ℝ} (hr0 : 0 ≤ 1 - ε)
       (N : ℝ≥0∞) + ENNReal.ofReal (1 / ε) := by
   refine ENNReal.tsum_le_of_sum_range_le fun n => ?_
   by_cases hn : n ≤ N
-  · calc ∑ _k ∈ Finset.range n, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (_k + 1) * M))
-        ≤ ∑ _k ∈ Finset.range n, (1 : ℝ≥0∞) := Finset.sum_le_sum fun _ _ => min_le_left _ _
-      _ = (n : ℝ≥0∞) := by simp
-      _ ≤ (N : ℝ≥0∞) := Nat.cast_le.mpr hn
-      _ ≤ (N : ℝ≥0∞) + ENNReal.ofReal (1 / ε) := le_self_add
+  · refine le_trans ?_ le_self_add
+    sum_bound [fun (k : ℕ) => min_le_left (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M)),
+      Nat.cast_le.mpr hn]
   · have hNn : N ≤ n := Nat.le_of_not_le hn
     rw [← Nat.add_sub_cancel' hNn, Finset.sum_range_add]
     refine add_le_add ?_ ?_
-    · calc ∑ _k ∈ Finset.range N, min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (_k + 1) * M))
-          ≤ ∑ _k ∈ Finset.range N, (1 : ℝ≥0∞) := Finset.sum_le_sum fun _ _ => min_le_left _ _
-        _ = (N : ℝ≥0∞) := by simp
+    · sum_bound [fun (k : ℕ) => min_le_left (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (k + 1) * M))]
     · have htail : ∀ m : ℕ,
           min (1 : ℝ≥0∞) (ENNReal.ofReal ((1 - ε) ^ (N + m + 1) * M)) ≤
             ENNReal.ofReal ((1 - ε) ^ m) := fun m => by

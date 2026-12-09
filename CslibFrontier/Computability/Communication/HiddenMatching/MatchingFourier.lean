@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -685,7 +686,7 @@ private theorem levelWeight_two_indicator_le {ι : Type*} [Fintype ι] [Decidabl
     have hW_parseval : BitString.levelWeight 2 (A.indicator 1) ≤ α := by
       dsimp only [α]
       rw [BitString.levelWeight, ← sum_fourierCoeff_sq_indicator A]
-      exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => sq_nonneg _
+      sum_bound
     have hinv_lt : α⁻¹ < Real.exp 1 := by
       rw [← Real.exp_log (inv_pos.mpr hα)]
       exact Real.exp_strictMono hL
@@ -993,10 +994,7 @@ private theorem bhm_levelWeight_low_le {n m : ℕ} (hn : 1 ≤ n) {α L : ℝ} (
     calc _ ≤ r * ∑ j ∈ range m, r ^ j := hsub.trans_eq hIcc
       _ ≤ r * 2 := mul_le_mul_of_nonneg_left hsum_r hr0
       _ = 2 * r := by ring
-  calc _ ≤ (∑ k ∈ (Icc 1 m).filter (fun k : ℕ => (k : ℝ) ≤ L), r ^ k) * α ^ 2 := by
-        rw [Finset.sum_mul]
-        exact sum_le_sum hterm_le
-    _ ≤ (2 * r) * α ^ 2 := mul_le_mul_of_nonneg_right hgeom (sq_nonneg α)
+  calc _ ≤ (2 * r) * α ^ 2 := by sum_bound [hterm_le, hgeom]
     _ = (9 * L ^ 2 / n) * α ^ 2 := by
         dsimp only [r]
         ring
@@ -1039,12 +1037,7 @@ private theorem bhm_levelWeight_sum_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m �
           _ ≤ 3 / n := exp_mul_div_pow_le_three_div hk1 (by omega)
       have hmul' := mul_le_mul_of_nonneg_right hmul hα_pos.le
       rwa [mul_comm α⁻¹, mul_assoc, inv_mul_cancel₀ hα_pos.ne', mul_one] at hmul'
-    calc ∑ k ∈ highK, ((k : ℝ) / (2 * n)) ^ k * W k
-        ≤ ((3 / n) * α) * ∑ k ∈ highK, W k := by
-          rw [Finset.mul_sum]
-          exact sum_le_sum fun k hk => mul_le_mul_of_nonneg_right (hterm_tail k hk) (hW0 k)
-      _ ≤ ((3 / n) * α) * α := mul_le_mul_of_nonneg_left hW_high (by positivity)
-      _ = (3 / n) * α ^ 2 := by ring
+    sum_bound [hterm_tail, hW0, hW_high]
   have hcomb :
       ∑ k ∈ Icc 1 m, ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) * W k ≤
       ((9 * L ^ 2 + 3) / n) * α ^ 2 := by

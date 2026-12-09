@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Quantum.POVM.DirectSum
 import Mathlib.Logic.Equiv.Set
 import CslibFrontier.Foundations.Quantum.Algebra.MeasurementDistance
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 
@@ -79,13 +80,9 @@ private theorem sum_abs_prob_sub_re_apply_conjugation_le_of_questions [Fintype X
   let E (x : X) := ∑ a, S.toCommuting.state.norm
     ((S.toCommuting.alice x).effect a - 1 ⊗ₖ (N x).effect a) ^ 2
   calc
-    _ ≤ ∑ q : X × Y, (μ q).toReal * (2 * √(E q.1)) :=
-      sum_le_sum fun q _ => mul_le_mul_of_nonneg_left
-        (S.sum_abs_prob_sub_re_apply_conjugation_le q.1 q.2 (N q.1) (hP q.1))
-        ENNReal.toReal_nonneg
-    _ = 2 * ∑ q : X × Y, (μ q).toReal * √(E q.1) := by
-      rw [mul_sum]
-      exact sum_congr rfl fun _ _ => mul_left_comm _ _ _
+    _ ≤ 2 * ∑ q : X × Y, (μ q).toReal * √(E q.1) := by
+      sum_bound [fun q : X × Y =>
+        S.sum_abs_prob_sub_re_apply_conjugation_le q.1 q.2 (N q.1) (hP q.1)]
     _ = 2 * ∑ x, ((μ.map Prod.fst) x).toReal * √(E x) :=
       congrArg (2 * ·) (Cslib.Probability.PMF.sum_map_mul μ Prod.fst (fun x => √(E x))).symm
     _ ≤ _ := by
@@ -189,19 +186,18 @@ private theorem sum_abs_sequential_sub_mixture_le {σ : Type*} [Fintype σ] [Fin
       simpa only [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using
         abs_sum_le_sum_abs (fun s => (p s).toReal * (L s a b - R s a b)) univ
     calc
-      _ ≤ ∑ a, ∑ b, ∑ s, (p s).toReal * |L s a b - R s a b| :=
-        sum_le_sum fun a _ => sum_le_sum fun b _ => hsplit a b
+      _ ≤ ∑ a, ∑ b, ∑ s, (p s).toReal * |L s a b - R s a b| := by sum_bound [hsplit]
       _ = ∑ s, (p s).toReal * ∑ a, ∑ b, |L s a b - R s a b| := by
         calc
           _ = ∑ a, ∑ s, ∑ b, (p s).toReal * |L s a b - R s a b| :=
             sum_congr rfl fun _ _ => sum_comm
           _ = ∑ s, ∑ a, ∑ b, (p s).toReal * |L s a b - R s a b| := sum_comm
           _ = _ := by simp only [mul_sum]
-      _ ≤ ∑ s, (p s).toReal * (2 * √(E x s) + 2 * √(E y s)) :=
-        sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
-          (POVM.sum_abs_trace_sequential_sub_product_le (hρ s) (P x) (P y) (Q s x) (Q s y)
-            (hQ s x) (hP y) (hQ s y) (hc s x)) ENNReal.toReal_nonneg
-      _ = _ := by simp only [V, mul_add, mul_sum, sum_add_distrib, mul_left_comm _ (2 : ℝ)]
+      _ ≤ 2 * (V x + V y) := by
+        have hseq (s : σ) : ∑ a, ∑ b, |L s a b - R s a b| ≤ 2 * √(E x s) + 2 * √(E y s) :=
+          POVM.sum_abs_trace_sequential_sub_product_le (hρ s) (P x) (P y) (Q s x) (Q s y)
+            (hQ s x) (hP y) (hQ s y) (hc s x)
+        sum_bound [V, hseq, mul_add]
   calc
     _ ≤ ∑ q : X × X, (μ q).toReal * (2 * (V q.1 + V q.2)) :=
       sum_le_sum fun q _ => mul_le_mul_of_nonneg_left (hrow q.1 q.2) ENNReal.toReal_nonneg
@@ -475,8 +471,7 @@ private theorem exists_synchronous_cut_correlation_mixture [Fintype X]
   refine le_trans ?_ (add_le_add hSwitch
     (hSpectral.trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hErr) (by norm_num))))
   simp only [← sum_add_distrib, ← mul_add]
-  exact sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
-    (sum_le_sum fun _ _ => sum_le_sum fun _ _ => abs_sub_le _ _ _) ENNReal.toReal_nonneg
+  sum_bound [abs_sub_le]
 
 end Cut
 

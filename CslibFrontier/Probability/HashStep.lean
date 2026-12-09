@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # One step of a hash chain is nearly independent of its report
@@ -81,33 +82,32 @@ theorem sum_abs_joint_sub_prod_le [Nonempty A] [Nonempty B] (R : A → Ω) (σ :
       ∑ ω ∈ univ.filter (fun ω => ω ∈ T), ε * (c ω / a) := by
     refine sum_le_sum fun ω hω => ?_
     have hωT := (mem_filter.1 hω).2
-    calc ∑ z, |f ω z - c ω / nb| / a ≤ ∑ _z : B, ε * (c ω / nb) / a :=
-          sum_le_sum fun z _ => div_le_div_of_nonneg_right (hfib ω hωT z) ha.le
-      _ = ε * (c ω / a) := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
-          field_simp
-          simp only [nb]
-          ring
+    rw [← sum_div, ← mul_div_assoc]
+    gcongr
+    have hmul : (Fintype.card B : ℝ) * (ε * (c ω / nb)) = ε * c ω := by
+      simp only [nb]
+      field_simp
+    rw [← hmul]
+    sum_bound [fun z => hfib ω hωT z]
   have h2 : ∑ ω ∈ univ.filter (fun ω => ω ∉ T), ∑ z, |f ω z - c ω / nb| / a ≤
       ∑ ω ∈ univ.filter (fun ω => ω ∉ T), 2 * (c ω / a) := by
     refine sum_le_sum fun ω _ => ?_
-    calc ∑ z, |f ω z - c ω / nb| / a ≤ ∑ z, (f ω z + c ω / nb) / a := by
-          refine sum_le_sum fun z _ => div_le_div_of_nonneg_right ?_ ha.le
-          have hf : 0 ≤ f ω z := Nat.cast_nonneg _
-          have hc : 0 ≤ c ω / nb := div_nonneg (Nat.cast_nonneg _) hb.le
-          rw [abs_le]
-          constructor <;> linarith
-      _ = 2 * (c ω / a) := by
-          rw [← sum_div, sum_add_distrib, hfsum, sum_const, card_univ, nsmul_eq_mul]
-          field_simp
-          ring
+    have hpt (z : B) : |f ω z - c ω / nb| ≤ f ω z + c ω / nb := by
+      have hf : 0 ≤ f ω z := Nat.cast_nonneg _
+      have hc : 0 ≤ c ω / nb := div_nonneg (Nat.cast_nonneg _) hb.le
+      exact abs_le.mpr ⟨by linarith, by linarith⟩
+    rw [← sum_div, ← mul_div_assoc]
+    gcongr
+    have heq : c ω + (Fintype.card B : ℝ) * (c ω / nb) = 2 * c ω := by
+      simp only [nb]
+      field_simp
+      ring
+    rw [← heq]
+    sum_bound [hfsum ω, hpt]
   have hT : ∑ ω ∈ univ.filter (fun ω => ω ∈ T), ε * (c ω / a) ≤ ε := by
-    rw [← mul_sum]
-    refine mul_le_of_le_one_right hε ?_
-    calc ∑ ω ∈ univ.filter (fun ω => ω ∈ T), c ω / a ≤ ∑ ω, c ω / a :=
-          sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun ω _ _ =>
-            div_nonneg (Nat.cast_nonneg _) ha.le
-      _ = 1 := by rw [← sum_div, hcsum, div_self ha.ne']
+    have h1' : ε * (a / a) = ε := by field_simp
+    rw [← h1']
+    sum_bound [hcsum, hε, ha]
   have hnT : ∑ ω ∈ univ.filter (fun ω => ω ∉ T), 2 * (c ω / a) =
       2 * ((univ.filter fun x => R x ∉ T).card / a) := by
     rw [← mul_sum, ← sum_div]
@@ -131,12 +131,8 @@ theorem sum_abs_push_le {α β : Type} [Fintype α] [Fintype β] [DecidableEq β
     (p q : α → ℝ) :
     ∑ y, |∑ x ∈ univ.filter (fun x => g x = y), p x - ∑ x ∈ univ.filter (fun x => g x = y), q x|
       ≤ ∑ x, |p x - q x| := by
-  calc ∑ y, |∑ x ∈ univ.filter (fun x => g x = y), p x -
-        ∑ x ∈ univ.filter (fun x => g x = y), q x|
-      = ∑ y, |∑ x ∈ univ.filter (fun x => g x = y), (p x - q x)| := by
-        simp only [sum_sub_distrib]
-    _ ≤ ∑ y, ∑ x ∈ univ.filter (fun x => g x = y), |p x - q x| :=
-        sum_le_sum fun y _ => abs_sum_le_sum_abs _ _
-    _ = ∑ x, |p x - q x| := sum_fiberwise univ g _
+  rw [← sum_fiberwise univ g fun x => |p x - q x|]
+  simp_rw [← sum_sub_distrib]
+  sum_bound
 
 end Cslib.HashStep

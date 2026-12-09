@@ -13,11 +13,11 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -262,10 +262,7 @@ theorem exists_deterministic_loss_eq_and_minCumLoss_eq [Nonempty ι] {D : (ℕ �
   have hcap_of_trigger : ∀ i, ∀ t₀ < T, (∑ s ∈ range t₀, nℓ s i) + (T - t₀) ≤ k →
       ∑ s ∈ range T, nℓ s i ≤ k := by
     intro i t₀ ht₀ htrig
-    have htail : ∑ s ∈ Ico t₀ T, nℓ s i ≤ T - t₀ := by
-      calc ∑ s ∈ Ico t₀ T, nℓ s i ≤ ∑ _s ∈ Ico t₀ T, 1 :=
-            sum_le_sum fun s _ => hnℓ_le_one s i
-        _ = T - t₀ := by simp only [sum_const, Nat.card_Ico, smul_eq_mul, mul_one]
+    have htail : ∑ s ∈ Ico t₀ T, nℓ s i ≤ T - t₀ := by sum_bound [fun s => hnℓ_le_one s i]
     rw [← sum_range_add_sum_Ico _ ht₀.le]
     omega
   have hex_le_k : ∃ i, ∑ s ∈ range T, nℓ s i ≤ k := by
@@ -285,9 +282,7 @@ theorem exists_deterministic_loss_eq_and_minCumLoss_eq [Nonempty ι] {D : (ℕ �
             simp only [sum_ite_eq', mem_univ, ↓reduceIte, sum_const, card_range, smul_eq_mul,
               mul_one]
     have hge : N * (k + 1) ≤ ∑ i : ι, ∑ t ∈ range T, nℓ t i := by
-      calc N * (k + 1) = ∑ _i : ι, (k + 1) := by
-            simp only [sum_const, card_univ, smul_eq_mul, N]
-        _ ≤ ∑ i : ι, ∑ t ∈ range T, nℓ t i := sum_le_sum fun i _ => hgt i
+      sum_bound [N, fun i => Nat.succ_le_of_lt (hgt i)]
     have hlt : T < N * (k + 1) := by
       dsimp only [k]
       have hmod := Nat.div_add_mod T N
@@ -620,10 +615,7 @@ theorem exists_stochastic_regret_ge_sqrt_mul_log (hn : 2 ≤ Fintype.card ι) {T
       _ ≤ (univ.filter fun t : Fin T => block t = r).card := card_le_card hf_mem
   have hsum_sqrt : (k : ℝ) * √(B : ℝ) ≤
       ∑ r : Fin k, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) := by
-    calc (k : ℝ) * √(B : ℝ) = ∑ _r : Fin k, √(B : ℝ) := by
-          simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      _ ≤ ∑ r : Fin k, √(((univ.filter fun t : Fin T => block t = r).card : ℝ)) :=
-          sum_le_sum fun r _ => sqrt_le_sqrt (Nat.cast_le.mpr (hfiber r))
+    sum_bound [fun r => sqrt_le_sqrt (Nat.cast_le.mpr (hfiber r))]
   -- Bound `log N ≤ 2 k` and `T ≤ 2 k B`, so `√(T log N) ≤ 2 k √B`.
   have hlogN : log (N : ℝ) ≤ 2 * (k : ℝ) := by
     have hlt : N < 2 ^ (k + 1) := Nat.lt_pow_succ_log_self (by decide) N

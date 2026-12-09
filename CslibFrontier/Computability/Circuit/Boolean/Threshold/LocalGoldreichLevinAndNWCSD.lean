@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -121,21 +122,16 @@ theorem card_filter_two_mul_agreement_sub_one_le {n : ℕ}
     ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) ≤
       1 / (4 * ε ^ 2) := by
   rw [le_div_iff₀ (by positivity)]
-  calc
-    ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) * (4 * ε ^ 2)
-      = ∑ _x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|, (4 * ε ^ 2) := by
-          rw [sum_const, nsmul_eq_mul]
-    _ ≤ ∑ x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|,
-          (2 * agreement predictor x - 1) ^ 2 := by
-          refine sum_le_sum fun x hx => ?_
-          simp only [mem_filter, mem_univ, true_and] at hx
-          have hsq : (2 * ε) ^ 2 ≤ |2 * agreement predictor x - 1| ^ 2 :=
-            pow_le_pow_left₀ (by positivity) hx 2
-          rw [sq_abs] at hsq
-          linarith
-    _ ≤ ∑ x : BitString n, (2 * agreement predictor x - 1) ^ 2 :=
-          sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
-    _ = 1 := sum_two_mul_agreement_sub_one_sq predictor
+  have hpt (x : BitString n)
+      (hx : x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|) :
+      4 * ε ^ 2 ≤ (2 * agreement predictor x - 1) ^ 2 := by
+    have hsq := pow_le_pow_left₀ (by positivity) (mem_filter.1 hx).2 2
+    rw [sq_abs] at hsq
+    linarith
+  calc ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) * (4 * ε ^ 2)
+      ≤ ∑ x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|,
+          (2 * agreement predictor x - 1) ^ 2 := by sum_bound [hpt]
+    _ ≤ 1 := by sum_bound [sum_two_mul_agreement_sub_one_sq predictor]
 
 open scoped Classical in
 /-- **Strict one-sided Parseval list bound** [GoldreichLevin1989], [KushilevitzMansour1993]:
@@ -158,11 +154,8 @@ theorem card_filter_agreement_ge_lt {n : ℕ}
     linarith
   have hsum_T : ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 = (T.card : ℝ) * (4 * ε ^ 2) := by
     have hge : (T.card : ℝ) * (4 * ε ^ 2) ≤ ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 := by
-      calc (T.card : ℝ) * (4 * ε ^ 2)
-          = ∑ _x ∈ T, (4 * ε ^ 2) := by rw [sum_const, nsmul_eq_mul]
-        _ ≤ ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 := sum_le_sum hsq_ge
-    have hle' : ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 ≤ 1 :=
-      (sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans_eq hsum_all
+      sum_bound [hsq_ge]
+    have hle' : ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 ≤ 1 := by sum_bound [hsum_all]
     linarith
   have hcompl_zero : ∑ x ∈ Tᶜ, (2 * agreement predictor x - 1) ^ 2 = 0 := by
     have hsplit := sum_add_sum_compl T (fun x => (2 * agreement predictor x - 1) ^ 2)
@@ -740,16 +733,11 @@ private theorem mul_two_pow_le_card_good_of_sum_le {d : ℕ} (g : BitString d �
       ((univ.filter fun x : BitString d => 1 / 2 + η / 2 ≤ g x).card : ℝ) := by
   classical
   set G : Finset (BitString d) := univ.filter fun x => 1 / 2 + η / 2 ≤ g x
-  have hsum_G : ∑ x ∈ G, g x ≤ (G.card : ℝ) := by
-    calc ∑ x ∈ G, g x ≤ ∑ _x ∈ G, (1 : ℝ) := sum_le_sum fun x _ => hg1 x
-      _ = (G.card : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_one]
+  have hsum_G : ∑ x ∈ G, g x ≤ (G.card : ℝ) := by sum_bound [hg1]
   have hsum_Gc : ∑ x ∈ Gᶜ, g x ≤ (Gᶜ.card : ℝ) * (1 / 2 + η / 2) := by
-    calc ∑ x ∈ Gᶜ, g x ≤ ∑ _x ∈ Gᶜ, (1 / 2 + η / 2) := by
-          refine sum_le_sum fun x hx => ?_
-          have hnot : ¬ (1 / 2 + η / 2 ≤ g x) := by
-            simpa [G, mem_compl, mem_filter] using hx
-          linarith
-      _ = (Gᶜ.card : ℝ) * (1 / 2 + η / 2) := by rw [sum_const, nsmul_eq_mul]
+    sum_bound [fun x (hx : x ∈ Gᶜ) => show g x ≤ 1 / 2 + η / 2 by
+      have hnot : ¬ (1 / 2 + η / 2 ≤ g x) := by simpa [G, mem_compl, mem_filter] using hx
+      linarith]
   have hcard : (G.card : ℝ) + (Gᶜ.card : ℝ) = (2 : ℝ) ^ d := by
     have h := card_add_card_compl G
     rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h

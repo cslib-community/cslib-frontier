@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Order.Interval.Finset.Nat
@@ -201,12 +202,11 @@ theorem exists_rectangleFree_two_pow_le_ncard :
   have hcount : #bad * 2 ^ (n + 4) ≤ 2 ^ N := by
     have hW : Fintype.card (Set ι × (Fin K → ι → Bool)) = 2 ^ n * 2 ^ (n * K) := by
       simp [n, Fintype.card_set, ← pow_mul]
-    have hsum : #bad * 2 ^ (K * K) ≤ 2 ^ n * 2 ^ (n * K) * 2 ^ N := by
-      calc #bad * 2 ^ (K * K) ≤ (∑ w, #(E w)) * 2 ^ (K * K) :=
-            Nat.mul_le_mul_right _ ((Finset.card_le_card hbad).trans card_biUnion_le)
-        _ = ∑ w, #(E w) * 2 ^ (K * K) := sum_mul _ _ _
-        _ ≤ ∑ _w : Set ι × (Fin K → ι → Bool), 2 ^ N := sum_le_sum fun w _ => hE w
-        _ = 2 ^ n * 2 ^ (n * K) * 2 ^ N := by rw [sum_const, card_univ, hW, smul_eq_mul]
+    have hsum : #bad * 2 ^ (K * K) ≤ 2 ^ n * 2 ^ (n * K) * 2 ^ N :=
+      (Nat.mul_le_mul_right _ ((Finset.card_le_card hbad).trans card_biUnion_le)).trans
+        (by
+          rw [← hW]
+          sum_bound [hE])
     have hKK : K * K = n + n * K + (n + 4) := by simp only [K]; ring
     rw [hKK, pow_add, pow_add] at hsum
     have hpos : 0 < 2 ^ n * 2 ^ (n * K) := by positivity
@@ -311,11 +311,11 @@ theorem exists_rectangleBias {K : ℕ} {b : ℝ} (hb : 0 < b)
       mem_Icc.mpr ⟨hB, hBN⟩, mem_biUnion.mpr ⟨(X, x, y), Finset.mem_univ _, ?_⟩⟩⟩
     simpa only [E, R, mem_filter, Finset.mem_univ, true_and, hxy] using ⟨hR, hbias⟩
   -- The union bound for rectangles with sides of sizes `k₁` and `k₂`.
-  have hterm (k₁ k₂ : ℕ) (hk₁ : K ≤ k₁) (hk₂ : K ≤ k₂) :
+  have hterm (k₁ k₂ : ℕ) (hk₁ : k₁ ∈ Finset.Icc K N) (hk₂ : k₂ ∈ Finset.Icc K N) :
       ∑ w : Set ι × (Fin k₁ → ι → Bool) × (Fin k₂ → ι → Bool), (#(E k₁ k₂ w) : ℝ) ≤
         2 ^ (n + 1) * 2 ^ N * exp (-(2 * K)) := by
-    have hk₁' : (K : ℝ) ≤ k₁ := by exact_mod_cast hk₁
-    have hk₂' : (K : ℝ) ≤ k₂ := by exact_mod_cast hk₂
+    have hk₁' : (K : ℝ) ≤ k₁ := by exact_mod_cast (mem_Icc.mp hk₁).1
+    have hk₂' : (K : ℝ) ≤ k₂ := by exact_mod_cast (mem_Icc.mp hk₂).1
     have hcard : (Fintype.card (Set ι × (Fin k₁ → ι → Bool) × (Fin k₂ → ι → Bool)) : ℝ) =
         2 ^ n * 2 ^ (n * k₁ + n * k₂) := by
       simp [n, Fintype.card_set, ← pow_mul, pow_add]
@@ -328,29 +328,23 @@ theorem exists_rectangleBias {K : ℕ} {b : ℝ} (hb : 0 < b)
         mul_le_mul_of_nonneg_right hK (by positivity : (0 : ℝ) ≤ k₁),
         mul_le_mul_of_nonneg_right hK (by positivity : (0 : ℝ) ≤ k₂)]
     calc ∑ w : Set ι × (Fin k₁ → ι → Bool) × (Fin k₂ → ι → Bool), (#(E k₁ k₂ w) : ℝ)
-        ≤ ∑ _w : Set ι × (Fin k₁ → ι → Bool) × (Fin k₂ → ι → Bool),
-            2 * 2 ^ N * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ))) := sum_le_sum fun w _ => hE k₁ k₂ w
+        ≤ 2 ^ n * 2 ^ (n * k₁ + n * k₂) * (2 * 2 ^ N * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ)))) := by
+          rw [← hcard]
+          sum_bound [hE k₁ k₂]
       _ = 2 ^ (n + 1) * 2 ^ N *
-            ((2 : ℝ) ^ (n * k₁ + n * k₂) * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ)))) := by
-          rw [sum_const, card_univ, nsmul_eq_mul, hcard]
-          ring
+            ((2 : ℝ) ^ (n * k₁ + n * k₂) * exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ)))) := by ring
       _ ≤ 2 ^ (n + 1) * 2 ^ N * exp (-(2 * K)) := by gcongr
   -- Summed over all sizes, fewer than all sets have large bias.
   have hcount : (#bad : ℝ) < 2 ^ N := by
-    have hIcc : #(Finset.Icc K N) ≤ N := by rw [Nat.card_Icc]; omega
+    have hIcc : (#(Finset.Icc K N) : ℝ) ≤ N := by
+      exact_mod_cast (by rw [Nat.card_Icc]; omega : #(Finset.Icc K N) ≤ N)
     calc (#bad : ℝ)
         ≤ ∑ k₁ ∈ Finset.Icc K N, ∑ k₂ ∈ Finset.Icc K N,
             ∑ w : Set ι × (Fin k₁ → ι → Bool) × (Fin k₂ → ι → Bool), (#(E k₁ k₂ w) : ℝ) := by
           exact_mod_cast (Finset.card_le_card hbad).trans (card_biUnion_le.trans
             (sum_le_sum fun k₁ _ => card_biUnion_le.trans
               (sum_le_sum fun k₂ _ => card_biUnion_le)))
-      _ ≤ ∑ _k₁ ∈ Finset.Icc K N, ∑ _k₂ ∈ Finset.Icc K N, 2 ^ (n + 1) * 2 ^ N * exp (-(2 * K)) :=
-          sum_le_sum fun k₁ hk₁ => sum_le_sum fun k₂ hk₂ =>
-            hterm k₁ k₂ (mem_Icc.mp hk₁).1 (mem_Icc.mp hk₂).1
-      _ ≤ N * N * (2 ^ (n + 1) * 2 ^ N * exp (-(2 * K))) := by
-          simp only [sum_const, nsmul_eq_mul, ← mul_assoc]
-          have : (#(Finset.Icc K N) : ℝ) ≤ N := by exact_mod_cast hIcc
-          gcongr
+      _ ≤ N * (N * (2 ^ (n + 1) * 2 ^ N * exp (-(2 * K)))) := by sum_bound [hterm, hIcc]
       _ = (2 : ℝ) ^ (3 * n + 1) * exp (-(2 * K)) * 2 ^ N := by
           push_cast [hN]; ring
       _ < 2 ^ N := by

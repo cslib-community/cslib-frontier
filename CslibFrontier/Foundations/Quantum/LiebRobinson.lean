@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Quantum.LocalSupport
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Normed.Algebra.Exponential
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -603,8 +604,7 @@ theorem vector_norm_le_of_deriv_le {ι E : Type*} [Fintype ι] [NormedAddCommGro
     ∀ k, ‖F k t‖ ≤ u k t := by
   let K : ℝ := (∑ k, ∑ j, M k j) + 1
   have hK_gt : ∀ k, ∑ j, M k j < K := fun k => by
-    have hle : ∑ j, M k j ≤ ∑ k', ∑ j, M k' j :=
-      Finset.single_le_sum (fun k' _ => Finset.sum_nonneg fun j _ => hM k' j) (Finset.mem_univ k)
+    have hle : ∑ j, M k j ≤ ∑ k', ∑ j, M k' j := by sum_bound [hM]
     linarith
   suffices hε : ∀ ε > 0, ∀ k, ‖F k t‖ ≤ u k t + ε * Real.exp (K * t) by
     intro k
@@ -783,8 +783,7 @@ private theorem card_intersecting_le {G : SimpleGraph (Fin n)} {r N_site : ℕ} 
         Finset.card_le_card hsub
     _ ≤ ∑ x ∈ Y, (Finset.univ.filter (fun j : H.ι => x ∈ H.supp j)).card :=
         Finset.card_biUnion_le
-    _ ≤ ∑ _x ∈ Y, N_site := Finset.sum_le_sum fun x _ => H.site_card_le x
-    _ = Y.card * N_site := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ Y.card * N_site := by sum_bound [H.site_card_le]
 
 /-- Truncated natural distance `min(setEdist G X Z, L)`. -/
 private noncomputable def truncDist (G : SimpleGraph (Fin n)) (X : Finset (Fin n))
@@ -1071,8 +1070,7 @@ private theorem lieb_robinson_commutator_bound_right_nonneg
             calc ‖∑ j ∈ N, commutator (commutator (H.term j) (heisenbergEvol H.hamiltonian s A)) B‖
                 ≤ (N.card : ℝ) *
                     (4 * ‖A‖ * ‖B‖ * J * Real.exp (μ * r) * Real.exp (v * s - μ * L)) := by
-                  refine (norm_sum_le _ _).trans ?_
-                  simpa only [Finset.sum_const, nsmul_eq_mul] using Finset.sum_le_sum hterm
+                  sum_bound [hterm]
               _ ≤ ((Y.card : ℝ) * (N_site : ℝ)) *
                     (4 * ‖A‖ * ‖B‖ * J * Real.exp (μ * r) * Real.exp (v * s - μ * L)) := by gcongr
               _ = g s * (2 * J * (1 * (N_site : ℝ)) * Real.exp (μ * r)) := by dsimp only [g]; ring
@@ -1223,9 +1221,8 @@ private theorem bhv_local_evolution_truncation_nonneg
           exact Real.exp_le_exp.mpr (by dsimp only [μ']; nlinarith)
         calc ‖∑ k ∈ bdry, commutator (heisenbergEvol Hloc.hamiltonian s A) (H.term k)‖
             ≤ (bdry.card : ℝ) *
-                (2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ))) :=
-              (norm_sum_le _ _).trans <| by
-                simpa only [Finset.sum_const, nsmul_eq_mul] using Finset.sum_le_sum hterm
+                (2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ))) := by
+              sum_bound [hterm]
           _ ≤ ((X.card : ℝ) * (Δ + 1 : ℝ) ^ ℓ * (N_site : ℝ)) *
                 (2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ))) := by
               gcongr

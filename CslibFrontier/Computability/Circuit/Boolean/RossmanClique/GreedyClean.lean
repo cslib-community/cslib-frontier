@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -155,12 +155,8 @@ private theorem exists_petalSize_gt {p : ℝ} {rPos : ℕ} (hrPos : 1 ≤ rPos)
   by_contra! hall
   have hle : ∑ e ∈ Icc 1 rPos,
       (((rem.filter fun A => (A \ T).card = e).image (· \ T)).card : ℝ) * p ^ e ≤ M := by
-    calc _ ≤ ∑ _e ∈ Icc 1 rPos, (M / (rPos : ℝ)) := sum_le_sum hall
-      _ = (rPos : ℝ) * (M / (rPos : ℝ)) := by
-            rw [sum_const, Nat.card_Icc, Nat.add_sub_cancel, nsmul_eq_mul]
-      _ = M := by
-            have hrp : (rPos : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-            field_simp [hrp]
+    have hrp : (rPos : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    sum_bound [hall, Nat.card_Icc, Nat.add_sub_cancel]
   linarith
 
 /-- One collapse step choosing a maximum-cardinality violating core `T` (if any). -/
@@ -1103,35 +1099,29 @@ private theorem blocked_sub_batches_extSum_le [DecidableEq (CleanBatch n)]
     ∑ b ∈ (st.batches.toFinset.filter (fun b => b.core.card < t)).filter (fun b => b.core ⊆ S),
       extSum p b.removed S ≤ (2 : ℝ) ^ rPos * M := by
   have hinj_core := batches_injOn_core hinv.batches_nodup
-  calc _ ≤ ∑ _b ∈ (st.batches.toFinset.filter (fun b => b.core.card < t)).filter
-            (fun b => b.core ⊆ S), M := by
-          refine sum_le_sum fun b hb => ?_
-          simp only [mem_filter, List.mem_toFinset] at hb
-          have hv := (hinv.batches_valid b hb.1.1).2.2.2.2
-          by_cases heq : b.core = S
-          · rw [← heq]
-            exact hv.extSum_removed_core_le.trans (hthM _)
-          · have hss : b.core ⊂ S := Finset.ssubset_iff_subset_ne.mpr ⟨hb.2, heq⟩
-            have := hv.extSum_removed_gt_le S (card_lt_card hss)
-            linarith [hthM S.card]
-    _ ≤ (2 : ℝ) ^ rPos * M := by
-          rw [sum_const, nsmul_eq_mul]
-          refine mul_le_mul_of_nonneg_right ?_ hM0
-          have hci := card_image_of_injOn
-            (s := (st.batches.toFinset.filter (fun b => b.core.card < t)).filter
-              (fun b => b.core ⊆ S))
-            (hinj_core.mono fun b hb => (mem_filter.mp (mem_filter.mp hb).1).1)
-          have hsub : ((st.batches.toFinset.filter (fun b => b.core.card < t)).filter
-              (fun b => b.core ⊆ S)).image CleanBatch.core ⊆ S.powerset := by
-            intro C hC
-            obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
-            exact mem_powerset.mpr (mem_filter.mp hb).2
-          have hcard : ((st.batches.toFinset.filter (fun b => b.core.card < t)).filter
-              (fun b => b.core ⊆ S)).card ≤ 2 ^ rPos := by
-            rw [← hci]
-            exact ((card_le_card hsub).trans_eq (card_powerset S)).trans
-              (Nat.pow_le_pow_right (by norm_num) hSr)
-          exact_mod_cast hcard
+  have hpt (b : CleanBatch n)
+      (hb : b ∈ (st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+        (fun b => b.core ⊆ S)) : extSum p b.removed S ≤ M := by
+    simp only [mem_filter, List.mem_toFinset] at hb
+    have hv := (hinv.batches_valid b hb.1.1).2.2.2.2
+    by_cases heq : b.core = S
+    · rw [← heq]
+      exact hv.extSum_removed_core_le.trans (hthM _)
+    · have hss : b.core ⊂ S := Finset.ssubset_iff_subset_ne.mpr ⟨hb.2, heq⟩
+      have := hv.extSum_removed_gt_le S (card_lt_card hss)
+      linarith [hthM S.card]
+  have hci := card_image_of_injOn
+    (s := (st.batches.toFinset.filter (fun b => b.core.card < t)).filter (fun b => b.core ⊆ S))
+    (hinj_core.mono fun b hb => (mem_filter.mp (mem_filter.mp hb).1).1)
+  have hsub : ((st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+      (fun b => b.core ⊆ S)).image CleanBatch.core ⊆ S.powerset := fun C hC => by
+    obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
+    exact mem_powerset.mpr (mem_filter.mp hb).2
+  have hcard : (((st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+      (fun b => b.core ⊆ S)).card : ℝ) ≤ (2 : ℝ) ^ rPos := by
+    exact_mod_cast (hci ▸ (card_le_card hsub).trans_eq (card_powerset S)).trans
+      (Nat.pow_le_pow_right (by norm_num) hSr)
+  sum_bound [hpt, hcard]
 
 /-- Contribution of batches with `b.core.card < t` and `¬b.core ⊆ S` to level-`t` extensions,
 given the inductive level bound for all `u < t`. -/

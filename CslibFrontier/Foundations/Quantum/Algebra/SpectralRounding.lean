@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Quantum.Orthogonalization
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -262,13 +263,8 @@ theorem exists_projective_cutColumnError_le (M : Measurement α (Matrix ι ι �
       (∑ s : Cuts, diagonalCutWidth d s *
         ∑ a, ‖(M.principalSubmatrix (cutEmbedding s.val)).effect a - (R s).effect a‖ ^ 2) ≤
         9 * (δ + Real.sqrt (2 * δ)) := by
-    calc
-      _ ≤ ∑ s : Cuts, diagonalCutWidth d s * (9 * ((s.val.card : ℝ) -
-          ∑ a, ‖(M.principalSubmatrix (cutEmbedding s.val)).effect a‖ ^ 2)) :=
-        sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hb s) (diagonalCutWidth_nonneg d s)
-      _ ≤ _ := by
-        simp_rw [mul_left_comm _ (9 : ℝ), ← mul_sum]
-        exact mul_le_mul_of_nonneg_left hdef (by norm_num)
+    refine le_trans ?_ (mul_le_mul_of_nonneg_left hdef (by norm_num))
+    sum_bound [hb, diagonalCutWidth_nonneg d]
   linarith
 
 /-- Agreement with the transposed measurement on a Schmidt-diagonal unit state. -/
@@ -319,11 +315,9 @@ theorem exists_projective_cutColumnError_average_le {X : Type*} [Fintype X]
     have hsum : (∑ x, (ν x).toReal * (2 * gap x)) = 2 * δ := by
       sum_ring [δ, gap]
     simpa only [he, Cslib.Probability.PMF.sum_toReal ν, Real.sqrt_one, one_mul, hsum] using hcs
-  calc
-    _ ≤ ∑ x, (ν x).toReal * (9 * gap x + 10 * Real.sqrt (2 * gap x)) :=
-      sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hb x) ENNReal.toReal_nonneg
-    _ = 9 * δ + 10 * ∑ x, (ν x).toReal * Real.sqrt (2 * gap x) := by
-      sum_ring [δ, gap]
-    _ ≤ _ := add_le_add le_rfl (mul_le_mul_of_nonneg_left havg (by norm_num : 0 ≤ (10 : ℝ)))
+  dsimp only [δ]
+  refine le_trans ?_
+    (add_le_add le_rfl (mul_le_mul_of_nonneg_left havg (by norm_num : 0 ≤ (10 : ℝ))))
+  sum_bound [hb]
 
 end Cslib.Quantum.Measurement

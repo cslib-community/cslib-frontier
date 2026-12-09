@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Cooperative.FacilityLocationCostSharing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
@@ -357,10 +358,7 @@ private theorem sliceCoalition_cost {k m : ℕ} [NeZero k] [NeZero m]
           F'.inf' hF' (fun c => (flHardInstance k m).connCost c a) := fun a _ =>
         Finset.le_inf' _ _ fun c _ => by
           dsimp only [flHardInstance]; split_ifs <;> norm_num
-      calc
-        (k : ℝ) - 1 = ∑ _a ∈ punctureCoalition i b, (1 : ℝ) := by
-            rw [Finset.sum_const, nsmul_eq_mul, mul_one, card_punctureCoalition]
-        _ ≤ _ := Finset.sum_le_sum hterm
+      sum_bound [hterm, card_punctureCoalition]
     cast_linarith [hF'.card_pos, show matched.card ≤ F'.card from Finset.card_image_le]
 
 /-- Self-inverse bijection `(b, x) ↦ (Function.update b i x, b i)` on `(Fin k → Fin m) × Fin m`. -/
@@ -402,13 +400,11 @@ theorem flHardInstance_budgetBalance_le {k m : ℕ} [NeZero k] [NeZero m]
       rw [diagCoalition_update_eq]
       exact Finset.mem_insert_self _ _
     have h2 : ∑ a ∈ punctureCoalition i b, ξ.share (sliceCoalition i b) a ≤ (k : ℝ) + 2 := by
-      calc
-        ∑ a ∈ punctureCoalition i b, ξ.share (sliceCoalition i b) a
-            ≤ ∑ a ∈ punctureCoalition i b, ξ.share (punctureCoalition i b) a :=
-              Finset.sum_le_sum fun a ha => hcm Finset.subset_union_right ha
-        _ ≤ (flHardInstance k m).toCostSharingGame.cost (punctureCoalition i b) :=
-              (hbb (punctureCoalition i b)).2
-        _ ≤ (k : ℝ) + 2 := punctureCoalition_cost_le i b
+      have hcost := (hbb (punctureCoalition i b)).2.trans (punctureCoalition_cost_le i b)
+      have hpt : ∀ a ∈ punctureCoalition i b,
+          ξ.share (sliceCoalition i b) a ≤ ξ.share (punctureCoalition i b) a :=
+        fun a ha => hcm Finset.subset_union_right ha
+      sum_bound [hpt, hcost]
     linarith
   -- Double sum of first term via the bijection `swapCoordEquiv`.
   have hfirst_sum :
@@ -441,11 +437,9 @@ theorem flHardInstance_budgetBalance_le {k m : ℕ} [NeZero k] [NeZero m]
       (k : ℝ) * (m : ℝ) ^ k * (γ * (3 * (m : ℝ) + (k : ℝ))) ≤
         ∑ i : Fin k, ∑ b : Fin k → Fin m,
           ∑ a ∈ sliceCoalition i b, ξ.share (sliceCoalition i b) a := by
-    calc _ = ∑ _i : Fin k, ∑ _b : Fin k → Fin m, (γ * (3 * (m : ℝ) + (k : ℝ))) := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hpi_card]
-          ring
-      _ ≤ _ := Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun b _ => by
-          rw [← sliceCoalition_cost i b]; exact (hbb (sliceCoalition i b)).1
+    rw [← hpi_card, mul_assoc]
+    sum_bound [fun (i : Fin k) (b : Fin k → Fin m) =>
+      sliceCoalition_cost i b ▸ (hbb (sliceCoalition i b)).1]
   have hrhs_le :
       ∑ i : Fin k, ∑ b : Fin k → Fin m,
         ∑ a ∈ sliceCoalition i b, ξ.share (sliceCoalition i b) a ≤

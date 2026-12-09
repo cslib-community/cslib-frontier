@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -141,13 +142,7 @@ theorem sum_abs_fourierCoeff_sum_mul_le [Fintype α]
     ∑ S, |fourierCoeff (fun x => ∑ i, c i * f i x) S| ≤
       ∑ i, |c i| * ∑ S, |fourierCoeff (f i) S| := by
   simp only [fourierCoeff_sum_mul]
-  calc
-    ∑ S, |∑ i, c i * fourierCoeff (f i) S| ≤
-        ∑ S, ∑ i, |c i| * |fourierCoeff (f i) S| := by
-      exact sum_le_sum fun S _ => (abs_sum_le_sum_abs _ _).trans_eq (by simp [abs_mul])
-    _ = ∑ i, |c i| * ∑ S, |fourierCoeff (f i) S| := by
-      rw [sum_comm]
-      simp only [mul_sum]
+  sum_bound
 
 /-- Adjoining a Boolean function of selected coordinates multiplies a uniform spectral
 bound for all characters by at most the spectral norm of the adjoined function. The map
@@ -172,13 +167,7 @@ theorem sum_abs_fourierCoeff_chi_append_le
       exact funext fun x => chi_append_eq_sum φ args S hnone (v x)
     rw [heq]
     refine (sum_abs_fourierCoeff_sum_mul_le _ _).trans ?_
-    calc
-      ∑ T, |fourierCoeff (fun y => signVal (φ y)) T| *
-          ∑ U, |fourierCoeff
-            (fun x => chi ℝ (symmDiff (projectSet args T) S.eraseNone) (v x)) U| ≤
-          ∑ T, |fourierCoeff (fun y => signVal (φ y)) T| * B :=
-        sum_le_sum fun T _ => mul_le_mul_of_nonneg_left (hbound _) (abs_nonneg _)
-      _ = (∑ T, |fourierCoeff (fun y => signVal (φ y)) T|) * B := (sum_mul ..).symm
+    sum_bound [hbound]
   · simp only [chi_option_elim, hnone, ite_false, one_mul]
     calc
       ∑ U, |fourierCoeff (fun x => chi ℝ S.eraseNone (v x)) U| ≤ B := hbound _
@@ -234,9 +223,7 @@ theorem sum_abs_fourierCoeff_piecewise_le (f : (ι → Bool) → ℝ) (J : Finse
     ∑ S, |fourierCoeff (fun x => f (J.piecewise x z)) S| ≤ ∑ U, |fourierCoeff f U| := by
   simp only [fourierCoeff_piecewise]
   calc ∑ S, |∑ U with U ∩ J = S, fourierCoeff f U * chi ℝ (U \ J) z|
-      ≤ ∑ S, ∑ U with U ∩ J = S, |fourierCoeff f U| :=
-        sum_le_sum fun S _ => (abs_sum_le_sum_abs _ _).trans_eq
-          (sum_congr rfl fun U _ => by rw [abs_mul, abs_chi, mul_one])
+      ≤ ∑ S, ∑ U with U ∩ J = S, |fourierCoeff f U| := by sum_bound [abs_chi]
     _ = ∑ U, |fourierCoeff f U| := sum_fiberwise _ _ _
 
 /-- **The coefficient of a restriction, as a function of the fixed bits, has small spectral
@@ -333,10 +320,8 @@ theorem sum_abs_fourierCoeff_inAffineSubspace_le_one [Fintype κ]
       rw [hmul]
       exact (sum_abs_fourierCoeff_mul_le (fac a) _).trans
         (by nlinarith [hfac_norm a, ih,
-          sum_nonneg (s := (univ : Finset (Finset ι))) fun S _ =>
-            abs_nonneg (fourierCoeff (fac a) S),
-          sum_nonneg (s := (univ : Finset (Finset ι))) fun S _ =>
-            abs_nonneg (fourierCoeff (fun x => ∏ j ∈ s, fac j x) S)])
+          (by sum_bound : 0 ≤ ∑ S : Finset ι, |fourierCoeff (fac a) S|),
+          (by sum_bound : 0 ≤ ∑ S : Finset ι, |fourierCoeff (fun x => ∏ j ∈ s, fac j x) S|)])
   rw [show (fun x => bitVal ℝ (inAffineSubspace A b x)) = fun x => ∏ j : κ, fac j x from
     funext (bitVal_inAffineSubspace_eq_prod A b)]
   exact hind univ

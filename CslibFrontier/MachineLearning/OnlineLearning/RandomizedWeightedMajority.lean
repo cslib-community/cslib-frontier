@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Tactic.FieldSimp
@@ -382,41 +383,37 @@ private theorem rwm_sep_block_loss_ge {b : ℕ} (hb : 0 < b) (k : ℕ) :
         two_mul, sum_range_add]
     have hfirst_half : (b : ℝ) * (7 / 17) ≤
         ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 := by
-      calc (b : ℝ) * (7 / 17) = ∑ _r ∈ range b, (7 / 17 : ℝ) := by
-            rw [sum_const, card_range, nsmul_eq_mul]
-        _ ≤ ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 := by
-            refine sum_le_sum fun r hr => ?_
-            have hr_lt : r < 2 * b + 1 := by have := mem_range.mp hr; omega
-            rw [show prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 =
-                prob (rwmFactor (1 / 2)) (rwmSepLoss b)
-                  (k * (2 * b + 1) + (⟨r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
-            have hexp_le : (r : ℝ) / (2 * (b : ℝ)) ≤ 1 / 2 := by
-              rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-              cast_linarith [mem_range.mp hr]
-            have hrpow : (7 / 10 : ℝ) ≤ (1 / 2 : ℝ) ^ ((r : ℝ) / (2 * (b : ℝ))) :=
-              half_rpow_half_ge.trans
-                (rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le)
-            calc (7 / 17 : ℝ) = (7 / 10) / ((7 / 10) + 1) := by norm_num
-              _ ≤ _ := div_add_one_mono (by norm_num) hrpow
+      have hpt (r : ℕ) (hr : r ∈ range b) :
+          (7 / 17 : ℝ) ≤ prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 := by
+        have hr_lt : r < 2 * b + 1 := by have := mem_range.mp hr; omega
+        rw [show prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + r) 0 =
+            prob (rwmFactor (1 / 2)) (rwmSepLoss b)
+              (k * (2 * b + 1) + (⟨r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
+        have hexp_le : (r : ℝ) / (2 * (b : ℝ)) ≤ 1 / 2 := by
+          rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+          cast_linarith [mem_range.mp hr]
+        have hrpow : (7 / 10 : ℝ) ≤ (1 / 2 : ℝ) ^ ((r : ℝ) / (2 * (b : ℝ))) :=
+          half_rpow_half_ge.trans (rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le)
+        exact (by norm_num : (7 / 17 : ℝ) = (7 / 10) / ((7 / 10) + 1)).trans_le
+          (div_add_one_mono (by norm_num) hrpow)
+      sum_bound [hpt]
     have hsecond_half : (b : ℝ) * (1 / 3) ≤
         ∑ r ∈ range b, prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 := by
-      calc (b : ℝ) * (1 / 3) = ∑ _r ∈ range b, (1 / 3 : ℝ) := by
-            rw [sum_const, card_range, nsmul_eq_mul]
-        _ ≤ ∑ r ∈ range b,
-              prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 := by
-            refine sum_le_sum fun r hr => ?_
-            have hr_lt : b + r < 2 * b + 1 := by have := mem_range.mp hr; omega
-            rw [show prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 =
-                prob (rwmFactor (1 / 2)) (rwmSepLoss b)
-                  (k * (2 * b + 1) + (⟨b + r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
-            have hexp_le : ((b + r : ℕ) : ℝ) / (2 * (b : ℝ)) ≤ 1 := by
-              rw [div_le_one (by positivity)]
-              cast_linarith [mem_range.mp hr]
-            have hrpow : (1 / 2 : ℝ) ≤ (1 / 2 : ℝ) ^ (((b + r : ℕ) : ℝ) / (2 * (b : ℝ))) := by
-              simpa only [rpow_one] using
-                rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le
-            calc (1 / 3 : ℝ) = (1 / 2) / ((1 / 2) + 1) := by norm_num
-              _ ≤ _ := div_add_one_mono (by norm_num) hrpow
+      have hpt (r : ℕ) (hr : r ∈ range b) :
+          (1 / 3 : ℝ) ≤ prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 := by
+        have hr_lt : b + r < 2 * b + 1 := by have := mem_range.mp hr; omega
+        rw [show prob (rwmFactor (1 / 2)) (rwmSepLoss b) (k * (2 * b + 1) + (b + r)) 0 =
+            prob (rwmFactor (1 / 2)) (rwmSepLoss b)
+              (k * (2 * b + 1) + (⟨b + r, hr_lt⟩ : Fin (2 * b + 1)).val) 0 from rfl, hprob0]
+        have hexp_le : ((b + r : ℕ) : ℝ) / (2 * (b : ℝ)) ≤ 1 := by
+          rw [div_le_one (by positivity)]
+          cast_linarith [mem_range.mp hr]
+        have hrpow : (1 / 2 : ℝ) ≤ (1 / 2 : ℝ) ^ (((b + r : ℕ) : ℝ) / (2 * (b : ℝ))) := by
+          simpa only [rpow_one] using
+            rpow_le_rpow_of_exponent_ge hhalf_pos (by norm_num) hexp_le
+        exact (by norm_num : (1 / 3 : ℝ) = (1 / 2) / ((1 / 2) + 1)).trans_le
+          (div_add_one_mono (by norm_num) hrpow)
+      sum_bound [hpt]
     rw [hsplit]
     have hsum_ge : (b : ℝ) * (7 / 17) + (b : ℝ) * (1 / 3) ≤ _ := add_le_add hfirst_half hsecond_half
     have hprod : ((b : ℝ) * (7 / 17) + (b : ℝ) * (1 / 3)) * (1 / (2 * (b : ℝ))) = 19 / 51 := by
@@ -448,9 +445,7 @@ theorem exists_rwm_gt_add_mul_sq_add_log (c : ℝ) :
   have hloss_ge : (m : ℝ) * (53 / 51) ≤
       ∑ t ∈ range T, ∑ j, prob (rwmFactor (1 / 2)) (rwmSepLoss b) t j * rwmSepLoss b t j := by
     rw [Finset.sum_range_mul_blocks]
-    calc (m : ℝ) * (53 / 51) = ∑ _k ∈ range m, (53 / 51 : ℝ) := by
-          rw [sum_const, card_range, nsmul_eq_mul]
-      _ ≤ _ := sum_le_sum fun k _ => rwm_sep_block_loss_ge hb_pos k
+    sum_bound [rwm_sep_block_loss_ge hb_pos]
   have hL0 := rwmSepLoss_block_cum hb_pos m 0
   have hQ0 := rwmSepLoss_block_sq_zero hb_pos m
   have hcQ : c * ((m : ℝ) / (2 * (b : ℝ))) < (m : ℝ) / 102 := by

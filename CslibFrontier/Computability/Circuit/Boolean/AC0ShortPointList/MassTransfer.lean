@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -246,14 +247,7 @@ theorem abs_sum_mul_le_cnfMass_mul {m b : ℕ} (hb : 1 ≤ b) (g f : BitString m
     refine le_csInf (hasCnfMassLe_nonempty hb f) fun M hM => ?_
     obtain ⟨r, c, J, hJ, hsum, hf⟩ := hM
     rw [div_le_iff₀ hκ_pos, hexp hf]
-    calc |∑ i : Fin r, c i * ∑ x : BitString m, g x * cnfInd (J i) x|
-        ≤ ∑ i : Fin r, |c i * ∑ x : BitString m, g x * cnfInd (J i) x| := abs_sum_le_sum_abs _ _
-      _ = ∑ i : Fin r, |c i| * |∑ x : BitString m, g x * cnfInd (J i) x| :=
-            sum_congr rfl fun _ _ => abs_mul _ _
-      _ ≤ ∑ i : Fin r, |c i| * κ :=
-            sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hκ (J i) (hJ i)) (abs_nonneg _)
-      _ = (∑ i : Fin r, |c i|) * κ := (Finset.sum_mul _ _ _).symm
-      _ ≤ M * κ := mul_le_mul_of_nonneg_right hsum hκ_pos.le
+    sum_bound [fun i => hκ (J i) (hJ i), hsum]
 
 /-! ### Chukhin's Expected CNF Mass Bound -/
 
@@ -393,8 +387,7 @@ private theorem sum_wide_weight_le_fals_weight {b r k : ℕ} (hrk : r ≤ k) {p 
       ((sum_le_sum_of_subset_of_nonneg (Ioc_subset_Ioc_right hrk) fun _ _ _ => by positivity).trans
         hϑ)
   rw [hfactor]
-  have hpow_nn : (0 : ℝ) ≤ ((1 - p) / 2) ^ r := by positivity
-  simpa only [mul_one] using mul_le_mul_of_nonneg_left hsum_le hpow_nn
+  simpa only [mul_one] using mul_le_mul_of_nonneg_left hsum_le (by positivity)
 
 /-- Pointwise single-clause peeling bound for a non-tautological clause `C` with variable set `S`
 and unique polarities `val : S → Bool`: wide case `1_{C ∧ H'} = 1_{H'} - 1_{¬C} · 1_{H'|_{¬C}}`. -/
@@ -696,11 +689,10 @@ private theorem chukhin_vartheta_le_one {b k : ℕ} (hb : 1 ≤ b) (hbk : b ≤ 
           field_simp [hk_pos.ne', hjpos.ne']
       _ ≤ (3 / 16 * 1) ^ j := pow_le_pow_left₀ (by positivity) (by linarith) j
       _ ≤ (1 / 4 : ℝ) ^ j := pow_le_pow_left₀ (by norm_num) (by norm_num) j
+  have hsubI : Ioc b k ⊆ Icc 1 k := fun j hj =>
+    mem_Icc.2 ⟨by have := (mem_Ioc.1 hj).1; omega, (mem_Ioc.1 hj).2⟩
   calc ∑ j ∈ Ioc b k, (k.choose j : ℝ) * (2 * p / (1 - p)) ^ j
-      ≤ ∑ j ∈ Ioc b k, (1 / 4 : ℝ) ^ j := sum_le_sum hterm
-    _ ≤ ∑ j ∈ Icc 1 k, (1 / 4 : ℝ) ^ j :=
-        sum_le_sum_of_subset_of_nonneg (fun j hj => mem_Icc.2 ⟨by have := (mem_Ioc.1 hj).1; omega,
-          (mem_Ioc.1 hj).2⟩) fun _ _ _ => by positivity
+      ≤ ∑ j ∈ Icc 1 k, (1 / 4 : ℝ) ^ j := by sum_bound [hterm, hsubI]
     _ ≤ ∑ j ∈ range (k + 1), (1 / 4 : ℝ) ^ j - 1 := by
         have hsub : Icc 1 k = (range (k + 1)).erase 0 := by
           ext j

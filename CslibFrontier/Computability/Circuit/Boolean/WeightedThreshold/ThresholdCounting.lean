@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Counting depth-two threshold functions and restricting depth-two threshold circuits
@@ -242,12 +243,7 @@ private theorem card_le_of_isThresholdOver_depthTwoFeatures {κ : Type*} [Fintyp
   have hG : #G ≤ B ^ q := by
     rw [Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin]
     exact Nat.pow_le_pow_left hP q
-  calc #{f : (κ → Bool) → Bool | Q f}
-      ≤ ∑ g ∈ G, #{f : (κ → Bool) → Bool | IsThresholdOver (depthTwoFeatures q g) f} :=
-        (card_le_card hsub).trans card_biUnion_le
-    _ ≤ ∑ _g ∈ G, (2 ^ Fintype.card κ + 1) ^ (q + Fintype.card κ + 1) :=
-        sum_le_sum fun g _ => htop g
-    _ ≤ _ := by rw [sum_const, smul_eq_mul]; exact Nat.mul_le_mul_right _ hG
+  exact ((card_le_card hsub).trans card_biUnion_le).trans (by sum_bound [htop, hG])
 
 /-- **Counting depth-two threshold functions with `q` bottom LTF gates**: there are at most
 `(2 ^ |κ| + 1) ^ ((|κ| + 2) * q + |κ| + 1)` functions in `IsDepthTwoWithGates q`. -/
@@ -394,13 +390,10 @@ theorem card_isWeightShift_le {κ : Type*} [Fintype κ] [DecidableEq κ] (W : Fi
       · exact mem_insert_self _ _
       · exact mem_insert_of_mem (mem_biUnion.mpr ⟨β, hβ, mem_filter.mpr ⟨mem_univ _, hshift⟩⟩)
     refine (card_le_card hsub).trans ((card_insert_le _ _).trans ?_)
-    have hbi := (card_biUnion_le (s := W) (t := fun β => univ.filter (IsThresholdShift β))).trans
-      (sum_le_sum fun β _ => card_isThresholdShift_le (κ := κ) β)
-    rw [sum_const, smul_eq_mul] at hbi
-    have hexp : (2 ^ Fintype.card κ + 1) * (#W + 1) =
-        #W * (2 ^ Fintype.card κ + 1) + (2 ^ Fintype.card κ + 1) := by ring
-    have hpos : 1 ≤ 2 ^ Fintype.card κ + 1 := Nat.le_add_left _ _
-    rw [hexp]; linarith
+    have hbi : #(W.biUnion fun β => univ.filter (IsThresholdShift β)) ≤
+        #W * (2 ^ Fintype.card κ + 1) :=
+      card_biUnion_le.trans (by sum_bound [card_isThresholdShift_le (κ := κ)])
+    nlinarith [Nat.le_add_left 1 (2 ^ Fintype.card κ)]
   have hLTF : #{g : (κ → Bool) → Bool | IsWeightShift W g} ≤
       (2 ^ Fintype.card κ + 1) * (2 ^ Fintype.card κ + 1) ^ Fintype.card κ := by
     rw [← pow_succ']
@@ -791,12 +784,9 @@ theorem sum_card_filter_not_forcedToConst_blockLiveSet_le {κ τ : Type*}
     refine mul_le_mul_of_nonneg_left
       (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) (by positivity)) (by positivity)
     exact_mod_cast (card_le_univ _).trans_eq (by simp)
-  refine (sum_le_sum fun k _ => hgate k).trans ?_
-  rw [sum_const, nsmul_eq_mul]
   have hcard : (#G : ℝ) ≤ (c.size : ℝ) := by
     exact_mod_cast (card_le_univ _).trans_eq (Fintype.card_fin _)
-  nlinarith [(by positivity : (0 : ℝ) ≤ (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ n *
-    (4 * (1 / (Fintype.card τ : ℝ)) * Real.sqrt (n : ℝ)))]
+  sum_bound [hgate, hcard]
 
 /-- Averaging the number of gates `k ∈ G` whose depth-1 LTF is not `ForcedToAtMostOne` outside
 `blockLiveSet blockVar σ` by `w`, over all block selections `σ : κ → τ` and assignments
@@ -812,23 +802,14 @@ theorem sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le {κ τ : Type*}
       (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ n * (4 * (c.wireCount : ℝ) *
         (1 / (Fintype.card τ : ℝ)) * Real.sqrt (1 / (Fintype.card τ : ℝ))) := by
   rw [sum_sum_card_filter_comm]
-  refine (sum_le_sum fun k _ =>
-    sum_card_not_forcedToAtMostOne_blockLiveSet_le blockVar hinj _ _).trans ?_
-  rw [Fintype.card_fin]
   have hwire : (∑ k ∈ G, (#(ltfSupport (inputWeight c.program k)) : ℝ)) ≤ (c.wireCount : ℝ) := by
     simp_rw [ltfSupport_inputWeight_eq_inputSupport]
     exact_mod_cast (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans
       c.inputWireCount_le_wireCount
-  have hfactor : (∑ k ∈ G, (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ n *
-      (4 * (#(ltfSupport (inputWeight c.program k)) : ℝ) *
-        (1 / (Fintype.card τ : ℝ)) * Real.sqrt (1 / (Fintype.card τ : ℝ)))) =
-      (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ n *
-        (4 * (1 / (Fintype.card τ : ℝ)) * Real.sqrt (1 / (Fintype.card τ : ℝ))) *
-        ∑ k ∈ G, (#(ltfSupport (inputWeight c.program k)) : ℝ) := by
-    rw [mul_sum]; exact sum_congr rfl fun k _ => by ring
-  rw [hfactor]
-  nlinarith [(by positivity : (0 : ℝ) ≤ (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ n *
-    (4 * (1 / (Fintype.card τ : ℝ)) * Real.sqrt (1 / (Fintype.card τ : ℝ))))]
+  sum_bound [hwire, fun k => by
+    simpa only [Fintype.card_fin] using
+      sum_card_not_forcedToAtMostOne_blockLiveSet_le blockVar hinj (inputWeight c.program k)
+        (c.program.lines k).op.threshold]
 
 /-- Averaging `circuitUnforcedConstCount c o (blockLiveSet blockVar σ) w` over all block selections
 `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
@@ -213,9 +214,7 @@ theorem swapRegretOf_le_card_mul_of_pairInternalRegret_le {p ℓ : ℕ → ι �
     (hR : ∀ j k, pairInternalRegret p ℓ T j k ≤ R) (δ : ι → ι) :
     swapRegretOf p ℓ T δ ≤ Fintype.card ι * R := by
   rw [swapRegretOf_eq_sum_pairInternalRegret]
-  calc ∑ j, pairInternalRegret p ℓ T j (δ j)
-      ≤ ∑ _j : ι, R := sum_le_sum fun j _ => hR j (δ j)
-    _ = Fintype.card ι * R := by simp [sum_const, nsmul_eq_mul]
+  sum_bound [hR]
 
 end RegretDefs
 
@@ -476,27 +475,16 @@ theorem regretMatching_externalRegret_le {ℓ : ℕ → ι → ℝ} {T : ℕ} {B
     externalRegretOf (regretMatchingProb ℓ) ℓ T k ≤ B * √(Fintype.card ι * T) := by
   have : Nonempty ι := ⟨k⟩
   have htot : ∑ t ∈ range T, ∑ a, (∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a) ^ 2 ≤
-      B ^ 2 * (Fintype.card ι * T) :=
-    calc ∑ t ∈ range T, ∑ a, (∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a) ^ 2
-        ≤ ∑ _t ∈ range T, (Fintype.card ι : ℝ) * B ^ 2 := sum_le_sum fun t ht =>
-          calc ∑ a, (∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a) ^ 2
-              ≤ ∑ _a : ι, B ^ 2 := sum_le_sum fun a _ => by
-                have habs : |∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a| ≤ B :=
-                  calc |∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a|
-                      = |∑ b, regretMatchingProb ℓ t b * (ℓ t b - ℓ t a)| := by
-                        simp [mul_sub, sum_sub_distrib, ← sum_mul, sum_regretMatchingProb]
-                    _ ≤ ∑ b, |regretMatchingProb ℓ t b * (ℓ t b - ℓ t a)| :=
-                        abs_sum_le_sum_abs _ _
-                    _ ≤ ∑ b, regretMatchingProb ℓ t b * B := sum_le_sum fun b _ => by
-                        rw [abs_mul, abs_of_nonneg (regretMatchingProb_nonneg ℓ t b)]
-                        exact mul_le_mul_of_nonneg_left (hℓ t (mem_range.mp ht) b a)
-                          (regretMatchingProb_nonneg ℓ t b)
-                    _ = B := by rw [← sum_mul, sum_regretMatchingProb, one_mul]
-                simpa only [sq_abs] using pow_le_pow_left₀ (abs_nonneg _) habs 2
-            _ = Fintype.card ι * B ^ 2 := by simp [sum_const, nsmul_eq_mul]
-      _ = B ^ 2 * (Fintype.card ι * T) := by
-          simp only [sum_const, card_range, nsmul_eq_mul]
-          ring
+      B ^ 2 * (Fintype.card ι * T) := by
+    have hpt (t : ℕ) (ht : t ∈ range T) (a : ι) :
+        (∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a) ^ 2 ≤ B ^ 2 := by
+      have habs : |∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a| ≤ B := by
+        rw [show ∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a =
+          ∑ b, regretMatchingProb ℓ t b * (ℓ t b - ℓ t a) by
+          simp [mul_sub, sum_sub_distrib, ← sum_mul, sum_regretMatchingProb]]
+        sum_bound [regretMatchingProb_nonneg, hℓ t (mem_range.mp ht), sum_regretMatchingProb]
+      simpa only [sq_abs] using pow_le_pow_left₀ (abs_nonneg _) habs 2
+    sum_bound [hpt]
   calc externalRegretOf (regretMatchingProb ℓ) ℓ T k
       ≤ √(∑ t ∈ range T, ∑ a, (∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a) ^ 2) :=
         blackwell_orthant_coord_le (fun t _ => (sum_max_externalRegret_mul_sub_eq_zero ℓ t).le) k
@@ -551,11 +539,7 @@ theorem internalRegretTransition_mem_rowStochastic {rPos : ι → ι → ℝ}
   refine mem_rowStochastic_iff_sum.mpr ⟨fun j k => ?_, fun j => ?_⟩
   · dsimp only [internalRegretTransition, of_apply]
     split_ifs with hkj
-    · have hsub_le : ∑ k' ∈ univ.erase j, rPos j k' ≤ ∑ j', ∑ k', rPos j' k' :=
-        calc ∑ k' ∈ univ.erase j, rPos j k'
-            ≤ ∑ k', rPos j k' := sum_le_univ_sum_of_nonneg (hr j)
-          _ ≤ ∑ j', ∑ k', rPos j' k' :=
-              single_le_sum (fun j' _ => sum_nonneg fun k' _ => hr j' k') (mem_univ j)
+    · have hsub_le : ∑ k' ∈ univ.erase j, rPos j k' ≤ ∑ j', ∑ k', rPos j' k' := by sum_bound
       have hdiv : (∑ k' ∈ univ.erase j, rPos j k') / μ ≤ 1 :=
         (div_le_one hμ_pos).mpr (by dsimp [μ]; linarith)
       linarith

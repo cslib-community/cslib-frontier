@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MarkovChain.CodedEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Block entropy of the lamp arrays
@@ -288,14 +289,7 @@ private theorem parts_nonneg (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (z z' : State n
     0 ≤ (∑ j : Fin M, ∑ d : Batch n r 0, ∑ h' : Reports r P,
       (if z' = lampSet z j d h' then
         1 / (8 * (M : ℝ)) * bern ε z.reports h' * winc σ rep typ z.chart h' d else 0)) := by
-  refine ⟨Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
-    by split_ifs <;> positivity, Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
-    by split_ifs <;> positivity, Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
-    Finset.sum_nonneg fun _ _ => ?_⟩
-  split_ifs
-  · exact mul_nonneg (mul_nonneg (by positivity) (bern_nonneg ε hε0 hε1 _ _))
-      (winc_nonneg σ rep typ _ _ _)
-  · exact le_rfl
+  refine ⟨by sum_bound, by sum_bound, by sum_bound [bern_nonneg, winc_nonneg]⟩
 
 private theorem weight_ge_hold (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (z : State n r ι P M) :
     1 / 2 ≤ weight σ rep typ ε z z := by
@@ -311,16 +305,7 @@ private theorem weight_ge_batch (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (z : State n
   have hs : (1 : ℝ) / (8 * P * Fintype.card ι * 2 ^ r a) ≤ ∑ a' : Fin P, ∑ ℓ' : ι,
       ∑ ρ' : Fin (r a') → Bool, (if batchSet z a ℓ ρ = batchSet z a' ℓ' ρ' then
         (1 : ℝ) / (8 * P * Fintype.card ι * 2 ^ r a') else 0) := by
-    refine le_trans ?_ (Finset.single_le_sum (f := fun (a' : Fin P) => ∑ ℓ' : ι,
-      ∑ ρ' : Fin (r a') → Bool, (if batchSet z a ℓ ρ = batchSet z a' ℓ' ρ' then
-        (1 : ℝ) / (8 * P * Fintype.card ι * 2 ^ r a') else 0)) (fun a' _ =>
-          Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => by split_ifs <;> positivity)
-          (Finset.mem_univ a))
-    refine le_trans ?_ (Finset.single_le_sum (fun ℓ' _ => Finset.sum_nonneg fun _ _ => by
-      split_ifs <;> positivity) (Finset.mem_univ ℓ))
-    refine le_trans ?_ (Finset.single_le_sum (fun ρ' _ => by split_ifs <;> positivity)
-      (Finset.mem_univ ρ))
-    simp
+    sum_bound
   unfold weight
   linarith
 
@@ -332,12 +317,10 @@ private theorem weight_ge_full (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (z z' : State
   have hs : (1 : ℝ) / (8 * Fintype.card ι ^ P * 2 ^ nbits r P) ≤ ∑ θ' : Fin P → ι,
       ∑ h' : Reports r P, (if z' = { z with chart := θ', reports := h' } then
         (1 : ℝ) / (8 * Fintype.card ι ^ P * 2 ^ nbits r P) else 0) := by
-    refine le_trans ?_ (Finset.single_le_sum (fun θ' _ => Finset.sum_nonneg fun _ _ => by
-      split_ifs <;> positivity) (Finset.mem_univ z'.chart))
-    refine le_trans ?_ (Finset.single_le_sum (fun h' _ => by split_ifs <;> positivity)
-      (Finset.mem_univ z'.reports))
-    have e : z' = { z with chart := z'.chart, reports := z'.reports } := State.ext h rfl rfl
-    exact (ite_eq_left_of_eq_true _ _ (eq_true e)).ge
+    have e : { z with chart := z'.chart, reports := z'.reports } = z' := State.ext h.symm rfl rfl
+    let θ₀ := z'.chart
+    let h₀ := z'.reports
+    sum_bound [θ₀, h₀, e]
   unfold weight
   linarith
 
@@ -348,23 +331,11 @@ private theorem weight_ge_lamp (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (z : State n 
   set z' : State n r ι P M := lampSet z j d h'
   obtain ⟨h1, h2, h3⟩ := parts_nonneg σ rep typ ε hε0 hε1 z z'
   have h0 : 0 ≤ (if z' = z then (1 : ℝ) / 2 else 0) := by split_ifs <;> norm_num
-  have hterm : ∀ j' d' h'', 0 ≤ (if z' = lampSet z j' d' h'' then
-      1 / (8 * (M : ℝ)) * bern ε z.reports h'' * winc σ rep typ z.chart h'' d' else 0) :=
-      fun _ _ _ => by
-    split_ifs
-    · exact mul_nonneg (mul_nonneg (by positivity) (bern_nonneg ε hε0 hε1 _ _))
-        (winc_nonneg σ rep typ _ _ _)
-    · exact le_rfl
   have hs : 1 / (8 * (M : ℝ)) * bern ε z.reports h' * winc σ rep typ z.chart h' d ≤
       ∑ j' : Fin M, ∑ d' : Batch n r 0, ∑ h'' : Reports r P,
         (if z' = lampSet z j' d' h'' then
           1 / (8 * (M : ℝ)) * bern ε z.reports h'' * winc σ rep typ z.chart h'' d' else 0) := by
-    refine le_trans ?_ (Finset.single_le_sum (fun j' _ => Finset.sum_nonneg fun d' _ =>
-      Finset.sum_nonneg fun h'' _ => hterm j' d' h'') (Finset.mem_univ j))
-    refine le_trans ?_ (Finset.single_le_sum (fun d' _ => Finset.sum_nonneg fun h'' _ =>
-      hterm j d' h'') (Finset.mem_univ d))
-    refine le_trans ?_ (Finset.single_le_sum (fun h'' _ => hterm j d h'') (Finset.mem_univ h'))
-    simp [z']
+    sum_bound [z', bern_nonneg, winc_nonneg]
   unfold weight
   linarith
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Topology.Algebra.Order.Floor
@@ -355,15 +356,9 @@ private theorem fix_sub_iter_le_choose (hf : 0 ≤ f) (hθf : 0 ≤ θ * f) (hL 
       _ ≤ L * ∑ z ∈ S.filter (· < y), (E - F) x z * C z y := by
           rw [← hsum, ← hdiff]
           exact hφL y _ _ hle
-      _ ≤ L * ∑ z ∈ S.filter (· < y),
-            f * (1 + f) ^ #S * (L * f) ^ k * (#(S.filter (· < z))).choose k * f :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun z _ => by
-            rw [Matrix.sub_apply]
-            exact mul_le_mul (ih z) (hCf z y) (hC0 z y) (by positivity)) hL
-      _ = f * (1 + f) ^ #S * (L * f) ^ (k + 1) *
+      _ ≤ f * (1 + f) ^ #S * (L * f) ^ (k + 1) *
             ∑ z ∈ S.filter (· < y), ((#(S.filter (· < z))).choose k : ℝ) := by
-          rw [Finset.mul_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun z _ => by ring
+          sum_bound [Matrix.sub_apply, ih, hCf, pow_succ]
       _ ≤ f * (1 + f) ^ #S * (L * f) ^ (k + 1) *
             ∑ j ∈ range #(S.filter (· < y)), (j.choose k : ℝ) := by
           gcongr

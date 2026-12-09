@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.RandomGraph
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -518,9 +519,7 @@ theorem isSpread_heavyTerms {p γ τ : ℝ} (hp0 : 0 ≤ p) (hγ : 0 ≤ γ) (h�
               intro B₀ hB₀
               simp only [mem_filter] at hB₀ ⊢
               exact ⟨hB₀.2, hB₀.1.2⟩
-    have hsum : ∑ P ∈ B, extSum p (D P) S ≤ (B.card : ℝ) * γ := by
-      calc ∑ P ∈ B, extSum p (D P) S ≤ ∑ _P ∈ B, γ := sum_le_sum fun P hP => hD P hP S
-        _ = (B.card : ℝ) * γ := by rw [sum_const, nsmul_eq_mul]
+    have hsum : ∑ P ∈ B, extSum p (D P) S ≤ (B.card : ℝ) * γ := by sum_bound [hD]
     have : (∑ B₀ ∈ (heavyTerms B D τ).filter (S ⊂ ·), p ^ (B₀ \ S).card) * τ * (B.card : ℝ) ≤
         γ * (B.card : ℝ) := by linarith
     exact le_of_mul_le_mul_right this hBpos
@@ -605,20 +604,11 @@ private theorem lightBad_peel_sub_B0 {p M_lo τ : ℝ} {e : ℕ}
             rw [← mul_sum, sum_comm]
             congr 1
             exact sum_congr rfl fun B₀ _ => by simp
-      _ ≤ p ^ e * ∑ _B₀ ∈ F'.powerset.filter (· ∈ L), (τ * (B.card : ℝ)) := by
-            refine mul_le_mul_of_nonneg_left (sum_le_sum fun B₀ hB₀ => ?_) (pow_nonneg hp0 _)
-            exact (mem_filter.mp (mem_filter.mp hB₀).2).2.le
       _ ≤ (2 : ℝ) ^ F'.card * (τ * μ) := by
-            rw [sum_const, nsmul_eq_mul]
             have hc : ((F'.powerset.filter (· ∈ L)).card : ℝ) ≤ (2 : ℝ) ^ F'.card := by
               exact_mod_cast (card_filter_le _ _).trans_eq (card_powerset F')
-            have hpe : 0 ≤ p ^ e := pow_nonneg hp0 _
-            have hτ0' : 0 ≤ τ * (B.card : ℝ) := mul_nonneg hτ0 (Nat.cast_nonneg _)
-            calc p ^ e * (((F'.powerset.filter (· ∈ L)).card : ℝ) * (τ * (B.card : ℝ)))
-                ≤ p ^ e * ((2 : ℝ) ^ F'.card * (τ * (B.card : ℝ))) := by gcongr
-              _ = (2 : ℝ) ^ F'.card * (τ * μ) := by
-                simp only [μ]
-                ring
+            sum_bound [μ, fun B₀ (hB₀ : B₀ ∈ F'.powerset.filter (· ∈ L)) =>
+              (mem_filter.mp (mem_filter.mp hB₀).2).2.le]
   · have hnd : (B.filter (fun P => ¬P ⊆ F')).filter (fun P => ¬Disjoint P F') =
         B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F') := by
       ext P
@@ -980,20 +970,17 @@ theorem bernProb_pairJanson_bad_le {s E_X : Finset (Edge n)} {p γ M_lo τ θ : 
             rcases mem_union.mp (hB₀sub (mem_sdiff.mp hx).1) with hG | hE
             · exact hG
             · exact absurd hE (mem_sdiff.mp hx).2
-          have hle := single_le_sum
-            (f := fun B₁ => if P ∪ (B₁ \ E_X) ⊆ G then (1 : ℝ) else 0)
-            (fun _ _ => by split_ifs <;> norm_num) (mem_filter.mpr ⟨hB₀, hB₀L⟩)
-          simpa only [hsub, ↓reduceIte] using hle
+          have hB₀F : B₀ ∈ (D P).filter (· ∈ L) := mem_filter.mpr ⟨hB₀, hB₀L⟩
+          sum_bound
         · push_cast
-          exact sum_nonneg fun _ _ => by split_ifs <;> norm_num
+          sum_bound
       linarith
   have h1 : bernProb s p (fun G => ((B.filter (· ⊆ G)).card : ℝ) ≤ μ / 2) ≤
       Real.exp (-μ / (8 * (1 + (2 : ℝ) ^ e * M_lo))) :=
     bernProb_uniform_petal_le_half hp0 hp1 hM0 hBs he hBlo
   have h2 : bernProb s p (fun G => μ / 2 ≤ Y G) ≤
       ((2 : ℝ) ^ (2 * (m * (e + r_D) + E_X.card) + 4) * θ) ^ m := by
-    have hY0 : ∀ G, 0 ≤ Y G := fun G =>
-      sum_nonneg fun _ _ => sum_nonneg fun _ _ => by split_ifs <;> norm_num
+    have hY0 : ∀ G, 0 ≤ Y G := fun G => by sum_bound [Y]
     have hmono : bernProb s p (fun G => μ / 2 ≤ Y G) ≤
         bernProb s p (fun G => (μ / 2) ^ m ≤ (Y G) ^ m) :=
       bernProb_mono hp0 hp1 fun G _ hG => pow_le_pow_left₀ (by positivity) hG m
@@ -1115,10 +1102,9 @@ private theorem extSum_restrictPosDNF_le_shrinkWitness {p : ℝ} (hp0 : 0 ≤ p)
     refine ⟨subset_cliqueEdges_iff.mp inter_subset_right, ?_⟩
     rw [show A \ S = A \ cliqueEdges U' by simp [S]]
     exact hA.2.2
-  have hle := single_le_sum
-    (f := fun S₁ => if verts S₁ ⊆ U' ∧ A \ S₁ ⊆ G then p ^ (S₁ \ T).card else 0)
-    (fun _ _ => by split_ifs <;> [exact pow_nonneg hp0 _; norm_num]) hSmem
-  simpa only [hcond.1, hcond.2, and_self, ↓reduceIte] using hle
+  have hcond1 := hcond.1
+  have hcond2 := hcond.2
+  sum_bound
 
 /-- Inner `S`-sum bound in `shrink_peel_le` for a fixed term `A`. -/
 private theorem shrink_peel_inner {p q : ℝ} {r : ℕ}
@@ -1458,9 +1444,7 @@ theorem shrink_extSum_bad_prob_le {V : Finset (Fin n)} {p q M γ' : ℝ} {r : �
     refine bernExpect_le_bernExpect hq0 hq1 fun U' _ => ?_
     rw [bernProb, ← bernExpect_mul_const]
     refine bernExpect_le_bernExpect hp0 hp1 fun G _ => ?_
-    have hW0 : 0 ≤ W U' G :=
-      sum_nonneg fun _ _ => sum_nonneg fun _ _ => by
-        split_ifs <;> [exact pow_nonneg hp0 _; norm_num]
+    have hW0 : 0 ≤ W U' G := by sum_bound [W, shrinkWitness]
     split_ifs with h1 h2
     · rw [mul_one, one_mul]
       exact pow_le_pow_left₀ hγ'.le
@@ -1724,18 +1708,16 @@ private theorem sum_extSum_branch_le {p γ K M : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 
   · simp only [hES, ↓reduceIte, sdiff_eq_empty_iff_subset.mpr hES, card_empty, pow_zero, mul_one]
     rw [← sum_filter_add_sum_filter_not D (· ⊆ S)]
     have h1 : ∑ A ∈ D.filter (· ⊆ S), extSum p (child A) S ≤ (2 : ℝ) ^ S.card * (γ * K) := by
-      calc _ ≤ ∑ _A ∈ D.filter (· ⊆ S), γ * K := by
-              refine sum_le_sum fun A hA => ?_
-              simp only [mem_filter] at hA
-              have hEAS : E ∪ A ⊆ S := union_subset hES hA.2
-              refine (hchild A hA.1).trans_eq ?_
-              simp only [hEAS, ↓reduceIte, sdiff_eq_empty_iff_subset.mpr hEAS, card_empty,
-                pow_zero, mul_one]
-        _ ≤ (2 : ℝ) ^ S.card * (γ * K) := by
-              rw [sum_const, nsmul_eq_mul]
-              refine mul_le_mul_of_nonneg_right ?_ (mul_nonneg hγ0 hK0)
-              exact_mod_cast (card_le_card fun A hA =>
-                mem_powerset.mpr (mem_filter.mp hA).2).trans_eq (card_powerset S)
+      have hpt (A : Finset (Edge n)) (hA : A ∈ D.filter (· ⊆ S)) :
+          extSum p (child A) S ≤ γ * K := by
+        simp only [mem_filter] at hA
+        have hEAS : E ∪ A ⊆ S := union_subset hES hA.2
+        simpa only [hEAS, ↓reduceIte, sdiff_eq_empty_iff_subset.mpr hEAS, card_empty,
+          pow_zero, mul_one] using hchild A hA.1
+      have hcard : ((D.filter (· ⊆ S)).card : ℝ) ≤ (2 : ℝ) ^ S.card := by
+        exact_mod_cast (card_le_card fun A hA =>
+          mem_powerset.mpr (mem_filter.mp hA).2).trans_eq (card_powerset S)
+      sum_bound [hpt]
     have h2 : ∑ A ∈ D.filter (fun A => ¬A ⊆ S), extSum p (child A) S ≤
         (2 : ℝ) ^ S.card * γ * K := by
       calc _ ≤ ∑ A ∈ D.filter (fun A => ¬A ⊆ S), K * p ^ (A \ S).card := by

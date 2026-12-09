@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Perm
@@ -1060,30 +1061,16 @@ theorem vcHostGraph_budgetBalance_le {m k : ℕ} [NeZero m]
                   rw [vcStar, Finset.sum_image (fun r₁ _ r₂ _ h =>
                     starIndex_injective m k i (π.injective (bipartiteEdge_eq_iff.1 h).2))]
     rw [hstep]
-    calc
-      ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcStar m k π i, ξ.share (vcStar m k π i) e
-          ≤ ∑ _π : Equiv.Perm (Fin (k + m)), (1 : ℝ) :=
-            Finset.sum_le_sum fun π _ => (hbb (vcStar m k π i)).2.trans (vcStar_cost_le_one m k π i)
-      _ = N := by simp [N]
+    sum_bound [N, fun π => (hbb (vcStar m k π i)).2.trans (vcStar_cost_le_one m k π i)]
   have htotal_star :
       ∑ π : Equiv.Perm (Fin (k + m)), ∑ i : Fin m,
           ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) ≤
         (m : ℝ) * (N / ((k : ℝ) + 1)) := by
     rw [Finset.sum_comm]
-    calc
-      ∑ i : Fin m, ∑ π : Equiv.Perm (Fin (k + m)),
-          ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i)))
-          ≤ ∑ _i : Fin m, (N / ((k : ℝ) + 1)) :=
-            Finset.sum_le_sum fun i _ => (le_div_iff₀' hk1_pos).2 (hstar_sum i)
-      _ = (m : ℝ) * (N / ((k : ℝ) + 1)) := by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    sum_bound [fun i => (le_div_iff₀' hk1_pos).2 (hstar_sum i)]
   have hlhs_ge : N * (γ * (m : ℝ)) ≤
       ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e := by
-    calc
-      N * (γ * (m : ℝ)) = ∑ _π : Equiv.Perm (Fin (k + m)), (γ * (m : ℝ)) := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      _ ≤ ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e :=
-            Finset.sum_le_sum fun π _ => by rw [← vcSlice_cost m k π]; exact (hbb (vcSlice m k π)).1
+    sum_bound [N, fun π => vcSlice_cost m k π ▸ (hbb (vcSlice m k π)).1]
   have hrhs_le :
       ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e ≤
         N * ((k : ℝ) + (m : ℝ) / ((k : ℝ) + 1)) := by

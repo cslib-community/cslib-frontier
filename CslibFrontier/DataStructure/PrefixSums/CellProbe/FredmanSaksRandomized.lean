@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -1327,13 +1328,7 @@ private theorem eight_mul_sum_heavy_later_le {tu : ℕ}
       ∑ t : Fin (β ^ L), ∑ X : FSInput β L,
           #(D.laterCells (fsSeg hβ hn X t) 0 D.init L k.val) ≤
         β ^ h * (U * (β ^ L * tu)) := by
-    rw [sum_comm]
-    calc ∑ X : FSInput β L, ∑ t : Fin (β ^ L),
-          #(D.laterCells (fsSeg hβ hn X t) 0 D.init L k.val)
-        ≤ ∑ X : FSInput β L, β ^ h * D.seqProbes (fsUpdates hβ hn X) :=
-          sum_le_sum fun X _ => sum_laterCells_fsSeg_le hβ hn D X k
-      _ = β ^ h * ∑ X : FSInput β L, D.seqProbes (fsUpdates hβ hn X) := (mul_sum _ _ _).symm
-      _ ≤ β ^ h * (U * (β ^ L * tu)) := Nat.mul_le_mul_left _ htu
+    sum_bound [fun X => sum_laterCells_fsSeg_le hβ hn D X k, htu]
   rcases Nat.eq_zero_or_pos tu with rfl | htu_pos
   · have hzero : ∀ X : FSInput β L, D.seqProbes (fsUpdates hβ hn X) = 0 := by simpa using htu
     have hl0 : ∀ X t, D.laterCells (fsSeg hβ hn X t) 0 D.init L k.val = ∅ := fun X => by
@@ -1415,13 +1410,10 @@ private theorem card_fs_mul_le_sum_fsBadSet_epoch {tu : ℕ} (hβ32 : 32 ≤ β)
         refine congrArg (8 * ·) (sum_congr rfl fun t _ => ?_)
         simp_rw [card_filter, mul_sum]
         refine sum_congr rfl fun X _ => by split_ifs <;> simp
-    _ ≤ 8 * ∑ t : Fin (β ^ L), ∑ X : FSInput β L, (128 * #(fsBadSet hβ hn D X t k.val)) :=
-        Nat.mul_le_mul_left 8 (sum_le_sum fun t _ => sum_le_sum fun X _ => by
-          split_ifs with hb
-          · exact hb
-          · exact Nat.zero_le _)
-    _ = 1024 * ∑ X : FSInput β L, ∑ t : Fin (β ^ L), #(fsBadSet hβ hn D X t k.val) := by
-        rw [sum_comm]; simp only [← mul_sum]; ring
+    _ ≤ 1024 * ∑ X : FSInput β L, ∑ t : Fin (β ^ L), #(fsBadSet hβ hn D X t k.val) := by
+        rw [Finset.sum_comm]
+        sum_bound [fun t X => show (if β ^ L ≤ 128 * #(fsBadSet hβ hn D X t k.val)
+          then β ^ L else 0) ≤ 128 * #(fsBadSet hβ hn D X t k.val) by split_ifs <;> omega]
 
 private theorem sum_card_fsBadSet_le_sum_probes (X : FSInput β L) (t : Fin (β ^ L)) :
     ∑ k : Fin L, #(fsBadSet hβ hn D X t k.val) ≤
@@ -1477,9 +1469,8 @@ theorem card_fs_mul_le_sum_probes {tu : ℕ} (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ �
         rw [← mul_sum, sum_comm]
         refine congrArg (1024 * ·) (sum_congr rfl fun X _ => sum_comm)
     _ ≤ 1024 * ∑ X : FSInput β L, ∑ t : Fin (β ^ L), ∑ q : Fin (β ^ L),
-          (D.step t.val (.query (fsQueryIdx hn q))).probes (D.runSeq (fsPrefix hβ hn X t)).2 :=
-        Nat.mul_le_mul_left 1024 (sum_le_sum fun X _ => sum_le_sum fun t _ =>
-          sum_card_fsBadSet_le_sum_probes hβ hn D X t)
+          (D.step t.val (.query (fsQueryIdx hn q))).probes (D.runSeq (fsPrefix hβ hn X t)).2 := by
+        sum_bound [sum_card_fsBadSet_le_sum_probes hβ hn D]
 
 private theorem le_mul_of_card_fs_mul_le {β L rhs : ℕ} (hβ : 0 < β)
     (h : Fintype.card (FSInput β L) * (β ^ L) ^ 2 * L ≤
@@ -1501,13 +1492,7 @@ private theorem le_mul_of_query_probe_bound {β L n S w tu tq : ℕ} (hβ : 0 < 
       ∑ X : FSInput β L, ∑ t : Fin (β ^ L), ∑ q : Fin (β ^ L),
         (D.step t.val (.query (fsQueryIdx hn q))).probes (D.runSeq (fsPrefix hβ hn X t)).2 ≤
         Fintype.card (FSInput β L) * (β ^ L) ^ 2 * tq := by
-    calc ∑ X : FSInput β L, ∑ t : Fin (β ^ L), ∑ q : Fin (β ^ L),
-            (D.step t.val (.query (fsQueryIdx hn q))).probes (D.runSeq (fsPrefix hβ hn X t)).2
-        ≤ ∑ _X : FSInput β L, ∑ _t : Fin (β ^ L), ∑ _q : Fin (β ^ L), tq :=
-          sum_le_sum fun X _ => sum_le_sum fun t _ => sum_le_sum fun q _ => htq X t q
-      _ = Fintype.card (FSInput β L) * (β ^ L) ^ 2 * tq := by
-          simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-          ring
+    sum_bound [htq]
   exact le_mul_of_card_fs_mul_le hβ (hsum.trans ((Nat.mul_le_mul_left 1024 hq).trans_eq (by ring)))
 
 /-- **Amortized Fredman–Saks lower bound (probe-depth form).** -/
@@ -1608,14 +1593,10 @@ theorem log_le_of_amortized {n S c w initPot tu tq : ℕ}
   log_le_of_fs_params (m := 32) (k := 16) (Tu := initPot + tu) hS rfl
     fun {β L} hβ hn hβ32 hβ2 hH =>
       le_mul_of_amortized hβ hn D hβ32 hβ2 hD
-        (calc ∑ X : FSInput β L, D.seqProbes (fsUpdates hβ hn X)
-            ≤ ∑ _X : FSInput β L, (β ^ L * (initPot + tu)) :=
-              sum_le_sum fun X _ => by
-                have hseq := htu (fsUpdates hβ hn X) fun _ ho => mem_fsUpdates_isUpdate hβ hn X ho
-                rw [length_fsUpdates] at hseq
-                exact hseq.trans (initPot_add_pow_mul_le hβ)
-          _ = Fintype.card (FSInput β L) * (β ^ L * (initPot + tu)) := by
-              rw [sum_const, card_univ, smul_eq_mul])
+        (by sum_bound [fun X => by
+              have hseq := htu (fsUpdates hβ hn X) fun _ ho => mem_fsUpdates_isUpdate hβ hn X ho
+              rw [length_fsUpdates] at hseq
+              exact hseq.trans (initPot_add_pow_mul_le hβ)])
         (fun X t q => by
           simpa only [length_fsPrefix] using
             htq (fsPrefix hβ hn X t) (fun _ ho => mem_fsPrefix_isUpdate hβ hn X t ho)
@@ -2159,12 +2140,7 @@ private theorem det_sum_seqProbes_fsUpdates_le {n S w tu β L : ℕ} (hβ : 0 < 
       (validHistory_prefixSums_zmod2 _ _)
     have hcost := totalCost_prefixSums_le C.charge htu hβ hn X
     exact (hpb.trans_le (hle.trans (Nat.add_le_add_left hcost _))).trans (initPot_add_pow_mul_le hβ)
-  calc ∑ X : FSInput β L,
-        (pullbackDetScheme (n := n) P).toIndexed.seqProbes (fsUpdates hβ hn X)
-      ≤ ∑ _X : FSInput β L, (β ^ L * (C.initPotential + tu)) :=
-        sum_le_sum fun X _ => hsingle X
-    _ = Fintype.card (FSInput β L) * (β ^ L * (C.initPotential + tu)) := by
-        rw [sum_const, card_univ, smul_eq_mul]
+  sum_bound [hsingle]
 
 private theorem det_fsAnswersOn_of_stateTransitionImpl {n S w β L : ℕ} (hβ : 0 < β)
     (hn : β ^ L ≤ n)

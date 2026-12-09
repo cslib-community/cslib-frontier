@@ -20,6 +20,7 @@ import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -124,13 +125,7 @@ private theorem sum_filter_avg_fourierCoeff_le (f₀ f₁ : (ι → Bool) → �
     ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter P,
         (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2 ≤
       (fourierLevelL1 f₀ k + fourierLevelL1 f₁ k) / 2 := by
-  calc ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter P,
-          (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2
-      ≤ ∑ S ∈ univ.filter (fun S : Finset ι => #S = k),
-          (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2 :=
-        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) (fun _ _ _ => by positivity)
-    _ = (fourierLevelL1 f₀ k + fourierLevelL1 f₁ k) / 2 := by
-        rw [← sum_div, sum_add_distrib, fourierLevelL1, fourierLevelL1]
+  sum_bound [fourierLevelL1]
 
 private theorem sum_node_fourierCoeff_notMem_le (g : β → ℝ) (i : ι) (t₀' t₁' : DecisionTree ι β)
     (hign₀ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₀'.eval x)) S = 0)
@@ -577,14 +572,9 @@ theorem abs_shiftedCoeff_le_two_pow {f : (ι → Bool) → ℝ} (hf : ∀ x, |f 
     |shiftedCoeff f z S| ≤ (2 : ℝ) ^ #S := by
   have h1 : |(1 / 2 : ℝ) ^ #S * shiftedCoeff f z S| ≤ 1 := by
     rw [← sum_restrProdWeight_mul_fourierCoeff]
-    calc _ ≤ ∑ ρ : PartialAssignment ι,
-            |restrProdWeight z ρ * fourierCoeff (fun x => f (ρ.fill x)) S| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ ρ : PartialAssignment ι, restrProdWeight z ρ := sum_le_sum fun ρ _ => by
-          have hw := restrProdWeight_nonneg hz ρ
-          rw [abs_mul, abs_of_nonneg hw]
-          exact mul_le_of_le_one_right hw
-            (abs_fourierCoeff_le_one_of_abs_le_one (fun x => hf (ρ.fill x)) S)
-      _ = 1 := sum_restrProdWeight z
+    sum_bound [fun ρ => restrProdWeight_nonneg hz ρ, sum_restrProdWeight,
+      fun ρ : PartialAssignment ι =>
+        abs_fourierCoeff_le_one_of_abs_le_one (fun x => hf (ρ.fill x)) S]
   rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ #S), one_div, inv_pow] at h1
   calc |shiftedCoeff f z S| = (2 : ℝ) ^ #S * (((2 : ℝ) ^ #S)⁻¹ * |shiftedCoeff f z S|) := by
         field_simp

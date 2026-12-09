@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -405,8 +406,7 @@ theorem commuteTime_randomWalk_le_of_adj (hG : G.Connected) {u v : V} (huv : G.A
   have hm_pos_nat : 0 < #G.edgeFinset := by
     have hdeg := huv.degree_pos_left
     have hsum := G.sum_degrees_eq_twice_card_edges
-    have hle : G.degree u ≤ ∑ x : V, G.degree x :=
-      Finset.single_le_sum (f := fun x => G.degree x) (fun _ _ => Nat.zero_le _) (Finset.mem_univ u)
+    have hle : G.degree u ≤ ∑ x : V, G.degree x := by sum_bound
     omega
   have hm_pos : (0 : ℝ) < 2 * (#G.edgeFinset : ℝ) := by positivity
   let M : ℝ := 2 * (#G.edgeFinset : ℝ)
@@ -448,18 +448,14 @@ theorem commuteTime_randomWalk_le_of_adj (hG : G.Connected) {u v : V} (huv : G.A
         (∑ y ∈ G.neighborFinset u, (φ u - φ y) ^ 2) +
           (∑ y ∈ G.neighborFinset v, (φ v - φ y) ^ 2) ≤
         ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
-      calc (∑ y ∈ G.neighborFinset u, (φ u - φ y) ^ 2) +
-            (∑ y ∈ G.neighborFinset v, (φ v - φ y) ^ 2)
-          = ∑ x ∈ ({u, v} : Finset V), ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
-            rw [Finset.sum_pair huv_ne]
-        _ ≤ ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsub_pair fun x _ _ => hterm_nonneg x
-    have hu_ge : (φ u - φ v) ^ 2 ≤ ∑ y ∈ G.neighborFinset u, (φ u - φ y) ^ 2 :=
-      Finset.single_le_sum (f := fun y => (φ u - φ y) ^ 2) (fun _ _ => sq_nonneg _)
-        ((mem_neighborFinset G u v).mpr huv)
-    have hv_ge : (φ v - φ u) ^ 2 ≤ ∑ y ∈ G.neighborFinset v, (φ v - φ y) ^ 2 :=
-      Finset.single_le_sum (f := fun y => (φ v - φ y) ^ 2) (fun _ _ => sq_nonneg _)
-        ((mem_neighborFinset G v u).mpr huv.symm)
+      rw [← Finset.sum_pair huv_ne (f := fun x => ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2)]
+      sum_bound
+    have hu_ge : (φ u - φ v) ^ 2 ≤ ∑ y ∈ G.neighborFinset u, (φ u - φ y) ^ 2 := by
+      have hmem := (mem_neighborFinset G u v).mpr huv
+      sum_bound
+    have hv_ge : (φ v - φ u) ^ 2 ≤ ∑ y ∈ G.neighborFinset v, (φ v - φ y) ^ 2 := by
+      have hmem := (mem_neighborFinset G v u).mpr huv.symm
+      sum_bound
     have hsym_sq : (φ v - φ u) ^ 2 = (φ u - φ v) ^ 2 := by ring
     calc (φ u - φ v) ^ 2
         ≤ (1 / 2 : ℝ) * ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by linarith

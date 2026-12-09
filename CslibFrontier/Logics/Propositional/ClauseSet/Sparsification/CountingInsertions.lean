@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingSurvival
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Ring.GeomSum
@@ -120,18 +121,11 @@ theorem card_counting_marked_le {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ r)
     obtain ⟨l, hl⟩ : C.Nonempty := card_pos.mp (by omega)
     exact mem_biUnion.mpr ⟨l, mem_product.mpr ⟨hs C hCψ l hl, mem_univ _⟩,
       mem_filter.mpr ⟨hCψ, hCroot, hCj, singleton_subset_iff.mpr hl⟩⟩
-  calc
-    _ ≤ (literals.biUnion fun l =>
-        (ψ t).filter fun C => C ∉ ψ 0 ∧ C.card = j ∧ {l} ⊆ C).card := card_le_card hcover
-    _ ≤ ∑ l ∈ literals,
-        ((ψ t).filter fun C => C ∉ ψ 0 ∧ C.card = j ∧ {l} ⊆ C).card := card_biUnion_le
-    _ ≤ ∑ _l ∈ literals, 2 * θ (j - 1) := sum_le_sum fun l _ =>
-        (card_counting_newContaining_lt hθ N ψ c H b hstep hchoice (j := j) ht
-          (S := {l}) (by simp)
-          (by simp only [card_singleton]; omega)).le
-    _ = 4 * declared.card * θ (j - 1) := by
-      simp only [sum_const, smul_eq_mul, literals, card_product, card_univ, Fintype.card_bool]
-      ring
+  exact ((card_le_card hcover).trans card_biUnion_le).trans (by
+    rw [show 4 * declared.card * θ (j - 1) = literals.card * (2 * θ (j - 1)) by
+      simp only [literals, card_product, card_univ, Fintype.card_bool]; ring]
+    sum_bound [fun l => (card_counting_newContaining_lt hθ N ψ c H b hstep hchoice
+      (j := j) ht (S := {l}) (by simp) (by simp only [card_singleton]; omega)).le])
 
 /-- For widths at least two, insertion events telescope exactly into currently present marked
 clauses plus deletion events. Events are counted at their steps, without a no-reinsertion premise.
@@ -240,18 +234,14 @@ theorem countingInsertionCount_le_pow {M : ℕ} (hM : 2 ≤ M)
     simpa only [Nat.add_sub_cancel_left, Nat.add_sub_cancel, Nat.reduceAdd, mul_comm, add_comm]
       using geom_sum_mul_add (2 : ℕ) (j - 1)
   calc
-    _ ≤ 4 * declared.card * M ^ (j - 1) +
-        2 * ∑ i ∈ Ico 1 j, M ^ (j - i) * countingInsertionCount N ψ c H b i :=
-      countingInsertionCount_le_rec hθ N ψ c H b hstep hchoice hred hnt declared hsupport hj2
-    _ ≤ 4 * declared.card * M ^ (j - 1) +
-        2 * ∑ i ∈ Ico 1 j, (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) :=
-      Nat.add_le_add_left (Nat.mul_le_mul_left 2 (sum_le_sum hterm)) _
-    _ = (4 * declared.card * M ^ (j - 1)) *
-        (1 + 2 * ∑ i ∈ Ico 1 j, 3 ^ (i - 1)) := by
-      rw [← mul_sum]
-      ring
-    _ = (4 * declared.card * M ^ (j - 1)) * 3 ^ (j - 1) := by rw [hgeom]
-    _ = _ := by rw [mul_pow]; ac_rfl
+    _ ≤ (4 * declared.card * M ^ (j - 1)) * (1 + 2 * ∑ i ∈ Ico 1 j, 3 ^ (i - 1)) :=
+      (countingInsertionCount_le_rec hθ N ψ c H b hstep hchoice hred hnt declared hsupport
+        hj2).trans (by
+          rw [mul_add, mul_one, mul_left_comm _ 2]
+          sum_bound [hterm])
+    _ = 4 * (3 * M) ^ (j - 1) * declared.card := by
+      rw [hgeom, mul_pow]
+      ac_rfl
 termination_by j
 decreasing_by exact hij
 

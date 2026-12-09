@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.BranchingProgram.Space
 public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -820,8 +821,7 @@ private theorem card_light_disjoint_pairs_ge {L stepLen k : ℕ} (Q : Fin L → 
     by_cases hk0 : k = 0
     · subst hk0
       have hzero : ∀ i : Fin m, (E i).card = 0 := fun i => by
-        have hle : (E i).card ≤ ∑ i' : Fin m, (E i').card :=
-          Finset.single_le_sum (f := fun i' => (E i').card) (fun _ _ => Nat.zero_le _) (mem_univ i)
+        have hle : (E i).card ≤ ∑ i' : Fin m, (E i').card := by sum_bound
         omega
       have hHempty : H = ∅ := Finset.filter_eq_empty_iff.mpr fun i _ => by simp [hzero i]
       simp [hHempty]
@@ -859,10 +859,10 @@ private theorem card_light_disjoint_pairs_ge {L stepLen k : ℕ} (Q : Fin L → 
         ≤ (univ.biUnion fun j : Fin L => Q j ×ˢ Q j).card := card_le_card hsub
       _ ≤ ∑ j : Fin L, (Q j ×ˢ Q j).card := card_biUnion_le
       _ = ∑ j : Fin L, (Q j).card * (Q j).card := by simp [card_product]
-      _ ≤ ∑ _j : Fin L, stepLen ^ 2 := Finset.sum_le_sum fun j _ => by
-            rw [sq]
-            exact Nat.mul_le_mul (hstep j) (hstep j)
-      _ = L * stepLen ^ 2 := by simp
+      _ ≤ L * stepLen ^ 2 := by
+            sum_bound [fun j => show (Q j).card * (Q j).card ≤ stepLen ^ 2 by
+              rw [sq]
+              exact Nat.mul_le_mul (hstep j) (hstep j)]
   have hpart : DisjPairs.card + CollPairs.card = Light.card * Light.card := by
     rw [← card_product]
     exact Finset.card_filter_add_card_filter_not _
@@ -926,11 +926,7 @@ private theorem exists_coloring_disjoint_feet_of_epochSets {L stepLen k : ℕ}
         DisjPairs.card * 2 ^ L ≤ 256 ^ k * ∑ U : Finset (Fin L), (AU U).card * (BU U).card := by
       have h1 : DisjPairs.card * 2 ^ L ≤ 256 ^ k * ∑ p ∈ DisjPairs,
           (univ.filter fun U : Finset (Fin L) => p.1 ∈ AU U ∧ p.2 ∈ BU U).card := by
-        calc DisjPairs.card * 2 ^ L = ∑ _p ∈ DisjPairs, 2 ^ L := by simp
-          _ ≤ ∑ p ∈ DisjPairs, 256 ^ k *
-                (univ.filter fun U : Finset (Fin L) => p.1 ∈ AU U ∧ p.2 ∈ BU U).card :=
-              Finset.sum_le_sum hsep_pair
-          _ = 256 ^ k * _ := (Finset.mul_sum ..).symm
+        sum_bound [hsep_pair]
       have hswap :
           ∑ p ∈ DisjPairs, (univ.filter fun U : Finset (Fin L) => p.1 ∈ AU U ∧ p.2 ∈ BU U).card ≤
           ∑ U : Finset (Fin L), (AU U).card * (BU U).card := by
@@ -1682,20 +1678,12 @@ theorem sq_norm_sum_bilinear_zmod_mul_pow_rank_le [Fact p.Prime] [Fintype α] [F
       rw [Finset.mul_sum]
       exact Finset.sum_congr rfl fun v _ => by ring
     rw [hrew]
-    have htri : ‖∑ u ∈ U, g u * H u‖ ≤ ∑ u ∈ U, ‖H u‖ := by
-      calc ‖∑ u ∈ U, g u * H u‖ ≤ ∑ u ∈ U, ‖g u * H u‖ := norm_sum_le U _
-        _ = ∑ u ∈ U, ‖g u‖ * ‖H u‖ := by simp
-        _ ≤ ∑ u ∈ U, 1 * ‖H u‖ := Finset.sum_le_sum fun u _ =>
-              mul_le_mul_of_nonneg_right (hg u) (norm_nonneg _)
-        _ = ∑ u ∈ U, ‖H u‖ := by simp
+    have htri : ‖∑ u ∈ U, g u * H u‖ ≤ ∑ u ∈ U, ‖H u‖ := by sum_bound [hg]
     have hcs : (∑ u ∈ U, ‖H u‖) ^ 2 ≤ (#U : ℝ) * ∑ u ∈ U, ‖H u‖ ^ 2 := by
       simpa using Finset.sum_mul_sq_le_sq_mul_sq U (fun _ => (1 : ℝ)) (fun u => ‖H u‖)
     calc ‖∑ u ∈ U, g u * H u‖ ^ 2 ≤ (∑ u ∈ U, ‖H u‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) htri 2
       _ ≤ (#U : ℝ) * ∑ u ∈ U, ‖H u‖ ^ 2 := hcs
-      _ ≤ (#U : ℝ) * ∑ u : α → ZMod p, ‖H u‖ ^ 2 :=
-          mul_le_mul_of_nonneg_left
-            (Finset.sum_le_sum_of_subset_of_nonneg (subset_univ U) fun _ _ _ => sq_nonneg _)
-            (Nat.cast_nonneg _)
+      _ ≤ (#U : ℝ) * ∑ u : α → ZMod p, ‖H u‖ ^ 2 := by sum_bound
   have hsumH_le :
       (∑ u : α → ZMod p, ‖H u‖ ^ 2) ≤
         (#V : ℝ) * (#{z : β → ZMod p | B *ᵥ z = 0} : ℝ) * (p : ℝ) ^ Fintype.card α := by
@@ -1915,11 +1903,7 @@ private theorem card_prod_mul_pow_le_of_erase_zero_char_bound {p : ℕ} [Fact p.
       _ ≤ (((p : ℝ) - 1) * ∑ x ∈ univ.erase 0, ‖f x‖ ^ 2) * r :=
           mul_le_mul_of_nonneg_right hcs hr
       _ = ((p : ℝ) - 1) * ∑ x ∈ univ.erase 0, ‖f x‖ ^ 2 * r := by rw [mul_assoc, Finset.sum_mul]
-      _ ≤ ((p : ℝ) - 1) * ∑ _x ∈ univ.erase 0, (a * b * c) :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum hbound) hp_sub_pos.le
-      _ = ((p : ℝ) - 1) ^ 2 * (a * b * c) := by
-          rw [Finset.sum_const, nsmul_eq_mul, hcard_er_r]
-          ring
+      _ ≤ ((p : ℝ) - 1) ^ 2 * (a * b * c) := by sum_bound [hbound, hcard_er_r]
   have hcancel : (a * b) ^ 2 * r ≤ a * b * c :=
     le_of_mul_le_mul_left (by linarith [hsq]) (pow_pos hp_sub_pos 2)
   by_cases hab : a * b = 0
@@ -2083,8 +2067,7 @@ theorem BalancedRectangle.card_mul_pow_blockRank_le_of_subset_quadFormZMod
     exact h1
   rw [← hrank, hcard_R, Finset.sum_mul]
   calc ∑ z : C → ZMod p, (Uz z).card * (Vz z).card * p ^ M.rank
-      ≤ ∑ _z : C → ZMod p, 4 * p ^ (#A + #B) := Finset.sum_le_sum fun z _ => hslice z
-    _ = p ^ #C * (4 * p ^ (#A + #B)) := by simp [Fintype.card_pi, ZMod.card]
+      ≤ p ^ #C * (4 * p ^ (#A + #B)) := by sum_bound [hslice, ZMod.card]
     _ = 4 * p ^ (#C + (#A + #B)) := by
         rw [pow_add]
         ring

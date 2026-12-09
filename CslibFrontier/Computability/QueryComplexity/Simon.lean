@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.DecisionTree.Composition
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
@@ -368,20 +369,14 @@ private theorem card_simonHard_le {q : ℕ} (ht : t.depth ≤ q) :
     generalize q * q - q = v at hmono ⊢
     generalize 2 ^ n = w at hcard ⊢
     omega
-  calc 2 * (2 ^ n - 1) * #{ρ : Equiv.Perm (Fin n → Bool) | t.eval (simonHard E ρ 0) = false}
-      = ∑ ρ ∈ (univ : Finset (Equiv.Perm (Fin n → Bool))) with t.eval (simonHard E ρ 0) = false,
-          2 * (2 ^ n - 1) := by
-        rw [sum_const, smul_eq_mul, mul_comm]
-    _ ≤ ∑ ρ ∈ (univ : Finset (Equiv.Perm (Fin n → Bool))) with t.eval (simonHard E ρ 0) = false,
-          (2 * #{s ∈ univ.erase (0 : Fin n → Bool) |
-            PairFree s (queriedInputs E t (simonHard E ρ 0))} + (q * q - q)) :=
-        sum_le_sum fun ρ _ => h2 ρ
-    _ = 2 * ∑ ρ ∈ (univ : Finset (Equiv.Perm (Fin n → Bool))) with
-          t.eval (simonHard E ρ 0) = false,
-          #{s ∈ univ.erase (0 : Fin n → Bool) | PairFree s (queriedInputs E t (simonHard E ρ 0))} +
-        (q * q - q) * #{ρ : Equiv.Perm (Fin n → Bool) | t.eval (simonHard E ρ 0) = false} := by
-        rw [sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_comm (#_)]
-    _ ≤ _ := Nat.add_le_add_right (Nat.mul_le_mul_left 2 (hswap ▸ h1)) _
+  rw [hswap] at h1
+  have hle : 2 * (2 ^ n - 1) * #{ρ : Equiv.Perm (Fin n → Bool) | t.eval (simonHard E ρ 0) = false} ≤
+      ∑ ρ ∈ (univ : Finset (Equiv.Perm (Fin n → Bool))) with t.eval (simonHard E ρ 0) = false,
+        (2 * #{s ∈ univ.erase (0 : Fin n → Bool) |
+          PairFree s (queriedInputs E t (simonHard E ρ 0))} + (q * q - q)) := by
+    sum_bound [h2]
+  rw [sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_comm (#_)] at hle
+  omega
 
 /-- The number of wrong answers (`false`) of `t` on the hard inputs with nonzero hidden strings. -/
 private noncomputable def numFalse1 (t : DecisionTree (Fin N) Bool) : ℕ :=
@@ -434,11 +429,9 @@ theorem simon_randomized_lower_bound (μ : RandomizedDecisionTree (Fin N) Bool)
             simpa [hF _ s (simonPromise_simonHard E π s)] using (mem_erase.mp hs).1
           rw [RandomizedDecisionTree.errorProb_eq_sum, Finsupp.sum, hFv]
           exact sum_congr rfl fun t _ => by cases t.eval (simonHard E π s) <;> simp
-      _ ≤ ∑ s ∈ univ.erase (0 : Fin n → Bool), ∑ π : Equiv.Perm (Fin n → Bool), ε :=
-          sum_le_sum fun s _ => sum_le_sum fun π _ => hμ _ _ (simonPromise_simonHard E π s)
-      _ = (2 ^ n - 1) * K * ε := by
-          rw [sum_const, sum_const, card_univ, nsmul_eq_mul, nsmul_eq_mul, hcardR, hKdef]
-          ring
+      _ ≤ (2 ^ n - 1) * K * ε := by
+          rw [← hcardR, hKdef, mul_assoc]
+          sum_bound [fun s π => hμ _ _ (simonPromise_simonHard E π s)]
   have hS0 : K * (1 - ε) ≤ ∑ t ∈ μ.weights.support, μ.weights t * (numFalse0 E t : ℝ) := by
     have hw : ∑ t ∈ μ.weights.support, μ.weights t = 1 := μ.total
     have hρ : ∀ ρ, μ.errorProb F (simonHard E ρ 0) = 1 - ∑ t ∈ μ.weights.support,

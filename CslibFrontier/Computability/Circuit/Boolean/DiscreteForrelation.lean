@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -376,11 +377,8 @@ private theorem abs_stepW_le {n : ℕ} (hn : 1 ≤ n) (s : BitString n → Bool)
     exact Real.sqrt_le_sqrt ((div_le_div_iff_of_pos_right ht).2 (by nlinarith))
   | inr b =>
     simp only [Sum.elim_inr, stepV, abs_mul, abs_of_nonneg (Real.sqrt_nonneg _)]
-    have hsum : |∑ a : BitString n, signVal (a ⬝ᵥ b) * signVal (s a)| ≤ (2 : ℝ) ^ n :=
-      (abs_sum_le_sum_abs _ _).trans_eq <|
-        (sum_congr rfl fun _ _ => by rw [abs_mul, abs_signVal, abs_signVal, mul_one]).trans (by
-          rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, mul_one, Nat.cast_pow,
-            Nat.cast_ofNat])
+    have hsum : |∑ a : BitString n, signVal (a ⬝ᵥ b) * signVal (s a)| ≤ (2 : ℝ) ^ n := by
+      sum_bound [abs_signVal, BitString.card]
     have hNpos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
     calc _ ≤ Real.sqrt (rtEps n / ((rtSteps n : ℝ) * (2 : ℝ) ^ n)) * (2 : ℝ) ^ n :=
           mul_le_mul_of_nonneg_left hsum (Real.sqrt_nonneg _)
@@ -682,25 +680,17 @@ private theorem discreteRT_trunc_sub_stopped_le {n : ℕ} (hn : 1 ≤ n)
         show truncVec (finalPos n traj) = walkPos n (rtSteps n) traj from
           funext fun i => trunc1_eq_of_abs_le_one ((hall _ le_rfl i).trans (by norm_num)),
         sub_self, abs_zero]
-      exact mul_nonneg (by norm_num) (sum_nonneg fun _ _ => sum_nonneg fun _ _ => by
-        split_ifs <;> norm_num)
+      sum_bound
     · push Not at hall
       obtain ⟨r₀, hr₀, i₀, hi₀⟩ := hall
       have h1 : |multilinearExt g (truncVec (finalPos n traj))| ≤ 1 :=
         abs_multilinearExt_le hg_le (fun i => abs_trunc1_le_one (finalPos n traj i))
       have h2 : |multilinearExt g (stoppedWalk n (rtSteps n) traj)| ≤ 1 :=
         abs_multilinearExt_le hg_le (abs_stoppedWalk_le_one hn (rtSteps n) traj)
-      have hge_in : (1 : ℝ) ≤ ∑ i : Fin M,
-          if (1 / 2 : ℝ) < |walkPos n r₀ traj i| then (1 : ℝ) else 0 := by
-        simpa only [hi₀, ↓reduceIte] using single_le_sum
-          (f := fun i : Fin M => if (1 / 2 : ℝ) < |walkPos n r₀ traj i| then (1 : ℝ) else 0)
-          (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀)
       have hge : (1 : ℝ) ≤ ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
-          if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 :=
-        hge_in.trans (single_le_sum
-          (f := fun r => ∑ i : Fin M, if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0)
-          (fun _ _ => sum_nonneg fun _ _ => by split_ifs <;> norm_num)
-          (mem_range.2 (Nat.lt_succ_of_le hr₀)))
+          if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 := by
+        have hr₀' : r₀ ∈ range (rtSteps n + 1) := mem_range.2 (Nat.lt_succ_of_le hr₀)
+        sum_bound
       linarith [abs_sub (multilinearExt g (truncVec (finalPos n traj)))
         (multilinearExt g (stoppedWalk n (rtSteps n) traj))]
   calc _ ≤ 𝔼 traj, |multilinearExt g (truncVec (finalPos n traj)) -
@@ -713,14 +703,10 @@ private theorem discreteRT_trunc_sub_stopped_le {n : ℕ} (hn : 1 ≤ n)
         rw [← mul_expect, expect_sum_comm]
         congr 1
         exact sum_congr rfl fun r _ => expect_sum_comm _ _ _
-    _ ≤ 2 * ∑ _r ∈ range (rtSteps n + 1), ∑ _i : Fin M, 2 * Real.exp (-(1 / (8 * rtEps n))) :=
-        mul_le_mul_of_nonneg_left (sum_le_sum fun r hr => sum_le_sum fun i _ =>
-          hoeffding_walk_tail hn (Nat.lt_succ_iff.1 (mem_range.1 hr)) i) (by norm_num)
-    _ = 8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14 := by
-        rw [exp_neg_inv_eight_rtEps hn]
-        simp only [sum_const, card_univ, Fintype.card_fin, card_range, nsmul_eq_mul, M,
-          Nat.cast_add, Nat.cast_one, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-        ring
+    _ ≤ 8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14 := by
+        sum_bound [fun r (hr : r ∈ range (rtSteps n + 1)) i =>
+          hoeffding_walk_tail hn (Nat.lt_succ_iff.1 (mem_range.1 hr)) i,
+          exp_neg_inv_eight_rtEps hn, M]
 
 /-- Single-step expected cubic-and-higher Taylor tail bound for `stepW n` inside `[-1/2, 1/2]^M`. -/
 private theorem expect_stepW_cubic_tail_le {n : ℕ} (hn : 1 ≤ n)
@@ -941,21 +927,18 @@ theorem discreteRT_ac0_indistinguishable {n d S s : ℕ}
         sum_range_sub (fun j => multilinearExt g (stoppedWalk n j traj))]
       rfl
     rw [hdiff_eq]
-    calc _ ≤ ∑ j : Fin (rtSteps n),
-            |𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
-              (multilinearExt g (stoppedWalk n (j.val + 1) traj) -
-                multilinearExt g (stoppedWalk n j.val traj))| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _j : Fin (rtSteps n), ((4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
+    have hrt : (0 : ℝ) < (rtSteps n : ℝ) := by
+      rw [rtSteps]
+      positivity
+    have hstep (j : Fin (rtSteps n)) :
+        |𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
+          (multilinearExt g (stoppedWalk n (j.val + 1) traj) -
+            multilinearExt g (stoppedWalk n j.val traj))| ≤
+          (4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
             Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s +
-            128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n)) :=
-          sum_le_sum fun j _ => stoppedWalk_step_ac0_le hn C hd hS hs hℓ2 j
-      _ = (4 * rtEps n / Real.sqrt ((2 : ℝ) ^ n)) *
-            Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s + 128 / (2 : ℝ) ^ n := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-          have : (0 : ℝ) < (rtSteps n : ℝ) := by
-            rw [rtSteps]
-            positivity
-          field_simp
+            128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n) :=
+      stoppedWalk_step_ac0_le hn C hd hS hs hℓ2 j
+    sum_bound [hstep]
   rw [rtAC0Bound]
   linarith [htri, hpartA, hpartB]
 

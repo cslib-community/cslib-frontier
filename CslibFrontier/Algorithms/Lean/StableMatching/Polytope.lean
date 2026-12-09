@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.Convex.Extreme
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -122,11 +123,9 @@ column sums `1` to the complementary worse-partner inequality `≤ 1` on p. 261 
   {x | I.IsFractionalStable x}
 
 theorem entry_le_one_of_mem_stablePolytope {x : Fin n → Fin n → ℝ} (hx : x ∈ I.stablePolytope)
-    (p r : Fin n) : x p r ≤ 1 :=
-  calc
-    x p r ≤ ∑ r' : Fin n, x p r' :=
-      Finset.single_le_sum (fun r' _ => hx.1 p r') (Finset.mem_univ r)
-    _ = 1 := hx.2.1 p
+    (p r : Fin n) : x p r ≤ 1 := by
+  rw [← hx.2.1 p]
+  sum_bound [hx.1 p]
 
 /-- The fractional stable matching polytope is convex. -/
 theorem convex_stablePolytope : Convex ℝ I.stablePolytope := by
@@ -388,20 +387,12 @@ theorem stablePolytope_eq_convexHull :
       · exact ⟨le_rfl, zero_le_one⟩
       · exact ⟨zero_le_one, le_rfl⟩
       · refine ⟨Finset.sum_nonneg fun r' _ => hx_nn p r', ?_⟩
-        calc
-          I.propBetterMass x p r ≤ ∑ r' : Fin n, x p r' :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
-              fun r' _ _ => hx_nn p r'
-          _ = 1 := hx_row p
+        sum_bound [propBetterMass, hx_nn p, hx_row p]
       · refine ⟨add_nonneg (Finset.sum_nonneg fun r' _ => hx_nn p r') (hx_nn p r), ?_⟩
         have hnot_in : r ∉ Finset.univ.filter (fun r' => I.propRank p r' < I.propRank p r) :=
           fun h => lt_irrefl _ (Finset.mem_filter.1 h).2
         rw [add_comm, propBetterMass, ← Finset.sum_insert hnot_in]
-        calc
-          (∑ r' ∈ insert r (Finset.univ.filter (fun r' => I.propRank p r' < I.propRank p r)),
-              x p r') ≤ ∑ r' : Fin n, x p r' :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun r' _ _ => hx_nn p r'
-          _ = 1 := hx_row p
+        sum_bound [hx_nn p, hx_row p]
     let m : ℕ := B.card - 1
     have hB_card : B.card = m + 1 := (Nat.sub_add_cancel (Finset.card_pos.2 ⟨0, h0B⟩)).symm
     let e : Fin (m + 1) ↪o ℝ := B.orderEmbOfFin hB_card

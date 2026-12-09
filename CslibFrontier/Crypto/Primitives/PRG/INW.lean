@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
@@ -323,14 +324,12 @@ theorem abs_sum_indicator_inwStep_sub_le (G : RotationMap V D)
     rw [sum_comm]
     simp only [← mul_sum, hA1, mul_one, hπ1]
   have hf1 (m : S) (v : V) : f m v ≤ 1 := by
-    have := single_le_sum (fun m' _ => hf0 m' v) (mem_univ m)
-    linarith [hf_sum v]
+    rw [← hf_sum v]
+    sum_bound [fun m' => hf0 m' v]
   have hg0 (m : S) (u : V) : 0 ≤ g m u :=
     sum_nonneg fun t _ => mul_nonneg (hB0 u m t) (hφ0 t)
   have hg1 (m : S) (u : V) : g m u ≤ 1 := by
-    calc g m u ≤ ∑ t, B u m t * 1 :=
-          sum_le_sum fun t _ => mul_le_mul_of_nonneg_left (hφ1 t) (hB0 u m t)
-      _ = 1 := by simp [hB1]
+    sum_bound [g, hφ1, fun t => hB0 u m t, hB1 u m]
   -- Apply expander mixing on each `m`, then Cauchy–Schwarz across `m : S`
   let vf : S → ℝ := fun m => 𝔼 v, f m v ^ 2 - (𝔼 v, f m v) ^ 2
   let vg : S → ℝ := fun m => 𝔼 u, g m u ^ 2 - (𝔼 u, g m u) ^ 2
@@ -355,17 +354,11 @@ theorem abs_sum_indicator_inwStep_sub_le (G : RotationMap V D)
         _ = 𝔼 v, ∑ m, f m v := (expect_sum_comm _ _ _).symm
         _ = 1 := by simp [hf_sum]
   have hsum_vg : ∑ m, vg m ≤ (Fintype.card S : ℝ) / 4 := by
-    calc ∑ m, vg m ≤ ∑ _m : S, (1 / 4 : ℝ) :=
-          sum_le_sum fun m _ => variance_le_quarter (hg0 m) (hg1 m)
-      _ = (Fintype.card S : ℝ) / 4 := by
-          rw [sum_const, card_univ, nsmul_eq_mul]; ring
+    sum_bound [fun m => variance_le_quarter (hg0 m) (hg1 m)]
   rw [inwStep_sub_eq_sum_cov]
   calc |∑ m, (𝔼 v, f m v * G.walk (g m) v - (𝔼 v, f m v) * (𝔼 u, g m u))|
-      ≤ ∑ m, |𝔼 v, f m v * G.walk (g m) v - (𝔼 v, f m v) * (𝔼 u, g m u)| :=
-        abs_sum_le_sum_abs _ _
-    _ ≤ ∑ m, G.spectralExpansion * (Real.sqrt (vf m) * Real.sqrt (vg m)) :=
-        sum_le_sum fun m _ => hmix m
-    _ = G.spectralExpansion * ∑ m, Real.sqrt (vf m) * Real.sqrt (vg m) := (mul_sum ..).symm
+      ≤ G.spectralExpansion * ∑ m, Real.sqrt (vf m) * Real.sqrt (vg m) := by
+        sum_bound [hmix]
     _ ≤ G.spectralExpansion * (Real.sqrt (∑ m, vf m) * Real.sqrt (∑ m, vg m)) :=
         mul_le_mul_of_nonneg_left (Real.sum_sqrt_mul_sqrt_le univ hvf0 hvg0)
           G.spectralExpansion_nonneg
@@ -517,12 +510,7 @@ private theorem genMat_base [Fintype X] [DecidableEq S] (δ : ℕ → S → X �
 private theorem l1_mul_stochastic_le [Fintype S] (v : S → ℝ) (M : S → S → ℝ)
     (hM0 : ∀ s t, 0 ≤ M s t) (hM1 : ∀ s, ∑ t, M s t = 1) :
     ∑ t, |∑ s, v s * M s t| ≤ ∑ s, |v s| := by
-  calc ∑ t, |∑ s, v s * M s t|
-      ≤ ∑ t, ∑ s, |v s| * M s t := sum_le_sum fun t _ =>
-        (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun s _ => by
-          rw [abs_mul, abs_of_nonneg (hM0 s t)])
-    _ = ∑ s, |v s| * ∑ t, M s t := by rw [sum_comm]; simp_rw [← mul_sum]
-    _ = ∑ s, |v s| := by simp [hM1]
+  sum_bound [hM0, hM1]
 
 /-- Algebraic triangle split for one INW induction step: decomposes `π (C - U₁ U₂)` into the
 expander-mixing error `π (C - P₁ P₂)`, the first-half error `π (P₁ - U₁) P₂`, and the second-half

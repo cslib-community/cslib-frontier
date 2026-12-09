@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import CslibFrontier.Algorithms.Lean.Submodular.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -588,13 +589,11 @@ theorem IsEpsWalrasianEquilibrium.welfare_sub_sum_card_le {N M : Type*} [Fintype
     have hdem := heq.demand i (b.bundle i)
     rw [sum_personalizedPrice_self] at hdem
     have hq_le : ∑ j ∈ b.bundle i, personalizedPrice ε p (a.bundle i) j ≤
-        (∑ j ∈ b.bundle i, p j) + ((b.bundle i).card : ℝ) * ε :=
-      calc ∑ j ∈ b.bundle i, personalizedPrice ε p (a.bundle i) j
-          ≤ ∑ j ∈ b.bundle i, (p j + ε) := sum_le_sum fun j _ => by
-            dsimp only [personalizedPrice]
-            split_ifs <;> linarith
-        _ = (∑ j ∈ b.bundle i, p j) + ((b.bundle i).card : ℝ) * ε := by
-            rw [sum_add_distrib, sum_const, nsmul_eq_mul]
+        (∑ j ∈ b.bundle i, p j) + ((b.bundle i).card : ℝ) * ε := by
+      have hpt j : personalizedPrice ε p (a.bundle i) j ≤ p j + ε := by
+        dsimp only [personalizedPrice]
+        split_ifs <;> linarith
+      sum_bound [hpt]
     linarith
   have hsum := sum_le_sum fun i (_ : i ∈ (univ : Finset N)) => hbidder i
   simp only [sum_sub_distrib, ← sum_mul] at hsum
@@ -633,10 +632,8 @@ theorem IsEpsWalrasianEquilibrium.welfare_le_of_card_le_one {N M : Type*} [Finty
     (heq : IsEpsWalrasianEquilibrium v ε p a) (hε : 0 ≤ ε) {b : Allocation N M}
     (hb : ∀ i : N, (b.bundle i).card ≤ 1) :
     welfare v b - (Fintype.card N : ℝ) * ε ≤ welfare v a := by
-  have hcard_le : (∑ i : N, ((b.bundle i).card : ℝ)) ≤ (Fintype.card N : ℝ) :=
-    calc (∑ i : N, ((b.bundle i).card : ℝ))
-        ≤ ∑ _i : N, (1 : ℝ) := sum_le_sum fun i _ => Nat.cast_le_one.2 (hb i)
-      _ = (Fintype.card N : ℝ) := by simp
+  have hcard_le : (∑ i : N, ((b.bundle i).card : ℝ)) ≤ (Fintype.card N : ℝ) := by
+    sum_bound [fun i => (Nat.cast_le_one (α := ℝ)).2 (hb i)]
   linarith [heq.welfare_sub_sum_card_le hε b, mul_le_mul_of_nonneg_right hcard_le hε]
 
 /-- Aggregate valuation bound `∑ i, ∑ S, |v i S|` bounding every item's price throughout the
@@ -658,8 +655,7 @@ private theorem sub_erase_le_valuationBound {N M : Type*} [Fintype N] [Fintype M
       sum_le_sum_of_subset_of_nonneg (subset_univ ({D, D.erase j} : Finset (Finset M)))
         fun T _ _ => abs_nonneg (v i T)
   have hi_le : ∑ S : Finset M, |v i S| ≤ valuationBound v := by
-    unfold valuationBound
-    exact single_le_sum (fun k _ => sum_nonneg fun S _ => abs_nonneg (v k S)) (mem_univ i)
+    sum_bound [valuationBound]
   linarith [le_abs_self (v i D), neg_le_abs (v i (D.erase j))]
 
 /-- State `(price, alloc)` of the Figure 11.3 Kelso–Crawford ascending item-price auction
@@ -899,10 +895,8 @@ private theorem kelsoCrawfordLoop_terminates {N M : Type*} [Fintype N] [Fintype 
   | zero =>
     intro st hst hlt
     exfalso
-    have hsum_le : ∑ j : M, st.price j ≤ (Fintype.card M : ℝ) * valuationBound v :=
-      calc ∑ j : M, st.price j
-          ≤ ∑ _j : M, valuationBound v := sum_le_sum fun j _ => hst.price_le j
-        _ = (Fintype.card M : ℝ) * valuationBound v := by rw [sum_const, card_univ, nsmul_eq_mul]
+    have hsum_le : ∑ j : M, st.price j ≤ (Fintype.card M : ℝ) * valuationBound v := by
+      sum_bound [hst.price_le]
     simp only [Nat.cast_zero, zero_mul] at hlt
     linarith
   | succ fuel ih =>
@@ -1136,12 +1130,9 @@ theorem demandReduction_manipulation :
       linarith [hp_ge_4 false, hp_ge_4 true]
     · simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
         ← sum_sub_distrib]
-      calc
-        ∑ j ∈ a.bundle true, (5 - p j) ≤ ∑ _j ∈ a.bundle true, (1 : ℝ) :=
-          sum_le_sum fun j _ => by linarith [hp_ge_4 j]
-        _ ≤ 2 := by
-          rw [sum_const, nsmul_eq_mul, mul_one]
-          exact_mod_cast card_le_univ (a.bundle true)
+      have hcard : ((a.bundle true).card : ℝ) ≤ 2 :=
+        (Nat.cast_le.mpr (card_le_univ (a.bundle true))).trans_eq (by simp)
+      sum_bound [fun j => show 5 - p j ≤ 1 by linarith [hp_ge_4 j], hcard]
   · -- Misreported unit-demand valuation `vMis` valuing `false` at `5` and `true` at `0`.
     let wMis : Bool → ℝ := fun j => if j then 0 else 5
     let aMis : Allocation Bool Bool :=

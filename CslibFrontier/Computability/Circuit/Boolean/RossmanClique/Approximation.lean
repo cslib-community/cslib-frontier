@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
@@ -1293,15 +1294,14 @@ private theorem oneGate_shrinkBad_prob_le {g : ℕ}
       (mul_le_mul_of_nonneg_right hUcard hshTerm0)
   have hneg_le : ∑ A ∈ F.dom, bernExpect U P.q (fun U' => bernProb (cliqueEdges U) P.p
       (fun G => ¬IsSpread P.p P.γShrunk (restrictPosDNF U' (G \ cliqueEdges U') (F.neg A)))) ≤
-      ((n ^ 2 + 1 : ℝ) ^ rOut) * (((n ^ 2 + 1 : ℝ) ^ rOut) * shTerm) :=
-    (sum_le_sum fun A hA =>
+      ((n ^ 2 + 1 : ℝ) ^ rOut) * (((n ^ 2 + 1 : ℝ) ^ rOut) * shTerm) := by
+    have hpt (A : Finset (Edge n)) (hA : A ∈ F.dom) :=
       let hAn := hraw.2.2 A hA
       (bernExpect_not_isSpread_restrictPosDNF_le hB.hp0 hB.hp1 hB.hq0 hB.hq1 hMboth0 hB.hγsh0
         (fun B hB' => ⟨(hAn.1 B hB').2.1, (hAn.1 B hB').2.2⟩)
         (hAn.2.1.mono_gamma (le_max_right _ _)) P.m).trans
-        (mul_le_mul_of_nonneg_right hUcard hshTerm0)).trans
-      (by rw [sum_const, nsmul_eq_mul]
-          exact mul_le_mul_of_nonneg_right (card_le_sq_add_one_pow hraw.1) (by positivity))
+        (mul_le_mul_of_nonneg_right hUcard hshTerm0)
+    sum_bound [hpt, card_le_sq_add_one_pow hraw.1]
   linarith
 
 /-- Shared probability bound on the shrink-failure event across all active gates at layer `ℓ`. -/
@@ -1513,24 +1513,22 @@ private theorem oneStep_not_stepGood_plant_le {g : ℕ}
       intro U' hU'
       rw [← sum_filter, powersetCard_filter_subset_eq_powersetCard hU', sum_const,
         card_powersetCard, nsmul_eq_mul]
-    rw [bernExpect_congr hrew, bernExpect_sum]
-    calc ∑ X ∈ U.powersetCard P.k,
-            bernExpect U P.q (fun U' => if X ⊆ U' then (if Psz U' then (1 : ℝ) else 0) else 0)
-        ≤ ∑ _X ∈ U.powersetCard P.k, (P.q ^ P.k * (δ_layer / 12)) := by
-            refine sum_le_sum fun X hX => ?_
-            have hXU : X ⊆ U := (mem_powersetCard.mp hX).1
-            have hXk : X.card = P.k := (mem_powersetCard.mp hX).2
-            rw [bernExpect_mul_ind_subset hXU, hXk]
-            refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hB.hq0 _)
-            have hUX_card : ((U \ X).card : ℝ) = (U.card : ℝ) - (P.k : ℝ) := by
-              rw [card_sdiff_of_subset hXU, hXk, Nat.cast_sub (hXk ▸ card_le_card hXU)]
-            have hUX_ge : (3 / 4 : ℝ) * sizeThresh n P.βStep st.level ≤ ((U \ X).card : ℝ) := by
-              rw [hUX_card]
-              linarith only [hszU, sizeThresh_antitone hn1 hB.hβ0 hlt.le, hB.hk_small]
-            rw [bernExpect_ite_eq_bernProb]
-            exact bernProb_stepSize_bad_le hB hlt (W := X) hUX_ge
-      _ = (δ_layer / 12) * (P.q ^ P.k * (U.card.choose P.k : ℝ)) := by
-            rw [sum_const, card_powersetCard, nsmul_eq_mul]; ring
+    rw [bernExpect_congr hrew, bernExpect_sum, ← card_powersetCard]
+    have hpt (X : Finset (Fin n)) (hX : X ∈ U.powersetCard P.k) :
+        bernExpect U P.q (fun U' => if X ⊆ U' then (if Psz U' then (1 : ℝ) else 0) else 0) ≤
+          P.q ^ P.k * (δ_layer / 12) := by
+      have hXU : X ⊆ U := (mem_powersetCard.mp hX).1
+      have hXk : X.card = P.k := (mem_powersetCard.mp hX).2
+      rw [bernExpect_mul_ind_subset hXU, hXk]
+      refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hB.hq0 _)
+      have hUX_card : ((U \ X).card : ℝ) = (U.card : ℝ) - (P.k : ℝ) := by
+        rw [card_sdiff_of_subset hXU, hXk, Nat.cast_sub (hXk ▸ card_le_card hXU)]
+      have hUX_ge : (3 / 4 : ℝ) * sizeThresh n P.βStep st.level ≤ ((U \ X).card : ℝ) := by
+        rw [hUX_card]
+        linarith only [hszU, sizeThresh_antitone hn1 hB.hβ0 hlt.le, hB.hk_small]
+      rw [bernExpect_ite_eq_bernProb]
+      exact bernProb_stepSize_bad_le hB hlt (W := X) hUX_ge
+    sum_bound [hpt]
   have hPart2 : bernExpect U P.q (fun U' => (U'.card.choose P.k : ℝ) *
       bernProb (cliqueEdges U \ cliqueEdges U') P.p (Psh U')) ≤
       (δ_layer / 12) * ((P.q ^ P.k) ^ P.d * (n.choose P.k : ℝ)) := by
@@ -1748,39 +1746,32 @@ private theorem oneGate_batches_bad_prob_le {g : ℕ}
     exact h1.trans
       (bernProb_exists_le _ _ hB.hp0 hB.hp1 fun (b : CleanBatch n) G => ¬b.GoodOn G E_X)
   refine hcov.trans ?_
-  calc _ ≤ ∑ x ∈ (approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh ch).nodes,
-            (((n ^ 2 + 1 : ℝ) ^ rPos) * bErr) := by
-          refine sum_le_sum fun x hx => ?_
-          have hinv := cleanAt_inv hB.hp0 hB.hp1 (by positivity) hB.hτ0 hB.hτ1 hrPos_pos
-            (P.thresh_antitone hB.hL1) (fun t _ => P.thresh_one_le hB.hL1 t)
-            (P.thresh_nonneg hB.hL1) hitems x
-          calc _ ≤ ∑ _b ∈ (cleanAt (cliqueEdges U) P.p P.τ rPos P.thresh
-                    (andRawItems P.s ch) x).batches.toFinset, bErr :=
-                  sum_le_sum fun b hb =>
-                    oneBatch_bad_prob_le hB hlt hEX (hnodes_props x hx).1
-                      (hinv.batches_valid b (List.mem_toFinset.mp hb)).2.2.2.2
-            _ = ((cleanAt (cliqueEdges U) P.p P.τ rPos P.thresh
-                  (andRawItems P.s ch) x).batches.toFinset.card : ℝ) * bErr := by
-                  rw [sum_const, nsmul_eq_mul]
-            _ ≤ ((n ^ 2 + 1 : ℝ) ^ rPos) * bErr := by
-                  refine mul_le_mul_of_nonneg_right ?_ hbErr0
-                  set bs := (cleanAt (cliqueEdges U) P.p P.τ rPos P.thresh
-                    (andRawItems P.s ch) x).batches
-                  have hinj : Set.InjOn CleanBatch.core (bs.toFinset : Set (CleanBatch n)) :=
-                    fun b₁ hb₁ b₂ hb₂ hce =>
-                      (List.nodup_map_iff_inj_on (List.Nodup.of_map _ hinv.batches_nodup)).mp
-                        hinv.batches_nodup _ (List.mem_toFinset.mp hb₁) _
-                        (List.mem_toFinset.mp hb₂) hce
-                  rw [← card_image_of_injOn hinj]
-                  exact card_le_sq_add_one_pow fun C hC => by
-                    obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
-                    have hbv := (hinv.batches_valid b (List.mem_toFinset.mp hb)).2.2.2.2
-                    exact ⟨hbv.core_card_lt.le, hbv.core_sub.trans sdiff_subset⟩
-    _ = ((approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh ch).nodes.card : ℝ) *
-          (((n ^ 2 + 1 : ℝ) ^ rPos) * bErr) := by rw [sum_const, nsmul_eq_mul]
-    _ ≤ bCnt * bErr := by
-          dsimp only [bCnt]; rw [mul_assoc]
-          exact mul_le_mul_of_nonneg_right (card_le_sq_add_one_pow hnodes_props) (by positivity)
+  have houter (x : Finset (Edge n))
+      (hx : x ∈ (approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh ch).nodes) :
+      ∑ b ∈ (cleanAt (cliqueEdges U) P.p P.τ rPos P.thresh (andRawItems P.s ch) x).batches.toFinset,
+          bernProb (cliqueEdges U) P.p (fun G => ¬b.GoodOn G E_X) ≤
+        ((n ^ 2 + 1 : ℝ) ^ rPos) * bErr := by
+    have hinv := cleanAt_inv hB.hp0 hB.hp1 (by positivity) hB.hτ0 hB.hτ1 hrPos_pos
+      (P.thresh_antitone hB.hL1) (fun t _ => P.thresh_one_le hB.hL1 t)
+      (P.thresh_nonneg hB.hL1) hitems x
+    set bs := (cleanAt (cliqueEdges U) P.p P.τ rPos P.thresh (andRawItems P.s ch) x).batches
+    have hinj : Set.InjOn CleanBatch.core (bs.toFinset : Set (CleanBatch n)) :=
+      fun b₁ hb₁ b₂ hb₂ hce =>
+        (List.nodup_map_iff_inj_on (List.Nodup.of_map _ hinv.batches_nodup)).mp
+          hinv.batches_nodup _ (List.mem_toFinset.mp hb₁) _ (List.mem_toFinset.mp hb₂) hce
+    have hcard : (bs.toFinset.card : ℝ) ≤ (n ^ 2 + 1 : ℝ) ^ rPos := by
+      rw [← card_image_of_injOn hinj]
+      exact card_le_sq_add_one_pow fun C hC => by
+        obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
+        have hbv := (hinv.batches_valid b (List.mem_toFinset.mp hb)).2.2.2.2
+        exact ⟨hbv.core_card_lt.le, hbv.core_sub.trans sdiff_subset⟩
+    have hpt (b : CleanBatch n) (hb : b ∈ bs.toFinset) :
+        bernProb (cliqueEdges U) P.p (fun G => ¬b.GoodOn G E_X) ≤ bErr :=
+      oneBatch_bad_prob_le hB hlt hEX (hnodes_props x hx).1
+        (hinv.batches_valid b (List.mem_toFinset.mp hb)).2.2.2.2
+    sum_bound [hpt, hcard]
+  dsimp only [bCnt]
+  sum_bound [houter, card_le_sq_add_one_pow hnodes_props]
 
 /-- Classical-decidability wrapper around `sliceProb` avoiding `DecidablePred` overhead. -/
 private noncomputable def cUProb (U : Finset (Fin n)) (k : ℕ) (P : Finset (Fin n) → Prop) : ℝ :=
@@ -1858,21 +1849,15 @@ private theorem oneGate_batches_bad_planted_le {g : ℕ}
   have hkU : P.k ≤ U.card := (hval.2.2.2 hgood).2.1
   have hch_pos : (0 : ℝ) < (U.card.choose P.k : ℝ) := by exact_mod_cast Nat.choose_pos hkU
   rw [← mul_le_mul_iff_right₀ hch_pos, ← bernExpect_mul_const]
-  rw [bernExpect_congr fun G _ => cUProb_mul_choose_eq U P.k _, bernExpect_sum]
-  calc ∑ X ∈ U.powersetCard P.k, bernExpect (cliqueEdges U) P.p (fun G =>
-          @ite ℝ (∃ x ∈ (approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh ch).nodes,
-            ∃ b ∈ (cleanAt (cliqueEdges U) P.p P.τ rPos P.thresh
-              (andRawItems P.s ch) x).batches, ¬b.GoodOn G (cliqueEdges X))
-            (Classical.propDecidable _) 1 0)
-      ≤ ∑ _X ∈ U.powersetCard P.k, (bCnt * bErr) := by
-          refine sum_le_sum fun X hX => ?_
-          have hEXc : (cliqueEdges X).card ≤ P.k.choose 2 := by
-            rw [card_cliqueEdges, (mem_powersetCard.mp hX).2]
-          exact (@bernExpect_ite_eq_bernProb _ (cliqueEdges U) P.p _
-            (fun G => Classical.propDecidable _)).trans_le
-            (oneGate_batches_bad_prob_le prog hB hval hlt hgood k heq hne hEXc)
-    _ = (U.card.choose P.k : ℝ) * (bCnt * bErr) := by
-          rw [sum_const, card_powersetCard, nsmul_eq_mul]
+  rw [bernExpect_congr fun G _ => cUProb_mul_choose_eq U P.k _, bernExpect_sum, ← card_powersetCard]
+  have hpt (X : Finset (Fin n)) (hX : X ∈ U.powersetCard P.k) :=
+    (@bernExpect_ite_eq_bernProb _ (cliqueEdges U) P.p
+      (fun G => ∃ x ∈ (approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh ch).nodes,
+        ∃ b ∈ (cleanAt (cliqueEdges U) P.p P.τ rPos P.thresh (andRawItems P.s ch) x).batches,
+          ¬b.GoodOn G (cliqueEdges X)) (fun G => Classical.propDecidable _)).trans_le
+      (oneGate_batches_bad_prob_le prog hB hval hlt hgood k heq hne
+        (by rw [card_cliqueEdges, (mem_powersetCard.mp hX).2]))
+  sum_bound [hpt]
 
 /-- Shared node-size and weight bounds for `diffExpand` of a gate at depth `≤ st.level`. -/
 private theorem diffGate_props_weights {g : ℕ}
@@ -2022,13 +2007,12 @@ private theorem EventMeasure.exists_fin_guarded_le {g : ℕ} (μ : EventMeasure 
       μ.eval (fun G E_X => ∃ k ∈ (univ : Finset (Fin g)), cond k ∧ Q k G E_X) :=
     μ.mono fun _ _ ⟨k, hc, hq⟩ => ⟨k, mem_univ k, hc, hq⟩
   refine h1.trans ((μ.exists_le univ _).trans ?_)
-  calc ∑ k ∈ (univ : Finset (Fin g)), μ.eval (fun G E_X => cond k ∧ Q k G E_X)
-      ≤ ∑ _k ∈ (univ : Finset (Fin g)), B := by
-        refine sum_le_sum fun k _ => ?_
-        by_cases hc : cond k
-        · exact (μ.mono fun _ _ h => h.2).trans (hbound k hc)
-        · rw [μ.eq_zero fun _ _ h => hc h.1]; exact hB0
-    _ = (g : ℝ) * B := by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have hpt (k : Fin g) : μ.eval (fun G E_X => cond k ∧ Q k G E_X) ≤ B := by
+    by_cases hc : cond k
+    · exact (μ.mono fun _ _ h => h.2).trans (hbound k hc)
+    · rw [μ.eq_zero fun _ _ h => hc h.1]
+      exact hB0
+  sum_bound [hpt]
 
 private theorem EventMeasure.exists_fin_guarded2_le {g : ℕ} (μ : EventMeasure n)
     {c₁ c₂ : Fin g → Prop} {Q : Fin g → Finset (Edge n) → Finset (Edge n) → Prop}

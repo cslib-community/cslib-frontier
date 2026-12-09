@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -1037,13 +1038,7 @@ private theorem sum_vanishingMult_fiber_le {R : Type*} [CommRing R] [IsDomain R]
       have h := vanishingMult_le_rootMultiplicity_aeval Q C b (hg_eq_aeval ▸ hg_ne)
       rwa [hCev, ← hg_eq_aeval] at h
     omega
-  calc
-    ∑ b ∈ S, vanishingMult P (Fin.snoc a' b)
-        ≤ ∑ b ∈ S, (vanishingMult P_lead a' + g.rootMultiplicity b) := Finset.sum_le_sum hpt
-    _ = S.card * vanishingMult P_lead a' + ∑ b ∈ S, g.rootMultiplicity b := by
-      rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul]
-    _ ≤ S.card * vanishingMult P_lead a' + dn :=
-      Nat.add_le_add_left ((Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
+  sum_bound [hpt, (Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg]
 
 /-- **Extended Schwartz–Zippel lemma with multiplicities** ([DvirKoppartySarafSudan2013];
 extending [Schwartz1980] and [Zippel1979]): over any integral domain `R`, the sum of vanishing
@@ -1295,13 +1290,11 @@ private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype
     rw [← hline_eval] at hvan_t
     exact pow_X_sub_C_dvd_aeval_of_vanishesToOrder (mvHasseDeriv α P)
       (fun i => Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) t hvan_t
-  have hsum_le : (m - α.sum (fun _ k => k)) * Fintype.card F ≤ g.natDegree := by
-    calc
-      (m - α.sum (fun _ k => k)) * Fintype.card F
-          = ∑ _t : F, (m - α.sum (fun _ k => k)) := by
-        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
-      _ ≤ ∑ t : F, g.rootMultiplicity t := Finset.sum_le_sum fun t _ => hroot t
-      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ
+  have hsum_le : (m - α.sum (fun _ k => k)) * Fintype.card F ≤ g.natDegree :=
+    (by
+      rw [← Finset.card_univ]
+      sum_bound [hroot] : _ ≤ ∑ t : F, g.rootMultiplicity t).trans
+      (Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ)
   have hg_deg : g.natDegree ≤ d - α.sum (fun _ k => k) :=
     (MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans
       ((totalDegree_mvHasseDeriv_le α P).trans (Nat.sub_le_sub_right hP_deg _))
@@ -1343,12 +1336,9 @@ private theorem kakeya_deg_ge_contradiction {F : Type*} [Field F] [Fintype F] {n
       exact hcoeff.symm
   have hsum_ge : ℓ * q ^ n ≤
       ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), vanishingMult PD v := by
-    calc
-      ℓ * q ^ n = ∑ _v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), ℓ := by
-        rw [Finset.sum_const, Fintype.card_piFinset_const, Finset.card_univ, smul_eq_mul, mul_comm]
-      _ ≤ ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)),
-            vanishingMult PD v :=
-        Finset.sum_le_sum fun v _ => (le_vanishingMult_iff hPD_ne v ℓ).mpr (hPD_van v)
+    rw [show q ^ n = (Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F))).card by
+      rw [Fintype.card_piFinset_const, Finset.card_univ]]
+    sum_bound [fun (v : Fin n → F) => (le_vanishingMult_iff hPD_ne v ℓ).mpr (hPD_van v)]
   have hsz := sum_vanishingMult_piFinset_le hn hPD_ne (Finset.univ : Finset F)
   rw [Finset.card_univ] at hsz
   have hle_pow : ℓ * q ^ n ≤ d * q ^ (n - 1) :=
@@ -1846,14 +1836,10 @@ private theorem DirectedLineFamily.card_plane_union_quad {F : Type*} [Field F] [
         rcases Finset.mem_biUnion.mp hxS with ⟨w, hw, hxw⟩
         exact Finset.mem_biUnion.mpr ⟨w, hw, Finset.mem_inter.mpr
           ⟨(Finset.mem_sdiff.mp hxu).left, (Finset.mem_sdiff.mp hxw).left⟩⟩
-      calc
-        ((L.line u \ L.line v₀) ∩ S.biUnion (fun w => L.line w \ L.line v₀)).card
-            ≤ (S.biUnion (fun w => L.line u ∩ L.line w)).card := Finset.card_le_card hsub_bi
-        _ ≤ ∑ w ∈ S, (L.line u ∩ L.line w).card := Finset.card_biUnion_le
-        _ ≤ ∑ _w ∈ S, 1 := Finset.sum_le_sum fun w hw =>
+      exact (Finset.card_le_card hsub_bi).trans (Finset.card_biUnion_le.trans (by
+        sum_bound [fun (w : Fin n → F) (hw : w ∈ S) =>
           L.card_line_inter_le_one hu_spec.left (Finset.mem_filter.mp (hS_sub hw)).left
-            (fun h => hu_not (h ▸ hw))
-        _ = S.card := by simp
+            (fun h => hu_not (h ▸ hw))]))
     have hunion_card : (S.biUnion (fun w => L.line w \ L.line v₀)).card + (q - 1 - S.card) ≤
         ((insert u S).biUnion (fun w => L.line w \ L.line v₀)).card := by
       rw [Finset.biUnion_insert]
@@ -2032,9 +2018,8 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
         exact pow_X_sub_C_dvd_aeval_of_vanishesToOrder (mvHasseDeriv β P) (lagrangeCurvePoly α x) y
           (vanishesToOrder_mvHasseDeriv (hP_van _ (Finset.mem_filter.mp hy).right) β)
       have hsum_le : (m - β.sum (fun _ c => c)) * Kx.card ≤ g.natDegree :=
-        (by rw [Finset.sum_const, smul_eq_mul, mul_comm] :
-            (m - β.sum (fun _ c => c)) * Kx.card = ∑ _y ∈ Kx, (m - β.sum (fun _ c => c))).trans_le
-          ((Finset.sum_le_sum hroot).trans (Polynomial.sum_rootMultiplicity_le_natDegree g Kx))
+        (by sum_bound [hroot] : _ ≤ ∑ y ∈ Kx, g.rootMultiplicity y).trans
+          (Polynomial.sum_rootMultiplicity_le_natDegree g Kx)
       have hg_deg : g.natDegree ≤ (d - β.sum (fun _ c => c)) * (r - 1) :=
         (MvPolynomial.natDegree_aeval_le_mul (fun j => natDegree_lagrangeCurvePoly_le α x j)
           (mvHasseDeriv β P)).trans (Nat.mul_le_mul_right (r - 1)
@@ -2077,11 +2062,9 @@ private theorem curveKakeya_finite_choose_le {F : Type*} [Field F] [Fintype F] [
     Fintype.mem_piFinset.mpr fun _ => Finset.mem_univ _
   have hsum_ge : (ℓ + 1) * U.card ≤
       ∑ a ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), vanishingMult P a :=
-    (by rw [Finset.sum_const, smul_eq_mul, mul_comm] :
-        (ℓ + 1) * U.card = ∑ _u ∈ U, (ℓ + 1)).trans_le
-      ((Finset.sum_le_sum fun u hu =>
-          (le_vanishingMult_iff hP_ne u (ℓ + 1)).mpr (hU_van u hu)).trans
-        (Finset.sum_le_sum_of_subset hU_sub))
+    (by sum_bound [fun (u : Fin n → F) (hu : u ∈ U) =>
+      (le_vanishingMult_iff hP_ne u (ℓ + 1)).mpr (hU_van u hu)] :
+      _ ≤ ∑ u ∈ U, vanishingMult P u).trans (Finset.sum_le_sum_of_subset hU_sub)
   have hsz := sum_vanishingMult_piFinset_le hn hP_ne (Finset.univ : Finset F)
   rw [Finset.card_univ] at hsz
   have hreal_ineq : ((ℓ + 1 : ℕ) : ℝ) * (U.card : ℝ) ≤ (d : ℝ) * (q : ℝ) ^ (n - 1) := by
@@ -2317,20 +2300,14 @@ theorem card_badSeeds_affineCurveMerger_le {K F : Type*} [CommRing K] [Fintype K
         ¬ LinearIndependent K
           (fun a => lagrangeCurveMerger (n := 1) α (fun i _ => v a i) y 0))).card ≤
         (r - 1) * (Fintype.card K ^ k - 1) := by
-    calc
-      _ ≤ (((Finset.univ : Finset (Fin k → K)).erase 0).biUnion
-            (fun c => Finset.univ.filter (fun y : F => (polyOf c).eval y = 0))).card :=
-        Finset.card_le_card hbad_sub
-      _ ≤ ∑ c ∈ (Finset.univ : Finset (Fin k → K)).erase 0,
-            (Finset.univ.filter (fun y : F => (polyOf c).eval y = 0)).card :=
-        Finset.card_biUnion_le
-      _ ≤ ∑ _c ∈ (Finset.univ : Finset (Fin k → K)).erase 0, (r - 1) :=
-        Finset.sum_le_sum fun c hc =>
-          (Polynomial.card_filter_eval_eq_zero_le
-            (hpoly_ne c (Finset.mem_erase.mp hc).left) _).trans (hpoly_deg c)
-      _ = (r - 1) * (Fintype.card K ^ k - 1) := by
-        rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ _),
-          Finset.card_univ, Fintype.card_fun, Fintype.card_fin, mul_comm]
+    refine (Finset.card_le_card hbad_sub).trans (Finset.card_biUnion_le.trans ?_)
+    have hcard : ((Finset.univ : Finset (Fin k → K)).erase 0).card = Fintype.card K ^ k - 1 := by
+      rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fun,
+        Fintype.card_fin]
+    rw [← hcard]
+    sum_bound [fun (c : Fin k → K) (hc : c ∈ (Finset.univ : Finset (Fin k → K)).erase 0) =>
+      (Polynomial.card_filter_eval_eq_zero_le
+        (hpoly_ne c (Finset.mem_erase.mp hc).left) Finset.univ).trans (hpoly_deg c)]
   convert hbound using 2
   ext y
   simp only [Finset.mem_filter]

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Scores
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Grid Control, Local Concentration, and Dual-Certificate Layout Existence
@@ -47,9 +48,7 @@ variable {σ : Signature} {n : ℕ}
 private theorem card_liveSignal_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r) :
     Fintype.card (LiveSignal c) ≤ (r + 1) * Nat.card (HyperNode c) := by
   have h1 : Fintype.card (LiveSignal c) ≤ ∑ w : LiveSignal c, (hyperEdge c w).card := by
-    calc Fintype.card (LiveSignal c) = ∑ _w : LiveSignal c, 1 := by simp
-      _ ≤ ∑ w : LiveSignal c, (hyperEdge c w).card :=
-          Finset.sum_le_sum fun w _ => card_hyperEdge_pos c w
+    sum_bound [card_hyperEdge_pos c]
   have h2 := sum_card_hyperEdge_le hfan
   have hnode : Nat.card (HyperNode c) = Fintype.card (LiveGate c) + 1 := by
     rw [Nat.card_eq_fintype_card, Fintype.card_sum, Fintype.card_unique (α := Unit)]
@@ -75,9 +74,8 @@ private theorem card_touching_signals_le_of_subset {c : Circuit σ n 1} {r : ℕ
         Finset.card_le_card hsub
     _ ≤ ∑ u ∈ S.toFinset, (Finset.univ.filter fun w => u ∈ hyperEdge c w).card :=
         Finset.card_biUnion_le
-    _ ≤ ∑ _u ∈ S.toFinset, (r + 1) := Finset.sum_le_sum fun u _ => card_signals_at_node_le hfan u
-    _ = (r + 1) * S.ncard := by
-        rw [Finset.sum_const, smul_eq_mul, mul_comm, ncard_eq_toFinset_card' S]
+    _ ≤ (r + 1) * S.ncard := by
+        sum_bound [card_signals_at_node_le hfan, ncard_eq_toFinset_card' S]
 
 /-- **Grid control for hypergraphs.** Sorting `HyperNode c` by `score` yields a layout of
 `hyperWidth c lay ≤ B` whenever the lower tail, upper tail, and each grid threshold plus window
@@ -256,9 +254,8 @@ private theorem dualSupply_nonneg_and_sum_le {c : Circuit σ n 1} {r K₀ : ℕ}
   calc (∑ e : PrunedEdge c K₀, P_cross e) + (S_big.card : ℝ)
       ≤ (∑ w ∈ F_mid, wt η₀ w) + ∑ w ∈ S_big, wt η₀ w := add_le_add hsum_pruned hsum_big
     _ = ∑ w ∈ F_mid ∪ S_big, wt η₀ w := (Finset.sum_union hdisj).symm
-    _ ≤ ∑ w : LiveSignal c, wt η₀ w :=
-        Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun w _ _ => hwt_nn hη₀ w
-    _ ≤ B_main + (Nat.card (HyperNode c) : ℝ) * (η₀ * ((r + 1 : ℕ) : ℝ)) := htot_wt hη₀
+    _ ≤ B_main + (Nat.card (HyperNode c) : ℝ) * (η₀ * ((r + 1 : ℕ) : ℝ)) := by
+        sum_bound [hwt_nn hη₀, htot_wt hη₀]
 
 private def hyperCrossEvent (c : Circuit σ n 1) (K₀ r : ℕ) (θ : ℝ) (S : ℕ) (t : ℝ)
     (e : PrunedEdge c K₀) : Set (HyperNode c → ℝ) :=
@@ -329,9 +326,8 @@ private theorem ncard_hyperWindow_le {c : Circuit σ n 1} {K₀ r : ℕ} {θ : �
       (Measure.pi fun _ : HyperNode c => gaussianReal 0 1).real
         (hyperVertEvent c K₀ r θ S (fun x => a₀ ≤ x ∧ x < a₀ + δ) v) ≤
       (Nat.card (HyperNode c) : ℝ) * (δ / √(2 * π)) := by
-    refine (Finset.sum_le_sum fun v _ =>
-      Gaussian.measureReal_window_le (norm_hyperUnitRow c K₀ r θ S v) a₀ hδ).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Nat.card_eq_fintype_card]
+    sum_bound [fun v => Gaussian.measureReal_window_le (norm_hyperUnitRow c K₀ r θ S v) a₀ hδ,
+      Nat.card_eq_fintype_card]
   have hset : {v : HyperNode c |
       a₀ ≤ hyperScore c K₀ r θ S ω v ∧ hyperScore c K₀ r θ S ω v < a₀ + δ} =
       {v : HyperNode c | ω ∈ hyperVertEvent c K₀ r θ S (fun x => a₀ ≤ x ∧ x < a₀ + δ) v} := rfl

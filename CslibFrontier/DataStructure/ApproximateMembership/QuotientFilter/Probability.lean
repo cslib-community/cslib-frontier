@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.KWiseIndependent.Reduced
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import Mathlib.Algebra.Order.Floor.Defs
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Algebra.Order.Floor.Semiring
 
@@ -193,14 +194,12 @@ theorem card_quotHash_eq_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 2 ^ 
     card_multiplyShiftReduced_mul_le hw₀ hU (by have := three_le_quotBits w₀ n; omega) hxy
   have hsum_bad : (∑ α ∈ Finset.univ.filter eqTop,
       #{β : Bot | quotHash U w₀ n (α, β) x = quotHash U w₀ n (α, β) y} * 2 ^ b) ≤
-      Fintype.card Top * Fintype.card Bot :=
-    (Finset.sum_le_sum fun _ _ => Nat.mul_le_mul_right _ (Finset.card_le_univ _)).trans <| by
-      rw [Finset.sum_const, smul_eq_mul]; exact (Nat.mul_le_mul_right _ hbad).trans_eq' (by ring)
+      Fintype.card Top * Fintype.card Bot := by
+    sum_bound [hbad, Finset.card_le_univ]
   have hsum_good : (∑ α ∈ Finset.univ.filter (fun α => ¬eqTop α),
       #{β : Bot | quotHash U w₀ n (α, β) x = quotHash U w₀ n (α, β) y} * 2 ^ b) ≤
-      Fintype.card Top * Fintype.card Bot :=
-    (Finset.sum_le_sum fun α hα => hgood α (Finset.mem_filter.mp hα).2).trans <| by
-      rw [Finset.sum_const, smul_eq_mul]; exact Nat.mul_le_mul_right _ (Finset.card_le_univ _)
+      Fintype.card Top * Fintype.card Bot := by
+    sum_bound [Finset.card_le_univ, fun α hα => hgood α (Finset.mem_filter.mp hα).2]
   linarith [Fintype.card_prod Top Bot]
 
 /-- Counting false-positive bound over `FilterSeed w₀ n`: for any `S : Finset (Fin U)` with
@@ -411,11 +410,10 @@ theorem sum_seedClusterBound_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one] at hle
     linarith [sum_seedClusterBound_sub_one_goodTop_le hU hS u hα]
   have hsum_good : (∑ α ∈ Good, ∑ β : Bot, seedClusterBound U w₀ n S u (α, β)) ≤
-      289 * Fintype.card (QuotSeed w₀ n) :=
-    (Finset.sum_le_sum hgood_each).trans <| by
-      rw [Finset.sum_const, smul_eq_mul, Fintype.card_prod]
-      exact (Nat.mul_le_mul_left 289 (Nat.mul_le_mul_right _ (Finset.card_le_univ Good))).trans_eq'
-        (by ring)
+      289 * Fintype.card (QuotSeed w₀ n) := by
+    rw [show Fintype.card (QuotSeed w₀ n) = Fintype.card Top * Fintype.card Bot from
+      Fintype.card_prod Top Bot]
+    sum_bound [hgood_each, Finset.card_le_univ Good]
   have hT_le : #T ≤ 2 ^ b := by
     dsimp only [T, b]
     finset_card [card_le_effCap hU hS, eight_mul_effCap_le_two_pow_quotBits w₀ n,
@@ -432,10 +430,11 @@ theorem sum_seedClusterBound_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 
   have hsum_bad : (∑ α ∈ Bad, ∑ β : Bot, seedClusterBound U w₀ n S u (α, β)) ≤
       Fintype.card (QuotSeed w₀ n) := by
     have hval (α : Top) (hα : α ∈ Bad) (β : Bot) :
-        seedClusterBound U w₀ n S u (α, β) = 2 ^ b := ite_eq_right (Finset.mem_sdiff.mp hα).2
-    rw [Finset.sum_congr rfl fun α hα => Finset.sum_congr rfl fun β _ => hval α hα β]
-    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_prod]
-    exact (Nat.mul_le_mul_right _ hbad_card).trans_eq' (by ring)
+        seedClusterBound U w₀ n S u (α, β) ≤ 2 ^ b :=
+      (ite_eq_right (Finset.mem_sdiff.mp hα).2).le
+    rw [show Fintype.card (QuotSeed w₀ n) = Fintype.card Top * Fintype.card Bot from
+      Fintype.card_prod Top Bot]
+    sum_bound [hval, hbad_card]
   rw [Fintype.sum_prod_type, ← Finset.sum_sdiff (Finset.subset_univ Good)]
   linarith
 
@@ -450,9 +449,8 @@ theorem tsum_seedClusterBound_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤
   rw [← Finset.mul_sum, ← Nat.cast_sum, mul_comm, ← div_eq_mul_inv]
   refine ENNReal.div_le_of_le_mul ?_
   norm_cast
-  refine (Fintype.sum_prod_type_right _).trans_le
-    ((Finset.sum_le_sum fun _ _ => sum_seedClusterBound_le hw₀ hU hS u).trans_eq ?_)
-  rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_prod (QuotSeed w₀ n)]; ring
+  rw [Fintype.sum_prod_type_right]
+  sum_bound [sum_seedClusterBound_le hw₀ hU hS u, Fintype.card_prod (QuotSeed w₀ n)]
 
 /-- **Unconditional sum bound on `clusterLen` over `QuotSeed w₀ n`**:
 for any `S : Finset (Fin U)` with `#S ≤ n` and any `u : Fin U` (`0 < w₀`, `U ≤ 2 ^ w₀`),

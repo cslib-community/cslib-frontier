@@ -17,6 +17,7 @@ public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Antichain
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Combinatorics.Matroid.Circuit
@@ -1378,9 +1379,7 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
     rw [← Finset.add_sum_erase (S \ T) _ he]
     have her_ge : (((S \ T).erase e).card : ℝ) ≤
         ∑ x ∈ (S \ T).erase e, vcgPayOfSet F hmono c S x := by
-      calc (((S \ T).erase e).card : ℝ) = ∑ _x ∈ (S \ T).erase e, (1 : ℝ) := by simp
-        _ ≤ ∑ x ∈ (S \ T).erase e, vcgPayOfSet F hmono c S x :=
-          Finset.sum_le_sum fun x hx => hvcg_ge x (Finset.mem_of_mem_erase hx)
+      sum_bound [fun x (hx : x ∈ (S \ T).erase e) => hvcg_ge x (Finset.mem_of_mem_erase hx)]
     have hcard_er : (((S \ T).erase e).card : ℝ) + 1 = ((S \ T).card : ℝ) := by
       rw [Finset.card_erase_of_mem he]
       have hpos : 1 ≤ (S \ T).card := Finset.card_pos.2 ⟨e, he⟩
@@ -1868,11 +1867,8 @@ theorem twoDisjointPaths_frugality_lower_bound {n n' : ℕ} (hn : 0 < n) (hn' : 
     have htot_ge : ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ)) ≤ M.totalPay c := by
       unfold ProcurementMechanism.totalPay
       calc ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ))
-          = ∑ _e ∈ W k, (1 / Real.sqrt (b : ℝ)) := by simp
-        _ ≤ ∑ e ∈ W k, M.pay c e := Finset.sum_le_sum hpay_ge
-        _ ≤ ∑ e : Fin n ⊕ Fin n', M.pay c e :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun e _ _ =>
-              M.pay_nonneg hIR hZ hc0 e
+          ≤ ∑ e ∈ W k, M.pay c e := by sum_bound [hpay_ge]
+        _ ≤ ∑ e : Fin n ⊕ Fin n', M.pay c e := by sum_bound [M.pay_nonneg hIR hZ hc0]
     have hmul : (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * (1 / Real.sqrt (a : ℝ)) =
         ((b : ℝ) / 2) * (1 / Real.sqrt (b : ℝ)) := by
       rw [← hab, Real.sqrt_mul haR.le]

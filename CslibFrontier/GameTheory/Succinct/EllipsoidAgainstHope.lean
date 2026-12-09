@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -310,10 +311,8 @@ theorem dualTransitionMatrix_mem_rowStochastic {y : Deviation ι S → ℝ} (hy 
   · simp only [dualTransitionMatrix, of_apply]
     split_ifs
     · rw [sub_nonneg, div_le_one hK]
-      have h1 : ∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩ ≤ ∑ c : S i, y ⟨i, (a, c)⟩ :=
-        sum_le_univ_sum_of_nonneg fun c => hy _
-      have h2 : ∑ c : S i, y ⟨i, (a, c)⟩ ≤ ∑ a' : S i, ∑ c : S i, y ⟨i, (a', c)⟩ :=
-        single_le_sum (fun a' _ => sum_nonneg fun c _ => hy ⟨i, (a', c)⟩) (mem_univ a)
+      have h1 : ∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩ ≤ ∑ a' : S i, ∑ c : S i, y ⟨i, (a', c)⟩ := by
+        sum_bound [fun a' c => hy ⟨i, (a', c)⟩]
       linarith [show dualScale y i = 1 + ∑ a' : S i, ∑ c : S i, y ⟨i, (a', c)⟩ from rfl]
     · exact div_nonneg (hy _) hK.le
   · rw [← add_sum_erase univ _ (mem_univ a),
@@ -653,15 +652,9 @@ private theorem not_exists_dual_of_ellipsoid_cuts {α : Type*} [Fintype α] [Dec
       exact ⟨by linarith [hv.1], abs_le.2 ⟨by linarith [hv.1], by linarith [hv.2]⟩⟩
     refine ⟨fun d => show 0 ≤ y d by linarith [(hcoord d).1, show 0 ≤ w d from hw_nn d], ?_,
       fun t ht => ?_⟩
-    · exact (sum_le_sum (g := fun d => w d + 3 * r) fun d _ => by
-        linarith [(abs_le.1 (hcoord d).2).2]).trans
-        (by rw [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul]; linarith)
-    · have hdiff : |u t ⬝ᵥ (y - w)| ≤ (Fintype.card α : ℝ) * (K * (3 * r)) :=
-        (abs_sum_le_sum_abs _ _).trans <| (sum_le_sum (g := fun _ => K * (3 * r)) fun d _ => by
-          rw [abs_mul]
-          exact mul_le_mul (hu_bd t ht d) (hcoord d).2 (abs_nonneg _)
-            ((abs_nonneg _).trans (hu_bd t ht d))).trans_eq
-          (by rw [sum_const, card_univ, nsmul_eq_mul])
+    · sum_bound [fun d => show y d ≤ w d + 3 * r by linarith [(abs_le.1 (hcoord d).2).2]]
+    · have hdiff : |u t ⬝ᵥ (y - w)| ≤ (Fintype.card α : ℝ) * (K * (3 * r)) := by
+        sum_bound [dotProduct, hu_bd t ht, fun d => (hcoord d).2]
       rw [dotProduct_sub] at hdiff
       linarith [(abs_le.1 hdiff).1, hw_ge t ht]
   · refine (sum_le_sum fun d _ => ?_).trans_eq (by rw [← sum_mul, ← sq]) |>.trans
@@ -1071,9 +1064,8 @@ theorem ellipsoidAgainstHope_exact (G : CostGame ι S) {B : ℕ}
       · have h3mr : 3 * (m : ℝ) * exactInnerRadius m B ≤ 1 := by
           rw [exactInnerRadius, mul_one_div, div_le_one (by positivity)]
           exact le_mul_of_one_le_right (by positivity) (by exact_mod_cast hH_ge)
-        have hw_le : ∑ d, ((2 : ℝ) • yStar) d ≤ 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) :=
-          (sum_le_sum fun d _ => mul_le_mul_of_nonneg_left (by simpa using hyStar_le d)
-            zero_le_two).trans_eq (by simp [m]; ring)
+        have hw_le : ∑ d, ((2 : ℝ) • yStar) d ≤ 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) := by
+          sum_bound [Pi.smul_apply, smul_eq_mul, hyStar_le, m]
         linarith [show R = 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) + 1 from rfl]
       · intro t ht
         have h := hyStar_ge ⟨t, mem_filter.2 ⟨mem_univ _, ht⟩⟩

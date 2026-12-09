@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCountRarity
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowBudget
+import CslibFrontier.Tactic.SumBound
 
 /-!
 # Rare mean tails and correlated first-overflow noise
@@ -76,9 +77,7 @@ theorem vertexNormPow_eventTail_le {p : ℕ} (hp : p ≠ 0) {N u : ℝ} (hNu : 0
   classical
   let β := fun i σ x => kthLargest 1 {y | Y σ y} (fun y => |b i x y|)
   let B := fun j => (q j) ^ (p⁻¹ : ℝ) * ∑ i ∈ Ico j m, w i * ε i
-  have hB (j : ℕ) (hj : j < m) : 0 ≤ B j :=
-    mul_nonneg (Real.rpow_nonneg (hq j hj) _)
-      (sum_nonneg fun i hi => mul_nonneg (hw i (mem_Ico.mp hi).2) (hε i (mem_Ico.mp hi).2))
+  have hB (j : ℕ) (hj : j < m) : 0 ≤ B j := by sum_bound [B, hq j hj, Real.rpow_nonneg]
   have hterm (j : ℕ) (hj : j < m) :
       vertexNormPow p N u X (fun σ x => if Θ j σ x then
         ∑ i ∈ Ico j m, w i * β i σ x else 0) ≤ B j ^ p := by
@@ -163,9 +162,8 @@ private theorem vertexNormPow_heavyCountTail_add_noise_le {ι : Type*} {p : ℕ}
         ∑ i ∈ range m, w i * δ i) ^ p := by
   classical
   refine vertexNormPow_add_le_pow_add hp hNu _ _ ?_ ?_ ?_ ?_
-  · exact sum_nonneg fun j hj => mul_nonneg (Real.rpow_nonneg (hq j (mem_range.mp hj)) _)
-      (sum_nonneg fun i hi => mul_nonneg (hw i (mem_Ico.mp hi).2) (hε i (mem_Ico.mp hi).2))
-  · exact sum_nonneg fun i hi => mul_nonneg (hw i (mem_range.mp hi)) (hδ i (mem_range.mp hi))
+  · sum_bound [Real.rpow_nonneg]
+  · sum_bound
   · exact vertexNormPow_heavyCountTail_le hp hNu X Y Yt m d ρ n q w ε b hq hw hε hrare hmean
   · exact RowCompression.vertexNormPow_firstOverflowNoiseTail_le_pow_sum S n capacity floor
       Δ a m hp hNu X w δ γ hw hδ hγ hnoise
@@ -187,10 +185,8 @@ theorem trueOverflowTail_le_add {ι : Type*} (S : Finset ι) (n K : ℕ → ℕ)
   unfold firstOverflowNoiseTail
   rw [← sum_add_distrib]
   refine sum_le_sum fun j hj => ?_
-  have hβtail : 0 ≤ ∑ i ∈ Ico j m, w i * β i :=
-    sum_nonneg fun i hi => mul_nonneg (hw i (mem_Ico.mp hi).2) (hβ i (mem_Ico.mp hi).2)
-  have hγtail : 0 ≤ ∑ i ∈ Ico j m, w i * γ i :=
-    sum_nonneg fun i hi => mul_nonneg (hw i (mem_Ico.mp hi).2) (hγ i (mem_Ico.mp hi).2)
+  have hβtail : 0 ≤ ∑ i ∈ Ico j m, w i * β i := by sum_bound
+  have hγtail : 0 ≤ ∑ i ∈ Ico j m, w i * γ i := by sum_bound
   by_cases ho : IsFirstOverflow S n K ρ Δ a j <;> by_cases hh : heavy j <;>
     simp [ho, hh, mul_add, sum_add_distrib, hβtail, hγtail]
 
@@ -241,12 +237,8 @@ theorem vertexNormPow_trueOverflowTail_le {ι : Type*} {p : ℕ} (hp : p ≠ 0)
   have hleft0 : 0 ≤ ∑ j ∈ range m,
       if RowCompression.IsFirstOverflow (S σ x) n capacity floor (Δ σ x) (a σ x) j ∧
           Probability.heavyCountEvent Y univ (d x) (ρ j) (n j) σ then
-        ∑ i ∈ Ico j m, w i * (β i + γ i σ x) else 0 :=
-    sum_nonneg fun j _ => by
-      split_ifs
-      · exact sum_nonneg fun i hi => mul_nonneg (hw i (mem_Ico.mp hi).2)
-          (add_nonneg (hβ i (mem_Ico.mp hi).2) (hγ i (mem_Ico.mp hi).2 σ x hx'))
-      · exact le_rfl
+        ∑ i ∈ Ico j m, w i * (β i + γ i σ x) else 0 := by
+    sum_bound [fun i hi => add_nonneg (hβ i hi) (hγ i hi σ x hx')]
   dsimp only
   rw [eventTail_eq, abs_of_nonneg hleft0, abs_of_nonneg (hleft0.trans hselected)]
   exact pow_le_pow_left₀ hleft0 hselected p

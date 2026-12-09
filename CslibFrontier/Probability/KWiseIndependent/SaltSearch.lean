@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -405,13 +406,9 @@ private theorem supMinValidSaltMasked_tail_le {ι Q : Type*} [Fintype ι]
         exact absurd hle (not_le.mpr (Nat.lt_succ_of_le
           (Finset.sup_le fun Q' hQ' => Nat.le_of_lt_succ (hnone Q' hQ'))))
       obtain ⟨Q', hQ', hrQ⟩ := hex
-      have h1 := Finset.single_le_sum (s := subBkts)
-        (f := fun Q'' => if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q'')) (H i)) Q'' sMax
-          then (1 : ℝ) else 0)
-        (fun _ _ => by split_ifs <;> norm_num) hQ'
-      simpa only [hrQ, ↓reduceIte] using h1
+      sum_bound
     · simp only [hle, ↓reduceIte]
-      exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+      sum_bound
   have hterm (Q' : Finset Q) (hQ' : Q' ∈ subBkts) :
       𝔼 i : ι, (if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q')) (H i)) Q' sMax
         then (1 : ℝ) else 0) ≤ ((1 : ℝ) / 4) ^ (r + 1) := by
@@ -423,16 +420,14 @@ private theorem supMinValidSaltMasked_tail_le {ι Q : Type*} [Fintype ι]
       (Finset.mem_range.mp hr)
   have hexp_sum : (𝔼 i : ι,
       if r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax then (1 : ℝ) else 0) ≤
-      ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) :=
+      ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) := by
+    have hcard : (#subBkts : ℝ) ≤ ((2 ^ #B : ℕ) : ℝ) := by
+      exact_mod_cast (Finset.card_le_card (Finset.filter_subset _ _)).trans_eq
+        (Finset.card_powerset B)
     calc (𝔼 i : ι, _) ≤ ∑ Q' ∈ subBkts, 𝔼 i : ι, _ :=
           (Finset.expect_le_expect fun i _ => hpt i).trans_eq
             (Finset.expect_sum_comm Finset.univ subBkts _)
-      _ ≤ ∑ _Q' ∈ subBkts, ((1 : ℝ) / 4) ^ (r + 1) := Finset.sum_le_sum hterm
-      _ = (#subBkts : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) := by simp [Finset.sum_const]
-      _ ≤ ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) :=
-          mul_le_mul_of_nonneg_right (by exact_mod_cast
-            (Finset.card_le_card (Finset.filter_subset _ _)).trans_eq (Finset.card_powerset B))
-            (by positivity)
+      _ ≤ ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) := by sum_bound [hterm]
   refine hexp_sum.trans ?_
   rw [show r + 1 = #B + (r - #B + 1) by omega, pow_add, Nat.cast_pow, Nat.cast_ofNat,
     ← mul_assoc, ← mul_pow]
@@ -464,15 +459,13 @@ private theorem log_succ_le_sum_ite {v D : ℕ} (hD : Nat.log 2 (v + 1) ≤ D) :
       ∑ r ∈ Finset.range D, if 2 ^ (r + 1) ≤ v + 1 then (1 : ℝ) else 0 := by
   set lg := Nat.log 2 (v + 1)
   have hsub : Finset.range lg ⊆ Finset.range D := Finset.range_mono hD
-  calc (lg : ℝ) = ∑ _r ∈ Finset.range lg, (1 : ℝ) := by simp [Finset.sum_const]
-    _ ≤ ∑ r ∈ Finset.range lg, if 2 ^ (r + 1) ≤ v + 1 then (1 : ℝ) else 0 := by
-        refine Finset.sum_le_sum fun r hr => ?_
-        have hpow : 2 ^ (r + 1) ≤ v + 1 :=
-          (Nat.pow_le_pow_right two_pos (Finset.mem_range.mp hr)).trans
-            (Nat.pow_log_le_self 2 (by omega))
-        simp [hpow]
-    _ ≤ ∑ r ∈ Finset.range D, if 2 ^ (r + 1) ≤ v + 1 then (1 : ℝ) else 0 :=
-        Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by split_ifs <;> norm_num
+  have hpow (r : ℕ) (hr : r ∈ Finset.range lg) : 2 ^ (r + 1) ≤ v + 1 :=
+    (Nat.pow_le_pow_right two_pos (Finset.mem_range.mp hr)).trans
+      (Nat.pow_log_le_self 2 (by omega))
+  calc (lg : ℝ) ≤ ∑ r ∈ Finset.range lg, if 2 ^ (r + 1) ≤ v + 1 then (1 : ℝ) else 0 := by
+        sum_bound [fun r (hr : r ∈ Finset.range lg) =>
+          show (1 : ℝ) ≤ if 2 ^ (r + 1) ≤ v + 1 then 1 else 0 by simp [hpow r hr]]
+    _ ≤ ∑ r ∈ Finset.range D, if 2 ^ (r + 1) ≤ v + 1 then (1 : ℝ) else 0 := by sum_bound
 
 private theorem dens_pow_succ_le_minValidSalt_le {ι Q : Type*} [Fintype ι]
     {b sMax kDeg e : ℕ} {H : ι → ℕ × Q → Fin (2 ^ b)}
@@ -542,13 +535,8 @@ private theorem avg_log_minValidSalt_succ_le_one {ι Q : Type*} [Fintype ι]
   refine (Finset.expect_le_expect fun i _ => hpt i).trans ?_
   rw [Finset.expect_sum_comm]
   simp_rw [Fintype.expect_boole]
-  calc ∑ r ∈ Finset.range D, (dens _ : ℝ)
-      ≤ ∑ r ∈ Finset.range D, ((1 : ℝ) / 2) ^ (r + 1) :=
-        Finset.sum_le_sum fun r _ => dens_pow_succ_le_minValidSalt_le hh S he h4S hk r
-    _ = (1 / 2 : ℝ) * ∑ r ∈ Finset.range D, ((1 : ℝ) / 2) ^ r := by
-        simp_rw [pow_succ' ((1 : ℝ) / 2), ← Finset.mul_sum]
-    _ ≤ (1 / 2 : ℝ) * 2 := mul_le_mul_of_nonneg_left (sum_geometric_two_le D) (by norm_num)
-    _ = 1 := by ring
+  sum_bound [dens_pow_succ_le_minValidSalt_le hh S he h4S hk, pow_succ' ((1 : ℝ) / 2),
+    sum_geometric_two_le]
 
 private theorem dens_sum_log_restrict_gt_le {ι Q β : Type*} [Fintype ι]
     {b sMax m cap kDeg D : ℕ} (hm : 1 ≤ m) (hD_pos : 0 < D) (hsD : sMax + 1 ≤ 2 ^ D)

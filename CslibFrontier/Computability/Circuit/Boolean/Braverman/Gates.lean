@@ -13,6 +13,7 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Positivity
@@ -152,15 +153,11 @@ theorem orApprox_mem_lowDegree {ι : Type*} {D : ℕ} (S : κ → Fin K → Bool
 /-- A factor `1 - ∑_{j ∈ T} w j` is at most `1 + K B` in absolute value when every `|w j| ≤ B`. -/
 private theorem abs_one_sub_sum_le {T : Fin K → Bool} {w : Fin K → ℝ} {B : ℝ} (hB : 0 ≤ B)
     (hw : ∀ j, |w j| ≤ B) : |1 - ∑ j with T j = true, w j| ≤ 1 + K * B := by
-  calc |1 - ∑ j with T j = true, w j| ≤ |1| + |∑ j with T j = true, w j| := abs_sub _ _
-    _ ≤ 1 + ∑ j with T j = true, |w j| := by
-        rw [abs_one]
-        exact add_le_add_right (abs_sum_le_sum_abs _ _) 1
-    _ ≤ 1 + ∑ j with T j = true, B := add_le_add_right (sum_le_sum fun j _ => hw j) 1
-    _ ≤ 1 + K * B := by
-        rw [sum_const, nsmul_eq_mul]
-        cast_nlinarith [(card_filter_le univ fun j => T j = true).trans_eq
-          (card_univ.trans (Fintype.card_fin K))]
+  have h : |∑ j with T j = true, w j| ≤ K * B := by
+    have : (#{j : Fin K | T j = true} : ℝ) ≤ K := by
+      exact_mod_cast (card_filter_le univ _).trans_eq (card_univ.trans (Fintype.card_fin K))
+    sum_bound [hw]
+  linarith [abs_sub (1 : ℝ) (∑ j with T j = true, w j), abs_one (α := ℝ)]
 
 /-- A product of factors `1 - ∑_{j ∈ T c} w j` is at most `(1 + K B) ^ |κ|` in absolute value. -/
 private theorem abs_prod_le {T : κ → Fin K → Bool} {w : Fin K → ℝ} {B : ℝ} (hB : 0 ≤ B)
@@ -494,13 +491,11 @@ theorem exists_sum_andMiss_le {X : Type*} [Fintype X] (hK : K < 2 ^ ℓ) (ν : X
         exact Fin.ext (ha.2.symm.trans hc.2)
     cast_nlinarith [hν x]
   calc ∑ x with AndMiss S (u x), ν x
-      = ∑ x, if AndMiss S (u x) then ν x else 0 := sum_filter _ _
-    _ ≤ ∑ x, ∑ r, μ r x * ∏ i, f x (T r i) := sum_le_sum fun x _ => hpoint x
-    _ = ∑ r, ∑ x, μ r x * ∏ i, f x (T r i) := sum_comm
-    _ ≤ ∑ r, (41 / 50 : ℝ) ^ s * ∑ x, μ r x := sum_le_sum fun r _ => hT r
-    _ = (41 / 50) ^ s * ∑ x, ∑ r, μ r x := by rw [← mul_sum, sum_comm]
-    _ ≤ (41 / 50) ^ s * ∑ x, ν x :=
-        mul_le_mul_of_nonneg_left (sum_le_sum fun x _ => hsum x) (by positivity)
+      ≤ ∑ r, ∑ x, μ r x * ∏ i, f x (T r i) := by
+          rw [sum_filter]
+          sum_bound [hpoint]
+    _ ≤ (41 / 50) ^ s * ∑ r, ∑ x, μ r x := by sum_bound [hT]
+    _ ≤ (41 / 50) ^ s * ∑ x, ν x := by sum_bound [hsum]
 
 /-- **Braverman's choice of sets for a gate** [Braverman, Lemma 8][Braverman2010]: for every
 nonnegative weights `ν` on a finite set of points, at which the arguments of a gate of fan-in less

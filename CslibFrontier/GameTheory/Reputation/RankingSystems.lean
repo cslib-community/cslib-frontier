@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Reputation.Sybilproof
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.SpecificLimits.Normed
@@ -284,22 +285,13 @@ theorem substochPageRank_unique {V : Type*} [Fintype V] [DecidableEq V]
       rw [hF v, h₂ v]
       simp only [sub_mul, sum_sub_distrib]; ring
     rw [heq, abs_mul, abs_of_nonneg (by linarith)]
-    refine mul_le_mul_of_nonneg_left ?_ (by linarith)
-    refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun u _ => ?_)
-    rw [abs_mul, abs_of_nonneg (G.weight_nonneg u v)]
+    sum_bound [G.weight_nonneg]
   have hsum_le : ∑ v : V, |F v - F₂ v| ≤ (1 - ε) * ∑ u : V, |F u - F₂ u| := by
-    calc ∑ v : V, |F v - F₂ v|
-        ≤ ∑ v : V, (1 - ε) * ∑ u : V, |F u - F₂ u| * G.weight u v :=
-          sum_le_sum fun v _ => hdiff v
-      _ = (1 - ε) * ∑ u : V, |F u - F₂ u| * ∑ v : V, G.weight u v := by
-          rw [← mul_sum, sum_comm]
-          exact congrArg _ (sum_congr rfl fun u _ => (mul_sum _ _ _).symm)
-      _ ≤ (1 - ε) * ∑ u : V, |F u - F₂ u| * 1 :=
-          mul_le_mul_of_nonneg_left
-            (sum_le_sum fun u _ => mul_le_mul_of_nonneg_left (hG u) (abs_nonneg _)) (by linarith)
-      _ = (1 - ε) * ∑ u : V, |F u - F₂ u| := by simp only [mul_one]
+    refine (Finset.sum_le_sum fun v _ => hdiff v).trans ?_
+    rw [← mul_sum, sum_comm]
+    sum_bound [hG]
   have hsum_zero : ∑ v : V, |F v - F₂ v| = 0 := by
-    have hnonneg : 0 ≤ ∑ v : V, |F v - F₂ v| := sum_nonneg fun _ _ => abs_nonneg _
+    have hnonneg : 0 ≤ ∑ v : V, |F v - F₂ v| := by sum_bound
     nlinarith
   ext v
   have hv0 : |F v - F₂ v| = 0 :=
@@ -834,10 +826,8 @@ private theorem weight_le_maxFlowRep {V : Type} [Fintype V] [DecidableEq V]
     (G : TrustGraph V) {s t : V} (hst : s ≠ t) : G.weight s t ≤ maxFlowRep G s t := by
   simp only [maxFlowRep_eq_minRealCutBetween]
   refine (le_minRealCutBetween_iff G.weight hst _).mpr fun X hs ht => ?_
-  have hle := (single_le_sum (fun w _ => G.weight_nonneg s w)
-    (mem_sdiff.mpr ⟨mem_univ t, ht⟩)).trans
-    (single_le_sum (fun x _ => sum_nonneg fun w _ => G.weight_nonneg x w) hs)
-  simpa only [cutWeight] using hle
+  have ht' : t ∈ univ \ X := mem_sdiff.mpr ⟨mem_univ t, ht⟩
+  sum_bound [cutWeight, G.weight_nonneg]
 
 theorem not_isFixedIncomingRankSybilproof_maxFlowRep :
     ¬ SeededRepFn.IsFixedIncomingRankSybilproof maxFlowRep := by

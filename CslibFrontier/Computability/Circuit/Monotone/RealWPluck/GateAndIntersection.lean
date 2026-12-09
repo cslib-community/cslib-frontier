@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -205,26 +206,9 @@ private lemma card_sizeLayer_pairUnion_step {U : Type*} [DecidableEq U]
     refine Finset.mem_image.mpr
       ⟨T₂, Finset.mem_filter.mpr ⟨hp2, by finset_card, Finset.inter_subset_right⟩, rfl⟩
   have hP_nat : P.card ≤ ∑ u ∈ Finset.Icc (t - ℓ) (min t W),
-      ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset, (F u K).card := by
-    calc P.card
-        ≤ ((Finset.Icc (t - ℓ) (min t W)).biUnion (fun u =>
-            (sizeLayer A u).biUnion (fun T₁ =>
-              T₁.powerset.biUnion (fun K => (F u K).image (fun T₂ => (T₁, T₂)))))).card :=
-          Finset.card_le_card hP_sub
-      _ ≤ ∑ u ∈ Finset.Icc (t - ℓ) (min t W),
-            ((sizeLayer A u).biUnion (fun T₁ =>
-              T₁.powerset.biUnion (fun K => (F u K).image (fun T₂ => (T₁, T₂))))).card :=
-          Finset.card_biUnion_le
-      _ ≤ ∑ u ∈ Finset.Icc (t - ℓ) (min t W), ∑ T₁ ∈ sizeLayer A u,
-            (T₁.powerset.biUnion (fun K => (F u K).image (fun T₂ => (T₁, T₂)))).card :=
-          Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le
-      _ ≤ ∑ u ∈ Finset.Icc (t - ℓ) (min t W), ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset,
-            ((F u K).image (fun T₂ => (T₁, T₂))).card :=
-          Finset.sum_le_sum fun _ _ => Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le
-      _ ≤ ∑ u ∈ Finset.Icc (t - ℓ) (min t W), ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset,
-            (F u K).card :=
-          Finset.sum_le_sum fun _ _ => Finset.sum_le_sum fun _ _ =>
-            Finset.sum_le_sum fun _ _ => Finset.card_image_le
+      ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset, (F u K).card :=
+    ((Finset.card_le_card hP_sub).trans Finset.card_biUnion_le).trans
+      (by sum_bound [Finset.card_biUnion_le, Finset.card_image_le])
   have hreal : ((sizeLayer (pairUnionFamily A D) t).card : ℝ) ≤
       ∑ u ∈ Finset.Icc (t - ℓ) (min t W),
         ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset, ((F u K).card : ℝ) := by
@@ -241,17 +225,14 @@ private lemma card_sizeLayer_pairUnion_step {U : Type*} [DecidableEq U]
   have hu_le_W : u ≤ W := le_trans hu_le_min (min_le_right t W)
   have hinner : ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset, ((F u K).card : ℝ) ≤
       ((sizeLayer A u).card : ℝ) * ((2 ^ u : ℕ) : ℝ) * r ^ (t - u) := by
-    calc ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset, ((F u K).card : ℝ)
-        ≤ ∑ T₁ ∈ sizeLayer A u, ∑ _K ∈ T₁.powerset, r ^ (t - u) := by
-          refine Finset.sum_le_sum fun T₁ _ => Finset.sum_le_sum fun K _ => ?_
-          simpa [Nat.add_sub_cancel] using unspread_filter_card_le hr hD K (t - u + K.card)
-      _ = ∑ T₁ ∈ sizeLayer A u, ((2 ^ u : ℕ) : ℝ) * r ^ (t - u) := by
-          refine Finset.sum_congr rfl fun T₁ hT₁ => ?_
-          have hT₁_card : T₁.card = u := (Finset.mem_filter.mp hT₁).right
-          rw [Finset.sum_const, Finset.card_powerset, hT₁_card, nsmul_eq_mul]
-      _ = ((sizeLayer A u).card : ℝ) * (((2 ^ u : ℕ) : ℝ) * r ^ (t - u)) := by
-          rw [Finset.sum_const, nsmul_eq_mul]
-      _ = ((sizeLayer A u).card : ℝ) * ((2 ^ u : ℕ) : ℝ) * r ^ (t - u) := by ring
+    have hrow : ∀ T₁ ∈ sizeLayer A u,
+        ∑ K ∈ T₁.powerset, ((F u K).card : ℝ) ≤ ((2 ^ u : ℕ) : ℝ) * r ^ (t - u) := fun T₁ hT₁ => by
+      have hT₁_card : T₁.card = u := (Finset.mem_filter.mp hT₁).right
+      sum_bound [hT₁_card, fun K =>
+        show ((F u K).card : ℝ) ≤ r ^ (t - u) by
+          simpa [Nat.add_sub_cancel] using unspread_filter_card_le hr hD K (t - u + K.card)]
+    rw [mul_assoc]
+    sum_bound [hrow]
   refine le_trans hinner ?_
   have hA := hA_card u hu_le_W
   have h2r_nn : 0 ≤ ((2 ^ u : ℕ) : ℝ) * r ^ (t - u) :=

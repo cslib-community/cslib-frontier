@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -967,12 +968,7 @@ theorem sum_sq_phantomExcessDemand_le [Nonempty G] {Z' : (G → ℝ) → G → �
   have hn_pos : 0 < n := by linarith
   set Z := phantomExcessDemand Z' η
   have hp_pos : ∀ g, 0 < p g := pos_of_mem_tatonnementOuterBox hη0 hp
-  have hsum_p : ∑ g : G, p g ≤ 5 * n / 4 :=
-    calc ∑ g : G, p g ≤ ∑ _g : G, (1 + η / (4 * n)) := sum_le_sum fun g _ => (hp g).2
-      _ = n + η / 4 := by
-          simp only [sum_const, card_univ, nsmul_eq_mul, n]
-          field_simp [hn_pos.ne']
-      _ ≤ 5 * n / 4 := by linarith
+  have hsum_p : ∑ g : G, p g ≤ 5 * n / 4 := by sum_bound [fun g => (hp g).2, n]
   have hwal : ∑ g : G, p g * (Z p g + (1 + η)) = (∑ g : G, p g) * (1 + η) := by
     have hw0 : ∑ g : G, p g * Z p g = 0 :=
       expenditure_eq_sum p (Z p) ▸ satisfiesWalrasLaw_phantomExcessDemand hW' η hp_pos
@@ -988,12 +984,11 @@ theorem sum_sq_phantomExcessDemand_le [Nonempty G] {Z' : (G → ℝ) → G → �
             (mul_le_mul hsum_p (by linarith) (by positivity) (by positivity)) (by positivity)
       _ = 10 * n ^ 2 / η := by field_simp [hη0.ne', hn_pos.ne']; ring
   have hl1_le : ∑ g : G, |Z p g| ≤ tatonnementBoundL (Fintype.card G) η := by
-    have hsum_abs : ∑ g : G, |Z p g| ≤ (∑ g : G, (Z p g + (1 + η))) + n * (1 + η) :=
-      calc ∑ g : G, |Z p g|
-          ≤ ∑ g : G, (Z p g + (1 + η) + (1 + η)) := sum_le_sum fun g _ =>
-            abs_le.2 ⟨by linarith [neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos g],
-              by linarith⟩
-        _ = _ := by rw [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul]
+    have hsum_abs : ∑ g : G, |Z p g| ≤ (∑ g : G, (Z p g + (1 + η))) + n * (1 + η) := by
+      have hpt (g : G) : |Z p g| ≤ Z p g + (1 + η) + (1 + η) :=
+        abs_le.2
+          ⟨by linarith [neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos g], by linarith⟩
+      sum_bound [hpt, n]
     have hn_sq : n * (1 + η) ≤ 2 * n ^ 2 / η :=
       (le_div_iff₀ hη0).2 <|
         calc n * (1 + η) * η ≤ n * 2 * 1 := by gcongr; linarith

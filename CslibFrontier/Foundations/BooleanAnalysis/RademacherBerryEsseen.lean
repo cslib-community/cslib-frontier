@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Jensen
@@ -307,10 +308,7 @@ private theorem rademacher_variance_small_coords {ℓ : ℕ} {c : Fin ℓ → �
           linarith
         nlinarith [sq_nonneg (c r)]
     have h2 : ∑ r ∈ Finset.univ.filter (fun r => ¬ 2 * c r ≤ δ), 2 / δ * c r ^ 3 ≤
-        2 / δ * γ := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_le_univ_sum_of_nonneg fun r =>
-        mul_nonneg (by positivity) (pow_nonneg (hc r) 3)
+        2 / δ * γ := by sum_bound [γ, fun r => pow_nonneg (hc r) 3]
     have h3 : 2 / δ * γ = 1 / 2 := by
       dsimp only [δ]
       field_simp [hγ_pos.ne']
@@ -909,10 +907,7 @@ private theorem rademacher_berryEsseen_nonneg {ℓ : ℕ} {c : Fin ℓ → ℝ} 
       ProbabilityTheory.cdf (ProbabilityTheory.gaussianReal 0 1) z| ≤
     30 * ∑ r, c r ^ 3 := by
   rw [rademacher_stein_identity hc hsum z]
-  refine ((Finset.abs_sum_le_sum_abs _ Finset.univ).trans
-    (Finset.sum_le_sum fun r _ => rademacher_berryEsseen_coord_le hc hsum hz r)).trans_eq ?_
-  rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, hsum]
-  ring
+  sum_bound [rademacher_berryEsseen_coord_le hc hsum hz, Finset.sum_add_distrib, hsum]
 
 /-- **1D Berry–Esseen theorem for finite Rademacher sums** via Stein's method
 [Berry1941, Esseen1942, Stein1972]: for nonnegative weights with `∑ c r ^ 2 = 1`, the Kolmogorov

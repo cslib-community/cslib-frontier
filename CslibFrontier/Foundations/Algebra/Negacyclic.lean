@@ -14,8 +14,8 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Fintype.OfMap
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -348,15 +348,8 @@ every coefficient of `negacyclicMul a b` has absolute value at most `n * α * β
 theorem abs_negacyclicMul_le {n α β : ℕ} {a b : Fin n → ℤ}
     (ha : ∀ i, |a i| ≤ α) (hb : ∀ j, |b j| ≤ β) (i : Fin n) :
     |negacyclicMul a b i| ≤ n * α * β := by
-  calc |negacyclicMul a b i|
-      = |∑ j : Fin n, rotMatrix a i j * b j| := rfl
-    _ ≤ ∑ j : Fin n, |rotMatrix a i j * b j| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _j : Fin n, ((α : ℤ) * β) := Finset.sum_le_sum fun j _ => by
-      rw [abs_mul]
-      exact mul_le_mul (abs_rotMatrix_le ha i j) (hb j) (abs_nonneg _) (by positivity)
-    _ = n * α * β := by
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      ring
+  rw [negacyclicMul, Matrix.mulVec, dotProduct]
+  sum_bound [abs_rotMatrix_le ha i, hb]
 
 /-- Each row of `rotMatrix a` is a signed rearrangement of `a`, so its absolute values sum to
 the `ℓ₁` norm of `a`. -/
@@ -371,14 +364,9 @@ theorem sum_abs_rotMatrix_apply {n : ℕ} (a : Fin n → ℤ) (i : Fin n) :
 /-- **`ℓ₁`-`ℓ∞` bound for negacyclic multiplication**: if `‖b‖_∞ ≤ β`, then every coefficient of
 `negacyclicMul a b` has absolute value at most `‖a‖₁ · β`. -/
 theorem abs_negacyclicMul_le_sum_abs_mul {n β : ℕ} {a b : Fin n → ℤ} (hb : ∀ j, |b j| ≤ β)
-    (i : Fin n) : |negacyclicMul a b i| ≤ (∑ j, |a j|) * β :=
-  calc |negacyclicMul a b i|
-      = |∑ j : Fin n, rotMatrix a i j * b j| := rfl
-    _ ≤ ∑ j : Fin n, |rotMatrix a i j * b j| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ j : Fin n, |rotMatrix a i j| * β := Finset.sum_le_sum fun j _ => by
-      rw [abs_mul]
-      exact mul_le_mul_of_nonneg_left (hb j) (abs_nonneg _)
-    _ = (∑ j, |a j|) * β := by rw [← Finset.sum_mul, sum_abs_rotMatrix_apply]
+    (i : Fin n) : |negacyclicMul a b i| ≤ (∑ j, |a j|) * β := by
+  rw [← sum_abs_rotMatrix_apply a i, negacyclicMul, Matrix.mulVec, dotProduct]
+  sum_bound [hb]
 
 /-! ### Inner products of coefficient-vector tuples -/
 
@@ -441,14 +429,8 @@ theorem map_innerPoly {k n : ℕ} {R S : Type*} [Ring R] [Ring S] (f : R →+* S
 theorem abs_innerPoly_le {k n α β : ℕ} {a b : Fin k → Fin n → ℤ}
     (ha : ∀ j i, |a j i| ≤ α) (hb : ∀ j i, |b j i| ≤ β) (i : Fin n) :
     |innerPoly a b i| ≤ k * n * α * β := by
-  calc |innerPoly a b i|
-      = |∑ j : Fin k, negacyclicMul (a j) (b j) i| := by simp [innerPoly]
-    _ ≤ ∑ j : Fin k, |negacyclicMul (a j) (b j) i| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _j : Fin k, ((n : ℤ) * α * β) :=
-      Finset.sum_le_sum fun j _ => abs_negacyclicMul_le (ha j) (hb j) i
-    _ = k * n * α * β := by
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      ring
+  rw [innerPoly, Finset.sum_apply]
+  sum_bound [fun j => abs_negacyclicMul_le (ha j) (hb j) i]
 
 /-! ### The ring `Negacyclic R n` -/
 

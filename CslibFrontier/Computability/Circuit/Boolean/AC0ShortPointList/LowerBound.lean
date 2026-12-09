@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -344,17 +345,10 @@ private theorem abs_trilinearCorr_cnfInd_le_of_forall_restrict {a b : ℕ}
     field_simp [hpos]
   rw [havg, abs_div, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (2 * a)),
     div_le_iff₀ (by positivity)]
-  calc |∑ u : BitString (2 * a),
-        trilinearCorr ρ z (cnfInd ((J.restrictBy (PartialAssignment.outside S u)).restrictBy ρ))|
-      ≤ ∑ u : BitString (2 * a),
-          |trilinearCorr ρ z
-            (cnfInd ((J.restrictBy (PartialAssignment.outside S u)).restrictBy ρ))| :=
-        abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _u : BitString (2 * a), δ := sum_le_sum fun u _ =>
-        hδ _ (CNF.length_le_of_mem_restrictBy hJ)
-    _ = δ * (2 : ℝ) ^ (2 * a) := by
-        rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-          nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, mul_comm]
+  have hpt (u : BitString (2 * a)) :
+      |trilinearCorr ρ z (cnfInd ((J.restrictBy (PartialAssignment.outside S u)).restrictBy ρ))| ≤
+        δ := hδ _ (CNF.length_le_of_mem_restrictBy hJ)
+  sum_bound [hpt]
 
 private theorem abs_trilinearCorr_le_cnfMass_mul {a b : ℕ} (hb : 1 ≤ b)
     {ρ : PartialAssignment (Fin (2 * a))} {z : BitString (2 * a)} {δ : ℝ}
@@ -835,26 +829,17 @@ private theorem joint_prob_diffMult_ge_le {a N D₀ : ℕ} (ha : 1 ≤ a) (hN : 
       div_le_iff₀ (by positivity)]
     linarith
   refine hunion.trans ?_
-  calc ∑ b ∈ ({0, 1} : Finset ℕ), ∑ _T ∈ (P b).powersetCard D₀,
-          (p * (N : ℝ) / (2 * (a : ℝ))) ^ (2 * D₀)
-      = ∑ b ∈ ({0, 1} : Finset ℕ),
-          ((#(P b)).choose D₀ : ℝ) * (p * (N : ℝ) / (2 * (a : ℝ))) ^ (2 * D₀) :=
-        sum_congr rfl fun _ _ => by rw [sum_const, card_powersetCard, nsmul_eq_mul]
-    _ ≤ ∑ _b ∈ ({0, 1} : Finset ℕ), (1 / 2 : ℝ) ^ D₀ := sum_le_sum fun b _ => by
-        have hch : ((#(P b)).choose D₀ : ℝ) ≤ (3 * (a : ℝ) / (D₀ : ℝ)) ^ D₀ := by
-          have hPa : #(P b) ≤ a := (card_le_univ (P b)).trans (by rw [Fintype.card_fin])
-          exact (Nat.cast_le.2 (Nat.choose_le_choose D₀ hPa)).trans
-            (Nat.choose_le_three_mul_div_pow a D₀)
-        calc ((#(P b)).choose D₀ : ℝ) * (p * (N : ℝ) / (2 * (a : ℝ))) ^ (2 * D₀)
-            ≤ (3 * (a : ℝ) / (D₀ : ℝ)) ^ D₀ * ((p * (N : ℝ) / (2 * (a : ℝ))) ^ 2) ^ D₀ := by
-              rw [← pow_mul]
-              exact mul_le_mul_of_nonneg_right hch (by positivity)
-          _ = ((3 * (a : ℝ) / (D₀ : ℝ)) * (p * (N : ℝ) / (2 * (a : ℝ))) ^ 2) ^ D₀ :=
-              (mul_pow _ _ D₀).symm
-          _ ≤ (1 / 2 : ℝ) ^ D₀ := pow_le_pow_left₀ (by positivity) hbase D₀
-    _ = 2 * (1 / 2 : ℝ) ^ D₀ := by
-        rw [sum_const, card_pair (by norm_num : (0 : ℕ) ≠ 1), nsmul_eq_mul]
-        norm_num
+  have hpt (b : ℕ) :
+      ∑ _T ∈ (P b).powersetCard D₀, (p * (N : ℝ) / (2 * (a : ℝ))) ^ (2 * D₀) ≤
+        (1 / 2 : ℝ) ^ D₀ := by
+    have hch : ((#(P b)).choose D₀ : ℝ) ≤ (3 * (a : ℝ) / (D₀ : ℝ)) ^ D₀ :=
+      (Nat.cast_le.2 (Nat.choose_le_choose D₀
+        ((card_le_univ (P b)).trans (by rw [Fintype.card_fin])))).trans
+        (Nat.choose_le_three_mul_div_pow a D₀)
+    rw [sum_const, card_powersetCard, nsmul_eq_mul, pow_mul]
+    exact (mul_le_mul_of_nonneg_right hch (by positivity)).trans
+      ((mul_pow _ _ D₀).symm.trans_le (pow_le_pow_left₀ (by positivity) hbase D₀))
+  sum_bound [hpt, card_pair (by norm_num : (0 : ℕ) ≠ 1)]
 
 /-- Good free-coordinate geometry for a combined restriction `ρ` on `Fin (2 * a)`: balanced `x`-
 and `y`-free sets around `m / 2` and difference multiplicity at most `2 * D₀`. -/
@@ -986,15 +971,10 @@ private theorem joint_prob_not_goodGeom_le {a N D₀ : ℕ} (ha : 1 ≤ a) (hN1 
       1 / 200 := by
     simp_rw [Finset.sum_comm (s := univ) (t := Ico 1 a)]
     rw [Finset.sum_comm, Finset.sum_div]
-    calc _ ≤ ∑ _Δ ∈ Ico 1 a, (1 / (200 * (a : ℝ))) :=
-          sum_le_sum fun Δ hΔ => hbd Δ (mem_Ico.1 hΔ).1
-      _ = ((a - 1 : ℕ) : ℝ) * (1 / (200 * (a : ℝ))) := by
-          rw [sum_const, Nat.card_Ico, nsmul_eq_mul]
-      _ ≤ (a : ℝ) * (1 / (200 * (a : ℝ))) :=
-          mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.sub_le a 1) (by positivity)
-      _ = 1 / 200 := by
-          have ha0 : (a : ℝ) ≠ 0 := by positivity
-          field_simp [ha0]
+    have ha0 : (a : ℝ) ≠ 0 := by positivity
+    rw [show (1 / 200 : ℝ) = (a : ℝ) * (1 / (200 * (a : ℝ))) by field_simp [ha0]]
+    sum_bound [fun Δ (hΔ : Δ ∈ Ico 1 a) => hbd Δ (mem_Ico.1 hΔ).1,
+      (by exact_mod_cast Nat.sub_le a 1 : ((a - 1 : ℕ) : ℝ) ≤ a)]
   linarith only [hdiv, hbx, hby, hΔsum]
 
 /-! ### Top-gate stripping, monochromatic cover bound, and finite parametric lower bound -/
@@ -1408,14 +1388,13 @@ private theorem sum_rpWeight_markov_cnfMass_le {m b s : ℕ} {ι : Type*} {p B :
           rpWeight p ρ₂ else 0) ≤ 1 / 100 := by
   have hsum_exp : ∑ ρ₂ : PartialAssignment (Fin m),
       rpWeight p ρ₂ * ∑ u ∈ U, cnfMass b (cnfInd ((wireCNF u).restrictBy ρ₂)) ≤ B := by
+    have hexp (u : ι) (hu : u ∈ U) :
+        ∑ ρ₂ : PartialAssignment (Fin m),
+          rpWeight p ρ₂ * cnfMass b (cnfInd ((wireCNF u).restrictBy ρ₂)) ≤ 1 :=
+      expect_cnfMass_restrict_le_one_of_le hb hbs hp0 hp_le _ (hw u hu)
     simp_rw [Finset.mul_sum]
     rw [Finset.sum_comm]
-    calc ∑ u ∈ U, ∑ ρ₂ : PartialAssignment (Fin m),
-          rpWeight p ρ₂ * cnfMass b (cnfInd ((wireCNF u).restrictBy ρ₂))
-        ≤ ∑ _u ∈ U, (1 : ℝ) := sum_le_sum fun u hu =>
-          expect_cnfMass_restrict_le_one_of_le hb hbs hp0 hp_le _ (hw u hu)
-      _ = (#U : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_one]
-      _ ≤ B := hU
+    sum_bound [hU, hexp]
   have hmarkov : (100 * B) * ∑ ρ₂ : PartialAssignment (Fin m),
         (if 100 * B < ∑ u ∈ U, cnfMass b (cnfInd ((wireCNF u).restrictBy ρ₂)) then
           rpWeight p ρ₂ else 0) ≤

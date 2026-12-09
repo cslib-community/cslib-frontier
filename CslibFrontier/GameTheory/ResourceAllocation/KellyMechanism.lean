@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Tactic.SumBound
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
@@ -1151,13 +1152,7 @@ private theorem linear_three_fourths_bound [Nonempty ι] {C μ : ℝ} (hC : 0 < 
     3 / 4 * ∑ i, α i * x i ≤ ∑ i, α i * d i := by
   classical
   obtain ⟨k, hkmax⟩ := Finite.exists_max α
-  have hopt_ub : ∑ i, α i * x i ≤ α k * C :=
-    calc ∑ i, α i * x i
-        ≤ ∑ i, α k * x i :=
-          Finset.sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_right (hkmax i) (hx0 i)
-      _ = α k * ∑ i, x i := (Finset.mul_sum ..).symm
-      _ ≤ α k * C := mul_le_mul_of_nonneg_left hsum_x (hα k)
+  have hopt_ub : ∑ i, α i * x i ≤ α k * C := by sum_bound [hkmax, hsum_x]
   have hterm_ge : ∀ i, μ * d i ≤ α i * d i := fun i => by
     rcases eq_or_lt_of_le (hd0 i) with h0 | hpos
     · rw [← h0, mul_zero, mul_zero]
@@ -1166,10 +1161,9 @@ private theorem linear_three_fourths_bound [Nonempty ι] {C μ : ℝ} (hC : 0 < 
       exact mul_le_mul_of_nonneg_right (by nlinarith) (hd0 i)
   have herase : C - d k = ∑ i ∈ Finset.univ.erase k, d i := by
     linarith [Finset.add_sum_erase Finset.univ d (Finset.mem_univ k)]
-  have hrest_ge : μ * (C - d k) ≤ ∑ i ∈ Finset.univ.erase k, α i * d i :=
-    calc μ * (C - d k)
-        = ∑ i ∈ Finset.univ.erase k, μ * d i := by rw [herase, Finset.mul_sum]
-      _ ≤ ∑ i ∈ Finset.univ.erase k, α i * d i := Finset.sum_le_sum fun i _ => hterm_ge i
+  have hrest_ge : μ * (C - d k) ≤ ∑ i ∈ Finset.univ.erase k, α i * d i := by
+    rw [herase]
+    sum_bound [hterm_ge]
   set z := d k / C
   have hdk_eq : d k = C * z := by simp only [z]; field_simp
   have h1z : 0 ≤ 1 - z := sub_nonneg.mpr <| (div_le_one hC).mpr <|
@@ -1489,12 +1483,9 @@ theorem twoToOneLinearGame_spec {n : ℕ} (hn : 2 ≤ n) :
     refine ⟨⟨fun i => by by_cases hi : i = i₀ <;> simp [hi],
       by simp [twoToOneLinearGame]⟩, fun x hx => ?_⟩
     rw [hopt_w]
-    calc (twoToOneLinearGame n).welfare x
-        ≤ ∑ i, 2 * x i := Finset.sum_le_sum fun i _ => by
-          dsimp only [twoToOneLinearGame]; split_ifs <;> linarith [hx.1 i]
-      _ = 2 * ∑ i, x i := (Finset.mul_sum ..).symm
-      _ ≤ 2 * 1 := mul_le_mul_of_nonneg_left hx.2 two_pos.le
-      _ = 2 := mul_one 2
+    have hpt (i : Fin n) : (twoToOneLinearGame n).utility i (x i) ≤ 2 * x i := by
+      dsimp only [twoToOneLinearGame]; split_ifs <;> linarith [hx.1 i]
+    sum_bound [welfare, hpt, hx.2]
   have hne_w : (twoToOneLinearGame n).welfare
       ((twoToOneLinearGame n).allocation (twoToOneLinearBid n)) =
       (3 * (n : ℝ) - 1) / (2 * (n : ℝ) - 1) := by

@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
@@ -383,15 +384,12 @@ private theorem symmetric_twoVal_dichotomy {n m : ℕ} (hmn : m ≤ n) {h : ℝ}
   · exact Or.inl hleft
   · right
     have hbm0 : 0 ≤ twoValProfile n m h := twoValProfile_nonneg n m hh
-    calc ∑ i : Fin n, M.payment (twoValProfile n m h) i
-        ≤ ∑ _i : Fin n, (1 : ℝ) := Finset.sum_le_sum fun i _ => by
-          by_cases hi : i.val < m
-          · exact hpay i hi
-          · have hbi : twoValProfile n m h i = 1 := by
-              simp only [twoValProfile, hi, ↓reduceIte]
-            exact (payment_le_bid_of_isBinary hIR hBin hbm0 i).trans_eq hbi
-      _ = (n : ℝ) := by
-          simp only [Finset.sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
+    have hpt (i : Fin n) : M.payment (twoValProfile n m h) i ≤ 1 := by
+      by_cases hi : i.val < m
+      · exact hpay i hi
+      · have hbi : twoValProfile n m h i = 1 := by simp only [twoValProfile, hi, ↓reduceIte]
+        exact (payment_le_bid_of_isBinary hIR hBin hbm0 i).trans_eq hbi
+    sum_bound [hpt]
 
 private theorem natCast_le_singlePriceProfitOn_twoVal {n k r : ℕ} (hr : r ≤ n) {h : ℝ}
     (hh : 1 ≤ h) :
@@ -1270,11 +1268,10 @@ theorem thirteen_div_six_le_of_isCompetitive_three {ι : Type*} [Fintype ι] [De
       (fun a => r ≤ 2 * (m + a.val)) (fun a => r ≤ 3 * (m + a.val)) fun a ha => by omega]
     set p : ℝ := ∑ a : Fin (N + 1), if r ≤ 2 * (m + a.val) then equalRevWeight m N a else 0
     set q : ℝ := ∑ a : Fin (N + 1), if r ≤ 3 * (m + a.val) then equalRevWeight m N a else 0
-    have hpq : p ≤ q := Finset.sum_le_sum fun a _ => by
-      split_ifs <;> first | exact le_rfl | exact equalRevWeight_nonneg hm N a | omega
-    have hq1 : q ≤ 1 := (sum_equalRevWeight hm N).symm ▸ Finset.sum_le_sum fun a _ => by
-      split_ifs
-      exacts [le_rfl, equalRevWeight_nonneg hm N a]
+    have hpq : p ≤ q := by sum_bound [p, q, equalRevWeight_nonneg hm N]
+    have hq1 : q ≤ 1 := by
+      rw [← sum_equalRevWeight hm N]
+      sum_bound [q, equalRevWeight_nonneg hm N]
     set s : ℝ := ((r + 3 : ℕ) : ℝ)
     have hs3m : 3 * (m : ℝ) + 4 ≤ s := by
       simp only [s]; exact_mod_cast (by omega : 3 * m + 4 ≤ r + 3)
@@ -1719,9 +1716,8 @@ theorem sum_limitedSupplyAlloc_le (k : ℕ) {A : Mechanism (Fin (min k (Fintype.
       = ∑ i ∈ topKSet k b, limitedSupplyAlloc k A b i := by
         refine (Finset.sum_subset (subset_univ _) fun i _ hi => ?_).symm
         simp only [limitedSupplyAlloc, hi, ↓reduceDIte]
-    _ ≤ ∑ _i ∈ topKSet k b, (1 : ℝ) :=
-        Finset.sum_le_sum fun i _ => (limitedSupplyAlloc_isUnitAlloc k hUnit b hb i).2
-    _ = ((topKSet k b).card : ℝ) := by simp only [Finset.sum_const, nsmul_eq_mul, mul_one]
+    _ ≤ ((topKSet k b).card : ℝ) := by
+        sum_bound [fun i => (limitedSupplyAlloc_isUnitAlloc k hUnit b hb i).2]
     _ ≤ (k : ℝ) := by rw [card_topKSet]; exact_mod_cast min_le_left k (Fintype.card ι)
 
 /-- When `A` is binary, `limitedSupplyAlloc k A` belongs to `MultiUnit.multiUnitFeasible k`. -/

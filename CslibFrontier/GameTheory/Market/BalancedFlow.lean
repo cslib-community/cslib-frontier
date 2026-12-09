@@ -13,6 +13,7 @@ public import Cslib.Algorithms.Lean.Query.FreeM
 import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -344,15 +345,8 @@ private theorem sum_lt_cutWeight_bipCap_of_cross [DecidableEq I] [DecidableEq G]
     split_ifs <;> linarith
   have hmid : bigM A B a b ≤ ∑ g ∈ cutGoods A X, ∑ i ∈ B \ cutBuyers B X,
       if E g i then bigM A B a b else 0 := by
-    calc
-      bigM A B a b = if E g₀ i₀ then bigM A B a b else 0 := by simp [hE]
-      _ ≤ ∑ i ∈ B \ cutBuyers B X, if E g₀ i then bigM A B a b else 0 :=
-          Finset.single_le_sum (f := fun i => if E g₀ i then bigM A B a b else 0)
-            (fun i _ => hterm_nn g₀ i) hi₀
-      _ ≤ ∑ g ∈ cutGoods A X, ∑ i ∈ B \ cutBuyers B X, if E g i then bigM A B a b else 0 :=
-          Finset.single_le_sum
-            (f := fun g => ∑ i ∈ B \ cutBuyers B X, if E g i then bigM A B a b else 0)
-            (fun g _ => Finset.sum_nonneg fun i _ => hterm_nn g i) hg₀
+    rw [show bigM A B a b = if E g₀ i₀ then bigM A B a b else 0 by simp [hE]]
+    sum_bound [hterm_nn]
   rw [cutWeight_bipCap hs ht]
   have h1 : 0 ≤ ∑ g ∈ A \ cutGoods A X, a g :=
     Finset.sum_nonneg fun g hg => ha g (Finset.mem_sdiff.1 hg).1
@@ -608,10 +602,7 @@ private theorem IsBipFlow.sum_spent_eq_of_closed {A : Finset G} {B : Finset I}
       rw [← Finset.sum_filter_of_ne fun i _ h => hout g hg i ((hf.1 g i).lt_of_ne' h)]
       exact Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => (Finset.mem_filter.1 hi).2)
         fun i _ _ => hf.1 g i
-    _ ≤ ∑ i ∈ H, ∑ g ∈ A, f g i := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_le_sum fun i _ =>
-        Finset.sum_le_sum_of_subset_of_nonneg hJ fun g _ _ => hf.1 g i
+    _ ≤ ∑ i ∈ H, ∑ g ∈ A, f g i := by sum_bound [hf.1]
 
 /-- Extract the bipartite money flow `g i ↦ F (.good g, .buyer i)` from a `RealFlow` `F`. -/
 @[expose] def ofRealFlow (F : FlowVertex I G × FlowVertex I G → ℝ) (g : G) (i : I) : ℝ :=
@@ -1472,10 +1463,7 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
         = ∑ g ∈ G_reach, ∑ i ∈ B_reach, f' g i := Finset.sum_congr rfl fun g hg =>
           (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => le_antisymm
             (not_lt.1 fun hpos => hi (hclosed g hg i (hf'.2.1 g i hpos))) (hf'.1 g i)).symm
-      _ ≤ ∑ i ∈ B_reach, ∑ g : G, f' g i := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_le_sum fun i _ =>
-            Finset.sum_le_univ_sum_of_nonneg fun g => hf'.1 g i
+      _ ≤ ∑ i ∈ B_reach, ∑ g : G, f' g i := by sum_bound [hf'.1]
       _ ≤ ∑ i ∈ B_reach, ∑ g : G, f g i :=
           Finset.sum_le_sum fun i hi => (hf'.2.2.2 i).trans_eq (hB_sat i hi).symm
       _ = ∑ g ∈ G_reach, ∑ i : I, f g i := hf_eq

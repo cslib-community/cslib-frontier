@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.AssignSL
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Frozen
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.MeanInequalities
 
 /-!
@@ -399,8 +400,8 @@ noncomputable def succSum (φ : CNF (Fin n)) (w : ℕ) (π₀ : Equiv.Perm (Fin 
 
 /-- The success sum is nonnegative. -/
 theorem succSum_nonneg (π₀ : Equiv.Perm (Fin n)) (i : ℕ) (τ : Fin n → Option Bool) :
-    0 ≤ succSum φ w π₀ i τ :=
-  sum_nonneg fun _ _ => sum_nonneg fun _ _ => by positivity
+    0 ≤ succSum φ w π₀ i τ := by
+  sum_bound [succSum]
 
 /-- **The success recursion** (original), the exact form of [Hertli, Observation 9][Hertli2011]
 for the unmodified algorithm and [Scheder, Steinberger, Observation 1][SchederSteinberger2017]
@@ -527,14 +528,10 @@ theorem factorial_mul_le_succSum (hp : 1 - 1 / (2 * Real.log 2) ≤ p)
     have hc : totalCost φ w p τ = 0 := sum_eq_zero fun x _ => cost_of_ne_none fun hx => by
       simpa [hτ, prefixSet_self] using mem_free.2 hx
     rw [hc, neg_zero, Real.rpow_zero, Nat.factorial_zero, Nat.cast_one, one_mul]
-    unfold succSum
-    calc (1 : ℝ) = (1 / 2 : ℝ) ^ guessCount φ w σ π₀ n := by rw [guessCount_self, pow_zero]
-      _ ≤ ∑ π ∈ univ.filter (EqOnPrefix · π₀ n), (1 / 2 : ℝ) ^ guessCount φ w σ π n :=
-          single_le_sum (f := fun π => (1 / 2 : ℝ) ^ guessCount φ w σ π n)
-            (fun _ _ => by positivity) (mem_filter.2 ⟨mem_univ _, fun _ _ => rfl⟩)
-      _ ≤ _ := single_le_sum (f := fun α => ∑ π ∈ univ.filter (EqOnPrefix · π₀ n),
-            (1 / 2 : ℝ) ^ guessCount φ w α π n)
-            (fun _ _ => sum_nonneg fun _ _ => by positivity) (mem_filter.2 ⟨mem_univ _, hσ⟩)
+    have hπ₀ : π₀ ∈ univ.filter (EqOnPrefix · π₀ n) := mem_filter.2 ⟨mem_univ _, fun _ _ => rfl⟩
+    have hσ' : σ ∈ univ.filter (IsSatExtension φ τ) := mem_filter.2 ⟨mem_univ _, hσ⟩
+    rw [show (1 : ℝ) = (1 / 2 : ℝ) ^ guessCount φ w σ π₀ n by rw [guessCount_self, pow_zero]]
+    sum_bound [succSum]
   | succ m ih =>
     intro i π₀ τ hi hτ hsat
     have hin : i < n := by omega
@@ -649,9 +646,7 @@ theorem round_success_ge_of_guess_le (hp : 1 - 1 / (2 * Real.log 2) ≤ p)
   have hτ : free (fun _ : Fin n => (none : Option Bool)) = (prefixSet 1 0)ᶜ :=
     Finset.ext fun _ => by simp [prefixSet_zero]
   have hcost : totalCost φ w p (fun _ => none) ≤ p * n := by
-    calc totalCost φ w p (fun _ => none) ≤ ∑ _x : Fin n, p :=
-          sum_le_sum fun x _ => cost_le hp0 herr hsat x
-      _ = p * n := by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+    sum_bound [totalCost, cost_le hp0 herr hsat]
   calc (2 : ℝ) ^ (-(p * n)) ≤ (2 : ℝ) ^ (-totalCost φ w p (fun _ => none)) :=
         Real.rpow_le_rpow_of_exponent_le one_le_two (neg_le_neg hcost)
     _ ≤ _ := le_of_mul_le_mul_left

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 public import Mathlib.Analysis.Matrix.Order
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -103,24 +104,7 @@ private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n
         fun _ _ => by simp]
     sum_ring [map_sum, map_smul]
   rw [hB]
-  calc ‖∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          X i j * Y k l * B (Matrix.single i j 1) (Matrix.single k l 1)‖
-      ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖X i j‖ * ‖Y k l‖ * ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖ := by
-        refine (norm_sum_le _ _).trans <| sum_le_sum fun i _ => (norm_sum_le _ _).trans <|
-          sum_le_sum fun j _ => (norm_sum_le _ _).trans <| sum_le_sum fun k _ =>
-            (norm_sum_le _ _).trans <| sum_le_sum fun l _ => ?_
-        rw [norm_mul, norm_mul]
-    _ ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖X‖ * ‖Y‖ * ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖ := by
-        refine sum_le_sum fun i _ => sum_le_sum fun j _ => sum_le_sum fun k _ =>
-          sum_le_sum fun l _ => ?_
-        gcongr
-        · exact Matrix.norm_apply_le_l2_opNorm X i j
-        · exact Matrix.norm_apply_le_l2_opNorm Y k l
-    _ = (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖) * ‖X‖ * ‖Y‖ := by
-        sum_ring
+  sum_bound [Matrix.norm_apply_le_l2_opNorm]
 
 private theorem norm_bilin_unit_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
     (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) (Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}) :
@@ -128,8 +112,7 @@ private theorem norm_bilin_unit_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Mat
       ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖ := by
   set C : ℝ := ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
     ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖
-  have hC : 0 ≤ C := sum_nonneg fun _ _ => sum_nonneg fun _ _ =>
-    sum_nonneg fun _ _ => sum_nonneg fun _ _ => norm_nonneg _
+  have hC : 0 ≤ C := by sum_bound [C]
   refine (norm_bilin_le_sum_basis B X.val Y.val).trans ?_
   calc C * ‖X.val‖ * ‖Y.val‖ ≤ C * 1 * 1 := by gcongr; exacts [X.property, Y.property]
     _ = C := by ring

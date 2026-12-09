@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -207,10 +208,7 @@ private theorem expect_bktCube_cubby_le {Bot₂ α W : Type*} [Fintype Bot₂] [
       rw [hashLoad_restrict_eq_card_hit uSlot Zsub inPre hinj (H t2) s]
   simp_rw [hrew]
   rw [Finset.expect_sum_comm]
-  calc ∑ s : Fin (2 ^ kExp), _
-      ≤ ∑ _s : Fin (2 ^ kExp), (160 : ℝ) := Finset.sum_le_sum fun s _ => hexp_s s
-    _ = 160 * ((2 ^ kExp : ℕ) : ℝ) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+  sum_bound [hexp_s]
 
 private theorem bktCube_moment_budget {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     let K := cubbySize n_max
@@ -308,11 +306,7 @@ private theorem bktCubeSum_mean_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_max 
             ring
   have hFCK : F * Cf * K ≤ n_max := numFac_mul_cubbies_mul_cubbySize_le n_max
   calc ∑ fc ∈ (Finset.univ : Finset (Fin F × Fin Cf)), _
-      ≤ ∑ _fc ∈ (Finset.univ : Finset (Fin F × Fin Cf)), (5 / (K : ℝ) ^ 2) :=
-        Finset.sum_le_sum fun fc _ => hper fc
-    _ = ((F * Cf : ℕ) : ℝ) * (5 / (K : ℝ) ^ 2) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
-          Fintype.card_fin, nsmul_eq_mul]
+      ≤ ((F * Cf : ℕ) : ℝ) * (5 / (K : ℝ) ^ 2) := by sum_bound [hper]
     _ ≤ ((n_max : ℝ) / (K : ℝ)) * (5 / (K : ℝ) ^ 2) := by
         refine mul_le_mul_of_nonneg_right ?_ (by positivity)
         rw [le_div_iff₀ (Nat.cast_pos.mpr (Nat.two_pow_pos _))]
@@ -625,11 +619,7 @@ private theorem facBktOverflow_mean_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_
     calc _ ≤ 6 / (6 * (K : ℝ)) := div_le_div_of_nonneg_right hexp (by positivity)
       _ = 1 / (K : ℝ) := by field_simp [hK_pos.ne']
   calc ∑ cl ∈ (Finset.univ : Finset (Fin Cf)), _
-      ≤ ∑ _cl ∈ (Finset.univ : Finset (Fin Cf)), (1 / (K : ℝ)) :=
-        Finset.sum_le_sum fun cl _ => hper cl
-    _ = (Cf : ℝ) / (K : ℝ) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, one_div,
-          ← div_eq_mul_inv]
+      ≤ (Cf : ℝ) / (K : ℝ) := by sum_bound [hper]
     _ ≤ 2 := by
         rw [div_le_iff₀ hK_pos]
         have hCf_le : Cf ≤ 2 * K := by
@@ -756,12 +746,9 @@ private theorem facBktOverflow_bot_dens_le {Bot₂ : Type*} [Fintype Bot₂] {c 
   calc (((Finset.univ : Finset (Fin (SuccinctWhp.numBucketsWhp n_max))).biUnion _).dens : ℝ)
       ≤ ∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), _ :=
         ((NNRat.cast_le (K := ℝ)).2 Finset.dens_biUnion_le).trans_eq (NNRat.cast_sum _ _)
-    _ ≤ ∑ _f : Fin (SuccinctWhp.numBucketsWhp n_max), (2 * ((1 : ℝ) / 2) ^ mConc c n_max) :=
-        Finset.sum_le_sum fun f _ =>
-          facBktOverflow_per_fac_dens_le hth S facFn cLocalFn hcub_le inPreFn hdisj_cub
-            hinj_uSlot W₂ hmem_W₂ H hh_ind f
-    _ = (SuccinctWhp.numBucketsWhp n_max : ℝ) * (2 * ((1 : ℝ) / 2) ^ mConc c n_max) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    _ ≤ (SuccinctWhp.numBucketsWhp n_max : ℝ) * (2 * ((1 : ℝ) / 2) ^ mConc c n_max) := by
+        sum_bound [facBktOverflow_per_fac_dens_le hth S facFn cLocalFn hcub_le inPreFn hdisj_cub
+          hinj_uSlot W₂ hmem_W₂ H hh_ind]
     _ ≤ (n_max : ℝ) * (1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5))) :=
         mul_le_mul (by exact_mod_cast hF_le_n) (two_mul_half_pow_mConc_le hth)
           (by positivity) (Nat.cast_nonneg _)
@@ -815,16 +802,10 @@ private theorem bktCubeSum_le_of_lt_keyBits {c U n_max : ℕ} (hth : kickThresho
     rcases Nat.lt_or_eq_of_le hm with hm2 | rfl
     · simp [show ¬ (2 ≤ m) by omega]
     · decide
-  calc bktCubeSum c U n_max θ Z
-      ≤ ∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), ∑ cl : Fin (cubbiesPerFac n_max),
-          ∑ r : Fin (cubbySize n_max), 16 * sPrefLoad c U n_max θ Z f cl r :=
-        Finset.sum_le_sum fun f _ => Finset.sum_le_sum fun cl _ =>
-          Finset.sum_le_sum fun r _ =>
-            hcell_le _ (sPrefLoad_le_two_of_lt_keyBits hth hkey θ Z f cl r)
-    _ = 16 * ∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), ∑ cl : Fin (cubbiesPerFac n_max),
-          ∑ r : Fin (cubbySize n_max), sPrefLoad c U n_max θ Z f cl r := by
-        simp only [← Finset.mul_sum]
-    _ = 16 * #Z := by rw [sum_sPrefLoad hth θ Z]
+  calc bktCubeSum c U n_max θ Z ≤ 16 * #Z := by
+        sum_bound [bktCubeSum,
+          fun f cl r => hcell_le _ (sPrefLoad_le_two_of_lt_keyBits hth hkey θ Z f cl r),
+          sum_sPrefLoad hth θ Z]
     _ ≤ 256 * n_max := by omega
 
 private theorem facBktOverflowCount_eq_zero_of_lt_keyBits {c U n_max : ℕ}

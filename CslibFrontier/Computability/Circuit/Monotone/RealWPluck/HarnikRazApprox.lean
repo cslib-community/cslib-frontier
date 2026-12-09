@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -322,19 +323,12 @@ private theorem sum_Icc_hrR_div_hrQ_le {k ℓ : ℕ} (hk : 2 ≤ k) :
     rw [div_le_iff₀ hq_pos]
     cast_linarith [hrQ_ge_eight_mul_hrR (ℓ := ℓ) hk]
   rw [← Finset.Ico_succ_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Order.succ_eq_add_one]
-  calc ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
-          ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ (ℓ + 1 + j)
-      ≤ ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
-          ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((1 : ℝ) / 8) ^ j := by
-        refine Finset.sum_le_sum fun j _ => ?_
-        rw [pow_add]
-        exact mul_le_mul (pow_le_pow_left₀ (by positivity) hrq_c _)
-          (pow_le_pow_left₀ (by positivity) hrq_8 _) (by positivity) (by positivity)
-    _ = ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) *
-          ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)), ((1 : ℝ) / 8) ^ j :=
-        (Finset.mul_sum _ _ _).symm
-    _ ≤ ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) :=
-        mul_le_mul_of_nonneg_left (geom_sum_eighth_le _) (by positivity)
+  have hpt (j : ℕ) : ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ (ℓ + 1 + j) ≤
+      ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((1 : ℝ) / 8) ^ j := by
+    rw [pow_add]
+    exact mul_le_mul (pow_le_pow_left₀ (by positivity) hrq_c _)
+      (pow_le_pow_left₀ (by positivity) hrq_8 _) (by positivity) (by positivity)
+  sum_bound [hpt, geom_sum_eighth_le]
 
 private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ)
     (φ : (Fin k → ℝ) → ℝ)
@@ -356,12 +350,8 @@ private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 
     rw [hraw_dom] at hT
     unfold kUnionFamily at hT
     rcases Finset.mem_image.mp hT with ⟨ts, hts, rfl⟩
-    calc (Finset.univ.biUnion ts).card
-        ≤ ∑ i : Fin k, (ts i).card := Finset.card_biUnion_le
-      _ ≤ ∑ _i : Fin k, ℓ :=
-          Finset.sum_le_sum fun i _ => (hU i).left (ts i) (Fintype.mem_piFinset.mp hts i)
-      _ = k * ℓ := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    have hpt (i : Fin k) : (ts i).card ≤ ℓ := (hU i).left (ts i) (Fintype.mem_piFinset.mp hts i)
+    exact Finset.card_biUnion_le.trans (by sum_bound [hpt])
   have hinter := lemma3_fanink_intersection hk hℓ1 hr2 (fun i => (F i).dom) hU
   have hprob1 := hrPolyProb_truncValid_lt_le F_raw hraw_card_le
   set c := k * (k - 1) / 2
@@ -400,15 +390,9 @@ private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 
     have hmul : c * (ℓ + 1) = c * ℓ + c := by ring
     omega
   calc hrPolyProb k ℓ (fun P => F_trunc.eval (hrGraph k ℓ P) < F_raw.eval (hrGraph k ℓ P))
-      ≤ ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
-          (2 : ℝ) ^ (c * ℓ + k - 1) * ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ t :=
-        hprob1.trans (Finset.sum_le_sum hinner)
-    _ = (2 : ℝ) ^ (c * ℓ + k - 1) *
-          ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ), ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ t :=
-        (Finset.mul_sum _ _ _).symm
-    _ ≤ (2 : ℝ) ^ (c * (ℓ + 1)) * (((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7)) :=
-        mul_le_mul hpow_le (sum_Icc_hrR_div_hrQ_le hk)
-          (Finset.sum_nonneg fun _ _ => by positivity) (by positivity)
+      ≤ (2 : ℝ) ^ (c * (ℓ + 1)) * (((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7)) :=
+        (hprob1.trans (by sum_bound [hinner] : _ ≤ (2 : ℝ) ^ (c * ℓ + k - 1) * _)).trans
+          (mul_le_mul hpow_le (sum_Icc_hrR_div_hrQ_le hk) (by positivity) (by positivity))
     _ = (2 / 7 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
         rw [inv_pow, mul_pow, ← pow_mul, pow_succ (4 : ℝ) ℓ]
         have h2ne : (2 : ℝ) ^ (c * (ℓ + 1)) ≠ 0 := by positivity
@@ -502,15 +486,8 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
           mul_le_mul (pow_le_one₀ (by norm_num) (by norm_num)) (by rw [hcompl]; linarith)
             (bernoulliProb_nonneg (by norm_num) (by norm_num) _) (by norm_num)
       _ = ((hrEpsDenom k ℓ : ℝ))⁻¹ := one_mul _
-  calc (∑ j : Fin tr.steps, ((1 : ℝ) / 4) ^ (tr.core j).card *
-          bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y))
-      ≤ ∑ _j : Fin tr.steps, ((hrEpsDenom k ℓ : ℝ))⁻¹ := Finset.sum_le_sum fun j _ => hterm_le j
-    _ = (tr.steps : ℝ) * ((hrEpsDenom k ℓ : ℝ))⁻¹ := by
-        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    _ ≤ ((2 ^ k : ℝ) * (ℓ : ℝ) * ((2 ^ (k - 1) : ℝ) * (hrR k ℓ : ℝ)) ^ ℓ) *
-          ((hrEpsDenom k ℓ : ℝ))⁻¹ :=
-        mul_le_mul_of_nonneg_right (le_of_lt hsteps_lt) (le_of_lt hε0)
-    _ = (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := hrEpsDenom_ratio hk hℓ1
+  rw [← hrEpsDenom_ratio hk hℓ1]
+  sum_bound [hterm_le, hsteps_lt.le]
 
 private theorem step_gate_approx {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ)
     (φ : (Fin k → ℝ) → ℝ) (hφ : IsMonotoneGate k φ)

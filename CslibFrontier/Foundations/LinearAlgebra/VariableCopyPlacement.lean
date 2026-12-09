@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import CslibFrontier.Foundations.LinearAlgebra.ExchangeReplacement
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Nat.Factorial.BigOperators
@@ -525,9 +526,7 @@ theorem sum_abs_varMeasurementMatrix_le {A : Type*} [Fintype A] (Q r A₀ R : �
   refine (sum_le_sum fun v _ => abs_sum_le_sum_abs _ _).trans ?_
   rw [sum_filter_and_fiber]
   refine (sum_filter_place_fst_le hinj p.1 fun _ => abs_nonneg _).trans ?_
-  refine (sum_le_sum fun y _ => abs_eigenvecInt_le_one p.2.val y).trans_eq ?_
-  rw [sum_const, card_univ, card_auxLabel]
-  simp
+  sum_bound [abs_eigenvecInt_le_one p.2.val, card_auxLabel]
 
 /-- On any `{0, 1}`-valued vector `x : Fin n → ℤ`, every coordinate of
 `(varMeasurementMatrix Q r A₀ R ℤ place varOf).mulVec x` has absolute value at most
@@ -662,19 +661,8 @@ theorem rowNorm1_subsetSwapMatrix {Q r : ℕ} (J : Finset (Fin Q)) (u : AuxLabel
 theorem rowNorm1_mul_le {Q r : ℕ} (A B : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ)
     (M : ℤ) (hB : ∀ z : AuxLabel Q r, rowNorm1 B z ≤ M) (u : AuxLabel Q r) :
     rowNorm1 (A * B) u ≤ rowNorm1 A u * M := by
-  unfold rowNorm1
-  calc
-    (∑ y : AuxLabel Q r, |(A * B) u y|) ≤
-        ∑ y : AuxLabel Q r, ∑ z : AuxLabel Q r, |A u z| * |B z y| := by
-      refine sum_le_sum fun y _ => ?_
-      rw [Matrix.mul_apply]
-      exact (abs_sum_le_sum_abs _ _).trans (le_of_eq (sum_congr rfl fun z _ => abs_mul _ _))
-    _ = ∑ z : AuxLabel Q r, |A u z| * rowNorm1 B z := by
-      rw [sum_comm]
-      exact sum_congr rfl fun z _ => (mul_sum _ _ _).symm
-    _ ≤ ∑ z : AuxLabel Q r, |A u z| * M :=
-      sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (hB z) (abs_nonneg _)
-    _ = rowNorm1 A u * M := (sum_mul _ _ _).symm
+  simp only [rowNorm1] at hB ⊢
+  sum_bound [Matrix.mul_apply, hB]
 
 theorem rowNorm1_twoW0_le (Q r : ℕ) (u : AuxLabel Q r) :
     rowNorm1 (twoW0 Q r ℤ) u ≤ 2 * (Q : ℤ) := by
@@ -749,9 +737,7 @@ theorem rowNorm1_M0ScaledInt_le {Q r A₀ R : ℕ} (hQ : 0 < Q) (hI : ∀ a < R 
     have hpow : (4 * (Q : ℤ)) ^ j ≤ (4 * (Q : ℤ)) ^ (R - 1) :=
       pow_le_pow_right₀ (by omega) hjle
     exact mul_le_mul hdiv (hfall.trans hpow) (rowNorm1_nonneg _ _) (by positivity)
-  refine (sum_le_sum hterm).trans_eq ?_
-  rw [sum_const, card_range, nsmul_eq_mul]
-  ring
+  sum_bound [hterm]
 
 /-- **Lemma 4.6 auxiliary row coefficient bound (p. 33)**: when `0 < Q` and every interpolation
 node `A₀ + a` (`a < R - 1`) is at most `Q` (`hI : ∀ a < R - 1, A₀ + a ≤ Q`), for every

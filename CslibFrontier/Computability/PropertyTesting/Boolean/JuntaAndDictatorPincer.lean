@@ -29,6 +29,7 @@ import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -274,13 +275,8 @@ private theorem few_blocks_le_pair_collisions {k r : ℕ} {f : (ι → Bool) →
           _ ≤ _ := card_le_card hsub
       exact hgood hcard
     obtain ⟨i, hi, j, hj, hij⟩ := hnotinj
-    have h1 : (1 : ℝ) ≤ ∑ j' ∈ H₀.erase i, if π i = π j' then (1 : ℝ) else 0 :=
-      (by simp [hij] : (1 : ℝ) = if π i = π j then 1 else 0).trans_le
-        (single_le_sum (f := fun j' => if π i = π j' then (1 : ℝ) else 0)
-          (fun _ _ => by split_ifs <;> norm_num) hj)
-    exact h1.trans (single_le_sum
-      (f := fun i' => ∑ j' ∈ H₀.erase i', if π i' = π j' then (1 : ℝ) else 0)
-      (fun _ _ => sum_nonneg fun _ _ => by split_ifs <;> norm_num) hi)
+    rw [show (1 : ℝ) = if π i = π j then (1 : ℝ) else 0 by simp [hij]]
+    sum_bound
 
 private theorem expect_few_blocks_of_many_heavy {k r : ℕ} {f : (ι → Bool) → Bool} {θ : ℝ}
     {H₀ : Finset ι} (hH₀_card : #H₀ = k + 1) (hH₀_inf : ∀ i ∈ H₀, θ ≤ blockInfluence {i} f)
@@ -488,9 +484,7 @@ private theorem few_blocks_le_sum_light_blocks {k r : ℕ} {f : (ι → Bool) �
           _ ≤ _ := card_le_card hsub
       exact hgood hcard
     obtain ⟨j, hj⟩ := hex
-    exact (by simp [hj] : (1 : ℝ) = if X (idx j) π < 2 * θ then 1 else 0).trans_le
-      (single_le_sum (f := fun j' => if X (idx j') π < 2 * θ then (1 : ℝ) else 0)
-        (fun _ _ => by split_ifs <;> norm_num) (mem_univ j))
+    sum_bound
 
 open scoped Classical in
 private theorem expect_few_blocks_of_few_heavy {k r : ℕ} {f : (ι → Bool) → Bool} {ε : ℝ}
@@ -526,12 +520,9 @@ private theorem expect_few_blocks_of_few_heavy {k r : ℕ} {f : (ι → Bool) �
           (fun b π => sum_filter_tailCoordWeight_le_two_mul_blockInfluence f H b π) π
     _ = ∑ j : Fin (k + 1), 𝔼 π : ι → Fin r, if X (idx j) π < 2 * θ then (1 : ℝ) else 0 :=
         expect_sum_comm _ _ _
-    _ ≤ ∑ _j : Fin (k + 1), (1 / (8 * (k + 1 : ℝ))) :=
-        sum_le_sum fun j _ => chebyshev_blockWeight_lt hr_pos Hᶜ (tailCoordWeight f H) hε0 hW_ge
-          hw_nn hw_le (sum_tailCoordWeight f H) (idx j)
-    _ = ((k + 1 : ℕ) : ℝ) * (1 / (8 * (k + 1 : ℝ))) := by simp
-    _ = 1 / 8 := by rw [Nat.cast_add, Nat.cast_one]; field_simp
-    _ ≤ 1 / 4 := by norm_num
+    _ ≤ 1 / 4 := by
+        sum_bound [chebyshev_blockWeight_lt hr_pos Hᶜ (tailCoordWeight f H) hε0 hW_ge
+          hw_nn hw_le (sum_tailCoordWeight f H)]
 
 open scoped Classical in
 /-- **FKRSS / Blais random `r`-partition lemma** (`r = ⌈64 * (k + 1) ^ 2 / ε⌉₊`)
@@ -681,13 +672,8 @@ private theorem passes_juntaTest_le_sum_all_agree {k r s : ℕ} {f : (ι → Boo
         at hpass
       omega
     obtain ⟨b, hbB, hball⟩ := hex
-    exact (by simp [hball] : (1 : ℝ) = if ∀ t : Fin s,
-        f (smp b t).1 = f ((univ.filter (π · = b)).piecewise (smp b t).2 (smp b t).1)
-        then 1 else 0).trans_le
-      (single_le_sum (f := fun b' => if ∀ t : Fin s,
-        f (smp b' t).1 = f ((univ.filter (π · = b')).piecewise (smp b' t).2 (smp b' t).1)
-        then (1 : ℝ) else 0) (fun _ _ => by split_ifs <;> norm_num) hbB)
-  · exact sum_nonneg fun _ _ => by split_ifs <;> norm_num
+    sum_bound
+  · sum_bound
 
 open scoped Classical in
 private theorem juntaTest_good_partition_accept_le {k r s : ℕ} {f : (ι → Bool) → Bool} {θ : ℝ}
@@ -705,15 +691,14 @@ private theorem juntaTest_good_partition_accept_le {k r s : ℕ} {f : (ι → Bo
     _ = ∑ b ∈ B, (1 - blockInfluence (univ.filter (π · = b)) f) ^ s := by
         rw [expect_sum_comm]
         exact sum_congr rfl fun b _ => expect_all_trials_agree f π b
-    _ ≤ ∑ _b ∈ B, (1 - θ) ^ s := sum_le_sum fun b hb =>
-        pow_le_pow_left₀ (by linarith [blockInfluence_le_one (univ.filter (π · = b)) f])
-          (by linarith [(mem_filter.1 (hB_sub hb)).2]) s
-    _ ≤ ∑ _b ∈ B, (1 / (1 + (s : ℝ) * θ)) :=
-        sum_le_sum fun _ _ => Real.one_sub_pow_le_one_div_one_add_mul hθ0 hθ1 s
-    _ ≤ ∑ _b ∈ B, (1 / (16 * (k + 1 : ℝ))) :=
-        sum_le_sum fun _ _ => one_div_le_one_div_of_le (by positivity) (by linarith)
-    _ = (#B : ℝ) * (1 / (16 * (k + 1 : ℝ))) := by simp
-    _ = 1 / 16 := by rw [hB_card, Nat.cast_add, Nat.cast_one]; field_simp
+    _ ≤ 1 / 16 := by
+        have hpt (b : Fin r) (hb : b ∈ B) :
+            (1 - blockInfluence (univ.filter (π · = b)) f) ^ s ≤ 1 / (16 * (k + 1 : ℝ)) :=
+          (pow_le_pow_left₀ (by linarith [blockInfluence_le_one (univ.filter (π · = b)) f])
+            (by linarith [(mem_filter.1 (hB_sub hb)).2]) s).trans
+            ((Real.one_sub_pow_le_one_div_one_add_mul hθ0 hθ1 s).trans
+              (one_div_le_one_div_of_le (by positivity) (by linarith)))
+        sum_bound [hpt, hB_card]
 
 /-- **Dimension-free one-sided `k`-junta testing theorem** (`O(k ^ 6 / ε ^ 3)` queries)
 [FischerKindlerRonSafraSamorodnitsky2004] [Blais2009]. -/
@@ -1257,23 +1242,17 @@ private theorem cg_expect_bad_no_le {k : ℕ} (hk : 7 ≤ k) :
       (if ∀ i₀ : Fin (k + 1), (1 / 3 : ℝ) ≤ cgInfl i₀ f then (0 : ℝ) else 1) ≤
         ∑ i₀ : Fin (k + 1), if cgInfl i₀ f < 1 / 3 then (1 : ℝ) else 0 := by
     split_ifs with hall
-    · exact sum_nonneg fun _ _ => by split_ifs <;> norm_num
+    · sum_bound
     · push Not at hall
       obtain ⟨i₀, hi₀⟩ := hall
-      exact (ite_eq_left hi₀).symm.trans_le
-        (single_le_sum (f := fun i' => if cgInfl i' f < 1 / 3 then (1 : ℝ) else 0)
-          (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀))
+      sum_bound
   calc _ ≤ 𝔼 f : BitString (k + 1) → Bool,
           ∑ i₀ : Fin (k + 1), if cgInfl i₀ f < 1 / 3 then (1 : ℝ) else 0 :=
         expect_le_expect fun f _ => hpt f
     _ = ∑ i₀ : Fin (k + 1),
           𝔼 f : BitString (k + 1) → Bool, if cgInfl i₀ f < 1 / 3 then (1 : ℝ) else 0 :=
         expect_sum_comm _ _ _
-    _ ≤ ∑ _i₀ : Fin (k + 1), (243 / (4 : ℝ) ^ k) :=
-        sum_le_sum fun i₀ _ => cg_expect_low_infl_le i₀
-    _ = ((k + 1 : ℝ) * 243) / (4 : ℝ) ^ k := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_add, Nat.cast_one]
-        ring
+    _ ≤ ((k + 1 : ℝ) * 243) / (4 : ℝ) ^ k := by sum_bound [cg_expect_low_infl_le]
     _ ≤ 2 / 15 := fourth_moment_tail_le hk
 
 private noncomputable def cgLoss {n k : ℕ} (hkn : k + 1 ≤ n)

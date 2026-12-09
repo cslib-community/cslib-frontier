@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChildError
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteError
+import CslibFrontier.Tactic.SumBound
 import Mathlib.Analysis.MeanInequalities
 
 /-!
@@ -39,10 +40,7 @@ private lemma sum_fourth_le {I : Type*} (S : Finset I) (f : I → ℝ)
   have h := Real.rpow_sum_le_const_mul_sum_rpow_of_nonneg S (f := f) (p := 4) (by norm_num) hf
   norm_num only [Real.rpow_natCast, Real.rpow_ofNat] at h
   apply h.trans
-  calc
-    (#S : ℝ) ^ 3 * ∑ i ∈ S, f i ^ 4 ≤ (#S : ℝ) ^ 3 * ∑ _i ∈ S, B :=
-      mul_le_mul_of_nonneg_left (sum_le_sum hb) (by positivity)
-    _ = _ := by simp only [sum_const, nsmul_eq_mul]; ring
+  sum_bound [hb]
 
 variable {k : ℕ} {Role Symbol V Ω : Type*} [Fintype V] [Fintype Ω]
   (channels : Role → ℝ → List Symbol → Ω → V → Prop)
@@ -296,19 +294,15 @@ theorem conditionalChildCost_le_of_root_budgets
   have hs : 0 ≤ scale := by dsimp only [scale, residualCostCoefficient]; positivity
   have hc : 0 ≤ c := by dsimp only [c]; positivity
   have hb : 0 ≤ budget := by dsimp only [budget]; positivity
-  have he0 (a : ℕ × Request k Role Symbol) (σ : Ω) : 0 ≤ entry a σ :=
-    sum_nonneg fun x _ => sum_nonneg fun y _ => by positivity
-  have hq (σ : Ω) : 0 ≤ q σ := sum_nonneg fun a _ => he0 a σ
+  have he0 (a : ℕ × Request k Role Symbol) (σ : Ω) : 0 ≤ entry a σ := by sum_bound [entry]
+  have hq (σ : Ω) : 0 ≤ q σ := by sum_bound [q, he0]
   have hentry (i : ℕ) (r : Request k Role Symbol) (hr : (i, r) ∈ calls)
       (σ : Ω) (x y : V) (hx : r.source.retains channels σ x) :
       |estimated i σ r x y - canonical i σ r x y| ^ 4 ≤ q σ := by
     by_cases hy : r.usage.retains channels σ y
     · have hy' : y ∈ ({y | r.usage.retains channels σ y} : Finset V) := by simpa using hy
       have hx' : x ∈ ({x | r.source.retains channels σ x} : Finset V) := by simpa using hx
-      refine le_trans ?_ (single_le_sum (fun a _ => he0 a σ) hr)
-      refine le_trans ?_ (single_le_sum (fun _ _ => sum_nonneg fun _ _ => by positivity) hx')
-      exact single_le_sum (fun w _ =>
-        pow_nonneg (abs_nonneg (estimated i σ r x w - canonical i σ r x w)) 4) hy'
+      sum_bound [q, entry]
     · simpa [(hoff i r hr σ x y hy).1, (hoff i r hr σ x y hy).2] using hq σ
   have hmoment (a : ℕ × Request k Role Symbol) (ha : a ∈ calls) :
       (𝔼 σ, entry a σ) ≤ budget / (1 + #calls) := by
@@ -336,12 +330,8 @@ theorem conditionalChildCost_le_of_root_budgets
     simpa only [mul_div_assoc, mul_comm (N * a.2.source.rate) c] using
       div_le_div_of_nonneg_right (mul_div_one_add_le (mul_nonneg hc hNu.le) hb) (by positivity)
   have hmean : (𝔼 σ, q σ) ≤ budget := by
-    calc
-      _ = ∑ a ∈ calls, 𝔼 σ, entry a σ := expect_sum_comm _ _ _
-      _ ≤ ∑ _a ∈ calls, budget / (1 + #calls) := sum_le_sum hmoment
-      _ ≤ budget := by
-        simp only [sum_const, nsmul_eq_mul]
-        exact mul_div_one_add_le (Nat.cast_nonneg _) hb
+    rw [expect_sum_comm]
+    sum_bound [hmoment, mul_div_one_add_le (Nat.cast_nonneg (#calls)) hb]
   let cost := fun σ x y =>
     (∑ i ∈ bins, positiveChildError channels l i .residual source midpoint terminal
       (b i) CA CB (estimated i σ) (canonical i σ) x y) +

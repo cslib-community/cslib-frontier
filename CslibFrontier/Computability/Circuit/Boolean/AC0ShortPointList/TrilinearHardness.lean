@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumBound
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Field.ZMod
@@ -496,11 +497,7 @@ private theorem sq_sum_abs_trilinearCorr_le {a : ℕ} (ρ : PartialAssignment (F
     rw [sum_congr rfl fun z _ => (hsgn_mul z).symm]
     sum_ring [trilinearCorr, G, idxX, idxY]
   have hf2 : (∑ w : BitString (2 * a), f w ^ 2) ≤ (2 : ℝ) ^ (2 * a) := by
-    calc ∑ w : BitString (2 * a), f w ^ 2
-        ≤ ∑ _w : BitString (2 * a), (1 : ℝ) := sum_le_sum fun w _ => by nlinarith [abs_le.1 (hf w)]
-      _ = (2 : ℝ) ^ (2 * a) := by
-          rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-            nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
+    sum_bound [fun w => show f w ^ 2 ≤ 1 by nlinarith [abs_le.1 (hf w)]]
   have hG2 : (∑ w : BitString (2 * a), G w ^ 2) / (2 : ℝ) ^ (2 * a) ≤
       ∑ z₁ ∈ Sbad, ∑ z₂ ∈ Sbad,
         (kerCard (toeplitzSub ρ (fun k => z₁ k ^^ z₂ k)) : ℝ) / (2 : ℝ) ^ #(freeX ρ) := by
@@ -550,8 +547,7 @@ private theorem card_bad_z_le_kerCard_moment {a t : ℕ}
     have hcs_sq : (γ * (#Sbad : ℝ)) ^ 2 ≤ ∑ p ∈ Sbad ×ˢ Sbad, hval p := by
       rw [Finset.sum_product]
       have h1 : γ * (#Sbad : ℝ) ≤ ∑ z ∈ Sbad, |trilinearCorr ρ z f| := by
-        simpa only [sum_const, nsmul_eq_mul, mul_comm] using
-          sum_le_sum fun z (hz : z ∈ Sbad) => (mem_filter.1 hz).2
+        sum_bound [Sbad]
       exact (pow_le_pow_left₀ (by positivity) h1 2).trans (sq_sum_abs_trilinearCorr_le ρ f hf Sbad)
     have havg : γ ^ 2 ≤ (∑ p ∈ Sbad ×ˢ Sbad, hval p) / ((#Sbad : ℝ) ^ 2) := by
       rw [le_div_iff₀ (by positivity)]
@@ -740,8 +736,8 @@ private theorem card_sumset_ge {a D : ℕ} {I Jy : Finset (Fin a)}
       calc #(T i ∩ S I')
           ≤ #(I'.biUnion fun i' => T i ∩ T i') := card_le_card hsub
         _ ≤ ∑ i' ∈ I', #(T i ∩ T i') := card_biUnion_le
-        _ ≤ ∑ _i' ∈ I', D := sum_le_sum fun i' hi' => hinter_pair i i' (fun h => hi (h ▸ hi'))
-        _ = #I' * D := by rw [sum_const, smul_eq_mul]
+        _ ≤ #I' * D := by
+            sum_bound [fun i' (hi' : i' ∈ I') => hinter_pair i i' (fun h => hi (h ▸ hi'))]
     have hunion_card : #(T i ∪ S I') + #(T i ∩ S I') = #(T i) + #(S I') :=
       card_union_add_card_inter _ _
     have htri : (#I' + 1) * #I' / 2 = #I' * (#I' - 1) / 2 + #I' := by
@@ -1233,8 +1229,7 @@ theorem exists_bad_z_widthCNF_le {a b t D r : ℕ} (ht : 1 ≤ t)
           rw [← Finset.sum_div]
           exact div_le_div_of_nonneg_right (by exact_mod_cast card_biUnion_le) (by positivity)
       _ ≤ (2 : ℝ) ^ (mFree * L) * ((t : ℝ) + 1) * (2 : ℝ) ^ (-((t : ℝ) * (r : ℝ)) / 8) := by
-          simpa only [sum_const, nsmul_eq_mul, hcard_seq, mul_assoc] using
-            sum_le_sum (s := (univ : Finset (Fin L → BitString mFree))) fun seq _ => hbad_seq seq
+          sum_bound [hbad_seq, hcard_seq]
   · have hH'_width : ∀ c ∈ projectRestrictedCNF eF H, c.length ≤ b := fun c' hc' => by
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hc'
       exact (List.length_filterMap_le _ _).trans (CNF.length_le_of_mem_restrictBy hH _ hc)
@@ -1298,7 +1293,7 @@ theorem exists_bad_z_widthCNF_le {a b t D r : ℕ} (ht : 1 ≤ t)
     have hlin : trilinearCorr ρ z (cnfInd (H.restrictBy ρ)) =
         ∑ i : Fin R, trilinearCorr ρ z (liftInd (widthClosure b (A i))) := by
       sum_ring [trilinearCorr, hexp_ind]
-    exact ((hlin ▸ abs_sum_le_sum_abs _ _).trans ((sum_le_sum fun i _ => hpiece_le i).trans
-      (by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]))).trans hR_mul_γ
+    rw [hlin]
+    sum_bound [hpiece_le, hR_mul_γ]
 
 end Cslib.Circuits.Boolean.AC0ShortPointList
