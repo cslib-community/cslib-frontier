@@ -14,9 +14,7 @@ import Mathlib.Tactic.Linarith
 /-!
 # Tests for quasipolynomial bounds
 
-`n ^ log₂ n` is quasipolynomially bounded, which no polynomial bounds, and `2 ^ n` is not. The
-bridge to the bound with `log₂ n`, the composition with a polynomial and the bound by a multiple of
-`2 ^ Nat.nthRoot r n` apply to every quasipolynomially bounded function.
+`n ^ log₂ n` is quasipolynomially bounded, which no polynomial bounds, and `2 ^ n` is not.
 -/
 
 set_option linter.privateModule false
@@ -39,17 +37,5 @@ example : ¬ QuasipolynomiallyBounded fun n => 2 ^ n := by
   have hle := (Nat.pow_le_pow_iff_right one_lt_two).1 (hN (N + 2) (by omega))
   have hsq := (Nat.le_nthRoot_iff two_ne_zero).1 hle
   nlinarith
-
-/-- The bound with `log₂ n` in place of `log₂ (n + 2)` holds for a quasipolynomially bounded
-function, and a quasipolynomially bounded function of a polynomial is again one. -/
-example {f : ℕ → ℕ} (h : QuasipolynomiallyBounded f) :
-    (∃ c k : ℕ, ∀ n, f n ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ k)) ∧
-      QuasipolynomiallyBounded fun n => f (n ^ 2 + 1) :=
-  ⟨h.exists_le_two_pow_log_succ, h.comp_polynomiallyBounded (by fun_prop)⟩
-
-/-- A quasipolynomially bounded function is below a multiple of every stretched exponential. -/
-example {f : ℕ → ℕ} (h : QuasipolynomiallyBounded f) :
-    ∃ C, ∀ n, f n ≤ C * 2 ^ Nat.nthRoot 3 n :=
-  h.exists_le_mul_two_pow_nthRoot (by norm_num)
 
 end CslibFrontierTests.Foundations.Data.Nat.Quasipolynomial

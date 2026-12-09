@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolParams
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.QPMA
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -22,8 +21,8 @@ import CslibFrontier.Tactic.PolyTime
 The verifier of the Merlin–Arthur protocol of [MurrayWilliams2018], Theorem 3.1
 ([Santhanam2009] for the checker of `K`). On an instance `x` of length `n`, advice `adv` (the
 binary digits of a number `a`), proof `π` and coins `ρ`, with the parameters of
-`Cslib.Complexity.EasyWitness.QuasiPoly.instBound` at fixed exponents `r` (of the padding), `c`
-and `d`:
+`Cslib.Complexity.EasyWitness.QuasiPoly.Protocol.instBound` at fixed exponents `r` (of the
+padding), `c` and `d`:
 
 1. **Guard.** Accept only if `n ≥ 2`, `|π| = proofLen n`, `|ρ| = coinLen n` and
    `a ≤ instBound n`.

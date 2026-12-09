@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
@@ -77,7 +76,7 @@ describing `2 ^ q` clauses over `2 ^ r` variables in the interleaved address/sig
    code-length-`≤ 2 ^ Nat.nthRoot r_w |x|` `ACC⁰[m]` satisfying witness circuit.
 5. **Checked decoders (`CheckedACC0Decoders`, `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT`,
    `exists_hard_checkedACC0Witness`)**: the same simulation and transfer when the decoder
-   `D (x, e)` depends on a guessed certificate `e` of polynomial length `ℓ x`, which a second
+   `D (x, e)` depends on a guessed certificate `e` of quasi-polynomial length `ℓ x`, which a second
    constant-depth `ACC⁰[m]` circuit `C₁ (x, e)` must certify by being unsatisfiable. The machine
    guesses `e` and the witness certificate, pads `C₁ (x, e)` and `certificateCircuitExt (D (x, e))`
    to a common input count, and runs `exists_acc0SAT_decider` once on their disjunction. Items 3
@@ -744,31 +743,17 @@ private theorem computableInPolyTime_take_and_drop {ℓ : List Bool → ℕ}
   have hlen : ComputableInPolyTime (fun p : List Bool × List Bool => p.2.length)
       (encProd encBits encBits) encUnary :=
     ((ComputableInPolyTime.encoding_length encBits).comp (.snd _ _)).of_enc_eq fun _ => rfl
-  have hmin : ComputableInPolyTime (fun p : List Bool × List Bool => min p.2.length (ℓ p.1))
-      (encProd encBits encBits) encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_min' (ComputableInPolyTime.unary_to_binary.comp hlen)
-        (hℓ.comp (.fst _ _))) hlen fun _ => min_le_left _ _
-  refine ⟨?_, ?_⟩
-  · have h : ComputableInPolyTime
-        (fun p : List Bool × List Bool => p.2.take (min p.2.length (ℓ p.1)))
-        (encProd encBits encBits) encBits := by
-      realize_ppt
-    have heq : (fun p : List Bool × List Bool => p.2.take (ℓ p.1)) =
-        fun p => p.2.take (min p.2.length (ℓ p.1)) :=
-      funext fun p => by rw [min_comm, ← List.take_take, List.take_length]
-    rwa [heq]
-  · have h : ComputableInPolyTime
-        (fun p : List Bool × List Bool => p.2.drop (min p.2.length (ℓ p.1)))
-        (encProd encBits encBits) encBits := by
-      realize_ppt
-    have heq : (fun p : List Bool × List Bool => p.2.drop (ℓ p.1)) =
-        fun p => p.2.drop (min p.2.length (ℓ p.1)) := by
-      funext p
-      rcases le_total p.2.length (ℓ p.1) with h | h
-      · rw [min_eq_left h, List.drop_length, List.drop_of_length_le h]
-      · rw [min_eq_right h]
-    rwa [heq]
+  have hsnd : ComputableInPolyTime (fun p : List Bool × List Bool => p.2)
+      (encProd encBits encBits) encBits := .snd _ _
+  have hmin := ComputableInPolyTime.binary_min_unary' hlen (hℓ.comp (.fst _ _))
+  refine ⟨(ComputableInPolyTime.bitsTakeWithInput hsnd hmin).of_enc_eq fun p => ?_,
+    (ComputableInPolyTime.bitsDropWithInput hsnd hmin).of_enc_eq fun p => ?_⟩
+  · change p.2.take (ℓ p.1) = p.2.take (min p.2.length (ℓ p.1))
+    rw [Nat.min_comm]
+    exact List.take_eq_take_min
+  · change p.2.drop (ℓ p.1) = p.2.drop (min p.2.length (ℓ p.1))
+    rw [Nat.min_comm]
+    exact List.drop_eq_drop_min
 
 /-- The padded checked-decoder circuit for the certificate `p.2 = e ++ w` with `|e| = ℓ p.1`: the
 check circuit `C₁ (p.1, e)` and the certificate verifier of the decoder `D (p.1, e)` for the

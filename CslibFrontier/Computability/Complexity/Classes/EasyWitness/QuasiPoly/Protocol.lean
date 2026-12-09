@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolSemantics
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.QPMA
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import Mathlib.Data.Fin.Tuple.Take
 

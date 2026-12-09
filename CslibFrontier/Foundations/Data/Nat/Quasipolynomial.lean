@@ -45,8 +45,7 @@ exponential `2 ^ Nat.nthRoot r n` (`r > 0`).
   `Cslib.QuasipolynomiallyBounded.eventually_le_two_pow_nthRoot`: eventual dominance by
   `2 ^ Nat.nthRoot r n` for every `r > 0`.
 * `Cslib.QuasipolynomiallyBounded.of_le`,
-  `Cslib.QuasipolynomiallyBounded.comp_polynomiallyBounded`: closure under pointwise domination and
-  under composition with a polynomially bounded function;
+  `Cslib.QuasipolynomiallyBounded.comp`: closure under pointwise domination and under composition;
   `Cslib.QuasipolynomiallyBounded.exists_monotone`: a monotone bound of the same kind.
 * `Cslib.QuasipolynomiallyBounded.exists_le_two_pow_log_succ`,
   `Cslib.QuasipolynomiallyBounded.of_le_two_pow_log_succ`: the bound with `log₂ n` in place of
@@ -235,21 +234,19 @@ theorem of_le_two_pow_log_succ {f : ℕ → ℕ} {c k : ℕ}
   ⟨c, k, fun n => (h n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.mul_le_mul_left _
     (Nat.pow_le_pow_left (Nat.succ_le_succ (Nat.log_mono_right (Nat.le_add_right n 2))) k)))⟩
 
-/-- A quasipolynomially bounded function of a polynomially bounded one is quasipolynomially
+/-- A quasipolynomially bounded function of a quasipolynomially bounded one is quasipolynomially
 bounded. -/
-theorem comp_polynomiallyBounded {f p : ℕ → ℕ} (hf : QuasipolynomiallyBounded f)
-    (hp : PolynomiallyBounded p) : QuasipolynomiallyBounded fun n => f (p n) := by
+theorem comp {f g : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) (hg : QuasipolynomiallyBounded g) :
+    QuasipolynomiallyBounded fun n => f (g n) := by
   obtain ⟨a, k, ha⟩ := hf
-  refine of_le (comp_two_pow_log_pow (of_polynomiallyBounded hp) (a * 2 ^ k) k) fun n => ?_
-  refine (ha (p n)).trans (Nat.pow_le_pow_right Nat.one_lt_two.le ?_)
-  set L := Nat.log 2 (p n + 2)
-  have h : (L + 1) ^ k ≤ 2 ^ k * L ^ k + 2 ^ k := by
-    rcases Nat.eq_zero_or_pos L with h0 | h0
-    · rw [h0, zero_add, one_pow]
-      exact Nat.one_le_two_pow.trans (Nat.le_add_left _ _)
-    · calc (L + 1) ^ k ≤ (2 * L) ^ k := Nat.pow_le_pow_left (by omega) k
-        _ = 2 ^ k * L ^ k := mul_pow _ _ _
-        _ ≤ 2 ^ k * L ^ k + 2 ^ k := Nat.le_add_right _ _
+  refine of_le (comp_two_pow_log_pow hg (a * 2 ^ k) k) fun n => ?_
+  refine (ha (g n)).trans (Nat.pow_le_pow_right Nat.one_lt_two.le ?_)
+  set L := Nat.log 2 (g n + 2)
+  have hL : 0 < L := Nat.log_pos Nat.one_lt_two (by omega)
+  have h : (L + 1) ^ k ≤ 2 ^ k * L ^ k + 2 ^ k :=
+    calc (L + 1) ^ k ≤ (2 * L) ^ k := Nat.pow_le_pow_left (by omega) k
+      _ = 2 ^ k * L ^ k := mul_pow _ _ _
+      _ ≤ 2 ^ k * L ^ k + 2 ^ k := Nat.le_add_right _ _
   calc a * (L + 1) ^ k ≤ a * (2 ^ k * L ^ k + 2 ^ k) := Nat.mul_le_mul_left _ h
     _ = a * 2 ^ k * L ^ k + a * 2 ^ k := by ring
 

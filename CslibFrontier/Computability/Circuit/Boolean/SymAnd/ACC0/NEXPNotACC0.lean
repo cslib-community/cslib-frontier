@@ -70,7 +70,7 @@ theorem not_forall_NTIME_two_pow_mem_ACC0 :
   obtain ⟨sE, hsE, hU⟩ := huniform circuitEvalLanguage
     (ACC0_subset_PPoly (hall _ (EXP_subset_NEXP (P_subset_EXP circuitEvalLanguage_mem_P))))
   obtain ⟨r, H, R, hr, -, hhard⟩ :=
-    exists_hard_formula_deMorgan hm (.of_polynomiallyBounded hsE) hU
+    exists_hard_formula_deMorgan (by omega) (.of_polynomiallyBounded hsE) hU
   obtain ⟨c, hc⟩ := EasyWitness.succinctWitness_of_NEXP_subset_PPoly
     (fun L hL => ACC0_subset_PPoly (hall L hL)) R
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_le_two_pow_nthRoot hr c c)

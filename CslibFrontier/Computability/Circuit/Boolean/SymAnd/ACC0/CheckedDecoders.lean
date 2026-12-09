@@ -32,7 +32,8 @@ size of the circuits for `P` allowed to be quasi-polynomial; the construction is
 ## Main results
 
 * `Cslib.Circuits.Boolean.SymAnd.exists_checkedDecoders`: checked decoders for a polynomial-time
-  function, assuming `P ⊆ AC⁰[m]` at a constant depth.
+  function, assuming that every language in `P` has depth-`d` `AC⁰[m]` circuits of
+  quasi-polynomial size.
 
 ## References
 
@@ -72,7 +73,7 @@ private theorem certificateLength_polyTime_and_le {nG : List Bool → ℕ}
   have hbudget : QuasipolynomiallyBounded
       fun n => 2 * Q ((2 * n + 1) + cn * (n + 1) ^ kn) + 1 :=
     ((QuasipolynomiallyBounded.const 2).mul
-      (hQ.comp_polynomiallyBounded (by fun_prop))).add (.const 1)
+      (hQ.comp (.of_polynomiallyBounded (by fun_prop)))).add (.const 1)
   obtain ⟨slack, degree, hle⟩ := hbudget.exists_le_two_pow_log_succ
   refine ⟨slack, degree, fun x => le_trans ?_ (hle x.length)⟩
   have h := hn_le x

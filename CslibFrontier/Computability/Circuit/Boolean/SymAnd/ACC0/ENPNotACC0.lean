@@ -187,7 +187,7 @@ every language in `P` has `AC⁰[m]` circuits of depth `d` and quasi-polynomial 
 `NTIME (2 ^ n)` has a quasilinear succinct reduction `R` whose formulas, at instances `x ∈ H` of
 every large length, are satisfied by no assignment computed by an `AC⁰[m]` circuit of depth `d + 1`
 and code length at most `2 ^ Nat.nthRoot r_w |x|`, with variables read in binary. -/
-private theorem exists_hard_formula {d m : ℕ} (hm : 2 ≤ m)
+private theorem exists_hard_formula {d m : ℕ} (hm : 0 < m)
     (huniform : ∀ L : Language Bool, (L : Set (List Bool)) ∈ P encBits → ∃ s : ℕ → ℕ,
       QuasipolynomiallyBounded s ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
         C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
@@ -199,7 +199,7 @@ private theorem exists_hard_formula {d m : ℕ} (hm : 2 ≤ m)
           (R.formula x).eval (fun v => W.eval (Unbounded.extInterpretation (modGate m))
             (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) = false := by
   obtain ⟨r_w, H, hrw, hH, hhard⟩ :=
-    exists_hard_checkedACC0Witness (d + 5) (d + 2) (d + 1) (show 0 < m by omega)
+    exists_hard_checkedACC0Witness (d + 5) (d + 2) (d + 1) hm
   obtain ⟨R⟩ := CookLevin.Quasilinear.exists_polySuccinctReduction hH
   -- the bits of the clauses, and their checked decoders
   have hJ : ComputableInPolyTime (fun x => 3 * (R.variableBits x + 1)) encBits encUnary := by
@@ -211,7 +211,7 @@ private theorem exists_hard_formula {d m : ℕ} (hm : 2 ≤ m)
       (encProd encBits encBits) encBits :=
     computableInPolyTime_clauseOutputBits (by polytime) (by polytime)
   obtain ⟨D, hsound, hcomp⟩ :=
-    exists_checkedDecoders (show 0 < m by omega) huniform R.addressBits_polyTime hJ hF
+    exists_checkedDecoders hm huniform R.addressBits_polyTime hJ hF
   have hiff (x e : List Bool) (h : ⟨R.addressBits x, D.check (x, e)⟩ ∉
       SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) :=
     eval_toCNFExt_iff m R (D := D.decoder (x, e)) fun b w => hsound x e h b w
@@ -278,7 +278,7 @@ evaluation give every language in `P` such circuits of depth `d + 1`
 (`exists_circuits_of_circuitEval_circuits`), and turn small De Morgan witnesses into `AC⁰[m]`
 witnesses with short codes (`Unbounded.exists_computes_code_le`), so that
 `exists_hard_formula` applies. It is used with an easy-witness lemma for `NEXP` or `NQuasiP`. -/
-public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 2 ≤ m) {s : ℕ → ℕ}
+public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 0 < m) {s : ℕ → ℕ}
     (hs : QuasipolynomiallyBounded s)
     (hEval : ∀ N, ∃ C : Circuit Unbounded.extSignature N 1,
       C.Computes (Unbounded.extInterpretation (modGate m)) (single (circuitEvalLanguage.slice N)) ∧
@@ -300,15 +300,15 @@ public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 2 ≤ m) {s : ℕ 
     obtain ⟨C, p, hp, hC⟩ := mem_PPoly_iff_exists_circuits.1
       (mem_PPolyOn_encBits_iff.1 (P_subset_PPolyOn hL))
     refine ⟨fun n => t (n + 124 * (p n + 1) * (n + p n + 2)) + 2,
-      (htq.comp_polynomiallyBounded (by fun_prop)).add (.const 2), fun n => ?_⟩
+      (htq.comp (.of_polynomiallyBounded (by fun_prop))).add (.const 2), fun n => ?_⟩
     exact exists_circuits_of_circuitEval_circuits htm hEval (fun k => ⟨C k, hC k⟩) n
   -- the code length of the witnesses
-  obtain ⟨c₁, hW⟩ := Unbounded.exists_computes_code_le (by omega : 0 < m) htm hEval
+  obtain ⟨c₁, hW⟩ := Unbounded.exists_computes_code_le hm htm hEval
   have hcodeQ : QuasipolynomiallyBounded fun n =>
       c₁ * (249 * (n + 1) ^ 2 + t (249 * (n + 1) ^ 2)) ^ 3 :=
     (QuasipolynomiallyBounded.const c₁).mul
       (((QuasipolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add
-        (htq.comp_polynomiallyBounded (by fun_prop))).pow 3)
+        (htq.comp (.of_polynomiallyBounded (by fun_prop)))).pow 3)
   obtain ⟨c₀, k₀, hcode⟩ := hcodeQ.exists_le_two_pow_log_succ
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
   refine ⟨(k₀ + 1) * r_w, H, R, Nat.mul_pos (Nat.succ_pos _) hrw, hH, fun c N₀ => ?_⟩
@@ -340,7 +340,7 @@ public theorem not_forall_ENP_mem_ACC0 :
   intro hall
   obtain ⟨d, m, hm, huniform⟩ := exists_uniform_depth_ACC0_of_P_subset_ACC0 fun L hL =>
     hall L (E_subset_ENP encBits (P_subset_E hL))
-  obtain ⟨r_w, H, R, hrw, -, hhard⟩ := exists_hard_formula hm fun L hL =>
+  obtain ⟨r_w, H, R, hrw, -, hhard⟩ := exists_hard_formula (by omega) fun L hL =>
     let ⟨s, hs, h⟩ := huniform L (mem_PPolyOn_encBits_iff.1 (P_subset_PPolyOn hL))
     ⟨s, .of_polynomiallyBounded hs, h⟩
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
