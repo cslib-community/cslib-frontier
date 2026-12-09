@@ -207,7 +207,7 @@ five seconds and the largest decrease. Compare warm PRs, cold pin builds, merge 
 publication before setting the repository variable `SDK_CLEANUP_MIN_GIB`. Keep margin for short
 peaks between samples. Unset the variable to restore the default.
 
-## Runner for `main`, merge-group, pull-request and docs builds
+## Runner for `main`, merge-group, pull-request, `bump/next` and docs builds
 
 The `lean-checks` job of a push to `main` runs on the runner named by the repository variable
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
@@ -352,7 +352,8 @@ differ from `main`'s, so it would need its own packages entry and snapshot, abou
 that `main`'s jobs are reading. Builds there start from the Mathlib cache and the
 [bump bucket](#the-bumpnext-bucket), and a pull request into the branch (and no other) is not
 held by the cold-cache gate, which waits for a snapshot that only `main` saves. The daily run on
-the branch uses the standard runner.
+the branch uses the standard runner unless `BUMP_BUILD_RUNNER` or `CONTROL_RUNNER` is set
+(`bump-next.yml` itself stays on `ubuntu-24.04`).
 
 Every job restores the packages, then the build snapshot, then its handoff, which replaces that
 build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull
