@@ -46,6 +46,7 @@ import CslibFrontierResults.Entries.KellyMechanism
 import CslibFrontierResults.Entries.NOFMatrixMultiplication
 import CslibFrontierResults.Entries.ODonnellMajorityStability
 import CslibFrontierResults.Entries.IteratedArithmetic
+import CslibFrontierResults.Entries.GapAndFormulaXorMagnification
 import CslibFrontierResults.Entries.InvertingOntoFunctionsArthurMerlin
 import CslibFrontierResults.Entries.IncidenceCNFUpperBound
 import CslibFrontierResults.Entries.NaiveBLS
@@ -72,6 +73,7 @@ import CslibFrontierResults.Entries.AlonIndependentTransversal
 import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.SeparatingWordsHorner
+import CslibFrontierResults.Entries.ABY
 import CslibFrontierResults.Entries.TimeHierarchy
 import CslibFrontierResults.Entries.InterpolationClients
 import CslibFrontierResults.Entries.EDCSMatching

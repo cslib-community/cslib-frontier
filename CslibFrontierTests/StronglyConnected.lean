@@ -9,7 +9,6 @@ module
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.Completeness
 import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.Reduction
-import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.Search
 
 /-!
 # Strongly connected digraph tests
@@ -20,8 +19,8 @@ matrices, is `NL`-complete under logspace many-one reductions
 
 The language is neither empty nor everything: the two-cycle `0 ⇄ 1` is strongly connected, while
 the single arc `0 → 1` is not, and the empty digraph is strongly connected. The encoding of the
-two-cycle is pinned bit by bit, and the nondeterministic search accepts it and rejects the single
-arc (`Cslib.Complexity.StronglyConnected.accepts_searchProgram_iff`). The reduction from directed
+two-cycle is pinned bit by bit, and `StronglyConnected` is checked to lie in `NL`
+(`Cslib.Complexity.StronglyConnected.mem_NL`). The reduction from directed
 connectivity maps an instance without a path from `s` to `t` to a digraph that is not strongly
 connected (`Cslib.Complexity.StronglyConnected.ofSTCON_mem_iff`).
 -/
@@ -57,13 +56,15 @@ example : adjacencyMatrix cycle.adj = (List.range 2).flatMap fun u =>
     (List.range 2).map fun v => decide (u ≠ v) :=
   adjacencyMatrix_eq_flatMap _ _ fun a b => by simp [cycle, Fin.val_eq_val]
 
-private theorem cycle_mem : cycle ∈ StronglyConnected := by
+-- The two-cycle is strongly connected.
+example : cycle ∈ StronglyConnected := by
   intro a b
   by_cases h : a = b
   · exact h ▸ .refl
   · exact .single (show decide (a ≠ b) = true by simpa using h)
 
-private theorem arc_notMem : arc ∉ StronglyConnected := by
+-- The single arc is not strongly connected.
+example : arc ∉ StronglyConnected := by
   have key : ∀ x, Relation.ReflTransGen arc.Adj ⟨1, by decide⟩ x → (x : ℕ) = 1 := by
     intro x hx
     induction hx with
@@ -77,14 +78,6 @@ private theorem arc_notMem : arc ∉ StronglyConnected := by
 
 -- The empty digraph is strongly connected.
 example : empty ∈ StronglyConnected := fun a => a.elim0
-
--- The search accepts the two-cycle and rejects the single arc.
-example : StronglyConnected.searchProgram.toNondeterministicQueryMachine.Accepts cycle.encode :=
-  (StronglyConnected.accepts_searchProgram_iff _).mpr cycle_mem
-
-example :
-    ¬ StronglyConnected.searchProgram.toNondeterministicQueryMachine.Accepts arc.encode :=
-  fun h => arc_notMem ((StronglyConnected.accepts_searchProgram_iff _).mp h)
 
 /-- No path from `0` to `1`: the single arc `1 → 0`. -/
 private def backInstance : STCONInstance where
@@ -107,12 +100,9 @@ example : StronglyConnected.ofSTCON backInstance ∉ StronglyConnected := by
       omega
   exact fun h => absurd (key _ h) (by decide)
 
--- The empty digraph is encoded by the header `0` alone, and the search accepts it.
+-- The empty digraph is encoded by the header `0` alone.
 example : empty.encode = [false] := by
   decide
-
-example : StronglyConnected.searchProgram.toNondeterministicQueryMachine.Accepts empty.encode :=
-  (StronglyConnected.accepts_searchProgram_iff _).mpr fun a => a.elim0
 
 /-- Source and target coincide, with no arcs: the empty path connects `s` to `t`. -/
 private def loopInstance : STCONInstance where

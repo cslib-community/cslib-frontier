@@ -1007,6 +1007,111 @@ class QuickCheckTests(unittest.TestCase):
         plan = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
         self.assertEqual(plan.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
 
+    def test_lint_only_handles_deleted_library_modules_and_aggregate_removals(self):
+        self._enable_batteries_linter()
+        self.write("Demo/Unused.lean", "def unused : Nat := 7\n")
+        self.write("Demo.lean", "import Demo.Base\nimport Demo.Middle\nimport Demo.Unused\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        # Pure deletion + aggregate cleanup runs zero `lake lint` calls.
+        (self.root / "Demo/Unused.lean").unlink()
+        self.write("Demo.lean", "import Demo.Base\nimport Demo.Middle\n")
+        real_run = subprocess.run
+
+        def fail_on_lake(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                raise AssertionError("must not fall back")
+            return real_run(cmd, *args, **kwargs)
+
+        with patch.object(quick, "run_lint") as lint_mock, \
+             patch.object(quick.subprocess, "run", side_effect=fail_on_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        lint_mock.assert_not_called()
+        self.assertIn("no affected library modules to lint", out.getvalue())
+
+        # Deletion + aggregate removal + surviving module edit lints only the surviving target.
+        self.write("Demo/Middle.lean", "import Demo.Base\ndef middle : Nat := value + 5\n")
+        commands = []
+        with patch.object(quick, "run_check",
+                          side_effect=lambda _root, cmd, label, **_kw: (commands.append((label, cmd)), 0)[1]), \
+             patch("sys.stdout", new_callable=io.StringIO):
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][0], "lint Demo.Middle")
+
+        # Rename/move (delete + add + aggregate update) stays scoped.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        (self.root / "Demo/Unused.lean").unlink()
+        self.write("Demo/Moved.lean", "def moved : Nat := 7\n")
+        self.write("Demo.lean", "import Demo.Base\nimport Demo.Middle\nimport Demo.Moved\n")
+        plan = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(plan.lint, {"Demo.Moved": ["Demo.Moved"]})
+
+        # Local non-lint-only quick plan remains conservative on deleted Lean files.
+        with self.assertRaisesRegex(quick.FullCheck, "deleted, renamed or unusual change"):
+            self.plan()
+
+        # Negative controls: fail closed when aggregate removes live module, edits prose/comments,
+        # surviving module still imports deleted module, or non-library `.lean` file is deleted.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write("Demo.lean", "import Demo.Base\nimport Demo.Middle\n")
+        with self.assertRaisesRegex(quick.FullCheck, "library import aggregate Demo"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        (self.root / "Demo/Unused.lean").unlink()
+        self.write("Demo.lean", "-- edited\nimport Demo.Base\nimport Demo.Middle\n")
+        with self.assertRaisesRegex(quick.FullCheck, "library import aggregate Demo"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        self.write("Demo.lean", "import Demo.Base\nimport Demo.Middle\n")
+        self.write("Demo/Middle.lean", "import Demo.Base\nimport Demo.Unused\n")
+        with self.assertRaisesRegex(quick.FullCheck, "missing local import Demo.Unused"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write("tools/Helper.lean", "def helper : Nat := 1\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        (self.root / "tools/Helper.lean").unlink()
+        with self.assertRaisesRegex(quick.FullCheck, "deleted, renamed or unusual change"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+    def test_lint_only_wide_target_plan_stays_scoped_beyond_eight_targets(self):
+        self._enable_batteries_linter()
+        imports = ["import Demo.Base", "import Demo.Middle"]
+        for idx in range(12):
+            self.write(f"Demo/Leaf{idx}.lean", f"def leaf{idx} : Nat := {idx}\n")
+            imports.append(f"import Demo.Leaf{idx}")
+        self.write("Demo.lean", "\n".join(imports) + "\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        for idx in range(12):
+            self.write(f"Demo/Leaf{idx}.lean", f"def leaf{idx} : Nat := {idx + 1}\n")
+        commands = []
+        real_run = subprocess.run
+
+        def fail_on_lake(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                raise AssertionError("must not fall back")
+            return real_run(cmd, *args, **kwargs)
+
+        with patch.object(quick, "run_check",
+                          side_effect=lambda _root, cmd, label, **_kw: (commands.append((label, cmd)), 0)[1]), \
+             patch.object(quick.subprocess, "run", side_effect=fail_on_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(commands), 12)
+        self.assertIn("12 affected library module(s) across 12 target(s)", out.getvalue())
+
     def test_local_quick_plan_still_falls_back_on_workflow_and_script_changes(self):
         self._enable_batteries_linter()
         for path in (".github/workflows/ci.yml", "scripts/tool.py", "scripts/nolints-style.txt"):
@@ -1076,8 +1181,8 @@ class LocalManualGateTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         for source in ("scripts/check.sh", "scripts/check_operator_manual.py",
-                       "scripts/proof_lengths.py", "scripts/sources_format.py",
-                       "manual/data/build_latex.py", "manual/data/visuals.py"):
+                       "scripts/sources_format.py", "manual/data/build_latex.py",
+                       "manual/data/visuals.py"):
             self.write(source, (REPO / source).read_text())
         self.write("manual/README.md", "# Manual\n\n[Drivers](AGENT_OPERATORS.md)\n"
                    "[Example](workflows/example.md)\n")
