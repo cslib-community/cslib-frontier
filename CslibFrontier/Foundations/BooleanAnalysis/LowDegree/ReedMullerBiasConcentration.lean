@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.LinearAlgebra.Matrix.Rank
@@ -122,23 +123,15 @@ private theorem card_preimage_finset_linear_surj {U W : Type*} [AddCommGroup U] 
     (T : Finset W) :
     #({u : U | L u ∈ T} : Finset U) = #T * Fintype.card (LinearMap.ker L) := by
   classical
-  have hfib (w : W) : #({u : U | L u = w} : Finset U) = Fintype.card (LinearMap.ker L) := by
-    obtain ⟨u₀, hu₀⟩ := hsurj w
-    rw [← Fintype.card_coe]
-    exact Fintype.card_congr
-      { toFun u := ⟨u.val - u₀, LinearMap.mem_ker.mpr
-          (by rw [map_sub, (mem_filter.mp u.property).right, hu₀, sub_self])⟩
-        invFun v := ⟨v.val + u₀, mem_filter.mpr ⟨mem_univ _,
-          by rw [map_add, LinearMap.mem_ker.mp v.property, zero_add, hu₀]⟩⟩
-        left_inv u := Subtype.ext (sub_add_cancel u.val u₀)
-        right_inv v := Subtype.ext (add_sub_cancel_right v.val u₀) }
   have hpart : ({u : U | L u ∈ T} : Finset U) = T.biUnion fun w => {u : U | L u = w} := by
     ext u
     simp
   have hdisj : Set.PairwiseDisjoint (T : Set W) fun w => ({u : U | L u = w} : Finset U) :=
     fun _ _ _ _ hne => disjoint_left.mpr fun _ h₁ h₂ =>
       hne ((mem_filter.mp h₁).right.symm.trans (mem_filter.mp h₂).right)
-  rw [hpart, card_biUnion hdisj, sum_congr rfl fun w _ => hfib w, sum_const, smul_eq_mul]
+  rw [hpart, card_biUnion hdisj,
+    sum_congr rfl fun w _ => LinearMap.card_filter_eq_card_ker L (hsurj w),
+    sum_const, smul_eq_mul]
 
 /-- Surjective `ZMod 2`-linear maps onto `Fin t → V` induce the product distribution on fibers. -/
 private theorem fiber_prob_linear_surj {U V : Type*} [AddCommGroup U] [Module (ZMod 2) U]

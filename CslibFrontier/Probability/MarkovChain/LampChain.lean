@@ -12,8 +12,8 @@ public import CslibFrontier.Probability.MarkovChain.LampComparison
 public import CslibFrontier.Probability.MarkovChain.LampWalk
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Resample
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # The physical walk and the demand move on lamps and reservoirs
@@ -217,16 +217,14 @@ theorem isStationary_physWalk [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P :
     rw [PMF.bind_map]
     change ((PMF.uniformOfFintype (Fin m → A)).bind fun s => (physStep P hash u).map (shift s)) = _
     pmf_swap with p
-    exact PMF.uniformOfFintype_bind_add_right p.2 (fun s => PMF.pure (p.1, s))
+    relabel_uniform (· + p.2)
   rw [h1]
   -- The reservoir marginal of a step keeps `πR`.
   have h2 : (πR.bind fun u =>
       (physStep P hash u : PMF ((Fin r → V) × (Fin m → A))).map Prod.fst) = πR := by
     simp only [physStep, PMF.map_bind]
     rw [PMF.bind_comm]
-    conv_rhs => rw [← PMF.bind_const (PMF.uniformOfFintype (Move r m)) πR]
-    congr 1
-    funext t
+    drop_uniform with t
     split_ifs
     · simp [PMF.pure_map]
     · simp only [PMF.map_comp, Function.comp_def, πR]

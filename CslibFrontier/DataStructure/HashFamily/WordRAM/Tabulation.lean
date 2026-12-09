@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
 
@@ -251,10 +252,8 @@ theorem map_extractSlice_eval_randFillComp (bits arrBase len : ℕ) (x : Data 6)
     let e := finCongr (Nat.sub_add_cancel (Nat.one_le_two_pow (n := bits)))
     dsimp only [randFillComp]
     rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind,
-      ← PMF.pi_uniformOfFintype, PMF.pi_fin_succ, PMF.pi_uniformOfFintype,
-      ← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-    congr 1 with k : 1
-    dsimp only [Function.comp_apply]
+      ← PMF.pi_uniformOfFintype, PMF.pi_fin_succ, PMF.pi_uniformOfFintype]
+    relabel_uniform e with k
     rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp,
       ← ih (arrBase + 1) (randFillStepData arrBase k.val x), PMF.map_comp]
     exact PMF.map_congr_on_support _ _ _ fun z hz =>

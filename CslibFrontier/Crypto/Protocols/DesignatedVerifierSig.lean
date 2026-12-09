@@ -12,7 +12,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -352,10 +352,7 @@ theorem signDist_eq_simSignDist (g : G) (H : G → G → G → G → M → ZMod 
     (skS skV : ZMod q) (m : M) :
     signDist g H skS (skV • g) m = simSignDist g H (skS • g) skV m := by
   rw [signDist, simSignDist]
-  conv_rhs =>
-    rw [← Probability.PMF.uniformOfFintype_map_equiv (swapBranchEquiv g H skS skV m), PMF.map_comp]
-  congr 1
-  funext rand
+  relabel_uniform (swapBranchEquiv g H skS skV m) with rand
   exact (simSign_toSimRand g H skS skV m rand).symm
 
 /-- Exact point mass of any produced signature under `signDist`: `((q : ℝ≥0∞) ^ 3)⁻¹`. -/

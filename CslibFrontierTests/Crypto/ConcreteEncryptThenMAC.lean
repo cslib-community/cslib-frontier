@@ -11,8 +11,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -47,52 +49,7 @@ namespace CslibFrontierTests.Crypto.ConcreteEncryptThenMAC
 open Cslib Cslib.Crypto Cslib.Probability ProbOracleComp Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### Shared Zero-Query Interpreter Invariance and IT Primitives -/
-
-private theorem eval_interpret_zero_independent {ι σ₁ σ₂ α : Type}
-    (o₁ : ι × List Bool → StateT σ₁ ProbComp (List Bool))
-    (o₂ : ι × List Bool → StateT σ₂ ProbComp (List Bool))
-    (c : WordOracleComp ι α) {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r)
-    (s₁ : σ₁) (s₂ : σ₂) :
-    PMF.map Prod.fst ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) o₁) c).run s₁).eval =
-    PMF.map Prod.fst ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) o₂) c).run s₂).eval := by
-  induction hc generalizing s₁ s₂ with
-  | pure _ _ => simp only [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure,
-      PMF.pure_map]
-  | liftBind q cont m hm ih =>
-    cases q with
-    | inl k =>
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        ProbComp.eval_bind, PMF.map_bind, OracleComp.sumHandler, StateT.run_lift,
-        ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-      exact congrArg (PMF.bind _) (funext fun b =>
-        ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr) s₁ s₂)
-    | inr _ =>
-      simp only [Sum.elim_inr] at hr
-      omega
-
-private theorem eval_interpret_zero_independent_state {ι σ α : Type}
-    (o₁ o₂ : ι × List Bool → StateT σ ProbComp (List Bool)) (c : WordOracleComp ι α)
-    {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) (s : σ) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) o₁) c).run s).eval =
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) o₂) c).run s).eval := by
-  induction hc generalizing s with
-  | pure _ _ => rfl
-  | liftBind q cont m hm ih =>
-    cases q with
-    | inl k =>
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        ProbComp.eval_bind, OracleComp.sumHandler, StateT.run_lift, ProbComp.eval_pure,
-        PMF.bind_bind, PMF.pure_bind]
-      exact congrArg (PMF.bind _) (funext fun b =>
-        ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr) s)
-    | inr _ =>
-      simp only [Sum.elim_inr] at hr
-      omega
+/-! ### Shared IT Primitives -/
 
 private noncomputable def otpCipher : SymmetricCipher where
   keyGen n := BitString.sampleList n
@@ -239,17 +196,10 @@ private theorem bind_uniformList_beq_le {α : Type} (n : ℕ) (dist : PMF α)
       PMF.pure (cond x && (tag x == sk))) ≤ (1 : ℝ≥0) / 2 ^ n := by
   have hle : (dist.bind fun x => (BitString.uniformList n).bind fun sk =>
       PMF.pure (cond x && (tag x == sk))) true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-    refine PMF.bind_apply_le_on_support _ fun x _ => ?_
-    simp only [PMF.bind_apply, PMF.pure_apply]
-    calc _ ≤ ∑' sk : List Bool, if sk = tag x then (BitString.uniformList n) sk else 0 := by
-          refine _root_.tsum_le_tsum fun sk => ?_
-          split_ifs with h1 h2
-          · exact (mul_one _).le
-          · exact absurd (beq_iff_eq.mp ((Bool.and_eq_true _ _).mp h1.symm).2).symm h2
-          · simp
-          · simp
-      _ = (BitString.uniformList n) (tag x) := tsum_ite_eq (tag x) (BitString.uniformList n)
-      _ ≤ (1 : ℝ≥0∞) / 2 ^ n := BitString.uniformList_apply_le n (tag x)
+    refine Probability.PMF.bind_uniformList_apply_true_le_of_unique dist n _ tag
+      fun x _ sk _ hne => ?_
+    have hfalse : (tag x == sk) = false := beq_false_of_ne hne.symm
+    simp [hfalse]
   rw [Game.succProbability]
   refine (ENNReal.toNNReal_mono
     (ENNReal.div_ne_top ENNReal.one_ne_top (pow_ne_zero n (by norm_num : (2 : ℝ≥0∞) ≠ 0)))
@@ -288,7 +238,9 @@ private theorem secretKeyTagMAC_oracle_zero_le {n : ℕ} {f : Forger}
             PMF.pure ((out.1.1.length == secretKeyTagMAC.msgLen n) && !out.2.contains out.1 &&
               secretKeyTagMAC.verify sk out.1.1 out.1.2)) := by
       refine congrArg (PMF.bind _) (funext fun sk => ?_)
-      rw [eval_interpret_zero_independent_state (o sk) dummyO (f n []) rfl hQ []]
+      dsimp only [dist]
+      simp only [ProbOracleComp.eval_run_interpret_eq_runWith]
+      rw [ProbOracleComp.runWith_of_isQueryBounded_zero _ _ hQ []]
     refine h1.trans ?_
     rw [PMF.bind_comm]
     refine congrArg (PMF.bind dist) (funext fun out => ?_)
@@ -509,9 +461,9 @@ private theorem xorIdealOracle_empty_bind_eq {α : Type} (n : ℕ) (req : Unit �
     · rw [PMF.bind_map]
       refine congrArg (PMF.bind _) (funext fun key => ?_)
       simp only [xorRealOracle, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-        prfOracle, ite_eq_left hlen, xorFamily]
-      exact eval_interpret_zero_independent (xorRealOracle n key) (xorIdealOracle n) _ rfl
-        (hcont0 _) () [(req.2, _)]
+        prfOracle, ite_eq_left hlen, xorFamily, Function.comp_def,
+        ProbOracleComp.eval_run_interpret_eq_runWith]
+      exact ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero _ _ (hcont0 _) () [(req.2, _)]
     · rw [← hlen, BitString.uniformList_map_zipWith_xor]
   rw [hcongr]
   have hbeq : (req.2.length == n) = true := beq_iff_eq.mpr hlen
@@ -563,9 +515,9 @@ private theorem prfReal_xorFamily_interpret_eq_ideal {α : Type} {q : ℕ} (n : 
                   (xorIdealOracle n)) (cont [])).run []).eval
           · refine congrArg (PMF.bind _) (funext fun key => ?_)
             simp only [xorRealOracle, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
-              PMF.pure_bind, prfOracle, ite_eq_right hlen]
-            exact eval_interpret_zero_independent (xorRealOracle n key) (xorIdealOracle n)
-              (cont []) rfl (hcont0 []) () []
+              PMF.pure_bind, prfOracle, ite_eq_right hlen,
+              ProbOracleComp.eval_run_interpret_eq_runWith]
+            exact ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero _ _ (hcont0 []) () []
           · exact (BitString.uniformList n).bind_const _
         have hbeq : (req.2.length == n) = false := beq_false_of_ne hlen
         simpa only [StateT.run, xorIdealOracle, cachedRandomFunctionOracle, cachedSamplerOracle,

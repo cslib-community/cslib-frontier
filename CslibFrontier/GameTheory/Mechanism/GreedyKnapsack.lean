@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Knapsack
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -92,27 +92,13 @@ variable {ι : Type*}
 /-! ### Strict linear orders on finite sets -/
 
 private theorem exists_min_of_strictOrder {α : Type*} {r : α → α → Prop}
-    (htrans : ∀ {x y z}, r x y → r y z → r x z)
+    (hirrefl : ∀ x, ¬ r x x) (htrans : ∀ {x y z}, r x y → r y z → r x z)
     (htrich : ∀ {x y}, x ≠ y → r x y ∨ r y x) {s : Finset α} (hs : s.Nonempty) :
     ∃ m ∈ s, ∀ x ∈ s, x ≠ m → r m x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact absurd hs Finset.not_nonempty_empty
-  | @insert a t ha ih =>
-    rcases t.eq_empty_or_nonempty with rfl | ht
-    · exact ⟨a, Finset.mem_singleton_self a, fun x hx hxa => absurd (Finset.mem_singleton.1 hx) hxa⟩
-    · obtain ⟨m, hm, hmin⟩ := ih ht
-      have ham : a ≠ m := fun h => ha (h ▸ hm)
-      rcases htrich ham with h | h
-      · refine ⟨a, Finset.mem_insert_self a t, fun x hx hxa => ?_⟩
-        have hxt : x ∈ t := (Finset.mem_insert.1 hx).resolve_left hxa
-        rcases eq_or_ne x m with rfl | hxm
-        · exact h
-        · exact htrans h (hmin x hxt hxm)
-      · refine ⟨m, Finset.mem_insert_of_mem hm, fun x hx hxm => ?_⟩
-        rcases Finset.mem_insert.1 hx with rfl | hxt
-        · exact h
-        · exact hmin x hxt hxm
+  have : Std.Irrefl r := ⟨hirrefl⟩
+  have : IsTrans α r := ⟨fun _ _ _ => htrans⟩
+  obtain ⟨m, hm, hmin⟩ := (Relation.Acyclic.of_trans_irrefl (r := r)).exists_minimal_mem hs
+  exact ⟨m, hm, fun x hx hxm => (htrich hxm.symm).resolve_right fun h => hmin x hx (.single h)⟩
 
 /-! ### Step 1 & Step 2: Bang-per-buck order and prefix packing -/
 
@@ -195,7 +181,7 @@ private theorem prefixWinners_sum_weight_le {w : ι → ℝ} (hw : ∀ k, 0 ≤ 
   · rw [h, Finset.sum_empty]; exact hW
   · obtain ⟨m, hm, hlast⟩ := exists_min_of_strictOrder
       (r := fun x y => Beats (fun k => b k / w k) y x)
-      (fun hxy hyz => beats_trans hyz hxy)
+      (fun x => beats_irrefl _ x) (fun hxy hyz => beats_trans hyz hxy)
       (fun hne => (beats_trichotomous hne).symm) hne
     have hsub : prefixWinners w W b ⊆ densityPrefix w b m := fun x hx => by
       rw [mem_densityPrefix_iff]
@@ -243,7 +229,7 @@ private theorem le_sum_singleWinners {w : ι → ℝ} {W : ℝ} {b : ι → ℝ}
   let F : Finset ι := Finset.univ.filter fun j => w j ≤ W
   have hF : F.Nonempty := ⟨k, Finset.mem_filter.2 ⟨Finset.mem_univ k, hk⟩⟩
   obtain ⟨m, hm, hmin⟩ := exists_min_of_strictOrder
-    (r := Beats b) beats_trans beats_trichotomous hF
+    (r := Beats b) (beats_irrefl b) beats_trans beats_trichotomous hF
   have hm_best : IsBestSingle w W b m :=
     ⟨(Finset.mem_filter.1 hm).2,
       fun j hj hjm => hmin j (Finset.mem_filter.2 ⟨Finset.mem_univ j, hj⟩) hjm⟩
@@ -497,7 +483,7 @@ private theorem welfare_le_prefix_add_cutoff {w : ι → ℝ} (hw : ∀ i, 0 < w
   classical
   set S := prefixWinners w W b
   obtain ⟨k, hk, hfirst⟩ := exists_min_of_strictOrder
-    (r := Beats (fun r => b r / w r)) beats_trans beats_trichotomous hne
+    (r := Beats (fun r => b r / w r)) (beats_irrefl _) beats_trans beats_trichotomous hne
   have hk_not : k ∉ S := (Finset.mem_sdiff.1 hk).2
   have hS_beats_k : ∀ j ∈ S, Beats (fun r => b r / w r) j k := fun j hj => by
     have hjk : j ≠ k := fun h => hk_not (h ▸ hj)

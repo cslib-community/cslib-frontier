@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.RingTheory.MvPolynomial.Basic
 
 /-!
@@ -174,14 +174,11 @@ theorem exists_mem_support_shift_card_lt {γ : σ → R} {k w : ℕ} (hw : w < 2
   -- a nonzero functional on the multilinear monomials in `Y` that kills every `p i`
   let Λ : (Y.powerset → F) →ₗ[F] (Fin w → F) := LinearMap.pi fun i =>
     ∑ T : Y.powerset, (p i).coeff (ind (Y \ (T : Finset σ))) • LinearMap.proj T
-  have hker : LinearMap.ker Λ ≠ ⊥ := LinearMap.ker_ne_bot_of_finrank_lt (by
-    rw [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card,
-      Fintype.card_coe, Fintype.card_fin, card_powerset, hYk]
-    exact hw)
-  obtain ⟨c, hc, hc0⟩ := (Submodule.ne_bot_iff _).1 hker
+  obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt Λ
+    (by rwa [Fintype.card_coe, Fintype.card_fin, card_powerset, hYk])
   have hΛ : ∀ i, ∑ T : Y.powerset, (p i).coeff (ind (Y \ (T : Finset σ))) * c T = 0 :=
     fun i => by
-      have h := congrFun (LinearMap.mem_ker.1 hc) i
+      have h := congrFun hc i
       simpa [Λ, LinearMap.sum_apply] using h
   have hsum : ∑ T : Y.powerset, c T • ∏ j ∈ (T : Finset σ), (-γ j) = 0 := by
     refine (mul_eq_zero.1 ?_).resolve_left (mem_support_iff.1 hm₀)
