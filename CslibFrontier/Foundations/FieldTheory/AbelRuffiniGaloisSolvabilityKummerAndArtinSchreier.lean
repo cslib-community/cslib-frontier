@@ -148,16 +148,6 @@ private theorem exists_eq_of_eval_prod_X_sub_C_eq_zero {R ι : Type*} [CommRing 
   simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at h0
   exact ⟨k, hk, h0⟩
 
-private theorem natDegree_dvd_finrank_of_irreducible {K L : Type*} [Field K] [Field L]
-    [Algebra K L] [FiniteDimensional K L] {p : Polynomial K} (hp : Irreducible p)
-    (hmon : p.Monic) {x : L} (hx : Polynomial.aeval x p = 0) :
-    p.natDegree ∣ Module.finrank K L := by
-  have hfin : Module.finrank K (IntermediateField.adjoin K ({x} : Set L)) = p.natDegree := by
-    rw [IntermediateField.adjoin.finrank (IsIntegral.of_finite K x),
-      (minpoly.eq_of_irreducible_of_monic hp hx hmon).symm]
-  exact ⟨Module.finrank (IntermediateField.adjoin K ({x} : Set L)) L, by
-    rw [← hfin, Module.finrank_mul_finrank]⟩
-
 private theorem algEquiv_eq_of_eq_on_adjoin_singleton {K : Type u} {L : Type v}
     [Field K] [Field L] [Algebra K L] [FiniteDimensional K L] {α : L}
     (hadj : IntermediateField.adjoin K ({α} : Set L) = ⊤) {σ τ : L ≃ₐ[K] L}
@@ -2437,13 +2427,10 @@ theorem dedekind_mod_prime_cycleType (f : Polynomial ℤ) (hf : f.Monic) {p : �
         congr 1
         exact RingHom.ext_int _ _
       rw [eval_pow_char_eq_eval_pow hmap_frob θu.val, hQZ_root_θ, zero_pow hp.ne_zero]
-    have hprod_eval : (∏ σ : L ≃ₐ[ℚ] L, (θu.val ^ p - πA (σA σ y))) = 0 := by
-      dsimp only [QA] at hQZ_root_θp
-      rw [Polynomial.map_prod, Polynomial.eval_prod] at hQZ_root_θp
-      simpa only [Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C, Polynomial.eval_sub,
-        Polynomial.eval_X, Polynomial.eval_C] using hQZ_root_θp
-    obtain ⟨σ, _, hσ_eq⟩ := Finset.prod_eq_zero_iff.mp hprod_eval
-    have hπ_σy : πA (σA σ y) = θu.val ^ p := (sub_eq_zero.mp hσ_eq).symm
+    have hQA_map : QA.map πA = ∏ σ : L ≃ₐ[ℚ] L, (Polynomial.X - Polynomial.C (πA (σA σ y))) := by
+      simp only [QA, Polynomial.map_prod, Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C]
+    obtain ⟨σ, _, hσ_eq⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (hQA_map ▸ hQZ_root_θp)
+    have hπ_σy : πA (σA σ y) = θu.val ^ p := hσ_eq.symm
     have hσ_pres : ∀ a ∈ 𝔪, σA σ a ∈ 𝔪 := by
       have hmap_in : ∀ z : A, z ∈ Ideal.map (σA σ⁻¹).toRingHom 𝔪 → σA σ z ∈ 𝔪 := by
         intro z hz
@@ -3215,15 +3202,18 @@ theorem solvableQuinticPoly_solvable_and_f20 :
       (ζ - 1) * (ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1) = 0)).resolve_left (sub_ne_zero.mpr hζ_ne1)
   -- `finrank ℚ L = 20`: `5 ∣ finrank` (via `α`), `4 ∣ finrank` (via `ζ`),
   -- and `L = ℚ(ζ, α)` has `finrank ≤ 20`:
-  have h5_dvd : 5 ∣ Module.finrank ℚ L := hdeg5 ▸
-    natDegree_dvd_finrank_of_irreducible (x := α) hirr5 (by unfold solvableQuinticPoly; monicity!)
-      (by simp [solvableQuinticPoly, hα5, map_ofNat])
+  have h5_dvd : 5 ∣ Module.finrank ℚ L := by
+    rw [← hdeg5, congrArg Polynomial.natDegree (minpoly.eq_of_irreducible_of_monic (A := ℚ) (x := α)
+      hirr5 (by simp [solvableQuinticPoly, hα5, map_ofNat])
+      (by unfold solvableQuinticPoly; monicity!))]
+    exact minpoly.degree_dvd (IsIntegral.of_finite ℚ α)
   have h4_dvd : 4 ∣ Module.finrank ℚ L := by
     let Φ5 : Polynomial ℚ :=
       Polynomial.X ^ 4 + Polynomial.X ^ 3 + Polynomial.X ^ 2 + Polynomial.X + 1
     have hΦ5_deg : Φ5.natDegree = 4 := by dsimp only [Φ5]; compute_degree!
-    exact hΦ5_deg ▸ natDegree_dvd_finrank_of_irreducible (x := ζ) irreducible_cyclo5_rat
-      (by dsimp only [Φ5]; monicity!) (by simp [Φ5, hζ_cyclo])
+    rw [← hΦ5_deg, minpoly.eq_of_irreducible_of_monic (A := ℚ) (x := ζ) (p := Φ5)
+      irreducible_cyclo5_rat (by simp [Φ5, hζ_cyclo]) (by dsimp only [Φ5]; monicity!)]
+    exact minpoly.degree_dvd (IsIntegral.of_finite ℚ ζ)
   have h20_dvd : 20 ∣ Module.finrank ℚ L :=
     (show Nat.Coprime 4 5 by decide).mul_dvd_of_dvd_of_dvd h4_dvd h5_dvd
   have hgen_L : Algebra.adjoin ℚ ({α, ζ} : Set L) = ⊤ := by

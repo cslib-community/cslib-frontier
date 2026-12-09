@@ -338,15 +338,6 @@ private theorem hole_adj_last_zero {V : Type u} {G : SimpleGraph V} {L : List V}
     rw [show L.length - 1 + 1 = L.length by omega, Nat.mod_self]
   simpa only [hmod] using hole_adj_next hL ⟨L.length - 1, by omega⟩
 
-private theorem isCycle_cons_of_isPath {V : Type*} {G : SimpleGraph V} {u v : V}
-    (huv : G.Adj u v) {p : G.Walk v u} (hp : p.IsPath) (he : s(u, v) ∉ p.edges) :
-    (SimpleGraph.Walk.cons huv p).IsCycle :=
-  ⟨⟨⟨by
-        rw [SimpleGraph.Walk.edges_cons, List.nodup_cons]
-        exact ⟨he, hp.edges_nodup⟩⟩,
-    fun h => by cases h⟩,
-  by simpa using hp.support_nodup⟩
-
 private theorem exists_first_mem_walk {W : Type*} [DecidableEq W] {T : SimpleGraph W}
     {P : W → Prop} : ∀ {u v : W} (p : T.Walk u v), P v →
     ∃ (x : W) (hx : x ∈ p.support), P x ∧ ∀ z ∈ (p.takeUntil x hx).support, z ≠ x → ¬ P z
@@ -1511,7 +1502,8 @@ theorem gavril_chordal_iff_subtree_intersection {V : Type u} [Finite V] (G : Sim
         exact ⟨⟨hrxy_edge, hqarc'⟩, hpref_edge⟩
       have hbyp_edge : s(x, x') ∉ w_back.bypass.edges := fun h =>
         hw_back_edge (SimpleGraph.Walk.edges_bypass_subset_edges _ h)
-      exact hT.isAcyclic _ (isCycle_cons_of_isPath hxx' w_back.bypass_isPath hbyp_edge)
+      exact hT.isAcyclic _ ((SimpleGraph.Walk.cons_isCycle_iff w_back.bypass hxx').mpr
+        ⟨w_back.bypass_isPath, hbyp_edge⟩)
 
 /-! ### 2. C. Berge (1961) perfect graphs & L. Lovász's (1972) Perfect Graph Theorem -/
 
@@ -2805,7 +2797,7 @@ private theorem isChordalGraph_of_isAcyclic {V : Type u} {G : SimpleGraph V} (hG
       · exact hole_getElem_ne hL (Fin.ne_of_val_ne (by dsimp only [ilast, i0]; omega)) h1
       · exact hole_getElem_ne hL (Fin.ne_of_val_ne (by dsimp only [ilast, i1]; omega)) h2
     · exact hq_not0 (SimpleGraph.Walk.snd_mem_support_of_mem_edges _ htail)
-  exact hG _ (isCycle_cons_of_isPath hlast0 hp_path hedge_not_mem)
+  exact hG _ ((SimpleGraph.Walk.cons_isCycle_iff p hlast0).mpr ⟨hp_path, hedge_not_mem⟩)
 
 private theorem subdividedClawGraph_isTree : subdividedClawGraph.IsTree := by
   let p : Fin 7 → Fin 7 := fun i =>

@@ -94,11 +94,6 @@ universe u
 
 /-! ### 0. Private prime-multiplicity helpers over `ℕ`, `ℤ`, and `ℚ` -/
 
-private theorem multiplicity_prime_eq_zero_of_ne {p q : ℕ} (hp : p.Prime) (hq : q.Prime)
-    (hne : q ≠ p) : multiplicity p q = 0 :=
-  multiplicity_eq_zero_of_not_dvd fun hdvd =>
-    hne ((hq.eq_one_or_self_of_dvd p hdvd).resolve_left hp.ne_one).symm
-
 private theorem map_abs_of_map_neg {α : Type*} (f : ℚ → α) (hneg : ∀ x : ℚ, f (-x) = f x)
     (x : ℚ) : f |x| = f x :=
   (le_total 0 x).elim (fun h => by rw [abs_of_nonneg h]) fun h => by rw [abs_of_nonpos h, hneg]
@@ -146,8 +141,8 @@ private theorem nat_eq_prod_prime_pow {n : ℕ} (hn : n ≠ 0) (S : Finset ℕ)
           zpow_add₀ (Nat.cast_ne_zero.mpr hq.ne_zero), zpow_one]
       · refine Finset.prod_congr rfl fun p hp => ?_
         have hp_prime := hSprime p (Finset.mem_of_mem_erase hp)
-        rw [hmul p hp_prime,
-          multiplicity_prime_eq_zero_of_ne hp_prime hq (Finset.mem_erase.mp hp).left.symm, zero_add]
+        have : Fact p.Prime := ⟨hp_prime⟩
+        rw [hmul p hp_prime, multiplicity_primes (Finset.mem_erase.mp hp).left, zero_add]
 
 private theorem nat_prime_factor_induct {p : ℕ} (hp : p.Prime) (P : ℕ → Prop)
     (h1 : P 1)
@@ -507,8 +502,8 @@ theorem ostrowski_rat_discrete_valuation_iff (v : AddValuation ℚ (WithTop ℤ)
             by_cases hqp : q = p
             · subst hqp
               rw [hk_eq, ← hk_cast, Nat.Prime.multiplicity_self, Nat.cast_one, mul_one]
-            · rw [hv_prime q hq hqp, multiplicity_prime_eq_zero_of_ne hp hq hqp, Nat.cast_zero,
-                mul_zero])
+            · have : Fact q.Prime := ⟨hq⟩
+              rw [hv_prime q hq hqp, multiplicity_primes (Ne.symm hqp), Nat.cast_zero, mul_zero])
       have hv_all : ∀ x : ℚ,
           v x = if x = 0 then ⊤ else (((k : ℤ) * padicValRat p x : ℤ) : WithTop ℤ) := fun x => by
         by_cases hx0 : x = 0
@@ -528,8 +523,7 @@ theorem ostrowski_rat_discrete_valuation_iff (v : AddValuation ℚ (WithTop ℤ)
         have heq := WithTop.coe_inj.mp h1
         have : Fact p'.Prime := ⟨hp'⟩
         rw [padicValRat.of_nat, Nat.Prime.multiplicity_self, Nat.cast_one, mul_one,
-          padicValRat.of_nat, multiplicity_prime_eq_zero_of_ne hp hp' hne, Nat.cast_zero,
-          mul_zero] at heq
+          padicValRat.of_nat, multiplicity_primes (Ne.symm hne), Nat.cast_zero, mul_zero] at heq
         omega
       subst p'
       have hp0 : (p : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hp.ne_zero
@@ -748,8 +742,8 @@ theorem ostrowski_nonarch_absVal_classification {F : Type u} [Field F] [LinearOr
           rw [hn_eq, map_mul, ih, hmul_m, Nat.cast_add, zpow_add₀ hp_pos.ne']
           by_cases hqp : q = p
           · subst hqp; rw [Nat.Prime.multiplicity_self, Nat.cast_one, zpow_one]
-          · rw [hq_eq1 q hq hqp, multiplicity_prime_eq_zero_of_ne hp hq hqp, Nat.cast_zero,
-              zpow_zero])
+          · have : Fact q.Prime := ⟨hq⟩
+            rw [hq_eq1 q hq hqp, multiplicity_primes (Ne.symm hqp), Nat.cast_zero, zpow_zero])
     have hformula : ∀ x : ℚ, x ≠ 0 → φ x = φ (p : ℚ) ^ padicValRat p x := fun x hx0 => by
       rw [← map_abs_of_map_neg φ φ.map_neg x, rat_abs_eq_natAbs_div_den, map_div₀,
         hnat x.num.natAbs (Int.natAbs_ne_zero.mpr (Rat.num_ne_zero.mpr hx0)),
