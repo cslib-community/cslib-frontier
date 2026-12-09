@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Step 1: Zero-Denominator Siegel Interpolation Along Parameterized Curves
@@ -179,16 +179,13 @@ theorem exists_siegel_interpolant [DecidableEq F] {ι : Type*} [Fintype ι] (α 
     have h2 : #M * (B + 1) = R_eq * (B + 1) + (#M - R_eq) * (B + 1) := by
       rw [← add_mul, Nat.add_sub_of_le hinterp.le]
     omega
-  obtain ⟨c, hc_mem, hc_ne⟩ := (Submodule.ne_bot_iff _).1 <|
-    LinearMap.ker_ne_bot_of_finrank_lt (f := Φ) (by
-      simpa only [Module.finrank_fintype_fun_eq_card] using hcard_lt)
+  obtain ⟨c, hc_ne, hc_mem⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt Φ hcard_lt
   refine ⟨polyOfTable M B c, (not_iff_not.2 (polyOfTable_eq_zero_iff M B c)).2 hc_ne,
     weightedDegree_polyOfTable_le d D B c, natDegree_polyOfTable_le d D B c,
     degZ_polyOfTable_le M B c, fun i u₀ v₀ huv => ?_⟩
   ext t; rw [coeff_zero]
   by_cases ht : t < B + r * D_Y + 1
-  · exact (hΦ_eq c (i, ⟨(u₀, v₀), mem_multPairs.2 huv⟩, ⟨t, ht⟩)).symm.trans
-      (congrFun (LinearMap.mem_ker.1 hc_mem) _)
+  · exact (hΦ_eq c (i, ⟨(u₀, v₀), mem_multPairs.2 huv⟩, ⟨t, ht⟩)).symm.trans (congrFun hc_mem _)
   · have hdeg := natDegree_coeff_shift_polyOfTable_le c (α i) (curveWord u i)
       (Nat.le_of_lt_succ (Polynomial.ofFn_natDegree_lt (Nat.succ_pos r) _)) u₀ v₀
     exact coeff_eq_zero_of_natDegree_lt (by dsimp only [M, B, D_Y] at *; omega)

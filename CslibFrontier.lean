@@ -602,6 +602,7 @@ public import CslibFrontier.Computability.Circuit.LinearSolve
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction.Concrete
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplFill
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Normalize
+public import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.StageStep
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Ties
