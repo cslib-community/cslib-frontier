@@ -3848,6 +3848,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTre
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.ExpandMemory
 public import CslibFrontier.Probability.Fooling.DecisionTree.Separation
 public import CslibFrontier.Foundations.Combinatorics.HypergraphMultiCut
+public import CslibFrontier.Computability.Circuit.Tropical.Recession
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EndpointIncidence
 public import CslibFrontier.Foundations.Data.BitString.Positions
 public import CslibFrontier.Computability.Complexity.Classes.P.Closure
