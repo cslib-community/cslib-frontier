@@ -364,8 +364,8 @@ theorem zero_iff :
     obtain ⟨pS, hS, hSg, hadv⟩ := h AdvQ AdvR LAdv A pA hA
     exact ⟨pS, hS, hSg, fun j => j.elim0, fun C Z pZ hZ κ z => by simpa using hadv C Z pZ hZ κ z⟩
 
-/-- **No games implies `QEmulatesWithin`**, with the designated simulator as the simulator. The
-converse is not claimed (`QEmulatesUpTo.zero_iff`). -/
+/-- With an empty family of games, the designated simulator witnesses `QEmulatesWithin`.
+The budget-independent simulator condition is characterized by `QEmulatesUpTo.zero_iff`. -/
 theorem toQEmulatesWithin (h : QEmulatesUpTo π φ g ε Gs sim red r) : QEmulatesWithin π φ g ε := by
   intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨pS, hS, hSg, hadv⟩ := zero_iff.mp h AdvQ AdvR LAdv A pA hA
