@@ -7,7 +7,7 @@ Authors: OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
-import CslibFrontier.Foundations.GroupTheory.Perm.RemoveNoneExtension
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 
 /-! General deletion on splitting bridges, pendant points, loops and untouched components. -/
 

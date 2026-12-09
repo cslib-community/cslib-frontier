@@ -10,7 +10,6 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Real
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
-import CslibFrontier.Foundations.GroupTheory.Perm.ListSplice
 
 /-! Directed successor words and an actual split with an untouched closed component and isolates. -/
 

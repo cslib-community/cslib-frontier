@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Quantum.LocalOrthogonalization
+import CslibFrontier.Foundations.Quantum.LinearityRounding
 
 /-! # Local orthogonalization
 

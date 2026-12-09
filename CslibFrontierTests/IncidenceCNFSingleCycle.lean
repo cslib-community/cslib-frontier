@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
-public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
+public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 
 /-! Tests for the single-cycle predicate: a permutation matrix in row-major order, a split vertex of
 an asymmetric matrix, and access to the verifier projection hypothesis from another module. -/

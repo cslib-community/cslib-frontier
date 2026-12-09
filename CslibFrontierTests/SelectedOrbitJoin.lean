@@ -6,7 +6,7 @@ Authors: OpenAI
 
 -- upstream: candidate
 
-import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbitJoin
+import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbits
 
 /-! Graph-free complete-orbit joins include fixed points and empty selections. -/
 

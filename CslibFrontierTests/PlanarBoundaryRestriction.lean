@@ -8,7 +8,7 @@ Authors: OpenAI
 
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.EdgeDeletion
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
-import CslibFrontier.Foundations.GroupTheory.Perm.RemoveTwo
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 
 /-! Executed boundary restrictions with every removed-point visit pattern and full checkers. -/
 
