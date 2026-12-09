@@ -477,10 +477,7 @@ theorem advantage_aiPrgBruteDist_ge (G : AuxInputFamily) (z : List Bool) :
   have hideal := eval_aiPrgIdealGame_le_of_support_image G (aiPrgBruteDist G) z fun y hne => by
     by_contra hnot
     simp [aiPrgBruteDist, hnot] at hne
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal,
-    ENNReal.toReal_one]
-  linarith [le_abs_self (1 -
-    (ProbComp.eval (aiPrgIdealGame G (aiPrgBruteDist G) z) true).toReal)]
+  exact Game.sub_le_coe_advantage_of_le (by simp [Game.succProbability, hreal]) hideal
 
 /-- Every auxiliary-input PRG with quadratic stretch `(G.inputLen k) ^ 2 < G.outputLen k` is an
 auxiliary-input one-way function. -/
@@ -536,9 +533,9 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
     have hhalf : (2 : ℝ) ^ n / 2 ^ m ≤ 1 / 2 := by
       rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_succ]
       exact pow_le_pow_right₀ one_le_two (hG.1 z.length)
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal,
-      ENNReal.toReal_one] at hdist
-    linarith [le_abs_self (1 - (ProbComp.eval (aiPrgIdealGame G D z) true).toReal),
+    linarith [Game.sub_le_coe_advantage_of_le (a := 1)
+      (g₁ := ProbComp.eval (aiPrgRealGame G D z)) (g₂ := ProbComp.eval (aiPrgIdealGame G D z))
+      (by simp [Game.succProbability, hreal]) hideal,
       pow_le_of_le_one hs0.le (by linarith) (by omega : c + 1 ≠ 0)]
   · have hcap : (z.length + 1) ^ (c + 3) < 2 ^ n := by
       have : Ncap z < 2 ^ (n + 1) := by simpa [useBrute, Ladner.capPow] using hbr

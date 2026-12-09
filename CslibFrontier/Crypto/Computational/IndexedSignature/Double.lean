@@ -13,12 +13,12 @@ public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.Negligible
@@ -378,12 +378,12 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
       (ProbComp.eval (ProbComp.uniform Bool)).bind fun b =>
         ProbComp.eval (S.indexedEufCmaGame (S.doubleForgerAt bound adversary b) n) := by
     simpa only [indexedEufCmaGame, doubleForger, runWith_norm, pmf_norm] using PMF.bind_comm _ _ _
-  have htwo :
-      (2 : ℝ≥0∞) * (ProbComp.eval (S.indexedEufCmaGame (S.doubleForger bound adversary) n)) true =
-        (ProbComp.eval (S.indexedEufCmaGame (S.doubleForgerAt bound adversary false) n)) true +
-          (ProbComp.eval (S.indexedEufCmaGame (S.doubleForgerAt bound adversary true) n)) true := by
-    rw [hsplit, ProbComp.eval_uniform, PMF.uniformOfFintype_bool_bind_apply, ← mul_add, ← mul_assoc,
-      ENNReal.mul_inv_cancel two_ne_zero ENNReal.ofNat_ne_top, one_mul, add_comm]
+  let f b : Game := ProbComp.eval (S.indexedEufCmaGame (S.doubleForgerAt bound adversary b) n)
+  have htwo : 2 * Game.succProbability
+      (ProbComp.eval (S.indexedEufCmaGame (S.doubleForger bound adversary) n)) =
+      (f false).succProbability + (f true).succProbability := by
+    rw [hsplit, ProbComp.eval_uniform, Game.succProbability_uniform, Fintype.sum_bool,
+      Fintype.card_bool, Nat.cast_ofNat, mul_div_cancel₀ _ two_ne_zero, add_comm]
   let slotEvent (b : Bool) (k₀ k₁ : List Bool × List Bool) : PMF Bool :=
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -394,12 +394,13 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
   have hslot_step {vk : List Bool}
       {r : (ℕ × List Bool × List Bool) × List (ℕ × List Bool) × List (ℕ × List Bool)}
       (b : Bool) (hinv : doubleLogInv b r.2) :
-      PMF.pure (!r.2.1.contains (r.1.1, r.1.2.1) && (r.1.1 == b.toNat) &&
-        S.verify vk 0 r.1.2.1 r.1.2.2) true ≤
-      PMF.pure (!r.2.2.contains (0, r.1.2.1) && S.verify vk 0 r.1.2.1 r.1.2.2) true := by
+      Game.succProbability (PMF.pure (!r.2.1.contains (r.1.1, r.1.2.1) && (r.1.1 == b.toNat) &&
+        S.verify vk 0 r.1.2.1 r.1.2.2)) ≤
+      Game.succProbability
+        (PMF.pure (!r.2.2.contains (0, r.1.2.1) && S.verify vk 0 r.1.2.1 r.1.2.2)) := by
     cases hwin : !r.2.1.contains (r.1.1, r.1.2.1) && (r.1.1 == b.toNat) &&
         S.verify vk 0 r.1.2.1 r.1.2.2
-    · simp
+    · simp [Game.succProbability]
     · simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', ← Bool.not_eq_true,
         List.contains_iff_mem] at hwin
       suffices (!r.2.2.contains (0, r.1.2.1) && S.verify vk 0 r.1.2.1 r.1.2.2) = true by rw [this]
@@ -407,43 +408,38 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
         fun hm => hwin.1.1 (hwin.1.2 ▸ hinv.2 _ hm)
   have hslot_pair (b : Bool) (kc ko : List Bool × List Bool)
       (hkc : kc ∈ (ProbComp.eval (S.keyGen n)).support) :
-      slotEvent b (if b then ko else kc) (if b then kc else ko) true ≤
-        ((ProbOracleComp.runWith (doubleJointOracle S b kc.2 ko.2 bound n)
+      Game.succProbability (slotEvent b (if b then ko else kc) (if b then kc else ko)) ≤
+        Game.succProbability ((ProbOracleComp.runWith (doubleJointOracle S b kc.2 ko.2 bound n)
             (adversary n (doublePlantPk b kc.1 ko.1)) ([], [])).map fun r =>
-            !r.2.2.contains (0, r.1.2.1) && S.verify kc.1 0 r.1.2.1 r.1.2.2) true := by
+            !r.2.2.contains (0, r.1.2.1) && S.verify kc.1 0 r.1.2.1 r.1.2.2) := by
     obtain ⟨heq, hinv⟩ := map_run_doubleJointOracle hcap b (otherSk := ko.2) (hbound kc hkc)
       (adversary n (doublePlantPk b kc.1 ko.1))
     cases b <;> simp only [slotEvent, doublePlantPk, Bool.false_eq_true, ↓reduceIte] at heq ⊢ <;>
       rw [← heq, PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp] <;>
-      exact PMF.bind_apply_mono_on_support _ _ fun r hr => hslot_step _ (hinv r hr)
+      exact Game.succProbability_bind_mono_on_support _ fun r hr => hslot_step _ (hinv r hr)
   have hslot (b : Bool) :
-      ((ProbComp.eval (S.keyGen n)).bind fun k₀ =>
-        (ProbComp.eval (S.keyGen n)).bind fun k₁ => slotEvent b k₀ k₁) true ≤
-      (ProbComp.eval (S.indexedEufCmaGame (S.doubleForgerAt bound adversary b) n)) true := by
+      Game.succProbability ((ProbComp.eval (S.keyGen n)).bind fun k₀ =>
+        (ProbComp.eval (S.keyGen n)).bind fun k₁ => slotEvent b k₀ k₁) ≤ (f b).succProbability := by
+    dsimp only [f]
     rw [eval_indexedEufCmaGame_doubleForgerAt _ _ _ _ (hcap n)]
     cases b
-    · refine PMF.bind_apply_mono_on_support _ _ fun k₀ hk₀ =>
-        PMF.bind_apply_mono_on_support _ _ fun k₁ _ => hslot_pair false k₀ k₁ hk₀
+    · refine Game.succProbability_bind_mono_on_support _ fun k₀ hk₀ =>
+        Game.succProbability_bind_mono_on_support _ fun k₁ _ => hslot_pair false k₀ k₁ hk₀
     · conv_rhs => rw [PMF.bind_comm]
-      refine PMF.bind_apply_mono_on_support _ _ fun k₀ _ =>
-        PMF.bind_apply_mono_on_support _ _ fun k₁ hk₁ => hslot_pair true k₁ k₀ hk₁
-  have hgame :
-      (ProbComp.eval ((S.double hcap).indexedEufCmaGame adversary n)) true ≤
-        ((ProbComp.eval (S.keyGen n)).bind fun k₀ =>
-          (ProbComp.eval (S.keyGen n)).bind fun k₁ => slotEvent false k₀ k₁) true +
-        ((ProbComp.eval (S.keyGen n)).bind fun k₀ =>
-          (ProbComp.eval (S.keyGen n)).bind fun k₁ => slotEvent true k₀ k₁) true := by
-    simp only [indexedEufCmaGame, double, doubleKeyGen, slotEvent, ← PMF.bind_pure_comp, pmf_norm]
-    refine PMF.bind_apply_le_add_on_support _ true fun k₀ _ =>
-      PMF.bind_apply_le_add_on_support _ true fun k₁ _ =>
-        PMF.bind_apply_le_add_on_support _ true fun out _ => ?_
-    dsimp only [Function.comp_def, doubleVerify]
-    cases !out.2.contains (out.1.1, out.1.2.1)
-    · simp
-    · rcases out with ⟨⟨_ | _ | u, msg, σ⟩, signed⟩ <;>
-        simp [doubleKeyDecoder.decode_enc, -encProd_apply, -Cslib.Encoding.encProd_apply]
-  ennreal_to_nnreal [Game.succProbability] using
-    htwo ▸ hgame.trans (add_le_add (hslot false) (hslot true))
+      refine Game.succProbability_bind_mono_on_support _ fun k₀ _ =>
+        Game.succProbability_bind_mono_on_support _ fun k₁ hk₁ => hslot_pair true k₁ k₀ hk₁
+  rw [htwo]
+  refine le_trans ?_ (add_le_add (hslot false) (hslot true))
+  simp only [indexedEufCmaGame, double, doubleKeyGen, slotEvent, ← PMF.bind_pure_comp, pmf_norm]
+  refine Game.succProbability_bind_le_add_on_support _ fun k₀ _ =>
+    Game.succProbability_bind_le_add_on_support _ fun k₁ _ =>
+      Game.succProbability_bind_le_add_on_support _ fun out _ => ?_
+  dsimp only [Function.comp_def, doubleVerify]
+  cases !out.2.contains (out.1.1, out.1.2.1)
+  · simp [Game.succProbability]
+  · rcases out with ⟨⟨_ | _ | u, msg, σ⟩, signed⟩ <;>
+      simp [Game.succProbability, doubleKeyDecoder.decode_enc, -encProd_apply,
+        -Cslib.Encoding.encProd_apply]
 
 /-! ### Strict oracle-PPT efficiency of `doubleForger` -/
 

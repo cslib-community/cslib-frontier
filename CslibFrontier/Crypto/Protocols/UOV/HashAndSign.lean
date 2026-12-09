@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UOV.Games
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
@@ -3058,23 +3059,21 @@ theorem romExtractedConservationExperiment_succProbability_le
       Game.succProbability
         (ROMSignature.worldGame scheme (romTargetForger com scheme A) eufCmaAccept) +
       Game.succProbability (romBindingExperiment com CS scheme A) := by
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, Game.coe_succProbability_ennreal,
-    Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
   rw [← PMF.bind_const (ProbComp.eval CS.keyGen) (romExtractedConservationExperiment com scheme A),
     ← PMF.bind_const (ProbComp.eval CS.keyGen)
       (ROMSignature.worldGame scheme (romTargetForger com scheme A) eufCmaAccept)]
   simp only [romExtractedConservationExperiment, runROMExtractedConservation,
     ROMSignature.worldGame, romBindingExperiment, pmf_norm]
-  refine PMF.bind_apply_le_add_on_support (ProbComp.eval CS.keyGen) _ fun k _ => ?_
-  refine PMF.bind_apply_le_add_on_support scheme.keyGen _ fun ⟨pk, sk⟩ _ => ?_
+  refine Game.succProbability_bind_le_add_on_support (ProbComp.eval CS.keyGen) fun k _ =>
+    Game.succProbability_bind_le_add_on_support scheme.keyGen fun ⟨pk, sk⟩ _ => ?_
   rw [rom_worldGame_targetForger_eq]
-  refine PMF.bind_apply_le_add_on_support _ _ fun ⟨ctx, cache, accepted⟩ hsupp => ?_
+  refine Game.succProbability_bind_le_add_on_support _ fun ⟨ctx, cache, accepted⟩ hsupp => ?_
   by_cases hwin :
       decide (AnonymousToken.Conservation.issuedAmount accepted ctx +
         AnonymousToken.Conservation.grantedRefund accepted ctx <
         AnonymousToken.Conservation.spentDebit accepted ctx) = true
   · dsimp only [Function.comp_def]
-    simp only [hwin, PMF.pure_apply, ↓reduceIte]
+    simp only [hwin]
     have hinv := romExtractedIssuerHandler_invariant com scheme (pk, sk) A hsupp
     have hbal : ∀ s ∈ AnonymousToken.Conservation.spends accepted,
         s.oldCredit + s.oldRefund = s.newCredit + s.debit :=
@@ -3122,17 +3121,13 @@ theorem romExtractedConservationExperiment_succProbability_le
             Crypto.Commitment.Scheme.isBindingCollision, Bool.and_eq_true, decide_eq_true_eq,
             hverify]
           exact ⟨⟨hne, trivial⟩, hcom_eq.symm⟩
-        simp only [hcoll, ↓reduceIte]; exact le_add_self
+        rw [hcoll]
+        exact le_add_self
       · obtain ⟨_, _, hrep⟩ := hinv.1 (.spend s) (spend_mem_of_mem_spends hs)
-        have hworld_one :
-            (((interpret (ROMSignature.oracle Digest)
-              (scheme.verify pk tgt s.signature)).run cache).map
-              fun (ok, _) =>
-                ok && !(accepted.map (fun r => r.signedMessage Prod.mk)).contains tgt)
-              true = 1 := by
-          rw [hrep, PMF.pure_map, Bool.eq_false_iff.mpr hmem_tgt]; simp
-        exact (le_of_eq hworld_one.symm).trans le_self_add
-  · simp [Bool.eq_false_iff.mpr hwin]
+        dsimp only [AnonymousToken.Conservation.SpendRequest.inputPayload] at hrep ⊢
+        rw [hrep, PMF.pure_map, Bool.eq_false_iff.mpr hmem_tgt, Bool.not_false, Bool.and_self]
+        exact le_self_add
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hwin]
 
 /-! ### Concrete `ProbComp` commitment-binding reductions and end-to-end UOV conservation -/
 
