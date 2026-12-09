@@ -5198,7 +5198,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tid
 public import CslibFrontier.Computability.Complexity.Problems.SharpThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 public import CslibFrontier.Computability.Complexity.Problems.XSAT
-public import CslibFrontier.Foundations.FieldTheory.Finite.GF4
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Cleanup
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSoundness
