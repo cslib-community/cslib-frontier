@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # The exponential bound for the incidence-graph 2-CNF from the bounds of its two cases
@@ -61,16 +61,10 @@ open Filter Real
 /-- `C log x ^ k ≤ c (x ^ β) ^ m` for every large `x`, when `c, β > 0` and `m > 0`. -/
 private theorem eventually_mul_log_pow_le (C : ℝ) (k : ℕ) {c β : ℝ} (hc : 0 < c) (hβ : 0 < β)
     {m : ℕ} (hm : 0 < m) : ∀ᶠ x : ℝ in atTop, C * log x ^ k ≤ c * (x ^ β) ^ m := by
-  have h := (isLittleO_log_rpow_rpow_atTop (k : ℝ) (mul_pos hβ (Nat.cast_pos.mpr hm))).def
-    (by positivity : 0 < c / (|C| + 1))
-  filter_upwards [h, eventually_ge_atTop 1] with x hx hx1
-  rw [Real.norm_of_nonneg (rpow_nonneg (log_nonneg hx1) _),
-    Real.norm_of_nonneg (rpow_nonneg (by linarith) _), rpow_natCast,
-    rpow_mul_natCast (by linarith)] at hx
-  calc C * log x ^ k ≤ (|C| + 1) * log x ^ k :=
-        mul_le_mul_of_nonneg_right (by linarith [le_abs_self C]) (pow_nonneg (log_nonneg hx1) k)
-    _ ≤ (|C| + 1) * (c / (|C| + 1) * (x ^ β) ^ m) := by gcongr
-    _ = c * (x ^ β) ^ m := by field_simp
+  filter_upwards [Real.eventually_mul_log_rpow_le_rpow (C / c) k (mul_pos hβ (Nat.cast_pos.mpr hm)),
+    eventually_ge_atTop (1 : ℝ)] with x hx hx1
+  rw [rpow_natCast, rpow_mul_natCast (by linarith), div_mul_eq_mul_div, div_le_iff₀ hc] at hx
+  linarith
 
 /-- `log (x a) ≤ 2 log x` for `0 < a ≤ x`. -/
 private theorem log_mul_le_two_mul_log {x a : ℝ} (ha : 0 < a) (hax : a ≤ x) :

@@ -974,6 +974,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.SchmidtReduction
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Moves
 public import CslibFrontier.Computability.WangTile.EveryTileOccurs
 public import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+public import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 public import CslibFrontier.Computability.QueryComplexity.Quantum.BernsteinVazirani
 public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.AndOr
