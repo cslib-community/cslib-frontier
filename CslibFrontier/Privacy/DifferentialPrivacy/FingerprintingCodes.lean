@@ -853,7 +853,7 @@ theorem fingerprintingCodePMF_replaced_sq_le [Fintype κ] [DecidableEq κ] {R : 
     have hsq : ∀ r, (fingerprintingScore V i (proj r)) ^ 2 =
         ∑ j₁ : κ, ∑ j₂ : κ,
           fingerprintingColTerm V i proj j₁ r * fingerprintingColTerm V i proj j₂ r := fun r => by
-      sum_ring [fingerprintingScore]
+      sum_ring [fingerprintingScore, fingerprintingColTerm]
     simp_rw [hsq, Finset.mul_sum]
     rw [Summable.tsum_finsetSum fun j₁ _ =>
       summable_sum fun j₂ _ => summable_replaced_mul_colTerm_prod M proj hproj i V j₁ j₂]

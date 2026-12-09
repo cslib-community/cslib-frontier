@@ -10,31 +10,30 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Algebra.Module.BigOperators
-public import Mathlib.Tactic.Abel
 public import Mathlib.Tactic.Ring
 
 /-!
 # Ring normalization for `Finset.sum` equalities
 
 `sum_ring` closes equalities involving multilinear `Finset.sum` expressions over commutative
-semirings, commutative rings, fields, and modules:
+semirings, commutative rings, and fields:
 
 1. Optional `[d₁, …]` simplification runs `try simp only [d₁, …]` before and after sum expansion.
-2. Targeted simplification distributes `*`, `/`, `•`, unary `-`, and `^ 2` across `+`/`-` around
-   `Finset.sum`, pushes them into sums (`Finset.mul_sum`, `Finset.sum_mul`, `Finset.sum_div`,
-   `Finset.smul_sum`, `Finset.sum_smul`, `← Finset.sum_neg_distrib`), splits additive summands
-   (`Finset.sum_add_distrib`, `Finset.sum_sub_distrib`), and collapses constant sums
-   (`Finset.sum_const_zero`, `Finset.sum_const`, `nsmul_eq_mul`).
+2. Targeted simplification distributes `*`, `/`, and `^ 2` across `+`/`-` around `Finset.sum`,
+   pushes them into sums (`Finset.mul_sum`, `Finset.sum_mul`, `Finset.sum_div`,
+   `← Finset.sum_neg_distrib`), splits additive summands (`Finset.sum_add_distrib`,
+   `Finset.sum_sub_distrib`), and collapses constant sums (`Finset.sum_const_zero`,
+   `Finset.sum_const`, `nsmul_eq_mul`).
 3. Nested independent sums are canonically ordered with `Finset.sum_comm` (bounded to tower
-   depth `12`), with a bounded equal-domain swap fallback for symmetric `∑ i ∈ s, ∑ j ∈ s`.
+   depth `12`), with a bounded equal-domain swap fallback (`[r]` and `[r, r + 1, r]`) for
+   symmetric `∑ i ∈ s, ∑ j ∈ s`.
 4. Additive terms sharing the same canonical binder tower are grouped and merged, matching towers
-   are discharged by peeling `Finset.sum_congr rfl` (and one-sided zero towers by
-   `Finset.sum_eq_zero`) + `ring` / `abel`, and the remaining outer equation is closed by
-   `ring` / `abel`.
+   are discharged by peeling `Finset.sum_congr rfl` + `ring`, and the remaining outer equation is
+   closed by `ring`.
 
 ## Main definitions
 
-* `sum_ring`: close a `Finset.sum` ring or module equality, with optional `[d₁, …]` unfolding.
+* `sum_ring`: close a `Finset.sum` ring equality, with optional `[d₁, …]` unfolding.
 -/
 
 public meta section
@@ -81,16 +80,6 @@ private def distSumStep? (e : Expr) : MetaM (Option Simp.Result) := do
     if let some r ← tryDist ``mul_add ``mul_sub true a b then return some r
     tryDist ``add_mul ``sub_mul false a b
   | HDiv.hDiv _ _ _ _ a b => tryDist ``add_div ``sub_div false a b
-  | HSMul.hSMul _ _ _ _ a b =>
-    if let some r ← tryDist ``smul_add ``smul_sub true a b then return some r
-    tryDist ``add_smul ``sub_smul false a b
-  | Neg.neg _ _ a =>
-    match_expr a with
-    | HAdd.hAdd _ _ _ _ x y =>
-      if hasFinsetSum x || hasFinsetSum y then tryApp ``neg_add #[x, y] else return none
-    | HSub.hSub _ _ _ _ x y =>
-      if hasFinsetSum x || hasFinsetSum y then tryApp ``neg_sub #[x, y] else return none
-    | _ => return none
   | HPow.hPow _ _ _ _ a n =>
     let isTwo := n == mkRawNatLit 2 ||
       (n.isAppOfArity ``OfNat.ofNat 3 && n.getArg! 1 == mkRawNatLit 2)
@@ -124,7 +113,7 @@ private def swapSumAt (e : Expr) : Nat → MetaM (Option (Expr × Expr))
     unless instOk do return none
     let .const _ [uγ, uβ] := fn | return none
     let .const _ [uα, _] := ifn | return none
-    let f2 := Expr.lam nx dx (Expr.lam ny (dy.lowerLooseBVars 1 1) bodyxy biy) bix
+    let f2 := Expr.lam nx dx (Expr.lam ny dy bodyxy biy) bix
     let pf := mkAppN (mkConst ``Finset.sum_comm [uα, uβ, uγ])
       #[α', a[1]!, a[0]!, a[2]!, a[3]!, t, f2]
     let sw ← withLocalDecl ny biy α' fun fvy => do
@@ -193,9 +182,6 @@ private partial def sortSums (e : Expr) (depth : Nat := 0) : MetaM (Expr × Opti
   match_expr e with
   | HAdd.hAdd _ _ _ _ x y => sortBin e x y
   | HSub.hSub _ _ _ _ x y => sortBin e x y
-  | HMul.hMul _ _ _ _ x y => sortBin e x y
-  | HDiv.hDiv _ _ _ _ x y => sortBin e x y
-  | HSMul.hSMul _ _ _ _ x y => sortBin e x y
   | Neg.neg _ _ x =>
     let (x', some px) ← sortSums x 0 | return (e, none)
     return (mkApp e.appFn! x', some (← mkCongrArg e.appFn! px))
@@ -212,8 +198,8 @@ where
 
 private def runSortSums (goal : MVarId) : MetaM MVarId :=
   goal.withContext do
-    let target ← whnfR (← instantiateMVars (← goal.getType))
-    let some (_, lhs, rhs) := target.consumeMData.eq? | return goal
+    let target := (← whnfR (← instantiateMVars (← goal.getType))).consumeMData
+    let some (_, lhs, rhs) := target.eq? | return goal
     let (lhs', pL?) ← sortSums lhs
     let (rhs', pR?) ← sortSums rhs
     if pL?.isNone && pR?.isNone then return goal
@@ -233,12 +219,12 @@ private def runPushSimp (goal : MVarId) (collapseConst : Bool) : MetaM MVarId :=
   goal.withContext do
     let target ← instantiateMVars (← goal.getType)
     let mut thms : SimpTheorems := {}
-    for nm in [``Finset.mul_sum, ``Finset.sum_mul, ``Finset.sum_div, ``Finset.smul_sum,
-        ``Finset.sum_smul, ``Finset.sum_add_distrib, ``Finset.sum_sub_distrib,
+    for nm in [``Finset.mul_sum, ``Finset.sum_mul, ``Finset.sum_div,
+        ``Finset.sum_add_distrib, ``Finset.sum_sub_distrib,
         ``Finset.sum_const_zero, ``nsmul_eq_mul, ``smul_eq_mul] do
       thms ← thms.addConst nm
     if collapseConst then
-      for nm in [``Finset.sum_const, ``Finset.card_univ] do
+      for nm in [``Finset.sum_const, ``Finset.card_univ, ``mul_one] do
         thms ← thms.addConst nm
     thms ← thms.addConst ``Finset.sum_neg_distrib (inv := true)
     let ctx ← Simp.mkContext
@@ -260,27 +246,20 @@ private def runIsolated {α : Type} (g : MVarId) (k : TacticM α) : TacticM α :
   let saved ← getGoals
   try setGoals [g]; k finally setGoals saved
 
-/-- Close an equality goal using structural `rfl`, `ring`, `abel`, or after `smul` expansion. -/
-private def closeByRingOrAbel (goal : MVarId) : TacticM Bool := do
+/-- Close an equality goal using structural `rfl` or `ring1`. -/
+private def closeByRing (goal : MVarId) : TacticM Bool := do
   let fast ← goal.withContext do
     if let some (_, l, r) := (← instantiateMVars (← goal.getType)).consumeMData.eq? then
       if l == r then goal.refl; return true
     return false
   if fast then return true
-  let tryTac (tac : TacticM Unit) : TacticM Bool := runIsolated goal do
+  runIsolated goal do
     let s ← saveState
     try
-      tac
+      evalTactic (← `(tactic| ring1))
       if (← getUnsolvedGoals).isEmpty then return true
       restoreState s; return false
     catch _ => restoreState s; return false
-  for tac in [
-    `(tactic| ring1), `(tactic| abel),
-    `(tactic| (simp only [smul_eq_mul, nsmul_eq_mul]; ring1)),
-    `(tactic| (simp only [smul_add, smul_sub, add_smul, sub_smul, smul_neg, neg_smul,
-      smul_eq_mul, nsmul_eq_mul]; abel))] do
-    if ← tryTac (evalTactic (← tac)) then return true
-  return false
 
 /-- Extract a leading nested `Finset.sum` tower (up to `maxTowerDepth`). -/
 private partial def extractTower (e : Expr) (depth : Nat := 0) : Array SumBinder × Expr :=
@@ -323,7 +302,7 @@ private partial def collectSummands (e : Expr) (neg : Bool := false) : Array (Bo
   | _ => #[(neg, e)]
 
 private partial def peelClose (step : TacticM Unit) (g : MVarId) (k : Nat) : TacticM Bool := do
-  if k == 0 then closeByRingOrAbel g
+  if k == 0 then closeByRing g
   else runIsolated g do
     let s ← saveState
     try
@@ -333,8 +312,8 @@ private partial def peelClose (step : TacticM Unit) (g : MVarId) (k : Nat) : Tac
       restoreState s; return false
     catch _ => restoreState s; return false
 
-/-- Prove `sumL = sumR` via `Finset.sum_congr rfl` + `ring`/`abel`, with bounded equal-domain
-`Finset.sum_comm` fallback. -/
+/-- Prove `sumL = sumR` via `Finset.sum_congr rfl` + `ring`, with bounded equal-domain
+`Finset.sum_comm` fallback (`[r]` and `[r, r + 1, r]`). -/
 private def proveTowerEq? (lhs rhs : Expr) (depth : Nat) : TacticM (Option Expr) := do
   let step : TacticM Unit := do evalTactic (← `(tactic| refine Finset.sum_congr rfl fun _ _ => ?_))
   let mvar ← mkFreshExprMVar (← mkEq lhs rhs)
@@ -372,17 +351,8 @@ private def proveTowerEq? (lhs rhs : Expr) (depth : Nat) : TacticM (Option Expr)
       tries := tries + 1
       if let some pf ← tryPerm [r] then return some pf
       if eqPos.contains (r + 1) then
-        for seq in [[r, r + 1], [r + 1, r], [r, r + 1, r]] do
-          tries := tries + 1
-          if let some pf ← tryPerm seq then return some pf
-  return none
-
-private def proveTowerZero? (e : Expr) (depth : Nat) : TacticM (Option Expr) := do
-  let some zero ← observing? (mkAppOptM ``OfNat.ofNat #[← inferType e, mkRawNatLit 0, none])
-    | return none
-  let step : TacticM Unit := do evalTactic (← `(tactic| refine Finset.sum_eq_zero fun _ _ => ?_))
-  let mvar ← mkFreshExprMVar (← mkEq e zero)
-  if ← peelClose step mvar.mvarId! depth then return some (← instantiateMVars mvar)
+        tries := tries + 1
+        if let some pf ← tryPerm [r, r + 1, r] then return some pf
   return none
 
 private def rwMainWith (pf : Expr) : TacticM Bool := do
@@ -392,6 +362,8 @@ private def rwMainWith (pf : Expr) : TacticM Bool := do
   setGoals [g']
   let id := mkIdent hName
   try evalTactic (← `(tactic| rw [$id:ident])) catch _ => pure ()
+  if !(← getUnsolvedGoals).isEmpty then
+    try evalTactic (← `(tactic| clear $id:ident)) catch _ => pure ()
   return (← getUnsolvedGoals).isEmpty
 
 /-- Group an expression's additive summands by canonical binder tower and merge each group,
@@ -410,13 +382,13 @@ private def groupSide (e : Expr) :
           buckets := buckets.set! idx (buckets[idx]!.1, buckets[idx]!.2.push (neg, body))
           placed := true; break
       if !placed then buckets := buckets.push (tw, #[(neg, body)])
-  let combineSigned (terms : Array (Bool × Expr)) : MetaM (Option Expr) := do
-    if terms.isEmpty then return none
+  let combineSigned (terms : Array (Bool × Expr)) : MetaM (Option Expr) := observing? do
+    if terms.isEmpty then failure
     let mut acc ← if terms[0]!.1 then mkAppM ``Neg.neg #[terms[0]!.2] else pure terms[0]!.2
     for idx in [1:terms.size] do
       let (n, t) := terms[idx]!
       acc ← if n then mkAppM ``HSub.hSub #[acc, t] else mkAppM ``HAdd.hAdd #[acc, t]
-    return some acc
+    return acc
   let mut groups : Array (Array SumBinder × Expr) := #[]
   for (tw, items) in buckets do
     let rec buildBody (i : Nat) (fvs : Array Expr) : MetaM (Option Expr) := do
@@ -438,7 +410,7 @@ private def groupSide (e : Expr) :
         [Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_neg_distrib]))
       catch _ => pure ()
       if (← getUnsolvedGoals).isEmpty then return true
-      if ← closeByRingOrAbel (← getMainGoal) then return true
+      if ← closeByRing (← getMainGoal) then return true
       restoreState st; return false
     catch _ => restoreState st; return false
   unless ok do return none
@@ -446,25 +418,19 @@ private def groupSide (e : Expr) :
   return some (mrgExpr, pf, groups)
 
 /-- `sum_ring` closes equalities of multilinear `Finset.sum` expressions over commutative
-semirings, commutative rings, fields, and modules.
+semirings, commutative rings, and fields.
 
 * `sum_ring [d₁, …]` runs `simp only [d₁, …]` on the goal before and after sum expansion. -/
 syntax (name := sumRing) "sum_ring" (" [" (simpStar <|> simpErase <|> simpLemma),* "]")? : tactic
 
 elab_rules : tactic
   | `(tactic| sum_ring $[[$args,*]]?) => focus do
+    let g0 ← getMainGoal
+    let type0 ← g0.withContext do instantiateMVars (← g0.getType)
     let runUserSimp : TacticM Unit := do
       if let some args := args then
         let elems := args.getElems
         try evalTactic (← `(tactic| simp only [$elems,*])) catch _ => pure ()
-    runUserSimp
-    if (← getUnsolvedGoals).isEmpty then return
-    let goal ← getMainGoal
-    let target ← goal.withContext do whnfR (← instantiateMVars (← goal.getType))
-    let some (_, lhs0, rhs0) := target.consumeMData.eq?
-      | throwError "sum_ring: expected an equality goal, got\n{target}"
-    unless hasFinsetSum lhs0 || hasFinsetSum rhs0 do
-      throwError "sum_ring: no `Finset.sum` found in goal; use `ring` or `abel` directly"
     let runCore (collapseConst : Bool) : TacticM Bool := do
       let g ← runPushSimp (← getMainGoal) collapseConst
       let g ← runSortSums g
@@ -479,7 +445,7 @@ elab_rules : tactic
         let (twL, _) := extractTower lhs; let (twR, _) := extractTower rhs
         if !twL.isEmpty && (← towerEq twL twR) then
           if let some pf ← proveTowerEq? lhs rhs twL.size then g.assign pf; return true
-        if ← closeByRingOrAbel g then return true
+        if ← closeByRing g then return true
         let some (_, pfL, grpsL) ← groupSide lhs | return false
         let some (_, pfR, grpsR) ← groupSide rhs | return false
         setGoals [g]
@@ -487,26 +453,45 @@ elab_rules : tactic
         if ← rwMainWith pfR then return true
         let mut matchedR : Array Bool := Array.replicate grpsR.size false
         for (tw, eL) in grpsL do
-          let mut found := false
           for j in [:grpsR.size] do
             if !matchedR[j]! && (← towerEq tw grpsR[j]!.1) then
-              matchedR := matchedR.set! j true; found := true
+              matchedR := matchedR.set! j true
               if let some pf ← proveTowerEq? eL grpsR[j]!.2 tw.size then
                 if ← rwMainWith pf then return true
               break
-          if !found then
-            if let some pf ← proveTowerZero? eL tw.size then if ← rwMainWith pf then return true
-        for j in [:grpsR.size] do
-          if !matchedR[j]! then
-            if let some pf ← proveTowerZero? grpsR[j]!.2 grpsR[j]!.1.size then
-              if ← rwMainWith pf then return true
-        closeByRingOrAbel (← getMainGoal)
-    let saved ← saveState
-    if ← runCore false then return
-    restoreState saved
-    if ← runCore true then return
-    throwError
-      "sum_ring: could not close equality after `Finset.sum` normalization:\n{← getMainGoal}"
+        closeByRing (← getMainGoal)
+    let savedGoals ← getGoals
+    let proof ← try
+      g0.withContext do
+        withNewMCtxDepth do
+          let innerDepth := (← getMCtx).depth
+          let inner ← mkFreshExprSyntheticOpaqueMVar type0
+          let finish (errGoal : MVarId) : TacticM Expr := do
+            let pf ← instantiateMVars inner
+            for mv in ← getMVars pf do
+              if (← mv.getDecl).depth >= innerDepth then
+                throwError "sum_ring: internal metavariable remained unassigned:\n{errGoal}"
+            return pf
+          setGoals [inner.mvarId!]
+          runUserSimp
+          if (← getUnsolvedGoals).isEmpty then return ← finish g0
+          let gPost ← getMainGoal
+          let target ← gPost.withContext do whnfR (← instantiateMVars (← gPost.getType))
+          let some (_, lhs0, rhs0) := target.consumeMData.eq?
+            | throwError "sum_ring: expected an equality goal, got\n{target}"
+          unless hasFinsetSum lhs0 || hasFinsetSum rhs0 do
+            throwError "sum_ring: no `Finset.sum` found in goal; use `ring` directly"
+          let saved ← saveState
+          if ← runCore false then return ← finish gPost
+          restoreState saved
+          if ← runCore true then return ← finish gPost
+          restoreState saved
+          throwError
+            "sum_ring: could not close equality after `Finset.sum` normalization:\n{gPost}"
+    finally
+      setGoals savedGoals
+    g0.assign proof
+    replaceMainGoal []
 
 end Cslib.Tactic.SumRing
 

@@ -16,7 +16,6 @@ public import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
@@ -493,7 +492,7 @@ def DistinguishesVStatBernoulli {ι : Type*} (A : VStatAlgorithm X) (D₀ : PMF 
 /-- Signed average correlation formula equals the `L²(D₀)` squared norm of the average relative
 density. -/
 private theorem signedAvgCorr_real_eq_expect_sq {ι : Type*} (D₀ : PMF X) (F : ι → PMF X)
-    {A : Finset ι} (_hA : A.Nonempty) :
+    {A : Finset ι} :
     (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 =
       ∑ x, (D₀ x).toReal * ((∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)) ^ 2 := by
@@ -570,7 +569,7 @@ private theorem avg_pmfExpect_sub_sq_le {ι : Type*} {D₀ : PMF X} {F : ι → 
   have hhh : innerD0 D₀ h h =
       (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 := by
-    rw [signedAvgCorr_real_eq_expect_sq D₀ F hA]
+    rw [signedAvgCorr_real_eq_expect_sq D₀ F]
     refine sum_congr rfl fun x _ => ?_
     simp [h, sq]
   rw [hmean, ← hhh]
@@ -733,7 +732,7 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
               ((∑ i ∈ B, ∑ j ∈ B, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
                 (B.card : ℝ) ^ 2) := hcs
       _ ≤ σ₀ * γ := mul_le_mul hg2_norm hcorrB
-          (by rw [signedAvgCorr_real_eq_expect_sq D₀ F hBne]
+          (by rw [signedAvgCorr_real_eq_expect_sq D₀ F]
               exact sum_nonneg fun _ _ => by positivity)
           hσ₀_nn
   have hσ₀_le : σ₀ < 2 * (N + 1) * M ^ 2 + γ := by
@@ -957,7 +956,7 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     have hupper :
         ((∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 ≤ μ₀ * (1 - μ₀) * γ :=
       hcs.trans (mul_le_mul hnorm hcorr
-        (by rw [signedAvgCorr_real_eq_expect_sq D₀ F hSne]
+        (by rw [signedAvgCorr_real_eq_expect_sq D₀ F]
             exact sum_nonneg fun _ _ => by positivity)
         hμ₀_prod_nn)
     have hlt_prod : μ₀ * (1 - μ₀) / (2 * N) < μ₀ * (1 - μ₀) * γ := lt_of_lt_of_le hsq_lt hupper

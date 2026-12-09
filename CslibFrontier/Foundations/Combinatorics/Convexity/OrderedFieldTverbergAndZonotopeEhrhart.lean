@@ -42,7 +42,6 @@ public import Mathlib.Order.Defs.LinearOrder
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.Convex.Caratheodory
 import Mathlib.Analysis.Convex.Combination
@@ -1204,7 +1203,8 @@ private theorem exists_zero_weight_of_min_simplex {v : Fin (d + 1) → Fin d →
       simp only [cFull, Fin.cons_zero, Fin.cons_succ, neg_smul, Finset.sum_smul]
       have hsub : -(∑ j : Fin d, c j • v 0) + ∑ j : Fin d, c j • v j.succ =
           ∑ j : Fin d, c j • (v j.succ - v 0) := by
-        sum_ring
+        rw [add_comm, ← sub_eq_add_neg, ← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun j _ => (smul_sub _ _ _).symm
       rw [hsub, hc_vec]
     have hcFull_ne : ∃ i ∈ (univ : Finset (Fin (d + 1))), cFull i ≠ 0 := by
       by_contra hall

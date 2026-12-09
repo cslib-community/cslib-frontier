@@ -584,7 +584,7 @@ private theorem rademacher_fourth_moment_expand {m : Type*} [Fintype m] [Decidab
       ∑ j, ∑ k, ∑ l, ((((2 ^ r : ℝ)⁻¹ * ∑ ε : Fin r → Bool,
         signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) : ℝ) : ℂ) •
           (A i * A j * A k * A l) := by
-    sum_ring [Complex.ofReal_mul, Complex.ofReal_sum, smul_smul]
+    sum_ring [smul_sum, sum_smul, Complex.ofReal_mul, Complex.ofReal_sum, smul_smul]
   simp_rw [h4]
   rw [sum_comm, smul_sum]
   simp_rw [hswap, sum_signVal_quad_eq]

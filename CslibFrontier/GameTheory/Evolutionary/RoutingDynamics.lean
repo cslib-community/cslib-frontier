@@ -996,10 +996,10 @@ private theorem variance_gt_of_not_isApproxEquilibrium (h1 : G.rate () = 1)
     rw [hsum] at hadd
     linarith
   have hzero_mean : ∑ p, x p * (G.pathLatency x p - G.cost x) = 0 := by
-    rw [show (0 : ℝ) = (∑ p, x p * G.pathLatency x p) - (∑ p, x p) * G.cost x by
-      rw [hsum, one_mul]
-      exact (sub_self (G.cost x)).symm]
-    sum_ring
+    calc ∑ p, x p * (G.pathLatency x p - G.cost x)
+        = (∑ p, x p * G.pathLatency x p) - (∑ p, x p) * G.cost x := by
+          simp only [mul_sub, Finset.sum_sub_distrib, Finset.sum_mul]
+      _ = 0 := by rw [hsum, one_mul]; unfold cost; ring
   have hΔ_compl : ∑ p ∈ Pεᶜ, x p * (G.cost x - G.pathLatency x p) = Δ := by
     have hadd := Finset.sum_add_sum_compl Pε (fun p => x p * (G.pathLatency x p - G.cost x))
     rw [hzero_mean] at hadd

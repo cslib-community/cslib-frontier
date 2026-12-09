@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import Mathlib.Data.Finset.Piecewise
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

@@ -64,33 +64,27 @@ example {w : ℕ} (q : Fin w → ℝ) :
       2 * (w : ℝ) * (∑ i : Fin w, q i) - 2 * (∑ i : Fin w, q i) ^ 2 := by
   sum_ring [Fintype.card_fin]
 
--- 5. Division (`sum_div`), modules (`smul_sum` / `sum_smul`), unary `-`, zero towers, `ℕ`
+-- 5. Division (`sum_div`), unary `-`, `ℕ` products and truncated subtraction
 example {ι : Type*} (s : Finset ι) (f g : ι → ℝ) (c : ℝ) :
     ((∑ i ∈ s, f i) + (∑ i ∈ s, g i)) / c = ∑ i ∈ s, (f i + g i) / c := by
   sum_ring
 
-example {R M ι : Type*} [CommRing R] [AddCommGroup M] [Module R M] (s : Finset ι)
-    (c : R) (f g : ι → M) (a : ι → R) (v : M) :
-    c • (∑ i ∈ s, (f i + g i)) = (∑ i ∈ s, c • f i) + (∑ i ∈ s, c • g i) ∧
-      (∑ i ∈ s, a i) • v = ∑ i ∈ s, a i • v :=
+example {ι : Type*} (s : Finset ι) (f : ι → ι → ℤ) (g : ι → ℝ) (c : ℝ) :
+    (∑ i ∈ s, ∑ j ∈ s, f i j = ∑ j ∈ s, ∑ i ∈ s, f i j) ∧
+      (c - ∑ i ∈ s, g i = c + ∑ i ∈ s, (-g i)) :=
   ⟨by sum_ring, by sum_ring⟩
 
-example {ι : Type*} (s : Finset ι) (f : ι → ι → ℤ) (g h : ι → ℝ) (c : ℝ) :
-    (∑ i ∈ s, ∑ j ∈ s, f i j = ∑ j ∈ s, ∑ i ∈ s, f i j) ∧
-      (c - ∑ i ∈ s, g i = c + ∑ i ∈ s, (-g i)) ∧
-      (c + (∑ i ∈ s, (g i + h i)) - (∑ i ∈ s, g i) - (∑ i ∈ s, h i) = c) :=
-  ⟨by sum_ring, by sum_ring, by sum_ring⟩
+example {ι κ : Type*} (s : Finset ι) (t : Finset κ) (f : ι → ℕ) (g : κ → ℕ) (a : ℕ) :
+    ((∑ i ∈ s, f i) * (∑ j ∈ t, g j) = ∑ j ∈ t, ∑ i ∈ s, g j * f i) ∧
+      (a - ∑ _i ∈ s, (1 : ℕ) = a - s.card) :=
+  ⟨by sum_ring, by sum_ring⟩
 
-example {ι κ : Type*} (s : Finset ι) (t : Finset κ) (f : ι → ℕ) (g : κ → ℕ) :
-    (∑ i ∈ s, f i) * (∑ j ∈ t, g j) = ∑ j ∈ t, ∑ i ∈ s, g j * f i := by
-  sum_ring
-
--- 6. Equal-domain 3-cycle (`S_3`), dependent inner domain, and `abbrev` binder normalization
+-- 6. Equal-domain swap (`[r, r + 1, r]`), dependent inner domain, and `abbrev` binder normalization
 private abbrev Bits (n : ℕ) := Fin n → Bool
 
 example {ι κ : Type*} (s : Finset ι) (t : ι → Finset κ) (u : Finset ℕ)
     (f : ι → ι → ι → ℝ) (g : ι → κ → ℕ → ℝ) :
-    (∑ x ∈ s, ∑ y ∈ s, ∑ z ∈ s, f x y z = ∑ y ∈ s, ∑ z ∈ s, ∑ x ∈ s, f x y z) ∧
+    (∑ x ∈ s, ∑ y ∈ s, ∑ z ∈ s, f x y z = ∑ z ∈ s, ∑ y ∈ s, ∑ x ∈ s, f x y z) ∧
       (∑ i ∈ s, ∑ j ∈ t i, ∑ k ∈ u, g i j k = ∑ k ∈ u, ∑ i ∈ s, ∑ j ∈ t i, g i j k) :=
   ⟨by sum_ring, by sum_ring⟩
 
@@ -99,12 +93,66 @@ example {n : ℕ} (f : (Fin n → Bool) → Finset (Fin n) → ℝ) :
       ∑ S : Finset (Fin n), ∑ x : Fin n → Bool, f x S := by
   sum_ring
 
--- 7. Clean rejection of non-sum and non-equality goals
-example (a b : ℝ) (s : Finset ℕ) : a + b = b + a ∧ (∑ i ∈ s, i) ≤ ∑ i ∈ s, i := by
-  constructor
-  · fail_if_success sum_ring
-    ring
-  · fail_if_success sum_ring
-    exact le_rfl
+-- 7. Outer-metavariable preservation (caller `?x`, `?h`, `?t`, `?c` are never assigned)
+example (s : Finset ℕ) (f g : ℕ → ℝ) :
+    (∃ x : ℝ, (∑ i ∈ s, f i + ∑ i ∈ s, g i = x) ∧ x = ∑ i ∈ s, (f i + g i)) ∧
+      (∃ t : Finset ℕ, (∑ i ∈ s, f i = ∑ i ∈ t, f i) ∧ t = s) ∧
+      (∃ h : ℕ → ℝ, (∑ i ∈ s, (f i + g i) = ∑ i ∈ s, h i) ∧ h = fun i => f i + g i) ∧
+      (∃ c : ℝ, (c * ∑ i ∈ s, f i = ∑ i ∈ s, 2 * f i) ∧ c = 2) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine ⟨?x, ?h, ?e⟩
+    on_goal 1 => fail_if_success sum_ring
+    case x => exact ∑ i ∈ s, (f i + g i)
+    case h => sum_ring
+    case e => rfl
+  · refine ⟨?t, ?h, ?e⟩
+    on_goal 1 => fail_if_success sum_ring
+    case t => exact s
+    case h => rfl
+    case e => rfl
+  · refine ⟨?hfun, ?h, ?e⟩
+    on_goal 1 => fail_if_success sum_ring
+    case hfun => exact fun i => f i + g i
+    case h => rfl
+    case e => rfl
+  · refine ⟨?c, ?h, ?e⟩
+    on_goal 1 => fail_if_success sum_ring
+    case c => exact 2
+    case h => sum_ring
+    case e => rfl
+
+example (s : Finset ℕ) (f : ℕ → ℝ) :
+    ∃ x : ℝ, (x = 7 → ∑ i ∈ s, f i = ∑ i ∈ s, f i) ∧ x = 7 := by
+  refine ⟨?x, ?h, ?e⟩
+  case h =>
+    intro _hx
+    sum_ring
+  case x => exact 7
+  case e => rfl
+
+-- 8. Clean `#guard_msgs` errors (no `hsum✝` leaks, no `Neg ℕ` crash)
+/-- error: sum_ring: no `Finset.sum` found in goal; use `ring` directly -/
+#guard_msgs in
+example (a b : ℝ) : a + b = b + a := by sum_ring
+
+/-- error: sum_ring: expected an equality goal, got
+∑ i ∈ s, i ≤ ∑ i ∈ s, i -/
+#guard_msgs in
+example (s : Finset ℕ) : (∑ i ∈ s, i) ≤ ∑ i ∈ s, i := by sum_ring
+
+/-- error: sum_ring: could not close equality after `Finset.sum` normalization:
+s : Finset ℕ
+f g : ℕ → ℝ
+⊢ ∑ i ∈ s, f i = ∑ i ∈ s, g i -/
+#guard_msgs in
+example (s : Finset ℕ) (f g : ℕ → ℝ) : ∑ i ∈ s, f i = ∑ i ∈ s, g i := by sum_ring
+
+/-- error: sum_ring: could not close equality after `Finset.sum` normalization:
+s : Finset ℕ
+a : ℕ
+f : ℕ → ℕ
+⊢ a - ∑ i ∈ s, f i = 0 -/
+#guard_msgs in
+example (s : Finset ℕ) (a : ℕ) (f : ℕ → ℕ) : a - ∑ i ∈ s, f i = 0 := by sum_ring
 
 end CslibFrontierTests.SumRing

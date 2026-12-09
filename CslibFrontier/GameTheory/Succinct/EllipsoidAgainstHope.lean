@@ -17,7 +17,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -402,11 +401,11 @@ theorem dotProduct_productDeviationVec_stationaryProfile [∀ i, Nonempty (S i)]
         G.deviationCost (stationaryProfile y) i a) -
       (∑ b : S i, (∑ a : S i, stationaryProfile y i a * y ⟨i, (a, b)⟩) *
         G.deviationCost (stationaryProfile y) i b) := by
-    conv_rhs =>
-      rhs
-      simp only [sum_mul]
-      rw [sum_comm]
-    sum_ring
+    simp only [sum_mul]
+    rw [sum_comm (f := fun b a =>
+      stationaryProfile y i a * y ⟨i, (a, b)⟩ * G.deviationCost (stationaryProfile y) i b),
+      ← sum_sub_distrib]
+    exact sum_congr rfl fun _ _ => by rw [← sum_sub_distrib]; exact sum_congr rfl fun _ _ => by ring
   rw [hsplit, sub_eq_zero]
   exact sum_congr rfl fun b _ => by rw [stationaryProfile_flow_balance hy i b]
 
@@ -461,9 +460,11 @@ theorem sum_mul_dotProduct_productDeviationVec_update_single (G : CostGame ι S)
       productDeviationVec G q ⬝ᵥ y = (y ᵥ* ceMatrix G) ⬝ᵥ productWeight q := by
     rw [← ceMatrix_mulVec_productWeight G hq, dotProduct_comm, dotProduct_mulVec]
   rw [hdot p hp]
-  simp_rw [hdot _ (hupd_sum _)]
-  conv_rhs => simp only [dotProduct, ← sum_mul_productWeight_update_single p i]
-  sum_ring [dotProduct]
+  simp_rw [hdot _ (hupd_sum _), dotProduct, mul_sum]
+  rw [sum_comm]
+  refine sum_congr rfl fun s _ => ?_
+  rw [← sum_mul_productWeight_update_single p i s, mul_sum]
+  exact sum_congr rfl fun _ _ => by ring
 
 /-- One player-fixing step of conditional-expectation derandomization: picks a pure strategy
 `a : S i` minimizing `productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y`. -/
