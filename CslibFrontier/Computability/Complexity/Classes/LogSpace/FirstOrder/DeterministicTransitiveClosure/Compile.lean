@@ -49,7 +49,7 @@ open FirstOrder Language
 
 namespace Cslib.Logic.FO.Ordered.DTCModelChecker
 
-open Turing Turing.CounterProgram Turing.CounterProgram.Block Expr Vocabulary.ModelChecker
+open Turing Turing.CounterProgram Expr Vocabulary.ModelChecker
 open Operator (Formula RelEnv)
 open ClosureKernel
 
@@ -195,9 +195,7 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
     fun | none => Nat.lt_succ_self base | some y => Nat.lt_succ_of_lt (hfv y)
   obtain ⟨⟨⟨h₀, h₁, -⟩, hPφ⟩, h₂, -⟩ := by
     simpa only [compile, codeAt_append, codeAt_cons, List.length_append, List.length_cons,
-      List.length_nil, length_compile] using hP
-  replace hPφ := codeAt_of_eq (l' := b + 2) hPφ (by omega)
-  replace h₂ := instr_of_eq (l' := b + 2 + len φ) h₂ (by omega)
+      List.length_nil, length_compile, Nat.zero_add, ← Nat.add_assoc] using hP
   -- the loop over values of the quantified variable, with `m` values checked
   have key : ∀ e m (regs₁ : List ℕ), a.1 - m = e → m ≤ a.1 → Kept B base regs regs₁ →
       regs₁.getD base 0 = m →

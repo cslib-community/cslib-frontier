@@ -2836,7 +2836,6 @@ public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.RotationFromCycles
 public import CslibFrontier.Computability.Distributed.Byzantine.OralMessages
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Units
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Shift
 public import CslibFrontier.Computability.BranchingProgram.Nondeterministic
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pullback
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializedEvaluator
@@ -12092,7 +12091,6 @@ public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual
 public import CslibFrontier.Computability.Complexity.Classes.MIP.NEXP
 public import CslibFrontier.Foundations.Geometry.CAT0.MetricGraphConeCAT0
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.Frame
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Segments
 public import CslibFrontier.Computability.PCP.AssignmentTester
 public import CslibFrontier.Computability.MCSP.Magnification.GapMCSP
@@ -12290,7 +12288,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Concrete
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
 public import CslibFrontier.Logics.Paraconsistent.InfiniteValued
 public import CslibFrontier.Computability.PostCorrespondence.Basic

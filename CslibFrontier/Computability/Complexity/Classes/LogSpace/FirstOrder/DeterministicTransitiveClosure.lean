@@ -54,7 +54,7 @@ open FirstOrder Language
 
 namespace Cslib.Logic.FO.Ordered.DTCModelChecker
 
-open Turing Turing.CounterProgram Turing.CounterProgram.Block Expr Vocabulary.ModelChecker
+open Turing Turing.CounterProgram Expr Vocabulary.ModelChecker
 open Operator (Formula RelEnv)
 
 variable {L : Language.{u, v}} [L.IsRelational] (v : Vocabulary L)
