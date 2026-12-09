@@ -24,6 +24,6 @@ register_result "ffnr-q-paddable-degrees" where
   scope := "Theorem 11 of the 6 Nov 1995 version of the paper (every one-one paddable degree is a \
     one-one length-increasing degree), in the form used by its proof: a one-one reduction from a \
     paddable language becomes length increasing. Q is relative to an oracle in P, which includes \
-    the unrelativized statement. Instances are typed and read back by a polynomial-time decoder, \
-    and the library's paddability recovers only the padding word; the padding word carries the \
-    instance's encoding instead."
+    the unrelativized statement. Instances may be of any encoded type. The library's paddability \
+    recovers only the padding word, while the source's padding is invertible in both arguments; \
+    the padding word carries the instance's encoding instead."
