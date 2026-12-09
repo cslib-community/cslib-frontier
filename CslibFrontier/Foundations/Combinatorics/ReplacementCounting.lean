@@ -569,8 +569,7 @@ theorem natDegree_eval₂_polynomial_le {σ A : Type*} [CommSemiring A] (p : MvP
     (q : σ → Polynomial A) {d₀ : ℕ} (hq : ∀ v, (q v).natDegree ≤ d₀) :
     (MvPolynomial.eval₂ Polynomial.C q p).natDegree ≤ p.totalDegree * d₀ := by
   classical
-  rw [MvPolynomial.eval₂_eq]
-  nat_degree
+  nat_degree [MvPolynomial.eval₂_eq]
   rw [← sum_mul]
   exact Nat.mul_le_mul_right d₀ (by simpa only [Finsupp.sum] using MvPolynomial.le_totalDegree ‹_›)
 
@@ -600,8 +599,7 @@ theorem natDegree_targetPolynomial_le_of_liftedTotalDegree_le {ι F A : Type*} [
   refine (natDegree_eval₂_polynomial_le _ q fun fv => ?_).trans (Nat.mul_le_mul_right d₀ hd)
   dsimp only [q]
   split_ifs with hfs
-  · unfold replacementEval
-    nat_degree
+  · nat_degree [replacementEval]
   · simp
 
 /-- **Sum-of-degrees bound for `H(T)`**: if active replacement rows have `natDegree` at most `d₀`,
@@ -664,8 +662,7 @@ theorem targetSum_eq_of_taylorJet {ι F : Type*} [Fintype ι] [DecidableEq ι] (
       (((Polynomial.hermiteMatrix nodes J).map (Int.cast : ℤ → A)).updateCol (⟨0, hN⟩, ⟨0, hJ⟩)
         (Polynomial.taylorJet (fun i => (nodes i : A)) J (targetPolynomial s Φ P))).det := by
   rw [← eval_zero_targetPolynomial s scope Φ P hzero]
-  refine Polynomial.eval_zero_eq_of_taylorJet A hnodes hN hJ ?_
-  exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hdeg)
+  exact Polynomial.eval_zero_eq_of_taylorJet A hnodes hN hJ (by nat_degree)
 
 /-! ### 6. Restricted-slice fiber sums and Proposition 3.4 bounds on a `Design` -/
 

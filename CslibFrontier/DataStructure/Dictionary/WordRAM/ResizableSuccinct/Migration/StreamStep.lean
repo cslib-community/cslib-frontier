@@ -561,7 +561,6 @@ private theorem evalHashAtQuot_spec {w U N metaBase q : ℕ} {θ : QuotHashSeed 
   obtain ⟨hfr_h, hfit_h, hc_lt⟩ := hashTable_fits hNU hU hfr hfit
   have hlm_le := offCompLM_le_offCompItems U w N
   have hfr_s : (metaBase + 63) + scratchWords ≤ s₀.frontier := by wram_omega
-  have hfit_s : Fits w ((metaBase + 63) + scratchWords) := hfit.of_le (by wram_omega)
   have hdisj : (metaBase + 225) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ metaBase + 63 ∨
       (metaBase + 63) + scratchWords ≤ metaBase + 225 := Or.inr (by wram_omega)
@@ -574,7 +573,7 @@ private theorem evalHashAtQuot_spec {w U N metaBase q : ℕ} {θ : QuotHashSeed 
       (qBits_pos U N) (qBits_le_of_le_pow hw hU.le)
       (two_pow_quotientBits_le_two_pow_qBits U N)
       (totalMicroBits_le_of_le_pow hNU hU.le) (by decide) hc_lt
-      hfr_h hfit_h hfr_s hfit_s hdisj hrep
+      hfr_h hfit_h hfr_s (by fits) hdisj hrep
   have heval_eq : evalMemBound 3 = 45151 := by decide
   have hres_eq : (Memory.spec 0).clientResult s₀ prog = hValOfSeed U N θ q := by
     rw [hres]

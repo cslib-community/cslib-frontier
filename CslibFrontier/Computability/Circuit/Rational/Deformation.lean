@@ -213,9 +213,7 @@ private lemma lift_totalDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
   unfold lift
   total_degree
   rename_i a _ b _
-  have hcoeff : (coeffP χ R a b).natDegree ≤ D := by
-    unfold coeffP
-    nat_degree
+  have hcoeff : (coeffP χ R a b).natDegree ≤ D := by nat_degree [coeffP]
   have := (uni_totalDegree_le (coeffP χ R a b)).trans hcoeff
   have := ZMod.val_lt a
   have := ZMod.val_lt b
@@ -309,9 +307,8 @@ lemma entry_degree (χ : AddChar (ZMod M) K)
   have hblk (i j : ZMod M) : (polyBlocks (M := M) (N := N) A points a.1 b.1 i j).natDegree ≤
       M - 1 := by
     have _ (r : Fin w) (u v : Fin M) := padded_natDegree_le M N (points r) u v
-    simp only [polyBlocks, test, Matrix.sum_apply, Matrix.smul_apply, Matrix.reindex_apply,
+    nat_degree [polyBlocks, test, Matrix.sum_apply, Matrix.smul_apply, Matrix.reindex_apply,
       Matrix.submatrix_apply]
-    nat_degree
   exact (ThreeLift.lift_totalDegree_le χ (polyBlocks (M := M) (N := N) A points a.1 b.1)
     (M - 1) hblk a.2 b.2).trans (by omega)
 

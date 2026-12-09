@@ -857,7 +857,6 @@ theorem wp_decreaseKey {K : ℕ} {g : Cell → ℕ} {v : Fin n} {k₀ k : ℕ} (
     Record.wp (Cell.ok n) w (decreaseKey n v k) (fun _ g' t =>
       abs n g' = Function.update (abs n g) v (some k) ∧ Inv n K g' ∧
         t + potential n g' ≤ 104 + potential n g) g := by
-  have hkfit : Fits w k := hKfit.of_le hK
   obtain ⟨m, ts, hc⟩ := cascading_of_fibRawInv (v := v) hI (by simp [hsv])
   have hv_fn : v ∈ forestNodes ts := (hc.dom v).mpr (by simp [hsv])
   obtain ⟨Tv, hTv, hvT⟩ := mem_forestNodes_iff.mp hv_fn
@@ -872,7 +871,7 @@ theorem wp_decreaseKey {K : ℕ} {g : Cell → ℕ} {v : Fin n} {k₀ k : ℕ} (
   by_cases hpv : g (.par v) = 0
   · have hvr : v = Tv.root := ((hc.valid Tv hTv).par_eq_zero_iff_root hvT).mp hpv
     simp only [hpv, ne_eq, not_true_eq_false, ite_false]
-    refine wp_setKey hc.minRoot hkfit hfit
+    refine wp_setKey hc.minRoot (by fits) hfit
       (Or.inl (hc.lowerRootKey ⟨Tv, hTv, hvr.symm⟩ hsv hk₀ hK)) fun g' t ht hinv hnr hnm =>
       hdone g' (t + 1) hinv (by simp only [potential, hnr, hnm]; omega)
   · obtain ⟨T, hT, hdesc⟩ := hc.desc_of_par hv_fn hpv
@@ -895,14 +894,14 @@ theorem wp_decreaseKey {K : ℕ} {g : Cell → ℕ} {v : Fin n} {k₀ k : ℕ} (
       refine Record.wp_mono ?_ (wp_cascade hfit (n + 1) hc₁ hv₁ hpv₁ hp₁
         (by rw [hcut.numMarked]; omega))
       rintro _ g₂ t₂ ⟨ts₂, hc₂, hv₂, hcost₂⟩
-      refine wp_setKey hc₂.minRoot hkfit hfit (Or.inl (hc₂.lowerRootKey hv₂ hsv hk₀ hK))
+      refine wp_setKey hc₂.minRoot (by fits) hfit (Or.inl (hc₂.lowerRootKey hv₂ hsv hk₀ hK))
         fun g' t ht hinv hnr' hnm' => hdone g' _ hinv ?_
       simp only [potential, credit, hcut.numRoots, hcut.numMarked, hnr', hnm'] at hcost₂ ⊢
       omega
     · -- `v` keeps its heap order: only the key changes.
       simp only [hlt, ite_false]
       obtain ⟨hinv, hnot⟩ := FibRawInv.lowerKey_noCut hI hsv hk₀ hK hpar hlt
-      refine wp_setKey hc.minRoot hkfit hfit (Or.inr ⟨hinv, hnot m hc.minRoot⟩)
+      refine wp_setKey hc.minRoot (by fits) hfit (Or.inr ⟨hinv, hnot m hc.minRoot⟩)
         fun g' t ht hinv' hnr hnm =>
         hdone g' (t + 1 + 1) hinv' (by simp only [potential, hnr, hnm]; omega)
 

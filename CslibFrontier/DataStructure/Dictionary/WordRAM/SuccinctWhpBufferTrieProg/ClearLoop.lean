@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Internal Deamortized Trie Clear Loop (`bufClearLoopGenProg`)
@@ -101,8 +102,9 @@ private theorem bufClearEdgeRtProg_step {w par ch na ia : ℕ} {rt : BufRt}
   · refine ⟨s.mem, .if_neg hch (.mono (.pure s ())), { hT with child_eq := fun u hu c' hc' => ?_ }⟩
     rw [hT.child_eq u hu c' hc']
     rcases eq_or_ne u par with rfl | hne
-    · rw [Function.update_self, Function.update_of_ne (by omega)]
-    · rw [Function.update_of_ne hne]
+    · rw [Function.update_self]
+      update_simp
+    · simp [hne]
 
 /-- Tail writes of `bufClearOne` (`1 < na`, `u = na - 1`): clear `nodeLeafItem u := 0` and update
 `(hdrNA, hdrIA) := (u, 0)`. -/
@@ -303,7 +305,7 @@ private theorem bufClearOneRt_pop {rt : BufRt} {tr : BufTrie} {s : Memory.State}
   obtain ⟨me, hedge, hedge_T⟩ := bufClearEdgeRtProg_step (ch := tr.nodeChar u) hv hT
     (show tr.nodeParent u < rt.maxNodes by omega)
   have hna_r := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrNA_lt_end hhna
-  have hu_fit : Fits rt.w u := hv.fits_four_maxNodes.of_le (by omega)
+  have hu_fit : Fits rt.w u := by fits [hv.fits_four_maxNodes]
   have hstep : CostBoundedStep rt.w rt.endAddr s (bufClearOneRtProg (rt, ()))
       { mem := Function.update (Function.update
             (writePacked (rt.base + rt.offMeta) rt.gBits rt.w me (4 * u + 2) 0)
@@ -327,21 +329,13 @@ private theorem bufClearOneRt_pop {rt : BufRt} {tr : BufTrie} {s : Memory.State}
       trieChild := Function.update tr.trieChild (tr.nodeParent u)
         (Function.update (tr.trieChild (tr.nodeParent u)) (tr.nodeChar u) 0)
       nodeLeafItem := Function.update tr.nodeLeafItem u 0 })
-    (by
-      dsimp only
-      omega)
+    (Nat.sub_le_of_le_add (hna.trans (Nat.le_succ _)))
     (Nat.zero_le _) (fun _ _ _ _ => rfl) (fun v hv1 hv' => ?_)
     (fun v hv' => ?_) (fun j hj => absurd hj (Nat.not_lt_zero _))
-  · have := hpar v hv1 (by
-      dsimp only at hv'
-      omega)
-    simp only [Function.update_apply] at hv' ⊢
-    split_ifs <;> omega
-  · have := hlf v (by
-      dsimp only at hv'
-      omega)
-    simp only [Function.update_apply] at hv' ⊢
-    split_ifs <;> omega
+  · update_simp
+    exact hpar v hv1 (Nat.lt_of_lt_of_le hv' (Nat.sub_le _ _))
+  · update_simp
+    exact hlf v (Nat.lt_of_lt_of_le hv' (Nat.sub_le _ _))
 
 private theorem bufClearOneRt_root {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (hv : rt.Valid rt.w) (hrep : rt.MemRep tr s.mem) (hgt : ¬ 1 < tr.nodeAlloc) :
@@ -355,7 +349,7 @@ private theorem bufClearOneRt_root {rt : BufRt} {tr : BufTrie} {s : Memory.State
   dsimp only [bufClearOne]
   rw [ite_eq_right hgt]
   have hna_r := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrNA_lt_end hrep.2.2.1
-  have h1_fit : Fits rt.w 1 := hv.fits_four_maxNodes.of_le (by omega)
+  have h1_fit : Fits rt.w 1 := by fits [hv.fits_four_maxNodes]
   have hstep : CostBoundedStep rt.w rt.endAddr s (bufClearOneRtProg (rt, ()))
       { mem := Function.update (Function.update
             (writePacked (rt.base + rt.offMeta) rt.gBits rt.w s.mem 2 0)
@@ -372,11 +366,12 @@ private theorem bufClearOneRt_root {rt : BufRt} {tr : BufTrie} {s : Memory.State
   rw [hstep.clientState_eq]
   refine (((hT.writeMeta hv hm2 (Nat.two_pow_pos _)).writeHdrNA hv 1).writeHdrIA
     hv 0).memRep hv.hmaxNodesPos (Nat.zero_le _) (fun _ _ _ _ => rfl)
-    (fun v hv1 hv' => by
-      dsimp only at hv'
-      omega) (fun v hv' => ?_) (fun j hj => absurd hj (Nat.not_lt_zero _))
-  simp only [Function.update_apply] at hv' ⊢
-  split_ifs <;> omega
+    (fun v hv1 hv' => absurd hv1 (Nat.not_le.mpr hv')) (fun v hv' => ?_)
+    (fun j hj => absurd hj (Nat.not_lt_zero _))
+  obtain rfl : v = 0 := Nat.lt_one_iff.mp hv'
+  simp only [Nat.mul_zero, Nat.zero_add]
+  update_simp
+  exact ⟨rfl, fun h => absurd rfl h⟩
 
 private theorem bufClearOneRtProg_spec {w : ℕ} {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (hv : rt.Valid w) (hrep : rt.MemRep tr s.mem) (hclr : ClearableBufTrie tr) :

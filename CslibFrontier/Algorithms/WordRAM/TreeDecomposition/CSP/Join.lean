@@ -270,9 +270,7 @@ theorem joinNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : JoinNodeArgs)
       (c := (lTblLen * ((bagList right).length * (lBagLen + 1) + 3) + 4) + 1 +
         1 + 1 + 1 + 1 + 1 + 1 + 1)
       ?_ (by omega) fun _ _ => id
-    iterate 7 refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [hleft.bag_len, hleft.tbl_len, hright.bag_len]
-    refine Memory.FramedTriple.allocDirty_bind hfit_peak ?_
+    framed_triple [hleft.bag_len, hleft.tbl_len, hright.bag_len, hfit_peak]
     have hp₁ : PreservesBelow s.frontier s ⟨s.mem, s.frontier + lTblLen⟩ :=
       preservesBelow_allocDirty s lTblLen
     refine Memory.FramedTriple.call

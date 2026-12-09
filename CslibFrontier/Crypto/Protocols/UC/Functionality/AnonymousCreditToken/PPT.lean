@@ -1102,123 +1102,134 @@ private theorem computable_actNextPendingSpend (n : ℕ) :
   exact congrArg (List.findSome? · s.spendReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => by
     cases ph <;> rfl)
 
+/-- Private party-and-state record `(party, state)` shared by the `factOnInput` branch
+certificates, avoiding repeated `.1.1`/`.1.2` tuple projection chains. -/
+private structure ACTPartyState (n : ℕ) where
+  /-- Calling party index (`0` is the issuer, `1..n` are clients). -/
+  party : Fin (n + 1)
+  /-- Current functionality state. -/
+  state : ACTState n
+
+/-- Private right-nested encoding of `ACTPartyState n` (`party`, `state`), bit-for-bit identical
+to `encProd (encFinEnum (Fin (n + 1))) (encACTState n)`. -/
+private enc_structure encACTPartyState (n : ℕ) : ACTPartyState n where
+  party : (encFinEnum (Fin (n + 1))),
+  state : (encACTState n)
+
 private theorem computable_act_issueReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
-        factOnInput maxCredit ctxBound q.1.1 (.issueReq q.2.1 q.2.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encBits encNat))
+    ComputableInPolyTime (fun q : ACTPartyState n × (List Bool × ℕ) =>
+        factOnInput maxCredit ctxBound q.1.party (.issueReq q.2.1 q.2.2) q.1.state)
+      (encProd (encACTPartyState n) (encProd encBits encNat))
       (encProd (actPartyPort n).reply (encACTState n)) := by
   realize_ppt [factOnInput]
 
 private theorem computable_act_spendReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        factOnInput maxCredit ctxBound q.1.1 (.spendReq q.2.1 q.2.2.1 q.2.2.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encProd encBits encNat)))
+    ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × List Bool × ℕ) =>
+        factOnInput maxCredit ctxBound q.1.party (.spendReq q.2.1 q.2.2.1 q.2.2.2) q.1.state)
+      (encProd (encACTPartyState n) (encProd encNat (encProd encBits encNat)))
       (encProd (actPartyPort n).reply (encACTState n)) := by
   realize_ppt [factOnInput]
 
 private theorem computable_act_pollIssue (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
-    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
-        factOnInput maxCredit ctxBound q.1.1 (.pollIssue q.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
+    ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
+        factOnInput maxCredit ctxBound q.1.party (.pollIssue q.2) q.1.state)
+      (encProd (encACTPartyState n) encNat)
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
-      (if q.1.1 = 0 then none
-        else (q.1.2.issueReqs[q.2]?).elim none fun e =>
+  refine (show ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
+      (if q.1.party = 0 then none
+        else (q.1.state.issueReqs[q.2]?).elim none fun e =>
           Sum.elim (fun _ => none) (Sum.elim (fun _ => none) fun nid? =>
-            if e.client == q.1.1 then some (.issueResult nid?) else none)
+            if e.client == q.1.party then some (.issueResult nid?) else none)
             (issuePhaseEquiv e.phase),
-        q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
+        q.1.state))
+      (encProd (encACTPartyState n) encNat)
       (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
   dsimp only [factOnInput]
-  by_cases hi : q.1.1 = 0
+  by_cases hi : q.1.party = 0
   · simp [hi]
   · simp only [hi, ↓reduceIte]
-    rcases q.1.2.issueReqs[q.2]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> try rfl
+    rcases q.1.state.issueReqs[q.2]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> try rfl
     dsimp only [issuePhaseEquiv, Equiv.coe_fn_mk, Option.elim_some, Sum.elim_inr]
     split_ifs <;> rfl
 
 private theorem computable_act_pollSpend (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
-    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
-        factOnInput maxCredit ctxBound q.1.1 (.pollSpend q.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
+    ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
+        factOnInput maxCredit ctxBound q.1.party (.pollSpend q.2) q.1.state)
+      (encProd (encACTPartyState n) encNat)
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
-      (if q.1.1 = 0 then none
-        else (q.1.2.spendReqs[q.2]?).elim none fun e =>
+  refine (show ComputableInPolyTime (fun q : ACTPartyState n × ℕ =>
+      (if q.1.party = 0 then none
+        else (q.1.state.spendReqs[q.2]?).elim none fun e =>
           Sum.elim (fun _ => none) (Sum.elim (fun _ => none) fun res? =>
-            if e.client == q.1.1 then some (.spendResult res?) else none)
+            if e.client == q.1.party then some (.spendResult res?) else none)
             (spendPhaseEquiv e.phase),
-        q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
+        q.1.state))
+      (encProd (encACTPartyState n) encNat)
       (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
   dsimp only [factOnInput]
-  by_cases hi : q.1.1 = 0
+  by_cases hi : q.1.party = 0
   · simp [hi]
   · simp only [hi, ↓reduceIte]
-    rcases q.1.2.spendReqs[q.2]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> try rfl
+    rcases q.1.state.spendReqs[q.2]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> try rfl
     dsimp only [spendPhaseEquiv, Equiv.coe_fn_mk, Option.elim_some, Sum.elim_inr]
     split_ifs <;> rfl
 
 private theorem computable_act_issueDecide (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
-    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) =>
-        factOnInput maxCredit ctxBound q.1.1 (.issueDecide q.2.1 q.2.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encNat encBool))
+    ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Bool) =>
+        factOnInput maxCredit ctxBound q.1.party (.issueDecide q.2.1 q.2.2) q.1.state)
+      (encProd (encACTPartyState n) (encProd encNat encBool))
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) =>
+  refine (show ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Bool) =>
       ((none : Option (ACTOutput n)),
-        if q.1.1 = 0 then
-          (q.1.2.issueReqs[q.2.1]?).elim q.1.2 fun e =>
+        if q.1.party = 0 then
+          (q.1.state.issueReqs[q.2.1]?).elim q.1.state fun e =>
             Sum.elim (fun p =>
-                { q.1.2 with issueReqs :=
-                    q.1.2.issueReqs.set q.2.1 ⟨.decided q.2.2 p.1 p.2, e.client⟩ })
-              (Sum.elim (fun _ => q.1.2) (fun _ => q.1.2)) (issuePhaseEquiv e.phase)
-        else q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encNat encBool))
+                { q.1.state with issueReqs :=
+                    q.1.state.issueReqs.set q.2.1 ⟨.decided q.2.2 p.1 p.2, e.client⟩ })
+              (Sum.elim (fun _ => q.1.state) (fun _ => q.1.state)) (issuePhaseEquiv e.phase)
+        else q.1.state))
+      (encProd (encACTPartyState n) (encProd encNat encBool))
       (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
   dsimp only [factOnInput]
-  by_cases hi : q.1.1 = 0
+  by_cases hi : q.1.party = 0
   · simp only [hi, ↓reduceIte]
-    rcases q.1.2.issueReqs[q.2.1]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
+    rcases q.1.state.issueReqs[q.2.1]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
   · simp [hi]
 
 private theorem computable_act_spendRefund (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
-        factOnInput maxCredit ctxBound q.1.1 (.spendRefund q.2.1 q.2.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encSilentOption encNat)))
+    ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Option ℕ) =>
+        factOnInput maxCredit ctxBound q.1.party (.spendRefund q.2.1 q.2.2) q.1.state)
+      (encProd (encACTPartyState n) (encProd encNat (encSilentOption encNat)))
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
+  refine (show ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Option ℕ) =>
       ((none : Option (ACTOutput n)),
-        if q.1.1 = 0 then
-          if q.2.2.elim true fun r => decide (r < maxCredit q.1.2.secParam) then
-            (q.1.2.spendReqs[q.2.1]?).elim q.1.2 fun e =>
+        if q.1.party = 0 then
+          if q.2.2.elim true fun r => decide (r < maxCredit q.1.state.secParam) then
+            (q.1.state.spendReqs[q.2.1]?).elim q.1.state fun e =>
               Sum.elim (fun p =>
-                  { q.1.2 with spendReqs :=
-                      q.1.2.spendReqs.set q.2.1 ⟨.decided q.2.2 p.1 p.2.1 p.2.2, e.client⟩ })
-                (Sum.elim (fun _ => q.1.2) (fun _ => q.1.2)) (spendPhaseEquiv e.phase)
-          else q.1.2
-        else q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encSilentOption encNat)))
+                  { q.1.state with spendReqs :=
+                      q.1.state.spendReqs.set q.2.1 ⟨.decided q.2.2 p.1 p.2.1 p.2.2, e.client⟩ })
+                (Sum.elim (fun _ => q.1.state) (fun _ => q.1.state)) (spendPhaseEquiv e.phase)
+          else q.1.state
+        else q.1.state))
+      (encProd (encACTPartyState n) (encProd encNat (encSilentOption encNat)))
       (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
   dsimp only [factOnInput]
-  by_cases hi : q.1.1 = 0
+  by_cases hi : q.1.party = 0
   · simp only [hi, ↓reduceIte]
     cases hr : q.2.2 with
     | none =>
       simp only [Option.elim_none, ↓reduceIte]
-      rcases q.1.2.spendReqs[q.2.1]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
+      rcases q.1.state.spendReqs[q.2.1]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
     | some r =>
-      by_cases hc : r < maxCredit q.1.2.secParam
+      by_cases hc : r < maxCredit q.1.state.secParam
       · simp only [hc, decide_true, Option.elim_some, ↓reduceIte]
-        rcases q.1.2.spendReqs[q.2.1]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
+        rcases q.1.state.spendReqs[q.2.1]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
       · simp [hc]
   · simp [hi]
 
@@ -1235,24 +1246,33 @@ private theorem computable_factOnInput (n : ℕ) {maxCredit ctxBound : ℕ → �
   have h4 := computable_act_pollSpend n (maxCredit := maxCredit) (ctxBound := ctxBound)
   have h6 := computable_act_issueDecide n (maxCredit := maxCredit) (ctxBound := ctxBound)
   have h8 := computable_act_spendRefund n (ctxBound := ctxBound) hmax
-  have hEq : ComputableInPolyTime (fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
-      actInputEquiv p.1.2) (encProd (actPartyPort n).query (encACTState n)) encACTInSum :=
-    ((ComputableInPolyTime.snd (encFinEnum (Fin (n + 1))) (actInputPort n).query).comp
-      (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ => rfl
-  refine (show ComputableInPolyTime (fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
-      let b := (p.1.1, p.2)
-      Sum.elim (fun q => factOnInput maxCredit ctxBound b.1 (.issueReq q.1 q.2) b.2)
-        (Sum.elim (fun r => factOnInput maxCredit ctxBound b.1 (.pollIssue r) b.2)
-        (Sum.elim (fun q => factOnInput maxCredit ctxBound b.1 (.spendReq q.1 q.2.1 q.2.2) b.2)
-        (Sum.elim (fun s => factOnInput maxCredit ctxBound b.1 (.pollSpend s) b.2)
-        (Sum.elim (fun _ => if b.1 = 0 then (b.2.nextPendingIssue, b.2) else (none, b.2))
-        (Sum.elim (fun q => factOnInput maxCredit ctxBound b.1 (.issueDecide q.1 q.2) b.2)
-        (Sum.elim (fun _ => if b.1 = 0 then (b.2.nextPendingSpend, b.2) else (none, b.2))
-          (fun q => factOnInput maxCredit ctxBound b.1 (.spendRefund q.1 q.2) b.2)))))))
-        (actInputEquiv p.1.2))
-      (encProd (actPartyPort n).query (encACTState n))
-      (encProd (actPartyPort n).reply (encACTState n)) by
-    unfold encACTInSum at hEq; realize_ppt).of_enc_eq fun ⟨⟨_, x⟩, _⟩ => by cases x <;> rfl
+  have hEq : ComputableInPolyTime (fun p : ACTPartyState n × ACTInput => actInputEquiv p.2)
+      (encProd (encACTPartyState n) (actInputPort n).query) encACTInSum :=
+    (ComputableInPolyTime.snd (encACTPartyState n) (actInputPort n).query).of_enc_eq fun _ => rfl
+  have hstep : ComputableInPolyTime (fun p : ACTPartyState n × ACTInput =>
+      factOnInput maxCredit ctxBound p.1.party p.2 p.1.state)
+      (encProd (encACTPartyState n) (actInputPort n).query)
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+    refine (show ComputableInPolyTime (fun p : ACTPartyState n × ACTInput =>
+        Sum.elim (fun q => factOnInput maxCredit ctxBound p.1.party (.issueReq q.1 q.2) p.1.state)
+          (Sum.elim (fun r => factOnInput maxCredit ctxBound p.1.party (.pollIssue r) p.1.state)
+          (Sum.elim (fun q =>
+            factOnInput maxCredit ctxBound p.1.party (.spendReq q.1 q.2.1 q.2.2) p.1.state)
+          (Sum.elim (fun s => factOnInput maxCredit ctxBound p.1.party (.pollSpend s) p.1.state)
+          (Sum.elim (fun _ =>
+            if p.1.party = 0 then (p.1.state.nextPendingIssue, p.1.state) else (none, p.1.state))
+          (Sum.elim (fun q =>
+            factOnInput maxCredit ctxBound p.1.party (.issueDecide q.1 q.2) p.1.state)
+          (Sum.elim (fun _ =>
+            if p.1.party = 0 then (p.1.state.nextPendingSpend, p.1.state) else (none, p.1.state))
+            (fun q =>
+              factOnInput maxCredit ctxBound p.1.party (.spendRefund q.1 q.2) p.1.state)))))))
+          (actInputEquiv p.2))
+        (encProd (encACTPartyState n) (actInputPort n).query)
+        (encProd (actPartyPort n).reply (encACTState n)) by
+      unfold encACTInSum at hEq; realize_ppt).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
+  exact hstep.comp (g := fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
+    (ACTPartyState.mk p.1.1 p.2, p.1.2)) (by realize_ppt)
 
 @[local fun_prop]
 private theorem computable_act_settleIssue (n : ℕ) {maxCredit : ℕ → ℕ}

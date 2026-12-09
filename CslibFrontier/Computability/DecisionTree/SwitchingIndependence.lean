@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
 import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.DecisionTree.Switching
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Expect
@@ -216,11 +217,8 @@ theorem dens_filter_exists_le_pathLength_comp_le {Y : Type*} [Fintype Y] [Nonemp
     sum_pow_mul_card_withFree, one_mul, hpr, one_pow, mul_one,
     show 2 * p + 2 * r = 1 + p by linarith]
   have htail : M * (1 + p) ^ Fintype.card ι ≤ (2 ^ s)⁻¹ := by
-    have h1 : (1 + p) ^ Fintype.card ι ≤ Real.exp (Fintype.card ι * p) := by
-      rw [Real.exp_natCast_mul, add_comm]
-      exact pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp p) _
-    have h2 : ((2 : ℝ) ^ s)⁻¹ = Real.exp (-(s * Real.log 2)) := by
-      rw [Real.exp_neg, Real.exp_natCast_mul, Real.exp_log two_pos]
+    have h1 := Real.one_add_pow_le_exp (by positivity : (0 : ℝ) ≤ 1 + p) (Fintype.card ι)
+    have h2 := (Real.exp_neg_natCast_mul_log s two_pos).symm
     refine (mul_le_mul_of_nonneg_left h1 (Real.exp_nonneg _)).trans ?_
     rw [← Real.exp_add, h2, Real.exp_le_exp]
     have hlog := Real.log_two_gt_d9
