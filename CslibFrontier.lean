@@ -13064,7 +13064,6 @@ public import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Id
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
-public import CslibFrontier.Computability.Automata.Omega.BuchiHierarchyAndClosure
 public import CslibFrontier.Foundations.Data.List.FinIndexed
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLiveOm
 public import CslibFrontier.Languages.Electrical.NetlistDecomposition
