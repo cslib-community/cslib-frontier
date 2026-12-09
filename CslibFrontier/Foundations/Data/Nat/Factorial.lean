@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.Nat.Factorial
+public import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Analysis.SpecialFunctions.Exponential
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -20,6 +21,7 @@ Elementary bounds comparing factorials and powers.
 ## Main results
 
 * `Nat.pow_self_le_three_pow_mul_factorial`: `n ^ n ≤ 3 ^ n * n!`.
+* `Nat.choose_mul_pow_le_three_mul_pow`: `m.choose k * k ^ k ≤ (3 * m) ^ k`.
 * `Nat.half_pow_half_le_factorial`: `(n / 2) ^ (n / 2) ≤ n!`.
 * `Nat.factorial_mul_pow_le`: `a! * a ^ b ≤ b! * a ^ a`.
 -/
@@ -40,6 +42,13 @@ theorem pow_self_le_three_pow_mul_factorial (n : ℕ) :
   have hf : (0 : ℝ) < n.factorial := by exact_mod_cast Nat.factorial_pos n
   have hn := (div_le_iff₀ hf).mp (h.trans he)
   exact_mod_cast hn
+
+/-- Elementary binomial-power estimate: `m.choose k * k ^ k ≤ (3 * m) ^ k`. -/
+theorem choose_mul_pow_le_three_mul_pow (m k : ℕ) : m.choose k * k ^ k ≤ (3 * m) ^ k := by
+  refine Nat.le_of_mul_le_mul_right ?_ (Nat.factorial_pos k)
+  rw [mul_right_comm, mul_comm (m.choose k), ← Nat.descFactorial_eq_factorial_mul_choose,
+    mul_pow, mul_comm (3 ^ k) (m ^ k), mul_assoc]
+  exact Nat.mul_le_mul (Nat.descFactorial_le_pow m k) (Nat.pow_self_le_three_pow_mul_factorial k)
 
 /-- Elementary lower bound on factorials: `(n / 2) ^ (n / 2) ≤ n!`. -/
 theorem half_pow_half_le_factorial (n : ℕ) : (n / 2) ^ (n / 2) ≤ n.factorial := by

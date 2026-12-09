@@ -206,6 +206,7 @@ import CslibFrontierResults.Entries.HittingSet
 import CslibFrontierResults.Entries.ODonnellLowDegreeGranularity
 import CslibFrontierResults.Entries.HananiTutte
 import CslibFrontierResults.Entries.ODonnellMonotoneCoefficient
+import CslibFrontierResults.Entries.QueryPebblingCrypto
 import CslibFrontierResults.Entries.SparseRazShpilka
 import CslibFrontierResults.Entries.TopDownCorrelation
 import CslibFrontierResults.Entries.VeriPBClique
