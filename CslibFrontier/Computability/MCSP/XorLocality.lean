@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Nat.Subexponential
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
@@ -92,11 +93,8 @@ private theorem eventually_computableFunctionsLogBound_le_rpow {s : ℕ → ℕ}
     rw [Nat.cast_add, Nat.cast_one, div_eq_mul_one_div]
     exact mul_le_mul_of_nonneg_left hd.le (Nat.cast_nonneg _)
   refine (Nat.cast_le.2 h).trans ?_
-  rw [Nat.cast_pow, Nat.cast_two, ← Real.rpow_natCast]
-  refine (Real.rpow_le_rpow_of_exponent_le one_le_two hexp).trans ?_
-  rw [Real.rpow_mul zero_le_two, Real.rpow_natCast]
-  exact Real.rpow_le_rpow (by positivity)
-    (by exact_mod_cast Nat.pow_log_le_self 2 hN.ne') hε.le
+  have hN' : (0 : ℝ) < N := Nat.cast_pos.2 hN
+  real_log [hexp, show (2 : ℝ) ^ Nat.log 2 N ≤ N by exact_mod_cast Nat.pow_log_le_self 2 hN.ne']
 
 /-- **Proposition 43 (B1O)**
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.2, p. 70:28]. If `s n = 2 ^ o(n)`

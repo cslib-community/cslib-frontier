@@ -11,8 +11,7 @@ public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometr
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.TimeBound
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Aggregate finite charges at the integer box parameters
@@ -120,13 +119,8 @@ theorem fixedPrime_timeBound_le {n p : ℕ} {κ : ℝ} (hf : 0 < blocks n) (hκ 
 
 private theorem padded_dimension_le {n : ℕ} (hn : 0 < n) :
     (n + 1 : ℝ) ^ (281 / 100 : ℝ) ≤ 8 * (n : ℝ) ^ (281 / 100 : ℝ) := by
-  calc
-    (n + 1 : ℝ) ^ (281 / 100 : ℝ) ≤ (2 * (n : ℝ)) ^ (281 / 100 : ℝ) := by
-      gcongr; cast_linarith only [hn]
-    _ = (2 : ℝ) ^ (281 / 100 : ℝ) * (n : ℝ) ^ (281 / 100 : ℝ) :=
-      Real.mul_rpow (by norm_num) (by positivity)
-    _ ≤ (2 : ℝ) ^ (3 : ℝ) * (n : ℝ) ^ (281 / 100 : ℝ) := by gcongr <;> norm_num
-    _ = _ := by norm_num
+  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
+  real_log [show (n : ℝ) + 1 ≤ 2 * n by linarith]
 
 private theorem selector_kernel_le {n : ℕ} (hn : 0 < n) :
     (Nat.sqrt (window n) + 1 : ℝ) ^ 3 * (n + 1 : ℝ) ^ (281 / 100 : ℝ) ≤
@@ -145,17 +139,11 @@ private theorem selector_kernel_le {n : ℕ} (hn : 0 < n) :
       _ ≤ 8 * window n ^ 2 := by gcongr; exact Nat.sqrt_le' (window n)
   have hrootR : ((Nat.sqrt (window n) : ℝ) + 1) ^ 3 * groups n ≤ 8 * (window n : ℝ) ^ 2 := by
     exact_mod_cast hroot
-  have hd : (window n : ℝ) ^ 2 ≤ (n : ℝ) ^ (19 / 100 : ℝ) := by
-    have hh := window_rpow_le_rpow hn (show (0 : ℝ) ≤ 2 by norm_num)
-    rw [Real.rpow_two] at hh
-    exact hh.trans (Real.rpow_le_rpow_of_exponent_le hn1 (by norm_num))
   have htotal : ((Nat.sqrt (window n) + 1 : ℝ) ^ 3 * groups n) *
       (n : ℝ) ^ (281 / 100 : ℝ) ≤ 8 * (n : ℝ) ^ 3 := by
-    calc
-      _ ≤ (8 * (window n : ℝ) ^ 2) * (n : ℝ) ^ (281 / 100 : ℝ) :=
-        mul_le_mul_of_nonneg_right hrootR (by positivity)
-      _ ≤ (8 * (n : ℝ) ^ (19 / 100 : ℝ)) * (n : ℝ) ^ (281 / 100 : ℝ) := by gcongr
-      _ = _ := by rw [mul_assoc, ← Real.rpow_add (by positivity)]; norm_num
+    have hw0 : (0 : ℝ) < window n := by exact_mod_cast window_pos n
+    have hh := window_rpow_le_rpow hn (show (0 : ℝ) ≤ 2 by norm_num)
+    real_log [hrootR, hh]
   calc
     _ ≤ (Nat.sqrt (window n) + 1 : ℝ) ^ 3 * (8 * (n : ℝ) ^ (281 / 100 : ℝ)) := by
       gcongr; exact padded_dimension_le hn

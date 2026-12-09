@@ -17,13 +17,9 @@ import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.MeanInequalities
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Multi-bucket noise-stability inequalities for locality-sensitive hashing
@@ -303,11 +299,9 @@ theorem avgCorrelatedCollisionProb_eq_tsum {κ ι Y : Type*} [Fintype ι] [Decid
 private theorem log_div_log_mem_Icc {ρ₁ ρ₂ : ℝ} (hρ₂_pos : 0 < ρ₂) (hρ₂_lt : ρ₂ < 1)
     (hρ₁₂ : ρ₂ ≤ ρ₁) (hρ₁_le : ρ₁ ≤ 1) :
     0 ≤ Real.log ρ₁ / Real.log ρ₂ ∧ Real.log ρ₁ / Real.log ρ₂ ≤ 1 := by
-  have hρ₁_pos : 0 < ρ₁ := lt_of_lt_of_le hρ₂_pos hρ₁₂
-  have hlog2_neg : Real.log ρ₂ < 0 := Real.log_neg hρ₂_pos hρ₂_lt
-  have hlog1_nonpos : Real.log ρ₁ ≤ 0 := Real.log_nonpos hρ₁_pos.le hρ₁_le
-  exact ⟨div_nonneg_of_nonpos hlog1_nonpos hlog2_neg.le,
-    (div_le_one_of_neg hlog2_neg).mpr (Real.log_le_log hρ₂_pos hρ₁₂)⟩
+  have hlog2 : Real.log ρ₂ < 0 := Real.log_neg hρ₂_pos hρ₂_lt
+  exact ⟨div_nonneg_of_nonpos (by real_log [hρ₁_le]) hlog2.le,
+    (div_le_one_of_neg hlog2).mpr (by real_log [hρ₁₂])⟩
 
 /-- **Log-convexity of multi-bucket noise stability (deterministic hash)** [ODonnellWuZhou2014]:
 for `0 < ρ₂ < 1` and `ρ₂ ≤ ρ₁ ≤ 1`, writing `θ = log ρ₁ / log ρ₂ ∈ [0, 1]`,
@@ -321,12 +315,10 @@ theorem correlatedCollisionProb_le_rpow {ι Y : Type*} [Fintype ι] [DecidableEq
   have hlog2_neg : Real.log ρ₂ < 0 := Real.log_neg hρ₂_pos hρ₂_lt
   set θ : ℝ := Real.log ρ₁ / Real.log ρ₂ with hθ_def
   obtain ⟨hθ0, hθ1⟩ := log_div_log_mem_Icc hρ₂_pos hρ₂_lt hρ₁₂ hρ₁_le
-  have hpow_eq : ∀ n : ℕ, ρ₁ ^ n = (ρ₂ ^ n) ^ θ := by
-    intro n
-    rw [← Real.rpow_natCast ρ₂ n, ← Real.rpow_mul hρ₂_pos.le, mul_comm (n : ℝ) θ,
-      Real.rpow_mul hρ₂_pos.le, Real.rpow_natCast]
-    congr 1
-    rw [Real.rpow_def_of_pos hρ₂_pos, hθ_def, mul_div_cancel₀ _ hlog2_neg.ne, Real.exp_log hρ₁_pos]
+  have hpow_eq : ∀ n : ℕ, ρ₁ ^ n = (ρ₂ ^ n) ^ θ := fun n => by
+    have := hlog2_neg.ne
+    rw [hθ_def]
+    real_log
   let S_idx : Finset (Y × Finset ι) := (Finset.univ.image h) ×ˢ (Finset.univ : Finset (Finset ι))
   let w : Y × Finset ι → ℝ :=
     fun p => fourierCoeff (fun x => if h x = p.1 then 1 else 0) p.2 ^ 2
@@ -433,14 +425,10 @@ theorem correlatedCollisionProb_le_zero_rpow {ι Y : Type*} [Fintype ι] [Decida
     have hhc := noiseStability_indicator_le hρ0 hρ1 A
     rw [hA] at hhc
     have hμ0 : 0 ≤ μ b := Finset.expect_nonneg fun x _ => by split_ifs <;> norm_num
-    have hexp : 2 / (1 + ρ) = 1 + θ := by
-      rw [hθ_def]
-      field_simp
-      ring
     have hpow : (μ b) ^ (2 / (1 + ρ)) = μ b * (μ b) ^ θ := by
       rcases hμ0.eq_or_lt with hzero | hpos
       · rw [← hzero, Real.zero_rpow (by positivity), zero_mul]
-      · rw [hexp, Real.rpow_add hpos, Real.rpow_one]
+      · real_log [θ]
     exact hhc.trans_eq hpow
   calc correlatedCollisionProb ρ h
       = ∑ b ∈ R, noiseStability ρ (fun x => if h x = b then 1 else 0) :=

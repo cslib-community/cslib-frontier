@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpExpect
 import CslibFrontier.Probability.BitString.Rademacher
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -161,10 +162,7 @@ theorem expect_ciSup_sum_mul_signVal_le {ι κ : Type*} [Fintype ι] [Fintype κ
             exact ha j
         _ = Fintype.card ι * exp (t ^ 2 * r ^ 2 / 2) := by
             rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    have hlog := Real.log_le_log (exp_pos _) hexp
-    rw [Real.log_exp, Real.log_mul hN.ne' (exp_pos _).ne', Real.log_exp] at hlog
-    rw [div_add' _ _ _ ht.ne', le_div_iff₀ ht]
-    linear_combination hlog
+    real_log [hexp]
   have hlogN : 0 ≤ Real.log (Fintype.card ι) :=
     Real.log_nonneg (by exact_mod_cast Fintype.card_pos)
   calc 𝔼 σ : κ → Bool, ⨆ j, ∑ i, a j i * signVal (σ i)

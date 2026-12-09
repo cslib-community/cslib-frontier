@@ -14,11 +14,8 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
 import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Logic.Equiv.Prod
 import Mathlib.Combinatorics.Pigeonhole
 
@@ -464,16 +461,13 @@ theorem expect_uniformDeficit_coordinateFiber {ι : Type*} [Fintype ι] [Decidab
     (X : Finset (ι → Bool)) (hX : X.Nonempty) (s : ι → Bool) :
     (𝔼 x ∈ X, uniformDeficit (coordinateFiber X s x)) ≤ uniformDeficit X := by
   have h := expect_log_card_fiber X hX (fun x (i : {i // s i ≠ true}) => x i)
-  have hl : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hc : (Fintype.card {i // s i = true} : ℝ) + Fintype.card {i // s i ≠ true} =
       Fintype.card ι := mod_cast Fintype.card_subtype_compl (fun i : ι => s i = true) ▸
         Nat.add_sub_of_le (Fintype.card_subtype_le _)
-  have hd := div_le_div_of_nonneg_right h hl.le
-  simp only [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
-    Real.log_pow, sub_div, mul_div_cancel_right₀ _ hl.ne'] at hd
+  simp only [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat] at h
   simp only [uniformDeficit, Real.logb, expect_sub_distrib, ← expect_div, expect_const hX,
     card_coordinateFiber]
-  linarith
+  real_log [h]
 
 /-- For every fixed set of free coordinates, a uniform point of `X` yields
 a fiber of deficit at most `64*k` with probability at least `63/64`. -/

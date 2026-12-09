@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Foundations.BooleanAnalysis.EdgeIsoperimetry
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Constructive Exponential Resolution Lower Bound for Hypercube Tseitin Formulas
@@ -224,10 +223,8 @@ theorem card_edgeCut_hypercubeEnds_ge {d : ℕ} (hd : 1 ≤ d) {S : Finset (Fin 
     rw [card_edgeCut_hypercubeEnds_eq, Nat.cast_sum]
   have hlog : Real.logb 2 (#S : ℝ) ≤ (d - 1 : ℕ) := by
     have hSpos : (0 : ℝ) < (#S : ℝ) := by exact_mod_cast hne
-    have hSle : (#S : ℝ) ≤ (2 : ℝ) ^ (d - 1 : ℕ) := by exact_mod_cast hle
-    calc Real.logb 2 (#S : ℝ) ≤ Real.logb 2 ((2 : ℝ) ^ (d - 1 : ℕ)) :=
-          Real.logb_le_logb_of_le one_lt_two hSpos hSle
-      _ = (d - 1 : ℕ) := by rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
+    simp only [Real.logb]
+    real_log [show (#S : ℝ) ≤ (2 : ℝ) ^ (d - 1 : ℕ) by exact_mod_cast hle]
   have hsub : (#S : ℝ) * (d : ℝ) - (#S : ℝ) * Real.logb 2 (#S : ℝ) ≤
       (#(Multigraph.edgeCut (hypercubeEnds d) S) : ℝ) := by
     rw [Finset.sum_add_distrib] at hsum_add; linarith

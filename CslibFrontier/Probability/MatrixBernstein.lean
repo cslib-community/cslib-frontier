@@ -13,13 +13,10 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Master MGF Bound and Matrix Bernstein Inequalities
@@ -192,18 +189,14 @@ private theorem exp_le_one_add_add_bernstein {x L θ : ℝ} (hL : 0 < L) (hθ : 
         simp only [add_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_div,
           Real.exp_zero, sub_self] at h0
         linarith
-      have hmul := mul_le_mul_of_nonneg_right hquad (Real.exp_pos (-s)).le
-      rw [← Real.exp_add, add_neg_cancel, Real.exp_zero] at hmul
+      have hmul : (1 + s + s ^ 2 / 2) * Real.exp (-s) ≤ 1 := by real_log [hquad]
       linarith
     have h0 := hpsi (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hu0.le) hu0.le
     simp only [mul_zero, zero_div, add_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
       zero_pow, neg_zero, Real.exp_zero, mul_one, sub_zero, sub_self] at h0
-    have hmul := mul_le_mul_of_nonneg_right h0 (Real.exp_pos u).le
-    rw [zero_mul, sub_mul, mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero,
-      mul_one] at hmul
     have hdenu : 0 < 1 - u / 3 := by linarith
-    have hle_div : Real.exp u ≤ (1 + 2 * u / 3 + u ^ 2 / 6) / (1 - u / 3) :=
-      (le_div_iff₀' hdenu).mpr (by linarith)
+    have hle_div : Real.exp u ≤ (1 + 2 * u / 3 + u ^ 2 / 6) / (1 - u / 3) := by
+      real_log [show 1 - u / 3 ≤ (1 + 2 * u / 3 + u ^ 2 / 6) * Real.exp (-u) by linarith]
     have heq_rhs : (1 + 2 * u / 3 + u ^ 2 / 6) / (1 - u / 3) =
         1 + u + (u ^ 2 / 2) / (1 - u / 3) := by
       field_simp [hdenu.ne']

@@ -18,14 +18,11 @@ import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Vandermonde
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Upper bounds on the partition rank and covering rank of unique disjointness
@@ -385,13 +382,10 @@ theorem exists_partitionCoverNumber_uniqueDisjointnessRel_le_rpow {α : Type*} [
   obtain ⟨r, hr, hr_nat⟩ :=
     exists_eq_natCast_of_le (partitionCoverNumber_uniqueDisjointnessRel_le (α := α))
   refine ⟨r, hr, ?_⟩
-  have h4_3 : ((4 : ℝ) ^ (1 / 3 : ℝ)) ^ 3 = 4 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    norm_num
+  have hch_pos : (0 : ℝ) < n.choose (n / 3) := by
+    exact_mod_cast Nat.choose_pos (Nat.div_le_self n 3)
   have hch : (n.choose (n / 3) : ℝ) ≤ (3 / (4 : ℝ) ^ (1 / 3 : ℝ)) ^ n := by
-    rw [← pow_le_pow_iff_left₀ (by positivity) (by positivity) three_ne_zero, ← pow_mul,
-      mul_comm n 3, pow_mul, div_pow, h4_3, show (3 : ℝ) ^ 3 / 4 = 27 / 4 by norm_num]
-    exact choose_third_cube_le n
+    real_log [choose_third_cube_le n]
   calc (r : ℝ) ≤ (n + 1 : ℝ) ^ 3 * n.choose (n / 3) := by exact_mod_cast hr_nat
     _ ≤ (n + 1 : ℝ) ^ 3 * (3 / (4 : ℝ) ^ (1 / 3 : ℝ)) ^ n := by gcongr
 
@@ -592,22 +586,12 @@ private theorem one_add_log_card_disjointWeightPairs_le {α : Type*} [Fintype α
       exact_mod_cast hsub
     have hlog3 : Real.log 3 ≤ 2 := by
       linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 3)]
-    have hlog_le : Real.log (disjointWeightPairs α p q).card ≤ 2 * Fintype.card α := by
-      calc Real.log (disjointWeightPairs α p q).card
-          ≤ Real.log ((3 : ℝ) ^ Fintype.card α) :=
-              Real.log_le_log (by exact_mod_cast hpos) hle3
-        _ = Fintype.card α * Real.log 3 := Real.log_pow 3 (Fintype.card α)
-        _ ≤ Fintype.card α * 2 :=
-              mul_le_mul_of_nonneg_left hlog3 (Nat.cast_nonneg _)
-        _ = 2 * Fintype.card α := by ring
-    linarith
+    real_log [hle3, hlog3, Nat.cast_nonneg (α := ℝ) (Fintype.card α)]
 
 private theorem two_pow_half_le_three_div_two_pow (n : ℕ) :
-    ((2 ^ (n / 2) : ℕ) : ℝ) ≤ (3 / 2 : ℝ) ^ n :=
-  calc ((2 ^ (n / 2) : ℕ) : ℝ) = (2 : ℝ) ^ (n / 2) := by norm_num
-    _ ≤ ((3 / 2 : ℝ) ^ 2) ^ (n / 2) := pow_le_pow_left₀ (by norm_num) (by norm_num) _
-    _ = (3 / 2 : ℝ) ^ (2 * (n / 2)) := (pow_mul _ _ _).symm
-    _ ≤ (3 / 2 : ℝ) ^ n := pow_le_pow_right₀ (by norm_num) (Nat.mul_div_le n 2)
+    ((2 ^ (n / 2) : ℕ) : ℝ) ≤ (3 / 2 : ℝ) ^ n := by
+  have hn : 2 * ((n / 2 : ℕ) : ℝ) ≤ n := by exact_mod_cast Nat.mul_div_le n 2
+  real_log [show (2 : ℝ) ≤ (3 / 2) ^ 2 by norm_num, hn]
 
 private theorem two_mul_div_le_eight_mul_pow_five {n W S M : ℕ} (hM0 : 0 < M)
     (hW_le : W * S ≤ 2 * (n + 1) ^ 2 * 2 ^ (n / 2) * M) :

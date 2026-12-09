@@ -12,12 +12,9 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic
 import Mathlib.Analysis.SpecialFunctions.Exponential
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Matrix Exponential Positivity, Reindexing, and the Lie–Trotter Product Formula
@@ -146,19 +143,16 @@ private theorem l2_opNorm_exp_mul_exp_sub_exp_add_le {Am Bm : Matrix ι ι ℂ} 
     (norm_add_le _ _).trans
       ((add_le_add (h1_le.trans hM) (hAm.trans hMm)).trans_eq (two_mul M).symm)
   have h1 : ‖(1 + Am) * RY‖ ≤ 2 * M ^ 3 * Real.exp (2 * M) / m ^ 2 :=
-    ((norm_mul_le _ _).trans (mul_le_mul h1Am hRY (norm_nonneg _) (by positivity))).trans <| by
-      rw [show 2 * M * ((M / m) ^ 2 * Real.exp M) = 2 * M ^ 3 * Real.exp M / m ^ 2 by ring]
-      gcongr; linarith
+    ((norm_mul_le _ _).trans (mul_le_mul h1Am hRY (norm_nonneg _) (by positivity))).trans
+      (by real_log)
   have hY : ‖NormedSpace.exp Bm‖ ≤ Real.exp M :=
     (l2_opNorm_exp_le Bm).trans (Real.exp_le_exp.mpr (hBm.trans hMm))
   have h2 : ‖RX * NormedSpace.exp Bm‖ ≤ M ^ 2 * Real.exp (2 * M) / m ^ 2 :=
-    ((norm_mul_le _ _).trans (mul_le_mul hRX hY (norm_nonneg _) (by positivity))).trans_eq <| by
-      rw [mul_assoc, ← Real.exp_add, ← two_mul]; ring
+    ((norm_mul_le _ _).trans (mul_le_mul hRX hY (norm_nonneg _) (by positivity))).trans_eq
+      (by real_log)
   have h3 : ‖Am * Bm‖ ≤ M ^ 2 * Real.exp (2 * M) / m ^ 2 :=
-    ((norm_mul_le _ _).trans (mul_le_mul hAm hBm (norm_nonneg _) (by positivity))).trans <| by
-      rw [← sq, div_pow]
-      exact div_le_div_of_nonneg_right
-        (le_mul_of_one_le_right (sq_nonneg M) (Real.one_le_exp (by positivity))) (by positivity)
+    ((norm_mul_le _ _).trans (mul_le_mul hAm hBm (norm_nonneg _) (by positivity))).trans
+      (by real_log)
   have h4 : ‖RZ‖ ≤ 4 * M ^ 2 * Real.exp (2 * M) / m ^ 2 := hRZ.trans_eq (by ring)
   rw [hid]
   calc ‖(1 + Am) * RY + RX * NormedSpace.exp Bm + Am * Bm - RZ‖
@@ -205,13 +199,12 @@ theorem tendsto_lieTrotter (A B : Matrix ι ι ℂ) :
     ((norm_mul_le _ _).trans (mul_le_mul
       ((l2_opNorm_exp_le Am).trans (Real.exp_le_exp.mpr hAm))
       ((l2_opNorm_exp_le Bm).trans (Real.exp_le_exp.mpr hBm))
-      (norm_nonneg _) (Real.exp_nonneg _))).trans_eq (by rw [← Real.exp_add]; ring_nf)
+      (norm_nonneg _) (Real.exp_nonneg _))).trans_eq (by real_log)
   have hZ : ‖Z‖ ≤ Real.exp (2 * M / m) :=
     (l2_opNorm_exp_le _).trans (Real.exp_le_exp.mpr
       ((norm_add_le _ _).trans ((add_le_add hAm hBm).trans_eq (by ring))))
   have hpow := norm_pow_sub_pow_le_of_norm_le_one (hcontr hXY) (hcontr hZ) m
-  have hr_pow : r ^ m = Real.exp (-(2 * M)) := by
-    simp only [r, ← Real.exp_natCast_mul]; congr 1; field_simp [hm_pos.ne']
+  have hr_pow : r ^ m = Real.exp (-(2 * M)) := by real_log [r]
   rw [smul_pow, smul_pow, ← smul_sub, ← smul_sub, norm_smul, norm_smul,
     Real.norm_of_nonneg (pow_nonneg (Real.exp_nonneg _) m),
     Real.norm_of_nonneg (Real.exp_nonneg _), hr_pow] at hpow

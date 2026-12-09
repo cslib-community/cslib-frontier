@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Calculus.FDeriv.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -27,10 +28,6 @@ import Mathlib.Analysis.Calculus.FDeriv.Mul
 import Mathlib.Analysis.Calculus.FDeriv.Pi
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Fisher markets with homogeneous consumers and Eisenberg's convex program
@@ -766,9 +763,8 @@ theorem cesFisherMarket_pos_of_isMaxOn [Fintype I] {M : FisherMarket I G}
       linarith
     have hlog : 1 / ρ i₀ * Real.log (U₀ + α i₀ g₀ * z g₀ ^ ρ i₀) ≤
         Real.log (M.utility i₀ (x i₀ + z)) := by
-      rw [← Real.log_rpow hw, hutil i₀, cesUtility_of_pos_exp hpos]
-      exact Real.log_le_log (Real.rpow_pos_of_pos hw _)
-        (Real.rpow_le_rpow hw.le hle (one_div_pos.2 hpos).le)
+      rw [hutil i₀, cesUtility_of_pos_exp hpos]
+      real_log [hle]
     rw [hux, Real.log_rpow hU₀, one_add_div hU₀.ne', Real.log_div hw.ne' hU₀.ne']
     linear_combination mul_le_mul_of_nonneg_left hlog (hbudget i₀).le
   rcases (hx.1.2 g₀).eq_or_lt with hfull | hslack
@@ -822,10 +818,9 @@ theorem cesFisherMarket_pos_of_isMaxOn [Fintype I] {M : FisherMarket I G}
     have htρ := Real.rpow_pos_of_pos ht0 (ρ i₀)
     have hlog₀ := (div_le_div_of_nonneg_left (by positivity) (by positivity)
       (by linarith : A * t ^ ρ i₀ + 2 ≤ 3)).trans (Real.le_log_one_add_of_nonneg (by positivity))
-    have hloss_lt : M.budget i₁ * t < K * t ^ ρ i₀ := calc
-      M.budget i₁ * t = M.budget i₁ * t ^ (1 - ρ i₀) * t ^ ρ i₀ := by
-        rw [mul_assoc, ← Real.rpow_add ht0, sub_add_cancel, Real.rpow_one]
-      _ < K * t ^ ρ i₀ := mul_lt_mul_of_pos_right ((lt_div_iff₀' (hbudget i₁)).1 htK) htρ
+    have hloss_lt : M.budget i₁ * t < K * t ^ ρ i₀ := by
+      have := hbudget i₁
+      real_log [htK]
     have hKt : M.budget i₀ / ρ i₀ * (2 * (A * t ^ ρ i₀) / 3) = 2 * K * t ^ ρ i₀ := by
       simp only [K]; field_simp
     have := mul_le_mul_of_nonneg_left hlog₀ (div_pos (hbudget i₀) hpos).le

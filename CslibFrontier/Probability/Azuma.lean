@@ -18,9 +18,7 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Sequential `PMF` processes and the Azuma–Hoeffding inequality
@@ -284,14 +282,8 @@ theorem seqProcess_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
         exact ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr
           (mul_le_mul_of_nonneg_left (le_sub_iff_add_le'.mpr hh) hs))
       · simp only [Set.indicator_of_notMem hh, zero_mul, zero_le]
-    have hdiv : ((seqProcess step n).toOuterMeasure E).toReal ≤
-        Real.exp (s ^ 2 * V / 8 - s * ε) := by
-      ennreal_to_real at hmarkov
-      rwa [Real.exp_sub, le_div_iff₀ (Real.exp_pos _)]
-    refine hdiv.trans_eq (congrArg Real.exp ?_)
-    dsimp only [s]
-    field_simp [hV_pos.ne']
-    ring
+    ennreal_to_real at hmarkov
+    exact ((le_div_iff₀ (Real.exp_pos _)).mpr hmarkov).trans_eq (by real_log [s])
 
 /-- **Azuma–Hoeffding inequality, lower tail**
 [Azuma1967, §2, proof of Lemma 2, display (2.4), pp. 358–359; Hoeffding1963, Theorem 2 (eq. (2.6))

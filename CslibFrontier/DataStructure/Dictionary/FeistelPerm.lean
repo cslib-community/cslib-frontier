@@ -20,11 +20,10 @@ import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
 
@@ -720,10 +719,8 @@ theorem dens_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
   have hμ_pos : 0 < μ := by dsimp [μ]; positivity
   set u : ℝ := μ ^ ((1 : ℝ) / 3)
   have hu_pos : 0 < u := Real.rpow_pos_of_pos hμ_pos _
-  have hu3 : u ^ 3 = μ := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le]; norm_num
-  have hu2 : μ ^ ((2 : ℝ) / 3) = u ^ 2 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le]; norm_num
+  have hu3 : u ^ 3 = μ := by real_log [u]
+  have hu2 : μ ^ ((2 : ℝ) / 3) = u ^ 2 := by real_log [u]
   have h150 : 150 * (m : ℝ) ≤ u := by
     refine (pow_le_pow_iff_left₀ (by positivity) hu_pos.le (by decide : 3 ≠ 0)).mp ?_
     rw [hu3, le_div_iff₀ (by positivity)]

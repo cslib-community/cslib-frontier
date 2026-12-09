@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum.LayerWeight
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum.Runs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The sum over type words
@@ -268,8 +269,6 @@ theorem sum_wordWeight_le (hp : p.Good) :
     _ ≤ (1 + y) * (1 + y⁻¹) ^ p.n * (2 * y) ^ 2 * (2 * (1 + 2 * y / p.n) ^ p.n) := by
         rw [← Finset.mul_sum]
         exact mul_le_mul_of_nonneg_left (sum_pow_switches_le (by positivity)) (by positivity)
-    _ = (1 + y) * (1 + y⁻¹) ^ p.n * ((2 * y) ^ 2 * 2) * (1 + 2 * y / p.n) ^ p.n := by ring
-    _ ≤ Real.exp y * Real.exp y * Real.exp (4 * y) * Real.exp (2 * y) := by gcongr
-    _ = Real.exp (8 * y) := by rw [← Real.exp_add, ← Real.exp_add, ← Real.exp_add]; ring_nf
+    _ ≤ Real.exp (8 * y) := by real_log [h₁, h₂, h₃, h₄]
 
 end Cslib.Circuits.DepthFive.Params

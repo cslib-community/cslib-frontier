@@ -14,7 +14,7 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
-import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Freezing one vertex keeps a fraction of the colorings
@@ -180,14 +180,10 @@ theorem inv_exp_mul_le_card_frozenColorings_erase_div (hq : 2 * G.maxDegree < q)
     rw [one_div]
     refine Real.exp_neg_one_le_one_sub_inv_pow ?_
     exact_mod_cast (by lia : G.maxDegree + 1 ≤ q - G.maxDegree)
-  rw [le_div_iff₀ hX]
-  calc (Real.exp 1 * q)⁻¹ * (frozenColorings G q U b).card
-      = Real.exp (-1) / q * (frozenColorings G q U b).card := by
-        rw [Real.exp_neg, mul_inv]
-        ring
-    _ ≤ (1 - 1 / ((q - G.maxDegree : ℕ) : ℝ)) ^ G.maxDegree / q *
-          (frozenColorings G q U b).card := by
-        gcongr
-    _ ≤ _ := h
+  have hY : (0 : ℝ) < (frozenColorings G q (U.erase v) b).card :=
+    Nat.cast_pos.2 (Finset.Nonempty.card_pos ⟨b, mem_frozenColorings_self hb⟩)
+  set c := (1 - 1 / ((q - G.maxDegree : ℕ) : ℝ)) ^ G.maxDegree
+  have hc : 0 < c := (Real.exp_pos _).trans_le hexp
+  real_log [hexp, h]
 
 end Cslib.Probability.MarkovChain

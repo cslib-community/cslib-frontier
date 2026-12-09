@@ -14,8 +14,7 @@ import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Canonical Large-Parameter Schedule and Probabilistic Concentration Readiness
@@ -835,13 +834,8 @@ private theorem canonical_conc_bound {U V n R p_min q_min p_max q_max : ℕ}
 private theorem rpow_two_thirds_le_two_mul_succ {μ x : ℝ} {d : ℕ}
     (hμ_pos : 0 < μ) (hμ_le : μ ≤ 2 * x) (hx2 : x ^ 2 ≤ ((d : ℝ) + 1) ^ 3) :
     μ ^ ((2 : ℝ) / 3) ≤ 2 * ((d : ℝ) + 1) := by
-  refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) (by decide : 3 ≠ 0)).mp ?_
-  calc (μ ^ ((2 : ℝ) / 3)) ^ 3
-      = μ ^ 2 := by rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le]; norm_num
-    _ ≤ (2 * x) ^ 2 := pow_le_pow_left₀ hμ_pos.le hμ_le 2
-    _ = 4 * x ^ 2 := by ring
-    _ ≤ 8 * ((d : ℝ) + 1) ^ 3 := by linarith only [hx2, sq_nonneg x]
-    _ = (2 * ((d : ℝ) + 1)) ^ 3 := by ring
+  have hx : 0 < x := by linarith
+  real_log [hμ_le, hx2]
 
 private theorem canonical_window_contained_band {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ : ℕ}

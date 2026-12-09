@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
 import CslibFrontier.Foundations.Data.Finset.Holder
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -247,14 +248,11 @@ theorem slicePastingError_le_dimensionInductionError {m q ε δ γ r σ : ℝ} {
   have hθM : θ * M = 1 / 200 := by dsimp only [θ]; field_simp
   have hθ : θ ≤ 1 / 2 := by dsimp only [θ]; rw [div_le_iff₀ (by positivity)]; linarith
   have hθ' : 0 < 1 - θ := by linarith
-  have hsampling : Real.exp (-(θ ^ 2 * k) / 2) = E := by
-    dsimp only [θ, E]
-    exact congrArg Real.exp (by field_simp; ring)
+  have hsampling : Real.exp (-(θ ^ 2 * k) / 2) = E := by real_log [θ, E]
   have hb : 0 ≤ b :=
     mul_nonneg (mul_nonneg (by positivity) hM₀.le)
       (inductionLossTerm_nonneg hε.1 hδ.1 hγ.1 hr.1)
-  have hE : Real.exp (-(k : ℝ) / (80000 * m ^ 2)) ≤ E := by
-    dsimp only [E, M]; rw [neg_div, neg_div]; gcongr; linarith
+  have hE : Real.exp (-(k : ℝ) / (80000 * m ^ 2)) ≤ E := by real_log [E, M]
   have hσ' : σ ≤ m ^ 2 * (b + E) :=
     hσ.trans (mul_le_mul_of_nonneg_left (add_le_add (le_refl b) hE) (sq_nonneg m))
   have hscale : m ^ 2 / (1 - θ) + 1 ≤ M ^ 2 := by
@@ -285,8 +283,7 @@ theorem dimensionInductionError_pad {m ε δ γ r : ℝ} {k K : ℕ}
   have hs : (K : ℝ) ^ 2 ≤ 160000 * (k : ℝ) ^ 2 :=
     (pow_le_pow_left₀ (by positivity) hK' 2).trans_eq (by ring)
   have he : Real.exp (-(K : ℝ) / (80000 * m ^ 2)) ≤
-      Real.exp (-(k : ℝ) / (80000 * m ^ 2)) :=
-    Real.exp_le_exp.mpr (div_le_div_of_nonneg_right (neg_le_neg hk') (by positivity))
+      Real.exp (-(k : ℝ) / (80000 * m ^ 2)) := by real_log
   let R := inductionLossTerm ε δ γ r
   have hR : 0 ≤ R := inductionLossTerm_nonneg hε hδ hγ hr
   have hpoly := mul_le_mul_of_nonneg_right hs (show 0 ≤ 100000 * m * R by positivity)
@@ -305,12 +302,7 @@ theorem one_le_dimensionInductionError_of_large_ratio {m ε δ γ r : ℝ} {k : 
   have hk₁ : (1 : ℝ) ≤ k := by exact_mod_cast hk
   have hq₀ : (0 : ℝ) < 400 * (k : ℝ) := by linarith
   have h₀ : 0 ≤ 1 / (400 * (k : ℝ)) := by positivity
-  have hsmall : 1 / (400 * (k : ℝ)) ≤ r ^ (1 / 128 : ℝ) := by
-    refine le_trans ?_ (Real.rpow_le_rpow h₀ hr (by norm_num))
-    simpa only [Real.rpow_one] using
-      Real.rpow_le_rpow_of_exponent_ge' h₀ ((div_le_one hq₀).2 (by linarith))
-        (by norm_num : 0 ≤ (1 / 128 : ℝ))
-        (by norm_num : (1 / 128 : ℝ) ≤ 1)
+  have hsmall : 1 / (400 * (k : ℝ)) ≤ r ^ (1 / 128 : ℝ) := by real_log [hr]
   let R := inductionLossTerm ε δ γ r
   have hR : 1 / (400 * (k : ℝ)) ≤ R := by
     dsimp only [R, inductionLossTerm]

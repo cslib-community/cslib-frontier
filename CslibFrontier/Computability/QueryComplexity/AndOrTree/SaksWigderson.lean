@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Randomized
 
 import CslibFrontier.Computability.QueryComplexity.AndOrTree.Reluctant
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Saks–Wigderson and Santha lower bounds for the NAND and AND–OR trees
@@ -189,13 +186,11 @@ end NandTree
 private theorem two_pow_rpow_logb_directionalRate (m : ℕ) :
     ((2 : ℝ) ^ m) ^ Real.logb 2 directionalRate = directionalRate ^ m := by
   have hα : (0 : ℝ) < directionalRate := by linarith [three_halves_lt_directionalRate]
-  rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), mul_comm,
-    Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_logb (by norm_num) (by norm_num) hα,
-    Real.rpow_natCast]
+  simp only [Real.logb]
+  real_log
 
 private theorem four_pow_eq_two_pow (k : ℕ) : (4 : ℝ) ^ k = (2 : ℝ) ^ (2 * k) := by
-  rw [pow_mul]
-  norm_num
+  real_log
 
 /-- Dualizing every tree in a randomized decision tree for `andOrTree k` yields a randomized
 decision tree for `nandTree (2 * k)` with the same worst-case error and expected cost on

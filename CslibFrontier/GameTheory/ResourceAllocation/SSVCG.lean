@@ -14,6 +14,7 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -21,11 +22,7 @@ import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Order.Compact
@@ -603,9 +600,7 @@ theorem exists_bluff_isNashEquilibrium :
   rw [halloc]
   simp only [KellyGame.welfare, U, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
     add_zero, Real.log_one]
-  norm_num1
-  rw [← Real.log_mul (by norm_num) (by norm_num)]
-  exact Real.log_lt_log (by norm_num) (by norm_num)
+  real_log [show (1 + 1 : ℝ) < (1 + 1 / 2) * (1 + 1 / 2) by norm_num]
 
 end BluffExample
 

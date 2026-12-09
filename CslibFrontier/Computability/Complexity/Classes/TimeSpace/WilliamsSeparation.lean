@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Asymptotics.SpecificAsymptotics
 
 /-!
@@ -242,8 +243,7 @@ private theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : �
       ((Nat.floor_le (Real.rpow_nonneg hsR0.le _)).trans
         (Real.rpow_le_rpow_of_exponent_le hsR1 (le_max_right 1 α)))
   have hm_le_sq : m ≤ s n ^ 2 := by
-    exact_mod_cast (hm_le_rpow.trans (Real.rpow_le_rpow_of_exponent_le hsR1 hβ2.le)).trans_eq
-      (Real.rpow_two _)
+    exact_mod_cast hm_le_rpow.trans (by real_log : (s n : ℝ) ^ β ≤ (s n : ℝ) ^ 2)
   have hlogR : ((Nat.log2 m : ℝ) + 1) ≤ 2 * ((Nat.log 2 (s n) : ℝ) + 1) := by
     have := Nat.log2_le_two_mul_log2_add_one (by omega) hm_le_sq
     simp only [Nat.log2_eq_log_two] at this ⊢
@@ -338,14 +338,9 @@ theorem DTIME_pow_ssubset_DSPACE_pow {a b : ℕ} (hb : 1 ≤ b) (hab : a < 2 * b
       (Eventually.of_forall fun n => (Nat.le_succ n).trans (Nat.le_self_pow (by omega) _))
       ((div_lt_iff₀ hb_pos).mpr (by exact_mod_cast hab))) hEq)
   refine Eventually.of_forall fun n => Nat.le_floor ?_
-  calc ((n ^ a : ℕ) : ℝ) = (n : ℝ) ^ (a : ℝ) := by rw [Nat.cast_pow, ← Real.rpow_natCast]
-    _ ≤ ((n + 1 : ℕ) : ℝ) ^ (a : ℝ) :=
-          Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n)
-            (Nat.cast_nonneg a)
-    _ = (((n + 1) ^ b : ℕ) : ℝ) ^ ((a : ℝ) / (b : ℝ)) := by
-          push_cast
-          rw [← Real.rpow_natCast ((n : ℝ) + 1) b, ← Real.rpow_mul (by positivity),
-            mul_div_cancel₀ _ hb_pos.ne']
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · cases a <;> simp
+  · real_log [show (n : ℝ) ≤ n + 1 by linarith]
 
 /-! ### Linear-space separations -/
 

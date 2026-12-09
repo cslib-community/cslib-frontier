@@ -33,6 +33,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Non-trivial learners give complexity distinguishers
@@ -450,16 +451,8 @@ private theorem dens_filter_exists_agree_le {T k : ℕ} (hn : 0 < n) (hT : T * n
     exact_mod_cast hT
   -- the union bound over `2 ^ (T + 1)` words is at most `1 / 3`
   have hsmall : (2 : ℝ) ^ (T + 1) * Real.exp (-(2 * X)) ≤ 1 / 3 := by
-    calc (2 : ℝ) ^ (T + 1) * Real.exp (-(2 * X))
-        ≤ Real.exp 1 ^ (T + 1) * Real.exp (-(2 * X)) := by
-          gcongr
-          linarith [Real.add_one_le_exp 1]
-      _ = Real.exp ((T + 1 : ℕ) + -(2 * X)) := by
-          rw [← Real.exp_natCast_mul, mul_one, ← Real.exp_add]
-      _ ≤ Real.exp (-2) := Real.exp_le_exp.2 (by push_cast; linarith)
-      _ ≤ 1 / 3 := by
-          rw [Real.exp_neg, one_div]
-          exact inv_anti₀ (by norm_num) (by linarith [Real.add_one_le_exp 2])
+    real_log [show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)],
+      show (3 : ℝ) ≤ Real.exp 2 by linarith [Real.add_one_le_exp (2 : ℝ)]]
   have hexp : 2 * ((2 : ℝ) ^ n / (n : ℝ) ^ k) ^ 2 / 2 ^ n = 2 * X := by
     rw [hX, mul_comm 2 k, pow_mul]
     field_simp

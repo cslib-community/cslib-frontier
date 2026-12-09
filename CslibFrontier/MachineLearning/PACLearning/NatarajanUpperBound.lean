@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.MachineLearning.PACLearning.ERM
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The realizable upper bound for multiclass PAC learning on countable domains
@@ -117,10 +118,8 @@ theorem natarajanSum_le_pow_mul_exp_mul_pow (n d : ℕ) {k : ℕ} (hk : 0 < k) {
 theorem natarajanSampleSize_eq_vcSampleSize (d : ℕ) {k : ℕ} (hk : 0 < k) (ε : ℝ) {δ : ℝ}
     (hδ : 0 < δ) : natarajanSampleSize d k ε δ = vcSampleSize d ε (δ / k ^ (2 * d)) := by
   have hk' : (0 : ℝ) < k := Nat.cast_pos.2 hk
-  have hK : (4 : ℝ) * k ^ (2 * d) ≠ 0 := by positivity
-  rw [natarajanSampleSize, vcSampleSize, div_div_eq_mul_div, Real.log_div hK hδ.ne',
-    Real.log_mul (by norm_num) (by positivity), Real.log_pow, Real.log_div (by norm_num) hδ.ne']
-  push_cast; ring
+  simp only [natarajanSampleSize, vcSampleSize]
+  real_log
 
 variable [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α]
   [MeasurableSpace β] [MeasurableSingletonClass β]

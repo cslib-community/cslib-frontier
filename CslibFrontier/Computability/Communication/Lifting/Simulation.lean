@@ -12,12 +12,10 @@ public import CslibFrontier.Computability.Communication.Lifting.Volume
 public import CslibFrontier.Foundations.Data.Finset.BigHalf
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Positivity
 
 /-!
 # The deterministic lifting theorem
@@ -563,16 +561,8 @@ theorem depth_mul_logb_le {R : (Fin n → Bool) → O → Prop} (hm : 16 ≤ m)
   have hsq : Real.sqrt m ^ 2 = m := Real.sq_sqrt (Nat.cast_nonneg m)
   have h4 : (4 : ℝ) ≤ Real.sqrt m := Real.le_sqrt_of_sq_le (by cast_linarith)
   obtain ⟨t, ht, hdepth⟩ := exists_decisionTree_of_solves h4 hsq.le hmn hp
-  have hdiv : (m : ℝ) / Real.sqrt m = Real.sqrt m :=
-    (div_eq_iff (by positivity)).mpr (sq (Real.sqrt m) ▸ hsq.symm)
-  have h4pow : (4 : ℝ) ^ p.depth = 2 ^ (2 * p.depth) := by
-    rw [pow_mul]
-    norm_num
-  rw [hdiv, h4pow] at hdepth
-  have hlog := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity) hdepth
-  rw [Real.logb_pow, Real.logb_two_pow, Nat.cast_mul, Nat.cast_ofNat] at hlog
-  have hsqrt : Real.logb 2 m = 2 * Real.logb 2 (Real.sqrt m) := by
-    simpa only [Real.logb_pow, Nat.cast_ofNat] using congrArg (Real.logb 2) hsq.symm
-  exact ⟨t, ht, by rw [hsqrt]; linarith [hlog]⟩
+  refine ⟨t, ht, ?_⟩
+  simp only [Real.logb]
+  real_log [hdepth]
 
 end Cslib.Communication.Lifting

@@ -21,6 +21,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Compositi
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -407,9 +408,8 @@ theorem exp_sq_div_le_size_of_isProof_algFPHP [Nontrivial R]
     (show ((n : ℝ) - 2) / 4 ≤ √(2 * n * Real.log (PC.size ls)) by
       cast_linarith [show n ≤ 4 * t + 2 by omega]) 2
   rw [Real.sq_sqrt (by positivity)] at hsq
-  refine (Real.exp_le_exp.2 ?_).trans_eq (Real.exp_log (Nat.cast_pos.2 hS))
-  rw [div_le_iff₀ (by positivity)]
-  nlinarith
+  have hS' : (0 : ℝ) < PC.size ls := Nat.cast_pos.2 hS
+  real_log [hsq]
 
 /-- **The size of refutations of the algebraic functional pigeonhole principle is `2 ^ Ω(n)`**
 (Corollary 5.7 of the ECCC preprint TR97-042 of [ImpagliazzoPudlakSgall1999]). Along any family
@@ -425,11 +425,9 @@ theorem isBigO_natCast_log_size_of_isProof_algFPHP {ι : Type*} {l : Filter ι} 
   refine IsBigO.of_bound 128 ?_
   filter_upwards [hn.eventually_ge_atTop 4, h, h1] with i hi h h1
   have hlow := exp_sq_div_le_size_of_isProof_algFPHP (by omega) h h1
-  rw [← Real.le_log_iff_exp_le ((Real.exp_pos _).trans_le hlow),
-    div_le_iff₀ (by positivity)] at hlow
+  have hn' : (4 : ℝ) ≤ n i := by exact_mod_cast hi
+  have hS' : (0 : ℝ) < PC.size (ls i) := (Real.exp_pos _).trans_le hlow
   rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (Real.log_natCast_nonneg _)]
-  have hsq : (n i : ℝ) ^ 2 ≤ 4 * ((n i : ℝ) - 2) ^ 2 := by cast_nlinarith
-  refine le_of_mul_le_mul_right ?_ (show (0 : ℝ) < n i by cast_linarith)
-  cast_nlinarith
+  real_log [hlow]
 
 end Cslib.Logic.PL.Algebraic

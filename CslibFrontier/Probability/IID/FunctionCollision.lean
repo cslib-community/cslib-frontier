@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Collision
 import CslibFrontier.Probability.IID.Birthday
 import CslibFrontier.Probability.IID.Distinct
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Data.Nat.Sqrt
 
@@ -109,10 +109,9 @@ private theorem half_le_one_sub_exp_neg_sub_choose {N K s : ℕ} (hN : 0 < N)
     (hs : 4 * (N : ℝ) ≤ s * (s - 1)) (hK : 4 * ((s : ℝ) * (s - 1)) ≤ K) :
     (1 / 2 : ℝ) ≤ 1 - Real.exp (-(s * (s - 1) / (2 * N))) - s.choose 2 * (K : ℝ)⁻¹ := by
   have hK' : (0 : ℝ) < K := by cast_linarith
+  have hN' : (0 : ℝ) < N := Nat.cast_pos.2 hN
   have hexp : Real.exp (-(s * (s - 1) / (2 * N))) ≤ 1 / 4 := by
-    refine (Real.exp_le_half_pow 2 ?_).trans_eq (by norm_num)
-    rw [neg_le_neg_iff, le_div_iff₀ (by positivity)]
-    cast_linarith
+    real_log [show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]]
   have hch : (s.choose 2 : ℝ) * (K : ℝ)⁻¹ ≤ 1 / 8 := by
     rw [Nat.cast_choose_two, ← div_eq_mul_inv, div_le_iff₀ hK']
     linarith
@@ -152,11 +151,7 @@ theorem one_eighth_le_iid_uniformOfFintype_exists_collision (f : M → β)
     rw [le_div_iff₀ (by positivity)]
     cast_nlinarith [sq_nonneg ((s : ℝ) - 4), (Nat.le_sqrt' (m := 4)).mpr hcard, Nat.lt_succ_sqrt' N]
   have hexp : Real.exp (-(s * (s - 1) / (2 * N))) ≤ (5 / 6 : ℝ) := by
-    calc
-      _ ≤ Real.exp (-(1 / 5 : ℝ)) := Real.exp_le_exp.mpr (neg_le_neg hexponent)
-      _ ≤ 5 / 6 := by
-        rw [Real.exp_neg, inv_le_iff_one_le_mul₀ (Real.exp_pos _)]
-        linarith [Real.add_one_le_exp (1 / 5 : ℝ)]
+    real_log [show (6 / 5 : ℝ) ≤ Real.exp (1 / 5) by linarith [Real.add_one_le_exp (1 / 5 : ℝ)]]
   have hrepeat : (s.choose 2 : ℝ) * (Fintype.card M : ℝ)⁻¹ ≤ 1 / 32 := by
     rw [Nat.cast_choose_two, ← div_eq_mul_inv, div_le_iff₀ hMpos]
     cast_nlinarith [Nat.sqrt_le N, mul_nonneg (by cast_linarith : (0 : ℝ) ≤ N - 16) hNpos.le]

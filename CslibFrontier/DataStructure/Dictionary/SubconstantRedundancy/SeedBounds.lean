@@ -14,10 +14,8 @@ import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Padding Entropy and Regime-Switched Router Seed Bit Bounds
@@ -82,13 +80,9 @@ private theorem choose_add_le_choose_mul_pow_two {U E n Re : ℕ}
   have hexp : (1 + (E : ℝ) / W) ^ n ≤ 2 ^ (2 * Re) := by
     have hnδ : (n : ℝ) * (E / W) ≤ Re := by
       rw [mul_div_assoc', div_le_iff₀ hW, mul_comm (Re : ℝ)]; exact_mod_cast hnE
-    calc (1 + (E : ℝ) / W) ^ n ≤ Real.exp (E / W) ^ n := by
-          gcongr; linarith [Real.add_one_le_exp ((E : ℝ) / W)]
-      _ ≤ Real.exp 1 ^ Re := by
-          rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, mul_one]
-          exact Real.exp_le_exp.mpr hnδ
-      _ ≤ 2 ^ (2 * Re) := by
-          rw [pow_mul]; gcongr; linarith [Real.exp_one_lt_d9]
+    have h1 : 1 + (E : ℝ) / W ≤ Real.exp (E / W) := by linarith [Real.add_one_le_exp ((E : ℝ) / W)]
+    have h2 : Real.exp 1 ≤ (2 : ℝ) ^ 2 := by linarith [Real.exp_one_lt_d9]
+    real_log [h1, h2]
   have hWE : ((W + E : ℕ) : ℝ) = W * (1 + E / W) := by push_cast; field_simp
   have key : (W : ℝ) ^ n * (U + E).choose n ≤ (W : ℝ) ^ n * (U.choose n * 2 ^ (2 * Re)) :=
     calc (W : ℝ) ^ n * (U + E).choose n ≤ U.choose n * ((W + E : ℕ) : ℝ) ^ n := by

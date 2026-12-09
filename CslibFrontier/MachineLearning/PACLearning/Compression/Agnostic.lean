@@ -13,6 +13,7 @@ import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.MapMeasure
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Agnostic sample compression generalization bounds
@@ -538,16 +539,11 @@ private theorem pow_add_one_mul_exp_neg_le (m k : ℕ) {a δ : ℝ} (ha : 0 < a)
     rw [← ENNReal.ofReal_natCast]; push_cast; rfl
   rw [hcast, ← ENNReal.ofReal_mul (by positivity)]
   refine ENNReal.ofReal_le_ofReal (le_of_eq ?_)
-  rw [neg_add, Real.exp_add, Real.exp_neg, Real.exp_neg, Real.exp_natCast_mul,
-    Real.exp_log (by positivity : (0 : ℝ) < (m : ℝ) + 1), Real.exp_log (div_pos ha hδ)]
-  have hmp : (m : ℝ) + 1 ≠ 0 := by positivity
-  field_simp
+  real_log
 
 private theorem complexity_num_nonneg (m k : ℕ) {a δ : ℝ} (hδ : 0 < δ) (hδa : δ ≤ a) :
     0 ≤ k * Real.log ((m : ℝ) + 1) + Real.log (a / δ) := by
-  have hlogm : 0 ≤ Real.log ((m : ℝ) + 1) := Real.log_nonneg (by linarith)
-  have hlogδ : 0 ≤ Real.log (a / δ) := Real.log_nonneg ((one_le_div hδ).2 hδa)
-  positivity
+  real_log [hδa]
 
 /-- **`δ`-parameterized two-sided Hoeffding bound for agnostic sample compression**: for `k < m`
 and `0 < δ`, with probability at least `1 - δ` over `S ~ D ^ m`, the held-out empirical error and

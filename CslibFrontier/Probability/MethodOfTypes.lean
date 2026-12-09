@@ -11,14 +11,10 @@ public import Mathlib.Topology.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Order.LiminfLimsup
 import Mathlib.Topology.Order.Basic
 
@@ -250,10 +246,9 @@ theorem prod_empiricalPMF_pow_eq_rpow {Ω : Type*} [Fintype Ω]
       have hNmul : (N : ℝ) * (empiricalPMF N hN count hsum ω).toReal = (count ω : ℝ) := by
         rw [empiricalPMF_toReal]
         field_simp [hNpos.ne']
-      rw [← Real.rpow_natCast ((empiricalPMF N hN count hsum ω).toReal) (count ω)]
-      have hr := Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hppos
-      conv_lhs => rw [← hr]
-      rw [← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), ← mul_assoc, hNmul, mul_comm]
+      rw [← mul_assoc, hNmul]
+      simp only [Real.logb]
+      real_log
   simp_rw [hterm]
   rw [← Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 2)]
   congr 1
@@ -409,15 +404,10 @@ theorem typeClass_entropy_sandwich {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
           rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Fintype.card_fun, Fintype.card_fin]
           push_cast
           rfl
-  have hbase_pos : (0 : ℝ) < (N + 1 : ℝ) ^ (Fintype.card Ω) := by positivity
-  have h2 := mul_le_mul_of_nonneg_right
-    (mul_le_mul_of_nonneg_left hsum_le (inv_nonneg.mpr hbase_pos.le)) hpow_pos.le
-  have hsimp_r : ((N + 1 : ℝ) ^ Fintype.card Ω)⁻¹ *
-      ((N + 1 : ℝ) ^ Fintype.card Ω * (((typeClass N count).card : ℝ) *
-        ((2 : ℝ) ^ ((N : ℝ) * entropy P))⁻¹)) * (2 : ℝ) ^ ((N : ℝ) * entropy P) =
-      ((typeClass N count).card : ℝ) := by
-    field_simp [hbase_pos.ne', hpow_pos.ne']
-  linarith [hsimp_r, mul_one ((N + 1 : ℝ) ^ Fintype.card Ω)⁻¹]
+  have hcard_pos : (0 : ℝ) < (typeClass N count).card :=
+    pos_of_mul_pos_left (pos_of_mul_pos_right (zero_lt_one.trans_le hsum_le) (by positivity))
+      (by positivity)
+  real_log [hsum_le]
 
 /-- Floor-rounding a `PMF Ω` to an `N`-type by flooring all symbols except `ω₀` and assigning the
 remainder to `ω₀`. -/

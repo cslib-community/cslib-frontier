@@ -37,6 +37,7 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -672,12 +673,8 @@ theorem closeTo_eval_sampleZ_discreteGaussian
   have htailErr_le_half : tailErr ≤ 1 / 2 := by
     have hpi := mul_le_mul Real.pi_gt_three.le
       (one_le_pow₀ (by cast_linarith : (1 : ℝ) ≤ inp.tail) (n := 2)) zero_le_one Real.pi_pos.le
-    have hexp : Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2) ≤ 1 / 16 := calc
-      _ ≤ Real.exp (-1) ^ 3 := by
-        rw [← Real.exp_natCast_mul]
-        exact Real.exp_le_exp.mpr (by cast_linarith only [hpi])
-      _ ≤ 0.3678794412 ^ 3 := by gcongr; exact Real.exp_neg_one_lt_d9.le
-      _ ≤ 1 / 16 := by norm_num
+    have hexp : Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2) ≤ 1 / 16 := by
+      real_log [hpi, Real.exp_neg_one_lt_d9, show (0.3678794412 : ℝ) ^ 3 ≤ 1 / 16 by norm_num]
     have hrat : (1 + ε) / (1 - ε) ≤ 3 :=
       (div_le_iff₀ (by linarith only [hε])).mpr (by linarith only [hε])
     calc tailErr ≤ 3 * (2 * (1 / 16)) := by dsimp only [tailErr]; gcongr

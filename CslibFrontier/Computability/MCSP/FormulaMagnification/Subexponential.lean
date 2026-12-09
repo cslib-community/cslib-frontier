@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.MCSP.FormulaMagnification
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Formula magnification with subexponential parameters
@@ -186,17 +187,7 @@ theorem eventually_exists_formula_separating_approxMCSP_rpow_of_mem_FormulaPolyO
       mul_le_mul_of_nonneg_left hd.le (Nat.cast_nonneg n)
   refine ⟨F, (show (F.leafSize : ℝ) ≤ (2 ^ (n + n / (d + 1)) : ℕ) by
     exact_mod_cast hF).trans ?_, hyes, hno⟩
-  calc
-    ((2 ^ (n + n / (d + 1)) : ℕ) : ℝ)
-        = (2 : ℝ) ^ ((n + n / (d + 1) : ℕ) : ℝ) := by
-          simp only [Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat]
-    _ ≤ (2 : ℝ) ^ ((n : ℝ) * (1 + ε)) := by
-        apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
-        push_cast
-        nlinarith
-    _ = ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) := by
-        rw [Real.rpow_natCast_mul (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_cast
+  real_log
 
 /-- **Oliveira–Santhanam Theorem 17(iii), with a real excess exponent**
 [OliveiraSanthanam2018, Section 3.1, Theorem 17(iii), p. 15].

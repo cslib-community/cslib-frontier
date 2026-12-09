@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.MatrixPro
 public import CslibFrontier.Computability.Circuit.Arithmetic.WordPolynomial
 public import CslibFrontier.Foundations.Data.List.OfFnPad
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 /-!
@@ -163,9 +164,6 @@ theorem exists_circuit_size_le_rpow (K : Type*) [CommSemiring K] {n : ℕ} [NeZe
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
   calc (d.size : ℝ) ≤ ((n ^ (n.sqrt + 4) : ℕ) : ℝ) := by
         rw [hs]; exact_mod_cast count_le hn
-    _ = (n : ℝ) ^ ((n.sqrt : ℝ) + 4) := by
-        rw [Nat.cast_pow, ← Real.rpow_natCast]; congr 1; push_cast; ring
-    _ ≤ (n : ℝ) ^ (√(n : ℝ) + 4) :=
-        Real.rpow_le_rpow_of_exponent_le hn1 (by linarith [Real.nat_sqrt_le_real_sqrt (a := n)])
+    _ ≤ (n : ℝ) ^ (√(n : ℝ) + 4) := by real_log [Real.nat_sqrt_le_real_sqrt (a := n)]
 
 end Cslib.Circuits.DepthFive

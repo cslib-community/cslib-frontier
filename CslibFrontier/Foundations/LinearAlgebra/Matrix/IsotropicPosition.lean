@@ -12,9 +12,8 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Order.Filter.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.LinearAlgebra.Matrix.Nondegenerate
 import Mathlib.LinearAlgebra.Matrix.Polynomial
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
@@ -188,10 +187,7 @@ private theorem log_det_submatrix_sq_add_sum_le {X : Type*} [Fintype X] {d : ℕ
     (fun x => Real.exp (t x)) (fun x _ => (Real.exp_pos _).le) U
   rw [← hsplit, det_sum_exp_smul_vecMulVec] at hdet
   have hW2 : 0 < W.det ^ 2 := by positivity [hUe]
-  calc Real.log (W.det ^ 2) + ∑ i, t (e i)
-      = Real.log (W.det ^ 2 * Real.exp (∑ i, t (e i))) := by
-        rw [Real.log_mul hW2.ne' (Real.exp_pos _).ne', Real.log_exp]
-    _ ≤ _ := Real.log_le_log (by positivity) hdet
+  real_log [hdet]
 
 /-- **The potential is bounded below.** For rows in general position with `d ≤ m = |X|`, the
 potential `log det (∑ₓ exp(tₓ) uₓ uₓᵀ) - (d / m) ∑ₓ tₓ` is bounded below: averaging the window bound

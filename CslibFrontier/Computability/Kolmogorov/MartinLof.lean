@@ -18,6 +18,7 @@ import CslibFrontier.Probability.BitString.CoinFlips
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Computability.Primrec.List
 
 /-!
@@ -1578,14 +1579,7 @@ private theorem card_filter_sum_signVal_ge (n : ℕ) {δ : ℝ} (hδ : 0 ≤ δ)
     Nat.cast_pow, Nat.cast_ofNat, div_le_iff₀ (by positivity)] at hexp
   have hmul : (A.card : ℝ) * Real.exp (s * t) ≤ (2 ^ n : ℝ) * Real.exp (s ^ 2 * n / 2) :=
     hsum_le.trans (by simpa [mul_comm (Real.exp _) (2 ^ n : ℝ)] using hexp)
-  calc (A.card : ℝ)
-    _ ≤ ((2 ^ n : ℝ) * Real.exp (s ^ 2 * n / 2)) / Real.exp (s * t) :=
-        (le_div_iff₀ (Real.exp_pos _)).mpr hmul
-    _ = (2 ^ n : ℝ) * Real.exp (s ^ 2 * n / 2 - s * t) := by rw [mul_div_assoc, Real.exp_sub]
-    _ = (2 ^ n : ℝ) * Real.exp (-2 * δ ^ 2 * n) := by
-      congr 2
-      dsimp only [s, t]
-      ring
+  exact ((le_div_iff₀ (Real.exp_pos _)).mpr hmul).trans_eq (by real_log [s, t])
 
 private theorem card_filter_trueCount_le (n : ℕ) {δ : ℝ} (hδ : 0 ≤ δ) :
     ((Finset.univ.filter fun y : Fin n → Bool =>
@@ -1748,20 +1742,11 @@ private theorem deviationSolovayTest_fiber_sum_le {k : ℕ} (hk : 0 < k)
           Finset.sum_congr rfl fun w hw => by rw [(Finset.mem_filter.mp hw).2]
       _ = (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by rw [Finset.sum_const, nsmul_eq_mul]
   rw [hsum_fn]
-  have hr_pow : r ^ n = Real.exp (-2 * δ ^ 2 * n) := by
-    dsimp only [r]
-    rw [← Real.exp_natCast_mul]
-    congr 1
-    ring
   calc (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n
     _ ≤ (Gn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by gcongr
     _ ≤ (2 * (2 ^ n : ℝ) * Real.exp (-2 * δ ^ 2 * n)) * (2 : ℝ)⁻¹ ^ n :=
         mul_le_mul_of_nonneg_right (card_filter_trueCount_le n hδ.le) (by positivity)
-    _ = 2 * Real.exp (-2 * δ ^ 2 * n) := by
-        rw [inv_pow]
-        have hpow : (2 ^ n : ℝ) ≠ 0 := by positivity
-        field_simp
-    _ = 2 * r ^ n := by rw [hr_pow]
+    _ = 2 * r ^ n := by real_log [r]
 
 private theorem deviationSolovayTest_tsum_lt_top {k : ℕ} (hk : 0 < k) :
     (∑' w : {w : List Bool // devTestMem k w}, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length) < ⊤ := by

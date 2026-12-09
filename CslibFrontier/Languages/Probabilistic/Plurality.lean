@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Plurality amplification for probabilistic computations
@@ -104,15 +105,6 @@ private theorem countTrue_le_mean_sub (count : ℕ) (program : ProbComp Bool) {�
     (by intro i bit _; cases bit <;> norm_num) hε
   simpa [Set.preimage_ofPred_eq, Nat.cast_sum, Fintype.sum_bool] using h
 
-private theorem exp_neg_le_two_rpow_neg {x : ℝ} (hx : 0 ≤ x) :
-    Real.exp (-x) ≤ (2 : ℝ) ^ (-x) := by
-  rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2), Real.exp_le_exp]
-  have hlog : Real.log 2 ≤ 1 := by
-    rw [Real.log_le_iff_le_exp (by norm_num)]
-    linarith [Real.add_one_le_exp 1]
-  calc -x = 1 * (-x) := (one_mul _).symm
-    _ ≤ Real.log 2 * (-x) := mul_le_mul_of_nonpos_right hlog (neg_nonpos.mpr hx)
-
 /-- **Plurality concentration for `k` independent trials.** If a closed probabilistic program
 `program : ProbComp α` outputs `a` with probability at least `1 / 2 + γ` (for `0 ≤ γ`), then the
 plurality of `k` independent runs differs from `a` with probability at most
@@ -162,9 +154,9 @@ theorem one_sub_two_rpow_le_eval_plurality_replicate_toReal {α : Type} [Decidab
     (hp : 1 / 2 + γ ≤ (ProbComp.eval program a).toReal) :
     1 - (2 : ℝ) ^ (-(2 * γ ^ 2 * k)) ≤
       (ProbComp.eval (plurality default <$> OracleComp.replicate k program) a).toReal := by
+  have : 0 ≤ (k : ℝ) * γ ^ 2 := by positivity
   have hexp : Real.exp (-2 * k * γ ^ 2) ≤ (2 : ℝ) ^ (-(2 * γ ^ 2 * k)) := by
-    rw [show -2 * (k : ℝ) * γ ^ 2 = -(2 * γ ^ 2 * k) by ring]
-    exact exp_neg_le_two_rpow_neg (by positivity)
+    real_log [show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]]
   linarith [one_sub_exp_le_eval_plurality_replicate_toReal default a k program hγ hp]
 
 end Cslib.ProbComp

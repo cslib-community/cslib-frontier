@@ -23,15 +23,13 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Resolution over Linear Equations (`Res(lin_R)` & `Res(⊕)`), Tseitin Upper Bounds, and
@@ -1093,12 +1091,8 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
   obtain ⟨L', hL', hbot', hdep', hsz'⟩ := hsim N _ (refutableInBitSize_resXor_grid3Tseitin N)
   have h1 := hn_lb N hN_lb L' hL' hbot' hdep'
   have hrpow : (N : ℝ) ^ (1 / (2 * 4 ^ (d + K₀) : ℝ)) = ((512 * s : ℕ) : ℝ) := by
-    have hm_cast : (m : ℝ) = (2 * 4 ^ (d + K₀) : ℝ) := by push_cast [m]; rfl
-    have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm_pos.ne'
-    rw [← hm_cast]
-    simp only [N, Nat.cast_pow]
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _),
-      mul_one_div_cancel hm_ne, Real.rpow_one]
+    have hs_pos : (0 : ℝ) < s := by exact_mod_cast (by omega : 0 < s)
+    real_log [N, m]
   rw [hrpow, Nat.floor_natCast, Nat.mul_div_cancel_left _ (by decide : 0 < 512)] at h1
   exact absurd (h1.trans hsz') (not_le_of_gt hs_lt)
 
@@ -1137,13 +1131,9 @@ theorem not_exists_polynomiallyBounded_resolution_simulates_resXor :
     simpa only [C₀, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
       Tseitin.exp_div_le_of_refutableInSize hn hm hG hdeg he hres
   have h2_le_exp : (2 : ℝ) ^ k ≤ Real.exp ((n : ℝ) / C₀) := by
-    have hdiv : (n : ℝ) / C₀ = (k + 1 : ℕ) := by
-      dsimp only [n, C₀]; push_cast; ring
-    rw [hdiv]
-    have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-    calc (2 : ℝ) ^ k ≤ (2 : ℝ) ^ (k + 1) := pow_le_pow_right₀ (by norm_num) (Nat.le_succ k)
-      _ ≤ (Real.exp 1) ^ (k + 1) := pow_le_pow_left₀ (by norm_num) h2e (k + 1)
-      _ = Real.exp ((k + 1 : ℕ) : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
+    rw [show (n : ℝ) / C₀ = (k + 1 : ℕ) by dsimp only [n, C₀]; push_cast; ring]
+    clear * - k
+    real_log [show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]]
   have hltR : (f ((n * (7 * 2 ^ 120 + 2) + 2) * ((n + 2) * 120 + 5)) : ℝ) < (2 : ℝ) ^ k := by
     exact_mod_cast hk
   exact absurd (hltR.trans_le (h2_le_exp.trans hlb)) (lt_irrefl _)

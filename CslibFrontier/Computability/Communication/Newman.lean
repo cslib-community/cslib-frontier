@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Exponential
 import Mathlib.Data.Nat.Log
 
@@ -172,17 +173,6 @@ theorem PrivateCoin.ecomplexity_le_add [Finite X] [Finite Y] {ε δ : ℝ} (hδ 
     refine (PrivateCoin.ecomplexity_le_depth hP).trans ?_
     exact_mod_cast (by omega : P.depth ≤ c + k)
 
-/-- For `1 ≤ n`, `4 ^ n < exp (2 * n)`. -/
-private theorem four_pow_lt_exp_two_mul {n : ℕ} (hn : 0 < n) :
-    (4 : ℝ) ^ n < Real.exp (2 * n) := by
-  have h4 : (4 : ℝ) < Real.exp 2 := by
-    have := Real.add_one_lt_exp (one_ne_zero (α := ℝ))
-    have h2 : Real.exp 2 = Real.exp 1 * Real.exp 1 := by
-      rw [← Real.exp_add]; norm_num
-    nlinarith
-  rw [mul_comm, Real.exp_natCast_mul]
-  exact pow_lt_pow_left₀ h4 (by norm_num) hn.ne'
-
 /-- **Newman's theorem** for inputs of at most `n` bits: for `δ > 0`, private coins cost at most
 `⌈log₂ ⌈n / δ²⌉⌉` more bits than public coins, for an extra error `δ`. -/
 theorem PrivateCoin.ecomplexity_le_add_clog [Finite X] [Finite Y] {n : ℕ}
@@ -209,11 +199,8 @@ theorem PrivateCoin.ecomplexity_le_add_clog [Finite X] [Finite Y] {n : ℕ}
       · rw [pow_zero, one_mul, Real.exp_lt_one_iff]
         have hTpos : 0 < T := by positivity
         nlinarith [mul_pos hδ2 hTpos]
-      · calc (4 : ℝ) ^ n * Real.exp (-2 * δ ^ 2 * T)
-            ≤ 4 ^ n * Real.exp (-2 * n) :=
-              mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by linarith)) (by positivity)
-          _ < 1 := by
-            simpa only [show (-2 * n : ℝ) = -(2 * n) by ring, Real.exp_neg, ← div_eq_mul_inv,
-              div_lt_one (Real.exp_pos _)] using four_pow_lt_exp_two_mul hn
+      · have hnR : (0 : ℝ) < n := by exact_mod_cast hn
+        have h2e : (2 : ℝ) < Real.exp 1 := by linarith [Real.add_one_lt_exp (one_ne_zero (α := ℝ))]
+        real_log [h2e]
 
 end Cslib.Communication

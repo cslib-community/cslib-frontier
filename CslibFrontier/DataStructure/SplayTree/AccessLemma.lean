@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Sleator–Tarjan's Access Lemma, Static Optimality, and Update Bounds
@@ -225,15 +225,9 @@ private theorem rotations_amortized_le {res : SplayResult α} {a c b : ℝ}
 `2 + log₂ a + log₂ b ≤ 2 log₂ s` ([SleatorTarjan1985b], Section 2, proof of Lemma 1, p. 658). -/
 private theorem two_add_logb_two_add_le {a b s : ℝ} (ha : 0 < a) (hb : 0 < b) (hab : a + b ≤ s) :
     2 + Real.logb 2 a + Real.logb 2 b ≤ 2 * Real.logb 2 s := by
-  have h1 : 0 ≤ (s - (a + b)) * (s + a + b) := mul_nonneg (by linarith) (by linarith)
-  have h2 : 0 ≤ (a - b) ^ 2 := sq_nonneg (a - b)
-  have hlog : Real.logb 2 (4 * (a * b)) ≤ Real.logb 2 (s ^ 2) :=
-    Real.logb_le_logb_of_le (by norm_num) (mul_pos (by norm_num) (mul_pos ha hb)) (by nlinarith)
-  have h4 : Real.logb 2 4 = 2 := by
-    rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_two_pow]; norm_num
-  rw [Real.logb_mul (by norm_num) (mul_ne_zero ha.ne' hb.ne'),
-    Real.logb_mul ha.ne' hb.ne', h4, Real.logb_pow] at hlog
-  norm_num at hlog; linarith
+  have h4ab : 4 * (a * b) ≤ s ^ 2 := by nlinarith [sq_nonneg (a - b)]
+  simp only [Real.logb]
+  real_log [h4ab]
 
 private theorem splayUp_zig_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
     {u₀ p₁ t₀ t₁ : BinaryTree α} (hu₀_le : subtreeWeight w u₀ ≤ subtreeWeight w t₀)

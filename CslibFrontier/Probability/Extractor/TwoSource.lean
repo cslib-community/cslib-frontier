@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Two-source extractors and the Chor–Goldreich theorem
@@ -171,10 +172,7 @@ theorem sum_mul_abs_bias_dotProduct_le {p q : PMF (ι → Bool)} (hp : k₁ ≤ 
       gcongr
       · exact sum_sq_le_of_le_minEntropy hq
       · exact sum_sq_le_of_le_minEntropy hp
-    _ = (2 ^ ((Fintype.card ι - k₁ - k₂) / 2)) ^ 2 := by
-      rw [← Real.rpow_natCast (2 : ℝ) (Fintype.card ι), ← Real.rpow_natCast _ 2,
-        ← Real.rpow_mul zero_le_two, ← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
-      exact congrArg _ (by push_cast; ring)
+    _ = (2 ^ ((Fintype.card ι - k₁ - k₂) / 2)) ^ 2 := by real_log
 
 /-- **The Chor–Goldreich theorem, strong form.** The inner product modulo two of bit strings
 indexed by `ι`, with `n = |ι|`, is a two-source extractor strong in the second source: for

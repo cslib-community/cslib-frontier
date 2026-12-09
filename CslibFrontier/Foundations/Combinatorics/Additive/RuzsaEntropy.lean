@@ -16,16 +16,13 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.Additive.Energy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Additive Energy, Combinatorial and Entropic Ruzsa Distance, and the Gowers `U²` Bridge
@@ -442,12 +439,8 @@ theorem combRuzsaDist_eq_sub [AddGroup G] [DecidableEq G] {A B : Finset G}
   have hApos : (0 : ℝ) < #A := by exact_mod_cast hA.card_pos
   have hBpos : (0 : ℝ) < #B := by exact_mod_cast hB.card_pos
   have hABpos : (0 : ℝ) < #(A - B) := by exact_mod_cast (hA.sub hB).card_pos
-  have hsqrt_ne : Real.sqrt ((#A : ℝ) * (#B : ℝ)) ≠ 0 :=
-    (Real.sqrt_pos.mpr (mul_pos hApos hBpos)).ne'
-  rw [combRuzsaDist, Real.logb_div hABpos.ne' hsqrt_ne, Real.sqrt_eq_rpow,
-    Real.logb_rpow_eq_mul_logb_of_pos (mul_pos hApos hBpos),
-    Real.logb_mul hApos.ne' hBpos.ne']
-  ring
+  simp only [combRuzsaDist, Real.logb]
+  real_log
 
 /-- Symmetry of combinatorial Ruzsa distance: `d(A, B) = d(B, A)`. -/
 theorem combRuzsaDist_comm [AddGroup G] [DecidableEq G] (A B : Finset G) :
@@ -462,12 +455,8 @@ theorem combRuzsaDist_nonneg [AddGroup G] [DecidableEq G] {A B : Finset G}
   have hBpos : (0 : ℝ) < #B := by exact_mod_cast hB.card_pos
   have hleA : (#A : ℝ) ≤ #(A - B) := by exact_mod_cast Finset.card_le_card_sub_right hB
   have hleB : (#B : ℝ) ≤ #(A - B) := by exact_mod_cast Finset.card_le_card_sub_left hA
-  have hlogA : Real.logb 2 (#A : ℝ) ≤ Real.logb 2 (#(A - B) : ℝ) :=
-    Real.logb_le_logb_of_le (by norm_num) hApos hleA
-  have hlogB : Real.logb 2 (#B : ℝ) ≤ Real.logb 2 (#(A - B) : ℝ) :=
-    Real.logb_le_logb_of_le (by norm_num) hBpos hleB
-  rw [combRuzsaDist_eq_sub hA hB]
-  linarith
+  simp only [combRuzsaDist, Real.logb]
+  real_log [hleA, hleB]
 
 /-- Translation invariance of combinatorial Ruzsa distance under left translates in any additive
 group: `d(c + A, d + B) = d(A, B)`. -/
@@ -506,12 +495,9 @@ theorem combRuzsaDist_triangle [AddGroup G] [DecidableEq G] {A B C : Finset G}
   have hBCpos : (0 : ℝ) < #(B - C) := by exact_mod_cast (hB.sub hC).card_pos
   have hnat : (#B : ℝ) * (#(A - C) : ℝ) ≤ (#(A - B) : ℝ) * (#(B - C) : ℝ) := by
     exact_mod_cast card_mul_card_sub_le A B C
-  have hlog : Real.logb 2 ((#B : ℝ) * (#(A - C) : ℝ)) ≤
-      Real.logb 2 ((#(A - B) : ℝ) * (#(B - C) : ℝ)) :=
-    Real.logb_le_logb_of_le (by norm_num) (mul_pos hBpos hACpos) hnat
-  rw [Real.logb_mul hBpos.ne' hACpos.ne', Real.logb_mul hABpos.ne' hBCpos.ne'] at hlog
   rw [combRuzsaDist_eq_sub hA hC, combRuzsaDist_eq_sub hA hB, combRuzsaDist_eq_sub hB hC]
-  linarith
+  simp only [Real.logb]
+  real_log [hnat]
 
 /-- Any finite subgroup `H` has zero self-Ruzsa distance: `d(H, H) = 0`. -/
 theorem combRuzsaDist_subgroup [AddGroup G] [DecidableEq G] (H : AddSubgroup G)
@@ -564,12 +550,11 @@ theorem abs_logb_card_sub_le_two_mul_combRuzsaDist [AddGroup G] [DecidableEq G]
     |Real.logb 2 (#A : ℝ) - Real.logb 2 (#B : ℝ)| ≤ 2 * combRuzsaDist A B := by
   have hApos : (0 : ℝ) < #A := by exact_mod_cast hA.card_pos
   have hBpos : (0 : ℝ) < #B := by exact_mod_cast hB.card_pos
-  have hlogA : Real.logb 2 (#A : ℝ) ≤ Real.logb 2 (#(A - B) : ℝ) :=
-    Real.logb_le_logb_of_le (by norm_num) hApos (by exact_mod_cast Finset.card_le_card_sub_right hB)
-  have hlogB : Real.logb 2 (#B : ℝ) ≤ Real.logb 2 (#(A - B) : ℝ) :=
-    Real.logb_le_logb_of_le (by norm_num) hBpos (by exact_mod_cast Finset.card_le_card_sub_left hA)
+  have hleA : (#A : ℝ) ≤ #(A - B) := by exact_mod_cast Finset.card_le_card_sub_right hB
+  have hleB : (#B : ℝ) ≤ #(A - B) := by exact_mod_cast Finset.card_le_card_sub_left hA
   rw [combRuzsaDist_eq_sub hA hB, abs_le]
-  constructor <;> linarith
+  simp only [Real.logb]
+  constructor <;> real_log [hleA, hleB]
 
 /-- Self-Ruzsa distance vanishes for a nonempty subset `A` iff `|A - A| = |A|`. -/
 theorem combRuzsaDist_self_eq_zero_iff [AddGroup G] [DecidableEq G]
@@ -1048,25 +1033,8 @@ theorem logb_addEnergy_le_entropicRuzsaDist_uniformOfFinset [AddCommGroup G] [De
     (convSub (uniformOfFinset A hA) (uniformOfFinset B hB))
   rw [collisionProbability_convSub_uniformOfFinset hA hB] at hcol
   rw [entropicRuzsaDist, entropy_uniformOfFinset A hA, entropy_uniformOfFinset B hB]
-  have hsqrt_pos : 0 < Real.sqrt ((#A : ℝ) * (#B : ℝ)) := Real.sqrt_pos.mpr (mul_pos hApos hBpos)
-  have h1 : -Real.logb 2 ((E[A, B] : ℝ) / ((#A : ℝ) ^ 2 * (#B : ℝ) ^ 2)) =
-      2 * Real.logb 2 (#A : ℝ) + 2 * Real.logb 2 (#B : ℝ) - Real.logb 2 (E[A, B] : ℝ) := by
-    rw [Real.logb_div hEpos.ne' (by positivity),
-      Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_pow]
-    push_cast
-    ring
-  have h2 :
-      Real.logb 2 (((#A : ℝ) * (#B : ℝ) * Real.sqrt ((#A : ℝ) * (#B : ℝ))) / (E[A, B] : ℝ)) =
-        (3 / 2 : ℝ) * (Real.logb 2 (#A : ℝ) + Real.logb 2 (#B : ℝ)) -
-          Real.logb 2 (E[A, B] : ℝ) := by
-    rw [Real.logb_div (by positivity) hEpos.ne',
-      Real.logb_mul (by positivity) hsqrt_pos.ne',
-      Real.logb_mul hApos.ne' hBpos.ne',
-      Real.sqrt_eq_rpow,
-      Real.logb_rpow_eq_mul_logb_of_pos (mul_pos hApos hBpos),
-      Real.logb_mul hApos.ne' hBpos.ne']
-    ring
-  linarith
+  simp only [Real.logb] at hcol ⊢
+  real_log [hcol]
 
 /-- **Gowers `U²` lower bound on entropic self-Ruzsa distance**:
 `log₂((|A| / |G|)³ / ‖1_A‖_{U²}⁴) ≤ d[U_A; U_A]`, which together with

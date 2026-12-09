@@ -11,9 +11,8 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost
 public import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Absorbing the complete cubic logarithmic box coefficient
@@ -64,11 +63,8 @@ private theorem coefficient_le_log_cube {n : ℕ} {κ : ℝ} (hn : 1 ≤ n) (hκ
   have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
   have hpow : (n : ℝ) ≤ (2 : ℝ) ^ (Nat.log 2 n + 1) := by
     exact_mod_cast (Nat.lt_pow_succ_log_self (by decide : 1 < (2 : ℕ)) n).le
-  have hl : Real.log (n : ℝ) ≤ L * Real.log 2 := by
-    simpa only [Real.log_pow, Nat.cast_add, Nat.cast_one, L] using Real.log_le_log hn0 hpow
-  have hlog : Real.log (n : ℝ) ≤ L ^ 3 :=
-    (hl.trans ((mul_le_mul_of_nonneg_left Real.log_two_lt_one.le (by positivity)).trans_eq
-      (mul_one L))).trans hLcube
+  have hlog : Real.log (n : ℝ) ≤ L ^ 3 := by
+    real_log [L, hpow, Real.log_two_lt_one, hLcube]
   have hleft : ((21 * level n + 1 : ℕ) : ℝ) ≤ 21 * L := by
     cast_linarith only [level_le_log n]
   have hright : ((level n + 1 : ℕ) : ℝ) ≤ L := by

@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Peer-Prediction Feedback Elicitation
@@ -117,20 +115,15 @@ private theorem sum_mul_log_lt_of_ne {S : Type*} [Fintype S] {p q : S → ℝ}
     (hp_pos : ∀ s, 0 < p s) (hq_pos : ∀ s, 0 < q s) (hpq : p ≠ q) :
     ∑ s, q s * Real.log (p s) < ∑ s, q s * Real.log (q s) := by
   obtain ⟨s₀, hs₀⟩ := Function.ne_iff.mp hpq
-  have hle (s : S) : q s * (Real.log (p s) - Real.log (q s)) ≤ p s - q s :=
-    calc q s * (Real.log (p s) - Real.log (q s))
-        = q s * Real.log (p s / q s) := by rw [Real.log_div (hp_pos s).ne' (hq_pos s).ne']
-      _ ≤ q s * (p s / q s - 1) :=
-          mul_le_mul_of_nonneg_left
-            (Real.log_le_sub_one_of_pos (div_pos (hp_pos s) (hq_pos s))) (hq_pos s).le
-      _ = p s - q s := by rw [mul_sub, mul_div_cancel₀ _ (hq_pos s).ne', mul_one]
-  have hlt : q s₀ * (Real.log (p s₀) - Real.log (q s₀)) < p s₀ - q s₀ :=
-    calc q s₀ * (Real.log (p s₀) - Real.log (q s₀))
-        = q s₀ * Real.log (p s₀ / q s₀) := by rw [Real.log_div (hp_pos s₀).ne' (hq_pos s₀).ne']
-      _ < q s₀ * (p s₀ / q s₀ - 1) :=
-          mul_lt_mul_of_pos_left (Real.log_lt_sub_one_of_pos (div_pos (hp_pos s₀) (hq_pos s₀))
-            fun h => hs₀ ((div_eq_one_iff_eq (hq_pos s₀).ne').mp h)) (hq_pos s₀)
-      _ = p s₀ - q s₀ := by rw [mul_sub, mul_div_cancel₀ _ (hq_pos s₀).ne', mul_one]
+  have hle (s : S) : q s * (Real.log (p s) - Real.log (q s)) ≤ p s - q s := by
+    have := hp_pos s
+    have := hq_pos s
+    real_log [Real.log_le_sub_one_of_pos (div_pos (hp_pos s) (hq_pos s))]
+  have hlt : q s₀ * (Real.log (p s₀) - Real.log (q s₀)) < p s₀ - q s₀ := by
+    have := hp_pos s₀
+    have := hq_pos s₀
+    have hne : p s₀ / q s₀ ≠ 1 := fun h => hs₀ ((div_eq_one_iff_eq (hq_pos s₀).ne').mp h)
+    real_log [Real.log_lt_sub_one_of_pos (div_pos (hp_pos s₀) (hq_pos s₀)) hne]
   have hsum := Finset.sum_lt_sum (fun s _ => hle s) ⟨s₀, mem_univ s₀, hlt⟩
   simp only [mul_sub, sum_sub_distrib, hp.sum_eq_one, hq.sum_eq_one, sub_self] at hsum
   linarith

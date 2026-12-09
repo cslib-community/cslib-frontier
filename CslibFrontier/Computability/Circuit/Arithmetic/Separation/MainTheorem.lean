@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contracting.Low
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Rate
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Cube
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -67,11 +68,8 @@ private theorem exists_le_quasipoly {c : ℝ} (hc : 0 < c) : ∃ m₀ : ℕ, ∀
     filter_upwards [Real.eventually_logb_le_mul_rpow one_lt_two (by norm_num : (0 : ℝ) < 2 / 3)
         (by positivity : 0 < c * 1600 ^ 2), eventually_ge_atTop 2] with x hlx h2
     have hx0 : 0 < x := by linarith
-    rw [div_le_div_iff₀ (by norm_num) (Real.logb_pos one_lt_two (by linarith))]
-    calc x ^ (4 / 3 : ℝ) * Real.logb 2 x ≤ x ^ (4 / 3 : ℝ) * (c * 1600 ^ 2 * x ^ (2 / 3 : ℝ)) :=
-          mul_le_mul_of_nonneg_left hlx (by positivity)
-      _ = c * x ^ (4 / 3 + 2 / 3 : ℝ) * 1600 ^ 2 := by rw [Real.rpow_add hx0]; ring
-      _ = c * x ^ 2 * 1600 ^ 2 := by norm_num
+    have hlogx : 0 < Real.logb 2 x := Real.logb_pos one_lt_two (by linarith)
+    real_log [hlx]
   exact eventually_atTop.1 (((Real.tendsto_logb_atTop one_lt_two).comp
     tendsto_natCast_atTop_atTop).eventually hev)
 

@@ -9,16 +9,11 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Order.IntermediateValue
 
 /-!
@@ -89,13 +84,6 @@ open Finset
 
 section CharacteristicRoot
 
-private theorem exp_one_le_four : Real.exp 1 ≤ 4 := by
-  have h := pow_le_pow_left₀ (by norm_num) (Real.add_one_le_exp (-1 / 2 : ℝ)) 2
-  have hmul := mul_le_mul_of_nonneg_right h (Real.exp_nonneg 1)
-  rw [← Real.exp_natCast_mul, ← Real.exp_add] at hmul
-  norm_num at hmul
-  linarith
-
 private theorem add_two_pow_lt_add_one_pow_succ {d : ℕ} (hd : 1 ≤ d) :
     ((d : ℝ) + 2) ^ d < ((d : ℝ) + 1) ^ (d + 1) := by
   rcases eq_or_lt_of_le hd with rfl | hd2
@@ -105,15 +93,12 @@ private theorem add_two_pow_lt_add_one_pow_succ {d : ℕ} (hd : 1 ≤ d) :
   set u : ℝ := (d : ℝ) + 1
   have hu4 : 4 ≤ u := by cast_linarith only [hd3]
   have hu_pos : 0 < u := by linarith
-  have hpow : (1 + 1 / u) ^ d ≤ Real.exp (d * (1 / u)) :=
-    Real.one_add_pow_le_exp (by positivity) d
-  have hexp_lt : (1 + 1 / u) ^ d < u :=
-    (hpow.trans_lt (Real.exp_lt_exp.2 (by rw [mul_one_div, div_lt_one hu_pos]; linarith))).trans_le
-      (exp_one_le_four.trans hu4)
-  have hdiv : (d : ℝ) + 2 = u * (1 + 1 / u) := by
-    rw [mul_add, mul_one, mul_one_div_cancel hu_pos.ne']; linarith
-  rw [hdiv, mul_pow, pow_succ]
-  exact mul_lt_mul_of_pos_left hexp_lt (pow_pos hu_pos d)
+  have h1 : ((d : ℝ) + 2) / u ≤ Real.exp (1 / u) := by
+    rw [show ((d : ℝ) + 2) / u = 1 / u + 1 by field_simp; linarith]
+    exact Real.add_one_le_exp (1 / u)
+  have hdu : (d : ℝ) / u < 1 := (div_lt_one hu_pos).2 (by linarith)
+  have hhalf : (1 / 2 : ℝ) ≤ Real.exp (-1 / 2) := by linarith [Real.add_one_le_exp (-1 / 2 : ℝ)]
+  real_log [h1, hhalf, hu4]
 
 private theorem pow_succ_mul_one_add_pow_lt {d : ℕ} {a b : ℝ} (ha : 0 < a) (hab : a < b) :
     a ^ (d + 1) * (1 + b) ^ d < b ^ (d + 1) * (1 + a) ^ d := by

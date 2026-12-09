@@ -14,6 +14,7 @@ public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.Finset.Sigma
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -27,10 +28,6 @@ import Mathlib.Data.Nat.Cast.Order.Field
 import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Order.Interval.Finset.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Eisenstein-Norm Collision Bound and Reed–Solomon Orthogonality Criterion
@@ -104,11 +101,7 @@ theorem harmonic_le_one_add_log (K : ℕ) (hK : 1 ≤ K) :
       have hm1_pos : (0 : ℝ) < ((m + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos m)
       have hlog :
           (1 : ℝ) / ((m + 1 : ℕ) : ℝ) ≤ Real.log ((m + 1 : ℕ) : ℝ) - Real.log (m : ℝ) := by
-        have hstep := Real.log_le_sub_one_of_pos (div_pos hm_pos hm1_pos)
-        rw [Real.log_div hm_pos.ne' hm1_pos.ne'] at hstep
-        have hsub : (m : ℝ) / ((m + 1 : ℕ) : ℝ) - 1 = -((1 : ℝ) / ((m + 1 : ℕ) : ℝ)) := by
-          push_cast; field_simp [hm1_pos.ne']; ring
-        linarith
+        real_log [Real.log_le_sub_one_of_pos (div_pos hm_pos hm1_pos)]
       linarith
 
 /-- Finite 4-tuple parameter space `(g, x, z, m)` indexing off-diagonal collisions of the

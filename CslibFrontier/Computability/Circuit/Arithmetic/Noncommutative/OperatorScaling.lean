@@ -15,17 +15,12 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # GGOW2016 Operator Scaling: Gurvits' Criterion, Algorithm G Progress, and Capacity Steps
@@ -360,10 +355,7 @@ private theorem capacity_scale_ge {m n : ℕ} (hn : 1 ≤ n)
   have hc2_pos : 0 < C.det ^ 2 := sq_pos_of_ne_zero hC
   let α : ℝ := (C.det ^ 2) ^ (-(1 / (n : ℝ)))
   have hα_pos : 0 < α := Real.rpow_pos_of_pos hc2_pos _
-  have hα_pow : α ^ n = (C.det ^ 2)⁻¹ := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hc2_pos.le]
-    have : -(1 / (n : ℝ)) * (n : ℝ) = -1 := by field_simp [hn_pos.ne']
-    rw [this, Real.rpow_neg_one]
+  have hα_pow : α ^ n = (C.det ^ 2)⁻¹ := by real_log [α]
   let Y : Matrix (Fin n) (Fin n) ℝ := α • (C * X * Cᵀ)
   have hCinj : Function.Injective C.vecMul := by
     intro u v huv
@@ -1363,6 +1355,7 @@ theorem exists_exactIter_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
         simpa only [exactIter, hmod, hmod', ↓reduceIte] using not_isRankDecreasing_leftNorm ih.1
       · have hmod' : (j + 1) % 2 = 0 := by omega
         simpa only [exactIter, hmod, hmod', ↓reduceIte] using not_isRankDecreasing_rightNorm ih.1
+  have hcap_pos : 0 < capacity (rightNorm A) := (Real.exp_pos _).trans ht
   by_contra hall
   push Not at hall
   have hgrow : ∀ j ≤ t, Real.exp ((j : ℝ) * γ / 6) * capacity (rightNorm A) ≤
@@ -1396,10 +1389,7 @@ theorem exists_exactIter_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
           exact (mul_le_mul_of_nonneg_right hexp_le (capacity_nonneg _)).trans
             (exp_mul_capacity_le_rightNorm hn hnormj hRpos)
       calc Real.exp (((j + 1 : ℕ) : ℝ) * γ / 6) * capacity (rightNorm A)
-          = Real.exp (γ / 6) * (Real.exp ((j : ℝ) * γ / 6) * capacity (rightNorm A)) := by
-            rw [Nat.cast_add, Nat.cast_one, ← mul_assoc, ← Real.exp_add]
-            congr 2
-            ring
+          = Real.exp (γ / 6) * (Real.exp ((j : ℝ) * γ / 6) * capacity (rightNorm A)) := by real_log
         _ ≤ Real.exp (γ / 6) * capacity (exactIter A j) :=
             mul_le_mul_of_nonneg_left (ih (by omega)) (Real.exp_pos _).le
         _ ≤ capacity (exactIter A (j + 1)) := hstep
@@ -1412,11 +1402,7 @@ theorem exists_exactIter_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
       exact capacity_le_one_of_cpOp_one hnormt
   have hprod_le : Real.exp ((t : ℝ) * γ / 6) * capacity (rightNorm A) ≤ 1 :=
     (hgrow t le_rfl).trans hcap_le1
-  have h1_lt : 1 < Real.exp ((t : ℝ) * γ / 6) * capacity (rightNorm A) := by
-    have := mul_lt_mul_of_pos_left ht (Real.exp_pos ((t : ℝ) * γ / 6))
-    rw [← Real.exp_add] at this
-    have hz : (t : ℝ) * γ / 6 + -(t : ℝ) * γ / 6 = 0 := by ring
-    rwa [hz, Real.exp_zero] at this
+  have h1_lt : 1 < Real.exp ((t : ℝ) * γ / 6) * capacity (rightNorm A) := by real_log [ht]
   linarith only [hprod_le, h1_lt]
 
 end Cslib.Circuits.Arithmetic.Noncommutative.OperatorScaling

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Korten's top-down adversary
@@ -206,13 +205,9 @@ theorem not_solves_bilateral_split {d : ℕ} (P : KWRoundProtocol ι M (d + 1))
   · intro hsol
     have hlt (Z : Finset (ι → Bool)) (hZne : Z.Nonempty) (hZdef : uniformDeficit Z ≤ k) :
         (Fintype.card (ι → Bool) : ℝ) < 2 * Z.card := by
-      have h1 : (2 : ℝ) ^ ((Fintype.card ι : ℝ) - 1) < Z.card :=
-        (Real.rpow_lt_rpow_of_exponent_lt one_lt_two (by linarith)).trans_le
-          ((uniformDeficit_le_iff hZne).mp hZdef)
-      have h2 : (2 : ℝ) ^ ((Fintype.card ι : ℝ) - 1) = (Fintype.card (ι → Bool) : ℝ) / 2 := by
-        rw [Real.rpow_sub two_pos, Real.rpow_natCast, Real.rpow_one,
-          Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-      linarith
+      have hZpos : (0 : ℝ) < Z.card := by exact_mod_cast hZne.card_pos
+      rw [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+      real_log [(uniformDeficit_le_iff hZne).mp hZdef]
     have hsum : Fintype.card (ι → Bool) < X.card + Y.card := by
       have hx := hlt X hXne hXdef
       have hy := hlt Y hYne hYdef

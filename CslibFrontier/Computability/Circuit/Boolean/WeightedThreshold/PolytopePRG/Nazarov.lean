@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.Integral
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -21,12 +22,6 @@ import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Elementary Proof of Nazarov's Gaussian Anticoncentration Inequality
@@ -218,9 +213,7 @@ private theorem measureReal_gaussianReal_upward_Ioc_le {S : Set ℝ} (_hSm : Mea
     have hpdf_anti {s t : ℝ} (hs : 0 ≤ s) (hst : s ≤ t) :
         gaussianPDFReal 0 1 t ≤ gaussianPDFReal 0 1 s := by
       simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
-      refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) (by positivity)
-      rw [neg_div, neg_div, neg_le_neg_iff]
-      exact div_le_div_of_nonneg_right (by nlinarith) two_pos.le
+      real_log [Real.pi_pos]
     by_cases hleR : x₁ ≤ R
     · have hint_bd := integral_gaussianPDFReal_le_mul hx₁_le fun x hx => hpdf_anti hneg hx.1
       have h1 : gaussianPDFReal 0 1 x₁ ≤ (R + 1) * (gaussianReal 0 1).real (S ∩ Set.Ioi a) :=
@@ -513,17 +506,10 @@ theorem measureReal_stdGaussian_max_inner_sub_mem_Ioc_le {n m : ℕ} (hm : 0 < m
     exact measureReal_le_one
   have hm_pdf : (m : ℝ) * gaussianPDFReal 0 1 Rcut ≤ 1 := by
     have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
-    have hlog_nn : 0 ≤ Real.log m := Real.log_nonneg hm1
     have hRsq : Rcut ^ 2 = 2 * Real.log m := Real.sq_sqrt (by positivity)
     rw [gaussianPDFReal_def]
     simp only [sub_zero, NNReal.coe_one, mul_one, hRsq]
-    rw [show -(2 * Real.log m) / 2 = -Real.log m by ring,
-      Real.exp_neg, Real.exp_log (by positivity : (0 : ℝ) < m)]
-    have h1 : (m : ℝ) * ((√(2 * π))⁻¹ * ((m : ℝ)⁻¹)) = (√(2 * π))⁻¹ := by
-      have hm_ne : (m : ℝ) ≠ 0 := by positivity
-      field_simp [hm_ne]
-    rw [h1]
-    exact inv_le_one_of_one_le₀ (by rw [Real.one_le_sqrt]; linarith [Real.pi_gt_three])
+    real_log [Real.pi_gt_three]
   calc μ.real {x : E | 0 < M x ∧ M x ≤ δ}
       = ∑ j : Fin m, μ.real (R j ∩ {x : E | 0 < M x ∧ M x ≤ δ}) := hsum_band
     _ ≤ ∑ j : Fin m, δ * (gaussianPDFReal 0 1 Rcut +

@@ -18,8 +18,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.ZModRank
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Tactic.Linarith
 
 /-!
 # All-Prime Constructivity, Subexponential Usefulness, and `ZMod p` Rank Property
@@ -256,26 +256,13 @@ theorem two_mul_two_pow_le_size_of_mem_rankPropertyZMod [Fact p.Prime] {m d r S 
 
 /-- Convert natural-number polynomial bounds on `m` into the real `rpow` bounds used for
 subexponential usefulness. -/
-private theorem subexp_real_bounds {p k m j : ℕ} (hm_pow : 2 ^ (k + 1) * m ≤ j ^ (k + 1))
-    (hsq_nat : (5 * p * (m + 1)) ^ 2 < 2 ^ j) :
+private theorem subexp_real_bounds {p k m j : ℕ} (hp : 0 < p) (hm : 0 < m) (hj : 0 < j)
+    (hm_pow : 2 ^ (k + 1) * m ≤ j ^ (k + 1)) (hsq_nat : (5 * p * (m + 1)) ^ 2 < 2 ^ j) :
     (m : ℝ) ^ (1 / ((k + 1 : ℕ) : ℝ)) ≤ (j : ℝ) / 2 ∧
       (5 * p * (m + 1) : ℝ) < (2 : ℝ) ^ ((j : ℝ) / 2) := by
-  refine ⟨?_, ?_⟩
-  · have hpow_r : (m : ℝ) ≤ ((j : ℝ) / 2) ^ (k + 1 : ℕ) := by
-      rw [div_pow, le_div_iff₀ (by positivity), mul_comm]
-      exact_mod_cast hm_pow
-    have hk1_pos : (0 : ℝ) < ((k + 1 : ℕ) : ℝ) := by positivity
-    calc (m : ℝ) ^ (1 / ((k + 1 : ℕ) : ℝ))
-        ≤ (((j : ℝ) / 2) ^ (k + 1 : ℕ)) ^ (1 / ((k + 1 : ℕ) : ℝ)) :=
-          Real.rpow_le_rpow (Nat.cast_nonneg m) hpow_r (by positivity)
-      _ = (j : ℝ) / 2 := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity),
-            mul_one_div_cancel hk1_pos.ne', Real.rpow_one]
-  · have hsq_r : ((5 * p * (m + 1) : ℝ)) ^ (2 : ℕ) < ((2 : ℝ) ^ ((j : ℝ) / 2)) ^ (2 : ℕ) := by
-      rw [← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul (by norm_num), Nat.cast_ofNat,
-        div_mul_cancel₀ _ (by norm_num : (2 : ℝ) ≠ 0), Real.rpow_natCast]
-      exact_mod_cast hsq_nat
-    exact lt_of_pow_lt_pow_left₀ 2 (by positivity) hsq_r
+  have hm_r : (2 : ℝ) ^ (k + 1) * m ≤ (j : ℝ) ^ (k + 1) := by exact_mod_cast hm_pow
+  have hsq_r : (5 * p * (m + 1) : ℝ) ^ 2 < (2 : ℝ) ^ j := by exact_mod_cast hsq_nat
+  exact ⟨by real_log [hm_r], by real_log [hsq_r]⟩
 
 /-- Parameter choice via `Nat.findGreatest` for subexponential `2 ^ (m ^ γ)` usefulness against
 depth-`d` `AC⁰[p]` circuits. -/
@@ -332,7 +319,7 @@ private theorem exists_subexp_param [Fact p.Prime] (d : ℕ) :
       calc 5 * p * (m + 1) ≤ 5 * p * (401 * ((p - 1) * (j + 1)) ^ k) := by gcongr
         _ = 2005 * p * ((p - 1) * (j + 1)) ^ k := by ring
     exact (Nat.pow_le_pow_left h1 2).trans_lt (hL₀ j ((le_max_left L₀ _).trans hLj))
-  exact ⟨j, hj1, hjm, subexp_real_bounds hm_pow hsq_nat⟩
+  exact ⟨j, hj1, hjm, subexp_real_bounds (by omega) (by omega) hj1 hm_pow hsq_nat⟩
 
 /-- **Subexponential usefulness of `rankPropertyZMod` against `AC⁰[p]` indicator circuits**
 (for every prime `p` and depth `d`): there exists `γ > 0` such that eventually no `ZMod p`-valued
@@ -354,18 +341,13 @@ theorem subexpUseful_ZMod_AC0Mod_rankPropertyZMod [Fact p.Prime] (d : ℕ) :
     let ⟨C, hc, hd, hs⟩ := hC c; ⟨C, hc, hd.trans (Nat.le_succ d), hs⟩
   have htrade_r : (2 : ℝ) * (2 : ℝ) ^ j ≤ (5 * p * (m + 1) : ℝ) * (S : ℝ) := by
     exact_mod_cast two_mul_two_pow_le_size_of_mem_rankPropertyZMod hj1 hjm hF hC'
-  have hS' : (S : ℝ) ≤ (2 : ℝ) ^ ((j : ℝ) / 2) :=
-    hS.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) hm_gamma_le)
-  have hprod_lt : (5 * p * (m + 1) : ℝ) * (S : ℝ) < (2 : ℝ) ^ j := by
-    calc (5 * p * (m + 1) : ℝ) * (S : ℝ)
-        ≤ (5 * p * (m + 1) : ℝ) * (2 : ℝ) ^ ((j : ℝ) / 2) :=
-          mul_le_mul_of_nonneg_left hS' (by positivity)
-      _ < (2 : ℝ) ^ ((j : ℝ) / 2) * (2 : ℝ) ^ ((j : ℝ) / 2) :=
-          mul_lt_mul_of_pos_right hfac_lt (by positivity)
-      _ = (2 : ℝ) ^ (j : ℝ) := by rw [← Real.rpow_add (by norm_num), add_halves]
-      _ = (2 : ℝ) ^ j := Real.rpow_natCast 2 j
-  have h2j_pos : (0 : ℝ) < (2 : ℝ) ^ j := by positivity
-  linarith
+  have hp : 0 < p := (Fact.out : p.Prime).pos
+  rcases Nat.eq_zero_or_pos S with rfl | hSpos
+  · simp only [Nat.cast_zero, mul_zero] at htrade_r
+    linarith [show (0 : ℝ) < 2 * (2 : ℝ) ^ j by positivity]
+  · have hprod_lt : (5 * p * (m + 1) : ℝ) * (S : ℝ) < (2 : ℝ) ^ j := by
+      real_log [hS, hm_gamma_le, hfac_lt]
+    linarith [show (0 : ℝ) < (2 : ℝ) ^ j by positivity]
 
 /-- **Subexponential usefulness of `rankPropertyMod p` against `AC⁰[p]` for every prime `p`**:
 derived directly from `subexpUseful_ZMod_AC0Mod_rankPropertyZMod` at depth `d + 1` using indicator
@@ -385,17 +367,13 @@ theorem subexpUseful_AC0Mod_rankPropertyMod [Fact p.Prime] (d : ℕ) :
   filter_upwards [hEv, htend.eventually (eventually_ge_atTop (2 : ℝ)), eventually_ge_atTop 1]
     with ℓ hZMod hℓγ hℓ1 G hGd hGs F hf hGc
   have hS_le : ((G.size + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ γ₀) := by
-    have hpow_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ γ) :=
-      Real.one_le_rpow (by norm_num) (by positivity)
-    have hexp_le : (ℓ : ℝ) ^ γ + 1 ≤ (ℓ : ℝ) ^ γ₀ := by
-      have hsq : (ℓ : ℝ) ^ γ * (ℓ : ℝ) ^ γ = (ℓ : ℝ) ^ γ₀ := by
-        rw [← Real.rpow_add (by exact_mod_cast hℓ1)]; congr 1; dsimp only [γ]; ring
-      nlinarith
-    calc ((G.size + 1 : ℕ) : ℝ) = (G.size : ℝ) + 1 := by push_cast; rfl
-      _ ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ γ) + (2 : ℝ) ^ ((ℓ : ℝ) ^ γ) := add_le_add hGs hpow_ge1
-      _ = (2 : ℝ) ^ ((ℓ : ℝ) ^ γ + 1) := by
-          rw [Real.rpow_add (by norm_num), Real.rpow_one]; ring
-      _ ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ γ₀) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le
+    have hpow_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ γ) := by real_log
+    have hsq : (ℓ : ℝ) ^ γ * (ℓ : ℝ) ^ γ = (ℓ : ℝ) ^ γ₀ := by real_log [γ]
+    have h2 : 2 * (2 : ℝ) ^ ((ℓ : ℝ) ^ γ) ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ γ₀) := by
+      have : (ℓ : ℝ) ^ γ + 1 ≤ (ℓ : ℝ) ^ γ₀ := by nlinarith
+      real_log [this]
+    push_cast
+    linarith
   have hF_zmod : (fun x => bitVal (ZMod p) (F x)) ∈ rankPropertyZMod p ℓ := by
     rw [rankPropertyMod_apply, mem_rankTestMod] at hf
     rwa [rankPropertyZMod_apply, mem_rankTestZMod]

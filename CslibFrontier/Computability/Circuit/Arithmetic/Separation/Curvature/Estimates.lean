@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateCount
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Estimates for the crossing inequality
@@ -41,13 +42,8 @@ theorem eventually_log_le_mul_sqrt {A : ℝ} (hA : 0 ≤ A) {η : ℝ} (hη : 0 
       (Real.eventually_mul_log_add_le_rpow η⁻¹ (Real.log (A + 1) / η) one_half_pos),
     eventually_ge_atTop 1] with n hdom hn
   have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  rw [← Real.sqrt_eq_rpow] at hdom
-  have hmul := mul_le_mul_of_nonneg_left hdom hη.le
-  rw [mul_add, ← mul_assoc, mul_inv_cancel₀ hη.ne', one_mul, mul_div_cancel₀ _ hη.ne'] at hmul
-  calc Real.log (A * n + 1) ≤ Real.log ((A + 1) * n) :=
-        Real.log_le_log (by positivity) (by nlinarith)
-    _ = Real.log (A + 1) + Real.log n := Real.log_mul (by positivity) (by positivity)
-    _ ≤ _ := by linarith
+  rw [Real.sqrt_eq_rpow]
+  real_log [hdom, show A * n + 1 ≤ (A + 1) * n by nlinarith]
 
 private theorem floor_sq_mul_le {p : ℝ} (n : ℕ) : ((⌊p ^ 2 * n⌋₊ : ℕ) : ℝ) ≤ p ^ 2 * n :=
     Nat.floor_le (by positivity)
