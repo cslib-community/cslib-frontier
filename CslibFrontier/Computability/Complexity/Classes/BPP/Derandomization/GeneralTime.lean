@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Derandomizing `BPTIME(t)` with generators running in time exponential in the seed
@@ -281,12 +282,12 @@ theorem BPTIME_subset_DTIME_of_exponentialTimePRG_of_growth {G : List Bool → L
     enc).trans (Set.iUnion_subset fun D => ?_)
   refine Set.subset_iUnion_of_subset (2 * D) (DTIME_mono_of_le_mul_add (C := 4 ^ D) fun n => ?_)
   have hS2 := hC.le_two_pow (ℓ n)
-  have h2 : 2 ≤ 2 ^ (ℓ n + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 2
-  have h4 : 2 ^ (ℓ n + 2) = 2 * 2 ^ (ℓ n + 1) := by ring
-  calc (2 ^ ℓ n * (S (ℓ n) + 1)) ^ D ≤ (2 ^ ℓ n * 2 ^ (ℓ n + 2)) ^ D :=
-        Nat.pow_le_pow_left (Nat.mul_le_mul_left _ (by omega)) D
-    _ = 4 ^ D * 2 ^ (2 * D * ℓ n) := by ring
-    _ ≤ _ := Nat.le_add_right _ _
+  have hS3 : S (ℓ n) + 1 ≤ 2 ^ (ℓ n + 2) := by
+    have : 2 ≤ 2 ^ (ℓ n + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 2
+    rw [pow_succ]
+    omega
+  exact (by nat_bound : (2 ^ ℓ n * (S (ℓ n) + 1)) ^ D ≤ 4 ^ D * 2 ^ (2 * D * ℓ n)).trans
+    (Nat.le_add_right _ _)
 
 /-! ### Arora and Barak's Corollary 16.6 -/
 
@@ -327,11 +328,9 @@ private theorem eventually_mul_log_succ_pow_le (Q e : ℕ) :
   filter_upwards [eventually_ge_atTop (2 ^ (Q * 2 ^ e + 1))] with n hn
   have hl : Q * 2 ^ e + 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le Nat.one_lt_two hn
   set l := Nat.log 2 n
-  calc Q * (l + 1) ^ e ≤ Q * (2 * l) ^ e :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) e)
-    _ = Q * 2 ^ e * l ^ e := by ring
-    _ ≤ l * l ^ e := Nat.mul_le_mul_right _ (by omega)
-    _ = l ^ (e + 1) := by ring
+  have hl0 : Q * 2 ^ e ≤ l := by omega
+  have hl1 : l + 1 ≤ 2 * l := by omega
+  nat_bound
 
 /-- **Arora and Barak, Corollary 16.6 (2)** [Arora and Barak, Corollary 16.6][AroraBarak07] (draft
 of 2007-01-08, printed page 285, PDF page 301): *if there exists a `2 ^ (ℓ ^ ε)`-pseudorandom
@@ -363,13 +362,10 @@ theorem BPP_subset_quasiPoly_of_exponentialTimePRG {G : List Bool → List Bool}
     have h3c : 3 * c ≤ 2 ^ (3 * c * L) :=
       Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right _
         (Nat.succ_pos _)))
-    calc c * (n ^ a + n + 1) ≤ c * (3 * (n + 1) ^ (a + 1)) :=
-          Nat.mul_le_mul_left _ (pow_add_add_one_le n a)
-      _ = 3 * c * (n + 1) ^ (a + 1) := by ring
-      _ ≤ 2 ^ (3 * c * L) * 2 ^ (L * (a + 1)) :=
-          Nat.mul_le_mul h3c (pow_mul 2 L _ ▸ Nat.pow_le_pow_left hn1 _)
-      _ = 2 ^ (b * L) := by rw [← pow_add]; congr 1; simp only [b]; ring
-      _ ≤ S ((b * L) ^ e + M) := hM _
+    have hpoly := pow_add_add_one_le n a
+    refine (?_ : c * (n ^ a + n + 1) ≤ 2 ^ (b * L)).trans (hM _)
+    dsimp only [b]
+    nat_bound
   refine Set.mem_iUnion.2 ⟨e + 1, ?_⟩
   -- the time bound is eventually below `2 ^ (D M) 2 ^ (log₂ n) ^ (e + 1)`
   have hev : ∀ᶠ n in atTop, 2 ^ (D * ((b * (Nat.log 2 n + 1)) ^ e + M)) * (n + 1) ^ D ≤
@@ -378,15 +374,11 @@ theorem BPP_subset_quasiPoly_of_exponentialTimePRG {G : List Bool → List Bool}
     set L := Nat.log 2 n + 1
     have hn1 : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self Nat.one_lt_two n
     have hL : L ≤ L ^ e := Nat.le_self_pow (by omega) L
-    calc 2 ^ (D * ((b * L) ^ e + M)) * (n + 1) ^ D
-        ≤ 2 ^ (D * ((b * L) ^ e + M)) * 2 ^ (L * D) :=
-          Nat.mul_le_mul_left _ (by rw [pow_mul]; exact Nat.pow_le_pow_left hn1 D)
-      _ = 2 ^ (D * M) * 2 ^ (D * b ^ e * L ^ e + D * L) := by
-          rw [← pow_add, ← pow_add, mul_pow]; ring_nf
-      _ ≤ 2 ^ (D * M) * 2 ^ ((D * b ^ e + D) * L ^ e) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by nlinarith))
-      _ ≤ 2 ^ (D * M) * 2 ^ Nat.log 2 n ^ (e + 1) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos hn)
+    have hexp : D * ((b * L) ^ e + M) + L * D ≤ D * M + Nat.log 2 n ^ (e + 1) := by
+      have : D * ((b * L) ^ e + M) + L * D = D * M + D * b ^ e * L ^ e + D * L := by
+        rw [mul_pow]; ring
+      nlinarith
+    nat_bound
   exact ((DTIME_mono_of_eventually_le hev).trans
     (DTIME_mono_of_le_mul_add (C := 2 ^ (D * M)) fun n => Nat.le_add_right _ _)) hD
 
@@ -416,13 +408,10 @@ theorem BPP_subset_DTIME_two_pow_rpow_of_exponentialTimePRG {G : List Bool → L
   obtain ⟨D, hD⟩ := hc (fun n => r n + K) (by fun_prop) fun n => by
     -- `c (n ^ a + n + 1) ≤ k ^ (d (a + 1) + 1) ≤ S k` for the seed length `k`
     have h1 : n + 1 ≤ (r n + K) ^ d := (hroot n).trans (Nat.pow_le_pow_left (by omega) d)
-    calc c * (n ^ a + n + 1) ≤ c * (3 * (n + 1) ^ (a + 1)) :=
-          Nat.mul_le_mul_left _ (pow_add_add_one_le n a)
-      _ = 3 * c * (n + 1) ^ (a + 1) := by ring
-      _ ≤ (r n + K) * ((r n + K) ^ d) ^ (a + 1) :=
-          Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left h1 _)
-      _ = (r n + K) ^ (d * (a + 1) + 1) := by rw [← pow_mul, pow_succ, mul_comm]
-      _ ≤ S (r n + K) := hK₀ (r n + K) (by omega)
+    have hpoly := pow_add_add_one_le n a
+    have h3c : 3 * c ≤ r n + K := by omega
+    exact (by nat_bound : c * (n ^ a + n + 1) ≤ (r n + K) ^ (d * (a + 1) + 1)).trans
+      (hK₀ (r n + K) (by omega))
   exact hsub enc 1 D K (DTIME_mono (fun n => by rw [one_mul]) hD)
 
 end Cslib.Complexity

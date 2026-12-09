@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Communication.UniversalRelation
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -276,12 +277,7 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
         (175 * formulaSize ((f ⋄ parity k) ∘ ρ.fill) - 126) ^ 16 :=
     Nat.pow_le_pow_left (Nat.sub_le_sub_right (Nat.mul_le_mul_left 175 hproj) 126) 16
   refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hm 25)
-  calc (175 * formulaSize f - 126) ^ 16 * k ^ 25 * m ^ 25
-      = (175 * formulaSize f - 126) ^ 16 * (m * k) ^ 25 := by ring
-    _ ≤ (175 * formulaSize ((f ⋄ parity k) ∘ ρ.fill) - 126) ^ 16 * (m * k) ^ 25 :=
-        Nat.mul_le_mul_right _ hsub_le
-    _ ≤ (400 * formulaSize (f ⋄ parity k)) ^ 16 * (m * r) ^ 25 := hshrink
-    _ = (400 * formulaSize (f ⋄ parity k)) ^ 16 * r ^ 25 * m ^ 25 := by ring
+  nat_bound
 
 /-- **Pure-`ℕ` Paterson–Zwick depth composition (`Γ = 25 / 16`)**: for any surjective
 (non-constant) `f : BooleanFunction m` and any `r, s` with `r ≤ 2 ^ s` and `2 * m ≤ 2 ^ r`,
@@ -300,15 +296,10 @@ theorem pz_depth_le_blockCompose_parity_two_pow
   have hclean : (formulaSize f) ^ 16 * (2 ^ s) ^ 25 ≤
       2 ^ 49 * (formulaSize (f ⋄ parity (2 ^ s))) ^ 16 * r ^ 25 := by
     refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < (49 : ℕ) ^ 16)
-    calc 49 ^ 16 * (formulaSize f ^ 16 * (2 ^ s) ^ 25)
-        = (49 * formulaSize f) ^ 16 * (2 ^ s) ^ 25 := by ring
-      _ ≤ (175 * formulaSize f - 126) ^ 16 * (2 ^ s) ^ 25 :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left h49 16)
-      _ ≤ (400 * formulaSize (f ⋄ parity (2 ^ s))) ^ 16 * r ^ 25 := hpz
-      _ = 400 ^ 16 * (formulaSize (f ⋄ parity (2 ^ s)) ^ 16 * r ^ 25) := by ring
-      _ ≤ (2 ^ 49 * 49 ^ 16) * (formulaSize (f ⋄ parity (2 ^ s)) ^ 16 * r ^ 25) :=
-          Nat.mul_le_mul_right _ h400
-      _ = 49 ^ 16 * (2 ^ 49 * formulaSize (f ⋄ parity (2 ^ s)) ^ 16 * r ^ 25) := by ring
+    have h1 : 49 ^ 16 * (formulaSize f ^ 16 * (2 ^ s) ^ 25) ≤
+        (400 * formulaSize (f ⋄ parity (2 ^ s))) ^ 16 * r ^ 25 := by
+      nat_bound [Nat.pow_le_pow_left h49 16]
+    exact h1.trans (by nat_bound)
   have hLlog : 2 ^ Nat.log 2 (formulaSize f) ≤ formulaSize f :=
     Nat.pow_log_le_self 2 (by omega)
   have hD : formulaSize (f ⋄ parity (2 ^ s)) ≤ 2 ^ formulaDepth (f ⋄ parity (2 ^ s)) :=
@@ -317,18 +308,10 @@ theorem pz_depth_le_blockCompose_parity_two_pow
   have hpow :
       2 ^ (16 * Nat.log 2 (formulaSize f) + 25 * s) ≤
         2 ^ (16 * formulaDepth (f ⋄ parity (2 ^ s)) + 25 * Nat.clog 2 r + 49) := by
-    calc 2 ^ (16 * Nat.log 2 (formulaSize f) + 25 * s)
-        = (2 ^ Nat.log 2 (formulaSize f)) ^ 16 * (2 ^ s) ^ 25 := by
-            rw [pow_add, mul_comm 16, pow_mul, mul_comm 25, pow_mul]
-      _ ≤ (formulaSize f) ^ 16 * (2 ^ s) ^ 25 :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hLlog 16)
-      _ ≤ 2 ^ 49 * (formulaSize (f ⋄ parity (2 ^ s))) ^ 16 * r ^ 25 := hclean
-      _ ≤ 2 ^ 49 * (2 ^ formulaDepth (f ⋄ parity (2 ^ s))) ^ 16 * (2 ^ Nat.clog 2 r) ^ 25 := by
-          gcongr
-      _ = 2 ^ (16 * formulaDepth (f ⋄ parity (2 ^ s)) + 25 * Nat.clog 2 r + 49) := by
-          rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add]
-          congr 1
-          ring
+    have h1 : 2 ^ (16 * Nat.log 2 (formulaSize f) + 25 * s) ≤
+        2 ^ 49 * (formulaSize (f ⋄ parity (2 ^ s))) ^ 16 * r ^ 25 := by
+      nat_bound [Nat.pow_le_pow_left hLlog 16]
+    exact h1.trans (by nat_bound [Nat.pow_le_pow_left hD 16, Nat.pow_le_pow_left hr_pow 25])
   have hexp := (Nat.pow_le_pow_iff_right one_lt_two).1 hpow
   have hclog_le : Nat.clog 2 (formulaSize f) ≤ Nat.log 2 (formulaSize f) + 1 :=
     Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self one_lt_two (formulaSize f)).le
@@ -672,10 +655,8 @@ private theorem thirtysix_mul_le_two_pow {m : ℕ} (hm : 9 ≤ m) : 36 * m ≤ 2
   induction d with
   | zero => decide
   | succ d ih =>
-    calc 36 * (d + 1 + 9) = 36 * (d + 9) + 36 := by ring
-      _ ≤ 2 * (36 * (d + 9)) := by omega
-      _ ≤ 2 * 2 ^ (d + 9) := Nat.mul_le_mul_left 2 ih
-      _ = 2 ^ (d + 1 + 9) := by ring
+    have : 36 * (d + 1 + 9) ≤ 2 * (36 * (d + 9)) := by omega
+    nat_bound
 
 /-- **Shannon-hard Håstad depth composition (`WeakKRW` slope `1` and `1 - δ / 2`)**: for every
 `δ > 0`, there exist `C > 0` and `M₀` such that for every `m ≥ M₀`, there exists a Shannon-hard

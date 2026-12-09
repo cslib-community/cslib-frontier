@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.ExtendedFrege
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -950,40 +951,20 @@ private theorem tseitin_line_bound (n m k : ℕ) :
       n * (2 ^ k * (400000000 * (k + 1) * (2 * m + 1)) + 150000000 * (2 * m + 1))) + 1 +
     36000000 * (2 * m + 1) + 1 ≤
       2000000000 * (n + 1) * (2 ^ k * (k + 1) + 1) * (m + 1) := by
-  have hrest0 : 35000000 + 36000000 * (2 * m + 1) + 1 + 36000000 * (2 * m + 1) + 1 ≤
-      900000000 * 1 * (m + 1) := by omega
   set Kk := 2 ^ k * (k + 1) + 1
+  have hKk : 2 ^ k * (k + 1) ≤ Kk := Nat.le_succ _
   have h2m : 2 * m + 1 ≤ 2 * (m + 1) := by omega
   have hlv : 2 ^ k * (400000000 * (k + 1) * (2 * m + 1)) + 150000000 * (2 * m + 1) ≤
-      1100000000 * Kk * (m + 1) := by
-    have ha : 2 ^ k * (400000000 * (k + 1) * (2 * m + 1)) ≤ 800000000 * Kk * (m + 1) := by
-      calc 2 ^ k * (400000000 * (k + 1) * (2 * m + 1))
-          ≤ 2 ^ k * (400000000 * (k + 1) * (2 * (m + 1))) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ h2m)
-        _ = 800000000 * (2 ^ k * (k + 1)) * (m + 1) := by ring
-        _ ≤ 800000000 * Kk * (m + 1) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_succ _))
-    have hb : 150000000 * (2 * m + 1) ≤ 300000000 * Kk * (m + 1) := by
-      calc 150000000 * (2 * m + 1)
-          ≤ 150000000 * (2 * (m + 1)) := Nat.mul_le_mul_left _ h2m
-        _ = 300000000 * 1 * (m + 1) := by ring
-        _ ≤ 300000000 * Kk * (m + 1) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.succ_pos _))
-    calc _ ≤ 800000000 * Kk * (m + 1) + 300000000 * Kk * (m + 1) := Nat.add_le_add ha hb
-      _ = 1100000000 * Kk * (m + 1) := by ring
+      1100000000 * Kk * (m + 1) := by nat_bound
   have hnlv : n * (2 ^ k * (400000000 * (k + 1) * (2 * m + 1)) + 150000000 * (2 * m + 1)) ≤
       1100000000 * (n + 1) * Kk * (m + 1) := by
-    calc _ ≤ n * (1100000000 * Kk * (m + 1)) := Nat.mul_le_mul_left n hlv
-      _ = 1100000000 * n * Kk * (m + 1) := by ring
-      _ ≤ 1100000000 * (n + 1) * Kk * (m + 1) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_succ n)))
+    refine (Nat.mul_le_mul_left n hlv).trans ?_
+    clear hlv hKk h2m
+    nat_bound
   have hrest : 35000000 + 36000000 * (2 * m + 1) + 1 + 36000000 * (2 * m + 1) + 1 ≤
       900000000 * (n + 1) * Kk * (m + 1) := by
-    have hpos : 1 ≤ (n + 1) * Kk := Nat.mul_pos (Nat.succ_pos n) (Nat.succ_pos _)
-    calc _ ≤ 900000000 * 1 * (m + 1) := hrest0
-      _ ≤ 900000000 * ((n + 1) * Kk) * (m + 1) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hpos)
-      _ = 900000000 * (n + 1) * Kk * (m + 1) := by ring
+    clear hlv hnlv hKk
+    nat_bound
   calc 35000000 + (36000000 * (2 * m + 1) +
           n * (2 ^ k * (400000000 * (k + 1) * (2 * m + 1)) + 150000000 * (2 * m + 1))) + 1 +
           36000000 * (2 * m + 1) + 1
@@ -1096,16 +1077,9 @@ theorem exists_expander_tseitin_frege_poly_and_resolution_exp :
   have hn1 : n + 1 ≤ 2 * n := by omega
   have hm1 : m + 1 ≤ 121 * n := by omega
   have hLl' : L.length ≤ C * 2 * (2 ^ 120 * 121 + 1) * 121 * n ^ 2 := by
-    calc L.length ≤ C * (n + 1) * (2 ^ 120 * (120 + 1) + 1) * (m + 1) := hLl
-      _ ≤ C * (2 * n) * (2 ^ 120 * 121 + 1) * (121 * n) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C hn1)) hm1
-      _ = C * 2 * (2 ^ 120 * 121 + 1) * 121 * n ^ 2 := by ring
+    exact hLl.trans (by nat_bound)
   have hLs' : Frege.proofSize L ≤ C * 2 * (2 ^ 120 * 121 + 1) * 121 ^ 4 * n ^ 5 := by
-    calc Frege.proofSize L ≤ C * (n + 1) * (2 ^ 120 * (120 + 1) + 1) * (m + 1) ^ 4 := hLs
-      _ ≤ C * (2 * n) * (2 ^ 120 * 121 + 1) * (121 * n) ^ 4 :=
-          Nat.mul_le_mul (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C hn1))
-            (Nat.pow_le_pow_left hm1 4)
-      _ = C * 2 * (2 ^ 120 * 121 + 1) * 121 ^ 4 * n ^ 5 := by ring
+    exact hLs.trans (by nat_bound)
   exact ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, ⟨L, hL, hbot, hLl', hLs'⟩,
     ⟨L, hL.toEF ⊥, hbot, hLs'⟩, fun _ hs =>
       Tseitin.exp_div_le_of_refutableInSize hn hm hG hdeg he hs⟩

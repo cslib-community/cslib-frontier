@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.MCSP.Basic
 public import Cslib.Computability.Circuit.Boolean.Lupanov
 public import Cslib.Computability.Circuit.Boolean.Shannon
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Nat.Cast.Order.Field
 import Mathlib.Tactic.Linarith
 
@@ -95,23 +96,13 @@ private theorem mul_bound_le {n : ℕ} (hn : 64 ≤ n) :
   -- The powers of two involved, with `P = 2 ^ (2 l + 2) > n ^ 2`.
   have hA : 2 ^ k = 2 * 2 ^ (2 * l + 2) := by
     rw [show k = 1 + (2 * l + 2) by omega, pow_add, pow_one]
-  have hP : n * n < 2 ^ (2 * l + 2) := by
-    calc n * n < 2 ^ (l + 1) * 2 ^ (l + 1) := Nat.mul_lt_mul'' hhigh hhigh
-      _ = 2 ^ (2 * l + 2) := by rw [← pow_add]; congr 1; omega
+  have hP : n * n < 2 ^ (2 * l + 2) := by nat_bound
   have hAB : 2 * (2 ^ (2 * l + 2) * 2 ^ d) = 2 ^ n := by
     rw [← mul_assoc, ← hA, ← pow_add, hkd]
   have hAC : 2 * (2 ^ (l + 1) * (2 ^ (2 * l + 2) * 2 ^ s)) = 2 ^ n := by
     rw [← pow_add, ← pow_add, ← pow_succ']; congr 1; omega
-  have hCP : 4 * (2 ^ s * 2 ^ (2 * l + 2)) ≤ 2 ^ n := by
-    calc 4 * (2 ^ s * 2 ^ (2 * l + 2)) = 2 ^ (s + (2 * l + 4)) := by
-          rw [show 2 * l + 4 = 2 * l + 2 + 2 by omega, pow_add, pow_add]; ring
-      _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos (by omega)
-  have hPP : 8 * (2 ^ (2 * l + 2) * 2 ^ (2 * l + 2)) ≤ 2 ^ n := by
-    calc 8 * (2 ^ (2 * l + 2) * 2 ^ (2 * l + 2)) = 2 ^ (4 * l + 7) := by
-          rw [← pow_add, show (8 : ℕ) = 2 ^ 3 by norm_num, ← pow_add]
-          congr 1
-          omega
-      _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos (by omega)
+  have hCP : 4 * (2 ^ s * 2 ^ (2 * l + 2)) ≤ 2 ^ n := by nat_bound
+  have hPP : 8 * (2 ^ (2 * l + 2) * 2 ^ (2 * l + 2)) ≤ 2 ^ n := by nat_bound
   have hn2 : n ≤ 2 ^ n := Nat.lt_two_pow_self.le
   have hq : 2 ^ k / s * s ≤ 2 * 2 ^ (2 * l + 2) := hA ▸ Nat.div_mul_le_self _ _
   have hbound : n * Lupanov.bound k d s =
@@ -134,21 +125,12 @@ private theorem mul_bound_le {n : ℕ} (hn : 64 ≤ n) :
   have hb : n * n * B ≤ P * B := Nat.mul_le_mul_right B hP.le
   have hb' : n * B ≤ P * B := (Nat.mul_le_mul_right B hnn).trans hb
   have hc : n * (q * (C * (2 * s + 4))) ≤ 3 * (H * (P * C)) * 2 := by
-    calc n * (q * (C * (2 * s + 4))) ≤ n * (q * (C * (3 * s))) := by gcongr; omega
-      _ = 3 * (n * C * (q * s)) := by ring
-      _ ≤ 3 * (H * C * (2 * P)) :=
-        Nat.mul_le_mul_left 3 (Nat.mul_le_mul (Nat.mul_le_mul_right C hhigh.le) hq)
-      _ = 3 * (H * (P * C)) * 2 := by ring
-  have hd : n * (q * B) ≤ 2 * (2 * (P * B)) := by
-    calc n * (q * B) ≤ 2 * s * (q * B) := Nat.mul_le_mul_right _ hns
-      _ = 2 * (q * s * B) := by ring
-      _ ≤ 2 * (2 * P * B) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right B hq)
-      _ = 2 * (2 * (P * B)) := by ring
+    have : 2 * s + 4 ≤ 3 * s := by omega
+    nat_bound
+  have hd : n * (q * B) ≤ 2 * (2 * (P * B)) := by nat_bound
   have he : n * (C * (2 * s + 4)) ≤ 3 * (C * P) := by
-    calc n * (C * (2 * s + 4)) ≤ n * (C * (3 * n)) := by gcongr; omega
-      _ = 3 * (n * n * C) := by ring
-      _ ≤ 3 * (P * C) := by gcongr
-      _ = 3 * (C * P) := by ring
+    have : 2 * s + 4 ≤ 3 * n := by omega
+    nat_bound
   omega
 
 /-! ### The explicit window -/

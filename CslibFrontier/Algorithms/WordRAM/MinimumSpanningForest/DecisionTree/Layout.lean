@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Log
@@ -138,15 +139,9 @@ private theorem poly_le_two_pow_of_ge_24 {r : ℕ} (hr : 24 ≤ r) :
   | base => decide
   | succ k hk ih =>
     have hk4 : (k + 1) ^ 4 ≤ 2 * k ^ 4 := by
-      have h1 : 24 * k ^ 3 ≤ k ^ 4 := by
-        calc 24 * k ^ 3 ≤ k * k ^ 3 := Nat.mul_le_mul_right _ hk
-          _ = k ^ 4 := by ring
-      have h2 : 24 * k ^ 2 ≤ k ^ 3 := by
-        calc 24 * k ^ 2 ≤ k * k ^ 2 := Nat.mul_le_mul_right _ hk
-          _ = k ^ 3 := by ring
-      have h3 : 24 * k ≤ k ^ 2 := by
-        calc 24 * k ≤ k * k := Nat.mul_le_mul_right _ hk
-          _ = k ^ 2 := by ring
+      have h1 : 24 * k ^ 3 ≤ k ^ 4 := by nat_bound
+      have h2 : 24 * k ^ 2 ≤ k ^ 3 := by nat_bound
+      have h3 : 24 * k ≤ k ^ 2 := by nat_bound
       have hexp : (k + 1) ^ 4 = k ^ 4 + 4 * k ^ 3 + 6 * k ^ 2 + 4 * k + 1 := by ring
       omega
     have hpow : 2 ^ (k + 1) = 2 * 2 ^ k := by ring

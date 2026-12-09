@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Ring.GeomSum
@@ -549,13 +550,8 @@ private theorem sum_le_of_ge (h : DivideConquerLower T a b n₀ T₀ f) (hb : 1 
     simpa using hge n (by simpa using hn)
   | succ k ih =>
     intro n hn
-    have hlt : n₀ < n := by
-      have : n₀ * 2 ≤ n₀ * b ^ (k + 1) :=
-        Nat.mul_le_mul_left n₀
-          ((by omega : 2 ≤ b).trans (Nat.le_self_pow (Nat.succ_ne_zero k) b))
-      omega
-    have hdiv : n₀ * b ^ k ≤ n / b :=
-      (Nat.le_div_iff_mul_le (by omega)).mpr (by rwa [mul_assoc, ← pow_succ])
+    have hlt : n₀ < n := by nat_bound
+    have hdiv : n₀ * b ^ k ≤ n / b := by nat_bound
     calc a ^ (k + 1) * T₀ + ∑ i ∈ range (k + 1), a ^ i * f (n₀ * b ^ (k + 1 - i))
         = a * (a ^ k * T₀ + ∑ i ∈ range k, a ^ i * f (n₀ * b ^ (k - i))) +
             f (n₀ * b ^ (k + 1)) := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1496,16 +1497,7 @@ private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
         · exact Or.inr (Or.inr fun h => h.elim hA hB)
   have hC_card : C_sites.card ≤ 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) :=
     card_bpt_skeleton_le rfl hP_hi hP_lo (by omega)
-  have hC_P2 : C_sites.card * P ^ 2 ≤ 3 * D * (D - 1) * w ^ 2 * L ^ D := by
-    have hLD : L ^ 2 * L ^ (D - 2) = L ^ D := by
-      rw [← pow_add, show 2 + (D - 2) = D by omega]
-    calc C_sites.card * P ^ 2
-        ≤ 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) * P ^ 2 :=
-            Nat.mul_le_mul_right _ hC_card
-      _ = 3 * D * (D - 1) * w ^ 2 * ((m * P) ^ 2 * L ^ (D - 2)) := by ring
-      _ ≤ 3 * D * (D - 1) * w ^ 2 * (L ^ 2 * L ^ (D - 2)) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hmP_le 2))
-      _ = 3 * D * (D - 1) * w ^ 2 * L ^ D := by rw [hLD]
+  have hC_P2 : C_sites.card * P ^ 2 ≤ 3 * D * (D - 1) * w ^ 2 * L ^ D := by nat_bound
   have hmul : L ^ D * (C.code.logicalDim * P ^ 2) ≤ L ^ D * (3 * D * (D - 1) * w ^ 2 * n) := by
     calc L ^ D * (C.code.logicalDim * P ^ 2)
         = (L ^ D * C.code.logicalDim) * P ^ 2 := by ring

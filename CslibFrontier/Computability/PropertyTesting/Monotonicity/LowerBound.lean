@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.BitString.Weight
 
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
@@ -254,13 +255,8 @@ private theorem chebyshev_violatedEdges_truncatedAntiDictator {n a b : ℕ} (hn 
     card_good_le_violatedEdges_truncatedAntiDictator i ht4
   have hbad_le : a * #bad ≤ b * 2 ^ m := by
     have hpos : 0 < 4 * (t - 1) ^ 2 := Nat.mul_pos (by decide) (pow_pos (by omega) 2)
-    refine Nat.le_of_mul_le_mul_right ?_ hpos
-    calc a * #bad * (4 * (t - 1) ^ 2)
-        = a * (#bad * (4 * (t - 1) ^ 2)) := by ring
-      _ ≤ a * (m * 2 ^ m) := Nat.mul_le_mul_left a hmarkov
-      _ = (a * m) * 2 ^ m := by ring
-      _ ≤ (b * (4 * (t - 1) ^ 2)) * 2 ^ m := Nat.mul_le_mul_right _ (by simpa using hcheb)
-      _ = b * 2 ^ m * (4 * (t - 1) ^ 2) := by ring
+    exact Nat.le_of_mul_le_mul_right
+      (by nat_bound [show a * m ≤ b * (4 * (t - 1) ^ 2) by simpa using hcheb]) hpos
   have hnat : a * #bad + a * #good = a * 2 ^ m := by rw [← mul_add, hpart]
   have hfin : (a - b) * 2 ^ m ≤ a * #good := by
     rcases le_or_gt a b with hab | hab

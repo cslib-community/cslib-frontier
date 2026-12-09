@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSize
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Polynomial bounds along the native contraction recursion
@@ -64,37 +65,33 @@ theorem Shape.length_le_pow (ev : T → List Bool → List ℕ) (h₀s : x₀.sc
         (encProd (encCall encT) encFrame (x, frameAt x vals c)).length ≤ 2 ^ 55 * Y ^ 24) := by
   set Z := 2 ^ 14 * Y ^ 8 with hZ
   have hY1 : 1 ≤ Y := by omega
-  have hY2 : Y ≤ Y ^ 2 := Nat.le_self_pow (by norm_num) _
-  have hY3 : Y ^ 2 ≤ Y ^ 3 := Nat.pow_le_pow_right hY1 (by norm_num)
-  have hY8 : Y ^ 3 ≤ Y ^ 8 := Nat.pow_le_pow_right hY1 (by norm_num)
-  have hm2 : x₀.edges ^ 2 ≤ Y ^ 2 := Nat.pow_le_pow_left (by omega) 2
+  have hxY : x₀.edges ≤ Y := by omega
   -- `Z` dominates the root's numbers, as `Shape.length_le` requires.
   have hPm : x₀.prec + (x₀.edges + 1) * (40 * x₀.edges ^ 2) + 1 ≤ 41 * Y ^ 3 := by
-    have := (Nat.mul_le_mul hm (Nat.mul_le_mul_left 40 hm2)).trans_eq
-      (show Y * (40 * Y ^ 2) = 40 * Y ^ 3 by ring)
+    have : (x₀.edges + 1) * (40 * x₀.edges ^ 2) ≤ 40 * Y ^ 3 := by nat_bound
+    have : Y ≤ Y ^ 3 := Nat.le_self_pow (by decide) _
     omega
   have hZ1 : 256 * (x₀.edges + 1) ^ 5 * (x₀.prec + (x₀.edges + 1) * (40 * x₀.edges ^ 2) + 1) +
       x₀.fl.length ≤ Z := by
-    have := (Nat.mul_le_mul (Nat.mul_le_mul_left 256 (Nat.pow_le_pow_left hm 5)) hPm).trans_eq
-      (show 256 * Y ^ 5 * (41 * Y ^ 3) = 10496 * Y ^ 8 by ring)
+    have : 256 * (x₀.edges + 1) ^ 5 * (x₀.prec + (x₀.edges + 1) * (40 * x₀.edges ^ 2) + 1) ≤
+        10496 * Y ^ 8 := by nat_bound
+    have : x₀.fl.length ≤ 32 * Y ^ 8 := by nat_bound
     omega
   have hZ2 : x₀.net.vertices.length + (x₀.edges + 1) * x₀.edges ^ 2 + (encNat x₀.rows).length ≤
       Z := by
-    have := (Nat.mul_le_mul hm hm2).trans_eq (show Y * Y ^ 2 = Y ^ 3 by ring)
+    have : (x₀.edges + 1) * x₀.edges ^ 2 ≤ Y ^ 3 := by nat_bound
+    have : Y ^ 3 ≤ Y ^ 8 := Nat.pow_le_pow_right hY1 (by decide)
+    have : Y ≤ Y ^ 8 := Nat.le_self_pow (by decide) _
     omega
   have hR₀' (w) (hw : w ∈ x₀.net.vertices) :
       (VertexDesc.enc encT w.2).length ≤ 200 * (Z + 1) ^ 2 := by
     have := hR₀ w hw
-    have : Z ≤ (Z + 1) ^ 2 := (Nat.le_succ Z).trans (Nat.le_self_pow (by norm_num) _)
-    omega
+    nat_bound
   obtain ⟨hc, hv, hf⟩ := h.length_le ev h₀s h₀b h₀d hZ1 hZ2 hfl1 hR₀'
   -- `1000 (Z + 1) ^ 3 ≤ 2 ^ 55 Y ^ 24`.
   have hfin : 1000 * (Z + 1) ^ 3 ≤ 2 ^ 55 * Y ^ 24 := by
-    have h1 : Z + 1 ≤ 2 ^ 15 * Y ^ 8 := by have := Nat.one_le_pow 8 Y hY1; omega
-    refine (Nat.mul_le_mul_left 1000 ((Nat.pow_le_pow_left h1 3).trans_eq
-      (show (2 ^ 15 * Y ^ 8) ^ 3 = 2 ^ 45 * Y ^ 24 by ring))).trans ?_
-    rw [← Nat.mul_assoc]
-    exact Nat.mul_le_mul_right _ (by norm_num)
+    have h1 : Z + 1 ≤ 2 ^ 15 * Y ^ 8 := by nat_bound
+    nat_bound
   exact ⟨hc.trans hfin, hv.trans hfin, fun ha vals c => (hf ha vals c).trans hfin⟩
 
 /-- **Precision at most `m ^ 4`**: from a root `x₀` at depth `0` with `m ≥ D + 81` edges, bound
@@ -107,13 +104,9 @@ theorem Shape.prec_le_pow_four {D : ℕ} (h₀b : x₀.bound = x₀.edges + 1) (
   set m := x₀.edges
   have hdep : x.depth * (40 * m ^ 2) ≤ (m + 1) * (40 * m ^ 2) := Nat.mul_le_mul_right _ (by omega)
   -- `D m ² + 40 m ² (m + 1) ≤ m ^ 4`.
-  have h1 : D * m ^ 2 ≤ m ^ 3 := by
-    calc D * m ^ 2 ≤ m * m ^ 2 := Nat.mul_le_mul_right _ (by omega)
-      _ = m ^ 3 := by ring
-  have h2 : 81 * m ^ 3 ≤ m ^ 4 := by
-    rw [pow_succ m 3, mul_comm (m ^ 3) m]
-    exact Nat.mul_le_mul_right _ (by omega)
-  have h3 : m ^ 2 ≤ m ^ 3 := Nat.pow_le_pow_right (by omega) (by norm_num)
+  have h1 : D * m ^ 2 ≤ m ^ 3 := by nat_bound
+  have h2 : 81 * m ^ 3 ≤ m ^ 4 := by nat_bound
+  have h3 : m ^ 2 ≤ m ^ 3 := by nat_bound
   have e : (m + 1) * (40 * m ^ 2) = 40 * m ^ 3 + 40 * m ^ 2 := by ring
   omega
 

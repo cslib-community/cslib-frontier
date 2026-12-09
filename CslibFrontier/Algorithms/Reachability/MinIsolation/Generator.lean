@@ -11,8 +11,8 @@ public import CslibFrontier.Algorithms.Reachability.MinIsolation.AllPairs
 public import CslibFrontier.Foundations.Data.Code.JustesenFamily
 
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.NatBound
 import Mathlib.NumberTheory.Padics.PadicVal.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # An executable family of min-isolating weights
@@ -67,23 +67,14 @@ theorem exists_generatedWeight_isMinIsolating {w n : ℕ}
   have hd : d ≤ codeLength w n :=
     (Nat.mul_le_mul_right _ (by decide)).trans (codeLength_bounds w n).1
   have hbound : (n + 1) ^ 2 * w ^ 4 < 2 ^ d := by
-    calc
-      (n + 1) ^ 2 * w ^ 4 ≤ (n + 1) ^ 4 * w ^ 4 := by
-        apply Nat.mul_le_mul_right
-        calc
-          (n + 1) ^ 2 ≤ (n + 1) ^ 2 * (n + 1) ^ 2 :=
-            Nat.le_mul_of_pos_right _ (by positivity)
-          _ = (n + 1) ^ 4 := by ring
-      _ = m ^ 4 := by dsimp [m]; ring
-      _ < (2 ^ (Nat.log 2 m + 1)) ^ 4 :=
-        Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self (by decide) _) (by decide)
-      _ = 2 ^ d := by simp only [d, ← pow_mul, Nat.mul_comm]
+    have hm : (w * (n + 1)) ^ 4 < (2 ^ (Nat.log 2 m + 1)) ^ 4 :=
+      Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self (by decide) _) (by decide)
+    exact (by nat_bound : (n + 1) ^ 2 * w ^ 4 ≤ (w * (n + 1)) ^ 4).trans_lt
+      (hm.trans_eq (by simp only [d, ← pow_mul, Nat.mul_comm]))
   have hsize : ((n + 1) ^ 2 * Fintype.card (Fin w) ^ 4) * 2 ^ (codeLength w n - d) <
       2 ^ codeLength w n := by
     rw [Fintype.card_fin]
-    calc (n + 1) ^ 2 * w ^ 4 * 2 ^ (codeLength w n - d)
-      _ < 2 ^ d * 2 ^ (codeLength w n - d) := Nat.mul_lt_mul_of_pos_right hbound (by positivity)
-      _ = 2 ^ codeLength w n := by rw [← pow_add, Nat.add_sub_of_le hd]
+    nat_bound
   obtain ⟨seed, hseed⟩ := exists_minIsolating_seed G hlayer indexedCodeword
     (fun _ _ => log_le_hammingDist_indexedCodeword) hsize
   refine ⟨seed, ?_⟩
@@ -110,15 +101,10 @@ private theorem generatedWeight_lt_pow {w n C : ℕ} (seed : Fin (codeLength w n
     dsimp only [L]
     rw [pow_succ']
     exact Nat.mul_le_mul_left _ (Nat.pow_log_le_add_one _ _)
-  calc
-    generatedWeight seed z < 6 ^ (padicValNat 2 z.1.val + codeLength w n) :=
-      vertexWeight_lt_pow indexedCodeword seed z.1.val z.2
-    _ ≤ 6 ^ ((C + 1) * L) := Nat.pow_le_pow_right (by decide) hexp
-    _ ≤ (2 ^ 3) ^ ((C + 1) * L) := Nat.pow_le_pow_left (by decide) _
-    _ = (2 ^ L) ^ (3 * (C + 1)) := by
-      have hab : 3 * ((C + 1) * L) = L * (3 * (C + 1)) := by ring
-      rw [← pow_mul, ← pow_mul, hab]
-    _ ≤ _ := Nat.pow_le_pow_left hpow (3 * (C + 1))
+  exact (vertexWeight_lt_pow indexedCodeword seed z.1.val z.2).trans_le
+    ((Nat.pow_le_pow_left (by decide : 6 ≤ 2 ^ 3) _).trans
+      ((by nat_bound : (2 ^ 3) ^ (padicValNat 2 z.1.val + codeLength w n) ≤
+        (2 ^ L) ^ (3 * (C + 1))).trans (Nat.pow_le_pow_left hpow _)))
 
 /-- A seed-independent chain bound using the actual code length and the binary width
 of the final layer. -/

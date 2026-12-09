@@ -14,6 +14,7 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 import Cslib.Computability.Circuit.Boolean.Lupanov
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -126,17 +127,11 @@ theorem complexity_directProduct_two_pow_le {p m L H : ℕ}
     refine (complexity_directProduct_two_mul_le (t := 2 ^ d)
       (ih (d * p + m) rfl fun e he => hH e (Nat.lt_succ_of_lt he)) f).trans ?_
     have hHd := hH d (Nat.lt_succ_self d)
-    have hKA : 0 < (2 ^ p + 1) * (2 ^ p + 1) ^ d := by positivity
+    have hA : 0 < (2 ^ p + 1) ^ d := by positivity
+    have hK : 0 < 2 ^ p + 1 := Nat.succ_pos _
     generalize (2 ^ p + 1) ^ d = A at *
     generalize 2 ^ d = T, 2 ^ p + 1 = K at *
-    calc K * (A * (L + d * T * H)) + T * layerOverhead p (d * p + m)
-        ≤ K * (A * (L + d * T * H)) + K * A * (T * H) := by
-          refine Nat.add_le_add_left ?_ _
-          calc T * layerOverhead p (d * p + m) ≤ 1 * (T * H) := by
-                rw [one_mul]; exact Nat.mul_le_mul_left _ hHd
-            _ ≤ K * A * (T * H) := Nat.mul_le_mul_right _ hKA
-      _ = K * A * (L + (d + 1) * T * H) := by ring
-      _ ≤ K * A * (L + (d + 1) * (2 * T) * H) := by gcongr; omega
+    nat_bound
 
 /-! ### Asymptotics -/
 
@@ -245,11 +240,7 @@ theorem mul_complexity_directProduct_le {P X n d p m : ℕ}
       _ = X ^ 3 * ((2 * P + 1) * 2 ^ n) := by ring
   -- The overhead.
   have over : 2 * P * n * (K ^ d * (d * 2 ^ d * H)) ≤ 2 ^ n := by
-    have hd2 : d * 2 ^ d ≤ 2 ^ d * 2 ^ d := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-    calc 2 * P * n * (K ^ d * (d * 2 ^ d * H))
-        ≤ 2 * P * n * ((2 * 2 ^ (p * d)) * (2 ^ d * 2 ^ d * H)) := by gcongr
-      _ = 4 * P * n * H * 2 ^ (p * d + (d + d)) := by rw [pow_add, pow_add]; ring
-      _ ≤ 2 ^ n := hH
+    nat_bound [Nat.lt_two_pow_self (n := d)]
   calc P * n * complexity interpretation (directProduct f k)
       ≤ P * n * (K ^ d * (L + d * 2 ^ d * H)) := Nat.mul_le_mul_left _ (hmono.trans hT)
     _ ≤ (P + 1) * 2 ^ n := by nlinarith only [main, over]

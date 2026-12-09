@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.Probability.MarkovChain.RotationMap
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -412,15 +413,7 @@ theorem exists_componentUniversalTraversalSequence (n d : ℕ) :
       _ ≤ (n * d + 2) ^ (n * d + 3) * d ^ L := Nat.mul_le_mul_right _ hpow_dom
   have h2R_gt : (n * d + 2) ^ (n * d + 3) < 2 ^ R := by
     have hclog : n * d + 2 ≤ 2 ^ c := Nat.le_pow_clog (by decide) (n * d + 2)
-    have hpow : (n * d + 2) ^ (n * d + 3) ≤ 2 ^ (c * (n * d + 3)) := by
-      rw [pow_mul]
-      exact Nat.pow_le_pow_left hclog _
-    have hpos : 0 < 2 ^ (c * (n * d + 3)) := Nat.two_pow_pos _
-    calc (n * d + 2) ^ (n * d + 3)
-        ≤ 2 ^ (c * (n * d + 3)) := hpow
-      _ < 2 ^ (c * (n * d + 3) + 1) := by
-        rw [pow_succ]
-        omega
+    nat_bound
   have hbad_lt : badAll.card < (Finset.univ : Finset (Fin L → Fin d)).card := by
     have hdL_pos : 0 < d ^ L := Nat.pos_of_ne_zero (pow_ne_zero L (by omega))
     have hstrict : 2 ^ R * badAll.card < 2 ^ R * d ^ L :=

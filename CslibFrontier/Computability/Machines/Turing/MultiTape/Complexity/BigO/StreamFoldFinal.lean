@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeComp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -91,26 +92,15 @@ theorem streamFold_pair_final {α σ ω : Type}
       have h1 := hstep_pow p j hj
       have hl1 : lMax p + 1 ≤ (lMax p + 1) ^ d := Nat.le_self_pow (by omega) _
       have hpow1 : 1 ≤ (lMax p + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      have h3ge : 3 ≤ 3 ^ d := Nat.le_self_pow (by omega) 3
-      have h3mul : 3 * (lMax p + 1) ^ d ≤ 3 ^ d * (lMax p + 1) ^ d :=
-        Nat.mul_le_mul_right _ h3ge
-      have hce_le : 2 * ce ≤ 3 ^ d * (2 * ce) * (lMax p + 1) ^ d := by
-        calc 2 * ce = 1 * (2 * ce) * 1 := by ring
-          _ ≤ 3 ^ d * (2 * ce) * (lMax p + 1) ^ d :=
-            Nat.mul_le_mul (Nat.mul_le_mul_right _ (by omega)) hpow1
+      have h3mul : 3 * (lMax p + 1) ^ d ≤ 3 ^ d * (lMax p + 1) ^ d := by nat_bound
+      have hce_le : 2 * ce ≤ 3 ^ d * (2 * ce) * (lMax p + 1) ^ d := by nat_bound
       have h6_le : 6 ≤ 6 * (lMax p + 1) ^ d := Nat.le_mul_of_pos_right 6 hpow1
       dsimp only [K]
       linarith [hS p j hj.le, hS p (j + 1) hj, hA p j hj, h1, hl1, h3mul, hce_le, h6_le])
     (fun p j hj => by
       have h1 := hstep_pow p j hj
-      calc cn * ((encProd encS encA (streamState p.1 next p.2 j, p.2[j])).length + 1) ^ dn + 0
-          ≤ cn * (3 ^ d * (lMax p + 1) ^ d) := by simpa only [Nat.add_zero] using h1
-        _ = (3 ^ d * cn) * (lMax p + 1) ^ d := by ring
-        _ ≤ K * (lMax p + 1) ^ d := by
-            refine Nat.mul_le_mul_right _ ?_
-            dsimp only [K]
-            have : 3 ^ d * cn ≤ 3 ^ d * (cn + 2 * ce + 1) := Nat.mul_le_mul_left _ (by omega)
-            omega)
+      dsimp only [K]
+      nat_bound)
     hS hA
   obtain ⟨cfo, dfo, hcfo⟩ := hfinish.polyBounded_length.exists_le
   set D := max d dfo + 1
@@ -156,10 +146,7 @@ theorem streamFold_pair_final {α σ ω : Type}
         _ ≤ 3 * ((p.2.length + 1) * (lMax p + 1) ^ D) :=
             Nat.mul_le_mul_left 3 (Nat.mul_le_mul_left _ h1)
     have h6 : p.2.length * (K * (lMax p + 1) ^ d) ≤ K * ((p.2.length + 1) * (lMax p + 1) ^ D) := by
-      calc p.2.length * (K * (lMax p + 1) ^ d)
-          = K * (p.2.length * (lMax p + 1) ^ d) := by ring
-        _ ≤ K * ((p.2.length + 1) * (lMax p + 1) ^ D) :=
-            Nat.mul_le_mul_left K (Nat.mul_le_mul (Nat.le_succ _) h2)
+      nat_bound
     have h7 : lMax p + 1 ≤ (p.2.length + 1) * (lMax p + 1) ^ D :=
       h1.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
     have h8 :

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Compose
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.BaseChange
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Ring
 
 /-!
@@ -196,11 +197,7 @@ theorem exists_isCut_iterate (hc : OneCutAt θ v a₀ α Λ) (hv : 110 ≤ v) (h
           (Nat.zero_le _)
         rw [Nat.mul_assoc, ← pow_add]
         ring_nf
-      calc τ₁ * Λ ≤ τ₁ * v := Nat.mul_le_mul_left _ hΛv
-        _ < v ^ H * v ^ (63 + 62 * r) * v := Nat.mul_lt_mul_of_pos_right h1 (by omega)
-        _ = v ^ H * v ^ (64 + 62 * r) := by
-          rw [Nat.mul_assoc, ← pow_succ]
-          exact congrArg (v ^ H * v ^ ·) (by omega)
+      nat_bound
     have hs₁c : s₁ * v ^ 48 ≤ 4 * c * τ₁ := Nat.le_of_mul_le_mul_right (c := v ^ 63)
       (calc s₁ * v ^ 48 * v ^ 63 = s₁ * v ^ 63 * v ^ 48 := by ring
         _ ≤ 2 * c * (τ * Λ) := hs₁.trans_eq (by ring)
@@ -282,34 +279,20 @@ theorem exists_isCut (hc : OneCutAt θ v a₀ α Λ) (hv : 110 ≤ v) (hΛ : 2 �
   have hXv : 8 * Λ ^ 2 ≤ v := (Nat.le_self_pow (Nat.succ_ne_zero α) _).trans hloss
   have h4 : 4 ^ (α + 1) ≤ v := (Nat.pow_le_pow_left (by omega) _).trans hloss
   obtain ⟨G, P, t, s', hcut, hP, ht, hs', hG⟩ := hc.exists_isCut_iterate hv hΛ (by omega)
-    (by omega) hH' le_rfl α τ s 1 hτ hτα
-    (calc τ * Λ < τ * v := Nat.mul_lt_mul_of_pos_left (by omega) ((ppos H).trans_le hτ)
-      _ ≤ v ^ α * v := Nat.mul_le_mul_right _ hτα
-      _ = v ^ (α + 1) := (pow_succ v α).symm
-      _ ≤ v ^ (H + (64 + 62 * α)) := pmono (by omega)
-      _ = v ^ H * v ^ (64 + 62 * α) := pow_add _ _ _)
-    (by simpa using hs) le_rfl (by simpa using h4)
+    (by omega) hH' le_rfl α τ s 1 hτ hτα (by nat_bound) (by simpa using hs) le_rfl
+    (by simpa using h4)
   rw [Nat.one_mul] at ht hs'
   refine ⟨G, ?_, hcut.mono le_rfl (Nat.le_of_mul_le_mul_right ?_ (ppos 48))
     ((Nat.le_div_iff_mul_le (ppos H)).2 ?_) ((Nat.le_div_iff_mul_le (ppos 24)).2
       (Nat.le_of_mul_le_mul_right ?_ (ppos 24)))⟩
   · have h4α : 4 ^ α ≤ v := (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ α)).trans h4
-    calc G.size ≤ 4 ^ α * (v ^ a₀ + 3000) := hG
-      _ ≤ v * (v ^ (a₀ + 2) + v ^ (a₀ + 2)) := Nat.mul_le_mul h4α (Nat.add_le_add
-          (pmono (by omega)) ((by norm_num : 3000 ≤ 110 ^ 2).trans
-            ((Nat.pow_le_pow_left hv 2).trans (pmono (Nat.le_add_left 2 a₀)))))
-      _ = 2 * v ^ (a₀ + 3) := by ring
-      _ ≤ v * v ^ (a₀ + 3) := Nat.mul_le_mul_right _ (by omega)
-      _ = v ^ (a₀ + 4) := (pow_succ' v (a₀ + 3)).symm
-      _ ≤ v ^ H := pmono hH
-  · calc s' * v ^ 48 ≤ v ^ H * v := hs'.trans (Nat.mul_le_mul_left _ hloss)
-      _ = v ^ (H + 1) := (pow_succ v H).symm
-      _ ≤ v ^ (H - 32 + 48) := pmono (by omega)
-      _ = v ^ (H - 32) * v ^ 48 := pow_add _ _ _
+    have h3000 : 3000 ≤ v ^ 2 :=
+      (by decide : 3000 ≤ 110 ^ 2).trans (Nat.pow_le_pow_left hv 2)
+    have hG' : v ^ a₀ + 3000 ≤ 2 * v ^ (a₀ + 2) := by nat_bound
+    exact hG.trans (by nat_bound)
+  · nat_bound
   · exact hP.trans (Nat.mul_le_mul_left _ (hloss.trans (Nat.le_self_pow (by norm_num) v)))
-  · calc t * v ^ 24 * v ^ 24 = t * v ^ 48 := by rw [Nat.mul_assoc, ← pow_add]
-      _ ≤ τ * v ^ 24 := ht.trans (Nat.mul_le_mul_left _
-          (hloss.trans (Nat.le_self_pow (by norm_num) v)))
+  · nat_bound
 
 end OneCutAt
 
@@ -328,18 +311,12 @@ theorem le_lg_of_lg_pow_le {v k : ℕ} (hv : 4 ≤ v) (hk : lg v ^ k ≤ v) : k 
 `(lg v) ^ (C₀ * α) ≤ v` for the constant `C₀ = (3 * C + 4) * (32 * h + 2)`. -/
 theorem polylog_loss_le {h C v α : ℕ} (hl : 100 ≤ lg v) (hα : 1 ≤ α)
     (hlog : lg v ^ ((3 * C + 4) * (32 * h + 2) * α) ≤ v) :
-    (100 * (lg v ^ (C + 1)) ^ 3) ^ (16 * h * α + 1) ≤ v :=
-  calc (100 * (lg v ^ (C + 1)) ^ 3) ^ (16 * h * α + 1)
-      ≤ (lg v * (lg v ^ (C + 1)) ^ 3) ^ (16 * h * α + 1) :=
-        Nat.pow_le_pow_left (Nat.mul_le_mul_right _ hl) _
-    _ = lg v ^ ((3 * C + 4) * (16 * h * α + 1)) := by
-        rw [← pow_mul (lg v) (C + 1) 3, ← pow_succ', ← pow_mul]
-        exact congrArg (lg v ^ ·) (by ring)
-    _ ≤ lg v ^ ((3 * C + 4) * (32 * h + 2) * α) := Nat.pow_le_pow_right (by omega) (by
-        rw [Nat.mul_assoc (3 * C + 4) (32 * h + 2)]
-        refine Nat.mul_le_mul_left _ ?_
-        have : (32 * h + 2) * α = 16 * h * α + 16 * h * α + 2 * α := by ring
-        omega)
-    _ ≤ v := hlog
+    (100 * (lg v ^ (C + 1)) ^ 3) ^ (16 * h * α + 1) ≤ v := by
+  have hexp : (3 * C + 4) * (16 * h * α + 1) ≤ (3 * C + 4) * (32 * h + 2) * α := by
+    have : 16 * h * α + 1 ≤ (32 * h + 2) * α := by
+      have : (32 * h + 2) * α = 16 * h * α + 16 * h * α + 2 * α := by ring
+      omega
+    nat_bound
+  nat_bound
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

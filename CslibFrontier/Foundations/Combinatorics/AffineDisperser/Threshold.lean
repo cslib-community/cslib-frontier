@@ -15,6 +15,7 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -74,10 +75,7 @@ private theorem eventually_chebyshevFactor_le :
   -- `64 (3 L + 3) ≤ 384 (s + 1) ^ 2 ≤ 2 ^ s`
   have h2 : 64 * (3 * L + 3) ≤ 2 ^ s := by nlinarith [hS s hq'.2.2]
   have h3 : s + q * (8 * s + 10) ≤ L := by nlinarith
-  calc 64 * (3 * L + 3) * (4 * L + 1) ^ (8 * s + 10) ≤ 2 ^ s * (2 ^ q) ^ (8 * s + 10) := by
-        gcongr
-    _ = 2 ^ (s + q * (8 * s + 10)) := by rw [← pow_mul, ← pow_add]
-    _ ≤ 2 ^ L := Nat.pow_le_pow_right two_pos h3
+  nat_bound
 
 /-- Decomposing `explicitThreshold N` into the budget `N / (⌊log₂ N⌋ + 1) ^ 2`, the block-count
 term, the subfield term, and the symmetric-power terms. -/
@@ -129,35 +127,21 @@ private theorem four_mul_numBlocks_le_of_prod_le {N : ℕ}
   · simp [hr0]
   set P := (primesIoc L (4 * L)).prod
   have hPpos : 0 < P := List.prod_pos fun p hp => (mem_primesIoc.1 hp).2.2.pos
-  have h16 : 16 ^ L ≤ (4 * L + 1) ^ (8 * Nat.sqrt L + 10) * P ^ 2 :=
-    calc 16 ^ L = (4 ^ L) ^ 2 := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
-      _ ≤ ((4 * L + 1) ^ (4 * Nat.sqrt L + 5) * P) ^ 2 :=
-        Nat.pow_le_pow_left (four_pow_le_mul_prod_primesIoc L) 2
-      _ = (4 * L + 1) ^ (8 * Nat.sqrt L + 10) * P ^ 2 := by
-        rw [mul_pow, ← pow_mul]
-        ring_nf
-  have hP2 : 64 * (3 * L + 3) * 8 ^ L ≤ P ^ 2 := by
-    refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < (4 * L + 1) ^ (8 * Nat.sqrt L + 10))
-    calc (4 * L + 1) ^ (8 * Nat.sqrt L + 10) * (64 * (3 * L + 3) * 8 ^ L)
-        = 64 * (3 * L + 3) * (4 * L + 1) ^ (8 * Nat.sqrt L + 10) * 8 ^ L := by ring
-      _ ≤ 2 ^ L * 8 ^ L := Nat.mul_le_mul_right _ hcheb
-      _ = 16 ^ L := by rw [← mul_pow]; norm_num
-      _ ≤ _ := h16
-  have h8L : N < 8 * 8 ^ L :=
-    calc N < 2 ^ (ℓ + 1) := Nat.lt_pow_succ_log_self one_lt_two N
-      _ ≤ 2 ^ (3 * L + 3) := Nat.pow_le_pow_right two_pos (by omega)
-      _ = 8 * 8 ^ L := by rw [pow_add, pow_mul]; norm_num; ring
+  have h16 : 16 ^ L ≤ (4 * L + 1) ^ (8 * Nat.sqrt L + 10) * P ^ 2 := by
+    nat_bound [four_pow_le_mul_prod_primesIoc L]
+  have hP2 : 64 * (3 * L + 3) * 8 ^ L ≤ P ^ 2 :=
+    Nat.le_of_mul_le_mul_left (by nat_bound)
+      (by positivity : 0 < (4 * L + 1) ^ (8 * Nat.sqrt L + 10))
+  have h8L : N < 8 * 8 ^ L := by
+    have h8eq : 8 * 8 ^ L = 2 ^ (3 * L + 3) := by rw [pow_add, pow_mul]; norm_num; ring
+    rw [h8eq]
+    nat_bound [Nat.lt_pow_succ_log_self one_lt_two N]
   have hNP : 8 * (ℓ + 1) * N ≤ P ^ 2 := by
     have : ℓ + 1 ≤ 3 * L + 3 := by omega
     nlinarith
   have hrP : r * P ≤ N := (Nat.mul_le_mul_left r hP).trans (numBlocks_mul_le N)
-  have h8 : 8 * (ℓ + 1) * r ^ 2 ≤ N := by
-    refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < P ^ 2)
-    calc 8 * (ℓ + 1) * r ^ 2 * P ^ 2 = 8 * (ℓ + 1) * (r * P) ^ 2 := by ring
-      _ ≤ 8 * (ℓ + 1) * N ^ 2 := by gcongr
-      _ = 8 * (ℓ + 1) * N * N := by ring
-      _ ≤ P ^ 2 * N := Nat.mul_le_mul_right _ hNP
-      _ = N * P ^ 2 := by ring
+  have h8 : 8 * (ℓ + 1) * r ^ 2 ≤ N :=
+    Nat.le_of_mul_le_mul_right (by nat_bound) (by positivity : 0 < P ^ 2)
   nlinarith
 
 /-- For all large `N`, the block-count term satisfies

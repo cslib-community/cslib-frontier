@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -2946,17 +2947,10 @@ private theorem exists_pow_le_quart_size_of_lt_seven {N k : ℕ} (hN45 : 2 ^ 45 
     have := Nat.lt_div_mul_add (by decide : 0 < 2) (a := N - 2)
     dsimp only [m] at *
     omega
-  have hN_sq_le : N ≤ N'.size ^ 2 * 2 ^ 18 :=
-    calc N ≤ 4 * m := hN_le_m
-      _ ≤ 4 * (N'.size ^ 2 * 2 ^ (3 * (0 + 2) ^ 2 + 4)) :=
-          Nat.mul_le_mul_left 4 (by simpa using hlb)
-      _ = N'.size ^ 2 * 2 ^ 18 := by ring
+  have hN_sq_le : N ≤ N'.size ^ 2 * 2 ^ 18 := by
+    nat_bound [show m ≤ N'.size ^ 2 * 2 ^ 16 from by simpa using hlb]
   have hN_quart : N ^ 2 ≤ N'.size ^ 4 * N :=
-    calc N ^ 2 ≤ (N'.size ^ 2 * 2 ^ 18) ^ 2 := Nat.pow_le_pow_left hN_sq_le 2
-      _ = N'.size ^ 4 * 2 ^ 36 := by ring
-      _ ≤ N'.size ^ 4 * N := Nat.mul_le_mul_left _ (by
-          have : 2 ^ 36 ≤ 2 ^ 45 := Nat.pow_le_pow_right (by decide) (by omega)
-          omega)
+    (Nat.pow_le_pow_left hN_sq_le 2).trans (by nat_bound)
   have hNS4 : N ^ 1 ≤ N'.size ^ 4 := by
     rw [pow_one]
     exact Nat.le_of_mul_le_mul_right (by simpa [sq] using hN_quart) hNpos
@@ -3054,19 +3048,9 @@ private theorem exists_pow_le_quart_size_of_ge_seven {N k : ℕ} (hN45 : 2 ^ 45 
     have hr_eq : r + 1 = d - 1 := by omega
     zify [show 1 ≤ d by omega, hr_eq]
     nlinarith [show (3 : ℤ) ≤ d by exact_mod_cast hd3]
-  have hN_quart : N ^ (2 * (r + 1)) ≤ N'.size ^ 4 * N ^ (r + 1) :=
-    calc N ^ (2 * (r + 1))
-        = (N ^ (r + 1)) ^ 2 := by rw [mul_comm, pow_mul]
-      _ ≤ (N'.size ^ 2 * 2 ^ ((d + 1) * (r + 1) + 3 * d ^ 2 + 4)) ^ 2 :=
-          Nat.pow_le_pow_left hN_pow 2
-      _ = N'.size ^ 4 * 2 ^ (2 * ((d + 1) * (r + 1) + 3 * d ^ 2 + 4)) := by
-          rw [mul_pow, ← pow_mul, ← pow_mul]
-          ring
-      _ ≤ N'.size ^ 4 * 2 ^ (15 * d * (r + 1)) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hexp_bound)
-      _ = N'.size ^ 4 * (2 ^ (15 * d)) ^ (r + 1) := by rw [pow_mul]
-      _ ≤ N'.size ^ 4 * N ^ (r + 1) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hpow15d (r + 1))
+  have hN_quart : N ^ (2 * (r + 1)) ≤ N'.size ^ 4 * N ^ (r + 1) := by
+    have : (2 ^ (15 * d)) ^ (r + 1) ≤ N ^ (r + 1) := Nat.pow_le_pow_left hpow15d (r + 1)
+    nat_bound
   have hNS4 : N ^ (r + 1) ≤ N'.size ^ 4 := by
     have hmul : N ^ (r + 1) * N ^ (r + 1) ≤ N'.size ^ 4 * N ^ (r + 1) := by
       simpa [two_mul, pow_add] using hN_quart

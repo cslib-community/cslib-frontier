@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Clause
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # The size of the clause indices and variables of the quasilinear formula
@@ -52,13 +53,9 @@ private theorem clog_le_of_le_mul (D d n x : ℕ) (h : x ≤ 2 ^ n * (D * (n + 2
   have h2 : n + 2 < 2 ^ (Nat.log 2 (n + 2) + 1) := Nat.lt_pow_succ_log_self (by norm_num) _
   have h3 : (n + 2) ^ d ≤ (2 ^ (Nat.log 2 (n + 2) + 1)) ^ d := Nat.pow_le_pow_left h2.le d
   have h4 : x ≤ 2 ^ (n + d * Nat.log 2 (n + 2) + (D + d)) := by
-    calc x ≤ 2 ^ n * (D * (n + 2) ^ d) := h
-      _ ≤ 2 ^ n * (2 ^ D * (2 ^ (Nat.log 2 (n + 2) + 1)) ^ d) :=
-        Nat.mul_le_mul le_rfl (Nat.mul_le_mul h1.le h3)
-      _ = 2 ^ (n + D + (Nat.log 2 (n + 2) + 1) * d) := by
-        rw [← pow_mul, ← pow_add, ← pow_add]; congr 1; ring
-      _ ≤ _ := Nat.pow_le_pow_right (by norm_num)
-        (by linarith)
+    have hmul : n + D + (Nat.log 2 (n + 2) + 1) * d ≤ n + d * Nat.log 2 (n + 2) + (D + d) := by
+      linarith
+    nat_bound
   exact Nat.clog_le_of_le_pow h4
 
 namespace Layout
@@ -135,12 +132,8 @@ private theorem A_le (Λ : Layout) (R : ℕ) : Λ.A R ≤ (2 * Λ.k + 5 * R + 50
 /-- The switches have `O(N lin ^ 3)` clause indices. -/
 private theorem four_mul_count_switch_le (Λ : Layout) :
     4 * Λ.count .switch ≤ Λ.N * Λ.lin ^ 3 * (4 * Λ.k) := by
-  have h : Λ.L * Λ.P ≤ Λ.lin ^ 2 * Λ.lin :=
-    Nat.mul_le_mul Λ.L_le_lin_sq (by have := Λ.le_lin.2.2.2; omega)
-  calc 4 * Λ.count .switch = 4 * Λ.k * Λ.N * (Λ.L * Λ.P) := by
-        change 4 * (Λ.k * Λ.L * Λ.N * Λ.P) = _; ring
-    _ ≤ 4 * Λ.k * Λ.N * (Λ.lin ^ 2 * Λ.lin) := Nat.mul_le_mul_left _ h
-    _ = Λ.N * Λ.lin ^ 3 * (4 * Λ.k) := by ring
+  change 4 * (Λ.k * Λ.L * Λ.N * Λ.P) ≤ _
+  nat_bound [Λ.L_le_lin_sq, Λ.le_lin.2.2.2]
 
 /-- Both counted quantities are at most a constant times `N * τ ^ 3`. -/
 private theorem exists_card_bound (k S R : ℕ) : ∃ c : ℕ, ∀ κ : ℕ,
@@ -227,15 +220,10 @@ private theorem le_two_pow_mul_of_le {k S κ n c x : ℕ}
   have hN : (Layout.mk k S (n + κ)).N = 2 ^ n * 2 ^ (κ + 1) := by
     change 2 ^ (n + κ + 1) = 2 ^ n * 2 ^ (κ + 1)
     rw [← pow_add, Nat.add_assoc]
-  have h5 : (n + 2) ^ 3 ≤ (n + 2) ^ 5 := Nat.pow_le_pow_right (by omega) (by omega)
   refine h.trans ?_
   rw [hN]
   change c * (2 ^ n * 2 ^ (κ + 1)) * (n + κ + 1) ^ 3 ≤ _
-  calc c * (2 ^ n * 2 ^ (κ + 1)) * (n + κ + 1) ^ 3
-      ≤ c * (2 ^ n * 2 ^ (κ + 1)) * ((κ + 1) ^ 3 * (n + 2) ^ 5) :=
-        Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left hτ 3).trans
-          (by rw [mul_pow]; exact Nat.mul_le_mul_left _ h5))
-    _ = 2 ^ n * (c * 2 ^ (κ + 1) * (κ + 1) ^ 3 * (n + 2) ^ 5) := by ring
+  nat_bound
 
 /-- The clause indices of the formula for times of `n + κ + 1` bits take `n + 5 log (n + 2) + c`
 bits, with `c` depending on the machine and `κ` only. -/

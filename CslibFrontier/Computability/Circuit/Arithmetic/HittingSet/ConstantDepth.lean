@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.HardnessToHittingSet
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.NumberTheory.Bertrand
 
@@ -314,32 +315,23 @@ private theorem card_le_two_pow_two_pow (K : Type*) [Field K] (c : ℕ) (ht : 1 
   have hmq : numVars t n * q ≤ 6 * ν ^ 6 := by
     have hδν : δ ≤ ν := (Nat.le_succ _).trans (depth_succ_le_dim t n)
     have hm : numVars t n ≤ ν ^ 3 := by
-      calc numVars t n = δ * (ν * ν) := rfl
-        _ ≤ ν * (ν * ν) := Nat.mul_le_mul_right _ hδν
-        _ = ν ^ 3 := by ring
+      unfold numVars
+      nat_bound
     have := Nat.one_le_pow 3 ν (NeZero.pos ν)
     have hq : q ≤ 6 * ν ^ 3 := by
       have := prime_le t n
       omega
-    calc numVars t n * q ≤ ν ^ 3 * (6 * ν ^ 3) := Nat.mul_le_mul hm hq
-      _ = 6 * ν ^ 6 := by ring
+    nat_bound
   -- the exponent
   have hE : (L + 1) * (c + 1) * (numVars t n * q) ≤ 2 ^ (L / t) := by
     have hL1 : L + 1 ≤ 8 * t * (r + 1) := Nat.lt_mul_div_succ L (by omega)
-    have h8r : 8 * r ≤ L / t :=
-      (Nat.le_div_iff_mul_le (by omega)).2 (by
-        calc 8 * r * t = r * (8 * t) := by ring
-          _ ≤ L := Nat.div_mul_le_self L (8 * t))
-    calc (L + 1) * (c + 1) * (numVars t n * q) ≤ 8 * t * (r + 1) * (c + 1) * (6 * ν ^ 6) := by
-          gcongr
-      _ = 48 * t * (c + 1) * (r + 1) * 2 ^ (6 * r) := by rw [hνr, ← pow_mul]; ring
-      _ ≤ 2 ^ r * 2 ^ (6 * r) := by gcongr
-      _ = 2 ^ (7 * r) := by rw [← pow_add]; ring_nf
-      _ ≤ 2 ^ (L / t) := Nat.pow_le_pow_right two_pos (by omega)
-  calc #(constantDepthHittingSet K c t n) ≤ (n ^ c * δ + 1) ^ (numVars t n * q) := h1
-    _ ≤ (2 ^ ((L + 1) * (c + 1))) ^ (numVars t n * q) := Nat.pow_le_pow_left hD _
-    _ = 2 ^ ((L + 1) * (c + 1) * (numVars t n * q)) := by rw [← pow_mul]
-    _ ≤ 2 ^ 2 ^ (L / t) := Nat.pow_le_pow_right two_pos hE
+    have h8r : 8 * r ≤ L / t := by nat_bound
+    change 48 * t * (c + 1) * (r + 1) ≤ 2 ^ r at hr
+    rw [hνr] at hmq
+    have hstep : (L + 1) * (c + 1) * (numVars t n * q) ≤
+        48 * t * (c + 1) * (r + 1) * 2 ^ (6 * r) := by nat_bound
+    exact hstep.trans ((Nat.mul_le_mul_right _ hr).trans (by nat_bound))
+  exact h1.trans (by nat_bound)
 
 /-! ### Main results -/
 
@@ -406,12 +398,7 @@ theorem eventually_isHittingSet_constantDepthHittingSet_circuit (K : Type*) [Fie
     have := Nat.mul_le_mul_right n h1
     rw [pow_add]
     nlinarith
-  calc C.toSPFormula.nodeCount ≤ (C.size + n + 1) ^ (2 * C.productDepth + 1) :=
-        SPCircuit.nodeCount_toSPFormula_le hC
-    _ ≤ (n ^ (c + 2)) ^ (2 * Δ + 1) := by
-        have := Nat.one_le_pow (c + 2) n (by omega)
-        gcongr
-    _ = n ^ ((c + 2) * (2 * Δ + 1)) := by rw [← pow_mul]
+  exact (SPCircuit.nodeCount_toSPFormula_le hC).trans (by nat_bound)
 
 /-- From an exponent `1 / t` to every real exponent `ε ≥ 1 / t`: `n ^ (1 / t) ≤ n ^ ε` for
 `n ≥ 1`. -/

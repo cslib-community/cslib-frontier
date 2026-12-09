@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
 public import Mathlib.Algebra.Group.Commutator
 public import Mathlib.GroupTheory.Perm.Cycle.Type
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
+import CslibFrontier.Tactic.NatBound
 import Mathlib.GroupTheory.Coset.Card
 import Mathlib.GroupTheory.Perm.Centralizer
 import Mathlib.GroupTheory.Perm.Cycle.Concrete
@@ -1435,13 +1436,7 @@ private theorem compileAltNNF_or {n : ℕ} (F G : Formula signature n) :
 private theorem bound_lift {rd rn a b len : ℕ} (hle : rd ≤ rn) (hab : a ≤ b)
     (h : rd ^ a * len ≤ 2 * rn ^ a) : rd ^ b * len ≤ 2 * rn ^ b := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hab
-  calc rd ^ (a + k) * len
-      = rd ^ k * (rd ^ a * len) := by rw [pow_add]; ring
-    _ ≤ rd ^ k * (2 * rn ^ a) := Nat.mul_le_mul_left _ h
-    _ = 2 * (rd ^ k * rn ^ a) := by ring
-    _ ≤ 2 * (rn ^ k * rn ^ a) :=
-        Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hle k))
-    _ = 2 * rn ^ (a + k) := by rw [pow_add]; ring
+  nat_bound
 
 private def SideLenBound (rn rd d len : ℕ) : Prop :=
   (d = 1 → len = 1) ∧
@@ -1458,12 +1453,7 @@ private theorem sideLenBound_three {rn rd d : ℕ} (hr3 : 3 * rd ≤ rn) (hd2 : 
     SideLenBound rn rd d 3 := by
   have hle : rd ≤ rn := by omega
   refine ⟨fun h => by omega, fun _ => le_rfl, fun k _ => ?_⟩
-  have h3 : rd ^ (k + 1) * 3 ≤ 2 * rn ^ (k + 1) := by
-    calc rd ^ (k + 1) * 3
-        = (3 * rd) * rd ^ k := by rw [pow_succ]; ring
-      _ ≤ rn * rn ^ k := Nat.mul_le_mul hr3 (Nat.pow_le_pow_left hle k)
-      _ = rn ^ (k + 1) := by rw [pow_succ]; ring
-      _ ≤ 2 * rn ^ (k + 1) := Nat.le_mul_of_pos_left _ (by decide)
+  have h3 : rd ^ (k + 1) * 3 ≤ 2 * rn ^ (k + 1) := by nat_bound
   omega
 
 private theorem sideLenBound_bin3 {rn rd d lenB lenA0 lenA1 : ℕ} (hd3 : 3 ≤ d)
@@ -1473,11 +1463,7 @@ private theorem sideLenBound_bin3 {rn rd d lenB lenA0 lenA1 : ℕ} (hd3 : 3 ≤ 
     SideLenBound rn rd d (lenB + 2 * lenA0 + 2 * lenA1) := by
   refine ⟨fun h => by omega, fun h => by omega, fun k hdk => ?_⟩
   have hmul : ∀ len, rd ^ k * len ≤ 2 * rn ^ k → rd ^ (k + 1) * (2 * len) ≤ 4 * rd * rn ^ k :=
-    fun len hlen => by
-      calc rd ^ (k + 1) * (2 * len)
-          = 2 * rd * (rd ^ k * len) := by rw [pow_succ]; ring
-        _ ≤ 2 * rd * (2 * rn ^ k) := Nat.mul_le_mul_left _ hlen
-        _ = 4 * rd * rn ^ k := by ring
+    fun len hlen => by nat_bound
   rw [Nat.mul_add, Nat.mul_add]
   exact (Nat.add_le_add (Nat.add_le_add (hB k hdk) (hmul _ (hA0 k hdk)))
     (hmul _ (hA1 k hdk))).trans_eq (by ring)
@@ -1496,11 +1482,7 @@ private theorem combine_sideLenBound {rn rd d uL uR : ℕ} (hr3 : 3 * rd ≤ rn)
       have := hL.2.1 rfl
       have := hR.2.1 rfl
       omega
-    calc rd ^ 2 * (2 * uL + 2 * uR)
-        ≤ rd ^ 2 * 12 := Nat.mul_le_mul_left _ hsum
-      _ ≤ rd ^ 2 * 18 := Nat.mul_le_mul_left _ (by decide)
-      _ = 2 * (3 * rd) ^ 2 := by ring
-      _ ≤ 2 * rn ^ 2 := Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hr3 2)
+    nat_bound
   | k + 3 =>
     have bL := hL.2.2 k rfl
     have bR := hR.2.2 k rfl
@@ -1514,11 +1496,7 @@ private theorem combine_sideLenBound {rn rd d uL uR : ℕ} (hr3 : 3 * rd ≤ rn)
       _ = 2 * (4 * rn * rd ^ 2 + 16 * rd ^ 3) * rn ^ k := by
           rw [pow_succ rn k]
           ring
-      _ ≤ 2 * rn ^ 3 * rn ^ k :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hcubic)
-      _ = 2 * rn ^ (k + 3) := by
-          rw [pow_add]
-          ring
+      _ ≤ 2 * rn ^ (k + 3) := by nat_bound
 
 private def ChildSpec {n : ℕ} (rn rd d : ℕ) (ch : ChannelSpec)
     (P : MonoidProgram (Fin n) Bool A6) (f : (Fin n → Bool) → Bool) : Prop :=

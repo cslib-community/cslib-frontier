@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.LowerBound
 public import CslibFrontier.Foundations.Data.Nat.Choose
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -78,19 +79,12 @@ open Cslib.Circuits.Clique
 /-- The sunflower bound at `w ^ 2` petals is at most `(w + 1) w ^ (3 w)`. -/
 private theorem sunflower_bound_le (w : ℕ) :
     sunflowerBound (w ^ 2) w ≤ (w + 1) * w ^ (3 * w) := by
-  calc sunflowerBound (w ^ 2) w = (w ^ 2 - 1) ^ w * w.factorial := rfl
-    _ ≤ (w ^ 2) ^ w * w ^ w := Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.sub_le _ _) w)
-        (Nat.factorial_le_pow w)
-    _ = w ^ (3 * w) := by rw [← pow_mul, ← pow_add]; ring_nf
-    _ ≤ (w + 1) * w ^ (3 * w) := Nat.le_mul_of_pos_left _ (Nat.succ_pos w)
+  dsimp only [sunflowerBound]
+  nat_bound [Nat.sub_le (w ^ 2) 1, Nat.factorial_le_pow w]
 
 private theorem sunflowerBound_sq_mul_sixtyFour_pow_le (w : ℕ) :
     sunflowerBound (w ^ 2) w ^ 2 * 64 ^ w ≤ (w + 1) ^ 2 * (64 * w ^ 6) ^ w := by
-  have := sunflower_bound_le w
-  calc sunflowerBound (w ^ 2) w ^ 2 * 64 ^ w
-      ≤ ((w + 1) * w ^ (3 * w)) ^ 2 * 64 ^ w := by gcongr
-    _ = (w + 1) ^ 2 * (64 * w ^ 6) ^ w := by
-      rw [mul_pow, mul_pow, ← pow_mul, ← pow_mul, Nat.mul_right_comm 3 w 2]; ring
+  nat_bound [sunflower_bound_le w]
 
 /-- A sixth power is eventually dominated by `4^w`. -/
 private theorem mul_pow_six_le_four_pow
@@ -164,16 +158,12 @@ private theorem positive_budget
 `16 ≤ w`. -/
 private theorem six_mul_sunflowerBound_sq_mul_sixtyFour_pow_lt (w : Nat) (sixteen_le : 16 ≤ w) :
     6 * sunflowerBound (w ^ 2) w ^ 2 * 64 ^ w < 4 ^ (w ^ 2) := by
-  calc 6 * sunflowerBound (w ^ 2) w ^ 2 * 64 ^ w
-      ≤ 6 * (w + 1) ^ 2 * (64 * w ^ 6) ^ w := by
-        simpa only [← mul_assoc] using
-          Nat.mul_le_mul_left 6 (sunflowerBound_sq_mul_sixtyFour_pow_le w)
-    _ < 2 ^ w * (64 * w ^ 6) ^ w :=
-        Nat.mul_lt_mul_of_pos_right (six_mul_succ_sq_lt_two_pow w sixteen_le)
-          (pow_pos (by positivity) w)
-    _ = (128 * w ^ 6) ^ w := by rw [← mul_pow]; ring_nf
-    _ ≤ (4 ^ w) ^ w := Nat.pow_le_pow_left (mul_pow_six_le_four_pow w sixteen_le) w
-    _ = 4 ^ (w ^ 2) := by rw [← pow_mul, pow_two]
+  have h1 : 6 * sunflowerBound (w ^ 2) w ^ 2 * 64 ^ w ≤ 6 * (w + 1) ^ 2 * (64 * w ^ 6) ^ w := by
+    nat_bound [sunflowerBound_sq_mul_sixtyFour_pow_le w]
+  have h2 : 6 * (w + 1) ^ 2 * (64 * w ^ 6) ^ w < (128 * w ^ 6) ^ w := by
+    nat_bound [six_mul_succ_sq_lt_two_pow w sixteen_le]
+  exact (h1.trans_lt h2).trans_le
+    (by nat_bound [Nat.pow_le_pow_left (mul_pow_six_le_four_pow w sixteen_le) w])
 
 /-- The negative plucking budget at width `w`, `w^2` petals, and size bound
 `64^w` is below the number of colorings with `k - 1` colors. -/
@@ -193,19 +183,14 @@ private theorem negative_budget
   have hcolors : 0 < colors := by
     have : 1 ≤ w ^ 2 := one_le_pow₀ (by omega)
     omega
-  calc 2 * negativeGateCap n (k - 1) (w ^ 2) w * 64 ^ w
-      = 2 * (2 * fb + fb ^ 2) * 64 ^ w * ((w ^ 2) ^ petals * colors ^ (n - petals)) := by
-        simp only [negativeGateCap, Negative.pluckErrorCap, fb, colors, petals]; ring
-    _ ≤ 6 * fb ^ 2 * 64 ^ w * ((w ^ 2) ^ petals * colors ^ (n - petals)) :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ familySum)
-    _ < 4 ^ petals * ((w ^ 2) ^ petals * colors ^ (n - petals)) :=
-        Nat.mul_lt_mul_of_pos_right
-          (six_mul_sunflowerBound_sq_mul_sixtyFour_pow_lt w sixteen_le)
-          (Nat.mul_pos (pow_pos (pow_pos (by omega) 2) _) (pow_pos hcolors _))
-    _ = (4 * w ^ 2) ^ petals * colors ^ (n - petals) := by rw [mul_pow, mul_assoc]
-    _ ≤ colors ^ petals * colors ^ (n - petals) := by
-      gcongr
-    _ = (k - 1) ^ n := by rw [← pow_add, Nat.add_sub_of_le petals_le_n]
+  simp only [negativeGateCap, Negative.pluckErrorCap]
+  have h1 : 2 * ((2 * fb + fb ^ 2) * ((w ^ 2) ^ petals * colors ^ (n - petals))) * 64 ^ w ≤
+      6 * fb ^ 2 * 64 ^ w * ((w ^ 2) ^ petals * colors ^ (n - petals)) := by nat_bound
+  have h2 : 6 * fb ^ 2 * 64 ^ w * ((w ^ 2) ^ petals * colors ^ (n - petals)) <
+      (4 * w ^ 2) ^ petals * colors ^ (n - petals) := by
+    dsimp only [fb, petals]
+    nat_bound [six_mul_sunflowerBound_sq_mul_sixtyFour_pow_lt w sixteen_le]
+  exact (h1.trans_lt h2).trans_le (by dsimp only [colors, petals]; nat_bound)
 
 /-- A monotone circuit separating the graphs with a `k`-clique from the `(k - 1)`-colourable graphs
 on `n` vertices has more than `64 ^ w` gates, for every width `w ≥ 16` with `4 w ^ 2 ≤ k - 1` and
@@ -245,14 +230,11 @@ private theorem two_pow_two_mul_sqrt_lt_size_of_separates_of_large {n k : ℕ} (
     calc 4 * w ^ 2 = (2 * w) ^ 2 := by ring
       _ ≤ root ^ 2 := Nat.pow_le_pow_left (by omega) 2
       _ ≤ k - 1 := Nat.sqrt_le' (k - 1)
-  have verticesLarge : 64 * w ^ 6 * k ≤ n :=
-    calc 64 * w ^ 6 * k = (4 * w ^ 2) ^ 3 * k := by ring
-      _ ≤ k ^ 3 * k := by gcongr; omega
-      _ = k ^ 4 := by ring
-      _ ≤ n := hn
-  calc 2 ^ (2 * Nat.sqrt k) ≤ 2 ^ (6 * w) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    _ = 64 ^ w := by rw [pow_mul]; norm_num
-    _ < C.size := pow_lt_size_of_separates (by omega) widthSmall verticesLarge hC
+  have verticesLarge : 64 * w ^ 6 * k ≤ n := by
+    have : 4 * w ^ 2 ≤ k := by omega
+    nat_bound
+  exact (by nat_bound : 2 ^ (2 * Nat.sqrt k) ≤ 64 ^ w).trans_lt
+    (pow_lt_size_of_separates (by omega) widthSmall verticesLarge hC)
 
 /-- For `2 ≤ k ≤ 1024`, the edge count of `k^4` vertices exceeds
 `4^⌊√k⌋ + 1`. -/

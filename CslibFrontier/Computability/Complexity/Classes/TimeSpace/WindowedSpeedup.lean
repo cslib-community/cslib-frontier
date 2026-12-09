@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedHonest
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -257,11 +258,9 @@ private lemma block_tradeoff {T W K r b m : ℕ} (hb : b = Nat.sqrt (T * W) + 1)
     (hm : m = T / b + 1) (hr : r + 1 ≤ K * W) :
     T ≤ m * b ∧ (m + 1) * (r + 1) ≤ K * b + 2 * K * W := by
   have hsq : T * W < b * b := by rw [hb]; exact Nat.lt_succ_sqrt (T * W)
-  have hqW : T / b * W ≤ b := by
-    refine (Nat.lt_of_mul_lt_mul_right (a := b) ?_).le
-    calc T / b * W * b = T / b * b * W := by ring
-      _ ≤ T * W := Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
-      _ < b * b := hsq
+  have hqW : T / b * W ≤ b :=
+    (Nat.lt_of_mul_lt_mul_right (a := b)
+      ((by nat_bound : T / b * W * b ≤ T * W).trans_lt hsq)).le
   refine ⟨?_, ?_⟩
   · have h₁ := Nat.div_add_mod T b
     have h₂ := Nat.mod_lt T (show 0 < b by omega)
@@ -542,12 +541,9 @@ theorem TISP_subset_SigmaTwoTIME_windowed {α : Type} {enc : α ↪ List Bool} {
   -- the product `T W`
   have hTW : c * (t n + 1) * (n + c * (s n + 1) + 1) ≤ K ^ 2 * N := by
     rw [hN]
-    have h₁ : c * (t n + 1) ≤ K * (t n + 1) := Nat.mul_le_mul_right _ (by omega)
     have h₂ : n + c * (s n + 1) + 1 ≤ K * (n + s n + 1) := by
       rw [hK]; nlinarith [Nat.zero_le (c * n)]
-    calc c * (t n + 1) * (n + c * (s n + 1) + 1)
-        ≤ K * (t n + 1) * (K * (n + s n + 1)) := Nat.mul_le_mul h₁ h₂
-      _ = K ^ 2 * ((t n + 1) * (n + s n + 1)) := by ring
+    nat_bound
   have hsq : Nat.sqrt (c * (t n + 1) * (n + c * (s n + 1) + 1)) + 1 ≤ K * (Nat.sqrt N + 1) :=
     (Nat.add_le_add_right (Nat.sqrt_le_sqrt hTW) 1).trans (sqrt_mul_sq_add_one_le K N hK1)
   have hlog : Nat.log 2 (c * (t n + 1) * (n + c * (s n + 1) + 1) + 1) + 2 ≤

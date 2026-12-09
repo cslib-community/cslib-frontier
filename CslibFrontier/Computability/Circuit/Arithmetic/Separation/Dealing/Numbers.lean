@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.ProgramTime
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # The numbers of one cut
@@ -127,8 +128,6 @@ theorem time_le {κ : ℕ} (hκ : κ ≤ m) :
   rw [Nat.le_div_iff_mul_le h.k_pos]
   have hm := h.one_le_m
   have hX := h.one_le_X
-  have hm4 : 28 * m ^ 5 ≤ m ^ 10 := by
-    nlinarith [Nat.pow_le_pow_left h.le_m 5, Nat.one_le_pow 5 m hm]
   -- `k` and the blocks
   have hkτ : X ^ 4 ≤ τ := by
     simpa using (h.pow_mul_pow_le (a := 4) (b := 0) (a' := 6) (b' := 20) (by norm_num)
@@ -156,8 +155,7 @@ theorem time_le {κ : ℕ} (hκ : κ ≤ m) :
       Nat.mul_le_mul_left (6 * m ^ 3) h.KT_le]
   calc κ * (_ : ℕ) * k ≤ m * (28 * τ * m ^ 4) := by
         rw [Nat.mul_assoc]; exact Nat.mul_le_mul hκ hB
-    _ = τ * (28 * m ^ 5) := by ring
-    _ ≤ τ * m ^ 10 := Nat.mul_le_mul_left _ hm4
+    _ ≤ τ * m ^ 10 := by nat_bound [h.le_m]
 
 /-- **The size of the pieces** is at most `(s / k + τ / v ^ 256) * m ^ 10`. -/
 theorem size_le : X + 1 + (200 * X ^ 3 * Lc + ιb * ℓ * (4 * c + 2) + bd * (4 * ub)) ≤
@@ -167,12 +165,11 @@ theorem size_le : X + 1 + (200 * X ^ 3 * Lc + ιb * ℓ * (4 * c + 2) + bd * (4 
   have hι : ιb * ℓ ≤ m * (s / k) + m + X := by
     have : ιb * (s / K) ≤ m * (s / k) + m := by
       refine Nat.le_of_mul_le_mul_right (?_ : _ ≤ (m * (s / k) + m) * k) h.k_pos
-      calc ιb * (s / K) * k = ιb * k * (s / K) := by ring
-        _ ≤ m * K * (s / K) := Nat.mul_le_mul_right _ h.ιb_mul_le
-        _ = m * (K * (s / K)) := by ring
-        _ ≤ m * (k * (s / k + 1)) := Nat.mul_le_mul_left _
-            ((Nat.mul_div_le s K).trans (Nat.lt_mul_div_succ s h.k_pos).le)
-        _ = (m * (s / k) + m) * k := by ring
+      have hKdiv : K * (s / K) ≤ k * (s / k + 1) :=
+        (Nat.mul_div_le s K).trans (Nat.lt_mul_div_succ s h.k_pos).le
+      have : (m * (s / k) + m) * k = m * (k * (s / k + 1)) := by ring
+      rw [this]
+      nat_bound [h.ιb_mul_le]
     rw [h.ℓ_eq, Nat.mul_add, Nat.mul_one]; linarith [h.ιb_le_X]
   generalize s / k = S at hι
   generalize hW : τ / v ^ 256 = W
@@ -202,12 +199,9 @@ theorem dealTime_le : dealTime Lc X K mm ub (mm * bd) s ≤ (s + τ * k / v ^ 25
     rw [Nat.mul_comm τ k]; exact Nat.mul_div_le_mul_div_assoc k τ _
   -- the cut units
   have hcut : mm * bd * ((ub + 1) * (60 * Lc + 100)) ≤ 200 * m ^ 2 * (τ * k / v ^ 256) := by
-    calc mm * bd * ((ub + 1) * (60 * Lc + 100)) ≤ k * m * bd * ((2 * ub) * (100 * m)) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_right bd h.mm_le)
-            (Nat.mul_le_mul (by have := h.ub_pos; omega)
-              (by omega))
-      _ = 200 * m ^ 2 * (k * (bd * ub)) := by ring
-      _ ≤ 200 * m ^ 2 * (τ * k / v ^ 256) := by grw [h.bd_mul_ub_le, hkW]
+    have h1 : ub + 1 ≤ 2 * ub := by have := h.ub_pos; omega
+    have h2 : 60 * Lc + 100 ≤ 100 * m := by omega
+    nat_bound [h.mm_le, h.bd_mul_ub_le, hkW]
   -- what depends on `K` only
   have hY : 1 ≤ X * m := Nat.mul_le_mul hX hm
   have hR : K * (60 * Lc + 100) + K * (60 * Lc + 130) +
@@ -229,12 +223,10 @@ theorem dealTime_le : dealTime Lc X K mm ub (mm * bd) s ≤ (s + τ * k / v ^ 25
           have ⟨_, _, _, _⟩ : _ ∧ _ ∧ _ ∧ _ := ⟨py (k := 1), py (k := 2), py (k := 3), py (k := 4)⟩
           simp only [pow_one] at *
           linarith
-      _ ≤ m * m * (X * m) ^ 5 :=
-          Nat.mul_le_mul_right _ (le_trans (by norm_num) (Nat.mul_le_mul h.le_m h.le_m))
-      _ = X ^ 5 * m ^ 7 := by ring
-      _ ≤ X ^ 6 * m ^ 20 := h.pow_mul_pow_le (by norm_num) (by norm_num)
-      _ ≤ τ / v ^ 256 := h.small_le
-      _ ≤ τ * k / v ^ 256 := (Nat.le_mul_of_pos_left _ h.k_pos).trans hkW
+      _ ≤ X ^ 6 * m ^ 20 := by
+          have : 30000 ≤ m ^ 2 := by nlinarith [h.le_m]
+          nat_bound [h.le_m]
+      _ ≤ τ * k / v ^ 256 := h.small_le.trans ((Nat.le_mul_of_pos_left _ h.k_pos).trans hkW)
   -- the word of the argument
   have hs : 60 * s + s * (60 * Lc + 100) ≤ s * m ^ 10 := by
     have h210 : m ^ 2 ≤ m ^ 10 := Nat.pow_le_pow_right hm (by norm_num)

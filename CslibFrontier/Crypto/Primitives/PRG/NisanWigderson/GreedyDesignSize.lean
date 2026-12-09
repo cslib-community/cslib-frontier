@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Derandomization
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Size of the greedy design under the parameters of Arora and Barak
@@ -69,14 +70,11 @@ theorem two_pow_succ_le_length_greedyMasks {ℓ n d : ℕ} (hdn : d < n) (hℓ :
     nlinarith
   -- `n ^ (2k) 6 ^ k ≤ (ℓ - d) ^ k k ^ k ≤ (ℓ - d) ^ k 3 ^ k k!`.
   have hpow : 2 ^ k * n ^ (2 * k) * 3 ^ k ≤ (ℓ - d) ^ k * k ! * 3 ^ k := by
-    calc 2 ^ k * n ^ (2 * k) * 3 ^ k = (6 * n ^ 2) ^ k := by
-          rw [mul_pow, pow_mul, show (6 : ℕ) = 2 * 3 by rfl, mul_pow]
-          ring
-      _ ≤ ((ℓ - d) * k) ^ k := Nat.pow_le_pow_left hkey k
-      _ = (ℓ - d) ^ k * k ^ k := mul_pow _ _ _
-      _ ≤ (ℓ - d) ^ k * (3 ^ k * k !) :=
-          Nat.mul_le_mul_left _ (Nat.pow_self_le_three_pow_mul_factorial k)
-      _ = (ℓ - d) ^ k * k ! * 3 ^ k := by ring
+    have h6 : 2 ^ k * n ^ (2 * k) * 3 ^ k = (6 * n ^ 2) ^ k := by
+      rw [mul_pow, pow_mul, show (6 : ℕ) = 2 * 3 by rfl, mul_pow]; ring
+    rw [h6]
+    exact (Nat.pow_le_pow_left hkey k).trans
+      (by rw [mul_pow]; nat_bound [Nat.pow_self_le_three_pow_mul_factorial k])
   have hpow' : 2 ^ k * n ^ (2 * k) ≤ (ℓ - d) ^ k * k ! :=
     Nat.le_of_mul_le_mul_right hpow (by positivity)
   -- `C(n, k) k! ≤ n ^ k` and `(ℓ - d) ^ k ≤ C(ℓ, k) k!`.
@@ -89,12 +87,10 @@ theorem two_pow_succ_le_length_greedyMasks {ℓ n d : ℕ} (hdn : d < n) (hℓ :
     rwa [show ℓ + 1 - k = ℓ - d by omega] at this
   have hchoose : 2 ^ k * n.choose k ^ 2 ≤ ℓ.choose k := by
     refine Nat.le_of_mul_le_mul_right (c := k ! * k !) ?_ (by positivity)
-    calc 2 ^ k * n.choose k ^ 2 * (k ! * k !) = 2 ^ k * (n.choose k * k !) ^ 2 := by ring
-      _ ≤ 2 ^ k * (n ^ k) ^ 2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hn 2)
-      _ = 2 ^ k * n ^ (2 * k) := by ring
-      _ ≤ (ℓ - d) ^ k * k ! := hpow'
-      _ ≤ ℓ.choose k * k ! * k ! := Nat.mul_le_mul_right _ hl
-      _ = ℓ.choose k * (k ! * k !) := by ring
+    have h1 : 2 ^ k * n.choose k ^ 2 * (k ! * k !) ≤ 2 ^ k * n ^ (2 * k) := by
+      rw [show 2 ^ k * n.choose k ^ 2 * (k ! * k !) = 2 ^ k * (n.choose k * k !) ^ 2 by ring]
+      nat_bound
+    exact h1.trans (by nat_bound)
   have hpos : 0 < n.choose k ^ 2 := pow_pos (Nat.choose_pos hdn) 2
   have h := choose_le_length_greedyMasks_mul (a := d) hdn hnℓ
   exact Nat.le_of_mul_le_mul_right (hchoose.trans h) hpos

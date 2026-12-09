@@ -19,6 +19,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
@@ -1035,44 +1036,12 @@ private theorem card_smallTriple_le {n m r d K : ℕ} (hn : n ≤ 2 ^ K) (hK : 1
       Fintype.card (Fin r → Option (Fin n × Fin m × Bool)) = (n * m * 2 + 1) ^ r := by
     simp [Fintype.card_option, Fintype.card_prod]
     ring
-  have hbase : n * m * 2 + 1 ≤ 2 ^ (1003 * K) := by
-    have hK0 : K ≠ 0 := by omega
-    have h2K : 2 ≤ 2 ^ K := Nat.le_self_pow hK0 2
-    calc n * m * 2 + 1
-        ≤ 2 ^ K * 2 ^ (1000 * K) * 2 + 2 ^ K := by
-          have : 1 ≤ 2 ^ K := Nat.one_le_pow K 2 (by decide)
-          rw [hm]
-          gcongr
-      _ ≤ 2 ^ (1002 * K) + 2 ^ K := by
-          have h1 : 2 ^ K * 2 ^ (1000 * K) * 2 ≤ 2 ^ K * 2 ^ (1000 * K) * 2 ^ K :=
-            Nat.mul_le_mul_left _ h2K
-          have h2 : 2 ^ K * 2 ^ (1000 * K) * 2 ^ K = 2 ^ (1002 * K) := by
-            rw [← pow_add, ← pow_add]
-            congr 1
-            omega
-          linarith
-      _ ≤ 2 ^ (1002 * K) + 2 ^ (1002 * K) :=
-          Nat.add_le_add_left (Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega)) _
-      _ = 2 * 2 ^ (1002 * K) := by ring
-      _ ≤ 2 ^ K * 2 ^ (1002 * K) := Nat.mul_le_mul_right _ h2K
-      _ = 2 ^ (1003 * K) := by
-          rw [← pow_add]
-          congr 1
-          omega
-  have hexp : 1003 * K * r ≤ 22 * K * d := by
-    have hdiv : 1003 * r ≤ 22 * d := by
-      have h1 : 1003 * r ≤ 1003 * (d / 46) := Nat.mul_le_mul_left _ hr
-      have h2 : 46 * (d / 46) ≤ d := Nat.mul_div_le d 46
-      omega
-    calc 1003 * K * r = K * (1003 * r) := by ring
-      _ ≤ K * (22 * d) := Nat.mul_le_mul_left K hdiv
-      _ = 22 * K * d := by ring
+  have hbase : n * m * 2 + 1 ≤ 2 ^ (1003 * K) := by rw [hm]; nat_bound
+  have hdiv : 1003 * r ≤ 22 * d := by omega
+  have hexp : 1003 * K * r ≤ 22 * K * d := by nat_bound
   refine hcard_le.trans ?_
   rw [htarget]
-  calc (n * m * 2 + 1) ^ r
-      ≤ (2 ^ (1003 * K)) ^ r := Nat.pow_le_pow_left hbase r
-    _ = 2 ^ (1003 * K * r) := by rw [← pow_mul]
-    _ ≤ 2 ^ (22 * K * d) := Nat.pow_le_pow_right (by decide) hexp
+  nat_bound
 
 private theorem fixed_coord_card_le {n m : ℕ} {P : Finset (Fin n → Fin m)}
     {I : Finset (Fin n)} {α : Fin n → Fin m} (hfix : ∀ x ∈ P, ∀ i ∈ I, x i = α i) :
@@ -1615,29 +1584,7 @@ private theorem spread_condition {n K d : ℕ} (hn : n ≤ 2 ^ K) (hK : 1 ≤ K)
       (3 : ℝ) / 8 * (2 : ℝ) ^ (20 * K) := by
   have hd2K : d ≤ 2 ^ K := hd.trans hn
   have hK2K : K ≤ 2 ^ K := (Nat.lt_pow_self (a := 2) (n := K) (by decide)).le
-  have h1_le : 1 ≤ 2 ^ K * 2 ^ K :=
-    (Nat.one_le_pow K 2 (by decide)).trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos K))
-  have hKd : K * d ≤ 2 ^ K * 2 ^ K := Nat.mul_le_mul hK2K hd2K
-  have h40 : 40 * K * d + 2 ≤ 42 * (2 ^ K * 2 ^ K) := by nlinarith
-  have hnat : 8 * (16 * n * (40 * K * d + 2)) ≤ 3 * 2 ^ (20 * K) := by
-    have h13 : 16 * n * (40 * K * d + 2) ≤ 2 ^ (13 * K) :=
-      calc 16 * n * (40 * K * d + 2)
-          ≤ 16 * 2 ^ K * (42 * (2 ^ K * 2 ^ K)) := by gcongr
-        _ = 672 * 2 ^ (3 * K) := by ring
-        _ ≤ 2 ^ 10 * 2 ^ (3 * K) := by gcongr; decide
-        _ ≤ 2 ^ (10 * K) * 2 ^ (3 * K) :=
-            Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) (by omega))
-        _ = 2 ^ (13 * K) := by
-            rw [← pow_add]
-            congr 1
-            ring
-    have hpow : 8 * 2 ^ (13 * K) ≤ 2 ^ (20 * K) := by
-      rw [show (8 : ℕ) = 2 ^ 3 by decide, ← pow_add]
-      exact Nat.pow_le_pow_right (by decide) (by omega)
-    calc 8 * (16 * n * (40 * K * d + 2))
-        ≤ 8 * 2 ^ (13 * K) := Nat.mul_le_mul_left 8 h13
-      _ ≤ 2 ^ (20 * K) := hpow
-      _ ≤ 3 * 2 ^ (20 * K) := by omega
+  have hnat : 8 * (16 * n * (40 * K * d + 2)) ≤ 3 * 2 ^ (20 * K) := by nat_bound
   have hR : (8 : ℝ) * (16 * (n : ℝ) * ((40 * K * d + 1 : ℕ) + 1 : ℝ)) ≤
       3 * (2 : ℝ) ^ (20 * K) := by
     push_cast
@@ -1866,19 +1813,9 @@ private theorem goodState_contradiction {n K s w₀ cWidth : ℕ} (d : ℕ) {φ 
 private theorem four_mul_le_of_cumError_bound {c u K d M : ℕ} (e s₀ : ℕ)
     (hu : u ≤ 2 ^ (K * d)) (he : 2 + s₀ + K * d ≤ e * K * d)
     (hcum : c * 2 ^ (e * K * d) ≤ u * (2 ^ s₀ * M)) : 4 * c ≤ M := by
-  have hpow : 4 * 2 ^ s₀ * 2 ^ (K * d) ≤ 2 ^ (e * K * d) := by
-    calc 4 * 2 ^ s₀ * 2 ^ (K * d)
-        = 2 ^ (2 + s₀ + K * d) := by
-          rw [pow_add, pow_add]
-          norm_num
-      _ ≤ 2 ^ (e * K * d) := Nat.pow_le_pow_right (by decide) he
-  have hmul : (4 * c) * (2 ^ s₀ * 2 ^ (K * d)) ≤ M * (2 ^ s₀ * 2 ^ (K * d)) := by
-    calc (4 * c) * (2 ^ s₀ * 2 ^ (K * d))
-        = c * (4 * 2 ^ s₀ * 2 ^ (K * d)) := by ring
-      _ ≤ c * 2 ^ (e * K * d) := Nat.mul_le_mul_left c hpow
-      _ ≤ u * (2 ^ s₀ * M) := hcum
-      _ ≤ 2 ^ (K * d) * (2 ^ s₀ * M) := Nat.mul_le_mul_right _ hu
-      _ = M * (2 ^ s₀ * 2 ^ (K * d)) := by ring
+  have hpow : 4 * 2 ^ s₀ * 2 ^ (K * d) ≤ 2 ^ (e * K * d) := by nat_bound
+  have h1 : (4 * c) * (2 ^ s₀ * 2 ^ (K * d)) ≤ c * 2 ^ (e * K * d) := by nat_bound
+  have hmul : (4 * c) * (2 ^ s₀ * 2 ^ (K * d)) ≤ M * (2 ^ s₀ * 2 ^ (K * d)) := by nat_bound
   exact Nat.le_of_mul_le_mul_right hmul (by positivity)
 
 private theorem root_dense_sdiff {n K : ℕ}
@@ -2895,9 +2832,7 @@ private theorem pow_lifted_size_le {L m n : ℕ} (hm2 : 2 ≤ m) (hm : m ≤ 120
     calc (2 ^ (1000 * Nat.clog 2 m)) ^ 120
         ≤ ((240 * n) ^ 1000) ^ 120 := by gcongr
       _ = (240 * n) ^ 120000 := by rw [← pow_mul]
-  have hcoeff : 2 ^ 120 ≤ 2 ^ 120001 * 240 := by
-    have h1 : 2 ^ 120 ≤ 2 ^ 120001 := by gcongr; decide
-    exact h1.trans (Nat.le_mul_of_pos_right _ (by decide))
+  have hcoeff : 2 ^ 120 ≤ 2 ^ 120001 * 240 := by nat_bound
   have hpow : (480 * n) ^ 120001 = (2 ^ 120001 * 240) * (n * (240 * n) ^ 120000) := by
     calc (480 * n) ^ 120001 = (2 * (240 * n)) ^ 120001 := by congr 1; ring
       _ = 2 ^ 120001 * (240 * n) ^ 120001 := mul_pow _ _ _
@@ -3103,9 +3038,7 @@ theorem exists_tseitinExpander_monotone_circuit_lb (n : ℕ) (hn : 25000000 ≤ 
       by_contra h0
       have hC0 : C.size = 0 := by omega
       rw [hC0] at hbig
-      have h256 : 256 ≤ 2 ^ (K * (n / 20000)) := by
-        calc 256 = 2 ^ 8 := by decide
-          _ ≤ 2 ^ (K * (n / 20000)) := Nat.pow_le_pow_right (by decide) hKd8
+      have h256 : 256 ≤ 2 ^ (K * (n / 20000)) := by nat_bound
       omega
     have hmul : (C.size * 8 + 1) * 16 ≤ 2 ^ 8 * C.size := by omega
     have hpow : 2 ^ (K * (n / 20000)) = 2 ^ 8 * 2 ^ (K * (n / 20000) - 8) := by

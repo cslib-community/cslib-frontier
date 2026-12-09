@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Rectifier
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import Cslib.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -82,14 +83,8 @@ private theorem pattern_le (c l : ℕ) (hc : 4 * c ≤ l) (hl : 2 * Nat.log2 l �
       _ = (2 * c) * a := by ring
       _ ≤ a * a := Nat.mul_le_mul_right a hca
       _ = a ^ 2 := by ring
-  calc
-    c * l * 2 ^ (l - 2 * Nat.log2 l) ≤ a ^ 2 * 2 ^ (l - 2 * Nat.log2 l) :=
-      Nat.mul_le_mul_right _ hpoly
-    _ = 2 ^ l := by
-      dsimp [a]
-      rw [← pow_mul, ← pow_add]
-      congr 1
-      omega
+  dsimp [a] at hpoly
+  nat_bound
 
 private theorem scaled_bound (P p q : ℕ) (hP : 0 < P) (hp : 0 < p)
     (hlarge : 32 * P ≤ Nat.log2 p)
@@ -130,24 +125,14 @@ private theorem scaled_bound (P p q : ℕ) (hP : 0 < P) (hp : 0 < p)
       _ = (4 * Q) * l * 2 ^ s := by ring
       _ ≤ 2 ^ l := pattern_le (4 * Q) l (by dsimp [Q, l]; omega) hremoved.le
       _ ≤ p := Nat.log2_self_le hp.ne'
-  have hmain : Q * (l + 1) * (q / s * p) ≤ (Q + 1) * p * q := by
-    calc
-      Q * (l + 1) * (q / s * p) ≤ (Q + 1) * s * (q / s * p) :=
-        Nat.mul_le_mul_right _ hcoef
-      _ = (Q + 1) * p * (q / s * s) := by ring
-      _ ≤ (Q + 1) * p * q := Nat.mul_le_mul_left _ (Nat.div_mul_le_self q s)
-  have herr₁ : 2 * Q * (l + 1) * p ≤ p * q := by
-    simpa only [Nat.mul_comm p] using Nat.mul_le_mul_left p hcol
-  have herr₂ : 2 * Q * (l + 1) * (q * 2 ^ s) ≤ p * q := by
-    nlinarith only [Nat.mul_le_mul_right q hpattern]
+  have hmain : Q * (l + 1) * (q / s * p) ≤ (Q + 1) * p * q := by nat_bound
+  have herr₁ : 2 * Q * (l + 1) * p ≤ p * q := by nat_bound
+  have herr₂ : 2 * Q * (l + 1) * (q * 2 ^ s) ≤ p * q := by nat_bound
   have hceil : q ⌈/⌉ s ≤ q / s + 1 :=
     (ceilDiv_le_iff_le_mul hs).2 (Nat.lt_mul_div_succ q hs).le
-  have hbudget : (q ⌈/⌉ s) * p + q * 2 ^ (s - 1) ≤ q / s * p + p + q * 2 ^ s := by
-    calc
-      (q ⌈/⌉ s) * p + q * 2 ^ (s - 1) ≤ (q / s + 1) * p + q * 2 ^ s :=
-        Nat.add_le_add (Nat.mul_le_mul_right p hceil)
-          (Nat.mul_le_mul_left q (Nat.pow_le_pow_right (by omega) (Nat.sub_le s 1)))
-      _ = q / s * p + p + q * 2 ^ s := by ring
+  have hbudget : (q ⌈/⌉ s) * p + q * 2 ^ (s - 1) ≤ q / s * p + p + q * 2 ^ s :=
+    (Nat.add_le_add (Nat.mul_le_mul_right p hceil)
+      (by nat_bound : q * 2 ^ (s - 1) ≤ q * 2 ^ s)).trans_eq (by ring)
   have htotal : Q * (l + 1) * ((q ⌈/⌉ s) * p + q * 2 ^ (s - 1)) ≤
       (Q + 2) * p * q := by
     have h := Nat.mul_le_mul_left (Q * (l + 1)) hbudget

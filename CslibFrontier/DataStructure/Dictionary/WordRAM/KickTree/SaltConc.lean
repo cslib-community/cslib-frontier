@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc
 public import CslibFrontier.Probability.KWiseIndependent.SaltSearch
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
@@ -64,11 +65,9 @@ theorem sMaxKick_lt_two_pow_bCharWhp {c n_max : ℕ} (hth : kickThreshold c ≤ 
   have hell := sixtyFive_le_logLogFactor hth
   let ell := Dynamic.logLogFactor n_max
   have hprod : sMaxKick c n_max ≤ 2 ^ (2 * ell) := by
-    calc sMaxKick c n_max
-        = (4 * (SuccinctWhp.cEff c + 8)) * Nat.log 2 n_max := rfl
-      _ ≤ slabScale n_max * slabScale n_max := Nat.mul_le_mul h1 hm_le
-      _ = 2 ^ ell * 2 ^ ell := rfl
-      _ = 2 ^ (2 * ell) := by rw [← Nat.pow_add, Nat.two_mul]
+    change (4 * (SuccinctWhp.cEff c + 8)) * Nat.log 2 n_max ≤ 2 ^ (2 * ell)
+    have hL : slabScale n_max = 2 ^ ell := rfl
+    nat_bound [hL ▸ h1, hL ▸ hm_le]
   exact hprod.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (by
     dsimp only [ell]
     omega))
@@ -140,17 +139,7 @@ private theorem mConc_mul_sMax_z2Cap_le_kIndepKick {c n_max : ℕ} (hth : kickTh
   have hk20 := mConc_mul_le_kIndepKick hth
   have hsmax := sMaxKick_le_slabScale_sq hth
   have hcap := z2CapKick_le_slabScale_sq hth
-  have hprod : sMaxKick c n_max * z2CapKick c n_max ≤ (slabScale n_max) ^ 6 := by
-    calc sMaxKick c n_max * z2CapKick c n_max
-        ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 2 := Nat.mul_le_mul hsmax hcap
-      _ = (slabScale n_max) ^ 4 := by ring
-      _ ≤ (slabScale n_max) ^ 6 := Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-  exact (Nat.mul_le_mul_left _ hprod).trans (by
-    calc 2 * mConc c n_max * (slabScale n_max) ^ 6
-        ≤ 20 * mConc c n_max * (slabScale n_max) ^ 6 := by
-          gcongr
-          decide
-      _ ≤ kIndepKick n_max := hk20)
+  nat_bound [slabScale_pos n_max]
 
 private theorem sMaxKick_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     1 ≤ sMaxKick c n_max ∧
@@ -187,14 +176,7 @@ private theorem sMaxKick_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
   have hexp : (SuccinctWhp.cEff c + 5) * (Nat.log 2 n_max + 1) + 9 ≤ 2 * sMaxKick c n_max := by
     unfold sMaxKick
     nlinarith
-  calc 512 * n_max ^ (SuccinctWhp.cEff c + 5)
-      ≤ 2 ^ 9 * (2 ^ (Nat.log 2 n_max + 1)) ^ (SuccinctWhp.cEff c + 5) :=
-        Nat.mul_le_mul_left 512 (Nat.pow_le_pow_left hn_lt _)
-    _ = 2 ^ ((SuccinctWhp.cEff c + 5) * (Nat.log 2 n_max + 1) + 9) := by
-        rw [← Nat.pow_mul, mul_comm (Nat.log 2 n_max + 1), ← Nat.pow_add, add_comm 9]
-    _ ≤ 2 ^ (2 * sMaxKick c n_max) := Nat.pow_le_pow_right two_pos hexp
-    _ = 4 ^ sMaxKick c n_max := by
-        rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← Nat.pow_mul, mul_comm]
+  nat_bound [Nat.pow_le_pow_left hn_lt (SuccinctWhp.cEff c + 5)]
 
 /-! ## Section 2: Salted intra-bucket search primitives -/
 
@@ -486,21 +468,12 @@ private theorem six_mul_mConc_mul_ell_le_nMax {c n_max : ℕ} (hth : kickThresho
     (four_mul_le_two_pow_pred (Dynamic.logLogFactor n_max) (by omega)).trans
       (Nat.pow_le_pow_right two_pos (by omega))
   have hn_L12 : (slabScale n_max) ^ 12 ≤ n_max := slabScale_pow12_le_nMax hth
-  have hpow_le : 6 * (slabScale n_max) ^ 3 ≤ 4 * (slabScale n_max) ^ 12 := by
-    have hL_ge : 2 ≤ slabScale n_max := by
-      unfold slabScale
-      exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))
-    have h9 : 6 ≤ (slabScale n_max) ^ 9 :=
-      (by decide : 6 ≤ 2 ^ 9).trans (Nat.pow_le_pow_left hL_ge 9)
-    calc 6 * (slabScale n_max) ^ 3 ≤ (slabScale n_max) ^ 9 * (slabScale n_max) ^ 3 :=
-          Nat.mul_le_mul_right _ h9
-      _ = (slabScale n_max) ^ 12 := by ring
-      _ ≤ 4 * (slabScale n_max) ^ 12 := by omega
-  calc 6 * mConc c n_max * (4 * Dynamic.logLogFactor n_max)
-      ≤ 6 * (slabScale n_max) ^ 2 * slabScale n_max := by gcongr
-    _ = 6 * (slabScale n_max) ^ 3 := by ring
-    _ ≤ 4 * (slabScale n_max) ^ 12 := hpow_le
-    _ ≤ 4 * n_max := Nat.mul_le_mul_left 4 hn_L12
+  have hL_ge : 2 ≤ slabScale n_max := by
+    unfold slabScale
+    exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))
+  have h9 : 6 ≤ (slabScale n_max) ^ 9 :=
+    (by decide : 6 ≤ 2 ^ 9).trans (Nat.pow_le_pow_left hL_ge 9)
+  nat_bound
 
 private theorem saltConc_moment_budget {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     let D := 4 * Dynamic.logLogFactor n_max

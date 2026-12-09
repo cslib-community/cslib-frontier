@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictionary
 public import CslibFrontier.Computability.Circuit.Replication
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -218,15 +219,7 @@ private theorem batch_construction_cost (n s M N r L : ℕ) (hN : N ≤ 2 ^ n)
   set P := (n + 1) ^ 3
   have hU : 1 ≤ U := Nat.one_le_two_pow
   have hMU : M ≤ U := (hM.trans (Nat.div_le_self _ _)).trans hN
-  have hd : d ≤ 2 * n + 2 := by
-    apply Nat.clog_le_of_le_pow
-    have he : 2 ^ (2 * n + 2) = 4 * (U * U) := by
-      rw [pow_add, mul_comm 2 n, pow_mul, ← hUdef]
-      ring
-    have hp := Nat.mul_le_mul hrN hLN
-    have hU2 := Nat.le_mul_of_pos_right U hU
-    rw [he, mul_add, mul_one, mul_left_comm]
-    omega
+  have hd : d ≤ 2 * n + 2 := Nat.clog_le_of_le_pow (by nat_bound)
   have hP : 1 ≤ P := Nat.one_le_pow _ _ (by omega)
   have hn1 : n + 1 ≤ P := Nat.le_self_pow (by decide) _
   have hn2 : (n + 1) ^ 2 ≤ P := Nat.pow_le_pow_right (by omega) (by decide)
@@ -251,19 +244,17 @@ private theorem batch_construction_cost (n s M N r L : ℕ) (hN : N ≤ 2 ^ n)
   have hmember : (2 * L + 1) * (4 * ((n + 2) + n + 1)) +
       200 * (2 * L + 1) * (n + (n + 2) + 1) ^ 2 + 40000 * (P * (L + 0 + 1)) + 4 * n ≤
         85440 * (L * P) := by
-    have h1 : (2 * L + 1) * (4 * ((n + 2) + n + 1)) ≤ 36 * (L * P) :=
-      (Nat.mul_le_mul (by omega : 2 * L + 1 ≤ 3 * L) (by omega : _ ≤ 12 * P)).trans_eq (by ring)
     have h2 : 200 * (2 * L + 1) * (n + (n + 2) + 1) ^ 2 ≤ 5400 * (L * P) := by
       have hs : (n + (n + 2) + 1) ^ 2 ≤ 9 * P := by
-        calc (n + (n + 2) + 1) ^ 2 ≤ (3 * (n + 1)) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-          _ ≤ 9 * P := by rw [mul_pow]; exact Nat.mul_le_mul_left _ hn2
-      calc 200 * (2 * L + 1) * (n + (n + 2) + 1) ^ 2 ≤ 200 * (3 * L) * (9 * P) := by gcongr; omega
-        _ = 5400 * (L * P) := by ring
-    have h3 : 40000 * (P * (L + 0 + 1)) ≤ 80000 * (L * P) := by
-      linarith [Nat.le_mul_of_pos_left P hL]
-    have h4 : 4 * n ≤ 4 * (L * P) :=
-      Nat.mul_le_mul_left 4 ((Nat.le_succ n).trans (hn1.trans (Nat.le_mul_of_pos_left P hL)))
-    omega
+        have : n + (n + 2) + 1 ≤ 3 * (n + 1) := by omega
+        nat_bound
+      have : 2 * L + 1 ≤ 3 * L := by omega
+      nat_bound
+    have h1 : (2 * L + 1) * (4 * ((n + 2) + n + 1)) ≤ 36 * (L * P) := by
+      have : 2 * L + 1 ≤ 3 * L := by omega
+      have : 4 * ((n + 2) + n + 1) ≤ 12 * P := by omega
+      nat_bound
+    nat_bound
   have hmem_full : (2 * L + 1) * (4 * ((n + 2) + n + 1)) + 2 * L * s +
       200 * (2 * L + 1) * (n + (n + 2) + 1) ^ 2 + 40000 * powerBudget n s 0 L + 4 * n ≤
         40002 * (L * s) + 85440 * (L * P) := by

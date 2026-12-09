@@ -12,6 +12,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Order.Filter.AtTopBot.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -67,15 +68,10 @@ private theorem formulaBound_le {a c d s p h r n : ℕ}
       _ = 2 ^ d := by rw [← pow_add, Nat.sub_add_cancel hrle]
   have had : 2 ^ a * (2 ^ d / d) * d = 2 ^ (a + d) := by
     rw [mul_assoc, hdivmul, pow_add]
-  have hA : 2 ^ a * a ≤ 2 ^ (n - h) := by
-    calc 2 ^ a * a ≤ 2 ^ a * 2 ^ (p + 1) := Nat.mul_le_mul_left _ ha
-      _ = 2 ^ (a + (p + 1)) := (pow_add ..).symm
-      _ ≤ 2 ^ (n - h) := Nat.pow_le_pow_right two_pos (by omega)
+  have hA : 2 ^ a * a ≤ 2 ^ (n - h) := by nat_bound
   have hS : 2 ^ a * (2 ^ d / d) * d ^ 2 ≤ 2 ^ (n - h) := by
-    calc 2 ^ a * (2 ^ d / d) * d ^ 2 = (2 ^ a * (2 ^ d / d) * d) * d := by ring
-      _ = 2 ^ (a + d) * 2 ^ r := by rw [had, hd]
-      _ = 2 ^ (a + d + r) := (pow_add ..).symm
-      _ ≤ 2 ^ (n - h) := Nat.pow_le_pow_right two_pos (by omega)
+    rw [hdiv, hd]
+    nat_bound
   have hT : 2 ^ (a + d) ≤ 2 ^ (n - h) := Nat.pow_le_pow_right two_pos (by omega)
   have hsM : s ≤ 2 ^ c :=
     (by omega : s ≤ p).trans (Nat.lt_two_pow_self.le.trans
@@ -83,22 +79,21 @@ private theorem formulaBound_le {a c d s p h r n : ℕ}
   have hrows : (2 ^ c / s + 1) * s ≤ 2 * 2 ^ c := by
     have := Nat.div_mul_le_self (2 ^ c) s
     nlinarith only [this, hsM]
-  have hpow : 2 ^ (a + (d - r) + s + c) ≤ 2 * 2 ^ (n - h) := by
-    calc 2 ^ (a + (d - r) + s + c) ≤ 2 ^ ((n - h) + 1) :=
-        Nat.pow_le_pow_right two_pos (by omega)
-      _ = 2 * 2 ^ (n - h) := by rw [pow_succ, mul_comm]
   have hK : 2 ^ a * (2 ^ d / d) * (2 ^ c / s + 1) * (2 ^ s * c * s) ≤
       12 * p * 2 ^ (n - h) := by
-    calc 2 ^ a * (2 ^ d / d) * (2 ^ c / s + 1) * (2 ^ s * c * s)
-        = (2 ^ a * (2 ^ d / d) * 2 ^ s * c) * ((2 ^ c / s + 1) * s) := by ring
-      _ ≤ (2 ^ a * (2 ^ d / d) * 2 ^ s * c) * (2 * 2 ^ c) :=
-        Nat.mul_le_mul_left _ hrows
-      _ = 2 * c * 2 ^ (a + (d - r) + s + c) := by
-        rw [hdiv]
-        simp only [pow_add]
-        ring
-      _ ≤ 2 * c * (2 * 2 ^ (n - h)) := Nat.mul_le_mul_left _ hpow
-      _ = 12 * p * 2 ^ (n - h) := by rw [hc]; ring
+    have h1 : 2 ^ a * (2 ^ d / d) * (2 ^ c / s + 1) * (2 ^ s * c * s) ≤
+        2 ^ a * (2 ^ d / d) * 2 ^ s * c * (2 * 2 ^ c) := by
+      calc _ = (2 ^ a * (2 ^ d / d) * 2 ^ s * c) * ((2 ^ c / s + 1) * s) := by ring
+        _ ≤ _ := Nat.mul_le_mul_left _ hrows
+    have h2 : 2 ^ a * (2 ^ d / d) * 2 ^ s * c * (2 * 2 ^ c) =
+        6 * p * 2 ^ (a + (d - r) + s + c) := by
+      rw [hdiv, hc]
+      simp only [pow_add]
+      ring
+    have hpow : 2 ^ (a + (d - r) + s + c) ≤ 2 * 2 ^ (n - h) := by
+      rw [← pow_succ']
+      nat_bound
+    exact h1.trans (h2 ▸ by nat_bound)
   have hsplit : formulaBound a c d s =
       2 ^ a * a + 2 ^ a * (2 ^ d / d) * d ^ 2 +
       2 ^ a * (2 ^ d / d) * (2 ^ c / s + 1) * (2 ^ s * c * s) +
@@ -162,13 +157,10 @@ theorem eventually_exists_formulaBound_le (P : ℕ) :
       (Nat.mul_le_mul_right h (by dsimp only [q]; omega : 2 * P + 1 ≤ q)).trans hlow
     nlinarith only [hsh, hqh]
   have hpoly : 2 * P * p * (12 * p + 3) ≤ 2 ^ h := by
+    have hp15 : 12 * p + 3 ≤ 15 * p := by omega
     have hpq : p ≤ 2 * q * h := by nlinarith only [hhigh, hHh]
-    calc 2 * P * p * (12 * p + 3) ≤ 2 * P * p * (15 * p) :=
-        Nat.mul_le_mul_left _ (by omega)
-      _ = 30 * P * p ^ 2 := by ring
-      _ ≤ 30 * P * (2 * q * h) ^ 2 := by gcongr
-      _ = 120 * P * q ^ 2 * h ^ 2 := by ring
-      _ ≤ 2 ^ h := hH h (by omega)
+    have h0 : 2 * P * p * (12 * p + 3) ≤ 30 * P * p ^ 2 := by nat_bound
+    exact (h0.trans (by nlinarith [Nat.pow_le_pow_left hpq 2])).trans (hH h (by omega))
   have hbound := formulaBound_le hp hr rfl rfl hsh haeq (by dsimp only [a]; omega)
   have hmainbound : 2 * P * p * (2 ^ (a + d) * (2 ^ c / s)) ≤
       (2 * P + 1) * 2 ^ n := by
@@ -181,11 +173,10 @@ theorem eventually_exists_formulaBound_le (P : ℕ) :
         rw [← he, pow_add]
         ring
   have herr : 2 * P * p * ((12 * p + 3) * 2 ^ (n - h)) ≤ 2 ^ n := by
-    have hhn : h ≤ n := by omega
-    calc 2 * P * p * ((12 * p + 3) * 2 ^ (n - h)) =
-        (2 * P * p * (12 * p + 3)) * 2 ^ (n - h) := by ring
-      _ ≤ 2 ^ h * 2 ^ (n - h) := Nat.mul_le_mul_right _ hpoly
-      _ = 2 ^ n := by rw [← pow_add, Nat.add_sub_cancel' hhn]
+    have : 2 * P * p * ((12 * p + 3) * 2 ^ (n - h)) ≤ 2 ^ h * 2 ^ (n - h) := by
+      rw [← mul_assoc]
+      exact Nat.mul_le_mul_right _ hpoly
+    exact this.trans (by nat_bound)
   refine ⟨a, c, r, s, hspos, by omega, ?_⟩
   change P * p * formulaBound a c d s ≤ (P + 1) * 2 ^ n
   have htwice := Nat.mul_le_mul_left (2 * P * p) hbound

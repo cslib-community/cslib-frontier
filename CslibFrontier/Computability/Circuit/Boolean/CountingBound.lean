@@ -12,6 +12,7 @@ public import Cslib.Computability.Circuit.Boolean.Counting
 public import Mathlib.Data.Nat.Log
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -64,32 +65,12 @@ theorem card_computableFunctions_le_two_pow (n s : ℕ) :
   have hns : n + s + 1 ≤ 2 ^ L := Nat.le_pow_clog (by decide) (n + s + 1)
   have hs1 : s + 1 ≤ 2 ^ L := (by omega : s + 1 ≤ n + s + 1).trans hns
   have hns0 : n + s ≤ 2 ^ L := (by omega : n + s ≤ n + s + 1).trans hns
-  have hbase : 5 * (n + s + 1) ^ 2 ≤ 2 ^ (2 * L + 3) := by
-    calc 5 * (n + s + 1) ^ 2
-        ≤ 8 * (2 ^ L) ^ 2 := Nat.mul_le_mul (by decide) (Nat.pow_le_pow_left hns 2)
-      _ = 2 ^ (2 * L + 3) := by
-        rw [← pow_mul, pow_add]
-        ring
-  have hpow : (5 * (n + s + 1) ^ 2) ^ s ≤ 2 ^ (s * (2 * L + 3)) := by
-    calc (5 * (n + s + 1) ^ 2) ^ s
-        ≤ (2 ^ (2 * L + 3)) ^ s := Nat.pow_le_pow_left hbase s
-      _ = 2 ^ (s * (2 * L + 3)) := by rw [← pow_mul, mul_comm]
-  have hends : (s + 1) * (n + s) ≤ 2 ^ (2 * L + 3) := by
-    calc (s + 1) * (n + s)
-        ≤ 2 ^ L * 2 ^ L := Nat.mul_le_mul hs1 hns0
-      _ = 2 ^ (2 * L) := by rw [← pow_add, two_mul]
-      _ ≤ 2 ^ (2 * L + 3) := Nat.pow_le_pow_right (by decide) (by omega)
-  calc (computableFunctions n s).ncard
-      ≤ (computableFunctions n s).ncard * s.factorial :=
-        Nat.le_mul_of_pos_right _ (Nat.factorial_pos s)
-    _ ≤ (s + 1) * (5 * (n + s + 1) ^ 2) ^ s * (n + s) :=
-        card_computableFunctions_mul_factorial_le n s
-    _ = ((s + 1) * (n + s)) * (5 * (n + s + 1) ^ 2) ^ s := by ring
-    _ ≤ 2 ^ (2 * L + 3) * 2 ^ (s * (2 * L + 3)) := Nat.mul_le_mul hends hpow
-    _ = 2 ^ computableFunctionsLogBound n s := by
-        rw [← pow_add, computableFunctionsLogBound]
-        congr 1
-        ring
+  have hbase : 5 * (n + s + 1) ^ 2 ≤ 2 ^ (2 * L + 3) := by nat_bound
+  have hpow : (5 * (n + s + 1) ^ 2) ^ s ≤ 2 ^ (s * (2 * L + 3)) := by nat_bound
+  have hends : (s + 1) * (n + s) ≤ 2 ^ (2 * L + 3) := by nat_bound
+  change _ ≤ 2 ^ ((s + 1) * (2 * L + 3))
+  exact (Nat.le_mul_of_pos_right _ (Nat.factorial_pos s)).trans
+    ((card_computableFunctions_mul_factorial_le n s).trans (by nat_bound))
 
 /-- Elementary polynomial upper bound on `computableFunctionsLogBound n s`: since
 `Nat.clog 2 (n + s + 1) ≤ n + s + 1`, we have
@@ -158,12 +139,8 @@ theorem card_computableFunctions_two_pow_div_five_mul_le {n : ℕ} (hn : 16 ≤ 
   have hexp : n * (s + 2) ≤ 2 ^ n / 4 := by
     apply (Nat.le_div_iff_mul_le (by norm_num)).mpr
     nlinarith
-  calc c ≤ 4 * s ^ 2 * (60 * s) ^ s := hc'
-    _ ≤ (2 ^ n) ^ 2 * (2 ^ n) ^ s := by
-        gcongr
-        · nlinarith
-        · omega
-    _ = 2 ^ (n * (s + 2)) := by rw [← pow_add, ← pow_mul]; ring_nf
-    _ ≤ 2 ^ (2 ^ n / 4) := Nat.pow_le_pow_right two_pos hexp
+  have h4s : 4 * s ^ 2 ≤ (2 ^ n) ^ 2 := by nlinarith
+  have h60s : 60 * s ≤ 2 ^ n := by omega
+  nat_bound
 
 end Cslib.Circuits.Boolean

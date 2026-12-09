@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -55,26 +56,12 @@ theorem two_mul_card_not_isKUnique_mul_le {c b k B : ℕ} (hc : 1 ≤ c) (hB : 1
     ¬ IsKUnique k (simpleTabTuple T₁))
   set Code := doubleTabCodeBound c (8 * c) 4 k
   set N := Fintype.card (DoubleTabTopSeed c (8 * c) b)
-  have hbound_code : 2 * Code ≤ 2 ^ (3 * b) := by
-    calc 2 * Code = 2 * 1 * Code := by ring
-      _ ≤ 2 * B * Code := Nat.mul_le_mul_right Code (Nat.mul_le_mul_left 2 hB)
-      _ ≤ 2 ^ (3 * b) := hbound
+  have hbound_code : 2 * Code ≤ 2 ^ (3 * b) := by nat_bound
   have hbad_le : 2 ^ (6 * b) * Bad ≤ 2 * Code ^ 2 * N :=
     card_not_isKUnique_eight_mul_le hc hbound_code
   have hmul : 2 ^ (6 * b) * (2 * Bad * B) ≤ 2 ^ (6 * b) * N := by
-    calc 2 ^ (6 * b) * (2 * Bad * B)
-        = (2 * B) * (2 ^ (6 * b) * Bad) := by ring
-      _ ≤ (2 * B) * (2 * Code ^ 2 * N) := Nat.mul_le_mul_left _ hbad_le
-      _ = (2 * B * (2 * Code ^ 2)) * N := by ring
-      _ ≤ (2 * B * Code) ^ 2 * N := by
-        refine Nat.mul_le_mul_right N ?_
-        have hB_sq : B ≤ B * B := Nat.le_mul_of_pos_left B hB
-        nlinarith
-      _ ≤ (2 ^ (3 * b)) ^ 2 * N := by gcongr
-      _ = 2 ^ (6 * b) * N := by
-        rw [← Nat.pow_mul]
-        congr 2
-        ring
+    have h4 : 4 * B * Code ^ 2 ≤ 2 ^ (6 * b) := by nat_bound
+    nat_bound
   exact Nat.le_of_mul_le_mul_left hmul (Nat.two_pow_pos (6 * b))
 
 /-- **Canonical Double Tabulation parameters**: for `c = 2 * max c_exp 1` characters of bit-width
@@ -116,30 +103,11 @@ theorem mul_doubleTabCodeBound_le {c_exp b k A : ℕ} (hb : doubleTabMinB c_exp 
   set c := 2 * max c_exp 1
   have hb_min : 4 * (24 * c + 8) ^ 2 ≤ b := doubleTabMinB_eq c_exp ▸ hb
   have hb_8c : 8 * c ≤ b := by nlinarith
-  have hck_cube : c * k ≤ b ^ 3 := by
-    calc c * k ≤ b * b ^ 2 := Nat.mul_le_mul (by omega) hk
-      _ = b ^ 3 := by ring
+  have hck_cube : c * k ≤ b ^ 3 := by nat_bound
   have hcode_pow : doubleTabCodeBound c (8 * c) 4 k ≤ b ^ (24 * c + 5) := by
     unfold doubleTabCodeBound
-    calc c * ((c * k) ^ (2 * c) * (8 * c)) ^ 4
-        ≤ b * (((b ^ 3) ^ (2 * c) * b) ^ 4) :=
-          by gcongr; omega
-      _ = b ^ (24 * c + 5) := by
-        rw [← Nat.pow_mul, ← pow_succ, ← Nat.pow_mul, ← pow_succ']
-        congr 1
-        ring
-  calc A * doubleTabCodeBound c (8 * c) 4 k
-      ≤ (2 ^ (2 * b) * b ^ 2) * b ^ (24 * c + 5) := Nat.mul_le_mul hA hcode_pow
-    _ = 2 ^ (2 * b) * b ^ (24 * c + 7) := by
-        rw [Nat.mul_assoc, ← Nat.pow_add]
-        congr 2
-        ring
-    _ ≤ 2 ^ (2 * b) * b ^ (24 * c + 8) := by gcongr <;> omega
-    _ ≤ 2 ^ (2 * b) * 2 ^ b :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_two_pow (by omega) hb_min)
-    _ = 2 ^ (3 * b) := by
-        rw [← Nat.pow_add]
-        congr 1
-        ring
+    nat_bound
+  have hbp : b ^ (24 * c + 7) ≤ 2 ^ b := Nat.pow_le_two_pow (by omega) (by nlinarith)
+  nat_bound
 
 end Cslib.Probability

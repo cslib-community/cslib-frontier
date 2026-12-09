@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.List.GetD
 
 /-!
@@ -185,20 +186,11 @@ private theorem factorial_mul_pow_le {k l L B : ℕ} (hk : k ≤ 3 * L) (hl : l 
   have hkT : k ≤ T := (by omega : k ≤ 3 * L + 3).trans Nat.lt_two_pow_self.le
   have hbase : l * (B + 1) ^ 2 + 1 ≤ T := by
     have h1 : l * (B + 1) ^ 2 + 1 ≤ (l + 1) * (B + 1) ^ 2 := by
-      have : 1 ≤ (B + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      nlinarith
+      nlinarith [Nat.one_le_pow 2 (B + 1) (Nat.succ_pos B)]
     have h2 : l + 1 ≤ 2 ^ (L + 1) := (by omega : l + 1 ≤ L + 2).trans Nat.lt_two_pow_self
-    have h3 : (B + 1) ^ 2 ≤ 2 ^ (2 * L + 2) :=
-      (Nat.pow_le_pow_left hB 2).trans_eq (by rw [← pow_mul]; ring_nf)
-    calc l * (B + 1) ^ 2 + 1 ≤ (l + 1) * (B + 1) ^ 2 := h1
-      _ ≤ 2 ^ (L + 1) * 2 ^ (2 * L + 2) := Nat.mul_le_mul h2 h3
-      _ = T := by rw [hT, ← pow_add]; ring_nf
-  calc k ! * (l * (B + 1) ^ 2 + 1) ^ k ≤ T ^ k * T ^ k :=
-        Nat.mul_le_mul ((Nat.factorial_le_pow k).trans (Nat.pow_le_pow_left hkT k))
-          (Nat.pow_le_pow_left hbase k)
-    _ = T ^ (2 * k) := by rw [← pow_add]; ring_nf
-    _ ≤ T ^ (6 * L) := Nat.pow_le_pow_right hT1 (by omega)
-    _ = 2 ^ ((3 * L + 3) * (6 * L)) := by rw [hT, ← pow_mul]
+    exact h1.trans (by nat_bound)
+  exact (Nat.mul_le_mul ((Nat.factorial_le_pow k).trans (Nat.pow_le_pow_left hkT k))
+    (Nat.pow_le_pow_left hbase k)).trans (by dsimp only [T]; nat_bound)
 
 /-- Every coefficient of a system has absolute value below `2 ^ L`, `L` its encoded length. -/
 private theorem abs_le_two_pow {C : List LinearInequality} {c : LinearInequality} (hc : c ∈ C)

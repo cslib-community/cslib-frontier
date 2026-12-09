@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.BaseChange
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -90,12 +91,9 @@ theorem nds_expand_mul_le {S : Type} [CommRing S] {K : KT S} {B X u m c : ℕ}
     (hK : K.nds ≤ u ^ m) (hB : B + 1 ≤ X) (hXu : 1000 * X ^ 3 ≤ u)
     (hc : c * X ^ 2 ≤ 1000 * X ^ 3) :
     (K.expand B).nds * (c * X) ≤ 2 * u ^ (m + 1) := by
-  calc (K.expand B).nds * (c * X)
-      ≤ K.nds * (2 * X) * (c * X) :=
-        Nat.mul_le_mul_right _ ((KT.nds_expand B K).trans (Nat.mul_le_mul_left _ (by omega)))
-    _ = K.nds * (2 * (c * X ^ 2)) := by ring
-    _ ≤ u ^ m * (2 * u) := Nat.mul_le_mul hK (by omega)
-    _ = 2 * u ^ (m + 1) := by rw [pow_succ]; ring
+  have h1 : (K.expand B).nds ≤ K.nds * (2 * X) :=
+    (KT.nds_expand B K).trans (Nat.mul_le_mul_left _ (by omega))
+  nat_bound
 
 /-- Expansion-size bound `c * ((K.expand B).nds * (J + 1)) ≤ u ^ (m + 2)` from `K.nds ≤ u ^ m` and
 `J + 1 ≤ X`. -/
@@ -106,12 +104,8 @@ theorem mul_nds_expand_mul_le {S : Type} [CommRing S] {K : KT S} {B J X u m c : 
   have h2u : 2 ≤ u := by
     have : 1 ≤ X ^ 3 := Nat.one_le_pow 3 X (by omega)
     omega
-  calc c * ((K.expand B).nds * (J + 1))
-      ≤ c * ((K.expand B).nds * X) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hJX)
-    _ = (K.expand B).nds * (c * X) := by ring
-    _ ≤ 2 * u ^ (m + 1) := nds_expand_mul_le hK hB hXu hc
-    _ ≤ u * u ^ (m + 1) := Nat.mul_le_mul_right _ h2u
-    _ = u ^ (m + 2) := (pow_succ' u (m + 1)).symm
+  have h1 := nds_expand_mul_le hK hB hXu hc
+  nat_bound
 
 /-- The cutting program and four plain-instance bounds shared by `prop_next_round` and
 `prop_approx_acc_round_num`. -/
@@ -201,20 +195,14 @@ private theorem prop_next_round {h : ℕ} (hh : 17 ≤ h) {u α : ℕ} (hα : 5 
     obtain ⟨e', he'⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
     have m1 : (8 * J + 10) * (K.expand B).nds ≤ u ^ e' := by
       have := nds_expand_mul_le (B := B) hK (by omega) hXu (c := 9) (by omega)
-      calc (8 * J + 10) * (K.expand B).nds ≤ 9 * X * (K.expand B).nds :=
-            Nat.mul_le_mul_right _ (by omega)
-        _ = (K.expand B).nds * (9 * X) := by ring
-        _ ≤ 2 * u ^ (h * α + 1) := this
-        _ ≤ u ^ (h * α + 1 + 1) := by have := pbig (h * α + 1); omega
-        _ ≤ u ^ e' := Nat.pow_le_pow_right hu1 (by omega)
+      have h9 : 8 * J + 10 ≤ 9 * X := by omega
+      nat_bound
     have m2 : u ^ f ≤ u ^ e' := Nat.pow_le_pow_right hu1 (by omega)
     have m3 : (u ^ (16 * h - 16) + 30) * u ^ g ≤ u ^ e' := by
-      have : 30 ≤ 30 * u ^ (16 * h - 16) := by have := ppos (16 * h - 16); omega
-      calc (u ^ (16 * h - 16) + 30) * u ^ g ≤ (31 * u ^ (16 * h - 16)) * u ^ g :=
-          Nat.mul_le_mul_right _ (by omega)
-        _ = 31 * u ^ (16 * h - 16 + g) := by rw [pow_add]; ring
-        _ ≤ u ^ (16 * h - 16 + g + 1) := by have := pbig (16 * h - 16 + g); omega
-        _ ≤ u ^ e' := Nat.pow_le_pow_right hu1 (by omega)
+      have : u ^ (16 * h - 16) + 30 ≤ 31 * u ^ (16 * h - 16) := by
+        have := ppos (16 * h - 16)
+        omega
+      nat_bound
     have m4 : 30 ≤ u ^ e' := by
       obtain ⟨e'', he''⟩ : ∃ e'', e' = e'' + 1 := ⟨e' - 1, by omega⟩
       have := pbig e''
@@ -234,12 +222,8 @@ private theorem prop_next_round {h : ℕ} (hh : 17 ≤ h) {u α : ℕ} (hα : 5 
       have := nds_expand_mul_le (B := B) hK (by omega) hXu (c := 14 * X) (by
         rw [show 14 * X * X ^ 2 = 14 * X ^ 3 by ring]
         omega)
-      calc (gt id J B K []).code.size
-          ≤ (K.expand B).nds * ((J + 1) * (4 * (0 + K.ht + (B + J)) + 100)) := s3
-        _ ≤ (K.expand B).nds * (X * (14 * X)) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul hJX (by omega))
-        _ = (K.expand B).nds * (14 * X * X) := by ring
-        _ ≤ 2 * u ^ (h * α + 1) := this
+      have h14 : 4 * (0 + K.ht + (B + J)) + 100 ≤ 14 * X := by omega
+      nat_bound
     have s5 : 2 * D.size ≤ 2 * u ^ (h * α) := Nat.mul_le_mul_left _ hDs
     have s6 : sW + 1500 ≤ u ^ (16 * h) := by
       calc sW + 1500 ≤ u ^ 1 := by rw [pow_one]; omega
@@ -318,11 +302,10 @@ theorem prop_next {h : ℕ} (hh : 17 ≤ h) {C₀ v₀ : ℕ} (hcut : CutHyp θ 
               (Nat.mul_le_mul_left 10 h3)) (le_of_eq ?_)
             ring
         _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
-    calc 1000 * (B + (3 * α + 1) * (J + 1) + K.ht + 10) ^ 3 ≤ l * (l * (α * l) ^ (k + 3)) ^ 3 :=
-          Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left h4 3)
-      _ ≤ l * (l * (l ^ (α + 1)) ^ (k + 3)) ^ 3 := by gcongr
-      _ = l ^ (4 + 3 * ((α + 1) * (k + 3))) := by ring
-      _ ≤ v := pw _ (by nlinarith)
+    have hexp : 4 + 3 * ((α + 1) * (k + 3)) ≤ (2 * C₀ + 6 * (k + 3) + 4) * α := by nlinarith
+    exact (by nat_bound :
+      1000 * (B + (3 * α + 1) * (J + 1) + K.ht + 10) ^ 3 ≤
+        l ^ (4 + 3 * ((α + 1) * (k + 3)))).trans (pw _ hexp)
   have hcst : cst ≤ v := by omega
   set X := B + (3 * α + 1) * (J + 1) + K.ht + 10 with hXdef
   have hX10 : 10 ≤ X := by omega

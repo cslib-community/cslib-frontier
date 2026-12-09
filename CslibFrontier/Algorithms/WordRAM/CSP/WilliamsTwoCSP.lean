@@ -22,6 +22,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -836,29 +837,15 @@ theorem williamsWidth_le (I : BinaryCSP) :
   have hM1_4 : 1 ≤ (M + 1) ^ 4 := Nat.one_le_pow 4 _ hM1_ge
   have hS3_ge : 8 ≤ S ^ 3 := (show 8 = 2 ^ 3 by decide) ▸ Nat.pow_le_pow_left hS_ge 3
   have h2k : 2 ^ k ≤ 2 * (M + 1) := Nat.two_pow_clog_two_le M
-  have h4k : 4 ^ k ≤ 4 * (M + 1) ^ 2 := by
-    calc 4 ^ k = (2 ^ k) ^ 2 := by rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_mul, mul_comm, pow_mul]
-      _ ≤ (2 * (M + 1)) ^ 2 := Nat.pow_le_pow_left h2k 2
-      _ = 4 * (M + 1) ^ 2 := by ring
-  have h16k : 16 ^ k ≤ 16 * (M + 1) ^ 4 := by
-    calc 16 ^ k = (2 ^ k) ^ 4 := by
-          rw [show (16 : ℕ) = 2 ^ 4 by decide, ← pow_mul, mul_comm, pow_mul]
-      _ ≤ (2 * (M + 1)) ^ 4 := Nat.pow_le_pow_left h2k 4
-      _ = 16 * (M + 1) ^ 4 := by ring
+  have h4k : 4 ^ k ≤ 4 * (M + 1) ^ 2 := by nat_bound
+  have h16k : 16 ^ k ≤ 16 * (M + 1) ^ 4 := by nat_bound
   have hk_le : k ≤ M + 1 :=
     (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le).trans (Nat.le_succ M)
   have hb_le : b ≤ S := by dsimp only [b, blockB, S]; omega
   have hM_le_Q : M ≤ (M + 1) ^ 4 :=
     (Nat.le_succ M).trans (Nat.le_self_pow (by decide) (M + 1))
-  have hM2_le_M4 : M * M ≤ (M + 1) ^ 4 := by
-    calc M * M ≤ (M + 1) * (M + 1) := Nat.mul_le_mul (Nat.le_succ M) (Nat.le_succ M)
-      _ = (M + 1) ^ 2 := (sq (M + 1)).symm
-      _ ≤ (M + 1) ^ 4 := Nat.pow_le_pow_right hM1_ge (by decide)
-  have hM3_le_M4 : M * M * M ≤ (M + 1) ^ 4 := by
-    calc M * M * M ≤ (M + 1) * (M + 1) * (M + 1) :=
-          Nat.mul_le_mul (Nat.mul_le_mul (Nat.le_succ M) (Nat.le_succ M)) (Nat.le_succ M)
-      _ = (M + 1) ^ 3 := by ring
-      _ ≤ (M + 1) ^ 4 := Nat.pow_le_pow_right hM1_ge (by decide)
+  have hM2_le_M4 : M * M ≤ (M + 1) ^ 4 := by nat_bound
+  have hM3_le_M4 : M * M * M ≤ (M + 1) ^ 4 := by nat_bound
   have hM12_le_M4 : (M + 1) ^ 2 ≤ (M + 1) ^ 4 := Nat.pow_le_pow_right hM1_ge (by decide)
   have hM11_le_M4 : M + 1 ≤ (M + 1) ^ 4 := Nat.le_self_pow (by decide) (M + 1)
   have hstride : 2 + I.d * I.d ≤ 2 * S ^ 2 := by
@@ -889,23 +876,16 @@ theorem williamsWidth_le (I : BinaryCSP) :
     nlinarith only [hab, hM2_le_M4, hM3_le_M4, hM_le_Q, h4k, h2k, hk_le, h16k, hM12_le_M4,
       hM11_le_M4, hMd, hS1, hM4_le_Q, hS3_le_Q, h1_le_Q]
   have hM1_pow : M + 1 ≤ 2 ^ (b * Nat.clog 2 I.d + 1) := by
-    have hM_le : M ≤ 2 ^ (b * Nat.clog 2 I.d) := by
-      calc M = I.d ^ b := rfl
-        _ ≤ (2 ^ Nat.clog 2 I.d) ^ b := Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) I.d) b
-        _ = 2 ^ (b * Nat.clog 2 I.d) := by rw [← pow_mul, mul_comm]
-    have hpos : 1 ≤ 2 ^ (b * Nat.clog 2 I.d) := Nat.one_le_two_pow
-    rw [pow_succ]
-    omega
+    change I.d ^ b + 1 ≤ _
+    nat_bound [Nat.le_pow_clog (by decide : 1 < 2) I.d]
   have hS_pow : S ≤ 2 ^ Nat.clog 2 S := Nat.le_pow_clog (by decide) S
   have hQ_pow : 2 ^ 11 * Q ≤ 2 ^ (4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15) := by
     calc 2 ^ 11 * Q
-        = 2 ^ 11 * ((M + 1) ^ 4 * S ^ 3) := rfl
-      _ ≤ 2 ^ 11 * ((2 ^ (b * Nat.clog 2 I.d + 1)) ^ 4 * (2 ^ Nat.clog 2 S) ^ 3) :=
+        ≤ 2 ^ 11 * ((2 ^ (b * Nat.clog 2 I.d + 1)) ^ 4 * (2 ^ Nat.clog 2 S) ^ 3) :=
           Nat.mul_le_mul_left _ (Nat.mul_le_mul (Nat.pow_le_pow_left hM1_pow 4)
             (Nat.pow_le_pow_left hS_pow 3))
-      _ = 2 ^ (11 + ((b * Nat.clog 2 I.d + 1) * 4 + Nat.clog 2 S * 3)) := by
-          rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add]
-      _ = 2 ^ (4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15) := by congr 1; ring
+      _ = 2 ^ (4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15) := by
+          rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add]; congr 1; ring
   have hclog : Nat.clog 2 (williamsEnvelope I) ≤
       4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15 :=
     Nat.clog_le_of_le_pow (henv.trans hQ_pow)

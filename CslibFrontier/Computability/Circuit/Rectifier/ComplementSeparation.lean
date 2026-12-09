@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import CslibFrontier.Foundations.Combinatorics.BrownMatrix
 import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Tactic.NatBound
 import Mathlib.NumberTheory.LSeries.PrimesInAP
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -549,22 +550,13 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
     have hp_le_2pred : 7 + t ≤ 2 * (7 + t - 1) := by omega
     have hp4_le : (7 + t) ^ 4 ≤ 16 * (7 + t - 1) ^ 4 :=
       (Nat.pow_le_pow_left hp_le_2pred 4).trans_eq (by ring)
-    have hp8_le : (7 + t) ^ 8 ≤ 512 * B_wt := by
-      calc (7 + t) ^ 8 = (7 + t) ^ 4 * (7 + t) ^ 4 := by ring
-        _ ≤ (7 + t) ^ 4 * (16 * (7 + t - 1) ^ 4) := Nat.mul_le_mul_left _ hp4_le
-        _ = 16 * ((7 + t) ^ 4 * (7 + t - 1) ^ 4) := by ring
-        _ ≤ 16 * (32 * B_wt) := Nat.mul_le_mul_left 16 h32
-        _ = 512 * B_wt := by ring
+    have hp8_le : (7 + t) ^ 8 ≤ 512 * B_wt := by nat_bound
     have h2n_le : 2 * ((7 + t) ^ 3).choose 2 ≤ (7 + t) ^ 6 := by
       rw [two_mul_choose_two]
       exact (Nat.mul_le_mul_left _ (Nat.sub_le _ 1)).trans_eq (by ring)
     have h16n4 : 16 * (((7 + t) ^ 3).choose 2) ^ 4 ≤ 2 ^ 27 * B_wt ^ 3 := by
-      calc 16 * (((7 + t) ^ 3).choose 2) ^ 4
-          = (2 * ((7 + t) ^ 3).choose 2) ^ 4 := by ring
-        _ ≤ ((7 + t) ^ 6) ^ 4 := Nat.pow_le_pow_left h2n_le 4
-        _ = ((7 + t) ^ 8) ^ 3 := by ring
-        _ ≤ (512 * B_wt) ^ 3 := Nat.pow_le_pow_left hp8_le 3
-        _ = 2 ^ 27 * B_wt ^ 3 := by ring
+      have h1 : 16 * (((7 + t) ^ 3).choose 2) ^ 4 ≤ (7 + t) ^ 24 := by nat_bound
+      exact h1.trans (by nat_bound)
     linarith
 
 end TheoremOnePartTwo

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.CellProbe.Chronogram
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.ZMod.Basic
 
 /-!
@@ -800,18 +801,10 @@ theorem log_le_of_answersQueries (D : IndexedScheme (Op n) Result S w) (hD : Ans
   have hpow : β ^ (2 * L) ≤ n :=
     (Nat.pow_le_pow_right (by omega) (by omega)).trans (Nat.pow_log_le_self β hn0.ne')
   have hn : L * β ^ L ≤ n := by
-    refine le_trans ?_ hpow
-    rw [two_mul, pow_add]
-    exact Nat.mul_le_mul_right _ (Nat.lt_pow_self (by omega)).le
+    nat_bound [(Nat.lt_pow_self (a := β) (n := L) (by omega : 1 < β)).le]
   have hH : (S * 2 ^ w + 1) ^ (8 * tu) ≤ 2 ^ β := by
-    have h1 : S * 2 ^ w + 1 ≤ 2 ^ (2 * w + 1) := by
-      have : S * 2 ^ w ≤ 2 ^ w * 2 ^ w := Nat.mul_le_mul_right _ hS
-      rw [pow_succ, two_mul, pow_add]
-      have : 1 ≤ 2 ^ w * 2 ^ w := Nat.one_le_iff_ne_zero.mpr (by positivity)
-      omega
-    calc (S * 2 ^ w + 1) ^ (8 * tu) ≤ (2 ^ (2 * w + 1)) ^ (8 * tu) := Nat.pow_le_pow_left h1 _
-      _ = 2 ^ (8 * tu * (2 * w + 1)) := by rw [← pow_mul]; ring_nf
-      _ ≤ 2 ^ β := Nat.pow_le_pow_right (by norm_num) (le_max_right _ _)
+    have h1 : S * 2 ^ w + 1 ≤ 2 ^ (2 * w + 1) := by nat_bound
+    nat_bound [le_max_right 4 (8 * tu * (2 * w + 1))]
   have := le_mul_of_answersQueries hn D hD hβ htu htq hH
   omega
 

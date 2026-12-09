@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SmallRegime
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -285,29 +286,19 @@ theorem two_mul_doubleTabCodeBound_kick_le {c n_max : ℕ} (hth : kickThreshold 
     rw [← Nat.pow_mul, Nat.mul_comm]
   have hprod : C1 * k ≤ 2 ^ ((C1 + 28) * ell) := by
     rw [hk_pow]
-    have hC1_ell : 2 ^ C1 ≤ 2 ^ (C1 * ell) :=
-      Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right C1 hell1)
-    calc C1 * 2 ^ (28 * ell)
-        ≤ 2 ^ C1 * 2 ^ (28 * ell) := Nat.mul_le_mul_right _ (@Nat.lt_two_pow_self C1).le
-      _ ≤ 2 ^ (C1 * ell) * 2 ^ (28 * ell) := Nat.mul_le_mul_right _ hC1_ell
-      _ = 2 ^ ((C1 + 28) * ell) := by
-          rw [← Nat.pow_add]
-          ring_nf
+    have hC1_ell : C1 ≤ C1 * ell := by nat_bound
+    nat_bound [Nat.lt_two_pow_self (n := C1)]
   have hd_ell : 2 * Q * C1 ≤ 2 ^ (2 * C1 * ell) :=
     (dTabKick_max_le_two_pow c).trans
       (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right (2 * C1) hell1))
   have hbase : (C1 * k) ^ (2 * C1) * (2 * Q * C1) ≤
       2 ^ ((2 * C1 * (C1 + 28) + 2 * C1) * ell) := by
-    calc (C1 * k) ^ (2 * C1) * (2 * Q * C1)
-        ≤ (2 ^ ((C1 + 28) * ell)) ^ (2 * C1) * 2 ^ (2 * C1 * ell) :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left hprod _) hd_ell
-      _ = 2 ^ ((2 * C1 * (C1 + 28) + 2 * C1) * ell) := by
-          rw [← Nat.pow_mul, ← Nat.pow_add]
-          congr 1
-          ring
-  have h2C1 : 2 * C1 ≤ 2 ^ (2 * C1 * ell) :=
-    (@Nat.lt_two_pow_self (2 * C1)).le.trans
-      (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right (2 * C1) hell1))
+    have hexp : (C1 + 28) * ell * (2 * C1) + 2 * C1 * ell =
+        (2 * C1 * (C1 + 28) + 2 * C1) * ell := by ring
+    nat_bound
+  have h2C1 : 2 * C1 ≤ 2 ^ (2 * C1 * ell) := by
+    have h1 : 2 * C1 ≤ 2 * C1 * ell := by nat_bound
+    nat_bound [Nat.lt_two_pow_self (n := 2 * C1)]
   have hexp_bound : 2 * C1 + (2 * C1 * (C1 + 28) + 2 * C1) * Q ≤ codeExpKick c := by
     have hq1 : 2 * C1 ≤ C1 ^ 2 * Q :=
       (by nlinarith : 2 * C1 ≤ C1 ^ 2).trans (Nat.le_mul_of_pos_right _ (by omega))
@@ -379,14 +370,7 @@ theorem hashTotalBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) 
     (seedFactor_le_codeExpKick_sq c).trans (Nat.pow_le_pow_left hcode_b 2)
   have h2 : b ≤ 2 ^ b := (@Nat.lt_two_pow_self b).le
   have hfactor_pow : numHashSeeds c * (cTabKick c + 2) * dTabKick c * b ≤ 2 ^ (3 * b) := by
-    calc numHashSeeds c * (cTabKick c + 2) * dTabKick c * b
-        ≤ b ^ 2 * b := Nat.mul_le_mul_right b h1
-      _ = b * b * b := by ring
-      _ ≤ 2 ^ b * 2 ^ b * 2 ^ b := Nat.mul_le_mul (Nat.mul_le_mul h2 h2) h2
-      _ = 2 ^ (3 * b) := by
-          rw [← Nat.pow_add, ← Nat.pow_add]
-          congr 1
-          omega
+    nat_bound
   have h4b_le : 4 * b ≤ Nat.log 2 n_max := by wram_omega
   calc numHashSeeds c *
         (BitPackedDoubleTabulation.topEntries (cTabKick c) (dTabKick c) b * b +

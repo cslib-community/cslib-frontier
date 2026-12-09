@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.IntervalCases
@@ -370,12 +371,7 @@ theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : �
       Nat.choose_one_right] at hF''_le_binom
     omega
   have hd_le : r ^ 2 * d ≤ 18 * m := by
-    have h1 : 2 * (r ^ 2 * (2 * m / s)) ≤ 9 * (2 * m) := by
-      calc 2 * (r ^ 2 * (2 * m / s))
-          = 2 * r ^ 2 * (2 * m / s) := (mul_assoc ..).symm
-        _ ≤ 9 * s * (2 * m / s) := Nat.mul_le_mul_right _ hs_lb
-        _ = 9 * (s * (2 * m / s)) := mul_assoc ..
-        _ ≤ 9 * (2 * m) := Nat.mul_le_mul_left 9 (Nat.mul_div_le _ _)
+    have h1 : 2 * (r ^ 2 * (2 * m / s)) ≤ 9 * (2 * m) := by nat_bound
     dsimp only [d]
     rw [mul_add, mul_one]
     omega

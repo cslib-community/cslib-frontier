@@ -13,6 +13,7 @@ public import Mathlib.RingTheory.FiniteType
 import CslibFrontier.Foundations.FieldTheory.FiniteOfFiniteType
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Diag
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Next
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # One scale is all scales: no small accelerators
@@ -276,40 +277,23 @@ private theorem thm_noacc_all_scales {h : ℕ} (hh : 17 ≤ h)
     ring
   have hPpos : 1 ≤ P := hP ▸ Nat.mul_pos (Nat.mul_pos (by omega) (by omega)) (by omega)
   have hB3 : B ≤ 4096 * P ^ 3 := hB.trans ((Nat.pow_le_pow_left hVs 3).trans (le_of_eq (by ring)))
-  have hK3 : K.ht ≤ 256 * P ^ 3 := by
-    refine hKh.trans ((Nat.pow_le_pow_left hVs 2).trans ?_)
-    rw [mul_pow]
-    exact Nat.mul_le_mul le_rfl (Nat.pow_le_pow_right hPpos (by norm_num))
+  have hK3 : K.ht ≤ 256 * P ^ 3 := by nat_bound
   have hP4 : 4096 * P ^ 3 ≤ (α * l) ^ 4 := by
-    calc 4096 * P ^ 3 = 4096 * h ^ 3 * (α * l) ^ 3 := by rw [hP]; ring
-      _ ≤ α * l * (α * l) ^ 3 := Nat.mul_le_mul_right _ (by
-          have : l ≤ α * l := Nat.le_mul_of_pos_left _ (by omega)
-          omega)
-      _ = (α * l) ^ 4 := by ring
+    have : 4096 * h ^ 3 ≤ l := by omega
+    rw [hP]; nat_bound
   have hah : a ≤ h * α := haα.trans (Nat.le_mul_of_pos_left _ (by omega))
   obtain ⟨D₁, hD₁, hs₁⟩ :=
       hnext R v (by omega) α hα5 (hl ▸ hlog) K B D hD (hKn.trans (Nat.pow_le_pow_right hv1 hah))
     (hDs.trans (Nat.pow_le_pow_right hv1 hah)) (by rw [← hl]; omega) (by rw [← hl]; omega)
   rw [← hl] at hD₁
-  have hinc : 51 * h * α ^ 2 * l ≤ 51 * P ^ 3 := by
-    calc 51 * h * α ^ 2 * l ≤ 51 * (h * α * l) ^ 2 := by
-          have : h * α ^ 2 * l ≤ h * h * (α ^ 2 * (l * l)) := by
-            calc h * α ^ 2 * l = h * 1 * (α ^ 2 * (l * 1)) := by ring
-              _ ≤ _ := by gcongr <;> omega
-          calc 51 * h * α ^ 2 * l = 51 * (h * α ^ 2 * l) := by ring
-            _ ≤ 51 * (h * h * (α ^ 2 * (l * l))) := Nat.mul_le_mul_left _ this
-            _ = _ := by ring
-      _ ≤ 51 * P ^ 3 := hP ▸ Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (hP ▸ hPpos) (by norm_num))
+  have hinc : 51 * h * α ^ 2 * l ≤ 51 * P ^ 3 := by rw [hP]; nat_bound
   have hlgα : α * l ≤ 2 * lg (v ^ α) := by
     have h1 := le_lg_pow (n := v) (k := α) (by omega)
     have h2 : α * (l - 1) = α * l - α := by rw [Nat.mul_sub, Nat.mul_one]
     have h3 : α * 2 ≤ α * l := Nat.mul_le_mul_left _ hl2
     rw [← hl] at h1
     omega
-  have hcBP : 12500 * P ^ 3 ≤ 100000 * h ^ 3 * lg (v ^ α) ^ 3 := by
-    calc 12500 * P ^ 3 = 12500 * h ^ 3 * (α * l) ^ 3 := by rw [hP]; ring
-      _ ≤ 12500 * h ^ 3 * (2 * lg (v ^ α)) ^ 3 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlgα 3)
-      _ = _ := by ring
+  have hcBP : 12500 * P ^ 3 ≤ 100000 * h ^ 3 * lg (v ^ α) ^ 3 := by rw [hP]; nat_bound
   have hvα : v ≤ v ^ α := Nat.le_self_pow (by omega) v
   have start : AllScales θ h (v ^ α) K (B + 51 * h * α ^ 2 * l) D₁ :=
     ⟨hD₁.mono (Nat.pow_le_pow_right (by omega) (by omega)) le_rfl,
@@ -328,21 +312,16 @@ private theorem thm_noacc_all_scales {h : ℕ} (hh : 17 ≤ h)
     obtain ⟨L, hL⟩ : ∃ L, L = lg u := ⟨_, rfl⟩
     rw [← hL] at hlu hlu5 hh5 hB5
     have h4 : 100000 * h ^ 3 * L ^ 3 ≤ (5 * L) ^ 4 := by
-      calc 100000 * h ^ 3 * L ^ 3 ≤ L * L ^ 3 := Nat.mul_le_mul_right _ (by omega)
-        _ ≤ _ := by rw [← pow_succ']; exact Nat.pow_le_pow_left (by omega) _
+      have : 100000 * h ^ 3 ≤ L := by omega
+      nat_bound
     obtain ⟨D'', hD'', hs''⟩ :=
         hnext R u (by omega) 5 le_rfl (by simpa [Nat.mul_comm] using hn5 u (by omega)) K B' D'
       hI.acc (hI.nds.trans (Nat.le_self_pow (Nat.mul_ne_zero (by omega) (by norm_num)) u))
       (hI.size.trans (Nat.pow_le_pow_right hu1 (by omega))) (by rw [← hL]; omega)
           (by rw [← hL]; omega)
     rw [← hL] at hD''
-    have h8 : 8 * (100000 * h ^ 3 * L ^ 3) ≤ 100000 * h ^ 3 * lg (u ^ 5) ^ 3 := by
-      calc 8 * (100000 * h ^ 3 * L ^ 3) = 100000 * h ^ 3 * (2 * L) ^ 3 := by ring
-        _ ≤ _ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlu5 3)
-    have h6 : 1275 * (h * L) ≤ 100000 * h ^ 3 * L ^ 3 := by
-      calc 1275 * (h * L) ≤ 100000 * (h ^ 3 * L ^ 3) :=
-            Nat.mul_le_mul (by norm_num) (Nat.mul_le_mul hh3 (Nat.le_self_pow (by norm_num) L))
-        _ = _ := by ring
+    have h8 : 8 * (100000 * h ^ 3 * L ^ 3) ≤ 100000 * h ^ 3 * lg (u ^ 5) ^ 3 := by nat_bound
+    have h6 : 1275 * (h * L) ≤ 100000 * h ^ 3 * L ^ 3 := by nat_bound
     have e5 : 51 * h * 5 ^ 2 * L = 1275 * (h * L) := by ring
     exact ⟨_, D'',
         hD''.mono (Nat.pow_le_pow_right (Nat.one_le_pow _ _ (by omega)) (by omega)) le_rfl,
@@ -356,10 +335,7 @@ private theorem thm_noacc_all_scales {h : ℕ} (hh : 17 ≤ h)
   | succ n ih =>
     obtain ⟨u, B', D', hn, hu, hI⟩ := ih
     obtain ⟨B'', D'', hI'⟩ := step u B' D' hu hI
-    have : u * 4 ≤ u ^ 5 := by
-      calc u * 4 ≤ u * u ^ 4 :=
-          Nat.mul_le_mul_left _ ((show 4 ≤ u by omega).trans (Nat.le_self_pow (by norm_num) u))
-        _ = u ^ 5 := by ring
+    have : u * 4 ≤ u ^ 5 := by nat_bound
     exact ⟨u ^ 5, B'', D'', by omega, hu.trans (Nat.le_self_pow (by norm_num) u), hI'⟩
 
 /-- **Paper: Theorem K.6.** "There are C and v₁ such that for all integers a ≥ 0 and v ≥ v₁ with (lg

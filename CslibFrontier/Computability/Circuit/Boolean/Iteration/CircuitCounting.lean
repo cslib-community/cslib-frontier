@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Powers
 public import Cslib.Computability.Circuit.Counting
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Explicit description counts and hard powers for the native Boolean circuit model
@@ -189,16 +189,9 @@ theorem boolean_orderedBudget_le (n m q : ℕ) :
 `2 ^ h`. -/
 theorem boolean_orderedBudget_le_pow (n m q h : ℕ) (hw : n + q + 1 ≤ 2 ^ h) :
     signature.orderedBudget n m q ≤ 2 ^ (3 * q + h * (2 * q + m + 1)) := by
-  calc
-    _ ≤ (q + 1) * 5 ^ q * (n + q + 1) ^ (2 * q + m) := boolean_orderedBudget_le _ _ _
-    _ ≤ 2 ^ h * (2 ^ 3) ^ q * (2 ^ h) ^ (2 * q + m) := by
-      gcongr
-      · omega
-      · decide
-    _ = _ := by
-      simp only [← pow_mul, ← pow_add]
-      congr 1
-      ring
+  have : q + 1 ≤ 2 ^ h := by omega
+  have : 5 ^ q ≤ 8 ^ q := Nat.pow_le_pow_left (by decide) q
+  exact (boolean_orderedBudget_le _ _ _).trans (by nat_bound)
 
 /-- For `k ≥ 64`, `128 * (k + 2) ^ 2 ≤ 2 ^ k`. -/
 theorem square_le_exponential (k : ℕ) (hk : 64 ≤ k) :

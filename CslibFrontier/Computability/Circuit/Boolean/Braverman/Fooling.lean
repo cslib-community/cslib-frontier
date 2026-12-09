@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Probability.PMF
 import Cslib.Probability.PMF
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Polylogarithmic independence fools AC⁰
@@ -185,31 +186,21 @@ theorem independence_le {q : ℕ} (hq : 1 ≤ q) (d : ℕ) :
   have hAd : A ^ d ≤ B ^ (2 * d) := pow_mul B 2 d ▸ Nat.pow_le_pow_left hA d
   have hBd : 1 ≤ B ^ (2 * d) := Nat.one_le_pow _ _ (by omega)
   have hσ : σ ≤ B ^ (2 * d + 2) := by
-    have e1 : 4 * (q + 1) * A ^ d ≤ 8 * q ^ 2 * B ^ (2 * d) :=
-      Nat.mul_le_mul (by nlinarith) hAd
-    have e2 : A + 4 * q + 5 ≤ 33 * q ^ 2 * B ^ (2 * d) :=
-      (show A + 4 * q + 5 ≤ 33 * q ^ 2 by rw [hAdef]; nlinarith).trans
-        (Nat.le_mul_of_pos_right _ hBd)
-    have e3 : 41 * q ^ 2 * B ^ (2 * d) ≤ B ^ 2 * B ^ (2 * d) :=
-      Nat.mul_le_mul_right _ (by rw [hBdef]; nlinarith)
-    change 4 * (q + 1) * A ^ d + A + 4 * q + 5 ≤ _
-    rw [pow_add B, mul_comm (B ^ (2 * d))]
-    linarith
+    have e1 : 4 * (q + 1) ≤ 8 * q ^ 2 := by nlinarith
+    have e2 : A + 4 * q + 5 ≤ 33 * q ^ 2 := by rw [hAdef]; nlinarith
+    have e3 : 41 * q ^ 2 ≤ B ^ 2 := by rw [hBdef]; nlinarith
+    have h41 : 4 * (q + 1) * A ^ d + (A + 4 * q + 5) ≤ 41 * q ^ 2 * B ^ (2 * d) := by nat_bound
+    have hre : σ = 4 * (q + 1) * A ^ d + (A + 4 * q + 5) := by dsimp only [σ, level]; ring
+    exact (hre ▸ h41).trans (by nat_bound)
   have hσ5 : 5 ≤ σ := Nat.le_add_left _ _
-  have hBσ : 64 * σ ≤ B ^ (2 * d + 3) := by
-    rw [pow_succ B, mul_comm _ B]
-    exact Nat.mul_le_mul hB hσ
+  have hBσ : 64 * σ ≤ B ^ (2 * d + 3) := by nat_bound
   have h16 : 16 * σ + 1 ≤ B ^ (2 * d + 3) := by omega
   have h4 : 4 * σ ≤ B ^ (2 * d + 3) := by omega
-  have ht : 4 * σ * (16 * σ + 1) ^ (d + 6) ≤ B ^ ((2 * d + 3) * (d + 7)) := by
-    rw [show (2 * d + 3) * (d + 7) = (2 * d + 3) + (2 * d + 3) * (d + 6) by ring, pow_add B,
-      pow_mul B]
-    exact Nat.mul_le_mul h4 (Nat.pow_le_pow_left h16 _)
-  have hAt : B ^ (2 * d) ≤ B ^ ((2 * d + 3) * (d + 7)) := by gcongr <;> omega
-  have hB4 := Nat.mul_le_mul_left (B ^ ((2 * d + 3) * (d + 7))) hB
+  have ht : 4 * σ * (16 * σ + 1) ^ (d + 6) ≤ B ^ ((2 * d + 3) * (d + 7)) := by nat_bound
+  have hsum : A ^ d + 4 * σ * (16 * σ + 1) ^ (d + 6) ≤ 2 * B ^ ((2 * d + 3) * (d + 7)) := by
+    nat_bound
   change 2 * (A ^ d + 4 * σ * (16 * σ + 1) ^ (d + 6)) ≤ _
-  rw [pow_succ B]
-  linarith
+  nat_bound
 
 /-- The arithmetic behind `fools_of_independence_le`: with `ℓ = q`, `s = 8 q + 16`, fan-in
 less than `2 ^ q`, at most `2 ^ q` gates and level `σ = level d q`, the error of

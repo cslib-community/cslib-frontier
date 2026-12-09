@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.SqrtLog
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Time for the outer loop over degree arrays
@@ -46,32 +46,19 @@ theorem exists_arrayCount_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀, ∀ K �
   have hcube : (t + 1) ^ 3 ≤ n := (by simpa [t] using ht n (by omega) :
       (t + 1) ^ 3 ≤ 2 ^ t).trans (Nat.pow_log_le_self 2 (by omega))
   have hsq : ((J * J * (t + 1)) * t.sqrt) ^ 2 ≤ (4 * n) ^ 2 := by
-    calc
-      _ = J ^ 4 * ((t + 1) ^ 2 * t.sqrt ^ 2) := by ring
-      _ ≤ (16 * n) * ((t + 1) ^ 2 * (t + 1)) := by
-        gcongr
-        · exact Nat.ceilQuarter_pow_four_le (by omega)
-        · exact (Nat.sqrt_le' _).trans (Nat.le_succ _)
-      _ = (16 * n) * (t + 1) ^ 3 := by ring
-      _ ≤ 16 * n * n := Nat.mul_le_mul_left _ hcube
-      _ = (4 * n) ^ 2 := by ring
+    have h1 : J ^ 4 ≤ 16 * n := Nat.ceilQuarter_pow_four_le (by omega)
+    have h2 : t.sqrt ^ 2 ≤ t + 1 := (Nat.sqrt_le' t).trans (Nat.le_succ t)
+    nat_bound
   have hsmall := (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp hsq
   have hbase : K + 1 ≤ 2 ^ ((c + 2) * (t + 1)) := by
-    calc
-      _ ≤ (c + 1) * (n + 1) := by nlinarith
-      _ ≤ 2 ^ (c + 1) * 2 ^ (t + 1) := Nat.mul_le_mul (Nat.lt_two_pow_self.le)
-          (Nat.lt_pow_succ_log_self one_lt_two n)
-      _ = 2 ^ ((c + 1) + (t + 1)) := (pow_add ..).symm
-      _ ≤ 2 ^ ((c + 2) * (t + 1)) := Nat.pow_le_pow_right (by decide) (by nlinarith)
-  calc
-    arrayCount K n ≤ (2 ^ ((c + 2) * (t + 1))) ^ (J * J) := Nat.pow_le_pow_left hbase _
-    _ = 2 ^ (((c + 2) * (t + 1)) * (J * J)) := (pow_mul ..).symm
-    _ ≤ 2 ^ (4 * (c + 2) * n / t.sqrt) := by
-      apply Nat.pow_le_pow_right (by decide)
-      apply (Nat.le_div_iff_mul_le (Nat.one_le_sqrt_log_two hn₂)).mpr
-      calc
-        _ = (c + 2) * (J * J * (t + 1) * t.sqrt) := by ring
-        _ ≤ (c + 2) * (4 * n) := Nat.mul_le_mul_left _ hsmall
-        _ = 4 * (c + 2) * n := by ring
+    have h1 : K + 1 ≤ (c + 1) * (n + 1) := by nlinarith
+    have h2 : (c + 1) + (t + 1) ≤ (c + 2) * (t + 1) := by nlinarith
+    have hnt : n + 1 ≤ 2 ^ (t + 1) := Nat.lt_pow_succ_log_self one_lt_two n
+    nat_bound [@Nat.lt_two_pow_self (c + 1)]
+  have hdiv : ((c + 2) * (t + 1)) * (J * J) ≤ 4 * (c + 2) * n / t.sqrt := by
+    have hpos : 0 < t.sqrt := Nat.one_le_sqrt_log_two hn₂
+    nat_bound
+  change (K + 1) ^ (J * J) ≤ 2 ^ (4 * (c + 2) * n / t.sqrt)
+  nat_bound [Nat.pow_le_pow_left hbase (J * J)]
 
 end Cslib.Circuits.Frontier.IncidenceNetwork

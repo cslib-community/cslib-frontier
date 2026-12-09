@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Median
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Ordering a cubic multigraph by matched-edge pair insertion
@@ -760,14 +760,9 @@ theorem le_of_matchingKey_separated_grid [Finite V] [Finite E]
   rcases lt_or_ge m a with hlow | hge
   · have hsub : P ⊆ {v | G.matchingKey M score v < a} := fun v hv => (hP v hv).trans_lt hlow
     have hcut : (G.edgeCut P).ncard ≤ 12 * {e | score e < a}.ncard := by
-      calc (G.edgeCut P).ncard
-          ≤ (G.touching P).ncard := ncard_le_ncard (G.edgeCut_subset_touching P)
-        _ ≤ 3 * P.ncard := G.ncard_touching_le (fun v => (h3 v).le) P
-        _ ≤ 3 * {v | G.matchingKey M score v < a}.ncard :=
-            Nat.mul_le_mul_left 3 (ncard_le_ncard hsub)
-        _ ≤ 3 * (4 * {e | score e < a}.ncard) :=
-            Nat.mul_le_mul_left 3 (ncard_matchingKey_pred_le hloop h3 hM score (· < a))
-        _ = 12 * {e | score e < a}.ncard := by ring
+      nat_bound [ncard_le_ncard (G.edgeCut_subset_touching P),
+        G.ncard_touching_le (fun v => (h3 v).le) P, ncard_le_ncard hsub,
+        ncard_matchingKey_pred_le hloop h3 hM score (· < a)]
     exact hf_cut.trans ((Nat.cast_le.mpr hcut).trans (by push_cast; exact low))
   set top := a + K * δ
   rcases le_or_gt top m with htop | hlt
@@ -776,14 +771,9 @@ theorem le_of_matchingKey_separated_grid [Finite V] [Finite E]
       ext e; simp [mem_edgeCut, not_iff_not]
     have hcut : (G.edgeCut P).ncard ≤ 12 * {e | top ≤ score e}.ncard := by
       rw [hcompl]
-      calc (G.edgeCut Pᶜ).ncard
-          ≤ (G.touching Pᶜ).ncard := ncard_le_ncard (G.edgeCut_subset_touching Pᶜ)
-        _ ≤ 3 * Pᶜ.ncard := G.ncard_touching_le (fun v => (h3 v).le) Pᶜ
-        _ ≤ 3 * {v | top ≤ G.matchingKey M score v}.ncard :=
-            Nat.mul_le_mul_left 3 (ncard_le_ncard hsub)
-        _ ≤ 3 * (4 * {e | top ≤ score e}.ncard) :=
-            Nat.mul_le_mul_left 3 (ncard_matchingKey_pred_le hloop h3 hM score (top ≤ ·))
-        _ = 12 * {e | top ≤ score e}.ncard := by ring
+      nat_bound [ncard_le_ncard (G.edgeCut_subset_touching Pᶜ),
+        G.ncard_touching_le (fun v => (h3 v).le) Pᶜ, ncard_le_ncard hsub,
+        ncard_matchingKey_pred_le hloop h3 hM score (top ≤ ·)]
     exact hf_cut.trans ((Nat.cast_le.mpr hcut).trans (by push_cast; exact high))
   obtain ⟨i, hiK, ht, ht'⟩ := exists_grid_index hδ hge hlt
   set t := a + i * δ
@@ -794,13 +784,8 @@ theorem le_of_matchingKey_separated_grid [Finite V] [Finite E]
   have hdiff : P \ P₀ ⊆ {v | t ≤ G.matchingKey M score v ∧ G.matchingKey M score v < t'} :=
     fun v ⟨hv, hvn⟩ => ⟨not_lt.mp hvn, (hP v hv).trans_lt ht'⟩
   have hwin : 3 * (P \ P₀).ncard ≤ 12 * {e | t ≤ score e ∧ score e < t'}.ncard := by
-    calc 3 * (P \ P₀).ncard
-        ≤ 3 * {v | t ≤ G.matchingKey M score v ∧ G.matchingKey M score v < t'}.ncard :=
-          Nat.mul_le_mul_left 3 (ncard_le_ncard hdiff)
-      _ ≤ 3 * (4 * {e | t ≤ score e ∧ score e < t'}.ncard) :=
-          Nat.mul_le_mul_left 3
-            (ncard_matchingKey_pred_le hloop h3 hM score fun x => t ≤ x ∧ x < t')
-      _ = 12 * {e | t ≤ score e ∧ score e < t'}.ncard := by ring
+    nat_bound [ncard_le_ncard hdiff,
+      ncard_matchingKey_pred_le hloop h3 hM score fun x => t ≤ x ∧ x < t']
   cast_linarith [hf_step t hP₀, mid i hiK]
 
 /-- **Cut bound for a threshold prefix.** For any set `P` separated by a threshold `m` of

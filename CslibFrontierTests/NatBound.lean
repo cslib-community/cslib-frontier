@@ -111,4 +111,50 @@ example (a b : ℕ) (h : a ≤ b) : a ≤ b := by
     have : 2 * b ≤ a := by nat_bound
   exact h
 
+-- Heterogeneous operations and custom local `ℕ` instances must be rejected cleanly (no
+-- `AppBuilder` crash or kernel-rejected proof on false goals).
+section ExoticInstances
+
+local instance : HMul Bool ℕ ℕ := ⟨fun b n => if b then n + 1 else n⟩
+/-- error: nat_bound could not prove
+  true * a ≤ b -/
+#guard_msgs in
+example (a b : ℕ) (h : a ≤ b) : true * a ≤ b := by
+  nat_bound
+
+end ExoticInstances
+
+section ExoticLE
+
+local instance (priority := high) : LE ℕ := ⟨fun a b => Nat.le b a⟩
+/-- error: nat_bound expects a `ℕ` inequality (`≤` or `<`), got
+  1 ≤ 2 -/
+#guard_msgs in
+example : 1 ≤ 2 := by
+  nat_bound
+
+end ExoticLE
+
+section ExoticPow
+
+local instance (priority := high) : HPow ℕ ℕ ℕ := ⟨fun a _ => a⟩
+/-- error: nat_bound could not prove
+  2 ^ a * 2 ^ b ≤ 2 ^ (a + b) -/
+#guard_msgs in
+example (a b : ℕ) : 2 ^ a * 2 ^ b ≤ 2 ^ (a + b) := by
+  nat_bound
+
+end ExoticPow
+
+section ExoticDiv
+
+local instance (priority := high) : HDiv ℕ ℕ ℕ := ⟨fun x _ => x + 10⟩
+/-- error: nat_bound could not prove
+  a / 2 ≤ a -/
+#guard_msgs in
+example (a : ℕ) : a / 2 ≤ a := by
+  nat_bound
+
+end ExoticDiv
+
 end CslibFrontierTests.NatBound

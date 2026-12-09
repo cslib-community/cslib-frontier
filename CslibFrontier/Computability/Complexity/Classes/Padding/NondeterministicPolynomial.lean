@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -145,20 +146,15 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
   · simp only [ℓ, guard, ← hn, ← hm, decide_eq_true_eq, hg, ↓reduceIte] at hw ⊢
     -- the padding pays for the certificate and for writing its length
     have hpad : (m + 1) ^ (b * k + 1) ≤ (n + 1) ^ b := by
-      calc
-        _ ≤ (m + 1) ^ (b * (k + 1)) := Nat.pow_le_pow_right (by omega) (by nlinarith)
-        _ = ((m + 1) ^ (k + 1)) ^ b := by rw [← pow_mul, Nat.mul_comm]
-        _ ≤ (n + 1) ^ b := Nat.pow_le_pow_left (by omega) b
+      have : b * k + 1 ≤ (k + 1) * b := by nlinarith
+      have : ((m + 1) ^ (k + 1)) ^ b ≤ (n + 1) ^ b := Nat.pow_le_pow_left (by omega) b
+      nat_bound
     have hpow : (m + 1) ^ (b * k) ≤ (m + 1) ^ (b * k + 1) :=
       Nat.pow_le_pow_right (by omega) (by omega)
     have hW : w.length ≤ 2 ^ (b * k + (c + 1)) * (n + 1) ^ b := by
       have hb' := (polynomialPaddingPower_bounds (b * k) m).2
-      simp only [hw, L, ← hm]
-      calc
-        _ = 2 ^ (b * k * Nat.size (m + 1)) * 2 ^ (c + 1) := pow_add _ _ _
-        _ ≤ 2 ^ (b * k) * (m + 1) ^ (b * k) * 2 ^ (c + 1) := Nat.mul_le_mul_right _ hb'
-        _ = 2 ^ (b * k + (c + 1)) * (m + 1) ^ (b * k) := by rw [pow_add]; ring
-        _ ≤ _ := Nat.mul_le_mul_left _ (hpow.trans hpad)
+      simp only [hw, L, ← hm, pow_add]
+      nat_bound
     calc
       _ ≤ 40 * (n + 1) ^ b + 8 * (2 ^ (b * k + (c + 1)) * (n + 1) ^ b) := by omega
       _ = (40 + 8 * 2 ^ (b * k + (c + 1))) * (n + 1) ^ b := by ring
@@ -223,12 +219,8 @@ theorem mem_NTIME_of_polynomialPadded_mem {A : Set (List Bool)} {a k : ℕ} (ha 
     (polynomialPaddingPower_bounds (k + 1) m).2.trans (Nat.mul_le_mul_left _ (hX _ (by omega)))
   have hW : w.length ≤ 2 ^ (a * (k + 1) + s) * X := by
     have hb' := (polynomialPaddingPower_bounds (a * (k + 1)) m).2
-    rw [hw]
-    calc
-      _ = 2 ^ (a * (k + 1) * Nat.size (m + 1)) * 2 ^ s := pow_add _ _ _
-      _ ≤ 2 ^ (a * (k + 1)) * (m + 1) ^ (a * (k + 1)) * 2 ^ s := Nat.mul_le_mul_right _ hb'
-      _ = 2 ^ (a * (k + 1) + s) * (m + 1) ^ (a * (k + 1)) := by rw [pow_add]; ring
-      _ ≤ _ := Nat.mul_le_mul_left _ (hX _ (by omega))
+    simp only [hw, ℓ, ← hm, pow_add]
+    nat_bound [hX (a * (k + 1)) (by omega)]
   have h1 : m + 1 ≤ X := by simpa only [pow_one] using hX 1 (by omega)
   have h2 := hX 2 (by omega)
   have hk2 := hX (k + 1 + 1) hka

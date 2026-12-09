@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlusViaNegTri
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleFinding
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # `FreeM Q` subroutine call-count pattern for (min,+) product from negative triangle detection
@@ -116,14 +117,15 @@ theorem lt_negTriBlocks_mul (n : ℕ) : n < negTriBlocks n * 2 ^ negTriBlockExp 
     ((finCongr (Nat.add_sub_cancel' (lt_negTriBlocks_mul n).le).symm).trans finSumFinEquiv.symm)
 
 theorem negTriBlockExp_pow_le {n : ℕ} (hn : n ≠ 0) : (2 ^ negTriBlockExp n) ^ 3 ≤ n := by
-  rw [← pow_mul]
-  exact (Nat.pow_le_pow_right two_pos (Nat.div_mul_le_self _ _)).trans (Nat.pow_log_le_self 2 hn)
+  unfold negTriBlockExp
+  nat_bound [Nat.pow_log_le_self 2 hn]
 
 theorem lt_eight_mul_negTriBlockExp_pow (n : ℕ) : n < 8 * (2 ^ negTriBlockExp n) ^ 3 := by
-  rw [← pow_mul, show (8 : ℕ) = 2 ^ 3 from rfl, ← pow_add]
-  refine (Nat.lt_pow_succ_log_self one_lt_two n).trans_le (Nat.pow_le_pow_right two_pos ?_)
-  rw [negTriBlockExp]
-  omega
+  unfold negTriBlockExp
+  have : 8 * (2 ^ (Nat.log 2 n / 3)) ^ 3 = 2 ^ (Nat.log 2 n / 3 * 3 + 3) := by
+    rw [← pow_mul, show (8 : ℕ) = 2 ^ 3 from rfl, ← pow_add, Nat.add_comm]
+  rw [this]
+  nat_bound [Nat.lt_pow_succ_log_self one_lt_two n]
 
 /-- The number of calls of the finder: `t ^ 3 + (t 2 ^ L) ^ 2 ≤ 68 n ^ 2` for `n ≥ 1`. -/
 theorem negTriBlocks_calls_le {n : ℕ} (hn : n ≠ 0) :
@@ -140,14 +142,9 @@ theorem negTriBlocks_calls_le {n : ℕ} (hn : n ≠ 0) :
   have ht3 : t ^ 3 < 64 * n ^ 2 := by
     rcases Nat.eq_zero_or_pos t with rfl | ht
     · positivity
-    refine Nat.lt_of_mul_lt_mul_right (a := n) ?_
-    calc t ^ 3 * n < t ^ 3 * (8 * s ^ 3) := Nat.mul_lt_mul_of_pos_left h2 (pow_pos ht _)
-      _ = 8 * (t * s) ^ 3 := by ring
-      _ ≤ 8 * (2 * n) ^ 3 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hts 3)
-      _ = 64 * n ^ 2 * n := by ring
-  have hts2 : (t * s) ^ 2 ≤ 4 * n ^ 2 := by
-    calc (t * s) ^ 2 ≤ (2 * n) ^ 2 := Nat.pow_le_pow_left hts 2
-      _ = 4 * n ^ 2 := by ring
+    exact Nat.lt_of_mul_lt_mul_right (a := n)
+      ((Nat.mul_lt_mul_of_pos_left h2 (pow_pos ht 3)).trans_le (by nat_bound))
+  have hts2 : (t * s) ^ 2 ≤ 4 * n ^ 2 := by nat_bound
   omega
 
 /-! ### The `FreeM Q` subroutine call-count pattern -/

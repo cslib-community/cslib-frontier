@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
+import CslibFrontier.Tactic.NatBound
 import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -1001,23 +1002,13 @@ theorem exists_partition_rank_razMatrix_le {K : Type*} [Field K] {r m N : ℕ}
       ∀ c : Fin N → K,
         (razMatrix A Aᶜ (evalSub w c F)).rank ≤ (F.size + 1) * 2 ^ (m - 2 ^ r) := by
   have hL1 : 1 ≤ 2 ^ (4 * r) := Nat.one_le_two_pow
-  have h2DL : 2 * 2 ^ r ≤ 2 ^ (4 * r) := by
-    rw [show 2 * 2 ^ r = 2 ^ (r + 1) by rw [pow_succ']]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+  have h2DL : 2 * 2 ^ r ≤ 2 ^ (4 * r) := by nat_bound
   have hrL : r * 2 ^ (4 * r) ≤ 2 * m := by
-    have hr_lt : r < 2 ^ (2 * r) :=
-      Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-    calc r * 2 ^ (4 * r) ≤ 2 ^ (2 * r) * 2 ^ (4 * r) := Nat.mul_le_mul_right _ hr_lt.le
-      _ = m := by rw [← pow_add, show 2 * r + 4 * r = 6 * r by ring, ← hm]
-      _ ≤ 2 * m := by omega
+    rw [hm]
+    nat_bound [Nat.lt_two_pow_self (n := r)]
   have hbudget : (2 ^ (r + 2) - 1) * 2 ^ (4 * r) ≤ 2 * m := by
-    calc (2 ^ (r + 2) - 1) * 2 ^ (4 * r) ≤ 2 ^ (r + 2) * 2 ^ (4 * r) :=
-          Nat.mul_le_mul_right _ (Nat.sub_le _ _)
-      _ = 2 ^ (5 * r + 2) := by
-          rw [← pow_add]
-          ring_nf
-      _ ≤ 2 ^ (6 * r + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-      _ = 2 * m := by rw [pow_succ', ← hm]
+    rw [hm]
+    nat_bound [Nat.sub_le (2 ^ (r + 2)) 1]
   obtain ⟨S, U, hS_le, hU_disj, hU_card, hrank⟩ :=
     exists_bucket_families_of_smFormula (L := 2 ^ (4 * r)) (D := 2 ^ r)
       hL1 h2DL hrL hbudget hw hF
@@ -1389,15 +1380,10 @@ theorem two_pow_sq_div_four_le_size_of_pairedProd_specialization {K : Type u} [F
   have hup := hrank_le c
   rw [hfull] at hup
   have hDm : 2 ^ r ≤ m := Nat.pow_le_pow_right (by decide) (by omega)
-  have hprod_le : (F.size + 1) * 2 ^ (m - 2 ^ r) ≤ 2 ^ (r ^ 2 / 4 + (m - 2 ^ r)) := by
-    rw [pow_add]
-    exact Nat.mul_le_mul_right _ hsize
-  have hexp_lt : r ^ 2 / 4 + (m - 2 ^ r) < m := by
+  have hlt_pow : (F.size + 1) * 2 ^ (m - 2 ^ r) < 2 ^ m := by
     have := sq_div_four_lt_two_pow hr
-    omega
-  have hlt_pow : 2 ^ (r ^ 2 / 4 + (m - 2 ^ r)) < 2 ^ m :=
-    Nat.pow_lt_pow_right (by decide) hexp_lt
-  exact absurd (hup.trans hprod_le) (not_le_of_gt hlt_pow)
+    nat_bound
+  exact absurd hup (not_le_of_gt hlt_pow)
 
 private theorem two_pow_log_sq_le_size_of_specialization {K : Type u} [Field K] {n : ℕ}
     (hn : 2 ^ 62 ≤ n) {P : MvPolynomial (Fin (n * n)) K} {sgn : K} (hsgn : sgn ≠ 0)

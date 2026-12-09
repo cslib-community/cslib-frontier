@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.OneStep
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -721,23 +722,12 @@ theorem exists_const_mul_pow_five_lt_formulaSize_andreev_sq (C : ℕ) :
   by_contra hle
   push Not at hle
   have hL16 : formulaSize (andreev b m) ^ 16 ≤ C ^ 8 * (b + 1) ^ 40 * 2 ^ (40 * b) := by
-    calc formulaSize (andreev b m) ^ 16
-        = (formulaSize (andreev b m) ^ 2) ^ 8 := by rw [← pow_mul]
-      _ ≤ (C * (2 ^ b + b * m) ^ 5) ^ 8 := Nat.pow_le_pow_left hle 8
-      _ ≤ (C * ((b + 1) * 2 ^ b) ^ 5) ^ 8 := by gcongr
-      _ = C ^ 8 * (b + 1) ^ 40 * 2 ^ (40 * b) := by
-          rw [mul_pow, mul_pow, mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, ← mul_assoc,
-            show b * (5 * 8) = 40 * b by omega]
+    rw [show 16 = 2 * 8 from rfl, pow_mul]
+    exact (Nat.pow_le_pow_left hle 8).trans (by nat_bound)
   have hpoly_le : b ^ 41 * (b + 1) ^ 40 * (Nat.log 2 b + 2) ^ 25 ≤ (b + 1) ^ 106 := by
-    have h1 : b ^ 41 ≤ (b + 1) ^ 41 := Nat.pow_le_pow_left (by omega) 41
-    have h2 : (Nat.log 2 b + 2) ^ 25 ≤ (b + 1) ^ 25 := by
-      have : Nat.log 2 b + 2 ≤ b + 1 := by
-        have hlt : Nat.log 2 b < b := Nat.log_lt_self 2 (by omega)
-        omega
-      exact Nat.pow_le_pow_left this 25
-    calc b ^ 41 * (b + 1) ^ 40 * (Nat.log 2 b + 2) ^ 25
-        ≤ (b + 1) ^ 41 * (b + 1) ^ 40 * (b + 1) ^ 25 := by gcongr
-      _ = (b + 1) ^ 106 := by rw [← pow_add, ← pow_add]
+    have hlt : Nat.log 2 b < b := Nat.log_lt_self 2 (by omega)
+    have : Nat.log 2 b + 2 ≤ b + 1 := by omega
+    nat_bound
   have h2pow_gt : 200 ^ 16 * 2 ^ 25 * C ^ 8 * (b + 1) ^ 106 < 2 ^ (b + 1) :=
     hB₂ (b + 1) (by omega)
   have h29_ge : 2 ≤ 29 ^ 16 :=

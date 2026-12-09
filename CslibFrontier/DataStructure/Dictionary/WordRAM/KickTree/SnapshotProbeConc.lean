@@ -17,6 +17,7 @@ import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -763,11 +764,7 @@ private theorem nat_mul_slabScale_pow9_le_nMax_mul {c n_max M_n k : ℕ}
     (hth : kickThreshold c ≤ n_max) (hM_n_pos : 0 < M_n) (hk : k ≤ slabScale n_max) :
     (k : ℝ) * (slabScale n_max : ℝ) ^ 9 ≤ (n_max : ℝ) * (M_n : ℝ) := by
   have hL12_le_n : (slabScale n_max) ^ 12 ≤ n_max := slabScale_pow12_le_nMax hth
-  have h3 : k ≤ (slabScale n_max) ^ 3 := by
-    calc k ≤ slabScale n_max := hk
-      _ ≤ slabScale n_max * (slabScale n_max) ^ 2 :=
-          Nat.le_mul_of_pos_right _ (Nat.pow_pos (slabScale_pos n_max))
-      _ = (slabScale n_max) ^ 3 := by ring
+  have h3 : k ≤ (slabScale n_max) ^ 3 := by nat_bound [slabScale_pos n_max]
   have hr : (k : ℝ) * (slabScale n_max : ℝ) ^ 9 ≤ (n_max : ℝ) := by
     exact_mod_cast ((Nat.mul_le_mul_right _ h3).trans_eq (by ring)).trans hL12_le_n
   have hMn_1 : (1 : ℝ) ≤ (M_n : ℝ) := by exact_mod_cast hM_n_pos
@@ -1351,15 +1348,7 @@ private theorem wglob_card_nr_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_ma
     refine (cubbiesPerFac_lt n_max).le.trans ?_
     rw [Nat.pow_succ, Nat.mul_comm, ← cubbySize, cubbySize_eq_slabScale_pow]
   rw [hL3]
-  have h9_12 : L ^ 9 ≤ L ^ 12 := Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-  calc SuccinctWhp.numBucketsWhp n_max * cubbiesPerFac n_max * L ^ 3
-      ≤ SuccinctWhp.numBucketsWhp n_max * (2 * L ^ 6) * L ^ 3 :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hcf_ub)
-    _ = 2 * (SuccinctWhp.numBucketsWhp n_max * L ^ 9) := by ring
-    _ ≤ 2 * (SuccinctWhp.numBucketsWhp n_max * L ^ 12) :=
-        Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ h9_12)
-    _ ≤ 2 * n_max := Nat.mul_le_mul_left 2 hFL12
-    _ ≤ 8 * n_max := by omega
+  nat_bound [slabScale_pos n_max]
 
 private noncomputable def mkProbeWGlob {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
@@ -1519,14 +1508,7 @@ private theorem ennreal_24_div_256_le {c n_max : ℕ} (hth : kickThreshold c ≤
     ENNReal.natCast_div_le_natCast_div_iff
       (Nat.mul_ne_zero (by decide) (pow_ne_zero _ hn_pos.ne'))
       (Nat.mul_ne_zero (by decide) (pow_ne_zero _ hn_pos.ne'))]
-  calc 24 * (16 * n_max ^ (SuccinctWhp.cEff c + 3))
-      = 384 * n_max ^ (SuccinctWhp.cEff c + 3) := by ring
-    _ ≤ (256 * 2) * n_max ^ (SuccinctWhp.cEff c + 3) := Nat.mul_le_mul_right _ (by decide)
-    _ ≤ (256 * n_max) * n_max ^ (SuccinctWhp.cEff c + 3) :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 256 (by omega))
-    _ = 1 * (256 * n_max ^ (SuccinctWhp.cEff c + 4)) := by
-        rw [pow_succ']
-        ring
+  nat_bound
 
 private theorem cubbyKickHash_overSeeds01_proj {c U k n_max : ℕ}
     (θ : KickSeedPrefix c U n_max 32) :
@@ -1616,18 +1598,14 @@ private theorem universe_mul_slot_le_nMax_of_lt_keyBits {c U n_max : ℕ}
   have hkey_le : FeistelQuotient.keyBits U + 3 * ell ≤ Nat.log 2 n_max := by
     unfold SuccinctWhp.bWhp cubbyExp at hlt; omega
   have hU_mul : U * 2 ^ (3 * ell) ≤ n_max := by
-    calc U * 2 ^ (3 * ell)
-        ≤ 2 ^ FeistelQuotient.keyBits U * 2 ^ (3 * ell) :=
-          Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two U)
-      _ = 2 ^ (FeistelQuotient.keyBits U + 3 * ell) := (Nat.pow_add _ _ _).symm
-      _ ≤ 2 ^ Nat.log 2 n_max := Nat.pow_le_pow_right two_pos hkey_le
-      _ ≤ n_max := Nat.pow_log_le_self 2 hn_pos.ne'
+    have hUk : U ≤ 2 ^ FeistelQuotient.keyBits U := Nat.le_pow_clog Nat.one_lt_two U
+    exact (by nat_bound : U * 2 ^ (3 * ell) ≤ 2 ^ Nat.log 2 n_max).trans
+      (Nat.pow_log_le_self 2 hn_pos.ne')
   have hslot_lt : 1 + cubbyExp n_max ≤ 2 ^ (3 * ell) := by
     unfold cubbyExp
     have h1 : 1 + 6 * ell ≤ 2 ^ 3 * ell := by omega
-    have h2 : 2 ^ 3 * ell ≤ 2 ^ (3 + ell) := by
-      rw [Nat.pow_add]; exact Nat.mul_le_mul_left _ (@Nat.lt_two_pow_self ell).le
-    exact (h1.trans h2).trans (Nat.pow_le_pow_right two_pos (by omega))
+    have h3 : 3 + ell ≤ 3 * ell := by omega
+    exact h1.trans (by nat_bound [@Nat.lt_two_pow_self ell])
   exact (Nat.mul_le_mul_left U hslot_lt).trans hU_mul
 
 private theorem snapshotProbeSum_le_of_lt_keyBits {c U k n_max : ℕ}

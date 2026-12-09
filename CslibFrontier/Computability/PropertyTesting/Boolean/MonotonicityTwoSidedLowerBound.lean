@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -1799,21 +1800,7 @@ theorem twoSided_adaptive_mono_lower {n : ℕ} (μ : RandomizedDecisionTree (Bit
     (Nat.pow_le_pow_right Nat.two_pos (by omega : 62 ≤ 4 * d + 62)).trans hn_pow
   have hscale : 2 ^ 17 * (121 * 2 ^ d) ^ 2 ≤ Nat.sqrt n := by
     rw [Nat.le_sqrt]
-    have h1 : 121 * 2 ^ d ≤ 2 ^ (d + 7) := by
-      rw [pow_add, mul_comm (2 ^ d)]
-      exact Nat.mul_le_mul_right _ (by decide : 121 ≤ 2 ^ 7)
-    have h2 : 2 ^ 17 * (121 * 2 ^ d) ^ 2 ≤ 2 ^ (2 * d + 31) :=
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h1 2)).trans_eq (by
-        rw [← pow_mul, ← pow_add]
-        congr 1
-        omega)
-    calc (2 ^ 17 * (121 * 2 ^ d) ^ 2) * (2 ^ 17 * (121 * 2 ^ d) ^ 2)
-        ≤ 2 ^ (2 * d + 31) * 2 ^ (2 * d + 31) := Nat.mul_le_mul h2 h2
-      _ = 2 ^ (4 * d + 62) := by
-          rw [← pow_add]
-          congr 1
-          omega
-      _ ≤ n := hn_pow
+    nat_bound
   let Supp := {t : DecisionTree (BitString n) Bool // t ∈ μ.weights.support}
   let wS : Supp → ℝ := fun t => μ.weights t.val
   have hwS1 : ∑ t : Supp, wS t = 1 := by

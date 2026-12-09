@@ -33,6 +33,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Str
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -451,15 +452,8 @@ private theorem streamMap_step_bound {c1 ce cn pLen aLen v X : ℕ}
     (hp : pLen + 1 ≤ X) (hv : v + aLen + pLen + 1 ≤ X) :
     cn * (2 * pLen + 1 + aLen + 1) + c1 * (ce * (v + 1) + 1) + pLen + pLen + aLen + 1 ≤
       (c1 * (ce + 1) + 4 * cn + 8) * X := by
-  have h1 : c1 * (ce * (v + 1) + 1) ≤ c1 * (ce + 1) * X := by
-    have hle : ce * (v + 1) + 1 ≤ (ce + 1) * X := by
-      have hmul := Nat.mul_le_mul_left ce (by omega : v + 1 ≤ X)
-      rw [Nat.add_mul, one_mul]; omega
-    exact (Nat.mul_le_mul_left c1 hle).trans_eq (by ring)
-  have h2 : cn * (2 * pLen + 1 + aLen + 1) ≤ 4 * cn * X :=
-    (Nat.mul_le_mul_left cn (by omega : 2 * pLen + 1 + aLen + 1 ≤ 4 * X)).trans_eq (by ring)
-  have hK : (c1 * (ce + 1) + 4 * cn + 8) * X = c1 * (ce + 1) * X + 4 * cn * X + 8 * X := by ring
-  omega
+  have : 2 * pLen + 1 + aLen + 1 ≤ 4 * X := by omega
+  nat_bound
 
 private theorem length_encList_map_le {π α β : Type}
     {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -2107,16 +2101,11 @@ private theorem adviceTimeDiagonal_branch_bounds (Da Dr Dlog : ℕ) (hDr2 : 2 �
       _ = 256 * 9 * M * T := by ring
   have hJY_bk : J n ≤ (b + 1) ^ k * Y := by
     have hJY : J n + 1 ≤ Y := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    exact (by omega : J n ≤ Y).trans
-      (Nat.le_mul_of_pos_left Y (Nat.one_le_pow _ _ (Nat.succ_pos b)))
+    nat_bound
   have hIH : I0 + H0 ≤ 2 * T := by
-    have h1 : I0 ≤ T := Nat.mul_le_mul_left _ (by
-      have := Nat.pow_le_pow_right (by omega : 1 ≤ u) (by omega : Da + Dlog + 1 ≤ k)
-      omega)
-    have h2 : H0 ≤ T := by
-      have := Nat.pow_le_pow_right (by omega : 1 ≤ u) (by omega : Dlog + 2 ≤ k)
-      exact (by omega : H0 ≤ n + u ^ k + (b + 1) ^ k * Y).trans (Nat.le_mul_of_pos_left _ h1_u2)
-    exact (Nat.add_le_add h1 h2).trans_eq (by rw [two_mul])
+    have h1 : I0 ≤ T := by nat_bound
+    have h2 : H0 ≤ T := by nat_bound
+    omega
   have hT1 : 1 ≤ T := Nat.mul_pos h1_u2 (by
     have := Nat.one_le_pow k u (by omega)
     omega)
@@ -2371,19 +2360,14 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
         have := Nat.log_lt_self 2 (by omega : a + b + 2 ≠ 0)
         omega
       have hpow_w : (r + a + b + 1 + 1) ^ Da ≤ 3 ^ Da * u ^ Da := by
-        rw [← mul_pow]
-        exact Nat.pow_le_pow_left (by omega) Da
+        have : r + a + b + 1 + 1 ≤ 3 * u := by omega
+        nat_bound
       have h3Da : 1 ≤ 3 ^ Da := Nat.one_le_pow _ _ (by decide)
-      have hDlog_le : u ^ (Dlog + 1) ≤ u * 2 ^ (a + b) * u ^ (Da + Dlog + 1) :=
-        (Nat.pow_le_pow_right (by omega) (by omega)).trans
-          (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by omega) Nat.one_le_two_pow))
+      have hDlog_le : u ^ (Dlog + 1) ≤ u * 2 ^ (a + b) * u ^ (Da + Dlog + 1) := by nat_bound
       have hprod : (r + a + b + 1 + 1) ^ Da * 2 ^ (r + a + b + 1) ≤
-          (8 * 3 ^ Da) * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) :=
-        calc _ ≤ (3 ^ Da * u ^ Da) * (8 * u * 2 ^ (a + b)) :=
-              Nat.mul_le_mul hpow_w (dyadicBlock_two_pow_w_le a b)
-          _ = (8 * 3 ^ Da) * (u * 2 ^ (a + b) * u ^ Da) := by ring
-          _ ≤ _ := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-              (Nat.pow_le_pow_right (by omega) (by omega)))
+          (8 * 3 ^ Da) * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) := by
+        have h2w : 2 ^ (r + a + b + 1) ≤ 8 * u * 2 ^ (a + b) := dyadicBlock_two_pow_w_le a b
+        nat_bound
       have hdist : (8 * 3 ^ Da + 8) * (x.length + u * 2 ^ (a + b) * u ^ (Da + Dlog + 1) + 1) =
           (8 * 3 ^ Da) * x.length + (8 * 3 ^ Da) * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) +
           8 * 3 ^ Da + 8 * x.length + 8 * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) + 8 := by ring

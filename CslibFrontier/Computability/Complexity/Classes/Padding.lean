@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Padding
@@ -222,16 +223,15 @@ private theorem exists_computableInO_two_pow_length {f : ℕ → ℕ}
 `2 ^ ((d + 2) * M + 2)`. -/
 private theorem padTime_add_one_le {n m d M : ℕ} (hn : n ≤ M) (hm : m ≤ M) :
     n + (n + (n + 1) ^ d + (m + 1) * 2 ^ m) + 1 ≤ 2 ^ ((d + 2) * M + 2) := by
-  have hM : M < 2 ^ M := Nat.lt_two_pow_self
-  have hpow : (n + 1) ^ d ≤ 2 ^ (d * M) := pow_mul' 2 d M ▸ Nat.pow_le_pow_left (by omega) d
-  have hdbl : (m + 1) * 2 ^ m ≤ 2 ^ (2 * M) := by
-    rw [two_mul, pow_add]
-    exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (by norm_num) hm)
-  have h₁ : 2 ^ M ≤ 2 ^ ((d + 2) * M) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-  have h₂ : 2 ^ (d * M) ≤ 2 ^ ((d + 2) * M) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-  have h₃ : 2 ^ (2 * M) ≤ 2 ^ ((d + 2) * M) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-  rw [pow_add]
-  omega
+  have hM : M + 1 ≤ 2 ^ M := Nat.lt_two_pow_self
+  have hn1 : n + 1 ≤ 2 ^ M := by omega
+  have hm1 : m + 1 ≤ 2 ^ M := by omega
+  have h2n : n + n + 1 ≤ 2 * 2 ^ M := by omega
+  have hexp : (d + 2) * M = d * M + 2 * M := by ring
+  have hre : n + (n + (n + 1) ^ d + (m + 1) * 2 ^ m) + 1 =
+      (n + n + 1) + (n + 1) ^ d + (m + 1) * 2 ^ m := by omega
+  rw [hre]
+  nat_bound
 
 /-- **Writing an exponentially padded instance.** If `f` is computable in unary in polynomial time
 and `n ≤ f n`, then `a ↦ delimit (enc a) ++ 1^{2 ^ f |enc a|}` is computable within time
@@ -308,15 +308,9 @@ theorem NTIME_subset_iUnion_DTIME_of_agree_padded {t T : ℕ → ℕ}
   have hX : 1 ≤ X := by omega
   have htn : t n ≤ c' * (T n + 1) := ht a
   have hL : 2 * n + 1 + t n ≤ (c' + 2) * X := by dsimp only [X]; nlinarith
-  have h₁ : (2 * n + 1 + t n) ^ d ≤ (c' + 2) ^ d * X ^ (d + 1) := by
-    calc (2 * n + 1 + t n) ^ d ≤ ((c' + 2) * X) ^ d := Nat.pow_le_pow_left hL d
-      _ = (c' + 2) ^ d * X ^ d := Nat.mul_pow _ _ _
-      _ ≤ (c' + 2) ^ d * X ^ (d + 1) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hX (Nat.le_succ d))
+  have h₁ : (2 * n + 1 + t n) ^ d ≤ (c' + 2) ^ d * X ^ (d + 1) := by nat_bound
   have h₂ : n + T n ≤ X ^ (d + 1) := (Nat.le_succ _).trans (Nat.le_self_pow (by omega) X)
-  calc n + T n + (2 * n + 1 + t n) ^ d ≤ X ^ (d + 1) + (c' + 2) ^ d * X ^ (d + 1) := by gcongr
-    _ = ((c' + 2) ^ d + 1) * X ^ (d + 1) := by ring
-    _ ≤ _ := Nat.le_add_right _ _
+  nat_bound
 
 /-- **The translation lemma.** If `NP ⊆ P` for problems on bit words, and `t n` is computable in
 unary from any word of length `n` within time `O(T n)`, then every problem decidable by a
@@ -347,13 +341,9 @@ theorem NTIME_two_pow_subset_iUnion_DTIME_of_expPaddedNPEasy (hNP : ExpPaddedNPE
   -- the padded instances are written within time `2 ^ O(f n)`
   refine Set.mem_iUnion.mpr ⟨(d + 2) * D, DTIME_mono_of_le_mul_add (C := 2 ^ (2 * D))
     (fun n => ?_) hD⟩
-  calc (n + (n + (n + 1) ^ d + (f n + 1) * 2 ^ f n) + 1) ^ D
-      ≤ (2 ^ ((d + 2) * f n + 2)) ^ D := Nat.pow_le_pow_left (padTime_add_one_le (hn n) le_rfl) D
-    _ = 2 ^ (2 * D) * 2 ^ ((d + 2) * D * f n) := by
-      rw [← pow_mul, ← pow_add]
-      congr 1
-      ring
-    _ ≤ _ := Nat.le_add_right _ _
+  have : ((d + 2) * f n + 2) * D ≤ 2 * D + (d + 2) * D * f n := by nlinarith
+  exact ((Nat.pow_le_pow_left (padTime_add_one_le (hn n) le_rfl) D).trans (by nat_bound)).trans
+    (Nat.le_add_right _ _)
 
 /-- **Padding exponential time.** If `NP ⊆ P` for problems on bit words, and `f` is computable in
 unary in polynomial time with `n ≤ f n`, then every problem decidable by a nondeterministic machine
@@ -487,18 +477,12 @@ theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool
   have hX : 1 ≤ X := Nat.succ_pos _
   have ht₁_bound : t₁ a + 1 ≤ (c₀ + 1) * X := by simp only [t₁, X]; nlinarith
   have ht₂_bound : t₂ a ≤ c₁ * (c₀ + 1) ^ d₁ * X ^ (d₁ + 1) := by
-    calc t₂ a = c₁ * (t₁ a + 1) ^ d₁ := rfl
-      _ ≤ c₁ * ((c₀ + 1) * X) ^ d₁ := Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left ht₁_bound d₁)
-      _ = c₁ * (c₀ + 1) ^ d₁ * X ^ d₁ := by rw [Nat.mul_pow, Nat.mul_assoc]
-      _ ≤ c₁ * (c₀ + 1) ^ d₁ * X ^ (d₁ + 1) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hX (Nat.le_succ d₁))
-  have hX_pow : X ≤ X ^ (d₁ + 1) := Nat.le_self_pow (by lia) X
-  calc totalTime a
-      = 2 * c₀ * X + 4 + t₂ a := by simp only [totalTime, t₁, X]; ring
-    _ ≤ 2 * c₀ * X ^ (d₁ + 1) + 4 * X ^ (d₁ + 1) + c₁ * (c₀ + 1) ^ d₁ * X ^ (d₁ + 1) := by
-        have : 4 ≤ 4 * X ^ (d₁ + 1) := Nat.le_mul_of_pos_right 4 (Nat.pow_pos hX)
-        nlinarith
-    _ = (2 * c₀ + 4 + c₁ * (c₀ + 1) ^ d₁) * X ^ (d₁ + 1) + 0 := by ring
+    dsimp only [t₂]
+    nat_bound
+  have htot : totalTime a = 2 * c₀ * X + 4 + t₂ a := by simp only [totalTime, t₁, X]; ring
+  rw [htot]
+  dsimp only
+  nat_bound
 
 /-- Pulling back `B ∈ NP encBits` along the exponential-padding map
 `a ↦ delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true`, where `f` is polynomial-time in

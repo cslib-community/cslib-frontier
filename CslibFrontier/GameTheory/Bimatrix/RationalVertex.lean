@@ -13,6 +13,7 @@ public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -97,33 +98,24 @@ theorem kernelVecBound_mul_lt_two_pow_bitBound {m n H : ℕ} (hm : 0 < m) (hn : 
   set L := Nat.log 2 H + 1
   set s := m + n
   have hHL : H ≤ 2 ^ L := (Nat.lt_pow_succ_log_self (by decide) H).le
-  have hprod : (m + 1) * H ≤ 2 ^ (s + L + 1) :=
-    (Nat.mul_le_mul ((by omega : m + 1 ≤ s + 1).trans Nat.lt_two_pow_self.le) hHL).trans_eq <| by
-      rw [← pow_add, show s + 1 + L = s + L + 1 by omega]
-  have hbase : m * ((m + 1) * H) ^ 2 + 1 ≤ 2 ^ (3 * s + 2 * L + 3) := calc
-    m * ((m + 1) * H) ^ 2 + 1
-        ≤ 2 ^ s * (2 ^ (s + L + 1)) ^ 2 + 1 := by
-          gcongr; exact (Nat.le_add_right m n).trans Nat.lt_two_pow_self.le
-    _ = 2 ^ (3 * s + 2 * L + 2) + 1 := by
-          rw [← pow_mul, ← pow_add]; congr 2; ring
-    _ ≤ 2 ^ (3 * s + 2 * L + 2) + 2 ^ (3 * s + 2 * L + 2) :=
-          Nat.add_le_add_left Nat.one_le_two_pow _
-    _ = 2 ^ (3 * s + 2 * L + 3) := by rw [pow_succ]; ring
-  have hpow : (m * ((m + 1) * H) ^ 2 + 1) ^ m ≤ 2 ^ (s * (3 * s + 2 * L + 3)) :=
-    (Nat.pow_le_pow_left hbase m).trans <| by
-      rw [← pow_mul, mul_comm _ m]
-      exact Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_right m n))
+  have hprod : (m + 1) * H ≤ 2 ^ (s + L + 1) := by
+    have : m + 1 ≤ 2 ^ (s + 1) := (by omega : m + 1 ≤ s + 1).trans Nat.lt_two_pow_self.le
+    nat_bound
+  have hbase : m * ((m + 1) * H) ^ 2 + 1 ≤ 2 ^ (3 * s + 2 * L + 3) := by
+    have : m ≤ 2 ^ s := (Nat.le_add_right m n).trans Nat.lt_two_pow_self.le
+    nat_bound
+  have hpow : (m * ((m + 1) * H) ^ 2 + 1) ^ m ≤ 2 ^ (s * (3 * s + 2 * L + 3)) := by
+    have : m * (3 * s + 2 * L + 3) ≤ s * (3 * s + 2 * L + 3) :=
+      Nat.mul_le_mul_right _ (Nat.le_add_right m n)
+    nat_bound
   have hexp : s ^ 2 + s * (3 * s + 2 * L + 3) + s < bitBound m n H := by
     have : bitBound m n H = 4 * s * (s + L + 2) := by
       simp only [bitBound, s, L]; ring
     nlinarith [show 1 ≤ L by omega, show 2 ≤ s by omega]
-  calc Matrix.kernelVecBound m H * (n + 1)
-      ≤ 2 ^ (s ^ 2) * 2 ^ (s * (3 * s + 2 * L + 3)) * 2 ^ s := by
-        refine Nat.mul_le_mul (Nat.mul_le_mul
-          ((Nat.factorial_le (Nat.le_add_right m n)).trans (factorial_le_two_pow_sq s)) hpow)
-          ((by omega : n + 1 ≤ s).trans Nat.lt_two_pow_self.le)
-    _ = 2 ^ (s ^ 2 + s * (3 * s + 2 * L + 3) + s) := by rw [← pow_add, ← pow_add]
-    _ < 2 ^ bitBound m n H := Nat.pow_lt_pow_right (by decide) hexp
+  have hfac : m.factorial ≤ 2 ^ (s ^ 2) :=
+    (Nat.factorial_le (Nat.le_add_right m n)).trans (factorial_le_two_pow_sq s)
+  have hn1 : n + 1 ≤ 2 ^ s := (by omega : n + 1 ≤ s).trans Nat.lt_two_pow_self.le
+  exact (Nat.mul_le_mul (Nat.mul_le_mul hfac hpow) hn1).trans_lt (by nat_bound)
 
 /-- Symmetric strict bit bound dominating `kernelVecBound n H * (m + 1)`. -/
 theorem kernelVecBound_mul_lt_two_pow_bitBound_symm {m n H : ℕ} (hm : 0 < m) (hn : 0 < n) :
@@ -139,25 +131,16 @@ theorem cramerScale_lt_two_pow_bitBound {m n H : ℕ} (hm : 0 < m) (hn : 0 < n) 
   have hHL : H ≤ 2 ^ L := (Nat.lt_pow_succ_log_self (by decide) H).le
   have hfac : m.factorial ≤ 2 ^ (s ^ 2) :=
     (Nat.factorial_le (Nat.le_add_right m n)).trans (factorial_le_two_pow_sq s)
-  have hpowH (k t : ℕ) (hk : k ≤ t) : H ^ k ≤ 2 ^ (t * L) :=
-    (Nat.pow_le_pow_left hHL k).trans <| by
-      rw [← pow_mul, mul_comm L k]
-      exact Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right L hk)
+  have hpowH (k t : ℕ) (hk : k ≤ t) : H ^ k ≤ 2 ^ (t * L) := by nat_bound
   have hright : 1 + m * m.factorial * H ^ (m + 1) ≤ 2 ^ (s + s ^ 2 + (s + 1) * L + 1) := by
-    have hm' : m * m.factorial * H ^ (m + 1) ≤ 2 ^ (s + s ^ 2 + (s + 1) * L) :=
-      (Nat.mul_le_mul (Nat.mul_le_mul ((Nat.le_add_right m n).trans Nat.lt_two_pow_self.le) hfac)
-        (hpowH (m + 1) (s + 1) (by omega))).trans_eq (by rw [← pow_add, ← pow_add])
-    exact (Nat.add_le_add (Nat.one_le_two_pow (n := s + s ^ 2 + (s + 1) * L)) hm').trans_eq
-      (by rw [← two_mul, ← pow_succ'])
+    have : m ≤ 2 ^ s := (Nat.le_add_right m n).trans Nat.lt_two_pow_self.le
+    nat_bound [hpowH (m + 1) (s + 1) (by omega)]
   have hexp : s ^ 2 + s * L + (s + s ^ 2 + (s + 1) * L + 1) < bitBound m n H := by
     have : bitBound m n H = 4 * s * (s + L + 2) := by
       simp only [bitBound, s, L]; ring
     nlinarith [show 1 ≤ L by omega, show 2 ≤ s by omega]
-  calc (m.factorial * H ^ m) * (1 + m * m.factorial * H ^ (m + 1))
-      ≤ (2 ^ (s ^ 2) * 2 ^ (s * L)) * 2 ^ (s + s ^ 2 + (s + 1) * L + 1) :=
-        Nat.mul_le_mul (Nat.mul_le_mul hfac (hpowH m s (Nat.le_add_right m n))) hright
-    _ = 2 ^ (s ^ 2 + s * L + (s + s ^ 2 + (s + 1) * L + 1)) := by rw [← pow_add, ← pow_add]
-    _ < 2 ^ bitBound m n H := Nat.pow_lt_pow_right (by decide) hexp
+  exact (Nat.mul_le_mul (Nat.mul_le_mul hfac (hpowH m s (Nat.le_add_right m n))) hright).trans_lt
+    (by nat_bound)
 
 /-- Symmetric strict Cramer rounding bound for player 2 (`n`) under `K = 2 ^ bitBound m n H`. -/
 theorem cramerScale_lt_two_pow_bitBound_symm {m n H : ℕ} (hm : 0 < m) (hn : 0 < n) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad
 public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Option
@@ -1063,14 +1064,9 @@ private theorem sum_blockWeight_not_shallow_stage_le {n g r m k s j Q : ℕ}
   have h4T : 4 * (#T * (4 * k) ^ s) ≤ Q ^ s := by
     have h2s : 4 ≤ 2 ^ s :=
       (show 4 = 2 ^ 2 by norm_num) ▸ Nat.pow_le_pow_right (by norm_num) hs
-    calc 4 * (#T * (4 * k) ^ s)
-        ≤ 2 ^ s * (2 ^ s * (4 * k) ^ s) :=
-          Nat.mul_le_mul h2s (Nat.mul_le_mul_right _ hsize)
-      _ = (16 * k) ^ s := by
-          rw [← mul_assoc, ← mul_pow, ← mul_pow]
-          congr 1
-          ring
-      _ ≤ Q ^ s := Nat.pow_le_pow_left hQ s
+    have hT : #T ≤ 2 ^ s := hsize
+    have h16 : (16 * k) ^ s ≤ Q ^ s := Nat.pow_le_pow_left hQ s
+    nat_bound
   refine Nat.le_of_mul_le_mul_left ?_ (pow_pos (by omega : 0 < Q) s)
   calc Q ^ s * (4 * ∑ σ ∈ E, blockWeight Q σ)
       = 4 * (Q ^ s * ∑ σ ∈ E, blockWeight Q σ) := by ring

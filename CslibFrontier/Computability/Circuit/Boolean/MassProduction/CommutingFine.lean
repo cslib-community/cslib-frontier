@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Commuting
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Fine
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Exponentially long commuting oracle iterations
@@ -64,19 +64,9 @@ theorem eventually_mul_ecomplexityFrom_oracleStep_iterate_le_of_commute
   filter_upwards [(fineMassProducesThrough hnd) P] with L hL
   intro n q a s F A U hcomm hA hU hq
   have hden : 0 < den := by omega
-  have hexp : 2 * (num * L / (2 * den)) ≤ num * L / den := by
-    apply (Nat.le_div_iff_mul_le hden).mpr
-    have h := Nat.div_mul_le_self (num * L) (2 * den)
-    nlinarith
-  have hk : (q + 1) * (q + 1) ≤ 2 ^ (num * L / den + 1) := by
-    calc
-      _ ≤ 2 ^ (num * L / (2 * den)) * 2 ^ (num * L / (2 * den)) :=
-        Nat.mul_le_mul (Nat.succ_le_of_lt hq) (Nat.succ_le_of_lt hq)
-      _ = 2 ^ (2 * (num * L / (2 * den))) := by
-        rw [← pow_add]
-        congr 1
-        omega
-      _ ≤ _ := Nat.pow_le_pow_right (by decide) (by omega)
+  have hexp : 2 * (num * L / (2 * den)) ≤ num * L / den := by nat_bound
+  have hk : (q + 1) * (q + 1) ≤ 2 ^ (num * L / den + 1) :=
+    (Nat.mul_le_mul hq hq).trans (by nat_bound)
   calc
     _ ≤ ((P * (den - num) * L : ℕ) : ℕ∞) *
         (massComplexity F ((q + 1) * (q + 1)) +

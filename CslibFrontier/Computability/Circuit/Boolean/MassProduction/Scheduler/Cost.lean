@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Scheduler.PhaseCircuit
 import CslibFrontier.Foundations.Data.Nat.Log
-import Mathlib.Tactic.GCongr
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Ring
 
 /-!
@@ -57,53 +57,30 @@ section Bounds
 
 variable {n W S r k s L : ℕ}
 
-private theorem pow_le_four (hW : 1 ≤ W) {i : ℕ} (hi : i ≤ 4) : W ^ i ≤ W ^ 4 :=
-  Nat.pow_le_pow_right hW hi
-
 private theorem stage1_le (hrk : r * k ≤ 4 * n * W) (hsS : s ≤ S) (hLW : L ≤ W) (hW : 1 ≤ W) :
-    r * k * s * L ≤ 4 * n * S * W ^ 4 :=
-  calc r * k * s * L ≤ (4 * n * W) * S * W := Nat.mul_le_mul (Nat.mul_le_mul hrk hsS) hLW
-    _ = 4 * n * S * W ^ 2 := by ring
-    _ ≤ 4 * n * S * W ^ 4 := Nat.mul_le_mul_left _ (pow_le_four hW (by decide))
+    r * k * s * L ≤ 4 * n * S * W ^ 4 := by nat_bound
 
 private theorem stage2_le {X Y : ℕ} (hX : X ≤ 6 * n * S * W) (hY : Y ≤ 7 * W) (hLW : L + 2 ≤ W) :
-    48 * X * Y ^ 2 * (L + 1 + 1) ≤ 14112 * n * S * W ^ 4 :=
-  calc 48 * X * Y ^ 2 * (L + 1 + 1) ≤ 48 * (6 * n * S * W) * (7 * W) ^ 2 * W := by gcongr
-    _ = 14112 * n * S * W ^ 4 := by ring
+    48 * X * Y ^ 2 * (L + 1 + 1) ≤ 14112 * n * S * W ^ 4 := by nat_bound
 
 private theorem stage4_le (hrk : r * k ≤ 4 * n * W) (hS : S = s + 1) (hW : 1 ≤ W) :
-    r * k * (2 * s + 2) ≤ 8 * n * S * W ^ 4 :=
-  calc r * k * (2 * s + 2) = 2 * (r * k) * S := by rw [hS]; ring
-    _ ≤ 2 * (4 * n * W) * S := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hrk)
-    _ = 8 * n * S * W ^ 1 := by ring
-    _ ≤ 8 * n * S * W ^ 4 := Nat.mul_le_mul_left _ (pow_le_four hW (by decide))
+    r * k * (2 * s + 2) ≤ 8 * n * S * W ^ 4 := by
+  rw [hS]
+  nat_bound
 
 private theorem stage5_le {p z : ℕ} (hz : z ≤ (p + 1) ^ 2 * k * 5) (hrk : r * k ≤ 4 * n * W)
-    (hp : p + 1 ≤ W) (hS : 1 ≤ S) (hW : 1 ≤ W) : r * z ≤ 20 * n * S * W ^ 4 :=
-  calc r * z ≤ r * ((p + 1) ^ 2 * k * 5) := Nat.mul_le_mul_left r hz
-    _ = 5 * (p + 1) ^ 2 * (r * k) := by ring
-    _ ≤ 5 * W ^ 2 * (4 * n * W) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hp 2)) hrk
-    _ = 20 * n * 1 * W ^ 3 := by ring
-    _ ≤ 20 * n * S * W ^ 4 :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ hS) (pow_le_four hW (by decide))
+    (hp : p + 1 ≤ W) (hS : 1 ≤ S) (hW : 1 ≤ W) : r * z ≤ 20 * n * S * W ^ 4 := by nat_bound
 
 private theorem stage6_le (hr : r ≤ 4 * n * W) (hS : 1 ≤ S) (hW : 1 ≤ W) :
-    3 * r ≤ 12 * n * S * W ^ 4 :=
-  calc 3 * r ≤ 3 * (4 * n * W) := Nat.mul_le_mul_left _ hr
-    _ = 12 * n * 1 * W ^ 1 := by ring
-    _ ≤ 12 * n * S * W ^ 4 :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ hS) (pow_le_four hW (by decide))
+    3 * r ≤ 12 * n * S * W ^ 4 := by nat_bound
 
 private theorem stage7_le (hrk : r * k ≤ 4 * n * W) (hkn : k ≤ n) (hS : 1 ≤ S) (hW : 1 ≤ W) :
     k * (2 * r + 1) ≤ 9 * n * S * W ^ 4 := by
   have h : n ≤ n * W := Nat.le_mul_of_pos_right _ hW
-  calc k * (2 * r + 1) ≤ 9 * n * W := by
-        have : k * (2 * r + 1) = 2 * (r * k) + k := by ring
-        lia
-    _ = 9 * n * 1 * W ^ 1 := by ring
-    _ ≤ 9 * n * S * W ^ 4 :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ hS) (pow_le_four hW (by decide))
+  have h9 : k * (2 * r + 1) ≤ 9 * n * W := by
+    have : k * (2 * r + 1) = 2 * (r * k) + k := by ring
+    lia
+  nat_bound
 
 private theorem stage8_le (hrk : r * k ≤ 4 * n * W) (hkn : k ≤ n) (hsS : s ≤ S) (hLW : L ≤ W)
     (hW : 1 ≤ W) : k * s * L * (2 * r + 1) ≤ 9 * n * S * W ^ 4 := by
@@ -111,10 +88,7 @@ private theorem stage8_le (hrk : r * k ≤ 4 * n * W) (hkn : k ≤ n) (hsS : s �
   have h9 : k * (2 * r + 1) ≤ 9 * n * W := by
     have : k * (2 * r + 1) = 2 * (r * k) + k := by ring
     lia
-  calc k * s * L * (2 * r + 1) = k * (2 * r + 1) * s * L := by ring
-    _ ≤ 9 * n * W * S * W := Nat.mul_le_mul (Nat.mul_le_mul h9 hsS) hLW
-    _ = 9 * n * S * W ^ 2 := by ring
-    _ ≤ 9 * n * S * W ^ 4 := Nat.mul_le_mul_left _ (pow_le_four hW (by decide))
+  nat_bound
 
 private theorem stage9_le {p z D : ℕ}
     (hz : z ≤ (p + 1) ^ 2 * k * (2 * 1 + 2 * (1 + (D + (L + s * L))) + 1))
@@ -124,11 +98,7 @@ private theorem stage9_le {p z D : ℕ}
     have : s * L ≤ s * W := Nat.mul_le_mul_left _ hLW
     have : S * W = s * W + W := by rw [hS]; ring
     lia
-  calc z ≤ (p + 1) ^ 2 * k * (2 * 1 + 2 * (1 + (D + (L + s * L))) + 1) := hz
-    _ ≤ W ^ 2 * n * (7 * (S * W)) :=
-        Nat.mul_le_mul (Nat.mul_le_mul (Nat.pow_le_pow_left hp 2) hkn) hR
-    _ = 7 * n * S * W ^ 3 := by ring
-    _ ≤ 7 * n * S * W ^ 4 := Nat.mul_le_mul_left _ (pow_le_four hW (by decide))
+  nat_bound
 
 end Bounds
 
@@ -155,16 +125,13 @@ private theorem stage3_le {D L b s p r : ℕ} (hk : arity p ≤ 2 ^ D)
     have : d * (d + 1) * arity d ≤ W ^ 2 * arity d :=
       Nat.mul_le_mul_right _ (by rw [pow_two]; exact Nat.mul_le_mul (by lia) hd1)
     lia
-  have hW3 : W ≤ W ^ 3 := Nat.le_self_pow (by norm_num) W
-  have e1 : sortTraceSize d * (6 * (L + 1) + 6 * (L + 1) + 8) ≤ 12 * W ^ 3 * arity d :=
-    calc sortTraceSize d * (6 * (L + 1) + 6 * (L + 1) + 8) ≤ (W ^ 2 * arity d) * (12 * W) :=
-          Nat.mul_le_mul hsts' (by lia)
-      _ = 12 * W ^ 3 * arity d := by ring
-  have e2 : (arity d - 1) * (6 * (L + 1) + 1) ≤ 6 * W ^ 3 * arity d :=
-    calc (arity d - 1) * (6 * (L + 1) + 1) ≤ arity d * (6 * W ^ 3) := by gcongr <;> omega
-      _ = 6 * W ^ 3 * arity d := by ring
-  have e3 : 4 * arity d ≤ 4 * W ^ 3 * arity d :=
-    Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right 4 (Nat.pow_pos hW1))
+  have e1 : sortTraceSize d * (6 * (L + 1) + 6 * (L + 1) + 8) ≤ 12 * W ^ 3 * arity d := by
+    have : 6 * (L + 1) + 6 * (L + 1) + 8 ≤ 12 * W := by lia
+    nat_bound
+  have e2 : (arity d - 1) * (6 * (L + 1) + 1) ≤ 6 * W ^ 3 * arity d := by
+    have : 6 * (L + 1) + 1 ≤ 6 * W := by lia
+    nat_bound
+  have e3 : 4 * arity d ≤ 4 * W ^ 3 * arity d := by nat_bound
   have hsize : (duplicateFlagsCircuit (id : Fin (L + 1) → Fin (L + 1)) d).size + 2 ≤
       22 * W ^ 3 * arity d := by
     rw [size_duplicateFlagsCircuit]
@@ -174,11 +141,7 @@ private theorem stage3_le {D L b s p r : ℕ} (hk : arity p ≤ 2 ^ D)
     have h3 := Nat.mul_le_mul_right s hrk
     have hr := le_trans (Nat.le_mul_of_pos_right r hk1) hrk
     ring_nf at h1 h3 hr ⊢; omega
-  calc r * ((duplicateFlagsCircuit (id : Fin (L + 1) → Fin (L + 1)) d).size + 2)
-      ≤ r * (22 * W ^ 3 * arity d) := Nat.mul_le_mul_left r hsize
-    _ = 22 * W ^ 3 * (r * arity d) := by ring
-    _ ≤ 22 * W ^ 3 * (12 * 2 ^ D * W * (s + 1)) := Nat.mul_le_mul_left _ hrA
-    _ = 264 * 2 ^ D * (s + 1) * W ^ 4 := by ring
+  nat_bound
 
 /-- **The phase budget.** Under the menu-size bound and `s < 2 ^ b`, one phase costs at most
 `16384 * 2 ^ D * (s + 1) * (D + L + b + 2) ^ 4` gates, counting every gate. -/

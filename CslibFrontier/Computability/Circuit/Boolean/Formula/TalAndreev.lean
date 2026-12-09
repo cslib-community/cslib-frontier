@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -2008,31 +2009,18 @@ private theorem andreev_div_combine_bound {b m D q L : ℕ} (hDpos : 1 ≤ D) (h
     have hlt : m % D < D := Nat.mod_lt m hDpos
     have h2 : D * (q + 1) ≤ D * (4 * t) := Nat.mul_le_mul_left D (by omega)
     nlinarith
-  have h2b_le_t : 2 ^ b ≤ 20480 * b ^ 2 * t := by
-    calc 2 ^ b ≤ 2 * b * m := h2b_le_2bm
-      _ ≤ 2 * b * (4 * D * t) := Nat.mul_le_mul_left _ hm_le_4Dt
-      _ = 8 * b * D * t := by ring
-      _ ≤ 8 * b * (2560 * b) * t := Nat.mul_le_mul_right t (Nat.mul_le_mul_left (8 * b) hD_le)
-      _ = 20480 * b ^ 2 * t := by ring
+  have h2b_le_t : 2 ^ b ≤ 20480 * b ^ 2 * t := by nat_bound
   have ht2_le_3s : t ^ 2 ≤ 3 * s := by
     have hmod : 2 * s + t ^ 2 % 2 = t ^ 2 := Nat.div_add_mod (t ^ 2) 2
     have hlt : t ^ 2 % 2 < 2 := Nat.mod_lt _ (by norm_num)
     have hs1 : 1 ≤ s := (Nat.le_div_iff_mul_le (by norm_num)).2 (by nlinarith)
     omega
   have hsq : 2 ^ (2 * b) ≤ 20480 ^ 2 * b ^ 4 * t ^ 2 := by
-    calc 2 ^ (2 * b) = (2 ^ b) ^ 2 := by rw [← pow_mul, mul_comm 2 b]
-      _ ≤ (20480 * b ^ 2 * t) ^ 2 := Nat.pow_le_pow_left h2b_le_t 2
-      _ = 20480 ^ 2 * b ^ 4 * t ^ 2 := by ring
-  calc 2 ^ (3 * b) = 2 ^ (2 * b) * 2 ^ b := by
-        rw [← pow_add]
-        congr 1
-        omega
-    _ ≤ (20480 ^ 2 * b ^ 4 * t ^ 2) * 2 ^ b := Nat.mul_le_mul_right _ hsq
-    _ ≤ (20480 ^ 2 * b ^ 4 * (3 * s)) * 2 ^ b :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ ht2_le_3s)
-    _ = 3 * 20480 ^ 2 * b ^ 4 * (s * 2 ^ b) := by ring
-    _ ≤ 3 * 20480 ^ 2 * b ^ 4 * (72 * L) := Nat.mul_le_mul_left _ hs2b_le
-    _ = 216 * 20480 ^ 2 * b ^ 4 * L := by ring
+    rw [mul_comm 2 b, pow_mul]
+    nat_bound
+  generalize (20480 : ℕ) ^ 2 = K at hsq ⊢
+  rw [show 3 * b = 2 * b + b by omega, pow_add]
+  nat_bound
 
 private theorem andreev_div_param_step {b : ℕ} (hb5 : 5 ≤ b)
     (hdom : 10240 * (b + 1) ^ 2 ≤ 2 ^ b) :

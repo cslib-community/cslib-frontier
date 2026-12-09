@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 import CslibFrontier.Computability.Complexity.Problems.STCON.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
@@ -176,14 +177,8 @@ private theorem depth_configCircuit_le :
   have hV_eq : configVerts (k := k) (State := State) c n = (n + 2) ^ E + 1 := by
     simp only [configVerts, vertexBound, radix, ← pow_mul, E]
   have hV_lt : configVerts (k := k) (State := State) c n < 2 ^ (E * (L + 1) + 2) := by
-    have hpow : (n + 2) ^ E ≤ 2 ^ (E * (L + 1)) := by
-      calc (n + 2) ^ E ≤ (2 ^ (L + 1)) ^ E := Nat.pow_le_pow_left hn2 E
-        _ = 2 ^ ((L + 1) * E) := (pow_mul 2 (L + 1) E).symm
-        _ = 2 ^ (E * (L + 1)) := by rw [Nat.mul_comm]
-    have hpos : 1 ≤ 2 ^ (E * (L + 1)) := Nat.one_le_two_pow
-    have hpow4 : 2 ^ (E * (L + 1) + 2) = 4 * 2 ^ (E * (L + 1)) := by ring
-    rw [hV_eq, hpow4]
-    omega
+    rw [hV_eq]
+    nat_bound
   have hr_le : roundCount (configVerts (k := k) (State := State) c n) ≤ M * L := by
     have hsize : Nat.size (configVerts (k := k) (State := State) c n) ≤ E * (L + 1) + 2 :=
       Nat.size_le.mpr hV_lt

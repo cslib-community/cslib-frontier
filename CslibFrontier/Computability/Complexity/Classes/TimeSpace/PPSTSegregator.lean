@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.HPV.BlockTrajectory
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -986,12 +987,8 @@ private theorem logStar_mul_le (a b : ℕ) :
     | succ n hn ih => rw [pow_succ]; omega
   have hx : 1 ≤ Nat.twoTower k := Nat.twoTower_pos k
   have hsq : Nat.twoTower k * Nat.twoTower k ≤ Nat.twoTower (k + 2) := by
-    calc Nat.twoTower k * Nat.twoTower k
-        ≤ 2 ^ Nat.twoTower k * 2 ^ Nat.twoTower k :=
-          Nat.mul_le_mul Nat.lt_two_pow_self.le Nat.lt_two_pow_self.le
-      _ = 2 ^ (2 * Nat.twoTower k) := by rw [← pow_add, two_mul]
-      _ ≤ 2 ^ (2 ^ Nat.twoTower k) := Nat.pow_le_pow_right Nat.two_pos (h2x _ hx)
-      _ = Nat.twoTower (k + 2) := rfl
+    change Nat.twoTower k * Nat.twoTower k ≤ 2 ^ (2 ^ Nat.twoTower k)
+    nat_bound [Nat.lt_two_pow_self (n := Nat.twoTower k), h2x _ hx]
   have hle : Nat.logStar (a * b) ≤ k + 2 :=
     Nat.logStar_le_iff.mpr ((Nat.mul_le_mul ha hb).trans hsq)
   omega
@@ -1055,21 +1052,9 @@ theorem exists_segregator_multiPushdown_logStar {r : ℕ} :
   obtain ⟨J, hlast, hJ_card, hanc⟩ := exists_segregator_multiPushdown hr hN_pos ht_pos G hfit
   have h8t : Nat.logStar N + 1 ≤ 8 * t := by dsimp only [t]; omega
   refine ⟨J, hlast, hJ_card.trans ?_, fun v => (hanc v).trans ?_⟩
-  · have hdiv : (r + 1) * N / t ≤ 8 * (r + 1) * N / (Nat.logStar N + 1) := by
-      rw [Nat.le_div_iff_mul_le (Nat.succ_pos _)]
-      calc (r + 1) * N / t * (Nat.logStar N + 1)
-          ≤ (r + 1) * N / t * (8 * t) := Nat.mul_le_mul_left _ h8t
-        _ = 8 * ((r + 1) * N / t * t) := by ring
-        _ ≤ 8 * ((r + 1) * N) := Nat.mul_le_mul_left 8 (Nat.div_mul_le_self _ _)
-        _ = 8 * (r + 1) * N := by ring
+  · have hdiv : (r + 1) * N / t ≤ 8 * (r + 1) * N / (Nat.logStar N + 1) := by nat_bound
     omega
-  · have hdiv : r * (2 * N / t) ≤ 16 * r * N / (Nat.logStar N + 1) := by
-      rw [Nat.le_div_iff_mul_le (Nat.succ_pos _)]
-      calc r * (2 * N / t) * (Nat.logStar N + 1)
-          ≤ r * (2 * N / t) * (8 * t) := Nat.mul_le_mul_left _ h8t
-        _ = 8 * r * (2 * N / t * t) := by ring
-        _ ≤ 8 * r * (2 * N) := Nat.mul_le_mul_left _ (Nat.div_mul_le_self _ _)
-        _ = 16 * r * N := by ring
+  · have hdiv : r * (2 * N / t) ≤ 16 * r * N / (Nat.logStar N + 1) := by nat_bound
     omega
 
 end Cslib.Complexity.PPST

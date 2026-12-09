@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryCo
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Theorem D.1 for entry procedures: the resource analysis
@@ -294,22 +295,12 @@ theorem exists_entryLeaves_le
   -- The arithmetic against `Y = n + 1`.
   have hY1 : 1 ≤ Y := by omega
   have hsLY : s + L + 1 ≤ 2 * Y := by omega
-  have hES : C * (s + L + 1) ^ C ≤ C * 2 ^ C * Y ^ C := by
-    calc C * (s + L + 1) ^ C ≤ C * (2 * Y) ^ C := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hsLY _)
-      _ = C * 2 ^ C * Y ^ C := by rw [mul_pow, Nat.mul_assoc]
-  have hYC : Y ^ C ≤ Y ^ (24 + C) := Nat.pow_le_pow_right hY1 (by omega)
-  have hY24 : Y ^ 24 ≤ Y ^ (24 + C) := Nat.pow_le_pow_right hY1 (by omega)
+  have hES : C * (s + L + 1) ^ C ≤ C * 2 ^ C * Y ^ C := by nat_bound
   have hW : (encCall encT y).length + C * (s + L + 1) ^ C + 1 ≤ cW * Y ^ (24 + C) := by
-    have h1 : 2 ^ 55 * Y ^ 24 ≤ 2 ^ 55 * Y ^ (24 + C) := Nat.mul_le_mul_left _ hY24
-    have h2 : C * 2 ^ C * Y ^ C ≤ C * 2 ^ C * Y ^ (24 + C) := Nat.mul_le_mul_left _ hYC
-    have h3 : 1 ≤ Y ^ (24 + C) := Nat.one_le_pow _ _ hY1
-    have e : cW * Y ^ (24 + C) = 2 ^ 55 * Y ^ (24 + C) + C * 2 ^ C * Y ^ (24 + C) +
-        Y ^ (24 + C) := by rw [hcW]; ring
-    omega
+    rw [hcW]
+    nat_bound
   have hWK : KB * ((encCall encT y).length + C * (s + L + 1) ^ C + 1) ^ KB ≤
-      KB * cW ^ KB * Y ^ ((24 + C) * KB) := by
-    calc _ ≤ KB * (cW * Y ^ (24 + C)) ^ KB := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hW _)
-      _ = KB * cW ^ KB * Y ^ ((24 + C) * KB) := by rw [mul_pow, ← pow_mul]; ring
+      KB * cW ^ KB * Y ^ ((24 + C) * KB) := by nat_bound
   have hE1 : C * (s + L + 1) ^ C * 2 ^ (C * ceilNineTenths s) + 1 ≤
       cE * Y ^ C * 2 ^ (s / S) := by
     have h1 := two_pow_mul_ceilNineTenths_le hs₁ s
@@ -323,6 +314,9 @@ theorem exists_entryLeaves_le
   have hexp : KB * s / S + s / S ≤ K * s / S :=
     Nat.div_add_div_le_add_div.trans (Nat.div_le_div_right (by
       rw [← Nat.add_one_mul]; exact Nat.mul_le_mul_right _ (by omega)))
+  have hK1 : KB * cW ^ KB * cE ≤ K := by omega
+  have hK2 : (24 + C) * KB + C ≤ K := by omega
+  simp only [← hS] at hT hSp ⊢
   constructor
   · calc _ ≤ KB * ((encCall encT y).length + C * (s + L + 1) ^ C + 1) ^ KB *
           2 ^ (KB * s / S) * (C * (s + L + 1) ^ C * 2 ^ (C * ceilNineTenths s) + 1) := hT
@@ -330,14 +324,9 @@ theorem exists_entryLeaves_le
           Nat.mul_le_mul (Nat.mul_le_mul_right _ hWK) hE1
       _ = KB * cW ^ KB * cE * Y ^ ((24 + C) * KB + C) * 2 ^ (KB * s / S + s / S) := by
           rw [pow_add, pow_add]; ring
-      _ ≤ K * Y ^ K * 2 ^ (K * s / S) := by gcongr <;> omega
-  · calc _ ≤ KB * ((encCall encT y).length + C * (s + L + 1) ^ C + 1) ^ KB := hSp
-      _ ≤ KB * cW ^ KB * Y ^ ((24 + C) * KB) := hWK
-      _ ≤ K * Y ^ K := by
-          have hcE1 : 1 ≤ cE := by rw [hcE]; exact Nat.one_le_iff_ne_zero.mpr (by positivity)
-          refine Nat.mul_le_mul ?_ (Nat.pow_le_pow_right hY1 (by omega))
-          calc KB * cW ^ KB ≤ KB * cW ^ KB * cE := Nat.le_mul_of_pos_right _ hcE1
-            _ ≤ K := by omega
+      _ ≤ K * Y ^ K * 2 ^ (K * s / S) := by gcongr
+  · have hcE1 : 1 ≤ cE := by rw [hcE]; exact Nat.one_le_iff_ne_zero.mpr (by positivity)
+    exact hSp.trans (by nat_bound)
 
 /-! ### The resource analysis -/
 

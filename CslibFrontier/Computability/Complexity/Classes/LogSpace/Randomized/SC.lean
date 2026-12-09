@@ -39,6 +39,7 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Probability.PairwiseIndependentHash.Mixing
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.Space
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Nat.Dist
@@ -3345,15 +3346,9 @@ private theorem validState_lengths_le {k : ℕ} {State : Type} [Fintype State]
     have h6 : 6 * C_b * (ℓ + 1) + 3 ≤ 9 * (K0 * (ℓ + 1)) := by
       rw [show 6 * C_b * (ℓ + 1) = 6 * (C_b * (ℓ + 1)) by ring]
       omega
-    calc C_d * (ℓ + 1) * (6 * C_b * (ℓ + 1) + 3)
-        ≤ (C_d + 1) * (ℓ + 1) * (9 * (K0 * (ℓ + 1))) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_right _ (Nat.le_succ _)) h6
-      _ = 9 * ((C_d + 1) * K0 * (ℓ + 1) ^ 2) := by ring
-  have h3 : 2000 * K0 * (ℓ + 1) ≤ 2000 * ((C_d + 1) * K0 * (ℓ + 1) ^ 2) := by
-    calc 2000 * K0 * (ℓ + 1) ≤ 2000 * K0 * (ℓ + 1) ^ 2 := Nat.mul_le_mul_left _ h1
-      _ = 1 * (2000 * K0 * (ℓ + 1) ^ 2) := (one_mul _).symm
-      _ ≤ (C_d + 1) * (2000 * K0 * (ℓ + 1) ^ 2) := Nat.mul_le_mul_right _ (Nat.succ_pos C_d)
-      _ = 2000 * ((C_d + 1) * K0 * (ℓ + 1) ^ 2) := by ring
+    exact (Nat.mul_le_mul (Nat.mul_le_mul_right _ (by omega : C_d ≤ C_d + 1)) h6).trans_eq
+      (by ring)
+  have h3 : 2000 * K0 * (ℓ + 1) ≤ 2000 * ((C_d + 1) * K0 * (ℓ + 1) ^ 2) := by nat_bound
   have h4 : 1 ≤ (C_d + 1) * K0 * (ℓ + 1) ^ 2 :=
     Nat.mul_pos (Nat.mul_pos (Nat.succ_pos C_d) (by dsimp only [K0]; omega))
       (Nat.pow_pos (Nat.succ_pos ℓ))
@@ -3448,11 +3443,7 @@ private theorem nisanQM_next_exp_bounds (p : NisanState × Option Bool) {Kc Ks K
     p.1.sc.p.b + 4
   set scalIn := encScalarIn ⟨p.1.sc, p.2, coinBit p.1.hs ca⟩
   constructor
-  · have h2 : Ks * scalIn.length ≤ K * ((encNisanScalars p.1.sc).length + 6) := by
-      calc _ ≤ Ks * (2 * ((encNisanScalars p.1.sc).length + 6)) :=
-            Nat.mul_le_mul_left Ks (by omega)
-        _ = (2 * Ks) * ((encNisanScalars p.1.sc).length + 6) := by ring
-        _ ≤ K * ((encNisanScalars p.1.sc).length + 6) := Nat.mul_le_mul_right _ hKs
+  · have h2 : Ks * scalIn.length ≤ K * ((encNisanScalars p.1.sc).length + 6) := by nat_bound
     calc _ ≤ (2 * ((encNisanScalars p.1.sc).length + 8)) *
           2 ^ (K * ((encNisanScalars p.1.sc).length + 6)) :=
           Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right two_pos h2)
@@ -3460,10 +3451,9 @@ private theorem nisanQM_next_exp_bounds (p : NisanState × Option Bool) {Kc Ks K
   · have hpow : (Mcoin + 2) * 2 ^ (Kc * Mcoin) ≤ (Mcoin + 2) * 2 ^ (K * Mcoin) :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ hKc))
     have h17 : 17 ≤ 3 * ((Mcoin + 2) * 2 ^ (K * Mcoin)) := by
-      have : 6 ≤ (Mcoin + 2) * 2 ^ (K * Mcoin) :=
-        (by dsimp only [Mcoin]; omega : 6 ≤ Mcoin + 2).trans
-          (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
-      omega
+      have : 17 ≤ 3 * (Mcoin + 2) := by dsimp only [Mcoin]; omega
+      exact this.trans
+        (Nat.mul_le_mul_left 3 (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)))
     calc _ ≤ (p.1.hs.length + 1) *
           (15 * (encNisanState p.1).length + 4 * ((Mcoin + 2) * 2 ^ (K * Mcoin))) :=
           Nat.mul_le_mul_left _ (by omega)
@@ -3834,11 +3824,9 @@ private theorem nisan_params_poly_bounds {k : ℕ} {State : Type} [Fintype State
       have : n < 2 ^ (ℓ + 1) := Nat.lt_log2_self
       exact (by rw [pow_succ]; omega : n + 2 ≤ 2 ^ (ℓ + 2)).trans
         (Nat.pow_le_pow_right two_pos (by omega))
-    calc (n + 2) ^ (D * Fintype.card (Register k))
-        ≤ (2 ^ (2 * (ℓ + 1))) ^ (D * Fintype.card (Register k)) := Nat.pow_le_pow_left hm2 _
-      _ = 2 ^ (2 * (D * Fintype.card (Register k)) * (ℓ + 1)) := by
-          rw [← pow_mul]; exact congrArg (2 ^ ·) (by ring)
-      _ ≤ 2 ^ (2 * E_N) * (n + 1) ^ (2 * E_N) := two_pow_mul_log2_succ_le_pow (2 * E_N) n
+    exact (by nat_bound : (n + 2) ^ (D * Fintype.card (Register k)) ≤
+      2 ^ (2 * (D * Fintype.card (Register k)) * (ℓ + 1))).trans
+        (two_pow_mul_log2_succ_le_pow (2 * E_N) n)
 
 /-- Polynomial bound on the total deterministic simulation time of `nisanQM`. -/
 private theorem nisan_total_time_poly {α : Type} {enc : α ↪ List Bool}

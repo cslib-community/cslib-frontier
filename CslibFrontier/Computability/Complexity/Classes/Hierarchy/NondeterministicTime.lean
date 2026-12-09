@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # A nondeterministic time hierarchy by lazy diagonalization
@@ -283,24 +284,18 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
     have h₂ : ((n + 2) ^ (d + 2) + 1) ^ 2 ≤ 4 * (n + 2) ^ (2 * d + 4) :=
       (Nat.pow_le_pow_left (m := 2 * (n + 2) ^ (d + 2)) (by omega) 2).trans_eq (by ring)
     have h₃ : (n + 2) ^ (d + 2) ≤ (n + 2) ^ (2 * d + 4) := by gcongr <;> omega
-    have h₄ : 7 * (n + 2) ^ (2 * d + 4) ≤ A₃ * M :=
-      calc _ ≤ 7 * (2 ^ (2 * d + 4) * (n + 1) ^ (2 * d + 4)) := Nat.mul_le_mul_left _ (h2 _)
-        _ = A₃ * (n + 1) ^ (2 * d + 4) := by rw [hA₃]; ring
-        _ ≤ A₃ * M := Nat.mul_le_mul_left _ (hMk _ (by omega))
+    have h₄ : 7 * (n + 2) ^ (2 * d + 4) ≤ A₃ * M := by
+      rw [hA₃]
+      nat_bound [h2 (2 * d + 4), hMk (2 * d + 4) (by omega)]
     omega
   -- the tests
   have hcheap : cheap d (x, v) ≤ A₁ * M := by
     have hN : (encProd encBits encBits (x, v)).length + 1 ≤ 3 * (n + 2) ^ (d + 2) := by
       have : n + 2 ≤ (n + 2) ^ (d + 2) := Nat.le_self_pow (Nat.succ_ne_zero _) _
       enc_len [hv, certLen, ← hn, add_assoc, Nat.reduceAdd]
-    calc cheap d (x, v) = ((encProd encBits encBits (x, v)).length + 1) ^ 2 *
-          ((n + 1) ^ (d + 3)) ^ 2 := rfl
-      _ ≤ (3 * (n + 2) ^ (d + 2)) ^ 2 * ((n + 1) ^ (d + 3)) ^ 2 := by gcongr
-      _ = 9 * (n + 2) ^ (2 * d + 4) * (n + 1) ^ (2 * d + 6) := by ring
-      _ ≤ 9 * (2 ^ (2 * d + 4) * (n + 1) ^ (2 * d + 4)) * (n + 1) ^ (2 * d + 6) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (h2 _))
-      _ = A₁ * (n + 1) ^ (4 * d + 10) := by rw [hA₁]; ring
-      _ ≤ A₁ * M := Nat.mul_le_mul_left _ (hMk _ (by omega))
+    dsimp only [cheap]
+    rw [← hn, hA₁]
+    nat_bound [h2 (2 * d + 4), hMk (4 * d + 10) (by omega)]
   -- the simulation, when the description is short
   have hacc (h₀ : Diagonal.shortDesc (undelimit x) = true) :
       accBound d D (undelimit (undelimit x), x ++ [false], v) ≤ A₂ * M := by
@@ -312,18 +307,11 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
         (CD + 3) * (n + 2) ^ (d + 2) :=
       LazyDiagonal.acceptance_input_bound hD
         (Nat.le_self_pow (Nat.succ_ne_zero _) _)
-    calc accBound d D (undelimit (undelimit x), x ++ [false], v) =
-          (((undelimit (undelimit x)).length + 1) ^ D + (n + 1) + (n + 2) ^ (d + 2) + 1) ^ 4 *
-            (n + 2) ^ (2 * d + 6) := by
-          simp only [accBound, List.length_append, List.length_singleton, hv, certLen, ← hn,
-            add_assoc, Nat.reduceAdd]
-      _ ≤ ((CD + 3) * (n + 2) ^ (d + 2)) ^ 4 * (n + 2) ^ (2 * d + 6) := by gcongr
-      _ = (CD + 3) ^ 4 * (n + 2) ^ (6 * d + 14) := by ring
-      _ ≤ (CD + 3) ^ 4 * (2 ^ (6 * d + 14) * (n + 1) ^ (6 * d + 14)) :=
-          Nat.mul_le_mul_left _ (h2 _)
-      _ ≤ (CD + 3) ^ 4 * (2 ^ (6 * d + 14) * M) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (hMk _ le_rfl))
-      _ = A₂ * M := by rw [hA₂]; ring
+    simp only [accBound, List.length_append, List.length_singleton, hv, certLen, ← hn, hA₂]
+    have h2' : (n + 1 + 1) ^ (6 * d + 14) ≤ 2 ^ (6 * d + 14) * (n + 1) ^ (6 * d + 14) := h2 _
+    have hbp : ((undelimit (undelimit x)).length + 1) ^ D + (n + 1) + (n + 1 + 1) ^ (d + 2) + 1 ≤
+        (CD + 3) * (n + 1 + 1) ^ (d + 2) := hb
+    nat_bound [h2', hMk (6 * d + 14) le_rfl]
   -- the brute force, at the end of an interval
   have hbrute (h₁ : ¬Nat.size (n + 1) ≤ clock d (2 * (undelimit x).length + 1)) :
       2 ^ (K * ((encProd encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +

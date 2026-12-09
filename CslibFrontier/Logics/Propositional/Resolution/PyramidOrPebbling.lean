@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # `∨₂`-Substituted Pebbling Contradictions (`Peb_G[∨₂]` and `Peb_{Π_h}[∨₂]`)
@@ -1630,21 +1631,10 @@ private theorem exists_superpoly_pyramid_threshold (k C : ℕ) :
   have hge : n₀ ≤ h + 2 := le_trans (le_max_right 1 n₀) (by omega)
   have hdom := hn₀ (h + 2) hge
   have hbase : (h + 1) * (h + 2) ≤ (h + 2) ^ 2 := by nlinarith
-  have hpow : ((h + 1) * (h + 2)) ^ k ≤ (h + 2) ^ (2 * k) := by
-    calc
-      ((h + 1) * (h + 2)) ^ k ≤ ((h + 2) ^ 2) ^ k := Nat.pow_le_pow_left hbase k
-      _ = (h + 2) ^ (2 * k) := (pow_mul (h + 2) 2 k).symm
-  have hmul : 2 * (C * ((h + 1) * (h + 2)) ^ k) < 2 * 2 ^ (h + 1) := by
-    have h2pow : 2 ^ (h + 2) = 2 * 2 ^ (h + 1) := by
-      rw [pow_succ]
-      ring
-    rw [← h2pow]
-    calc
-      2 * (C * ((h + 1) * (h + 2)) ^ k)
-          = (2 * C) * ((h + 1) * (h + 2)) ^ k := by ring
-      _ ≤ (2 * C) * (h + 2) ^ (2 * k) := Nat.mul_le_mul_left _ hpow
-      _ < 2 ^ (h + 2) := hdom
-  omega
+  have hmul : 2 * C * ((h + 1) * (h + 2)) ^ k < 2 ^ (h + 2) :=
+    (by nat_bound : 2 * C * ((h + 1) * (h + 2)) ^ k ≤ 2 * C * (h + 2) ^ (2 * k)).trans_lt hdom
+  rw [pow_succ'] at hmul
+  nlinarith
 
 /-- Clause count `2 * h ^ 2 + 3 * h + 3` is at most `2 * N` for `N = (h + 1) * (h + 2)`. -/
 private theorem pyramid_clause_count_le_two_mul_vars (h : ℕ) :

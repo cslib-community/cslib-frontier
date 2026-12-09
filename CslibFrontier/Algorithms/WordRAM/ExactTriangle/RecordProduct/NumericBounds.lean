@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Numerical admission and original-size bounds for record products
@@ -58,20 +59,12 @@ theorem admissionWidth_le_log {n D g p A κ : ℕ} (hn : 1 ≤ n)
   have hb : 2 ≤ b := by dsimp only [b]; omega
   have hP := PreparationInput.wordBound_le_pow hn hD hg hp hA
   change PreparationInput.wordBound n D g p A ≤ b ^ (κ + 19) at hP
-  have hunit : 1 ≤ b ^ (κ + 19) := Nat.one_le_pow _ _ (by omega)
-  have hnpow : n ≤ b ^ (κ + 19) := (show n ≤ b by dsimp only [b]; omega).trans
-    (Nat.le_self_pow (by omega) b)
-  have hn2 : n ^ 2 ≤ b ^ (κ + 19) :=
-    (Nat.pow_le_pow_left (by dsimp only [b]; omega : n ≤ b) 2).trans
-      (Nat.pow_le_pow_right (by omega : 1 ≤ b) (by omega : 2 ≤ κ + 19))
   have harg : 2 * PreparationInput.wordBound n D g p A + n + n ^ 2 + 5 ≤ b ^ (κ + 23) := by
-    have hsum : 2 * PreparationInput.wordBound n D g p A + n + n ^ 2 + 5 ≤
-        9 * b ^ (κ + 19) := by omega
+    have hnb : n ≤ b := by dsimp only [b]; omega
+    have hsum : 2 * PreparationInput.wordBound n D g p A + n + n ^ 2 + 5 ≤ 9 * b ^ (κ + 19) := by
+      nat_bound
     have hc : 9 ≤ b ^ 4 := (show 9 ≤ 2 ^ 4 by decide).trans (Nat.pow_le_pow_left hb 4)
-    calc
-      _ ≤ 9 * b ^ (κ + 19) := hsum
-      _ ≤ b ^ 4 * b ^ (κ + 19) := Nat.mul_le_mul_right _ hc
-      _ = b ^ (κ + 23) := by rw [← Nat.pow_add]; congr 1; omega
+    nat_bound
   have hbase := Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) b
   have hlogBound := harg.trans (Nat.pow_le_pow_left hbase (κ + 23))
   rw [← Nat.pow_mul] at hlogBound

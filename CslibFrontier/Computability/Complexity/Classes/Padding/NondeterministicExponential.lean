@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -97,20 +98,11 @@ theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk :
     have hmk : 2 * m ^ k ≤ n := by
       rcases Nat.eq_zero_or_pos m with h0 | h0
       · simp [h0, Nat.zero_pow (by omega : 0 < k)]
-      · calc 2 * m ^ k ≤ (m + 1) * (m + 1) ^ k :=
-            Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) k)
-          _ = (m + 1) ^ (k + 1) := (pow_succ' _ _).symm
-          _ ≤ n := hg
+      · nat_bound
     have hs : m ^ k ≤ n := by omega
     have hex : e x = m ^ k + (c + 1) := rfl
-    have h2e : 2 ^ e x ≤ 2 ^ (c + 1) * 2 ^ n := by
-      rw [hex, pow_add, Nat.mul_comm]
-      exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hs)
-    have h4e : 4 ^ e x ≤ 4 ^ (c + 1) * 2 ^ n := by
-      rw [hex, pow_add, Nat.mul_comm]
-      refine Nat.mul_le_mul_left _ ?_
-      calc 4 ^ m ^ k = 2 ^ (2 * m ^ k) := by rw [pow_mul]; norm_num
-        _ ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hmk
+    have h2e : 2 ^ e x ≤ 2 ^ (c + 1) * 2 ^ n := by rw [hex]; nat_bound
+    have h4e : 4 ^ e x ≤ 4 ^ (c + 1) * 2 ^ n := by rw [hex]; nat_bound
     have hsq : n + 1 ≤ (n + 1) ^ 2 := Nat.le_self_pow (by norm_num) _
     nlinarith [Nat.zero_le (CQ + C₂ + 4 ^ (c + 1) + 4 * 2 ^ (c + 1))]
   · simp only [ℓ, guard, ← hn, ← hm, decide_eq_true_eq, hg, ↓reduceIte] at hw ⊢

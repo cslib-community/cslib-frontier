@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -501,21 +502,11 @@ private def cylinder {n : ℕ} (S : Finset (Fin n)) (assign : Fin n → Fin n) :
 private theorem cylinder_exp_rebalance {n m a k d c : ℕ}
     (hcard : c ≤ n ^ a * (n - k) ^ (m - a)) (hda : d + a ≤ m) :
     c * n ^ d ≤ n ^ m * (n - k) ^ d := by
-  set e := m - a - d
-  have hsplit : m - a = d + e := by omega
-  have hsum_exp : a + d + e = m := by omega
-  calc c * n ^ d
-      ≤ n ^ a * (n - k) ^ (d + e) * n ^ d := by
-        rw [← hsplit]
-        exact Nat.mul_le_mul_right _ hcard
-    _ = n ^ (a + d) * (n - k) ^ e * (n - k) ^ d := by
-        rw [pow_add (n - k) d e, pow_add n a d]
-        ring
-    _ ≤ n ^ (a + d) * n ^ e * (n - k) ^ d :=
-        Nat.mul_le_mul_right _
-          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.sub_le n k) e))
-    _ = n ^ m * (n - k) ^ d := by
-        rw [← pow_add, hsum_exp]
+  have hsplit : (n - k) ^ (m - a) = (n - k) ^ d * (n - k) ^ (m - a - d) := by
+    rw [← pow_add, show d + (m - a - d) = m - a by omega]
+  have hsub : (n - k) ^ (m - a - d) ≤ n ^ (m - a - d) := Nat.pow_le_pow_left (Nat.sub_le n k) _
+  rw [hsplit] at hcard
+  nat_bound
 
 private theorem card_sigma_emb_fun {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
     [DecidableEq β] :
@@ -900,12 +891,7 @@ private theorem phase_params_bound {n T : ℕ} (hn4 : 4 ≤ n) (hT : n ≤ T) :
       dsimp only [r]
       rw [Nat.add_mul, one_mul]
     omega
-  have h4nr : 4 * (n * r) ≤ 15 * T := by
-    calc 4 * (n * r) = 2 * (2 * n) * r := by ring
-      _ ≤ 2 * (5 * q) * r := Nat.mul_le_mul_right r (Nat.mul_le_mul_left 2 h2n5q)
-      _ = 5 * (2 * (r * q)) := by ring
-      _ ≤ 5 * (3 * T) := Nat.mul_le_mul_left 5 h2rq
-      _ = 15 * T := by ring
+  have h4nr : 4 * (n * r) ≤ 15 * T := by nat_bound
   exact ⟨hq1, hcover, hr3, by omega⟩
 
 private theorem phase_k_bounds {n r c : ℕ} (hn4 : 4 ≤ n) (hr3 : 3 ≤ r) (hc : 4 ≤ c) :

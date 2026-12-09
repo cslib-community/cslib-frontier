@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.MCSP.Succinct
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Data.Finset.Sampling
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Anti-checkers
@@ -137,10 +138,8 @@ theorem exists_card_le_sixteen_mul_eval {β : Type*} (eval : β → α → Bool)
     rw [mul_pow] at this
     gcongr
   have hfour : Fintype.card α * 2 ^ m ≤ 16 ^ h := by
-    calc Fintype.card α * 2 ^ m ≤ 2 ^ m * 2 ^ m := Nat.mul_le_mul_right _ hα
-      _ = 4 ^ m := by rw [← mul_pow]; norm_num
-      _ ≤ 4 ^ (2 * h) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      _ = 16 ^ h := by rw [pow_mul]; norm_num
+    rw [show (16 : ℕ) = 2 ^ 4 by decide]
+    nat_bound
   have : ∑ _x : α, 2 ^ m * r ^ h * r ^ (m - h) ≤ r ^ m * 16 ^ h := by
     rw [sum_const, card_univ, smul_eq_mul, mul_assoc, ← pow_add, Nat.add_sub_cancel' (by omega),
       ← mul_assoc, mul_comm (r ^ m)]
@@ -183,13 +182,9 @@ theorem exists_card_filter_le_eval {β : Type*} (eval : β → α → Bool)
       hmaj g fun i => (mem_filter.mp (hg i)).1
     have hsplit := card_filter_add_card_filter_not (s := G) (fun g => eval g x = f x)
     have hstep : 16 * #{g ∈ G | eval g x = f x} ≤ 15 * #G := by grind
-    have key : 16 ^ (k + 1) * #{g ∈ G | eval g x = f x} ≤ 15 ^ (k + 1) * #F :=
-      calc 16 ^ (k + 1) * #{g ∈ G | eval g x = f x} =
-          16 ^ k * (16 * #{g ∈ G | eval g x = f x}) := by ring
-        _ ≤ 16 ^ k * (15 * #G) := Nat.mul_le_mul_left _ hstep
-        _ = 15 * (16 ^ k * #G) := by ring
-        _ ≤ 15 * (15 ^ k * #F) := Nat.mul_le_mul_left _ hcard
-        _ = 15 ^ (k + 1) * #F := by ring
+    have key : 16 ^ (k + 1) * #{g ∈ G | eval g x = f x} ≤ 15 ^ (k + 1) * #F := by
+      rw [pow_succ, pow_succ]
+      nat_bound
     classical
     refine ⟨insert x S, (card_insert_le x S).trans (by omega), ?_⟩
     convert key using 3

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchSchedule
 public import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Section 6.3 compiled CNF parity-row schedule feasibility and domain-examination bounds
@@ -132,12 +133,7 @@ theorem CNF.totalIncidence_mul_le_of_card_equationScope_le [Fintype V] [Decidabl
   have htot := totalIncidence_le_mul_card (univ : Finset (Fin rows.length))
     (fun j => equationScope (φ.parityRowSystem rows j)) fun j _ => hscope j
   rw [card_univ, Fintype.card_fin] at htot
-  calc totalIncidence (univ : Finset (Fin rows.length))
-          (fun j => equationScope (φ.parityRowSystem rows j)) * s
-      ≤ (w * (6 * Fintype.card V)) * s :=
-        Nat.mul_le_mul_right s (htot.trans (Nat.mul_le_mul_left w hlen))
-    _ = ((6 * w) * s) * Fintype.card V := by ring
-    _ ≤ b₀ * Fintype.card V := Nat.mul_le_mul_right _ h_thresh
+  nat_bound
 
 /-- **Section 6.2 & 6.3 ($M \le 6 k W 2^k n$ for candidate parity-row systems):**
 when every clause of `φ` has width at most `k`, every row in `rows` has Hamming weight at most `W`,
@@ -150,11 +146,7 @@ theorem CNF.totalIncidence_parityRowSystem_le_six_mul [Fintype V] [DecidableEq V
     totalIncidence (univ : Finset (Fin rows.length))
         (fun j => equationScope (φ.parityRowSystem rows j)) ≤
       (6 * (k * (W * 2 ^ k))) * Fintype.card V := by
-  calc totalIncidence (univ : Finset (Fin rows.length))
-        (fun j => equationScope (φ.parityRowSystem rows j))
-      ≤ (k * (W * 2 ^ k)) * rows.length := CNF.totalIncidence_parityRowSystem_le hk hW
-    _ ≤ (k * (W * 2 ^ k)) * (6 * Fintype.card V) := Nat.mul_le_mul_left _ hlen
-    _ = (6 * (k * (W * 2 ^ k))) * Fintype.card V := by ring
+  nat_bound [CNF.totalIncidence_parityRowSystem_le hk hW]
 
 /-- **Section 5.5 & 6.3 ($n \le 2n'$ and branch count $\le 2^{n / s}$ for `CNF.parityRowSystem`):**
 when `∀ c ∈ φ, c.length ≤ k`, `∀ r ∈ rows, weight r ≤ W`, `rows.length ≤ 6 * Fintype.card V`,
@@ -444,18 +436,12 @@ theorem CNF.initialRowWeightBound_le_mul_pow_clog {n m B C_B β_B : ℕ}
     (Nat.pow_le_pow_left lam.lt_two_pow_self.le β_B).trans_eq (pow_mul 2 lam β_B).symm
   have hCB_pow : C_B ≤ 2 ^ (C_B * lam) := C_B.lt_two_pow_self.le.trans
     (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right C_B hlam1))
-  have hm_pow : m ≤ 2 ^ ((C_B + β_B + 1) * lam) := by
-    calc m ≤ B * n := hm
-      _ ≤ C_B * lam ^ β_B * n := Nat.mul_le_mul_right n hB
-      _ ≤ 2 ^ (C_B * lam) * 2 ^ (lam * β_B) * 2 ^ lam := by gcongr
-      _ = 2 ^ ((C_B + β_B + 1) * lam) := by rw [← pow_add, ← pow_add]; ring_nf
+  have hm_pow : m ≤ 2 ^ ((C_B + β_B + 1) * lam) := by nat_bound
   have hlog : Nat.log 2 m + 1 ≤ (C_B + β_B + 2) * lam := by
     linarith [(Nat.log_mono_right hm_pow).trans_eq (Nat.log_pow one_lt_two _)]
   unfold initialRowWeightBound CNF.initialRowWeightCoeff
-  calc 320000 * B ^ 2 * (Nat.log 2 m + 1) ^ 3
-      ≤ 320000 * (C_B * lam ^ β_B) ^ 2 * ((C_B + β_B + 2) * lam) ^ 3 := by gcongr
-    _ = 320000 * C_B ^ 2 * (C_B + β_B + 2) ^ 3 * lam ^ (2 * β_B + 3) := by
-        rw [pow_add]; ring
+  dsimp only [lam] at hB hlog ⊢
+  nat_bound
 
 /-- Canonical Section 5.5 & 6.3 heavy-variable branching threshold
 `b₀ = (6 * (k * (W * 2 ^ k))) * (Nat.clog 2 n).sqrt + 1` for a width-`≤ k` CNF with row-weight
@@ -487,30 +473,18 @@ private theorem parityBranchThreshold_succ_and_width_le_clog_pow {n n' m B W k C
   have hterm :
       (6 * (k * (W * 2 ^ k))) * lam.sqrt ≤
         (6 * k * 2 ^ k * CNF.initialRowWeightCoeff C_B β_B) * lam ^ (2 * β_B + 4) := by
-    calc (6 * (k * (W * 2 ^ k))) * lam.sqrt
-        = (6 * k * 2 ^ k) * W * lam.sqrt := by ring
-      _ ≤ (6 * k * 2 ^ k) * (CNF.initialRowWeightCoeff C_B β_B * lam ^ (2 * β_B + 3)) * lam :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left _ hW_le) (Nat.sqrt_le_self lam)
-      _ = (6 * k * 2 ^ k * CNF.initialRowWeightCoeff C_B β_B) * lam ^ (2 * β_B + 4) := by
-          rw [pow_succ]; ring
+    nat_bound [Nat.sqrt_le_self lam]
   have h1_pow : 1 ≤ lam ^ (2 * β_B + 4) := Nat.one_le_pow _ lam hlam1
   have hthresh_lam : CNF.parityBranchThreshold k W n + 1 ≤
       (6 * k * 2 ^ k * CNF.initialRowWeightCoeff C_B β_B + 2) * lam ^ (2 * β_B + 4) := by
     rw [CNF.parityBranchThreshold]; linarith
-  have hlam_pow : lam ^ (2 * β_B + 4) ≤ 2 ^ (2 * β_B + 4) * lam' ^ (2 * β_B + 4) := by
-    calc lam ^ (2 * β_B + 4) ≤ (2 * lam') ^ (2 * β_B + 4) :=
-          Nat.pow_le_pow_left (Nat.clog_two_le_two_mul_of_le_two_mul hn_le hn') _
-      _ = 2 ^ (2 * β_B + 4) * lam' ^ (2 * β_B + 4) := mul_pow 2 lam' _
+  have hlam_pow :=
+    Nat.pow_le_pow_left (Nat.clog_two_le_two_mul_of_le_two_mul hn_le hn') (2 * β_B + 4)
   have hthresh_lam' :
       CNF.parityBranchThreshold k W n + 1 ≤ Nat.clog 2 n' ^ (2 * β_B + 5) := by
-    calc CNF.parityBranchThreshold k W n + 1
-        ≤ (6 * k * 2 ^ k * CNF.initialRowWeightCoeff C_B β_B + 2) *
-            (2 ^ (2 * β_B + 4) * lam' ^ (2 * β_B + 4)) :=
-          hthresh_lam.trans (Nat.mul_le_mul_left _ hlam_pow)
-      _ = CNF.parityScheduleCoeff k C_B β_B * lam' ^ (2 * β_B + 4) := by
-          unfold CNF.parityScheduleCoeff; ring
-      _ ≤ lam' * lam' ^ (2 * β_B + 4) := Nat.mul_le_mul_right _ hcoeff
-      _ = lam' ^ (2 * β_B + 5) := (pow_succ' lam' (2 * β_B + 4)).symm
+    unfold CNF.parityScheduleCoeff at hcoeff
+    dsimp only [lam, lam'] at hthresh_lam hcoeff ⊢
+    exact hthresh_lam.trans (by nat_bound)
   exact ⟨hthresh_lam', hmax_le.trans hthresh_lam'⟩
 
 /-- The Section 5.5 branching divisor `(Nat.clog 2 n).sqrt` is at least `2` once `20 ≤ n`. -/

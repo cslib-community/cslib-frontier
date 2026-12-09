@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # The slowdown lemma for two-quantifier alternating time
@@ -161,15 +162,11 @@ theorem SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow {α : Type} {enc : α ↪ Li
   have hX : n + 1 ≤ (n + 1) ^ a := Nat.le_self_pow (by omega) _
   have hXb : (n + 1) ^ a ≤ (n + 1) ^ b := Nat.pow_le_pow_right (Nat.succ_pos n) hab
   have hm' : m + 1 ≤ (3 * C₁ + 1) * (n + 1) ^ a := by nlinarith
-  have hpow : t' m ^ q ≤ (M * (n + 1) ^ b) ^ q := by
-    calc t' m ^ q ≤ C * (m + 1) ^ p := ht' m
-      _ ≤ C * ((3 * C₁ + 1) * (n + 1) ^ a) ^ p := by gcongr
-      _ = C * (3 * C₁ + 1) ^ p * (n + 1) ^ (a * p) := by rw [mul_pow, ← pow_mul, Nat.mul_assoc]
-      _ ≤ M * (n + 1) ^ (b * q) :=
-        Nat.mul_le_mul (Nat.le_succ _) (Nat.pow_le_pow_right (Nat.succ_pos n) hpq)
-      _ ≤ M ^ q * (n + 1) ^ (b * q) :=
-        Nat.mul_le_mul_right _ (Nat.le_self_pow (Nat.pos_iff_ne_zero.mp hq) M)
-      _ = (M * (n + 1) ^ b) ^ q := by rw [mul_pow, ← pow_mul]
+  have hpow : t' m ^ q ≤ (M * (n + 1) ^ b) ^ q :=
+    (ht' m).trans (by
+      have hM : C * (3 * C₁ + 1) ^ p ≤ M := Nat.le_succ _
+      have hM1 : 1 ≤ M := by omega
+      nat_bound)
   have ht'm := (Nat.pow_le_pow_iff_left (Nat.pos_iff_ne_zero.mp hq)).mp hpow
   nlinarith
 

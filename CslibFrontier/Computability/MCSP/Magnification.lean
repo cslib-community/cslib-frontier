@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Fintype.Order
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -765,24 +766,12 @@ theorem exists_complexity_yesSet_le_of_NP_subset_PPoly
       (by simpa [complexity_single_proj] using htree)
   have hsw : stateWidth n (s n) ≤ 6 * N ^ 2 := by dsimp [stateWidth, certLength, N]; nlinarith
   have h48 : 48 * N ^ 2 + 1 ≤ 49 * N ^ 2 := by nlinarith
-  have hM_le : M + 3 ≤ (c₀ * 49 ^ c₀ + 3) * (N ^ 2) ^ c₀ := by
-    have h1 : M ≤ c₀ * 49 ^ c₀ * (N ^ 2) ^ c₀ := by
-      calc M ≤ c₀ * (49 * N ^ 2) ^ c₀ :=
-            Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left h48 c₀)
-        _ = c₀ * 49 ^ c₀ * (N ^ 2) ^ c₀ := by rw [Nat.mul_pow, Nat.mul_assoc]
-    nlinarith [Nat.one_le_pow c₀ (N ^ 2) (Nat.pow_pos hN_pos)]
+  have hM_le : M + 3 ≤ (c₀ * 49 ^ c₀ + 3) * (N ^ 2) ^ c₀ := by nat_bound
   have hprod : stateWidth n (s n) * (M + 3) ≤ C₁ * N ^ D₁ := by
-    calc stateWidth n (s n) * (M + 3)
-        ≤ (6 * N ^ 2) * ((c₀ * 49 ^ c₀ + 3) * (N ^ 2) ^ c₀) := Nat.mul_le_mul hsw hM_le
-      _ = 6 * (c₀ * 49 ^ c₀ + 3) * (N ^ 2 * (N ^ 2) ^ c₀) := by ring
-      _ ≤ C₁ * N ^ D₁ := by
-        rw [← Nat.pow_mul, ← pow_add, add_comm 2]
-        exact Nat.mul_le_mul_right _ (by unfold C₁; omega)
+    dsimp only [C₁, D₁]
+    nat_bound
   have hCD : C₁ * N ^ D₁ ≤ c * N ^ c := by gcongr <;> omega
-  calc complexity interpretation (single ((GapMCSP.yesSet s).slice (2 ^ n)))
-      ≤ 2 ^ n * (stateWidth n (s n) * (M + 3)) := hcomp
-    _ ≤ 2 ^ n * (c * N ^ c) := Nat.mul_le_mul_left (2 ^ n) (hprod.trans hCD)
-    _ = 2 ^ n * c * (n + s n + 1) ^ c := by rw [Nat.mul_assoc]
+  exact hcomp.trans (by nat_bound)
 
 /-- **McKay–Murray–Williams circuit upper bound for `MCSP[n ^ k]` under `NP ⊆ P/poly`**
 [McKayMurrayWilliams2019, Lemma 3.1 and Section 5 (proof of Theorem 1.4, `C = P/poly` case)]: if
@@ -800,19 +789,15 @@ theorem exists_complexity_yesSet_pow_le_of_NP_subset_PPoly
   refine ⟨c, by positivity, fun n => ?_⟩
   have hbase : n + n ^ k + 1 ≤ 2 * (n + 1) ^ (k + 1) := by
     have h1 := Nat.le_self_pow (Nat.add_one_ne_zero k) (n + 1)
-    have h2 := (Nat.pow_le_pow_left (Nat.le_add_right n 1) k).trans
-      (Nat.pow_le_pow_right (Nat.add_pos_right n Nat.one_pos) (Nat.le_add_right k 1))
+    have h2 : n ^ k ≤ (n + 1) ^ (k + 1) := by nat_bound
     omega
   have hpow : (n + n ^ k + 1) ^ c₀ ≤ 2 ^ c₀ * (n + 1) ^ D₁ := by
-    calc (n + n ^ k + 1) ^ c₀
-        ≤ (2 * (n + 1) ^ (k + 1)) ^ c₀ := Nat.pow_le_pow_left hbase c₀
-      _ = 2 ^ c₀ * (n + 1) ^ D₁ := by rw [Nat.mul_pow, ← Nat.pow_mul]
-  calc complexity interpretation (single ((GapMCSP.yesSet fun m => m ^ k).slice (2 ^ n)))
-      ≤ 2 ^ n * c₀ * (n + n ^ k + 1) ^ c₀ := hc₀ (fun m => m ^ k) n
-    _ ≤ 2 ^ n * c₀ * (2 ^ c₀ * (n + 1) ^ D₁) := Nat.mul_le_mul_left _ hpow
-    _ = 2 ^ n * (C₁ * (n + 1) ^ D₁) := by unfold C₁; ring
-    _ ≤ 2 ^ n * (c * (n + 1) ^ c) := by gcongr <;> omega
-    _ = 2 ^ n * c * (n + 1) ^ c := by rw [Nat.mul_assoc]
+    dsimp only [D₁]
+    nat_bound
+  exact (hc₀ (fun m => m ^ k) n).trans (by
+    have hC₁ : c₀ * 2 ^ c₀ ≤ c := le_max_left _ _
+    have hD₁ : D₁ ≤ c := (le_max_left _ _).trans (le_max_right _ _)
+    nat_bound)
 
 /-- **Hardness magnification for `MCSP[s]` against `NP ⊆ P/poly`**
 [McKayMurrayWilliams2019, Theorem 1.4, third bullet]: if for every `c > 0` there exist a schedule

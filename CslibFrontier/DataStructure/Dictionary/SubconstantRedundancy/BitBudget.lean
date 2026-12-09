@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Sched
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Vandermonde
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -285,13 +286,12 @@ theorem allLeavesBits_le_padded_infoBits_add :
   have hexp_le :
       N_k * Minimap.infoBits A m (Q_k * V) ≤ N_k + infoBits P.paddedUniv V (N_k * m) := by
     refine (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp ?_
-    calc 2 ^ (N_k * Minimap.infoBits A m (Q_k * V))
-        = (2 ^ Minimap.infoBits A m (Q_k * V)) ^ N_k := by rw [Nat.mul_comm, Nat.pow_mul]
-      _ ≤ (2 * X_leaf) ^ N_k := Nat.pow_le_pow_left hpow_clog N_k
-      _ = 2 ^ N_k * X_leaf ^ N_k := Nat.mul_pow 2 X_leaf N_k
-      _ ≤ 2 ^ N_k * 2 ^ infoBits P.paddedUniv V (N_k * m) :=
-          Nat.mul_le_mul_left _ (hprod_le.trans (Nat.le_pow_clog Nat.one_lt_two _))
-      _ = _ := (Nat.pow_add 2 _ _).symm
+    rw [Nat.mul_comm, Nat.pow_mul]
+    have h1 : (2 ^ Minimap.infoBits A m (Q_k * V)) ^ N_k ≤ 2 ^ N_k * X_leaf ^ N_k := by
+      nat_bound [Nat.pow_le_pow_left hpow_clog N_k]
+    have h2 : P.paddedUniv.choose (N_k * m) * V ^ (N_k * m) ≤
+        2 ^ infoBits P.paddedUniv V (N_k * m) := Nat.le_pow_clog Nat.one_lt_two _
+    exact h1.trans (by nat_bound)
   dsimp only [allLeavesBits]
   linarith [Nat.mul_add N_k (Minimap.infoBits A m (Q_k * V)) 2,
     Nat.mul_le_mul_left N_k (Minimap.bitWidth_le_infoBits_add_two hm1 hmA hXV)]
@@ -315,16 +315,9 @@ theorem nonLeaf_infoBits_conservation {U_pad V n n_L : ℕ}
   have h2V : 2 ^ Nat.clog 2 V ≤ 2 * V := Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
   have hpow_d : n ^ d * 2 ^ (d * (q_base + Nat.clog 2 V)) ≤
       2 ^ (3 * d) * (U_pad - n + 1) ^ d * V ^ d := by
-    have hstep : n * 2 ^ (q_base + Nat.clog 2 V) ≤ 2 ^ 3 * (U_pad - n + 1) * V :=
-      calc n * 2 ^ (q_base + Nat.clog 2 V) ≤ n * ((2 * Q_up) * (2 * V)) := by
-            rw [Nat.pow_add]; gcongr
-        _ = 4 * (n * Q_up) * V := by ring
-        _ ≤ 4 * (2 * (U_pad - n + 1)) * V := by gcongr
-        _ = 2 ^ 3 * (U_pad - n + 1) * V := by ring
-    calc n ^ d * 2 ^ (d * (q_base + Nat.clog 2 V)) = (n * 2 ^ (q_base + Nat.clog 2 V)) ^ d := by
-          rw [Nat.mul_pow, ← Nat.pow_mul, Nat.mul_comm d]
-      _ ≤ (2 ^ 3 * (U_pad - n + 1) * V) ^ d := Nat.pow_le_pow_left hstep d
-      _ = _ := by rw [Nat.pow_mul, Nat.mul_pow, Nat.mul_pow]
+    have hstep : n * 2 ^ (q_base + Nat.clog 2 V) ≤ 2 ^ 3 * (U_pad - n + 1) * V := by nat_bound
+    rw [Nat.mul_comm d, Nat.pow_mul, ← Nat.mul_pow]
+    nat_bound [Nat.pow_le_pow_left hstep d]
   set X_L := U_pad.choose n_L * V ^ n_L
   set X_n := U_pad.choose n * V ^ n
   have hchoose : U_pad.choose n_L * (U_pad - n + 1) ^ d ≤ U_pad.choose n * n ^ d :=
@@ -332,26 +325,21 @@ theorem nonLeaf_infoBits_conservation {U_pad V n n_L : ℕ}
   have hV_split : V ^ n_L * V ^ d = V ^ n := by rw [← Nat.pow_add, Nat.add_sub_of_le hnL]
   have hXL_le : X_L * 2 ^ (d * (q_base + Nat.clog 2 V)) ≤ 2 ^ (3 * d) * X_n := by
     refine Nat.le_of_mul_le_mul_left ?_ (Nat.pow_pos hn : 0 < n ^ d)
-    calc n ^ d * (X_L * 2 ^ (d * (q_base + Nat.clog 2 V)))
-        = U_pad.choose n_L * V ^ n_L * (n ^ d * 2 ^ (d * (q_base + Nat.clog 2 V))) := by ring
-      _ ≤ U_pad.choose n_L * V ^ n_L * (2 ^ (3 * d) * (U_pad - n + 1) ^ d * V ^ d) :=
-          Nat.mul_le_mul_left _ hpow_d
-      _ = (U_pad.choose n_L * (U_pad - n + 1) ^ d) * (2 ^ (3 * d) * (V ^ n_L * V ^ d)) := by ring
-      _ ≤ (U_pad.choose n * n ^ d) * (2 ^ (3 * d) * V ^ n) := by
-          rw [hV_split]; exact Nat.mul_le_mul_right _ hchoose
-      _ = n ^ d * (2 ^ (3 * d) * X_n) := by dsimp only [X_n]; ring
+    have h1 : n ^ d * (X_L * 2 ^ (d * (q_base + Nat.clog 2 V))) ≤
+        U_pad.choose n_L * V ^ n_L * (2 ^ (3 * d) * (U_pad - n + 1) ^ d * V ^ d) := by
+      dsimp only [X_L]
+      nat_bound
+    have h2 : U_pad.choose n_L * V ^ n_L * (2 ^ (3 * d) * (U_pad - n + 1) ^ d * V ^ d) ≤
+        n ^ d * (2 ^ (3 * d) * X_n) := by
+      dsimp only [X_n]
+      nat_bound
+    exact h1.trans h2
   refine (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp ?_
-  calc 2 ^ (infoBits U_pad V n_L + d * (q_base + Nat.clog 2 V))
-      = 2 ^ infoBits U_pad V n_L * 2 ^ (d * (q_base + Nat.clog 2 V)) := Nat.pow_add _ _ _
-    _ ≤ (2 * X_L) * 2 ^ (d * (q_base + Nat.clog 2 V)) :=
-        Nat.mul_le_mul_right _ (Nat.pow_clog_le_mul Nat.one_lt_two
-          (Nat.mul_pos (Nat.choose_pos (hnL.trans hnU)) (Nat.pow_pos hV)).ne')
-    _ ≤ 2 * (2 ^ (3 * d) * 2 ^ infoBits U_pad V n) := by
-        rw [Nat.mul_assoc]
-        exact Nat.mul_le_mul_left 2
-          (hXL_le.trans (Nat.mul_le_mul_left _ (Nat.le_pow_clog Nat.one_lt_two X_n)))
-    _ = 2 ^ (infoBits U_pad V n + 3 * d + 1) := by
-        rw [← Nat.pow_add, ← Nat.pow_succ']; congr 1; omega
+  have hclogL : 2 ^ infoBits U_pad V n_L ≤ 2 * X_L :=
+    Nat.pow_clog_le_mul Nat.one_lt_two
+      (Nat.mul_pos (Nat.choose_pos (hnL.trans hnU)) (Nat.pow_pos hV)).ne'
+  have hclogN : X_n ≤ 2 ^ infoBits U_pad V n := Nat.le_pow_clog Nat.one_lt_two X_n
+  nat_bound
 
 /-- Redundancy slack (admitting a `V`-independent `O(R)` upper bound since `Minimap.headerUniv`
 bounds leaf spillover by `2 * n_leaf`) combining inner/root `SuccinctBucket` metadata, per-level
@@ -409,12 +397,9 @@ theorem totalTreeBits_le_padded_infoBits_add
           Nat.mul_le_mul_right (P.nFloor ℓ + 1) hNQ,
           Nat.mul_le_mul_right (P.nFloor ℓ + 1) hQup_cov]) hcap1
     refine Nat.clog_le_of_le_pow ?_
-    calc P.quotUniv ℓ
-        ≤ Q_up * (P.nFloor ℓ + 1) := hQ_le
-      _ ≤ 2 ^ q_base * 2 ^ Nat.clog 2 (2 * (P.nFloor ℓ + 1)) :=
-          Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two Q_up)
-            ((by omega : _ ≤ 2 * (P.nFloor ℓ + 1)).trans (Nat.le_pow_clog Nat.one_lt_two _))
-      _ = 2 ^ (q_base + Nat.clog 2 (2 * (P.nFloor ℓ + 1))) := (Nat.pow_add 2 _ _).symm
+    have : P.nFloor ℓ + 1 ≤ 2 ^ Nat.clog 2 (2 * (P.nFloor ℓ + 1)) :=
+      (by omega : _ ≤ 2 * (P.nFloor ℓ + 1)).trans (Nat.le_pow_clog Nat.one_lt_two _)
+    nat_bound [Nat.le_pow_clog Nat.one_lt_two Q_up]
   have hinner_le : P.allInnerTablesBits ≤
       (∑ ℓ ∈ Finset.Ico 2 P.depth, P.numNodes ℓ * P.tableCap ℓ) *
           (q_base + Nat.clog 2 P.valBound) +

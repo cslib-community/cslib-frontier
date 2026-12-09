@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # A nondeterministic exponential time hierarchy by lazy diagonalization
@@ -235,13 +236,10 @@ private theorem horizon_le (k C : ℕ) (x : List Bool) :
       (by omega : 2 * (undelimit x).length + 1 + 1 ≤ 2 * (x.length + 1))).trans_eq (by ring)
   refine ⟨(h4 _).symm ▸ Nat.pow_le_pow_right Nat.one_lt_two.le hk, ?_⟩
   have h₁ : 2 ^ (2 * (undelimit x).length + 1) ≤ 2 * 4 ^ ((k + 2) * (x.length + 1)) := by
-    rw [h4, pow_succ, mul_comm]
-    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right Nat.one_lt_two.le
-      (((Nat.le_add_right _ 2).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans hk))
-  have h₂ : 4 ^ ((k + 2) * (2 * (undelimit x).length + 1 + 1)) ≤
-      (4 ^ ((k + 2) * (x.length + 1))) ^ 2 := by
-    simpa only [← pow_mul, mul_comm _ 2] using Nat.pow_le_pow_right (by norm_num) hk
-  exact Nat.add_le_add ((Nat.mul_le_mul_left C h₁).trans_eq (by ring)) h₂
+    have : 2 * (undelimit x).length + 1 ≤ 2 * ((k + 2) * (x.length + 1)) :=
+      ((Nat.le_add_right _ 1).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans hk
+    nat_bound
+  nat_bound
 
 /-- **The verifier of the exponential lazy diagonal is computable**, within the cost of its tests
 plus the cost of the branch taken: the simulation, or the brute force at the end of an interval. -/
@@ -343,13 +341,10 @@ theorem expLazyDiagonal_mem_NTIME (k : ℕ) :
   -- the tests
   have hcheap : cheap k (x, v) ≤ A₁ * M := by
     have hN : (encProd encBits encBits (x, v)).length + 1 ≤ 2 * V := by enc_len [hv', ← hn]
-    calc cheap k (x, v) = ((encProd encBits encBits (x, v)).length + 1) ^ 2 *
-          (4 ^ ((k + 2) * (n + 1))) ^ 2 := rfl
-      _ ≤ (2 * V) ^ 2 * (4 ^ ((k + 2) * (n + 1))) ^ 2 :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hN 2)
-      _ = 2 ^ (2 + 2 * ((k + 1) * (n + 2)) + 4 * ((k + 2) * (n + 1))) := by
-          simp only [hVdef, h42, mul_pow, ← pow_mul, ← pow_add]; ring_nf
-      _ ≤ A₁ * M := two_pow_le_two_pow_mul (by nlinarith only [])
+    have : 2 + 2 * ((k + 1) * (n + 2)) + 4 * ((k + 2) * (n + 1)) ≤
+        (8 * k + 16) * n + (8 * k + 14) := by nlinarith only []
+    dsimp only [cheap, A₁, M]
+    nat_bound
   -- the simulation, when the description is short
   have hacc (h₀ : Diagonal.shortDesc (undelimit x) = true) :
       accBound D (undelimit (undelimit x), x ++ [false], v) ≤ A₂ * M := by

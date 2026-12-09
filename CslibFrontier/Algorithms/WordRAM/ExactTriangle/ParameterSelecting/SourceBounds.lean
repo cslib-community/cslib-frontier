@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Prefix
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Width
 import CslibFrontier.Foundations.Data.Nat.ClogPow
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Original-input logarithmic admission for the assembled program
@@ -60,26 +61,13 @@ theorem envelope_le_pow {n F b ap bp cp B κ β : ℕ} (values : List ℤ)
   have htwo : 2 ^ k ≤ B ^ 2 :=
     (Nat.pow_le_pow_right (by decide) (Nat.clog_mono_right 2 hnB)).trans
       (Nat.two_pow_clog_le_sq (by omega))
-  have hfour : 4 ^ k ≤ B ^ 4 := by
-    calc
-      _ = (2 ^ k) ^ 2 := by rw [pow_two, ← mul_pow]; rfl
-      _ ≤ (B ^ 2) ^ 2 := Nat.pow_le_pow_left htwo _
-      _ = _ := by rw [← pow_mul]
-  have hsixteen : 16 ^ k ≤ B ^ 8 := by
-    change (2 ^ 4) ^ k ≤ B ^ 8
-    rw [← pow_mul, Nat.mul_comm 4 k, pow_mul]
-    exact (Nat.pow_le_pow_left htwo 4).trans_eq (by rw [← pow_mul])
+  have hfour : 4 ^ k ≤ B ^ 4 := by nat_bound
+  have hsixteen : 16 ^ k ≤ B ^ 8 := by nat_bound
   have small (q : ℕ) (hq : q ≤ e) : B ^ q ≤ B ^ e := Nat.pow_le_pow_right hB1 hq
   have hnE : n ≤ B ^ e := hnB.trans (Nat.le_self_pow (by dsimp only [e]; omega) B)
   have hkE : k ≤ B ^ e := hk.trans hnE
-  have hN2 : n * n ≤ B ^ e :=
-    ((Nat.mul_le_mul hnB hnB).trans_eq (by ring : B * B = B ^ 2)).trans
-      (small 2 (by dsimp only [e]; omega))
-  have hN3 : n * n * n ≤ B ^ e := by
-    calc
-      _ ≤ B * B * B := Nat.mul_le_mul (Nat.mul_le_mul hnB hnB) hnB
-      _ = B ^ 3 := by ring
-      _ ≤ B ^ e := small 3 (by dsimp only [e]; omega)
+  have hN2 : n * n ≤ B ^ e := by nat_bound
+  have hN3 : n * n * n ≤ B ^ e := by nat_bound
   have hscalar : B ^ β ≤ B ^ e := small β (by dsimp only [e]; omega)
   have hFE := hF.trans (small κ (by dsimp only [e]; omega))
   have hconst : 2048 ≤ B ^ e := (le_pow_of_le_two_pow hB (by decide : 2048 ≤ 2 ^ 20)).trans
@@ -88,11 +76,7 @@ theorem envelope_le_pow {n F b ap bp cp B κ β : ℕ} (values : List ℤ)
     (Nat.sqrt_le_self _).trans ((ParameterChoice.powers_le n).2.trans (by omega))
   have hcapE : Nat.sqrt (ParameterChoice.window n) ≤ B ^ e :=
     hcap.trans (Nat.le_self_pow (by dsimp only [e]; omega) B)
-  have harea : 4 ^ k * Nat.sqrt (ParameterChoice.window n) ≤ B ^ e := by
-    calc
-      _ ≤ B ^ 4 * B := Nat.mul_le_mul hfour hcap
-      _ = B ^ 5 := by ring
-      _ ≤ B ^ e := small 5 (by dsimp only [e]; omega)
+  have harea : 4 ^ k * Nat.sqrt (ParameterChoice.window n) ≤ B ^ e := by nat_bound
   have hfourE := hfour.trans (small 4 (by dsimp only [e]; omega))
   have htwoE := htwo.trans (small 2 (by dsimp only [e]; omega))
   have haddress : CountPrime.addressBudget n (Nat.sqrt (ParameterChoice.window n)) k b ap bp cp ≤
@@ -105,12 +89,8 @@ theorem envelope_le_pow {n F b ap bp cp B κ β : ℕ} (values : List ℤ)
     omega
   have hmagproduct : 2 * (Nat.sqrt (ParameterChoice.window n) + 4) * 16 ^ k ≤ B ^ e := by
     have hf : 2 * (Nat.sqrt (ParameterChoice.window n) + 4) ≤ 10 * B := by omega
-    calc
-      _ ≤ 10 * B * B ^ 8 := Nat.mul_le_mul hf hsixteen
-      _ = 10 * B ^ 9 := by ring
-      _ ≤ B ^ 4 * B ^ 9 := Nat.mul_le_mul_right _ (le_pow_of_le_two_pow hB (by decide))
-      _ = B ^ 13 := by rw [← pow_add]
-      _ ≤ B ^ e := small 13 (by dsimp only [e]; omega)
+    have h10 : 10 ≤ B ^ 4 := le_pow_of_le_two_pow hB (by decide)
+    nat_bound
   have hwindow := (window_le_pow values hlen hv hn hF).trans
     (small (12332 * (κ + 9)) (by dsimp only [e]; omega))
   have hcontrol : 4 * (ParameterChoice.window n + 2) * (ParameterChoice.window n + 2) + 4 ≤
@@ -172,11 +152,8 @@ theorem admissionWidth_le_log {n F b ap bp cp P κ β : ℕ} (values : List ℤ)
   have hP' := hP.trans (Nat.pow_le_pow_right (j := e) hb1 (by dsimp only [e]; omega))
   have hunit : 1 ≤ B ^ e := Nat.one_le_pow _ _ hb1
   have h3 : 3 ≤ B ^ 2 := le_pow_of_le_two_pow (by dsimp only [B]; omega) (by decide)
-  have hsum : envelope n F b ap bp cp values + P + 1 ≤ B ^ (e + 2) := by
-    calc
-      _ ≤ 3 * B ^ e := by omega
-      _ ≤ B ^ 2 * B ^ e := Nat.mul_le_mul_right _ h3
-      _ = _ := by rw [← pow_add, Nat.add_comm]
+  have hsum : envelope n F b ap bp cp values + P + 1 ≤ B ^ (e + 2) :=
+    (by omega : _ ≤ 3 * B ^ e).trans (by nat_bound)
   have hl := clog_le_mul_clog hsum
   have hp : 1 ≤ Nat.clog 2 B := Nat.clog_pos (by decide) (by dsimp only [B]; omega)
   dsimp only [admissionWidth, e, B] at hl hp ⊢

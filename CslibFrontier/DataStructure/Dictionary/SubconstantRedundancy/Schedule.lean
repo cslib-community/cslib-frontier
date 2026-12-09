@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -728,22 +729,14 @@ theorem ten_mul_delta_le_branchFactor_mul_delta_succ {n U r k ℓ : ℕ}
     rw [Nat.le_nthRoot_iff (by decide)]
     nlinarith
   have hx2_le : x ^ 2 ≤ 8 * d_next ^ 3 := by
-    have hlt : x ^ 2 < (d_next + 1) ^ 3 := Nat.lt_pow_nthRoot_add_one (by decide) (x ^ 2)
+    have hlt : x ^ 2 ≤ (d_next + 1) ^ 3 := (Nat.lt_pow_nthRoot_add_one (by decide) (x ^ 2)).le
     have hle2 : d_next + 1 ≤ 2 * d_next := by omega
-    calc x ^ 2 ≤ (d_next + 1) ^ 3 := hlt.le
-      _ ≤ (2 * d_next) ^ 3 := Nat.pow_le_pow_left hle2 3
-      _ = 8 * d_next ^ 3 := by ring
+    nat_bound
   have hd_cur3 : d_cur ^ 3 ≤ y ^ 2 := Nat.pow_nthRoot_le (.inl (by decide))
   have hcube : (10 * d_cur) ^ 3 ≤ (B * d_next) ^ 3 := by
     have hB_num : 32000 ≤ B := le_trans (by norm_num) hB
-    calc (10 * d_cur) ^ 3 = 1000 * d_cur ^ 3 := by ring
-      _ ≤ 1000 * y ^ 2 := Nat.mul_le_mul_left 1000 hd_cur3
-      _ ≤ 1000 * (2 * B * x) ^ 2 := by gcongr
-      _ = 4000 * B ^ 2 * x ^ 2 := by ring
-      _ ≤ 4000 * B ^ 2 * (8 * d_next ^ 3) := Nat.mul_le_mul_left _ hx2_le
-      _ = 32000 * (B ^ 2 * d_next ^ 3) := by ring
-      _ ≤ B * (B ^ 2 * d_next ^ 3) := Nat.mul_le_mul_right _ hB_num
-      _ = (B * d_next) ^ 3 := by ring
+    have h1 : d_cur ^ 3 ≤ 32 * B ^ 2 * d_next ^ 3 := by nat_bound
+    nat_bound
   exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp hcube
 
 theorem four_mul_branchBits_add_idBits_succ_le {n U r k ℓ : ℕ}
@@ -766,12 +759,9 @@ theorem four_mul_branchBits_add_idBits_succ_le {n U r k ℓ : ℕ}
     have hcl := Nat.clog_le_of_le_pow (hmx.symm ▸ not_lt.mp hge)
     omega
   have hlt_pow : 2 ^ (s + (a - 1)) < 2 ^ b := by
-    calc 2 ^ (s + (a - 1)) = 2 ^ s * 2 ^ (a - 1) := Nat.pow_add 2 s (a - 1)
-      _ < 2 ^ s * (2 * x) := Nat.mul_lt_mul_of_pos_left hpow_lt (Nat.two_pow_pos s)
-      _ = 2 * (2 ^ s * x) := by ring
-      _ ≤ 2 * y := Nat.mul_le_mul_left 2 hstep
-      _ = 2 * max y 1 := by rw [hmy]
-      _ ≤ 2 ^ b := Nat.le_pow_clog Nat.one_lt_two _
+    have h2yb : 2 * y ≤ 2 ^ b := hmy ▸ Nat.le_pow_clog Nat.one_lt_two (2 * max y 1)
+    rw [Nat.pow_add]
+    nat_bound
   have hlt_exp := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hlt_pow
   change 4 * s + 4 * a ≤ 4 * b
   omega
@@ -786,14 +776,8 @@ theorem nHigh_sq_mul_nFloor_sq_le_four_mul_two_pow_idBits {n U r k ℓ : ℕ}
   have h2y_pow : 2 * y ≤ 2 ^ Nat.clog 2 (2 * max y 1) := by
     rw [max_eq_left (by omega)]
     exact Nat.le_pow_clog Nat.one_lt_two (2 * y)
-  calc (nHigh n U r k ℓ) ^ 2 * y ^ 2
-      ≤ (2 * y) ^ 2 * y ^ 2 := by gcongr
-    _ ≤ (2 * y) ^ 4 := by nlinarith [sq_nonneg y]
-    _ ≤ (2 ^ Nat.clog 2 (2 * max y 1)) ^ 4 := Nat.pow_le_pow_left h2y_pow 4
-    _ = 2 ^ idBits n U r k ℓ := by
-        dsimp only [idBits]
-        rw [← Nat.pow_mul, Nat.mul_comm 4]
-    _ ≤ 4 * 2 ^ idBits n U r k ℓ := by omega
+  change (nHigh n U r k ℓ) ^ 2 * y ^ 2 ≤ 4 * 2 ^ (4 * Nat.clog 2 (2 * max y 1))
+  nat_bound
 
 theorem numNodes_mul_delta_mul_levelScale_cubed_le {n U r k ℓ : ℕ}
     (h1 : 1 ≤ ℓ)
@@ -808,12 +792,9 @@ theorem numNodes_mul_delta_mul_levelScale_cubed_le {n U r k ℓ : ℕ}
   have hNy : N * nFloor n U r k ℓ ≤ n := Nat.mul_div_le n N
   have hd3 : d ^ 3 ≤ (nFloor n U r k ℓ) ^ 2 := Nat.pow_nthRoot_le (.inl (by decide))
   have hcube : (N * d * s ^ 3) ^ 3 ≤ n ^ 3 := by
-    calc (N * d * s ^ 3) ^ 3
-        = N ^ 3 * d ^ 3 * s ^ 9 := by ring
-      _ ≤ N ^ 3 * (nFloor n U r k ℓ) ^ 2 * s ^ 9 := by gcongr
-      _ = (N * nFloor n U r k ℓ) ^ 2 * (N * s ^ 9) := by ring
-      _ ≤ n ^ 2 * n := by gcongr
-      _ = n ^ 3 := (pow_succ n 2).symm
+    have hNT' : N * s ^ 9 ≤ n := hNT
+    have h1 : (N * d * s ^ 3) ^ 3 ≤ (N * nFloor n U r k ℓ) ^ 2 * (N * s ^ 9) := by nat_bound
+    exact h1.trans (by nat_bound)
   exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp hcube
 
 theorem idBits_pred_le_mul_levelScale {n U r ℓ : ℕ}

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Capacity
 import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -615,11 +616,7 @@ private theorem DirectionRuns.prod_cost_le_four_pow_mul {p : Program signature n
 /-- Binary logarithms of a capacity bound with `K ≤ 2 ^ k` and `X ≤ 2 ^ e`. -/
 private theorem lt_of_two_pow_lt_mul {n k K X e : ℕ} (hK : K ≤ 2 ^ k) (hX : X ≤ 2 ^ e)
     (h : 2 ^ n < 4 * K ^ 2 * X) : n < 2 * k + 2 + e := by
-  have hle : 4 * K ^ 2 * X ≤ 2 ^ (2 * k + 2 + e) := by
-    calc 4 * K ^ 2 * X ≤ 4 * (2 ^ k) ^ 2 * 2 ^ e := by gcongr
-      _ = 2 ^ (2 * k + 2 + e) := by
-          rw [pow_add, pow_add, ← pow_mul, mul_comm k 2]
-          ring
+  have hle : 4 * K ^ 2 * X ≤ 2 ^ (2 * k + 2 + e) := by nat_bound
   exact (Nat.pow_lt_pow_iff_right (by norm_num)).mp (h.trans_le hle)
 
 /-- **Theorem U for threshold programs.** Split the gates of a threshold program into `B`
@@ -791,14 +788,8 @@ theorem two_pow_sub_lt_of_multilevel {f : Cslib.BooleanFunction n} {K k : ℕ}
   have h := two_pow_lt_of_multilevel w F hF hfF hf
   by_contra hT
   push Not at hT
-  have hX : max 1 (4 * T) ≤ 2 ^ (n - (2 * k + 2)) := by
-    have h1 : 1 ≤ 2 ^ (n - (2 * k + 2)) := Nat.one_le_two_pow
-    have h2 : 4 * T ≤ 2 ^ (n - (2 * k + 2)) := by
-      have : 2 ^ (n - (2 * k + 2)) = 4 * 2 ^ (n - (2 * k + 4)) := by
-        rw [show n - (2 * k + 2) = (n - (2 * k + 4)) + 2 by omega, pow_add]
-        ring
-      omega
-    exact max_le h1 h2
+  have hX : max 1 (4 * T) ≤ 2 ^ (n - (2 * k + 2)) :=
+    max_le Nat.one_le_two_pow (by nat_bound)
   have := lt_of_two_pow_lt_mul hK hX h
   omega
 

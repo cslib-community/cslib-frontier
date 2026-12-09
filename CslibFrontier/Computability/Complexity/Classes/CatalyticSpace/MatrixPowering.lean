@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Catalytic.TransparentProgram
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -2994,19 +2995,15 @@ private theorem matPowThreshold_bounds (I : MatPowThresholdInstance) :
     have h37 : 37 ^ d ≤ (2 ^ d) ^ 6 := by
       rw [← pow_mul, Nat.mul_comm d 6, pow_mul]
       exact Nat.pow_le_pow_left (by decide : 37 ≤ 2 ^ 6) d
-    have h2d6 : (2 ^ d) ^ 6 ≤ (2 * N) ^ 6 := Nat.pow_le_pow_left (by omega) 6
+    have h2d : 2 ^ d ≤ 2 * N := by omega
+    have h3 : 2368 ≤ (N + 1) ^ 12 :=
+      (show 2368 ≤ 6 ^ 12 by decide).trans (Nat.pow_le_pow_left (by omega) 12)
     have h2N6 : 37 * (2 * N) ^ 6 ≤ (N + 1) ^ 18 := by
-      have h1 : (2 * N) ^ 6 = 64 * N ^ 6 := by ring
-      have h3 : 2368 ≤ (N + 1) ^ 12 :=
-        (show 2368 ≤ 6 ^ 12 by decide).trans (Nat.pow_le_pow_left (by omega) 12)
-      have h4 : N ^ 6 ≤ (N + 1) ^ 6 := Nat.pow_le_pow_left (Nat.le_succ N) 6
-      calc 37 * (2 * N) ^ 6 = 2368 * N ^ 6 := by rw [h1]; ring
-        _ ≤ (N + 1) ^ 12 * (N + 1) ^ 6 := Nat.mul_le_mul h3 h4
-        _ = (N + 1) ^ 18 := by ring
-    calc 37 ^ (d + 1) = 37 * 37 ^ d := by rw [pow_succ, mul_comm]
-      _ ≤ 37 * (2 ^ d) ^ 6 := Nat.mul_le_mul_left 37 h37
-      _ ≤ 37 * (2 * N) ^ 6 := Nat.mul_le_mul_left 37 h2d6
-      _ ≤ (N + 1) ^ 18 := h2N6
+      have : 2368 * N ^ 6 ≤ (N + 1) ^ 18 := by nat_bound
+      linarith
+    rw [pow_succ']
+    change 37 * 37 ^ d ≤ (N + 1) ^ 18
+    nat_bound
   have hB_ge : (N + 1) ^ 3 ≤ B := Nat.pow_le_pow_right (by omega) (by decide)
   have hpow3 : (N + 1) ^ 3 = N ^ 3 + 3 * N ^ 2 + 3 * N + 1 := by ring
   have hm_le : I.bitWidth ≤ 2 * N * (N + 1) + N + 2 := by

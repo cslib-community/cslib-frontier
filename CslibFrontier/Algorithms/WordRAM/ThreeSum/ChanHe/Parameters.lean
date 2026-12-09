@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -416,35 +417,24 @@ theorem budget_le_scale (n U : ℕ) : budget n U ≤ scale n U ^ 20 := by
     omega
   have hr : Nat.sqrt n + 1 ≤ b := by have := Nat.sqrt_le_self n; omega
   have hw : ChanHe.wPar n (2 * U) ≤ b ^ 3 := by
-    calc
-      _ ≤ b * b * b := by
-        dsimp [ChanHe.wPar]
-        exact Nat.mul_le_mul (Nat.mul_le_mul (by omega) hΛ) hr
-      _ = b ^ 3 := by rw [← Nat.pow_two, ← Nat.pow_succ]
+    dsimp [ChanHe.wPar]
+    nat_bound
   have hws : ChanHe.wPar n (2 * U) + 1 ≤ b ^ 4 := by
-    have hp : 1 ≤ b ^ 3 := Nat.one_le_pow _ _ hb1
-    calc
-      _ ≤ 2 * b ^ 3 := by omega
-      _ ≤ b * b ^ 3 := Nat.mul_le_mul_right _ (by omega)
-      _ = b ^ 4 := by rw [← Nat.pow_succ']
+    have : ChanHe.wPar n (2 * U) + 1 ≤ 2 * b ^ 3 := by have := Nat.one_le_pow 3 b hb1; omega
+    nat_bound
   have hfac : 2 * Nat.log 2 (ChanHe.wPar n (2 * U) + 1) + 4 ≤ b ^ 5 := by
     have hl := Nat.log_le_self 2 (ChanHe.wPar n (2 * U) + 1)
-    have hp : 1 ≤ b ^ 4 := Nat.one_le_pow _ _ hb1
-    calc
-      _ ≤ 6 * b ^ 4 := by omega
-      _ ≤ b * b ^ 4 := Nat.mul_le_mul_right _ (by omega)
-      _ = b ^ 5 := by rw [← Nat.pow_succ']
+    have : 2 * Nat.log 2 (ChanHe.wPar n (2 * U) + 1) + 4 ≤ 6 * b ^ 4 := by
+      have := Nat.one_le_pow 4 b hb1
+      omega
+    nat_bound
   have hm : ChanHe.mPar n (2 * U) ≤ b ^ 9 := by
-    calc
-      _ ≤ b ^ 4 * b ^ 5 := Nat.mul_le_mul hws hfac
-      _ = b ^ 9 := by rw [← Nat.pow_add]
+    dsimp [ChanHe.mPar]
+    nat_bound
   have hms : ChanHe.mPar n (2 * U) + 1 ≤ 2 * b ^ 9 := by
     have hp : 1 ≤ b ^ 9 := Nat.one_le_pow _ _ hb1
     omega
-  have hsq : (ChanHe.mPar n (2 * U) + 1) ^ 2 ≤ 4 * b ^ 18 := by
-    calc
-      _ ≤ (2 * b ^ 9) ^ 2 := Nat.pow_le_pow_left hms 2
-      _ = 4 * b ^ 18 := by rw [Nat.mul_pow, ← Nat.pow_mul]
+  have hsq : (ChanHe.mPar n (2 * U) + 1) ^ 2 ≤ 4 * b ^ 18 := by nat_bound
   have hp18 : b ≤ b ^ 18 := by
     simpa only [Nat.pow_one] using scale_pow_mono hb1 (show 1 ≤ 18 by decide)
   have hbudget : budget n U ≤ 48 * b ^ 18 := by
@@ -452,10 +442,8 @@ theorem budget_le_scale (n U : ℕ) : budget n U ≤ scale n U ^ 20 := by
     omega
   have h48 : 48 ≤ b ^ 2 :=
     (by decide : 48 ≤ 16 ^ 2).trans (Nat.pow_le_pow_left hb 2)
-  calc
-    _ ≤ 48 * b ^ 18 := hbudget
-    _ ≤ b ^ 2 * b ^ 18 := Nat.mul_le_mul_right _ h48
-    _ = b ^ 20 := by rw [← Nat.pow_add]
+  change budget n U ≤ b ^ 20
+  nat_bound
 
 /-- A single polynomial bound, with exponent affine in the fixed magnitude exponent. -/
 theorem budget_polynomial (κ n : ℕ) : budget n ((n + 2) ^ κ) ≤ (n + 2) ^ (20 * κ + 120) := by
@@ -465,16 +453,11 @@ theorem budget_polynomial (κ n : ℕ) : budget n ((n + 2) ^ κ) ≤ (n + 2) ^ (
   have hs : scale n (a ^ κ) ≤ a ^ (κ + 6) := by
     have h32 : 32 ≤ a ^ 5 :=
       (by decide : 32 ≤ 2 ^ 5).trans (Nat.pow_le_pow_left ha 5)
-    calc
-      _ = 16 * a * (a ^ κ + 1) := rfl
-      _ ≤ 16 * a * (2 * a ^ κ) := Nat.mul_le_mul_left _ (by omega)
-      _ = 32 * a * a ^ κ := by rw [← Nat.mul_assoc, Nat.mul_right_comm 16 a 2]
-      _ ≤ a ^ 5 * a * a ^ κ := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h32)
-      _ = a ^ (κ + 6) := by rw [← Nat.pow_succ, ← Nat.pow_add, Nat.add_comm]
-  calc
-    _ ≤ scale n (a ^ κ) ^ 20 := budget_le_scale n (a ^ κ)
-    _ ≤ (a ^ (κ + 6)) ^ 20 := Nat.pow_le_pow_left hs 20
-    _ = a ^ (20 * κ + 120) := by rw [← Nat.pow_mul, Nat.mul_comm, Nat.mul_add]
+    have h1 : a ^ κ + 1 ≤ 2 * a ^ κ := by omega
+    dsimp [scale]
+    nat_bound
+  change budget n (a ^ κ) ≤ a ^ (20 * κ + 120)
+  nat_bound [budget_le_scale n (a ^ κ)]
 
 end Math
 /-- Positive logarithmic word-width threshold for the complete parameter computation. -/

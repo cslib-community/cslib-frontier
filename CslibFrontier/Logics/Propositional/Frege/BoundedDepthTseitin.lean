@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Finset.Card
@@ -4274,11 +4275,7 @@ private theorem not_simulates_of_stretched_lb_and_poly_ub {E : ℕ → Type} [�
   have h3 := hsz'.trans (hck N)
   have hdom_ck : c * (N + 1) ^ k ≤ N ^ (2 * k + 1) := by
     have hN1 : N + 1 ≤ N ^ 2 := by nlinarith
-    have hpow : (N + 1) ^ k ≤ N ^ (2 * k) := by
-      calc (N + 1) ^ k ≤ (N ^ 2) ^ k := Nat.pow_le_pow_left hN1 k
-        _ = N ^ (2 * k) := by rw [← pow_mul]
-    calc c * (N + 1) ^ k ≤ N * N ^ (2 * k) := Nat.mul_le_mul hNc hpow
-      _ = N ^ (2 * k + 1) := by rw [pow_succ']
+    nat_bound
   omega
 
 /-- **Unconditional exponential separation `AC⁰-Frege <_{exp} Frege` on the `4-CNF` 2D grid

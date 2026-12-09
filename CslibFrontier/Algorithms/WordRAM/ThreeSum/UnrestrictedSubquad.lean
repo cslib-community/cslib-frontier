@@ -27,6 +27,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -202,9 +203,7 @@ private theorem fits_signed_encode_of_lt_two_pow_sub {z : ℤ} {W k : ℕ}
     (hk : 1 ≤ k) (hkW : k ≤ W) (hm : z.natAbs < 2 ^ (W - k)) : Fits W (Signed.encode z) := by
   have he := Signed.encode_le_two_mul_add_one (Nat.le_sub_one_of_lt hm)
   have hpos : 0 < 2 ^ (W - k) := Nat.two_pow_pos _
-  have hpow : 2 * 2 ^ (W - k) ≤ 2 ^ W := by
-    calc 2 * 2 ^ (W - k) = 2 ^ (W - k + 1) := by rw [pow_succ, Nat.mul_comm]
-      _ ≤ 2 ^ W := Nat.pow_le_pow_right (by decide) (by omega)
+  have hpow : 2 * 2 ^ (W - k) ≤ 2 ^ W := by nat_bound
   wram_omega
 
 private theorem fits_of_mul_add_le_pow {W k m c d : ℕ}
@@ -372,15 +371,13 @@ private theorem chanSlabSize_work_le {t : ℕ} (hd2 : 2 ≤ chanSlabSize t) :
     nlinarith
   have ht_lt : t + 2 < 2 ^ (b + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two (t + 2)
   have hL_le : L ≤ b + 2 := by
-    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
-    calc 2 * t ≤ 2 * (t + 2) := by omega
-      _ ≤ 2 * 2 ^ (b + 1) := Nat.mul_le_mul_left 2 (le_of_lt ht_lt)
-      _ = 2 ^ (b + 2) := by ring
+    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by
+      have : t ≤ 2 ^ (b + 1) := by omega
+      nat_bound)
   have hb2_lt : b + 2 < 2 ^ (ll + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two (b + 2)
   have hL2_le : L + 2 ≤ 2 ^ (ll + 2) := by
-    calc L + 2 ≤ 2 * (b + 2) := by omega
-      _ ≤ 2 * 2 ^ (ll + 1) := Nat.mul_le_mul_left 2 (le_of_lt hb2_lt)
-      _ = 2 ^ (ll + 2) := by ring
+    have : L + 2 ≤ 2 * (b + 2) := by omega
+    nat_bound
   have hd_le : d ≤ 2 ^ (ll + 1) := by
     have : d ≤ b := hd_eq ▸ Nat.div_le_self b (3 * ll)
     omega
@@ -390,19 +387,8 @@ private theorem chanSlabSize_work_le {t : ℕ} (hd2 : 2 ≤ chanSlabSize t) :
       rw [hd_eq, Nat.mul_comm]
       exact Nat.mul_div_le b (3 * ll)
     omega
-  calc d.factorial * (L + 2) ^ d * 2 ^ d
-      ≤ d ^ d * (L + 2) ^ d * 2 ^ d := by
-        gcongr
-        exact Nat.factorial_le_pow d
-    _ ≤ (2 ^ (ll + 1)) ^ d * (2 ^ (ll + 2)) ^ d * 2 ^ d := by gcongr
-    _ = 2 ^ ((ll + 1) * d) * 2 ^ ((ll + 2) * d) * 2 ^ (1 * d) := by
-        rw [← pow_mul, ← pow_mul, Nat.one_mul]
-    _ = 2 ^ (d * (2 * ll + 4)) := by
-        rw [← pow_add, ← pow_add]
-        congr 1
-        ring
-    _ ≤ 2 ^ b := Nat.pow_le_pow_right (by decide) hmul_exp
-    _ ≤ t + 2 := Nat.pow_log_le_self 2 (by omega)
+  exact (by nat_bound [Nat.factorial_le_pow d] : d.factorial * (L + 2) ^ d * 2 ^ d ≤ 2 ^ b).trans
+    (Nat.pow_log_le_self 2 (by omega))
 
 /-! ### Fisher–Yates Factorial Decoding Bijection -/
 
@@ -5981,10 +5967,7 @@ private theorem chanDomSlab_cost_le {t ds : ℕ} (ht : 1 ≤ t) (hds_ge2 : 2 ≤
   have hfact_le : ds.factorial ≤ t + 2 :=
     (Nat.le_mul_of_pos_right _ (by positivity : 0 < (L + 2) * (P + 1) * 2)).trans hprod_le
   have hds_prod_le : ds.factorial * ds ≤ t + 2 := by
-    have h1 : ds ≤ (L + 2) * (P + 1) * 2 := by
-      calc ds ≤ L + 2 := by omega
-        _ ≤ (L + 2) * ((P + 1) * 2) := Nat.le_mul_of_pos_right _ (by omega)
-        _ = (L + 2) * (P + 1) * 2 := by ring
+    have h1 : ds ≤ (L + 2) * (P + 1) * 2 := by nat_bound
     exact (Nat.mul_le_mul_left _ h1).trans hprod_le
   have hBperm_le : Bperm ≤ 300 * t * ((L + 2) * (P + 1) * 2) + 20 * ds + 120 := by
     have h1 : 90 * (2 * t) * (Nat.log 2 (2 * t) + 1) ≤ 90 * (2 * t) * (L + 2) :=

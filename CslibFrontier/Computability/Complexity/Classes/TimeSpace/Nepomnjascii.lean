@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Computability.Complexity.Classes.Alternation.GuessVerify
 import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Separation
@@ -1400,10 +1401,7 @@ private lemma nep_L_use_bound {cM C k r q N₀ C_mB K_cfg n tn sn mn L c_nep : �
       (Nat.le_succ B_cfg).trans (Nat.le_mul_of_pos_left _ hmn1)
     omega
   · have hlt : n ≤ N₀ := by omega
-    have ht_le : T_x ≤ cM * (C * (N₀ + 1) ^ k + 1) := by
-      have h2 : (n + 1) ^ k ≤ (N₀ + 1) ^ k := Nat.pow_le_pow_left (by omega) k
-      have h3 : C * (n + 1) ^ k ≤ C * (N₀ + 1) ^ k := Nat.mul_le_mul_left C h2
-      exact Nat.mul_le_mul_left cM (by omega)
+    have ht_le : T_x ≤ cM * (C * (N₀ + 1) ^ k + 1) := by nat_bound
     have hs_le : sn ≤ (C + 1) * (N₀ + 1) := by
       have hpow : sn ^ q ≤ ((C + 1) * (N₀ + 1)) ^ q := by
         rw [mul_pow]
@@ -1421,8 +1419,7 @@ private lemma nep_L_use_bound {cM C k r q N₀ C_mB K_cfg n tn sn mn L c_nep : �
     have hprod : (T_x + 1) * (2 * B_cfg + 1) ≤ 2 * (B_cap * T_cap) := by
       have h1 : 2 * B_cfg + 1 ≤ 2 * B_cap := by dsimp only [B_cap]; omega
       have h2 : T_x + 1 ≤ T_cap := by dsimp only [T_cap]; omega
-      calc (T_x + 1) * (2 * B_cfg + 1) ≤ T_cap * (2 * B_cap) := Nat.mul_le_mul h2 h1
-        _ = 2 * (B_cap * T_cap) := by ring
+      nat_bound
     have hB_small : B_cfg ≤ B_cap * T_cap :=
       (hB_le.trans (Nat.le_succ _)).trans
         (Nat.le_mul_of_pos_right B_cap (by dsimp only [T_cap]; omega))
@@ -1457,10 +1454,7 @@ private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
         omega
       have hsn : s n ^ (2 * q) ≤ C ^ 2 * (n + 1) ^ (2 * r + 1) := by
         rw [Nat.mul_comm 2 q, pow_mul]
-        calc (s n ^ q) ^ 2 ≤ (C * (n + 1) ^ r) ^ 2 := Nat.pow_le_pow_left (hs n) 2
-          _ = C ^ 2 * (n + 1) ^ (2 * r) := by rw [mul_pow, ← pow_mul, Nat.mul_comm r 2]
-          _ ≤ C ^ 2 * (n + 1) ^ (2 * r + 1) :=
-              Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_succ _))
+        exact (Nat.pow_le_pow_left (hs n) 2).trans (by nat_bound)
       have hnsz : (n.size + 1) ^ (2 * q) ≤ C_sz * (n + 1) ^ (2 * r + 1) :=
         (length_encNat_eq_size n ▸ hC_sz n).trans (Nat.mul_le_mul_left C_sz
           ((pow_one (n + 1)).symm.trans_le (Nat.pow_le_pow_right (Nat.succ_pos n) (by omega))))
@@ -1504,20 +1498,11 @@ private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
             Nat.pow_le_pow_left (lt_powRootFloor_succ_pow h2q).le _
         _ = (m_fn n) ^ (2 * q * (D + 1)) := (pow_mul _ _ _).symm
     have hT_le : cM * (t n + 1) ≤ (n + 1) ^ (k + 1) := by
-      have h1 : t n + 1 ≤ (C + 1) * (n + 1) ^ k := by
-        have := ht n
-        have : 1 ≤ (n + 1) ^ k := Nat.one_le_pow _ _ (Nat.succ_pos n)
-        nlinarith
-      calc cM * (t n + 1) ≤ cM * ((C + 1) * (n + 1) ^ k) := Nat.mul_le_mul_left cM h1
-        _ = (cM * (C + 1)) * (n + 1) ^ k := by ring
-        _ ≤ (n + 1) * (n + 1) ^ k := Nat.mul_le_mul_right _ (by omega)
-        _ = (n + 1) ^ (k + 1) := (pow_succ' _ _).symm
+      have h1 : t n + 1 ≤ (C + 1) * (n + 1) ^ k := by nat_bound [ht n]
+      have h2 : cM * (C + 1) ≤ n + 1 := by omega
+      nat_bound
     calc (cM * (t n + 1)) ^ (2 * q)
-        ≤ ((n + 1) ^ (k + 1)) ^ (2 * q) := Nat.pow_le_pow_left hT_le _
-      _ = (n + 1) ^ (2 * q * k + 2 * q) := by
-          rw [← pow_mul]
-          congr 1
-          ring
+        ≤ (n + 1) ^ (2 * q * k + 2 * q) := by nat_bound
       _ ≤ (m_fn n) ^ (2 * q * (D + 1)) := hpow_ge
       _ = ((m_fn n) ^ (D + 1)) ^ (2 * q) := by rw [← pow_mul, Nat.mul_comm]
 

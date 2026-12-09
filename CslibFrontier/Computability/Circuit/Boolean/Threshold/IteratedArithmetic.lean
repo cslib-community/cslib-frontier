@@ -14,6 +14,7 @@ public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.BitString.BitVec
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Nat.Size
 import Mathlib.Data.ZMod.Units
@@ -2301,13 +2302,9 @@ private theorem crtSumBits_le (s : ℕ) (hs : 1 ≤ s) :
   have h1 := size_crtMod_le hs
   have h2 := crtPrimeBound_le s
   have h3 : Nat.log 2 s ≤ s := Nat.log_le_self 2 s
-  have h4 : s * crtPrimeBound s ≤ 6 * (s + 1) ^ 3 := by
-    calc s * crtPrimeBound s ≤ (s + 1) * (6 * (s + 1) ^ 2) := Nat.mul_le_mul (Nat.le_succ s) h2
-      _ = 6 * (s + 1) ^ 3 := by ring
-  have hs1 : 1 ≤ (s + 1) ^ 3 := Nat.one_le_pow 3 (s + 1) (Nat.succ_pos s)
-  have hs2 : s + 1 ≤ (s + 1) ^ 3 := by
-    calc s + 1 = (s + 1) ^ 1 := (pow_one _).symm
-      _ ≤ (s + 1) ^ 3 := Nat.pow_le_pow_right (Nat.succ_pos s) (by decide)
+  have h4 : s * crtPrimeBound s ≤ 6 * (s + 1) ^ 3 := by nat_bound
+  have hs1 : 1 ≤ (s + 1) ^ 3 := by nat_bound
+  have hs2 : s + 1 ≤ (s + 1) ^ 3 := Nat.le_self_pow (by decide) _
   omega
 
 private theorem crtDlogBits_le (s : ℕ) : crtDlogBits s ≤ 6 * (s + 1) ^ 2 := by
@@ -2349,18 +2346,9 @@ private theorem mulStage1_bounds (m w : ℕ) :
       (Nat.mul_le_mul (Nat.le_add_right w 1) (crtPrimeBound_le _)).trans_eq (by ring)
   have hcount : (m * w + 1) * m + (m * w + 1) * (m * crtDlogBits (m * w + 1)) ≤
       7 * (m + 1) * ((m * w + 1) + 1) ^ 3 := by
-    have h1 : (m * w + 1) * m ≤ (m + 1) * ((m * w + 1) + 1) ^ 3 := by
-      have hp : ((m * w + 1) + 1) ^ 1 ≤ ((m * w + 1) + 1) ^ 3 :=
-        Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
-      calc (m * w + 1) * m ≤ ((m * w + 1) + 1) * (m + 1) :=
-            Nat.mul_le_mul (Nat.le_add_right _ 1) (Nat.le_add_right m 1)
-        _ = (m + 1) * ((m * w + 1) + 1) ^ 1 := by ring
-        _ ≤ (m + 1) * ((m * w + 1) + 1) ^ 3 := Nat.mul_le_mul_left _ hp
-    have h2 : (m * w + 1) * (m * crtDlogBits (m * w + 1)) ≤
-        6 * (m + 1) * ((m * w + 1) + 1) ^ 3 :=
-      (Nat.mul_le_mul (Nat.le_add_right _ 1)
-        (Nat.mul_le_mul (Nat.le_add_right m 1) (crtDlogBits_le _))).trans_eq (by ring)
-    exact (Nat.add_le_add h1 h2).trans_eq (by ring)
+    have hc := crtDlogBits_le (m * w + 1)
+    generalize m * w + 1 = s at *
+    nat_bound
   have hpos : 1 ≤ (w + 1) * ((m * w + 1) + 1) ^ 2 :=
     Nat.mul_pos (Nat.succ_pos w) (pow_pos (Nat.succ_pos _) 2)
   have hws_s (ν : Fin (m * w + 1)) (a : Fin m) (f : ℕ → Bool) :
@@ -2451,10 +2439,7 @@ private theorem mulStage2_bounds (m w : ℕ) :
             (finSumFinEquiv (.inl (finProdFinEquiv
               ((finProdFinEquiv.symm idx).1, a))))).totalFanIn = m := by
         rw [totalFanIn_orGate, sum_eq_zero fun _ _ => totalFanIn_bitWire _, zero_add]
-      have hm_le : m + 3 ≤ 4 * (m + 1) ^ 2 * ((m * w + 1) + 1) ^ 4 := by
-        have : 1 ≤ ((m * w + 1) + 1) ^ 4 := Nat.one_le_pow 4 _ (Nat.succ_pos _)
-        have : m + 1 ≤ (m + 1) ^ 2 := Nat.le_self_pow (by decide) (m + 1)
-        nlinarith
+      have hm_le : m + 3 ≤ 4 * (m + 1) ^ 2 * ((m * w + 1) + 1) ^ 4 := by nat_bound
       split_ifs
       · nlinarith
       · rw [totalFanIn_and2Gate, totalFanIn_notGate, hz]
@@ -2785,21 +2770,18 @@ private theorem barrett_quotient_spec {B M P : ℕ} (hM : 1 ≤ M) (hP : P < 2 ^
       have : 2 ^ B ≤ M * 2 ^ B := Nat.le_mul_of_pos_left _ hM
       rw [Nat.mul_add, mul_one]; omega
     exact Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul hlt)
-  have hPI_lt : P * I < 2 ^ (2 * B) := by
-    have h1 : P * I ≤ (2 ^ B - 1) * 2 ^ B := Nat.mul_le_mul (Nat.le_pred_of_lt hP) hI_le
-    have h2 : (2 ^ B - 1) * 2 ^ B < 2 ^ B * 2 ^ B :=
-      Nat.mul_lt_mul_of_pos_right (by omega) h2Bpos
-    have h3 : 2 ^ B * 2 ^ B = 2 ^ (2 * B) := by rw [← pow_add, two_mul]
-    omega
+  have hPI_lt : P * I < 2 ^ (2 * B) :=
+    (Nat.mul_le_mul_left P hI_le).trans_lt
+      ((Nat.mul_lt_mul_of_pos_right hP h2Bpos).trans_eq (by rw [← pow_add, ← two_mul]))
   have hQ'_lt : Q' < 2 ^ B :=
     Nat.div_lt_of_lt_mul (by rwa [← pow_add, ← two_mul])
   have hQ'M_lt : Q' * M < P + M := by
     rcases Nat.eq_zero_or_pos P with rfl | hPpos
     · simp only [Q', zero_mul, Nat.zero_div, zero_add]; exact hM
     · have h1 : Q' * M * 2 ^ B ≤ P * (I * M) := by
-        calc Q' * M * 2 ^ B = (Q' * 2 ^ B) * M := by ring
-          _ ≤ (P * I) * M := Nat.mul_le_mul_right M (Nat.div_mul_le_self (P * I) (2 ^ B))
-          _ = P * (I * M) := by ring
+        calc Q' * M * 2 ^ B = Q' * 2 ^ B * M := by ring
+          _ ≤ P * I * M := Nat.mul_le_mul_right M (Nat.div_mul_le_self (P * I) (2 ^ B))
+          _ = P * (I * M) := mul_assoc P I M
       have h2 : P * (I * M) < (P + M) * 2 ^ B := by
         calc P * (I * M) ≤ P * (2 ^ B + M - 1) := Nat.mul_le_mul_left P hIM_le
           _ < P * (2 ^ B + M) := Nat.mul_lt_mul_of_pos_left (by omega) hPpos
@@ -2932,10 +2914,7 @@ private theorem modConstWorkBits_bound {B M P : ℕ} (hP : P < 2 ^ B) :
   have h1 : 2 ^ B ≤ 2 ^ max B (Nat.size M) := Nat.pow_le_pow_right two_pos (le_max_left _ _)
   have h2 : 2 ^ Nat.size M ≤ 2 ^ max B (Nat.size M) :=
     Nat.pow_le_pow_right two_pos (le_max_right _ _)
-  have h3 : 2 * 2 ^ max B (Nat.size M) < 2 ^ (max B (Nat.size M) + 2) := by
-    rw [pow_add]
-    have := Nat.two_pow_pos (max B (Nat.size M))
-    omega
+  have h3 : 2 * 2 ^ max B (Nat.size M) < 2 ^ (max B (Nat.size M) + 2) := by nat_bound
   dsimp only [modConstWorkBits]
   omega
 
@@ -3268,9 +3247,7 @@ theorem size_and_totalFanIn_modConstCircuit_le (B M : ℕ) :
   have hw4 : (modConstStep4 B M).totalFanIn ≤ 7 * U :=
     (totalFanIn_modConstStep4_le B M).trans (by omega)
   have hW2 : modConstWorkBits B M + 2 ≤ 2 * U := by omega
-  have hW2_cube : 20 * (modConstWorkBits B M + 2) ^ 3 ≤ 160 * U ^ 3 := by
-    calc _ ≤ 20 * (2 * U) ^ 3 := Nat.mul_le_mul_left 20 (Nat.pow_le_pow_left hW2 3)
-      _ = 160 * U ^ 3 := by ring
+  have hW2_cube : 20 * (modConstWorkBits B M + 2) ^ 3 ≤ 160 * U ^ 3 := by nat_bound
   have ha3_s : (iteratedAddCircuit 3 (modConstWorkBits B M) (modConstWorkBits B M + 1)).size ≤
       50000 * U ^ 5 + 200 := (size_iteratedAddCircuit_le 3 _ _).trans (by omega)
   have ha3_w : (iteratedAddCircuit 3 (modConstWorkBits B M) (modConstWorkBits B M + 1)).totalFanIn ≤

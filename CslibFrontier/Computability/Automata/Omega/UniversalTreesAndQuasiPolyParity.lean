@@ -19,6 +19,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Choose.Sum
@@ -1577,10 +1578,8 @@ private theorem choose_add_le_pow {h M : ℕ} (hM : h + 1 ≤ M) :
         _ ≤ M * k + M := Nat.add_le_add (Nat.le_mul_of_pos_left k hM1) hM
         _ = M * (k + 1) := by rw [Nat.mul_succ]
     have hle : (k + 1) * Nat.choose (k + 1 + h) (k + 1) ≤ (k + 1) * M ^ (k + 1) := by
-      calc (k + 1) * Nat.choose (k + 1 + h) (k + 1)
-          = (k + 1 + h) * Nat.choose (k + h) k := hmul
-        _ ≤ (M * (k + 1)) * M ^ k := Nat.mul_le_mul hstep ih
-        _ = (k + 1) * M ^ (k + 1) := by ring
+      rw [hmul]
+      nat_bound
     exact Nat.le_of_mul_le_mul_left hle (Nat.succ_pos k)
 
 /-- Unconditional quasipolynomial bound `|jlTree n h| ≤ n ^ (⌊log₂ h⌋ + 2)` (`h ≥ 1`) paired with
@@ -1605,16 +1604,10 @@ theorem jlTree_leafCount_quasipoly_and_logPoly (n h : ℕ) :
         Nat.lt_pow_succ_log_self (by decide) h
       have hpow : Nat.choose (Nat.log 2 (n + 1) + h) h ≤ (n + 1) ^ (Nat.log 2 h + 1) := by
         rw [← Nat.choose_symm_add]
-        calc Nat.choose (Nat.log 2 (n + 1) + h) (Nat.log 2 (n + 1))
-            ≤ (2 ^ (Nat.log 2 h + 1)) ^ (Nat.log 2 (n + 1)) := choose_add_le_pow hM _
-          _ = (2 ^ (Nat.log 2 (n + 1))) ^ (Nat.log 2 h + 1) := by
-              rw [← pow_mul, ← pow_mul, Nat.mul_comm]
-          _ ≤ (n + 1) ^ (Nat.log 2 h + 1) :=
-              Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (by omega)) _
-      calc (jlTree (n + 1) h).leafCount
-          ≤ (n + 1) * Nat.choose (Nat.log 2 (n + 1) + h) h := hchoose
-        _ ≤ (n + 1) * (n + 1) ^ (Nat.log 2 h + 1) := Nat.mul_le_mul_left _ hpow
-        _ = (n + 1) ^ (Nat.log 2 h + 2) := by rw [← pow_succ']
+        have h1 := choose_add_le_pow hM (Nat.log 2 (n + 1))
+        have h2 := Nat.pow_log_le_self 2 (Nat.succ_ne_zero n)
+        nat_bound
+      nat_bound
   · intro hn hle
     have hchoose := jlTree_leafCount_le_choose hn h
     have hbin : Nat.choose (Nat.log 2 n + h) h ≤ 2 ^ (Nat.log 2 n + h) := by
@@ -1623,17 +1616,8 @@ theorem jlTree_leafCount_quasipoly_and_logPoly (n h : ℕ) :
       exact single_le_sum (f := fun i => Nat.choose (Nat.log 2 n + h) i)
         (fun _ _ => Nat.zero_le _) (mem_range.mpr (by omega))
     have h2 : 2 ^ (Nat.log 2 n + h) ≤ n ^ 2 := by
-      calc 2 ^ (Nat.log 2 n + h)
-          = 2 ^ Nat.log 2 n * 2 ^ h := pow_add 2 _ _
-        _ ≤ 2 ^ Nat.log 2 n * 2 ^ Nat.log 2 n :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hle)
-        _ ≤ n * n := Nat.mul_le_mul (Nat.pow_log_le_self 2 (by omega))
-            (Nat.pow_log_le_self 2 (by omega))
-        _ = n ^ 2 := (sq n).symm
-    calc (jlTree n h).leafCount
-        ≤ n * Nat.choose (Nat.log 2 n + h) h := hchoose
-      _ ≤ n * n ^ 2 := Nat.mul_le_mul_left n (le_trans hbin h2)
-      _ = n ^ 3 := by ring
+      nat_bound [Nat.pow_log_le_self 2 (by omega : n ≠ 0)]
+    nat_bound
 
 /-- Quasipolynomial combinatorial lifted-vertex out-degree sum bound for deterministic
 universal-tree value iteration on `jlTree` ([JurdzinskiLazic2017]): bounds

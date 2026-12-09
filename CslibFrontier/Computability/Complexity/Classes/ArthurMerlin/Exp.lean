@@ -28,8 +28,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Ring
 
 /-!
 # Time-bounded and exponential Merlin–Arthur classes (`MATIME` and `MAEXP`)
@@ -465,12 +465,8 @@ private theorem exists_poly_exp_bound_expPad (k C D cW dW : ℕ) (q₀ p₀ : Po
     n + (D * n ^ k + C + D * (n + 1)) + e₁ n + (cW + dW * (e₁ n + 1)) + 2
   refine ⟨eTot, by dsimp only [eTot, e₁, e₀]; fun_prop, fun n => ?_⟩
   have harg : 2 * n + 1 + 2 ^ n ^ k ≤ 2 ^ e₀ n := by
-    have hn : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
-    have h2n : 2 ^ n ≤ 2 ^ (n ^ k + n) := Nat.pow_le_pow_right two_pos (by omega)
-    have h2k : 2 ^ n ^ k ≤ 2 ^ (n ^ k + n) := Nat.pow_le_pow_right two_pos (by omega)
     dsimp only [e₀]
-    rw [pow_add, show (2 : ℕ) ^ 2 = 4 by rfl]
-    omega
+    nat_bound [Nat.lt_two_pow_self (n := n)]
   have hq_le : q₀.eval (2 * n + 1 + 2 ^ n ^ k) ≤ 2 ^ (cq + dq * (e₀ n + 1)) :=
     (hcq _).trans (poly_mul_pow_le_two_pow cq dq harg)
   have hp_le : p₀.eval (2 * n + 1 + 2 ^ n ^ k) ≤ 2 ^ (cp + dp * (e₀ n + 1)) :=
@@ -478,30 +474,18 @@ private theorem exists_poly_exp_bound_expPad (k C D cW dW : ℕ) (q₀ p₀ : Po
   set M := 2 * (2 * n + 1 + 2 ^ n ^ k) + 1 +
     (2 * q₀.eval (2 * n + 1 + 2 ^ n ^ k) + 1 + p₀.eval (2 * n + 1 + 2 ^ n ^ k))
   have hM_le : M ≤ 2 ^ e₁ n := by
-    set S := e₀ n + (cq + dq * (e₀ n + 1)) + (cp + dp * (e₀ n + 1))
-    have ha : 2 ^ e₀ n ≤ 2 ^ S := Nat.pow_le_pow_right two_pos (by omega)
-    have hb : 2 ^ (cq + dq * (e₀ n + 1)) ≤ 2 ^ S := Nat.pow_le_pow_right two_pos (by omega)
-    have hc : 2 ^ (cp + dp * (e₀ n + 1)) ≤ 2 ^ S := Nat.pow_le_pow_right two_pos (by omega)
-    have h1 : 1 ≤ 2 ^ S := Nat.one_le_two_pow
-    change M ≤ 2 ^ (S + 3)
-    rw [pow_add, show (2 : ℕ) ^ 3 = 8 by rfl]
-    omega
+    dsimp only [M, e₁]
+    nat_bound
   set E := n + (D * n ^ k + C + D * (n + 1)) + e₁ n + (cW + dW * (e₁ n + 1))
   have ht1 : n ≤ 2 ^ E :=
     Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos (by omega))
   have ht2 : C * 2 ^ (D * n ^ k) * (n + 1) ^ D ≤ 2 ^ E := by
-    calc C * 2 ^ (D * n ^ k) * (n + 1) ^ D
-        = 2 ^ (D * n ^ k) * (C * (n + 1) ^ D) := by ring
-      _ ≤ 2 ^ (D * n ^ k) * 2 ^ (C + D * (n + 1)) :=
-          Nat.mul_le_mul_left _ (poly_mul_pow_le_two_pow C D Nat.lt_two_pow_self.le)
-      _ = 2 ^ (D * n ^ k + (C + D * (n + 1))) := (pow_add ..).symm
-      _ ≤ 2 ^ E := Nat.pow_le_pow_right two_pos (by omega)
+    nat_bound [poly_mul_pow_le_two_pow C D (Nat.lt_two_pow_self (n := n)).le]
   have ht3 : M ≤ 2 ^ E := hM_le.trans (Nat.pow_le_pow_right two_pos (by omega))
   have ht4 : cW * (M + 1) ^ dW ≤ 2 ^ E :=
     (poly_mul_pow_le_two_pow cW dW hM_le).trans (Nat.pow_le_pow_right two_pos (by omega))
   change n + C * 2 ^ (D * n ^ k) * (n + 1) ^ D + M + cW * (M + 1) ^ dW ≤ 2 ^ (E + 2)
-  rw [pow_add, show (2 : ℕ) ^ 2 = 4 by rfl]
-  omega
+  nat_bound
 
 /-- **Exponential unpadding for `MA`**: if `expPadWord k '' A ∈ MA encBits`, then
 `A ∈ MAEXP encBits` [BuhrmanFortnowThierauf1998]. -/

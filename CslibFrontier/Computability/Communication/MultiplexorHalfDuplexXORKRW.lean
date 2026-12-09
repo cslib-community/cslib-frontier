@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Data.Fintype.BigOperators
@@ -2132,18 +2133,9 @@ theorem xorKrwInputBound_le {n : ℕ} (hn : 4096 ≤ n) :
   have hsq : m ^ 2 ≤ 2 ^ m := Nat.sq_le_two_pow hm4
   have htbl : k * (2 ^ m * m) ≤ 2 ^ (2 * m) := by
     have hkm2 : k * m ≤ 2 ^ m := (Nat.mul_le_mul_right m hkm).trans (by nlinarith)
-    calc k * (2 ^ m * m) = (k * m) * 2 ^ m := by ring
-      _ ≤ 2 ^ m * 2 ^ m := Nat.mul_le_mul_right _ hkm2
-      _ = 2 ^ (2 * m) := by rw [← pow_add, two_mul]
-  have hleaf : 2 ^ k * m ≤ 2 ^ (2 * m) := by
-    have h1 : 2 ^ k ≤ 2 ^ m := Nat.pow_le_pow_right two_pos hkm
-    have h2 : m ≤ 2 ^ m := Nat.le_of_lt Nat.lt_two_pow_self
-    calc 2 ^ k * m ≤ 2 ^ m * 2 ^ m := Nat.mul_le_mul h1 h2
-      _ = 2 ^ (2 * m) := by rw [← pow_add, two_mul]
-  have hsum : 2 ^ (2 * m) + 2 ^ (2 * m) ≤ 2 ^ (3 * m) := by
-    have hexp : 2 * m + 1 ≤ 3 * m := by omega
-    calc 2 ^ (2 * m) + 2 ^ (2 * m) = 2 ^ (2 * m + 1) := by rw [pow_succ]; ring
-      _ ≤ 2 ^ (3 * m) := Nat.pow_le_pow_right two_pos hexp
+    nat_bound
+  have hleaf : 2 ^ k * m ≤ 2 ^ (2 * m) := by nat_bound [Nat.lt_two_pow_self (n := m)]
+  have hsum : 2 ^ (2 * m) + 2 ^ (2 * m) ≤ 2 ^ (3 * m) := by nat_bound
   have h3m : 2 ^ (3 * m) ≤ n := by
     have hle : 3 * m ≤ Nat.log 2 n := by change 3 * (Nat.log 2 n / 3) ≤ Nat.log 2 n; omega
     exact (Nat.pow_le_pow_right two_pos hle).trans (Nat.pow_log_le_self 2 (by omega))

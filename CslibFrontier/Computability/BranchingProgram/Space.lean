@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Languages.Slice
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -448,48 +449,31 @@ theorem size_toBranchingProgram_le_pow_max [Fintype State] (tm : MultiTapeTM k B
   set T := (n + 2) * storageBound Bool State k s
   have hT1 : T + 1 ≤ 2 * ((n + 2) * (B * 2 ^ (D * s))) := by
     have hT : T ≤ (n + 2) * (B * 2 ^ (D * s)) := Nat.mul_le_mul_left (n + 2) hsb1
-    have hpos : 1 ≤ (n + 2) * (B * 2 ^ (D * s)) :=
-      Nat.mul_pos (by omega) (Nat.mul_pos hB1 hpowD)
+    have : 1 ≤ (n + 2) * (B * 2 ^ (D * s)) := Nat.mul_pos (by omega) (Nat.mul_pos hB1 hpowD)
     omega
   have hsize1 : (tm.toBranchingProgram n s T).size ≤
       6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s) := by
     rw [toBranchingProgram, BranchingProgram.Graph.size_toBranchingProgram,
       SpaceConfigNode.card_eq]
-    calc (T + 1) * (n + 2) * Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3
-        ≤ (2 * ((n + 2) * (B * 2 ^ (D * s)))) * (n + 2) * (B * 2 ^ (D * s)) * 3 := by
-          gcongr
-      _ = 6 * B ^ 2 * (n + 2) ^ 2 * (2 ^ (D * s) * 2 ^ (D * s)) := by ring
-      _ = 6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s) := by
-          rw [← Nat.pow_add]
-          ring_nf
+    exact (Nat.mul_le_mul_right 3 (Nat.mul_le_mul (Nat.mul_le_mul_right _ hT1) hsbk)).trans
+      (by nat_bound)
   set M := max S 1
   have hSM : S ≤ M := le_max_left S 1
   have h1M : 1 ≤ M := le_max_right S 1
   have hn2 : n + 2 ≤ 3 * 2 ^ M :=
     (add_two_le_three_mul_two_pow_log n).trans
       (Nat.mul_le_mul_left 3 (Nat.pow_le_pow_right (by norm_num) (hlog.trans hSM)))
-  have hn2_sq : (n + 2) ^ 2 ≤ 9 * 2 ^ (2 * M) := by
-    calc (n + 2) ^ 2 ≤ (3 * 2 ^ M) ^ 2 := Nat.pow_le_pow_left hn2 2
-      _ = 9 * (2 ^ M) ^ 2 := by ring
-      _ = 9 * 2 ^ (2 * M) := by rw [← Nat.pow_mul, Nat.mul_comm M 2]
+  have hn2_sq : (n + 2) ^ 2 ≤ 9 * 2 ^ (2 * M) := by nat_bound
   have hsM : 2 * D * s ≤ 2 * D * c₂ + (2 * D * c₁) * M := by
     have : s ≤ c₁ * M + c₂ := hs.trans (by gcongr)
     nlinarith
-  have hpow_s : 2 ^ (2 * D * s) ≤ 2 ^ (2 * D * c₂) * 2 ^ ((2 * D * c₁) * M) := by
-    rw [← Nat.pow_add]
-    exact Nat.pow_le_pow_right (by norm_num) hsM
+  have hpow_s : 2 ^ (2 * D * s) ≤ 2 ^ (2 * D * c₂) * 2 ^ ((2 * D * c₁) * M) := by nat_bound
   set C₀ := 54 * B ^ 2 * 2 ^ (2 * D * c₂)
   set C₁ := 2 ^ (2 + 2 * D * c₁)
   have hsize2 : 6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s) ≤ C₀ * C₁ ^ M := by
-    calc 6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s)
-        ≤ 6 * B ^ 2 * (9 * 2 ^ (2 * M)) * (2 ^ (2 * D * c₂) * 2 ^ ((2 * D * c₁) * M)) := by
-          gcongr
-      _ = C₀ * (2 ^ (2 * M) * 2 ^ ((2 * D * c₁) * M)) := by
-          dsimp only [C₀]
-          ring
-      _ = C₀ * C₁ ^ M := by
-          dsimp only [C₁]
-          rw [← Nat.pow_add, ← Nat.add_mul, Nat.pow_mul]
+    have hexp : 2 * M + 2 * D * c₁ * M = (2 + 2 * D * c₁) * M := by ring
+    dsimp only [C₀, C₁]
+    nat_bound
   calc (tm.toBranchingProgram n s T).size
       ≤ C₀ * C₁ ^ M := hsize1.trans hsize2
     _ ≤ C₀ ^ M * C₁ ^ M := Nat.mul_le_mul_right (C₁ ^ M) (Nat.le_self_pow (by omega) C₀)

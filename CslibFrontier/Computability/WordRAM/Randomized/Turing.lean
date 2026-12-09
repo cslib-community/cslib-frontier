@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -193,16 +194,10 @@ private theorem poly_prep_and_sim_bound (p : Program B r) {words : List ℕ} {w 
     have h1 := length_encList_le_of_inputFits hfits
     have h2 : words.length * (2 * w + 1) ≤ 2 * (words.length * (w + 1)) := by nlinarith
     have h3 : words.length * (w + 1) ≤ X := by
-      have : words.length ≤ words.length + steps + 1 := by omega
-      calc words.length * (w + 1) ≤ (words.length + steps + 1) * (w + 1) :=
-            Nat.mul_le_mul_right _ this
-        _ ≤ X := by dsimp only [X]; omega
+      dsimp only [X]
+      nat_bound
     dsimp only [X] at *; omega
-  have hcube : (encList encNat words).length ^ 3 ≤ 8 * X ^ D := by
-    have h1 : (encList encNat words).length ^ 3 ≤ (2 * X) ^ 3 := Nat.pow_le_pow_left henc 3
-    have h2 : X ^ 3 ≤ X ^ D := Nat.pow_le_pow_right hXpos hD
-    have : (2 * X) ^ 3 = 8 * X ^ 3 := by ring
-    omega
+  have hcube : (encList encNat words).length ^ 3 ≤ 8 * X ^ D := by nat_bound
   have hL : L ≤ (4 * (encNat (labelBound p.toGeneric)).length + 8 * r + 45) * X :=
     loopBound_le_mul p w steps prec
   have hinit : (FiniteState.encoding (r := r) B.encoding (initState B r words)).length ≤ L := by
@@ -274,23 +269,12 @@ private theorem randSim_time_arith
     have h1 : lwords ^ 3 + linit + 1 ≤ K₀ * S := hB1.trans_eq (mul_assoc _ _ _)
     nlinarith [hSYD]
   have htsimA : 2 * (Cs * (steps + 1) * (L + w + prec + 1) ^ D) ≤ 2 * Cs * K₁ * (A + S) := by
-    calc 2 * (Cs * (steps + 1) * (L + w + prec + 1) ^ D)
-        ≤ 2 * (Cs * (steps + 1) * (K₁ * Y ^ D)) :=
-          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ hB2)
-      _ = 2 * Cs * K₁ * S := by ring
-      _ ≤ 2 * Cs * K₁ * (A + S) := Nat.mul_le_mul_left _ (Nat.le_add_left S A)
+    nat_bound
   have htp : 4 * (Cp * (A + lwords ^ 3 + linit + 1 + 1)) ≤ 4 * Cp * (K₀ + 2) * (A + S) := by
     have hA : A + lwords ^ 3 + linit + 1 + 1 = A + (lwords ^ 3 + linit + 2) := by omega
-    have h1 : A + (lwords ^ 3 + linit + 2) ≤ (K₀ + 2) * (A + S) := by nlinarith [hprep]
     rw [hA]
-    calc 4 * (Cp * (A + (lwords ^ 3 + linit + 2)))
-        ≤ 4 * (Cp * ((K₀ + 2) * (A + S))) := Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left Cp h1)
-      _ = 4 * Cp * (K₀ + 2) * (A + S) := by ring
-  have hrest : ce * (L + 1) + 12 ≤ (ce * (K₀ + 1) + 12) * (A + S) := by
-    have h1 : ce * (L + 1) ≤ ce * (K₀ + 1) * S := by nlinarith [hL, hSYD]
-    have h2 : 12 ≤ 12 * S := by omega
-    have h3 : ce * (L + 1) + 12 ≤ (ce * (K₀ + 1) + 12) * S := by nlinarith
-    exact h3.trans (Nat.mul_le_mul_left _ (Nat.le_add_left S A))
+    nat_bound
+  have hrest : ce * (L + 1) + 12 ≤ (ce * (K₀ + 1) + 12) * (A + S) := by nat_bound
   have hsum := add_le_add (add_le_add htp htsimA) hrest
   have hlhs : 4 * (Cp * (A + lwords ^ 3 + linit + 1 + 1)) +
       2 * (Cs * (steps + 1) * (L + w + prec + 1) ^ D) + (ce * (L + 1) + 12) =

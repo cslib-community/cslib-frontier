@@ -23,6 +23,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Order.Interval.Finset.Nat
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -1461,16 +1462,7 @@ private theorem four_pow_mul_card_hasBFSWitness_le
       _ = 2 ^ M * 2 ^ (M - 1) := by rw [h2M_eq]; ring
   refine Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos (n := w)
     (Nat.mul_pos (Nat.two_pow_pos M) (Nat.two_pow_pos (M - 1))))
-  calc (4 ^ w * S_wit.card) * (2 ^ M * 2 ^ (M - 1)) ^ w
-      = 4 ^ w * (S_wit.card * (2 ^ M * 2 ^ (M - 1)) ^ w) := by ring
-    _ ≤ 4 ^ w * (4 ^ w * (n_max ^ w * ((2 ^ (M - 1) + w ^ 4) ^ w * Fintype.card (Θ₁ × Θ₂)))) :=
-        Nat.mul_le_mul_left _ hsum_bi
-    _ = (16 * n_max * (2 ^ (M - 1) + w ^ 4)) ^ w * Fintype.card (Θ₁ × Θ₂) := by
-        have h16 : (16 : ℕ) ^ w = 4 ^ w * 4 ^ w := mul_pow 4 4 w
-        simp only [mul_pow, h16]; ring
-    _ ≤ (2 ^ M * 2 ^ (M - 1)) ^ w * Fintype.card (Θ₁ × Θ₂) :=
-        Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hstep_base w)
-    _ = Fintype.card (Θ₁ × Θ₂) * (2 ^ M * 2 ^ (M - 1)) ^ w := Nat.mul_comm _ _
+  nat_bound [Nat.pow_le_pow_left hstep_base w]
 
 private theorem mul_two_pow_succ_le_four_pow : ∀ w : ℕ, w * 2 ^ (w + 1) ≤ 4 ^ w
   | 0 => by simp
@@ -1825,13 +1817,14 @@ theorem sum_probeCount_oddStride_doubleTab_le
       (Nat.mul_le_mul hmax_le_2b (Nat.pow_le_pow_left (by omega : 2 ≤ b) 2))
   have hclog_le_M : Nat.clog 2 (max n_max 4) ≤ M :=
     (Nat.clog_le_iff_le_pow (by decide)).mpr (by omega)
-  have hw4 : 2 * (2 * maxProbeCutoff n_max) ^ 4 ≤ 2 ^ M :=
-    calc 2 * (2 * maxProbeCutoff n_max) ^ 4
-        ≤ b * (b ^ 2) ^ 4 := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) 4)
-      _ = b ^ 9 := by ring
-      _ ≤ b ^ (24 * c + 8) := Nat.pow_le_pow_right (by omega) (by omega)
-      _ ≤ 2 ^ b := Nat.pow_le_two_pow (by omega) (hb_min_def ▸ hb_ge)
-      _ ≤ 2 ^ M := Nat.pow_le_pow_right (by decide) (by omega)
+  have hbp : b ^ (24 * c + 8) ≤ 2 ^ b := Nat.pow_le_two_pow (by omega) (hb_min_def ▸ hb_ge)
+  have hw4 : 2 * (2 * maxProbeCutoff n_max) ^ 4 ≤ 2 ^ M := by
+    have : 2 * maxProbeCutoff n_max ≤ b ^ 2 := by omega
+    have hbM : b ≤ M := by dsimp only [b]; omega
+    have hc9 : 9 ≤ 24 * c + 8 := by dsimp only [c]; omega
+    have : b ^ 9 ≤ 2 ^ M :=
+      (Nat.pow_le_pow_right (by omega) hc9).trans (hbp.trans (Nat.pow_le_pow_right (by decide) hbM))
+    nat_bound
   exact sum_probeCount_oddStride_doubleTab_of_codeBound_le (by omega) hU_cb hM hm hw4
     (mul_doubleTabCodeBound_le hb_ge h2cut_sq h2n_le) hrep hdom u
 

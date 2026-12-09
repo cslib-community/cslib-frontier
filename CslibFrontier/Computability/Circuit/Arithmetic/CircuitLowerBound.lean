@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.GeneralLowerBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
@@ -244,19 +245,12 @@ theorem eventually_pow_lt_size_of_imm (K : Type*) [Field K] (Δ c : ℕ) :
     exact (Nat.mul_le_mul_right _ ((Nat.log_le_self 2 _).trans (Nat.log_le_self 2 n))).trans_eq
       (by ring)
   have hbase : C.size + N + 1 ≤ n ^ (c + 5) := by
-    have h1 : 1 ≤ n ^ c := Nat.one_le_pow _ _ (by omega)
-    have h3 : n ^ 3 ≤ n ^ (c + 3) := Nat.pow_le_pow_right (by omega) (by omega)
+    have hsum : C.size + N + 1 ≤ 3 * n ^ (c + 3) := by nat_bound
     have h4 : 4 ≤ n ^ 2 := (by norm_num : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_left hn2 2)
-    have hc3 : n ^ c ≤ n ^ (c + 3) := Nat.pow_le_pow_right (by omega) (by omega)
-    calc C.size + N + 1 ≤ 3 * n ^ (c + 3) := by omega
-      _ ≤ n ^ 2 * n ^ (c + 3) := Nat.mul_le_mul_right _ (by omega)
-      _ = n ^ (c + 5) := by ring
+    nat_bound
   have hnode := nodeCount_toSPFormula_le hC
   have hmono : (C.size + N + 1) ^ (2 * C.productDepth + 1) ≤
-      (n ^ (c + 5)) ^ (2 * Δ + 1) := by
-    have := Nat.one_le_pow (c + 5) n (by omega)
-    gcongr
-  rw [← pow_mul] at hmono
+      n ^ ((c + 5) * (2 * Δ + 1)) := by nat_bound
   omega
 
 /-- **Simple circuits computing IMM exist at every size**: the circuit of the sum over paths
