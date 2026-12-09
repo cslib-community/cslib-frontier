@@ -1,0 +1,472 @@
+/-
+Copyright (c) 2026 Contributors to cslib-frontier. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Contributors to cslib-frontier
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
+-- `import all` only to unfold `ViewProtocol.PublicCoin.{errorProb, Solves}` (not `@[expose]`).
+import all CslibFrontier.Computability.Communication.ViewProtocol
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Probability.Product
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+
+/-!
+# Exact weakly unbounded-error NOF complexity of the generalized inner product
+
+For a `k`-party Boolean function `f : (∀ i, X i) → Bool`, `NOF.PublicCoin.ppComplexityFun f` is
+`inf { c + log₂ (1 / (2 γ)) }` over public-coin NOF protocols of depth at most `c` computing `f`
+with worst-case error at most `1 / 2 - γ` (`0 < γ`). Pairing `NOF.discrepancy_gip_le_cos_pow` with
+`NOF.PublicCoin.Solves.two_mul_le_two_pow_mul_discrepancy` [BabaiNisanSzegedy1992; Jukna2012] gives
+`m * log₂ (1 / cos (π / 2 ^ k)) ≤ PP_k^{NOF}(GIP_{k,m})` for all `k ≥ 2` and `m : ℕ`. Conversely,
+expanding `Re (∏ i, exp (i * Φ_i))` over even-sized subsets yields a depth-`k` simultaneous
+public-coin protocol with advantage `2 ^ (-(k - 1)) * cos (π / 2 ^ k) ^ m`, pinning
+`PP_k^{NOF}(GIP_{k,m})` within `2 k - 1` bits of `m * log₂ (1 / cos (π / 2 ^ k))`.
+
+## Main definitions
+
+* `Cslib.Communication.NOF.PublicCoin.ppComplexityFun`: weakly unbounded-error NOF complexity.
+
+## Main results
+
+* `Cslib.Communication.NOF.PublicCoin.Solves.two_mul_le_two_pow_mul_cos_pow_gip`,
+  `Cslib.Communication.NOF.PublicCoin.two_mul_le_two_pow_mul_cos_pow_of_ecomplexityFun_gip_le`,
+  `Cslib.Communication.NOF.Protocol.mul_logb_sec_le_of_ecomplexityFun_gip_le`: sharp
+  `cos (π / 2 ^ k) ^ m` public-coin and deterministic lower bounds for `NOF.gip`.
+* `Cslib.Communication.NOF.PublicCoin.exists_simultaneous_gip_protocol`,
+  `Cslib.Communication.NOF.PublicCoin.mul_logb_sec_le_ppComplexityFun_gip`,
+  `Cslib.Communication.NOF.PublicCoin.ppComplexityFun_gip_le`,
+  `Cslib.Communication.NOF.PublicCoin.ppComplexityFun_gip_sandwich`: constructive simultaneous
+  protocol and two-sided `PP_k^{NOF}(GIP_{k,m})` sandwich.
+
+## References
+
+* [L. Babai, N. Nisan and M. Szegedy, *Multiparty protocols, pseudorandom generators for logspace,
+  and time-space trade-offs*][BabaiNisanSzegedy1992]
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
+-/
+
+public section
+
+namespace Cslib.Communication.NOF
+
+open Finset Function BitString Probability Complex
+open scoped BigOperators ENNReal
+
+/-! ### Weakly unbounded-error public-coin NOF complexity -/
+
+/-- Weakly unbounded-error `k`-party public-coin NOF complexity of a Boolean function `f`:
+`PP_k^{NOF}(f) = inf { c + log₂ (1 / (2 γ)) }` over public-coin NOF protocols of depth at most `c`
+solving `f` on all inputs with error at most `1 / 2 - γ` (`0 < γ`). -/
+@[expose] noncomputable def PublicCoin.ppComplexityFun
+    {ι : Type*} {X : ι → Type*} (f : (∀ i, X i) → Bool) : ℝ :=
+  sInf {r : ℝ | ∃ (c : ℕ) (γ : ℝ) (μ : PublicCoin X Bool),
+    0 < γ ∧ μ.depth ≤ c ∧ μ.Solves (1 / 2 - γ) (fun x b => f x = b) Set.univ ∧
+    r = (c : ℝ) + Real.logb 2 (1 / (2 * γ))}
+
+/-! ### Sharp `cos (π / 2 ^ k) ^ m` lower bounds for `NOF.gip` -/
+
+/-- **Sharp complex-discrepancy advantage bound for `NOF.gip`**: any public-coin NOF protocol of
+depth at most `c` solving `gip` on `k ≥ 2` players with error at most `1 / 2 - γ` satisfies
+`2 * γ ≤ 2 ^ c * cos (π / 2 ^ k) ^ m`. -/
+theorem PublicCoin.Solves.two_mul_le_two_pow_mul_cos_pow_gip {k m c : ℕ} (hk : 2 ≤ k)
+    {μ : PublicCoin (fun _ : Fin k => BitString m) Bool} {γ : ℝ}
+    (hμ : μ.Solves (1 / 2 - γ) (fun x b => gip x = b) Set.univ) (hc : μ.depth ≤ c) :
+    2 * γ ≤ 2 ^ c * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m :=
+  (hμ.two_mul_le_two_pow_mul_discrepancy hc (PMF.uniformOfFintype _)).trans
+    (mul_le_mul_of_nonneg_left (discrepancy_gip_le_cos_pow hk m) (by positivity))
+
+/-- Same sharp bound stated in terms of `PublicCoin.ecomplexityFun`. -/
+theorem PublicCoin.two_mul_le_two_pow_mul_cos_pow_of_ecomplexityFun_gip_le {k m c : ℕ}
+    (hk : 2 ≤ k) {γ : ℝ}
+    (h : PublicCoin.ecomplexityFun (1 / 2 - γ) (gip : (Fin k → BitString m) → Bool) ≤ c) :
+    2 * γ ≤ 2 ^ c * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
+  obtain ⟨μ, hμ, hc⟩ := ViewProtocol.PublicCoin.ecomplexity_le_iff.mp h
+  exact PublicCoin.Solves.two_mul_le_two_pow_mul_cos_pow_gip hk hμ hc
+
+/-- Logarithmic `PP_k^{NOF}` lower bound for any individual public-coin protocol solving `NOF.gip`:
+`m * log₂ (1 / cos (π / 2 ^ k)) ≤ c + log₂ (1 / (2 γ))`. -/
+theorem PublicCoin.mul_logb_sec_le_add_of_solves_gip {k m c : ℕ} (hk : 2 ≤ k)
+    {μ : PublicCoin (fun _ : Fin k => BitString m) Bool} {γ : ℝ} (hγ : 0 < γ)
+    (hμ : μ.Solves (1 / 2 - γ) (fun x b => gip x = b) Set.univ) (hc : μ.depth ≤ c) :
+    (m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ≤
+      (c : ℝ) + Real.logb 2 (1 / (2 * γ)) := by
+  have hcos : 0 < Real.cos (Real.pi / (2 : ℝ) ^ k) := cos_pi_div_two_pow_pos hk
+  have hratio : (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ^ m ≤ (2 : ℝ) ^ c * (1 / (2 * γ)) := by
+    rw [one_div_pow, div_le_iff₀ (pow_pos hcos m)]
+    have h1 := mul_le_mul_of_nonneg_right (hμ.two_mul_le_two_pow_mul_cos_pow_gip hk hc)
+      (by positivity : (0 : ℝ) ≤ 1 / (2 * γ))
+    calc (1 : ℝ) = (2 * γ) * (1 / (2 * γ)) := (mul_one_div_cancel (by positivity)).symm
+      _ ≤ (2 ^ c * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m) * (1 / (2 * γ)) := h1
+      _ = 2 ^ c * (1 / (2 * γ)) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by ring
+  have hlog := Real.logb_le_logb_of_le one_lt_two (by positivity) hratio
+  rwa [Real.logb_pow, Real.logb_mul (by positivity) (by positivity),
+    Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at hlog
+
+/-- Deterministic communication lower bound for `NOF.gip` from complex discrepancy:
+`m * log₂ (1 / cos (π / 2 ^ k)) ≤ c`. -/
+theorem Protocol.mul_logb_sec_le_of_ecomplexityFun_gip_le {k m c : ℕ} (hk : 2 ≤ k)
+    (h : Protocol.ecomplexityFun (gip : (Fin k → BitString m) → Bool) ≤ c) :
+    (m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ≤ c := by
+  have hpub : PublicCoin.ecomplexityFun (1 / 2 - 1 / 2)
+      (gip : (Fin k → BitString m) → Bool) ≤ c := by
+    rw [sub_self]; exact (ViewProtocol.PublicCoin.ecomplexity_le_protocol le_rfl).trans h
+  obtain ⟨μ, hμ, hc⟩ := ViewProtocol.PublicCoin.ecomplexity_le_iff.mp hpub
+  have hle := PublicCoin.mul_logb_sec_le_add_of_solves_gip hk (by norm_num : (0 : ℝ) < 1 / 2) hμ hc
+  have hlog1 : Real.logb 2 (1 / (2 * (1 / 2 : ℝ))) = 0 := by norm_num
+  linarith
+
+/-! ### Constructive simultaneous public-coin protocol achieving the matching upper bound -/
+
+section SimultaneousUpperBound
+
+private noncomputable def boolPMF (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF Bool :=
+  PMF.ofFintype (fun b => cond b (ENNReal.ofReal p) (ENNReal.ofReal (1 - p))) (by
+    rw [Fintype.sum_bool, Bool.cond_true, Bool.cond_false,
+      ← ENNReal.ofReal_add hp0 (by linarith)]; simp)
+
+private theorem sum_boolPMF_signVal (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
+    ∑ b : Bool, (boolPMF p hp0 hp1 b).toReal * signVal b = 1 - 2 * p := by
+  rw [Fintype.sum_bool]
+  simp only [boolPMF, PMF.ofFintype_apply, Bool.cond_true, Bool.cond_false,
+    ENNReal.toReal_ofReal hp0, ENNReal.toReal_ofReal (by linarith : 0 ≤ 1 - p),
+    signVal_true, signVal_false]; ring
+
+private abbrev EvenSubset (k : ℕ) : Type := {S : Finset (Fin k) // Even S.card}
+
+private theorem card_evenSubset {k : ℕ} (hk : 1 ≤ k) :
+    Fintype.card (EvenSubset k) = 2 ^ (k - 1) := by
+  cases k with
+  | zero => omega
+  | succ k' =>
+    let e : EvenSubset (k' + 1) ≃ (Fin k' → Bool) :=
+      { toFun := fun S i => decide (i.castSucc ∈ S.val)
+        invFun := fun b =>
+          let T : Finset (Fin (k' + 1)) :=
+            (Finset.univ.filter fun i : Fin k' => b i = true).map Fin.castSuccEmb
+          if hT : Even T.card then ⟨T, hT⟩
+          else ⟨insert (Fin.last k') T, by
+            have hnot : Fin.last k' ∉ T := by
+              simp only [T, mem_map, Fin.castSuccEmb_apply, not_exists, not_and]
+              exact fun i _ => Fin.ne_of_lt i.isLt
+            rw [card_insert_of_notMem hnot]; exact (Nat.not_even_iff_odd.mp hT).add_one⟩
+        left_inv := fun ⟨S, hS⟩ => by
+          dsimp only; apply Subtype.ext
+          set T : Finset (Fin (k' + 1)) :=
+            (Finset.univ.filter fun i : Fin k' => decide (i.castSucc ∈ S) = true).map
+              Fin.castSuccEmb
+          have hT_eq : T = S.erase (Fin.last k') := by
+            ext x
+            simp only [T, mem_map, mem_filter, mem_univ, true_and, decide_eq_true_eq,
+              Fin.castSuccEmb_apply, mem_erase]
+            refine ⟨fun ⟨i, hi, hix⟩ => hix ▸ ⟨Fin.ne_of_lt i.isLt, hi⟩, fun ⟨hxne, hxS⟩ => ?_⟩
+            exact ⟨⟨x.val, lt_of_le_of_ne (Nat.lt_succ_iff.mp x.isLt) fun h => hxne (Fin.ext h)⟩,
+              by simpa using hxS, Fin.ext rfl⟩
+          split_ifs with hT
+          · change Even #T at hT
+            by_cases hlast : Fin.last k' ∈ S
+            · exfalso; rw [hT_eq, card_erase_of_mem hlast] at hT
+              have hpos : 1 ≤ S.card := Finset.card_pos.mpr ⟨_, hlast⟩
+              rcases hS with ⟨r, hr⟩; rcases hT with ⟨q, hq⟩; omega
+            · exact hT_eq.trans (erase_eq_of_notMem hlast)
+          · change ¬ Even #T at hT
+            by_cases hlast : Fin.last k' ∈ S
+            · exact (congrArg (insert (Fin.last k')) hT_eq).trans (insert_erase hlast)
+            · exfalso; exact hT ((hT_eq.trans (erase_eq_of_notMem hlast)).symm ▸ hS)
+        right_inv := fun b => funext fun i => by
+          dsimp only; split_ifs
+          · simp
+          · simp [mem_insert, Fin.castSucc_ne_last i] }
+    rw [Fintype.card_congr e, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]; simp
+
+private theorem re_exp_sum_eq_sum_evenSubset (k : ℕ) (Φ : Fin k → ℝ) :
+    (Complex.exp (Complex.I * ∑ i : Fin k, (Φ i : ℂ))).re =
+      ∑ S : EvenSubset k, (-1 : ℝ) ^ (S.val.card / 2) *
+        ∏ i : Fin k, if i ∈ S.val then Real.sin (Φ i) else Real.cos (Φ i) := by
+  have hprod : Complex.exp (Complex.I * ∑ i : Fin k, (Φ i : ℂ)) =
+      ∏ i : Fin k, (Complex.I * (Real.sin (Φ i) : ℂ) + (Real.cos (Φ i) : ℂ)) := by
+    rw [Finset.mul_sum, Complex.exp_sum]
+    exact prod_congr rfl fun i _ => by
+      rw [mul_comm, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin]; ring
+  rw [hprod, Fintype.prod_add, Complex.re_sum]
+  have hterm : ∀ S : Finset (Fin k),
+      ((∏ i ∈ S, (Complex.I * (Real.sin (Φ i) : ℂ))) * ∏ i ∈ Sᶜ, (Real.cos (Φ i) : ℂ)).re =
+        if Even S.card then
+          (-1 : ℝ) ^ (S.card / 2) *
+            ∏ i : Fin k, if i ∈ S then Real.sin (Φ i) else Real.cos (Φ i)
+        else 0 := fun S => by
+    have hsplit : (∏ i ∈ S, (Complex.I * (Real.sin (Φ i) : ℂ))) *
+        ∏ i ∈ Sᶜ, (Real.cos (Φ i) : ℂ) = Complex.I ^ S.card *
+          ((∏ i : Fin k, if i ∈ S then Real.sin (Φ i) else Real.cos (Φ i) : ℝ) : ℂ) := by
+      rw [Finset.prod_mul_distrib, prod_const, mul_assoc, ← Complex.ofReal_prod,
+        ← Complex.ofReal_prod, ← Complex.ofReal_mul]
+      congr 2
+      rw [← Finset.prod_mul_prod_compl S
+        (fun i => if i ∈ S then Real.sin (Φ i) else Real.cos (Φ i))]
+      exact congrArg₂ (· * ·) (prod_congr rfl fun i hi => by rw [ite_eq_left hi])
+        (prod_congr rfl fun i hi => by rw [ite_eq_right (Finset.mem_compl.mp hi)])
+    rw [hsplit, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero]
+    by_cases he : Even S.card
+    · rw [ite_eq_left he]; rcases he with ⟨r, hr⟩
+      rw [show S.card / 2 = r by omega,
+        show Complex.I ^ S.card = (((-1 : ℝ) ^ r : ℝ) : ℂ) by
+          rw [hr, ← two_mul, pow_mul, Complex.I_sq]; simp, Complex.ofReal_re]
+    · rw [ite_eq_right he]; rcases Nat.not_even_iff_odd.mp he with ⟨r, hr⟩
+      rw [show (Complex.I ^ S.card).re = 0 by
+        rw [show Complex.I ^ S.card = (((-1 : ℝ) ^ r : ℝ) : ℂ) * Complex.I by
+          rw [hr, pow_succ, pow_mul, Complex.I_sq]; simp, Complex.mul_re, Complex.ofReal_re,
+          Complex.ofReal_im, Complex.I_re, Complex.I_im]; ring, zero_mul]
+  simp_rw [hterm]
+  rw [← Finset.sum_filter]; symm
+  exact Finset.sum_nbij (fun S : EvenSubset k => S.val)
+    (fun S _ => mem_filter.mpr ⟨mem_univ _, S.property⟩) (fun _ _ _ _ h => Subtype.ext h)
+    (fun S hS => ⟨⟨S, (mem_filter.mp hS).2⟩, mem_univ _, rfl⟩) fun _ _ => rfl
+
+/-- **Constructive simultaneous public-coin NOF protocol for `NOF.gip`**:
+for every `k ≥ 2` and `m : ℕ`, there exists a public-coin NOF protocol of depth at most `k`
+solving `gip` on all inputs with error at most `1 / 2 - (1 / 2 ^ k) * cos (π / 2 ^ k) ^ m`. -/
+theorem PublicCoin.exists_simultaneous_gip_protocol {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
+    ∃ μ : PublicCoin (fun _ : Fin k => BitString m) Bool,
+      μ.depth ≤ k ∧
+      μ.Solves (1 / 2 - (1 / (2 : ℝ) ^ k) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m)
+        (fun x b => gip x = b) Set.univ := by
+  let X := fun _ : Fin k => BitString m
+  let phase : BitString m → ∀ i : Fin k, View X i → ℝ := fun r i v =>
+    Real.pi * ∑ t : Fin m, signVal (r t) * telescopingShare k i (fun j => v j t)
+  let bias : BitString m → EvenSubset k → ∀ i : Fin k, View X i → ℝ := fun r S i v =>
+    if i ∈ S.val then Real.sin (phase r i v) else Real.cos (phase r i v)
+  have hbias_le : ∀ r S i v, |bias r S i v| ≤ 1 := fun r S i v => by
+    dsimp only [bias]; split_ifs
+    · exact Real.abs_sin_le_one _
+    · exact Real.abs_cos_le_one _
+  let playerPMF : BitString m → EvenSubset k → ∀ i : Fin k, PMF (View X i → Bool) :=
+    fun r S i => PMF.pi fun v => boolPMF ((1 - bias r S i v) / 2)
+      (by linarith [(abs_le.mp (hbias_le r S i v)).2])
+      (by linarith [(abs_le.mp (hbias_le r S i v)).1])
+  let bitsPMF : BitString m → EvenSubset k → PMF (∀ i : Fin k, View X i → Bool) :=
+    fun r S => PMF.pi fun i => playerPMF r S i
+  let simProto : EvenSubset k → (∀ i : Fin k, View X i → Bool) → Protocol X Bool :=
+    fun S b => ViewProtocol.sendEach k id b fun bits =>
+      ViewProtocol.output (decide (Odd (S.val.card / 2)) ^^ ∑ i : Fin k, bits i)
+  have hdepth : ∀ S b, (simProto S b).depth ≤ k := fun S b =>
+    (ViewProtocol.depth_sendEach_le (d := 0) fun _ => by simp).trans (by omega)
+  have hrun_sign : ∀ S b x,
+      signVal ((simProto S b).run x) =
+        (-1 : ℝ) ^ (S.val.card / 2) * ∏ i : Fin k, signVal (b i (view i x)) := fun S b x => by
+    simp only [simProto, ViewProtocol.run_sendEach, id_eq, ViewProtocol.run_output, signVal_xor,
+      signVal_sum]
+    congr 1
+    by_cases ho : Odd (S.val.card / 2)
+    · rw [decide_eq_true ho, signVal_true, ho.neg_one_pow]
+    · rw [decide_eq_false ho, signVal_false, (Nat.not_odd_iff_even.mp ho).neg_one_pow]
+  have : Nonempty (EvenSubset k) := ⟨⟨∅, by simp⟩⟩
+  let μ : PublicCoin X Bool :=
+    (PMF.uniformOfFintype (BitString m × EvenSubset k)).bind fun p =>
+      (bitsPMF p.1 p.2).map (simProto p.2)
+  refine ⟨μ, ?_, fun x _ => ?_⟩
+  · refine ViewProtocol.PublicCoin.depth_le_iff.mpr fun q hq => ?_
+    obtain ⟨p, _, hqp⟩ := (PMF.mem_support_bind_iff _ _ _).mp hq
+    obtain ⟨b, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hqp
+    exact_mod_cast hdepth p.2 b
+  · have herr_step : ∀ (r : BitString m) (S : EvenSubset k),
+        1 - 2 * (((bitsPMF r S).map (simProto S)).toOuterMeasure
+            {q : Protocol X Bool | ¬ gip x = q.run x}).toReal =
+          signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
+            ∏ i : Fin k, bias r S i (view i x) := fun r S => by
+      classical
+      rw [show (((bitsPMF r S).map (simProto S)).toOuterMeasure
+            {q : Protocol X Bool | ¬ gip x = q.run x}).toReal =
+          ∑ b, (bitsPMF r S b).toReal * if gip x = (simProto S b).run x then (0 : ℝ) else 1 by
+        rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_fintype,
+          ENNReal.toReal_sum fun b _ => ne_top_of_le_ne_top (PMF.apply_ne_top _ b)
+            (Set.indicator_le_self' (fun _ _ => zero_le) b)]
+        exact sum_congr rfl fun b _ => by
+          by_cases h : gip x = (simProto S b).run x <;> simp [Set.indicator, h]]
+      conv_lhs => arg 1; rw [← PMF.sum_toReal (bitsPMF r S)]
+      rw [Finset.mul_sum, ← Finset.sum_sub_distrib,
+        sum_congr rfl fun b _ => (show (bitsPMF r S b).toReal - 2 * ((bitsPMF r S b).toReal *
+            (if gip x = (simProto S b).run x then (0 : ℝ) else 1)) =
+            (bitsPMF r S b).toReal * (signVal (gip x) * signVal ((simProto S b).run x)) by
+          cases gip x <;> cases (simProto S b).run x <;> simp <;> ring).trans (by rw [hrun_sign]),
+        show (∑ b, (bitsPMF r S b).toReal *
+            (signVal (gip x) * ((-1 : ℝ) ^ (S.val.card / 2) * ∏ i, signVal (b i (view i x))))) =
+          signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
+            ∑ b, (bitsPMF r S b).toReal * ∏ i, signVal (b i (view i x)) by
+          rw [Finset.mul_sum]; exact sum_congr rfl fun _ _ => by ring]
+      congr 1
+      rw [show ∑ b, (bitsPMF r S b).toReal * ∏ i : Fin k, signVal (b i (view i x)) =
+          ∏ i : Fin k, ∑ f : View X i → Bool,
+            (playerPMF r S i f).toReal * signVal (f (view i x)) by
+        rw [Fintype.prod_sum]; refine sum_congr rfl fun b _ => ?_
+        rw [Finset.prod_mul_distrib]; congr 1
+        simp only [bitsPMF, PMF.pi_apply, ENNReal.toReal_prod]]
+      refine prod_congr rfl fun i _ => ?_
+      dsimp only [playerPMF]
+      rw [PMF.sum_pi_mul_eval (fun v => boolPMF ((1 - bias r S i v) / 2) _ _) (view i x) signVal,
+        sum_boolPMF_signVal]; ring
+    have htotal : 1 - 2 * μ.errorProb view (fun x b => gip x = b) x =
+        (1 / (2 : ℝ) ^ (k - 1)) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
+      change 1 - 2 * (μ.toOuterMeasure {q : Protocol X Bool | ¬ gip x = q.run x}).toReal = _
+      rw [PMF.toOuterMeasure_bind_toReal]
+      conv_lhs => rw [← PMF.sum_toReal (PMF.uniformOfFintype (BitString m × EvenSubset k))]
+      rw [Finset.mul_sum, ← Finset.sum_sub_distrib,
+        sum_congr rfl fun p _ => show _ =
+            (PMF.uniformOfFintype (BitString m × EvenSubset k) p).toReal *
+              (signVal (gip x) * (-1 : ℝ) ^ (p.2.val.card / 2) *
+                ∏ i : Fin k, bias p.1 p.2 i (view i x)) by rw [← herr_step p.1 p.2]; ring,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul, Fintype.expect_prod_type]
+      have hinner_S : ∀ r : BitString m,
+          𝔼 S : EvenSubset k, signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
+              ∏ i : Fin k, bias r S i (view i x) =
+            (1 / (2 : ℝ) ^ (k - 1)) * signVal (gip x) *
+              (Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re := fun r => by
+        rw [Fintype.expect_eq_sum_div_card, card_evenSubset (by omega : 1 ≤ k),
+          re_exp_sum_eq_sum_evenSubset, Nat.cast_pow, Nat.cast_ofNat, Finset.mul_sum,
+          Finset.sum_div]
+        exact sum_congr rfl fun _ _ => by dsimp only [bias]; ring
+      simp_rw [hinner_S]; rw [← Finset.mul_expect, mul_assoc]
+      have hre_r :
+          𝔼 r : BitString m,
+              (Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re =
+            signVal (gip x) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
+        have hcexp : ∀ r : BitString m,
+            Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ)) =
+              (signVal (gip x) : ℂ) * ∏ t : Fin m, Complex.exp (Complex.I *
+                ((-(Real.pi / (2 : ℝ) ^ k) * signVal (r t) *
+                  paritySign k (fun j => x j t) : ℝ) : ℂ)) := fun r => by
+          rw [show Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ)) =
+              ∏ t : Fin m, ∏ i : Fin k, Complex.exp (Complex.I *
+                (((Real.pi * signVal (r t)) *
+                  telescopingShare k i (view i fun j => x j t) : ℝ) : ℂ)) by
+            dsimp only [phase]; rw [Finset.mul_sum, Complex.exp_sum, Finset.prod_comm]
+            refine prod_congr rfl fun i _ => by
+              rw [← Complex.exp_sum]; congr 1
+              simp_rw [Complex.ofReal_mul, Complex.ofReal_sum, Finset.mul_sum]
+              exact sum_congr rfl fun t _ => by
+                have harg : (fun j : {j : Fin k // j ≠ i} => view i x j t) =
+                    view i (fun j => x j t) := rfl
+                rw [harg]; push_cast; ring]
+          simp_rw [prod_exp_I_telescopingShare, Finset.prod_mul_distrib]
+          refine congrArg₂ (· * ·) ?_ (prod_congr rfl fun t _ => by congr 1; push_cast; ring)
+          unfold gip; rw [signVal_sum, Complex.ofReal_prod]
+          refine prod_congr rfl fun t _ => ?_
+          rw [show ∏ j : Fin k, bitVal ℂ (x j t) = bitVal ℂ (∏ j : Fin k, x j t) by
+            rw [show ∏ j : Fin k, bitVal ℂ (x j t) = ((∏ j : Fin k, bitVal ℝ (x j t) : ℝ) : ℂ) by
+              rw [Complex.ofReal_prod]; exact prod_congr rfl fun j _ => by cases x j t <;> simp,
+              ← bitVal_prod]; cases (∏ j : Fin k, x j t) <;> simp]
+          cases (∏ j : Fin k, x j t)
+          · simp [bitVal_false, signVal_false]
+          · simp only [bitVal_true, mul_one, signVal_true, Complex.ofReal_neg, Complex.ofReal_one]
+            cases r t
+            · simp only [signVal_false, mul_one, mul_comm Complex.I (Real.pi : ℂ),
+                Complex.exp_pi_mul_I]
+            · simp only [signVal_true, mul_neg, mul_one, Complex.ofReal_neg, mul_neg,
+                Complex.exp_neg, mul_comm Complex.I (Real.pi : ℂ), Complex.exp_pi_mul_I,
+                inv_neg, inv_one]
+        have havg_c :
+            𝔼 r : BitString m,
+                Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ)) =
+              ((signVal (gip x) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m : ℝ) : ℂ) := by
+          simp_rw [hcexp]
+          rw [← Finset.mul_expect,
+            ← Fintype.prod_expect (fun (t : Fin m) (b : Bool) =>
+              Complex.exp (Complex.I * ((-(Real.pi / (2 : ℝ) ^ k) * signVal b *
+                paritySign k (fun j => x j t) : ℝ) : ℂ))),
+            Complex.ofReal_mul, Complex.ofReal_pow]
+          congr 1
+          have hcoord : ∀ t : Fin m,
+              𝔼 b : Bool, Complex.exp (Complex.I * ((-(Real.pi / (2 : ℝ) ^ k) * signVal b *
+                  paritySign k (fun j => x j t) : ℝ) : ℂ)) =
+                (Real.cos (Real.pi / (2 : ℝ) ^ k) : ℂ) := fun t => by
+            rw [Fintype.expect_bool, Complex.ofReal_cos, Complex.cos]
+            rcases paritySign_mem k (fun j => x j t) with h | h <;> rw [h] <;>
+              simp only [signVal_false, signVal_true, mul_one, mul_neg, neg_neg] <;>
+              push_cast <;> congr 1
+            · rw [add_comm]; congr 1 <;> congr 1 <;> ring
+            · congr 1 <;> congr 1 <;> ring
+          simp_rw [hcoord, prod_const, card_univ, Fintype.card_fin]
+        rw [show (𝔼 r : BitString m,
+            (Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re) =
+            (𝔼 r : BitString m,
+              Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re by
+          simp only [Fintype.expect_eq_sum_div_card, Complex.div_natCast_re, Complex.re_sum],
+          havg_c, Complex.ofReal_re]
+      rw [hre_r, ← mul_assoc, ← mul_assoc, mul_assoc (1 / (2 : ℝ) ^ (k - 1)),
+        signVal_mul_self, mul_one]
+    have hpow_half : (1 / (2 : ℝ) ^ (k - 1)) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m =
+        2 * ((1 / (2 : ℝ) ^ k) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m) := by
+      have h2k : (2 : ℝ) ^ k = 2 * (2 : ℝ) ^ (k - 1) := by
+        rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ k)]
+      rw [h2k]; field_simp
+    change μ.errorProb view (fun x b => gip x = b) x ≤ _
+    linarith [htotal, hpow_half]
+
+end SimultaneousUpperBound
+
+/-! ### Exact two-sided `PP_k^{NOF}(GIP_{k,m})` theorem -/
+
+/-- **Exact lower bound on `PP_k^{NOF}(GIP_{k,m})`**: for all `k ≥ 2` and `m : ℕ`,
+`m * log₂ (1 / cos (π / 2 ^ k)) ≤ PP_k^{NOF}(GIP_{k,m})`. -/
+theorem PublicCoin.mul_logb_sec_le_ppComplexityFun_gip {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
+    (m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ≤
+      PublicCoin.ppComplexityFun (gip : (Fin k → BitString m) → Bool) := by
+  obtain ⟨μ₀, hdepth₀, hsolves₀⟩ := PublicCoin.exists_simultaneous_gip_protocol hk m
+  have hcos : 0 < Real.cos (Real.pi / (2 : ℝ) ^ k) := cos_pi_div_two_pow_pos hk
+  refine le_csInf ⟨_, k, (1 / (2 : ℝ) ^ k) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m, μ₀,
+    by positivity, hdepth₀, hsolves₀, rfl⟩ ?_
+  rintro r ⟨c, γ, μ, hγ, hc, hμ, rfl⟩
+  exact PublicCoin.mul_logb_sec_le_add_of_solves_gip hk hγ hμ hc
+
+/-- **Matching constructive upper bound on `PP_k^{NOF}(GIP_{k,m})`**: for all `k ≥ 2` and `m : ℕ`,
+`PP_k^{NOF}(GIP_{k,m}) ≤ (2 * k - 1) + m * log₂ (1 / cos (π / 2 ^ k))`. -/
+theorem PublicCoin.ppComplexityFun_gip_le {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
+    PublicCoin.ppComplexityFun (gip : (Fin k → BitString m) → Bool) ≤
+      (2 * (k : ℝ) - 1) + (m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) := by
+  obtain ⟨μ₀, hdepth₀, hsolves₀⟩ := PublicCoin.exists_simultaneous_gip_protocol hk m
+  have hcos : 0 < Real.cos (Real.pi / (2 : ℝ) ^ k) := cos_pi_div_two_pow_pos hk
+  have hbdd : BddBelow {r : ℝ | ∃ (c : ℕ) (γ : ℝ)
+      (μ : PublicCoin (fun _ : Fin k => BitString m) Bool),
+      0 < γ ∧ μ.depth ≤ c ∧ μ.Solves (1 / 2 - γ) (fun x b => gip x = b) Set.univ ∧
+      r = (c : ℝ) + Real.logb 2 (1 / (2 * γ))} :=
+    ⟨_, fun _ ⟨_, _, _, hγ, hc, hμ, hr⟩ =>
+      hr ▸ PublicCoin.mul_logb_sec_le_add_of_solves_gip hk hγ hμ hc⟩
+  set γ₀ : ℝ := (1 / (2 : ℝ) ^ k) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m
+  have hle := csInf_le hbdd ⟨k, γ₀, μ₀, by positivity, hdepth₀, hsolves₀, rfl⟩
+  have hinv : 1 / (2 * γ₀) = (2 : ℝ) ^ (k - 1) * (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ^ m := by
+    dsimp only [γ₀]
+    rw [show (2 : ℝ) ^ k = 2 * (2 : ℝ) ^ (k - 1) by
+      rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ k)], one_div_pow]
+    field_simp
+  rw [hinv, Real.logb_mul (by positivity) (by positivity), Real.logb_pow,
+    Real.logb_self_eq_one one_lt_two, mul_one, Real.logb_pow,
+    Nat.cast_sub (by omega : 1 ≤ k), Nat.cast_one] at hle
+  unfold PublicCoin.ppComplexityFun
+  linarith
+
+/-- **Additive-`(2k - 1)` characterization of `PP_k^{NOF}(GIP_{k,m})`**:
+for every `k ≥ 2` and `m : ℕ`,
+`m * log₂ (1 / cos (π / 2 ^ k)) ≤ PP_k^{NOF}(GIP_{k,m})` and
+`PP_k^{NOF}(GIP_{k,m}) ≤ (2k - 1) + m * log₂ (1 / cos (π / 2 ^ k))`. -/
+theorem PublicCoin.ppComplexityFun_gip_sandwich {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
+    (m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ≤
+        PublicCoin.ppComplexityFun (gip : (Fin k → BitString m) → Bool) ∧
+      PublicCoin.ppComplexityFun (gip : (Fin k → BitString m) → Bool) ≤
+        (2 * (k : ℝ) - 1) + (m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) :=
+  ⟨PublicCoin.mul_logb_sec_le_ppComplexityFun_gip hk m, PublicCoin.ppComplexityFun_gip_le hk m⟩
+
+end Cslib.Communication.NOF

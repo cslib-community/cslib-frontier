@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Ensemble
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
@@ -118,35 +115,30 @@ distribution is. -/
 theorem compress_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
     ComputableInPolyTime (compress num den) encBits encBits := by
-  have hpred := predWord_polyTime
-  have hlo : ComputableInPolyTime (loNum num) encBits encNat := by
-    unfold loNum
-    polytime
-  have hloD : ComputableInPolyTime (loDen den) encBits encNat := by
-    unfold loDen
-    polytime
-  have hP : ComputableInPolyTime (cP num den) encBits encNat := .binary_mul' hlo hden
-  have hR : ComputableInPolyTime (cR num den) encBits encNat := .binary_mul' hnum hloD
-  have hQ : ComputableInPolyTime (cQ den) encBits encNat := .binary_mul' hloD hden
-  have h2 : ComputableInPolyTime (fun x : List Bool => 2 ^ x.length) encBits encNat :=
-    ComputableInPolyTime.binary_two_pow.comp ComputableInPolyTime.length_bits
-  have hP2 := ComputableInPolyTime.binary_mul' hP h2
-  have hR2 := ComputableInPolyTime.binary_mul' hR h2
+  have _ : ComputableInPolyTime (fun x => num (BitString.predWord x)) encBits encNat :=
+    hnum.comp predWord_polyTime
+  have _ : ComputableInPolyTime (fun x => den (BitString.predWord x)) encBits encNat :=
+    hden.comp predWord_polyTime
+  have _ : ComputableInPolyTime (loNum num) encBits encNat := by polytime [loNum]
+  have _ : ComputableInPolyTime (loDen den) encBits encNat := by polytime [loDen]
+  have hQ : ComputableInPolyTime (cQ den) encBits encNat := by polytime [cQ]
+  have hP2 : ComputableInPolyTime (fun x => cP num den x * 2 ^ x.length) encBits encNat := by
+    polytime [cP]
+  have hR2 : ComputableInPolyTime (fun x => cR num den x * 2 ^ x.length) encBits encNat := by
+    polytime [cR]
   have hA : ComputableInPolyTime (cA num den) encBits encNat :=
     ComputableInPolyTime.binary_div.comp (hP2.prod hQ)
   have hB : ComputableInPolyTime (cB num den) encBits encNat :=
     ComputableInPolyTime.binary_div.comp
       ((ComputableInPolyTime.binary_sub' hR2 (.const 1)).prod hQ)
-  have hS : ComputableInPolyTime (cS num den) encBits encUnary :=
+  have _ : ComputableInPolyTime (cS num den) encBits encUnary :=
     ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_xor' hA hB)
-  have hH : ComputableInPolyTime (heavy num den) encBits encBool :=
-    ComputableInPolyTime.binary_lt' (ComputableInPolyTime.binary_add.comp (hP2.prod hQ)) hR2
   have hZ : ComputableInPolyTime (fun x => cA num den x / 2 ^ cS num den x) encBits encNat :=
-    ComputableInPolyTime.binary_div.comp (hA.prod (ComputableInPolyTime.binary_two_pow.comp hS))
-  have := binaryWord_polyTime
+    ComputableInPolyTime.binary_div.comp
+      (g := fun x => (cA num den x, 2 ^ cS num den x)) (by polytime)
+  have _ := binaryWord_polyTime
     (by polytime : ComputableInPolyTime (fun x => x.length - cS num den x) encBits encUnary) hZ
-  unfold compress
-  polytime
+  polytime [compress, heavy]
 
 /-- The arithmetic core of Claim 20: for `A = ⌊a 2^n⌋` and `B = ⌈b 2^n⌉ - 1` with a gap
 `a 2^n + 1 < b 2^n`, the dyadic point `M = (2Z+1) 2^{s-1}` determined by the longest common

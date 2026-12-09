@@ -113,9 +113,8 @@ theorem executesList {w : ℕ} (xs : List ℕ) (hroom : Fits w (xs.length + 1)) 
   have ha : (u.comap userReg).regs lo = 1 := by simp +decide [u, Data.comap]
   have hb : (u.comap userReg).regs hi = xs.length := by simp +decide [u, Data.comap]
   have ho : (u.comap userReg).regs one = 1 := by simp +decide [u, Data.comap]
-  have hlen : Fits w xs.length := hroom.of_le (Nat.le_succ _)
   obtain ⟨y, t, he, cost, rev⟩ := eval (w := w) (base := u.regs (userReg rval))
-    (u.comap userReg) ha hb ho (by lia) hlen
+    (u.comap userReg) ha hb ho (by lia) (by fits)
   have hone : Fits w 1 := hroom.of_le (by lia)
   obtain ⟨z, ⟨m, hm, run⟩, ready⟩ := he.execWithin rval hone
     (show Fits w body.blocks.length from hone) (by simpa [hbase] using hroom)
@@ -140,6 +139,6 @@ theorem executesList {w : ℕ} (xs : List ℕ) (hroom : Fits w (xs.length + 1)) 
   · rw [← output]
     apply (init.seq run).executesList
     rw [output, ready.zero_eq, List.length_reverse, Nat.zero_add]
-    exact hlen
+    fits
 
 end Cslib.Algorithms.WordRAM.RecursiveReverse

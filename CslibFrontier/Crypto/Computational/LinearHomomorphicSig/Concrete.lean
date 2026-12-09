@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 
@@ -182,20 +183,19 @@ theorem lhsClosure_succWithin {q d m : ℕ → ℕ} {Id : ℕ → Type}
     {Resource : Type*} (Within : ℕ → Resource → ClosureAdversary S → Prop) :
     Game.SuccWithin (lhsClosureGame S instDist) Within (fun _ _ => 0) := by
   intro n _ A _
-  have hpure : lhsClosureGame S instDist A n = PMF.pure false := by
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst _ => ?_
-    rw [Cslib.Probability.PMF.map_eq_pure_iff]
-    intro α _
-    have hv : Verify (S n).params (pkGen (S n).params inst.sk) inst.id
-        (combineVec α (fun j : Fin (m n) => ⟨inst.basis j, Pi.single j 1⟩))
-        (combine α (fun j : Fin (m n) =>
-          signBasis (S n).params inst.sk inst.id inst.basis j)) := by
-      rw [combineVec_basis]
-      exact verify_combine_signBasis (S n).params inst.sk inst.id inst.basis α
-    have hmem := data_mem_span_of_combine_basis α inst.basis
-    exact @decide_eq_false _ (Classical.propDecidable _)
-      (not_or.mpr ⟨not_not.mpr hv, not_not.mpr hmem⟩)
-  simp [Game.succProbability, hpure]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst _ => ?_
+  rw [Cslib.Probability.PMF.map_eq_pure_iff]
+  intro α _
+  have hv : Verify (S n).params (pkGen (S n).params inst.sk) inst.id
+      (combineVec α (fun j : Fin (m n) => ⟨inst.basis j, Pi.single j 1⟩))
+      (combine α (fun j : Fin (m n) =>
+        signBasis (S n).params inst.sk inst.id inst.basis j)) := by
+    rw [combineVec_basis]
+    exact verify_combine_signBasis (S n).params inst.sk inst.id inst.basis α
+  have hmem := data_mem_span_of_combine_basis α inst.basis
+  exact @decide_eq_false _ (Classical.propDecidable _)
+    (not_or.mpr ⟨not_not.mpr hv, not_not.mpr hmem⟩)
 
 /-- Adversary family attempting verbatim cross-subspace signature replay from `id₂` to `id₁`. -/
 abbrev CrossIdAdversary {q d m : ℕ → ℕ} {Id : ℕ → Type}
@@ -231,15 +231,14 @@ theorem lhsCrossId_succWithin {q d m : ℕ → ℕ} {Id : ℕ → Type} [∀ n, 
         (S n).params.g₂ ≠ 0) :
     Game.SuccWithin (lhsCrossIdGame S instDist) Within (fun _ _ => 0) := by
   intro n _ A _
-  have hpure : lhsCrossIdGame S instDist A n = PMF.pure false := by
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
-    rw [Cslib.Probability.PMF.map_eq_pure_iff]
-    intro σ' _
-    refine @decide_eq_false _ (Classical.propDecidable _) ?_
-    rintro ⟨rfl, h₁⟩
-    exact not_verify_cross_id (verify_sign (S n).params inst.sk inst.id₂ inst.tv)
-      (hsk n inst hmem) (hpair n inst hmem) h₁
-  simp [Game.succProbability, hpure]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
+  rw [Cslib.Probability.PMF.map_eq_pure_iff]
+  intro σ' _
+  refine @decide_eq_false _ (Classical.propDecidable _) ?_
+  rintro ⟨rfl, h₁⟩
+  exact not_verify_cross_id (verify_sign (S n).params inst.sk inst.id₂ inst.tv)
+    (hsk n inst hmem) (hpair n inst hmem) h₁
 
 /-- Cross-subspace forwarding attacker returning `σ` verbatim from `id₂` to `id₁`. -/
 @[expose] def lhsWrongIdAttacker {q d m : ℕ → ℕ} {Id : ℕ → Type}
@@ -276,20 +275,19 @@ theorem succProbability_lhsCrossIdGame_wrongId_eq_one {q d m : ℕ → ℕ} {Id 
           ((S n).params.H inst.id₂ j - (S n).params.H inst.id₁ j))
         (S n).params.g₂ = 0) :
     Game.succProbability (lhsCrossIdGame S instDist (lhsWrongIdAttacker S) n) = 1 := by
-  have hpure : lhsCrossIdGame S instDist (lhsWrongIdAttacker S) n = PMF.pure true := by
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
-    simp only [lhsWrongIdAttacker, pmf_norm]
-    refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
-    refine ⟨rfl, verify_sign_of_smul_pair_sub_eq_zero (S n).params inst.sk inst.id₁ inst.id₂
-      inst.tv inst.tv ?_⟩
-    have hdiff : hashVec (S n).params inst.id₁ inst.tv - hashVec (S n).params inst.id₂ inst.tv =
-        -∑ j : Fin (m n), inst.tv.coeff j •
-          ((S n).params.H inst.id₂ j - (S n).params.H inst.id₁ j) := by
-      simp only [hashVec, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib,
-        ← Finset.sum_neg_distrib, ← smul_sub, ← smul_neg, neg_sub]
-    rw [hdiff, map_neg, LinearMap.neg_apply, smul_neg, neg_eq_zero]
-    exact hcoll inst hmem
-  simp [Game.succProbability, hpure]
+  rw [Game.succProbability_eq_one_iff]
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
+  simp only [lhsWrongIdAttacker, pmf_norm]
+  refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
+  refine ⟨rfl, verify_sign_of_smul_pair_sub_eq_zero (S n).params inst.sk inst.id₁ inst.id₂
+    inst.tv inst.tv ?_⟩
+  have hdiff : hashVec (S n).params inst.id₁ inst.tv - hashVec (S n).params inst.id₂ inst.tv =
+      -∑ j : Fin (m n), inst.tv.coeff j •
+        ((S n).params.H inst.id₂ j - (S n).params.H inst.id₁ j) := by
+    simp only [hashVec, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib,
+      ← Finset.sum_neg_distrib, ← smul_sub, ← smul_neg, neg_sub]
+  rw [hdiff, map_neg, LinearMap.neg_apply, smul_neg, neg_eq_zero]
+  exact hcoll inst hmem
 
 /-- Whenever `inst.sk • P.pair (∑ j, ...) P.g₂ = 0` on `(instDist n).support`,
 `lhsWrongIdAttacker` achieves probability `1`, refuting sub-`1` `Game.SuccWithin (lhsCrossIdGame S
@@ -348,17 +346,16 @@ theorem lhsOutOfSpanCombine_succWithin {q d m : ℕ → ℕ} {Id : ℕ → Type}
       LinearIndependent (ZMod (q n)) (Sum.elim (S n).params.g ((S n).params.H inst.id))) :
     Game.SuccWithin (lhsOutOfSpanCombineGame S instDist) Within (fun _ _ => 0) := by
   intro n _ A _
-  have hpure : lhsOutOfSpanCombineGame S instDist A n = PMF.pure false := by
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
-    rw [Cslib.Probability.PMF.map_eq_pure_iff]
-    intro res _
-    refine @decide_eq_false _ (Classical.propDecidable _) ?_
-    rintro ⟨hw, hσ, heq⟩
-    have hsigs : ∀ j : Fin (m n), Verify (S n).params (pkGen (S n).params inst.sk) inst.id
-        ⟨inst.basis j, Pi.single j 1⟩ (signBasis (S n).params inst.sk inst.id inst.basis j) :=
-      fun j => verify_sign (S n).params inst.sk inst.id _
-    exact ne_combine_of_not_mem_span (hnd n) (hgh n inst hmem) (hsk n inst hmem) hw hσ hsigs heq
-  simp [Game.succProbability, hpure]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
+  rw [Cslib.Probability.PMF.map_eq_pure_iff]
+  intro res _
+  refine @decide_eq_false _ (Classical.propDecidable _) ?_
+  rintro ⟨hw, hσ, heq⟩
+  have hsigs : ∀ j : Fin (m n), Verify (S n).params (pkGen (S n).params inst.sk) inst.id
+      ⟨inst.basis j, Pi.single j 1⟩ (signBasis (S n).params inst.sk inst.id inst.basis j) :=
+    fun j => verify_sign (S n).params inst.sk inst.id _
+  exact ne_combine_of_not_mem_span (hnd n) (hgh n inst hmem) (hsk n inst hmem) hw hσ hsigs heq
 
 /-- Out-of-span `hashVec`-collision and annihilated-difference attacker returning
 `⟨tvChoice n, αChoice n, combine (αChoice n) basisSigs⟩`. -/
@@ -389,17 +386,15 @@ theorem succProbability_lhsOutOfSpanCombineGame_collision_eq_one {q d m : ℕ �
     Game.succProbability
       (lhsOutOfSpanCombineGame S instDist
         (lhsOutOfSpanCollisionAttacker S tvChoice αChoice) n) = 1 := by
-  have hpure : lhsOutOfSpanCombineGame S instDist
-      (lhsOutOfSpanCollisionAttacker S tvChoice αChoice) n = PMF.pure true := by
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
-    simp only [lhsOutOfSpanCollisionAttacker, pmf_norm]
-    refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
-    refine ⟨hout inst hmem, ?_, rfl⟩
-    rw [combine_signBasis_eq, ← combineVec_basis]
-    exact verify_sign_of_smul_pair_sub_eq_zero (S n).params inst.sk inst.id inst.id
-      (tvChoice n) (combineVec (αChoice n) fun j => ⟨inst.basis j, Pi.single j 1⟩)
-      (hcoll inst hmem)
-  simp [Game.succProbability, hpure]
+  rw [Game.succProbability_eq_one_iff]
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
+  simp only [lhsOutOfSpanCollisionAttacker, pmf_norm]
+  refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
+  refine ⟨hout inst hmem, ?_, rfl⟩
+  rw [combine_signBasis_eq, ← combineVec_basis]
+  exact verify_sign_of_smul_pair_sub_eq_zero (S n).params inst.sk inst.id inst.id
+    (tvChoice n) (combineVec (αChoice n) fun j => ⟨inst.basis j, Pi.single j 1⟩)
+    (hcoll inst hmem)
 
 /-- Whenever `(tvChoice n).data ∉ span basis` and `inst.sk` annihilates the pairing difference
 `P.pair (hashVec P inst.id (tvChoice n) - hashVec P inst.id (combineVec (αChoice n) basisVecs))

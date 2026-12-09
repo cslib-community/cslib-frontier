@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Tactic.PMFSwap
@@ -307,10 +306,6 @@ theorem isPPT_iknpSenderSim :
       pure (singletonWord 0 encIKNPSenderViewWords
         ⟨(E.input.rep x.secParam x.desc 0 (x.inputs sender)).1,
           (E.input.rep x.secParam x.desc 0 (x.inputs sender)).2, s, Q⟩)) := by
-    have _ : IsPPTOn (encProd (encSimInput E) encBits) (encList encBits) (fun p =>
-        OracleComp.replicate p.1.secParam (BitString.sampleList
-          (E.input.rep p.1.secParam p.1.desc 0 (p.1.inputs sender)).1.length)) :=
-      IsPPTOn.replicate (by realize_ppt) (by realize_ppt)
     realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, d, xs, ys⟩ => ?_)
   have hlen : (E.input.rep n d 0 (xs sender)).1.length = m n := List.length_ofFn
@@ -367,7 +362,6 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
   have hz : ComputableInPolyTime (fun x : SimInput (iknpFamily hash m) {1} =>
       E.output.rep x.secParam x.desc 1 (x.outputs receiver)) (encSimInput E) encBits :=
     E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E .id') receiver
-  have hcount := ComputableInPolyTime.length_bits.comp hr
   have hprog : IsPPTOn (encSimInput E) encBits (fun x => do
       let T ← OracleComp.replicate
         (E.input.rep x.secParam x.desc 1 (x.inputs receiver)).length
@@ -378,10 +372,6 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
       pure (singletonWord 1 encIKNPReceiverViewWords
         ⟨r, T, bitsZipWith4 (simMask false) r z u (T.map hash),
           bitsZipWith4 (simMask true) r z u (T.map hash)⟩)) := by
-    have _ : IsPPTOn (encSimInput E) (encList encBits) (fun x =>
-        OracleComp.replicate (E.input.rep x.secParam x.desc 1 (x.inputs receiver)).length
-          (BitString.sampleList x.secParam)) :=
-      IsPPTOn.replicate (by realize_ppt) hcount
     realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, d, xs, ys⟩ => ?_)
   have hlen : (E.input.rep n d 1 (xs receiver)).length = m n := List.length_ofFn

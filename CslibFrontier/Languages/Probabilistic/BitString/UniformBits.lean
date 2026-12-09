@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Single-draw uniform bit-string sampler
@@ -45,12 +46,9 @@ draw and evaluates to `BitString.uniformList n` for every `n`. -/
 @[simp] theorem eval_uniformBits (n : ℕ) : (uniformBits n).eval = uniformList n := by
   have hcard : 2 ^ n - 1 + 1 = 2 ^ n := Nat.sub_add_cancel Nat.one_le_two_pow
   let e : Fin (2 ^ n - 1 + 1) ≃ (Fin n → Bool) := (finCongr hcard).trans (equivFin n).symm
-  have hfun : (fun k : Fin (2 ^ n - 1 + 1) => lowBits n k.val) = List.ofFn ∘ e := by
-    funext k
-    exact lowBits_eq_ofFn_equivFin_symm n (finCongr hcard k)
-  rw [uniformBits, ProbComp.eval_map, ProbComp.eval_unifFin, hfun, ← PMF.map_comp,
-    PMF.uniformOfFintype_map_equiv e]
-  rfl
+  rw [uniformBits, ProbComp.eval_map, ProbComp.eval_unifFin, uniformList]
+  relabel_uniform e with k
+  exact lowBits_eq_ofFn_equivFin_symm n (finCongr hcard k)
 
 /-- `uniformBits n` makes at most `1` uniform draw for every `n`. -/
 theorem uniformBits_isQueryBounded (n : ℕ) : (uniformBits n).IsQueryBounded 1 :=

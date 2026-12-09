@@ -150,21 +150,18 @@ theorem natDegree_deformedContraction_le {R : Type*} [CommRing R] (N : TensorNet
       (affineFactor (Y e) (W.mulVec (fun e' => if X e' then (1 : R[X]) else 0) e)).natDegree ≤
         d := by
     have hv : (W.mulVec (fun e' => if X e' then (1 : R[X]) else 0) e).natDegree ≤ d := by
-      simp only [Matrix.mulVec, dotProduct]
-      nat_degree
+      nat_degree [Matrix.mulVec, dotProduct]
       split_ifs <;> simp
     unfold affineFactor
     split_ifs <;> nat_degree
-  simp only [map_tensor]
-  nat_degree
+  nat_degree [map_tensor]
 
 /-- On the grid, the local kernel has degree at most `2 L - 1`, `L = 2 ^ a`. -/
 theorem natDegree_localKernel_le {a : ℕ} {t d : ℤ} (ht : t ∈ cauchyGrid (2 ^ a))
     (hd : d ∈ cauchyGrid (2 ^ a)) : (localKernel a t d).natDegree ≤ 2 * 2 ^ a - 1 := by
-  rw [← natDegree_map_eq_of_injective (f := (ℤ₍₂₎).subtype) Subtype.val_injective,
-    map_localKernel ht hd]
   have := natDegree_cauchyKernel hd
-  nat_degree
+  nat_degree [← natDegree_map_eq_of_injective (f := (ℤ₍₂₎).subtype) Subtype.val_injective,
+    map_localKernel ht hd]
 
 /-- The local deformation has degree at most `M (2 L - 1)` for `M` edges. -/
 theorem natDegree_localDeformation_le (N : TensorNetwork B Bool V E) (side : V → Bool)

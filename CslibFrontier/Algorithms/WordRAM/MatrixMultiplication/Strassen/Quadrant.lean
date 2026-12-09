@@ -35,7 +35,6 @@ theorem exec_quadrant {w t : ℕ} (base dst : Fin 64) (x : Data 64)
   have hmul := Nat.mul_le_mul_right (x.regs Reg.quarter) (show t ≤ 3 by omega)
   have hprod : Fits w (t * x.regs Reg.quarter) := by fits [hmul]
   have hsum : Fits w (x.regs base + t * x.regs Reg.quarter) := by fits [hmul]
-  apply WP.exists_execWithin
   unfold quadrant
   by_cases ht0 : t = 0
   · simp only [ht0, ↓reduceIte]

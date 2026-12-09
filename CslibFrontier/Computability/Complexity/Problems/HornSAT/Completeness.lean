@@ -2440,8 +2440,15 @@ private enc_structure encLitRewriteState : LitRewriteState where
   w0 : encNat,
   w1 : encNat
 
+private def opOfNat : ℕ → Op
+  | 0 => .const false
+  | 1 => .const true
+  | 2 => .not
+  | 3 => .and
+  | _ => .or
+
 private def mkRewrittenGate (opNat w0 w1 : ℕ) : Op × List ℕ :=
-  (Op.ofNat opNat,
+  (opOfNat opNat,
     if opNat ≤ 1 then [] else if opNat = 2 then [w0] else [w0, w1])
 
 private def litRewriteQM (sufMode : ℕ) : QueryMachine LitRewriteState where
@@ -2599,7 +2606,7 @@ private theorem litRewriteQM_parts_inSpace (sufMode : ℕ) :
             (budget_ite (budget_natEq hopNat (budget_const 3)) hg3 hg4)))).of_enc_eq fun p => ?_
       rcases p with ⟨s, ob⟩
       rcases h : s.opNat with _ | _ | _ | _ | k <;>
-        simp [mkRewrittenGate, Op.ofNat, encGate, encProd_apply,
+        simp [mkRewrittenGate, opOfNat, encGate, encProd_apply,
           encList_cons, encList_nil]
     have hwrapped := budget_comp_linear doubled_inSpace
       (budget_comp_linear (ComputableInSpace.delimit encBits) hgateBits)
@@ -2629,11 +2636,11 @@ private theorem decode_encGate_litSub {sufMode n k : ℕ} {r : List Bool} {g : O
   cases op with
   | const b =>
     obtain rfl : ws = [] := List.eq_nil_of_length_eq_zero hg
-    cases b <;> simp [mkRewrittenGate, Op.toNat, Op.ofNat]
+    cases b <;> simp [mkRewrittenGate, Op.toNat, opOfNat]
   | not =>
     rcases ws with _ | ⟨a, _ | _⟩
     · simp at hg
-    · simp only [mkRewrittenGate, Op.toNat, Op.ofNat, encList_cons, encList_nil,
+    · simp only [mkRewrittenGate, Op.toNat, opOfNat, encList_cons, encList_nil,
         List.append_nil, hunf, ofBits, encNat_apply, Nat.foldr_bit_bits, show ¬ (2 ≤ 1) by omega,
         ↓reduceIte, List.map_cons, List.map_nil]
     · simp at hg
@@ -2641,7 +2648,7 @@ private theorem decode_encGate_litSub {sufMode n k : ℕ} {r : List Bool} {g : O
     rcases ws with _ | ⟨a, _ | ⟨b, _ | _⟩⟩
     · simp at hg
     · simp at hg
-    · simp only [mkRewrittenGate, Op.toNat, Op.ofNat, encList_cons, encList_nil,
+    · simp only [mkRewrittenGate, Op.toNat, opOfNat, encList_cons, encList_nil,
         List.append_nil, undelimit_delimit_append, dropDelimited_delimit_append, hunf, ofBits,
         encNat_apply, Nat.foldr_bit_bits, show ¬ (3 ≤ 1) by omega, show ¬ (3 = 2) by omega,
         ↓reduceIte, List.map_cons, List.map_nil]
@@ -2650,7 +2657,7 @@ private theorem decode_encGate_litSub {sufMode n k : ℕ} {r : List Bool} {g : O
     rcases ws with _ | ⟨a, _ | ⟨b, _ | _⟩⟩
     · simp at hg
     · simp at hg
-    · simp only [mkRewrittenGate, Op.toNat, Op.ofNat, encList_cons, encList_nil,
+    · simp only [mkRewrittenGate, Op.toNat, opOfNat, encList_cons, encList_nil,
         List.append_nil, undelimit_delimit_append, dropDelimited_delimit_append, hunf, ofBits,
         encNat_apply, Nat.foldr_bit_bits, show ¬ (4 ≤ 1) by omega, show ¬ (4 = 2) by omega,
         ↓reduceIte, List.map_cons, List.map_nil]
@@ -4633,7 +4640,8 @@ theorem DualHornSAT.image_mem_LUniformNCAll_iff_P_subset :
   constructor
   · intro hDual A hA
     obtain ⟨d, hd⟩ := mem_LogspaceUniformNCAll.mp hDual
-    exact mem_LogspaceUniformNCAll.mpr ⟨d, (DualHornSAT.image_mem_LUniformNC_iff_P_subset d).mp hd hA⟩
+    exact mem_LogspaceUniformNCAll.mpr
+      ⟨d, (DualHornSAT.image_mem_LUniformNC_iff_P_subset d).mp hd hA⟩
   · intro h
     exact h DualHornSAT.image_mem_P
 

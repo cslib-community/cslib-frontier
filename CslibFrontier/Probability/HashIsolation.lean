@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.UniversalHash
 import Mathlib.Analysis.SpecificLimits.Basic
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Hashing isolates preimages
@@ -193,9 +194,7 @@ theorem conditionalEntropy_random_hash_le [Finite Seed] (count : ℕ) [NeZero co
     (fun x => ((s, f x, hash i s x), predicate i s x)))
   have havg := conditionalEntropy_bind_sigma (PMF.uniformOfFintype (Fin count)) kernel
   simp only [kernel, PMF.map_bind, PMF.map_comp, Function.comp_def,
-    PMF.uniformOfFintype_apply, Fintype.card_fin,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, ← Finset.mul_sum] at havg
-  rw [havg, ← div_eq_inv_mul]
-  exact mean_conditionalEntropy_hash_le count seed source f hash hhash predicate
+    PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin] at havg
+  exact havg.trans_le (mean_conditionalEntropy_hash_le count seed source f hash hhash predicate)
 
 end Cslib.Probability

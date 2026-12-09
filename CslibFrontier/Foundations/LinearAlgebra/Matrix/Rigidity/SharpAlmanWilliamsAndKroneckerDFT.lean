@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshRigid
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Data.Code.HammingBound
@@ -21,7 +22,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Polynomial.Roots
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -629,13 +630,10 @@ private theorem poly_alternating_sign_errors_ge {K : Type*} [Field K] [CharZero 
               (card_image_of_injective _ Nat.cast_injective).symm
           _ ≤ (Q₁.roots.toFinset ∪ Q₂.roots.toFinset).card := card_le_card hM_img
           _ ≤ Q₁.roots.toFinset.card + Q₂.roots.toFinset.card := card_union_le _ _
-          _ ≤ Q₁.roots.card + Q₂.roots.card :=
-              Nat.add_le_add (Multiset.toFinset_card_le _) (Multiset.toFinset_card_le _)
           _ ≤ Q₁.natDegree + Q₂.natDegree :=
-              Nat.add_le_add (Polynomial.card_roots' _) (Polynomial.card_roots' _)
-          _ ≤ d + d := Nat.add_le_add
-              ((Polynomial.natDegree_sub_le _ _).trans (by simp [hdeg]))
-              ((Polynomial.natDegree_add_le _ _).trans (by simp [hdeg]))
+              Nat.add_le_add (Polynomial.card_roots_toFinset_le _)
+                (Polynomial.card_roots_toFinset_le _)
+          _ ≤ d + d := Nat.add_le_add (by nat_degree) (by nat_degree)
           _ = 2 * d := by omega
       have hge : m + 1 - 2 * d ≤ E.card := by omega
       exact (min_le_right _ _).trans hge

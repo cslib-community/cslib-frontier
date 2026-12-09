@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.Data.ZMod.ValMinAbs
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Micciancio–Peikert gadget-based lattice trapdoors (`GenTrap`, syndrome lifting, LWE inversion)
@@ -686,10 +686,7 @@ In particular, its distribution is independent of `H`. -/
         (_root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w))) := by
   simp only [genTrapIdeal, ProbComp.eval_bind, ProbComp.eval_pure,
     eval_sampleMatrix, eval_sampleGadgetBlock]
-  change ((PMF.uniformOfFintype _).bind fun Abar => (PMF.uniformOfFintype _).map fun U =>
-    _root_.Matrix.fromCols Abar (H * gadgetMatrix w - U)) = _
-  rw [PMF.uniformOfFintype_bind_map]
-  exact PMF.uniformOfFintype_map_equiv
+  relabel_uniform
     ({ toFun := fun pair => _root_.Matrix.fromCols pair.1 (H * gadgetMatrix w - pair.2)
        invFun := fun A => (A.toCols₁, H * gadgetMatrix w - A.toCols₂)
        left_inv := fun ⟨_, _⟩ => by ext <;> simp

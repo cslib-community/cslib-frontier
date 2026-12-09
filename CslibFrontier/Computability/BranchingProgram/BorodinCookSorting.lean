@@ -21,6 +21,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1555,9 +1556,8 @@ private theorem exists_phase_length_gt {α : Type*} (f : ℕ → List α) (r B :
   have hsum_len (m : ℕ) :
       ((List.range m).map f).flatten.length = ((List.range m).map fun i => (f i).length).sum := by
     rw [List.length_flatten, List.map_map]; rfl
-  have hex : ∃ p < r, B < (f p).length := by
-    by_contra! hall
-    have hle : ((List.range r).map fun i => (f i).length).sum ≤ r * B := by
+  obtain ⟨p, hp, hpB⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := range r)
+    (f := fun p => (f p).length) (c := B) <| by
       have h1 (m : ℕ) : ((List.range m).map fun i => (f i).length).sum =
           ∑ p ∈ range m, (f p).length := by
         induction m with
@@ -1565,13 +1565,8 @@ private theorem exists_phase_length_gt {α : Type*} (f : ℕ → List α) (r B :
         | succ m ih =>
           rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
             List.sum_singleton, ih, sum_range_succ]
-      rw [h1 r]
-      calc ∑ p ∈ range r, (f p).length ≤ ∑ _p ∈ range r, B :=
-            sum_le_sum fun p hp => hall p (mem_range.1 hp)
-        _ = r * B := by rw [sum_const, card_range, smul_eq_mul]
-    rw [hsum_len] at hL
-    omega
-  obtain ⟨p, hpr, hpB⟩ := hex
+      rw [card_range, ← h1 r, ← hsum_len]; exact hL
+  have hpr : p < r := mem_range.1 hp
   have hsplit :
       ((List.range r).map f).flatten =
         ((List.range p).map f).flatten ++ f p ++

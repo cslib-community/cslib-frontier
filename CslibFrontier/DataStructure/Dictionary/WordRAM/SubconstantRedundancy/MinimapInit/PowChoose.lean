@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.Layout
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
@@ -77,26 +78,26 @@ attribute [local wram_arith] mmLookupEndOff mmSubTabOff mmTablesEndOff mmRelocOf
 @[expose] def initChooseCost (uLeaf nLeaf : ℕ) : ℕ :=
   8 * ((uLeaf + 1) * (nLeaf + 1))
 
-private def initPowKStepProg : MinimapInitEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | (env, (r, curPow)) => do
+private def initPowKBodyProg : (MinimapInitEnv × ℕ) × ℕ → Memory.Prog ℕ
+  | ((env, r), curPow) => do
     writeBitsAtGenProg
       (⟨env.ctx.env.streamBase, env.ctx.env.mmTabBitOff + r * env.ctx.env.hdrBits,
         env.ctx.env.hdrBits, env.ctx.env.w⟩, curPow)
-    if r < env.ctx.env.nLeaf then pure (r + 1, curPow * env.ctx.env.spillRadix)
-    else pure (r + 1, curPow)
+    if r < env.ctx.env.nLeaf then pure (curPow * env.ctx.env.spillRadix)
+    else pure curPow
 
-private def InitPowKStepPre (w : ℕ) : MinimapInitEnv × (ℕ × ℕ) → Memory.State → Prop
-  | (env, (r, curPow)), s =>
+private def InitPowKBodyPre (w : ℕ) : (MinimapInitEnv × ℕ) × ℕ → Memory.State → Prop
+  | ((env, r), curPow), s =>
     ∃ X, env.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s ∧
       r ≤ env.ctx.env.nLeaf ∧ curPow ≤ env.ctx.env.spillRadix ^ r
 
-private theorem realizes_initPowKStep :
-    Realizes .exact initPowKStepProg WordEncoding.encode WordEncoding.encode
-      InitPowKStepPre (fun _ _ => 0) := by
+private theorem realizes_initPowKBody :
+    Realizes .exact initPowKBodyProg WordEncoding.encode WordEncoding.encode
+      InitPowKBodyPre (fun _ _ => 0) := by
   realize [realizes_writeBitsAtGen]
   all_goals
     clear hwords
-    rcases d with ⟨env, r, curPow⟩
+    rcases d with ⟨⟨env, r⟩, curPow⟩
     obtain ⟨X, hew, hv, hwf, hr, hcp⟩ := h
     subst hew
     have hbd1 : env.ctx.env.mmTabBitOff + r * env.ctx.env.hdrBits + env.ctx.env.hdrBits ≤
@@ -111,11 +112,6 @@ private theorem realizes_initPowKStep :
       (hbd1.trans (hbd2.trans htbl))
     have hlt_r := (hcp.trans_lt (hv.spillRadix_pow_lt_hdrBits hr)).trans_le
       (Nat.pow_le_pow_right two_pos hv.hdrBits_le_w)
-    have hnr : r + 1 ≤ env.writeEndBit := by
-      have := hv.hdrBits_pos
-      dsimp only [MinimapInitEnv.writeEndBit, mmTablesEndOff, mmRelocOff, mmTransMetaOff,
-        mmLookupEndOff, mmSubTabOff] at *
-      stride_omega
     have hwf_bd := hv.writeEndBit_fits
     dsimp only [BitAccessPre, Fits, MinimapInitEnv.writeEndBit] at *
     first
@@ -127,20 +123,6 @@ private theorem realizes_initPowKStep :
            exact (hm.trans_lt (hv.spillRadix_pow_lt_hdrBits hrl)).trans_le
              (Nat.pow_le_pow_right two_pos hv.hdrBits_le_w)
          omega)
-
-private def initPowKLoopProg : (MinimapInitEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((env, st₀), fuel) => iterate initPowKStepProg env fuel st₀
-
-private theorem realizes_initPowKLoop :
-    Realizes .exact initPowKLoopProg WordEncoding.encode WordEncoding.encode
-      (fun w ((env, st₀), fuel) s =>
-        iterationSafe initPowKStepProg InitPowKStepPre w env fuel st₀ s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_initPowKStep
-    fun ⟨_, _⟩ s => by
-    dsimp only [initPowKStepProg]
-    rw [memoryCost_bind', memoryCost_writeBitsAtGenProg]
-    split_ifs <;> simp
 
 private theorem initPowK_step_mem {X k : ℕ} {env : MinimapInitEnv} {s₀ t : Memory.State}
     (hvt : env.Valid X t.frontier)
@@ -181,9 +163,10 @@ private theorem initPowK_step_mem {X k : ℕ} {env : MinimapInitEnv} {s₀ t : M
 
 private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.ctx.env.w s) :
-    iterationSafe initPowKStepProg InitPowKStepPre env.ctx.env.w env
-      (env.ctx.env.nLeaf + 1) (0, 1) s ∧
-    Memory.FramedTriple env.ctx.env.w s (initPowKLoopProg ((env, 0, 1), env.ctx.env.nLeaf + 1))
+    forRangeFoldSafe initPowKBodyProg InitPowKBodyPre env.ctx.env.w env
+      (env.ctx.env.nLeaf + 1) 1 s ∧
+    Memory.FramedTriple env.ctx.env.w s
+      (forRangeFoldProg initPowKBodyProg env (env.ctx.env.nLeaf + 1) 1)
       (4 * (env.ctx.env.nLeaf + 1)) env.writeRegion fun _ s' =>
       Memory.WellFormed env.ctx.env.w s' ∧ s'.frontier = s.frontier ∧
       (∀ r ≤ env.ctx.env.nLeaf,
@@ -193,12 +176,11 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
         readBitsAt env.ctx.env.streamBase off width env.ctx.env.w s'.mem =
           readBitsAt env.ctx.env.streamBase off width env.ctx.env.w s.mem) := by
   have hbd2 : mmSubTabOff env.ctx.env ≤ mmTablesEndOff env.ctx.env env.ctx.layout := by wram_omega
-  dsimp only [initPowKLoopProg]
-  exact Memory.FramedTriple.iterate (w := env.ctx.env.w) (s := s) (body := initPowKStepProg)
-    (safe := InitPowKStepPre) (d := env) (n := env.ctx.env.nLeaf + 1) (a₀ := (0, 1))
+  exact forRangeFoldProg_framed (w := env.ctx.env.w) (s := s) (body := initPowKBodyProg)
+    (bodySafe := InitPowKBodyPre) (env := env) (n := env.ctx.env.nLeaf + 1) (init := 1)
     (c := 4) (S := env.writeRegion)
-    (fun k st t =>
-      st = (k, env.ctx.env.spillRadix ^ min k env.ctx.env.nLeaf) ∧
+    (fun k curPow t =>
+      curPow = env.ctx.env.spillRadix ^ min k env.ctx.env.nLeaf ∧
       Memory.WellFormed env.ctx.env.w t ∧ t.frontier = s.frontier ∧
       (∀ r < k,
         readBitsAt env.ctx.env.streamBase (env.ctx.env.mmTabBitOff + r * env.ctx.env.hdrBits)
@@ -207,7 +189,7 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
         readBitsAt env.ctx.env.streamBase off width env.ctx.env.w t.mem =
           readBitsAt env.ctx.env.streamBase off width env.ctx.env.w s.mem))
     ⟨by simp, hwf, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
-    (fun k hk st t ⟨hst, hwft, hfrt, hpowt, hdisjt⟩ _ => by
+    (fun k hk curPow t ⟨hst, hwft, hfrt, hpowt, hdisjt⟩ _ => by
       subst hst
       have hv_t : env.Valid X t.frontier := hfrt.symm ▸ hv
       have hmin : min k env.ctx.env.nLeaf = k := Nat.min_eq_left (by omega)
@@ -224,7 +206,7 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
         (width := env.ctx.env.hdrBits) (val := env.ctx.env.spillRadix ^ min k env.ctx.env.nLeaf)
       have hmem := initPowK_step_mem hv_t hwft hfrt hk hpowt hdisjt
       refine ⟨⟨X, rfl, hv_t, hwft, by omega, by rw [hmin]⟩, ?_⟩
-      unfold initPowKStepProg
+      unfold initPowKBodyProg
       framed_triple [hw]
       · exact ⟨by rw [hmin, Nat.min_eq_left (by omega : k + 1 ≤ env.ctx.env.nLeaf), pow_succ], hmem⟩
       · exact ⟨by
@@ -235,7 +217,7 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
 
 /-- Parameter-free Word-RAM program populating `powK[r] = spillRadix ^ r` for `0 ≤ r ≤ nLeaf`. -/
 def initPowKProg (env : MinimapInitEnv) : Memory.Prog Unit := do
-  let _ ← initPowKLoopProg ((env, 0, 1), env.ctx.env.nLeaf + 1)
+  let _ ← forRangeFoldProg initPowKBodyProg env (env.ctx.env.nLeaf + 1) 1
   pure ()
 
 /-- Precondition for `initPowKProg` and `initChooseProg` at word width `w`. -/
@@ -246,7 +228,12 @@ def initPowKProg (env : MinimapInitEnv) : Memory.Prog Unit := do
 theorem realizes_initPowK :
     Realizes .exact initPowKProg WordEncoding.encode WordEncoding.encode
       InitPowKPre (fun _ _ => 0) := by
-  realize [realizes_initPowKLoop]
+  have hloop := realizes_forRangeFoldProg realizes_initPowKBody fun _ s => by
+    dsimp only [initPowKBodyProg]
+    rw [memoryCost_bind', memoryCost_writeBitsAtGenProg]
+    split_ifs <;> simp
+  unfold initPowKProg
+  realize [hloop]
   all_goals
     clear hwords
     obtain ⟨X, hew, hv, hwf⟩ := h

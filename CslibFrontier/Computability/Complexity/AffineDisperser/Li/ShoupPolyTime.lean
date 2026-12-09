@@ -15,18 +15,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Complexity.AffineDisperser.PolyTime
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-Time Certificates for Shoup's Irreducible Polynomial Construction
@@ -117,13 +110,7 @@ private theorem getD_length_le_encList_bits (L : List (List Bool)) (i : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_fifthRoot :
     ComputableInPolyTime fifthRoot encUnary encUnary := by
-  unfold fifthRoot
-  refine countPWithInput (encA := encUnary) range ?_
-  have heq : (fun p : ℕ × ℕ => decide ((p.2 + 1) ^ 5 ≤ p.1)) =
-      fun p => decide ((p.2 + 1) * (p.2 + 1) * (p.2 + 1) * (p.2 + 1) * (p.2 + 1) ≤ p.1) := by
-    funext p; rw [show (p.2 + 1) ^ 5 =
-      (p.2 + 1) * (p.2 + 1) * (p.2 + 1) * (p.2 + 1) * (p.2 + 1) by ring]
-  rw [heq]; fun_prop
+  polytime [fifthRoot]
 
 /-- `primeThresholdBound` is computable in polynomial time on unary naturals. -/
 @[fun_prop]
@@ -159,14 +146,7 @@ theorem computableInPolyTime_ordTwoMod :
 theorem computableInPolyTime_qAdicValTwoPowSubOne :
     ComputableInPolyTime (fun p : ℕ × ℕ => qAdicValTwoPowSubOne p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
-  have hmod : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => 2 ^ p.1.2 % p.1.1 ^ (p.2 + 1))
-      (encProd (encProd encUnary encUnary) encUnary) encNat :=
-    binary_mod' (binary_two_pow.comp (by fun_prop))
-      (binary_pow' (by fun_prop) (by fun_prop))
-  refine countPWithInput (encA := encUnary) (by fun_prop) ?_
-  convert hmod.beq (.const 1) using 1
-  funext p; cases (2 ^ p.1.2 % p.1.1 ^ (p.2 + 1) == 1) <;> rfl
+  polytime [qAdicValTwoPowSubOne]
 
 /-! ### Binary polynomial arithmetic (`polyTrim`, `polyAdd`, `polyMul`, `polyDivMod`, `polyGcd`) -/
 
@@ -226,9 +206,7 @@ private theorem polyTime_polyTrim' {α : Type} {enc : α ↪ List Bool} {f : α 
 theorem computableInPolyTime_polyAdd :
     ComputableInPolyTime (fun p : List Bool × List Bool => polyAdd p.1 p.2)
       (encProd encBits encBits) encBits := by
-  exact computableInPolyTime_polyTrim.comp (listToBits.comp
-    (mapWithInput (f := fun (p : List Bool × List Bool) i => p.1.getD i false ^^ p.2.getD i false)
-      (by fun_prop) (by fun_prop)))
+  polytime [polyAdd]
 
 @[local fun_prop]
 private theorem polyTime_polyAdd' {α : Type} {enc : α ↪ List Bool} {a b : α → List Bool}
@@ -240,7 +218,7 @@ private theorem polyTime_polyAdd' {α : Type} {enc : α ↪ List Bool} {a b : α
 theorem computableInPolyTime_polyMul :
     ComputableInPolyTime (fun p : List Bool × List Bool => polyMul p.1 p.2)
       (encProd encBits encBits) encBits := by
-  have hcoeff : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : (List Bool × List Bool) × ℕ =>
         (List.range (x.2 + 1)).foldl
           (fun acc i => acc ^^ (x.1.1.getD i false && x.1.2.getD (x.2 - i) false)) false)
@@ -252,14 +230,7 @@ theorem computableInPolyTime_polyMul :
       id' (by fun_prop) (.const false) (by fun_prop)
       (B := fun _ => max (encBool false).length (encBool true).length)
       (.const _) fun _ _ _ => by cases (_ : List ℕ).foldl _ _ <;> simp
-  have hmap : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (List.range (p.1.length + p.2.length)).map fun k =>
-          (List.range (k + 1)).foldl
-            (fun acc i => acc ^^ (p.1.getD i false && p.2.getD (k - i) false)) false)
-      (encProd encBits encBits) (encList encBool) :=
-    mapWithInput (by fun_prop) hcoeff
-  exact ite' (by fun_prop) (.const []) (computableInPolyTime_polyTrim.comp (listToBits.comp hmap))
+  polytime [polyMul]
 
 @[local fun_prop]
 private theorem polyTime_polyMul' {α : Type} {enc : α ↪ List Bool} {a b : α → List Bool}
@@ -283,15 +254,7 @@ private theorem polyTime_polyDivModStep :
     ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => polyDivModStep p.1 p.2)
       (encProd encBits (encProd encBits encBits)) (encProd encBits encBits) := by
-  unfold polyDivModStep
-  have hrep : ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool =>
-        List.replicate ((polyTrim p.2.2).length - p.1.length) false)
-      (encProd encBits (encProd encBits encBits)) encBits :=
-    (bitsReplicate false).comp (by fun_prop)
-  exact ite' (by fun_prop) (by fun_prop)
-    ((polyTime_polyAdd' (by fun_prop) (bitsAppend hrep (.const [true]))).prod
-      (polyTime_polyAdd' (by fun_prop) (bitsAppend hrep (fst _ _))))
+  polytime [polyDivModStep]
 
 private theorem polyTime_polyDivMod :
     ComputableInPolyTime (fun p : List Bool × List Bool => polyDivMod p.1 p.2)
@@ -348,51 +311,14 @@ theorem computableInPolyTime_polyGcd :
 theorem computableInPolyTime_polyComposePow :
     ComputableInPolyTime (fun p : ℕ × List Bool => polyComposePow p.1 p.2)
       (encProd encUnary encBits) encBits := by
-  have hsum : ComputableInPolyTime
-      (fun p : ℕ × List Bool => polyTrim [p.2.foldl xor false])
-      (encProd encUnary encBits) encBits :=
-    polyTime_polyTrim' ((of_finite (fun b : Bool => [b])).comp
-      (bitsFoldlWithInput xor (snd encUnary encBits) (.const false)))
-  have hnz : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        polyTrim ((List.range (p.1 * p.2.length)).map fun j =>
-          if j % p.1 == 0 then p.2.getD (j / p.1) false else false))
-      (encProd encUnary encBits) encBits :=
-    computableInPolyTime_polyTrim.comp (listToBits.comp (mapWithInput (by fun_prop) (by fun_prop)))
-  convert ite' (by fun_prop : ComputableInPolyTime (fun p : ℕ × List Bool => p.1 == 0)
-      (encProd encUnary encBits) encBool) hsum hnz using 1
-  funext p; unfold polyComposePow; simp
+  polytime [polyComposePow]
 
 /-! ### Gaussian elimination and Berlekamp factoring -/
 
 private theorem polyTime_kernelStepBits :
     ComputableInPolyTime (fun p : List (List Bool) × List Bool => kernelStepBits p.2 p.1)
       (encProd (encList encBits) encBits) (encList encBits) := by
-  have hpIdx : ComputableInPolyTime
-      (fun p : List (List Bool) × List Bool => (p.1.map (listDot p.2)).idxOf true)
-      (encProd (encList encBits) encBits) encUnary :=
-    idxOfWithInput (encA := encBool)
-      (mapWithInput (f := fun (p : List (List Bool) × List Bool) v => listDot p.2 v)
-        (by fun_prop) (by fun_prop)) (.const true)
-  have hrow : ComputableInPolyTime
-      (fun x : (List (List Bool) × List Bool) × List Bool =>
-        if listDot x.1.2 x.2 then
-          List.zipWith xor x.2 (x.1.1.getD ((x.1.1.map (listDot x.1.2)).idxOf true) [])
-        else x.2)
-      (encProd (encProd (encList encBits) encBits) encBits) encBits := by
-    have hpiv := polyTime_listGetD_bits
-      ((fst (encList encBits) encBits).comp (fst (encProd (encList encBits) encBits) encBits))
-      (hpIdx.comp (fst _ _))
-    exact ite' (by fun_prop) (bitsZipWithInput xor (snd _ _) hpiv) (snd _ _)
-  convert ite' (unary_lt' hpIdx ((length_list encBits).comp (fst _ _)))
-    (mapWithInput (f := fun par v =>
-      if listDot par.2 v then
-        List.zipWith xor v (par.1.getD ((par.1.map (listDot par.2)).idxOf true) [])
-      else v) (fst (encList encBits) encBits) hrow)
-    (fst (encList encBits) encBits) using 1
-  funext p
-  unfold kernelStepBits
-  simp only [Function.comp_def, decide_eq_true_eq]
+  polytime [kernelStepBits]
 
 private theorem polyTime_kernelBasisBits :
     ComputableInPolyTime (fun p : ℕ × List (List Bool) => kernelBasisBits p.1 p.2)
@@ -415,50 +341,27 @@ private theorem polyTime_kernelBasisBits :
 @[fun_prop]
 theorem computableInPolyTime_kernelVecBits :
     ComputableInPolyTime (fun p : ℕ × List (List Bool) => kernelVecBits p.1 p.2)
-      (encProd encUnary (encList encBits)) encBits :=
-  optionGetDWithInput
-    (findWithInput (test := fun _ v => v.any id) polyTime_kernelBasisBits
-      ((bitsAnyWithInput (test := fun _ b => b) id' (snd encBits encBool)).comp
-        (snd (encProd encUnary (encList encBits)) encBits)))
-    ((bitsReplicate false).comp (fst encUnary (encList encBits)))
+      (encProd encUnary (encList encBits)) encBits := by
+  have _ := polyTime_kernelBasisBits
+  polytime [kernelVecBits]
 
 private theorem polyTime_berlekampMatrix :
     ComputableInPolyTime berlekampMatrix encBits (encList encBits) := by
-  have hrow : ComputableInPolyTime
-      (fun x : List Bool × ℕ =>
-        (List.range ((x.1.length - 1) - 1)).map fun k =>
-          ((powerTable x.1).getD (2 * (k + 1)) []).getD x.2 false ^^ (x.2 == k + 1))
-      (encProd encBits encUnary) encBits :=
-    listToBits.comp (mapWithInput (range.comp (by fun_prop : ComputableInPolyTime
-      (fun x : List Bool × ℕ => (x.1.length - 1) - 1) (encProd encBits encUnary) encUnary))
-      (by fun_prop))
-  convert mapWithInput (f := fun g i =>
-      (List.range ((g.length - 1) - 1)).map fun k =>
-        ((powerTable g).getD (2 * (k + 1)) []).getD i false ^^ (i == k + 1))
-    (range.comp (by fun_prop : ComputableInPolyTime
-      (fun g : List Bool => g.length - 1) encBits encUnary)) hrow using 1
-  funext g
-  unfold berlekampMatrix
-  simp [Bool.beq_eq_decide_eq]
+  polytime [berlekampMatrix]
 
 private theorem polyTime_berlekampStep :
     ComputableInPolyTime berlekampStep encBits encBits := by
-  have hvec : ComputableInPolyTime
-      (fun g : List Bool => kernelVecBits ((polyTrim g).length - 2) (berlekampMatrix (polyTrim g)))
+  have _ := polyTime_berlekampMatrix
+  have _ : ComputableInPolyTime
+      (fun g : List Bool =>
+        polyGcd (polyTrim g)
+          (false :: kernelVecBits ((polyTrim g).length - 2) (berlekampMatrix (polyTrim g))))
       encBits encBits :=
-    computableInPolyTime_kernelVecBits.comp
-      ((by fun_prop : ComputableInPolyTime (fun g : List Bool => (polyTrim g).length - 2)
-        encBits encUnary).prod (polyTime_berlekampMatrix.comp computableInPolyTime_polyTrim))
-  convert ite' (unary_le' (length_bits.comp computableInPolyTime_polyTrim) (.const 2))
-    computableInPolyTime_polyTrim
-    (ite' (bitsAnyWithInput (test := fun _ b => b) hvec (snd _ _))
-      (computableInPolyTime_polyGcd.comp
-        (computableInPolyTime_polyTrim.prod (bitsCons (.const false) hvec)))
-      computableInPolyTime_polyTrim) using 1
-  funext g
-  unfold berlekampStep
-  simp only [Function.comp_def, decide_eq_true_eq]
-  rfl
+    computableInPolyTime_polyGcd.comp
+      (g := fun g : List Bool =>
+        (polyTrim g, false :: kernelVecBits ((polyTrim g).length - 2)
+          (berlekampMatrix (polyTrim g)))) (by polytime)
+  polytime [berlekampStep]
 
 private theorem length_berlekampStep_le (g : List Bool) :
     (berlekampStep g).length ≤ g.length := by
@@ -597,6 +500,7 @@ private theorem polyTime_shoupLMulSum :
 
 attribute [local irreducible] shoupLMulSum
 
+@[local fun_prop]
 private theorem polyTime_shoupLMulSum' {α : Type} {enc : α ↪ List Bool}
     {a b : α → List (List Bool)} {cnt o1 o2 : α → ℕ}
     (ha : ComputableInPolyTime a enc (encList encBits))
@@ -612,27 +516,13 @@ private theorem polyTime_shoupLMul :
         shoupLMul p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encUnary encBits) (encProd (encList encBits) (encList encBits)))
       (encList encBits) := by
-  let EP := encProd (encProd encUnary encBits) (encProd (encList encBits) (encList encBits))
-  have hcell : ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × (List (List Bool) × List (List Bool))) × ℕ =>
-        polyMod (polyAdd (shoupLMulSum x.1.2.1 x.1.2.2 (x.2 + 1) 0 x.2)
-          (false :: shoupLMulSum x.1.2.1 x.1.2.2 (x.1.1.1 - 1 - x.2) (x.2 + 1) (x.1.1.1 - 1)))
-          x.1.1.2)
-      (encProd EP encUnary) encBits :=
-    polyTime_polyMod'
-      (polyTime_polyAdd'
-        (polyTime_shoupLMulSum' (by fun_prop) (by fun_prop)
-          (by fun_prop) (.const 0) (snd _ _))
-        (bitsCons (.const false)
-          (polyTime_shoupLMulSum' (by fun_prop) (by fun_prop)
-            (by fun_prop) (by fun_prop)
-            (by fun_prop))))
-      (by fun_prop)
-  convert mapWithInput
-    (f := fun (p : (ℕ × List Bool) × (List (List Bool) × List (List Bool))) (k : ℕ) =>
-      polyMod (polyAdd (shoupLMulSum p.2.1 p.2.2 (k + 1) 0 k)
-        (false :: shoupLMulSum p.2.1 p.2.2 (p.1.1 - 1 - k) (k + 1) (p.1.1 - 1))) p.1.2)
-    (range.comp ((fst encUnary encBits).comp (fst _ _))) hcell using 1
+  convert (show ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × (List (List Bool) × List (List Bool)) =>
+        (List.range p.1.1).map fun k =>
+          polyMod (polyAdd (shoupLMulSum p.2.1 p.2.2 (k + 1) 0 k)
+            (false :: shoupLMulSum p.2.1 p.2.2 (p.1.1 - 1 - k) (k + 1) (p.1.1 - 1))) p.1.2)
+      (encProd (encProd encUnary encBits) (encProd (encList encBits) (encList encBits)))
+      (encList encBits) by polytime) using 1
   funext p
   unfold shoupLMul
   refine congrArg (fun fn => (List.range p.1.1).map fn) (funext fun k => ?_)

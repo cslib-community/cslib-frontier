@@ -439,9 +439,7 @@ theorem sum_card_filter_dpDecode_ne_le (C' : (Fin k → U) → Fin k → V) (f :
             have : 0 ≤ Real.log (8 / ε) := Real.log_nonneg (by rw [le_div_iff₀ hε]; linarith)
             refine mul_le_mul hratio hm (by positivity) (by positivity)
         _ = _ := by ring
-    calc Real.exp (-(m * (n ^ (#P + 1) * θ / N))) ≤ Real.exp (-Real.log (8 / ε)) :=
-          Real.exp_le_exp.2 (by linarith)
-      _ = ε / 8 := by rw [Real.exp_neg, Real.exp_log (by positivity)]; field_simp
+    exact Real.exp_neg_le_div_of_log (by norm_num) hε hmle
   -- the bad pairs
   have hbad : (∑ x, (#(badPairs C' f P b₀ x) : ℝ)) ≤ ε / 32 * k * #S := by
     rw [← Nat.cast_sum, sum_card_badPairs, Nat.cast_sum]

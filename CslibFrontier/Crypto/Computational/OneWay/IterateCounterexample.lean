@@ -9,16 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # A one-way function whose iterates are not one-way
@@ -147,10 +144,9 @@ theorem not_oneWay_iterate_collapse {g : List Bool → List Bool} {length : ℕ 
     (hk : ∀ᶠ n in Filter.atTop, 2 ≤ k n) :
     ¬ OneWay (fun x => (collapse g)^[k x.length] x) := by
   intro hf
-  have hzeros : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encProd encUnary encBits) encBits := by polytime
   refine not_negligible_const one_ne_zero
-    ((hf.inversion_negligible (fun n _ => pure (List.replicate n false)) hzeros.isPPTOn).congr' ?_)
+    ((hf.inversion_negligible (fun n _ => pure (List.replicate n false)) (by realize_ppt)).congr'
+      ?_)
   filter_upwards [hk] with n hn
   obtain ⟨j, hj⟩ : ∃ j, k n = j + 2 := ⟨k n - 2, by omega⟩
   have hgame : ProbComp.eval (inversionGame (fun x => (collapse g)^[k x.length] x)
@@ -171,9 +167,7 @@ def markInverter (adversary : Inverter) : Inverter :=
 /-- `markInverter adversary` is uniform strict PPT when `adversary` is. -/
 theorem isPPT_markInverter {adversary : Inverter} (hadversary : IsPPT encBits adversary) :
     IsPPT encBits (markInverter adversary) := by
-  refine hadversary.preprocess (ComputableInPolyTime.fst encUnary encBits) ?_
-  unfold mark
-  polytime
+  realize_ppt [markInverter, mark]
 
 /-- Inverting `collapse g` succeeds at most as often as inverting `g` with the marked challenge,
 plus the probability `2^-(n / 2)` of a low-zero input. -/
@@ -220,12 +214,9 @@ theorem succProbability_inversionGame_collapse_le (g : List Bool → List Bool)
 
 /-- **`collapse g` is one-way** when `g` is one-way. -/
 theorem oneWay_collapse {g : List Bool → List Bool} (hg : OneWay g) : OneWay (collapse g) := by
-  have hpoly := hg.polyTime
-  refine OneWay.of_inversion_negligible ?_ fun A hA => ?_
-  · unfold collapse lowZero mark
-    polytime
-  · have _ := hg.inversion_negligible _ (isPPT_markInverter hA)
-    negligible using succProbability_inversionGame_collapse_le g A
+  refine OneWay.of_inversion_negligible (by realize_ppt [collapse, lowZero, mark]) fun A hA => ?_
+  have _ := hg.inversion_negligible _ (isPPT_markInverter hA)
+  negligible using succProbability_inversionGame_collapse_le g A
 
 end IterateCounterexample
 

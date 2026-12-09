@@ -116,7 +116,6 @@ theorem solver_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
   have hlen_enc : 3 + (G.φ.flatMap (encodeClauseBy Fin.val)).length = G.encode.length + 1 := by
     simp only [Instance.encode, List.length_cons]; omega
   have hob : G.encode.length + 1 = G.outAddrBase := rfl
-  refine WP.exists_execWithin ?_
   wram_exec * [solver, headerSetupCode, checkClausesCode, Data.init_regs, Data.init_mem_zero, hm1,
     hm2, hob]
   wram_call (checkClausesLoop_spec G hfit G.φ 0 3 true) [hlen_enc, clauseMemAt_init G]

@@ -15,8 +15,6 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Game.Retry
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -68,16 +66,6 @@ open Probability Complexity Logic.PL Turing.MultiTapeTM
 
 /-! ### Polynomial-time certificates for protocol gadgets -/
 
-private theorem computableInPolyTime_clauseLitVar (i : ℕ) {α : Type} {input : α ↪ List Bool}
-    {c : α → Clause ℕ} (hc : ComputableInPolyTime c input (encClause encNat)) :
-    ComputableInPolyTime (fun a => ((c a).getD i (0, false)).1) input encNat :=
-  (hc.listGetDWithInput (.const i) (0, false)).fst'
-
-private theorem computableInPolyTime_clauseLitPol (i : ℕ) {α : Type} {input : α ↪ List Bool}
-    {c : α → Clause ℕ} (hc : ComputableInPolyTime c input (encClause encNat)) :
-    ComputableInPolyTime (fun a => ((c a).getD i (0, false)).2) input encBool :=
-  (hc.listGetDWithInput (.const i) (0, false)).snd'
-
 @[fun_prop]
 theorem computableInPolyTime_gmwBit0Of8 {α : Type} {input : α ↪ List Bool} {t : α → ℕ}
     (ht : ComputableInPolyTime t input encUnary) :
@@ -110,10 +98,7 @@ theorem computableInPolyTime_clauseEvalBits {α : Type} {input : α ↪ List Boo
     (hb₀ : ComputableInPolyTime b₀ input encBool) (hb₁ : ComputableInPolyTime b₁ input encBool)
     (hb₂ : ComputableInPolyTime b₂ input encBool) :
     ComputableInPolyTime (fun a => clauseEvalBits (c a) (b₀ a) (b₁ a) (b₂ a)) input encBool := by
-  have hp0 := computableInPolyTime_clauseLitPol 0 hc
-  have hp1 := computableInPolyTime_clauseLitPol 1 hc
-  have hp2 := computableInPolyTime_clauseLitPol 2 hc
-  polytime [clauseEvalBits]
+  realize_ppt [clauseEvalBits]
 
 @[fun_prop]
 theorem computableInPolyTime_varBit {α : Type} {input : α ↪ List Bool}
@@ -129,10 +114,6 @@ theorem computableInPolyTime_clauseTableRow {α : Type} {input : α ↪ List Boo
     (hφ : ComputableInPolyTime φ input encCNF) (hm : ComputableInPolyTime m input encBits)
     (hc : ComputableInPolyTime c input (encClause encNat)) :
     ComputableInPolyTime (fun a => clauseTableRow (φ a) (m a) (c a)) input encBits := by
-  have _ := computableInPolyTime_clauseLitVar 0 (hc.comp (.fst input encUnary))
-  have _ := computableInPolyTime_clauseLitVar 1 (hc.comp (.fst input encUnary))
-  have _ := computableInPolyTime_clauseLitVar 2 (hc.comp (.fst input encUnary))
-  dsimp only [Function.comp_def] at *
   realize_ppt [clauseTableRow]
 
 @[fun_prop]
@@ -141,10 +122,6 @@ theorem computableInPolyTime_clauseActiveRow {α : Type} {input : α ↪ List Bo
     (hφ : ComputableInPolyTime φ input encCNF) (hv : ComputableInPolyTime v input encBits)
     (hc : ComputableInPolyTime c input (encClause encNat)) :
     ComputableInPolyTime (fun a => clauseActiveRow (φ a) (v a) (c a)) input encBits := by
-  have _ := computableInPolyTime_clauseLitVar 0 (hc.comp (.fst input encUnary))
-  have _ := computableInPolyTime_clauseLitVar 1 (hc.comp (.fst input encUnary))
-  have _ := computableInPolyTime_clauseLitVar 2 (hc.comp (.fst input encUnary))
-  dsimp only [Function.comp_def] at *
   realize_ppt [clauseActiveRow]
 
 @[fun_prop]

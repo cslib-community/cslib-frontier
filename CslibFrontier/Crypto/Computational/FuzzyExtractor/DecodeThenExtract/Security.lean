@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Asymptotic security of the LWE fuzzy extractor at power-of-two modulus
@@ -271,22 +266,13 @@ private theorem words_reductionInput (x : LWE.Input l m w) (a : List (List ℕ))
   rw [Input.words, helperWord_reductionInput]
   simp only [reductionInput, keyWord_coinVector]
 
-/-! ### Polynomial-time computation of the input words -/
+/-! ### Certificates for the reductions -/
 
-section PolyTime
+attribute [local fun_prop] LWE.computableInPolyTime_secParam
 
-open ComputableInPolyTime
-
-variable {α : Type} {input : α ↪ List Bool}
-
-private theorem computableInPolyTime_keyWordOf {k w : α → ℕ} {keyCoins : α → List ℕ}
-    (hk : ComputableInPolyTime k input encUnary) (hw : ComputableInPolyTime w input encUnary)
-    (hcoins : ComputableInPolyTime keyCoins input (encList encNat)) :
-    ComputableInPolyTime (fun a => keyWordOf (k a) (w a) (keyCoins a)) input encBits := by
-  realize_ppt [keyWordOf]
-
-private theorem computableInPolyTime_helperWordOf {m k l w : α → ℕ} {lweWord : α → List Bool}
-    {a : α → List (List ℕ)} {b : α → List ℕ}
+@[local fun_prop]
+private theorem computableInPolyTime_helperWordOf {α : Type} {input : α ↪ List Bool}
+    {m k l w : α → ℕ} {lweWord : α → List Bool} {a : α → List (List ℕ)} {b : α → List ℕ}
     (hm : ComputableInPolyTime m input encUnary) (hk : ComputableInPolyTime k input encUnary)
     (hl : ComputableInPolyTime l input encUnary) (hw : ComputableInPolyTime w input encUnary)
     (hlweWord : ComputableInPolyTime lweWord input encBits)
@@ -295,12 +281,6 @@ private theorem computableInPolyTime_helperWordOf {m k l w : α → ℕ} {lweWor
     ComputableInPolyTime
       (fun x => helperWordOf (m x) (k x) (l x) (w x) (lweWord x) (a x) (b x)) input encBits := by
   realize_ppt [helperWordOf]
-
-end PolyTime
-
-/-! ### Certificates for the reductions -/
-
-attribute [local fun_prop] LWE.computableInPolyTime_secParam
 
 /-- Building the distinguisher input from an LWE input and coins is polynomial-time. -/
 @[local fun_prop]
@@ -314,18 +294,16 @@ private theorem computableInPolyTime_reductionInput {β : Type} {enc : β ↪ Li
     (hkeyCoins : ComputableInPolyTime keyCoins enc (encList encNat)) :
     ComputableInPolyTime (fun q => reductionInput (k := k) (x q) (a q) (b q) (keyCoins q)) enc
       (encInput m k l w) := by
-  have hκ : ComputableInPolyTime (fun q => (x q).secParam) enc encUnary :=
-    LWE.computableInPolyTime_secParam.comp hx
-  have hword := LWE.computableInPolyTime_augmentedWord.comp hx
-  refine ComputableInPolyTime.of_enc_eq
-    (ComputableInPolyTime.prod hκ
-      ((computableInPolyTime_keyWordOf (hk.comp hκ) (hw.comp hκ) hkeyCoins).prod
-      (computableInPolyTime_helperWordOf (hm.comp hκ) (hk.comp hκ) (hl.comp hκ) (hw.comp hκ)
-        hword ha hb))) fun q => ?_
-  change encProd encUnary (encProd encBits encBits) (reductionInput (x q) (a q) (b q)
-    (keyCoins q)).words = _
-  rw [words_reductionInput]
-  rfl
+  have _ := LWE.computableInPolyTime_augmentedWord.comp hx
+  refine ComputableInPolyTime.of_enc_eq (by realize_ppt [keyWordOf] :
+      ComputableInPolyTime (fun q => ((x q).secParam,
+        (keyWordOf (k (x q).secParam) (w (x q).secParam) (keyCoins q),
+         helperWordOf (m (x q).secParam) (k (x q).secParam) (l (x q).secParam) (w (x q).secParam)
+           (Cslib.Matrix.toBinary (LWE.augmentedMatrix (x q).matrix (x q).target)) (a q) (b q))))
+      enc (encProd encUnary (encProd encBits encBits))) fun q => by
+    change encProd encUnary (encProd encBits encBits) (reductionInput (x q) (a q) (b q)
+      (keyCoins q)).words = _
+    rw [words_reductionInput]
 
 /-- The word program of `keyReduction`: sample the coins as naturals and run the distinguisher on
 the input they determine. -/
@@ -361,22 +339,6 @@ private theorem eval_uniformReductionWords (D : Distinguisher m k l w) (x : LWE.
     ProbComp.eval_replicate_replicate_sampleBinaryNat, ProbComp.eval_replicate_sampleBinaryNat,
     PMF.bind_map, Function.comp_def, reductionInput, coinMatrix_ofFn, coinVector_ofFn]
 
-private theorem isPPTOn_sampleCoins {β : Type} {enc : β ↪ List Bool} {κ : β → ℕ}
-    (hκ : ComputableInPolyTime κ enc encUnary) (hk : ComputableInPolyTime k encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary) :
-    IsPPTOn enc (encList encNat) fun q => sampleCoins (k (κ q)) (w (κ q)) := by
-  realize_ppt [sampleCoins]
-
-/-- Sampling the coins is strict PPT on LWE inputs. -/
-private theorem isPPTOn_sampleCoinRows (hm : ComputableInPolyTime m encUnary encUnary)
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary) :
-    IsPPTOn (LWE.encInput l m w) (encList (encList encNat))
-      fun x => sampleCoinRows (m x.secParam) (k x.secParam) (w x.secParam) := by
-  have _ := isPPTOn_sampleCoins (enc := LWE.encInput l m w)
-    LWE.computableInPolyTime_secParam hk hw
-  realize_ppt [sampleCoinRows]
-
 /-- **`keyReduction` is PPT.** When `m, k, l, w` are computable in polynomial time in unary, the
 real-key reduction of a PPT distinguisher family is a uniform strict PPT LWE distinguisher. -/
 theorem isPPT_keyReduction (hm : ComputableInPolyTime m encUnary encUnary)
@@ -384,12 +346,9 @@ theorem isPPT_keyReduction (hm : ComputableInPolyTime m encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     {D : Distinguisher m k l w} (hD : D.IsPPT) : (keyReduction D).IsPPT := by
-  have _ := isPPTOn_sampleCoinRows (l := l) hm hk hw
-  have _ := isPPTOn_sampleCoins (enc := LWE.encInput l m w)
-    LWE.computableInPolyTime_secParam hk hw
   unfold Distinguisher.IsPPT at hD
   exact (show IsPPTOn (LWE.encInput l m w) encBool (keyReductionWords D) by
-    realize_ppt [keyReductionWords]).congr (eval_keyReductionWords D)
+    realize_ppt [keyReductionWords, sampleCoinRows, sampleCoins]).congr (eval_keyReductionWords D)
 
 /-- **`uniformReduction` is PPT.** When `m, k, l, w` are computable in polynomial time in unary,
 the uniform-key reduction of a PPT distinguisher family is a uniform strict PPT LWE
@@ -399,12 +358,10 @@ theorem isPPT_uniformReduction (hm : ComputableInPolyTime m encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     {D : Distinguisher m k l w} (hD : D.IsPPT) : (uniformReduction D).IsPPT := by
-  have _ := isPPTOn_sampleCoinRows (l := l) hm hk hw
-  have _ := isPPTOn_sampleCoins (enc := LWE.encInput l m w)
-    LWE.computableInPolyTime_secParam hk hw
   unfold Distinguisher.IsPPT at hD
   exact (show IsPPTOn (LWE.encInput l m w) encBool (uniformReductionWords D) by
-    realize_ppt [uniformReductionWords]).congr (eval_uniformReductionWords D)
+    realize_ppt [uniformReductionWords, sampleCoinRows, sampleCoins]).congr
+      (eval_uniformReductionWords D)
 
 end LWEFamily
 

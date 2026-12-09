@@ -198,8 +198,7 @@ private lemma numer_eq (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
 omit [CharP F 2] in
 private lemma natDegree_trace_le (hq : Fintype.card F = 2 ^ n) (a b c : F) :
     (frobeniusSum n (frobU a b c)).natDegree ≤ 2 * Fintype.card F := by
-  rw [hq, frobeniusSum, frobU]
-  nat_degree
+  nat_degree [hq, frobeniusSum, frobU]
   rw [natDegree_cubicPoly]
   have : 2 ^ ‹_› * 2 ≤ 2 ^ n :=
     pow_succ 2 _ ▸ Nat.pow_le_pow_right two_pos (Finset.mem_range.1 ‹_›)

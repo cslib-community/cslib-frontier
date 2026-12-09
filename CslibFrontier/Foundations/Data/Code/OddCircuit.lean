@@ -13,8 +13,8 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dual.Lemmas
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -265,22 +265,19 @@ theorem exists_mulVec_ne_zero_of_sum_lt_one (B : Finset (ι → ZMod 2)) (m : �
   have hcard : (Fintype.card (Matrix (Fin m) ι (ZMod 2)) : ℝ) = 2 ^ (m * Fintype.card ι) := by
     change ((Fintype.card (Fin m → ι → ZMod 2) : ℕ) : ℝ) = _
     simp [ZMod.card, ← pow_mul, mul_comm]
-  have hlt : ∑ M, (Z M : ℝ) < ∑ _M : Matrix (Fin m) ι (ZMod 2), (1 : ℝ) := by
-    rw [sum_const, card_univ, nsmul_eq_mul, mul_one, hcard]
-    rw [← Nat.cast_sum, hdouble, Nat.cast_sum]
-    have hpos : (0 : ℝ) < 2 ^ (m * Fintype.card ι) := by positivity
-    calc ∑ S ∈ C, (#{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} : ℝ)
-        ≤ ∑ S ∈ C, (2 : ℝ) ^ (m * Fintype.card ι) * ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
-          refine sum_le_sum fun S hS => ?_
-          have hS' := (mem_filter.1 hS).2.1
-          have hle := card_filter_forall_mulVec_eq_zero_mul_le hS' m
-          rw [inv_pow, ← pow_mul, le_mul_inv_iff₀ (by positivity)]
-          exact_mod_cast hle
-      _ = 2 ^ (m * Fintype.card ι) * ∑ S ∈ C, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
-          rw [mul_sum]
-      _ < 2 ^ (m * Fintype.card ι) * 1 := by gcongr
-      _ = _ := mul_one _
-  obtain ⟨M, -, hM⟩ := exists_lt_of_sum_lt hlt
+  obtain ⟨M, -, hM⟩ := exists_lt_of_sum_lt_card_mul (s := Finset.univ)
+    (f := fun M : Matrix (Fin m) ι (ZMod 2) => (Z M : ℝ)) (c := 1) <| by
+      rw [card_univ, hcard, ← Nat.cast_sum, hdouble, Nat.cast_sum]
+      have hpos : (0 : ℝ) < 2 ^ (m * Fintype.card ι) := by positivity
+      calc ∑ S ∈ C, (#{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} : ℝ)
+          ≤ ∑ S ∈ C, (2 : ℝ) ^ (m * Fintype.card ι) * ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
+            refine sum_le_sum fun S hS => ?_
+            have hS' := (mem_filter.1 hS).2.1
+            have hle := card_filter_forall_mulVec_eq_zero_mul_le hS' m
+            rw [inv_pow, ← pow_mul, le_mul_inv_iff₀ (by positivity)]
+            exact_mod_cast hle
+        _ = 2 ^ (m * Fintype.card ι) * ∑ S ∈ C, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := (mul_sum ..).symm
+        _ < 2 ^ (m * Fintype.card ι) * 1 := by gcongr
   have hZ : Z M = 0 := by exact_mod_cast Nat.lt_one_iff.1 (by exact_mod_cast hM)
   -- Inside `K = B ∩ ker M` every zero-sum subset is even.
   set K := {x ∈ B | M *ᵥ x = 0} with hK

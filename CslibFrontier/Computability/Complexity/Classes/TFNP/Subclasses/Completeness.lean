@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Completeness of canonical total search problems
@@ -148,15 +146,9 @@ private theorem exists_costCodes {n : α → ℕ} {C : α × List Bool → ℕ}
   obtain ⟨m, hm, hbits⟩ := exists_length_bits_le hn hC
   have hword : ComputableInPolyTime
       (fun p : α × List Bool => binaryWord (m p.1) (C p)) (encProd enc encBits) encBits := by
-    have hbits := (ComputableInPolyTime.of_eq (f := Nat.bits)
-      (encIn := encNat) (encOut := encBits) fun _ => rfl).comp hC
-    have hpadding := ComputableInPolyTime.unary_sub.comp
-      ((hm.comp (ComputableInPolyTime.fst enc encBits)).prod
-        (ComputableInPolyTime.length_bits.comp hbits))
-    simpa only [binaryWord, Function.comp_def] using
-      ComputableInPolyTime.bitsAppend
-        ((ComputableInPolyTime.bitsReplicate false).comp hpadding)
-        (ComputableInPolyTime.bitsReverse.comp hbits)
+    have _ : ComputableInPolyTime Nat.bits encNat encBits :=
+      ComputableInPolyTime.of_eq fun _ => rfl
+    polytime [binaryWord]
   have hword_len (a : α) (u : List Bool) (hu : u.length = n a) :
       (binaryWord (m a) (C (a, u))).length = m a := by
     have := hbits a u hu

@@ -25,8 +25,10 @@ import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Analysis.InnerProductSpace.Projection.FiniteDimensional
 import Mathlib.Analysis.Matrix.Spectrum
@@ -191,18 +193,10 @@ private theorem sum_exp_orthonormal_pointwise_le {n d : ℕ}
   have hrew (x : BitString n) :
       (∏ j : Fin d, Real.exp ((c * ⟪u j, signWord x⟫) * g j)) =
         Real.exp (c * ∑ i : Fin n, w i * signVal (x i)) := by
-    rw [← Real.exp_sum, mul_sum]
+    rw [← Real.exp_sum]
     congr 1
-    have hinner (j : Fin d) :
-        ⟪u j, signWord x⟫ = ∑ i : Fin n, (u j).ofLp i * signVal (x i) := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
-      exact sum_congr rfl fun i _ => by simp [signWord, mul_comm]
-    simp_rw [hinner, mul_sum, sum_mul]
-    rw [sum_comm]
-    refine sum_congr rfl fun i _ => ?_
-    dsimp only [w]
-    rw [sum_mul, mul_sum]
-    exact sum_congr rfl fun j _ => by ring
+    sum_ring [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, signWord, WithLp.ofLp_toLp,
+      star_trivial, w]
   have hortho_norm : ∑ i : Fin n, (w i) ^ 2 = ∑ j : Fin d, (g j) ^ 2 := by
     have hvec : ∑ i : Fin n, (w i) ^ 2 = ‖∑ j : Fin d, g j • u j‖ ^ 2 := by
       rw [EuclideanSpace.real_norm_sq_eq]
@@ -724,13 +718,8 @@ private theorem inner_sum_smul_eq_dotProduct_mulVec {n k : ℕ}
     (xv : Fin k → EuclideanSpace ℝ (Fin n)) (a b : Fin k → ℝ) :
     ⟪∑ j : Fin k, a j • xv j, ∑ l : Fin k, b l • xv l⟫ =
       dotProduct a ((Matrix.of fun i j => ⟪xv i, xv j⟫) *ᵥ b) := by
-  rw [sum_inner, dotProduct]
-  refine sum_congr rfl fun j _ => ?_
-  rw [inner_sum, Matrix.mulVec, dotProduct, mul_sum]
-  refine sum_congr rfl fun l _ => ?_
-  rw [inner_smul_left, inner_smul_right, conj_trivial]
-  simp only [Matrix.of_apply]
-  ring
+  sum_ring [sum_inner, inner_sum, inner_smul_left, inner_smul_right, conj_trivial, dotProduct,
+    Matrix.mulVec, Matrix.of_apply]
 
 /-- Every eigenvalue of a real Gram matrix `G_{i, j} = ⟪xv i, xv j⟫` is nonnegative. -/
 private theorem gramMatrix_eigenvalues_nonneg {n k : ℕ} (xv : Fin k → EuclideanSpace ℝ (Fin n))
@@ -765,12 +754,8 @@ private theorem gramMatrix_rightSingular_orthonormal {n k s : ℕ}
         ⟪∑ j : Fin k, (hG_herm.eigenvectorBasis ia).ofLp j • xv j,
          ∑ l : Fin k, (hG_herm.eigenvectorBasis ib).ofLp l • xv l⟫ =
         hG_herm.eigenvalues ib * ⟪hG_herm.eigenvectorBasis ia, hG_herm.eigenvectorBasis ib⟫ := by
-      rw [inner_sum_smul_eq_dotProduct_mulVec]
-      rw [hG_herm.mulVec_eigenvectorBasis ib, EuclideanSpace.inner_eq_star_dotProduct,
-        dotProduct, dotProduct, mul_sum]
-      refine sum_congr rfl fun j _ => ?_
-      simp only [Pi.smul_apply, smul_eq_mul, star_trivial]
-      ring
+      rw [inner_sum_smul_eq_dotProduct_mulVec, hG_herm.mulVec_eigenvectorBasis ib]
+      sum_ring [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Pi.smul_apply, star_trivial]
     dsimp only [w]
     rw [inner_smul_left, inner_smul_right, hquad]
     simp only [conj_trivial]
@@ -1315,9 +1300,6 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
   have hcard_prod : (Fintype.card (BitString n × BitString n) : ℝ) = (4 : ℝ) ^ n := by
     rw [Fintype.card_prod, BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ← mul_pow]
     norm_num
-  have hmass (x y : BitString n) :
-      ((PMF.uniformOfFintype (BitString n × BitString n)) (x, y)).toReal = 1 / (4 : ℝ) ^ n := by
-    rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_prod, one_div]
   have hyes_le :
       (∑ x ∈ A, ∑ y ∈ B,
         if |(signInner x y : ℝ)| ≤ Real.sqrt n / 8 then
@@ -1325,7 +1307,7 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
       (#A : ℝ) * (#B : ℝ) / (4 : ℝ) ^ n := by
     calc _ ≤ ∑ _x ∈ A, ∑ _y ∈ B, (1 / (4 : ℝ) ^ n) :=
           sum_le_sum fun x _ => sum_le_sum fun y _ => by
-            rw [hmass]
+            rw [PMF.uniformOfFintype_apply_toReal, hcard_prod, one_div]
             split_ifs
             · exact le_rfl
             · positivity
@@ -1337,16 +1319,14 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
         if Real.sqrt n / 4 < |(signInner x y : ℝ)| then
           ((PMF.uniformOfFintype (BitString n × BitString n)) (x, y)).toReal else 0) =
       (#{q ∈ A ×ˢ B | Real.sqrt n / 4 < |(signInner q.1 q.2 : ℝ)|} : ℝ) / (4 : ℝ) ^ n := by
-    simp_rw [hmass]
+    simp only [PMF.uniformOfFintype_apply_toReal, hcard_prod, ← one_div]
     have hcnt :
         (∑ x ∈ A, ∑ y ∈ B, if Real.sqrt n / 4 < |(signInner x y : ℝ)| then (1 : ℝ) else 0) =
         (#{q ∈ A ×ˢ B | Real.sqrt n / 4 < |(signInner q.1 q.2 : ℝ)|} : ℝ) := by
       rw [← Finset.sum_product', Finset.card_filter, Nat.cast_sum]
       exact sum_congr rfl fun _ _ => by split_ifs <;> simp
-    rw [← hcnt, sum_div]
-    refine sum_congr rfl fun _ _ => ?_
-    rw [sum_div]
-    exact sum_congr rfl fun _ _ => by split_ifs <;> ring
+    rw [← hcnt]
+    sum_ring [ite_div, zero_div]
   by_cases hbig :
       (1 / 1000000 : ℝ) * (#A : ℝ) * (#B : ℝ) ≤
         (#{q ∈ A ×ˢ B | Real.sqrt n / 4 < |(signInner q.1 q.2 : ℝ)|} : ℝ)
@@ -1667,7 +1647,7 @@ private theorem uniform_signInner_small_ge {n : ℕ} (hn : 256 ≤ n) :
   have hpt (q : BitString n × BitString n) :
       ((PMF.uniformOfFintype (BitString n × BitString n)) q).toReal =
         1 / ((2 : ℝ) ^ n * (2 : ℝ) ^ n) := by
-    rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_prod, one_div]
+    rw [PMF.uniformOfFintype_apply_toReal, hcard_prod, one_div]
   refine le_trans ?_ (le_of_eq (by
     have hconst :
         (#{q : BitString n × BitString n | |(signInner q.1 q.2 : ℝ)| ≤ Real.sqrt n / 8} : ℝ) /

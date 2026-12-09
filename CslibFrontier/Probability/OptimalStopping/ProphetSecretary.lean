@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Probability.OptimalStopping.ProphetIID
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.GroupTheory.Perm.Basic
-import CslibFrontier.Probability.IID
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
@@ -407,47 +408,6 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
 
 /-! ### Existence of a single threshold with overall rejection probability `e⁻¹` -/
 
-private theorem toOuterMeasure_piFin_forall {n : ℕ} (μ : Fin n → PMF ℝ≥0) (P : ℝ≥0 → Prop) :
-    (piFin μ).toOuterMeasure {x | ∀ i, P (x i)} =
-      ∏ i : Fin n, (μ i).toOuterMeasure {v | P v} := by
-  classical
-  induction n with
-  | zero =>
-    rw [piFin, PMF.toOuterMeasure_pure_apply]
-    simp
-  | succ m ih =>
-    have hset : {x : Fin (m + 1) → ℝ≥0 | ∀ i, P (x i)} =
-        {x | P (x 0) ∧ ∀ j : Fin m, P (x j.succ)} := by
-      ext x; exact Fin.forall_fin_succ
-    rw [hset, Fin.prod_univ_succ, ← ih (fun j => μ j.succ), PMF.toOuterMeasure_apply]
-    have hrew : (∑' x : Fin (m + 1) → ℝ≥0,
-        ({x | P (x 0) ∧ ∀ j : Fin m, P (x j.succ)} : Set _).indicator (piFin μ) x) =
-        ∑' x : Fin (m + 1) → ℝ≥0,
-          piFin μ x * ((if P (x 0) then (1 : ℝ≥0∞) else 0) *
-            (if ∀ j : Fin m, P (x j.succ) then 1 else 0)) := by
-      refine tsum_congr fun x => ?_
-      by_cases h0 : P (x 0) <;> by_cases h1 : ∀ j : Fin m, P (x j.succ) <;>
-        simp [Set.indicator, h0, h1]
-    rw [hrew, piFin, tsum_bind_mul]
-    have hinner (a : ℝ≥0) :
-        ∑' b : Fin (m + 1) → ℝ≥0, ((piFin fun j => μ j.succ).map (Fin.cons a)) b *
-          ((if P (b 0) then (1 : ℝ≥0∞) else 0) *
-            (if ∀ j : Fin m, P (b j.succ) then 1 else 0)) =
-          (if P a then (1 : ℝ≥0∞) else 0) *
-            ∑' v, piFin (fun j => μ j.succ) v *
-              (if ∀ j : Fin m, P (v j) then (1 : ℝ≥0∞) else 0) := by
-      rw [tsum_map_mul, ← ENNReal.tsum_mul_left]
-      refine tsum_congr fun v => ?_
-      simp only [Fin.cons_zero, Fin.cons_succ]
-      ring
-    simp_rw [hinner, ← mul_assoc, ENNReal.tsum_mul_right]
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    congr 1
-    · refine tsum_congr fun a => ?_
-      by_cases ha : P a <;> simp [Set.indicator, ha]
-    · refine tsum_congr fun v => ?_
-      by_cases hv : ∀ j : Fin m, P (v j) <;> simp [Set.indicator, hv]
-
 private theorem toOuterMeasure_tieReject (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
     (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} =
       1 - (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} := by
@@ -477,31 +437,22 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have : NeZero n := ⟨hn.ne'⟩
   let finMax : (Fin n → ℝ≥0) → ℝ≥0 := fun x => Finset.univ.sup' Finset.univ_nonempty x
   let ν : PMF ℝ≥0 := (piFin μ).map finMax
-  have hexp_pos : 0 < Real.exp (-1) := Real.exp_pos _
   have hexp_lt1 : Real.exp (-1) < 1 := by
     rw [Real.exp_lt_one_iff]; norm_num
   have hq_pos : (0 : ℝ≥0∞) < ENNReal.ofReal (1 - Real.exp (-1)) :=
     ENNReal.ofReal_pos.mpr (by linarith)
   have hq_le1 : ENNReal.ofReal (1 - Real.exp (-1)) ≤ 1 := by
     rw [← ENNReal.ofReal_one]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
+    exact ENNReal.ofReal_le_ofReal (by linarith [Real.exp_pos (-1)])
   obtain ⟨τ, hgt, hge⟩ := PMF.exists_tail_quantile ν hq_pos hq_le1
-  have h1 : ENNReal.ofReal (1 - Real.exp (-1)) + ENNReal.ofReal (Real.exp (-1)) = 1 := by
-    rw [← ENNReal.ofReal_add (by linarith) hexp_pos.le, sub_add_cancel, ENNReal.ofReal_one]
+  have h1 : ENNReal.ofReal (Real.exp (-1)) = 1 - ENNReal.ofReal (1 - Real.exp (-1)) := by
+    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by linarith), sub_sub_cancel]
   have hIic_ge : ENNReal.ofReal (Real.exp (-1)) ≤ ν.toOuterMeasure (Set.Iic τ) := by
-    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ioi τ)
-    rw [Set.compl_Ioi] at hc
-    refine ENNReal.le_of_add_le_add_left (a := ENNReal.ofReal (1 - Real.exp (-1)))
-      ENNReal.ofReal_ne_top ?_
-    rw [h1, ← hc]
-    gcongr
+    rw [h1, ← Set.compl_Ioi]
+    exact Probability.PMF.one_sub_le_toOuterMeasure_compl ν (Set.Ioi τ) hgt
   have hIio_le : ν.toOuterMeasure (Set.Iio τ) ≤ ENNReal.ofReal (Real.exp (-1)) := by
-    have hc := toOuterMeasure_add_compl_ennreal ν (Set.Ici τ)
-    rw [Set.compl_Ici] at hc
-    refine ENNReal.le_of_add_le_add_left (a := ν.toOuterMeasure (Set.Ici τ))
-      (toOuterMeasure_ne_top _ _) ?_
-    rw [hc, ← h1]
-    gcongr
+    rw [h1, ← Set.compl_Ici, Probability.PMF.toOuterMeasure_compl]
+    exact tsub_le_tsub_left hge 1
   let g : ℝ → ℝ := fun p =>
     ∏ i : Fin n, (1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + p * (μ i τ).toReal))
   have hg_cont : ContinuousOn g (Set.Icc 0 1) := by
@@ -510,9 +461,7 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have hIic_eq (i : Fin n) :
       1 - ((μ i).toOuterMeasure (Set.Ioi τ)).toReal =
         ((μ i).toOuterMeasure (Set.Iic τ)).toReal := by
-    have hadd := toOuterMeasure_toReal_add_compl (μ i) (Set.Ioi τ)
-    rw [Set.compl_Ioi] at hadd
-    linarith
+    rw [← Set.compl_Ioi, Probability.PMF.toOuterMeasure_toReal_compl]
   have hIio_eq (i : Fin n) :
       1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + (μ i τ).toReal) =
         ((μ i).toOuterMeasure (Set.Iio τ)).toReal := by
@@ -534,7 +483,7 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
       simp only [g, zero_mul, add_zero, hIic_eq, ← ENNReal.toReal_prod]
       congr 1
       change ∏ i : Fin n, (μ i).toOuterMeasure {v | v ≤ τ} = _
-      rw [← toOuterMeasure_piFin_forall μ (· ≤ τ)]
+      rw [← Cslib.Probability.PMF.toOuterMeasure_piFin_forall μ (fun _ => {v | v ≤ τ})]
       rw [show ν = (piFin μ).map finMax from rfl, PMF.toOuterMeasure_map_apply]
       congr 1; ext x
       simp [finMax, Finset.sup'_le_iff]
@@ -545,7 +494,7 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
       simp only [g, one_mul, hIio_eq, ← ENNReal.toReal_prod]
       congr 1
       change ∏ i : Fin n, (μ i).toOuterMeasure {v | v < τ} = _
-      rw [← toOuterMeasure_piFin_forall μ (· < τ)]
+      rw [← Cslib.Probability.PMF.toOuterMeasure_piFin_forall μ (fun _ => {v | v < τ})]
       rw [show ν = (piFin μ).map finMax from rfl, PMF.toOuterMeasure_map_apply]
       congr 1; ext x
       simp [finMax, Finset.sup'_lt_iff]

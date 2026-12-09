@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -605,13 +606,8 @@ private theorem totalPot_update {d : ℕ} (b : ℝ) (y : (Fin d → Bool) → Bo
     (seen : (Fin d → Bool) → PairState) (q : Fin d → Bool) (st : PairState) :
     totalPot b y (Function.update seen q st) =
       totalPot b y seen - pairPot b (y q) (seen q) + pairPot b (y q) st := by
-  simp only [totalPot]
-  rw [← add_sum_erase _ _ (mem_univ q), ← add_sum_erase _ (fun q' => pairPot b (y q') (seen q'))
-    (mem_univ q)]
-  have hcongr : ∑ q' ∈ univ.erase q, pairPot b (y q') (Function.update seen q st q') =
-      ∑ q' ∈ univ.erase q, pairPot b (y q') (seen q') :=
-    sum_congr rfl fun q' hq' => by rw [Function.update_of_ne (mem_erase.1 hq').1]
-  rw [Function.update_self, hcongr]
+  rw [totalPot, totalPot,
+    Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ q) (fun q' s => pairPot b (y q') s)]
   ring
 
 /-- On a `y q = false` coordinate, averaging a two-value indicator on `r q = v` over `agreeSet`

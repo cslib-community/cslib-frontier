@@ -11,8 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Siegel
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 
 /-!
@@ -86,12 +88,10 @@ private theorem card_filter_evZ₂_eq_zero_le [DecidableEq F] {Q : F[X][X][X]} (
   obtain ⟨b, a, hab⟩ : ∃ b a, (Q.coeff b).coeff a ≠ 0 := by
     by_contra! hall
     exact hQ (by ext b a : 4; simpa using hall b a)
-  set c₀ : F[X] := (Q.coeff b).coeff a
-  have hsub : T.filter (fun z => evZ₂ z Q = 0) ⊆ T.filter (fun z => c₀.eval z = 0) :=
-    Finset.monotone_filter_right T fun z _ hz => by
-      simpa [evZ₂, evZ₁, evZ, c₀] using congrArg (fun R : F[X][X] => (R.coeff b).coeff a) hz
-  exact (card_le_card hsub).trans
-    ((card_filter_eval_eq_zero_le hab T).trans (degZ_le_iff.1 le_rfl a b))
+  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hab fun z hz => by
+    simpa [evZ₂, evZ₁, evZ] using
+      congrArg (fun R : F[X][X] => (R.coeff b).coeff a) (mem_filter.1 hz).2).trans
+    (degZ_le_iff.1 le_rfl a b)
 
 /-- Helper: a single weighted close point forces `1 ≤ W_tot` and `1 ≤ D` under the interpolation
 condition `|ι| * (m * (m + 1) / 2) < #(Sudan.monomials d D)`. -/
@@ -174,10 +174,7 @@ theorem exists_irreducible_factor_pigeonhole {ι : Type*} [Fintype ι] [Decidabl
     obtain ⟨hzT, hQz_ne⟩ := mem_filter.1 hz
     obtain ⟨v, hv_rs, hv_agree⟩ := hclose z hzT
     obtain ⟨P, hP_deg, rfl⟩ := mem_reedSolomon.1 hv_rs
-    have hP_natDeg : P.natDegree ≤ d := by
-      by_cases hP0 : P = 0
-      · simp [hP0]
-      · have := (Polynomial.natDegree_lt_iff_degree_lt hP0).2 hP_deg; omega
+    have hP_natDeg : P.natDegree ≤ d := by nat_degree
     have hW_P : B_W ≤ ∑ i ∈ Finset.univ.filter (fun i => P.eval (α i) = (curveWord u i).eval z),
         W i := by
       simpa only [eval_curveWord, eq_comm] using hv_agree

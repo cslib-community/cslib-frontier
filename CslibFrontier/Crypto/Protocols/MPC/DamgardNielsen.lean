@@ -858,10 +858,8 @@ private theorem eval_idealJoint_dn07Mul {F : Type} [Field F] [Fintype F]
            z) := by
   simp only [idealJoint, dn07MulFunctionality, dn07MulSim, hrec, Finset.restrict, pmf_norm,
     ProbComp.eval_uniform]
-  change ((PMF.uniformOfFintype _).bind fun _ =>
-    (PMF.uniformOfFintype _).bind fun _ =>
-      (PMF.uniformOfFintype _).map _) = _
-  simp_rw [PMF.uniformOfFintype_bind_map]
+  relabel_uniform (Equiv.refl (Shamir.Randomness params × F ×
+    Shamir.Randomness (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))))
 
 private theorem realJoint_dn07MulProtocol_eq_idealJoint_of_deg2T {F : Type} [Field F] [Fintype F]
     {m : ℕ} (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)

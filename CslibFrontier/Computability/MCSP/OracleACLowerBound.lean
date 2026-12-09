@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.NNRat.BigOperators
 
@@ -143,50 +144,25 @@ private theorem switching_size_lt (hn : 4 ≤ n) :
     (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) *
           ((n ^ 2 + 1) * ((2 * 2 ^ n + 1) ^ n ^ 2 + 1) ^ 2 * (n ^ 2 + 1) * (2 ^ n + 3)) +
         2 * (2 ^ n * n) + 1 < 2 ^ n ^ 6 := by
-  have hlt : n < 2 ^ n := Nat.lt_two_pow_self
-  have h4 : 4 ≤ 2 ^ n := hn.trans hlt.le
-  have hB : 2 * 2 ^ n + 1 ≤ 2 ^ (n + 2) := by rw [pow_add]; omega
-  have h1 : (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) ≤ 2 ^ ((n + 2) * (n ^ 2 * n ^ 2)) := by
-    rw [pow_mul 2 (n + 2)]
-    exact Nat.pow_le_pow_left hB _
-  have h2 : (2 * 2 ^ n + 1) ^ n ^ 2 + 1 ≤ 2 ^ ((n + 2) * n ^ 2 + 1) := by
-    have : (2 * 2 ^ n + 1) ^ n ^ 2 ≤ 2 ^ ((n + 2) * n ^ 2) := by
-      rw [pow_mul 2 (n + 2)]
-      exact Nat.pow_le_pow_left hB _
-    have h1 := Nat.one_le_two_pow (n := (n + 2) * n ^ 2)
-    have h2 := Nat.pow_succ 2 ((n + 2) * n ^ 2)
-    omega
-  have h3 : n ^ 2 + 1 ≤ 2 ^ (2 * n) := by
-    rw [mul_comm, pow_mul]
-    nlinarith [Nat.pow_le_pow_left (Nat.succ_le_of_lt hlt) 2]
-  have h5 : 2 ^ n + 3 ≤ 2 ^ (n + 2) := by rw [pow_add]; omega
-  have h6 : 2 * (2 ^ n * n) + 1 ≤ 2 ^ (2 * n + 2) := by
-    rw [pow_add, two_mul n, pow_add]
-    nlinarith [Nat.mul_le_mul_left (2 ^ n) hlt.le]
-  have hprod : (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) *
+  have h1 : n ^ 2 + 1 ≤ 2 ^ (2 * n) := by
+    have := Nat.pow_le_pow_left (Nat.succ_le_of_lt (Nat.lt_two_pow_self (n := n))) 2
+    rw [← pow_mul, mul_comm] at this; nlinarith
+  have hB : 2 * 2 ^ n + 1 ≤ 2 ^ (n + 2) := by nat_log
+  have h2 : (2 * 2 ^ n + 1) ^ (n ^ 2 * n ^ 2) *
         ((n ^ 2 + 1) * ((2 * 2 ^ n + 1) ^ n ^ 2 + 1) ^ 2 * (n ^ 2 + 1) * (2 ^ n + 3)) ≤
       2 ^ (n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 4) := by
-    refine (Nat.mul_le_mul h1 (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul h3
-      (Nat.pow_le_pow_left h2 2)) h3) h5)).trans_eq ?_
-    rw [← pow_mul]
-    simp only [← pow_add]
-    congr 1
-    ring
-  set E := n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 4 with hE
-  have hsmall : 2 * n + 2 ≤ E := by omega
-  have hE6 : E + 1 < n ^ 6 := by
+    have : (n + 2) * (n ^ 2 * n ^ 2) +
+        (2 * n + ((n + 2) * n ^ 2 + 1) * 2 + 2 * n + (n + 1)) =
+        n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 3 := by ring
+    nat_log
+  have hE6 : n ^ 5 + 2 * n ^ 4 + 2 * n ^ 3 + 4 * n ^ 2 + 5 * n + 6 < n ^ 6 := by
     have e1 : 4 * n ^ 5 ≤ n ^ 6 := by rw [pow_succ' n 5]; exact Nat.mul_le_mul_right _ hn
     have e2 : 4 * n ^ 4 ≤ n ^ 5 := by rw [pow_succ' n 4]; exact Nat.mul_le_mul_right _ hn
     have e3 : 4 * n ^ 3 ≤ n ^ 4 := by rw [pow_succ' n 3]; exact Nat.mul_le_mul_right _ hn
     have e4 : 4 * n ^ 2 ≤ n ^ 3 := by rw [pow_succ' n 2]; exact Nat.mul_le_mul_right _ hn
     have e5 : 4 * n ≤ n ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right _ hn
     omega
-  calc _ < 2 ^ (E + 1) := by
-        have := h6.trans (Nat.pow_le_pow_right two_pos hsmall)
-        have := Nat.pow_lt_pow_right one_lt_two (show 2 * n + 2 < E by omega)
-        have := Nat.pow_succ 2 E
-        omega
-    _ ≤ 2 ^ n ^ 6 := Nat.pow_le_pow_right two_pos hE6.le
+  nat_log
 
 /-- The number of coefficients of a round suffices for the independence that Lemma 56 needs. -/
 private theorem sq_mul_sq_le (hn : n ≠ 0) (hK : (64 * n ^ 6) ^ 286 ≤ K) : n ^ 2 * n ^ 2 ≤ K := by
@@ -649,32 +625,25 @@ private theorem ncard_computableFunctions_full_two_le (n s : ℕ) :
         (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard ≤
       2 ^ ((s + 1) * (2 * Nat.clog 2 (n + s + 1) + 5)) := by
   set L := Nat.clog 2 (n + s + 1)
-  have hL : n + s + 1 ≤ 2 ^ L := Nat.le_pow_clog one_lt_two _
-  have hsq : (n + s + 1) ^ 2 ≤ 2 ^ (2 * L) := by
-    rw [mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left hL 2
-  have h5 : 2 ^ (2 * L + 5) = 32 * 2 ^ (2 * L) := by rw [pow_add, mul_comm]; norm_num
-  have hs : s ≤ (n + s + 1) ^ 2 :=
-    (by omega : s ≤ n + s + 1).trans (Nat.le_self_pow two_ne_zero _)
   have hB : fullBasisLineBound (Nat.card Bool) 2 n s ≤ 2 ^ (2 * L + 5) := by
-    have h : 16 * (n + s) ^ 2 + 2 ≤ 32 * (n + s + 1) ^ 2 := by nlinarith
+    have h1 : 16 * (n + s) ^ 2 + 2 ≤ 32 * (n + s + 1) ^ 2 := by
+      nlinarith [Nat.pow_le_pow_left (by omega : n + s ≤ n + s + 1) 2]
+    have h2 : s ≤ (n + s + 1) ^ 2 :=
+      (by omega : s ≤ n + s + 1).trans (Nat.le_self_pow two_ne_zero _)
     simp only [fullBasisLineBound, Nat.card_eq_fintype_card, Fintype.card_bool]
     norm_num only
-    exact max_le (by omega) (by omega)
+    exact max_le (by nat_log) (by nat_log)
   have hrest : (s + 1) * (n + s) ≤ 2 ^ (2 * L + 5) := by
-    have h : (s + 1) * (n + s) ≤ (n + s + 1) ^ 2 := by
-      rw [sq]
-      exact Nat.mul_le_mul (by omega) (by omega)
-    omega
-  calc _ ≤ (Cslib.Circuits.computableFunctions
-          (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard * s.factorial :=
-        Nat.le_mul_of_pos_right _ s.factorial_pos
-    _ ≤ (s + 1) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s * (n + s) :=
-        card_computableFunctions_full_mul_factorial_le 2 n s
-    _ = (s + 1) * (n + s) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s := by ring
-    _ ≤ 2 ^ (2 * L + 5) * (2 ^ (2 * L + 5)) ^ s :=
-        Nat.mul_le_mul hrest (Nat.pow_le_pow_left hB s)
-    _ = 2 ^ ((s + 1) * (2 * L + 5)) := by rw [← pow_succ', ← pow_mul, mul_comm]
+    have : (s + 1) * (n + s) ≤ (n + s + 1) ^ 2 := by
+      rw [sq]; exact Nat.mul_le_mul (by omega) (by omega)
+    nat_log
+  have hcard : (Cslib.Circuits.computableFunctions
+      (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard ≤
+      (s + 1) * (n + s) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s :=
+    (Nat.le_mul_of_pos_right _ s.factorial_pos).trans
+      ((card_computableFunctions_full_mul_factorial_le 2 n s).trans_eq (by ring))
+  have : 2 * L + 5 + (2 * L + 5) * s = (s + 1) * (2 * L + 5) := by ring
+  nat_log
 
 /-- **A shallow function cannot solve `GapMCSP` when many variables are free**: suppose `F` has
 decision tree complexity below `s` under `ρ`, accepts the truth tables of the yes-instances,

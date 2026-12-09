@@ -13,6 +13,7 @@ public import CslibFrontier.Tactic.CertificatePreparation
 public meta import Lean.Elab.Tactic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 
 /-!
 # Composing explicit workspace certificates
@@ -28,8 +29,11 @@ other size inequalities and iteration invariants explicitly.
 
 A local certificate is also reused when its function is not a routine applied to the argument,
 for example `h : ComputableInSpace (fun p => edge p.2 p.1.1) …` or the bit of the input at a
-computed position. When the first search fails, `space` abstracts the certified expressions in
-the goal's function and searches again with the same budget.
+computed position. When the first search fails, `space` abstracts certified expressions occurring
+in the goal function (never the identity or expressions appearing in the budget), and searches
+again with the same budget. For goals whose budget is linear in the encoded input, `space` also
+splits `encSum` and paired `encSilentOption` inputs and body-level `ite`, `Option.elim`, and
+`Option.casesOn` (unfolding auxiliary matchers) up to depth 5.
 
 This tactic does not assert logarithmic space in the original input: the goal specifies the
 encoding and budget. In particular, a Savitch callback is linear-space in the stored state,
@@ -165,9 +169,9 @@ private partial def foldInstances (f body : Expr) (e : Expr) (depth : Nat) : Exp
     | .proj n i b => .proj n i (foldInstances f body b depth)
     | e => e
 
-/-- A local certificate `h : ComputableInSpace (fun x => t) …` whose function is not a function
-applied to `x` itself, such as `fun p => edge p.2 p.1.1`. `fun_prop` uses a local certificate of
-a variable only when the variable is applied to the argument. -/
+/-- A local certificate `h : ComputableInSpace (fun x => t) …` whose function is not the identity
+or a single constant applied to `x`, such as `fun p => edge p.2 p.1.1`. `fun_prop` uses a local
+certificate of a variable only when the variable is applied to the argument. -/
 private def compositeCertificate? (decl : LocalDecl) : MetaM (Option Expr) := do
   if decl.isImplementationDetail || decl.isLet then return none
   let type := (← instantiateMVars decl.type).consumeMData
@@ -175,6 +179,7 @@ private def compositeCertificate? (decl : LocalDecl) : MetaM (Option Expr) := do
   let some f := type.getAppArgs[2]? | return none
   let .lam _ _ body _ := f | return none
   unless body.hasLooseBVars do return none
+  if body == .bvar 0 then return none
   if body.isApp && body.appArg! == .bvar 0 && !body.appFn!.hasLooseBVars then return none
   return some f
 
@@ -184,15 +189,16 @@ private def normalizeCertificates : TacticM Unit := withMainContext do
   let ctx ← Simp.mkContext (simpTheorems := #[]) (congrTheorems := ← getSimpCongrTheorems)
   for decl in ← getLCtx do
     if decl.isImplementationDetail || decl.isLet then continue
-    let type ← instantiateMVars decl.type
-    unless type.consumeMData.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do continue
-    let some f := type.consumeMData.getAppArgs[2]? | continue
+    let type := (← instantiateMVars decl.type).consumeMData
+    unless type.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do continue
+    let some f := type.getAppArgs[2]? | continue
     unless f.isLambda do continue
     let (f', _) ← Meta.dsimp f ctx
     if f' != f then
-      liftMetaTactic1 fun goal => do
-        let args := type.consumeMData.getAppArgs.set! 2 f'
-        goal.replaceLocalDeclDefEq decl.fvarId (mkAppN type.consumeMData.getAppFn args)
+      try
+        liftMetaTactic1 fun goal =>
+          goal.replaceLocalDeclDefEq decl.fvarId (mkAppN type.getAppFn (type.getAppArgs.set! 2 f'))
+      catch _ => pure ()
 
 /-- Rewrite the function `g` of a goal `ComputableInSpace g encIn encOut S`, and nothing else:
 the budget `S` has to stay the budget of the local certificates. -/
@@ -201,34 +207,226 @@ private def rewriteFunction (k : Expr → MetaM Expr) : TacticM Unit :=
     let target := (← instantiateMVars (← goal.getType)).consumeMData
     let args := target.getAppArgs
     let some g := args[2]? | return some goal
-    return some (← goal.replaceTargetDefEq (mkAppN target.getAppFn (args.set! 2 (← k g))))
+    let g' ← k g
+    if g' == g then return some goal
+    return some (← goal.replaceTargetDefEq (mkAppN target.getAppFn (args.set! 2 g')))
 
 /-- Abstract certified expressions in the goal's function so that `fun_prop` can use their
-certificates. Run after `normalizeCertificates`. -/
+certificates. Only abstracts certificates that occur in the goal's function and not in its budget,
+skipping any whose generalization is not type-correct. Run after `normalizeCertificates`. -/
 private def abstractCertificates : TacticM Unit := do
+  let mut skipped : Array Expr := #[]
   repeat
     let goal ← getMainGoal
-    -- the largest certified expression first, so that it is not broken up by a part of it
     let found ← goal.withContext do
+      let target := (← instantiateMVars (← goal.getType)).consumeMData
+      let args := target.getAppArgs
+      let some g := args[2]? | return none
+      let some budget := args[5]? | return none
       let mut best : Option Expr := none
       for decl in ← getLCtx do
-        if let some f ← compositeCertificate? decl then
-          if best.all (·.sizeWithoutSharing < f.sizeWithoutSharing) then best := some f
+        let some f ← compositeCertificate? decl | continue
+        if skipped.contains f then continue
+        let .lam _ _ body _ := f | continue
+        -- Never abstract an expression appearing in the budget or absent from the goal function.
+        if (budget.find? (· == f)).isSome then continue
+        if foldInstances f body g 0 == g then continue
+        if best.all (·.sizeWithoutSharing < f.sizeWithoutSharing) then best := some f
       return best
     let some f := found | break
     let .lam _ _ body _ := f | break
-    rewriteFunction fun g => pure (foldInstances f body g 0)
+    let s ← saveState
+    try
+      rewriteFunction fun g => pure (foldInstances f body g 0)
+      let goal ← getMainGoal
+      let hyps ← goal.withContext do
+        (← getLCtx).foldlM (init := #[]) fun acc decl => do
+          if !decl.isImplementationDetail && !decl.isLet &&
+              ((← instantiateMVars decl.type).find? (· == f)).isSome then
+            return acc.push decl.fvarId
+          return acc
+      if hyps.isEmpty then
+        s.restore
+        skipped := skipped.push f
+        continue
+      let (_, _, goal) ← goal.generalizeHyp #[{ expr := f, xName? := some `certified }] hyps
+      replaceMainGoal [goal]
+    catch _ =>
+      s.restore
+      skipped := skipped.push f
+
+/-- Whether `S` is definitionally the linear budget `fun x => (encIn x).length`, probed inside a
+fresh metavariable context so outer metavariables are never mutated. -/
+private def isLinearBudget (encIn S : Expr) : MetaM Bool := withNewMCtxDepth do
+  let encIn ← instantiateMVars encIn
+  let S ← instantiateMVars S
+  let encTy ← whnfR (← inferType encIn)
+  unless encTy.isAppOfArity ``Function.Embedding 2 do return false
+  let α := encTy.getAppArgs[0]!
+  let linS ← withLocalDeclD `x α fun x => do
+    let word ← mkAppM ``DFunLike.coe #[encIn, x]
+    mkLambdaFVars #[x] (← mkAppM ``List.length #[word])
+  isDefEq S linS
+
+/-- Run `fun_prop` with certificate normalization, abstraction, and fallback rules on the current
+goal. -/
+private def spaceCore : TacticM Unit := withMainContext do
+  let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 }) (disch := space_discharge))
+  let s ← saveState
+  try
+    evalTactic funProp
+  catch _ =>
+    s.restore
+    normalizeCertificates
+    let composite ← withMainContext do
+      (← getLCtx).anyM fun decl => return (← compositeCertificate? decl).isSome
+    if composite then
+      abstractCertificates
+      let s' ← saveState
+      try
+        evalTactic funProp
+        return
+      catch _ => s'.restore
+    for n in spaceFallbacks do
+      evalTactic (← `(tactic| have := @$(mkCIdent n)))
+    evalTactic funProp
+
+/-- Unfold a projection on a structure literal or an auxiliary matcher (`match_1`, etc.) at the
+head of the goal's function so case-analysis dispatch sees `Sum.casesOn` / `Option.casesOn`. -/
+private def normalizeGoalHead (goal : MVarId) : MetaM MVarId := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 do return goal
+  let args := target.getAppArgs
+  let some g0 := args[2]? | return goal
+  let mut g ← if g0.isLambda then pure g0 else whnfR g0
+  for _ in [:4] do
+    let gNext ← match g with
+      | .lam n dom body _ =>
+        withLocalDeclD n dom fun x => do
+          let b0 := body.instantiate1 x
+          if b0.getAppFn.constName? matches some ``ite | some ``Option.elim |
+              some ``Option.casesOn | some ``Sum.elim | some ``Sum.casesOn then
+            return ← mkLambdaFVars #[x] b0
+          let b ← whnfR b0
+          if (← Meta.matchMatcherApp? b).isSome then
+            if let some headName := b.getAppFn.constName? then
+              let b' ← Core.betaReduce (← Meta.deltaExpand b (· == headName))
+              return ← mkLambdaFVars #[x] b'
+          return ← mkLambdaFVars #[x] b
+      | _ => pure g
+    if gNext == g then break
+    g := gNext
+  if g == g0 then return goal
+  goal.replaceTargetDefEq (mkAppN target.getAppFn (args.set! 2 g))
+
+/-- Bounded recursive solver: tries `spaceCore`, then splits linear-space `Sum`/`Option` input
+encodings or body-level `ite`/`Option` eliminators up to `depth`. -/
+private partial def spaceSolve (depth : Nat) : TacticM Unit := focus <| withMainContext do
+  let s0 ← saveState
+  try
+    Term.withoutErrToSorry <| withoutRecover spaceCore
+    return
+  catch coreErr =>
+    if depth == 0 then throw coreErr
+    s0.restore
+    let finishBranches (goals : List MVarId) : TacticM Unit := do
+      for subgoal in goals do
+        if ← subgoal.isAssigned then continue
+        setGoals [subgoal]
+        try evalTactic (← `(tactic| dsimp only [Sum.elim, Sum.map, Option.elim, Option.map]))
+        catch _ => pure ()
+        spaceSolve (depth - 1)
+      setGoals []
+    let tryBranchRule (rule : Name) : TacticM Bool := do
+      let s ← saveState
+      try
+        Term.withoutErrToSorry <| withoutRecover do
+          let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
+          finishBranches goals
+        return true
+      catch _ =>
+        s.restore
+        return false
+    let tryElimRule (rule : Name) : TacticM Bool := do
+      let s ← saveState
+      try
+        Term.withoutErrToSorry <| withoutRecover do
+          let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
+          match goals with
+          | scrut :: rest =>
+            let encOut? : Option Expr ← scrut.withContext do
+              let st ← instantiateMVars (← scrut.getType)
+              return st.getAppArgs[4]?
+            setGoals [scrut]
+            spaceSolve (depth - 1)
+            let encResolved ← match encOut? with
+              | some encOut => scrut.withContext do
+                return !(← instantiateMVars encOut).hasExprMVar
+              | none => pure true
+            if encResolved then
+              finishBranches rest
+            else
+              throwError "unresolved output encoding metavariable"
+          | [] => setGoals []
+        return true
+      catch _ =>
+        s.restore
+        return false
     let goal ← getMainGoal
-    let hyps ← goal.withContext do
-      (← getLCtx).foldlM (init := #[]) fun acc decl => do
-        if !decl.isImplementationDetail && !decl.isLet &&
-            ((← instantiateMVars decl.type).find? (· == f)).isSome then
-          return acc.push decl.fvarId
-        return acc
-    -- without a hypothesis to generalize, the same certificate would be found again
-    if hyps.isEmpty then break
-    let (_, _, goal) ← goal.generalizeHyp #[{ expr := f, xName? := some `certified }] hyps
-    replaceMainGoal [goal]
+    let encInAndLin : Option (Expr × Bool) ← goal.withContext do
+      let target := (← instantiateMVars (← goal.getType)).consumeMData
+      if target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 then
+        let args := target.getAppArgs
+        let encIn := args[3]!
+        return some (encIn, ← isLinearBudget encIn args[5]!)
+      else
+        return none
+    let lin := (encInAndLin.map Prod.snd).getD false
+    -- 1. Linear-space input-encoding dispatch (`encSum` bare/paired, `encSilentOption` snd).
+    if let some (encIn, true) := encInAndLin then
+      let rules : Array Name ← goal.withContext do
+        let e ← whnf (← instantiateMVars encIn)
+        if e.isAppOf ``Turing.MultiTapeTM.encSum then
+          return #[``ComputableInSpace.sumElim_of_branches]
+        if e.isAppOf ``Turing.MultiTapeTM.encProd && e.getAppNumArgs >= 4 then
+          let mut rs : Array Name := #[]
+          let e1 ← whnf (← instantiateMVars e.getAppArgs[2]!)
+          let e2 ← whnf (← instantiateMVars e.getAppArgs[3]!)
+          if e1.isAppOf ``Turing.MultiTapeTM.encSum then
+            rs := rs.push ``ComputableInSpace.sumElimFst_of_branches
+          if e2.isAppOf ``Turing.MultiTapeTM.encSum then
+            rs := rs.push ``ComputableInSpace.sumElimSnd_of_branches
+          else if e2.isAppOf ``Turing.MultiTapeTM.encSilentOption then
+            rs := rs.push ``ComputableInSpace.optionElimSnd_of_branches
+          return rs
+        return #[]
+      for r in rules do
+        if ← tryBranchRule r then return
+    -- 2. Normalize goal head (projections, matchers), then split `ite`/`Option`.
+    let goalBefore ← getMainGoal
+    let goal' ← try normalizeGoalHead goalBefore catch _ => pure goalBefore
+    if goal' != goalBefore then
+      replaceMainGoal [goal']
+      let sNorm ← saveState
+      try
+        Term.withoutErrToSorry <| withoutRecover spaceCore
+        return
+      catch _ => sNorm.restore
+    let bodyHead? : Option Name ← (← getMainGoal).withContext do
+      let target := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
+      unless target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 do return none
+      let some (Expr.lam _ _ body _) := target.getAppArgs[2]? | return none
+      return body.getAppFn.constName?
+    match bodyHead? with
+    | some ``ite =>
+      if ← tryElimRule ``ComputableInSpace.budget_ite then return
+    | some ``Option.elim =>
+      if lin then if ← tryElimRule ``ComputableInSpace.linear_optionElim then return
+    | some ``Option.casesOn =>
+      if lin then if ← tryElimRule ``ComputableInSpace.linear_optionCasesOn then return
+    | _ => pure ()
+    s0.restore
+    throw coreErr
 
 /-- Compose explicit space certificates within the goal's budget.
 
@@ -240,7 +438,11 @@ syntax (name := spaceTac) "space" (" [" ident,* "]")? : tactic
 
 elab_rules : tactic
   | `(tactic| space $[[$defs,*]]?) => withMainContext do
-    let target := (← instantiateMVars (← getMainTarget)).consumeMData
+    let rec stripLets : Expr → Expr
+      | .letE _ _ _ b _ => stripLets b
+      | .mdata _ e => stripLets e
+      | e => e
+    let target := stripLets (← instantiateMVars (← getMainTarget))
     unless target.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do
       throwError "space expects a ComputableInSpace goal with an explicit budget"
     let defs := (defs.map (·.getElems)).getD #[]
@@ -250,26 +452,6 @@ elab_rules : tactic
         definition with `space [f]`, and supply a nontrivial input-length allowance \
         `(fun a => (encIn a).length) ≼ S` as a hypothesis." do
       Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
-        let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 })
-          (disch := space_discharge))
-        let s ← saveState
-        try
-          evalTactic funProp
-        catch _ =>
-          s.restore
-          -- local certificates of composite expressions, then the rules held back
-          normalizeCertificates
-          let composite ← withMainContext do
-            (← getLCtx).anyM fun decl => return (← compositeCertificate? decl).isSome
-          if composite then
-            abstractCertificates
-            let s' ← saveState
-            try
-              evalTactic funProp
-              return
-            catch _ => s'.restore
-          for n in spaceFallbacks do
-            evalTactic (← `(tactic| have := @$(mkCIdent n)))
-          evalTactic funProp
+        focus <| spaceSolve 5
 
 end

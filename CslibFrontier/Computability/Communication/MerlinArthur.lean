@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.NumberTheory.Bertrand
@@ -247,13 +248,9 @@ private theorem acceptProb_eq_one_sub_errorProb_true (M : MAProtocol X Y)
       1 - PublicCoin.errorProb (M.verifier w) (fun _ _ z => true = z) x y := by
   have hcompl : ({p : Protocol X Y Bool | ¬true = p.run x y}) =
       ({p : Protocol X Y Bool | p.run x y = true})ᶜ := by
-    ext p
-    simp only [Set.mem_ofPred_eq, Set.mem_compl_iff]
-    rw [eq_comm]
-  have hsum := PMF.toOuterMeasure_toReal_add_compl (M.verifier w)
-    {p : Protocol X Y Bool | p.run x y = true}
-  rw [acceptProb, PublicCoin.errorProb, PMF.errorProb, hcompl]
-  linarith
+    ext p; simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, eq_comm]
+  rw [acceptProb, PublicCoin.errorProb, PMF.errorProb, hcompl,
+    PMF.toOuterMeasure_toReal_compl, sub_sub_cancel]
 
 private theorem acceptProb_eq_errorProb_false (M : MAProtocol X Y) (w : BitString M.proofBits)
     (x : X) (y : Y) :

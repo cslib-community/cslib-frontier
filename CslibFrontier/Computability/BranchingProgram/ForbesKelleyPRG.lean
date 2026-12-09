@@ -21,10 +21,11 @@ import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.SmallBias.Perm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Matrix.Mul
@@ -814,9 +815,7 @@ private theorem rowL1LeOne_mul {w : ℕ} {A B : Matrix (Fin w) (Fin w) ℝ}
     _ ≤ ∑ v : Fin w, ∑ r : Fin w, |A u r| * |B r v| :=
         sum_le_sum fun v _ => (abs_sum_le_sum_abs _ _).trans_eq
           (sum_congr rfl fun r _ => abs_mul _ _)
-    _ = ∑ r : Fin w, |A u r| * ∑ v : Fin w, |B r v| := by
-        rw [Finset.sum_comm]
-        refine sum_congr rfl fun r _ => (Finset.mul_sum _ _ _).symm
+    _ = ∑ r : Fin w, |A u r| * ∑ v : Fin w, |B r v| := by sum_ring
     _ ≤ ∑ r : Fin w, |A u r| * 1 :=
         sum_le_sum fun r _ => mul_le_mul_of_nonneg_left (hB r) (abs_nonneg _)
     _ ≤ 1 := by simpa using hA u
@@ -1414,12 +1413,7 @@ private theorem expect_prod_bit_eq_inv_two_pow {L k : ℕ} {T : PMF (Fin L → B
   have hbias_sum : ∑ t : Fin L → Bool,
       (T t).toReal * ∑ V ∈ U.powerset, signVal b ^ #V * chi ℝ V t = 1 := by
     calc ∑ t : Fin L → Bool, (T t).toReal * ∑ V ∈ U.powerset, signVal b ^ #V * chi ℝ V t
-        = ∑ V ∈ U.powerset, signVal b ^ #V * bias T V := by
-          simp_rw [mul_sum]
-          rw [Finset.sum_comm]
-          refine sum_congr rfl fun V _ => ?_
-          rw [bias, Finset.mul_sum]
-          exact sum_congr rfl fun t _ => by ring
+        = ∑ V ∈ U.powerset, signVal b ^ #V * bias T V := by sum_ring [bias]
       _ = signVal b ^ #(∅ : Finset (Fin L)) * bias T ∅ := by
           refine sum_eq_single ∅ ?_ (fun h => absurd (empty_mem_powerset U) h)
           intro V hV hVne
@@ -1429,11 +1423,7 @@ private theorem expect_prod_bit_eq_inv_two_pow {L k : ℕ} {T : PMF (Fin L → B
       _ = 1 := by simp
   calc ∑ t : Fin L → Bool, (T t).toReal * (∏ i ∈ U, if t i = b then (1 : ℝ) else 0)
       = (2 : ℝ)⁻¹ ^ #U * ∑ t : Fin L → Bool,
-          (T t).toReal * ∑ V ∈ U.powerset, signVal b ^ #V * chi ℝ V t := by
-        rw [Finset.mul_sum]
-        refine sum_congr rfl fun t _ => ?_
-        rw [hprod]
-        ring
+          (T t).toReal * ∑ V ∈ U.powerset, signVal b ^ #V * chi ℝ V t := by sum_ring [hprod]
     _ = (2 : ℝ)⁻¹ ^ #U := by rw [hbias_sum, mul_one]
 
 private theorem choiceProd_vecMul_sq_le_one {L w : ℕ} (P : ReadOnceProgram L (Fin w) Bool)
@@ -1556,12 +1546,7 @@ private theorem lowPart_error_le {L w k : ℕ} (hk : 1 ≤ k) (P : ReadOnceProgr
             segProd (stepMat₀ P) 0 L) (accVec P))) =
       ∑ S ∈ P₀, ∑ t : Fin L → Bool, (T t).toReal *
         ∑ x : Fin L → Bool, (X x).toReal * ((∏ i ∈ S, restrShift t x i) * c S) := by
-    simp_rw [lowPart_sub_stepMat₀_dot hk P, Finset.mul_sum]
-    rw [show (∑ t, ∑ x, ∑ S ∈ P₀,
-          (T t).toReal * ((X x).toReal * ((∏ i ∈ S, restrShift t x i) * c S))) =
-        ∑ t, ∑ S ∈ P₀, ∑ x,
-          (T t).toReal * ((X x).toReal * ((∏ i ∈ S, restrShift t x i) * c S)) from
-      sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
+    sum_ring [lowPart_sub_stepMat₀_dot hk P]
   rw [hswap]
   have hterm : ∀ S ∈ P₀,
       |∑ t : Fin L → Bool, (T t).toReal *
@@ -1576,19 +1561,7 @@ private theorem lowPart_error_le {L w k : ℕ} (hk : 1 ≤ k) (P : ReadOnceProgr
           ∑ x : Fin L → Bool, (X x).toReal * ((∏ i ∈ S, restrShift t x i) * c S)) =
         (∑ t : Fin L → Bool, (T t).toReal * ∏ i ∈ toFinSet L S, if !t i then (1 : ℝ) else 0) *
           (bias X (toFinSet L S) * c S) := by
-      rw [Finset.sum_mul]
-      refine sum_congr rfl fun t _ => ?_
-      have hx : ∑ x : Fin L → Bool, (X x).toReal * ((∏ i ∈ S, restrShift t x i) * c S) =
-          (∏ i ∈ toFinSet L S, if !t i then (1 : ℝ) else 0) * bias X (toFinSet L S) * c S := by
-        have hr (x : Fin L → Bool) :
-            (X x).toReal * ((∏ i ∈ S, restrShift t x i) * c S) =
-              ((∏ i ∈ toFinSet L S, if !t i then (1 : ℝ) else 0) * c S) *
-                ((X x).toReal * chi ℝ (toFinSet L S) x) := by
-          rw [restrShift_prod_eq t x hSL]; ring
-        simp_rw [hr, ← Finset.mul_sum]
-        change _ * bias X (toFinSet L S) = _
-        ring
-      rw [hx]; ring
+      sum_ring [restrShift_prod_eq _ _ hSL, bias]
     rw [hsum_eq, abs_mul, abs_mul]
     have hT01 := abs_sum_pmf_mul_le_one T
       (fun t => (prod_bool_ite_abs_le_one (toFinSet L S) t).1)
@@ -1685,39 +1658,7 @@ private theorem exactHit_u_sq_expand {L w k j : ℕ} (hj : j < L)
     refine sum_congr rfl fun S hS => sum_congr rfl fun S' hS' => ?_
     rw [restrShift_prod_eq t x (hSsubL hS), restrShift_prod_eq t x (hSsubL hS'), ← chi_mul_chi]
     ring
-  simp_rw [hu_sq, Finset.mul_sum]
-  calc ∑ s : Fin w, ∑ t, ∑ x, ∑ S ∈ Pj, ∑ S' ∈ Pj,
-          (T t).toReal * ((X x).toReal *
-            (((∏ i ∈ toFinSet L (insert j S), if !t i then (1 : ℝ) else 0) *
-              (∏ i ∈ toFinSet L (insert j S'), if !t i then (1 : ℝ) else 0)) *
-              chi ℝ (symmDiff (toFinSet L (insert j S)) (toFinSet L (insert j S'))) x *
-              (c S s * c S' s)))
-      = ∑ S ∈ Pj, ∑ S' ∈ Pj, ∑ s : Fin w, ∑ t, ∑ x,
-          (T t).toReal * ((X x).toReal *
-            (((∏ i ∈ toFinSet L (insert j S), if !t i then (1 : ℝ) else 0) *
-              (∏ i ∈ toFinSet L (insert j S'), if !t i then (1 : ℝ) else 0)) *
-              chi ℝ (symmDiff (toFinSet L (insert j S)) (toFinSet L (insert j S'))) x *
-              (c S s * c S' s))) := by
-        simp_rw [Finset.sum_comm (s := (univ : Finset (Fin L → Bool))) (t := Pj)]
-        rw [Finset.sum_comm]
-        exact sum_congr rfl fun S _ => Finset.sum_comm
-    _ = ∑ S ∈ Pj, ∑ S' ∈ Pj, exactHitTerm P T X j S S' := by
-        refine sum_congr rfl fun S _ => sum_congr rfl fun S' _ => ?_
-        let fT (t : Fin L → Bool) : ℝ := (T t).toReal *
-          ((∏ i ∈ toFinSet L (insert j S), if !t i then (1 : ℝ) else 0) *
-            (∏ i ∈ toFinSet L (insert j S'), if !t i then (1 : ℝ) else 0))
-        let fX (x : Fin L → Bool) : ℝ :=
-          (X x).toReal * chi ℝ (symmDiff (toFinSet L (insert j S)) (toFinSet L (insert j S'))) x
-        have hrew (s : Fin w) (t x : Fin L → Bool) :
-            (T t).toReal * ((X x).toReal *
-              (((∏ i ∈ toFinSet L (insert j S), if !t i then (1 : ℝ) else 0) *
-                (∏ i ∈ toFinSet L (insert j S'), if !t i then (1 : ℝ) else 0)) *
-                chi ℝ (symmDiff (toFinSet L (insert j S)) (toFinSet L (insert j S'))) x *
-                (c S s * c S' s))) =
-            (fT t * fX x) * (c S s * c S' s) := by
-          dsimp only [fT, fX]; ring
-        simp_rw [hrew, ← Finset.sum_mul, ← Finset.mul_sum, ← Finset.sum_mul]
-        rfl
+  sum_ring [hu_sq, exactHitTerm, bias]
 
 private theorem exactHit_diag_le {L w k j : ℕ} (hk : 1 ≤ k) (hj : j < L)
     (P : ReadOnceProgram L (Fin w) Bool) {T X : PMF (Fin L → Bool)}
@@ -1908,16 +1849,7 @@ private theorem exactHit_step_error_le {L w k j : ℕ} (hk : 1 ≤ k) (hj : j < 
         sum_le_sum fun t _ => mul_le_mul_of_nonneg_left (sum_le_sum fun x _ =>
           mul_le_mul_of_nonneg_left (by simpa [sq_abs] using huv_sq t x) ENNReal.toReal_nonneg)
           ENNReal.toReal_nonneg
-    _ = w * ∑ s : Fin w, ∑ t, (T t).toReal * ∑ x, (X x).toReal * u t x s ^ 2 := by
-        have hrew (t : Fin L → Bool) :
-            (T t).toReal * ∑ x, (X x).toReal * (w * ∑ s : Fin w, u t x s ^ 2) =
-              ∑ s : Fin w, ∑ x, w * ((T t).toReal * ((X x).toReal * u t x s ^ 2)) := by
-          rw [Finset.sum_comm]
-          simp_rw [Finset.mul_sum]
-          exact sum_congr rfl fun x _ => sum_congr rfl fun s _ => by ring
-        simp_rw [hrew]
-        rw [Finset.sum_comm]
-        simp_rw [Finset.mul_sum]
+    _ = w * ∑ s : Fin w, ∑ t, (T t).toReal * ∑ x, (X x).toReal * u t x s ^ 2 := by sum_ring
     _ ≤ w * ((2 : ℝ)⁻¹ ^ k + w * (L + 1 : ℝ) ^ (2 * k) * δ) :=
         mul_le_mul_of_nonneg_left (exactHit_u_sq_sum hk hj P hδ hT hX) (by positivity)
 
@@ -1961,16 +1893,8 @@ private theorem roundError_le {L w k : ℕ} (hk : 1 ≤ k) (P : ReadOnceProgram 
       ∑ j ∈ Finset.range L, ∑ t : Fin L → Bool, (T t).toReal *
         ∑ x : Fin L → Bool, (X x).toReal * B j t x := by
     conv_lhs => rw [hconst]
-    simp_rw [← sum_sub_distrib, ← mul_sub, ← sum_sub_distrib, ← mul_sub, hdiff,
-      mul_add, sum_add_distrib, mul_add, sum_add_distrib]
-    congr 1
-    have hinner (t : Fin L → Bool) :
-        (T t).toReal * ∑ x, (X x).toReal * ∑ j ∈ Finset.range L, B j t x =
-          ∑ j ∈ Finset.range L, (T t).toReal * ∑ x, (X x).toReal * B j t x := by
-      simp_rw [Finset.mul_sum]
-      exact Finset.sum_comm
-    simp_rw [hinner]
-    exact Finset.sum_comm
+    simp_rw [← sum_sub_distrib, ← mul_sub, ← sum_sub_distrib, ← mul_sub, hdiff]
+    sum_ring [mul_add]
   rw [hsplit]
   refine (abs_add_le _ _).trans (add_le_add (lowPart_error_le hk P hδ hX) ?_)
   calc |∑ j ∈ Finset.range L, ∑ t, (T t).toReal * ∑ x, (X x).toReal * B j t x|
@@ -2142,9 +2066,7 @@ private theorem expect_piPMF_prod_true {L k : ℕ} (S : Finset (Fin L)) (hS : #S
               ∏ i ∈ S, if tr i = true then (1 : ℝ) else 0)
           = (∏ i ∈ S, ∏ q : Fin r, (if ts q i = true then (1 : ℝ) else 0)) *
               ∑ tr : Fin L → Bool, ((T (Fin.last r)) tr).toReal *
-                ∏ i ∈ S, if tr i = true then (1 : ℝ) else 0 := by
-            rw [Finset.mul_sum]
-            exact sum_congr rfl fun tr _ => by ring
+                ∏ i ∈ S, if tr i = true then (1 : ℝ) else 0 := by sum_ring
         _ = _ := by
             rw [expect_prod_bit_eq_inv_two_pow (hT (Fin.last r)) hS.le true, hS]
     calc ∑ ts : Fin r → Fin L → Bool, ((piPMF r (Fin.init T)) ts).toReal *
@@ -2156,8 +2078,7 @@ private theorem expect_piPMF_prod_true {L k : ℕ} (S : Finset (Fin L)) (hS : #S
           sum_congr rfl fun ts _ => congrArg _ (hinner ts)
       _ = (∑ ts : Fin r → Fin L → Bool, ((piPMF r (Fin.init T)) ts).toReal *
             ∏ i ∈ S, ∏ q : Fin r, (if ts q i = true then (1 : ℝ) else 0)) * (2 : ℝ)⁻¹ ^ k := by
-          simp_rw [← mul_assoc]
-          rw [← Finset.sum_mul]
+          sum_ring
       _ = ((2 : ℝ)⁻¹ ^ k) ^ (r + 1) := by
           rw [expect_piPMF_prod_true S hS r (Fin.init T) (fun q => hT q.castSucc), pow_succ]
 
@@ -2226,9 +2147,7 @@ private theorem prob_badMask_le {L k t : ℕ} (ht : 2 * (L + 1) ≤ 2 ^ t)
       ≤ ∑ ts : Fin t → Fin L → Bool, ((piPMF t T) ts).toReal * ind ts :=
         sum_le_sum fun ts _ => mul_le_mul_of_nonneg_left (hpoint ts) ENNReal.toReal_nonneg
     _ = ∑ S ∈ (Finset.univ : Finset (Fin L)).powersetCard k,
-          ∑ ts : Fin t → Fin L → Bool, ((piPMF t T) ts).toReal * termFn ts S := by
-        simp_rw [ind, Finset.mul_sum]
-        exact Finset.sum_comm
+          ∑ ts : Fin t → Fin L → Bool, ((piPMF t T) ts).toReal * termFn ts S := by sum_ring [ind]
     _ = (#((Finset.univ : Finset (Fin L)).powersetCard k) : ℝ) * ((2 : ℝ)⁻¹ ^ k) ^ t := by
         rw [sum_congr rfl fun S hS => expect_piPMF_prod_true S (mem_powersetCard.1 hS).2 t T hT]
         simp
@@ -2303,10 +2222,7 @@ private theorem fkDist_uniform_fools {L w k : ℕ} (hk : 1 ≤ k)
                 ∑ x' : Fin L → Bool, ((X (Fin.last r)) x').toReal *
                   𝔼 u : Fin L → Bool, bitVal ℝ (P.eval (fun i => (t' i && u i) + x' i))) -
               𝔼 u : Fin L → Bool, bitVal ℝ (P.eval u)) := by ring
-        _ = _ := by
-            simp_rw [← Finset.sum_sub_distrib]
-            simp_rw [← mul_sub]
-            simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
+        _ = _ := by sum_ring [mul_sub]
     have hfirst : |∑ t' : Fin L → Bool, ((T (Fin.last r)) t').toReal *
           ∑ x' : Fin L → Bool, ((X (Fin.last r)) x').toReal *
             (∑ y : Fin L → Bool, (Dr y).toReal *
@@ -2355,10 +2271,7 @@ private theorem fkDist_fools_eval {L w k t : ℕ} (hk : 1 ≤ k) (ht : 2 * (L + 
           𝔼 g0, bitVal ℝ (P.eval (fkCompose t ts xs g0))) =
         ∑ ts, ((piPMF t T) ts).toReal * ∑ xs, ((piPMF t X) xs).toReal *
           (∑ g0, (G0 g0).toReal * bitVal ℝ (P.eval (fkCompose t ts xs g0)) -
-            𝔼 g0, bitVal ℝ (P.eval (fkCompose t ts xs g0))) := by
-      simp_rw [← Finset.sum_sub_distrib]
-      simp_rw [← mul_sub]
-      simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
+            𝔼 g0, bitVal ℝ (P.eval (fkCompose t ts xs g0))) := by sum_ring [mul_sub]
     rw [hsub]
     have hinner_zero (ts : Fin t → Fin L → Bool) (hgood : #(goodMask ts) < k)
         (xs : Fin t → Fin L → Bool) :
@@ -2526,27 +2439,11 @@ private theorem piPMF_eq_uniformOfFintype_map {α β : Type*} [Fintype α] [None
     have hinit : Fin.init (fun _ : Fin (r + 1) => (PMF.uniformOfFintype α).map g) =
         fun _ => (PMF.uniformOfFintype α).map g := rfl
     rw [piPMF, hinit, ← ih]
-    have h1 : (PMF.uniformOfFintype (Fin (r + 1) → α)).map (fun s q => g (s q)) =
-        (PMF.uniformOfFintype ((Fin r → α) × α)).map
-          (fun p q => g (Fin.snoc (α := fun _ => α) p.1 p.2 q)) := by
-      rw [← Probability.PMF.uniformOfFintype_map_equiv (snocInitEquiv r).symm, PMF.map_comp]
-      rfl
-    have h2 : (PMF.uniformOfFintype ((Fin r → α) × α)).map
-          (fun p q => g (Fin.snoc (α := fun _ => α) p.1 p.2 q)) =
-        (PMF.uniformOfFintype (Fin r → α)).bind fun x =>
-          (PMF.uniformOfFintype α).map fun y q => g (Fin.snoc (α := fun _ => α) x y q) :=
-      (Probability.PMF.uniformOfFintype_bind_map
-        (fun (x : Fin r → α) (y : α) => fun q => g (Fin.snoc (α := fun _ => α) x y q))).symm
-    rw [h1, h2, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun ts => ?_)
-    dsimp only [Function.comp_apply]
-    rw [PMF.map_comp]
-    refine congrArg (fun k => PMF.map k (PMF.uniformOfFintype α)) ?_
-    funext y
+    relabel_uniform (snocInitEquiv r) with s
     ext q
     induction q using Fin.lastCases with
-    | last => simp [Fin.snoc_last]
-    | cast j => simp [Fin.snoc_castSucc]
+    | last => simp [snocInitEquiv, Fin.snoc_last]
+    | cast j => simp [snocInitEquiv, Fin.snoc_castSucc, Fin.init]
 
 private theorem IsKWiseIndependent.map_perm {L k : ℕ} {T : PMF (Fin L → Bool)}
     (hT : IsKWiseIndependent k T) (π : Equiv.Perm (Fin L)) :
@@ -2916,25 +2813,6 @@ private theorem fk_error_bound (L w t r m E : ℕ) (ht1 : 1 ≤ t) (hE1 : 1 ≤ 
   calc _ ≤ 1 / (2 * (E : ℝ)) + 1 / (2 * (E : ℝ)) := add_le_add hround_err htop_inv
     _ = 1 / (E : ℝ) := by ring
 
-private theorem pmf_map_prod₃ {A B C D : Type*} [Fintype A] [Fintype B] [Fintype C]
-    [Nonempty A] [Nonempty B] [Nonempty C] (f : A × (B × C) → D) :
-    (PMF.uniformOfFintype (A × (B × C))).map f =
-      (PMF.uniformOfFintype B).bind fun b =>
-        (PMF.uniformOfFintype C).bind fun c =>
-          (PMF.uniformOfFintype A).map fun a => f (a, (b, c)) := by
-  rw [← Probability.PMF.uniformOfFintype_map_equiv (Equiv.prodComm (B × C) A), PMF.map_comp]
-  change (PMF.uniformOfFintype ((B × C) × A)).map (fun p => f (p.2, p.1)) = _
-  rw [← Probability.PMF.uniformOfFintype_bind_map (fun (bc : B × C) (a : A) => f (a, bc))]
-  have hBC : PMF.uniformOfFintype (B × C) =
-      (PMF.uniformOfFintype B).bind fun b =>
-        (PMF.uniformOfFintype C).map fun c => (b, c) := by
-    rw [Probability.PMF.uniformOfFintype_bind_map (Prod.mk : B → C → B × C)]
-    exact (PMF.map_id _).symm
-  rw [hBC, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun b => ?_)
-  rw [PMF.bind_map]
-  rfl
-
 /-- Seeded Forbes–Kelley restriction composition of any base/mask generator `gK` and shift
 generator `gX` over `t` rounds, unpacking `sK` base bits followed by `t` round blocks of
 `sK + sX` bits. -/
@@ -3028,20 +2906,9 @@ theorem map_fkGenOf_eq_fkDist {L t sK sX : ℕ}
         (fun _ => (PMF.uniformOfFintype (BitString sK)).map gK)
         (fun _ => (PMF.uniformOfFintype (BitString sX)).map gX)
         ((PMF.uniformOfFintype (BitString sK)).map gK) := by
-  have hcomp : fkGenOf (t := t) gK gX =
-      (fun p : BitString sK × ((Fin t → BitString sK) × (Fin t → BitString sX)) =>
-        fkCompose t (fun q => gK (p.2.1 q)) (fun q => gX (p.2.2 q)) (gK p.1)) ∘
-        fkSeedEquiv t sK sX := rfl
-  rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv (fkSeedEquiv t sK sX),
-    pmf_map_prod₃, fkDist_eq_piPMF, ← piPMF_eq_uniformOfFintype_map t gK,
-    ← piPMF_eq_uniformOfFintype_map t gX, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun sT => ?_)
-  dsimp only [Function.comp_apply]
-  rw [PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun sX => ?_)
-  dsimp only [Function.comp_apply]
-  rw [PMF.map_comp]
-  rfl
+  rw [fkDist_eq_piPMF, ← piPMF_eq_uniformOfFintype_map t gK,
+    ← piPMF_eq_uniformOfFintype_map t gX]
+  relabel_uniform ((fkSeedEquiv t sK sX).trans ((Equiv.prodComm _ _).trans (Equiv.prodAssoc _ _ _)))
 
 private def halfSplitEquiv (m : ℕ) : BitString (2 * m) ≃ BitString m × BitString m where
   toFun s := (fun i => s ⟨i.val, by omega⟩, fun i => s ⟨m + i.val, by omega⟩)
@@ -3083,8 +2950,7 @@ private theorem isSmallBias_powering_halfSplit {F : Type*} [Field F] {m : ℕ}
         (bits.symm fun i : Fin m => s ⟨i.val, by omega⟩,
          bits.symm fun i : Fin m => s ⟨m + i.val, by omega⟩)) =
       (PMF.uniformOfFintype (F × F)).map (powering bits L) := by
-    change (PMF.uniformOfFintype (BitString (2 * m))).map (powering bits L ∘ e) = _
-    rw [← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv e]
+    relabel_uniform e
   rw [hmap]
   simpa [hcard] using isSmallBias_powering bits (n := L)
 

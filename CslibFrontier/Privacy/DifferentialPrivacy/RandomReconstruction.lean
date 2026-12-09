@@ -11,6 +11,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
 import CslibFrontier.Probability.Chernoff
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
@@ -262,12 +263,9 @@ private theorem toOuterMeasure_patternBad_le [DecidableEq ι] [DecidableEq κ] (
       score j v ≤ Fintype.card κ * η := by
     have hrow : ∑ v, ((Probability.PMF.uniformOfFintype (ι → Bool)) v).toReal *
         (if bad v then (1 : ℝ) else 0) ≤ η := by
-      simp only [Probability.PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool,
-        Nat.cast_pow, Nat.cast_ofNat, mul_ite, mul_one, mul_zero, ← sum_filter, sum_const,
-        nsmul_eq_mul]
-      ennreal_to_real
-      rw [← div_eq_mul_inv, div_le_iff₀ (by positivity)]
-      simpa only [bad] using card_abs_sum_le_mul z hη hz
+      rw [Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_le_iff₀ (by positivity)]
+      simpa only [sum_boole, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
+        bad] using card_abs_sum_le_mul z hη hz
     calc ∑ j : κ, ∑ v, ((Probability.PMF.uniformOfFintype (ι → Bool)) v).toReal * score j v
         ≤ ∑ _j : κ, η := sum_le_sum fun j _ => hrow
       _ = Fintype.card κ * η := by rw [sum_const, card_univ, nsmul_eq_mul]

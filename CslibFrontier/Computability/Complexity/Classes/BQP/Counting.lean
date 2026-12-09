@@ -193,12 +193,8 @@ theorem onesPairGap_mem_GapP (S : List ℕ) {gs : α → List GateCode} {X X' : 
   let T : (α × List Bool) × List Bool → ℤ := fun p =>
     if (run₁ p).1 = (run₂ p).1 ∧ (S.all fun i => (run₁ p).1.getD i false) = true then
       (if (run₁ p).2.2 ^^ (run₂ p).2.2 then -1 else 1) else 0
-  have hall : ComputableInPolyTime
-      (fun p : (α × List Bool) × List Bool => S.all fun i => (run₁ p).1.getD i false)
-      (encProd (encProd enc encBits) encBits) encBool :=
-    ComputableInPolyTime.allWithInput (encA := encUnary) (.const S) (by polytime)
   have hT : T ∈ GapP (encProd (encProd enc encBits) encBits) :=
-    mem_GapP_of_polyTime (by dsimp only [T]; fun_prop)
+    mem_GapP_of_polyTime (by polytime [T])
   convert GapP.sum_bits_mem (GapP.sum_bits_mem hT (r := fun p : α × List Bool => h p.1)
     (by fun_prop)) hh using 2 with a
   rw [onesPairGap]

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.Locality
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import Mathlib.Combinatorics.SimpleGraph.Clique
 
 /-!
@@ -93,19 +93,12 @@ theorem localAC0Class_largeCliqueWords {C d : ℕ} (hd : 48 * C + 22 ≤ d) :
   refine ⟨fun m => S m + m, fun ε hε => ?_,
     h.preimage_map_not.mono_depth (show 48 * C + 21 + 1 ≤ d by omega)⟩
   filter_upwards [hS _ (half_pos hε), eventually_gt_atTop 0,
-    ((tendsto_rpow_atTop (half_pos hε)).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 2]
-    with m hm hm0 h2
-  have hpos : (0 : ℝ) < m := by exact_mod_cast hm0
+    Cslib.eventually_mul_rpow_le_rpow (show 1 + ε / 2 < 1 + ε by linarith) 2]
+    with m hm hm0 hdom
   have hle : (m : ℝ) ≤ (m : ℝ) ^ (1 + ε / 2) := by
     conv_lhs => rw [← Real.rpow_one m]
     exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hm0) (by linarith)
-  have hsplit : (m : ℝ) ^ (1 + ε) = (m : ℝ) ^ (ε / 2) * (m : ℝ) ^ (1 + ε / 2) := by
-    rw [← Real.rpow_add hpos]
-    exact congrArg _ (by ring)
-  rw [Function.comp_apply] at h2
-  rw [Nat.cast_add, hsplit]
-  refine le_trans (add_le_add hm hle) ?_
-  rw [← two_mul]
-  exact mul_le_mul_of_nonneg_right h2 (by positivity)
+  rw [Nat.cast_add]
+  linarith
 
 end Cslib.Complexity.VertexCover

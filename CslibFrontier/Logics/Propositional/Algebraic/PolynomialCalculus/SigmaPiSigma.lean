@@ -107,6 +107,17 @@ def PiSigma.eval (f : PiSigma V) (x : V → Bool) : ZMod 2 :=
 def SigmaPiSigma.eval (g : SigmaPiSigma V) (x : V → Bool) : ZMod 2 :=
   (g.map fun f => PiSigma.eval f x).sum
 
+/-- The empty `ΣΠΣ` circuit computes `0`. -/
+@[simp] theorem SigmaPiSigma.eval_nil : SigmaPiSigma.eval ([] : SigmaPiSigma V) = 0 := by
+  funext x
+  simp [SigmaPiSigma.eval]
+
+/-- Adding a term to a `ΣΠΣ` circuit adds the function of the term. -/
+@[simp] theorem SigmaPiSigma.eval_cons (f : PiSigma V) (g : SigmaPiSigma V) :
+    SigmaPiSigma.eval (f :: g) = f.eval + SigmaPiSigma.eval g := by
+  funext x
+  simp [SigmaPiSigma.eval]
+
 open Classical in
 /-- **Rank of a `ΠΣ` circuit** (Definition 3.3): `0` if it vanishes on the cube, and otherwise the
 dimension of the span of the functions `L + 1` over its affine forms `L`. -/
@@ -227,15 +238,11 @@ theorem PiSigma.eval_mem_lowDegree_rank (f : PiSigma V) :
 theorem SigmaPiSigma.eval_mem_lowDegree_rank (g : SigmaPiSigma V) :
     SigmaPiSigma.eval g ∈ lowDegree (ZMod 2) V (SigmaPiSigma.rank g) := by
   induction g with
-  | nil =>
-    have : SigmaPiSigma.eval ([] : SigmaPiSigma V) = 0 := by funext x; simp [SigmaPiSigma.eval]
-    rw [this]; exact Submodule.zero_mem _
+  | nil => rw [SigmaPiSigma.eval_nil]; exact Submodule.zero_mem _
   | cons f g ih =>
-    have he : SigmaPiSigma.eval (f :: g) = f.eval + SigmaPiSigma.eval g := by
-      funext x; simp [SigmaPiSigma.eval]
     have hr : SigmaPiSigma.rank (f :: g) = max f.rank (SigmaPiSigma.rank g) := by
       simp [SigmaPiSigma.rank]
-    rw [he, hr]
+    rw [SigmaPiSigma.eval_cons, hr]
     exact Submodule.add_mem _ (lowDegree_mono (le_max_left _ _) f.eval_mem_lowDegree_rank)
       (lowDegree_mono (le_max_right _ _) ih)
 

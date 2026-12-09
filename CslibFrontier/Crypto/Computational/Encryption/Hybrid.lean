@@ -12,12 +12,12 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # KEM–DEM hybrid public-key encryption
@@ -235,7 +235,7 @@ theorem isPPTOn_kemRealGame {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) :
     IsPPTOn input encBool (fun a => kemRealGame keyGen encaps distinguisher (n a)) := by
-  ppt [kemRealGame, kemRealGameWith]
+  realize_ppt [kemRealGame, kemRealGameWith]
 
 /-- The ideal KEM IND-CPA experiment is uniform strict PPT when key generation, encapsulation, and
 the distinguisher have native certificates and `keyLen` is computable in polynomial time
@@ -252,7 +252,7 @@ theorem isPPTOn_kemIdealGame {keyLen : ℕ → ℕ}
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) :
     IsPPTOn input encBool (fun a => kemIdealGame keyLen keyGen encaps distinguisher (n a)) := by
-  ppt [kemIdealGame, kemIdealGameWith, kemRealGameWith]
+  realize_ppt [kemIdealGame, kemIdealGameWith, kemRealGameWith]
 
 /-- IND-CPA security for a Key Encapsulation Mechanism with the public key given to the
 distinguisher: every uniform strict PPT distinguisher has negligible advantage between
@@ -380,7 +380,7 @@ theorem isPPTOn_demKeyGameOn {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hbit : ComputableInPolyTime bit input encBool) :
     IsPPTOn input encBool
       (fun a => demKeyGameOn valid keyLen encryptSym adversary (bit a) (n a)) := by
-  ppt [demKeyGameOn]
+  realize_ppt [demKeyGameOn]
 
 /-- The unrestricted one-time symmetric experiment `demKeyGame keyLen` has a strict polynomial
 clock when `keyLen` is computable in polynomial time and symmetric encryption and both adversary
@@ -577,7 +577,7 @@ theorem isPPTOn_hybridEncrypt {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg)) :
     IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => hybridEncrypt encaps encryptSym n pk msg) := by
-  ppt [hybridEncrypt]
+  realize_ppt [hybridEncrypt]
 
 /-- Hybrid decryption is computable in polynomial time when the KEM ciphertext-space test,
 decapsulation, and symmetric decryption are computable in polynomial time. -/
@@ -598,25 +598,10 @@ theorem computableInPolyTime_hybridDecrypt {Msg : Type} {encMsg : Msg ↪ List B
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => hybridDecrypt ctSpace decaps decryptSym n sk ct)
       (encKeyedInput encBits) (encSilentOption encMsg) := by
-  have hspace : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => ctSpace p.1 (undelimit p.2.2))
-      (encKeyedInput encBits) encBool :=
-    hctSpace.comp (show ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => (p.1, undelimit p.2.2))
-      (encKeyedInput encBits) (encProd encUnary encBits) by polytime)
-  have hbind : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool =>
-        (decaps p.1 p.2.1 (undelimit p.2.2)).elim none
-          (fun k => decryptSym p.1 k (dropDelimited p.2.2)))
-      (encKeyedInput encBits) (encSilentOption encMsg) :=
-    ComputableInPolyTime.optionElimWithInput (encB := encBits) (by polytime) (.const none)
-      (by polytime)
-  refine (ComputableInPolyTime.ite
-    (c := fun p => encProd encBits encBits (undelimit p.2.2, dropDelimited p.2.2) == p.2.2 &&
-      ctSpace p.1 (undelimit p.2.2))
-    (by polytime) hbind (.const none)).of_enc_eq fun ⟨n, sk, ct⟩ => ?_
-  simp only [hybridDecrypt]
-  cases decaps n sk (undelimit ct) <;> rfl
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
+      encProd encBits encBits (undelimit p.2.2, dropDelimited p.2.2))
+      (encKeyedInput encBits) encBits := ComputableInPolyTime.encoding_comp (by realize_ppt)
+  realize_ppt [hybridDecrypt]
 
 /-- Malformed ciphertext-pair encodings are rejected before either component is used. -/
 theorem hybridDecrypt_of_not_canonical {Msg : Type}
@@ -674,9 +659,7 @@ theorem hybridDecrypt_hybridEncrypt {Msg : Type}
       decryptSym n k ctDem = some msg)
     (hct : ct ∈ (ProbComp.eval (hybridEncrypt encaps encryptSym n pk msg)).support) :
     hybridDecrypt ctSpace decaps decryptSym n sk ct = some msg := by
-  simp only [hybridEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
-  rcases hct with ⟨⟨k, ctKem⟩, hkc, ctDem, hdemSupp, rfl⟩
+  supp_cases hct [hybridEncrypt] with ⟨⟨k, ctKem⟩, hkc, ctDem, hdemSupp, rfl⟩
   rw [hybridDecrypt_encProd, ite_eq_left (hctSpace k ctKem hkc), hkem k ctKem hkc]
   exact hdem k ctDem ⟨ctKem, hkc⟩ hdemSupp
 
@@ -741,7 +724,7 @@ theorem isPPT_hybridToKEMDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
     (hadversary : AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     IsPPT encBool (hybridToKEMDistinguisher encryptSym adversary bit) := by
-  ppt [hybridToKEMDistinguisher]
+  realize_ppt [hybridToKEMDistinguisher]
 
 /-- `hybridToKEMHiddenBitDistinguisher` is uniform strict PPT whenever symmetric encryption and the
 hybrid adversary are. -/
@@ -751,7 +734,7 @@ theorem isPPT_hybridToKEMHiddenBitDistinguisher {Msg : Type} {encMsg : Msg ↪ L
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
     (hadversary : AdversaryOf.IsPPT encMsg adversary) :
     IsPPT encBool (hybridToKEMHiddenBitDistinguisher encryptSym adversary) := by
-  ppt [hybridToKEMHiddenBitDistinguisher]
+  realize_ppt [hybridToKEMHiddenBitDistinguisher]
 
 /-- `hybridToDEMAdversary` is an admissible uniform strict PPT `Encryption.AdversaryOf Msg` whenever
 key generation, encapsulation, and the hybrid adversary are. -/
@@ -764,7 +747,7 @@ theorem isPPT_hybridToDEMAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
       (fun p => encaps p.1 p.2))
     (hadversary : AdversaryOf.IsPPT encMsg adversary) :
     AdversaryOf.IsPPT encMsg (hybridToDEMAdversary keyGen encaps adversary) :=
-  ⟨by ppt [hybridToDEMAdversary], by ppt [hybridToDEMAdversary]⟩
+  ⟨by realize_ppt [hybridToDEMAdversary], by realize_ppt [hybridToDEMAdversary]⟩
 
 /-! ### The word-level hybrid as an instance of the typed hybrid
 
@@ -1104,8 +1087,7 @@ theorem otpDecrypt_otpEncrypt (n : ℕ) (k : List Bool) (bit : Bool) :
 @[fun_prop]
 theorem isPPTOn_otpEncrypt :
     IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, bit⟩ => otpEncrypt n k bit) := by
-  change IsPPTOn _ _ (fun p : ℕ × List Bool × Bool => otpEncrypt p.1 p.2.1 p.2.2)
-  ppt [otpEncrypt]
+  realize_ppt [otpEncrypt]
 
 /-- One-time pad decryption is computable in polynomial time. -/
 @[fun_prop]
@@ -1113,9 +1095,7 @@ theorem computableInPolyTime_otpDecrypt :
     ComputableInPolyTime
       (fun ⟨n, k, ct⟩ => otpDecrypt n k ct)
       (encKeyedInput encBits) encBool := by
-  change ComputableInPolyTime
-    (fun p : ℕ × List Bool × List Bool => otpDecrypt p.1 p.2.1 p.2.2) _ _
-  polytime [otpDecrypt]
+  realize_ppt [otpDecrypt]
 
 /-- For `1 ≤ n`, a uniform `n`-bit key masks the challenge bit perfectly in `demGame otpEncrypt`,
 so the `false` and `true` experiment distributions are identical. -/
@@ -1184,7 +1164,7 @@ theorem isPPTOn_otpKeyWordEncrypt {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsPPTOn (encKeyedInput encBits) encBits
       (fun p => otpKeyWordEncrypt keyLen p.1 p.2.1 p.2.2) := by
-  ppt [otpKeyWordEncrypt]
+  realize_ppt [otpKeyWordEncrypt]
 
 /-- `otpKeyWordDecrypt keyLen` is computable in polynomial time whenever `keyLen` is computable in
 polynomial time in unary. -/
@@ -1195,7 +1175,7 @@ theorem computableInPolyTime_otpKeyWordDecrypt {keyLen : ℕ → ℕ}
       (fun p : ℕ × List Bool × List Bool =>
         otpKeyWordDecrypt keyLen p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits := by
-  polytime [otpKeyWordDecrypt]
+  realize_ppt [otpKeyWordDecrypt]
 
 /-- A uniform `keyLen n`-bit key masks any challenge word perfectly in
 `demKeyGame keyLen (otpKeyWordEncrypt keyLen)`, so the `false` and `true` experiment distributions
@@ -1244,9 +1224,7 @@ theorem demOneTimeKeyINDCPA_otpKeyWordEncrypt (keyLen : ℕ → ℕ) :
 (`DEMOneTimeKeyWordINDCPA keyLen (otpKeyWordEncrypt keyLen)`). -/
 theorem demOneTimeKeyWordINDCPA_otpKeyWordEncrypt (keyLen : ℕ → ℕ) :
     DEMOneTimeKeyWordINDCPA keyLen (otpKeyWordEncrypt keyLen) :=
-  let hm := (ComputableInPolyTime.snd encUnary (encProd encBits (encProd encBits encBits))).snd'
-  (demOneTimeKeyINDCPA_otpKeyWordEncrypt keyLen).demOneTimeKeyINDCPAOn
-    (hm.fst'.length_bits_comp.beq hm.snd'.length_bits_comp)
+  (demOneTimeKeyINDCPA_otpKeyWordEncrypt keyLen).demOneTimeKeyINDCPAOn (by realize_ppt)
 
 /-- One-time pad `n`-bit word symmetric encryption: `otpKeyWordEncrypt` specialized to
 `keyLen n = n`. -/
@@ -1313,9 +1291,7 @@ theorem KEMINDCPA.hybrid_otpWordEncrypt_indcpa
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2)) :
     WordINDCPA keyGen (hybridEncrypt encaps otpWordEncrypt) :=
-  let hm := (ComputableInPolyTime.snd encUnary (encProd encBits (encProd encBits encBits))).snd'
-  hkem.hybrid_indcpaOn demOneTimeWordINDCPA_otpWordEncrypt
-    (hm.fst'.length_bits_comp.beq hm.snd'.length_bits_comp) (fun _ _ _ _ => rfl) hkeyGen hencaps
-    isPPTOn_otpWordEncrypt
+  hkem.hybrid_indcpaOn demOneTimeWordINDCPA_otpWordEncrypt (by realize_ppt) (fun _ _ _ _ => rfl)
+    hkeyGen hencaps isPPTOn_otpWordEncrypt
 
 end Cslib.Crypto.Encryption

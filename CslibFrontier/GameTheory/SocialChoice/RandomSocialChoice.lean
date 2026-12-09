@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaite
 public import CslibFrontier.GameTheory.SocialChoice.May
 
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -670,15 +671,14 @@ theorem sdDominates_iff_forall_expectedUtility (r : Ranking A) (p q : Lottery A)
     have hdiff : p.expectedUtility u - q.expectedUtility u =
         ∑ j : Fin (m + 1), (p (e j) - q (e j)) * u (e j) := by
       unfold Lottery.expectedUtility
-      rw [← Finset.sum_sub_distrib, ← Equiv.sum_comp e]
-      refine Finset.sum_congr rfl fun j _ => by ring
+      rw [← Equiv.sum_comp e, ← Equiv.sum_comp e]
+      sum_ring
     have habel := Fin.sum_univ_smul_by_parts_prefix
       (fun j => p (e j) - q (e j)) (fun j => u (e j))
     simp only [smul_eq_mul] at habel
     rw [← sub_nonneg, hdiff, habel]
     have htot : ∑ j : Fin (m + 1), (p (e j) - q (e j)) = 0 := by
-      rw [Finset.sum_sub_distrib, Equiv.sum_comp e, Equiv.sum_comp e, p.sum_eq_one, q.sum_eq_one,
-        sub_self]
+      sum_ring [Equiv.sum_comp e, p.sum_eq_one, q.sum_eq_one]
     rw [htot, zero_mul, zero_add]
     refine Finset.sum_nonneg fun k _ => mul_nonneg ?_ ?_
     · rw [Finset.sum_sub_distrib, ← hupper p k.castSucc, ← hupper q k.castSucc, sub_nonneg]
@@ -718,19 +718,15 @@ theorem sdDominates_iff_forall_expectedUtility (r : Ranking A) (p q : Lottery A)
     have hge := hutil u hu
     have hcalc : p.expectedUtility u - q.expectedUtility u =
         -δ - ε * ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ) := by
+      have hup (L : Lottery A) : ∑ j : Fin (m + 1), L (e j) * (if j ≤ k then (1 : ℝ) else 0) =
+          L.upperMass r (e k) := by
+        rw [hupper L k]
+        simp only [mul_ite, mul_one, mul_zero, ← Finset.sum_filter]
+        congr 1; ext; simp
       unfold Lottery.expectedUtility
-      rw [← Finset.sum_sub_distrib, ← Equiv.sum_comp e, Finset.mul_sum]
-      have hsplit : ∑ j : Fin (m + 1), (p (e j) * u (e j) - q (e j) * u (e j)) =
-          (∑ j : Fin (m + 1), if j ≤ k then p (e j) - q (e j) else 0) -
-          ∑ j : Fin (m + 1), ε * ((p (e j) - q (e j)) * (j.val : ℝ)) := by
-        rw [← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [u, Equiv.symm_apply_apply]
-        split_ifs <;> ring
-      rw [hsplit, ← Finset.sum_filter,
-        show Finset.univ.filter (fun j : Fin (m + 1) => j ≤ k) = Finset.Iic k from by ext; simp,
-        Finset.sum_sub_distrib, ← hupper p k, ← hupper q k]
-      ring
+      rw [← Equiv.sum_comp e, ← Equiv.sum_comp e,
+        show δ = q.upperMass r (e k) - p.upperMass r (e k) from rfl, ← hup p, ← hup q]
+      sum_ring [u, Equiv.symm_apply_apply, mul_sub, sub_mul]
     have habs : |∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ)| ≤ S := by
       refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
       rw [abs_mul, abs_of_nonneg (a := (j.val : ℝ)) (Nat.cast_nonneg j.val)]
@@ -990,8 +986,7 @@ private theorem swap_transfer_comm_voter (hφ : φ.IsSDStrategyProof) {P : Profi
     simp only [v, hloc_i1 x hxa hxb, hloc_i2 x hxa hxb]; ring
   have hv_cd : ∀ x, x ≠ c → x ≠ d → v x = 0 := fun x hxc hxd => by
     simp only [v, hloc_j1 x hxc hxd, hloc_j2 x hxc hxd]; ring
-  have hv_sum : ∑ x : A, v x = 0 := by
-    simp only [v, Finset.sum_add_distrib, Finset.sum_sub_distrib, (φ _).sum_eq_one]; ring
+  have hv_sum : ∑ x : A, v x = 0 := by sum_ring [v, (φ _).sum_eq_one]
   have hab : a ≠ b := (P i).ne_of_prefers hadj_i.1
   have hsum_ab : ∑ x : A, v x = v a + v b :=
     Fintype.sum_eq_add a b hab fun x hx => hv_ab x hx.1 hx.2
@@ -2081,9 +2076,7 @@ private theorem phi_eq_decomposition (hφ : φ.IsSDStrategyProof) (r₀ : Rankin
         ∑ i : V, (rem φ r₀ (Function.update (fun _ => r₀) i (r₀.toBottom x)) x -
           rem φ r₀ (fun _ => r₀) x) +
         ∑ i : V, unilatMass φ r₀ i (Q i) x := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      unfold unilatMass; ring
+      sum_ring [unilatMass]
     linarith
   have hbot := hraw (fun _ => r₀.toBottom x)
   rw [dupleSum_of_isBottom r₀ fun _ => r₀.isBottom_toBottom x,
@@ -2136,9 +2129,7 @@ theorem exists_mixture_unilateral_duple_of_isSDStrategyProof [Finite V]
         (∑ x : A, constMass φ r₀ x) +
         (∑ p : {p : A × A // p.fst ≠ p.snd}, pairMass φ r₀ p.val.fst p.val.snd Finset.univ / 2) +
         (∑ i : V, unilatWeight φ r₀ i) := by
-      simp_rw [phi_eq_decomposition hφ r₀ (fun _ => r₀)]
-      rw [Finset.sum_add_distrib, Finset.sum_add_distrib, sum_dupleSum hφ r₀, Finset.sum_comm]
-      rfl
+      sum_ring [phi_eq_decomposition hφ r₀ (fun _ => r₀), sum_dupleSum hφ r₀, unilatWeight]
     dsimp only [W]
     linarith
   · intro t

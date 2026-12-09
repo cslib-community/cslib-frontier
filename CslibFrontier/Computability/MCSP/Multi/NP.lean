@@ -360,10 +360,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
     simpa only [Function.comp_def, BitString.length_enumList] using (length_list encBits).comp henum
   have hrows := bitsRowsWithInput hm hwidth hbits
   have hpairs := (zip encBits encNat).comp (hrows.prod houts)
-  have hcode := computableInPolyTime_codeCheck hn hgates
-  have hbound : ComputableInPolyTime (fun a => (outs a).all (· < n a + (gates a).length))
-      encIn encBool :=
-    allWithInput houts (binary_lt' (snd encIn encNat) (unary_to_binary.comp (by polytime)))
+  have _ := computableInPolyTime_codeCheck hn hgates
   have hinner : ComputableInPolyTime
       (fun q : (γ × List Bool) × (List Bool × ℕ) =>
         evalOutput q.1.2 (gates q.1.1) q.2.2 == MCSP.tableValue q.2.1 q.1.2)
@@ -371,7 +368,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
     (computableInPolyTime_evalOutput (fst _ _).snd' (hgates.comp (fst _ _).fst')
       (snd _ _).snd').beq (MCSP.computableInPolyTime_tableValue.comp
         ((snd _ _).fst'.prod (fst _ _).snd'))
-  have houter := allWithInput
+  have _ := allWithInput
     (test := fun (p : γ × List Bool) (r : List Bool × ℕ) =>
       evalOutput p.2 (gates p.1) r.2 == MCSP.tableValue r.1 p.2)
     (hpairs.comp (fst encIn encBits)) hinner
@@ -402,9 +399,8 @@ theorem computableInPolyTime_booleanVerifier :
   have houts : ComputableInPolyTime
       (fun p : Instance × List Bool => readOutputs p.1.arity p.1.outputs p.1.threshold p.2)
       (encProd encInstance encBits) (encList encNat) := by
-    unfold readOutputs
-    exact mapWithInput (bitsRowsWithInput hm (by polytime) hdrop)
-      (unary_to_binary.comp (bitsCountWithInput (snd _ _) (const true)))
+    have _ := bitsRowsWithInput hm (by polytime) hdrop
+    polytime [readOutputs]
   refine computableInPolyTime_accepts hn hm hbits hread.fst' houts
     (size := fun L => L * L) (by fun_prop) fun p => ?_
   rcases Nat.eq_zero_or_pos p.1.outputs with h | h

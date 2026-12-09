@@ -720,33 +720,23 @@ theorem natDegree_evalMaskPoly_le (sys : DeepALISystem F w M c_num q_extra)
     (sys.evalMaskPoly m P).natDegree ≤
       constraintDegBound (sys.constraintPoly m) (sys.params.dim 0) := by
   classical
-  have hcomp_le (u : Fin M) :
-      ((P (sys.maskCol u)).comp
-        (Polynomial.C (sys.maskShift u) * Polynomial.X)).natDegree ≤ sys.params.dim 0 := by
-    nat_degree
+  have hterm (v : Option (Fin M)) :
+      (Option.elim' (Polynomial.X : F[X]) (fun u =>
+        (P (sys.maskCol u)).comp (Polynomial.C (sys.maskShift u) * Polynomial.X)) v).natDegree ≤
+      Option.elim' 1 (fun _ => sys.params.dim 0) v := by
+    cases v with
+    | none => simp
+    | some u =>
+      dsimp only [Option.elim']
+      nat_degree
   rw [evalMaskPoly, MvPolynomial.eval₂_eq]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun μ hμ => ?_
-  refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans ?_)
-  let termPoly : Option (Fin M) → F[X] := Option.elim' Polynomial.X fun u =>
-    (P (sys.maskCol u)).comp (Polynomial.C (sys.maskShift u) * Polynomial.X)
-  have hsub : (∑ v ∈ μ.support, (termPoly v ^ μ v).natDegree) ≤
-      ∑ v : Option (Fin M), (termPoly v ^ μ v).natDegree :=
-    Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  refine hsub.trans ?_
-  rw [Fintype.sum_option]
-  simp only [termPoly, Option.elim'_none, Option.elim'_some, natDegree_X_pow]
-  have hmask_sum : (∑ u : Fin M,
-      (((P (sys.maskCol u)).comp
-        (Polynomial.C (sys.maskShift u) * Polynomial.X)) ^ μ (some u)).natDegree) ≤
-      sys.params.dim 0 * ∑ u : Fin M, μ (some u) := by
-    calc _ ≤ ∑ u : Fin M, μ (some u) * sys.params.dim 0 :=
-          Finset.sum_le_sum fun u _ =>
-            Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hcomp_le u))
-      _ = (∑ u : Fin M, μ (some u)) * sys.params.dim 0 := (Finset.sum_mul _ _ _).symm
-      _ = sys.params.dim 0 * ∑ u : Fin M, μ (some u) := mul_comm _ _
-  exact (Nat.add_le_add_left hmask_sum _).trans
-    (Finset.le_sup (f := fun μ : Option (Fin M) →₀ ℕ =>
-      μ none + sys.params.dim 0 * ∑ u : Fin M, μ (some u)) hμ)
+  nat_degree
+  rename_i μ hμ
+  refine (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans ?_
+  rw [Fintype.sum_option, Option.elim'_none, mul_one]
+  simp only [Option.elim'_some, mul_comm _ (sys.params.dim 0), ← Finset.mul_sum]
+  exact Finset.le_sup (f := fun μ : Option (Fin M) →₀ ℕ =>
+    μ none + sys.params.dim 0 * ∑ u : Fin M, μ (some u)) hμ
 
 /-- **Pointwise root-set characterization of zerofier divisibility**: when `zerofier m =
 ∏ x ∈ H, (X - C x)` for a subset `H : Finset F`, divisibility `zerofier m ∣ evalMaskPoly m P` holds

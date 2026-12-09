@@ -41,7 +41,6 @@ theorem exec_copyForm {w q t : ℕ} (base dst : Fin 64) (x : Data 64)
   have hqfit : Fits w (x.regs base + 4 * x.regs Reg.quarter + 4) := by rw [hq]; fits
   apply WP.exists_execWithin
   simp only [form, ite_true]
-  apply WP.seq
   wram_call (exec_quadrant base Reg.copySource x hbt ht hqfit) with s ⟨hsm, hsrc, hsr⟩
   have hhigh (i : Fin 64) (hi : 32 ≤ i.val) (htemp : i ≠ Reg.temporary) :
       s.regs i = x.regs i := hsr i (by intro he; subst i; contradiction) htemp

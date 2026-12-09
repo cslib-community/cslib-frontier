@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 public import CslibFrontier.Algorithms.WordRAM.AKS.Congruence
-
-import CslibFrontier.Computability.WordRAM.CountingLoop
 
 /-!
 # Step 5 of the AKS algorithm on the word RAM
@@ -96,55 +94,37 @@ theorem exec {w : ℕ} (x : Data 29) {a b t r n A₀ : ℕ} (ha : x.regs R = a) 
       (y.regs ok = 1 ↔ ∀ v, 1 ≤ v → v ≤ A₀ → Congruence n r v) ∧
       y.regs R = a ∧ y.regs B = b ∧ y.regs T = t ∧ y.regs rr = r ∧ y.regs nn = n := by
   classical
-  let P (j : ℕ) (y : Data 29) : Prop := y.regs R = a ∧ y.regs B = b ∧ y.regs T = t ∧ y.regs rr = r ∧
-    y.regs nn = n ∧ y.regs lim = A₀ + 1 ∧ y.regs c1 = 1 ∧ 1 ≤ j ∧ y.regs ok ≤ 1 ∧
-    (y.regs ok = 1 ↔ ∀ v, 1 ≤ v → v < j → Congruence n r v)
-  have hstep (y : Data 29) (hy : P (y.regs av) y) (hlt : y.regs av < A₀ + 1) :
-      ∃ z, ExecWithin w body y z (Congruence.time r n + 4) ∧
-        P (y.regs av + 1) z ∧ z.regs av = y.regs av + 1 := by
-    obtain ⟨hyR, hyB, hyT, hyr, hyn, hyl, hy1, hv1, hyok, hyiff⟩ := hy
-    obtain ⟨V, hV⟩ : ∃ V, y.regs av = V := ⟨_, rfl⟩
-    have hVA : V ≤ A₀ := by rw [hV] at hlt; omega
-    rw [hV] at hv1 hyiff
-    wram_exec [body, cong]
-    wram_call (Congruence.exec (y.comap congMap) hyR hyB hyT hyr hyn hV hr0 hn0 hab hta htb
-      hfa hfb hft hf2 hfn (hfA.of_le (by omega)))
-      renamed congMap_injective with y₁ ⟨⟨hle, hiff, hkeep⟩, hout₁⟩
-    have hy₁R : y₁.regs R = a := (hkeep Congruence.R (by simp [Congruence.Keep])).trans hyR
-    have hy₁B : y₁.regs B = b := (hkeep Congruence.B (by simp [Congruence.Keep])).trans hyB
-    have hy₁T : y₁.regs T = t := (hkeep Congruence.T (by simp [Congruence.Keep])).trans hyT
-    have hy₁r : y₁.regs rr = r := (hkeep Congruence.rr (by simp [Congruence.Keep])).trans hyr
-    have hy₁n : y₁.regs nn = n := (hkeep Congruence.nn (by simp [Congruence.Keep])).trans hyn
-    have hy₁v : y₁.regs av = V := (hkeep Congruence.av (by simp [Congruence.Keep])).trans hV
-    have hy₁l : y₁.regs lim = A₀ + 1 := (hout₁ lim (by decide)).trans hyl
-    have hy₁ok : y₁.regs ok = y.regs ok := hout₁ ok (by decide)
-    have hy₁1 : y₁.regs c1 = 1 := (hout₁ c1 (by decide)).trans hy1
-    have hall_iff : (∀ v, 1 ≤ v → v < V + 1 → Congruence n r v) ↔
-        (∀ v, 1 ≤ v → v < V → Congruence n r v) ∧ Congruence n r V :=
-      ⟨fun h => ⟨fun v hv1' hv => h v hv1' (by omega), h V hv1 (by omega)⟩,
-       fun ⟨h, hC⟩ v hv1' hv => (Nat.lt_succ_iff_lt_or_eq.mp hv).elim (h v hv1') (· ▸ hC)⟩
+  let P (j : ℕ) (y : Data 29) : Prop :=
+    1 ≤ j ∧ y.regs ok ≤ 1 ∧ (y.regs ok = 1 ↔ ∀ v, 1 ≤ v → v < j → Congruence n r v)
+  wram_exec [program, hA]
+  wram_loop_count P limit (A₀ + 1) cost (Congruence.time r n + 4) [ha, hb, ht, hr, hn]
+  · simp
+  · intro V hlt v m hV ⟨hv1, hyok, hyiff⟩
+    unfold body cong
+    wram_call (Congruence.exec (A := V) _ _ _ _ _ _ _ hr0 hn0 hab hta htb
+      hfa hfb hft hf2 hfn (by fits))
+      renamed congMap_injective [Data.comap, congMap, Function.comp_apply]
+      with y₁ ⟨⟨hle, hiff, hkeep⟩, hout₁⟩
+    have hy₁v : y₁.regs av = V :=
+      (hkeep Congruence.av (by simp [Congruence.Keep])).trans <| by
+        wram_simp [Data.comap, congMap, Function.comp_apply]
+        exact hV
+    have hy₁ok : y₁.regs ok = v ok := (hout₁ ok (by decide)).trans (by wram_simp)
+    have hy₁1 : y₁.regs c1 = 1 := (hout₁ c1 (by decide)).trans (by wram_simp)
+    have hall_iff : (∀ u, 1 ≤ u → u < V + 1 → Congruence n r u) ↔
+        (∀ u, 1 ≤ u → u < V → Congruence n r u) ∧ Congruence n r V :=
+      ⟨fun h => ⟨fun u hu1' hu => h u hu1' (by omega), h V hv1 (by omega)⟩,
+       fun ⟨h, hC⟩ u hu1' hu => (Nat.lt_succ_iff_lt_or_eq.mp hu).elim (h u hu1') (· ▸ hC)⟩
     by_cases hC : Congruence n r V
     · have hf1 : y₁.regs flag = 1 := hiff.mpr hC
       wram_exec [hf1, hy₁1, hy₁ok, hy₁v]
-      wram_simp [P, hy₁R, hy₁B, hy₁T, hy₁r, hy₁n, hy₁l, hy₁1, hV, hyok, hyiff, hall_iff]
+      wram_simp [hy₁1, hV, hyok, hyiff, hall_iff]
       simp [hC]
     · have hf1 : ¬ y₁.regs flag = 1 := fun h => hC (hiff.mp h)
       wram_exec [hf1, hy₁1, hy₁v]
-      wram_simp [P, hy₁R, hy₁B, hy₁T, hy₁r, hy₁n, hy₁l, hy₁1, hV, hall_iff]
+      wram_simp [hy₁1, hV, hall_iff]
       simp [hC]
-  wram_exec [program, hA]
-  refine WP.name fun x₀ hx₀ => ?_
-  have hv₀ : x₀.regs av = 1 := by subst hx₀; wram_simp
-  have hx₀P : P (x₀.regs av) x₀ := by
-    subst hx₀
-    simp only [P]
-    wram_simp [ha, hb, ht, hr, hn]
-    simp
-  obtain ⟨y, hrun, ⟨hyR, hyB, hyT, hyr, hyn, _, _, _, hyok, hyiff⟩, _⟩ :=
-    ExecWithin.loop_count P (fun _ ⟨_, _, _, _, _, hlim, _⟩ => hlim) hstep
-      (by omega) hx₀P
-  refine WP.of_execWithin hrun ⟨?_, hyok, ?_, hyR, hyB, hyT, hyr, hyn⟩
-  · rw [hv₀, Nat.add_sub_cancel, time]
-  · simp only [hyiff, Nat.lt_succ_iff]
+  · rintro v m - ⟨hyok, hyiff⟩
+    exact ⟨by rw [time], hyok, by simpa only [Nat.lt_succ_iff] using hyiff⟩
 
 end Cslib.Algorithms.WordRAM.AKS.CongruenceLoop

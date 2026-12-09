@@ -25,6 +25,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.UniformRelabel
@@ -1540,15 +1541,6 @@ private theorem lhsSampleId_bad_le (idLen : ℕ) (seen : List (List Bool)) :
   rw [hcard']
   exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) (by positivity)
 
-private theorem toOuterMeasure_eq_zero_of_support {α : Type*} (p : PMF α) (s : Set α)
-    (hs : ∀ x ∈ p.support, x ∉ s) : p.toOuterMeasure s = 0 := by
-  rw [PMF.toOuterMeasure_apply]
-  refine (tsum_congr fun x => ?_).trans tsum_zero
-  by_cases hxp : x ∈ p.support
-  · exact Set.indicator_of_notMem (hs x hxp) _
-  · rw [PMF.mem_support_iff, not_not] at hxp
-    exact Set.indicator_apply_eq_zero.mpr fun _ => hxp
-
 private theorem lhsRealOracle_bad_sign_le (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc) (sk : ZMod (P.G₀.order desc))
     (payload : List Bool) (st : LHSRealState P desc) (hcF : st.collided = false) :
@@ -1576,7 +1568,7 @@ private theorem lhsRealOracle_bad_sign_le (P : DecodablePairingGroupFamily) (des
                 { st with collided := st.collided || st.seenIds.any (· == fid) }).map
                 f).toOuterMeasure {x | x.2.collided = true} = 0 := by
             intro f hf
-            refine toOuterMeasure_eq_zero_of_support _ _ fun x hx => ?_
+            refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx => ?_
             supp_cases hx with ⟨y, hy, rfl⟩
             have hcol := (lhsRealFillTags_collided_seenIds P desc false fid _ _ hy).1
             simp [Set.mem_ofPred_eq, hf y, hcol, hcF, hsf]
@@ -1601,7 +1593,7 @@ private theorem lhsRealOracle_bad_hash_zero (P : DecodablePairingGroupFamily) (d
     (payload : List Bool) (st : LHSRealState P desc) (hcF : st.collided = false) :
     (lhsRealOracle P desc d m idLen gs sk (true, payload) st).toOuterMeasure
         {x : List Bool × LHSRealState P desc | x.2.collided = true} = 0 := by
-  refine toOuterMeasure_eq_zero_of_support _ _ fun x hx => ?_
+  refine Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx => ?_
   dsimp only [lhsRealOracle] at hx
   simp only [↓reduceIte] at hx
   cases hdec : lhsHashReqDecoder.decode payload with
@@ -3270,8 +3262,7 @@ private theorem modInv_smul_cancel {q : ℕ} [Fact q.Prime] {G : Type*} [AddComm
   have hq : 0 < q := (Fact.out : q.Prime).pos
   have hndvd : ¬ q ∣ A := fun hd => hA ((ZMod.natCast_eq_zero_iff A q).mpr hd)
   have hcop : Nat.Coprime A q := ((Fact.out : q.Prime).coprime_iff_not_dvd.mpr hndvd).symm
-  rw [BinaryGcd.modInv_eq_zmod_inv_val hq hcop, ZMod.natCast_zmod_val, smul_smul,
-    inv_mul_cancel₀ hA, one_smul]
+  rw [BinaryGcd.natCast_modInv_eq_inv hq hcop, smul_smul, inv_mul_cancel₀ hA, one_smul]
 
 private def lhsResolveTagObs (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
     (hm : List Bool → ℕ → Option LHSHashWordEntry) (fid : List Bool) (j : ℕ)
