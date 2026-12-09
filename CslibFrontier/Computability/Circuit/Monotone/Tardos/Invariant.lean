@@ -20,6 +20,7 @@ import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Quadratically penalized Lovász-theta invariant and Frank–Wolfe approximation
@@ -272,9 +273,7 @@ private theorem matInner_sub_right {n : ℕ} (A B C : Matrix (Fin n) (Fin n) ℝ
 
 private theorem matInner_smul_right {n : ℕ} (A B : Matrix (Fin n) (Fin n) ℝ) (c : ℝ) :
     matInner A (c • B) = c * matInner A B := by
-  simp only [matInner, Matrix.smul_apply, smul_eq_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [matInner, Matrix.smul_apply, smul_eq_mul]
 
 private theorem frobSq_nonneg {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) : 0 ≤ frobSq A := by
   unfold frobSq matInner
@@ -393,22 +392,11 @@ private theorem sum_dotProduct_mulVec_le {n r : ℕ} {X : Matrix (Fin n) (Fin n)
   have hexpand : ∑ a : Fin r, ∑ b : Fin r, (u a - u b) ⬝ᵥ X *ᵥ (u a - u b) =
       2 * ((r : ℝ) * ∑ a : Fin r, u a ⬝ᵥ X *ᵥ u a -
         (∑ a : Fin r, u a) ⬝ᵥ X *ᵥ (∑ a : Fin r, u a)) := by
-    have hterm (a b : Fin r) : (u a - u b) ⬝ᵥ X *ᵥ (u a - u b) =
-        u a ⬝ᵥ X *ᵥ u a - u a ⬝ᵥ X *ᵥ u b - u b ⬝ᵥ X *ᵥ u a + u b ⬝ᵥ X *ᵥ u b := by
-      simp only [Matrix.mulVec_sub, sub_dotProduct, dotProduct_sub]
-      ring
-    simp_rw [hterm]
-    simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul, ← Finset.mul_sum]
-    have hsum1 : ∑ a : Fin r, ∑ b : Fin r, u a ⬝ᵥ X *ᵥ u b =
-        (∑ a : Fin r, u a) ⬝ᵥ X *ᵥ (∑ b : Fin r, u b) := by
-      simp only [Matrix.mulVec_sum, dotProduct_sum, sum_dotProduct]
-      rw [Finset.sum_comm]
-    have hsum2 : ∑ a : Fin r, ∑ b : Fin r, u b ⬝ᵥ X *ᵥ u a =
-        (∑ b : Fin r, u b) ⬝ᵥ X *ᵥ (∑ a : Fin r, u a) := by
-      simp only [Matrix.mulVec_sum, dotProduct_sum, sum_dotProduct]
-    rw [hsum1, hsum2]
-    ring
+    have hswap : ∑ a : Fin r, ∑ b : Fin r, u b ⬝ᵥ X *ᵥ u a =
+        ∑ a : Fin r, ∑ b : Fin r, u a ⬝ᵥ X *ᵥ u b := Finset.sum_comm
+    simp only [Matrix.mulVec_sub, sub_dotProduct, dotProduct_sub, Finset.sum_sub_distrib, hswap]
+    sum_ring [Matrix.mulVec_sum, dotProduct_sum, sum_dotProduct, Finset.card_univ,
+      Fintype.card_fin]
   linarith
 
 private theorem sum_color_indicators_quad {n r : ℕ} (X : Matrix (Fin n) (Fin n) ℝ)
@@ -729,13 +717,7 @@ private theorem frobSq_penalizedGrad_le {n : ℕ} (hn : 1 ≤ n) (G : SimpleGrap
       _ ≤ ∑ i : Fin n, ∑ j : Fin n, (2 + 8 * (penaltyCoeff n : ℝ) ^ 2 * X i j ^ 2) :=
             Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => hentry i j
       _ = 2 * (n : ℝ) ^ 2 + 8 * (penaltyCoeff n : ℝ) ^ 2 * frobSq X := by
-            simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-              nsmul_eq_mul, ← Finset.mul_sum, frobSq, matInner]
-            have hsq : ∑ i : Fin n, ∑ j : Fin n, X i j ^ 2 =
-                ∑ i : Fin n, ∑ j : Fin n, X i j * X i j :=
-              Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => sq _
-            rw [hsq]
-            ring
+            sum_ring [Finset.card_univ, Fintype.card_fin, frobSq, matInner]
       _ ≤ 2 * (n : ℝ) ^ 2 + 8 * (penaltyCoeff n : ℝ) ^ 2 * 1 := by
             have := isSpectraplex_frobSq_le_one hX
             nlinarith [sq_nonneg (penaltyCoeff n : ℝ)]
@@ -894,10 +876,7 @@ private theorem shifted_power_rayleigh_gap {n m : ℕ} {A : Matrix (Fin n) (Fin 
     linarith
   have hnum : μmax * P.trace - ∑ i : Fin n, μ i ^ (m + 1) =
       ∑ i : Fin n, μ i ^ m * (μmax - μ i) := by
-    rw [hPtr_eq, Finset.mul_sum, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [pow_succ]
-    ring
+    sum_ring [hPtr_eq, pow_succ]
   have hnum_le : ∑ i : Fin n, μ i ^ m * (μmax - μ i) ≤
       (n : ℝ) * (μmax ^ (m + 1) / ((m + 1 : ℕ) : ℝ)) := by
     calc ∑ i : Fin n, μ i ^ m * (μmax - μ i)
@@ -1053,11 +1032,7 @@ private theorem roundIntMatrix_slack_bounds {n : ℕ} (hn : 1 ≤ n) {P : Matrix
           ≤ ∑ i : Fin n, ((roundScale n : ℝ) * Y i i + (n : ℝ)) :=
             Finset.sum_le_sum fun i _ => by linarith [(hed i).1]
         _ = (roundScale n : ℝ) * Y.trace + (n : ℝ) ^ 2 := by
-            simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const,
-              Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-            have : ∑ i : Fin n, Y i i = Y.trace := rfl
-            rw [this]
-            ring
+            sum_ring [Finset.card_univ, Fintype.card_fin, Matrix.trace, Matrix.diag]
         _ = (roundDenom n : ℝ) := by
             rw [hY_tr, mul_one]
             unfold roundDenom
@@ -1074,11 +1049,7 @@ private theorem roundIntMatrix_slack_bounds {n : ℕ} (hn : 1 ≤ n) {P : Matrix
               push_cast
               ring
         _ = ∑ i : Fin n, ((roundScale n : ℝ) * Y i i - 1 + (n : ℝ)) := by
-              simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
-                Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-              have : ∑ i : Fin n, Y i i = Y.trace := rfl
-              rw [this]
-              ring
+              sum_ring [Finset.card_univ, Fintype.card_fin, Matrix.trace, Matrix.diag]
         _ < ∑ i : Fin n, ((q i i : ℝ) + (n : ℝ)) := by
               refine Finset.sum_lt_sum_of_nonempty ⟨⟨0, hn⟩, Finset.mem_univ _⟩ fun i _ => ?_
               linarith [(hed i).2]

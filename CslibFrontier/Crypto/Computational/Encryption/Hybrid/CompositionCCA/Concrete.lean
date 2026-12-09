@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Malleability
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -383,8 +384,7 @@ theorem advantage_hybridCCA_leakyKEM_eq_one (E : SymmetricCipher) {n : ℕ} (hn 
     rw [E.decrypt_encrypt n k hk _ hmsgLen ctD hctD]
     cases bit <;> simp [hcmp]
   dsimp only
-  rw [hside false, hside true, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+  rw [hside false, hside true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 private theorem map_not_ne_self {w : List Bool} (hw : 1 ≤ w.length) :
     w.map (!·) ≠ w := by
@@ -500,7 +500,6 @@ theorem advantage_ccaOneTimeGame_xorSymmetricCipher_eq_one {n : ℕ} (hn : 1 ≤
       (maul := fun _ ct => ct.map (!·)) false bit id (Or.inr hn)
       (xorSymmetricCipher_ciphertextLengthLE n) fun k _ ct hct' => by
         simpa using xorCipher_maul_map_not hn k bit ct hct'
-  rw [hside false, hside true, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+  rw [hside false, hside true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end Cslib.Crypto.Encryption

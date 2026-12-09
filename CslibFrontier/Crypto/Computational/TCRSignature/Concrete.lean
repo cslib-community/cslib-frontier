@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
@@ -256,23 +256,21 @@ private theorem pairReuse_hash_bind_le (S : SignatureScheme) (H : KeyedHashFamil
     (hsigBound : ∀ msg, msg.length = otsParam H n →
       ∀ ots ∈ (ProbComp.eval (S.sign keys.2 msg)).support, ots.length ≤ sigBound n)
     (hreply : 2 * H.keyLen n + 1 + sigBound n ≤ replyBound n) :
-    ((BitString.uniformList (H.keyLen n)).bind fun k =>
-        PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁))) true ≤
-      ((BitString.uniformList (H.keyLen n)).bind fun k =>
+    Game.succProbability ((BitString.uniformList (H.keyLen n)).bind fun k =>
+        PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁))) ≤
+      Game.succProbability ((BitString.uniformList (H.keyLen n)).bind fun k =>
         (ProbComp.eval (S.sign keys.2 (otsMsg H n k (H.eval n k m₀)))).bind fun ots =>
           PMF.pure
             (verify S H (encProd encUnary encBits (n, keys.1)) 0 m₁
-              (List.take (replyBound n) (encProd encBits encBits (k, ots))))) true := by
-  refine PMF.bind_apply_mono_on_support _ _ fun k hk => ?_
+              (List.take (replyBound n) (encProd encBits encBits (k, ots))))) := by
+  refine Game.succProbability_bind_mono_on_support _ fun k hk => ?_
   have hkLen : k.length = H.keyLen n := BitString.length_of_mem_support_uniformList hk
   have hmsgLen : (otsMsg H n k (H.eval n k m₀)).length = otsParam H n := length_otsMsg H n k _
   by_cases hcol : H.eval n k m₀ = H.eval n k m₁
-  · have hconst : (PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁))) true =
-        ((ProbComp.eval (S.sign keys.2 (otsMsg H n k (H.eval n k m₀)))).bind
-          fun _ => PMF.pure true) true := by
-      simp only [PMF.bind_const, hcol, decide_true]
-    rw [hconst]
-    refine PMF.bind_apply_mono_on_support _ _ fun ots hots => ?_
+  · rw [show PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁)) =
+        (ProbComp.eval (S.sign keys.2 (otsMsg H n k (H.eval n k m₀)))).bind
+          fun _ => PMF.pure true by simp only [PMF.bind_const, hcol, decide_true]]
+    refine Game.succProbability_bind_mono_on_support _ fun ots hots => ?_
     have hotsLen := hsigBound _ hmsgLen ots hots
     have hsigLen : (encProd encBits encBits (k, ots)).length ≤ replyBound n := by enc_len [hkLen]
     have htake : (encProd encBits encBits (k, ots)).take (replyBound n) =
@@ -280,24 +278,19 @@ private theorem pairReuse_hash_bind_le (S : SignatureScheme) (H : KeyedHashFamil
     have hv := S.verify_sign (otsParam H n) keys hkeys _ hmsgLen ots hots
     simp only [htake, verify, keyDecoder.decode_enc, sigDecoder.decode_enc,
       beq_self_eq_true, hkLen, ← hcol, hv, Bool.and_self, le_rfl]
-  · simp [hcol]
+  · simp [Game.succProbability, hcol]
 
 private theorem keyedHashCollisionProb_le_bind_keyGen
     (S : SignatureScheme) (H : KeyedHashFamily) (m₀ m₁ : List Bool) (n : ℕ)
     (f : List Bool × List Bool → PMF Bool)
     (hf : ∀ keys ∈ (ProbComp.eval (S.keyGen (otsParam H n))).support,
-      ((BitString.uniformList (H.keyLen n)).bind fun k =>
-        PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁))) true ≤ (f keys) true) :
+      Game.succProbability ((BitString.uniformList (H.keyLen n)).bind fun k =>
+        PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁))) ≤ Game.succProbability (f keys)) :
     keyedHashCollisionProb H n m₀ m₁ ≤
       Game.succProbability ((ProbComp.eval (S.keyGen (otsParam H n))).bind f) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  calc ((BitString.uniformList (H.keyLen n)).bind fun k =>
-          PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁))) true
-      = ((ProbComp.eval (S.keyGen (otsParam H n))).bind fun _ =>
-          (BitString.uniformList (H.keyLen n)).bind fun k =>
-            PMF.pure (decide (H.eval n k m₀ = H.eval n k m₁))) true := by
-        rw [PMF.bind_const]
-    _ ≤ _ := PMF.bind_apply_mono_on_support _ _ hf
+  refine (congrArg Game.succProbability
+    (PMF.bind_const (ProbComp.eval (S.keyGen (otsParam H n))) _).symm).trans_le
+    (Game.succProbability_bind_mono_on_support _ hf)
 
 /-- **Sharpness of TCR in `TCRSignature.scheme`**: for every signature scheme `S` and keyed hash
 `H`, whenever `m₀ ≠ m₁` and `replyBound n` covers `(k, ots)` lengths at `n`,

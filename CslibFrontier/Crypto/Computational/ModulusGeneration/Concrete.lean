@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ModulusGeneration
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
@@ -381,18 +382,16 @@ theorem succProbability_randomPrimeCompositeGame_two :
 /-- At `n = 2`, `genModulusInvalidGame 2` has exact probability `0`. -/
 theorem succProbability_genModulusInvalidGame_two :
     Game.succProbability (genModulusInvalidGame 2) = 0 := by
-  have h0 : genModulusInvalidGame 2 = PMF.pure false := by
-    rw [genModulusInvalidGame, Probability.PMF.map_eq_pure_iff]
-    intro out hout
-    simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hout
-    obtain ⟨first, hf, second, hs, rfl⟩ := hout
-    obtain ⟨p, rfl, hp, hp1, hp2⟩ := support_randomPrime_two hf
-    obtain ⟨q, rfl, hq, hq1, hq2⟩ := support_randomPrime_two hs
-    norm_num at hp1 hp2 hq1 hq2
-    simp [isValidGenModulusOut, hp, hq]
-    omega
-  simp [h0, Game.succProbability]
+  rw [Game.succProbability_eq_zero_iff, genModulusInvalidGame, Probability.PMF.map_eq_pure_iff]
+  intro out hout
+  simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hout
+  obtain ⟨first, hf, second, hs, rfl⟩ := hout
+  obtain ⟨p, rfl, hp, hp1, hp2⟩ := support_randomPrime_two hf
+  obtain ⟨q, rfl, hq, hq1, hq2⟩ := support_randomPrime_two hs
+  norm_num at hp1 hp2 hq1 hq2
+  simp [isValidGenModulusOut, hp, hq]
+  omega
 
 /-- At bitwidth `n = 3`, candidates are uniform over `{4, 5, 6, 7}`, giving exact composite
 candidate density `nonPrimeRate 3 = 2⁻¹`. -/

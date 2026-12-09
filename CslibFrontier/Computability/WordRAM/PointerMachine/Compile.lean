@@ -26,9 +26,10 @@ variable {w r : ℕ}
 
 /-- Fixed block size, large enough for either dictionary routine and its register moves. -/
 @[expose] def blockSize (w r : ℕ) : ℕ :=
-  (AVLTree.PointerMachine.Dictionary.read (M := model w) (regs := r) (.constant 0) .lt).length +
-  (AVLTree.PointerMachine.Dictionary.write (M := model w) (regs := r)
-    (.constant 0) .maxSucc .lt .heavy .le).length + 12
+  (AVLTree.PointerMachine.Dictionary.Structured.read (M := model w) (regs := r)
+    (.constant 0) .lt).program.length +
+  (AVLTree.PointerMachine.Dictionary.Structured.write (M := model w) (regs := r)
+    (.constant 0) .maxSucc .lt .heavy .le).program.length + 12
 
 /-- Lower one instruction, relocating local control flow to its fixed-size block. -/
 @[expose] def body (k pc : ℕ) : Instr .standard r →

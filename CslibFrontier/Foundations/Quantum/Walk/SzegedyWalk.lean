@@ -22,6 +22,7 @@ public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import CslibFrontier.Foundations.LinearAlgebra.PlaneRotation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 /-!
@@ -697,33 +698,21 @@ private theorem sum_signed_sq_discriminant (P : MarkovChain V) (v : V → ℝ)
       _ = (P x y).toReal * v x ^ 2 + (P y x).toReal * v y ^ 2 +
             2 * s * (v x * (discriminant P x y * v y)) := by
             rw [h1, h2, h12, hs, one_mul]
-  simp_rw [hexpand, Finset.sum_add_distrib]
+  have hrow (x : V) : ∑ y : V, (P x y).toReal = 1 := sum_transitionMatrix_row P x
   have hL : ∑ x : V, ∑ y : V, (P x y).toReal * v x ^ 2 = ∑ x : V, v x ^ 2 := by
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have hrow : ∑ y : V, (P x y).toReal = 1 := sum_transitionMatrix_row P x
-    rw [← Finset.sum_mul, hrow, one_mul]
+    simp_rw [← Finset.sum_mul, hrow, one_mul]
   have hR : ∑ x : V, ∑ y : V, (P y x).toReal * v y ^ 2 = ∑ y : V, v y ^ 2 := by
-    rw [Finset.sum_comm]
-    exact hL
-  have hC :
-      ∑ x : V, ∑ y : V, 2 * s * (v x * (discriminant P x y * v y)) =
-        2 * s * ∑ x : V, v x * (discriminant P).mulVec v x := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [← Finset.mul_sum, ← Finset.mul_sum]
-    rfl
-  rw [hL, hR, hC]
-  ring
+    rw [Finset.sum_comm]; exact hL
+  simp_rw [hexpand, Finset.sum_add_distrib]
+  rw [hL, hR]
+  sum_ring [Matrix.mulVec, dotProduct]
 
 /-- Every real eigenvalue `μ` of the Szegedy discriminant matrix satisfies `|μ| ≤ 1`. -/
 theorem discriminant_eigenvalue_abs_le_one {P : MarkovChain V} {μ : ℝ} {v : V → ℝ}
     (hv : v ≠ 0) (h : (discriminant P).mulVec v = μ • v) : |μ| ≤ 1 := by
   have hpos : 0 < ∑ x : V, v x ^ 2 := sum_sq_pos_of_ne_zero hv
   have hquad : ∑ x : V, v x * (discriminant P).mulVec v x = μ * ∑ x : V, v x ^ 2 := by
-    rw [h, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    simp only [Pi.smul_apply, smul_eq_mul]
-    ring
+    sum_ring [h, Pi.smul_apply, smul_eq_mul]
   have hsub : 0 ≤ 2 * (∑ x : V, v x ^ 2) + 2 * (-1) * (μ * ∑ x : V, v x ^ 2) := by
     rw [← hquad, ← sum_signed_sq_discriminant P v (s := -1) (by norm_num)]
     exact Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ => sq_nonneg _
@@ -4272,10 +4261,7 @@ private theorem sum_pi_mul_sq_pos {π : PMF V} (hpos : ∀ x, π x ≠ 0) {f : V
 private theorem sum_pi_mul_stepOp_of_eigen {P : MarkovChain V} {π : PMF V}
     {f : V → ℝ} {μ : ℝ} (heig : P.stepOp f = μ • f) :
     ∑ x : V, (π x).toReal * f x * P.stepOp f x = μ * ∑ x : V, (π x).toReal * f x ^ 2 := by
-  rw [heig, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  simp only [Pi.smul_apply, smul_eq_mul]
-  ring
+  sum_ring [heig, Pi.smul_apply, smul_eq_mul]
 
 /-- Every real eigenvalue `μ` of `discriminant P` on `(sqrtPi π)⊥` satisfies
 `|μ| ≤ P.spectralContraction π`. -/
@@ -4741,10 +4727,7 @@ theorem dirichletForm_randomWalk_eq_lapMatrix {G : SimpleGraph V} [DecidableRel 
   have h1 :
       ∑ x : V, (MarkovChain.degreeStationary G hG x).toReal * f x ^ 2 =
         (∑ x : V, (G.degree x : ℝ) * f x ^ 2) / (2 * (G.edgeFinset.card : ℝ)) := by
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [degreeStationary_toReal_eq hG x]
-    ring
+    sum_ring [degreeStationary_toReal_eq hG]
   have h2 :
       ∑ x : V, (MarkovChain.degreeStationary G hG x).toReal * f x *
           (MarkovChain.randomWalk G).stepOp f x =

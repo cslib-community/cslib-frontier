@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.RebScan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage2Swap
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Stage 2 of `epochTick`
@@ -106,13 +107,12 @@ private theorem stage2_rebScan16_facts {c U V w n_max base : ℕ}
     simpa only [FastState.rebSliceIdx, FastState.rebRole, hpres.liveRole, hpres.overmarsRole]
       using hrIdx
   have h8L_lt := (large_bounds_lt_n_max hth).2.2.2.1
-  have hinsS_le : fsScan.rebInsCount ≤ n_max := by have := hpres.rebInsCount_le; omega
   have hrv := hcore.roles_valid b hb
   refine ⟨hb, hrIdx, hcnt_le, fun p => (hcore.qv_global p).1,
     fun idx hidx => (hcore.backPtr_valid b hb idx hidx).1, fun _ => ⟨hcur16, hins16, rm0, hvr0⟩,
     ⟨hpres.liveRole ▸ hrv.1, hpres.overmarsRole ▸ hrv.2.1,
       by rw [hpres.liveRole, hpres.overmarsRole]; exact hrv.2.2⟩,
-    hrIdxS, hpres.rebCandSalt ▸ hcs_lt, hinsS_le,
+    hrIdxS, hpres.rebCandSalt ▸ hcs_lt, hpres.rebInsCount_le.trans (by omega),
     by simpa only [fsScan, b, hpres.dirtyIdx, hpres.dirtyCount] using hdi_lt, fun hlt_n => ?_⟩
   rw [hpres.dirtyIdx, hpres.dirtyCount] at hlt_n
   have hbN : fs.dirtyBuckets (fs.dirtyIdx + 1) < numBucketsWhp n_max := hd3 _ hlt_n
@@ -153,7 +153,6 @@ theorem realizes_epochTickStage2Gen :
     have hw_eq := henv.2.2.1; subst hw_eq; subst heq_wp
     have hth := henv.2.2.2.1
     have hh := fastMemHdrs hrep
-    have h2w := henv.two_le_w
     have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
     have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
       simp [mkWhpParams, Nat.not_lt.mpr hth]
@@ -164,10 +163,10 @@ theorem realizes_epochTickStage2Gen :
     simp only [hcp_eq, hdi_st, hdi_res.trans hh.dirtyIdx, hdc_st, hdc_res.trans hh.dirtyCount,
       wp_large_sMax hth] at *
     first
-    | exact h2w
+    | exact henv.two_le_w
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr (by dsimp [hdrDirtyIdx, hdrDirtyCount]; omega)
-    | exact henv.fits_largeSpace.of_le (by omega)
+    | fits [henv.fits_largeSpace]
     | (have hdi_lt : fs.dirtyIdx < fs.dirtyCount := by assumption
        obtain ⟨hrd_st, hrd_res, _, _⟩ := readDirtyBucketGenProg_spec henv hdi_lt hrep (s := s)
        obtain ⟨hcd_st, hcd_res, _, _⟩ := hdr hdrRebCandSalt (by decide)
@@ -224,8 +223,7 @@ theorem epochTickStage2GenProg_fastStep {c U V w n_max base : ℕ}
       (hmc : memoryCost m s = cm) (hvp : ValidProg w (base + largeSpaceWhp c U V w n_max) s m)
       (hk : ok (acc + cm) (k v) fs') : ok acc (m >>= k) fs' := by
     refine ⟨?_, validProg_bind hvp (by simpa only [hst, hres] using hk.2.1), ?_⟩
-    · have := hk.1
-      simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres, hmc]; omega
+    · prog_cost [hst, hres, hmc, hk.1]
     · rw [clientState_bind, hst, hres]
       exact hk.2.2
   simp only [epochTickStage2GenProg, epochTickStage2, hwp1, pure_bind, hsmax_cp]
@@ -255,12 +253,12 @@ theorem epochTickStage2GenProg_fastStep {c U V w n_max base : ℕ}
           hrIdxS hcandS_lt hinsS_le hdiS hnxtS
           hscan_step.2.1 hscan_step.2.2.1 (s := sScan)
       refine ⟨?_, validProg_bind hscan_vp hps_vp, ?_⟩
-      · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-        dsimp only [sScan, cp, b] at hscan_mc hps_mc ⊢; omega
+      · dsimp only [sScan, cp, b] at hscan_mc hps_mc ⊢
+        prog_cost
       · rw [clientState_bind]
         exact hscan_step.trans hps_step
     · simp only [ite_eq_right hcs_lt]
-      refine ⟨by rw [memoryCost_pure]; omega, validProg_pure _, ?_⟩
+      refine ⟨by prog_cost, validProg_pure _, ?_⟩
       rw [clientState_pure_whp]
       exact FastStateStep.refl hseed hrep
   · simp only [ite_eq_right hdi_lt]

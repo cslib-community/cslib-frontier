@@ -22,6 +22,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # 1-out-of-2 Oblivious Transfer from Rabin Oblivious Transfer
@@ -124,12 +125,9 @@ private theorem evalWith_seqRabinSteps {Out : Fin 2 → Type} (n : ℕ) {State :
       PMF.map_bind]
     congr 1
     funext b
-    rw [PMF.map_comp]
-    congr 1
-    funext u i
-    refine Prod.ext (funext fun s => funext fun hs => ?_) rfl
-    subst hs
-    rfl
+    symm
+    apply PMF.map_map_eq_map
+    exact fun _ => funext fun _ => Prod.ext (funext fun _ => funext fun | rfl => rfl) rfl
 
 private theorem outputAt_seqRabinSteps {Out : Fin 2 → Type} (n : ℕ) {State : Fin 2 → Type}
     (query : Fin n → (s : Fin 2) → State s → rabinOTSpec.Query () s)

@@ -59,7 +59,9 @@ private theorem cascadeFamily_oneBlock {inLen : ℕ → ℕ}
   rw [hblock, Nat.div_self hwidth, hrows]
   rfl
 
-private theorem add_width_le_of_dvd {width depth length : ℕ} (hdvd : width ∣ length)
+/-- A multiple of `width` strictly larger than `depth * width` contains at least one more full
+block of length `width`. -/
+theorem add_width_le_of_dvd {width depth length : ℕ} (hdvd : width ∣ length)
     (hdepth : depth * width < length) : depth * width + width ≤ length := by
   obtain ⟨blocks, rfl⟩ := hdvd
   rw [← Nat.succ_mul, Nat.mul_comm width blocks]

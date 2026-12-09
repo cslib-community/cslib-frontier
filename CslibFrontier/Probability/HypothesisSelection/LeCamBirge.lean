@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -274,8 +275,7 @@ theorem sum_mul_birgeWeight_le [Fintype α] (p q₀ q₁ : _root_.PMF α) :
       rw [← Finset.sum_div, Finset.sum_add_distrib, sum_toReal, sum_toReal]
       norm_num
     have hhell : ∑ x : α, (a x - b x) ^ 2 / 8 = hellingerSq q₀ q₁ / 4 := by
-      rw [← Finset.sum_div, hellingerSq_eq_sum]
-      ring
+      sum_ring [hellingerSq_eq_sum]
     rw [Finset.sum_add_distrib, hzero, add_zero, Finset.sum_sub_distrib, hone, hhell] at hsum
     exact hsum
   have hterm1 :
@@ -286,10 +286,7 @@ theorem sum_mul_birgeWeight_le [Fintype α] (p q₀ q₁ : _root_.PMF α) :
         (sq_nonneg _)
     calc ∑ x : α, (u x - a x) ^ 2 * (w x - 1)
         ≤ ∑ x : α, (Real.sqrt 2 - 1) * (u x - a x) ^ 2 := Finset.sum_le_sum fun x _ => hpt x
-      _ = (Real.sqrt 2 - 1) * (2 * hellingerSq p q₀) := by
-          rw [← Finset.mul_sum, hellingerSq_eq_sum]
-          ring
-      _ = 2 * (Real.sqrt 2 - 1) * hellingerSq p q₀ := by ring
+      _ = 2 * (Real.sqrt 2 - 1) * hellingerSq p q₀ := by sum_ring [hellingerSq_eq_sum]
   have hterm2 :
       ∑ x : α, 2 * a x * (u x - a x) * (w x - 1) ≤
         2 * hellingerDist p q₀ * hellingerDist q₀ q₁ := by
@@ -323,10 +320,7 @@ theorem sum_mul_birgeWeight_le [Fintype α] (p q₀ q₁ : _root_.PMF α) :
       ∑ x : α, (p x).toReal * w x = ∑ x : α, (q₀ x).toReal * w x +
         ∑ x : α, (u x - a x) ^ 2 * (w x - 1) + ∑ x : α, 2 * a x * (u x - a x) * (w x - 1) +
           (∑ x : α, (p x).toReal - ∑ x : α, (q₀ x).toReal) := by
-    simp only [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [← hu2 x, ← ha2 x]
-    ring
+    sum_ring [← hu2, ← ha2]
   rw [sum_toReal, sum_toReal] at hdiff_eq
   linarith
 

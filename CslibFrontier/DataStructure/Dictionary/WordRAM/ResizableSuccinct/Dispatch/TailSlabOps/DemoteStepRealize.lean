@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -67,9 +68,9 @@ private theorem realizesBounded_compDemoteReadGM :
     have hK_pos : 0 < slabSize N := slabSize_pos N
     have hnU : N ≤ U := henv.le_U
     have htop_lt : gmSlabTopIdx b < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
-    have htop_eq : 4 + (b + b + b) + 2 = gmSlabTopIdx b := by unfold gmSlabTopIdx; omega
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-    have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+    have htop_eq : 4 + (b + b + b) + 2 = gmSlabTopIdx b := by stride_omega
+    have h0_lt : 0 < globalMetaLen N := by stride_omega
+    have h1_lt : 1 < globalMetaLen N := by stride_omega
     have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
       lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits
     simp only [succinct_param_simps, htop_eq, StateTransitionSpec.clientState,
@@ -81,12 +82,9 @@ private theorem realizesBounded_compDemoteReadGM :
     change Fits w _
     first
       | exact fits_const_of_offCompItems hfit_meta (by omega)
-      | { refine fits_of_le_globalMetaLen_comp hb_pos henv.pos_w henv.le_U henv.lt_pow_U ?_
-          unfold gmSlabTopIdx at *; omega }
-      | { have hmul : compGmAt metaBase U w N s.mem (gmSlabTopIdx b) * slabSize N ≤
-              (compGmAt metaBase U w N s.mem 0 - 1) * slabSize N :=
-            Nat.mul_le_mul_right _ (by omega)
-          exact Fits.of_le henv.lt_pow_U (by omega) }
+      | exact fits_of_le_globalMetaLen_comp hb_pos henv.pos_w henv.le_U henv.lt_pow_U
+          (by stride_omega)
+      | exact Fits.of_le henv.lt_pow_U (by stride_omega)
   }
   all_goals omega
 
@@ -264,14 +262,12 @@ private theorem compDemoteStep_sub_pre
       (slabSize N - k) + compGmAt metaBase U w N s.mem 1 ≤ N := by
     rw [hcpl.gm_eq]; exact htot_fix
   have hp_del_lt := hslab.top_lt hb (by omega)
-  have hmul : compGmAt metaBase U w N s.mem (gmSlabTopIdx b) * slabSize N ≤
-      (compGmAt metaBase U w N s.mem 0 - 1) * slabSize N := Nat.mul_le_mul_right _ (by omega)
   have hr_cap : compGmAt metaBase U w N s.mem (gmRIdx b) < tailCapPerBucket N := by
     unfold tailCapPerBucket; rw [ite_eq_right hb0, hrb]; omega
   have ht_cap := ntails_lt_maxTailItems_of_r_lt hb hr_cap htail
-  have hg_del_cap : g_del < m_cap := by dsimp only [g_del, u]; omega
-  have hg_last_cap : g_last < m_cap := by dsimp only [g_last, u]; omega
-  have hg_last_N : g_last ≤ N := by dsimp only [g_last, u]; omega
+  have hg_del_cap : g_del < m_cap := by dsimp only [g_del, u]; stride_omega
+  have hg_last_cap : g_last < m_cap := by dsimp only [g_last, u]; stride_omega
+  have hg_last_N : g_last ≤ N := by dsimp only [g_last, u]; stride_omega
   exact ⟨⟨m_cap, henv.compItemEnv, hg_del_cap, hg_last_cap⟩, fun _ =>
     ⟨U, V, N, m_cap, rfl, henv, hb_pos, hb, hg_del_cap, hg_last_cap, hg_last_N, ht_cap,
       htail, hr_cap⟩⟩

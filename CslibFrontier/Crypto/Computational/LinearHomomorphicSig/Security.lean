@@ -3262,8 +3262,7 @@ private theorem modInv_smul_cancel {q : ℕ} [Fact q.Prime] {G : Type*} [AddComm
   have hq : 0 < q := (Fact.out : q.Prime).pos
   have hndvd : ¬ q ∣ A := fun hd => hA ((ZMod.natCast_eq_zero_iff A q).mpr hd)
   have hcop : Nat.Coprime A q := ((Fact.out : q.Prime).coprime_iff_not_dvd.mpr hndvd).symm
-  rw [BinaryGcd.modInv_eq_zmod_inv_val hq hcop, ZMod.natCast_zmod_val, smul_smul,
-    inv_mul_cancel₀ hA, one_smul]
+  rw [BinaryGcd.natCast_modInv_eq_inv hq hcop, smul_smul, inv_mul_cancel₀ hA, one_smul]
 
 private def lhsResolveTagObs (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
     (hm : List Bool → ℕ → Option LHSHashWordEntry) (fid : List Bool) (j : ℕ)

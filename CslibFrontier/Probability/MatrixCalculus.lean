@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
@@ -226,10 +227,7 @@ theorem klein_inequality {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.Po
     have h2 : (∑ j, hBh.eigenvalues j) = ∑ i, ∑ j, hBh.eigenvalues j * w i j := by
       rw [Finset.sum_comm]
       refine Finset.sum_congr rfl fun j _ ↦ by rw [← Finset.mul_sum, hcol j, mul_one]
-    rw [h1, h2, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ ↦ by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun j _ ↦ by ring
+    sum_ring [h1, h2]
   rw [hLHS]
   refine Finset.sum_le_sum fun i _ ↦ Finset.sum_le_sum fun j _ ↦ ?_
   refine mul_le_mul_of_nonneg_right ?_ (Complex.normSq_nonneg _)

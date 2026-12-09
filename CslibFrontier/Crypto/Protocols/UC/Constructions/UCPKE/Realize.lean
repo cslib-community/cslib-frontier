@@ -478,8 +478,7 @@ theorem emulatesOn_cramerShoup_admissibleTesters {F : DecodablePrimeOrderGroupFa
         (fun n _ => F.encode (d n) (F.generator (d n)))).toProtocol := by
   let E := cramerShoupWordPKEScheme F H d keyLen
   have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
-    refine hDDH.negligible_expected_inv_order.congr fun n => ?_
-    simp [PMF.pure_apply, one_div]
+    simpa only [one_div] using hDDH.negligible_inv_order
   have hCCA := DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup
     hH hd hkeyLen hDDH hCR (fun n => (F.prime_order (d n)).pos) (fun _ => le_rfl) hinv
   have hval : E.validPair = F.cramerShoupValid d := by

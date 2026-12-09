@@ -16,8 +16,8 @@ public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.Fin
 
 /-!
 # Exact Resolution Refutation Widths for `PHP`, `EPHP`, `GT`, and `Count₂`
@@ -297,14 +297,10 @@ private theorem php_matching_refute {m n : ℕ} (hnm : n < m) (rem : ℕ)
   obtain ⟨ls₁, hp₁, hw₁, d₁, hd₁_mem, hd₁⟩ := php_elim_matched_holes hnd₂ hi
   match rem with
   | 0 =>
-    have hall_holes : ∀ j : Fin n, j ∈ M.map Prod.snd := by
-      have hcard : (M.map Prod.snd).toFinset.card = (Finset.univ : Finset (Fin n)).card := by
-        rw [List.toFinset_card_of_nodup hnd₂, List.length_map, Finset.card_univ, Fintype.card_fin]
-        omega
-      exact fun j => List.mem_toFinset.1
-        ((Finset.eq_of_subset_of_card_le (Finset.subset_univ _) hcard.ge) ▸ Finset.mem_univ j)
-    exact ⟨ls₁, hp₁, hw₁, d₁, hd₁_mem, fun l hl =>
-      (hd₁ l hl).elim (fun ⟨j, hjnot, _⟩ => absurd (hall_holes j) hjnot) id⟩
+    exact ⟨ls₁, hp₁, hw₁, d₁, hd₁_mem, fun l hl => (hd₁ l hl).elim (fun ⟨j, hjnot, _⟩ =>
+      absurd (hnd₂.mem_of_subset_of_card_le_length (s := Finset.univ) (fun _ _ => Finset.mem_univ _)
+        (by simpa only [Finset.card_univ, Fintype.card_fin, List.length_map] using
+          Nat.le_of_sub_eq_zero hrem) (Finset.mem_univ j)) hjnot) id⟩
   | rem + 1 =>
     let freeHoles : List (Fin n) := (List.finRange n).filter (· ∉ M.map Prod.snd)
     have hfree_mem : ∀ j, j ∈ freeHoles ↔ j ∉ M.map Prod.snd := fun j => by simp [freeHoles]
