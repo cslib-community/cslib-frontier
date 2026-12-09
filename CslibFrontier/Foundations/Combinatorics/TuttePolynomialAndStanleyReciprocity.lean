@@ -1685,21 +1685,13 @@ private theorem exists_cocircuit_exchange_of_not_isBridge [Fintype V] [Decidable
 
 private theorem liftDelSet_erase [DecidableEq E] {e : E}
     (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
-    liftDelSet (B.erase x) = (liftDelSet B).erase x.val := by
-  ext y
-  simp only [liftDelSet, mem_map, mem_erase, Function.Embedding.coeFn_mk]
-  exact ⟨fun ⟨z, ⟨hzx, hzB⟩, hzy⟩ => ⟨fun hy => hzx (Subtype.ext (hzy.trans hy)), z, hzB, hzy⟩,
-    fun ⟨hyx, z, hzB, hzy⟩ =>
-      ⟨z, ⟨fun hz => hyx (hzy.symm.trans (congrArg Subtype.val hz)), hzB⟩, hzy⟩⟩
+    liftDelSet (B.erase x) = (liftDelSet B).erase x.val :=
+  Finset.map_erase _ _ _
 
 private theorem liftDelSet_insert [DecidableEq E] {e : E}
     (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
-    liftDelSet (insert x B) = insert x.val (liftDelSet B) := by
-  ext y
-  simp only [liftDelSet, mem_map, mem_insert, Function.Embedding.coeFn_mk]
-  exact ⟨fun ⟨z, hz, hzy⟩ => hz.elim
-      (fun h => Or.inl (hzy.symm.trans (congrArg Subtype.val h))) (fun h => Or.inr ⟨z, h, hzy⟩),
-    fun h => h.elim (fun h => ⟨x, Or.inl rfl, h.symm⟩) (fun ⟨z, hz, hzy⟩ => ⟨z, Or.inr hz, hzy⟩)⟩
+    liftDelSet (insert x B) = insert x.val (liftDelSet B) :=
+  Finset.map_insert _ _ _
 
 private theorem erase_insert_liftDelSet [DecidableEq E] {e : E}
     (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :

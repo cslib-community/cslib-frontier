@@ -2542,16 +2542,8 @@ private theorem rat_den_eq_of_eq_div_coprime {q : ℚ} {n : ℤ} {d : ℕ} (hd :
 
 private theorem prime_dvd_prod_primes_mem {q : ℕ} {S : Finset ℕ} (hq : q.Prime)
     (hS : ∀ p ∈ S, p.Prime) (h : q ∣ ∏ p ∈ S, p) : q ∈ S := by
-  induction S using Finset.induction_on with
-  | empty =>
-    rw [Finset.prod_empty] at h
-    exact absurd h hq.not_dvd_one
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha] at h
-    rcases hq.dvd_mul.mp h with h1 | h2
-    · rw [(Nat.prime_dvd_prime_iff_eq hq (hS a (Finset.mem_insert_self a s))).mp h1]
-      exact Finset.mem_insert_self a s
-    · exact Finset.mem_insert_of_mem (ih (fun p hp => hS p (Finset.mem_insert_of_mem hp)) h2)
+  obtain ⟨p, hpS, hp⟩ := hq.prime.exists_mem_finset_dvd h
+  rwa [(Nat.prime_dvd_prime_iff_eq hq (hS p hpS)).mp hp]
 
 /-- **C. von Staudt and T. Clausen's theorem (1840):** for every `k ≥ 1`,
 `bernoulliQ (2 * k) + ∑_{p prime, (p - 1) ∣ 2 k} 1 / p ∈ ℤ`, and `(bernoulliQ (2 * k)).den`
@@ -2970,15 +2962,6 @@ private theorem pDivBy_cancel_int {p e : ℕ} (hp : p.Prime) {u : ℤ} (hu : ¬ 
     exact pDivBy_of_eq_div (n := -r.num) hp (Nat.mul_pos hu_pos r.den_pos)
       (fun hd => (hp.dvd_mul.mp hd).elim hnu h.left) (dvd_neg.mpr h.right) hq_eq
 
-private theorem not_dvd_div_ordProj {p n : ℕ} (hp : p.Prime) (hn : 0 < n) :
-    ¬ p ∣ n / p ^ (n.factorization p) := fun hdiv => by
-  have h1 : p ^ (n.factorization p + 1) ∣ n := by
-    rw [pow_succ]
-    have hmul := mul_dvd_mul_left (p ^ n.factorization p) hdiv
-    rwa [Nat.mul_div_cancel' (Nat.ordProj_dvd n p)] at hmul
-  have := (hp.pow_dvd_iff_le_factorization hn.ne').mp h1
-  omega
-
 private theorem pDivBy_one_of_int_dvd {p : ℕ} {q : ℚ} {n : ℤ} (hp : p.Prime)
     (hdvd : (p : ℤ) ∣ n) (hq : q = (n : ℚ)) : PDivBy p 1 q :=
   pDivBy_of_eq_div (n := n) hp one_pos hp.not_dvd_one (by simpa [pow_one] using hdvd)
@@ -2993,7 +2976,7 @@ private theorem pDivBy_pow_div_nat {p a t : ℕ} (hp : p.Prime) (ht : 0 < t)
   have ht_eq : p ^ w * t' = t := Nat.mul_div_cancel' hpw_dvd
   have ht'_pos : 0 < t' := Nat.div_pos (Nat.le_of_dvd ht hpw_dvd) (pow_pos hp.pos w)
   refine pDivBy_of_eq_div (n := ((p ^ (a - w) : ℕ) : ℤ)) hp ht'_pos
-    (not_dvd_div_ordProj hp ht) (dvd_refl _) ?_
+    (Nat.not_dvd_ordCompl hp ht.ne') (dvd_refl _) ?_
   have hppos : (0 : ℚ) < (p : ℚ) := Nat.cast_pos.mpr hp.pos
   have hpne : (p : ℚ) ^ w ≠ 0 := by positivity
   have ht'ne : (t' : ℚ) ≠ 0 := by positivity
@@ -3046,14 +3029,6 @@ private theorem nat_choose_rat_eq_mul_pred_div {r j : ℕ} (hr : 1 ≤ r) (hj : 
   have hmc := congrArg (Nat.cast (R := ℚ)) hmc_nat.symm
   push_cast at hmc
   exact (eq_div_iff hjne).mpr hmc
-
-private theorem prime_ge_five_of_not_dvd_two_mul {p k : ℕ} (hp : p.Prime)
-    (hndvd : ¬ (p - 1) ∣ 2 * k) : 5 ≤ p := by
-  have hp_ge2 := hp.two_le
-  have hp2 : p ≠ 2 := fun h2 => hndvd (by rw [h2]; exact one_dvd _)
-  have hp3 : p ≠ 3 := fun h3 => hndvd (h3 ▸ ⟨k, rfl⟩)
-  have hp4 : p ≠ 4 := fun h4 => absurd (h4 ▸ hp) (by decide)
-  omega
 
 private theorem exists_primitive_root_not_dvd {p r : ℕ} (hp : p.Prime) (hndvd : ¬ (p - 1) ∣ r) :
     ∃ a : ℕ, 0 < a ∧ a < p ∧ Nat.Coprime a p ∧ ¬ (p : ℤ) ∣ ((a : ℤ) ^ r - 1) := by
@@ -3242,7 +3217,7 @@ private theorem faulhaber_p_sum_congr {p : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) :
                     have hpvu : p ^ (v - u) ∣ r' := (Nat.mul_dvd_mul_iff_left (pow_pos hp.pos u)).mp
                       (by rw [← pow_add, Nat.add_sub_of_le huv, hr'_eq]; exact hpv_dvd)
                     refine pDivBy_of_eq_div (n := (r' : ℤ)) hp hj'_pos
-                      (not_dvd_div_ordProj hp hj_pos) (Int.natCast_dvd_natCast.mpr hpvu) ?_
+                      (Nat.not_dvd_ordCompl hp hj_pos.ne') (Int.natCast_dvd_natCast.mpr hpvu) ?_
                     rw [← hr'_eq, ← hj'_eq]
                     push_cast
                     have hpune : (p : ℚ) ^ u ≠ 0 := by positivity
@@ -3404,7 +3379,7 @@ private theorem faulhaber_p_sum_congr {p : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) :
       set r' := r / p ^ v
       have hr'_eq : p ^ v * r' = r := Nat.mul_div_cancel' hpv_dvd
       have hnr' : ¬ (p : ℤ) ∣ (r' : ℤ) := fun hd =>
-        not_dvd_div_ordProj hp hr_pos (Int.natCast_dvd_natCast.mp hd)
+        Nat.not_dvd_ordCompl hp hr_pos.ne' (Int.natCast_dvd_natCast.mp hd)
       have hrp_eq : (r : ℚ) * (p : ℚ) = (p : ℚ) ^ (v + 1) * ((r' : ℤ) : ℚ) := by
         rw [← hr'_eq]
         push_cast
@@ -3468,8 +3443,13 @@ theorem adams_and_voronoi_mod_prime_bernoulli_congruence {p k a : ℕ} (hp : p.P
       (((a : ℚ) ^ (2 * k) - 1) * (bernoulliQ (2 * k) / ((2 * k : ℕ) : ℚ)) -
         (a : ℚ) ^ (2 * k - 1) *
           ∑ x ∈ Finset.Icc 1 (p - 1), (x : ℚ) ^ (2 * k - 1) * (((a * x) / p : ℕ) : ℚ)).den := by
-  obtain ⟨hint, hvor⟩ :=
-    faulhaber_p_sum_congr hp (prime_ge_five_of_not_dvd_two_mul hp hndvd) k hk hndvd
+  have hp5 : 5 ≤ p := by
+    have hp_ge2 := hp.two_le
+    have hp2 : p ≠ 2 := fun h2 => hndvd (by rw [h2]; exact one_dvd _)
+    have hp3 : p ≠ 3 := fun h3 => hndvd (h3 ▸ ⟨k, rfl⟩)
+    have hp4 : p ≠ 4 := fun h4 => absurd (h4 ▸ hp) (by decide)
+    omega
+  obtain ⟨hint, hvor⟩ := faulhaber_p_sum_congr hp hp5 k hk hndvd
   have hv := hvor a hcop
   refine ⟨hint.left, ?_, by simpa [pow_one] using hv.right, hv.left⟩
   intro v hpv
@@ -3499,7 +3479,6 @@ theorem kummer_bernoulli_congruence {p k m : ℕ} (hp : p.Prime)
         bernoulliQ (2 * m) / ((2 * m : ℕ) : ℚ)).den := by
   have hndvd_m : ¬ (p - 1) ∣ 2 * m := fun hd =>
     hndvd ((Nat.ModEq.dvd_iff hmod (dvd_refl (p - 1))).mpr hd)
-  have _hp5 := prime_ge_five_of_not_dvd_two_mul hp hndvd
   have : Fact p.Prime := ⟨hp⟩
   obtain ⟨a, ha_pos, ha_lt, hcop, hna⟩ := exists_primitive_root_not_dvd hp hndvd
   obtain ⟨hk_den, _, hk_num, hk_vden⟩ :=

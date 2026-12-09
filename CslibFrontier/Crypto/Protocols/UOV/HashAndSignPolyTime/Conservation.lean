@@ -138,19 +138,20 @@ private theorem bind_congr_of_cache_projection {α Y Good Bad Out : Type}
   apply PMF.bind_congr_of_map_eq_map h (fun p => (p.1, p.2.1)) (fun _ => rfl)
   exact fun a ha he => hstep a ha (congrArg (fun p => p.2.2) he)
 
-private theorem bisim_findBindingCollision_congr {α S₁ S₂ Sig : Type}
+private theorem bisim_findBindingCollision_congr {α β S₁ S₂ Sig : Type}
     {μ : PMF (α × S₁)} {ν : PMF (α × S₂)} {rep : S₁ → S₂}
     {com : List Bool → List Bool → ℕ → List Bool → List Bool}
+    (f : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ) (List Bool) (List Bool) → β)
     (getAcc₁ : S₁ → List WordConservationRequest)
     (getAcc₂ : S₂ → List (AnonymousToken.Conservation.Request (List Bool) (List Bool)
       (List Bool) (List Bool) Sig))
     (wordToSig : List Bool → Sig)
     (hBisim : μ.map (Prod.map id rep) = ν)
     (hacc : ∀ s, getAcc₂ (rep s) = (getAcc₁ s).map (mapWordRequestSig wordToSig)) :
-    μ.bind (fun res => PMF.pure (romFindBindingCollision com (getAcc₁ res.2))) =
-      ν.bind (fun res => PMF.pure (romFindBindingCollision com (getAcc₂ res.2))) := by
+    μ.bind (fun res => PMF.pure (f (romFindBindingCollision com (getAcc₁ res.2)))) =
+      ν.bind (fun res => PMF.pure (f (romFindBindingCollision com (getAcc₂ res.2)))) := by
   rw [← hBisim, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨_, s⟩ _ => congrArg PMF.pure ?_
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨_, s⟩ _ => congrArg (PMF.pure ∘ f) ?_
   dsimp only [Prod.map, id_eq]
   rw [hacc, romFindBindingCollision_map_mapWordRequestSig]
 
@@ -545,9 +546,8 @@ private theorem eval_detCommitmentBindingReductionWord_eq
     dsimp only [Function.comp_def]
     have hrep0 : repState (([], []), []) = ([], (([], []), [])) := rfl
     rw [hrep0] at hBisim
-    have hEq := bisim_findBindingCollision_congr (com := com n ck) Prod.snd (fun s => s.2.1.2)
+    exact bisim_findBindingCollision_congr (com := com n ck) id Prod.snd (fun s => s.2.1.2)
       wordToSig hBisim fun _ => rfl
-    exact hEq
   · intro ⟨isHash, w⟩ ⟨⟨roCache, invCache⟩, accepted⟩ hq hInv
     rcases hInv with ⟨hRoInv, hInvCacheInv⟩
     cases isHash
@@ -739,10 +739,8 @@ private theorem romExtracted_runWith_toTyped_eq
   · simp only [PMF.bind_map, Function.comp_def]
     have hrep0 : repState ([], []) = ([], ([], [])) := rfl
     rw [hrep0] at hBisim
-    have hB := congrArg (PMF.map (CS.isBindingCollision ()))
-      (bisim_findBindingCollision_congr (com := com) Prod.snd (fun s => s.2.2) wordToSig hBisim
-        fun _ => rfl)
-    simp only [PMF.map_bind, PMF.pure_map] at hB
+    have hB := bisim_findBindingCollision_congr (com := com) (CS.isBindingCollision ())
+      Prod.snd (fun s => s.2.2) wordToSig hBisim fun _ => rfl
     exact (congrArg (fun step => (ProbOracleComp.runWith step _ _).bind _)
       (funext fun ⟨b, _⟩ => funext fun _ => by cases b <;> rfl)).trans hB
   · intro ⟨isHash, w⟩ ⟨roCache, accepted⟩ hq _
@@ -1083,9 +1081,8 @@ private theorem eval_saltedCommitmentBindingReductionWord_eq
     dsimp only [Function.comp_def]
     have hrep0 : repState ([], []) = ([], ([], [])) := rfl
     rw [hrep0] at hMap
-    have hEq := bisim_findBindingCollision_congr (com := com n ck) Prod.snd (fun s => s.2.2)
+    exact bisim_findBindingCollision_congr (com := com n ck) id Prod.snd (fun s => s.2.2)
       wordToSig hMap fun _ => rfl
-    exact hEq
   · intro ⟨isHash, w⟩ ⟨roCache, accepted⟩ hQ hRoInv
     cases isHash
     · dsimp only [lhsStep, wordTypedStep, rhsOuter, saltedBindingHandlerWord, saltedBindingHandler]
