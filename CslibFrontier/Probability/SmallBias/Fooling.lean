@@ -17,10 +17,8 @@ import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Low-degree, linear-subspace, and weight-matching fooling bounds
@@ -215,12 +213,10 @@ private theorem sqrt_mul_var_le_half (M : ℝ) (hM : 0 ≤ M) (P : (ι → Bool)
   set μ : ℝ := (dens ({x | P x = true} : Finset (ι → Bool)) : ℝ)
   have hvar : μ * (1 - μ) ≤ 1 / 4 := by
     nlinarith [sq_nonneg (μ - 1 / 2)]
-  calc Real.sqrt (M * (μ * (1 - μ)))
-      ≤ Real.sqrt (M * (1 / 4)) := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hvar hM)
-    _ = Real.sqrt M * Real.sqrt (1 / 4) := Real.sqrt_mul hM (1 / 4)
-    _ = Real.sqrt M / 2 := by
-        rw [show (1 / 4 : ℝ) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-        ring
+  refine (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hvar hM)).trans_eq ?_
+  rcases hM.eq_or_lt with rfl | hM0
+  · simp only [zero_mul, Real.sqrt_zero, zero_div]
+  · real_log
 
 /-- **Bounded-degree small-bias fooling:** any `d`-wise `ε`-biased distribution fools every
 Boolean function of real Fourier degree at most `d` within variance-sharpened error

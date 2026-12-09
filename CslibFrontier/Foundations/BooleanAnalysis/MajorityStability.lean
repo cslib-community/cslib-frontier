@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArcsinSeries
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Normed.Group.Tannery
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.Real.Pi.Wallis
@@ -729,36 +730,31 @@ theorem noiseStability_signVal_majority_le {ρ : ℝ} (h₀ : 0 ≤ ρ) (h₁ : 
           rw [hsumW, mul_one]
           gcongr
   -- the error terms
-  have hsqrt : √(t * n) = √t * √n := Real.sqrt_mul htpos.le n
-  have hsn : 0 < √n := Real.sqrt_pos.2 hnpos
-  have hst : 0 < √t := Real.sqrt_pos.2 htpos
-  have hn1 : √n ≤ n := by
-    rw [Real.sqrt_le_left (by positivity)]
-    cast_nlinarith
   have herr1 : 2 / n * (2 / π * ρ / √t) ≤ (4 / π) / √(t * n) := by
-    rw [hsqrt]
-    have : 2 / n * (2 / π * ρ / √t) = (4 / π) * ρ / (n * √t) := by field_simp; ring
-    rw [this, div_le_div_iff₀ (by positivity) (by positivity)]
-    have h4 : 0 ≤ 4 / π := by positivity
-    nlinarith [mul_le_mul_of_nonneg_left hn1 (mul_nonneg h4 hst.le),
-      mul_le_mul_of_nonneg_left h₁.le (mul_nonneg h4 (mul_nonneg hst.le hsn.le))]
+    rcases h₀.eq_or_lt with rfl | hρ0
+    · simp only [mul_zero, zero_div]
+      positivity
+    · have hn1 : (1 : ℝ) ≤ n := by
+        rw [hn]
+        cast_linarith
+      real_log [hn1, h₁]
   have herr2 : ρ ^ (m + 1) ≤ √2 / √(t * n) := by
-    -- `(ρ²)^(m+1) (1 + (m+1) t) ≤ (1 - t)^(m+1) (1 + t)^(m+1) ≤ 1`
-    have hb := one_add_mul_le_pow (a := t) (by linarith) (m + 1)
-    have hprod : (1 - t) ^ (m + 1) * (1 + t) ^ (m + 1) ≤ 1 := by
-      rw [← mul_pow]
-      exact pow_le_one₀ (by nlinarith) (by nlinarith)
-    have h1t : 0 ≤ 1 - t := by rw [ht]; nlinarith
-    have hsq : (ρ ^ (m + 1)) ^ 2 ≤ 2 / (t * n) := by
-      rw [← pow_mul, mul_comm, pow_mul, show ρ ^ 2 = 1 - t by rw [ht]; ring]
-      rw [le_div_iff₀ (by positivity)]
-      have hmt : (1 : ℝ) + (m + 1 : ℕ) * t ≤ (1 + t) ^ (m + 1) := hb
-      have h2 : (1 - t) ^ (m + 1) * (1 + (m + 1 : ℕ) * t) ≤ 1 :=
-        (mul_le_mul_of_nonneg_left hmt (pow_nonneg h1t _)).trans hprod
-      rw [hn]
-      cast_nlinarith [pow_nonneg h1t (m + 1)]
-    have : ρ ^ (m + 1) ≤ √(2 / (t * n)) := Real.le_sqrt_of_sq_le hsq
-    rwa [Real.sqrt_div' 2 (by positivity : (0 : ℝ) ≤ t * n)] at this
+    rcases h₀.eq_or_lt with rfl | hρ0
+    · rw [zero_pow (Nat.succ_ne_zero m)]
+      positivity
+    · have h1t : 0 < 1 - t := by
+        rw [ht]
+        nlinarith [sq_pos_of_pos hρ0]
+      have hmt : (1 : ℝ) + (m + 1 : ℕ) * t ≤ (1 + t) ^ (m + 1) :=
+        one_add_mul_le_pow (a := t) (by linarith) (m + 1)
+      have hprod : (1 - t) * (1 + t) ≤ 1 := by nlinarith
+      have h2t : t * n / 2 ≤ 1 + (m + 1 : ℕ) * t := by
+        rw [hn]
+        cast_nlinarith
+      have hρ2 : ρ ^ 2 = 1 - t := by
+        rw [ht]
+        ring
+      real_log [hρ2, hmt, hprod, h2t]
   have hconst : 4 / π + √2 ≤ 3 := by
     have h3 := pi_gt_three
     have : 4 / π < 4 / 3 := by rw [div_lt_div_iff₀ hpi (by norm_num)]; linarith

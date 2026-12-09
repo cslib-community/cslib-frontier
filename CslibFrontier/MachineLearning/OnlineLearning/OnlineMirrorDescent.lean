@@ -11,10 +11,8 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProject
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Bregman divergences and adaptive online mirror descent
@@ -455,9 +453,7 @@ theorem omd_sum_inner_le_of_const {K : Set E} {ψ : E → ℝ} {gradψ : E → E
     (fun _ => by rw [bregmanDiv_smul]; exact mul_nonneg (by positivity) (hB_nn 0 (Nat.zero_le T)))
     (fun _ => by rw [bregmanDiv_smul]; exact mul_nonneg (by positivity) (hB_nn T le_rfl))
     (fun t _ => by
-      have hprod : √(η / μ) * √(μ / η) = 1 := by
-        rw [← Real.sqrt_mul (div_pos hη hμ).le, div_mul_div_cancel₀ hμ.ne', div_self hη.ne',
-          Real.sqrt_one]
+      have hprod : √(η / μ) * √(μ / η) = 1 := by real_log
       calc ⟪grad t (x t), x t - x (t + 1)⟫
           ≤ dual (grad t (x t)) * primal (x t - x (t + 1)) := hpair _ _
         _ = (√(η / μ) * dual (grad t (x t))) * (√(μ / η) * primal (x t - x (t + 1))) := by
@@ -529,20 +525,14 @@ theorem omd_regret_le_tuned {K : Set E} {ψ : E → ℝ} {gradψ : E → E}
     ∑ t ∈ range T, (f t (x t) - f t u) ≤
       G * Real.sqrt (2 * B * (T : ℝ) / μ) := by
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  set s := Real.sqrt (2 * μ * B)
-  set r := Real.sqrt T
-  have hs_pos : 0 < s := by positivity
-  have hr_pos : 0 < r := by positivity
-  have hs2 : s ^ 2 = 2 * μ * B := Real.sq_sqrt (by positivity)
-  have hr2 : r ^ 2 = T := Real.sq_sqrt hTr.le
   refine (omd_regret_le_const hμ (by positivity) hG.le hpair hsc f grad x T hx0 hstep hsub
     hdual_nonneg hgrad hu hB).trans_eq ?_
-  have hsr : s * r / μ = Real.sqrt (2 * B * (T : ℝ) / μ) := by
-    rw [← Real.sqrt_sq (div_pos (mul_pos hs_pos hr_pos) hμ).le, div_pow, mul_pow, hs2, hr2]
-    exact congrArg Real.sqrt (by field_simp)
-  rw [← hsr]
-  field_simp
-  rw [hs2, hr2]; ring
+  have h1 : B / (Real.sqrt (2 * μ * B) / (G * Real.sqrt T)) =
+      G * Real.sqrt (2 * B * (T : ℝ) / μ) / 2 := by real_log
+  have h2 : (T : ℝ) * (Real.sqrt (2 * μ * B) / (G * Real.sqrt T)) * G ^ 2 / (2 * μ) =
+      G * Real.sqrt (2 * B * (T : ℝ) / μ) / 2 := by real_log
+  rw [h1, h2]
+  ring
 
 /-- Telescoping inner-product bound for **online mirror descent** with arbitrary nonincreasing
 positive step sizes `η : ℕ → ℝ` on a domain whose Bregman divergence to `u` is bounded by `D`. -/
@@ -632,22 +622,9 @@ theorem omd_regret_le_sqrt {K : Set E} {ψ : E → ℝ} {gradψ : E → E}
       ((sum_range_one_div_sqrt_succ_le m).trans
         (by linarith : 2 * Real.sqrt ((m : ℝ) + 1) - 1 ≤ 2 * Real.sqrt ((m : ℝ) + 1)))
       (by positivity : 0 ≤ Real.sqrt (μ * D) * G / (2 * μ))
-    set s := Real.sqrt (μ * D)
-    set r := Real.sqrt ((m : ℝ) + 1)
-    have hs_pos : 0 < s := by positivity
-    have hr_pos : 0 < r := by positivity
-    have hs2 : s ^ 2 = μ * D := Real.sq_sqrt (by positivity)
-    have hr2 : r ^ 2 = (m : ℝ) + 1 := Real.sq_sqrt (by positivity)
-    have hsr : s * r / μ = Real.sqrt (D * ((m + 1 : ℕ) : ℝ) / μ) := by
-      rw [← Real.sqrt_sq (div_pos (mul_pos hs_pos hr_pos) hμ).le, div_pow, mul_pow, hs2, hr2,
-        Nat.cast_add, Nat.cast_one]
-      exact congrArg Real.sqrt (by field_simp)
-    have hcomb : D / η m + s * G / (2 * μ) * (2 * r) =
-        2 * G * Real.sqrt (D * ((m + 1 : ℕ) : ℝ) / μ) := by
-      change D / (s / (G * r)) + s * G / (2 * μ) * (2 * r) = _
-      rw [← hsr]
-      field_simp
-      rw [hs2]; ring
+    have h1 : D / η m = G * Real.sqrt (D * ((m + 1 : ℕ) : ℝ) / μ) := by real_log [η]
+    have h2 : Real.sqrt (μ * D) * G / (2 * μ) * (2 * Real.sqrt ((m : ℝ) + 1)) =
+        G * Real.sqrt (D * ((m + 1 : ℕ) : ℝ) / μ) := by real_log
     linarith
 
 end Cslib.MachineLearning.OnlineLearning.OCO
