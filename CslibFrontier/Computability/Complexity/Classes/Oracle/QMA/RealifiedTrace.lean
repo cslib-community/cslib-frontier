@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
