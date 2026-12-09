@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Chebyshev
+import Mathlib.GroupTheory.Index
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -101,10 +102,8 @@ theorem sum_neg_one_pow_val_dotProduct [Fintype α] [DecidableEq α] (v : α →
 /-- All fibres of a linear map have the size of its kernel. -/
 theorem card_filter_mulVec_eq [Fintype α] [Fintype β] [DecidableEq β] (B : Matrix α β (ZMod 2))
     (q : β → ZMod 2) :
-    #{z : β → ZMod 2 | B *ᵥ z = B *ᵥ q} = #{z : β → ZMod 2 | B *ᵥ z = 0} := by
-  let _ : Fintype (LinearMap.ker B.mulVecLin) := Fintype.ofFinite _
-  exact (LinearMap.card_filter_eq_card_ker B.mulVecLin ⟨q, rfl⟩).trans
-    (LinearMap.card_filter_eq_card_ker B.mulVecLin ⟨0, map_zero _⟩).symm
+    #{z : β → ZMod 2 | B *ᵥ z = B *ᵥ q} = #{z : β → ZMod 2 | B *ᵥ z = 0} :=
+  AddMonoidHom.card_fiber_eq_of_mem_range B.mulVecLin ⟨q, rfl⟩ ⟨0, map_zero _⟩
 
 /-- The kernel of a matrix over `𝔽₂` has `2^{|β| - rank B}` elements. -/
 theorem card_ker_mul_two_pow_rank [Fintype α] [Fintype β] [DecidableEq β]

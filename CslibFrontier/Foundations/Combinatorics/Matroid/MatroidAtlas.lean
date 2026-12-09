@@ -10,7 +10,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Defs
 public import Mathlib.Data.Set.Card
 
-import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -21,6 +20,7 @@ import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Rat.Defs
 import Mathlib.LinearAlgebra.Dimension.Finrank
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -349,8 +349,8 @@ private theorem laplacian_surj {U : Type*} [Fintype U] [Nonempty U]
     (Submodule.finrank_mono hker_le).trans <| le_of_eq <| finrank_span_singleton fun h => by
       have := congrFun h u₀
       norm_num at this
-  have hrn_sum : Module.finrank ℚ (LinearMap.ker sumLin) = Module.finrank ℚ (U → ℚ) - 1 :=
-    LinearMap.finrank_ker_eq_sub_one_of_ne_zero fun h => by
+  have hrn_sum : Module.finrank ℚ (LinearMap.ker sumLin) + 1 = Module.finrank ℚ (U → ℚ) :=
+    Module.Dual.finrank_ker_add_one_of_ne_zero fun h => by
       simpa [sumLin, Pi.single_apply] using LinearMap.congr_fun h (Pi.single u₀ 1)
   have hrn_L := LinearMap.finrank_range_add_finrank_ker Llin
   have hrange_eq : LinearMap.range Llin = LinearMap.ker sumLin :=

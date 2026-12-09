@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.GroupTheory.Index
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
@@ -27,10 +28,8 @@ finite division rings, dot-product hyperplanes, and rectangular matrices.
   cardinality `|ker f|`.
 * `LinearMap.card_ker_eq_pow_sub_finrank`: over a finite division ring `K`,
   `|ker f| = |K| ^ (finrank K U - finrank K (range f))`.
-* `LinearMap.finrank_ker_eq_sub_one_of_ne_zero`: a nonzero linear functional `f : U →ₗ[K] K`
-  has kernel dimension `finrank K U - 1`.
-* `LinearMap.exists_ne_zero_map_eq_zero_of_card_lt`: a linear map `(n → K) →ₗ[K] (m → K)` with
-  `|m| < |n|` has a nonzero kernel vector.
+* `LinearMap.exists_ne_zero_map_eq_zero_of_card_lt`: a linear map `(n → K) →ₗ[K] (m → K)` over a
+  ring with `StrongRankCondition` and `|m| < |n|` has a nonzero kernel vector.
 * `Finset.card_filter_dotProduct_eq_mul_card` and `Finset.card_filter_dotProduct_eq`: for nonzero
   `v : ι → K` over a finite division ring, `#{x | x ⬝ᵥ v = c} * |K| = |K| ^ |ι|` and
   `#{x | x ⬝ᵥ v = c} = |K| ^ (|ι| - 1)`.
@@ -82,31 +81,16 @@ theorem card_ker_eq_pow_sub_finrank {K U V : Type*} [DivisionRing K] [Fintype K]
   rw [Module.card_eq_pow_finrank (K := K), show Module.finrank K (LinearMap.ker f) =
     Module.finrank K U - Module.finrank K (LinearMap.range f) by omega]
 
-/-- A nonzero linear functional `f : U →ₗ[K] K` on a finite-dimensional space over a division ring
-has kernel of dimension `finrank K U - 1`. -/
-theorem finrank_ker_eq_sub_one_of_ne_zero {K U : Type*} [DivisionRing K] [AddCommGroup U]
-    [Module K U] [Module.Finite K U] {f : U →ₗ[K] K} (hf : f ≠ 0) :
-    Module.finrank K (LinearMap.ker f) = Module.finrank K U - 1 := by
-  obtain ⟨v, hv⟩ : ∃ v, f v ≠ 0 := by
-    by_contra h
-    push Not at h
-    exact hf (LinearMap.ext h)
-  have hsurj : Function.Surjective f := fun a =>
-    ⟨(a * (f v)⁻¹) • v, by rw [map_smul, smul_eq_mul, mul_assoc, inv_mul_cancel₀ hv, mul_one]⟩
-  have hrn := f.finrank_range_add_finrank_ker
-  rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_self] at hrn
-  omega
-
-/-- A linear map `(n → K) →ₗ[K] (m → K)` with fewer target coordinates than source coordinates has
-a nonzero kernel vector. -/
-theorem exists_ne_zero_map_eq_zero_of_card_lt {K m n : Type*} [DivisionRing K]
+/-- A linear map `(n → K) →ₗ[K] (m → K)` over a ring satisfying the strong rank condition with
+fewer target coordinates than source coordinates has a nonzero kernel vector. -/
+theorem exists_ne_zero_map_eq_zero_of_card_lt {K m n : Type*} [Ring K] [StrongRankCondition K]
     [Fintype m] [Fintype n] (f : (n → K) →ₗ[K] (m → K))
     (h : Fintype.card m < Fintype.card n) :
     ∃ v : n → K, v ≠ 0 ∧ f v = 0 := by
-  have hker : LinearMap.ker f ≠ ⊥ := LinearMap.ker_ne_bot_of_finrank_lt (by
-    rwa [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card])
-  obtain ⟨v, hv, hv0⟩ := (Submodule.ne_bot_iff _).1 hker
-  exact ⟨v, hv0, hv⟩
+  by_contra! hall
+  have hinj : Function.Injective f := (injective_iff_map_eq_zero f).2 fun v hv =>
+    by_contra fun hv0 => hall v hv0 hv
+  exact h.not_ge (card_le_of_injective K f hinj)
 
 end LinearMap
 
@@ -150,15 +134,27 @@ theorem rank_add_finrank_ker_mulVecLin {m n K : Type*} [Field K] [Fintype n]
 
 /-- A matrix over a field with rank strictly smaller than its number of rows has a nonzero left
 kernel vector. -/
-theorem exists_vecMul_eq_zero_of_rank_lt {m n K : Type*} [Field K] [Fintype m] [Finite n]
+theorem exists_vecMul_eq_zero_of_rank_lt {m n K : Type*} [Field K] [Fintype m]
     (A : Matrix m n K) (h : A.rank < Fintype.card m) :
     ∃ c : m → K, c ≠ 0 ∧ c ᵥ* A = 0 := by
-  have hker : 0 < Module.finrank K (LinearMap.ker Aᵀ.mulVecLin) := by
-    have hrn := rank_add_finrank_ker_mulVecLin Aᵀ
-    rw [Matrix.rank_transpose] at hrn
+  classical
+  set W : Submodule K (m → K) := Submodule.span K (Set.range A.col)
+  have hlt : W < ⊤ := lt_top_iff_ne_top.2 fun htop => by
+    have hcard : A.rank = Fintype.card m := by
+      rw [← Matrix.finrank_span_range_col, ← show W = Submodule.span K (Set.range A.col) from rfl,
+        htop, finrank_top, Module.finrank_fintype_fun_eq_card]
     omega
-  obtain ⟨c, hc⟩ := Module.finrank_pos_iff_exists_ne_zero.1 hker
-  exact ⟨c.val, fun h0 => hc (Subtype.ext h0), by
-    simpa [Matrix.mulVec_transpose] using LinearMap.mem_ker.1 c.property⟩
+  obtain ⟨φ, hφ, hmap⟩ := W.exists_dual_map_eq_bot_of_lt_top hlt inferInstance
+  let c : m → K := fun i => φ fun j => if i = j then 1 else 0
+  have heval (v : m → K) : φ v = c ⬝ᵥ v := by
+    conv_lhs => rw [pi_eq_sum_univ v]
+    simp only [map_sum, map_smul, smul_eq_mul, dotProduct, mul_comm, c]
+  refine ⟨c, fun hc => hφ (LinearMap.ext fun v => ?_), ?_⟩
+  · rw [heval, hc, zero_dotProduct]
+    rfl
+  · ext j
+    rw [Pi.zero_apply, vecMul, ← heval]
+    exact (Submodule.mem_bot K).1
+      (hmap ▸ Submodule.mem_map_of_mem (Submodule.subset_span ⟨j, rfl⟩))
 
 end Matrix

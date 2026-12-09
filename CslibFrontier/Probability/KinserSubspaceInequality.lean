@@ -7,10 +7,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.SubspaceRankEntropy
-import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -1129,11 +1129,11 @@ private lemma kinserDiagSub_sup_cycleSub_eq_ker {n : ℕ} (hn : 5 ≤ n) (k : �
 
 private lemma finrank_kinserDiagSub_sup_cycleSub {n : ℕ} (hn : 5 ≤ n) (k : ℕ) :
     Module.finrank (ZMod 2) ↥(kinserDiagSub hn ⊔ kinserCycleSub hn k) = n - 1 := by
-  rw [kinserDiagSub_sup_cycleSub_eq_ker hn k,
-    LinearMap.finrank_ker_eq_sub_one_of_ne_zero (fun h0 => by
-      have h1 := LinearMap.congr_fun h0 (Pi.single (cycleCoord hn k) 1)
-      simp [Pi.single_eq_same, Pi.single_eq_of_ne (cycleCoord_ne_succ hn k).symm] at h1),
-    Module.finrank_fin_fun]
+  rw [kinserDiagSub_sup_cycleSub_eq_ker hn k]
+  refine Nat.eq_sub_of_add_eq ((Module.Dual.finrank_ker_add_one_of_ne_zero fun h0 => ?_).trans
+    (Module.finrank_fin_fun (ZMod 2)))
+  have h1 := LinearMap.congr_fun h0 (Pi.single (cycleCoord hn k) 1)
+  simp [Pi.single_eq_same, Pi.single_eq_of_ne (cycleCoord_ne_succ hn k).symm] at h1
 
 private lemma kinserCycleSub_sup_adj_eq_ker {n : ℕ} (hn : 5 ≤ n) (k : ℕ) :
     kinserCycleSub hn k ⊔ kinserCycleSub hn (k + 1) =
@@ -1449,11 +1449,12 @@ private lemma finrank_biSup_kinserElemSub {n : ℕ} (hn : 5 ≤ n) {S : Finset (
               rw [sup_comm]; simp [kinserElemSub, hx1, hy1]
             rw [hsub, finrank_kinserDiagSub_sup_cycleSub hn, kinserWitness_specialPair hsp]
           · rcases kinserElem_pair_eq_top_or_adj hn hx1 hy1 hxy with ⟨hsp, k, hk⟩ | ⟨hnsp, htop⟩
-            · rw [hk, kinserCycleSub_sup_adj_eq_ker hn k,
-                LinearMap.finrank_ker_eq_sub_one_of_ne_zero (fun h0 => by
-                  have h1 := LinearMap.congr_fun h0 (Pi.single (cycleCoord hn (k + 1)) 1)
-                  simp at h1),
-                Module.finrank_fin_fun, kinserWitness_specialPair hsp]
+            · rw [hk, kinserCycleSub_sup_adj_eq_ker hn k, kinserWitness_specialPair hsp]
+              refine congrArg Nat.cast (Nat.eq_sub_of_add_eq
+                ((Module.Dual.finrank_ker_add_one_of_ne_zero fun h0 => ?_).trans
+                  (Module.finrank_fin_fun (ZMod 2))))
+              have h1 := LinearMap.congr_fun h0 (Pi.single (cycleCoord hn (k + 1)) 1)
+              simp at h1
             · rw [htop, finrank_top, Module.finrank_pi_fintype,
                 kinserWitness_other (by simp) (by rw [Finset.card_pair hxy]; omega) hnsp]
               simp
