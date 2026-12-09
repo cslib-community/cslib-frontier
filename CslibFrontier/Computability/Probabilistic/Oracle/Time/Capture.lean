@@ -47,23 +47,23 @@ private theorem tidy_of_inO {α β Operation : Type} [DecidableEq Operation] {ei
     ComputesTidily.of_deterministic (htm a)⟩
 
 /-- Run a timed tidy interactive phase on `prepare a`, keep a framed word
-`keep a` for its deterministic continuation, and charge each operation at its actual input.
-`read` bounds the preparation and copying costs. `finish` bounds the time of the
+`keep a` for its deterministic continuation, and charge each operation at its actual input, as a
+tidy phase. `read` bounds the preparation and copying times. `finish` bounds the time of the
 postprocessor on every result which the interactive phase can produce. -/
-private theorem time_map_with_retained {α β γ σ δ Operation : Type}
+private theorem tidy_map_with_retained {α β γ σ δ Operation : Type}
     [DecidableEq Operation] {input : α ↪ List Bool} {frame : σ ↪ List Bool}
     {small : β ↪ List Bool} {result : γ ↪ List Bool} {output : δ ↪ List Bool}
     {prepare : α → β} {keep : α → σ} {post : σ × γ → δ}
-    {prog : β → FunctionOracleComp Operation γ} {time : β → ℕ} {read finish : α → ℕ}
+    {prog : β → FunctionOracleComp Operation γ} {time : β → ℕ} {read finish Sp Sk : α → ℕ}
     {T S : σ × γ → ℕ}
     (hp : Turing.MultiTapePTM.Internal.Oracle.ComputesTidilyInTimeOn small result time prog)
-    (hprepare : ComputableInO prepare input small read read)
-    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read read)
+    (hprepare : ComputableInO prepare input small read Sp)
+    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read Sk)
     (hpost : ComputableInO post (encProd frame result) output T S)
     (hfinish : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool))
       (s : State), ∀ z ∈ (ProbOracleComp.runWith oracle (prog (prepare a)) s).support,
         T (keep a, z.1) ≤ finish a) :
-    ∃ c, ComputesOracleInTimeOn input output
+    ∃ c, Turing.MultiTapePTM.Internal.Oracle.ComputesTidilyInTimeOn input output
       (fun a => c * (read a + time (prepare a) + finish a + 1))
       (fun a => (fun b => post (keep a, b)) <$> prog (prepare a)) := by
   obtain ⟨hops, kn, Qn, hqn, N, hn⟩ := hp
@@ -72,8 +72,7 @@ private theorem time_map_with_retained {α β γ σ δ Operation : Type}
   obtain ⟨kf, Qf, hqf, F, cf, hF⟩ := tidy_of_inO (Operation := Operation) hkeep
   obtain ⟨ke, Qe, hqe, E, ce, hE⟩ := tidy_of_inO (Operation := Operation) hpost
   let M := E.tidyComp (appendPTM F (N.tidyComp P true)) true
-  refine ⟨25 * cp + 5 * cf + ce + 59,
-    of_computesTidily M fun a => ?_⟩
+  refine ⟨25 * cp + 5 * cf + ce + 59, hops, _, _, inferInstance, M, fun a => ?_⟩
   let src := prepare a
   let firstTime := cp * (read a + 1)
   let copyTime := cf * (read a + 1)
@@ -110,6 +109,30 @@ private theorem time_map_with_retained {α β γ σ δ Operation : Type}
       Nat.zero_le (time (prepare a))]
   · simp only [outProg, bind_pure_comp, Functor.map_map]
     rfl
+
+/-- Run a timed tidy interactive phase on `prepare a`, keep a framed word
+`keep a` for its deterministic continuation, and charge each operation at its actual input.
+`read` bounds the preparation and copying times. `finish` bounds the time of the
+postprocessor on every result which the interactive phase can produce. -/
+private theorem time_map_with_retained {α β γ σ δ Operation : Type}
+    [DecidableEq Operation] {input : α ↪ List Bool} {frame : σ ↪ List Bool}
+    {small : β ↪ List Bool} {result : γ ↪ List Bool} {output : δ ↪ List Bool}
+    {prepare : α → β} {keep : α → σ} {post : σ × γ → δ}
+    {prog : β → FunctionOracleComp Operation γ} {time : β → ℕ} {read finish Sp Sk : α → ℕ}
+    {T S : σ × γ → ℕ}
+    (hp : Turing.MultiTapePTM.Internal.Oracle.ComputesTidilyInTimeOn small result time prog)
+    (hprepare : ComputableInO prepare input small read Sp)
+    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read Sk)
+    (hpost : ComputableInO post (encProd frame result) output T S)
+    (hfinish : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool))
+      (s : State), ∀ z ∈ (ProbOracleComp.runWith oracle (prog (prepare a)) s).support,
+        T (keep a, z.1) ≤ finish a) :
+    ∃ c, ComputesOracleInTimeOn input output
+      (fun a => c * (read a + time (prepare a) + finish a + 1))
+      (fun a => (fun b => post (keep a, b)) <$> prog (prepare a)) := by
+  obtain ⟨c, hops, _, _, _, M, hM⟩ := tidy_map_with_retained hp hprepare hkeep hpost hfinish
+  let := hops
+  exact ⟨c, of_computesTidily M hM⟩
 
 /-- Run a strict polynomial-time interactive phase on `prepare a`, keep a framed word
 `keep a` for its deterministic continuation, and charge each operation at its actual input.
