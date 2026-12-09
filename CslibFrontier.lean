@@ -6323,6 +6323,7 @@ public import CslibFrontier.Computability.Communication.Lifting.FullRange
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliConcrete
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
+public import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Projection
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
@@ -11261,7 +11262,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Constructible.Unary
 public import CslibFrontier.DataStructure.ObliviousSequence
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Concrete
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
-public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.CapacitatedSubgraph
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Instance
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Occurrence
