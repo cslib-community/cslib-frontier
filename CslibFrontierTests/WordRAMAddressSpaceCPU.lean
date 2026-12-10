@@ -151,7 +151,7 @@ private theorem popcount_uniform :
 example :
     UniformSolves .standard 5 popcountAllowed popcountSpec
       (fun _ s => 5 * (s .inp).frontier + 6) :=
-  popcount_uniform.mapOp Basis.additiveHomStandard
+  popcount_uniform.mapSimulates (.ofHom Basis.additiveHomStandard)
 
 example {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} :
     ¬ UniformSolves .standard 0 (fun _ _ => False)
@@ -328,9 +328,14 @@ example : ¬ exactSubProg.ReadsWidth ∧
 
 example : (Op.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0).ReadsWidth ∧
     Program.ReadsWidth [.op (.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0)] ∧
-    (((Op.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0).mapSimulates
-      .exactStandard).ReadsWidth →
-      (Op.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0).ReadsWidth) :=
-  ⟨by decide, by decide, Op.readsWidth_of_mapSimulates .exactStandard⟩
+    ¬ ((Op.alu (σ := fullSig) (B := .exact) (r := 2) (.bin .sub) 0 ![0, 1]).mapSimulates
+      .exactStandard).ReadsWidth :=
+  ⟨by decide, by decide, fun h => absurd (Op.readsWidth_of_mapSimulates .exactStandard h)
+    (by decide)⟩
+
+example {w w' : ℕ} {x y : Data Unit 1} (hw : w ≤ w')
+    (h : (Op.addressSpaceWidth (σ := fullSig) (B := .exact) (r := 1) 0 ()).eval w x = some y) :
+    (Op.addressSpaceWidth (σ := fullSig) (B := .exact) (r := 1) 0 ()).eval w' x = some y :=
+  Op.eval_mono_width (by decide) h hw
 
 end CslibFrontierTests.WordRAMAddressSpaceCPU

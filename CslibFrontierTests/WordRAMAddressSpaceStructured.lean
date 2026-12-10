@@ -183,7 +183,7 @@ private theorem copyGrow_uniform :
 
 example :
     UniformSolves .standard 5 copyAllowed copySpec (fun _ s => 6 * (s .inp).frontier + 5) :=
-  copyGrow_uniform.mapOp Basis.additiveHomStandard
+  copyGrow_uniform.mapSimulates (.ofHom Basis.additiveHomStandard)
 
 example (w : ℕ) (n : ℕ) (hw : Fits w (n + 1)) :
     copyGrowCode.program.SolvesRandAt w
@@ -342,9 +342,9 @@ example : ¬ exactSubCode.ReadsWidth ∧ ¬ exactSubCode.program.ReadsWidth ∧
     (Code.op (σ := bitSig) (B := .exact) (r := 1) (.alu .width 0 Fin.elim0)).ReadsWidth ∧
     ((Code.op (σ := bitSig) (B := .exact) (r := 1) (.alu .width 0 Fin.elim0)).assemble 0).ReadsWidth
       :=
-  ⟨by decide, (Program.readsWidth_program _).not.mpr (by decide),
+  ⟨by decide, (Code.readsWidth_program _).not.mpr (by decide),
     fun h => absurd (Code.readsWidth_of_mapSimulates .exactStandard h) (by decide),
-    by decide, (Program.readsWidth_assemble _ 0).mpr (by decide)⟩
+    by decide, (Code.readsWidth_assemble _ 0).mpr (by decide)⟩
 
 private def exactRandULiftProg : Program (ι := ULift.{1} Unit) (fun _ => .readOnly) .exact 2 :=
   [ .op (.const 0 1)
@@ -388,7 +388,7 @@ example (s : AddressSpaceStore (ULift.{1} Unit)) (hb : s.Bounded) :
   have hle : expectedTime 1 exactRandULiftProg (.init s) ≤ 4 :=
     (exactRandULift_solves 1 le_rfl s hb trivial).1
   have hff : RandFaultFree 1 exactRandULiftProg (.init s) :=
-    RandFaultFree.of_expectedTime_ne_top (ne_top_of_le_ne_top (by simp) hle)
+    fun _ _ hf => absurd (expectedTime_eq_top_of_fault hf) (ne_top_of_le_ne_top (by simp) hle)
   exact hff.expectedTime_eq_tsum_next
 
 end CslibFrontierTests.WordRAMAddressSpaceStructured
