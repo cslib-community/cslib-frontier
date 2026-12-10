@@ -9,23 +9,22 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
-public import CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
-public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
+public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Shared realification and `GapP^A` path-sum engine for quantum oracle circuits
+# Shared `GapP^A` path-sum engine for quantum oracle circuits
 
-This module factors the relativized realification composition and `FP^A` / `GapP^A` Feynman
-path-sum simulation shared by classical-oracle `BQP^A`
-(`CslibFrontier/Computability/Complexity/Classes/Oracle/BQP/PathSum.lean` and `Counting.lean`, with
+This module factors the relativized `FP^A` / `GapP^A` Feynman path-sum simulation shared by
+classical-oracle `BQP^A`
+(`CslibFrontier/Computability/Complexity/Classes/Oracle/BQP/Counting.lean`, with
 `Inst = Option GateCode`, `asGate = id`) and unitary-oracle `QMA^U`
 (`CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/RealifiedTrace.lean`, with
 `Inst = GateCode ⊕ UnitaryOracleQueryCode`, `asGate = Sum.getLeft?`), building on the pure
@@ -33,8 +32,6 @@ classified-instruction path-sum core in `CslibFrontier/Computability/Circuit/Qua
 
 ## Main results
 
-* `Cslib.Quantum.realSimulates_filterMap_flatMap`: real simulation lifts across instruction-wise
-  expansion (`List.flatMap`).
 * `Cslib.Quantum.computableInPolyTime_instHadamardCount`: `instHadamardCount` runs in polynomial
   time in unary.
 * `Cslib.Complexity.instOnesPairGap_mem_GapPWithOracle`: `instOnesPairGap` on qubit `0` belongs to
@@ -47,23 +44,6 @@ public section
 namespace Cslib.Quantum
 
 open Turing.MultiTapeTM
-
-/-- Real simulation lifts across instruction-wise expansion (`List.flatMap`) and decoding
-(`List.filterMap`). -/
-theorem realSimulates_filterMap_flatMap {α β : Type} {m : ℕ}
-    {P : α → Prop} {f : α → Option (PlacedGate m)}
-    {g : α → List β} {f' : β → Option (PlacedGate (m + 1))}
-    (hstep : ∀ a, P a → Circuit.RealSimulates ((g a).filterMap f') ([a].filterMap f))
-    {xs : List α} (hxs : ∀ a ∈ xs, P a) :
-    Circuit.RealSimulates ((xs.flatMap g).filterMap f') (xs.filterMap f) := by
-  induction xs with
-  | nil => exact Circuit.RealSimulates.nil
-  | cons a rest ih =>
-    rw [List.flatMap_cons, List.filterMap_append,
-      show (a :: rest).filterMap f = [a].filterMap f ++ rest.filterMap f from
-        List.filterMap_append (l := [a]) (l' := rest)]
-    exact (hstep a (hxs a List.mem_cons_self)).append
-      (ih fun b hb => hxs b (List.mem_cons_of_mem _ hb))
 
 /-- Computing `instHadamardCount` in unary runs in polynomial time. -/
 theorem computableInPolyTime_instHadamardCount {γ Inst : Type}
@@ -81,7 +61,7 @@ end Cslib.Quantum
 
 namespace Cslib.Complexity
 
-open Finset Probability Quantum _root_.Turing.MultiTapeTM
+open Probability Quantum _root_.Turing.MultiTapeTM
 
 /-! ### Shared `FP^A` path-loop simulator and `GapP^A` pair-gap membership -/
 
@@ -199,7 +179,7 @@ private theorem length_encInstPathLoopState_step_le
       have hlen := hqProg_len c inst s res hg hres
       enc_len [encInstPathLoopState_apply]
 
-private theorem computableInPolyTimeWithOracle_instPathRun (defaultInst : Inst)
+private theorem computableInPolyTimeWithOracle_instPathRun
     (hasGate : ComputableInPolyTime asGate encInst (encOption encGateCode))
     (hqProg_ppt : IsOraclePPTOn (encProd encIn (encProd encInst encBits))
       (encProd encBits encBool)
@@ -215,72 +195,81 @@ private theorem computableInPolyTimeWithOracle_instPathRun (defaultInst : Inst)
     (hπ : ComputableInPolyTime π encIn encBits) :
     ComputableInPolyTimeWithOracle A (fun c => instPathRun asGate (qAction c) (gs c) (x c) (π c))
       encIn (encProd encBits encBool) := by
-  have hstep_eq (c : γ) (st : InstPathLoopState Inst) :
-      OracleComp.interpret ProbOracleComp.query (instPathLoopPopStep asGate qProg c st) =
-      if st.gates.isEmpty then pure st
-      else if (asGate (st.gates.headD defaultInst)).isSome then
-        let res := pathStep (st.state, st.path, st.sign)
-          ((asGate (st.gates.headD defaultInst)).getD (false, 0, []))
-        pure ⟨st.gates.tail, res.1, res.2.1, res.2.2⟩
-      else
-        (fun (s', b) => ⟨st.gates.tail, s', st.path, st.sign ^^ b⟩) <$>
-          OracleComp.interpret ProbOracleComp.query
-            (qProg (c, st.gates.headD defaultInst, st.state)) := by
-    rcases st with ⟨_ | ⟨inst, rest⟩, s, π', σ⟩
-    · rfl
-    · simp only [instPathLoopPopStep, List.isEmpty_cons, List.headD_cons, List.tail_cons,
-        Bool.false_eq_true, ↓reduceIte]
-      split <;> simp_all [OracleComp.interpret_map]
-  have hstep_ppt : IsOraclePPTOn (encProd encIn (encInstPathLoopState Inst encInst))
-      (encInstPathLoopState Inst encInst)
-      (fun p => OracleComp.interpret ProbOracleComp.query
-        (instPathLoopPopStep asGate qProg p.1 p.2)) := by
-    have _ := computableInPolyTime_pathStep
-    have hqCall := hqProg_ppt.preprocess (by realize_ppt : ComputableInPolyTime
-      (fun p : γ × InstPathLoopState Inst => (p.1, p.2.gates.headD defaultInst, p.2.state))
-      (encProd encIn (encInstPathLoopState Inst encInst))
-      (encProd encIn (encProd encInst encBits)))
-    have hupd : ComputableInPolyTime
-        (fun p : (γ × InstPathLoopState Inst) × (List Bool × Bool) =>
-          (⟨p.1.2.gates.tail, p.2.1, p.1.2.path, p.1.2.sign ^^ p.2.2⟩ : InstPathLoopState Inst))
-        (encProd (encProd encIn (encInstPathLoopState Inst encInst)) (encProd encBits encBool))
-        (encInstPathLoopState Inst encInst) := by realize_ppt
-    simp only [hstep_eq]
-    refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
-    refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
-    exact hqCall.map_with hupd
-  have hraw : ComputableInPolyTimeWithOracle A
-      (fun c =>
-        let res := (gs c).foldl (instPathStep asGate (qAction c)) (x c, π c, false)
-        (⟨[], res.1, res.2.1, res.2.2⟩ : InstPathLoopState Inst))
-      encIn (encInstPathLoopState Inst encInst) :=
-    ⟨fun c => OracleComp.iterate (gs c).length (instPathLoopPopStep asGate qProg c)
-        ⟨gs c, x c, π c, false⟩,
-     by
-       simpa only [OracleComp.interpret_iterate] using
-         IsOraclePPTOn.iterateWith_of_bounded_growth
-           (by realize_ppt : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary)
-           (by realize_ppt : ComputableInPolyTime
-             (fun c => (⟨gs c, x c, π c, false⟩ : InstPathLoopState Inst))
-             encIn (encInstPathLoopState Inst encInst))
-           hstep_ppt (.const 0)
-           fun c st next hnext =>
-             length_encInstPathLoopState_step_le asGate qProg hqProg_len c st next hnext,
-     fun c => iterate_interpret_instPathLoopPopStep A asGate qAction qProg hqProg_interp
-       c (gs c) (x c) (π c) false⟩
-  convert hraw.map (g := fun st : InstPathLoopState Inst => (st.state, st.sign))
-    (output := encProd encBits encBool) (by realize_ppt) using 1
-  funext c
-  unfold instPathRun
-  rcases (gs c).foldl (instPathStep asGate (qAction c)) (x c, π c, false) with ⟨s, _, σ⟩
-  rfl
+  by_cases hInst : Nonempty Inst
+  · obtain ⟨defaultInst⟩ := hInst
+    have hstep_eq (c : γ) (st : InstPathLoopState Inst) :
+        OracleComp.interpret ProbOracleComp.query (instPathLoopPopStep asGate qProg c st) =
+        if st.gates.isEmpty then pure st
+        else if (asGate (st.gates.headD defaultInst)).isSome then
+          let res := pathStep (st.state, st.path, st.sign)
+            ((asGate (st.gates.headD defaultInst)).getD (false, 0, []))
+          pure ⟨st.gates.tail, res.1, res.2.1, res.2.2⟩
+        else
+          (fun (s', b) => ⟨st.gates.tail, s', st.path, st.sign ^^ b⟩) <$>
+            OracleComp.interpret ProbOracleComp.query
+              (qProg (c, st.gates.headD defaultInst, st.state)) := by
+      rcases st with ⟨_ | ⟨inst, rest⟩, s, π', σ⟩
+      · rfl
+      · simp only [instPathLoopPopStep, List.isEmpty_cons, List.headD_cons, List.tail_cons,
+          Bool.false_eq_true, ↓reduceIte]
+        split <;> simp_all [OracleComp.interpret_map]
+    have hstep_ppt : IsOraclePPTOn (encProd encIn (encInstPathLoopState Inst encInst))
+        (encInstPathLoopState Inst encInst)
+        (fun p => OracleComp.interpret ProbOracleComp.query
+          (instPathLoopPopStep asGate qProg p.1 p.2)) := by
+      have _ := computableInPolyTime_pathStep
+      have hqCall := hqProg_ppt.preprocess (by realize_ppt : ComputableInPolyTime
+        (fun p : γ × InstPathLoopState Inst => (p.1, p.2.gates.headD defaultInst, p.2.state))
+        (encProd encIn (encInstPathLoopState Inst encInst))
+        (encProd encIn (encProd encInst encBits)))
+      have hupd : ComputableInPolyTime
+          (fun p : (γ × InstPathLoopState Inst) × (List Bool × Bool) =>
+            (⟨p.1.2.gates.tail, p.2.1, p.1.2.path, p.1.2.sign ^^ p.2.2⟩ : InstPathLoopState Inst))
+          (encProd (encProd encIn (encInstPathLoopState Inst encInst)) (encProd encBits encBool))
+          (encInstPathLoopState Inst encInst) := by realize_ppt
+      simp only [hstep_eq]
+      refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+      refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+      exact hqCall.map_with hupd
+    have hraw : ComputableInPolyTimeWithOracle A
+        (fun c =>
+          let res := (gs c).foldl (instPathStep asGate (qAction c)) (x c, π c, false)
+          (⟨[], res.1, res.2.1, res.2.2⟩ : InstPathLoopState Inst))
+        encIn (encInstPathLoopState Inst encInst) :=
+      ⟨fun c => OracleComp.iterate (gs c).length (instPathLoopPopStep asGate qProg c)
+          ⟨gs c, x c, π c, false⟩,
+       by
+         simpa only [OracleComp.interpret_iterate] using
+           IsOraclePPTOn.iterateWith_of_bounded_growth
+             (by realize_ppt : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary)
+             (by realize_ppt : ComputableInPolyTime
+               (fun c => (⟨gs c, x c, π c, false⟩ : InstPathLoopState Inst))
+               encIn (encInstPathLoopState Inst encInst))
+             hstep_ppt (.const 0)
+             fun c st next hnext =>
+               length_encInstPathLoopState_step_le asGate qProg hqProg_len c st next hnext,
+       fun c => iterate_interpret_instPathLoopPopStep A asGate qAction qProg hqProg_interp
+         c (gs c) (x c) (π c) false⟩
+    convert hraw.map (g := fun st : InstPathLoopState Inst => (st.state, st.sign))
+      (output := encProd encBits encBool) (by realize_ppt) using 1
+    funext c
+    unfold instPathRun
+    rcases (gs c).foldl (instPathStep asGate (qAction c)) (x c, π c, false) with ⟨s, _, σ⟩
+    rfl
+  · have hnil (c : γ) : gs c = [] := by
+      cases h : gs c with
+      | nil => rfl
+      | cons inst _ => exact absurd ⟨inst⟩ hInst
+    convert (hx.prod (.const false)).computableInPolyTimeWithOracle A using 1
+    funext c
+    simp [instPathRun, hnil c]
 
 /-- **Accepting pair-path overlap gaps of `FP^A`-simulable classified quantum-oracle circuits lie
 in `GapPWithOracle A`**: given polynomial-time instruction lists `gs`, initial registers `X` and
 `X'`, a polynomial-time gate classifier `asGate`, and a length-nonincreasing `IsOraclePPTOn`
 program `qProg` realizing `qAction` on queries (`asGate inst = none`),
 `instOnesPairGap asGate (qAction c) [0] (gs c) (X c) (X' c)` belongs to `GapPWithOracle A`. -/
-theorem instOnesPairGap_mem_GapPWithOracle (defaultInst : Inst)
+theorem instOnesPairGap_mem_GapPWithOracle
     (hasGate : ComputableInPolyTime asGate encInst (encOption encGateCode))
     (hqProg_ppt : IsOraclePPTOn (encProd encIn (encProd encInst encBits))
       (encProd encBits encBool)
@@ -309,7 +298,7 @@ theorem instOnesPairGap_mem_GapPWithOracle (defaultInst : Inst)
       (hπ : ComputableInPolyTime π encPair2 encBits) :=
     computableInPolyTimeWithOracle_instPathRun A asGate
       (fun p : (γ × List Bool) × List Bool => qAction p.1.1)
-      (fun p => qProg (p.1.1.1, p.2)) defaultInst hasGate
+      (fun p => qProg (p.1.1.1, p.2)) hasGate
       hqProg2_ppt (fun p => hqProg_len p.1.1) (fun p => hqProg_interp p.1.1)
       (hgs.comp hc2) hx hπ
   have hrun₁ := hrun (hX.comp hc2) (π := fun p => p.1.2) (by realize_ppt)

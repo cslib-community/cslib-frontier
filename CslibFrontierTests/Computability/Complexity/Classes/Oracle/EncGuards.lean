@@ -42,7 +42,7 @@ end CslibFrontierTests.BQPCountingEnc
 
 namespace CslibFrontierTests.OracleQuantumPathLoopState
 
-open Cslib.Complexity Cslib.Quantum Turing.MultiTapeTM
+open Cslib.Complexity Turing.MultiTapeTM
 
 -- `encInstPathLoopState` agrees bit-for-bit with the right-nested tuple encoding.
 example (Inst : Type) (encInst : Inst ↪ List Bool) (st : InstPathLoopState Inst) :

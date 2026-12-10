@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryO
 public import Mathlib.Analysis.InnerProductSpace.Positive
 public import Mathlib.LinearAlgebra.Trace
 import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
-import CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QuantumPathSum
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
@@ -196,8 +195,8 @@ private theorem realSimulates_toRealUCodes {m : ℕ} (U : UnitaryOracle)
       (UnitaryOracleCircuit.toCircuit m U codes) := by
   rw [UnitaryOracleCircuit.toCircuit, List.filterMap_map, toRealUCodes,
     UnitaryOracleCircuit.toCircuit]
-  refine realSimulates_filterMap_flatMap (P := UnitaryOracleGateCode.WellFormed m)
-    (fun inst hwf => ?_) hcodes
+  refine Circuit.realSimulates_filterMap_flatMap fun inst hinst => ?_
+  have hwf := hcodes inst hinst
   cases inst with
   | gate c =>
     have hleft :
@@ -597,7 +596,6 @@ theorem re_inner_realAcceptOp_le (V : UniformUnitaryOracleVerifierFamily)
 private theorem inner_ket_realAcceptOp_ket (V : UniformUnitaryOracleVerifierFamily)
     (U : UnitaryOracle)
     (qAction : UnitaryOracleQueryCode → List Bool → List Bool × Bool)
-    (hqLen : ∀ q s, (qAction q s).1.length = s.length)
     (hqEval : ∀ {k : ℕ} (q : UnitaryOracleQueryCode) (hq : q.WellFormed k) (z : Fin k → Bool),
       ∃ z' : Fin k → Bool, List.ofFn z' = (qAction q (List.ofFn z)).1 ∧
         (q.toPlacedGate U hq).eval (ket z) =
@@ -642,10 +640,6 @@ private theorem inner_ket_realAcceptOp_ket (V : UniformUnitaryOracleVerifierFami
           exact ⟨q.toPlacedGate U hq,
             by simp [realUInstToGate, UnitaryOracleGateCode.toPlacedGate?, hq],
             fun z => hqEval q hq z⟩)
-      (fun inst hnone s => by
-        rcases inst with g | q
-        · simp at hnone
-        · exact hqLen q s)
       [0] _ (wellFormed_toRealUCodes (V.wellFormed x.length).instructions),
     ofFn_glue_realWitnessEmb, ofFn_glue_realWitnessEmb, instHadamardCount_toRealUCodes]
 
@@ -670,7 +664,7 @@ noncomputable def realTraceGap
 any real monomial unitary oracle `U`. -/
 theorem re_trace_realAcceptOp_pow (V : UniformUnitaryOracleVerifierFamily) (U : UnitaryOracle)
     (qAction : UnitaryOracleQueryCode → List Bool → List Bool × Bool)
-    (hqLen : ∀ q s, (qAction q s).1.length = s.length)
+    (_hqLen : ∀ q s, (qAction q s).1.length = s.length)
     (hqEval : ∀ {k : ℕ} (q : UnitaryOracleQueryCode) (hq : q.WellFormed k) (z : Fin k → Bool),
       ∃ z' : Fin k → Bool, List.ofFn z' = (qAction q (List.ofFn z)).1 ∧
         (q.toPlacedGate U hq).eval (ket z) =
@@ -692,7 +686,7 @@ theorem re_trace_realAcceptOp_pow (V : UniformUnitaryOracleVerifierFamily) (U : 
         ← prod_div_distrib]
       refine prod_congr rfl fun i _ => ?_
       rw [EuclideanSpace.basisFun_apply, EuclideanSpace.basisFun_apply]
-      exact inner_ket_realAcceptOp_ket V U qAction hqLen hqEval x _ _
+      exact inner_ket_realAcceptOp_ket V U qAction hqEval x _ _
     · simp
   rw [htr]
   simpa using Complex.ofReal_re ((realTraceGap qAction V x d : ℝ) /
@@ -859,7 +853,7 @@ theorem realTraceGap_mem_GapPWithOracle {α : Type} {enc : α ↪ List Bool}
     instOnesPairGap_mem_GapPWithOracle (encInst := encRealUInst) A Sum.getLeft?
       (fun _ => Sum.elim (fun _ s => (s, false)) qAction)
       (fun p => qProg (p.2.1.getRight?.getD defaultQ, p.2.2))
-      (Sum.inl (false, 0, [])) (by polytime)
+      (by polytime)
       (hqProg_ppt.preprocess (by polytime))
       (fun _ inst s res hnone hres => by
         rcases inst with g | q

@@ -241,24 +241,13 @@ private def instTerm {Inst : Type} (asGate : Inst → Option GateCode)
   if (gs.foldl (instPathStep asGate qAction) (x, π, σ)).1 = y then
     (if (gs.foldl (instPathStep asGate qAction) (x, π, σ)).2.2 then -1 else 1) else 0
 
-private theorem length_foldl_instPathStep {Inst : Type} (asGate : Inst → Option GateCode)
-    (qAction : Inst → List Bool → List Bool × Bool)
-    (hqLen : ∀ inst, asGate inst = none → ∀ s, (qAction inst s).1.length = s.length)
-    (gs : List Inst) (s π : List Bool) (σ : Bool) :
-    (gs.foldl (instPathStep asGate qAction) (s, π, σ)).1.length = s.length := by
-  induction gs generalizing s π σ with
-  | nil => rfl
-  | cons inst gs ih =>
-    simp only [List.foldl_cons, instPathStep]
-    cases hg : asGate inst with
-    | some g =>
-      obtain ⟨_ | _, _, _⟩ := g <;> simp only [pathStep, ih, List.length_set]
-    | none => simp only [ih, hqLen inst hg]
-
 /-- The simulation keeps the register length. -/
 theorem length_foldl_pathStep (gs : List GateCode) (s π : List Bool) (σ : Bool) :
-    (gs.foldl pathStep (s, π, σ)).1.length = s.length :=
-  length_foldl_instPathStep some (fun _ s => (s, false)) (fun _ h => by simp at h) gs s π σ
+    (gs.foldl pathStep (s, π, σ)).1.length = s.length := by
+  induction gs generalizing s π σ with
+  | nil => rfl
+  | cons g gs ih =>
+    obtain ⟨_ | _, _, _⟩ := g <;> simp only [List.foldl_cons, pathStep, ih, List.length_set]
 
 /-- The simulation leaves untouched any qubit that no gate targets. -/
 theorem getD_foldl_pathStep_of_forall_ne (gs : List GateCode) {j : ℕ}
@@ -357,12 +346,31 @@ private theorem sgn_mul_run_inst_apply (gs : List Inst) (hgs : ∀ inst ∈ gs, 
         rw [pow_succ]
         linear_combination (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * hih
 
+include hqEval in
+private theorem length_foldl_instPathStep_of_length (gs : List Inst)
+    (hgs : ∀ inst ∈ gs, instWf inst) (s π : List Bool) (σ : Bool) (hs : s.length = m) :
+    (gs.foldl (instPathStep asGate qAction) (s, π, σ)).1.length = m := by
+  induction gs generalizing s π σ with
+  | nil => exact hs
+  | cons inst gs ih =>
+    have hgs' : ∀ i ∈ gs, instWf i := fun i hi => hgs i (List.mem_cons_of_mem _ hi)
+    have hwf := hgs inst List.mem_cons_self
+    simp only [List.foldl_cons, instPathStep]
+    cases hg : asGate inst with
+    | some g =>
+      obtain ⟨_ | _, _, _⟩ := g <;> simp only [pathStep] <;> exact ih hgs' _ _ _ (by simp [hs])
+    | none =>
+      obtain ⟨_, _, hq⟩ := hqEval inst hg hwf
+      have hz : List.ofFn (fun i : Fin m => s[i.val]'(hs ▸ i.isLt)) = s :=
+        List.ext_getElem (by simp [hs]) fun i _ _ => by simp
+      obtain ⟨z', hz', -⟩ := hq _
+      exact ih hgs' _ _ _ (by rw [← hz, ← hz', List.length_ofFn])
+
 include hGate hqEval in
 /-- **Projected overlaps of classified circuits equal `instOnesPairGap / 2^h`**: for any well-formed
 list of real elementary gates and monomial oracle queries (`|z⟩ ↦ (±1) |z'⟩`), the overlap of the
 final states from `x` and `x'` on `onesAt m S` equals `instOnesPairGap / 2^h`. -/
 theorem sum_onesAt_star_run_inst_mul_run
-    (hqLen : ∀ inst, asGate inst = none → ∀ s, (qAction inst s).1.length = s.length)
     (S : List ℕ) (gs : List Inst) (hgs : ∀ inst ∈ gs, instWf inst) (x x' : Fin m → Bool) :
     ∑ y ∈ onesAt m S,
         star ((Circuit.run (gs.filterMap toPlaced) x).ofLp y) *
@@ -394,13 +402,12 @@ theorem sum_onesAt_star_run_inst_mul_run
         if s = s' ∧ (S.all fun j => s.getD j false) = true then
           (if σ ^^ σ' then (-1 : ℤ) else 1) else 0 := by
     have hs : (instPathRun asGate qAction gs (List.ofFn x) (List.ofFn π)).1.length = m := by
+      have hlen := length_foldl_instPathStep_of_length qAction hqEval gs hgs (List.ofFn x)
+        (List.ofFn π) false List.length_ofFn
       unfold instPathRun
       rcases h : gs.foldl (instPathStep asGate qAction) (List.ofFn x, List.ofFn π, false) with
-        ⟨s, _, σ⟩
-      have hlen := length_foldl_instPathStep asGate qAction hqLen gs (List.ofFn x) (List.ofFn π)
-        false
-      rw [h] at hlen
-      simpa using hlen
+        ⟨_, _, _⟩
+      rwa [h] at hlen
     rcases hr₁ : instPathRun asGate qAction gs (List.ofFn x) (List.ofFn π) with ⟨s, σ⟩
     rcases hr₂ : instPathRun asGate qAction gs (List.ofFn x') (List.ofFn π') with ⟨s', σ'⟩
     rw [hr₁] at hs
@@ -437,13 +444,12 @@ include hGate hqEval in
 /-- **Measurement probabilities of classified circuits equal `instOnesPairGap / 2^h`**: the
 diagonal (`x' = x`) specialization of `sum_onesAt_star_run_inst_mul_run`. -/
 theorem measureProb_onesAt_inst_eq_pairGap
-    (hqLen : ∀ inst, asGate inst = none → ∀ s, (qAction inst s).1.length = s.length)
     (S : List ℕ) (gs : List Inst) (hgs : ∀ inst ∈ gs, instWf inst) (x : Fin m → Bool) :
     measureProb (Circuit.run (gs.filterMap toPlaced) x) (onesAt m S) =
       (instOnesPairGap asGate qAction S gs (List.ofFn x) (List.ofFn x) : ℝ) /
         2 ^ instHadamardCount asGate gs := by
   have hre := congrArg Complex.re
-    (sum_onesAt_star_run_inst_mul_run qAction hGate hqEval hqLen S gs hgs x x)
+    (sum_onesAt_star_run_inst_mul_run qAction hGate hqEval S gs hgs x x)
   rw [Complex.re_sum] at hre
   have hlhs :
       ∑ y ∈ onesAt m S,
@@ -501,7 +507,7 @@ theorem onesProb_eq_onesGap (gs : List GateCode) (hgs : ∀ g ∈ gs, g.WellForm
     (toPlaced := GateCode.toPlacedGate? m) (instWf := GateCode.WellFormed m)
     (fun _ s => (s, false))
     (fun _ _ hg hwf => ⟨Option.some.inj hg ▸ hwf, Option.some.inj hg ▸ rfl⟩)
-    (fun _ hnone => by simp at hnone) (fun _ hnone => by simp at hnone)
+    (fun _ hnone => by simp at hnone)
     S gs hgs (inputState m x)
   rw [onesProb, Circuit.ofCodes, h]
   have hcnt := instHadamardCount_some gs
@@ -533,7 +539,7 @@ theorem sum_onesAt_star_run_mul_run (gs : List GateCode) (hgs : ∀ g ∈ gs, g.
     (toPlaced := GateCode.toPlacedGate? m) (instWf := GateCode.WellFormed m)
     (fun _ s => (s, false))
     (fun _ _ hg hwf => ⟨Option.some.inj hg ▸ hwf, Option.some.inj hg ▸ rfl⟩)
-    (fun _ hnone => by simp at hnone) (fun _ hnone => by simp at hnone)
+    (fun _ hnone => by simp at hnone)
     S gs hgs x x'
   rw [Circuit.ofCodes, h]
   have hcnt := instHadamardCount_some gs

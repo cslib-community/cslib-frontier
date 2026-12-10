@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QuantumPathSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -23,7 +21,8 @@ import CslibFrontier.Foundations.Data.List.Lookup
    Replacing each phase gate by Aharonov's four-gate real block on an extra encoding qubit `m`
    (`Cslib.Quantum.PhaseGateCode.realCodes`, [Aharonov][Aharonov2003], Definition 1 and Theorem 2)
    while keeping every `.query` instruction unchanged simulates the oracle circuit through
-   `Cslib.Quantum.realEncode`, instantiating `Cslib.Quantum.realSimulates_filterMap_flatMap`.
+   `Cslib.Quantum.realEncode`, instantiating
+   `Cslib.Quantum.Circuit.realSimulates_filterMap_flatMap`.
 2. **Oracle path sum (`Cslib.Quantum.oracleAcceptGap`).** Along a branching path `π` of one bit per
    Hadamard gate, Hadamard and classical gates step via `Cslib.Quantum.pathStep` while each `.query`
    flips response qubit `a` by the membership answer of `A` on the `10*`-decoded query prefix.
@@ -143,8 +142,8 @@ theorem OracleCircuit.realSimulates_toRealOracleCodes {a b m : ℕ}
       (OracleCircuit.toCircuit m H codes) := by
   rw [OracleCircuit.toCircuit, List.filterMap_map, OracleCircuit.toRealOracleCodes,
     OracleCircuit.toCircuit]
-  refine realSimulates_filterMap_flatMap (P := OracleGateCode.WellFormed a b m)
-    (fun inst hwf => ?_) hcodes
+  refine Circuit.realSimulates_filterMap_flatMap fun inst hinst => ?_
+  have hwf := hcodes inst hinst
   cases inst with
   | gate c =>
     have hleft :
@@ -369,9 +368,6 @@ theorem acceptProb_toRealOracleCodes_eq_gap {a b m : ℕ} (A : Set (List Bool))
         · simp only [hb, ↓reduceDIte, qAction, oraclePathStep, false_and, ↓reduceIte]
       · simp only [qAction, Bool.false_eq_true, ↓reduceIte, one_smul]
         exact xorQuery_languageOracleTable_ket A hle z)
-    (fun _ _ s => by
-      dsimp only [qAction, oraclePathStep]
-      split_ifs <;> simp [List.length_set])
     [0] gs hgs x
 
 end Cslib.Quantum

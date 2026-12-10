@@ -185,13 +185,13 @@ private theorem oracleAcceptGap_margin_mem_GapPWithOracle {α : Type} (A : Set (
     OracleCircuit.computableInPolyTime_toRealOracleCodes hW (by realize_ppt)
   have hX₀ : ComputableInPolyTime X₀ enc encBits := by realize_ppt [X₀]
   have hh : ComputableInPolyTime h enc encUnary := by
-    simp only [h, oracleHadamardCount_eq_countP]
-    realize_ppt
+    simpa only [h, oracleHadamardCount_eq_countP, instHadamardCount, id_eq] using
+      computableInPolyTime_instHadamardCount (asGate := id) .id' hgs
   have hgap : (fun a : α => oracleAcceptGap A (qW a) (rW a) (gs a) (X₀ a)) ∈
       GapPWithOracle A enc := by
     convert instOnesPairGap_mem_GapPWithOracle (encInst := encOption encGateCode) A id
       (fun a _ s => ((oraclePathStep A (qW a) (rW a) (s, [], false) none).1, false))
-      (fun p => bqpQueryProg (qW p.1) (rW p.1) p.2.2) none ComputableInPolyTime.id'
+      (fun p => bqpQueryProg (qW p.1) (rW p.1) p.2.2) ComputableInPolyTime.id'
       (isOraclePPTOn_bqpQueryProg hqW hrW)
       (fun a _ s res _ hres => length_bqpQueryProg_le (qW a) (rW a) s res hres)
       (fun a _ s _ => interpret_bqpQueryProg A (qW a) (rW a) s)
