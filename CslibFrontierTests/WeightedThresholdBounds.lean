@@ -19,17 +19,19 @@ import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.PendingBias
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Potential
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ScalarActivity
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBound
+import CslibFrontier.Computability.Circuit.Frontier.TwoSidedWitness
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FinCases
 
 /-!
-# Weighted-threshold activity, capacity, cut, pending-bias, and strict-margin tests
+# Weighted-threshold activity, capacity, cut, pending-bias, support, and strict-margin tests
 
 Consolidated boundary and non-vacuity witnesses for Hamming-ball activity bounds, scalar-block
 capacity decompositions, mixed-activation / cut / direction-menu / pending-bias bounds, Cover
-coding, and strict-margin unique sinks.
+coding, strict-margin unique sinks, and `n = 2,000,000` quantitative regressions separating the
+direct-support, random-cut, and incidence bounds.
 -/
 
 set_option linter.privateModule false
@@ -302,5 +304,68 @@ example (fixed : Finset (Fin 2)) (val : Fin 2 → Bool) (x : Fin 1 → Bool) (z 
     sampleStrictMarginProgram.sweep_eq_faceEval fixed val x z,
     sampleStrictMarginProgram.priority_le_pow (by norm_num) (fun j k hkj => by
       fin_cases j <;> fin_cases k <;> simp [sampleStrictMarginProgram]) i⟩
+
+/-! ### Quantitative direct-support, random-cut, and incidence regressions -/
+
+section SupportBoundAsymptotics
+
+-- The hypotheses used in the large finite lower-bound clients below are jointly satisfiable.
+example : ∃ f : Cslib.BooleanFunction 2000000,
+    ∀ b : Bool, Frontier.RectangleFree {x | f x = b} 32000016 := by
+  simpa using Frontier.exists_twoSided_rectangleFree 2000000
+
+-- The old bound is compatible with 1,050,000 input-reading gates.
+example : 2000000 ≤ 2 * (1050000 + 25) := by norm_num
+
+-- The random-cut theorem rules out that budget and forces at least 1,052,028 gates.
+example {g : ℕ} (p : Program signature 2000000 g)
+    (readout : (Fin g → Bool) → Bool) {f : Cslib.BooleanFunction 2000000}
+    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} 32000016)
+    (hsupport : ∀ gate, (inputSupport p gate).card ≤ 3) :
+    1052028 ≤ (inputGates p).card := by
+  have h := le_inputGates_of_inputSupport_card_le p readout hreadout hf hsupport 39
+    (k := 25) (by norm_num)
+  norm_num at h
+  have hsqrt : Real.sqrt 4000000 = 2000 := by
+    apply (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr
+    norm_num
+  rw [hsqrt] at h
+  by_contra! hsmall
+  have hq : (inputGates p).card ≤ 1052027 := by omega
+  have hqR : ((inputGates p).card : ℝ) ≤ 1052027 := by exact_mod_cast hq
+  linarith
+
+-- The generic random-cut coefficient is a strict improvement over one half.
+example : (1 : ℝ) / (2 * (1 - (1 / 2 : ℝ) ^ 3)) = 4 / 7 ∧ (1 / 2 : ℝ) < 4 / 7 := by
+  norm_num
+
+-- The incidence theorem at the same witnessed parameters forces at least 1,321,177 gates.
+example {g : ℕ} (p : Program signature 2000000 g)
+    (readout : (Fin g → Bool) → Bool) {f : Cslib.BooleanFunction 2000000}
+    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} 32000016)
+    (hsupport : ∀ gate, (inputSupport p gate).card ≤ 3) :
+    1321177 ≤ (inputGates p).card := by
+  have h := two_mul_lt_inputGates_of_inputSupport_card_le_three
+    p readout hreadout hf hsupport 255 (k := 25) (by norm_num)
+  by_contra! hsmall
+  have hq : (inputGates p).card ≤ 1321176 := by omega
+  have hlog : Nat.log 2 (2000000 + (inputGates p).card) ≤ 21 := by
+    have h := Nat.log_mono_right (b := 2) (show 2000000 + (inputGates p).card ≤ 3321176
+      by omega)
+    exact h.trans (by decide)
+  have hqR : ((inputGates p).card : ℝ) ≤ 1321176 := by exact_mod_cast hq
+  have hlogR : (Nat.log 2 (2000000 + (inputGates p).card) : ℝ) ≤ 21 :=
+    by exact_mod_cast hlog
+  norm_num at h
+  linarith
+
+-- The incidence coefficient exceeds both the previous library endpoint and the transversal
+-- comparison obtained by combining the classical rank-three transversal bound with rank two.
+example : (4 / 7 : ℝ) < 2 / 3 ∧ (3 / 5 : ℝ) < 2 / 3 := by
+  norm_num
+
+end SupportBoundAsymptotics
 
 end CslibFrontierTests.WeightedThresholdBounds

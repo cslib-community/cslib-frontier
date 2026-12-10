@@ -21,8 +21,8 @@ import CslibFrontier.Tactic.PolyTime
 # PCP complexity, robustness, proof locations, and proof-word tests
 
 Concrete verifiers and boundary checks for sparse proof tables, soundness amplification,
-imperfect completeness, zero-randomness deciders, repetition probabilities, adaptive query
-locations, and static sumcheck proof words.
+imperfect completeness, zero-randomness deciders, repetition probabilities, Goldreich
+Exercise 9.15 adaptive `DecisionTree` proof-location witnesses, and static sumcheck proof words.
 -/
 
 set_option linter.privateModule false
@@ -303,15 +303,28 @@ example : (((uniformList (4 * 2)).map
 
 /-! ### Adaptive proof locations (Goldreich Exercise 9.15) -/
 
-private def adaptiveTree (ρ : BitString 1) : DecisionTree ℕ Bool :=
+section ProofLocations
+
+/-- On coin `ρ`, query location `ρ`; then query location `2 + 2 ρ + b` after the answer `b`. -/
+private def adaptive (ρ : BitString 1) : DecisionTree ℕ Bool :=
   let c := (ρ 0).toNat
   node c (node (2 + 2 * c) (leaf false) (leaf true)) (node (3 + 2 * c) (leaf false) (leaf true))
 
--- Attains `2 ^ r * (2 ^ q - 1) = 6` distinct locations for `r = 1, q = 2`, within `2 ^ (q + r)`.
-example : (Finset.univ.biUnion fun ρ => (adaptiveTree ρ).allQueries).card = 6 := by decide
+example (ρ : BitString 1) : (adaptive ρ).depth ≤ 2 := by
+  cases h : ρ 0 <;> simp [adaptive, h]
 
-example : (Finset.univ.biUnion fun ρ => (adaptiveTree ρ).allQueries).card ≤ 2 ^ (2 + 1) :=
-  card_biUnion_allQueries_le adaptiveTree fun ρ => by cases h : ρ 0 <;> simp [adaptiveTree, h]
+-- The two trees examine six distinct locations `0, …, 5`, attaining `2 ^ r * (2 ^ q - 1) = 6`,
+-- within the bound `2 ^ (q + r) = 8`.
+example : (Finset.univ.biUnion fun ρ => (adaptive ρ).allQueries).card = 6 := by decide
+
+example : (Finset.univ.biUnion fun ρ => (adaptive ρ).allQueries).card ≤ 2 ^ (2 + 1) :=
+  card_biUnion_allQueries_le adaptive fun ρ => by cases h : ρ 0 <;> simp [adaptive, h]
+
+-- The locations queried on a proof are among those at the internal nodes.
+example (ρ : BitString 1) (π : ℕ → Bool) : (adaptive ρ).queries π ⊆ (adaptive ρ).allQueries :=
+  queries_subset_allQueries _ _
+
+end ProofLocations
 
 /-! ### Static proof words and sumcheck transcripts -/
 

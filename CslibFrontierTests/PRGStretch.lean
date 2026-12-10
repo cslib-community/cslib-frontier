@@ -1,22 +1,24 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.NonExplicitPRG
 import CslibFrontier.Crypto.Computational.Stretch.Prefix
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Tactic.PPT
 
 /-!
-# PRG stretch, streaming prefixes, and quantitative degree/workspace tests
+# PRG stretch, streaming prefixes, quantitative degree/workspace, and non-explicit PRG tests
 
 Exercises `PRGStretch.stretch`, `forwardIterate`, bit-order differences vs prefix consistency,
-captured-parameter `polytime`/`ppt` composition, zero-hop and two-hop advantage boundaries, and
-exact degree/workspace tightness guards.
+captured-parameter `polytime`/`ppt` composition, zero-hop and two-hop advantage boundaries,
+exact degree/workspace tightness guards, and Arora–Barak Exercise 16.2 non-explicit PRG
+concrete witnesses (`ℓ = 60 → 64` bits and `ℓ = 1` failure).
 -/
 
 set_option linter.privateModule false
@@ -170,5 +172,31 @@ example {generator : List Bool → List Bool}
       (encProd encBits encBits) (encProd encBits encUnary) := by fun_prop
   have hpad := (PRGStretch.polyTime_take_forwardIterate hgenerator hlen).comp hinput
   exact ComputableInPolyTime.bitsZipWithInput Bool.xor hpad (by fun_prop)
+
+/-! ### Non-explicit pseudorandom generators (Arora–Barak Exercise 16.2) -/
+
+section NonExplicitPRG
+
+open Cslib.Crypto.PRG Cslib.Complexity
+
+-- At seed length `60` the generator expands to `⌈2 ^ 6⌉ = 64` bits and fools every circuit
+-- with at most `64 ^ 3` gates.
+example : ∃ S : ℕ → ℕ, ∃ G : List Bool → List Bool, S 60 = 64 ∧
+    ∀ adversary, IsCircuitTest (S 60 ^ 3) adversary →
+      (PRG.wordFamily G S 60).advantage adversary < 1 / 10 := by
+  obtain ⟨S, G, hS, -, -, -, hG⟩ := exists_generator_advantage_lt
+  refine ⟨S, G, ?_, hG 60⟩
+  rw [hS 60 (by norm_num)]
+  norm_num
+
+-- With the hint's `ε = 1 / 10` and the draft's rounding, no generator at all is pseudorandom at
+-- seed length one.
+example (G : List Bool → List Bool) :
+    ∃ adversary, IsCircuitTest (⌈(2 : ℝ) ^ ((1 / 10 : ℝ) * ((1 : ℕ) : ℝ))⌉₊ ^ 3) adversary ∧
+      1 / 10 ≤ (PRG.wordFamily G (fun ℓ => ⌈(2 : ℝ) ^ ((1 / 10 : ℝ) * ℓ)⌉₊) 1).advantage
+        adversary :=
+  exists_isCircuitTest_le_advantage_one (by norm_num) G
+
+end NonExplicitPRG
 
 end CslibFrontierTests.PRGStretch

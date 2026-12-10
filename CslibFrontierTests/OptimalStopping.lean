@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary
 import CslibFrontier.Probability.OptimalStopping.Mixtures
 import CslibFrontier.Probability.OptimalStopping.MultiProphet
 import CslibFrontier.Probability.OptimalStopping.Prophet
@@ -15,11 +16,13 @@ import CslibFrontier.Probability.OptimalStopping.Secretary
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
-# Tests for optimal stopping: secretary, prophet, i.i.d. prophet, mixtures, and multi-prophet
+# Tests for optimal stopping: secretary, full-information, prophet, mixtures, and multi-prophet
 
 Covers exact small-`n` secretary cutoff probabilities, prophet median and Kleinberg–Weinberg
 thresholds on `tightLaws`, tie-breaking coin necessity on `fiveOrOne`, behavioral/mixed stopping
-equivalences on a 2-step horizon, and Alaei's `k = 2` multiple-choice prophet witness.
+equivalences on a 2-step horizon, Alaei's `k = 2` multiple-choice prophet witness, and
+Gilbert–Mosteller full-information secretary thresholds, exact win probabilities, numeric brackets,
+and strict separation from no-information secretary rules for `n ≥ 2`.
 -/
 
 set_option linter.privateModule false
@@ -342,5 +345,57 @@ example {n k : ℕ} (policy : DetKPolicy n) (μ : Fin n → PMF ℝ≥0) :
   exact hle'
 
 end MixturesAndMultiProphet
+
+/-! ### Full-information secretary problem -/
+
+section FullInfoSecretary
+
+open Cslib.Probability.OptimalStopping.FullInfoSecretary
+
+-- Exact Gilbert–Mosteller thresholds for `r = 0, 1, 2` and strict monotonicity.
+example :
+    gmThreshold 0 = 0 ∧
+    gmThreshold 1 = 1 / 2 ∧
+    gmThreshold 2 = (1 + Real.sqrt 6) / 5 ∧
+    gmThreshold 1 < gmThreshold 2 :=
+  ⟨gmThreshold_zero, gmThreshold_one, gmThreshold_two, gmThreshold_strictMono (by omega)⟩
+
+-- Exact optimal full-information win probabilities for `n = 1, 2, 3`.
+example :
+    winProb (gmThresholdRule 1) 1 = 1 ∧
+    winProb (gmThresholdRule 2) 2 = 3 / 4 ∧
+    winProb (gmThresholdRule 3) 3 = (293 + 48 * Real.sqrt 6) / 600 := by
+  simp only [winProb_gmThresholdRule]
+  exact ⟨gmValue_one_zero, gmValue_two_zero, gmValue_three_zero⟩
+
+-- No measurable rule wins the `n = 2` full-information problem with probability above `3/4`.
+example {stop : List ℝ → Bool} (hmeas : MeasurableRule stop 2) : winProb stop 2 ≤ 3 / 4 := by
+  have h := winProb_le_winProb_gmThresholdRule hmeas
+  rwa [winProb_gmThresholdRule, gmValue_two_zero] at h
+
+-- Monotonicity check: the optimal `n = 3` win probability does not exceed `n = 2`.
+example : winProb (gmThresholdRule 3) 3 ≤ winProb (gmThresholdRule 2) 2 := by
+  simp only [winProb_gmThresholdRule]
+  exact gmValue_zero_succ_le (by omega)
+
+-- Asymptotic limit and numeric brackets for `gmC ≈ 0.804352` and `c_GM ≈ 0.580164`.
+example :
+    gmC ∈ Set.Ioo (8043 / 10000 : ℝ) (8044 / 10000) ∧
+    (58 / 100 : ℝ) < gilbertMostellerConst ∧
+    gilbertMostellerConst < (581 / 1000 : ℝ) ∧
+    Filter.Tendsto (fun n : ℕ => winProb (gmThresholdRule n) n)
+      Filter.atTop (nhds gilbertMostellerConst) := by
+  refine ⟨gmC_mem_Ioo, gilbertMostellerConst_gt_58_div_100,
+    gilbertMostellerConst_lt_581_div_1000, ?_⟩
+  simpa only [winProb_gmThresholdRule] using tendsto_gmValue_zero
+
+-- Universal `> 0.58` lower bound and strict separation from every no-information secretary rule
+-- for every `n ≥ 2`.
+example {n : ℕ} (hn : 2 ≤ n) (rule : Secretary.Rule) :
+    (58 / 100 : ℝ) < winProb (gmThresholdRule n) n ∧
+    Secretary.successProb rule n < winProb (gmThresholdRule n) n :=
+  ⟨winProb_gmThresholdRule_gt_58_div_100 (by omega), secretary_successProb_lt_fullInfo hn rule⟩
+
+end FullInfoSecretary
 
 end CslibFrontierTests.OptimalStopping

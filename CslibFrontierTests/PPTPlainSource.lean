@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-public import CslibFrontier.Tactic.PPT
-public import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Source-only probabilistic automation and plain-rule memo scope tests
@@ -20,32 +20,32 @@ and `polytime`, `withPlainRuleMemo` scoping and exception recovery, bounded-grow
 dispatch, and local callback scan dispatch.
 -/
 
-public section
+set_option linter.privateModule false
 
 open Cslib Cslib.Probability Turing.MultiTapeTM Lean Elab Tactic
 
 namespace CslibFrontierTests.PPTPlainSource
 
-structure Parameters where
+private structure Parameters where
   useCallback : Bool
 
-@[expose] def run (parameters : Parameters) (callback : List Bool → List Bool)
+private def run (parameters : Parameters) (callback : List Bool → List Bool)
     (word : List Bool) : ProbComp (List Bool) :=
   pure (if parameters.useCallback then callback word else word)
 
 @[program_certificate hcallback]
-theorem run_ppt (parameters : Parameters) {callback : List Bool → List Bool}
+private theorem run_ppt (parameters : Parameters) {callback : List Bool → List Bool}
     (hcallback : ComputableInPolyTime callback encBits encBits) :
     IsPPTOn encBits encBits (run parameters callback) := by
   fun_prop [run]
 
-@[expose] noncomputable def train (parameters : Parameters) (callback : List Bool → List Bool)
+private noncomputable def train (parameters : Parameters) (callback : List Bool → List Bool)
     (word : List Bool) : ProbComp (List Bool) := do
   let bit ← ProbComp.uniform Bool
   run parameters callback (bit :: word)
 
 @[program_certificate hcallback]
-theorem train_ppt (parameters : Parameters) {callback : List Bool → List Bool}
+private theorem train_ppt (parameters : Parameters) {callback : List Bool → List Bool}
     (hcallback : ComputableInPolyTime callback encBits encBits) :
     IsPPTOn encBits encBits (train parameters callback) := by
   fun_prop [train, run]
@@ -67,18 +67,18 @@ example (callback : List Bool → List Bool)
   · fail_if_success (clear hcallback; ppt)
     ppt
 
-@[irreducible] def consume (callback : List Bool → List Bool) (word : List Bool) :
+@[irreducible] private def consume (callback : List Bool → List Bool) (word : List Bool) :
     ProbComp (List Bool) := pure (callback word)
 
 @[program_certificate hcallback]
-theorem consume_ppt {callback : List Bool → List Bool}
+private theorem consume_ppt {callback : List Bool → List Bool}
     (hcallback : ComputableInPolyTime callback encBits encBits) :
     IsPPTOn encBits encBits (consume callback) := by
   unfold consume
   exact hcallback.isPPTOn
 
 -- Shared raw-only fixture used across both plain-source and memo-scope regressions.
-@[irreducible] def rawOnlyReverse (word : List Bool) : List Bool := word.reverse
+@[irreducible] private def rawOnlyReverse (word : List Bool) : List Bool := word.reverse
 
 private theorem rawOnlyReverse_plain : ComputableInPolyTime rawOnlyReverse encBits encBits := by
   unfold rawOnlyReverse
@@ -111,7 +111,7 @@ private abbrev RawAliasFull {α β : Type*} (f : α → β)
   refine ⟨rawBudget, rawBudget, ?_, ?_, h.computableInTimeAndSpace⟩ <;>
     unfold rawBudget <;> fun_prop
 
-@[irreducible] def aliasPure (callback : List Bool → List Bool) (word : List Bool) :
+@[irreducible] private def aliasPure (callback : List Bool → List Bool) (word : List Bool) :
     ProbComp (List Bool) := pure (callback word)
 
 @[fun_prop] private theorem aliasPure_raw {callback : List Bool → List Bool}
@@ -120,12 +120,12 @@ private abbrev RawAliasFull {α β : Type*} (f : α → β)
   unfold aliasPure
   exact (rawAlias_toPlain hcallback).isPPTOn
 
-@[irreducible] def PlainContract (callback : List Bool → List Bool) : Prop :=
+@[irreducible] private def PlainContract (callback : List Bool → List Bool) : Prop :=
   ComputableInPolyTime callback encBits encBits
 
-attribute [fun_prop] PlainContract
+attribute [local fun_prop] PlainContract
 
-@[fun_prop] theorem PlainContract.computable {callback : List Bool → List Bool}
+@[fun_prop] private theorem PlainContract.computable {callback : List Bool → List Bool}
     (h : PlainContract callback) : ComputableInPolyTime callback encBits encBits := by
   unfold PlainContract at h
   exact h
@@ -162,7 +162,7 @@ example (yes no : List Bool → ProbComp (List Bool))
   · fail_if_success ppt
     fun_prop
 
-abbrev wrappedIterate {State : Type} (count : ℕ) (step : State → ProbComp State)
+private abbrev wrappedIterate {State : Type} (count : ℕ) (step : State → ProbComp State)
     (initial : State) : ProbComp State :=
   OracleComp.iterate count step initial
 
@@ -203,7 +203,8 @@ example (step : List Bool → ProbComp (List Bool))
     fail_if_success (clear hgrowth2; ppt)
     ppt
 
-@[irreducible] def implicationResult (word : List Bool) : ProbComp (List Bool) := pure word
+@[irreducible] private def implicationResult (word : List Bool) : ProbComp (List Bool) :=
+  pure word
 
 @[program_certificate _h]
 private theorem implicationResult_raw (_h : RawAliasFull rawOnlyReverse encBits encBits) :
@@ -272,7 +273,7 @@ example (test : List Bool × Bool × ℕ → Bool) (list : List Bool × Bool →
 
 /-! ### Classification memo scope (`withPlainRuleMemo`) -/
 
-@[irreducible] def localResult (word : List Bool) : List Bool := word
+@[irreducible] private def localResult (word : List Bool) : List Bool := word
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])] rawOnlyReverse_tidy
 
