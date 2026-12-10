@@ -581,11 +581,8 @@ private theorem ueoplPad_single_sound {useInner : α → Bool} {n : α → ℕ}
         IsUniqueEOPLSolUV2 n P S a x) := by
   have hz0 : zeroVertex (n a + 1) = false :: zeroVertex (n a) := List.replicate_succ
   rcases z with _ | ⟨b, x⟩
-  · simp only [List.length_nil] at hz
-    omega
-  have hx : x.length = n a := by
-    simp only [List.length_cons] at hz
-    omega
+  · cases hz
+  have hx : x.length = n a := Nat.succ_injective hz
   cases b
   · exfalso
     by_cases hx0 : x = zeroVertex (n a)
