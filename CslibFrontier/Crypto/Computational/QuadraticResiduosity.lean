@@ -75,7 +75,8 @@ encodings (`encQRInput`).
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
   Section 15.4 (Sections 15.4.1–15.4.3, Proposition 15.23 and Definition 15.27: quadratic
-  residues modulo a prime and a composite, and the quadratic residuosity assumption).
+  residues modulo a prime and a composite, and the quadratic residuosity assumption; locator not
+  verified).
 -/
 
 @[expose] public section
@@ -466,8 +467,8 @@ def qrEulerTest (N y a b : ℕ) : Bool :=
     y ^ (a / 2) % (if a = 0 then 1 else a) = 1)
 
 /-- Explicit PPT reduction from quadratic residuosity distinguishing to integer factoring
-([KatzLindell2020], Section 15.4): given `(N, y)`, run the factoring algorithm `F n N` to obtain
-`(a, b)` and test Euler's criterion modulo `a`. -/
+([KatzLindell2020], Section 15.4; locator not verified): given `(N, y)`, run the factoring
+algorithm `F n N` to obtain `(a, b)` and test Euler's criterion modulo `a`. -/
 def factorToQR (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp Bool := do
   let ab ← F n Ny.1
   return qrEulerTest Ny.1 Ny.2 ab.1 ab.2

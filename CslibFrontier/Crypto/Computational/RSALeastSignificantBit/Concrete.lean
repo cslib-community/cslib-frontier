@@ -25,9 +25,10 @@ quantitative average-case union bounds relating `Cslib.Crypto.rsaInversionGame` 
 
 Resource model and source conventions:
 * **Original full-residue bound vs. Katz–Lindell Theorem 12.31 and Boneh–Shoup Exercise 12.21:**
-  Katz–Lindell Theorem 12.31 (Section 12.5.3, pp. 443–445) bounds unit-LSB prediction by `1/2 +`
-  negligible error, and Boneh–Shoup Exercise 12.21 (pp. 519–520) addresses exact always-correct
-  half-predicate prediction. Here we prove a quantitative union bound over `N.size ≤ maxBits`
+  Katz–Lindell Theorem 12.31 (Section 12.5.3, pp. 443–445; locator not verified) bounds unit-LSB
+  prediction by `1/2 +` negligible error, and Boneh–Shoup Exercise 12.21 (pp. 519–520) addresses
+  exact always-correct half-predicate prediction. Here we prove a quantitative union bound over
+  `N.size ≤ maxBits`
   doubling queries on full residues `Fin N`:
   `1 ≤ succProbability (rsaInversionGame gen A n) + maxBits * (1 - succProbability predGame)`,
   yielding `succProbability predGame ≤ 1 - (1 - ε_rsa) / maxBits` in the high-accuracy regime
@@ -54,7 +55,7 @@ Resource model and source conventions:
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 12.5.3, Theorem 12.31, pp. 443–445.
+  Section 12.5.3, Theorem 12.31, pp. 443–445 (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Exercise 12.21, pp. 519–520.
 -/
