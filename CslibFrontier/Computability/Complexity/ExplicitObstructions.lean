@@ -53,6 +53,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
@@ -1524,10 +1525,7 @@ private theorem eventually_mul_log_le_rpow (C : ℝ) {δ : ℝ} (hδ : 0 < δ) :
   have h1 := hM (Nat.log 2 n) (by omega)
   simp only [pow_one] at h1
   have hpow : ((2 : ℝ) ^ δ) ^ Nat.log 2 n ≤ (n : ℝ) ^ δ := by
-    rw [← Real.rpow_natCast ((2 : ℝ) ^ δ), ← Real.rpow_mul (by norm_num), mul_comm,
-      Real.rpow_mul (by norm_num), Real.rpow_natCast]
-    refine Real.rpow_le_rpow (by positivity) ?_ hδ.le
-    exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+    real_log [show (2 : ℝ) ^ Nat.log 2 n ≤ n by exact_mod_cast Nat.pow_log_le_self 2 (by omega)]
   have hC : C * ((Nat.log 2 n : ℝ) + 1) ≤ max C 1 * ((Nat.log 2 n : ℝ) + 1) :=
     mul_le_mul_of_nonneg_right (le_max_left C 1) (by positivity)
   exact hC.trans (h1.le.trans hpow)
@@ -1560,17 +1558,9 @@ private theorem exists_nat_log_pow_eq {D : ℕ} (hD : 1 ≤ D) {m : ℕ}
       rw [h1]
       have h2 : (1 + 1 / (a : ℝ)) ^ D ≤ Real.exp ((D : ℝ) / a) :=
         (Real.one_add_pow_le_exp (by positivity) D).trans_eq (by rw [mul_one_div])
-      have h3 : (D : ℝ) / a ≤ 1 / 2 := by
-        rw [div_le_div_iff₀ ha_pos (by norm_num)]
-        cast_linarith [ha]
-      have h4 : Real.exp (1 / 2 : ℝ) < 2 := by
-        have hsq : Real.exp (1 / 2 : ℝ) ^ 2 < 2 ^ 2 := by
-          rw [← Real.exp_natCast_mul]
-          have : (2 : ℕ) * (1 / 2 : ℝ) = 1 := by norm_num
-          rw [this]
-          linarith [Real.exp_one_lt_d9]
-        nlinarith [Real.exp_pos (1 / 2 : ℝ)]
-      exact h2.trans_lt ((Real.exp_le_exp.mpr h3).trans_lt h4)
+      exact h2.trans_lt (by
+        real_log [show (2 * D : ℝ) ≤ a by exact_mod_cast ha,
+          show Real.exp 1 < (4 : ℝ) by linarith [Real.exp_one_lt_d9]])
     have hmul : ((a + 1 : ℝ) ^ D) < 2 * (a : ℝ) ^ D := by
       rw [div_pow, div_lt_iff₀ (pow_pos ha_pos D)] at hrat
       exact hrat
@@ -1754,29 +1744,15 @@ private theorem circuit_rpow_combine {n : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n) (hε
       _ ≤ (W : ℝ) * ((Nat.log 2 n : ℝ) + 1) * (5 * (n : ℝ)) := by gcongr
       _ = (1 / 2 : ℝ) * ((10 * (W : ℝ)) * ((Nat.log 2 n : ℝ) + 1)) * (n : ℝ) := by ring
       _ ≤ (1 / 2 : ℝ) * (n : ℝ) ^ ε * (n : ℝ) := by gcongr
-      _ = (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by
-        rw [Real.rpow_add hn_pos, Real.rpow_one]; ring
+      _ = (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by real_log
   have hge1 : (1 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) :=
     Real.one_le_rpow (by cast_nlinarith [hn2, hc]) (by linarith)
   have h2le : (2 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) * (n : ℝ) := by cast_nlinarith [hn2, hge1]
   have h1 : (c * (n : ℝ)) ^ (ε / 2) ≤ (c * (n : ℝ)) ^ (ε / 2) * (n : ℝ) := by
     have hrnn : (0 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) := by positivity
     cast_nlinarith [hn2, hrnn]
-  have hprod : (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ) = (n : ℝ) ^ (1 + ε) := by
-    rw [← Real.rpow_add hn_pos]
-    have hsplit : (n : ℝ) ^ (ε / 2 + ε / 2) * (n : ℝ) =
-        (n : ℝ) ^ (ε / 2 + ε / 2) * (n : ℝ) ^ (1 : ℝ) := by rw [Real.rpow_one]
-    rw [hsplit, ← Real.rpow_add hn_pos]
-    congr 1; ring
-  have hrest : val + 2 ≤ (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by
-    calc
-      val + 2 ≤ (c * (n : ℝ)) ^ (ε / 2) + 2 := by linarith
-      _ ≤ 2 * ((c * (n : ℝ)) ^ (ε / 2) * (n : ℝ)) := by linarith
-      _ = (1 / 2 : ℝ) * ((4 : ℝ) * c ^ (ε / 2)) * (n : ℝ) ^ (ε / 2) * (n : ℝ) := by
-        rw [Real.mul_rpow (by linarith) hn_pos.le]; ring
-      _ ≤ (1 / 2 : ℝ) * (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ) := by gcongr
-      _ = (1 / 2 : ℝ) * ((n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ)) := by ring
-      _ = (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by rw [hprod]
+  have hrest : val + 2 ≤ (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) :=
+    (by linarith : val + 2 ≤ 2 * ((c * (n : ℝ)) ^ (ε / 2) * (n : ℝ))).trans (by real_log [hpow])
   linarith
 
 private theorem formula_rpow_combine {n fsize : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n)
@@ -1784,14 +1760,7 @@ private theorem formula_rpow_combine {n fsize : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n
     (hf : (fsize : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2)) :
     (fsize : ℝ) * (4 * (n : ℝ) ^ 2) ≤ (n : ℝ) ^ (2 + ε) := by
   have hn_pos : (0 : ℝ) < n := by positivity
-  calc (fsize : ℝ) * (4 * (n : ℝ) ^ 2)
-      ≤ (c * (n : ℝ)) ^ (ε / 2) * (4 * (n : ℝ) ^ 2) :=
-        mul_le_mul_of_nonneg_right hf (by positivity)
-    _ = ((4 : ℝ) * c ^ (ε / 2)) * (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (2 : ℝ) := by
-        rw [Real.mul_rpow hc.le hn_pos.le, Real.rpow_two]; ring
-    _ ≤ (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (2 : ℝ) := by gcongr
-    _ = (n : ℝ) ^ (2 + ε) := by
-        rw [← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]; congr 1; ring
+  exact (mul_le_mul_of_nonneg_right hf (by positivity)).trans (by real_log [hdom])
 
 private theorem circuit_superlin_step {n W b cval : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n) (hε : 0 < ε)
     (hc : 1 ≤ c) (hb : b = Nat.log 2 n + 1)
@@ -1818,16 +1787,12 @@ private theorem two_rpow_io_le {W n : ℕ} {ε : ℝ} (hε : 0 < ε) (hn2 : 2 �
     (2 : ℝ) ^ (δ * ((stride * b : ℕ) : ℝ)) ≤ (2 * (n : ℝ)) ^ (ε / 2) := by
   intro stride δ b
   have hstride_pos : (0 : ℝ) < stride := by positivity
-  have h2b_le : (2 : ℝ) ^ (b : ℝ) ≤ 2 * (n : ℝ) := by
-    rw [Real.rpow_natCast]
+  have h2b_le : (2 : ℝ) ^ b ≤ 2 * (n : ℝ) := by
     have hnat : 2 ^ b ≤ 2 * n := by
       dsimp [b]; rw [pow_succ']
       exact Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 (by omega))
     exact_mod_cast hnat
-  have hexp : δ * ((stride * b : ℕ) : ℝ) = (b : ℝ) * (ε / 2) := by
-    dsimp only [δ]; push_cast; field_simp
-  rw [hexp, Real.rpow_mul (by norm_num)]
-  exact Real.rpow_le_rpow (by positivity) h2b_le (by linarith)
+  real_log [δ, h2b_le]
 
 private theorem two_rpow_ae_le {W m : ℕ} {ε : ℝ} (hε : 0 < ε) (hb1 : 1 ≤ m / (1 + 3 * W)) :
     let stride : ℕ := 1 + 3 * W
@@ -1843,21 +1808,13 @@ private theorem two_rpow_ae_le {W m : ℕ} {ε : ℝ} (hε : 0 < ε) (hb1 : 1 �
     have hmod : m % stride < stride := Nat.mod_lt m (by omega)
     have hdm : m = stride * b + m % stride := (Nat.div_add_mod m stride).symm
     omega
-  have h2b1_le : (2 : ℝ) ^ ((b + 1 : ℕ) : ℝ) ≤ 4 * (n : ℝ) := by
-    rw [Real.rpow_natCast]
+  have h2b1_le : (2 : ℝ) ^ (b + 1) ≤ 4 * (n : ℝ) := by
     have hnat : 2 ^ (b + 1) = 4 * n := by
       dsimp only [n]
       rw [show b + 1 = (b - 1) + 2 by omega, pow_add]; ring
     exact_mod_cast hnat.le
-  have hdm : δ * (m : ℝ) ≤ ((b + 1 : ℕ) : ℝ) * (ε / 2) := by
-    have hm_r : (m : ℝ) ≤ (stride : ℝ) * ((b + 1 : ℕ) : ℝ) := by exact_mod_cast hm_le
-    calc δ * (m : ℝ) ≤ δ * ((stride : ℝ) * ((b + 1 : ℕ) : ℝ)) :=
-          mul_le_mul_of_nonneg_left hm_r hδ.le
-      _ = ((b + 1 : ℕ) : ℝ) * (ε / 2) := by dsimp only [δ]; field_simp
-  calc (2 : ℝ) ^ (δ * (m : ℝ)) ≤ (2 : ℝ) ^ (((b + 1 : ℕ) : ℝ) * (ε / 2)) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) hdm
-    _ = ((2 : ℝ) ^ ((b + 1 : ℕ) : ℝ)) ^ (ε / 2) := by rw [Real.rpow_mul (by norm_num)]
-    _ ≤ (4 * (n : ℝ)) ^ (ε / 2) := Real.rpow_le_rpow (by positivity) h2b1_le (by linarith)
+  have hn_pos : (0 : ℝ) < n := by dsimp only [n]; positivity
+  real_log [δ, show (m : ℝ) ≤ (stride : ℝ) * ((b + 1 : ℕ) : ℝ) by exact_mod_cast hm_le, h2b1_le]
 
 private theorem E_hard_io_of_obstruction {ε : ℝ} (hε : 0 < ε)
     {size : ∀ {k}, BooleanFunction k → ℕ} {S : ℕ → ℕ}
@@ -2030,31 +1987,14 @@ private theorem eventually_poly_add_two_lt_two_pow_log {δ : ℝ} (hδ : 0 < δ)
       cast_linarith [h1, hn]⟩
   filter_upwards [eventually_ge_atTop 2, hbig] with n hn2 hgt
   have hn_pos : (0 : ℝ) < n := by positivity
-  have hpow_gt : ((n ^ D : ℕ) : ℝ) < (2 : ℝ) ^ ((Nat.log 2 (n ^ D) + 1 : ℕ) : ℝ) := by
-    rw [Real.rpow_natCast]
+  have hpow_gt : (n : ℝ) ^ D < (2 : ℝ) ^ (Nat.log 2 (n ^ D) + 1) := by
     exact_mod_cast Nat.lt_pow_succ_log_self (by decide) (n ^ D)
-  have h1 : ((n : ℝ) ^ D) ^ δ < ((2 : ℝ) ^ ((Nat.log 2 (n ^ D) + 1 : ℕ) : ℝ)) ^ δ :=
-    Real.rpow_lt_rpow (by positivity) (by simpa using hpow_gt) hδ
-  rw [← Real.rpow_natCast (n : ℝ), ← Real.rpow_mul hn_pos.le,
-    ← Real.rpow_mul (by norm_num)] at h1
-  have h2 : (n : ℝ) ^ ((k + 1 : ℕ) : ℝ) ≤ (n : ℝ) ^ ((D : ℝ) * δ) :=
-    Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (show 1 ≤ n by omega)) (by linarith)
-  have h3 : (n : ℝ) ^ ((k + 1 : ℕ) : ℝ) <
-      (2 : ℝ) ^ δ * (2 : ℝ) ^ (δ * (Nat.log 2 (n ^ D) : ℝ)) := by
-    have hsplit : ((Nat.log 2 (n ^ D) + 1 : ℕ) : ℝ) * δ =
-        δ + δ * (Nat.log 2 (n ^ D) : ℝ) := by push_cast; ring
-    rw [hsplit, Real.rpow_add (by norm_num)] at h1
-    exact h2.trans_lt h1
   have h4 : ((n ^ k + 2 : ℕ) : ℝ) ≤ 3 * (n : ℝ) ^ k := by
     push_cast
     have : (1 : ℝ) ≤ (n : ℝ) ^ k := one_le_pow₀ (by exact_mod_cast (show 1 ≤ n by omega))
     linarith
-  have h5 : (3 * (n : ℝ) ^ k) * (2 : ℝ) ^ δ < (n : ℝ) ^ ((k + 1 : ℕ) : ℝ) := by
-    rw [Real.rpow_natCast, pow_succ]
-    have hpk : (0 : ℝ) < (n : ℝ) ^ k := pow_pos hn_pos k
-    nlinarith
-  have h2d_pos : (0 : ℝ) < (2 : ℝ) ^ δ := Real.rpow_pos_of_pos (by norm_num) δ
-  nlinarith
+  have hn1 : (1 : ℝ) < n := by exact_mod_cast (by omega : 1 < n)
+  exact h4.trans_lt (by real_log [hD, hgt, hpow_gt])
 
 private theorem exists_truthTable_degree {δ : ℝ} (hδ : 0 < δ) (k : ℕ) :
     ∃ D : ℕ, 1 ≤ D ∧ ((k + 1 : ℕ) : ℝ) ≤ δ * (D : ℝ) := by

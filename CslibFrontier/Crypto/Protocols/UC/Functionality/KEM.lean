@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -698,9 +699,8 @@ theorem fkemUniform_honest_key_uniform (keyLen : ℕ → ℕ) {s : KEMState} {pk
     ((s.onBackdoor (fun n => BitString.uniformBits (keyLen n)) (.deliverEncap c kAdv)).eval).map
       (fun r => (r.2.onInput 1 .poll).1) =
       (BitString.uniformList (keyLen s.secParam)).map fun k => some (.encapped c k) := by
-  rw [fkem_deliverEncap_honest_eval _ hHon hpk hpend hFresh kAdv, PMF.map_comp,
+  uc_norm [fkem_deliverEncap_honest_eval _ hHon hpk hpend hFresh kAdv,
     BitString.eval_uniformBits]
-  rfl
 
 /-- **Honest encapsulation/decapsulation agreement:** when receiver `0` is honest, an honest-key
 `deliverEncap c kAdv` on fresh handle `c` binds `c ↦ k` in `table` and outputs `(c, k)` on sender
@@ -745,13 +745,10 @@ private theorem eval_map_fst_deliverEncap (sampleKey : ℕ → ProbComp (List Bo
     (s.onBackdoor sampleKey (.deliverEncap c kAdv)).eval.map Prod.fst = PMF.pure .ack := by
   dsimp only [KEMState.onBackdoor]
   cases s.pending1 with
-  | none => simp only [ProbComp.eval_pure, PMF.pure_map]
+  | none => uc_norm
   | some pk' =>
     dsimp only
-    split_ifs
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_const]
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
+    split_ifs <;> uc_norm [PMF.bind_const]
 
 private theorem eval_map_fst_deliverDecap (sampleKey : ℕ → ProbComp (List Bool))
     (s : KEMState) (k? : Option (List Bool)) :
@@ -777,11 +774,11 @@ theorem fkem_onBackdoor_reply_indep_of_keys (sampleKey : ℕ → ProbComp (List 
     dsimp only [KEMState.onBackdoor]
     rw [hp0]
     rcases s₂.pending0 with _ | (_ | c)
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
+    · uc_norm
+    · uc_norm
     · dsimp only
       rw [hcor, htbl c]
-      split_ifs <;> simp only [ProbComp.eval_pure, PMF.pure_map]
+      split_ifs <;> uc_norm
   | readPending1 =>
     simp only [KEMState.onBackdoor, hp1, ProbComp.eval_pure, PMF.pure_map]
   | deliverKeyGen pk =>

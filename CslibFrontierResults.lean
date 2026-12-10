@@ -46,6 +46,7 @@ import CslibFrontierResults.Entries.KellyMechanism
 import CslibFrontierResults.Entries.NOFMatrixMultiplication
 import CslibFrontierResults.Entries.ODonnellMajorityStability
 import CslibFrontierResults.Entries.IteratedArithmetic
+import CslibFrontierResults.Entries.GapAndFormulaXorMagnification
 import CslibFrontierResults.Entries.InvertingOntoFunctionsArthurMerlin
 import CslibFrontierResults.Entries.IncidenceCNFUpperBound
 import CslibFrontierResults.Entries.NaiveBLS
@@ -72,6 +73,7 @@ import CslibFrontierResults.Entries.AlonIndependentTransversal
 import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.SeparatingWordsHorner
+import CslibFrontierResults.Entries.ABY
 import CslibFrontierResults.Entries.TimeHierarchy
 import CslibFrontierResults.Entries.InterpolationClients
 import CslibFrontierResults.Entries.EDCSMatching
@@ -249,6 +251,7 @@ import CslibFrontierResults.Entries.OracleParallelPSPACE
 import CslibFrontierResults.Entries.LocalConnection
 import CslibFrontierResults.Entries.LovaszTheta
 import CslibFrontierResults.Entries.SpreadFamilies
+import CslibFrontierResults.Entries.HornSATCompleteness
 import CslibFrontierResults.Entries.AaronsonKuperbergUnitaryOracle
 import CslibFrontierResults.Entries.OptimalProofSystems
 import CslibFrontierResults.Entries.SplitZetaPartialMatch
@@ -344,6 +347,7 @@ import CslibFrontierResults.Entries.SatTimeSpace
 import CslibFrontierResults.Entries.PolyLogSpaceSeparation
 import CslibFrontierResults.Entries.SemanticSetMultilinearIMM
 import CslibFrontierResults.Entries.Algebrization
+import CslibFrontierResults.Entries.USTCONAdviceLogSpace
 import CslibFrontierResults.Entries.ODonnellCondorcet
 import CslibFrontierResults.Entries.InformationTransfer
 import CslibFrontierResults.Entries.EvolutionaryStability
@@ -404,6 +408,7 @@ import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.LiebRobinson
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
+import CslibFrontierResults.Entries.BRRY
 import CslibFrontierResults.Entries.KinserSubspaceInequality
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen

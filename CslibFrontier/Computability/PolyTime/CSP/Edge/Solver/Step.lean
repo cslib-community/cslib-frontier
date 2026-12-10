@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.AncestryPolyTime
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native machine certificate for one solver stack step
@@ -44,33 +42,27 @@ raw meeting and finite buffer. No hidden contraction or preparation provider is 
 theorem computableInPolyTime_push : ComputableInPolyTime
     (fun p : EdgeForest.Input × MeetingCode => push p.1 p.2)
     encEventArgs (encSilentOption (encProd encFrame EdgeForest.encInput)) := by
-  unfold push
   have hb := NativeForest.computableInPolyTime_blossom.comp
-    (show ComputableInPolyTime (fun p : EdgeForest.Input × MeetingCode => (p.1.body, p.2))
-      encEventArgs NativeForest.encMeetingArgs from by fun_prop)
-  apply ComputableInPolyTime.optionMapWithInput hb
-  fun_prop
+    (g := fun p : EdgeForest.Input × MeetingCode => (p.1.body, p.2)) (by polytime)
+  unfold push
+  exact ComputableInPolyTime.optionMapWithInput hb (by fun_prop)
 
 /-- Native construction and flip of the actual chronological augmenting walk. -/
 theorem computableInPolyTime_augment : ComputableInPolyTime
     (fun p : EdgeForest.Input × MeetingCode => augment p.1 p.2)
     encEventArgs (encSilentOption (encList encBool)) := by
+  have hw := NativeForest.computableInPolyTime_meetingWalk.comp
+    (g := fun p : EdgeForest.Input × MeetingCode => (p.1.body, p.2)) (by polytime)
   unfold augment
   simp only [Option.pure_def]
-  have hw := NativeForest.computableInPolyTime_meetingWalk.comp
-    (show ComputableInPolyTime (fun p : EdgeForest.Input × MeetingCode => (p.1.body, p.2))
-      encEventArgs NativeForest.encMeetingArgs from by fun_prop)
   fun_prop
 
 /-- Native arbitrary-comparison lifting from a stored prepared parent frame. -/
 theorem computableInPolyTime_lift : ComputableInPolyTime
     (fun p : Frame × List Bool => lift p.1 p.2)
-    (encProd encFrame (encList encBool)) (encSilentOption (encList encBool)) := by
-  unfold lift
-  simpa only [Function.comp_def] using NativeLifting.computableInPolyTime_liftComparison.comp
-    (show ComputableInPolyTime
-      (fun p : Frame × List Bool => (p.1.parent, p.1.cycle, p.2))
-      (encProd encFrame (encList encBool)) NativeLifting.encComparisonArgs from by fun_prop)
+    (encProd encFrame (encList encBool)) (encSilentOption (encList encBool)) :=
+  NativeLifting.computableInPolyTime_liftComparison.comp
+    (g := fun p : Frame × List Bool => (p.1.parent, p.1.cycle, p.2)) (by polytime)
 
 private theorem poly_pushWith {α : Type} {e : α ↪ List Bool}
     {input : α → EdgeForest.Input} {event : α → MeetingCode}

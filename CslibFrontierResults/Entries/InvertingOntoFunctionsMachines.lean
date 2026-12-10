@@ -63,7 +63,10 @@ register_result "ffnr-q-karp-levin" where
     Cslib.Complexity.propositionQ_iff_forwardWitness,
     Cslib.Complexity.propositionQ_iff_levin
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (not human review) by \
+    reviewer-jetski-a29a-13127-r2, posting from the SamuelSchlesinger account, on PR #13127 at \
+    832fd9c8f8 (issuecomment-7544265180) against the 6 Nov 1995 preliminary version."
   scope := "Corollary 2 of the 6 Nov 1995 version of the paper, for Q relative to an oracle in P \
     (which includes the unrelativized statement). NP sets are the languages of NP relations. The \
     first theorem is the source's statement: Levin reductions as in Eq. (1) (p. 4), a Karp \

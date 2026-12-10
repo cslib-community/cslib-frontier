@@ -23,6 +23,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.PMF.Marginal
 
@@ -287,12 +288,8 @@ private theorem evalCoeffList_ofFn {R : Type*} [CommSemiring R] (z : R) :
       Polynomial.evalCoeffList z (List.ofFn f) = ∑ i, f i * z ^ (i : ℕ)
   | 0, f => by simp
   | m + 1, f => by
-    rw [List.ofFn_succ, Polynomial.evalCoeffList_cons, evalCoeffList_ofFn, Fin.sum_univ_succ,
-      Finset.mul_sum]
-    simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    ring
+    sum_ring [List.ofFn_succ, Polynomial.evalCoeffList_cons, evalCoeffList_ofFn,
+      Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ, pow_succ]
 
 private theorem normVanishingCoeffsNat_eval_zero_of_mem {q : ℕ} [Fact q.Prime] {t : ℕ}
     {xs : List ℕ} (hlen : xs.length ≤ t) (hxs : ∀ x ∈ xs, (x : ZMod q) ≠ 0) {x : ℕ}
@@ -447,14 +444,11 @@ theorem realWordView_eq_commit_share (d : F.Desc) {Party : Type*} [Fintype Party
     · have hnd : q.val.natDegree < params.threshold :=
         (_root_.Polynomial.natDegree_lt_iff_degree_lt h0).mpr
           (_root_.Polynomial.mem_degreeLT.mp q.property)
-      rw [show (_root_.Polynomial.degreeLTEquiv _ _).symm r = q from rfl,
-        _root_.Polynomial.eval_eq_sum_range' hnd, Finset.mul_sum, ← Fin.sum_univ_eq_sum_range]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      have hc : q.val.coeff k.val = r k :=
+      have hc (k : Fin params.threshold) : q.val.coeff k.val = r k :=
         congrFun ((_root_.Polynomial.degreeLTEquiv (ZMod (F.order d))
           params.threshold).apply_symm_apply r) k
-      rw [hc, pow_succ]
-      ring
+      sum_ring [show (_root_.Polynomial.degreeLTEquiv _ _).symm r = q from rfl,
+        _root_.Polynomial.eval_eq_sum_range' hnd, ← Fin.sum_univ_eq_sum_range, hc, pow_succ]
 
 end ViewSemantics
 
