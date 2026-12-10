@@ -154,8 +154,9 @@ theorem bscNoise_toOuterMeasure_lt_weight_toReal (p : I) (r : ℕ) :
   refine sum_congr rfl fun e _ => ?_
   simp only [Set.mem_ofPred_eq, bscNoise_apply_toReal, mul_ite, mul_one, mul_zero]
 
-/-- **Hoeffding's bound on the number of flipped bits**: if `n p ≤ r + 1`, more than `r` of the
-`n` bits flip with probability at most `exp (-2 (r + 1 - n p) ^ 2 / n)`. -/
+/-- **Hoeffding's bound on the number of flipped bits**: on a nonempty finite index type `ι`
+(`n = Fintype.card ι > 0`), if `n p ≤ r + 1`, more than `r` of the `n` bits flip with probability
+at most `exp (-2 (r + 1 - n p) ^ 2 / n)`. -/
 theorem bscNoise_toOuterMeasure_lt_weight_toReal_le [Nonempty ι] (p : I) {r : ℕ}
     (hr : Fintype.card ι * (p : ℝ) ≤ r + 1) :
     ((bscNoise p).toOuterMeasure {e : ι → Bool | r < weight e}).toReal ≤

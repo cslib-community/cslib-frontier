@@ -139,7 +139,8 @@ private theorem addHaar_ball_cap_unit_le {E : Type*} [NormedAddCommGroup E]
             μ (Metric.ball 0 r) := by gcongr
 
 /-- **Sub-Gaussian Euclidean ball-cap concentration:** for any finite-dimensional real inner
-product space `E`, additive Haar measure `μ`, `r > 0`, `t ≥ 0`, and vector `u` with `‖u‖ ≤ M`,
+product space `E`, additive Haar measure `μ`, `r > 0`, `M > 0`, `t ≥ 0`, and vector `u` with
+`‖u‖ ≤ M`,
 `μ {w ∈ Metric.ball 0 r | t ≤ ⟪u, w⟫} ≤ exp (-dim E * t ^ 2 / (2 * M ^ 2 * r ^ 2)) * μ (ball 0 r)`.
 -/
 theorem addHaar_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
@@ -178,9 +179,8 @@ theorem addHaar_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpac
       show -(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2) =
         -((Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2)) by ring,
       neg_le_neg_iff]
-    exact div_le_div_of_nonneg_left (by positivity) (by positivity)
-      (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-        (sq_le_sq' (by linarith) hu) zero_le_two) (sq_nonneg r))
+    have _ := hM
+    gcongr
 
 /-- Translated upper-tail Euclidean ball-cap bound around an arbitrary center `v : E`. -/
 theorem addHaar_translated_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
@@ -313,26 +313,13 @@ when some witness `v` of norm at most `R` satisfies `⟪A i, v⟫ ≥ τ₁` for
   ∃ v : EuclideanSpace ℝ (Fin k), ‖v‖ ≤ R ∧
     (∀ i ∈ S, τ₁ ≤ ⟪A i, v⟫) ∧ (∀ i ∉ S, ⟪A i, v⟫ ≤ τ₀)
 
-private theorem pos_of_ball_cap_tail {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d₀) {M τ₁ τ₀ r : ℝ}
-    (hM_nn : 0 ≤ M)
-    (htail : Real.exp (-(k : ℝ) * ((τ₁ - τ₀) / 2) ^ 2 / (2 * M ^ 2 * r ^ 2)) ≤
-      (s : ℝ) / (16 * d₀)) : 0 < M := by
-  refine hM_nn.lt_of_ne' fun hM0 => ?_
-  rw [hM0] at htail
-  simp only [zero_pow two_ne_zero, mul_zero, zero_mul, div_zero, Real.exp_zero] at htail
-  have hsdR : (s : ℝ) ≤ d₀ := Nat.cast_le.mpr hsd
-  have hd_pos : (0 : ℝ) < d₀ := Nat.cast_pos.mpr (hs.trans hsd)
-  have hle : (s : ℝ) / (16 * d₀) ≤ 1 / 16 :=
-    (div_le_div_iff₀ (by positivity) (by norm_num)).2 (by linarith)
-  linarith
-
 /-- **Larsen–Nelson volume-packing bound for linearly separated `s`-subsets** [LarsenNelson2017]:
-given `d₀` vectors `A : Fin d₀ → EuclideanSpace ℝ (Fin k)` (`1 ≤ s ≤ d₀`) with
+given `d₀` vectors `A : Fin d₀ → EuclideanSpace ℝ (Fin k)` (`1 ≤ s ≤ d₀`) with `M > 0` and
 `‖A i‖ ≤ M`, if `r > 0` makes the ball-cap tail at margin `η = (τ₁ - τ₀) / 2` at most
 `s / (16 * d₀)`, then every family `ℱ` of `s`-subsets that are `(A, R, τ₁, τ₀)`-separated satisfies
 `#ℱ ≤ 2 * 2 ^ (s + s / 4) * exp (s / 4) * (4 * d₀ / s) ^ (s / 4) * ((R + r) / r) ^ k`. -/
 theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d₀)
-    (A : Fin d₀ → EuclideanSpace ℝ (Fin k)) {M R τ₁ τ₀ r : ℝ}
+    (A : Fin d₀ → EuclideanSpace ℝ (Fin k)) {M R τ₁ τ₀ r : ℝ} (hM : 0 < M)
     (hA : ∀ i, ‖A i‖ ≤ M) (hR : 0 ≤ R) (hτ : τ₀ < τ₁) (hr : 0 < r)
     (htail : Real.exp (-(k : ℝ) * ((τ₁ - τ₀) / 2) ^ 2 / (2 * M ^ 2 * r ^ 2)) ≤
       (s : ℝ) / (16 * d₀))
@@ -352,8 +339,6 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
   set τ : ℝ := (τ₁ + τ₀) / 2 with hτ_def
   have hs_pos : (0 : ℝ) < s := Nat.cast_pos.mpr hs
   have hd_pos : (0 : ℝ) < d₀ := lt_of_lt_of_le hs_pos (Nat.cast_le.mpr hsd)
-  have hM : 0 < M :=
-    pos_of_ball_cap_tail hs hsd ((norm_nonneg (A ⟨0, by omega⟩)).trans (hA ⟨0, by omega⟩)) htail
   have hBr_pos : 0 < μ.real (Metric.ball (0 : E) r) :=
     ENNReal.toReal_pos
       (IsOpen.measure_pos μ Metric.isOpen_ball ⟨0, Metric.mem_ball_self hr⟩).ne'

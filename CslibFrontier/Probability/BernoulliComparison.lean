@@ -88,9 +88,10 @@ private theorem sum_prod_ite_mul_card (x : ι → ℝ) :
         rw [Finset.sum_comm]
         exact Finset.sum_congr rfl fun j _ => sum_ite_mem_prod_ite x j
 
-/-- **Maurer's pointwise comparison**: for `φ` convex on `[0, 1]` and `x ∈ [0, 1]^ι`, `φ` of the
-mean of `x` is at most the average of `φ (#T / card ι)` over the vertices `T` of the cube, the
-vertex `T` weighted by `∏_{i ∈ T} xᵢ ∏_{i ∉ T} (1 - xᵢ)`. -/
+/-- **Maurer's pointwise comparison**: for a nonempty finite index type `ι`, `φ` convex on
+`[0, 1]`, and `x ∈ [0, 1]^ι`, `φ` of the mean of `x` is at most the average of
+`φ (#T / card ι)` over the vertices `T` of the cube, the vertex `T` weighted by
+`∏_{i ∈ T} xᵢ ∏_{i ∉ T} (1 - xᵢ)`. -/
 theorem map_sum_div_card_le_of_convexOn [Nonempty ι] {φ : ℝ → ℝ} (hφ : ConvexOn ℝ (Icc 0 1) φ)
     {x : ι → ℝ} (hx : ∀ i, x i ∈ Icc (0 : ℝ) 1) :
     φ ((∑ i, x i) / Fintype.card ι) ≤
@@ -132,9 +133,10 @@ private theorem integral_prod_ite (hX : Integrable X μ) (T : Finset ι) :
   simp
 
 omit [DecidableEq ι] in
-/-- **Maurer's comparison** [Maurer2004, Lemma 3]: for `φ ≥ 0` convex on `[0, 1]` and i.i.d.
-`X (ω i)`, `i ∈ ι`, with values in `[0, 1]` and mean `p`, `𝔼 φ (mean)` is at most the expectation
-`∑ₖ C(n, k) p ^ k (1 - p) ^ (n - k) φ (k / n)` for `n = card ι` Bernoulli trials. -/
+/-- **Maurer's comparison** [Maurer2004, Lemma 3]: for a nonempty finite index type `ι`, `φ ≥ 0`
+convex on `[0, 1]`, and i.i.d. `X (ω i)`, `i ∈ ι`, with values in `[0, 1]` and mean `p`,
+`𝔼 φ (mean)` is at most the expectation `∑ₖ C(n, k) p ^ k (1 - p) ^ (n - k) φ (k / n)` for
+`n = card ι` Bernoulli trials. -/
 theorem lintegral_ofReal_comp_sum_div_le [Nonempty ι] {φ : ℝ → ℝ} (hφ : ConvexOn ℝ (Icc 0 1) φ)
     (hφ0 : ∀ y, 0 ≤ φ y) (hXm : Measurable X) (hX : ∀ ω, X ω ∈ Icc (0 : ℝ) 1) :
     ∫⁻ ω, ENNReal.ofReal (φ ((∑ i, X (ω i)) / Fintype.card ι)) ∂Measure.pi (fun _ : ι => μ) ≤
@@ -181,9 +183,8 @@ theorem lintegral_ofReal_comp_sum_div_le [Nonempty ι] {φ : ℝ → ℝ} (hφ :
 
 omit [DecidableEq ι] in
 /-- **The exponential moment of the binary relative entropy** [Seeger2002, Appendix A]
-[Maurer2004, Lemma 3]: for i.i.d.
-`X (ω i)`, `i ∈ ι`, with values in `[0, 1]` and mean `p`, and `n = card ι`,
-`𝔼 exp (n binaryKL (mean ‖ p)) ≤ n + 1`. -/
+[Maurer2004, Lemma 3]: for a nonempty finite index type `ι` and i.i.d. `X (ω i)`, `i ∈ ι`, with
+values in `[0, 1]` and mean `p`, and `n = card ι`, `𝔼 exp (n binaryKL (mean ‖ p)) ≤ n + 1`. -/
 theorem lintegral_exp_mul_binaryKL_sum_div_le [Nonempty ι] (hXm : Measurable X)
     (hX : ∀ ω, X ω ∈ Icc (0 : ℝ) 1) :
     ∫⁻ ω, ENNReal.ofReal (Real.exp (Fintype.card ι *

@@ -105,8 +105,9 @@ private theorem exp_mul_log_eq_pow {y : ℝ} {n : ℕ} (h : 0 < y ∨ n = 0) :
   · simp
 
 /-- A binomial probability is at most `exp (-m binaryKL (k / m) p)`:
-`C(m, k) p ^ k (1 - p) ^ (m - k) exp (m binaryKL (k / m) p) ≤ 1` for `p ∈ [0, 1]` and `k ≤ m`.
-The left side is the probability of `k` successes in `m` trials of success probability `k / m`. -/
+`C(m, k) p ^ k (1 - p) ^ (m - k) exp (m binaryKL (k / m) p) ≤ 1` for `p ∈ [0, 1]`, `0 < m`, and
+`k ≤ m`. The left side is the probability of `k` successes in `m` trials of success probability
+`k / m`. -/
 theorem choose_mul_pow_mul_exp_binaryKL_le_one {p : ℝ} (hp : p ∈ Icc (0 : ℝ) 1) {m k : ℕ}
     (hm : 0 < m) (hk : k ≤ m) :
     (m.choose k : ℝ) * p ^ k * (1 - p) ^ (m - k) * Real.exp (m * binaryKL (k / m) p) ≤ 1 := by
