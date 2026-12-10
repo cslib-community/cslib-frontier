@@ -14,8 +14,8 @@ import Mathlib.Data.Fin.VecNotation
 # Complete cyclic-difference compiler regressions
 
 Kernel computations execute the actual compiler. Supplied rotations include long white faces,
-repeated arguments/records, disconnected components, nullaries, huge binary names and malformed
-indices. Semantic clients apply the combined theorem to both satisfiable and unsatisfiable inputs.
+repeated arguments/records, nullaries, huge binary names and malformed indices. Semantic clients
+apply the combined theorem to both satisfiable and unsatisfiable inputs.
 
 The concrete language fixtures stay private without granting private access to tested endpoints.
 -/

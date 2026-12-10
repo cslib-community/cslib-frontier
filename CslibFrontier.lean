@@ -3113,6 +3113,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordReduction
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
+public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Map
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.PowerNodes
 public import CslibFrontier.Computability.WordRAM.Glue
 public import CslibFrontier.Languages.Electrical.VNACalibration
