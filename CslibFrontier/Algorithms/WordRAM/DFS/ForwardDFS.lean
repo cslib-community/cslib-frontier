@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
--- Reads private `visitRootCode`, `visitRootCode_spec`, `VisAt`, `foldEmpty`, `foldEmpty_cons`,
--- and `dfsRegs_of_frame` from `DFS.Visit`.
-import all CslibFrontier.Algorithms.WordRAM.DFS.Visit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
@@ -52,14 +49,13 @@ def forwardDFSCode : Code .standard 28 :=
 
 /-- `forwardDFSCode` does not read the word width. -/
 theorem not_readsWidth_forwardDFSCode : ¬ forwardDFSCode.ReadsWidth := by
-  have hv : ¬ visitRootCode.ReadsWidth := by decide +kernel
   simp [forwardDFSCode, forwardDFSBody, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
-    not_readsWidth_zeroBlockCode, hv]
+    not_readsWidth_zeroBlockCode, not_readsWidth_visitRootCode]
 
 /-- `forwardDFSCode` is `rand`-free. -/
 theorem isRandFree_forwardDFSCode : forwardDFSCode.IsRandFree := by
-  have hv : visitRootCode.IsRandFree := by decide +kernel
-  simp [forwardDFSCode, forwardDFSBody, Code.IsRandFree, isRandFree_zeroBlockCode, hv]
+  simp [forwardDFSCode, forwardDFSBody, Code.IsRandFree, isRandFree_zeroBlockCode,
+    isRandFree_visitRootCode]
 
 private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N))
     (wb Mc : ℕ) (hmc : csrOffset adj N ≤ Mc)
