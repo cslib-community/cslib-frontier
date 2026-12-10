@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Kitaev–Watrous Parallelization of Quantum Interactive Proofs
@@ -140,12 +139,18 @@ private theorem half_add_measureProb_le_one_add_sqrt_div_two
     have hp_prod : 0 ≤ p₁ * (1 - p₁) := mul_nonneg hp₁0 (by linarith)
     have hdiff : q - A ^ 2 =
         (Real.sqrt (q * (1 - q)) * (2 * p₁ - 1) - 2 * q * Real.sqrt (p₁ * (1 - p₁))) ^ 2 := by
-      have h1 : Real.sqrt (q * (1 - q)) ^ 2 = q * (1 - q) := Real.sq_sqrt hq_prod
-      have h2 : Real.sqrt (p₁ * (1 - p₁)) ^ 2 = p₁ * (1 - p₁) := Real.sq_sqrt hp_prod
-      simp only [A]
-      nlinarith [h1, h2]
-    nlinarith [sq_nonneg
-      (Real.sqrt (q * (1 - q)) * (2 * p₁ - 1) - 2 * q * Real.sqrt (p₁ * (1 - p₁)))]
+      set sq := Real.sqrt (q * (1 - q))
+      set sp := Real.sqrt (p₁ * (1 - p₁))
+      have h1 : sq ^ 2 = q * (1 - q) := Real.sq_sqrt hq_prod
+      have h2 : sp ^ 2 = p₁ * (1 - p₁) := Real.sq_sqrt hp_prod
+      dsimp only [A]
+      change q - (q * (2 * p₁ - 1) + 2 * sq * sp) ^ 2 = (sq * (2 * p₁ - 1) - 2 * q * sp) ^ 2
+      ring_nf
+      rw [h1, h2]
+      ring
+    have hnn := sq_nonneg
+      (Real.sqrt (q * (1 - q)) * (2 * p₁ - 1) - 2 * q * Real.sqrt (p₁ * (1 - p₁)))
+    linarith only [hdiff, hnn]
   have hA_le : A ≤ Real.sqrt q := by
     have hsq : A ^ 2 ≤ Real.sqrt q ^ 2 := by rw [Real.sq_sqrt hq0]; exact hA_sq
     exact le_of_sq_le_sq hsq (Real.sqrt_nonneg q)
@@ -157,8 +162,11 @@ private theorem half_add_measureProb_le_one_add_sqrt_div_two
 private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1) :
     (1 + Real.sqrt s) / 2 ≤ 1 - (1 - s) / 4 := by
   have hsq : Real.sqrt s ^ 2 = s := Real.sq_sqrt hs0
+  have hnn : 0 ≤ (1 - Real.sqrt s) ^ 2 := sq_nonneg _
+  have hexp : (1 - Real.sqrt s) ^ 2 = 1 - 2 * Real.sqrt s + s := by
+    rw [sub_sq, one_pow, mul_one, hsq]
   have _ := hs1
-  nlinarith [sq_nonneg (1 - Real.sqrt s)]
+  linarith only [hnn, hexp]
 
 end OverlapBound
 
@@ -679,7 +687,7 @@ private theorem norm_halveMidVec {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m}
     rw [hsplit]
     refine (Finset.sum_bij (fun x _ => emb x) ?_ ?_ ?_ ?_).symm
     · intro x _
-      simp [emb]
+      exact mem_filter.mpr ⟨mem_univ _, rfl, rfl⟩
     · intro x₁ _ x₂ _ h
       rcases x₁ with ⟨⟨b₁, v₁, m₁⟩, p₁⟩
       rcases x₂ with ⟨⟨b₂, v₂, m₂⟩, p₂⟩
@@ -1172,7 +1180,7 @@ private theorem measureProb_halveCoinSlice_false_ge_mid {V : QIPVerifier m VReg 
           (halveCoinSlice (Q.stateAfter k (Nat.le_of_succ_le ht_le)) false) {true}
         have hfilt : (univ.filter fun y : Bool × ((VReg × MReg) × HalvePBig VReg PReg) =>
             y.fst = true) = univ.filter fun y => y.fst ∈ ({true} : Finset Bool) := by
-          ext y; simp
+          ext y; simp only [mem_filter, mem_univ, true_and, mem_singleton]
         rw [hfilt, hpres, ← hfilt, ih hk_ge (Nat.le_of_succ_le ht_le)]
 
 private theorem halveCoinSlice_true_lt_r' {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m}
@@ -1284,7 +1292,7 @@ private theorem honestHalveProver_norm_initState {V : QIPVerifier m VReg MReg} (
     rw [hsplit]
     refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
     · intro z _
-      simp [emb]
+      exact mem_filter.mpr ⟨mem_univ _, rfl⟩
     · intro z₁ _ z₂ _ h
       rcases z₁ with ⟨⟨v₁, m₁⟩, p₁⟩
       rcases z₂ with ⟨⟨v₂, m₂⟩, p₂⟩
@@ -1463,7 +1471,7 @@ private theorem measureProb_embedHonest (V : QIPVerifier m VReg MReg) (mb : Bool
     split_ifs <;> simp
   rw [hsplit]
   refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
-  · intro z _; simp [emb]
+  · intro z _; exact mem_filter.mpr ⟨mem_univ _, rfl, rfl, rfl⟩
   · intro z₁ _ z₂ _ h
     rcases z₁ with ⟨vm₁, p₁⟩
     rcases z₂ with ⟨vm₂, p₂⟩
@@ -1963,7 +1971,8 @@ theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
       simpa only [y, LinearIsometryEquiv.inner_map_map] using hinner_sq
     have hy_prob : acceptProbVec V.acc y ≤ s := by
       obtain ⟨P_sim, hP_sim⟩ := exists_prover_finalState_eq_protocolUnitary (V := V) (by omega)
-        (simHalveTurns hm Q) hnorm_valid fun z hz => hsupp_valid z (by simpa [S_init] using hz)
+        (simHalveTurns hm Q) hnorm_valid fun z hz =>
+          hsupp_valid z (fun hmem => hz (mem_filter.mp hmem).2)
       change P_sim.finalState = y at hP_sim
       rw [← hP_sim]
       exact (acceptProb_le_qipUnitaryValue V P_sim).trans hV
@@ -2216,7 +2225,7 @@ private theorem acceptProbVec_padTwoEmbed (acc : Finset VReg) (m0 : MReg)
     split_ifs <;> simp
   rw [hsplit]
   refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
-  · intro z _; simp [emb]
+  · intro z _; exact mem_filter.mpr ⟨mem_univ _, rfl⟩
   · intro z₁ _ z₂ _ h
     rcases z₁ with ⟨⟨v₁, m₁⟩, p₁⟩
     rcases z₂ with ⟨⟨v₂, m₂⟩, p₂⟩
@@ -2434,28 +2443,28 @@ private def IterHalveMReg (VReg MReg : Type u) : ℕ → Type u
 
 /-- `Fintype` instance builder for `IterHalveVReg`. -/
 @[instance_reducible]
-private def fintypeIterHalveVReg {VReg : Type u} [Fintype VReg] :
+private def fintypeIterHalveVReg {VReg : Type u} [inst : Fintype VReg] :
     (k : ℕ) → Fintype (IterHalveVReg VReg k)
-  | 0 => inferInstanceAs (Fintype VReg)
+  | 0 => inst
   | k + 1 => fintypeIterHalveVReg (VReg := HalveVReg VReg) k
 
 /-- `DecidableEq` instance builder for `IterHalveVReg`. -/
-private def decidableEqIterHalveVReg {VReg : Type u} [DecidableEq VReg] :
+private def decidableEqIterHalveVReg {VReg : Type u} [inst : DecidableEq VReg] :
     (k : ℕ) → DecidableEq (IterHalveVReg VReg k)
-  | 0 => inferInstanceAs (DecidableEq VReg)
+  | 0 => inst
   | k + 1 => decidableEqIterHalveVReg (VReg := HalveVReg VReg) k
 
 /-- `Fintype` instance builder for `IterHalveMReg`. -/
 @[instance_reducible]
 private def fintypeIterHalveMReg {VReg MReg : Type u} [Fintype VReg]
-    [Fintype MReg] : (k : ℕ) → Fintype (IterHalveMReg VReg MReg k)
-  | 0 => inferInstanceAs (Fintype MReg)
+    [inst : Fintype MReg] : (k : ℕ) → Fintype (IterHalveMReg VReg MReg k)
+  | 0 => inst
   | k + 1 => fintypeIterHalveMReg (VReg := HalveVReg VReg) (MReg := HalveMReg VReg MReg) k
 
 /-- `DecidableEq` instance builder for `IterHalveMReg`. -/
 private def decidableEqIterHalveMReg {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] : (k : ℕ) → DecidableEq (IterHalveMReg VReg MReg k)
-  | 0 => inferInstanceAs (DecidableEq MReg)
+    [inst : DecidableEq MReg] : (k : ℕ) → DecidableEq (IterHalveMReg VReg MReg k)
+  | 0 => inst
   | k + 1 => decidableEqIterHalveMReg (VReg := HalveVReg VReg) (MReg := HalveMReg VReg MReg) k
 
 private instance instFintypeIterHalveVReg {VReg : Type u} [Fintype VReg] {k : ℕ} :
@@ -2681,8 +2690,7 @@ private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u
     qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
   have hm_pos : (0 : ℝ) < (m : ℝ) ^ 2 := by positivity
   have hs_le_bound : s ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
-    have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := by
-      cast_nlinarith
+    have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := one_le_pow₀ (Nat.one_le_cast.mpr hm)
     have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ 1 - s :=
       div_le_self (by linarith) hm1
     linarith

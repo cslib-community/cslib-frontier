@@ -15,7 +15,7 @@ public import CslibFrontier.Crypto.Computational.LWR.RoundingBorder
 public import CslibFrontier.Crypto.Computational.LWR.Reduction
 public import CslibFrontier.Crypto.Computational.LWR.PRF
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.ZMod.ValMinAbs
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.PPT
 
 /-!

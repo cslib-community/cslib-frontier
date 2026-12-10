@@ -50,9 +50,12 @@ This module extends the canonical `γ₂` factorization norm (`HasFactorNorm`, `
    communication lower bound (`R_ε(f) ≥ Ω(log γ₂^α(f))`, [Linial and Shraibman]
    [LinialShraibman2009]):**
    - `IsGamma2Approx α B A` says `∃ M, HasFactorNorm B M ∧ ∀ x y, 1 ≤ A x y * M x y ≤ α`;
-     `gamma2Approx α A := sInf {B | IsGamma2Approx α B A}`.
-   - Exact monotonicity (`gamma2Approx_anti`), equality `gamma2Approx 1 A = gamma2Norm A` on `±1`
-     matrices (`gamma2Approx_one_eq_gamma2Norm`), dominance `marginComplexity f ≤ gamma2Approx α`
+     `gamma2Approx α A := ⨅ (B : ℝ) (_ : IsGamma2Approx α B A), ENNReal.ofReal B : ℝ≥0∞`
+     (equaling `⊤` when no `α`-approximate factorization exists, e.g. `α < 1` or a zero entry).
+   - Exact monotonicity (`gamma2Approx_anti`), equality
+     `gamma2Approx 1 A = ENNReal.ofReal (gamma2Norm A)` on finite `±1` matrices
+     (`gamma2Approx_one_eq_gamma2Norm`), dominance
+     `ENNReal.ofReal (marginComplexity f) ≤ gamma2Approx α (signMatrix ℝ f)`
      (`marginComplexity_le_gamma2Approx`), pullback/submatrix monotonicity (`gamma2Approx_comp_le`),
      and `ℓ^∞` approximation bridge (`gamma2Approx_le_div_of_abs_sub_le`).
    - `PublicCoin.Solves.gamma2Approx_le`, `PublicCoin.gamma2Approx_le_of_ecomplexityFun_le`, and
@@ -70,16 +73,16 @@ This module extends the canonical `γ₂` factorization norm (`HasFactorNorm`, `
    Combining `gamma2Approx_dual_l2_opNorm_lower_bound` ([LinialShraibman2009]) with canonical
    `patternFun`, `patternMatrix`, `IsDualPoly`, `IsApproxByDegree`,
    `exists_isDualPoly_of_not_isApproxByDegree` (Fact 2.1), and `l2_opNorm_patternMatrix_eq`
-   (Theorem 4.3) from `PatternMatrix.lean`, proves for every `1 ≤ k`, `1 ≤ α`, and
+   (Theorem 4.3) from `PatternMatrix.lean`, proves for every `1 ≤ k`, `α : ℝ`, and
    `¬ IsApproxByDegree d γ f`:
-   `(((α + 1) / 2) γ - ((α - 1) / 2)) · √(k ^ (d + 1)) ≤ γ₂^α(signMatrix ℝ (patternFun n k f))`.
+   `ENNReal.ofReal ((((α + 1) / 2) γ - ((α - 1) / 2)) · √(k ^ (d + 1))) ≤ γ₂^α(patternFun n k f)`.
 4. **Explicit `γ₂^α` lower bounds for Inner Product, Minsky–Papert `AC⁰` Tribes, and Set
    Disjointness:**
    - **Inner Product mod 2 (`sqrt_two_pow_le_gamma2Approx_dotProduct`):**
-     `√(2 ^ n) ≤ γ₂^α(signMatrix ℝ (dotProduct_n))` for every `1 ≤ α`.
+     `ENNReal.ofReal (√(2 ^ n)) ≤ γ₂^α(signMatrix ℝ (dotProduct_n))` for every `α : ℝ`.
    - **Minsky–Papert `AC⁰` Tribes (`gamma2Approx_patternFun_tribes_ge`):**
-     `(1 / 2) · 2 ^ m ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`
-     (`2 ^ Ω(N^{1/3})`) for every `m : ℕ` and `1 ≤ α`.
+     `ENNReal.ofReal ((1 / 2) · 2 ^ m) ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`
+     (`2 ^ Ω(N^{1/3})`) for every `m : ℕ` and `α : ℝ`.
    - **Set Disjointness (`not_isApproxByDegree_nor`, `gamma2Approx_disjointness_ge`,
      `gamma2Approx_three_disjointness_ge`):**
      Rescaling `QueryComplexity.one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree`
@@ -87,8 +90,8 @@ This module extends the canonical `γ₂` factorization norm (`HasFactorNorm`, `
      (`Threshold.lean`) proves `¬ IsApproxByDegree d ε NOR_n` whenever `2 d² < (1 - ε) n`. Lifting
      via `patternFun n 4 NOR_n` and embedding as an exact
      submatrix of `disjointness N` (`8 n ≤ N`) yields
-     `(1 / 2) · 2 ^ (Nat.sqrt (N / 80)) ≤ γ₂^3(signMatrix ℝ (disjointness : BitString N → ...))`
-     (and general `2 ^ Ω(√(N / (α + 1)))` for every `1 ≤ α`), ready to pair directly with any
+     `ENNReal.ofReal ((1 / 2) · 2 ^ (Nat.sqrt (N / 80))) ≤ γ₂^3(signMatrix ℝ (disjointness ...))`
+     (and general `2 ^ Ω(√(N / (α + 1)))` for every `α : ℝ`), ready to pair directly with any
      quantum protocol factorization `γ₂^α ≤ 2 ^ O(Q*)`.
 
 The primary journal text of [LinialShraibman2009] was not directly consulted for theorem-level
@@ -100,7 +103,7 @@ exact models.
 * `Cslib.Communication.IsGamma2Approx`: `α`-approximate factorization witness `γ₂(M) ≤ B` with
   `1 ≤ A x y * M x y ≤ α`.
 * `Cslib.Communication.gamma2Approx`: the Linial–Shraibman approximate factorization norm
-  `γ₂^α(A)`.
+  `γ₂^α(A)` valued in `ℝ≥0∞` (`⊤` when infeasible).
 
 ## Main results
 
@@ -145,7 +148,8 @@ public section
 namespace Cslib.Communication
 
 open Finset Matrix BitString Probability
-open scoped BigOperators RealInnerProductSpace Matrix.Norms.L2Operator MatrixOrder ComplexOrder
+open scoped BigOperators ENNReal RealInnerProductSpace Matrix.Norms.L2Operator MatrixOrder
+  ComplexOrder
 
 /-! ### Section 1: Weighted Spectral and Trace-Norm Duality for `γ₂` -/
 
@@ -258,7 +262,7 @@ theorem abs_sum_mul_le_gamma2Norm_mul_weighted_l2_opNorm
     have := gamma2Norm_nonneg F
     positivity
   · have hle : |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)| / C ≤ gamma2Norm F := by
-      refine le_gamma2Norm (exists_hasFactorNorm F) fun B hB => ?_
+      refine le_gamma2Norm fun B hB => ?_
       rw [div_le_iff₀ hC_pos]
       have h1 := hB.abs_sum_mul_le_weighted_l2_opNorm (M := M) a b
       calc |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)|
@@ -419,24 +423,35 @@ theorem traceNorm_le_gamma2Norm_mul_sqrt_card
   ∃ M : Matrix X Y ℝ, HasFactorNorm B M ∧
     ∀ x y, 1 ≤ A x y * M x y ∧ A x y * M x y ≤ α
 
-/-- The **Linial–Shraibman approximate factorization norm `γ₂^α(A)`**: the infimum of `γ₂(M)`
-over all matrices `M` with `1 ≤ A x y * M x y ≤ α` everywhere [LinialShraibman2009]. -/
-@[expose] noncomputable def gamma2Approx {X Y : Type*} (α : ℝ) (A : Matrix X Y ℝ) : ℝ :=
-  sInf {B : ℝ | IsGamma2Approx α B A}
-
-theorem gamma2Approx_nonneg {X Y : Type*} (α : ℝ) (A : Matrix X Y ℝ) :
-    0 ≤ gamma2Approx α A :=
-  Real.sInf_nonneg fun _ ⟨_, hM, _⟩ => hM.nonneg
+/-- The **Linial–Shraibman approximate factorization norm `γ₂^α(A)`**: the infimum in `ℝ≥0∞` of
+`ENNReal.ofReal B` over all matrices `M` with `γ₂(M) ≤ B` and `1 ≤ A x y * M x y ≤ α` everywhere
+(equaling `⊤` when no `α`-approximate factorization exists, e.g. for `α < 1` or when `A` has a zero
+entry) [LinialShraibman2009]. -/
+@[expose] noncomputable def gamma2Approx {X Y : Type*} (α : ℝ) (A : Matrix X Y ℝ) : ℝ≥0∞ :=
+  ⨅ (B : ℝ) (_ : IsGamma2Approx α B A), ENNReal.ofReal B
 
 theorem gamma2Approx_le {X Y : Type*} {α B : ℝ} {A : Matrix X Y ℝ}
-    (h : IsGamma2Approx α B A) : gamma2Approx α A ≤ B :=
-  csInf_le ⟨0, fun _ ⟨_, hM, _⟩ => hM.nonneg⟩ h
+    (h : IsGamma2Approx α B A) : gamma2Approx α A ≤ ENNReal.ofReal B :=
+  iInf₂_le B h
 
-theorem le_gamma2Approx {X Y : Type*} {α C : ℝ} {A : Matrix X Y ℝ}
-    (hne : ∃ B, IsGamma2Approx α B A)
-    (hC : ∀ B, IsGamma2Approx α B A → C ≤ B) :
+theorem le_gamma2Approx {X Y : Type*} {α : ℝ} {C : ℝ≥0∞} {A : Matrix X Y ℝ}
+    (hC : ∀ B, IsGamma2Approx α B A → C ≤ ENNReal.ofReal B) :
     C ≤ gamma2Approx α A :=
-  le_csInf hne hC
+  le_iInf₂ hC
+
+/-- `gamma2Approx α A = ⊤` if and only if no `α`-approximate factorization of `A` exists. -/
+theorem gamma2Approx_eq_top_iff {X Y : Type*} {α : ℝ} {A : Matrix X Y ℝ} :
+    gamma2Approx α A = ⊤ ↔ ¬ ∃ B, IsGamma2Approx α B A := by
+  simp [gamma2Approx, ENNReal.ofReal_ne_top]
+
+/-- On nonempty domains, `α < 1` makes the band `1 ≤ A x y * M x y ≤ α` empty, so
+`gamma2Approx α A = ⊤`. -/
+private theorem gamma2Approx_eq_top_of_lt_one {X Y : Type*} [Nonempty X] [Nonempty Y]
+    {α : ℝ} (hα : α < 1) (A : Matrix X Y ℝ) : gamma2Approx α A = ⊤ := by
+  refine gamma2Approx_eq_top_iff.mpr fun ⟨_, _, _, hbd⟩ => ?_
+  obtain ⟨x⟩ := ‹Nonempty X›
+  obtain ⟨y⟩ := ‹Nonempty Y›
+  linarith [(hbd x y).1, (hbd x y).2]
 
 /-- For any finite `±1` matrix `A` (`∀ x y, A x y ^ 2 = 1`) and `1 ≤ α`, the set of
 `α`-approximate factorization bounds is nonempty (witnessed by `M = A`). -/
@@ -446,69 +461,72 @@ theorem exists_isGamma2Approx_of_sq_eq_one {X Y : Type*} [Finite X] [Finite Y]
   obtain ⟨B, hB⟩ := exists_hasFactorNorm A
   exact ⟨B, A, hB, fun x y => by rw [← sq, hA x y]; exact ⟨le_rfl, hα⟩⟩
 
-/-- `γ₂^α(A)` is nonincreasing in `α` whenever `A` is a finite `±1` matrix (more generally,
-whenever an `α₁`-approximation exists). -/
+/-- `γ₂^α(A)` is nonincreasing in `α` for every matrix `A` (with infeasible `α` equal to `⊤`). -/
 theorem gamma2Approx_anti {X Y : Type*} {α₁ α₂ : ℝ} {A : Matrix X Y ℝ}
-    (hα : α₁ ≤ α₂) (hne : ∃ B, IsGamma2Approx α₁ B A) :
+    (hα : α₁ ≤ α₂) :
     gamma2Approx α₂ A ≤ gamma2Approx α₁ A :=
-  le_csInf hne fun _ ⟨M, hM, hbd⟩ =>
+  le_gamma2Approx fun _ ⟨M, hM, hbd⟩ =>
     gamma2Approx_le ⟨M, hM, fun x y => ⟨(hbd x y).1, (hbd x y).2.trans hα⟩⟩
 
-/-- At `α = 1`, `γ₂^1(A) = γ₂(A)` for every `±1` matrix `A` (`∀ x y, A x y ^ 2 = 1`). -/
-theorem gamma2Approx_one_eq_gamma2Norm {X Y : Type*} {A : Matrix X Y ℝ}
+/-- At `α = 1`, `γ₂^1(A) = ENNReal.ofReal (γ₂(A))` for every finite `±1` matrix `A`
+(`∀ x y, A x y ^ 2 = 1`). -/
+theorem gamma2Approx_one_eq_gamma2Norm {X Y : Type*} [Finite X] [Finite Y] {A : Matrix X Y ℝ}
     (hA : ∀ x y, A x y ^ 2 = 1) :
-    gamma2Approx 1 A = gamma2Norm A := by
-  unfold gamma2Approx gamma2Norm
-  congr 1
-  ext B
-  constructor
-  · rintro ⟨M, hM, hbd⟩
-    have hMA : M = A := by
-      ext x y
-      have h1 : A x y * M x y = 1 := le_antisymm (hbd x y).2 (hbd x y).1
-      calc M x y = A x y ^ 2 * M x y := by rw [hA x y, one_mul]
-        _ = A x y * (A x y * M x y) := by ring
-        _ = A x y := by rw [h1, mul_one]
-    exact hMA ▸ hM
-  · intro hB
-    exact ⟨A, hB, fun x y => by rw [← sq, hA x y]; exact ⟨le_rfl, le_rfl⟩⟩
+    gamma2Approx 1 A = ENNReal.ofReal (gamma2Norm A) := by
+  have hiff : ∀ B, IsGamma2Approx 1 B A ↔ HasFactorNorm B A := fun B => by
+    constructor
+    · rintro ⟨M, hM, hbd⟩
+      have hMA : M = A := by
+        ext x y
+        have h1 : A x y * M x y = 1 := le_antisymm (hbd x y).2 (hbd x y).1
+        calc M x y = A x y ^ 2 * M x y := by rw [hA x y, one_mul]
+          _ = A x y * (A x y * M x y) := by ring
+          _ = A x y := by rw [h1, mul_one]
+      exact hMA ▸ hM
+    · intro hB
+      exact ⟨A, hB, fun x y => by rw [← sq, hA x y]; exact ⟨le_rfl, le_rfl⟩⟩
+  apply le_antisymm
+  · refine ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
+    obtain ⟨B, hB, hBlt⟩ := exists_lt_of_csInf_lt
+      (show {B : ℝ | HasFactorNorm B A}.Nonempty from exists_hasFactorNorm A)
+      (lt_add_of_pos_right (gamma2Norm A) (NNReal.coe_pos.mpr hε))
+    calc gamma2Approx 1 A
+        ≤ ENNReal.ofReal B := gamma2Approx_le ((hiff B).mpr hB)
+      _ ≤ ENNReal.ofReal (gamma2Norm A + (ε : ℝ)) := ENNReal.ofReal_le_ofReal hBlt.le
+      _ = ENNReal.ofReal (gamma2Norm A) + (ε : ℝ≥0∞) := by
+          rw [ENNReal.ofReal_add (gamma2Norm_nonneg A) (NNReal.coe_nonneg ε),
+            ENNReal.ofReal_coe_nnreal]
+  · exact le_gamma2Approx fun B hB => ENNReal.ofReal_le_ofReal (gamma2Norm_le ((hiff B).mp hB))
 
 /-- Margin complexity `mc(f) = γ₂^∞(signMatrix ℝ f)` is at most `γ₂^α(signMatrix ℝ f)` for every
-finite `f` and `1 ≤ α`. -/
+finite `f` and `α : ℝ`. -/
 theorem marginComplexity_le_gamma2Approx {X Y : Type*} [Finite X] [Finite Y]
-    {α : ℝ} (hα : 1 ≤ α) (f : X → Y → Bool) :
-    marginComplexity f ≤ gamma2Approx α (signMatrix ℝ f) := by
-  have hsq : ∀ x y, signMatrix ℝ f x y ^ 2 = 1 := fun x y => by
-    rw [signMatrix_apply_eq_signVal]; cases f x y <;> norm_num [signVal]
-  refine le_gamma2Approx (exists_isGamma2Approx_of_sq_eq_one hα hsq) fun B ⟨M, hM, hbd⟩ => ?_
-  exact marginComplexity_le hM fun x y => by rw [mul_comm]; exact (hbd x y).1
+    (α : ℝ) (f : X → Y → Bool) :
+    ENNReal.ofReal (marginComplexity f) ≤ gamma2Approx α (signMatrix ℝ f) :=
+  le_gamma2Approx fun _ ⟨_, hM, hbd⟩ =>
+    ENNReal.ofReal_le_ofReal (marginComplexity_le hM fun x y => by rw [mul_comm]; exact (hbd x y).1)
 
 /-- Pullback / submatrix monotonicity for `γ₂^α`: restricting inputs cannot increase `γ₂^α`. -/
 theorem gamma2Approx_comp_le {X Y X' Y' : Type*} {α : ℝ} {A : Matrix X Y ℝ}
-    (φ : X' → X) (ψ : Y' → Y) (hne : ∃ B, IsGamma2Approx α B A) :
+    (φ : X' → X) (ψ : Y' → Y) :
     gamma2Approx α (A.submatrix φ ψ) ≤ gamma2Approx α A :=
-  le_gamma2Approx hne fun _ ⟨M, hM, hbd⟩ =>
+  le_gamma2Approx fun _ ⟨M, hM, hbd⟩ =>
     gamma2Approx_le ⟨M.submatrix φ ψ, hM.submatrix φ ψ, fun x y => hbd (φ x) (ψ y)⟩
 
 /-- Transposition invariance of `γ₂^α`. -/
 theorem gamma2Approx_transpose {X Y : Type*} (α : ℝ) (A : Matrix X Y ℝ) :
     gamma2Approx α Aᵀ = gamma2Approx α A := by
-  unfold gamma2Approx
-  congr 1
-  ext B
-  constructor
-  · rintro ⟨M, hM, hbd⟩
-    exact ⟨Mᵀ, hM.transpose, fun x y => hbd y x⟩
-  · rintro ⟨M, hM, hbd⟩
-    exact ⟨Mᵀ, hM.transpose, fun y x => hbd x y⟩
+  apply le_antisymm <;> refine le_gamma2Approx fun _ ⟨M, hM, hbd⟩ => gamma2Approx_le ?_
+  · exact ⟨Mᵀ, hM.transpose, fun x y => hbd y x⟩
+  · exact ⟨Mᵀ, hM.transpose, fun y x => hbd x y⟩
 
 /-- Equivalence with `ℓ^∞` `ε`-approximation: if `HasFactorNorm B F` and
 `|F x y - A x y| ≤ ε` (`0 ≤ ε < 1`) for a `±1` matrix `A`, then
-`gamma2Approx ((1 + ε) / (1 - ε)) A ≤ B / (1 - ε)`. -/
+`gamma2Approx ((1 + ε) / (1 - ε)) A ≤ ENNReal.ofReal (B / (1 - ε))`. -/
 theorem gamma2Approx_le_div_of_abs_sub_le {X Y : Type*} {A F : Matrix X Y ℝ} {B ε : ℝ}
     (hA : ∀ x y, A x y = 1 ∨ A x y = -1) (hε : ε < 1)
     (hF : HasFactorNorm B F) (happrox : ∀ x y, |F x y - A x y| ≤ ε) :
-    gamma2Approx ((1 + ε) / (1 - ε)) A ≤ B / (1 - ε) := by
+    gamma2Approx ((1 + ε) / (1 - ε)) A ≤ ENNReal.ofReal (B / (1 - ε)) := by
   have hpos : 0 < 1 - ε := by linarith
   refine gamma2Approx_le ⟨(1 - ε)⁻¹ • F, ?_, fun x y => ?_⟩
   · have hsm := hF.smul (1 - ε)⁻¹
@@ -644,16 +662,23 @@ theorem PublicCoin.Solves.gamma2Approx_le {X Y : Type*} [Finite X] [Finite Y]
     (hε : ε < 1 / 2)
     (hsolves : μ.Solves ε (fun x y b => f x y = b) Set.univ Set.univ)
     (hdepth : μ.depth ≤ c) :
-    (1 - 2 * ε) * gamma2Approx (1 / (1 - 2 * ε)) (signMatrix ℝ f) ≤ Real.sqrt ((2 : ℝ) ^ c) := by
+    ENNReal.ofReal (1 - 2 * ε) * gamma2Approx (1 / (1 - 2 * ε)) (signMatrix ℝ f) ≤
+      ENNReal.ofReal (Real.sqrt ((2 : ℝ) ^ c)) := by
   have hpos : 0 < 1 - 2 * ε := by linarith
   have hle := _root_.Cslib.Communication.gamma2Approx_le (hsolves.exists_isGamma2Approx hε hdepth)
-  exact (le_div_iff₀' hpos).mp hle
+  calc ENNReal.ofReal (1 - 2 * ε) * gamma2Approx (1 / (1 - 2 * ε)) (signMatrix ℝ f)
+      ≤ ENNReal.ofReal (1 - 2 * ε) * ENNReal.ofReal (Real.sqrt ((2 : ℝ) ^ c) / (1 - 2 * ε)) :=
+        mul_le_mul_right hle _
+    _ = ENNReal.ofReal ((1 - 2 * ε) * (Real.sqrt ((2 : ℝ) ^ c) / (1 - 2 * ε))) :=
+        (ENNReal.ofReal_mul hpos.le).symm
+    _ = ENNReal.ofReal (Real.sqrt ((2 : ℝ) ^ c)) := by rw [mul_div_cancel₀ _ hpos.ne']
 
 /-- Communication-complexity form of `PublicCoin.Solves.gamma2Approx_le`. -/
 theorem PublicCoin.gamma2Approx_le_of_ecomplexityFun_le {X Y : Type*} [Finite X] [Finite Y]
     {f : X → Y → Bool} {ε : ℝ} {c : ℕ} (hε : ε < 1 / 2)
     (hc : PublicCoin.ecomplexityFun ε f ≤ c) :
-    (1 - 2 * ε) * gamma2Approx (1 / (1 - 2 * ε)) (signMatrix ℝ f) ≤ Real.sqrt ((2 : ℝ) ^ c) := by
+    ENNReal.ofReal (1 - 2 * ε) * gamma2Approx (1 / (1 - 2 * ε)) (signMatrix ℝ f) ≤
+      ENNReal.ofReal (Real.sqrt ((2 : ℝ) ^ c)) := by
   obtain ⟨μ, hsol, hdepth⟩ := PublicCoin.ecomplexity_le_iff.mp hc
   exact hsol.gamma2Approx_le hε hdepth
 
@@ -661,11 +686,14 @@ theorem PublicCoin.gamma2Approx_le_of_ecomplexityFun_le {X Y : Type*} [Finite X]
 theorem PublicCoin.gamma2Approx_three_le_of_ecomplexityFun_one_third_le
     {X Y : Type*} [Finite X] [Finite Y] {f : X → Y → Bool} {c : ℕ}
     (hc : PublicCoin.ecomplexityFun (1 / 3) f ≤ c) :
-    gamma2Approx 3 (signMatrix ℝ f) ≤ 3 * Real.sqrt ((2 : ℝ) ^ c) := by
-  have h := PublicCoin.gamma2Approx_le_of_ecomplexityFun_le (by norm_num : (1 / 3 : ℝ) < 1 / 2) hc
-  have h3 : (1 : ℝ) / (1 - 2 * (1 / 3 : ℝ)) = 3 := by norm_num
-  rw [h3] at h
-  linarith
+    gamma2Approx 3 (signMatrix ℝ f) ≤ ENNReal.ofReal (3 * Real.sqrt ((2 : ℝ) ^ c)) := by
+  obtain ⟨μ, hsol, hdepth⟩ := PublicCoin.ecomplexity_le_iff.mp hc
+  have h := _root_.Cslib.Communication.gamma2Approx_le
+    (hsol.exists_isGamma2Approx (by norm_num : (1 / 3 : ℝ) < 1 / 2) hdepth)
+  have h1 : (1 : ℝ) / (1 - 2 * (1 / 3 : ℝ)) = 3 := by norm_num
+  have h2 : Real.sqrt ((2 : ℝ) ^ c) / (1 - 2 * (1 / 3 : ℝ)) = 3 * Real.sqrt ((2 : ℝ) ^ c) := by
+    ring
+  rwa [h1, h2] at h
 
 /-- **Dual spectral lower bound for `IsGamma2Approx`**: for any `±1` matrix `A`, any dual matrix
 `Ψ : Matrix X Y ℝ`, and any `IsGamma2Approx α B A`,
@@ -714,44 +742,42 @@ theorem IsGamma2Approx.dual_l2_opNorm_lower_bound
   exact hlo.trans ((le_abs_self _).trans (hM.abs_sum_mul_le_l2_opNorm))
 
 /-- **Dual spectral lower bound for `gamma2Approx`** [LinialShraibman2009]: for any `±1` matrix
-`A`, `1 ≤ α`, and dual matrix `Ψ`,
-`((α + 1) / 2) ⟨A, Ψ⟩ - ((α - 1) / 2) ‖Ψ‖₁ ≤ γ₂^α(A) · √(|X| · |Y|) · ‖Ψ‖`. -/
+`A`, `α : ℝ`, and dual matrix `Ψ`,
+`ENNReal.ofReal (((α + 1) / 2) ⟨A, Ψ⟩ - ((α - 1) / 2) ‖Ψ‖₁) ≤ γ₂^α(A) · √(|X| · |Y|) · ‖Ψ‖`. -/
 theorem gamma2Approx_dual_l2_opNorm_lower_bound
     {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq Y]
-    {α : ℝ} (hα : 1 ≤ α) {A : Matrix X Y ℝ} (hA : ∀ x y, A x y = 1 ∨ A x y = -1)
+    {α : ℝ} {A : Matrix X Y ℝ} (hA : ∀ x y, A x y = 1 ∨ A x y = -1)
     (Ψ : Matrix X Y ℝ) :
-    ((α + 1) / 2) * (∑ x : X, ∑ y : Y, A x y * Ψ x y) -
-        ((α - 1) / 2) * (∑ x : X, ∑ y : Y, |Ψ x y|) ≤
-      gamma2Approx α A * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖ := by
-  have hsq : ∀ x y, A x y ^ 2 = 1 := fun x y => by rcases hA x y with h | h <;> rw [h] <;> norm_num
-  have hne := exists_isGamma2Approx_of_sq_eq_one hα hsq
+    ENNReal.ofReal (((α + 1) / 2) * (∑ x : X, ∑ y : Y, A x y * Ψ x y) -
+        ((α - 1) / 2) * (∑ x : X, ∑ y : Y, |Ψ x y|)) ≤
+      gamma2Approx α A *
+        ENNReal.ofReal (Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖) := by
   set C := Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖
   have hC_nn : 0 ≤ C := by positivity
   rcases hC_nn.eq_or_lt with hC0 | hC_pos
-  · obtain ⟨B, hB⟩ := hne
-    have h1 := hB.dual_l2_opNorm_lower_bound hA Ψ
-    have hzero : B * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖ = 0 := by
-      have : B * C = 0 := by rw [← hC0, mul_zero]
-      linarith [show B * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖ = B * C by
-        dsimp only [C]; ring]
-    have hrhs : gamma2Approx α A * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖ =
-        0 := by
-      have : gamma2Approx α A * C = 0 := by rw [← hC0, mul_zero]
-      linarith [show gamma2Approx α A * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) *
-        ‖Ψ‖ = gamma2Approx α A * C by dsimp only [C]; ring]
-    linarith
-  · have hle :
-        (((α + 1) / 2) * (∑ x : X, ∑ y : Y, A x y * Ψ x y) -
-          ((α - 1) / 2) * (∑ x : X, ∑ y : Y, |Ψ x y|)) / C ≤ gamma2Approx α A := by
-      refine le_gamma2Approx hne fun B hB => ?_
-      rw [div_le_iff₀ hC_pos]
-      have h1 := hB.dual_l2_opNorm_lower_bound hA Ψ
-      calc _ ≤ B * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖ := h1
-        _ = B * C := by dsimp only [C]; ring
-    have hmul := (div_le_iff₀ hC_pos).mp hle
-    calc _ ≤ gamma2Approx α A * C := hmul
-      _ = gamma2Approx α A * Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) * ‖Ψ‖ := by
-          dsimp only [C]; ring
+  · have hlhs0 : ((α + 1) / 2) * (∑ x : X, ∑ y : Y, A x y * Ψ x y) -
+        ((α - 1) / 2) * (∑ x : X, ∑ y : Y, |Ψ x y|) = 0 := by
+      rcases mul_eq_zero.mp hC0.symm with hsqrt | hnorm
+      · have hprod : (Fintype.card X : ℝ) * (Fintype.card Y : ℝ) = 0 := by
+          have := congrArg (· ^ 2) hsqrt
+          simpa [Real.sq_sqrt (by positivity : (0 : ℝ) ≤ (Fintype.card X : ℝ) * Fintype.card Y)]
+            using this
+        rcases mul_eq_zero.mp hprod with hX | hY
+        · have : IsEmpty X := Fintype.card_eq_zero_iff.mp (Nat.cast_eq_zero.mp hX)
+          simp
+        · have : IsEmpty Y := Fintype.card_eq_zero_iff.mp (Nat.cast_eq_zero.mp hY)
+          simp
+      · have hΨ : Ψ = 0 := norm_eq_zero.mp hnorm
+        simp [hΨ]
+    rw [hlhs0, ENNReal.ofReal_zero]
+    exact zero_le
+  · have hC_ne0 : ENNReal.ofReal C ≠ 0 := ENNReal.ofReal_ne_zero_iff.mpr hC_pos
+    rw [← ENNReal.div_le_iff hC_ne0 ENNReal.ofReal_ne_top]
+    refine le_gamma2Approx fun B hB => ?_
+    have hB_nn : 0 ≤ B := let ⟨_, hM, _⟩ := hB; hM.nonneg
+    rw [ENNReal.div_le_iff hC_ne0 ENNReal.ofReal_ne_top, ← ENNReal.ofReal_mul hB_nn]
+    exact ENNReal.ofReal_le_ofReal (by
+      simpa only [C, mul_assoc] using hB.dual_l2_opNorm_lower_bound hA Ψ)
 
 /-! ### Section 3: Sherstov (2011) `γ₂^α`-Pattern-Matrix Lifting Theorem -/
 
@@ -759,12 +785,17 @@ theorem gamma2Approx_dual_l2_opNorm_lower_bound
 [Sherstov, Theorem 1.1 and Section 5][Sherstov2011PatternMatrix] (combining
 `gamma2Approx_dual_l2_opNorm_lower_bound` [LinialShraibman2009] with
 `l2_opNorm_patternMatrix_eq`, Theorem 4.3): if `f : (Fin n → Bool) → Bool` admits a dual
-polynomial `ψ` orthogonal to degree `≤ d` with advantage `γ`, then for every `1 ≤ k` and `1 ≤ α`,
-`(((α + 1) / 2) * γ - ((α - 1) / 2)) * √(k ^ (d + 1)) ≤ γ₂^α(signMatrix ℝ (patternFun n k f))`. -/
-theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {α γ : ℝ} (hα : 1 ≤ α)
+polynomial `ψ` orthogonal to degree `≤ d` with advantage `γ`, then for every `1 ≤ k` and `α : ℝ`,
+`ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * √(k ^ (d + 1))) ≤ γ₂^α(patternFun n k f)`.
+-/
+theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {α γ : ℝ}
     {f : (Fin n → Bool) → Bool} {ψ : (Fin n → Bool) → ℝ} (hdual : IsDualPoly d γ f ψ) :
-    (((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1)) ≤
+    ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1))) ≤
       gamma2Approx α (signMatrix ℝ (patternFun n k f)) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · have : Nonempty (Fin n → Fin k) := ⟨fun _ => ⟨0, hk⟩⟩
+    rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
   let Ψ := patternMatrix n k ψ
   have hA : ∀ x y, signMatrix ℝ (patternFun n k f) x y = 1 ∨
@@ -813,7 +844,7 @@ theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {�
           mul_le_mul_of_nonneg_left hspec_max (by positivity)
       _ = ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1)) := by
           rw [mul_pow]; field_simp
-  have hdual_lb := gamma2Approx_dual_l2_opNorm_lower_bound hα hA Ψ
+  have hdual_lb := gamma2Approx_dual_l2_opNorm_lower_bound (α := α) hA Ψ
   have hlhs_ge :
       (((α + 1) / 2) * γ - ((α - 1) / 2)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) ≤
       ((α + 1) / 2) * (∑ x, ∑ y, signMatrix ℝ (patternFun n k f) x y * Ψ x y) -
@@ -821,69 +852,74 @@ theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {�
     rw [hnorm_eq]
     have h1 := mul_le_mul_of_nonneg_left hcorr (by linarith : (0 : ℝ) ≤ (α + 1) / 2)
     linarith
-  have hrhs_le :
-      gamma2Approx α (signMatrix ℝ (patternFun n k f)) *
-          Real.sqrt ((Fintype.card (Fin n → Fin k → Bool) : ℝ) *
-            (Fintype.card ((Fin n → Fin k) × (Fin n → Bool)) : ℝ)) * ‖Ψ‖ ≤
-      gamma2Approx α (signMatrix ℝ (patternFun n k f)) *
-          (((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1))) := by
-    rw [mul_assoc]
-    exact mul_le_mul_of_nonneg_left hspec_prod (gamma2Approx_nonneg _ _)
-  have hcomb := hlhs_ge.trans (hdual_lb.trans hrhs_le)
-  have hpos_card : (0 : ℝ) < (2 : ℝ) ^ (n * k) * (k : ℝ) ^ n := by positivity
-  have hpos_sq : (0 : ℝ) < Real.sqrt ((k : ℝ) ^ (d + 1)) := Real.sqrt_pos.mpr (by positivity)
-  have hcancel :
-      (((α + 1) / 2) * γ - ((α - 1) / 2)) ≤
-        gamma2Approx α (signMatrix ℝ (patternFun n k f)) / Real.sqrt ((k : ℝ) ^ (d + 1)) := by
-    refine le_of_mul_le_mul_right ?_ hpos_card
-    calc (((α + 1) / 2) * γ - ((α - 1) / 2)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n)
-        ≤ gamma2Approx α (signMatrix ℝ (patternFun n k f)) *
-            (((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1))) := hcomb
-      _ = gamma2Approx α (signMatrix ℝ (patternFun n k f)) / Real.sqrt ((k : ℝ) ^ (d + 1)) *
-            ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) := by ring
-  exact (le_div_iff₀ hpos_sq).mp hcancel
+  have hpos_q : (0 : ℝ) < ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1)) := by
+    positivity
+  have hcomb :
+      ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n)) ≤
+        gamma2Approx α (signMatrix ℝ (patternFun n k f)) *
+          ENNReal.ofReal (((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1))) :=
+    (ENNReal.ofReal_le_ofReal hlhs_ge).trans
+      (hdual_lb.trans (mul_le_mul_right (ENNReal.ofReal_le_ofReal hspec_prod) _))
+  have hdiv := (ENNReal.div_le_iff (ENNReal.ofReal_ne_zero_iff.mpr hpos_q)
+    ENNReal.ofReal_ne_top).mpr hcomb
+  rw [← ENNReal.ofReal_div_of_pos hpos_q] at hdiv
+  have hsimp :
+      (((α + 1) / 2) * γ - ((α - 1) / 2)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) /
+          (((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1))) =
+        (((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1)) := by
+    field_simp
+  rwa [hsimp] at hdiv
 
 /-- **Sherstov's `γ₂^α`-Pattern-Matrix Lifting Theorem (approximate-degree form)**
 [Sherstov, Theorem 1.1][Sherstov2011PatternMatrix]: if `¬ IsApproxByDegree d γ f`, then for every
-`1 ≤ k` and `1 ≤ α`,
-`(((α + 1) / 2) * γ - ((α - 1) / 2)) * √(k ^ (d + 1)) ≤ γ₂^α(signMatrix ℝ (patternFun n k f))`. -/
+`1 ≤ k` and `α : ℝ`,
+`ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * √(k ^ (d + 1))) ≤ γ₂^α(patternFun n k f)`.
+-/
 theorem gamma2Approx_patternFun_ge_of_not_isApproxByDegree {n k d : ℕ} (hk : 1 ≤ k)
-    {α γ : ℝ} (hα : 1 ≤ α) {f : (Fin n → Bool) → Bool}
+    {α γ : ℝ} {f : (Fin n → Bool) → Bool}
     (hnot : ¬ IsApproxByDegree d γ f) :
-    (((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1)) ≤
+    ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1))) ≤
       gamma2Approx α (signMatrix ℝ (patternFun n k f)) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · have : Nonempty (Fin n → Fin k) := ⟨fun _ => ⟨0, hk⟩⟩
+    rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   by_cases hγ : 0 ≤ γ
   · obtain ⟨ψ, hdual, _⟩ := exists_isDualPoly_of_not_isApproxByDegree hγ hnot
-    exact gamma2Approx_patternFun_ge_of_isDualPoly hk hα hdual
+    exact gamma2Approx_patternFun_ge_of_isDualPoly hk hdual
   · have hcoef : ((α + 1) / 2) * γ - ((α - 1) / 2) ≤ 0 := by nlinarith
-    exact (mul_nonpos_of_nonpos_of_nonneg hcoef (Real.sqrt_nonneg _)).trans
-      (gamma2Approx_nonneg _ _)
+    rw [ENNReal.ofReal_eq_zero.mpr (mul_nonpos_of_nonpos_of_nonneg hcoef (Real.sqrt_nonneg _))]
+    exact zero_le
 
 /-! ### Section 4: Explicit `γ₂^α` Lower Bounds (`IP_n`, `AC⁰` Tribes, and `DISJ_N`) -/
 
-/-- **Inner Product mod 2 (`2 ^ Ω(n)`)**: for every `n : ℕ` and every `1 ≤ α`,
-`√(2 ^ n) ≤ γ₂^α(signMatrix ℝ (dotProduct_n))`. -/
-theorem sqrt_two_pow_le_gamma2Approx_dotProduct (n : ℕ) {α : ℝ} (hα : 1 ≤ α) :
-    Real.sqrt ((2 : ℝ) ^ n) ≤
+/-- **Inner Product mod 2 (`2 ^ Ω(n)`)**: for every `n : ℕ` and every `α : ℝ`,
+`ENNReal.ofReal (√(2 ^ n)) ≤ γ₂^α(signMatrix ℝ (dotProduct_n))`. -/
+theorem sqrt_two_pow_le_gamma2Approx_dotProduct (n : ℕ) (α : ℝ) :
+    ENNReal.ofReal (Real.sqrt ((2 : ℝ) ^ n)) ≤
       gamma2Approx α (signMatrix ℝ (fun x y : BitString n => x ⬝ᵥ y)) := by
   have h1 : Real.sqrt ((2 : ℝ) ^ n) ≤
       marginComplexity (fun x y : BitString n => x ⬝ᵥ y) := by
     simpa [Fintype.card_fin] using sqrt_two_pow_le_marginComplexity_dotProduct (ι := Fin n)
-  exact h1.trans (marginComplexity_le_gamma2Approx hα _)
+  exact (ENNReal.ofReal_le_ofReal h1).trans (marginComplexity_le_gamma2Approx α _)
 
-/-- **Minsky–Papert `AC⁰` Tribes (`2 ^ Ω(m) = 2 ^ Ω(N^{1/3})`)**: for every `m : ℕ` and `1 ≤ α`,
-`(1 / 2) * 2 ^ m ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`. -/
-theorem gamma2Approx_patternFun_tribes_ge (m : ℕ) {α : ℝ} (hα : 1 ≤ α) :
-    (1 / 2 : ℝ) * (2 : ℝ) ^ m ≤
+/-- **Minsky–Papert `AC⁰` Tribes (`2 ^ Ω(m) = 2 ^ Ω(N^{1/3})`)**: for every `m : ℕ` and `α : ℝ`,
+`ENNReal.ofReal ((1 / 2) * 2 ^ m) ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`. -/
+theorem gamma2Approx_patternFun_tribes_ge (m : ℕ) (α : ℝ) :
+    ENNReal.ofReal ((1 / 2 : ℝ) * (2 : ℝ) ^ m) ≤
       gamma2Approx α
         (signMatrix ℝ (patternFun (m * (4 * m ^ 2)) 4 (BitString.tribes (4 * m ^ 2) m))) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   by_cases hm : m = 0
   · subst hm
     simp only [pow_zero, mul_one]
-    have h1 : (1 : ℝ) ≤ marginComplexity
-        (patternFun (0 * (4 * 0 ^ 2)) 4 (BitString.tribes (4 * 0 ^ 2) 0)) :=
-      one_le_marginComplexity (exists_unitMargin _)
-    linarith [h1.trans (marginComplexity_le_gamma2Approx hα _)]
+    have h1 : (1 / 2 : ℝ) ≤ marginComplexity
+        (patternFun (0 * (4 * 0 ^ 2)) 4 (BitString.tribes (4 * 0 ^ 2) 0)) := by
+      linarith [one_le_marginComplexity
+        (f := patternFun (0 * (4 * 0 ^ 2)) 4 (BitString.tribes (4 * 0 ^ 2) 0))]
+    exact (ENNReal.ofReal_le_ofReal h1).trans (marginComplexity_le_gamma2Approx α _)
   · have hm1 : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr hm
     set γ : ℝ := 1 - 1 / (α + 1)
     have hα1 : 0 < α + 1 := by linarith
@@ -892,7 +928,7 @@ theorem gamma2Approx_patternFun_tribes_ge (m : ℕ) {α : ℝ} (hα : 1 ≤ α) 
     have hnot_ptf : ¬ BitString.IsPTF (m - 1) (BitString.tribes (4 * m ^ 2) m) :=
       BitString.not_isPTF_minskyPapert_of_lt (by omega)
     have hnot_approx := not_isApproxByDegree_of_not_isPTF hγ_lt hnot_ptf
-    have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα
+    have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) (α := α)
       hnot_approx
     have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by
       dsimp only [γ]; field_simp; ring
@@ -1005,13 +1041,16 @@ private theorem disjointness_disjEmbed {n N : ℕ} (h : 8 * n ≤ N)
       · simp [hj]
     · simp [disjEmbedAlice, hlt]
 
-/-- **Set Disjointness `γ₂^α` lower bound (general `α ≥ 1`)**: for any `1 ≤ α` and `d, N : ℕ`
+/-- **Set Disjointness `γ₂^α` lower bound (general `α : ℝ`)**: for any `α : ℝ` and `d, N : ℕ`
 with `2 * (α + 1) * d ^ 2 < N / 8`,
-`(1 / 2) * 2 ^ (d + 1) ≤ γ₂^α(signMatrix ℝ (disjointness : BitString N → BitString N → Bool))`. -/
-theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ} (hα : 1 ≤ α)
+`ENNReal.ofReal ((1 / 2) * 2 ^ (d + 1)) ≤ γ₂^α(signMatrix ℝ (disjointness : BitString N → ...))`. -/
+theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ}
     (hd : 2 * (α + 1) * (d : ℝ) ^ 2 < (N / 8 : ℕ)) :
-    (1 / 2 : ℝ) * (2 : ℝ) ^ (d + 1) ≤
+    ENNReal.ofReal ((1 / 2 : ℝ) * (2 : ℝ) ^ (d + 1)) ≤
       gamma2Approx α (signMatrix ℝ (disjointness : BitString N → BitString N → Bool)) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   set n := N / 8
   have hfit : 8 * n ≤ N := Nat.mul_div_le N 8
   set γ : ℝ := 1 - 1 / (α + 1)
@@ -1021,7 +1060,8 @@ theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ} (hα : 1 ≤ α)
     rw [h1g, one_div_mul_eq_div, lt_div_iff₀ hα1]
     linarith
   have hnot := not_isApproxByDegree_nor hd_nor
-  have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα hnot
+  have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) (α := α)
+    hnot
   have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by dsimp only [γ]; field_simp; ring
   have hpow : Real.sqrt (((4 : ℕ) : ℝ) ^ (d + 1)) = (2 : ℝ) ^ (d + 1) := by
     rw [Nat.cast_ofNat, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, mul_comm 2 (d + 1), pow_mul,
@@ -1033,25 +1073,21 @@ theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ} (hα : 1 ≤ α)
         (disjEmbedAlice (N := N)) (disjEmbedBob (N := N)) := by
     ext x y
     simp only [Matrix.submatrix_apply, signMatrix_apply_eq_signVal, disjointness_disjEmbed hfit]
-  have hne : ∃ B, IsGamma2Approx α B
-      (signMatrix ℝ (disjointness : BitString N → BitString N → Bool)) :=
-    exists_isGamma2Approx_of_sq_eq_one hα fun x y => by
-      rw [signMatrix_apply_eq_signVal]; cases disjointness x y <;> norm_num [signVal]
   exact hlift.trans
-    (hsubmat ▸ gamma2Approx_comp_le (disjEmbedAlice (N := N)) (disjEmbedBob (N := N)) hne)
+    (hsubmat ▸ gamma2Approx_comp_le (disjEmbedAlice (N := N)) (disjEmbedBob (N := N)))
 
 /-- **Closed-form `γ₂^3(DISJ_N) ≥ (1 / 2) * 2 ^ √(N / 80)` lower bound for all `N : ℕ`**
 [Sherstov2011PatternMatrix][LinialShraibman2009]: immediately gives `2 ^ Ω(√N)` approximate
 factorization norm for Set Disjointness, matching Razborov (2003) / Sherstov (2011). -/
 theorem gamma2Approx_three_disjointness_ge (N : ℕ) :
-    (1 / 2 : ℝ) * (2 : ℝ) ^ (Nat.sqrt (N / 80)) ≤
+    ENNReal.ofReal ((1 / 2 : ℝ) * (2 : ℝ) ^ (Nat.sqrt (N / 80))) ≤
       gamma2Approx 3 (signMatrix ℝ (disjointness : BitString N → BitString N → Bool)) := by
   by_cases hN : N < 80
   · have hq : N / 80 = 0 := Nat.div_eq_of_lt hN
     rw [hq, Nat.sqrt_zero, pow_zero, mul_one]
-    have h1 : (1 : ℝ) ≤ marginComplexity (disjointness : BitString N → BitString N → Bool) :=
-      one_le_marginComplexity (exists_unitMargin (disjointness : BitString N → BitString N → Bool))
-    linarith [h1.trans (marginComplexity_le_gamma2Approx (by norm_num : (1 : ℝ) ≤ 3) _)]
+    have h1 : (1 / 2 : ℝ) ≤ marginComplexity (disjointness : BitString N → BitString N → Bool) := by
+      linarith [one_le_marginComplexity (f := (disjointness : BitString N → BitString N → Bool))]
+    exact (ENNReal.ofReal_le_ofReal h1).trans (marginComplexity_le_gamma2Approx 3 _)
   · push Not at hN
     set s := Nat.sqrt (N / 80)
     have hs_pos : 1 ≤ s := Nat.le_sqrt.mpr (by omega)
@@ -1064,8 +1100,7 @@ theorem gamma2Approx_three_disjointness_ge (N : ℕ) :
         have hsq_d : d ^ 2 < N / 80 := by nlinarith
         omega
       cast_linarith [hd_nat]
-    simpa only [hd_succ] using gamma2Approx_disjointness_ge (N := N) (d := d) (α := 3)
-      (by norm_num) hd_lt
+    simpa only [hd_succ] using gamma2Approx_disjointness_ge (N := N) (d := d) (α := 3) hd_lt
 
 /-- **End-to-end `γ₂^3` lower bound on public-coin Set Disjointness (`R_{1/3}(DISJ_N) = Ω(√N)`)**:
 combining `gamma2Approx_three_disjointness_ge` with
@@ -1075,6 +1110,7 @@ theorem PublicCoin.sqrt_disjointness_le_ecomplexityFun_via_gamma2 {N c : ℕ}
     (2 : ℝ) ^ (Nat.sqrt (N / 80)) ≤ 6 * Real.sqrt ((2 : ℝ) ^ c) := by
   have hlb := gamma2Approx_three_disjointness_ge N
   have hub := PublicCoin.gamma2Approx_three_le_of_ecomplexityFun_one_third_le hc
+  have hle := (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp (hlb.trans hub)
   linarith
 
 end Cslib.Communication
