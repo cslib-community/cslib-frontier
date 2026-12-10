@@ -12637,6 +12637,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.Probability.DDGTree.Rejection
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.CoefficientMatrices
 public import CslibFrontier.Probability.MartonConditionalTransport
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.QuantumPathSum
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Input
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Convex
