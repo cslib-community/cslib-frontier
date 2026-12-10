@@ -1,13 +1,13 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Swarat Chaudhuri. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Swarat Chaudhuri
 -/
 
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.BuhrmanFortnowThierauf
+import CslibFrontier.Computability.Circuit.Boolean.PPoly
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Exp
 
 /-!

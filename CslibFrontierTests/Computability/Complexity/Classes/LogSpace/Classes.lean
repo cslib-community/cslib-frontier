@@ -1,14 +1,13 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Erik Demaine, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Erik Demaine, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL
-import CslibFrontier.Computability.Complexity.Classes.LogSpace.Hoza
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification

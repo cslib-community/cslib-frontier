@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Simon
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonCircuit
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonStep
 

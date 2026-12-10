@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Johannes Bausch, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Johannes Bausch, Samuel Schlesinger
 -/
 
 module
@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.MarkedVerifier
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PhaseConcentration
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflection
-import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Separation
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 

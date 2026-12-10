@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels, vhalan anandarajah. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels, vhalan anandarajah
 -/
 
 module
@@ -9,12 +9,12 @@ module
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime
 import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
 import CslibFrontier.Computability.Complexity.Classes.Time.QuantitativeReduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!

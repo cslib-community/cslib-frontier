@@ -1,22 +1,24 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Johannes Bausch, Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Johannes Bausch, Karn Seth, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.AltTradingMacroBarrier
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.ArithmeticNepomnjascii.CRT
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
 import Mathlib.Tactic.NormNum
 
 /-!
 # Time-Space Macro Barrier, Arithmetic CRT, and PPST Segregator Witnesses
 
-Consolidated concrete witnesses for alternating trading barriers, CRT arithmetic checks, and
-non-crossing segregator graphs.
+Consolidated concrete witnesses for alternating trading barriers, CRT arithmetic checks,
+non-crossing segregator graphs, and `SigmaKTIMEGUESS` / `BPTIMERAND` non-vacuity.
 -/
 
 set_option linter.privateModule false
@@ -208,3 +210,30 @@ example : ∃ N₀ : ℕ, ∃ _ : 1 ≤ N₀, ∀ (N : ℕ) (_ : N₀ ≤ N) (G 
   exists_segregator_multiPushdown_logStar (r := 0)
 
 end CslibFrontierTests.PPSTSegregator
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-- Non-vacuity of `SigmaKTIMEGUESS 1`: `∅` lies in `SigmaKTIMEGUESS 1 encBits id Nat.log2`. -/
+example : (∅ : Set (List Bool)) ∈ SigmaKTIMEGUESS 1 encBits id Nat.log2 := by
+  obtain ⟨c, hc⟩ :=
+    computableInTimeAndSpace_of_const (encIn := encProd encBits encBits) (encOut := encBool) false
+  refine mem_SigmaKTIMEGUESS_one_iff.mpr ⟨fun _ => false, ⟨0, c, fun _ => 0, ?_⟩, fun _ => by simp⟩
+  exact decidableInTimeAndSpace_iff.mpr
+    ⟨fun _ => false, hc.mono (fun _ => by omega) (fun _ => le_rfl), fun _ => Iff.rfl⟩
+
+/-- Non-vacuity of `BPTIMERAND`: `Set.univ` lies in `BPTIMERAND encBits id Nat.log2`. -/
+example : (Set.univ : Set (List Bool)) ∈ BPTIMERAND encBits id Nat.log2 := by
+  obtain ⟨c, hc⟩ :=
+    computableInTimeAndSpace_of_const (encIn := encProd encBits encBits) (encOut := encBool) true
+  refine mem_BPTIMERAND_iff.mpr ⟨fun _ => true, ⟨0, c, fun _ => 0, ?_⟩, fun x => ?_⟩
+  · exact decidableInTimeAndSpace_iff.mpr
+      ⟨fun _ => true, hc.mono (fun _ => by omega) (fun _ => le_rfl), fun _ => Iff.rfl⟩
+  · refine ⟨fun _ => ?_, fun hx => (hx trivial).elim⟩
+    have hacc : acceptCount (fun _ : List Bool × List Bool => true) x (Nat.log2 x.length) =
+        2 ^ Nat.log2 x.length := by
+      simp [acceptCount]
+    rw [encBits_apply, hacc]; omega
+
+end CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
