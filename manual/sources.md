@@ -1021,6 +1021,17 @@ ASIACRYPT 2018, Lecture Notes in Computer Science 11274, 222–249. https://doi.
 The primary text was not inspected, and no theorem number is claimed.
 The manual attributes to this paper only the package calculus: packages composed sequentially and side by side, and the reduction and hybrid steps built from them.
 
+<a id="bealsbuhrmanclevemoscadewolf2001"></a>
+## bealsbuhrmanclevemoscadewolf2001
+
+Robert Beals, Harry Buhrman, Richard Cleve, Michele Mosca, and Ronald de Wolf.
+"Quantum Lower Bounds by Polynomials."
+*Journal of the ACM* 48(4), 778–797, 2001 (bibliography key `BealsBuhrmanCleveMoscaDeWolf2001`).
+DOI: [10.1145/502090.502097](https://doi.org/10.1145/502090.502097); preprint `arXiv:quant-ph/9802049` (https://arxiv.org/pdf/quant-ph/9802049.pdf).
+Checked firsthand on 2026-12-10 UTC against `arXiv:quant-ph/9802049` (SHA-256 `afec116657493976b70df7dcb8b174c8c0be55a9337d9e035afd5f1fc4d9cd4c`): Section 3.1 Lemma 3.2 (p. 3) for Minsky–Papert symmetrization used in promise-domain degree lower bounds (unlike BBCMW's bounded partial-function approximate degree, `Promise.lean` leaves approximating polynomials unconstrained off the promise domain, and neither quantum lower bounds nor Corollary 5.5 are formalized there).
+Journal publication details are taken from `references.bib`; only the `arXiv:quant-ph/9802049` preprint PDF was inspected directly.
+Cited in [Promise.lean](../CslibFrontier/Computability/QueryComplexity/Randomized/Promise.lean).
+
 <a id="bealsnishinotanaka1998"></a>
 ## bealsnishinotanaka1998
 
@@ -1637,6 +1648,14 @@ Dan Boneh, Xavier Boyen, and Eu-Jin Goh.
 *Advances in Cryptology – EUROCRYPT 2005*, LNCS 3494, Springer, 2005, pp. 440–456 (bibliography key `BonehBoyenGoh2005`). https://doi.org/10.1007/11426639_27 . Bibliographic metadata checked via web/DOI summaries on 2026-12-09 UTC; full proceedings PDF not inspected firsthand on disk, so no internal section, theorem, or page locators are asserted.
 Cited in [BBGHIBE.lean](../CslibFrontier/Crypto/Computational/BBGHIBE.lean) and [BBGHIBE/Concrete.lean](../CslibFrontier/Crypto/Computational/BBGHIBE/Concrete.lean) for the constant-size-ciphertext HIBE construction and fixed-group selective-ID reduction step.
 
+<a id="bonehfranklin2003"></a>
+## bonehfranklin2003
+
+Dan Boneh and Matthew Franklin.
+"Identity-Based Encryption from the Weil Pairing."
+*SIAM Journal on Computing* 32(3), 586–615, 2003 (bibliography key `BonehFranklin2003`). https://doi.org/10.1137/S0097539701398521 ; author full version https://crypto.stanford.edu/~dabo/papers/bfibe.pdf . Checked firsthand on 2026-12-07 UTC against `bfibe.pdf` (SHA-256 `1e4445a6d7a41253659855f5ec9fef672cf0c4c02e092a2840b40ff187997ee2`): Section 3.1 ("The Bilinear Diffie-Hellman Assumption (BDH)", pp. 8–9) for the computational Bilinear Diffie–Hellman problem and assumption.
+Cited in [CBDH.lean](../CslibFrontier/Crypto/Computational/Pairing/CBDH.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
 <a id="bonetbuss1994"></a>
 ## bonetbuss1994
 
@@ -1764,6 +1783,15 @@ Also checked against the text of the authors' PDF on 2026-12-01: §2.7.2 "The po
 Elette Boyle, Nishanth Chandran, Niv Gilboa, Divya Gupta, Yuval Ishai, Nishant Kumar and Mayank Rathee.
 "Function Secret Sharing for Mixed-Mode and Fixed-Point Secure Computation."
 *Advances in Cryptology -- EUROCRYPT 2021*, LNCS 12697, 871–900, Springer, 2021 (bibliography key `BoyleChandranGilboaGuptaIshaiKumarRathee2021`). https://doi.org/10.1007/978-3-030-77886-6_30 . Bibliographic metadata checked via DOI and secondary summaries on 2026-12-09 UTC; the published proceedings PDF was not inspected firsthand on disk, so no internal figure, section, or theorem locators are asserted.
+
+<a id="boylecouteaugilboaishaikohlscholl2019"></a>
+## boylecouteaugilboaishaikohlscholl2019
+
+Elette Boyle, Geoffroy Couteau, Niv Gilboa, Yuval Ishai, Lisa Kohl and Peter Scholl.
+"Efficient Pseudorandom Correlation Generators: Silent OT Extension and More."
+*Advances in Cryptology -- CRYPTO 2019*, LNCS 11694, 489–518, Springer, 2019 (bibliography key `BoyleCouteauGilboaIshaiKohlScholl2019`). https://doi.org/10.1007/978-3-030-26954-8_16 . Bibliographic metadata checked via Crossref (`10.1007/978-3-030-26954-8_16`) on 2026-12-09 UTC.
+Full version PDF inspected firsthand on disk via open-access HAL mirror `https://hal.science/hal-03373123v1` (86 pp.) on 2026-12-09 UTC.
+Verified §3.3 (pp. 15–16, Definition 6, Definition 7, Remark 8, Remark 9), §5.1 (pp. 24–25, Construction `G_sVOLE` / Fig. 3, Theorem 24), and §5.2 (pp. 26–27, Construction `G_OT` / Fig. 4, Definition 25, Theorem 26).
 
 <a id="boylegilboaishai2016"></a>
 ## boylegilboaishai2016
@@ -3414,7 +3442,8 @@ Falcon team.
 *Falcon: Fast-Fourier Lattice-Based Compact Signatures over NTRU*, NIST Post-Quantum Cryptography Standardization Round 3 submission, version 1.2, 2020.
 [Official archive](https://csrc.nist.gov/CSRC/media/Projects/post-quantum-cryptography/documents/round-3/submissions/Falcon-Round3.zip).
 Checked on 2026-11-13 against archive SHA-256 `fd58f0454f6bfb4713734e60b2d2d75d96fbae62d5180fceeef1039df5362f44`; the enclosed specification has SHA-256 `fec58c4c7e2f1712413c1e77994886c6f1f40f1cc7ec5fa650f132927ca07cd6`, and `KAT/falcon512-KAT.rsp` has SHA-256 `dd75c946fdedef4ec46a2bee7e10c65c9126f1a839b9ced6921fd45f7354b5cd`.
-`CslibFrontier.Crypto.Falcon` maps Algorithm 3, Algorithm 14's 64-bit threshold distribution and lazy byte comparison, Algorithms 16 and 18 and Section 3.11.6 to its current verification and sampler interfaces.
+`CslibFrontier.Crypto.Falcon` maps Algorithm 3, Algorithm 12 and Table 3.1's exact 72-bit `BaseSampler`, Algorithm 14's 64-bit threshold distribution and lazy byte comparison, Algorithms 16 and 18 and Section 3.11.6 to its current verification and sampler interfaces.
+In `Reference_Implementation/falcon512/falcon512int/sign.c`, `gaussian0_sampler` at lines 969--1030 draws 72 bits and scans all 18 three-limb RCDT entries; the formal `BaseSampler` proves the exact `pdt[z] / 2^72` law and full support, but not the specification's Rényi discrepancy or the later `SamplerZ` rejection loop.
 Algorithm 14, lines 4–10 on printed p. 43, computes a uint64 threshold `z`; lines 5–10 compare its bytes most-significant first and return one with exact probability `2^-64 * z`.
 The archive's `Reference_Implementation/falcon512/falcon512int/sign.c::BerExp` assigns the threshold at line 1074 and implements the lazy comparison at lines 1082–1087; `inner.h::prng_get_u8`, lines 565–577, supplies each visited byte and refills its buffer when necessary.
 The formal fixed-threshold interface proves the exact conditional law.
@@ -5237,6 +5266,17 @@ DOI: [10.1016/j.apal.2019.102722](https://doi.org/10.1016/j.apal.2019.102722).
 Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
 Referenced as related work in [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) (not in `sources` of `res-lin-tseitin-and-separations`: Itsykson–Sokolov studies the semantic-weakening $\mathrm{Res}(\oplus)$ system, whereas `ResLin.lean` formalizes syntactic weakening, so its upper bounds hold *a fortiori* there).
 
+<a id="jainklaucksantha2010"></a>
+## jainklaucksantha2010
+
+Rahul Jain, Hartmut Klauck, and Miklos Santha.
+"Optimal Direct Sum Results for Deterministic and Randomized Decision Tree Complexity."
+*Information Processing Letters* 110(20), 893–897, 2010 (bibliography key `JainKlauckSantha2010`).
+DOI: [10.1016/j.ipl.2010.07.020](https://doi.org/10.1016/j.ipl.2010.07.020); preprint `arXiv:1004.0105v1` (https://arxiv.org/pdf/1004.0105v1.pdf).
+Checked firsthand on 2026-12-10 UTC against `arXiv:1004.0105v1` (SHA-256 `253b1cd091c3752bec863af01f5fdffc5bc55ed6acdf6977b2be244fcc459039`): Section 3 Theorem 1 (p. 3; Claims 1–2 on pp. 4–5) for the deterministic direct sum lower bound on coordinate-independent relations, Corollary 1 (p. 5) for exact deterministic additivity on tensor powers, and Section 4 Theorem 2 (p. 5; proof on pp. 5–6) for the bounded-error randomized direct sum bound `R_ε(f^{⊗ k}) ≥ δ² · k · R_{ε / (1 - δ) + δ}(f)`.
+Journal publication details are taken from `references.bib`; only the `arXiv:1004.0105v1` preprint PDF was inspected directly.
+Cited in [DirectSum.lean](../CslibFrontier/Computability/QueryComplexity/DirectSum.lean) (registered as `jain-klauck-santha-decision-tree-direct-sum`).
+
 <a id="jainmahdian07"></a>
 ## jainmahdian07
 
@@ -6016,6 +6056,14 @@ Haruhisa Kosuge and Keita Xagawa.
 *Probabilistic Hash-and-Sign with Retry in the Quantum Random Oracle Model*.
 IACR Cryptology ePrint Archive Report 2022/1359 (bibliography key `KosugeXagawa2022`). https://eprint.iacr.org/2022/1359 . Checked on 2026-11-24 UTC against the archived 53-page PDF (ModDate 2024-02-08, SHA-256 `60cb3368f368beeaec030cc9446e6fe1d4151106299b3f2984245a9ac6d5e031`): Section 2.2 (pp. 8–9, Definition 3, Figure 3, and Definition 4) defines non-invertibility (`INV`: uniform `y ←$ Y`, adversary given `F`, wins if `F(x*) = y`); Section 2.3 (p. 10, Figure 4 and Definition 7) defines the preimage-sampling (`PS`) game comparing `x ← I(y)` on uniform `y` (with retry until `x ≠ ⊥` in `Sample_0`) against `x ← SampDom(F)`; Section 4, Theorem 1 (pp. 17–18) proves `INV ⇒ EUF-CMA` for `HaS[T_wpsf, H]`, including the classical-ROM specialization on p. 18 with `(q_ro + 1) Adv^{INV} + Adv^{PS} + q'_sign (q'_sign + q_ro + 1) / |R| + (q_ro + 1)(q'_sign - q_sign) / |R|`; and Appendix B.2, Proposition 3 (p. 36) applies Theorem 1 to original UOV.
 [UOV/HashAndSign.lean](../CslibFrontier/Crypto/Protocols/UOV/HashAndSign.lean) proves finite classical-ROM reductions without retry (`Option Preimage` failure retained so `q'_sign = q_sign`, exact `Salt` collision slack `(q_S * q_H + q_S.choose 2) / |Salt|`, and an unsalted deterministic counterpart with explicit `PS_1` and target-birthday slack); QROM bounds remain unformalized.
+
+<a id="kothapallisettytzialla2022"></a>
+## kothapallisettytzialla2022
+
+Abhiram Kothapalli, Srinath Setty and Ioanna Tzialla.
+"Nova: Recursive Zero-Knowledge Arguments from Folding Schemes."
+*Advances in Cryptology — CRYPTO 2022*, Part IV, LNCS 13510, 359–388, Springer, 2022 (bibliography key `KothapalliSettyTzialla2022`). https://doi.org/10.1007/978-3-031-15985-5_13 . Bibliographic metadata only (`references.bib`); the full proceedings PDF was not inspected firsthand in this pass, so internal section, construction, and theorem locators remain unverified.
+Cited in [NovaFolding.lean](../CslibFrontier/Crypto/Protocols/NovaFolding.lean) for committed relaxed R1CS folding, three-challenge extraction, and iterated accumulator-folding completeness.
 
 <a id="koumarkowskyberman1981"></a>
 ## koumarkowskyberman1981
@@ -8613,6 +8661,16 @@ Edward Pyne and Salil Vadhan.
 *36th Computational Complexity Conference (CCC 2021)*, LIPIcs 200, 33:1–33:15, 2021 (bibliography key `PyneVadhan2021`). https://doi.org/10.4230/LIPIcs.CCC.2021.33 . Checked firsthand on 2026-12-07 against the open-access LIPIcs PDF (15 pp., SHA-256 prefix `3fe1ac14d09fc358`): Section 3 Lemma 7 (preconditioned Richardson iteration, p. 33:7).
 Cited in [Richardson.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Richardson.lean) and [WeightedRichardson.lean](../CslibFrontier/Crypto/Primitives/PRG/WeightedRichardson.lean) for preconditioned Richardson iteration and Richardson-based weighted pseudorandom generators.
 
+<a id="qruov2026"></a>
+## qruov2026
+
+Hiroki Furue, Yasuhiko Ikematsu, Fumitaka Hoshino, Tsuyoshi Takagi, Renma Sugai, Hiroshi Amagasa, Naofumi Homma, Rei Ueno, Kosuke Sakata, Haruhisa Kosuge, Kimihiro Yamakoshi, Koha Kinjo, Rika Akiyama, Satoshi Nakamura, Shingo Orihara and Yuto Kawahara.
+*QR-UOV: Round-3 Specification*.
+NIST Post-Quantum Cryptography Additional Digital Signature Schemes project, August 31, 2026 (bibliography key `QRUOV2026`).
+[Official PDF](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/qruov_specifications.pdf), SHA-256 `23100e20c4b442c6e30ee449def82158c7b6ac5e4eb5c77869587075ddba9958`.
+Checked on 2026-11-13: §3.2, Theorem 1 and its proof (printed p. 13: the multiplication-matrix symmetrizer and its construction from a nonzero linear functional); §4.1, Proposition 1 (printed p. 16) and the block pull-back construction (printed p. 17); and Tables 1–3 (printed p. 22: `q = 127`, the degree-3 modulus `x³ - x - 1`, and `W = diag(J₁, J₂)`).
+Cited in [MultiplicationForm.lean](../CslibFrontier/Foundations/LinearAlgebra/MultiplicationForm.lean), [SLIField.lean](../CslibFrontier/Crypto/Primitives/QRUOV/SLIField.lean), and [BlockEmbedding.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/BlockEmbedding.lean); the current field-extension milestone proves only the division-algebra/field-extension nondegeneracy and symmetrizer construction and the exact degree-3 coefficient matrix, and does not cover Theorem 1 for arbitrary reducible quotient rings, the block pull-back, QR-UOV algorithms, distributions, rank-failure analysis, or the security theorem.
+
 <a id="rabin1981"></a>
 ## rabin1981
 
@@ -10000,6 +10058,14 @@ Salil P. Vadhan.
 *Pseudorandomness*.
 *Foundations and Trends in Theoretical Computer Science* 7(1–3), 1–336, 2012 (bibliography key `Vadhan2012`). https://doi.org/10.1561/0400000010 ; author-hosted published PDF: https://people.seas.harvard.edu/~salil/pseudorandomness/pseudorandomness-published-Dec12.pdf . Checked firsthand against the author-hosted PDF (SHA-256 `bf2ce542208824ebf39ce132aae2d26a3b90bc04d3496a4ec05361f27e62118c`) on 2026-12-07 UTC: §7.2 Theorem 7.19 (printed p. 232 / PDF p. 235, Nisan–Wigderson PRG from a design and hard Boolean function), Definition 7.21 and Construction 7.23 (printed pp. 233–234 / PDF pp. 236–237, explicit polynomial-evaluation design over a finite field `𝔽_q`), and Theorems 7.62–7.63 (printed p. 259 / PDF p. 262, worst-case hardness to PRGs).
 Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/PolyDesignNW.lean) for the explicit polynomial-evaluation Nisan–Wigderson design and polynomial-time NW generator.
+
+<a id="valiant2008"></a>
+## valiant2008
+
+Paul Valiant.
+"Incrementally Verifiable Computation or Proofs of Knowledge Imply Time/Space Efficiency."
+*Theory of Cryptography — TCC 2008*, LNCS 4948, 1–18, Springer, 2008 (bibliography key `Valiant2008`). https://doi.org/10.1007/978-3-540-78524-8_1 . Bibliographic metadata only (`references.bib`); the full proceedings PDF was not inspected firsthand in this pass, so internal section and theorem locators remain unverified.
+Cited in [NovaFolding.lean](../CslibFrontier/Crypto/Protocols/NovaFolding.lean) for introducing incrementally verifiable computation (IVC).
 
 <a id="valiant77"></a>
 ## valiant77

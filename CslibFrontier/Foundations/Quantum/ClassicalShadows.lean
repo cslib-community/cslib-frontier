@@ -14,8 +14,8 @@ public import CslibFrontier.Foundations.Quantum.POVM
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Foundations.Quantum.Pauli
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
-public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.MedianOfMeans
+public import CslibFrontier.Probability.PMF.Variance
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
@@ -23,12 +23,6 @@ public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
-import CslibFrontier.Probability.PMF.Chebyshev
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -54,11 +48,12 @@ This module formalizes the classical shadow tomography framework of
 3. **Exact `3^k` Pauli variance & general `k`-local Hermitian AM–GM bound**:
    exact Pauli variance `Var(ô_w) = 3^{|w|} - tr(P_w ρ)² ≤ 3^{|w|}` and general `k`-local
    Hermitian variance bounds `Var(tr(O ρ̂)) ≤ 4^k · 2^{-n} tr(O₀²) ≤ 4^k min(‖O₀‖_∞², ‖O‖_∞²)`.
-4. **Weighted-`PMF` median-of-means & simultaneous sample complexity**:
-   generalization of the median trick and median-of-means estimator to arbitrary finite `PMF`s,
-   end-to-end quantum sample complexity `O(3^k log(M/δ) / ε²)` for Pauli observables and
-   `O(4^k B² log(M/δ) / ε²)` for `k`-local observables (independent of qubit count `|ι|`), and a
-   concrete million-observable witness (`M = 10^6, k = 3, ε = 1/20, δ = 1/100`).
+4. **End-to-end simultaneous sample complexity**:
+   combining the weighted-`PMF` expectation, variance, and median-of-means guarantees from
+   `CslibFrontier.Probability.PMF.Variance` and `CslibFrontier.Probability.MedianOfMeans` with the
+   Pauli and `k`-local variance bounds to obtain sample complexity `O(3^k log(M/δ) / ε²)` for Pauli
+   observables and `O(4^k B² log(M/δ) / ε²)` for `k`-local observables (independent of qubit count
+   `|ι|`), and a concrete million-observable witness (`M = 10^6, k = 3, ε = 1/20, δ = 1/100`).
 
 ## Main definitions
 
@@ -74,9 +69,8 @@ This module formalizes the classical shadow tomography framework of
   `Cslib.Quantum.shadowSnapshot`, `Cslib.Quantum.shadowEstimator`,
   `Cslib.Quantum.pauliShadowEstimator`: `n`-qubit randomized Pauli classical shadow protocol.
 * `Cslib.Quantum.IsSupportedOn`, `Cslib.Quantum.IsKLocal`: `k`-local quantum observables.
-* `Cslib.Quantum.pmfExpect`, `Cslib.Quantum.pmfVar`, `Cslib.Quantum.medianOfMeansPMF`,
-  `Cslib.Quantum.shadowBatchSize`, `Cslib.Quantum.shadowMedianRounds`: weighted-`PMF` moments and
-  median-of-means parameters.
+* `Cslib.Quantum.shadowBatchSize`, `Cslib.Quantum.shadowMedianRounds`: guarded median-of-means
+  batch-size and round-count parameters.
 
 ## Main results
 
@@ -1472,66 +1466,6 @@ theorem pauliSixState_pauli_variance_eq {ρ : Matrix Bool Bool ℂ}
   simp only [Complex.natCast_re, Complex.one_re] at h
   linarith
 
-/-! ### Shared PMF Expectation and Variance Definitions -/
-
-section SharedDefs
-
-/-- Expectation of a real-valued observable `f` under a finite probability mass function `p`. -/
-noncomputable def pmfExpect {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) : ℝ :=
-  ∑ x, (p x).toReal * f x
-
-/-- Definitional unfolding lemma for `pmfExpect`. -/
-@[simp]
-theorem pmfExpect_eq {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) :
-    pmfExpect p f = ∑ x, (p x).toReal * f x := by
-  rfl
-
-/-- Variance of a real-valued observable `f` under a finite probability mass function `p`. -/
-noncomputable def pmfVar {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) : ℝ :=
-  ∑ x, (p x).toReal * (f x - pmfExpect p f) ^ 2
-
-/-- Definitional unfolding lemma for `pmfVar`. -/
-@[simp]
-theorem pmfVar_eq {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) :
-    pmfVar p f = ∑ x, (p x).toReal * (f x - pmfExpect p f) ^ 2 := by
-  rfl
-
-end SharedDefs
-
-/-! ### Basic Weighted-PMF Moment Properties -/
-
-private theorem pmfExpect_const {α : Type*} [Fintype α] (p : PMF α) (c : ℝ) :
-    pmfExpect p (fun _ => c) = c := by
-  rw [pmfExpect_eq, ← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-
-private theorem pmfExpect_sub {α : Type*} [Fintype α] (p : PMF α) (f g : α → ℝ) :
-    pmfExpect p (fun x => f x - g x) = pmfExpect p f - pmfExpect p g := by
-  simp only [pmfExpect_eq, mul_sub, Finset.sum_sub_distrib]
-
-private theorem pmfExpect_mul_const {α : Type*} [Fintype α] (p : PMF α) (c : ℝ) (f : α → ℝ) :
-    pmfExpect p (fun x => c * f x) = c * pmfExpect p f := by
-  simp only [pmfExpect_eq, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  ring
-
-private theorem pmfExpect_sub_expect_eq_zero {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) :
-    pmfExpect p (fun x => f x - pmfExpect p f) = 0 := by
-  rw [pmfExpect_sub, pmfExpect_const, sub_self]
-
-/-- Second-moment expansion `pmfVar p f = E[f^2] - (E[f])^2`. -/
-theorem pmfVar_eq_expect_sq_sub_sq {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) :
-    pmfVar p f = pmfExpect p (fun x => (f x) ^ 2) - (pmfExpect p f) ^ 2 := by
-  rw [pmfVar_eq]
-  set μ := pmfExpect p f
-  have h1 : ∀ x : α, (p x).toReal * (f x - μ) ^ 2 =
-      (p x).toReal * (f x) ^ 2 - 2 * μ * ((p x).toReal * f x) + (p x).toReal * μ ^ 2 := by
-    intro x
-    ring
-  simp_rw [h1]
-  rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.sum_mul,
-    Cslib.Probability.PMF.sum_toReal, one_mul, ← pmfExpect_eq, ← pmfExpect_eq]
-  ring
-
 private theorem sum_pureState_mul_singleQubitSnapshot_entry (u v x y : Bool) :
     (3 : ℂ)⁻¹ *
       ∑ b : PauliBasis, ∑ s : Bool,
@@ -1974,8 +1908,8 @@ private theorem expect_trace_mul_shadowSnapshot [DecidableEq ι] (ρ : Matrix (�
 /-- Exact unbiasedness of the real linear shadow estimator `shadowEstimator O`. -/
 theorem expect_shadowEstimator [DecidableEq ι] (ρ : Matrix (ι → Bool) (ι → Bool) ℂ)
     (hρ : IsDensityMatrix ρ) (O : Matrix (ι → Bool) (ι → Bool) ℂ) :
-    pmfExpect (shadowPMF ρ hρ) (shadowEstimator O) = (O * ρ).trace.re := by
-  rw [pmfExpect_eq]
+    PMF.expect (shadowPMF ρ hρ) (shadowEstimator O) = (O * ρ).trace.re := by
+  rw [PMF.expect]
   have hre := congrArg Complex.re (expect_trace_mul_shadowSnapshot ρ hρ O)
   rw [Complex.re_sum] at hre
   simpa only [Complex.re_ofReal_mul, shadowEstimator_def] using hre
@@ -2310,7 +2244,7 @@ theorem shadowEstimator_pauliWordMatrix_eq [DecidableEq ι] (w : ι → Option P
 /-- Exact unbiasedness of the closed-form Pauli shadow estimator `ô_w`. -/
 theorem expect_pauliShadowEstimator [DecidableEq ι] (ρ : Matrix (ι → Bool) (ι → Bool) ℂ)
     (hρ : IsDensityMatrix ρ) (w : ι → Option PauliBasis) :
-    pmfExpect (shadowPMF ρ hρ) (pauliShadowEstimator w) = (pauliWordMatrix w * ρ).trace.re := by
+    PMF.expect (shadowPMF ρ hρ) (pauliShadowEstimator w) = (pauliWordMatrix w * ρ).trace.re := by
   have hfun : pauliShadowEstimator w = shadowEstimator (pauliWordMatrix w) :=
     funext fun o => (shadowEstimator_pauliWordMatrix_eq w o).symm
   rw [hfun]
@@ -2370,31 +2304,12 @@ private theorem sum_pauliCoeff_sq {ι : Type*} [Fintype ι] [DecidableEq ι]
   have hpos : (2 : ℝ) ^ Fintype.card ι ≠ 0 := pow_ne_zero _ (by norm_num)
   field_simp [hpos]
 
-/-- Variance is bounded above by the second moment. -/
-private theorem pmfVar_le_expect_sq {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) :
-    pmfVar p f ≤ pmfExpect p (fun x => (f x) ^ 2) := by
-  rw [pmfVar_eq_expect_sq_sub_sq]
-  linarith [sq_nonneg (pmfExpect p f)]
-
-/-- Adding a constant leaves `pmfVar` invariant. -/
-private theorem pmfVar_add_const {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) (c : ℝ) :
-    pmfVar p (fun x => f x + c) = pmfVar p f := by
-  have hexp : pmfExpect p (fun x => f x + c) = pmfExpect p f + c := by
-    unfold pmfExpect
-    simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal,
-      one_mul]
-  unfold pmfVar
-  rw [hexp]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  ring
-
-private theorem pmfExpect_shadowPMF_eq_re_trace {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem expect_shadowPMF_eq_re_trace {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (f : ShadowOutcome ι → ℝ) :
-    pmfExpect (shadowPMF ρ hρ) f =
+    PMF.expect (shadowPMF ρ hρ) f =
       ((∑ o : ShadowOutcome ι, (f o : ℂ) • (pauliShadowPOVM ι).effect o) * ρ).trace.re := by
-  unfold pmfExpect
-  rw [Finset.sum_mul, Matrix.trace_sum, Complex.re_sum]
+  rw [PMF.expect, Finset.sum_mul, Matrix.trace_sum, Complex.re_sum]
   refine Finset.sum_congr rfl fun o _ => ?_
   rw [shadowPMF_toReal, Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul,
     Complex.re_ofReal_mul, mul_comm]
@@ -2610,11 +2525,11 @@ private theorem multiQubit_secondMoment_matrix {ι : Type*} [Fintype ι] [Decida
 private theorem expect_pauliEstimator_mul_pauliEstimator {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (v w : ι → Option PauliBasis) :
-    pmfExpect (shadowPMF ρ hρ) (fun o => pauliShadowEstimator v o * pauliShadowEstimator w o) =
+    PMF.expect (shadowPMF ρ hρ) (fun o => pauliShadowEstimator v o * pauliShadowEstimator w o) =
     if pauliCompatible v w then
       (3 : ℝ) ^ pauliOverlap v w * (pauliWordMatrix v * pauliWordMatrix w * ρ).trace.re
     else 0 := by
-  rw [pmfExpect_shadowPMF_eq_re_trace, multiQubit_secondMoment_matrix]
+  rw [expect_shadowPMF_eq_re_trace, multiQubit_secondMoment_matrix]
   by_cases hcompat : pauliCompatible v w
   · simp only [hcompat, ite_true, Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul]
     have hcast : (3 : ℂ) ^ pauliOverlap v w = (((3 : ℝ) ^ pauliOverlap v w : ℝ) : ℂ) := by
@@ -2627,7 +2542,7 @@ private theorem expect_pauliEstimator_mul_pauliEstimator {ι : Type*} [Fintype �
 theorem pauliShadow_secondMoment_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (w : ι → Option PauliBasis) :
-    pmfExpect (shadowPMF ρ hρ) (fun o => (pauliShadowEstimator w o) ^ 2) =
+    PMF.expect (shadowPMF ρ hρ) (fun o => (pauliShadowEstimator w o) ^ 2) =
       (3 : ℝ) ^ pauliWeight w := by
   have h := expect_pauliEstimator_mul_pauliEstimator ρ hρ w w
   have hcompat : pauliCompatible w w := fun _ => Or.inr (Or.inr rfl)
@@ -2640,15 +2555,15 @@ theorem pauliShadow_secondMoment_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
 theorem pauliShadow_var_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (w : ι → Option PauliBasis) :
-    pmfVar (shadowPMF ρ hρ) (pauliShadowEstimator w) =
+    PMF.variance (shadowPMF ρ hρ) (pauliShadowEstimator w) =
       (3 : ℝ) ^ pauliWeight w - ((pauliWordMatrix w * ρ).trace.re) ^ 2 := by
-  rw [pmfVar_eq_expect_sq_sub_sq, pauliShadow_secondMoment_eq, expect_pauliShadowEstimator]
+  rw [PMF.variance_eq_expect_sq_sub_sq, pauliShadow_secondMoment_eq, expect_pauliShadowEstimator]
 
 /-- Upper bound on the variance of a weight-`k` Pauli shadow estimator: `Var(ô_w) ≤ 3 ^ k`. -/
 theorem pauliShadow_var_le {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (w : ι → Option PauliBasis) :
-    pmfVar (shadowPMF ρ hρ) (pauliShadowEstimator w) ≤ (3 : ℝ) ^ pauliWeight w := by
+    PMF.variance (shadowPMF ρ hρ) (pauliShadowEstimator w) ≤ (3 : ℝ) ^ pauliWeight w := by
   rw [pauliShadow_var_eq]
   linarith [sq_nonneg ((pauliWordMatrix w * ρ).trace.re)]
 
@@ -2656,7 +2571,7 @@ theorem pauliShadow_var_le {ι : Type*} [Fintype ι] [DecidableEq ι]
 theorem shadowEstimator_pauliWordMatrix_var_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (w : ι → Option PauliBasis) :
-    pmfVar (shadowPMF ρ hρ) (shadowEstimator (pauliWordMatrix w)) =
+    PMF.variance (shadowPMF ρ hρ) (shadowEstimator (pauliWordMatrix w)) =
       (3 : ℝ) ^ pauliWeight w - ((pauliWordMatrix w * ρ).trace.re) ^ 2 := by
   have hfun : shadowEstimator (pauliWordMatrix w) = pauliShadowEstimator w :=
     funext fun o => shadowEstimator_pauliWordMatrix_eq w o
@@ -2667,11 +2582,11 @@ theorem shadowEstimator_pauliWordMatrix_var_eq {ι : Type*} [Fintype ι] [Decida
 
 /-- Subtracting the trace component shifts `shadowEstimator` by an outcome-independent constant,
 preserving its variance. -/
-private theorem pmfVar_shadowEstimator_eq_tracelessPart {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem variance_shadowEstimator_eq_tracelessPart {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (O : Matrix (ι → Bool) (ι → Bool) ℂ) :
-    pmfVar (shadowPMF ρ hρ) (shadowEstimator O) =
-      pmfVar (shadowPMF ρ hρ) (shadowEstimator (tracelessPart O)) := by
+    PMF.variance (shadowPMF ρ hρ) (shadowEstimator O) =
+      PMF.variance (shadowPMF ρ hρ) (shadowEstimator (tracelessPart O)) := by
   have hshift : shadowEstimator O =
       fun o => shadowEstimator (tracelessPart O) o +
         ((Fintype.card (ι → Bool) : ℂ)⁻¹ * O.trace).re := by
@@ -2680,7 +2595,7 @@ private theorem pmfVar_shadowEstimator_eq_tracelessPart {ι : Type*} [Fintype ι
       Matrix.trace_sub, Matrix.trace_smul, trace_shadowSnapshot, smul_eq_mul, mul_one,
       Complex.sub_re]
     ring
-  rw [hshift, pmfVar_add_const]
+  rw [hshift, PMF.variance_add_const]
 
 /-- An observable `O` is supported on a qubit subset `S` if every Pauli word acting non-trivially
 outside `S` has zero Hilbert–Schmidt overlap with `O`. -/
@@ -2880,7 +2795,7 @@ private theorem sum_compatible_three_pow_overlap {ι : Type*} [Fintype ι] [Deci
 private theorem expect_sq_shadowEstimator_eq_sum_pauliCoeff {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     (A : Matrix (ι → Bool) (ι → Bool) ℂ) (hA : A.IsHermitian) :
-    pmfExpect (shadowPMF ρ hρ) (fun o => (shadowEstimator A o) ^ 2) =
+    PMF.expect (shadowPMF ρ hρ) (fun o => (shadowEstimator A o) ^ 2) =
       ∑ v : ι → Option PauliBasis, ∑ w : ι → Option PauliBasis,
         pauliCoeff v A * pauliCoeff w A *
           (if pauliCompatible v w then
@@ -2895,7 +2810,7 @@ private theorem expect_sq_shadowEstimator_eq_sum_pauliCoeff {ι : Type*} [Fintyp
     refine Finset.sum_congr rfl fun w _ => ?_
     rw [Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, trace_pauliWordMatrix_mul_shadowSnapshot,
       ← Complex.ofReal_mul, Complex.ofReal_re]
-  unfold pmfExpect
+  rw [PMF.expect]
   simp_rw [hest, sq, Finset.sum_mul, Finset.mul_sum]
   calc ∑ o : ShadowOutcome ι, ∑ v : ι → Option PauliBasis, ∑ w : ι → Option PauliBasis,
         (shadowPMF ρ hρ o).toReal *
@@ -2917,7 +2832,7 @@ private theorem expect_sq_shadowEstimator_eq_sum_pauliCoeff {ι : Type*} [Fintyp
         rw [Finset.sum_comm]
         exact Finset.sum_congr rfl fun w _ => (Finset.mul_sum ..).symm
     _ = _ := Finset.sum_congr rfl fun v _ => Finset.sum_congr rfl fun w _ => by
-        rw [← pmfExpect_eq, expect_pauliEstimator_mul_pauliEstimator]
+        rw [← PMF.expect, expect_pauliEstimator_mul_pauliEstimator]
 
 /-- General `k`-local Hermitian AM–GM Hilbert–Schmidt variance bound
 ([Huang, Kueng, and Preskill][HuangKuengPreskill2020]):
@@ -2927,15 +2842,15 @@ theorem localShadow_var_le_hs {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     {k : ℕ} (O : Matrix (ι → Bool) (ι → Bool) ℂ)
     (hO : O.IsHermitian) (hloc : IsKLocal k O) :
-    pmfVar (shadowPMF ρ hρ) (shadowEstimator O) ≤
+    PMF.variance (shadowPMF ρ hρ) (shadowEstimator O) ≤
       (4 : ℝ) ^ k * ((2 : ℝ) ^ Fintype.card ι)⁻¹ *
         (tracelessPart O * tracelessPart O).trace.re := by
   rcases hloc with ⟨S, hSk, hSO⟩
   set O₀ : Matrix (ι → Bool) (ι → Bool) ℂ := tracelessPart O
   have hO₀ : O₀.IsHermitian := isHermitian_tracelessPart hO
   have hSO₀ : IsSupportedOn S O₀ := isSupportedOn_tracelessPart hSO
-  rw [pmfVar_shadowEstimator_eq_tracelessPart ρ hρ O]
-  refine le_trans (pmfVar_le_expect_sq (shadowPMF ρ hρ) (shadowEstimator O₀)) ?_
+  rw [variance_shadowEstimator_eq_tracelessPart ρ hρ O]
+  refine le_trans (PMF.variance_le_expect_sq (shadowPMF ρ hρ) (shadowEstimator O₀)) ?_
   rw [expect_sq_shadowEstimator_eq_sum_pauliCoeff ρ hρ O₀ hO₀]
   have hzero_out (w : ι → Option PauliBasis) (hnot : ¬ (∀ i : ι, i ∉ S → w i = none)) :
       pauliCoeff w O₀ = 0 := by
@@ -3110,7 +3025,7 @@ theorem localShadow_var_le_min_opNorm_sq {ι : Type*} [Fintype ι] [DecidableEq 
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     {k : ℕ} (O : Matrix (ι → Bool) (ι → Bool) ℂ)
     (hO : O.IsHermitian) (hloc : IsKLocal k O) :
-    pmfVar (shadowPMF ρ hρ) (shadowEstimator O) ≤
+    PMF.variance (shadowPMF ρ hρ) (shadowEstimator O) ≤
       (4 : ℝ) ^ k *
         min (‖Matrix.toEuclideanCLM (𝕜 := ℂ) (tracelessPart O)‖ ^ 2)
           (‖Matrix.toEuclideanCLM (𝕜 := ℂ) O‖ ^ 2) := by
@@ -3123,286 +3038,6 @@ theorem localShadow_var_le_min_opNorm_sq {ι : Type*} [Fintype ι] [DecidableEq 
 end SpectralNorm
 
 section MedianOfMeans
-
-/-! ### Exact Unbiasedness and Variance Scaling for i.i.d. Batch Means -/
-
-private theorem expect_univ_fin_eq {K : ℕ} (u : Fin K → ℝ) :
-    (Finset.univ.expect fun l : Fin K => u l) = ((K : ℝ)⁻¹) * ∑ l : Fin K, u l := by
-  rw [Finset.expect_univ, Fintype.card_fin, NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast]
-
-private theorem pmfExpect_iid_prod {α : Type*} [Fintype α] (p : PMF α) {K : ℕ}
-    (h : Fin K → α → ℝ) :
-    pmfExpect (PMF.iid p K) (fun v => ∏ l : Fin K, h l (v l)) =
-      ∏ l : Fin K, pmfExpect p (h l) := by
-  rw [pmfExpect_eq]
-  have hterm : ∀ v : Fin K → α,
-      ((PMF.iid p K) v).toReal * (∏ l : Fin K, h l (v l)) =
-        ∏ l : Fin K, (p (v l)).toReal * h l (v l) := by
-    intro v
-    rw [PMF.iid_apply, ENNReal.toReal_prod, ← Finset.prod_mul_distrib]
-  simp_rw [hterm]
-  rw [← Fintype.prod_sum (fun l x => (p x).toReal * h l x)]
-  refine Finset.prod_congr rfl fun l _ => ?_
-  rw [pmfExpect_eq]
-
-private theorem prod_ite_two {K : ℕ} {i j : Fin K} (hij : i ≠ j) (a b : ℝ) :
-    (∏ l : Fin K, if l = i then a else if l = j then b else (1 : ℝ)) = a * b := by
-  rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i)]
-  have hj : j ∈ (Finset.univ : Finset (Fin K)).erase i :=
-    Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ j⟩
-  rw [← Finset.mul_prod_erase ((Finset.univ : Finset (Fin K)).erase i) _ hj]
-  have hrest :
-      ∏ l ∈ ((Finset.univ : Finset (Fin K)).erase i).erase j,
-        (if l = i then a else if l = j then b else (1 : ℝ)) = 1 :=
-    Finset.prod_eq_one fun l hl => by
-      have hlj : l ≠ j := (Finset.mem_erase.mp hl).left
-      have hli : l ≠ i := (Finset.mem_erase.mp (Finset.mem_erase.mp hl).right).left
-      simp [hli, hlj]
-  simp [hij.symm, hrest]
-
-private theorem pmfExpect_iid_mul_of_ne {α : Type*} [Fintype α] (p : PMF α) {K : ℕ}
-    {i j : Fin K} (hij : i ≠ j) (u v : α → ℝ) :
-    pmfExpect (PMF.iid p K) (fun w => u (w i) * v (w j)) = pmfExpect p u * pmfExpect p v := by
-  let h : Fin K → α → ℝ := fun l x => if l = i then u x else if l = j then v x else 1
-  have hprod (w : Fin K → α) : (∏ l : Fin K, h l (w l)) = u (w i) * v (w j) := by
-    have heq : (∏ l : Fin K, h l (w l)) =
-        ∏ l : Fin K, if l = i then u (w i) else if l = j then v (w j) else (1 : ℝ) :=
-      Finset.prod_congr rfl fun l _ => by
-        by_cases hli : l = i
-        · subst hli; simp [h]
-        · by_cases hlj : l = j
-          · subst hlj; simp [h, hli]
-          · simp [h, hli, hlj]
-    rw [heq, prod_ite_two hij]
-  have hrhs : (∏ l : Fin K, pmfExpect p (h l)) = pmfExpect p u * pmfExpect p v := by
-    have heq : (∏ l : Fin K, pmfExpect p (h l)) =
-        ∏ l : Fin K, if l = i then pmfExpect p u else if l = j then pmfExpect p v else 1 :=
-      Finset.prod_congr rfl fun l _ => by
-        by_cases hli : l = i
-        · subst hli; simp [h]
-        · by_cases hlj : l = j
-          · subst hlj; simp [h, hli]
-          · have h1 : h l = fun _ => (1 : ℝ) := funext fun _ => by simp [h, hli, hlj]
-            rw [h1, pmfExpect_const, ite_eq_right hli, ite_eq_right hlj]
-    rw [heq, prod_ite_two hij]
-  calc
-    pmfExpect (PMF.iid p K) (fun w => u (w i) * v (w j))
-        = pmfExpect (PMF.iid p K) (fun w => ∏ l : Fin K, h l (w l)) := by
-          simp_rw [hprod]
-    _ = ∏ l : Fin K, pmfExpect p (h l) := pmfExpect_iid_prod p h
-    _ = pmfExpect p u * pmfExpect p v := hrhs
-
-private theorem pmfExpect_iid_eval {α : Type*} [Fintype α] (p : PMF α) {K : ℕ}
-    (i : Fin K) (f : α → ℝ) :
-    pmfExpect (PMF.iid p K) (fun v => f (v i)) = pmfExpect p f := by
-  rw [pmfExpect_eq, pmfExpect_eq, PMF.iid_eq_pi, PMF.sum_pi_mul_eval]
-
-private theorem pmfExpect_iid_expect {α : Type*} [Fintype α] (p : PMF α) {K : ℕ} (hK : 1 ≤ K)
-    (g : α → ℝ) :
-    pmfExpect (PMF.iid p K) (fun v => Finset.univ.expect fun l => g (v l)) = pmfExpect p g := by
-  have hK0 : (K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  simp_rw [expect_univ_fin_eq]
-  rw [pmfExpect_mul_const, pmfExpect_eq, PMF.iid_eq_pi, PMF.sum_pi_mul_sum]
-  simp_rw [← pmfExpect_eq, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  field_simp [hK0]
-
-/-- The variance of the empirical mean of `K ≥ 1` i.i.d. draws from `p` scales as `pmfVar p g / K`.
-Generalizes `Cslib.Probability.expect_expect_sub_sq` to arbitrary finite `PMF`. -/
-theorem pmfVar_iid_expect {α : Type*} [Fintype α] (p : PMF α) {K : ℕ} (hK : 1 ≤ K)
-    (g : α → ℝ) :
-    pmfVar (PMF.iid p K) (fun v => Finset.univ.expect fun l => g (v l)) =
-      pmfVar p g / (K : ℝ) := by
-  rw [pmfVar_eq, pmfExpect_iid_expect p hK g]
-  have hK0 : (K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  set μ := pmfExpect p g
-  set c : α → ℝ := fun x => g x - μ
-  have hc0 : pmfExpect p c = 0 := pmfExpect_sub_expect_eq_zero p g
-  have hdev : ∀ v : Fin K → α,
-      (Finset.univ.expect fun l => g (v l)) - μ = ((K : ℝ)⁻¹) * ∑ l : Fin K, c (v l) := by
-    intro v
-    rw [expect_univ_fin_eq]
-    have hsum : ∑ l : Fin K, c (v l) = (∑ l : Fin K, g (v l)) - (K : ℝ) * μ := by
-      simp only [c, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-        nsmul_eq_mul]
-    rw [hsum]
-    field_simp [hK0]
-  have hsq : ∀ v : Fin K → α,
-      ((Finset.univ.expect fun l => g (v l)) - μ) ^ 2 =
-        ((K : ℝ)⁻¹) ^ 2 * ∑ i : Fin K, ∑ j : Fin K, c (v i) * c (v j) := by
-    intro v
-    rw [hdev v, mul_pow, sq (∑ l : Fin K, c (v l)), Finset.sum_mul_sum]
-  simp_rw [hsq, ← pmfExpect_eq]
-  rw [pmfExpect_mul_const]
-  have hdouble :
-      pmfExpect (PMF.iid p K) (fun v => ∑ i : Fin K, ∑ j : Fin K, c (v i) * c (v j)) =
-        ∑ i : Fin K, ∑ j : Fin K, pmfExpect (PMF.iid p K) (fun v => c (v i) * c (v j)) := by
-    simp only [pmfExpect_eq, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_comm]
-  rw [hdouble]
-  have hinner : ∀ i : Fin K,
-      (∑ j : Fin K, pmfExpect (PMF.iid p K) (fun v => c (v i) * c (v j))) = pmfVar p g := by
-    intro i
-    rw [Finset.sum_eq_single i]
-    · have hdiag :
-          (fun v : Fin K → α => c (v i) * c (v i)) = (fun v : Fin K → α => (c (v i)) ^ 2) := by
-        funext v
-        ring
-      rw [hdiag, pmfExpect_iid_eval p i (fun x => (c x) ^ 2), pmfExpect_eq, pmfVar_eq]
-    · intro j _ hji
-      rw [pmfExpect_iid_mul_of_ne p hji.symm c c, hc0, mul_zero]
-    · intro hi
-      exact (hi (Finset.mem_univ i)).elim
-  simp_rw [hinner, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  field_simp [hK0]
-
-private theorem pmf_iid_expect_abs_sub_gt_le {α : Type*} [Fintype α] (p : PMF α) {K : ℕ}
-    (hK : 1 ≤ K) (g : α → ℝ) {t : ℝ} (ht : 0 < t) :
-    ((PMF.iid p K).toOuterMeasure
-      {v | t < |(Finset.univ.expect fun l => g (v l)) - pmfExpect p g|}).toReal ≤
-      pmfVar p g / ((K : ℝ) * t ^ 2) := by
-  rw [PMF.toOuterMeasure_toReal_eq_sum_ite]
-  have hcheb := PMF.sum_mul_ite_le_sum_mul_sq_div (PMF.iid p K)
-    (fun v => Finset.univ.expect fun l => g (v l)) (pmfExpect p g) ht
-    (fun v => t < |(Finset.univ.expect fun l => g (v l)) - pmfExpect p g|)
-    (fun _ hv => le_of_lt hv)
-  have hvar :
-      (∑ v : Fin K → α,
-        ((PMF.iid p K) v).toReal *
-          ((Finset.univ.expect fun l => g (v l)) - pmfExpect p g) ^ 2) =
-        pmfVar p g / (K : ℝ) := by
-    rw [← pmfExpect_iid_expect p hK g, ← pmfVar_eq, pmfVar_iid_expect p hK g]
-  calc
-    (∑ v : Fin K → α, ((PMF.iid p K) v).toReal *
-        if v ∈ {w | t < |(Finset.univ.expect fun l => g (w l)) - pmfExpect p g|} then 1 else 0)
-        ≤ (pmfVar p g / (K : ℝ)) / t ^ 2 := by
-          simpa only [Set.mem_ofPred_eq, hvar] using hcheb
-    _ = pmfVar p g / ((K : ℝ) * t ^ 2) := div_div _ _ _
-
-/-! ### Weighted-PMF Median Trick -/
-
-private theorem pmf_iid_abs_median_sub_gt_le {α : Type*} (p : PMF α) (g : α → ℝ)
-    {μ t q : ℝ} (hfail : (p.toOuterMeasure {x | t < |g x - μ|}).toReal ≤ q)
-    (hq : q ≤ 1 / 2) (r : ℕ) :
-    ((PMF.iid p (2 * r)).toOuterMeasure
-      {ω | t < |Cslib.median (fun i => g (ω i)) - μ|}).toReal ≤
-      (4 * q * (1 - q)) ^ r := by
-  let bad : α → Bool := fun x => decide (t < |g x - μ|)
-  have hbad_prob : ((PMF.map bad p) true).toReal ≤ q := by
-    simpa only [bad, Cslib.Probability.PMF.map_decide_apply_true] using hfail
-  have hsub :
-      {ω : Fin (2 * r) → α | t < |Cslib.median (fun i => g (ω i)) - μ|} ⊆
-        (fun ω i => bad (ω i)) ⁻¹'
-          {v : Fin (2 * r) → Bool | r ≤ (Finset.univ.filter fun i => v i = true).card} := by
-    intro ω hω
-    change r ≤ (Finset.univ.filter fun i : Fin (2 * r) => bad (ω i) = true).card
-    by_contra hlt
-    push Not at hlt
-    have hbad_eq :
-        (Finset.univ.filter fun i : Fin (2 * r) => bad (ω i) = true) =
-          (Finset.univ.filter fun i : Fin (2 * r) => ¬ (|g (ω i) - μ| ≤ t)) := by
-      ext i
-      simp [bad, not_le]
-    have hpart :=
-      Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin (2 * r))))
-        (fun i : Fin (2 * r) => |g (ω i) - μ| ≤ t)
-    rw [Finset.card_univ, Fintype.card_fin] at hpart
-    rw [hbad_eq] at hlt
-    have hgood :
-        Fintype.card (Fin (2 * r)) <
-          2 * (Finset.univ.filter fun i : Fin (2 * r) => |g (ω i) - μ| ≤ t).card := by
-      rw [Fintype.card_fin]
-      omega
-    exact not_le_of_gt hω (Cslib.abs_median_sub_le hgood)
-  calc
-    ((PMF.iid p (2 * r)).toOuterMeasure
-        {ω | t < |Cslib.median (fun i => g (ω i)) - μ|}).toReal
-        ≤ ((PMF.iid p (2 * r)).toOuterMeasure
-            ((fun ω i => bad (ω i)) ⁻¹'
-              {v | r ≤ (Finset.univ.filter fun i => v i = true).card})).toReal :=
-          PMF.toOuterMeasure_toReal_mono (PMF.iid p (2 * r)) hsub
-    _ = ((PMF.iid (PMF.map bad p) (2 * r)).toOuterMeasure
-          {v | r ≤ (Finset.univ.filter fun i => v i = true).card}).toReal := by
-          rw [PMF.iid_map, PMF.toOuterMeasure_map_apply]
-    _ ≤ (4 * q * (1 - q)) ^ r := PMF.iid_card_ge_le hbad_prob hq r
-
-/-! ### Weighted-PMF Median-of-Means and Simultaneous Union Bound -/
-
-/-- Joint sampling distribution of `2 * r` independent groups, each consisting of `K` i.i.d.
-draws from `p`, matching the sample space of `Cslib.Probability.medianOfMeans`. -/
-noncomputable def medianOfMeansPMF {α : Type*} (p : PMF α) (r K : ℕ) :
-    PMF (Fin (2 * r) → Fin K → α) :=
-  PMF.iid (PMF.iid p K) (2 * r)
-
-/-- Definitional unfolding lemma for `medianOfMeansPMF`. -/
-@[simp]
-theorem medianOfMeansPMF_eq {α : Type*} (p : PMF α) (r K : ℕ) :
-    medianOfMeansPMF p r K = PMF.iid (PMF.iid p K) (2 * r) := by
-  rfl
-
-/-- Weighted-PMF Median-of-Means exponential tail: if `K ≥ 1` and `3 * pmfVar p g ≤ K * ε^2`,
-then `medianOfMeans g` deviates from `pmfExpect p g` by more than `ε` with probability at most
-`(8 / 9) ^ r`. Generalizes `Cslib.Probability.dens_abs_medianOfMeans_sub_gt_le` to non-uniform
-finite `PMF`. -/
-theorem pmf_medianOfMeans_abs_sub_gt_le {α : Type*} [Fintype α] (p : PMF α)
-    {r K : ℕ} (hK : 1 ≤ K) (g : α → ℝ) {ε : ℝ} (hε : 0 < ε)
-    (hvar : 3 * pmfVar p g ≤ (K : ℝ) * ε ^ 2) :
-    ((medianOfMeansPMF p r K).toOuterMeasure
-      {ω | ε < |medianOfMeans g ω - pmfExpect p g|}).toReal ≤ (8 / 9) ^ r := by
-  have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hdenom : 0 < (K : ℝ) * ε ^ 2 := mul_pos hKpos (sq_pos_of_pos hε)
-  have hbatch :
-      ((PMF.iid p K).toOuterMeasure
-        {v | ε < |(Finset.univ.expect fun l => g (v l)) - pmfExpect p g|}).toReal ≤ 1 / 3 := by
-    calc
-      ((PMF.iid p K).toOuterMeasure
-          {v | ε < |(Finset.univ.expect fun l => g (v l)) - pmfExpect p g|}).toReal
-          ≤ pmfVar p g / ((K : ℝ) * ε ^ 2) := pmf_iid_expect_abs_sub_gt_le p hK g hε
-      _ ≤ 1 / 3 := by
-        rw [div_le_div_iff₀ hdenom (by norm_num : (0 : ℝ) < 3)]
-        linarith
-  have hmed := pmf_iid_abs_median_sub_gt_le (PMF.iid p K)
-    (fun v => Finset.univ.expect fun l => g (v l)) hbatch (by norm_num) r
-  have hconst : (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 := by norm_num
-  rw [hconst] at hmed
-  rw [medianOfMeansPMF_eq]
-  exact hmed
-
-private theorem pmf_medianOfMeans_simultaneous_finset_le {α γ : Type*} [Fintype α] (p : PMF α)
-    (J : Finset γ) (g : γ → α → ℝ) {r K : ℕ} (hK : 1 ≤ K) {V ε : ℝ} (hε : 0 < ε)
-    (hvar : ∀ j ∈ J, pmfVar p (g j) ≤ V) (hKV : 3 * V ≤ (K : ℝ) * ε ^ 2) :
-    ((medianOfMeansPMF p r K).toOuterMeasure
-      {ω | ∃ j ∈ J, ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|}).toReal ≤
-      (J.card : ℝ) * (8 / 9) ^ r := by
-  have hevent :
-      {ω : Fin (2 * r) → Fin K → α |
-          ∃ j ∈ J, ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|} =
-        ⋃ j ∈ J, {ω | ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|} := by
-    ext ω
-    simp
-  rw [hevent]
-  calc
-    ((medianOfMeansPMF p r K).toOuterMeasure
-        (⋃ j ∈ J, {ω | ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|})).toReal
-        ≤ ∑ j ∈ J, ((medianOfMeansPMF p r K).toOuterMeasure
-            {ω | ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|}).toReal :=
-          PMF.toOuterMeasure_toReal_biUnion_finset_le (medianOfMeansPMF p r K) J _
-    _ ≤ ∑ _j ∈ J, ((8 / 9 : ℝ) ^ r) := by
-      refine Finset.sum_le_sum fun j hj => ?_
-      exact pmf_medianOfMeans_abs_sub_gt_le p hK (g j) hε (by linarith [hvar j hj])
-    _ = (J.card : ℝ) * (8 / 9) ^ r := by
-      rw [Finset.sum_const, nsmul_eq_mul]
-
-private theorem pmf_medianOfMeans_simultaneous_le {α β : Type*} [Fintype α] [Fintype β]
-    (p : PMF α) (g : β → α → ℝ) {r K : ℕ} (hK : 1 ≤ K) {V ε : ℝ} (hε : 0 < ε)
-    (hvar : ∀ j : β, pmfVar p (g j) ≤ V) (hKV : 3 * V ≤ (K : ℝ) * ε ^ 2) :
-    ((medianOfMeansPMF p r K).toOuterMeasure
-      {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|}).toReal ≤
-      (Fintype.card β : ℝ) * (8 / 9) ^ r := by
-  have h := pmf_medianOfMeans_simultaneous_finset_le p (Finset.univ : Finset β) g (r := r) hK hε
-    (fun j _ => hvar j) hKV
-  simpa only [Finset.mem_univ, true_and, Finset.card_univ] using h
 
 /-! ### Guarded Sample-Complexity Parameters and Simultaneous Guarantees -/
 
@@ -3522,10 +3157,10 @@ private theorem shadowMedianRounds_le (M : ℕ) (δ : ℝ) :
 
 private theorem hkp_medianOfMeans_sampleComplexity {α β : Type*} [Fintype α] [Fintype β]
     (p : PMF α) (g : β → α → ℝ) {V ε δ : ℝ} (hV : 0 ≤ V) (hε : 0 < ε) (hδ : 0 < δ)
-    (hvar : ∀ j : β, pmfVar p (g j) ≤ V) :
+    (hvar : ∀ j : β, PMF.variance p (g j) ≤ V) :
     ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
       ((medianOfMeansPMF p r K).toOuterMeasure
-        {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|}).toReal ≤ δ ∧
+        {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal ≤ δ ∧
       (2 * r * K : ℝ) ≤
         2 * (9 * max 0 (Real.log ((Fintype.card β : ℝ) / δ)) + 1) * (3 * V / ε ^ 2 + 1) := by
   refine ⟨shadowMedianRounds (Fintype.card β) δ, shadowBatchSize V ε,
@@ -3533,10 +3168,11 @@ private theorem hkp_medianOfMeans_sampleComplexity {α β : Type*} [Fintype α] 
   · calc
       ((medianOfMeansPMF p (shadowMedianRounds (Fintype.card β) δ)
           (shadowBatchSize V ε)).toOuterMeasure
-          {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - pmfExpect p (g j)|}).toReal
+          {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal
           ≤ (Fintype.card β : ℝ) * (8 / 9) ^ shadowMedianRounds (Fintype.card β) δ :=
-            pmf_medianOfMeans_simultaneous_le p g (one_le_shadowBatchSize V ε) hε hvar
-              (three_mul_le_shadowBatchSize_mul_sq hε)
+            pmf_medianOfMeans_simultaneous_le p g
+              (Nat.lt_of_lt_of_le Nat.zero_lt_one (one_le_shadowBatchSize V ε)) hε.le
+              (fun j => by linarith [hvar j, three_mul_le_shadowBatchSize_mul_sq (V := V) hε])
       _ ≤ δ := mul_eight_ninths_pow_shadowMedianRounds_le hδ
   · have hr := shadowMedianRounds_le (Fintype.card β) δ
     have hK := shadowBatchSize_le hV ε
@@ -3578,8 +3214,8 @@ private theorem sample_bound_mul_of_regime {M : ℕ} {V ε δ : ℝ}
 
 private theorem hkp_pauli_sampleComplexity {α : Type*} [Fintype α] (p : PMF α)
     {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
-    (hunbiased : ∀ m : Fin M, pmfExpect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, pmfVar p (g m) ≤ (3 : ℝ) ^ k) :
+    (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
+    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (3 : ℝ) ^ k) :
     ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
       ((medianOfMeansPMF p r K).toOuterMeasure
         {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
@@ -3595,8 +3231,8 @@ private theorem hkp_pauli_sampleComplexity {α : Type*} [Fintype α] (p : PMF α
 private theorem hkp_pauli_sampleComplexity_mul {α : Type*} [Fintype α] (p : PMF α)
     {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {ε δ : ℝ}
     (hε : 0 < ε) (hε1 : ε ≤ 1) (hδ : 0 < δ) (hMδ : 2 * δ ≤ (M : ℝ))
-    (hunbiased : ∀ m : Fin M, pmfExpect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, pmfVar p (g m) ≤ (3 : ℝ) ^ k) :
+    (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
+    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (3 : ℝ) ^ k) :
     ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
       ((medianOfMeansPMF p r K).toOuterMeasure
         {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
@@ -3613,8 +3249,8 @@ private theorem hkp_pauli_sampleComplexity_mul {α : Type*} [Fintype α] (p : PM
 private theorem hkp_kLocal_sampleComplexity {α : Type*} [Fintype α] (p : PMF α)
     {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {B ε δ : ℝ}
     (hε : 0 < ε) (hδ : 0 < δ)
-    (hunbiased : ∀ m : Fin M, pmfExpect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, pmfVar p (g m) ≤ (4 : ℝ) ^ k * B ^ 2) :
+    (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
+    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (4 : ℝ) ^ k * B ^ 2) :
     ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
       ((medianOfMeansPMF p r K).toOuterMeasure
         {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
@@ -3632,8 +3268,8 @@ private theorem hkp_kLocal_sampleComplexity {α : Type*} [Fintype α] (p : PMF �
 private theorem hkp_kLocal_sampleComplexity_mul {α : Type*} [Fintype α] (p : PMF α)
     {M k : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {B ε δ : ℝ}
     (hε : 0 < ε) (hεB : ε ≤ B) (hδ : 0 < δ) (hMδ : 2 * δ ≤ (M : ℝ))
-    (hunbiased : ∀ m : Fin M, pmfExpect p (g m) = μ m)
-    (hvar : ∀ m : Fin M, pmfVar p (g m) ≤ (4 : ℝ) ^ k * B ^ 2) :
+    (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
+    (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ (4 : ℝ) ^ k * B ^ 2) :
     ∃ (r K : ℕ), 1 ≤ r ∧ 1 ≤ K ∧
       ((medianOfMeansPMF p r K).toOuterMeasure
         {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
@@ -3695,15 +3331,16 @@ theorem hkp_pauli_witness_params :
 simultaneously for any `10^6` unbiased estimators with variance at most `3^3 = 27`. -/
 theorem hkp_pauli_witness_million {α : Type*} [Fintype α] (p : PMF α)
     (g : Fin (10 ^ 6) → α → ℝ) (μ : Fin (10 ^ 6) → ℝ)
-    (hunbiased : ∀ m : Fin (10 ^ 6), pmfExpect p (g m) = μ m)
-    (hvar : ∀ m : Fin (10 ^ 6), pmfVar p (g m) ≤ (3 : ℝ) ^ 3) :
+    (hunbiased : ∀ m : Fin (10 ^ 6), PMF.expect p (g m) = μ m)
+    (hvar : ∀ m : Fin (10 ^ 6), PMF.variance p (g m) ≤ (3 : ℝ) ^ 3) :
     ((medianOfMeansPMF p 157 32400).toOuterMeasure
       {ω | ∃ m : Fin (10 ^ 6), (1 / 20 : ℝ) < |medianOfMeans (g m) ω - μ m|}).toReal ≤
       1 / 100 := by
   have ⟨_, hr, _⟩ := hkp_pauli_witness_params
   have hprob :=
     pmf_medianOfMeans_simultaneous_le p g (r := 157) (K := 32400) (by omega)
-      (by norm_num : (0 : ℝ) < 1 / 20) hvar (by norm_num)
+      (by norm_num : (0 : ℝ) ≤ 1 / 20)
+      (fun m => (mul_le_mul_of_nonneg_left (hvar m) (by norm_num)).trans (by norm_num))
   have hbound : ((10 ^ 6 : ℕ) : ℝ) * (8 / 9 : ℝ) ^ 157 ≤ 1 / 100 := by
     have h := mul_eight_ninths_pow_shadowMedianRounds_le (M := 10 ^ 6)
       (δ := (1 / 100 : ℝ)) (by norm_num)

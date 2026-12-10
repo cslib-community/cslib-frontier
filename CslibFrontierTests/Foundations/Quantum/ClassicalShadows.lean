@@ -162,7 +162,7 @@ private theorem shadowEstimator_obsSharp2 (o : ShadowOutcome (Fin 2)) :
     shadowEstimator_pauliWordMatrix_eq]
 
 private theorem expect_obsSharp2_ket00 :
-    pmfExpect (shadowPMF ket00Density isDensityMatrix_ket00Density) (shadowEstimator obsSharp2) =
+    PMF.expect (shadowPMF ket00Density isDensityMatrix_ket00Density) (shadowEstimator obsSharp2) =
       6 := by
   rw [expect_shadowEstimator, trace_mul_ket00Density]
   simp only [obsSharp2, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul,
@@ -198,9 +198,9 @@ private theorem shadowPMF_ket00_ZZ (s : Fin 2 → Bool) :
 
 private theorem pmfExpect_ket00_cross (g : ShadowOutcome (Fin 2) → ℝ)
     (hsupp : ∀ b s, b ≠ (fun _ => .Z) → g ⟨b, s⟩ = 0) :
-    pmfExpect (shadowPMF ket00Density isDensityMatrix_ket00Density) g =
+    PMF.expect (shadowPMF ket00Density isDensityMatrix_ket00Density) g =
       (9 : ℝ)⁻¹ * g ⟨fun _ => .Z, fun _ => false⟩ := by
-  rw [pmfExpect_eq,
+  rw [PMF.expect,
     Fintype.sum_equiv (ShadowOutcome.equivProd (Fin 2))
       (fun x => (shadowPMF ket00Density isDensityMatrix_ket00Density x).toReal * g x)
       (fun p => (shadowPMF ket00Density isDensityMatrix_ket00Density ⟨p.1, p.2⟩).toReal *
@@ -284,46 +284,46 @@ private theorem pauliShadowEstimator_mul_eq_zero_of_ne_ZZ
 
 private theorem test_obsSharp2_ket00_sharpness_witness :
     let p := shadowPMF ket00Density isDensityMatrix_ket00Density
-    pmfExpect p (shadowEstimator obsSharp2) = 6 ∧
-      pmfExpect p (fun o => (shadowEstimator obsSharp2 o) ^ 2) = 200 ∧
-      pmfVar p (shadowEstimator obsSharp2) = 164 ∧
+    PMF.expect p (shadowEstimator obsSharp2) = 6 ∧
+      PMF.expect p (fun o => (shadowEstimator obsSharp2 o) ^ 2) = 200 ∧
+      PMF.variance p (shadowEstimator obsSharp2) = 164 ∧
       (3 : ℝ) ^ 2 * ((obsSharp2 * obsSharp2).trace.re / (2 : ℝ) ^ 2) <
-        pmfVar p (shadowEstimator obsSharp2) ∧
-      pmfVar p (shadowEstimator obsSharp2) ≤
+        PMF.variance p (shadowEstimator obsSharp2) ∧
+      PMF.variance p (shadowEstimator obsSharp2) ≤
         (4 : ℝ) ^ 2 * ((2 : ℝ) ^ Fintype.card (Fin 2))⁻¹ *
           (tracelessPart obsSharp2 * tracelessPart obsSharp2).trace.re ∧
       (4 : ℝ) ^ 2 * ((2 : ℝ) ^ Fintype.card (Fin 2))⁻¹ *
           (tracelessPart obsSharp2 * tracelessPart obsSharp2).trace.re = 288 ∧
-      pmfVar p (shadowEstimator obsSharp2) ≤
+      PMF.variance p (shadowEstimator obsSharp2) ≤
         (4 : ℝ) ^ 2 *
           min (‖Matrix.toEuclideanCLM (𝕜 := ℂ) (tracelessPart obsSharp2)‖ ^ 2)
             (‖Matrix.toEuclideanCLM (𝕜 := ℂ) obsSharp2‖ ^ 2) := by
   let p := shadowPMF ket00Density isDensityMatrix_ket00Density
-  have hIZ2 : pmfExpect p (fun o => (pauliShadowEstimator wIZ o) ^ 2) = 3 := by
+  have hIZ2 : PMF.expect p (fun o => (pauliShadowEstimator wIZ o) ^ 2) = 3 := by
     rw [pauliShadow_secondMoment_eq, wIZ, pauliWeight_fin2]; norm_num
-  have hZI2 : pmfExpect p (fun o => (pauliShadowEstimator wZI o) ^ 2) = 3 := by
+  have hZI2 : PMF.expect p (fun o => (pauliShadowEstimator wZI o) ^ 2) = 3 := by
     rw [pauliShadow_secondMoment_eq, wZI, pauliWeight_fin2]; norm_num
-  have hZZ2 : pmfExpect p (fun o => (pauliShadowEstimator wZZ o) ^ 2) = 9 := by
+  have hZZ2 : PMF.expect p (fun o => (pauliShadowEstimator wZZ o) ^ 2) = 9 := by
     rw [pauliShadow_secondMoment_eq, wZZ, pauliWeight_fin2]; norm_num
-  have hIZ_ZI : pmfExpect p (fun o => pauliShadowEstimator wIZ o * pauliShadowEstimator wZI o) =
+  have hIZ_ZI : PMF.expect p (fun o => pauliShadowEstimator wIZ o * pauliShadowEstimator wZI o) =
       1 := by
     rw [pmfExpect_ket00_cross _ fun b s hb =>
       pauliShadowEstimator_mul_eq_zero_of_ne_ZZ wIZ wZI (Or.inr rfl) (Or.inl rfl) b s hb]
     rw [pauliShadowEstimator_wIZ_ZZ_false, pauliShadowEstimator_wZI_ZZ_false]
     norm_num
-  have hIZ_ZZ : pmfExpect p (fun o => pauliShadowEstimator wIZ o * pauliShadowEstimator wZZ o) =
+  have hIZ_ZZ : PMF.expect p (fun o => pauliShadowEstimator wIZ o * pauliShadowEstimator wZZ o) =
       3 := by
     rw [pmfExpect_ket00_cross _ fun b s hb =>
       pauliShadowEstimator_mul_eq_zero_of_ne_ZZ wIZ wZZ (Or.inr rfl) (Or.inl rfl) b s hb]
     rw [pauliShadowEstimator_wIZ_ZZ_false, pauliShadowEstimator_wZZ_ZZ_false]
     norm_num
-  have hZI_ZZ : pmfExpect p (fun o => pauliShadowEstimator wZI o * pauliShadowEstimator wZZ o) =
+  have hZI_ZZ : PMF.expect p (fun o => pauliShadowEstimator wZI o * pauliShadowEstimator wZZ o) =
       3 := by
     rw [pmfExpect_ket00_cross _ fun b s hb =>
       pauliShadowEstimator_mul_eq_zero_of_ne_ZZ wZI wZZ (Or.inl rfl) (Or.inr rfl) b s hb]
     rw [pauliShadowEstimator_wZI_ZZ_false, pauliShadowEstimator_wZZ_ZZ_false]
     norm_num
-  have hsq : pmfExpect p (fun o => (shadowEstimator obsSharp2 o) ^ 2) = 200 := by
+  have hsq : PMF.expect p (fun o => (shadowEstimator obsSharp2 o) ^ 2) = 200 := by
     have hpoint : ∀ o, (p o).toReal * (shadowEstimator obsSharp2 o) ^ 2 =
         (p o).toReal * (pauliShadowEstimator wIZ o) ^ 2 +
         (p o).toReal * (pauliShadowEstimator wZI o) ^ 2 +
@@ -334,12 +334,12 @@ private theorem test_obsSharp2_ket00_sharpness_witness :
       intro o
       rw [shadowEstimator_obsSharp2]
       ring
-    rw [pmfExpect_eq]
-    simp_rw [hpoint, Finset.sum_add_distrib, ← Finset.mul_sum, ← pmfExpect_eq]
-    rw [hIZ2, hZI2, hZZ2, hIZ_ZI, hIZ_ZZ, hZI_ZZ]
-    norm_num
-  have hvar : pmfVar p (shadowEstimator obsSharp2) = 164 := by
-    rw [pmfVar_eq_expect_sq_sub_sq, hsq, expect_obsSharp2_ket00]
+    rw [PMF.expect]
+    simp_rw [hpoint, Finset.sum_add_distrib, ← Finset.mul_sum]
+    rw [PMF.expect] at hIZ2 hZI2 hZZ2 hIZ_ZI hIZ_ZZ hZI_ZZ
+    linarith
+  have hvar : PMF.variance p (shadowEstimator obsSharp2) = 164 := by
+    rw [PMF.variance_eq_expect_sq_sub_sq, hsq, expect_obsSharp2_ket00]
     norm_num
   refine ⟨expect_obsSharp2_ket00, hsq, hvar, ?_,
     localShadow_var_le_hs ket00Density isDensityMatrix_ket00Density obsSharp2
