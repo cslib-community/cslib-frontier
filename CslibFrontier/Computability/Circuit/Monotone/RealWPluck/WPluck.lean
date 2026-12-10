@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluckCore
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Push
@@ -45,6 +45,7 @@ public section
 
 namespace Cslib.Circuits.Monotone.RealWPluck
 
+open Cslib.Combinatorics.BernoulliSubset
 open scoped BigOperators
 
 private def chainSeq {U : Type*} [DecidableEq U] {ℓ : ℕ} {r : ℝ}
@@ -333,10 +334,11 @@ theorem lemma2_wpluck {U : Type*} [Fintype U] [DecidableEq U]
     ∃ tr : WPluckTrace ℓ r F_init,
       (∀ x : Finset U, F_init.eval x ≤ (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval x) ∧
       ∀ p : ℝ, 0 ≤ p → p ≤ 1 →
-        bernoulliProb p
+        bernProb Finset.univ p
             (fun Y => F_init.eval Y < (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval Y) ≤
           ∑ j : Fin tr.steps,
-            p ^ (tr.core j).card * bernoulliProb p (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
+            p ^ (tr.core j).card *
+              bernProb Finset.univ p (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
   obtain ⟨tr⟩ := exists_wpluck_trace hr F_init hwidth
   have hmono_all : ∀ (m : ℕ) (hm : m ≤ tr.steps) (x : Finset U),
       (tr.seq 0).eval x ≤ (tr.seq ⟨m, Nat.lt_succ_of_le hm⟩).eval x := by
@@ -356,17 +358,22 @@ theorem lemma2_wpluck {U : Type*} [Fintype U] [DecidableEq U]
       rw [← tr.init_eval Y] at hlt
       obtain ⟨j, hj⟩ := exists_step_lt_of_lt (fun i => (tr.seq i).eval Y) hlt
       exact ⟨j, tr.step_upward j Y hj⟩
-    calc bernoulliProb p
+    calc bernProb Finset.univ p
           (fun Y => F_init.eval Y < (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval Y)
-        ≤ bernoulliProb p
+        ≤ bernProb Finset.univ p
             (fun Y => ∃ j : Fin tr.steps, tr.core j ⊆ Y ∧ ∀ A ∈ tr.link j, ¬ A ⊆ Y) :=
-          bernoulliProb_mono_event hp0 hp1 himp
+          bernProb_mono hp0 hp1 fun Y _ => himp Y
       _ ≤ ∑ j : Fin tr.steps,
-            bernoulliProb p (fun Y => tr.core j ⊆ Y ∧ ∀ A ∈ tr.link j, ¬ A ⊆ Y) :=
-          bernoulliProb_exists_fintype_le hp0 hp1 _
+            bernProb Finset.univ p (fun Y => tr.core j ⊆ Y ∧ ∀ A ∈ tr.link j, ¬ A ⊆ Y) :=
+          (bernProb_congr fun _ _ => by simp only [Finset.mem_univ, true_and]).symm.trans_le
+            (bernProb_exists_le Finset.univ Finset.univ hp0 hp1 _)
       _ = ∑ j : Fin tr.steps,
-            p ^ (tr.core j).card * bernoulliProb p (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
+            p ^ (tr.core j).card *
+              bernProb Finset.univ p (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
           refine Finset.sum_congr rfl fun j _ => ?_
-          exact bernoulliProb_factor_disjoint p (tr.core j) (tr.link j) (tr.link_disjoint j)
+          exact bernProb_subset_and_of_forall_insert (Finset.subset_univ _) p fun v hv R =>
+            forall₂_congr fun A hA => not_congr
+              (Finset.subset_insert_iff_of_notMem
+                (Finset.disjoint_right.mp (tr.link_disjoint j A hA) hv))
 
 end Cslib.Circuits.Monotone.RealWPluck

@@ -11,6 +11,9 @@ import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 
 /-! Checked clients for wrapped de Bruijn coloring instances and their unique walks. -/
 
+-- This module only supplies regression tests.
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
 
 open Cslib Polynomial
@@ -81,6 +84,11 @@ example :
   simpa only [hdegree] using (wrappedDeBruijnEmbedding_evaluationDomain_enumList
     (k := 0) (1 : (AdjoinRoot p)ˣ) horder hwidth).1
 
+private theorem clockIrreducible : Irreducible (polyOfBits ([true] ++ [true])) := by
+  change Irreducible (polyOfBits (3 : ℕ).bits)
+  rw [polyOfBits_bits]
+  exact (isIrreducibleCode_iff 3).mp (by decide)
+
 -- The two-layer clock prepares the full-width verifier input for an address-dependent term.
 example :
     let input := wrappedDeBruijnAffineInput [true] 0 1 [⟨[true], [18]⟩] 8 9
@@ -89,10 +97,7 @@ example :
       (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup ∧
       BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) [false, false, true] =
         AdjoinRoot.root q ^ 2 := by
-  let _ : Fact (Irreducible (polyOfBits ([true] ++ [true]))) := ⟨by
-    change Irreducible (polyOfBits (3 : ℕ).bits)
-    rw [polyOfBits_bits]
-    exact (isIrreducibleCode_iff 3).mp (by decide)⟩
+  let _ : Fact (Irreducible (polyOfBits ([true] ++ [true]))) := ⟨clockIrreducible⟩
   obtain ⟨_, hwidth, hroots, _⟩ := wrappedDeBruijnAffineInput_domain [true] (k := 0) 1
     [⟨[true], [18]⟩] 8 9 (1 : (AdjoinRoot (polyOfBits ([true] ++ [true])))ˣ) (by
       rw [orderOf_one]
@@ -102,5 +107,57 @@ example :
     [false, false, true] (by simp [wrappedDeBruijnAffineInput])
   rw [hword.2, show polyOfBits [false, false, true] = X ^ 2 from
     polyOfBits_replicate_append_true 2, map_pow, AdjoinRoot.mk_X]
+
+private theorem clockRoot_eq_one :
+    AdjoinRoot.root (polyOfBits ([true] ++ [true])) = 1 := by
+  let p := polyOfBits ([true] ++ [true])
+  have hp : p = (X : (ZMod 2)[X]) + 1 := by
+    simp [p, polyOfBits_cons, polyOfBits_nil, BitString.bitEquiv_symm_true, add_comm]
+  have h := (congrArg (AdjoinRoot.mk p) hp.symm).trans (AdjoinRoot.mk_self (f := p))
+  rw [map_add, map_one, AdjoinRoot.mk_X] at h
+  have htwo : (1 + 1 : AdjoinRoot p) = 0 := by
+    simpa only [map_add, map_one, map_zero] using
+      congrArg (AdjoinRoot.of p) (show (1 + 1 : ZMod 2) = 0 by decide)
+  calc
+    AdjoinRoot.root p = AdjoinRoot.root p + (1 + 1) := by rw [htwo, add_zero]
+    _ = (AdjoinRoot.root p + 1) + 1 := (add_assoc _ _ _).symm
+    _ = 1 := by rw [h, zero_add]
+
+-- The same zero labeling passes the alphabet check at the translated vertex and fails the
+-- local predicate at the original vertex.
+private theorem compiled_affine_rejecting_vertex :
+    let clockTail := [true]
+    let _ : Fact (Irreducible (polyOfBits (clockTail ++ [true]))) := ⟨clockIrreducible⟩
+    let g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ := 1
+    let input := wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) [[]]
+      (fun _ _ _ => false) 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      clockTail 0 (orderOf g) [[]] (fun _ _ _ => false) 8 9⟩
+    let layer : Fin (orderOf g + 1) := 0
+    let packed := wrappedDeBruijnVertexWord clockTail layer.val
+      (List.ofFn fun _ : Fin 1 => BitString.bitEquiv 1)
+    let terms := BinaryField.polynomialOfTerms (BinaryField.modulusBasis input.modulusTail)
+      input.terms
+    let evaluate (tag : Bool) := MvPolynomial.eval
+      (fun j => (List.replicate input.slots.length 0 ++
+        [AdjoinRoot.mk q (polyOfBits (packed ++ [tag]))]).getD j 0) terms
+    evaluate true = 0 ∧ evaluate false = 1 := by
+  intro clockTail clockIrred g input q hq layer packed terms evaluate
+  have laws := eval_wrappedDeBruijnCompiledAffineInput_vertex g clockRoot_eq_one.symm
+    [[]] (fun _ _ _ => false) 8 9 (k := 0) (fun _ => 1) layer (fun _ => 0)
+  refine ⟨?_, ?_⟩
+  · simpa only [List.map_const', evaluate, packed, terms] using laws.1.mpr
+      (by simp : (0 : AdjoinRoot q) ∈ [[]].map _)
+  · have hinj : Function.Injective (fun j : Fin ([[]] : List (List Bool)).length =>
+        BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail)
+          (([[]] : List (List Bool)).getD j [])) := by
+      intro a b _
+      change Fin 1 at a b
+      exact Subsingleton.elim a b
+    have heval := laws.2 hinj (fun _ => 0) (by
+      intro j
+      simp)
+    simpa only [List.map_const', evaluate, packed, terms, Bool.false_eq_true, ite_false] using heval
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

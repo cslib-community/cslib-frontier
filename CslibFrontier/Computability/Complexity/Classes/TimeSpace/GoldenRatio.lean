@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Time–space simulations in nondeterministic time, up to the golden ratio
@@ -280,11 +281,8 @@ private theorem exists_guardStep_inO : ∃ k, ∀ d : Desc,
     have h2 : (encProd eParam eState x).length =
         2 * (eParam x.1).length + 1 + (eState x.2).length := length_encProd _ _ _
     omega
-  have hXY (n : ℕ) : (n + 1) ^ (dL + 2) ≤ (n + 1) ^ (4 * (dL + 2)) :=
-    Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-  have hX2 (n : ℕ) : ((n + 1) ^ (dL + 2)) ^ 2 ≤ (n + 1) ^ (4 * (dL + 2)) := by
-    rw [← pow_mul]
-    exact Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+  have hXY (n : ℕ) : (n + 1) ^ (dL + 2) ≤ (n + 1) ^ (4 * (dL + 2)) := by nat_log
+  have hX2 (n : ℕ) : ((n + 1) ^ (dL + 2)) ^ 2 ≤ (n + 1) ^ (4 * (dL + 2)) := by nat_log
   have hite (x : SimParam × (SCfg × List ℕ)) {A : Prop} [Decidable A] {L : ℕ} :
       (if A then (encProd eParam (encProd eCfg (encList encUnary)) x).length + L
         else (encProd eParam eState x).length) ≤ (encProd eParam eState x).length + L := by
@@ -357,9 +355,7 @@ private lemma block_term_le {m e k₀ K ℓ n : ℕ} (hK : k₀ + 2 ≤ K)
     refine (Nat.pow_le_pow_left this 2).trans ?_
     rw [mul_pow]
     exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-  have a4 : (m + 1) ^ e * (m + 1) ^ (k₀ + 2) ≤ (m + 1) ^ (e + K) := by
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+  have a4 : (m + 1) ^ e * (m + 1) ^ (k₀ + 2) ≤ (m + 1) ^ (e + K) := by nat_log
   calc _ ≤ (2 ^ e * (m + 1) ^ e) * ((2 ^ k₀ + 2 + (e + 1) ^ 2) * (m + 1) ^ (k₀ + 2)) :=
         Nat.mul_le_mul hlen (by
           rw [Nat.add_mul, Nat.add_mul]
