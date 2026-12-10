@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Combinatorics/SimpleGraph/MetricGraph/Realization.lean`)
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Subdivision
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Maps
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
 import CslibFrontier.Tactic.FinsetCard
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Tactic.Linarith

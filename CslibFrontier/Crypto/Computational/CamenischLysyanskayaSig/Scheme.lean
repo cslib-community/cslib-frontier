@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.RealizePPT
 
@@ -139,14 +140,8 @@ structure WordSig where
   deriving DecidableEq
 
 /-- Encoding of `WordSig` as the framed triple `(a, b, c)`. -/
-enc_structure encWordSig : WordSig where
-  a : encBits, b : encBits, c : encBits
-
-/-- Total polynomial-time decoder for a framed signature triple `WordSig`. -/
-@[expose] def clSigDecoder : Decoder encWordSig :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
-    (fun (a, b, c) => ⟨a, b, c⟩) (fun s => (s.a, s.b, s.c)) (fun _ => rfl)
-    (fun (a, b, c) => (encWordSig_apply ⟨a, b, c⟩).symm)
+dec_structure encWordSig clSigDecoder : WordSig where
+  a : Decoder.bits, b : Decoder.bits, c : Decoder.bits
 
 /-! ### Canonical message, signature, and public-key codecs -/
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Prefix-free word-oracle distinguishers
@@ -296,18 +297,10 @@ theorem IsPrefixFreeOraclePPT.simulate_guard {valid : ℕ → List Bool → Bool
     IsPrefixFreeOraclePPT valid outLen guarded ∧ ∀ n aux,
       (guarded n aux).QueriesSatisfy (fun q => valid n q.2 = true) := by
   refine ⟨⟨?_, fun n => (hA.2 n).simulate_guard⟩, fun n aux => ?_⟩
-  · have hproj : ComputableInPolyTime
-        (fun a : (ℕ × List Bool) × (Unit × List Bool) => (a.1.1, a.2.2))
-        (encProd (encProd encUnary encBits) (encProd encUnit encBits))
-        (encProd encUnary encBits) := by fun_prop
-    have h := hA.1.on.simulate_guardedQueries (hvalid.comp hproj)
-      (ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encUnit encBits))
-    apply IsOraclePPTOn.isOraclePPT
-    change IsOraclePPTOn (encProd encUnary encBits) encBool (fun a =>
-      ProbOracleComp.simulate (guardWordOracleQuery (valid a.1) id) (adversary a.1 a.2))
-    convert h using 1
-    funext a
-    congr 1
+  · exact IsOraclePPTOn.isOraclePPT <| hA.1.on.simulate_guardedQueries
+      (operationEncoding := encUnit)
+      (valid := fun a : (ℕ × List Bool) × (Unit × List Bool) => valid a.1.1 a.2.2)
+      (encode := Prod.snd) (by realize_ppt) (by realize_ppt)
   · exact ProbOracleComp.queriesSatisfy_simulate
       (queriesSatisfy_guardWordOracleQuery (valid n) id) (adversary n aux)
 

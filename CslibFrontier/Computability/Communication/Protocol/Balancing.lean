@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -523,16 +524,8 @@ private theorem rpow_add_le_of_one_le {a b p : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b
   rcases eq_or_lt_of_le hb with rfl | hb'
   · simp [Real.zero_rpow (by linarith : p ≠ 0)]
   have hab : 0 < a + b := by linarith
-  have h1 : (a / (a + b)) ^ p ≤ a / (a + b) := by
-    calc (a / (a + b)) ^ p ≤ (a / (a + b)) ^ (1 : ℝ) :=
-          Real.rpow_le_rpow_of_exponent_ge (by positivity) ((div_le_one hab).2 (by linarith)) hp
-      _ = a / (a + b) := Real.rpow_one _
-  have h2 : (b / (a + b)) ^ p ≤ b / (a + b) := by
-    calc (b / (a + b)) ^ p ≤ (b / (a + b)) ^ (1 : ℝ) :=
-          Real.rpow_le_rpow_of_exponent_ge (by positivity) ((div_le_one hab).2 (by linarith)) hp
-      _ = b / (a + b) := Real.rpow_one _
-  rw [Real.div_rpow ha hab.le] at h1
-  rw [Real.div_rpow hb hab.le] at h2
+  have h1 : a ^ p / (a + b) ^ p ≤ a / (a + b) := by real_log [show a ≤ a + b by linarith]
+  have h2 : b ^ p / (a + b) ^ p ≤ b / (a + b) := by real_log [show b ≤ a + b by linarith]
   have hsum : (a ^ p + b ^ p) / (a + b) ^ p ≤ 1 := by
     rw [add_div]
     have : a / (a + b) + b / (a + b) = 1 := by field_simp
@@ -555,19 +548,7 @@ private theorem balance_rpow_step {a b c L ε : ℝ} {K : ℕ}
   have h2 : 2 * c ^ (1 + ε) ≤ c * L ^ ε := by
     rcases eq_or_lt_of_le hc with rfl | hcpos
     · simp [Real.zero_rpow (by linarith : (1 : ℝ) + ε ≠ 0)]
-    have hc_div : c / L ≤ 1 / (K : ℝ) := by
-      rw [div_le_div_iff₀ hL hKpos]
-      linarith
-    have hpow : (c / L) ^ ε ≤ (1 / (K : ℝ)) ^ ε :=
-      Real.rpow_le_rpow (by positivity) hc_div hε.le
-    have h2pow : 2 * (c / L) ^ ε ≤ 1 := by linarith
-    have hmul : 2 * c ^ ε ≤ L ^ ε := by
-      rw [Real.div_rpow hc hL.le] at h2pow
-      have hLε : 0 < L ^ ε := Real.rpow_pos_of_pos hL ε
-      have := (div_le_iff₀ hLε).1 (show c ^ ε / L ^ ε ≤ 1 / 2 by linarith)
-      linarith
-    rw [Real.rpow_add hcpos, Real.rpow_one]
-    nlinarith
+    · real_log [hKε, hcL]
   have hL_eq : L ^ (1 + ε) = (a + b + c) * L ^ ε := by
     rw [Real.rpow_add hL, Real.rpow_one]
     have : a + b + c = L := by linarith
@@ -590,34 +571,22 @@ private theorem log_step_le {K : ℕ} (hK : 2 ≤ K) {m L : ℕ} (hm : 1 ≤ m) 
   have hmpos : (0 : ℝ) < m := by positivity
   have hLpos : (0 : ℝ) < L := by positivity
   have hKm_r : (K : ℝ) * (m : ℝ) ≤ ((K : ℝ) - 1) * (L : ℝ) := by
-    have h1 : ((K - 1 : ℕ) : ℝ) = (K : ℝ) - 1 := by rw [Nat.cast_sub (by omega), Nat.cast_one]
-    rw [← h1]
+    rw [← Nat.cast_one, ← Nat.cast_sub (by omega)]
     exact_mod_cast hKm
-  have hdiv : (m : ℝ) / (L : ℝ) ≤ 1 - 1 / (K : ℝ) := by
-    rw [div_le_iff₀ hLpos]
-    have : (1 - 1 / (K : ℝ)) * (L : ℝ) = ((K : ℝ) - 1) * (L : ℝ) / (K : ℝ) := by field_simp
-    rw [this, le_div_iff₀ hKpos]
-    linarith
-  have hexp : 1 - 1 / (K : ℝ) ≤ Real.exp (-(1 / (K : ℝ))) := by
-    linarith [Real.add_one_le_exp (-(1 / (K : ℝ)))]
-  have hlog : Real.log ((m : ℝ) / (L : ℝ)) ≤ -(1 / (K : ℝ)) := by
-    have h1 := Real.log_le_log (by positivity) (hdiv.trans hexp)
-    rwa [Real.log_exp] at h1
-  rw [Real.log_div hmpos.ne' hLpos.ne'] at hlog
-  have hmul := mul_le_mul_of_nonneg_left hlog (show (0 : ℝ) ≤ 3 * (K : ℝ) by positivity)
-  have hcancel : 3 * (K : ℝ) * (-(1 / (K : ℝ))) = -3 := by field_simp
-  linarith
+  have h1 : (K : ℝ) * (m : ℝ) ≤ (K : ℝ) * Real.exp (-(1 / (K : ℝ))) * L := by
+    have := Real.add_one_le_exp (-(1 / (K : ℝ)))
+    have : (K : ℝ) * (-(1 / (K : ℝ)) + 1) = (K : ℝ) - 1 := by
+      field_simp
+      ring
+    have : 0 ≤ (K : ℝ) * L := by positivity
+    nlinarith
+  real_log [h1]
 
 private theorem pos_of_two_mul_rpow_le_one {K : ℕ} {ε : ℝ} (hK : 2 ≤ K)
     (hKε : 2 * (1 / (K : ℝ)) ^ ε ≤ 1) : 0 < ε := by
-  by_contra hle
-  push Not at hle
-  have hK1 : (1 : ℝ) ≤ (K : ℝ) := by exact_mod_cast (by omega : 1 ≤ K)
-  have hinv_pos : 0 < 1 / (K : ℝ) := by positivity
-  have hinv_le : 1 / (K : ℝ) ≤ 1 := (div_le_one (by positivity)).mpr hK1
-  have hpow : (1 : ℝ) ≤ (1 / (K : ℝ)) ^ ε := by
-    simpa using Real.rpow_le_rpow_of_exponent_ge hinv_pos hinv_le hle
-  linarith
+  by_contra! hle
+  have hK1 : (1 : ℝ) < (K : ℝ) := by exact_mod_cast (by omega : 1 < K)
+  exact (show (2 : ℝ) ≤ 1 by real_log [hKε]).not_gt one_lt_two
 
 /-- **Protocol-tree `(1 + ε)`-leaf, `O_ε(log L)`-depth balancing**: for every integer `K ≥ 2` and
 real `ε` with `2 * (1 / K) ^ ε ≤ 1` (which automatically forces `0 < ε`), every deterministic
@@ -645,8 +614,7 @@ theorem exists_balanced {K : ℕ} {ε : ℝ} (hK : 2 ≤ K)
     by_cases hsmall : p.leafCount ≤ K
     · refine ⟨p, fun _ _ => rfl, ?_, ?_⟩
       · have h1 : (1 : ℝ) ≤ (p.leafCount : ℝ) := by exact_mod_cast p.leafCount_pos
-        calc (p.leafCount : ℝ) = (p.leafCount : ℝ) ^ (1 : ℝ) := (Real.rpow_one _).symm
-          _ ≤ (p.leafCount : ℝ) ^ (1 + ε) := Real.rpow_le_rpow_of_exponent_le h1 (by linarith)
+        real_log
       · have hle : p.depth ≤ K := (depth_le_leafCount p).trans hsmall
         have hlog : 0 ≤ Real.log (p.leafCount : ℝ) :=
           Real.log_nonneg (by exact_mod_cast p.leafCount_pos)

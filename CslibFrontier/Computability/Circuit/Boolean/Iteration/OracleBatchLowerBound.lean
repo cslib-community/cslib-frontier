@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.CardEmbedding
@@ -1106,19 +1107,7 @@ private theorem mul_logb_div_exp_le_logb_factorial {m : ℕ} (hm : 1 ≤ m) :
     (m : ℝ) * Real.logb 2 ((m : ℝ) / Real.exp 1) ≤ Real.logb 2 (m.factorial : ℝ) := by
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
   have hfac_pos : (0 : ℝ) < (m.factorial : ℝ) := by exact_mod_cast Nat.factorial_pos m
-  have hexp_pos : (0 : ℝ) < Real.exp 1 := Real.exp_pos 1
-  have hterm : (m : ℝ) ^ m / (m.factorial : ℝ) ≤ (Real.exp 1) ^ m := by
-    have h := Real.pow_div_factorial_le_exp (m : ℝ) hm_pos.le m
-    rw [← Real.exp_natCast_mul, mul_one]
-    exact h
-  have hpow : ((m : ℝ) / Real.exp 1) ^ m ≤ (m.factorial : ℝ) := by
-    rw [div_pow, div_le_iff₀ (pow_pos hexp_pos m)]
-    have hmul := mul_le_mul_of_nonneg_right hterm hfac_pos.le
-    rw [div_mul_cancel₀ _ hfac_pos.ne'] at hmul
-    linarith [mul_comm ((Real.exp 1) ^ m) (m.factorial : ℝ)]
-  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-    (pow_pos (div_pos hm_pos hexp_pos) m) hpow
-  rwa [Real.logb_pow] at hlog
+  real_log [Real.logb, Real.pow_div_factorial_le_exp (m : ℝ) hm_pos.le m]
 
 /-- Simplified finite lower bound at `N = 2 ^ n` using `m! ≥ (m / e)^m`, `⌈log₂ k⌉ < log₂ k + 1`,
 and `⌈log₂ m⌉ ≤ n`. -/
@@ -1148,17 +1137,7 @@ private theorem finite_lower_bound_simplified {n k r S Q : ℕ}
   have hclog_m : (Nat.clog 2 m : ℝ) ≤ (n : ℝ) := by exact_mod_cast hclog_m_nat
   have hlog_eq :
       Real.logb 2 ((m : ℝ) / Real.exp 1) - (Real.logb 2 (k : ℝ) + 2) =
-        Real.logb 2 ((r : ℝ) / (4 * Real.exp 1)) := by
-    have hm_real : (m : ℝ) = (r : ℝ) * (k : ℝ) := by exact_mod_cast rfl
-    have h4 : Real.logb 2 (4 : ℝ) = 2 := by
-      rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-      norm_num
-    rw [hm_real, Real.logb_div (mul_pos hr_pos hk_pos).ne' (Real.exp_pos 1).ne',
-      Real.logb_mul hr_pos.ne' hk_pos.ne',
-      Real.logb_div hr_pos.ne' (mul_pos (by norm_num : (0 : ℝ) < 4) (Real.exp_pos 1)).ne',
-      Real.logb_mul (by norm_num : (4 : ℝ) ≠ 0) (Real.exp_pos 1).ne', h4]
-    ring
+        Real.logb 2 ((r : ℝ) / (4 * Real.exp 1)) := by real_log [m, Real.logb]
   have hterm1 : (m : ℝ) * Real.logb 2 ((r : ℝ) / (4 * Real.exp 1)) ≤
       Real.logb 2 (m.factorial : ℝ) - (m : ℝ) * (1 + (Nat.clog 2 k : ℝ)) := by
     have h1 : (m : ℝ) * (1 + (Nat.clog 2 k : ℝ)) ≤ (m : ℝ) * (Real.logb 2 (k : ℝ) + 2) :=
@@ -1221,10 +1200,8 @@ private theorem large_n_bounds_of_eps {n : ℕ} {ε : ℝ}
 private theorem eps_mul_le_logb_div_four_exp {x r : ℝ}
     (hr : 4 * Real.exp 1 * (2 : ℝ) ^ x ≤ r) :
     x ≤ Real.logb 2 (r / (4 * Real.exp 1)) := by
-  have hdiv : (2 : ℝ) ^ x ≤ r / (4 * Real.exp 1) :=
-    (le_div_iff₀ (by positivity)).mpr (by linarith)
-  have h := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by positivity) hdiv
-  rwa [Real.logb_rpow (by norm_num) (by norm_num)] at h
+  have : 0 < r := lt_of_lt_of_le (by positivity) hr
+  real_log [Real.logb, hr]
 
 /-- **Theorem 4 (Part 2, asymptotic advice–query tradeoff)**: For `0 < ε < 1 / 4`, `n` with
 `2^(ε * n) ≥ 32 * e / ε`, `1 ≤ k ≤ 2^((1 - 2ε) n)`, and `Q ≤ (ε / (32 * e)) * 2^((1 - ε) n)`
@@ -1252,14 +1229,8 @@ theorem oracle_batch_inversion_tradeoff {n k S Q : ℕ} {ε : ℝ}
   have hk_real_pos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
   -- Relate `2^((1 - 2ε) n)` and `2^((1 - ε) n)` to `2^n` and `2^(ε n)`.
   have hpow2 : (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2 = (2 : ℝ) ^ n := by
-    rw [sq, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-      ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-    have hexp : (1 - 2 * ε) * (n : ℝ) + (ε * (n : ℝ) + ε * (n : ℝ)) = (n : ℝ) := by ring
-    rw [hexp, Real.rpow_natCast]
-  have hpow1 : (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) * (2 : ℝ) ^ (ε * (n : ℝ)) = (2 : ℝ) ^ n := by
-    rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-    have hexp : (1 - ε) * (n : ℝ) + ε * (n : ℝ) = (n : ℝ) := by ring
-    rw [hexp, Real.rpow_natCast]
+    real_log
+  have hpow1 : (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) * (2 : ℝ) ^ (ε * (n : ℝ)) = (2 : ℝ) ^ n := by real_log
   have hk_mul_sq : (k : ℝ) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2 ≤ (2 : ℝ) ^ n := by
     calc (k : ℝ) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2
         ≤ (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2 := by gcongr
@@ -2077,25 +2048,9 @@ theorem permOracleCircuit_batch_inversion_lower_bound {n k s G : ℕ} {ε : ℝ}
         linarith
       have hsqrt_le : Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n) ≤
           (s : ℝ) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) := by
-        rw [Real.sqrt_le_left (by positivity)]
-        have hpow : ((2 : ℝ) ^ ((1 - ε) * (n : ℝ))) ^ 2 =
-            (2 : ℝ) ^ n * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := by
-          rw [sq, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-            ← Real.rpow_natCast (2 : ℝ) n, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          congr 1
-          ring
-        have hs_ge1 : (1 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs_pos_nat
-        have hks : (k : ℝ) ≤ (s : ℝ) * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := by
-          calc (k : ℝ) ≤ (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := hk_le
-            _ = 1 * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := (one_mul _).symm
-            _ ≤ (s : ℝ) * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) :=
-                mul_le_mul_of_nonneg_right hs_ge1 (by positivity)
-        calc (k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n
-            ≤ ((s : ℝ) * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ))) * ((s : ℝ) * (2 : ℝ) ^ n) := by
-              have := mul_le_mul_of_nonneg_right hks (by positivity : 0 ≤ (s : ℝ) * (2 : ℝ) ^ n)
-              linarith
-          _ = (s : ℝ) ^ 2 * ((2 : ℝ) ^ n * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ))) := by ring
-          _ = ((s : ℝ) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ))) ^ 2 := by rw [← hpow]; ring
+        have hk0 : (0 : ℝ) < k := by exact_mod_cast hk_pos
+        have hs1 : (1 : ℝ) ≤ s := by exact_mod_cast hs_pos_nat
+        real_log [hk_le]
       have hconst : ε / 100 ≤ ε / (32 * Real.exp 1) := by
         rw [div_le_div_iff₀ (by norm_num : (0 : ℝ) < 100) (by positivity)]
         have : 32 * Real.exp 1 ≤ 100 := by linarith

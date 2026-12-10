@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 public import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
 
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.MeasureTheory.Measure.Real
@@ -77,17 +77,10 @@ private theorem two_pow_mul_exp_lt_quarter_pow (n : ℕ) (hn : 0 < n) :
     (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * n / 4) < (1 / 4 : ℝ) ^ n := by
   have hpi : 4 * Real.log 2 < Real.pi := by
     linarith [Real.log_two_lt_d9, Real.pi_gt_three]
-  have he : (2 : ℝ) * Real.exp (-3 * Real.pi / 4) < 1 / 4 := by
-    have hh := Real.exp_lt_exp.mpr (show Real.log 2 - 3 * Real.pi / 4 < -((2 : ℕ) * Real.log 2) by
-      rw [Nat.cast_ofNat]; linarith)
-    rw [Real.exp_sub, Real.exp_log two_pos, Real.exp_neg_natCast_mul_log 2 two_pos] at hh
-    simpa only [neg_mul, neg_div, Real.exp_neg, div_eq_mul_inv,
-      show ((2 : ℝ) ^ 2)⁻¹ = 1 / 4 by norm_num] using hh
-  have hp := pow_lt_pow_left₀ he (by positivity : (0 : ℝ) ≤ 2 * Real.exp (-3 * Real.pi / 4)) hn.ne'
-  rw [mul_pow, ← Real.exp_natCast_mul] at hp
-  convert hp using 1
-  congr 2
-  ring
+  have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hmul : (n : ℝ) * (3 * Real.log 2) < (n : ℝ) * (3 * Real.pi / 4) :=
+    mul_lt_mul_of_pos_left (by linarith) hnR
+  real_log
 
 /-- A centered discrete Gaussian lies strictly outside radius `s * sqrt dim` with probability
 strictly less than `4 ^ (-dim)`. In dimension zero the strict event is empty. -/

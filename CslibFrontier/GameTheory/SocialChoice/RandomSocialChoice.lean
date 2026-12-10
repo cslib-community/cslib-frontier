@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaite
-public import CslibFrontier.GameTheory.SocialChoice.May
+public import CslibFrontier.GameTheory.SocialChoice.StochasticDominance
 
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -60,9 +59,7 @@ single voter) and *duple* rules (always supported on at most two fixed alternati
 ## Main definitions
 
 * `Lottery`: a finite probability distribution over `A` (with `Lottery.pure`,
-  `Lottery.convexComb`, `Lottery.expectedUtility`, `Lottery.upperMass`).
-* `SDDominates`: first-order stochastic dominance of lotteries relative to a `Ranking A`.
-* `Ranking.Adjacent`: immediate adjacency of two alternatives in a strict ranking.
+  `Lottery.convexComb`, `Lottery.expectedUtility`).
 * `RandomSocialChoiceFunction`: maps strict preference profiles to lotteries on `A`.
 * `RandomSocialChoiceFunction.IsSDStrategyProof`: SD-strategy-proofness.
 * `RandomSocialChoiceFunction.IsUnilateral`, `RandomSocialChoiceFunction.IsDuple`: unilateral and
@@ -142,78 +139,15 @@ theorem isMixedStrategy (p : Lottery A) : IsMixedStrategy p.prob :=
 @[expose] def expectedUtility (u : A → ℝ) (p : Lottery A) : ℝ :=
   ∑ a, p a * u a
 
-open Classical in
-/-- Upper contour probability mass of `p` at `a` under strict ranking `r`: the total probability
-assigned to alternatives ranked at least as high as `a`. -/
-@[expose] noncomputable def upperMass (r : Ranking A) (p : Lottery A) (a : A) : ℝ :=
-  ∑ x ∈ Finset.univ.filter fun x => x = a ∨ r.Prefers x a, p x
-
-open Classical in
-theorem upperMass_pure [DecidableEq A] (r : Ranking A) (a b : A) :
-    upperMass r (pure a) b = if a = b ∨ r.Prefers a b then 1 else 0 := by
-  unfold upperMass
-  rw [Finset.sum_filter, Finset.sum_eq_single a]
-  · simp
-  · intro x _ hxa; simp [hxa]
-  · intro ha; exact (ha (Finset.mem_univ a)).elim
-
 end Lottery
 
-/-- **First-order stochastic dominance** relative to a strict ranking `r`: lottery `p` weakly
-dominates `q` when every upper contour set `{x | x = a ∨ r.Prefers x a}` has at least as much
-probability mass under `p` as under `q`. -/
-@[expose] def SDDominates [Fintype A] (r : Ranking A) (p q : Lottery A) : Prop :=
-  ∀ a : A, Lottery.upperMass r q a ≤ Lottery.upperMass r p a
-
-theorem SDDominates.refl [Fintype A] (r : Ranking A) (p : Lottery A) :
-    SDDominates r p p :=
-  fun _ => le_rfl
-
-theorem SDDominates.trans [Fintype A] {r : Ranking A} {p q s : Lottery A}
-    (hpq : SDDominates r p q) (hqs : SDDominates r q s) :
-    SDDominates r p s :=
-  fun a => (hqs a).trans (hpq a)
-
 theorem sdDominates_pure_iff [Fintype A] [DecidableEq A] (r : Ranking A) (a b : A) :
-    SDDominates r (Lottery.pure a) (Lottery.pure b) ↔ ¬ r.Prefers b a := by
-  classical
-  constructor
-  · intro h hba
-    have hb := h b
-    rw [Lottery.upperMass_pure, Lottery.upperMass_pure] at hb
-    have h2 : ¬ (a = b ∨ r.Prefers a b) := fun hab =>
-      hab.elim (fun he => r.irrefl b (he ▸ hba)) (r.asymm hba)
-    simp only [true_or, h2, ite_true, ite_false] at hb
-    linarith
-  · intro h c
-    rw [Lottery.upperMass_pure, Lottery.upperMass_pure]
-    split_ifs with h1 h2
-    · exact le_rfl
-    · exfalso
-      apply h2
-      rcases eq_or_ne a b with rfl | hab
-      · exact h1
-      · have hpa : r.Prefers a b := r.prefers_of_not_prefers hab.symm h
-        rcases h1 with rfl | hbc
-        · exact Or.inr hpa
-        · exact Or.inr (r.trans a b c hpa hbc)
-    · norm_num
-    · exact le_rfl
+    SDDominates r (Lottery.pure a) (Lottery.pure b) ↔ ¬ r.Prefers b a :=
+  sdDominates_single_iff r a b zero_lt_one
 
-/-! ### Rank ordering and adjacent swaps on finite rankings -/
+/-! ### Adjacent-swap helpers on finite rankings -/
 
 namespace Ranking
-
-/-- Two alternatives `a, b` are **adjacent** in `r` with `a` immediately above `b`. -/
-@[expose] def Adjacent (r : Ranking A) (a b : A) : Prop :=
-  r.Prefers a b ∧ ∀ c, r.Prefers a c → ¬ r.Prefers c b
-
-private theorem Adjacent.unique_right {r : Ranking A} {a b c : A}
-    (hab : r.Adjacent a b) (hac : r.Adjacent a c) : b = c := by
-  by_contra hbc
-  rcases r.total b c hbc with h | h
-  · exact hac.2 b hab.1 h
-  · exact hab.2 c hac.1 h
 
 private theorem Adjacent.unique_left {r : Ranking A} {a b c : A}
     (hac : r.Adjacent a c) (hbc : r.Adjacent b c) : a = b := by
@@ -221,37 +155,6 @@ private theorem Adjacent.unique_left {r : Ranking A} {a b c : A}
   rcases r.total a b hab with h | h
   · exact hac.2 b h hbc.1
   · exact hbc.2 a h hac.1
-
-private theorem adjacent_relabel_swap_prefers [DecidableEq A] {r : Ranking A} {a b : A}
-    (hadj : r.Adjacent a b) {x y : A} :
-    (r.relabel (Equiv.swap a b)).Prefers x y ↔
-      if x = a ∧ y = b then False
-      else if x = b ∧ y = a then True
-      else r.Prefers x y := by
-  have hab : a ≠ b := r.ne_of_prefers hadj.1
-  have hstep : ∀ z, z ≠ a → z ≠ b → (r.Prefers z a ↔ r.Prefers z b) := fun z hza hzb =>
-    ⟨fun hza' => r.trans z a b hza' hadj.1, fun hzb' =>
-      r.prefers_of_not_prefers hza.symm fun haz => hadj.2 z haz hzb'⟩
-  have hstep' : ∀ z, z ≠ a → z ≠ b → (r.Prefers a z ↔ r.Prefers b z) := fun z hza hzb => by
-    rw [← r.not_prefers_iff hza, ← r.not_prefers_iff hzb, hstep z hza hzb]
-  rw [Ranking.relabel_prefers, Equiv.symm_swap, Equiv.swap_apply_def, Equiv.swap_apply_def]
-  rcases eq_or_ne x a with rfl | hxa
-  · rcases eq_or_ne y x with rfl | hya
-    · simp [hab, r.irrefl]
-    · rcases eq_or_ne y b with rfl | hyb
-      · simp [hya, r.asymm hadj.1]
-      · simpa [hab, hya, hyb] using (hstep' y hya hyb).symm
-  · rcases eq_or_ne x b with rfl | hxb
-    · rcases eq_or_ne y a with rfl | hya
-      · simp [hab.symm, hadj.1]
-      · rcases eq_or_ne y x with rfl | hyb
-        · simp [hxa, r.irrefl]
-        · simpa [hxa, hya, hyb] using hstep' y hya hyb
-    · rcases eq_or_ne y a with rfl | hya
-      · simpa [hxa, hxb] using (hstep x hxa hxb).symm
-      · rcases eq_or_ne y b with rfl | hyb
-        · simpa [hxa, hxb, hya] using hstep x hxa hxb
-        · simp [hxa, hxb, hya, hyb]
 
 private theorem adjacent_relabel_swap_symm [DecidableEq A] {r : Ranking A} {a b : A}
     (hadj : r.Adjacent a b) : (r.relabel (Equiv.swap a b)).Adjacent b a := by
@@ -360,110 +263,11 @@ section FiniteRank
 
 variable [Fintype A]
 
-/-- The finite set of alternatives strictly ranked above `a` in `r`. -/
-private noncomputable def aboveSet (r : Ranking A) (a : A) : Finset A :=
-  letI := Classical.decPred fun x => r.Prefers x a
-  Finset.univ.filter fun x => r.Prefers x a
-
-private theorem mem_aboveSet (r : Ranking A) {a x : A} :
-    x ∈ r.aboveSet a ↔ r.Prefers x a := by
-  classical
-  unfold aboveSet
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-
-private theorem notMem_aboveSet_self (r : Ranking A) (a : A) : a ∉ r.aboveSet a :=
-  fun h => r.irrefl a (r.mem_aboveSet.1 h)
-
-private theorem notMem_aboveSet_of_prefers {r : Ranking A} {a b : A} (h : r.Prefers a b) :
-    b ∉ r.aboveSet a :=
-  fun hb => r.asymm h (r.mem_aboveSet.1 hb)
-
 private theorem aboveSet_toTopSet_of_isTop {r : Ranking A} {U : Finset A} {a : A}
     (ha : r.IsTop a) (haU : a ∉ U) :
     (r.toTopSet (U : Set A)).aboveSet a = U := by
   ext x
   exact (mem_aboveSet _).trans (toTopSet_prefers_of_isTop_of_notMem ha haU x)
-
-private theorem aboveSet_of_adjacent {r : Ranking A} {a b : A} [DecidableEq A]
-    (hadj : r.Adjacent a b) : r.aboveSet b = insert a (r.aboveSet a) := by
-  ext x
-  simp only [mem_aboveSet, Finset.mem_insert]
-  rcases eq_or_ne x a with rfl | hxa
-  · exact iff_of_true hadj.1 (Or.inl rfl)
-  · exact ⟨fun hxb => Or.inr (r.prefers_of_not_prefers hxa.symm fun hax => hadj.2 x hax hxb),
-      fun h => h.elim (absurd · hxa) fun hxa' => r.trans x a b hxa' hadj.1⟩
-
-/-- The 0-based position (rank) of `a` in `r`: the number of alternatives strictly above `a`. -/
-private noncomputable def rankNat (r : Ranking A) (a : A) : ℕ :=
-  (r.aboveSet a).card
-
-private theorem rankNat_lt_card (r : Ranking A) (a : A) : r.rankNat a < Fintype.card A := by
-  unfold rankNat
-  have hsub : r.aboveSet a ⊂ Finset.univ := by
-    rw [Finset.ssubset_iff_subset_ne]
-    refine ⟨Finset.subset_univ _, fun h => ?_⟩
-    have ha : a ∈ r.aboveSet a := h.symm ▸ Finset.mem_univ a
-    exact r.irrefl a ((r.mem_aboveSet).1 ha)
-  have hlt := Finset.card_lt_card hsub
-  rwa [Finset.card_univ] at hlt
-
-private theorem rankNat_lt_of_prefers (r : Ranking A) {a b : A} (h : r.Prefers a b) :
-    r.rankNat a < r.rankNat b := by
-  unfold rankNat
-  have hsub : r.aboveSet a ⊂ r.aboveSet b := by
-    rw [Finset.ssubset_iff_of_subset]
-    · exact ⟨a, (r.mem_aboveSet).2 h, fun ha => r.irrefl a ((r.mem_aboveSet).1 ha)⟩
-    · intro x hx
-      exact (r.mem_aboveSet).2 (r.trans x a b ((r.mem_aboveSet).1 hx) h)
-  exact Finset.card_lt_card hsub
-
-private theorem rankNat_lt_iff (r : Ranking A) {a b : A} :
-    r.rankNat a < r.rankNat b ↔ r.Prefers a b := by
-  refine ⟨fun h => ?_, r.rankNat_lt_of_prefers⟩
-  have hab : a ≠ b := fun he => (he ▸ h).false
-  exact (r.total a b hab).resolve_right fun hba => (r.rankNat_lt_of_prefers hba).asymm h
-
-private theorem rankNat_injective (r : Ranking A) : Function.Injective r.rankNat := by
-  intro a b h
-  by_contra hab
-  rcases r.total a b hab with h' | h'
-  · exact (r.rankNat_lt_of_prefers h').ne h
-  · exact (r.rankNat_lt_of_prefers h').ne h.symm
-
-/-- The unique order-preserving bijection `Fin (Fintype.card A) ≃ A` listing alternatives from top
-(`0`) to bottom (`card A - 1`). -/
-private noncomputable def rankEquiv (r : Ranking A) : Fin (Fintype.card A) ≃ A :=
-  let f : A → Fin (Fintype.card A) := fun a => ⟨r.rankNat a, r.rankNat_lt_card a⟩
-  have hf : Function.Injective f := fun _ _ h => r.rankNat_injective (congrArg Fin.val h)
-  (Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).2
-    ⟨hf, (Fintype.card_fin _).symm⟩)).symm
-
-private theorem rankEquiv_symm_val (r : Ranking A) (a : A) :
-    (r.rankEquiv.symm a).val = r.rankNat a := by
-  simp [rankEquiv]
-
-private theorem rankEquiv_prefers_iff (r : Ranking A) {j k : Fin (Fintype.card A)} :
-    r.Prefers (r.rankEquiv j) (r.rankEquiv k) ↔ j < k := by
-  rw [← r.rankNat_lt_iff, ← r.rankEquiv_symm_val, ← r.rankEquiv_symm_val,
-    Equiv.symm_apply_apply, Equiv.symm_apply_apply, Fin.lt_def]
-
-private theorem adjacent_iff_rankNat (r : Ranking A) {a b : A} :
-    r.Adjacent a b ↔ r.rankNat b = r.rankNat a + 1 := by
-  constructor
-  · rintro ⟨hab, hno⟩
-    have hlt : r.rankNat a < r.rankNat b := r.rankNat_lt_of_prefers hab
-    by_contra hne
-    have hmid : r.rankNat a + 1 < r.rankNat b := by omega
-    have hbd : r.rankNat a + 1 < Fintype.card A := hmid.trans (r.rankNat_lt_card b)
-    let c := r.rankEquiv ⟨r.rankNat a + 1, hbd⟩
-    have hc : r.rankNat c = r.rankNat a + 1 := by
-      rw [← r.rankEquiv_symm_val]; simp [c]
-    exact hno c (r.rankNat_lt_iff.1 (by omega)) (r.rankNat_lt_iff.1 (by omega))
-  · intro h
-    refine ⟨r.rankNat_lt_iff.1 (by omega), fun c hac hcb => ?_⟩
-    have h1 := r.rankNat_lt_of_prefers hac
-    have h2 := r.rankNat_lt_of_prefers hcb
-    omega
 
 /-- Number of ordered pairs inverted between `r` and `s`. -/
 private noncomputable def invCount (r s : Ranking A) : ℕ :=
@@ -498,21 +302,6 @@ private theorem invCount_relabel_swap_lt [DecidableEq A] {r s : Ranking A} {a b 
   convert Finset.card_lt_card hsub
 
 end FiniteRank
-
-private theorem isTop_or_exists_adjacent [Finite A] (r : Ranking A) (c : A) :
-    r.IsTop c ∨ ∃ p : A, r.Adjacent p c := by
-  have := Fintype.ofFinite A
-  cases h : r.rankNat c with
-  | zero =>
-    left
-    have hempty : r.aboveSet c = ∅ := Finset.card_eq_zero.1 h
-    exact fun x hxc => r.prefers_of_not_prefers hxc fun hxc' => by
-      simpa [hempty] using (r.mem_aboveSet).2 hxc'
-  | succ k =>
-    right
-    have hk : k < Fintype.card A := by have := r.rankNat_lt_card c; omega
-    refine ⟨r.rankEquiv ⟨k, hk⟩, r.adjacent_iff_rankNat.2 ?_⟩
-    rw [h, ← r.rankEquiv_symm_val, Equiv.symm_apply_apply]
 
 /-- If two rankings `r ≠ s` on a finite type differ, there is an adjacent pair `(a, b)` in `r`
 that `s` inverts. -/
@@ -581,167 +370,14 @@ end Ranking
 
 /-! ### Expected-utility equivalence for first-order stochastic dominance -/
 
-section ExpectedUtility
-
-variable [Fintype A]
-
-private theorem upperMass_rankEquiv (r : Ranking A) (p : Lottery A)
-    (k : Fin (Fintype.card A)) :
-    Lottery.upperMass r p (r.rankEquiv k) =
-      ∑ j ∈ Finset.Iic k, p (r.rankEquiv j) := by
-  classical
-  unfold Lottery.upperMass
-  refine Finset.sum_nbij' (fun x : A => r.rankEquiv.symm x)
-    (fun j : Fin (Fintype.card A) => r.rankEquiv j)
-    (fun x hx => ?_) (fun j hj => ?_) (fun x _ => Equiv.apply_symm_apply _ x)
-    (fun j _ => Equiv.symm_apply_apply _ j) (fun x _ => by rw [Equiv.apply_symm_apply])
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic] at hx ⊢
-    rcases hx with rfl | h
-    · rw [Equiv.symm_apply_apply]
-    · have h' : r.Prefers (r.rankEquiv (r.rankEquiv.symm x)) (r.rankEquiv k) := by
-        simpa only [Equiv.apply_symm_apply] using h
-      exact (r.rankEquiv_prefers_iff.1 h').le
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iic] at hj ⊢
-    rcases lt_or_eq_of_le hj with hlt | rfl
-    · exact Or.inr (r.rankEquiv_prefers_iff.2 hlt)
-    · exact Or.inl rfl
-
-private theorem upperMass_of_isTop (r : Ranking A) (L : Lottery A) {c : A} (hc : r.IsTop c) :
-    Lottery.upperMass r L c = L c := by
-  classical
-  unfold Lottery.upperMass
-  have hset : (Finset.univ.filter fun x => x = c ∨ r.Prefers x c) = {c} := by
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-    exact ⟨fun h => h.elim id fun hxc => absurd hxc (r.asymm (hc x (r.ne_of_prefers hxc))), Or.inl⟩
-  rw [hset, Finset.sum_singleton]
-
-private theorem upperMass_of_adjacent (r : Ranking A) (L : Lottery A) {p c : A}
-    (hadj : r.Adjacent p c) :
-    Lottery.upperMass r L c = Lottery.upperMass r L p + L c := by
-  classical
-  unfold Lottery.upperMass
-  have hset : (Finset.univ.filter fun x => x = c ∨ r.Prefers x c) =
-      insert c (Finset.univ.filter fun x => x = p ∨ r.Prefers x p) := by
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    have h := Finset.ext_iff.1 (r.aboveSet_of_adjacent hadj) x
-    simp only [Ranking.mem_aboveSet, Finset.mem_insert] at h
-    rw [h]
-  have hnot : c ∉ Finset.univ.filter fun x => x = p ∨ r.Prefers x p := by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_or]
-    exact ⟨(r.ne_of_prefers hadj.1).symm, r.asymm hadj.1⟩
-  rw [hset, Finset.sum_insert hnot, add_comm]
-
-private theorem upperMass_finCongr_rankEquiv (r : Ranking A) {m : ℕ}
-    (hm : Fintype.card A = m + 1) (L : Lottery A) (k : Fin (m + 1)) :
-    let e : Fin (m + 1) ≃ A := (finCongr hm.symm).trans r.rankEquiv
-    Lottery.upperMass r L (e k) = ∑ j ∈ Finset.Iic k, L (e j) := by
-  intro e
-  simp only [e, Equiv.trans_apply, upperMass_rankEquiv]
-  refine Finset.sum_nbij' (fun j => finCongr hm j) (fun j => finCongr hm.symm j)
-    (fun j hj => ?_) (fun j hj => ?_) (fun j _ => by simp) (fun j _ => by simp)
-    (fun j _ => by simp)
-  · simp only [Finset.mem_Iic, Fin.le_def, finCongr_apply, Fin.val_cast] at hj ⊢
-    exact hj
-  · simp only [Finset.mem_Iic, Fin.le_def, finCongr_apply, Fin.val_cast] at hj ⊢
-    exact hj
-
 /-- **Stochastic dominance characterizes expected utility**: `p` weakly first-order stochastically
 dominates `q` under `r` if and only if `p` achieves at least as high expected utility as `q` under
 every strictly monotone utility function representing `r`. -/
-theorem sdDominates_iff_forall_expectedUtility (r : Ranking A) (p q : Lottery A) :
+theorem sdDominates_iff_forall_expectedUtility [Fintype A] (r : Ranking A) (p q : Lottery A) :
     SDDominates r p q ↔
       ∀ u : A → ℝ, (∀ x y, r.Prefers x y → u y < u x) →
-        q.expectedUtility u ≤ p.expectedUtility u := by
-  have hne : Nonempty A := by
-    by_contra h
-    rw [not_nonempty_iff] at h
-    have := p.sum_eq_one
-    simp at this
-  have hcard : 0 < Fintype.card A := Fintype.card_pos
-  obtain ⟨m, hm⟩ : ∃ m, Fintype.card A = m + 1 := Nat.exists_eq_succ_of_ne_zero hcard.ne'
-  let e : Fin (m + 1) ≃ A := (finCongr hm.symm).trans r.rankEquiv
-  have he_pref : ∀ j k : Fin (m + 1), r.Prefers (e j) (e k) ↔ j < k := fun j k => by
-    simp only [e, Equiv.trans_apply, r.rankEquiv_prefers_iff, Fin.lt_def, finCongr_apply,
-      Fin.val_cast]
-  have hupper := upperMass_finCongr_rankEquiv r hm
-  constructor
-  · intro hdom u hu
-    have hdiff : p.expectedUtility u - q.expectedUtility u =
-        ∑ j : Fin (m + 1), (p (e j) - q (e j)) * u (e j) := by
-      unfold Lottery.expectedUtility
-      rw [← Equiv.sum_comp e, ← Equiv.sum_comp e]
-      sum_ring
-    have habel := Fin.sum_univ_smul_by_parts_prefix
-      (fun j => p (e j) - q (e j)) (fun j => u (e j))
-    simp only [smul_eq_mul] at habel
-    rw [← sub_nonneg, hdiff, habel]
-    have htot : ∑ j : Fin (m + 1), (p (e j) - q (e j)) = 0 := by
-      sum_ring [Equiv.sum_comp e, p.sum_eq_one, q.sum_eq_one]
-    rw [htot, zero_mul, zero_add]
-    refine Finset.sum_nonneg fun k _ => mul_nonneg ?_ ?_
-    · rw [Finset.sum_sub_distrib, ← hupper p k.castSucc, ← hupper q k.castSucc, sub_nonneg]
-      exact hdom (e k.castSucc)
-    · rw [sub_nonneg]
-      exact le_of_lt (hu (e k.castSucc) (e k.succ) ((he_pref _ _).2 k.castSucc_lt_succ))
-  · intro hutil a
-    let k := e.symm a
-    have ha : e k = a := Equiv.apply_symm_apply e a
-    rw [← ha]
-    by_contra hlt
-    push Not at hlt
-    set δ := Lottery.upperMass r q (e k) - Lottery.upperMass r p (e k)
-    have hδ : 0 < δ := sub_pos.2 hlt
-    set S := ∑ j : Fin (m + 1), |p (e j) - q (e j)| * (j.val : ℝ)
-    have hS : 0 ≤ S := Finset.sum_nonneg fun j _ => mul_nonneg (abs_nonneg _) (Nat.cast_nonneg _)
-    let ε : ℝ := δ / (2 * (S + 1))
-    have hε : 0 < ε := div_pos hδ (by linarith)
-    let u : A → ℝ := fun x =>
-      (if e.symm x ≤ k then (1 : ℝ) else 0) - ε * ((e.symm x).val : ℝ)
-    have hu : ∀ x y, r.Prefers x y → u y < u x := by
-      intro x y hxy
-      have hlt' : e.symm x < e.symm y := by
-        rw [← he_pref, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-        exact hxy
-      have hmul : ε * ((e.symm x).val : ℝ) < ε * ((e.symm y).val : ℝ) :=
-        mul_lt_mul_of_pos_left (Nat.cast_lt.2 hlt') hε
-      have hind : (if e.symm y ≤ k then (1 : ℝ) else 0) ≤
-          if e.symm x ≤ k then 1 else 0 := by
-        split_ifs with hy hx
-        · exact le_rfl
-        · exact absurd (hlt'.le.trans hy) hx
-        · norm_num
-        · exact le_rfl
-      dsimp only [u]
-      linarith
-    have hge := hutil u hu
-    have hcalc : p.expectedUtility u - q.expectedUtility u =
-        -δ - ε * ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ) := by
-      have hup (L : Lottery A) : ∑ j : Fin (m + 1), L (e j) * (if j ≤ k then (1 : ℝ) else 0) =
-          L.upperMass r (e k) := by
-        rw [hupper L k]
-        simp only [mul_ite, mul_one, mul_zero, ← Finset.sum_filter]
-        congr 1; ext; simp
-      unfold Lottery.expectedUtility
-      rw [← Equiv.sum_comp e, ← Equiv.sum_comp e,
-        show δ = q.upperMass r (e k) - p.upperMass r (e k) from rfl, ← hup p, ← hup q]
-      sum_ring [u, Equiv.symm_apply_apply, mul_sub, sub_mul]
-    have habs : |∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ)| ≤ S := by
-      refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
-      rw [abs_mul, abs_of_nonneg (a := (j.val : ℝ)) (Nat.cast_nonneg j.val)]
-    have hneg : -ε * ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ) ≤ ε * S := by
-      have h1 := (neg_le_abs _).trans habs
-      have h2 := mul_le_mul_of_nonneg_left h1 hε.le
-      linarith
-    have hεS : ε * S < δ := by
-      have hdenom : 0 < 2 * (S + 1) := by linarith
-      rw [show ε * S = δ * S / (2 * (S + 1)) by simp only [ε]; ring, div_lt_iff₀ hdenom]
-      have hmul : δ * S < δ * (2 * (S + 1)) := mul_lt_mul_of_pos_left (by linarith) hδ
-      linarith
-    linarith
-
-end ExpectedUtility
+        q.expectedUtility u ≤ p.expectedUtility u :=
+  sdDominates_iff_forall_strictMono r (p.sum_eq_one.trans q.sum_eq_one.symm)
 
 /-! ### Random social choice functions -/
 
@@ -815,15 +451,8 @@ theorem isSDStrategyProof_deterministic_iff [DecidableEq A] {f : SocialChoiceFun
 theorem isSDStrategyProof_convexComb {ι : Type*} [Fintype ι] {w : ι → ℝ}
     (hw : IsMixedStrategy w) {ψ : ι → RandomSocialChoiceFunction V A}
     (hψ : ∀ t, (ψ t).IsSDStrategyProof) :
-    (convexComb w hw ψ).IsSDStrategyProof := by
-  intro P Q i hPQ a
-  classical
-  simp only [Lottery.upperMass, convexComb, Lottery.convexComb_apply]
-  conv_lhs => rw [Finset.sum_comm]
-  conv_rhs => rw [Finset.sum_comm]
-  refine Finset.sum_le_sum fun t _ => ?_
-  rw [← Finset.mul_sum, ← Finset.mul_sum]
-  exact mul_le_mul_of_nonneg_left (hψ t P Q i hPQ a) (hw.nonneg t)
+    (convexComb w hw ψ).IsSDStrategyProof :=
+  fun P Q i hPQ => SDDominates.sum_mul hw.nonneg fun t => hψ t P Q i hPQ
 
 private theorem isSDStrategyProof_constPure [DecidableEq A] (a : A) :
     IsSDStrategyProof (V := V) (fun _ => Lottery.pure a) :=
@@ -850,49 +479,8 @@ theorem IsSDStrategyProof.adjacentSwap [DecidableEq A] (hφ : φ.IsSDStrategyPro
     {P Q : Profile V A} {i : V} {a b : A} (hPQ : ∀ j, j ≠ i → P j = Q j)
     (hadj : (P i).Adjacent a b) (hswap : Q i = (P i).relabel (Equiv.swap a b)) :
     (∀ x, x ≠ a → x ≠ b → φ P x = φ Q x) ∧ φ Q a ≤ φ P a ∧
-      φ P a + φ P b = φ Q a + φ Q b := by
-  classical
-  set r := P i
-  set r' := Q i
-  have h1 : SDDominates r (φ P) (φ Q) := hφ P Q i hPQ
-  have h2 : SDDominates r' (φ Q) (φ P) := hφ Q P i fun j hj => (hPQ j hj).symm
-  have hab : a ≠ b := r.ne_of_prefers hadj.1
-  have hupper_eq_of_ne_a : ∀ c, c ≠ a →
-      Lottery.upperMass r (φ P) c = Lottery.upperMass r (φ Q) c := by
-    intro c hca
-    have hsame : ∀ L : Lottery A,
-        Lottery.upperMass r L c = Lottery.upperMass r' L (Equiv.swap a b c) := fun L => by
-      unfold Lottery.upperMass
-      refine Finset.sum_congr ?_ fun _ _ => rfl
-      ext x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, r', hswap]
-      by_cases hcb : c = b
-      · subst hcb
-        have h := Finset.ext_iff.1 (r.aboveSet_of_adjacent hadj) x
-        simp only [Ranking.mem_aboveSet, Finset.mem_insert] at h
-        rw [Equiv.swap_apply_right, Ranking.adjacent_relabel_swap_prefers hadj, h]
-        by_cases hxa : x = a <;> by_cases hxc : x = c <;> simp [hxa, hxc, hab, hab.symm]
-      · rw [Equiv.swap_apply_of_ne_of_ne hca hcb, Ranking.adjacent_relabel_swap_prefers hadj]
-        simp [hca, hcb]
-    exact le_antisymm (by rw [hsame, hsame]; exact h2 (Equiv.swap a b c)) (h1 c)
-  have hloc : ∀ x, x ≠ a → x ≠ b → φ P x = φ Q x := fun x hxa hxb => by
-    rcases r.isTop_or_exists_adjacent x with htop | ⟨p, hp⟩
-    · simpa only [upperMass_of_isTop r _ htop] using hupper_eq_of_ne_a x hxa
-    · have hpa : p ≠ a := fun h => hxb (hadj.unique_right (h ▸ hp)).symm
-      have hx := hupper_eq_of_ne_a x hxa
-      have hp' := hupper_eq_of_ne_a p hpa
-      rw [upperMass_of_adjacent r _ hp, upperMass_of_adjacent r _ hp] at hx
-      linarith
-  have hsum : φ P a + φ P b = φ Q a + φ Q b :=
-    add_eq_add_of_sum_eq_of_eq_outside hab ((φ P).sum_eq_one.trans (φ Q).sum_eq_one.symm) hloc
-  have hle : φ Q a ≤ φ P a := by
-    rcases r.isTop_or_exists_adjacent a with htop | ⟨p, hp⟩
-    · simpa only [upperMass_of_isTop r _ htop] using h1 a
-    · have hdom := h1 a
-      have hprev := hupper_eq_of_ne_a p (r.ne_of_prefers hp.1)
-      rw [upperMass_of_adjacent r _ hp, upperMass_of_adjacent r _ hp] at hdom
-      linarith
-  exact ⟨hloc, hle, hsum⟩
+      φ P a + φ P b = φ Q a + φ Q b :=
+  (hφ P Q i hPQ).adjacentSwap_eq hadj (hswap ▸ hφ Q P i fun j hj => (hPQ j hj).symm)
 
 /-- Adjacent-swap characterization of SD-strategy-proofness: a rule is SD-strategy-proof if and only
 if every single-voter adjacent swap is localized to the swapped pair and non-perverse. -/
@@ -925,8 +513,8 @@ theorem isSDStrategyProof_iff_adjacentSwap [DecidableEq A] :
     intro c
     let inU : A → Prop := fun x => x = c ∨ (P i).Prefers x c
     have hupper (L : Lottery A) :
-        Lottery.upperMass (P i) L c = ∑ x : A, if inU x then L x else 0 := by
-      unfold Lottery.upperMass
+        upperMass (P i) L c = ∑ x : A, if inU x then L x else 0 := by
+      unfold upperMass
       rw [Finset.sum_filter]
       refine Finset.sum_congr rfl fun x _ => by by_cases h : inU x <;> simp [inU, h]
     rw [hupper, hupper, ← sub_nonneg, ← Finset.sum_sub_distrib]

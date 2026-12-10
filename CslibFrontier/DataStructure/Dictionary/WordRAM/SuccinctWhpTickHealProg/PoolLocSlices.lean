@@ -13,8 +13,6 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Pool Ownership, Free-Stack, `locState`, and Slice-Reset Loops for `csrToFastGenProg`
@@ -59,8 +57,6 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
-
-attribute [local wram_arith] offPoolOwner offPoolFreeStack offBackAux offBackPtr
 
 /-! ## Phase D1: `fillPoolOwnerLoopProg` (populate `offPoolOwner[poolIdx]`) -/
 
@@ -138,21 +134,22 @@ private theorem realizes_fillPoolOwnerStep :
     have hw_eq := henv.2.2.1; subst hw_eq
     generalize hlBase rt = base at henv heq_rt
     subst heq_rt
-    obtain ⟨_, h16M, hMcb, hps_le, _, _, _, hgk⟩ := hl_bounds henv
-    have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.1
-    obtain ⟨hsb_sf, hsb_st, _, _⟩ :=
-      scanBucketLoop_invariant (target := poolIdx) henv (Or.inr ⟨rfl, rfl⟩) (s := s)
-    dsimp only [mkHealRt, hlBase, hlW, hlM, hlCB, hlPoolSize, hlGBits, hlOffBm, hlOffPo] at *
-    simp only [hsb_st, hcs] at *
     first
     | exact henv.fits_const (by decide)
-    | omega
-    | exact henv.fits_of_le_n_max (by omega)
-    | (refine henv.fits_of_le_n_max ?_
-       exact (mul_add_lt_mul_bound (by assumption) (by assumption)).le.trans hMcb)
-    | exact to_true_exists (henv.bktMeta_safe (idx := 2 * _) (by omega))
-    | exact to_true_exists (henv.packed_safe_of_le hgk hp_lt hseg)
-  )
+    | ( obtain ⟨_, h16M, hMcb, hps_le, _, _, _, hgk⟩ := hl_bounds henv
+        dsimp only [mkHealRt, hlBase, hlW, hlM, hlCB, hlPoolSize, hlGBits, hlOffBm, hlOffPo] at *
+        first
+        | exact henv.fits_of_le_n_max (by omega)
+        | (refine henv.fits_of_le_n_max ?_
+           exact (mul_add_lt_mul_bound (by assumption) (by assumption)).le.trans hMcb)
+        | (have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.1
+           obtain ⟨hsb_sf, hsb_st, _, _⟩ :=
+             scanBucketLoop_invariant (target := poolIdx) henv (Or.inr ⟨rfl, rfl⟩) (s := s)
+           simp only [hsb_st, hcs] at *
+           first
+           | exact to_true_exists (henv.bktMeta_safe (idx := 2 * _) (by omega))
+           | exact to_true_exists (henv.packed_safe_of_le hgk hp_lt hseg)
+           | omega)))
 
 /-- Loop populating `offPoolOwner`. -/
 @[irreducible] def fillPoolOwnerLoopProg :
@@ -237,9 +234,9 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
       packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w = offBtMeta c U V w n_max := rfl
   have hbm_le_po : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w ≤ offPoolOwner c U V w n_max := by
-    have h1 : offFbStart c U V w n_max =
-      offBktMeta c U V w n_max + packedWords (16 * M) (globalPtrBits n_max) w := rfl
-    wram_omega
+    dsimp only [M]
+    unfold offPoolOwner offPoolFreeStack offBackAux offBackPtr offFbStart
+    omega
   obtain ⟨hbp0, hbp_adj, _, _⟩ := backPrefix_spec M cf fbStart
   have hbp_le_step : ∀ b < M, bp b ≤ bp (b + 1) := fun b hb => by
     have h1 : bp (b + 1) = bp b + ((fbStart (b + 1) - fbStart b) - cf) := hbp_adj b hb
@@ -265,19 +262,23 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
           (hbp_mem x hx)
       set m1 := writePacked (base + offPoolOwner c U V w n_max) (globalPtrBits n_max) w t.mem
         p (findOwner p)
+      have hbk_spec : p < bp M →
+          let b_i := csrBucketOfIdx bp p M
+          b_i < M ∧ bp b_i ≤ p ∧ p - bp b_i < cb := fun hlt => by
+        obtain ⟨hb_i, hlo_i, hhi_i⟩ := csrBucketOfIdx_spec hbp0 hbp_le_step M le_rfl p hlt
+        have h1 : bp (csrBucketOfIdx bp p M + 1) =
+            bp (csrBucketOfIdx bp p M) +
+              ((fbStart (csrBucketOfIdx bp p M + 1) - fbStart (csrBucketOfIdx bp p M)) - cf) :=
+          hbp_adj _ hb_i
+        have h2 : (fbStart (csrBucketOfIdx bp p M + 1) - fbStart (csrBucketOfIdx bp p M)) - cf <
+            cb := hback_cb _ hb_i
+        have hlo' : bp (csrBucketOfIdx bp p M) ≤ p := hlo_i
+        have hhi' : p < bp (csrBucketOfIdx bp p M + 1) := hhi_i
+        exact ⟨hb_i, hlo', by omega⟩
       have hown_pow : findOwner p < 2 ^ globalPtrBits n_max := by
         dsimp only [findOwner]
         by_cases hlt : p < bp M
-        · obtain ⟨hb_i, hlo_i, hhi_i⟩ := csrBucketOfIdx_spec hbp0 hbp_le_step M le_rfl p hlt
-          have hk_cb : p - bp (csrBucketOfIdx bp p M) < cb := by
-            have h1 : bp (csrBucketOfIdx bp p M + 1) =
-                bp (csrBucketOfIdx bp p M) +
-                  ((fbStart (csrBucketOfIdx bp p M + 1) - fbStart (csrBucketOfIdx bp p M)) - cf) :=
-              hbp_adj _ hb_i
-            have h2 : (fbStart (csrBucketOfIdx bp p M + 1) - fbStart (csrBucketOfIdx bp p M)) - cf <
-                cb := hback_cb _ hb_i
-            change buildBackPrefix M cf fbStart (csrBucketOfIdx bp p M) ≤ p at hlo_i
-            wram_omega
+        · obtain ⟨hb_i, _, hk_cb⟩ := hbk_spec hlt
           rw [ite_eq_left hlt]
           exact lt_two_pow_globalPtrBits_of_le_n_max
             ((mul_add_lt_mul_bound hb_i hk_cb).le.trans hMcb)
@@ -296,14 +297,7 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
             csrBucketOfIdx_congr hbp_s
           rw [hsb_b] at hsb_res
           set b_i := csrBucketOfIdx bp p M
-          obtain ⟨hb_i, hlo_i, hhi_i⟩ := csrBucketOfIdx_spec hbp0 hbp_le_step M le_rfl p hlt
-          have hk_cb : p - bp b_i < cb := by
-            have h1 : bp (b_i + 1) = bp b_i + ((fbStart (b_i + 1) - fbStart b_i) - cf) :=
-              hbp_adj b_i hb_i
-            have h2 : (fbStart (b_i + 1) - fbStart b_i) - cf < cb := hback_cb b_i hb_i
-            have hlo' : bp b_i ≤ p := hlo_i
-            have hhi' : p < bp (b_i + 1) := hhi_i
-            wram_omega
+          obtain ⟨hb_i, hlo_i, hk_cb⟩ := hbk_spec hlt
           have h2bi : 2 * b_i < 16 * M :=
             (Nat.mul_lt_mul_of_pos_left hb_i two_pos).trans_le (Nat.mul_le_mul_right _ (by decide))
           have hown_eq : findOwner p = b_i * cb + (p - bp b_i) := ite_eq_left hlt
@@ -391,15 +385,15 @@ private theorem realizes_fillFreeStackStep :
     have hw_eq := henv.2.2.1; subst hw_eq
     generalize hlBase rt = base at henv heq_rt
     subst heq_rt
-    obtain ⟨_, _, _, hps_le, _, _, _, hgk⟩ := hl_bounds henv
-    have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
-    dsimp only [mkHealRt, hlBase, hlW, hlNMax, hlPoolSize, hlGBits, hlOffPs] at *
     first
     | exact henv.fits_const (by decide)
-    | omega
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.packed_safe_of_le hgk hj_lt hseg
-  )
+    | ( obtain ⟨_, _, _, hps_le, _, _, _, hgk⟩ := hl_bounds henv
+        dsimp only [mkHealRt, hlBase, hlW, hlNMax, hlPoolSize, hlGBits, hlOffPs] at *
+        first
+        | exact henv.fits_of_le_n_max (by omega)
+        | exact henv.packed_safe_of_le hgk hj_lt
+            (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
+        | omega))
 
 /-- Loop populating `offPoolFreeStack`. -/
 @[irreducible] def fillFreeStackLoopProg :
@@ -589,7 +583,9 @@ private theorem fillLocStateInnerLoop_spec {c U V w n_max base b cnt : ℕ}
   have hw := henv.2.1
   have hls_end : offLocState c U V w n_max +
       packedWords (M * totalLoc) 2 w = offBktMeta c U V w n_max := rfl
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
+    have := headerWords_le_largeSpaceWhp c U V w n_max
+    omega
   let inv (k : ℕ) (_ : Unit) (t : Memory.State) : Prop :=
     (∀ loc < k,
       readPacked (base + offLocState c U V w n_max) 2 w t.mem (b * totalLoc + loc) =
@@ -632,9 +628,17 @@ private theorem fillLocStateInnerLoop_spec {c U V w n_max base b cnt : ℕ}
         rcases Nat.lt_succ_iff_lt_or_eq.mp hloc with hlt | rfl
         · rw [readPacked_writePacked_of_ne hw _ (by omega)]
           exact hprev loc hlt
-        · exact readPacked_writePacked_self _ _ _ _ _ (by grind)
+        · exact readPacked_writePacked_self _ _ _ _ _ (by
+            dsimp only [vVal]
+            split_ifs <;> decide)
       · rw [← hoth b' hb' hne loc hloc]
-        exact readPacked_writePacked_of_ne hw _ (by stride_omega) _
+        exact readPacked_writePacked_of_ne hw _ (fun heq => hne (by
+          have hpos : 0 < totalLoc := Nat.pos_of_ne_zero (by omega)
+          have h1 := congrArg (· / totalLoc) heq
+          rw [Nat.mul_comm b' totalLoc, Nat.mul_comm b totalLoc,
+            Nat.mul_add_div hpos, Nat.mul_add_div hpos,
+            Nat.div_eq_of_lt hl_lt, Nat.div_eq_of_lt hloc] at h1
+          omega)) _
       · rw [← hout a ha]
         dsimp only [M, totalLoc] at hidx hls_end
         exact writePacked_outside hw _ hidx _ (by omega)
@@ -684,19 +688,19 @@ private theorem realizes_fillLocStateOuterStep :
     have hw_eq := henv.2.2.1; subst hw_eq
     generalize hlBase rt = base at henv heq_rt
     subst heq_rt
-    obtain ⟨hM_lt, _, _, _, h2T, _, _, hgk⟩ := hl_bounds henv
-    have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
-    dsimp only [mkHealRt, hlBase, hlW, hlM, hlTotalLoc, hlGBits, hlOffFb] at *
-    simp only [hcs] at *
     first
     | exact henv.fits_const (by decide)
-    | omega
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact to_true_exists (henv.packed_safe_of_le hgk (idx := b) (by omega) hseg)
-    | exact to_true_exists (henv.packed_safe_of_le hgk (idx := b + 1) (by omega) hseg)
-    | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
-        ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb_lt, hk⟩, trivial⟩
-  )
+    | ( obtain ⟨hM_lt, _, _, _, h2T, _, _, hgk⟩ := hl_bounds henv
+        have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
+        dsimp only [mkHealRt, hlBase, hlW, hlM, hlTotalLoc, hlGBits, hlOffFb] at *
+        simp only [hcs] at *
+        first
+        | exact henv.fits_of_le_n_max (by omega)
+        | exact to_true_exists (henv.packed_safe_of_le hgk (idx := b) (by omega) hseg)
+        | exact to_true_exists (henv.packed_safe_of_le hgk (idx := b + 1) (by omega) hseg)
+        | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
+            ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb_lt, hk⟩, trivial⟩
+        | omega))
 
 /-- Outer bucket loop populating `offLocState`. -/
 @[irreducible] def fillLocStateOuterLoopProg : (HealRt × ℕ) × ℕ → Memory.Prog ℕ
@@ -839,7 +843,14 @@ private theorem realizes_resetAllSlicesStep :
       (WordEncoding.encode (α := ℕ))
       ResetAllSlicesPre
       (fun _ _ => 0) := by
-  unfold resetAllSlicesStepProg
+  have heq : resetAllSlicesStepProg = (fun ⟨⟨cp, base⟩, sIdx⟩ => do
+      resetBTreeSliceGenProg ((cp, base), sIdx)
+      let one_v ← pure 1
+      pure (sIdx + one_v)) := by
+    funext ⟨⟨cp, base⟩, sIdx⟩
+    unfold resetAllSlicesStepProg
+    simp only [pure_bind]
+  rw [heq]
   have hrs := realizes_resetBTreeSliceGen
   realize
   all_goals (
@@ -847,15 +858,14 @@ private theorem realizes_resetAllSlicesStep :
     dsimp only [ResetAllSlicesPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hsIdx⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h16M := sixteen_mul_numBuckets_le_n_max hth
-    simp only [wp_large_M hth] at hsIdx
     first
     | exact henv.fits_const (by decide)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (simp only [wp_large_M hth]; exact hsIdx)
-    | exact henv.fits_of_le_n_max (by omega)
-  )
+    | exact hsIdx
+    | (have hth := henv.2.2.2.1
+       have h16M := sixteen_mul_numBuckets_le_n_max hth
+       simp only [wp_large_M hth] at hsIdx
+       exact henv.fits_of_le_n_max (by omega)))
 
 /-- Loop resetting all `3 * M` slices to `zeroBTreeSlice`. -/
 @[irreducible] def resetAllSlicesLoopProg :

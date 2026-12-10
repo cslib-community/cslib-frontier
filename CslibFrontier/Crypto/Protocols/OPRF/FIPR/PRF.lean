@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.NaorReingold.Security
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.Protocol
 
-import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -171,30 +171,10 @@ theorem advantage_nrUnitWordRealGame_le (setup : ℕ → PMF F.Desc) (inLen : �
   let run (d : F.Desc) (fn : BitString (inLen n) → F.Carrier d) : PMF Bool :=
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun request =>
         PMF.pure (F.naorReingoldWordOracle d fn request.2)) (adversary n (F.encDesc d))
-  have hfin : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum fun d => mul_le_mul_of_nonneg_left
-      (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)) zero_le).trans_eq
-      (by simp [PMF.tsum_coe]))
-  have hle : (Game.advantage (nrUnitWordRealGame F setup inLen adversary n)
-      (F.naorReingoldWordRealGame setup inLen adversary n) : ℝ≥0∞) ≤
-      (inLen n : ℝ≥0∞) * ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
-    refine (Game.coe_advantage_bind_le_tsum (setup n)
-      (fun d => nrUnitFnRealGame F d (inLen n) (run d))
-      (fun d => nrFnRealGame F d (inLen n) (run d))).trans ?_
-    rw [← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun d => ?_
-    have hq0 : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
-    calc setup n d * (Game.advantage (nrUnitFnRealGame F d (inLen n) (run d))
-            (nrFnRealGame F d (inLen n) (run d)) : ℝ≥0∞)
-        ≤ setup n d * (((inLen n : ℝ≥0) / (F.order d : ℝ≥0) : ℝ≥0) : ℝ≥0∞) :=
-          mul_le_mul_of_nonneg_left
-            (ENNReal.coe_le_coe.mpr (advantage_nrUnitFn_nrFn_le F d (inLen n) (run d))) zero_le
-      _ = (inLen n : ℝ≥0∞) * (setup n d * (F.order d : ℝ≥0∞)⁻¹) := by
-          rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_inv hq0,
-            ENNReal.coe_natCast]
-          ring
-  exact ENNReal.coe_le_coe.mp (hle.trans_eq (by
-    rw [ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_toNNReal hfin]))
+  exact F.advantage_bind_le_mul_expected_inv_order (setup n) (inLen n : ℝ≥0)
+    (fun d => nrUnitFnRealGame F d (inLen n) (run d))
+    (fun d => nrFnRealGame F d (inLen n) (run d))
+    fun d _ => advantage_nrUnitFn_nrFn_le F d (inLen n) (run d)
 
 /-- **Ideal-sampling word-level DDH PRF security of unit-exponent Naor–Reingold keys**:
 ideal-sampling step (`nrUnitWordRealGame` draws keys from `PMF.uniformOfFintype (NRUnitKey ...)`

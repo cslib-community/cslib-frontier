@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import CslibFrontier.Foundations.Combinatorics.SetFamily.RaoEncodingStep
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -19,6 +19,8 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Powerset
+import Mathlib.Data.Rat.BigOperators
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -32,7 +34,7 @@ probability `ε > 0` (`lemma0_spread_eps`) under the product Bernoulli measure `
 The threshold-`1 / 2` bound (`lemma0_spread_half`) bridges directly from the pure-`ℚ`, `C = 4`
 Rao coding-fragmentation bound `Cslib.SetFamily.rao_ratBernProb_ge_of_isRatFracSpread` via a
 rational spread parameter `r₀ ∈ (4 (⌊log₂ ℓ⌋ + 1) / p, 6 (⌊log₂ ℓ⌋ + 1) / p)` and density
-monotonicity (`bernoulliProb_mono_param`). The arbitrary-error bound (`lemma0_spread_eps`)
+monotonicity (`bernProb_le_of_le`). The arbitrary-error bound (`lemma0_spread_eps`)
 applies `lemma0_spread_half` to the `t`-fold product (`tensorFamily`) of `H` with `t = ⌈1 / ε⌉`,
 yielding the additive logarithmic threshold `6 * (⌊log₂(⌈1 / ε⌉ * ℓ)⌋ + 1) / p ≤ r`.
 
@@ -57,6 +59,7 @@ public section
 
 namespace Cslib.Circuits.Monotone.RealWPluck
 
+open Cslib.Combinatorics.BernoulliSubset
 open scoped BigOperators
 
 /-! ### Spread lemma at threshold `1 / 2` (bridged from `RaoEncodingStep`) -/
@@ -70,7 +73,7 @@ theorem lemma0_spread_half {U : Type*} [Fintype U] [DecidableEq U]
     (hp0 : 0 < p) (hp1 : p ≤ 1)
     (hH : IsSpread r ℓ H)
     (hr : 6 * ((Nat.log 2 ℓ + 1 : ℕ) : ℝ) / p ≤ r) :
-    (1 : ℝ) / 2 < bernoulliProb p (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+    (1 : ℝ) / 2 < bernProb Finset.univ p (fun Y => ∃ A ∈ H, A ⊆ Y) := by
   classical
   rcases hH with ⟨hH_ne, hH_width, hH_spread⟩
   set K : ℕ := Nat.log 2 ℓ + 1
@@ -106,21 +109,21 @@ theorem lemma0_spread_half {U : Type*} [Fintype U] [DecidableEq U]
       linarith
     cast_linarith [show q₀ ≤ 4 * (K : ℚ) * r₀⁻¹ from min_le_right _ _]
   have hbridge : (Cslib.SetFamily.ratBernProb q₀ (Cslib.SetFamily.upperClosure H) : ℝ) =
-      bernoulliProb (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
-    rw [Cslib.SetFamily.ratBernProb, Cslib.SetFamily.upperClosure, Finset.sum_filter, Rat.cast_sum]
-    unfold bernoulliProb
+      bernProb Finset.univ (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+    rw [Cslib.SetFamily.ratBernProb, Cslib.SetFamily.upperClosure, Finset.sum_filter,
+      Rat.cast_sum, bernProb_eq_sum, Finset.sum_filter, Finset.powerset_univ]
     refine Finset.sum_congr rfl fun Y _ => ?_
     by_cases hY : ∃ A ∈ H, A ⊆ Y
-    · simp only [hY, ↓reduceIte, bernoulliWeight]
+    · simp only [hY, ↓reduceIte, bernWeight, Finset.card_univ]
       push_cast
       rfl
     · simp only [hY, ↓reduceIte, Rat.cast_zero]
-  have hrao_R : (4 / 5 : ℝ) ≤ bernoulliProb (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+  have hrao_R : (4 / 5 : ℝ) ≤ bernProb Finset.univ (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
     rw [← hbridge]
     cast_linarith [hrao]
-  have hmono := bernoulliProb_mono_param (E := fun Y => ∃ A ∈ H, A ⊆ Y)
+  have hmono := bernProb_le_of_le Finset.univ (E := fun Y => ∃ A ∈ H, A ⊆ Y)
     (by exact_mod_cast hq₀0) hq₀_le_p hp1
-    (fun _ _ hAB ⟨C, hCH, hCA⟩ => ⟨C, hCH, Finset.Subset.trans hCA hAB⟩)
+    (fun _ _ _ _ hAB ⟨C, hCH, hCA⟩ => ⟨C, hCH, Finset.Subset.trans hCA hAB⟩)
   linarith
 
 /-! ### Tensor amplification for arbitrary error `ε > 0` -/
@@ -171,26 +174,33 @@ private lemma card_eq_sum_slice {U : Type*} [Fintype U] [DecidableEq U] (t : ℕ
     rcases Finset.mem_image.mp hx2 with ⟨_, _, hEq⟩
     exact hne (congrArg Prod.snd hEq).symm
 
-private lemma bernoulliWeight_eq_prod_slices {U : Type*} [Fintype U] [DecidableEq U]
+private lemma bernWeight_eq_prod_slices {U : Type*} [Fintype U] [DecidableEq U]
     (t : ℕ) (p : ℝ) (Y : Finset (U × Fin t)) :
-    bernoulliWeight p Y = ∏ i : Fin t, bernoulliWeight p (sliceEquiv t Y i) := by
-  rw [bernoulliWeight_eq_prod, Fintype.prod_prod_type_right]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  rw [bernoulliWeight_eq_prod]
-  refine Finset.prod_congr rfl fun u _ => ?_
-  simp only [mem_sliceEquiv_iff]
+    bernWeight Finset.univ p Y = ∏ i : Fin t, bernWeight Finset.univ p (sliceEquiv t Y i) := by
+  simp only [bernWeight, Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum, Finset.card_univ,
+    Fintype.card_prod, Fintype.card_fin]
+  rw [← card_eq_sum_slice]
+  have hsub : ∑ i : Fin t, (Fintype.card U - (sliceEquiv t Y i).card) =
+      Fintype.card U * t - Y.card := by
+    have hadd : (∑ i : Fin t, (Fintype.card U - (sliceEquiv t Y i).card)) + Y.card =
+        Fintype.card U * t := by
+      rw [card_eq_sum_slice, ← Finset.sum_add_distrib]
+      simp only [Nat.sub_add_cancel (Finset.card_le_univ _), Finset.sum_const, Finset.card_univ,
+        Fintype.card_fin, smul_eq_mul, mul_comm]
+    omega
+  rw [hsub]
 
-private lemma bernoulliProb_forall_slices {U : Type*} [Fintype U] [DecidableEq U]
+private lemma bernProb_forall_slices {U : Type*} [Fintype U] [DecidableEq U]
     (t : ℕ) (p : ℝ) (E : Finset U → Prop) :
-    bernoulliProb p (fun Y : Finset (U × Fin t) => ∀ i : Fin t, E (sliceEquiv t Y i)) =
-    (bernoulliProb p E) ^ t := by
+    bernProb Finset.univ p (fun Y : Finset (U × Fin t) => ∀ i : Fin t, E (sliceEquiv t Y i)) =
+    (bernProb Finset.univ p E) ^ t := by
   classical
-  unfold bernoulliProb
-  rw [← Equiv.sum_comp (sliceEquiv t).symm]
+  rw [bernProb_eq_sum, bernProb_eq_sum, Finset.sum_filter, Finset.sum_filter,
+    Finset.powerset_univ, Finset.powerset_univ, ← Equiv.sum_comp (sliceEquiv t).symm]
   trans (∑ f : Fin t → Finset U, ∏ i : Fin t,
-      (if E (f i) then bernoulliWeight p (f i) else 0))
+      (if E (f i) then bernWeight Finset.univ p (f i) else 0))
   · refine Finset.sum_congr rfl fun f _ => ?_
-    rw [bernoulliWeight_eq_prod_slices]
+    rw [bernWeight_eq_prod_slices]
     simp_rw [Equiv.apply_symm_apply]
     split_ifs with h
     · refine Finset.prod_congr rfl fun i _ => ?_
@@ -200,7 +210,7 @@ private lemma bernoulliProb_forall_slices {U : Type*} [Fintype U] [DecidableEq U
       symm
       exact Finset.prod_eq_zero (Finset.mem_univ i₀) (by simp only [hi₀, ↓reduceIte])
   · rw [← Fintype.prod_sum
-        (fun (_ : Fin t) (Y : Finset U) => if E Y then bernoulliWeight p Y else 0),
+        (fun (_ : Fin t) (Y : Finset U) => if E Y then bernWeight Finset.univ p Y else 0),
       Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
 private def tensorFamily {U : Type*} [Fintype U] [DecidableEq U]
@@ -300,7 +310,7 @@ theorem lemma0_spread_eps {U : Type*} [Fintype U] [DecidableEq U]
     (hp0 : 0 < p) (hp1 : p ≤ 1) (hε0 : 0 < ε)
     (hH : IsSpread r ℓ H)
     (hr : 6 * ((Nat.log 2 (Nat.ceil (1 / ε) * ℓ) + 1 : ℕ) : ℝ) / p ≤ r) :
-    1 - ε < bernoulliProb p (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+    1 - ε < bernProb Finset.univ p (fun Y => ∃ A ∈ H, A ⊆ Y) := by
   let t : ℕ := Nat.ceil (1 / ε)
   have h1_le_tε : (1 : ℝ) ≤ (t : ℝ) * ε := by
     have hceil : 1 / ε ≤ (t : ℝ) := Nat.le_ceil (1 / ε)
@@ -310,18 +320,18 @@ theorem lemma0_spread_eps {U : Type*} [Fintype U] [DecidableEq U]
   have hHt : IsSpread r (t * ℓ) (tensorFamily H t) := tensorFamily_isSpread t hH
   have hhalf := lemma0_spread_half hp0 hp1 hHt hr
   have hprob_eq :
-      bernoulliProb p (fun Y : Finset (U × Fin t) => ∃ A ∈ tensorFamily H t, A ⊆ Y) =
-      (bernoulliProb p (fun Y : Finset U => ∃ A ∈ H, A ⊆ Y)) ^ t := by
+      bernProb Finset.univ p (fun Y : Finset (U × Fin t) => ∃ A ∈ tensorFamily H t, A ⊆ Y) =
+      (bernProb Finset.univ p (fun Y : Finset U => ∃ A ∈ H, A ⊆ Y)) ^ t := by
     have hEvent :
         (fun Y : Finset (U × Fin t) => ∃ A ∈ tensorFamily H t, A ⊆ Y) =
         (fun Y : Finset (U × Fin t) => ∀ i : Fin t, ∃ A ∈ H, A ⊆ sliceEquiv t Y i) := by
       funext Y
       exact propext (tensorFamily_hit_iff H t Y)
     rw [hEvent]
-    exact bernoulliProb_forall_slices t p (fun Y => ∃ A ∈ H, A ⊆ Y)
+    exact bernProb_forall_slices t p (fun Y => ∃ A ∈ H, A ⊆ Y)
   rw [hprob_eq] at hhalf
-  set P : ℝ := bernoulliProb p (fun Y : Finset U => ∃ A ∈ H, A ⊆ Y)
-  have hP0 : 0 ≤ P := bernoulliProb_nonneg (le_of_lt hp0) hp1 _
+  set P : ℝ := bernProb Finset.univ p (fun Y : Finset U => ∃ A ∈ H, A ⊆ Y)
+  have hP0 : 0 ≤ P := bernProb_nonneg Finset.univ (le_of_lt hp0) hp1 _
   by_contra hnot
   have hle : P ≤ 1 - ε := not_lt.mp hnot
   have h1pε_pos : 0 < 1 + ε := by linarith

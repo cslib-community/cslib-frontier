@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 public import Mathlib.Data.Matrix.Basis
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Gadget
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import Mathlib.Tactic.Ring
 
 /-!

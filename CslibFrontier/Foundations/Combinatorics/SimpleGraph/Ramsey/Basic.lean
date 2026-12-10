@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Clique
+import CslibFrontier.Foundations.Combinatorics.SetFamily.Oddtown
+import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Central
 
 /-!
@@ -29,6 +31,7 @@ by `v`. Hence `R(a + 1, b + 1) ≤ C(a + b, a)`, that is `R(k, l) ≤ C(k + l - 
 ## Main definitions
 
 * `SimpleGraph.ramseyNumber k l`: the Ramsey number `R(k, l)`.
+* `SimpleGraph.nagyGraph α`: Nagy's explicit Ramsey graph on the `3`-subsets of `α`.
 
 ## Main results
 
@@ -39,10 +42,15 @@ by `v`. Hence `R(a + 1, b + 1) ≤ C(a + b, a)`, that is `R(k, l) ≤ C(k + l - 
 * `SimpleGraph.ramseyNumber_comm`: `R(k, l) = R(l, k)`.
 * `SimpleGraph.ramseyNumber_succ_succ_le`: `R(a + 1, b + 1) ≤ C(a + b, a)`.
 * `SimpleGraph.ramseyNumber_le_four_pow`: `R(k, k) ≤ 4 ^ (k - 1)`.
+* `SimpleGraph.cliqueFree_nagyGraph`, `SimpleGraph.indepSetFree_nagyGraph`: Nagy's graph has no
+  clique or independent set of size `|α| + 1`.
+* `SimpleGraph.choose_three_lt_ramseyNumber`: `C(t, 3) < R(t + 1, t + 1)` [Nagy1972].
 
 ## References
 
 * [P. Erdős, G. Szekeres, *A combinatorial problem in geometry*][ErdosSzekeres1935]
+* [S. Jukna, *Extremal Combinatorics*][Jukna2011]
+* [Zs. Nagy, *A constructive estimation of the Ramsey numbers*][Nagy1972]
 -/
 
 public section
@@ -181,6 +189,66 @@ theorem ramseyNumber_le_four_pow (k : ℕ) : ramseyNumber k k ≤ 4 ^ (k - 1) :=
   · refine (ramseyNumber_succ_succ_le m m).trans ?_
     rw [← two_mul, ← Nat.centralBinom_eq_two_mul_choose, Nat.add_sub_cancel]
     exact Nat.centralBinom_le_four_pow m
+
+/-! ### Nagy's explicit Ramsey graph -/
+
+section Nagy
+
+/-- **Nagy's graph**: the `3`-element subsets of `α`, two of them adjacent when they meet in
+exactly one point [Nagy1972] [Jukna2011, §13.7]. -/
+def nagyGraph (α : Type*) [DecidableEq α] : SimpleGraph {s : Finset α // #s = 3} where
+  Adj s s' := #(s.val ∩ s'.val) = 1
+  symm := ⟨fun s s' h => by rwa [inter_comm]⟩
+  loopless := ⟨fun s h => by rw [inter_self, s.property] at h; omega⟩
+
+variable {α : Type*} [DecidableEq α]
+
+theorem nagyGraph_adj {s s' : {s : Finset α // #s = 3}} :
+    (nagyGraph α).Adj s s' ↔ #(s.val ∩ s'.val) = 1 := Iff.rfl
+
+variable [Fintype α]
+
+/-- Nagy's graph has no clique of size `|α| + 1`, by the uniform Fisher inequality. -/
+theorem cliqueFree_nagyGraph : (nagyGraph α).CliqueFree (Fintype.card α + 1) := by
+  intro t ht
+  have h := Fintype.card_le_of_card_eq_of_card_inter_eq (ι := t) (fun s => s.val.val)
+    (d := 3) (c := 1) (by omega) (fun s => s.val.property) (fun i j hij => ?_)
+  · rw [Fintype.card_coe, ht.card_eq] at h
+    omega
+  · exact ht.isClique i.property j.property (fun h => hij (Subtype.ext h))
+
+/-- Nagy's graph has no independent set of size `|α| + 1`, by the oddtown theorem. -/
+theorem indepSetFree_nagyGraph : (nagyGraph α).IndepSetFree (Fintype.card α + 1) := by
+  intro t ht
+  have h := Fintype.card_le_of_odd_card_of_even_card_inter (ι := t) (fun s => s.val.val)
+    (fun s => by rw [s.val.property]; decide) (fun i j hij => ?_)
+  · rw [Fintype.card_coe, ht.card_eq] at h
+    omega
+  · have hne : i.val ≠ j.val := fun h => hij (Subtype.ext h)
+    have hna : #(i.val.val ∩ j.val.val) ≠ 1 := ht.isIndepSet i.property j.property hne
+    have hle : #(i.val.val ∩ j.val.val) ≤ 3 :=
+      (card_le_card inter_subset_left).trans_eq i.val.property
+    have hne3 : #(i.val.val ∩ j.val.val) ≠ 3 := by
+      intro h3
+      have hsub : i.val.val ⊆ j.val.val :=
+        inter_eq_left.1 (eq_of_subset_of_card_le inter_subset_left (by rw [h3, i.val.property]))
+      exact hne (Subtype.ext
+        (eq_of_subset_of_card_le hsub (by rw [i.val.property, j.val.property])))
+    rcases (by omega : #(i.val.val ∩ j.val.val) = 0 ∨ #(i.val.val ∩ j.val.val) = 2) with h0 | h2
+    · rw [h0]; exact Even.zero
+    · rw [h2]; exact even_two
+
+/-- **Nagy's bound**: `C(t, 3) < R(t + 1, t + 1)`, witnessed by `SimpleGraph.nagyGraph (Fin t)`
+[Nagy1972] [Jukna2011, §13.7]. -/
+theorem choose_three_lt_ramseyNumber (t : ℕ) : t.choose 3 < ramseyNumber (t + 1) (t + 1) := by
+  have h := card_lt_ramseyNumber_iff (k := t + 1) (l := t + 1)
+    (V := {s : Finset (Fin t) // #s = 3})
+  rw [Fintype.card_finset_len, Fintype.card_fin] at h
+  refine h.2 ⟨nagyGraph (Fin t), ?_, ?_⟩
+  · simpa only [Fintype.card_fin] using cliqueFree_nagyGraph (α := Fin t)
+  · simpa only [Fintype.card_fin] using indepSetFree_nagyGraph (α := Fin t)
+
+end Nagy
 
 end SimpleGraph
 

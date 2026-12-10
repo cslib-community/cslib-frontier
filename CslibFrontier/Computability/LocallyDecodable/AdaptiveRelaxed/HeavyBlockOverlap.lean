@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
 
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -592,12 +593,7 @@ private theorem logb_sixteen_div_gt_four {q : ℕ} (hq : 1 ≤ q) {α β p : ℝ
     4 < (q : ℝ) / α * Real.logb 2 (16 / (β * p)) := by
   have hbp : 0 < β * p := mul_pos hβ0 hp0
   have h16 : (16 : ℝ) ≤ 16 / (β * p) := (le_div_iff₀ hbp).mpr (by nlinarith)
-  have hlog : 4 ≤ Real.logb 2 (16 / (β * p)) := by
-    have h4 : Real.logb 2 (16 : ℝ) = 4 := by
-      rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one one_lt_two, mul_one, Nat.cast_ofNat]
-    rw [← h4]
-    exact Real.logb_le_logb_of_le one_lt_two (by norm_num) h16
+  have hlog : 4 ≤ Real.logb 2 (16 / (β * p)) := by real_log [Real.logb, h16]
   have hqa : 1 < (q : ℝ) / α := (one_lt_div hα0).mpr (by
     have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hq
     linarith)
@@ -642,35 +638,12 @@ private theorem logb_rearr_violator {wval β p : ℝ} {k r : ℕ}
     (hr_gt : (β / (2 : ℝ) ^ k) * (2⁻¹ : ℝ) ^ (r + 1) < wval * p⁻¹ * (1 + p⁻¹) ^ r) :
     -Real.logb 2 wval < ((k : ℤ) - 1 : ℝ) + Real.logb 2 (4 / (β * p)) +
       (r : ℝ) * Real.logb 2 (2 + 2 / p) := by
-  have hcancel : (1 + p⁻¹) ^ r * (1 + p⁻¹)⁻¹ ^ r = 1 := by
-    rw [← mul_pow, mul_inv_cancel₀ (by positivity), one_pow]
-  have hmul : (β / (2 : ℝ) ^ k) * (2⁻¹ : ℝ) ^ (r + 1) * p * (1 + p⁻¹)⁻¹ ^ r < wval := by
-    have hpos : 0 < p * (1 + p⁻¹)⁻¹ ^ r := by positivity
-    calc (β / (2 : ℝ) ^ k) * (2⁻¹ : ℝ) ^ (r + 1) * p * (1 + p⁻¹)⁻¹ ^ r
-        = ((β / (2 : ℝ) ^ k) * (2⁻¹ : ℝ) ^ (r + 1)) * (p * (1 + p⁻¹)⁻¹ ^ r) := by ring
-      _ < (wval * p⁻¹ * (1 + p⁻¹) ^ r) * (p * (1 + p⁻¹)⁻¹ ^ r) :=
-          mul_lt_mul_of_pos_right hr_gt hpos
-      _ = wval * (p⁻¹ * p) * ((1 + p⁻¹) ^ r * (1 + p⁻¹)⁻¹ ^ r) := by ring
-      _ = wval := by rw [inv_mul_cancel₀ hp0.ne', hcancel, mul_one, mul_one]
-  have hpow_r : (2 + 2 / p)⁻¹ ^ r = (2⁻¹ : ℝ) ^ r * (1 + p⁻¹)⁻¹ ^ r := by
-    rw [← mul_pow]; congr 1; field_simp [hp0.ne']
-  have hrearr : (β * p / 2) * (2⁻¹ : ℝ) ^ k * (2 + 2 / p)⁻¹ ^ r < wval := by
-    refine hmul.trans_eq' ?_
-    rw [hpow_r, pow_succ', div_eq_mul_inv, inv_pow, inv_pow, inv_pow]
-    ring
-  have hlog := Real.logb_lt_logb one_lt_two (by positivity) hrearr
-  rw [Real.logb_mul (by positivity) (by positivity),
-    Real.logb_mul (by positivity) (by positivity),
-    Real.logb_pow, Real.logb_pow, Real.logb_inv, Real.logb_inv,
-    Real.logb_self_eq_one one_lt_two,
-    show Real.logb 2 (β * p / 2) = -Real.logb 2 (4 / (β * p)) + 1 by
-      rw [Real.logb_div (by positivity) two_ne_zero, Real.logb_div (by norm_num) (by positivity),
-        Real.logb_self_eq_one one_lt_two,
-        show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one one_lt_two]
-      ring] at hlog
-  have hk_cast : ((k : ℤ) : ℝ) = (k : ℝ) := Int.cast_natCast k
-  linarith
+  have hw_pos : 0 < wval :=
+    pos_of_mul_pos_left (pos_of_mul_pos_left
+      ((by positivity : 0 < (β / (2 : ℝ) ^ k) * (2⁻¹ : ℝ) ^ (r + 1)).trans hr_gt)
+      (by positivity)) (by positivity)
+  rw [show 2 + 2 / p = 2 * (1 + p⁻¹) by field_simp [hp0.ne']]
+  real_log [Real.logb, hr_gt]
 
 private theorem marginalWeight_pos_of_mem {Ω U : Type*} [Fintype Ω] [DecidableEq U]
     {ν : Ω → ℝ} (hν_nn : ∀ ρ, 0 ≤ ν ρ) (Q : Ω → Finset U) {ρ : Ω} (hρ_pos : 0 < ν ρ)
@@ -773,9 +746,8 @@ private theorem exists_rank_of_violator {Ω U : Type*} [Fintype Ω] [DecidableEq
     rw [List.getElem_map]
     dsimp only
     have hvr_mem' : qList[a] ∈ Q ρ := ha_eq ▸ hvr_mem
-    have hlog := Real.logb_le_logb_of_le one_lt_two (hw_pos _ hvr_mem') hle_w
-    rw [Real.logb_pow, Real.logb_inv, Real.logb_self_eq_one one_lt_two] at hlog
-    linarith
+    have := hw_pos _ hvr_mem'
+    real_log [Real.logb, hle_w]
   · have hcnt_le : (qList.take (a + 1)).countP P ≤
         (xList.take (a + 1)).countP (fun z => decide ((k' : ℝ) ≤ z)) := by
       have htake : xList.take (a + 1) = (qList.take (a + 1)).map (fun u => -Real.logb 2 (w u)) :=
@@ -787,9 +759,8 @@ private theorem exists_rank_of_violator {Ω U : Type*} [Fintype Ω] [DecidableEq
         (by simpa [P] using hPu)
       have huQ : u ∈ Q ρ := by
         rw [← hq_fin, List.mem_toFinset]; exact List.mem_of_mem_take hu
-      have hlog := Real.logb_le_logb_of_le one_lt_two (hw_pos u huQ) hle_w
-      rw [Real.logb_pow, Real.logb_inv, Real.logb_self_eq_one one_lt_two] at hlog
-      linarith
+      have := hw_pos u huQ
+      real_log [Real.logb, hle_w]
     have hr_le : (r.val : ℝ) ≤
         ((xList.take (a + 1)).countP (fun z => decide ((k' : ℝ) ≤ z)) : ℝ) - 1 := by
       have hnat : ((r.val + 1 : ℕ) : ℝ) ≤
@@ -828,16 +799,9 @@ private theorem violator_scales_card_lt {Ω U : Type*} [Fintype Ω] [DecidableEq
     have : 2 ≤ 2 / p := by rw [le_div_iff₀ hp0]; nlinarith
     linarith)
   have hΔ_le : Δ₁ ≤ Δ₀ + 1 := by
-    have h8 : Δ₀ + 1 = Real.logb 2 (8 / (β * p)) := by
-      rw [show (8 / (β * p)) = 2 * (4 / (β * p)) by ring,
-        Real.logb_mul two_ne_zero (by positivity), Real.logb_self_eq_one one_lt_two]
-      ring
-    rw [h8]
-    refine Real.logb_le_logb_of_le one_lt_two (by positivity) ?_
-    have h4p : 2 + 2 / p ≤ 4 / p := by rw [add_div_eq_mul_add_div _ _ hp0.ne']; gcongr; linarith
-    have h8bp : 4 / p ≤ 8 / (β * p) := by
-      rw [div_le_div_iff₀ hp0 (mul_pos hβ0 hp0)]; nlinarith
-    exact h4p.trans h8bp
+    have h8bp : 2 + 2 / p ≤ 8 / (β * p) := by
+      rw [le_div_iff₀ (mul_pos hβ0 hp0)]; field_simp; nlinarith
+    real_log [Δ₀, Δ₁, Real.logb, h8bp]
   let xList := qList.map fun u => -Real.logb 2 (w u)
   have hx_pw : xList.Pairwise (· ≤ ·) :=
     negLogb_marginalWeight_pairwise hν_nn Q hρ_pos qList hq_pw hq_toFinset
@@ -869,12 +833,7 @@ private theorem violator_scales_card_lt {Ω U : Type*} [Fintype Ω] [DecidableEq
       hbad_card.trans (mul_le_mul_of_nonneg_right h3 hΔ0)
     linarith
   have h16 : (q : ℝ) * (Δ₀ + 1) + (q : ℝ) = (q : ℝ) * Real.logb 2 (16 / (β * p)) := by
-    rw [show (16 / (β * p)) = 4 * (4 / (β * p)) by ring,
-      Real.logb_mul (by norm_num) (by positivity),
-      show Real.logb 2 (4 : ℝ) = 2 by
-        rw [show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_pow,
-          Real.logb_self_eq_one one_lt_two, mul_one, Nat.cast_ofNat]]
-    ring
+    real_log [Δ₀, Real.logb]
   have hL : (q : ℝ) * Real.logb 2 (16 / (β * p)) ≤ α * L := by
     have hmul := mul_le_mul_of_nonneg_left hL_bound hα0.le
     rwa [← mul_assoc, mul_div_cancel₀ _ hα0.ne'] at hmul
@@ -974,27 +933,12 @@ theorem exists_heavyBlock_kernel_jansonOverlap {Ω U : Type*} [Fintype Ω] [Fini
         (Nat.pow_le_pow_right (by norm_num) hkL)
     have hL_lt : (L : ℝ) < (q : ℝ) / α * Real.logb 2 (16 / (β * p)) + 1 :=
       Nat.ceil_lt_add_one (by linarith)
-    have hrpow : (2 : ℝ) ^ ((q : ℝ) / α * Real.logb 2 (16 / (β * p)) + 1) =
-        2 * (16 / (β * p)) ^ ((q : ℝ) / α) := by
-      rw [Real.rpow_add zero_lt_two, Real.rpow_one, mul_comm _ (2 : ℝ),
-        mul_comm ((q : ℝ) / α), Real.rpow_mul zero_le_two,
-        Real.rpow_logb zero_lt_two one_lt_two.ne' (div_pos (by norm_num) (mul_pos hβ0 hp0))]
-    have hlt2 : (2 : ℝ) ^ L < (2 : ℝ) ^ ((q : ℝ) / α * Real.logb 2 (16 / (β * p)) + 1) := by
-      rw [← Real.rpow_natCast]
-      exact Real.rpow_lt_rpow_of_exponent_lt one_lt_two hL_lt
-    exact hpow_le.trans (hlt2.le.trans_eq hrpow)
+    exact hpow_le.trans (by real_log [Real.logb, hL_lt])
   have h32 : (K.card + 1 : ℝ) ≤ (32 / (β * p)) ^ ((q : ℝ) / α) := by
     have hqa : 1 < (q : ℝ) / α := (one_lt_div hα0).mpr (by
       have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hq
       linarith)
-    have h2qa : (2 : ℝ) < (2 : ℝ) ^ ((q : ℝ) / α) := by
-      calc (2 : ℝ) = (2 : ℝ) ^ (1 : ℝ) := (Real.rpow_one 2).symm
-        _ < (2 : ℝ) ^ ((q : ℝ) / α) := Real.rpow_lt_rpow_of_exponent_lt one_lt_two hqa
-    have hmul := mul_le_mul_of_nonneg_right h2qa.le
-      (by positivity : 0 ≤ (16 / (β * p)) ^ ((q : ℝ) / α))
-    refine h2L.trans (hmul.trans_eq ?_)
-    rw [← Real.mul_rpow zero_le_two (div_nonneg (by norm_num) (mul_pos hβ0 hp0).le)]
-    congr 1; ring
+    exact h2L.trans (by real_log)
   refine ⟨K, D, ?_, h2L, h32, ?_⟩
   · have hnot : (fun ρ : Ω => ¬ jansonOverlap ν Q p Finset.univ K ρ ≤ β / (K.card + 1 : ℝ)) =
         fun ρ : Ω => β / (K.card + 1 : ℝ) < jansonOverlap ν Q p Finset.univ K ρ := by

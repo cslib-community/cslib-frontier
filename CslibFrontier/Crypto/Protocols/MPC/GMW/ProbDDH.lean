@@ -74,11 +74,10 @@ certificate is needed.
 * `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_replicate_refl`,
   `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_compose`,
   `Cslib.Crypto.Protocols.MPC.nthOracleSubCoalition_of_allReflOracleRounds`,
-  `Cslib.Crypto.Protocols.MPC.receiverOracleRounds_of_allReflOracleRounds`,
-  `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_compose_ddhOT_eq_zero_of_receiverRounds_empty`:
-  reflexive-oracle schedule tracking and generator-surjectivity-free exact zero non-receiver
-  privacy for fixed-group `ddhOTProtocol`.
+  `Cslib.Crypto.Protocols.MPC.receiverOracleRounds_of_allReflOracleRounds`:
+  reflexive-oracle schedule tracking for 2-party protocols.
 * `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_le`,
+  `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le_add`,
   `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le`: general setup-averaged
   fair-coin DDH-OT composition bounds for `seqBatchOTSchedule 1` and `AllReflOracleRounds`
   protocols.
@@ -250,41 +249,6 @@ theorem receiverOracleRounds_of_allReflOracleRounds {G : Type} {sc : Schedule 2 
     rw [nthOracleSubCoalition_of_allReflOracleRounds hrefl, ite_eq_left hj]
     exact fun h => hI (Option.some.inj h)
 
-/-- Exact zero-error plain-model privacy for fixed-group `ddhOTProtocol g q` when
-`receiverOracleRounds I sc₁ = ∅`, without requiring `g` to generate `G`
-(`idealJoint_ddhOTSimAll_eq_realJoint_of_ne_receiver` needs no surjectivity). -/
-theorem semiHonestAdvantage_compose_ddhOT_eq_zero_of_receiverRounds_empty {G : Type}
-    [AddCommGroup G] [DecidableEq G] (g : G) (q : ℕ) [NeZero q] [Module (ZMod q) G]
-    {m : ℕ} {sc₁ : Schedule m (otSpec G)} {In Coins₁ Out : Fin m → Type}
-    (P : Protocol m (otSpec G) sc₁ In Coins₁ Out) (f : Functionality m In Out)
-    (S₁ : (I : Finset (Fin m)) → CoalitionSimulator sc₁ In Coins₁ Out I)
-    (I : Finset (Fin m)) (x : (i : Fin m) → In i)
-    (hP : ProbComp.eval (idealJoint f I (S₁ I) x) = P.realJoint (otWorld G) I x)
-    (hno : receiverOracleRounds I sc₁ = ∅)
-    (D : ((i : I) → PartyView In (Schedule.ComposedCoins (fun _ => DDHOTCoins q) Coins₁ sc₁)
-        (Schedule.compose (fun _ => ddhOTSchedule G) sc₁) i) × ((i : Fin m) → Out i) →
-      ProbComp Bool) :
-    semiHonestAdvantage (P.compose fun _ => ddhOTProtocol g q) noOracleWorld f I
-        (composeSim P (S₁ I) (fun _ => ddhOTSimAll g q)) x D = 0 := by
-  have hcomp := semiHonestAdvantage_compose_le_sum_roundGame P (otWorld G) noOracleWorld
-    (fun _ => ddhOTProtocol g q) (fun _ => ddhOTSimAll g q) I x D f S₁
-  rw [(semiHonestAdvantage_eq_zero_iff P (otWorld G) f I (S₁ I) x).mpr hP, zero_add] at hcomp
-  refine le_antisymm (hcomp.trans ((Finset.sum_le_sum (g := fun _ => (0 : ℝ≥0)) fun j hj =>
-    ?_).trans_eq (by simp))) zero_le
-  peel_binds r
-  cases r with
-  | inl b => simp [roundGame]
-  | inr c =>
-    have hne : c.coalition ≠ {1} := fun h1 => by
-      have hmem : j ∈ receiverOracleRounds I sc₁ :=
-        Finset.mem_filter.mpr ⟨hj, (mem_support_composeRoundEnv_coalition_eq P (otWorld G)
-          noOracleWorld (fun _ => ddhOTProtocol g q) (fun _ => ddhOTSimAll g q) I x D j r_mem).trans
-          (congrArg some h1)⟩
-      simp [hno] at hmem
-    simpa only [roundGame, Sum.elim_inr, otWorld,
-      idealJoint_ddhOTSimAll_eq_realJoint_of_ne_receiver g q hne c.query] using
-      (Game.advantage_self _).le
-
 /-! ### Setup-Averaged Fair-Coin DDH-OT Composition -/
 
 private theorem sum_receiver_sender_eq_range_static (R : ℕ)
@@ -324,6 +288,50 @@ private theorem sum_receiver_sender_eq_range_static (R : ℕ)
     (fun _ J q => (F.ddhOTProbProtocol n d).realJointProg noOracleWorld J q)
     (fun _ => F.ddhOTProbSimAll n d) I (x n d) (D n d) j
 
+private theorem setupSemiHonestAdvantage_eq_zero_of_support (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
+    {In Coins₁ Out : F.Desc → Fin m → Type}
+    (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
+    (f : (d : F.Desc) → Functionality m (In d) (Out d)) (I : Finset (Fin m))
+    (S₁ : (d : F.Desc) → CoalitionSimulator (sc₁ d) (In d) (Coins₁ d) (Out d) I)
+    (x : (d : F.Desc) → (i : Fin m) → In d i)
+    (hP : ∀ d ∈ setup.support, ProbComp.eval (idealJoint (f d) I (S₁ d) (x d)) =
+      (P d).realJoint (otWorld (F.Carrier d)) I (x d))
+    (D : (d : F.Desc) → ((i : I) → PartyView (In d) (Coins₁ d) (sc₁ d) i) ×
+      ((i : Fin m) → Out d i) → ProbComp Bool) :
+    setupSemiHonestAdvantage setup P (fun d => otWorld (F.Carrier d)) f I S₁ x D = 0 := by
+  unfold setupSemiHonestAdvantage
+  rw [PMF.bind_congr_on_support setup _ _ fun d hd => by rw [hP d hd], Game.advantage_self]
+
+private theorem advantage_ddhOTProb_roundGame_ne_receiver_le (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (nSec : ℕ) (subJ : Option (Finset (Fin 2))) (hrecv : subJ ≠ some {1})
+    (env : (d : F.Desc) → PMF (Bool ⊕ RoundChallenge
+      (spec₁ := otSpec (F.Carrier d)) (spec₂ := noOracleSpec)
+      (fun _ => ddhOTSchedule (F.Carrier d))
+      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))))
+    (hcoal : ∀ d c, Sum.inr c ∈ (env d).support → subJ = some c.coalition) :
+    Game.advantage
+      (setup.bind fun d => (env d).bind (roundGame fun op J q =>
+        ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (F.ddhOTProbSimAll nSec d J) q)))
+      (setup.bind fun d => (env d).bind (roundGame fun _ J q =>
+        (F.ddhOTProbProtocol nSec d).realJoint noOracleWorld J q)) ≤
+      if subJ = some {0} then (2 / 2 ^ nSec : ℝ≥0) else 0 := by
+  peel_binds d r
+  cases r with
+  | inl b => simp [roundGame]
+  | inr c =>
+    by_cases hsend : subJ = some {0}
+    · rcases c with ⟨op, J, query, guess⟩
+      obtain rfl : J = {0} := Option.some.inj ((hcoal d _ r_mem).symm.trans hsend)
+      simpa only [hsend, ↓reduceIte, roundGame, Sum.elim_inr, otWorld, semiHonestAdvantage,
+        ProbComp.eval_bind, F.ddhOTProbSimAll_sender] using
+        F.semiHonestAdvantage_ddhOTProb_sender_le nSec d query guess
+    · simpa only [hsend, ↓reduceIte, roundGame, Sum.elim_inr, otWorld,
+        F.idealJoint_ddhOTProbSimAll_eq_realJoint_of_ne nSec d
+          (fun h1 => hrecv ((hcoal d c r_mem).trans (congrArg some h1)))
+          (fun h0 => hsend ((hcoal d c r_mem).trans (congrArg some h0))) c.query] using
+        (Game.advantage_self _).le
+
 private theorem advantage_bind_compose_ddhOTProb_static_le (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (nSec R : ℕ)
     {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
@@ -332,8 +340,6 @@ private theorem advantage_bind_compose_ddhOTProb_static_le (F : PrimeOrderGroupF
     (f : (d : F.Desc) → Functionality m (In d) (Out d)) (I : Finset (Fin m))
     (S₁ : (d : F.Desc) → CoalitionSimulator (sc₁ d) (In d) (Coins₁ d) (Out d) I)
     (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In d i)
-    (hP : ∀ d ∈ (setup nSec).support, ProbComp.eval (idealJoint (f d) I (S₁ d) (x nSec d)) =
-      (P d).realJoint (otWorld (F.Carrier d)) I (x nSec d))
     (hR : ∀ d, (sc₁ d).oracleRounds ≤ R)
     (sub : ℕ → Option (Finset (Fin 2)))
     (hsub : ∀ d j J, nthOracleSubCoalition I (sc₁ d) j = some J → sub j = some J)
@@ -347,72 +353,63 @@ private theorem advantage_bind_compose_ddhOTProb_static_le (F : PrimeOrderGroupF
         (fun d => (P d).compose fun _ => F.ddhOTProbProtocol nSec d) (fun _ => noOracleWorld) f I
         (fun d => composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec)
         (D nSec) ≤
-      (∑ j ∈ (Finset.range R).filter (fun j => sub j = some {1}),
-        Game.advantage
-          (F.ddhRealGame setup
-            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
-          (F.ddhRandomGame setup
-            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
-        (((Finset.range R).filter (fun j => sub j = some {0})).card : ℝ≥0) * (2 / 2 ^ nSec) +
-        (((Finset.range R).filter (fun j => sub j = some {1})).card : ℝ≥0) * (14 / 2 ^ nSec) := by
-  unfold setupSemiHonestAdvantage
+      setupSemiHonestAdvantage (setup nSec) P (fun d => otWorld (F.Carrier d)) f I S₁ (x nSec)
+          (fun d => composeDistinguisher (P d) (fun _ => F.ddhOTProbSimAll nSec d) I (x nSec d)
+            (D nSec d)) +
+        ((∑ j ∈ (Finset.range R).filter (fun j => sub j = some {1}),
+          Game.advantage
+            (F.ddhRealGame setup
+              (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
+            (F.ddhRandomGame setup
+              (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
+          (((Finset.range R).filter (fun j => sub j = some {0})).card : ℝ≥0) * (2 / 2 ^ nSec) +
+          (((Finset.range R).filter (fun j => sub j = some {1})).card : ℝ≥0) *
+            (14 / 2 ^ nSec)) := by
   let E := ddhOTProbRoundEnvProg F P I x D
   let env (j : ℕ) (d : F.Desc) := composeRoundEnv (P d) (otWorld (F.Carrier d)) noOracleWorld
     (fun _ => F.ddhOTProbProtocol nSec d) (fun _ => F.ddhOTProbSimAll nSec d)
     I (x nSec d) (D nSec d) j
   let idealG (d : F.Desc) := roundGame fun op J q =>
     ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (F.ddhOTProbSimAll nSec d J) q)
-  have hideal : ((setup nSec).bind fun d =>
-      (ProbComp.eval (idealJoint (f d) I
+  let H (j : ℕ) : Game := (setup nSec).bind fun d => (env j d).bind (idealG d)
+  have houter : Game.advantage ((setup nSec).bind fun d => (ProbComp.eval (idealJoint (f d) I
         (composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec d))).bind
-        fun r => ProbComp.eval (D nSec d r)) =
-      (setup nSec).bind fun d => (env 0 d).bind (idealG d) :=
-    PMF.bind_congr_on_support (setup nSec) _ _ fun d hd => by
-      rw [← ProbComp.eval_bind, eval_idealJoint_composeSim_bind, ProbComp.eval_bind, hP d hd,
-        ← composeRoundEnv_zero_bind_roundGame]
-  have hreal (d : F.Desc) : (((P d).compose fun _ => F.ddhOTProbProtocol nSec d).realJoint
-      noOracleWorld I (x nSec d)).bind (fun r => ProbComp.eval (D nSec d r)) =
-      (env R d).bind (idealG d) :=
-    (composeRoundEnv_bind_roundGame_of_oracleRounds_le _ _ _ _ _ _ _ _ _ (hR d)).symm
-  simp only [hideal, hreal]
-  refine (Game.advantage_hybrid_le_sum
-    (fun j => (setup nSec).bind fun d => (env j d).bind (idealG d)) R).trans ?_
+        fun r => ProbComp.eval (D nSec d r)) (H 0) =
+      setupSemiHonestAdvantage (setup nSec) P (fun d => otWorld (F.Carrier d)) f I S₁ (x nSec)
+        (fun d => composeDistinguisher (P d) (fun _ => F.ddhOTProbSimAll nSec d) I (x nSec d)
+          (D nSec d)) := by
+    unfold setupSemiHonestAdvantage H env idealG
+    exact congrArg₂ Game.advantage
+      (congrArg _ (funext fun d => by
+        rw [← ProbComp.eval_bind, eval_idealJoint_composeSim_bind, ProbComp.eval_bind]))
+      (congrArg _ (funext fun d => composeRoundEnv_zero_bind_roundGame _ _ _ _ _ _ _ _))
+  have hreal : ((setup nSec).bind fun d =>
+        (((P d).compose fun _ => F.ddhOTProbProtocol nSec d).realJoint
+          noOracleWorld I (x nSec d)).bind fun r => ProbComp.eval (D nSec d r)) = H R :=
+    congrArg _ (funext fun d =>
+      (composeRoundEnv_bind_roundGame_of_oracleRounds_le _ _ _ _ _ _ _ _ _ (hR d)).symm)
+  rw [setupSemiHonestAdvantage, hreal]
+  refine (Game.advantage_triangle _ (H 0) _).trans (add_le_add houter.le ?_)
+  refine (Game.advantage_hybrid_le_sum H R).trans ?_
   rw [sum_receiver_sender_eq_range_static]
   refine Finset.sum_le_sum fun j _ => ?_
-  simp only [show ∀ d, (env (j + 1) d).bind (idealG d) = _ from fun d =>
-    composeRoundEnv_succ_bind_roundGame _ _ _ _ _ _ _ _ _]
+  rw [show H (j + 1) = (setup nSec).bind fun d => (env j d).bind (roundGame fun _ J q =>
+      (F.ddhOTProbProtocol nSec d).realJoint noOracleWorld J q) from
+    congrArg (setup nSec).bind (funext fun d =>
+      composeRoundEnv_succ_bind_roundGame _ _ _ _ _ _ _ _ _)]
   have heval (d : F.Desc) : ProbComp.eval (E j nSec d) = env j d :=
     eval_composeRoundEnvProg _ _ _ _
       (fun _ J q => (F.ddhOTProbProtocol nSec d).eval_realJointProg _ J q) _ _ _ _ _
-  have hcoal (d : F.Desc) (c) (hc : Sum.inr c ∈ (env j d).support) :
-      sub j = some c.coalition :=
+  have hcoal (d : F.Desc) (c) (hc : Sum.inr c ∈ (env j d).support) : sub j = some c.coalition :=
     hsub d j c.coalition (mem_support_composeRoundEnv_coalition_eq _ _ _ _ _ _ _ _ _ hc)
   by_cases hrecv : sub j = some {1}
   · simp only [hrecv, ↓reduceIte]
-    simpa only [heval] using F.advantage_bind_roundGame_ddhOTProb_le setup nSec
+    simpa only [H, idealG, heval] using F.advantage_bind_roundGame_ddhOTProb_le setup nSec
       (fun d => F.ddhOTProbSimAll nSec d) (fun d => F.ddhOTProbSimAll_receiver nSec d) (E j)
       fun d c hc => Option.some.inj ((hcoal d c (heval d ▸ hc)).symm.trans hrecv)
-  · by_cases hsend : sub j = some {0}
-    · rw [ite_eq_right hrecv, ite_eq_left hsend]
-      peel_binds d r
-      cases r with
-      | inl b => simp [idealG, roundGame]
-      | inr c =>
-        rcases c with ⟨op, J, query, guess⟩
-        obtain rfl : J = {0} := Option.some.inj ((hcoal d _ r_mem).symm.trans hsend)
-        simpa only [idealG, roundGame, Sum.elim_inr, otWorld, semiHonestAdvantage,
-          ProbComp.eval_bind, F.ddhOTProbSimAll_sender] using
-          F.semiHonestAdvantage_ddhOTProb_sender_le nSec d query guess
-    · rw [ite_eq_right hrecv, ite_eq_right hsend]
-      peel_binds d r
-      cases r with
-      | inl b => simp [idealG, roundGame]
-      | inr c =>
-        simpa only [idealG, roundGame, Sum.elim_inr, otWorld,
-          F.idealJoint_ddhOTProbSimAll_eq_realJoint_of_ne nSec d
-            (fun h1 => hrecv ((hcoal d c r_mem).trans (congrArg some h1)))
-            (fun h0 => hsend ((hcoal d c r_mem).trans (congrArg some h0))) c.query] using
-          (Game.advantage_self _).le
+  · rw [ite_eq_right hrecv]
+    exact advantage_ddhOTProb_roundGame_ne_receiver_le F (setup nSec) nSec (sub j) hrecv (env j)
+      hcoal
 
 /-- General setup-averaged concrete bound for composing any family of `otSpec (F.Carrier d)`-hybrid
 protocols `P d` over `Schedule.compose (fun _ => seqBatchOTSchedule 1 _) sc₀` with
@@ -448,14 +445,66 @@ theorem advantage_bind_compose_ddhOTProb_le (F : PrimeOrderGroupFamily)
           (F.ddhRandomGame setup
             (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
         ((senderOracleRounds I sc₀).card : ℝ≥0) * (2 / 2 ^ nSec) +
-        ((receiverOracleRounds I sc₀).card : ℝ≥0) * (14 / 2 ^ nSec) :=
-  advantage_bind_compose_ddhOTProb_static_le F setup nSec sc₀.oracleRounds P (fun _ => f) I S₁ x
-    (fun d _ => hP d)
+        ((receiverOracleRounds I sc₀).card : ℝ≥0) * (14 / 2 ^ nSec) := by
+  have h := advantage_bind_compose_ddhOTProb_static_le F setup nSec sc₀.oracleRounds P
+    (fun _ => f) I S₁ x
     (fun d => le_of_eq <| by
       simpa [one_mul] using Schedule.oracleRounds_compose_const sc₀ _ 1
         fun _ => oracleRounds_seqBatchOTSchedule 1 (F.Carrier d))
     (nthOracleSubCoalition I sc₀)
     (fun _ j _ h => (nthOracleSubCoalition_compose_one I sc₀ j).symm.trans h) D
+  rw [setupSemiHonestAdvantage_eq_zero_of_support F (setup nSec) P (fun _ => f) I S₁ (x nSec)
+    (fun d _ => hP d), zero_add] at h
+  exact h
+
+/-- General setup-averaged concrete bound for composing any 2-party `otSpec (F.Carrier d)`-hybrid
+protocol family `P d` with `AllReflOracleRounds` and at most `R` oracle rounds with fair-coin
+`F.ddhOTProbProtocol nSec d`, retaining the outer `setupSemiHonestAdvantage` term (unrestricted
+`ProbComp` simulators, no `IsPPTOn` certificate; tracked under #1212 and #5293). -/
+theorem advantage_bind_compose_ddhOTProb_refl_le_add (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (nSec R : ℕ)
+    {sc₁ : (d : F.Desc) → Schedule 2 (otSpec (F.Carrier d))}
+    {In Coins₁ Out : F.Desc → Fin 2 → Type}
+    (P : (d : F.Desc) → Protocol 2 (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
+    (f : (d : F.Desc) → Functionality 2 (In d) (Out d)) (I : Finset (Fin 2))
+    (S₁ : (d : F.Desc) → CoalitionSimulator (sc₁ d) (In d) (Coins₁ d) (Out d) I)
+    (x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → In d i)
+    (hR : ∀ d, (sc₁ d).oracleRounds ≤ R) (hrefl : ∀ d, AllReflOracleRounds (sc₁ d))
+    (D : (n : ℕ) → (d : F.Desc) →
+      ((i : I) → PartyView (In d)
+        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Coins₁ d) (sc₁ d))
+        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
+      ((i : Fin 2) → Out d i) → ProbComp Bool) :
+    setupSemiHonestAdvantage (setup nSec)
+        (fun d => (P d).compose fun _ => F.ddhOTProbProtocol nSec d) (fun _ => noOracleWorld) f I
+        (fun d => composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec)
+        (D nSec) ≤
+      setupSemiHonestAdvantage (setup nSec) P (fun d => otWorld (F.Carrier d)) f I S₁ (x nSec)
+          (fun d => composeDistinguisher (P d) (fun _ => F.ddhOTProbSimAll nSec d) I (x nSec d)
+            (D nSec d)) +
+        if I = {1} then
+          (∑ j ∈ Finset.range R,
+            Game.advantage
+              (F.ddhRealGame setup
+                (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
+              (F.ddhRandomGame setup
+                (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
+            (R : ℝ≥0) * (14 / 2 ^ nSec)
+        else if I = {0} then (R : ℝ≥0) * (2 / 2 ^ nSec) else 0 := by
+  have h := advantage_bind_compose_ddhOTProb_static_le F setup nSec R P f I S₁ x hR
+    (fun _ => some I) (fun d j J hJ => by
+      rw [nthOracleSubCoalition_of_allReflOracleRounds (hrefl d)] at hJ
+      split_ifs at hJ with hj
+      exact hJ) D
+  refine h.trans_eq (congrArg _ ?_)
+  by_cases h1 : I = {1}
+  · subst h1
+    simp [show ({1} : Finset (Fin 2)) ≠ {0} by decide]
+  · by_cases h0 : I = {0}
+    · subst h0
+      simp [show ({0} : Finset (Fin 2)) ≠ {1} by decide]
+    · simp [h1, h0]
 
 /-- General setup-averaged concrete bound for composing any 2-party `otSpec (F.Carrier d)`-hybrid
 protocol family `P d` with `AllReflOracleRounds`, at most `R` oracle rounds, and exact outer
@@ -490,19 +539,10 @@ theorem advantage_bind_compose_ddhOTProb_refl_le (F : PrimeOrderGroupFamily)
               (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
           (R : ℝ≥0) * (14 / 2 ^ nSec)
       else if I = {0} then (R : ℝ≥0) * (2 / 2 ^ nSec) else 0 := by
-  have h := advantage_bind_compose_ddhOTProb_static_le F setup nSec R P f I S₁ x hP hR
-    (fun _ => some I) (fun d j J hJ => by
-      rw [nthOracleSubCoalition_of_allReflOracleRounds (hrefl d)] at hJ
-      split_ifs at hJ with hj
-      exact hJ) D
-  refine h.trans_eq ?_
-  by_cases h1 : I = {1}
-  · subst h1
-    simp [show ({1} : Finset (Fin 2)) ≠ {0} by decide]
-  · by_cases h0 : I = {0}
-    · subst h0
-      simp [show ({0} : Finset (Fin 2)) ≠ {1} by decide]
-    · simp [h1, h0]
+  have h := advantage_bind_compose_ddhOTProb_refl_le_add F setup nSec R P f I S₁ x hR hrefl D
+  rw [setupSemiHonestAdvantage_eq_zero_of_support F (setup nSec) P f I S₁ (x nSec) hP,
+    zero_add] at h
+  exact h
 
 /-! ### Plain-Model Fair-Coin DDH-GMW Instantiations -/
 

@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.GraphCovering
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Analysis.SpecialFunctions.Stirling
 import Mathlib.Data.Fintype.BigOperators
@@ -467,9 +468,8 @@ private theorem factorial_le_exp_mul_pow {k : ℕ} (hk : 1 ≤ k) :
   have hmul : Real.exp 1 / Real.sqrt 2 * (Real.sqrt (2 * ((m + 1 : ℕ) : ℝ)) *
       (((m + 1 : ℕ) : ℝ) / Real.exp 1) ^ (m + 1)) =
       Real.exp 1 * Real.sqrt (m + 1 : ℝ) * (((m + 1 : ℕ) : ℝ) / Real.exp 1) ^ (m + 1) := by
-    rw [Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2)]
     push_cast
-    field_simp [Real.sqrt_ne_zero'.mpr (by norm_num : (0 : ℝ) < 2)]
+    real_log
   rw [hmul] at hst
   refine hst.trans ?_
   push_cast
@@ -480,21 +480,8 @@ private theorem exp_sub_one_div_sq_le_pow_div_factorial {k : ℕ} (hk : 1 ≤ k)
     Real.exp ((k : ℝ) - 1) / (k : ℝ) ^ 2 ≤ (k : ℝ) ^ (k - 1) / (k.factorial : ℝ) := by
   have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (by omega)
   have hfac_pos : (0 : ℝ) < (k.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos k)
-  have hexp_pos : (0 : ℝ) < Real.exp 1 := Real.exp_pos 1
-  have hst := factorial_le_exp_mul_pow hk
-  have hexp_k : Real.exp ((k : ℝ) - 1) = (Real.exp 1) ^ k / Real.exp 1 := by
-    rw [Real.exp_sub, ← Real.exp_natCast_mul, mul_one]
-  rw [div_le_div_iff₀ (sq_pos_of_pos hk_pos) hfac_pos]
-  have hmul : Real.exp ((k : ℝ) - 1) * (k.factorial : ℝ) ≤
-      Real.exp ((k : ℝ) - 1) * (Real.exp 1 * (k : ℝ) * ((k : ℝ) / Real.exp 1) ^ k) :=
-    mul_le_mul_of_nonneg_left hst (Real.exp_pos _).le
-  refine hmul.trans_eq ?_
-  have hpow : (k : ℝ) ^ (k - 1) * (k : ℝ) ^ 2 = (k : ℝ) * (k : ℝ) ^ k := by
-    rw [← pow_add, ← pow_succ']
-    congr 1
-    omega
-  rw [hexp_k, div_pow, hpow]
-  field_simp [hexp_pos.ne']
+  have hsub : ((k - 1 : ℕ) : ℝ) = (k : ℝ) - 1 := by rw [Nat.cast_sub hk, Nat.cast_one]
+  real_log [factorial_le_exp_mul_pow hk, hsub]
 
 /-- When `2 * k ^ 2 ≤ n` and `2 ≤ k`, the falling-factorial ratio `(n)_{k - 1} / n ^ (k - 1)` is
 at least `1 / 2`. -/
@@ -553,19 +540,12 @@ theorem fredman_komlos_minimal_description_bits
       Real.logb 2 (P.card : ℝ) := by
   have h2k : 2 * k ≤ Fintype.card α := by nlinarith
   have hle := fredman_komlos_minimal_exp_lower_bound hk hβ hn hP
-  have hlog_pos : 0 < Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) :=
+  set L : ℝ := Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ)
+  have hL_pos : 0 < L :=
     Real.logb_pos (by norm_num) (by exact_mod_cast (by omega : 1 < Fintype.card α - (k - 2)))
   have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hLHS_pos : 0 < Real.exp ((k : ℝ) - 1) / (2 * (k : ℝ) ^ 2) *
-      Real.logb 2 ((Fintype.card α - (k - 2) : ℕ) : ℝ) := by positivity
-  have hlog_le := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hLHS_pos hle
-  refine le_trans (le_of_eq ?_) hlog_le
-  have h2k2_ne : (2 * (k : ℝ) ^ 2) ≠ 0 := by positivity
-  rw [Real.logb_mul (by positivity) hlog_pos.ne', Real.logb_div (Real.exp_pos _).ne' h2k2_ne]
-  congr 1
-  congr 1
-  rw [Real.logb, Real.logb, Real.log_exp, Real.log_exp]
-  ring
+  have hP_pos : (0 : ℝ) < (P.card : ℝ) := lt_of_lt_of_le (by positivity) hle
+  real_log [Real.logb, hle]
 
 /-- Direct instantiation of the Fredman–Komlós lower bound on the constructive library family
 `Cslib.perfectHashFamily n k`. -/

@@ -1,0 +1,2019 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+-- upstream: local-only (project validation tooling)
+import Lean
+
+/-!
+# Compiled Lean-native linter for cslib-frontier (`frontier_lint`)
+
+Subcommands:
+* `frontier_lint tactics [--lib-dir DIR] [--src-dir DIR] [--all] < stdin`
+
+Reads built `.olean`/`.olean.server`/`.olean.private` and `.ilean` (v6) outputs without
+importing target modules, emitting JSONL findings and a final summary line.
+-/
+
+open Lean
+
+namespace CslibFrontierScripts.FrontierLint
+
+/-! ## Core: `.olean`/`.ilean` loading, extensions, memoized walks, closures, line index -/
+namespace Core
+
+structure Finding where
+  rule : String
+  path : String
+  line : Nat
+  message : String
+  deriving Inhabited
+
+def Finding.toJson (f : Finding) : Json :=
+  Json.mkObj [("rule", Lean.toJson f.rule), ("path", Lean.toJson f.path),
+    ("line", Lean.toJson f.line), ("message", Lean.toJson f.message)]
+
+/-- A resolved `.ilean` v6 constant usage (1-based line numbers). -/
+structure RefUse where
+  constName : String
+  line : Nat
+  col : Nat
+  parentDecl : Name
+  deriving Inhabited
+
+/-- Loaded `.olean` + `.ilean` + pre-tokenized source data for one module. -/
+structure ModInfo where
+  modName : Name
+  relPath : String
+  exported : ModuleData
+  full : ModuleData
+  exportedConsts : Std.HashMap Name ConstantInfo
+  ranges : NameMap DeclarationRanges
+  instances : NameSet
+  projections : NameSet
+  deprecated : NameSet
+  extraModUses : Array ExtraModUse
+  moduleDocs : Array ModuleDoc
+  wramArithDecls : Std.HashSet String
+  usesByDecl : Std.HashMap Name (Array RefUse)
+  hasIlean : Bool
+  rawLines : Array String
+  codeLines : Array String
+  lineWords : Array (Std.HashSet String)
+  fileWords : Std.HashSet String
+
+def hasSub (s sub : String) : Bool :=
+  !sub.isEmpty && (s.splitOn sub).length > 1
+
+def dropPrefixStr (s p : String) : String :=
+  if s.startsWith p then (s.drop p.length).toString else s
+
+def dropSuffixStr (s p : String) : String :=
+  if s.endsWith p then (s.dropEnd p.length).toString else s
+
+def modToRelPath (mod : Name) : String :=
+  mod.toString.replace "." "/" ++ ".lean"
+
+def leafStr (s : String) : String :=
+  match (s.splitOn ".").reverse with | last :: _ => last | [] => s
+
+def isIdentChar (c : Char) : Bool :=
+  c.isAlphanum || c == '_' || c == '\'' || c.val ≥ 0x0370
+
+def isHexDigit (c : Char) : Bool :=
+  c.isDigit || ('a' ≤ c && c ≤ 'f') || ('A' ≤ c && c ≤ 'F')
+
+def matchCharLitEnd? (src : String) (i n : String.Pos.Raw) : Option (String.Pos.Raw × Nat) :=
+  let i1 := i.next src
+  if !(i1 < n) then none else
+  let c1 := i1.get src
+  if c1 == '\\' then
+    let i2 := i1.next src
+    if !(i2 < n) then none else
+    let c2 := i2.get src
+    if c2 == 'x' || c2 == 'u' then
+      let need := if c2 == 'x' then 2 else 4
+      Id.run do
+        let mut p := i2.next src
+        for _ in [0 : need] do
+          if !(p < n) || !isHexDigit (p.get src) then return none
+          p := p.next src
+        if p < n && p.get src == '\'' then return some (p.next src, need + 4)
+        else return none
+    else if c2 != '\n' then
+      let i3 := i2.next src
+      if i3 < n && i3.get src == '\'' then some (i3.next src, 4) else none
+    else none
+  else if c1 != '\'' && c1 != '\n' then
+    let i2 := i1.next src
+    if i2 < n && i2.get src == '\'' then some (i2.next src, 3) else none
+  else none
+
+/-- Strip Lean comments (`-- ...`, `/- ... -/`), string literals, and char literals, preserving line numbers. -/
+def stripComments (src : String) : String := Id.run do
+  let mut out : String := ""
+  let mut i : String.Pos.Raw := 0
+  let n := src.rawEndPos
+  let mut depth : Nat := 0
+  let mut inLine := false
+  let mut inStr := false
+  let mut prevIdent := false
+  while i < n do
+    let c := i.get src
+    let i1 := i.next src
+    let nxt : Option Char := if i1 < n then some (i1.get src) else none
+    if inLine then
+      if c == '\n' then inLine := false; out := out.push '\n' else out := out.push ' '
+      prevIdent := false; i := i1
+    else if depth > 0 then
+      if c == '/' && nxt == some '-' then depth := depth + 1; out := out ++ "  "; i := i1.next src
+      else if c == '-' && nxt == some '/' then depth := depth - 1; out := out ++ "  "; i := i1.next src
+      else out := out.push (if c == '\n' then '\n' else ' '); i := i1
+      prevIdent := false
+    else if inStr then
+      if c == '\\' && i1 < n then
+        let c1 := i1.get src
+        out := out.push ' ' |>.push (if c1 == '\n' then '\n' else ' '); i := i1.next src
+      else if c == '"' then inStr := false; out := out.push ' '; i := i1
+      else out := out.push (if c == '\n' then '\n' else ' '); i := i1
+      prevIdent := false
+    else if c == '-' && nxt == some '-' then inLine := true; prevIdent := false; out := out ++ "  "; i := i1.next src
+    else if c == '/' && nxt == some '-' then depth := 1; prevIdent := false; out := out ++ "  "; i := i1.next src
+    else if c == '"' then inStr := true; prevIdent := false; out := out.push ' '; i := i1
+    else if c == '\'' && !prevIdent then
+      if let some (nextPos, cnt) := matchCharLitEnd? src i n then
+        out := out ++ String.ofList (List.replicate cnt ' ')
+        prevIdent := false; i := nextPos
+      else
+        out := out.push c; prevIdent := isIdentChar c; i := i1
+    else out := out.push c; prevIdent := isIdentChar c; i := i1
+  return out
+
+/-- Parse `(isPublic, isImportAll, modName)` from a comment-stripped Lean import line. -/
+def parseImportLine? (line : String) : Option (Bool × Bool × String) :=
+  let toks := (line.splitOn " ").flatMap (·.splitOn "\t")
+    |>.map (·.trimAscii.toString) |>.filter (!·.isEmpty)
+  let rec go (isPub : Bool) : List String → Option (Bool × Bool × String)
+    | "public" :: rest => go true rest
+    | "private" :: rest => go isPub rest
+    | "meta" :: rest => go isPub rest
+    | "import" :: "all" :: mod :: _ => some (isPub, true, mod)
+    | "import" :: mod :: _ => some (isPub, false, mod)
+    | _ => none
+  go false toks
+
+/-- Extract all identifier words from a single line in one O(len) pass. -/
+def tokenizeWords (s : String) : Std.HashSet String := Id.run do
+  let mut ws : Std.HashSet String := {}
+  let mut i : String.Pos.Raw := 0
+  let n := s.rawEndPos
+  let mut start : Option String.Pos.Raw := none
+  while i < n do
+    let c := i.get s
+    if isIdentChar c then
+      if start.isNone then start := some i
+    else if let some st := start then
+      ws := ws.insert (String.Pos.Raw.extract s st i)
+      start := none
+    i := i.next s
+  if let some st := start then
+    ws := ws.insert (String.Pos.Raw.extract s st n)
+  return ws
+
+def hasWordAt (info : ModInfo) (ln : Nat) (tok : String) : Bool :=
+  match info.lineWords[ln - 1]? with | some ws => ws.contains tok | none => false
+
+def parseRanges (spec : String) : Option (Array (Nat × Nat)) :=
+  if spec == "*" then none else
+  some <| (spec.splitOn ",").toArray.filterMap fun r =>
+    match r.splitOn "-" with
+    | [a, b] => do pure (← a.toNat?, ← b.toNat?)
+    | [a] => a.toNat?.map fun x => (x, x)
+    | _ => none
+
+def lineInRanges (ln : Nat) (ranges : Option (Array (Nat × Nat))) : Bool :=
+  match ranges with | none => true | some rs => rs.any fun (lo, hi) => lo ≤ ln && ln ≤ hi
+
+def spanInRanges (lo hi : Nat) (ranges : Option (Array (Nat × Nat))) : Bool :=
+  match ranges with | none => true | some rs => rs.any fun (a, b) => a ≤ hi && lo ≤ b
+
+def indentOf (s : String) : Nat :=
+  s.toList.takeWhile (fun c => c == ' ' || c == '\t') |>.length
+
+def proofIndentOf (s : String) : Nat := Id.run do
+  let mut i := 0
+  for c in s.toList do
+    if c == ' ' || c == '\t' || c == '·' then i := i + 1 else break
+  return i
+
+def generatedSuffixes : List String :=
+  ["rec", "recOn", "casesOn", "brecOn", "binductionOn", "below", "ibelow", "noConfusion",
+    "noConfusionType", "ctorIdx", "toCtorIdx", "ctorElim", "ctorElimType", "mk", "sizeOf_spec",
+    "proxyType", "proxyTypeEquiv", "eq_def", "eq_unfold", "injEq", "inj", "induct",
+    "induct_unfolding", "mutual_induct", "fun_cases", "fun_cases_unfolding", "congr_simp"]
+
+def isGenerated (n : Name) : Bool :=
+  let u := privateToUserName n
+  u.isInternalDetail || u.hasMacroScopes ||
+    match u with | .str _ s => generatedSuffixes.contains s | _ => false
+
+/-- Extract local `@[wram_arith]` / `attribute [... wram_arith]` decl leaf names from source. -/
+def sourceWramArithNames (codeLines : Array String) (lineWords : Array (Std.HashSet String)) :
+    Std.HashSet String := Id.run do
+  let mut out : Std.HashSet String := {}
+  for i in [0 : codeLines.size] do
+    if !(lineWords[i]!.contains "wram_arith") then continue
+    let ln := codeLines[i]!
+    if lineWords[i]!.contains "attribute" && hasSub ln "]" then
+      let rest := match ln.splitOn "]" with | _ :: xs => "]".intercalate xs | [] => ""
+      for tok in rest.splitOn " " do
+        let t := tok.trimAscii.toString
+        if !t.isEmpty then out := out.insert (leafStr t)
+    else
+      for k in [i : min codeLines.size (i + 3)] do
+        let l := codeLines[k]!
+        for kw in ["def ", "abbrev "] do
+          match l.splitOn kw with
+          | _ :: rhs :: _ =>
+            let nm := (((rhs.trimAscii.toString.splitOn " ").headD "" |>.splitOn "(").headD ""
+              |>.splitOn "{").headD "" |>.splitOn ":" |>.headD ""
+            if !nm.isEmpty then out := out.insert (leafStr nm)
+          | _ => pure ()
+  return out
+
+/-- Read all `.olean` parts safely, retaining every `CompactedRegion`. -/
+unsafe def readModuleParts (base : System.FilePath) :
+    IO (ModuleData × ModuleData × ModuleData × Array CompactedRegion) := do
+  let split ← (base.addExtension "private").pathExists
+  let server ← (base.addExtension "server").pathExists
+  unless split == server do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  let paths :=
+    if split then #[base, base.addExtension "server", base.addExtension "private"] else #[base]
+  let parts ← readModuleDataParts paths
+  let some (expData, _) := parts[0]? | throw <| IO.userError s!"cannot read {base}"
+  unless expData.isModule == split do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  let some (srvData, _) := parts[if split then 1 else 0]?
+    | throw <| IO.userError s!"cannot read server data of {base}"
+  let some (fullData, _) := parts[if split then 2 else 0]?
+    | throw <| IO.userError s!"cannot read private data of {base}"
+  return (expData, srvData, fullData, parts.map (·.2))
+
+def loadIleanUses (ileanPath : System.FilePath) :
+    IO (Bool × Std.HashMap Name (Array RefUse)) := do
+  unless ← ileanPath.pathExists do return (false, {})
+  try
+    let ilean ← Lean.Server.Ilean.load ileanPath
+    let mut byDecl : Std.HashMap Name (Array RefUse) := {}
+    for (ident, info) in ilean.references do
+      if let .const _ constName := ident then
+        for loc in info.usages do
+          let parent := if loc.parentDecl.isEmpty then .anonymous else loc.parentDecl.toName
+          let u : RefUse := {
+            constName, line := loc.startPosLine + 1, col := loc.startPosCharacter, parentDecl := parent
+          }
+          byDecl := byDecl.insert parent ((byDecl.getD parent #[]).push u)
+    let mut sorted : Std.HashMap Name (Array RefUse) := {}
+    for (k, v) in byDecl do
+      sorted := sorted.insert k (v.qsort fun a b => a.line < b.line || (a.line == b.line && a.col < b.col))
+    return (true, sorted)
+  catch _ =>
+    return (false, {})
+
+unsafe def loadModInfo (libDir srcDir : System.FilePath) (modName : Name) :
+    IO (Option (ModInfo × Array CompactedRegion)) := do
+  let modPath := modName.toString.replace "." "/"
+  let base := (libDir / System.FilePath.mk modPath).addExtension "olean"
+  unless ← base.pathExists do return none
+  let (expData, srvData, fullData, regions) ← readModuleParts base
+  let mut exportedConsts : Std.HashMap Name ConstantInfo := {}
+  for c in expData.constants do exportedConsts := exportedConsts.insert c.name c
+  let mut ranges : NameMap DeclarationRanges := {}
+  let mut instances : NameSet := {}
+  let mut projections : NameSet := {}
+  let mut deprecated : NameSet := {}
+  let mut extraModUses : Array ExtraModUse := #[]
+  let mut moduleDocs : Array ModuleDoc := #[]
+  let mut wramArithDecls : Std.HashSet String := {}
+  for entries in #[expData.entries, srvData.entries, fullData.entries] do
+    for (ext, es) in entries do
+      let uext := privateToUserName ext
+      if ext == `Lean.declRangeExt then
+        for e in es do
+          let (n, r) := (unsafeCast e : Name × DeclarationRanges)
+          ranges := ranges.insert n r
+      else if ext == `Lean.projectionFnInfoExt then
+        for e in es do projections := projections.insert (unsafeCast e : Name × ProjectionFunctionInfo).1
+      else if ext == `Lean.Meta.instanceExtension then
+        for e in es do
+          let ent := match (unsafeCast e : ScopedEnvExtension.Entry Meta.InstanceEntry) with
+            | .global a => a | .scoped _ a => a
+          if let some n := ent.globalName? then instances := instances.insert n
+      else if ext == `Lean.Linter.deprecatedAttr then
+        for e in es do deprecated := deprecated.insert (unsafeCast e : Name × Linter.DeprecationEntry).1
+      else if uext == `Lean.extraModUses then
+        for e in es do extraModUses := extraModUses.push (unsafeCast e : ExtraModUse)
+      else if uext == `Lean.moduleDocExt && moduleDocs.isEmpty then
+        for e in es do moduleDocs := moduleDocs.push (unsafeCast e : ModuleDoc)
+      else if uext == `Cslib.Tactic.WramOmega.wramArithExt then
+        for e in es do
+          let ent := (unsafeCast e : ScopedEnvExtension.Entry (Name × UInt8))
+          let nm := match ent with | .global p => p.1 | .scoped _ p => p.1
+          wramArithDecls := wramArithDecls.insert (leafStr (privateToUserName nm).toString)
+  let (hasIlean, usesByDecl) ← loadIleanUses ((libDir / System.FilePath.mk modPath).addExtension "ilean")
+  let relPath := modToRelPath modName
+  let srcPath := srcDir / System.FilePath.mk relPath
+  let srcText ← if ← srcPath.pathExists then IO.FS.readFile srcPath else pure ""
+  let rawLines := (srcText.splitOn "\n").toArray
+  let codeLines := ((stripComments srcText).splitOn "\n").toArray
+  let lineWords := codeLines.map tokenizeWords
+  let mut fileWords : Std.HashSet String := {}
+  for ws in lineWords do
+    for w in ws do fileWords := fileWords.insert w
+  if fileWords.contains "wram_arith" then
+    for nm in sourceWramArithNames codeLines lineWords do
+      wramArithDecls := wramArithDecls.insert nm
+  return some ({
+    modName, relPath, exported := expData, full := fullData, exportedConsts, ranges, instances,
+    projections, deprecated, extraModUses, moduleDocs, wramArithDecls, usesByDecl, hasIlean,
+    rawLines, codeLines, lineWords, fileWords
+  }, regions)
+
+/-- Lazy import-closure cache over `.olean` headers (with `parseImports'` fallback). -/
+structure ClosureCache where
+  libDir : System.FilePath
+  srcDir : System.FilePath
+  directImports : Std.HashMap Name (Array Import) := {}
+  closures : Std.HashMap String NameSet := {}
+  pubClosures : Std.HashMap Name NameSet := {}
+  regions : Array CompactedRegion := #[]
+
+unsafe def readDirectImports (c : ClosureCache) (mod : Name) : IO (ClosureCache × Array Import) := do
+  if let some imps := c.directImports[mod]? then return (c, imps)
+  let modPath := mod.toString.replace "." "/"
+  let srcFile := c.srcDir / System.FilePath.mk (modPath ++ ".lean")
+  let mut regs := c.regions
+  let imps ←
+    if ← srcFile.pathExists then
+      try
+        let hdr ← Lean.parseImports' (← IO.FS.readFile srcFile) srcFile.toString
+        pure hdr.imports
+      catch _ => pure #[]
+    else
+      let localOlean := (c.libDir / System.FilePath.mk modPath).addExtension "olean"
+      if ← localOlean.pathExists then
+        try
+          let (md, reg) ← readModuleData localOlean
+          regs := regs.push reg
+          pure md.imports
+        catch _ => pure #[]
+      else
+        try
+          let (md, reg) ← readModuleData (← findOLean mod)
+          regs := regs.push reg
+          pure md.imports
+        catch _ => pure #[]
+  return ({ c with directImports := c.directImports.insert mod imps, regions := regs }, imps)
+
+unsafe def cslibClosure (c : ClosureCache) (key : String) (roots : Array Name) :
+    IO (ClosureCache × NameSet) := do
+  if let some s := c.closures[key]? then return (c, s)
+  let mut cache := c
+  let mut visited : NameSet := {}
+  let mut queue := roots
+  while let some m := queue.back? do
+    queue := queue.pop
+    if visited.contains m then continue
+    visited := visited.insert m
+    let (c', imps) ← readDirectImports cache m
+    cache := c'
+    for imp in imps do
+      if imp.module.getRoot == `CslibFrontier && !visited.contains imp.module then
+        queue := queue.push imp.module
+  return ({ cache with closures := cache.closures.insert key visited }, visited)
+
+unsafe def publicClosure (c : ClosureCache) (root : Name) : IO (ClosureCache × NameSet) := do
+  if let some s := c.pubClosures[root]? then return (c, s)
+  let mut cache := c
+  let mut visited : NameSet := {}
+  let mut queue : Array Name := #[root]
+  while let some m := queue.back? do
+    queue := queue.pop
+    if visited.contains m then continue
+    visited := visited.insert m
+    let (c', imps) ← readDirectImports cache m
+    cache := c'
+    for imp in imps do
+      if imp.isExported && !visited.contains imp.module then
+        queue := queue.push imp.module
+  return ({ cache with pubClosures := cache.pubClosures.insert root visited }, visited)
+
+partial def discoverOleans (libDir dir : System.FilePath) (acc : Array Name := #[]) :
+    IO (Array Name) := do
+  unless ← dir.pathExists do return acc
+  let mut out := acc
+  for entry in ← dir.readDir do
+    let p := entry.path
+    if ← p.isDir then out ← discoverOleans libDir p out
+    else if (p.fileName.getD "").endsWith ".olean" then
+      let rel := dropPrefixStr p.toString (libDir.toString ++ "/")
+      out := out.push ((dropSuffixStr rel ".olean").replace "/" ".").toName
+  return out
+
+partial def codomainOf : Expr → Expr
+  | .forallE _ _ b _ | .mdata _ b => codomainOf b
+  | e => e
+
+def endsWithWord (s kw : String) : Bool :=
+  if !s.endsWith kw then false
+  else
+    let cs := s.toList.toArray
+    let k := kw.length
+    cs.size == k || !isIdentChar cs[cs.size - k - 1]!
+
+/-- Whether `s` invokes tactic `t` in tactic position (not after `.`, not inside `[...]`). -/
+def lineInvokesTactic (s t : String) : Bool := Id.run do
+  let cs := s.toList.toArray
+  let ts := t.toList.toArray
+  let n := cs.size; let m := ts.size
+  if m == 0 || m > n then return false
+  let mut brDepth : Nat := 0
+  for i in [0 : n - m + 1] do
+    let c := cs[i]!
+    if c == '[' then brDepth := brDepth + 1
+    else if c == ']' then brDepth := brDepth - 1
+    if brDepth > 0 then continue
+    let prevOk := i == 0 || (!isIdentChar cs[i - 1]! && cs[i - 1]! != '.')
+    let nextOk := i + m == n || !isIdentChar cs[i + m]!
+    if prevOk && nextOk then
+      let mut eq := true
+      for j in [0 : m] do
+        if cs[i + j]! != ts[j]! then eq := false; break
+      if eq then
+        let before := (String.ofList (cs.extract 0 i).toList).trimAscii.toString
+        if before.isEmpty || before.endsWith "·" || before.endsWith ";" || before.endsWith "<;>"
+            || before.endsWith "<|>" || before.endsWith "|" || before.endsWith "=>"
+            || endsWithWord before "by" || endsWithWord before "try"
+            || endsWithWord before "repeat" || endsWithWord before "all_goals"
+            || endsWithWord before "any_goals" || endsWithWord before "focus" then
+          return true
+  return false
+
+def declInvokesTactic (info : ModInfo) (lo hi : Nat) (tactics : List String) : Bool :=
+  if !tactics.any info.fileWords.contains then false else Id.run do
+    for ln in [max 1 lo : min info.codeLines.size hi + 1] do
+      let ws := info.lineWords[ln - 1]!
+      let s := info.codeLines[ln - 1]!
+      for t in tactics do
+        if ws.contains t && lineInvokesTactic s t then
+          return true
+    return false
+
+/-- Collect `(startLine, endLine, joinedCode)` spans of `simp`/`simpa`/`rw`/`erw`/`dsimp` blocks. -/
+def collectRewriteBlocks (info : ModInfo) (lo hi : Nat) : Array (Nat × Nat × String) := Id.run do
+  let mut out : Array (Nat × Nat × String) := #[]
+  let mut ln := max 1 lo
+  let hi' := min info.codeLines.size hi
+  while ln ≤ hi' do
+    let ws := info.lineWords[ln - 1]!
+    if ws.contains "simp" || ws.contains "simpa" || ws.contains "rw" || ws.contains "erw" || ws.contains "dsimp" then
+      let s0 := info.codeLines[ln - 1]!
+      let mut depth : Int := 0
+      let mut sawOpen := false
+      for c in s0.toList do
+        if c == '[' then depth := depth + 1; sawOpen := true
+        else if c == ']' then depth := depth - 1
+      let mut endLn := ln
+      let mut parts : Array String := #[s0]
+      if sawOpen then
+        while depth > 0 && endLn < hi' && endLn - ln < 14 do
+          endLn := endLn + 1
+          let sk := info.codeLines[endLn - 1]!
+          parts := parts.push sk
+          for c in sk.toList do
+            if c == '[' then depth := depth + 1
+            else if c == ']' then depth := depth - 1
+      out := out.push (ln, endLn, " ".intercalate parts.toList)
+      ln := endLn + 1
+    else
+      ln := ln + 1
+  return out
+
+def sameBranchWithin (info : ModInfo) (l1 l2 maxDist : Nat)
+    (stopOnHave : Bool := false) (stopOnCalc : Bool := false) : Bool :=
+  let lo := min l1 l2; let hi := max l1 l2
+  if hi - lo > maxDist then false
+  else if lo == hi then true
+  else Id.run do
+    let minInd := min (proofIndentOf (info.codeLines[lo - 1]?.getD ""))
+      (proofIndentOf (info.codeLines[hi - 1]?.getD ""))
+    for ln in [lo + 1 : hi + 1] do
+      let s := info.codeLines[ln - 1]?.getD ""
+      let t := s.trimAscii.toString
+      if t.isEmpty then continue
+      let ind := indentOf s
+      if ind < minInd then return false
+      if ln < hi && ind ≤ minInd &&
+          (t.startsWith "·" || t.startsWith "| " || t.startsWith "case " || t.startsWith "next ") then
+        return false
+      if stopOnHave && ln > lo && ind ≤ minInd &&
+          (t.startsWith "have " || t.startsWith "haveI " || t.startsWith "· have ") then
+        return false
+      if stopOnCalc && (t.startsWith "calc" || t.startsWith "_ ") then return false
+    return true
+
+def followedByArith? (info : ModInfo) (endLn hi : Nat) (allowLiaLin : Bool := false) :
+    Option (Nat × String) := Id.run do
+  let toks := if allowLiaLin then ["omega", "lia", "linarith"] else ["omega"]
+  if !toks.any info.fileWords.contains then return none
+  let cur := info.codeLines[endLn - 1]?.getD ""
+  if hasSub cur ";" || hasSub cur "<;>" then
+    let after := tokenizeWords ((cur.splitOn ";").reverse.headD "")
+    for tok in toks do if after.contains tok then return some (endLn, tok)
+  let baseInd := proofIndentOf cur
+  for ln in [endLn + 1 : min info.codeLines.size hi + 1] do
+    let s := info.codeLines[ln - 1]!
+    let t := s.trimAscii.toString
+    if t.isEmpty then continue
+    if proofIndentOf s != baseInd then return none
+    for tok in toks do
+      if t == tok || t == s!"· {tok}" then return some (ln, tok)
+    return none
+  return none
+
+end Core
+
+/-! ## Tactics: All 33 tactic-adoption and proof-hygiene rules -/
+namespace Tactics
+
+open Core
+
+/-! ### Static tables & declarative rule descriptors -/
+
+def mathlibPureTactics : List Name :=
+  ["Abel", "ByContra", "Contrapose", "DeriveFintype", "FieldSimp", "FinCases", "Group",
+    "IntervalCases", "Linarith", "LinearCombination", "Module", "NormNum", "Omega", "Peel",
+    "Positivity", "Push", "Ring", "SplitIfs", "Tauto", "WLOG"].map (Name.mkStr3 "Mathlib" "Tactic")
+
+def cslibPureTactics : List Name :=
+  (["CircuitBound", "CommuteLeft", "DecideParse", "DecideStepBand", "Degree",
+    "ENNRealToNNReal", "ENNRealToReal", "EncLen", "FOOperator", "FinIndex", "FinsetCard",
+    "FirstOrder", "Fits", "GameHop", "LRATTauto", "LinarithCast", "LogSpace", "NatDegree",
+    "NatLog", "Negligible", "OptionMatch", "PMFSwap", "PPT", "PolyTime", "RealLog", "Realize",
+    "RealizePPT", "RealizeRand", "Space", "StrideOmega", "SumMatch", "SumRing", "SuppCases",
+    "Synthesis", "TotalDegree", "UniformRelabel", "UpdateSimp", "ValidProg", "WramOmega"
+  ].map (Name.mkStr3 "CslibFrontier" "Tactic")) ++ [`CslibFrontier.Tactic.FirstOrder.Simp]
+
+def cslibTacticInitCompanion : List (Name × String) := [
+  (`CslibFrontier.Tactic.CircuitBound, "CslibFrontier.Tactic.CircuitBound.Init"),
+  (`CslibFrontier.Tactic.ENNRealToReal, "CslibFrontier.Tactic.ENNRealToReal.Init"),
+  (`CslibFrontier.Tactic.FOOperator, "CslibFrontier.Tactic.FOOperator.Init"),
+  (`CslibFrontier.Tactic.FinIndex, "CslibFrontier.Tactic.FinIndex.Init"),
+  (`CslibFrontier.Tactic.FirstOrder, "CslibFrontier.Tactic.FirstOrder.Init"),
+  (`CslibFrontier.Tactic.FirstOrder.Simp, "CslibFrontier.Tactic.FirstOrder.Init"),
+  (`CslibFrontier.Tactic.Fits, "CslibFrontier.Tactic.WramOmega.Init"),
+  (`CslibFrontier.Tactic.LogSpace, "CslibFrontier.Tactic.LogSpace.Init"),
+  (`CslibFrontier.Tactic.PPT, "CslibFrontier.Tactic.PPT.Init"),
+  (`CslibFrontier.Tactic.PolyTime, "CslibFrontier.Tactic.PolyTime.Init"),
+  (`CslibFrontier.Tactic.StrideOmega, "CslibFrontier.Tactic.WramOmega.Init"),
+  (`CslibFrontier.Tactic.SuppCases, "CslibFrontier.Tactic.SuppCases.Init"),
+  (`CslibFrontier.Tactic.ValidProg, "CslibFrontier.Tactic.ValidProg.Init"),
+  (`CslibFrontier.Tactic.WramOmega, "CslibFrontier.Tactic.WramOmega.Init")
+]
+
+/-! ### Declarative Tier B combinator-count rule engine (covers Rules 1, 17, 21a/b, 24, 26b, 32a/b) -/
+
+structure CountRule where
+  rule : String
+  closureKey : String
+  closureRoots : Array Name
+  exemptPrefixes : List String := []
+  pathFilter : String → Bool := fun _ => true
+  sigPred : Array Name → Bool := fun _ => true
+  combPred : String → Bool
+  minCount : Nat
+  corePred : Option (String → Bool) := none
+  minCore : Nat := 0
+  exclUsePred : String → Bool := fun _ => false
+  tactics : List String
+  fileLevelTactic : Bool := false
+  mkMsg : String → Nat → String
+
+def isPolyTimeComb (s : String) : Bool :=
+  s.startsWith "Turing.MultiTapeTM.ComputableInPolyTime." &&
+    let leaf := leafStr s
+    let base := if leaf.endsWith "'" then (leaf.dropEnd 1).toString else leaf
+    ["comp", "prod", "cons", "fst", "snd", "bool_and", "bool_or", "bool_not", "bool_xor"].contains base
+      || base.startsWith "unary_" || base.startsWith "binary_"
+
+def isRealizePPTComb (s : String) : Bool :=
+  ((s.startsWith "Cslib.Probability.IsPPTOn." || s.startsWith "Cslib.Probability.IsOraclePPTOn.") &&
+    ["bind_with", "map_with", "preprocess", "query_take", "query_take_with", "cond", "ite",
+      "optionElim", "sumElim", "sumElimSnd", "isOraclePPTOn"].contains (leafStr s))
+  || s == "Turing.MultiTapeTM.ComputableInPolyTime.isPPTOn"
+  || s == "Turing.MultiTapeTM.ComputableInPolyTime.isOraclePPTOn"
+
+def isLogSpaceComb (s : String) : Bool :=
+  s.startsWith "Turing.MultiTapeTM.ComputableInLogSpace." &&
+    ["comp", "pair", "prod", "fst", "snd", "id", "const", "ite", "ite_decide", "ite_subtype",
+      "bool_and", "bool_not", "bool_or", "equal", "bitsLength", "bitsAppend", "listLength",
+      "listHeadD", "unaryToBinary", "optionGetD", "mapToBits_range_of_le", "of_eq"].contains (leafStr s)
+
+def isSpaceComb (s : String) : Bool :=
+  s.startsWith "Turing.MultiTapeTM.ComputableInSpace." &&
+    let leaf := leafStr s
+    let base := if leaf.endsWith "'" then (leaf.dropEnd 1).toString else leaf
+    ["comp", "prod", "pair", "fst", "snd", "id", "const", "ite"].contains base
+      || leaf.startsWith "budget_"
+
+def isPolyBoundedComb (s : String) : Bool :=
+  s.startsWith "Turing.MultiTapeTM.PolyBounded." &&
+    ["const", "self", "add", "mul", "pow", "mono", "of_le", "max", "comp", "ite", "cond", "dite",
+      "min_left", "min_right", "sum", "log", "clog", "sqrt", "natLog", "log2", "sub", "div",
+      "mod"].contains (leafStr s)
+
+def isValidProgComb (s : String) : Bool :=
+  let leaf := leafStr s
+  (hasSub s "ValidProg." && ["pure", "bind", "read", "write", "alloc", "ite", "cond"].contains leaf)
+  || ["validProg_pure", "validProg_bind", "validProg_read", "validProg_write",
+      "validProg_alloc", "validProg_ite"].contains leaf
+
+def isFramedStep (s : String) : Bool :=
+  hasSub s "FramedTriple." &&
+    ["pure", "read_bind", "write_bind", "write_bind_of_mem", "write", "read", "allocDirty_bind",
+      "allocBlockDirty_bind", "alloc_bind", "call_eq_tail", "call_eq", "call", "seq",
+      "bind_same", "ite_max", "dite_max", "ite", "dite"].contains (leafStr s)
+
+def isWramWpCall (s : String) : Bool :=
+  hasSub s "WordRAM." &&
+    ((hasSub s ".WP." &&
+      (["seq", "of_spec", "of_spec'", "of_execWithin", "of_execWithin_eq", "of_execWithin_wit",
+        "of_execWithin_and"].contains (leafStr s) ||
+       (hasSub s ".Exact." && ["of_spec", "of_spec'", "of_exec", "of_exec_eq", "of_exec_wit",
+         "of_exec_and"].contains (leafStr s))))
+    || ((hasSub s ".ExecWithin." || hasSub s ".Exec.") && leafStr s == "rename_post"))
+
+def countRules : Array CountRule := #[
+  { rule := "polytime-bypass", closureKey := "polytime",
+    closureRoots := #[`CslibFrontier.Tactic.PolyTime, `CslibFrontier.Tactic.RealizePPT],
+    exemptPrefixes := ["CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/"],
+    combPred := isPolyTimeComb, minCount := 3, tactics := ["polytime", "ppt", "realize_ppt"],
+    mkMsg := fun nm n => s!"`{nm}` has {n} manual `ComputableInPolyTime` combinator calls without invoking `polytime`/`ppt`/`realize_ppt`; consider `polytime` / `ppt` / `realize_ppt`." },
+  { rule := "realize-ppt-bypass", closureKey := "realize_ppt",
+    closureRoots := #[`CslibFrontier.Tactic.RealizePPT],
+    combPred := isRealizePPTComb, minCount := 3,
+    exclUsePred := fun s => let l := leafStr s; l == "iterateWith_of_bounded_growth" || l == "mapM_with_of_bounded_output",
+    tactics := ["realize_ppt"],
+    mkMsg := fun nm n => s!"`{nm}` has {n} manual PPT combinator calls without invoking `realize_ppt`; consider `realize_ppt` from `CslibFrontier.Tactic.RealizePPT`." },
+  { rule := "logspace-bypass", closureKey := "logspace",
+    closureRoots := #[`CslibFrontier.Tactic.LogSpace],
+    exemptPrefixes := ["CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/LogSpace/",
+      "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/"],
+    sigPred := (·.contains `Turing.MultiTapeTM.ComputableInLogSpace),
+    combPred := isLogSpaceComb, minCount := 3, tactics := ["logspace"],
+    mkMsg := fun nm n => s!"`{nm}` has {n} manual `ComputableInLogSpace` combinator calls without invoking `logspace`; consider `logspace` from `CslibFrontier.Tactic.LogSpace`." },
+  { rule := "logspace-bypass", closureKey := "space",
+    closureRoots := #[`CslibFrontier.Tactic.Space],
+    exemptPrefixes := ["CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/"],
+    sigPred := (·.contains `Turing.MultiTapeTM.ComputableInSpace),
+    combPred := isSpaceComb, minCount := 3, tactics := ["space"],
+    mkMsg := fun nm n => s!"`{nm}` has {n} manual `ComputableInSpace` / `budget_*` combinator calls without invoking `space`; consider `space` from `CslibFrontier.Tactic.Space`." },
+  { rule := "growth-poly-bypass", closureKey := "growth_poly",
+    closureRoots := #[`CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation],
+    exemptPrefixes := ["CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/"],
+    combPred := isPolyBoundedComb, minCount := 2, tactics := ["growth_poly"], fileLevelTactic := true,
+    mkMsg := fun _ n => s!"Manual `PolyBounded` proof ({n} `PolyBounded.*` combinators); consider `growth_poly` from `CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation`." },
+  { rule := "wram-framed-bypass", closureKey := "wram_framed_triple",
+    closureRoots := #[`CslibFrontier.Computability.WordRAM.Realization.FramedLoop],
+    exemptPrefixes := ["CslibFrontier/Computability/WordRAM/Signed/"],
+    pathFilter := (hasSub · "WordRAM"),
+    sigPred := fun cs => !cs.any (fun n => hasSub n.toString "PointerMachine" || hasSub n.toString "Program.ExecWithin"),
+    combPred := isFramedStep, minCount := 3,
+    corePred := some (fun s => isFramedStep s && leafStr s != "pure"), minCore := 2,
+    tactics := ["framed_triple", "framed_walk", "framed_triple_step"],
+    mkMsg := fun _ n => s!"Manual `FramedTriple` stepping ({n} steps); consider `framed_triple` / `framed_walk` from `CslibFrontier.Computability.WordRAM.Realization.FramedLoop`." },
+  { rule := "wram-framed-bypass", closureKey := "wram_call",
+    closureRoots := #[`CslibFrontier.Computability.WordRAM.SymbolicExec.Call,
+      `CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc],
+    exemptPrefixes := ["CslibFrontier/Computability/WordRAM/Signed/"],
+    pathFilter := (hasSub · "WordRAM"),
+    sigPred := fun cs => !cs.any (fun n => hasSub n.toString "PointerMachine" || hasSub n.toString "Program.ExecWithin"),
+    combPred := isWramWpCall, minCount := 2,
+    corePred := some (fun s => isWramWpCall s && leafStr s != "seq"), minCore := 1,
+    tactics := ["wram_call"],
+    mkMsg := fun _ n => s!"Manual WordRAM `WP`/`ExecWithin` contract composition ({n} steps); consider `wram_call` from `CslibFrontier.Computability.WordRAM.SymbolicExec.Call`." }
+]
+
+/-! ### Remaining Tier B predicates (compact) -/
+
+def isBapaCard (s : String) : Bool :=
+  s.startsWith "Finset.card_" && !s.startsWith "Finset.card_image_of_inj" &&
+    let rest := (s.drop "Finset.card_".length).toString
+    ["union", "inter", "sdiff", "compl", "le_card", "lt_card", "filter_", "insert", "erase"].any
+      (fun p => rest.startsWith p)
+
+def isEncLenStruct (s : String) : Bool :=
+  s.startsWith "Cslib.Encoding." &&
+    ["length_encProd", "length_delimit", "length_encSum", "encList_cons", "encList_nil",
+      "encSum_inl", "encSum_inr", "encSilentOption_some", "encSilentOption_none",
+      "encOption_some", "encOption_none"].contains (leafStr s)
+
+def isSuppIff (s : String) : Bool :=
+  ((s.startsWith "PMF." || s.startsWith "Cslib.Probability.PMF.") &&
+    ["mem_support_bind_iff", "mem_support_map_iff", "mem_support_pure_iff",
+      "mem_support_ite_iff", "mem_support_dite_iff", "mem_support_uniformOfFintype_iff"].contains (leafStr s))
+  || (s.startsWith "Cslib.OracleComp." &&
+    ["mem_supportWith_bind_iff", "mem_supportWith_freeMBind_iff", "mem_supportWith_map_iff",
+      "mem_supportWith_freeMMap_iff", "mem_supportWith_ite_iff"].contains (leafStr s))
+
+def isSuppNormLemma (s : String) : Bool :=
+  isSuppIff s || ["Cslib.OracleComp.supportWith_pure", "Cslib.OracleComp.supportWith_query",
+    "Cslib.ProbComp.mem_support_unifFin", "Cslib.Probability.PMF.mem_support_uniformOfFintype"].contains s
+
+def isNegBound (s : String) : Bool :=
+  ["negligible_of_le", "negligible_of_coe_le", "negligible_of_eventually_le",
+    "negligible_of_eventually_coe_le"].contains (leafStr s)
+  || s == "Cslib.Crypto.Negligible.of_le" || s == "Cslib.Crypto.Negligible.of_eventually_le"
+
+def isNegComb (s : String) : Bool :=
+  (s.startsWith "Cslib.Crypto.Negligible." &&
+    ["add", "add_fun", "mul", "const_mul", "mul_const", "div_const", "div_const_right", "sqrt",
+      "pow", "shift", "shift_left", "polynomiallyBounded_mul", "polynomiallyBounded_div",
+      "polynomiallyBoundedNNReal_mul", "polynomiallyBoundedNNReal_div",
+      "mul_polynomiallyBounded", "mul_polynomiallyBoundedNNReal", "mul_param_left",
+      "mul_param_right", "sum_range_const", "sum_range_of_le", "inv_mul_left", "inv_mul_right",
+      "const_div", "div_of_inv", "comp_polynomiallyLowerBounded"].contains (leafStr s))
+  || (s.startsWith "Cslib.Crypto.negligible_" &&
+    ["negligible_inv_two_pow", "negligible_inv_two_pow_of_polynomiallyLowerBounded",
+      "negligible_one_div_two_pow", "negligible_const_div_two_pow", "negligible_seven_div_two_pow",
+      "negligible_div_two_pow", "negligible_mul_inv_two_pow", "negligible_choose_two_mul_inv_two_pow",
+      "negligible_choose_two_div_two_pow", "negligible_sqrt_pow_two_div_pow_two",
+      "negligible_mul_sqrt_pow_two_div_pow_two"].contains (leafStr s))
+
+def isPolyDegAll (s : String) : Bool :=
+  if !s.startsWith "Polynomial." then false else
+  let leaf := leafStr s
+  let r? := if leaf.startsWith "natDegree_" then some (leaf.drop 10).toString
+    else if leaf.startsWith "degree_" then some (leaf.drop 7).toString else none
+  match r? with
+  | none => false
+  | some r => !r.startsWith "comp" && !r.startsWith "sum" && !r.startsWith "prod" &&
+    ["add", "sub", "mul", "pow", "C_mul", "C", "X", "X_pow", "smul", "neg", "monomial",
+      "X_sub_C", "X_add_C", "C_mul_X", "one", "natCast", "ofNat", "mul_X_pow", "C_mul_X_pow",
+      "sub_C", "add_C"].any fun p => r == p || r.startsWith (p ++ "_")
+
+def isTotalDegAll (s : String) : Bool :=
+  s.startsWith "MvPolynomial.totalDegree_" &&
+    ["totalDegree_add", "totalDegree_sub", "totalDegree_mul", "totalDegree_pow", "totalDegree_neg",
+      "totalDegree_C", "totalDegree_X", "totalDegree_X_le", "totalDegree_X_pow_le",
+      "totalDegree_pow_le", "totalDegree_zero", "totalDegree_one", "totalDegree_monomial_le",
+      "totalDegree_rename_le", "totalDegree_map_le", "totalDegree_finset_sum",
+      "totalDegree_finset_prod", "totalDegree_finsetSum", "totalDegree_finsetProd",
+      "totalDegree_finsetSum_le", "totalDegree_finsetProd_le", "totalDegree_finsetProd_le_card_mul",
+      "totalDegree_add_le", "totalDegree_sub_le", "totalDegree_mul_le",
+      "totalDegree_le_of_support_subset", "totalDegree_smul_le", "totalDegree_C_mul_le"
+    ].contains (leafStr s)
+
+def isCircuitQual (s : String) : Bool :=
+  (hasSub s ".Circuit." && ["depth_comp_le", "depth_append_le", "depth_pi_le", "depth_iterate_le",
+    "depthWith_comp_le", "depthWith_append_le", "depthWith_pi_le", "depthWith_iterate_le",
+    "size_balanced_le", "depth_balanced_le_max"].contains (leafStr s))
+  || (hasSub s ".Formula." && ["depth_toCircuit_le", "depthWith_toCircuit_le", "depth_bind_le",
+    "size_bind_le"].contains (leafStr s))
+  || (hasSub s ".Unbounded." && ["depth_constCircuit_le", "depth_notCircuit_le"].contains (leafStr s))
+
+def isFinAll (s : String) : Bool :=
+  s.startsWith "Fin." &&
+    ["ext_iff", "lt_def", "le_def", "val_castAdd", "val_natAdd", "val_addNat", "val_castSucc",
+      "coe_castPred", "val_succ", "val_pred", "val_last", "val_cast", "val_castLE", "val_rev",
+      "val_zero", "val_one", "append_left", "append_right", "ite_val", "dite_val", "mk.injEq"
+    ].any (fun k => s == s!"Fin.{k}")
+
+/-! ### Tier A: Memoized pure `.olean` `Expr` / `ConstantInfo` checks (Rules 5, 6, 9, 11) -/
+
+partial def stripLams : Expr → Expr
+  | .lam _ _ b _ | .mdata _ b => stripLams b
+  | e => e
+
+/-- Rule 5 (memoized): `Relation.EqvGen.rec`/`recOn` with trivial `refl`/`symm`/`trans` arms. -/
+unsafe def hasTrivialEqvGenRec (e : Expr) : Bool :=
+  let used := e.getUsedConstants
+  if !used.any (fun n => n == `Relation.EqvGen.rec || n == `Relation.EqvGen.recOn) then false
+  else
+    let checkArm (kind : String) (arm : Expr) : Bool :=
+      let b := stripLams arm
+      match b.getAppFn with
+      | .const n _ =>
+        let leaf := leafStr n.toString
+        if kind == "refl" then ["refl", "rfl"].contains leaf
+        else if kind == "symm" then leaf == "symm" && b.getAppArgs.any (·.consumeMData.isBVar)
+        else leaf == "trans" && (b.getAppArgs.filter (·.consumeMData.isBVar)).size ≥ 2
+      | _ => false
+    let rec go (x : Expr) : StateM (Std.HashSet USize) Bool := do
+      let k := ptrAddrUnsafe x
+      if (← get).contains k then return false
+      modify (·.insert k)
+      let fn := x.getAppFn; let args := x.getAppArgs
+      if let .const n _ := fn then
+        if n == `Relation.EqvGen.rec && args.size ≥ 7 &&
+            checkArm "refl" args[4]! && checkArm "symm" args[5]! && checkArm "trans" args[6]! then
+          return true
+        if n == `Relation.EqvGen.recOn && args.size ≥ 10 &&
+            checkArm "refl" args[7]! && checkArm "symm" args[8]! && checkArm "trans" args[9]! then
+          return true
+      match x with
+      | .app f a => if ← go f then return true else go a
+      | .lam _ _ b _ | .forallE _ _ b _ | .mdata _ b | .proj _ _ b => go b
+      | .letE _ _ v b _ => if ← go v then return true else go b
+      | _ => return false
+    (go e).run' {}
+
+/-- Rule 6 (memoized): hand-rolled `dite (∃ x, f x = y) (... Classical.choose h / h.choose ...) (...)`. -/
+unsafe def hasFunctionExtendHandroll (e : Expr) : Bool :=
+  let used := e.getUsedConstants
+  let hasChoose := used.contains ``Classical.choose || used.contains ``Exists.choose
+  if !(used.contains ``dite && hasChoose && used.contains ``Exists) then false
+  else
+    let isBadTarget (t : Expr) : Bool :=
+      match t.consumeMData.getAppFn with
+      | .lit _ => true
+      | .const n _ => [`Bool.true, `Bool.false, `Option.none, `List.nil, `Nat.zero,
+          `Unit.unit, `OfNat.ofNat].contains n
+      | _ => false
+    let rec hasBadCtrl (x : Expr) : StateM (Std.HashSet USize) Bool := do
+      let k := ptrAddrUnsafe x
+      if (← get).contains k then return false
+      modify (·.insert k)
+      if let .const n _ := x.getAppFn then
+        let ns := n.toString
+        if ns == "ite" || ns == "dite" || ns.endsWith ".casesOn" || ns.endsWith ".match_1" then
+          return true
+      match x with
+      | .app f a => if ← hasBadCtrl f then return true else hasBadCtrl a
+      | .lam _ _ b _ | .mdata _ b | .proj _ _ b => hasBadCtrl b
+      | .letE .. => return true
+      | _ => return false
+    let rec onlyViaChoose (depth : Nat) (x : Expr) :
+        StateM (Std.HashMap (Nat × USize) (Bool × Bool)) (Bool × Bool) := do
+      let k := (depth, ptrAddrUnsafe x)
+      if let some r := (← get)[k]? then return r
+      let r ← match x with
+        | .bvar idx => pure (false, idx == depth)
+        | .app .. =>
+          let fn := x.getAppFn; let args := x.getAppArgs
+          if (fn.isConstOf ``Classical.choose || fn.isConstOf ``Exists.choose) && args.size == 3 &&
+              args[2]!.consumeMData == .bvar depth then
+            pure (true, false)
+          else do
+            let mut acc ← onlyViaChoose depth fn
+            for a in args do
+              let (c, bad) ← onlyViaChoose depth a
+              acc := (acc.1 || c, acc.2 || bad)
+            pure acc
+        | .lam _ t b _ | .forallE _ t b _ => do
+          let (c1, b1) ← onlyViaChoose depth t
+          let (c2, b2) ← onlyViaChoose (depth + 1) b
+          pure (c1 || c2, b1 || b2)
+        | .letE _ t v b _ => do
+          let (c1, b1) ← onlyViaChoose depth t
+          let (c2, b2) ← onlyViaChoose depth v
+          let (c3, b3) ← onlyViaChoose (depth + 1) b
+          pure (c1 || c2 || c3, b1 || b2 || b3)
+        | .mdata _ b | .proj _ _ b => onlyViaChoose depth b
+        | _ => pure (false, false)
+      modify (·.insert k r)
+      return r
+    let rec go (x : Expr) : StateM (Std.HashSet USize) Bool := do
+      let k := ptrAddrUnsafe x
+      if (← get).contains k then return false
+      modify (·.insert k)
+      let fn := x.getAppFn; let args := x.getAppArgs
+      if fn.isConstOf ``dite && args.size ≥ 5 then
+        let cond := args[1]!.consumeMData
+        if cond.isAppOfArity ``Exists 2 then
+          if let .lam _ btype body _ := cond.appArg!.consumeMData then
+            let body := body.consumeMData
+            if body.isAppOfArity ``Eq 3 then
+              let eqArgs := body.getAppArgs
+              let lhs := eqArgs[1]!; let rhs := eqArgs[2]!
+              let pair? := if lhs.hasLooseBVar 0 && !rhs.hasLooseBVar 0 then some (lhs, rhs)
+                else if rhs.hasLooseBVar 0 && !lhs.hasLooseBVar 0 then some (rhs, lhs) else none
+              if let some (fnSide, target) := pair? then
+                let depOk := match target.consumeMData with
+                  | .bvar idx => idx > 0 && !btype.hasLooseBVar (idx - 1) && !fnSide.hasLooseBVar idx
+                  | _ => true
+                if !isBadTarget target && depOk then
+                  if let (.lam _ _ tBody _, .lam _ _ eBody _) :=
+                      (args[3]!.consumeMData, args[4]!.consumeMData) then
+                    let (sawChoose, badH) := (onlyViaChoose 0 tBody).run' {}
+                    if sawChoose && !badH && !eBody.hasLooseBVar 0 &&
+                        !(hasBadCtrl tBody).run' {} && !(hasBadCtrl eBody).run' {} then
+                      return true
+      match x with
+      | .app f a => if ← go f then return true else go a
+      | .lam _ _ b _ | .forallE _ _ b _ | .mdata _ b | .proj _ _ b => go b
+      | .letE _ _ v b _ => if ← go v then return true else go b
+      | _ => return false
+    (go e).run' {}
+
+/-- Rule 9: monomorphic `(X : Type)` binders in exported `Foundations/` declarations. -/
+def foundationsMonoTypeBinders (c : ConstantInfo) : Array Name := Id.run do
+  let ty := c.type
+  let consts := ty.getUsedConstants
+  let pinnedAny := ["ClockedComp", "HadamardClass", "PPExpr", "DimCalculus",
+    "Covering", "CoveredBy", "OracleComp.interpret"]
+  if consts.any fun n => pinnedAny.any (hasSub n.toString) then return #[]
+  let partyNames := ["PartyTensor", "UpperFunctional", "SpectralPoint", "AdditiveSpectralPoint",
+    "PricedSpace", "SpectralSpace", "IsPrice", "prices", "priceCone", "twoSite"]
+  let hasParty := consts.any fun n => partyNames.any (hasSub n.toString)
+  let scalarTCs := ["CommSemiring", "Field", "Semiring", "Ring", "CommRing", "AddCommGroup"]
+  let mut bs : Array (Name × Expr × BinderInfo) := #[]
+  let mut cur := ty
+  while let .forallE nm bty body bi := cur.consumeMData do
+    bs := bs.push (nm, bty, bi); cur := body
+  for (_, bty, _) in bs do
+    if let .forallE _ (.sort (.succ .zero)) (.sort (.succ _)) _ := bty.consumeMData then return #[]
+  let mut out : Array Name := #[]
+  for i in [0 : bs.size] do
+    let (nm, bty, bi) := bs[i]!
+    if bi.isInstImplicit || bty.consumeMData != .sort (.succ .zero) then continue
+    if nm.isInternal || nm.toString.startsWith "_" then continue
+    let mut depPinned := false; let mut isScalar := false
+    for j in [i + 1 : bs.size] do
+      let (_, btyJ, biJ) := bs[j]!
+      if btyJ.hasLooseBVar (j - i - 1) then
+        if codomainOf btyJ == .sort (.succ .zero) && btyJ.isForall then depPinned := true
+        if biJ.isInstImplicit then
+          if let .const cn _ := btyJ.getAppFn then
+            if scalarTCs.contains (leafStr cn.toString) then isScalar := true
+    if !depPinned && (!hasParty || isScalar) then out := out.push nm
+  return out
+
+/-- Rule 11 (memoized): non-literal `HDiv.hDiv` in `c.type` outside `ComputableInPolyTime`. -/
+unsafe def hasNonLitDivExpr (e : Expr) : Bool :=
+  if !e.getUsedConstants.contains ``HDiv.hDiv then false else
+  let rec unwrap (x : Expr) : Expr :=
+    let x := x.consumeMData; let fn := x.getAppFn; let args := x.getAppArgs
+    if (fn.isConstOf ``Nat.cast || fn.isConstOf ``Int.cast) && args.size > 0 then unwrap args.back! else x
+  let isNonZeroLit (d : Expr) : Bool :=
+    let u := unwrap d; let fn := u.getAppFn; let args := u.getAppArgs
+    if fn.isConstOf ``OfNat.ofNat && args.size ≥ 2 then
+      match args[1]! with | .lit (.natVal n) => n > 0 | _ => false
+    else if fn.isConstOf ``OfScientific.ofScientific && args.size ≥ 3 then
+      match args[2]! with | .lit (.natVal n) => n > 0 | _ => false
+    else false
+  let rec go (x : Expr) : StateM (Std.HashSet USize) Bool := do
+    let x := x.consumeMData
+    let k := ptrAddrUnsafe x
+    if (← get).contains k then return false
+    modify (·.insert k)
+    let fn := x.getAppFn; let args := x.getAppArgs
+    if fn.isConstOf `Turing.MultiTapeTM.ComputableInPolyTime then return false
+    if fn.isConstOf ``HDiv.hDiv && args.size ≥ 6 && !isNonZeroLit args[5]! then return true
+    match x with
+    | .app f a => if ← go f then return true else go a
+    | .lam _ t b _ | .forallE _ t b _ => if ← go t then return true else go b
+    | .letE _ t v b _ => if ← go t then return true else if ← go v then return true else go b
+    | .proj _ _ b => go b
+    | _ => return false
+  (go e).run' {}
+
+def isJunkExemptName (n : Name) : Bool := Id.run do
+  let cs := (privateToUserName n).toString.toList.toArray
+  let mut words : Array String := #[]; let mut cur : Array Char := #[]
+  for i in [0 : cs.size] do
+    let c := cs[i]!
+    if c == '.' || c == '_' then
+      if !cur.isEmpty then words := words.push (String.ofList cur.toList).toLower; cur := #[]
+    else
+      if c.isUpper && i > 0 && (cs[i - 1]!.isLower || cs[i - 1]!.isDigit) && !cur.isEmpty then
+        words := words.push (String.ofList cur.toList).toLower; cur := #[]
+      cur := cur.push c
+  if !cur.isEmpty then words := words.push (String.ofList cur.toList).toLower
+  return words.any fun w => ["zero", "empty", "bot", "nil"].contains w
+
+def isJunkDivZeroConst (s : String) : Bool :=
+  s != "ENNReal.div_zero" && s != "EReal.div_zero" && s != "WithTop.div_zero" &&
+    ["div_zero", "Real.div_zero", "Rat.div_zero", "NNReal.div_zero", "Nat.div_zero",
+      "Int.div_zero", "GroupWithZero.div_zero", "DivisionRing.div_zero", "Field.div_zero"].contains s
+
+/-! ### Tier C & shared helpers (Rules 8, 10, 19/29, 22) -/
+
+def hasImportAllReason (info : ModInfo) (modStr : String) (lineNo : Nat) : Bool := Id.run do
+  let leaf := leafStr modStr
+  let hasComment (l : String) : Bool :=
+    match l.splitOn "--" with | _ :: rest :: _ => !(rest.trimAscii.toString.isEmpty) | _ => false
+  if hasComment (info.rawLines[lineNo - 1]?.getD "") then return true
+  let mut k := lineNo - 1
+  while k > 0 do
+    let prev := (info.rawLines[k - 1]?.getD "").trimAscii.toString
+    if prev.startsWith "--" && prev.length > 2 then return true
+    if (parseImportLine? (info.codeLines[k - 1]?.getD "")).any (·.2.1) then
+      k := k - 1; continue
+    break
+  for md in info.moduleDocs do
+    if hasSub md.doc "import all" && (hasSub md.doc modStr || hasSub md.doc leaf) &&
+        !hasSub md.doc "import all by" && !hasSub md.doc "via `import all`" &&
+        !hasSub md.doc "via import all" then
+      return true
+  return false
+
+def measureLongInlineBy (info : ModInfo) (lo hi : Nat) : Nat × Nat × Array Nat := Id.run do
+  let mut total := 0; let mut blocks := 0; let mut counted : Array Nat := #[]
+  let mut i := lo
+  while i ≤ hi do
+    let s := info.codeLines[i - 1]?.getD ""
+    let trim := s.trimAscii.toString
+    if trim.startsWith "termination_by" || trim.startsWith "decreasing_by" then break
+    let endsWithBy := trim == "by" || trim.endsWith " by" || trim.endsWith "(by"
+      || trim.endsWith ":= by" || trim.endsWith "=> by"
+    if endsWithBy && i > lo then
+      let baseInd := indentOf s
+      let mut blk : Array Nat := #[]; let mut j := i + 1
+      while j ≤ hi do
+        let sj := info.codeLines[j - 1]?.getD ""
+        let tj := sj.trimAscii.toString
+        if tj.startsWith "termination_by" || tj.startsWith "decreasing_by" then break
+        if !tj.isEmpty then
+          if indentOf sj ≤ baseInd then break
+          blk := blk.push j
+        j := j + 1
+      if blk.size ≥ 4 then blocks := blocks + 1; total := total + blk.size; counted := counted ++ blk
+      i := j
+    else i := i + 1
+  return (total, blocks, counted)
+
+def fitsArgIsLinear (line : String) (col : Nat) : Bool := Id.run do
+  let tail := (line.drop col).toString
+  let after := match tail.splitOn "of_le" with | _ :: r :: _ => r.trimAscii.toString | _ => ""
+  if after.isEmpty then return false
+  let nonlin := ["nlinarith", "unfold", "dsimp", "simp", "Nat.mul_le_mul", "Nat.mul_lt_mul",
+    "Nat.pow_le_pow", "Nat.pow_lt_pow", "Nat.one_le_pow", "Nat.pow_pos"]
+  if nonlin.any (hasSub after) then return false
+  let inner : String :=
+    if after.startsWith "(" then Id.run do
+      let cs := after.toList.toArray
+      let mut depth := 0; let mut closeIdx := cs.size
+      for idx in [0 : cs.size] do
+        if cs[idx]! == '(' then depth := depth + 1
+        else if cs[idx]! == ')' then depth := depth - 1; if depth == 0 then closeIdx := idx; break
+      return (String.ofList (cs.extract 1 closeIdx).toList).trimAscii.toString
+    else ((after.splitOn ",").headD "" |>.splitOn ")").headD "" |>.trimAscii.toString
+  if inner.isEmpty then return false
+  if inner.startsWith "by " || inner.startsWith "show " then
+    let ws := tokenizeWords inner
+    return ws.contains "omega" || ws.contains "linarith" || inner == "by decide"
+  ["le_add_left", "le_add_right", "Nat.le_add_left", "Nat.le_add_right", "Nat.le_succ",
+    "le_rfl", "rfl", "Nat.le_of_lt", "Nat.succ_le_succ", "Nat.add_le_add"].any (fun p => inner.startsWith p)
+
+def checkEnnPush (info : ModInfo) (rule label tactic modPkg : String)
+    (isPush isSide isNontriv isBridge : String → Bool)
+    (uses : Array RefUse) (rwBlocks : Array (Nat × Nat × String)) (lo hi : Nat)
+    (changed : Option (Array (Nat × Nat))) : Option Finding := Id.run do
+  if declInvokesTactic info lo hi [tactic] then return none
+  for (blkLo, blkHi, _) in rwBlocks do
+    let ls := uses.filter fun u => u.line ≥ blkLo && u.line ≤ blkHi && isPush u.constName
+    if ls.size < 2 then continue
+    let mut distinct : Std.HashSet String := {}; let mut hasSide := false
+    for u in ls do
+      distinct := distinct.insert u.constName
+      if isSide u.constName then hasSide := true
+    if (distinct.size ≥ 3 || (distinct.size ≥ 2 && hasSide)) && spanInRanges blkLo blkHi changed then
+      return some (Finding.mk rule info.relPath blkLo
+        s!"Manual `{label}` push-through ({distinct.size} lemmas); consider `{tactic}` from `{modPkg}`.")
+  let bridges := uses.filter fun u => u.line ≥ lo && u.line ≤ hi && isBridge u.constName
+  let neTop (s : String) := s.startsWith "ENNReal." &&
+    ["add_ne_top", "mul_ne_top", "sum_ne_top", "pow_ne_top", "inv_ne_top", "div_ne_top",
+      "prod_ne_top"].contains (leafStr s)
+  let partners := uses.filter fun u => u.line ≥ lo && u.line ≤ hi && (isNontriv u.constName || neTop u.constName)
+  for b in bridges do
+    for p in partners do
+      if sameBranchWithin info b.line p.line 8 && (lineInRanges b.line changed || lineInRanges p.line changed) then
+        return some (Finding.mk rule info.relPath (min b.line p.line)
+          s!"Manual `{label}` bridge paired with push-through/`ne_top` plumbing; consider `{tactic}` from `{modPkg}`.")
+  return none
+
+/-- Per-line flag indicating whether line `idx` lies inside an open `meta section`. -/
+def computeMetaSectionLines (codeLines : Array String) : Array Bool := Id.run do
+  let mut stack : Array Bool := #[]
+  let mut out : Array Bool := Array.mkEmpty codeLines.size
+  for line in codeLines do
+    let toks := (line.trimAscii.toString.splitOn " ").flatMap (·.splitOn "\t")
+      |>.map (·.trimAscii.toString) |>.filter (!·.isEmpty)
+    match toks with
+    | ["end"] =>
+      if !stack.isEmpty then stack := stack.pop
+    | ["end", name] =>
+      if name.toList.head?.any isIdentChar && !stack.isEmpty then stack := stack.pop
+    | ["mutual"] =>
+      stack := stack.push false
+    | ["namespace", _] | ["public", "namespace", _] =>
+      stack := stack.push false
+    | _ =>
+      let rec checkSection (hasMeta : Bool) : List String → Option Bool
+        | "section" :: rest => if rest.length ≤ 1 then some hasMeta else none
+        | "meta" :: rest => checkSection true rest
+        | "public" :: rest | "private" :: rest | "noncomputable" :: rest => checkSection hasMeta rest
+        | _ => none
+      if let some isM := checkSection false toks then
+        stack := stack.push isM
+    out := out.push (stack.any id)
+  return out
+
+/-- Find the top-level `:=` of a `def` header (ignoring `:=` inside `(...)`/`{...}`/`[...]`)
+    and report `(assignLine, isTopBy, startsClassical)`. -/
+def inspectDefHeader (info : ModInfo) (selLo hi : Nat) : Nat × Bool × Bool := Id.run do
+  let checkBy (afterBy : String) (nextLineIdx : Nat) : Bool × Bool :=
+    let nxt := (info.codeLines[nextLineIdx]?.getD "").trimAscii.toString
+    (true, afterBy.startsWith "classical" ||
+      (afterBy.isEmpty && (nxt == "classical" || nxt.startsWith "classical ")))
+  let mut depth : Nat := 0
+  for ln in [selLo : hi + 1] do
+    let lineTxt := info.codeLines[ln - 1]?.getD ""
+    let trimTxt := lineTxt.trimAscii.toString
+    if depth == 0 && (trimTxt.startsWith "| " || trimTxt == "|") then
+      return (0, false, false)
+    let cs := lineTxt.toList.toArray
+    let n := cs.size
+    let mut i := 0
+    while i < n do
+      let c := cs[i]!
+      if c == '(' || c == '{' || c == '[' then
+        depth := depth + 1; i := i + 1
+      else if c == ')' || c == '}' || c == ']' then
+        depth := depth - 1; i := i + 1
+      else if depth == 0 then
+        if i + 5 ≤ n && cs[i]! == 'w' && cs[i + 1]! == 'h' && cs[i + 2]! == 'e'
+            && cs[i + 3]! == 'r' && cs[i + 4]! == 'e'
+            && (i == 0 || !isIdentChar cs[i - 1]!)
+            && (i + 5 == n || !isIdentChar cs[i + 5]!) then
+          return (0, false, false)
+        if i + 2 ≤ n && cs[i]! == ':' && cs[i + 1]! == '=' then
+          let rhs := String.ofList (cs.extract (i + 2) n).toList
+          let rt := rhs.trimAscii.toString
+          if rt == "by" || rt.startsWith "by " || rt.startsWith "by;" then
+            let (tb, cl) := checkBy (rt.drop 2).trimAscii.toString ln
+            return (ln, tb, cl)
+          else if rt.isEmpty then
+            for k in [ln + 1 : hi + 1] do
+              let kt := (info.codeLines[k - 1]?.getD "").trimAscii.toString
+              if kt.isEmpty then continue
+              if kt == "by" || kt.startsWith "by " || kt.startsWith "by;" then
+                let (tb, cl) := checkBy (kt.drop 2).trimAscii.toString k
+                return (ln, tb, cl)
+              return (ln, false, false)
+            return (ln, false, false)
+          else
+            return (ln, false, false)
+        i := i + 1
+      else
+        i := i + 1
+  return (0, false, false)
+
+/-! ### Main per-module rule runner (all 33 rules) -/
+
+unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
+    (changed : Option (Array (Nat × Nat))) : IO (ClosureCache × Array Finding) := do
+  let mut c := cache
+  let mut findings : Array Finding := #[]
+  let rel := info.relPath
+  let isTacticFile := rel.startsWith "CslibFrontier/Tactic/"
+  let inClosure := fun (cc : ClosureCache) (key : String) (roots : Array Name) => do
+    let (cc', s) ← cslibClosure cc key roots
+    return (cc', s.contains info.modName)
+
+  -- Rule 8: `added-import-all` (Tier C via `.olean` `full.imports` + `moduleDocs`)
+  for imp in info.full.imports do
+    if imp.importAll then
+      let modStr := imp.module.toString
+      let mut foundLine := 0
+      for i in [0 : info.codeLines.size] do
+        if let some (_, true, m) := parseImportLine? info.codeLines[i]! then
+          if m == modStr then foundLine := i + 1; break
+      if foundLine > 0 && lineInRanges foundLine changed && !hasImportAllReason info modStr foundLine then
+        findings := findings.push {
+          rule := "added-import-all", path := rel, line := foundLine
+          message := s!"`import all {modStr}` has no reason in a comment beside the import or in the module docstring; per `CONTRIBUTING.md`, prefer a public lemma or `@[expose]`, or document the private items read."
+        }
+
+  -- Rule 12: `public-tactic-import` (Tier A via `.olean` `exported.imports` + `extraModUses`)
+  let hasKeepAll := info.rawLines.any (hasSub · "shake: keep-all")
+  let definesPublicTactic := (["syntax", "macro", "elab", "elab_rules", "simproc", "dsimproc"].any info.fileWords.contains) &&
+    info.codeLines.any fun l => hasSub l ": tactic" || hasSub l "simproc " || hasSub l "dsimproc "
+  if !hasSub rel "/Tactic/" && !hasKeepAll && !definesPublicTactic then
+    let pubImports := info.exported.imports.filter (·.isExported)
+    let purePub := pubImports.filter fun imp =>
+      mathlibPureTactics.contains imp.module || cslibPureTactics.contains imp.module
+    if !purePub.isEmpty then
+      let expExtraUses : NameSet := info.extraModUses.foldl (init := {}) fun s u =>
+        if u.isExported then s.insert u.module else s
+      for imp in purePub do
+        let (c', impClos) ← publicClosure c imp.module; c := c'
+        let mut otherClos : NameSet := {}
+        for o in pubImports do
+          if o.module != imp.module then
+            let (c'', oc) ← publicClosure c o.module; c := c''
+            for m in oc do otherClos := otherClos.insert m
+        if expExtraUses.any fun u =>
+            (imp.module != `Mathlib.Tactic.DeriveFintype || u != imp.module) &&
+            impClos.contains u && !otherClos.contains u then continue
+        let modStr := imp.module.toString
+        let mut foundLine := 0
+        for i in [0 : info.codeLines.size] do
+          if let some (true, _, m) := parseImportLine? info.codeLines[i]! then
+            if m == modStr then foundLine := i + 1; break
+        if foundLine > 0 && lineInRanges foundLine changed &&
+            !hasSub (info.rawLines[foundLine - 1]?.getD "") "shake: keep" then
+          let msg := if imp.module == `Mathlib.Tactic.DeriveFintype then
+              s!"`public import {modStr}` re-exports a pure deriving tactic; demote to plain `import {modStr}` (or add `-- shake: keep`)."
+            else match cslibTacticInitCompanion.lookup imp.module with
+            | some initMod => s!"`public import {modStr}` re-exports a pure proof tactic; demote to plain `import {modStr}` (use `public import {initMod}` only for attributes/simp sets, or `-- shake: keep`)."
+            | none => s!"`public import {modStr}` re-exports a pure proof/deriving tactic into the public module interface; demote to plain `import {modStr}` (or add `-- shake: keep`)."
+          findings := findings.push { rule := "public-tactic-import", path := rel, line := foundLine, message := msg }
+
+  let isWramFile := hasSub rel "WordRAM" || info.full.imports.any (fun i => hasSub i.module.toString "WordRAM")
+  let isWramSigned := rel.startsWith "CslibFrontier/Computability/WordRAM/Signed/"
+  let metaLines := computeMetaSectionLines info.codeLines
+  let isChooseUse (u : RefUse) : Bool :=
+    u.constName == "Classical.choose" || u.constName == "Exists.choose"
+  let fileHasGrowthPoly := declInvokesTactic info 1 info.codeLines.size ["growth_poly"]
+  let fileHasValidProg := declInvokesTactic info 1 info.codeLines.size ["valid_prog", "prog_cost"]
+  let fileHasCastCand := (info.fileWords.contains "linarith" || info.fileWords.contains "nlinarith") &&
+    (info.fileWords.contains "push_cast" || info.fileWords.contains "exact_mod_cast")
+  let fileHasWramCand := !isTacticFile && (isWramFile || !info.wramArithDecls.isEmpty) &&
+    info.fileWords.contains "omega" &&
+    (info.fileWords.contains "unfold" || info.fileWords.contains "dsimp" || info.fileWords.contains "simp")
+
+  for ci in info.full.constants do
+    if isGenerated ci.name || info.projections.contains ci.name || info.deprecated.contains ci.name then continue
+    let some r := info.ranges.find? ci.name | continue
+    let lo := r.range.pos.line; let hi := r.range.endPos.line; let selLo := r.selectionRange.pos.line
+    if !spanInRanges lo hi changed then continue
+    let uName := (privateToUserName ci.name).toString
+    let declUses := info.usesByDecl.getD ci.name #[]
+    let isExported := info.exportedConsts.contains ci.name
+    let isInst := info.instances.contains ci.name
+
+    -- Rule 9: `foundations-mono-type` (Tier A)
+    if rel.startsWith "CslibFrontier/Foundations/" && isExported && !isInst then
+      let monoBinders := foundationsMonoTypeBinders ci
+      if !monoBinders.isEmpty && lineInRanges selLo changed then
+        let hasReason := (Array.range (selLo + 3 - max 1 (lo - 1))).any fun idx =>
+          hasSub (info.rawLines[max 1 (lo - 1) + idx - 1]?.getD "") "mono-type:"
+        if !hasReason then
+          let bList := ", ".intercalate (monoBinders.toList.map (·.toString))
+          findings := findings.push (Finding.mk "foundations-mono-type" rel selLo
+            s!"Public `{uName}` in `Foundations/` binds `{bList}` at universe `Type`; prefer `Type*` unless fixed to `Type` (or annotate with `-- mono-type: <reason>`).")
+
+    match ci with
+    | .defnInfo v =>
+      let isAbbrev := if let .abbrev := v.hints then true else false
+      let isMeta := metaLines[selLo - 1]?.getD false ||
+        (Array.range (selLo + 1 - lo)).any (fun d => hasWordAt info (lo + d) "meta")
+      let (assignLn, isTopBy, startsClassical) := inspectDefHeader info selLo hi
+      -- Rule 7: `tactic-mode-def` (Tier C)
+      if !isAbbrev && !isInst && isTopBy && (lineInRanges selLo changed || lineInRanges assignLn changed) then
+        let msg := if startsClassical then
+            s!"`def {leafStr uName} ... := by` uses tactic mode starting with `classical`; prefer a term-mode definition with `open Classical in` where possible (AGENTS.md, Proof hygiene)."
+          else s!"`def {leafStr uName} ... := by` uses tactic mode; prefer a term-mode definition where possible (AGENTS.md, Proof hygiene)."
+        findings := findings.push { rule := "tactic-mode-def", path := rel, line := selLo, message := msg }
+      -- Rule 10: `long-inline-def-by` (Tier C)
+      if !isMeta && !isTopBy && info.fileWords.contains "by" then
+        let (byTotal, byBlocks, byLines) := measureLongInlineBy info selLo hi
+        if byTotal ≥ 30 && (lineInRanges selLo changed || byLines.any (lineInRanges · changed)) then
+          findings := findings.push (Finding.mk "long-inline-def-by" rel selLo
+            s!"`{leafStr uName}` embeds {byTotal} non-blank tactic line(s) across {byBlocks} multi-line `by` block(s); extract long embedded proof blocks to `private theorem`s.")
+      -- Rule 6 on defs: `function-extend-handroll` (Tier A)
+      if !declUses.any (·.constName == "Function.extend_def") && hasFunctionExtendHandroll v.value then
+        let ln := (declUses.find? isChooseUse).map (·.line) |>.getD selLo
+        if lineInRanges ln changed then
+          findings := findings.push (Finding.mk "function-extend-handroll" rel ln
+            "Hand-rolled `if h : ∃ x, f x = y then ... h.choose`; consider `Function.extend`.")
+
+    | .thmInfo v =>
+      let typeConsts := v.type.getUsedConstants
+      let rwBlocks := collectRewriteBlocks info selLo hi
+
+      -- Rule 5: `eqvgen-induction` (Tier A)
+      if hasTrivialEqvGenRec v.value then
+        let ln := (declUses.find? fun u =>
+          u.constName == "Relation.EqvGen.rec" || u.constName == "Relation.EqvGen.recOn").map (·.line) |>.getD selLo
+        if lineInRanges ln changed then
+          findings := findings.push (Finding.mk "eqvgen-induction" rel ln
+            "`Relation.EqvGen.rec` / `induction` uses boilerplate `refl`/`symm`/`trans` branches; consider Mathlib's `Relation.eqvGen_le`, `Equivalence.eqvGen_iff`, or `Quot.eqvGen_sound`.")
+
+      -- Rule 6 on theorems: `function-extend-handroll` (Tier A)
+      if !declUses.any (·.constName == "Function.extend_def") && hasFunctionExtendHandroll v.value then
+        let ln := (declUses.find? isChooseUse).map (·.line) |>.getD selLo
+        if lineInRanges ln changed then
+          findings := findings.push (Finding.mk "function-extend-handroll" rel ln
+            "Hand-rolled `if h : ∃ x, f x = y then ... h.choose`; consider `Function.extend`.")
+
+      -- Rule 11: `junk-boundary-lemma` (Tier A)
+      if isExported && !isJunkExemptName ci.name then
+        let hasLog := typeConsts.contains `Real.log || typeConsts.contains `Real.logb
+        let hasDiv := hasNonLitDivExpr v.type
+        if hasLog || hasDiv then
+          let isLocalAtContra (ln : Nat) : Bool :=
+            let s := info.codeLines[ln - 1]?.getD ""
+            hasSub s " at " && !hasSub s "⊢" && !hasSub s "*" &&
+              ((Array.range 3).any (fun d =>
+                ["contradiction", "exfalso", "absurd", "omega", "linarith"].any (hasWordAt info (ln + d))) ||
+               (Array.range 4).any (fun d => ln > d && hasWordAt info (ln - d) "by_contra"))
+          let mut invoked : Array String := #[]; let mut hitLines : Array Nat := #[]
+          if hasLog then
+            let hits := declUses.filter fun u =>
+              (u.constName == "Real.log_zero" || u.constName == "Real.logb_zero") && !isLocalAtContra u.line
+            if !hits.isEmpty then invoked := invoked.push s!"`{hits[0]!.constName}`"; hitLines := hitLines ++ hits.map (·.line)
+          if hasDiv then
+            let hits := declUses.filter fun u => isJunkDivZeroConst u.constName && !isLocalAtContra u.line
+            if !hits.isEmpty then invoked := invoked.push s!"`{hits[0]!.constName}`"; hitLines := hitLines ++ hits.map (·.line)
+          if !invoked.isEmpty && (spanInRanges lo selLo changed || hitLines.any (lineInRanges · changed)) then
+            findings := findings.push (Finding.mk "junk-boundary-lemma" rel (hitLines.foldl min hi)
+              s!"Public `{leafStr uName}` invokes {" and ".intercalate invoked.toList} in its proof; invoking `log_zero`/`logb_zero`/`div_zero` often masks an omitted domain guard (`policy/statements.md`).")
+
+      -- Data-driven Tier B CountRules (Rules 1, 17, 21a/b, 24, 32a/b)
+      let mut wfEmitted := false
+      if !isTacticFile then
+        for cr in countRules do
+          if cr.rule == "wram-framed-bypass" && wfEmitted then continue
+          if !cr.pathFilter rel || cr.exemptPrefixes.any (fun p => rel.startsWith p) then continue
+          if !cr.sigPred typeConsts then continue
+          if cr.fileLevelTactic && (if cr.closureKey == "growth_poly" then fileHasGrowthPoly else false) then continue
+          let hits := declUses.filter (fun u => cr.combPred u.constName)
+          if hits.size < cr.minCount then continue
+          if let some cp := cr.corePred then
+            if (hits.filter (fun u => cp u.constName)).size < cr.minCore then continue
+          if declUses.any (fun u => cr.exclUsePred u.constName) then continue
+          if !hits.any (fun u => lineInRanges u.line changed) then continue
+          if !cr.fileLevelTactic && declInvokesTactic info lo hi cr.tactics then continue
+          let (c', exempt) ← inClosure c cr.closureKey cr.closureRoots; c := c'
+          if !exempt then
+            findings := findings.push {
+              rule := cr.rule, path := rel, line := hits[0]!.line
+              message := cr.mkMsg (leafStr uName) hits.size
+            }
+            if cr.rule == "wram-framed-bypass" then wfEmitted := true
+
+      -- Rule 2: `cast-linarith-bypass` (Tier C)
+      if fileHasCastCand && (typeConsts.any (fun n => n == `Real || n == `Rat || n == `Field) ||
+          declUses.any (fun u => u.constName == "Real" || u.constName == "Rat" || u.constName == "Field")) then
+        let mut castHit : Option (Nat × String) := none
+        let mut prevNB : Option (Nat × String) := none
+        for ln in [selLo : hi + 1] do
+          let s := info.codeLines[ln - 1]?.getD ""; let t := s.trimAscii.toString
+          if t.isEmpty then continue
+          let linTok? := if hasWordAt info ln "nlinarith" then some "nlinarith"
+            else if hasWordAt info ln "linarith" then some "linarith" else none
+          if let some ltok := linTok? then
+            let sug := if ltok == "nlinarith" then "cast_nlinarith" else "cast_linarith"
+            let before := (s.splitOn ltok).headD ""
+            if hasSub before "push_cast" && (hasSub before ";" || hasSub before "<;>") &&
+                !hasSub before "push_cast [" && !hasSub before "field_simp" && lineInRanges ln changed then
+              castHit := some (ln, s!"`push_cast` immediately before `{ltok}`; consider `{sug}` from `CslibFrontier.Tactic.LinarithCast`."); break
+            if let some (pLn, pStr) := prevNB then
+              if (t.startsWith ltok || t.startsWith s!"constructor <;> {ltok}") &&
+                  hasWordAt info pLn "push_cast" && !hasSub pStr "push_cast [" &&
+                  !hasWordAt info pLn "field_simp" && !hasWordAt info pLn "linarith" && !hasWordAt info pLn "nlinarith" &&
+                  proofIndentOf pStr == proofIndentOf s && (lineInRanges pLn changed || lineInRanges ln changed) then
+                castHit := some (pLn, s!"`push_cast` immediately before `{ltok}` (line {ln}); consider `{sug}` from `CslibFrontier.Tactic.LinarithCast`."); break
+            if t.startsWith ltok || t.startsWith s!"· {ltok}" then
+              let linPI := proofIndentOf s
+              for back in [max selLo (ln - 3) : ln] do
+                let bs := info.codeLines[back - 1]?.getD ""
+                let bTrim := bs.trimAscii.toString
+                let bPI := proofIndentOf bs
+                if (bTrim.startsWith "have " || bTrim.startsWith "· have ") && bPI ≤ linPI &&
+                    hasSub bs ":= by exact_mod_cast" && !hasSub bs "(by exact_mod_cast" &&
+                    !hasSub bs "calc" && !hasSub bs "≠" && !hasWordAt info back "field_simp" &&
+                    (hasSub bs "ℝ" || hasSub bs "ℚ" || hasWordAt info back "Real" || hasWordAt info back "Rat") &&
+                    (lineInRanges back changed || lineInRanges ln changed) then
+                  let scopeOk := (Array.range (ln - back)).all fun d =>
+                    let mid := info.codeLines[back + d]?.getD ""
+                    mid.trimAscii.toString.isEmpty || indentOf mid ≥ bPI
+                  let afterHave := (bs.splitOn "have ").tailD [] |>.headD "" |>.trimAscii.toString
+                  let hname := (afterHave.splitOn " ").headD "" |>.splitOn ":" |>.headD "" |>.trimAscii.toString
+                  let nameClean := hname.isEmpty || hname == "_" || hname.startsWith "(" || hname.startsWith ":" ||
+                    (!(hasWordAt info ln hname) &&
+                     (Array.range (ln - back - 1)).all (fun d => !hasWordAt info (back + 1 + d) hname) &&
+                     Id.run do
+                       for k in [ln + 1 : hi + 1] do
+                         let ks := info.codeLines[k - 1]?.getD ""
+                         if ks.trimAscii.toString.isEmpty then continue
+                         if indentOf ks < bPI then break
+                         if hasWordAt info k hname then return false
+                       return true)
+                  if scopeOk && nameClean then
+                    castHit := some (back, s!"`exact_mod_cast` followed within {ln - back} line(s) by `{ltok}` (line {ln}); consider `{sug}` from `CslibFrontier.Tactic.LinarithCast`."); break
+            if castHit.isSome then break
+          prevNB := some (ln, s)
+        if let some (ln, msg) := castHit then
+          let (c', exempt) ← inClosure c "cast_linarith" #[`CslibFrontier.Tactic.LinarithCast]; c := c'
+          if !exempt then findings := findings.push { rule := "cast-linarith-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 3: `pmf-bypass` (Tier B)
+      let pmfComm := declUses.filter (·.constName == "PMF.bind_comm")
+      if !pmfComm.isEmpty && !declInvokesTactic info lo hi ["pmf_swap", "pmf_hoist"] then
+        let hasCongrBind := declUses.any (·.constName == "congrArg") && declUses.any (·.constName == "PMF.bind") &&
+          (Array.range (hi + 1 - lo)).any fun i => hasSub (info.codeLines[lo + i - 1]?.getD "") "congrArg (PMF.bind"
+        let mut hit? : Option (Nat × String) := none
+        if hasCongrBind && pmfComm.any (fun u => lineInRanges u.line changed) then
+          hit? := some (pmfComm[0]!.line, "`PMF.bind_comm` paired with `congrArg (PMF.bind ...)` in one proof; consider `pmf_swap` from `CslibFrontier.Tactic.PMFSwap`.")
+        else
+          for u in pmfComm do
+            for ln in [max lo (u.line - 4) : min hi (u.line + 4) + 1] do
+              let s := info.codeLines[ln - 1]?.getD ""
+              let isPeel := (hasSub s "congr 1" && (hasWordAt info ln "funext" || hasWordAt info ln "ext" || hasWordAt info ln "with"))
+                || hasSub s "congrArg _ (funext"
+                || (hasSub s "congr 1" && ln < hi && (hasWordAt info (ln + 1) "funext" || hasWordAt info (ln + 1) "ext"))
+              if isPeel && sameBranchWithin info u.line ln 4 (stopOnHave := true) &&
+                  (lineInRanges u.line changed || lineInRanges ln changed) then
+                hit? := some (min u.line ln, "`PMF.bind_comm` paired with manual bind-peeling; consider `pmf_swap` from `CslibFrontier.Tactic.PMFSwap`."); break
+            if hit?.isSome then break
+        if let some (ln, msg) := hit? then
+          let (c', exempt) ← inClosure c "pmf_swap" #[`CslibFrontier.Tactic.PMFSwap]; c := c'
+          if !exempt then findings := findings.push { rule := "pmf-bypass", path := rel, line := ln, message := msg }
+      let pmfBB := declUses.filter (·.constName == "PMF.bind_bind")
+      let pmfBM := declUses.filter (·.constName == "PMF.bind_map")
+      if !pmfBB.isEmpty && !pmfBM.isEmpty then
+        if let some (blkLo, _, _) := rwBlocks.find? fun (blo, bhi, txt) =>
+            hasSub txt "simp only" &&
+            pmfBB.any (fun u => u.line ≥ blo && u.line ≤ bhi) &&
+            pmfBM.any (fun u => u.line ≥ blo && u.line ≤ bhi) &&
+            spanInRanges blo bhi changed then
+          let (c', exempt) ← inClosure c "pmf_norm" #[`CslibFrontier.Languages.Probabilistic.Norm]; c := c'
+          if !exempt then
+            findings := findings.push (Finding.mk "pmf-bypass" rel blkLo
+              "`simp only` rewrites with both `PMF.bind_bind` and `PMF.bind_map`; consider `simp only [pmf_norm]` from `CslibFrontier.Languages.Probabilistic.Norm`.")
+
+      -- Rule 4: `finset-card-bypass` (Tier B)
+      let cardUses := declUses.filter (fun u => isBapaCard u.constName)
+      if cardUses.size ≥ 2 && info.fileWords.contains "omega" && !declInvokesTactic info lo hi ["finset_card"] then
+        for ln in [selLo : hi + 1] do
+          if !hasWordAt info ln "omega" || hasSub (info.codeLines[ln - 1]?.getD "") "Nat.cast_sub" then continue
+          let near := cardUses.filter fun u => u.line ≤ ln && ln - u.line ≤ 6 && sameBranchWithin info u.line ln 6
+          if near.size ≥ 2 && (lineInRanges ln changed || near.any (fun u => lineInRanges u.line changed)) then
+            let (c', exempt) ← inClosure c "finset_card" #[`CslibFrontier.Tactic.FinsetCard]; c := c'
+            if !exempt then
+              findings := findings.push (Finding.mk "finset-card-bypass" rel near[0]!.line
+                s!"`{leafStr uName}` combines {near.size} `Finset.card_*` lemmas with `omega` (line {ln}); consider `finset_card` from `CslibFrontier.Tactic.FinsetCard`.")
+            break
+
+      -- Rule 13: `update-simp-bypass` (Tier B)
+      let updNe := declUses.filter fun u => u.constName == "Function.update_of_ne" || u.constName == "Function.update_noteq"
+      let updCore := declUses.filter fun u =>
+        u.constName == "Function.update_of_ne" || u.constName == "Function.update_noteq" || u.constName == "Function.update_self"
+      let updApply := declUses.filter (·.constName == "Function.update_apply")
+      if !isTacticFile && (!updCore.isEmpty || !updApply.isEmpty) && !declInvokesTactic info lo hi ["update_simp"] then
+        let mut updHit : Option (Nat × String) := none
+        for u in updCore do
+          let win := updCore.filter fun v => v.line ≥ u.line && v.line ≤ u.line + 2
+          let hasDis := win.any fun v =>
+            ["omega", "wram_omega", "stride_omega", "decide", "contradiction"].any (hasWordAt info v.line)
+          if win.size ≥ 2 && hasDis && win.any (fun v => lineInRanges v.line changed) then
+            updHit := some (u.line, "Chained `Function.update` peeling with inline disproof; consider `update_simp` from `CslibFrontier.Tactic.UpdateSimp`."); break
+        if updHit.isNone then
+          for u in updNe do
+            let win := updNe.filter fun v => v.line ≥ u.line && v.line ≤ u.line + 3
+            if win.size ≥ 3 && win.any (fun v => lineInRanges v.line changed) then
+              updHit := some (u.line, s!"Chained `Function.update_of_ne` peeling ({win.size} steps); consider `update_simp` from `CslibFrontier.Tactic.UpdateSimp`."); break
+        if updHit.isNone then
+          for u in updNe do
+            let s := info.codeLines[u.line - 1]?.getD ""
+            if (hasWordAt info u.line "repeat" || (hasWordAt info u.line "split_ifs" && hasSub s "<;>")) && lineInRanges u.line changed then
+              updHit := some (u.line, "Repeated/conditional `Function.update` peeling; consider `update_simp` from `CslibFrontier.Tactic.UpdateSimp`."); break
+        if updHit.isNone then
+          for u in updApply do
+            let s := info.codeLines[u.line - 1]?.getD ""
+            let isDisch := hasSub s "disch :=" && (hasWordAt info u.line "omega" || hasWordAt info u.line "decide")
+            let hasPrevFunext := (Array.range 3).any fun d =>
+              u.line > d && (hasWordAt info (u.line - d) "funext" || hasWordAt info (u.line - d) "ext")
+            let nearSplit := !hasPrevFunext && (Array.range 3).any fun d =>
+              hasWordAt info (u.line + d) "split_ifs" || hasWordAt info (u.line + d) "if_neg"
+            if (isDisch || nearSplit) && lineInRanges u.line changed then
+              updHit := some (u.line, "Manual `Function.update_apply` simplification; consider `update_simp` from `CslibFrontier.Tactic.UpdateSimp`."); break
+        if let some (ln, msg) := updHit then
+          let (c', exempt) ← inClosure c "update_simp" #[`CslibFrontier.Tactic.UpdateSimp]; c := c'
+          if !exempt then findings := findings.push { rule := "update-simp-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 14: `enc-len-bypass` (Tier B)
+      let encStruct := declUses.filter (fun u => isEncLenStruct u.constName)
+      let encLeaf := declUses.filter fun u =>
+        (u.constName.startsWith "Cslib.Encoding." || u.constName.startsWith "Turing.MultiTapeTM.") &&
+          ["encUnary_apply", "encBits_apply", "encBool_apply"].contains (leafStr u.constName)
+      let listLen := declUses.filter fun u =>
+        ["List.length_replicate", "List.length_nil", "List.length_cons", "List.length_append"].contains u.constName
+      if !isTacticFile && (!encStruct.isEmpty || (!encLeaf.isEmpty && !listLen.isEmpty)) &&
+          !declInvokesTactic info lo hi ["enc_len"] then
+        for (blkLo, blkHi, _) in rwBlocks do
+          let hasS := encStruct.any fun u => u.line ≥ blkLo && u.line ≤ blkHi
+          let hasL := encLeaf.any (fun u => u.line ≥ blkLo && u.line ≤ blkHi) &&
+            listLen.any (fun u => u.line ≥ blkLo && u.line ≤ blkHi)
+          if !(hasS || hasL) then continue
+          if let some (omLn, tok) := followedByArith? info blkHi hi (allowLiaLin := true) then
+            if spanInRanges blkLo omLn changed then
+              let (c', exempt) ← inClosure c "enc_len" #[`CslibFrontier.Tactic.EncLen]; c := c'
+              if !exempt then
+                findings := findings.push (Finding.mk "enc-len-bypass" rel blkLo
+                  s!"Manual encoding-length expansion immediately before `{tok}` (line {omLn}); consider `enc_len` from `CslibFrontier.Tactic.EncLen`.")
+              break
+
+      -- Rule 15: `supp-cases-bypass` (Tier B)
+      let suppUses := declUses.filter (fun u => isSuppNormLemma u.constName)
+      if !isTacticFile && suppUses.size ≥ 2 && !declInvokesTactic info lo hi ["supp_cases"] then
+        let mut hit? : Option (Nat × String) := none
+        for (blkLo, blkHi, txt) in rwBlocks do
+          if (hasSub txt "simp only" || hasSub txt "rw " || hasSub txt "rw[") && hasSub txt " at " &&
+              !hasSub txt "⊢" && !hasSub txt "*" &&
+              (suppUses.filter fun u => u.line ≥ blkLo && u.line ≤ blkHi).size ≥ 2 &&
+              spanInRanges blkLo blkHi changed then
+            hit? := some (blkLo, "Manual support-membership expansion at hypothesis; consider `supp_cases` from `CslibFrontier.Tactic.SuppCases`."); break
+        if hit?.isNone then
+          let iffMp := suppUses.filter fun u =>
+            isSuppIff u.constName && (hasSub (info.codeLines[u.line - 1]?.getD "") ".mp" ||
+              hasSub (info.codeLines[u.line - 1]?.getD "") ".1")
+          for i in [0 : iffMp.size] do
+            if i + 1 < iffMp.size then
+              let a := iffMp[i]!; let b := iffMp[i + 1]!
+              if sameBranchWithin info a.line b.line 10 (stopOnHave := true) &&
+                  (lineInRanges a.line changed || lineInRanges b.line changed) then
+                hit? := some (a.line, s!"Chained manual `.mp`/`.1` support-membership inversions (lines {a.line}-{b.line}); consider `supp_cases` from `CslibFrontier.Tactic.SuppCases`."); break
+        if let some (ln, msg) := hit? then
+          let (c', exempt) ← inClosure c "supp_cases" #[`CslibFrontier.Tactic.SuppCases]; c := c'
+          if !exempt then findings := findings.push { rule := "supp-cases-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 16: `wram-omega-bypass` (Tier C)
+      if fileHasWramCand then
+        let stdPfx := ["Nat.", "Int.", "List.", "Prod.", "Fin.", "Option.", "Sum.", "Bool.",
+          "Set.", "Function.", "Eq.", "Subtype.", "Vector.", "Array.", "BitVec.", "Finset."]
+        let mut hit? : Option (Nat × String) := none
+        for ln in [selLo : hi + 1] do
+          let isUnf := hasWordAt info ln "unfold"
+          let s := info.codeLines[ln - 1]?.getD ""
+          let isDsimp := hasSub s "dsimp only ["; let isSimp := hasSub s "simp only ["
+          if !(isUnf || isDsimp || isSimp) || hasSub s "try unfold" then continue
+          let some (omLn, _) := followedByArith? info ln hi | continue
+          if !spanInRanges ln omLn changed then continue
+          let hasFits := isWramFile && (hasWordAt info ln "Fits" ||
+            declUses.any (fun u => u.line == ln && u.constName == "Cslib.WordRAM.Fits"))
+          let hasWramArith := info.wramArithDecls.toArray.any (hasWordAt info ln)
+          let domUses := declUses.filter fun u => u.line == ln && !stdPfx.any (fun p => u.constName.startsWith p)
+          if hasFits then
+            hit? := some (ln, s!"Manual unfolding of `Fits` immediately before `omega` (line {omLn}); consider `fits` or `wram_omega` from `CslibFrontier.Tactic.WramOmega`."); break
+          else if hasWramArith then
+            hit? := some (ln, s!"Manual unfolding of `@[wram_arith]` definition(s) immediately before `omega` (line {omLn}); consider `wram_omega` from `CslibFrontier.Tactic.WramOmega`."); break
+          else if !isSimp && hasSub rel "WordRAM" && domUses.size ≥ 2 then
+            hit? := some (ln, s!"Manual `unfold`/`dsimp only` of {domUses.size} definitions immediately before `omega` (line {omLn}) in a WordRAM proof; consider `@[wram_arith]` + `wram_omega`."); break
+        if let some (ln, msg) := hit? then
+          let (c', exempt) ← inClosure c "wram_omega" #[`CslibFrontier.Tactic.WramOmega]; c := c'
+          if !exempt then findings := findings.push { rule := "wram-omega-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 18: `negligible-bypass` (Tier B)
+      if !isTacticFile && !rel.startsWith "CslibFrontier/Crypto/Negligible" &&
+          !hasSub uName "not_negligible_" && !declInvokesTactic info lo hi ["negligible"] then
+        let negBounds := declUses.filter (fun u => isNegBound u.constName)
+        let negCombs := declUses.filter (fun u => isNegComb u.constName)
+        if (!negBounds.isEmpty || negCombs.size ≥ 2) && !declUses.any (fun u => hasSub u.constName "not_negligible_") then
+          let negNear := declUses.filter fun u =>
+            isNegComb u.constName || u.constName == "Real.toNNReal" || leafStr u.constName == "negligible_geometric"
+          let mut hit? : Option (Nat × String) := none
+          for b in negBounds do
+            if let some p := negNear.find? (fun n => sameBranchWithin info b.line n.line 10 (stopOnHave := true)) then
+              if lineInRanges b.line changed || lineInRanges p.line changed then
+                hit? := some (b.line, "upper-bound + closure combinator"); break
+          if hit?.isNone && negCombs.size ≥ 2 && negCombs.any (fun u => lineInRanges u.line changed) then
+            hit? := some (negCombs[0]!.line, s!"{negCombs.size} closure combinators")
+          if let some (ln, kind) := hit? then
+            let (c', exempt) ← inClosure c "negligible" #[`CslibFrontier.Tactic.Negligible]; c := c'
+            if !exempt then
+              findings := findings.push (Finding.mk "negligible-bypass" rel ln
+                s!"Manual `Negligible` proof ({kind}); consider `negligible` / `negligible using` from `CslibFrontier.Tactic.Negligible`.")
+
+      -- Rules 19 & 29: `ennreal-to-real-bypass` & `ennreal-to-nnreal-bypass` (Tier B)
+      if !isTacticFile && declUses.any (·.constName.startsWith "ENNReal.") then
+        let isRPush (s : String) := s.startsWith "ENNReal." &&
+          ["toReal_add", "toReal_mul", "toReal_sum", "toReal_prod", "toReal_pow", "toReal_inv",
+            "toReal_div", "toReal_natCast", "toReal_ofNat", "toReal_one", "toReal_zero",
+            "toReal_ofReal", "toReal_sub_of_le", "tsum_toReal_eq", "coe_toReal", "toReal_rpow"].contains (leafStr s)
+        let isRSide (s : String) := s.startsWith "ENNReal." &&
+          ["toReal_add", "toReal_sum", "toReal_sub_of_le", "tsum_toReal_eq", "toReal_ofReal", "toReal_rpow"].contains (leafStr s)
+        let isRNontriv (s : String) := isRPush s && !["toReal_natCast", "toReal_ofNat", "toReal_one", "toReal_zero"].contains (leafStr s)
+        let isRBridge (s : String) := s.startsWith "ENNReal." &&
+          ["toReal_mono", "toReal_strict_mono", "toReal_le_toReal", "toReal_lt_toReal",
+            "toReal_eq_toReal_iff", "toReal_eq_toReal_iff'", "ofReal_le_iff_le_toReal", "le_ofReal_iff_toReal_le"].contains (leafStr s)
+        if let some f := checkEnnPush info "ennreal-to-real-bypass" "ENNReal.toReal" "ennreal_to_real"
+            "CslibFrontier.Tactic.ENNRealToReal" isRPush isRSide isRNontriv isRBridge declUses rwBlocks lo hi changed then
+          let (c', exempt) ← inClosure c "ennreal_to_real" #[`CslibFrontier.Tactic.ENNRealToReal]; c := c'
+          if !exempt then findings := findings.push f
+        let isNPush (s : String) := s.startsWith "ENNReal." &&
+          ["toNNReal_add", "toNNReal_mul", "toNNReal_sum", "toNNReal_prod", "toNNReal_pow",
+            "toNNReal_inv", "toNNReal_div", "toNNReal_natCast", "toNNReal_ofNat", "toNNReal_one",
+            "toNNReal_zero", "toNNReal_coe", "toNNReal_sub", "coe_toNNReal"].contains (leafStr s)
+        let isNSide (s : String) := s.startsWith "ENNReal." &&
+          ["toNNReal_add", "toNNReal_sum", "toNNReal_sub", "coe_toNNReal"].contains (leafStr s)
+        let isNNontriv (s : String) := isNPush s && !["toNNReal_natCast", "toNNReal_ofNat", "toNNReal_one", "toNNReal_zero"].contains (leafStr s)
+        let isNBridge (s : String) := s.startsWith "ENNReal." &&
+          ["toNNReal_mono", "toNNReal_le_toNNReal", "toNNReal_eq_toNNReal_iff", "toNNReal_eq_toNNReal_iff'",
+            "coe_le_iff_le_toNNReal", "le_coe_iff_toNNReal_le", "toNNReal_le_iff_le_coe", "coe_le_toNNReal_iff"].contains (leafStr s)
+        if let some f := checkEnnPush info "ennreal-to-nnreal-bypass" "ENNReal.toNNReal" "ennreal_to_nnreal"
+            "CslibFrontier.Tactic.ENNRealToNNReal" isNPush isNSide isNNontriv isNBridge declUses rwBlocks lo hi changed then
+          let (c', exempt) ← inClosure c "ennreal_to_nnreal" #[`CslibFrontier.Tactic.ENNRealToNNReal]; c := c'
+          if !exempt then findings := findings.push f
+
+      -- Rule 20: `game-hop-bypass` (Tier B)
+      if !isTacticFile then
+        let isTri (s : String) := s == "Cslib.Probability.CloseTo.trans" ||
+          ((hasSub s ".Game." || hasSub s ".Encryption." || hasSub s ".Experiment.") &&
+            ["advantage_triangle", "coe_advantage_triangle_add"].contains (leafStr s))
+        let isPeel (s : String) := s == "Cslib.Probability.CloseTo.bind_right" ||
+          ((hasSub s ".Game." || hasSub s ".Encryption." || hasSub s ".Experiment.") &&
+            ["advantage_bind_le", "advantage_bind_le_of_support", "advantage_bind_le_nnreal",
+              "coe_advantage_bind_le_of_support", "coe_advantage_runStatelessOracle_le_of_support",
+              "runStatelessOracle_congr_on_support"].contains (leafStr s))
+        let tris := declUses.filter (fun u => isTri u.constName)
+        let peels := declUses.filter (fun u => isPeel u.constName)
+        if !tris.isEmpty || peels.size ≥ 2 then
+          let (c', exempt) ← inClosure c "game_hop" #[`CslibFrontier.Tactic.GameHop]; c := c'
+          if !exempt then
+            let mut triLn := 0
+            if !tris.isEmpty && !declInvokesTactic info lo hi ["game_trans"] then
+              if tris.size ≥ 2 && tris.any (fun u => lineInRanges u.line changed) then
+                triLn := tris[0]!.line
+                findings := findings.push (Finding.mk "game-hop-bypass" rel triLn
+                  s!"Chained manual game-hop triangle steps ({tris.size} calls); consider `game_trans` from `CslibFrontier.Tactic.GameHop`.")
+              else if tris.size == 1 then
+                let t := tris[0]!
+                let sups := declUses.filter fun u =>
+                  (u.constName == "NNReal.coe_le_coe" || u.constName == "NNReal.coe_add" || leafStr u.constName == "advantage_comm")
+                  && sameBranchWithin info t.line u.line 6
+                if !sups.isEmpty && (lineInRanges t.line changed || sups.any (fun u => lineInRanges u.line changed)) then
+                  triLn := t.line
+                  findings := findings.push (Finding.mk "game-hop-bypass" rel triLn
+                    "Manual game-hop triangle step with symmetry/coercion plumbing; consider `game_trans` from `CslibFrontier.Tactic.GameHop`.")
+            if peels.size ≥ 2 && !declInvokesTactic info lo hi ["peel_binds"] then
+              for i in [0 : peels.size - 1] do
+                let a := peels[i]!; let b := peels[i + 1]!
+                if a.line != triLn && sameBranchWithin info a.line b.line 15 (stopOnHave := true) &&
+                    (lineInRanges a.line changed || lineInRanges b.line changed) then
+                  findings := findings.push (Finding.mk "game-hop-bypass" rel a.line
+                    s!"Chained manual bind-peeling steps (lines {a.line}-{b.line}); consider `peel_binds` from `CslibFrontier.Tactic.GameHop`.")
+                  break
+
+      -- Rule 22: `fits-bypass` (Tier B)
+      if !isTacticFile then
+        let fitsHits := declUses.filter (·.constName == "Cslib.WordRAM.Fits.of_le")
+        if !fitsHits.isEmpty && !declInvokesTactic info lo hi ["fits"] then
+          if let some u := fitsHits.find? (fun u => fitsArgIsLinear (info.codeLines[u.line - 1]?.getD "") u.col && lineInRanges u.line changed) then
+            let (c', exempt) ← inClosure c "fits" #[`CslibFrontier.Tactic.Fits]; c := c'
+            if !exempt then
+              findings := findings.push (Finding.mk "fits-bypass" rel u.line
+                "Manual linear `Fits.of_le` word-size bound; consider `fits` from `CslibFrontier.Tactic.Fits`.")
+
+      -- Rule 23: `stride-omega-bypass` (Tier C)
+      if !isTacticFile && hasSub rel "WordRAM" && !declInvokesTactic info lo hi ["stride_omega"] then
+        let isSMul (s : String) := ["Nat.mul_le_mul_left", "Nat.mul_le_mul_right", "Nat.mul_lt_mul_left",
+          "Nat.mul_lt_mul_right", "Nat.mul_le_mul_of_pos_left", "Nat.mul_le_mul_of_pos_right",
+          "Nat.mul_lt_mul_of_pos_left", "Nat.mul_lt_mul_of_pos_right"].contains s
+        let isSDm (s : String) := ["Nat.div_add_mod", "Nat.div_add_mod'", "Nat.mul_add_div",
+          "Nat.add_mul_div_left", "Nat.add_mul_div_right", "Nat.mul_add_mod",
+          "Nat.div_lt_of_lt_mul", "Nat.lt_div_iff_mul_lt", "Nat.le_div_iff_mul_le"].contains s
+        let mulHits := declUses.filter (fun u => isSMul u.constName)
+        let dmHits := declUses.filter (fun u => isSDm u.constName)
+        if !mulHits.isEmpty || !dmHits.isEmpty then
+          let hasExcl := typeConsts.any (fun n => n == `Real || n == `Nat.clog || n == `Nat.log) ||
+            declUses.any (fun u => u.constName == "Real" || u.constName == "Nat.clog" ||
+              u.constName == "Nat.log" || hasSub u.constName "iterLog" ||
+              hasSub u.constName "iterClog" || u.constName.startsWith "Nat.pow_") ||
+            declInvokesTactic info lo hi ["nlinarith", "ring"]
+          if !hasExcl then
+            let succHits := declUses.filter fun u =>
+              ["Nat.succ_mul", "Nat.mul_succ", "Nat.add_one_mul", "Nat.mul_add_one"].contains u.constName
+            let dmSup := declUses.filter fun u =>
+              ["Nat.div_eq_of_lt", "Nat.mod_lt", "Nat.mul_comm", "mul_comm"].contains u.constName
+            let mut hit? : Option (Nat × String) := none
+            for m in mulHits do
+              if let some sc := succHits.find? (fun x => sameBranchWithin info m.line x.line 4) then
+                if lineInRanges m.line changed || lineInRanges sc.line changed then
+                  hit? := some (m.line, "strided product monotonicity + `succ_mul`/`mul_succ`"); break
+              if hasWordAt info m.line "have" && !hasSub (info.codeLines[m.line - 1]?.getD "") "^" then
+                for omLn in [m.line : min hi (m.line + 3) + 1] do
+                  if hasWordAt info omLn "omega" && sameBranchWithin info m.line omLn 3 &&
+                      (lineInRanges m.line changed || lineInRanges omLn changed) then
+                    hit? := some (m.line, "strided product `have` + `omega`"); break
+              if hit?.isSome then break
+            if hit?.isNone then
+              for d in dmHits do
+                if hasSub (info.codeLines[d.line - 1]?.getD "") "^" then continue
+                if let some sp := dmSup.find? (fun x => sameBranchWithin info d.line x.line 5) then
+                  if lineInRanges d.line changed || lineInRanges sp.line changed then
+                    hit? := some (d.line, "variable-divisor `div`/`mod` arithmetic"); break
+                for omLn in [d.line : min hi (d.line + 5) + 1] do
+                  if hasWordAt info omLn "omega" && sameBranchWithin info d.line omLn 5 &&
+                      (lineInRanges d.line changed || lineInRanges omLn changed) then
+                    hit? := some (d.line, "variable-divisor `div`/`mod` arithmetic"); break
+                if hit?.isSome then break
+            if let some (ln, kind) := hit? then
+              let (c', exempt) ← inClosure c "stride_omega" #[`CslibFrontier.Tactic.StrideOmega]; c := c'
+              if !exempt then
+                findings := findings.push (Finding.mk "stride-omega-bypass" rel ln
+                  s!"Manual WordRAM {kind}; consider `stride_omega` from `CslibFrontier.Tactic.StrideOmega`.")
+
+      -- Rule 25: `compute-degree-bypass` (Tier B; recognizes BOTH `compute_degree` AND `nat_degree`!)
+      if !isTacticFile && !declInvokesTactic info lo hi ["compute_degree", "compute_degree!", "nat_degree"] then
+        let degCombs := declUses.filter fun u => isPolyDegAll u.constName && hasSub u.constName "_le"
+        let degAll := declUses.filter (fun u => isPolyDegAll u.constName)
+        if !degCombs.isEmpty && degAll.size ≥ 2 && !typeConsts.contains ``LT.lt &&
+            !declUses.any (fun u => u.constName == "Finset.sum" || u.constName == "Finset.prod" ||
+              hasSub u.constName "comp_le" || u.constName == "lt_of_le_of_lt" || u.constName == "max_lt") then
+          for cl in degCombs do
+            let near := degAll.filter fun a => sameBranchWithin info cl.line a.line 8 (stopOnHave := true) (stopOnCalc := true)
+            let mut dist : Std.HashSet String := {}
+            for a in near do dist := dist.insert a.constName
+            if dist.size ≥ 2 && near.any (fun a => lineInRanges a.line changed) then
+              findings := findings.push (Finding.mk "compute-degree-bypass" rel cl.line
+                s!"Manual univariate polynomial degree bound ({dist.size} degree lemmas); consider `compute_degree` / `compute_degree!` or `nat_degree`.")
+              break
+
+      -- Rule 26: `valid-prog-bypass` (Tier B)
+      if !isTacticFile && !fileHasValidProg then
+        let isMC (s : String) := hasSub s "memoryCost_" &&
+          ["memoryCost_pure", "memoryCost_bind", "memoryCost_bind'", "memoryCost_ite",
+            "memoryCost_read", "memoryCost_write", "memoryCost_alloc", "memoryCost_allocDirty"].contains (leafStr s)
+        let mcAll := declUses.filter (fun u => isMC u.constName)
+        let mcNp := mcAll.filter (fun u => leafStr u.constName != "memoryCost_pure")
+        let vpHits := declUses.filter (fun u => isValidProgComb u.constName)
+        if !mcNp.isEmpty || vpHits.size ≥ 3 then
+          let mut hit? : Option (Nat × String) := none
+          for (blkLo, blkHi, txt) in rwBlocks do
+            if !(hasSub txt "simp only" || hasSub txt "rw " || hasSub txt "rw[") || hasSub txt " at " then continue
+            let nNp := (mcNp.filter fun u => u.line ≥ blkLo && u.line ≤ blkHi).size
+            let nAll := (mcAll.filter fun u => u.line ≥ blkLo && u.line ≤ blkHi).size
+            if nNp ≥ 2 && spanInRanges blkLo blkHi changed then
+              hit? := some (blkLo, s!"Manual `memoryCost` unfolding ({nAll} lemmas); consider `prog_cost` from `CslibFrontier.Tactic.ValidProg`."); break
+            else if nNp ≥ 1 && nAll ≥ 2 then
+              if let some (omLn, _) := followedByArith? info blkHi hi then
+                if spanInRanges blkLo omLn changed then
+                  hit? := some (blkLo, s!"Manual `memoryCost` unfolding ({nAll} lemmas); consider `prog_cost` from `CslibFrontier.Tactic.ValidProg`."); break
+          if hit?.isNone && vpHits.size ≥ 3 && vpHits.any (fun u => lineInRanges u.line changed) then
+            hit? := some (vpHits[0]!.line, s!"Manual `ValidProg` decomposition ({vpHits.size} steps); consider `valid_prog` from `CslibFrontier.Tactic.ValidProg`.")
+          if let some (ln, msg) := hit? then
+            let (c', exempt) ← inClosure c "valid_prog" #[`CslibFrontier.Tactic.ValidProg]; c := c'
+            if !exempt then findings := findings.push { rule := "valid-prog-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 27: `circuit-bound-bypass` (Tier B)
+      if !isTacticFile && typeConsts.contains ``LE.le && !declInvokesTactic info lo hi ["circuit_bound"] then
+        let qualHits := declUses.filter (fun u => isCircuitQual u.constName)
+        if !qualHits.isEmpty then
+          let coreHits := declUses.filter fun u =>
+            isCircuitQual u.constName ||
+              ((leafStr u.constName |>.startsWith "depth_") || (leafStr u.constName |>.startsWith "depthWith_") ||
+                (leafStr u.constName |>.startsWith "size_")) && u.constName.endsWith "Circuit_le"
+          let supHits := declUses.filter fun u =>
+            u.constName == "max_le" || u.constName == "Nat.add_le_add" ||
+              (hasSub u.constName ".Circuit." && ["depth_wiring", "depth_oneGate", "depthWith_wiring",
+                "depthWith_oneGate", "size_wiring", "size_oneGate"].contains (leafStr u.constName))
+          let mut hit? : Option (Nat × String) := none
+          for q in qualHits do
+            let nearC := coreHits.filter fun a => (a.line != q.line || a.col != q.col) && sameBranchWithin info q.line a.line 8 (stopOnCalc := true)
+            if !nearC.isEmpty && (lineInRanges q.line changed || nearC.any (fun a => lineInRanges a.line changed)) then
+              hit? := some (q.line, s!"Chained manual circuit/formula depth/size bounds ({nearC.size + 1} lemmas); consider `circuit_bound` from `CslibFrontier.Tactic.CircuitBound`."); break
+            let nearS := supHits.filter fun s => sameBranchWithin info q.line s.line 6 (stopOnCalc := true)
+            if !nearS.isEmpty && (lineInRanges q.line changed || nearS.any (fun s => lineInRanges s.line changed)) then
+              hit? := some (q.line, "Manual circuit/formula depth/size bound paired with `max_le`/`add_le_add`/wiring plumbing; consider `circuit_bound` from `CslibFrontier.Tactic.CircuitBound`."); break
+          if let some (ln, msg) := hit? then
+            let (c', exempt) ← inClosure c "circuit_bound" #[`CslibFrontier.Tactic.CircuitBound, `CslibFrontier.Computability.Circuit.Simps]; c := c'
+            if !exempt then findings := findings.push { rule := "circuit-bound-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 28: `fin-index-bypass` (Tier B)
+      if !isTacticFile && info.fileWords.contains "omega" && !declInvokesTactic info lo hi ["fin_index"] then
+        let finAll := declUses.filter (fun u => isFinAll u.constName)
+        let finVal := declUses.filter (·.constName.startsWith "Fin.val_")
+        if !finAll.isEmpty || !finVal.isEmpty then
+          let mut hit? : Option (Nat × String) := none
+          for (blkLo, blkHi, txt) in rwBlocks do
+            let ls := finAll.filter fun u => u.line ≥ blkLo && u.line ≤ blkHi
+            if ls.size < 2 then continue
+            if !(hasSub txt "simp only" || hasSub txt "rw " || hasSub txt "rw[") || hasSub txt "-Fin." then continue
+            let mut dist : Std.HashSet String := {}; let mut hasCore := false
+            for u in ls do
+              dist := dist.insert u.constName
+              if !["Fin.val_succ", "Fin.val_pred", "Fin.val_last", "Fin.val_zero", "Fin.val_one"].contains u.constName then
+                hasCore := true
+            let hasExcl := declUses.any fun u => u.line ≥ blkLo && u.line ≤ blkHi &&
+              (["Finset.", "Set.", "List.", "PMF.", "Multiset.", "Fintype.", "Option.", "Sum.",
+                "Bool."].any (fun p => u.constName.startsWith p) || hasSub u.constName "Formula.realize_")
+            if hasCore && dist.size ≥ 2 && !hasExcl then
+              if let some (omLn, _) := followedByArith? info blkHi hi then
+                if spanInRanges blkLo omLn changed then
+                  hit? := some (blkLo, s!"Manual `Fin` value expansion ({dist.size} lemmas) immediately before `omega` (line {omLn}); consider `fin_index` from `CslibFrontier.Tactic.FinIndex`."); break
+          if hit?.isNone then
+            for u in finVal do
+              let s := info.codeLines[u.line - 1]?.getD ""
+              if hasSub s "simp [" && !hasSub s "simp only" &&
+                  (declUses.filter (·.line == u.line)).all (·.constName.startsWith "Fin.val_") then
+                if let some (omLn, _) := followedByArith? info u.line hi then
+                  if spanInRanges u.line omLn changed then
+                    hit? := some (u.line, s!"Manual `Fin` value expansion (`simp [Fin.val_*]`) immediately before `omega` (line {omLn}); consider `fin_index` from `CslibFrontier.Tactic.FinIndex`."); break
+          if let some (ln, msg) := hit? then
+            let (c', exempt) ← inClosure c "fin_index" #[`CslibFrontier.Tactic.FinIndex]; c := c'
+            if !exempt then findings := findings.push { rule := "fin-index-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 30: `total-degree-bypass` (Tier B)
+      if !isTacticFile && !declInvokesTactic info lo hi ["total_degree"] then
+        let tdAll := declUses.filter (fun u => isTotalDegAll u.constName)
+        let tdCombs := tdAll.filter fun u =>
+          !["totalDegree_neg", "totalDegree_C", "totalDegree_X", "totalDegree_X_le",
+            "totalDegree_X_pow_le", "totalDegree_zero", "totalDegree_one",
+            "totalDegree_monomial_le", "totalDegree_le_of_support_subset"].contains (leafStr u.constName)
+        if !tdCombs.isEmpty && tdAll.size ≥ 2 && !(typeConsts.contains ``LT.lt && typeConsts.contains `MvPolynomial.totalDegree) then
+          for cl in tdCombs do
+            let near := tdAll.filter fun a => sameBranchWithin info cl.line a.line 10 (stopOnHave := true) (stopOnCalc := true)
+            let mut dist : Std.HashSet String := {}
+            for a in near do dist := dist.insert a.constName
+            if dist.size ≥ 2 && near.any (fun a => lineInRanges a.line changed) then
+              let (c', exempt) ← inClosure c "total_degree" #[`CslibFrontier.Tactic.TotalDegree]; c := c'
+              if !exempt then
+                findings := findings.push (Finding.mk "total-degree-bypass" rel cl.line
+                  s!"Manual `MvPolynomial.totalDegree` bound ({dist.size} distinct degree lemmas); consider `total_degree` from `CslibFrontier.Tactic.TotalDegree`.")
+              break
+
+      -- Rule 31: `uniform-relabel-bypass` (Tier B)
+      if !isTacticFile then
+        let urHits := declUses.filter fun u =>
+          ["uniformOfFintype_bind_bijective", "uniformOfFintype_bind_equiv",
+            "uniformOfFintype_map_bijective", "uniformOfFintype_map_equiv",
+            "uniformOfFintype_bind_bind_equiv"].contains (leafStr u.constName)
+        let bcHits := declUses.filter (·.constName == "PMF.bind_const")
+        if !urHits.isEmpty || !bcHits.isEmpty then
+          let mut hit? : Option (Nat × String) := none
+          if !urHits.isEmpty && !declInvokesTactic info lo hi ["relabel_uniform"] then
+            let nonBij := declUses.filter fun u =>
+              ["uniformOfFintype_prod_map_fst", "uniformOfFintype_prod_map_snd",
+                "uniformOfFintype_pi_map_comp_embedding", "uniformOfFintype_map_addHom",
+                "uniformOfFintype_map_surjective", "uniformOfFintype_map_linearMap"].contains (leafStr u.constName)
+            let specP := declUses.filter fun u =>
+              ["Equiv.prodAssoc", "Equiv.prodComm", "Equiv.prodCongr",
+                "Fintype.bijective_iff_injective_and_card", "Function.Involutive.bijective",
+                "Finite.injective_iff_bijective"].contains u.constName || leafStr u.constName == "uniformOfFintype_prod"
+            let genP := declUses.filter fun u =>
+              ["PMF.bind_map", "PMF.map_bind", "PMF.map_comp", "PMF.bind_bind"].contains u.constName
+            for u in urHits do
+              let us := info.codeLines[u.line - 1]?.getD ""
+              if (hasSub us " at " && !hasSub us "⊢") ||
+                  nonBij.any (fun nb => nb.line + 2 ≥ u.line && u.line + 2 ≥ nb.line) then continue
+              let isExact := us.trimAscii.toString.startsWith "exact " || us.trimAscii.toString.startsWith "· exact "
+              let ok := specP.any (fun p => sameBranchWithin info u.line p.line (if isExact then 4 else 10) (stopOnHave := true))
+                || (!isExact && genP.any (fun p => sameBranchWithin info u.line p.line 10 (stopOnHave := true)))
+                || (Array.range (min hi (u.line + 10) + 1 - max lo (u.line - 10))).any fun d =>
+                    let ln := max lo (u.line - 10) + d; let l := info.codeLines[ln - 1]?.getD ""
+                    hasSub l "congrArg _ (funext" || (!isExact && hasSub l "congr 1" && hasWordAt info ln "funext")
+              if ok && lineInRanges u.line changed then
+                hit? := some (u.line, "Manual `uniformOfFintype` relabeling paired with `PMF`/equiv/bijectivity plumbing; consider `relabel_uniform` from `CslibFrontier.Tactic.UniformRelabel`."); break
+          if hit?.isNone && !bcHits.isEmpty && !declInvokesTactic info lo hi ["drop_uniform"] then
+            for b in bcHits do
+              let bs := info.codeLines[b.line - 1]?.getD ""
+              let isRev := hasSub bs "← PMF.bind_const" || hasSub bs "<- PMF.bind_const"
+              let hasConv := isRev && (Array.range (b.line + 1 - max lo (b.line - 6))).any fun d =>
+                let ln := max lo (b.line - 6) + d
+                hasWordAt info ln "conv" || hasWordAt info ln "conv_lhs" || hasWordAt info ln "conv_rhs"
+              let hasPeel := (hasSub bs "congr 1" && (hasWordAt info b.line "funext" || hasWordAt info b.line "ext" || hasWordAt info b.line "with"))
+                || (hasSub bs "congrArg" && hasWordAt info b.line "funext")
+                || (hasSub bs ".trans" && hasWordAt info b.line "funext")
+              if (hasConv || hasPeel) && lineInRanges b.line changed then
+                hit? := some (b.line, "Manual `PMF.bind_const` unused-sample introduction/elimination plumbing; consider `drop_uniform` from `CslibFrontier.Tactic.UniformRelabel`."); break
+          if let some (ln, msg) := hit? then
+            let (c', exempt) ← inClosure c "uniform_relabel" #[`CslibFrontier.Tactic.UniformRelabel]; c := c'
+            if !exempt then findings := findings.push { rule := "uniform-relabel-bypass", path := rel, line := ln, message := msg }
+
+      -- Rule 32c (`wram_fold`) & Rule 33 (`framed-triple-unpack-bypass`)
+      if !isTacticFile && !wfEmitted && hasSub rel "WordRAM" && !isWramSigned &&
+          !typeConsts.any (fun n => hasSub n.toString "PointerMachine" || hasSub n.toString "Program.ExecWithin") then
+        let iterHit := declUses.find? fun u =>
+          u.constName == "Cslib.WordRAM.ExecWithin.loop_iter" || u.constName == "Cslib.WordRAM.WP.loop_iter"
+        let exitHit := declUses.find? fun u =>
+          u.constName == "Cslib.WordRAM.ExecWithin.loop_exit" || u.constName == "Cslib.WordRAM.WP.loop_exit"
+        if let (some it, some ex) := (iterHit, exitHit) then
+          if !declUses.any (fun u => leafStr u.constName == "loop_list") &&
+              !declInvokesTactic info lo hi ["wram_fold"] &&
+              (Array.range (hi + 1 - lo)).any (fun i => hasSub (info.codeLines[lo + i - 1]?.getD "") "| nil") &&
+              (Array.range (hi + 1 - lo)).any (fun i => hasSub (info.codeLines[lo + i - 1]?.getD "") "| cons") &&
+              (lineInRanges it.line changed || lineInRanges ex.line changed) then
+            let (c', exempt) ← inClosure c "wram_fold" #[`CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop]; c := c'
+            if !exempt then
+              findings := findings.push (Finding.mk "wram-framed-bypass" rel (min it.line ex.line)
+                "Manual list induction with `loop_iter`/`loop_exit`; consider `wram_fold` from `CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop`.")
+              wfEmitted := true
+      if !isTacticFile && !wfEmitted then
+        let cod := codomainOf v.type
+        let isFtCod := match cod.getAppFn with | .const n _ => leafStr n.toString == "FramedTriple" | _ => false
+        if isFtCod && !cod.isAppOf ``Iff then
+          let unpackUses := declUses.filter fun u =>
+            (leafStr u.constName == "framedTriple_iff" || leafStr u.constName == "framedTriple_iff_realization") &&
+            let s := info.codeLines[u.line - 1]?.getD ""
+            hasSub s ".mp" || hasSub s ".1" || ((hasWordAt info u.line "rw" || hasWordAt info u.line "erw" || hasWordAt info u.line "simp") && hasSub s " at ")
+          if !unpackUses.isEmpty && unpackUses.any (fun u => lineInRanges u.line changed) then
+            let (c', exempt) ← inClosure c "wram_framed_triple" #[`CslibFrontier.Computability.WordRAM.Realization.FramedLoop]; c := c'
+            if !exempt then
+              findings := findings.push (Finding.mk "framed-triple-unpack-bypass" rel unpackUses[0]!.line
+                "Manual unpack of `FramedTriple` via `framedTriple_iff*`; compose via `FramedTriple.{call,seq,weaken}` or `framed_triple`/`framed_walk`.")
+    | _ => pure ()
+
+  findings := findings.qsort fun a b => a.line < b.line || (a.line == b.line && a.rule < b.rule)
+  return (c, findings)
+
+/-- Discover `.lake/packages/*/.lake/build/lib/lean` and `LEAN_PATH` so `findOLean` works standalone. -/
+def collectSearchPaths (libDir srcDir : System.FilePath) : IO (List System.FilePath) := do
+  let mut paths : List System.FilePath := [libDir]
+  if let some lp ← IO.getEnv "LEAN_PATH" then
+    for seg in System.SearchPath.parse lp do
+      if !paths.contains seg then paths := paths ++ [seg]
+  let cwd ← IO.currentDir
+  let mut pkgDirs : List System.FilePath :=
+    [srcDir / ".lake" / "packages", libDir / ".." / ".." / ".." / "packages", cwd / ".lake" / "packages"]
+  try
+    let appPackages := (← IO.appDir) / ".." / ".." / "packages"
+    if !pkgDirs.contains appPackages then pkgDirs := pkgDirs ++ [appPackages]
+  catch _ => pure ()
+  for pkgRoot in pkgDirs do
+    if ← pkgRoot.isDir then
+      for entry in ← pkgRoot.readDir do
+        let p := entry.path / ".lake" / "build" / "lib" / "lean"
+        if (← p.isDir) && !paths.contains p then paths := paths ++ [p]
+  return paths
+
+unsafe def run (libDir srcDir : System.FilePath) (scanAll : Bool) : IO UInt32 := do
+  initSearchPath (← findSysroot) (← collectSearchPaths libDir srcDir)
+  let stdout ← IO.getStdout
+  let targets : Array (Name × Option (Array (Nat × Nat))) ←
+    if scanAll then
+      let mods ← discoverOleans libDir (libDir / "CslibFrontier")
+      pure <| (mods.qsort (fun a b => a.toString < b.toString)).map (·, none)
+    else
+      let stdin ← IO.getStdin
+      let mut reqs : Array (Name × Option (Array (Nat × Nat))) := #[]
+      repeat
+        let line ← stdin.getLine
+        if line.isEmpty then break
+        let trimmed := line.trimAscii.toString
+        if trimmed.isEmpty then continue
+        match trimmed.splitOn "\t" with
+        | [m] => reqs := reqs.push (m.toName, none)
+        | [m, spec] => reqs := reqs.push (m.toName, parseRanges spec)
+        | _ => throw <| IO.userError s!"malformed stdin line: {trimmed}"
+      pure reqs
+  let mut cache : ClosureCache := { libDir, srcDir }
+  let mut scanned := 0
+  let mut extraModUsesCount := 0
+  let mut missing : Array String := #[]
+  let mut incomplete : Array String := #[]
+  for (mod, ranges) in targets do
+    let loaded ←
+      try
+        pure (Except.ok (← loadModInfo libDir srcDir mod))
+      catch e =>
+        pure (Except.error e)
+    match loaded with
+    | .error e => incomplete := incomplete.push s!"{modToRelPath mod}: {e}"
+    | .ok none => missing := missing.push mod.toString
+    | .ok (some (info, regions)) =>
+      scanned := scanned + 1
+      extraModUsesCount := extraModUsesCount + info.extraModUses.size
+      unless info.hasIlean do incomplete := incomplete.push s!"{info.relPath}: missing `.ilean` output"
+      let (cache', fs) ← checkModule cache info ranges
+      cache := cache'
+      for f in fs do stdout.putStrLn f.toJson.compress
+      if regions.isEmpty then stdout.flush
+  stdout.putStrLn <| Json.compress <| Json.mkObj [
+    ("summary", Lean.toJson true), ("scanned", Lean.toJson scanned),
+    ("extraModUses", Lean.toJson extraModUsesCount),
+    ("missing", Lean.toJson missing), ("incomplete", Lean.toJson incomplete)
+  ]
+  if cache.regions.isEmpty then stdout.flush
+  return 0
+
+end Tactics
+
+/-! ## CLI router (extensible for PRs 2–4: `dead-code`, `projections`, `encodings`) -/
+
+unsafe def parseTacticsArgs :
+    List String → System.FilePath → System.FilePath → Bool →
+      Except String (System.FilePath × System.FilePath × Bool)
+  | [], libDir, srcDir, scanAll => .ok (libDir, srcDir, scanAll)
+  | "--lib-dir" :: dir :: rest, _, srcDir, scanAll => parseTacticsArgs rest dir srcDir scanAll
+  | "--src-dir" :: dir :: rest, libDir, _, scanAll => parseTacticsArgs rest libDir dir scanAll
+  | "--all" :: rest, libDir, srcDir, _ => parseTacticsArgs rest libDir srcDir true
+  | flag :: _, _, _, _ => .error s!"unknown flag: {flag}"
+
+end CslibFrontierScripts.FrontierLint
+
+unsafe def main (args : List String) : IO UInt32 := do
+  match args with
+  | "tactics" :: rest =>
+    match CslibFrontierScripts.FrontierLint.parseTacticsArgs rest ".lake/build/lib/lean" "." false with
+    | .ok (libDir, srcDir, scanAll) => CslibFrontierScripts.FrontierLint.Tactics.run libDir srcDir scanAll
+    | .error msg => IO.eprintln s!"frontier_lint tactics: {msg}"; return 2
+  | _ =>
+    IO.eprintln "usage: frontier_lint tactics [--lib-dir DIR] [--src-dir DIR] [--all] < stdin"
+    return 2

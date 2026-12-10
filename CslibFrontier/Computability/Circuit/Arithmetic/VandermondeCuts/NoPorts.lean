@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -373,8 +374,7 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
   have hy1 : 1 ≤ y := hy ▸ one_le_rpow hm1 (by norm_num)
   subst hy4
   have hy0 : 0 ≤ y := by linarith
-  have hm54 : (y ^ 4) ^ (5 / 4 : ℝ) = y ^ 5 := by
-    rw [← rpow_natCast, ← rpow_mul hy0]; norm_num
+  have hm54 : (y ^ 4) ^ (5 / 4 : ℝ) = y ^ 5 := by real_log
   have hsqm : √(y ^ 4) = y ^ 2 := by rw [show y ^ 4 = (y ^ 2) ^ 2 by ring, sqrt_sq (by positivity)]
   rw [hm54] at hlt
   simp only [hsqm] at hlamp hprice
@@ -462,15 +462,12 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
     linarith [mul_le_mul_of_nonneg_right this (by positivity : 0 ≤ (1600 * y ^ 6) ^ 2),
       mul_le_mul_of_nonneg_right F2 (by positivity : 0 ≤ x ^ 3), sq_nonneg (c * x ^ 2)]
   have hunion : (L : ℝ) * exp (-T ^ 2 / (2 * (d * (4 * R2 * E) + √R2 * T / 3))) ≤ 1 / 4 := by
-    calc (L : ℝ) * exp (-T ^ 2 / (2 * (d * (4 * R2 * E) + √R2 * T / 3)))
-        ≤ L * exp (-(q + 1)) := by
-          refine mul_le_mul_of_nonneg_left (exp_le_exp.mpr ?_) (by positivity)
-          rw [div_le_iff₀ (by positivity)]
-          linarith [mul_le_mul_of_nonneg_right hRT hT0.le]
-      _ = exp (-1) / 2 := by
-          rw [neg_add, exp_add, exp_neg q, ← hq, exp_log (by cast_linarith [j0.pos])]
-          field_simp [Nat.cast_ne_zero.mpr j0.pos.ne']
-      _ ≤ 1 / 4 := by linarith [exp_neg_one_lt_half]
+    have harg : -T ^ 2 / (2 * (d * (4 * R2 * E) + √R2 * T / 3)) ≤ -(q + 1) := by
+      rw [div_le_iff₀ (by positivity)]
+      linarith [mul_le_mul_of_nonneg_right hRT hT0.le]
+    have hL0 : (0 : ℝ) < L := by cast_linarith [j0.pos]
+    have he1 := exp_neg_one_lt_half
+    real_log [harg, hq, he1]
   -- Choose the biases.
   have hρR (j i) : P.supplierNorm j i ^ 2 ≤ R2 := (hρ2 j i).trans_eq hR2
   have hmean (j : Fin L) : 2 * T ≤

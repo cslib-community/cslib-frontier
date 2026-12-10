@@ -216,9 +216,9 @@ def encodedBitOTOfGroupOTSim {G M : Type} [Zero G] (g : G) (B : ℕ)
   fun xI yI => pure fun i =>
     ⟨xI i, (), seqOTReceived B i.val (encodedBitOTRoundAns g enc i.val (yI i))⟩
 
-/-- Exact execution law of `encodedBitOTOfGroupOT` in `otWorld G`. -/
-theorem evalWith_encodedBitOTOfGroupOT {G M : Type} [Zero G] [DecidableEq G] {g : G} (hg : g ≠ 0)
-    (B : ℕ) (enc : M → BitString B) (dec : BitString B → M) (hinv : Function.LeftInverse dec enc)
+private theorem evalWith_encodedBitOTOfGroupOT_of_roundTrip {G M : Type} [Zero G] [DecidableEq G]
+    (g : G) (B : ℕ) (enc : M → BitString B) (dec : BitString B → M)
+    (hround : ∀ m, dec (fun j => groupToBit g (bitToGroup g (enc m j))) = m)
     (x : (i : Fin 2) → OTIn M i) :
     (encodedBitOTOfGroupOT g B enc dec).evalWith (otWorld G) x =
       PMF.pure (fun i => ⟨x i, (), seqOTReceived B i
@@ -248,9 +248,17 @@ theorem evalWith_encodedBitOTOfGroupOT {G M : Type} [Zero G] [DecidableEq G] {g 
     · rfl
     · change dec (fun j => groupToBit g (otOutputs _ 1)) = otOutputs x 1
       simp only [hq 1]
-      change dec (fun j => groupToBit g (bitToGroup g (enc (otOutputs x 1) j))) = otOutputs x 1
-      simp only [groupToBit_leftInverse hg _]
-      exact hinv (otOutputs x 1)
+      exact hround (otOutputs x 1)
+
+/-- Exact execution law of `encodedBitOTOfGroupOT` in `otWorld G`. -/
+theorem evalWith_encodedBitOTOfGroupOT {G M : Type} [Zero G] [DecidableEq G] {g : G} (hg : g ≠ 0)
+    (B : ℕ) (enc : M → BitString B) (dec : BitString B → M) (hinv : Function.LeftInverse dec enc)
+    (x : (i : Fin 2) → OTIn M i) :
+    (encodedBitOTOfGroupOT g B enc dec).evalWith (otWorld G) x =
+      PMF.pure (fun i => ⟨x i, (), seqOTReceived B i
+        (encodedBitOTRoundAns g enc i (otOutputs x i))⟩, otOutputs x) :=
+  evalWith_encodedBitOTOfGroupOT_of_roundTrip g B enc dec
+    (fun m => by simp only [groupToBit_leftInverse hg _]; exact hinv m) x
 
 /-- Exact zero-error semi-honest privacy of `encodedBitOTOfGroupOT` in `otWorld G`. -/
 theorem perfectSemiHonestPrivate_encodedBitOTOfGroupOT {G M : Type} [Zero G] [DecidableEq G]
@@ -260,6 +268,20 @@ theorem perfectSemiHonestPrivate_encodedBitOTOfGroupOT {G M : Type} [Zero G] [De
       (otFunctionality M) (encodedBitOTOfGroupOTSim g B enc) := by
   intro I x
   rw [eval_idealJoint, Protocol.realJoint, evalWith_encodedBitOTOfGroupOT hg B enc dec hinv x]
+  simp only [otFunctionality, Functionality.ofDeterministic, encodedBitOTOfGroupOTSim,
+    ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, Prod.map]
+  rfl
+
+/-- Exact zero-error semi-honest privacy of `encodedBitOTOfGroupOT` for any subsingleton message
+type `M` (requiring neither `g ≠ 0` nor `Function.LeftInverse dec enc`). -/
+theorem perfectSemiHonestPrivate_encodedBitOTOfGroupOT_of_subsingleton {G M : Type} [Zero G]
+    [DecidableEq G] [Subsingleton M] (g : G) (B : ℕ) (enc : M → BitString B)
+    (dec : BitString B → M) :
+    PerfectSemiHonestPrivate (encodedBitOTOfGroupOT g B enc dec) (otWorld G)
+      (otFunctionality M) (encodedBitOTOfGroupOTSim g B enc) := by
+  intro I x
+  rw [eval_idealJoint, Protocol.realJoint,
+    evalWith_encodedBitOTOfGroupOT_of_roundTrip g B enc dec (fun m => Subsingleton.elim _ m) x]
   simp only [otFunctionality, Functionality.ofDeterministic, encodedBitOTOfGroupOTSim,
     ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, Prod.map]
   rfl

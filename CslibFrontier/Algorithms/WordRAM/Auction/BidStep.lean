@@ -13,7 +13,6 @@ import CslibFrontier.Algorithms.WordRAM.Auction.RowScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -136,13 +135,12 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
     (Int.sub_le_self _ (Nat.cast_nonneg _)).trans (Int.ofNat_le.mpr (hC_le i k))
   have hp_le : ∀ j : Fin ws.n, st.price j ≤ (W + ws.eps : ℤ) := fun j =>
     hinv.price_le (by simp [hs_free]) hC_spread (by positivity) j
-  have hlen_le : st.free.length ≤ ws.n := by
-    simpa using hinv.free_nodup.length_le_card
+  have hlen_le : st.free.length ≤ ws.n := by simpa using hinv.free_nodup.length_le_card
   have hsp_eq : st.free.length = rest.length + 1 := by simp [hs_free]
   have htop : st.free.length - 1 = rest.length := by rw [hsp_eq, Nat.add_sub_cancel]
-  have hstack : Block.HoldsList ws.bStack (rest.reverse.map Fin.val ++ [i₀.val]) s₀.mem := by
-    simpa [hs_free] using ham.hStack
-  obtain ⟨htail, htopCell⟩ := Block.holdsList_append_iff.mp hstack
+  obtain ⟨htail, htopCell⟩ := Block.holdsList_append_iff.mp
+    (show Block.HoldsList ws.bStack (rest.reverse.map Fin.val ++ [i₀.val]) s₀.mem by
+      simpa [hs_free] using ham.hStack)
   have hcurI : s₀.mem (ws.bStack + (st.free.length - 1)) = i₀.val := by
     simpa [htop] using htopCell.get 0 (by simp)
   obtain ⟨hsafe_b, hv_b, hmc_b, hs_b, j₀, hbo, hj₀_min, hbj, hbv⟩ :=
@@ -216,7 +214,7 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
       (ws.bOwner + j₀.val) i₀.val, s₀.frontier⟩
   have hold_s_mid : (Function.update s₀.mem (ws.bPrice + j₀.val) newPZ.toNat)
       (ws.bOwner + j₀.val) = (st.owner j₀).elim ws.n Fin.val := by
-    update_simp
+    rw [Function.update_of_ne (by omega)]
     exact ham.hOwner j₀
   let afterBid : Memory.State :=
     match st.owner j₀ with
@@ -247,32 +245,38 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
   rw [hst'_eq]
   refine ⟨rfl, ?_, ?_⟩
   · cases ho : st.owner j₀ <;> simp [afterBid, s_mid, ho]
-  · have hstack_mid : Block.HoldsList ws.bStack (rest.reverse.map Fin.val) s_mid.mem := by
-      apply htail.frame
-      intro a hlo _
-      update_simp [s_mid]
+  · have hstack_mid : Block.HoldsList ws.bStack (rest.reverse.map Fin.val) s_mid.mem :=
+      htail.frame fun a hlo _ => by
+        dsimp only [s_mid]
+        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
     have hbeforeStack {address : ℕ} (h : address < ws.bStack) :
         afterBid.mem address = s_mid.mem address := by
       cases ho : st.owner j₀ <;> simp only [afterBid, ho]
-      update_simp
+      rw [Function.update_of_ne (by omega)]
     refine ⟨fun i j => ?_, fun j => ?_, fun j => ?_, ?_⟩
     · have hlt_ij : i.val * ws.n + j.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i, j)
       rw [hbeforeStack (show ws.bC + (i.val * ws.n + j.val) < ws.bStack by omega)]
-      update_simp [s_mid]
+      dsimp only [s_mid]
+      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
       exact ham.hC i j
     · have hj_lt := j.isLt
       rw [hbeforeStack (by omega)]
+      dsimp only [s_mid]
       rcases eq_or_ne j j₀ with rfl | hj
-      · update_simp [s_mid]
-      · have := Fin.val_ne_of_ne hj
-        update_simp [s_mid]
+      · rw [Function.update_self, Function.update_self]
+        rfl
+      · rw [Function.update_of_ne fun h => hj (Fin.ext (Nat.add_left_cancel h)),
+          Function.update_of_ne (by omega), Function.update_of_ne hj]
         exact ham.hOwner j
     · have hj_lt := j.isLt
       rw [hbeforeStack (by omega)]
-      update_simp [s_mid]
+      dsimp only [s_mid]
+      rw [Function.update_of_ne (by omega)]
       rcases eq_or_ne j j₀ with rfl | hj
-      · simp
-      · simp [hj, Fin.val_ne_of_ne hj, ham.hPrice j]
+      · rw [Function.update_self, Function.update_self]
+      · rw [Function.update_of_ne fun h => hj (Fin.ext (Nat.add_left_cancel h)),
+          Function.update_of_ne hj]
+        exact ham.hPrice j
     · cases ho : st.owner j₀ with
       | none => simpa [afterBid, ho] using hstack_mid
       | some prev => simpa [afterBid, ho] using hstack_mid.append_one prev.val
