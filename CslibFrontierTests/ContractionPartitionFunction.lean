@@ -85,7 +85,7 @@ theorem count_edges₃ (v : ℕ) : (edges₃.flatMap fun x => [x.1, x.2]).count 
   split_ifs <;> omega
 
 example (v : ℕ) : path₃.vars.count v ≤ 3 :=
-  (CSP.count_vars_hardCore 3 edges₃ v).trans (by have := count_edges₃ v; omega)
+  (CSP.count_vars_hardCore 3 edges₃ v).trans (Nat.add_le_add_left (count_edges₃ v) 1)
 
 /-- Exactly one `true` among the edges at a vertex. -/
 def exactlyOne (_ : Unit) (w : List Bool) : ℕ := if w.count true = 1 then 1 else 0
