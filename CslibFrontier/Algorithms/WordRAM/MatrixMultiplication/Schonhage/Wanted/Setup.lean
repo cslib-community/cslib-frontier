@@ -7,19 +7,34 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.Sorting.Counting
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Tactic.WramOmega
 
 /-!
-# Actual initialization of wanted-query parameters
+# Initialization, per-step contracts and cost bound for wanted-query grouping
+
+## Main definitions
+
+* `Wanted.tileKey`: row-major tile key computed from two original coordinate words.
+* `Wanted.timeBound`: sum of actual parameter/table, zero/count, prefix and scatter charges.
 
 ## Main results
 
 * `Wanted.exec_setup`: read the query count and compute all relocated addresses natively.
 * `Wanted.exec_tables`: scalar/header/count setup and actual valid-mask tables from the
   original four input words, preserving every original query word.
+* `Wanted.exec_countStep`: load the actual pair, compute its tile and increment exactly
+  that bucket while preserving original query memory and all other counts.
+* `Wanted.exec_prefixStep`: load the actual bucket count, store its immutable start and
+  mutable cursor, and advance the running sum with every instruction charged.
+* `Wanted.exec_scatterWrite`: store one computed code and original position at the actual
+  cursor, then increment that cursor and the original-input counter.
+* `Wanted.timeBound_add_one_le`: a bound polynomial in depth times query, tile and mask counts.
+
+The per-step stage lemmas are internal implementation APIs for the complete grouping execution.
 -/
 
 public section
@@ -28,6 +43,10 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
 
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+/-! ### Parameter and table initialization -/
+
+section
 
 attribute [local wram_arith] memoryLimit originalAddress codeAddress cursorAddressBase
   offsetAddress countAddress tableAddress inputLimit wordBudget routeBudget
@@ -110,5 +129,201 @@ theorem exec_tables {w L m N Q : ℕ} (hm : m ≤ L) (x : Data 96)
       (by nlinarith only [Nat.zero_le ((6 * L + 16) * 2 ^ L)])
   · intro a ha
     rw [hf a (by wram_omega) (by wram_omega), sm, cm, hmem]
+
+end
+
+/-! ### Tile-count step -/
+
+section
+
+/-- A row-major tile key, computed from the two original coordinate words. -/
+@[expose] def tileKey (L m N : ℕ) (q : ℕ × ℕ) : ℕ :=
+  bandOf L m q.1 * numBands L m N + bandOf L m q.2
+
+attribute [local wram_arith] countAddress tableAddress inputLimit tileKey bandOf
+
+/-- Admitted original positions always name one of the actual tiles. -/
+theorem tileKey_lt {L m N : ℕ} (hm : m ≤ L) (q : ℕ × ℕ)
+    (hr : q.1 < N) (hc : q.2 < N) : tileKey L m N q < numBands L m N ^ 2 := by
+  have hβ := bandOf_lt_numBands hm N q.1 hr
+  have hγ := bandOf_lt_numBands hm N q.2 hc
+  unfold tileKey
+  nlinarith only [Nat.mul_le_mul_right (numBands L m N) (Nat.succ_le_of_lt hβ), hγ]
+
+/-- The full native count update, including loading both original coordinates. Its count
+bound comes from the original prefix length, rather than a supplied intermediate-state fit. -/
+theorem exec_countStep {w L m N Q n : ℕ} (hm : m ≤ L) (pairs : ℕ → ℕ × ℕ)
+    (hn : n < Q) (hpair : (pairs n).1 < N ∧ (pairs n).2 < N) (x : Data 96)
+    (hx : Parameters L m N Q x) (hi : x.regs index = n)
+    (hinput : x.mem (5 + 2 * n) = (pairs n).1 ∧
+      x.mem (5 + 2 * n + 1) = (pairs n).2)
+    (hcounts : ∀ t < numBands L m N ^ 2,
+      x.mem (countAddress L Q + t) = Nat.count (fun k => (tileKey L m N ∘ pairs) k = t) n)
+    (hfit : Fits w (wordBudget L m N Q)) :
+    ∃ y, ExecWithin w countStep x y 14 ∧ Parameters L m N Q y ∧ y.regs index = n + 1 ∧
+      (∀ t < numBands L m N ^ 2,
+        y.mem (countAddress L Q + t) =
+          Nat.count (fun k => (tileKey L m N ∘ pairs) k = t) (n + 1)) ∧
+      (∀ a, a < countAddress L Q ∨ countAddress L Q + numBands L m N ^ 2 ≤ a →
+        y.mem a = x.mem a) := by
+  let I := (pairs n).1
+  let J := (pairs n).2
+  let B := numBands L m N
+  let β := bandOf L m I
+  let γ := bandOf L m J
+  let key := tileKey L m N ∘ pairs
+  let c := Nat.count (fun k => key k = key n) n
+  have ht : key n < B ^ 2 := tileKey_lt hm _ hpair.1 hpair.2
+  have hβ : β < B := bandOf_lt_numBands hm N I hpair.1
+  have hγ : γ < B := bandOf_lt_numBands hm N J hpair.2
+  have hB : B ≤ B ^ 2 := Nat.le_self_pow (by decide) B
+  have hBeq : B ^ 2 = numBands L m N ^ 2 := rfl
+  have h10 := Nat.zero_le (10 ^ L)
+  have hprod : β * B ≤ key n := Nat.le_add_right _ _
+  have hcle : c ≤ n := Nat.count_le _
+  have hl := local_fits hfit
+  have hend := memoryLimit_eq L m N Q
+  have hcf : Fits w (countAddress L Q + key n) := by wram_omega
+  have hload : x.mem (countAddress L Q + key n) = c := hcounts _ ht
+  obtain ⟨hI, hJ⟩ : x.mem (n * 2 + 5) = I ∧ x.mem (n * 2 + 5 + 1) = J := by
+    simpa only [Nat.mul_comm n 2, Nat.add_comm (2 * n) 5] using hinput
+  dsimp only [I, J] at hI hJ
+  dsimp only [key, Function.comp_def, tileKey, bandOf] at hcf hload
+  refine WP.exists_execWithin ?_
+  wram_exec * [countStep, loadQuery, tileCode, hI, hJ, hload, hcf]
+  refine ⟨by regs_frame, by wram_simp, fun t ht' => ?_, fun a ha' => ?_⟩
+  · rw [Nat.count_succ]
+    by_cases h : key n = t
+    · subst h
+      dsimp only [key, Function.comp_def, tileKey, bandOf]; wram_simp; rfl
+    · have hne : countAddress L Q + t ≠
+          countAddress L Q + ((pairs n).1 / bandSize L m * numBands L m N +
+            (pairs n).2 / bandSize L m) := by
+        dsimp only [key, Function.comp_def] at h
+        wram_omega
+      wram_simp [hne, hcounts t ht']
+      dsimp only [key] at h
+      rw [ite_eq_right h, Nat.add_zero]
+  · have hne : a ≠ countAddress L Q + ((pairs n).1 / bandSize L m * numBands L m N +
+        (pairs n).2 / bandSize L m) := by
+      change a ≠ countAddress L Q + key n; omega
+    wram_simp [hne]
+
+end
+
+/-! ### Tile-prefix step -/
+
+/-- One actual prefix update; the two stored cells are the only possible memory changes. -/
+theorem exec_prefixStep {w L m N Q t : ℕ} (key : ℕ → ℕ)
+    (ht : t < numBands L m N ^ 2) (x : Data 96) (hx : Parameters L m N Q x)
+    (hi : x.regs index = t) (hs : x.regs total = Nat.count (fun k => key k < t) Q)
+    (hc : x.mem (countAddress L Q + t) = Nat.count (fun k => key k = t) Q)
+    (hfit : Fits w (wordBudget L m N Q)) :
+    ∃ y, ExecWithin w prefixStep x y 8 ∧ Parameters L m N Q y ∧
+      y.regs index = t + 1 ∧ y.regs total = Nat.count (fun k => key k < (t + 1)) Q ∧
+      y.mem (offsetAddress L m N Q + t) = Nat.count (fun k => key k < t) Q ∧
+      y.mem (cursorAddressBase L m N Q + t) = Nat.count (fun k => key k < t) Q ∧
+      (∀ a, a ≠ offsetAddress L m N Q + t → a ≠ cursorAddressBase L m N Q + t →
+        y.mem a = x.mem a) := by
+  have hl := local_fits hfit
+  have hend := memoryLimit_eq L m N Q
+  have h10 := Nat.zero_le (10 ^ L)
+  have hf (v : ℕ) (hv : v ≤ memoryLimit L m N Q) : Fits w v := hl.of_le (by omega)
+  have hcount : Fits w (countAddress L Q + t) := hf _ (by
+    unfold countAddress tableAddress inputLimit
+    omega)
+  have hoff : Fits w (offsetAddress L m N Q + t) := hf _ (by
+    unfold offsetAddress countAddress tableAddress inputLimit
+    omega)
+  have hcursor : Fits w (cursorAddressBase L m N Q + t) := hf _ (by
+    unfold cursorAddressBase offsetAddress countAddress tableAddress inputLimit
+    omega)
+  have hadd : Fits w (Nat.count (fun k => key k < t) Q + Nat.count (fun k => key k = t) Q) :=
+    hf _ (by
+    rw [← CountingSort.count_lt_succ]
+    have := Nat.count_le (fun i => key i < t + 1) (n := Q)
+    omega)
+  have hnext : Fits w (t + 1) := hf _ (by omega)
+  have hsep : offsetAddress L m N Q + t ≠ cursorAddressBase L m N Q + t := by
+    unfold cursorAddressBase
+    omega
+  wram_exec * [prefixStep, hcount, hoff, hcursor, hadd, hnext]
+  refine ⟨by regs_frame, by wram_simp, ?_, ?_, ?_, ?_⟩
+  · wram_simp
+    exact (CountingSort.count_lt_succ key Q t).symm
+  · wram_simp [hsep]
+  · wram_simp
+  · intro a ho hcur
+    wram_simp [ho, hcur]
+
+/-! ### Stable-scatter write -/
+
+section
+
+attribute [local wram_arith] memoryLimit originalAddress codeAddress cursorAddressBase
+  offsetAddress countAddress tableAddress inputLimit
+
+/-- Three actual memory stores suffice for one stable occurrence. Address fits and
+separation follow from the original query length and the proved counting-sort position. -/
+theorem exec_scatterWrite {w L m N Q n v : ℕ} (key : ℕ → ℕ) (hn : n < Q)
+    (hk : key n < numBands L m N ^ 2) (x : Data 96) (hx : Parameters L m N Q x)
+    (hi : x.regs index = n) (ht : x.regs tile = key n)
+    (hv : x.regs (packRegisters code) = v)
+    (hc : x.mem (cursorAddressBase L m N Q + key n) = CountingSort.position key Q n)
+    (hfit : Fits w (wordBudget L m N Q)) :
+    ∃ y, ExecWithin w scatterWrite x y 9 ∧ Parameters L m N Q y ∧ y.regs index = n + 1 ∧
+      y.mem (codeAddress L m N Q + CountingSort.position key Q n) = v ∧
+      y.mem (originalAddress L m N Q + CountingSort.position key Q n) = n ∧
+      y.mem (cursorAddressBase L m N Q + key n) = CountingSort.position key Q n + 1 ∧
+      (∀ a, a ≠ cursorAddressBase L m N Q + key n →
+        a ≠ codeAddress L m N Q + CountingSort.position key Q n →
+        a ≠ originalAddress L m N Q + CountingSort.position key Q n → y.mem a = x.mem a) := by
+  let p := CountingSort.position key Q n
+  have hp : p < Q := CountingSort.position_lt key hn
+  have hl := local_fits hfit
+  have hend := memoryLimit_eq L m N Q
+  have hf (v : ℕ) (hv : v ≤ memoryLimit L m N Q) : Fits w v := by
+    wram_omega [Nat.zero_le (10 ^ L), Nat.zero_le (2 ^ L)]
+  have hcursor : Fits w (cursorAddressBase L m N Q + key n) := hf _ (by wram_omega)
+  have hcode : Fits w (codeAddress L m N Q + p) := hf _ (by wram_omega)
+  have horig : Fits w (originalAddress L m N Q + p) := hf _ (by wram_omega)
+  have hnext : Fits w (p + 1) := hf _ (by omega)
+  have hnnext : Fits w (n + 1) := hf _ (by omega)
+  have hcurcode : cursorAddressBase L m N Q + key n < codeAddress L m N Q := by wram_omega
+  have hcodeorig : codeAddress L m N Q + p < originalAddress L m N Q := by wram_omega
+  dsimp only [p] at hcode horig hnext
+  simp only [packRegisters, code] at hv
+  refine WP.exists_execWithin ?_
+  unfold scatterWrite packRegisters
+  wram_exec * [hcursor, hcode, horig, hnext, hnnext]
+  refine ⟨by regs_frame, by wram_simp, ?_, ?_, ?_, ?_⟩
+  · have hne1 : codeAddress L m N Q + p ≠ cursorAddressBase L m N Q + key n := by omega
+    have hne2 : codeAddress L m N Q + p ≠ originalAddress L m N Q + p := by omega
+    dsimp only [p] at hne1 hne2
+    wram_simp [hne1, hne2]
+  · have hne1 : originalAddress L m N Q + p ≠ cursorAddressBase L m N Q + key n := by omega
+    dsimp only [p] at hne1
+    wram_simp [hne1]
+  · wram_simp
+  · intro a hc' hk' ho'
+    wram_simp [hc', hk', ho']
+
+end
+
+/-! ### Charged instruction bound -/
+
+/-- Prefix instruction budget, before the final flat halt. All initialization and loops count. -/
+@[expose] def timeBound (L m N Q : ℕ) : ℕ :=
+  16 * L + (12 * L + 33) * 2 ^ L + 15 * numBands L m N ^ 2 + (15 * L + 57) * Q + 100
+
+/-- Including halt, routing is polynomial in depth times the original query, tile and
+subset-table sizes. In particular it does not scan `10^L` cells per query or tile. -/
+theorem timeBound_add_one_le (L m N Q : ℕ) :
+    timeBound L m N Q + 1 ≤
+      128 * (L + 1) * (Q + numBands L m N ^ 2 + 2 ^ L + 1) := by
+  unfold timeBound
+  nlinarith only [Nat.zero_le (L * Q), Nat.zero_le (L * numBands L m N ^ 2),
+    Nat.zero_le (L * 2 ^ L), Nat.zero_le Q, Nat.zero_le (numBands L m N ^ 2),
+    Nat.zero_le (2 ^ L), Nat.zero_le L]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
