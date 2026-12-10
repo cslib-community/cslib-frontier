@@ -23,9 +23,9 @@ import CslibFrontier.Tactic.UniformRelabel
 Shared bridge between rank-one, single-sample `(1 × 1)` Module-LWE pairs and RLWE ciphertexts
 over `Negacyclic (ZMod q) d`, used by the BFV and CKKS confidentiality reductions:
 
-1. **Sample and ciphertext identifications** (`pairToCtEquiv`):
-   the coefficient equivalence between rank-one Module-LWE matrix/vector pairs and
-   `Ciphertext d q`.
+1. **Sample and ciphertext identifications** (`ctEquivProd`, `pairToCtEquiv`, `matPolyEquiv`):
+   the coefficient equivalences between `Ciphertext d q`, polynomial pairs, and rank-one
+   Module-LWE matrix/vector pairs.
 2. **Laws and encodings** (`polyLaw`, `uniformCiphertext`, `encodeCiphertext`, `kskLaw`,
    `uniformKSK`, `encodeKSK`): the polynomial lift of a rank-one vector law, the uniform
    ciphertext law, the canonical ciphertext word given by `ModuleLWE.encodeSample`, and the
@@ -51,8 +51,9 @@ entries are claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.pairToCtEquiv`, `Cslib.Crypto.RLWE.matPolyEquiv`: rank-one sample-to-ciphertext
-  and `1 × 1` matrix-to-polynomial equivalences.
+* `Cslib.Crypto.RLWE.ctEquivProd`, `Cslib.Crypto.RLWE.pairToCtEquiv`,
+  `Cslib.Crypto.RLWE.matPolyEquiv`: ciphertext, polynomial-pair, and rank-one sample
+  identifications.
 * `Cslib.Crypto.RLWE.polyLaw`, `Cslib.Crypto.RLWE.uniformCiphertext`,
   `Cslib.Crypto.RLWE.encodeCiphertext`, `Cslib.Crypto.RLWE.kskLaw`,
   `Cslib.Crypto.RLWE.uniformKSK`, `Cslib.Crypto.RLWE.encodeKSK`: lifted vector law, uniform
@@ -85,7 +86,8 @@ namespace Cslib.Crypto.RLWE
 
 open Cslib Cslib.Crypto Probability Turing.MultiTapeTM
 
-private def ctEquivProd (d q : ℕ) :
+/-- Equivalence between `Ciphertext d q` and pairs of negacyclic polynomials. -/
+@[expose] def ctEquivProd (d q : ℕ) :
     Ciphertext d q ≃ Negacyclic (ZMod q) d × Negacyclic (ZMod q) d where
   toFun ct := (ct.mask, ct.body)
   invFun p := ⟨p.1, p.2⟩

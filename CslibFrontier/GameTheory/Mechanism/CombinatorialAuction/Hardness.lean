@@ -406,7 +406,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **`SingleMindedWDP` belongs to `NP`** ([BlumrosenNisan2007], Proposition 11.5, p. 271). -/
 theorem mem_NP : SingleMindedWDP ∈ NP encSingleMindedWDP :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end SingleMindedWDP
 
