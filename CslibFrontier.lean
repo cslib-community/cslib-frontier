@@ -11318,7 +11318,6 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Positi
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
 public import CslibFrontier.Computability.PCP.ParallelRepetition.AnalyticalNorm
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Aggregate
-public import CslibFrontier.Foundations.LinearAlgebra.SpanRank
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseNavigation
 public import CslibFrontier.Tactic.EncLen
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Inversion
