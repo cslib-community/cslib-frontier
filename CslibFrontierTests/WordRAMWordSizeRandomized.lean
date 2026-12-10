@@ -323,7 +323,7 @@ example :
   have ⟨hin, hval⟩ := initOversample1_in (a := 1) (b := 2) (w₂ := 4) (by decide)
   have hxb0 := initOversample1_bounded (a := 1) (b := 2) (w₂ := 4) (by decide)
   obtain ⟨μ, hμ, -, hlaw⟩ := oversampleCode_execRCodeDist (L_peak := 0) (by omega)
-    (x := ⟨_, _, 0⟩) ⟨hxb0, Nat.two_pow_pos _, fun _ _ => rfl⟩ le_rfl hin
+    (x := ⟨_, _, 0⟩) hxb0 le_rfl hin
   exact ⟨μ, hμ, hval ▸ hlaw⟩
 
 example (out : Fin (oversampleRegs 1 1)) :
