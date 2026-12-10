@@ -73,16 +73,16 @@ This module extends the canonical `γ₂` factorization norm (`HasFactorNorm`, `
    Combining `gamma2Approx_dual_l2_opNorm_lower_bound` ([LinialShraibman2009]) with canonical
    `patternFun`, `patternMatrix`, `IsDualPoly`, `IsApproxByDegree`,
    `exists_isDualPoly_of_not_isApproxByDegree` (Fact 2.1), and `l2_opNorm_patternMatrix_eq`
-   (Theorem 4.3) from `PatternMatrix.lean`, proves for every `1 ≤ k`, `1 ≤ α`, and
+   (Theorem 4.3) from `PatternMatrix.lean`, proves for every `1 ≤ k`, `α : ℝ`, and
    `¬ IsApproxByDegree d γ f`:
-   `(((α + 1) / 2) γ - ((α - 1) / 2)) · √(k ^ (d + 1)) ≤ γ₂^α(signMatrix ℝ (patternFun n k f))`.
+   `ENNReal.ofReal ((((α + 1) / 2) γ - ((α - 1) / 2)) · √(k ^ (d + 1))) ≤ γ₂^α(patternFun n k f)`.
 4. **Explicit `γ₂^α` lower bounds for Inner Product, Minsky–Papert `AC⁰` Tribes, and Set
    Disjointness:**
    - **Inner Product mod 2 (`sqrt_two_pow_le_gamma2Approx_dotProduct`):**
-     `√(2 ^ n) ≤ γ₂^α(signMatrix ℝ (dotProduct_n))` for every `1 ≤ α`.
+     `ENNReal.ofReal (√(2 ^ n)) ≤ γ₂^α(signMatrix ℝ (dotProduct_n))` for every `α : ℝ`.
    - **Minsky–Papert `AC⁰` Tribes (`gamma2Approx_patternFun_tribes_ge`):**
-     `(1 / 2) · 2 ^ m ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`
-     (`2 ^ Ω(N^{1/3})`) for every `m : ℕ` and `1 ≤ α`.
+     `ENNReal.ofReal ((1 / 2) · 2 ^ m) ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`
+     (`2 ^ Ω(N^{1/3})`) for every `m : ℕ` and `α : ℝ`.
    - **Set Disjointness (`not_isApproxByDegree_nor`, `gamma2Approx_disjointness_ge`,
      `gamma2Approx_three_disjointness_ge`):**
      Rescaling `QueryComplexity.one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree`
@@ -90,8 +90,8 @@ This module extends the canonical `γ₂` factorization norm (`HasFactorNorm`, `
      (`Threshold.lean`) proves `¬ IsApproxByDegree d ε NOR_n` whenever `2 d² < (1 - ε) n`. Lifting
      via `patternFun n 4 NOR_n` and embedding as an exact
      submatrix of `disjointness N` (`8 n ≤ N`) yields
-     `(1 / 2) · 2 ^ (Nat.sqrt (N / 80)) ≤ γ₂^3(signMatrix ℝ (disjointness : BitString N → ...))`
-     (and general `2 ^ Ω(√(N / (α + 1)))` for every `1 ≤ α`), ready to pair directly with any
+     `ENNReal.ofReal ((1 / 2) · 2 ^ (Nat.sqrt (N / 80))) ≤ γ₂^3(signMatrix ℝ (disjointness ...))`
+     (and general `2 ^ Ω(√(N / (α + 1)))` for every `α : ℝ`), ready to pair directly with any
      quantum protocol factorization `γ₂^α ≤ 2 ^ O(Q*)`.
 
 The primary journal text of [LinialShraibman2009] was not directly consulted for theorem-level
@@ -442,16 +442,16 @@ theorem le_gamma2Approx {X Y : Type*} {α : ℝ} {C : ℝ≥0∞} {A : Matrix X 
 /-- `gamma2Approx α A = ⊤` if and only if no `α`-approximate factorization of `A` exists. -/
 theorem gamma2Approx_eq_top_iff {X Y : Type*} {α : ℝ} {A : Matrix X Y ℝ} :
     gamma2Approx α A = ⊤ ↔ ¬ ∃ B, IsGamma2Approx α B A := by
-  constructor
-  · rintro htop ⟨B, hB⟩
-    have hlt : gamma2Approx α A < ⊤ := (gamma2Approx_le hB).trans_lt ENNReal.ofReal_lt_top
-    exact hlt.ne htop
-  · intro hne
-    rw [gamma2Approx, iInf_eq_top]
-    intro B
-    rw [iInf_eq_top]
-    intro hB
-    exact (hne ⟨B, hB⟩).elim
+  simp [gamma2Approx, ENNReal.ofReal_ne_top]
+
+/-- On nonempty domains, `α < 1` makes the band `1 ≤ A x y * M x y ≤ α` empty, so
+`gamma2Approx α A = ⊤`. -/
+private theorem gamma2Approx_eq_top_of_lt_one {X Y : Type*} [Nonempty X] [Nonempty Y]
+    {α : ℝ} (hα : α < 1) (A : Matrix X Y ℝ) : gamma2Approx α A = ⊤ := by
+  refine gamma2Approx_eq_top_iff.mpr fun ⟨_, _, _, hbd⟩ => ?_
+  obtain ⟨x⟩ := ‹Nonempty X›
+  obtain ⟨y⟩ := ‹Nonempty Y›
+  linarith [(hbd x y).1, (hbd x y).2]
 
 /-- For any finite `±1` matrix `A` (`∀ x y, A x y ^ 2 = 1`) and `1 ≤ α`, the set of
 `α`-approximate factorization bounds is nonempty (witnessed by `M = A`). -/
@@ -785,13 +785,17 @@ theorem gamma2Approx_dual_l2_opNorm_lower_bound
 [Sherstov, Theorem 1.1 and Section 5][Sherstov2011PatternMatrix] (combining
 `gamma2Approx_dual_l2_opNorm_lower_bound` [LinialShraibman2009] with
 `l2_opNorm_patternMatrix_eq`, Theorem 4.3): if `f : (Fin n → Bool) → Bool` admits a dual
-polynomial `ψ` orthogonal to degree `≤ d` with advantage `γ`, then for every `1 ≤ k` and `1 ≤ α`,
+polynomial `ψ` orthogonal to degree `≤ d` with advantage `γ`, then for every `1 ≤ k` and `α : ℝ`,
 `ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * √(k ^ (d + 1))) ≤ γ₂^α(patternFun n k f)`.
 -/
-theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {α γ : ℝ} (hα : 1 ≤ α)
+theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {α γ : ℝ}
     {f : (Fin n → Bool) → Bool} {ψ : (Fin n → Bool) → ℝ} (hdual : IsDualPoly d γ f ψ) :
     ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1))) ≤
       gamma2Approx α (signMatrix ℝ (patternFun n k f)) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · have : Nonempty (Fin n → Fin k) := ⟨fun _ => ⟨0, hk⟩⟩
+    rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
   let Ψ := patternMatrix n k ψ
   have hA : ∀ x y, signMatrix ℝ (patternFun n k f) x y = 1 ∨
@@ -848,10 +852,8 @@ theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {�
     rw [hnorm_eq]
     have h1 := mul_le_mul_of_nonneg_left hcorr (by linarith : (0 : ℝ) ≤ (α + 1) / 2)
     linarith
-  have hpos_card : (0 : ℝ) < (2 : ℝ) ^ (n * k) * (k : ℝ) ^ n := by positivity
-  have hpos_sq : (0 : ℝ) < Real.sqrt ((k : ℝ) ^ (d + 1)) := Real.sqrt_pos.mpr (by positivity)
-  have hpos_q : (0 : ℝ) < ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1)) :=
-    div_pos hpos_card hpos_sq
+  have hpos_q : (0 : ℝ) < ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1)) := by
+    positivity
   have hcomb :
       ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n)) ≤
         gamma2Approx α (signMatrix ℝ (patternFun n k f)) *
@@ -865,22 +867,26 @@ theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {�
       (((α + 1) / 2) * γ - ((α - 1) / 2)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) /
           (((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) / Real.sqrt ((k : ℝ) ^ (d + 1))) =
         (((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1)) := by
-    field_simp [hpos_card.ne', hpos_sq.ne']
+    field_simp
   rwa [hsimp] at hdiv
 
 /-- **Sherstov's `γ₂^α`-Pattern-Matrix Lifting Theorem (approximate-degree form)**
 [Sherstov, Theorem 1.1][Sherstov2011PatternMatrix]: if `¬ IsApproxByDegree d γ f`, then for every
-`1 ≤ k` and `1 ≤ α`,
+`1 ≤ k` and `α : ℝ`,
 `ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * √(k ^ (d + 1))) ≤ γ₂^α(patternFun n k f)`.
 -/
 theorem gamma2Approx_patternFun_ge_of_not_isApproxByDegree {n k d : ℕ} (hk : 1 ≤ k)
-    {α γ : ℝ} (hα : 1 ≤ α) {f : (Fin n → Bool) → Bool}
+    {α γ : ℝ} {f : (Fin n → Bool) → Bool}
     (hnot : ¬ IsApproxByDegree d γ f) :
     ENNReal.ofReal ((((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1))) ≤
       gamma2Approx α (signMatrix ℝ (patternFun n k f)) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · have : Nonempty (Fin n → Fin k) := ⟨fun _ => ⟨0, hk⟩⟩
+    rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   by_cases hγ : 0 ≤ γ
   · obtain ⟨ψ, hdual, _⟩ := exists_isDualPoly_of_not_isApproxByDegree hγ hnot
-    exact gamma2Approx_patternFun_ge_of_isDualPoly hk hα hdual
+    exact gamma2Approx_patternFun_ge_of_isDualPoly hk hdual
   · have hcoef : ((α + 1) / 2) * γ - ((α - 1) / 2) ≤ 0 := by nlinarith
     rw [ENNReal.ofReal_eq_zero.mpr (mul_nonpos_of_nonpos_of_nonneg hcoef (Real.sqrt_nonneg _))]
     exact zero_le
@@ -897,12 +903,15 @@ theorem sqrt_two_pow_le_gamma2Approx_dotProduct (n : ℕ) (α : ℝ) :
     simpa [Fintype.card_fin] using sqrt_two_pow_le_marginComplexity_dotProduct (ι := Fin n)
   exact (ENNReal.ofReal_le_ofReal h1).trans (marginComplexity_le_gamma2Approx α _)
 
-/-- **Minsky–Papert `AC⁰` Tribes (`2 ^ Ω(m) = 2 ^ Ω(N^{1/3})`)**: for every `m : ℕ` and `1 ≤ α`,
+/-- **Minsky–Papert `AC⁰` Tribes (`2 ^ Ω(m) = 2 ^ Ω(N^{1/3})`)**: for every `m : ℕ` and `α : ℝ`,
 `ENNReal.ofReal ((1 / 2) * 2 ^ m) ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`. -/
-theorem gamma2Approx_patternFun_tribes_ge (m : ℕ) {α : ℝ} (hα : 1 ≤ α) :
+theorem gamma2Approx_patternFun_tribes_ge (m : ℕ) (α : ℝ) :
     ENNReal.ofReal ((1 / 2 : ℝ) * (2 : ℝ) ^ m) ≤
       gamma2Approx α
         (signMatrix ℝ (patternFun (m * (4 * m ^ 2)) 4 (BitString.tribes (4 * m ^ 2) m))) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   by_cases hm : m = 0
   · subst hm
     simp only [pow_zero, mul_one]
@@ -919,7 +928,7 @@ theorem gamma2Approx_patternFun_tribes_ge (m : ℕ) {α : ℝ} (hα : 1 ≤ α) 
     have hnot_ptf : ¬ BitString.IsPTF (m - 1) (BitString.tribes (4 * m ^ 2) m) :=
       BitString.not_isPTF_minskyPapert_of_lt (by omega)
     have hnot_approx := not_isApproxByDegree_of_not_isPTF hγ_lt hnot_ptf
-    have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα
+    have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) (α := α)
       hnot_approx
     have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by
       dsimp only [γ]; field_simp; ring
@@ -1032,13 +1041,16 @@ private theorem disjointness_disjEmbed {n N : ℕ} (h : 8 * n ≤ N)
       · simp [hj]
     · simp [disjEmbedAlice, hlt]
 
-/-- **Set Disjointness `γ₂^α` lower bound (general `α ≥ 1`)**: for any `1 ≤ α` and `d, N : ℕ`
+/-- **Set Disjointness `γ₂^α` lower bound (general `α : ℝ`)**: for any `α : ℝ` and `d, N : ℕ`
 with `2 * (α + 1) * d ^ 2 < N / 8`,
 `ENNReal.ofReal ((1 / 2) * 2 ^ (d + 1)) ≤ γ₂^α(signMatrix ℝ (disjointness : BitString N → ...))`. -/
-theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ} (hα : 1 ≤ α)
+theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ}
     (hd : 2 * (α + 1) * (d : ℝ) ^ 2 < (N / 8 : ℕ)) :
     ENNReal.ofReal ((1 / 2 : ℝ) * (2 : ℝ) ^ (d + 1)) ≤
       gamma2Approx α (signMatrix ℝ (disjointness : BitString N → BitString N → Bool)) := by
+  rcases lt_or_ge α 1 with hα | hα
+  · rw [gamma2Approx_eq_top_of_lt_one hα]
+    exact le_top
   set n := N / 8
   have hfit : 8 * n ≤ N := Nat.mul_div_le N 8
   set γ : ℝ := 1 - 1 / (α + 1)
@@ -1048,7 +1060,8 @@ theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ} (hα : 1 ≤ α)
     rw [h1g, one_div_mul_eq_div, lt_div_iff₀ hα1]
     linarith
   have hnot := not_isApproxByDegree_nor hd_nor
-  have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα hnot
+  have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) (α := α)
+    hnot
   have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by dsimp only [γ]; field_simp; ring
   have hpow : Real.sqrt (((4 : ℕ) : ℝ) ^ (d + 1)) = (2 : ℝ) ^ (d + 1) := by
     rw [Nat.cast_ofNat, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, mul_comm 2 (d + 1), pow_mul,
@@ -1087,8 +1100,7 @@ theorem gamma2Approx_three_disjointness_ge (N : ℕ) :
         have hsq_d : d ^ 2 < N / 80 := by nlinarith
         omega
       cast_linarith [hd_nat]
-    simpa only [hd_succ] using gamma2Approx_disjointness_ge (N := N) (d := d) (α := 3)
-      (by norm_num) hd_lt
+    simpa only [hd_succ] using gamma2Approx_disjointness_ge (N := N) (d := d) (α := 3) hd_lt
 
 /-- **End-to-end `γ₂^3` lower bound on public-coin Set Disjointness (`R_{1/3}(DISJ_N) = Ω(√N)`)**:
 combining `gamma2Approx_three_disjointness_ge` with

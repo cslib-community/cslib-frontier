@@ -70,7 +70,7 @@ example :
     (2 : ℝ≥0∞) ≤
       gamma2Approx 3
         (signMatrix ℝ (patternFun (2 * (4 * 2 ^ 2)) 4 (BitString.tribes (4 * 2 ^ 2) 2))) := by
-  have h := gamma2Approx_patternFun_tribes_ge 2 (by norm_num : (1 : ℝ) ≤ 3)
+  have h := gamma2Approx_patternFun_tribes_ge 2 3
   norm_num at h
   exact h
 
