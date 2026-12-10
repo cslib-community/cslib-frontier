@@ -13165,20 +13165,31 @@ register_result "mironov-randomized-response-rdp" where
   topic := "differential privacy"
   sources := [
     { paper := Mironov2017,
-      theorem := "Proposition 5",
+      theorem := "Proposition 5 (finite orders 1 < α)",
       locator := "arXiv:1702.07476v3, §VI-A (Proposition 5)" }
   ]
   theorems := [
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_iff,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_comp
+  ]
+  corollaries := [
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse,
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey
   ]
-  scope := "Specializes Mironov's binary randomized response (parameter p ∈ (0, 1)) to the \
-    fair-coin protocol randomizedResponse : Bool → ProbComp Bool (truthful answer probability \
-    p = 3 / 4 under ProbComp.eval, adjacency True on Bool), establishing \
-    (α, log ((3/4) · 3^(α - 1) + (1/4) · 3^(1 - α)) / (α - 1))-RDP for every 1 < α, together \
-    with the n-respondent product survey randomizedResponseSurvey under HammingAdjacent. \
-    Source check: arXiv:1702.07476v3 and outside-fleet agent check (reviewer-codex-edemaine) on \
-    PR #7481 at 94e42f6e1a9d."
+  review := .recorded
+  scope := "For any truthful probability p ∈ (0, 1) (given as p : unitInterval with 0 < p < 1) \
+    and every finite order 1 < α, binary randomized response randomizedResponseLaw p : Bool → \
+    PMF Bool (which outputs truth with probability p and !truth with probability 1 - p) satisfies \
+    (α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))-Rényi differential \
+    privacy under arbitrary bit changes (renyiDifferentiallyPrivate_randomizedResponseLaw), and \
+    this bound is tight (renyiDifferentiallyPrivate_randomizedResponseLaw_iff); precomposing with \
+    any binary predicate f : D → Bool gives the same bound under any adjacency relation Adj \
+    (renyiDifferentiallyPrivate_randomizedResponseLaw_comp). Covers finite orders 1 < α matching \
+    RenyiDifferentiallyPrivate (the α → 1 KL-divergence limit and α = ∞ max-divergence endpoint \
+    are outside RenyiDifferentiallyPrivate). Corollaries specialize p = 3 / 4 to the two-fair-coin \
+    ProbComp protocol randomizedResponse and its n-respondent product survey \
+    randomizedResponseSurvey under HammingAdjacent."
 
 register_result "odonnell-subcube-density" where
   title := "A subcube of codimension k has density 2^(-k)"
