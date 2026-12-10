@@ -7,15 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Computability.Circuit.BipartiteMatching
 public import Mathlib.Algebra.Group.Action.Defs
-public import Mathlib.Data.Fintype.Sum
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Image
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Maximum Bipartite Matching and König's Theorem via Network Flows
@@ -55,7 +53,7 @@ to integral `s`-`t` network flow ([FordFulkerson1962], Chapter II, Sections 4–
   matchings.
 * `Cslib.Algorithms.Lean.MaxFlow.VertexCover`, `IsVertexCover`, `IsMinVertexCover`: bipartite
   vertex covers and minimum vertex covers.
-* `Cslib.Algorithms.Lean.MaxFlow.BipartiteVertex`, `bipartiteNetwork`, `matchingToFlow`,
+* `Cslib.Algorithms.Lean.MaxFlow.bipartiteNetwork`, `matchingToFlow`,
   `flowToMatching`, `vertexCoverToCut`, `cutToVertexCover`: unit-capacity flow reduction.
 * `Cslib.Algorithms.Lean.MaxFlow.BipartiteOutput`, `bipartiteMatching`, `decidePerfectMatching`:
   pure executable solver for maximum bipartite matching, minimum vertex cover, and perfect
@@ -186,122 +184,15 @@ section FlowReduction
 
 variable {L R : Type*}
 
-/-- Vertices of the unit-capacity `s`-`t` flow network for a bipartite graph on `(L, R)`:
-designated `source` and `sink` together with `left u` (`u : L`) and `right v` (`v : R`). -/
-inductive BipartiteVertex (L R : Type*)
-  | source
-  | sink
-  | left (u : L)
-  | right (v : R)
-
-/-- Canonical equivalence between `BipartiteVertex L R` and `Bool ⊕ (L ⊕ R)`. -/
-@[expose] def bipartiteVertexEquiv (L R : Type*) : BipartiteVertex L R ≃ Bool ⊕ (L ⊕ R) where
-  toFun
-    | .source => .inl false
-    | .sink => .inl true
-    | .left u => .inr (.inl u)
-    | .right v => .inr (.inr v)
-  invFun
-    | .inl false => .source
-    | .inl true => .sink
-    | .inr (.inl u) => .left u
-    | .inr (.inr v) => .right v
-  left_inv x := by cases x <;> rfl
-  right_inv y := by rcases y with (_ | _) | (_ | _) <;> rfl
-
-instance instDecidableEqBipartiteVertex [DecidableEq L] [DecidableEq R] :
-    DecidableEq (BipartiteVertex L R) :=
-  (bipartiteVertexEquiv L R).decidableEq
-
-instance instFintypeBipartiteVertex [Fintype L] [Fintype R] :
-    Fintype (BipartiteVertex L R) :=
-  Fintype.ofEquiv (Bool ⊕ (L ⊕ R)) (bipartiteVertexEquiv L R).symm
-
-theorem sum_bipartiteVertex {M : Type*} [AddCommMonoid M] [Fintype L] [Fintype R]
-    (g : BipartiteVertex L R → M) :
-    (∑ x : BipartiteVertex L R, g x) =
-      g .source + g .sink + (∑ u : L, g (.left u)) + (∑ v : R, g (.right v)) := by
-  rw [← (bipartiteVertexEquiv L R).symm.sum_comp, Fintype.sum_sum_type, Fintype.sum_bool,
-    Fintype.sum_sum_type]
-  simp only [bipartiteVertexEquiv, Equiv.coe_fn_symm_mk]
-  rw [add_comm (g .sink) (g .source), ← add_assoc]
-
 /-- Unit-capacity `s`-`t` network associated with `G : L × R → Bool` ([CLRS2009], Section 26.3,
 pp. 732–733): unit arcs `.source → .left u`, `.left u → .right v` when `G (u, v) = true`, and
 `.right v → .sink`. -/
-@[expose] def bipartiteNetwork (G : L × R → Bool) : Network (BipartiteVertex L R) where
-  cap x y :=
-    match x, y with
-    | .source, .left _ => 1
-    | .left u, .right v => if G (u, v) then 1 else 0
-    | .right _, .sink => 1
-    | _, _ => 0
-  s := .source
-  t := .sink
-
-theorem bipartiteNetwork_s_ne_t (G : L × R → Bool) :
-    (bipartiteNetwork G).s ≠ (bipartiteNetwork G).t := by
-  simp [bipartiteNetwork]
+abbrev bipartiteNetwork (G : L × R → Bool) : Network (BipartiteVertex L R) :=
+  capacitatedBipartiteNetwork G (fun _ => 1) (fun _ => 1)
 
 section FlowProperties
 
 variable [Fintype L] [Fintype R] {G : L × R → Bool}
-
-private theorem flow_in_source_eq_zero (f : (bipartiteNetwork G).Flow) (x : BipartiteVertex L R) :
-    f x .source = 0 := by
-  have h := f.le_cap x .source
-  cases x <;> simp only [bipartiteNetwork] at h <;> omega
-
-private theorem flow_source_out_eq_sum_left (f : (bipartiteNetwork G).Flow) :
-    (∑ y : BipartiteVertex L R, f .source y) = ∑ u : L, f .source (.left u) := by
-  rw [sum_bipartiteVertex]
-  have hs : f .source .source = 0 := Nat.eq_zero_of_le_zero (f.le_cap .source .source)
-  have ht : f .source .sink = 0 := Nat.eq_zero_of_le_zero (f.le_cap .source .sink)
-  have hr : (∑ v : R, f .source (.right v)) = 0 :=
-    Finset.sum_eq_zero fun v _ => Nat.eq_zero_of_le_zero (f.le_cap .source (.right v))
-  omega
-
-theorem bipartiteFlow_value_eq_sum_left (f : (bipartiteNetwork G).Flow) :
-    f.value = ∑ u : L, (f .source (.left u) : ℤ) := by
-  unfold Network.Flow.value Network.Flow.netOut
-  change (∑ y : BipartiteVertex L R, (f .source y : ℤ)) -
-      (∑ x : BipartiteVertex L R, (f x .source : ℤ)) = _
-  have hin : (∑ x : BipartiteVertex L R, (f x .source : ℤ)) = 0 :=
-    Finset.sum_eq_zero fun x _ => by simp [flow_in_source_eq_zero f x]
-  have hout : (∑ y : BipartiteVertex L R, (f .source y : ℤ)) =
-      ∑ u : L, (f .source (.left u) : ℤ) := by
-    rw [← Nat.cast_sum, ← Nat.cast_sum, flow_source_out_eq_sum_left f]
-  omega
-
-theorem bipartiteFlow_left_conserve (f : (bipartiteNetwork G).Flow) (u : L) :
-    (∑ v : R, f (.left u) (.right v)) = f .source (.left u) := by
-  have hcons := f.conserve (.left u) (by simp [bipartiteNetwork]) (by simp [bipartiteNetwork])
-  rw [sum_bipartiteVertex, sum_bipartiteVertex] at hcons
-  have h_out_s : f (.left u) .source = 0 := Nat.eq_zero_of_le_zero (f.le_cap (.left u) .source)
-  have h_out_t : f (.left u) .sink = 0 := Nat.eq_zero_of_le_zero (f.le_cap (.left u) .sink)
-  have h_out_l : (∑ u' : L, f (.left u) (.left u')) = 0 :=
-    Finset.sum_eq_zero fun u' _ => Nat.eq_zero_of_le_zero (f.le_cap (.left u) (.left u'))
-  have h_in_t : f .sink (.left u) = 0 := Nat.eq_zero_of_le_zero (f.le_cap .sink (.left u))
-  have h_in_l : (∑ u' : L, f (.left u') (.left u)) = 0 :=
-    Finset.sum_eq_zero fun u' _ => Nat.eq_zero_of_le_zero (f.le_cap (.left u') (.left u))
-  have h_in_r : (∑ v : R, f (.right v) (.left u)) = 0 :=
-    Finset.sum_eq_zero fun v _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v) (.left u))
-  omega
-
-theorem bipartiteFlow_right_conserve (f : (bipartiteNetwork G).Flow) (v : R) :
-    (∑ u : L, f (.left u) (.right v)) = f (.right v) .sink := by
-  have hcons := f.conserve (.right v) (by simp [bipartiteNetwork]) (by simp [bipartiteNetwork])
-  rw [sum_bipartiteVertex, sum_bipartiteVertex] at hcons
-  have h_out_s : f (.right v) .source = 0 := Nat.eq_zero_of_le_zero (f.le_cap (.right v) .source)
-  have h_out_l : (∑ u : L, f (.right v) (.left u)) = 0 :=
-    Finset.sum_eq_zero fun u _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v) (.left u))
-  have h_out_r : (∑ v' : R, f (.right v) (.right v')) = 0 :=
-    Finset.sum_eq_zero fun v' _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v) (.right v'))
-  have h_in_s : f .source (.right v) = 0 := Nat.eq_zero_of_le_zero (f.le_cap .source (.right v))
-  have h_in_t : f .sink (.right v) = 0 := Nat.eq_zero_of_le_zero (f.le_cap .sink (.right v))
-  have h_in_r : (∑ v' : R, f (.right v') (.right v)) = 0 :=
-    Finset.sum_eq_zero fun v' _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v') (.right v))
-  omega
 
 /-- Extract a bipartite matching from any feasible integral flow `f` on `bipartiteNetwork G` by
 selecting pairs `(u, v)` carrying positive flow ([CLRS2009], Lemma 26.9, p. 733). -/
@@ -326,7 +217,7 @@ theorem isMatching_flowToMatching (f : (bipartiteNetwork G).Flow) :
   · intro ⟨u, v⟩ he
     simp only [flowToMatching, Finset.mem_filter, Finset.mem_univ, true_and] at he
     have hcap := f.le_cap (.left u) (.right v)
-    simp only [bipartiteNetwork] at hcap
+    simp only [capacitatedBipartiteNetwork] at hcap
     cases hG : G (u, v)
     · rw [hG] at hcap
       simp only [Bool.false_eq_true, ↓reduceIte] at hcap
@@ -335,12 +226,12 @@ theorem isMatching_flowToMatching (f : (bipartiteNetwork G).Flow) :
   · intro u v₁ v₂ hv₁ hv₂
     simp only [flowToMatching, Finset.mem_filter, Finset.mem_univ, true_and] at hv₁ hv₂
     refine eq_of_sum_le_one (g := fun v => f (.left u) (.right v)) ?_ hv₁ hv₂
-    rw [bipartiteFlow_left_conserve f u]
+    rw [capacitatedBipartiteFlow_left_conserve f u]
     exact f.le_cap .source (.left u)
   · intro u₁ u₂ v hu₁ hu₂
     simp only [flowToMatching, Finset.mem_filter, Finset.mem_univ, true_and] at hu₁ hu₂
     refine eq_of_sum_le_one (g := fun u => f (.left u) (.right v)) ?_ hu₁ hu₂
-    rw [bipartiteFlow_right_conserve f v]
+    rw [capacitatedBipartiteFlow_right_conserve f v]
     exact f.le_cap (.right v) .sink
 
 theorem card_flowToMatching_coe (f : (bipartiteNetwork G).Flow) :
@@ -350,14 +241,14 @@ theorem card_flowToMatching_coe (f : (bipartiteNetwork G).Flow) :
     intro u v
     have hle : f (.left u) (.right v) ≤ 1 := by
       have hcap := f.le_cap (.left u) (.right v)
-      simp only [bipartiteNetwork] at hcap
+      simp only [capacitatedBipartiteNetwork] at hcap
       split_ifs at hcap <;> omega
     split_ifs <;> omega
   have hcard : (flowToMatching f).card = ∑ u : L, f .source (.left u) := by
     rw [flowToMatching, Finset.card_filter, ← Finset.univ_product_univ, Finset.sum_product]
     exact Finset.sum_congr rfl fun u _ =>
-      (Finset.sum_congr rfl fun v _ => h01 u v).trans (bipartiteFlow_left_conserve f u)
-  rw [hcard, bipartiteFlow_value_eq_sum_left, Nat.cast_sum]
+      (Finset.sum_congr rfl fun v _ => h01 u v).trans (capacitatedBipartiteFlow_left_conserve f u)
+  rw [hcard, capacitatedBipartiteFlow_value_eq_sum_left, Nat.cast_sum]
 
 private abbrev matchingToFlowFn [DecidableEq L] [DecidableEq R] (M : Finset (L × R))
     (x y : BipartiteVertex L R) : ℕ :=
@@ -371,7 +262,7 @@ private theorem matchingToFlow_le_cap [DecidableEq L] [DecidableEq R] {M : Finse
     (hM : IsMatching G M) (x y : BipartiteVertex L R) :
     matchingToFlowFn M x y ≤ (bipartiteNetwork G).cap x y := by
   obtain ⟨hM_edge, _, _⟩ := hM
-  cases x <;> cases y <;> simp only [matchingToFlowFn, bipartiteNetwork]
+  cases x <;> cases y <;> simp only [matchingToFlowFn, capacitatedBipartiteNetwork]
   all_goals try exact Nat.zero_le _
   · split_ifs <;> omega
   · rename_i u v
@@ -440,11 +331,11 @@ bipartite matching `M` ([CLRS2009], Lemma 26.9, p. 733). -/
 @[simp]
 theorem value_matchingToFlow [DecidableEq L] [DecidableEq R] {M : Finset (L × R)}
     (hM : IsMatching G M) : (matchingToFlow hM).value = (M.card : ℤ) := by
-  rw [bipartiteFlow_value_eq_sum_left, ← Nat.cast_sum, Nat.cast_inj]
+  rw [capacitatedBipartiteFlow_value_eq_sum_left, ← Nat.cast_sum, Nat.cast_inj]
   calc ∑ u : L, (matchingToFlow hM) .source (.left u)
       = ∑ e : L × R, if e ∈ M then 1 else 0 := by
         rw [← Finset.univ_product_univ, Finset.sum_product]
-        exact Finset.sum_congr rfl fun u _ => (bipartiteFlow_left_conserve _ u).symm
+        exact Finset.sum_congr rfl fun u _ => (capacitatedBipartiteFlow_left_conserve _ u).symm
     _ = M.card := by rw [← Finset.card_filter]; congr 1; ext; simp
 
 end FlowProperties
@@ -454,69 +345,6 @@ end FlowProperties
 section Koenig
 
 variable [Fintype L] [Fintype R] {G : L × R → Bool}
-
-private theorem bipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq R]
-    {S : Finset (BipartiteVertex L R)} (hS : (bipartiteNetwork G).IsCut S) :
-    (bipartiteNetwork G).cutCapacity S =
-      (∑ u : L, if .left u ∉ S then 1 else 0) +
-        (∑ u : L, ∑ v : R,
-          if .left u ∈ S ∧ .right v ∉ S ∧ G (u, v) = true then 1 else 0) +
-        (∑ v : R, if .right v ∈ S then 1 else 0) := by
-  have hs_in : BipartiteVertex.source ∈ S := hS.1
-  have ht_out : BipartiteVertex.sink ∉ S := hS.2
-  have hexpand :
-      (bipartiteNetwork G).cutCapacity S =
-        ∑ x : BipartiteVertex L R, ∑ y : BipartiteVertex L R,
-          if x ∈ S ∧ y ∉ S then (bipartiteNetwork G).cap x y else 0 := by
-    unfold Network.cutCapacity
-    have hmem : S = Finset.univ.filter (fun x : BipartiteVertex L R => x ∈ S) := by ext x; simp
-    have hsdiff : Finset.univ \ S = Finset.univ.filter (fun y : BipartiteVertex L R => y ∉ S) := by
-      ext y; simp
-    rw [hsdiff]
-    conv_lhs => rw [hmem]
-    rw [Finset.sum_filter]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    by_cases hx : x ∈ S
-    · simp [hx, Finset.sum_filter]
-    · simp [hx]
-  rw [hexpand, sum_bipartiteVertex]
-  have h_src :
-      (∑ y : BipartiteVertex L R,
-          if BipartiteVertex.source ∈ S ∧ y ∉ S then (bipartiteNetwork G).cap .source y else 0) =
-        ∑ u : L, if .left u ∉ S then 1 else 0 := by
-    rw [sum_bipartiteVertex]
-    simp [bipartiteNetwork, hs_in]
-  have h_snk :
-      (∑ y : BipartiteVertex L R,
-          if BipartiteVertex.sink ∈ S ∧ y ∉ S then
-            (bipartiteNetwork G).cap .sink y
-          else 0) = 0 := by
-    simp [ht_out]
-  have h_left :
-      (∑ u : L, ∑ y : BipartiteVertex L R,
-          if BipartiteVertex.left u ∈ S ∧ y ∉ S then
-            (bipartiteNetwork G).cap (.left u) y
-          else 0) =
-        ∑ u : L, ∑ v : R,
-          if .left u ∈ S ∧ .right v ∉ S ∧ G (u, v) = true then 1 else 0 := by
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [sum_bipartiteVertex]
-    simp only [bipartiteNetwork, ite_self, Nat.zero_add, Finset.sum_const_zero]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    by_cases h1 : BipartiteVertex.left u ∈ S <;>
-      by_cases h2 : BipartiteVertex.right v ∉ S <;>
-      cases G (u, v) <;> simp [h1, h2]
-  have h_right :
-      (∑ v : R, ∑ y : BipartiteVertex L R,
-          if BipartiteVertex.right v ∈ S ∧ y ∉ S then
-            (bipartiteNetwork G).cap (.right v) y
-          else 0) =
-        ∑ v : R, if .right v ∈ S then 1 else 0 := by
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [sum_bipartiteVertex]
-    simp [bipartiteNetwork, ht_out]
-  rw [h_src, h_snk, h_left, h_right]
-  omega
 
 /-- Boolean membership predicate for `vertexCoverToCut C`. -/
 private def vertexCoverCutPred [DecidableEq L] [DecidableEq R]
@@ -534,7 +362,7 @@ def vertexCoverToCut [DecidableEq L] [DecidableEq R]
 
 theorem isCut_vertexCoverToCut [DecidableEq L] [DecidableEq R]
     (C : VertexCover L R) : (bipartiteNetwork G).IsCut (vertexCoverToCut C) := by
-  simp [Network.IsCut, bipartiteNetwork, vertexCoverToCut, vertexCoverCutPred]
+  simp [Network.IsCut, capacitatedBipartiteNetwork, vertexCoverToCut, vertexCoverCutPred]
 
 theorem cutCapacity_vertexCoverToCut [DecidableEq L] [DecidableEq R]
     {C : VertexCover L R} (hC : IsVertexCover G C) :
@@ -543,8 +371,8 @@ theorem cutCapacity_vertexCoverToCut [DecidableEq L] [DecidableEq R]
       BipartiteVertex.right v ∉ vertexCoverToCut C ∧ G (u, v) = true) := by
     rintro u v ⟨hu, hv, hG⟩
     rcases hC u v hG with h | h <;> simp_all [vertexCoverToCut, vertexCoverCutPred]
-  simp only [bipartiteNetwork_cutCapacity_eq (isCut_vertexCoverToCut C), hzero, ↓reduceIte,
-    Finset.sum_const_zero, add_zero]
+  simp only [capacitatedBipartiteNetwork_cutCapacity_eq (isCut_vertexCoverToCut C), hzero,
+    ↓reduceIte, Finset.sum_const_zero, add_zero]
   simp [vertexCoverToCut, vertexCoverCutPred, VertexCover.size]
 
 /-- Extract a bipartite vertex cover of size at most `cutCapacity S` from any `s`-`t` cut `S` of
@@ -567,7 +395,7 @@ theorem isVertexCover_cutToVertexCover [DecidableEq L] [DecidableEq R]
 theorem size_cutToVertexCover_le [DecidableEq L] [DecidableEq R]
     {S : Finset (BipartiteVertex L R)} (hS : (bipartiteNetwork G).IsCut S) :
     (cutToVertexCover G S).size ≤ (bipartiteNetwork G).cutCapacity S := by
-  rw [bipartiteNetwork_cutCapacity_eq hS]
+  rw [capacitatedBipartiteNetwork_cutCapacity_eq hS]
   unfold VertexCover.size cutToVertexCover
   rw [Finset.card_filter, Finset.card_filter, ← Finset.sum_add_distrib]
   have hle_left :
@@ -642,7 +470,7 @@ theorem exists_maxMatching_eq_minVertexCover [Finite L] [Finite R] (G : L × R �
   cases nonempty_fintype L
   cases nonempty_fintype R
   obtain ⟨f, S, _, hS_min, hval⟩ :=
-    (bipartiteNetwork G).exists_maxFlow_eq_minCut (bipartiteNetwork_s_ne_t G)
+    (bipartiteNetwork G).exists_maxFlow_eq_minCut (capacitatedBipartiteNetwork_s_ne_t G _ _)
   exact ⟨_, _, bipartiteMatching_of_maxFlow_minCut hS_min.1 hval⟩
 
 end FlowReduction
@@ -748,7 +576,7 @@ theorem bipartiteMatching_correct {m r : ℕ} (G : Fin m × Fin r → Bool) :
       IsMinVertexCover G res.cover ∧
       res.matching.card = res.cover.size := by
   have hst : (bipartiteFinNetwork G).s ≠ (bipartiteFinNetwork G).t := fun h =>
-    bipartiteNetwork_s_ne_t G ((bipartiteFinEquiv m r).injective h)
+    capacitatedBipartiteNetwork_s_ne_t G _ _ ((bipartiteFinEquiv m r).injective h)
   obtain ⟨_, hmin_cut, hval, _, _, _⟩ := edmondsKarpDense_correct (N := bipartiteFinNetwork G) hst
   exact bipartiteMatching_of_maxFlow_minCut (Network.isCut_cutOfReindex _ hmin_cut.1)
     ((Network.Flow.value_ofReindex _ _).trans

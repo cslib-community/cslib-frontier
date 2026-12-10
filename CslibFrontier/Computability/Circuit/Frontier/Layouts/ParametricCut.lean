@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Local
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.SwitchedLayout
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Parametric min-cut monotonicity and one-sided median cut injections
@@ -135,8 +135,7 @@ theorem rfimEnergy_crossing_le [DecidableEq V] [Finite E] (G : Multigraph V E) (
       (Finset.disjoint_left.mpr fun _ h₁ h₂ => (Finset.mem_sdiff.mp h₁).2 h₂)]
   have hdiff : (∑ v ∈ A \ B, (y v - t₂)) - (∑ v ∈ A \ B, (y v - t₁)) =
       -(t₂ - t₁) * ((A \ B).card : ℝ) := by
-    simp only [← Finset.sum_sub_distrib, sub_sub_sub_cancel_left, Finset.sum_const, nsmul_eq_mul]
-    ring
+    sum_ring
   linarith [congrArg (α * ·) hA, congrArg (α * ·) hB, congrArg (α * ·) hdiff]
 
 /-- At any fixed threshold `t` and coupling `α`, `rfimEnergy G y α t` is submodular. -/

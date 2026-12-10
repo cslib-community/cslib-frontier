@@ -15,11 +15,11 @@ import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -307,7 +307,7 @@ theorem PublicCoin.exists_simultaneous_gip_protocol {k : ℕ} (hk : 2 ≤ k) (m 
             (signVal (gip x) * ((-1 : ℝ) ^ (S.val.card / 2) * ∏ i, signVal (b i (view i x))))) =
           signVal (gip x) * (-1 : ℝ) ^ (S.val.card / 2) *
             ∑ b, (bitsPMF r S b).toReal * ∏ i, signVal (b i (view i x)) by
-          rw [Finset.mul_sum]; exact sum_congr rfl fun _ _ => by ring]
+          sum_ring]
       congr 1
       rw [show ∑ b, (bitsPMF r S b).toReal * ∏ i : Fin k, signVal (b i (view i x)) =
           ∏ i : Fin k, ∑ f : View X i → Bool,
@@ -335,10 +335,8 @@ theorem PublicCoin.exists_simultaneous_gip_protocol {k : ℕ} (hk : 2 ≤ k) (m 
               ∏ i : Fin k, bias r S i (view i x) =
             (1 / (2 : ℝ) ^ (k - 1)) * signVal (gip x) *
               (Complex.exp (Complex.I * ∑ i : Fin k, (phase r i (view i x) : ℂ))).re := fun r => by
-        rw [Fintype.expect_eq_sum_div_card, card_evenSubset (by omega : 1 ≤ k),
-          re_exp_sum_eq_sum_evenSubset, Nat.cast_pow, Nat.cast_ofNat, Finset.mul_sum,
-          Finset.sum_div]
-        exact sum_congr rfl fun _ _ => by dsimp only [bias]; ring
+        sum_ring [Fintype.expect_eq_sum_div_card, card_evenSubset (by omega : 1 ≤ k),
+          re_exp_sum_eq_sum_evenSubset, Nat.cast_pow, Nat.cast_ofNat, bias]
       simp_rw [hinner_S]; rw [← Finset.mul_expect, mul_assoc]
       have hre_r :
           𝔼 r : BitString m,

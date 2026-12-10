@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -274,8 +275,7 @@ private theorem length_downChain_add_exp_le {m k : ℕ} (hm : 0 < m) (hlb : lowb
       have hk_step : k + 1 ≤ k' :=
         two_pow_exponent_lt_of_two_mul_le (hlb ▸ hlb' ▸ two_mul_lowbit_le_lowbit_sub hpos)
       have hsub := ih hpos hlb'
-      have hlog_mono : Nat.log 2 (m - lowbit m) ≤ Nat.log 2 m := Nat.log_mono_right (by omega)
-      omega
+      nat_log
   | case2 => omega -- m = 0
 
 /-- Every downward Fenwick query chain from `m > 0` has length at most `⌊log₂ m⌋ + 1`. -/
@@ -289,8 +289,7 @@ theorem length_downChain_le_clog {m n : ℕ} (hmn : m ≤ n) :
     (downChain m).length ≤ Nat.clog 2 (n + 1) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · simp only [downChain_zero, List.length_nil, Nat.zero_le]
-  · exact (length_downChain_le_log hm).trans ((Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr
-      (Nat.lt_succ_of_le ((Nat.pow_log_le_self 2 hm.ne').trans hmn)))
+  · exact (length_downChain_le_log hm).trans (by nat_log)
 
 private theorem length_upChain_add_exp_le {n m k : ℕ}
     (hm : 0 < m) (hmn : m ≤ n) (hlb : lowbit m = 2 ^ k) :
@@ -319,8 +318,7 @@ theorem length_upChain_le_log {n m : ℕ} (hm : 0 < m) (hmn : m ≤ n) :
 theorem length_upChain_le_clog (n m : ℕ) :
     (upChain n m).length ≤ Nat.clog 2 (n + 1) := by
   by_cases h : 0 < m ∧ m ≤ n
-  · exact (length_upChain_le_log h.1 h.2).trans ((Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr
-      (Nat.lt_succ_of_le (Nat.pow_log_le_self 2 (h.1.trans_le h.2).ne')))
+  · exact (length_upChain_le_log h.1 h.2).trans (by nat_log)
   · rw [upChain]
     simp only [h, ↓reduceDIte, List.length_nil, Nat.zero_le]
 

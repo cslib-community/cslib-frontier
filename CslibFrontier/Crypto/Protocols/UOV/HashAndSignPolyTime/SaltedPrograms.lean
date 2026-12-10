@@ -13,6 +13,7 @@ import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -264,6 +265,39 @@ saved-coin word forger `machine` using exact dyadic target-query guessing (`samp
     return (parseSaltedSigWord (saltLen n) sigStarWord).2
 
 
+/-- Caller context for `saltedPSDistinguisherWord` after sampling the saved-forger coins. -/
+private structure SaltedPSCaller where
+  /-- Security parameter in unary. -/
+  secParam : ℕ
+  /-- Encoded public key word. -/
+  pk : List Bool
+  /-- Sampled random coin tape for the replayed word forger. -/
+  coins : List Bool
+
+/-- Purely private right-nested `encProd` layout of `SaltedPSCaller`:
+`(secParam, (pk, coins))` encoded with `encUnary`, `encBits`, `encBits`. -/
+private enc_structure encSaltedPSCaller : SaltedPSCaller where
+  secParam : encUnary, pk : encBits, coins : encBits
+
+/-- Caller context for `saltedInverterWord` after sampling the target-query guess and coins. -/
+private structure SaltedInvCaller where
+  /-- Security parameter in unary. -/
+  secParam : ℕ
+  /-- Encoded public key word. -/
+  pk : List Bool
+  /-- Encoded trapdoor challenge image `y⋆`. -/
+  target : List Bool
+  /-- Sampled dyadic guess for the forged random-oracle query index, in unary. -/
+  guess : ℕ
+  /-- Sampled random coin tape for the replayed word forger. -/
+  coins : List Bool
+
+/-- Purely private right-nested `encProd` layout of `SaltedInvCaller`:
+`(secParam, (pk, (target, (guess, coins))))` encoded with `encUnary`, `encBits`, `encBits`,
+`encUnary`, `encBits`. -/
+private enc_structure encSaltedInvCaller : SaltedInvCaller where
+  secParam : encUnary, pk : encBits, target : encBits, guess : encUnary, coins : encBits
+
 theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (saltLen psBound : ℕ → ℕ)
     (hsaltLen : ComputableInPolyTime saltLen encUnary encUnary)
@@ -276,16 +310,16 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have htLen := sys.targetLen_poly
   let stateEnc : List (List Bool × List Bool) × List (List Bool) ↪ List Bool :=
     encProd (encList (encProd encBits encBits)) (encList encBits)
-  let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
-    encProd (encProd encUnary encBits) encBits
   have hRun := hreplay.run_interpret_preprocess_open_of_bounded_growth
-    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := stateEnc)
-    (handler := fun a req st => wordSaltedPSHandler sys.targetLen saltLen psBound a.1 req st)
-    (prepare := fun a => (a.1.1, a.1.2, a.2)) (initial := fun _ => ([], []))
-    (growth := fun a w => 20 * w.length + 12 * sys.targetLen a.1.1 + 8 * saltLen a.1.1 + 32)
+    (input := encSaltedPSCaller) (operationEncoding := encBool) (stateEncoding := stateEnc)
+    (handler := fun a req st =>
+      wordSaltedPSHandler sys.targetLen saltLen psBound (a.secParam, a.pk) req st)
+    (prepare := fun a => (a.secParam, a.pk, a.coins)) (initial := fun _ => ([], []))
+    (growth := fun a w =>
+      20 * w.length + 12 * sys.targetLen a.secParam + 8 * saltLen a.secParam + 32)
     (by fun_prop) (by realize_ppt [wordSaltedPSHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun ⟨⟨n, pk⟩, coins⟩ req ⟨cache, signed⟩ _ res hres => by
+    (fun ⟨n, pk, coins⟩ req ⟨cache, signed⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
       have hss : ∀ {α : Type} (p : ProbComp α),
           OracleComp.supportWith (fun _ => Set.univ)
@@ -297,6 +331,8 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       · exact Nat.le_add_right _ _
       · enc_len [stateEnc]
       · enc_len [stateEnc, List.length_take])
+  have _ := hRun.preprocess (prepare := fun ((n, pk), coins) => (⟨n, pk, coins⟩ : SaltedPSCaller))
+    (by realize_ppt)
   realize_ppt [saltedPSDistinguisherWord]
 
 @[program_certificate]
@@ -312,17 +348,17 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
   have htLen := sys.targetLen_poly
   let stateEnc : List (List Bool × List Bool) × ℕ ↪ List Bool :=
     encProd (encList (encProd encBits encBits)) encUnary
-  let callerEnc : ((ℕ × List Bool) × List Bool × ℕ) × List Bool ↪ List Bool :=
-    encProd (encProd (encProd encUnary encBits) (encProd encBits encUnary)) encBits
   have hRun := hreplay.run_interpret_preprocess_of_bounded_growth
-    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := stateEnc)
-    (handler := fun a req st => wordSaltedInvHandler sys saltLen a.1 req st)
-    (prepare := fun a => (a.1.1.1, a.1.1.2, a.2)) (initial := fun _ => ([], 0))
+    (input := encSaltedInvCaller) (operationEncoding := encBool) (stateEncoding := stateEnc)
+    (handler := fun a req st =>
+      wordSaltedInvHandler sys saltLen ((a.secParam, a.pk), a.target, a.guess) req st)
+    (prepare := fun a => (a.secParam, a.pk, a.coins)) (initial := fun _ => ([], 0))
     (growth := fun a w =>
-      16 * w.length + 12 * sys.targetLen a.1.1.1 + 8 * saltLen a.1.1.1 + 4 * a.1.2.1.length + 32)
+      16 * w.length + 12 * sys.targetLen a.secParam + 8 * saltLen a.secParam +
+        4 * a.target.length + 32)
     (by fun_prop) (by realize_ppt [wordSaltedInvHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun ⟨⟨⟨n, pk⟩, yStarWord, jVal⟩, coins⟩ req ⟨cache, hCount⟩ _ res hres => by
+    (fun ⟨n, pk, yStarWord, jVal, coins⟩ req ⟨cache, hCount⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
       supp_cases hres [wordSaltedInvHandler, WordTrapdoorPreimageSystem.wordSampleSimPair,
         apply_ite ProbComp.eval, BitString.eval_sampleList, BitString.mem_support_uniformList_iff]
@@ -331,6 +367,10 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
       · enc_len [stateEnc]
       · enc_len [stateEnc]
       · have := sys.eval_length n pk ‹_›; enc_len [stateEnc])
+  have _ := hRun.preprocess
+    (prepare := fun (((n, pk), yStarWord, jVal), coins) =>
+      (⟨n, pk, yStarWord, jVal, coins⟩ : SaltedInvCaller))
+    (by realize_ppt)
   realize_ppt [saltedInverterWord]
 
 end Cslib.Crypto.UOV.HashAndSign

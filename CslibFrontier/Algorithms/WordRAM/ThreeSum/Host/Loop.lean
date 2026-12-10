@@ -138,7 +138,6 @@ theorem exec_fill_at {w N U src workspace s : ℕ} (μ : ℕ → ℤ) (x : Data 
       (∀ a < workspace, y.mem a = x.mem a) := by
   have henc : encode (2 * (U : ℤ) + 1) = 4 * U + 2 := by
     simp only [encode, show ¬(2 * (U : ℤ) + 1 < 0) from by omega, ↓reduceIte]; omega
-  refine WP.exists_execWithin ?_
   wram_exec [fill, fillSetup, hp.len, hp.base, hp.encodedFiller, hp.side, hs, hp.ab, hp.bc, hp.ac]
   wram_call (Fill.exec (instanceArgsAt N U src workspace s μ) _ ..)
       canonical fill_injective [fillRegisters, instanceArgsAt, henc, hmem, hidx, hF, hnF, hμ,

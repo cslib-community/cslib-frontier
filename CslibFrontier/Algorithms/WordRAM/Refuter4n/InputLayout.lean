@@ -1173,8 +1173,7 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
     wram_exec * [mid, hP₁]
     set m₂ : ℕ → ℕ := Function.update m₁ base (2 ^ n - 1)
     have hm₁in : ∀ a, a < base → m₂ a = m₀ a := fun a ha => by
-      update_simp [m₂]
-      exact hf₁ a (by omega)
+      update_simp [m₂] using hf₁ a (by omega)
     have hm₁z : ∀ a, base < a → a < phi → m₂ a = 0 := fun a h1 h2 => by
       update_simp [m₂]
       rw [hf₁ a (by omega)]
@@ -1298,8 +1297,7 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
           have he : workEnd C = top + s := by rw [workEnd_eq]; omega
           rw [hb, he] at ha
           wram_simp [hm₅, hf₃ a (by omega) (by omega)]
-          update_simp [m₂]
-          exact hf₁ a (by omega)
+          update_simp [m₂] using hf₁ a (by omega)
       · wram_simp *
         exact hlookup
 

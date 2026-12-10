@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -1261,21 +1262,21 @@ private theorem four_nLeaf_sq_le {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
 @[expose] def emitRelocCost (nLeaf : ℕ) : ℕ :=
   ((2 + 2 * nLeaf) * nLeaf + 10) * nLeaf + (14 * nLeaf + 6) * nLeaf
 
-private def hasRefStepProg : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | ((e, dst), j, found) => do
+private def hasRefBodyProg : ((RelocEmitEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+  | (((e, dst), j), found) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + j * e.slotBits, e.slotBits, e.w⟩
-    if val = 1 + dst then pure (j + 1, 1) else pure (j + 1, found)
+    if val = 1 + dst then pure 1 else pure found
 
-private def HasRefStepPre (w : ℕ) : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.State → Prop
-  | ((e, dst), j, found), s =>
+private def HasRefBodyPre (w : ℕ) : ((RelocEmitEnv × ℕ) × ℕ) × ℕ → Memory.State → Prop
+  | (((e, dst), j), found), s =>
     ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf ∧ j < e.nLeaf ∧ found ≤ 1
 
-private theorem realizes_hasRefStep :
-    Realizes .exact hasRefStepProg WordEncoding.encode WordEncoding.encode
-      HasRefStepPre (fun _ _ => 0) := by
+private theorem realizes_hasRefBody :
+    Realizes .exact hasRefBodyProg WordEncoding.encode WordEncoding.encode
+      HasRefBodyPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen]
   all_goals
-    rcases d with ⟨⟨e, dst⟩, j, found⟩
+    rcases d with ⟨⟨⟨e, dst⟩, j⟩, found⟩
     obtain ⟨tb, hew, hv, hdst, hj, hf⟩ := h
     subst hew
     obtain ⟨_, hn_w, _, htb, hn1, hs1, _, hfr⟩ := hv.step_bounds
@@ -1284,48 +1285,34 @@ private theorem realizes_hasRefStep :
     dsimp only [BitAccessPre, Fits] at *
     first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hj, hfr⟩ | omega
 
-private def hasRefLoopProg : ((RelocEmitEnv × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((ed, st), fuel) => iterate hasRefStepProg ed fuel st
-
-private theorem realizes_hasRefLoop :
-    Realizes .exact hasRefLoopProg WordEncoding.encode WordEncoding.encode
-      (fun w ((ed, st), fuel) s => iterationSafe hasRefStepProg HasRefStepPre w ed fuel st s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_hasRefStep fun _ _ => by
-    dsimp only [hasRefStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-    split_ifs <;> simp [memoryCost_pure]
-
 private def hasRefProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
-  | (e, dst) => do
-    let r ← hasRefLoopProg (((e, dst), 0, 0), e.nLeaf)
-    pure r.2
+  | (e, dst) => forRangeFoldProg hasRefBodyProg (e, dst) e.nLeaf 0
 
 private theorem hasRefProg_framedTriple {tb dst : ℕ} {e : RelocEmitEnv} {s : Memory.State}
     (hv : e.Valid tb s.frontier) (hdst : dst < e.nLeaf) :
     let arr := fun i => readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem
-    iterationSafe hasRefStepProg HasRefStepPre e.w (e, dst) e.nLeaf (0, 0) s ∧
+    forRangeFoldSafe hasRefBodyProg HasRefBodyPre e.w (e, dst) e.nLeaf 0 s ∧
     Memory.FramedTriple e.w s (hasRefProg (e, dst)) (2 * e.nLeaf) ∅ fun r t =>
       r = hasRefPure e.nLeaf arr dst ∧ t = s := by
   intro arr
-  have hlp := Memory.FramedTriple.iterate (w := e.w) (s := s) (body := hasRefStepProg)
-    (safe := HasRefStepPre) (d := (e, dst)) (n := e.nLeaf) (a₀ := (0, 0))
-    (c := 2) (S := ∅) (Q := fun r t => r.2 = hasRefPure e.nLeaf arr dst ∧ t = s)
-    (fun k st t => st = (hasRefStepPure arr dst)^[k] (0, 0) ∧ t = s)
+  exact forRangeFoldProg_framed (w := e.w) (s := s) (body := hasRefBodyProg)
+    (bodySafe := HasRefBodyPre) (env := (e, dst)) (n := e.nLeaf) (init := 0) (c := 2) (S := ∅)
+    (fun k f t => f = ((hasRefStepPure arr dst)^[k] (0, 0)).2 ∧ t = s)
     ⟨rfl, rfl⟩
-    (fun k hk st t ⟨hst, hte⟩ _ => by
-      subst hte hst
+    (fun k hk f t ⟨hf_eq, hte⟩ _ => by
+      subst hte hf_eq
       have hk_inv := hasRefStepPure_inv arr dst k
       rw [Function.iterate_succ_apply']
-      rcases hcur : (hasRefStepPure arr dst)^[k] (0, 0) with ⟨j, f⟩
+      rcases hcur : (hasRefStepPure arr dst)^[k] (0, 0) with ⟨j, found⟩
       rw [hcur] at hk_inv
       dsimp only at hk_inv ⊢
-      have hj : j < e.nLeaf := by rwa [hk_inv.1]
-      have hf : f ≤ 1 := by rcases hk_inv.2.1 with h0 | h1 <;> omega
-      have hrd := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos (hv.buf_bit_lt hj)
+      have hj_eq : j = k := hk_inv.1
+      subst hj_eq
+      have hf : found ≤ 1 := by rcases hk_inv.2.1 with h0 | h1 <;> omega
+      have hrd := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos (hv.buf_bit_lt hk)
         hv.frontier_le (a := ⟨e.streamBase, e.bufOff + j * e.slotBits, e.slotBits, e.w⟩)
-      refine ⟨⟨tb, rfl, hv, hdst, hj, hf⟩, ?_⟩
-      unfold hasRefStepProg
+      refine ⟨⟨tb, rfl, hv, hdst, hk, hf⟩, ?_⟩
+      unfold hasRefBodyProg
       dsimp only [hasRefStepPure]
       refine Memory.FramedTriple.call (c₂ := 0) hrd (Set.empty_subset _)
         fun val t1 ⟨hval, ht1⟩ _ => ?_
@@ -1337,53 +1324,45 @@ private theorem hasRefProg_framedTriple {tb dst : ℕ} {e : RelocEmitEnv} {s : M
         exact Memory.FramedTriple.pure (by simp [arr, h1])
       · rw [ite_eq_right h1]
         exact Memory.FramedTriple.pure (by simp [arr, h1]))
-    fun st t ⟨hst, hte⟩ _ => ⟨congrArg Prod.snd hst, hte⟩
-  refine ⟨hlp.1, ?_⟩
-  unfold hasRefProg hasRefLoopProg
-  exact Memory.FramedTriple.call (c₂ := 0) hlp.2 (Set.empty_subset _)
-    fun r t1 ⟨hr, ht1⟩ _ => Memory.FramedTriple.pure ⟨hr, ht1⟩
+    fun _ _ h _ => h
 
 private theorem realizes_hasRefProg :
     Realizes .exact hasRefProg WordEncoding.encode WordEncoding.encode
       (fun w (e, dst) s => ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf)
       (fun _ _ => 0) := by
-  realize [realizes_hasRefLoop]
+  have hloop := realizes_forRangeFoldProg realizes_hasRefBody fun _ _ => by
+    dsimp only [hasRefBodyProg]
+    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
+    split_ifs <;> simp [memoryCost_pure]
+  unfold hasRefProg
+  realize [hloop]
   rcases d with ⟨e, dst⟩
   obtain ⟨tb, hew, hv, hdst⟩ := h
   subst hew
   exact (hasRefProg_framedTriple hv hdst).1
 
-private theorem memoryCost_hasRefProg_le (e : RelocEmitEnv) (dst : ℕ) (s : Memory.State) :
-    memoryCost (hasRefProg (e, dst)) s ≤ 2 * e.nLeaf := by
-  unfold hasRefProg hasRefLoopProg
-  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  exact memoryCost_iterate_le_of hasRefStepProg 2 (e, dst) (fun _ _ => by
-    dsimp only [hasRefStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-    split_ifs <;> simp [memoryCost_pure]) e.nLeaf (0, 0) s
-
-private def findLeafDstStepProg :
-    RelocEmitEnv × (ℕ × ℕ × ℕ × ℕ) → Memory.Prog (ℕ × ℕ × ℕ × ℕ)
-  | (e, dst, found, bestDst, bestSrc) => do
+private def findLeafDstBodyProg :
+    (RelocEmitEnv × ℕ) × (ℕ × ℕ × ℕ) → Memory.Prog (ℕ × ℕ × ℕ)
+  | ((e, dst), found, bestDst, bestSrc) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩
-    if found = 1 then pure (dst + 1, 1, bestDst, bestSrc)
-    else if val = 0 then pure (dst + 1, 0, bestDst, bestSrc)
+    if found = 1 then pure (1, bestDst, bestSrc)
+    else if val = 0 then pure (0, bestDst, bestSrc)
     else do
       let hr ← hasRefProg (e, dst)
-      if hr = 0 then pure (dst + 1, 1, dst, val - 1)
-      else pure (dst + 1, 0, bestDst, bestSrc)
+      if hr = 0 then pure (1, dst, val - 1)
+      else pure (0, bestDst, bestSrc)
 
-private def FindLeafDstStepPre (w : ℕ) :
-    RelocEmitEnv × (ℕ × ℕ × ℕ × ℕ) → Memory.State → Prop
-  | (e, dst, found, bd, bs), s =>
+private def FindLeafDstBodyPre (w : ℕ) :
+    (RelocEmitEnv × ℕ) × (ℕ × ℕ × ℕ) → Memory.State → Prop
+  | ((e, dst), found, bd, bs), s =>
     ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf ∧ found ≤ 1 ∧ Fits w bd ∧ Fits w bs
 
-private theorem realizes_findLeafDstStep :
-    Realizes .exact findLeafDstStepProg WordEncoding.encode WordEncoding.encode
-      FindLeafDstStepPre (fun _ _ => 0) := by
+private theorem realizes_findLeafDstBody :
+    Realizes .exact findLeafDstBodyProg WordEncoding.encode WordEncoding.encode
+      FindLeafDstBodyPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_hasRefProg]
   all_goals
-    rcases d with ⟨e, dst, found, bd, bs⟩
+    rcases d with ⟨⟨e, dst⟩, found, bd, bs⟩
     obtain ⟨tb, hew, hv, hdst, hf, hbd, hbs⟩ := h
     subst hew
     obtain ⟨_, hn_w, _, htb, hn1, hs1, _, hfr⟩ := hv.step_bounds
@@ -1397,50 +1376,32 @@ private theorem realizes_findLeafDstStep :
     first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hdst, hfr⟩ |
       exact ⟨tb, rfl, hv, hdst⟩ | omega
 
-private def findLeafDstLoopProg : (RelocEmitEnv × (ℕ × ℕ × ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ × ℕ × ℕ)
-  | ((e, st), fuel) => iterate findLeafDstStepProg e fuel st
+private def findLeafDstProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ × ℕ) :=
+  forRangeFoldProg findLeafDstBodyProg e e.nLeaf (0, 0, 0)
 
-private theorem realizes_findLeafDstLoop :
-    Realizes .exact findLeafDstLoopProg WordEncoding.encode WordEncoding.encode
-      (fun w ((e, st), fuel) s =>
-        iterationSafe findLeafDstStepProg FindLeafDstStepPre w e fuel st s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_findLeafDstStep
-    fun ⟨e, dst, _, _, _⟩ s => by
-      dsimp only [findLeafDstStepProg]
-      rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-      split_ifs
-      · simp [memoryCost_pure]
-      · simp [memoryCost_pure]
-      · rw [memoryCost_bind']
-        have hle := memoryCost_hasRefProg_le e dst ((Memory.spec 0).clientState s
-          (readBitsAtGenProg ⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩))
-        split_ifs <;> simp [memoryCost_pure] <;> omega
-
-private def findLeafDstProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ × ℕ) := do
-  let r ← findLeafDstLoopProg ((e, 0, 0, 0, 0), e.nLeaf)
-  pure r.2
-
-private theorem findLeafDstStep_framedTriple {tb k : ℕ} {e : RelocEmitEnv} {s : Memory.State}
+private theorem findLeafDstBody_framedTriple {tb k : ℕ} {e : RelocEmitEnv} {s : Memory.State}
     (hv : e.Valid tb s.frontier) (hk : k < e.nLeaf) :
     let arr := fun i => readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem
     let cur := (findLeafDstStepPure e.nLeaf arr)^[k] (0, 0, 0, 0)
-    cur.2.1 ≤ 1 → Fits e.w cur.2.2.1 → Fits e.w cur.2.2.2 → FindLeafDstStepPre e.w (e, cur) s ∧
-    Memory.FramedTriple e.w s (findLeafDstStepProg (e, cur)) (2 + 2 * e.nLeaf) ∅ fun st' t' =>
-      st' = findLeafDstStepPure e.nLeaf arr cur ∧ t' = s ∧
-      st'.2.1 ≤ 1 ∧ Fits e.w st'.2.2.1 ∧ Fits e.w st'.2.2.2 := by
+    cur.2.1 ≤ 1 → Fits e.w cur.2.2.1 → Fits e.w cur.2.2.2 →
+    FindLeafDstBodyPre e.w ((e, k), cur.2) s ∧
+    Memory.FramedTriple e.w s (findLeafDstBodyProg ((e, k), cur.2)) (2 + 2 * e.nLeaf) ∅
+      fun st' t' =>
+      st' = (findLeafDstStepPure e.nLeaf arr cur).2 ∧ t' = s ∧
+      st'.1 ≤ 1 ∧ Fits e.w st'.2.1 ∧ Fits e.w st'.2.2 := by
   intro arr cur hf hbd hbs
-  have hdst : cur.1 < e.nLeaf := by rwa [(findLeafDstStepPure_inv e.nLeaf arr k).1]
+  have hk_eq : cur.1 = k := (findLeafDstStepPure_inv e.nLeaf arr k).1
   rcases cur with ⟨dst, found, bd, bs⟩
-  dsimp only at hdst hf hbd hbs ⊢
-  have hrd := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos (hv.buf_bit_lt hdst)
+  dsimp only at hk_eq hf hbd hbs ⊢
+  subst hk_eq
+  have hrd := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos (hv.buf_bit_lt hk)
     hv.frontier_le (a := ⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩) (s := s)
-  have hhr := (hasRefProg_framedTriple hv hdst).2
+  have hhr := (hasRefProg_framedTriple hv hk).2
   have hval_lt : arr dst < 2 ^ e.w :=
     (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right two_pos hv.slotBits_le_w)
-  have hdst_w : Fits e.w dst := hdst.trans hv.nLeaf_lt_w
-  refine ⟨⟨tb, rfl, hv, hdst, hf, hbd, hbs⟩, ?_⟩
-  unfold findLeafDstStepProg
+  have hdst_w : Fits e.w dst := hk.trans hv.nLeaf_lt_w
+  refine ⟨⟨tb, rfl, hv, hk, hf, hbd, hbs⟩, ?_⟩
+  unfold findLeafDstBodyProg
   dsimp only [findLeafDstStepPure]
   refine Memory.FramedTriple.call (c₂ := 2 * e.nLeaf) hrd (Set.empty_subset _)
     fun val t1 ⟨hval, ht1⟩ _ => ?_
@@ -1470,31 +1431,31 @@ private theorem findLeafDstStep_framedTriple {tb k : ℕ} {e : RelocEmitEnv} {s 
 private theorem findLeafDstProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {s : Memory.State}
     (hv : e.Valid tb s.frontier) :
     let arr := fun i => readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem
-    iterationSafe findLeafDstStepProg FindLeafDstStepPre e.w e e.nLeaf (0, 0, 0, 0) s ∧
+    forRangeFoldSafe findLeafDstBodyProg FindLeafDstBodyPre e.w e e.nLeaf (0, 0, 0) s ∧
     Memory.FramedTriple e.w s (findLeafDstProg e) ((2 + 2 * e.nLeaf) * e.nLeaf) ∅ fun r t =>
       r = ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2 ∧ t = s := by
   intro arr
-  have hlp := Memory.FramedTriple.iterate (w := e.w) (s := s) (body := findLeafDstStepProg)
-    (safe := FindLeafDstStepPre) (d := e) (n := e.nLeaf) (a₀ := (0, 0, 0, 0))
+  exact forRangeFoldProg_framed (w := e.w) (s := s) (body := findLeafDstBodyProg)
+    (bodySafe := FindLeafDstBodyPre) (env := e) (n := e.nLeaf) (init := (0, 0, 0))
     (c := 2 + 2 * e.nLeaf) (S := ∅)
-    (Q := fun r t => r.2 = ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2 ∧ t = s)
-    (fun k st t => st = (findLeafDstStepPure e.nLeaf arr)^[k] (0, 0, 0, 0) ∧ t = s ∧
-      st.2.1 ≤ 1 ∧ Fits e.w st.2.2.1 ∧ Fits e.w st.2.2.2)
+    (fun k st t => st = ((findLeafDstStepPure e.nLeaf arr)^[k] (0, 0, 0, 0)).2 ∧ t = s ∧
+      st.1 ≤ 1 ∧ Fits e.w st.2.1 ∧ Fits e.w st.2.2)
     ⟨rfl, rfl, by decide, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
     (fun k hk st t ⟨hst, hte, hf, hbd, hbs⟩ _ => by
       subst hte hst
       rw [Function.iterate_succ_apply']
-      exact findLeafDstStep_framedTriple hv hk hf hbd hbs)
-    fun st t ⟨hst, hte, _⟩ _ => ⟨congrArg Prod.snd hst, hte⟩
-  refine ⟨hlp.1, ?_⟩
-  unfold findLeafDstProg findLeafDstLoopProg
-  exact Memory.FramedTriple.call (c₂ := 0) hlp.2 (Set.empty_subset _)
-    fun r t1 ⟨hr, ht1⟩ _ => Memory.FramedTriple.pure ⟨hr, ht1⟩
+      exact findLeafDstBody_framedTriple hv hk hf hbd hbs)
+    fun _ _ ⟨hst, hte, _⟩ _ => ⟨hst, hte⟩
 
 private theorem realizes_findLeafDstProg :
     Realizes .exact findLeafDstProg WordEncoding.encode WordEncoding.encode
       (fun w e s => ∃ tb, e.w = w ∧ e.Valid tb s.frontier) (fun _ _ => 0) := by
-  realize [realizes_findLeafDstLoop]
+  have hloop := realizes_forRangeFoldProg realizes_findLeafDstBody fun _ _ => by
+    dsimp only [findLeafDstBodyProg]
+    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
+    omega
+  unfold findLeafDstProg
+  realize [hloop]
   clear hwords
   obtain ⟨tb, hew, hv⟩ := h
   subst hew
@@ -1795,22 +1756,22 @@ private theorem relocPhase1StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
   · rw [ite_eq_right hne]
     exact Memory.FramedTriple.pure ⟨rfl, hm, hrinv, hpot⟩
 
-private def findFirstNzStepProg : RelocEmitEnv × (ℕ × ℕ × ℕ) → Memory.Prog (ℕ × ℕ × ℕ)
-  | (e, b, found, bestB) => do
+private def findFirstNzBodyProg : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+  | ((e, b), found, bestB) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + b * e.slotBits, e.slotBits, e.w⟩
-    if found = 1 then pure (b + 1, 1, bestB)
-    else if val = 0 then pure (b + 1, 0, bestB) else pure (b + 1, 1, b)
+    if found = 1 then pure (1, bestB)
+    else if val = 0 then pure (0, bestB) else pure (1, b)
 
-private def FindFirstNzStepPre (w : ℕ) : RelocEmitEnv × (ℕ × ℕ × ℕ) → Memory.State → Prop
-  | (e, b, found, bb), s =>
+private def FindFirstNzBodyPre (w : ℕ) : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.State → Prop
+  | ((e, b), found, bb), s =>
     ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ b < e.nLeaf ∧ found ≤ 1 ∧ Fits w bb
 
-private theorem realizes_findFirstNzStep :
-    Realizes .exact findFirstNzStepProg WordEncoding.encode WordEncoding.encode
-      FindFirstNzStepPre (fun _ _ => 0) := by
+private theorem realizes_findFirstNzBody :
+    Realizes .exact findFirstNzBodyProg WordEncoding.encode WordEncoding.encode
+      FindFirstNzBodyPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen]
   all_goals
-    rcases d with ⟨e, b, found, bb⟩
+    rcases d with ⟨⟨e, b⟩, found, bb⟩
     obtain ⟨tb, hew, hv, hb, hf, hbb⟩ := h
     subst hew
     obtain ⟨_, hn_w, _, htb, hn1, hs1, _, hfr⟩ := hv.step_bounds
@@ -1819,49 +1780,34 @@ private theorem realizes_findFirstNzStep :
     dsimp only [BitAccessPre, Fits] at *
     first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hb, hfr⟩ | omega
 
-private def findFirstNzLoopProg : (RelocEmitEnv × (ℕ × ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ × ℕ)
-  | ((e, st), fuel) => iterate findFirstNzStepProg e fuel st
-
-private theorem realizes_findFirstNzLoop :
-    Realizes .exact findFirstNzLoopProg WordEncoding.encode WordEncoding.encode
-      (fun w ((e, st), fuel) s =>
-        iterationSafe findFirstNzStepProg FindFirstNzStepPre w e fuel st s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_findFirstNzStep
-    fun ⟨e, _⟩ s => by
-    dsimp only [findFirstNzStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-    split_ifs <;> simp [memoryCost_pure]
-
-private def findFirstNzProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ) := do
-  let r ← findFirstNzLoopProg ((e, 0, 0, 0), e.nLeaf)
-  pure r.2
+private def findFirstNzProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ) :=
+  forRangeFoldProg findFirstNzBodyProg e e.nLeaf (0, 0)
 
 private theorem findFirstNzProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {s : Memory.State}
     (hv : e.Valid tb s.frontier) :
     let arr := fun i => readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem
-    iterationSafe findFirstNzStepProg FindFirstNzStepPre e.w e e.nLeaf (0, 0, 0) s ∧
+    forRangeFoldSafe findFirstNzBodyProg FindFirstNzBodyPre e.w e e.nLeaf (0, 0) s ∧
     Memory.FramedTriple e.w s (findFirstNzProg e) (2 * e.nLeaf) ∅ fun r t =>
       r = ((findFirstNzStepPure arr)^[e.nLeaf] (0, 0, 0)).2 ∧ t = s := by
   intro arr
-  have hlp := Memory.FramedTriple.iterate (w := e.w) (s := s) (body := findFirstNzStepProg)
-    (safe := FindFirstNzStepPre) (d := e) (n := e.nLeaf) (a₀ := (0, 0, 0)) (c := 2) (S := ∅)
-    (Q := fun r t => r.2 = ((findFirstNzStepPure arr)^[e.nLeaf] (0, 0, 0)).2 ∧ t = s)
-    (fun k st t => st = (findFirstNzStepPure arr)^[k] (0, 0, 0) ∧ t = s ∧
-      st.2.1 ≤ 1 ∧ Fits e.w st.2.2)
+  exact forRangeFoldProg_framed (w := e.w) (s := s) (body := findFirstNzBodyProg)
+    (bodySafe := FindFirstNzBodyPre) (env := e) (n := e.nLeaf) (init := (0, 0)) (c := 2) (S := ∅)
+    (fun k st t => st = ((findFirstNzStepPure arr)^[k] (0, 0, 0)).2 ∧ t = s ∧
+      st.1 ≤ 1 ∧ Fits e.w st.2)
     ⟨rfl, rfl, by decide, Nat.two_pow_pos _⟩
     (fun k hk st t ⟨hst, hte, hf, hbb⟩ _ => by
       subst hte hst
-      have hcur : ((findFirstNzStepPure arr)^[k] (0, 0, 0)).1 < e.nLeaf := by
-        rwa [(findFirstNzStepPure_inv arr k).1]
+      have hk_eq : ((findFirstNzStepPure arr)^[k] (0, 0, 0)).1 = k :=
+        (findFirstNzStepPure_inv arr k).1
       rw [Function.iterate_succ_apply']
       rcases hcur_eq : (findFirstNzStepPure arr)^[k] (0, 0, 0) with ⟨b, found, bb⟩
-      rw [hcur_eq] at hcur hf hbb
-      dsimp only at hcur hf hbb ⊢
-      have hrd := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos (hv.buf_bit_lt hcur)
+      rw [hcur_eq] at hk_eq hf hbb
+      dsimp only at hk_eq hf hbb ⊢
+      subst hk_eq
+      have hrd := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos (hv.buf_bit_lt hk)
         hv.frontier_le (a := ⟨e.streamBase, e.bufOff + b * e.slotBits, e.slotBits, e.w⟩)
-      refine ⟨⟨tb, rfl, hv, hcur, hf, hbb⟩, ?_⟩
-      unfold findFirstNzStepProg
+      refine ⟨⟨tb, rfl, hv, hk, hf, hbb⟩, ?_⟩
+      unfold findFirstNzBodyProg
       dsimp only [findFirstNzStepPure]
       refine Memory.FramedTriple.call (c₂ := 0) hrd (Set.empty_subset _)
         fun val t1 ⟨hval, ht1⟩ _ => ?_
@@ -1876,18 +1822,19 @@ private theorem findFirstNzProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {s : 
         · rw [ite_eq_left h2]
           exact Memory.FramedTriple.pure (by simp [arr, h1, h2, hbb])
         · rw [ite_eq_right h2]
-          have hb_fits : Fits e.w b := hcur.trans hv.nLeaf_lt_w
+          have hb_fits : Fits e.w b := hk.trans hv.nLeaf_lt_w
           exact Memory.FramedTriple.pure (by simp [arr, h1, h2, hb_fits]))
-    fun st t ⟨hst, hte, _⟩ _ => ⟨congrArg Prod.snd hst, hte⟩
-  refine ⟨hlp.1, ?_⟩
-  unfold findFirstNzProg findFirstNzLoopProg
-  exact Memory.FramedTriple.call (c₂ := 0) hlp.2 (Set.empty_subset _)
-    fun r t1 ⟨hr, ht1⟩ _ => Memory.FramedTriple.pure ⟨hr, ht1⟩
+    fun _ _ ⟨hst, hte, _⟩ _ => ⟨hst, hte⟩
 
 private theorem realizes_findFirstNzProg :
     Realizes .exact findFirstNzProg WordEncoding.encode WordEncoding.encode
       (fun w e s => ∃ tb, e.w = w ∧ e.Valid tb s.frontier) (fun _ _ => 0) := by
-  realize [realizes_findFirstNzLoop]
+  have hloop := realizes_forRangeFoldProg realizes_findFirstNzBody fun _ _ => by
+    dsimp only [findFirstNzBodyProg]
+    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
+    omega
+  unfold findFirstNzProg
+  realize [hloop]
   clear hwords
   obtain ⟨tb, hew, hv⟩ := h
   subst hew
