@@ -34,15 +34,18 @@ open scoped ENNReal
 
 example : Accepts (fun _ : Fin 2 => true) (fun _ => true) true
     (opening true (fun _ => false)) := by
-  intro i; simp [opening]
+  intro i
+  simp [opening]
 
 example : ¬ Accepts (fun _ : Fin 1 => true) (fun _ => false) true
     (opening true (fun _ => false)) ∧
     ¬ Accepts (fun _ : Fin 1 => true) (fun _ => false) true
       (opening false (fun _ => false)) := by
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · have := (h 0).2; simp [opening] at this
-  · have := (h 0).1; simp [opening] at this
+  · have := (h 0).2
+    simp [opening] at this
+  · have := (h 0).1
+    simp [opening] at this
 
 private noncomputable def zeroSender : Sender Unit where
   choose _ _ := pure (fun _ => false, ())
@@ -66,11 +69,14 @@ example : bindingGame zeroSender 0 (pure ()) (fun _ => pure (twoOpenings 0)) tru
       senderRun, zeroSender, transfer_eq, PMF.map]
     congr 1 with c : 1
     cases h : c 0 <;>
-      simp [doubleOpens, twoOpenings, Accepts, opening, Fin.forall_fin_one, Fin.cons, h]; rfl
+      simp [doubleOpens, twoOpenings, Accepts, opening, Fin.forall_fin_one, Fin.cons, h]
+    rfl
   rw [hgame, PMF.uniformOfFintype_map_apply]
   have hc : Nat.card {c : Fin 1 → Bool // (!(c 0)) = true} = 1 := by
-    rw [Nat.card_eq_fintype_card]; decide
-  rw [hc]; simp
+    rw [Nat.card_eq_fintype_card]
+    decide
+  rw [hc]
+  simp
 
 private noncomputable def mixedSender : Sender Unit where
   choose remaining _ := pure (table (remaining == 0) false, ())
@@ -105,7 +111,8 @@ example : realOpening mixedSender 2 (pure ()) (fun _ => pure (claimOne 2, ()))
     rw [hr, PMF.uniformOfFintype_map_apply]
     have hc : Nat.card {c : Fin 2 → Bool //
         (if c 0 then none else some true, (), ()) = (some true, (), ())} = 2 := by
-      rw [Nat.card_eq_fintype_card]; decide
+      rw [Nat.card_eq_fintype_card]
+      decide
     rw [hc]
     norm_num only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_ofNat,
       Nat.reducePow]
@@ -117,11 +124,13 @@ example : realOpening mixedSender 2 (pure ()) (fun _ => pure (claimOne 2, ()))
       Fin.cons (table false false) (Fin.cons (table true false) Fin.elim0)
     have ht : senderTables mixedSender 2 () = pure (ts, ()) := by
       simp only [senderTables_succ, senderTables_zero, mixedSender, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.pure_bind]; rfl
+        PMF.monad_pure_eq_pure, PMF.pure_bind]
+      rfl
     have he : extract ts = false := by decide
     have hresult (c : Fin 2 → Bool) : openResult c
         (fun i => ts i (boolPairToFin4 (false, c i))) (claimOne 2) ≠ some false := by
-      simp only [openResult, claimOne]; split <;> simp
+      simp only [openResult, claimOne]
+      split <;> simp
     simp [simulatedOpening, ht, he, hresult, PMF.bind_const]
   · have he : bindingGame mixedSender 2 (pure ())
         (fun _ => pure (some (opening false (fun _ => false), opening true (fun _ => false)))) =
@@ -134,8 +143,10 @@ example : realOpening mixedSender 2 (pure ()) (fun _ => pure (claimOne 2, ()))
           Fin.cons, Fin.tail, h₀, h₁, fin4ToBoolPair_boolPairToFin4] <;> rfl
     rw [he, PMF.uniformOfFintype_map_apply]
     have hc : Nat.card {c : Fin 2 → Bool // ((!(c 0)) && (!(c 1))) = true} = 1 := by
-      rw [Nat.card_eq_fintype_card]; decide
-    rw [hc]; norm_num [← ENNReal.inv_pow]
+      rw [Nat.card_eq_fintype_card]
+      decide
+    rw [hc]
+    norm_num [← ENNReal.inv_pow]
   · simp [realOpening, senderRun, openResult, claimOne, Accepts, PMF.bind_const]
   · have he : extract (k := 0) Fin.elim0 = false := by decide
     simp [simulatedOpening, senderTables_zero, he, openResult, claimOne, Accepts, PMF.bind_const]

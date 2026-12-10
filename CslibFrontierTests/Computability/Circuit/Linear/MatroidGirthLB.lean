@@ -140,32 +140,38 @@ example :
   let e1 : {i // i ∈ S1} ≃ Fin 1 :=
     { toFun := fun _ => 0, invFun := fun _ => ⟨1, by decide⟩,
       left_inv := fun ⟨i, hi⟩ => by fin_cases i <;> first | rfl | exact absurd hi (by decide),
-      right_inv := fun k => by fin_cases k; rfl }
+      right_inv := fun k => (Fin.eq_zero k).symm }
   let e2 : {j // j ∈ T1} ≃ Fin 1 :=
     { toFun := fun _ => 0, invFun := fun _ => ⟨0, by decide⟩,
       left_inv := fun ⟨j, hj⟩ => by fin_cases j <;> first | rfl | exact absurd hj (by decide),
-      right_inv := fun k => by fin_cases k; rfl }
+      right_inv := fun k => (Fin.eq_zero k).symm }
   let e3 : {i // i ∈ S2} ≃ Fin 1 :=
     { toFun := fun _ => 0, invFun := fun _ => ⟨0, by decide⟩,
       left_inv := fun ⟨i, hi⟩ => by fin_cases i <;> first | rfl | exact absurd hi (by decide),
-      right_inv := fun k => by fin_cases k; rfl }
+      right_inv := fun k => (Fin.eq_zero k).symm }
   let e4 : {j // j ∈ T2} ≃ Fin 1 :=
     { toFun := fun _ => 0, invFun := fun _ => ⟨1, by decide⟩,
       left_inv := fun ⟨j, hj⟩ => by fin_cases j <;> first | rfl | exact absurd hj (by decide),
-      right_inv := fun k => by fin_cases k; rfl }
+      right_inv := fun k => (Fin.eq_zero k).symm }
   have hm1 : (M.submatrix (fun i : {i // i ∈ S1} => i.val)
       (fun j : {j // j ∈ T1} => j.val)).rank = 1 := by
     rw [← Matrix.rank_reindex e1 e2]
     have hre : Matrix.reindex e1 e2
         (M.submatrix (fun i : {i // i ∈ S1} => i.val) (fun j : {j // j ∈ T1} => j.val)) = 1 := by
-      ext i j; fin_cases i; fin_cases j; decide
+      ext i j
+      fin_cases i
+      fin_cases j
+      decide
     rw [hre, Matrix.rank_one, Fintype.card_fin]
   have hm2 : (M.submatrix (fun i : {i // i ∈ S2} => i.val)
       (fun j : {j // j ∈ T2} => j.val)).rank = 1 := by
     rw [← Matrix.rank_reindex e3 e4]
     have hre : Matrix.reindex e3 e4
         (M.submatrix (fun i : {i // i ∈ S2} => i.val) (fun j : {j // j ∈ T2} => j.val)) = 1 := by
-      ext i j; fin_cases i; fin_cases j; decide
+      ext i j
+      fin_cases i
+      fin_cases j
+      decide
     rw [hre, Matrix.rank_one, Fintype.card_fin]
   dsimp only [S1, T1, S2, T2] at hm1 hm2
   omega

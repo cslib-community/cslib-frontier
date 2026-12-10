@@ -139,7 +139,8 @@ example : ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List 
     change (PMF.pi fun _ : Fin 1 => PMF.pi fun _ : Fin 1 => PMF.pi fun _ : Fin 2 =>
       (eval (sampleModNat 4 3)).map (Nat.cast : ℕ → ZMod 3)) (fun _ _ _ => 0) = _
     simp only [PMF.pi_apply, Fin.prod_univ_succ, Fin.prod_univ_zero, mul_one, modNat4_3_zero]
-    apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp; norm_num
+    apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+    norm_num
   refine ⟨sample, hppt, hact, fun h => ?_⟩
   have hm := congrArg (fun p : PMF (List Bool) => p (ModuleSIS.encodeMatrix (0 : Matrix3))) h
   rw [hact] at hm
@@ -199,7 +200,10 @@ example : ∃ generate : (((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ) → ProbCo
     congr 1
   have hcast (z : ℤ) :
       (fun j i => ((![![z]] : Fin 1 → Fin 1 → ℤ) j i : ZMod 3)) = ![![(z : ZMod 3)]] := by
-    ext j i; fin_cases j; fin_cases i; rfl
+    ext j i
+    fin_cases j
+    fin_cases i
+    rfl
   have hsource (μ : PMF (ZMod 3)) :
       (do
         let z ← eval (OracleComp.replicateFin 1 (OracleComp.replicateFin 1
@@ -216,7 +220,8 @@ example : ∃ generate : (((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ) → ProbCo
         return jointOutput z a e) := by
     have hmat : (PMF.pi fun _ : Fin 1 => PMF.pi fun _ : Fin 1 => PMF.pi fun _ : Fin 1 => μ) =
         μ.map (fun a => (!![![a]] : Matrix3_1)) := by
-      simp only [hpi, PMF.map_comp, Function.comp_def]; congr 1
+      simp only [hpi, PMF.map_comp, Function.comp_def]
+      congr 1
     simp only [hsing, hmat, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
       Function.comp_def, hcast, jointOutput]
     congr 1 with z : 1
@@ -224,7 +229,8 @@ example : ∃ generate : (((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ) → ProbCo
       (fun A : Matrix3_1 => (eval (sampleCenteredBinomial 1)).bind fun e =>
         PMF.pure (ModuleSIS.encodeVec (![![z]]), ModuleLWE.encodeSample
           (moduleLWEKeyGen A (![![(z : ZMod 3)]]) (![![(e : ZMod 3)]]))))) = _
-    rw [PMF.bind_map]; rfl
+    rw [PMF.bind_map]
+    rfl
   rw [hactual, hsource]
   classical
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_apply,

@@ -87,29 +87,40 @@ example :
       · rintro ⟨_, hreach⟩
         by_contra hnot
         have hclosed : IsGenClosed S ({0} : Finset (Fin 2)) := fun u v w hmem hu hv => by
-          rw [Finset.mem_singleton] at hu hv ⊢; subst hu; subst hv
+          rw [Finset.mem_singleton] at hu hv ⊢
+          subst hu
+          subst hv
           fin_cases w
           · rfl
           · exact absurd hmem hnot
         have h1 : (1 : Fin 2) ∈ ({0} : Finset (Fin 2)) :=
           hreach {0} (Finset.mem_singleton_self 0) hclosed
         simp at h1
-      · intro hmem; exact ⟨by omega, fun C h0C hclosed => hclosed 0 0 1 hmem h0C h0C⟩
+      · intro hmem
+        exact ⟨by omega, fun C h0C hclosed => hclosed 0 0 1 hmem h0C h0C⟩
     rw [hgen]
     constructor
-    · intro hacc; by_contra hnot
+    · intro hacc
+      by_contra hnot
       refine P.not_accepts_of_exists_nullVector (fun _ => 1) rfl (fun e he => ?_) hacc
       have hne : e ≠ (0, 0, 1) := fun h => hnot (h ▸ he)
-      ext r; exact absurd (by simpa [P, hne] using r.isLt : r.val < 0) (Nat.not_lt_zero _)
-    · intro hmem; rw [P.accepts_iff_exists_vecMul]
+      ext r
+      exact absurd (by simpa [P, hne] using r.isLt : r.val < 0) (Nat.not_lt_zero _)
+    · intro hmem
+      rw [P.accepts_iff_exists_vecMul]
       refine ⟨fun e _ => if e.val = (0, 0, 1) then 1 else 0, ?_⟩
       rw [Finset.sum_eq_single ⟨(0, 0, 1), hmem⟩]
-      · ext j; obtain rfl : j = 0 := Fin.ext (Nat.lt_one_iff.mp j.isLt)
-        rw [target_zero]; change (∑ _ : Fin 1, (1 : K) * 1) = 1; simp
+      · ext j
+        obtain rfl : j = 0 := Fin.ext (Nat.lt_one_iff.mp j.isLt)
+        rw [target_zero]
+        change (∑ _ : Fin 1, (1 : K) * 1) = 1
+        simp
       · intro e _ hne
         have hne' : e.val ≠ (0, 0, 1) := fun h => hne (Subtype.ext h)
-        ext j; simp [Matrix.vecMul, dotProduct, hne']
-      · intro h; exact absurd (Finset.mem_univ _) h
+        ext j
+        simp [Matrix.vecMul, dotProduct, hne']
+      · intro h
+        exact absurd (Finset.mem_univ _) h
   exact ⟨hgenTwo (ZMod 2), hgenTwo ℚ⟩
 
 example :
