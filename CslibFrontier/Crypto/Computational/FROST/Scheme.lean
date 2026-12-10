@@ -22,7 +22,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -941,18 +941,37 @@ noncomputable def frostLazyROM (width : ℕ) :
     (Cslib.memoize (fun _ => PMF.uniformOfFintype (BitString width)) q.2 st).map
       (Prod.map List.ofFn id)
 
-private theorem runWith_mapM_query_length {width : ℕ} {α : Type} (qs : List α)
+private theorem runWith_mapM_query_spec {width : ℕ} {α : Type} (qs : List α)
     (f : α → List Bool) {anws : List (List Bool)}
     {st st' : List (List Bool × BitString width)}
     (h : (anws, st') ∈ (ProbOracleComp.runWith (frostLazyROM width)
       (qs.mapM fun i => List.take width <$> ProbOracleComp.query ((), f i)) st).support) :
-    anws.length = qs.length := by
+    ∃ bs : List (BitString width),
+      anws = bs.map List.ofFn ∧
+      bs.length = qs.length ∧
+      (∀ p ∈ qs.zip bs, st'.lookup (f p.1) = some p.2) ∧
+      ∀ k v, st.lookup k = some v → st'.lookup k = some v := by
   induction qs generalizing anws st with
-  | nil => simp_all
+  | nil =>
+    supp_cases h [List.mapM_nil, ProbOracleComp.runWith_pure]
+    exact ⟨[], rfl, rfl, by simp, fun _ _ hk => hk⟩
   | cons q qs ih =>
-    simp only [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] at h
-    supp_cases h
-    exact congrArg Nat.succ (ih (by assumption))
+    simp only [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, frostLazyROM] at h
+    supp_cases h [Prod.map, id_eq]
+    rename_i p₁ hb p₂ hrest
+    rcases p₁ with ⟨b, st₁⟩
+    rcases p₂ with ⟨anws', st₂⟩
+    dsimp only at hb hrest ⊢
+    obtain ⟨hlq, hpres₁, -⟩ := Cslib.RandomOracle.mem_support_memoize_lookup _ _ hb
+    obtain ⟨bs, rfl, hlen, hlkp, hpres₂⟩ := ih hrest
+    refine ⟨b :: bs, ?_, congrArg Nat.succ hlen, ?_, fun k v hk => hpres₂ k v (hpres₁ k v hk)⟩
+    · simp only [List.map_cons, List.take_of_length_le (show (List.ofFn b).length ≤ width by simp)]
+    · intro p hp
+      simp only [List.zip_cons_cons, List.mem_cons] at hp
+      rcases hp with rfl | hp
+      · exact hpres₂ _ _ hlq
+      · exact hlkp p hp
 
 private theorem honestNonces_lookup_mem {n : ℕ} {d : F.Desc} {qs : List ℕ} (hnodup : qs.Nodup)
     {nonces : List (ℕ × ℕ × ℕ)}
@@ -985,38 +1004,39 @@ private theorem frostSession_commits_replies_spec (d : F.Desc)
       (commitNonces (F.generator d) (⟨de.1, de.2⟩ : NoncePair (F.order d)), p.2)
     let commitsB := F.frostSessionCommitsB d quorum [] [] nonces
     let replies := F.frostSessionReplies d fullQuorum [] shares commitsB nonces rhoNats cNat
-    (commitsB.map Prod.snd).zip rhoNats =
+    replies.map FROSTShareReply.party = quorum ∧
+      replies.map (fun r => (r.party, r.commit)) = commitsB ∧
+      (commitsB.map Prod.snd).zip rhoNats =
         aggCommits.map (fun p => ((⟨F.encode d p.1.D, F.encode d p.1.E⟩ : FROSTCommitWord), p.2)) ∧
       replies.map FROSTShareReply.response = ((quorum.zip rhoNats).map fun p =>
         partialSign (⟨(nonces.lookup p.1).getD (0, 0) |>.1,
           (nonces.lookup p.1).getD (0, 0) |>.2⟩ : NoncePair (F.order d))
           p.2 (frostLagrangeWeight (F.order d) fullQuorum p.1)
           (shares.getD p.1 0) cNat).map (fun z => z.val.bits) ∧
-      ∀ r ∈ replies, ∃ rho, F.frostVerifyShareWord d r.commit rho
-        (frostLagrangeWeight (F.order d) fullQuorum r.party) cNat
-        (vks.getD r.party []) r.response = true := by
+      ∀ p ∈ replies.zip rhoNats, F.frostVerifyShareWord d p.1.commit p.2
+        (frostLagrangeWeight (F.order d) fullQuorum p.1.party) cNat
+        (vks.getD p.1.party []) p.1.response = true := by
   induction quorum generalizing rhoNats with
   | nil => simp [frostSessionCommitsB, frostSessionReplies]
   | cons q qs ih =>
     rcases rhoNats with _ | ⟨rho, rs⟩
     · simp at hlen
     · obtain ⟨⟨dN, eN⟩, hq⟩ := hnonces q List.mem_cons_self
-      obtain ⟨ih₁, ih₂, ih₃⟩ := ih (fun i hi => hshLen i (List.mem_cons_of_mem _ hi))
+      obtain ⟨ihp, ihcB, ih₁, ih₂, ih₃⟩ := ih (fun i hi => hshLen i (List.mem_cons_of_mem _ hi))
         (fun i hi => hnonces i (List.mem_cons_of_mem _ hi)) rs (Nat.succ.inj hlen)
       simp only [frostSessionCommitsB, frostSessionReplies, List.map_cons, List.contains_nil,
         Bool.false_eq_true, ↓reduceIte, hq, Option.elim_some, List.zip_cons_cons,
         List.filter_cons, Bool.not_false, frostCommitPair_encode, frostPartialSignWord_encode,
         encScalar, Function.Embedding.coeFn_mk, encNat_apply, Option.getD_some,
-        List.mem_cons] at ih₁ ih₂ ih₃ ⊢
-      refine ⟨congrArg _ ih₁, congrArg _ ih₂, fun r hr => ?_⟩
-      rcases hr with rfl | hr
-      · refine ⟨rho, ?_⟩
-        rw [show vks.getD q [] = F.encode d ((shares.getD q 0 : ZMod (F.order d)) •
+        List.mem_cons] at ihp ihcB ih₁ ih₂ ih₃ ⊢
+      refine ⟨congrArg _ ihp, congrArg _ ihcB, congrArg _ ih₁, congrArg _ ih₂, fun p hp => ?_⟩
+      rcases hp with rfl | hp
+      · rw [show vks.getD q [] = F.encode d ((shares.getD q 0 : ZMod (F.order d)) •
             F.generator d) by
           simp [hvks, List.getD_eq_getElem?_getD, hshLen q List.mem_cons_self]]
         exact (F.frostVerifyShareWord_encode_iff d _ rho _ cNat _ _).mpr
           (verifyShare_partialSign _ (⟨dN, eN⟩ : NoncePair (F.order d)) rho _ _ cNat)
-      · exact ih₃ r hr
+      · exact ih₃ p hp
 
 private theorem sum_agg_partialSign_eq (d : F.Desc) {parties : ℕ}
     (quorum fullQuorum shares : List ℕ) (hlt : ∀ i ∈ quorum, i < parties)
@@ -1050,12 +1070,15 @@ private theorem sum_agg_partialSign_eq (d : F.Desc) {parties : ℕ}
       rw [mul_comm (r : ZMod (F.order d)), mul_comm _ (cNat : ZMod (F.order d))]
       abel_nf
 
-/-- Honest quorum signing, share verification, share aggregation, and aggregate Schnorr
-verification accept with probability `1` in the lazy shared ROM. -/
+/-- Honest quorum signing, ROM-bound share verification, commitment/share aggregation, and
+aggregate Schnorr verification accept with probability `1` in the lazy shared ROM: every reply's
+binding factor `rhoBits` matches `store'.lookup (frostBindPayload ...)`, each share verifies under
+that exact ROM binding factor, `R` equals `frostGroupCommitWord` aggregated from those replies and
+binding factors, and `frostVerifyWord` accepts the aggregated signature. -/
 theorem frost_honest_completeness {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d w, isElem (d, w) = true ↔ w ∈ Set.range (F.encode d))
     (n : ℕ) (d : F.Desc) (parties threshold width : ℕ)
-    (h1 : 1 ≤ threshold) (hp : parties < F.order d)
+    (hp : parties < F.order d)
     {pk : List Bool} {vks : List (List Bool)} {shares : List ℕ}
     (hkey : (pk, vks, shares) ∈ (ProbComp.eval (F.frostKeyGen n d parties threshold)).support)
     {quorum : List ℕ} (hq : frostQuorumValid parties threshold quorum = true)
@@ -1065,18 +1088,26 @@ theorem frost_honest_completeness {isElem : F.Desc × List Bool → Bool}
       (ProbOracleComp.runWith (frostLazyROM width)
         (F.frostSignSession isElem n d parties threshold width pk [] shares
           (encFROSTSignReq ⟨quorum, msg, []⟩)) store).support) :
-    ∃ (replies : List FROSTShareReply) (R : F.Carrier d) (c : BitString width),
+    ∃ (replies : List FROSTShareReply) (rhoBits : List (BitString width))
+      (R : F.Carrier d) (c : BitString width),
       repliesWord = encSilentOption (encList encFROSTShareReply) (some replies) ∧
+      replies.map FROSTShareReply.party = quorum ∧
+      rhoBits.length = replies.length ∧
+      (∀ p ∈ replies.zip rhoBits,
+        store'.lookup
+            (F.frostBindPayload d pk p.1.party msg
+              (replies.map fun r => (r.party, r.commit))) = some p.2 ∧
+          F.frostVerifyShareWord d p.1.commit (ofBits (List.ofFn p.2))
+            (frostLagrangeWeight (F.order d) quorum p.1.party)
+            (ofBits (List.ofFn c)) (vks.getD p.1.party []) p.1.response = true) ∧
+      F.encode d R = F.frostGroupCommitWord isElem d
+        ((replies.zip rhoBits).map fun p => (p.1.commit, ofBits (List.ofFn p.2))) ∧
       store'.lookup (F.frostSigPayload d (F.encode d R) pk msg) = some c ∧
-      (∀ r ∈ replies, ∃ rho, F.frostVerifyShareWord d r.commit rho
-        (frostLagrangeWeight (F.order d) quorum r.party)
-        (ofBits (List.ofFn c)) (vks.getD r.party []) r.response = true) ∧
       ProbOracleComp.runWith (frostLazyROM width)
           (F.frostVerifyWord d width pk msg
             (F.frostAggregateWord d (F.encode d R)
               (replies.map FROSTShareReply.response))) store' =
         PMF.pure (true, store') := by
-  let _ := h1
   obtain ⟨coeffs, hclen, rfl, hshLen, hsh, hvks⟩ := F.frostKeyGen_mem_support hkey
   obtain ⟨hnodup, hlt, _, _⟩ := (frostQuorumValid_iff parties threshold quorum).mp hq
   have hcv : F.frostCorruptCommitsValid isElem d [] quorum [] = true := by
@@ -1084,49 +1115,58 @@ theorem frost_honest_completeness {isElem : F.Desc × List Bool → Bool}
   simp only [frostSignSession, decFROSTSignReq.decode_enc, hq, hcv, Bool.and_self, ↓reduceIte,
     List.contains_nil, Bool.not_false, List.filter_true, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure] at hsig
-  supp_cases hsig
-  rename_i nonces hnonces' rhoPair hrho rawPair hraw
-  rcases rhoPair with ⟨rhoBits, st₁⟩
-  dsimp only [frostLazyROM] at hraw ⊢
-  rcases (PMF.mem_support_map_iff _ _ _).mp hraw with ⟨⟨c, stRaw'⟩, hc, hpair⟩
-  simp only [Prod.map, id_eq] at hpair ⊢
-  rcases hpair with ⟨rfl, rfl⟩
-  have hmem_c := (Cslib.RandomOracle.mem_support_memoize_iff _ _ st₁ (c, stRaw')).mp hc
-  dsimp only at hmem_c
+    ProbOracleComp.runWith_pure, frostLazyROM] at hsig
+  supp_cases hsig [Prod.map, id_eq]
+  rename_i nonces hnonces' p₁ hrho p₂ hc
+  rcases p₁ with ⟨rhoRaw, st₁⟩
+  rcases p₂ with ⟨c, stRaw'⟩
+  dsimp only at hrho hc ⊢
+  obtain ⟨hlookSig, hpresSig, -⟩ := Cslib.RandomOracle.mem_support_memoize_lookup _ _ hc
+  obtain ⟨rhoBits, rfl, hrhoLen, hlkpBind, -⟩ := runWith_mapM_query_spec quorum _ hrho
   have htake : List.take width (List.ofFn c) = List.ofFn c := List.take_of_length_le (by simp)
-  have hlen : (rhoBits.map ofBits).length = quorum.length := by
-    simp [runWith_mapM_query_length quorum _ hrho]
-  have hlkp := honestNonces_lookup_mem F hnodup hnonces'
-  obtain ⟨hcB, hrp, hverShares⟩ := F.frostSession_commits_replies_spec d quorum quorum shares vks
-    hvks (fun i hi => hshLen ▸ hlt i hi) nonces hlkp (rhoBits.map ofBits) hlen
-    (ofBits (List.ofFn c))
-  set R : F.Carrier d := ((quorum.zip (rhoBits.map ofBits)).map fun p =>
+  rw [htake]
+  have hlen : ((rhoBits.map List.ofFn).map ofBits).length = quorum.length := by simp [hrhoLen]
+  obtain ⟨hparties, hcommitsB, hcB, hrp, hverShares⟩ :=
+    F.frostSession_commits_replies_spec d quorum quorum shares vks hvks
+      (fun i hi => hshLen ▸ hlt i hi) nonces (honestNonces_lookup_mem F hnodup hnonces')
+      ((rhoBits.map List.ofFn).map ofBits) hlen (ofBits (List.ofFn c))
+  set replies := F.frostSessionReplies d quorum [] shares
+    (F.frostSessionCommitsB d quorum [] [] nonces) nonces
+    ((rhoBits.map List.ofFn).map ofBits) (ofBits (List.ofFn c))
+  set R : F.Carrier d := ((quorum.zip ((rhoBits.map List.ofFn).map ofBits)).map fun p =>
     let de := (nonces.lookup p.1).getD (0, 0)
     boundCommit (commitNonces (F.generator d) (⟨de.1, de.2⟩ : NoncePair (F.order d)))
       (p.2 : ZMod (F.order d))).sum
   have hRword : F.frostGroupCommitWord isElem d
       ((F.frostSessionCommitsB d quorum [] [] nonces).map Prod.snd |>.zip
-        (rhoBits.map ofBits)) = F.encode d R := by
+        ((rhoBits.map List.ofFn).map ofBits)) = F.encode d R := by
     rw [hcB, frostGroupCommitWord_encode F hmem]
     simp [R, List.map_map, Function.comp_def]
-  have hlookR : stRaw'.lookup (F.frostSigPayload d (F.encode d R)
-      (F.encode d ((Polynomial.ofCoeffList
-        (coeffs.map (Nat.cast : ℕ → ZMod (F.order d)))).eval 0 • F.generator d))
-      msg) = some c := by
-    obtain ⟨hl, hst⟩ | ⟨_, _, hst⟩ := hmem_c
-    · simpa only [hst, hRword] using hl
-    · simp only [hst, hRword, List.lookup_cons_self]
-  refine ⟨_, R, c, rfl, hlookR, by simpa only [htake] using hverShares, ?_⟩
-  rw [htake, hrp, frostAggregateWord_encode]
-  have hsum := sum_agg_partialSign_eq F d quorum quorum shares hlt nonces (rhoBits.map ofBits)
-    hlen (ofBits (List.ofFn c)) coeffs hsh
-  dsimp only at hsum
-  rw [sum_lagrange_shares_eq_sk F d hp hclen hq] at hsum
-  rw [F.frostVerifyWord_encode_eq d width _ msg ⟨R, _⟩ (frostLazyROM width) stRaw'
-    (List.ofFn c) stRaw' (by simp [frostLazyROM, Cslib.memoize_of_some _ _ _ c hlookR])]
-  congr 2
-  simp only [verify, decide_eq_true_eq, ↓reduceIte, and_self, htake]
-  simpa only [R, List.map_map, Function.comp_def] using hsum
+  rw [hRword] at hlookSig
+  refine ⟨_, rhoBits, R, c, rfl, hparties, ?_, ?_, ?_, hlookSig, ?_⟩
+  · rw [hrhoLen, ← hparties, List.length_map]
+  · refine fun p hp => ⟨?_, ?_⟩
+    · rw [hcommitsB]
+      refine hpresSig _ _ (hlkpBind (p.1.party, p.2) ?_)
+      rw [← hparties, List.zip_map_left]
+      exact List.mem_map.mpr ⟨p, hp, rfl⟩
+    · refine hverShares (p.1, ofBits (List.ofFn p.2)) ?_
+      rw [List.map_map, List.zip_map_right]
+      exact List.mem_map.mpr ⟨p, hp, rfl⟩
+  · rw [← hRword]
+    congr 1
+    rw [← hcommitsB, List.map_map, List.map_map, List.zip_map_left, List.zip_map_right,
+      List.map_map]
+    rfl
+  · rw [hrp, frostAggregateWord_encode]
+    have hsum := sum_agg_partialSign_eq F d quorum quorum shares hlt nonces
+      ((rhoBits.map List.ofFn).map ofBits) hlen (ofBits (List.ofFn c)) coeffs hsh
+    dsimp only at hsum
+    rw [sum_lagrange_shares_eq_sk F d hp hclen hq] at hsum
+    rw [F.frostVerifyWord_encode_eq d width _ msg ⟨R, _⟩ (frostLazyROM width) stRaw'
+      (List.ofFn c) stRaw' (by simp [frostLazyROM, Cslib.memoize_of_some _ _ _ c hlookSig])]
+    congr 2
+    simp only [verify, decide_eq_true_eq, ↓reduceIte, and_self, htake]
+    simpa only [R, List.map_map, Function.comp_def] using hsum
 
 end Cslib.Crypto.PrimeOrderGroupFamily

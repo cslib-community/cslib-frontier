@@ -981,7 +981,6 @@ class CheckHygieneCLITests(unittest.TestCase):
             ("CslibFrontierTests/Control.lean",
              "import Mathlib.Tactic.Linarith\n"
              "theorem ok : True := trivial\n"),
-            ("CslibFrontierKiCadTests/Control.lean", "theorem ok : True := trivial\n"),
             ("CslibFrontierResults/Entries/Ok.lean", "import CslibFrontier.Control\n"),
             ("guide/CslibFrontierGuide/Ok.lean", "import CslibFrontier.Control\n"),
         ):
