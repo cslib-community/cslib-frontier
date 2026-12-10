@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
@@ -119,23 +117,9 @@ public theorem linkChoice_time_bound
       (((mid p).2.getD (cut p.1) false, false),
         Scheme.activeLinkState (front p) (mid p) (pk p.1) (back p) (cut p.1))
     else Scheme.rejectLinkChoice
-  have hmid : ComputableInPolyTime mid encA encK := by dsimp only [mid, encA]; fun_prop
-  have hfront : ComputableInPolyTime front encA (encList encK) := by
-    dsimp only [front, encA]; fun_prop
-  have hback : ComputableInPolyTime back encA (encList encK) := by
-    dsimp only [back, encA]; fun_prop
-  have hstate : ComputableInPolyTime (fun p =>
-      (true, front p, mid p, pk p.1, back p, cut p.1)) encA Scheme.encLinkState := by
-    dsimp only [Scheme.encLinkState, encA, encK] at *
-    fun_prop
   have hsave : ComputableInPolyTime save encA (Encryption.encChoiceOut encBool) := by
-    unfold save
-    apply ComputableInPolyTime.ite_decide
-    · dsimp only [encA, encK] at *; polytime
-    · refine ComputableInPolyTime.prod ?_ (hstate.of_enc_eq (fun _ => rfl))
-      dsimp only [encA, encK] at *
-      fun_prop
-    · exact .const _
+    polytime [save, front, mid, back, Scheme.activeLinkState, Scheme.rejectLinkChoice,
+      Scheme.encLinkState, encA, encK]
   obtain ⟨d, _, hsave⟩ := hsave.exists_degree
   refine ⟨P, hP, d, ?_⟩
   intro evalK T S hk
@@ -205,35 +189,23 @@ private theorem keyLinks_time_bound
     if zero then List.replicate p.2.1.1.2.length false else p.2.1.1.2
   let seed := fun p : Job => p.2.2.take ((bits p).length * p.1.2)
   have hbits : ComputableInPolyTime bits encJ encBits := by
-    dsimp only [bits, Job, Row, Key, encJ, encP, encR, encK]
-    cases zero <;> fun_prop
+    cases zero <;> polytime [bits, Job, Row, Key, encJ, encP, encR, encK]
   have hseed : ComputableInPolyTime seed encJ encBits := by
-    dsimp only [seed]
-    have len : ComputableInPolyTime List.length encBits encUnary := .length encBool
-    refine ComputableInPolyTime.bitsTakeWithInput ?_
-      (ComputableInPolyTime.unary_mul' (len.comp hbits) ?_)
-    all_goals dsimp only [Job, Row, Key, encJ, encP, encR, encK]; fun_prop
+    polytime [seed, Job, Row, Key, encJ, encP, encR, encK]
   obtain ⟨P₀, hP₀, hbit⟩ := Scheme.exists_encryptBitsCoins_time_bound_of_length
     (n := fun p : Job => p.1.1) (encCoins := fun p : Job => p.1.2)
     (pk := fun p : Job => p.2.1.2.1)
-    (by dsimp only [Job, Row, Key, encJ, encP, encR, encK]; fun_prop)
-    (by dsimp only [Job, Row, Key, encJ, encP, encR, encK]; fun_prop)
-    (by dsimp only [Job, Row, Key, encJ, encP, encR, encK]; fun_prop) hbits hseed
+    (by polytime [Job, Row, Key, encJ, encP, encR, encK])
+    (by polytime [Job, Row, Key, encJ, encP, encR, encK])
+    (by polytime [Job, Row, Key, encJ, encP, encR, encK]) hbits hseed
   obtain ⟨c, d, hP₀bound⟩ := polynomiallyBounded_iff_le.mp hP₀
   let adjacent := fun a => (keys a).zip (keys a).tail
   let rows := fun a => (adjacent a).zip
     (BitString.listRows (adjacent a).length (capacity a * width a) (tape a))
   let par := fun a => (n a, width a)
-  have hadjacent : ComputableInPolyTime adjacent input (encList (encProd encK encK)) :=
-    (ComputableInPolyTime.zip encK encK).comp
-      (hkeys.prod
-        ((ListEncoding.tail (enc₁ := encK) (enc := encList encK)).computableInPolyTime.comp hkeys))
-  have hrows : ComputableInPolyTime rows input (encList encR) := by
-    exact (ComputableInPolyTime.zip (encProd encK encK) encBits).comp
-      (hadjacent.prod (by fun_prop))
   let jobs := fun a => (rows a).map (Prod.mk (par a))
-  have hjobs : ComputableInPolyTime jobs input (encList encJ) :=
-    ComputableInPolyTime.mapWith ComputableInPolyTime.id' (hn.prod hwidth) hrows
+  have hjobs : ComputableInPolyTime jobs input (encList encJ) := by
+    polytime [jobs, rows, adjacent, par, encJ, encP, encR, encK]
   obtain ⟨P₁, hP₁, hmap⟩ := ComputableInO.exists_map_queries_bound
     (eo := encList encBits) hjobs
   obtain ⟨c₁, d₁, hsize⟩ := hjobs.polyBounded_length.exists_le

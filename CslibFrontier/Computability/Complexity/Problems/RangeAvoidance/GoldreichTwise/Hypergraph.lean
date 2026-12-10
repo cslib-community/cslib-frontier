@@ -20,7 +20,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.RealBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -447,28 +447,7 @@ private lemma exp_mul_div_rpow_le_of_le {v v' N M : ℝ} (hv : 0 < v) (hvv' : v 
     Real.exp v * (v / N) ^ (M - v) ≤ Real.exp v' * (v' / N) ^ (M - v') := by
   have hN : 0 < N := hv.trans_le (hvv'.trans hv'N)
   have hv' : 0 < v' := hv.trans_le hvv'
-  have hvN : 0 < v / N := div_pos hv hN
-  have hv'N_pos : 0 < v' / N := div_pos hv' hN
-  rw [Real.rpow_def_of_pos hvN, Real.rpow_def_of_pos hv'N_pos, ← Real.exp_add, ← Real.exp_add]
-  refine Real.exp_le_exp.mpr ?_
-  have hlog1 : 0 ≤ Real.log (N / v) := Real.log_nonneg ((one_le_div hv).mpr (hvv'.trans hv'N))
-  have hlog2 : Real.log (v / N) ≤ Real.log (v' / N) :=
-    Real.log_le_log hvN (div_le_div_of_nonneg_right hvv' hN.le)
-  have hlog_inv : -Real.log (v / N) = Real.log (N / v) := by
-    rw [← Real.log_inv, inv_div]
-  have hdiff :
-      v' + Real.log (v' / N) * (M - v') - (v + Real.log (v / N) * (M - v)) =
-        (v' - v) * (1 + Real.log (N / v)) + (M - v') * (Real.log (v' / N) - Real.log (v / N)) := by
-    calc v' + Real.log (v' / N) * (M - v') - (v + Real.log (v / N) * (M - v))
-        = (v' - v) * (1 + -Real.log (v / N)) +
-            (M - v') * (Real.log (v' / N) - Real.log (v / N)) := by ring
-      _ = (v' - v) * (1 + Real.log (N / v)) +
-            (M - v') * (Real.log (v' / N) - Real.log (v / N)) := by rw [hlog_inv]
-  have hnonneg :
-      0 ≤ (v' - v) * (1 + Real.log (N / v)) + (M - v') * (Real.log (v' / N) - Real.log (v / N)) :=
-    add_nonneg (mul_nonneg (sub_nonneg.mpr hvv') (by linarith))
-      (mul_nonneg (sub_nonneg.mpr hv'M) (sub_nonneg.mpr hlog2))
-  linarith
+  real_log [hvv', hv'N]
 
 /-- Binomial-product bound: `C(N, v) * (C(v, d) / C(N, d)) ^ s ≤ exp v * (v / N) ^ (d * s - v)`. -/
 private lemma binomial_subset_product_le {N v d s : ℕ} (hd : 1 ≤ d) (hdv : d ≤ v) (hvN : v ≤ N)
@@ -483,14 +462,7 @@ private lemma binomial_subset_product_le {N v d s : ℕ} (hd : 1 ≤ d) (hdv : d
   have hmul :
       (Real.exp 1 * (N : ℝ) / v) ^ v * (((v : ℝ) / N) ^ d) ^ s =
         Real.exp v * ((v : ℝ) / N) ^ ((d : ℝ) * s - v) := by
-    rw [mul_div_assoc, mul_pow, ← Real.exp_natCast_mul, mul_one, ← pow_mul,
-      ← Real.rpow_natCast ((v : ℝ) / N), ← Real.rpow_natCast ((N : ℝ) / v),
-      show ((d * s : ℕ) : ℝ) = (d : ℝ) * s by push_cast; rfl]
-    have hinv : ((N : ℝ) / v) ^ (v : ℝ) = ((v : ℝ) / N) ^ (-(v : ℝ)) := by
-      rw [Real.rpow_neg (by positivity), ← Real.inv_rpow (by positivity), inv_div]
-    rw [hinv, mul_assoc, ← Real.rpow_add (by positivity)]
-    congr 2
-    ring
+    real_log
   calc (N.choose v : ℝ) * (((v.choose d : ℝ) / (N.choose d : ℝ)) ^ s)
       ≤ (Real.exp 1 * (N : ℝ) / v) ^ v * (((v : ℝ) / N) ^ d) ^ s :=
         mul_le_mul hch hpow (by positivity) (by positivity)
@@ -503,81 +475,16 @@ private lemma goldreich_factor_combine {k r m n s : ℕ}
         (Real.exp (((r : ℝ) - 1 / 2) * s) * (2 * (r : ℝ) * s / n) ^ ((s : ℝ) / 2)) =
       (goldreichK k r * ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) /
         (n : ℝ) ^ (((k : ℝ) + 1) / 2))) ^ s := by
-  have hpow1 : Real.exp ((k : ℝ) * s / 2) = (Real.exp ((k : ℝ) / 2)) ^ (s : ℝ) := by
-    rw [Real.rpow_def_of_pos (Real.exp_pos _), Real.log_exp]
-    congr 1; ring
-  have hpow2 :
-      Real.exp (((r : ℝ) - 1 / 2) * s) = (Real.exp ((r : ℝ) - 1 / 2)) ^ (s : ℝ) := by
-    rw [Real.rpow_def_of_pos (Real.exp_pos _), Real.log_exp]
-  have hpow3 :
-      (5 * (k : ℝ) * s / (4 * n)) ^ ((k : ℝ) * s / 2) =
-        (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-          (n : ℝ) ^ ((k : ℝ) / 2)) ^ (s : ℝ) := by
-    rw [show (k : ℝ) * s / 2 = ((k : ℝ) / 2) * s by ring, Real.rpow_mul (by positivity),
-      show 5 * (k : ℝ) * s / (4 * n) = (5 * (k : ℝ) / 4) * s / n by ring,
-      Real.div_rpow (by positivity) (by positivity),
-      Real.mul_rpow (by positivity) (by positivity)]
-  have hpow4 :
-      (2 * (r : ℝ) * s / n) ^ ((s : ℝ) / 2) =
-        (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)) ^ (s : ℝ) := by
-    rw [show (s : ℝ) / 2 = (1 / 2 : ℝ) * s by ring, Real.rpow_mul (by positivity),
-      Real.sqrt_eq_rpow, Real.div_rpow (by positivity) (by positivity),
-      Real.mul_rpow (by positivity) (by positivity)]
-  rw [← Real.rpow_natCast (Real.exp 1 * (m : ℝ) / s),
-    ← Real.rpow_natCast (goldreichK k r * ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) /
-      (n : ℝ) ^ (((k : ℝ) + 1) / 2))),
-    hpow1, hpow2, hpow3, hpow4]
-  have hmr (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
-      a ^ (s : ℝ) * b ^ (s : ℝ) = (a * b) ^ (s : ℝ) := (Real.mul_rpow ha hb).symm
-  have hmul_eq :
-      (Real.exp 1 * (m : ℝ) / s) ^ (s : ℝ) *
-          ((Real.exp ((k : ℝ) / 2)) ^ (s : ℝ) *
-            (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-              (n : ℝ) ^ ((k : ℝ) / 2)) ^ (s : ℝ)) *
-          ((Real.exp ((r : ℝ) - 1 / 2)) ^ (s : ℝ) *
-            (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)) ^ (s : ℝ)) =
-        ((Real.exp 1 * (m : ℝ) / s) *
-          (Real.exp ((k : ℝ) / 2) *
-            (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-              (n : ℝ) ^ ((k : ℝ) / 2))) *
-          (Real.exp ((r : ℝ) - 1 / 2) *
-            (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)))) ^ (s : ℝ) := by
-    rw [hmr _ _ (Real.exp_pos _).le (by positivity),
-      hmr _ _ (Real.exp_pos _).le (by positivity),
-      hmr _ _ (by positivity) (by positivity),
-      hmr _ _ (by positivity) (by positivity)]
-  rw [hmul_eq]
-  congr 1
-  dsimp only [goldreichK]
-  have hexp : Real.exp 1 * Real.exp ((k : ℝ) / 2) * Real.exp ((r : ℝ) - 1 / 2) =
-      Real.exp ((k : ℝ) / 2 + r + 1 / 2) := by
-    rw [← Real.exp_add, ← Real.exp_add]
-    congr 1
-    ring
-  have hs_exp : (s : ℝ) ^ ((k : ℝ) / 2) * (s : ℝ) ^ (1 / 2 : ℝ) / s =
-      (s : ℝ) ^ (((k : ℝ) - 1) / 2) := by
-    rw [← Real.rpow_add hs0, div_eq_mul_inv, ← Real.rpow_neg_one (s : ℝ), ← Real.rpow_add hs0]
-    congr 1
-    ring
-  have hn_exp : (n : ℝ) ^ ((k : ℝ) / 2) * (n : ℝ) ^ (1 / 2 : ℝ) =
-      (n : ℝ) ^ (((k : ℝ) + 1) / 2) := by
-    rw [← Real.rpow_add hn0]
-    congr 1
-    ring
-  calc (Real.exp 1 * (m : ℝ) / s) *
-        (Real.exp ((k : ℝ) / 2) *
-          (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-            (n : ℝ) ^ ((k : ℝ) / 2))) *
-        (Real.exp ((r : ℝ) - 1 / 2) *
-          (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)))
-      = (Real.exp 1 * Real.exp ((k : ℝ) / 2) * Real.exp ((r : ℝ) - 1 / 2) *
-          ((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * Real.sqrt (2 * r)) *
-          ((m : ℝ) * ((s : ℝ) ^ ((k : ℝ) / 2) * (s : ℝ) ^ (1 / 2 : ℝ) / s) /
-            ((n : ℝ) ^ ((k : ℝ) / 2) * (n : ℝ) ^ (1 / 2 : ℝ))) := by ring
-    _ = Real.exp ((k : ℝ) / 2 + r + 1 / 2) * ((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) *
-          Real.sqrt (2 * r) *
-          ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2)) := by
-        rw [hexp, hs_exp, hn_exp]
+  have hs_ne : s ≠ 0 := by exact_mod_cast hs0.ne'
+  rcases Nat.eq_zero_or_pos m with rfl | hm0
+  · simp [hs_ne]
+  rcases Nat.eq_zero_or_pos r with rfl | hr0
+  · simp [goldreichK, hs_ne, hs0.ne']
+  rcases Nat.eq_zero_or_pos k with rfl | hk0
+  · simp only [Nat.cast_zero, zero_mul, zero_div, mul_zero, Real.rpow_zero, Real.exp_zero, mul_one,
+      zero_sub, zero_add, goldreichK]
+    real_log
+  real_log [goldreichK]
 
 /-- Single-tuple `(s, v₁, v₂)` first-moment upper bound: the expected number of `s`-element gate
 subsets spanning at most `(v₁, v₂)` vertices is at most
@@ -659,17 +566,9 @@ theorem single_tuple_expectation_le {n₁ n₂ k r m n s v₁ v₂ : ℕ} {ε : 
   have hcomb := goldreich_factor_combine (k := k) (r := r) (m := m) hs0 hn0
   have hm_div : (m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2) ≤
       (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε) := by
-    have h1 : (m : ℝ) / (n : ℝ) ^ (((k : ℝ) + 1) / 2) ≤ (n : ℝ) ^ (-ε) := by
-      rw [div_le_iff₀ (by positivity)]
-      calc (m : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 2 - ε) := hm_le
-        _ = (n : ℝ) ^ (-ε) * (n : ℝ) ^ (((k : ℝ) + 1) / 2) := by
-            rw [← Real.rpow_add hn0]
-            congr 1
-            ring
-    calc (m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2)
-        = (s : ℝ) ^ (((k : ℝ) - 1) / 2) * ((m : ℝ) / (n : ℝ) ^ (((k : ℝ) + 1) / 2)) := by ring
-      _ ≤ (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε) :=
-          mul_le_mul_of_nonneg_left h1 (by positivity)
+    rcases Nat.eq_zero_or_pos m with rfl | hm0
+    · simp only [Nat.cast_zero, zero_mul, zero_div]; positivity
+    · real_log [hm_le]
   have hprod_le :
       (m.choose s : ℝ) * (n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s) *
           (n₂.choose v₂ : ℝ) * (((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s) ≤

@@ -10,12 +10,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.Commitment.Basic
@@ -59,51 +56,27 @@ open scoped NNReal ENNReal
 section Encodings
 
 /-- Word encoding of a commitment message `(nf, ctx, bal)`. -/
-enc_structure encCommitMsg : CommitMsg (List Bool) (List Bool) where
-  nf : encBits, ctx : encBits, bal : encNat
+dec_structure encCommitMsg commitMsgDecoder : CommitMsg (List Bool) (List Bool) where
+  nf : Decoder.bits, ctx : Decoder.bits, bal : Decoder.nat
 
 attribute [fun_prop] encCommitMsg_nf_polyTime encCommitMsg_ctx_polyTime
   encCommitMsg_bal_polyTime encCommitMsg_mk_polyTime
 
-/-- Total decoder for `encCommitMsg`. -/
-def commitMsgDecoder : Decoder encCommitMsg :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.nat)).map
-    (fun (nf, ctx, bal) => ⟨nf, ctx, bal⟩)
-    (fun m => (m.nf, m.ctx, m.bal))
-    (fun _ => rfl)
-    (fun (nf, ctx, bal) => (encCommitMsg_apply ⟨nf, ctx, bal⟩).symm)
-
 /-- Word encoding of an issuance proof statement `(ctx, c, t)`. -/
-enc_structure encIssueStmt : IssueStmt (List Bool) (List Bool) where
-  ctx : encBits, c : encBits, t : encNat
+dec_structure encIssueStmt issueStmtDecoder : IssueStmt (List Bool) (List Bool) where
+  ctx : Decoder.bits, c : Decoder.bits, t : Decoder.nat
 
 attribute [fun_prop] encIssueStmt_ctx_polyTime encIssueStmt_c_polyTime
   encIssueStmt_t_polyTime encIssueStmt_mk_polyTime
 
-/-- Total decoder for `encIssueStmt`. -/
-def issueStmtDecoder : Decoder encIssueStmt :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.nat)).map
-    (fun (ctx, c, t) => ⟨ctx, c, t⟩)
-    (fun st => (st.ctx, st.c, st.t))
-    (fun _ => rfl)
-    (fun (ctx, c, t) => (encIssueStmt_apply ⟨ctx, c, t⟩).symm)
-
 /-- Word encoding of a spend proof statement `(pk, ctx, nf, d, c')`. -/
-enc_structure encSpendStmt : SpendStmt (List Bool) (List Bool) (List Bool) (List Bool) where
-  pk : encBits, ctx : encBits, nf : encBits, d : encNat, cPrime : encBits
+dec_structure encSpendStmt spendStmtDecoder :
+    SpendStmt (List Bool) (List Bool) (List Bool) (List Bool) where
+  pk : Decoder.bits, ctx : Decoder.bits, nf : Decoder.bits, d : Decoder.nat, cPrime : Decoder.bits
 
 attribute [fun_prop] encSpendStmt_pk_polyTime encSpendStmt_ctx_polyTime
   encSpendStmt_nf_polyTime encSpendStmt_d_polyTime encSpendStmt_cPrime_polyTime
   encSpendStmt_mk_polyTime
-
-/-- Total decoder for `encSpendStmt`. -/
-def spendStmtDecoder : Decoder encSpendStmt :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.nat Decoder.bits)))).map
-    (fun (pk, ctx, nf, d, cPrime) => ⟨pk, ctx, nf, d, cPrime⟩)
-    (fun st => (st.pk, st.ctx, st.nf, st.d, st.cPrime))
-    (fun _ => rfl)
-    (fun (pk, ctx, nf, d, cPrime) => (encSpendStmt_apply ⟨pk, ctx, nf, d, cPrime⟩).symm)
 
 /-- Equivalence identifying `ProofStatement` with a tagged sum of issuance and spend
 statements. -/
@@ -155,38 +128,19 @@ theorem encProofStatement_spend_polyTime {α : Type} {encIn : α ↪ List Bool}
     ((ComputableInPolyTime.sumInr encIssueStmt encSpendStmt).comp hf)
 
 /-- Word encoding of an issuance witness `(nf, r)`. -/
-enc_structure encIssueWit : IssueWit (List Bool) (List Bool) where
-  nf : encBits, r : encBits
+dec_structure encIssueWit issueWitDecoder : IssueWit (List Bool) (List Bool) where
+  nf : Decoder.bits, r : Decoder.bits
 
 attribute [fun_prop] encIssueWit_nf_polyTime encIssueWit_r_polyTime encIssueWit_mk_polyTime
 
-/-- Total decoder for `encIssueWit`. -/
-def issueWitDecoder : Decoder encIssueWit :=
-  (Decoder.pair Decoder.bits Decoder.bits).map
-    (fun (nf, r) => ⟨nf, r⟩)
-    (fun w => (w.nf, w.r))
-    (fun _ => rfl)
-    (fun (nf, r) => (encIssueWit_apply ⟨nf, r⟩).symm)
-
 /-- Word encoding of a spend witness `(t, r, x, s, nf', t', r')`. -/
-enc_structure encSpendWit : SpendWit (List Bool) (List Bool) (List Bool) where
-  t : encNat, r : encBits, x : encNat, s : encBits, nfPrime : encBits, tPrime : encNat,
-  rPrime : encBits
+dec_structure encSpendWit spendWitDecoder : SpendWit (List Bool) (List Bool) (List Bool) where
+  t : Decoder.nat, r : Decoder.bits, x : Decoder.nat, s : Decoder.bits, nfPrime : Decoder.bits,
+  tPrime : Decoder.nat, rPrime : Decoder.bits
 
 attribute [fun_prop] encSpendWit_t_polyTime encSpendWit_r_polyTime encSpendWit_x_polyTime
   encSpendWit_s_polyTime encSpendWit_nfPrime_polyTime encSpendWit_tPrime_polyTime
   encSpendWit_rPrime_polyTime encSpendWit_mk_polyTime
-
-/-- Total decoder for `encSpendWit`. -/
-def spendWitDecoder : Decoder encSpendWit :=
-  (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits (Decoder.pair Decoder.nat
-      (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair Decoder.nat
-        Decoder.bits)))))).map
-    (fun (t, r, x, s, nfPrime, tPrime, rPrime) => ⟨t, r, x, s, nfPrime, tPrime, rPrime⟩)
-    (fun w => (w.t, w.r, w.x, w.s, w.nfPrime, w.tPrime, w.rPrime))
-    (fun _ => rfl)
-    (fun (t, r, x, s, nfPrime, tPrime, rPrime) =>
-      (encSpendWit_apply ⟨t, r, x, s, nfPrime, tPrime, rPrime⟩).symm)
 
 /-- Equivalence identifying `ProofWitness` with a tagged sum of issuance and spend witnesses. -/
 def proofWitnessEquivSum :
@@ -235,97 +189,48 @@ theorem encProofWitness_spend_polyTime {α : Type} {encIn : α ↪ List Bool}
     ((ComputableInPolyTime.sumInr encIssueWit encSpendWit).comp hf)
 
 /-- Word encoding of `ProofQuery`. -/
-enc_structure encProofQuery :
+dec_structure encProofQuery proofQueryDecoder :
     ProofQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
-  stmt : encProofStatement, wit : encProofWitness
+  stmt : proofStatementDecoder, wit : proofWitnessDecoder
 
 attribute [fun_prop] encProofQuery_stmt_polyTime encProofQuery_wit_polyTime
   encProofQuery_mk_polyTime
 
-/-- Total decoder for `encProofQuery`. -/
-def proofQueryDecoder : Decoder encProofQuery :=
-  (Decoder.pair proofStatementDecoder proofWitnessDecoder).map
-    (fun (stmt, wit) => ⟨stmt, wit⟩)
-    (fun q => (q.stmt, q.wit))
-    (fun _ => rfl)
-    (fun (stmt, wit) => (encProofQuery_apply ⟨stmt, wit⟩).symm)
-
 /-- Word encoding of `InitOutput`. -/
-enc_structure encInitOutput : InitOutput (List Bool) (List Bool) (List Bool) where
-  pk : encBits, ctx : encBits, t0 : encNat, t1 : encNat, st : encBits
+dec_structure encInitOutput initOutputDecoder : InitOutput (List Bool) (List Bool) (List Bool) where
+  pk : Decoder.bits, ctx : Decoder.bits, t0 : Decoder.nat, t1 : Decoder.nat, st : Decoder.bits
 
 attribute [fun_prop] encInitOutput_pk_polyTime encInitOutput_ctx_polyTime
   encInitOutput_t0_polyTime encInitOutput_t1_polyTime encInitOutput_st_polyTime
   encInitOutput_mk_polyTime
 
-/-- Total decoder for `encInitOutput`. -/
-def initOutputDecoder : Decoder encInitOutput :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair Decoder.nat
-      (Decoder.pair Decoder.nat Decoder.bits)))).map
-    (fun (pk, ctx, t0, t1, st) => ⟨pk, ctx, t0, t1, st⟩)
-    (fun o => (o.pk, o.ctx, o.t0, o.t1, o.st))
-    (fun _ => rfl)
-    (fun (pk, ctx, t0, t1, st) => (encInitOutput_apply ⟨pk, ctx, t0, t1, st⟩).symm)
-
 /-- Word encoding of `IssueResp`. -/
-enc_structure encIssueResp : IssueResp (List Bool) (List Bool) where
-  s0 : encBits, s1 : encBits, st : encBits
+dec_structure encIssueResp issueRespDecoder : IssueResp (List Bool) (List Bool) where
+  s0 : Decoder.bits, s1 : Decoder.bits, st : Decoder.bits
 
 attribute [fun_prop] encIssueResp_s0_polyTime encIssueResp_s1_polyTime
   encIssueResp_st_polyTime encIssueResp_mk_polyTime
 
-/-- Total decoder for `encIssueResp`. -/
-def issueRespDecoder : Decoder encIssueResp :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
-    (fun (s0, s1, st) => ⟨s0, s1, st⟩)
-    (fun r => (r.s0, r.s1, r.st))
-    (fun _ => rfl)
-    (fun (s0, s1, st) => (encIssueResp_apply ⟨s0, s1, st⟩).symm)
-
 /-- Word encoding of `PreSpendChoice`. -/
-enc_structure encPreSpendChoice : PreSpendChoice (List Bool) where
-  client : encBool, debit : encNat, st : encBits
+dec_structure encPreSpendChoice preSpendChoiceDecoder : PreSpendChoice (List Bool) where
+  client : Decoder.bool, debit : Decoder.nat, st : Decoder.bits
 
 attribute [fun_prop] encPreSpendChoice_client_polyTime encPreSpendChoice_debit_polyTime
   encPreSpendChoice_st_polyTime encPreSpendChoice_mk_polyTime
 
-/-- Total decoder for `encPreSpendChoice`. -/
-def preSpendChoiceDecoder : Decoder encPreSpendChoice :=
-  (Decoder.pair Decoder.bool (Decoder.pair Decoder.nat Decoder.bits)).map
-    (fun (client, debit, st) => ⟨client, debit, st⟩)
-    (fun c => (c.client, c.debit, c.st))
-    (fun _ => rfl)
-    (fun (client, debit, st) => (encPreSpendChoice_apply ⟨client, debit, st⟩).symm)
-
 /-- Word encoding of `SpendResp`. -/
-enc_structure encSpendResp : SpendResp (List Bool) (List Bool) where
-  refund : encNat, sig : encBits, st : encBits
+dec_structure encSpendResp spendRespDecoder : SpendResp (List Bool) (List Bool) where
+  refund : Decoder.nat, sig : Decoder.bits, st : Decoder.bits
 
 attribute [fun_prop] encSpendResp_refund_polyTime encSpendResp_sig_polyTime
   encSpendResp_st_polyTime encSpendResp_mk_polyTime
 
-/-- Total decoder for `encSpendResp`. -/
-def spendRespDecoder : Decoder encSpendResp :=
-  (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.bits)).map
-    (fun (refund, sig, st) => ⟨refund, sig, st⟩)
-    (fun r => (r.refund, r.sig, r.st))
-    (fun _ => rfl)
-    (fun (refund, sig, st) => (encSpendResp_apply ⟨refund, sig, st⟩).symm)
-
 /-- Word encoding of `ChallengeChoice`. -/
-enc_structure encChallengeChoice : ChallengeChoice (List Bool) where
-  debit : encNat, st : encBits
+dec_structure encChallengeChoice challengeChoiceDecoder : ChallengeChoice (List Bool) where
+  debit : Decoder.nat, st : Decoder.bits
 
 attribute [fun_prop] encChallengeChoice_debit_polyTime encChallengeChoice_st_polyTime
   encChallengeChoice_mk_polyTime
-
-/-- Total decoder for `encChallengeChoice`. -/
-def challengeChoiceDecoder : Decoder encChallengeChoice :=
-  (Decoder.pair Decoder.nat Decoder.bits).map
-    (fun (debit, st) => ⟨debit, st⟩)
-    (fun c => (c.debit, c.st))
-    (fun _ => rfl)
-    (fun (debit, st) => (encChallengeChoice_apply ⟨debit, st⟩).symm)
 
 /-- Word encoding of `ClientNote`. -/
 enc_structure encClientNote : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) where
@@ -336,19 +241,11 @@ attribute [fun_prop] encClientNote_nf_polyTime encClientNote_bal_polyTime
   encClientNote_sig_polyTime encClientNote_mk_polyTime
 
 /-- Word encoding of `SimNote`. -/
-enc_structure encSimNote : SimNote (List Bool) where
-  nf : encBits, bal : encNat, ref : encNat
+dec_structure encSimNote simNoteDecoder : SimNote (List Bool) where
+  nf : Decoder.bits, bal : Decoder.nat, ref : Decoder.nat
 
 attribute [fun_prop] encSimNote_nf_polyTime encSimNote_bal_polyTime
   encSimNote_ref_polyTime encSimNote_mk_polyTime
-
-/-- Total decoder for `encSimNote`. -/
-def simNoteDecoder : Decoder encSimNote :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.nat Decoder.nat)).map
-    (fun (nf, bal, ref) => ⟨nf, bal, ref⟩)
-    (fun n => (n.nf, n.bal, n.ref))
-    (fun _ => rfl)
-    (fun (nf, bal, ref) => (encSimNote_apply ⟨nf, bal, ref⟩).symm)
 
 /-- Branch continuation state paused immediately before client `0` initial issuance commitment. -/
 structure WordContIssue0 where
@@ -368,24 +265,13 @@ structure WordContIssue0 where
   nf0 : List Bool
 
 /-- Word encoding of `WordContIssue0`. -/
-enc_structure encWordContIssue0 : WordContIssue0 where
-  b : encBool, pk : encBits, ctx : encBits, t0 : encNat, t1 : encNat, st : encBits,
-  nf0 : encBits
+dec_structure encWordContIssue0 wordContIssue0Decoder : WordContIssue0 where
+  b : Decoder.bool, pk : Decoder.bits, ctx : Decoder.bits, t0 : Decoder.nat, t1 : Decoder.nat,
+  st : Decoder.bits, nf0 : Decoder.bits
 
 attribute [fun_prop] encWordContIssue0_b_polyTime encWordContIssue0_pk_polyTime
   encWordContIssue0_ctx_polyTime encWordContIssue0_t0_polyTime encWordContIssue0_t1_polyTime
   encWordContIssue0_st_polyTime encWordContIssue0_nf0_polyTime encWordContIssue0_mk_polyTime
-
-/-- Total decoder for `encWordContIssue0`. -/
-def wordContIssue0Decoder : Decoder encWordContIssue0 :=
-  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-      Decoder.bits)))))).map
-    (fun (b, pk, ctx, t0, t1, st, nf0) => ⟨b, pk, ctx, t0, t1, st, nf0⟩)
-    (fun v => (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0))
-    (fun _ => rfl)
-    (fun (b, pk, ctx, t0, t1, st, nf0) =>
-      (encWordContIssue0_apply ⟨b, pk, ctx, t0, t1, st, nf0⟩).symm)
 
 /-- Branch continuation state paused immediately before client `1` initial issuance commitment. -/
 structure WordContIssue1 where
@@ -411,26 +297,14 @@ structure WordContIssue1 where
   nf1 : List Bool
 
 /-- Word encoding of `WordContIssue1`. -/
-enc_structure encWordContIssue1 : WordContIssue1 where
-  b : encBool, pk : encBits, ctx : encBits, t0 : encNat, t1 : encNat, st : encBits,
-  nf0 : encBits, c0 : encBits, pi0 : encBits, nf1 : encBits
+dec_structure encWordContIssue1 wordContIssue1Decoder : WordContIssue1 where
+  b : Decoder.bool, pk : Decoder.bits, ctx : Decoder.bits, t0 : Decoder.nat, t1 : Decoder.nat,
+  st : Decoder.bits, nf0 : Decoder.bits, c0 : Decoder.bits, pi0 : Decoder.bits, nf1 : Decoder.bits
 
 attribute [fun_prop] encWordContIssue1_b_polyTime encWordContIssue1_pk_polyTime
   encWordContIssue1_ctx_polyTime encWordContIssue1_t0_polyTime encWordContIssue1_t1_polyTime
   encWordContIssue1_st_polyTime encWordContIssue1_nf0_polyTime encWordContIssue1_c0_polyTime
   encWordContIssue1_pi0_polyTime encWordContIssue1_nf1_polyTime encWordContIssue1_mk_polyTime
-
-/-- Total decoder for `encWordContIssue1`. -/
-def wordContIssue1Decoder : Decoder encWordContIssue1 :=
-  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-        (Decoder.pair Decoder.bits Decoder.bits))))))))).map
-    (fun (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1) => ⟨b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1⟩)
-    (fun v => (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0, v.c0, v.pi0, v.nf1))
-    (fun _ => rfl)
-    (fun (b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1) =>
-      (encWordContIssue1_apply ⟨b, pk, ctx, t0, t1, st, nf0, c0, pi0, nf1⟩).symm)
 
 /-- Branch continuation state paused immediately before pre-challenge spend `i` commitment. -/
 structure WordContPre where
@@ -458,28 +332,16 @@ structure WordContPre where
   i : ℕ
 
 /-- Word encoding of `WordContPre`. -/
-enc_structure encWordContPre : WordContPre where
-  b : encBool, pk : encBits, ctx : encBits, note0 : encSimNote, note1 : encSimNote,
-  cClient : encBool, d : encNat, st : encBits, nfPrime : encBits, tPrime : encNat, i : encUnary
+dec_structure encWordContPre wordContPreDecoder : WordContPre where
+  b : Decoder.bool, pk : Decoder.bits, ctx : Decoder.bits, note0 : simNoteDecoder,
+  note1 : simNoteDecoder, cClient : Decoder.bool, d : Decoder.nat, st : Decoder.bits,
+  nfPrime : Decoder.bits, tPrime : Decoder.nat, i : Decoder.unary
 
 attribute [fun_prop] encWordContPre_b_polyTime encWordContPre_pk_polyTime
   encWordContPre_ctx_polyTime encWordContPre_note0_polyTime encWordContPre_note1_polyTime
   encWordContPre_cClient_polyTime encWordContPre_d_polyTime encWordContPre_st_polyTime
   encWordContPre_nfPrime_polyTime encWordContPre_tPrime_polyTime encWordContPre_i_polyTime
   encWordContPre_mk_polyTime
-
-/-- Total decoder for `encWordContPre`. -/
-def wordContPreDecoder : Decoder encWordContPre :=
-  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-    (Decoder.pair simNoteDecoder (Decoder.pair simNoteDecoder (Decoder.pair Decoder.bool
-      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-        (Decoder.pair Decoder.nat Decoder.unary)))))))))).map
-    (fun (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i) =>
-      ⟨b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i⟩)
-    (fun v => (v.b, v.pk, v.ctx, v.note0, v.note1, v.cClient, v.d, v.st, v.nfPrime, v.tPrime, v.i))
-    (fun _ => rfl)
-    (fun (b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i) =>
-      (encWordContPre_apply ⟨b, pk, ctx, n0, n1, cClient, d, st, nfPrime, tPrime, i⟩).symm)
 
 /-- Branch continuation state paused immediately before challenge spend `j` commitment. -/
 structure WordContChal where
@@ -505,28 +367,16 @@ structure WordContChal where
   j : ℕ
 
 /-- Word encoding of `WordContChal`. -/
-enc_structure encWordContChal : WordContChal where
-  pk : encBits, ctx : encBits, noteAct : encSimNote, balOther : encNat, refOther : encNat,
-  st : encBits, d : encNat, nfPrime : encBits, tPrime : encNat, j : encUnary
+dec_structure encWordContChal wordContChalDecoder : WordContChal where
+  pk : Decoder.bits, ctx : Decoder.bits, noteAct : simNoteDecoder, balOther : Decoder.nat,
+  refOther : Decoder.nat, st : Decoder.bits, d : Decoder.nat, nfPrime : Decoder.bits,
+  tPrime : Decoder.nat, j : Decoder.unary
 
 attribute [fun_prop] encWordContChal_pk_polyTime encWordContChal_ctx_polyTime
   encWordContChal_noteAct_polyTime encWordContChal_balOther_polyTime
   encWordContChal_refOther_polyTime encWordContChal_st_polyTime encWordContChal_d_polyTime
   encWordContChal_nfPrime_polyTime encWordContChal_tPrime_polyTime
   encWordContChal_j_polyTime encWordContChal_mk_polyTime
-
-/-- Total decoder for `encWordContChal`. -/
-def wordContChalDecoder : Decoder encWordContChal :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair simNoteDecoder
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-        (Decoder.pair Decoder.nat Decoder.unary))))))))).map
-    (fun (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j) =>
-      ⟨pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j⟩)
-    (fun v => (v.pk, v.ctx, v.noteAct, v.balOther, v.refOther, v.st, v.d, v.nfPrime, v.tPrime, v.j))
-    (fun _ => rfl)
-    (fun (pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j) =>
-      (encWordContChal_apply ⟨pk, ctx, nAct, balO, refO, st, d, nfPrime, tPrime, j⟩).symm)
 
 /-- Fixed-type word representation of `SimContinuation` without parameter-dependent proof
 fields (`hi : i < preRounds`, `hj : j < challengeSpends`). -/
@@ -589,89 +439,14 @@ theorem SimContinuation.toWord_toTyped {preRounds challengeSpends : ℕ}
     simp [SimContinuation.toWord, WordSimContinuation.toTyped, hj]
   | done => rfl
 
-/-- Tagged sum representation of `WordSimContinuation`. -/
-abbrev WordSimContSum :=
-  WordContIssue0 ⊕ WordContIssue1 ⊕ WordContPre ⊕ WordContChal ⊕ Bool
-
-/-- Equivalence between `WordSimContinuation` and `WordSimContSum`. -/
-def wordSimContEquiv : WordSimContinuation ≃ WordSimContSum where
-  toFun
-    | .issue0 v => .inl v
-    | .issue1 v => .inr (.inl v)
-    | .pre v => .inr (.inr (.inl v))
-    | .chal v => .inr (.inr (.inr (.inl v)))
-    | .done res => .inr (.inr (.inr (.inr res)))
-  invFun
-    | .inl v => .issue0 v
-    | .inr (.inl v) => .issue1 v
-    | .inr (.inr (.inl v)) => .pre v
-    | .inr (.inr (.inr (.inl v))) => .chal v
-    | .inr (.inr (.inr (.inr res))) => .done res
-  left_inv x := by cases x <;> rfl
-  right_inv x := by
-    rcases x with x | x | x | x | x
-    · rfl
-    · rfl
-    · rfl
-    · rfl
-    · rfl
-
 /-- Word encoding of `WordSimContinuation`. -/
-abbrev encWordSimContinuation : WordSimContinuation ↪ List Bool :=
-  encOfEquiv wordSimContEquiv
-    (encSum encWordContIssue0 (encSum encWordContIssue1
-      (encSum encWordContPre (encSum encWordContChal encBool))))
-
-/-- Total decoder for `encWordSimContinuation`. -/
-def wordSimContinuationDecoder : Decoder encWordSimContinuation :=
-  (Decoder.sum wordContIssue0Decoder (Decoder.sum wordContIssue1Decoder
-      (Decoder.sum wordContPreDecoder (Decoder.sum wordContChalDecoder Decoder.bool)))).map
-    wordSimContEquiv.symm wordSimContEquiv wordSimContEquiv.left_inv
-    (fun s => by rcases s with _ | _ | _ | _ | _ <;> rfl)
-
-/-- Polynomial-time elimination of `WordSimContinuation` paired with a captured input. -/
-theorem computableInPolyTime_wordSimContElimSnd {γ δ : Type}
-    {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {onIssue0 : γ → WordContIssue0 → δ}
-    {onIssue1 : γ → WordContIssue1 → δ}
-    {onPre : γ → WordContPre → δ}
-    {onChal : γ → WordContChal → δ}
-    {onDone : γ → Bool → δ}
-    (h0 : ComputableInPolyTime (fun p : γ × WordContIssue0 => onIssue0 p.1 p.2)
-      (encProd eg encWordContIssue0) ed)
-    (h1 : ComputableInPolyTime (fun p : γ × WordContIssue1 => onIssue1 p.1 p.2)
-      (encProd eg encWordContIssue1) ed)
-    (hpre : ComputableInPolyTime (fun p : γ × WordContPre => onPre p.1 p.2)
-      (encProd eg encWordContPre) ed)
-    (hchal : ComputableInPolyTime (fun p : γ × WordContChal => onChal p.1 p.2)
-      (encProd eg encWordContChal) ed)
-    (hdone : ComputableInPolyTime (fun p : γ × Bool => onDone p.1 p.2)
-      (encProd eg encBool) ed) :
-    ComputableInPolyTime
-      (fun p : γ × WordSimContinuation =>
-        match p.2 with
-        | .issue0 v => onIssue0 p.1 v
-        | .issue1 v => onIssue1 p.1 v
-        | .pre v => onPre p.1 v
-        | .chal v => onChal p.1 v
-        | .done res => onDone p.1 res)
-      (encProd eg encWordSimContinuation) ed := by
-  have h3 := ComputableInPolyTime.sumElimSnd hchal hdone
-  have h2 := ComputableInPolyTime.sumElimSnd
-    (right := fun a => Sum.elim (onChal a) (onDone a)) hpre h3
-  have h1' := ComputableInPolyTime.sumElimSnd
-    (right := fun a => Sum.elim (onPre a) (Sum.elim (onChal a) (onDone a))) h1 h2
-  have hS := ComputableInPolyTime.sumElimSnd
-    (right := fun a => Sum.elim (onIssue1 a)
-      (Sum.elim (onPre a) (Sum.elim (onChal a) (onDone a)))) h0 h1'
-  have hconv :
-      ComputableInPolyTime (fun p : γ × WordSimContinuation => (p.1, wordSimContEquiv p.2))
-        (encProd eg encWordSimContinuation)
-        (encProd eg (encSum encWordContIssue0 (encSum encWordContIssue1
-          (encSum encWordContPre (encSum encWordContChal encBool))))) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  refine (hS.comp hconv).of_enc_eq fun p => ?_
-  cases h : p.2 <;> simp [h, wordSimContEquiv]
+dec_inductive encWordSimContinuation wordSimContinuationDecoder wordSimContEquiv :
+    WordSimContinuation where
+  | issue0 : wordContIssue0Decoder
+  | issue1 : wordContIssue1Decoder
+  | pre : wordContPreDecoder
+  | chal : wordContChalDecoder
+  | done : Decoder.bool
 
 /-- Two-stage state preserved across `unlinkHidingReductionWord`. -/
 structure WordUnlinkHidingState where
@@ -687,23 +462,14 @@ structure WordUnlinkHidingState where
   cont : WordSimContinuation
 
 /-- Word encoding of `WordUnlinkHidingState`. -/
-enc_structure encWordUnlinkHidingState : WordUnlinkHidingState where
-  ck : encBits, dummyNf : encBits, b : encBool, hop : encUnary, cont : encWordSimContinuation
+dec_structure encWordUnlinkHidingState wordUnlinkHidingStateDecoder : WordUnlinkHidingState where
+  ck : Decoder.bits, dummyNf : Decoder.bits, b : Decoder.bool, hop : Decoder.unary,
+  cont : wordSimContinuationDecoder
 
 attribute [fun_prop] encWordUnlinkHidingState_ck_polyTime
   encWordUnlinkHidingState_dummyNf_polyTime encWordUnlinkHidingState_b_polyTime
   encWordUnlinkHidingState_hop_polyTime encWordUnlinkHidingState_cont_polyTime
   encWordUnlinkHidingState_mk_polyTime
-
-/-- Total decoder for `encWordUnlinkHidingState`. -/
-def wordUnlinkHidingStateDecoder : Decoder encWordUnlinkHidingState :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair Decoder.bool
-      (Decoder.pair Decoder.unary wordSimContinuationDecoder)))).map
-    (fun (ck, dummyNf, b, hop, cont) => ⟨ck, dummyNf, b, hop, cont⟩)
-    (fun s => (s.ck, s.dummyNf, s.b, s.hop, s.cont))
-    (fun _ => rfl)
-    (fun (ck, dummyNf, b, hop, cont) =>
-      (encWordUnlinkHidingState_apply ⟨ck, dummyNf, b, hop, cont⟩).symm)
 
 end Encodings
 
@@ -1440,19 +1206,11 @@ structure WordPauseResult where
   cont : WordSimContinuation
 
 /-- Word encoding of `WordPauseResult`. -/
-enc_structure encWordPauseResult : WordPauseResult where
-  msgReal : encCommitMsg, msgDummy : encCommitMsg, cont : encWordSimContinuation
+dec_structure encWordPauseResult wordPauseResultDecoder : WordPauseResult where
+  msgReal : commitMsgDecoder, msgDummy : commitMsgDecoder, cont : wordSimContinuationDecoder
 
 attribute [fun_prop] encWordPauseResult_msgReal_polyTime encWordPauseResult_msgDummy_polyTime
   encWordPauseResult_cont_polyTime encWordPauseResult_mk_polyTime
-
-/-- Total decoder for `encWordPauseResult`. -/
-def wordPauseResultDecoder : Decoder encWordPauseResult :=
-  (Decoder.pair commitMsgDecoder (Decoder.pair commitMsgDecoder wordSimContinuationDecoder)).map
-    (fun (msgReal, msgDummy, cont) => ⟨msgReal, msgDummy, cont⟩)
-    (fun r => (r.msgReal, r.msgDummy, r.cont))
-    (fun _ => rfl)
-    (fun (msgReal, msgDummy, cont) => (encWordPauseResult_apply ⟨msgReal, msgDummy, cont⟩).symm)
 
 /-- Convert a `WordPauseResult` into its typed `PauseResult`. -/
 private def WordPauseResult.toTyped (preRounds challengeSpends : ℕ) (r : WordPauseResult) :
