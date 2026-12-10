@@ -21,8 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
 
@@ -51,7 +49,7 @@ number of AND gates satisfied by the input with true positions `T` is
 * The `k`-th entry of `SymAndInstance.truthTableList` is the output at
   `(BitString.equivFin n).symm k` (coordinate `0` least significant bit).
 * The multi-tape Turing-machine realization (`computableInO_truthTableList_of_computableInO` and
-  `computableInO_truthTableList`) proceeds in five streaming/radix-sort stages:
+  `computableInO_truthTableList`) proceeds in four streaming/radix-sort stages:
   1. Generate all `2 ^ n` input masks in LSB-first order by `n` doubling passes, normalize each gate
      to length `n`, radix-sort the tagged union by LSB bits `0, …, n - 1`, and stream-count gate
      multiplicities `[c₀, …, c_{2^n - 1}]`.
@@ -59,10 +57,10 @@ number of AND gates satisfied by the input with true positions `T` is
      `[g₀, …, g_{2^n - 1}]` where `g_k ≤ s`.
   3. Tabulate `(j, out j)` for `j = 0, …, s` using the supplied binary-input Turing-machine
      evaluator `out`.
-  4. Radix-sort the tagged table and `(g_k, k)` queries by the `Nat.size s` bits of the count, and
-     stream-propagate `out g_k` onto `(Nat.bits k, out g_k)`.
-  5. Radix-sort `(Nat.bits k, out g_k)` by bits `0, …, n - 1` and strip keys to emit the truth
-     table `[out g₀, …, out g_{2^n - 1}]`.
+  4. Look up `[out g₀, …, out g_{2^n - 1}]` against the tabulated pairs via
+     `Turing.MultiTapeTM.gatherByKey` (LSB radix-sorting the tagged table and queries on
+     `Nat.size s` bits, streaming `out g_k` onto query positions, and LSB radix-sorting back into
+     mask order).
 * The source's hypothesis `s ≤ 2^{0.1 n}` is not assumed: in Proof 1 it only absorbs `s · poly(n)`
   into `O(2 ^ n)`, and `(2 ^ n + poly(|enc x|)) · poly(n)` keeps the circuit-size term explicit.
   Any `2 ^ n · (log₂ s + 2)^d` binary-length factors are absorbed unconditionally via
@@ -305,15 +303,6 @@ open Turing.MultiTapeTM.ComputableInPolyTime
 
 /-! ### Stage 1 & 2: Enumerating all `2 ^ n` masks and counting gate multiplicities -/
 
-private theorem filter_range_evalBits {n : ℕ} (N k : ℕ) (bits : ℕ → List Bool)
-    (hbits : ∀ j < N, evalBits n (bits j) = j) :
-    ((List.range N).filter fun j => evalBits n (bits j) == k) = if k < N then [k] else [] := by
-  calc ((List.range N).filter fun j => evalBits n (bits j) == k) = (List.range N).filter (· == k) :=
-        List.filter_congr fun j hj => by rw [hbits j (List.mem_range.mp hj)]
-    _ = _ := by
-      rw [List.filter_beq, List.count_range]
-      split <;> rfl
-
 private theorem encNat_length_le_succ (n : ℕ) : (encNat n).length ≤ n + 1 :=
   (length_encNat_le_self n).trans (Nat.le_succ n)
 
@@ -441,8 +430,8 @@ private theorem countMasks_eq (x : SymAndInstance) :
       change ((List.range (2 ^ x.n)).filter
           (fun j => evalBits x.n (lowBits x.n j) == k)).map (fun j => (lowBits x.n j, true)) =
         [(lowBits x.n k, true)]
-      rw [filter_range_evalBits _ _ _ (evalBits_lowBits x.n), ite_eq_left hk_lt,
-        List.map_singleton]
+      rw [list_range_filter_unique hk_lt _ (by simp [evalBits_lowBits x.n k hk_lt])
+        (fun j hj hne => by simp [evalBits_lowBits x.n j hj, hne]), List.map_singleton]
 
 private theorem two_pow_mul_log2_pow_le (n s d : ℕ) :
     2 ^ n * (Nat.log2 s + 2) ^ d ≤ (2 ^ n + (s + 2) ^ (d + 1)) * (n + 2) ^ d := by
@@ -529,11 +518,19 @@ private theorem symBox_mono {c₁ c₂ : ℕ} {F₁ F₂ : ℕ → ℕ} (hc : c�
       (Nat.pow_le_pow_right (Nat.succ_pos _) hc) (Nat.succ_le_succ (hF _))) _)
     (Nat.pow_le_pow_right (Nat.succ_pos _) hc)
 
+private theorem A_pow_mul_le_symBox {d c : ℕ} (hdc : d ≤ c) (F : ℕ → ℕ) (x : SymAndInstance) :
+    ((encSymAndInstance x).length + 1) ^ d * (F x.gates.length + 1) ≤ symBox c F x :=
+  ((Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (Nat.succ_pos _) hdc)).trans
+    (Nat.le_add_left _ _)).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _)))
+
 private theorem A_pow_le_symBox {d c : ℕ} (hdc : d ≤ c) (F : ℕ → ℕ) (x : SymAndInstance) :
     ((encSymAndInstance x).length + 1) ^ d ≤ symBox c F x :=
-  ((Nat.pow_le_pow_right (Nat.succ_pos _) hdc).trans
-    (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) |>.trans (Nat.le_add_left _ _)).trans
-    (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _)))
+  (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans (A_pow_mul_le_symBox hdc F x)
+
+private theorem symBox_zero_le_symBox {c₁ c₂ : ℕ} (hc : c₁ ≤ c₂) (F : ℕ → ℕ) (x : SymAndInstance) :
+    (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c₁) * (x.n + 1) ^ c₁ ≤ symBox c₂ F x := by
+  simpa only [symBox, Nat.zero_add, Nat.mul_one] using
+    symBox_mono hc (F₁ := fun _ => 0) (F₂ := F) (fun _ => Nat.zero_le _) x
 
 private theorem enc_le_symBox {c : ℕ} (hc : 1 ≤ c) (F : ℕ → ℕ) (x : SymAndInstance) :
     (encSymAndInstance x).length ≤ symBox c F x :=
@@ -637,53 +634,7 @@ private theorem fst_length_mem_taggedMasks {x : SymAndInstance} {p : List Bool �
     simp
   · exact length_of_mem_allMasks hbs
 
--- A radix pass charges the number of records times a polynomial in the key and record widths.
-private theorem symBox_radixSort {α : Type} {enc : α ↪ List Bool}
-    {L : SymAndInstance → List (List Bool × α)} {b M : SymAndInstance → ℕ}
-    {c cb k : ℕ} {T S : ℕ → ℕ}
-    (hb : ComputableInO b encSymAndInstance encNat
-      (fun x => ((encSymAndInstance x).length + 1) ^ cb)
-      (fun x => ((encSymAndInstance x).length + 1) ^ cb))
-    (hL : ComputableInO L encSymAndInstance (encList (encProd encBits enc))
-      (symBox c T) (symBox c S))
-    (hitem : ∀ x, ∀ p ∈ L x, (encProd encBits enc p).length ≤ M x)
-    (hlen : ∀ x, (L x).length + 1 ≤ 2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)))
-    (hwidth : ∀ x, b x + (encNat (b x)).length + M x + 1 ≤
-      k * (x.n + 1) * (Nat.log2 ((encSymAndInstance x).length + 1) + 2)) :
-    ∃ C, ComputableInO (fun x => radixSortLSB (b x) (L x)) encSymAndInstance
-      (encList (encProd encBits enc)) (symBox C T) (symBox C S) := by
-  obtain ⟨d, hsort⟩ := computableInO_radixSortLSB hb hL hitem
-  let C := c + cb + 2 * (d + 1) + 1
-  let width (x : SymAndInstance) := b x + (encNat (b x)).length + M x + 1
-  have hwork (G : ℕ → ℕ) (e : ℕ) (he : e ≤ d + 1) :
-      (fun x => ((L x).length + 1) * (width x) ^ e) ≼ symBox C G :=
-    symBox_stream_work hlen hwidth (by dsimp [C]; omega) (by dsimp [C]; omega) G
-  let q (x : SymAndInstance) := (encNat (b x)).length + M x + 1
-  have hpassTime (G : ℕ → ℕ) :
-      (fun x => (b x + 1) * (((L x).length + 1) * q x ^ d + 1)) ≼ symBox C G := by
-    refine (BigOLe.of_le fun x => ?_).trans ((hwork G (d + 1) le_rfl).const_mul 2)
-    have hp : q x ^ d ≤ width x ^ d := Nat.pow_le_pow_left (by dsimp [q, width]; omega) d
-    have one : 1 ≤ ((L x).length + 1) * width x ^ d :=
-      Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (Nat.succ_pos _))
-    calc _ ≤ width x * (((L x).length + 1) * width x ^ d + ((L x).length + 1) * width x ^ d) :=
-          Nat.mul_le_mul (by dsimp [width]; omega) (Nat.add_le_add (Nat.mul_le_mul_left _ hp) one)
-      _ = _ := by rw [pow_succ]; ring
-  have hrecords (G : ℕ → ℕ) :
-      (fun x => ((L x).length + 1) * (M x + 1)) ≼ symBox C G := by
-    have h := BigOLe.of_le fun x => Nat.mul_le_mul_left ((L x).length + 1)
-      (show M x + 1 ≤ width x by dsimp [width]; omega)
-    exact h.trans (by simpa only [pow_one] using hwork G 1 (by omega))
-  have hitemWork (G : ℕ → ℕ) := (BigOLe.of_le fun x =>
-    (Nat.pow_le_pow_left (by dsimp [width]; omega :
-      (encNat (b x)).length + M x + 1 ≤ width x) d).trans
-        (Nat.le_mul_of_pos_left _ (Nat.succ_pos (L x).length))).trans (hwork G d (Nat.le_succ _))
-  have hsize (G : ℕ → ℕ) := BigOLe.of_le (A_pow_le_symBox (by dsimp [C]; omega : cb ≤ C) G)
-  have hbox (G : ℕ → ℕ) := BigOLe.of_le
-    (symBox_mono (by dsimp [C]; omega : c ≤ C) (F₁ := G) (F₂ := G) (fun _ => le_rfl))
-  have henc := BigOLe.of_le (enc_le_symBox (by dsimp [C]; omega : 1 ≤ C) T)
-  exact ⟨C, hsort.weaken (((henc.add (hsize T)).add (hbox T)).add (hpassTime T))
-    ((((hsize S).add (hbox S)).add (hrecords S)).add (hitemWork S))⟩
-
+-- Radix sorting on the `x.n` key bits via `computableInO_radixSortLSB_box` stays inside `symBox`.
 private theorem symBox_arity_radixSort {α : Type} {enc : α ↪ List Bool}
     {L : SymAndInstance → List (List Bool × α)} {c : ℕ} {T S : ℕ → ℕ}
     (hL : ComputableInO L encSymAndInstance (encList (encProd encBits enc))
@@ -692,12 +643,28 @@ private theorem symBox_arity_radixSort {α : Type} {enc : α ↪ List Bool}
     (hitem : ∀ x, ∀ p ∈ L x, (encProd encBits enc p).length ≤ 2 * x.n + 8) :
     ∃ C, ComputableInO (fun x => radixSortLSB x.n (L x)) encSymAndInstance
       (encList (encProd encBits enc)) (symBox C T) (symBox C S) := by
-  have hsize := BigOLe.of_le fun x : SymAndInstance =>
-    (Nat.le_succ (encSymAndInstance x).length).trans (Nat.pow_one _).symm.le
-  refine symBox_radixSort (k := 10) (computableInO_n_nat.weaken hsize hsize) hL hitem hlen ?_
-  intro x
-  have h := encNat_length_le_succ x.n
-  nlinarith
+  let N (x : SymAndInstance) := 2 ^ x.n + ((encSymAndInstance x).length + 1)
+  have henc (G : ℕ → ℕ) := BigOLe.of_le (enc_le_symBox (by omega : 1 ≤ max c 1) G)
+  have hbase (G : ℕ → ℕ) : symBox c G ≼ fun x => linearPolyBox (symBox (max c 1) G x) (N x) x.n 0 :=
+    BigOLe.of_le fun x =>
+      (symBox_mono (le_max_left c 1) (fun _ => le_rfl) x).trans (Nat.le_add_right _ _)
+  obtain ⟨d, _, hsort⟩ := computableInO_radixSortLSB_box (db := 0)
+    (ET := symBox (max c 1) T) (ES := symBox (max c 1) S) (N := N) (W := fun x => x.n)
+    (computableInO_n_nat.weaken ((henc T).trans BigOLe.linearPolyBox_base)
+      ((henc S).trans BigOLe.linearPolyBox_base))
+    (hL.weaken (hbase T) (hbase S)) (henc T) (BigOLe.refl _)
+    ⟨2, fun x => ((Nat.le_succ _).trans (hlen x)).trans (Nat.mul_le_mul_left 2 (Nat.le_succ _))⟩
+    ⟨8, fun x p hp => (hitem x p hp).trans (by omega)⟩
+  let C := max c (2 * d + 1)
+  have hweaken (G : ℕ → ℕ) :
+      (fun x => linearPolyBox (symBox (max c 1) G x) (N x) x.n d) ≼ symBox C G :=
+    (BigOLe.of_le fun x => symBox_mono (by omega) (fun _ => le_rfl) x).add
+      (symBox_stream_work (k := 1) (e := d)
+        (fun x => (Nat.add_le_add_left (Nat.le_add_left_of_le (Nat.succ_pos _)) (N x)).trans_eq
+          (Nat.two_mul (N x)).symm)
+        (fun x => by simpa only [one_mul] using Nat.le_mul_of_pos_right (x.n + 1) (by omega))
+        (by omega) (by omega) G)
+  exact ⟨C, hsort.weaken (hweaken T) (hweaken S)⟩
 
 private theorem computableInO_countMasks :
     ∃ c, ComputableInO countMasks encSymAndInstance (encList encNat)
@@ -1092,11 +1059,10 @@ private theorem computableInO_yatesZeta :
       ((encNat x.n).length + 1) ^ 2)) ≼ symBox C_y (fun _ => 0) :=
     (BigOLe.of_le fun x => by rw [Nat.mul_add]).trans (hNR_y.add hNsq)
   have henc := BigOLe.of_le (enc_le_symBox (by dsimp [C_y]; omega : 1 ≤ C_y) (fun _ => 0))
-  have hcm_b : (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c_cm) * (x.n + 1) ^ c_cm) ≼
-      symBox C_y (fun _ => 0) :=
-    BigOLe.of_le fun x => by
-      simpa only [symBox, Nat.zero_add, Nat.mul_one] using
-        symBox_mono (le_max_left c_cm _) (F₁ := fun _ => 0) (F₂ := fun _ => 0) (fun _ => le_rfl) x
+  have hcm_b :
+      (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c_cm) * (x.n + 1) ^ c_cm) ≼
+        symBox C_y (fun _ => 0) :=
+    BigOLe.of_le (symBox_zero_le_symBox (le_max_left c_cm _) (fun _ => 0))
   have hT := (henc.add hcm_b).add hNR
   refine ⟨C_y, symBox_zero_weaken (hit.weaken hT ((BigOLe.of_le fun x => ?_).trans hT))⟩
   have hnsq : (encNat x.n).length ≤ ((encNat x.n).length + 1) ^ 2 :=
@@ -1105,53 +1071,18 @@ private theorem computableInO_yatesZeta :
     (R_y x + 2 ^ x.n * (2 * W x + 1) + ((encNat x.n).length + 1) ^ 2) (by omega : 0 < x.n + 1)
   omega
 
-/-! ### Stage 4 & 5: Tabulating `out`, radix join, and restoring mask order -/
+/-! ### Stage 4: Tabulating `out` and batched lookup via `gatherByKey` -/
 
-/-- Payload attached to each radix-join entry: whether the entry is a query (`isQuery = true`)
-or a tabulated `out` value (`isQuery = false`), its mask `index`, and its tabulated `bit`. -/
-private structure JoinPayload where
-  /-- `true` for a query entry, `false` for a tabulated `out` entry. -/
-  isQuery : Bool
-  /-- Mask index for query entries (`0` for table entries). -/
-  index : ℕ
-  /-- Tabulated output bit for table entries (`false` for query entries). -/
-  bit : Bool
+private def tabulateStep (out : ℕ → Bool) (p : ℕ × List (ℕ × Bool)) : ℕ × List (ℕ × Bool) :=
+  (p.1 + 1, (p.1, out p.1) :: p.2)
 
-/-- Binary encoding of `JoinPayload`, encoding `(isQuery, index, bit)` in field order as
-`encProd encBool (encProd encNat encBool)`. -/
-private enc_structure encJoinPayload : JoinPayload where
-  isQuery : encBool,
-  index : encNat,
-  bit : encBool
-
-private abbrev JoinItem := List Bool × JoinPayload
-
-private abbrev encJoinItem : JoinItem ↪ List Bool :=
-  encProd encBits encJoinPayload
-
-private def tabulateStep (out : ℕ → Bool) (p : ℕ × List JoinItem) : ℕ × List JoinItem :=
-  (p.1 + 1, (Nat.bits p.1, ⟨false, 0, out p.1⟩) :: p.2)
-
-private def tabulateOut (out : ℕ → Bool) (s : ℕ) : List JoinItem :=
-  (Nat.bits s, ⟨false, 0, out s⟩) :: ((tabulateStep out)^[s] (0, [])).2
-
-private def queryEntriesFrom : ℕ → List ℕ → List JoinItem
-  | _, [] => []
-  | k, v :: rest => (Nat.bits v, ⟨true, k, false⟩) :: queryEntriesFrom (k + 1) rest
-
-private def queryEntries (g : List ℕ) : List JoinItem :=
-  queryEntriesFrom 0 g
-
-private def extractMatched : Bool → List JoinItem → List (List Bool × Bool)
-  | _, [] => []
-  | cur, p :: rest =>
-    if p.2.isQuery then (Nat.bits p.2.index, cur) :: extractMatched cur rest
-    else extractMatched p.2.bit rest
+private def tabulateOut (out : ℕ → Bool) (s : ℕ) : List (ℕ × Bool) :=
+  (s, out s) :: ((tabulateStep out)^[s] (0, [])).2
 
 private theorem tabulateStep_iter (out : ℕ → Bool) (k : ℕ) :
     ((tabulateStep out)^[k] (0, [])).1 = k ∧
       ((tabulateStep out)^[k] (0, [])).2 =
-        (List.range k).reverse.map fun j => (Nat.bits j, ⟨false, 0, out j⟩) := by
+        (List.range k).reverse.map fun j => (j, out j) := by
   induction k with
   | zero => simp
   | succ k ih =>
@@ -1160,413 +1091,49 @@ private theorem tabulateStep_iter (out : ℕ → Bool) (k : ℕ) :
     exact ⟨rfl, rfl⟩
 
 private theorem tabulateOut_eq (out : ℕ → Bool) (s : ℕ) :
-    tabulateOut out s =
-      (List.range (s + 1)).reverse.map fun j => (Nat.bits j, ⟨false, 0, out j⟩) := by
+    tabulateOut out s = (List.range (s + 1)).reverse.map fun j => (j, out j) := by
   rw [tabulateOut, (tabulateStep_iter out s).2, List.range_succ, List.reverse_append,
     List.reverse_singleton, List.singleton_append, List.map_cons]
 
-private theorem evalBits_bits_of_le {v s : ℕ} (hv : v ≤ s) :
-    evalBits (Nat.size s) (Nat.bits v) = v := by
-  have hsz : Nat.size v ≤ Nat.size s := Nat.size_le_size hv
-  exact evalBits_bits (Nat.size s) v (Nat.size_le.1 hsz)
-
-private theorem length_encJoinItem_le (key : List Bool) (isQ : Bool) (k : ℕ) (bit : Bool) :
-    (encJoinItem (key, ⟨isQ, k, bit⟩)).length ≤
-      2 * key.length + 4 * (encNat k).length + 24 := by
-  enc_len [encJoinItem, encJoinPayload_apply]
-
-private theorem queryEntriesFrom_streamEmit (k : ℕ) (g : List ℕ) :
-    encList encJoinItem (queryEntriesFrom k g) =
-      streamEmit (fun q : ℕ × ℕ => q.1 + 1)
-        (fun q => encList encJoinItem [(Nat.bits q.2, ⟨true, q.1, false⟩)]) k g := by
-  induction g generalizing k with
-  | nil => rfl
-  | cons v rest ih =>
-    simp [queryEntriesFrom, streamEmit, encList_cons, ih]
-
-private theorem extractMatched_streamEmit (c : Bool) (L : List JoinItem) :
-    encList (encProd encBits encBool) (extractMatched c L) =
-      streamEmit (fun q : Bool × JoinItem => if q.2.2.isQuery then q.1 else q.2.2.bit)
-        (fun q => encList (encProd encBits encBool)
-          (if q.2.2.isQuery then [(Nat.bits q.2.2.index, q.1)] else [])) c L := by
-  induction L generalizing c with
-  | nil => rfl
-  | cons a rest ih =>
-    rw [extractMatched, streamEmit]
-    cases h : a.2.isQuery <;> simp only [Bool.false_eq_true, ↓reduceIte, encList_cons, encList_nil,
-      List.nil_append, List.append_nil, ih]
-
-private theorem extractMatched_length_and_key (b : Bool) (l : List JoinItem) :
-    (extractMatched b l).length ≤ l.length ∧
-      ∀ r ∈ extractMatched b l, ∃ p ∈ l, r.1 = Nat.bits p.2.index := by
-  induction l generalizing b with
-  | nil => simp [extractMatched]
-  | cons a t ih =>
-    rw [extractMatched]
-    cases ha : a.2.isQuery
-    · simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons]
-      obtain ⟨hl, hm⟩ := ih a.2.bit
-      refine ⟨hl.trans (Nat.le_succ _), fun r hr => ?_⟩
-      obtain ⟨p, hp, hpe⟩ := hm r hr
-      exact ⟨p, List.mem_cons_of_mem _ hp, hpe⟩
-    · simp only [↓reduceIte, List.length_cons, List.mem_cons]
-      obtain ⟨hl, hm⟩ := ih b
-      refine ⟨Nat.succ_le_succ hl, fun r hr => ?_⟩
-      rcases hr with rfl | hr
-      · exact ⟨a, Or.inl rfl, rfl⟩
-      · obtain ⟨p, hp, hpe⟩ := hm r hr
-        exact ⟨p, Or.inr hp, hpe⟩
-
-private theorem length_queryEntriesFrom (k : ℕ) (l : List ℕ) :
-    (queryEntriesFrom k l).length = l.length := by
-  induction l generalizing k with
-  | nil => rfl
-  | cons _ _ ih => simp [queryEntriesFrom, ih]
-
-private theorem queryEntriesFrom_mem {k : ℕ} {g : List ℕ} {p : JoinItem}
-    (hp : p ∈ queryEntriesFrom k g) :
-    p.2.isQuery = true ∧ p.2.index < k + g.length ∧ p.2.index ≥ k ∧
-      ∃ j : ℕ, ∃ hj : j < g.length, p = (Nat.bits g[j], ⟨true, k + j, false⟩) := by
-  induction g generalizing k with
-  | nil => simp [queryEntriesFrom] at hp
-  | cons v rest ih =>
-    simp only [queryEntriesFrom, List.mem_cons] at hp
-    rcases hp with rfl | hp
-    · exact ⟨rfl, by simp, le_rfl, 0, by simp, rfl⟩
-    · obtain ⟨hq, hlt, hge, j, hj, hpeq⟩ := ih hp
-      refine ⟨hq, by simp; omega, by omega, j + 1, by simp; omega, ?_⟩
-      simpa [Nat.add_assoc, Nat.add_comm 1 j] using hpeq
-
-private theorem queryEntriesFrom_filter_eq (k s : ℕ) (g : List ℕ) (hg : ∀ v ∈ g, v ≤ s)
-    (v : ℕ) :
-    (queryEntriesFrom k g).filter (fun p => evalBits (Nat.size s) p.1 == v) =
-      ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-        fun j => (Nat.bits v, ⟨true, k + j, false⟩) := by
-  induction g generalizing k with
-  | nil => simp [queryEntriesFrom]
-  | cons w rest ih =>
-    have hw : w ≤ s := hg w (List.mem_cons_self ..)
-    have hrest : ∀ u ∈ rest, u ≤ s := fun u hu => hg u (List.mem_cons_of_mem _ hu)
-    have ihr := ih (k + 1) hrest
-    rw [queryEntriesFrom, List.filter_cons, List.length_cons, List.range_succ_eq_map,
-      List.filter_cons]
-    have hev : evalBits (Nat.size s) (Nat.bits w) = w := evalBits_bits_of_le hw
-    have hshift :
-        ((List.map Nat.succ (List.range rest.length)).filter
-            (fun j => ((w :: rest)[j]?.getD 0 == v))).map
-          (fun j => (Nat.bits v, JoinPayload.mk true (k + j) false)) =
-        ((List.range rest.length).filter (fun j => rest[j]?.getD 0 == v)).map
-          (fun j => (Nat.bits v, JoinPayload.mk true (k + 1 + j) false)) := by
-      rw [List.filter_map, List.map_map]
-      congr 1
-      funext j
-      simp only [Function.comp_apply]
-      rw [Nat.add_assoc, Nat.add_comm 1 j]
-    by_cases hvw : w = v
-    · subst hvw
-      simp only [hev, beq_self_eq_true, ↓reduceIte, List.getElem?_cons_zero, Option.getD_some,
-        List.map_cons, Nat.add_zero]
-      rw [ihr, hshift]
-    · have hb1 : (evalBits (Nat.size s) (Nat.bits w) == v) = false := by
-        simp [hev, hvw]
-      have hb2 : ((w :: rest)[0]?.getD 0 == v) = false := by simp [hvw]
-      simp only [hb1, Bool.false_eq_true, ↓reduceIte, hb2]
-      rw [ihr, hshift]
-
-private theorem extractMatched_bucket_append (c : Bool) (key : List Bool) (out_v : Bool)
-    (Q : List JoinItem) (hQ : ∀ q ∈ Q, q.2.isQuery = true) (rest : List JoinItem) :
-    extractMatched c ((key, ⟨false, 0, out_v⟩) :: (Q ++ rest)) =
-      (Q.map fun q => (Nat.bits q.2.index, out_v)) ++ extractMatched out_v rest := by
-  have hQ_emit : ∀ l : List JoinItem, (∀ q ∈ l, q.2.isQuery = true) →
-      extractMatched out_v (l ++ rest) =
-        (l.map fun q => (Nat.bits q.2.index, out_v)) ++ extractMatched out_v rest := by
-    intro l hl
-    induction l with
-    | nil => simp
-    | cons a t iht =>
-      have ha := hl a (List.mem_cons_self ..)
-      simp only [List.cons_append, extractMatched, ha, ↓reduceIte, List.map_cons]
-      rw [iht fun q hq => hl q (List.mem_cons_of_mem _ hq)]
-  rw [extractMatched]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  exact hQ_emit Q hQ
-
-private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → Bool) :
-    let g := yatesZeta x.n (countMasks x)
-    let s := x.gates.length
-    let joined := radixSortLSB (Nat.size s) (tabulateOut out s ++ queryEntries g)
-    let extracted := extractMatched false joined
-    let restored := radixSortLSB x.n extracted
-    restored.map Prod.snd = x.truthTableList out := by
-  dsimp only
-  set g := yatesZeta x.n (countMasks x)
+private theorem truthTableList_eq_gatherByKey (x : SymAndInstance) (out : ℕ → Bool) :
+    gatherByKey x.gates.length.size false (tabulateOut out x.gates.length)
+        (yatesZeta x.n (countMasks x)) =
+      x.truthTableList out := by
   set s := x.gates.length
-  set joined := radixSortLSB (Nat.size s) (tabulateOut out s ++ queryEntries g)
-  set extracted := extractMatched false joined
-  set restored := radixSortLSB x.n extracted
-  have hg_len : g.length = 2 ^ x.n := by simp [g, yatesZeta_eq_countList]
-  have hg_le : ∀ v ∈ g, v ≤ s := fun v hv => yatesZeta_mem_le x hv
-  let positions (v : ℕ) := (List.range g.length).filter fun j => g[j]?.getD 0 == v
-  let queries (v : ℕ) := (positions v).map fun j => (Nat.bits v, JoinPayload.mk true j false)
-  let bucket (v : ℕ) : List JoinItem :=
-    if v ≤ s then (Nat.bits v, ⟨false, 0, out v⟩) :: queries v else []
-  let answers (v : ℕ) : List (List Bool × Bool) :=
-    if v ≤ s then (positions v).map fun j => (Nat.bits j, out v) else []
-  -- Stable radix sorting puts the table entry first, followed by all queries for its count.
-  have hjoined : joined = (List.range (2 ^ Nat.size s)).flatMap bucket := by
-    dsimp only [joined]
-    rw [radixSortLSB_eq]
-    refine List.flatMap_congr fun v _ => ?_
-    rw [List.filter_append]
-    have htab_filter : (tabulateOut out s).filter (fun p => evalBits (Nat.size s) p.1 == v) =
-        if v ≤ s then [(Nat.bits v, ⟨false, 0, out v⟩)] else [] := by
-      rw [tabulateOut_eq, List.filter_map, List.filter_reverse, List.map_reverse]
-      simp only [Function.comp_def]
-      rw [filter_range_evalBits _ _ _ (fun _ hj => evalBits_bits_of_le (Nat.lt_succ_iff.mp hj))]
-      by_cases hv : v ≤ s <;> simp [hv]
-    rw [queryEntries, queryEntriesFrom_filter_eq 0 s g hg_le v, htab_filter]
-    by_cases hvs : v ≤ s
-    · simp [bucket, queries, positions, hvs]
-    · have hempty : positions v = [] := List.filter_eq_nil_iff.mpr fun j hj => by
-        have hj' := List.mem_range.mp hj
-        have := hg_le g[j] (List.getElem_mem hj')
-        simp [List.getElem?_eq_getElem hj', show g[j] ≠ v by omega]
-      dsimp only [positions] at hempty
-      simp [bucket, hvs, hempty]
-  -- Each table entry resets the extraction state, so buckets can be read independently.
-  have hextract (vs : List ℕ) (b : Bool) :
-      extractMatched b (vs.flatMap bucket) = vs.flatMap answers := by
-    induction vs generalizing b with
-    | nil => rfl
-    | cons v vs ih =>
-      by_cases hv : v ≤ s
-      · simp only [List.flatMap_cons, bucket, answers, ite_eq_left hv, List.cons_append]
-        rw [extractMatched_bucket_append b (Nat.bits v) (out v) (queries v)
-          (List.forall_mem_map.mpr fun _ _ => rfl), ih]
-        rw [List.map_map]
-        rfl
-      · simpa [bucket, answers, hv] using ih b
-  have hrestored_eq : restored = (List.range (2 ^ x.n)).map fun k => (Nat.bits k, out g[k]!) := by
-    dsimp only [restored]
-    rw [radixSortLSB_eq, List.map_eq_flatMap]
-    refine List.flatMap_congr fun k hkr => ?_
-    have hkg : k < g.length := by simpa only [hg_len] using List.mem_range.mp hkr
-    have hv := hg_le g[k] (List.getElem_mem hkg)
-    have hkey : (List.range g.length).filter (fun j => evalBits x.n (Nat.bits j) == k) = [k] := by
-      rw [filter_range_evalBits _ _ _ (fun j hj => evalBits_bits x.n j (by omega)),
-        ite_eq_left hkg]
-    -- After filtering for index k, only the bucket for g[k] contributes its answer.
-    have hfilter (v : ℕ) (hvs : v ≤ s) :
-        (answers v).filter (fun r => evalBits x.n r.1 == k) =
-          if g[k] = v then [(Nat.bits k, out v)] else [] := by
-      dsimp only [answers, positions]
-      rw [ite_eq_left hvs, List.filter_map, List.filter_comm]
-      simp only [Function.comp_def]
-      rw [hkey]
-      by_cases heq : g[k] = v <;> simp [List.getElem?_eq_getElem hkg, heq]
-    dsimp only [extracted]
-    rw [hjoined, hextract, List.filter_flatMap,
-      List.flatMap_eq_if_mem_of_eq_nil List.nodup_range _ g[k] (fun v _ hne => by
-        by_cases hvs : v ≤ s
-        · simp [hfilter v hvs, Ne.symm hne]
-        · simp [answers, hvs]),
-      ite_eq_left (List.mem_range.mpr (Nat.size_le.1 (Nat.size_le_size hv))), hfilter _ hv]
-    simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hkg]
-  rw [hrestored_eq, List.map_map, SymAndInstance.truthTableList_eq_map_countList,
-    ← yatesZeta_eq_countList x]
-  change (List.range (2 ^ x.n)).map (fun k => out g[k]!) = g.map out
-  simpa only [hg_len, List.map_map, Function.comp_def, List.getD_eq_getElem?_getD,
-    List.getElem!_eq_getElem?_getD] using congrArg (List.map out) (List.map_getD_range g default)
+  set g := yatesZeta x.n (countMasks x)
+  have hfst : (tabulateOut out s).map Prod.fst = (List.range (s + 1)).reverse := by
+    rw [tabulateOut_eq, List.map_map]
+    exact List.map_id _
+  have hnodup : ((tabulateOut out s).map Prod.fst).Nodup :=
+    hfst ▸ List.nodup_reverse.mpr List.nodup_range
+  have hd : ∀ p ∈ tabulateOut out s, p.1 < 2 ^ s.size := by
+    intro p hp
+    rw [tabulateOut_eq, List.mem_map] at hp
+    obtain ⟨j, hj, rfl⟩ := hp
+    rw [List.mem_reverse, List.mem_range] at hj
+    exact (Nat.lt_succ_iff.mp hj).trans_lt (Nat.lt_size_self s)
+  have hq : ∀ v ∈ g, v < 2 ^ s.size := fun v hv =>
+    (yatesZeta_mem_le x hv).trans_lt (Nat.lt_size_self s)
+  rw [gatherByKey_eq s.size false (tabulateOut out s) g hnodup hd hq,
+    SymAndInstance.truthTableList_eq_map_countList, ← yatesZeta_eq_countList x]
+  refine List.map_congr_left fun v hv => ?_
+  have hfind : (tabulateOut out s).find? (fun p => p.1 == v) = some (v, out v) := by
+    rw [tabulateOut_eq, List.find?_map]
+    have hmem : v ∈ (List.range (s + 1)).reverse :=
+      List.mem_reverse.mpr (List.mem_range.mpr (Nat.lt_succ_of_le (yatesZeta_mem_le x hv)))
+    simp only [Function.comp_def]
+    cases hf : (List.range (s + 1)).reverse.find? (fun j => j == v) with
+    | none => exact absurd (List.find?_eq_none.mp hf v hmem) (by simp)
+    | some j =>
+      have hj : j = v := by simpa using List.find?_some hf
+      subst hj
+      rfl
+  simp [hfind]
 
 private theorem computableInO_gates_len :
     ComputableInO (fun x : SymAndInstance => x.gates.length) encSymAndInstance encNat
       (fun x => (encSymAndInstance x).length) (fun x => (encSymAndInstance x).length) :=
   (ComputableInO.listLengthBin encBits).comp_linear encSymAndInstance_gates_inO
-
-private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → ℕ}
-    (hT_mono : Monotone T) (hS_mono : Monotone S)
-    (hout : ComputableInO out encNat encBool T S) :
-    ∃ c, ComputableInO (fun x : SymAndInstance => tabulateOut out x.gates.length)
-      encSymAndInstance (encList encJoinItem)
-      (fun x => ((encSymAndInstance x).length + 1) ^ c * (T x.gates.length + 1))
-      (fun x => ((encSymAndInstance x).length + 1) ^ c * (S x.gates.length + 1)) := by
-  let encTab := encProd encNat (encList encJoinItem)
-  have hfst := ComputableInO.fst encNat (encList encJoinItem)
-  have hcons : ComputableInO
-      (fun p : ℕ × List JoinItem => (Nat.bits p.1, ⟨false, 0, out p.1⟩) :: p.2)
-      encTab (encList encJoinItem)
-      (fun p => (encTab p).length + T p.1) (fun p => (encTab p).length + S p.1) := by
-    have hbits : ComputableInO (fun p : ℕ × List JoinItem => Nat.bits p.1) encTab encBits
-        (fun p => (encTab p).length) (fun p => (encTab p).length) := hfst.of_enc_eq fun _ => rfl
-    have hpayload := encJoinPayload_mk_inO (ComputableInO.constZero (encMid := encBool) false)
-      (ComputableInO.constZero (encMid := encNat) (0 : ℕ)) (hout.comp hfst)
-    have hpair := (hbits.prod hpayload).prod (ComputableInO.snd encNat (encList encJoinItem))
-    exact ((ComputableInO.of_linear (ComputableInDegree.cons encJoinItem)).comp_linear hpair).mono
-      6 (fun _ => by dsimp only [encTab]; omega) (fun _ => by dsimp only [encTab]; omega)
-  have hstep : ComputableInO (tabulateStep out) encTab encTab
-      (fun p => (encTab p).length + ((encNat p.1).length + 1) ^ 2 + T p.1)
-      (fun p => (encTab p).length + (encNat p.1).length + S p.1 + 1) :=
-    ((ComputableInO.natSucc.comp hfst).prod hcons).mono 2
-      (fun _ => by dsimp only [encTab]; omega) (fun _ => by dsimp only [encTab]; omega)
-  have hs_nat := computableInO_gates_len
-  have hk_len (x : SymAndInstance) {k : ℕ} (hk : k ≤ x.gates.length) :
-      (encNat k).length + 1 ≤ (encSymAndInstance x).length + 1 := by
-    have := length_encNat_le_self k
-    have := gates_length_le_encSymAndInstance x
-    omega
-  have hstep_enc_le (x : SymAndInstance) (k : ℕ) (hk : k ≤ x.gates.length) :
-      (encTab ((tabulateStep out)^[k] (0, []))).length ≤
-        57 * ((encSymAndInstance x).length + 1) ^ 2 := by
-    obtain ⟨hf, hl⟩ := tabulateStep_iter out k
-    set A := (encSymAndInstance x).length + 1
-    have hkA : k ≤ A := (hk.trans (gates_length_le_encSymAndInstance x)).trans (Nat.le_succ _)
-    have hkn : (encNat k).length ≤ A := (length_encNat_le_self k).trans hkA
-    have hlist : (encList encJoinItem ((List.range k).reverse.map fun j =>
-        (Nat.bits j, ⟨false, 0, out j⟩))).length ≤ k * (2 * (2 * A + 24) + 1) := by
-      simpa only [List.length_map, List.length_reverse, List.length_range] using
-        length_encList_le encJoinItem
-          ((List.range k).reverse.map fun j => (Nat.bits j, ⟨false, 0, out j⟩))
-          (b := 2 * A + 24) fun p hp => by
-            obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hp
-            have hmk : m ≤ k := by rw [List.mem_reverse, List.mem_range] at hm; omega
-            have hmn : (Nat.bits m).length ≤ A := (length_encNat_mono hmk).trans hkn
-            have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
-            have := length_encJoinItem_le (Nat.bits m) false 0 (out m)
-            omega
-    have hpow : k * (2 * (2 * A + 24) + 1) ≤ 53 * A ^ 2 :=
-      (Nat.mul_le_mul hkA (by omega : 2 * (2 * A + 24) + 1 ≤ 53 * A)).trans_eq (by ring)
-    have hA_sq : A ≤ A ^ 2 := Nat.le_self_pow (by decide) A
-    change (encProd encNat (encList encJoinItem) ((tabulateStep out)^[k] (0, []))).length ≤ _
-    enc_len [hf, hl]
-  have hit := ComputableInO.iterate hs_nat
-    (ComputableInO.const (encIn := encSymAndInstance) (encMid := encTab)
-      ((0 : ℕ), ([] : List JoinItem)))
-    hstep
-    (R := fun x => 58 * ((encSymAndInstance x).length + 1) ^ 2 + T x.gates.length)
-    (Q := fun x => 58 * ((encSymAndInstance x).length + 1) ^ 2 + S x.gates.length + 1)
-    (B := fun x => 57 * ((encSymAndInstance x).length + 1) ^ 2)
-    (fun x k hk => by
-      have h1 := hstep_enc_le x k hk
-      have hsq : ((encNat k).length + 1) ^ 2 ≤ ((encSymAndInstance x).length + 1) ^ 2 :=
-        Nat.pow_le_pow_left (hk_len x hk) 2
-      have hTm := hT_mono hk
-      rw [(tabulateStep_iter out k).1]; omega)
-    (fun x k hk => by
-      have h1 := hstep_enc_le x k hk
-      have h2 : (encNat k).length ≤ ((encSymAndInstance x).length + 1) ^ 2 :=
-        (Nat.le_of_succ_le (hk_len x hk)).trans (Nat.le_self_pow (by decide) _)
-      have hSm := hS_mono hk
-      rw [(tabulateStep_iter out k).1]; omega)
-    hstep_enc_le
-  have htab : ComputableInO (fun x : SymAndInstance => tabulateOut out x.gates.length)
-      encSymAndInstance (encList encJoinItem) _ _ :=
-    (hcons.comp hit).of_enc_eq fun x => congrArg (encList encJoinItem) <| by
-      simp only [Function.comp_apply, tabulateOut, (tabulateStep_iter out x.gates.length).1]
-  have hmain (F : ℕ → ℕ) :
-      (fun x : SymAndInstance =>
-        (encSymAndInstance x).length + (encSymAndInstance x).length +
-          (x.gates.length + 1) * (58 * ((encSymAndInstance x).length + 1) ^ 2 +
-            F x.gates.length + 57 * ((encSymAndInstance x).length + 1) ^ 2 +
-            ((encNat x.gates.length).length + 1) ^ 2) +
-          ((encTab ((tabulateStep out)^[x.gates.length] (0, []))).length +
-            F ((tabulateStep out)^[x.gates.length] (0, [])).1)) ≼
-        fun x => ((encSymAndInstance x).length + 1) ^ 3 * (F x.gates.length + 1) := by
-    refine BigOLe.of_le_linear 176 0 fun x => ?_
-    set A := (encSymAndInstance x).length + 1
-    set P := A ^ 3 * (F x.gates.length + 1)
-    have hg := gates_length_le_encSymAndInstance x
-    have hsq : ((encNat x.gates.length).length + 1) ^ 2 ≤ A ^ 2 :=
-      Nat.pow_le_pow_left (hk_len x le_rfl) 2
-    have hA_pow (d : ℕ) (hd : d ≤ 3) : A ^ d ≤ P :=
-      (Nat.pow_le_pow_right (by omega : 1 ≤ A) hd).trans
-        (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-    have hA1 : A ≤ P := (Nat.le_self_pow (by decide) A).trans (hA_pow 3 le_rfl)
-    have hA2 : A ^ 2 ≤ P := hA_pow 2 (by decide)
-    have hF : F x.gates.length ≤ P :=
-      (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (Nat.succ_pos _)))
-    have henc := hstep_enc_le x x.gates.length le_rfl
-    have hprod : (x.gates.length + 1) * (58 * A ^ 2 + F x.gates.length + 57 * A ^ 2 +
-        ((encNat x.gates.length).length + 1) ^ 2) ≤ 116 * P := by
-      have h1 : 1 ≤ A ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      have h2 : F x.gates.length ≤ 116 * A ^ 2 * F x.gates.length :=
-        Nat.le_mul_of_pos_left _ (by omega)
-      calc _ ≤ A * (116 * A ^ 2 * (F x.gates.length + 1)) :=
-            Nat.mul_le_mul (by omega) (by rw [Nat.mul_add, Nat.mul_one]; omega)
-        _ = 116 * P := by dsimp only [P]; ring
-    rw [(tabulateStep_iter out x.gates.length).1]
-    dsimp only [A, P] at hA1 hA2 hF hprod ⊢
-    omega
-  refine ⟨3, htab.weaken (hmain T) ((BigOLe.of_le fun x => ?_).trans (hmain S))⟩
-  have h1 : (encNat x.gates.length).length + 1 ≤ ((encNat x.gates.length).length + 1) ^ 2 :=
-    Nat.le_self_pow (by decide) _
-  have h2 := Nat.le_mul_of_pos_left
-    (58 * ((encSymAndInstance x).length + 1) ^ 2 + S x.gates.length +
-      57 * ((encSymAndInstance x).length + 1) ^ 2 + ((encNat x.gates.length).length + 1) ^ 2)
-    (by omega : 0 < x.gates.length + 1)
-  omega
-
-private theorem computableInO_queryEntries :
-    ∃ c, ComputableInO (fun x : SymAndInstance => queryEntries (yatesZeta x.n (countMasks x)))
-      encSymAndInstance (encList encJoinItem)
-      (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
-      (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
-  have hnext : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 + 1) (encProd encNat encNat) encNat := by
-    fun_prop
-  have hemit : ComputableInPolyTime (fun q : ℕ × ℕ => [(Nat.bits q.2, ⟨true, q.1, false⟩)])
-      (encProd encNat encNat) (encList encJoinItem) := by fun_prop
-  let width (l : List ℕ) :=
-    Nat.log2 (l.length + 1) + listMax (fun v => (encNat v).length) l + 8
-  obtain ⟨d, hfold⟩ := ComputableInO.streamFold_const (encA := encNat) (encS := encNat)
-    (encB := encJoinItem) 0 hnext hemit (g := queryEntries) (queryEntriesFrom_streamEmit 0)
-    (lMax := width) (B := fun l => (l.length + 1) * (width l + 1)) 1
-    (fun l j _ => by
-      have hs : streamState 0 (fun p : ℕ × ℕ => p.1 + 1) l j ≤ l.length := by
-        simp [streamState]
-      have := length_encNat_le_log2 (N := l.length + 1) (hs.trans (Nat.le_succ _))
-      dsimp only [width]
-      omega)
-    (fun l j hj => by
-      have := le_listMax (f := fun v => (encNat v).length) (List.getElem_mem hj)
-      dsimp only [width]
-      omega)
-    ⟨8, fun l => by
-      have hm (p) (hp : p ∈ queryEntries l) : (encJoinItem p).length ≤ 4 * width l := by
-        obtain ⟨_, _, _, j, hj, rfl⟩ := queryEntriesFrom_mem hp
-        have hindex := length_encNat_le_log2 (by omega : 0 + j ≤ l.length + 1)
-        have hvalue := le_listMax (f := fun v => (encNat v).length) (List.getElem_mem hj)
-        have hp := length_encJoinItem_le (Nat.bits l[j]) true (0 + j) false
-        change (Nat.bits l[j]).length ≤ _ at hvalue
-        dsimp only [width]
-        omega
-      have hlen := length_encList_le encJoinItem _ hm
-      rw [queryEntries, length_queryEntriesFrom] at hlen
-      dsimp only [queryEntries]
-      nlinarith⟩
-  obtain ⟨c, hyates⟩ := computableInO_yatesZeta
-  suffices ∃ C, ComputableInO
-      (fun x : SymAndInstance => queryEntries (yatesZeta x.n (countMasks x)))
-      encSymAndInstance (encList encJoinItem) (symBox C fun _ => 0) (symBox C fun _ => 0) by
-    obtain ⟨C, h⟩ := this
-    exact ⟨C, symBox_zero_weaken h⟩
-  refine symBox_stream_comp (c := c) (k := 11) (width := width) ?_ hfold
-    (fun l => Nat.add_le_add_right (Nat.add_le_add_left
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) _) _) (fun l => by dsimp [width]; omega) ?_ ?_
-  · convert hyates using 1 <;> funext x <;> simp [symBox]
-  · intro x
-    rw [yatesZeta_eq_countList, x.length_countList]
-    omega
-  · intro x
-    set g := yatesZeta x.n (countMasks x)
-    have hlen : g.length = 2 ^ x.n := by simp [g, yatesZeta_eq_countList]
-    have hlog : Nat.log2 (g.length + 1) ≤ x.n + 1 := by
-      rw [hlen]
-      nat_log
-    have hmax : listMax (fun v => (encNat v).length) g ≤
-        Nat.log2 ((encSymAndInstance x).length + 1) + 1 :=
-      listMax_le fun v hv => length_encNat_le_log2 ((yatesZeta_mem_le x hv).trans
-        ((gates_length_le_encSymAndInstance x).trans (Nat.le_succ _)))
-    dsimp only [width]
-    nlinarith
 
 private theorem computableInO_size_gates :
     ∃ c, ComputableInO (fun x : SymAndInstance => Nat.size x.gates.length)
@@ -1581,157 +1148,108 @@ private theorem computableInO_size_gates :
   obtain ⟨c, _, hdeg⟩ := h.exists_degree
   exact ⟨c, hdeg.inO⟩
 
-private theorem computableInO_extractMatched :
-    ∃ d, ComputableInO (extractMatched false)
-      (encList encJoinItem) (encList (encProd encBits encBool))
-      (fun L => (encList encJoinItem L).length +
-        (L.length + 1) * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1) ^ d)
-      (fun L => (encList encJoinItem L).length +
-        (listMax (fun p => (encJoinItem p).length) L + 1) ^ d +
-        (L.length + 1) * (listMax (fun p => (encJoinItem p).length) L + 1)) := by
-  have hnext : ComputableInPolyTime
-      (fun q : Bool × JoinItem => if q.2.2.isQuery then q.1 else q.2.2.bit)
-      (encProd encBool encJoinItem) encBool := by fun_prop
-  have hemit : ComputableInPolyTime
-      (fun q : Bool × JoinItem => if q.2.2.isQuery then [(Nat.bits q.2.2.index, q.1)] else [])
-      (encProd encBool encJoinItem) (encList (encProd encBits encBool)) := by fun_prop
-  obtain ⟨d_f, hsf⟩ := ComputableInO.streamFold_const (encA := encJoinItem) (encS := encBool)
-    (encB := encProd encBits encBool) false hnext hemit (g := extractMatched false)
-    (extractMatched_streamEmit false)
-    (lMax := fun L => listMax (fun p : JoinItem => (encJoinItem p).length) L)
-    (B := fun L => (L.length + 1) *
-      (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) 1
-    (fun _ _ _ => by enc_len)
-    (fun L j hj => by
-      have := le_listMax (f := fun p : JoinItem => (encJoinItem p).length) (List.getElem_mem hj)
+private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → ℕ}
+    (hT_mono : Monotone T) (hS_mono : Monotone S)
+    (hout : ComputableInO out encNat encBool T S) :
+    ∃ c, ComputableInO (fun x : SymAndInstance => tabulateOut out x.gates.length)
+      encSymAndInstance (encList (encProd encNat encBool))
+      (fun x => ((encSymAndInstance x).length + 1) ^ c * (T x.gates.length + 1))
+      (fun x => ((encSymAndInstance x).length + 1) ^ c * (S x.gates.length + 1)) := by
+  let encE := encProd encNat encBool
+  have hfst := ComputableInO.fst encNat (encList encE)
+  have hcons : ComputableInO (fun p : ℕ × List (ℕ × Bool) => (p.1, out p.1) :: p.2)
+      (encProd encNat (encList encE)) (encList encE)
+      (fun p => (encProd encNat (encList encE) p).length + T p.1)
+      (fun p => (encProd encNat (encList encE) p).length + S p.1) :=
+    ((ComputableInO.of_linear (ComputableInDegree.cons encE)).comp_linear
+      ((hfst.prod (hout.comp hfst)).prod (ComputableInO.snd encNat (encList encE)))).mono 4
+      (fun _ => by omega) (fun _ => by omega)
+  have hstep : ComputableInO (tabulateStep out)
+      (encProd encNat (encList encE)) (encProd encNat (encList encE))
+      (fun p => (encProd encNat (encList encE) p).length + ((encNat p.1).length + 1) ^ 2 + T p.1)
+      (fun p => (encProd encNat (encList encE) p).length + ((encNat p.1).length + 1) ^ 2 + S p.1) :=
+    ((ComputableInO.natSucc.comp hfst).prod hcons).mono 2 (fun _ => by omega) (fun p => by
+      have : (encNat p.1).length + 1 ≤ ((encNat p.1).length + 1) ^ 2 :=
+        Nat.le_self_pow (by decide) _
       omega)
-    ⟨6, fun L => by
-      let width := listMax (fun p : JoinItem => (encJoinItem p).length) L
-      obtain ⟨hl, hkey⟩ := extractMatched_length_and_key false L
-      have hm (r) (hr : r ∈ extractMatched false L) :
-          (encProd encBits encBool r).length ≤ width + 2 := by
-        obtain ⟨p, hp, he⟩ := hkey r hr
-        have hmem : (encJoinItem p).length ≤ width :=
-          le_listMax (f := fun p => (encJoinItem p).length) hp
-        have hba : (Nat.bits p.2.index).length = (encNat p.2.index).length := rfl
-        enc_len [encJoinItem, encJoinPayload_apply, he] at hmem ⊢
-      have henc := length_encList_le (encProd encBits encBool) (extractMatched false L)
-        (b := width + 2) hm
-      calc _ ≤ L.length * (2 * (width + 2) + 1) := henc.trans (Nat.mul_le_mul_right _ hl)
-        _ ≤ 6 * ((L.length + 1) * (width + 1) + 1) := by nlinarith⟩
-  exact ⟨d_f, hsf⟩
-
-private def joinInput (out : ℕ → Bool) (x : SymAndInstance) : List JoinItem :=
-  tabulateOut out x.gates.length ++ queryEntries (yatesZeta x.n (countMasks x))
-
-private def joined (out : ℕ → Bool) (x : SymAndInstance) : List JoinItem :=
-  radixSortLSB (Nat.size x.gates.length) (joinInput out x)
-
-private theorem length_joinInput_le (out : ℕ → Bool) (x : SymAndInstance) :
-    (joinInput out x).length + 1 ≤ 2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)) := by
-  have htab_l : (tabulateOut out x.gates.length).length = x.gates.length + 1 := by
-    rw [tabulateOut_eq, List.length_map, List.length_reverse, List.length_range]
-  have hq_l : (queryEntries (yatesZeta x.n (countMasks x))).length = 2 ^ x.n := by
-    rw [queryEntries, length_queryEntriesFrom, yatesZeta_eq_countList, x.length_countList]
-  have hgate := gates_length_le_encSymAndInstance x
-  simp only [joinInput, List.length_append, htab_l, hq_l]
+  have hk_len (x : SymAndInstance) {k : ℕ} (hk : k ≤ x.gates.length) :
+      (encNat k).length + 1 ≤ (encSymAndInstance x).length + 1 :=
+    Nat.succ_le_succ
+      ((length_encNat_le_self k).trans (hk.trans (gates_length_le_encSymAndInstance x)))
+  have hstep_enc_le (x : SymAndInstance) (k : ℕ) (hk : k ≤ x.gates.length) :
+      (encProd encNat (encList encE) ((tabulateStep out)^[k] (0, []))).length ≤
+        14 * ((encSymAndInstance x).length + 1) ^ 2 := by
+    obtain ⟨hf, hl⟩ := tabulateStep_iter out k
+    set A := (encSymAndInstance x).length + 1
+    have hA1 : 1 ≤ A := Nat.succ_pos _
+    have hkA : k ≤ A := (hk.trans (gates_length_le_encSymAndInstance x)).trans (Nat.le_succ _)
+    have hkn : (encNat k).length ≤ A := (length_encNat_le_self k).trans hkA
+    have hlist := length_encList_le encE ((List.range k).reverse.map fun j => (j, out j))
+      (b := 2 * A + 3) fun p hp => by
+        obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hp
+        have hmn := (length_encNat_mono
+          (Nat.le_of_lt (List.mem_range.mp (List.mem_reverse.mp hm)))).trans hkn
+        have := encBool_length_le_two (out m)
+        enc_len [encE]
+    simp only [List.length_map, List.length_reverse, List.length_range] at hlist
+    have hA_sq : A ≤ A ^ 2 := Nat.le_self_pow (by decide) A
+    rw [length_encProd, hf, hl]
+    nlinarith
+  have hit := ComputableInO.iterate computableInO_gates_len
+    (ComputableInO.const (encIn := encSymAndInstance) (encMid := encProd encNat (encList encE))
+      ((0 : ℕ), ([] : List (ℕ × Bool)))) hstep
+    (R := fun x => 15 * ((encSymAndInstance x).length + 1) ^ 2 + T x.gates.length)
+    (Q := fun x => 15 * ((encSymAndInstance x).length + 1) ^ 2 + S x.gates.length)
+    (fun x k hk => by
+      rw [(tabulateStep_iter out k).1]
+      linarith [hstep_enc_le x k hk, Nat.pow_le_pow_left (hk_len x hk) 2, hT_mono hk])
+    (fun x k hk => by
+      rw [(tabulateStep_iter out k).1]
+      linarith [hstep_enc_le x k hk, Nat.pow_le_pow_left (hk_len x hk) 2, hS_mono hk])
+    hstep_enc_le
+  have htab : ComputableInO (fun x : SymAndInstance => tabulateOut out x.gates.length)
+      encSymAndInstance (encList encE) _ _ :=
+    (hcons.comp hit).of_enc_eq fun x => congrArg (encList encE) <| by
+      simp only [Function.comp_apply, tabulateOut, (tabulateStep_iter out x.gates.length).1]
+  have hmain (F : ℕ → ℕ) :
+      (fun x : SymAndInstance =>
+        (encSymAndInstance x).length + (encSymAndInstance x).length +
+          (x.gates.length + 1) * (15 * ((encSymAndInstance x).length + 1) ^ 2 +
+            F x.gates.length + 14 * ((encSymAndInstance x).length + 1) ^ 2 +
+            ((encNat x.gates.length).length + 1) ^ 2) +
+          ((encProd encNat (encList encE) ((tabulateStep out)^[x.gates.length] (0, []))).length +
+            F ((tabulateStep out)^[x.gates.length] (0, [])).1)) ≼
+        fun x => ((encSymAndInstance x).length + 1) ^ 3 * (F x.gates.length + 1) := by
+    refine BigOLe.of_le_linear 48 0 fun x => ?_
+    set A := (encSymAndInstance x).length + 1
+    have hg : x.gates.length + 1 ≤ A := Nat.succ_le_succ (gates_length_le_encSymAndInstance x)
+    have hsq : ((encNat x.gates.length).length + 1) ^ 2 ≤ A ^ 2 :=
+      Nat.pow_le_pow_left (hk_len x le_rfl) 2
+    have hA1 : 1 ≤ A := Nat.succ_pos _
+    have hA2 : A ≤ A ^ 2 := Nat.le_self_pow (by decide) A
+    have hA3 : A ^ 2 ≤ A ^ 3 := Nat.pow_le_pow_right hA1 (by decide)
+    have hprod : (x.gates.length + 1) * (30 * A ^ 2 + F x.gates.length) ≤
+        30 * (A ^ 3 * (F x.gates.length + 1)) := by
+      have h2 : 30 * A ^ 2 + F x.gates.length ≤ 30 * A ^ 2 * (F x.gates.length + 1) := by
+        nlinarith [Nat.one_le_pow 2 A hA1]
+      exact (Nat.mul_le_mul hg h2).trans_eq (by ring)
+    have henc : (encProd encNat (encList encE)
+        ((tabulateStep out)^[x.gates.length] (0, []))).length ≤ 14 * A ^ 2 :=
+      hstep_enc_le x x.gates.length le_rfl
+    have hA_enc : (encSymAndInstance x).length ≤ A := Nat.le_succ _
+    rw [(tabulateStep_iter out x.gates.length).1]
+    nlinarith [Nat.mul_le_mul_left (x.gates.length + 1)
+        (show 15 * A ^ 2 + F x.gates.length + 14 * A ^ 2 +
+          ((encNat x.gates.length).length + 1) ^ 2 ≤ 30 * A ^ 2 + F x.gates.length by omega),
+      Nat.one_le_pow 3 A hA1]
+  refine ⟨3, htab.weaken (hmain T) ((BigOLe.of_le fun x => ?_).trans (hmain S))⟩
+  have h1 : (encNat x.gates.length).length ≤ ((encNat x.gates.length).length + 1) ^ 2 :=
+    (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
+  have h2 := Nat.le_mul_of_pos_left
+    (15 * ((encSymAndInstance x).length + 1) ^ 2 + S x.gates.length +
+      14 * ((encSymAndInstance x).length + 1) ^ 2 + ((encNat x.gates.length).length + 1) ^ 2)
+    (by omega : 0 < x.gates.length + 1)
   omega
-
-private theorem length_encJoinItem_joinInput_le (out : ℕ → Bool) (x : SymAndInstance) :
-    ∀ p ∈ tabulateOut out x.gates.length ++ queryEntries (yatesZeta x.n (countMasks x)),
-      (encJoinItem p).length ≤ 4 * x.n + 6 * Nat.log2 ((encSymAndInstance x).length + 1) + 32 := by
-  intro p hp
-  have hg_le := gates_length_le_encSymAndInstance x
-  have hA_log : ∀ v ≤ x.gates.length,
-      (encNat v).length ≤ Nat.log2 ((encSymAndInstance x).length + 1) + 1 := fun v hv =>
-    length_encNat_le_log2 (hv.trans (hg_le.trans (Nat.le_succ _)))
-  rw [List.mem_append] at hp
-  rcases hp with hp | hp
-  · rw [tabulateOut_eq, List.mem_map] at hp
-    obtain ⟨j, hj, rfl⟩ := hp
-    rw [List.mem_reverse, List.mem_range] at hj
-    have hj_le : (encNat j).length ≤ Nat.log2 ((encSymAndInstance x).length + 1) + 1 :=
-      hA_log j (by omega)
-    have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
-    have he := length_encJoinItem_le (Nat.bits j) false 0 (out j)
-    have hb : (Nat.bits j).length = (encNat j).length := rfl
-    omega
-  · obtain ⟨_, _, _, j, hj, rfl⟩ := queryEntriesFrom_mem hp
-    have hj_lt : j < 2 ^ x.n := by
-      simpa only [yatesZeta_eq_countList, x.length_countList] using hj
-    have hgj_le : (yatesZeta x.n (countMasks x))[j] ≤ x.gates.length :=
-      yatesZeta_mem_le x (List.getElem_mem hj)
-    have hgj_enc := hA_log _ hgj_le
-    have hj_enc : (encNat (0 + j)).length ≤ x.n + 1 := by
-      rw [Nat.zero_add, encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
-      exact hj_lt.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-    have he := length_encJoinItem_le (Nat.bits (yatesZeta x.n (countMasks x))[j]) true (0 + j)
-      false
-    have hb : (Nat.bits (yatesZeta x.n (countMasks x))[j]).length =
-        (encNat (yatesZeta x.n (countMasks x))[j]).length := rfl
-    omega
-
-private theorem computableInO_joined_of {out : ℕ → Bool} {T S : ℕ → ℕ}
-    (hT_mono : Monotone T) (hS_mono : Monotone S)
-    (hout : ComputableInO out encNat encBool T S) :
-    ∃ C_j, ComputableInO
-      (fun x : SymAndInstance => radixSortLSB (Nat.size x.gates.length)
-        (tabulateOut out x.gates.length ++ queryEntries (yatesZeta x.n (countMasks x))))
-      encSymAndInstance (encList encJoinItem)
-      (symBox C_j T) (symBox C_j S) := by
-  obtain ⟨c_tab, htab⟩ := computableInO_tabulateOut hT_mono hS_mono hout
-  obtain ⟨c_q, hquery⟩ := computableInO_queryEntries
-  obtain ⟨c_sz, hsz⟩ := computableInO_size_gates
-  let C := max c_tab c_q
-  have hjoin_in : ComputableInO (joinInput out) encSymAndInstance (encList encJoinItem)
-      (symBox C T) (symBox C S) := by
-    have htab_bound (G : ℕ → ℕ) :
-        (fun x => ((encSymAndInstance x).length + 1) ^ c_tab * (G x.gates.length + 1)) ≼
-          symBox C G :=
-      BigOLe.of_le fun x => by
-        have hp := Nat.pow_le_pow_right (Nat.succ_pos (encSymAndInstance x).length)
-          (le_max_left c_tab c_q)
-        exact ((Nat.mul_le_mul_right _ hp).trans (Nat.le_add_left _ _)).trans
-          (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _)))
-    have hquery_bound (G : ℕ → ℕ) :
-        (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c_q) * (x.n + 1) ^ c_q) ≼
-          symBox C G := BigOLe.of_le fun x => by
-      simpa only [symBox, Nat.zero_add, Nat.mul_one] using
-        symBox_mono (le_max_right c_tab c_q) (F₁ := fun _ => 0) (F₂ := G) (fun _ => Nat.zero_le _) x
-    exact ((ComputableInO.of_linear (ComputableInDegree.listAppend encJoinItem)).comp_linear
-      (htab.prod hquery)).weaken ((htab_bound T).add (hquery_bound T))
-        ((htab_bound S).add (hquery_bound S))
-  refine symBox_radixSort (k := 20) hsz hjoin_in (length_encJoinItem_joinInput_le out)
-    (length_joinInput_le out) fun x => ?_
-  have hg := gates_length_le_encSymAndInstance x
-  have hb : Nat.size x.gates.length ≤ Nat.log2 ((encSymAndInstance x).length + 1) + 1 := by nat_log
-  have henc := length_encNat_le_log2 (((Nat.size_le_self _).trans hg).trans (Nat.le_succ _))
-  nlinarith
-
-private theorem length_joined_le (out : ℕ → Bool) (x : SymAndInstance) :
-    (joined out x).length + 1 ≤ 2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)) := by
-  simpa only [joined, radixSortLSB, (perm_radixStep _ _ _).length_eq] using
-    length_joinInput_le out x
-
-private theorem computableInO_extracted_of {out : ℕ → Bool} {T S : ℕ → ℕ}
-    (hT_mono : Monotone T) (hS_mono : Monotone S)
-    (hout : ComputableInO out encNat encBool T S) :
-    ∃ C_ex, ComputableInO
-      (fun x : SymAndInstance => extractMatched false (radixSortLSB (Nat.size x.gates.length)
-        (tabulateOut out x.gates.length ++ queryEntries (yatesZeta x.n (countMasks x)))))
-      encSymAndInstance (encList (encProd encBits encBool))
-      (symBox C_ex T) (symBox C_ex S) := by
-  obtain ⟨C_j, hjoined⟩ := computableInO_joined_of hT_mono hS_mono hout
-  obtain ⟨d, hextract⟩ := computableInO_extractMatched
-  refine symBox_stream_comp (src := joined out) (k := 17) hjoined hextract
-    (fun l => Nat.add_le_add_right (Nat.add_le_add_left
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) _) _) (fun _ => le_rfl)
-    (length_joined_le out) fun x => ?_
-  have h : listMax (fun p => (encJoinItem p).length) (joined out x) ≤
-      4 * x.n + 6 * Nat.log2 ((encSymAndInstance x).length + 1) + 32 :=
-    listMax_le fun p hp => length_encJoinItem_joinInput_le out x p
-      ((perm_radixStep _ _ _).subset hp)
-  nlinarith
 
 /-- **Williams's Evaluation Lemma on multi-tape Turing machines** ([Williams2014], Lemma 4.2,
 Proof 1): given any monotonic binary-input Turing-machine evaluator `out` running in time `T` and
@@ -1747,51 +1265,64 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
         (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c * (S x.gates.length + 1)) *
         (x.n + 1) ^ c) := by
-  obtain ⟨C_ex, hextract⟩ := computableInO_extracted_of hT_mono hS_mono hout
-  let extracted (x : SymAndInstance) : List (List Bool × Bool) :=
-    extractMatched false (joined out x)
-  let restored (x : SymAndInstance) : List (List Bool × Bool) :=
-    radixSortLSB x.n (extracted x)
-  have hextract_bounds : ∀ x : SymAndInstance,
-      (extracted x).length ≤ (joined out x).length ∧
-        ∀ r ∈ extracted x, (encProd encBits encBool r).length ≤ 2 * x.n + 8 := by
-    intro x
-    obtain ⟨hl, hm⟩ := extractMatched_length_and_key false (joined out x)
-    refine ⟨hl, fun r hr => ?_⟩
-    obtain ⟨p, hp, hr1⟩ := hm r hr
-    have hp_in : p ∈ joinInput out x := (perm_radixStep _ _ _).subset hp
-    have hk_lt : p.2.index < 2 ^ x.n := by
-      rw [joinInput, List.mem_append] at hp_in
-      rcases hp_in with hp_in | hp_in
-      · rw [tabulateOut_eq, List.mem_map] at hp_in
-        obtain ⟨j, _, rfl⟩ := hp_in
-        exact Nat.two_pow_pos x.n
-      · obtain ⟨_, hlt, _, _, _, rfl⟩ := queryEntriesFrom_mem hp_in
-        have hlen_y : (yatesZeta x.n (countMasks x)).length = 2 ^ x.n := by
-          rw [yatesZeta_eq_countList, x.length_countList]
-        simp only at hlt ⊢
-        omega
-    have hk_enc : r.1.length ≤ x.n + 1 := by
-      rw [hr1, ← encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
-      exact hk_lt.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-    enc_len
-  have hlen_ex (x : SymAndInstance) :
-      (extracted x).length + 1 ≤ 2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)) := by
-    exact (Nat.succ_le_succ (hextract_bounds x).1).trans (length_joined_le out x)
-  obtain ⟨C_r, hrestored⟩ := symBox_arity_radixSort hextract hlen_ex
-    (fun x => (hextract_bounds x).2)
-  obtain ⟨d, hstrip⟩ := ComputableInO.streamMap
-    (f := fun r : List Bool × Bool => r.2) (ComputableInPolyTime.snd encBits encBool)
-  have hlen (x : SymAndInstance) : (restored x).length + 1 ≤
-      2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)) := by
-    simpa only [restored, radixSortLSB, (perm_radixStep _ _ _).length_eq] using hlen_ex x
-  obtain ⟨C, hmap⟩ := symBox_stream_comp (src := restored) (k := 9) hrestored hstrip
-    (fun _ => Nat.le_add_right _ _) (fun _ => le_rfl) hlen (fun x => by
-      have h : listMax (fun p => (encProd encBits encBool p).length) (restored x) ≤ 2 * x.n + 8 :=
-        listMax_le fun r hr => (hextract_bounds x).2 r ((perm_radixStep _ _ _).subset hr)
-      nlinarith)
-  have hbits := (ComputableInO.of_linear ComputableInDegree.listToBits).comp_linear hmap
-  exact ⟨C, hbits.of_enc_eq fun x => congrArg encBits (truthTableList_eq_pipeline x out).symm⟩
+  obtain ⟨c_sz, hsz⟩ := computableInO_size_gates
+  obtain ⟨c_tab, htab⟩ := computableInO_tabulateOut hT_mono hS_mono hout
+  obtain ⟨c_y, hyates⟩ := computableInO_yatesZeta
+  let M (x : SymAndInstance) := Nat.log2 ((encSymAndInstance x).length + 1) + 2
+  have hlog (x : SymAndInstance) {v : ℕ} (hv : v ≤ x.gates.length) : (encNat v).length ≤ M x :=
+    (length_encNat_le_log2 (hv.trans ((gates_length_le_encSymAndInstance x).trans
+      (Nat.le_succ _)))).trans (Nat.le_succ _)
+  have hMD (x : SymAndInstance) : ∀ p ∈ tabulateOut out x.gates.length,
+      (encNat p.1).length ≤ M x ∧ (encBool p.2).length ≤ M x := fun p hp => by
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp (tabulateOut_eq out x.gates.length ▸ hp)
+    exact ⟨hlog x (Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_reverse.mp hj))),
+      (encBool_length_le_two _).trans (Nat.le_add_left _ _)⟩
+  obtain ⟨d, hgather⟩ := computableInO_gatherByKey false hsz htab hyates hMD
+    (fun x q hq => hlog x (yatesZeta_mem_le x hq))
+  let C := c_sz + c_tab + c_y + 2 * (d + 1) + 1
+  let g (x : SymAndInstance) := yatesZeta x.n (countMasks x)
+  let N_g (x : SymAndInstance) := (tabulateOut out x.gates.length).length + (g x).length
+  let W_g (x : SymAndInstance) := (encNat x.gates.length.size).length + (g x).length.size + M x + 1
+  let K_g (x : SymAndInstance) := x.gates.length.size + (g x).length.size + 1
+  have hwork (G : ℕ → ℕ) : (fun x => K_g x * ((N_g x + 1) * W_g x ^ d + 1)) ≼ symBox C G := by
+    have hsw := symBox_stream_work (entries := fun x => N_g x + 1)
+      (width := fun x => W_g x + K_g x) (k := 8) (e := d + 1) (C := C)
+      (fun x => by
+        have htl : (tabulateOut out x.gates.length).length = x.gates.length + 1 := by
+          simp [tabulateOut_eq]
+        have hgl : (g x).length = 2 ^ x.n := by
+          simp [g, yatesZeta_eq_countList]
+        have := gates_length_le_encSymAndInstance x
+        dsimp only [N_g]
+        omega)
+      (fun x => by
+        have hg := gates_length_le_encSymAndInstance x
+        have hsz_le : x.gates.length.size ≤ Nat.log2 ((encSymAndInstance x).length + 1) + 1 := by
+          nat_log
+        have hgs : (g x).length.size ≤ x.n + 1 := by
+          rw [show (g x).length = 2 ^ x.n by simp [g, yatesZeta_eq_countList]]
+          nat_log
+        have henc := hlog x (Nat.size_le_self _)
+        dsimp only [W_g, K_g, M] at henc ⊢
+        nlinarith)
+      (by omega) (by omega) G
+    refine (BigOLe.of_le fun x => ?_).trans (hsw.const_mul 2)
+    have h1 : 1 ≤ (N_g x + 1) * (W_g x + K_g x) ^ d :=
+      Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (Nat.succ_pos _))
+    have hp := Nat.mul_le_mul_left (N_g x + 1)
+      (Nat.pow_le_pow_left (Nat.le_add_right (W_g x) (K_g x)) d)
+    have hm := Nat.mul_le_mul (Nat.le_add_left (K_g x) (W_g x)) (Nat.add_le_add hp h1)
+    linarith [show (W_g x + K_g x) * ((N_g x + 1) * (W_g x + K_g x) ^ d +
+        (N_g x + 1) * (W_g x + K_g x) ^ d) = 2 * ((N_g x + 1) * (W_g x + K_g x) ^ (d + 1)) by ring]
+  have hbound (G : ℕ → ℕ) :=
+    ((((BigOLe.of_le (enc_le_symBox (by omega : 1 ≤ C) G)).add
+      (BigOLe.of_le (A_pow_le_symBox (by omega : c_sz ≤ C) G))).add
+      (BigOLe.of_le (A_pow_mul_le_symBox (by omega : c_tab ≤ C) G))).add
+      (BigOLe.of_le (symBox_zero_le_symBox (by omega : c_y ≤ C) G))).add (hwork G)
+  have hbits := ((ComputableInO.of_linear ComputableInDegree.listToBits).comp_linear hgather).weaken
+    (hbound T) ((BigOLe.of_le fun x => Nat.add_le_add_left
+      ((Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) _).trans (hbound S))
+  exact ⟨C, hbits.of_enc_eq fun x => congrArg encBits (truthTableList_eq_gatherByKey x out).symm⟩
 
 /-- **Williams's Evaluation Lemma on multi-tape Turing machines** ([Williams2014], Lemma 4.2,
 Proof 1): for any polynomial-time symmetric gate evaluator `out`, evaluating `x.truthTableList out`

@@ -14,22 +14,20 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import CslibFrontier.Computability.Circuit.Boolean.DepthTime
--- `import all` to reuse private modular CLA, matrix-multiplication, depth/eval, and space helpers.
-import all CslibFrontier.Computability.Circuit.Boolean.UniformNC.IntegerMatrixPowering
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
-import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Circuit.Boolean.Modular.LogSpace
+import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 import CslibFrontier.Computability.Complexity.Problems.STCON.Header
 import CslibFrontier.Computability.Complexity.Problems.STCON.Layered
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.EncLen
@@ -76,16 +74,18 @@ or `L`-uniformity theorem proved for `berkowitzDetCircuit` itself.
    `W = detWordWidth n b = n * (b + (n + 1).size) + 2`.
    Because `ℤ →+* ZMod (2 ^ W)` is a ring homomorphism, running Berkowitz's matrix-powering and
    balanced binary-tree Toeplitz product entirely in `W`-bit two's-complement arithmetic via
-   `Cslib.Circuits.Boolean.IntMatPow` recovers the exact integer determinant `A.det ∈ ℤ` without
+   `Cslib.Circuits.Boolean.Modular` recovers the exact integer determinant `A.det ∈ ℤ` without
    division, prime moduli, or Chinese remaindering.
 3. **Circuit Compiler and `L`-Uniform `NC²` Decision Languages:**
-   Reusing `IntMatPow`'s modular CSA/CLA dot-product and matrix-multiplication primitives and
-   `MatrixSquaring.computableInLogSpace_encCircuit`, we construct the multi-output exact
+   Composing the typed modular combinators (`Modular.negWord`, `Modular.dotProduct`,
+   `Modular.vecMatMul`, `Modular.matMul`) with `Circuit.appendFamily`, `Circuit.stepChain`,
+   `Circuit.balanced`, and `Circuit.LinearSpaceCode`, we construct the multi-output exact
    two's-complement circuit `berkowitzDetCircuit n b` (proved exact with depth
    `O((log₂ (n + b + 2))²)`, without a separate size or uniformity theorem) together with
    `L`-uniform `NC²` single-output decision circuits (polynomial size, `O((log₂ n)²)` depth, and
-   logspace uniformity) for `boolMatDetZero`, `boolMatDetOdd`, `signedMatDetZero b`,
-   `signedMatDetNonneg b`, `intMatDetZero`, and `intMatDetNonneg`.
+   logspace uniformity via `LinearSpaceCode.computableInLogSpace`) for `boolMatDetZero`,
+   `boolMatDetOdd`, `signedMatDetZero b`, `signedMatDetNonneg b`, `intMatDetZero`, and
+   `intMatDetNonneg`.
 4. **Mainline Spine Closure (`NL`-Hardness of Integer Matrix Singularity):**
    Layering an `STCONInstance` `I` into its strictly upper-triangular DAG adjacency matrix `B` on
    `N = I.n ^ 2` vertices, the rank-1 row replacement
@@ -147,9 +147,8 @@ public section
 
 namespace Cslib.Circuits.Boolean.Berkowitz
 
-open Cslib.Circuits Cslib.Circuits.Boolean
-  Cslib.Circuits.Boolean.MatrixSquaring Cslib.Complexity Cslib.Complexity.CircuitValue
-open Cslib.Circuits.Boolean.IntMatPow
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Circuit
+open Cslib.Complexity
 open Polynomial Matrix
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
 
@@ -853,11 +852,42 @@ theorem abs_det_lt_two_pow_detWordWidth {n b : ℕ} {A : Matrix (Fin n) (Fin n) 
   else if f (W - 1) then ((∑ l ∈ Finset.range W, (f l).toNat * 2 ^ l : ℕ) : ℤ) - (2 : ℤ) ^ W
   else ((∑ l ∈ Finset.range W, (f l).toNat * 2 ^ l : ℕ) : ℤ)
 
-private theorem signedVal_eq_wordVal (f : ℕ → Bool) (W : ℕ) :
+private def wordSum (f : ℕ → Bool) (W : ℕ) : ℕ :=
+  ∑ l ∈ Finset.range W, (f l).toNat * 2 ^ l
+
+private theorem wordSum_congr {f g : ℕ → Bool} {W : ℕ} (h : ∀ l < W, f l = g l) :
+    wordSum f W = wordSum g W :=
+  Finset.sum_congr rfl fun l hl => by rw [h l (Finset.mem_range.mp hl)]
+
+private theorem wordSum_false (W : ℕ) : wordSum (fun _ => false) W = 0 := by
+  simp [wordSum]
+
+private theorem wordSum_one_at_zero {W : ℕ} (hW : 1 ≤ W) :
+    wordSum (fun l => decide (l = 0)) W = 1 := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hW
+  rw [show 1 + m = m + 1 by omega, wordSum, Finset.sum_range_succ']
+  simp
+
+private theorem wordSum_lt (f : ℕ → Bool) (W : ℕ) : wordSum f W < 2 ^ W := by
+  induction W with
+  | zero => simp [wordSum]
+  | succ W ih =>
+    rw [wordSum, Finset.sum_range_succ, pow_succ']
+    change wordSum f W + (f W).toNat * 2 ^ W < 2 * 2 ^ W
+    cases f W <;> simp <;> omega
+
+private theorem wordSum_eq_equivFin {W : ℕ} (v : BitString W) :
+    wordSum (fun l => if hl : l < W then v ⟨l, hl⟩ else false) W =
+      (BitString.equivFin W v : ℕ) := by
+  rw [BitString.val_equivFin_eq_sum, wordSum,
+    ← Fin.sum_univ_eq_sum_range (fun l => (if hl : l < W then v ⟨l, hl⟩ else false).toNat * 2 ^ l)]
+  exact Finset.sum_congr rfl fun i _ => by simp
+
+private theorem signedVal_eq_wordSum (f : ℕ → Bool) (W : ℕ) :
     signedVal f W =
       if W = 0 then 0
-      else if f (W - 1) then (wordVal f W : ℤ) - (2 : ℤ) ^ W
-      else (wordVal f W : ℤ) := rfl
+      else if f (W - 1) then (wordSum f W : ℤ) - (2 : ℤ) ^ W
+      else (wordSum f W : ℤ) := rfl
 
 /-- Signed two's-complement integer value of a `BitString W`. -/
 @[expose] def twoComplementVal {W : ℕ} (v : BitString W) : ℤ :=
@@ -865,22 +895,21 @@ private theorem signedVal_eq_wordVal (f : ℕ → Bool) (W : ℕ) :
 
 private theorem signedVal_congr {f g : ℕ → Bool} {W : ℕ} (h : ∀ l < W, f l = g l) :
     signedVal f W = signedVal g W := by
-  rw [signedVal_eq_wordVal, signedVal_eq_wordVal]
+  rw [signedVal_eq_wordSum, signedVal_eq_wordSum]
   by_cases hW : W = 0
   · rw [ite_eq_left hW, ite_eq_left hW]
-  · rw [ite_eq_right hW, ite_eq_right hW, h (W - 1) (by omega), wordVal_congr h]
+  · rw [ite_eq_right hW, ite_eq_right hW, h (W - 1) (by omega), wordSum_congr h]
 
 private theorem signedVal_bounds (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W) :
     -((2 : ℤ) ^ (W - 1)) ≤ signedVal f W ∧ signedVal f W < (2 : ℤ) ^ (W - 1) := by
-  have hsplit : wordVal f W = wordVal f (W - 1) + (f (W - 1)).toNat * 2 ^ (W - 1) := by
-    conv_lhs => rw [wordVal, show W = (W - 1) + 1 by omega, Finset.sum_range_succ]
+  have hsplit : wordSum f W = wordSum f (W - 1) + (f (W - 1)).toNat * 2 ^ (W - 1) := by
+    conv_lhs => rw [wordSum, show W = (W - 1) + 1 by omega, Finset.sum_range_succ]
     rfl
-  have hlt : wordVal f (W - 1) < 2 ^ (W - 1) := wordVal_lt f (W - 1)
-  have hltZ : (wordVal f (W - 1) : ℤ) < (2 : ℤ) ^ (W - 1) := by exact_mod_cast hlt
+  have hlt : wordSum f (W - 1) < 2 ^ (W - 1) := wordSum_lt f (W - 1)
+  have hltZ : (wordSum f (W - 1) : ℤ) < (2 : ℤ) ^ (W - 1) := by exact_mod_cast hlt
   have hpow : (2 : ℤ) ^ W = 2 * (2 : ℤ) ^ (W - 1) := by
     conv_lhs => rw [show W = (W - 1) + 1 by omega, pow_succ']
-  rw [signedVal_eq_wordVal]
-  rw [ite_eq_right (by omega : W ≠ 0)]
+  rw [signedVal_eq_wordSum, ite_eq_right (by omega : W ≠ 0)]
   cases hf : f (W - 1)
   · simp only [Bool.false_eq_true, ↓reduceIte, hsplit, hf, Bool.toNat_false, zero_mul, Nat.add_zero]
     omega
@@ -889,10 +918,10 @@ private theorem signedVal_bounds (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W) :
     omega
 
 private theorem signedVal_zmod_eq (f : ℕ → Bool) (W : ℕ) :
-    (signedVal f W : ZMod (2 ^ W)) = (wordVal f W : ZMod (2 ^ W)) := by
-  rw [signedVal_eq_wordVal]
+    (signedVal f W : ZMod (2 ^ W)) = (wordSum f W : ZMod (2 ^ W)) := by
+  rw [signedVal_eq_wordSum]
   by_cases hW : W = 0
-  · subst hW; simp [wordVal]
+  · subst hW; simp [wordSum]
   · rw [ite_eq_right hW]
     split_ifs
     · push_cast
@@ -902,10 +931,10 @@ private theorem signedVal_zmod_eq (f : ℕ → Bool) (W : ℕ) :
     · simp
 
 /-- **Exact two's-complement recovery from `ZMod (2 ^ W)`**: if `|z| < 2 ^ (W - 1)` and
-`wordVal f W ≡ z (mod 2 ^ W)`, then `signedVal f W = z`. -/
+`wordSum f W ≡ z (mod 2 ^ W)`, then `signedVal f W = z`. -/
 private theorem signedVal_eq_of_zmod_eq {f : ℕ → Bool} {W : ℕ} {z : ℤ} (hW : 1 ≤ W)
     (hz : |z| < (2 : ℤ) ^ (W - 1))
-    (hmod : (wordVal f W : ZMod (2 ^ W)) = (z : ZMod (2 ^ W))) :
+    (hmod : (wordSum f W : ZMod (2 ^ W)) = (z : ZMod (2 ^ W))) :
     signedVal f W = z := by
   have heq : (signedVal f W : ZMod (2 ^ W)) = (z : ZMod (2 ^ W)) :=
     (signedVal_zmod_eq f W).trans hmod
@@ -924,44 +953,20 @@ private theorem signedVal_eq_of_zmod_eq {f : ℕ → Bool} {W : ℕ} {z : ℤ} (
   rw [hk0, mul_zero] at hk
   omega
 
-/-- Bitwise complement plus one equals negation modulo `2 ^ W`. -/
-private theorem wordVal_not_add_one_zmod (f : ℕ → Bool) (W : ℕ) :
-    ((wordVal (fun l => !(f l)) W + 1 : ℕ) : ZMod (2 ^ W)) =
-      -(wordVal f W : ZMod (2 ^ W)) := by
-  have hsum : wordVal f W + wordVal (fun l => !(f l)) W + 1 = 2 ^ W := by
-    induction W with
-    | zero => simp [wordVal]
-    | succ W ih =>
-      rw [wordVal, Finset.sum_range_succ, wordVal, Finset.sum_range_succ, pow_succ']
-      have hbit : (f W).toNat + (!(f W)).toNat = 1 := by cases f W <;> decide
-      have hmul : (f W).toNat * 2 ^ W + (!(f W)).toNat * 2 ^ W = 2 ^ W := by
-        rw [← Nat.add_mul, hbit, one_mul]
-      change wordVal f W + (f W).toNat * 2 ^ W +
-        (wordVal (fun l => !(f l)) W + (!(f W)).toNat * 2 ^ W) + 1 = 2 * 2 ^ W
-      omega
-  have hcast :
-      (wordVal f W : ZMod (2 ^ W)) +
-        ((wordVal (fun l => !(f l)) W + 1 : ℕ) : ZMod (2 ^ W)) = 0 := by
-    have : ((wordVal f W + (wordVal (fun l => !(f l)) W + 1) : ℕ) : ZMod (2 ^ W)) = 0 := by
-      rw [show wordVal f W + (wordVal (fun l => !(f l)) W + 1) = 2 ^ W by omega]
-      exact ZMod.natCast_self (2 ^ W)
-    simpa only [Nat.cast_add] using this
-  exact eq_neg_of_add_eq_zero_right hcast
-
 /-- Sign-extending a `(b + 1)`-bit two's-complement word `x` to `W ≥ b + 1` bits preserves its value
 in `ZMod (2 ^ W)`. -/
-private theorem wordVal_signExt_zmod (x : ℕ → Bool) {b W : ℕ} (hbW : b + 1 ≤ W) :
-    (wordVal (fun l => x (min l b)) W : ZMod (2 ^ W)) =
+private theorem wordSum_signExt_zmod (x : ℕ → Bool) {b W : ℕ} (hbW : b + 1 ≤ W) :
+    (wordSum (fun l => x (min l b)) W : ZMod (2 ^ W)) =
       (signedVal x (b + 1) : ZMod (2 ^ W)) := by
-  have hsplit : wordVal (fun l => x (min l b)) W =
-      wordVal x b + (x b).toNat * (2 ^ W - 2 ^ b) := by
-    have h1 : wordVal (fun l => x (min l b)) W =
-        wordVal (fun l => x (min l b)) b +
+  have hsplit : wordSum (fun l => x (min l b)) W =
+      wordSum x b + (x b).toNat * (2 ^ W - 2 ^ b) := by
+    have h1 : wordSum (fun l => x (min l b)) W =
+        wordSum (fun l => x (min l b)) b +
           ∑ k ∈ Finset.range (W - b), (x (min (b + k) b)).toNat * 2 ^ (b + k) := by
-      conv_lhs => rw [wordVal, show W = b + (W - b) by omega, Finset.sum_range_add]
+      conv_lhs => rw [wordSum, show W = b + (W - b) by omega, Finset.sum_range_add]
       rfl
-    have hlo : wordVal (fun l => x (min l b)) b = wordVal x b :=
-      wordVal_congr fun l hl => by rw [Nat.min_eq_left hl.le]
+    have hlo : wordSum (fun l => x (min l b)) b = wordSum x b :=
+      wordSum_congr fun l hl => by rw [Nat.min_eq_left hl.le]
     have hhi : ∑ k ∈ Finset.range (W - b), (x (min (b + k) b)).toNat * 2 ^ (b + k) =
         (x b).toNat * (2 ^ W - 2 ^ b) := by
       have hpow_sum : ∀ m, ∑ k ∈ Finset.range m, 2 ^ k = 2 ^ m - 1 := by
@@ -983,18 +988,16 @@ private theorem wordVal_signExt_zmod (x : ℕ → Bool) {b W : ℕ} (hbW : b + 1
             congr 1
             rw [Nat.mul_sub_left_distrib, mul_one, ← pow_add, show b + (W - b) = W by omega]
     rw [h1, hlo, hhi]
-  have hval_b1 : wordVal x (b + 1) = wordVal x b + (x b).toNat * 2 ^ b := by
-    rw [wordVal, Finset.sum_range_succ]; rfl
+  have hval_b1 : wordSum x (b + 1) = wordSum x b + (x b).toNat * 2 ^ b := by
+    rw [wordSum, Finset.sum_range_succ]; rfl
   have hpow_le : 2 ^ b ≤ 2 ^ W := Nat.pow_le_pow_right two_pos (by omega)
-  rw [signedVal_eq_wordVal]
-  rw [ite_eq_right (Nat.succ_ne_zero b), Nat.add_sub_cancel, hsplit]
+  rw [signedVal_eq_wordSum, ite_eq_right (Nat.succ_ne_zero b), Nat.add_sub_cancel, hsplit]
   cases hx : x b
   · simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, zero_mul, Nat.add_zero, hval_b1,
       hx, Int.cast_natCast]
   · simp only [↓reduceIte, Bool.toNat_true, one_mul, hval_b1, hx]
-    have hpow2 : 2 ^ (b + 1) = 2 ^ b + 2 ^ b := by rw [pow_succ']; ring
-    have heqZ : ((wordVal x b + (2 ^ W - 2 ^ b) : ℕ) : ℤ) =
-        ((wordVal x b + 2 ^ b : ℕ) : ℤ) - (2 : ℤ) ^ (b + 1) + (2 : ℤ) ^ W := by
+    have heqZ : ((wordSum x b + (2 ^ W - 2 ^ b) : ℕ) : ℤ) =
+        ((wordSum x b + 2 ^ b : ℕ) : ℤ) - (2 : ℤ) ^ (b + 1) + (2 : ℤ) ^ W := by
       have hsub : ((2 ^ W - 2 ^ b : ℕ) : ℤ) = (2 : ℤ) ^ W - (2 : ℤ) ^ b := by
         rw [Nat.cast_sub hpow_le]; push_cast; rfl
       rw [Nat.cast_add, hsub, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat]
@@ -1008,10 +1011,10 @@ private theorem wordVal_signExt_zmod (x : ℕ → Bool) {b W : ℕ} (hbW : b + 1
 /-- Signed `W`-bit zero test: `signedVal f W = 0 ↔ ∀ l < W, f l = false` when `1 ≤ W`. -/
 private theorem signedVal_eq_zero_iff (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W) :
     signedVal f W = 0 ↔ ∀ l < W, f l = false := by
-  have hlt : wordVal f W < 2 ^ W := wordVal_lt f W
-  have hltZ : (wordVal f W : ℤ) < (2 : ℤ) ^ W := by exact_mod_cast hlt
-  have hw0 : wordVal f W = 0 ↔ ∀ l < W, f l = false := by
-    rw [wordVal, Finset.sum_eq_zero_iff]
+  have hlt : wordSum f W < 2 ^ W := wordSum_lt f W
+  have hltZ : (wordSum f W : ℤ) < (2 : ℤ) ^ W := by exact_mod_cast hlt
+  have hw0 : wordSum f W = 0 ↔ ∀ l < W, f l = false := by
+    rw [wordSum, Finset.sum_eq_zero_iff]
     constructor
     · intro h l hl
       have := h l (Finset.mem_range.mpr hl)
@@ -1020,8 +1023,7 @@ private theorem signedVal_eq_zero_iff (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W
       cases hf : f l <;> simp [hf] at hb ⊢
     · intro h l hl
       rw [h l (Finset.mem_range.mp hl), Bool.toNat_false, zero_mul]
-  rw [signedVal_eq_wordVal]
-  rw [ite_eq_right (by omega : W ≠ 0)]
+  rw [signedVal_eq_wordSum, ite_eq_right (by omega : W ≠ 0)]
   constructor
   · intro hs
     by_cases htop : f (W - 1) = true
@@ -1039,9 +1041,9 @@ private theorem signedVal_eq_zero_iff (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W
 private theorem signedVal_mod_two_ne_zero_iff (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W) :
     signedVal f W % 2 ≠ 0 ↔ f 0 = true := by
   have heven_pow : (2 : ℤ) ∣ (2 : ℤ) ^ W := dvd_pow_self 2 (by omega)
-  have hword_mod : wordVal f W % 2 = (f 0).toNat := by
+  have hword_mod : wordSum f W % 2 = (f 0).toNat := by
     obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hW
-    rw [show 1 + m = m + 1 by omega, wordVal, Finset.sum_range_succ']
+    rw [show 1 + m = m + 1 by omega, wordSum, Finset.sum_range_succ']
     have h2 : 2 ∣ ∑ k ∈ Finset.range m, (f (k + 1)).toNat * 2 ^ (k + 1) := by
       refine Finset.dvd_sum fun k _ => ?_
       rw [pow_succ']
@@ -1049,25 +1051,23 @@ private theorem signedVal_mod_two_ne_zero_iff (f : ℕ → Bool) {W : ℕ} (hW :
     obtain ⟨q, hq⟩ := h2
     rw [hq, pow_zero, mul_one, Nat.mul_add_mod]
     cases f 0 <;> decide
-  rw [signedVal_eq_wordVal]
-  rw [ite_eq_right (by omega : W ≠ 0)]
+  rw [signedVal_eq_wordSum, ite_eq_right (by omega : W ≠ 0)]
   obtain ⟨q, hq⟩ := heven_pow
   split_ifs
   · rw [hq, Int.sub_emod, Int.mul_emod_right, sub_zero, Int.emod_emod]
-    have : (wordVal f W : ℤ) % 2 = ((wordVal f W % 2 : ℕ) : ℤ) := (Int.natCast_emod ..).symm
+    have : (wordSum f W : ℤ) % 2 = ((wordSum f W % 2 : ℕ) : ℤ) := (Int.natCast_emod ..).symm
     rw [this, hword_mod]
     cases f 0 <;> decide
-  · have : (wordVal f W : ℤ) % 2 = ((wordVal f W % 2 : ℕ) : ℤ) := (Int.natCast_emod ..).symm
+  · have : (wordSum f W : ℤ) % 2 = ((wordSum f W % 2 : ℕ) : ℤ) := (Int.natCast_emod ..).symm
     rw [this, hword_mod]
     cases f 0 <;> decide
 
 /-- Signed `W`-bit nonnegativity test: `0 ≤ signedVal f W ↔ f (W - 1) = false` when `1 ≤ W`. -/
 private theorem signedVal_nonneg_iff (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W) :
     0 ≤ signedVal f W ↔ f (W - 1) = false := by
-  have hlt : wordVal f W < 2 ^ W := wordVal_lt f W
-  have hltZ : (wordVal f W : ℤ) < (2 : ℤ) ^ W := by exact_mod_cast hlt
-  rw [signedVal_eq_wordVal]
-  rw [ite_eq_right (by omega : W ≠ 0)]
+  have hlt : wordSum f W < 2 ^ W := wordSum_lt f W
+  have hltZ : (wordSum f W : ℤ) < (2 : ℤ) ^ W := by exact_mod_cast hlt
+  rw [signedVal_eq_wordSum, ite_eq_right (by omega : W ≠ 0)]
   cases hf : f (W - 1)
   · simp only [Bool.false_eq_true, ↓reduceIte, iff_true]; exact Nat.cast_nonneg _
   · simp only [↓reduceIte, Bool.true_eq_false, iff_false]; omega
@@ -1136,1389 +1136,67 @@ end BoundsAndTwoComplement
 
 section CircuitCompiler
 
-private theorem depth_matMul_slice_le {inLen gBase base V W D : ℕ} {aMat bMat : ℕ → ℕ → ℕ → ℕ}
-    {gs : List (Op × List ℕ)} (hV : 1 ≤ V) (hW : 1 ≤ W)
-    (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ idx < matMulSize V W,
-      gs[gBase + base + idx]? = some (matMulGateCode (inLen + gBase) base V W aMat bMat idx))
-    (hz : depthW inLen gs (zeroWire (inLen + gBase)) ≤ D)
-    (ha : ∀ u < V, ∀ v < V, ∀ l < W, depthW inLen gs (aMat u v l) ≤ D)
-    (hb : ∀ u < V, ∀ v < V, ∀ l < W, depthW inLen gs (bMat u v l) ≤ D) :
-    ∀ u < V, ∀ v < V, ∀ l < W,
-      depthW inLen gs (matEntryOutWire (inLen + gBase) V W base u v l) ≤
-        D + 12 * Nat.size (V * W) + 2 * Nat.size W + 8 := by
-  intro u hu v hv l hl
-  have hme := depth_matEntry_le (gBase := matEntryOffset V W (gBase + base) u v)
-    (zeroW := zeroWire (inLen + gBase)) hV hW hwf
-    (fun idx hidx => by
-      have hpair : u * V + v < V * V := by nlinarith
-      have htot : (u * V + v) * matEntrySize V W + idx < matMulSize V W := by
-        dsimp only [matMulSize]
-        have := Nat.mul_le_mul_right (matEntrySize V W) (Nat.succ_le_of_lt hpair)
-        nlinarith
-      have hget := hslice _ htot
-      rw [show gBase + base + ((u * V + v) * matEntrySize V W + idx) =
-          matEntryOffset V W (gBase + base) u v + idx by dsimp only [matEntryOffset]; omega] at hget
-      rw [hget]
-      congr 1
-      dsimp only [matMulGateCode, matEntryOffset]
-      rw [Nat.mul_add_div_of_lt _ hidx, Nat.mul_add_mod_of_lt hidx, Nat.mul_add_div_of_lt _ hv,
-        Nat.mul_add_mod_of_lt hv, show inLen + gBase + base = inLen + (gBase + base) by omega,
-        Nat.add_assoc])
-    hz (ha u hu) (fun k hk l' hl' => hb k hk v hv l' hl') l hl
-  dsimp only [matEntryOutWire, matEntryOffset] at hme ⊢
-  rwa [show inLen + gBase + (base + (u * V + v) * matEntrySize V W) =
-      inLen + (gBase + base + (u * V + v) * matEntrySize V W) by omega]
-
-private def claOutWire (claW W l : ℕ) : ℕ :=
-  claW + 2 * W + Nat.size W * (3 * W) + 9 * l + 7
-
-private theorem claOutWire_lt {claW W l : ℕ} (hl : l < W) :
-    claOutWire claW W l < claW + claSize W := by
-  dsimp only [claOutWire, claSize]; omega
-
-private theorem sumOutWire_lt {baseW N W l : ℕ} (hl : l < W) :
-    sumOutWire baseW N W l < baseW + sumBlockSize N W := by
-  dsimp only [sumOutWire, sumBlockSize, claSize]; omega
-
-private theorem matEntrySize_le {V W : ℕ} (hV : 1 ≤ V) (hW : 1 ≤ W) :
-    matEntrySize V W ≤ 51 * V * W ^ 2 := by
-  have hsb := sumBlockSize_VW_le hV hW
-  dsimp only [matEntrySize, ppSize]
-  have : V * W * W = V * W ^ 2 := by ring
-  linarith
-
-/-! #### 3.1 Negation (`-x mod 2^W`) and `OR`-tree gadgets -/
-
-private def negWordSize (W : ℕ) : ℕ := W + claSize W
-
-private def negWordOutWire (baseW W l : ℕ) : ℕ := claOutWire (baseW + W) W l
-
-private def negWordGateCode (zeroW oneW baseW W : ℕ) (aW : ℕ → ℕ) (idx : ℕ) : Op × List ℕ :=
-  if idx < W then (Op.not, [aW idx])
-  else
-    claGateCode zeroW (baseW + W) W (fun l => baseW + l)
-      (fun l => if l = 0 then oneW else zeroW) (idx - W)
-
-private theorem negWordOutWire_lt {baseW W l : ℕ} (hl : l < W) :
-    negWordOutWire baseW W l < baseW + negWordSize W := by
-  have := claOutWire_lt (claW := baseW + W) hl
-  dsimp only [negWordOutWire, negWordSize]; omega
-
-private theorem negWordGateCode_wf {zeroW oneW baseW W idx : ℕ} {aW : ℕ → ℕ} (hW : 1 ≤ W)
-    (hz : zeroW < baseW) (ho : oneW < baseW) (ha : ∀ l < W, aW l < baseW)
-    (hidx : idx < negWordSize W) :
-    (negWordGateCode zeroW oneW baseW W aW idx).2.length =
-        signature.Arity (negWordGateCode zeroW oneW baseW W aW idx).1 ∧
-      ∀ w ∈ (negWordGateCode zeroW oneW baseW W aW idx).2, w < baseW + idx := by
-  dsimp only [negWordGateCode]
-  by_cases h1 : idx < W
-  · rw [ite_eq_left h1]
-    refine ⟨rfl, fun w hw => ?_⟩
-    simp only [List.mem_singleton] at hw
-    exact hw ▸ (ha idx h1).trans_le (Nat.le_add_right _ _)
-  · rw [ite_eq_right h1]
-    have hrem : idx - W < claSize W := by dsimp only [negWordSize] at *; omega
-    obtain ⟨hlen, hlt⟩ := claGateCode_wf (zeroW := zeroW) (claW := baseW + W) (W := W)
-      (aW := fun l => baseW + l) (bW := fun l => if l = 0 then oneW else zeroW)
-      hW (by omega) (fun l hl => by omega) (fun l _ => by split_ifs <;> omega) hrem
-    exact ⟨hlen, fun w hw => by have := hlt w hw; omega⟩
-
-private theorem depth_negWord_le {inLen gBase zeroW oneW W D : ℕ} {aW : ℕ → ℕ}
-    {gs : List (Op × List ℕ)} (_hW : 1 ≤ W)
-    (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ idx < negWordSize W,
-      gs[gBase + idx]? = some (negWordGateCode zeroW oneW (inLen + gBase) W aW idx))
-    (hz : depthW inLen gs zeroW ≤ D) (ho : depthW inLen gs oneW ≤ D)
-    (ha : ∀ l < W, depthW inLen gs (aW l) ≤ D) :
-    ∀ l < W, depthW inLen gs (negWordOutWire (inLen + gBase) W l) ≤
-      D + 2 * Nat.size W + 8 := by
-  have hnot : ∀ l < W, depthW inLen gs (inLen + gBase + l) ≤ D + 1 := by
-    intro l hl
-    have hget := hslice l (by dsimp only [negWordSize]; omega)
-    dsimp only [negWordGateCode] at hget
-    rw [ite_eq_left hl] at hget
-    have hd := depth_gate_not hwf hget
-    have h1 := ha l hl
-    rw [show inLen + gBase + l = inLen + (gBase + l) by omega]
-    omega
-  have hcla := depth_cla_le (gBase := gBase + W) (zeroW := zeroW) (W := W)
-    (aW := fun l => inLen + gBase + l) (bW := fun l => if l = 0 then oneW else zeroW)
-    (D := D + 1) hwf (fun idx hidx => by
-      have hget := hslice (W + idx) (by dsimp only [negWordSize]; omega)
-      rw [show gBase + (W + idx) = gBase + W + idx by omega] at hget
-      rw [hget]; congr 1
-      dsimp only [negWordGateCode]
-      rw [ite_eq_right (by omega), Nat.add_sub_cancel_left,
-        show inLen + (gBase + W) = inLen + gBase + W by omega])
-    (by omega) hnot (fun l _ => by split_ifs <;> omega)
-  intro l hl
-  have h := hcla l hl
-  dsimp only [negWordOutWire, claOutWire]
-  rw [show inLen + gBase + W = inLen + (gBase + W) by omega]
-  omega
-
-private theorem eval_negWord_zmod {inLen gBase zeroW oneW W : ℕ} {aW : ℕ → ℕ}
-    {x : BitString inLen} {gs : List (Op × List ℕ)} (hW : 1 ≤ W)
-    (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ idx < negWordSize W,
-      gs[gBase + idx]? = some (negWordGateCode zeroW oneW (inLen + gBase) W aW idx))
-    (hz : evalW gs x zeroW = false) (ho : evalW gs x oneW = true) :
-    (wordVal (fun l => evalW gs x (negWordOutWire (inLen + gBase) W l)) W : ZMod (2 ^ W)) =
-      -(wordVal (fun l => evalW gs x (aW l)) W : ZMod (2 ^ W)) := by
-  have hnot : ∀ l < W, evalW gs x (inLen + gBase + l) = !(evalW gs x (aW l)) := by
-    intro l hl
-    have hget := hslice l (by dsimp only [negWordSize]; omega)
-    dsimp only [negWordGateCode] at hget
-    rw [ite_eq_left hl] at hget
-    rw [show inLen + gBase + l = inLen + (gBase + l) by omega]
-    exact eval_gate_not hwf hget
-  have hcla := eval_cla (gBase := gBase + W) (zeroW := zeroW) (W := W)
-    (aW := fun l => inLen + gBase + l) (bW := fun l => if l = 0 then oneW else zeroW)
-    (x := x) hwf (fun idx hidx => by
-      have hget := hslice (W + idx) (by dsimp only [negWordSize]; omega)
-      rw [show gBase + (W + idx) = gBase + W + idx by omega] at hget
-      rw [hget]; congr 1
-      dsimp only [negWordGateCode]
-      rw [ite_eq_right (by omega), Nat.add_sub_cancel_left,
-        show inLen + (gBase + W) = inLen + gBase + W by omega]) hz
-  have h1 : wordVal (fun l => evalW gs x (if l = 0 then oneW else zeroW)) W = 1 := by
-    refine (wordVal_congr fun l _ => ?_).trans (wordVal_one_at_zero hW)
-    by_cases hl : l = 0
-    · simp only [hl, ↓reduceIte, decide_true]; exact ho
-    · simp only [hl, ↓reduceIte, decide_false]; exact hz
-  have hnot_val : wordVal (fun l => evalW gs x (inLen + gBase + l)) W =
-      wordVal (fun l => !(evalW gs x (aW l))) W := wordVal_congr hnot
-  have hout_eq : (fun l => evalW gs x (negWordOutWire (inLen + gBase) W l)) =
-      fun l => evalW gs x
-        (inLen + (gBase + W) + 2 * W + Nat.size W * (3 * W) + 9 * l + 7) := by
-    funext l; dsimp only [negWordOutWire, claOutWire]; congr 1; omega
-  rw [hout_eq, hcla, h1, hnot_val, ZMod.natCast_mod]
-  exact wordVal_not_add_one_zmod (fun l => evalW gs x (aW l)) W
-
-/-- Gate count of a balanced binary OR-tree over `W` inputs. -/
-private def orTreeSize (W : ℕ) : ℕ := 2 * leafCount W - 1
-
-/-- Output wire of a balanced binary OR-tree of width `W` placed at wire base `baseW`. -/
-private def orTreeOutWire (baseW W : ℕ) : ℕ := baseW + (2 * leafCount W - 2)
-
-/-- Closed-form gate emitter at local index `idx` for a balanced binary OR-tree over
-`aW 0 .. aW (W - 1)`. -/
-private def orTreeGateCode (baseW W : ℕ) (aW : ℕ → ℕ) (idx : ℕ) : Op × List ℕ :=
-  let P := leafCount W
-  if idx < P then
-    if idx < W then (Op.or, [aW idx, aW idx]) else (Op.const false, [])
-  else
-    let m := idx - P
-    (Op.or, [baseW + 2 * m, baseW + 2 * m + 1])
-
-/-- Well-formedness of `orTreeGateCode`. -/
-private theorem orTreeGateCode_wf {baseW W idx : ℕ} {aW : ℕ → ℕ}
-    (ha : ∀ l < W, aW l < baseW) (hidx : idx < orTreeSize W) :
-    (orTreeGateCode baseW W aW idx).2.length = signature.Arity (orTreeGateCode baseW W aW idx).1 ∧
-      ∀ w ∈ (orTreeGateCode baseW W aW idx).2, w < baseW + idx := by
-  dsimp only [orTreeGateCode, orTreeSize] at *
-  by_cases h1 : idx < leafCount W
-  · rw [ite_eq_left h1]
-    by_cases h2 : idx < W
-    · rw [ite_eq_left h2]
-      refine ⟨rfl, fun w hw => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with rfl | rfl <;> exact (ha idx h2).trans_le (Nat.le_add_right _ _)
-    · rw [ite_eq_right h2]
-      exact ⟨rfl, fun _ h => by cases h⟩
-  · rw [ite_eq_right h1]
-    refine ⟨rfl, fun w hw => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    rcases hw with rfl | rfl <;> omega
-
-private theorem revHeap_zero {n q : ℕ} (hq : q < 2 ^ (Nat.size n - 0)) :
-    2 * leafCount n - 2 ^ (Nat.size n - 0 + 1) + q = q ∧ q < leafCount n := by
-  have hP : leafCount n = 2 ^ Nat.size n := rfl
-  refine ⟨by rw [Nat.sub_zero, pow_succ', ← hP]; omega, by simpa only [Nat.sub_zero, ← hP] using hq⟩
-
-private theorem revHeap_step {n lvl q : ℕ} (hn : 1 ≤ n) (hlvl : lvl + 1 ≤ Nat.size n)
-    (hq : q < 2 ^ (Nat.size n - (lvl + 1))) :
-    ¬ 2 * leafCount n - 2 ^ (Nat.size n - (lvl + 1) + 1) + q < leafCount n ∧
-      2 * leafCount n - 2 ^ (Nat.size n - (lvl + 1) + 1) + q - leafCount n < leafCount n - 1 ∧
-      2 * (2 * leafCount n - 2 ^ (Nat.size n - (lvl + 1) + 1) + q - leafCount n) =
-        2 * leafCount n - 2 ^ (Nat.size n - lvl + 1) + 2 * q ∧
-      2 * (2 * leafCount n - 2 ^ (Nat.size n - (lvl + 1) + 1) + q - leafCount n) + 1 =
-        2 * leafCount n - 2 ^ (Nat.size n - lvl + 1) + (2 * q + 1) ∧
-      2 * q < 2 ^ (Nat.size n - lvl) ∧ 2 * q + 1 < 2 ^ (Nat.size n - lvl) := by
-  have hP : leafCount n = 2 ^ Nat.size n := rfl
-  have hP2 : 2 ≤ leafCount n := two_le_leafCount hn
-  have hstep : Nat.size n - lvl = Nat.size n - (lvl + 1) + 1 := by omega
-  have hpow_ge : 2 ^ (Nat.size n - (lvl + 1) + 1) ≤ leafCount n := by
-    rw [hP]; exact Nat.pow_le_pow_right two_pos (by omega)
-  have hp0 : 2 ^ (Nat.size n - (lvl + 1) + 1) = 2 * 2 ^ (Nat.size n - (lvl + 1)) := by
-    rw [pow_succ']
-  have hp1 : 2 ^ (Nat.size n - lvl + 1) = 2 * 2 ^ (Nat.size n - (lvl + 1) + 1) := by
-    rw [hstep, pow_succ']
-  have hq' : 2 * q + 1 < 2 ^ (Nat.size n - lvl) := by rw [hstep, pow_succ']; omega
-  exact ⟨by omega, by omega, by omega, by omega, by omega, hq'⟩
-
-private theorem revHeap_top {n : ℕ} (hn : 1 ≤ n) :
-    ¬ 2 * leafCount n - 2 < leafCount n ∧ 2 * leafCount n - 2 - leafCount n = leafCount n - 2 := by
-  have := two_le_leafCount hn
-  omega
-
-private theorem getElem?_orTree_leaf {inLen gBase W q : ℕ} {aW : ℕ → ℕ}
-    {gs : List (Op × List ℕ)} (hW : 1 ≤ W)
-    (hslice : ∀ idx < orTreeSize W,
-      gs[gBase + idx]? = some (orTreeGateCode (inLen + gBase) W aW idx))
-    (hq : q < leafCount W) :
-    gs[gBase + q]? = some (if q < W then (Op.or, [aW q, aW q]) else (Op.const false, [])) := by
-  have hP2 := two_le_leafCount hW
-  have hget := hslice q (by dsimp only [orTreeSize]; omega)
-  dsimp only [orTreeGateCode] at hget
-  rwa [ite_eq_left hq] at hget
-
-private theorem getElem?_orTree_internal {inLen gBase W lvl q : ℕ} {aW : ℕ → ℕ}
-    {gs : List (Op × List ℕ)} (hW : 1 ≤ W)
-    (hslice : ∀ idx < orTreeSize W,
-      gs[gBase + idx]? = some (orTreeGateCode (inLen + gBase) W aW idx))
-    (hlvl : lvl + 1 ≤ Nat.size W) (hq : q < 2 ^ (Nat.size W - (lvl + 1))) :
-    gs[gBase + (2 * leafCount W - 2 ^ (Nat.size W - (lvl + 1) + 1) + q)]? =
-      some (Op.or,
-        [inLen + gBase + (2 * leafCount W - 2 ^ (Nat.size W - lvl + 1) + 2 * q),
-         inLen + gBase + (2 * leafCount W - 2 ^ (Nat.size W - lvl + 1) + (2 * q + 1))]) := by
-  have hP2 : 2 ≤ leafCount W := two_le_leafCount hW
-  obtain ⟨hgeP, hm_lt, hchild, _, _, _⟩ := revHeap_step hW hlvl hq
-  have hget := hslice (2 * leafCount W - 2 ^ (Nat.size W - (lvl + 1) + 1) + q)
-    (by dsimp only [orTreeSize]; omega)
-  dsimp only [orTreeGateCode] at hget
-  rw [ite_eq_right hgeP, hchild] at hget
-  simpa only [Nat.add_assoc] using hget
-
-private theorem exists_lt_two_pow_succ_iff {lvl q : ℕ} {P : ℕ → Prop} :
-    (∃ t < 2 ^ (lvl + 1), P (q * 2 ^ (lvl + 1) + t)) ↔
-      (∃ t < 2 ^ lvl, P (2 * q * 2 ^ lvl + t)) ∨
-      (∃ t < 2 ^ lvl, P ((2 * q + 1) * 2 ^ lvl + t)) := by
-  have hL (t : ℕ) : q * 2 ^ (lvl + 1) + t = 2 * q * 2 ^ lvl + t := by rw [pow_succ']; ring
-  have hR (t : ℕ) : q * 2 ^ (lvl + 1) + (2 ^ lvl + t) = (2 * q + 1) * 2 ^ lvl + t := by
-    rw [pow_succ']; ring
-  constructor
-  · rintro ⟨t, ht, hP⟩
-    by_cases htl : t < 2 ^ lvl
-    · exact Or.inl ⟨t, htl, by rwa [← hL]⟩
-    · refine Or.inr ⟨t - 2 ^ lvl, by rw [pow_succ'] at ht; omega, ?_⟩
-      rw [← hR, show 2 ^ lvl + (t - 2 ^ lvl) = t by omega]; exact hP
-  · rintro (⟨t, ht, hP⟩ | ⟨t, ht, hP⟩)
-    · exact ⟨t, ht.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_succ _)), by rwa [hL]⟩
-    · exact ⟨2 ^ lvl + t, by rw [pow_succ']; omega, by rwa [hR]⟩
-
-/-- Logarithmic depth bound for a balanced binary OR-tree slice. -/
-private theorem depth_orTree_le {inLen gBase W D : ℕ} {aW : ℕ → ℕ}
-    {gs : List (Op × List ℕ)} (hW : 1 ≤ W)
-    (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ idx < orTreeSize W,
-      gs[gBase + idx]? = some (orTreeGateCode (inLen + gBase) W aW idx))
-    (ha : ∀ l < W, depthW inLen gs (aW l) ≤ D) :
-    depthW inLen gs (orTreeOutWire (inLen + gBase) W) ≤ D + Nat.size W + 1 := by
-  set r := Nat.size W
-  set P := leafCount W
-  have hlevel : ∀ lvl ≤ r, ∀ q < 2 ^ (r - lvl),
-      depthW inLen gs (inLen + gBase + (2 * P - 2 ^ (r - lvl + 1) + q)) ≤ D + lvl + 1 := by
-    intro lvl hlvl
-    induction lvl with
-    | zero =>
-      intro q hq
-      obtain ⟨hidx, hqP⟩ := revHeap_zero hq
-      have hget := getElem?_orTree_leaf hW hslice hqP
-      rw [hidx, Nat.add_assoc]
-      by_cases hqW : q < W
-      · rw [ite_eq_left hqW] at hget
-        have hd := depth_gate_or hwf hget
-        have h1 := ha q hqW
-        omega
-      · rw [ite_eq_right hqW] at hget
-        have hd := depth_gate_const hwf hget
-        omega
-    | succ lvl ih =>
-      intro q hq
-      obtain ⟨_, _, _, _, hq0, hq1⟩ := revHeap_step hW hlvl hq
-      have hd := depth_gate_or hwf (getElem?_orTree_internal hW hslice hlvl hq)
-      have h1 := ih (by omega) (2 * q) hq0
-      have h2 := ih (by omega) (2 * q + 1) hq1
-      dsimp only [P, r] at h1 h2 ⊢
-      rw [Nat.add_assoc, hd]
-      omega
-  have htop := hlevel r le_rfl 0 (by simp)
-  simpa only [Nat.sub_self, zero_add, pow_one, Nat.add_zero, orTreeOutWire] using htop
-
-/-- Exact evaluation of a balanced binary OR-tree slice. -/
-private theorem eval_orTree_iff {inLen gBase W : ℕ} {aW : ℕ → ℕ}
-    {x : BitString inLen} {gs : List (Op × List ℕ)} (hW : 1 ≤ W)
-    (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ idx < orTreeSize W,
-      gs[gBase + idx]? = some (orTreeGateCode (inLen + gBase) W aW idx)) :
-    evalW gs x (orTreeOutWire (inLen + gBase) W) = true ↔
-      ∃ l < W, evalW gs x (aW l) = true := by
-  set r := Nat.size W
-  set P := leafCount W
-  have hlevel : ∀ lvl ≤ r, ∀ q < 2 ^ (r - lvl),
-      evalW gs x (inLen + gBase + (2 * P - 2 ^ (r - lvl + 1) + q)) = true ↔
-        ∃ t < 2 ^ lvl, q * 2 ^ lvl + t < W ∧ evalW gs x (aW (q * 2 ^ lvl + t)) = true := by
-    intro lvl hlvl
-    induction lvl with
-    | zero =>
-      intro q hq
-      obtain ⟨hidx, hqP⟩ := revHeap_zero hq
-      have hget := getElem?_orTree_leaf hW hslice hqP
-      rw [hidx, Nat.add_assoc]
-      simp only [pow_zero, Nat.lt_one_iff, mul_one, exists_eq_left, Nat.add_zero]
-      by_cases hqW : q < W
-      · rw [ite_eq_left hqW] at hget
-        rw [eval_gate_or hwf hget, Bool.or_self]
-        exact ⟨fun h => ⟨hqW, h⟩, fun h => h.2⟩
-      · rw [ite_eq_right hqW] at hget
-        rw [eval_gate_const hwf hget]
-        simp [hqW]
-    | succ lvl ih =>
-      intro q hq
-      obtain ⟨_, _, _, _, hq0, hq1⟩ := revHeap_step hW hlvl hq
-      have hget := getElem?_orTree_internal hW hslice hlvl hq
-      rw [Nat.add_assoc, eval_gate_or hwf hget, Bool.or_eq_true,
-        ih (by omega) (2 * q) hq0, ih (by omega) (2 * q + 1) hq1]
-      exact (exists_lt_two_pow_succ_iff (P := fun k => k < W ∧ evalW gs x (aW k) = true)).symm
-  have htop := hlevel r le_rfl 0 (by simp)
-  simp only [Nat.sub_self, zero_add, pow_one, Nat.add_zero, zero_mul] at htop
-  rw [orTreeOutWire, htop]
-  exact ⟨fun ⟨t, _, hlt, he⟩ => ⟨t, hlt, he⟩,
-    fun ⟨l, hl, he⟩ => ⟨l, hl.trans (Nat.lt_size_self W), hl, he⟩⟩
-
-/-! #### 3.2 Closed-form layout geometry for the Berkowitz circuit -/
-
-/-- Local offset of the base-matrix region inside a Berkowitz block (`2`, after `false`/`true`). -/
-private def baseOff : ℕ := 2
-private def negAOff (n W : ℕ) : ℕ := baseOff + n * n * W
-private def sqOff (n W : ℕ) : ℕ := negAOff n W + n * n * negWordSize W
-private def sqBlockOff (n W k s : ℕ) : ℕ := sqOff n W + (k * Nat.size n + s) * matMulSize n W
-private def vecStepSize (n W : ℕ) : ℕ := n * matEntrySize n W
-private def vecOff (n W : ℕ) : ℕ := sqOff n W + n * Nat.size n * matMulSize n W
-private def vecBlockOff (n W k m s : ℕ) : ℕ :=
-  vecOff n W + ((k * n + m) * Nat.size n + s) * vecStepSize n W
-private def coeffOff (n W : ℕ) : ℕ := vecOff n W + n * n * Nat.size n * vecStepSize n W
-private def coeffBlockOff (n W k m : ℕ) : ℕ := coeffOff n W + (k * n + m) * matEntrySize n W
-private def treeOff (n W : ℕ) : ℕ := coeffOff n W + n * n * matEntrySize n W
-private def treeNodeOff (n W m : ℕ) : ℕ := treeOff n W + m * matMulSize (n + 1) W
-private def signOff (n W : ℕ) : ℕ := treeOff n W + (leafCount n - 1) * matMulSize (n + 1) W
-private def postOff (n W : ℕ) : ℕ := signOff n W + negWordSize W
-/-- Total gate count of a Berkowitz determinant block for `n × n` matrices and `W`-bit words. -/
-private def berkTotalGates (n W : ℕ) : ℕ := postOff n W + orTreeSize W + 2
-
-private def matAWire (inLen n W u v l : ℕ) : ℕ := inLen + baseOff + (u * n + v) * W + l
-
-private def negAWire (inLen n W u v l : ℕ) : ℕ :=
-  negWordOutWire (inLen + negAOff n W + (u * n + v) * negWordSize W) W l
-
-private def subMatWire (inLen n W k u v l : ℕ) : ℕ :=
-  if k < u ∧ k < v then matAWire inLen n W u v l else zeroWire inLen
-
-private def sqWire (inLen n W k s u v l : ℕ) : ℕ :=
-  if s = 0 then subMatWire inLen n W k u v l
-  else matEntryOutWire inLen n W (sqBlockOff n W k (s - 1)) u v l
-
-private def row0Wire (inLen n W k j l : ℕ) : ℕ :=
-  if k < j then matAWire inLen n W k j l else zeroWire inLen
-
-private def vecWire (inLen n W k m s j l : ℕ) : ℕ :=
-  if s = 0 then row0Wire inLen n W k j l
-  else
-    sumOutWire
-      (inLen + vecBlockOff n W k m (s - 1) + j * matEntrySize n W + ppSize n W) (n * W) W l
-
-private def coeffWire (inLen n W k m l : ℕ) : ℕ :=
-  sumOutWire (inLen + coeffBlockOff n W k m + ppSize n W) (n * W) W l
-
-private def berkMatWire (inLen n W k u v l : ℕ) : ℕ :=
-  if v ≤ u ∧ u ≤ n - k ∧ v < n - k then
-    if u - v = 0 then idWire inLen 0 0 l
-    else if u - v = 1 then negAWire inLen n W k k l
-    else coeffWire inLen n W k (u - v - 2) l
-  else zeroWire inLen
-
-private def treeChildWire (inLen n W c u v l : ℕ) : ℕ :=
-  if c < leafCount n then
-    if c < n then berkMatWire inLen n W c u v l else idWire inLen u v l
-  else
-    matEntryOutWire inLen (n + 1) W (treeNodeOff n W (c - leafCount n)) u v l
-
-private def treeRootWire (inLen n W u v l : ℕ) : ℕ :=
-  matEntryOutWire inLen (n + 1) W (treeNodeOff n W (leafCount n - 2)) u v l
-
-/-- Output wire carrying bit `l` of `A.det (mod 2 ^ W)` in a Berkowitz block at base `inLen`. -/
-private def detOutWire (inLen n W l : ℕ) : ℕ :=
-  if n % 2 = 0 then treeRootWire inLen n W n 0 l
-  else negWordOutWire (inLen + signOff n W) W l
-
-/-- Output wire testing whether `A.det ≡ 0 (mod 2 ^ W)` in a Berkowitz block at base `inLen`. -/
-private def detZeroOutWire (inLen n W : ℕ) : ℕ := inLen + postOff n W + orTreeSize W
-private def detOddOutWire (inLen n W : ℕ) : ℕ := detOutWire inLen n W 0
-/-- Output wire testing whether the sign bit (MSB) of `A.det` is `false` in a Berkowitz block. -/
-private def detNonnegOutWire (inLen n W : ℕ) : ℕ := inLen + postOff n W + orTreeSize W + 1
-
-/-- Closed-form gate emitter at zero-based gate index `i` for the Berkowitz circuit on `inLen`
-input wires, `n × n` matrices, and `W`-bit two's-complement arithmetic. -/
-private def berkGateCode (inLen n W : ℕ) (baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ) (i : ℕ) :
-    Op × List ℕ :=
-  if i = 0 then (Op.const false, [])
-  else if i = 1 then (Op.const true, [])
-  else if i < negAOff n W then
-    let rem := i - baseOff
-    let pair := rem / W
-    let l := rem % W
-    baseBitGate (pair / n) (pair % n) l
-  else if i < sqOff n W then
-    let rem := i - negAOff n W
-    let pair := rem / negWordSize W
-    let off := rem % negWordSize W
-    negWordGateCode (zeroWire inLen) (oneWire inLen)
-      (inLen + negAOff n W + pair * negWordSize W) W
-      (matAWire inLen n W (pair / n) (pair % n)) off
-  else if i < vecOff n W then
-    let rem := i - sqOff n W
-    let blk := rem / matMulSize n W
-    let off := rem % matMulSize n W
-    let k := blk / Nat.size n
-    let s := blk % Nat.size n
-    matMulGateCode inLen (sqBlockOff n W k s) n W
-      (sqWire inLen n W k s) (sqWire inLen n W k s) off
-  else if i < coeffOff n W then
-    let rem := i - vecOff n W
-    let blk := rem / vecStepSize n W
-    let inBlk := rem % vecStepSize n W
-    let km := blk / Nat.size n
-    let s := blk % Nat.size n
-    let k := km / n
-    let m := km % n
-    let j := inBlk / matEntrySize n W
-    let off := inBlk % matEntrySize n W
-    matEntryGateCode (zeroWire inLen)
-      (inLen + vecBlockOff n W k m s + j * matEntrySize n W) n W
-      (vecWire inLen n W k m s)
-      (fun p l => if bitAt m s then sqWire inLen n W k s p j l else idWire inLen p j l) off
-  else if i < treeOff n W then
-    let rem := i - coeffOff n W
-    let km := rem / matEntrySize n W
-    let off := rem % matEntrySize n W
-    let k := km / n
-    let m := km % n
-    matEntryGateCode (zeroWire inLen) (inLen + coeffBlockOff n W k m) n W
-      (vecWire inLen n W k m (Nat.size n))
-      (fun j l => if k < j then negAWire inLen n W j k l else zeroWire inLen) off
-  else if i < signOff n W then
-    let rem := i - treeOff n W
-    let m := rem / matMulSize (n + 1) W
-    let off := rem % matMulSize (n + 1) W
-    matMulGateCode inLen (treeNodeOff n W m) (n + 1) W
-      (treeChildWire inLen n W (2 * m)) (treeChildWire inLen n W (2 * m + 1)) off
-  else if i < postOff n W then
-    negWordGateCode (zeroWire inLen) (oneWire inLen) (inLen + signOff n W) W
-      (treeRootWire inLen n W n 0) (i - signOff n W)
-  else if i < postOff n W + orTreeSize W then
-    orTreeGateCode (inLen + postOff n W) W (detOutWire inLen n W) (i - postOff n W)
-  else if i = postOff n W + orTreeSize W then
-    (Op.not, [orTreeOutWire (inLen + postOff n W) W])
-  else
-    (Op.not, [detOutWire inLen n W (W - 1)])
-
-/-- Gate list of a complete Berkowitz determinant block at wire base `inLen`. -/
-private def berkGates (inLen n W : ℕ) (baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ) :
-    List (Op × List ℕ) :=
-  (List.range (berkTotalGates n W)).map (berkGateCode inLen n W baseBitGate)
-
-/-- Length of `berkGates`. -/
-private theorem length_berkGates (inLen n W : ℕ) (baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ) :
-    (berkGates inLen n W baseBitGate).length = berkTotalGates n W := by
-  simp only [berkGates, List.length_map, List.length_range]
-
-/-- Well-formedness predicate for the base-matrix gate specification `baseBitGate` feeding a
-Berkowitz block at wire base `inLen`. -/
-private def BerkBaseWf (inLen n W : ℕ) (baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ) : Prop :=
-  ∀ u < n, ∀ v < n, ∀ l < W,
-    (baseBitGate u v l).2.length = signature.Arity (baseBitGate u v l).1 ∧
-      ∀ w ∈ (baseBitGate u v l).2, w < inLen
-
-/-! #### 3.3 Wire-bound and well-formedness lemmas -/
-
-private theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < b) (hc : c < d) : a * d + c < b * d := by
-  have := Nat.mul_le_mul_right d (Nat.succ_le_of_lt ha); nlinarith
-
-private theorem berkOff_mono (n W : ℕ) :
-    2 = baseOff ∧ baseOff ≤ negAOff n W ∧ negAOff n W ≤ sqOff n W ∧ sqOff n W ≤ vecOff n W ∧
-    vecOff n W ≤ coeffOff n W ∧ coeffOff n W ≤ treeOff n W ∧ treeOff n W ≤ signOff n W ∧
-    signOff n W ≤ postOff n W ∧ postOff n W + orTreeSize W + 2 = berkTotalGates n W := by
-  dsimp only [berkTotalGates, postOff, signOff, treeOff, coeffOff, vecOff, sqOff, negAOff, baseOff]
-  omega
-
-private theorem matAWire_lt {inLen n W u v l : ℕ} (hu : u < n) (hv : v < n) (hl : l < W) :
-    matAWire inLen n W u v l < inLen + negAOff n W := by
-  have := mul_add_lt_mul (mul_add_lt_mul hu hv) hl
-  dsimp only [matAWire, negAOff]; omega
-
-private theorem negAWire_lt {inLen n W u v l : ℕ} (hu : u < n) (hv : v < n) (hl : l < W) :
-    negAWire inLen n W u v l < inLen + sqOff n W := by
-  have h1 := Nat.mul_le_mul_right (negWordSize W) (Nat.succ_le_of_lt (mul_add_lt_mul hu hv))
-  have h3 := negWordOutWire_lt (baseW := inLen + negAOff n W + (u * n + v) * negWordSize W) hl
-  dsimp only [negAWire, sqOff]; nlinarith
-
-private theorem sqWire_lt {inLen n W k s u v l : ℕ} (_hk : k < n) (_hs : s ≤ Nat.size n)
-    (hu : u < n) (hv : v < n) (hl : l < W) :
-    sqWire inLen n W k s u v l < inLen + sqBlockOff n W k s := by
-  cases s with
-  | zero =>
-    have := berkOff_mono n W
-    simp only [sqWire, subMatWire, ↓reduceIte]
-    split_ifs
-    · have h := matAWire_lt (inLen := inLen) hu hv hl
-      dsimp only [sqBlockOff]; omega
-    · dsimp only [zeroWire, sqBlockOff]; omega
-  | succ s =>
-    simp only [sqWire, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel]
-    have h := matEntryOutWire_lt (n := inLen) (base := sqBlockOff n W k s) hu hv hl
-    have hstep : sqBlockOff n W k (s + 1) = sqBlockOff n W k s + matMulSize n W := by
-      dsimp only [sqBlockOff]; rw [← Nat.add_assoc, Nat.add_mul, Nat.one_mul]; omega
-    omega
-
-private theorem sqWire_lt_vecOff {inLen n W k s u v l : ℕ} (hk : k < n) (hs : s < Nat.size n)
-    (hu : u < n) (hv : v < n) (hl : l < W) :
-    sqWire inLen n W k s u v l < inLen + vecOff n W := by
-  have h := sqWire_lt (inLen := inLen) hk hs.le hu hv hl
-  have hmul := Nat.mul_le_mul_right (matMulSize n W) (mul_add_lt_mul hk hs).le
-  dsimp only [sqBlockOff, vecOff] at h ⊢; omega
-
-private theorem vecWire_lt {inLen n W k m s j l : ℕ} (hk : k < n) (_hm : m < n)
-    (_hs : s ≤ Nat.size n) (hj : j < n) (hl : l < W) :
-    vecWire inLen n W k m s j l < inLen + vecBlockOff n W k m s := by
-  cases s with
-  | zero =>
-    have := berkOff_mono n W
-    simp only [vecWire, row0Wire, ↓reduceIte]
-    split_ifs
-    · have h := matAWire_lt (inLen := inLen) hk hj hl
-      dsimp only [vecBlockOff]; omega
-    · dsimp only [zeroWire, vecBlockOff]; omega
-  | succ s =>
-    simp only [vecWire, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel]
-    have h1 := sumOutWire_lt
-      (baseW := inLen + vecBlockOff n W k m s + j * matEntrySize n W + ppSize n W)
-      (N := n * W) hl
-    have h2 := Nat.mul_le_mul_right (matEntrySize n W) (Nat.succ_le_of_lt hj)
-    have hme : matEntrySize n W = ppSize n W + sumBlockSize (n * W) W := rfl
-    have hstep : vecBlockOff n W k m (s + 1) = vecBlockOff n W k m s + vecStepSize n W := by
-      dsimp only [vecBlockOff]; rw [← Nat.add_assoc, Nat.add_mul, Nat.one_mul]; omega
-    dsimp only [vecStepSize] at hstep; nlinarith
-
-private theorem vecWire_lt_coeffOff {inLen n W k m j l : ℕ} (hk : k < n) (hm : m < n)
-    (hj : j < n) (hl : l < W) :
-    vecWire inLen n W k m (Nat.size n) j l < inLen + coeffOff n W := by
-  have h := vecWire_lt (inLen := inLen) hk hm le_rfl hj hl
-  have hkm : (k * n + m) * Nat.size n + Nat.size n ≤ n * n * Nat.size n := by
-    have := Nat.mul_le_mul_right (Nat.size n) (Nat.succ_le_of_lt (mul_add_lt_mul hk hm)); nlinarith
-  have hmul := Nat.mul_le_mul_right (vecStepSize n W) hkm
-  dsimp only [vecBlockOff, coeffOff] at h ⊢; omega
-
-private theorem coeffWire_lt_treeOff {inLen n W k m l : ℕ} (hk : k < n) (hm : m < n) (hl : l < W) :
-    coeffWire inLen n W k m l < inLen + treeOff n W := by
-  have h1 := sumOutWire_lt (baseW := inLen + coeffBlockOff n W k m + ppSize n W) (N := n * W) hl
-  have hmul := Nat.mul_le_mul_right (matEntrySize n W) (Nat.succ_le_of_lt (mul_add_lt_mul hk hm))
-  have hme : matEntrySize n W = ppSize n W + sumBlockSize (n * W) W := rfl
-  dsimp only [coeffWire, coeffBlockOff, treeOff] at h1 ⊢; nlinarith
-
-private theorem berkMatWire_lt_treeOff {inLen n W k u v l : ℕ} (hk : k < n)
-    (_hu : u < n + 1) (_hv : v < n + 1) (hl : l < W) :
-    berkMatWire inLen n W k u v l < inLen + treeOff n W := by
-  have := berkOff_mono n W
-  dsimp only [berkMatWire]
-  split_ifs with h1 h2 h3
-  · dsimp only [idWire, oneWire, zeroWire]; split_ifs <;> omega
-  · have h := negAWire_lt (inLen := inLen) hk hk hl; omega
-  · exact coeffWire_lt_treeOff hk (by omega) hl
-  · dsimp only [zeroWire]; omega
-
-private theorem treeChildWire_lt {inLen n W m c u v l : ℕ} (_hn : 1 ≤ n)
-    (hc : c ≤ 2 * m + 1) (_hm : m < leafCount n - 1)
-    (hu : u < n + 1) (hv : v < n + 1) (hl : l < W) :
-    treeChildWire inLen n W c u v l < inLen + treeNodeOff n W m := by
-  have := berkOff_mono n W
-  dsimp only [treeChildWire]
-  by_cases hcP : c < leafCount n
-  · rw [ite_eq_left hcP]
-    by_cases hcn : c < n
-    · rw [ite_eq_left hcn]
-      have h := berkMatWire_lt_treeOff (inLen := inLen) hcn hu hv hl
-      dsimp only [treeNodeOff]; omega
-    · rw [ite_eq_right hcn]
-      dsimp only [idWire, oneWire, zeroWire, treeNodeOff]; split_ifs <;> omega
-  · rw [ite_eq_right hcP]
-    have h := matEntryOutWire_lt (n := inLen) (V := n + 1)
-      (base := treeNodeOff n W (c - leafCount n)) hu hv hl
-    have hmul := Nat.mul_le_mul_right (matMulSize (n + 1) W) (show c - leafCount n + 1 ≤ m by omega)
-    dsimp only [treeNodeOff] at h ⊢; nlinarith
-
-private theorem treeRootWire_lt_signOff {inLen n W u v l : ℕ} (hn : 1 ≤ n)
-    (hu : u < n + 1) (hv : v < n + 1) (hl : l < W) :
-    treeRootWire inLen n W u v l < inLen + signOff n W := by
-  have hP2 := two_le_leafCount hn
-  have h := matEntryOutWire_lt (n := inLen) (V := n + 1)
-    (base := treeNodeOff n W (leafCount n - 2)) hu hv hl
-  have hmul : (leafCount n - 2) * matMulSize (n + 1) W + matMulSize (n + 1) W =
-      (leafCount n - 1) * matMulSize (n + 1) W := by
-    rw [show leafCount n - 1 = (leafCount n - 2) + 1 by omega, Nat.add_mul, Nat.one_mul]
-  dsimp only [treeRootWire, treeNodeOff, signOff] at h ⊢; omega
-
-private theorem detOutWire_lt_postOff {inLen n W l : ℕ} (hn : 1 ≤ n) (hl : l < W) :
-    detOutWire inLen n W l < inLen + postOff n W := by
-  dsimp only [detOutWire]
-  split_ifs
-  · have h := treeRootWire_lt_signOff (inLen := inLen) hn (Nat.lt_succ_self n) (Nat.succ_pos n) hl
-    dsimp only [postOff]; omega
-  · exact (negWordOutWire_lt (baseW := inLen + signOff n W) hl).trans_eq
-      (by dsimp only [postOff]; omega)
-
-private theorem div_mod_decomp {a B C : ℕ} (hC : 0 < C) (ha : a < B * C) :
-    a / C < B ∧ a % C < C ∧ a / C * C + a % C = a :=
-  ⟨Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm]), Nat.mod_lt _ hC, Nat.div_add_mod' a C⟩
-
-private theorem berkGateCode_ge_coeffOff {inLen n W i : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hi : coeffOff n W ≤ i) :
-    berkGateCode inLen n W baseBitGate i =
-      if i < treeOff n W then
-        let rem := i - coeffOff n W
-        let km := rem / matEntrySize n W
-        let off := rem % matEntrySize n W
-        let k := km / n
-        let m := km % n
-        matEntryGateCode (zeroWire inLen) (inLen + coeffBlockOff n W k m) n W
-          (vecWire inLen n W k m (Nat.size n))
-          (fun j l => if k < j then negAWire inLen n W j k l else zeroWire inLen) off
-      else if i < signOff n W then
-        let rem := i - treeOff n W
-        let m := rem / matMulSize (n + 1) W
-        let off := rem % matMulSize (n + 1) W
-        matMulGateCode inLen (treeNodeOff n W m) (n + 1) W
-          (treeChildWire inLen n W (2 * m)) (treeChildWire inLen n W (2 * m + 1)) off
-      else if i < postOff n W then
-        negWordGateCode (zeroWire inLen) (oneWire inLen) (inLen + signOff n W) W
-          (treeRootWire inLen n W n 0) (i - signOff n W)
-      else if i < postOff n W + orTreeSize W then
-        orTreeGateCode (inLen + postOff n W) W (detOutWire inLen n W) (i - postOff n W)
-      else if i = postOff n W + orTreeSize W then
-        (Op.not, [orTreeOutWire (inLen + postOff n W) W])
-      else
-        (Op.not, [detOutWire inLen n W (W - 1)]) := by
-  have hmo := berkOff_mono n W
-  dsimp only [berkGateCode]
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-
-private theorem berkGateCode_wf_lo {inLen n W i : ℕ} {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hn : 1 ≤ n) (hW : 1 ≤ W) (hbase : BerkBaseWf inLen n W baseBitGate) (hi : i < coeffOff n W) :
-    let g := berkGateCode inLen n W baseBitGate i
-    g.2.length = signature.Arity g.1 ∧ ∀ w ∈ g.2, w < inLen + i := by
-  have hmo := berkOff_mono n W
-  have hr : 1 ≤ Nat.size n := Nat.size_pos.mpr hn
-  have hme_pos := matEntrySize_pos hn hW
-  have hmm_pos := matMulSize_pos hn hW
-  have hvs_pos : 0 < vecStepSize n W := Nat.mul_pos hn hme_pos
-  have hnw_pos : 0 < negWordSize W := by dsimp only [negWordSize]; omega
-  dsimp only [berkGateCode]
-  by_cases hi0 : i = 0
-  · rw [ite_eq_left hi0]
-    exact ⟨rfl, fun _ h => by cases h⟩
-  rw [ite_eq_right hi0]
-  by_cases hi1 : i = 1
-  · rw [ite_eq_left hi1]
-    exact ⟨rfl, fun _ h => by cases h⟩
-  rw [ite_eq_right hi1]
-  by_cases hR1 : i < negAOff n W
-  · rw [ite_eq_left hR1]
-    obtain ⟨hpair, hl, _⟩ := div_mod_decomp hW
-      (by dsimp only [negAOff] at hR1; omega : i - baseOff < n * n * W)
-    obtain ⟨hu, hv, _⟩ := div_mod_decomp hn hpair
-    obtain ⟨hlen, hlt⟩ := hbase _ hu _ hv _ hl
-    exact ⟨hlen, fun w hw => (hlt w hw).trans_le (Nat.le_add_right inLen i)⟩
-  rw [ite_eq_right hR1]
-  by_cases hR2 : i < sqOff n W
-  · rw [ite_eq_left hR2]
-    obtain ⟨hpair, hoff, hdiv⟩ := div_mod_decomp hnw_pos
-      (by dsimp only [sqOff] at hR2; omega : i - negAOff n W < n * n * negWordSize W)
-    obtain ⟨hu, hv, _⟩ := div_mod_decomp hn hpair
-    obtain ⟨hlen, hlt⟩ := negWordGateCode_wf (zeroW := zeroWire inLen) (oneW := oneWire inLen)
-      (baseW := inLen + negAOff n W + (i - negAOff n W) / negWordSize W * negWordSize W) (W := W)
-      (aW := matAWire inLen n W ((i - negAOff n W) / negWordSize W / n)
-        ((i - negAOff n W) / negWordSize W % n)) hW
-      (by dsimp only [zeroWire]; omega) (by dsimp only [oneWire]; omega)
-      (fun l hl => (matAWire_lt hu hv hl).trans_le (Nat.le_add_right _ _)) hoff
-    refine ⟨hlen, fun w hw => ?_⟩
-    have := hlt w hw
-    omega
-  rw [ite_eq_right hR2]
-  by_cases hR3 : i < vecOff n W
-  · rw [ite_eq_left hR3]
-    obtain ⟨hblk, hoff, hdiv⟩ := div_mod_decomp hmm_pos
-      (by dsimp only [vecOff] at hR3; omega : i - sqOff n W < n * Nat.size n * matMulSize n W)
-    obtain ⟨hk, hs, hblk_eq⟩ := div_mod_decomp hr hblk
-    set k := (i - sqOff n W) / matMulSize n W / Nat.size n
-    set s := (i - sqOff n W) / matMulSize n W % Nat.size n
-    obtain ⟨hlen, hlt⟩ := matMulGateCode_wf (n := inLen) (base := sqBlockOff n W k s)
-      (V := n) (W := W) (aMat := sqWire inLen n W k s) (bMat := sqWire inLen n W k s)
-      hn hW (by dsimp only [sqBlockOff]; omega)
-      (fun u hu v hv l hl => sqWire_lt hk hs.le hu hv hl)
-      (fun u hu v hv l hl => sqWire_lt hk hs.le hu hv hl) hoff
-    refine ⟨hlen, fun w hw => ?_⟩
-    have := hlt w hw
-    dsimp only [sqBlockOff] at this
-    rw [hblk_eq] at this
-    omega
-  rw [ite_eq_right hR3, ite_eq_left hi]
-  obtain ⟨hblk, hinBlk, hdiv1⟩ := div_mod_decomp hvs_pos
-    (by dsimp only [coeffOff] at hi; omega :
-      i - vecOff n W < n * n * Nat.size n * vecStepSize n W)
-  obtain ⟨hkm, hs, hblk_eq⟩ := div_mod_decomp hr hblk
-  obtain ⟨hk, hm, hkm_eq⟩ := div_mod_decomp hn hkm
-  obtain ⟨hj, hoff, hdiv2⟩ := div_mod_decomp hme_pos
-    (hinBlk : (i - vecOff n W) % vecStepSize n W < n * matEntrySize n W)
-  set k := (i - vecOff n W) / vecStepSize n W / Nat.size n / n
-  set m := (i - vecOff n W) / vecStepSize n W / Nat.size n % n
-  set s := (i - vecOff n W) / vecStepSize n W % Nat.size n
-  set j := (i - vecOff n W) % vecStepSize n W / matEntrySize n W
-  obtain ⟨hlen, hlt⟩ := matEntryGateCode_wf (zeroW := zeroWire inLen)
-    (entryW := inLen + vecBlockOff n W k m s + j * matEntrySize n W) (V := n) (W := W)
-    (aW := vecWire inLen n W k m s)
-    (bW := fun p l => if bitAt m s then sqWire inLen n W k s p j l else idWire inLen p j l)
-    hn hW (by dsimp only [zeroWire, vecBlockOff]; omega)
-    (fun p hp l hl => (vecWire_lt hk hm hs.le hp hl).trans_le (Nat.le_add_right _ _))
-    (fun p hp l hl => by
-      split_ifs
-      · exact (sqWire_lt_vecOff hk hs hp hj hl).trans_le (by dsimp only [vecBlockOff]; omega)
-      · dsimp only [idWire, oneWire, zeroWire, vecBlockOff]
-        split_ifs <;> omega)
-    hoff
-  refine ⟨hlen, fun w hw => ?_⟩
-  have := hlt w hw
-  dsimp only [vecBlockOff] at this
-  rw [hkm_eq, hblk_eq] at this
-  omega
-
-private theorem berkGateCode_wf_hi {inLen n W i : ℕ} {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hn : 1 ≤ n) (hW : 1 ≤ W) (hlo : coeffOff n W ≤ i) :
-    let g := berkGateCode inLen n W baseBitGate i
-    g.2.length = signature.Arity g.1 ∧ ∀ w ∈ g.2, w < inLen + i := by
-  have hmo := berkOff_mono n W
-  have hme_pos := matEntrySize_pos hn hW
-  have hmm1_pos := matMulSize_pos (by omega : 1 ≤ n + 1) hW
-  dsimp only
-  rw [berkGateCode_ge_coeffOff hlo]
-  by_cases hR5 : i < treeOff n W
-  · rw [ite_eq_left hR5]
-    obtain ⟨hkm, hoff, hdiv⟩ := div_mod_decomp hme_pos
-      (by dsimp only [treeOff] at hR5; omega : i - coeffOff n W < n * n * matEntrySize n W)
-    obtain ⟨hk, hm, hkm_eq⟩ := div_mod_decomp hn hkm
-    set k := (i - coeffOff n W) / matEntrySize n W / n
-    set m := (i - coeffOff n W) / matEntrySize n W % n
-    obtain ⟨hlen, hlt⟩ := matEntryGateCode_wf (zeroW := zeroWire inLen)
-      (entryW := inLen + coeffBlockOff n W k m) (V := n) (W := W)
-      (aW := vecWire inLen n W k m (Nat.size n))
-      (bW := fun j l => if k < j then negAWire inLen n W j k l else zeroWire inLen)
-      hn hW (by dsimp only [zeroWire, coeffBlockOff]; omega)
-      (fun j hj l hl => (vecWire_lt_coeffOff hk hm hj hl).trans_le
-        (by dsimp only [coeffBlockOff]; omega))
-      (fun j hj l hl => by
-        split_ifs
-        · exact (negAWire_lt hj hk hl).trans_le (by dsimp only [coeffBlockOff]; omega)
-        · dsimp only [zeroWire, coeffBlockOff]; omega)
-      hoff
-    refine ⟨hlen, fun w hw => ?_⟩
-    have := hlt w hw
-    dsimp only [coeffBlockOff] at this
-    rw [hkm_eq] at this
-    omega
-  rw [ite_eq_right hR5]
-  by_cases hR6 : i < signOff n W
-  · rw [ite_eq_left hR6]
-    obtain ⟨hm, hoff, hdiv⟩ := div_mod_decomp hmm1_pos
-      (by dsimp only [signOff] at hR6; omega :
-        i - treeOff n W < (leafCount n - 1) * matMulSize (n + 1) W)
-    set m := (i - treeOff n W) / matMulSize (n + 1) W
-    obtain ⟨hlen, hlt⟩ := matMulGateCode_wf (n := inLen) (base := treeNodeOff n W m)
-      (V := n + 1) (W := W) (aMat := treeChildWire inLen n W (2 * m))
-      (bMat := treeChildWire inLen n W (2 * m + 1)) (Nat.succ_pos n) hW
-      (by dsimp only [treeNodeOff]; omega)
-      (fun u hu v hv l hl => treeChildWire_lt hn (by omega) hm hu hv hl)
-      (fun u hu v hv l hl => treeChildWire_lt hn le_rfl hm hu hv hl) hoff
-    refine ⟨hlen, fun w hw => ?_⟩
-    have := hlt w hw
-    dsimp only [treeNodeOff] at this
-    omega
-  rw [ite_eq_right hR6]
-  by_cases hR7 : i < postOff n W
-  · rw [ite_eq_left hR7]
-    obtain ⟨hlen, hlt⟩ := negWordGateCode_wf (zeroW := zeroWire inLen) (oneW := oneWire inLen)
-      (baseW := inLen + signOff n W) (W := W) (aW := treeRootWire inLen n W n 0) hW
-      (by dsimp only [zeroWire]; omega) (by dsimp only [oneWire]; omega)
-      (fun l hl => treeRootWire_lt_signOff hn (Nat.lt_succ_self n) (Nat.succ_pos n) hl)
-      (by dsimp only [postOff] at hR7; omega : i - signOff n W < negWordSize W)
-    refine ⟨hlen, fun w hw => ?_⟩
-    have := hlt w hw
-    omega
-  rw [ite_eq_right hR7]
-  by_cases hR8 : i < postOff n W + orTreeSize W
-  · rw [ite_eq_left hR8]
-    obtain ⟨hlen, hlt⟩ := orTreeGateCode_wf (W := W) (fun l hl => detOutWire_lt_postOff hn hl)
-      (by omega : i - postOff n W < orTreeSize W)
-    refine ⟨hlen, fun w hw => ?_⟩
-    have := hlt w hw
-    omega
-  rw [ite_eq_right hR8]
-  by_cases hR9 : i = postOff n W + orTreeSize W
-  · rw [ite_eq_left hR9]
-    refine ⟨rfl, fun w hw => ?_⟩
-    simp only [List.mem_singleton] at hw
-    have hPW := two_le_leafCount hW
-    subst hw
-    dsimp only [orTreeOutWire, orTreeSize] at *
-    omega
-  · rw [ite_eq_right hR9]
-    refine ⟨rfl, fun w hw => ?_⟩
-    simp only [List.mem_singleton] at hw
-    have h := detOutWire_lt_postOff (inLen := inLen) hn (by omega : W - 1 < W)
-    subst hw
-    omega
-
-/-- Well-formedness of a complete Berkowitz block at wire base `inLen`. -/
-private theorem isCodeFrom_berkGates {inLen n W : ℕ} {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hn : 1 ≤ n) (hW : 1 ≤ W) (hbase : BerkBaseWf inLen n W baseBitGate) :
-    Program.IsCodeFrom signature inLen 0 (berkGates inLen n W baseBitGate) := by
-  refine Program.isCodeFrom_of_getElem fun i hi => ?_
-  rw [length_berkGates] at hi
-  simp only [berkGates, List.getElem_map, List.getElem_range, Nat.add_zero]
-  by_cases hlo : i < coeffOff n W
-  · exact berkGateCode_wf_lo hn hW hbase hlo
-  · exact berkGateCode_wf_hi hn hW (Nat.le_of_not_lt hlo)
-
-/-! #### 3.4 Gate-slice lookup lemmas -/
-
-private theorem getElem?_berkGates {inLen n W i : ℕ} {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hi : i < berkTotalGates n W) :
-    (berkGates inLen n W baseBitGate)[i]? = some (berkGateCode inLen n W baseBitGate i) := by
-  simp only [berkGates, List.getElem?_map, List.getElem?_range hi, Option.map_some]
-
-private theorem getElem?_of_berkSlice {inLen gBase n W i : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} {gs : List (Op × List ℕ)} {g : Op × List ℕ}
-    (hslice : ∀ j < berkTotalGates n W,
-      gs[gBase + j]? = some (berkGateCode (inLen + gBase) n W baseBitGate j))
-    (hget : (berkGates (inLen + gBase) n W baseBitGate)[i]? = some g) :
-    gs[gBase + i]? = some g := by
-  have hi : i < berkTotalGates n W := by
-    rw [← length_berkGates (inLen := inLen + gBase) (baseBitGate := baseBitGate)]
-    exact (List.getElem?_eq_some_iff.mp hget).1
-  rw [hslice i hi, ← getElem?_berkGates hi, hget]
-
-private theorem getElem?_berkGates_zero {inLen n W : ℕ} {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} :
-    (berkGates inLen n W baseBitGate)[0]? = some (Op.const false, []) := by
-  have := berkOff_mono n W
-  rw [getElem?_berkGates (by omega)]; rfl
-
-private theorem getElem?_berkGates_one {inLen n W : ℕ} {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} :
-    (berkGates inLen n W baseBitGate)[1]? = some (Op.const true, []) := by
-  have := berkOff_mono n W
-  rw [getElem?_berkGates (by omega)]; rfl
-
-private theorem getElem?_berkGates_base {inLen n W u v l : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hu : u < n) (hv : v < n) (hl : l < W) :
-    (berkGates inLen n W baseBitGate)[baseOff + (u * n + v) * W + l]? =
-      some (baseBitGate u v l) := by
-  have hmo := berkOff_mono n W
-  have hlt : baseOff + (u * n + v) * W + l < negAOff n W := by
-    have := mul_add_lt_mul (mul_add_lt_mul hu hv) hl; dsimp only [negAOff]; omega
-  rw [getElem?_berkGates (by omega)]; congr 1
-  dsimp only [berkGateCode]
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hlt,
-    show baseOff + (u * n + v) * W + l - baseOff = (u * n + v) * W + l by omega,
-    Nat.mul_add_div_of_lt _ hl, Nat.mul_add_mod_of_lt hl,
-    Nat.mul_add_div_of_lt _ hv, Nat.mul_add_mod_of_lt hv]
-
-private theorem getElem?_berkGates_negA {inLen n W u v idx : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hu : u < n) (hv : v < n) (hidx : idx < negWordSize W) :
-    (berkGates inLen n W baseBitGate)[negAOff n W + (u * n + v) * negWordSize W + idx]? =
-      some (negWordGateCode (zeroWire inLen) (oneWire inLen)
-        (inLen + (negAOff n W + (u * n + v) * negWordSize W)) W (matAWire inLen n W u v) idx) := by
-  have hmo := berkOff_mono n W
-  have hlt : negAOff n W + (u * n + v) * negWordSize W + idx < sqOff n W := by
-    have := mul_add_lt_mul (mul_add_lt_mul hu hv) hidx; dsimp only [sqOff]; omega
-  rw [getElem?_berkGates (by omega)]; congr 1
-  dsimp only [berkGateCode]
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hlt,
-    show negAOff n W + (u * n + v) * negWordSize W + idx - negAOff n W =
-      (u * n + v) * negWordSize W + idx by omega,
-    Nat.mul_add_div_of_lt _ hidx, Nat.mul_add_mod_of_lt hidx,
-    Nat.mul_add_div_of_lt _ hv, Nat.mul_add_mod_of_lt hv, Nat.add_assoc]
-
-private theorem getElem?_berkGates_sq {inLen n W k s idx : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hk : k < n) (hs : s < Nat.size n) (hidx : idx < matMulSize n W) :
-    (berkGates inLen n W baseBitGate)[sqBlockOff n W k s + idx]? =
-      some (matMulGateCode inLen (sqBlockOff n W k s) n W
-        (sqWire inLen n W k s) (sqWire inLen n W k s) idx) := by
-  have hmo := berkOff_mono n W
-  have hlt : sqBlockOff n W k s + idx < vecOff n W := by
-    have := mul_add_lt_mul (mul_add_lt_mul hk hs) hidx; dsimp only [sqBlockOff, vecOff]; omega
-  rw [getElem?_berkGates (by omega)]; congr 1
-  dsimp only [berkGateCode]
-  have hge : sqOff n W ≤ sqBlockOff n W k s := Nat.le_add_right _ _
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_right (by omega), ite_eq_left hlt,
-    show sqBlockOff n W k s + idx - sqOff n W = (k * Nat.size n + s) * matMulSize n W + idx by
-      dsimp only [sqBlockOff]; omega,
-    Nat.mul_add_div_of_lt _ hidx, Nat.mul_add_mod_of_lt hidx,
-    Nat.mul_add_div_of_lt _ hs, Nat.mul_add_mod_of_lt hs]
-
-private theorem getElem?_berkGates_vec {inLen n W k m s j idx : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hk : k < n) (hm : m < n) (hs : s < Nat.size n) (hj : j < n) (hidx : idx < matEntrySize n W) :
-    (berkGates inLen n W baseBitGate)[vecBlockOff n W k m s + j * matEntrySize n W + idx]? =
-      some (matEntryGateCode (zeroWire inLen)
-        (inLen + (vecBlockOff n W k m s + j * matEntrySize n W)) n W
-        (vecWire inLen n W k m s)
-        (fun p l => if bitAt m s then sqWire inLen n W k s p j l else idWire inLen p j l) idx) := by
-  have hmo := berkOff_mono n W
-  have hinBlk : j * matEntrySize n W + idx < vecStepSize n W := mul_add_lt_mul hj hidx
-  have hlt : vecBlockOff n W k m s + j * matEntrySize n W + idx < coeffOff n W := by
-    have := mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul hk hm) hs) hinBlk
-    dsimp only [vecBlockOff, coeffOff]; omega
-  rw [getElem?_berkGates (by omega)]; congr 1
-  dsimp only [berkGateCode]
-  have hge : vecOff n W ≤ vecBlockOff n W k m s := Nat.le_add_right _ _
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hlt,
-    show vecBlockOff n W k m s + j * matEntrySize n W + idx - vecOff n W =
-      ((k * n + m) * Nat.size n + s) * vecStepSize n W + (j * matEntrySize n W + idx) by
-      dsimp only [vecBlockOff]; omega,
-    Nat.mul_add_div_of_lt _ hinBlk, Nat.mul_add_mod_of_lt hinBlk,
-    Nat.mul_add_div_of_lt _ hs, Nat.mul_add_mod_of_lt hs,
-    Nat.mul_add_div_of_lt _ hm, Nat.mul_add_mod_of_lt hm,
-    Nat.mul_add_div_of_lt _ hidx, Nat.mul_add_mod_of_lt hidx, Nat.add_assoc]
-
-private theorem getElem?_berkGates_coeff {inLen n W k m idx : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hk : k < n) (hm : m < n) (hidx : idx < matEntrySize n W) :
-    (berkGates inLen n W baseBitGate)[coeffBlockOff n W k m + idx]? =
-      some (matEntryGateCode (zeroWire inLen) (inLen + coeffBlockOff n W k m) n W
-        (vecWire inLen n W k m (Nat.size n))
-        (fun j l => if k < j then negAWire inLen n W j k l else zeroWire inLen) idx) := by
-  have hmo := berkOff_mono n W
-  have hlt : coeffBlockOff n W k m + idx < treeOff n W := by
-    have := mul_add_lt_mul (mul_add_lt_mul hk hm) hidx
-    dsimp only [coeffBlockOff, treeOff]
-    omega
-  rw [getElem?_berkGates (by omega),
-    berkGateCode_ge_coeffOff (by dsimp only [coeffBlockOff]; omega), ite_eq_left hlt]
-  congr 1
-  dsimp only
-  rw [show coeffBlockOff n W k m + idx - coeffOff n W = (k * n + m) * matEntrySize n W + idx by
-      dsimp only [coeffBlockOff]; omega,
-    Nat.mul_add_div_of_lt _ hidx, Nat.mul_add_mod_of_lt hidx,
-    Nat.mul_add_div_of_lt _ hm, Nat.mul_add_mod_of_lt hm]
-
-private theorem getElem?_berkGates_tree {inLen n W m idx : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hm : m < leafCount n - 1) (hidx : idx < matMulSize (n + 1) W) :
-    (berkGates inLen n W baseBitGate)[treeNodeOff n W m + idx]? =
-      some (matMulGateCode inLen (treeNodeOff n W m) (n + 1) W
-        (treeChildWire inLen n W (2 * m)) (treeChildWire inLen n W (2 * m + 1)) idx) := by
-  have hmo := berkOff_mono n W
-  have hlt : treeNodeOff n W m + idx < signOff n W := by
-    have := mul_add_lt_mul hm hidx
-    dsimp only [treeNodeOff, signOff]
-    omega
-  rw [getElem?_berkGates (by omega),
-    berkGateCode_ge_coeffOff (by dsimp only [treeNodeOff]; omega),
-    ite_eq_right (by dsimp only [treeNodeOff]; omega), ite_eq_left hlt]
-  congr 1
-  dsimp only
-  rw [show treeNodeOff n W m + idx - treeOff n W = m * matMulSize (n + 1) W + idx by
-      dsimp only [treeNodeOff]; omega,
-    Nat.mul_add_div_of_lt _ hidx, Nat.mul_add_mod_of_lt hidx]
-
-private theorem getElem?_berkGates_sign {inLen n W idx : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hidx : idx < negWordSize W) :
-    (berkGates inLen n W baseBitGate)[signOff n W + idx]? =
-      some (negWordGateCode (zeroWire inLen) (oneWire inLen) (inLen + signOff n W) W
-        (treeRootWire inLen n W n 0) idx) := by
-  have hmo := berkOff_mono n W
-  have hlt : signOff n W + idx < postOff n W := by dsimp only [postOff]; omega
-  rw [getElem?_berkGates (by omega), berkGateCode_ge_coeffOff (by omega),
-    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hlt, Nat.add_sub_cancel_left]
-
-private theorem berkGateCode_ge_postOff {inLen n W i : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hi : postOff n W ≤ i) :
-    berkGateCode inLen n W baseBitGate i =
-      if i < postOff n W + orTreeSize W then
-        orTreeGateCode (inLen + postOff n W) W (detOutWire inLen n W) (i - postOff n W)
-      else if i = postOff n W + orTreeSize W then
-        (Op.not, [orTreeOutWire (inLen + postOff n W) W])
-      else
-        (Op.not, [detOutWire inLen n W (W - 1)]) := by
-  have hmo := berkOff_mono n W
-  dsimp only [berkGateCode]
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-
-private theorem getElem?_berkGates_orTree {inLen n W idx : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hidx : idx < orTreeSize W) :
-    (berkGates inLen n W baseBitGate)[postOff n W + idx]? =
-      some (orTreeGateCode (inLen + postOff n W) W (detOutWire inLen n W) idx) := by
-  have hmo := berkOff_mono n W
-  rw [getElem?_berkGates (by omega), berkGateCode_ge_postOff (by omega),
-    ite_eq_left (by omega), Nat.add_sub_cancel_left]
-
-private theorem getElem?_berkGates_detZero {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} :
-    (berkGates inLen n W baseBitGate)[postOff n W + orTreeSize W]? =
-      some (Op.not, [orTreeOutWire (inLen + postOff n W) W]) := by
-  have hmo := berkOff_mono n W
-  rw [getElem?_berkGates (by omega), berkGateCode_ge_postOff (by omega),
-    ite_eq_right (by omega), ite_eq_left rfl]
-
-private theorem getElem?_berkGates_detNonneg {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} :
-    (berkGates inLen n W baseBitGate)[postOff n W + orTreeSize W + 1]? =
-      some (Op.not, [detOutWire inLen n W (W - 1)]) := by
-  have hmo := berkOff_mono n W
-  rw [getElem?_berkGates (by omega), berkGateCode_ge_postOff (by omega),
-    ite_eq_right (by omega), ite_eq_right (by omega)]
-
-/-! #### 3.5 Quadratic-logarithmic depth bound for all Berkowitz output wires -/
-
-/-- Closed-form quadratic-logarithmic depth upper bound for a Berkowitz block. -/
-private def berkDepthBound (n W : ℕ) : ℕ :=
-  let stepD := 12 * Nat.size ((n + 1) * W) + 2 * Nat.size W + 8
-  (3 * Nat.size n + 1) * stepD + 6 * Nat.size W + 22
-
-/-- Depth bounds through the base, negated-matrix, and repeated-squaring stages of an embedded
-Berkowitz block. -/
-private theorem depth_berkGates_slice_sq_le {inLen gBase n W D₀ : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} {gs : List (Op × List ℕ)}
-    (hn : 1 ≤ n) (hW : 1 ≤ W) (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ i < berkTotalGates n W,
-      gs[gBase + i]? = some (berkGateCode (inLen + gBase) n W baseBitGate i))
-    (hdBase : ∀ u < n, ∀ v < n, ∀ l < W, ∀ w ∈ (baseBitGate u v l).2, depthW inLen gs w ≤ D₀) :
-    let stepD := 12 * Nat.size ((n + 1) * W) + 2 * Nat.size W + 8
-    depthW inLen gs (zeroWire (inLen + gBase)) = 1 ∧
-    depthW inLen gs (oneWire (inLen + gBase)) = 1 ∧
-    (∀ u < n, ∀ v < n, ∀ l < W, depthW inLen gs (matAWire (inLen + gBase) n W u v l) ≤ D₀ + 1) ∧
-    (∀ u < n, ∀ v < n, ∀ l < W,
-      depthW inLen gs (negAWire (inLen + gBase) n W u v l) ≤ D₀ + 2 * Nat.size W + 9) ∧
-    (∀ s ≤ Nat.size n, ∀ k < n, ∀ u < n, ∀ v < n, ∀ l < W,
-      depthW inLen gs (sqWire (inLen + gBase) n W k s u v l) ≤ D₀ + 1 + s * stepD) := by
-  intro stepD
-  have hstep_mono : 12 * Nat.size (n * W) + 2 * Nat.size W + 8 ≤ stepD := by
-    have h1 := Nat.size_le_size (Nat.mul_le_mul_right W (by omega : n ≤ n + 1))
-    dsimp only [stepD]
-    omega
-  have hdz : depthW inLen gs (zeroWire (inLen + gBase)) = 1 := by
-    have h0 := getElem?_of_berkSlice hslice
-      (getElem?_berkGates_zero (inLen := inLen + gBase) (n := n) (W := W)
-        (baseBitGate := baseBitGate))
-    simpa only [zeroWire, Nat.add_zero] using depth_gate_const hwf h0
-  have hdo : depthW inLen gs (oneWire (inLen + gBase)) = 1 := by
-    have h1 := getElem?_of_berkSlice hslice
-      (getElem?_berkGates_one (inLen := inLen + gBase) (n := n) (W := W)
-        (baseBitGate := baseBitGate))
-    simpa only [oneWire, Nat.add_assoc] using depth_gate_const hwf h1
-  have hdA : ∀ u < n, ∀ v < n, ∀ l < W,
-      depthW inLen gs (matAWire (inLen + gBase) n W u v l) ≤ D₀ + 1 := by
-    intro u hu v hv l hl
-    have hget := getElem?_of_berkSlice hslice (getElem?_berkGates_base hu hv hl)
-    have h := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate inLen 0)
-      (by simpa only [List.length_replicate] using hwf) hget
-    rw [List.length_replicate] at h
-    dsimp only [matAWire]
-    rw [show inLen + gBase + baseOff + (u * n + v) * W + l =
-        inLen + (gBase + (baseOff + (u * n + v) * W + l)) by omega]
-    change (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate inLen 0) gs).getD
-      (inLen + (gBase + (baseOff + (u * n + v) * W + l))) 0 ≤ D₀ + 1
-    rw [h]
-    simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
-    refine Nat.add_le_add_right (Finset.sup_le fun a _ => ?_) 1
-    rcases ha : (baseBitGate u v l).2[a.val]? with _ | w
-    · exact Nat.zero_le _
-    · exact hdBase u hu v hv l hl w (List.mem_of_getElem? ha)
-  have hdNegA : ∀ u < n, ∀ v < n, ∀ l < W,
-      depthW inLen gs (negAWire (inLen + gBase) n W u v l) ≤ D₀ + 2 * Nat.size W + 9 := by
-    intro u hu v hv l hl
-    have h := depth_negWord_le
-      (gBase := gBase + (negAOff n W + (u * n + v) * negWordSize W)) (D := D₀ + 1)
-      hW hwf (fun idx hidx => by
-        have hg := getElem?_of_berkSlice hslice (getElem?_berkGates_negA hu hv hidx)
-        rw [Nat.add_assoc, hg]
-        congr 1
-        rw [Nat.add_assoc])
-      (by omega) (by omega) (hdA u hu v hv) l hl
-    dsimp only [negAWire]
-    rw [show inLen + gBase + negAOff n W + (u * n + v) * negWordSize W =
-        inLen + (gBase + (negAOff n W + (u * n + v) * negWordSize W)) by omega]
-    omega
-  have hdSq : ∀ s ≤ Nat.size n, ∀ k < n, ∀ u < n, ∀ v < n, ∀ l < W,
-      depthW inLen gs (sqWire (inLen + gBase) n W k s u v l) ≤ D₀ + 1 + s * stepD := by
-    intro s hs
-    induction s with
-    | zero =>
-      intro k _ u hu v hv l hl
-      simp only [sqWire, subMatWire, ↓reduceIte, zero_mul, Nat.add_zero]
-      split_ifs
-      · exact hdA u hu v hv l hl
-      · omega
-    | succ s ih =>
-      intro k hk u hu v hv l hl
-      have hs_lt : s < Nat.size n := hs
-      have hm := depth_matMul_slice_le (gBase := gBase) (base := sqBlockOff n W k s)
-        (D := D₀ + 1 + s * stepD) hn hW hwf (fun idx hidx => by
-          rw [Nat.add_assoc]
-          exact getElem?_of_berkSlice hslice (getElem?_berkGates_sq hk hs_lt hidx))
-        (by omega) (ih hs_lt.le k hk) (ih hs_lt.le k hk) u hu v hv l hl
-      simp only [sqWire, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-        Nat.add_sub_cancel]
-      rw [Nat.add_mul, Nat.one_mul]
-      omega
-  exact ⟨hdz, hdo, hdA, hdNegA, hdSq⟩
-
-/-- Depth bound through the Toeplitz leaf matrices for an embedded Berkowitz block. -/
-private theorem depth_berkGates_slice_leaf_le {inLen gBase n W D₀ : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} {gs : List (Op × List ℕ)}
-    (hn : 1 ≤ n) (hW : 1 ≤ W) (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ i < berkTotalGates n W,
-      gs[gBase + i]? = some (berkGateCode (inLen + gBase) n W baseBitGate i))
-    (hdBase : ∀ u < n, ∀ v < n, ∀ l < W, ∀ w ∈ (baseBitGate u v l).2, depthW inLen gs w ≤ D₀) :
-    let stepD := 12 * Nat.size ((n + 1) * W) + 2 * Nat.size W + 8
-    let D_leaf := D₀ + 1 + (2 * Nat.size n + 1) * stepD + 2 * Nat.size W + 9
-    depthW inLen gs (zeroWire (inLen + gBase)) = 1 ∧
-    depthW inLen gs (oneWire (inLen + gBase)) = 1 ∧
-    (∀ k < n, ∀ u < n + 1, ∀ v < n + 1, ∀ l < W,
-      depthW inLen gs (berkMatWire (inLen + gBase) n W k u v l) ≤ D_leaf) := by
-  intro stepD D_leaf
-  have hstep_mono : 12 * Nat.size (n * W) + 2 * Nat.size W + 8 ≤ stepD := by
-    have h1 := Nat.size_le_size (Nat.mul_le_mul_right W (by omega : n ≤ n + 1))
-    dsimp only [stepD]
-    omega
-  obtain ⟨hdz, hdo, hdA, hdNegA, hdSq⟩ :=
-    depth_berkGates_slice_sq_le hn hW hwf hslice hdBase
-  have hdid : ∀ u v l, depthW inLen gs (idWire (inLen + gBase) u v l) ≤ 1 := fun u v l => by
-    dsimp only [idWire]
-    split_ifs <;> omega
-  have hdVec : ∀ s ≤ Nat.size n, ∀ k < n, ∀ m < n, ∀ j < n, ∀ l < W,
-      depthW inLen gs (vecWire (inLen + gBase) n W k m s j l) ≤
-        D₀ + 1 + (Nat.size n + s) * stepD := by
-    intro s hs
-    induction s with
-    | zero =>
-      intro k hk _ _ j hj l hl
-      simp only [vecWire, row0Wire, ↓reduceIte, Nat.add_zero]
-      split_ifs
-      · exact (hdA k hk j hj l hl).trans (Nat.le_add_right _ _)
-      · omega
-    | succ s ih =>
-      intro k hk m hm j hj l hl
-      have hs_lt : s < Nat.size n := hs
-      have hme := depth_matEntry_le
-        (gBase := gBase + (vecBlockOff n W k m s + j * matEntrySize n W))
-        (zeroW := zeroWire (inLen + gBase)) (D := D₀ + 1 + (Nat.size n + s) * stepD) hn hW hwf
-        (fun idx hidx => by
-          have hg := getElem?_of_berkSlice hslice (getElem?_berkGates_vec hk hm hs_lt hj hidx)
-          rw [Nat.add_assoc, hg]
-          congr 1
-          rw [Nat.add_assoc])
-        (by omega) (ih hs_lt.le k hk m hm)
-        (fun p hp l' hl' => by
-          split_ifs
-          · exact (hdSq s hs_lt.le k hk p hp j hj l' hl').trans (by
-              have : s * stepD ≤ (Nat.size n + s) * stepD :=
-                Nat.mul_le_mul_right stepD (by omega)
-              dsimp only [stepD] at this ⊢
-              omega)
-          · exact (hdid p j l').trans (by omega)) l hl
-      simp only [vecWire, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-        Nat.add_sub_cancel]
-      have harg : inLen + gBase + vecBlockOff n W k m s + j * matEntrySize n W + ppSize n W =
-          inLen + (gBase + (vecBlockOff n W k m s + j * matEntrySize n W)) + ppSize n W := by
-        omega
-      rw [harg, show Nat.size n + (s + 1) = (Nat.size n + s) + 1 by omega, Nat.add_mul,
-        Nat.one_mul]
-      omega
-  have hdCoeff : ∀ k < n, ∀ m < n, ∀ l < W,
-      depthW inLen gs (coeffWire (inLen + gBase) n W k m l) ≤ D_leaf := by
-    intro k hk m hm l hl
-    have hme := depth_matEntry_le (gBase := gBase + coeffBlockOff n W k m)
-      (zeroW := zeroWire (inLen + gBase))
-      (D := D₀ + 1 + 2 * Nat.size n * stepD + 2 * Nat.size W + 9)
-      hn hW hwf (fun idx hidx => by
-        have hg := getElem?_of_berkSlice hslice (getElem?_berkGates_coeff hk hm hidx)
-        rw [Nat.add_assoc, hg]
-        congr 1
-        rw [Nat.add_assoc])
-      (by omega)
-      (fun j hj l' hl' => by
-        have h := hdVec (Nat.size n) le_rfl k hk m hm j hj l' hl'
-        rw [show Nat.size n + Nat.size n = 2 * Nat.size n by omega] at h
-        omega)
-      (fun j hj l' hl' => by
-        split_ifs
-        · exact (hdNegA j hj k hk l' hl').trans (by omega)
-        · omega) l hl
-    dsimp only [coeffWire, D_leaf]
-    rw [show inLen + gBase + coeffBlockOff n W k m + ppSize n W =
-        inLen + (gBase + coeffBlockOff n W k m) + ppSize n W by omega,
-      Nat.add_mul, Nat.one_mul]
-    omega
-  refine ⟨hdz, hdo, fun k hk u _ v _ l hl => ?_⟩
-  dsimp only [berkMatWire]
-  split_ifs with h1 h2 h3
-  · exact (hdid 0 0 l).trans (by dsimp only [D_leaf]; omega)
-  · exact (hdNegA k hk k hk l hl).trans (by dsimp only [D_leaf]; omega)
-  · exact hdCoeff k hk (u - v - 2) (by omega) l hl
-  · dsimp only [D_leaf]
-    omega
-
-/-- **Parallel depth bound for an embedded Berkowitz block**: if a Berkowitz block sits at gate
-offset `gBase` in a larger circuit `gs` and every input wire read by `baseBitGate` has depth at
-most `D₀` in `gs`, then every determinant output wire of the block has depth at most
-`D₀ + berkDepthBound n W`. -/
-private theorem depth_berkGates_slice_outputs_le {inLen gBase n W D₀ : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} {gs : List (Op × List ℕ)}
-    (hn : 1 ≤ n) (hW : 1 ≤ W) (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hslice : ∀ i < berkTotalGates n W,
-      gs[gBase + i]? = some (berkGateCode (inLen + gBase) n W baseBitGate i))
-    (hdBase : ∀ u < n, ∀ v < n, ∀ l < W, ∀ w ∈ (baseBitGate u v l).2, depthW inLen gs w ≤ D₀) :
-    (∀ l < W, depthW inLen gs (detOutWire (inLen + gBase) n W l) ≤ D₀ + berkDepthBound n W) ∧
-    depthW inLen gs (detZeroOutWire (inLen + gBase) n W) ≤ D₀ + berkDepthBound n W ∧
-    depthW inLen gs (detNonnegOutWire (inLen + gBase) n W) ≤ D₀ + berkDepthBound n W := by
-  set stepD := 12 * Nat.size ((n + 1) * W) + 2 * Nat.size W + 8
-  set D_leaf := D₀ + 1 + (2 * Nat.size n + 1) * stepD + 2 * Nat.size W + 9
-  obtain ⟨hdz, hdo, hdBerkMat⟩ := depth_berkGates_slice_leaf_le hn hW hwf hslice hdBase
-  have hdid : ∀ u v l, depthW inLen gs (idWire (inLen + gBase) u v l) ≤ 1 := fun u v l => by
-    dsimp only [idWire]
-    split_ifs <;> omega
-  set r := Nat.size n
-  set P := leafCount n
-  have hdTree : ∀ lvl ≤ r, ∀ q < 2 ^ (r - lvl), ∀ u < n + 1, ∀ v < n + 1, ∀ l < W,
-      depthW inLen gs
-          (treeChildWire (inLen + gBase) n W (2 * P - 2 ^ (r - lvl + 1) + q) u v l) ≤
-        D_leaf + lvl * stepD := by
-    intro lvl hlvl
-    induction lvl with
-    | zero =>
-      intro q hq u hu v hv l hl
-      obtain ⟨hidx, hqP⟩ := revHeap_zero hq
-      rw [hidx, zero_mul, Nat.add_zero]
-      dsimp only [treeChildWire]
-      rw [ite_eq_left hqP]
-      split_ifs with hqn
-      · exact hdBerkMat q hqn u hu v hv l hl
-      · exact (hdid u v l).trans (by dsimp only [D_leaf]; omega)
-    | succ lvl ih =>
-      intro q hq u hu v hv l hl
-      obtain ⟨hgeP, hm_lt, hchild, hchild1, hq0, hq1⟩ := revHeap_step hn hlvl hq
-      set m := 2 * P - 2 ^ (r - (lvl + 1) + 1) + q - P
-      have hmm := depth_matMul_slice_le (gBase := gBase) (base := treeNodeOff n W m)
-        (D := D_leaf + lvl * stepD) (by omega : 1 ≤ n + 1) hW hwf (fun idx hidx => by
-          rw [Nat.add_assoc]
-          exact getElem?_of_berkSlice hslice (getElem?_berkGates_tree hm_lt hidx))
-        (by dsimp only [D_leaf]; omega)
-        (by simpa only [hchild] using ih (by omega) (2 * q) hq0)
-        (by simpa only [hchild1] using ih (by omega) (2 * q + 1) hq1) u hu v hv l hl
-      dsimp only [treeChildWire]
-      rw [ite_eq_right hgeP]
-      change depthW inLen gs (matEntryOutWire (inLen + gBase) (n + 1) W (treeNodeOff n W m) u v l)
-        ≤ _
-      rw [Nat.add_mul, Nat.one_mul]
-      dsimp only [stepD] at hmm ⊢
-      omega
-  have hdRoot : ∀ l < W,
-      depthW inLen gs (treeRootWire (inLen + gBase) n W n 0 l) ≤ D_leaf + r * stepD := by
-    intro l hl
-    have htop := hdTree r le_rfl 0 (by simp) n (Nat.lt_succ_self n) 0 (Nat.succ_pos n) l hl
-    obtain ⟨hnotlt, hsub⟩ := revHeap_top hn
-    dsimp only [P, treeChildWire] at htop
-    simp only [Nat.sub_self, zero_add, pow_one, Nat.add_zero, hnotlt, ↓reduceIte, hsub] at htop
-    exact htop
-  have hdSign : ∀ l < W, depthW inLen gs (negWordOutWire (inLen + gBase + signOff n W) W l) ≤
-      D_leaf + r * stepD + 2 * Nat.size W + 8 := fun l hl => by
-    have h := depth_negWord_le (gBase := gBase + signOff n W) (D := D_leaf + r * stepD) hW hwf
-      (fun idx hidx => by
-        simpa only [Nat.add_assoc] using
-          getElem?_of_berkSlice hslice (getElem?_berkGates_sign hidx))
-      (by dsimp only [D_leaf]; omega) (by dsimp only [D_leaf]; omega) hdRoot l hl
-    rwa [Nat.add_assoc]
-  have hdDet : ∀ l < W, depthW inLen gs (detOutWire (inLen + gBase) n W l) ≤
-      D_leaf + r * stepD + 2 * Nat.size W + 8 := fun l hl => by
-    dsimp only [detOutWire]
-    split_ifs
-    · exact (hdRoot l hl).trans (by omega)
-    · exact hdSign l hl
-  have hdOr := depth_orTree_le (gBase := gBase + postOff n W)
-    (D := D_leaf + r * stepD + 2 * Nat.size W + 8) hW hwf (fun idx hidx => by
-      simpa only [Nat.add_assoc] using
-        getElem?_of_berkSlice hslice (getElem?_berkGates_orTree hidx))
-    hdDet
-  have hdZero : depthW inLen gs (detZeroOutWire (inLen + gBase) n W) ≤
-      D_leaf + r * stepD + 3 * Nat.size W + 10 := by
-    have h := depth_gate_not hwf (getElem?_of_berkSlice hslice
-      (getElem?_berkGates_detZero (inLen := inLen + gBase) (n := n) (W := W)
-        (baseBitGate := baseBitGate)))
-    rw [detZeroOutWire, show inLen + gBase + postOff n W + orTreeSize W =
-        inLen + (gBase + (postOff n W + orTreeSize W)) by omega, h,
-      show inLen + gBase + postOff n W = inLen + (gBase + postOff n W) by omega]
-    omega
-  have hdNonneg : depthW inLen gs (detNonnegOutWire (inLen + gBase) n W) ≤
-      D_leaf + r * stepD + 2 * Nat.size W + 9 := by
-    have h := depth_gate_not hwf (getElem?_of_berkSlice hslice
-      (getElem?_berkGates_detNonneg (inLen := inLen + gBase) (n := n) (W := W)
-        (baseBitGate := baseBitGate)))
-    have htop := hdDet (W - 1) (by omega)
-    rw [detNonnegOutWire, show inLen + gBase + postOff n W + orTreeSize W + 1 =
-        inLen + (gBase + (postOff n W + orTreeSize W + 1)) by omega, h]
-    omega
-  have hsumD : D_leaf + r * stepD + 3 * Nat.size W + 10 ≤ D₀ + berkDepthBound n W := by
-    dsimp only [D_leaf, berkDepthBound, r]
-    have hmul : (2 * Nat.size n + 1) * stepD + Nat.size n * stepD =
-        (3 * Nat.size n + 1) * stepD := by ring
-    change D₀ + 1 + (2 * Nat.size n + 1) * stepD + 2 * Nat.size W + 9 + Nat.size n * stepD +
-      3 * Nat.size W + 10 ≤ D₀ + ((3 * Nat.size n + 1) * stepD + 6 * Nat.size W + 22)
-    omega
-  exact ⟨fun l hl => (hdDet l hl).trans (by omega), hdZero.trans hsumD, hdNonneg.trans (by omega)⟩
-
-private theorem depth_berkGates_outputs_le {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W)
-    (hbase : BerkBaseWf inLen n W baseBitGate) :
-    let gs := berkGates inLen n W baseBitGate
-    (∀ l < W, depthW inLen gs (detOutWire inLen n W l) ≤ berkDepthBound n W) ∧
-    depthW inLen gs (detZeroOutWire inLen n W) ≤ berkDepthBound n W ∧
-    depthW inLen gs (detNonnegOutWire inLen n W) ≤ berkDepthBound n W := by
-  intro gs
-  have h := depth_berkGates_slice_outputs_le (inLen := inLen) (gBase := 0) (D₀ := 0) hn hW
-    (isCodeFrom_berkGates hn hW hbase)
-    (fun i hi => by simpa only [Nat.zero_add, Nat.add_zero] using getElem?_berkGates hi)
-    (fun u hu v hv l hl w hw => by
-      have hlt : w < inLen := (hbase u hu v hv l hl).2 w hw
-      change (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate inLen 0) gs).getD
-        w 0 ≤ 0
-      rw [getD_evalCode_of_lt _ _ _ _ (by simpa only [List.length_replicate] using hlt)]
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate, hlt, ↓reduceIte,
-        Option.getD_some, le_rfl])
-  simpa only [Nat.add_zero, Nat.zero_add] using h
-
-/-! #### 3.6 Exact `ZMod (2 ^ W)` evaluation of the Berkowitz circuit -/
-
-/-- Padded `n × n` embedding of `trailingSubMat A k`: equals `A u v` when `k < u ∧ k < v`,
-else `0`. -/
-private def subMatPad {K : Type*} [CommRing K] {n : ℕ} (A : Matrix (Fin n) (Fin n) K) (k : Fin n) :
+/-! #### 3.1 Constant pairs, modular matrix decoders, and bit extraction -/
+
+private def decodeZModVec (m W : ℕ) (v : BitString (m * W)) : Fin m → ZMod (2 ^ W) :=
+  fun c => ((BitString.equivFin W (BitString.block v c) : ℕ) : ZMod (2 ^ W))
+
+private def decodeZModMat (m W : ℕ) (x : BitString (m * m * W)) :
+    Matrix (Fin m) (Fin m) (ZMod (2 ^ W)) :=
+  Matrix.of fun r c =>
+    ((BitString.equivFin W (BitString.block x (finProdFinEquiv (r, c))) : ℕ) : ZMod (2 ^ W))
+
+private theorem eval_balanced_hom {n r : ℕ} {β : Type*}
+    (op : Circuit signature (r + r) r) (unit : Circuit signature n r)
+    (x : BitString n) (f : BitString r → β) (g : List (Circuit signature n r) → β)
+    (hnil : f (unit.eval interpretation x) = g [])
+    (hsing : ∀ C, f (C.eval interpretation x) = g [C])
+    (happend : ∀ l₁ l₂ u v, l₁ ≠ [] → l₂ ≠ [] → f u = g l₁ → f v = g l₂ →
+      f (op.eval interpretation (Fin.append u v)) = g (l₁ ++ l₂))
+    (l : List (Circuit signature n r)) :
+    f ((Circuit.balanced op unit l).eval interpretation x) = g l := by
+  rw [Circuit.eval_balanced]
+  exact List.balancedFold_induction (p := fun cs v => f v = g cs) hnil hsing happend l
+
+private theorem decodeZModMat_eval_matMul {m W : ℕ} (a b : BitString (m * m * W)) :
+    decodeZModMat m W ((Modular.matMul m W).eval interpretation (Fin.append a b)) =
+      decodeZModMat m W a * decodeZModMat m W b :=
+  Matrix.ext fun r c => by
+    simp only [decodeZModMat, Matrix.of_apply, Matrix.mul_apply, Modular.val_block_eval_matMul,
+      ZMod.natCast_mod, Nat.cast_sum, Nat.cast_mul]
+
+private theorem decodeZModVec_eval_vecMatMul {m W : ℕ} (v : BitString (m * W))
+    (M : BitString (m * m * W)) (c : Fin m) :
+    decodeZModVec m W ((Modular.vecMatMul m W).eval interpretation (Fin.append v M)) c =
+      ∑ k : Fin m, decodeZModVec m W v k * decodeZModMat m W M k c := by
+  simp only [decodeZModVec, decodeZModMat, Matrix.of_apply, Modular.val_block_eval_vecMatMul,
+    ZMod.natCast_mod, Nat.cast_sum, Nat.cast_mul]
+
+private theorem zmod_eval_dotProduct {m W : ℕ} (a b : BitString (m * W)) :
+    ((BitString.equivFin W ((Modular.dotProduct m W).eval interpretation (Fin.append a b)) : ℕ) :
+        ZMod (2 ^ W)) =
+      ∑ k : Fin m, decodeZModVec m W a k * decodeZModVec m W b k := by
+  simp only [decodeZModVec, Modular.val_eval_dotProduct, ZMod.natCast_mod, Nat.cast_sum,
+    Nat.cast_mul]
+
+private theorem zmod_eval_negWord {W : ℕ} (a : BitString W) :
+    ((BitString.equivFin W ((Modular.negWord W).eval interpretation a) : ℕ) : ZMod (2 ^ W)) =
+      -((BitString.equivFin W a : ℕ) : ZMod (2 ^ W)) := by
+  rw [Modular.val_eval_negWord, ZMod.natCast_mod,
+    Nat.cast_sub (BitString.equivFin W a).isLt.le, ZMod.natCast_self, zero_sub]
+
+private def idMatCircuit (m W inLen : ℕ) : Circuit signature inLen (m * m * W) :=
+  (Circuit.wiring signature (Modular.idMatSel m W)).comp (zeroOne inLen)
+
+private theorem decodeZModMat_idMat {m W : ℕ} (hW : 1 ≤ W) :
+    decodeZModMat m W (![false, true] ∘ Modular.idMatSel m W) = 1 :=
+  Matrix.ext fun r c => by
+    simp only [decodeZModMat, Matrix.of_apply, Modular.val_block_idMat hW, Matrix.one_apply]
+    split_ifs <;> simp
+
+/-! #### 3.2 Padded trailing submatrix algebra -/
+
+private def subMatPad {K : Type*} [Zero K] {n : ℕ} (A : Matrix (Fin n) (Fin n) K) (k : Fin n) :
     Matrix (Fin n) (Fin n) K :=
   Matrix.of fun u v => if k.val < u.val ∧ k.val < v.val then A u v else 0
 
@@ -2549,7 +1227,6 @@ private theorem subMatPad_pow_mul {K : Type*} [CommRing K] {n : ℕ}
       ((Matrix.of fun (_ : Fin 1) (p : Fin n) => if k.val < p.val then A k p else 0) *
         (subMatPad A k) ^ m) 0 j * (if k.val < j.val then -A j k else 0) =
       berkowitzCoeff A k (m + 2) := by
-  -- Prove by induction on `m` that `(row0 * subMatPad^m)` matches `R_k * M_k^m` on `> k`, else `0`.
   have hvec : ∀ t (j : Fin n),
       ((Matrix.of fun (_ : Fin 1) (p : Fin n) => if k.val < p.val then A k p else 0) *
         (subMatPad A k) ^ t) 0 j =
@@ -2566,9 +1243,12 @@ private theorem subMatPad_pow_mul {K : Type*} [CommRing K] {n : ℕ}
       · rw [ite_eq_left hj, dite_eq_left hj,
           Finset.sum_eq_single ⟨j.val - (k.val + 1), by omega⟩]
         · simp only [Matrix.one_apply_eq, mul_one]
-          congr 1; exact Fin.ext (by dsimp only; omega)
-        · intro a _ hne; rw [Matrix.one_apply_ne hne, mul_zero]
-        · intro h; exact absurd (Finset.mem_univ _) h
+          congr 1
+          exact Fin.ext (by dsimp only; omega)
+        · intro a _ hne
+          rw [Matrix.one_apply_ne hne, mul_zero]
+        · intro h
+          exact absurd (Finset.mem_univ _) h
       · rw [ite_eq_right hj, dite_eq_right hj]
     | succ t ih =>
       intro j
@@ -2591,7 +1271,9 @@ private theorem subMatPad_pow_mul {K : Type*} [CommRing K] {n : ℕ}
               trailingSubMat, Matrix.of_apply, hj, and_self, ↓reduceIte,
               show (⟨k.val + 1 + b.val - (k.val + 1), by omega⟩ : Fin (n - 1 - k.val)) = b from
                 Fin.ext (Nat.add_sub_cancel_left _ _)]
-            congr 1; congr 1; exact Fin.ext (by dsimp only; omega)
+            congr 1
+            congr 1
+            exact Fin.ext (by dsimp only; omega)
         rw [hsum]
         simp_rw [Finset.sum_mul]
         rw [Finset.sum_comm]
@@ -2619,413 +1301,495 @@ private theorem subMatPad_pow_mul {K : Type*} [CommRing K] {n : ℕ}
           Fin.ext (Nat.add_sub_cancel_left _ _)]
   rw [hbij, Finset.sum_neg_distrib, Finset.sum_comm]
 
-private theorem evalW_eq_baseGateEval {inLen idx : ℕ} {gs : List (Op × List ℕ)}
-    {g : Op × List ℕ} (x : BitString inLen)
-    (hwf : Program.IsCodeFrom signature inLen 0 gs)
-    (hget : gs[idx]? = some g) (hin : ∀ w ∈ g.2, w < inLen) :
-    evalW gs x (inLen + idx) = baseGateEval x g := by
-  have h := getD_evalCode interpretation false (List.ofFn x)
-    (by simpa only [List.length_ofFn] using hwf) hget
-  rw [List.length_ofFn] at h
-  refine h.trans (congrArg (interpretation g.1) (funext fun a => ?_))
-  cases ha : g.2[a.val]? with
-  | none => rfl
-  | some w =>
-    exact getD_evalCode_of_lt _ _ _ _
-      (by rw [List.length_ofFn]; exact hin w (List.mem_of_getElem? ha))
+/-! #### 3.3 Typed Berkowitz circuit: binary exponentiation, Toeplitz matrices, balanced product -/
 
-private theorem eval_berkGates_sq {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W)
-    (hbase : BerkBaseWf inLen n W baseBitGate) (x : BitString inLen) :
-    let gs := berkGates inLen n W baseBitGate
-    let A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W)) := Matrix.of fun u v =>
-      (wordVal (fun l => baseGateEval x (baseBitGate u.val v.val l)) W : ZMod (2 ^ W))
-    evalW gs x (zeroWire inLen) = false ∧
-    evalW gs x (oneWire inLen) = true ∧
-    (∀ {D : ℕ} (u v : Fin D),
-      (wordVal (fun l => evalW gs x (idWire inLen u.val v.val l)) W : ZMod (2 ^ W)) =
-        (1 : Matrix (Fin D) (Fin D) (ZMod (2 ^ W))) u v) ∧
-    (∀ u v : Fin n,
-      (wordVal (fun l => evalW gs x (matAWire inLen n W u.val v.val l)) W : ZMod (2 ^ W)) =
-        A u v) ∧
-    (∀ u v : Fin n,
-      (wordVal (fun l => evalW gs x (negAWire inLen n W u.val v.val l)) W : ZMod (2 ^ W)) =
-        -A u v) ∧
-    (∀ s ≤ Nat.size n, ∀ k u v : Fin n,
-      (wordVal (fun l => evalW gs x (sqWire inLen n W k.val s u.val v.val l)) W : ZMod (2 ^ W)) =
-        ((subMatPad A k) ^ (2 ^ s)) u v) := by
-  intro gs A
-  have hwf : Program.IsCodeFrom signature inLen 0 gs := isCodeFrom_berkGates hn hW hbase
-  have hz : evalW gs x (zeroWire inLen) = false := by
-    simpa only [zeroWire, Nat.add_zero] using eval_gate_const (x := x) hwf getElem?_berkGates_zero
-  have ho : evalW gs x (oneWire inLen) = true := eval_gate_const (x := x) hwf getElem?_berkGates_one
-  have hword_zero : (wordVal (fun _ => evalW gs x (zeroWire inLen)) W : ZMod (2 ^ W)) = 0 := by
-    rw [wordVal_congr fun _ _ => hz, wordVal_false, Nat.cast_zero]
-  have hid : ∀ {D : ℕ} (u v : Fin D),
-      (wordVal (fun l => evalW gs x (idWire inLen u.val v.val l)) W : ZMod (2 ^ W)) =
-        (1 : Matrix (Fin D) (Fin D) (ZMod (2 ^ W))) u v := by
-    intro D u v
-    by_cases huv : u = v
-    · subst huv
-      have hc : ∀ l < W, evalW gs x (idWire inLen u.val u.val l) = decide (l = 0) := by
-        intro l _
-        dsimp only [idWire]
-        by_cases hl : l = 0
-        · rw [ite_eq_left ⟨rfl, hl⟩, ho, decide_eq_true hl]
-        · rw [ite_eq_right (fun h => hl h.2), hz, decide_eq_false hl]
-      rw [wordVal_congr hc, wordVal_one_at_zero hW, Nat.cast_one, Matrix.one_apply_eq]
-    · have hne : u.val ≠ v.val := fun h => huv (Fin.ext h)
-      have hc : ∀ l < W, evalW gs x (idWire inLen u.val v.val l) = false := fun l _ => by
-        dsimp only [idWire]
-        rw [ite_eq_right (fun h => hne h.1), hz]
-      rw [wordVal_congr hc, wordVal_false, Nat.cast_zero, Matrix.one_apply_ne huv]
-  have hbase_eval : ∀ u v : Fin n,
-      (wordVal (fun l => evalW gs x (matAWire inLen n W u.val v.val l)) W : ZMod (2 ^ W)) =
-        A u v := by
-    intro u v
-    congr 1
-    refine wordVal_congr fun l hl => ?_
-    dsimp only [matAWire]
-    rw [show inLen + baseOff + (u.val * n + v.val) * W + l =
-        inLen + (baseOff + (u.val * n + v.val) * W + l) by omega]
-    exact evalW_eq_baseGateEval x hwf (getElem?_berkGates_base u.isLt v.isLt hl)
-      (hbase u.val u.isLt v.val v.isLt l hl).2
-  have hnegA_eval : ∀ u v : Fin n,
-      (wordVal (fun l => evalW gs x (negAWire inLen n W u.val v.val l)) W : ZMod (2 ^ W)) =
-        -A u v := by
-    intro u v
-    have h := eval_negWord_zmod (gBase := negAOff n W + (u.val * n + v.val) * negWordSize W)
-      (x := x) hW hwf (fun idx hidx => getElem?_berkGates_negA u.isLt v.isLt hidx) hz ho
-    have heq : (fun l => evalW gs x (negAWire inLen n W u.val v.val l)) =
-        fun l => evalW gs x (negWordOutWire
-          (inLen + (negAOff n W + (u.val * n + v.val) * negWordSize W)) W l) := by
-      funext l
-      dsimp only [negAWire]
-      rw [Nat.add_assoc]
-    rw [heq, h, hbase_eval]
-  have hsq_eval : ∀ s ≤ Nat.size n, ∀ k u v : Fin n,
-      (wordVal (fun l => evalW gs x (sqWire inLen n W k.val s u.val v.val l)) W : ZMod (2 ^ W)) =
-        ((subMatPad A k) ^ (2 ^ s)) u v := by
-    intro s hs
-    induction s with
-    | zero =>
-      intro k u v
-      simp only [sqWire, subMatWire, ↓reduceIte, pow_zero, pow_one, subMatPad, Matrix.of_apply]
-      by_cases hkuv : k.val < u.val ∧ k.val < v.val
-      · simp only [hkuv]
-        exact hbase_eval u v
-      · simp only [hkuv, ↓reduceIte]
-        exact hword_zero
-    | succ s ih =>
-      intro k u v
-      have hs_lt : s < Nat.size n := hs
-      have hm := eval_matMul (x := x) hn hW hwf
-        (fun idx hidx => getElem?_berkGates_sq k.isLt hs_lt hidx) hz u v
-      simp only [sqWire, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-        Nat.add_sub_cancel]
-      rw [hm, ZMod.natCast_mod, Nat.cast_sum, pow_succ, Nat.mul_two, pow_add, Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun p _ => ?_
-      rw [Nat.cast_mul, ih hs_lt.le k u p, ih hs_lt.le k p v]
-  exact ⟨hz, ho, hid, hbase_eval, hnegA_eval, hsq_eval⟩
+private abbrev berkBinPowStep (n W m s : ℕ) :
+    Circuit signature (2 + (n * W + n * n * W)) (2 + (n * W + n * n * W)) :=
+  Modular.binPowStep n W (n * W) (Modular.vecMatMul n W) m s
 
-private theorem eval_berkGates_vec {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W)
-    (hbase : BerkBaseWf inLen n W baseBitGate) (x : BitString inLen) :
-    let gs := berkGates inLen n W baseBitGate
-    let A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W)) := Matrix.of fun u v =>
-      (wordVal (fun l => baseGateEval x (baseBitGate u.val v.val l)) W : ZMod (2 ^ W))
-    let row0Mat (k : Fin n) : Matrix (Fin 1) (Fin n) (ZMod (2 ^ W)) :=
-      Matrix.of fun _ p => if k.val < p.val then A k p else 0
-    ∀ s ≤ Nat.size n, ∀ k m j : Fin n,
-      (wordVal (fun l => evalW gs x (vecWire inLen n W k.val m.val s j.val l)) W : ZMod (2 ^ W)) =
-        (row0Mat k * (subMatPad A k) ^ (m.val % 2 ^ s)) 0 j := by
-  intro gs A row0Mat s hs
-  have hwf : Program.IsCodeFrom signature inLen 0 gs := isCodeFrom_berkGates hn hW hbase
-  obtain ⟨hz, _, hid, hbase_eval, _, hsq_eval⟩ := eval_berkGates_sq hn hW hbase x
-  have hword_zero : (wordVal (fun _ => evalW gs x (zeroWire inLen)) W : ZMod (2 ^ W)) = 0 := by
-    rw [wordVal_congr fun _ _ => hz, wordVal_false, Nat.cast_zero]
+private theorem eval_stepChain_berkBinPowStep {n W m : ℕ} (hW : 1 ≤ W)
+    (v₀ : BitString (n * W)) (P₀ : BitString (n * n * W)) :
+    ∀ s, ∃ v P,
+      (Circuit.stepChain (berkBinPowStep n W m) s).eval interpretation
+          (Fin.append ![false, true] (Fin.append v₀ P₀)) =
+        Fin.append ![false, true] (Fin.append v P) ∧
+      (∀ c : Fin n, decodeZModVec n W v c =
+        ∑ i : Fin n, decodeZModVec n W v₀ i * ((decodeZModMat n W P₀) ^ (m % 2 ^ s)) i c) ∧
+      decodeZModMat n W P = (decodeZModMat n W P₀) ^ (2 ^ s) := fun s => by
   induction s with
   | zero =>
-    intro k m j
-    simp only [vecWire, row0Wire, ↓reduceIte, pow_zero, Nat.mod_one, Matrix.mul_one, row0Mat,
-      Matrix.of_apply]
-    by_cases hkj : k.val < j.val
-    · simp only [hkj, ↓reduceIte]
-      exact hbase_eval k j
-    · simp only [hkj, ↓reduceIte]
-      exact hword_zero
+    refine ⟨v₀, P₀, by simp, fun c => ?_, by simp⟩
+    simp only [pow_zero, Nat.mod_one]
+    rw [Finset.sum_eq_single c]
+    · simp
+    · intro i _ hne; simp [Matrix.one_apply_ne hne]
+    · intro h; exact absurd (Finset.mem_univ _) h
   | succ s ih =>
-    intro k m j
-    have hs_lt : s < Nat.size n := hs
-    have hme := eval_matEntry (gBase := vecBlockOff n W k.val m.val s + j.val * matEntrySize n W)
-      (x := x) hn hW hwf
-      (fun idx hidx => getElem?_berkGates_vec k.isLt m.isLt hs_lt j.isLt hidx) hz
-    simp only [vecWire, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel]
-    have harg : inLen + vecBlockOff n W k.val m.val s + j.val * matEntrySize n W + ppSize n W =
-        inLen + (vecBlockOff n W k.val m.val s + j.val * matEntrySize n W) + ppSize n W := by
+    obtain ⟨v, P, heq, hv, hP⟩ := ih
+    rw [eval_stepChain_succ, heq, Modular.eval_binPowStep]
+    have hM : decodeZModMat n W
+        (if m / 2 ^ s % 2 = 1 then P else ![false, true] ∘ Modular.idMatSel n W) =
+        (decodeZModMat n W P₀) ^ ((m / 2 ^ s % 2) * 2 ^ s) := by
+      have hlt2 := Nat.mod_lt (m / 2 ^ s) two_pos
+      by_cases h1 : m / 2 ^ s % 2 = 1
+      · simp [h1, hP]
+      · simp [show m / 2 ^ s % 2 = 0 by omega, decodeZModMat_idMat hW]
+    refine ⟨_, _, rfl, fun c => ?_, by
+      rw [decodeZModMat_eval_matMul, hP, ← pow_add, pow_succ, Nat.mul_two]⟩
+    rw [decodeZModVec_eval_vecMatMul]; simp_rw [hv, hM, Finset.sum_mul]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [pow_succ, Nat.mod_mul, Nat.mul_comm (2 ^ s), pow_add, Matrix.mul_apply, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun _ _ => mul_assoc ..
+
+private def berkBinPowInitSel (n W : ℕ) (k : Fin n) :
+    Fin (2 + (n * W + n * n * W)) → Fin (2 + (n * n * W + n * W)) :=
+  Fin.addCases (fun b => Fin.castAdd (n * n * W + n * W) b)
+    (Fin.addCases
+      (fun t =>
+        let jl := finProdFinEquiv.symm t
+        if k.val < jl.1.val then
+          Fin.natAdd 2 (Fin.castAdd (n * W) (finProdFinEquiv (finProdFinEquiv (k, jl.1), jl.2)))
+        else Fin.castAdd (n * n * W + n * W) (0 : Fin 2))
+      (fun t =>
+        let uvl := finProdFinEquiv.symm t
+        let uv := finProdFinEquiv.symm uvl.1
+        if k.val < uv.1.val ∧ k.val < uv.2.val then Fin.natAdd 2 (Fin.castAdd (n * W) t)
+        else Fin.castAdd (n * n * W + n * W) (0 : Fin 2)))
+
+private def berkNegColSel (n W : ℕ) (k : Fin n) :
+    Fin (n * W) → Fin (2 + (n * n * W + n * W)) := fun t =>
+  let jl := finProdFinEquiv.symm t
+  if k.val < jl.1.val then Fin.natAdd 2 (Fin.natAdd (n * n * W) t)
+  else Fin.castAdd (n * n * W + n * W) (0 : Fin 2)
+
+private def berkCoeffCircuit (n W : ℕ) (k m : Fin n) :
+    Circuit signature (2 + (n * n * W + n * W)) W :=
+  (Modular.dotProduct n W).comp
+    (((Circuit.wiring signature fun t : Fin (n * W) =>
+          Fin.natAdd 2 (Fin.castAdd (n * n * W) t)).comp
+        ((Circuit.stepChain (berkBinPowStep n W m.val) (Nat.size n)).comp
+          (Circuit.wiring signature (berkBinPowInitSel n W k)))).append
+      (Circuit.wiring signature (berkNegColSel n W k)))
+
+private theorem size_berkCoeffCircuit (n W : ℕ) (k m : Fin n) :
+    (berkCoeffCircuit n W k m).size =
+      Nat.size n * (2 + (Modular.vecMatMul n W).size + (Modular.matMul n W).size) +
+        (Modular.dotProduct n W).size := by
+  simp only [berkCoeffCircuit, size_comp, size_append, size_wiring, Nat.zero_add,
+    size_stepChain _ (fun s _ => Modular.size_binPowStep ..), Nat.add_comm]
+
+private theorem depth_berkCoeffCircuit_le (n W : ℕ) (k m : Fin n) :
+    (berkCoeffCircuit n W k m).depth ≤
+      (Nat.size n + 1) * (12 * Nat.clog 2 (n * W) + 2 * Nat.size W + 8) := by
+  set D := 12 * Nat.clog 2 (n * W) + 2 * Nat.size W + 8
+  have hchain : (Circuit.stepChain (berkBinPowStep n W m.val) (Nat.size n)).depth ≤
+      Nat.size n * D :=
+    depth_stepChain_le _ fun s _ =>
+      Modular.depth_binPowStep_le _ m.val s (Modular.depth_vecMatMul_le n W)
+        (Modular.depth_matMul_le n W) (by omega)
+  have hdot : (Modular.dotProduct n W).depth ≤ D := Modular.depth_dotProduct_le n W
+  refine (depth_comp_le _ _).trans ?_
+  have h1 : (((Circuit.wiring signature fun t : Fin (n * W) =>
+      Fin.natAdd 2 (Fin.castAdd (n * n * W) t)).comp
+      ((Circuit.stepChain (berkBinPowStep n W m.val) (Nat.size n)).comp
+        (Circuit.wiring signature (berkBinPowInitSel n W k)))).append
+      (Circuit.wiring signature (berkNegColSel n W k))).depth ≤ Nat.size n * D := by
+    refine (depth_append_le _ _).trans (max_le ?_ (by rw [depth_wiring]; omega))
+    refine (depth_comp_le _ _).trans ?_
+    rw [depth_wiring, Nat.zero_add]
+    exact (depth_comp_le _ _).trans (by rw [depth_wiring, Nat.add_zero]; exact hchain)
+  rw [Nat.succ_mul]; omega
+
+private theorem eval_berkCoeffCircuit {n W : ℕ} (hW : 1 ≤ W) (k m : Fin n)
+    (x : BitString (n * n * W)) (negCol : BitString (n * W))
+    (hnegCol : ∀ j : Fin n, decodeZModVec n W negCol j = -decodeZModMat n W x j k) :
+    ((BitString.equivFin W ((berkCoeffCircuit n W k m).eval interpretation
+        (Fin.append ![false, true] (Fin.append x negCol))) : ℕ) : ZMod (2 ^ W)) =
+      berkowitzCoeff (decodeZModMat n W x) k (m.val + 2) := by
+  set A := decodeZModMat n W x
+  let prep : BitString (2 + (n * n * W + n * W)) := Fin.append ![false, true] (Fin.append x negCol)
+  let v₀ : BitString (n * W) := fun t =>
+    let jl := finProdFinEquiv.symm t
+    if k.val < jl.1.val then x (finProdFinEquiv (finProdFinEquiv (k, jl.1), jl.2)) else false
+  let P₀ : BitString (n * n * W) := fun t =>
+    let uvl := finProdFinEquiv.symm t
+    let uv := finProdFinEquiv.symm uvl.1
+    if k.val < uv.1.val ∧ k.val < uv.2.val then x t else false
+  have hinit : prep ∘ berkBinPowInitSel n W k = Fin.append ![false, true] (Fin.append v₀ P₀) := by
+    funext t
+    refine Fin.addCases (fun b => ?_) (Fin.addCases (fun a => ?_) (fun b => ?_)) t
+    · simp [berkBinPowInitSel, prep]
+    · simp only [Function.comp_apply, berkBinPowInitSel, Fin.addCases_right, Fin.addCases_left,
+        Fin.append_right, Fin.append_left, v₀, prep]
+      split_ifs <;> simp [-Fin.natAdd_eq_addNat]
+    · simp only [Function.comp_apply, berkBinPowInitSel, Fin.addCases_right, Fin.append_right,
+        P₀, prep]
+      split_ifs <;> simp [-Fin.natAdd_eq_addNat]
+  obtain ⟨v, P, hstep, hv, _⟩ := eval_stepChain_berkBinPowStep (m := m.val) hW v₀ P₀ (Nat.size n)
+  have hmod : m.val % 2 ^ Nat.size n = m.val :=
+    Nat.mod_eq_of_lt (m.isLt.trans (Nat.lt_size_self n))
+  have hv₀ (i : Fin n) : decodeZModVec n W v₀ i = if k.val < i.val then A k i else 0 := by
+    dsimp only [decodeZModVec, A, decodeZModMat, Matrix.of_apply]
+    by_cases hi : k.val < i.val
+    · rw [ite_eq_left hi]
+      have : BitString.block v₀ i = BitString.block x (finProdFinEquiv (k, i)) := by
+        funext l; simp only [BitString.block_apply, v₀, Equiv.symm_apply_apply, hi, ↓reduceIte]
+      rw [this]
+    · rw [ite_eq_right hi]
+      have : BitString.block v₀ i = fun _ => false := by
+        funext l; simp only [BitString.block_apply, v₀, Equiv.symm_apply_apply, hi, ↓reduceIte]
+      rw [this, BitString.val_equivFin_false, Nat.cast_zero]
+  have hP₀ : decodeZModMat n W P₀ = subMatPad A k := by
+    refine Matrix.ext fun u r => ?_
+    dsimp only [decodeZModMat, subMatPad, A, Matrix.of_apply]
+    by_cases hur : k.val < u.val ∧ k.val < r.val
+    · rw [ite_eq_left hur]
+      have : BitString.block P₀ (finProdFinEquiv (u, r)) =
+          BitString.block x (finProdFinEquiv (u, r)) := by
+        funext l
+        simp only [BitString.block_apply, P₀, Equiv.symm_apply_apply, hur, and_self, ↓reduceIte]
+      rw [this]
+    · rw [ite_eq_right hur]
+      have : BitString.block P₀ (finProdFinEquiv (u, r)) = fun _ => false := by
+        funext l; simp only [BitString.block_apply, P₀, Equiv.symm_apply_apply, hur, ↓reduceIte]
+      rw [this, BitString.val_equivFin_false, Nat.cast_zero]
+  have hvec_out : (fun t : Fin (n * W) =>
+      ((Circuit.stepChain (berkBinPowStep n W m.val) (Nat.size n)).eval interpretation
+        (prep ∘ berkBinPowInitSel n W k)) (Fin.natAdd 2 (Fin.castAdd (n * n * W) t))) = v := by
+    funext t; rw [hinit, hstep]; simp [-Fin.natAdd_eq_addNat]
+  have hnc (j : Fin n) :
+      decodeZModVec n W (prep ∘ berkNegColSel n W k) j = if k.val < j.val then -A j k else 0 := by
+    by_cases hj : k.val < j.val
+    · rw [ite_eq_left hj, ← hnegCol j]
+      have : BitString.block (prep ∘ berkNegColSel n W k) j = BitString.block negCol j := by
+        funext l; simp [BitString.block_apply, berkNegColSel, prep, hj, -Fin.natAdd_eq_addNat]
+      simp [decodeZModVec, this]
+    · rw [ite_eq_right hj]
+      have : BitString.block (prep ∘ berkNegColSel n W k) j = fun _ => false := by
+        funext l; simp [BitString.block_apply, berkNegColSel, prep, hj]
+      simp [decodeZModVec, this]
+  simp only [berkCoeffCircuit, Circuit.eval_comp, eval_append, eval_wiring]
+  change ((BitString.equivFin W ((Modular.dotProduct n W).eval interpretation
+    (Fin.append (fun t => ((Circuit.stepChain (berkBinPowStep n W m.val) (Nat.size n)).eval
+      interpretation (prep ∘ berkBinPowInitSel n W k)) (Fin.natAdd 2 (Fin.castAdd (n * n * W) t)))
+      (prep ∘ berkNegColSel n W k))) : ℕ) : ZMod (2 ^ W)) = _
+  rw [hvec_out, zmod_eval_dotProduct]
+  simp_rw [hv, hmod, hv₀, hP₀, hnc]
+  simpa only [Matrix.mul_apply, Matrix.of_apply] using subMatPad_pow_mul A k m.val
+
+private def berkPrep (n W : ℕ) (k : Fin n) :
+    Circuit signature (n * n * W) (2 + (n * n * W + n * W)) :=
+  (zeroOne _).append
+    ((Circuit.id signature (n * n * W)).append
+      (Circuit.appendFamily fun j : Fin n =>
+        (Modular.negWord W).comp
+          (Circuit.wiring signature fun l : Fin W =>
+            finProdFinEquiv (finProdFinEquiv (j, k), l))))
+
+private def berkToeplitzSel (n W : ℕ) (k : Fin n) :
+    Fin ((n + 1) * (n + 1) * W) → Fin ((2 + (n * n * W + n * W)) + n * W) := fun idx =>
+  let ijl := finProdFinEquiv.symm idx
+  let ij := finProdFinEquiv.symm ijl.1
+  let i := ij.1.val
+  let j := ij.2.val
+  let l := ijl.2
+  if h : j ≤ i ∧ i ≤ n - k.val ∧ j < n - k.val then
+    if i = j then
+      Fin.castAdd (n * W) (Fin.castAdd (n * n * W + n * W) (if l.val = 0 then (1 : Fin 2) else 0))
+    else if i - j = 1 then
+      Fin.castAdd (n * W) (Fin.natAdd 2 (Fin.natAdd (n * n * W) (finProdFinEquiv (k, l))))
+    else
+      Fin.natAdd (2 + (n * n * W + n * W)) (finProdFinEquiv (⟨i - j - 2, by omega⟩, l))
+  else Fin.castAdd (n * W) (Fin.castAdd (n * n * W + n * W) (0 : Fin 2))
+
+private def berkMatCircuit (n W : ℕ) (k : Fin n) :
+    Circuit signature (n * n * W) ((n + 1) * (n + 1) * W) :=
+  ((Circuit.wiring signature (berkToeplitzSel n W k)).comp
+    ((Circuit.id signature (2 + (n * n * W + n * W))).append
+      (Circuit.appendFamily fun m : Fin n => berkCoeffCircuit n W k m))).comp
+    (berkPrep n W k)
+
+private def berkMatSize (n W : ℕ) : ℕ :=
+  2 + n * (Modular.negWord W).size +
+    n * (Nat.size n * (2 + (Modular.vecMatMul n W).size + (Modular.matMul n W).size) +
+      (Modular.dotProduct n W).size)
+
+private theorem size_berkMatCircuit (n W : ℕ) (k : Fin n) :
+    (berkMatCircuit n W k).size = berkMatSize n W := by
+  have hneg : (Circuit.appendFamily fun j : Fin n =>
+      (Modular.negWord W).comp
+        (Circuit.wiring signature fun l : Fin W =>
+          finProdFinEquiv (finProdFinEquiv (j, k), l))).size =
+      n * (Modular.negWord W).size :=
+    size_appendFamily_uniform _ fun _ => by simp
+  have hcoeff : (Circuit.appendFamily fun m : Fin n => berkCoeffCircuit n W k m).size =
+      n * (Nat.size n * (2 + (Modular.vecMatMul n W).size + (Modular.matMul n W).size) +
+        (Modular.dotProduct n W).size) :=
+    size_appendFamily_uniform _ fun m => size_berkCoeffCircuit n W k m
+  simp only [berkMatCircuit, berkPrep, berkMatSize, size_comp, size_append, size_wiring,
+    Circuit.id, size_zeroOne, hneg, hcoeff]
+  omega
+
+private theorem depth_berkMatCircuit_le (n W : ℕ) (k : Fin n) :
+    (berkMatCircuit n W k).depth ≤
+      (Nat.size n + 1) * (12 * Nat.clog 2 (n * W) + 2 * Nat.size W + 8) +
+        2 * Nat.size W + 10 := by
+  have hprep : (berkPrep n W k).depth ≤ 2 * Nat.size W + 10 := by
+    have hzo := depth_zeroOne_le (n * n * W)
+    have hneg : (Circuit.appendFamily fun j : Fin n =>
+        (Modular.negWord W).comp
+          (Circuit.wiring signature fun l : Fin W =>
+            finProdFinEquiv (finProdFinEquiv (j, k), l))).depth ≤ 2 * Nat.size W + 9 := by
+      refine depth_appendFamily_le _ fun _ => (depth_comp_le _ _).trans ?_
+      rw [depth_wiring, Nat.add_zero]
+      have := Modular.depth_negWord_le W
+      rw [Nat.clog_two_eq_size_pred (W + 1), Nat.add_sub_cancel] at this
       omega
-    rw [harg, hme, ZMod.natCast_mod, ← Fin.sum_univ_eq_sum_range, Nat.cast_sum]
-    have hmod_step :
-        m.val % 2 ^ (s + 1) = m.val % 2 ^ s + if bitAt m.val s then 2 ^ s else 0 := by
-      by_cases hsm : s < Nat.size m.val
-      · exact mod_two_pow_succ_eq hsm
-      · have hge : m.val < 2 ^ s :=
-          (Nat.lt_size_self m.val).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-        have hge1 : m.val < 2 ^ (s + 1) :=
-          hge.trans (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self s))
-        have hbf : bitAt m.val s = false := by
-          dsimp only [bitAt]
-          rw [Nat.min_eq_right (by omega), Nat.div_eq_of_lt (Nat.lt_size_self m.val)]
-          decide
-        rw [Nat.mod_eq_of_lt hge1, Nat.mod_eq_of_lt hge, hbf]
-        simp
-    rw [hmod_step]
-    by_cases hbit : bitAt m.val s = true
-    · simp only [hbit, ↓reduceIte]
-      rw [pow_add, ← Matrix.mul_assoc, Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun p _ => ?_
-      rw [Nat.cast_mul, ih hs_lt.le k m p, hsq_eval s hs_lt.le k p j]
-    · have hbf : bitAt m.val s = false := Bool.eq_false_iff.mpr hbit
-      simp only [hbf, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-      have hm1 : (row0Mat k * (subMatPad A k) ^ (m.val % 2 ^ s)) *
-          (1 : Matrix (Fin n) (Fin n) (ZMod (2 ^ W))) =
-          row0Mat k * (subMatPad A k) ^ (m.val % 2 ^ s) := Matrix.mul_one _
-      rw [← hm1, Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun p _ => ?_
-      rw [Nat.cast_mul, ih hs_lt.le k m p, hid p j]
+    exact (depth_append_le _ _).trans
+      (max_le (by omega) ((depth_append_le _ _).trans (max_le (by simp [Circuit.id]) (by omega))))
+  have hmid : ((Circuit.wiring signature (berkToeplitzSel n W k)).comp
+      ((Circuit.id signature (2 + (n * n * W + n * W))).append
+        (Circuit.appendFamily fun m : Fin n => berkCoeffCircuit n W k m))).depth ≤
+      (Nat.size n + 1) * (12 * Nat.clog 2 (n * W) + 2 * Nat.size W + 8) := by
+    refine (depth_comp_le _ _).trans ?_
+    rw [depth_wiring, Nat.zero_add]
+    exact (depth_append_le _ _).trans
+      (max_le (by simp [Circuit.id])
+        (depth_appendFamily_le _ fun m => depth_berkCoeffCircuit_le n W k m))
+  exact (depth_comp_le _ _).trans (by omega)
 
-private theorem eval_berkGates_berkMat {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W)
-    (hbase : BerkBaseWf inLen n W baseBitGate) (x : BitString inLen) :
-    let gs := berkGates inLen n W baseBitGate
-    let A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W)) := Matrix.of fun u v =>
-      (wordVal (fun l => baseGateEval x (baseBitGate u.val v.val l)) W : ZMod (2 ^ W))
-    ∀ (k : Fin n) (u v : Fin (n + 1)),
-      (wordVal (fun l => evalW gs x (berkMatWire inLen n W k.val u.val v.val l)) W : ZMod (2 ^ W)) =
-        berkowitzMatrix A k u v := by
-  intro gs A
-  have hwf : Program.IsCodeFrom signature inLen 0 gs := isCodeFrom_berkGates hn hW hbase
-  obtain ⟨hz, _, hid, _, hnegA_eval, _⟩ := eval_berkGates_sq hn hW hbase x
-  have hvec_eval := eval_berkGates_vec hn hW hbase x
-  have hword_zero : (wordVal (fun _ => evalW gs x (zeroWire inLen)) W : ZMod (2 ^ W)) = 0 := by
-    rw [wordVal_congr fun _ _ => hz, wordVal_false, Nat.cast_zero]
-  let row0Mat (k : Fin n) : Matrix (Fin 1) (Fin n) (ZMod (2 ^ W)) :=
-    Matrix.of fun _ p => if k.val < p.val then A k p else 0
-  have hcoeff_eval : ∀ k m : Fin n,
-      (wordVal (fun l => evalW gs x (coeffWire inLen n W k.val m.val l)) W : ZMod (2 ^ W)) =
-        berkowitzCoeff A k (m.val + 2) := by
-    intro k m
-    have hme := eval_matEntry (gBase := coeffBlockOff n W k.val m.val) (x := x) hn hW hwf
-      (fun idx hidx => getElem?_berkGates_coeff k.isLt m.isLt hidx) hz
-    dsimp only [coeffWire]
-    rw [hme, ZMod.natCast_mod, ← Fin.sum_univ_eq_sum_range, Nat.cast_sum]
-    have hmod_n : m.val % 2 ^ Nat.size n = m.val :=
-      Nat.mod_eq_of_lt (m.isLt.trans (Nat.lt_size_self n))
-    have hsum : ∑ j : Fin n,
-        ((wordVal (fun l => evalW gs x (vecWire inLen n W k.val m.val (Nat.size n) j.val l)) W *
-          wordVal (fun l => evalW gs x (if k.val < j.val then negAWire inLen n W j.val k.val l
-            else zeroWire inLen)) W : ℕ) : ZMod (2 ^ W)) =
-        ∑ j : Fin n, (row0Mat k * (subMatPad A k) ^ m.val) 0 j *
-          (if k.val < j.val then -A j k else 0) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Nat.cast_mul, hvec_eval (Nat.size n) le_rfl k m j, hmod_n]
-      congr 1
-      by_cases hkj : k.val < j.val
-      · simp only [hkj, ↓reduceIte]
-        exact hnegA_eval j k
-      · simp only [hkj, ↓reduceIte]
-        exact hword_zero
-    rw [hsum]
-    exact subMatPad_pow_mul A k m.val
-  intro k u v
-  dsimp only [berkMatWire, berkowitzMatrix, Matrix.of_apply]
-  by_cases h1 : v.val ≤ u.val ∧ u.val ≤ n - k.val ∧ v.val < n - k.val
-  · simp only [h1, and_self, ↓reduceIte]
-    by_cases h0 : u.val - v.val = 0
-    · simp only [h0, ↓reduceIte, berkowitzCoeff]
-      simpa only [Matrix.one_apply_eq, Fin.val_zero] using hid (D := 1) 0 0
-    · simp only [h0, ↓reduceIte]
-      by_cases h1' : u.val - v.val = 1
-      · simp only [h1', ↓reduceIte, berkowitzCoeff]
-        exact hnegA_eval k k
-      · simp only [h1', ↓reduceIte]
-        have hm : u.val - v.val - 2 < n := by omega
-        have heq := hcoeff_eval k ⟨u.val - v.val - 2, hm⟩
-        rwa [show u.val - v.val - 2 + 2 = u.val - v.val by omega] at heq
-  · simp only [h1, ↓reduceIte]
-    exact hword_zero
+private theorem eval_berkMatCircuit {n W : ℕ} (hW : 1 ≤ W) (k : Fin n) (x : BitString (n * n * W)) :
+    decodeZModMat (n + 1) W ((berkMatCircuit n W k).eval interpretation x) =
+      berkowitzMatrix (decodeZModMat n W x) k := by
+  set A := decodeZModMat n W x
+  let negCol : BitString (n * W) :=
+    (Circuit.appendFamily fun j : Fin n =>
+      (Modular.negWord W).comp
+        (Circuit.wiring signature fun l : Fin W =>
+          finProdFinEquiv (finProdFinEquiv (j, k), l))).eval interpretation x
+  have hnegCol (j : Fin n) : decodeZModVec n W negCol j = -A j k := by
+    simp only [decodeZModVec, negCol, block_eval_appendFamily, Circuit.eval_comp, eval_wiring,
+      zmod_eval_negWord, A, decodeZModMat, Matrix.of_apply]
+    rfl
+  let prep : BitString (2 + (n * n * W + n * W)) := Fin.append ![false, true] (Fin.append x negCol)
+  have hprep : (berkPrep n W k).eval interpretation x = prep := by
+    simp only [berkPrep, eval_append, eval_zeroOne, Circuit.id, eval_wiring, prep, negCol]
+    rfl
+  let coeffs : BitString (n * W) :=
+    (Circuit.appendFamily fun m : Fin n => berkCoeffCircuit n W k m).eval interpretation prep
+  have heval_mat : (berkMatCircuit n W k).eval interpretation x =
+      Fin.append prep coeffs ∘ berkToeplitzSel n W k := by
+    simp only [berkMatCircuit, Circuit.eval_comp, eval_wiring, eval_append, Circuit.id, hprep,
+      coeffs]
+    rfl
+  refine Matrix.ext fun i j => ?_
+  rw [heval_mat]
+  simp only [decodeZModMat, berkowitzMatrix, Matrix.of_apply]
+  by_cases hcond : j.val ≤ i.val ∧ i.val ≤ n - k.val ∧ j.val < n - k.val
+  · rw [ite_eq_left hcond]
+    by_cases hij : i.val = j.val
+    · have hsub : i.val - j.val = 0 := by omega
+      rw [hsub, berkowitzCoeff]
+      have hword : BitString.block (Fin.append prep coeffs ∘ berkToeplitzSel n W k)
+          (finProdFinEquiv (i, j)) = fun l : Fin W => decide (l.val = 0) := by
+        funext l
+        simp only [BitString.block_apply, Function.comp_apply, berkToeplitzSel,
+          Equiv.symm_apply_apply, dite_eq_left hcond, ite_eq_left hij, Fin.append_left, prep]
+        by_cases hl : l.val = 0 <;> simp [hl]
+      rw [hword, ← wordSum_eq_equivFin, wordSum_congr (g := fun l => decide (l = 0))
+        (fun l hl => by simp [hl]), wordSum_one_at_zero hW, Nat.cast_one]
+    · by_cases h1 : i.val - j.val = 1
+      · rw [h1, berkowitzCoeff, ← hnegCol k]
+        have hword : BitString.block (Fin.append prep coeffs ∘ berkToeplitzSel n W k)
+            (finProdFinEquiv (i, j)) = BitString.block negCol k := by
+          funext l
+          simp only [BitString.block_apply, Function.comp_apply, berkToeplitzSel,
+            Equiv.symm_apply_apply, dite_eq_left hcond, ite_eq_right hij, ite_eq_left h1,
+            Fin.append_left, Fin.append_right, prep]
+        simp [decodeZModVec, hword]
+      · have h2 : i.val - j.val = (i.val - j.val - 2) + 2 := by omega
+        have hlt : i.val - j.val - 2 < n := by omega
+        rw [h2, ← eval_berkCoeffCircuit hW k ⟨i.val - j.val - 2, hlt⟩ x negCol hnegCol]
+        have hword : BitString.block (Fin.append prep coeffs ∘ berkToeplitzSel n W k)
+            (finProdFinEquiv (i, j)) =
+            (berkCoeffCircuit n W k ⟨i.val - j.val - 2, hlt⟩).eval interpretation prep := by
+          funext l
+          simp only [BitString.block_apply, Function.comp_apply, berkToeplitzSel,
+            Equiv.symm_apply_apply, dite_eq_left hcond, ite_eq_right hij, ite_eq_right h1,
+            Fin.append_right, coeffs]
+          exact congrFun (block_eval_appendFamily interpretation
+            (fun m : Fin n => berkCoeffCircuit n W k m) prep ⟨i.val - j.val - 2, hlt⟩) l
+        rw [hword]
+  · rw [ite_eq_right hcond]
+    have hword : BitString.block (Fin.append prep coeffs ∘ berkToeplitzSel n W k)
+        (finProdFinEquiv (i, j)) = fun _ : Fin W => false := by
+      funext l
+      simp only [BitString.block_apply, Function.comp_apply, berkToeplitzSel,
+        Equiv.symm_apply_apply, dite_eq_right hcond, Fin.append_left, prep, Matrix.cons_val_zero]
+    rw [hword, BitString.val_equivFin_false, Nat.cast_zero]
 
-private theorem eval_berkGates_treeRoot {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W)
-    (hbase : BerkBaseWf inLen n W baseBitGate) (x : BitString inLen) :
-    let gs := berkGates inLen n W baseBitGate
-    let A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W)) := Matrix.of fun u v =>
-      (wordVal (fun l => baseGateEval x (baseBitGate u.val v.val l)) W : ZMod (2 ^ W))
-    (wordVal (fun l => evalW gs x (treeRootWire inLen n W n 0 l)) W : ZMod (2 ^ W)) =
-      (-1 : ZMod (2 ^ W)) ^ n * A.det := by
-  intro gs A
-  have hwf : Program.IsCodeFrom signature inLen 0 gs := isCodeFrom_berkGates hn hW hbase
-  obtain ⟨hz, _, hid, _, _, _⟩ := eval_berkGates_sq hn hW hbase x
-  have hberkMat_eval := eval_berkGates_berkMat hn hW hbase x
-  set r := Nat.size n
-  set P := leafCount n
-  let leafMat (j : ℕ) : Matrix (Fin (n + 1)) (Fin (n + 1)) (ZMod (2 ^ W)) :=
-    if hj : j < n then berkowitzMatrix A ⟨j, hj⟩ else 1
-  have htree_eval : ∀ lvl ≤ r, ∀ q < 2 ^ (r - lvl), ∀ u v : Fin (n + 1),
-      (wordVal (fun l => evalW gs x
-          (treeChildWire inLen n W (2 * P - 2 ^ (r - lvl + 1) + q) u.val v.val l)) W :
-          ZMod (2 ^ W)) =
-        (((List.range (2 ^ lvl)).map fun t => leafMat (q * 2 ^ lvl + t)).prod) u v := by
-    intro lvl hlvl
-    induction lvl with
-    | zero =>
-      intro q hq u v
-      obtain ⟨hidx, hqP⟩ := revHeap_zero hq
-      rw [hidx]
-      simp only [pow_zero, List.range_one, List.map_singleton, List.prod_singleton, mul_one,
-        Nat.add_zero, treeChildWire, hqP, ↓reduceIte, leafMat]
-      by_cases hqn : q < n
-      · simp only [hqn, ↓reduceIte, ↓reduceDIte]
-        exact hberkMat_eval ⟨q, hqn⟩ u v
-      · simp only [hqn, ↓reduceIte, ↓reduceDIte]
-        exact hid u v
-    | succ lvl ih =>
-      intro q hq u v
-      obtain ⟨hgeP, hm_lt, hchild, _, hq0, hq1⟩ := revHeap_step hn hlvl hq
-      set m := 2 * P - 2 ^ (r - (lvl + 1) + 1) + q - P
-      have hmm := eval_matMul (x := x) (by omega : 1 ≤ n + 1) hW hwf
-        (fun idx hidx => getElem?_berkGates_tree hm_lt hidx) hz u v
-      dsimp only [treeChildWire, P, r]
-      simp_rw [ite_eq_right hgeP]
-      change (wordVal (fun l => evalW gs x
-        (matEntryOutWire inLen (n + 1) W (treeNodeOff n W m) u.val v.val l)) W : ZMod (2 ^ W)) = _
-      rw [hmm, ZMod.natCast_mod, Nat.cast_sum]
-      have hL := ih (by omega) (2 * q) hq0
-      have hR := ih (by omega) (2 * q + 1) hq1
-      have hlist_split :
-          (List.range (2 ^ (lvl + 1))).map (fun t => leafMat (q * 2 ^ (lvl + 1) + t)) =
-          ((List.range (2 ^ lvl)).map (fun t => leafMat ((2 * q) * 2 ^ lvl + t))) ++
-          ((List.range (2 ^ lvl)).map (fun t => leafMat ((2 * q + 1) * 2 ^ lvl + t))) := by
-        rw [pow_succ', two_mul, List.range_add, List.map_append, List.map_map]
-        congr 1
-        · refine List.map_congr_left fun t _ => ?_
-          congr 1
-          ring
-        · refine List.map_congr_left fun t _ => ?_
-          simp only [Function.comp_apply]
-          congr 1
-          ring
-      rw [hlist_split, List.prod_append, Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun p _ => ?_
-      rw [Nat.cast_mul, hchild, ← hL u p, show 2 * P - 2 ^ (r - lvl + 1) + 2 * q + 1 =
-          2 * P - 2 ^ (r - lvl + 1) + (2 * q + 1) by omega, ← hR p v]
-  have htop := htree_eval r le_rfl 0 (by simp) ⟨n, Nat.lt_succ_self n⟩ 0
-  obtain ⟨hnotlt, hsub⟩ := revHeap_top hn
-  dsimp only [P, treeChildWire] at htop
-  simp only [Nat.sub_self, zero_add, pow_one, Nat.add_zero, zero_mul, hnotlt, ↓reduceIte,
-    hsub] at htop
-  have hsplitP : (List.range P).map leafMat =
-      List.ofFn (berkowitzMatrix A) ++ List.replicate (P - n) 1 := by
-    have hnP : n ≤ P := (Nat.lt_size_self n).le
-    rw [show P = n + (P - n) by omega, List.range_add, List.map_append]
-    congr 1
-    · refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.length_map, List.length_range] at hj₁
-      simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, leafMat, hj₁, ↓reduceDIte]
-    · refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-      simp only [List.length_map, List.length_range] at hj₁
-      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, leafMat,
-        show ¬ n + j < n by omega, ↓reduceDIte]
-  rw [show 2 ^ r = P from rfl, hsplitP, List.prod_append, List.prod_replicate, one_pow,
-    Matrix.mul_one, berkowitz_prod_eq_charpoly A] at htop
-  exact htop
+/-- Core Berkowitz determinant circuit taking an `n × n` matrix of `W`-bit unsigned words and
+outputting the `W`-bit two's-complement word equal to `A.det` in `ZMod (2 ^ W)`. -/
+private def berkCore (n W : ℕ) : Circuit signature (n * n * W) W :=
+  let prod := Circuit.balanced (Modular.matMul (n + 1) W)
+    (idMatCircuit (n + 1) W (n * n * W)) (List.ofFn (berkMatCircuit n W))
+  let entry := (Circuit.wiring signature fun l : Fin W =>
+    finProdFinEquiv (finProdFinEquiv (⟨n, Nat.lt_succ_self n⟩, (0 : Fin (n + 1))), l)).comp prod
+  if n % 2 = 1 then (Modular.negWord W).comp entry else entry
 
-/-- **Exact `ZMod (2 ^ W)` evaluation of the Berkowitz circuit**: for any well-formed depth-1
-base matrix gate specification `baseBitGate` representing
-`A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W))` on input `x`, `detOutWire` evaluates to `A.det` in
-`ZMod (2 ^ W)`, and `detZeroOutWire`, `detOddOutWire`, `detNonnegOutWire` evaluate to the exact
-zero, LSB, and sign bits of that word. -/
-private theorem eval_berkGates_det_zmod {inLen n W : ℕ}
-    {baseBitGate : ℕ → ℕ → ℕ → Op × List ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W)
-    (hbase : BerkBaseWf inLen n W baseBitGate) (x : BitString inLen) :
-    let gs := berkGates inLen n W baseBitGate
-    let A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W)) := Matrix.of fun u v =>
-      ((∑ l ∈ Finset.range W, (baseGateEval x (baseBitGate u.val v.val l)).toNat * 2 ^ l : ℕ) :
-        ZMod (2 ^ W))
-    ((∑ l ∈ Finset.range W, (evalW gs x (detOutWire inLen n W l)).toNat * 2 ^ l : ℕ) :
-      ZMod (2 ^ W)) = A.det ∧
-    (evalW gs x (detZeroOutWire inLen n W) = true ↔
-      ∀ l < W, evalW gs x (detOutWire inLen n W l) = false) ∧
-    (evalW gs x (detNonnegOutWire inLen n W) = true ↔
-      evalW gs x (detOutWire inLen n W (W - 1)) = false) := by
-  intro gs A_sum
-  let A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W)) := Matrix.of fun u v =>
-    (wordVal (fun l => baseGateEval x (baseBitGate u.val v.val l)) W : ZMod (2 ^ W))
-  change (wordVal (fun l => evalW gs x (detOutWire inLen n W l)) W : ZMod (2 ^ W)) = A.det ∧ _
-  have hwf : Program.IsCodeFrom signature inLen 0 gs := isCodeFrom_berkGates hn hW hbase
-  obtain ⟨hz, ho, _, _, _, _⟩ := eval_berkGates_sq hn hW hbase x
-  have hroot_eval := eval_berkGates_treeRoot hn hW hbase x
-  have hdet_eval :
-      (wordVal (fun l => evalW gs x (detOutWire inLen n W l)) W : ZMod (2 ^ W)) = A.det := by
-    dsimp only [detOutWire]
-    by_cases hev : n % 2 = 0
-    · simp only [hev, ↓reduceIte]
-      rw [hroot_eval]
-      have hpow1 : (-1 : ZMod (2 ^ W)) ^ n = 1 := by
-        rw [show n = 2 * (n / 2) by omega, pow_mul]
-        norm_num
-      rw [hpow1, one_mul]
-    · simp only [hev, ↓reduceIte]
-      have hsign := eval_negWord_zmod (gBase := signOff n W) (x := x) hW hwf
-        (fun idx hidx => getElem?_berkGates_sign hidx) hz ho
-      rw [hsign, hroot_eval]
-      have hpow1 : (-1 : ZMod (2 ^ W)) ^ n = -1 := by
-        rw [show n = 2 * (n / 2) + 1 by omega, pow_succ, pow_mul]
-        norm_num
-      rw [hpow1]
-      ring
-  have hzero_eval : evalW gs x (detZeroOutWire inLen n W) = true ↔
-      ∀ l < W, evalW gs x (detOutWire inLen n W l) = false := by
-    have h := eval_gate_not (x := x) hwf (getElem?_berkGates_detZero (inLen := inLen) (n := n)
-      (W := W) (baseBitGate := baseBitGate))
-    have hor := eval_orTree_iff (gBase := postOff n W) (x := x) hW hwf
-      (fun idx hidx => getElem?_berkGates_orTree hidx)
-    dsimp only [detZeroOutWire]
-    rw [show inLen + postOff n W + orTreeSize W = inLen + (postOff n W + orTreeSize W) by omega,
-      h, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hor]
-    simp only [not_exists, not_and, Bool.eq_false_iff]
-  have hnonneg_eval : evalW gs x (detNonnegOutWire inLen n W) = true ↔
-      evalW gs x (detOutWire inLen n W (W - 1)) = false := by
-    have h := eval_gate_not (x := x) hwf (getElem?_berkGates_detNonneg (inLen := inLen) (n := n)
-      (W := W) (baseBitGate := baseBitGate))
-    dsimp only [detNonnegOutWire]
-    rw [show inLen + postOff n W + orTreeSize W + 1 =
-        inLen + (postOff n W + orTreeSize W + 1) by omega, h, Bool.not_eq_true']
-  exact ⟨hdet_eval, hzero_eval, hnonneg_eval⟩
+private theorem eval_berkCore {n W : ℕ} (hW : 1 ≤ W) (x : BitString (n * n * W)) :
+    ((BitString.equivFin W ((berkCore n W).eval interpretation x) : ℕ) : ZMod (2 ^ W)) =
+      (decodeZModMat n W x).det := by
+  set prod := Circuit.balanced (Modular.matMul (n + 1) W)
+    (idMatCircuit (n + 1) W (n * n * W)) (List.ofFn (berkMatCircuit n W))
+  have hprod : decodeZModMat (n + 1) W (prod.eval interpretation x) =
+      (List.ofFn (berkowitzMatrix (decodeZModMat n W x))).prod := by
+    have hbal := eval_balanced_hom (Modular.matMul (n + 1) W)
+      (idMatCircuit (n + 1) W (n * n * W)) x (decodeZModMat (n + 1) W)
+      (fun l => (l.map fun C => decodeZModMat (n + 1) W (C.eval interpretation x)).prod)
+      (by
+        simp only [List.map_nil, List.prod_nil, idMatCircuit, Circuit.eval_comp, eval_wiring,
+          eval_zeroOne]
+        exact decodeZModMat_idMat hW)
+      (fun C => by simp)
+      (fun l₁ l₂ u v _ _ hu hv => by
+        rw [decodeZModMat_eval_matMul, hu, hv, List.map_append, List.prod_append])
+      (List.ofFn (berkMatCircuit n W))
+    rw [hbal, List.map_ofFn]
+    exact congrArg List.prod (congrArg List.ofFn (funext fun k => eval_berkMatCircuit hW k x))
+  have hentry : ((BitString.equivFin W
+      (((Circuit.wiring signature fun l : Fin W =>
+        finProdFinEquiv (finProdFinEquiv (⟨n, Nat.lt_succ_self n⟩, (0 : Fin (n + 1))), l)).comp
+          prod).eval interpretation x) : ℕ) : ZMod (2 ^ W)) =
+      (-1 : ZMod (2 ^ W)) ^ n * (decodeZModMat n W x).det := by
+    have h1 := congrFun (congrFun hprod ⟨n, Nat.lt_succ_self n⟩) 0
+    rw [berkowitz_prod_eq_charpoly] at h1
+    rw [Circuit.eval_comp, eval_wiring]
+    exact h1
+  dsimp only [berkCore]
+  by_cases hodd : n % 2 = 1
+  · rw [ite_eq_left hodd, Circuit.eval_comp, zmod_eval_negWord, hentry]
+    have hpow : (-1 : ZMod (2 ^ W)) ^ n = -1 := by
+      rw [show n = 2 * (n / 2) + 1 by omega, pow_succ, pow_mul]; norm_num
+    rw [hpow]; ring
+  · rw [ite_eq_right hodd, hentry]
+    have hpow : (-1 : ZMod (2 ^ W)) ^ n = 1 := by
+      rw [show n = 2 * (n / 2) by omega, pow_mul]; norm_num
+    rw [hpow, one_mul]
 
-/-! #### 3.7 Multi-output exact determinant circuit `berkowitzDetCircuit` -/
+private theorem depth_berkCore_le (n W : ℕ) :
+    (berkCore n W).depth ≤
+      (Nat.size n + Nat.clog 2 n + 1) *
+        (12 * Nat.clog 2 ((n + 1) * W) + 2 * Nat.size W + 8) + 4 * Nat.size W + 20 := by
+  set D := 12 * Nat.clog 2 ((n + 1) * W) + 2 * Nat.size W + 8
+  have hclog_le : Nat.clog 2 (n * W) ≤ Nat.clog 2 ((n + 1) * W) :=
+    Nat.clog_mono_right 2 (Nat.mul_le_mul_right W (Nat.le_succ n))
+  have hunit : (idMatCircuit (n + 1) W (n * n * W)).depth ≤ 1 :=
+    (depth_comp_le _ _).trans (by rw [depth_wiring, Nat.zero_add]; exact depth_zeroOne_le _)
+  have hleaf : ∀ C ∈ List.ofFn (berkMatCircuit n W),
+      C.depth ≤ (Nat.size n + 1) * D + 2 * Nat.size W + 10 := by
+    intro C hC
+    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hC
+    have hstep_le : 12 * Nat.clog 2 (n * W) + 2 * Nat.size W + 8 ≤ D := by dsimp only [D]; omega
+    have hmul_le := Nat.mul_le_mul_left (Nat.size n + 1) hstep_le
+    exact (depth_berkMatCircuit_le n W k).trans (by omega)
+  have hprod : (Circuit.balanced (Modular.matMul (n + 1) W)
+      (idMatCircuit (n + 1) W (n * n * W)) (List.ofFn (berkMatCircuit n W))).depth ≤
+      (Nat.size n + Nat.clog 2 n + 1) * D + 2 * Nat.size W + 10 := by
+    have h := depth_balanced_le (Modular.matMul (n + 1) W) (idMatCircuit (n + 1) W (n * n * W))
+      hleaf (fun _ => by omega)
+    have hmul := Modular.depth_matMul_le (n + 1) W
+    simp only [List.length_ofFn] at h
+    have hle : (Modular.matMul (n + 1) W).depth * Nat.clog 2 n ≤ D * Nat.clog 2 n :=
+      Nat.mul_le_mul_right _ hmul
+    nlinarith
+  have hneg : (Modular.negWord W).depth ≤ 2 * Nat.size W + 9 := by
+    have := Modular.depth_negWord_le W
+    rw [Nat.clog_two_eq_size_pred (W + 1), Nat.add_sub_cancel] at this
+    omega
+  dsimp only [berkCore]
+  split_ifs
+  · refine (depth_comp_le _ _).trans ?_
+    have he : ((Circuit.wiring signature fun l : Fin W =>
+        finProdFinEquiv (finProdFinEquiv (⟨n, Nat.lt_succ_self n⟩, (0 : Fin (n + 1))), l)).comp
+        _).depth ≤ (Nat.size n + Nat.clog 2 n + 1) * D + 2 * Nat.size W + 10 :=
+      (depth_comp_le _ _).trans (by rw [depth_wiring, Nat.zero_add]; exact hprod)
+    omega
+  · exact (depth_comp_le _ _).trans (by rw [depth_wiring, Nat.zero_add]; omega)
 
-/-- Depth-1 sign-extension base bit-gate for `(b + 1)`-bit signed `n × n` matrices
-(`inLen = n * n * (b + 1)`): bit `l` of entry `(u, v)` reads input wire
-`(u * n + v) * (b + 1) + min l b` via a 1-gate buffer `(Op.or, [w, w])`. -/
-private def signedBaseBitGate (n b u v l : ℕ) : Op × List ℕ :=
-  let w := (u * n + v) * (b + 1) + min l b
-  (Op.or, [w, w])
+private theorem size_berkCore_le {n W : ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W) :
+    (berkCore n W).size ≤ 500 * (n + 1) ^ 6 * W ^ 2 := by
+  have hdp := Modular.size_dotProduct_le hn hW
+  have hdp1 := Modular.size_dotProduct_le (Nat.succ_pos n) hW
+  have h1W : 1 ≤ W ^ 2 := Nat.one_le_pow 2 W hW
+  have hnw : (Modular.negWord W).size ≤ 90 * W ^ 2 := by
+    have := Modular.size_subtract_le W
+    have : (W + 1) ^ 2 ≤ 4 * W ^ 2 := by nlinarith
+    rw [Modular.size_negWord]
+    nlinarith
+  have hvm : (Modular.vecMatMul n W).size ≤ 72 * n ^ 2 * W ^ 2 := by
+    rw [Modular.size_vecMatMul]
+    nlinarith
+  have hmm : (Modular.matMul n W).size ≤ 72 * n ^ 3 * W ^ 2 := by
+    rw [Modular.size_matMul]
+    nlinarith
+  have hmm1 : (Modular.matMul (n + 1) W).size ≤ 72 * (n + 1) ^ 3 * W ^ 2 := by
+    rw [Modular.size_matMul]
+    nlinarith
+  have hnpow {k : ℕ} : n ^ k ≤ (n + 1) ^ k := Nat.pow_le_pow_left (Nat.le_succ n) k
+  have hstep : 2 + (Modular.vecMatMul n W).size + (Modular.matMul n W).size ≤
+      150 * n ^ 3 * W ^ 2 := by
+    have : n ^ 2 ≤ n ^ 3 := Nat.pow_le_pow_right hn (by decide)
+    have : 1 ≤ n ^ 3 := Nat.one_le_pow 3 n hn
+    nlinarith
+  have hns : Nat.size n * (2 + (Modular.vecMatMul n W).size + (Modular.matMul n W).size) ≤
+      150 * n ^ 4 * W ^ 2 := by
+    have := Nat.mul_le_mul (Nat.size_le_self n) hstep
+    linarith
+  have hbm : berkMatSize n W ≤ 320 * (n + 1) ^ 5 * W ^ 2 := by
+    have : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow 5 _ (Nat.succ_pos n)
+    have : n ≤ (n + 1) ^ 5 := (Nat.le_succ n).trans (Nat.le_self_pow (by decide) _)
+    have : n ^ 2 ≤ (n + 1) ^ 5 := (Nat.pow_le_pow_right hn (by decide : 2 ≤ 5)).trans hnpow
+    have : n ^ 5 ≤ (n + 1) ^ 5 := hnpow
+    have : n * (Nat.size n * (2 + (Modular.vecMatMul n W).size + (Modular.matMul n W).size)) ≤
+        n * (150 * n ^ 4 * W ^ 2) := Nat.mul_le_mul_left n hns
+    have : n * (Modular.dotProduct n W).size ≤ n * (72 * n * W ^ 2) := Nat.mul_le_mul_left n hdp
+    dsimp only [berkMatSize]
+    nlinarith
+  have hprod : (Circuit.balanced (Modular.matMul (n + 1) W)
+      (idMatCircuit (n + 1) W (n * n * W)) (List.ofFn (berkMatCircuit n W))).size ≤
+      400 * (n + 1) ^ 6 * W ^ 2 := by
+    have hbal := size_balanced_le (Modular.matMul (n + 1) W)
+      (idMatCircuit (n + 1) W (n * n * W)) (List.ofFn (berkMatCircuit n W))
+    have hsum : ((List.ofFn (berkMatCircuit n W)).map Circuit.size).sum = n * berkMatSize n W := by
+      rw [List.map_ofFn, List.sum_ofFn]
+      simp [size_berkMatCircuit]
+    have hunit_sz : (idMatCircuit (n + 1) W (n * n * W)).size = 2 := by simp [idMatCircuit]
+    simp only [List.length_ofFn, hsum, hunit_sz] at hbal
+    have : n * berkMatSize n W ≤ 320 * (n + 1) ^ 6 * W ^ 2 := by
+      have := Nat.mul_le_mul (Nat.le_succ n) hbm
+      linarith
+    have : n * (Modular.matMul (n + 1) W).size ≤ 72 * (n + 1) ^ 4 * W ^ 2 := by
+      have := Nat.mul_le_mul (Nat.le_succ n) hmm1
+      linarith
+    have : (n + 1) ^ 4 ≤ (n + 1) ^ 6 := Nat.pow_le_pow_right (Nat.succ_pos n) (by decide)
+    have : 1 ≤ (n + 1) ^ 6 := Nat.one_le_pow 6 _ (Nat.succ_pos n)
+    nlinarith
+  have : 1 ≤ (n + 1) ^ 6 := Nat.one_le_pow 6 _ (Nat.succ_pos n)
+  dsimp only [berkCore]
+  split_ifs <;> simp only [size_comp, size_wiring] <;> nlinarith
 
-private theorem berkBaseWf_signed (n b : ℕ) :
-    BerkBaseWf (n * n * (b + 1)) n (detWordWidth n b) (signedBaseBitGate n b) := by
-  intro u hu v hv l _
-  refine ⟨rfl, fun w hw => ?_⟩
-  simp only [signedBaseBitGate, List.mem_cons, List.not_mem_nil, or_false] at hw
-  have hlt := mul_add_lt_mul (mul_add_lt_mul hu hv)
-    ((Nat.min_le_right l b).trans_lt (Nat.lt_succ_self b))
-  rcases hw with rfl | rfl <;> exact hlt
+/-! #### 3.4 Multi-output exact determinant circuit `berkowitzDetCircuit` -/
 
-private theorem baseGateEval_buf {inLen : ℕ} (x : BitString inLen) (w : ℕ) :
-    baseGateEval x (Op.or, [w, w]) = (List.ofFn x).getD w false := by
-  simp only [baseGateEval, interpretation, Fin.val_zero, Fin.val_one, List.getElem?_cons_zero,
-    List.getElem?_cons_succ, Option.elim_some, Bool.or_self]
+private def signedExtendSel (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
+    Fin (n * n * W) → Fin L := fun idx =>
+  let uvl := finProdFinEquiv.symm idx
+  let uv := finProdFinEquiv.symm uvl.1
+  ⟨(uv.1.val * n + uv.2.val) * (b + 1) + min uvl.2.val b,
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt uv.1.isLt uv.2.isLt)
+      ((Nat.min_le_right uvl.2.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL⟩
 
 /-- **Multi-output division-free Berkowitz determinant circuit** [Berkowitz1984]: given `n × n`
 `(b + 1)`-bit signed two's-complement inputs (`inLen = n * n * (b + 1)`), computes the exact
@@ -3035,84 +1799,102 @@ proved for `berkowitzDetCircuit` itself — `LogspaceUniformNC 2` uniformity is 
 single-output decision languages `det = 0`, `det ≥ 0`, and `0/1` parity.) -/
 def berkowitzDetCircuit (n b : ℕ) :
     Circuit signature (n * n * (b + 1)) (detWordWidth n b) :=
-  if hn : 1 ≤ n then
-    let inLen := n * n * (b + 1)
+  (berkCore n (detWordWidth n b)).comp
+    (Circuit.wiring signature (signedExtendSel (n * n * (b + 1)) n b (detWordWidth n b) le_rfl))
+
+/-- **Quadratic-logarithmic depth bound for `berkowitzDetCircuit`** [Berkowitz1984]:
+there is an absolute constant `C` such that for all `n, b : ℕ`,
+`(berkowitzDetCircuit n b).depth ≤ C * (Nat.log 2 (n + b + 2) + 1) ^ 2`. -/
+theorem depth_berkowitzDetCircuit_le :
+    ∃ C : ℕ, ∀ n b : ℕ,
+      (berkowitzDetCircuit n b).depth ≤ C * (Nat.log 2 (n + b + 2) + 1) ^ 2 := by
+  refine ⟨1000, fun n b => ?_⟩
+  set W := detWordWidth n b
+  set L := Nat.log 2 (n + b + 2) + 1
+  have hL1 : 1 ≤ L := Nat.succ_pos _
+  have hLsq : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
+  have hsz_nb : Nat.size (n + b + 2) ≤ L :=
+    Nat.size_le.mpr (Nat.lt_pow_succ_log_self one_lt_two _)
+  have hsz_n : Nat.size n ≤ L := (Nat.size_le_size (by omega)).trans hsz_nb
+  have hclog_n : Nat.clog 2 n ≤ L := by
+    rw [Nat.clog_two_eq_size_pred]
+    exact (Nat.size_le_size (Nat.sub_le n 1)).trans hsz_n
+  have hW_le : (n + 1) * W ≤ (n + b + 2) ^ 3 := by
+    have hsz_le : Nat.size (n + 1) ≤ n + 1 := Nat.size_le_self (n + 1)
+    have h1' : W ≤ (n + b + 2) ^ 2 := by
+      dsimp only [W, detWordWidth]
+      nlinarith
+    calc (n + 1) * W ≤ (n + b + 2) * (n + b + 2) ^ 2 := Nat.mul_le_mul (by omega) h1'
+      _ = (n + b + 2) ^ 3 := by ring
+  have hsz_nW : Nat.size ((n + 1) * W) ≤ 3 * L := Nat.size_le.mpr <|
+    calc (n + 1) * W ≤ (n + b + 2) ^ 3 := hW_le
+      _ < (2 ^ L) ^ 3 := Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self one_lt_two _) (by decide)
+      _ = 2 ^ (3 * L) := by rw [← pow_mul, mul_comm]
+  have hclog_nW : Nat.clog 2 ((n + 1) * W) ≤ 3 * L := by
+    rw [Nat.clog_two_eq_size_pred]
+    exact (Nat.size_le_size (Nat.sub_le _ 1)).trans hsz_nW
+  have hsz_W : Nat.size W ≤ 3 * L :=
+    (Nat.size_le_size (Nat.le_mul_of_pos_left W (Nat.succ_pos n))).trans hsz_nW
+  have hstep : 12 * Nat.clog 2 ((n + 1) * W) + 2 * Nat.size W + 8 ≤ 50 * L := by omega
+  have hmul : (Nat.size n + Nat.clog 2 n + 1) *
+      (12 * Nat.clog 2 ((n + 1) * W) + 2 * Nat.size W + 8) ≤ (3 * L) * (50 * L) :=
+    Nat.mul_le_mul (by omega) hstep
+  have hd : (berkowitzDetCircuit n b).depth ≤ (berkCore n W).depth :=
+    (depth_comp_le _ _).trans (by rw [depth_wiring, Nat.add_zero])
+  have hc := depth_berkCore_le n W
+  nlinarith
+
+private theorem decodeZModMat_signedExtend {L n b W : ℕ} (hL : n * n * (b + 1) ≤ L)
+    (hbW : n = 0 ∨ b + 1 ≤ W) (x : BitString L) :
+    decodeZModMat n W (x ∘ signedExtendSel L n b W hL) =
+      (decodeSignedMat n b (List.ofFn x)).map (Int.castRingHom (ZMod (2 ^ W))) := by
+  refine Matrix.ext fun u v => ?_
+  rcases hbW with rfl | hbW
+  · exact u.elim0
+  · simp only [decodeZModMat, decodeSignedMat, Matrix.of_apply, Matrix.map_apply,
+      Int.coe_castRingHom]
+    rw [← wordSum_eq_equivFin]
+    have hcongr : ∀ l < W,
+        (if hl : l < W then
+          BitString.block (x ∘ signedExtendSel L n b W hL) (finProdFinEquiv (u, v)) ⟨l, hl⟩
+        else false) =
+        (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + min l b) false := by
+      intro l hl
+      have hlt : (u.val * n + v.val) * (b + 1) + min l b < L :=
+        (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+          (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt)
+          ((Nat.min_le_right l b).trans_lt (Nat.lt_succ_self b))).trans_le hL
+      simp only [hl, ↓reduceDIte, BitString.block_apply, Function.comp_apply, signedExtendSel,
+        Equiv.symm_apply_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt,
+        Option.getD_some]
+    rw [wordSum_congr hcongr]
+    exact wordSum_signExt_zmod
+      (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) hbW
+
+private theorem twoComplementVal_eval_berkCore {n b : ℕ} {A_int : Matrix (Fin n) (Fin n) ℤ}
+    (hA : ∀ u v : Fin n, |A_int u v| ≤ (2 ^ b : ℕ))
+    {v : BitString (n * n * detWordWidth n b)}
+    (hv : decodeZModMat n (detWordWidth n b) v =
+      A_int.map (Int.castRingHom (ZMod (2 ^ detWordWidth n b)))) :
+    twoComplementVal ((berkCore n (detWordWidth n b)).eval interpretation v) = A_int.det := by
+  have hW : 1 ≤ detWordWidth n b := Nat.le_of_succ_le (two_le_detWordWidth n b)
+  have hdet := eval_berkCore (n := n) hW v
+  rw [hv, ← RingHom.mapMatrix_apply, ← RingHom.map_det] at hdet
+  refine signedVal_eq_of_zmod_eq hW (abs_det_lt_two_pow_detWordWidth hA) ?_
+  rw [wordSum_eq_equivFin]
+  simpa only [Int.coe_castRingHom] using hdet
+
+private theorem eval_berkCore_signedMat {L n b : ℕ} (hL : n * n * (b + 1) ≤ L)
+    (x : BitString L) :
     let W := detWordWidth n b
-    (Circuit.ofCode inLen W (berkGates inLen n W (signedBaseBitGate n b),
-      List.ofFn fun l : Fin W => detOutWire inLen n W l.val)).get <| by
-      rw [Circuit.isSome_ofCode_iff]
-      refine ⟨isCodeFrom_berkGates hn (by have := two_le_detWordWidth n b; omega)
-        (berkBaseWf_signed n b), by simp, fun w hw => ?_⟩
-      obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hw
-      rw [length_berkGates]
-      have h := detOutWire_lt_postOff (inLen := inLen) hn l.isLt
-      dsimp only [berkTotalGates]; omega
-  else
-    let W := detWordWidth n b
-    (Circuit.ofCode (n * n * (b + 1)) W ([(Op.const false, []), (Op.const true, [])],
-      List.ofFn fun l : Fin W =>
-        if l.val = 0 then n * n * (b + 1) + 1 else n * n * (b + 1))).get <| by
-      rw [Circuit.isSome_ofCode_iff]
-      refine ⟨Program.isCodeFrom_of_getElem fun i hi => ?_, by simp, fun w hw => ?_⟩
-      · simp only [List.length_cons, List.length_nil] at hi
-        match i with
-        | 0 => exact ⟨rfl, fun _ h => by cases h⟩
-        | 1 => exact ⟨rfl, fun _ h => by cases h⟩
-      · obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hw
-        simp only [List.length_cons, List.length_nil]
-        split_ifs <;> omega
-
-private theorem code_berkowitzDetCircuit_pos {n b : ℕ} (hn : 1 ≤ n) :
-    (berkowitzDetCircuit n b).code =
-      (berkGates (n * n * (b + 1)) n (detWordWidth n b) (signedBaseBitGate n b),
-        List.ofFn fun l : Fin (detWordWidth n b) =>
-          detOutWire (n * n * (b + 1)) n (detWordWidth n b) l.val) := by
-  unfold berkowitzDetCircuit
-  rw [dite_eq_left hn]
-  exact Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
-
-private theorem code_berkowitzDetCircuit_zero {n b : ℕ} (hn : ¬ 1 ≤ n) :
-    (berkowitzDetCircuit n b).code =
-      ([(Op.const false, []), (Op.const true, [])],
-        List.ofFn fun l : Fin (detWordWidth n b) =>
-          if l.val = 0 then n * n * (b + 1) + 1 else n * n * (b + 1)) := by
-  unfold berkowitzDetCircuit
-  rw [dite_eq_right hn]
-  exact Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
-
-private theorem foldl_max_le {f : ℕ → ℕ} {L : List ℕ} {acc B : ℕ}
-    (hacc : acc ≤ B) (hall : ∀ w ∈ L, f w ≤ B) :
-    L.foldl (fun d w => max d (f w)) acc ≤ B := by
-  induction L generalizing acc with
-  | nil => exact hacc
-  | cons w ws ih =>
-    rw [List.foldl_cons]
-    exact ih (max_le hacc (hall w List.mem_cons_self))
-      (fun u hu => hall u (List.mem_cons_of_mem w hu))
-
-private theorem isCodeFrom_const_list {inLen : ℕ} (bs : List Bool) :
-    Program.IsCodeFrom signature inLen 0 (bs.map fun b => (Op.const b, [])) :=
-  Program.isCodeFrom_of_getElem fun i hi => by
-    simp only [List.getElem_map]
-    exact ⟨rfl, fun _ h => by cases h⟩
-
-private theorem eval_berkGates_signedMat_det {inLen n b : ℕ}
-    (hn : 1 ≤ n) (hL : n * n * (b + 1) = inLen) (x : BitString inLen) :
-    let W := detWordWidth n b
-    signedVal (fun l => evalW (berkGates inLen n W (signedBaseBitGate n b)) x
-      (detOutWire inLen n W l)) W = (decodeSignedMat n b (List.ofFn x)).det := by
+    twoComplementVal (((berkCore n W).comp
+        (Circuit.wiring signature (signedExtendSel L n b W hL))).eval interpretation x) =
+      (decodeSignedMat n b (List.ofFn x)).det := by
   intro W
-  have hW : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth n b)
-  have hbW : b + 1 ≤ W := succ_le_detWordWidth hn b
-  have hbwf : BerkBaseWf inLen n W (signedBaseBitGate n b) := by
-    have h := berkBaseWf_signed n b
-    rwa [hL] at h
-  have hdet_zmod := (eval_berkGates_det_zmod hn hW hbwf x).1
-  change (wordVal (fun l => evalW (berkGates inLen n W (signedBaseBitGate n b)) x
-      (detOutWire inLen n W l)) W : ZMod (2 ^ W)) =
-    (Matrix.of fun u v : Fin n =>
-      (wordVal (fun l => baseGateEval x (signedBaseBitGate n b u.val v.val l)) W :
-        ZMod (2 ^ W))).det at hdet_zmod
+  have hbW : n = 0 ∨ b + 1 ≤ W := by
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · exact Or.inl rfl
+    · exact Or.inr (succ_le_detWordWidth hn b)
   set A_int := decodeSignedMat n b (List.ofFn x)
   have hA_bound : ∀ u v : Fin n, |A_int u v| ≤ (2 ^ b : ℕ) := by
     intro u v
@@ -3123,550 +1905,384 @@ private theorem eval_berkGates_signedMat_det {inLen n b : ℕ}
     rw [abs_le]
     simp only [Nat.cast_pow, Nat.cast_ofNat] at hlo hhi ⊢
     exact ⟨hlo, hhi.le⟩
-  have hmat_eq : (Matrix.of fun u v : Fin n =>
-      (wordVal (fun l => baseGateEval x (signedBaseBitGate n b u.val v.val l)) W :
-        ZMod (2 ^ W))) = A_int.map (Int.castRingHom (ZMod (2 ^ W))) := by
-    refine Matrix.ext fun u v => ?_
-    simp only [Matrix.of_apply, Matrix.map_apply, Int.coe_castRingHom, A_int, decodeSignedMat,
-      signedBaseBitGate]
-    rw [wordVal_congr fun l _ => baseGateEval_buf x _]
-    exact wordVal_signExt_zmod
-      (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) hbW
-  rw [hmat_eq, ← RingHom.mapMatrix_apply, ← RingHom.map_det] at hdet_zmod
-  exact signedVal_eq_of_zmod_eq hW (abs_det_lt_two_pow_detWordWidth hA_bound)
-    (by simpa only [Int.coe_castRingHom] using hdet_zmod)
-
-/-- **Quadratic-logarithmic depth bound for `berkowitzDetCircuit`** [Berkowitz1984]:
-there is an absolute constant `C` such that for all `n, b : ℕ`,
-`(berkowitzDetCircuit n b).depth ≤ C * (Nat.log 2 (n + b + 2) + 1) ^ 2`. -/
-theorem depth_berkowitzDetCircuit_le :
-    ∃ C : ℕ, ∀ n b : ℕ,
-      (berkowitzDetCircuit n b).depth ≤ C * (Nat.log 2 (n + b + 2) + 1) ^ 2 := by
-  refine ⟨1000, fun n b => ?_⟩
-  by_cases hn : 1 ≤ n
-  · set inLen := n * n * (b + 1)
-    set W := detWordWidth n b
-    have hW : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth n b)
-    rw [← depthCode_code, code_berkowitzDetCircuit_pos hn, depthCode]
-    have hdep := (depth_berkGates_outputs_le hn hW (berkBaseWf_signed n b)).1
-    have h1 := foldl_max_le (Nat.zero_le (berkDepthBound n W)) fun w hw => by
-      obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hw
-      exact hdep l.val l.isLt
-    -- Bound `berkDepthBound n W` by `1000 * (Nat.log 2 (n + b + 2) + 1) ^ 2`.
-    set L := Nat.log 2 (n + b + 2) + 1
-    have hsz_nb : Nat.size (n + b + 2) ≤ L :=
-      Nat.size_le.mpr (Nat.lt_pow_succ_log_self one_lt_two _)
-    have hsz_n : Nat.size n ≤ L := (Nat.size_le_size (by omega)).trans hsz_nb
-    have hW_le : (n + 1) * W ≤ (n + b + 2) ^ 3 := by
-      have hsz_le : Nat.size (n + 1) ≤ n + 1 := Nat.size_le_self (n + 1)
-      have h1' : W ≤ (n + b + 2) ^ 2 := by dsimp only [W, detWordWidth]; nlinarith
-      calc (n + 1) * W ≤ (n + b + 2) * (n + b + 2) ^ 2 := Nat.mul_le_mul (by omega) h1'
-        _ = (n + b + 2) ^ 3 := by ring
-    have hsz_nW : Nat.size ((n + 1) * W) ≤ 3 * L := by
-      have hlt : (n + 1) * W < 2 ^ (3 * L) := by
-        calc (n + 1) * W ≤ (n + b + 2) ^ 3 := hW_le
-          _ < (2 ^ L) ^ 3 := Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self one_lt_two _) (by decide)
-          _ = 2 ^ (3 * L) := by rw [← pow_mul, mul_comm]
-      exact Nat.size_le.mpr hlt
-    have hsz_W : Nat.size W ≤ 3 * L :=
-      (Nat.size_le_size (Nat.le_mul_of_pos_left W (Nat.succ_pos n))).trans hsz_nW
-    have hL1 : 1 ≤ L := Nat.succ_pos _
-    have hLsq : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
-    have hbound : berkDepthBound n W ≤ 1000 * L ^ 2 := by
-      dsimp only [berkDepthBound]
-      have hstep_le : 12 * Nat.size ((n + 1) * W) + 2 * Nat.size W + 8 ≤ 50 * L := by omega
-      have hmul : (3 * Nat.size n + 1) * (12 * Nat.size ((n + 1) * W) + 2 * Nat.size W + 8) ≤
-          (4 * L) * (50 * L) := Nat.mul_le_mul (by omega) hstep_le
-      nlinarith
-    exact h1.trans hbound
-  · rw [← depthCode_code, code_berkowitzDetCircuit_zero hn, depthCode]
-    have hwf0 : Program.IsCodeFrom signature (n * n * (b + 1)) 0
-        [(Op.const false, []), (Op.const true, [])] :=
-      isCodeFrom_const_list [false, true]
-    refine (foldl_max_le (Nat.zero_le 1) fun w hw => ?_).trans ?_
-    · obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hw
-      split_ifs
-      · exact (depth_gate_const hwf0 (i := 1) rfl).le
-      · have h0 := depth_gate_const hwf0 (i := 0) rfl
-        rw [Nat.add_zero] at h0
-        exact h0.le
-    · have : 1 ≤ (Nat.log 2 (n + b + 2) + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos _)
-      omega
-
-private theorem circuit_eval_of_code_ofFn {m k : ℕ} (C : Circuit signature m k)
-    {gs : List (Op × List ℕ)} {f : Fin k → ℕ}
-    (hcode : C.code = (gs, List.ofFn f)) (x : BitString m) (l : Fin k) :
-    C.eval interpretation x l = evalW gs x (f l) := by
-  rw [Circuit.eval_eq_getD _ interpretation false x l]
-  have hout : (C.outputs l).toNat = f l := by
-    have hget := congrArg (fun L => L[l.val]?) (congrArg Prod.snd hcode)
-    simp only [Circuit.code, List.getElem?_ofFn, l.isLt, ↓reduceDIte, Option.some.injEq] at hget
-    exact hget
-  rw [hout, congrArg Prod.fst hcode]
+  rw [Circuit.eval_comp, eval_wiring]
+  exact twoComplementVal_eval_berkCore hA_bound (decodeZModMat_signedExtend hL hbW x)
 
 /-- **Exact evaluation of `berkowitzDetCircuit`** [Berkowitz1984]: on every input bitstring
 `x : BitString (n * n * (b + 1))`, the signed two's-complement value of the circuit output equals
 `(decodeSignedMat n b (List.ofFn x)).det` over `ℤ`. -/
 theorem eval_berkowitzDetCircuit_eq (n b : ℕ) (x : BitString (n * n * (b + 1))) :
     twoComplementVal ((berkowitzDetCircuit n b).eval interpretation x) =
-      (decodeSignedMat n b (List.ofFn x)).det := by
-  by_cases hn : 1 ≤ n
-  · let inLen := n * n * (b + 1)
-    let W := detWordWidth n b
-    let gs := berkGates inLen n W (signedBaseBitGate n b)
-    have hval_eq : twoComplementVal ((berkowitzDetCircuit n b).eval interpretation x) =
-        signedVal (fun l => evalW gs x (detOutWire inLen n W l)) W :=
-      signedVal_congr fun l hl => by
-        simp only [hl, ↓reduceDIte,
-          circuit_eval_of_code_ofFn _ (code_berkowitzDetCircuit_pos (b := b) hn) x ⟨l, hl⟩]
-        rfl
-    rw [hval_eq]
-    exact eval_berkGates_signedMat_det hn rfl x
-  · have hn0 : n = 0 := by omega
-    subst hn0
-    let W := detWordWidth 0 b
-    have hW : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth 0 b)
-    have hval : twoComplementVal ((berkowitzDetCircuit 0 b).eval interpretation x) = 1 := by
-      have hcongr : ∀ l < W,
-          (if hl : l < W then
-            (berkowitzDetCircuit 0 b).eval interpretation x ⟨l, hl⟩
-          else false) = decide (l = 0) := by
-        intro l hl
-        rw [dite_eq_left hl,
-          circuit_eval_of_code_ofFn _ (code_berkowitzDetCircuit_zero (b := b) hn) x ⟨l, hl⟩]
-        have hnil : List.ofFn (fun i : Fin (0 * 0 * (b + 1)) => x i) = [] :=
-          List.eq_nil_of_length_eq_zero (by simp)
-        change (evalCode interpretation false (List.ofFn fun i : Fin (0 * 0 * (b + 1)) => x i)
-            [(Op.const false, []), (Op.const true, [])]).getD
-            (if l = 0 then 0 * 0 * (b + 1) + 1 else 0 * 0 * (b + 1)) false = _
-        rw [hnil]
-        simp only [Nat.zero_mul, Nat.zero_add]
-        by_cases hl0 : l = 0
-        · subst hl0; rfl
-        · simp only [hl0, ↓reduceIte, decide_false]; rfl
-      rw [twoComplementVal, signedVal_congr hcongr]
-      have hW2 : 2 ≤ W := two_le_detWordWidth 0 b
-      rw [signedVal_eq_wordVal]
-      rw [ite_eq_right (by omega : W ≠ 0),
-        ite_eq_right (by simp only [decide_eq_true_eq]; omega), wordVal_one_at_zero hW]
-      rfl
-    rw [hval, Matrix.det_isEmpty]
+      (decodeSignedMat n b (List.ofFn x)).det :=
+  eval_berkCore_signedMat le_rfl x
 
-/-! #### 3.8 Polynomial gate-count bound & linear-workspace certificates for `L`-uniformity -/
+/-! #### 3.5 Linear-space code certificates for `berkCore` and output predicates -/
 
-/-- Polynomial gate-count bound for a Berkowitz block. -/
-private theorem berkTotalGates_le {n W : ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W) :
-    berkTotalGates n W ≤ 500 * (n + 1) ^ 5 * W ^ 2 := by
-  have hPn := leafCount_le_two_mul hn
-  have hPW := leafCount_le_two_mul hW
-  have hsz_n := Nat.size_le_self n
-  have hcla := claSize_le hW
-  have hWsq : W ≤ W ^ 2 := Nat.le_self_pow (by decide) W
-  have hnw : negWordSize W ≤ 15 * W ^ 2 := by dsimp only [negWordSize]; omega
-  have hme := matEntrySize_le hn hW
-  have hmm := matMulSize_le hn hW
-  have hmm1 := matMulSize_le (Nat.succ_pos n) hW
-  have hscale {c k x : ℕ} (hk : k ≤ 5) (hx : x ≤ c * (n + 1) ^ k * W ^ 2) :
-      x ≤ c * (n + 1) ^ 5 * W ^ 2 :=
-    hx.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left c
-      (Nat.pow_le_pow_right (Nat.succ_pos n) hk)))
-  have hnpow {k : ℕ} : n ^ k ≤ (n + 1) ^ k := Nat.pow_le_pow_left (Nat.le_succ n) k
-  have hR1 : n * n * W ≤ 1 * (n + 1) ^ 5 * W ^ 2 := hscale (k := 2) (by decide) <| by
-    have := Nat.mul_le_mul (show n * n ≤ (n + 1) ^ 2 by nlinarith) hWsq; linarith
-  have hR2 : n * n * negWordSize W ≤ 15 * (n + 1) ^ 5 * W ^ 2 := hscale (k := 2) (by decide) <| by
-    have := Nat.mul_le_mul (show n * n ≤ (n + 1) ^ 2 by nlinarith) hnw; linarith
-  have hR3 : n * Nat.size n * matMulSize n W ≤ 51 * (n + 1) ^ 5 * W ^ 2 := by
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left n hsz_n) hmm
-    have := Nat.mul_le_mul_right (W ^ 2) (Nat.mul_le_mul_left 51 (hnpow (k := 5)))
-    linarith
-  have hR4 : n * n * Nat.size n * vecStepSize n W ≤ 51 * (n + 1) ^ 5 * W ^ 2 := by
-    dsimp only [vecStepSize]
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left (n * n) hsz_n) (Nat.mul_le_mul_left n hme)
-    have := Nat.mul_le_mul_right (W ^ 2) (Nat.mul_le_mul_left 51 (hnpow (k := 5)))
-    linarith
-  have hR5 : n * n * matEntrySize n W ≤ 51 * (n + 1) ^ 5 * W ^ 2 :=
-    hscale (k := 3) (by decide) <| by
-      have := Nat.mul_le_mul_left (n * n) hme
-      have := Nat.mul_le_mul_right (W ^ 2) (Nat.mul_le_mul_left 51 (hnpow (k := 3)))
-      linarith
-  have hR6 : (leafCount n - 1) * matMulSize (n + 1) W ≤ 102 * (n + 1) ^ 5 * W ^ 2 :=
-    hscale (k := 4) (by decide) <| by
-      have := Nat.mul_le_mul (show leafCount n - 1 ≤ 2 * (n + 1) by omega) hmm1; linarith
-  have hR7 : negWordSize W ≤ 15 * (n + 1) ^ 5 * W ^ 2 :=
-    hscale (k := 0) (by decide) (by simpa only [pow_zero, mul_one] using hnw)
-  have hR8 : orTreeSize W + 4 ≤ 8 * (n + 1) ^ 5 * W ^ 2 :=
-    hscale (k := 0) (by decide) (by dsimp only [orTreeSize]; rw [pow_zero, mul_one]; omega)
-  dsimp only [berkTotalGates, postOff, signOff, treeOff, coeffOff, vecOff, sqOff, negAOff, baseOff]
-  linarith
+private theorem linearSpaceCode_berkCoeffCircuit :
+    LinearSpaceCodeOn
+      (fun r : ((ℕ × ℕ) × ℕ) × ℕ => (True ∧ r.1.2 < r.1.1.1) ∧ r.2 < r.1.1.1)
+      (fun r h => berkCoeffCircuit r.1.1.1 r.1.1.2 ⟨r.1.2, h.1.2⟩ ⟨r.2, h.2⟩)
+      (encProd (encProd (encProd encNat encNat) encNat) encNat) encOp := by
+  let encKM := encProd (encProd (encProd encNat encNat) encNat) encNat
+  have hchain := Modular.linearSpaceCodeOn_binPowChain (P := fun _ : (ℕ × ℕ) × ℕ => True)
+    (enc := encProd (encProd encNat encNat) encNat)
+    (m := fun q => q.1.1) (W := fun q => q.1.2) (L := fun q => q.1.1 * q.1.2)
+    (exp := fun q => q.2) (steps := fun q => Nat.size q.1.1)
+    (by space) (by space) (by space) (by space)
+    (Modular.linearSpaceCode_vecMatMul.comp_param (fst _ _) (fun _ _ => trivial))
+    (fun q _ => Modular.gateOutputs_vecMatMul q.1.1 q.1.2)
+  have hinit := LinearSpaceCodeOn.wiring (σ := signature) (enc := encKM) (encOp := encOp)
+    (P := fun r => (True ∧ r.1.2 < r.1.1.1) ∧ r.2 < r.1.1.1)
+    (fun r h => berkBinPowInitSel r.1.1.1 r.1.1.2 ⟨r.1.2, h.1.2⟩) (by space) (by space)
+    (fun q =>
+      let n := q.1.1.1.1
+      let W := q.1.1.1.2
+      let k := q.1.1.2
+      if q.2 < 2 then q.2
+      else if q.2 < 2 + n * W then
+        let t := q.2 - 2
+        if k < t / W then 2 + (k * n + t / W) * W + t % W else 0
+      else
+        let t := q.2 - 2 - n * W
+        let uv := t / W
+        if k < uv / n ∧ k < uv % n then 2 + t else 0)
+    (by space)
+    (fun r h i => by
+      refine Fin.addCases (fun b => by simp [berkBinPowInitSel]; omega)
+        (Fin.addCases (fun a => ?_) (fun b => ?_)) i
+      · simp only [berkBinPowInitSel, Fin.addCases_right, Fin.addCases_left, Fin.val_natAdd,
+          Fin.val_castAdd, ite_eq_right (show ¬ 2 + a.val < 2 by omega),
+          ite_eq_left (show 2 + a.val < 2 + r.1.1.1 * r.1.1.2 by omega), Nat.add_sub_cancel_left]
+        by_cases hc : r.1.2 < a.val / r.1.1.2
+        · rw [ite_eq_left hc, ite_eq_left (show (⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+              (finProdFinEquiv.symm a).1.val from hc)]
+          simp only [Fin.val_natAdd, Fin.val_castAdd, finProdFinEquiv_apply_val,
+            finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
+          ring
+        · rw [ite_eq_right hc, ite_eq_right (show ¬ (⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+              (finProdFinEquiv.symm a).1.val from hc)]
+          rfl
+      · simp only [berkBinPowInitSel, Fin.addCases_right, Fin.val_natAdd,
+          ite_eq_right (show ¬ 2 + (r.1.1.1 * r.1.1.2 + b.val) < 2 by omega),
+          ite_eq_right (show ¬ 2 + (r.1.1.1 * r.1.1.2 + b.val) < 2 + r.1.1.1 * r.1.1.2 by omega),
+          show 2 + (r.1.1.1 * r.1.1.2 + b.val) - 2 - r.1.1.1 * r.1.1.2 = b.val by omega]
+        by_cases hc : r.1.2 < b.val / r.1.1.2 / r.1.1.1 ∧ r.1.2 < b.val / r.1.1.2 % r.1.1.1
+        · rw [ite_eq_left hc, ite_eq_left (show (⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+              (finProdFinEquiv.symm (finProdFinEquiv.symm b).1).1.val ∧
+              (⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+              (finProdFinEquiv.symm (finProdFinEquiv.symm b).1).2.val from hc)]
+          rfl
+        · rw [ite_eq_right hc, ite_eq_right (show ¬ ((⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+              (finProdFinEquiv.symm (finProdFinEquiv.symm b).1).1.val ∧
+              (⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+              (finProdFinEquiv.symm (finProdFinEquiv.symm b).1).2.val) from hc)]
+          rfl)
+  have htake := LinearSpaceCodeOn.wiring (σ := signature) (enc := encKM) (encOp := encOp)
+    (P := fun r => (True ∧ r.1.2 < r.1.1.1) ∧ r.2 < r.1.1.1)
+    (fun r _ t => Fin.natAdd 2 (Fin.castAdd (r.1.1.1 * r.1.1.1 * r.1.1.2) t))
+    (by space) (by space) (fun q => 2 + q.2) (by space) (fun _ _ _ => rfl)
+  have hnc := LinearSpaceCodeOn.wiring (σ := signature) (enc := encKM) (encOp := encOp)
+    (P := fun r => (True ∧ r.1.2 < r.1.1.1) ∧ r.2 < r.1.1.1)
+    (fun r h => berkNegColSel r.1.1.1 r.1.1.2 ⟨r.1.2, h.1.2⟩) (by space) (by space)
+    (fun q => if q.1.1.2 < q.2 / q.1.1.1.2 then 2 + q.1.1.1.1 * q.1.1.1.1 * q.1.1.1.2 + q.2 else 0)
+    (by space)
+    (fun r h i => by
+      dsimp only [berkNegColSel]
+      by_cases hc : r.1.2 < i.val / r.1.1.2
+      · rw [ite_eq_left hc, ite_eq_left (show (⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+            (finProdFinEquiv.symm i).1.val from hc)]
+        simp only [Fin.val_natAdd]
+        omega
+      · rw [ite_eq_right hc, ite_eq_right (show ¬ (⟨r.1.2, h.1.2⟩ : Fin r.1.1.1).val <
+            (finProdFinEquiv.symm i).1.val from hc)]
+        rfl)
+  exact LinearSpaceCodeOn.comp arity_le_two
+    (Modular.linearSpaceCode_dotProduct.comp_param (f := fun r : ((ℕ × ℕ) × ℕ) × ℕ => r.1.1)
+      (by space) (fun _ _ => trivial))
+    (LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.comp arity_le_two htake
+        (LinearSpaceCodeOn.comp arity_le_two
+          (hchain.comp_param (f := fun r : ((ℕ × ℕ) × ℕ) × ℕ => (r.1.1, r.2))
+            (by space) (fun _ _ => trivial)) hinit))
+      hnc)
 
-section SpaceCertificates
+private theorem linearSpaceCode_berkMatCircuit :
+    LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
+      (fun q h => berkMatCircuit q.1.1 q.1.2 ⟨q.2, h.2⟩)
+      (encProd (encProd encNat encNat) encNat) encOp := by
+  let encK := encProd (encProd encNat encNat) encNat
+  let encKM := encProd encK encNat
+  have hneg_elem : LinearSpaceCodeOn (fun r : ((ℕ × ℕ) × ℕ) × ℕ =>
+      (True ∧ r.1.2 < r.1.1.1) ∧ r.2 < r.1.1.1)
+      (fun r h => (Modular.negWord r.1.1.2).comp
+        (Circuit.wiring signature fun l : Fin r.1.1.2 =>
+          finProdFinEquiv (finProdFinEquiv (⟨r.2, h.2⟩, ⟨r.1.2, h.1.2⟩), l)))
+      encKM encOp :=
+    LinearSpaceCodeOn.comp arity_le_two
+      (Modular.linearSpaceCode_negWord.comp_param (f := fun r : ((ℕ × ℕ) × ℕ) × ℕ => r.1.1.2)
+        (by space) (fun _ _ => trivial))
+      (LinearSpaceCodeOn.wiring (σ := signature) (enc := encKM) (encOp := encOp)
+        (fun r h l => finProdFinEquiv (finProdFinEquiv (⟨r.2, h.2⟩, ⟨r.1.2, h.1.2⟩), l))
+        (by space) (by space) (fun q => (q.1.2 * q.1.1.1.1 + q.1.1.2) * q.1.1.1.2 + q.2)
+        (by space) (fun _ _ _ => by simp only [finProdFinEquiv_apply_val]; ring))
+  have hprep : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
+      (fun q h => berkPrep q.1.1 q.1.2 ⟨q.2, h.2⟩) encK encOp :=
+    LinearSpaceCodeOn.append arity_le_two
+      (linearSpaceCodeOn_zeroOne (by space))
+      (LinearSpaceCodeOn.append arity_le_two (LinearSpaceCodeOn.id (by space))
+        (LinearSpaceCodeOn.appendFamily arity_le_two (by space) hneg_elem
+          (fun _ _ _ _ => by simp)))
+  have htoe := LinearSpaceCodeOn.wiring (σ := signature) (enc := encK) (encOp := encOp)
+    (P := fun q => True ∧ q.2 < q.1.1)
+    (fun q h => berkToeplitzSel q.1.1 q.1.2 ⟨q.2, h.2⟩) (by space) (by space)
+    (fun r =>
+      let n := r.1.1.1
+      let W := r.1.1.2
+      let k := r.1.2
+      let ij := r.2 / W
+      let l := r.2 % W
+      let i := ij / (n + 1)
+      let j := ij % (n + 1)
+      if j ≤ i ∧ i ≤ n - k ∧ j < n - k then
+        if i = j then if l = 0 then 1 else 0
+        else if i - j = 1 then 2 + n * n * W + (k * W + l)
+        else 2 + n * n * W + n * W + ((i - j - 2) * W + l)
+      else 0)
+    (by space)
+    (fun q h idx => by
+      dsimp only [berkToeplitzSel]
+      let r1 := (finProdFinEquiv.symm (finProdFinEquiv.symm idx).1).1.val
+      let r2 := (finProdFinEquiv.symm (finProdFinEquiv.symm idx).1).2.val
+      let r3 := (finProdFinEquiv.symm idx).2.val
+      change (if r2 ≤ r1 ∧ r1 ≤ q.1.1 - q.2 ∧ r2 < q.1.1 - q.2 then
+        if r1 = r2 then if r3 = 0 then 1 else 0
+        else if r1 - r2 = 1 then 2 + q.1.1 * q.1.1 * q.1.2 + (q.2 * q.1.2 + r3)
+        else 2 + q.1.1 * q.1.1 * q.1.2 + q.1.1 * q.1.2 + ((r1 - r2 - 2) * q.1.2 + r3) else 0) = _
+      by_cases h1 : r2 ≤ r1 ∧ r1 ≤ q.1.1 - q.2 ∧ r2 < q.1.1 - q.2
+      · rw [ite_eq_left h1, dite_eq_left h1]
+        by_cases h2 : r1 = r2
+        · rw [ite_eq_left h2, ite_eq_left h2]
+          by_cases h3 : r3 = 0
+          · rw [ite_eq_left h3, ite_eq_left h3]
+            rfl
+          · rw [ite_eq_right h3, ite_eq_right h3]
+            rfl
+        · rw [ite_eq_right h2, ite_eq_right h2]
+          by_cases h3 : r1 - r2 = 1
+          · rw [ite_eq_left h3, ite_eq_left h3]
+            simp only [Fin.val_castAdd, Fin.val_natAdd, finProdFinEquiv_apply_val]
+            ring
+          · rw [ite_eq_right h3, ite_eq_right h3]
+            simp only [Fin.val_natAdd, finProdFinEquiv_apply_val]
+            ring
+      · rw [ite_eq_right h1, dite_eq_right h1]
+        rfl)
+  have hcoeffs : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
+      (fun q h => Circuit.appendFamily fun m : Fin q.1.1 =>
+        berkCoeffCircuit q.1.1 q.1.2 ⟨q.2, h.2⟩ m)
+      encK encOp :=
+    LinearSpaceCodeOn.appendFamily arity_le_two (by space) linearSpaceCode_berkCoeffCircuit
+      (fun _ _ _ _ => by simp only [size_berkCoeffCircuit])
+  exact LinearSpaceCodeOn.comp arity_le_two
+    (LinearSpaceCodeOn.comp arity_le_two htoe
+      (LinearSpaceCodeOn.append arity_le_two (LinearSpaceCodeOn.id (by space)) hcoeffs))
+    hprep
 
-variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+private theorem linearSpaceCode_berkCore :
+    LinearSpaceCode (fun p : ℕ × ℕ => berkCore p.1 p.2) (encProd encNat encNat) encOp := by
+  have hidMat : LinearSpaceCode (fun p : ℕ × ℕ => idMatCircuit (p.1 + 1) p.2 (p.1 * p.1 * p.2))
+      (encProd encNat encNat) encOp :=
+    LinearSpaceCodeOn.comp arity_le_two
+      (LinearSpaceCodeOn.wiring (σ := signature) (enc := encProd encNat encNat) (encOp := encOp)
+        (fun p _ => Modular.idMatSel (p.1 + 1) p.2) (budget_const 2) (by space)
+        (fun q =>
+          let m := q.1.1 + 1
+          let uc := q.2 / q.1.2
+          if uc / m = uc % m ∧ q.2 % q.1.2 = 0 then 1 else 0)
+        (by space)
+        (fun p _ idx => by
+          simp only [Modular.idMatSel, Fin.ext_iff, finProdFinEquiv_symm_apply,
+            Fin.coe_divNat, Fin.coe_modNat]
+          split_ifs <;> rfl))
+      (linearSpaceCodeOn_zeroOne (by space))
+  have hprod : LinearSpaceCode (fun p : ℕ × ℕ =>
+      Circuit.balanced (Modular.matMul (p.1 + 1) p.2)
+        (idMatCircuit (p.1 + 1) p.2 (p.1 * p.1 * p.2)) (List.ofFn (berkMatCircuit p.1 p.2)))
+      (encProd encNat encNat) encOp :=
+    LinearSpaceCodeOn.balanced arity_le_two (fst _ _)
+      (Modular.linearSpaceCode_matMul.comp_param (f := fun p : ℕ × ℕ => (p.1 + 1, p.2))
+        (by space) (fun _ _ => trivial))
+      hidMat linearSpaceCode_berkMatCircuit
+      (fun _ _ _ _ => by simp only [size_berkMatCircuit])
+      (fun p _ => Modular.gateOutputs_matMul (p.1 + 1) p.2)
+  have hentry : LinearSpaceCode (fun p : ℕ × ℕ =>
+      (Circuit.wiring signature fun l : Fin p.2 =>
+        finProdFinEquiv
+          (finProdFinEquiv (⟨p.1, Nat.lt_succ_self p.1⟩, (0 : Fin (p.1 + 1))), l)).comp
+        (Circuit.balanced (Modular.matMul (p.1 + 1) p.2)
+          (idMatCircuit (p.1 + 1) p.2 (p.1 * p.1 * p.2)) (List.ofFn (berkMatCircuit p.1 p.2))))
+      (encProd encNat encNat) encOp :=
+    LinearSpaceCodeOn.comp arity_le_two
+      (LinearSpaceCodeOn.wiring (σ := signature) (enc := encProd encNat encNat) (encOp := encOp)
+        (fun p _ l =>
+          finProdFinEquiv
+            (finProdFinEquiv (⟨p.1, Nat.lt_succ_self p.1⟩, (0 : Fin (p.1 + 1))), l))
+        (by space) (snd _ _) (fun q => q.1.1 * (q.1.1 + 1) * q.1.2 + q.2) (by space)
+        (fun _ _ _ => by
+          simp only [finProdFinEquiv_apply_val, Fin.val_zero]
+          ring))
+      hprod
+  refine (LinearSpaceCodeOn.dite (P := fun _ : ℕ × ℕ => True)
+    (by space : ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 % 2 = 1))
+      (encProd encNat encNat) encBool fun p => (encProd encNat encNat p).length)
+    (LinearSpaceCodeOn.comp arity_le_two
+      (Modular.linearSpaceCode_negWord.comp_param (snd encNat encNat) (fun _ _ => trivial))
+      (hentry.mono fun _ _ => trivial))
+    (hentry.mono fun _ _ => trivial)).of_code_eq fun p _ => by
+      dsimp only [berkCore]
+      by_cases h : p.1 % 2 = 1 <;> simp [h]
 
-attribute [local fun_prop] leafCount_inSpace claSize_inSpace matMulSize_inSpace
-  matEntrySize_inSpace matEntryOutWire_inSpace sumOutWire_inSpace ppSize_inSpace
-  idWire_inSpace bitAt_inSpace
+private def isZeroCircuit (W : ℕ) : Circuit signature W 1 :=
+  (Circuit.oneGate Op.not ![0]).comp
+    (Circuit.balanced (Circuit.oneGate Op.or ![0, 1])
+      (Circuit.oneGate (Op.const false) Fin.elim0)
+      (List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i))
 
-@[local fun_prop]
-private theorem negWordSize_inSpace {W : α → ℕ} (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => negWordSize (W x)) encIn encNat Bs := by space [negWordSize]
+private theorem eval_isZeroCircuit {W : ℕ} (v : BitString W) :
+    (isZeroCircuit W).eval interpretation v 0 = true ↔ ∀ i : Fin W, v i = false := by
+  have hor : ((Circuit.balanced (Circuit.oneGate Op.or ![0, 1])
+      (Circuit.oneGate (Op.const false) Fin.elim0)
+      (List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i)).eval
+        interpretation v 0) =
+      ((List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i).any
+        fun C => C.eval interpretation v 0) :=
+    eval_balanced_hom (Circuit.oneGate Op.or ![0, 1]) (Circuit.oneGate (Op.const false) Fin.elim0)
+      v (fun u => u 0) (fun l => l.any fun C => C.eval interpretation v 0)
+      (by simp [interpretation]) (fun C => by simp)
+      (fun l₁ l₂ u v' _ _ hu hv => by
+        simp [interpretation, Fin.append, Fin.addCases, hu, hv, List.any_append])
+      (List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i)
+  simp only [isZeroCircuit, Circuit.eval_comp, eval_oneGate, interpretation, Matrix.cons_val_zero,
+    hor, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, List.any_eq_true, List.mem_ofFn,
+    not_exists, not_and]
+  constructor
+  · intro h i hi
+    exact h _ ⟨i, rfl⟩ (by simpa [eval_wiring] using hi)
+  · rintro h _ ⟨i, rfl⟩ hi
+    have := h i
+    simp [eval_wiring, this] at hi
 
-@[local fun_prop]
-private theorem claOutWire_inSpace {claW W l : α → ℕ}
-    (hc : ComputableInSpace claW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => claOutWire (claW x) (W x) (l x)) encIn encNat Bs := by
-  space [claOutWire]
+private theorem depth_isZeroCircuit_le (W : ℕ) : (isZeroCircuit W).depth ≤ Nat.clog 2 W + 2 := by
+  have hbal := depth_balanced_le (Circuit.oneGate Op.or ![0, 1])
+    (Circuit.oneGate (Op.const false) Fin.elim0)
+    (l := List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i) (D := 1)
+    (fun C hC => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hC; simp) (fun _ => by rw [depth_oneGate])
+  simp only [List.length_ofFn, depth_oneGate, one_mul] at hbal
+  exact (depth_comp_le _ _).trans (by rw [depth_oneGate]; omega)
 
-@[local fun_prop]
-private theorem negWordOutWire_inSpace {baseW W l : α → ℕ}
-    (hb : ComputableInSpace baseW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => negWordOutWire (baseW x) (W x) (l x)) encIn encNat Bs := by
-  space [negWordOutWire]
+private theorem size_isZeroCircuit_le (W : ℕ) : (isZeroCircuit W).size ≤ W + 2 := by
+  have hbal := size_balanced_le (Circuit.oneGate Op.or ![0, 1])
+    (Circuit.oneGate (Op.const false) Fin.elim0)
+    (List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i)
+  simp only [List.map_ofFn, Function.comp_def, size_wiring, List.sum_ofFn, Finset.sum_const_zero,
+    List.length_ofFn, size_oneGate, mul_one] at hbal
+  simp only [isZeroCircuit, size_comp, size_oneGate]; omega
 
-private theorem negWordGateCode_inSpace {zeroW oneW baseW W idx : α → ℕ} {aW : α → ℕ → ℕ}
-    (hz : ComputableInSpace zeroW encIn encNat Bs) (ho : ComputableInSpace oneW encIn encNat Bs)
-    (hb : ComputableInSpace baseW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (ha : ∀ {l}, ComputableInSpace l encIn encNat Bs →
-      ComputableInSpace (fun x => aW x (l x)) encIn encNat Bs)
-    (hidx : ComputableInSpace idx encIn encNat Bs) :
-    ComputableInSpace
-      (fun x => negWordGateCode (zeroW x) (oneW x) (baseW x) (W x) (aW x) (idx x))
-      encIn encGate Bs := by
-  have := ha hidx
-  have := claGateCode_inSpace
-    (claW := fun x => baseW x + W x)
-    (aW := fun x l => baseW x + l)
-    (bW := fun x l => if l = 0 then oneW x else zeroW x)
-    (idx := fun x => idx x - W x)
-    hz (by space) hW (fun hl => by space) (fun hl => by space) (by space)
-  space [negWordGateCode]
+private theorem linearSpaceCode_isZeroCircuit : LinearSpaceCode isZeroCircuit encNat encOp := by
+  have hleaf : LinearSpaceCodeOn (fun p : ℕ × ℕ => True ∧ p.2 < p.1)
+      (fun p h => Circuit.wiring signature fun _ : Fin 1 => (⟨p.2, h.2⟩ : Fin p.1))
+      (encProd encNat encNat) encOp :=
+    LinearSpaceCodeOn.wiring (fun p h _ => ⟨p.2, h.2⟩) (fst _ _) (budget_const 1)
+      (fun q => q.1.2) (by space) (fun _ _ _ => rfl)
+  exact LinearSpaceCodeOn.comp arity_le_two
+    (LinearSpaceCodeOn.oneGate (σ := signature) Op.not (fun _ _ => ![0]) (budget_const 1)
+      ![fun _ => 0] (fun j => by fin_cases j; exact budget_const 0)
+      (fun _ _ j => by fin_cases j; rfl))
+    (LinearSpaceCodeOn.balanced arity_le_two (of_inO ComputableInDegree.id'.inO_one)
+      (LinearSpaceCodeOn.oneGate (σ := signature) Op.or (fun _ _ => ![0, 1]) (budget_const 2)
+        ![fun _ => 0, fun _ => 1]
+        (fun j => by
+          fin_cases j
+          · exact budget_const 0
+          · exact budget_const 1)
+        (fun _ _ j => by fin_cases j <;> rfl))
+      (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const false) (fun _ _ => Fin.elim0)
+        (of_inO ComputableInDegree.id'.inO_one) Fin.elim0 (fun j => j.elim0)
+        (fun _ _ j => j.elim0))
+      hleaf (fun _ _ _ _ => rfl) (fun _ _ => GateOutputs.oneGate _ _))
 
-/-- Linear-workspace computability of `orTreeSize`. -/
-@[local fun_prop]
-private theorem orTreeSize_inSpace {W : α → ℕ} (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => orTreeSize (W x)) encIn encNat Bs := by space [orTreeSize]
+private def predCircuit (mode W : ℕ) (hW : 1 ≤ W) : Circuit signature W 1 :=
+  if mode = 0 then isZeroCircuit W
+  else if mode = 1 then Circuit.oneGate Op.not ![⟨W - 1, by omega⟩]
+  else Circuit.wiring signature fun _ : Fin 1 => ⟨0, by omega⟩
 
-/-- Linear-workspace computability of `orTreeOutWire`. -/
-@[local fun_prop]
-private theorem orTreeOutWire_inSpace {baseW W : α → ℕ}
-    (hb : ComputableInSpace baseW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => orTreeOutWire (baseW x) (W x)) encIn encNat Bs := by
-  space [orTreeOutWire]
+private theorem linearSpaceCodeOn_predCircuit (mode : ℕ) :
+    LinearSpaceCodeOn (fun W : ℕ => 1 ≤ W) (fun W hW => predCircuit mode W hW) encNat encOp := by
+  dsimp only [predCircuit]
+  split_ifs
+  · exact linearSpaceCode_isZeroCircuit.mono fun _ _ => trivial
+  · exact LinearSpaceCodeOn.oneGate (σ := signature) Op.not (fun W hW => ![⟨W - 1, by omega⟩])
+      (of_inO ComputableInDegree.id'.inO_one) ![fun W => W - 1]
+      (fun j => by fin_cases j; simp only [Fin.isValue, Fin.zero_eta, Matrix.cons_val_zero]; space)
+      (fun _ _ j => by fin_cases j; rfl)
+  · exact LinearSpaceCodeOn.wiring (fun W hW _ => ⟨0, by omega⟩)
+      (of_inO ComputableInDegree.id'.inO_one) (budget_const 1) (fun _ => 0) (budget_const 0)
+      (fun _ _ _ => rfl)
 
-/-- Linear-workspace computability of `orTreeGateCode`. -/
-private theorem orTreeGateCode_inSpace {baseW W idx : α → ℕ} {aW : α → ℕ → ℕ}
-    (hb : ComputableInSpace baseW encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (ha : ∀ {l}, ComputableInSpace l encIn encNat Bs →
-      ComputableInSpace (fun x => aW x (l x)) encIn encNat Bs)
-    (hidx : ComputableInSpace idx encIn encNat Bs) :
-    ComputableInSpace (fun x => orTreeGateCode (baseW x) (W x) (aW x) (idx x))
-      encIn encGate Bs := by
-  have := ha hidx
-  space [orTreeGateCode]
+private def boolExtendCircuit (L n W : ℕ) (hL : n * n ≤ L) :
+    Circuit signature L (n * n * W) :=
+  (Circuit.wiring signature fun idx : Fin (n * n * W) =>
+    let uvl := finProdFinEquiv.symm idx
+    let uv := finProdFinEquiv.symm uvl.1
+    if uvl.2.val = 0 then
+      Fin.castAdd 1 ⟨uv.1.val * n + uv.2.val,
+        (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt uv.1.isLt uv.2.isLt).trans_le hL⟩
+    else Fin.last L).comp
+    ((Circuit.id signature L).append (Circuit.oneGate (Op.const false) Fin.elim0))
 
-@[local fun_prop]
-private theorem negAOff_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => negAOff (n x) (W x)) encIn encNat Bs := by space [negAOff]
-
-@[local fun_prop]
-private theorem sqOff_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => sqOff (n x) (W x)) encIn encNat Bs := by space [sqOff]
-
-@[local fun_prop]
-private theorem sqBlockOff_inSpace {n W k s : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (hk : ComputableInSpace k encIn encNat Bs) (hs : ComputableInSpace s encIn encNat Bs) :
-    ComputableInSpace (fun x => sqBlockOff (n x) (W x) (k x) (s x)) encIn encNat Bs := by
-  space [sqBlockOff]
-
-@[local fun_prop]
-private theorem vecStepSize_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => vecStepSize (n x) (W x)) encIn encNat Bs := by space [vecStepSize]
-
-@[local fun_prop]
-private theorem vecOff_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => vecOff (n x) (W x)) encIn encNat Bs := by space [vecOff]
-
-@[local fun_prop]
-private theorem vecBlockOff_inSpace {n W k m s : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (hk : ComputableInSpace k encIn encNat Bs) (hm : ComputableInSpace m encIn encNat Bs)
-    (hs : ComputableInSpace s encIn encNat Bs) :
-    ComputableInSpace (fun x => vecBlockOff (n x) (W x) (k x) (m x) (s x)) encIn encNat Bs := by
-  space [vecBlockOff]
-
-@[local fun_prop]
-private theorem coeffOff_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => coeffOff (n x) (W x)) encIn encNat Bs := by space [coeffOff]
-
-@[local fun_prop]
-private theorem coeffBlockOff_inSpace {n W k m : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (hk : ComputableInSpace k encIn encNat Bs) (hm : ComputableInSpace m encIn encNat Bs) :
-    ComputableInSpace (fun x => coeffBlockOff (n x) (W x) (k x) (m x)) encIn encNat Bs := by
-  space [coeffBlockOff]
-
-@[local fun_prop]
-private theorem treeOff_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => treeOff (n x) (W x)) encIn encNat Bs := by space [treeOff]
-
-@[local fun_prop]
-private theorem treeNodeOff_inSpace {n W m : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs)
-    (hm : ComputableInSpace m encIn encNat Bs) :
-    ComputableInSpace (fun x => treeNodeOff (n x) (W x) (m x)) encIn encNat Bs := by
-  space [treeNodeOff]
-
-@[local fun_prop]
-private theorem signOff_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => signOff (n x) (W x)) encIn encNat Bs := by space [signOff]
-
-@[local fun_prop]
-private theorem postOff_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => postOff (n x) (W x)) encIn encNat Bs := by space [postOff]
-
-/-- Linear-workspace computability of `berkTotalGates`. -/
-private theorem berkTotalGates_inSpace {n W : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => berkTotalGates (n x) (W x)) encIn encNat Bs := by
-  space [berkTotalGates]
-
-@[local fun_prop]
-private theorem matAWire_inSpace {inLen n W u v l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => matAWire (inLen x) (n x) (W x) (u x) (v x) (l x))
-      encIn encNat Bs := by space [matAWire]
-
-@[local fun_prop]
-private theorem negAWire_inSpace {inLen n W u v l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => negAWire (inLen x) (n x) (W x) (u x) (v x) (l x))
-      encIn encNat Bs := by space [negAWire]
-
-@[local fun_prop]
-private theorem sqWire_inSpace {inLen n W k s u v l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hk : ComputableInSpace k encIn encNat Bs)
-    (hs : ComputableInSpace s encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => sqWire (inLen x) (n x) (W x) (k x) (s x) (u x) (v x) (l x))
-      encIn encNat Bs := by space [sqWire, subMatWire, zeroWire]
-
-@[local fun_prop]
-private theorem vecWire_inSpace {inLen n W k m s j l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hk : ComputableInSpace k encIn encNat Bs)
-    (hm : ComputableInSpace m encIn encNat Bs) (hs : ComputableInSpace s encIn encNat Bs)
-    (hj : ComputableInSpace j encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => vecWire (inLen x) (n x) (W x) (k x) (m x) (s x) (j x) (l x))
-      encIn encNat Bs := by space [vecWire, row0Wire, zeroWire]
-
-@[local fun_prop]
-private theorem coeffWire_inSpace {inLen n W k m l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hk : ComputableInSpace k encIn encNat Bs)
-    (hm : ComputableInSpace m encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => coeffWire (inLen x) (n x) (W x) (k x) (m x) (l x))
-      encIn encNat Bs := by space [coeffWire]
-
-@[local fun_prop]
-private theorem berkMatWire_inSpace {inLen n W k u v l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hk : ComputableInSpace k encIn encNat Bs)
-    (hu : ComputableInSpace u encIn encNat Bs) (hv : ComputableInSpace v encIn encNat Bs)
-    (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => berkMatWire (inLen x) (n x) (W x) (k x) (u x) (v x) (l x))
-      encIn encNat Bs := by space [berkMatWire, zeroWire]
-
-@[local fun_prop]
-private theorem treeChildWire_inSpace {inLen n W c u v l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hc : ComputableInSpace c encIn encNat Bs)
-    (hu : ComputableInSpace u encIn encNat Bs) (hv : ComputableInSpace v encIn encNat Bs)
-    (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => treeChildWire (inLen x) (n x) (W x) (c x) (u x) (v x) (l x))
-      encIn encNat Bs := by space [treeChildWire]
-
-@[local fun_prop]
-private theorem treeRootWire_inSpace {inLen n W u v l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => treeRootWire (inLen x) (n x) (W x) (u x) (v x) (l x))
-      encIn encNat Bs := by space [treeRootWire]
-
-/-- Linear-workspace computability of `detOutWire`. -/
-@[local fun_prop]
-private theorem detOutWire_inSpace {inLen n W l : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hl : ComputableInSpace l encIn encNat Bs) :
-    ComputableInSpace (fun x => detOutWire (inLen x) (n x) (W x) (l x)) encIn encNat Bs := by
-  space [detOutWire]
-
-@[local fun_prop]
-private theorem detZeroOutWire_inSpace {inLen n W : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => detZeroOutWire (inLen x) (n x) (W x)) encIn encNat Bs := by
-  space [detZeroOutWire]
-
-private theorem detNonnegOutWire_inSpace {inLen n W : α → ℕ}
-    (hi : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) :
-    ComputableInSpace (fun x => detNonnegOutWire (inLen x) (n x) (W x)) encIn encNat Bs := by
-  space [detNonnegOutWire]
-
-private theorem berkGateCode_hi_inSpace {inLen n W idx : α → ℕ}
-    (hin : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hidx : ComputableInSpace idx encIn encNat Bs) :
-    ComputableInSpace
-      (fun x =>
-        if idx x < treeOff (n x) (W x) then
-          let rem := idx x - coeffOff (n x) (W x)
-          let km := rem / matEntrySize (n x) (W x)
-          let off := rem % matEntrySize (n x) (W x)
-          let k := km / n x
-          let m := km % n x
-          matEntryGateCode (inLen x) (inLen x + coeffBlockOff (n x) (W x) k m) (n x)
-            (W x) (vecWire (inLen x) (n x) (W x) k m (Nat.size (n x)))
-            (fun j l => if k < j then negAWire (inLen x) (n x) (W x) j k l else inLen x)
-            off
-        else if idx x < signOff (n x) (W x) then
-          let rem := idx x - treeOff (n x) (W x)
-          let m := rem / matMulSize (n x + 1) (W x)
-          let off := rem % matMulSize (n x + 1) (W x)
-          matMulGateCode (inLen x) (treeNodeOff (n x) (W x) m) (n x + 1) (W x)
-            (treeChildWire (inLen x) (n x) (W x) (2 * m))
-            (treeChildWire (inLen x) (n x) (W x) (2 * m + 1)) off
-        else if idx x < postOff (n x) (W x) then
-          negWordGateCode (inLen x) (inLen x + 1)
-            (inLen x + signOff (n x) (W x)) (W x) (treeRootWire (inLen x) (n x) (W x) (n x) 0)
-            (idx x - signOff (n x) (W x))
-        else if idx x < postOff (n x) (W x) + orTreeSize (W x) then
-          orTreeGateCode (inLen x + postOff (n x) (W x)) (W x)
-            (detOutWire (inLen x) (n x) (W x)) (idx x - postOff (n x) (W x))
-        else if idx x = postOff (n x) (W x) + orTreeSize (W x) then
-          (Op.not, [orTreeOutWire (inLen x + postOff (n x) (W x)) (W x)])
-        else
-          (Op.not, [detOutWire (inLen x) (n x) (W x) (W x - 1)]))
-      encIn encGate Bs := by
-  have := matEntryGateCode_inSpace
-    (entryW := fun x => inLen x + coeffBlockOff (n x) (W x)
-      ((idx x - coeffOff (n x) (W x)) / matEntrySize (n x) (W x) / n x)
-      ((idx x - coeffOff (n x) (W x)) / matEntrySize (n x) (W x) % n x))
-    (aW := fun x => vecWire (inLen x) (n x) (W x)
-      ((idx x - coeffOff (n x) (W x)) / matEntrySize (n x) (W x) / n x)
-      ((idx x - coeffOff (n x) (W x)) / matEntrySize (n x) (W x) % n x) (Nat.size (n x)))
-    (bW := fun x j l =>
-      if (idx x - coeffOff (n x) (W x)) / matEntrySize (n x) (W x) / n x < j then
-        negAWire (inLen x) (n x) (W x) j
-          ((idx x - coeffOff (n x) (W x)) / matEntrySize (n x) (W x) / n x) l
-      else inLen x)
-    (idx := fun x => (idx x - coeffOff (n x) (W x)) % matEntrySize (n x) (W x))
-    hin (by space) hn hW (fun hj hl => by space) (fun hj hl => by space) (by space)
-  have := matMulGateCode_inSpace
-    (base := fun x =>
-      treeNodeOff (n x) (W x) ((idx x - treeOff (n x) (W x)) / matMulSize (n x + 1) (W x)))
-    (V := fun x => n x + 1)
-    (aMat := fun x => treeChildWire (inLen x) (n x) (W x)
-      (2 * ((idx x - treeOff (n x) (W x)) / matMulSize (n x + 1) (W x))))
-    (bMat := fun x => treeChildWire (inLen x) (n x) (W x)
-      (2 * ((idx x - treeOff (n x) (W x)) / matMulSize (n x + 1) (W x)) + 1))
-    (idx := fun x => (idx x - treeOff (n x) (W x)) % matMulSize (n x + 1) (W x))
-    hin (by space) (by space) hW (fun hu hv hl => by space) (fun hu hv hl => by space) (by space)
-  have := negWordGateCode_inSpace
-    (oneW := fun x => inLen x + 1)
-    (baseW := fun x => inLen x + signOff (n x) (W x))
-    (aW := fun x => treeRootWire (inLen x) (n x) (W x) (n x) 0)
-    (idx := fun x => idx x - signOff (n x) (W x))
-    hin (by space) (by space) hW (fun hl => by space) (by space)
-  have := orTreeGateCode_inSpace
-    (baseW := fun x => inLen x + postOff (n x) (W x))
-    (aW := fun x => detOutWire (inLen x) (n x) (W x))
-    (idx := fun x => idx x - postOff (n x) (W x))
-    (by space) hW (fun hl => by space) (by space)
-  space
-
-/-- Linear-workspace computability of `berkGateCode`. -/
-private theorem berkGateCode_inSpace {inLen n W idx : α → ℕ}
-    {baseBitGate : α → ℕ → ℕ → ℕ → Op × List ℕ}
-    (hin : ComputableInSpace inLen encIn encNat Bs) (hn : ComputableInSpace n encIn encNat Bs)
-    (hW : ComputableInSpace W encIn encNat Bs) (hidx : ComputableInSpace idx encIn encNat Bs)
-    (hbase : ComputableInSpace
-      (fun x => baseBitGate x
-        ((idx x - baseOff) / W x / n x) ((idx x - baseOff) / W x % n x) ((idx x - baseOff) % W x))
-      encIn encGate Bs) :
-    ComputableInSpace
-      (fun x => berkGateCode (inLen x) (n x) (W x) (baseBitGate x) (idx x))
-      encIn encGate Bs := by
-  have := negWordGateCode_inSpace
-    (oneW := fun x => inLen x + 1)
-    (baseW := fun x => inLen x + negAOff (n x) (W x) +
-      (idx x - negAOff (n x) (W x)) / negWordSize (W x) * negWordSize (W x))
-    (aW := fun x => matAWire (inLen x) (n x) (W x)
-      ((idx x - negAOff (n x) (W x)) / negWordSize (W x) / n x)
-      ((idx x - negAOff (n x) (W x)) / negWordSize (W x) % n x))
-    (idx := fun x => (idx x - negAOff (n x) (W x)) % negWordSize (W x))
-    hin (by space) (by space) hW (fun hl => by space) (by space)
-  have := matMulGateCode_inSpace
-    (base := fun x => sqBlockOff (n x) (W x)
-      ((idx x - sqOff (n x) (W x)) / matMulSize (n x) (W x) / Nat.size (n x))
-      ((idx x - sqOff (n x) (W x)) / matMulSize (n x) (W x) % Nat.size (n x)))
-    (aMat := fun x => sqWire (inLen x) (n x) (W x)
-      ((idx x - sqOff (n x) (W x)) / matMulSize (n x) (W x) / Nat.size (n x))
-      ((idx x - sqOff (n x) (W x)) / matMulSize (n x) (W x) % Nat.size (n x)))
-    (bMat := fun x => sqWire (inLen x) (n x) (W x)
-      ((idx x - sqOff (n x) (W x)) / matMulSize (n x) (W x) / Nat.size (n x))
-      ((idx x - sqOff (n x) (W x)) / matMulSize (n x) (W x) % Nat.size (n x)))
-    (idx := fun x => (idx x - sqOff (n x) (W x)) % matMulSize (n x) (W x))
-    hin (by space) hn hW (fun hu hv hl => by space) (fun hu hv hl => by space) (by space)
-  have := matEntryGateCode_inSpace
-    (entryW := fun x => inLen x + vecBlockOff (n x) (W x)
-      ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) / Nat.size (n x) / n x)
-      ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) / Nat.size (n x) % n x)
-      ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) % Nat.size (n x)) +
-      (idx x - vecOff (n x) (W x)) % vecStepSize (n x) (W x) / matEntrySize (n x) (W x) *
-        matEntrySize (n x) (W x))
-    (aW := fun x => vecWire (inLen x) (n x) (W x)
-      ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) / Nat.size (n x) / n x)
-      ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) / Nat.size (n x) % n x)
-      ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) % Nat.size (n x)))
-    (bW := fun x p l =>
-      if bitAt ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) / Nat.size (n x) % n x)
-          ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) % Nat.size (n x)) then
-        sqWire (inLen x) (n x) (W x)
-          ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) / Nat.size (n x) / n x)
-          ((idx x - vecOff (n x) (W x)) / vecStepSize (n x) (W x) % Nat.size (n x))
-          p ((idx x - vecOff (n x) (W x)) % vecStepSize (n x) (W x) / matEntrySize (n x) (W x)) l
-      else idWire (inLen x) p
-        ((idx x - vecOff (n x) (W x)) % vecStepSize (n x) (W x) / matEntrySize (n x) (W x)) l)
-    (idx := fun x =>
-      (idx x - vecOff (n x) (W x)) % vecStepSize (n x) (W x) % matEntrySize (n x) (W x))
-    hin (by space) hn hW (fun hp hl => by space) (fun hp hl => by space) (by space)
-  have := berkGateCode_hi_inSpace hin hn hW hidx
-  space [berkGateCode, zeroWire, oneWire]
+private theorem decodeZModMat_boolExtend {L n W : ℕ} (hL : n * n ≤ L) (hW : 1 ≤ W)
+    (x : BitString L) :
+    decodeZModMat n W ((boolExtendCircuit L n W hL).eval interpretation x) =
+      (decodeBoolMat n (List.ofFn x)).map (Int.castRingHom (ZMod (2 ^ W))) := by
+  refine Matrix.ext fun u v => ?_
+  simp only [decodeZModMat, decodeBoolMat, Matrix.of_apply, Matrix.map_apply, Int.coe_castRingHom]
+  have hlt : u.val * n + v.val < L :=
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt v.isLt).trans_le hL
+  have hbit : (List.ofFn x).getD (u.val * n + v.val) false = x ⟨u.val * n + v.val, hlt⟩ := by
+    simp [List.getD_eq_getElem?_getD, hlt]
+  rw [hbit]
+  cases hx : x ⟨u.val * n + v.val, hlt⟩
+  · have hword : BitString.block ((boolExtendCircuit L n W hL).eval interpretation x)
+        (finProdFinEquiv (u, v)) = fun _ : Fin W => false := by
+      funext l
+      simp only [BitString.block_apply, boolExtendCircuit, Circuit.eval_comp, eval_wiring,
+        Function.comp_apply, eval_append, Circuit.id, Equiv.symm_apply_apply]
+      by_cases hl : l.val = 0
+      · simp only [hl, ↓reduceIte, Fin.append_left, Function.comp_apply, id_eq, hx]
+      · simp only [hl, ↓reduceIte, show Fin.last L = Fin.natAdd L (0 : Fin 1) from rfl,
+          Fin.append_right, eval_oneGate, interpretation]
+    rw [hword, BitString.val_equivFin_false, Nat.cast_zero]
+    simp
+  · have hword : BitString.block ((boolExtendCircuit L n W hL).eval interpretation x)
+        (finProdFinEquiv (u, v)) = fun l : Fin W => decide (l.val = 0) := by
+      funext l
+      simp only [BitString.block_apply, boolExtendCircuit, Circuit.eval_comp, eval_wiring,
+        Function.comp_apply, eval_append, Circuit.id, Equiv.symm_apply_apply]
+      by_cases hl : l.val = 0
+      · simp only [hl, ↓reduceIte, Fin.append_left, Function.comp_apply, id_eq, hx, decide_true]
+      · simp only [hl, ↓reduceIte, show Fin.last L = Fin.natAdd L (0 : Fin 1) from rfl,
+          Fin.append_right, eval_oneGate, interpretation, decide_false]
+    rw [hword, ← wordSum_eq_equivFin, wordSum_congr (g := fun l => decide (l = 0))
+      (fun l hl => by simp [hl]), wordSum_one_at_zero hW, Nat.cast_one]
+    simp
 
 /-- `intMatDim L` is computable in linear space `O((encNat L).length)` via `StoredCount.countWith`,
 matching `InSpace.natSqrt`. -/
 private theorem intMatDim_inSpace :
     ComputableInSpace intMatDim encNat encNat (fun L => (encNat L).length) := by
   let test : ℕ × ℕ → Bool := fun p => decide ((p.1 + 1) * (p.1 + 1) * (p.1 + 2) ≤ p.2)
-  have hid : ComputableInSpace id encNat encNat (fun L => (encNat L).length) :=
-    of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
+  have hid : ComputableInSpace _root_.id encNat encNat (fun L => (encNat L).length) :=
+    of_inO (ComputableInO.of_eq (f := _root_.id) fun _ => rfl)
   have htest : ComputableInSpace test (encProd encNat encNat) encBool
       (fun p => (encNat p.1).length + (encNat p.2).length) :=
     (by space : ComputableInSpace test (encProd encNat encNat) encBool
@@ -3677,250 +2293,11 @@ private theorem intMatDim_inSpace :
       have := Nat.log2_le_self (encNat L).length; omega)
   exact hcount.of_enc_eq fun _ => rfl
 
-private theorem detWordWidth_inSpace {n b : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => detWordWidth (n x) (b x)) encIn encNat Bs := by
-  space [detWordWidth]
-
-end SpaceCertificates
-
 end CircuitCompiler
 
 /-! ### Part 4: `L`-Uniform `NC²` Membership & `DSPACE((log₂ n)²)` Corollaries -/
 
 section LogspaceUniformNC
-
-private theorem stepIn_state_inSpace :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1)
-      WriterSpec.encStepIn encNat3 fun p => wBudget p.1 :=
-  (ComputableInSpace.fst encNat3 encBool).weaken <| .of_le_linear 2 0 fun p => by
-    simp only [length_encProd, encBool_apply, wBudget]
-    enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
-
-private theorem stepIn_L_inSpace :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-  fst' (snd' stepIn_state_inSpace)
-
-private theorem stepIn_i_inSpace :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.2)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-  snd' (snd' stepIn_state_inSpace)
-
-private theorem fallbackGate_inSpace (emptyVal : Bool) :
-    ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        (Op.const (if p.1.2.1 = 0 then emptyVal else false), ([] : List ℕ)))
-      WriterSpec.encStepIn encGate fun p => wBudget p.1 := by
-  have := stepIn_L_inSpace
-  space
-
-private theorem eval_depth_const_singleton {L : ℕ} (fb : Bool) (x : BitString L) :
-    evalW [(Op.const fb, [])] x L = fb ∧ depthW L [(Op.const fb, [])] L = 1 := by
-  have hwf0 : Program.IsCodeFrom signature L 0 [(Op.const fb, [])] := isCodeFrom_const_list [fb]
-  exact ⟨by simpa only [Nat.add_zero] using eval_gate_const (x := x) hwf0 (i := 0) rfl,
-    by simpa only [Nat.add_zero] using depth_gate_const hwf0 (i := 0) rfl⟩
-
-private theorem berkDepthBound_le_log_sq {L d W Kw : ℕ}
-    (hd : d ≤ L + 1) (hW : W ≤ Kw * (L + 1) ^ 2 + Kw) :
-    berkDepthBound d W ≤ 2000 * (Nat.size (2 * Kw + 4) + 4) * (Nat.log 2 L + 1) ^ 2 := by
-  set lg := Nat.log 2 L + 1
-  have hlg1 : 1 ≤ lg := Nat.succ_pos _
-  have hL_lt : L + 1 ≤ 2 ^ lg := by
-    by_cases hL0 : L = 0
-    · subst hL0; decide
-    · exact Nat.lt_pow_succ_log_self one_lt_two L
-  have hsz_dim : Nat.size d ≤ lg + 2 := Nat.size_le.mpr <|
-    calc d ≤ L + 1 := hd
-      _ ≤ 2 ^ lg := hL_lt
-      _ < 2 ^ (lg + 2) := Nat.pow_lt_pow_right one_lt_two (by omega)
-  have hW_le : W ≤ (2 * Kw + 2) * (L + 1) ^ 2 := by
-    have : 1 ≤ (L + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos L); nlinarith
-  have hsz_nW : Nat.size ((d + 1) * W) ≤ Nat.size (2 * Kw + 4) + 3 * lg + 4 := by
-    have h1' : (d + 1) * W ≤ 2 * (2 * Kw + 2) * (L + 1) ^ 3 :=
-      calc (d + 1) * W ≤ (2 * (L + 1)) * ((2 * Kw + 2) * (L + 1) ^ 2) :=
-            Nat.mul_le_mul (by omega) hW_le
-        _ = 2 * (2 * Kw + 2) * (L + 1) ^ 3 := by ring
-    have h2' : 2 * (2 * Kw + 2) < 2 ^ (Nat.size (2 * Kw + 4) + 2) := by
-      have := Nat.lt_size_self (2 * Kw + 4); rw [pow_add]; nlinarith
-    have h3' : (L + 1) ^ 3 ≤ 2 ^ (3 * lg) :=
-      calc (L + 1) ^ 3 ≤ (2 ^ lg) ^ 3 := Nat.pow_le_pow_left hL_lt 3
-        _ = 2 ^ (3 * lg) := by rw [← pow_mul, mul_comm]
-    refine Nat.size_le.mpr <|
-      calc (d + 1) * W ≤ 2 * (2 * Kw + 2) * (L + 1) ^ 3 := h1'
-        _ < 2 ^ (Nat.size (2 * Kw + 4) + 2) * 2 ^ (3 * lg) :=
-            Nat.mul_lt_mul_of_lt_of_le' h2' h3' (Nat.pow_pos (Nat.succ_pos L))
-        _ = 2 ^ (Nat.size (2 * Kw + 4) + 3 * lg + 2) := by rw [← pow_add]; congr 1; omega
-        _ ≤ 2 ^ (Nat.size (2 * Kw + 4) + 3 * lg + 4) := Nat.pow_le_pow_right two_pos (by omega)
-  have hsz_W : Nat.size W ≤ Nat.size (2 * Kw + 4) + 3 * lg + 4 :=
-    (Nat.size_le_size (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans hsz_nW
-  set K := Nat.size (2 * Kw + 4) + 4
-  have hK4 : 4 ≤ K := by dsimp only [K]; omega
-  have hK_le : K ≤ K * lg := Nat.le_mul_of_pos_right K hlg1
-  have hlg_le_Klg : lg ≤ K * lg := Nat.le_mul_of_pos_left lg (by omega)
-  have h1_le_Klg : 1 ≤ K * lg := hlg1.trans hlg_le_Klg
-  have hKlg_sq : K * lg ≤ K * lg ^ 2 :=
-    Nat.mul_le_mul_left K (Nat.le_self_pow (by decide) lg)
-  have hstep : 12 * Nat.size ((d + 1) * W) + 2 * Nat.size W + 8 ≤ 60 * K * lg := by
-    have : 12 * Nat.size ((d + 1) * W) + 2 * Nat.size W + 8 ≤ 14 * K + 42 * lg + 8 := by
-      dsimp only [K]; omega
-    nlinarith
-  have hmul : (3 * Nat.size d + 1) *
-      (12 * Nat.size ((d + 1) * W) + 2 * Nat.size W + 8) ≤ 600 * K * lg ^ 2 :=
-    calc (3 * Nat.size d + 1) * (12 * Nat.size ((d + 1) * W) + 2 * Nat.size W + 8)
-        ≤ (10 * lg) * (60 * K * lg) := Nat.mul_le_mul (by omega) hstep
-      _ = 600 * K * lg ^ 2 := by ring
-  have htail : 6 * Nat.size W + 22 ≤ 50 * K * lg ^ 2 := by
-    have : 6 * Nat.size W + 22 ≤ 6 * K + 18 * lg + 22 := by dsimp only [K]; omega
-    nlinarith
-  dsimp only [berkDepthBound]
-  nlinarith
-
-private theorem polynomiallyBounded_berkNumG {dim width : ℕ → ℕ} {valid : ℕ → Bool} {Kw : ℕ}
-    (hdim_pos : ∀ L, valid L = true → 1 ≤ dim L)
-    (hW_pos : ∀ L, valid L = true → 1 ≤ width L)
-    (hdim_le : ∀ L, dim L ≤ L + 1)
-    (hKw : ∀ L, width L ≤ Kw * (L + 1) ^ 2 + Kw) :
-    PolynomiallyBounded fun L =>
-      if valid L = true then berkTotalGates (dim L) (width L) else 1 := by
-  have hdom : PolynomiallyBounded fun L => (500 * 32 * (2 * Kw + 2) ^ 2 + 10) * (L + 1) ^ 9 := by
-    fun_prop
-  refine hdom.mono_of_le fun L => ?_
-  by_cases hv : valid L = true
-  · rw [ite_eq_left hv]
-    have htg := berkTotalGates_le (hdim_pos L hv) (hW_pos L hv)
-    have hd1 : dim L + 1 ≤ 2 * (L + 1) := by have := hdim_le L; omega
-    have hW1 : width L ≤ (2 * Kw + 2) * (L + 1) ^ 2 := by
-      have : 1 ≤ (L + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos L)
-      have := hKw L
-      nlinarith
-    calc berkTotalGates (dim L) (width L)
-        ≤ 500 * (dim L + 1) ^ 5 * (width L) ^ 2 := htg
-      _ ≤ 500 * (2 * (L + 1)) ^ 5 * ((2 * Kw + 2) * (L + 1) ^ 2) ^ 2 :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left 500 (Nat.pow_le_pow_left hd1 5))
-            (Nat.pow_le_pow_left hW1 2)
-      _ = 500 * 32 * (2 * Kw + 2) ^ 2 * (L + 1) ^ 9 := by ring
-      _ ≤ (500 * 32 * (2 * Kw + 2) ^ 2 + 10) * (L + 1) ^ 9 :=
-          Nat.mul_le_mul_right _ (by omega)
-  · rw [ite_eq_right hv]
-    exact (Nat.one_le_pow 9 _ (Nat.succ_pos L)).trans (Nat.le_mul_of_pos_left _ (by omega))
-
-/-- Helper: build a single-output `LogspaceUniformNC 2` family from any logspace-computable slice
-specification `(valid L, dim L, width L, baseBitGate L, outMode)` on length-`L` inputs. -/
-private theorem mem_LogspaceUniformNC_two_of_berkSpec
-    {Lang : Language Bool}
-    (dim width : ℕ → ℕ) (valid : ℕ → Bool) (emptyVal : Bool)
-    (baseBitGate : ℕ → ℕ → ℕ → ℕ → Op × List ℕ)
-    (outSel : ℕ → ℕ → ℕ → ℕ)
-    (hdim_pos : ∀ L, valid L = true → 1 ≤ dim L)
-    (hW_pos : ∀ L, valid L = true → 1 ≤ width L)
-    (hdim_le : ∀ L, dim L ≤ L + 1)
-    (hW_poly : ∃ K : ℕ, ∀ L, width L ≤ K * (L + 1) ^ 2 + K)
-    (hwf_base : ∀ L, valid L = true → BerkBaseWf L (dim L) (width L) (baseBitGate L))
-    (hout_lt : ∀ L, valid L = true →
-      outSel L (dim L) (width L) < L + berkTotalGates (dim L) (width L))
-    (hout_depth : ∀ L, valid L = true →
-      depthW L (berkGates L (dim L) (width L) (baseBitGate L)) (outSel L (dim L) (width L)) ≤
-        berkDepthBound (dim L) (width L))
-    (hdim_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => dim p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hW_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => width p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hval_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => valid p.1.2.1)
-      WriterSpec.encStepIn encBool fun p => wBudget p.1)
-    (hbase_sp : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        let L := p.1.2.1; let i := p.1.2.2; let n := dim L; let W := width L
-        baseBitGate L ((i - baseOff) / W / n) ((i - baseOff) / W % n) ((i - baseOff) % W))
-      WriterSpec.encStepIn encGate fun p => wBudget p.1)
-    (hout_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        outSel p.1.2.1 (dim p.1.2.1) (width p.1.2.1))
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hsem : ∀ L (x : BitString L),
-      (if valid L = true then
-        evalW (berkGates L (dim L) (width L) (baseBitGate L)) x (outSel L (dim L) (width L))
-      else if L = 0 then emptyVal else false) = Lang.slice L x) :
-    Lang ∈ LogspaceUniformNC 2 := by
-  let numG (L : ℕ) : ℕ := if valid L = true then berkTotalGates (dim L) (width L) else 1
-  let gCode (L i : ℕ) : Op × List ℕ :=
-    if valid L = true then berkGateCode L (dim L) (width L) (baseBitGate L) i
-    else (Op.const (if L = 0 then emptyVal else false), [])
-  let outW (L : ℕ) : ℕ := if valid L = true then outSel L (dim L) (width L) else L
-  let C (L : ℕ) : Circuit signature L 1 :=
-    (Circuit.ofCode L 1 ((List.range (numG L)).map (gCode L), [outW L])).get <| by
-      rw [Circuit.isSome_ofCode_iff]
-      by_cases hv : valid L = true
-      · refine ⟨?_, rfl, fun w hw => ?_⟩
-        · simpa only [numG, gCode, hv, ↓reduceIte, berkGates] using
-            isCodeFrom_berkGates (hdim_pos L hv) (hW_pos L hv) (hwf_base L hv)
-        · simp only [List.mem_singleton] at hw
-          subst hw
-          simp only [List.length_map, List.length_range, numG, outW, hv, ↓reduceIte]
-          exact hout_lt L hv
-      · have hvf : valid L = false := Bool.eq_false_iff.mpr hv
-        refine ⟨?_, rfl, fun w hw => ?_⟩
-        · simpa only [numG, gCode, hvf, Bool.false_eq_true, ↓reduceIte, List.range_one,
-            List.map_singleton] using isCodeFrom_const_list (inLen := L)
-              [if L = 0 then emptyVal else false]
-        · simp only [List.mem_singleton] at hw
-          subst hw
-          simp only [List.length_map, List.length_range, numG, outW, hvf, Bool.false_eq_true,
-            ↓reduceIte]
-          omega
-  have hcode (L : ℕ) : (C L).code = ((List.range (numG L)).map (gCode L), [outW L]) :=
-    Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
-  obtain ⟨Kw, hKw⟩ := hW_poly
-  have hpoly : PolynomiallyBounded numG :=
-    polynomiallyBounded_berkNumG hdim_pos hW_pos hdim_le hKw
-  have hnumG_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 := by
-    have := berkTotalGates_inSpace hdim_sp hW_sp
-    space [numG]
-  have hgCode_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => gCode p.1.2.1 p.1.2.2)
-      WriterSpec.encStepIn encGate fun p => wBudget p.1 := by
-    have := berkGateCode_inSpace (baseBitGate := fun p => baseBitGate p.1.2.1)
-      stepIn_L_inSpace hdim_sp hW_sp stepIn_i_inSpace hbase_sp
-    have := fallbackGate_inSpace emptyVal
-    space [gCode]
-  have houtW_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 := by
-    simpa only [outW, decide_eq_true_eq] using budget_ite hval_sp hout_sp stepIn_L_inSpace
-  have hgen :=
-    computableInLogSpace_encCircuit C numG gCode outW hcode hpoly hnumG_sp hgCode_sp houtW_sp
-  set C_dep := 2000 * (Nat.size (2 * Kw + 4) + 4)
-  refine ⟨C, hgen, C_dep, fun L => ⟨fun x => ?_, ?_⟩⟩
-  · funext j
-    fin_cases j
-    change (C L).eval interpretation x 0 = Lang.slice L x
-    rw [Circuit.eval_eq_getD _ interpretation false x 0]
-    have hout : ((C L).outputs 0).toNat = outW L := by
-      have hc := congrArg Prod.snd (hcode L)
-      simp only [Circuit.code, List.ofFn_succ, List.ofFn_zero, Fin.isValue, List.cons.injEq,
-        and_true] at hc
-      exact hc
-    rw [hout, congrArg Prod.fst (hcode L)]
-    by_cases hv : valid L = true
-    · simp only [numG, gCode, outW, hv, ↓reduceIte]
-      simpa only [hv, ↓reduceIte, berkGates] using hsem L x
-    · have hvf : valid L = false := Bool.eq_false_iff.mpr hv
-      simp only [numG, gCode, outW, hvf, Bool.false_eq_true, ↓reduceIte, List.range_one,
-        List.map_singleton]
-      change evalW [(Op.const (if L = 0 then emptyVal else false), [])] x L = Lang.slice L x
-      rw [(eval_depth_const_singleton _ x).1]
-      simpa only [hvf, Bool.false_eq_true, ↓reduceIte] using hsem L x
-  · rw [← depthCode_code, hcode, depthCode]
-    simp only [List.foldl_cons, List.foldl_nil, Nat.zero_max]
-    by_cases hv : valid L = true
-    · simp only [numG, gCode, outW, hv, ↓reduceIte]
-      exact (hout_depth L hv).trans (berkDepthBound_le_log_sq (hdim_le L) (hKw L))
-    · have hvf : valid L = false := Bool.eq_false_iff.mpr hv
-      simp only [numG, gCode, outW, hvf, Bool.false_eq_true, ↓reduceIte, List.range_one,
-        List.map_singleton]
-      change depthW L [(Op.const (if L = 0 then emptyVal else false), [])] L ≤
-        C_dep * (Nat.log 2 L + 1) ^ 2
-      rw [(eval_depth_const_singleton _ (fun _ => false)).2]
-      exact (Nat.one_le_pow 2 _ (Nat.succ_pos _)).trans
-        (Nat.le_mul_of_pos_left _ (by dsimp only [C_dep]; omega))
 
 private theorem pos_of_sq_mul_eq {d s L : ℕ} (hL : 0 < L) (heq : d * d * s = L) : 1 ≤ d := by
   by_contra h0
@@ -3928,309 +2305,408 @@ private theorem pos_of_sq_mul_eq {d s L : ℕ} (hL : 0 < L) (heq : d * d * s = L
   simp [hd0] at heq
   omega
 
-private theorem berkDetPred_mem_LogspaceUniformNC_two
-    (Lang : Language Bool) (dim bitW stride : ℕ → ℕ)
-    (baseBitGate : ℕ → ℕ → ℕ → ℕ → Op × List ℕ)
-    (decodeMat : ∀ L, List Bool → Matrix (Fin (dim L)) (Fin (dim L)) ℤ)
-    (outSel : ℕ → ℕ → ℕ → ℕ) (P : ℤ → Prop) (emptyVal : Bool)
+private theorem berkDepth_le_log_sq {L d W Kw : ℕ}
+    (hd : d ≤ L + 1) (hW : W ≤ Kw * (L + 1) ^ 2 + Kw) :
+    (Nat.size d + Nat.clog 2 d + 1) *
+      (12 * Nat.clog 2 ((d + 1) * W) + 2 * Nat.size W + 8) +
+      4 * Nat.size W + Nat.clog 2 W + 25 ≤
+    1000 * (Nat.size (2 * Kw + 4) + 4) * (Nat.log 2 L + 1) ^ 2 := by
+  set lg := Nat.log 2 L + 1
+  have hL_lt : L + 1 ≤ 2 ^ lg := by
+    by_cases hL0 : L = 0
+    · subst hL0; decide
+    · exact Nat.lt_pow_succ_log_self one_lt_two L
+  have hsz_dim : Nat.size d ≤ lg + 2 := Nat.size_le.mpr <|
+    (hd.trans hL_lt).trans_lt (Nat.pow_lt_pow_right one_lt_two (by omega))
+  have hclog_dim : Nat.clog 2 d ≤ lg + 2 := by
+    rw [Nat.clog_two_eq_size_pred]
+    exact (Nat.size_le_size (Nat.sub_le d 1)).trans hsz_dim
+  have hsz_nW : Nat.size ((d + 1) * W) ≤ Nat.size (2 * Kw + 4) + 3 * lg + 4 := by
+    have : 1 ≤ (L + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos L)
+    have h2' : 2 * (2 * Kw + 2) < 2 ^ (Nat.size (2 * Kw + 4) + 2) := by
+      have := Nat.lt_size_self (2 * Kw + 4)
+      rw [pow_add]
+      nlinarith
+    have h3' : (L + 1) ^ 3 ≤ 2 ^ (3 * lg) :=
+      (Nat.pow_le_pow_left hL_lt 3).trans_eq (by rw [← pow_mul, mul_comm])
+    refine Nat.size_le.mpr <|
+      calc (d + 1) * W ≤ (2 * (L + 1)) * ((2 * Kw + 2) * (L + 1) ^ 2) :=
+            Nat.mul_le_mul (by omega) (by nlinarith)
+        _ = 2 * (2 * Kw + 2) * (L + 1) ^ 3 := by ring
+        _ < 2 ^ (Nat.size (2 * Kw + 4) + 2) * 2 ^ (3 * lg) :=
+            Nat.mul_lt_mul_of_lt_of_le' h2' h3' (Nat.pow_pos (Nat.succ_pos L))
+        _ ≤ 2 ^ (Nat.size (2 * Kw + 4) + 3 * lg + 4) := by
+            rw [← pow_add]
+            exact Nat.pow_le_pow_right two_pos (by omega)
+  have hclog_nW : Nat.clog 2 ((d + 1) * W) ≤ Nat.size (2 * Kw + 4) + 3 * lg + 4 := by
+    rw [Nat.clog_two_eq_size_pred]
+    exact (Nat.size_le_size (Nat.sub_le _ 1)).trans hsz_nW
+  have hsz_W : Nat.size W ≤ Nat.size (2 * Kw + 4) + 3 * lg + 4 :=
+    (Nat.size_le_size (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans hsz_nW
+  have hclog_W : Nat.clog 2 W ≤ Nat.size (2 * Kw + 4) + 3 * lg + 4 := by
+    rw [Nat.clog_two_eq_size_pred]
+    exact (Nat.size_le_size (Nat.sub_le _ 1)).trans hsz_W
+  set K := Nat.size (2 * Kw + 4) + 4
+  have : 1 ≤ lg := Nat.succ_pos _
+  have : 4 ≤ K := by dsimp only [K]; omega
+  have : K ≤ K * lg := Nat.le_mul_of_pos_right K (Nat.succ_pos _)
+  have : lg ≤ K * lg := Nat.le_mul_of_pos_left lg (by omega)
+  have : K * lg ≤ K * lg ^ 2 := Nat.mul_le_mul_left K (Nat.le_self_pow (by decide) lg)
+  have hmul : (Nat.size d + Nat.clog 2 d + 1) *
+      (12 * Nat.clog 2 ((d + 1) * W) + 2 * Nat.size W + 8) ≤ 600 * K * lg ^ 2 :=
+    calc _ ≤ (10 * lg) * (60 * K * lg) := Nat.mul_le_mul (by omega) (by dsimp only [K]; nlinarith)
+      _ = 600 * K * lg ^ 2 := by ring
+  have htail : 4 * Nat.size W + Nat.clog 2 W + 25 ≤ 50 * K * lg ^ 2 := by
+    have : 4 * Nat.size W + Nat.clog 2 W + 25 ≤ 5 * K + 15 * lg + 25 := by dsimp only [K]; omega
+    nlinarith
+  nlinarith
+
+private def berkSliceInput (isBool : Bool) (L n b W : ℕ)
+    (hL : n * n * (if isBool then 1 else b + 1) = L) : Circuit signature L (n * n * W) :=
+  match isBool, hL with
+  | true, hL => boolExtendCircuit L n W (by simp only [↓reduceIte, Nat.mul_one] at hL; omega)
+  | false, hL => Circuit.wiring signature
+      (signedExtendSel L n b W (by simp only [Bool.false_eq_true, ↓reduceIte] at hL; omega))
+
+private def berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Bool) (mode : ℕ) (emptyVal : Bool)
+    (L : ℕ) : Circuit signature L 1 :=
+  let s := if isBool then 1 else bitW L + 1
+  if hv : 0 < L ∧ dim L * dim L * s = L then
+    let W := detWordWidth (dim L) (bitW L)
+    have hW : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth _ _)
+    (predCircuit mode W hW).comp
+      ((berkCore (dim L) W).comp (berkSliceInput isBool L (dim L) (bitW L) W hv.2))
+  else
+    Circuit.oneGate (Op.const (if L = 0 then emptyVal else false)) Fin.elim0
+
+private theorem linearSpaceCode_berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Bool) (mode : ℕ)
+    (emptyVal : Bool)
+    (hdim_sp : ComputableInSpace dim encNat encNat fun L => (encNat L).length)
+    (hbitW_sp : ComputableInSpace bitW encNat encNat fun L => (encNat L).length) :
+    LinearSpaceCode (berkSliceCircuit dim bitW isBool mode emptyVal) encNat encOp := by
+  let stride (L : ℕ) : ℕ := if isBool then 1 else bitW L + 1
+  let width (L : ℕ) : ℕ := detWordWidth (dim L) (bitW L)
+  let valid (L : ℕ) : Bool := decide (0 < L ∧ dim L * dim L * stride L = L)
+  have hW_sp : ComputableInSpace width encNat encNat fun L => (encNat L).length := by
+    space [width, detWordWidth]
+  have hval_sp : ComputableInSpace valid encNat encBool fun L => (encNat L).length := by
+    cases isBool <;> space [valid, stride]
+  have hinp : LinearSpaceCodeOn (fun L => True ∧ valid L = true)
+      (fun L h => berkSliceInput isBool L (dim L) (bitW L) (width L) (of_decide_eq_true h.2).2)
+      encNat encOp := by
+    cases isBool
+    · exact LinearSpaceCodeOn.wiring (σ := signature) (enc := encNat) (encOp := encOp)
+        (fun L h => signedExtendSel L (dim L) (bitW L) (width L) (by
+          have := (of_decide_eq_true h.2).2
+          simp only [stride, Bool.false_eq_true, ↓reduceIte] at this; omega))
+        (of_inO ComputableInDegree.id'.inO_one) (by space)
+        (fun q =>
+          let L := q.1; let n := dim L; let b := bitW L; let W := width L
+          let uv := q.2 / W; let l := q.2 % W
+          (uv / n * n + uv % n) * (b + 1) + min l b)
+        (by space)
+        (fun L h idx => by
+          simp only [signedExtendSel, finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat])
+    · exact LinearSpaceCodeOn.comp arity_le_two
+        (LinearSpaceCodeOn.wiring (σ := signature) (enc := encNat) (encOp := encOp)
+          (P := fun L => True ∧ valid L = true)
+          (fun L h (idx : Fin (dim L * dim L * width L)) =>
+            let uvl := finProdFinEquiv.symm idx
+            let uv := finProdFinEquiv.symm uvl.1
+            if uvl.2.val = 0 then
+              Fin.castAdd 1 ⟨uv.1.val * dim L + uv.2.val,
+                (Nat.mul_comm _ _ ▸
+                  Nat.mul_add_lt_mul_of_lt_of_lt uv.1.isLt uv.2.isLt).trans_le (by
+                  have := (of_decide_eq_true h.2).2
+                  simp only [stride, ↓reduceIte, Nat.mul_one] at this; omega)⟩
+            else Fin.last L)
+          (by space) (by space)
+          (fun q =>
+            let L := q.1; let n := dim L; let W := width L
+            let uv := q.2 / W; let l := q.2 % W
+            if l = 0 then uv / n * n + uv % n else L)
+          (by space)
+          (fun L h idx => by
+            simp only [finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
+            by_cases h0 : idx.val % width L = 0
+            · simp only [h0, ↓reduceIte, Fin.val_castAdd]
+            · simp only [h0, ↓reduceIte, Fin.val_last]))
+        (LinearSpaceCodeOn.append arity_le_two
+          (LinearSpaceCodeOn.id (of_inO ComputableInDegree.id'.inO_one))
+          (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const false) (fun _ _ => Fin.elim0)
+            (of_inO ComputableInDegree.id'.inO_one) Fin.elim0 (fun j => j.elim0)
+            (fun _ _ j => j.elim0)))
+  have hpos : LinearSpaceCodeOn (fun L => True ∧ valid L = true)
+      (fun L h =>
+        have hW : 1 ≤ width L := Nat.le_of_succ_le (two_le_detWordWidth _ _)
+        (predCircuit mode (width L) hW).comp
+          ((berkCore (dim L) (width L)).comp
+            (berkSliceInput isBool L (dim L) (bitW L) (width L) (of_decide_eq_true h.2).2)))
+      encNat encOp :=
+    LinearSpaceCodeOn.comp arity_le_two
+      ((linearSpaceCodeOn_predCircuit mode).comp_param hW_sp fun L _ =>
+        Nat.le_of_succ_le (two_le_detWordWidth _ _))
+      (LinearSpaceCodeOn.comp arity_le_two
+        (linearSpaceCode_berkCore.comp_param (budget_prod hdim_sp hW_sp) (fun _ _ => trivial))
+        hinp)
+  have hneg : LinearSpaceCodeOn (σ := signature) (n := fun L => L)
+      (fun L => True ∧ valid L = false)
+      (fun L _ => Circuit.oneGate (Op.const (if L = 0 then emptyVal else false)) Fin.elim0)
+      encNat encOp := by
+    have hz : ComputableInSpace (fun L : ℕ => decide (L = 0)) encNat encBool
+        fun L => (encNat L).length := by space
+    refine (LinearSpaceCodeOn.dite (P := fun L => True ∧ valid L = false) hz
+      (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const emptyVal) (fun _ _ => Fin.elim0)
+        (of_inO ComputableInDegree.id'.inO_one) Fin.elim0 (fun j => j.elim0)
+        (fun _ _ j => j.elim0))
+      (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const false) (fun _ _ => Fin.elim0)
+        (of_inO ComputableInDegree.id'.inO_one) Fin.elim0 (fun j => j.elim0)
+        (fun _ _ j => j.elim0))).of_code_eq fun L _ => ?_
+    by_cases h0 : L = 0
+    · rw [ite_eq_left h0, dite_eq_left (decide_eq_true h0)]
+    · rw [ite_eq_right h0, dite_eq_right (by simp [h0])]
+  refine (LinearSpaceCodeOn.dite hval_sp hpos hneg).of_code_eq fun L _ => ?_
+  dsimp only [berkSliceCircuit, valid, stride, width]
+  by_cases hv : 0 < L ∧ dim L * dim L * (if isBool then 1 else bitW L + 1) = L <;>
+    simp [hv]
+
+private theorem polySize_berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Bool) (mode : ℕ)
+    (emptyVal : Bool) {Kw : ℕ}
+    (hdim_le : ∀ L, dim L ≤ L + 1)
+    (hKw : ∀ L, detWordWidth (dim L) (bitW L) ≤ Kw * (L + 1) ^ 2 + Kw) :
+    PolynomiallyBounded fun L => (berkSliceCircuit dim bitW isBool mode emptyVal L).size := by
+  have hdom : PolynomiallyBounded fun L => (510 * 64 * (2 * Kw + 2) ^ 2 + 10) * (L + 1) ^ 10 := by
+    fun_prop
+  refine hdom.mono_of_le fun L => ?_
+  dsimp only [berkSliceCircuit]
+  by_cases hv : 0 < L ∧ dim L * dim L * (if isBool then 1 else bitW L + 1) = L
+  · rw [dite_eq_left hv]
+    set W := detWordWidth (dim L) (bitW L)
+    have hd1 : 1 ≤ dim L := pos_of_sq_mul_eq hv.1 hv.2
+    have hW1 : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth _ _)
+    have hcore := size_berkCore_le hd1 hW1
+    have hpred : (predCircuit mode W hW1).size ≤ W + 2 := by
+      dsimp only [predCircuit]
+      split_ifs
+      · exact size_isZeroCircuit_le _
+      · simp
+      · simp
+    have hinp_sz : (berkSliceInput isBool L (dim L) (bitW L) W hv.2).size ≤ 1 := by
+      cases isBool <;> simp [berkSliceInput, boolExtendCircuit, Circuit.id]
+    have hd_le : dim L + 1 ≤ 2 * (L + 1) := by have := hdim_le L; omega
+    have hW_le : W ≤ (2 * Kw + 2) * (L + 1) ^ 2 := by
+      have := hKw L; have : 1 ≤ (L + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos L); nlinarith
+    have hW_sq : W ≤ W ^ 2 := Nat.le_self_pow (by decide) _
+    have h1_le : 1 ≤ (dim L + 1) ^ 6 * W ^ 2 :=
+      Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) (Nat.pow_pos hW1)
+    have hW2_le : W ^ 2 ≤ (dim L + 1) ^ 6 * W ^ 2 :=
+      Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _))
+    have htot : ((predCircuit mode W hW1).comp
+        ((berkCore (dim L) W).comp (berkSliceInput isBool L (dim L) (bitW L) W hv.2))).size ≤
+        510 * (dim L + 1) ^ 6 * W ^ 2 := by
+      simp only [size_comp]; linarith
+    calc _ ≤ 510 * (dim L + 1) ^ 6 * W ^ 2 := htot
+      _ ≤ 510 * (2 * (L + 1)) ^ 6 * ((2 * Kw + 2) * (L + 1) ^ 2) ^ 2 :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left 510 (Nat.pow_le_pow_left hd_le 6))
+            (Nat.pow_le_pow_left hW_le 2)
+      _ = 510 * 64 * (2 * Kw + 2) ^ 2 * (L + 1) ^ 10 := by ring
+      _ ≤ (510 * 64 * (2 * Kw + 2) ^ 2 + 10) * (L + 1) ^ 10 :=
+          Nat.mul_le_mul_right _ (by omega)
+  · rw [dite_eq_right hv, size_oneGate]
+    exact (Nat.one_le_pow 10 _ (Nat.succ_pos L)).trans (Nat.le_mul_of_pos_left _ (by omega))
+
+/-- Unified `LogspaceUniformNC 2` builder for all six Berkowitz determinant decision languages.
+`isBool = true` uses `{0, 1}` matrix decoding (`stride = 1`, `bitW = 1`); `isBool = false` uses
+`(bitW L + 1)`-bit signed two's-complement decoding (`stride = bitW L + 1`). `mode`: `0` = zero,
+`1` = nonneg, `2` = odd. -/
+private theorem berkLang_mem_LogspaceUniformNC_two
+    (Lang : Language Bool) (dim bitW : ℕ → ℕ) (isBool : Bool) (mode : ℕ)
+    (P : ℤ → Prop) (emptyVal : Bool)
     (hLang : ∀ w : List Bool, w ∈ Lang ↔
-      dim w.length * dim w.length * stride w.length = w.length ∧ P (decodeMat w.length w).det)
+      let n := dim w.length
+      let s := if isBool then 1 else bitW w.length + 1
+      n * n * s = w.length ∧
+      P (if isBool then (decodeBoolMat n w).det else (decodeSignedMat n (bitW w.length) w).det))
     (hP_one : P 1 ↔ emptyVal = true)
+    (hP_mode : ∀ {W : ℕ} (hW : 1 ≤ W) (v : BitString W),
+      (predCircuit mode W hW).eval interpretation v 0 = true ↔ P (twoComplementVal v))
     (hdim0 : dim 0 = 0)
     (hdim_le : ∀ L, dim L ≤ L + 1)
     (hbitW_le : ∃ B : ℕ, ∀ L, bitW L ≤ L + B)
-    (hwf_base : ∀ L, 0 < L → dim L * dim L * stride L = L →
-      BerkBaseWf L (dim L) (detWordWidth (dim L) (bitW L)) (baseBitGate L))
-    (hout_lt : ∀ L n W, 1 ≤ n → 1 ≤ W → outSel L n W < L + berkTotalGates n W)
-    (hout_depth : ∀ L n W bg, 1 ≤ n → 1 ≤ W → BerkBaseWf L n W bg →
-      depthW L (berkGates L n W bg) (outSel L n W) ≤ berkDepthBound n W)
-    (hout_eval : ∀ L n W bg, 1 ≤ n → 1 ≤ W → BerkBaseWf L n W bg → ∀ x : BitString L,
-      evalW (berkGates L n W bg) x (outSel L n W) = true ↔
-        P (signedVal (fun l => evalW (berkGates L n W bg) x (detOutWire L n W l)) W))
-    (hdim_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => dim p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hbitW_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => bitW p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hstride_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => stride p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hbase_body : ∀ {u v l : (ℕ × ℕ × ℕ) × Bool → ℕ},
-      ComputableInSpace u WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-      ComputableInSpace v WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-      ComputableInSpace l WriterSpec.encStepIn encNat (fun p => wBudget p.1) →
-      ComputableInSpace (fun p => baseBitGate p.1.2.1 (u p) (v p) (l p))
-        WriterSpec.encStepIn encGate fun p => wBudget p.1)
-    (hout_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        outSel p.1.2.1 (dim p.1.2.1) (detWordWidth (dim p.1.2.1) (bitW p.1.2.1)))
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hdet_eval : ∀ L, 0 < L → dim L * dim L * stride L = L → ∀ x : BitString L,
-      signedVal (fun l => evalW (berkGates L (dim L) (detWordWidth (dim L) (bitW L))
-          (baseBitGate L)) x (detOutWire L (dim L) (detWordWidth (dim L) (bitW L)) l))
-        (detWordWidth (dim L) (bitW L)) = (decodeMat L (List.ofFn x)).det) :
+    (hdim_sp : ComputableInSpace dim encNat encNat fun L => (encNat L).length)
+    (hbitW_sp : ComputableInSpace bitW encNat encNat fun L => (encNat L).length)
+    (hbool_b : isBool = true → ∀ L, bitW L = 1) :
     Lang ∈ LogspaceUniformNC 2 := by
   obtain ⟨Bw, hBw⟩ := hbitW_le
-  let width (L : ℕ) : ℕ := detWordWidth (dim L) (bitW L)
-  let valid (L : ℕ) : Bool := decide (0 < L ∧ dim L * dim L * stride L = L)
-  have hW_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => width p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    detWordWidth_inSpace hdim_sp hbitW_sp
-  have hval_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => valid p.1.2.1)
-      WriterSpec.encStepIn encBool fun p => wBudget p.1 := by
-    have := stepIn_L_inSpace
-    space [valid]
-  have hbase_sp : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        let L := p.1.2.1
-        let i := p.1.2.2
-        let n := dim L
-        let W := width L
-        baseBitGate L ((i - baseOff) / W / n) ((i - baseOff) / W % n) ((i - baseOff) % W))
-      WriterSpec.encStepIn encGate fun p => wBudget p.1 := by
-    have := stepIn_i_inSpace
-    exact hbase_body (by space) (by space) (by space)
-  have hdim_pos : ∀ L, valid L = true → 1 ≤ dim L := fun L hv => by
-    simp only [valid, decide_eq_true_eq] at hv
-    exact pos_of_sq_mul_eq hv.1 hv.2
-  have hW_pos : ∀ L, valid L = true → 1 ≤ width L := fun L _ =>
-    Nat.le_of_succ_le (two_le_detWordWidth (dim L) (bitW L))
-  have hW_poly : ∃ K : ℕ, ∀ L, width L ≤ K * (L + 1) ^ 2 + K := ⟨Bw + 4, fun L => by
+  have hKw : ∀ L, detWordWidth (dim L) (bitW L) ≤ (Bw + 4) * (L + 1) ^ 2 + (Bw + 4) := fun L => by
     have h1 := hdim_le L
     have h2 := hBw L
     have h3 : Nat.size (dim L + 1) ≤ L + 2 := (Nat.size_le_self _).trans (by omega)
     have hsq : L + 1 ≤ (L + 1) ^ 2 := Nat.le_self_pow (by decide) _
-    dsimp only [width, detWordWidth]
-    nlinarith⟩
-  refine mem_LogspaceUniformNC_two_of_berkSpec dim width valid emptyVal baseBitGate outSel
-    hdim_pos hW_pos hdim_le hW_poly
-    (fun L hv => by
-      simp only [valid, decide_eq_true_eq] at hv
-      exact hwf_base L hv.1 hv.2)
-    (fun L hv => hout_lt L (dim L) (width L) (hdim_pos L hv) (hW_pos L hv))
-    (fun L hv => hout_depth L (dim L) (width L) (baseBitGate L) (hdim_pos L hv) (hW_pos L hv)
-      (by
-        simp only [valid, decide_eq_true_eq] at hv
-        exact hwf_base L hv.1 hv.2))
-    hdim_sp hW_sp hval_sp hbase_sp hout_sp fun L x => ?_
-  rw [Bool.eq_iff_iff, Language.slice_eq_true_iff]
-  have hmem_iff (w : List Bool) (M : ℕ) (hM : w.length = M) :
-      w ∈ Lang ↔ dim M * dim M * stride M = M ∧ P (decodeMat M w).det := by
-    subst hM
-    exact hLang w
-  have hmem := hmem_iff (List.ofFn x) L List.length_ofFn
-  by_cases hv : valid L = true
-  · rw [ite_eq_left hv]
-    have h1 := hdim_pos L hv
-    simp only [valid, decide_eq_true_eq] at hv
-    rw [hout_eval L (dim L) (width L) (baseBitGate L) h1 (hW_pos L (by simp [valid, hv]))
-        (hwf_base L hv.1 hv.2) x, hdet_eval L hv.1 hv.2 x, hmem]
-    simp only [hv.2, true_and]
-  · rw [ite_eq_right hv]
-    simp only [valid, decide_eq_true_eq, not_and_or, not_lt, Nat.le_zero] at hv
-    rcases hv with rfl | hne
-    · have : IsEmpty (Fin (dim 0)) := by
-        rw [hdim0]
-        infer_instance
-      simp only [↓reduceIte, hmem, hdim0, Nat.zero_mul, true_and, Matrix.det_isEmpty, hP_one]
-    · have hL0 : L ≠ 0 := fun h => hne (by simp [h, hdim0])
-      simp only [hL0, ↓reduceIte, Bool.false_eq_true, false_iff, hmem]
-      exact fun hm => hne hm.1
+    dsimp only [detWordWidth]
+    nlinarith
+  let C := berkSliceCircuit dim bitW isBool mode emptyVal
+  have hgen := LinearSpaceCode.computableInLogSpace
+    (linearSpaceCode_berkSliceCircuit dim bitW isBool mode emptyVal hdim_sp hbitW_sp)
+    (polySize_berkSliceCircuit dim bitW isBool mode emptyVal hdim_le hKw)
+  set C_dep := 1000 * (Nat.size (2 * (Bw + 4) + 4) + 4)
+  refine ⟨C, hgen, C_dep, fun L => ⟨fun x => ?_, ?_⟩⟩
+  · funext j
+    fin_cases j
+    change (C L).eval interpretation x 0 = Lang.slice L x
+    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff]
+    have hmem : List.ofFn x ∈ Lang ↔
+        dim L * dim L * (if isBool then 1 else bitW L + 1) = L ∧
+        P (if isBool then (decodeBoolMat (dim L) (List.ofFn x)).det
+           else (decodeSignedMat (dim L) (bitW L) (List.ofFn x)).det) := by
+      generalize hw : List.ofFn x = w
+      exact (hw ▸ List.length_ofFn : w.length = L) ▸ hLang w
+    dsimp only [C, berkSliceCircuit]
+    by_cases hv : 0 < L ∧ dim L * dim L * (if isBool then 1 else bitW L + 1) = L
+    · rw [dite_eq_left hv]
+      set W := detWordWidth (dim L) (bitW L)
+      have hW : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth _ _)
+      rw [Circuit.eval_comp, hP_mode hW, hmem]
+      simp only [hv.2, true_and]
+      have hdet : twoComplementVal (((berkCore (dim L) W).comp
+          (berkSliceInput isBool L (dim L) (bitW L) W hv.2)).eval interpretation x) =
+          if isBool then (decodeBoolMat (dim L) (List.ofFn x)).det
+          else (decodeSignedMat (dim L) (bitW L) (List.ofFn x)).det := by
+        cases isBool with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, berkSliceInput]
+          exact eval_berkCore_signedMat _ x
+        | true =>
+          simp only [↓reduceIte, berkSliceInput, Circuit.eval_comp]
+          have h1 := hbool_b rfl L
+          have hle : dim L * dim L ≤ L := le_of_eq (by simpa using hv.2)
+          exact twoComplementVal_eval_berkCore
+            (fun u v => by
+              dsimp only [decodeBoolMat, Matrix.of_apply]
+              rw [h1]
+              split_ifs <;> norm_num)
+            (decodeZModMat_boolExtend hle hW x)
+      rw [hdet]
+    · rw [dite_eq_right hv, eval_oneGate]
+      simp only [not_and_or, not_lt, Nat.le_zero] at hv
+      rcases hv with rfl | hne
+      · have : IsEmpty (Fin (dim 0)) := hdim0.symm ▸ (inferInstance : IsEmpty (Fin 0))
+        simp only [↓reduceIte, interpretation, hmem, hdim0, Nat.zero_mul, true_and,
+          Matrix.det_isEmpty, ite_self, hP_one]
+      · have hL0 : L ≠ 0 := fun h => hne (by simp [h, hdim0])
+        simp only [hL0, ↓reduceIte, interpretation, Bool.false_eq_true, false_iff, hmem]
+        exact fun hm => hne hm.1
+  · dsimp only [C, berkSliceCircuit]
+    by_cases hv : 0 < L ∧ dim L * dim L * (if isBool then 1 else bitW L + 1) = L
+    · rw [dite_eq_left hv]
+      set W := detWordWidth (dim L) (bitW L)
+      have hW : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth _ _)
+      have hpred : (predCircuit mode W hW).depth ≤ Nat.clog 2 W + 2 := by
+        dsimp only [predCircuit]
+        split_ifs
+        · exact depth_isZeroCircuit_le _
+        · rw [depth_oneGate]
+          omega
+        · rw [depth_wiring]
+          omega
+      have hinp : (berkSliceInput isBool L (dim L) (bitW L) W hv.2).depth ≤ 1 := by
+        cases isBool
+        · simp [berkSliceInput]
+        · dsimp only [berkSliceInput, boolExtendCircuit]
+          exact (depth_comp_le _ _).trans (by
+            rw [depth_wiring, Nat.zero_add]
+            exact (depth_append_le _ _).trans
+              (max_le (by simp [Circuit.id]) (by rw [depth_oneGate])))
+      have hcore := depth_berkCore_le (dim L) W
+      have h1 := depth_comp_le (predCircuit mode W hW)
+        ((berkCore (dim L) W).comp (berkSliceInput isBool L (dim L) (bitW L) W hv.2))
+      have h2 := depth_comp_le (berkCore (dim L) W)
+        (berkSliceInput isBool L (dim L) (bitW L) W hv.2)
+      change ((predCircuit mode W hW).comp
+        ((berkCore (dim L) W).comp (berkSliceInput isBool L (dim L) (bitW L) W hv.2))).depth ≤ _
+      refine le_trans ?_ (berkDepth_le_log_sq (W := W) (hdim_le L) (hKw L))
+      omega
+    · rw [dite_eq_right hv, depth_oneGate]
+      have hCpos : 1 ≤ C_dep := Nat.mul_pos (by decide) (Nat.succ_pos _)
+      exact (Nat.one_le_pow 2 _ (Nat.succ_pos _)).trans (Nat.le_mul_of_pos_left _ hCpos)
 
-private theorem detZeroOut_eval {L n W : ℕ} {bg : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hn : 1 ≤ n) (hW : 1 ≤ W) (hwf : BerkBaseWf L n W bg) (x : BitString L) :
-    evalW (berkGates L n W bg) x (detZeroOutWire L n W) = true ↔
-      signedVal (fun l => evalW (berkGates L n W bg) x (detOutWire L n W l)) W = 0 := by
-  rw [(eval_berkGates_det_zmod hn hW hwf x).2.1, ← signedVal_eq_zero_iff _ hW]
+private theorem predMode_zero {W : ℕ} (hW : 1 ≤ W) (v : BitString W) :
+    (predCircuit 0 W hW).eval interpretation v 0 = true ↔ twoComplementVal v = 0 := by
+  simp only [predCircuit, ↓reduceIte, eval_isZeroCircuit, twoComplementVal,
+    signedVal_eq_zero_iff _ hW]
+  exact ⟨fun h l hl => by simp [hl, h ⟨l, hl⟩], fun h i => by simpa [i.isLt] using h i.val i.isLt⟩
 
-/-! #### 4.1 Boolean `{0, 1}` matrix languages in `LogspaceUniformNC 2` -/
+private theorem predMode_nonneg {W : ℕ} (hW : 1 ≤ W) (v : BitString W) :
+    (predCircuit 1 W hW).eval interpretation v 0 = true ↔ 0 ≤ twoComplementVal v := by
+  simp only [predCircuit, one_ne_zero, ↓reduceIte, eval_oneGate, interpretation,
+    Matrix.cons_val_zero, Bool.not_eq_true', twoComplementVal, signedVal_nonneg_iff _ hW,
+    show W - 1 < W by omega, ↓reduceDIte]
 
-private def boolBaseBitGate (L u v l : ℕ) : Op × List ℕ :=
-  let n := Nat.sqrt L
-  if l = 0 then (Op.or, [u * n + v, u * n + v]) else (Op.const false, [])
-
-private theorem berkBaseWf_bool {L : ℕ} (hsq : Nat.sqrt L * Nat.sqrt L = L) :
-    BerkBaseWf L (Nat.sqrt L) (detWordWidth (Nat.sqrt L) 1) (boolBaseBitGate L) := by
-  intro u hu v hv' l _
-  dsimp only [boolBaseBitGate]
-  split_ifs
-  · refine ⟨rfl, fun w hw => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    rcases hw with rfl | rfl <;> nlinarith [hsq]
-  · exact ⟨rfl, fun _ h => by cases h⟩
-
-private theorem eval_berkGates_boolMat_det {L : ℕ} (hL : 0 < L)
-    (hsq : Nat.sqrt L * Nat.sqrt L = L) (x : BitString L) :
-    let n := Nat.sqrt L
-    let W := detWordWidth n 1
-    signedVal (fun l => evalW (berkGates L n W (boolBaseBitGate L)) x
-      (detOutWire L n W l)) W = (decodeBoolMat n (List.ofFn x)).det := by
-  intro n W
-  have h1 : 1 ≤ n := Nat.sqrt_pos.mpr hL
-  have hW : 1 ≤ W := Nat.le_of_succ_le (two_le_detWordWidth n 1)
-  have hdet_z := (eval_berkGates_det_zmod h1 hW (berkBaseWf_bool hsq) x).1
-  change (wordVal (fun l => evalW (berkGates L n W (boolBaseBitGate L)) x
-      (detOutWire L n W l)) W : ZMod (2 ^ W)) =
-    (Matrix.of fun u v : Fin n =>
-      (wordVal (fun l => baseGateEval x (boolBaseBitGate L u.val v.val l)) W :
-        ZMod (2 ^ W))).det at hdet_z
-  set A_int := decodeBoolMat n (List.ofFn x)
-  have hA_bd : ∀ u v : Fin n, |A_int u v| ≤ (2 ^ 1 : ℕ) := fun u v => by
-    dsimp only [A_int, decodeBoolMat, Matrix.of_apply]; split_ifs <;> norm_num
-  have hmat_eq : (Matrix.of fun u v : Fin n =>
-      (wordVal (fun l => baseGateEval x (boolBaseBitGate L u.val v.val l)) W : ZMod (2 ^ W))) =
-      A_int.map (Int.castRingHom (ZMod (2 ^ W))) := by
-    refine Matrix.ext fun u v => ?_
-    simp only [Matrix.of_apply, Matrix.map_apply, Int.coe_castRingHom, A_int, decodeBoolMat]
-    have hcongr : ∀ l < W, baseGateEval x (boolBaseBitGate L u.val v.val l) =
-        if l = 0 then (List.ofFn x).getD (u.val * n + v.val) false else false := fun l _ => by
-      by_cases hl : l = 0
-      · subst hl; rw [ite_eq_left rfl, boolBaseBitGate, ite_eq_left rfl]; exact baseGateEval_buf x _
-      · rw [ite_eq_right hl, boolBaseBitGate, ite_eq_right hl]; rfl
-    rw [wordVal_congr hcongr]
-    cases (List.ofFn x).getD (u.val * n + v.val) false
-    · have h0 : wordVal (fun l => if l = 0 then false else false) W = 0 :=
-        (wordVal_congr fun _ _ => by simp).trans (wordVal_false _)
-      simp only [h0, Nat.cast_zero, Bool.false_eq_true, ↓reduceIte, Int.cast_zero]
-    · have h1' : wordVal (fun l => if l = 0 then true else false) W = 1 :=
-        (wordVal_congr fun l _ => by by_cases hl : l = 0 <;> simp [hl]).trans
-          (wordVal_one_at_zero hW)
-      simp only [h1', Nat.cast_one, ↓reduceIte, Int.cast_one]
-  rw [hmat_eq, ← RingHom.mapMatrix_apply, ← RingHom.map_det] at hdet_z
-  exact signedVal_eq_of_zmod_eq hW (abs_det_lt_two_pow_detWordWidth hA_bd)
-    (by simpa only [Int.coe_castRingHom] using hdet_z)
-
-private theorem boolMat_LogspaceUniformNC_helper (isZero : Bool) :
-    (if isZero then boolMatDetZero else boolMatDetOdd) ∈ LogspaceUniformNC 2 := by
-  have hdim_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => Nat.sqrt p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    budget_comp_linear natSqrt stepIn_L_inSpace
-  have hW_sp := detWordWidth_inSpace hdim_sp (budget_const 1)
-  refine berkDetPred_mem_LogspaceUniformNC_two _ Nat.sqrt (fun _ => 1) (fun _ => 1) boolBaseBitGate
-    (fun L w => decodeBoolMat (Nat.sqrt L) w)
-    (fun L n W => if isZero then detZeroOutWire L n W else detOddOutWire L n W)
-    (fun d => if isZero then d = 0 else d % 2 ≠ 0) (!isZero)
-    (fun _ => by cases isZero <;> simp only [Nat.mul_one, ↓reduceIte, Bool.false_eq_true] <;>
-      exact Iff.rfl)
-    (by cases isZero <;> decide) Nat.sqrt_zero
-    (fun L => (Nat.sqrt_le_self L).trans (Nat.le_succ L)) ⟨1, fun _ => Nat.le_add_left 1 _⟩
-    (fun _ _ heq => berkBaseWf_bool (by simpa only [Nat.mul_one] using heq))
-    (fun L n W hn hW => by
-      cases isZero
-      · have h := detOutWire_lt_postOff (inLen := L) hn hW
-        simp only [Bool.false_eq_true, ↓reduceIte, detOddOutWire, berkTotalGates]; omega
-      · simp only [↓reduceIte, detZeroOutWire, berkTotalGates]; omega)
-    (fun L n W bg hn hW hwf => by
-      have hd := depth_berkGates_outputs_le hn hW hwf
-      cases isZero
-      · exact hd.1 0 hW
-      · exact hd.2.1)
-    (fun L n W bg hn hW hwf x => by
-      cases isZero
-      · simpa only [Bool.false_eq_true, ↓reduceIte, detOddOutWire] using
-          (signedVal_mod_two_ne_zero_iff
-            (fun l => evalW (berkGates L n W bg) x (detOutWire L n W l)) hW).symm
-      · exact detZeroOut_eval hn hW hwf x)
-    hdim_sp (budget_const 1) (budget_const 1)
-    (fun hu hv hl => by space [boolBaseBitGate])
-    (by
-      cases isZero
-      · exact detOutWire_inSpace stepIn_L_inSpace hdim_sp hW_sp (budget_const 0)
-      · exact detZeroOutWire_inSpace stepIn_L_inSpace hdim_sp hW_sp)
-    (fun _ hL heq x => eval_berkGates_boolMat_det hL (by simpa only [Nat.mul_one] using heq) x)
+private theorem predMode_odd {W : ℕ} (hW : 1 ≤ W) (v : BitString W) :
+    (predCircuit 2 W hW).eval interpretation v 0 = true ↔ twoComplementVal v % 2 ≠ 0 := by
+  simp only [predCircuit, OfNat.ofNat_ne_zero, (by decide : 2 ≠ 1), ↓reduceIte, eval_wiring,
+    twoComplementVal, signedVal_mod_two_ne_zero_iff _ hW, show 0 < W by omega, ↓reduceDIte]
+  rfl
 
 /-- **Boolean `{0, 1}` matrix singularity lies in `L`-uniform `NC²`** [Berkowitz1984]. -/
-theorem boolMatDetZero_mem_LogspaceUniformNC_two : boolMatDetZero ∈ LogspaceUniformNC 2 := by
-  simpa only [↓reduceIte] using boolMat_LogspaceUniformNC_helper true
+theorem boolMatDetZero_mem_LogspaceUniformNC_two : boolMatDetZero ∈ LogspaceUniformNC 2 :=
+  berkLang_mem_LogspaceUniformNC_two boolMatDetZero Nat.sqrt (fun _ => 1) true 0 (· = 0) false
+    (fun _ => by
+      simp only [↓reduceIte, Nat.mul_one]
+      exact Iff.rfl)
+    (by decide) predMode_zero Nat.sqrt_zero (fun L => (Nat.sqrt_le_self L).trans (Nat.le_succ L))
+    ⟨1, fun _ => Nat.le_add_left 1 _⟩ natSqrt (budget_const 1) (fun _ _ => rfl)
 
 /-- **Boolean `{0, 1}` matrix determinant parity lies in `L`-uniform `NC²`** [Berkowitz1984]. -/
-theorem boolMatDetOdd_mem_LogspaceUniformNC_two : boolMatDetOdd ∈ LogspaceUniformNC 2 := by
-  simpa only [Bool.false_eq_true, ↓reduceIte] using boolMat_LogspaceUniformNC_helper false
-
-/-! #### 4.2 Signed `b`-bit and full `n`-bit integer matrix languages in `LogspaceUniformNC 2` -/
-
-private theorem signedMat_LogspaceUniformNC_helper (Lang : Language Bool) (dim : ℕ → ℕ)
-    (bitW : ℕ → ℕ) (isZero : Bool)
-    (hLang : ∀ w : List Bool, w ∈ Lang ↔
-      let n := dim w.length
-      let b := bitW w.length
-      n * n * (b + 1) = w.length ∧
-      if isZero then (decodeSignedMat n b w).det = 0 else 0 ≤ (decodeSignedMat n b w).det)
-    (hdim_le : ∀ L, dim L ≤ L + 1)
-    (hbitW_le : ∃ B : ℕ, ∀ L, bitW L ≤ L + B)
-    (hdim_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => dim p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hbitW_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => bitW p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hdim0 : dim 0 = 0) :
-    Lang ∈ LogspaceUniformNC 2 := by
-  have hW_sp := detWordWidth_inSpace hdim_sp hbitW_sp
-  refine berkDetPred_mem_LogspaceUniformNC_two Lang dim bitW (fun L => bitW L + 1)
-    (fun L u v l => signedBaseBitGate (dim L) (bitW L) u v l)
-    (fun L w => decodeSignedMat (dim L) (bitW L) w)
-    (fun L n W => if isZero then detZeroOutWire L n W else detNonnegOutWire L n W)
-    (fun d => if isZero then d = 0 else 0 ≤ d) (!isZero)
-    hLang (by cases isZero <;> decide) hdim0 hdim_le hbitW_le
-    (fun L _ heq => by have h := berkBaseWf_signed (dim L) (bitW L); rwa [heq] at h)
-    (fun _ _ _ _ _ => by
-      cases isZero
-      · simp only [Bool.false_eq_true, ↓reduceIte, detNonnegOutWire, berkTotalGates]; omega
-      · simp only [↓reduceIte, detZeroOutWire, berkTotalGates]; omega)
-    (fun L n W bg hn hW hwf => by
-      have hd := depth_berkGates_outputs_le hn hW hwf
-      cases isZero
-      · exact hd.2.2
-      · exact hd.2.1)
-    (fun L n W bg hn hW hwf x => by
-      cases isZero
-      · simp only [Bool.false_eq_true, ↓reduceIte, (eval_berkGates_det_zmod hn hW hwf x).2.2]
-        exact (signedVal_nonneg_iff
-          (fun l => evalW (berkGates L n W bg) x (detOutWire L n W l)) hW).symm
-      · exact detZeroOut_eval hn hW hwf x)
-    hdim_sp hbitW_sp (budget_natAdd hbitW_sp (budget_const 1))
-    (fun hu hv hl => by space [signedBaseBitGate])
-    (by
-      cases isZero
-      · exact detNonnegOutWire_inSpace stepIn_L_inSpace hdim_sp hW_sp
-      · exact detZeroOutWire_inSpace stepIn_L_inSpace hdim_sp hW_sp)
-    (fun _ hL heq x => eval_berkGates_signedMat_det (pos_of_sq_mul_eq hL heq) heq x)
-
-private theorem signedMatDet_mem_LogspaceUniformNC_two_aux (b : ℕ) (isZero : Bool) :
-    (if isZero then signedMatDetZero b else signedMatDetNonneg b) ∈ LogspaceUniformNC 2 :=
-  signedMat_LogspaceUniformNC_helper _ (fun L => Nat.sqrt (L / (b + 1))) (fun _ => b) isZero
-    (fun _ => by cases isZero <;> exact Iff.rfl)
-    (fun _ => ((Nat.sqrt_le_self _).trans (Nat.div_le_self _ _)).trans (Nat.le_succ _))
-    ⟨b, fun _ => Nat.le_add_left b _⟩
-    (budget_comp_linear natSqrt (budget_natDiv stepIn_L_inSpace (budget_const (b + 1))))
-    (budget_const b) (by simp)
+theorem boolMatDetOdd_mem_LogspaceUniformNC_two : boolMatDetOdd ∈ LogspaceUniformNC 2 :=
+  berkLang_mem_LogspaceUniformNC_two boolMatDetOdd Nat.sqrt (fun _ => 1) true 2 (· % 2 ≠ 0) true
+    (fun _ => by
+      simp only [↓reduceIte, Nat.mul_one]
+      exact Iff.rfl)
+    (by decide) predMode_odd Nat.sqrt_zero (fun L => (Nat.sqrt_le_self L).trans (Nat.le_succ L))
+    ⟨1, fun _ => Nat.le_add_left 1 _⟩ natSqrt (budget_const 1) (fun _ _ => rfl)
 
 /-- **Fixed-width `b`-bit signed integer matrix singularity lies in `L`-uniform `NC²`**
 [Berkowitz1984]. -/
 theorem signedMatDetZero_mem_LogspaceUniformNC_two (b : ℕ) :
     signedMatDetZero b ∈ LogspaceUniformNC 2 :=
-  signedMatDet_mem_LogspaceUniformNC_two_aux b true
+  berkLang_mem_LogspaceUniformNC_two (signedMatDetZero b) (fun L => Nat.sqrt (L / (b + 1)))
+    (fun _ => b) false 0 (· = 0) false (fun _ => Iff.rfl) (by decide) predMode_zero (by simp)
+    (fun _ => ((Nat.sqrt_le_self _).trans (Nat.div_le_self _ _)).trans (Nat.le_succ _))
+    ⟨b, fun _ => Nat.le_add_left b _⟩
+    (budget_comp_linear natSqrt (budget_natDiv (of_inO ComputableInDegree.id'.inO_one)
+      (budget_const (b + 1))))
+    (budget_const b) (fun h => by cases h)
 
 /-- **Fixed-width `b`-bit signed integer matrix determinant sign lies in `L`-uniform `NC²`**
 [Berkowitz1984]. -/
 theorem signedMatDetNonneg_mem_LogspaceUniformNC_two (b : ℕ) :
     signedMatDetNonneg b ∈ LogspaceUniformNC 2 :=
-  signedMatDet_mem_LogspaceUniformNC_two_aux b false
+  berkLang_mem_LogspaceUniformNC_two (signedMatDetNonneg b) (fun L => Nat.sqrt (L / (b + 1)))
+    (fun _ => b) false 1 (0 ≤ ·) true (fun _ => Iff.rfl) (by decide) predMode_nonneg (by simp)
+    (fun _ => ((Nat.sqrt_le_self _).trans (Nat.div_le_self _ _)).trans (Nat.le_succ _))
+    ⟨b, fun _ => Nat.le_add_left b _⟩
+    (budget_comp_linear natSqrt (budget_natDiv (of_inO ComputableInDegree.id'.inO_one)
+      (budget_const (b + 1))))
+    (budget_const b) (fun h => by cases h)
 
-private theorem intMatDet_mem_LogspaceUniformNC_two_aux (isZero : Bool) :
-    (if isZero then intMatDetZero else intMatDetNonneg) ∈ LogspaceUniformNC 2 := by
-  have hdim_le (L : ℕ) : intMatDim L ≤ L + 1 := by
-    have : intMatDim L ≤ (List.range L).length := List.countP_le_length
-    rw [List.length_range] at this; omega
-  have hdim_sp := budget_comp_linear intMatDim_inSpace stepIn_L_inSpace
-  exact signedMat_LogspaceUniformNC_helper _ intMatDim intMatDim isZero
-    (fun _ => by cases isZero <;> exact Iff.rfl) hdim_le ⟨1, hdim_le⟩ hdim_sp hdim_sp rfl
+private theorem intMatDim_le_succ (L : ℕ) : intMatDim L ≤ L + 1 := by
+  have : intMatDim L ≤ (List.range L).length := List.countP_le_length
+  rw [List.length_range] at this; omega
 
 /-- **Full polynomial-bitwidth (`n`-bit entries) signed integer matrix singularity lies in
 `L`-uniform `NC²`** [Berkowitz1984]. -/
 theorem intMatDetZero_mem_LogspaceUniformNC_two : intMatDetZero ∈ LogspaceUniformNC 2 :=
-  intMatDet_mem_LogspaceUniformNC_two_aux true
+  berkLang_mem_LogspaceUniformNC_two intMatDetZero intMatDim intMatDim false 0 (· = 0) false
+    (fun _ => Iff.rfl) (by decide) predMode_zero rfl intMatDim_le_succ ⟨1, intMatDim_le_succ⟩
+    intMatDim_inSpace intMatDim_inSpace (fun h => by cases h)
 
 /-- **Full polynomial-bitwidth (`n`-bit entries) signed integer matrix determinant sign lies in
 `L`-uniform `NC²`** [Berkowitz1984]. -/
 theorem intMatDetNonneg_mem_LogspaceUniformNC_two : intMatDetNonneg ∈ LogspaceUniformNC 2 :=
-  intMatDet_mem_LogspaceUniformNC_two_aux false
+  berkLang_mem_LogspaceUniformNC_two intMatDetNonneg intMatDim intMatDim false 1 (0 ≤ ·) true
+    (fun _ => Iff.rfl) (by decide) predMode_nonneg rfl intMatDim_le_succ ⟨1, intMatDim_le_succ⟩
+    intMatDim_inSpace intMatDim_inSpace (fun h => by cases h)
 
 /-- **Signed integer matrix singularity lies in `DSPACE((log₂ n)²)`** (Borodin simulation). -/
 theorem intMatDetZero_mem_DSPACE_log2_sq :
@@ -4581,7 +3057,8 @@ private theorem getD_stconToDetBits (I : STCONInstance) {r c l : ℕ}
       stconDetBit I r c l := by
   let N := I.n * I.n
   have h1 : (r * N + c) * (N + 1) + l = r * (N * (N + 1)) + (c * (N + 1) + l) := by ring
-  have hrem1 : c * (N + 1) + l < N * (N + 1) := mul_add_lt_mul hc hl
+  have hrem1 : c * (N + 1) + l < N * (N + 1) :=
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hc hl
   rw [List.getD_eq_getElem?_getD, h1]
   dsimp only [stconToDetBits]
   rw [getElem?_flatMap_const _ _ (N * (N + 1)) r (c * (N + 1) + l) (fun _ _ => by
@@ -4592,12 +3069,12 @@ private theorem getD_stconToDetBits (I : STCONInstance) {r c l : ℕ}
     List.getElem?_range hc, Option.bind_some, List.getElem?_map, List.getElem?_range hl]
   rfl
 
-private theorem wordVal_true (W : ℕ) : wordVal (fun _ => true) W = 2 ^ W - 1 := by
+private theorem wordSum_true (W : ℕ) : wordSum (fun _ => true) W = 2 ^ W - 1 := by
   induction W with
-  | zero => simp [wordVal]
+  | zero => simp [wordSum]
   | succ W ih =>
-    rw [wordVal, Finset.sum_range_succ]
-    change wordVal (fun _ => true) W + (true).toNat * 2 ^ W = 2 ^ (W + 1) - 1
+    rw [wordSum, Finset.sum_range_succ]
+    change wordSum (fun _ => true) W + (true).toNat * 2 ^ W = 2 ^ (W + 1) - 1
     rw [ih, Bool.toNat_true, one_mul, pow_succ']
     have : 1 ≤ 2 ^ W := Nat.one_le_pow W 2 two_pos
     omega
@@ -4611,17 +3088,17 @@ private theorem decodeSignedMat_stconToDetBits (I : STCONInstance) :
   rw [signedVal_congr fun l hl => getD_stconToDetBits I r.isLt c.isLt hl]
   dsimp only [stconDetBit, stconToDetMatrix]
   have hS0 : signedVal (fun _ => false) (N + 1) = 0 := by
-    rw [signedVal_eq_wordVal, ite_eq_right (by omega), ite_eq_right (by decide), wordVal_false]
+    rw [signedVal_eq_wordSum, ite_eq_right (by omega), ite_eq_right (by decide), wordSum_false]
     rfl
   have hS1 : signedVal (fun l => decide (l = 0)) (N + 1) = 1 := by
-    rw [signedVal_eq_wordVal]
+    rw [signedVal_eq_wordSum]
     rw [ite_eq_right (by omega),
       ite_eq_right (by simp only [Nat.add_sub_cancel, decide_eq_true_eq]; omega),
-      wordVal_one_at_zero (by omega)]
+      wordSum_one_at_zero (by omega)]
     rfl
   have hSm1 : signedVal (fun _ => true) (N + 1) = -1 := by
-    rw [signedVal_eq_wordVal]
-    rw [ite_eq_right (by omega), ite_eq_left rfl, wordVal_true]
+    rw [signedVal_eq_wordSum]
+    rw [ite_eq_right (by omega), ite_eq_left rfl, wordSum_true]
     have h1 : (1 : ℕ) ≤ 2 ^ (N + 1) := Nat.one_le_pow _ 2 two_pos
     have hcast : ((2 ^ (N + 1) - 1 : ℕ) : ℤ) = (2 : ℤ) ^ (N + 1) - 1 := by
       have := Nat.cast_sub (R := ℤ) h1

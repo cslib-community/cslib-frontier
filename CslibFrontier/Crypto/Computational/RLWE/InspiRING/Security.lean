@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Pack
+public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -65,7 +66,7 @@ No primary-source internal theorem/section locators or `register_result` entries
 
 * `Cslib.Crypto.RLWE.InspiRING.extractLWEQueries`: extracts `LWEQueries Q d q` from a rank-1
   `Q × 1` Module-LWE pair `(A, B)`.
-* `Cslib.Crypto.RLWE.InspiRING.kskLaw`, `Cslib.Crypto.RLWE.InspiRING.keyBundleLaw`,
+* `Cslib.Crypto.RLWE.InspiRING.keyBundleLaw`,
   `Cslib.Crypto.RLWE.InspiRING.clientViewLaw`, `Cslib.Crypto.RLWE.InspiRING.uniformViewLaw`:
   key-bundle and joint `(kb, queries)` distributions built on `Pack.encryptLWEQueries`.
 * `Cslib.Crypto.RLWE.InspiRING.encodeKeyBundle`, `Cslib.Crypto.RLWE.InspiRING.encodeLWEQueries`,
@@ -223,22 +224,12 @@ theorem extractLWEQueries_uniform_eq {d Q q : ℕ} [NeZero q] (hd : d ≠ 0) (ms
   rw [← hlwe, ← hpair, PMF.map_comp]
   rfl
 
-/-- Distribution of a base-`2^b` RLWE key-switching key encrypting `2^(j * b) • s_in` under `s`. -/
-@[expose] noncomputable def kskLaw {d q : ℕ} [NeZero q] (b ℓ : ℕ)
-    (kskErrorLaw : PMF (Negacyclic (ZMod q) d))
-    (s s_in : Negacyclic (ZMod q) d) : PMF (KeySwitchKey d q ℓ) :=
-  (PMF.pi fun j : Fin ℓ => do
-    let a ← PMF.uniformOfFintype (Negacyclic (ZMod q) d)
-    let e ← kskErrorLaw
-    return (a, a * s + (2 ^ (j.val * b) : ZMod q) • s_in + e)).map
-    fun f => ⟨fun j => ⟨(f j).1, (f j).2⟩⟩
-
 /-- Distribution of an InspiRING 2-KSK key bundle `(ksk5, kskNeg)` for secret `s`. -/
 @[expose] noncomputable def keyBundleLaw {m q : ℕ} [NeZero q] (b ℓ : ℕ)
     (kskErrorLaw : PMF (Negacyclic (ZMod q) (2 ^ m)))
     (s : Negacyclic (ZMod q) (2 ^ m)) : PMF (KeyBundle (2 ^ m) q ℓ) := do
-  let ksk5 ← kskLaw b ℓ kskErrorLaw s (galoisAutomorph 5 odd_five s)
-  let kskNeg ← kskLaw b ℓ kskErrorLaw s
+  let ksk5 ← kskLaw ℓ b kskErrorLaw s (galoisAutomorph 5 odd_five s)
+  let kskNeg ← kskLaw ℓ b kskErrorLaw s
     (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) s)
   return ⟨ksk5, kskNeg⟩
 

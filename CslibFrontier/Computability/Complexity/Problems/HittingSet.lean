@@ -186,7 +186,7 @@ theorem computableInPolyTime_verifier :
 /-- `HittingSet` belongs to `NP`: the certificate selects ground elements, and the verifier checks
 their number and `isHitting`. -/
 theorem mem_NP : HittingSet ∈ NP encHittingSet :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HittingSet
 

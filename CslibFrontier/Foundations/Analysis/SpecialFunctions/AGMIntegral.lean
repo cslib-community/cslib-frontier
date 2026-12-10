@@ -33,11 +33,13 @@ The proof is the classical one: the substitution `t ↦ (t - a b / t) / 2`, a bi
 `pi / a` when `a = b`, so along the AGM sequences it is squeezed between `pi / a_n` and `pi / g_n`,
 which both tend to `pi / agm a b`.
 
-The file also bounds the integral for `a = 1` and small `b = y`:
+The file also bounds the integral for `a = 1` and `b = y > 0`:
 
-  `log (1 / y) - log 2 ≤ pi / (2 agm 1 y) ≤ log (1 / y) + log 3 + 2 pi`   for `0 < y < 1`,
+  `log (1 / y) - log 2 ≤ pi / (2 agm 1 y)`   for `0 < y`,
+  `pi / (2 agm 1 y) ≤ log (1 / y) + log 3 + 2 pi`   for `0 < y ≤ 1`,
 
-from `(1 + t ^ 2) (t ^ 2 + y ^ 2) ≤ (1 + t) ^ 2 (t + y) ^ 2` on `(0, 1]` (lower bound) and
+from `(1 + t ^ 2) (t ^ 2 + y ^ 2) ≤ (1 + t) ^ 2 (t + y) ^ 2` on `(0, 1]` (lower bound for
+`y < 1`, while for `1 ≤ y` the left-hand side is negative and the right-hand side is positive) and
 `1 / sqrt (t ^ 2 + y ^ 2)`, with antiderivative `arsinh (t / y)`, on `(0, 1]` (upper bound). The
 constants are not sharp; they suffice for the asymptotics of `agm 1 y` as `y → 0`
 (`CslibFrontier.Foundations.Analysis.SpecialFunctions.AGMAsymptotics`).
@@ -51,7 +53,8 @@ constants are not sharp; they suffice for the asymptotics of `agm 1 y` as `y →
 * `Real.agmIntegral_agm_step`: invariance under one AGM step.
 * `Real.agmIntegral_self`: `agmIntegral a a = pi / a`.
 * `Real.agmIntegral_eq_pi_div_agm`: Gauss's theorem `agmIntegral a b = pi / agm a b`.
-* `Real.log_one_div_sub_log_two_le`, `Real.pi_div_two_agm_le`: the bounds for small `y`.
+* `Real.log_one_div_sub_log_two_le`, `Real.pi_div_two_agm_le`: lower and upper bounds on
+  `pi / (2 agm 1 y)`.
 
 ## References
 
@@ -251,61 +254,71 @@ private lemma setIntegral_Ioi_agmIntegrand {y : ℝ≥0} (hy : 0 < y) :
   rw [mul_comm (2 : ℝ), ← div_div, ← h]
   ring
 
-/-- **Lower bound for small `y`:** `log (1 / y) - log 2 ≤ pi / (2 agm 1 y)` for `0 < y < 1`.
-On `(0, 1]` the integrand is at least `1 / ((1 + t) (t + y))`, whose integral over `(0, 1]` is
-`log ((1 + y) / (2 y)) / (1 - y)`. -/
-theorem log_one_div_sub_log_two_le {y : ℝ≥0} (hy0 : 0 < y) (hy1 : y < 1) :
+/-- **Lower bound:** `log (1 / y) - log 2 ≤ pi / (2 agm 1 y)` for all `0 < y`.
+For `y < 1`, on `(0, 1]` the integrand is at least `1 / ((1 + t) (t + y))`, whose integral over
+`(0, 1]` is `log ((1 + y) / (2 y)) / (1 - y)`. For `1 ≤ y`, the left-hand side is negative while
+the right-hand side is positive. -/
+theorem log_one_div_sub_log_two_le {y : ℝ≥0} (hy0 : 0 < y) :
     log (1 / y) - log 2 ≤ π / (2 * agm 1 y) := by
-  rw [← setIntegral_Ioi_agmIntegrand hy0]
-  have hy0' : (0 : ℝ) < y := hy0
-  have hy1' : (y : ℝ) < 1 := hy1
-  have hd : (1 - y : ℝ) ≠ 0 := by linarith
-  set g : ℝ → ℝ := fun t => ((t + y)⁻¹ - (t + 1)⁻¹) / (1 - y)
-  have hF : ∀ t ∈ uIcc (0 : ℝ) 1,
-      HasDerivAt (fun t => (log (t + y) - log (t + 1)) / (1 - y)) (g t) t := by
-    intro t ht
-    rw [uIcc_of_le zero_le_one] at ht
-    have h1 := ((hasDerivAt_id t).add_const (y : ℝ)).log (by simp; linarith [ht.1])
-    have h2 := ((hasDerivAt_id t).add_const (1 : ℝ)).log (by simp; linarith [ht.1])
-    convert (h1.sub h2).div_const (1 - (y : ℝ)) using 1
-    · rfl
-    · exact show ((t + y)⁻¹ - (t + 1)⁻¹) / (1 - y) = (1 / (id t + y) - 1 / (id t + 1)) / (1 - y)
-        by simp only [id, one_div]
-  have hgc : ContinuousOn g (uIcc 0 1) := by
-    rw [uIcc_of_le zero_le_one]
-    refine ((ContinuousOn.inv₀ (by fun_prop) fun t ht => ?_).sub
-      (ContinuousOn.inv₀ (by fun_prop) fun t ht => ?_)).div_const _ <;> linarith [ht.1]
-  have hint := intervalIntegral.integral_eq_sub_of_hasDerivAt hF hgc.intervalIntegrable
-  have hfi := integrable_agmIntegrand (a := 1) (b := y) one_pos hy0'
-  have hle : ∫ t in (0 : ℝ)..1, g t ≤ ∫ t in (0 : ℝ)..1, agmIntegrand 1 y t := by
-    refine intervalIntegral.integral_mono_on zero_le_one hgc.intervalIntegrable
-      hfi.intervalIntegrable fun t ht => ?_
-    have ht0 := ht.1
-    have hg : g t = ((1 + t) * (t + y))⁻¹ := by
-      simp only [g]
-      field_simp
+  by_cases hy1 : y < 1
+  · rw [← setIntegral_Ioi_agmIntegrand hy0]
+    have hy0' : (0 : ℝ) < y := hy0
+    have hy1' : (y : ℝ) < 1 := hy1
+    have hd : (1 - y : ℝ) ≠ 0 := by linarith
+    set g : ℝ → ℝ := fun t => ((t + y)⁻¹ - (t + 1)⁻¹) / (1 - y)
+    have hF : ∀ t ∈ uIcc (0 : ℝ) 1,
+        HasDerivAt (fun t => (log (t + y) - log (t + 1)) / (1 - y)) (g t) t := by
+      intro t ht
+      rw [uIcc_of_le zero_le_one] at ht
+      have h1 := ((hasDerivAt_id t).add_const (y : ℝ)).log (by simp only [id_eq]; linarith [ht.1])
+      have h2 := ((hasDerivAt_id t).add_const (1 : ℝ)).log (by simp only [id_eq]; linarith [ht.1])
+      convert (h1.sub h2).div_const (1 - (y : ℝ)) using 1
+      · rfl
+      · exact show ((t + y)⁻¹ - (t + 1)⁻¹) / (1 - y) = (1 / (id t + y) - 1 / (id t + 1)) / (1 - y)
+          by simp only [id, one_div]
+    have hgc : ContinuousOn g (uIcc 0 1) := by
+      rw [uIcc_of_le zero_le_one]
+      refine ((ContinuousOn.inv₀ (by fun_prop) fun t ht => ?_).sub
+        (ContinuousOn.inv₀ (by fun_prop) fun t ht => ?_)).div_const _ <;> linarith [ht.1]
+    have hint := intervalIntegral.integral_eq_sub_of_hasDerivAt hF hgc.intervalIntegrable
+    have hfi := integrable_agmIntegrand (a := 1) (b := y) one_pos hy0'
+    have hle : ∫ t in (0 : ℝ)..1, g t ≤ ∫ t in (0 : ℝ)..1, agmIntegrand 1 y t := by
+      refine intervalIntegral.integral_mono_on zero_le_one hgc.intervalIntegrable
+        hfi.intervalIntegrable fun t ht => ?_
+      have ht0 := ht.1
+      have hg : g t = ((1 + t) * (t + y))⁻¹ := by
+        simp only [g]
+        field_simp
+        ring
+      rw [hg, agmIntegrand]
+      refine inv_anti₀ (sqrt_pos.mpr (by positivity)) ?_
+      rw [← sqrt_sq (by positivity : 0 ≤ (1 + t) * (t + y))]
+      exact sqrt_le_sqrt (by rw [mul_pow]; gcongr <;> nlinarith)
+    have hsub : ∫ t in (0 : ℝ)..1, agmIntegrand 1 y t ≤ ∫ t in Ioi 0, agmIntegrand 1 y t := by
+      rw [intervalIntegral.integral_of_le zero_le_one]
+      exact setIntegral_mono_set hfi.integrableOn (ae_of_all _ fun t => agmIntegrand_nonneg _ _ t)
+        Ioc_subset_Ioi_self.eventuallySubset
+    rw [hint] at hle
+    simp only [zero_add, log_one, sub_zero] at hle
+    have hX : 0 ≤ log (1 + y) - log 2 - log y := by
+      have h2y : 2 * (y : ℝ) ≤ 1 + y := by linarith
+      real_log [h2y]
+    have hdiv : log (1 + y) - log 2 - log y ≤ (log (1 + y) - log 2 - log y) / (1 - y) :=
+      le_div_self hX (by linarith) (by linarith)
+    have hX' : (log (1 + y) - log (1 + 1)) / (1 - y) - log y / (1 - y) =
+        (log (1 + y) - log 2 - log y) / (1 - y) := by
+      norm_num
       ring
-    rw [hg, agmIntegrand]
-    refine inv_anti₀ (sqrt_pos.mpr (by positivity)) ?_
-    rw [← sqrt_sq (by positivity : 0 ≤ (1 + t) * (t + y))]
-    exact sqrt_le_sqrt (by rw [mul_pow]; gcongr <;> nlinarith)
-  have hsub : ∫ t in (0 : ℝ)..1, agmIntegrand 1 y t ≤ ∫ t in Ioi 0, agmIntegrand 1 y t := by
-    rw [intervalIntegral.integral_of_le zero_le_one]
-    exact setIntegral_mono_set hfi.integrableOn (ae_of_all _ fun t => agmIntegrand_nonneg _ _ t)
-      Ioc_subset_Ioi_self.eventuallySubset
-  rw [hint] at hle
-  simp only [zero_add, log_one, sub_zero] at hle
-  have hX : 0 ≤ log (1 + y) - log 2 - log y := by
-    have h2y : 2 * (y : ℝ) ≤ 1 + y := by linarith
-    real_log [h2y]
-  have hdiv : log (1 + y) - log 2 - log y ≤ (log (1 + y) - log 2 - log y) / (1 - y) :=
-    le_div_self hX (by linarith) (by linarith)
-  have hX' : (log (1 + y) - log (1 + 1)) / (1 - y) - log y / (1 - y) =
-      (log (1 + y) - log 2 - log y) / (1 - y) := by
-    norm_num
-    ring
-  rw [one_div, log_inv]
-  linarith [log_nonneg (by linarith : (1 : ℝ) ≤ 1 + y)]
+    rw [one_div, log_inv]
+    linarith [log_nonneg (by linarith : (1 : ℝ) ≤ 1 + y)]
+  · have hy0' : (0 : ℝ) < y := hy0
+    have hy1' : (1 : ℝ) ≤ y := by exact_mod_cast le_of_not_gt hy1
+    have hlog : log (1 / (y : ℝ)) ≤ 0 :=
+      log_nonpos (by positivity) (div_le_one_of_le₀ hy1' hy0'.le)
+    have hlog2 : 0 < log 2 := log_pos one_lt_two
+    have hA : (0 : ℝ) < agm 1 y := NNReal.coe_pos.mpr (agm_pos one_pos hy0)
+    have hrhs : 0 < π / (2 * agm 1 y) := div_pos pi_pos (mul_pos two_pos hA)
+    linarith
 
 /-- **Upper bound for small `y`:** `pi / (2 agm 1 y) ≤ log (1 / y) + log 3 + 2 pi` for
 `0 < y ≤ 1`. On `(0, 1]` the integrand is at most `1 / sqrt (t ^ 2 + y ^ 2)`, with antiderivative

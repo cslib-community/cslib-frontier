@@ -114,7 +114,7 @@ theorem computableInPolyTime_verifier :
 
 /-- 3SAT-3 belongs to NP under the ordinary binary CNF encoding. -/
 theorem mem_NP : ThreeSATThree ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end ThreeSATThree
 

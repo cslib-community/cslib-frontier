@@ -138,11 +138,13 @@ theorem IsVerifier.isMerlinArthurZeroVerifier {q : Polynomial ℕ} {V : α × Li
 
 /-- **`MAZero ⊆ NP`**: absorb the verifier's coins into Merlin's certificate. -/
 theorem MAZero_subset_NP : MAZero enc ⊆ NP enc :=
-  fun _ ⟨q, p, V, hV, h⟩ => ⟨q + p, V, hV, h.isVerifier⟩
+  fun _ ⟨q, p, V, hV, h⟩ => mem_NP.2 ⟨q + p, V, hV, h.isVerifier⟩
 
 /-- **`NP ⊆ MAZero`**: an `NP` verifier flips no coins. -/
 theorem NP_subset_MAZero : NP enc ⊆ MAZero enc :=
-  fun _ ⟨q, V, hV, h⟩ => ⟨q, 0, V, hV, h.isMerlinArthurZeroVerifier⟩
+  fun _ hA =>
+    let ⟨q, V, hV, h⟩ := mem_NP.1 hA
+    ⟨q, 0, V, hV, h.isMerlinArthurZeroVerifier⟩
 
 /-- **`MA^{(1)} = NP`** [Goldreich, Exercise 6.12(1)][Goldreich2007Draft]: Merlin–Arthur proof
 systems with completeness `1 / 2` and perfect soundness (`0`) characterize `NP`. -/

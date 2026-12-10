@@ -626,10 +626,10 @@ class ChangedFileTests(unittest.TestCase):
                 self.assertIn("-- upstream: local-only (tests)", err)
         (self.root / "CslibFrontierTests/BadMarker.lean").unlink()
 
-        # Valid `module` + `local-only (<reason>)` under both test roots passes.
+        # Valid `module` + `local-only (<reason>)` under nested test subdirectories passes.
         self.write("CslibFrontierTests/Good.lean",
                    "module\n-- upstream: local-only (tests)\n\nexample : True := trivial\n")
-        self.write("CslibFrontierKiCadTests/Good.lean",
+        self.write("CslibFrontierTests/KiCad/Good.lean",
                    "module\n-- upstream: local-only (kicad tests)\n\nexample : True := trivial\n")
         self.assertEqual(self.run_main("--source-only"), (0, ""))
 
