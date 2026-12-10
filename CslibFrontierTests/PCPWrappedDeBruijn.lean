@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
-import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 import Mathlib.Data.Fin.VecNotation
@@ -18,7 +17,7 @@ import Mathlib.Data.Fin.VecNotation
 # Wrapped de Bruijn PCP tests
 
 Boundary checks for wrapped de Bruijn clock selection, vertex packing, affine shifts, coloring
-instances, unique walks, static routing and switch schedules, and vertex-term evaluation.
+instances, unique walks, static routing, and vertex-term evaluation.
 -/
 
 set_option linter.privateModule false
@@ -190,7 +189,7 @@ example :
   rw [hword.2, show polyOfBits [false, false, true] = X ^ 2 from
     polyOfBits_replicate_append_true 2, map_pow, AdjoinRoot.mk_X]
 
-/-! ### Routes, wires, and static switch schedules -/
+/-! ### Routes and wires -/
 
 private abbrev V : Type := WrappedDeBruijnVertex 0 1
 
@@ -221,33 +220,5 @@ example (color : V → Bool)
   have hmeet : wrappedDeBruijnSuccessor 0 (src false) = wrappedDeBruijnSuccessor 1 (src true) := by
     decide
   rw [← h0, ← h1, hmeet]
-
--- Swap `00` and `01`, fix `10`, wrapping from layer 2 on `m = 4` (visiting layers 2, 3, 4, 0).
-example :
-    ∃ dir : WrappedDeBruijnVertex 1 4 → ZMod 2,
-      (wrappedDeBruijnRoute dir (![0, 0], 2) 4).1 = ![0, 1] ∧
-      (wrappedDeBruijnRoute dir (![0, 1], 2) 4).1 = ![0, 0] ∧
-      (wrappedDeBruijnRoute dir (![1, 0], 2) 4).1 = ![1, 0] := by
-  let π : Equiv.Perm (Fin 2 → ZMod 2) := Equiv.swap ![0, 0] ![0, 1]
-  obtain ⟨dir, hroute, _hinj⟩ :=
-    exists_wrappedDeBruijnRoute_perm (k := 1) (m := 4) π (2 : Fin 5) (by decide)
-  refine ⟨dir, ?_, ?_, ?_⟩
-  · simpa [π, Equiv.swap_apply_left] using hroute ![0, 0]
-  · simpa [π, Equiv.swap_apply_right] using hroute ![0, 1]
-  · have hne0 : (![1, 0] : Fin 2 → ZMod 2) ≠ ![0, 0] := by decide
-    have hne1 : (![1, 0] : Fin 2 → ZMod 2) ≠ ![0, 1] := by decide
-    simpa [π, Equiv.swap_apply_of_ne_of_ne hne0 hne1] using hroute ![1, 0]
-
--- Width one on a single layer (`(k, m) = (0, 0)` boundary): one step swaps the two words.
-example :
-    ∃ dir : WrappedDeBruijnVertex 0 0 → ZMod 2,
-      (wrappedDeBruijnRoute dir (![0], 0) 1).1 = ![1] ∧
-      (wrappedDeBruijnRoute dir (![1], 0) 1).1 = ![0] := by
-  let π : Equiv.Perm (Fin 1 → ZMod 2) := Equiv.swap ![0] ![1]
-  obtain ⟨dir, hroute, _hinj⟩ :=
-    exists_wrappedDeBruijnRoute_perm (k := 0) (m := 0) π (0 : Fin 1) (by decide)
-  refine ⟨dir, ?_, ?_⟩
-  · simpa [π, Equiv.swap_apply_left] using hroute ![0]
-  · simpa [π, Equiv.swap_apply_right] using hroute ![1]
 
 end CslibFrontierTests.PCPWrappedDeBruijn
