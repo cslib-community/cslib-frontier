@@ -119,6 +119,26 @@ Keep each hardening change focused on recurring problems, updating linked guidan
 preferring a sharper existing rule or check over adding an exception
 ([Staying current with these instructions](#staying-current-with-these-instructions)).
 
+**Fencing autonomous hardening loops and meta-directory growth:**
+
+- **No unbounded hardening loops.** Never run unbounded or multi-round autonomous script- or
+  tooling-hardening loops (including repeated regex, parser, or static-check hardening waves over
+  `scripts/` or `tools/`).
+- **Maintainer sign-off for net-positive meta-directory changes.** Measure net diff
+  (`insertions - deletions`) across the combined path set
+  `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the lower
+  head for a stacked layer), independent of edits elsewhere in the repository. When that
+  meta-directory subtotal is net-positive, propose the change in an issue or draft PR and do not
+  queue or land it until a human maintainer records explicit authorization in the PR thread or its
+  linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited in the PR).
+- **Necessary-fix exception.** Strictly scoped repairs for broken CI, workflows, or tool bugs that
+  do not introduce a new check, advisory rule, or multi-file hardening pass are exempt from prior
+  maintainer sign-off (unless a maintainer posts a `HOLD`). Net-zero and net-negative cleanups,
+  simplifications, and reverts are also exempt.
+- **Required author and review gates remain.** Maintainer sign-off authorizes scope only; the
+  author's self-check/validation and independent non-author review (`**APPROVE**` under
+  [Review cycle](review.md#review-cycle)) are still required before queueing.
+
 ### Completion and scope
 
 Code quality is part of the acceptance criteria. Authors must resolve avoidable duplication,

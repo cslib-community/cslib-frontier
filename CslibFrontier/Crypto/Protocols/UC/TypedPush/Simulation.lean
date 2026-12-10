@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Option.Compare
@@ -448,10 +449,8 @@ private theorem reindexNode_step_aux {Node₁ Node₂ : Type} (e : Node₁ ≃ N
       · subst hr; simp only [Function.update_self]
       · have hne : e.symm r ≠ e.symm j := fun h => hr (e.symm.injective h)
         simp only [Function.update_of_ne hr, Function.update_of_ne hne]
-  · rw [PMF.map_comp, step_node_of_not_mem_halted _ ho' ht'' hjnot, ProbComp.eval_bind]
-    simp only [reindexSystem, reindexSysState, ProbComp.eval_pure]; rfl
-  · rw [PMF.map_comp, step_node_of_not_mem_halted S hOut hTok hi, ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure]; rfl
+  · uc_norm [step_node_of_not_mem_halted _ ho' ht'' hjnot, reindexSystem, reindexSysState]
+  · uc_norm [step_node_of_not_mem_halted S hOut hTok hi]
 
 private theorem reindexNode_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
     [DecidableEq Node₁] [DecidableEq Node₂] {envSig : PortSig} {nodeSig : Node₁ → PortSig}
@@ -494,10 +493,8 @@ private theorem reindex_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node�
       | emit p msg =>
         simpa only [SchedulerState.stepEnv_emit, reindexWiring] using
           (reindexToken_ofDest e (S.wiring.fromEnv p) msg).symm
-    · rw [PMF.map_comp, step_env _ ho' ht', ProbComp.eval_bind]
-      simp only [reindexSystem, reindexSysState, ProbComp.eval_pure]; rfl
-    · rw [PMF.map_comp, step_env S hOut hTok, ProbComp.eval_bind]
-      simp only [ProbComp.eval_pure]; rfl
+    · uc_norm [step_env _ ho' ht', reindexSystem, reindexSysState]
+    · uc_norm [step_env S hOut hTok]
   | node i inp =>
     have ht' : ts'.token = reindexToken e (.node i inp) := hts.trans (by rw [hTok])
     by_cases hi : i ∈ ts.halted
@@ -539,10 +536,10 @@ theorem eval_run_reindexSystem {Node₁ Node₂ : Type} [DecidableEq Node₁] [F
       congrArg (SystemState.mk (S := reindexSystem e S) e₀) (funext fun j => ?_)⟩
     exact (cast_pi_eq (δ := fun x : Node₁ => (S.comp x).State) (f := e.symm)
       n (e.apply_symm_apply j) (e.symm_apply_apply (e.symm j)) rfl).symm
-  · simp only [μ₀, eval_initSystem_eq_piTypedEval, PMF.map_bind, PMF.map_comp]; rfl
-  · simp only [μ₀, eval_initSystem_eq_piTypedEval S, PMF.map_bind]
+  · uc_norm [μ₀, eval_initSystem_eq_piTypedEval]
+  · uc_norm [μ₀, eval_initSystem_eq_piTypedEval S]
     refine congrArg S.env.init.eval.bind (funext fun e₀ => ?_)
-    rw [eval_piTypedEval_equiv e.symm (fun i => (S.comp i).init), PMF.map_comp, PMF.map_comp]
+    rw [eval_piTypedEval_equiv e.symm (fun i => (S.comp i).init), PMF.map_comp]
     exact congrArg (PMF.map · (piTypedEval fun j => (S.comp (e.symm j)).init))
       (funext fun n => congrArg (SystemState.mk (S := S) e₀) (funext fun i => by
         dsimp only [Function.comp_apply]

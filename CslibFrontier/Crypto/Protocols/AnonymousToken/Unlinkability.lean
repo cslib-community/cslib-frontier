@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -848,12 +849,9 @@ theorem balancePartitionInit_unguarded_advantage_eq_one
       1 0 ⟨by dsimp; omega, by dsimp; omega⟩ (by intro h; cases h) rfl (by dsimp; omega)
       (by dsimp; omega) (hmksig _)).trans ?_
     simp only [PMF.bind_const]
-  have htrue :
-      unguardedUnlinkabilityExperiment Com nfGen tag S bound sys adv true = PMF.pure false :=
-    eval_balancePartitionInit_abort Com nfGen tag S bound sys hbound pk ctx mkSig hmksig
-      false true trivial
-  rw [hfalse, htrue]
-  exact NNReal.eq_iff.mpr (by simp [Game.coe_succProbability])
+  rw [hfalse, unguardedUnlinkabilityExperiment, eval_balancePartitionInit_abort Com nfGen tag S
+    bound sys hbound pk ctx mkSig hmksig false true trivial,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- With the cross-branch non-abort guard enabled, `balancePartitionInitAdversary` aborts
 identically in both worlds and achieves unlinkability advantage `0`. -/

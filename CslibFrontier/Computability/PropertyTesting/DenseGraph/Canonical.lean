@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Copy
 public import Mathlib.Combinatorics.SimpleGraph.Maps
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -209,8 +210,8 @@ theorem isQueryBounded_queryRow {n : ℕ} (v : Fin n) (m : ℕ) (w : Fin m → F
   | zero => exact .pure _ _
   | succ m ih =>
     rw [queryRow]
-    refine ((isQueryBounded_queryAdj (w 0) v).bind fun b =>
-      (ih (fun i => w i.succ)).bind (m := 0) fun r => .pure _ 0).mono (by omega)
+    exact ((isQueryBounded_queryAdj (w 0) v).bind fun _ =>
+      (ih (fun i => w i.succ)).bind_pure).mono (by omega)
 
 theorem isQueryBounded_queryInduced {n : ℕ} (m : ℕ) (w : Fin m → Fin n) :
     ProbOracleComp.IsQueryBounded (queryInduced m w) (m.choose 2) := by
@@ -218,9 +219,8 @@ theorem isQueryBounded_queryInduced {n : ℕ} (m : ℕ) (w : Fin m → Fin n) :
   | zero => exact .pure _ _
   | succ m ih =>
     rw [queryInduced]
-    refine ((ih (fun i => w i.castSucc)).bind fun K =>
-      (isQueryBounded_queryRow (w (Fin.last m)) m (fun i => w i.castSucc)).bind (m := 0)
-        fun r => .pure _ 0).mono ?_
+    refine ((ih (fun i => w i.castSucc)).bind fun _ =>
+      (isQueryBounded_queryRow (w (Fin.last m)) m (fun i => w i.castSucc)).bind_pure).mono ?_
     rw [show (2 : ℕ) = 1 + 1 from rfl, Nat.choose_succ_succ', Nat.choose_one_right]
     omega
 
@@ -288,12 +288,9 @@ noncomputable def canonicalTester (n s : ℕ) (hs : s ≤ n) (D : SimpleGraph (F
 /-- A canonical tester with `s` sample vertices makes `s.choose 2` queries. -/
 theorem isQueryBounded_canonicalTester (n s : ℕ) (hs : s ≤ n) (D : SimpleGraph (Fin s) → Prop)
     [DecidablePred D] :
-    ProbOracleComp.IsQueryBounded (canonicalTester n s hs D) (s.choose 2) := by
-  rw [canonicalTester]
-  exact ((ProbOracleComp.IsQueryBounded.sample (spec := pairSpec (Fin n))
-    (ProbComp.uniform (Equiv.Perm (Fin n)))).bind
-    fun σ => (isQueryBounded_queryInduced s fun i => σ (Fin.castLE hs i)).bind (m := 0)
-      fun K => .pure _ 0).mono (by omega)
+    ProbOracleComp.IsQueryBounded (canonicalTester n s hs D) (s.choose 2) :=
+  ProbOracleComp.isCostBounded_sample_bind fun σ =>
+    (isQueryBounded_queryInduced s fun i => σ (Fin.castLE hs i)).bind_pure
 
 /-- The acceptance probability of a canonical tester is the probability that the induced subgraph
 on the first `s` positions of a uniform permutation has the decision property. -/

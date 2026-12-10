@@ -23,6 +23,8 @@ public import Mathlib.Data.Finset.Sort
 * `Finset.forall_iff_orderEmbOfFin_and_compl`: split a predicate over the two enumerations.
 * `Finset.eq_glue_iff`, `Finset.glue_inj`: reconstruction and uniqueness.
 * `Finset.eq_glue_of_reconstruct`: reconstruct values through maps on the two parts.
+* `Finset.card_filter_lt_orderEmbOfFin`: elements strictly below the `i`-th element of a linearly
+  ordered finset number `i.val`.
 
 ## References
 
@@ -166,5 +168,22 @@ theorem eq_glue_of_reconstruct {β γ : Type*} {fromSubset : β → α} {fromCom
   obtain ⟨hin, hout⟩ := (filter_eq_iff_orderEmbOfFin_and_compl Q hQ).mp hu
   exact (eq_glue_iff Q hQ).mpr
     ⟨fun k => (hsubset _ (hin k)).symm, fun k => (hcompl _ (hout k)).symm⟩
+
+/-- The elements of a finite linearly ordered set strictly below its `i`-th element in increasing
+order number exactly `i.val`. -/
+theorem card_filter_lt_orderEmbOfFin {α : Type*} [LinearOrder α] (s : Finset α)
+    {n : ℕ} (h : s.card = n) (i : Fin n) :
+    (s.filter fun a => a < s.orderEmbOfFin h i).card = i.val := by
+  rw [← card_range i.val]
+  symm
+  exact card_bij (fun j hj => s.orderEmbOfFin h ⟨j, (mem_range.mp hj).trans i.isLt⟩)
+    (fun _ hj => mem_filter.mpr ⟨s.orderEmbOfFin_mem h _,
+      (s.orderEmbOfFin h).strictMono (mem_range.mp hj)⟩)
+    (fun _ _ _ _ hjk => congrArg Fin.val ((s.orderEmbOfFin h).injective hjk)) fun a ha => by
+      let j := (s.orderIsoOfFin h).symm ⟨a, (mem_filter.mp ha).1⟩
+      have hj : s.orderEmbOfFin h j = a :=
+        congrArg Subtype.val ((s.orderIsoOfFin h).apply_symm_apply ⟨a, (mem_filter.mp ha).1⟩)
+      exact ⟨j.val,
+        mem_range.mpr ((s.orderEmbOfFin h).lt_iff_lt.mp (hj ▸ (mem_filter.mp ha).2)), hj⟩
 
 end Finset

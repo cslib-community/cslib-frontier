@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 
+import CslibFrontier.Probability.PMF.Pointwise
 import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 
 /-!
@@ -114,12 +115,10 @@ theorem discreteGaussianInt_apply (s : ℝ) (hs : 0 < s) (c : ℝ) (x : ℤ) :
     discreteGaussianInt s hs c x =
       ENNReal.ofReal (gaussianWeight s ((x : ℝ) - c)) /
         ENNReal.ofReal (ZLattice.gaussianMass intLatticeReal s c) := by
-  classical
-  unfold discreteGaussianInt
-  rw [PMF.map_apply, tsum_eq_single (intLatticeRealEquiv x)]
-  · simp only [AddEquiv.symm_apply_apply, ↓reduceIte, ZLattice.discreteGaussian_apply]
-    rfl
-  · intro z hz
-    exact ite_eq_right fun heq => hz (by simpa using (congrArg intLatticeRealEquiv heq).symm)
+  rw [discreteGaussianInt, Cslib.Probability.PMF.map_apply_eq_of_unique _
+    (AddEquiv.symm_apply_apply intLatticeRealEquiv x) fun _ _ heq =>
+      intLatticeRealEquiv.symm.injective (heq.trans (intLatticeRealEquiv.symm_apply_apply x).symm),
+    ZLattice.discreteGaussian_apply]
+  rfl
 
 end ZLattice

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Real.Sqrt
 
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Event
@@ -814,16 +815,9 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
               (by exact_mod_cast Finset.card_le_card Finset.inter_subset_right)
               ENNReal.toReal_nonneg
     have hstep2 : ∑ ω : Ω, (μ ω).toReal * (((A ω).refBadSet 𝒟₀ D κ).card : ℝ) ≤
-        (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
-      calc ∑ ω : Ω, (μ ω).toReal * (((A ω).refBadSet 𝒟₀ D κ).card : ℝ)
-          ≤ ∑ ω : Ω, (μ ω).toReal * ((q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) :=
-            Finset.sum_le_sum fun ω _ ↦ mul_le_mul_of_nonneg_left
-              (DetMVStatAlg.card_refBadSet_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω))
-              ENNReal.toReal_nonneg
-        _ = (∑ ω : Ω, (μ ω).toReal) * ((q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) := by
-            rw [← Finset.sum_mul]
-        _ = (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
-            rw [Cslib.Probability.PMF.sum_toReal μ, one_mul]
+        (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) :=
+      Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω _ ↦
+        DetMVStatAlg.card_refBadSet_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω)
     rw [div_le_iff₀ hD0pos]
     have hmul : ((∑ ω : Ω, if (A ω).run O_ref = true then (μ ω).toReal else 0) +
           (q : ℝ) * (L : ℝ) / (d : ℝ)) * (𝒟₀.card : ℝ) =
@@ -1307,13 +1301,9 @@ theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : �
               ((∑ D' ∈ 𝒟₀, |(A ω).acceptProb D' - (A ω).acceptProb D|) / (𝒟₀.card : ℝ)) := by
             rw [Finset.sum_comm, Finset.sum_div]
             refine Finset.sum_congr rfl fun ω _ ↦ by rw [← Finset.mul_sum, mul_div_assoc]
-        _ ≤ ∑ ω : Ω, (μ ω).toReal *
-              ((m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2)) :=
-            Finset.sum_le_sum fun ω _ ↦ mul_le_mul_of_nonneg_left
-              (DetOneMStatAlg.avg_acceptProb_sub_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω))
-              ENNReal.toReal_nonneg
-        _ = (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-            rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal μ, one_mul]
+        _ ≤ (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) :=
+            Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω _ ↦
+              DetOneMStatAlg.avg_acceptProb_sub_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω)
     exact hdiff_ge.trans hdiff_le
   by_contra hlt
   push Not at hlt

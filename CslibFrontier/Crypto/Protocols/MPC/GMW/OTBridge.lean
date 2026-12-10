@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 public import CslibFrontier.Crypto.Protocols.MPC.OT1N
+public import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # $\mathrm{OT}_1^2$-Hybrid and Group-OT-Hybrid GMW Composition Bridge
@@ -44,7 +45,10 @@ build on top of this bridge in follow-up modules.
 
 * `Cslib.Crypto.Protocols.MPC.mappedOT`, `Cslib.Crypto.Protocols.MPC.mappedOTSim`,
   `Cslib.Crypto.Protocols.MPC.bitToGroup`, `Cslib.Crypto.Protocols.MPC.groupToBit`,
-  `Cslib.Crypto.Protocols.MPC.bitOTOfGroupOT`, `Cslib.Crypto.Protocols.MPC.bitOTOfGroupOTSim`
+  `Cslib.Crypto.Protocols.MPC.bitOTOfGroupOT`, `Cslib.Crypto.Protocols.MPC.bitOTOfGroupOTSim`,
+  `Cslib.Crypto.Protocols.MPC.encodedBitOTRoundAns`,
+  `Cslib.Crypto.Protocols.MPC.encodedBitOTOfGroupOT`,
+  `Cslib.Crypto.Protocols.MPC.encodedBitOTOfGroupOTSim`
 * `Cslib.Crypto.Protocols.MPC.gmwOT12Schedule`,
   `Cslib.Crypto.Protocols.MPC.gmwGroupOTSchedule`
 * `Cslib.Crypto.Protocols.MPC.gmwOT12Protocol`, `Cslib.Crypto.Protocols.MPC.gmwOT12Sim`,
@@ -57,7 +61,9 @@ build on top of this bridge in follow-up modules.
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_mappedOT`,
-  `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_bitOTOfGroupOT`
+  `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_bitOTOfGroupOT`,
+  `Cslib.Crypto.Protocols.MPC.evalWith_encodedBitOTOfGroupOT`,
+  `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_encodedBitOTOfGroupOT`
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_gmwOT12`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateProper_gmwOT12Randomized`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_gmwGroupOT`,
@@ -183,6 +189,80 @@ theorem perfectSemiHonestPrivate_bitOTOfGroupOT {G : Type} [Zero G] [DecidableEq
     PerfectSemiHonestPrivate (bitOTOfGroupOT g) (otWorld G) (otWorld Bool ())
       (bitOTOfGroupOTSim g) :=
   perfectSemiHonestPrivate_mappedOT (bitToGroup g) (groupToBit g) (groupToBit_leftInverse hg)
+
+/-- Per-round `otSpec G` answer of party `i` corresponding to ideal `OTOut M i` value `y`. -/
+@[expose] def encodedBitOTRoundAns {G M : Type} [Zero G] (g : G) {B : ℕ} (enc : M → BitString B)
+    (i : Fin 2) (y : OTOut M i) (j : Fin B) : OTOut G i :=
+  Fin.cases (motive := fun i => OTOut M i → OTOut G i)
+    (fun _ => ()) (fun _ m => (bitToGroup g (enc m j) : G)) i y
+
+/-- Realize `otFunctionality M` from `B` sequential calls to `otSpec G` via a split bit encoding
+`(enc, dec)`. -/
+def encodedBitOTOfGroupOT {G M : Type} [Zero G] [DecidableEq G] (g : G) (B : ℕ)
+    (enc : M → BitString B) (dec : BitString B → M) :
+    Protocol 2 (otSpec G) (seqBatchOTSchedule B G) (OTIn M) (fun _ => Unit) (OTOut M) where
+  sampleCoins _ := pure ()
+  steps := seqOTSteps B
+    (fun j s => Fin.cases (motive := fun s => OTIn M s × Unit → OTIn G s)
+      (fun ⟨(m₀, m₁), _⟩ => (bitToGroup g (enc m₀ j), bitToGroup g (enc m₁ j)))
+      (fun _ ⟨b, _⟩ => b) s)
+    (fun s => Fin.cases (motive := fun s => OTIn M s × Unit → (Fin B → OTOut G s) → OTOut M s)
+      (fun _ _ => ()) (fun _ _ ans => dec fun j => groupToBit g (ans j)) s)
+
+/-- Exact all-coalition simulator for `encodedBitOTOfGroupOT`. -/
+def encodedBitOTOfGroupOTSim {G M : Type} [Zero G] (g : G) (B : ℕ)
+    (enc : M → BitString B) (I : Finset (Fin 2)) :
+    CoalitionSimulator (seqBatchOTSchedule B G) (OTIn M) (fun _ => Unit) (OTOut M) I :=
+  fun xI yI => pure fun i =>
+    ⟨xI i, (), seqOTReceived B i.val (encodedBitOTRoundAns g enc i.val (yI i))⟩
+
+/-- Exact execution law of `encodedBitOTOfGroupOT` in `otWorld G`. -/
+theorem evalWith_encodedBitOTOfGroupOT {G M : Type} [Zero G] [DecidableEq G] {g : G} (hg : g ≠ 0)
+    (B : ℕ) (enc : M → BitString B) (dec : BitString B → M) (hinv : Function.LeftInverse dec enc)
+    (x : (i : Fin 2) → OTIn M i) :
+    (encodedBitOTOfGroupOT g B enc dec).evalWith (otWorld G) x =
+      PMF.pure (fun i => ⟨x i, (), seqOTReceived B i
+        (encodedBitOTRoundAns g enc i (otOutputs x i))⟩, otOutputs x) := by
+  have hq : ∀ i j, otOutputs (fun s =>
+      Fin.cases (motive := fun s => OTIn M s × Unit → OTIn G s)
+        (fun ⟨(m₀, m₁), _⟩ => (bitToGroup g (enc m₀ j), bitToGroup g (enc m₁ j)))
+        (fun _ ⟨b, _⟩ => b) s (x s, ())) i =
+      encodedBitOTRoundAns g enc i (otOutputs x i) j := fun i j => by
+    fin_cases i
+    · rfl
+    · let b : Bool := x 1
+      change (if b then bitToGroup g (enc (x 0).2 j) else bitToGroup g (enc (x 0).1 j)) =
+        bitToGroup g (enc (if b then (x 0).2 else (x 0).1) j)
+      cases b <;> rfl
+  rw [Protocol.evalWith_eq, encodedBitOTOfGroupOT, ProbComp.eval_pi_pure, PMF.pure_bind,
+    evalWith_seqOTSteps, PMF.pure_map]
+  congr 1
+  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
+  · simp only [PartyView.mk.injEq, true_and]
+    congr 1
+    funext j
+    exact hq i j
+  · dsimp only [Protocol.outputOfView]
+    rw [outputAt_seqOTSteps]
+    fin_cases i
+    · rfl
+    · change dec (fun j => groupToBit g (otOutputs _ 1)) = otOutputs x 1
+      simp only [hq 1]
+      change dec (fun j => groupToBit g (bitToGroup g (enc (otOutputs x 1) j))) = otOutputs x 1
+      simp only [groupToBit_leftInverse hg _]
+      exact hinv (otOutputs x 1)
+
+/-- Exact zero-error semi-honest privacy of `encodedBitOTOfGroupOT` in `otWorld G`. -/
+theorem perfectSemiHonestPrivate_encodedBitOTOfGroupOT {G M : Type} [Zero G] [DecidableEq G]
+    {g : G} (hg : g ≠ 0) (B : ℕ) (enc : M → BitString B) (dec : BitString B → M)
+    (hinv : Function.LeftInverse dec enc) :
+    PerfectSemiHonestPrivate (encodedBitOTOfGroupOT g B enc dec) (otWorld G)
+      (otFunctionality M) (encodedBitOTOfGroupOTSim g B enc) := by
+  intro I x
+  rw [eval_idealJoint, Protocol.realJoint, evalWith_encodedBitOTOfGroupOT hg B enc dec hinv x]
+  simp only [otFunctionality, Functionality.ofDeterministic, encodedBitOTOfGroupOTSim,
+    ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, Prod.map]
+  rfl
 
 /-! ### $\mathrm{OT}_1^2$-Hybrid and Group-OT-Hybrid GMW -/
 

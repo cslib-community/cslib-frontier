@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDKkt
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
@@ -66,8 +67,7 @@ private theorem posSemidef_lin_comb_sq {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ
     rw [hsum]; ext i j
     simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.mul_apply, Matrix.diagonal_apply,
       smul_eq_mul, mul_ite, mul_zero, Finset.sum_ite_eq', mem_univ, ite_true]
-    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun k _ => by ring
+    sum_ring
   exact heq ▸ by simpa [Matrix.mul_assoc] using hconj
 
 /-- A symmetric PSD matrix satisfies `A ^ 2 ⪯ Tr(A) • A`. -/
@@ -284,9 +284,7 @@ theorem sum_xNormSq_col_eq {d m : ℕ} {B : Fin m → Matrix (Fin d) (Fin d) ℤ
             E.Q k i * ((E.B' e * E.Xstar * E.B' e) i j * E.Q k j)
         = ∑ i : Fin E.d', ∑ j : Fin E.d',
             (E.B' e * E.Xstar * E.B' e) i j * ∑ k : Fin d, E.Qᵀ i k * E.Q k j := by
-          refine Finset.sum_congr rfl fun i _ => ?_; rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun j _ => ?_; rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun k _ => by rw [Matrix.transpose_apply]; ring
+          sum_ring [Matrix.transpose_apply]
       _ = (E.B' e * E.Xstar * E.B' e).trace := by
           simp_rw [← Matrix.mul_apply, E.Q_ortho, Matrix.one_apply, mul_ite, mul_one, mul_zero,
             Finset.sum_ite_eq, mem_univ, ite_true]; rfl
@@ -553,10 +551,8 @@ private theorem xNormSq_sum_le {d m n : ℕ} {B : Fin m → Matrix (Fin d) (Fin 
       exact xNormSq_bilinear_cs E (u i) (u j)) (by positivity))
   have hexp : xNormSq E (∑ j : Fin n, α j • u j) =
       ∑ i : Fin n, ∑ j : Fin n, α i * α j * ((E.Qᵀ *ᵥ u i) ⬝ᵥ (E.Xstar *ᵥ (E.Qᵀ *ᵥ u j))) := by
-    simp only [xNormSq, Matrix.mulVec_sum, Matrix.mulVec_smul, dotProduct_sum, sum_dotProduct,
-      dotProduct_smul, smul_dotProduct, smul_eq_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+    sum_ring [xNormSq, Matrix.mulVec_sum, Matrix.mulVec_smul, dotProduct_sum, sum_dotProduct,
+      dotProduct_smul, smul_dotProduct, smul_eq_mul]
   have h1 : xNormSq E (∑ j : Fin n, α j • u j) ≤
       (∑ j : Fin n, |α j| * Real.sqrt (xNormSq E (u j))) ^ 2 := by
     rw [hexp, sq, Finset.sum_mul_sum]

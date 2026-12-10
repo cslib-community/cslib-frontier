@@ -57,11 +57,15 @@ Frege (`AC⁰`-Frege) lower bounds proved by bottom-up matching-tree `k`-evaluat
 
 ## Main results
 
-* `Cslib.Logic.PL.PHP.DMFrege.IsProof.eval`, `Cslib.Logic.PL.CNF.IsProof.dmFrege`: soundness of
-  unbounded-fan-in `AC⁰`-Frege proofs and depth-`1`, linear-line simulation of Resolution.
-* `Cslib.Logic.PL.Frege.Formula.eval_toDM`,
-  `Cslib.Logic.PL.Frege.Formula.altDepth_toFormula_clause_le`: semantic faithfulness of
-  `Formula.toDM` and constant alternation depth of `Clause.toFormula`.
+* `Cslib.Logic.PL.PHP.DMFrege.IsProof.eval`, `Cslib.Logic.PL.PHP.DMFrege.IsProof.append`,
+  `Cslib.Logic.PL.CNF.IsProof.dmFrege`: soundness, concatenation, and depth-`1`, linear-line
+  simulation of Resolution in unbounded-fan-in `AC⁰`-Frege.
+* `Cslib.Logic.PL.Frege.Formula.eval_toDM`, `Cslib.Logic.PL.Frege.Formula.subSize_toDM_le`,
+  `Cslib.Logic.PL.Frege.Formula.altDepth_toFormula_clause_le`: semantic faithfulness,
+  size bound, and constant alternation depth of `Formula.toDM`.
+* `Cslib.Logic.PL.Frege.IsProof.toDMFrege`, `Cslib.Logic.PL.Frege.IsProof.toDMFrege_of_cnf`:
+  depth-preserving (`+1`), quadratic-size simulation of canonical Hilbert `Frege` proofs and CNF
+  refutations in `DMFrege`.
 * `Cslib.Logic.PL.Frege.two_pow_le_dmProofSize_of_treeKEval`,
   `Cslib.Logic.PL.Frege.two_pow_le_fregeProofSize_of_treeKEval`: parametric `DMFrege` and
   Hilbert `Frege` size lower bounds from a `TreeKEval` construction.
@@ -997,9 +1001,40 @@ theorem IsProof.eval {Γ L : List (DMFormula V)} (h : IsProof Γ L) {σ : V → 
     exact forall_mem_cons_of (eval_andIntro_step fun g hg => ih _ (hprem g hg)) ih
   | cut _ h1 h2 ih => exact forall_mem_cons_of (eval_cut_step (ih _ h1) (ih _ h2)) ih
 
+/-- Prepend a `DMFrege` proof `M` from `Δ` onto a proof `L` from `Γ`, discharging each hypothesis
+`f ∈ Δ` via `hhyp` on top of any extension of `L`. -/
+theorem IsProof.append_of_hyp {Γ Δ M L : List (DMFormula V)}
+    (hM : IsProof Δ M) (hL : IsProof Γ L)
+    (hhyp : ∀ {L' : List (DMFormula V)} {f : DMFormula V},
+      IsProof Γ L' → (∀ x ∈ L, x ∈ L') → f ∈ Δ → IsProof Γ (f :: L')) :
+    IsProof Γ (M ++ L) := by
+  induction hM with
+  | nil => exact hL
+  | hyp _ hf ih => exact hhyp ih (fun _ hx => List.mem_append_right _ hx) hf
+  | excludedMiddle f _ ih => exact .excludedMiddle f ih
+  | weaken _ hm hsub ih => exact .weaken ih (List.mem_append_left _ hm) hsub
+  | orMerge _ hm ih => exact .orMerge ih (List.mem_append_left _ hm)
+  | orUnmerge _ hm ih => exact .orUnmerge ih (List.mem_append_left _ hm)
+  | andIntro _ hprem ih => exact .andIntro ih fun g hg => List.mem_append_left _ (hprem g hg)
+  | cut _ h1 h2 ih => exact .cut ih (List.mem_append_left _ h1) (List.mem_append_left _ h2)
+
+/-- Concatenating two `DMFrege` proofs from the same hypotheses `Γ` yields a `DMFrege` proof. -/
+theorem IsProof.append {Γ L₁ L₂ : List (DMFormula V)}
+    (h₁ : IsProof Γ L₁) (h₂ : IsProof Γ L₂) : IsProof Γ (L₁ ++ L₂) :=
+  h₁.append_of_hyp h₂ fun ih _ hf => .hyp ih hf
+
 /-- Total symbol size (sum of `DMFormula.subSize`) of a `DMFrege` proof. -/
 @[expose] def proofSize (L : List (DMFormula V)) : ℕ :=
   (L.map DMFormula.subSize).sum
+
+theorem proofSize_nil : proofSize ([] : List (DMFormula V)) = 0 := rfl
+
+theorem proofSize_cons (f : DMFormula V) (L : List (DMFormula V)) :
+    proofSize (f :: L) = f.subSize + proofSize L := rfl
+
+theorem proofSize_append (L₁ L₂ : List (DMFormula V)) :
+    proofSize (L₁ ++ L₂) = proofSize L₁ + proofSize L₂ := by
+  simp [proofSize]
 
 end DMFrege
 
@@ -1113,6 +1148,55 @@ theorem isNormal_toDM (φ : Formula V) : (toDM φ).IsNormal := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
       rcases hf with rfl | rfl <;> assumption
   | imp a b iha ihb => exact DMFormula.IsNormal.mkImp iha ihb
+
+private theorem sum_subSize_disjuncts_le (f : DMFormula V) :
+    (f.disjuncts.map DMFormula.subSize).sum ≤ f.subSize := by
+  cases f <;> simp [DMFormula.disjuncts]
+
+private theorem subSize_mkOr_two_le (x y : DMFormula V) :
+    (DMFormula.mkOr [x, y]).subSize ≤ 1 + x.subSize + y.subSize := by
+  have hsum : ((DMFormula.flattenOr [x, y]).map DMFormula.subSize).sum ≤ x.subSize + y.subSize := by
+    simp only [DMFormula.flattenOr, List.append_nil, List.map_append, List.sum_append]
+    exact Nat.add_le_add (sum_subSize_disjuncts_le x) (sum_subSize_disjuncts_le y)
+  unfold DMFormula.mkOr
+  cases hfl : DMFormula.flattenOr [x, y] with
+  | nil =>
+    simp only [DMFormula.subSize_or, List.map_nil, List.sum_nil, add_zero]
+    omega
+  | cons a l =>
+    rw [hfl] at hsum
+    cases l with
+    | nil =>
+      dsimp only
+      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hsum
+      omega
+    | cons b l' =>
+      rw [DMFormula.subSize_or]
+      omega
+
+/-- Normalized translation `Formula.toDM` does not increase syntax-tree size. -/
+theorem subSize_toDM_le : ∀ φ : Formula V, (toDM φ).subSize ≤ φ.size
+  | .atom _ => le_rfl
+  | .falsum => le_rfl
+  | .or a b => by
+    have ha := subSize_toDM_le a
+    have hb := subSize_toDM_le b
+    have hm := subSize_mkOr_two_le (toDM a) (toDM b)
+    simp only [toDM, Proposition.size]
+    omega
+  | .imp a b => by
+    have ha := subSize_toDM_le a
+    have hb := subSize_toDM_le b
+    have hm := subSize_mkOr_two_le (toDM a).neg (toDM b)
+    simp only [toDM, DMFormula.mkImp, DMFormula.subSize_neg, Proposition.size] at hm ⊢
+    omega
+  | .and a b => by
+    have ha := subSize_toDM_le a
+    have hb := subSize_toDM_le b
+    have hm := subSize_mkOr_two_le (toDM a).neg (toDM b).neg
+    simp only [toDM, DMFormula.mkAnd, List.map_cons, List.map_nil, DMFormula.subSize_neg,
+      Proposition.size] at hm ⊢
+    omega
 
 private def dmClosure [DecidableEq V] : Formula V → Finset (DMFormula V)
   | .atom v => DMFormula.insertPair (toDM (.atom v)) ∅
@@ -2256,32 +2340,42 @@ private theorem isValid_toDM_of_schema_tree {V R T : Type*} [DecidableEq V]
 private theorem isAxiom_exists_schema {V : Type*} {φ : Formula V} (hax : IsAxiom φ) :
     ∃ (P : Proposition (Fin 3)) (A B C : Formula V),
       φ = P.subst (env3 A B C) ∧ (subList P).length ≤ 14 ∧
-        ∀ a b c : Bool, P.eval (env3 a b c) = true := by
+        (∀ a b c : Bool, P.eval (env3 a b c) = true) ∧
+        (∀ i : Fin 3, ∃ j : Fin 3, .atom j ∈ subList P ∧ env3 A B C i = env3 A B C j) := by
   cases hax with
   | k A B =>
-    exact ⟨.imp (.atom 0) (.imp (.atom 1) (.atom 0)), A, B, A, rfl, by decide, by decide⟩
+    exact ⟨.imp (.atom 0) (.imp (.atom 1) (.atom 0)), A, B, A, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨0, by decide, rfl⟩⟩
   | s A B C =>
     exact ⟨.imp (.imp (.atom 0) (.imp (.atom 1) (.atom 2)))
       (.imp (.imp (.atom 0) (.atom 1)) (.imp (.atom 0) (.atom 2))),
-      A, B, C, rfl, by decide, by decide⟩
+      A, B, C, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨2, by decide, rfl⟩⟩
   | dne A =>
     exact ⟨.imp (.imp (.imp (.atom 0) .falsum) .falsum) (.atom 0),
-      A, A, A, rfl, by decide, by decide⟩
+      A, A, A, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨0, by decide, rfl⟩ | 2 => ⟨0, by decide, rfl⟩⟩
   | andElimL A B =>
-    exact ⟨.imp (.and (.atom 0) (.atom 1)) (.atom 0), A, B, A, rfl, by decide, by decide⟩
+    exact ⟨.imp (.and (.atom 0) (.atom 1)) (.atom 0), A, B, A, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨0, by decide, rfl⟩⟩
   | andElimR A B =>
-    exact ⟨.imp (.and (.atom 0) (.atom 1)) (.atom 1), A, B, A, rfl, by decide, by decide⟩
+    exact ⟨.imp (.and (.atom 0) (.atom 1)) (.atom 1), A, B, A, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨0, by decide, rfl⟩⟩
   | andIntro A B =>
     exact ⟨.imp (.atom 0) (.imp (.atom 1) (.and (.atom 0) (.atom 1))),
-      A, B, A, rfl, by decide, by decide⟩
+      A, B, A, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨0, by decide, rfl⟩⟩
   | orIntroL A B =>
-    exact ⟨.imp (.atom 0) (.or (.atom 0) (.atom 1)), A, B, A, rfl, by decide, by decide⟩
+    exact ⟨.imp (.atom 0) (.or (.atom 0) (.atom 1)), A, B, A, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨0, by decide, rfl⟩⟩
   | orIntroR A B =>
-    exact ⟨.imp (.atom 1) (.or (.atom 0) (.atom 1)), A, B, A, rfl, by decide, by decide⟩
+    exact ⟨.imp (.atom 1) (.or (.atom 0) (.atom 1)), A, B, A, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨0, by decide, rfl⟩⟩
   | orElim A B C =>
     exact ⟨.imp (.imp (.atom 0) (.atom 2))
       (.imp (.imp (.atom 1) (.atom 2)) (.imp (.or (.atom 0) (.atom 1)) (.atom 2))),
-      A, B, C, rfl, by decide, by decide⟩
+      A, B, C, rfl, by decide, by decide,
+      fun | 0 => ⟨0, by decide, rfl⟩ | 1 => ⟨1, by decide, rfl⟩ | 2 => ⟨2, by decide, rfl⟩⟩
 
 private theorem isValid_toDM_of_isAxiom_tree {V R T : Type*} [DecidableEq V]
     {S : TreeSystem R T} {s d : ℕ} {𝒮 : Finset (DMFormula V)}
@@ -2289,7 +2383,7 @@ private theorem isValid_toDM_of_isAxiom_tree {V R T : Type*} [DecidableEq V]
     (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) (hdepS : ∀ f ∈ 𝒮, f.depth ≤ d)
     {φ : Formula V} (hax : IsAxiom φ) (hsub : Formula.dmClosure φ ⊆ 𝒮) :
     S.IsValid E.ρ (E.tree (Formula.toDM φ)) := by
-  obtain ⟨P, A, B, C, rfl, hlen, htaut⟩ := isAxiom_exists_schema hax
+  obtain ⟨P, A, B, C, rfl, hlen, htaut, -⟩ := isAxiom_exists_schema hax
   exact isValid_toDM_of_schema_tree E hfree hneg hdepS P hlen htaut A B C hsub
 
 private theorem isValid_toDM_mp_tree {V R T : Type*}
@@ -2390,5 +2484,877 @@ theorem two_pow_le_fregeProofSize_of_treeKEval {V R T : Type*}
   exact not_refutable_of_treeKEval_frege E hEfree
     (fun φ hφ _ hx => Finset.mem_biUnion.mpr ⟨φ, List.mem_toFinset.mpr hφ, hx⟩)
     hnegS hdepS hproof href hhyp
+
+/-! ### Depth-preserving, quadratic-size `Frege → DMFrege` simulation -/
+
+private theorem altDepth_left_le_or {V : Type*} (a b : Formula V) :
+    Formula.altDepth a ≤ Formula.altDepth (.or a b) :=
+  DMFormula.depth_le_mkOr (Formula.isNormal_toDM a) List.mem_cons_self
+
+private theorem altDepth_right_le_or {V : Type*} (a b : Formula V) :
+    Formula.altDepth b ≤ Formula.altDepth (.or a b) :=
+  DMFormula.depth_le_mkOr (Formula.isNormal_toDM b) (List.mem_cons_of_mem _ List.mem_cons_self)
+
+private theorem altDepth_left_le_imp {V : Type*} (a b : Formula V) :
+    Formula.altDepth a ≤ Formula.altDepth (.imp a b) := by
+  simpa only [Formula.altDepth, Formula.toDM, DMFormula.mkImp, DMFormula.depth_neg] using
+    DMFormula.depth_le_mkOr (Formula.isNormal_toDM a).neg
+      (fs := [(Formula.toDM a).neg, Formula.toDM b]) List.mem_cons_self
+
+private theorem altDepth_right_le_imp {V : Type*} (a b : Formula V) :
+    Formula.altDepth b ≤ Formula.altDepth (.imp a b) :=
+  DMFormula.depth_le_mkOr (Formula.isNormal_toDM b) (List.mem_cons_of_mem _ List.mem_cons_self)
+
+private theorem altDepth_left_le_and {V : Type*} (a b : Formula V) :
+    Formula.altDepth a ≤ Formula.altDepth (.and a b) := by
+  simpa only [Formula.altDepth, Formula.toDM, DMFormula.mkAnd, List.map_cons, List.map_nil,
+    DMFormula.depth_neg] using
+    DMFormula.depth_le_mkOr (Formula.isNormal_toDM a).neg
+      (fs := [(Formula.toDM a).neg, (Formula.toDM b).neg]) List.mem_cons_self
+
+private theorem altDepth_right_le_and {V : Type*} (a b : Formula V) :
+    Formula.altDepth b ≤ Formula.altDepth (.and a b) := by
+  simpa only [Formula.altDepth, Formula.toDM, DMFormula.mkAnd, List.map_cons, List.map_nil,
+    DMFormula.depth_neg] using
+    DMFormula.depth_le_mkOr (Formula.isNormal_toDM b).neg
+      (fs := [(Formula.toDM a).neg, (Formula.toDM b).neg])
+      (List.mem_cons_of_mem _ List.mem_cons_self)
+
+private theorem length_subList {α : Type*} : ∀ P : Proposition α, (subList P).length = P.size
+  | .atom _ | .falsum => rfl
+  | .and x y | .or x y | .imp x y => by
+    simp only [subList, List.length_cons, List.length_append, Proposition.size,
+      length_subList x, length_subList y]
+
+private theorem size_and_altDepth_le_of_mem_subList {α V : Type*} {σ : α → Formula V}
+    {P U : Proposition α} (hU : U ∈ subList P) :
+    (U.subst σ).size ≤ (P.subst σ).size ∧
+      Formula.altDepth (U.subst σ) ≤ Formula.altDepth (P.subst σ) := by
+  have bin {x y : Proposition α} {Z : Formula V}
+      (hx_s : (x.subst σ).size ≤ Z.size) (hy_s : (y.subst σ).size ≤ Z.size)
+      (hx_d : Formula.altDepth (x.subst σ) ≤ Formula.altDepth Z)
+      (hy_d : Formula.altDepth (y.subst σ) ≤ Formula.altDepth Z)
+      (ihx : U ∈ subList x → (U.subst σ).size ≤ (x.subst σ).size ∧
+        Formula.altDepth (U.subst σ) ≤ Formula.altDepth (x.subst σ))
+      (ihy : U ∈ subList y → (U.subst σ).size ≤ (y.subst σ).size ∧
+        Formula.altDepth (U.subst σ) ≤ Formula.altDepth (y.subst σ))
+      (h : U ∈ subList x ++ subList y) :
+      (U.subst σ).size ≤ Z.size ∧ Formula.altDepth (U.subst σ) ≤ Formula.altDepth Z :=
+    (List.mem_append.mp h).elim
+      (fun hm => ⟨(ihx hm).1.trans hx_s, (ihx hm).2.trans hx_d⟩)
+      (fun hm => ⟨(ihy hm).1.trans hy_s, (ihy hm).2.trans hy_d⟩)
+  induction P with
+  | atom _ | falsum =>
+    simp only [subList, List.mem_singleton] at hU
+    subst hU
+    exact ⟨le_rfl, le_rfl⟩
+  | and x y ihx ihy =>
+    rcases List.mem_cons.mp hU with rfl | hxy
+    · exact ⟨le_rfl, le_rfl⟩
+    · exact bin (by rw [subst_and, Proposition.size]; omega)
+        (by rw [subst_and, Proposition.size]; omega)
+        (altDepth_left_le_and _ _) (altDepth_right_le_and _ _) ihx ihy hxy
+  | or x y ihx ihy =>
+    rcases List.mem_cons.mp hU with rfl | hxy
+    · exact ⟨le_rfl, le_rfl⟩
+    · exact bin (by rw [subst_or, Proposition.size]; omega)
+        (by rw [subst_or, Proposition.size]; omega)
+        (altDepth_left_le_or _ _) (altDepth_right_le_or _ _) ihx ihy hxy
+  | imp x y ihx ihy =>
+    rcases List.mem_cons.mp hU with rfl | hxy
+    · exact ⟨le_rfl, le_rfl⟩
+    · exact bin (by rw [subst_imp, Proposition.size]; omega)
+        (by rw [subst_imp, Proposition.size]; omega)
+        (altDepth_left_le_imp _ _) (altDepth_right_le_imp _ _) ihx ihy hxy
+
+private theorem eq_of_disjuncts_eq_singleton {V : Type*} {f z : DMFormula V}
+    (hf : f.IsNormal) (h : f.disjuncts = [z]) : z = f := by
+  cases f with
+  | lit _ _ | and _ =>
+    simp only [DMFormula.disjuncts, List.cons.injEq, and_true] at h
+    exact h.symm
+  | or fs =>
+    cases hf with
+    | or hlen _ _ => exact absurd (congrArg List.length h) hlen
+
+private theorem mem_two_of_flattenOr_eq_singleton {V : Type*} {x y z : DMFormula V}
+    (hx : x.IsNormal) (hy : y.IsNormal) (h : DMFormula.flattenOr [x, y] = [z]) :
+    z = x ∨ z = y := by
+  simp only [DMFormula.flattenOr, List.append_nil] at h
+  rcases List.append_eq_singleton_iff.mp h with ⟨_, h2⟩ | ⟨h1, _⟩
+  · exact Or.inr (eq_of_disjuncts_eq_singleton hy h2)
+  · exact Or.inl (eq_of_disjuncts_eq_singleton hx h1)
+
+private theorem depth_le_of_mem_disjuncts {V : Type*} {f u : DMFormula V}
+    (hu : u ∈ f.disjuncts) : u.depth ≤ f.depth := by
+  cases f with
+  | lit _ _ | and _ =>
+    simp only [DMFormula.disjuncts, List.mem_singleton] at hu
+    exact hu ▸ le_rfl
+  | or _ => exact (DMFormula.depth_lt_of_mem_or hu).le
+
+/-- Depth-`≤ d`, line-width-`≤ W`, line-count-`≤ n` `DMFrege` derivability of `f` from `Γ`. -/
+private def DMDerives {V : Type*} (Γ : List (DMFormula V)) (d W n : ℕ) (f : DMFormula V) : Prop :=
+  ∃ L, DMFrege.IsProof Γ L ∧ f ∈ L ∧ (∀ g ∈ L, g.depth ≤ d ∧ g.subSize ≤ W) ∧ L.length ≤ n
+
+private theorem dmProofSize_le_mul {V : Type*} {L : List (DMFormula V)} {W : ℕ}
+    (hW : ∀ f ∈ L, f.subSize ≤ W) : DMFrege.proofSize L ≤ L.length * W := by
+  induction L with
+  | nil => simp [DMFrege.proofSize]
+  | cons f fs ih =>
+    have hf := hW f List.mem_cons_self
+    have hfs := ih fun g hg => hW g (List.mem_cons_of_mem _ hg)
+    simp only [DMFrege.proofSize_cons, List.length_cons, Nat.add_mul, one_mul]
+    omega
+
+private theorem DMDerives.mono {V : Type*} {Γ : List (DMFormula V)} {d W n n' : ℕ}
+    {f : DMFormula V} (h : DMDerives Γ d W n f) (hn : n ≤ n') : DMDerives Γ d W n' f :=
+  let ⟨L, hL, hm, hd, hl⟩ := h
+  ⟨L, hL, hm, hd, hl.trans hn⟩
+
+private theorem DMDerives.weaken {V : Type*} {Γ : List (DMFormula V)} {fs gs : List (DMFormula V)}
+    {d W n : ℕ} (h : DMDerives Γ (d + 1) W n (.or fs)) (hsub : ∀ x ∈ fs, x ∈ gs)
+    (hgs : ∀ g ∈ gs, g.depth ≤ d) (hsz : 1 + (gs.map DMFormula.subSize).sum ≤ W) :
+    DMDerives Γ (d + 1) W (n + 1) (.or gs) := by
+  obtain ⟨L, hL, hm, hd, hl⟩ := h
+  exact ⟨.or gs :: L, hL.weaken hm hsub, List.mem_cons_self,
+    List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le hgs, by simpa using hsz⟩, hd⟩,
+    by simpa using Nat.succ_le_succ hl⟩
+
+private theorem DMDerives.exMid {V : Type*} {Γ : List (DMFormula V)} {x : DMFormula V}
+    {fs : List (DMFormula V)} {d W : ℕ} (hx : x ∈ fs) (hxn : x.neg ∈ fs)
+    (hfs : ∀ f ∈ fs, f.depth ≤ d) (hxW : 1 + 2 * x.subSize ≤ W)
+    (hfsW : 1 + (fs.map DMFormula.subSize).sum ≤ W) :
+    DMDerives Γ (d + 1) W 2 (.or fs) := by
+  have hxd : x.depth ≤ d := hfs x hx
+  have hbase : DMDerives Γ (d + 1) W 1 (.or [x, x.neg]) := by
+    refine ⟨[.or [x, x.neg]], DMFrege.IsProof.nil.excludedMiddle x, List.mem_cons_self,
+      List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le fun g hg => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl <;> simpa using hxd,
+        by simp; omega⟩, fun _ h => by cases h⟩, le_rfl⟩
+  exact hbase.weaken (fun g hg => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl <;> assumption) hfs hfsW
+
+private theorem DMDerives.mergeHead {V : Type*} {Γ : List (DMFormula V)}
+    {pre post : List (DMFormula V)} {x : DMFormula V} {d W n : ℕ}
+    (h : DMDerives Γ (d + 1) W n (.or (pre ++ [x] ++ post)))
+    (hpre : ∀ u ∈ pre, u.depth ≤ d) (hx : x.depth ≤ d) (hpost : ∀ u ∈ post, u.depth ≤ d)
+    (hW : 1 + (pre.map DMFormula.subSize).sum + x.subSize + (post.map DMFormula.subSize).sum ≤ W) :
+    DMDerives Γ (d + 1) W (n + 1) (.or (pre ++ x.disjuncts ++ post)) := by
+  cases x with
+  | lit _ _ | and _ => exact h.mono (Nat.le_succ n)
+  | or xs =>
+    obtain ⟨L, hL, hm, hd, hl⟩ := h
+    refine ⟨.or (pre ++ xs ++ post) :: L, hL.orMerge hm, List.mem_cons_self,
+      List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le fun u hu => ?_, ?_⟩, hd⟩,
+      by simpa using Nat.succ_le_succ hl⟩
+    · simp only [List.mem_append] at hu
+      rcases hu with (h1 | h2) | h3
+      · exact hpre u h1
+      · exact (DMFormula.depth_lt_of_mem_or h2).le.trans hx
+      · exact hpost u h3
+    · simp only [DMFormula.subSize_or, List.map_append, List.sum_append] at hW ⊢
+      omega
+
+private theorem DMDerives.intro_mkOr {V : Type*} {Γ : List (DMFormula V)} {x y : DMFormula V}
+    {fs : List (DMFormula V)} {d W n : ℕ} (h : DMDerives Γ (d + 1) W n (.or (x :: y :: fs)))
+    (hxd : x.depth ≤ d) (hyd : y.depth ≤ d)
+    (hmd : (DMFormula.mkOr [x, y]).depth ≤ d) (hfs : ∀ f ∈ fs, f.depth ≤ d)
+    (hW : 2 + x.subSize + y.subSize + (fs.map DMFormula.subSize).sum ≤ W) :
+    DMDerives Γ (d + 1) W (n + 3) (.or (DMFormula.mkOr [x, y] :: fs)) := by
+  have hxsum := Formula.sum_subSize_disjuncts_le x
+  have h1 := h.mergeHead (pre := []) (x := x) (post := y :: fs)
+    (fun _ h => by cases h) hxd (List.forall_mem_cons.mpr ⟨hyd, hfs⟩) (by simp; omega)
+  have hxdisj : ∀ u ∈ x.disjuncts, u.depth ≤ d :=
+    fun u hu => (depth_le_of_mem_disjuncts hu).trans hxd
+  have h2 := (by simpa [List.append_assoc] using h1 :
+      DMDerives Γ (d + 1) W _ (.or (x.disjuncts ++ [y] ++ fs))).mergeHead hxdisj hyd hfs (by omega)
+  have hfl_eq : x.disjuncts ++ y.disjuncts = DMFormula.flattenOr [x, y] := by
+    simp [DMFormula.flattenOr]
+  rw [hfl_eq] at h2
+  have hmsz := Formula.subSize_mkOr_two_le x y
+  unfold DMFormula.mkOr at hmd hmsz ⊢
+  cases hfl : DMFormula.flattenOr [x, y] with
+  | nil =>
+    rw [hfl, List.nil_append] at h2
+    rw [hfl] at hmd
+    exact h2.weaken (fun u hu => List.mem_cons_of_mem _ hu)
+      (List.forall_mem_cons.mpr ⟨hmd, hfs⟩) (by simp; omega)
+  | cons a l =>
+    rw [hfl] at h2 hmd hmsz
+    cases l with
+    | nil => exact h2.mono (by omega)
+    | cons b l' =>
+      obtain ⟨L, hL, hm, hd, hl⟩ := h2
+      refine ⟨.or (.or (a :: b :: l') :: fs) :: L,
+        hL.orUnmerge (fs₁ := []) (fs₂ := a :: b :: l') (fs₃ := fs) hm, List.mem_cons_self,
+        List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le (List.forall_mem_cons.mpr ⟨hmd, hfs⟩),
+          by
+            simp only [DMFormula.subSize_or, List.map_cons, List.sum_cons] at hmsz ⊢
+            omega⟩, hd⟩,
+        by simpa using Nat.succ_le_succ hl⟩
+
+private theorem dm_elim_neg_disjunct {V : Type*} {Γ L : List (DMFormula V)} {u z : DMFormula V}
+    {fs : List (DMFormula V)} {d W : ℕ}
+    (hL : DMFrege.IsProof Γ L) (hdep : ∀ f ∈ L, f.depth ≤ d + 1 ∧ f.subSize ≤ W)
+    (hm : .or (u.neg :: fs) ∈ L) (hz : z ∈ u.disjuncts) (hud : u.depth ≤ d)
+    (hfs : ∀ f ∈ fs, f.depth ≤ d) (huW : 1 + 2 * u.subSize ≤ W)
+    (hfsW : 1 + u.subSize + (fs.map DMFormula.subSize).sum ≤ W) :
+    ∃ L', DMFrege.IsProof Γ L' ∧ (∀ w ∈ L, w ∈ L') ∧
+      (∀ f ∈ L', f.depth ≤ d + 1 ∧ f.subSize ≤ W) ∧
+      L'.length ≤ L.length + 4 ∧ .or (z.neg :: fs) ∈ L' := by
+  cases u with
+  | lit _ _ | and _ =>
+    simp only [DMFormula.disjuncts, List.mem_singleton] at hz
+    subst hz
+    exact ⟨L, hL, fun _ h => h, hdep, Nat.le_add_right _ _, hm⟩
+  | or us =>
+    have hzd : z.depth ≤ d := (DMFormula.depth_lt_of_mem_or hz).le.trans hud
+    have hzs : z.subSize ≤ (us.map DMFormula.subSize).sum :=
+      List.le_sum_of_mem (List.mem_map_of_mem hz)
+    have hL1 := hL.excludedMiddle z
+    have hL2 := hL1.weaken (gs := us ++ [z.neg]) List.mem_cons_self fun g hg => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+      rcases hg with rfl | rfl
+      · exact List.mem_append_left _ hz
+      · exact List.mem_append_right _ List.mem_cons_self
+    have hL3 := hL2.orUnmerge (fs₁ := []) (fs₂ := us) (fs₃ := [z.neg]) List.mem_cons_self
+    have hL4 := hL3.cut (a := .or us) (fs := [z.neg]) (gs := fs) List.mem_cons_self
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hm)))
+    have h1 : (DMFormula.or [z, z.neg]).depth ≤ d + 1 ∧ (DMFormula.or [z, z.neg]).subSize ≤ W :=
+      ⟨DMFormula.depth_or_le fun g hg => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl <;> simpa using hzd, by simp at huW ⊢; omega⟩
+    have h2 : (DMFormula.or (us ++ [z.neg])).depth ≤ d + 1 ∧
+        (DMFormula.or (us ++ [z.neg])).subSize ≤ W :=
+      ⟨DMFormula.depth_or_le fun g hg =>
+        (List.mem_append.mp hg).elim (fun h => (DMFormula.depth_lt_of_mem_or h).le.trans hud)
+          (fun h => (List.mem_singleton.mp h) ▸ by simpa using hzd),
+        by simp at huW ⊢; omega⟩
+    have h3 : (DMFormula.or ([] ++ [.or us] ++ [z.neg])).depth ≤ d + 1 ∧
+        (DMFormula.or ([] ++ [.or us] ++ [z.neg])).subSize ≤ W :=
+      ⟨DMFormula.depth_or_le fun g hg => by
+        simp only [List.nil_append, List.cons_append, List.mem_cons, List.not_mem_nil,
+          or_false] at hg
+        rcases hg with rfl | rfl
+        · exact hud
+        · simpa using hzd, by simp at huW ⊢; omega⟩
+    have h4 : (DMFormula.or ([z.neg] ++ fs)).depth ≤ d + 1 ∧
+        (DMFormula.or ([z.neg] ++ fs)).subSize ≤ W :=
+      ⟨DMFormula.depth_or_le (List.forall_mem_cons.mpr ⟨by simpa using hzd, hfs⟩),
+        by simp at hfsW ⊢; omega⟩
+    exact ⟨_, hL4, fun _ hw => List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hw))),
+      List.forall_mem_cons.mpr ⟨h4, List.forall_mem_cons.mpr ⟨h3,
+        List.forall_mem_cons.mpr ⟨h2, List.forall_mem_cons.mpr ⟨h1, hdep⟩⟩⟩⟩,
+      by simp, List.mem_cons_self⟩
+
+private theorem DMDerives.intro_neg_mkOr {V : Type*} {Γ : List (DMFormula V)} {x y : DMFormula V}
+    {fs : List (DMFormula V)} {d W n₁ n₂ : ℕ}
+    (hxn : x.IsNormal) (hyn : y.IsNormal)
+    (hx : DMDerives Γ (d + 1) W n₁ (.or (x.neg :: fs)))
+    (hy : DMDerives Γ (d + 1) W n₂ (.or (y.neg :: fs)))
+    (hxd : x.depth ≤ d) (hyd : y.depth ≤ d)
+    (hmd : (DMFormula.mkOr [x, y]).depth ≤ d) (hfs : ∀ f ∈ fs, f.depth ≤ d)
+    (hxW : 1 + 2 * x.subSize ≤ W) (hyW : 1 + 2 * y.subSize ≤ W)
+    (hW : 2 + x.subSize + y.subSize + (fs.map DMFormula.subSize).sum ≤ W) :
+    DMDerives Γ (d + 1) W (n₁ + n₂ + 4 * (x.subSize + y.subSize) + 1)
+      (.or ((DMFormula.mkOr [x, y]).neg :: fs)) := by
+  have hmsz := Formula.subSize_mkOr_two_le x y
+  unfold DMFormula.mkOr at hmd hmsz ⊢
+  cases hfl : DMFormula.flattenOr [x, y] with
+  | nil =>
+    rw [DMFormula.neg_or, List.map_nil]
+    refine ⟨[.or (.and [] :: fs)],
+      DMFrege.IsProof.nil.andIntro (gs := []) (fs := fs) (fun _ h => by cases h),
+      List.mem_cons_self, List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le
+        (List.forall_mem_cons.mpr ⟨by simp, hfs⟩), by simp; omega⟩, fun _ h => by cases h⟩,
+      by simp⟩
+  | cons a l =>
+    rw [hfl] at hmd hmsz
+    cases l with
+    | nil =>
+      rcases mem_two_of_flattenOr_eq_singleton hxn hyn hfl with rfl | rfl
+      · exact hx.mono (by omega)
+      · exact hy.mono (by omega)
+    | cons b l' =>
+      rw [DMFormula.neg_or]
+      obtain ⟨Lx, hLx, hmx, hdx, hlx⟩ := hx
+      obtain ⟨Ly, hLy, hmy, hdy, hly⟩ := hy
+      have hloop : ∀ ws : List (DMFormula V), (∀ z ∈ ws, z ∈ x.disjuncts ∨ z ∈ y.disjuncts) →
+          ∃ L₁, DMFrege.IsProof Γ L₁ ∧ (∀ w ∈ Lx ++ Ly, w ∈ L₁) ∧
+            (∀ f ∈ L₁, f.depth ≤ d + 1 ∧ f.subSize ≤ W) ∧
+            L₁.length ≤ (Lx ++ Ly).length + 4 * ws.length ∧
+            ∀ z ∈ ws, .or (z.neg :: fs) ∈ L₁ := by
+        intro ws hws
+        induction ws with
+        | nil =>
+          exact ⟨Lx ++ Ly, hLx.append hLy, fun _ h => h,
+            fun f hf => (List.mem_append.mp hf).elim (hdx f) (hdy f), by simp,
+            fun _ h => by cases h⟩
+        | cons z ws ih =>
+          obtain ⟨L₁, hL₁, hsub₁, hd₁, hl₁, hmem₁⟩ :=
+            ih fun w hw => hws w (List.mem_cons_of_mem _ hw)
+          obtain ⟨L₂, hL₂, hsub₂, hd₂, hl₂, hm₂⟩ := (hws z List.mem_cons_self).elim
+            (fun hzx => dm_elim_neg_disjunct hL₁ hd₁ (hsub₁ _ (List.mem_append_left _ hmx))
+              hzx hxd hfs hxW (by omega))
+            (fun hzy => dm_elim_neg_disjunct hL₁ hd₁ (hsub₁ _ (List.mem_append_right _ hmy))
+              hzy hyd hfs hyW (by omega))
+          refine ⟨L₂, hL₂, fun w hw => hsub₂ _ (hsub₁ _ hw), hd₂,
+            by simp only [List.length_cons]; omega,
+            fun w hw => (List.mem_cons.mp hw).elim (· ▸ hm₂) fun hw' => hsub₂ _ (hmem₁ w hw')⟩
+      set zs := a :: b :: l'
+      obtain ⟨L₁, hL₁, _, hd₁, hl₁, hmem₁⟩ := hloop zs fun z hz => by
+        simpa [DMFormula.flattenOr] using (hfl ▸ hz : z ∈ DMFormula.flattenOr [x, y])
+      have hlen_zs : zs.length ≤ x.subSize + y.subSize := by
+        have hle : ∀ ws : List (DMFormula V), ws.length ≤ (ws.map DMFormula.subSize).sum := by
+          intro ws
+          induction ws with
+          | nil => exact le_rfl
+          | cons u us ihu =>
+            have := DMFormula.subSize_pos u
+            simp only [List.length_cons, List.map_cons, List.sum_cons]
+            omega
+        have hflsum : (zs.map DMFormula.subSize).sum ≤ x.subSize + y.subSize := by
+          rw [show zs = DMFormula.flattenOr [x, y] from hfl.symm]
+          simp only [DMFormula.flattenOr, List.append_nil, List.map_append, List.sum_append]
+          exact Nat.add_le_add (Formula.sum_subSize_disjuncts_le x)
+            (Formula.sum_subSize_disjuncts_le y)
+        exact (hle zs).trans hflsum
+      have hsz_and : (DMFormula.and (zs.map DMFormula.neg)).subSize ≤ 1 + x.subSize + y.subSize :=
+        DMFormula.neg_or zs ▸ (DMFormula.subSize_neg _).trans_le hmsz
+      have hdep_and : (DMFormula.and (zs.map DMFormula.neg)).depth ≤ d :=
+        DMFormula.neg_or zs ▸ (DMFormula.depth_neg _).trans_le hmd
+      refine ⟨.or (.and (zs.map DMFormula.neg) :: fs) :: L₁,
+        hL₁.andIntro fun g hg => by
+          obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hg
+          exact hmem₁ z hz,
+        List.mem_cons_self, List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le
+          (List.forall_mem_cons.mpr ⟨hdep_and, hfs⟩), by
+            simp only [DMFormula.subSize_or, List.map_cons, List.sum_cons]
+            omega⟩, hd₁⟩, ?_⟩
+      simp only [List.length_cons, List.length_append] at hl₁ ⊢
+      omega
+
+private def dmSigned {V : Type*} (b : Bool) (f : DMFormula V) : DMFormula V :=
+  if b then f else f.neg
+
+private theorem dmSigned_depth {V : Type*} (b : Bool) (f : DMFormula V) :
+    (dmSigned b f).depth = f.depth := by
+  cases b <;> simp [dmSigned]
+
+private theorem dmSigned_subSize {V : Type*} (b : Bool) (f : DMFormula V) :
+    (dmSigned b f).subSize = f.subSize := by
+  cases b <;> simp [dmSigned]
+
+private theorem dmSigned_not_neg {V : Type*} (b : Bool) (f : DMFormula V) :
+    dmSigned (!b) f.neg = dmSigned b f := by
+  cases b <;> simp [dmSigned]
+
+private theorem DMDerives.eval_mkOr {V : Type*} {Γ : List (DMFormula V)} {x y : DMFormula V}
+    {fs : List (DMFormula V)} {bx by_ : Bool} {d W n₁ n₂ : ℕ}
+    (hxn : x.IsNormal) (hyn : y.IsNormal)
+    (hx : DMDerives Γ (d + 1) W n₁ (.or (dmSigned bx x :: fs)))
+    (hy : DMDerives Γ (d + 1) W n₂ (.or (dmSigned by_ y :: fs)))
+    (hxd : x.depth ≤ d) (hyd : y.depth ≤ d)
+    (hmd : (DMFormula.mkOr [x, y]).depth ≤ d) (hfs : ∀ f ∈ fs, f.depth ≤ d)
+    (hxW : 1 + 2 * x.subSize ≤ W) (hyW : 1 + 2 * y.subSize ≤ W)
+    (hW : 2 + x.subSize + y.subSize + (fs.map DMFormula.subSize).sum ≤ W) :
+    DMDerives Γ (d + 1) W (n₁ + n₂ + 4 * (x.subSize + y.subSize) + 1)
+      (.or (dmSigned (bx || by_) (DMFormula.mkOr [x, y]) :: fs)) := by
+  have hxyfs : ∀ u ∈ x :: y :: fs, u.depth ≤ d :=
+    List.forall_mem_cons.mpr ⟨hxd, List.forall_mem_cons.mpr ⟨hyd, hfs⟩⟩
+  have hpos : 1 ≤ x.subSize ∧ 1 ≤ y.subSize := ⟨DMFormula.subSize_pos x, DMFormula.subSize_pos y⟩
+  cases bx with
+  | true =>
+    exact ((hx.weaken (gs := x :: y :: fs) (fun u hu =>
+        (List.mem_cons.mp hu).elim (· ▸ List.mem_cons_self)
+          fun h => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)) hxyfs
+      (by simp; omega)).intro_mkOr hxd hyd hmd hfs hW).mono (by omega)
+  | false =>
+    cases by_ with
+    | true =>
+      exact ((hy.weaken (gs := x :: y :: fs) (fun u hu =>
+          (List.mem_cons.mp hu).elim (· ▸ List.mem_cons_of_mem _ List.mem_cons_self)
+            fun h => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)) hxyfs
+        (by simp; omega)).intro_mkOr hxd hyd hmd hfs hW).mono (by omega)
+    | false => exact DMDerives.intro_neg_mkOr hxn hyn hx hy hxd hyd hmd hfs hxW hyW hW
+
+private theorem dm_eval_subst {V : Type*} {Γ : List (DMFormula V)}
+    {σ : Fin 3 → Formula V} {val : Fin 3 → Bool} {fs : List (DMFormula V)} {d S : ℕ}
+    (hctx : ∀ i : Fin 3, dmSigned (!val i) (Formula.toDM (σ i)) ∈ fs)
+    (hfs_d : ∀ u ∈ fs, u.depth ≤ d) (hfs_s : (fs.map DMFormula.subSize).sum ≤ 3 * S)
+    (P : Proposition (Fin 3)) (hPd : Formula.altDepth (P.subst σ) ≤ d)
+    (hPs : (P.subst σ).size ≤ S) :
+    DMDerives Γ (d + 1) (7 * S) (9 * P.size * S)
+      (.or (dmSigned (P.eval val) (Formula.toDM (P.subst σ)) :: fs)) := by
+  have hS1 : 1 ≤ S := (DMFormula.subSize_pos _).trans ((Formula.subSize_toDM_le _).trans hPs)
+  have bin {c d_ : ℕ} {x y : DMFormula V} {bx by_ : Bool} (hx : x.IsNormal) (hy : y.IsNormal)
+      (hxs : x.subSize ≤ S) (hys : y.subSize ≤ S) (hxd : x.depth ≤ d) (hyd : y.depth ≤ d)
+      (hmd : (DMFormula.mkOr [x, y]).depth ≤ d)
+      (hmx : DMDerives Γ (d + 1) (7 * S) (9 * c * S) (.or (dmSigned bx x :: fs)))
+      (hmy : DMDerives Γ (d + 1) (7 * S) (9 * d_ * S) (.or (dmSigned by_ y :: fs))) :
+      DMDerives Γ (d + 1) (7 * S) (9 * (c + d_ + 1) * S)
+        (.or (dmSigned (bx || by_) (DMFormula.mkOr [x, y]) :: fs)) := by
+    refine (DMDerives.eval_mkOr hx hy hmx hmy hxd hyd hmd hfs_d (by omega) (by omega)
+      (by omega)).mono ?_
+    have hdist : 9 * (c + d_ + 1) * S = 9 * c * S + 9 * d_ * S + 9 * S := by ring
+    omega
+  induction P with
+  | atom i =>
+    have hsi : (Formula.toDM (σ i)).subSize ≤ S := (Formula.subSize_toDM_le (σ i)).trans hPs
+    have hmem_other : dmSigned (!val i) (Formula.toDM (σ i)) ∈ fs := hctx i
+    refine (DMDerives.exMid (x := Formula.toDM (σ i))
+      (by cases hv : val i
+          · rw [hv] at hmem_other
+            exact List.mem_cons_of_mem _ hmem_other
+          · simp only [Proposition.eval, hv, dmSigned, ↓reduceIte, Proposition.subst]
+            exact List.mem_cons_self)
+      (by cases hv : val i
+          · simp only [Proposition.eval, hv, dmSigned, Bool.false_eq_true, ↓reduceIte,
+              Proposition.subst]
+            exact List.mem_cons_self
+          · rw [hv] at hmem_other
+            exact List.mem_cons_of_mem _ hmem_other)
+      (List.forall_mem_cons.mpr ⟨(dmSigned_depth _ _).trans_le hPd, hfs_d⟩) (by omega)
+      (by
+        simp only [Proposition.subst, List.map_cons, List.sum_cons, dmSigned_subSize]
+        omega)).mono (by
+        simp only [Proposition.size]
+        omega)
+  | falsum =>
+    exact ⟨[.or (.and [] :: fs)],
+      DMFrege.IsProof.nil.andIntro (gs := []) (fs := fs) (fun _ h => by cases h),
+      List.mem_cons_self, List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le
+        (List.forall_mem_cons.mpr ⟨by simp, hfs_d⟩), by simp; omega⟩, fun _ h => by cases h⟩,
+      by simp [Proposition.size]; omega⟩
+  | or P₁ P₂ ih1 ih2 =>
+    rw [subst_or, Proposition.size] at hPs
+    have h1d := (altDepth_left_le_or (P₁.subst σ) (P₂.subst σ)).trans hPd
+    have h2d := (altDepth_right_le_or (P₁.subst σ) (P₂.subst σ)).trans hPd
+    exact bin (Formula.isNormal_toDM _) (Formula.isNormal_toDM _)
+      ((Formula.subSize_toDM_le _).trans (by omega)) ((Formula.subSize_toDM_le _).trans (by omega))
+      h1d h2d hPd (ih1 h1d (by omega)) (ih2 h2d (by omega))
+  | imp P₁ P₂ ih1 ih2 =>
+    rw [subst_imp, Proposition.size] at hPs
+    have h1d := (altDepth_left_le_imp (P₁.subst σ) (P₂.subst σ)).trans hPd
+    have h2d := (altDepth_right_le_imp (P₁.subst σ) (P₂.subst σ)).trans hPd
+    rw [subst_imp] at hPd ⊢
+    rw [Proposition.eval_imp_bool]
+    exact bin (bx := !P₁.eval val) (by_ := P₂.eval val)
+      (Formula.isNormal_toDM _).neg (Formula.isNormal_toDM _)
+      ((DMFormula.subSize_neg _).trans_le ((Formula.subSize_toDM_le _).trans (by omega)))
+      ((Formula.subSize_toDM_le _).trans (by omega))
+      ((DMFormula.depth_neg _).trans_le h1d) h2d hPd
+      ((dmSigned_not_neg _ _).symm ▸ ih1 h1d (by omega)) (ih2 h2d (by omega))
+  | and P₁ P₂ ih1 ih2 =>
+    rw [subst_and, Proposition.size] at hPs
+    have h1d := (altDepth_left_le_and (P₁.subst σ) (P₂.subst σ)).trans hPd
+    have h2d := (altDepth_right_le_and (P₁.subst σ) (P₂.subst σ)).trans hPd
+    rw [subst_and] at hPd
+    have hmd : (DMFormula.mkOr [(Formula.toDM (P₁.subst σ)).neg,
+        (Formula.toDM (P₂.subst σ)).neg]).depth ≤ d := by
+      simpa [Formula.altDepth, Formula.toDM, DMFormula.mkAnd] using hPd
+    have hbool : (P₁.eval val && P₂.eval val) = !(!P₁.eval val || !P₂.eval val) := by
+      cases P₁.eval val <;> cases P₂.eval val <;> rfl
+    rw [Proposition.eval_and_bool, hbool, subst_and, Formula.toDM, DMFormula.mkAnd,
+      List.map_cons, List.map_cons, List.map_nil, dmSigned_not_neg]
+    exact bin (bx := !P₁.eval val) (by_ := !P₂.eval val)
+      (Formula.isNormal_toDM _).neg (Formula.isNormal_toDM _).neg
+      ((DMFormula.subSize_neg _).trans_le ((Formula.subSize_toDM_le _).trans (by omega)))
+      ((DMFormula.subSize_neg _).trans_le ((Formula.subSize_toDM_le _).trans (by omega)))
+      ((DMFormula.depth_neg _).trans_le h1d) ((DMFormula.depth_neg _).trans_le h2d) hmd
+      ((dmSigned_not_neg _ _).symm ▸ ih1 h1d (by omega))
+      ((dmSigned_not_neg _ _).symm ▸ ih2 h2d (by omega))
+
+private theorem DMDerives.cut_bool {V : Type*} {Γ : List (DMFormula V)} {head x : DMFormula V}
+    {tail : List (DMFormula V)} {d W n : ℕ}
+    (hhead : head.depth ≤ d) (hx : x.depth ≤ d) (htail : ∀ u ∈ tail, u.depth ≤ d)
+    (hW1 : 1 + x.subSize + head.subSize + (tail.map DMFormula.subSize).sum ≤ W)
+    (hW2 : 1 + 2 * (head.subSize + (tail.map DMFormula.subSize).sum) ≤ W)
+    (hfalse : DMDerives Γ (d + 1) W n (.or (head :: x :: tail)))
+    (htrue : DMDerives Γ (d + 1) W n (.or (head :: x.neg :: tail))) :
+    DMDerives Γ (d + 1) W (2 * n + 4) (.or (head :: tail)) := by
+  have hht : ∀ u ∈ head :: tail, u.depth ≤ d := List.forall_mem_cons.mpr ⟨hhead, htail⟩
+  obtain ⟨L1, hL1, m1, hd1, hl1⟩ := hfalse.weaken (gs := x :: head :: tail)
+    (fun u hu => by
+      simp only [List.mem_cons] at hu ⊢
+      tauto)
+    (List.forall_mem_cons.mpr ⟨hx, hht⟩) (by simp; omega)
+  obtain ⟨L2, hL2, m2, hd2, hl2⟩ := htrue.weaken (gs := x.neg :: head :: tail)
+    (fun u hu => by
+      simp only [List.mem_cons] at hu ⊢
+      tauto)
+    (List.forall_mem_cons.mpr ⟨by simpa using hx, hht⟩) (by simp; omega)
+  have hL3 := (hL1.append hL2).cut (a := x) (fs := head :: tail) (gs := head :: tail)
+    (List.mem_append_left _ m1) (List.mem_append_right _ m2)
+  have hL4 := hL3.weaken (gs := head :: tail) List.mem_cons_self
+    (fun u hu => (List.mem_append.mp hu).elim id id)
+  exact ⟨_, hL4, List.mem_cons_self,
+    List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le hht, by simp; omega⟩,
+      List.forall_mem_cons.mpr ⟨⟨DMFormula.depth_or_le fun u hu =>
+          (List.mem_append.mp hu).elim (hht u) (hht u), by simp; omega⟩,
+        fun f hf => (List.mem_append.mp hf).elim (hd1 f) (hd2 f)⟩⟩,
+    by simp; omega⟩
+
+private theorem dm_of_isAxiom {V : Type*} {Γ : List (DMFormula V)} {φ : Formula V} {d : ℕ}
+    (hax : IsAxiom φ) (hφd : Formula.altDepth φ ≤ d) :
+    ∃ L, DMFrege.IsProof Γ L ∧ .or [Formula.toDM φ] ∈ L ∧ (∀ g ∈ L, g.depth ≤ d + 1) ∧
+      DMFrege.proofSize L ≤ 8192 * φ.size ^ 2 := by
+  obtain ⟨P, A, B, C, rfl, hlen, htaut, hmem⟩ := isAxiom_exists_schema hax
+  set σ := env3 A B C
+  set S := (P.subst σ).size
+  have hPsize : P.size ≤ 14 := length_subList P ▸ hlen
+  have hS1 : 1 ≤ S := (DMFormula.subSize_pos _).trans (Formula.subSize_toDM_le _)
+  have hσ : ∀ i : Fin 3, (Formula.toDM (σ i)).subSize ≤ S ∧ Formula.altDepth (σ i) ≤ d :=
+    fun i => by
+      obtain ⟨j, hj, hij⟩ := hmem i
+      have hle := size_and_altDepth_le_of_mem_subList (σ := σ) hj
+      exact hij ▸ ⟨(Formula.subSize_toDM_le _).trans hle.1, hle.2.trans hφd⟩
+  have hφs : (Formula.toDM (P.subst σ)).subSize ≤ S := Formula.subSize_toDM_le _
+  have hleaf (b0 b1 b2 : Bool) :
+      DMDerives Γ (d + 1) (7 * S) (126 * S)
+        (.or [Formula.toDM (P.subst σ), dmSigned (!b2) (Formula.toDM (σ 2)),
+          dmSigned (!b1) (Formula.toDM (σ 1)), dmSigned (!b0) (Formula.toDM (σ 0))]) := by
+    have h := dm_eval_subst (Γ := Γ) (σ := σ) (val := env3 b0 b1 b2)
+      (fs := [dmSigned (!b2) (Formula.toDM (σ 2)),
+        dmSigned (!b1) (Formula.toDM (σ 1)), dmSigned (!b0) (Formula.toDM (σ 0))])
+      (fun | 0 => by simp [env3] | 1 => by simp [env3] | 2 => by simp [env3])
+      (fun u hu => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+        rcases hu with rfl | rfl | rfl <;> rw [dmSigned_depth]
+        · exact (hσ 2).2
+        · exact (hσ 1).2
+        · exact (hσ 0).2)
+      (by
+        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, dmSigned_subSize,
+          add_zero]
+        have := (hσ 0).1
+        have := (hσ 1).1
+        have := (hσ 2).1
+        omega)
+      P hφd le_rfl
+    rw [htaut b0 b1 b2] at h
+    exact h.mono (Nat.mul_le_mul_right S (by omega))
+  have hσ0 := (hσ 0).1
+  have hσ1 := (hσ 1).1
+  have hσ2 := (hσ 2).1
+  have hstep2 (b0 b1 : Bool) := DMDerives.cut_bool hφd (hσ 2).2
+    (List.forall_mem_cons.mpr ⟨(dmSigned_depth _ _).trans_le (hσ 1).2,
+      List.forall_mem_cons.mpr ⟨(dmSigned_depth _ _).trans_le (hσ 0).2, fun _ h => by cases h⟩⟩)
+    (by simp [dmSigned_subSize]; omega) (by simp [dmSigned_subSize]; omega)
+    (hleaf b0 b1 false) (hleaf b0 b1 true)
+  have hstep1 (b0 : Bool) := DMDerives.cut_bool hφd (hσ 1).2
+    (List.forall_mem_cons.mpr ⟨(dmSigned_depth _ _).trans_le (hσ 0).2, fun _ h => by cases h⟩)
+    (by simp [dmSigned_subSize]; omega) (by simp [dmSigned_subSize]; omega)
+    (hstep2 b0 false) (hstep2 b0 true)
+  obtain ⟨L, hL, hm, hd, hl⟩ := DMDerives.cut_bool hφd (hσ 0).2 (fun _ h => by cases h)
+    (by simp; omega) (by simp; omega) (hstep1 false) (hstep1 true)
+  refine ⟨L, hL, hm, fun g hg => (hd g hg).1,
+    (dmProofSize_le_mul fun g hg => (hd g hg).2).trans ?_⟩
+  have hmul : L.length * (7 * S) ≤ (1036 * S) * (7 * S) :=
+    Nat.mul_le_mul_right (7 * S) (by omega)
+  have heq : (1036 * S) * (7 * S) = 7252 * S ^ 2 := by ring
+  omega
+
+private theorem dm_unmerge_unit {V : Type*} {Γ L : List (DMFormula V)}
+    {pre post : List (DMFormula V)} {x : DMFormula V} {d : ℕ}
+    (hL : DMFrege.IsProof Γ L) (hdep : ∀ f ∈ L, f.depth ≤ d + 1)
+    (hm : .or (pre ++ x.disjuncts ++ post) ∈ L)
+    (hpre : ∀ u ∈ pre, u.depth ≤ d) (hx : x.depth ≤ d) (hpost : ∀ u ∈ post, u.depth ≤ d) :
+    ∃ L', DMFrege.IsProof Γ L' ∧ (∀ w ∈ L, w ∈ L') ∧ (∀ f ∈ L', f.depth ≤ d + 1) ∧
+      DMFrege.proofSize L' ≤ DMFrege.proofSize L +
+        (1 + (pre.map DMFormula.subSize).sum + x.subSize + (post.map DMFormula.subSize).sum) ∧
+      .or (pre ++ [x] ++ post) ∈ L' := by
+  cases x with
+  | lit _ _ | and _ => exact ⟨L, hL, fun _ h => h, hdep, Nat.le_add_right _ _, hm⟩
+  | or xs =>
+    refine ⟨.or (pre ++ [.or xs] ++ post) :: L, hL.orUnmerge hm,
+      fun _ h => List.mem_cons_of_mem _ h,
+      List.forall_mem_cons.mpr ⟨DMFormula.depth_or_le fun u hu => ?_, hdep⟩, ?_,
+      List.mem_cons_self⟩
+    · simp only [List.mem_append, List.mem_singleton] at hu
+      rcases hu with (h1 | rfl) | h3
+      · exact hpre u h1
+      · exact hx
+      · exact hpost u h3
+    · simp only [DMFrege.proofSize_cons, DMFormula.subSize_or, List.map_append, List.sum_append,
+        List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+      omega
+
+private theorem dm_elim_mkOr_unit {V : Type*} {Γ L : List (DMFormula V)} {x y : DMFormula V}
+    {d : ℕ} (hL : DMFrege.IsProof Γ L) (hdep : ∀ f ∈ L, f.depth ≤ d + 1)
+    (hxn : x.IsNormal) (hyn : y.IsNormal) (hm : .or [DMFormula.mkOr [x, y]] ∈ L)
+    (hxd : x.depth ≤ d) (hyd : y.depth ≤ d) :
+    ∃ L', DMFrege.IsProof Γ L' ∧ (∀ w ∈ L, w ∈ L') ∧ (∀ f ∈ L', f.depth ≤ d + 1) ∧
+      DMFrege.proofSize L' ≤ DMFrege.proofSize L + (3 + 3 * (x.subSize + y.subSize)) ∧
+      .or [x, y] ∈ L' := by
+  have hxy : ∀ u ∈ [x, y], u.depth ≤ d :=
+    List.forall_mem_cons.mpr ⟨hxd, List.forall_mem_cons.mpr ⟨hyd, fun _ h => by cases h⟩⟩
+  have hxdisj : ∀ u ∈ x.disjuncts, u.depth ≤ d :=
+    fun u hu => (depth_le_of_mem_disjuncts hu).trans hxd
+  have hydisj : ∀ u ∈ y.disjuncts, u.depth ≤ d :=
+    fun u hu => (depth_le_of_mem_disjuncts hu).trans hyd
+  have hxsum := Formula.sum_subSize_disjuncts_le x
+  have hysum := Formula.sum_subSize_disjuncts_le y
+  unfold DMFormula.mkOr at hm
+  cases hfl : DMFormula.flattenOr [x, y] with
+  | nil =>
+    rw [hfl] at hm
+    have hL1 := hL.orMerge (fs₁ := []) (fs₂ := []) (fs₃ := []) hm
+    have hL2 := hL1.weaken (gs := [x, y]) List.mem_cons_self fun _ h => by cases h
+    refine ⟨_, hL2, fun _ h => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h),
+      List.forall_mem_cons.mpr ⟨DMFormula.depth_or_le hxy,
+        List.forall_mem_cons.mpr ⟨by simp, hdep⟩⟩, ?_, List.mem_cons_self⟩
+    simp only [DMFrege.proofSize_cons, DMFormula.subSize_or, List.nil_append, List.map_cons,
+      List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+    omega
+  | cons a l =>
+    rw [hfl] at hm
+    cases l with
+    | nil =>
+      have hmem : a = x ∨ a = y := mem_two_of_flattenOr_eq_singleton hxn hyn hfl
+      refine ⟨.or [x, y] :: L, hL.weaken hm fun u hu => by
+          rw [List.mem_singleton.mp hu]
+          rcases hmem with rfl | rfl
+          · exact List.mem_cons_self
+          · exact List.mem_cons_of_mem _ List.mem_cons_self,
+        fun _ h => List.mem_cons_of_mem _ h,
+        List.forall_mem_cons.mpr ⟨DMFormula.depth_or_le hxy, hdep⟩, ?_, List.mem_cons_self⟩
+      simp only [DMFrege.proofSize_cons, DMFormula.subSize_or, List.map_cons, List.map_nil,
+        List.sum_cons, List.sum_nil, add_zero]
+      omega
+    | cons b l' =>
+      have hfl_eq : a :: b :: l' = x.disjuncts ++ y.disjuncts := by
+        rw [← hfl]
+        simp [DMFormula.flattenOr]
+      have hL1 := hL.orMerge (fs₁ := []) (fs₂ := a :: b :: l') (fs₃ := []) hm
+      have hd1 : ∀ f ∈ DMFormula.or ([] ++ a :: b :: l' ++ []) :: L, f.depth ≤ d + 1 :=
+        List.forall_mem_cons.mpr ⟨DMFormula.depth_or_le fun u hu => by
+          rw [List.nil_append, List.append_nil, hfl_eq] at hu
+          exact (List.mem_append.mp hu).elim (hxdisj u) (hydisj u), hdep⟩
+      have hm1 : DMFormula.or ([] ++ x.disjuncts ++ y.disjuncts) ∈
+          DMFormula.or ([] ++ a :: b :: l' ++ []) :: L := by
+        simpa only [List.nil_append, List.append_nil, hfl_eq] using List.mem_cons_self
+      obtain ⟨L2, hL2, hsub2, hd2, hs2, hm2⟩ := dm_unmerge_unit hL1 hd1 hm1
+        (fun _ h => by cases h) hxd hydisj
+      obtain ⟨L3, hL3, hsub3, hd3, hs3, hm3⟩ := dm_unmerge_unit (pre := [x]) (x := y) (post := [])
+        hL2 hd2 (by simpa only [List.nil_append, List.append_nil] using hm2)
+        (fun u hu => List.mem_singleton.mp hu ▸ hxd) hyd (fun _ h => by cases h)
+      refine ⟨L3, hL3, fun w hw => hsub3 _ (hsub2 _ (List.mem_cons_of_mem _ hw)), hd3, ?_,
+        by simpa using hm3⟩
+      simp only [DMFrege.proofSize_cons, DMFormula.subSize_or, List.nil_append, List.append_nil,
+        hfl_eq, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
+        List.sum_nil, add_zero] at hs2 hs3 ⊢
+      omega
+
+/-- **Depth-preserving, quadratic-size `Frege → DMFrege` simulation:** every alternation-depth-`≤ d`
+Hilbert `Frege` proof `L` from `Γ` translates into a `DMFrege` proof `L'` from
+`Γ.map (fun γ => .or [Formula.toDM γ])` containing `.or [Formula.toDM φ]` for every `φ ∈ L`,
+with every line of depth at most `d + 1` and total symbol size
+`PHP.DMFrege.proofSize L' ≤ 8192 * (proofSize L) ^ 2`. -/
+theorem IsProof.toDMFrege {V : Type*} {Γ L : List (Formula V)} {d : ℕ}
+    (hproof : IsProof Γ L) (hdepth : ∀ φ ∈ L, Formula.altDepth φ ≤ d) :
+    ∃ L', PHP.DMFrege.IsProof (Γ.map fun γ => .or [Formula.toDM γ]) L' ∧
+      (∀ φ ∈ L, .or [Formula.toDM φ] ∈ L') ∧
+      (∀ f ∈ L', f.depth ≤ d + 1) ∧
+      PHP.DMFrege.proofSize L' ≤ 8192 * (proofSize L) ^ 2 := by
+  induction hproof with
+  | nil => exact ⟨[], .nil, by simp, by simp, by simp [DMFrege.proofSize]⟩
+  | @hyp L₀ φ _ hγ ih =>
+    have hφd : Formula.altDepth φ ≤ d := hdepth φ List.mem_cons_self
+    obtain ⟨L', hL', hmem', hdep', hsz'⟩ := ih fun ψ hψ => hdepth ψ (List.mem_cons_of_mem _ hψ)
+    have hφs := Formula.subSize_toDM_le φ
+    have hφpos : 1 ≤ φ.size := (DMFormula.subSize_pos _).trans hφs
+    refine ⟨.or [Formula.toDM φ] :: L', hL'.hyp (List.mem_map_of_mem hγ),
+      List.forall_mem_cons.mpr ⟨List.mem_cons_self, fun ψ hψ =>
+        List.mem_cons_of_mem _ (hmem' ψ hψ)⟩,
+      List.forall_mem_cons.mpr ⟨DMFormula.depth_or_le
+        (List.forall_mem_cons.mpr ⟨hφd, fun _ h => by cases h⟩), hdep'⟩, ?_⟩
+    have hsq : (φ.size + proofSize L₀) ^ 2 =
+        φ.size ^ 2 + 2 * φ.size * proofSize L₀ + (proofSize L₀) ^ 2 := by ring
+    simp only [proofSize_cons, DMFrege.proofSize_cons, DMFormula.subSize_or, List.map_cons,
+      List.map_nil, List.sum_cons, List.sum_nil, add_zero, hsq]
+    nlinarith
+  | @ax L₀ φ _ hax ih =>
+    have hφd : Formula.altDepth φ ≤ d := hdepth φ List.mem_cons_self
+    obtain ⟨L', hL', hmem', hdep', hsz'⟩ := ih fun ψ hψ => hdepth ψ (List.mem_cons_of_mem _ hψ)
+    obtain ⟨Lax, hLax, hmax, hdax, hsax⟩ := dm_of_isAxiom (Γ := Γ.map fun γ => .or [Formula.toDM γ])
+      hax hφd
+    refine ⟨Lax ++ L', hLax.append hL',
+      List.forall_mem_cons.mpr ⟨List.mem_append_left _ hmax,
+        fun ψ hψ => List.mem_append_right _ (hmem' ψ hψ)⟩,
+      fun f hf => (List.mem_append.mp hf).elim (hdax f) (hdep' f), ?_⟩
+    have hsq : (φ.size + proofSize L₀) ^ 2 =
+        φ.size ^ 2 + 2 * φ.size * proofSize L₀ + (proofSize L₀) ^ 2 := by ring
+    simp only [proofSize_cons, DMFrege.proofSize_append, hsq]
+    omega
+  | @mp L₀ A B _ hA hAB ih =>
+    have hAd : Formula.altDepth A ≤ d := hdepth A (List.mem_cons_of_mem _ hA)
+    have hBd : Formula.altDepth B ≤ d := hdepth B List.mem_cons_self
+    obtain ⟨L', hL', hmem', hdep', hsz'⟩ := ih fun ψ hψ => hdepth ψ (List.mem_cons_of_mem _ hψ)
+    obtain ⟨L₁, hL₁, hsub₁, hd₁, hs₁, m1⟩ := dm_elim_mkOr_unit hL' hdep'
+      (Formula.isNormal_toDM A).neg (Formula.isNormal_toDM B) (hmem' (.imp A B) hAB)
+      (by simpa [Formula.altDepth] using hAd) hBd
+    have hL₂ := hL₁.cut (a := Formula.toDM A) (fs := []) (gs := [Formula.toDM B])
+      (hsub₁ _ (hmem' A hA)) m1
+    have hAs := Formula.subSize_toDM_le A
+    have hBs := Formula.subSize_toDM_le B
+    have hBpos : 1 ≤ B.size := (DMFormula.subSize_pos _).trans hBs
+    have hAle : A.size ≤ proofSize L₀ := List.le_sum_of_mem (List.mem_map_of_mem hA)
+    refine ⟨_, hL₂, List.forall_mem_cons.mpr ⟨List.mem_cons_self, fun ψ hψ =>
+        List.mem_cons_of_mem _ (hsub₁ _ (hmem' ψ hψ))⟩,
+      List.forall_mem_cons.mpr ⟨DMFormula.depth_or_le
+        (List.forall_mem_cons.mpr ⟨hBd, fun _ h => by cases h⟩), hd₁⟩, ?_⟩
+    have hsq : (B.size + proofSize L₀) ^ 2 =
+        B.size ^ 2 + 2 * B.size * proofSize L₀ + (proofSize L₀) ^ 2 := by ring
+    simp only [proofSize_cons, DMFrege.proofSize_cons, List.nil_append, DMFormula.subSize_or,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, DMFormula.subSize_neg,
+      add_zero, hsq] at hs₁ ⊢
+    nlinarith
+
+private theorem dmFrege_replaceHyps {V : Type*} {Γ Δ M : List (DMFormula V)} {d B : ℕ}
+    (hM : PHP.DMFrege.IsProof Δ M) (hdepM : ∀ f ∈ M, f.depth ≤ d)
+    (hδ : ∀ δ ∈ Δ, δ ∈ M → ∃ P, PHP.DMFrege.IsProof Γ P ∧ δ ∈ P ∧
+      (∀ f ∈ P, f.depth ≤ d) ∧ PHP.DMFrege.proofSize P ≤ B) :
+    ∃ M', PHP.DMFrege.IsProof Γ M' ∧ (∀ f ∈ M, f ∈ M') ∧
+      (∀ f ∈ M', f.depth ≤ d) ∧ PHP.DMFrege.proofSize M' ≤ (B + 1) * PHP.DMFrege.proofSize M := by
+  have stepCons {a : DMFormula V} {M₀ : List (DMFormula V)}
+      (ih : (∀ f ∈ M₀, f.depth ≤ d) →
+        (∀ δ ∈ Δ, δ ∈ M₀ → ∃ P, PHP.DMFrege.IsProof Γ P ∧ δ ∈ P ∧
+          (∀ f ∈ P, f.depth ≤ d) ∧ PHP.DMFrege.proofSize P ≤ B) →
+        ∃ M₀', PHP.DMFrege.IsProof Γ M₀' ∧ (∀ f ∈ M₀, f ∈ M₀') ∧ (∀ f ∈ M₀', f.depth ≤ d) ∧
+          PHP.DMFrege.proofSize M₀' ≤ (B + 1) * PHP.DMFrege.proofSize M₀)
+      (hdep : ∀ f ∈ a :: M₀, f.depth ≤ d)
+      (hδ' : ∀ δ ∈ Δ, δ ∈ a :: M₀ → ∃ P, PHP.DMFrege.IsProof Γ P ∧ δ ∈ P ∧
+        (∀ f ∈ P, f.depth ≤ d) ∧ PHP.DMFrege.proofSize P ≤ B)
+      (hstep : ∀ {M₀'}, PHP.DMFrege.IsProof Γ M₀' → (∀ f ∈ M₀, f ∈ M₀') →
+        PHP.DMFrege.IsProof Γ (a :: M₀')) :
+      ∃ M', PHP.DMFrege.IsProof Γ M' ∧ (∀ f ∈ a :: M₀, f ∈ M') ∧
+        (∀ f ∈ M', f.depth ≤ d) ∧
+        PHP.DMFrege.proofSize M' ≤ (B + 1) * PHP.DMFrege.proofSize (a :: M₀) := by
+    obtain ⟨M₀', hM₀', hsub₀, hdep₀, hsz₀⟩ := ih
+      (fun f hf => hdep f (List.mem_cons_of_mem _ hf))
+      (fun x hx hxm => hδ' x hx (List.mem_cons_of_mem _ hxm))
+    refine ⟨a :: M₀', hstep hM₀' hsub₀,
+      List.forall_mem_cons.mpr ⟨List.mem_cons_self,
+        fun x hx => List.mem_cons_of_mem _ (hsub₀ x hx)⟩,
+      List.forall_mem_cons.mpr ⟨hdep a List.mem_cons_self, hdep₀⟩, ?_⟩
+    simp only [PHP.DMFrege.proofSize_cons]
+    nlinarith
+  induction hM with
+  | nil => exact ⟨[], .nil, by simp, by simp, by simp [DMFrege.proofSize]⟩
+  | @hyp M₀ δ _ hmem ih =>
+    obtain ⟨M₀', hM₀', hsub₀, hdep₀, hsz₀⟩ := ih
+      (fun f hf => hdepM f (List.mem_cons_of_mem _ hf))
+      (fun x hx hxm => hδ x hx (List.mem_cons_of_mem _ hxm))
+    obtain ⟨P, hP, hδP, hdepP, hszP⟩ := hδ δ hmem List.mem_cons_self
+    have hδpos : 1 ≤ δ.subSize := DMFormula.subSize_pos δ
+    refine ⟨P ++ M₀', hP.append hM₀',
+      List.forall_mem_cons.mpr ⟨List.mem_append_left _ hδP,
+        fun x hx => List.mem_append_right _ (hsub₀ x hx)⟩,
+      fun f hf => (List.mem_append.mp hf).elim (hdepP f) (hdep₀ f), ?_⟩
+    rw [PHP.DMFrege.proofSize_append, PHP.DMFrege.proofSize_cons]
+    nlinarith
+  | excludedMiddle g _ ih => exact stepCons ih hdepM hδ fun h _ => h.excludedMiddle g
+  | weaken _ hm hsub ih => exact stepCons ih hdepM hδ fun h hs => h.weaken (hs _ hm) hsub
+  | orMerge _ hm ih => exact stepCons ih hdepM hδ fun h hs => h.orMerge (hs _ hm)
+  | orUnmerge _ hm ih => exact stepCons ih hdepM hδ fun h hs => h.orUnmerge (hs _ hm)
+  | andIntro _ hprem ih =>
+    exact stepCons ih hdepM hδ fun h hs => h.andIntro fun g hg => hs _ (hprem g hg)
+  | cut _ h1 h2 ih => exact stepCons ih hdepM hδ fun h hs => h.cut (hs _ h1) (hs _ h2)
+
+private theorem dm_ofClause_to_toDM {V : Type*} [DecidableEq V] {Γ : CNF V} {c : Clause V}
+    {d W : ℕ} (hc : c ∈ Γ) (hw : c.length ≤ W)
+    (hdep : (DMFormula.or [Formula.toDM (Clause.toFormula c)]).depth ≤ d + 1) :
+    ∃ P, PHP.DMFrege.IsProof (Γ.map DMFormula.ofClause) P ∧
+      .or [Formula.toDM (Clause.toFormula c)] ∈ P ∧
+      (∀ f ∈ P, f.depth ≤ d + 1) ∧ PHP.DMFrege.proofSize P ≤ 4 * (W + 1) := by
+  have hdisj := Formula.disjuncts_toDM_clause c
+  have hsub_lit : ∀ x ∈ c.map (fun l => DMFormula.lit l.1 l.2),
+      x ∈ c.dedup.map (fun l => DMFormula.lit l.1 l.2) := fun x hx => by
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
+    exact List.mem_map_of_mem (List.mem_dedup.mpr hl)
+  have hsz_lits (ls : List (Literal V)) :
+      ((ls.map fun l => DMFormula.lit l.1 l.2).map DMFormula.subSize).sum = ls.length := by
+    induction ls with
+    | nil => rfl
+    | cons _ _ ih =>
+      simp only [List.map_cons, List.sum_cons, DMFormula.subSize_lit, List.length_cons, ih]
+      omega
+  have hdedup_le : c.dedup.length ≤ c.length := (List.dedup_sublist c).length_le
+  have hdep_cls : (DMFormula.ofClause c).depth ≤ d + 1 :=
+    (DMFormula.depth_ofClause_le c).trans (by omega)
+  have hhyp : PHP.DMFrege.IsProof (Γ.map DMFormula.ofClause) [DMFormula.ofClause c] :=
+    PHP.DMFrege.IsProof.nil.hyp (List.mem_map_of_mem hc)
+  cases hf : Formula.toDM (Clause.toFormula c) with
+  | lit v pos =>
+    rw [hf] at hdisj hdep
+    simp only [DMFormula.disjuncts] at hdisj
+    refine ⟨[.or [.lit v pos], DMFormula.ofClause c],
+      hhyp.weaken List.mem_cons_self (fun x hx => hdisj ▸ hsub_lit x hx),
+      List.mem_cons_self,
+      List.forall_mem_cons.mpr ⟨hdep, List.forall_mem_cons.mpr ⟨hdep_cls, fun _ h => by cases h⟩⟩,
+      ?_⟩
+    simp only [PHP.DMFrege.proofSize_cons, PHP.DMFrege.proofSize_nil, DMFormula.ofClause,
+      DMFormula.subSize_or, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      DMFormula.subSize_lit, hsz_lits, add_zero]
+    omega
+  | and gs =>
+    rw [hf] at hdisj
+    have hmem : DMFormula.and gs ∈ c.dedup.map fun l => DMFormula.lit l.1 l.2 :=
+      hdisj ▸ List.mem_cons_self
+    obtain ⟨_, _, hEq⟩ := List.mem_map.mp hmem
+    cases hEq
+  | or ds =>
+    rw [hf] at hdisj hdep
+    simp only [DMFormula.disjuncts] at hdisj
+    subst hdisj
+    have h1 := hhyp.weaken List.mem_cons_self hsub_lit
+    have h2 := h1.orUnmerge (fs₁ := []) (fs₂ := c.dedup.map fun l => .lit l.1 l.2) (fs₃ := [])
+      (by simp)
+    have hdep_ds : (DMFormula.or (c.dedup.map fun l => DMFormula.lit l.1 l.2)).depth ≤ d + 1 :=
+      (DMFormula.depth_ofClause_le c.dedup).trans (by omega)
+    refine ⟨_, h2, by simp,
+      List.forall_mem_cons.mpr ⟨by simpa using hdep, List.forall_mem_cons.mpr ⟨hdep_ds,
+        List.forall_mem_cons.mpr ⟨hdep_cls, fun _ h => by cases h⟩⟩⟩, ?_⟩
+    simp only [PHP.DMFrege.proofSize_cons, PHP.DMFrege.proofSize_nil, DMFormula.ofClause,
+      DMFormula.subSize_or, List.nil_append, List.append_nil, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, hsz_lits, add_zero]
+    omega
+
+/-- **Depth-preserving, quadratic-size `Frege → DMFrege` simulation on bounded-width CNF
+refutations:** given a depth-`≤ d` Hilbert `Frege` refutation `L` of `Γ.map Clause.toFormula`
+where every clause of `Γ` has length at most `W`, produces a depth-`≤ d + 1` `DMFrege` refutation
+`L'` of `Γ.map DMFormula.ofClause` with
+`PHP.DMFrege.proofSize L' ≤ 65536 * (W + 1) * (proofSize L) ^ 2`.
+The width bound `hw` is necessary because `Clause.toFormula` deduplicates repeated literals while
+`DMFormula.ofClause` keeps every occurrence in `c`. -/
+theorem IsProof.toDMFrege_of_cnf {V : Type*} [DecidableEq V] {Γ : CNF V}
+    {L : List (Formula V)} {d W : ℕ}
+    (hproof : IsProof (Γ.map Clause.toFormula) L)
+    (hbot : (⊥ : Formula V) ∈ L)
+    (hdepth : ∀ φ ∈ L, Formula.altDepth φ ≤ d)
+    (hw : ∀ c ∈ Γ, c.length ≤ W) :
+    ∃ L', PHP.DMFrege.IsProof (Γ.map PHP.DMFormula.ofClause) L' ∧
+      .or [] ∈ L' ∧ (∀ f ∈ L', f.depth ≤ d + 1) ∧
+      PHP.DMFrege.proofSize L' ≤ 65536 * (W + 1) * (proofSize L) ^ 2 := by
+  obtain ⟨M, hM, hmemM, hdepM, hszM⟩ := hproof.toDMFrege hdepth
+  obtain ⟨M', hM', hsubM', hdepM', hszM'⟩ := dmFrege_replaceHyps hM hdepM fun δ hδ hδM => by
+    obtain ⟨γ, hγ, rfl⟩ := List.mem_map.mp hδ
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hγ
+    exact dm_ofClause_to_toDM hc (hw c hc) (hdepM _ hδM)
+  have hbotM' : DMFormula.or [.or []] ∈ M' := hsubM' _ (hmemM ⊥ hbot)
+  have hLpos : 1 ≤ proofSize L := by
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := Proposition.size) hbot)
+    simp only [Formula.size_bot] at this
+    exact this
+  refine ⟨.or [] :: M', hM'.orMerge (fs₁ := []) (fs₂ := []) (fs₃ := []) hbotM',
+    List.mem_cons_self, List.forall_mem_cons.mpr ⟨by simp, hdepM'⟩, ?_⟩
+  simp only [PHP.DMFrege.proofSize_cons, DMFormula.subSize_or, List.map_nil, List.sum_nil, add_zero]
+  have h1 : 1 ≤ (W + 1) * (proofSize L) ^ 2 := by nlinarith
+  nlinarith
 
 end Cslib.Logic.PL.Frege

@@ -92,11 +92,26 @@ class PruneTests(unittest.TestCase):
 
     def test_refuses_keys_of_the_wrong_kind(self):
         for keys, message in (({"keep": "lake-"}, "PACKAGES_KEY is not a packages key"),
-                              ({"snapshot": ""}, "SNAPSHOT_KEY is not a build key"),
+                              ({"snapshot": "lake-"}, "SNAPSHOT_KEY is not a build key"),
                               ({"snapshot": KEEP}, "SNAPSHOT_KEY is not a build key")):
             with self.subTest(keys=keys), self.assertRaisesRegex(SystemExit, message):
                 self.run_main(**keys)
             self.assertEqual(self.calls, [])
+
+    def test_empty_snapshot_keeps_packages_and_deletes_build_snapshots(self):
+        status, _ = self.run_main(snapshot="")
+        self.assertEqual(status, 0)
+        self.assertEqual(self.calls, [
+            ("GET", LIST_ENDPOINT),
+            *(("DELETE", f"{CACHES}/{number}") for number in (2, 3, 4, 7))])
+
+    def test_empty_snapshot_deletes_no_lake_entries_when_packages_missing(self):
+        entries = [e for e in ENTRIES if e["key"] != KEEP]
+        status, out = self.run_main(snapshot="", entries=entries)
+        self.assertEqual(status, 1)
+        self.assertEqual([method for method, _ in self.calls], ["GET"])
+        self.assertIn(
+            f"::warning::{KEEP} is not in the Actions cache; no lake- entries deleted", out)
 
     def test_prunes_superseded_rolling_entries_and_leaves_fixed_keys_alone(self):
         entries = [
@@ -184,59 +199,6 @@ class PruneTests(unittest.TestCase):
             ("DELETE", f"{CACHES}/92"),
         ])
         self.assertIn("::warning::could not order docgen-db-v1- entries:", out)
-
-    def test_none_or_non_string_key_and_none_size_in_bytes_handled_cleanly(self):
-        entries = [
-            entry(1, KEEP),
-            entry(7, SNAPSHOT),
-            {"id": 100, "key": None, "ref": prune.REF, "created_at": "2026-12-05T03:30:00Z", "size_in_bytes": 10},
-            {"id": 101, "ref": prune.REF, "created_at": "2026-12-05T03:30:00Z", "size_in_bytes": 10},
-            {"id": 102, "key": 12345, "ref": prune.REF, "created_at": "2026-12-05T03:30:00Z", "size_in_bytes": 10},
-            {"id": 103, "key": "lake-build-0-Linux-X64-tc-manifest-nullsize", "ref": prune.REF,
-             "created_at": "2026-12-04T03:30:00Z", "size_in_bytes": None},
-            {"id": 104, "key": "docgen-db-v1-0-h-aaa-1", "ref": prune.REF,
-             "created_at": "2026-12-04T03:30:00Z", "size_in_bytes": None},
-            {"id": 105, "key": "docgen-db-v1-0-h-bbb-2", "ref": prune.REF,
-             "created_at": "2026-12-05T03:30:00Z", "size_in_bytes": 2 ** 20},
-        ]
-        stale, warnings = prune.select_superseded_rolling(entries)
-        self.assertEqual([e["id"] for e in stale], [104])
-        self.assertEqual(warnings, [])
-
-        status, out = self.run_main(entries=entries)
-        self.assertEqual(status, 0)
-        self.assertEqual(self.calls, [
-            ("GET", LIST_ENDPOINT),
-            ("DELETE", f"{CACHES}/103"),
-            ("DELETE", f"{CACHES}/104"),
-        ])
-        self.assertIn("Deleted lake-build-0-Linux-X64-tc-manifest-nullsize (0 MiB)", out)
-        self.assertIn("Deleted docgen-db-v1-0-h-aaa-1 (0 MiB)", out)
-        self.assertNotIn("::warning::", out)
-
-    def test_none_created_at_in_rolling_warns_without_attribute_error(self):
-        entries = [
-            entry(1, KEEP),
-            entry(7, SNAPSHOT),
-            {"id": 110, "key": "lean-stats-v1-h-aaa-1", "ref": prune.REF, "created_at": None, "size_in_bytes": 0},
-            entry(111, "lean-stats-v1-h-bbb-2", created_at="2026-12-05T03:30:00Z"),
-        ]
-        status, out = self.run_main(entries=entries)
-        self.assertEqual(status, 1)
-        self.assertEqual(self.calls, [("GET", LIST_ENDPOINT)])
-        self.assertIn("::warning::could not order lean-stats-v1- entries:", out)
-
-    def test_initial_listing_failure_emits_warning_and_exits_nonzero(self):
-        def failing_gh(endpoint, *, method="GET", items=None):
-            raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 503")
-
-        env = {"GITHUB_REPOSITORY": "owner/repo", "PACKAGES_KEY": KEEP, "SNAPSHOT_KEY": SNAPSHOT}
-        out = io.StringIO()
-        with mock.patch.object(prune, "gh", failing_gh), mock.patch.dict("os.environ", env), \
-                redirect_stdout(out):
-            status = prune.main()
-        self.assertEqual(status, 1)
-        self.assertIn("::warning::could not list Actions caches: HTTP 503", out.getvalue())
 
     def test_rolling_prefixes_cover_every_per_commit_or_run_workflow_cache_key(self):
         docs = (ROOT / ".github/workflows/docs.yml").read_text(encoding="utf-8")

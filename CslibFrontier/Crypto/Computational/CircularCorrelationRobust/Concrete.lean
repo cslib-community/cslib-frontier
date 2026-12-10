@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -119,18 +120,15 @@ noncomputable def smallKeyAttack {Key L T M : Type} [Add L] [Fintype Key] [Decid
 
 theorem isQueryBounded_smallKeyAttack {Key L T M : Type} [Add L] [Fintype Key] [DecidableEq M]
     (H : L → T → M) (δ : Key → L) (x₀ : L) (t₀ : T) :
-    (smallKeyAttack H δ x₀ t₀).IsQueryBounded 1 := by
-  unfold smallKeyAttack
-  exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _)
-    fun _ => OracleComp.IsCostBounded.pure _ 0
+    (smallKeyAttack H δ x₀ t₀).IsQueryBounded 1 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 theorem isTweakUnique_smallKeyAttack {Key L T M : Type} [Add L] [Fintype Key] [DecidableEq T]
     [DecidableEq M] (H : L → T → M) (δ : Key → L) (x₀ : L) (t₀ : T) :
     IsTweakUnique (smallKeyAttack H δ x₀ t₀) := fun t => by
   unfold smallKeyAttack
-  refine (OracleComp.IsCostBounded.bind
-    (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) _ ⟨x₀, t₀, false⟩)
-    (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+  refine (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) _
+    ⟨x₀, t₀, false⟩).bind_pure.mono ?_
   by_cases ht : t₀ = t <;> simp [ht]
 
 /-- **Small-key concrete CCR lower bound**: `smallKeyAttack` achieves advantage at least
@@ -192,24 +190,18 @@ noncomputable def sepAttack {L T M : Type} [Sub M] [DecidableEq M]
 
 theorem isQueryBounded_sepAttack {L T M : Type} [Sub M] [DecidableEq M]
     (g : T → M) (x₀ : L) (t₀ t₁ : T) :
-    (sepAttack g x₀ t₀ t₁).IsQueryBounded 2 := by
-  unfold sepAttack
-  exact OracleComp.IsCostBounded.bind
-    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Query L T => M) ⟨x₀, t₀, false⟩)
-    (m := 1) fun _ => OracleComp.IsCostBounded.bind
-      (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Query L T => M) ⟨x₀, t₁, false⟩)
-      (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0
+    (sepAttack g x₀ t₀ t₁).IsQueryBounded 2 :=
+  ProbOracleComp.isCostBounded_query_bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Query L T => M) ⟨x₀, t₁, false⟩).bind_pure
 
 theorem isTweakUnique_sepAttack {L T M : Type} [Sub M] [DecidableEq T] [DecidableEq M]
     (g : T → M) (x₀ : L) {t₀ t₁ : T} (hne : t₀ ≠ t₁) :
     IsTweakUnique (sepAttack g x₀ t₀ t₁) := fun t => by
   unfold sepAttack
   let c : Query L T → ℕ := fun q => if q.tweak = t then 1 else 0
-  refine (OracleComp.IsCostBounded.bind
-    (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) c ⟨x₀, t₀, false⟩)
-    (m := c ⟨x₀, t₁, false⟩) fun _ => OracleComp.IsCostBounded.bind
-      (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) c ⟨x₀, t₁, false⟩)
-      (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+  refine (ProbOracleComp.isCostBounded_query_bind (cost := c) fun _ =>
+    (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) c
+      ⟨x₀, t₁, false⟩).bind_pure).mono ?_
   by_cases h0 : t₀ = t <;> by_cases h1 : t₁ = t
   · exact False.elim (hne (h0.trans h1.symm))
   · simp [c, h0, h1]
@@ -267,11 +259,9 @@ noncomputable def repeatTweakAttack {L T K : Type} (x₀ : L) (t₀ : T) :
     return (xor a₀.2 a₁.2)
 
 theorem isQueryBounded_repeatTweakAttack {L T K : Type} (x₀ : L) (t₀ : T) :
-    (repeatTweakAttack (K := K) x₀ t₀).IsQueryBounded 2 := by
-  unfold repeatTweakAttack
-  exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) (m := 1)
-    fun _ => OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _)
-      (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0
+    (repeatTweakAttack (K := K) x₀ t₀).IsQueryBounded 2 :=
+  ProbOracleComp.isCostBounded_query_bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- **Necessity of forbidding paired bit queries**: dropping `IsTweakUnique` without forbidding
 paired queries `(x, t, false)` and `(x, t, true)` enables a 2-query attack (`repeatTweakAttack`)
@@ -359,15 +349,9 @@ theorem isQueryBounded_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool)
   · simp only [hk0, ↓reduceIte]
     exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
   · simp only [hk0, ↓reduceIte]
-    refine OracleComp.IsCostBounded.bind ?_ (n := 1) (m := 1) fun _ =>
-      OracleComp.IsCostBounded.bind ?_ (n := 1) (m := 0) fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
-    · simpa only [OracleComp.isCostBounded_map_iff] using
-        ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), List.replicate (2 * k + 3) false)
-    · simpa only [OracleComp.isCostBounded_map_iff] using
-        ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), List.replicate (k + 2) false ++ [true] ++ List.replicate k false)
+    exact ProbOracleComp.isCostBounded_query_map_bind fun _ =>
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.query _)).bind_pure
 
 theorem isOraclePPT_twoQuerySepXorDistinguisher {expectedDiff : ℕ → Bool}
     (hexp : ComputableInPolyTime expectedDiff encUnary encBool) :
@@ -444,15 +428,10 @@ theorem isTweakUnique_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool) 
         · simp [a0, a1]
         · simp [a0, a1]
       simp only [twoQuerySepXorDistinguisher, hk0, ↓reduceIte]
-      refine (OracleComp.IsCostBounded.bind
+      refine (ProbOracleComp.isCostBounded_query_map_bind (cost := wordCost) fun _ =>
         ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.isCostBounded_query wordCost ((), req₀)))
-        (m := wordCost ((), req₁)) fun _ =>
-          OracleComp.IsCostBounded.bind
-            ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-              (ProbOracleComp.isCostBounded_query wordCost ((), req₁)))
-            (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
-      simpa only [Nat.add_zero] using hsum
+          (ProbOracleComp.isCostBounded_query wordCost ((), req₁))).bind_pure).mono ?_
+      simpa only [Nat.add_comm] using hsum
 
 private theorem headD_encodeReply_ccr {k : ℕ}
     (q : CCR.Query (BitString (k + 1) × Bool) (BitString k))

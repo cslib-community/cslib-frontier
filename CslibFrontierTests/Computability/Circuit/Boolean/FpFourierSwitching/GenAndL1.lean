@@ -20,7 +20,7 @@ and the top-degree `L₂` Fourier tail `(p - 1) / p²`.
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.FpFourierSwitching.GenAndL1
 
-open Finset Cslib.Circuits.Boolean.FpFourierSwitching
+open Finset Cslib.Fourier Cslib.Circuits.Boolean.FpFourierSwitching
 
 /-- Pointwise evaluation of `genNonzeroAnd` and `genParityZero` on `(ZMod 3)²`. -/
 example :
@@ -40,8 +40,8 @@ example :
 /-- Exact total `L₁` mass `(4 / 3)² = 16 / 9` and level-`1` `L₁` mass `2 * (2 / 3)² = 8 / 9`
 for `genNonzeroAnd 3 2`. -/
 example :
-    fpFourierL1 (genNonzeroAnd 3 2) = 16 / 9 ∧
-    fpFourierLevelL1 (genNonzeroAnd 3 2) 1 = 8 / 9 := by
+    fourierL1 (genNonzeroAnd 3 2) = 16 / 9 ∧
+    levelL1 (genNonzeroAnd 3 2) 1 = 8 / 9 := by
   refine ⟨?_, ?_⟩
   · rw [fpFourierL1_genAnd]; norm_num
   · rw [fpFourierLevelL1_genAnd]; norm_num
@@ -52,7 +52,7 @@ not decay). -/
 example :
     (∑ J : Finset (Fin 2), ∑ z : Fin 2 → ZMod 3,
       fpRestrictWeight 3 2 (1 / 4) J *
-        fpFourierL1 (fun x => genAnd 3 2 0 (J.piecewise x z))) = 25 / 36 ∧
+        fourierL1 (fun x => genAnd 3 2 0 (J.piecewise x z))) = 25 / 36 ∧
     ((3 : ℝ) - 1) * (1 + 1 / 4) / 3 < 1 ∧
     ¬ (((3 : ℝ) - 1) * (1 + 3 / 4) / 3 < 1) := by
   refine ⟨?_, ?_, ?_⟩
@@ -61,7 +61,7 @@ example :
   · exact (fp_l1_phase_transition (p := 3) (by decide)).not.1 (by norm_num)
 
 /-- Exact top-degree `L₂` Fourier tail `W^{≥2}[genParityZero 3 2] = 2 / 9`. -/
-example : fpFourierTail (genParityZero 3 2) 2 = 2 / 9 := by
+example : fourierTail (genParityZero 3 2) 2 = 2 / 9 := by
   rw [fpFourierTail_genParityZero (by decide)]
   norm_num
 

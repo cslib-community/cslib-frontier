@@ -138,7 +138,7 @@ REC_DEPTH_LIMIT = OptionLimit(
     REC_DEPTH_VALUE_RE,
     "reduce recursion depth",
 )
-AGENTS_MAX_BYTES = 32 * 1024
+AGENTS_MAX_BYTES = 20 * 1024
 DEFAULT_TARGETS = (
     "CslibFrontier",
     "CslibFrontierTests",
@@ -751,23 +751,16 @@ def check_file(
 def check_bibliography(text: str, rel: str = "references.bib") -> list[str]:
     """Keys are unique and entries sorted by key, compared case-insensitively."""
     errors: list[str] = []
-    entries: list[tuple[str, str, int]] = []
-    line = 1
-    prev = 0
-    for m in BIB_KEY_RE.finditer(text):
-        pos = m.start()
-        line += text.count("\n", prev, pos)
-        prev = pos
-        key = m.group(1)
-        entries.append((key, key.casefold(), line))
+    entries = [(m.group(1), m.group(1).casefold(), text.count("\n", 0, m.start()) + 1)
+               for m in BIB_KEY_RE.finditer(text)]
     seen: dict[str, int] = {}
-    for key, folded, lineno in entries:
+    for key, folded, line in entries:
         if folded in seen:
-            errors.append(f"{rel}:{lineno}: duplicate key `{key}` (first at line {seen[folded]})")
-        seen.setdefault(folded, lineno)
-    for (before, folded_before, _), (key, folded, lineno) in zip(entries, entries[1:]):
+            errors.append(f"{rel}:{line}: duplicate key `{key}` (first at line {seen[folded]})")
+        seen.setdefault(folded, line)
+    for (before, folded_before, _), (key, folded, line) in zip(entries, entries[1:]):
         if folded < folded_before:
-            errors.append(f"{rel}:{lineno}: entry `{key}` comes after `{before}`; keep entries "
+            errors.append(f"{rel}:{line}: entry `{key}` comes after `{before}`; keep entries "
                           "sorted by key")
     return errors
 

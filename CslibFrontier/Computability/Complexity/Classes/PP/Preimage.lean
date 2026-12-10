@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PP.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Deterministic preimages and clock absorption for `PPTIME`
@@ -83,10 +84,8 @@ theorem preimage_mem_PPTIME {α β : Type} {encA : α ↪ List Bool} {encB : β 
       t0 (p₀.initialConfig (encA a)) ()
     rw [OracleComp.run_interpret_stateless] at h
     have hfst := congrArg (PMF.map Prod.fst) h
-    rw [PMF.monad_map_eq_map, PMF.map_comp, PMF.pure_map] at hfst
-    change PMF.map id _ = _ at hfst
-    rw [PMF.map_id, ← OracleComp.evalWith_eq_interpret] at hfst
-    exact hfst
+    rwa [PMF.monad_map_eq_map, Probability.PMF.map_map_eq_self _ fun _ => rfl, PMF.pure_map,
+      ← OracleComp.evalWith_eq_interpret] at hfst
   have hp0_out : ProbComp.eval (p₀.runClosed t0 (encA a)) = PMF.pure (encB (g a)) := by
     rw [MultiTapePTM.eval_runClosed_ofDeterministic, hout0]
   have hfirst : ∀ final ∈ (ProbComp.eval
