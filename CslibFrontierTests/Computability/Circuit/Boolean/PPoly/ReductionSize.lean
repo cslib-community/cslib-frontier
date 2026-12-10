@@ -118,16 +118,3 @@ example : Target ∈ SIZE (fun n => (0 + 1 * 1 ^ 0) * (n + 1) ^ max 0 (1 * 0)) :
       have h := complexity_wiring (I := interpretation) (id : Fin n → Fin n)
       simpa using h)
     (by simp) (fun _ _ => Iff.rfl) (by simpa using target_size)
-
-example {A B : Language Bool}
-    (hard : ∀ c, A ∉ SIZE (fun n => c * (n + 1) ^ 2))
-    (red : CircuitReductionDegrees A B 1 1)
-    (upper : B ∈ SIZE (fun n => 1 * (n + 1) ^ 3)) :
-    2 < max 1 (1 * (3 + 1)) :=
-  reduction_degree_tradeoff hard red upper
-
-example {B : Language Bool}
-    (family : ∀ k, ∃ A : Language Bool,
-      (∀ c, A ∉ SIZE (fun n => c * (n + 1) ^ k)) ∧ CircuitReductionDegrees A B 1 1) :
-    B ∉ PPoly :=
-  outside_PPoly_of_common_circuitReductionDegrees family

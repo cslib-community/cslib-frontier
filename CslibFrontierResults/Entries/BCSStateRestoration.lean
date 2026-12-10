@@ -13,36 +13,32 @@ import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration
 -/
 
 register_result "iop-rbr-implies-state-restoration" where
-  title := "Round-by-round soundness and knowledge soundness imply IOP state-restoration \
-    soundness and straight-line knowledge soundness"
+  title := "Round-by-round soundness implies IOP state-restoration soundness"
   topic := "cryptography"
   sources := [
     { paper := ChiesaYogev2024,
-      theorem := "Theorems 31.2.1 and 31.3.1",
-      locator := "Version 1.2 (2026-03-25), Chapter 31, printed pp. 388 and 391 (PDF pp. 404 \
-        and 407); Definitions 23.2.1–23.2.3, pp. 261–262 (PDF pp. 277–278); Definitions \
-        31.1.1–31.1.2 and 31.1.6, pp. 383 and 386 (PDF pp. 399 and 402)" }
+      theorem := "Theorem 31.2.1",
+      locator := "Version 1.2 (2026-03-25), Chapter 31, printed p. 388 (PDF p. 404); Definitions \
+        23.2.1–23.2.2, pp. 261–262 (PDF pp. 277–278); Definitions 31.1.1–31.1.2, pp. 382–383 \
+        (PDF pp. 398–399)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.BCS.stateRestorationSoundness_of_roundByRound,
-    Cslib.Crypto.Protocols.BCS.stateRestorationKnowledgeSoundness_of_roundByRound
+    Cslib.Crypto.Protocols.BCS.stateRestorationSoundness_of_roundByRound
   ]
   review := .recorded
   scope := "For any r-round PublicCoinIOP with fixed oracle-table size 2^d and finite nonempty \
-    challenge set Chal, IOPStateRestorationSoundness and IOPStateRestorationKnowledgeSoundness \
-    (Chapter 23 Definitions 23.2.1–23.2.3 via sriopHandler, sriopSoundnessGame, and \
-    sriopKnowledgeGame) quantify over all deterministic b-query state-restoration provers \
-    (OracleComp.IsQueryBounded P_SR b) adaptively choosing (x, tr). Randomized ProbOracleComp \
-    provers transfer via coin fixing (ProbOracleComp.coinLaw_bind_runWith_fixCoins). Given \
-    IOPRoundByRoundSoundness (resp. IOPRoundByRoundKnowledgeSoundness) with per-round escape \
-    probability ≤ ε_rbr under uniform Chal, state-restoration error is at most b * ε_rbr. \
-    Deviations from Chiesa–Yogev: (1) formalizes only the straight-line branch via deterministic \
-    transcript-only iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit (rewinding SR \
-    knowledge soundness Definition 23.2.5 remains open in #6042); (2) \
-    IOPRoundByRoundKnowledgeSoundness assumes deterministic extract_of_doomed on complete doomed \
-    transcripts, which is stronger than \
-    Definition 31.1.6's two-phase per-round experiment; (3) information-theoretic query-bounded \
-    model with no runtime bound on provers or iopExtract."
+    challenge set Chal, IOPStateRestorationSoundness (Chapter 23 Definitions 23.2.1–23.2.2 via \
+    sriopHandler and sriopSoundnessGame) quantifies over all deterministic b-query \
+    state-restoration provers (OracleComp.IsQueryBounded P_SR b) adaptively choosing (x, tr). \
+    Randomized ProbOracleComp provers transfer via coin fixing \
+    (ProbOracleComp.coinLaw_bind_runWith_fixCoins). Given IOPRoundByRoundSoundness with per-round \
+    escape probability ≤ ε_rbr under uniform Chal, state-restoration soundness error is at most \
+    b * ε_rbr. Scope notes: (1) information-theoretic query-bounded model with no runtime bound \
+    on provers; (2) Theorem 31.3.1 (RBR knowledge soundness from Definition 31.1.6's two-phase \
+    per-round experiment, tracked as open in #6042 and #5293) is not registered here: \
+    stateRestorationKnowledgeSoundness_of_deterministicRoundByRound is only a \
+    deterministic-extraction special case assuming deterministic extract_of_doomed on \
+    complete doomed transcripts."
 
 register_result "bcs-rom-of-state-restoration" where
   title := "The BCS transform preserves adaptive soundness and straight-line knowledge soundness \
@@ -80,7 +76,6 @@ register_result "bcs-rom-of-state-restoration" where
     ROM error formula rather than salted single-oracle BCS; (b) fixed-depth 2^d Merkle trees and \
     Function.LeftInverse decSym encSym; (c) straight-line branch only (rewinding SR knowledge \
     soundness Definition 23.2.5, privacy salts, and BCS zero knowledge remain open in #6042); \
-    (d) deterministic extract_of_doomed in the upstream RBR-to-SR route vs Definition 31.1.6; \
-    (e) information-theoretic query-bounded provers (OracleComp / ProbOracleComp via coin fixing, \
-    no runtime bound here; BCS.ROM.PolyTime certifies bcsExtractWitness separately); (f) adaptive \
+    (d) information-theoretic query-bounded provers (OracleComp / ProbOracleComp via coin fixing, \
+    no runtime bound here; BCS.ROM.PolyTime certifies bcsExtractWitness separately); (e) adaptive \
     statement choice (x, prf) by P."

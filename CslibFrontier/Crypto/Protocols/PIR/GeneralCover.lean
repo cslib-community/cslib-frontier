@@ -25,12 +25,15 @@ codes) and covers only radius `1`.
 
 This module completes both directions of Section 3.3 (pp. 8–10):
 
-* **Multi-coordinate subcube emulation (`PIR.diffCoords`, `PIR.emulateCubeQuery`,
-  `PIR.query_cube_eq_emulateCubeQuery`).** Generalizing `PIR.query_update_cube` from Hamming
+* **Multi-coordinate subcube emulation and slice decomposition (`PIR.diffCoords`,
+  `PIR.emulateCubeQuery`, `PIR.query_cube_eq_emulateCubeQuery`, `PIR.sliceCubeQuery`,
+  `PIR.answer_cube_eq_sum_sliceCubeQuery`).** Generalizing `PIR.query_update_cube` from Hamming
   distance `1` to arbitrary distance: for any two words `σ, w : D → Bool`, the subcube query of `w`
   in `PIR.cube D ι` agrees with `q σ` outside `diffCoords σ w = {l | σ l ≠ w l}` and adds `e_{i l}`
-  at each `l ∈ diffCoords σ w`. Thus knowing `q σ` and the `|diffCoords σ w|` coordinates `(i l)`
-  determines `q w`.
+  at each `l ∈ diffCoords σ w`. Moreover, whenever two subcube queries `a, a'` agree outside a
+  coordinate subset `T ⊆ D`, `(cube D ι).answer σ x a'` is a linear combination over `Bool` of the
+  `|ι| ^ |T|` slice parities `(cube D ι).answer σ x (sliceCubeQuery a T δ)` fixing each `l ∈ T` to
+  the singleton `{δ l}`.
 * **Full CGKS Theorem 1 via per-server answer widths (`PIR.ExactRadiusOneCover`,
   `PIR.hasIndexedScheme_of_hammingDist`).** Following Footnote 1 of Section 3.3 (p. 9), an
   `ExactRadiusOneCover S D` partitions `D → Bool` across `k = |S|` distinct codewords `code s` so
@@ -44,48 +47,50 @@ This module completes both directions of Section 3.3 (pp. 8–10):
   covering code of `Fin 5 → Bool` (`sevenWordCode`, `K(5, 1) = 7` in Figure 1, p. 10), this yields a
   `7`-server scheme communicating `60 · ℓ + 7` bits for `n ≤ ℓ ^ 5`
   (`hasIndexedScheme_seven_of_le_pow_five`), whereas `7 ∤ 32` rules out any balanced uniform cover.
-* **General radius-`r` and radius-`2` covering-code schemes (`PIR.radiusCoverScheme`,
-  `PIR.hasScheme_of_hammingDist_le`, `PIR.hasScheme_of_hammingDist_two`,
-  `PIR.hasScheme_of_hammingDist_two_sq`).** For any radius-`r` covering code of `D → Bool`, each
-  server tabulates emulated subcube parities over `RadiusBallQuery D r ι` (`∑ j ≤ r, C(d, j) · ℓ^j`
-  bits), giving a uniform `PIR.Scheme` communicating
-  `k · (d · ℓ + ∑ j ≤ r, C(d, j) · ℓ ^ j)` bits. At `r = 2` this gives
-  `k · (2 d ℓ + C(d, 2) ℓ² + 1) = k · d · ℓ + k · C(d, 2) · ℓ² + k · (d · ℓ + 1)` bits
-  (`hasScheme_of_hammingDist_two`, matching Section 3.3's displayed leading expression
-  `k · d · ℓ + k · C(d, 2) · ℓ²` on p. 10 plus the `k · (d · ℓ + 1)` lower-order radius-`0` and
-  radius-`1` answer bits), and for `d ≥ 2`, `ℓ ≥ 1` the coarser polynomial upper bound
-  `k · d · ℓ + k · d² · ℓ²` (`hasScheme_of_hammingDist_two_sq`). Instantiated on `{00000, 11111}`
-  (`repetitionFive`), this gives a `2`-server radius-`2` scheme on `n ≤ ℓ ^ 5` with
-  `20 ℓ² + 20 ℓ + 2` bits (`hasScheme_two_radius_two_of_le_pow_five`).
+* **General radius-`r` and literal radius-`2` covering-code schemes (`PIR.RadiusSliceQuery`,
+  `PIR.radiusCoverScheme`, `PIR.hasScheme_of_hammingDist_le`, `PIR.hasScheme_of_hammingDist_two`).**
+  For any radius-`r` covering code of `D → Bool` with `r ≤ d = |D|`, each server replies only with
+  the exact-size-`r` slice parities over `RadiusSliceQuery D r ι` (`C(d, r) · ℓ ^ r` bits). Because
+  every disagreement set of size `≤ r` embeds into an `r`-element subset `T ⊆ D`, the user
+  reconstructs every distance-`≤ r` emulated subcube answer—including distance-`0` and lower-radius
+  words—from those slices via `answer_cube_eq_sum_sliceCubeQuery`, yielding a uniform `PIR.Scheme`
+  communicating `k · (d · ℓ + C(d, r) · ℓ ^ r)` bits (`hasScheme_of_hammingDist_le`). At `r = 2`
+  this gives CGKS Section 3.3 p. 10's literal bound `k · d · ℓ + k · C(d, 2) · ℓ²` for every
+  `0 < d` (`hasScheme_of_hammingDist_two`, handling `d = 1` via full-database download, with no
+  lower-order distance-`0`/`1` answer terms). Instantiated on `{00000, 11111}` (`repetitionFive`),
+  this gives a `2`-server radius-`2` scheme on `n ≤ ℓ ^ 5` with `20 ℓ² + 10 ℓ` bits
+  (`hasScheme_two_radius_two_of_le_pow_five`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PIR.diffCoords`, `Cslib.Crypto.Protocols.PIR.emulateCubeQuery`:
-  disagreement coordinates and multi-coordinate query emulation on `PIR.cube`.
+* `Cslib.Crypto.Protocols.PIR.diffCoords`, `Cslib.Crypto.Protocols.PIR.emulateCubeQuery`,
+  `Cslib.Crypto.Protocols.PIR.sliceCubeQuery`: disagreement coordinates, multi-coordinate query
+  emulation, and fixed-coordinate slice queries on `PIR.cube`.
 * `Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover`: exact partitions of `D → Bool` into subsets of
   radius-`1` balls around `k` distinct codewords (CGKS Section 3.3, Footnote 1).
 * `Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.indexedScheme`: per-server covering-code scheme.
 * `Cslib.Crypto.Protocols.PIR.sevenWordCode`: explicit `7`-word radius-`1` covering code of
   `Fin 5 → Bool` (CGKS Figure 1).
-* `Cslib.Crypto.Protocols.PIR.RadiusBallQuery`, `Cslib.Crypto.Protocols.PIR.radiusCoverScheme`:
-  general radius-`r` covering-code PIR scheme.
+* `Cslib.Crypto.Protocols.PIR.RadiusSliceQuery`, `Cslib.Crypto.Protocols.PIR.radiusCoverScheme`:
+  exact-radius slice covering-code PIR scheme.
 * `Cslib.Crypto.Protocols.PIR.repetitionFive`: the `2`-word radius-`2` covering code
   `{00000, 11111}` of `Fin 5 → Bool`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.query_cube_eq_emulateCubeQuery`: multi-coordinate emulation identity.
+* `Cslib.Crypto.Protocols.PIR.query_cube_eq_emulateCubeQuery`,
+  `Cslib.Crypto.Protocols.PIR.answer_cube_eq_sum_sliceCubeQuery`: multi-coordinate emulation and
+  slice decomposition identities.
 * `Cslib.Crypto.Protocols.PIR.ExactRadiusOneCover.indexedCommunication_indexedScheme_eq`,
   `Cslib.Crypto.Protocols.PIR.hasIndexedScheme_of_hammingDist`: full CGKS Theorem 1 for arbitrary
   injective radius-`1` covering codes.
 * `Cslib.Crypto.Protocols.PIR.hasIndexedScheme_seven_of_le_pow_five`: `7`-server `60 ℓ + 7`-bit PIR
   for `n ≤ ℓ ^ 5` (CGKS Figure 1, `d = 5`).
 * `Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_le`,
-  `Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two`,
-  `Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two_sq`: radius-`r` and radius-`2`
-  covering-code PIR bounds.
-* `Cslib.Crypto.Protocols.PIR.hasScheme_two_radius_two_of_le_pow_five`: `2`-server radius-`2` PIR
-  on `Fin 5 → Bool`.
+  `Cslib.Crypto.Protocols.PIR.hasScheme_of_hammingDist_two`: general radius-`r` (`r ≤ |D|`) and
+  literal CGKS p. 10 radius-`2` (`0 < |D|`) covering-code PIR bounds.
+* `Cslib.Crypto.Protocols.PIR.hasScheme_two_radius_two_of_le_pow_five`: `2`-server `20 ℓ² + 10 ℓ`
+  radius-`2` PIR on `Fin 5 → Bool`.
 
 ## References
 
@@ -165,6 +170,66 @@ theorem query_cube_eq_emulateCubeQuery [DecidableEq D] {i : D → ι} {r : Unit}
     rw [ih _ hσ', query_update_cube hrq σ l₀]
     funext l
     rcases eq_or_ne l l₀ with rfl | hll₀ <;> simp [emulateCubeQuery, *]
+
+/-- Slice query on coordinate subset `T ⊆ D`: fix each `l ∈ T` to the singleton `{δ ⟨l, h⟩}` and
+keep `a l` unchanged outside `T`. -/
+@[expose] def sliceCubeQuery [DecidableEq D] (a : D → ι → Bool) (T : Finset D) (δ : T → ι)
+    (l : D) : ι → Bool :=
+  if h : l ∈ T then Pi.single (δ ⟨l, h⟩) true else a l
+
+omit [Fintype D] [Fintype ι] in
+@[simp] theorem sliceCubeQuery_of_mem [DecidableEq D] (a : D → ι → Bool) (T : Finset D)
+    (δ : T → ι) {l : D} (hl : l ∈ T) :
+    sliceCubeQuery a T δ l = Pi.single (δ ⟨l, hl⟩) true :=
+  dite_eq_left hl
+
+omit [Fintype D] [Fintype ι] in
+@[simp] theorem sliceCubeQuery_of_notMem [DecidableEq D] (a : D → ι → Bool) (T : Finset D)
+    (δ : T → ι) {l : D} (hl : l ∉ T) :
+    sliceCubeQuery a T δ l = a l :=
+  dite_eq_right hl
+
+/-- **Slice decomposition of subcube answers**: whenever two subcube queries `a, a' : D → ι → Bool`
+agree outside `T : Finset D`, `(cube D ι).answer σ x a'` equals the XOR of the `|ι| ^ |T|` slice
+parities `(cube D ι).answer σ x (sliceCubeQuery a T δ)` weighted by `∏ l : T, a' l.val (δ l)`.
+Thus sending exact-size-`r` coordinate slices of `a` determines every subcube answer whose
+disagreement set lies inside some `r`-element subset of `D`. -/
+theorem answer_cube_eq_sum_sliceCubeQuery [DecidableEq D] (σ : D → Bool) (x : (D → ι) → Bool)
+    {a a' : D → ι → Bool} {T : Finset D} (hagree : ∀ l ∉ T, a' l = a l) :
+    (cube D ι).answer σ x a' =
+      ∑ δ : T → ι, (∏ l : T, a' l.val (δ l)) *
+        (cube D ι).answer σ x (sliceCubeQuery a T δ) := by
+  simp only [answer_cube, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  have hterm (δ : T → ι) :
+      (∏ l : T, a' l.val (δ l)) * (x j * ∏ l : D, sliceCubeQuery a T δ l (j l)) =
+        x j * ((∏ l : T, a' l.val (δ l)) * (∏ l : D, sliceCubeQuery a T δ l (j l))) := by
+    ring
+  simp only [hterm, ← Finset.mul_sum]
+  congr 1
+  have hsingle (δ : T → ι) :
+      (∏ l : T, (Pi.single (δ l) true : ι → Bool) (j l.val)) =
+        if δ = (fun l : T => j l.val) then 1 else 0 := by
+    split_ifs with h
+    · subst h
+      exact Finset.prod_eq_one fun l _ => Pi.single_eq_same _ _
+    · obtain ⟨l, hl⟩ := Function.ne_iff.mp h
+      exact Finset.prod_eq_zero (Finset.mem_univ l) (Pi.single_eq_of_ne (Ne.symm hl) _)
+  have hprod (δ : T → ι) :
+      ∏ l : D, sliceCubeQuery a T δ l (j l) =
+        (if δ = (fun l : T => j l.val) then 1 else 0) *
+          ∏ l ∈ Tᶜ, a' l (j l) := by
+    rw [← Finset.prod_mul_prod_compl T (fun l => sliceCubeQuery a T δ l (j l)),
+      ← Finset.prod_coe_sort T (fun l => sliceCubeQuery a T δ l (j l)), ← hsingle δ]
+    congr 1
+    · exact Finset.prod_congr rfl fun l _ => by rw [sliceCubeQuery_of_mem _ _ _ l.property]
+    · exact Finset.prod_congr rfl fun l hl => by
+        have hnot : l ∉ T := Finset.mem_compl.mp hl
+        rw [sliceCubeQuery_of_notMem _ _ _ hnot, hagree l hnot]
+  simp_rw [hprod, ← mul_assoc, mul_ite, mul_one, mul_zero, ite_mul, zero_mul]
+  rw [Finset.sum_ite_eq', ite_eq_left (Finset.mem_univ _),
+    Finset.prod_coe_sort T (fun l => a' l (j l)), Finset.prod_mul_prod_compl]
 
 end EmulateCube
 
@@ -441,180 +506,181 @@ theorem hasIndexedScheme_seven_of_le_pow_five {n ℓ : ℕ} (h : n ≤ ℓ ^ 5) 
   simp only [Fintype.card_fin] at hP
   exact hP.mono (by omega)
 
-/-! ### General radius-`r` and radius-`2` covering-code schemes -/
+/-! ### General radius-`r` and literal radius-`2` covering-code schemes -/
 
 section RadiusCover
 
 variable {S D : Type} [Fintype D] [DecidableEq D]
 
-/-- Index of emulated subcube answers within a Hamming ball of radius `r`: a disagreement subset
-`coords ⊆ D` of size at most `r` together with candidate coordinates `offsets : coords → ι`. -/
-structure RadiusBallQuery (D : Type) (r : ℕ) (ι : Type) where
-  /-- Subset of coordinates where the emulated cube vertex disagrees with the server's codeword. -/
+/-- Index of exact-radius-`r` slice parities: a coordinate subset `coords ⊆ D` of exact cardinality
+`r` together with fixed coordinates `offsets : coords → ι`. -/
+structure RadiusSliceQuery (D : Type) (r : ℕ) (ι : Type) where
+  /-- Subset of `r` coordinates fixed to singletons in the slice parity. -/
   coords : Finset D
-  /-- The disagreement set has size at most `r`. -/
-  card_coords_le : coords.card ≤ r
-  /-- Candidate target coordinate along each flipped dimension. -/
+  /-- The slice fixes exactly `r` coordinates. -/
+  card_coords : coords.card = r
+  /-- Coordinate value fixed along each dimension in `coords`. -/
   offsets : coords → ι
 
-/-- Equivalence between `RadiusBallQuery D r ι` and the corresponding dependent pair. -/
-@[expose] def RadiusBallQuery.sigmaEquiv (D : Type) (r : ℕ) (ι : Type) :
-    RadiusBallQuery D r ι ≃ Σ T : {T : Finset D // T.card ≤ r}, (T.val → ι) where
-  toFun u := ⟨⟨u.coords, u.card_coords_le⟩, u.offsets⟩
+/-- Equivalence between `RadiusSliceQuery D r ι` and the corresponding dependent pair. -/
+@[expose] def RadiusSliceQuery.sigmaEquiv (D : Type) (r : ℕ) (ι : Type) :
+    RadiusSliceQuery D r ι ≃ Σ T : {T : Finset D // T.card = r}, (T.val → ι) where
+  toFun u := ⟨⟨u.coords, u.card_coords⟩, u.offsets⟩
   invFun := fun ⟨⟨T, hT⟩, δ⟩ => ⟨T, hT, δ⟩
   left_inv := fun ⟨_, _, _⟩ => rfl
   right_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
 
-instance instDecidableEqRadiusBallQuery (D : Type) [DecidableEq D] (r : ℕ) (ι : Type)
-    [DecidableEq ι] : DecidableEq (RadiusBallQuery D r ι) :=
-  (RadiusBallQuery.sigmaEquiv D r ι).decidableEq
+instance instDecidableEqRadiusSliceQuery (D : Type) [DecidableEq D] (r : ℕ) (ι : Type)
+    [DecidableEq ι] : DecidableEq (RadiusSliceQuery D r ι) :=
+  (RadiusSliceQuery.sigmaEquiv D r ι).decidableEq
 
-instance instFintypeRadiusBallQuery (D : Type) [Fintype D] [DecidableEq D] (r : ℕ)
-    (ι : Type) [Fintype ι] : Fintype (RadiusBallQuery D r ι) :=
-  Fintype.ofEquiv _ (RadiusBallQuery.sigmaEquiv D r ι).symm
+instance instFintypeRadiusSliceQuery (D : Type) [Fintype D] [DecidableEq D] (r : ℕ)
+    (ι : Type) [Fintype ι] : Fintype (RadiusSliceQuery D r ι) :=
+  Fintype.ofEquiv _ (RadiusSliceQuery.sigmaEquiv D r ι).symm
 
-/-- A server emulating a Hamming ball of radius `r` tabulates `∑ j ≤ r, C(|D|, j) · |ι| ^ j`
-single-bit subcube answers. -/
-theorem card_radiusBallQuery (D : Type) [Fintype D] [DecidableEq D] (r : ℕ) (ι : Type)
+/-- A server sending exact-size-`r` coordinate slices tabulates `C(|D|, r) · |ι| ^ r` single-bit
+slice parities. -/
+theorem card_radiusSliceQuery (D : Type) [Fintype D] [DecidableEq D] (r : ℕ) (ι : Type)
     [Fintype ι] :
-    Fintype.card (RadiusBallQuery D r ι) =
-      ∑ j ∈ Finset.range (r + 1), (Fintype.card D).choose j * Fintype.card ι ^ j := by
-  rw [Fintype.card_congr (RadiusBallQuery.sigmaEquiv D r ι), Fintype.card_sigma]
+    Fintype.card (RadiusSliceQuery D r ι) = (Fintype.card D).choose r * Fintype.card ι ^ r := by
+  rw [Fintype.card_congr (RadiusSliceQuery.sigmaEquiv D r ι), Fintype.card_sigma]
   simp only [Fintype.card_fun, Fintype.card_coe]
-  let B : Finset (Finset D) := Finset.univ.filter (·.card ≤ r)
-  rw [← Finset.sum_subtype B (fun _ => by simp [B]) fun T : Finset D => Fintype.card ι ^ T.card,
-    ← Finset.sum_fiberwise_of_maps_to (g := Finset.card) (t := Finset.range (r + 1))
-      fun T hT => Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.mem_filter.mp hT).2)]
-  refine Finset.sum_congr rfl fun j hj => ?_
-  have hpowerset : B.filter (·.card = j) = (Finset.univ : Finset D).powersetCard j := by
-    ext T
-    simpa [B] using fun h => h.le.trans (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))
-  rw [hpowerset, Finset.sum_congr rfl fun T hT => by rw [(Finset.mem_powersetCard.mp hT).2],
-    Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, smul_eq_mul]
+  calc ∑ T : {T : Finset D // T.card = r}, Fintype.card ι ^ T.val.card
+      = ∑ _T : {T : Finset D // T.card = r}, Fintype.card ι ^ r :=
+        Finset.sum_congr rfl fun T _ => by rw [T.property]
+    _ = Fintype.card {T : Finset D // T.card = r} * Fintype.card ι ^ r := by
+        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
+    _ = (Fintype.card D).choose r * Fintype.card ι ^ r := by
+        congr 1
+        have h : Fintype.card {T : Finset D // T.card = r} =
+            ((Finset.univ : Finset D).powersetCard r).card := by
+          rw [← Fintype.card_coe]
+          exact Fintype.card_congr
+            { toFun := fun T =>
+                ⟨T.val, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, T.property⟩⟩
+              invFun := fun T => ⟨T.val, (Finset.mem_powersetCard.mp T.property).2⟩
+              left_inv := fun _ => rfl
+              right_inv := fun _ => rfl }
+        rw [h, Finset.card_powersetCard, Finset.card_univ]
 
-/-- **General radius-`r` covering-code PIR scheme**
+/-- **Exact-radius slice covering-code PIR scheme**
 [CGKS, Section 3.3, pp. 9–10][ChorGoldreichKushilevitzSudan1998]: given a radius-`r` covering code
-`c : S → D → Bool`, server `s` receives the subcube query for `c s` and returns the emulated
-subcube answer bit for every `u : RadiusBallQuery D r ι`. -/
-noncomputable def radiusCoverScheme (r : ℕ) (c : S → D → Bool)
+`c : S → D → Bool` with `r ≤ |D|`, server `s` receives the subcube query `q (c s)` and returns only
+the exact-size-`r` slice parities (`RadiusSliceQuery D r ι → Bool`). Retaining `q (c ·)`, the user
+embeds each disagreement set `diffCoords (c s) w` into an `r`-element subset `T ⊆ D` and
+reconstructs `(cube D ι).answer w x (q w)` via `answer_cube_eq_sum_sliceCubeQuery`. -/
+noncomputable def radiusCoverScheme (r : ℕ) (hr : r ≤ Fintype.card D) (c : S → D → Bool)
     (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) (ι : Type) [Fintype ι] [DecidableEq ι] :
-    Scheme (D → ι) S Unit (D → ι → Bool) (RadiusBallQuery D r ι → Bool) where
-  query i := (fun rq => (rq.1, fun s => rq.2 (c s))) <$> (cube D ι).query i
-  answer s x a u := (cube D ι).answer (c s) x (emulateCubeQuery a u.coords u.offsets)
-  reconstruct i _ a :=
+    Scheme (D → ι) S (S → D → ι → Bool) (D → ι → Bool) (RadiusSliceQuery D r ι → Bool) where
+  query i := (fun rq => (fun s => rq.2 (c s), fun s => rq.2 (c s))) <$> (cube D ι).query i
+  answer s x a u := (cube D ι).answer (c s) x (sliceCubeQuery a u.coords u.offsets)
+  reconstruct i r_q a :=
     ∑ w : D → Bool,
       let s := Classical.choose (hc w)
-      a s ⟨diffCoords (c s) w, Classical.choose_spec (hc w), fun l => i l.val⟩
+      let hT := Finset.exists_subsuperset_card_eq (Finset.subset_univ (diffCoords (c s) w))
+        (Classical.choose_spec (hc w)) (by simpa using hr)
+      let T := hT.choose
+      let ⟨_, _, hcard⟩ := hT.choose_spec
+      let q' := emulateCubeQuery (r_q s) (diffCoords (c s) w) fun l => i l.val
+      ∑ δ : T → ι, (∏ l : T, q' l.val (δ l)) * a s ⟨T, hcard, δ⟩
 
-theorem eval_serverQuery_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
+theorem eval_serverQuery_radiusCoverScheme (r : ℕ) (hr : r ≤ Fintype.card D) (c : S → D → Bool)
     (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) (ι : Type) [Fintype ι] [DecidableEq ι]
     (s : S) (i : D → ι) :
-    ProbComp.eval ((radiusCoverScheme r c hc ι).serverQuery s i) =
+    ProbComp.eval ((radiusCoverScheme r hr c hc ι).serverQuery s i) =
       ProbComp.eval ((cube D ι).serverQuery (c s) i) := by
   rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery, radiusCoverScheme,
-    ProbComp.eval_map,
-    PMF.map_comp]
+    ProbComp.eval_map, PMF.map_comp]
   rfl
 
-theorem isPrivate_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
+theorem isPrivate_radiusCoverScheme (r : ℕ) (hr : r ≤ Fintype.card D) (c : S → D → Bool)
     (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) (ι : Type) [Fintype ι] [DecidableEq ι] :
-    (radiusCoverScheme r c hc ι).IsPrivate :=
-  (radiusCoverScheme r c hc ι).isPrivate_iff.mpr fun s i i' => by
+    (radiusCoverScheme r hr c hc ι).IsPrivate :=
+  (radiusCoverScheme r hr c hc ι).isPrivate_iff.mpr fun s i i' => by
     rw [eval_serverQuery_radiusCoverScheme, eval_serverQuery_radiusCoverScheme,
       isPrivate_cube.eval_serverQuery_eq (c s) i i']
 
-theorem isCorrect_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
+theorem isCorrect_radiusCoverScheme (r : ℕ) (hr : r ≤ Fintype.card D) (c : S → D → Bool)
     (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) (ι : Type) [Fintype ι] [DecidableEq ι] :
-    (radiusCoverScheme r c hc ι).IsCorrect := by
+    (radiusCoverScheme r hr c hc ι).IsCorrect := by
   rw [IndexedScheme.isCorrect_iff]
-  intro x i r_u q hrq
+  intro x i r_q q hrq
   simp only [radiusCoverScheme, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hrq
-  obtain ⟨⟨r₀, q₀⟩, h₀, -, rfl⟩ := hrq
+  obtain ⟨⟨r₀, q₀⟩, h₀, rfl, rfl⟩ := hrq
   refine Eq.trans ?_ (isCorrect_cube.reconstruct_eq x i h₀)
   rw [reconstruct_cube]
   refine Finset.sum_congr rfl fun w _ => ?_
   dsimp only [radiusCoverScheme]
   set s := Classical.choose (hc w)
-  rw [← query_cube_eq_emulateCubeQuery h₀ (c s) w, answer_cube, answer_cube]
+  set hT := Finset.exists_subsuperset_card_eq (Finset.subset_univ (diffCoords (c s) w))
+    (Classical.choose_spec (hc w)) (by simpa using hr)
+  have hagree : ∀ l ∉ hT.choose,
+      emulateCubeQuery (q₀ (c s)) (diffCoords (c s) w) (fun l => i l.val) l = q₀ (c s) l :=
+    fun l hl => emulateCubeQuery_of_notMem _ _ _ fun hmem => hl (hT.choose_spec.1 hmem)
+  rw [← answer_cube_eq_sum_sliceCubeQuery (c s) x hagree,
+    ← query_cube_eq_emulateCubeQuery h₀ (c s) w, answer_cube, answer_cube]
 
-theorem communication_radiusCoverScheme [Fintype S] (r : ℕ) (ι : Type) [Fintype ι] [DecidableEq ι] :
-    communication S (D → ι → Bool) (RadiusBallQuery D r ι → Bool) =
+theorem communication_radiusCoverScheme [Fintype S] (r : ℕ) (ι : Type) [Fintype ι]
+    [DecidableEq ι] :
+    communication S (D → ι → Bool) (RadiusSliceQuery D r ι → Bool) =
       Fintype.card S * (Fintype.card D * Fintype.card ι +
-        ∑ j ∈ Finset.range (r + 1), (Fintype.card D).choose j * Fintype.card ι ^ j) := by
-  rw [communication_of_card_answer S (D → ι → Bool) (RadiusBallQuery D r ι → Bool)
-    (ℓ := ∑ j ∈ Finset.range (r + 1), (Fintype.card D).choose j * Fintype.card ι ^ j)
-    (by rw [Fintype.card_fun, Fintype.card_bool, card_radiusBallQuery])]
+        (Fintype.card D).choose r * Fintype.card ι ^ r) := by
+  rw [communication_of_card_answer S (D → ι → Bool) (RadiusSliceQuery D r ι → Bool)
+    (ℓ := (Fintype.card D).choose r * Fintype.card ι ^ r)
+    (by rw [Fintype.card_fun, Fintype.card_bool, card_radiusSliceQuery])]
   simp only [Fintype.card_fun, Fintype.card_bool, ← pow_mul, Nat.clog_pow 2 _ (by norm_num),
     Nat.mul_comm (Fintype.card ι)]
 
 omit [DecidableEq D] in
 /-- **Schemes from radius-`r` covering codes**
 [CGKS, Section 3.3, pp. 9–10][ChorGoldreichKushilevitzSudan1998]: if every word of `D → Bool` is
-within Hamming distance `r` of one of `k = |S|` codewords, every `n ≤ ℓ ^ d` has a perfectly correct
-and perfectly private `k`-server scheme communicating
-`k · (d · ℓ + ∑ j ≤ r, C(d, j) · ℓ ^ j)` bits. -/
-theorem hasScheme_of_hammingDist_le [Fintype S] {r : ℕ} {c : S → D → Bool}
-    (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) {n ℓ : ℕ} (h : n ≤ ℓ ^ Fintype.card D) :
+within Hamming distance `r` (`r ≤ |D|`) of one of `k = |S|` codewords, every `n ≤ ℓ ^ d` has a
+perfectly correct and perfectly private `k`-server uniform scheme communicating
+`k · (d · ℓ + C(d, r) · ℓ ^ r)` bits. -/
+theorem hasScheme_of_hammingDist_le [Fintype S] {r : ℕ} (hr : r ≤ Fintype.card D)
+    {c : S → D → Bool} (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) {n ℓ : ℕ}
+    (h : n ≤ ℓ ^ Fintype.card D) :
     HasScheme (Fin n) (Fintype.card S)
-      (Fintype.card S * (Fintype.card D * ℓ +
-        ∑ j ∈ Finset.range (r + 1), (Fintype.card D).choose j * ℓ ^ j)) := by
+      (Fintype.card S * (Fintype.card D * ℓ + (Fintype.card D).choose r * ℓ ^ r)) := by
   classical
-  have hP := (isCorrect_radiusCoverScheme r c hc (Fin ℓ)).comap (cubeIndexEmb D h) false
-    |>.hasScheme ((isPrivate_radiusCoverScheme r c hc (Fin ℓ)).comap (cubeIndexEmb D h) false)
+  have hP := (isCorrect_radiusCoverScheme r hr c hc (Fin ℓ)).comap (cubeIndexEmb D h) false
+    |>.hasScheme ((isPrivate_radiusCoverScheme r hr c hc (Fin ℓ)).comap (cubeIndexEmb D h) false)
   rwa [communication_radiusCoverScheme, Fintype.card_fin] at hP
 
 omit [DecidableEq D] in
-/-- **Radius-`2` covering-code PIR scheme (full-ball count)**
-[CGKS, Section 3.3, pp. 9–10][ChorGoldreichKushilevitzSudan1998]: a `k`-word radius-`2` covering
-code of `D → Bool` yields a `k`-server PIR scheme for `n ≤ ℓ ^ d` communicating
-`k · (2 d ℓ + C(d, 2) · ℓ² + 1) = k · d · ℓ + k · C(d, 2) · ℓ² + k · (d · ℓ + 1)` bits (the
-`k · d · ℓ + k · C(d, 2) · ℓ²` query and distance-`2` answer terms displayed on p. 10 of CGKS,
-together with the `k · (d · ℓ + 1)` distance-`0` and distance-`1` answer bits). -/
-theorem hasScheme_of_hammingDist_two [Fintype S] {c : S → D → Bool}
+/-- **CGKS Section 3.3, p. 10 literal radius-`2` covering-code PIR bound**
+[CGKS, p. 10][ChorGoldreichKushilevitzSudan1998]: if every word of `D → Bool` (`0 < |D|`) is within
+Hamming distance `2` of one of `k = |S|` codewords, every `n ≤ ℓ ^ d` has a perfectly correct and
+perfectly private `k`-server uniform scheme communicating `k · d · ℓ + k · C(d, 2) · ℓ²` bits
+(with no lower-order distance-`0` or distance-`1` answer terms). -/
+theorem hasScheme_of_hammingDist_two [Fintype S] (hD : 0 < Fintype.card D) {c : S → D → Bool}
     (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ 2) {n ℓ : ℕ} (h : n ≤ ℓ ^ Fintype.card D) :
     HasScheme (Fin n) (Fintype.card S)
-      (Fintype.card S * (2 * Fintype.card D * ℓ + (Fintype.card D).choose 2 * ℓ ^ 2 + 1)) := by
-  refine (hasScheme_of_hammingDist_le hc h).mono (le_of_eq ?_)
-  simp only [Finset.sum_range_succ, Finset.range_one, Finset.sum_singleton, Nat.choose_zero_right,
-    Nat.choose_one_right, pow_zero, pow_one, mul_one]
-  ring
-
-omit [DecidableEq D] in
-/-- **Coarser polynomial radius-`2` bound (`k · d · ℓ + k · d² · ℓ²`)**: when `2 ≤ |D|` and `1 ≤ ℓ`,
-replacing `C(d, 2)` by `d²` absorbs the lower-order `k · (d · ℓ + 1)` distance-`0` and distance-`1`
-answer bits in `hasScheme_of_hammingDist_two`, giving a `k`-server scheme for `n ≤ ℓ ^ d` within
-`k · d · ℓ + k · d² · ℓ²` bits. -/
-theorem hasScheme_of_hammingDist_two_sq [Fintype S] {c : S → D → Bool}
-    (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ 2) (hD : 2 ≤ Fintype.card D) {n ℓ : ℕ}
-    (hℓ : 1 ≤ ℓ) (h : n ≤ ℓ ^ Fintype.card D) :
-    HasScheme (Fin n) (Fintype.card S)
       (Fintype.card S * Fintype.card D * ℓ +
-        Fintype.card S * Fintype.card D ^ 2 * ℓ ^ 2) := by
-  refine (hasScheme_of_hammingDist_two hc h).mono ?_
-  obtain ⟨d', hd'⟩ := Nat.exists_eq_add_of_le hD
-  obtain ⟨ℓ', hℓ'⟩ := Nat.exists_eq_add_of_le hℓ
-  have hinner : Fintype.card D * ℓ + (Fintype.card D).choose 2 * ℓ ^ 2 + 1 ≤
-      Fintype.card D ^ 2 * ℓ ^ 2 := by
-    refine Nat.le_of_mul_le_mul_left ?_ (by decide : 0 < 2)
-    calc 2 * (Fintype.card D * ℓ + (Fintype.card D).choose 2 * ℓ ^ 2 + 1)
-        = 2 * Fintype.card D * ℓ + (2 * (Fintype.card D).choose 2) * ℓ ^ 2 + 2 := by ring
-      _ ≤ 2 * Fintype.card D * ℓ + Fintype.card D * (Fintype.card D - 1) * ℓ ^ 2 + 2 := by
-          have hch : 2 * (Fintype.card D).choose 2 ≤ Fintype.card D * (Fintype.card D - 1) :=
-            Nat.choose_two_right (Fintype.card D) ▸ Nat.mul_div_le _ 2
-          gcongr
-      _ ≤ 2 * (Fintype.card D ^ 2 * ℓ ^ 2) := by
-          rw [hd', hℓ', show 2 + d' - 1 = d' + 1 by omega]
-          have hpoly : 2 * ((2 + d') ^ 2 * (1 + ℓ') ^ 2) =
-              (2 * (2 + d') * (1 + ℓ') + (2 + d') * (d' + 1) * (1 + ℓ') ^ 2 + 2) +
-                (d' ^ 2 * (1 + ℓ') ^ 2 + d' * (5 * ℓ' ^ 2 + 8 * ℓ' + 3) +
-                  6 * ℓ' ^ 2 + 8 * ℓ') := by ring
-          omega
-  calc Fintype.card S * (2 * Fintype.card D * ℓ + (Fintype.card D).choose 2 * ℓ ^ 2 + 1)
-      = Fintype.card S * Fintype.card D * ℓ +
-          Fintype.card S * (Fintype.card D * ℓ + (Fintype.card D).choose 2 * ℓ ^ 2 + 1) := by ring
-    _ ≤ Fintype.card S * Fintype.card D * ℓ + Fintype.card S * (Fintype.card D ^ 2 * ℓ ^ 2) :=
-        Nat.add_le_add_left (Nat.mul_le_mul_left _ hinner) _
-    _ = _ := by ring
+        Fintype.card S * (Fintype.card D).choose 2 * ℓ ^ 2) := by
+  by_cases hD2 : 2 ≤ Fintype.card D
+  · refine (hasScheme_of_hammingDist_le hD2 hc h).mono (le_of_eq ?_)
+    ring
+  · have hD1 : Fintype.card D = 1 := by omega
+    obtain ⟨s₀, -⟩ := hc (fun _ => false)
+    let P : Scheme (Fin n) S Unit Unit (Fin n → Bool) :=
+      { query := fun _ => pure ((), fun _ => ())
+        answer := fun _ x _ => x
+        reconstruct := fun i _ a => a s₀ i }
+    have hcorr : P.IsCorrect := P.isCorrect_iff.mpr fun _ _ _ _ _ => rfl
+    have hpriv : P.IsPrivate := P.isPrivate_iff.mpr fun _ _ _ => by
+      rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery]
+    have hcomm : communication S Unit (Fin n → Bool) = Fintype.card S * n := by
+      rw [communication_of_card_answer S Unit (Fin n → Bool) (ℓ := n)
+          (by rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]),
+        Fintype.card_unit, Nat.clog_one_right, zero_add]
+    have hP := hcorr.hasScheme hpriv
+    rw [hcomm] at hP
+    refine hP.mono ?_
+    rw [hD1] at h ⊢
+    simp only [pow_one, mul_one, show (1 : ℕ).choose 2 = 0 by decide, mul_zero, zero_mul, add_zero]
+      at h ⊢
+    exact Nat.mul_le_mul_left _ h
 
 end RadiusCover
 
@@ -631,11 +697,11 @@ theorem not_repetitionFive_covers_one :
     ¬ ∀ w : Fin 5 → Bool, ∃ b : Bool, hammingDist (repetitionFive b) w ≤ 1 := by
   decide
 
-/-- Two servers using the radius-`2` cover `{00000, 11111}` of `Fin 5 → Bool` achieve
-`20 ℓ² + 20 ℓ + 2` bits for every `n ≤ ℓ ^ 5`. -/
+/-- Two servers using the radius-`2` cover `{00000, 11111}` of `Fin 5 → Bool` achieve CGKS p. 10's
+literal bound `20 ℓ² + 10 ℓ` bits for every `n ≤ ℓ ^ 5`. -/
 theorem hasScheme_two_radius_two_of_le_pow_five {n ℓ : ℕ} (h : n ≤ ℓ ^ 5) :
-    HasScheme (Fin n) 2 (20 * ℓ ^ 2 + 20 * ℓ + 2) := by
-  have hP := hasScheme_of_hammingDist_two repetitionFive_covers_two (n := n) (ℓ := ℓ)
+    HasScheme (Fin n) 2 (20 * ℓ ^ 2 + 10 * ℓ) := by
+  have hP := hasScheme_of_hammingDist_two (by decide) repetitionFive_covers_two (n := n) (ℓ := ℓ)
     (by simpa using h)
   simp only [Fintype.card_bool, Fintype.card_fin, show (5 : ℕ).choose 2 = 10 by decide] at hP
   exact hP.mono (by omega)
