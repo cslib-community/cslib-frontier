@@ -1289,134 +1289,94 @@ private noncomputable def protocolOfHDOn {X Y Z : Type*} [Nonempty Z] :
       Protocol.alice (fun x => hdIsSend (actA x))
         (Protocol.bob (fun y => hdIsSend (actB y))
           (protocolOfHDOn (nextA .sil) (nextB .sil)
-            (A' ∩ {x | hdIsSend (actA x) = false}) (B' ∩ {y | hdIsSend (actB y) = false}))
+            (A' ∩ {x | actA x = .recv}) (B' ∩ {y | actB y = .recv}))
           (Protocol.bob (fun y => hdSentBit (actB y))
             (protocolOfHDOn (nextA (.got false)) (nextB .sent)
-              (A' ∩ {x | hdIsSend (actA x) = false})
-              (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = false}))
+              (A' ∩ {x | actA x = .recv}) (B' ∩ {y | actB y = .send false}))
             (protocolOfHDOn (nextA (.got true)) (nextB .sent)
-              (A' ∩ {x | hdIsSend (actA x) = false})
-              (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = true}))))
+              (A' ∩ {x | actA x = .recv}) (B' ∩ {y | actB y = .send true}))))
         (Protocol.bob (fun y => hdIsSend (actB y))
           (Protocol.alice (fun x => hdSentBit (actA x))
             (protocolOfHDOn (nextA .sent) (nextB (.got false))
-              (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = false})
-              (B' ∩ {y | hdIsSend (actB y) = false}))
+              (A' ∩ {x | actA x = .send false}) (B' ∩ {y | actB y = .recv}))
             (protocolOfHDOn (nextA .sent) (nextB (.got true))
-              (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = true})
-              (B' ∩ {y | hdIsSend (actB y) = false})))
+              (A' ∩ {x | actA x = .send true}) (B' ∩ {y | actB y = .recv})))
           (protocolOfHDOn (nextA .sent) (nextB .sent)
-            (A' ∩ {x | hdIsSend (actA x) = true}) (B' ∩ {y | hdIsSend (actB y) = true})))
+            (A' ∩ {x | ∃ a, actA x = .send a}) (B' ∩ {y | ∃ b, actB y = .send b})))
 
 private theorem depth_protocolOfHDOn_le {X Y Z : Type*} [Nonempty Z] :
     ∀ {r : ℕ} (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r) (A' : Set X) (B' : Set Y),
       (protocolOfHDOn sA sB A' B').depth ≤ 3 * r
-  | 0, .leaf _, .leaf _, A', _ => by
+  | 0, .leaf _, .leaf _, _, _ => by
       dsimp only [protocolOfHDOn]
       split_ifs <;> simp
-  | r + 1, .node actA nextA, .node actB nextB, A', B' => by
+  | r + 1, .node _ nextA, .node _ nextB, _, _ => by
       simp only [protocolOfHDOn, Protocol.depth_alice, Protocol.depth_bob]
-      have h1 := depth_protocolOfHDOn_le (nextA .sil) (nextB .sil)
-        (A' ∩ {x | hdIsSend (actA x) = false}) (B' ∩ {y | hdIsSend (actB y) = false})
-      have h2 := depth_protocolOfHDOn_le (nextA (.got false)) (nextB .sent)
-        (A' ∩ {x | hdIsSend (actA x) = false})
-        (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = false})
-      have h3 := depth_protocolOfHDOn_le (nextA (.got true)) (nextB .sent)
-        (A' ∩ {x | hdIsSend (actA x) = false})
-        (B' ∩ {y | hdIsSend (actB y) = true ∧ hdSentBit (actB y) = true})
-      have h4 := depth_protocolOfHDOn_le (nextA .sent) (nextB (.got false))
-        (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = false})
-        (B' ∩ {y | hdIsSend (actB y) = false})
-      have h5 := depth_protocolOfHDOn_le (nextA .sent) (nextB (.got true))
-        (A' ∩ {x | hdIsSend (actA x) = true ∧ hdSentBit (actA x) = true})
-        (B' ∩ {y | hdIsSend (actB y) = false})
-      have h6 := depth_protocolOfHDOn_le (nextA .sent) (nextB .sent)
-        (A' ∩ {x | hdIsSend (actA x) = true}) (B' ∩ {y | hdIsSend (actB y) = true})
-      omega
-
-private theorem eq_recv_of_hdIsSend_false {a : HDAction} (h : hdIsSend a = false) :
-    a = .recv := by
-  cases a <;> simp_all [hdIsSend]
-
-private theorem eq_send_of_hdIsSend_true {a : HDAction} {b : Bool}
-    (h1 : hdIsSend a = true) (h2 : hdSentBit a = b) : a = .send b := by
-  cases a <;> simp_all [hdIsSend, hdSentBit]
-
-private theorem exists_send_of_hdIsSend_true {a : HDAction} (h : hdIsSend a = true) :
-    ∃ b, a = .send b := by
-  cases a with
-  | recv => simp [hdIsSend] at h
-  | send b => exact ⟨b, rfl⟩
+      have h := fun tA tB A₁ B₁ => depth_protocolOfHDOn_le (nextA tA) (nextB tB) A₁ B₁
+      have hbound : ∀ {a b c d e f : ℕ}, a ≤ 3 * r → b ≤ 3 * r → c ≤ 3 * r → d ≤ 3 * r →
+          e ≤ 3 * r → f ≤ 3 * r →
+          max (max a (max b c + 1) + 1) (max (max d e + 1) f + 1) + 1 ≤ 3 * (r + 1) := by
+        omega
+      exact hbound (h _ _ _ _) (h _ _ _ _) (h _ _ _ _) (h _ _ _ _) (h _ _ _ _) (h _ _ _ _)
 
 private theorem run_protocolOfHDOn {X Y Z : Type*} [Nonempty Z] :
     ∀ {r : ℕ} (sA : HDStrategy X Z r) (sB : HDStrategy Y Z r) (A' : Set X) (B' : Set Y),
       (∀ x ∈ A', ∀ y ∈ B', (hdRun sA sB x y).1 = (hdRun sA sB x y).2) →
       ∀ x ∈ A', ∀ y ∈ B', (protocolOfHDOn sA sB A' B').run x y = (hdRun sA sB x y).1
-  | 0, .leaf outA, .leaf outB, A', B', hagree, x, hx, y, hy => by
+  | 0, .leaf outA, .leaf _, A', _, hagree, x, hx, y, hy => by
       dsimp only [protocolOfHDOn, hdRun]
       have hne : A'.Nonempty := ⟨x, hx⟩
       rw [dite_eq_left hne, Protocol.run_output]
       exact (hagree hne.choose hne.choose_spec y hy).trans (hagree x hx y hy).symm
   | r + 1, .node actA nextA, .node actB nextB, A', B', hagree, x, hx, y, hy => by
+      have step {tA tB} {A₁ : Set X} {B₁ : Set Y}
+          (hA₁ : A₁ ⊆ A') (hB₁ : B₁ ⊆ B')
+          (hst : ∀ x' ∈ A₁, ∀ y' ∈ B₁, hdStep (actA x') (actB y') = (tA, tB))
+          (hx₁ : x ∈ A₁) (hy₁ : y ∈ B₁) :
+          (protocolOfHDOn (nextA tA) (nextB tB) A₁ B₁).run x y =
+            (hdRun (nextA tA) (nextB tB) x y).1 :=
+        run_protocolOfHDOn (nextA tA) (nextB tB) A₁ B₁
+          (fun x' hx' y' hy' => by
+            simpa only [hdRun, hst x' hx' y' hy'] using hagree x' (hA₁ hx') y' (hB₁ hy'))
+          x hx₁ y hy₁
+      have stepEq {tA tB aA aB}
+          (hst : hdStep aA aB = (tA, tB)) (hx₁ : actA x = aA) (hy₁ : actB y = aB) :
+          (protocolOfHDOn (nextA tA) (nextB tB)
+            (A' ∩ {x | actA x = aA}) (B' ∩ {y | actB y = aB})).run x y =
+            (hdRun (nextA tA) (nextB tB) x y).1 :=
+        step Set.inter_subset_left Set.inter_subset_left
+          (fun _ hx' _ hy' => by
+            rw [Set.mem_ofPred_eq.mp hx'.2, Set.mem_ofPred_eq.mp hy'.2, hst])
+          ⟨hx, hx₁⟩ ⟨hy, hy₁⟩
       cases hax : actA x with
       | recv =>
         cases hby : actB y with
         | recv =>
-          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend, hax,
-            hby, Bool.cond_false, hdStep]
-          refine run_protocolOfHDOn (nextA .sil) (nextB .sil) _ _ ?_ x ?_ y ?_
-          · intro x' hx' y' hy'
-            have h1 := eq_recv_of_hdIsSend_false hx'.2
-            have h2 := eq_recv_of_hdIsSend_false hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+            hax, hby, Bool.cond_false, hdStep]
+          exact stepEq rfl hax hby
         | send b =>
-          cases b <;>
-            (simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
-              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep];
-             refine run_protocolOfHDOn (nextA (.got _)) (nextB .sent) _ _ ?_ x ?_ y ?_)
-          · intro x' hx' y' hy'
-            have h1 := eq_recv_of_hdIsSend_false hx'.2
-            have h2 := eq_send_of_hdIsSend_true hy'.2.1 hy'.2.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
-          · intro x' hx' y' hy'
-            have h1 := eq_recv_of_hdIsSend_false hx'.2
-            have h2 := eq_send_of_hdIsSend_true hy'.2.1 hy'.2.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          cases b <;> (
+            simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep]
+            exact stepEq rfl hax hby)
       | send a =>
         cases hby : actB y with
         | recv =>
-          cases a <;>
-            (simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
-              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep];
-             refine run_protocolOfHDOn (nextA .sent) (nextB (.got _)) _ _ ?_ x ?_ y ?_)
-          · intro x' hx' y' hy'
-            have h1 := eq_send_of_hdIsSend_true hx'.2.1 hx'.2.2
-            have h2 := eq_recv_of_hdIsSend_false hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
-          · intro x' hx' y' hy'
-            have h1 := eq_send_of_hdIsSend_true hx'.2.1 hx'.2.2
-            have h2 := eq_recv_of_hdIsSend_false hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          cases a <;> (
+            simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+              hdSentBit, hax, hby, Bool.cond_false, Bool.cond_true, hdStep]
+            exact stepEq rfl hax hby)
         | send b =>
-          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend, hax,
-            hby, Bool.cond_true, hdStep]
-          refine run_protocolOfHDOn (nextA .sent) (nextB .sent) _ _ ?_ x ?_ y ?_
-          · intro x' hx' y' hy'
-            obtain ⟨a', h1⟩ := exists_send_of_hdIsSend_true hx'.2
-            obtain ⟨b', h2⟩ := exists_send_of_hdIsSend_true hy'.2
-            simpa only [hdRun, h1, h2, hdStep] using hagree x' hx'.1 y' hy'.1
-          · exact ⟨hx, by simp [hax]⟩
-          · exact ⟨hy, by simp [hby]⟩
+          simp only [protocolOfHDOn, hdRun, Protocol.run_alice, Protocol.run_bob, hdIsSend,
+            hax, hby, Bool.cond_true, hdStep]
+          exact step Set.inter_subset_left Set.inter_subset_left
+            (fun _ hx' _ hy' => by
+              obtain ⟨_, h1⟩ := hx'.2
+              obtain ⟨_, h2⟩ := hy'.2
+              rw [h1, h2]
+              rfl)
+            ⟨hx, a, hax⟩ ⟨hy, b, hby⟩
 
 /-- **Exact 3-bit-per-round classical simulation of silent half-duplex protocols**
 [HooverImpagliazzoMihajlinSmal2018]: `Protocol.ecomplexity R A B ≤ 3 * hdSilentComplexity R A B`. -/
