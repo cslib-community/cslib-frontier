@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Connector
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Pathwidth
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
 /-!
@@ -255,12 +255,6 @@ private theorem mem_prefix_iff {w : Fin n} (hw : w ∈ Wp G y) (k : ℕ) :
   have hwl : w ∈ l := List.mem_toFinset.mp (hl.2.1 ▸ hw)
   rw [List.mem_toFinset]
   exact List.mem_take_iff_idxOf_lt hwl
-
-open Classical in
-private theorem prefix_subset (k : ℕ) : (l.take k).toFinset ⊆ Wp G y := by
-  intro w hw
-  rw [← hl.2.1]
-  exact List.mem_toFinset.mpr (List.mem_of_mem_take (List.mem_toFinset.mp hw))
 
 open Classical in
 private theorem lowEnd_le (v : Fin n) (hv : y v ≤ 0) :
@@ -584,9 +578,9 @@ private theorem inner_bag_card (hy : Function.Injective y) {w : ℝ} (hw0 : 0 �
     ((intervalBag (start G y l) (finish G y l) t).card : ℝ) ≤ w + 1 := by
   set A := Finset.univ.filter fun v => rank y v = t
   set B := Finset.univ.filter fun v => rank y v < t ∧ ∃ z, G.Adj v z ∧ t ≤ rank y z
-  have hsub : intervalBag (start G y l) (finish G y l) t ⊆ A ∪ B := fun v hv =>
-    (mem_inner_phase ht hv).elim (fun h => Finset.mem_union_left _ (by simp [A, h]))
-      fun h => Finset.mem_union_right _ (by simp [B, h])
+  have hcard : (intervalBag (start G y l) (finish G y l) t).card ≤ A.card + B.card :=
+    Finset.card_le_card_add_card fun v hv =>
+      (mem_inner_phase ht hv).imp (fun h => by simp [A, h]) fun h => by simp [B, h]
   have hA : (A.card : ℝ) ≤ 1 := by exact_mod_cast card_rank_eq_le hy t
   have hB : (B.card : ℝ) ≤ w := by
     rcases Nat.eq_zero_or_pos t with h0 | hpos
@@ -599,14 +593,10 @@ private theorem inner_bag_card (hy : Function.Injective y) {w : ℝ} (hw0 : 0 �
       obtain ⟨x', hx'⟩ := exists_rank_eq hy (i := t) (by omega)
       have hx'0 : y x' ≤ 0 := (lower_iff y x').mp (by omega)
       have hxx' : y x < y x' := (rank_lt_iff hy).mp (by omega)
-      have hsubB : B ⊆ innerFrontier G y (y x) := by
-        intro v hv
-        simp only [B, Finset.mem_filter, Finset.mem_univ, true_and] at hv
-        obtain ⟨hvt, z, hz, hzt⟩ := hv
-        simp only [innerFrontier, Finset.mem_filter, Finset.mem_univ, true_and]
-        refine ⟨(rank_le_iff hy).mp (by omega), z, hz, (rank_lt_iff hy).mp (by omega)⟩
-      exact (Nat.cast_le.mpr (Finset.card_le_card hsubB)).trans (hin (y x) (by linarith))
-  cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le A B)]
+      refine (Nat.cast_le.mpr (Finset.card_filter_le_card_filter fun v _ ⟨hvt, z, hz, hzt⟩ =>
+        ⟨(rank_le_iff hy).mp (by omega), z, hz, (rank_lt_iff hy).mp (by omega)⟩)).trans
+        (hin (y x) (by linarith))
+  cast_linarith [hcard]
 
 open Classical in
 /-- Outer phase: at most one leaving vertex plus an outer frontier at a
@@ -618,21 +608,16 @@ private theorem outer_bag_card (hy : Function.Injective y)
     ((intervalBag (start G y l) (finish G y l) (i + K G y + 2)).card : ℝ) ≤ w + 1 := by
   set A := Finset.univ.filter fun v => rank y v = i
   set B := Finset.univ.filter fun v => i < rank y v ∧ ∃ z, G.Adj v z ∧ rank y z ≤ i
-  have hsub : intervalBag (start G y l) (finish G y l) (i + K G y + 2) ⊆ A ∪ B := fun v hv =>
-    (mem_outer_phase hl hi hv).elim (fun h => Finset.mem_union_left _ (by simp [A, h]))
-      fun h => Finset.mem_union_right _ (by simp [B, h])
+  have hcard : (intervalBag (start G y l) (finish G y l) (i + K G y + 2)).card ≤ A.card + B.card :=
+    Finset.card_le_card_add_card fun v hv =>
+      (mem_outer_phase hl hi hv).imp (fun h => by simp [A, h]) fun h => by simp [B, h]
   obtain ⟨x, hx⟩ := exists_rank_eq hy hin
   have hx0 : 0 < y x := not_le.mp fun h => ((lower_iff y x).mpr h).not_ge (hx ▸ hi)
-  have hsubB : B ⊆ outerFrontier G y (y x) := by
-    intro v hv
-    simp only [B, Finset.mem_filter, Finset.mem_univ, true_and] at hv
-    obtain ⟨hvi, z, hz, hzi⟩ := hv
-    simp only [outerFrontier, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨(rank_lt_iff hy).mp (by omega), z, hz.symm, (rank_le_iff hy).mp (by omega)⟩
   have hB : (B.card : ℝ) ≤ w :=
-    le_trans (by exact_mod_cast Finset.card_le_card hsubB) (hout (y x) hx0)
-  cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le A B),
-    card_rank_eq_le hy i]
+    (Nat.cast_le.mpr (Finset.card_filter_le_card_filter fun v _ ⟨hvi, z, hz, hzi⟩ =>
+      ⟨(rank_lt_iff hy).mp (by omega), z, hz.symm, (rank_le_iff hy).mp (by omega)⟩)).trans
+      (hout (y x) hx0)
+  cast_linarith [hcard, card_rank_eq_le hy i]
 
 open Classical in
 /-- Connector phase: `|D| + max(|U'|, |W'|) + 2`. -/
@@ -645,12 +630,11 @@ private theorem conn_bag_card (hl : Connector.Good (Wp G y) (items G y) (ends G 
   have hitems : (items G y).card ≤ (Up G y).card := Finset.card_le_card (Finset.filter_subset _ _)
   rcases Nat.eq_zero_or_pos k with h0 | hpos
   · subst h0
-    have hsub : intervalBag (start G y l) (finish G y l) (lowerCount y + 0) ⊆
-        crossFull G y ∪ Up G y := by
-      intro v hv
-      rcases mem_conn_phase hl hk hv with h | h | h | h
-      exacts [Finset.mem_union_left _ h, Finset.mem_union_right _ h.1, by omega, by omega]
-    have := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+    have : (intervalBag (start G y l) (finish G y l) (lowerCount y + 0)).card ≤
+        (crossFull G y).card + (Up G y).card :=
+      Finset.card_le_card_add_card fun v hv => by
+        rcases mem_conn_phase hl hk hv with h | h | h | h
+        exacts [Or.inl h, Or.inr h.1, by omega, by omega]
     have := le_max_left (lowerZero G y) (upperZero G y)
     omega
   · set X := (l.take (k - 1)).toFinset

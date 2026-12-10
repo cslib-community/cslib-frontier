@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Layer
+import CslibFrontier.Tactic.NatLog
 import Mathlib.RingTheory.WittVector.IsPoly
 import Mathlib.Tactic.NoncommRing
 
@@ -243,17 +244,7 @@ theorem WL.el_one (h3 : 3 ≤ h) (i j : Fin h) (hij : i ≠ j) :
     WL h2 (SpecialLinearGroup.transvection hij 1 : G h n) (4 ^ (h + 3) * (2 * (n + 1)) ^ 3) := by
   let e := Nat.clog 2 (n + 1)
   have he1 : n + 1 ≤ 2 ^ e := Nat.le_pow_clog (by omega) _
-  have he2 : 2 ^ e ≤ 2 * (n + 1) := by
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp [e]
-    · have := Nat.pow_pred_clog_lt_self 2 (show 1 < n + 1 by omega)
-      obtain ⟨c, hc'⟩ := Nat.exists_eq_add_of_lt
-        (Nat.clog_pos (b := 2) (by omega) (show 1 < n + 1 by omega))
-      dsimp only [e]
-      rw [hc'] at this ⊢
-      simp only [zero_add, Nat.pred_succ] at this ⊢
-      rw [pow_succ]
-      omega
+  have he2 : 2 ^ e ≤ 2 * (n + 1) := by nat_log
   have h4 := WL.el_pow (n := n) (h2 := h2) h3 (fun i j hij => WL.el_t h3 i j hij) (2 ^ e)
     (Nat.one_le_pow _ _ (by omega)) i j hij
   rw [t, one_add_pow_two_pow, s_pow_ge he1, add_zero] at h4

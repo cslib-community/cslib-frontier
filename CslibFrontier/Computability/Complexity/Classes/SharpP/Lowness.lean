@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.SBP
 public import CslibFrontier.Computability.Complexity.Classes.US
 public import CslibFrontier.Computability.Complexity.Classes.WPP.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
-import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.OracleReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -670,19 +670,8 @@ theorem SharpPWithOracle.natCast_mem (n : ℕ) : (n : α → ℕ) ∈ SharpPWith
 `SharpPWithOracle` constant multiplication. -/
 theorem GapPWithOracle.exists_SharpPWithOracle_emod {g : α → ℤ}
     (hg : g ∈ GapPWithOracle A enc) (hk : 0 < k) :
-    ∃ f ∈ SharpPWithOracle A enc, ∀ a, (f a : ℤ) % k = g a % k := by
-  obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg
-  refine ⟨f₁ + (fun _ => k - 1) * f₂,
-    SharpPWithOracle.add_mem h₁
-      (SharpPWithOracle.mul_mem (SharpPWithOracle.natCast_mem (k - 1)) h₂),
-    fun a => ?_⟩
-  have heq : ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) =
-      (f₁ a : ℤ) - f₂ a + k * f₂ a := by
-    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_sub (by lia : 1 ≤ k)]
-    push_cast
-    ring
-  change ((f₁ a + (k - 1) * f₂ a : ℕ) : ℤ) % k = g a % k
-  rw [heq, hg a, Int.add_mul_emod_self_left]
+    ∃ f ∈ SharpPWithOracle A enc, ∀ a, (f a : ℤ) % k = g a % k :=
+  exists_emod_of_mem_gapSet (SharpPWithOracle.subsemiring A enc) hg hk
 
 /-- For a positive fixed modulus, nonzero residues of `GapPWithOracle` functions define
 `ModPWithOracle`. -/

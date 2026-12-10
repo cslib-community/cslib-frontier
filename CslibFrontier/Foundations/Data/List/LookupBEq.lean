@@ -14,8 +14,8 @@ public import CslibFrontier.Init
 
 Provides congruence lemmas `List.lookup_beq_congr` and `List.contains_beq_congr` for swapping
 between equivalent lawful `BEq` instances (such as `List.instBEq`, `instBEqProd`, and
-`instBEqOfDecidableEq`), together with `List.find?_of_mem_map` and `List.pairLookup_mem` for
-extracting witnesses from `List.find?`-based lookups.
+`instBEqOfDecidableEq`), together with `List.find?_of_mem_map`, `List.find?_eq_some_of_nodup_map`,
+and `List.pairLookup_mem` for extracting witnesses from `List.find?`-based lookups.
 -/
 
 public section
@@ -54,6 +54,15 @@ theorem find?_of_mem_map {α β : Type*} [BEq β] [LawfulBEq β] {l : List α} {
   | some y =>
     have hy := List.find?_some hf
     exact ⟨y, List.mem_of_find?_eq_some hf, rfl, beq_iff_eq.1 hy⟩
+
+/-- If `l.map f` has no duplicates and `x ∈ l`, then `l.find? (fun u => decide (f u = f x))`
+returns `some x`. -/
+theorem find?_eq_some_of_nodup_map {α β : Type*} [DecidableEq β] {l : List α} {f : α → β}
+    (hnd : (l.map f).Nodup) {x : α} (hx : x ∈ l) :
+    l.find? (fun u => decide (f u = f x)) = some x := by
+  obtain ⟨y, hy, hf, hfy⟩ := @find?_of_mem_map α β instBEqOfDecidableEq inferInstance l f (f x)
+    (List.mem_map.2 ⟨x, hx, rfl⟩)
+  exact List.inj_on_of_nodup_map hnd hy hx hfy ▸ hf
 
 /-- If an association list `l` contains an entry with key `x`, looking up `x` via `List.find?`
 with default `d` yields a pair in `l`. -/

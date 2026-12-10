@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Communication.QuadFormSignRank
 public import CslibFrontier.Foundations.Data.Set.Card
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Data.Fintype.Sum
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -276,21 +277,15 @@ def realCutRight {β ι : Type*} (Ψ : β → ι → ℂ) : Matrix (ι × Bool) 
 theorem realCutLeft_mul_realCutRight_apply {α β ι : Type*} [Fintype ι]
     (Φ : α → ι → ℂ) (Ψ : β → ι → ℂ) (a : α) (b : β) :
     (realCutLeft Φ * realCutRight Ψ) a b = (∑ τ : ι, Φ a τ * Ψ b τ).re := by
-  rw [Complex.re_sum, Matrix.mul_apply, Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun τ _ => ?_
-  rw [Fintype.sum_bool, Complex.mul_re]
-  simp only [realCutLeft, realCutRight, Bool.false_eq_true, ↓reduceIte, neg_mul]
-  ring
+  sum_ring [Complex.re_sum, Matrix.mul_apply, Fintype.sum_prod_type, Fintype.sum_bool,
+    Complex.mul_re, realCutLeft, realCutRight, Bool.false_eq_true, ↓reduceIte]
 
 theorem realCutLeft_neg_I_mul_realCutRight_apply {α β ι : Type*} [Fintype ι]
     (Φ : α → ι → ℂ) (Ψ : β → ι → ℂ) (a : α) (b : β) :
     (realCutLeft (fun a' τ => -Complex.I * Φ a' τ) * realCutRight Ψ) a b =
       (∑ τ : ι, Φ a τ * Ψ b τ).im := by
-  rw [realCutLeft_mul_realCutRight_apply, Complex.re_sum, Complex.im_sum]
-  refine Finset.sum_congr rfl fun τ _ => ?_
-  simp only [Complex.mul_re, Complex.neg_re, Complex.neg_im, Complex.I_re, Complex.I_im,
-    Complex.mul_im]
-  ring
+  sum_ring [realCutLeft_mul_realCutRight_apply, Complex.re_sum, Complex.im_sum,
+    Complex.mul_re, Complex.neg_re, Complex.neg_im, Complex.I_re, Complex.I_im, Complex.mul_im]
 
 theorem sum_prod_subtype_compl_one {m : ℕ} (S : Set (Fin m)) [Fintype S] [Fintype ↥Sᶜ] :
     (∑ _a : S → Bool, ∑ _b : ↥Sᶜ → Bool, (1 : ℝ)) = (2 : ℝ) ^ m := by

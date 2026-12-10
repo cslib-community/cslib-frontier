@@ -1,0 +1,1225 @@
+/-
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Computational.BBGHIBE.Concrete
+import CslibFrontier.Crypto.Computational.BonehFranklinIBE
+import CslibFrontier.Crypto.Computational.Pairing.BDN
+import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
+import CslibFrontier.Crypto.Computational.Pairing.BGLS
+import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontierTests.Crypto.Pairing
+import Mathlib.Tactic.NormNum.Prime
+
+/-!
+# Pairing-based multi-signature, aggregate-signature, and IBE tests
+
+Consolidated finite-group checks for BDN forking & multi-signatures, BGLS aggregate &
+distinct-message signatures, BBG HIBE, and Boneh–Franklin IBE.
+-/
+
+set_option linter.privateModule false
+
+/-! ## BDNForking -/
+
+section BDNForkingSection
+
+namespace CslibFrontierTests.Crypto.BDNForking
+
+open Cslib Cslib.Crypto Cslib.Crypto.BDN Cslib.Crypto.Protocols Cslib.Probability
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+
+private abbrev d19 : PrimeDesc := ⟨19, by decide⟩
+
+local instance : Fact d7.val.Prime := ⟨d7.property⟩
+local instance : Fact d19.val.Prime := ⟨d19.property⟩
+
+/-- `Wins` boundary witnesses on `primePairing` at `d7`:
+1. Rejects a duplicate key list `[3, 3]` (`¬ Nodup`).
+2. Rejects a duplicate-free list `[2, 4]` missing `pk = 3`.
+3. Rejects an already-signed message `[true] ∈ [[true]]`.
+4. Accepts a duplicate-free list `[3, 4]` containing `pk = 3`, fresh message `[false]`, and valid
+   weighted multi-signature. -/
+example :
+    let w : primePairing.G₁.Carrier d7 → ZMod (primePairing.G₀.order d7) := fun pk => pk + 1
+    let h : primePairing.G₀.Carrier d7 := (5 : ZMod 7)
+    let σDup : primePairing.G₀.Carrier d7 := (w 3 * 3 + w 3 * 3) • h
+    let σMiss : primePairing.G₀.Carrier d7 := (w 2 * 2 + w 4 * 4) • h
+    let σGood : primePairing.G₀.Carrier d7 := (w 3 * 3 + w 4 * 4) • h
+    ¬ Wins (P := primePairing) (d := d7) (3 : ZMod 7)
+        ⟨⟨[(3 : ZMod 7), 3], [false], σDup⟩, h, w⟩ [[true]] ∧
+      ¬ Wins (P := primePairing) (d := d7) (3 : ZMod 7)
+        ⟨⟨[(2 : ZMod 7), 4], [false], σMiss⟩, h, w⟩ [[true]] ∧
+      ¬ Wins (P := primePairing) (d := d7) (3 : ZMod 7)
+        ⟨⟨[(3 : ZMod 7), 4], [true], σGood⟩, h, w⟩ [[true]] ∧
+      Wins (P := primePairing) (d := d7) (3 : ZMod 7)
+        ⟨⟨[(3 : ZMod 7), 4], [false], σGood⟩, h, w⟩ [[true]] := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro ⟨hnd, _, _, _⟩
+    exact (by decide : ¬ ([(3 : ZMod 7), 3]).Nodup) hnd
+  · intro ⟨_, hmem, _, _⟩
+    exact (by decide : (3 : ZMod 7) ∉ [(2 : ZMod 7), 4]) hmem
+  · intro ⟨_, _, hfresh, _⟩
+    exact hfresh List.mem_cons_self
+  · refine ⟨by decide, by decide, by decide, ?_⟩
+    change primePairing.pair d7 _ (1 : ZMod 7) = primePairing.pair d7 _ _
+    simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply,
+      keyAgg]
+    decide
+
+/-- Concrete `(1, 1, 1)`-query plain-public-key `Forger` exercising all three oracle channels
+(`Sign`, `H₀`, and `H₁`) and outputting a replayed signed message `[true]`. -/
+private noncomputable def replayBdnForger (P : PairingGroupFamily) (d : P.G₀.Desc) :
+    Forger P d where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge pk _ := do
+    let s ← OracleComp.query (spec := Spec P d) (.inl [true])
+    let _ ← OracleComp.query (spec := Spec P d) (.inr (.inl [false]))
+    let w ← OracleComp.query (spec := Spec P d) (.inr (.inr [pk]))
+    return ⟨[pk], [true], w pk • s⟩
+
+private theorem replayBdnForger_spec (P : PairingGroupFamily) (d : P.G₀.Desc)
+    [Fintype (P.G₀.Carrier d)] [Fintype (P.G₁.Carrier d)] :
+    let A := replayBdnForger P d
+    A.CallBounded 1 1 1 ∧ eufCmaGame P d A true = 0 := by
+  intro A
+  have hcb : A.CallBounded 1 1 1 := fun pk _ =>
+    ⟨((OracleComp.IsCostBounded.query (spec := Spec P d) (.inl [true])).bind fun _ =>
+      (OracleComp.IsCostBounded.query (spec := Spec P d) (.inr (.inl [false]))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (spec := Spec P d) (.inr (.inr [pk]))).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by simp [signCost]),
+     ((OracleComp.IsCostBounded.query (spec := Spec P d) (.inl [true])).bind fun _ =>
+      (OracleComp.IsCostBounded.query (spec := Spec P d) (.inr (.inl [false]))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (spec := Spec P d) (.inr (.inr [pk]))).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by simp [hash₀Cost]),
+     ((OracleComp.IsCostBounded.query (spec := Spec P d) (.inl [true])).bind fun _ =>
+      (OracleComp.IsCostBounded.query (spec := Spec P d) (.inr (.inl [false]))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (spec := Spec P d) (.inr (.inr [pk]))).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by simp [hash₁Cost])⟩
+  have hzero : eufCmaGame P d A true = 0 := by
+    by_contra hne
+    have hmem : true ∈ (eufCmaGame P d A).support := (PMF.mem_support_iff _ _).mpr hne
+    rw [eufCmaGame_eq] at hmem
+    simp only [A, replayBdnForger, bdnRun, interp_norm, gameHandler, StateT.run] at hmem
+    simp [Bind.bind, Pure.pure, StateT.bind, StateT.pure, Wins] at hmem
+  exact ⟨hcb, hzero⟩
+
+/-- Exercising all three oracle channels (`CallBounded 1 1 1`) and signing-query logging
+(`eufCmaGame = 0` on a replayed message) on `primePairing` at `d7`. -/
+example :
+    let A := replayBdnForger primePairing d7
+    A.CallBounded 1 1 1 ∧ eufCmaGame primePairing d7 A true = 0 := by
+  have ⟨hcb, hzero⟩ := replayBdnForger_spec primePairing d7
+  have hdec : ∀ (a b : ZMod d7.val),
+      @decide (a = b) (primePairing.G₀.instDecidableEqCarrier d7 a b) =
+        @decide (a = b) (ZMod.decidableEq d7.val a b) :=
+    fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
+  exact ⟨hcb, by simpa only [hdec] using hzero⟩
+
+/-- Concrete `(1, 1, 1)`-query `pk`-reading winning `Forger` on `primePairing` at `d19`: signs
+`[true]`, hashes `H₀([false])`, queries `H₁([pk, pk + 1])`, and outputs a valid 2-signer BDN
+multi-signature on the fresh message `[false]` with duplicate-free key list `[pk, pk + 1]`. -/
+private noncomputable def winBdnForger : Forger primePairing d19 where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge pk _ := do
+    let _ ← OracleComp.query (spec := Spec primePairing d19) (.inl [true])
+    let h₁ ← OracleComp.query (spec := Spec primePairing d19) (.inr (.inl [false]))
+    let pk' : primePairing.G₁.Carrier d19 := (pk : ZMod 19) + 1
+    let w ← OracleComp.query (spec := Spec primePairing d19) (.inr (.inr [pk, pk']))
+    return ⟨[pk, pk'], [false], (w pk * (pk : ZMod 19) + w pk' * (pk' : ZMod 19)) • h₁⟩
+
+private theorem winBdnForger_callBounded : winBdnForger.CallBounded 1 1 1 := fun pk _ =>
+  let pk' : primePairing.G₁.Carrier d19 := (pk : ZMod 19) + 1
+  ⟨((OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inl [true])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inr (.inl [false]))).bind
+      fun _ =>
+    (OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inr (.inr [pk, pk']))).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simp [signCost]),
+   ((OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inl [true])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inr (.inl [false]))).bind
+      fun _ =>
+    (OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inr (.inr [pk, pk']))).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simp [hash₀Cost]),
+   ((OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inl [true])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inr (.inl [false]))).bind
+      fun _ =>
+    (OracleComp.IsCostBounded.query (spec := Spec primePairing d19) (.inr (.inr [pk, pk']))).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simp [hash₁Cost])⟩
+
+private theorem eufCmaGame_winBdnForger_true :
+    eufCmaGame primePairing d19 winBdnForger true = 1 := by
+  have hfalse : eufCmaGame primePairing d19 winBdnForger false = 0 := by
+    by_contra hne
+    have hmem : false ∈ (eufCmaGame primePairing d19 winBdnForger).support :=
+      (PMF.mem_support_iff _ _).mpr hne
+    have hpair : ∀ (x y : ZMod 19), primePairing.pair d19 x y = x * y := fun x y => by
+      simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
+    have hne01 : ([false] : List Bool) ≠ [true] := by decide
+    have ho₀ : ROMSignature.oracle (ZMod 19) [true] [] =
+        (PMF.uniformOfFintype (ZMod 19)).map fun h₀ => (h₀, [([true], h₀)]) := by
+      change (ROMSignature.oracle (ZMod 19) [true]).run [] = _
+      rw [ROMSignature.run_oracle_of_lookup_eq_none rfl]
+      rfl
+    have ho₁ : ∀ h₀ : ZMod 19,
+        ROMSignature.oracle (ZMod 19) [false] [([true], h₀)] =
+          (PMF.uniformOfFintype (ZMod 19)).map fun h₁ =>
+            (h₁, [([false], h₁), ([true], h₀)]) := fun h₀ => by
+      change (ROMSignature.oracle (ZMod 19) [false]).run [([true], h₀)] = _
+      rw [ROMSignature.run_oracle_of_lookup_eq_none (by simp [hne01])]
+      rfl
+    rw [eufCmaGame_eq] at hmem
+    simp only [winBdnForger, bdnRun, interp_norm, gameHandler] at hmem
+    simp only [StateT.run, Bind.bind, Pure.pure, pmf_norm, ho₀, ho₁] at hmem
+    supp_cases hmem with ⟨α, h₀, h₁, w, hw, hfin⟩
+    have hw_eq : w.2 = [([α • (1 : ZMod 19), α • 1 + 1], w.1)] := by
+      simp only [ROMSignature.oracle, memoize, List.lookup_nil, pmf_norm] at hw
+      supp_cases hw with ⟨w₀, hpair_w⟩
+      rw [hpair_w]
+    have hr₁ : ROMSignature.oracle (ZMod 19) [false] [([false], h₁), ([true], h₀)] =
+        PMF.pure (h₁, [([false], h₁), ([true], h₀)]) :=
+      ROMSignature.run_oracle_of_lookup_eq_some (by simp [List.lookup, BEq.beq])
+    rw [hw_eq] at hfin
+    obtain ⟨_, h1eq, a₁, ha₁, hfin⟩ := hfin
+    rw [hr₁, PMF.support_pure, Set.mem_singleton_iff] at h1eq
+    subst h1eq
+    simp only [ROMSignature.oracle, memoize, List.lookup, beq_self_eq_true,
+      PMF.monad_pure_eq_pure, PMF.support_pure, Set.mem_singleton_iff] at ha₁
+    subst ha₁
+    have hα : (α : ZMod 19) ≠ α + 1 := fun h => by
+      have : (1 : ZMod 19) = 0 := by linear_combination -h
+      exact absurd this (by decide)
+    have hwin : Wins (P := primePairing) (d := d19) (α • (1 : ZMod 19))
+        ⟨⟨[α • (1 : ZMod 19), α • 1 + 1], [false],
+          (w.1 (α • (1 : ZMod 19)) * (α • (1 : ZMod 19)) +
+            w.1 (α • (1 : ZMod 19) + 1) * (α • (1 : ZMod 19) + 1)) • h₁⟩, h₁, w.1⟩ [[true]] := by
+      refine ⟨by simp [List.nodup_cons, smul_eq_mul, mul_one, hα], List.mem_cons_self,
+        by simp [hne01], ?_⟩
+      change primePairing.pair d19 _ (1 : ZMod 19) = primePairing.pair d19 h₁ (keyAgg _ _)
+      simp only [hpair, keyAgg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+        smul_eq_mul, mul_one, add_zero]
+      ring
+    simp only [hwin, decide_true, Bool.false_eq_true] at hfin
+  have hsum := (eufCmaGame primePairing d19 winBdnForger).tsum_coe
+  rw [tsum_bool] at hsum
+  simpa [hfalse] using hsum
+
+/-- Concrete `< 1` error-regime winning witness on `primePairing` at `d19` (`q = 19`):
+`winBdnForger` wins `eufCmaGame` with probability `1` while the additive error terms in
+`succProbability_eufCmaGame_le_coCdh` sum to `15.88 / 19 < 1`, forcing strictly positive co-CDH
+success probability. -/
+example :
+    let coCdhGame := do
+      let α ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d19))
+      let β ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d19))
+      let z ← forkCoCDHReduction winBdnForger (1 + 1 + 1 + 2) (1 + 1)
+        ((PMF.uniformOfFintype (Fin (1 + 1))).map fun i => decide (i.val = 0))
+        (α • primePairing.G₀.generator d19) (α • primePairing.G₁.generator d19)
+        (β • primePairing.G₀.generator d19)
+      return decide (z = (α * β) • primePairing.G₀.generator d19)
+    winBdnForger.CallBounded 1 1 1 ∧
+      eufCmaGame primePairing d19 winBdnForger true = 1 ∧
+      2.72 * ((1 : ℕ) + 1 : ℝ) * ((1 + 1 : ℝ) / primePairing.G₀.order d19) +
+        ((1 + 1 + 1 + 2 : ℝ) / primePairing.G₀.order d19) < 1 ∧
+      (1 : ℝ) ≤ 2.72 * ((1 : ℕ) + 1 : ℝ) * (((1 + 1 : ℝ) / primePairing.G₀.order d19) +
+        Real.sqrt ((1 + 1 : ℝ) * Game.succProbability coCdhGame)) +
+        ((1 + 1 + 1 + 2 : ℝ) / primePairing.G₀.order d19) ∧
+      (0 : ℝ) < Game.succProbability coCdhGame := by
+  intro coCdhGame
+  have h1 := eufCmaGame_winBdnForger_true
+  have hsucc : Game.succProbability (eufCmaGame primePairing d19 winBdnForger) = 1 := by
+    simp [Game.succProbability, h1]
+  have hdec : ∀ (a b : ZMod d19.val),
+      @decide (a = b) (primePairing.G₀.instDecidableEqCarrier d19 a b) =
+        @decide (a = b) (ZMod.decidableEq d19.val a b) :=
+    fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
+  have hcdh : (1 : ℝ) ≤ 2.72 * ((1 : ℕ) + 1 : ℝ) * (((1 + 1 : ℝ) / primePairing.G₀.order d19) +
+      Real.sqrt ((1 + 1 : ℝ) * Game.succProbability coCdhGame)) +
+      ((1 + 1 + 1 + 2 : ℝ) / primePairing.G₀.order d19) := by
+    have h := succProbability_eufCmaGame_le_coCdh winBdnForger winBdnForger_callBounded
+    rw [hsucc] at h
+    simpa only [coCdhGame, hdec, NNReal.coe_one, Nat.cast_one] using h
+  have herr : 2.72 * ((1 : ℕ) + 1 : ℝ) * ((1 + 1 : ℝ) / primePairing.G₀.order d19) +
+      ((1 + 1 + 1 + 2 : ℝ) / primePairing.G₀.order d19) < 1 := by
+    have hq : (primePairing.G₀.order d19 : ℝ) = 19 := by norm_num [primePairing, d19]
+    rw [hq]
+    norm_num
+  have hpos : (0 : ℝ) < Game.succProbability coCdhGame := by
+    by_contra hle
+    have hzero : (Game.succProbability coCdhGame : ℝ) = 0 :=
+      le_antisymm (not_lt.mp hle) (NNReal.coe_nonneg _)
+    rw [hzero, mul_zero, Real.sqrt_zero, add_zero] at hcdh
+    linarith
+  exact ⟨winBdnForger_callBounded, h1, herr, hcdh, hpos⟩
+
+end CslibFrontierTests.Crypto.BDNForking
+
+end BDNForkingSection
+
+/-! ## BDNMultiSig -/
+
+section BDNMultiSigSection
+
+namespace CslibFrontierTests.Crypto.BDNMultiSig
+
+open Cslib Cslib.Crypto Cslib.Crypto.BDN Cslib.Probability
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+open scoped ENNReal
+
+/-- Self-pairing `e(x, y) = x * y` on `ZMod 11`. -/
+private abbrev e11 : ZMod 11 →ₗ[ZMod 11] ZMod 11 →ₗ[ZMod 11] ZMod 11 :=
+  LinearMap.mul (ZMod 11) (ZMod 11)
+
+local instance : Fact d7.val.Prime := ⟨d7.property⟩
+
+/-- Honest 3-signer share aggregation and weighted aggregation of plain BLS signatures both verify
+over `ZMod 11`, yield a nonzero aggregate key, remain invariant under permutation, and reject a
+tampered signature. -/
+example :
+    let a : ZMod 11 → List (ZMod 11) → ZMod 11 := fun pk _ => pk + 2
+    let sks : List (ZMod 11) := [3, 5, 7]
+    let L := sks.map (· • (1 : ZMod 11))
+    let σ := (sks.map fun sk => sign a sk (sk • 1) L 4).sum
+    multiVerify e11 1 a L 4 σ ∧
+      multiVerify e11 1 a L 4 (aggregateWeighted a L (sks.map (· • (4 : ZMod 11)))) ∧
+      multiVerify e11 1 a [7, 3, 5] 4 σ ∧
+      ¬ multiVerify e11 1 a L 4 (σ + 1) ∧
+      keyAgg a L ≠ 0 := by
+  intro a sks L σ
+  have hhon : multiVerify e11 1 a L 4 σ := multiVerify_honest e11 1 a sks 4
+  have hperm : L.Perm [7, 3, 5] := by decide
+  refine ⟨hhon, ?_, (multiVerify_perm e11 1 hperm (fun _ _ => rfl) 4 σ).mp hhon,
+    by decide, by decide⟩
+  exact multiVerify_weighted_of_verify e11 1 a L 4 _ (by decide) (by decide)
+
+/-- Non-degenerate unweighted rogue-key forgery over `ZMod 11` (`pk₁ = 3`, `β = 5`, `pk₂ = 2 ≠ 3`,
+`h = 4`, `σ = 9`) and `β = 0` key cancellation (`pk₂ = 8 = -3`, `keyAgg = 0`), contrasted with
+exact uniformity on `ZMod 11` for both 2-key and 3-key duplicate-free lists under a uniform weight
+for `pk₁ = 3`. -/
+example :
+    multiVerify e11 1 (fun _ _ => 1) [3, 2] 4 9 ∧
+      keyAgg (fun _ _ => (1 : ZMod 11)) [(3 : ZMod 11), -3] = 0 ∧
+      ((PMF.uniformOfFintype (ZMod 11)).map fun a₁ =>
+        keyAgg (fun pk _ => Function.update (fun _ => (6 : ZMod 11)) (3 : ZMod 11) a₁ pk)
+          [(3 : ZMod 11), 2]) = PMF.uniformOfFintype (ZMod 11) ∧
+      ((PMF.uniformOfFintype (ZMod 11)).map fun a₁ =>
+        keyAgg (fun pk _ => Function.update (fun pk : ZMod 11 => pk + 1) (3 : ZMod 11) a₁ pk)
+          [(3 : ZMod 11), 2, 7]) = PMF.uniformOfFintype (ZMod 11) := by
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+  refine ⟨by decide, by decide, ?_, ?_⟩
+  · exact uniform_keyAgg (by simp) (by decide) (by decide) (by decide +revert) _
+  · exact uniform_keyAgg (by simp) (by decide) (by decide) (by decide +revert) _
+
+/-- Necessity of `pk₁ ≠ 0` in `uniform_keyAgg`: when `pk₁ = 0` and all other weights are `0`, the
+aggregate key hits `0` with probability `1 ≠ 1 / 11`. -/
+example :
+    ((PMF.uniformOfFintype (ZMod 11)).map fun a₁ =>
+      keyAgg (fun pk _ => Function.update (fun _ => (0 : ZMod 11)) (0 : ZMod 11) a₁ pk)
+        [(0 : ZMod 11), 2]) 0 = 1 := by
+  have h20 : (2 : ZMod 11) ≠ 0 := by decide
+  have hconst : (fun a₁ : ZMod 11 =>
+      keyAgg (fun pk _ => Function.update (fun _ => (0 : ZMod 11)) (0 : ZMod 11) a₁ pk)
+        [(0 : ZMod 11), 2]) = fun _ => 0 :=
+    funext fun a₁ => by simp [keyAgg, Function.update, h20]
+  rw [hconst]
+  simp only [PMF.map, Function.comp_def, PMF.bind_const, PMF.pure_apply, ↓reduceIte]
+
+/-- KOSK extraction with multiplicity `c = 2` and two co-signers (`sks = [4, 7]`) over `ZMod 11`,
+recovering a valid plain BLS signature for `pk = 3`. -/
+example :
+    let pk : ZMod 11 := 3
+    let sks : List (ZMod 11) := [4, 7]
+    let h : ZMod 11 := 5
+    let σ : ZMod 11 := (2 * 3 + 4 + 7) • h
+    e11 ((2 : ZMod 11)⁻¹ • (σ - (sks.map (· • h)).sum)) 1 = e11 h pk := by
+  intro pk sks h σ
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+  have hperm : [4, 3, 7, 3].Perm (List.replicate 2 pk ++ sks.map (· • (1 : ZMod 11))) := by
+    decide +revert
+  exact koskExtract_verify e11 1 hperm (by decide +revert) (by decide +revert)
+
+/-- `forkExtract_coCdh` on `primePairing` at `d7` (`p = 7`, `α = 3`, `β = 5`, co-signer `2`, weights
+`2` vs `6` at `pk* = 3`). -/
+example :
+    let a₁ : primePairing.G₁.Carrier d7 → List (primePairing.G₁.Carrier d7) →
+        ZMod (primePairing.G₀.order d7) := fun pk _ => if pk = (3 : ZMod 7) then 2 else 4
+    let a₂ : primePairing.G₁.Carrier d7 → List (primePairing.G₁.Carrier d7) →
+        ZMod (primePairing.G₀.order d7) := fun pk _ => if pk = (3 : ZMod 7) then 6 else 4
+    let L : List (primePairing.G₁.Carrier d7) := [(3 : ZMod 7), (2 : ZMod 7)]
+    let σ₁ : primePairing.G₀.Carrier d7 := (1 : ZMod 7) • (5 : ZMod 7) • keyAgg a₁ L
+    let σ₂ : primePairing.G₀.Carrier d7 := (2 : ZMod 7) • (5 : ZMod 7) • keyAgg a₂ L
+    (a₁ (3 : ZMod 7) L - a₂ (3 : ZMod 7) L)⁻¹ •
+      ((1 : ZMod 7)⁻¹ • σ₁ - (2 : ZMod 7)⁻¹ • σ₂) =
+        ((3 : ZMod 7) * (5 : ZMod 7)) • primePairing.G₀.generator d7 := by
+  intro a₁ a₂ L σ₁ σ₂
+  have hpair : ∀ (x y : ZMod 7), primePairing.pair d7 x y = x * y := fun x y => by
+    simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
+  have h3 : (3 : ZMod 7) • primePairing.G₁.generator d7 = (3 : ZMod 7) := mul_one _
+  have hLnd : L.Nodup := by decide
+  have hLmem : (3 : ZMod 7) • primePairing.G₁.generator d7 ∈ L := by rw [h3]; simp [L]
+  have hdiff : a₁ ((3 : ZMod 7) • primePairing.G₁.generator d7) L ≠
+      a₂ ((3 : ZMod 7) • primePairing.G₁.generator d7) L := by
+    rw [h3]; simp only [a₁, a₂, ↓reduceIte]; decide
+  refine forkExtract_coCdh primePairing d7 (α := 3) (β := 5) (r₁ := 1) (r₂ := 2)
+    hLnd hLmem (fun x _ hx => by rw [h3] at hx; simp [a₁, a₂, hx]) hdiff
+    (by decide) (by decide) ?_ ?_
+  · change primePairing.pair d7 σ₁ (1 : ZMod 7) =
+      primePairing.pair d7 ((1 : ZMod 7) * ((5 : ZMod 7) * 1)) (keyAgg a₁ L)
+    rw [hpair, hpair]
+    change (1 : ZMod 7) * (5 * keyAgg a₁ L) * 1 = 1 * (5 * 1) * keyAgg a₁ L
+    ring
+  · change primePairing.pair d7 σ₂ (1 : ZMod 7) =
+      primePairing.pair d7 ((2 : ZMod 7) * ((5 : ZMod 7) * 1)) (keyAgg a₂ L)
+    rw [hpair, hpair]
+    change (2 : ZMod 7) * (5 * keyAgg a₂ L) * 1 = 2 * (5 * 1) * keyAgg a₂ L
+    ring
+
+/-- `KoskWins` boundary checks on `primePairing` at `d7`: rejects a replayed signed message and
+multiplicity `7 ≡ 0 (mod 7)`, and accepts a fresh message with a valid unweighted multi-signature
+for multiplicity `2` and one known co-signer `sk = 4`. -/
+example :
+    ¬ KoskWins (P := primePairing) (d := d7) (3 : ZMod 7)
+        ⟨2, [4], [true], (2 * 3 + 4 : ZMod 7) • (5 : ZMod 7)⟩ (5 : ZMod 7) [[true]] ∧
+      ¬ KoskWins (P := primePairing) (d := d7) (3 : ZMod 7)
+        ⟨7, [4], [false], (4 : ZMod 7) • (5 : ZMod 7)⟩ (5 : ZMod 7) [[true]] ∧
+      KoskWins (P := primePairing) (d := d7) (3 : ZMod 7)
+        ⟨2, [4], [false], (2 * 3 + 4 : ZMod 7) • (5 : ZMod 7)⟩ (5 : ZMod 7) [[true]] := by
+  refine ⟨by simp [KoskWins], ?_, ?_⟩
+  · intro ⟨h7, _, _⟩
+    exact h7 (by decide)
+  · refine ⟨by decide, by decide, ?_⟩
+    change primePairing.pair d7 ((2 * 3 + 4 : ZMod 7) * 5) (1 : ZMod 7) =
+      primePairing.pair d7 5 ((1 : ZMod 7) * 3 + ((1 : ZMod 7) * 3 + ((1 : ZMod 7) * (4 * 1) + 0)))
+    simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
+    ring
+
+/-- Concrete `(1, 2)`-query `KoskForger` that hashes `[false]`, signs `[true]`, hashes `[true]`,
+and replays the signed message `[true]` with multiplicity `2` and one known co-signer `sk = 4`. -/
+private noncomputable def replayForger (P : PairingGroupFamily) (d : P.G₀.Desc) :
+    KoskForger P d where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge _ _ := do
+    let _ ← OracleComp.query (.inr [false])
+    let s ← OracleComp.query (.inl [true])
+    let h ← OracleComp.query (.inr [true])
+    return ⟨2, [4], [true],
+      (2 : ZMod (P.G₀.order d)) • s + (4 : ZMod (P.G₀.order d)) • h⟩
+
+private theorem replayForger_spec (P : PairingGroupFamily) (d : P.G₀.Desc)
+    [Fintype (P.G₀.Carrier d)] :
+    let A := replayForger P d
+    A.CallBounded 1 2 ∧ (koskToBls A).CallBounded 1 3 ∧ koskGame P d A true = 0 := by
+  intro A
+  have hcb : A.CallBounded 1 2 := fun _ _ =>
+    ⟨((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [false])).bind
+      fun _ => (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [true])).bind
+      fun _ => (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide),
+     ((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [false])).bind
+      fun _ => (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [true])).bind
+      fun _ => (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)⟩
+  have hzero : koskGame P d A true = 0 := by
+    by_contra hne
+    have hmem : true ∈ (koskGame P d A).support := (PMF.mem_support_iff _ _).mpr hne
+    rw [koskGame_eq] at hmem
+    simp only [A, replayForger, interp_norm, handler, StateT.run] at hmem
+    simp [Bind.bind, Pure.pure, StateT.bind, StateT.pure, KoskWins] at hmem
+  exact ⟨hcb, hcb.koskToBls, hzero⟩
+
+/-- Exercising signing-query logging, hash querying, `koskToBls` query overhead, and `koskGame = 0`
+on a replayed signature on `primePairing` at `d7`. -/
+example :
+    let A := replayForger primePairing d7
+    A.CallBounded 1 2 ∧ (koskToBls A).CallBounded 1 3 ∧ koskGame primePairing d7 A true = 0 := by
+  have ⟨hcb, hto, hzero⟩ := replayForger_spec primePairing d7
+  have hdec : ∀ (a b : ZMod d7.val),
+      @decide (a = b) (primePairing.G₀.instDecidableEqCarrier d7 a b) =
+        @decide (a = b) (ZMod.decidableEq d7.val a b) :=
+    fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
+  exact ⟨hcb, hto, by simpa only [hdec] using hzero⟩
+
+/-- Concrete `(1, 1)`-query `pk`-reading winning `KoskForger` on `primePairing` at `d7`: signs
+`[false]`, hashes `[true]`, and outputs a valid unweighted multi-signature on `[true]` for
+multiplicity `2` and known co-signer `sk = 4` using `pk = α • 1 = α` in `ZMod 7`. -/
+private noncomputable def winKoskForger : KoskForger primePairing d7 where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge pk _ := do
+    let _ ← OracleComp.query (.inl [false])
+    let h ← OracleComp.query (.inr [true])
+    return ⟨2, [4], [true], (2 * (pk : ZMod 7) + 4) • h⟩
+
+private theorem winKoskForger_callBounded : winKoskForger.CallBounded 1 1 := fun _ _ =>
+  ⟨((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by decide),
+   ((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by decide)⟩
+
+private theorem koskGame_winKoskForger_true :
+    koskGame primePairing d7 winKoskForger true = 1 := by
+  have hfalse : koskGame primePairing d7 winKoskForger false = 0 := by
+    by_contra hne
+    have hmem : false ∈ (koskGame primePairing d7 winKoskForger).support :=
+      (PMF.mem_support_iff _ _).mpr hne
+    have hne01 : ([true] : List Bool) ≠ [false] := by decide
+    have ho₀ : oracle (ZMod 7) [false] [] =
+        (PMF.uniformOfFintype (ZMod 7)).map fun h₀ => (h₀, [([false], h₀)]) := by
+      change (oracle (ZMod 7) [false]).run [] = _
+      rw [run_oracle_of_lookup_eq_none rfl]
+      rfl
+    have ho₁ : ∀ h₀ : ZMod 7,
+        oracle (ZMod 7) [true] [([false], h₀)] =
+          (PMF.uniformOfFintype (ZMod 7)).map fun h₁ =>
+            (h₁, [([true], h₁), ([false], h₀)]) := fun h₀ => by
+      change (oracle (ZMod 7) [true]).run [([false], h₀)] = _
+      rw [run_oracle_of_lookup_eq_none (by simp [hne01])]
+      rfl
+    rw [koskGame_eq] at hmem
+    simp only [winKoskForger, interp_norm, handler, PairingGroupFamily.blsTypedROMScheme] at hmem
+    simp only [StateT.run, Functor.map, Bind.bind, Pure.pure, pmf_norm, ho₀, ho₁] at hmem
+    supp_cases hmem with ⟨α, h₀, h₁, hfin⟩
+    have hr₁ : oracle (ZMod 7) [true] [([true], h₁), ([false], h₀)] =
+        PMF.pure (h₁, [([true], h₁), ([false], h₀)]) :=
+      run_oracle_of_lookup_eq_some (by simp [List.lookup, BEq.beq])
+    have hwin : KoskWins (P := primePairing) (d := d7) α
+        ⟨2, [4], [true], (2 * α + 4) * h₁⟩ h₁ [[false]] := by
+      refine ⟨?_, ?_, ?_⟩
+      · change (2 : ZMod 7) ≠ 0
+        decide
+      · change ([true] : List Bool) ∉ [[false]]
+        decide
+      · change primePairing.pair d7 ((2 * α + 4) * h₁) (1 : ZMod 7) =
+          primePairing.pair d7 h₁ ((1 : ZMod 7) * α +
+            ((1 : ZMod 7) * α + ((1 : ZMod 7) * (4 * 1) + 0)))
+        simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
+        ring
+    simp only [hr₁, pmf_norm, PMF.support_pure, Set.mem_singleton_iff] at hfin
+    obtain ⟨_, rfl, hfin⟩ := hfin
+    simp only [smul_eq_mul, mul_one, decide_eq_false_iff_not, Bool.false_eq] at hfin
+    exact hfin hwin
+  have hsum := (koskGame primePairing d7 winKoskForger).tsum_coe
+  rw [tsum_bool] at hsum
+  simpa [hfalse] using hsum
+
+/-- Concrete `pk`-reading winning witness on `primePairing` at `d7`: `winKoskForger` calls both
+`Sign` and `H₀`, satisfies `KoskForger.CallBounded 1 1` (and `(koskToBls winKoskForger)` satisfies
+`CallBounded 1 2`), wins `koskGame` with probability `1`, and gives positive LHS `1` in both
+`succProbability_koskGame_le_single` and `succProbability_koskGame_le_coCdh`. -/
+example :
+    winKoskForger.CallBounded 1 1 ∧
+      (koskToBls winKoskForger).CallBounded 1 2 ∧
+      koskGame primePairing d7 winKoskForger true = 1 ∧
+      (1 : NNReal) ≤ Game.succProbability
+        (eufCmaGame (primePairing.blsTypedROMScheme d7) (koskToBls winKoskForger)) ∧
+      (1 : ℝ) ≤ 2.72 * ((1 : ℕ) + 1 : ℝ) * (Game.succProbability (do
+        let α ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d7))
+        let β ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d7))
+        let z ← primePairing.blsBankedReduction d7 (koskToBls winKoskForger) (1 + (1 + 1) + 1)
+          ((PMF.uniformOfFintype (Fin (1 + 1))).map fun i => decide (i.val = 0))
+          (α • primePairing.G₀.generator d7) (α • primePairing.G₁.generator d7)
+          (β • primePairing.G₀.generator d7)
+        return decide (z = (α * β) • primePairing.G₀.generator d7)) : ℝ) := by
+  have h1 := koskGame_winKoskForger_true
+  have hsucc : Game.succProbability (koskGame primePairing d7 winKoskForger) = 1 := by
+    simp [Game.succProbability, h1]
+  have hsingle := succProbability_koskGame_le_single winKoskForger
+  have hcdh := succProbability_koskGame_le_coCdh winKoskForger winKoskForger_callBounded
+  rw [hsucc] at hsingle hcdh
+  have hdec : ∀ (a b : ZMod d7.val),
+      @decide (a = b) (primePairing.G₀.instDecidableEqCarrier d7 a b) =
+        @decide (a = b) (ZMod.decidableEq d7.val a b) :=
+    fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
+  exact ⟨winKoskForger_callBounded, winKoskForger_callBounded.koskToBls, h1, hsingle,
+    by simpa only [hdec, NNReal.coe_one] using hcdh⟩
+
+end CslibFrontierTests.Crypto.BDNMultiSig
+
+end BDNMultiSigSection
+
+/-! ## BGLSAggregate -/
+
+section BGLSAggregateSection
+
+namespace CslibFrontierTests.Crypto.BGLSAggregate
+
+open Cslib Cslib.Crypto Cslib.Crypto.BGLS Cslib.Probability
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+
+/-- Self-pairing `e(x, y) = x * y` on `ZMod 11`. -/
+private abbrev e11 : ZMod 11 →ₗ[ZMod 11] ZMod 11 →ₗ[ZMod 11] ZMod 11 :=
+  LinearMap.mul (ZMod 11) (ZMod 11)
+
+local instance : Fact d7.val.Prime := ⟨d7.property⟩
+
+/-- Honest 3-signer aggregation, incremental append, permutation invariance, and tampered-signature
+and unequal-length rejection over `ZMod 11`. -/
+example :
+    let sks : List (ZMod 11) := [2, 3, 7]
+    let pks := sks.map (· • (1 : ZMod 11))
+    let hs : List (ZMod 11) := [4, 5, 6]
+    let σ := (List.zipWith (· • ·) sks hs).sum
+    verify e11 1 pks hs σ ∧
+      verify e11 1 (pks ++ [5]) (hs ++ [8]) (σ + (5 : ZMod 11) • 8) ∧
+      verify e11 1 [7, 2, 3] [6, 4, 5] σ ∧
+      ¬ verify e11 1 pks hs (σ + 1) ∧
+      ¬ verify e11 1 pks [4, 5] σ := by
+  intro sks pks hs σ
+  have hhon : verify e11 1 pks hs σ := verify_sum_honest e11 1 rfl
+  have hsingle : verify e11 1 [5] [8] ((5 : ZMod 11) • 8) := by decide
+  have hperm : (pks.zip hs).Perm ([7, 2, 3].zip [6, 4, 5]) := by decide
+  refine ⟨hhon, verify_append hhon hsingle,
+    (verify_perm e11 1 (pks₁ := pks) (hs₁ := hs) (pks₂ := [7, 2, 3]) (hs₂ := [6, 4, 5]) σ
+      rfl rfl hperm).mp hhon, by decide, by decide⟩
+
+/-- Non-degenerate algebraic rogue-key forgery (`pk₁ = 3`, `β = 5`, `pk₂ = 2 ≠ 0`, `pk₂ ≠ 3`,
+`h = 4`, `σ = 9 ≠ 0`) and `β = 0` cancellation (`pk₂ = -3`, `σ = 0`), plus the probability-one
+zero-query typed-ROM rogue-key attack on `primePairing` at `d7`. -/
+example :
+    let pk₂ : ZMod 11 := (5 : ZMod 11) • 1 - 3
+    pk₂ ≠ 0 ∧ pk₂ ≠ 3 ∧ verify e11 1 [3, pk₂] [4, 4] ((5 : ZMod 11) • 4) ∧
+      verify e11 1 [3, -3] [4, 4] 0 ∧
+      (rogueKeyForger primePairing d7).CallBounded 0 0 ∧
+      Game.succProbability (unrestrictedGame primePairing d7 (rogueKeyForger primePairing d7)) =
+        1 := by
+  exact ⟨by decide, by decide, rogueKey_attack e11 1 3 4 5,
+    by simpa using rogueKey_attack e11 1 3 4 0,
+    callBounded_rogueKeyForger primePairing d7,
+    succProbability_unrestrictedGame_rogueKeyForger_eq_one primePairing d7⟩
+
+/-- Boundary witnesses for `koskAdmissible` on `primePairing` at `d7`:
+1. Strictness over single-occurrence KOSK: `pk = 3` repeats on signed `[false]` and fresh `[true]`,
+   so `pks.count pk = 2 ≠ 1` yet `koskAdmissible = true` (and `asigFresh = true`).
+2. Rejects an uncertified non-challenge key (`sk = none` for `pk' = 4 ≠ 3`).
+3. Rejects two fresh occurrences of `pk = 3` (`countP = 2 ≠ 1`).
+4. Accepts a single-occurrence certified fresh forgery via `koskAdmissible_of_count_one`. -/
+example :
+    let pk : primePairing.G₁.Carrier d7 := (3 : ZMod 7)
+    let pks : List (primePairing.G₁.Carrier d7) := [(3 : ZMod 7), 3, 4]
+    let ms : List (List Bool) := [[false], [true], [false, true]]
+    let sks : List (Option (ZMod (primePairing.G₀.order d7))) := [none, none, some 4]
+    let signed : List (List Bool) := [[false]]
+    koskAdmissible primePairing d7 pk pks ms sks signed = true ∧
+      pks.count pk = 2 ∧
+      AggregateSignature.asigFresh pk pks ms signed = true ∧
+      koskAdmissible primePairing d7 pk pks ms [none, none, none] signed = false ∧
+      koskAdmissible primePairing d7 pk pks ms sks [] = false ∧
+      koskAdmissible primePairing d7 pk [(3 : ZMod 7), 4] [[true], [false]] [none, some 4]
+        signed = true := by
+  intro pk pks ms sks signed
+  have hadm : koskAdmissible primePairing d7 pk pks ms sks signed = true := by
+    simp only [koskAdmissible, pk, pks, ms, sks, signed]
+    decide
+  have hfr : AggregateSignature.asigFresh pk pks ms signed = true := by
+    convert asigFresh_of_koskAdmissible primePairing d7 hadm
+  refine ⟨hadm, by decide, hfr, ?_, ?_, ?_⟩
+  · simp only [koskAdmissible, pk, pks, ms, signed]
+    decide
+  · simp only [koskAdmissible, pk, pks, ms, sks]
+    decide
+  · exact koskAdmissible_of_count_one primePairing d7 rfl (by decide)
+      (by simp only [pk]; decide) (by decide)
+
+/-- Concrete `(1, 1)`-query `KoskForger` that signs `[false]`, hashes `[true]`, and replays the
+already-signed message `[false]` on both entries alongside a certified co-signer `sk = 2` (so
+`countP = 0` for every challenge key `pk`). -/
+private noncomputable def replayKoskForger (P : PairingGroupFamily) (d : P.G₀.Desc) :
+    KoskForger P d where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge pk _ := do
+    let s ← OracleComp.query (.inl [false])
+    let _ ← OracleComp.query (.inr [true])
+    return ⟨[pk, (2 : ZMod (P.G₀.order d)) • P.G₁.generator d], [[false], [false]],
+      [none, some 2], s + (2 : ZMod (P.G₀.order d)) • s⟩
+
+private theorem replayKoskForger_spec (P : PairingGroupFamily) (d : P.G₀.Desc)
+    [Fintype (P.G₀.Carrier d)] :
+    let A := replayKoskForger P d
+    A.CallBounded 1 1 ∧
+      (koskToSingleForger P d 3 A).CallBounded 1 (1 + 3) ∧
+      koskGame P d 3 A true = 0 := by
+  intro A
+  have hcb : A.CallBounded 1 1 := fun _ _ =>
+    ⟨((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind
+      fun _ => (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide),
+     ((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind
+      fun _ => (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)⟩
+  have hzero : koskGame P d 3 A true = 0 := by
+    by_contra hne
+    have hmem : true ∈ (koskGame P d 3 A).support := (PMF.mem_support_iff _ _).mpr hne
+    rw [koskGame_eq] at hmem
+    simp only [A, replayKoskForger, interp_norm, handler, StateT.run] at hmem
+    simp [Bind.bind, Pure.pure, StateT.bind, StateT.pure, koskAdmissible] at hmem
+  exact ⟨hcb, callBounded_koskToSingleForger P d 3 hcb, hzero⟩
+
+/-- Exercising signing-query logging (`koskGame = 0` on a replayed message) and `koskToSingleForger`
+query overhead `(1, 1) → (1, 1 + 3)` on `primePairing` at `d7` with `N = 3`. -/
+example :
+    let A := replayKoskForger primePairing d7
+    A.CallBounded 1 1 ∧
+      (koskToSingleForger primePairing d7 3 A).CallBounded 1 (1 + 3) ∧
+      koskGame primePairing d7 3 A true = 0 := by
+  have ⟨hcb, hto, hzero⟩ := replayKoskForger_spec primePairing d7
+  have hdec : ∀ (a b : ZMod d7.val),
+      @decide (a = b) (primePairing.G₀.instDecidableEqCarrier d7 a b) =
+        @decide (a = b) (ZMod.decidableEq d7.val a b) :=
+    fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
+  exact ⟨hcb, hto, by simpa only [hdec] using hzero⟩
+
+/-- Concrete `(1, 2)`-query winning `KoskForger` on `primePairing` at `d7`: since `pk = α • 1 = α`
+in `ZMod 7`, it signs `[false]`, hashes `[true]` and `[false, true]`, and outputs a 3-signer
+aggregate repeating `pk` on the already-signed `[false]`, adding a fresh `(pk, [true])`, and
+certifying co-signer `pk + 1`. -/
+private noncomputable def winKoskForger : KoskForger primePairing d7 where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge pk _ := do
+    let s ← OracleComp.query (.inl [false])
+    let h₁ ← OracleComp.query (.inr [true])
+    let h₂ ← OracleComp.query (.inr [false, true])
+    let pk' : primePairing.G₁.Carrier d7 := (pk : ZMod 7) + 1
+    let sk' : ZMod (primePairing.G₀.order d7) := pk'
+    return ⟨[pk, pk, pk'], [[false], [true], [false, true]], [none, none, some sk'],
+      s + (pk : ZMod 7) • h₁ + sk' • h₂⟩
+
+private theorem winKoskForger_callBounded : winKoskForger.CallBounded 1 2 := fun _ _ =>
+  ⟨((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [false, true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide),
+   ((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [false, true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)⟩
+
+private theorem koskGame_winKoskForger_true :
+    koskGame primePairing d7 3 winKoskForger true = 1 := by
+  have hfalse : koskGame primePairing d7 3 winKoskForger false = 0 := by
+    by_contra hne
+    have hmem : false ∈ (koskGame primePairing d7 3 winKoskForger).support :=
+      (PMF.mem_support_iff _ _).mpr hne
+    have hpair : ∀ (x y : ZMod 7), primePairing.pair d7 x y = x * y := fun x y => by
+      simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
+    have hne01 : ([true] : List Bool) ≠ [false] := by decide
+    have hne02 : ([false, true] : List Bool) ≠ [false] := by decide
+    have hne12 : ([false, true] : List Bool) ≠ [true] := by decide
+    have ho₀ : oracle (ZMod 7) [false] [] =
+        (PMF.uniformOfFintype (ZMod 7)).map fun h₀ => (h₀, [([false], h₀)]) := by
+      change (oracle (ZMod 7) [false]).run [] = _
+      rw [run_oracle_of_lookup_eq_none rfl]
+      rfl
+    have ho₁ : ∀ h₀ : ZMod 7,
+        oracle (ZMod 7) [true] [([false], h₀)] =
+          (PMF.uniformOfFintype (ZMod 7)).map fun h₁ =>
+            (h₁, [([true], h₁), ([false], h₀)]) := fun h₀ => by
+      change (oracle (ZMod 7) [true]).run [([false], h₀)] = _
+      rw [run_oracle_of_lookup_eq_none (by simp [hne01])]
+      rfl
+    have ho₂ : ∀ h₀ h₁ : ZMod 7,
+        oracle (ZMod 7) [false, true] [([true], h₁), ([false], h₀)] =
+          (PMF.uniformOfFintype (ZMod 7)).map fun h₂ =>
+            (h₂, [([false, true], h₂), ([true], h₁), ([false], h₀)]) := fun h₀ h₁ => by
+      change (oracle (ZMod 7) [false, true]).run [([true], h₁), ([false], h₀)] = _
+      rw [run_oracle_of_lookup_eq_none (by simp [hne02, hne12])]
+      rfl
+    rw [koskGame_eq] at hmem
+    simp only [winKoskForger, hashAll, interp_norm, handler,
+      PairingGroupFamily.blsTypedROMScheme] at hmem
+    simp only [StateT.run, Functor.map, Bind.bind, Pure.pure, pmf_norm, ho₀, ho₁, ho₂] at hmem
+    supp_cases hmem with ⟨α, h₀, h₁, h₂, hfin⟩
+    have hr₀ : oracle (ZMod 7) [false]
+        [([false, true], h₂), ([true], h₁), ([false], h₀)] =
+        PMF.pure (h₀, [([false, true], h₂), ([true], h₁), ([false], h₀)]) :=
+      run_oracle_of_lookup_eq_some (by simp [List.lookup, BEq.beq, hne02.symm, hne01.symm])
+    have hr₁ : oracle (ZMod 7) [true]
+        [([false, true], h₂), ([true], h₁), ([false], h₀)] =
+        PMF.pure (h₁, [([false, true], h₂), ([true], h₁), ([false], h₀)]) :=
+      run_oracle_of_lookup_eq_some (by simp [List.lookup, BEq.beq, hne12.symm])
+    have hr₂ : oracle (ZMod 7) [false, true]
+        [([false, true], h₂), ([true], h₁), ([false], h₀)] =
+        PMF.pure (h₂, [([false, true], h₂), ([true], h₁), ([false], h₀)]) :=
+      run_oracle_of_lookup_eq_some (by simp [List.lookup, BEq.beq])
+    have hα : (α : ZMod 7) + 1 ≠ α := fun h => by
+      have : (1 : ZMod 7) = 0 := by linear_combination h
+      exact absurd this (by decide)
+    have hver : verify (primePairing.pair d7) (1 : ZMod 7) [α, α, α + 1] [h₀, h₁, h₂]
+        (α * h₀ + α * h₁ + (α + 1) * h₂) := by
+      refine ⟨rfl, ?_⟩
+      change primePairing.pair d7 _ (1 : ZMod 7) =
+        primePairing.pair d7 h₀ α +
+          (primePairing.pair d7 h₁ α + (primePairing.pair d7 h₂ (α + 1) + 0))
+      simp only [hpair]
+      ring
+    simp only [List.mapM_cons, List.mapM_nil, interp_norm] at hfin
+    simp only [Bind.bind, Pure.pure, StateT.bind, StateT.pure, hr₀, hr₁, hr₂, pmf_norm,
+      PMF.support_pure, Set.mem_singleton_iff] at hfin
+    obtain ⟨_, rfl, hfin⟩ := hfin
+    simp only [smul_eq_mul, mul_one, koskAdmissible, koskCertified, hα, hne01, hver,
+      decide_true, decide_false, Bool.and_true, Bool.true_or, Bool.false_or, Option.any_some,
+      List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_right, List.countP_cons,
+      List.countP_nil, List.all_cons, List.all_nil, List.mem_singleton, not_true_eq_false,
+      not_false_eq_true, false_and, and_false, and_true, Nat.le_refl, ↓reduceIte,
+      Bool.false_eq_true, zero_add, add_zero] at hfin
+  have hsum := (koskGame primePairing d7 3 winKoskForger).tsum_coe
+  rw [tsum_bool] at hsum
+  simpa [hfalse] using hsum
+
+/-- Concrete winning witness on `primePairing` at `d7`: `winKoskForger` wins `koskGame` with
+probability `1` (exercising repeated-`pk` signed entries, certified co-signers, and a fresh
+`(pk, [true])`), giving positive LHS `1` in both `succProbability_koskGame_le_single` and
+`succProbability_koskGame_le_coCdh`. -/
+example :
+    winKoskForger.CallBounded 1 2 ∧
+      koskGame primePairing d7 3 winKoskForger true = 1 ∧
+      (1 : NNReal) ≤ Game.succProbability
+        (eufCmaGame (primePairing.blsTypedROMScheme d7)
+          (koskToSingleForger primePairing d7 3 winKoskForger)) ∧
+      (1 : ℝ) ≤ 2.72 * ((1 : ℕ) + 1 : ℝ) * (Game.succProbability (do
+        let α ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d7))
+        let β ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d7))
+        let z ← primePairing.blsBankedReduction d7
+          (koskToSingleForger primePairing d7 3 winKoskForger) (1 + (2 + 3) + 1)
+          ((PMF.uniformOfFintype (Fin (1 + 1))).map fun i => decide (i.val = 0))
+          (α • primePairing.G₀.generator d7) (α • primePairing.G₁.generator d7)
+          (β • primePairing.G₀.generator d7)
+        return decide (z = (α * β) • primePairing.G₀.generator d7)) : ℝ) := by
+  have h1 := koskGame_winKoskForger_true
+  have hsucc : Game.succProbability (koskGame primePairing d7 3 winKoskForger) = 1 := by
+    simp [Game.succProbability, h1]
+  have hsingle := succProbability_koskGame_le_single primePairing d7 3 winKoskForger
+  have hcdh := succProbability_koskGame_le_coCdh primePairing d7 3 winKoskForger
+    winKoskForger_callBounded
+  rw [hsucc] at hsingle hcdh
+  have hdec : ∀ (a b : ZMod d7.val),
+      @decide (a = b) (primePairing.G₀.instDecidableEqCarrier d7 a b) =
+        @decide (a = b) (ZMod.decidableEq d7.val a b) :=
+    fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
+  exact ⟨winKoskForger_callBounded, h1, hsingle, by simpa only [hdec, NNReal.coe_one] using hcdh⟩
+
+end CslibFrontierTests.Crypto.BGLSAggregate
+
+end BGLSAggregateSection
+
+/-! ## BGLSDistinct -/
+
+section BGLSDistinctSection
+
+namespace CslibFrontierTests.Crypto.BGLSDistinct
+
+open Cslib Cslib.Crypto Cslib.Crypto.BGLS Cslib.Probability
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+
+local instance : Fact d7.val.Prime := ⟨d7.property⟩
+
+/-- Distinct-message `distinctGame` rejects the zero-query `rogueKeyForger` (which wins
+`unrestrictedGame` with probability `1`) because `ms = [[], []]` is not `Nodup`. -/
+example :
+    Game.succProbability (unrestrictedGame primePairing d7 (rogueKeyForger primePairing d7)) = 1 ∧
+      distinctGame primePairing d7 3 (rogueKeyForger primePairing d7) true = 0 := by
+  refine ⟨succProbability_unrestrictedGame_rogueKeyForger_eq_one primePairing d7, ?_⟩
+  by_contra hne
+  have hmem : true ∈ (distinctGame primePairing d7 3 (rogueKeyForger primePairing d7)).support :=
+    (PMF.mem_support_iff _ _).mpr hne
+  rw [distinctGame_eq] at hmem
+  simp only [rogueKeyForger, interp_norm] at hmem
+  simp [StateT.run, Bind.bind, Pure.pure, pmf_norm] at hmem
+
+/-- Concrete `(1, 1)`-query `Forger` with distinct messages `[[false], [true]]` that replays the
+already-signed message `[false]` under `pk` alongside uncertified co-signer `pk + 1 ≠ pk` on
+`[true]`. -/
+private noncomputable def replayDistinctForger : Forger primePairing d7 where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge pk _ := do
+    let s ← OracleComp.query (.inl [false])
+    let h₁ ← OracleComp.query (.inr [true])
+    let pk' : primePairing.G₁.Carrier d7 := (pk : ZMod 7) + 1
+    return ⟨[pk, pk'], [[false], [true]], s + (pk' : ZMod 7) • h₁⟩
+
+/-- Concrete `(1, 2)`-query `pk`-reading winning `Forger` on `primePairing` at `d7`: signs
+`[false]`, hashes `[true]` and `[false, true]`, and outputs a 2-signer distinct-message aggregate
+`([pk, 4], [[true], [false, true]], pk • h₁ + 4 • h₂)` with no KOSK certificate. -/
+private noncomputable def winDistinctForger : Forger primePairing d7 where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge pk _ := do
+    let _ ← OracleComp.query (.inl [false])
+    let h₁ ← OracleComp.query (.inr [true])
+    let h₂ ← OracleComp.query (.inr [false, true])
+    return ⟨[pk, (4 : ZMod 7)], [[true], [false, true]],
+      (pk : ZMod 7) • h₁ + (4 : ZMod 7) • h₂⟩
+
+private theorem winDistinctForger_callBounded : winDistinctForger.CallBounded 1 2 := fun _ _ =>
+  ⟨((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [false, true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide),
+   ((OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inl [false])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [true])).bind fun _ =>
+    (OracleComp.IsCostBounded.query (spec := ForgerSpec _ _ _ _) (Sum.inr [false, true])).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)⟩
+
+/-- Boundary rejections: `replayDistinctForger` loses `distinctGame` (replayed `[false]` fails
+`asigFresh`), and `winDistinctForger` loses when `N = 1 < 2 = pks.length`. -/
+example :
+    distinctGame primePairing d7 3 replayDistinctForger true = 0 ∧
+      distinctGame primePairing d7 1 winDistinctForger true = 0 := by
+  constructor
+  · by_contra hne
+    have hmem : true ∈ (distinctGame primePairing d7 3 replayDistinctForger).support :=
+      (PMF.mem_support_iff _ _).mpr hne
+    rw [distinctGame_eq] at hmem
+    simp only [replayDistinctForger, interp_norm, handler,
+      PairingGroupFamily.blsTypedROMScheme] at hmem
+    simp only [StateT.run, Functor.map, Bind.bind, Pure.pure, pmf_norm] at hmem
+    supp_cases hmem with ⟨α, _, _, _, hfin⟩
+    have hα : (α : ZMod 7) + 1 ≠ α := fun h => by
+      have : (1 : ZMod 7) = 0 := by linear_combination h
+      exact absurd this (by decide)
+    simp [AggregateSignature.asigFresh, hα] at hfin
+  · by_contra hne
+    have hmem : true ∈ (distinctGame primePairing d7 1 winDistinctForger).support :=
+      (PMF.mem_support_iff _ _).mpr hne
+    rw [distinctGame_eq] at hmem
+    simp only [winDistinctForger, interp_norm, handler,
+      PairingGroupFamily.blsTypedROMScheme] at hmem
+    simp [StateT.run, Functor.map, Bind.bind, Pure.pure, pmf_norm] at hmem
+
+private theorem distinctGame_winDistinctForger_true :
+    distinctGame primePairing d7 3 winDistinctForger true = 1 := by
+  have hfalse : distinctGame primePairing d7 3 winDistinctForger false = 0 := by
+    by_contra hne
+    have hmem : false ∈ (distinctGame primePairing d7 3 winDistinctForger).support :=
+      (PMF.mem_support_iff _ _).mpr hne
+    have hpair : ∀ (x y : ZMod 7), primePairing.pair d7 x y = x * y := fun x y => by
+      simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
+    have hne01 : ([true] : List Bool) ≠ [false] := by decide
+    have hne02 : ([false, true] : List Bool) ≠ [false] := by decide
+    have hne12 : ([false, true] : List Bool) ≠ [true] := by decide
+    have ho₀ : oracle (ZMod 7) [false] [] =
+        (PMF.uniformOfFintype (ZMod 7)).map fun h₀ => (h₀, [([false], h₀)]) := by
+      change (oracle (ZMod 7) [false]).run [] = _
+      rw [run_oracle_of_lookup_eq_none rfl]
+      rfl
+    have ho₁ : ∀ h₀ : ZMod 7,
+        oracle (ZMod 7) [true] [([false], h₀)] =
+          (PMF.uniformOfFintype (ZMod 7)).map fun h₁ =>
+            (h₁, [([true], h₁), ([false], h₀)]) := fun h₀ => by
+      change (oracle (ZMod 7) [true]).run [([false], h₀)] = _
+      rw [run_oracle_of_lookup_eq_none (by simp [hne01])]
+      rfl
+    have ho₂ : ∀ h₀ h₁ : ZMod 7,
+        oracle (ZMod 7) [false, true] [([true], h₁), ([false], h₀)] =
+          (PMF.uniformOfFintype (ZMod 7)).map fun h₂ =>
+            (h₂, [([false, true], h₂), ([true], h₁), ([false], h₀)]) := fun h₀ h₁ => by
+      change (oracle (ZMod 7) [false, true]).run [([true], h₁), ([false], h₀)] = _
+      rw [run_oracle_of_lookup_eq_none (by simp [hne02, hne12])]
+      rfl
+    rw [distinctGame_eq] at hmem
+    simp only [winDistinctForger, hashAll, interp_norm, handler,
+      PairingGroupFamily.blsTypedROMScheme] at hmem
+    simp only [StateT.run, Functor.map, Bind.bind, Pure.pure, pmf_norm, ho₀, ho₁, ho₂] at hmem
+    supp_cases hmem with ⟨α, h₀, h₁, h₂, hfin⟩
+    have hr₁ : oracle (ZMod 7) [true]
+        [([false, true], h₂), ([true], h₁), ([false], h₀)] =
+        PMF.pure (h₁, [([false, true], h₂), ([true], h₁), ([false], h₀)]) :=
+      run_oracle_of_lookup_eq_some (by simp [List.lookup, BEq.beq, hne12.symm])
+    have hr₂ : oracle (ZMod 7) [false, true]
+        [([false, true], h₂), ([true], h₁), ([false], h₀)] =
+        PMF.pure (h₂, [([false, true], h₂), ([true], h₁), ([false], h₀)]) :=
+      run_oracle_of_lookup_eq_some (by simp [List.lookup, BEq.beq])
+    have hver : verify (primePairing.pair d7) (1 : ZMod 7) [α, 4] [h₁, h₂]
+        (α * h₁ + 4 * h₂) := by
+      refine ⟨rfl, ?_⟩
+      change primePairing.pair d7 _ (1 : ZMod 7) =
+        primePairing.pair d7 h₁ α + (primePairing.pair d7 h₂ 4 + 0)
+      simp only [hpair]
+      ring
+    simp only [List.mapM_cons, List.mapM_nil, interp_norm] at hfin
+    simp only [Bind.bind, Pure.pure, StateT.bind, StateT.pure, hr₁, hr₂, pmf_norm,
+      PMF.support_pure, Set.mem_singleton_iff] at hfin
+    obtain ⟨_, rfl, hfin⟩ := hfin
+    simp only [smul_eq_mul, mul_one, AggregateSignature.asigFresh, hne01, hne12.symm, hver,
+      List.nodup_cons, List.nodup_nil, List.mem_singleton, List.not_mem_nil,
+      List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_right,
+      List.any_cons, List.any_nil, not_false_eq_true, and_true, decide_true,
+      Bool.and_true, Bool.true_or] at hfin
+    exact absurd hfin (by decide)
+  have hsum := (distinctGame primePairing d7 3 winDistinctForger).tsum_coe
+  rw [tsum_bool] at hsum
+  simpa [hfalse] using hsum
+
+/-- Concrete winning witness on `primePairing` at `d7` with `ψ = LinearMap.id`: `winDistinctForger`
+wins `distinctGame` with probability `1` (using distinct messages and an uncertified co-signer, no
+KOSK), giving positive LHS `1` in `succProbability_distinctGame_le_coCdh`. -/
+example :
+    let ψ : primePairing.G₁.Carrier d7 →ₗ[ZMod (primePairing.G₀.order d7)]
+      primePairing.G₀.Carrier d7 := LinearMap.id
+    winDistinctForger.CallBounded 1 2 ∧
+      distinctGame primePairing d7 3 winDistinctForger true = 1 ∧
+      (1 : ℝ) ≤ 2.72 * ((1 : ℕ) + (3 : ℕ) : ℝ) * (Game.succProbability (do
+        let α ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d7))
+        let β ← PMF.uniformOfFintype (ZMod (primePairing.G₀.order d7))
+        let z ← bankedReduction primePairing d7 ψ 3 winDistinctForger (1 + 2 + 3)
+          ((PMF.uniformOfFintype (Fin (1 + 3))).map fun i => decide (i.val = 0))
+          (α • primePairing.G₀.generator d7) (α • primePairing.G₁.generator d7)
+          (β • primePairing.G₀.generator d7)
+        return decide (z = (α * β) • primePairing.G₀.generator d7)) : ℝ) := by
+  intro ψ
+  have h1 := distinctGame_winDistinctForger_true
+  have hsucc : Game.succProbability (distinctGame primePairing d7 3 winDistinctForger) = 1 := by
+    simp [Game.succProbability, h1]
+  have hcdh := succProbability_distinctGame_le_coCdh primePairing d7 ψ rfl (N := 3)
+    winDistinctForger winDistinctForger_callBounded
+  rw [hsucc] at hcdh
+  have hdec : ∀ (a b : ZMod d7.val),
+      @decide (a = b) (primePairing.G₀.instDecidableEqCarrier d7 a b) =
+        @decide (a = b) (ZMod.decidableEq d7.val a b) :=
+    fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
+  exact ⟨winDistinctForger_callBounded, h1, by simpa only [hdec, NNReal.coe_one] using hcdh⟩
+
+end CslibFrontierTests.Crypto.BGLSDistinct
+
+end BGLSDistinctSection
+
+/-! ## BBGHIBE -/
+
+section BBGHIBESection
+
+namespace CslibFrontierTests.Crypto.BBGHIBE
+
+open Cslib Cslib.Crypto Cslib.Crypto.BBGHIBE Cslib.Probability
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+
+private abbrev d11 : PrimeDesc := ⟨11, by norm_num⟩
+
+private noncomputable def sampleMSK11 : BBGMSK primePairing d11 3 :=
+  ⟨2, 5, 9, ![3, 4, 6]⟩
+
+/-- Witness for the nonzero-component soundness guard: `[2, 3, 0]` is rejected by `BBGValidID`,
+is not a prefix of `[2, 3]`, and still decrypts `[2, 3]` ciphertexts if permitted. -/
+example (r s m : ZMod 11) :
+    ¬ BBGValidID (q := 11) 3 [2, 3, 0] ∧
+      ¬ (([2, 3, 0] : List (ZMod 11)) <+: [2, 3]) ∧
+      bbgDecrypt primePairing (bbgSecretKey primePairing sampleMSK11 [2, 3, 0] r)
+        (bbgCiphertext primePairing (bbgMPKOf primePairing sampleMSK11) [2, 3] s m) = m :=
+  ⟨fun h => h.2 0 (by simp) rfl,
+    bbg_zero_component_collision primePairing sampleMSK11 [2, 3] r s m⟩
+
+/-- Non-trivial selective-ID adversary on the symmetric self-pairing `primePairing` (`ZMod 11`,
+`ℓ = 3`): commits to target `[2, 3]`, queries the key oracle on non-prefix `[2, 5]`, verifies the
+returned secret key decrypts a test ciphertext for `[2, 5]`, and recovers
+`m_b = c₂ - c₀ * e(g₂, u₁)`. -/
+private noncomputable def winAdv11 : BBGSelectiveAdversary primePairing d11 3 where
+  TargetState := Unit
+  GuessState := BBGMPK primePairing d11 3 × Option (BBGSK primePairing d11)
+  target := pure ([2, 3], ())
+  choose _ mpk := do
+    let skOpt ← ProbOracleComp.query ([2, 5] : List (ZMod 11))
+    return ⟨(1 : ZMod 11), (2 : ZMod 11), (mpk, skOpt)⟩
+  guess st ct :=
+    let keyOk := match st.2 with
+      | some sk =>
+        decide (bbgDecrypt primePairing sk
+          (bbgCiphertext primePairing st.1 [2, 5] (1 : ZMod 11) (4 : ZMod 11)) = (4 : ZMod 11))
+      | none => false
+    pure (keyOk && decide (ct.c₂ - ct.c₀ * primePairing.pair d11 st.1.g₂ st.1.u₁ = (2 : ZMod 11)))
+
+/-- `winAdv11` achieves exact selective-ID advantage `1` on `primePairing` at `d11` (`ℓ = 3`),
+witnessing a strictly positive LHS `1 ≤ lbdheAdvantage (sim false) + lbdheAdvantage (sim true)`. -/
+example :
+    bbgSelectiveAdv primePairing d11 3 winAdv11 = 1 ∧
+      1 ≤ lbdheAdvantage primePairing d11 3
+          (bbgSimDistinguisher primePairing d11 3 (by decide) winAdv11 false) +
+        lbdheAdvantage primePairing d11 3
+          (bbgSimDistinguisher primePairing d11 3 (by decide) winAdv11 true) := by
+  have hgame (b : Bool) :
+      ProbComp.eval (bbgSelectiveExperiment primePairing d11 3 winAdv11 b) = PMF.pure b := by
+    have hvalidT : bbgValidIDBool (q := 11) 3 [2, 3] = true := by decide
+    have hvalidQ : bbgValidIDBool (q := 11) 3 [2, 5] = true := by decide
+    have hnp : ¬ (([2, 5] : List (ZMod 11)) <+: [2, 3]) := by decide
+    simp only [bbgSelectiveExperiment, winAdv11, hvalidT, ↓reduceIte, bbgTypedHIBE,
+      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm]
+    have hor (α β δ : ZMod 11) (h : Fin 3 → ZMod 11) :
+        ProbComp.eval (bbgRealKeyOracle primePairing d11 3 ⟨α, β, δ, h⟩ [2, 3] [2, 5]) =
+        (ProbComp.eval (ProbComp.uniform (ZMod 11))).map
+          (fun r => some (bbgSecretKey primePairing ⟨α, β, δ, h⟩ [2, 5] r)) := by
+      simp only [bbgRealKeyOracle, hvalidQ, hnp, decide_false, Bool.not_false, Bool.and_self,
+        ↓reduceIte, bbgTypedHIBE, pmf_norm]
+    simp only [hor, pmf_norm]
+    have hdec (α β δ : ZMod 11) (h : Fin 3 → ZMod 11) (r s : ZMod 11) :
+        let msk : BBGMSK primePairing d11 3 := ⟨α, β, δ, h⟩
+        let mpk := bbgMPKOf primePairing msk
+        (decide (bbgDecrypt primePairing (bbgSecretKey primePairing msk [2, 5] r)
+            (bbgCiphertext primePairing mpk [2, 5] 1 4) = 4) &&
+          decide ((bbgCiphertext primePairing mpk [2, 3] s
+              (if b then (2 : ZMod 11) else 1)).c₂ -
+            (bbgCiphertext primePairing mpk [2, 3] s
+              (if b then (2 : ZMod 11) else 1)).c₀ *
+              primePairing.pair d11 mpk.g₂ mpk.u₁ = 2)) = b := by
+      intro msk mpk
+      rw [bbgDecrypt_ciphertext]
+      simp only [bbgCiphertext, mpk, bbgMPKOf, primePairing, primeFields,
+        PrimeOrderGroupFamily.self, smul_eq_mul, mul_one, add_sub_cancel_left, decide_true,
+        Bool.true_and]
+      cases b <;> decide
+    simp only [hdec, PMF.bind_const]
+  have hadv : bbgSelectiveAdv primePairing d11 3 winAdv11 = 1 := by
+    rw [bbgSelectiveAdv, Experiment.advantage, hgame false, hgame true]
+    simp [Game.advantage, Game.succProbability]
+  exact ⟨hadv, hadv ▸ bbgSelectiveAdv_le_lbdheAdvantage primePairing d11 3 (by decide) winAdv11⟩
+
+/-- Tight `ℓ = 1` depth boundary for `bbgSelectiveAdv_le_lbdheAdvantage`: adversary targeting `[2]`,
+querying non-prefix `[5]`, verifying the returned key decrypts a `[5]` ciphertext, and recovering
+`m_b = c₂ - c₀ * e(g₂, u₁)`. -/
+private noncomputable def winAdv11Depth1 : BBGSelectiveAdversary primePairing d11 1 where
+  TargetState := Unit
+  GuessState := BBGMPK primePairing d11 1 × Option (BBGSK primePairing d11)
+  target := pure ([2], ())
+  choose _ mpk := do
+    let skOpt ← ProbOracleComp.query ([5] : List (ZMod 11))
+    return ⟨(1 : ZMod 11), (2 : ZMod 11), (mpk, skOpt)⟩
+  guess st ct :=
+    let keyOk := match st.2 with
+      | some sk =>
+        decide (bbgDecrypt primePairing sk
+          (bbgCiphertext primePairing st.1 [5] (1 : ZMod 11) (4 : ZMod 11)) = (4 : ZMod 11))
+      | none => false
+    pure (keyOk && decide (ct.c₂ - ct.c₀ * primePairing.pair d11 st.1.g₂ st.1.u₁ = (2 : ZMod 11)))
+
+example :
+    bbgSelectiveAdv primePairing d11 1 winAdv11Depth1 = 1 ∧
+      1 ≤ lbdheAdvantage primePairing d11 1
+          (bbgSimDistinguisher primePairing d11 1 (by decide) winAdv11Depth1 false) +
+        lbdheAdvantage primePairing d11 1
+          (bbgSimDistinguisher primePairing d11 1 (by decide) winAdv11Depth1 true) := by
+  have hgame (b : Bool) :
+      ProbComp.eval (bbgSelectiveExperiment primePairing d11 1 winAdv11Depth1 b) = PMF.pure b := by
+    have hvalidT : bbgValidIDBool (q := 11) 1 [2] = true := by decide
+    have hvalidQ : bbgValidIDBool (q := 11) 1 [5] = true := by decide
+    have hnp : ¬ (([5] : List (ZMod 11)) <+: [2]) := by decide
+    simp only [bbgSelectiveExperiment, winAdv11Depth1, hvalidT, ↓reduceIte, bbgTypedHIBE,
+      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm]
+    have hor (α β δ : ZMod 11) (h : Fin 1 → ZMod 11) :
+        ProbComp.eval (bbgRealKeyOracle primePairing d11 1 ⟨α, β, δ, h⟩ [2] [5]) =
+        (ProbComp.eval (ProbComp.uniform (ZMod 11))).map
+          (fun r => some (bbgSecretKey primePairing ⟨α, β, δ, h⟩ [5] r)) := by
+      simp only [bbgRealKeyOracle, hvalidQ, hnp, decide_false, Bool.not_false, Bool.and_self,
+        ↓reduceIte, bbgTypedHIBE, pmf_norm]
+    simp only [hor, pmf_norm]
+    have hdec (α β δ : ZMod 11) (h : Fin 1 → ZMod 11) (r s : ZMod 11) :
+        let msk : BBGMSK primePairing d11 1 := ⟨α, β, δ, h⟩
+        let mpk := bbgMPKOf primePairing msk
+        (decide (bbgDecrypt primePairing (bbgSecretKey primePairing msk [5] r)
+            (bbgCiphertext primePairing mpk [5] 1 4) = 4) &&
+          decide ((bbgCiphertext primePairing mpk [2] s
+              (if b then (2 : ZMod 11) else 1)).c₂ -
+            (bbgCiphertext primePairing mpk [2] s
+              (if b then (2 : ZMod 11) else 1)).c₀ *
+              primePairing.pair d11 mpk.g₂ mpk.u₁ = 2)) = b := by
+      intro msk mpk
+      rw [bbgDecrypt_ciphertext]
+      simp only [bbgCiphertext, mpk, bbgMPKOf, primePairing, primeFields,
+        PrimeOrderGroupFamily.self, smul_eq_mul, mul_one, add_sub_cancel_left, decide_true,
+        Bool.true_and]
+      cases b <;> decide
+    simp only [hdec, PMF.bind_const]
+  have hadv : bbgSelectiveAdv primePairing d11 1 winAdv11Depth1 = 1 := by
+    rw [bbgSelectiveAdv, Experiment.advantage, hgame false, hgame true]
+    simp [Game.advantage, Game.succProbability]
+  exact ⟨hadv,
+    hadv ▸ bbgSelectiveAdv_le_lbdheAdvantage primePairing d11 1 (by decide) winAdv11Depth1⟩
+
+end CslibFrontierTests.Crypto.BBGHIBE
+
+end BBGHIBESection
+
+/-! ## BonehFranklinIBE -/
+
+section BonehFranklinIBESection
+
+namespace CslibFrontierTests.Crypto.BonehFranklinIBE
+
+open Cslib.Crypto.BonehFranklinIBE
+
+/-- Nondegenerate `ZMod 7` pairing parameters with `g₁ = 3` and multiplication pairing. -/
+private def bf7 : Params 7 (ZMod 7) (ZMod 7) (ZMod 7) :=
+  ⟨3, LinearMap.mul (ZMod 7) (ZMod 7)⟩
+
+/-- Degenerate `ZMod 7` pairing parameters with `pair = 0`. -/
+private def bfZero7 : Params 7 (ZMod 7) (ZMod 7) (ZMod 7) :=
+  ⟨3, 0⟩
+
+/-- Injective mask function `H7 z = z + 2` on `ZMod 7`. -/
+private def H7 (z : ZMod 7) : ZMod 7 :=
+  z + 2
+
+/-- Sample `BasicIdent` ciphertext for `s = 2`, `qid = 4`, `r = 5`, `m = 3`. -/
+private def ct7 : Ciphertext (ZMod 7) (ZMod 7) :=
+  bf7.encrypt H7 (bf7.mpk 2) 4 5 3
+
+/-- Executable completeness, `Ciphertext` decidable equality, pairing check, and key
+uniqueness over `ZMod 7`. -/
+example :
+    bf7.mpk 2 = 6 ∧
+      extractKey (2 : ZMod 7) (4 : ZMod 7) = 1 ∧
+      ct7 ≠ ⟨ct7.u, ct7.v + 1⟩ ∧
+      (∀ r m : ZMod 7,
+        bf7.decrypt H7 (extractKey (2 : ZMod 7) 4)
+          (bf7.encrypt H7 (bf7.mpk 2) 4 r m) = m) ∧
+      bf7.pair bf7.g₁ (extractKey (2 : ZMod 7) 4) = bf7.pair (bf7.mpk 2) 4 ∧
+      (∀ sk : ZMod 7,
+        bf7.pair bf7.g₁ sk = bf7.pair (bf7.mpk 2) 4 →
+          sk = extractKey (2 : ZMod 7) 4) := by
+  decide
+
+/-- Executable wrong-identity, wrong-master-secret, general mismatched-key, and tampered-`u`
+decryption failures, plus ephemeral `ct.u` surjectivity over `ZMod 7`. -/
+example :
+    bf7.decrypt H7 (extractKey (2 : ZMod 7) 5) ct7 ≠ 3 ∧
+      bf7.decrypt H7 (extractKey (3 : ZMod 7) 4) ct7 ≠ 3 ∧
+      (∀ sk : ZMod 7,
+        bf7.pair bf7.g₁ sk ≠ bf7.pair (bf7.mpk 2) 4 → bf7.decrypt H7 sk ct7 ≠ 3) ∧
+      bf7.decrypt H7 (extractKey (2 : ZMod 7) 4) ⟨ct7.u + 1, ct7.v⟩ ≠ 3 ∧
+      Finset.univ.image (fun r : ZMod 7 => (bf7.encrypt H7 (bf7.mpk 2) 4 r 3).u) =
+        Finset.univ := by
+  decide
+
+/-- Zero-randomness boundary: `r = 0` collapses `ct.u` to `0`, so every `sk` recovers `m`. -/
+example :
+    (bf7.encrypt H7 (bf7.mpk 2) 4 0 3).u = 0 ∧
+      (∀ sk : ZMod 7, bf7.decrypt H7 sk (bf7.encrypt H7 (bf7.mpk 2) 4 0 3) = 3) := by
+  decide
+
+/-- Degenerate `pair = 0` boundary: nondegeneracy and key uniqueness fail, and a wrong-identity
+key decrypts `bfZero7` ciphertexts. -/
+example :
+    (∃ y : ZMod 7, bfZero7.pair bfZero7.g₁ y = 0 ∧ y ≠ 0) ∧
+      (∀ sk : ZMod 7, bfZero7.pair bfZero7.g₁ sk = bfZero7.pair (bfZero7.mpk 2) 4) ∧
+      (extractKey (2 : ZMod 7) (5 : ZMod 7) ≠ extractKey (2 : ZMod 7) 4) ∧
+      bfZero7.decrypt H7 (extractKey (2 : ZMod 7) 5)
+          (bfZero7.encrypt H7 (bfZero7.mpk 2) 4 5 3) =
+        3 := by
+  decide
+
+end CslibFrontierTests.Crypto.BonehFranklinIBE
+
+end BonehFranklinIBESection

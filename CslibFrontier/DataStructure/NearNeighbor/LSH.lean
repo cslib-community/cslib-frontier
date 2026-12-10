@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Probabilistic LSH candidate-collision and query-failure step
@@ -312,15 +313,11 @@ theorem rho_lt_one {p₁ p₂ : ℝ} (hp₂ : 0 < p₂) (hp₂₁ : p₂ < p₁)
 /-- With `k = numHashes n p₂`, far points are rare: `n p₂ ^ k ≤ 1`. -/
 theorem mul_pow_numHashes_le {n : ℕ} (hn : 0 < n) {p₂ : ℝ} (hp₂ : 0 < p₂) (hp₂₁ : p₂ < 1) :
     n * p₂ ^ numHashes n p₂ ≤ 1 := by
-  set k := numHashes n p₂
+  have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have ha : 0 < Real.log (1 / p₂) := Real.log_pos (one_lt_one_div hp₂ hp₂₁)
-  have hlog : Real.log n ≤ Real.log ((1 / p₂) ^ k) := by
-    rw [Real.log_pow, ← div_le_iff₀ ha]
-    exact Nat.le_ceil _
-  have hle := (Real.log_le_log_iff (Nat.cast_pos.2 hn) (pow_pos (one_div_pos.2 hp₂) k)).1 hlog
-  calc (n : ℝ) * p₂ ^ k ≤ (1 / p₂) ^ k * p₂ ^ k :=
-        mul_le_mul_of_nonneg_right hle (pow_nonneg hp₂.le k)
-    _ = 1 := by rw [← mul_pow, one_div, inv_mul_cancel₀ hp₂.ne', one_pow]
+  have hceil : Real.log n ≤ numHashes n p₂ * Real.log (1 / p₂) := (div_le_iff₀ ha).1 (Nat.le_ceil _)
+  rw [one_div, Real.log_inv] at hceil
+  real_log
 
 /-- With `k = numHashes n p₂` and `L = numTables n p₁ p₂`, near points are found:
 `L p₁ ^ k ≥ 1`. -/
@@ -334,23 +331,9 @@ theorem one_le_numTables_mul_pow {n : ℕ} (hn : 0 < n) {p₁ p₂ : ℝ} (hp₂
   have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have hk : (k : ℝ) < Real.log n / Real.log (1 / p₂) + 1 :=
     Nat.ceil_lt_add_one (div_nonneg (Real.log_natCast_nonneg n) ha.le)
-  -- `(k - 1) log (1 / p₁) ≤ ρ log n`
-  have hkb : ((k : ℝ) - 1) * Real.log (1 / p₁) ≤ rho p₁ p₂ * Real.log n :=
-    calc ((k : ℝ) - 1) * Real.log (1 / p₁)
-        ≤ Real.log n / Real.log (1 / p₂) * Real.log (1 / p₁) :=
-          mul_le_mul_of_nonneg_right (by linarith) hb
-      _ = rho p₁ p₂ * Real.log n := by rw [rho]; ring
-  have hpos : 0 < (n : ℝ) ^ rho p₁ p₂ / p₁ * p₁ ^ k :=
-    mul_pos (div_pos (Real.rpow_pos_of_pos hn' _) hp₁0) (pow_pos hp₁0 k)
-  have hone : 1 ≤ (n : ℝ) ^ rho p₁ p₂ / p₁ * p₁ ^ k := by
-    rw [← Real.log_nonneg_iff hpos, Real.log_mul (div_pos (Real.rpow_pos_of_pos hn' _) hp₁0).ne'
-      (pow_pos hp₁0 k).ne', Real.log_div (Real.rpow_pos_of_pos hn' _).ne' hp₁0.ne',
-      Real.log_rpow hn', Real.log_pow]
-    rw [one_div, Real.log_inv] at hkb
-    linarith
-  calc (1 : ℝ) ≤ (n : ℝ) ^ rho p₁ p₂ / p₁ * p₁ ^ k := hone
-    _ ≤ numTables n p₁ p₂ * p₁ ^ k :=
-        mul_le_mul_of_nonneg_right (Nat.le_ceil _) (pow_nonneg hp₁0.le k)
+  have hL : (n : ℝ) ^ rho p₁ p₂ / p₁ ≤ numTables n p₁ p₂ := Nat.le_ceil _
+  have hp₂1 : p₂ < 1 := hp₂₁.trans_le hp₁
+  real_log [rho, hp₂1, hp₁, hk, hL]
 
 theorem numHashes_lt (n : ℕ) {p₂ : ℝ} (hp₂ : 0 < p₂) (hp₂₁ : p₂ < 1) :
     (numHashes n p₂ : ℝ) < Real.log n / Real.log (1 / p₂) + 1 :=
@@ -381,11 +364,8 @@ theorem numTables_failure_bound_le {n : ℕ} (hn : 0 < n) {p₁ p₂ : ℝ} (hp�
     rw [h0, Nat.cast_zero, zero_mul] at hLp
     linarith
   refine ⟨hL, add_le_add ?_ ?_⟩
-  · calc (1 - p₁ ^ k) ^ L
-        ≤ Real.exp (-p₁ ^ k) ^ L := pow_le_pow_left₀ (sub_nonneg.2 hpk1)
-          (by linarith [Real.add_one_le_exp (-p₁ ^ k)]) L
-      _ = Real.exp (-(L * p₁ ^ k)) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ Real.exp (-1) := Real.exp_le_exp.2 (by linarith)
+  · have hexp : 1 - p₁ ^ k ≤ Real.exp (-p₁ ^ k) := by linarith [Real.add_one_le_exp (-p₁ ^ k)]
+    exact (pow_le_pow_left₀ (sub_nonneg.2 hpk1) hexp L).trans (by real_log [hLp])
   · have hL' : (0 : ℝ) < L := Nat.cast_pos.2 hL
     rw [div_le_iff₀ (by positivity)]
     nlinarith

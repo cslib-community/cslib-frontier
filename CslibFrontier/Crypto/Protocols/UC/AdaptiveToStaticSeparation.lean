@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
@@ -430,17 +431,11 @@ theorem adaptiveAdvantage_sepAdapt_eq_half
     (κ : ℕ) (z : List Bool) :
     adaptiveAdvantage .adaptive staticVsAdaptReal staticVsAdaptIdeal
       (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) S sepAdaptEnv κ z = (1 / 2 : ℝ≥0) := by
-  have hreal : Game.succProbability (adaptiveExec .adaptive staticVsAdaptReal
-      (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) sepAdaptEnv κ z).eval = 1 := by
-    simp only [eval_adaptiveExec_sepAdapt_real, Game.succProbability, PMF.pure_apply,
-      ↓reduceIte, ENNReal.toNNReal_one]
-  have hideal : Game.succProbability
-      (adaptiveExec .adaptive staticVsAdaptIdeal S sepAdaptEnv κ z).eval = 1 / 2 := by
-    rw [Game.succProbability, eval_adaptiveExec_sepAdapt_ideal_eq_half]
-    simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
-  apply NNReal.eq
-  rw [adaptiveAdvantage, Game.coe_advantage, hreal, hideal]
-  norm_num
+  rw [adaptiveAdvantage, eval_adaptiveExec_sepAdapt_real, Game.advantage_pure_true_left,
+    Game.failProbability_eq, (Game.succProbability_eq_iff_apply_true_eq (c := 1 / 2)).mpr ?_]
+  · exact (eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))).symm
+  · rw [eval_adaptiveExec_sepAdapt_ideal_eq_half]
+    norm_num
 
 /-- **Concrete dummy-adversary adaptive separation:** `staticVsAdaptReal` cannot `.adaptive`-emulate
 `staticVsAdaptIdeal` against the dummy adversary whenever `ε (Polynomial.C 3) κ < 1 / 2` at some

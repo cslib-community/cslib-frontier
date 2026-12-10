@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -654,11 +655,7 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ 
   -- `log (2 n + 2) ≤ 2 log (n + 2)`
   have key (n e : ℕ) : (n + n + 2) * Nat.log 2 (n + n + 2) ^ e ≤
       2 ^ (e + 1) * ((n + 2) * Nat.log 2 (n + 2) ^ e) := by
-    have h1 : 1 ≤ Nat.log 2 (n + 2) := Nat.log_pos one_lt_two (by omega)
-    have h2 : Nat.log 2 (n + n + 2) ≤ 2 * Nat.log 2 (n + 2) := by
-      refine (Nat.log_mono_right (show n + n + 2 ≤ (n + 2) * 2 by omega)).trans ?_
-      rw [Nat.log_mul_base one_lt_two (by omega)]
-      omega
+    have h2 : Nat.log 2 (n + n + 2) ≤ 2 * Nat.log 2 (n + 2) := by nat_log
     calc (n + n + 2) * Nat.log 2 (n + n + 2) ^ e
         ≤ (2 * (n + 2)) * (2 * Nat.log 2 (n + 2)) ^ e :=
           Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left h2 e)

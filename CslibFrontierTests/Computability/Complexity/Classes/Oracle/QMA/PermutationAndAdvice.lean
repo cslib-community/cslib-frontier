@@ -1,0 +1,283 @@
+/-
+Copyright (c) 2026 Johannes Bausch, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Johannes Bausch, Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Advice
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationOracle
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationSeparation
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+
+/-!
+# Permutation-Oracle QMA and Quantum-Advice Witnesses
+
+Consolidated concrete permutation-oracle, subset-verification, and quantum-advice boundary
+witnesses.
+-/
+
+set_option linter.privateModule false
+namespace CslibFrontierTests.OracleQMAPermutationOracle
+
+open Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
+
+/-- Concrete positive and negative checks for `UnitaryOracleCircuit.IsForwardOnly`. -/
+example : UnitaryOracleCircuit.IsForwardOnly [.query ⟨false, some 0, [1, 2]⟩] := by
+  intro q hq
+  simp only [List.mem_singleton, UnitaryOracleGateCode.query.injEq] at hq
+  rw [hq]
+
+example : ¬UnitaryOracleCircuit.IsForwardOnly [.query ⟨true, none, [0]⟩] := by
+  intro h
+  have := h ⟨true, none, [0]⟩ (List.mem_singleton_self _)
+  simp at this
+
+/-- Minimal forward-only verifier that performs no queries and measures qubit `0`. -/
+def trivialForwardVerifier : UniformUnitaryOracleVerifierFamily where
+  description ℓ := ⟨ℓ + 1, 0, []⟩
+  computableInPolyTime_description := by
+    open scoped UnitaryOracleCircuitDescription in
+    fun_prop
+  wellFormed ℓ := ⟨Nat.succ_pos ℓ, Nat.le_succ ℓ, fun _ h => by simp at h⟩
+
+/-- Concrete forward-only check and preservation under `decohereWitness`. -/
+example : trivialForwardVerifier.IsForwardOnly ∧
+    trivialForwardVerifier.decohereWitness.IsForwardOnly := by
+  have hfwd : trivialForwardVerifier.IsForwardOnly := fun _ _ hq => by
+    simp [trivialForwardVerifier] at hq
+  exact ⟨hfwd, trivialForwardVerifier.isForwardOnly_decohereWitness hfwd⟩
+
+/-- Concrete `DistPermOracle.plant` off-arity invariance and singleton realization on
+`trivialForwardVerifier`. -/
+example (σ : (k : ℕ) → Equiv.Perm (Fin k → Bool))
+    (S : Finset (Equiv.Perm (Fin 1 → Bool))) (hS : S.Nonempty) (x : List Bool) :
+    trivialForwardVerifier.expectedAcceptProb ((DistPermOracle.singleton σ).plant 1 S hS) x
+        (ket fun _ => false) =
+      trivialForwardVerifier.acceptProb (ofPermFamily σ) x (ket fun _ => false) := by
+  rw [trivialForwardVerifier.expectedAcceptProb_plant_of_gt (DistPermOracle.singleton σ) x
+      (by simp [trivialForwardVerifier, UnitaryOracleCircuit.maxQueryArity]) S hS,
+    trivialForwardVerifier.expectedAcceptProb_singleton]
+
+/-- Concrete chaining of forward-only inclusions and involutive collapse on a classical language
+oracle. -/
+example (A : Set (List Bool)) :
+    ForwardQCMAWithUnitaryOracle (languageUnitaryOracle A) encBits ⊆
+      QMAWithUnitaryOracle (languageUnitaryOracle A) encBits := by
+  rw [← ForwardQMAWithUnitaryOracle_eq_QMAWithUnitaryOracle_of_involutive
+    (languageUnitaryOracle_inv A) encBits]
+  exact ForwardQCMAWithUnitaryOracle_subset_ForwardQMAWithUnitaryOracle _ _
+
+end CslibFrontierTests.OracleQMAPermutationOracle
+
+namespace CslibFrontierTests.OracleQMAPermutationSeparation
+
+open Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
+
+/-- Concrete singleton distributional permutation oracle consisting of identity permutations. -/
+def reflDistOracle : DistPermOracle :=
+  DistPermOracle.singleton fun _ => Equiv.refl _
+
+private def flipDistOracle : DistPermOracle :=
+  DistPermOracle.singleton bitFlip0
+
+private theorem isPreimage_reflDistOracle : IsPreimageDistOracle reflDistOracle := by
+  intro n hn
+  left
+  refine ⟨targetPrefix n, ?_, card_targetPrefix n, fun σ hσ => ?_⟩
+  · have h := isYesPreimagePerm_refl (n := n) (by omega)
+    simpa [IsYesPreimagePerm, preimageSet] using h
+  · obtain rfl := Finset.mem_singleton.mp hσ
+    ext x
+    simp [mem_preimageSet]
+
+private theorem isPreimage_flipDistOracle : IsPreimageDistOracle flipDistOracle := by
+  intro n hn
+  right
+  intro σ hσ
+  obtain rfl := Finset.mem_singleton.mp hσ
+  exact isNoPreimagePerm_bitFlip0 (by omega)
+
+/-- Concrete positive and negative membership witnesses for `permPreimageLanguage` on both YES and
+NO distributional permutation oracles, including length-`< 6` and non-all-`true` boundary inputs. -/
+example :
+    List.replicate 6 true ∈ permPreimageLanguage reflDistOracle ∧
+    List.replicate 5 true ∉ permPreimageLanguage reflDistOracle ∧
+    [true, false, true, true, true, true] ∉ permPreimageLanguage reflDistOracle ∧
+    List.replicate 6 true ∉ permPreimageLanguage flipDistOracle := by
+  refine ⟨⟨6, le_rfl, rfl, (isPreimage_reflDistOracle 6 le_rfl).resolve_right (fun hno =>
+    not_isYes_and_isNo (isYesPreimagePerm_refl (by decide))
+      (hno _ (Finset.mem_singleton_self _)))⟩, ?_, ?_, ?_⟩
+  · rintro ⟨n, hn, heq, _⟩
+    have hlen := congrArg List.length heq
+    simp only [List.length_replicate] at hlen
+    omega
+  · rintro ⟨n, hn, heq, _⟩
+    have h1 := congrArg (fun l => l[1]?) heq
+    cases n with
+    | zero => omega
+    | succ k =>
+      cases k with
+      | zero => omega
+      | succ m => simp at h1
+  · rintro ⟨n, hn, heq, hyes⟩
+    have hlen := congrArg List.length heq
+    simp only [List.length_replicate] at hlen
+    subst hlen
+    exact not_isYesDistPermAt_and_isNoDistPermAt hyes
+      (fun σ hσ => (Finset.mem_singleton.mp hσ) ▸ isNoPreimagePerm_bitFlip0 (by omega))
+
+/-- Concrete instantiation of the `ForwardQMA^D` upper bound and unconditional separation. -/
+example :
+    permPreimageLanguage reflDistOracle ∈
+        ForwardQMAWithDistPermOracle reflDistOracle encBits ∧
+      ∃ D : DistPermOracle, ∃ L : Set (List Bool),
+        L ∈ ForwardQMAWithDistPermOracle D encBits ∧
+        L ∉ ForwardQCMAWithDistPermOracle D encBits := by
+  refine ⟨permPreimageLanguage_mem_ForwardQMAWithDistPermOracle isPreimage_reflDistOracle, ?_⟩
+  obtain ⟨D, hsub, hns⟩ := exists_distPermOracle_forwardQCMA_ssubset_forwardQMA
+  rw [Set.not_subset] at hns
+  obtain ⟨L, hLq, hLnc⟩ := hns
+  exact ⟨D, L, hLq, hLnc⟩
+
+end CslibFrontierTests.OracleQMAPermutationSeparation
+
+namespace CslibFrontierTests.OracleQMASubsetVerification
+
+open Cslib.Quantum Cslib.Complexity
+
+/-- Concrete cardinalities and positive/negative YES/NO classification at `n = 6`. -/
+example :
+    (targetPrefix 6).card = 8 ∧
+    (preimageSet (bitFlip0 6)).card = 8 ∧
+    IsYesPreimagePerm (Equiv.refl (Fin 6 → Bool)) ∧
+    ¬IsNoPreimagePerm (Equiv.refl (Fin 6 → Bool)) ∧
+    IsNoPreimagePerm (bitFlip0 6) ∧
+    ¬IsYesPreimagePerm (bitFlip0 6) := by
+  have hyes : IsYesPreimagePerm (Equiv.refl (Fin 6 → Bool)) :=
+    isYesPreimagePerm_refl (by decide)
+  have hno : IsNoPreimagePerm (bitFlip0 6) := isNoPreimagePerm_bitFlip0 (by decide)
+  exact ⟨by rw [card_targetPrefix]; decide,
+    by rw [card_preimageSet]; decide,
+    hyes,
+    fun h => not_isYes_and_isNo hyes h,
+    hno,
+    fun h => not_isYes_and_isNo h hno⟩
+
+/-- Concrete query-count boundary (`ℓ = 5` vs `ℓ = 6`) and forward-only witness for
+`subsetPreimageVerifier`. -/
+theorem subsetPreimageVerifier_queryCount_witness :
+    subsetPreimageVerifier.IsForwardOnly ∧
+    (subsetPreimageVerifier.description 5).instructions.queryCount = 0 ∧
+    (subsetPreimageVerifier.description 6).instructions.queryCount = 4 :=
+  ⟨subsetPreimageVerifier_isForwardOnly,
+    by rw [subsetPreimageVerifier_queryCount]; decide,
+    by rw [subsetPreimageVerifier_queryCount]; decide⟩
+
+/-- Concrete completeness (`= 1`) on `Equiv.refl`, soundness (`≤ 81 / 256`) on `bitFlip0`, and
+zero acceptance on non-all-`true` input at `n = 6`. -/
+example :
+    (∃ w : Qubits (subsetPreimageVerifier.description (List.replicate 6 true).length).witnessLength,
+      ‖w‖ = 1 ∧
+      subsetPreimageVerifier.acceptProb (ofPermFamily fun _ => Equiv.refl _)
+        (List.replicate 6 true) w = 1) ∧
+    (∀ w : Qubits (subsetPreimageVerifier.description (List.replicate 6 true).length).witnessLength,
+      ‖w‖ = 1 →
+      subsetPreimageVerifier.acceptProb (ofPermFamily bitFlip0) (List.replicate 6 true) w ≤
+        81 / 256) ∧
+    (∀ w : Qubits (subsetPreimageVerifier.description 6).witnessLength,
+      subsetPreimageVerifier.acceptProb (ofPermFamily bitFlip0)
+        [true, false, true, true, true, true] w = 0) := by
+  have hsub : targetPrefix 6 ⊆ halfZero 6 := by
+    have h := isYesPreimagePerm_refl (n := 6) (by decide)
+    simpa [IsYesPreimagePerm, preimageSet] using h
+  obtain ⟨w, hw, hacc⟩ := subsetPreimageVerifier_completeness (n := 6) le_rfl hsub
+    (card_targetPrefix 6)
+  refine ⟨⟨w, hw, hacc (ofPermFamily fun _ => Equiv.refl _) (Equiv.refl _) rfl (by
+    ext x
+    simp [mem_preimageSet])⟩,
+    fun w hw => subsetPreimageVerifier_soundness (n := 6) le_rfl (U := ofPermFamily bitFlip0)
+      (σ := bitFlip0 6) rfl (isNoPreimagePerm_bitFlip0 (by decide)) w hw,
+    fun w => subsetPreimageVerifier_soundness_not_all_true (ofPermFamily bitFlip0)
+      [true, false, true, true, true, true] (Or.inr (by decide)) w⟩
+
+end CslibFrontierTests.OracleQMASubsetVerification
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.Advice
+
+open Cslib.Quantum Cslib.Complexity
+
+-- Concrete bit-concatenation and tensor-product basis witness at `a = 1, w = 3`.
+example :
+    let s : Fin 1 → Bool := ![true]
+    let y : Fin (3 - 1) → Bool := ![false, true]
+    concatBits (by decide : 1 ≤ 3) s y = ![true, false, true] ∧
+    combineAdviceWitness (by decide : 1 ≤ 3) (ket s) (ket y) = ket ![true, false, true] ∧
+    ‖combineAdviceWitness (by decide : 1 ≤ 3) (ket s) (ket y)‖ = 1 := by
+  intro s y
+  have hcb : concatBits (by decide : 1 ≤ 3) s y = ![true, false, true] := by
+    funext i
+    fin_cases i <;> rfl
+  refine ⟨hcb, ?_, ?_⟩
+  · rw [combineAdviceWitness_ket, hcb]
+  · rw [norm_combineAdviceWitness, norm_ket, norm_ket, mul_one]
+
+-- Non-vacuous regime check for the Aaronson–Kuperberg query–advice–witness tradeoff at concrete
+-- parameters (`ε = 1/6`, `T = 1`, `a = 1`, `m = 1`, `n = 12`): `32*T^2*(a+m+1) < ε^2 * 2^n`.
+example : (32 * (1 : ℝ) ^ 2 * (1 + 1 + 1 : ℝ)) < (1 / 6 : ℝ) ^ 2 * (2 : ℝ) ^ 12 := by
+  norm_num
+
+end CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.Advice
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation
+
+open Cslib Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
+
+-- Concrete `blockPair` / `leftHalf` / `rightHalf` round-trip witness at `n = 2`.
+example :
+    let x : Fin 2 → Bool := ![true, false]
+    let z : Fin 2 → Bool := ![false, true]
+    leftHalf (blockPair x z) = x ∧ rightHalf (blockPair x z) = z :=
+  ⟨leftHalf_blockPair _ _, rightHalf_blockPair _ _⟩
+
+-- Concrete `IsBlockReflectionOracle` and positive / negative / empty-word boundary witnesses for
+-- `unitaryBlockMarkedLanguage` at `n = 1` with `g x := x 0`.
+example :
+    let g1 : (Fin 1 → Bool) → Bool := fun x => x 0
+    let ψ1 : Qubits 1 := ket ![false]
+    let U : UnitaryOracle := fun r =>
+      if h : r = 2 then h ▸ blockReflectGate g1 ψ1 (norm_ket _) else 1
+    IsBlockReflectionOracle U ∧
+    [true] ∈ unitaryBlockMarkedLanguage U ∧
+    [false] ∉ unitaryBlockMarkedLanguage U ∧
+    ([] : List Bool) ∉ unitaryBlockMarkedLanguage U := by
+  intro g1 ψ1 U
+  have hU2 : U 2 = blockReflectGate g1 ψ1 (norm_ket _) := by simp [U]
+  have hIs : IsBlockReflectionOracle U := by
+    refine ⟨fun n hn => ?_, fun r hr => ?_⟩
+    · by_cases h1 : n = 1
+      · subst h1
+        exact ⟨g1, ψ1, norm_ket _, hU2⟩
+      · refine ⟨fun _ => false, ket (fun _ => false), norm_ket _, ?_⟩
+        have hne : 2 * n ≠ 2 := by omega
+        simp [U, hne, blockReflectGate_const_false]
+    · have hne : r ≠ 2 := by omega
+      simp [U, hne]
+  refine ⟨hIs, ?_, ?_, fun h => by simp [unitaryBlockMarkedLanguage] at h⟩
+  · exact (mem_unitaryBlockMarkedLanguage_iff (n := 1) le_rfl (norm_ket _) hU2 [true] rfl).mpr rfl
+  · rw [mem_unitaryBlockMarkedLanguage_iff (n := 1) le_rfl (norm_ket _) hU2 [false] rfl]
+    decide
+
+-- Simultaneous separation consequence: one unitary oracle witnesses `BQP^U/qpoly ⊄ QCMA^U/poly`
+-- and `QCMA^U ⊂ QMA^U`.
+example : ∃ U : UnitaryOracle,
+    (¬ BQPWithUnitaryOracleQPoly U encBits ⊆ QCMAWithUnitaryOraclePoly U encBits) ∧
+    QCMAWithUnitaryOracle U encBits ⊂ QMAWithUnitaryOracle U encBits := by
+  obtain ⟨U, _, hQMA, hnot⟩ := exists_simultaneous_advice_and_proof_separations
+  exact ⟨U, hnot, hQMA⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation

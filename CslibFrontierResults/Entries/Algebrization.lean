@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Olivia Daniels, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Olivia Daniels
+Authors: Olivia Daniels, Samuel Schlesinger
 -/
 
 -- upstream: local-only (result registry collection)
@@ -10,6 +10,7 @@ import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
 import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationBPP
 import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationCollapse
+import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationNonUniform
 import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.MultiquadraticExtension
 
@@ -165,6 +166,37 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     NPWithWordOracle and PSPACEComplete, in \
     https://github.com/cslib-community/cslib-frontier/pull/11362#issuecomment-7457006102. The \
     journal version (ACM TOCT 1(1), 2009) and Babai, Fortnow and Lund (1991) were not read."
+
+register_result "aaronson-wigderson-algebrization-nexp-in-ppoly" where
+  title := "Aaronson–Wigderson: some oracle and a degree-2 extension of it are such that NEXP \
+    with the extension is contained in P/poly with the oracle"
+  topic := "relativization"
+  sources := [
+    { paper := AaronsonWigderson2009, theorem := "Consequence of Theorem 5.6 (p. 27)",
+      locator := "authors' copy of May 2008, Section 5.3, pp. 26–27" }
+  ]
+  theorems := [
+    Cslib.Complexity.exists_NEXPWithOracle_extension_subset_PPolyOracle,
+    Cslib.Complexity.exists_NEXPWithOracle_extension_singleQuery_circuits
+  ]
+  scope := "Unconditional, for bit-string instances (encBits). Directly formalizes the \
+    polynomial-size NEXP^{Ã} ⊆ P^A/poly consequence on p. 27 following Theorem 5.6 (where the \
+    source cites Wilson 1985 for the relativized EXP^{NP^A} ⊂ P^A/poly precursor; our proof uses \
+    stage-wise monotone witness locking together with Lemma 4.5 and Galois averaging): there exist \
+    a Boolean oracle A and an automorphism-invariant multiquadratic (degree ≤ 2) extension oracle \
+    E of A such that under every naming ν of the finite fields, every language in \
+    NEXPWithOracle (E.language ν) encBits belongs to PPolyOracle A and to \
+    PPolyOracle (E.language ν), witnessed by single-query-layer polynomial-fan-in oracle circuits \
+    (PolynomiallyBounded s). EXP and E collapses follow immediately via \
+    EXPWithOracle_subset_NEXPWithOracle and EWithOracle_subset_EXPWithOracle. Uses the bit-query \
+    extension language E.language ν (one bit per query, matching existing Algebrization.lean \
+    convention); whole-value E.valueOracle ν lifting is not separately stated for NEXP. Not \
+    formalized: the sharper linear-size NTIME^{Ã}(2^n) ⊂ SIZE^A(n) bound of Theorem 5.6 (p. 26) \
+    itself."
+  review := .recorded
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
+    Section 5.3, pp. 26–27 of the authors' copy of May 2008, not the published ACM TOCT 2009 \
+    version."
 
 register_result "aaronson-wigderson-algebrization-pspace" where
   title := "Aaronson–Wigderson: some oracle and a multilinear extension of it are such that \

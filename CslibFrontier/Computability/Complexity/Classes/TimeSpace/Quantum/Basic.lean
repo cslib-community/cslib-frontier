@@ -635,8 +635,9 @@ variable {B : Basis} {r : ℕ} {α : Type} {enc : α ↪ List Bool}
 /-! ### Random-access probabilistic and quantum time–space classes -/
 
 /-- A fixed randomized word-RAM program decides `A` by strict majority within `time` instructions
-and write-footprint `space` at every admitted fitting word width: every branch halts cleanly
-within `time`, writes only inside a set `W` of cardinality `≤ space`, and accepts with probability
+and union write-footprint `space` at every admitted fitting word width: every supported coin branch
+halts cleanly within `time`, all branches together write only inside a single branch-independent
+set `W` of cardinality `≤ space` (`RandRunsInWriteSet`), and the program accepts with probability
 strictly exceeding `1 / 2` iff `a ∈ A` (ties reject). -/
 @[expose] def PrRAMDecidesInTimeAndSpace (p : Program B r) (encode : ℕ → α → List ℕ)
     (A : Set α) (time space : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
@@ -649,8 +650,9 @@ strictly exceeding `1 / 2` iff `a ∈ A` (ties reject). -/
 
 /-- **Unbounded-error probabilistic random-access time–space (`PrTISP_RAM`).** Problems decided
 by strict majority by one fixed randomized word-RAM program over basis `B` within `c * t n + c`
-instructions and writing to at most `c * s n + c` distinct memory words at every word size
-`w ≥ logWidth k n`. -/
+instructions, with a single write-footprint set `W` of cardinality at most `c * s n + c` covering
+all memory words written across all supported random coin branches (`RandRunsInWriteSet`), at every
+word size `w ≥ logWidth k n`. -/
 @[expose, nolint defsWithUnderscore] def PrTISP_RAM (B : Basis) (enc : α ↪ List Bool)
     (t s : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ c k, 0 < k ∧ ∃ (r : ℕ) (p : Program B r),
@@ -661,9 +663,11 @@ instructions and writing to at most `c * s n + c` distinct memory words at every
     InputAdmissible (fun _ a => (enc a).map Bool.toNat)
       (fun a w => logWidth k (enc a).length ≤ w)}
 
-/-- A fixed random-access quantum word-RAM program decides `A` with bounded error (`≥ 2/3` on
-members, `≤ 1/3` on non-members) within `time` total steps and `space` combined classical written
-words plus active qubits (`W.card + q ≤ space`, `0 < q`) at every admitted fitting word width. -/
+/-- A fixed measurement-oblivious random-access quantum word-RAM program decides `A` with bounded
+error (`≥ 2/3` on members, `≤ 1/3` on non-members) within `time` total steps and `space` combined
+classical written words plus active qubits (`W.card + q ≤ space`, `0 < q`) at every admitted
+fitting word width. The classical controller does not read mid-circuit measurement outcomes
+(`QuantumStep.qop` leaves classical registers and memory unchanged). -/
 @[expose] def BQRAMDecidesInTimeAndSpace (p : QuantumProgram B r) (encode : ℕ → α → List ℕ)
     (A : Set α) (time space : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∀ a w, allowed a w → InputFits w (encode w a) →
@@ -674,8 +678,10 @@ words plus active qubits (`W.card + q ≤ space`, `0 < q`) at every admitted fit
       (a ∉ A → ChannelOp.acceptProb q ops ≤ (1 / 3 : ℝ))
 
 /-- **Bounded-error random-access quantum time–space (`BQTISP_RAM`).** Problems decided with
-bounded error by one fixed random-access quantum word-RAM program over basis `B` and the
-`{H, NOT, CNOT, Toffoli}` + mid-circuit measurement/reset/classical-control channel set, within
+bounded error by one fixed measurement-oblivious random-access quantum word-RAM program over
+basis `B` and the `{H, NOT, CNOT, Toffoli}` + mid-circuit measurement/reset/local
+classical-control channel set (classical control flow does not read mid-circuit measurement
+outcomes; `QuantumStep.qop` leaves classical registers and memory unchanged), within
 `c * t n + c` total steps and `c * s n + c` combined classical written words and active qubits,
 at every word size `w ≥ logWidth k n`. -/
 @[expose, nolint defsWithUnderscore] def BQTISP_RAM (B : Basis) (enc : α ↪ List Bool)

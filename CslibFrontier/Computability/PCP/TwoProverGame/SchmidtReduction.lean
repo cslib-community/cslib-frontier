@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Schmidt
 public import Mathlib.LinearAlgebra.UnitaryGroup
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.Vec
 
 /-!
@@ -255,19 +256,13 @@ theorem prob_eq_sum_paired_schmidt (S : QuantumStrategy X Y A B ι κ) (d : ι �
     · simp [hi]
   rw [prob_eq, hs, dotProduct, sum_paired_schmidt d e hψ, Complex.re_sum]
   refine sum_congr rfl fun i _ => ?_
-  rw [Matrix.mulVec_apply_eq_sum]
-  have he :
-      (∑ p, ((S.alice x).effect a ⊗ₖ (S.bob y).effect b) (i.val, e i) p * S.state.ofLp p) =
-        ∑ j : {j : ι // d j ≠ 0}, (Real.sqrt (d j.val) : ℂ) *
-          ((S.alice x).effect a ⊗ₖ (S.bob y).effect b) (i.val, e i) (j.val, e j) := by
-    rw [show (∑ p, ((S.alice x).effect a ⊗ₖ (S.bob y).effect b) (i.val, e i) p * S.state.ofLp p) =
+  rw [Matrix.mulVec_apply_eq_sum,
+    show (∑ p, ((S.alice x).effect a ⊗ₖ (S.bob y).effect b) (i.val, e i) p * S.state.ofLp p) =
         ∑ p, S.state.ofLp p * ((S.alice x).effect a ⊗ₖ (S.bob y).effect b) (i.val, e i) p by
-      exact sum_congr rfl fun p _ => mul_comm _ _]
-    exact sum_paired_schmidt d e hψ _
-  rw [he, mul_sum, Complex.re_sum]
-  refine sum_congr rfl fun j _ => ?_
-  simp [Complex.mul_re]
-  ring
+      sum_ring,
+    sum_paired_schmidt d e hψ]
+  sum_ring [Complex.re_sum, Complex.im_sum, Complex.mul_re, Complex.ofReal_re,
+    Complex.ofReal_im, Matrix.kroneckerMap_apply]
 
 omit [Fintype ι] in
 /-- The reduced density on the first factor has the squared Schmidt coefficients on its diagonal. -/

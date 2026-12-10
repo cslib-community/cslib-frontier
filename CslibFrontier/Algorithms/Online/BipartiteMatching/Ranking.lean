@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.TupleSampler
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import Mathlib.Data.Finset.Sort
@@ -1224,15 +1225,12 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
   have hdouble :
       (n - t) * (∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1)) =
       ∑ σ : Equiv.Perm (Fin n), ∑ j ∈ J, availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) := by
+    have hperm (j : Fin n) :
+        ∑ σ : Equiv.Perm (Fin n), availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) =
+          ∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1) :=
+      Equiv.sum_comp (Equiv.mulRight (Equiv.swap ⟨t, ht⟩ j)) fun σ => availCount A σ (t + 1)
     rw [Finset.sum_comm]
-    calc (n - t) * (∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1))
-        = ∑ _j ∈ J, ∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1) := by
-          rw [Finset.sum_const, hJcard, smul_eq_mul]
-      _ = ∑ j ∈ J, ∑ σ : Equiv.Perm (Fin n), availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          symm
-          exact Equiv.sum_comp (Equiv.mulRight (Equiv.swap ⟨t, ht⟩ j))
-            fun σ => availCount A σ (t + 1)
+    sum_ring [hperm, hJcard]
   have hinner : ∀ σ : Equiv.Perm (Fin n),
       ∑ j ∈ J, availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) =
         (n - t - 1) * (availCount A σ t - matchedStep A σ t ht) := by
@@ -1300,23 +1298,19 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
       ring
     rw [← hBcard]
     omega
-  rw [hdouble]
-  calc ∑ σ : Equiv.Perm (Fin n), ∑ j ∈ J, availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1)
-      = ∑ σ : Equiv.Perm (Fin n), (n - t - 1) * (availCount A σ t - matchedStep A σ t ht) :=
-        Finset.sum_congr rfl fun σ _ => hinner σ
-    _ = (n - t - 1) * ∑ σ : Equiv.Perm (Fin n), (availCount A σ t - matchedStep A σ t ht) := by
-        rw [Finset.mul_sum]
-    _ = (n - t - 1) * ((∑ σ : Equiv.Perm (Fin n), availCount A σ t) -
-          ∑ σ : Equiv.Perm (Fin n), matchedStep A σ t ht) := by
-        congr 1
-        have hle : ∀ σ : Equiv.Perm (Fin n), matchedStep A σ t ht ≤ availCount A σ t :=
-          fun σ => (triArrivals_step_split A σ t ht).1
-        have hadd : (∑ σ : Equiv.Perm (Fin n), (availCount A σ t - matchedStep A σ t ht)) +
-            (∑ σ : Equiv.Perm (Fin n), matchedStep A σ t ht) =
-            ∑ σ : Equiv.Perm (Fin n), availCount A σ t := by
-          rw [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun σ _ => Nat.sub_add_cancel (hle σ)
-        omega
+  have hmul : (n - t) * (∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1)) =
+      (n - t - 1) * ∑ σ : Equiv.Perm (Fin n), (availCount A σ t - matchedStep A σ t ht) := by
+    sum_ring [hdouble, hinner]
+  rw [hmul]
+  congr 1
+  have hle : ∀ σ : Equiv.Perm (Fin n), matchedStep A σ t ht ≤ availCount A σ t :=
+    fun σ => (triArrivals_step_split A σ t ht).1
+  have hadd : (∑ σ : Equiv.Perm (Fin n), (availCount A σ t - matchedStep A σ t ht)) +
+      (∑ σ : Equiv.Perm (Fin n), matchedStep A σ t ht) =
+      ∑ σ : Equiv.Perm (Fin n), availCount A σ t := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun σ _ => Nat.sub_add_cancel (hle σ)
+  omega
 
 private theorem sum_matchedStep_div_le_one {n : ℕ} (hn : 1 ≤ n) (A : DetAlg (Fin n)) :
     let P : ℕ := Fintype.card (Equiv.Perm (Fin n))
@@ -1432,11 +1426,10 @@ theorem det_triArrivals_avg_le_harmonic {n s : ℕ} (hn : 1 ≤ n) (hs : s ≤ n
   have havg_eq :
       (∑ σ : Equiv.Perm (Fin n), ((A.runMatching (triArrivals n σ)).card : ℝ)) / (P : ℝ) =
         ∑ t : Fin n, p t := by
-    simp only [p, ← Finset.sum_div]
-    congr 1
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    exact_mod_cast (sum_matchedStep_eq_card A σ).symm
+    have hcard (σ : Equiv.Perm (Fin n)) : ((A.runMatching (triArrivals n σ)).card : ℝ) =
+        ∑ t : Fin n, (matchedStep A σ t.val t.isLt : ℝ) := by
+      exact_mod_cast (sum_matchedStep_eq_card A σ).symm
+    sum_ring [p, hcard]
   have hterm : ∀ t : Fin n,
       p t ≤ (s : ℝ) * (p t / ((n - t.val : ℕ) : ℝ)) +
         if s < n - t.val then 1 - (s : ℝ) / ((n - t.val : ℕ) : ℝ) else 0 := by

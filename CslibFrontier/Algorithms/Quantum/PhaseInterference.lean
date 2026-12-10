@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.PhaseWalsh
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -357,10 +358,8 @@ theorem hammingNorm_flipBits (y : K → Bool) :
   have h1 : (univ.filter fun i : K => flipBits y i ≠ 0) =
       univ.filter fun i : K => ¬(y i ≠ 0) := by
     ext i; cases y i <;> simp [flipBits]
-  have hsum := Finset.card_filter_add_card_filter_not (s := (univ : Finset K))
-    (p := fun i => y i ≠ 0)
-  rw [Finset.card_univ] at hsum
-  simp only [hammingNorm, h1]; omega
+  rw [hammingNorm, h1, Finset.card_filter_not, Finset.card_univ]
+  rfl
 
 theorem signVal_dotProduct_self (y : K → Bool) :
     ((signVal (y ⬝ᵥ y) : ℝ) : ℂ) = (-1 : ℂ) ^ hammingNorm y := by

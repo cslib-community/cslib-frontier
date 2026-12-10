@@ -44,6 +44,14 @@ exponential `2 ^ Nat.nthRoot r n` (`r > 0`).
 * `Cslib.eventually_two_pow_polylog_le_two_pow_nthRoot`,
   `Cslib.QuasipolynomiallyBounded.eventually_le_two_pow_nthRoot`: eventual dominance by
   `2 ^ Nat.nthRoot r n` for every `r > 0`.
+* `Cslib.QuasipolynomiallyBounded.of_le`,
+  `Cslib.QuasipolynomiallyBounded.comp`: closure under pointwise domination and under composition;
+  `Cslib.QuasipolynomiallyBounded.exists_monotone`: a monotone bound of the same kind.
+* `Cslib.QuasipolynomiallyBounded.exists_le_two_pow_log_succ`,
+  `Cslib.QuasipolynomiallyBounded.of_le_two_pow_log_succ`: the bound with `log₂ n` in place of
+  `log₂ (n + 2)`, in both directions.
+* `Cslib.QuasipolynomiallyBounded.exists_le_mul_two_pow_nthRoot`: a multiple of
+  `2 ^ Nat.nthRoot r n` bounds the function at every `n`.
 -/
 
 public section
@@ -178,5 +186,82 @@ theorem QuasipolynomiallyBounded.eventually_le_two_pow_nthRoot {f : ℕ → ℕ}
   obtain ⟨a, p, ha⟩ := hf
   filter_upwards [eventually_two_pow_polylog_le_two_pow_nthRoot hr a p] with n hn
   exact (ha n).trans hn
+
+/-- `log₂ (n + 2) ≤ log₂ n + 1`. -/
+private theorem log_add_two_le (n : ℕ) : Nat.log 2 (n + 2) ≤ Nat.log 2 n + 1 := by
+  have h1 : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
+  have h2 : 2 ≤ 2 ^ (Nat.log 2 n + 1) := by
+    have := Nat.lt_two_pow_self (n := Nat.log 2 n + 1)
+    omega
+  have h3 : n + 2 < 2 ^ (Nat.log 2 n + 1 + 1) := by rw [pow_succ]; omega
+  have := Nat.log_lt_of_lt_pow (by omega) h3
+  omega
+
+namespace QuasipolynomiallyBounded
+
+/-- A function below a quasipolynomially bounded function is quasipolynomially bounded. -/
+theorem of_le {f g : ℕ → ℕ} (hg : QuasipolynomiallyBounded g) (h : ∀ n, f n ≤ g n) :
+    QuasipolynomiallyBounded f := by
+  obtain ⟨a, q, hga⟩ := hg
+  exact ⟨a, q, fun n => (h n).trans (hga n)⟩
+
+/-- A quasipolynomially bounded function is below a monotone quasipolynomially bounded one. -/
+theorem exists_monotone {f : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) :
+    ∃ t : ℕ → ℕ, Monotone t ∧ QuasipolynomiallyBounded t ∧ ∀ n, f n ≤ t n := by
+  obtain ⟨a, p, ha⟩ := hf
+  refine ⟨fun n => 2 ^ (a * (Nat.log 2 (n + 2) + 1) ^ p), fun x y hxy => ?_,
+    ⟨a, p, fun _ => le_rfl⟩, ha⟩
+  exact Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+    (Nat.add_le_add_right (Nat.log_mono_right (Nat.add_le_add_right hxy 2)) 1) _))
+
+/-- A quasipolynomial bound with the logarithm of `n` rather than of `n + 2`:
+`f n ≤ 2 ^ (c * (log₂ n + 1) ^ k)` for some `c` and `k`. -/
+theorem exists_le_two_pow_log_succ {f : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) :
+    ∃ c k : ℕ, ∀ n, f n ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ k) := by
+  obtain ⟨a, p, ha⟩ := hf
+  refine ⟨a * 2 ^ p, p, fun n => (ha n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le ?_)⟩
+  have h := Nat.pow_le_pow_left (show Nat.log 2 (n + 2) + 1 ≤ 2 * (Nat.log 2 n + 1) by
+    have := log_add_two_le n
+    omega) p
+  rw [mul_pow] at h
+  calc a * (Nat.log 2 (n + 2) + 1) ^ p ≤ a * (2 ^ p * (Nat.log 2 n + 1) ^ p) :=
+        Nat.mul_le_mul_left _ h
+    _ = a * 2 ^ p * (Nat.log 2 n + 1) ^ p := by ring
+
+/-- The converse of `exists_le_two_pow_log_succ`. -/
+theorem of_le_two_pow_log_succ {f : ℕ → ℕ} {c k : ℕ}
+    (h : ∀ n, f n ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ k)) : QuasipolynomiallyBounded f :=
+  ⟨c, k, fun n => (h n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.mul_le_mul_left _
+    (Nat.pow_le_pow_left (Nat.succ_le_succ (Nat.log_mono_right (Nat.le_add_right n 2))) k)))⟩
+
+/-- A quasipolynomially bounded function of a quasipolynomially bounded one is quasipolynomially
+bounded. -/
+theorem comp {f g : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) (hg : QuasipolynomiallyBounded g) :
+    QuasipolynomiallyBounded fun n => f (g n) := by
+  obtain ⟨a, k, ha⟩ := hf
+  refine of_le (comp_two_pow_log_pow hg (a * 2 ^ k) k) fun n => ?_
+  refine (ha (g n)).trans (Nat.pow_le_pow_right Nat.one_lt_two.le ?_)
+  set L := Nat.log 2 (g n + 2)
+  have hL : 0 < L := Nat.log_pos Nat.one_lt_two (by omega)
+  have h : (L + 1) ^ k ≤ 2 ^ k * L ^ k + 2 ^ k :=
+    calc (L + 1) ^ k ≤ (2 * L) ^ k := Nat.pow_le_pow_left (by omega) k
+      _ = 2 ^ k * L ^ k := mul_pow _ _ _
+      _ ≤ 2 ^ k * L ^ k + 2 ^ k := Nat.le_add_right _ _
+  calc a * (L + 1) ^ k ≤ a * (2 ^ k * L ^ k + 2 ^ k) := Nat.mul_le_mul_left _ h
+    _ = a * 2 ^ k * L ^ k + a * 2 ^ k := by ring
+
+/-- A quasipolynomially bounded function is below a multiple of `2 ^ Nat.nthRoot r n` at every
+`n`, for every `r > 0`. -/
+theorem exists_le_mul_two_pow_nthRoot {f : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) {r : ℕ}
+    (hr : 0 < r) : ∃ C, ∀ n, f n ≤ C * 2 ^ Nat.nthRoot r n := by
+  obtain ⟨N, hN⟩ := eventually_atTop.1 (hf.eventually_le_two_pow_nthRoot hr)
+  refine ⟨(Finset.range N).sup f + 1, fun n => ?_⟩
+  have h1 : 1 ≤ 2 ^ Nat.nthRoot r n := Nat.one_le_two_pow
+  rcases lt_or_ge n N with h | h
+  · exact ((Finset.le_sup (Finset.mem_range.2 h)).trans (Nat.le_succ _)).trans
+      (Nat.le_mul_of_pos_right _ h1)
+  · exact (hN n h).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+
+end QuasipolynomiallyBounded
 
 end Cslib
