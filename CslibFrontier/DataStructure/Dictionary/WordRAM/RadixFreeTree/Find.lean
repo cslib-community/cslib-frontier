@@ -24,7 +24,7 @@ import Mathlib.Tactic.Ring
 This module implements and verifies the deterministic `O(nodeChunks)` Word-RAM search routines
 `freeTreeFindGenProg` and `freeTreeFindInRangeGenProg` over
 `Cslib.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout` and
-`ResizableSuccinct.readBitSliceGenProg`.
+`BitPackedArray.readBitSliceGenProg`.
 
 ## Main definitions
 
@@ -52,7 +52,6 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
-open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 /-! ## Section 1: Least Free-Slot Lookup (`freeTreeFindGenProg`) -/
 

@@ -23,6 +23,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT
@@ -93,8 +94,8 @@ structure WordClawClaim where
 
 /-- Encode a `WordClawClaim` with bit-string fields (same layout as
 `encProd encBits (encProd encBits encBits)`). -/
-enc_structure encWordClawClaim : WordClawClaim where
-  message : encBits, opening : encBits, preimage : encBits
+dec_structure encWordClawClaim wordClawClaimDecoder : WordClawClaim where
+  message : Decoder.bits, opening : Decoder.bits, preimage : Decoder.bits
 
 attribute [fun_prop] encWordClawClaim_message_polyTime encWordClawClaim_opening_polyTime
   encWordClawClaim_preimage_polyTime encWordClawClaim_mk_polyTime
@@ -108,14 +109,6 @@ abbrev encWordTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
   encProd encBits (encProd encBits encBits)
 
 end Encodings
-
-/-- Total decoder for `encWordClawClaim`. -/
-def wordClawClaimDecoder : Decoder encWordClawClaim :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
-    (fun (m, r, sig) => ⟨m, r, sig⟩)
-    (fun c => (c.message, c.opening, c.preimage))
-    (fun _ => rfl)
-    (fun (m, r, sig) => (encWordClawClaim_apply ⟨m, r, sig⟩).symm)
 
 /-- Total decoder for `encWordClawClaimList`, parsing any bit string via `Decoder.list`. -/
 def wordClawClaimListDecoder : Decoder encWordClawClaimList :=

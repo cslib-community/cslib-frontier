@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import CslibFrontier.Tactic.Space
 
 /-!
 # Iterating until a test holds, within space
@@ -68,15 +69,12 @@ private theorem untilStep_inSpace {step : β → β} {done : β → Bool} {Ss Sd
     (hdone : ComputableInSpace done encB encBool Sd) :
     ComputableInSpace (untilStep step done) (encSilentOption encB) (encSilentOption encB)
       fun o => (encSilentOption encB o).length + Ss (o.getD default) + Sd (o.getD default) := by
-  have hl : (fun o => (encSilentOption encB o).length) ≼
-      fun o => (encSilentOption encB o).length + Ss (o.getD default) + Sd (o.getD default) :=
-    .of_le fun _ => by omega
-  have hget := budget_optionGetD default (budget_id hl)
-  have hd := budget_comp hdone hget (.of_le fun _ => by omega)
-  have hs := budget_optionSome (budget_comp hstep hget (.of_le fun _ => by omega))
-  have hc := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && !p.2)
-    (budget_prod (budget_optionIsSome (budget_id hl)) hd)
-  exact budget_ite hc hs (budget_const none)
+  have hget : ComputableInSpace (fun o : Option β => o.getD default) (encSilentOption encB) encB
+      fun o => (encSilentOption encB o).length + Ss (o.getD default) + Sd (o.getD default) := by
+    space
+  have _ := budget_comp hdone hget (.of_le fun _ => by omega)
+  have _ := budget_comp hstep hget (.of_le fun _ => by omega)
+  space [untilStep]
 
 end Round
 

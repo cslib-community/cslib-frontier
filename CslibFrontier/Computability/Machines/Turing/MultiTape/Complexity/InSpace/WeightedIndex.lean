@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 public import CslibFrontier.Foundations.Data.Nat.WeightedIndex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Space for scanning a row of integer weights
@@ -49,12 +49,7 @@ private def consume (p : RowCursor × ℕ) : Option RowCursor :=
 private theorem consume_inSpace :
     ComputableInSpace consume (encProd encRowCursor encNat) (encSilentOption encRowCursor)
       (fun p => (encProd encRowCursor encNat p).length) := by
-  have hc := fst encRowCursor encNat
-  have hw := snd encRowCursor encNat
-  have hr := encRowCursor_remaining_budget hc
-  exact budget_ite (budget_natLt hr hw) (budget_const none)
-    (budget_optionSome (encRowCursor_mk_budget (encRowCursor_width_budget hc)
-      (budget_natSucc (encRowCursor_column_budget hc)) (budget_natSub hr hw)))
+  space [consume]
 
 /-- Selecting a column from binary weights computed on demand fits the common workspace
 of the row width, the label, and the column-weight reader. The reader receives a binary column

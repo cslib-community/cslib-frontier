@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Size of semantic `ΣΠΣ` refutations from the rank of a pseudo-reduction operator
@@ -104,61 +103,6 @@ private theorem mul_eval_mem_lowDegree {k r : ℕ} {f : (V → Bool) → ZMod 2}
     · exact mul_mem_lowDegree hf
         (lowDegree_mono (by omega) T.eval_mem_lowDegree_rank)
 
-/-- If `f` has degree at most `k` and every line of a refutation of `F` has degree at most
-`k + r` after multiplication by `f`, then polynomial calculus derives `f` from `F` in degree
-`3 (k + max d₀ r)`. -/
-private theorem mem_cubeDerivable_of_mul_lines {F : Set ((V → Bool) → ZMod 2)} {d₀ k r t : ℕ}
-    (hF : ∀ g ∈ F, g ∈ lowDegree (ZMod 2) V d₀) {f : (V → Bool) → ZMod 2}
-    (hf : f ∈ lowDegree (ZMod 2) V k) {P : Fin t → (V → Bool) → ZMod 2}
-    (hP : ∀ j, f * P j ∈ lowDegree (ZMod 2) V (k + r))
-    (href : IsSemanticRefutation ((fun g => {x | g x = 0}) '' F) fun j => {x | P j x = 0}) :
-    f ∈ cubeDerivable F (3 * (k + max d₀ r)) := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have hdeg (j : Fin t) : f * P j ∈ lowDegree (ZMod 2) V (k + max d₀ r) :=
-    lowDegree_mono (by omega) (hP j)
-  have hline (j : Fin t) : f * P j ∈ cubeDerivable F (3 * (k + max d₀ r)) := by
-    induction j using WellFoundedLT.induction with | _ j ih => ?_
-    rcases href.1 j with ⟨g, hg, hgP⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
-    · obtain rfl := injective_setOf_eq_zero hgP
-      have hg₀ := mem_cubeDerivable_of_mem hg
-        (lowDegree_mono (show d₀ ≤ 3 * (k + max d₀ r) by omega) (hF _ hg))
-      exact mul_mem_cubeDerivable hg₀ (hF _ hg) hf (by omega)
-    · have : P j = 0 := funext fun x => (Set.eq_univ_iff_forall.1 huniv) x
-      rw [this, mul_zero]
-      exact zero_mem _
-    · refine mem_cubeDerivable_of_semantic (ih i₁ h₁) (hdeg i₁) (ih i₂ h₂) (hdeg i₂) (hdeg j)
-        fun x hx₁ hx₂ => ?_
-      rcases eq_or_ne (f x) 0 with h0 | h0
-      · simp [h0]
-      have : P j x = 0 :=
-        hsub ⟨(mul_eq_zero.1 hx₁).resolve_left h0, (mul_eq_zero.1 hx₂).resolve_left h0⟩
-      simp [this]
-  obtain ⟨j₀, hj₀⟩ := href.2
-  have : P j₀ = 1 := funext fun x =>
-    eq_one_of_ne_zero _ (Set.eq_empty_iff_forall_notMem.1 hj₀ x)
-  simpa [this] using hline j₀
-
-/-- Axioms of degree at most `d₀` without a common zero have a refutation of degree `B`, when `B`
-is at least `d₀` plus the number of variables: every point indicator is a multiple of an axiom that
-does not vanish there. -/
-private theorem one_mem_cubeDerivable_of_forall_exists_ne_zero [Fintype V]
-    {F : Set ((V → Bool) → ZMod 2)} {d₀ B : ℕ} (hF : ∀ g ∈ F, g ∈ lowDegree (ZMod 2) V d₀)
-    (hunsat : ∀ x, ∃ g ∈ F, g x ≠ 0) (hB : d₀ + Fintype.card V ≤ B) :
-    (1 : (V → Bool) → ZMod 2) ∈ cubeDerivable F B := by
-  classical
-  rw [← univ_sum_single (1 : (V → Bool) → ZMod 2)]
-  refine sum_mem fun x _ => ?_
-  obtain ⟨g, hg, hgx⟩ := hunsat x
-  have hmul : Pi.single x 1 * g = Pi.single x (1 : ZMod 2) := by
-    funext y
-    rcases eq_or_ne y x with rfl | hy
-    · simp [eq_one_of_ne_zero _ hgx]
-    · simp [hy]
-  rw [Pi.one_apply, ← hmul]
-  exact mul_mem_cubeDerivable
-    (mem_cubeDerivable_of_mem hg (lowDegree_mono (by omega) (hF g hg))) (hF g hg)
-    (mem_lowDegree_self _) hB
-
 /-- **Theorem 4.4** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026], with the number of
 sets of at most `k` of `n - r` coordinates as the cost of a product term. Let the axioms `F` have
 degree at most `d₀`, and let `R` be a pseudo-reduction operator for `F` of degree `B`, where
@@ -189,10 +133,13 @@ theorem finrank_range_le_ncard_productTerms_mul [Fintype V] {F : Set ((V → Boo
     by_cases h0 : T.eval = 0
     · rw [h0, zero_mul]
     exact hann _ (mem_filter.2 ⟨hfin.mem_toFinset.2 ⟨h0, j, T, hT, rfl⟩, T, rfl, hr⟩)
-  have hder := mem_cubeDerivable_of_mul_lines hF f.property hlines hπ
-  refine hRf (hR.map_eq_zero_of_mem_cubeDerivableModulo ?_)
-  rw [cubeDerivableModulo_bot]
-  exact cubeDerivable_mono subset_rfl hB hder
+  have hπ' := hπ.preimage (Subtype.val : ↥(Set.univ : Set (V → Bool)) → V → Bool)
+  rw [Set.image_image] at hπ'
+  refine hRf (hR.map_eq_zero_of_mem_cubeDerivableModulo (cubeDerivableModulo_mono subset_rfl hB ?_))
+  exact mem_cubeDerivableModulo_of_mul_lines (fun x _ => Set.mem_univ x)
+    (fun g hg => ⟨g, hF g hg, Ideal.mem_bot.2 (sub_self g)⟩) f.property
+    (P := fun j => (π j).eval) (Q := fun j => f.val * (π j).eval)
+    (fun j => ⟨hlines j, Ideal.mem_bot.2 (sub_eq_zero.2 rfl)⟩) hπ'
 
 /-- **Theorem 4.4** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026]. Let the axioms `F` on
 `n` variables have degree at most `d₀`, and let `R` be a pseudo-reduction operator for `F` of degree
@@ -215,8 +162,8 @@ theorem finrank_range_le_two_mul_choose_mul_ncard_productTerms [Fintype V]
   have hunsat (x : V → Bool) : ∃ g ∈ F, g x ≠ 0 := by
     by_contra! hx
     exact hπ.not_exists_forall_mem ⟨x, by rintro _ ⟨g, hg, rfl⟩; exact hx g hg⟩
-  have h1 := one_mem_cubeDerivable_of_forall_exists_ne_zero hF hunsat
-    (show d₀ + Fintype.card V ≤ B by omega)
+  have h1 := cubeDerivable_mono subset_rfl (show d₀ + Fintype.card V ≤ B by omega)
+    (one_mem_cubeDerivable_of_forall_exists_ne_zero hF hunsat)
   have hR0 : R = 0 := by_contra fun h =>
     hR.one_notMem_cubeDerivableModulo h (by rwa [cubeDerivableModulo_bot])
   rw [hR0, LinearMap.zero_comp, LinearMap.range_zero, finrank_bot]

@@ -43,7 +43,7 @@ register_result "fagin-monadic-np" where
     Goldreich2007DraftR2 (SHA-256 40c735ae, §5.2.4 Thm. 5.6 p. 170), and ECCC TR04-094 for \
     Reingold2008 (SHA-256 5bc8772f, p. 1). Paywalled Fagin1975 (ZMLG 21:89–96), Immerman1999, \
     and JACM Reingold2008 pagination are unverified. Non-vacuity witnesses verified in \
-    CslibFrontierTests/Computability/Complexity/FaginMonadic.lean."
+    CslibFrontierTests/Computability/Complexity/DescriptiveComplexity.lean."
   scope := "Finite structures over the pure graph language FirstOrder.Language.graph with no \
     built-in linear order (originating in Fagin1975; cf. Immerman1999). Monadic ESO restricts \
     every existentially quantified relation variable to arity 1. Connectivity is Mathlib's \
