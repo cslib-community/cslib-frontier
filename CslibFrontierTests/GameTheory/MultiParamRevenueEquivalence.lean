@@ -93,7 +93,7 @@ theorem lShape_payment_uniqueness :
       M₁.payment (fun _ => fun b => if b then 0 else 1) 0 -
         M₂.payment (fun _ => fun b => if b then 0 else 1) 0 := by
   intro V f M₁ M₂
-  have hdsic : ∀ c : ℝ, (⟨f, fun _ _ => c⟩ : Mechanism (Fin 1) Bool).IsDSICOn V := by
+  have hdsic : ∀ c : ℝ, IsDSICOn (⟨f, fun _ _ => c⟩ : Mechanism (Fin 1) Bool) V := by
     intro c i b v _ _
     fin_cases i
     change v (f b) - c ≤ v (f (Function.update b 0 v)) - c

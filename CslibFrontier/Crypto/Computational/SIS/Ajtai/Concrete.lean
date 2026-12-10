@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Boundary Attacks and Refutations for SIS and Ajtai Hashing
@@ -163,11 +163,10 @@ probability `1` at every security parameter `κ`. -/
 theorem succProbability_sisFixedGame_qBasisFixedSolver {q n m β : ℕ} [NeZero q]
     (hm : 0 < m) (hqβ : q ≤ β) (κ : ℕ) :
     Game.succProbability (sisFixedGame q n m β (qBasisFixedSolver q m) κ) = 1 := by
-  rw [sisFixedGame, sisExperiment, Game.succProbability]
+  rw [sisFixedGame, sisExperiment]
   simp only [qBasisFixedSolver, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [Probability.PMF.bind_eq_pure_of_forall_mem_support (b := true) fun A _ => by
-    simp [isSolution_qBasisVec hm hqβ A]]
-  simp
+  exact Game.succProbability_bind_eq_of_support _ fun A _ =>
+    Game.succProbability_eq_one_iff.mpr (by simp [isSolution_qBasisVec hm hqβ A])
 
 /-- Unconditional fixed-dimension `q ≤ β` refutation: for any `(Within, ε)` admitting
 `qBasisFixedSolver q m` at `(κ, r)` with `ε κ r < 1`, `Game.SuccWithin` fails. -/
@@ -206,21 +205,12 @@ theorem isPPT_qBasisSolver (P : SISParams)
     (hm : ComputableInPolyTime P.m encUnary encUnary)
     (hq : ComputableInPolyTime P.q encUnary encNat) :
     (qBasisSolver P).IsPPT := by
-  have hsec := SISParams.computableInPolyTime_secParam (P := P)
-  have hqInt : ComputableInPolyTime (fun p : P.Input × ℕ => (P.q p.1.secParam : ℤ))
-      (encProd P.encInput encUnary) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp
-      (hq.comp (hsec.comp (ComputableInPolyTime.fst _ _)))
-  have hzero : ComputableInPolyTime (fun p : P.Input × ℕ => p.2 == 0)
-      (encProd P.encInput encUnary) encBool :=
-    ComputableInPolyTime.unary_beq (ComputableInPolyTime.snd _ _) (.const 0)
+  have _ := SISParams.computableInPolyTime_secParam (P := P)
   have hlist : ComputableInPolyTime
       (fun x : P.Input => (List.range (P.m x.secParam)).map fun i =>
         if i == 0 then (P.q x.secParam : ℤ) else 0)
-      P.encInput (encList encIntBin) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp (hm.comp hsec))
-      (hzero.ite' hqInt (.const 0))
+      P.encInput (encList encIntBin) := by
+    realize_ppt
   have hcomp : ComputableInPolyTime
       (fun x : P.Input => SIS.encodeVec (qBasisVec (P.q x.secParam) (P.m x.secParam)))
       P.encInput encBits := by
@@ -260,18 +250,18 @@ word collision in `ajtaiWordCollisionGame P` with probability `1`. -/
 theorem succProbability_ajtaiWordCollisionGame_compressing (P : SISParams) (κ : ℕ)
     (hqn : P.q κ ^ P.n κ < 2 ^ P.m κ) :
     Game.succProbability (ajtaiWordCollisionGame P (compressingAjtaiCollider P) κ) = 1 := by
-  rw [ajtaiWordCollisionGame, collisionGameFor, Game.withSetup, ajtaiSetup, Game.succProbability]
+  rw [ajtaiWordCollisionGame, collisionGameFor, Game.withSetup, ajtaiSetup]
   simp only [collisionExperiment, compressingAjtaiCollider, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
-  rw [Probability.PMF.bind_eq_pure_of_forall_mem_support (b := true) fun A _ => by
-    have hspec := Classical.choose_spec (exists_compressing_ajtaiWordCollision A hqn)
-    have hcol : isCollisionFor (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam) κ
-        ⟨κ, A⟩ (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).1
-        (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).2 = true := by
-      rw [isCollisionFor_eq_true_iff]
-      exact ⟨beq_iff_eq.mpr hspec.1, beq_iff_eq.mpr hspec.2.1, hspec.2.2.1, hspec.2.2.2⟩
-    simp [hqn, hcol]]
-  simp
+  refine Game.succProbability_bind_eq_of_support _ fun A _ =>
+    Game.succProbability_eq_one_iff.mpr ?_
+  have hspec := Classical.choose_spec (exists_compressing_ajtaiWordCollision A hqn)
+  have hcol : isCollisionFor (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam) κ
+      ⟨κ, A⟩ (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).1
+      (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).2 = true := by
+    rw [isCollisionFor_eq_true_iff]
+    exact ⟨beq_iff_eq.mpr hspec.1, beq_iff_eq.mpr hspec.2.1, hspec.2.2.1, hspec.2.2.2⟩
+  simp [hqn, hcol]
 
 /-- Unconditional compressing pigeonhole refutation for `ajtaiWordCollisionGame`: whenever
 `P.q κ ^ P.n κ < 2 ^ P.m κ`, any `(Within, ε)` admitting `compressingAjtaiCollider P` at `(κ, r)`

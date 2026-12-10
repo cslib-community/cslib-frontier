@@ -11,6 +11,8 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FlattenScope
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Deduplicated Output Scope Materialization (`buildOutScope`)
@@ -122,28 +124,32 @@ private theorem dedupFilterBack_spec {w : ℕ} {args : DedupArgs} {flat : List �
       framed_triple
       · rename_i hc
         rw [hv] at hc
-        dsimp only; rw [hout, dedupStepPure, ite_eq_left (by simpa using hc)]
+        dsimp only
+        rw [hout, dedupStepPure, ite_eq_left (by simpa using hc)]
         exact ⟨hfr, by omega, rfl, rfl, by omega, hacc⟩
       · rename_i hc
         rw [hv] at hc
-        dsimp only; rw [hout, dedupStepPure, ite_eq_right (by simpa using hc), List.length_cons]
+        dsimp only
+        rw [hout, dedupStepPure, ite_eq_right (by simpa using hc), List.length_cons]
         refine ⟨hfr, by omega, rfl, by omega, by omega, Block.holdsList_cons_iff.mpr
           ⟨by rw [hv]; exact Function.update_self .., ?_⟩⟩
         rw [Nat.sub_add_cancel (by omega)]
-        exact hacc.frame fun a hlo _ => Function.update_of_ne (by omega) _ _)
+        exact hacc.frame fun a hlo _ => by update_simp)
     fun st t h _ => h
+  obtain ⟨res, s', -, -, hloop', -, hfr, -, hl, hs, hle, hh⟩ := hloop.exists_eq
   have hft : Memory.FramedTriple w s (dedupFilterBack ⟨x, flatPtr, flat.length⟩)
       (1 + flat.length * (2 + W_out)) (Set.Ici s.frontier) fun r t =>
         t.frontier = s.frontier + flat.length ∧ s.frontier ≤ r.1 ∧ r.2 = (out flat.length).length ∧
         HoldsIn r.1 (out flat.length) t := by
     unfold dedupFilterBack
-    exact Memory.FramedTriple.mono (c := (2 + W_out) * flat.length + 0 + 1)
-      (Memory.FramedTriple.allocDirty_bind hfit (Memory.FramedTriple.call hloop subset_rfl
-        fun _ t ⟨hfr, _, hl, hs, hle, hh⟩ _ => Memory.FramedTriple.pure
-          ⟨hfr, by omega, hl, by omega, hh⟩)) (by rw [Nat.mul_comm]; omega) fun _ _ => id
-  obtain ⟨hv, hc, hm, hfr, hlo, hlen, hh⟩ := framedTriple_iff_realization.mp hft
-  simp only [out, Nat.sub_self, List.drop_zero] at hlen hh
-  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hlo, hlen, hh, hc⟩
+    framed_triple
+    rw [Nat.mul_comm]
+    omega
+  obtain ⟨res, s', hres, hs', hft', hmod, hfr', hlo, hlen', hh'⟩ := hft.exists_eq
+  rw [hres, hs']
+  simp only [out, Nat.sub_self, List.drop_zero] at hlen' hh'
+  exact ⟨hft'.validHistory, hfr', preservesBelow_of_modifies hmod (.refl le_rfl), hlo, hlen',
+    hh', by rw [memoryCost_eq_totalCost w]; exact hft'.cost_le⟩
 
 private theorem bool_rec_reflects {p : Prop} {b : Bool} (hr : b.Reflects p)
     {f : false.Reflects p → Prop} {t : true.Reflects p → Prop}
@@ -171,25 +177,18 @@ private theorem dedupFilterBack_realizes :
       (fun j st t ⟨hrem, hsum, hlo⟩ => ?_)
       ⟨rfl, Nat.add_zero _, le_rfl⟩
     dsimp only
-    have hr_t (addr : ℕ) : (Memory.spec 0).clientState t (Memory.read addr) = t := rfl
-    have hres_t (addr : ℕ) : (Memory.spec 0).clientResult t (Memory.read addr) = t.mem addr := rfl
     refine ⟨?_, ?_⟩
-    · refine ⟨⟨by omega, hfit.of_le (by omega)⟩, ⟨h1, hfit.of_le (by omega)⟩, ?_⟩
+    · refine ⟨⟨by omega, by fits⟩, ⟨h1, by fits⟩, ?_⟩
       refine bool_rec_reflects _ (fun _ => ⟨h1, ?_⟩) (fun _ => by omega)
       split_ifs
       · omega
-      · exact ⟨by omega, ⟨by omega, by omega⟩, hfit.of_le (by omega)⟩
+      · exact ⟨by omega, ⟨by omega, by omega⟩, by fits⟩
     · unfold dedupBackStep
       dsimp only
-      rw [StateTransitionSpec.clientResult_bind, hr_t, hres_t,
-        StateTransitionSpec.clientResult_bind, memScan_state]
-      have hpure_res {α : Type} (x : α) (u : Memory.State) :
-          (Memory.spec 0).clientResult u (pure x) = x := rfl
-      split_ifs
-      · rw [hpure_res]; dsimp only; exact ⟨by omega, hsum, by omega⟩
-      · rw [StateTransitionSpec.clientResult_bind, hpure_res]
-        dsimp only
-        exact ⟨by omega, by omega, by omega⟩
+      simp only [StateTransitionSpec.clientResult_bind, clientResult_read]
+      split_ifs <;>
+        simp only [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+      all_goals exact ⟨by omega, by omega, by omega⟩
 
 /-- Arguments `(x, bucketPtr, bucketLen)` for `buildOutScope`. -/
 structure BuildOutScopeArgs where
@@ -237,27 +236,25 @@ theorem buildOutScope_spec {w : ℕ} {args : BuildOutScopeArgs}
   have hss_cost := sumScopeLen_cost ⟨args.bucketPtr, args.bucketLen⟩ s
   obtain ⟨hfl_val, hfl_fr, hfl_pres, hfl_res, hfl_holds, hfl_cost⟩ :=
     flattenScopes_spec (w := w) (args := ⟨args.bucketPtr, args.bucketLen, _⟩) hwf hb hlen rfl hmax
-      (hfit.of_le (by dsimp only; omega))
+      (by dsimp only; fits)
   have hwf₁ := wellFormed_clientState hwf hfl_val
   rw [validHistory_bind', StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, memoryCost_bind', sumScopeLen_state,
-    sumScopeLen_result hb hlen, validHistory_bind', StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientState_bind, memoryCost_bind', hfl_res, bucketOutScope_eq_foldr]
+    StateTransitionSpec.clientState_bind, sumScopeLen_state, sumScopeLen_result hb hlen,
+    validHistory_bind', StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientState_bind, hfl_res, bucketOutScope_eq_foldr]
   rw [hfl_res] at hfl_holds
-  generalize (Memory.spec 0).clientState s (flattenScopes ⟨args.bucketPtr, args.bucketLen,
-    (bucket.flatMap FactorTable.scope).length⟩) = s₁ at hwf₁ hfl_fr hfl_pres hfl_holds ⊢
+  set s₁ := (Memory.spec 0).clientState s (flattenScopes ⟨args.bucketPtr, args.bucketLen,
+    (bucket.flatMap FactorTable.scope).length⟩)
   obtain ⟨hdd_val, hdd_fr, hdd_pres, hdd_lo, hdd_len, hdd_holds, hdd_cost⟩ :=
     dedupFilterBack_spec (w := w) (args := ⟨args.x, s.frontier, _⟩) hwf₁ hfl_holds rfl
-      (bucketOutScope_eq_foldr args.x bucket ▸ hW) (hfit.of_le (by dsimp only at hfl_fr ⊢; omega))
+      (bucketOutScope_eq_foldr args.x bucket ▸ hW) (by dsimp only at hfl_fr ⊢; fits)
   dsimp only at hss_cost hfl_cost hdd_cost hfl_fr hdd_fr
   refine ⟨⟨sumScopeLen_valid hb hlen, hfl_val, hdd_val⟩, by omega,
-    hfl_pres.trans_frontier hdd_pres, hfl_pres.2.1.trans hdd_lo, hdd_len,
-    hdd_holds, ?_⟩
+    hfl_pres.trans_frontier hdd_pres, hfl_pres.2.1.trans hdd_lo, hdd_len, hdd_holds, ?_⟩
+  prog_cost
+  rw [sumScopeLen_state, sumScopeLen_result hb hlen, hfl_res]
   have hK_cost := Nat.mul_le_mul_right (2 + W_out) hK_le
-  calc _ ≤ args.bucketLen + ((1 + args.bucketLen * (2 + 2 * maxScope)) +
-        (1 + args.bucketLen * maxScope * (2 + W_out))) :=
-      Nat.add_le_add hss_cost (Nat.add_le_add hfl_cost (by omega))
-    _ = 2 + args.bucketLen * (3 + 2 * maxScope + maxScope * (2 + W_out)) := by ring
+  nlinarith
 
 theorem buildOutScope_realizes :
     Realizes .exact buildOutScope WordEncoding.encode WordEncoding.encode
@@ -269,10 +266,10 @@ theorem buildOutScope_realizes :
   unfold buildOutScope
   realize [sumScopeLen_realizes, flattenScopes_realizes, dedupFilterBack_realizes]
   · obtain ⟨_, bucket, hlen, hb, hfit⟩ := h
-    exact ⟨bucket, hlen, hb, hfit.of_le (by omega)⟩
+    exact ⟨bucket, hlen, hb, by fits⟩
   · obtain ⟨_, bucket, hlen, hb, hfit⟩ := h
     rw [sumScopeLen_state, sumScopeLen_result hb hlen]
-    exact hfit.of_le (by omega)
+    fits
   · obtain ⟨_, bucket, hlen, hb, _⟩ := h
     rw [sumScopeLen_state, sumScopeLen_result hb hlen]
     exact ⟨bucket, hlen, hb, rfl⟩
@@ -284,9 +281,10 @@ theorem buildOutScope_realizes :
     rw [sumScopeLen_state, sumScopeLen_result hb hlen]
     obtain ⟨_, hfl_fr, _, hfl_res, _, _⟩ :=
       flattenScopes_spec (w := w) (args := ⟨d.bucketPtr, d.bucketLen, _⟩) hmem hb hlen rfl hscK
-        (hfit.of_le (by dsimp only; omega))
+        (by dsimp only; fits)
   · rw [hfl_res, hfl_fr]
   · rw [hfl_fr]
-    exact hfit.of_le (by dsimp only; omega)
+    dsimp only
+    fits
 
 end Cslib.Algorithms.WordRAM.VariableElimination

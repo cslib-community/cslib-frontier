@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Program
 import CslibFrontier.Computability.WordRAM.Record
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Real scalar-header stores for the caller adapter
@@ -53,13 +54,10 @@ theorem exec_header {W : ℕ} (x : Data 640)
         (ram[ Reg.constant ← #5 ])⟫ ] := rfl
   refine WP.exists_execWithin_preserves (fun j hj => header_preserves hj) ?_
   rw [hcode]
-  wram_exec [show Fits W (x.regs Reg.n * x.regs Reg.n) from hfit.of_le (by omega),
-    show Fits W (x.regs Reg.n * x.regs Reg.n * 3) from hfit.of_le (by omega),
-    show Fits W (x.regs Reg.n * x.regs Reg.n * 3 + 4) from hfit.of_le (by omega)]
+  wram_exec (disch := first | fits | omega)
   refine WP.of_append_exec
     (storeRecord_exec Reg.base Reg.address Reg.one headerFields _
-      (by decide) (by decide) (by wram_simp)
-      (by wram_simp; exact hfit.of_le (by omega))) ?_
+      (by decide) (by decide) (by wram_simp) (by wram_simp; fits)) ?_
   rintro u ⟨humem, _, _, huregs⟩
   wram_simp at humem
   have humem' : u.mem = writeWords x.mem (x.regs Reg.base)

@@ -7,9 +7,11 @@ Authors: Renfei Zhou, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Finset.Density
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.List.Dedup
@@ -41,6 +43,9 @@ bounds over nonempty finite types into `ℝ≥0∞` expectation and outer-measur
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst`,
   `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_cond_le`: marginal identity and conditional
   union bound along `e : γ ≃ α × β`.
+* `Cslib.Probability.PMF.mem_ofFn_iid_uniformOfFintype_le`,
+  `Cslib.Probability.PMF.one_le_map_true_add_of_not_mem_ofFn_iid`: union bound `m / |α|` on a fixed
+  element appearing among `m` i.i.d. uniform draws and its avoidance corollary.
 -/
 
 public section
@@ -151,5 +156,45 @@ theorem toOuterMeasure_uniformOfFintype_cond_le {α β γ : Type*}
     (add_le_add htop le_rfl)
   rw [PMF.toOuterMeasure_map_apply]
   exact hbot a (not_not.mp ha)
+
+/-- **Fixed-target hitting bound for `m` i.i.d. uniform draws**: a fixed element `a : α` appears
+among `List.ofFn f` for `f ← PMF.iid (PMF.uniformOfFintype α) m` with probability at most
+`m / Fintype.card α`. -/
+theorem mem_ofFn_iid_uniformOfFintype_le {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α]
+    (a : α) (m : ℕ) :
+    ((PMF.iid (PMF.uniformOfFintype α) m).map fun f => decide (a ∈ List.ofFn f)) true ≤
+      (m : ℝ≥0∞) / (Fintype.card α : ℝ≥0∞) := by
+  refine (PMF.map_true_le_sum _ (Finset.univ : Finset (Fin m))
+    (F := fun i f => decide (f i = a)) fun f _ hf => ?_).trans ?_
+  · simp only [decide_eq_true_eq, List.mem_ofFn] at hf
+    obtain ⟨i, hi⟩ := hf
+    exact ⟨i, Finset.mem_univ i, by simp [hi]⟩
+  · have hcoord (i : Fin m) :
+        ((PMF.iid (PMF.uniformOfFintype α) m).map fun f => decide (f i = a)) true =
+          (Fintype.card α : ℝ≥0∞)⁻¹ := by
+      rw [← PMF.piFin_const, show (fun f : Fin m → α => decide (f i = a)) =
+        (fun x : α => decide (x = a)) ∘ (fun f => f i) from rfl, ← PMF.map_comp,
+        PMF.piFin_map_eval, PMF.map_apply,
+        tsum_eq_single a (fun x hx => by simp [hx])]
+      simp [PMF.uniformOfFintype_apply]
+    simp [hcoord, div_eq_mul_inv]
+
+/-- **Avoidance lower bound for `m` i.i.d. uniform draws**: if a Boolean test `P` returns `true`
+whenever `a ∉ List.ofFn f`, then `1 ≤ ((PMF.iid (PMF.uniformOfFintype α) m).map P) true +
+m / Fintype.card α`. -/
+theorem one_le_map_true_add_of_not_mem_ofFn_iid {α : Type*} [Fintype α] [Nonempty α]
+    (a : α) (m : ℕ) (P : (Fin m → α) → Bool)
+    (hP : ∀ f, a ∉ List.ofFn f → P f = true) :
+    1 ≤ ((PMF.iid (PMF.uniformOfFintype α) m).map P) true +
+      (m : ℝ≥0∞) / (Fintype.card α : ℝ≥0∞) := by
+  classical
+  have hsub := PMF.map_true_le_add (PMF.iid (PMF.uniformOfFintype α) m)
+    (E := Function.const _ true) (A := P) (B := fun f => decide (a ∈ List.ofFn f))
+    fun f _ _ => by
+      by_cases hm : a ∈ List.ofFn f
+      · exact Or.inr (decide_eq_true hm)
+      · exact Or.inl (hP f hm)
+  rw [PMF.map_const, PMF.pure_apply_self] at hsub
+  exact hsub.trans (add_le_add le_rfl (mem_ofFn_iid_uniformOfFintype_le a m))
 
 end Cslib.Probability.PMF

@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.BalancedLayout
+public import CslibFrontier.Foundations.Geometry.CAT0.LampCertificate
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.LampChart.Reports
 import CslibFrontier.Probability.Concentration

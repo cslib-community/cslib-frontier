@@ -14,19 +14,16 @@ public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.GameTheory.Bimatrix.Symmetric
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Logics.Propositional.CNF.Compact
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -380,13 +377,9 @@ private theorem mulVec_lit {N : ℕ} (φ : CNF (Fin N))
     · subst hv; cases b <;> simp <;> ring
     · have hv' : v ≠ v' := Ne.symm hv
       simp [hv, hv']; ring
-  simp only [hterm, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_ite_eq',
-    Finset.mem_univ, ↓reduceIte]
-  have hnon := nonLitMass_eq hy
-  change ((N : ℝ) - 1) * litMass y - ((N : ℝ) - 1) * y (.lit v (!b)) +
-      (-2) * ∑ v' : Fin N, y (.var v') + (-2) * ∑ c : Fin φ.length, y (.cl c) +
-      (-2) * y .default = _
-  linarith
+  simp only [hterm, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [← nonLitMass_eq hy]
+  sum_ring [litMass, varMass]
 
 private theorem mulVec_var {N : ℕ} (φ : CNF (Fin N))
     {y : GilboaZemelStrategy N φ.length → ℝ} (hy : IsMixedStrategy y) (v : Fin N) :
@@ -405,13 +398,9 @@ private theorem mulVec_var {N : ℕ} (φ : CNF (Fin N))
     · subst hv; simp [varMass]
     · have hv' : v ≠ v' := Ne.symm hv
       simp [hv, hv']; ring
-  simp only [hterm, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_ite_eq',
-    Finset.mem_univ, ↓reduceIte]
-  have hnon := nonLitMass_eq hy
-  change (N : ℝ) * litMass y - (N : ℝ) * varMass y v +
-      (-1) * ∑ v' : Fin N, y (.var v') + (-1) * ∑ c : Fin φ.length, y (.cl c) +
-      (-1) * y .default = _
-  linarith
+  simp only [hterm, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [← nonLitMass_eq hy]
+  sum_ring [litMass, varMass]
 
 private theorem mulVec_cl {N : ℕ} (φ : CNF (Fin N))
     {y : GilboaZemelStrategy N φ.length → ℝ} (hy : IsMixedStrategy y) (c : Fin φ.length) :
@@ -537,9 +526,7 @@ private theorem eq_default_of_litMass_lt_one {N : ℕ} (hN : 1 ≤ N) (φ : CNF 
   have hlit_lt (v : Fin N) (b : Bool) :
       ((gilboaZemelGame N φ).A *ᵥ y) (.lit v b) < ((gilboaZemelGame N φ).A *ᵥ y) (.var v₀) := by
     rw [mulVec_lit φ hy v b]
-    have hN1 : (0 : ℝ) ≤ (N : ℝ) - 1 := by
-      have : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
-      linarith
+    have hN1 : (0 : ℝ) ≤ (N : ℝ) - 1 := by cast_linarith only [hN]
     have hprod : 0 ≤ ((N : ℝ) - 1) * y (.lit v (!b)) := mul_nonneg hN1 (hy.nonneg _)
     linarith
   have hxLit0 (v : Fin N) (b : Bool) : x (.lit v b) = 0 := by
@@ -566,9 +553,7 @@ private theorem varMass_eq_and_opp_zero {N : ℕ} (hN : 2 ≤ N) (φ : CNF (Fin 
       ∀ v : Fin N, ∀ b : Bool, 0 < x (.lit v b) → y (.lit v (!b)) = 0 := by
   have hx := hbr.isMixedStrategy
   have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 0 < N)
-  have hN1pos : (0 : ℝ) < (N : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
-    linarith
+  have hN1pos : (0 : ℝ) < (N : ℝ) - 1 := by cast_linarith only [hN]
   have hexLit : ∃ v : Fin N, ∃ b : Bool, 0 < x (.lit v b) := by
     by_contra hall
     push Not at hall
@@ -1019,23 +1004,13 @@ private def gzMatB (N : ℕ) (ψ : CNF ℕ) (d : ℕ) : List (List ℚ) :=
 
 private theorem gzMatA_getD {N d i j : ℕ} {ψ : CNF ℕ} (hi : i < d) (hj : j < d) :
     ((gzMatA N ψ d).getD i []).getD j 0 = gzEntry N ψ i j := by
-  unfold gzMatA
-  have h1 :
-      i < ((List.range d).map fun a => (List.range d).map fun b => gzEntry N ψ a b).length := by
-    simp [hi]
-  have h2 : j < ((List.range d).map fun b => gzEntry N ψ i b).length := by simp [hj]
-  rw [List.getD_eq_getElem _ _ h1, List.getElem_map, List.getElem_range,
-    List.getD_eq_getElem _ _ h2, List.getElem_map, List.getElem_range]
+  simp only [gzMatA, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
+    List.getElem?_range hj, Option.map_some, Option.getD_some]
 
 private theorem gzMatB_getD {N d i j : ℕ} {ψ : CNF ℕ} (hi : i < d) (hj : j < d) :
     ((gzMatB N ψ d).getD i []).getD j 0 = gzEntry N ψ j i := by
-  unfold gzMatB
-  have h1 :
-      i < ((List.range d).map fun a => (List.range d).map fun b => gzEntry N ψ b a).length := by
-    simp [hi]
-  have h2 : j < ((List.range d).map fun b => gzEntry N ψ b i).length := by simp [hj]
-  rw [List.getD_eq_getElem _ _ h1, List.getElem_map, List.getElem_range,
-    List.getD_eq_getElem _ _ h2, List.getElem_map, List.getElem_range]
+  simp only [gzMatB, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
+    List.getElem?_range hj, Option.map_some, Option.getD_some]
 
 /-- Symmetric rational `BimatrixCode` (`matB = matAᵀ`) implementing the Conitzer–Sandholm game
 for a CNF formula `φ : CNF ℕ`. -/
@@ -1082,80 +1057,100 @@ private theorem gilboaZemelCode_isSymmetric (φ : CNF ℕ) :
     ((gzMatA (paddedNumVars φ) (paddedCNF φ) _).getD j.val []).getD i.val 0
   rw [gzMatB_getD hi hj, gzMatA_getD hj hi]
 
+private abbrev gzEquivToFun (φ : CNF ℕ) (i : Fin (gilboaZemelCode φ).rows) :
+    GilboaZemelStrategy (paddedNumVars φ) (paddedCNFFin φ).length :=
+  let N := paddedNumVars φ
+  if h0 : i.val = 0 then .default
+  else if h1 : i.val < 1 + 2 * N then
+    .lit ⟨(i.val - 1) / 2, by omega⟩ (decide ((i.val - 1) % 2 = 0))
+  else if h2 : i.val < 1 + 3 * N then
+    .var ⟨i.val - (1 + 2 * N), by omega⟩
+  else
+    .cl ⟨i.val - (1 + 3 * N), by
+      have hi : i.val < 1 + 3 * N + (paddedCNF φ).length := gilboaZemelCode_rows φ ▸ i.isLt
+      rw [paddedCNFFin_length]
+      omega⟩
+
+private abbrev gzEquivInvFun (φ : CNF ℕ)
+    (s : GilboaZemelStrategy (paddedNumVars φ) (paddedCNFFin φ).length) :
+    Fin (gilboaZemelCode φ).rows :=
+  let N := paddedNumVars φ
+  have hrows := gilboaZemelCode_rows φ
+  have hlen := paddedCNFFin_length φ
+  match s with
+  | .default => ⟨0, by rw [hrows]; omega⟩
+  | .lit v true => ⟨1 + 2 * v.val, by rw [hrows]; omega⟩
+  | .lit v false => ⟨1 + 2 * v.val + 1, by rw [hrows]; omega⟩
+  | .var v => ⟨1 + 2 * N + v.val, by rw [hrows]; omega⟩
+  | .cl c => ⟨1 + 3 * N + c.val, by rw [hrows, ← hlen]; omega⟩
+
+private theorem gzEquiv_left_inv (φ : CNF ℕ) (i : Fin (gilboaZemelCode φ).rows) :
+    gzEquivInvFun φ (gzEquivToFun φ i) = i := by
+  ext
+  dsimp only [gzEquivToFun, gzEquivInvFun]
+  split_ifs with h0 h1 h2
+  · exact h0.symm
+  · cases hmod : decide ((i.val - 1) % 2 = 0)
+    · have : (i.val - 1) % 2 ≠ 0 := of_decide_eq_false hmod
+      dsimp only
+      omega
+    · have : (i.val - 1) % 2 = 0 := of_decide_eq_true hmod
+      dsimp only
+      omega
+  · dsimp only
+    omega
+  · dsimp only
+    omega
+
+private theorem gzEquiv_right_inv (φ : CNF ℕ)
+    (s : GilboaZemelStrategy (paddedNumVars φ) (paddedCNFFin φ).length) :
+    gzEquivToFun φ (gzEquivInvFun φ s) = s := by
+  dsimp only [gzEquivToFun, gzEquivInvFun]
+  cases s with
+  | default => simp
+  | lit v b =>
+    cases b
+    · have h0 : ¬ (1 + 2 * v.val + 1 = 0) := by omega
+      have h1 : 1 + 2 * v.val + 1 < 1 + 2 * paddedNumVars φ := by omega
+      simp only [h0, ↓reduceDIte, h1, GilboaZemelStrategy.lit.injEq]
+      exact ⟨Fin.ext (by dsimp; omega), decide_eq_false (by omega)⟩
+    · have h0 : ¬ (1 + 2 * v.val = 0) := by omega
+      have h1 : 1 + 2 * v.val < 1 + 2 * paddedNumVars φ := by omega
+      simp only [h0, ↓reduceDIte, h1, GilboaZemelStrategy.lit.injEq]
+      exact ⟨Fin.ext (by dsimp; omega), decide_eq_true (by omega)⟩
+  | var v =>
+    have h0 : ¬ (1 + 2 * paddedNumVars φ + v.val = 0) := by omega
+    have h1 : ¬ (1 + 2 * paddedNumVars φ + v.val < 1 + 2 * paddedNumVars φ) := by omega
+    have h2 : 1 + 2 * paddedNumVars φ + v.val < 1 + 3 * paddedNumVars φ := by omega
+    simp only [h0, ↓reduceDIte, h1, h2, GilboaZemelStrategy.var.injEq]
+    exact Fin.ext (by dsimp; omega)
+  | cl c =>
+    have h0 : ¬ (1 + 3 * paddedNumVars φ + c.val = 0) := by omega
+    have h1 : ¬ (1 + 3 * paddedNumVars φ + c.val < 1 + 2 * paddedNumVars φ) := by omega
+    have h2 : ¬ (1 + 3 * paddedNumVars φ + c.val < 1 + 3 * paddedNumVars φ) := by omega
+    simp only [h0, ↓reduceDIte, h1, h2, GilboaZemelStrategy.cl.injEq]
+    exact Fin.ext (by dsimp; omega)
+
 /-- Equivalence between `Fin (gilboaZemelCode φ).rows` and
 `GilboaZemelStrategy (paddedNumVars φ) (paddedCNFFin φ).length`, sending `0 ↦ default` and
 `1 ↦ lit 0 true`. -/
 private def gzEquiv (φ : CNF ℕ) :
     Fin (gilboaZemelCode φ).rows ≃
       GilboaZemelStrategy (paddedNumVars φ) (paddedCNFFin φ).length where
-  toFun i :=
-    let N := paddedNumVars φ
-    if h0 : i.val = 0 then .default
-    else if h1 : i.val < 1 + 2 * N then
-      .lit ⟨(i.val - 1) / 2, by omega⟩ (decide ((i.val - 1) % 2 = 0))
-    else if h2 : i.val < 1 + 3 * N then
-      .var ⟨i.val - (1 + 2 * N), by omega⟩
-    else
-      .cl ⟨i.val - (1 + 3 * N), by
-        have hi : i.val < 1 + 3 * N + (paddedCNF φ).length := gilboaZemelCode_rows φ ▸ i.isLt
-        rw [paddedCNFFin_length]; omega⟩
-  invFun s :=
-    let N := paddedNumVars φ
-    have hrows := gilboaZemelCode_rows φ
-    have hlen := paddedCNFFin_length φ
-    match s with
-    | .default => ⟨0, by rw [hrows]; omega⟩
-    | .lit v true => ⟨1 + 2 * v.val, by rw [hrows]; omega⟩
-    | .lit v false => ⟨1 + 2 * v.val + 1, by rw [hrows]; omega⟩
-    | .var v => ⟨1 + 2 * N + v.val, by rw [hrows]; omega⟩
-    | .cl c => ⟨1 + 3 * N + c.val, by rw [hrows, ← hlen]; omega⟩
-  left_inv i := by
-    ext
-    dsimp only
-    split_ifs with h0 h1 h2
-    · exact h0.symm
-    · cases hmod : decide ((i.val - 1) % 2 = 0)
-      · have : (i.val - 1) % 2 ≠ 0 := of_decide_eq_false hmod
-        dsimp only; omega
-      · have : (i.val - 1) % 2 = 0 := of_decide_eq_true hmod
-        dsimp only; omega
-    · dsimp only; omega
-    · dsimp only; omega
-  right_inv s := by
-    cases s with
-    | default => simp
-    | lit v b =>
-      cases b
-      · have h0 : ¬ (1 + 2 * v.val + 1 = 0) := by omega
-        have h1 : 1 + 2 * v.val + 1 < 1 + 2 * paddedNumVars φ := by omega
-        simp only [h0, ↓reduceDIte, h1, GilboaZemelStrategy.lit.injEq]
-        exact ⟨Fin.ext (by dsimp; omega), decide_eq_false (by omega)⟩
-      · have h0 : ¬ (1 + 2 * v.val = 0) := by omega
-        have h1 : 1 + 2 * v.val < 1 + 2 * paddedNumVars φ := by omega
-        simp only [h0, ↓reduceDIte, h1, GilboaZemelStrategy.lit.injEq]
-        exact ⟨Fin.ext (by dsimp; omega), decide_eq_true (by omega)⟩
-    | var v =>
-      have h0 : ¬ (1 + 2 * paddedNumVars φ + v.val = 0) := by omega
-      have h1 : ¬ (1 + 2 * paddedNumVars φ + v.val < 1 + 2 * paddedNumVars φ) := by omega
-      have h2 : 1 + 2 * paddedNumVars φ + v.val < 1 + 3 * paddedNumVars φ := by omega
-      simp only [h0, ↓reduceDIte, h1, h2, GilboaZemelStrategy.var.injEq]
-      exact Fin.ext (by dsimp; omega)
-    | cl c =>
-      have h0 : ¬ (1 + 3 * paddedNumVars φ + c.val = 0) := by omega
-      have h1 : ¬ (1 + 3 * paddedNumVars φ + c.val < 1 + 2 * paddedNumVars φ) := by omega
-      have h2 : ¬ (1 + 3 * paddedNumVars φ + c.val < 1 + 3 * paddedNumVars φ) := by omega
-      simp only [h0, ↓reduceDIte, h1, h2, GilboaZemelStrategy.cl.injEq]
-      exact Fin.ext (by dsimp; omega)
+  toFun := gzEquivToFun φ
+  invFun := gzEquivInvFun φ
+  left_inv := gzEquiv_left_inv φ
+  right_inv := gzEquiv_right_inv φ
 
 private theorem gzEquiv_zero (φ : CNF ℕ) :
     gzEquiv φ ⟨0, by rw [gilboaZemelCode_rows]; omega⟩ = .default := by
-  simp [gzEquiv]
+  simp [gzEquiv, gzEquivToFun]
 
 private theorem gzEquiv_one (φ : CNF ℕ) :
     gzEquiv φ ⟨1, by rw [gilboaZemelCode_rows]; have := paddedNumVars_ge_three φ; omega⟩ =
       .lit ⟨0, by have := paddedNumVars_ge_three φ; omega⟩ true := by
   have h1 : 1 < 1 + 2 * paddedNumVars φ := by have := paddedNumVars_ge_three φ; omega
-  simp [gzEquiv, h1]
+  simp [gzEquiv, gzEquivToFun, h1]
 
 private theorem gilboaZemelCode_A_eq (φ : CNF ℕ) (i j : Fin (gilboaZemelCode φ).rows) :
     (gilboaZemelCode φ).toSymGame.A i j =
@@ -1171,79 +1166,61 @@ private theorem gilboaZemelCode_A_eq (φ : CNF ℕ) (i j : Fin (gilboaZemelCode 
     change (((gzMatA (paddedNumVars φ) (paddedCNF φ) _).getD i.val []).getD j.val 0 : ℝ) = _
     rw [gzMatA_getD hi hj]
   rw [hA_lhs]
-  dsimp only [gzEquiv, Equiv.coe_fn_mk, gzEntry]
+  dsimp only [gzEquiv, gzEquivToFun, Equiv.coe_fn_mk, gzEntry]
   by_cases hi0 : i.val = 0
-  · simp [hi0]
-  · simp only [hi0, ↓reduceIte, ↓reduceDIte]
+  · simp only [hi0, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_default, Rat.cast_one]
+  simp only [hi0, ↓reduceIte, ↓reduceDIte]
+  by_cases hjlit : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ
+  · have hj0 : j.val ≠ 0 := by omega
+    simp only [hjlit, and_self, hj0, ↓reduceIte, ↓reduceDIte]
     by_cases hi1 : i.val < 1 + 2 * paddedNumVars φ
-    · simp only [hi1, ↓reduceIte, ↓reduceDIte]
-      by_cases hj0 : j.val = 0
-      · simp [hj0]
-      · simp only [hj0, ↓reduceDIte]
-        by_cases hj1 : j.val < 1 + 2 * paddedNumVars φ
-        · have hj_ok : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ := by omega
-          simp only [hj1, ↓reduceDIte, hj_ok, and_self, ↓reduceIte, gilboaZemelGame_A_lit_lit,
-            Fin.mk.injEq]
-          have hiff : ((i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val) ↔
-              ((i.val - 1) / 2 = (j.val - 1) / 2 ∧
-                decide ((i.val - 1) % 2 = 0) ≠ decide ((j.val - 1) % 2 = 0)) := by
-            constructor
-            · rintro ⟨hq, hne⟩
-              refine ⟨hq, fun heq => hne ?_⟩
-              have hmod : ((i.val - 1) % 2 = 0) ↔ ((j.val - 1) % 2 = 0) :=
-                decide_eq_decide.1 heq
-              omega
-            · rintro ⟨hq, hne⟩
-              exact ⟨hq, fun heq => hne (by rw [heq])⟩
-          by_cases hcond : (i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val
-          · simp [hcond, hiff.1 hcond]
-          · have hcond' : ¬ ((i.val - 1) / 2 = (j.val - 1) / 2 ∧
-                decide ((i.val - 1) % 2 = 0) ≠ decide ((j.val - 1) % 2 = 0)) :=
-              fun h => hcond (hiff.2 h)
-            simp only [hcond, hcond', ↓reduceIte, Rat.cast_natCast]
-            rw [Nat.cast_sub hN1, Nat.cast_one]
-        · simp only [hj1, ↓reduceDIte, and_false, ↓reduceIte]
-          by_cases hj2 : j.val < 1 + 3 * paddedNumVars φ <;> simp [hj2]
-    · simp only [hi1, ↓reduceIte, ↓reduceDIte]
-      by_cases hi2 : i.val < 1 + 3 * paddedNumVars φ
-      · simp only [hi2, ↓reduceIte, ↓reduceDIte]
-        by_cases hj0 : j.val = 0
-        · simp [hj0]
-        · simp only [hj0, ↓reduceDIte]
-          by_cases hj1 : j.val < 1 + 2 * paddedNumVars φ
-          · have hj_ok : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ := by omega
-            simp only [hj1, ↓reduceDIte, hj_ok, and_self, ↓reduceIte, gilboaZemelGame_A_var_lit,
-              Fin.mk.injEq]
-            split_ifs <;> simp
-          · simp only [hj1, ↓reduceDIte, and_false, ↓reduceIte]
-            by_cases hj2 : j.val < 1 + 3 * paddedNumVars φ <;> simp [hj2]
-      · simp only [hi2, ↓reduceIte, ↓reduceDIte]
-        by_cases hj0 : j.val = 0
-        · simp [hj0]
-        · simp only [hj0, ↓reduceDIte]
-          by_cases hj1 : j.val < 1 + 2 * paddedNumVars φ
-          · have hj_ok : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ := by omega
-            simp only [hj1, ↓reduceDIte, hj_ok, and_self, ↓reduceIte, gilboaZemelGame_A_cl_lit]
-            let cFin : Fin (paddedCNFFin φ).length :=
-              ⟨i.val - (1 + 3 * paddedNumVars φ), by rw [paddedCNFFin_length]; omega⟩
-            let vFin : Fin (paddedNumVars φ) := ⟨(j.val - 1) / 2, by omega⟩
-            have hmemIff :=
-              mem_paddedCNFFin_getElem_iff φ cFin vFin (decide ((j.val - 1) % 2 = 0))
-            by_cases hm : (vFin, decide ((j.val - 1) % 2 = 0)) ∈ (paddedCNFFin φ)[cFin.val]
-            · have hm' :
-                  ((j.val - 1) / 2, decide ((j.val - 1) % 2 = 0)) ∈
-                    (paddedCNF φ).getD cFin.val [] :=
-                hmemIff.1 hm
-              simp only [cFin, vFin] at hm hm'
-              simp only [hm, hm', ↓reduceIte, Rat.cast_zero]
-            · have hm' :
-                  ((j.val - 1) / 2, decide ((j.val - 1) % 2 = 0)) ∉
-                    (paddedCNF φ).getD cFin.val [] :=
-                fun h => hm (hmemIff.2 h)
-              simp only [cFin, vFin] at hm hm'
-              simp only [hm, hm', ↓reduceIte, Rat.cast_natCast]
-          · simp only [hj1, ↓reduceDIte, and_false, ↓reduceIte]
-            by_cases hj2 : j.val < 1 + 3 * paddedNumVars φ <;> simp [hj2]
+    · simp only [hi1, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_lit_lit, Fin.mk.injEq]
+      have hiff : ((i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val) ↔
+          ((i.val - 1) / 2 = (j.val - 1) / 2 ∧
+            decide ((i.val - 1) % 2 = 0) ≠ decide ((j.val - 1) % 2 = 0)) :=
+        ⟨fun ⟨hq, hne⟩ => ⟨hq, fun heq => hne (by have := decide_eq_decide.1 heq; omega)⟩,
+         fun ⟨hq, hne⟩ => ⟨hq, fun heq => hne (by rw [heq])⟩⟩
+      by_cases hcond : (i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val
+      · rw [ite_eq_left hcond, ite_eq_left (hiff.1 hcond), Rat.cast_zero]
+      · rw [ite_eq_right hcond, ite_eq_right (fun h => hcond (hiff.2 h)), Rat.cast_natCast,
+          Nat.cast_sub hN1, Nat.cast_one]
+    · by_cases hi2 : i.val < 1 + 3 * paddedNumVars φ
+      · simp only [hi1, hi2, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_var_lit, Fin.mk.injEq]
+        split_ifs <;> simp only [Rat.cast_zero, Rat.cast_natCast]
+      · simp only [hi1, hi2, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_cl_lit]
+        let cFin : Fin (paddedCNFFin φ).length :=
+          ⟨i.val - (1 + 3 * paddedNumVars φ), by rw [paddedCNFFin_length]; omega⟩
+        let vFin : Fin (paddedNumVars φ) := ⟨(j.val - 1) / 2, by omega⟩
+        have hmem := mem_paddedCNFFin_getElem_iff φ cFin vFin (decide ((j.val - 1) % 2 = 0))
+        by_cases hm : (vFin, decide ((j.val - 1) % 2 = 0)) ∈ (paddedCNFFin φ)[cFin.val]
+        · have hm' := hmem.1 hm
+          simp only [cFin, vFin] at hm hm'
+          simp only [hm, hm', ↓reduceIte, Rat.cast_zero]
+        · have hm' : ((j.val - 1) / 2, decide ((j.val - 1) % 2 = 0)) ∉
+              (paddedCNF φ).getD cFin.val [] := fun h => hm (hmem.2 h)
+          simp only [cFin, vFin] at hm hm'
+          simp only [hm, hm', ↓reduceIte, Rat.cast_natCast]
+  · simp only [hjlit, ↓reduceIte]
+    have hgj : ∀ s, (s = .default ∨ (∃ v, s = .var v) ∨ ∃ c, s = .cl c) →
+        (∀ v b, (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A (.lit v b) s = -2) ∧
+        (∀ v, (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A (.var v) s = -1) ∧
+        (∀ c, (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A (.cl c) s = -1) := by
+      rintro _ (rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩) <;>
+        exact ⟨fun _ _ => by simp, fun _ => by simp, fun _ => by simp⟩
+    have hcase : (gzEquivToFun φ j) = .default ∨
+        (∃ v, gzEquivToFun φ j = .var v) ∨ ∃ c, gzEquivToFun φ j = .cl c := by
+      dsimp only [gzEquivToFun]
+      split_ifs with h0 h1
+      · exact .inl rfl
+      · omega
+      · exact .inr (.inl ⟨_, rfl⟩)
+      · exact .inr (.inr ⟨_, rfl⟩)
+    obtain ⟨hL, hV, hC⟩ := hgj _ hcase
+    change _ = (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A _ (gzEquivToFun φ j)
+    split_ifs
+    · rw [hL, Rat.cast_neg, Rat.cast_ofNat]
+    · rw [hV, Rat.cast_neg, Rat.cast_one]
+    · rw [hC, Rat.cast_neg, Rat.cast_one]
 
 /-- Classification of all mixed Nash equilibria of `(gilboaZemelCode φ).toSymGame` obtained by
 transporting `isNash_gilboaZemelGame_iff` along `gzEquiv φ`. -/
@@ -1298,14 +1275,13 @@ private theorem gilboaZemelCode_mem_SymGameHasNashPayoffGe_iff (φ : CNF ℕ) :
   rw [mem_SAT, ← satisfiable_paddedCNFFin_iff φ]
   change _ ↔ (gilboaZemelCode φ).IsSymmetric ∧ _
   rw [and_iff_right (gilboaZemelCode_isSymmetric φ)]
-  have hN3 : (3 : ℝ) ≤ (paddedNumVars φ : ℝ) := by exact_mod_cast paddedNumVars_ge_three φ
   constructor
   · rintro ⟨α, hα⟩
     refine ⟨_, _, (isNash_gilboaZemelCode_iff φ).2 (Or.inr ⟨α, hα, rfl, rfl⟩), ?_⟩
     rw [payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),
       payoff₁_gilboaZemelGame_assignment (by have := paddedNumVars_ge_three φ; omega)]
     norm_num
-    linarith
+    cast_linarith only [paddedNumVars_ge_three φ]
   · rintro ⟨x, y, hNash, hpay⟩
     rcases (isNash_gilboaZemelCode_iff φ).1 hNash with ⟨rfl, rfl⟩ | ⟨α, hα, -, -⟩
     · rw [payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),
@@ -1320,14 +1296,13 @@ private theorem gilboaZemelCode_mem_SymGameHasNashTotalPayoffGe_iff (φ : CNF �
   change _ ↔ (gilboaZemelCode φ).IsSymmetric ∧ _
   rw [and_iff_right (gilboaZemelCode_isSymmetric φ)]
   have hsym : (gilboaZemelCode φ).toSymGame.IsSymmetric := rfl
-  have hN3 : (3 : ℝ) ≤ (paddedNumVars φ : ℝ) := by exact_mod_cast paddedNumVars_ge_three φ
   constructor
   · rintro ⟨α, hα⟩
     refine ⟨_, _, (isNash_gilboaZemelCode_iff φ).2 (Or.inr ⟨α, hα, rfl, rfl⟩), ?_⟩
     rw [hsym.payoff₂_eq, payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),
       payoff₁_gilboaZemelGame_assignment (by have := paddedNumVars_ge_three φ; omega)]
     norm_num
-    linarith
+    cast_linarith only [paddedNumVars_ge_three φ]
   · rintro ⟨x, y, hNash, hpay⟩
     rcases (isNash_gilboaZemelCode_iff φ).1 hNash with ⟨rfl, rfl⟩ | ⟨α, hα, -, -⟩
     · rw [hsym.payoff₂_eq, payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),
@@ -1397,93 +1372,57 @@ private theorem gilboaZemelCode_mem_SymGameHasNashSupportOmits_iff (φ : CNF ℕ
 
 /-! #### Polynomial-time computability of `gilboaZemelCode` -/
 
+@[local fun_prop]
 private theorem computableInPolyTime_paddedNumVars :
     ComputableInPolyTime paddedNumVars encCNF encUnary :=
   unary_add' (SAT.computableInPolyTime_vars_length .id') (const 3)
 
+@[local fun_prop]
 private theorem computableInPolyTime_paddedCNF :
     ComputableInPolyTime paddedCNF encCNF encCNF := by
-  have hshift : ComputableInPolyTime (fun v : ℕ => v + 3) encUnary encNat :=
-    unary_to_binary.comp (unary_add' id' (const 3))
   have hcomp : ComputableInPolyTime (fun φ : CNF ℕ => φ.compact.relabel (· + 3)) encCNF encCNF :=
-    (CNF.computableInPolyTime_relabel hshift).comp (CNF.isPolyTime_compact encNat)
-  exact (listAppend (encList (encProd encNat encBool))).comp
-    ((const ([[(0, true)], [(1, true)], [(2, true)]] : CNF ℕ)).prod hcomp)
+    (CNF.computableInPolyTime_relabel (by polytime)).comp (CNF.isPolyTime_compact encNat)
+  polytime [paddedCNF]
 
-private theorem computableInPolyTime_gzEntry :
-    ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => gzEntry p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary encCNF) (encProd encUnary encUnary)) encRat := by
-  set enc := encProd (encProd encUnary encCNF) (encProd encUnary encUnary)
-  have hN : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.1.1) enc encUnary :=
-    (fst encUnary encCNF).comp (fst _ _)
-  have hψ : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.1.2) enc encCNF :=
-    (snd encUnary encCNF).comp (fst _ _)
-  have hi : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.2.1) enc encUnary :=
-    (fst encUnary encUnary).comp (snd _ _)
-  have hj : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.2.2) enc encUnary :=
-    (snd encUnary encUnary).comp (snd _ _)
-  have h2N : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => 1 + 2 * p.1.1) enc encUnary :=
-    unary_add' (const 1) (unary_mul' (const 2) hN)
-  have h3N : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => 1 + 3 * p.1.1) enc encUnary :=
-    unary_add' (const 1) (unary_mul' (const 3) hN)
-  have hiBin : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.2.1) enc encNat :=
-    unary_to_binary.comp hi
-  have hjBin : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.2.2) enc encNat :=
-    unary_to_binary.comp hj
-  have hiDiv2 :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => (p.2.1 - 1) / 2) enc encNat :=
-    binary_div' (binary_sub' hiBin (const 1)) (const 2)
-  have hjDiv2 :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => (p.2.2 - 1) / 2) enc encNat :=
-    binary_div' (binary_sub' hjBin (const 1)) (const 2)
-  have hjMod2 :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => (p.2.2 - 1) % 2) enc encNat :=
-    binary_mod' (binary_sub' hjBin (const 1)) (const 2)
-  have hjInLit :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          decide (1 ≤ p.2.2 ∧ p.2.2 < 1 + 2 * p.1.1)) enc encBool :=
-    (bool_and' (unary_le' (const 1) hj) (unary_lt' hj h2N)).of_enc_eq fun p =>
-      congrArg encBool (by simp)
-  have hNrat : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => (p.1.1 : ℚ)) enc encRat :=
-    rat_natCast.comp (unary_to_binary.comp hN)
-  have hN1rat :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => ((p.1.1 - 1 : ℕ) : ℚ)) enc encRat :=
-    rat_natCast.comp (unary_to_binary.comp (unary_sub' hN (const 1)))
-  have hOppCond :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          decide ((p.2.1 - 1) / 2 = (p.2.2 - 1) / 2 ∧ p.2.1 ≠ p.2.2)) enc encBool :=
-    (bool_and' (decide_eq' hiDiv2 hjDiv2) (bool_not.comp (decide_eq' hi hj))).of_enc_eq fun p =>
-      congrArg encBool (by simp)
-  have hVarCond :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          decide (p.2.1 - (1 + 2 * p.1.1) = (p.2.2 - 1) / 2)) enc encBool :=
-    decide_eq' (unary_to_binary.comp (unary_sub' hi h2N)) hjDiv2
-  have hClause :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          p.1.2.getD (p.2.1 - (1 + 3 * p.1.1)) []) enc (encList (encProd encNat encBool)) :=
-    listGetDWithInput hψ (unary_sub' hi h3N) []
-  have hLitPair :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          ((p.2.2 - 1) / 2, decide ((p.2.2 - 1) % 2 = 0))) enc (encProd encNat encBool) :=
-    hjDiv2.prod (decide_eq' hjMod2 (const 0))
-  have hClCond :
-      ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          decide (((p.2.2 - 1) / 2, decide ((p.2.2 - 1) % 2 = 0)) ∈
-            p.1.2.getD (p.2.1 - (1 + 3 * p.1.1)) [])) enc encBool :=
-    decide_mem hClause hLitPair
-  have hbranchLit := ite' hjInLit (ite' hOppCond (const (0 : ℚ)) hN1rat) (const (-2 : ℚ))
-  have hbranchVar := ite' hjInLit (ite' hVarCond (const (0 : ℚ)) hNrat) (const (-1 : ℚ))
-  have hbranchCl := ite' hjInLit (ite' hClCond (const (0 : ℚ)) hNrat) (const (-1 : ℚ))
-  have hall := ite' (decide_eq' hi (const 0)) (const (1 : ℚ))
-    (ite' (unary_lt' hi h2N) hbranchLit (ite' (unary_lt' hi h3N) hbranchVar hbranchCl))
-  exact hall.of_enc_eq fun p => congrArg encRat <| by
-    dsimp only [gzEntry, Function.comp_apply]
-    simp only [decide_eq_true_eq]
+@[local fun_prop]
+private theorem computableInPolyTime_gzEntry {α : Type} {encIn : α ↪ List Bool}
+    {N i j : α → ℕ} {ψ : α → CNF ℕ}
+    (hN : ComputableInPolyTime N encIn encUnary)
+    (hψ : ComputableInPolyTime ψ encIn encCNF)
+    (hi : ComputableInPolyTime i encIn encUnary)
+    (hj : ComputableInPolyTime j encIn encUnary) :
+    ComputableInPolyTime (fun x => gzEntry (N x) (ψ x) (i x) (j x)) encIn encRat := by
+  have hNb : ComputableInPolyTime N encIn encNat := unary_to_binary.comp hN
+  have hjb : ComputableInPolyTime j encIn encNat := unary_to_binary.comp hj
+  have hCl : ComputableInPolyTime
+      (fun x => decide (((j x - 1) / 2, decide ((j x - 1) % 2 = 0)) ∈
+        (ψ x).getD (i x - (1 + 3 * N x)) [])) encIn encBool :=
+    decide_mem (list := fun x => (ψ x).getD (i x - (1 + 3 * N x)) [])
+      (value := fun x => ((j x - 1) / 2, decide ((j x - 1) % 2 = 0))) (by polytime) (by polytime)
+  have hJ : ComputableInPolyTime (fun x => decide (1 ≤ j x ∧ j x < 1 + 2 * N x)) encIn encBool := by
+    polytime
+  have hNrat : ComputableInPolyTime (fun x => (N x : ℚ)) encIn encRat := rat_natCast.comp hNb
+  have hN1rat : ComputableInPolyTime (fun x => ((N x - 1 : ℕ) : ℚ)) encIn encRat :=
+    rat_natCast.comp (by polytime)
+  have hC1 : ComputableInPolyTime
+      (fun x => decide ((i x - 1) / 2 = (j x - 1) / 2 ∧ i x ≠ j x)) encIn encBool := by polytime
+  have hC2 : ComputableInPolyTime
+      (fun x => decide (i x - (1 + 2 * N x) = (j x - 1) / 2)) encIn encBool := by polytime
+  have hI0 : ComputableInPolyTime (fun x => decide (i x = 0)) encIn encBool := by polytime
+  have hI1 : ComputableInPolyTime (fun x => decide (i x < 1 + 2 * N x)) encIn encBool := by polytime
+  have hI2 : ComputableInPolyTime (fun x => decide (i x < 1 + 3 * N x)) encIn encBool := by polytime
+  have h0 : ComputableInPolyTime (fun _ : α => (0 : ℚ)) encIn encRat := const 0
+  have hBody := hI0.ite (const 1) (hI1.ite (hJ.ite (hC1.ite h0 hN1rat) (const (-2)))
+    (hI2.ite (hJ.ite (hC2.ite h0 hNrat) (const (-1))) (hJ.ite (hCl.ite h0 hNrat) (const (-1)))))
+  convert hBody using 1
+  ext x
+  simp only [gzEntry, decide_eq_true_eq]
 
 section PolyTimeCode
 
 attribute [local irreducible] encRat encNat encUnary encCNF encBimatrix
 
+@[local fun_prop]
 private theorem computableInPolyTime_gzMatA {α : Type} {encIn : α ↪ List Bool}
     {N d : α → ℕ} {ψ : α → CNF ℕ}
     (hN : ComputableInPolyTime N encIn encUnary)
@@ -1491,15 +1430,9 @@ private theorem computableInPolyTime_gzMatA {α : Type} {encIn : α ↪ List Boo
     (hd : ComputableInPolyTime d encIn encUnary) :
     ComputableInPolyTime (fun x => gzMatA (N x) (ψ x) (d x))
       encIn (encList (encList encRat)) := by
-  unfold gzMatA
-  refine mapWithInput (encA := encUnary) (range.comp hd) ?_
-  refine mapWithInput (encA := encUnary) (range.comp (hd.comp (fst encIn encUnary))) ?_
-  have hf := (fst encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)
-  exact computableInPolyTime_gzEntry.comp
-    (((hN.comp hf).prod (hψ.comp hf)).prod
-      (((snd encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)).prod
-        (snd (encProd encIn encUnary) encUnary)))
+  polytime [gzMatA]
 
+@[local fun_prop]
 private theorem computableInPolyTime_gzMatB {α : Type} {encIn : α ↪ List Bool}
     {N d : α → ℕ} {ψ : α → CNF ℕ}
     (hN : ComputableInPolyTime N encIn encUnary)
@@ -1507,28 +1440,11 @@ private theorem computableInPolyTime_gzMatB {α : Type} {encIn : α ↪ List Boo
     (hd : ComputableInPolyTime d encIn encUnary) :
     ComputableInPolyTime (fun x => gzMatB (N x) (ψ x) (d x))
       encIn (encList (encList encRat)) := by
-  unfold gzMatB
-  refine mapWithInput (encA := encUnary) (range.comp hd) ?_
-  refine mapWithInput (encA := encUnary) (range.comp (hd.comp (fst encIn encUnary))) ?_
-  have hf := (fst encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)
-  exact computableInPolyTime_gzEntry.comp
-    (((hN.comp hf).prod (hψ.comp hf)).prod
-      ((snd (encProd encIn encUnary) encUnary).prod
-        ((snd encIn encUnary).comp (fst (encProd encIn encUnary) encUnary))))
+  polytime [gzMatB]
 
 private theorem computableInPolyTime_gilboaZemelCode :
     ComputableInPolyTime gilboaZemelCode encCNF encBimatrix := by
-  have hN := computableInPolyTime_paddedNumVars
-  have hψ := computableInPolyTime_paddedCNF
-  have hM : ComputableInPolyTime (fun φ : CNF ℕ => (paddedCNF φ).length) encCNF encUnary :=
-    SAT.computableInPolyTime_length hψ
-  have hd : ComputableInPolyTime (fun φ : CNF ℕ => 1 + 3 * paddedNumVars φ + (paddedCNF φ).length)
-      encCNF encUnary :=
-    unary_add' (unary_add' (const 1) (unary_mul' (const 3) hN)) hM
-  unfold gilboaZemelCode
-  exact encBimatrix_mk_polyTime
-    (computableInPolyTime_gzMatA hN hψ hd)
-    (computableInPolyTime_gzMatB hN hψ hd)
+  polytime [gilboaZemelCode]
 
 end PolyTimeCode
 

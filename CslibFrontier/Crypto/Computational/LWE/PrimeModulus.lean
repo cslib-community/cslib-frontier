@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import CslibFrontier.Probability.Product
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Notation
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Prime-modulus LWE encodings, ensembles, and search games
@@ -109,10 +110,7 @@ theorem uniform_bind_publicMatrix {n m q : ℕ} [Fact (Nat.Prime q)] (s : Fin n 
       right_inv := fun M => by
         funext i j
         refine Fin.cases ?_ (fun j => ?_) j <;> simp [publicMatrix] }
-  rw [← PMF.uniformOfFintype_map_equiv E, ← PMF.uniformOfFintype_prod]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-  simp only [PMF.map, Function.comp_def]
-  rfl
+  relabel_uniform E
 
 /-- Draw the public matrix `[A * s + e | A]` where `s` is drawn from the error distribution. -/
 @[expose]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeInitialize
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Complete charged native rounds of a Chan–He node
@@ -84,17 +85,14 @@ theorem exec_prepare {w : ℕ} (x y : Data 64) (j : Fin 3)
     hparams _ (by dsimp only [source]; omega)
   have hb : y.regs base = (layout x).base := hparams _ (by decide)
   have hm : y.regs modulus = (layout x).M := hparams _ (by decide)
-  have hfe : Fits w (layout x).endpoint := hfit.of_le (layout x).bounds.1
-  have hfm : Fits w (120 * (layout x).U + 80) := hfit.of_le (layout x).bounds.2.1
-  have hfc : Fits w 16 := hfit.of_le (by have := (layout x).bounds.2.2; omega)
+  obtain ⟨hbd1, hbd2, hbd3⟩ := (layout x).bounds
   dsimp only [layout, Layout.endpoint, Layout.hist, Layout.scratch, Layout.packed,
-    Layout.total, Layout.gap] at hfe hfm hg hN hl hb hm
+    Layout.total, Layout.gap] at hfit hbd1 hbd2 hbd3 hg hN hl hb hm
   fin_cases j <;> simp only [Fin.mk_zero, Fin.mk_one]
   all_goals
-    refine WP.exists_execWithin ?_
     unfold prepare descriptorCode tagCode distanceCode
     simp +decide only [↓reduceIte]
-    wram_exec [hk, hh, hp, hg, h1, h4, hl, hs, hb, hm]
+    wram_exec (disch := first | fits | omega) [hk, hh, hp, hg, h1, h4, hl, hs, hb, hm]
     refine ⟨?_, by wram_simp⟩
     constructor <;> wram_simp [Layout.heavy, Layout.descriptor, Layout.tag, Layout.gap, layout] <;>
       simp +decide <;> omega

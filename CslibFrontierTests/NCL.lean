@@ -5,14 +5,22 @@ Authors: Xuyang Peng
 -/
 
 import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.EdgeToEdge
+import CslibFrontier.Computability.Complexity.Problems.NCL.Hardness
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Hardness
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Hardness
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
+import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.PlanarDrawing
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.OfFinite
+import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Incidence
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Serialization
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Emit
 
-/-! One-move legality and the polynomial-space membership theorem. -/
-
-open Cslib.Complexity Cslib.Complexity.NCL
+/-! # NCL PSPACE-completeness, planar hardness, compiler, and emission tests -/
 
 namespace CslibFrontierTests.NCL
 
-open Turing.MultiTapeTM
+open Cslib.Complexity Cslib.Complexity.NCL Turing.MultiTapeTM
 
 example {E : Type} (encE : E ↪ List Bool) (p : Port E) :
     encPort encE p = encProd encE encBool (p.edge, p.dir) := rfl
@@ -107,3 +115,129 @@ example : ⟨loopGraph, ⟨0, false⟩, ⟨0, true⟩⟩ ∈ AndOrNCLEdgeToEdge 
     loopGraph.config [true, false, true], loopMove.legal_left, rfl, rfl, .single loopMove⟩
 
 end CslibFrontierTests.NCL
+
+namespace CslibFrontierTests.NCLHardness
+
+open Cslib.Complexity Cslib.Complexity.NCL QBF Turing.MultiTapeTM
+
+example (x : PrenexCNF) :
+    encPrenexCNF x = encProd (encList (encProd encNat encNat)) encCNF
+      (x.rounds, x.matrix) := rfl
+
+example (x : PrenexCNF) : (Reduction.graphData x).checkValid = true :=
+  (AndOrGraph.checkValid_eq_true_iff _).2 (Reduction.graphData_valid x)
+
+example : Reduction.toConfig ⟨[], []⟩ ∈ AndOrNCL := by
+  rw [Reduction.mem_toConfig_iff, mem_TQBFCNF, mem_TQBF]
+  exact ⟨rfl, rfl⟩
+
+example : Reduction.toEdge ⟨[], [[]]⟩ ∉ AndOrNCLEdge := by
+  rw [Reduction.mem_toEdge_iff, mem_TQBFCNF, mem_TQBF]
+  decide +kernel
+
+example : Reduction.toEdgeToEdge ⟨[], []⟩ ∈ AndOrNCLEdgeToEdge := by
+  rw [Reduction.mem_toEdgeToEdge_iff, mem_TQBFCNF, mem_TQBF]
+  exact ⟨rfl, rfl⟩
+
+end CslibFrontierTests.NCLHardness
+
+namespace CslibFrontierTests.NCLPlanar
+
+open Cslib.Complexity.NCL
+
+-- Semantic correctness and the drawing refer to the same serialized reduction output.
+example (x : Cslib.Complexity.PrenexCNF) :
+    (PlaneWordAndOrNCL.reduce x ∈ PlaneWordAndOrNCL ↔ x ∈ Cslib.Complexity.TQBFCNF) ∧
+    ∃ D : GridDrawing.Closed (Word.compile (PlaneWordAndOrNCL.reduce x).word).graph,
+      Cslib.Complexity.Graph.IsPlanarOrthogonalDrawing D.incidenceGraph D.orthogonalDrawing := by
+  have h := (PlaneWordAndOrNCL.reduce_spec x).1
+  exact ⟨PlaneWordAndOrNCL.reduce_mem_iff x, Word.planarOrthogonalDrawing_compile h.1 h.2.1⟩
+
+-- The general graph problems admit the self-loop example from the general NCL tests.
+private def loopGraph : AndOrGraph :=
+  ⟨[.and ⟨0, false⟩ ⟨0, true⟩ ⟨2, true⟩, .or ⟨1, false⟩ ⟨1, true⟩ ⟨2, false⟩], 3⟩
+
+private theorem loopValid : loopGraph.Valid :=
+  (AndOrGraph.checkValid_eq_true_iff _).mp (by decide +kernel)
+
+private theorem loopPlanar : loopGraph.IsPlanar := by
+  have h := (Cslib.Complexity.Graph.RotationCertificate.verifyGenusZero_eq_true_iff
+    loopGraph.incidenceGraph ⟨[1, 5, 3, 4, 2, 0]⟩).mp (by decide +kernel)
+  exact (Cslib.Complexity.Graph.RotationSystem.exists_numericalGenusZero_iff_exists_polygonalDrawing
+    (AndOrGraph.incidenceGraph_endpoints loopGraph)).mp ⟨_, h.2⟩
+
+example : ⟨loopGraph, [false, false, true], [true, false, true]⟩ ∈ PlanarAndOrNCL := by
+  have hmove := ((AndOrGraph.checkStep_eq_true_iff _ loopValid.1 _ _).mp
+    (show loopGraph.checkStep [false, false, true] [true, false, true] = true by
+      decide +kernel)).2.2
+  exact ⟨⟨loopValid, rfl, rfl, hmove.legal_left, .single hmove⟩, loopPlanar⟩
+
+end CslibFrontierTests.NCLPlanar
+
+namespace CslibFrontierTests.NCLPlanarCompiler
+
+open Cslib.Complexity.NCL Planar.Embedding.PolyTime
+
+private def emptyGraph : AndOrGraph := ⟨[], 0⟩
+
+private theorem empty_valid : emptyGraph.Valid :=
+  (AndOrGraph.checkValid_eq_true_iff _).1 (by decide +kernel)
+
+private def emptyInput : Input := ⟨⟨emptyGraph, [], []⟩, empty_valid,
+  (by intro i; exact i.elim0), rfl, rfl⟩
+
+example : (compile emptyInput).word = [] := by
+  rw [compile_word]
+  rfl
+
+example : compile emptyInput ∈ PlaneWordAndOrNCL := by
+  rw [mem_compile_iff]
+  refine ⟨empty_valid, rfl, rfl, ?_, .refl⟩
+  intro i
+  exact i.elim0
+
+private def loopGraph : AndOrGraph :=
+  ⟨[.or ⟨0, false⟩ ⟨0, true⟩ ⟨1, false⟩,
+    .or ⟨1, true⟩ ⟨2, false⟩ ⟨2, true⟩], 3⟩
+
+example : loopGraph.Valid := (AndOrGraph.checkValid_eq_true_iff _).1 (by decide +kernel)
+
+-- Valid native graph data may contain self-loops; the compiler's input excludes them explicitly.
+example : ¬∃ x : Input, x.val.graph = loopGraph := by
+  rintro ⟨x, hx⟩
+  have hl := Input.loopFree x
+  rw [hx] at hl
+  let i : Fin loopGraph.vertices.length := ⟨0, by decide +kernel⟩
+  have hn : ¬((loopGraph.graph i).ports.map (·.port.edge)).Nodup := by decide +kernel
+  exact hn (hl i)
+
+end CslibFrontierTests.NCLPlanarCompiler
+
+namespace CslibFrontierTests.NCLPlanarEmission
+
+open Cslib.Complexity.NCL Cslib.Complexity.NCL.Planar.Embedding PolyTime Diagram
+
+private def a : Wire := ⟨⟨0, false⟩, .red, false⟩
+private def b : Wire := ⟨⟨1, true⟩, .blue, true⟩
+private def c : Wire := ⟨⟨2, false⟩, .red, true⟩
+
+example : (RoutingData.mk [c, a, b] [a, b, c] 2).program =
+    [(3, .cross .blue .red true true), (2, .cross .red .red false true)] := by
+  decide +kernel
+
+example : extendedBits (gen (.source [.red, .blue, .red] 2))
+    (Sum.elim Fin.elim0 (fun i : Fin 3 => ![false, true, false] i)) =
+      [false, true, false] := rfl
+
+private def vertex : Vertex ℕ :=
+  ⟨[⟨⟨8, false⟩, 1⟩, ⟨⟨3, true⟩, 2⟩, ⟨⟨5, false⟩, 1⟩], 2⟩
+
+-- An explicit source vertex emits its original port order, colors, and stub directions.
+example : Emit.program ⟨⟨[vertex], 9⟩, [], []⟩ [] =
+    [(0, .source .red .blue .red false true false)] := by
+  decide +kernel
+
+-- The routing and cap loops use the input bit list rather than the binary edge-count field.
+example : Emit.program ⟨⟨[], 1000000⟩, [], []⟩ [] = [] := rfl
+
+end CslibFrontierTests.NCLPlanarEmission

@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security Bounds and Tampering Breaks for `fauthDuplex`
@@ -176,28 +179,20 @@ private theorem routed_preserves_slot_msg {dom : ℕ → List Bool → Bool} {C 
     (fun t => (t.get i).msg = w?) (fun q t ht a s' hy => ?_) netProg s hs p.1 p.2 hp
   rcases q with ⟨j, x⟩ | bq
   · by_cases hj : j ∈ C
-    · erw [corruptRouter_handle_inr_inl_of_mem _ _ hj, StateT.run_map, closeEval_map,
-        PMF.mem_support_map_iff] at hy
-      obtain ⟨r, hr, hpair⟩ := hy
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hpair
+    · erw [corruptRouter_handle_inr_inl_of_mem _ _ hj, StateT.run_map, closeEval_map] at hy
+      supp_cases hy with ⟨r, hr, -, rfl⟩
       dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run] at hr
-      simp only [ProbOracleComp.sample_pure] at hr
-      erw [closeEval_pure, PMF.mem_support_pure_iff] at hr
-      rw [congrArg Prod.snd hr]
+      erw [ProbOracleComp.sample_pure, closeEval_pure] at hr
+      supp_cases hr
       exact duplex_input_preserves_slot_msg dom i j x t w? ht fun hw _ _ hji =>
         hnone hw (hji ▸ hj)
-    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hj, StateT.run_pure, closeEval_pure,
-        PMF.mem_support_pure_iff] at hy
-      cases hy
+    · supp_cases hy [corruptRouter_handle_inr_inl_of_notMem _ _ hj, StateT.run_pure, closeEval_pure]
       exact ht
-  · erw [corruptRouter_handle_inr_inr, StateT.run_map, closeEval_map,
-      PMF.mem_support_map_iff] at hy
-    obtain ⟨r, hr, hpair⟩ := hy
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hpair
+  · erw [corruptRouter_handle_inr_inr, StateT.run_map, closeEval_map] at hy
+    supp_cases hy with ⟨r, hr, -, rfl⟩
     dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run] at hr
-    simp only [ProbOracleComp.sample_pure] at hr
-    erw [closeEval_pure, PMF.mem_support_pure_iff] at hr
-    rw [congrArg Prod.snd hr]
+    erw [ProbOracleComp.sample_pure, closeEval_pure] at hr
+    supp_cases hr
     exact (duplex_backdoor_preserves_slot_msg i bq t).trans ht
 
 /-- Under `execMachine (fauthDuplex dom).toProtocol A κ C`, running `prog` from state `s`
@@ -234,19 +229,17 @@ theorem execMachine_fauthDuplex_mem_support_slot_msg {dom : ℕ → List Bool �
     (fun _ => id) (fun h₁ h₂ h => h₂ (h₁ h)) prog hinv s hp ?_ hs
   rintro (⟨j, x⟩ | a) s' y hq hy hs'
   · by_cases hj : j ∈ C
-    · rw [execMachine_handle_inl_of_mem _ _ _ _ hj, StateT.run_pure, closeEval_pure,
-        PMF.mem_support_pure_iff] at hy
-      subst hy; exact hs'
+    · supp_cases hy [execMachine_handle_inl_of_mem _ _ _ _ hj, StateT.run_pure, closeEval_pure]
+      exact hs'
     · rw [execMachine_handle_inl_of_notMem _ _ _ _ hj] at hy
       dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run, Functor.map,
         StateT.map] at hy
-      simp only [ProbOracleComp.sample_pure] at hy
-      erw [PMF.mem_support_pure_iff] at hy
-      rcases hy with rfl
+      erw [ProbOracleComp.sample_pure, closeEval_pure] at hy
+      supp_cases hy
       exact duplex_input_preserves_slot_msg dom i j x s'.2 w? hs'
         fun hw _ hx => by subst hx; exact hq hw
-  · rw [execMachine_handle_inr, closeEval_map, PMF.mem_support_map_iff] at hy
-    obtain ⟨z, hz, rfl⟩ := hy
+  · rw [execMachine_handle_inr, closeEval_map] at hy
+    supp_cases hy with ⟨z, hz, rfl⟩
     exact routed_preserves_slot_msg κ w? (fun hw => (hnone hw).1)
       (((A κ C).handle a).run s'.1) s'.2 hs' z hz
 
@@ -272,9 +265,8 @@ private theorem fauthDuplex_init_mem_support {dom : ℕ → List Bool → Bool} 
     (hs : s ∈ (execMachine ((fauthDuplex dom).toProtocol) A κ C).init.eval.support) :
     s.2 = { secParam := κ } := by
   have hP := (mem_support_execMachine_init hs).2
-  dsimp only [IdealFunctionality.toProtocol, fauthDuplex] at hP
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
-  exact hP
+  supp_cases hP [IdealFunctionality.toProtocol, fauthDuplex]
+  exact ‹_›
 
 private theorem fauthDuplex_body_recv_eq_pure_false (dom : ℕ → List Bool → Bool) (i : Fin 2)
     (C : Finset (Fin 2)) (κ : ℕ) (w? : Option (List Bool)) {AdvQ AdvR : Type}
@@ -291,27 +283,21 @@ private theorem fauthDuplex_body_recv_eq_pure_false (dom : ℕ → List Bool →
   refine PMF.bind_eq_pure_of_forall_mem_support fun s hs => ?_
   refine (PMF.map_eq_pure_iff).mpr ?_
   rintro ⟨b, s_end⟩ hb
-  rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb
-  obtain ⟨⟨_, sA_mid, sD_mid⟩, hmid, hrecv⟩ := hb
+  supp_cases hb [Machine.runFrom_bind, closeEval_bind, Machine.runFrom_pure, closeEval_pure]
+    with ⟨⟨_, sA_mid, sD_mid⟩, hmid, ⟨out, s_after⟩, hout, rfl, rfl⟩
   have hslot := execMachine_fauthDuplex_mem_support_slot_msg (dom := dom) D.adv κ w?
     (D.body κ z) s (hμ s hs) hnone () sA_mid sD_mid hmid
-  rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hrecv
-  obtain ⟨⟨out, s_after⟩, hout, hret⟩ := hrecv
-  have hout_false : out.elim false (fun v => decide (some v ≠ w?)) = false := by
-    by_cases hrec : 1 - i ∈ C
-    · rw [Machine.runFrom_query, execMachine_handle_inl_of_mem _ _ _ _ hrec, StateT.run_pure,
-        closeEval_pure, PMF.mem_support_pure_iff] at hout
-      rcases hout with ⟨rfl, _⟩
-      rfl
-    · erw [execMachine_ideal_runFrom_queryParty_of_pure (fauthDuplex dom) D.adv κ C hrec .recv
-        sA_mid sD_mid rfl, closeEval_pure, PMF.mem_support_pure_iff] at hout
-      rcases hout with ⟨rfl, _⟩
-      simp only [AuthSlot.read, sub_sub_cancel (1 : Fin 2) i, hslot]
-      cases w? with
-      | none => simp [Option.elim]
-      | some w => by_cases hrel : (sD_mid.get i).released <;> simp [hrel]
-  rw [Machine.runFrom_pure, closeEval_pure, PMF.mem_support_pure_iff] at hret
-  exact (congrArg Prod.fst hret).trans hout_false
+  by_cases hrec : 1 - i ∈ C
+  · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hrec] at hout
+    supp_cases hout
+    rfl
+  · erw [execMachine_ideal_runFrom_queryParty_of_pure (fauthDuplex dom) D.adv κ C hrec .recv
+      sA_mid sD_mid rfl, closeEval_pure] at hout
+    supp_cases hout
+    simp only [AuthSlot.read, sub_sub_cancel (1 : Fin 2) i, hslot]
+    cases w? with
+    | none => simp [Option.elim]
+    | some w => by_cases hrel : (sD_mid.get i).released <;> simp [hrel]
 
 /-- Honest `fauthDuplex` integrity game evaluates to `PMF.pure false` whenever `i ∉ C` and
 `dom κ (w κ) = true` (including when `1 - i ∈ C`, where `corruptRouter` returns `none`). -/
@@ -338,20 +324,11 @@ theorem duplexIntegrityGame_fauthDuplex_eq_pure_false (dom : ℕ → List Bool �
       (closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).runFrom
         (queryParty (AdvQ := AdvQ) (AdvR := AdvR) i (.send (w κ))) s0)).map Prod.snd)
     fun s1 hs1 => ?_)
-  · rw [PMF.bind_bind]
-    congr 1
-    funext s0
-    rw [Machine.runFrom_bind, closeEval_bind, PMF.map_bind]
-    symm
-    rw [PMF.bind_map]
-    rfl
-  · rw [PMF.mem_support_bind_iff] at hs1
-    obtain ⟨s0, hs0, hx⟩ := hs1
-    rw [PMF.mem_support_map_iff] at hx
-    obtain ⟨x, hx, rfl⟩ := hx
+  · uc_norm
+  · supp_cases hs1 with ⟨s0, hs0, x, hx, rfl⟩
     erw [execMachine_ideal_runFrom_queryParty_of_pure (fauthDuplex dom) D.adv κ C hi (.send (w κ))
-      s0.1 s0.2 rfl, closeEval_pure, PMF.mem_support_pure_iff] at hx
-    subst hx
+      s0.1 s0.2 rfl, closeEval_pure] at hx
+    supp_cases hx
     have hinit := fauthDuplex_init_mem_support D.adv hs0
     have hem : (({ secParam := κ } : DuplexState).get i) = {} := by fin_cases i <;> rfl
     simp [AuthSlot.submit, hinit, hem, hdom]
@@ -367,8 +344,8 @@ theorem fauthDuplex_integrity_succWithin (dom : ℕ → List Bool → Bool) (i :
     Game.SuccWithin (duplexIntegrityGame (fauthDuplex dom).toProtocol i w C z) Within
       (fun _ _ => 0) := by
   intro κ _ D _
-  rw [duplexIntegrityGame_fauthDuplex_eq_pure_false dom i w C z D κ hi (hdom κ)]
-  simp [Game.succProbability, PMF.pure_apply]
+  exact (Game.succProbability_eq_zero_iff.mpr
+    (duplexIntegrityGame_fauthDuplex_eq_pure_false dom i w C z D κ hi (hdom κ))).le
 
 /-- **Concrete unauthenticated-forgery impossibility for `fauthDuplex`:** when honest sender `i ∉ C`
 never submits a word and the environment body satisfies `DuplexProgNoSend i (D.body κ z)`, no
@@ -380,25 +357,23 @@ theorem fauthDuplex_unauthForge_succWithin (dom : ℕ → List Bool → Bool) (i
       (fun κ (_ : Unit) (D : DuplexInteract AdvQ AdvR) => DuplexProgNoSend i (D.body κ z))
       (fun _ _ => 0) := by
   intro κ _ D hno
-  have hev : duplexUnauthForgeGame (fauthDuplex dom).toProtocol i C z D κ = PMF.pure false := by
-    have hprog :
-        duplexUnauthForgeEnv i D.body κ z =
-          (do D.body κ z
-              let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
-              return out.elim false (fun v => decide (some v ≠ none))) := by
-      refine bind_congr fun _ => bind_congr fun out => ?_
-      cases out <;> rfl
-    simp only [duplexUnauthForgeGame, exec]
-    change closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).link
-      (duplexUnauthForgeEnv i D.body κ z)) = PMF.pure false
-    rw [hprog]
-    simp only [Machine.link, closeEval_bind, closeEval_sample, closeEval_map]
-    exact fauthDuplex_body_recv_eq_pure_false dom i C κ none D z (fun _ => ⟨hi, hno⟩) _
-      fun s0 hs0 => by
-        rw [fauthDuplex_init_mem_support D.adv hs0]
-        fin_cases i <;> rfl
-  rw [hev]
-  simp [Game.succProbability, PMF.pure_apply]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  have hprog :
+      duplexUnauthForgeEnv i D.body κ z =
+        (do D.body κ z
+            let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
+            return out.elim false (fun v => decide (some v ≠ none))) := by
+    refine bind_congr fun _ => bind_congr fun out => ?_
+    cases out <;> rfl
+  simp only [duplexUnauthForgeGame, exec]
+  change closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).link
+    (duplexUnauthForgeEnv i D.body κ z)) = PMF.pure false
+  rw [hprog]
+  simp only [Machine.link, closeEval_bind, closeEval_sample, closeEval_map]
+  exact fauthDuplex_body_recv_eq_pure_false dom i C κ none D z (fun _ => ⟨hi, hno⟩) _
+    fun s0 hs0 => by
+      rw [fauthDuplex_init_mem_support D.adv hs0]
+      fin_cases i <;> rfl
 
 /-! ### Sharp unauthenticated/malleable tampering break (`= 1`) -/
 
@@ -444,14 +419,10 @@ private theorem execMachine_ideal_runFrom_singleNetBackdoor {BackQ BackR : Type}
       pure (.inr r, ((), sF')) := by
   intro A
   erw [Machine.runFrom_query, execMachine_handle_inr]
-  dsimp only [A, liftNet, queryNet]
-  erw [StateT.run_lift, Machine.liftRightProgram_bind, Machine.liftRightProgram_query]
-  simp only [Machine.liftRightProgram_pure]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
+  uc_norm [A, queryNet, corruptRouter_handle_inr_inr]
   dsimp only [IdealFunctionality.toProtocol, StateT.run]
   erw [h]
-  simp only [ProbOracleComp.sample_pure, Machine.runFrom_pure]
-  rfl
+  uc_norm
 
 /-- Exact success probability `1` against `malleableDuplex dom tamper` for `duplexTamperWitness`
 whenever `dir ∉ C` and `1 - dir ∉ C` (which together force `C = ∅` on `Fin 2`, where both sender
@@ -462,48 +433,45 @@ theorem succProbability_duplexIntegrityGame_malleable_eq_one (dom : ℕ → List
     (hdom : dom κ (w κ) = true) (htamper : tamper (w κ) ≠ w κ) :
     Game.succProbability (duplexIntegrityGame (malleableDuplex dom tamper).toProtocol
       dir w C z (duplexTamperWitness dir) κ) = 1 := by
-  have hev : duplexIntegrityGame (malleableDuplex dom tamper).toProtocol
-      dir w C z (duplexTamperWitness dir) κ = PMF.pure true := by
-    have hem : (({ secParam := κ } : DuplexState).get dir) = {} := by fin_cases dir <;> rfl
-    let s1 : DuplexState :=
-      DuplexState.set { secParam := κ } dir { msg := some (w κ), released := false }
-    let s2 : DuplexState :=
-      DuplexState.set s1 dir { msg := some (tamper (w κ)), released := true }
-    have hs1 : (malleableDuplex dom tamper).onInput dir (.send (w κ)) { secParam := κ } =
-        pure (none, s1) := by
-      simp [s1, malleableDuplex, DuplexState.input, AuthSlot.submit, hem, hdom]
-    have hs2 : (malleableDuplex dom tamper).onBackdoor (.release dir) s1 =
-        pure (none, s2) := by
-      simp [s1, s2, malleableDuplex]
-    have hs3 : (malleableDuplex dom tamper).onInput (1 - dir) .recv s2 =
-        pure (some (tamper (w κ)), s2) := by
-      simp [s2, malleableDuplex, DuplexState.input, AuthSlot.read, sub_sub_cancel (1 : Fin 2) dir]
-    have hinit :
-        (ProbOracleComp.sample
-            (execMachine (malleableDuplex dom tamper).toProtocol
-              (duplexTamperWitness dir).adv κ C).init :
-          ProbOracleComp OracleSpec.empty
-            (execMachine (malleableDuplex dom tamper).toProtocol
-              (duplexTamperWitness dir).adv κ C).State) =
-          pure ((), ({ secParam := κ } :
-            (corruptRouter C ((malleableDuplex dom tamper).toProtocol κ C)).State)) := by
-      simp [execMachine, liftAdversary, Machine.liftRight, Machine.comp, corruptRouter,
-        malleableDuplex, IdealFunctionality.toProtocol, duplexTamperWitness]
-    simp only [duplexIntegrityGame, exec, Machine.run, Machine.link, duplexIntegrityEnv]
-    rw [hinit]
-    erw [pure_bind, Machine.runFrom_bind]
-    erw [execMachine_ideal_runFrom_queryParty_of_pure (malleableDuplex dom tamper)
-      (duplexTamperWitness dir).adv κ C hi (.send (w κ)) () { secParam := κ } hs1]
-    erw [pure_bind, Machine.runFrom_bind, Machine.runFrom_bind]
-    erw [execMachine_ideal_runFrom_singleNetBackdoor (malleableDuplex dom tamper) (.release dir) κ C
-      s1 hs2]
-    erw [pure_bind, Machine.runFrom_bind]
-    erw [execMachine_ideal_runFrom_queryParty_of_pure (malleableDuplex dom tamper)
+  rw [Game.succProbability_eq_one_iff]
+  have hem : (({ secParam := κ } : DuplexState).get dir) = {} := by fin_cases dir <;> rfl
+  let s1 : DuplexState :=
+    DuplexState.set { secParam := κ } dir { msg := some (w κ), released := false }
+  let s2 : DuplexState :=
+    DuplexState.set s1 dir { msg := some (tamper (w κ)), released := true }
+  have hs1 : (malleableDuplex dom tamper).onInput dir (.send (w κ)) { secParam := κ } =
+      pure (none, s1) := by
+    simp [s1, malleableDuplex, DuplexState.input, AuthSlot.submit, hem, hdom]
+  have hs2 : (malleableDuplex dom tamper).onBackdoor (.release dir) s1 =
+      pure (none, s2) := by
+    simp [s1, s2, malleableDuplex]
+  have hs3 : (malleableDuplex dom tamper).onInput (1 - dir) .recv s2 =
+      pure (some (tamper (w κ)), s2) := by
+    simp [s2, malleableDuplex, DuplexState.input, AuthSlot.read, sub_sub_cancel (1 : Fin 2) dir]
+  have hinit :
+      (ProbOracleComp.sample
+          (execMachine (malleableDuplex dom tamper).toProtocol
+            (duplexTamperWitness dir).adv κ C).init :
+        ProbOracleComp OracleSpec.empty
+          (execMachine (malleableDuplex dom tamper).toProtocol
+            (duplexTamperWitness dir).adv κ C).State) =
+        pure ((), ({ secParam := κ } :
+          (corruptRouter C ((malleableDuplex dom tamper).toProtocol κ C)).State)) := by
+    simp [execMachine, liftAdversary, Machine.liftRight, Machine.comp, corruptRouter,
+      malleableDuplex, IdealFunctionality.toProtocol, duplexTamperWitness]
+  simp only [duplexIntegrityGame, exec, Machine.run, Machine.link, duplexIntegrityEnv]
+  rw [hinit]
+  erw [pure_bind, Machine.runFrom_bind,
+    execMachine_ideal_runFrom_queryParty_of_pure (malleableDuplex dom tamper)
+      (duplexTamperWitness dir).adv κ C hi (.send (w κ)) () { secParam := κ } hs1,
+    pure_bind, Machine.runFrom_bind, Machine.runFrom_bind,
+    execMachine_ideal_runFrom_singleNetBackdoor (malleableDuplex dom tamper) (.release dir) κ C
+      s1 hs2,
+    pure_bind, Machine.runFrom_bind,
+    execMachine_ideal_runFrom_queryParty_of_pure (malleableDuplex dom tamper)
       (duplexTamperWitness dir).adv κ C hrec .recv () s2 hs3]
-    erw [pure_bind, Machine.runFrom_pure, map_pure]
-    simp [Machine.closeProgram_pure, ProbComp.eval_pure, htamper]
-  rw [hev]
-  simp [Game.succProbability, PMF.pure_apply]
+  uc_norm
+  simp [htamper]
 
 /-- **Sharp counterexample against unauthenticated/malleable duplex channels:** over any `{Within}`
 admitting `duplexTamperWitness dir`, `malleableDuplex dom tamper` refutes `Game.SuccWithin` at any

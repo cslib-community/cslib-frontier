@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropy
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyResolvent
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.WithTop
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
@@ -151,14 +152,8 @@ private theorem spectralIntegrand_eq_resolvent {ρ σ : Matrix ι ι ℂ}
       show ∑ j, w i j = 1 from sum_eigenbasis_overlap_row hρ.isHermitian hσ.isHermitian i,
       mul_one]
   rw [relativeEntropyResolvent_eq_sum (div_pos hs.1 (sub_pos.mpr hs.2)) hρ hσ, htrace]
-  simp only [mul_sum, ← sum_sub_distrib]
-  rw [div_eq_mul_inv, sum_mul]
-  unfold spectralIntegrand
-  refine sum_congr rfl fun i _ => ?_
-  rw [sum_mul]
-  refine sum_congr rfl fun j _ => ?_
-  rw [← div_eq_mul_inv]
-  exact scalarIntegrand_eq_resolvent (hρ.eigenvalues_nonneg i) (hσ.eigenvalues_nonneg j) hs
+  sum_ring [spectralIntegrand, scalarIntegrand_eq_resolvent (hρ.eigenvalues_nonneg _)
+    (hσ.eigenvalues_nonneg _) hs]
 
 /-- The unit-interval resolvent formula for finite relative entropy. The integrand is
 interval integrable even for singular pairs with compatible supports. -/

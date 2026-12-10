@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Logic.Function.Defs
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Foundations.Data.List.SelfDelimiting
+import Mathlib.Data.List.Basic
 
 /-!
 # Concatenations of blocks of one length
@@ -24,9 +24,41 @@ blocks of length one, and `List.length_flatMap_of_forall_length_eq` gives the le
 concatenation. Two substitutions whose blocks have the same lengths on the letters of a word give
 the same concatenation exactly when they agree on these letters
 (`List.flatMap_eq_flatMap_iff_of_forall_length_eq`).
+
+A code `c : α → List β` is *self-delimiting* when a code word followed by anything determines the
+word and what follows it: `c a ++ r = c a' ++ r'` implies `a = a'` and `r = r'`. Code words that
+end in a letter that occurs nowhere else, and code words of one length for an injective code, are
+of this kind. A concatenation of a known number of such code words can be read back one word
+after the other (`List.flatMap_inj_of_length_eq`). The number has to be known because a code
+word may be empty.
+
+## Main results
+
+* `List.flatMap_inj_of_length_eq`: two words of the same length with the same concatenation of
+  self-delimiting code words are equal.
 -/
 
 public section
+
+section
+
+/-- Two words of the same length are equal if the concatenations of the code words of their
+letters are equal, for a code in which a code word followed by anything determines the letter and
+what follows. -/
+theorem List.flatMap_inj_of_length_eq {α β : Type*} {c : α → List β}
+    (hc : ∀ a a' r r', c a ++ r = c a' ++ r' → a = a' ∧ r = r') {l l' : List α}
+    (hlen : l.length = l'.length) (h : l.flatMap c = l'.flatMap c) : l = l' := by
+  induction l generalizing l' with
+  | nil => exact (List.length_eq_zero_iff.1 hlen.symm).symm
+  | cons a l ih =>
+    obtain _ | ⟨a', l'⟩ := l'
+    · simp at hlen
+    · obtain ⟨rfl, h'⟩ := hc a a' _ _ (by simpa using h)
+      rw [ih (by simpa using hlen) h']
+
+end
+
+section
 
 /-- A substitution by blocks of one positive length is injective on words when it is injective on
 letters. -/
@@ -54,3 +86,5 @@ theorem List.flatMap_eq_flatMap_iff_of_forall_length_eq {α β : Type*} {l : Lis
     rw [List.flatMap_cons, List.flatMap_cons] at e
     obtain ⟨e1, e2⟩ := List.append_inj e (h a List.mem_cons_self)
     exact List.forall_mem_cons.2 ⟨e1, ih (fun b hb => h b (List.mem_cons_of_mem _ hb)) e2⟩
+
+end

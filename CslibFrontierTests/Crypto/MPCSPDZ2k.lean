@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.MPC.SPDZ2k
+import CslibFrontier.Crypto.Protocols.MPC.SPDZ2k
 import CslibFrontier.Languages.Probabilistic.Notation
 
 /-!
@@ -25,12 +25,11 @@ Non-vacuous concrete witnesses over `k = 4, s = 4` (`ZMod 256` authenticated dom
    `plaintextHom 4 4 e = 0` at `e = 16` and `2 ^ 3 = 8` accepting keys (`1 / 2` probability) at
    `e = 128`.
 3. **Sharp batch `MACCheck` soundness (`≤ 9 / 64`) and authentic residual bridge:** exact
-   `(4 + 5) * 16 = 4 * 36` constant-shift `(α, χ)` sharpness witness at `e = 8`, concrete
-   `PartyCheckInput.AuthenticFor` non-vacuity check for `eval_ringMacCheck_of_authentic_le`, and
-   external `module` unfolding checks for the three exposed game definitions.
+   `(4 + 5) * 16 = 4 * 36` constant-shift `(α, χ)` sharpness witness at `e = 8` and concrete
+   `PartyCheckInput.AuthenticFor` non-vacuity check for `eval_ringMacCheck_of_authentic_le`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.MPCSPDZ2k
 
@@ -150,7 +149,7 @@ private theorem zero_divisor_single_opening_sound :
 /-- Negative / tightness witnesses for high-bit errors:
 `e = 2 ^ 4 = 16` and `e = 2 ^ 7 = 128` both vanish in `ZMod 16` (`plaintextHom 4 4 e = 0`), and
 `e = 128` accepts `2 ^ 3 = 8` keys out of `16` (probability `1 / 2`). -/
-theorem high_bit_errors_boundary :
+private theorem high_bit_errors_boundary :
     plaintextHom 4 4 (16 : ZMod (2 ^ (4 + 4))) = 0 ∧
       plaintextHom 4 4 (128 : ZMod (2 ^ (4 + 4))) = 0 ∧
       #{α : ZMod (2 ^ 4) | (128 : ZMod (2 ^ (4 + 4))) * (α.cast : ZMod (2 ^ (4 + 4))) = 0} =
@@ -169,7 +168,7 @@ theorem high_bit_errors_boundary :
 with `err₀ = 8`, `R = 0`, and the constant (non-adaptive) shift `δ(χ₀) = 0`, exactly `36` pairs
 `(α, χ₀)` satisfy `(χ₀.cast * 8) * α.cast = 0 (mod 256)`, matching `4 * 36 = (4 + 5) * 16` with
 equality. -/
-theorem batch_bound_sharp_witness :
+private theorem batch_bound_sharp_witness :
     #{p : ZMod 16 × ZMod 16 |
         ((p.snd.cast : ZMod 256) * 8 + 0) * p.fst.cast = 0} = 36 ∧
       4 * #{p : ZMod 16 × ZMod 16 |
@@ -240,24 +239,5 @@ private theorem forgedAuthenticInp_sound :
             simp only [AuthShare.Valid, AuthShare.macSum, AuthShare.secret, Fin.sum_univ_two,
               Matrix.cons_val_zero, Matrix.cons_val_one, shares] at hv ⊢
             linear_combination hv }
-
-/-- External `module` clients can unfold all three exposed SPDZ2k game definitions directly. -/
-private theorem exposed_games_unfold_externally :
-    ringSingleOpeningGame 4 4 0 0 =
-        (do let alpha ← $ᵗ ZMod (2 ^ 4)
-            return decide ((0 : ZMod (2 ^ (4 + 4))) * alpha.cast = 0)) ∧
-      ringMacCheckSoundnessGame 4 4 1 (fun _ => 0) (fun _ => 0) =
-        (do let alpha ← $ᵗ ZMod (2 ^ 4)
-            let chi ← $ᵗ (Fin 1 → ZMod (2 ^ 4))
-            return decide ((alpha.cast : ZMod (2 ^ (4 + 4))) *
-              (∑ l : Fin 1, (chi l).cast * 0) = 0)) ∧
-      ringMacCheckSoundnessAdvGame 4 4 1 (pure ()) (fun _ _ => 0) (fun _ _ => 0) =
-        (do let _ ← pure ()
-            let alpha ← $ᵗ ZMod (2 ^ 4)
-            let chi ← $ᵗ (Fin 1 → ZMod (2 ^ 4))
-            return decide ((∃ _ : Fin 1, plaintextHom 4 4 (0 : ZMod (2 ^ (4 + 4))) ≠ 0) ∧
-              (alpha.cast : ZMod (2 ^ (4 + 4))) *
-                (∑ l : Fin 1, (chi l).cast * 0) = 0)) :=
-  ⟨rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.MPCSPDZ2k

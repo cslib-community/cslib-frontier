@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Initial
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.MoveIdentity
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.PlayMoves
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Units that are present in the tables after the moves
@@ -88,10 +89,7 @@ theorem initialTables_ne_none {N : Type*} [Fintype N] {np : N → Bool → Fin (
     exact initialTable_ne_none h
   | right p =>
     rintro (⟨a, b, k⟩ | ⟨ν, k⟩) hid ⟨d, hd⟩
-    · have h1 := congrArg Fin.val hd
-      have h2 := (bif d then b else a).isLt
-      simp only [UnitId.holder, Fin.val_castAdd, Fin.val_natAdd] at h1
-      omega
+    · fin_index [UnitId.holder]
     · exact absurd hid new_notMem_initialUnits
 
 variable {M : Moves F (K + K + A') E} {P : Plan M U0 U1} {o : M.Channel → Fin U1}

@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.EdgeNice
 import CslibFrontier.Foundations.Data.List.InsertIdx
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -256,10 +257,9 @@ private theorem mem_introArcs {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
 private theorem card_introArcs_le {V : Type*} [DecidableEq V] (D : _root_.Digraph V) (v : V)
     (B : Finset V) : (introArcs D v B).card ≤ 2 * B.card := by
   classical
-  have := B.card_erase_le (a := v)
-  refine (Finset.card_filter_le _ _).trans ((Finset.card_union_le _ _).trans ?_)
-  simp only [Finset.card_product, Finset.card_singleton]
-  omega
+  finset_card [introArcs,
+    (by rw [Finset.card_product, Finset.card_singleton, mul_one] : (B.erase v ×ˢ {v}).card = _),
+    (by rw [Finset.card_product, Finset.card_singleton, one_mul] : ({v} ×ˢ B.erase v).card = _)]
 
 /-- Canonical introduce-edge refinement of a `SimpleGraph.NiceTree V` for a loopless digraph `D`:
 immediately above each `introduce v child` node, introduce every arc of `D` between `v` and

@@ -15,13 +15,12 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Dist
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Mild Average-Case Hardness of Functions Against Efficient Heuristics
@@ -152,9 +151,7 @@ private theorem isPPTOn_map_sub_length {g : ℕ → ℕ}
     (hg : ComputableInPolyTime (fun x : List Bool => g x.length) encBits encNat)
     {H : List Bool → ProbComp ℕ} (hppt : IsPPTOn encBits encNat H) :
     IsPPTOn encBits encNat (fun x => (fun v => v - g x.length) <$> H x) :=
-  hppt.map_with <| ComputableInPolyTime.binary_sub'
-    (ComputableInPolyTime.snd encBits encNat)
-    (hg.comp (ComputableInPolyTime.fst encBits encNat))
+  hppt.map_with (ComputableInPolyTime.binary_sub' (by polytime) (hg.comp (by polytime)))
 
 /-- Subtracting a polynomial-time length function `g x.length` preserves `IsDetPolyTime encNat`. -/
 private theorem IsDetPolyTime.map_sub_length {g : ℕ → ℕ}

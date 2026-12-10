@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.PortImmittance
 public import CslibFrontier.Languages.Electrical.SeriesBranch
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Impedance bounds of series R–L and R–L–C branches on frequency bands
@@ -348,12 +349,10 @@ private theorem reactanceLo_le {P : RLCBox} {B : FreqBand} (hL0 : (0 : ℝ) ≤ 
   simp only [reactanceLo] at ha
   split_ifs at ha with hpos
   · cases ha
-    have hpos' : (0 : ℝ) < B.lo := by exact_mod_cast hpos
-    have h1 : (B.lo : ℝ) * P.L₁ ≤ L * ω := by
-      rw [mul_comm L]; exact mul_le_mul hlo hL1 hL0 h0.le
+    have h1 : (B.lo : ℝ) * P.L₁ ≤ L * ω := by nlinarith
     have h2 : 1 / (C * ω) ≤ 1 / ((B.lo : ℝ) * P.C₁) :=
-      one_div_le_one_div_of_le (mul_pos hpos' hC0) (by rw [mul_comm C]; nlinarith)
-    push_cast; linarith
+      one_div_le_one_div_of_le (mul_pos (by cast_linarith) hC0) (by nlinarith)
+    cast_linarith
   · cases ha
 
 /-- The upper reactance bound is at least the reactance, for `ω > 0` below the band's upper edge.
@@ -365,11 +364,10 @@ private theorem le_reactanceHi {P : RLCBox} {B : FreqBand} {L C ω : ℝ} (hL : 
   simp only [reactanceHi, Option.mem_def, Option.map_eq_some_iff] at hb
   obtain ⟨h, hh, rfl⟩ := hb
   have hωh := hhi h hh
-  have h1 : L * ω ≤ h * (P.L₂ : ℝ) := by
-    rw [mul_comm L]; exact mul_le_mul hωh hL2 hL (h0.le.trans hωh)
+  have h1 : L * ω ≤ h * (P.L₂ : ℝ) := by nlinarith
   have h2 : 1 / ((h : ℝ) * P.C₂) ≤ 1 / (C * ω) :=
-    one_div_le_one_div_of_le (mul_pos hC h0) (by rw [mul_comm C]; nlinarith)
-  push_cast; linarith
+    one_div_le_one_div_of_le (mul_pos hC h0) (by nlinarith)
+  cast_linarith
 
 /-- The positive part `max (f a) 0` of a bound `a`, if any, lies in `[0, |X|]` when `f a ≤ |X|`. -/
 private theorem part_le_abs {o : Option ℚ} {f : ℚ → ℚ} {X : ℝ} (h : ∀ a ∈ o, (f a : ℝ) ≤ |X|) :
@@ -388,7 +386,7 @@ private theorem reactanceGap_sq_le {P : RLCBox} {B : FreqBand} {X : ℝ}
   obtain ⟨u0, u1⟩ := part_le_abs (o := P.reactanceLo B) (f := fun a => a) fun a ha =>
     (hXlo a ha).trans (le_abs_self X)
   obtain ⟨-, v1⟩ := part_le_abs (o := P.reactanceHi B) (f := fun b => -b) fun b hb => by
-    push_cast; linarith [hXhi b hb, neg_abs_le X]
+    cast_linarith [hXhi b hb, neg_abs_le X]
   rw [reactanceGap, Rat.cast_max, ← sq_abs X]
   exact sq_le_sq_of_le (le_max_of_le_left u0) (max_le u1 v1)
 
