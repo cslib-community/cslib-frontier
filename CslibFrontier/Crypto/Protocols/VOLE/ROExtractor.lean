@@ -60,11 +60,13 @@ verify-gated handler soundness-transfer interface.
   (`voleithStickyMemoize`) via `ProbOracleComp.toOuterMeasure_runWith_le_of_good` (`Flag`),
   extraction failure across a single proof or an adaptive `m`-call verification oracle is bounded by
   `Q_leaf * (Q_leaf + 2 ^ d * Q_FS) / 2 ^ comLen + Q_FS * ε_rel`.
-* **Verify-gated handler transfer (`VerifyGatedBridge`)**: `verifyGatedHandlerProg`,
-  `verifyGatedHandler`, and `toOuterMeasure_runWith_verifyGatedHandler_le` package adaptive ROM
-  verification gating cleanly so downstream protocol bridges (such as `AnonymousToken.ROBridge`)
-  can transfer acceptance predicates to extracted-witness continuations without exposing internal
-  sticky-flag state.
+* **Verify-gated handler transfer (`VerifyGatedBridge`)**: `statefulVerifyGatedHandlerProg`,
+  `verifyGatedHandlerProg`, `verifyGatedHandler`, and `toOuterMeasure_runWith_verifyGatedHandler_le`
+  package adaptive ROM verification gating (including dependent reply types, state-dependent
+  `Option`-gated verification with non-verified bypasses, and per-request verification costs) so
+  downstream protocol bridges (such as `AnonymousToken.ROBridge` and
+  `AnonymousToken.DraftROBridge`) can transfer acceptance predicates to extracted-witness
+  continuations without exposing internal sticky-flag state.
 
 ## Main definitions
 
@@ -76,8 +78,8 @@ verify-gated handler soundness-transfer interface.
 * `extractLeafFromTrace`, `extractRowsFromTrace`, `extractVOLEFromTrace`, `extractWitnessFromTrace`:
   straight-line witness extraction from `H_leaf` query logs.
 * `voleithKSBound`, `VOLEITHSoundnessError`, `voleithKSFailurePMF`, `voleithMultiVerifyHandler`,
-  `verifyGatedHandlerProg`, `verifyGatedHandler`: concrete error bound, multi-verify oracle, and
-  verify-gated oracle handler.
+  `statefulVerifyGatedHandlerProg`, `verifyGatedHandlerProg`, `verifyGatedHandler`: concrete error
+  bound, multi-verify oracle, and verify-gated oracle handlers.
 
 ## Main results
 
@@ -88,9 +90,9 @@ verify-gated handler soundness-transfer interface.
   two-channel ROM.
 * `voleithKnowledgeSoundness_bound`: bounded conditional single-proof extraction error bound.
 * `voleithMultiVerifyROM_sound_bound`: bounded conditional adaptive multi-verify extraction bound.
-* `verifyGatedHandlerProg_eval`, `runWith_verifyGatedHandler_liftRight`,
-  `toOuterMeasure_runWith_verifyGatedHandler_le`: executable-to-PMF equivalence and verify-gated
-  acceptance transfer.
+* `statefulVerifyGatedHandlerProg_eval`, `verifyGatedHandlerProg_eval`,
+  `runWith_verifyGatedHandler_liftRight`, `toOuterMeasure_runWith_verifyGatedHandler_le`:
+  executable-to-PMF equivalences and verify-gated acceptance transfer.
 
 ## Scope and gaps
 
@@ -1344,8 +1346,8 @@ end StickySoundness
 
 section VerifyGatedBridge
 
-/-- Executable two-channel ROM oracle handler that gates external requests on `voleithVerifyROM`
-before sampling `onAccept`. -/
+/-- Executable two-channel ROM oracle handler that unconditionally gates external requests on
+`voleithVerifyROM` before sampling `onAccept`. -/
 @[expose] noncomputable def verifyGatedHandlerProg {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal Req Resp Log : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
@@ -1371,33 +1373,120 @@ before sampling `onAccept`. -/
     let (ans, roSt') ← (voleithMemoizeProg qRO).run roSt
     pure (ans, (roSt', log))
 
-/-- `PMF` semantics of `verifyGatedHandlerProg`, passing the current `H_leaf` trace `roSt.1` to
-`onAccept`. -/
-@[expose] noncomputable def verifyGatedHandler {d sdLen comLen rowLen : ℕ}
-    {Stmt Seed IV PreMsg Chal Req Resp Log : Type}
-    [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen) (chalToIdx : Chal → Fin (2 ^ d))
-    (toStmt : Req → Stmt) (toProof : Req → VOLEITHProof d comLen rowLen Seed IV PreMsg)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (onReject : Resp)
-    (onAccept : LeafTrace d sdLen comLen Seed IV → Req → Log → ProbComp (Resp × Log)) :
+section StatefulVerifyGated
+
+variable {d sdLen comLen rowLen : ℕ} {Stmt Seed IV PreMsg Chal Req Log : Type}
+  {Resp : OracleSpec Req}
+  [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
+  [Fintype Chal] [Nonempty Chal]
+  (expand : BitString sdLen → BitString rowLen) (chalToIdx : Chal → Fin (2 ^ d))
+  (gate : Req → Log → Option (Stmt × VOLEITHProof d comLen rowLen Seed IV PreMsg))
+  (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+  (onBypass : (req : Req) → Log → ProbComp (Resp req × Log))
+  (onReject : (req : Req) → Resp req)
+
+/-- Executable two-channel ROM oracle handler with dependent replies `Resp` and a state-dependent
+optional verification gate `gate`: requests with `gate req log = none` bypass VOLEitH verification
+via `onBypass`, while requests with `gate req log = some (stmt, prf)` run `voleithVerifyROM` and
+dispatch to `onAccept` or `onReject`. -/
+@[expose] noncomputable def statefulVerifyGatedHandlerProg
+    (onAccept : (req : Req) → Log → ProbComp (Resp req × Log)) :
+    (q : Req ⊕ (LeafQuery d Seed IV ⊕ FSQuery d comLen rowLen Stmt IV PreMsg)) →
+      StateT (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) ProbComp
+        ((Resp ⊕ₒ VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) q)
+  | .inl req, (roSt, log) =>
+    match gate req log with
+    | none => do
+      let (resp, log') ← onBypass req log
+      pure (resp, (roSt, log'))
+    | some (stmt, prf) => do
+      let (ok, roSt') ← (ProbOracleComp.runState
+        (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf)
+        voleithMemoizeProg).run roSt
+      if ok then
+        let (resp, log') ← onAccept req log
+        pure (resp, (roSt', log'))
+      else
+        pure (onReject req, (roSt', log))
+  | .inr qRO, (roSt, log) => do
+    let (ans, roSt') ← (voleithMemoizeProg qRO).run roSt
+    pure (ans, (roSt', log))
+
+/-- `PMF` semantics of a verify-gated two-channel ROM handler with dependent replies `Resp` and
+state-dependent `Option`-gated verification `gate`, passing the pre-verification `H_leaf` trace
+`roSt.1` and verified `(stmt, prf)` to `onAccept`. -/
+@[expose] noncomputable def verifyGatedHandler
+    (onAccept : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log)) :
     (q : Req ⊕ (LeafQuery d Seed IV ⊕ FSQuery d comLen rowLen Stmt IV PreMsg)) →
       StateT (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) PMF
-        (((fun _ : Req => Resp) ⊕ₒ
-          VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) q)
+        ((Resp ⊕ₒ VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) q)
   | .inl req, (roSt, log) =>
-    (ProbOracleComp.runWith voleithMemoize
-      (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel (toStmt req) (toProof req))
-      roSt).bind fun (ok, roSt') =>
-      if ok then
-        (ProbComp.eval (onAccept roSt.1 req log)).map fun (resp, log') => (resp, (roSt', log'))
-      else
-        PMF.pure (onReject, (roSt', log))
+    match gate req log with
+    | none =>
+      (ProbComp.eval (onBypass req log)).map fun (resp, log') => (resp, (roSt, log'))
+    | some (stmt, prf) =>
+      (ProbOracleComp.runWith voleithMemoize
+        (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf) roSt).bind
+        fun (ok, roSt') =>
+          if ok then
+            (ProbComp.eval (onAccept roSt.1 req stmt prf log)).map fun (resp, log') =>
+              (resp, (roSt', log'))
+          else
+            PMF.pure (onReject req, (roSt', log))
   | .inr qRO, (roSt, log) =>
     (voleithMemoize qRO roSt).map fun (ans, roSt') => (ans, (roSt', log))
 
-/-- Evaluating `verifyGatedHandlerProg` on any query/state reduces to `verifyGatedHandler`. -/
+/-- Evaluating `statefulVerifyGatedHandlerProg` on any query/state reduces to
+`verifyGatedHandler`. -/
+theorem statefulVerifyGatedHandlerProg_eval
+    (onAccept : (req : Req) → Log → ProbComp (Resp req × Log))
+    (q : Req ⊕ (LeafQuery d Seed IV ⊕ FSQuery d comLen rowLen Stmt IV PreMsg))
+    (st : VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) :
+    ProbComp.eval
+        (statefulVerifyGatedHandlerProg (comLen := comLen) (Seed := Seed) (IV := IV)
+          expand chalToIdx gate checkRel onBypass onReject onAccept q st) =
+      verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+        expand chalToIdx gate checkRel onBypass onReject (fun _ req _ _ => onAccept req) q st := by
+  rcases st with ⟨roSt, log⟩
+  rcases q with req | qRO
+  · simp only [statefulVerifyGatedHandlerProg, verifyGatedHandler]
+    rcases gate req log with _ | ⟨stmt, prf⟩
+    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def]
+    · simp only [ProbComp.eval_bind, ProbOracleComp.eval_runState, eval_voleithMemoizeProg]
+      congr 1 with ⟨ok, roSt'⟩ : 1
+      cases ok <;> simp [ProbComp.eval_pure]
+  · simp only [statefulVerifyGatedHandlerProg, verifyGatedHandler, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.map]
+    erw [eval_voleithMemoizeProg]
+    rfl
+
+/-- Lifting a `VOLEITHLeafSpec ⊕ₒ VOLEITHFSSpec` subprogram into `verifyGatedHandler` runs
+against `voleithMemoize` on `roSt` and preserves `log` unchanged. -/
+theorem runWith_verifyGatedHandler_liftRight {α : Type}
+    (onAccept : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log))
+    (prog : OracleComp (VOLEITHLeafSpec d sdLen comLen Seed IV ⊕ₒ
+      VOLEITHFSSpec d comLen rowLen Stmt IV PreMsg Chal) α)
+    (roSt : VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) (log : Log) :
+    ProbOracleComp.runWith
+        (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+          expand chalToIdx gate checkRel onBypass onReject onAccept)
+        (OracleComp.liftRight (spec₁ := unifSpec)
+          (OracleComp.liftRight (spec₁ := Resp) prog)) (roSt, log) =
+      ((OracleComp.interpret
+        (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
+          (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
+        prog).run roSt).map fun (a, roSt') => (a, (roSt', log)) := by
+  rw [ProbOracleComp.runWith_liftRight, OracleComp.liftRight, OracleComp.runWith_substitute,
+    OracleComp.runWith_eq_run_interpret]
+  exact (OracleComp.run_interpret_map_state voleithMemoize _ (·, log)
+    (fun _ _ => by simp only [runWith_norm, verifyGatedHandler]) prog roSt).symm
+
+end StatefulVerifyGated
+
+/-- Evaluating `verifyGatedHandlerProg` on any query/state reduces to `verifyGatedHandler` with the
+always-verifying gate `fun req _ => some (toStmt req, toProof req)`. -/
 theorem verifyGatedHandlerProg_eval {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal Req Resp Log : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
@@ -1412,98 +1501,72 @@ theorem verifyGatedHandlerProg_eval {d sdLen comLen rowLen : ℕ}
         (verifyGatedHandlerProg (comLen := comLen) (Seed := Seed) (IV := IV)
           expand chalToIdx toStmt toProof checkRel onReject onAccept q st) =
       verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-        expand chalToIdx toStmt toProof checkRel onReject (fun _ => onAccept) q st := by
-  rcases st with ⟨roSt, log⟩
-  rcases q with req | qRO
-  · simp only [verifyGatedHandlerProg, verifyGatedHandler, ProbComp.eval_bind,
-      ProbOracleComp.eval_runState, eval_voleithMemoizeProg]
-    congr 1; funext ⟨ok, roSt'⟩
-    cases ok <;> simp [ProbComp.eval_pure]
-  · simp only [verifyGatedHandlerProg, verifyGatedHandler, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map]
-    erw [eval_voleithMemoizeProg]
-    rfl
-
-/-- Lifting a `VOLEITHLeafSpec ⊕ₒ VOLEITHFSSpec` subprogram into `verifyGatedHandler` runs
-against `voleithMemoize` on `roSt` and preserves `log` unchanged. -/
-theorem runWith_verifyGatedHandler_liftRight {d sdLen comLen rowLen : ℕ}
-    {Stmt Seed IV PreMsg Chal Req Resp Log α : Type}
-    [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen) (chalToIdx : Chal → Fin (2 ^ d))
-    (toStmt : Req → Stmt) (toProof : Req → VOLEITHProof d comLen rowLen Seed IV PreMsg)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (onReject : Resp)
-    (onAccept : LeafTrace d sdLen comLen Seed IV → Req → Log → ProbComp (Resp × Log))
-    (prog : OracleComp (VOLEITHLeafSpec d sdLen comLen Seed IV ⊕ₒ
-      VOLEITHFSSpec d comLen rowLen Stmt IV PreMsg Chal) α)
-    (roSt : VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) (log : Log) :
-    ProbOracleComp.runWith
-        (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-          expand chalToIdx toStmt toProof checkRel onReject onAccept)
-        (OracleComp.liftRight (spec₁ := unifSpec)
-          (OracleComp.liftRight (spec₁ := fun _ : Req => Resp) prog)) (roSt, log) =
-      ((OracleComp.interpret
-        (voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
-          (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal))
-        prog).run roSt).map fun (a, roSt') => (a, (roSt', log)) := by
-  rw [ProbOracleComp.runWith_liftRight, OracleComp.liftRight, OracleComp.runWith_substitute,
-    OracleComp.runWith_eq_run_interpret]
-  exact (OracleComp.run_interpret_map_state voleithMemoize _ (·, log)
-    (fun _ _ => by simp only [runWith_norm, verifyGatedHandler]) prog roSt).symm
+        (Resp := fun _ : Req => Resp) expand chalToIdx
+        (fun req _ => some (toStmt req, toProof req)) checkRel
+        (fun _ log => pure (onReject, log)) (fun _ => onReject)
+        (fun _ req _ _ => onAccept req) q st := by
+  simpa only [verifyGatedHandlerProg, statefulVerifyGatedHandlerProg] using
+    statefulVerifyGatedHandlerProg_eval (comLen := comLen) (Seed := Seed) (IV := IV)
+      (Resp := fun _ : Req => Resp) expand chalToIdx
+      (fun req _ => some (toStmt req, toProof req)) checkRel
+      (fun _ log => pure (onReject, log)) (fun _ => onReject) onAccept q st
 
 section VerifyGatedSticky
 
-variable {d sdLen comLen rowLen : ℕ} {Stmt Seed IV PreMsg Chal Wit Req Resp Log : Type}
+variable {d sdLen comLen rowLen : ℕ} {Stmt Seed IV PreMsg Chal Wit Req Log : Type}
+  {Resp : OracleSpec Req}
   [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
   [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
+  (expand : BitString sdLen → BitString rowLen) (decWit : BitString rowLen → Wit)
+  (chalToIdx : Chal → Fin (2 ^ d)) (Rel : Stmt → Wit → Bool)
+  (gate : Req → Log → Option (Stmt × VOLEITHProof d comLen rowLen Seed IV PreMsg))
+  (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+  (onBypass : (req : Req) → Log → ProbComp (Resp req × Log))
+  (onReject : (req : Req) → Resp req)
 
 private noncomputable def verifyGatedStickyHandler
-    (expand : BitString sdLen → BitString rowLen) (decWit : BitString rowLen → Wit)
-    (chalToIdx : Chal → Fin (2 ^ d)) (Rel : Stmt → Wit → Bool)
-    (toStmt : Req → Stmt) (toProof : Req → VOLEITHProof d comLen rowLen Seed IV PreMsg)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (onReject : Resp)
-    (onAccept : LeafTrace d sdLen comLen Seed IV → Req → Log → ProbComp (Resp × Log)) :
+    (onAccept : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log)) :
     (q : Req ⊕ (LeafQuery d Seed IV ⊕ FSQuery d comLen rowLen Stmt IV PreMsg)) →
       StateT ((VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) × Bool)
-        PMF (((fun _ : Req => Resp) ⊕ₒ
-          VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) q)
+        PMF ((Resp ⊕ₒ VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) q)
   | .inl req, ((roSt, log), b) =>
-    (ProbOracleComp.runWith (voleithStickyMemoize expand decWit chalToIdx Rel checkRel)
-      (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel (toStmt req) (toProof req))
-      (roSt, b)).bind fun (ok, st_res) =>
-      if ok then
-        (ProbComp.eval (onAccept roSt.1 req log)).map fun (resp, log') =>
-          (resp, ((st_res.1, log'), st_res.2))
-      else
-        PMF.pure (onReject, ((st_res.1, log), st_res.2))
+    match gate req log with
+    | none =>
+      (ProbComp.eval (onBypass req log)).map fun (resp, log') => (resp, ((roSt, log'), b))
+    | some (stmt, prf) =>
+      (ProbOracleComp.runWith (voleithStickyMemoize expand decWit chalToIdx Rel checkRel)
+        (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf)
+        (roSt, b)).bind fun (ok, st_res) =>
+        if ok then
+          (ProbComp.eval (onAccept roSt.1 req stmt prf log)).map fun (resp, log') =>
+            (resp, ((st_res.1, log'), st_res.2))
+        else
+          PMF.pure (onReject req, ((st_res.1, log), st_res.2))
   | .inr qRO, ((roSt, log), b) =>
     (voleithStickyMemoize expand decWit chalToIdx Rel checkRel qRO (roSt, b)).map
       fun (ans, st_res) => (ans, ((st_res.1, log), st_res.2))
 
 private theorem verifyGatedStickyHandler_map_forget
-    (expand : BitString sdLen → BitString rowLen) (decWit : BitString rowLen → Wit)
-    (chalToIdx : Chal → Fin (2 ^ d)) (Rel : Stmt → Wit → Bool)
-    (toStmt : Req → Stmt) (toProof : Req → VOLEITHProof d comLen rowLen Seed IV PreMsg)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (onReject : Resp)
-    (onAccept : LeafTrace d sdLen comLen Seed IV → Req → Log → ProbComp (Resp × Log))
+    (onAccept : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log))
     (q : Req ⊕ (LeafQuery d Seed IV ⊕ FSQuery d comLen rowLen Stmt IV PreMsg))
     (st : (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) × Bool) :
     ((verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-        expand decWit chalToIdx Rel toStmt toProof checkRel onReject onAccept q st).map
+        expand decWit chalToIdx Rel gate checkRel onBypass onReject onAccept q st).map
       (Prod.map id Prod.fst)) =
     verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-      expand chalToIdx toStmt toProof checkRel onReject onAccept q st.1 := by
+      expand chalToIdx gate checkRel onBypass onReject onAccept q st.1 := by
   rcases st with ⟨⟨roSt, log⟩, b⟩
   rcases q with req | qRO
-  · simp only [verifyGatedStickyHandler, verifyGatedHandler, PMF.map_bind]
-    rw [← voleithStickyMemoize_map_forget expand decWit chalToIdx Rel checkRel
-      (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel (toStmt req) (toProof req))
-      roSt b, PMF.bind_map]
-    congr 1; funext ⟨ok, s'⟩
-    cases ok <;> simp [PMF.map_comp, Function.comp_def]
+  · simp only [verifyGatedStickyHandler, verifyGatedHandler]
+    rcases gate req log with _ | ⟨stmt, prf⟩
+    · simp [PMF.map_comp, Function.comp_def]
+    · simp only [PMF.map_bind]
+      rw [← voleithStickyMemoize_map_forget expand decWit chalToIdx Rel checkRel
+        (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf) roSt b, PMF.bind_map]
+      congr 1 with ⟨ok, s'⟩ : 1
+      cases ok <;> simp [PMF.map_comp, Function.comp_def]
   · simp only [verifyGatedStickyHandler, verifyGatedHandler, voleithStickyMemoize]
     have hstep := (OracleComp.withBadFlag_map_fst
       (voleithStepKernel expand decWit chalToIdx Rel checkRel) qRO roSt b).trans
@@ -1512,102 +1575,78 @@ private theorem verifyGatedStickyHandler_map_forget
       _ = ((OracleComp.withBadFlag (voleithStepKernel expand decWit chalToIdx Rel checkRel)
             qRO (roSt, b)).map (Prod.map id Prod.fst)).map
             fun (ans, roSt') => (ans, (roSt', log)) := by
-          rw [PMF.map_comp, PMF.map_comp]; rfl
+          rw [PMF.map_comp, PMF.map_comp]
+          rfl
       _ = _ := by rw [hstep]
 
-/-- General invariant-guarded event transfer between two `verifyGatedHandler` instances whose
-`onAccept` callbacks agree whenever straight-line trace extraction satisfies `Rel`. -/
-private theorem verifyGatedHandler_transfer
+private theorem verifyGatedStickyHandler_agree
     [LawfulBEq (LeafQuery d Seed IV)] [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
-    (expand : BitString sdLen → BitString rowLen) (decWit : BitString rowLen → Wit)
-    (chalToIdx : Chal → Fin (2 ^ d)) (Rel : Stmt → Wit → Bool)
-    (toStmt : Req → Stmt) (toProof : Req → VOLEITHProof d comLen rowLen Seed IV PreMsg)
-    (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {ε_rel : ℝ≥0} (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel ε_rel)
-    (onReject : Resp)
-    (onAccept₁ onAccept₂ : LeafTrace d sdLen comLen Seed IV → Req → Log → ProbComp (Resp × Log))
-    (hAgree : ∀ tr req log,
-      Rel (toStmt req) (extractWitnessFromTrace expand decWit tr (toProof req)) = true →
-      onAccept₁ tr req log = onAccept₂ tr req log)
-    (log₀ : Log) {α : Type}
-    (prog : ProbOracleComp ((fun _ : Req => Resp) ⊕ₒ
-      VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) α)
-    {m Q_leaf Q_FS : ℕ}
-    (hm : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) prog m)
-    (hleaf : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithLeafCost))
-      prog Q_leaf)
-    (hfs : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithFSCost)) prog Q_FS)
-    (event : Set (α × (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log))) :
-    (ProbOracleComp.runWith
-        (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-          expand chalToIdx toStmt toProof checkRel onReject onAccept₁)
-        prog (([], []), log₀)).toOuterMeasure event ≤
-      (ProbOracleComp.runWith
-          (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-            expand chalToIdx toStmt toProof checkRel onReject onAccept₂)
-          prog (([], []), log₀)).toOuterMeasure event +
-        (voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε_rel : ℝ≥0∞) := by
-  let s₁ := verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-    expand decWit chalToIdx Rel toStmt toProof checkRel onReject onAccept₁
-  let s₂ := verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-    expand decWit chalToIdx Rel toStmt toProof checkRel onReject onAccept₂
-  let good : (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) × Bool →
-      Prop := fun st => st.2 = false ∧ VOLEITHGoodInv expand decWit chalToIdx Rel checkRel st.1.1
-  let Q₁ := Q_leaf + m * (2 ^ d - 1)
-  let Q₂ := Q_FS + m
-  let δ₁ : ℝ≥0∞ := (Q₁ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) +
-    (Q₂ : ℝ≥0∞) * ((2 ^ d : ℝ≥0∞) / 2 ^ comLen)
-  have hlift (onAcc : LeafTrace d sdLen comLen Seed IV → Req → Log → ProbComp (Resp × Log)) :
-      (ProbOracleComp.runWith
-          (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-            expand chalToIdx toStmt toProof checkRel onReject onAcc)
-          prog (([], []), log₀)).toOuterMeasure event =
-        (ProbOracleComp.runWith
-            (verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-              expand decWit chalToIdx Rel toStmt toProof checkRel onReject onAcc)
-            prog ((([], []), log₀), false)).toOuterMeasure (Prod.map id Prod.fst ⁻¹' event) := by
-    rw [← ProbOracleComp.runWith_map_state _ _ Prod.fst
-      (verifyGatedStickyHandler_map_forget expand decWit chalToIdx Rel toStmt toProof checkRel
-        onReject onAcc) prog ((([], []), log₀), false), PMF.toOuterMeasure_map_apply]
-    rfl
-  have hk₁ : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ : Req => 2 ^ d - 1) voleithLeafCost)) prog Q₁ := by
-    refine (hleaf.add (IsCostBounded.mul_of_le
-      (cost' := Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2 ^ d - 1) (fun _ => 0)))
-      hm fun q => by rcases q with _ | (_ | _) <;> simp)).of_le fun q => by
-        rcases q with _ | (_ | _) <;> simp
-  have hk₂ : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ : Req => 1) voleithFSCost)) prog Q₂ :=
-    (hfs.add hm).of_le fun q => by rcases q with _ | (_ | _) <;> simp
-  rw [hlift onAccept₁, hlift onAccept₂, voleithKSBound_coe, ← add_assoc]
-  refine ProbOracleComp.toOuterMeasure_runWith_le_of_good s₁ s₂ good
-    (Prod.map id Prod.fst ⁻¹' event) (Prod.map id Prod.fst ⁻¹' event)
-    (Sum.elim (fun _ => 2 ^ d - 1) voleithLeafCost) (Sum.elim (fun _ => 1) voleithFSCost)
-    (fun st => st.1.1.1.length) (fun st => st.1.1.2.length) Q₁ Q₂ δ₁ (ε_rel : ℝ≥0∞)
-    (fun _ _ => id) ?_ ?_ ?_ hk₁ hk₂ ⟨rfl, List.Pairwise.nil, by simp⟩ (by simp) (by simp)
-  · rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ ⟨rfl, hinv⟩ ⟨a, ⟨roSt', log'⟩, _⟩ ⟨rfl, _⟩
+    (onAccept₁ onAccept₂ : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log))
+    (hAgree : ∀ tr req log stmt prf,
+      gate req log = some (stmt, prf) →
+      Rel stmt (extractWitnessFromTrace expand decWit tr prf) = true →
+      onAccept₁ tr req stmt prf log = onAccept₂ tr req stmt prf log) :
+    ∀ q s, (s.2 = false ∧ VOLEITHGoodInv expand decWit chalToIdx Rel checkRel s.1.1) →
+      ∀ x, (x.2.2 = false ∧ VOLEITHGoodInv expand decWit chalToIdx Rel checkRel x.2.1.1) →
+        verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+            expand decWit chalToIdx Rel gate checkRel onBypass onReject onAccept₁ q s x ≤
+          verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+            expand decWit chalToIdx Rel gate checkRel onBypass onReject onAccept₂ q s x := by
+  rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ ⟨rfl, hinv⟩ ⟨a, ⟨roSt', log'⟩, _⟩ ⟨rfl, _⟩
+  · simp only [verifyGatedStickyHandler]
+    rcases hgate : gate req log with _ | ⟨stmt, prf⟩
+    · exact le_rfl
     · apply le_of_eq
-      simp only [s₁, s₂, verifyGatedStickyHandler, PMF.bind_apply]
+      simp only [PMF.bind_apply]
       refine tsum_congr fun ⟨ok, st_res⟩ => ?_
       by_cases hmem : (ok, st_res) ∈ (ProbOracleComp.runWith
           (voleithStickyMemoize expand decWit chalToIdx Rel checkRel)
-          (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel (toStmt req) (toProof req))
+          (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf)
           (roSt, false)).support
       · cases ok
         · simp
         · rcases st_res with ⟨ro_end, false | true⟩
           · have hrel := voleithVerifyROM_sound_of_clean expand decWit chalToIdx Rel checkRel
-              (toStmt req) (toProof req) roSt (ro_end, false) hinv hmem rfl
-            simp [hAgree roSt.1 req log hrel]
-          · have hzero (c : ProbComp (Resp × Log)) :
+              stmt prf roSt (ro_end, false) hinv hmem rfl
+            simp [hAgree roSt.1 req log stmt prf hgate hrel]
+          · have hzero (c : ProbComp (Resp req × Log)) :
                 ((ProbComp.eval c).map fun x => (x.1, ((ro_end, x.2), true)))
                   (a, ((roSt', log'), false)) = 0 :=
               (PMF.apply_eq_zero_iff _ _).mpr fun hm => by supp_cases hm
             simp [hzero]
       · simp [(PMF.apply_eq_zero_iff _ _).mpr hmem]
-    · exact le_rfl
-  · rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ ⟨rfl, hinv⟩ h1 h2
-    · simp only [s₁, verifyGatedStickyHandler, Sum.elim_inl]
+  · exact le_rfl
+
+private theorem verifyGatedStickyHandler_step_bad_le
+    {ε_rel : ℝ≥0} (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel ε_rel)
+    (onAccept : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log))
+    (reqCost : Req → ℕ) (hCost : ∀ req log sp, gate req log = some sp → 1 ≤ reqCost req)
+    (Q₁ Q₂ : ℕ) :
+    let good : (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) × Bool →
+        Prop := fun st => st.2 = false ∧ VOLEITHGoodInv expand decWit chalToIdx Rel checkRel st.1.1
+    let δ₁ : ℝ≥0∞ := (Q₁ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) +
+      (Q₂ : ℝ≥0∞) * ((2 ^ d : ℝ≥0∞) / 2 ^ comLen)
+    ∀ q s, good s →
+      s.1.1.1.length + Sum.elim (fun req => reqCost req * (2 ^ d - 1)) voleithLeafCost q ≤ Q₁ →
+      s.1.1.2.length + Sum.elim reqCost voleithFSCost q ≤ Q₂ →
+      (verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+          expand decWit chalToIdx Rel gate checkRel onBypass onReject onAccept q s).toOuterMeasure
+          {r | ¬good r.2} ≤
+        ↑(Sum.elim (fun req => reqCost req * (2 ^ d - 1)) voleithLeafCost q) * δ₁ +
+          ↑(Sum.elim reqCost voleithFSCost q) * (ε_rel : ℝ≥0∞) := by
+  intro good δ₁
+  rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ ⟨rfl, hinv⟩ h1 h2
+  · simp only [verifyGatedStickyHandler, Sum.elim_inl]
+    rcases hgate : gate req log with _ | ⟨stmt, prf⟩
+    · rw [Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hng => by
+        supp_cases hx; exact hng ⟨rfl, hinv⟩]
+      exact zero_le
+    · have h1c : 1 ≤ reqCost req := hCost req log (stmt, prf) hgate
+      have h1' : roSt.1.length + (2 ^ d - 1) ≤ Q₁ :=
+        le_trans (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ h1c) _) h1
+      have h2' : roSt.2.length + 1 ≤ Q₂ := le_trans (Nat.add_le_add_left h1c _) h2
       refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ {y | OracleComp.FlagBad y.2} _ 0
         ?_).trans ?_
       · rintro ⟨ok, st_res⟩ hmem hnot
@@ -1618,63 +1657,174 @@ private theorem verifyGatedHandler_transfer
         exact Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hng => by
           cases ok <;> (supp_cases hx; exact hng ⟨hc, hinv_res⟩)
       · rw [add_zero]
-        simpa only [Nat.cast_one, one_mul] using
-          toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state expand decWit chalToIdx Rel
-            checkRel hSound (isCostBounded_leaf_voleithVerifyROM _ _ _ (toStmt req) (toProof req))
-            (isCostBounded_fs_voleithVerifyROM _ _ _ (toStmt req) (toProof req)) roSt h1 h2
-    · simp only [s₁, verifyGatedStickyHandler, Sum.elim_inr, PMF.toOuterMeasure_map_apply]
-      refine (PMF.toOuterMeasure_mono _ (t := {y | OracleComp.FlagBad y.2})
-        fun ⟨ans, st_res⟩ ⟨hng, hmem⟩ => Bool.eq_true_of_not_eq_false fun hc =>
-          hng ⟨hc, voleithStickyMemoize_preserves_goodInv expand decWit chalToIdx Rel checkRel
-            qRO (roSt, false) (fun _ => hinv) ans st_res hmem hc⟩).trans ?_
-      exact (toOuterMeasure_voleithStickyMemoize_step_le expand decWit chalToIdx Rel checkRel hSound
-        qRO (roSt, false) Bool.false_ne_true).trans (add_le_add
-          (mul_le_mul_of_nonneg_left (traceBudget_le (d := d) (comLen := comLen)
-            (Nat.le_of_add_right_le h1) (Nat.le_of_add_right_le h2)) zero_le) le_rfl)
-  · rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ ⟨rfl, _⟩ r hr _
-    · supp_cases hr [s₁, verifyGatedStickyHandler] with ⟨⟨ok, st_res⟩, hst_mem, htail⟩
+        refine (toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state expand decWit chalToIdx
+          Rel checkRel hSound (isCostBounded_leaf_voleithVerifyROM _ _ _ stmt prf)
+          (isCostBounded_fs_voleithVerifyROM _ _ _ stmt prf) roSt h1' h2').trans ?_
+        exact add_le_add
+          (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_mul_of_pos_left _ h1c) zero_le)
+          (mul_le_mul_of_nonneg_right (by exact_mod_cast h1c) zero_le)
+  · simp only [verifyGatedStickyHandler, Sum.elim_inr, PMF.toOuterMeasure_map_apply]
+    refine (PMF.toOuterMeasure_mono _ (t := {y | OracleComp.FlagBad y.2})
+      fun ⟨ans, st_res⟩ ⟨hng, hmem⟩ => Bool.eq_true_of_not_eq_false fun hc =>
+        hng ⟨hc, voleithStickyMemoize_preserves_goodInv expand decWit chalToIdx Rel checkRel
+          qRO (roSt, false) (fun _ => hinv) ans st_res hmem hc⟩).trans ?_
+    exact (toOuterMeasure_voleithStickyMemoize_step_le expand decWit chalToIdx Rel checkRel hSound
+      qRO (roSt, false) Bool.false_ne_true).trans (add_le_add
+        (mul_le_mul_of_nonneg_left (traceBudget_le (d := d) (comLen := comLen)
+          (Nat.le_of_add_right_le h1) (Nat.le_of_add_right_le h2)) zero_le) le_rfl)
+
+private theorem verifyGatedStickyHandler_grow
+    (onAccept : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log))
+    (reqCost : Req → ℕ) (hCost : ∀ req log sp, gate req log = some sp → 1 ≤ reqCost req) :
+    ∀ q s, s.2 = false →
+      ∀ r ∈ (verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+          expand decWit chalToIdx Rel gate checkRel onBypass onReject onAccept q s).support,
+        r.2.1.1.1.length ≤
+          s.1.1.1.length + Sum.elim (fun req => reqCost req * (2 ^ d - 1)) voleithLeafCost q ∧
+        r.2.1.1.2.length ≤ s.1.1.2.length + Sum.elim reqCost voleithFSCost q := by
+  rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ rfl r hr
+  · simp only [verifyGatedStickyHandler, Sum.elim_inl] at hr ⊢
+    rcases hgate : gate req log with _ | ⟨stmt, prf⟩
+    · simp only [hgate] at hr
+      supp_cases hr
+      exact ⟨Nat.le_add_right _ _, Nat.le_add_right _ _⟩
+    · simp only [hgate] at hr
+      supp_cases hr with ⟨⟨ok, st_res⟩, hst_mem, htail⟩
+      have h1c : 1 ≤ reqCost req := hCost req log (stmt, prf) hgate
       have hro : r.2.1.1 = st_res.1 := by
         rcases htail with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ <;> rfl
-      refine ⟨hro ▸ runWith_measure_le_of_isCostBounded _ voleithLeafCost (fun s => s.1.1.length)
+      have hleaf_st : st_res.1.1.length ≤ roSt.1.length + (2 ^ d - 1) :=
+        runWith_measure_le_of_isCostBounded _ voleithLeafCost (fun s => s.1.1.length)
           (fun q s x hx => (voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel q s x
-            hx).1) (isCostBounded_leaf_voleithVerifyROM _ _ _ (toStmt req) (toProof req)) hst_mem,
-        hro ▸ runWith_measure_le_of_isCostBounded _ voleithFSCost (fun s => s.1.2.length)
+            hx).1) (isCostBounded_leaf_voleithVerifyROM _ _ _ stmt prf) hst_mem
+      have hfs_st : st_res.1.2.length ≤ roSt.2.length + 1 :=
+        runWith_measure_le_of_isCostBounded _ voleithFSCost (fun s => s.1.2.length)
           (fun q s x hx => (voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel q s x
-            hx).2) (isCostBounded_fs_voleithVerifyROM _ _ _ (toStmt req) (toProof req)) hst_mem⟩
-    · supp_cases hr [s₁, verifyGatedStickyHandler] with ⟨⟨ans, st_res⟩, hst_mem, rfl, rfl⟩
-      exact voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel qRO (roSt, false)
-        (ans, st_res) hst_mem
+            hx).2) (isCostBounded_fs_voleithVerifyROM _ _ _ stmt prf) hst_mem
+      exact ⟨hro ▸ hleaf_st.trans (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ h1c) _),
+        hro ▸ hfs_st.trans (Nat.add_le_add_left h1c _)⟩
+  · supp_cases hr [verifyGatedStickyHandler] with ⟨⟨ans, st_res⟩, hst_mem, rfl, rfl⟩
+    exact voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel qRO (roSt, false)
+      (ans, st_res) hst_mem
+
+/-- General invariant-guarded event transfer between two `verifyGatedHandler` instances whose
+`onAccept` callbacks agree whenever straight-line trace extraction satisfies `Rel`. -/
+private theorem verifyGatedHandler_transfer
+    [LawfulBEq (LeafQuery d Seed IV)] [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
+    {ε_rel : ℝ≥0} (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel ε_rel)
+    (onAccept₁ onAccept₂ : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log))
+    (hAgree : ∀ tr req log stmt prf,
+      gate req log = some (stmt, prf) →
+      Rel stmt (extractWitnessFromTrace expand decWit tr prf) = true →
+      onAccept₁ tr req stmt prf log = onAccept₂ tr req stmt prf log)
+    (log₀ : Log) {α : Type}
+    (prog : ProbOracleComp (Resp ⊕ₒ
+      VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) α)
+    (reqCost : Req → ℕ)
+    (hCost : ∀ req log sp, gate req log = some sp → 1 ≤ reqCost req)
+    {m Q_leaf Q_FS : ℕ}
+    (hm : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim reqCost (fun _ => 0))) prog m)
+    (hleaf : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithLeafCost))
+      prog Q_leaf)
+    (hfs : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithFSCost)) prog Q_FS)
+    (event : Set (α × (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log))) :
+    (ProbOracleComp.runWith
+        (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+          expand chalToIdx gate checkRel onBypass onReject onAccept₁)
+        prog (([], []), log₀)).toOuterMeasure event ≤
+      (ProbOracleComp.runWith
+          (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+            expand chalToIdx gate checkRel onBypass onReject onAccept₂)
+          prog (([], []), log₀)).toOuterMeasure event +
+        (voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε_rel : ℝ≥0∞) := by
+  let s₁ := verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+    expand decWit chalToIdx Rel gate checkRel onBypass onReject onAccept₁
+  let s₂ := verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+    expand decWit chalToIdx Rel gate checkRel onBypass onReject onAccept₂
+  let good : (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) × Bool →
+      Prop := fun st => st.2 = false ∧ VOLEITHGoodInv expand decWit chalToIdx Rel checkRel st.1.1
+  let Q₁ := Q_leaf + m * (2 ^ d - 1)
+  let Q₂ := Q_FS + m
+  let δ₁ : ℝ≥0∞ := (Q₁ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) +
+    (Q₂ : ℝ≥0∞) * ((2 ^ d : ℝ≥0∞) / 2 ^ comLen)
+  have hlift (onAcc : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log)) :
+      (ProbOracleComp.runWith
+          (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+            expand chalToIdx gate checkRel onBypass onReject onAcc)
+          prog (([], []), log₀)).toOuterMeasure event =
+        (ProbOracleComp.runWith
+            (verifyGatedStickyHandler (comLen := comLen) (Seed := Seed) (IV := IV)
+              expand decWit chalToIdx Rel gate checkRel onBypass onReject onAcc)
+            prog ((([], []), log₀), false)).toOuterMeasure (Prod.map id Prod.fst ⁻¹' event) := by
+    rw [← ProbOracleComp.runWith_map_state _ _ Prod.fst
+      (verifyGatedStickyHandler_map_forget expand decWit chalToIdx Rel gate checkRel onBypass
+        onReject onAcc) prog ((([], []), log₀), false), PMF.toOuterMeasure_map_apply]
+    rfl
+  have hk₁ : IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun req => reqCost req * (2 ^ d - 1)) voleithLeafCost))
+      prog Q₁ := by
+    refine (hleaf.add (IsCostBounded.mul_of_le
+      (cost' := Sum.elim (fun _ => 0)
+        (Sum.elim (fun req => reqCost req * (2 ^ d - 1)) (fun _ => 0)))
+      hm fun q => by rcases q with _ | (_ | _) <;> simp)).of_le fun q => by
+        rcases q with _ | (_ | _) <;> simp
+  have hk₂ : IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim reqCost voleithFSCost)) prog Q₂ :=
+    (hfs.add hm).of_le fun q => by rcases q with _ | (_ | _) <;> simp
+  rw [hlift onAccept₁, hlift onAccept₂, voleithKSBound_coe, ← add_assoc]
+  exact ProbOracleComp.toOuterMeasure_runWith_le_of_good s₁ s₂ good
+    (Prod.map id Prod.fst ⁻¹' event) (Prod.map id Prod.fst ⁻¹' event)
+    (Sum.elim (fun req => reqCost req * (2 ^ d - 1)) voleithLeafCost)
+    (Sum.elim reqCost voleithFSCost)
+    (fun st => st.1.1.1.length) (fun st => st.1.1.2.length) Q₁ Q₂ δ₁ (ε_rel : ℝ≥0∞)
+    (fun _ _ => id)
+    (verifyGatedStickyHandler_agree expand decWit chalToIdx Rel gate checkRel onBypass onReject
+      onAccept₁ onAccept₂ hAgree)
+    (verifyGatedStickyHandler_step_bad_le expand decWit chalToIdx Rel gate checkRel onBypass
+      onReject hSound onAccept₁ reqCost hCost Q₁ Q₂)
+    (fun q s hs r hr _ => verifyGatedStickyHandler_grow expand decWit chalToIdx Rel gate checkRel
+      onBypass onReject onAccept₁ reqCost hCost q s hs.1 r hr)
+    hk₁ hk₂ ⟨rfl, List.Pairwise.nil, by simp⟩ (by simp) (by simp)
 
 end VerifyGatedSticky
 
 /-- **Verify-gated acceptance transfer**: running `prog` against `verifyGatedHandler` with
 `onAccept₁` satisfies boolean predicate `pred` with probability at most running with `onAccept₂`
 plus `voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε_rel`, provided
-`onAccept₁` and `onAccept₂` agree whenever straight-line trace extraction satisfies `Rel`. -/
+`onAccept₁` and `onAccept₂` agree whenever `gate req log = some (stmt, prf)` and straight-line
+trace extraction satisfies `Rel stmt`, and every gated request has verification cost `≥ 1`. -/
 theorem toOuterMeasure_runWith_verifyGatedHandler_le {d sdLen comLen rowLen : ℕ}
-    {Stmt Seed IV PreMsg Chal Wit Req Resp Log α : Type}
+    {Stmt Seed IV PreMsg Chal Wit Req Log α : Type} {Resp : OracleSpec Req}
     [BEq (LeafQuery d Seed IV)] [LawfulBEq (LeafQuery d Seed IV)]
     [BEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
     [LawfulBEq (FSQuery d comLen rowLen Stmt IV PreMsg)]
     [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
     (expand : BitString sdLen → BitString rowLen) (decWit : BitString rowLen → Wit)
     (chalToIdx : Chal → Fin (2 ^ d)) (Rel : Stmt → Wit → Bool)
-    (toStmt : Req → Stmt) (toProof : Req → VOLEITHProof d comLen rowLen Seed IV PreMsg)
+    (gate : Req → Log → Option (Stmt × VOLEITHProof d comLen rowLen Seed IV PreMsg))
     (checkRel : Stmt → (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
     {ε_rel : ℝ≥0}
     (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel ε_rel)
-    (onReject : Resp)
-    (onAccept₁ : Req → Log → ProbComp (Resp × Log))
-    (onAccept₂ : LeafTrace d sdLen comLen Seed IV → Req → Log → ProbComp (Resp × Log))
-    (hAgree : ∀ tr req log,
-      Rel (toStmt req) (extractWitnessFromTrace expand decWit tr (toProof req)) = true →
-      onAccept₁ req log = onAccept₂ tr req log)
+    (onBypass : (req : Req) → Log → ProbComp (Resp req × Log))
+    (onReject : (req : Req) → Resp req)
+    (onAccept₁ : (req : Req) → Log → ProbComp (Resp req × Log))
+    (onAccept₂ : LeafTrace d sdLen comLen Seed IV → (req : Req) → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Log → ProbComp (Resp req × Log))
+    (hAgree : ∀ tr req log stmt prf,
+      gate req log = some (stmt, prf) →
+      Rel stmt (extractWitnessFromTrace expand decWit tr prf) = true →
+      onAccept₁ req log = onAccept₂ tr req stmt prf log)
     (log₀ : Log)
-    (prog : ProbOracleComp ((fun _ : Req => Resp) ⊕ₒ
+    (prog : ProbOracleComp (Resp ⊕ₒ
       VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) α)
+    (reqCost : Req → ℕ)
+    (hCost : ∀ req log sp, gate req log = some sp → 1 ≤ reqCost req)
     {m Q_leaf Q_FS : ℕ}
     (hm : IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 1) (fun _ => 0))) prog m)
+      (Sum.elim reqCost (fun _ => 0))) prog m)
     (hleaf : IsCostBounded (Sum.elim (fun _ => 0)
       (Sum.elim (fun _ => 0) voleithLeafCost)) prog Q_leaf)
     (hfs : IsCostBounded (Sum.elim (fun _ => 0)
@@ -1682,16 +1832,17 @@ theorem toOuterMeasure_runWith_verifyGatedHandler_le {d sdLen comLen rowLen : �
     (pred : α × (VOLEITHTraceState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal × Log) → Bool) :
     ((ProbOracleComp.runWith
         (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-          expand chalToIdx toStmt toProof checkRel onReject (fun _ => onAccept₁))
+          expand chalToIdx gate checkRel onBypass onReject (fun _ req _ _ => onAccept₁ req))
         prog (([], []), log₀)).map pred) true ≤
       ((ProbOracleComp.runWith
           (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-            expand chalToIdx toStmt toProof checkRel onReject onAccept₂)
+            expand chalToIdx gate checkRel onBypass onReject onAccept₂)
           prog (([], []), log₀)).map pred) true +
         (voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε_rel : ℝ≥0∞) := by
   simp only [Probability.PMF.map_apply_eq_toOuterMeasure]
-  exact verifyGatedHandler_transfer expand decWit chalToIdx Rel toStmt toProof checkRel hSound
-    onReject (fun _ => onAccept₁) onAccept₂ hAgree log₀ prog hm hleaf hfs {x | pred x = true}
+  exact verifyGatedHandler_transfer expand decWit chalToIdx Rel gate checkRel onBypass onReject
+    hSound (fun _ req _ _ => onAccept₁ req) onAccept₂ hAgree log₀ prog reqCost hCost
+    hm hleaf hfs {x | pred x = true}
 
 /-- Oracle specification for an adaptive `m`-call `VOLEitH` verification oracle alongside
 `VOLEITHROSpec`. -/
@@ -1766,28 +1917,34 @@ theorem voleithMultiVerifyROM_sound_bound {d sdLen comLen rowLen : ℕ}
         A (([], []), false)).map fun (_, _, bad) => bad) true ≤
       (voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε_rel : ℝ≥0∞) := by
   let onReal : LeafTrace d sdLen comLen Seed IV →
-      Stmt × VOLEITHProof d comLen rowLen Seed IV PreMsg → Bool → ProbComp (Bool × Bool) :=
-    fun tr p failed =>
-      pure (true, failed || !Rel p.1 (extractWitnessFromTrace expand decWit tr p.2))
+      Stmt × VOLEITHProof d comLen rowLen Seed IV PreMsg → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Bool → ProbComp (Bool × Bool) :=
+    fun tr _ stmt prf failed =>
+      pure (true, failed || !Rel stmt (extractWitnessFromTrace expand decWit tr prf))
   let onIdeal : LeafTrace d sdLen comLen Seed IV →
-      Stmt × VOLEITHProof d comLen rowLen Seed IV PreMsg → Bool → ProbComp (Bool × Bool) :=
-    fun _ _ failed => pure (true, failed)
+      Stmt × VOLEITHProof d comLen rowLen Seed IV PreMsg → Stmt →
+      VOLEITHProof d comLen rowLen Seed IV PreMsg → Bool → ProbComp (Bool × Bool) :=
+    fun _ _ _ _ failed => pure (true, failed)
   have hmv_eq :
       voleithMultiVerifyHandler (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
         (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal)
         expand decWit chalToIdx Rel checkRel =
       verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-        expand chalToIdx Prod.fst Prod.snd checkRel false onReal := by
+        (Resp := VOLEITHVerifyOracleSpec d comLen rowLen Stmt Seed IV PreMsg)
+        expand chalToIdx (fun p _ => some p) checkRel (fun _ f => pure (false, f))
+        (fun _ => false) onReal := by
     funext q ⟨roSt, failed⟩
     rcases q with ⟨stmt, prf⟩ | qRO
     · simp only [voleithMultiVerifyHandler, verifyGatedHandler, onReal, PMF.map]
-      congr 1; funext ⟨ok, roSt'⟩
+      congr 1 with ⟨ok, roSt'⟩ : 1
       cases ok <;> simp [ProbComp.eval_pure]
     · rfl
   have hclean :
       (ProbOracleComp.runWith
           (verifyGatedHandler (comLen := comLen) (Seed := Seed) (IV := IV)
-            expand chalToIdx Prod.fst Prod.snd checkRel false onIdeal)
+            (Resp := VOLEITHVerifyOracleSpec d comLen rowLen Stmt Seed IV PreMsg)
+            expand chalToIdx (fun p _ => some p) checkRel (fun _ f => pure (false, f))
+            (fun _ => false) onIdeal)
           A (([], []), false)).toOuterMeasure {x | x.2.2 = true} = 0 :=
     ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant _ (fun st => st.2 = false)
       (fun q ⟨roSt, failed⟩ hf a st' hmem => by
@@ -1798,9 +1955,11 @@ theorem voleithMultiVerifyROM_sound_bound {d sdLen comLen rowLen : ℕ}
           exact hf)
       A rfl fun _ hx hinv => Bool.noConfusion (hinv.symm.trans hx)
   rw [hmv_eq, Probability.PMF.map_apply_eq_toOuterMeasure]
-  exact (verifyGatedHandler_transfer expand decWit chalToIdx Rel Prod.fst Prod.snd checkRel
-    hSound false onReal onIdeal (fun tr p failed hrel => by simp [onReal, onIdeal, hrel])
-    false A hm hleaf hfs {x | x.2.2 = true}).trans_eq (by rw [hclean, zero_add])
+  exact (verifyGatedHandler_transfer expand decWit chalToIdx Rel (fun p _ => some p) checkRel
+    (fun _ f => pure (false, f)) (fun _ => false) hSound onReal onIdeal
+    (fun _ _ _ _ _ _ hrel => by simp [onReal, onIdeal, hrel])
+    false A (fun _ => 1) (fun _ _ _ _ => le_rfl) hm hleaf hfs {x | x.2.2 = true}).trans_eq
+    (by rw [hclean, zero_add])
 
 /-- Probability that an adaptive prover `P` followed by `voleithVerifyROM` succeeds (`ok = true`)
 while `extractWitnessFromTrace` on `P`'s pre-verification trace `tr_P` fails `Rel`. -/
