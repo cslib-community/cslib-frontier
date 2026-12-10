@@ -29,7 +29,7 @@ Consolidated protocol, completeness, BCS-FRI ROM soundness, batched FRI, and smo
 section
 
 -- Exports the concrete `ZMod 257` fixture and degree-4 root-count helper shared with
--- `CslibFrontierTests/Crypto/FRIBatch.lean`.
+-- sibling FRI test modules (`FRIBatchSoundness.lean`, `DeepALI.lean`).
 
 namespace CslibFrontierTests.Crypto.FRI
 

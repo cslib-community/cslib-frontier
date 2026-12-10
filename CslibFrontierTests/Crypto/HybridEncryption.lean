@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Anton Kovsharov
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 import CslibFrontier.Crypto.Computational.Encryption.CCA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -13,10 +16,10 @@ import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE
 import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
-import CslibFrontierTests.Crypto.AuthenticatedEncryption
 import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.CCA
 import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA
 import CslibFrontier.Computability.Probabilistic.CoinTape
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # KEM–DEM Hybrid Encryption and CCA Composition Tests
@@ -24,6 +27,8 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 Consolidated concrete, counterexample, and CCA composition regression tests for KEM–DEM
 hybrid public-key encryption and encrypted-key KEM constructions.
 -/
+
+set_option linter.privateModule false
 
 section
 
@@ -655,7 +660,26 @@ section
 namespace CslibFrontierTests.Crypto.HybridDEMCCA
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.AuthenticatedEncryption
+
+private noncomputable def echoCipher : SymmetricCipher where
+  keyGen _ := pure []
+  encrypt _ _ msg := pure msg
+  decrypt _ _ ct := some ct
+  keyGen_ppt := by ppt
+  encrypt_ppt := by ppt
+  decrypt_polyTime := by polytime
+  decrypt_encrypt := by
+    intro _ _ _ msg _ ct hct
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    subst hct
+    rfl
+
+private theorem echoCipher_ctLen : ∀ n, echoCipher.CiphertextLength n n := by
+  intro n _ _ msg hmsg c hc
+  change c ∈ (ProbComp.eval (pure msg)).support at hc
+  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
+  subst hc
+  exact hmsg
 
 def fixedKeyGen (_ : ℕ) : ProbComp (List Bool × List Bool) := pure ([], [])
 def fixedEncaps (_ : ℕ) (_ : List Bool) : ProbComp (List Bool × List Bool) := pure ([], [])
@@ -1230,7 +1254,6 @@ section
 namespace CslibFrontierTests.Crypto.HybridCompositionCCA
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.AuthenticatedEncryption
 open CslibFrontierTests.Crypto.HybridDEMCCA
 open CslibFrontierTests.Crypto.KEMFromPKECCA
 

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 import Cslib.Computability.Circuit.Boolean.Complexity
 import CslibFrontier.Computability.Circuit.Approximation.Hamming
 import CslibFrontier.Computability.Circuit.Boolean.Hamming
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Pointwise
 import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
 import CslibFrontier.Foundations.Data.BitString.Hamming
@@ -199,6 +198,9 @@ example :
 
 /-! ### Axioms -/
 
+section
+set_option linter.hashCommand false
+
 /--
 info: 'Cslib.BitString.median_assoc' depends on axioms:
 [Quot.sound]
@@ -212,6 +214,8 @@ info: 'Cslib.BitString.median_median_distrib' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms median_median_distrib
+
+end
 
 end CslibFrontierTests.CircuitHamming.Gates
 

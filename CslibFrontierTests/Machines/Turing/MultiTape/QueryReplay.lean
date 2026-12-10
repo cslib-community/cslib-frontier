@@ -10,7 +10,6 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReplyCorrect
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayLoadCorrect
-import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProvidersCorrect
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierTotal

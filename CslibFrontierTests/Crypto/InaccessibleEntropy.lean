@@ -30,6 +30,19 @@ namespace CslibFrontierTests.Crypto.HashPair
 open Cslib Cslib.Crypto.Pseudoentropy.HashPair Turing.MultiTapeTM
 open Cslib.BitString Cslib.Probability
 
+-- The record has precisely the previous right-nested word layout, including the unary index.
+example {n count : ℕ} {Image : Type*} (encodeImage : Image ↪ List Bool)
+    (observation : Observation n count Image) :
+    encObservation encodeImage observation =
+      encProd encBits (encProd encUnary (encProd encBits (encProd encBits encBits)))
+        (encodeImage observation.image, observation.index.val, List.ofFn observation.matrix,
+          List.ofFn observation.digest, List.ofFn observation.query) := rfl
+
+-- Both the finite injective encoding and the sampler's arbitrary image map have the same body.
+example {n count : ℕ} {Image : Type*} (encodeImage : Image ↪ List Bool)
+    (observation : Observation n count Image) :
+    encObservation encodeImage observation = encodeObservation encodeImage observation := rfl
+
 -- A nonempty matrix and digest exercise all five fields, with two hash bits selected.
 private def twoBitObservation : Observation 1 2 Bool where
   image := true

@@ -7,12 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings
--- `encETMCallerParam`, `encETMCaller`, `encETMReq`, `encETMHandlerIn`, and `encETMPostIn`
--- (on private structures `ETMCallerParam`, `ETMCaller`, `ETMReq`, `ETMHandlerIn`, and
--- `ETMPostIn`) in `Encryption.EncryptThenMAC` match their former nested `encProd` layouts
--- bit-for-bit.
-import all CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
+import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.PartialTag
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
@@ -21,10 +16,11 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Encrypt-then-MAC, Partial-Tag Counterexample, and Encoding Tests
+# Encrypt-then-MAC and Partial-Tag Counterexample Tests
 
-Consolidated concrete tests for Encrypt-then-MAC, partial-tag IV-tampering counterexamples,
-and private `enc_structure` layout preservation for `Encryption.EncryptThenMAC`.
+Consolidated ordinary-import concrete tests for Encrypt-then-MAC and partial-tag IV-tampering
+counterexamples. Private `enc_structure` layout checks live in
+`CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
 -/
 
 set_option linter.privateModule false
@@ -471,38 +467,5 @@ example :
 /- ### Non-vacuous `PseudorandomFunction` / `prfMAC` instantiation -/
 
 end CslibFrontierTests.Crypto.EncryptThenMACPartialTag
-
-end
-
-section
-
-namespace Cslib.Crypto
-
-open Turing.MultiTapeTM
-
-example (n : ℕ) (aux : List Bool) :
-    encETMCallerParam ⟨n, aux⟩ = encProd encUnary encBits (n, aux) := rfl
-
-example (n : ℕ) (aux key : List Bool) :
-    encETMCaller ⟨⟨n, aux⟩, key⟩ =
-      encProd (encProd encUnary encBits) encBits ((n, aux), key) := rfl
-
-example (tag : Unit) (msg : List Bool) :
-    encETMReq ⟨tag, msg⟩ = encProd (encFinEnum Unit) encBits (tag, msg) := rfl
-
-example {S : Type} (encS : S ↪ List Bool) (n : ℕ) (aux key : List Bool) (tag : Unit)
-    (msg : List Bool) (state : S) :
-    encETMHandlerIn S encS ⟨⟨⟨n, aux⟩, key⟩, ⟨tag, msg⟩, state⟩ =
-      encProd (encProd (encProd encUnary encBits) encBits)
-        (encProd (encProd (encFinEnum Unit) encBits) encS)
-        (((n, aux), key), ((tag, msg), state)) := rfl
-
-example {α S : Type} (encA : α ↪ List Bool) (encS : S ↪ List Bool) (n : ℕ) (aux key : List Bool)
-    (out : α) (state : S) :
-    encETMPostIn α S encA encS ⟨⟨⟨n, aux⟩, key⟩, out, state⟩ =
-      encProd (encProd (encProd encUnary encBits) encBits) (encProd encA encS)
-        (((n, aux), key), (out, state)) := rfl
-
-end Cslib.Crypto
 
 end

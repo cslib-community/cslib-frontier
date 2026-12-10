@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
-public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.LowerBound
+import CslibFrontier.Init
+import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
+import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.LowerBound
 
 /-!
 # Tests for `AC0ShortPointList` (LowerBound, Decomposition, and TrilinearHardness)
@@ -19,7 +19,7 @@ bits), `widthClosure` (`b = 0` boundary and CNF preservation), `trilinearSum`, `
 `freeX`/`freeY`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace Cslib.Tests.Circuits.Boolean.AC0ShortPointList.LowerBound
 

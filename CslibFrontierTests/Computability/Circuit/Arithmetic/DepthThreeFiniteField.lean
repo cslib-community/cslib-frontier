@@ -7,9 +7,9 @@ Authors: Karn Seth, Samuel Schlesinger, Aviv Bar Natan
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
-public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThree.NewtonHomogenize
-public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField
+import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
+import CslibFrontier.Computability.Circuit.Arithmetic.DepthThree.NewtonHomogenize
+import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.ZMod.Basic
 
@@ -17,7 +17,7 @@ import Mathlib.Data.ZMod.Basic
 # Tests for Depth-3 Finite-Field Circuits, Newton Homogenization, and Depth-5 Balanced Schedule
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.DepthThreeFiniteField
 
@@ -26,16 +26,16 @@ open Cslib.Circuits Cslib.Circuits.Arithmetic MvPolynomial
 /-! ### Concrete `DepthThreeCircuit` and `SPCircuit` evaluations over `ZMod 2` -/
 
 /-- A single depth-3 product term `(x₀ + x₁) * (x₀ + 1)` over `ZMod 2`. -/
-@[expose] def sampleTerm : DepthThreeTerm (ZMod 2) (Fin 2) where
+def sampleTerm : DepthThreeTerm (ZMod 2) (Fin 2) where
   fanIn := 2
   term := ⟨![![1, 1], ![1, 0]], ![0, 1]⟩
 
 /-- A single-term depth-3 circuit computing `(x₀ + x₁) * (x₀ + 1)` over `ZMod 2`. -/
-@[expose] def sampleCircuit : DepthThreeCircuit (ZMod 2) (Fin 2) where
+def sampleCircuit : DepthThreeCircuit (ZMod 2) (Fin 2) where
   terms := [sampleTerm]
 
 /-- Boundary check: empty depth-3 circuit has zero top fan-in and zero total size. -/
-@[expose] def emptyCircuit : DepthThreeCircuit (ZMod 2) (Fin 2) where
+def emptyCircuit : DepthThreeCircuit (ZMod 2) (Fin 2) where
   terms := []
 
 example : emptyCircuit.topFanIn = 0 := rfl
@@ -104,17 +104,17 @@ namespace CslibFrontierTests.Computability.Circuit.Arithmetic.DepthThree.NewtonH
 open Cslib.Circuits.Arithmetic Cslib.Circuits.DepthFive Cslib.Circuits.DepthThree MvPolynomial
 
 /-- Affine depth-3 term `(x₀ + 1) * (x₁ + 1)` over `ℚ`. -/
-@[expose] def affineTerm : DepthThreeTerm ℚ (Fin 2) where
+def affineTerm : DepthThreeTerm ℚ (Fin 2) where
   fanIn := 2
   term := ⟨![![1, 0], ![0, 1]], ![1, 1]⟩
 
 /-- Zero-constant depth-3 term `x₀ * x₁` over `ℚ` (boundary case `d < |Z|`). -/
-@[expose] def zeroConstTerm : DepthThreeTerm ℚ (Fin 2) where
+def zeroConstTerm : DepthThreeTerm ℚ (Fin 2) where
   fanIn := 2
   term := ⟨![![1, 0], ![0, 1]], ![0, 0]⟩
 
 /-- Concrete homogeneous `SPFormula` of `productDepth ≤ 1` computing `x₀ * x₁` over `ℚ`. -/
-@[expose] def prodFormula : SPFormula ℚ 2 :=
+def prodFormula : SPFormula ℚ 2 :=
   .mul ![.input 0, .input 1]
 
 /-- Homogenizing `(x₀ + 1) * (x₁ + 1)` at degree `2` produces a homogeneous degree-2 polynomial. -/
@@ -176,7 +176,7 @@ namespace CslibFrontierTests.DepthFive
 open Cslib.Circuits.DepthFive
 
 /-- Parameters with nine layers, three of them differentiated. -/
-@[expose] def params₉ : Params := ⟨9, 3, 3, 6, 0, 0, rfl, rfl⟩
+def params₉ : Params := ⟨9, 3, 3, 6, 0, 0, rfl, rfl⟩
 
 /-- The balanced schedule for nine layers is `VUUVUUVUU`. -/
 theorem isV_params₉ : (List.finRange 9).map params₉.isV =

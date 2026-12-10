@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.BranchingProgram.TimeSpace
-public import CslibFrontier.Computability.BranchingProgram.TimeSpaceBNS
+import CslibFrontier.Computability.BranchingProgram.TimeSpace
+import CslibFrontier.Computability.BranchingProgram.TimeSpaceBNS
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
@@ -16,7 +16,7 @@ import Mathlib.Tactic.NormNum.Prime
 # Tests for general and oblivious (BNS) branching program time–space tradeoffs
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.BranchingProgram.TimeSpace
 

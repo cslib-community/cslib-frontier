@@ -179,6 +179,7 @@ set_option linter.hashCommand false
 #guard doubleGreedyDet nonMonoCut [0, 1, 2] == ({0, 2} : Finset (Fin 3))
 #guard (doubleGreedyDetQuery [0, 1, 2]).eval cutOracle == ({0, 2} : Finset (Fin 3))
 #guard (doubleGreedyDetQuery [0, 1, 2]).countQueries cutOracle == 6
+#guard (doubleGreedyDetQuery [0, 1, 0, 2, 1]).eval cutOracle == ({0, 2} : Finset (Fin 3))
 #guard (doubleGreedyDetQuery [0, 1, 0, 2, 1]).countQueries cutOracle == 6
 #guard knapsackGreedy sepObj sepWeight 0 [0, 1, 2] == ∅
 #guard SumQuery.countInl sepOracle (knapsackGreedyQuery [0, 1, 2] 0) == 0
@@ -187,10 +188,17 @@ set_option linter.hashCommand false
 #guard SumQuery.countInl sepOracle (sviridenkoGreedyQuery [0, 1, 2] 0) == 0
 #guard SumQuery.countInr sepOracle (sviridenkoGreedyQuery [0, 1, 2] 0) == 3
 #guard knapsackGreedy sepObj sepWeight 20 [0, 1, 2] == ({0, 1} : Finset (Fin 3))
+#guard (knapsackGreedyQuery [0, 1, 2] 20).eval sepOracle == ({0, 1} : Finset (Fin 3))
 #guard SumQuery.countInl sepOracle (knapsackGreedyQuery [0, 1, 2] 20) == 10
 #guard SumQuery.countInr sepOracle (knapsackGreedyQuery [0, 1, 2] 20) == 3
+#guard (knapsackGreedyQuery [0, 1, 0, 2, 1, 2] 20).eval sepOracle == ({0, 1} : Finset (Fin 3))
+#guard SumQuery.countInl sepOracle (knapsackGreedyQuery [0, 1, 0, 2, 1, 2] 20) == 10
+#guard SumQuery.countInr sepOracle (knapsackGreedyQuery [0, 1, 0, 2, 1, 2] 20) == 3
 #guard sviridenkoGreedy sepObj sepWeight 20 [0, 1, 2] == ({1, 2} : Finset (Fin 3))
+#guard (sviridenkoGreedyQuery [0, 1, 2] 20).eval sepOracle == ({1, 2} : Finset (Fin 3))
 #guard SumQuery.countInr sepOracle (sviridenkoGreedyQuery [0, 1, 2] 20) == 3
+#guard (sviridenkoGreedyQuery [0, 1, 0, 2, 1, 2] 20).eval sepOracle == ({1, 2} : Finset (Fin 3))
+#guard SumQuery.countInr sepOracle (sviridenkoGreedyQuery [0, 1, 0, 2, 1, 2] 20) == 3
 #guard SumQuery.countInl sepOracle (sviridenkoGreedyQuery [0, 1, 2] 20) ==
   SumQuery.countInl sepOracle (sviridenkoGreedyQuery [0, 1, 0, 2, 1, 2] 20)
 #guard sviridenkoGreedy boundaryObj boundaryWeight 4 [0, 1, 2, 3, 4] ==

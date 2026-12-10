@@ -7,17 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encoding
--- `encViewRedInput` (on private structure `ViewRedInput`) in `Crypto.Computational.GMW.Simulator`
--- matches the former nested `encProd` layout bit-for-bit.
-import all CslibFrontier.Crypto.Computational.GMW.Simulator
+import CslibFrontier.Crypto.Computational.GMW.Simulator
 import CslibFrontier.Tactic.PPT
 
 /-!
-# GMW Pointwise Execution and Simulator Encoding Tests
+# GMW Pointwise Execution Tests
 
-Consolidated GMW pointwise tests (including `encProverCoins` and `encTwoRoundState` `rfl`
-checks) and private `enc_structure` layout checks for `GMW.Simulator`.
+Consolidated ordinary-import GMW pointwise tests (including `encProverCoins` and
+`encTwoRoundState` `rfl` checks). Private `enc_structure` layout checks for `GMW.Simulator` live
+in `CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
 -/
 
 set_option linter.privateModule false
@@ -187,20 +185,5 @@ theorem empty_viewAdvantage_le (n : ℕ) (z : List Bool) :
   simpa only [viewAdvantage, id_eq, hreduce, Game.advantage_self, mul_zero, add_zero] using hbound
 
 end CslibFrontierTests.Crypto.GMWPointwise
-
-end
-
-section
-
-namespace Cslib.Crypto.GMW
-
-open Turing.MultiTapeTM
-
-example {α γ : Type} (enc : α ↪ List Bool) (encAux : γ ↪ List Bool)
-    (n : ℕ) (a : α) (w : List Bool) (aux : γ) :
-    encViewRedInput α γ enc encAux ⟨n, a, w, aux⟩ =
-      encProd encUnary (encProd enc (encProd encBits encAux)) (n, (a, (w, aux))) := rfl
-
-end Cslib.Crypto.GMW
 
 end

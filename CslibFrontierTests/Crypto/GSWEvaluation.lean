@@ -21,7 +21,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Size
 import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Sampling
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Hiding
 
 /-!
 # GSW Homomorphic Encryption Tests (Decryption, Native, Sampling, Evaluation, Circuits, Parameters)

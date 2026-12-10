@@ -9,9 +9,11 @@ module
 
 import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Family
+import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Protocols.MPC.IKNP
+import CslibFrontier.Crypto.Protocols.MPC.IKNP.Family
 import CslibFrontier.Crypto.Computational.CorrelationRobust
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.Product
@@ -23,8 +25,9 @@ import Mathlib.FieldTheory.Finite.GaloisField
 /-!
 # DDH-OT, IKNP, Correlation-Robustness, and KOS '15 Field-VOLE Tests
 
-Consolidated concrete, encoding (`encGuessInput`), PPT environment witness, IKNP,
-correlation-robustness counterexample, and KOS '15 consistency-check tests.
+Consolidated concrete, encoding (`encGuessInput`, `encSimInput`, `encDDHOTReceiverViewWords`,
+`encIKNPReceiverViewWords`), PPT environment witness, IKNP, correlation-robustness
+counterexample, and KOS '15 consistency-check tests.
 -/
 
 set_option linter.privateModule false
@@ -496,5 +499,41 @@ example :
   fin_cases x_check <;> decide
 
 end CslibFrontierTests.Crypto.KOS15
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.MPCViewEncodings
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Crypto.PrimeOrderGroupFamily
+  Turing.MultiTapeTM
+
+-- The encoded words of a DDH-OT simulator's input: the unary security parameter, the group
+-- parameters and the words of the coalition's inputs and outputs, all but the last framed.
+example (F : PrimeOrderGroupFamily) (x : SimInput F.ddhOTProbFamily {1}) :
+    encSimInput F.ddhOTEncoding x =
+      encProd encUnary (encProd F.encDesc (encProd encBits encBits))
+        (x.secParam, x.desc, F.ddhOTEncoding.input.encCoalition x.secParam x.desc {1} x.inputs,
+          F.ddhOTEncoding.output.encCoalition x.secParam x.desc {1} x.outputs) :=
+  encSimInput_apply _ x
+
+-- The encoded words of a DDH-OT receiver's view, with `coinBits` encoded directly via `encBits`.
+example (w : DDHOTReceiverViewWords) :
+    encDDHOTReceiverViewWords w =
+      encProd encBool (encProd encBits (encProd encBits (encProd encBits (encProd encBits
+        (encProd encBits encBits)))))
+        (w.choiceBit, w.coinBits, w.firstMessage, w.ephemeral₀, w.body₀, w.ephemeral₁, w.body₁) :=
+  encDDHOTReceiverViewWords_apply w
+
+-- The encoded words of an IKNP receiver's view: its choice bits, its rows and the two masked
+-- words, all but the last framed.
+example (w : IKNPReceiverViewWords) :
+    encIKNPReceiverViewWords w =
+      encProd encBits (encProd (encList encBits) (encProd encBits encBits))
+        (w.choices, w.rows, w.masked₀, w.masked₁) :=
+  encIKNPReceiverViewWords_apply w
+
+end CslibFrontierTests.Crypto.MPCViewEncodings
 
 end

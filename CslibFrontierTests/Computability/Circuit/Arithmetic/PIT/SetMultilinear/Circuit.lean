@@ -7,8 +7,8 @@ Authors: Michael Amir
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SetMultilinear.Caterpillar
-public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SetMultilinear.Caterpillar
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for `PIT.SetMultilinear.Circuit` and `PIT.SetMultilinear.Caterpillar`
@@ -18,7 +18,7 @@ Concrete witnesses exercising `SMCircuit`, `evalAt_indicator_eq_coeff`,
 `SMCircuit.caterpillarDecomp`.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SetMultilinearCircuit
 

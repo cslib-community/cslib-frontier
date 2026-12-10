@@ -7,15 +7,15 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.BranchingProgram.ReadK
-public import CslibFrontier.Computability.BranchingProgram.TraceFrontier.IR
+import CslibFrontier.Computability.BranchingProgram.ReadK
+import CslibFrontier.Computability.BranchingProgram.TraceFrontier.IR
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Tests for syntactic read-`k` branching programs and trace-frontier embedded rectangle covers
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.BranchingProgram.ReadK
 

@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
-public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis
+import CslibFrontier.Algorithms.Lean.SetCover.Greedy
+import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.NormNum
@@ -27,7 +27,7 @@ Nonvacuous kernel-checked examples (using no `native_decide`) exercising:
    triangle gap `3/2 < 2`, tie-breaking, empty ground, and infeasible partial cover).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SetCoverHardness
 

@@ -10,7 +10,6 @@ module
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.SelectorGadget
-import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.VNPComplete
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.Algebra.Field.ZMod

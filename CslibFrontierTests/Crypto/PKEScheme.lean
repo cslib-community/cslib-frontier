@@ -18,8 +18,7 @@ experiment separates the two challenge bits. An adversary that instead learns th
 the encryption oracle wins the chosen-plaintext experiment `PKE.cpaOracleExperiment` with
 certainty, and `PKE.cpaOracleExperiment_eq_cpaExperiment` turns any such adversary into an
 eavesdropper. The word-level experiments `Encryption.gameOn` and `Encryption.cpaOracleGameOn` at one
-parameter are the typed experiments of the scheme with the same algorithms; the PPT transfer
-`Encryption.AdversaryOf.isPPT_toTwoStage` is checked in `CslibFrontierTests.Crypto.Experiment`.
+parameter are the typed experiments of the scheme with the same algorithms.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

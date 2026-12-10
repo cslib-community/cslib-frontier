@@ -19,13 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim
 import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
--- Narrow `import all` solely to verify that private `enc_structure` encodings match the former
--- nested-pair tuple encodings bit-for-bit.
-import all CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Simulator
 import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim
--- Narrow `import all` to verify private declarations in
--- `CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Simulator`.
-import all CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Simulator
 import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
 import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
 import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
@@ -35,12 +29,14 @@ import CslibFrontier.Probability.Entropy.Guessing
 import Mathlib.Algebra.Ring.BooleanRing
 
 /-!
-# Garbled Circuit Constructions, Inverters, Encodings, and Size Lower Bound Tests
+# Garbled Circuit Constructions, Inverters, and Size Lower Bound Tests
 
-Consolidated concrete, encoding-preservation (`HalfGates.encSimInput`, `FreeXOR.encSimInput`,
-`Scheme.encGarbled`), restricted-axiom (`phiTopo_isInverter`, `phiCirc_isInverter`), and
-size-lower-bound regression tests for Boolean garbled circuits, Free-XOR, half-gates,
-point-and-permute, and conventional-circuit inverters.
+Consolidated ordinary-import concrete, encoding-preservation (`Scheme.encGarbled`),
+restricted-axiom (`phiTopo_isInverter`, `phiCirc_isInverter`), and size-lower-bound regression
+tests for Boolean garbled circuits, Free-XOR, half-gates, point-and-permute, and
+conventional-circuit inverters. Private `enc_structure` layout checks for
+`HalfGates.Simulator` and `FreeXOR.Simulator` live in
+`CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
 -/
 
 set_option linter.privateModule false
@@ -742,22 +738,6 @@ example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationR
 end CslibFrontierTests.Crypto.GarblingHalfGates
 
 end
-
-namespace CslibFrontierTests.Crypto.Merged.GarblingEnc
-
-open Cslib.Crypto.Garbling Turing.MultiTapeTM
-
-example (k : ℕ) (output : List Bool) (circuit : XorAndCircuit) :
-    HalfGates.encSimInput ⟨k, output, circuit⟩ =
-      encProd encUnary (encProd encBits encXorAndCircuit) (k, output, circuit) :=
-  rfl
-
-example (k : ℕ) (output : List Bool) (topology : FreeXOR.XorTopology) :
-    FreeXOR.encSimInput ⟨k, output, topology⟩ =
-      encProd encUnary (encProd encBits FreeXOR.encXorTopology) (k, output, topology) :=
-  rfl
-
-end CslibFrontierTests.Crypto.Merged.GarblingEnc
 
 section
 

@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG
-public import CslibFrontier.Computability.BranchingProgram.Regular
+import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG
+import CslibFrontier.Computability.BranchingProgram.Regular
 
 /-!
 # Tests for regular/permutation ROBPs and Forbes–Kelley arbitrary-order PRG steps
@@ -17,7 +17,7 @@ Checks the strict separation between regular and permutation ROBPs (`constBitReg
 sensitivity of `ReadOnceProgram.evalPerm`, and concrete `fkStep`/`fkCompose` evaluations.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.BranchingProgram.Regular
 

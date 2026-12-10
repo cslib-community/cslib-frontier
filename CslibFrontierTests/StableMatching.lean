@@ -11,7 +11,6 @@ import CslibFrontier.Algorithms.Lean.StableMatching.Incentives
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Complete
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Incentives
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Lattice
-import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.RuralHospitals
 import CslibFrontier.Algorithms.Lean.StableMatching.Lattice
 import CslibFrontier.Algorithms.Lean.StableMatching.ManyToOne
 import CslibFrontier.Algorithms.Lean.StableMatching.Polytope

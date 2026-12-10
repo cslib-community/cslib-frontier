@@ -4,26 +4,17 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Erik Demaine
 -/
 
-module
--- upstream: local-only (tests)
-
 import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
--- Narrowly scoped `import all` to verify the private `enc_structure` migrations
--- `encMultiKeyVqHandlerInput` and `encIndexedWordInput` keep encoded words unchanged
--- while leaving the encodings private.
-import all CslibFrontier.Crypto.Computational.MAC.MultiKey
 
 /-!
-# Uniform Symmetric MAC, Fresh-Message Verification, and Multi-Key Encoding Tests
+# Uniform Symmetric MAC and Fresh-Message Verification Tests
 
-Consolidated tests for uniform symmetric MAC schemes, PRF-to-MAC, EUF/SUF-CMA separations,
-fresh-message vs pair-freshness verification games, and private `enc_structure` layout checks
-for `MAC.MultiKey`.
+Consolidated ordinary-import tests for uniform symmetric MAC schemes, PRF-to-MAC, EUF/SUF-CMA
+separations, and fresh-message vs pair-freshness verification games. Private `enc_structure`
+layout checks for `MAC.MultiKey` live in `CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
 -/
-
-set_option linter.privateModule false
 
 section
 
@@ -515,27 +506,5 @@ theorem refusedValidMessageWinLawsAgree
   cases msg <;> simp_all
 
 end CslibFrontierTests.Crypto.MACFreshMessage
-
-end
-
-section
-
-namespace CslibFrontierTests.MACMultiKeyEnc
-
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-
-example (x : MultiKeyVqHandlerInput) :
-    encMultiKeyVqHandlerInput x =
-      encHandlerCall encMultiKeyVqCaller encBool encMultiKeyVqState
-        (x.caller, x.request, x.state) :=
-  rfl
-
-example (x : IndexedWordInput) :
-    encIndexedWordInput x =
-      encHandlerCall encMultiKeyVqCaller (encProd encUnary encBool) encMultiKeyVqState
-        (x.caller, x.request, x.state) :=
-  rfl
-
-end CslibFrontierTests.MACMultiKeyEnc
 
 end

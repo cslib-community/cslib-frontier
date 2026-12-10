@@ -11,19 +11,18 @@ import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
--- Narrow `import all` solely to verify that the private `enc_structure` encodings in
--- `Encryption.MACThenEncrypt.EncForge` match the former nested `encProd` layouts bit-for-bit.
-import all CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.EncForge
+import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.EncForge
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 /-!
-# MAC-then-Encrypt, EncForge, Random-Pads, and Encoding Tests
+# MAC-then-Encrypt, EncForge, and Random-Pads Tests
 
-Consolidated concrete, counterexample, plaintext-integrity (`EncForge`), random-pad step,
-and private `enc_structure` layout checks for MAC-then-Encrypt.
+Consolidated ordinary-import concrete, counterexample, plaintext-integrity (`EncForge`), and
+random-pad step checks for MAC-then-Encrypt. Private `enc_structure` layout checks live in
+`CslibFrontierTests.Crypto.DHKeyExchangeSimStepEnc`.
 -/
 
 set_option linter.privateModule false
@@ -285,18 +284,6 @@ example (n : ℕ) :
 end CslibFrontierTests.Crypto.MACThenEncryptEncForge
 
 end
-
-namespace CslibFrontierTests.Crypto.Merged.MACThenEncryptEncForgeEnc
-
-open Cslib.Crypto Turing.MultiTapeTM
-
-example (n : ℕ) (aux : List Bool) :
-    encCallerParam ⟨n, aux⟩ = encProd encUnary encBits (n, aux) := rfl
-
-example (n : ℕ) (aux ke : List Bool) :
-    encMteCaller ⟨⟨n, aux⟩, ke⟩ = encProd (encProd encUnary encBits) encBits ((n, aux), ke) := rfl
-
-end CslibFrontierTests.Crypto.Merged.MACThenEncryptEncForgeEnc
 
 section
 

@@ -9,7 +9,6 @@ import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Incidence
 import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Bandwidth
 import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.AndOr
-import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Numbering.Rows
 import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Template
 
 /-! # NCL bandwidth, HWord selector-network, and emission encoding tests -/
