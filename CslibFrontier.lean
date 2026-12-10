@@ -9240,6 +9240,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations.Degree
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocol
 public import CslibFrontier.Foundations.Data.Finset.Quantile
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Incidence
+public import CslibFrontier.Crypto.Protocols.PKE.TagCHK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDLattice
 public import CslibFrontier.Foundations.Geometry.DiagonalRate
