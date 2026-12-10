@@ -508,7 +508,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterMetadata
 public import CslibFrontier.Foundations.Combinatorics.Quiver.Path.Chain
 public import CslibFrontier.Algorithms.Lean.Assignment.Auction
-public import CslibFrontier.Computability.Distributed.MinimumSpanningTree.GHS
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ModelCount
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ExplicitTables
 public import CslibFrontier.Computability.Automata.MPDA.Separation
