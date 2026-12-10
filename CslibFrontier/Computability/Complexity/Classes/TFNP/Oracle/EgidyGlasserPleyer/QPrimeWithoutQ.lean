@@ -7,7 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Theorem58
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.SearchProblem
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Theorem58
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64
 
 /-!
@@ -20,9 +22,8 @@ search problem `S′^O` is in `TFNP′` relative to `O` but not in `FP` relative
 relativizing proof shows that Q′ implies Q.
 
 The oracle `limitOracle` is built, and its properties proved, from the paper's Lemma 64, stated as
-`Lemma64`;
-`Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_safe_update_delta` proves that lemma. This
-module combines the two.
+`Lemma64`; `Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_safe_update_delta` proves that
+lemma. This module combines the two.
 
 ## Main results
 
