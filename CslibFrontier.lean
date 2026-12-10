@@ -142,6 +142,7 @@ public import CslibFrontier.Computability.Complexity.ExplicitObstructions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+public import CslibFrontier.Computability.WordRAM.RegisterReduceRand
 public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF.Numbered
@@ -3335,6 +3336,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryRo
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutChecks
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.DigitScan
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Products
+public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
 public import CslibFrontier.Crypto.Computational.GenericGroup.Power
 public import CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
 public import CslibFrontier.Languages.Probabilistic.Forking
