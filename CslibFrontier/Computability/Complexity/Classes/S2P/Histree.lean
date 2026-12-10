@@ -70,12 +70,6 @@ open Turing.MultiTapeTM
 
 /-! ### Lexicographic and binary-value helpers -/
 
-/-- Concatenating two bit strings shifts the left value by `2 ^ v.length`. -/
-theorem binaryValue_append (u v : List Bool) :
-    BitString.binaryValue (u ++ v) =
-      BitString.binaryValue u * 2 ^ v.length + BitString.binaryValue v :=
-  BitString.binaryValue_append u v
-
 /-- Equal-length bit strings differing first at `i` (`u[i] = false`, `v[i] = true`) satisfy
 `binaryValue u < binaryValue v`. -/
 theorem binaryValue_lt_of_prefix_false_true {u v : List Bool} (hlen : u.length = v.length)
