@@ -11,11 +11,12 @@ import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Diagonal
 import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.PolyTime
 import CslibFrontier.Computability.Complexity.Reduction.FirstOrderString
+import CslibFrontier.Computability.Complexity.Reduction.Nontrivial
 
 /-! Concrete string-query instances and edge/boundary behavior (short inputs ignored per query,
 `⊥` domain yielding empty output with `m = 0 < 2`, `0`-ary query with singleton output,
 singleton domain via equality with numeric `max`), non-reducibility of `∅` to `univ`, and
-top-level non-completeness and `≤ₘ` contrast instantiations. -/
+`exists_isDecidable_not_stringReduces` plus `≤ₘ` contrast instantiations for `{[]}`. -/
 
 set_option linter.privateModule false
 
@@ -44,7 +45,8 @@ example {w : List Bool} (hw : 2 ≤ w.length) : emptyQuery.eval w hw = [] := by
   have hpos : 0 < emptyQuery.toDomainInterpretation.card (ofString w hw) := by
     rw [← StringQuery.length_eval]
     exact List.length_pos_iff.mpr hc
-  exact Formula.realize_bot.mp (emptyQuery.realize_domain_unrank hw ⟨0, hpos⟩)
+  exact Formula.realize_bot.mp (DomainInterpretation.realize_domain_unrank
+    (I := emptyQuery.toDomainInterpretation) (M := ofString w hw) ⟨0, hpos⟩)
 
 /-- Boundary `k = 0`: fixed-length with `φ₁ = ⊤` yields `[true]` regardless of `w`. -/
 def constTrueQuery : StringQuery 0 := ⟨⊤, ⊤⟩
@@ -82,7 +84,7 @@ example : lastBitQuery.eval w010 hw010 = [false] := by
       have hj : j = 0 := Subsingleton.elim _ _
       subst hj
       exact ((hd x).mp hx).symm⟩)
-    (fun a b hab => absurd hab (by omega))
+    (fun a b hab => by omega)
   refine List.ext_getElem (by rw [StringQuery.length_eval, hc]; rfl) fun i hi hi' => ?_
   have hi0 : i = 0 := by
     simp only [List.length_singleton, Nat.lt_one_iff] at hi'
@@ -108,7 +110,7 @@ example : ∃ D : Set (List Bool), IsDecidable D encBits ∧ ¬StringReduces D {
   have he : IsDecidable ({[]} : Set (List Bool)) encBits :=
     recursivelyPresentable_P.isDecidable_of_mem (Set.finite_singleton _).mem_P
   obtain ⟨D, hD, hn⟩ := exists_isDecidable_not_stringReduces he
-  exact ⟨D, hD, hn, hD.mappingReducible_of_notMem_mem (b₀ := [true]) (b₁ := [])
-    (by simp) rfl⟩
+  exact ⟨D, hD, hn, hD.mappingReducible_of_mem_notMem (b₁ := []) (b₀ := [true])
+    rfl (by simp)⟩
 
 end CslibFrontierTests.FirstOrderString

@@ -47,7 +47,7 @@ be transitive. Reflexivity holds via `StringQuery.id`.
 
 * `Cslib.Logic.FO.Ordered.StringQuery.length_eval_le_pow`, `getElem_eval_eq_true_iff`: shape and
   bit semantics of `I(w)`.
-* `Cslib.Logic.FO.Ordered.StringQuery.evalTotal_eq_table`: `evalTotal` is the relation table of
+* `Cslib.Logic.FO.Ordered.StringQuery.evalTotal_eq_headD`: `evalTotal` is the relation table of
   the uncertified `encodedMap`, enabling the logspace transducer in
   `CslibFrontier.Computability.Complexity.Reduction.FirstOrderString`.
 * `Cslib.Logic.FO.Ordered.StringQuery.eval_id`, `StringReduces.refl`: `≤_fo` is reflexive.
@@ -116,19 +116,25 @@ theorem wellFormed_encodeString (w : List Bool) :
     (ofString w hw).size = w.length := rfl
 
 /-- `S` holds at `x 0` iff the corresponding bit of `w` is `true`. -/
-theorem relMap_stringBit1_ofString {w : List Bool} (hw : 2 ≤ w.length)
+@[simp] theorem relMap_stringBit1_ofString {w : List Bool} (hw : 2 ≤ w.length)
     (x : Fin 1 → ofString w hw) :
     Language.Structure.RelMap stringBit1 x ↔ w[(x 0).val]'(x 0).isLt = true :=
   Iff.rfl
+
+/-- `S` in `decode (encodeString w)` reads the `(x 0)`-th bit, for any `w` including short ones. -/
+theorem relMap_decode_encodeString (w : List Bool) (x : Fin 1 → Fin (encodeString w).1) :
+    (stringVocabulary.decode (encodeString w)).RelMap stringBit1 x ↔
+      w[(x 0).val]'(x 0).isLt = true := by
+  change w.getD (tupleIndex x) false = true ↔ _
+  have ht : tupleIndex x = (x 0).val := by simp [tupleIndex_apply]
+  rw [ht, List.getD_eq_getElem _ _ (x 0).isLt]
 
 /-- Decoding `encodeString w` recovers `ofString w hw`. -/
 theorem decoded_encodeString {w : List Bool} (hw : 2 ≤ w.length) :
     decoded stringVocabulary (encodeString w) hw = ofString w hw := by
   refine Structure.ext rfl fun R x => ?_
   cases R
-  change w.getD (tupleIndex x) false = true ↔ w[(x 0).val]'(x 0).isLt = true
-  have ht : tupleIndex x = (x 0).val := by simp [tupleIndex_apply]
-  rw [ht, List.getD_eq_getElem _ _ (x 0).isLt]
+  exact relMap_decode_encodeString w x
 
 open scoped Classical in
 /-- Recover the bit string of an ordered string structure. -/
@@ -203,8 +209,7 @@ variable {k : ℕ} (I : StringQuery k)
 
 @[simp] theorem domain_toDomainInterpretation : I.toDomainInterpretation.domain = I.domain := rfl
 
-/-- Realization of the uncurried target relation is realization of `φ₁`. -/
-theorem realize_rel_stringBit1 {M : Structure stringLanguage}
+private theorem realize_rel_stringBit1 {M : Structure stringLanguage}
     (v : Fin 1 × Fin k → M) :
     (I.toDomainInterpretation.rel stringBit1).Realize v ↔
       I.bit.Realize (fun j => v (0, j)) := by
@@ -213,31 +218,15 @@ theorem realize_rel_stringBit1 {M : Structure stringLanguage}
   rfl
 
 open scoped Classical in
-/-- Output word on an arbitrary ordered string structure `M`: for `m = |U_I(M)|`, bit `t` is
-`true` iff `φ₁` holds at `u̅^{(t)}`. -/
-noncomputable def evalOn (M : Structure stringLanguage) : List Bool :=
-  List.ofFn fun t : Fin (I.toDomainInterpretation.card M) =>
-    decide (I.bit.Realize (I.toDomainInterpretation.unrank M t))
-
-/-- Output word `I(w) ∈ {0, 1} ^ m` for `|w| ≥ 2`. -/
+/-- Output word `I(w) ∈ {0, 1} ^ m` for `|w| ≥ 2`: for `m = |U_I(w)|`, bit `t` is `true` iff
+`φ₁` holds at `u̅^{(t)}`. -/
 noncomputable def eval (w : List Bool) (hw : 2 ≤ w.length) : List Bool :=
-  I.evalOn (ofString w hw)
-
-@[simp] theorem length_evalOn (M : Structure stringLanguage) :
-    (I.evalOn M).length = I.toDomainInterpretation.card M := by
-  simp [evalOn]
+  List.ofFn fun t : Fin (I.toDomainInterpretation.card (ofString w hw)) =>
+    decide (I.bit.Realize (I.toDomainInterpretation.unrank (ofString w hw) t))
 
 @[simp] theorem length_eval {w : List Bool} (hw : 2 ≤ w.length) :
-    (I.eval w hw).length = I.toDomainInterpretation.card (ofString w hw) :=
-  I.length_evalOn _
-
-/-- The number of domain tuples is `m = |{u̅ : φ₀(u̅)}|`. -/
-theorem length_eval_eq_card_filter {w : List Bool} (hw : 2 ≤ w.length)
-    [DecidablePred fun x : Fin k → ofString w hw => I.domain.Realize x] :
-    (I.eval w hw).length =
-      (Finset.univ.filter fun x : Fin k → ofString w hw => I.domain.Realize x).card := by
-  rw [length_eval]
-  exact @DomainInterpretation.card_eq_card_filter _ _ _ I.toDomainInterpretation (ofString w hw) ‹_›
+    (I.eval w hw).length = I.toDomainInterpretation.card (ofString w hw) := by
+  simp [eval]
 
 /-- Output bound `m ≤ ℓ ^ k`. -/
 theorem length_eval_le_pow {w : List Bool} (hw : 2 ≤ w.length) :
@@ -253,27 +242,15 @@ theorem length_eval_of_top (hd : I.domain = ⊤) {w : List Bool} (hw : 2 ≤ w.l
   rw [domain_toDomainInterpretation, hd]
   exact Formula.realize_top.mpr trivial
 
-/-- Bit `t` of `evalOn M` is `true` iff `φ₁(u̅^{(t)})` holds. -/
-theorem getElem_evalOn_eq_true_iff {M : Structure stringLanguage}
-    (t : Fin (I.toDomainInterpretation.card M)) :
-    (I.evalOn M)[t.val]'(by simp) = true ↔
-      I.bit.Realize (I.toDomainInterpretation.unrank M t) := by
-  simp [evalOn]
-
+open scoped Classical in
 /-- Bit `t` of `I(w)` is `true` iff `A_w ⊨ φ₁(u̅^{(t)})`. Together with
 `DomainInterpretation.realize_domain_unrank`, `exists_unrank_eq` and
 `lexRank_unrank_lt_lexRank_unrank_iff`, `unrank` enumerates `U_I(w)` in lex order. -/
 theorem getElem_eval_eq_true_iff {w : List Bool} (hw : 2 ≤ w.length)
     (t : Fin (I.toDomainInterpretation.card (ofString w hw))) :
     (I.eval w hw)[t.val]'(by simp) = true ↔
-      I.bit.Realize (I.toDomainInterpretation.unrank (ofString w hw) t) :=
-  I.getElem_evalOn_eq_true_iff t
-
-/-- `u̅^{(t)} ∈ U_I(w)`. -/
-theorem realize_domain_unrank {w : List Bool} (hw : 2 ≤ w.length)
-    (t : Fin (I.toDomainInterpretation.card (ofString w hw))) :
-    I.domain.Realize (I.toDomainInterpretation.unrank (ofString w hw) t) :=
-  DomainInterpretation.realize_domain_unrank (I := I.toDomainInterpretation) t
+      I.bit.Realize (I.toDomainInterpretation.unrank (ofString w hw) t) := by
+  simp only [eval, List.getElem_ofFn, decide_eq_true_eq]
 
 /-- Total `eval` as a `List Bool → List Bool` map; short inputs `|w| < 2` map to `[]`. -/
 noncomputable def evalTotal (w : List Bool) : List Bool :=
@@ -287,30 +264,41 @@ noncomputable def evalTotal (w : List Bool) : List Bool :=
     I.evalTotal w = [] :=
   dite_eq_right (Nat.not_le_of_lt hw)
 
-/-- `evalTotal w` is the unique table of `encodedMap (encodeString w)`. -/
-theorem evalTotal_eq_table (w : List Bool) :
-    I.evalTotal w = stringVocabulary.table
-      (I.toDomainInterpretation.encodedMap stringVocabulary stringVocabulary (encodeString w))
-      ⟨1, stringBit1⟩ := by
+/-- `evalTotal w` is the head table of `encodedMap (encodeString w)`. -/
+theorem evalTotal_eq_headD (w : List Bool) :
+    I.evalTotal w = (I.toDomainInterpretation.encodedMap stringVocabulary stringVocabulary
+      (encodeString w)).2.headD [] := by
+  have hhd (a : EncodedStructure) : a.2.headD [] = stringVocabulary.table a ⟨1, stringBit1⟩ := by
+    rcases a with ⟨_, _ | ⟨_, _⟩⟩ <;> rfl
+  rw [hhd]
   by_cases hw : 2 ≤ w.length
-  · rw [evalTotal_of_two_le I hw, eval, ← decoded_encodeString hw]
+  · rw [evalTotal_of_two_le I hw]
     have ha := wellFormed_encodeString w
     have hwf : stringVocabulary.WellFormed
         (I.toDomainInterpretation.encodedMap stringVocabulary stringVocabulary (encodeString w)) :=
       (DomainInterpretation.wellFormed_encodedMap_iff _ _ _).mpr ⟨ha, hw⟩
     have hlen := Vocabulary.WellFormed.length_table _ hwf ⟨1, stringBit1⟩
-    rw [DomainInterpretation.card_encodedMap _ _ _ ha hw, pow_one] at hlen
-    refine List.ext_getElem (by rw [length_evalOn, hlen]) fun i hi hi' =>
+    rw [DomainInterpretation.card_encodedMap _ _ _ ha hw, pow_one, decoded_encodeString hw] at hlen
+    refine List.ext_getElem (by rw [length_eval, hlen]) fun i hi hi' =>
       Bool.eq_iff_iff.mpr ?_
+    have hi'' : i < I.toDomainInterpretation.card (ofString w hw) := by
+      simpa only [length_eval] using hi
+    rw [show (I.eval w hw)[i] = true ↔ _ from I.getElem_eval_eq_true_iff hw ⟨i, hi''⟩]
     let t : Fin (I.toDomainInterpretation.card
         (decoded stringVocabulary (encodeString w) hw)) :=
-      ⟨i, by simpa only [length_evalOn] using hi⟩
-    rw [show (I.evalOn _)[i] = true ↔ _ from I.getElem_evalOn_eq_true_iff t]
+      ⟨i, by rw [decoded_encodeString hw]; exact hi''⟩
     have htab := DomainInterpretation.table_encodedMap I.toDomainInterpretation stringVocabulary
       stringVocabulary ha hw stringBit1 (fun _ => t)
     have htup : tupleIndex (fun _ : Fin 1 => t) = i := by simp [tupleIndex_apply, t]
     rw [htup, List.getD_eq_getElem _ _ hi'] at htab
-    exact (htab.trans (I.realize_rel_stringBit1 _)).symm
+    rw [htab, I.realize_rel_stringBit1]
+    have hM (M : Structure stringLanguage) (hM : M = ofString w hw)
+        (hm : i < I.toDomainInterpretation.card M) :
+        I.bit.Realize (I.toDomainInterpretation.unrank (ofString w hw) ⟨i, hi''⟩) ↔
+          I.bit.Realize (I.toDomainInterpretation.unrank M ⟨i, hm⟩) := by
+      subst hM
+      rfl
+    exact hM _ (decoded_encodeString hw) t.isLt
   · rw [evalTotal, dite_eq_right hw, DomainInterpretation.encodedMap_of_not_admissible _ _ _
       (fun h => hw h.2)]
     rfl
