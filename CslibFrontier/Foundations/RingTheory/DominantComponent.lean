@@ -12,6 +12,7 @@ public import Mathlib.RingTheory.AlgebraicIndependent.Basic
 public import Mathlib.RingTheory.FiniteType
 public import Mathlib.RingTheory.Ideal.Height
 import CslibFrontier.Foundations.RingTheory.AffinePointHeight
+import CslibFrontier.Foundations.RingTheory.CutIntersection
 import Mathlib.RingTheory.Algebraic.Integral
 import Mathlib.RingTheory.AlgebraicIndependent.Transcendental
 import Mathlib.RingTheory.Ideal.KrullsHeightTheorem
@@ -21,11 +22,12 @@ import Mathlib.RingTheory.KrullDimension.Polynomial
 /-!
 # A component through a point with a finite special fiber is a dominant curve
 
-Let `R` be a finitely generated `k`-algebra, `m` a maximal ideal of `R` and `f₁, …, fᵣ, t ∈ m`
+Let `R` be a finitely generated `k`-algebra, `m` a prime ideal of `R` and `f₁, …, fᵣ, t ∈ m`
 such that `R ⧸ (f₁, …, fᵣ, t)` has dimension zero (the special fiber `t = 0` of `V(f)` is finite)
-and `r < ht m`. Krull's height theorem gives a minimal prime `p` of `(f₁, …, fᵣ)` strictly inside
-`m`. Since the special fiber is finite, `t ∉ p`, so `t` is transcendental on `V(p)`, and Krull's
-principal ideal theorem on `V(p)` at `m` shows that `V(p)` is a curve.
+and `r < ht m`. The finite fiber makes `m` maximal. Krull's height theorem gives a minimal prime
+`p` of `(f₁, …, fᵣ)` strictly inside `m`. Since the special fiber is finite, `t ∉ p`, so `t` is
+transcendental on `V(p)`, and Krull's principal ideal theorem on `V(p)` at `m` shows that `V(p)`
+is a curve.
 
 ## Main results
 
@@ -78,27 +80,29 @@ private theorem trdeg_eq_one_of_krullDimLE_zero {I p m : Ideal R} {t : R} [p.IsP
   have hs1 : s ≤ 1 := by exact_mod_cast hMs ▸ hM
   rw [hs, show s = 1 by omega, Nat.cast_one]
 
-/-- Let `f i, t` lie in a maximal ideal `m` of a finitely generated `k`-algebra, with fewer
-`f i` than the height of `m` and `R ⧸ (f, t)` zero-dimensional. Then some minimal prime `p`
-of `(f)` lies strictly below `m`, `t` is transcendental modulo `p`, and `R ⧸ p` has
-transcendence degree one: a component of `V(f)` through `m` is a curve dominating the `t`-line. -/
-theorem exists_dominant_component (f : ι → R) (t : R) (m : Ideal R) [m.IsMaximal]
+variable (k) in
+/-- Let `f i, t` lie in a prime ideal `m` of a finitely generated `k`-algebra, with fewer
+`f i` than the height of `m` and `R ⧸ (f, t)` zero-dimensional, so that `m` is maximal. Then
+some minimal prime `p` of `(f)` lies strictly below `m`, `t` is transcendental modulo `p`, and
+`R ⧸ p` has transcendence degree one: a component of `V(f)` through `m` is a curve dominating
+the `t`-line. -/
+theorem exists_dominant_component (f : ι → R) (t : R) (m : Ideal R) [m.IsPrime]
     (hf : ∀ i, f i ∈ m) (ht : t ∈ m) (hdim : ENat.card ι < m.height)
     [Ring.KrullDimLE 0 (R ⧸ (span (Set.range f) ⊔ span {t}))] :
     ∃ p ∈ (span (Set.range f)).minimalPrimes, p < m ∧ Transcendental k (Quotient.mk p t) ∧
       Algebra.trdeg k (R ⧸ p) = 1 := by
   have := Algebra.FiniteType.isNoetherianRing k R
-  obtain ⟨p, hp, hpm⟩ := exists_minimalPrimes_le (span_le.mpr (Set.range_subset_iff.mpr hf))
+  have hfm := span_le.mpr (Set.range_subset_iff.mpr hf)
+  have : m.IsMaximal := isMaximal_of_le_of_krullDimLE_zero
+    (sup_le hfm ((span_singleton_le_iff_mem m).mpr ht))
+  obtain ⟨p, hp, hpm⟩ := exists_minimalPrimes_le hfm
   have := hp.isPrime
   have hcard : (Set.range f).encard ≤ ENat.card ι := by simpa using Set.encard_image_le f .univ
   have hne : p ≠ m := fun he => ((height_le_encard_of_mem_minimalPrimes_span hp).trans
     hcard |>.trans_lt hdim).ne (congrArg height he)
-  have hnon : t ∉ p := fun htp => by
-    obtain ⟨q, hq, hqp⟩ := exists_minimalPrimes_le (sup_le hp.le (span_singleton_le_iff_mem p
-      |>.mpr htp))
-    have hmax := krullDimLE_zero_quotient_iff_forall_minimalPrimes_isMaximal.mp ‹_› q hq
-    exact hne ((hmax.eq_of_le IsPrime.ne_top' hqp).symm.trans
-      (hmax.eq_of_le IsPrime.ne_top' (hqp.trans hpm)))
+  have hnon : t ∉ p := fun htp => hne <|
+    (isMaximal_of_le_of_krullDimLE_zero (sup_le hp.le ((span_singleton_le_iff_mem p).mpr htp))
+      ).eq_of_le IsPrime.ne_top' hpm
   have htr : Transcendental k (Quotient.mk p t) := .of_mem_ne_top (I := m.map (Quotient.mk p))
     (IsMaximal.map_of_surjective_of_ker_le Quotient.mk_surjective (by simpa)).ne_top
     (fun h => hnon (Quotient.eq_zero_iff_mem.mp h)) (mem_map_of_mem _ ht)
@@ -112,11 +116,13 @@ open Ideal
 
 variable {k R ι : Type*} [Field k] [CommRing R] [Algebra k R] [Algebra.FiniteType k R]
 
+variable (k) in
 /-- Let `f i` be polynomials over a finitely generated `k`-algebra `R` in the parameter `t = X`,
-at most as many as the height of a maximal ideal `m`, whose constant coefficients lie in `m` and
-cut out a finite fiber. Then some minimal prime `p` of `(f)` lies strictly below the point
-`(m, t = 0)`, `X` is transcendental modulo `p`, and `R[X] ⧸ p` has transcendence degree one. -/
-theorem exists_dominant_component_of_finite_fiber (f : ι → R[X]) (m : Ideal R) [m.IsMaximal]
+at most as many as the height of a prime ideal `m`, whose constant coefficients lie in `m` and
+cut out a finite fiber, so that `m` is maximal. Then some minimal prime `p` of `(f)` lies
+strictly below the point `(m, t = 0)`, `X` is transcendental modulo `p`, and `R[X] ⧸ p` has
+transcendence degree one. -/
+theorem exists_dominant_component_of_finite_fiber (f : ι → R[X]) (m : Ideal R) [m.IsPrime]
     (hm : ∀ i, constantCoeff (f i) ∈ m) (hdim : ENat.card ι ≤ m.height)
     [Module.Finite k (R ⧸ span (Set.range fun i => constantCoeff (f i)))] :
     ∃ p ∈ (span (Set.range f)).minimalPrimes, p < m.comap constantCoeff ∧
@@ -135,12 +141,14 @@ theorem exists_dominant_component_of_finite_fiber (f : ι → R[X]) (m : Ideal R
       (RingHom.quotientKerEquivOfSurjective (Quotient.mk_surjective.comp hev))]
     exact Ring.krullDimLE_iff.mp ‹_›
   have := Algebra.FiniteType.isNoetherianRing k R
+  have : m.IsMaximal := isMaximal_of_le_of_krullDimLE_zero (I := J)
+    (span_le.mpr (Set.range_subset_iff.mpr hm))
   let M := m.comap ev
   have : M.IsMaximal := comap_isMaximal_of_surjective _ hev
   have : M.LiesOver m := ⟨by ext a; simp [M, ev]⟩
   have hh : ENat.card ι < M.height := by
     rw [height_eq_height_add_one m M]
     exact hdim.trans_lt (ENat.lt_add_one_iff (height_ne_top IsPrime.ne_top') |>.mpr le_rfl)
-  exact exists_dominant_component f X M hm (by simp [M, ev]) hh
+  exact exists_dominant_component k f X M hm (by simp [M, ev]) hh
 
 end Polynomial
