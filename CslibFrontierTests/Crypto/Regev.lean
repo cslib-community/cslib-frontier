@@ -112,6 +112,21 @@ private def keyAdversary : Encryption.Adversary where
 private theorem keyAdversary_isPPT : keyAdversary.IsPPT := by
   constructor <;> simp only [keyAdversary] <;> ppt
 
+-- The honest encryption and decryption programs are strict PPT / polynomial-time for the
+-- growing parameter family, and decrypt every generated key and ciphertext with zero error.
+example : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+    (fun p => encryptSerialized (Homomorphic.GSW.Parameters.dimension p.1)
+      (Homomorphic.GSW.Parameters.samples p.1) (Homomorphic.GSW.Parameters.width p.1)
+      p.2.1 p.2.2) :=
+  isPPTOn_encryptSerialized (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+
+example : ComputableInPolyTime
+    (fun p : ℕ × List Bool × List Bool =>
+      decryptSerialized (Homomorphic.GSW.Parameters.dimension p.1)
+        (Homomorphic.GSW.Parameters.width p.1) p.2.1 p.2.2)
+    (encProd encUnary (encProd encBits encBits)) encBool :=
+  computableInPolyTime_decryptSerialized (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+
 -- Both bits round-trip on raw serialized keys and noisy ciphertexts via `decryptSerialized`.
 example :
     decryptSerialized 1 4 (LWE.serializeSecret toySecret)
@@ -190,6 +205,22 @@ private theorem wordAdaptiveAdversary_isPPT : wordAdaptiveAdversary.IsPPT := by
     simp
   · intro _ _ _ _ _
     simp [Encryption.ChoiceOut.msgs, encProd_apply, encBool_apply]
+
+-- Both the per-bit and hidden-bit multi-challenge Decision-LWE distinguishers are uniform strict
+-- PPT for any polynomial-time query schedule, and yield asymptotic Q-query security.
+example (bit : Bool) :
+    IsPPT encBool (lorDistinguisherSerialized Homomorphic.GSW.Parameters.dimension
+      Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width
+      (fun k => k + 2) wordAdaptiveAdversary bit) :=
+  isPPT_lorDistinguisherSerialized (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    wordAdaptiveAdversary_isPPT bit
+
+example :
+    IsPPT encBool (lorLweDistinguisher Homomorphic.GSW.Parameters.dimension
+      Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width
+      (fun k => k + 2) wordAdaptiveAdversary) :=
+  isPPT_lorLweDistinguisher (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    wordAdaptiveAdversary_isPPT
 
 example (hLWE : DecisionLWE Homomorphic.GSW.Parameters.dimension
       Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width
@@ -287,6 +318,37 @@ example :
           (DualRegev.serializePublicKey (DualRegev.publicKeyOf dualA ![1, 0]))
           true ⟨[5], [1, 0], -1⟩) = true := by
   decide +kernel
+
+-- Serialized dual-Regev key generation and encryption satisfy strict uniform PPT certificates
+-- on the GSW parameter family.
+example :
+    IsPPTOn encUnary (encProd encBits encBits) (fun k => DualRegev.keyGenSerialized
+      (Homomorphic.GSW.Parameters.dimension k) (Homomorphic.GSW.Parameters.samples k)
+      (Homomorphic.GSW.Parameters.width k)) :=
+  DualRegev.isPPTOn_keyGenSerialized (by fun_prop) (by fun_prop) (by fun_prop)
+
+example :
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits (fun p =>
+      DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension p.1)
+        (Homomorphic.GSW.Parameters.samples p.1) (Homomorphic.GSW.Parameters.width p.1)
+        (Homomorphic.GSW.Parameters.noise p.1) p.2.1 p.2.2) :=
+  DualRegev.isPPTOn_encryptSerialized (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop) (by fun_prop)
+
+example :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        DualRegev.decryptSerialized (Homomorphic.GSW.Parameters.samples p.1)
+          (Homomorphic.GSW.Parameters.width p.1) p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) encBool :=
+  DualRegev.computableInPolyTime_decryptSerialized (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop)
+
+-- The uniform hidden-bit (m + 1)-sample Decision-LWE reduction is uniform strict PPT.
+example :
+    IsPPT encBool (DualRegev.lweDistinguisher Homomorphic.GSW.Parameters.dimension
+      Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width keyAdversary) :=
+  DualRegev.isPPT_lweDistinguisher (by fun_prop) (by fun_prop) (by fun_prop) keyAdversary_isPPT
 
 private theorem dualRegev_entropy_margin (security : ℕ) :
     Homomorphic.GSW.Parameters.width security * Homomorphic.GSW.Parameters.dimension security +

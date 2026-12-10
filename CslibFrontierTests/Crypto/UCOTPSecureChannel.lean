@@ -303,12 +303,8 @@ end
 
 Concrete round-trip evaluations for every port equivalence and binary word decoder in
 `CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports`, concrete state
-sanitization checks on off-invariant `PadSimState` values, a running deterministic boundary test
-of `padSimClean` at `κ = 1` with party `0` corrupt, and instantiations of `xorPad_efficient`,
-`not_isReplyBounded_padSimWith`, `padSimCleanCertificate`, `padSimCleanWith_isReplyBounded`,
-`padSimCleanWith_boundedState`, `eval_exec_padProtocol_eq_padSimClean`, and `xorPad_emulatesOn`.
-After this module, every hypothesis of the one-time-pad computational emulation stack is discharged
-at `PadScheme.xor` for all security parameters `κ`.
+sanitization checks on off-invariant `PadSimState` values, and a running deterministic boundary
+test of `padSimClean` at `κ = 1` with party `0` corrupt.
 -/
 
 section

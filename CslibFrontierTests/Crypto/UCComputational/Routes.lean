@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontierTests.Crypto.UCComputational.Translator
-public import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.NormNum
 
 /-!
 # UC computational reduction and routes tests
