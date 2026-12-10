@@ -7097,6 +7097,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.Communicati
 public import CslibFrontier.Crypto.Protocols.ThresholdPRF
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.GameTheory.Strategic.PricingGame
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.SchattenInvolutionAndParity
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
 public import CslibFrontier.Probability.DitherMixture
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
