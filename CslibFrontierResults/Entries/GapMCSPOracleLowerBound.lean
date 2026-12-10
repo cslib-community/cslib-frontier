@@ -67,10 +67,10 @@ register_result "chen-et-al-shrinkage-of-compositions-with-decision-trees" where
       locator := "ITCS 2020, Section 5.2.1, pp. 70:35–70:36; Remark 57, p. 70:36" }
   ]
   theorems := [Cslib.DecisionTree.toReal_toOuterMeasure_lt_complexity_comp_fill_le]
-  scope := "Unconditional. Let D be T decision trees of depth at most k over finitely many \
+  scope := "Unconditional. Let D be T decision trees of depth at most k > 0 over finitely many \
     Boolean variables and O any function of their T outputs. If the coordinates of a random \
     partial assignment are k(s+1)-wise independent (PMF.IsKWiseIndependentCoords) and each is \
-    free with probability p satisfying p·T·k^2 ≤ 1 (no condition when T·k = 0), then the \
+    free with probability p satisfying p·T·k^2 ≤ 1 (no condition when T = 0), then the \
     probability that O ∘ D restricted has decision tree complexity above s is at most \
     (2e^2/(k(s+1)))^(s+1). As in Remark 57 of the source, the free probability need only be at \
     most 1/(T k^2); the two values of a fixed variable need not be equally likely, and the \
