@@ -328,9 +328,18 @@ def main():
               "namespace %s" % prefix, "", "open Cslib Cslib.Digital", "",
               "/-- The WDDL netlist of `%s`. -/" % top]
     nl = name[0].lower() + name[1:]
+    nexts = [conv.next[i:i + CHUNK] for i in range(0, len(conv.next), CHUNK)] or [[]]
+    defs = []
+    for j, ch in enumerate(nexts):
+        defs += ["/-- Flip-flop inputs, part %d. -/" % j,
+                 "def nextChunk%d : List ℕ :=" % j] + wrap([str(x) for x in ch], "  [", "]")
+        defs.append("")
+    next_lines = ["    nextChunk%d ++ (" % j for j in range(len(nexts) - 1)]
+    next_lines.append("    nextChunk%d" % (len(nexts) - 1) + ")" * (len(nexts) - 1))
+    lines = lines[:-1] + defs + lines[-1:]
     lines.append("def %s : Netlist where" % nl)
     lines += ["  inputs := %d" % (2 * conv.ninputs),
-              "  next :="] + wrap([str(x) for x in conv.next], "    [", "]") + [
+              "  next :="] + next_lines + [
               "  gates :="] + gates_lines + ["",
               "/-- The number of signals. -/",
               "theorem %s_signalCount : %s.signalCount = %d := by decide +kernel"
