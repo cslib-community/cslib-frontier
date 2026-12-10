@@ -73,7 +73,7 @@ register_result "bhv-local-evolution-truncation" where
     graph G of maximum degree at most Δ, observable A supported on X, ball radius ℓ : ℕ, \
     decay rate μ ≥ 0, and real time t, proves ‖τ_t(A) - τ_t^{loc}(A)‖ ≤ \
     ‖A‖ |X| exp(v_BHV |t| - μ ℓ), where τ_t^{loc} evolves under the restricted interaction \
-    H.restrict (graphBall G X ℓ) and v_BHV = 2 J (Δ + 1)^r N_site e^{μ r} (1 + e^{μ r}). \
+    H.restrict (graphBall G X ℓ) and v_BHV = 2 J (Δ + 1)^(2 r) N_site e^{μ r}. \
     Approximates τ_t(A) directly by truncated-Hamiltonian Heisenberg evolution via Duhamel \
     interpolation rather than by Haar-averaging / partial trace outside distance ℓ as in \
     BravyiHastingsVerstraete2006 Eq. (2)."

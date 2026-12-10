@@ -20,6 +20,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Large
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Ring
 
@@ -61,47 +62,27 @@ private theorem findPromoteIdx_of_cases (bp : BlockPoolState) :
         (bp.unresStack i ≠ bp.topSwapDst ∧ bp.unresStack i ≠ bp.topSwapSrc))
     (if g 0 then 0 else if g 1 then 1 else if g 2 then 2 else if g 3 then 3 else 4) =
       bp.findPromoteIdx := by
-  dsimp only
-  by_cases h0 : 0 < bp.unresLen ∧ bp.unresStack 0 + 3 ≤ bp.bFull ∧
-      (bp.topSwapAct = 0 ∨ (bp.unresStack 0 ≠ bp.topSwapDst ∧ bp.unresStack 0 ≠ bp.topSwapSrc))
-  · rw [ite_eq_left h0]
-    exact (bp.findPromoteIdx_eq_of_first (i := 0) (by decide) h0 fun _ h => by omega).symm
+  intro g
+  by_cases h0 : g 0
+  · exact (ite_eq_left h0).trans (bp.findPromoteIdx_eq_of_first (by decide) h0 (by omega)).symm
   rw [ite_eq_right h0]
-  by_cases h1 : 1 < bp.unresLen ∧ bp.unresStack 1 + 3 ≤ bp.bFull ∧
-      (bp.topSwapAct = 0 ∨ (bp.unresStack 1 ≠ bp.topSwapDst ∧ bp.unresStack 1 ≠ bp.topSwapSrc))
-  · rw [ite_eq_left h1]
-    refine (bp.findPromoteIdx_eq_of_first (i := 1) (by decide) h1 fun j hj => ?_).symm
-    rcases Nat.lt_one_iff.mp hj with rfl
-    exact h0
+  by_cases h1 : g 1
+  · exact (ite_eq_left h1).trans (bp.findPromoteIdx_eq_of_first (by decide) h1 fun j hj => by
+      rcases Nat.lt_one_iff.mp hj with rfl
+      exact h0).symm
   rw [ite_eq_right h1]
-  by_cases h2 : 2 < bp.unresLen ∧ bp.unresStack 2 + 3 ≤ bp.bFull ∧
-      (bp.topSwapAct = 0 ∨ (bp.unresStack 2 ≠ bp.topSwapDst ∧ bp.unresStack 2 ≠ bp.topSwapSrc))
-  · rw [ite_eq_left h2]
-    refine (bp.findPromoteIdx_eq_of_first (i := 2) (by decide) h2 fun j hj => ?_).symm
-    rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl
-    · exact h0
-    · exact h1
+  by_cases h2 : g 2
+  · exact (ite_eq_left h2).trans (bp.findPromoteIdx_eq_of_first (by decide) h2 fun j hj =>
+      by rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> assumption).symm
   rw [ite_eq_right h2]
-  by_cases h3 : 3 < bp.unresLen ∧ bp.unresStack 3 + 3 ≤ bp.bFull ∧
-      (bp.topSwapAct = 0 ∨ (bp.unresStack 3 ≠ bp.topSwapDst ∧ bp.unresStack 3 ≠ bp.topSwapSrc))
-  · rw [ite_eq_left h3]
-    refine (bp.findPromoteIdx_eq_of_first (i := 3) (by decide) h3 fun j hj => ?_).symm
-    rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl
-    · exact h0
-    · exact h1
-    · exact h2
+  by_cases h3 : g 3
+  · exact (ite_eq_left h3).trans (bp.findPromoteIdx_eq_of_first (by decide) h3 fun j hj =>
+      by rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2) with rfl | rfl | rfl <;> assumption).symm
   rw [ite_eq_right h3]
-  have hlt4 : ∀ j < 4, ¬(j < bp.unresLen ∧ bp.unresStack j + 3 ≤ bp.bFull ∧
-      (bp.topSwapAct = 0 ∨
-        (bp.unresStack j ≠ bp.topSwapDst ∧ bp.unresStack j ≠ bp.topSwapSrc))) := fun j hj => by
-    rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3) with rfl | rfl | rfl | rfl
-    · exact h0
-    · exact h1
-    · exact h2
-    · exact h3
-  by_cases h4 : 4 < bp.unresLen ∧ bp.unresStack 4 + 3 ≤ bp.bFull ∧
-      (bp.topSwapAct = 0 ∨ (bp.unresStack 4 ≠ bp.topSwapDst ∧ bp.unresStack 4 ≠ bp.topSwapSrc))
-  · exact (bp.findPromoteIdx_eq_of_first (i := 4) (by decide) h4 hlt4).symm
+  have hlt4 : ∀ j < 4, ¬g j := fun j hj => by
+    rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3) with rfl | rfl | rfl | rfl <;> assumption
+  by_cases h4 : g 4
+  · exact (bp.findPromoteIdx_eq_of_first (by decide) h4 hlt4).symm
   · exact (bp.findPromoteIdx_eq_fallback fun j hj =>
       if hj4 : j < 4 then hlt4 j hj4 else (by omega : j = 4) ▸ h4).symm
 
@@ -214,23 +195,10 @@ private theorem findPromoteIdxProg_framedTriple {w : ℕ} {L : BlockPoolLayout} 
   unfold findPromoteIdxProg findPromoteBodyProg findPromoteTail23Prog
   framed_triple [hbf, hrep.hdr_unresLen, hrep.hdr_topSwapAct, hrep.hdr_topSwapSrc,
     hrep.hdr_topSwapDst]
-  · rename_i h0
-    exact ⟨by rw [← findPromoteIdx_of_cases bp, ite_eq_left (hpos h0)], rfl⟩
-  · rename_i h0 h1
-    exact ⟨by
-      rw [← findPromoteIdx_of_cases bp, ite_eq_right (hneg h0), ite_eq_left (hpos h1)], rfl⟩
-  · rename_i h0 h1 h2
-    exact ⟨by
-      rw [← findPromoteIdx_of_cases bp, ite_eq_right (hneg h0), ite_eq_right (hneg h1),
-        ite_eq_left (hpos h2)], rfl⟩
-  · rename_i h0 h1 h2 h3
-    exact ⟨by
-      rw [← findPromoteIdx_of_cases bp, ite_eq_right (hneg h0), ite_eq_right (hneg h1),
-        ite_eq_right (hneg h2), ite_eq_left (hpos h3)], rfl⟩
-  · rename_i h0 h1 h2 h3
-    exact ⟨by
-      rw [← findPromoteIdx_of_cases bp, ite_eq_right (hneg h0), ite_eq_right (hneg h1),
-        ite_eq_right (hneg h2), ite_eq_right (hneg h3)], rfl⟩
+  all_goals
+    refine ⟨?_, rfl⟩
+    rw [← findPromoteIdx_of_cases bp]
+    repeat first | rw [ite_eq_left (hpos ‹_›)] | rw [ite_eq_right (hneg ‹_›)]
 
 private theorem realizesBounded_findPromoteHdr :
     RealizesBounded .exact findPromoteHdrProg
@@ -343,399 +311,199 @@ private def maybeStartPromoteProg : BlockPoolLayout × ℕ → Memory.Prog Unit
     unresRemoveAtProg (L, idx)
     maybeStartPromoteWritesProg (L, (b, pAct))
 
-private theorem startJob_wrBlk2_ft {w b pAct : ℕ} {L : BlockPoolLayout}
-    {s₆ : Memory.State} (hval : L.Valid w) (hw6 : Memory.WellFormed w s₆)
-    (hfr6 : L.inFrontier s₆.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks) :
-    Memory.FramedTriple w s₆
+private abbrev startJobWrBlk2Upd (g : BlockPoolCell → ℕ) (b pAct : ℕ) : BlockPoolCell → ℕ :=
+  Function.update (Function.update g (.blk (4 * pAct)) 2) (.blk (4 * pAct + 1)) b
+
+private abbrev startJobWrBkt2Upd (L : BlockPoolLayout) (g : BlockPoolCell → ℕ)
+    (b pAct code : ℕ) : BlockPoolCell → ℕ :=
+  Function.update (Function.update g (.bktMeta (L.bktStride * b + 4)) pAct)
+    (.bktMeta (L.bktStride * b + 3)) code
+
+private abbrev maybeStartPromoteUpd (L : BlockPoolLayout) (g₀ : BlockPoolCell → ℕ)
+    (bp : BlockPoolState) (b : ℕ) : BlockPoolCell → ℕ :=
+  let idx := bp.findPromoteIdx
+  let pAct := bp.unresStack idx
+  let lastIdx := bp.unresLen - 1
+  let pLast := bp.unresStack lastIdx
+  let g₂ := Function.update (Function.update g₀ (.hdr 1) lastIdx) (.blk (4 * idx + 3)) pLast
+  let g₃ := if idx < lastIdx then Function.update g₂ (.blk (4 * pLast + 1)) idx else g₂
+  startJobWrBkt2Upd L (startJobWrBlk2Upd g₃ b pAct) b pAct 1
+
+private theorem startJob_wrBlk2_abs {w b pAct : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+    (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
+    (hb : b < L.M) (hP : pAct < L.maxBlks) :
+    Memory.FramedTriple w s₀
       (do wrBlkArrProg (L, (4 * pAct, 2))
           wrBlkArrProg (L, (4 * pAct + 1, b)))
-      8 L.blkReg fun r t =>
-      r = () ∧ t.frontier = s₆.frontier ∧ Memory.WellFormed w t ∧
-      L.rdBlkTag t.mem pAct = 2 ∧ L.rdBlkMeta1 t.mem pAct = b ∧
-      (∀ Q < L.maxBlks, Q ≠ pAct → L.rdBlkTag t.mem Q = L.rdBlkTag s₆.mem Q ∧
-        L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 s₆.mem Q) ∧
-      (∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 s₆.mem Q ∧
-        L.rdUnresStack t.mem Q = L.rdUnresStack s₆.mem Q) := by
+      8 L.blkReg
+      (AbsPost L hval s₀ (startJobWrBlk2Upd ((L.packedLayout hval).abs s₀.mem) b pAct)) :=
   have hpb := ptr_bounds hval
-  have w5 := ft_wrBlk hval hw6 hfr6 (by omega : 4 * pAct < 4 * L.maxBlks)
-    ((by decide : (2 : ℕ) < 3).trans_le hpb.1)
-  refine (show Memory.FramedTriple w s₆ _ (4 + 4) L.blkReg _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call w5 le_rfl fun _ s₇ ⟨_, f₇, hw₇, b0, b0_ne⟩ _ => ?_
-  have w6 := ft_wrBlk hval hw₇ (f₇ ▸ hfr6) (by omega : 4 * pAct + 1 < 4 * L.maxBlks)
-    (hb.trans_le hpb.2.1)
-  refine w6.weaken le_rfl fun _ t ⟨_, ft, hw, b1, b1_ne⟩ _ => ?_
-  exact ⟨rfl, ft.trans f₇, hw, (b1_ne _ (by omega)).trans b0, b1,
-    fun Q _ _ => ⟨(b1_ne _ (by omega)).trans (b0_ne _ (by omega)),
-      (b1_ne _ (by omega)).trans (b0_ne _ (by omega))⟩,
-    fun Q _ => ⟨(b1_ne _ (by omega)).trans (b0_ne _ (by omega)),
-      (b1_ne _ (by omega)).trans (b0_ne _ (by omega))⟩⟩
+  ft_abs_wr (ft_wrBlk_abs hval hwf hfr (by omega : 4 * pAct < 4 * L.maxBlks)
+      ((by decide : (2 : ℕ) < 3).trans_le hpb.1)) rfl Set.Subset.rfl Set.Subset.rfl
+    fun _ f₁ hw₁ g₁ =>
+    ft_wr_on (ft_wrBlk_abs hval hw₁ (f₁ ▸ hfr) (by omega : 4 * pAct + 1 < 4 * L.maxBlks)
+      (hb.trans_le hpb.2.1)) g₁
 
-private theorem startJob_wrBkt2_ft {w b pAct code : ℕ} {L : BlockPoolLayout}
-    {t₃ : Memory.State} (hval : L.Valid w) (hw3 : Memory.WellFormed w t₃)
-    (hfr3 : L.inFrontier t₃.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks)
-    (hc : code < 2 ^ L.ptrBits) :
-    Memory.FramedTriple w t₃ (startJobWrBkt2Prog (L, (b, (pAct, code)))) 8 L.bktMetaReg
-      fun r t =>
-      r = () ∧ t.frontier = t₃.frontier ∧ Memory.WellFormed w t ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 3) = code ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 4) = pAct ∧
-      (∀ b' < L.M, ∀ j < 5, (b' ≠ b ∨ (j ≠ 3 ∧ j ≠ 4)) →
-        L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₃.mem (L.bktStride * b' + j)) ∧
-      L.BktMetaOtherFrame t₃.mem t.mem := by
-  have hpb := ptr_bounds hval
-  unfold startJobWrBkt2Prog
-  dsimp only
-  have w3 := ft_wrBktMeta hval hw3 hfr3 (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4)
-    (by omega)) (hP.trans_le hpb.2.2.2.2.2.2.1)
-  refine (show Memory.FramedTriple w t₃ _ (4 + 4) L.bktMetaReg _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call w3 le_rfl fun _ t₄ ⟨_, ft₄, hw₄, h3_eq, h3_ne⟩ _ => ?_
-  have w4 := ft_wrBktMeta hval hw₄ (ft₄ ▸ hfr3) (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3)
-    (by omega)) hc
-  refine w4.weaken le_rfl fun _ t ⟨_, ft, hw, h4_eq, h4_ne⟩ _ => ?_
-  have hbmo := (bktMetaOtherFrame_of_bktMeta_slot hb (j := 4) (by omega)
-    fun _ _ h => h3_ne _ h).trans (bktMetaOtherFrame_of_bktMeta_slot hb (j := 3) (by omega)
-    fun _ _ h => h4_ne _ h)
-  refine ⟨rfl, ft.trans ft₄, hw, h4_eq,
-    (h4_ne _ (BlockPoolLayout.bktMeta_idx_inj hval (by omega) (by omega)
-      (Or.inr (by omega)))).trans h3_eq,
-    fun b' hb' j hj hne => ?_, hbmo⟩
-  rw [h4_ne _ (BlockPoolLayout.bktMeta_idx_inj hval (by omega) hj (hne.imp id fun h => h.1)),
-    h3_ne _ (BlockPoolLayout.bktMeta_idx_inj hval (by omega) hj (hne.imp id fun h => h.2))]
+private theorem startJob_wrBkt2_abs {w b pAct code : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+    (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
+    (hb : b < L.M) (hP : pAct < L.maxBlks) (hc : code < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w s₀ (startJobWrBkt2Prog (L, (b, (pAct, code)))) 8 L.bktMetaReg
+      (AbsPost L hval s₀ (startJobWrBkt2Upd L ((L.packedLayout hval).abs s₀.mem) b pAct code)) :=
+  ft_abs_wr (ft_wrBktMeta_abs hval hwf hfr (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4)
+      (by decide)) (hP.trans_le (ptr_bounds hval).2.2.2.2.2.2.1)) rfl
+      Set.Subset.rfl Set.Subset.rfl fun _ f₁ hw₁ g₁ =>
+    ft_wr_on (ft_wrBktMeta_abs hval hw₁ (f₁ ▸ hfr) (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3)
+      (by decide)) hc) g₁
 
-private theorem maybeStartPromote_writes_ft {w b pAct : ℕ} {L : BlockPoolLayout}
-    {t₁ : Memory.State} (hval : L.Valid w) (hw1 : Memory.WellFormed w t₁)
-    (hfr1 : L.inFrontier t₁.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks) :
-    Memory.FramedTriple w t₁ (maybeStartPromoteWritesProg (L, (b, pAct)))
-      16 (L.blkReg ∪ L.bktMetaReg) fun r t =>
-      r = () ∧ t.frontier = t₁.frontier ∧ Memory.WellFormed w t ∧
-      (∀ j < 8, t.mem (L.hdrBase + j) = t₁.mem (L.hdrBase + j)) ∧
-      L.rdBlkTag t.mem pAct = 2 ∧
-      (∀ Q < L.maxBlks, Q ≠ pAct → L.rdBlkTag t.mem Q = L.rdBlkTag t₁.mem Q) ∧
-      L.rdBlkMeta1 t.mem pAct = b ∧
-      (∀ Q < L.maxBlks, Q ≠ pAct → L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 t₁.mem Q) ∧
-      (∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 t₁.mem Q) ∧
-      (∀ i < L.maxBlks, L.rdUnresStack t.mem i = L.rdUnresStack t₁.mem i) ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 3) = 1 ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 4) = pAct ∧
-      (∀ b' < L.M, ∀ j < 5, (b' ≠ b ∨ (j ≠ 3 ∧ j ≠ 4)) →
-        L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₁.mem (L.bktStride * b' + j)) ∧
-      L.BktMetaOtherFrame t₁.mem t.mem := by
-  have hd := hval.disj_pairs
-  unfold maybeStartPromoteWritesProg
-  dsimp only
+private theorem maybeStartPromote_writes_abs {w b pAct : ℕ} {L : BlockPoolLayout}
+    {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
+    (hfr : L.inFrontier s₀.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks) :
+    Memory.FramedTriple w s₀ (maybeStartPromoteWritesProg (L, (b, pAct)))
+      16 (L.blkReg ∪ L.bktMetaReg)
+      (AbsPost L hval s₀
+        (startJobWrBkt2Upd L (startJobWrBlk2Upd ((L.packedLayout hval).abs s₀.mem) b pAct)
+          b pAct 1)) := by
+  dsimp only [maybeStartPromoteWritesProg]
   rw [← bind_assoc]
-  refine (show Memory.FramedTriple w t₁ _ (8 + 8) (L.blkReg ∪ L.bktMetaReg) _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call (startJob_wrBlk2_ft hval hw1 hfr1 hb hP)
-    Set.subset_union_left
-    fun _ t₃ ⟨_, ft₃, hw₃, htg, hm1, hblk_o, hm2u⟩ hm13 => ?_
-  have hfr3 : L.inFrontier t₃.frontier := ft₃ ▸ hfr1
-  refine (startJob_wrBkt2_ft hval hw₃ hfr3 hb hP
-    ((by decide : (1 : ℕ) < 3).trans_le (ptr_bounds hval).1)).weaken Set.subset_union_right
-    fun _ t ⟨_, ft, hw, hbm3, hbm4, hbm_o, hbmo⟩ hm3t => ?_
-  have hbk3 : ∀ idx < 4 * L.maxBlks, readPacked L.blkBase L.ptrBits L.w t.mem idx =
-      readPacked L.blkBase L.ptrBits L.w t₃.mem idx := fun idx hi =>
-    rdPacked_eq_of_modifies_disj hval hfr3 L.reg_sub_fp.2.2.2.2.1 hd.2.1.2.2.1 hi hm3t
-  have hbm1 : ∀ idx < L.bktStride * L.M, L.rdBktMeta t₃.mem idx = L.rdBktMeta t₁.mem idx :=
-    fun idx hi => rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.1
-      hd.2.1.2.2.1.symm hi hm13
-  have hh : ∀ j < 8, t.mem (L.hdrBase + j) = t₁.mem (L.hdrBase + j) := fun j hj =>
-    (hdr_eq_of_modifies_disj hfr3 hj hd.1.1.symm hm3t).trans
-      (hdr_eq_of_modifies_disj hfr1 hj hd.1.2.2.2.1.symm hm13)
-  have hbmo1 := (BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr1
-    hd.2.1.2.2.1.symm hm13).trans hbmo
-  refine ⟨rfl, ft.trans ft₃, hw, hh, (hbk3 _ (by omega)).trans htg,
-    fun Q hQ hQp => (hbk3 _ (by omega)).trans (hblk_o Q hQ hQp).1, (hbk3 _ (by omega)).trans hm1,
-    fun Q hQ hQp => (hbk3 _ (by omega)).trans (hblk_o Q hQ hQp).2,
-    fun Q hQ => (hbk3 _ (by omega)).trans (hm2u Q hQ).1,
-    fun i hi => (hbk3 _ (by omega)).trans (hm2u i hi).2, hbm3, hbm4, fun b' hb' j hj hne =>
-    (hbm_o b' hb' j hj hne).trans (hbm1 _ (BlockPoolLayout.bktMeta_idx_lt hval hb' hj)), hbmo1⟩
+  exact ft_abs_seq (startJob_wrBlk2_abs hval hwf hfr hb hP) Set.subset_union_left
+    Set.subset_union_right fun _ f₁ hw₁ g₁ =>
+    (startJob_wrBkt2_abs hval hw₁ (f₁ ▸ hfr) hb hP
+      ((by decide : (1 : ℕ) < 3).trans_le (ptr_bounds hval).1)).mono le_rfl
+      fun _ _ ⟨hr, ft, hwt, habs⟩ => ⟨hr, ft, hwt, by simpa only [g₁] using habs⟩
 
-private theorem maybeStartPromote_rep_tb {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (h5 : 5 ≤ bp.unresLen)
-    (hmod1 : Memory.Modifies (L.hdrReg ∪ L.blkReg) s₀ t₁) (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.blkReg ∪ L.bktMetaReg) t₁ t) :
+private theorem maybeStartPromote_upd_abs {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {g₀ g : BlockPoolCell → ℕ} (hval : L.Valid w) (a₀ : BlockPoolAbsRep L bp g₀)
+    (hg : g = maybeStartPromoteUpd L g₀ bp b) :
     let bp' := BlockPoolState.maybeStartPromoteState bp b
-    ∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
-      L.rdTbPhysBlk t.mem (bp'.blkMeta2 P) = bp'.tbPhysBlk (bp'.blkMeta2 P) := by
-  dsimp only
-  intro P hP ht
-  have hd := hval.disj_pairs
-  have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
-  set pAct := bp.unresStack bp.findPromoteIdx
-  have hidx := hcv.findPromoteIdx_spec h5
-  have hP_tag0 : bp.blkTag pAct = 0 := (hcv.unres_fwd _ hidx.2.1).2.1
-  have htb_old : bp.blkTag P = 0 ∨ bp.blkTag P = 2 := by
-    by_cases hPe : P = pAct
-    · exact Or.inl (hPe ▸ hP_tag0)
-    · have htg_eq : (BlockPoolState.maybeStartPromoteState bp b).blkTag P = bp.blkTag P := by
-        dsimp only [BlockPoolState.maybeStartPromoteState]
-        rw [Function.update_of_ne hPe]
-        rfl
-      exact htg_eq ▸ ht
-  have htb_lt : bp.blkMeta2 P < 8 * L.M :=
-    (hcv.tbAlloc.tb_fwd P hP htb_old).1.trans_le (hrep.M_eq ▸ hcv.tbAlloc.tbHighWater_le_max)
-  have hid := BlockPoolLayout.tb_idx_lt htb_lt
-  have e2 := rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
-    (Disjoint.union_left hd.2.2.2.1.1.symm hd.2.1.2.1) hid.2 hmod2
-  have e1 := rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.2.1
-    (Disjoint.union_left hd.1.2.2.1 hd.2.2.2.1.1.symm) hid.2 hmod1
-  exact e2.trans (e1.trans (hrep.tbPhysBlk P hP htb_old))
-
-private theorem maybeStartPromote_rep_blkMeta1 {b P : ℕ} {L : BlockPoolLayout}
-    {bp : BlockPoolState} {s₀ t₁ t : Memory.State} (hrep : BlockPoolRep L bp s₀.mem)
-    (hPlt : P < bp.bFull)
-    (hm1₁ : L.rdBlkMeta1 t₁.mem P =
-      if bp.findPromoteIdx < bp.unresLen - 1 ∧ P = bp.unresStack (bp.unresLen - 1) then
-        bp.findPromoteIdx
-      else L.rdBlkMeta1 s₀.mem P)
-    (hm1_p : L.rdBlkMeta1 t.mem (bp.unresStack bp.findPromoteIdx) = b)
-    (hm1_o : P ≠ bp.unresStack bp.findPromoteIdx → L.rdBlkMeta1 t.mem P = L.rdBlkMeta1 t₁.mem P) :
-    L.rdBlkMeta1 t.mem P = (BlockPoolState.maybeStartPromoteState bp b).blkMeta1 P := by
-  by_cases hPe : P = bp.unresStack bp.findPromoteIdx
-  · dsimp only [BlockPoolState.maybeStartPromoteState]
-    rw [hPe, hm1_p, Function.update_self]
-  · rw [hm1_o hPe, hm1₁, hrep.blkMeta1 P hPlt]
-    dsimp only [BlockPoolState.maybeStartPromoteState, BlockPoolState.unresRemoveAt]
-    rw [Function.update_of_ne hPe]
-    by_cases hlt : bp.findPromoteIdx < bp.unresLen - 1
-    · by_cases hPl : P = bp.unresStack (bp.unresLen - 1)
-      · subst hPl
-        simp [hlt]
-      · simp [hlt, hPl]
-    · simp [hlt]
-
-private theorem maybeStartPromote_rep_blk {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (h5 : 5 ≤ bp.unresLen)
-    (hmod1 : Memory.Modifies (L.hdrReg ∪ L.blkReg) s₀ t₁) (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.blkReg ∪ L.bktMetaReg) t₁ t)
-    (hu_eq : L.rdUnresStack t₁.mem bp.findPromoteIdx = bp.unresStack (bp.unresLen - 1))
-    (hu_ne : ∀ i < L.maxBlks, i ≠ bp.findPromoteIdx →
-      L.rdUnresStack t₁.mem i = L.rdUnresStack s₀.mem i)
-    (htg₁ : ∀ Q < L.maxBlks, L.rdBlkTag t₁.mem Q = L.rdBlkTag s₀.mem Q ∧
-      L.rdBlkMeta2 t₁.mem Q = L.rdBlkMeta2 s₀.mem Q)
-    (hm1₁ : ∀ Q < L.maxBlks, L.rdBlkMeta1 t₁.mem Q =
-      if bp.findPromoteIdx < bp.unresLen - 1 ∧ Q = bp.unresStack (bp.unresLen - 1) then
-        bp.findPromoteIdx
-      else L.rdBlkMeta1 s₀.mem Q)
-    (htg_p : L.rdBlkTag t.mem (bp.unresStack bp.findPromoteIdx) = 2)
-    (htg_o : ∀ Q < L.maxBlks, Q ≠ bp.unresStack bp.findPromoteIdx →
-      L.rdBlkTag t.mem Q = L.rdBlkTag t₁.mem Q)
-    (hm1_p : L.rdBlkMeta1 t.mem (bp.unresStack bp.findPromoteIdx) = b)
-    (hm1_o : ∀ Q < L.maxBlks, Q ≠ bp.unresStack bp.findPromoteIdx →
-      L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 t₁.mem Q)
-    (hm2_o : ∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 t₁.mem Q)
-    (hu_t : ∀ i < L.maxBlks, L.rdUnresStack t.mem i = L.rdUnresStack t₁.mem i) :
-    let bp' := BlockPoolState.maybeStartPromoteState bp b
-    (∀ P ≤ bp'.bFull, L.rdBlkTag t.mem P = bp'.blkTag P ∧
-      (P < bp'.bFull → L.rdBlkMeta1 t.mem P = bp'.blkMeta1 P) ∧
-      L.rdBlkMeta2 t.mem P = bp'.blkMeta2 P) ∧
-    (∀ i < bp'.unresLen, L.rdUnresStack t.mem i = bp'.unresStack i) ∧
-    (∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
-      L.rdTbPhysBlk t.mem (bp'.blkMeta2 P) = bp'.tbPhysBlk (bp'.blkMeta2 P)) := by
+    (∀ j < 8, g (.hdr j) = bp'.hdrVal j) ∧
+    (∀ b' < L.M, ∀ j < 5, (j = 4 → bp'.actCode b' ≠ 0) →
+      g (.bktMeta (L.bktStride * b' + j)) = bp'.bktMetaVal b' j) ∧
+    (∀ P ≤ bp'.bFull, g (.blk (4 * P)) = bp'.blkTag P ∧
+      (P < bp'.bFull → g (.blk (4 * P + 1)) = bp'.blkMeta1 P) ∧
+      g (.blk (4 * P + 2)) = bp'.blkMeta2 P) ∧
+    (∀ i < bp'.unresLen, g (.blk (4 * i + 3)) = bp'.unresStack i) := by
   set idx := bp.findPromoteIdx
   set pAct := bp.unresStack idx
-  have hbf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
-  refine ⟨fun P hP => ?_, fun i hi => ?_,
-    maybeStartPromote_rep_tb hval hfr hrep hcv h5 hmod1 ft₁ hmod2⟩
-  · have hPm : P < L.maxBlks := hP.trans_lt hbf_lt
-    refine ⟨?_, fun hPlt => maybeStartPromote_rep_blkMeta1 hrep hPlt (hm1₁ P hPm) hm1_p
-      (hm1_o P hPm), ?_⟩
-    · by_cases hPe : P = pAct
-      · dsimp only [BlockPoolState.maybeStartPromoteState]
-        rw [hPe, htg_p, Function.update_self]
-      · rw [htg_o P hPm hPe, (htg₁ P hPm).1, hrep.blkTag P hP]
-        exact (Function.update_of_ne hPe ..).symm
-    · rw [hm2_o P hPm, (htg₁ P hPm).2, hrep.blkMeta2 P hP]
-      rfl
-  · dsimp only [BlockPoolState.maybeStartPromoteState, BlockPoolState.unresRemoveAt] at hi
-    have him : i < L.maxBlks := hi.trans_le ((Nat.sub_le _ _).trans
-      (hcv.unresLen_le_bFull.trans hbf_lt.le))
-    rw [hu_t i him]
-    by_cases hie : i = idx
-    · dsimp only [BlockPoolState.maybeStartPromoteState, BlockPoolState.unresRemoveAt]
-      rw [hie, hu_eq, Function.update_self]
-    · rw [hu_ne i him hie, hrep.unresStack i (by omega)]
-      exact (Function.update_of_ne hie ..).symm
+  set pLast := bp.unresStack (bp.unresLen - 1)
+  have hblk : ∀ ix, g (.blk ix) =
+      Function.update (Function.update
+        (if idx < bp.unresLen - 1 then
+          Function.update (Function.update (fun i => g₀ (.blk i)) (4 * idx + 3) pLast)
+            (4 * pLast + 1) idx
+        else Function.update (fun i => g₀ (.blk i)) (4 * idx + 3) pLast)
+        (4 * pAct) 2) (4 * pAct + 1) b ix := fun _ => by
+    simp only [hg, maybeStartPromoteUpd, startJobWrBkt2Upd, startJobWrBlk2Upd, ite_apply,
+      Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj)]
+    split_ifs <;> rfl
+  refine ⟨fun j hj => ?_, fun b' hb' j hj h4 => ?_, fun P hP => ⟨?_, fun hPlt => ?_, ?_⟩,
+    fun i hi => ?_⟩
+  · simp only [hg, maybeStartPromoteUpd, startJobWrBkt2Upd, startJobWrBlk2Upd, ite_apply,
+      Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
+    match j, hj with
+    | 1, _ => update_simp
+    | 0, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => update_simp using a₀.hdr _ (by decide)
+  · simp only [hg, maybeStartPromoteUpd, startJobWrBkt2Upd, startJobWrBlk2Upd, ite_apply,
+      Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
+    have := hval.hbktStride
+    by_cases he : b' = b
+    · subst he
+      match j, hj with
+      | 3, _ | 4, _ =>
+        dsimp only [BlockPoolState.bktMetaVal, BlockPoolState.maybeStartPromoteState]
+        update_simp
+      | 0, _ | 1, _ | 2, _ =>
+        update_simp using a₀.bktMeta b' hb' _ (by decide) (fun h => absurd h (by decide))
+    · have hc_eq : (BlockPoolState.maybeStartPromoteState bp b).actCode b' = bp.actCode b' :=
+        Function.update_of_ne he ..
+      update_simp using (a₀.bktMeta b' hb' j hj (hc_eq ▸ h4)).trans (match j, hj with
+        | 0, _ | 1, _ | 2, _ => rfl
+        | 3, _ | 4, _ => (Function.update_of_ne he ..).symm)
+  · dsimp only [BlockPoolState.maybeStartPromoteState, BlockPoolState.unresRemoveAt]
+    rw [hblk]
+    rcases eq_or_ne P pAct with rfl | hne
+    · update_simp
+    · split_ifs <;> update_simp using a₀.blkTag P hP
+  · dsimp only [BlockPoolState.maybeStartPromoteState, BlockPoolState.unresRemoveAt]
+    rw [hblk]
+    rcases eq_or_ne P pAct with rfl | hne
+    · update_simp
+    · split_ifs with hlt
+      · rcases eq_or_ne P pLast with rfl | hneL <;>
+          first | update_simp using a₀.blkMeta1 P hPlt | update_simp
+      · update_simp using a₀.blkMeta1 P hPlt
+  · rw [hblk]
+    split_ifs <;> update_simp using a₀.blkMeta2 P hP
+  · dsimp only [BlockPoolState.maybeStartPromoteState, BlockPoolState.unresRemoveAt] at hi ⊢
+    rw [hblk]
+    rcases eq_or_ne i idx with rfl | hne
+    · rw [ite_eq_left hi]
+      update_simp
+    · split_ifs <;> update_simp using a₀.unresStack i (by omega)
 
-private theorem maybeStartPromote_rep_bkt {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (hb : b < L.M) (hc0 : bp.actCode b = 0)
-    (h5 : 5 ≤ bp.unresLen)
-    (hmod1 : Memory.Modifies (L.hdrReg ∪ L.blkReg) s₀ t₁) (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.blkReg ∪ L.bktMetaReg) t₁ t)
-    (hbm_3 : L.rdBktMeta t.mem (L.bktStride * b + 3) = 1)
-    (hbm_4 : L.rdBktMeta t.mem (L.bktStride * b + 4) = bp.unresStack bp.findPromoteIdx)
-    (hbm_all : ∀ b' < L.M, ∀ j < 5, (b' ≠ b ∨ (j ≠ 3 ∧ j ≠ 4)) →
-      L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta s₀.mem (L.bktStride * b' + j)) :
-    let bp' := BlockPoolState.maybeStartPromoteState bp b
-    ∀ b' < L.M, let s := L.bktStride * b'
-      L.rdBktMeta t.mem (s + 0) = bp'.q b' ∧ L.rdBktMeta t.mem (s + 1) = bp'.r b' ∧
-      L.rdBktMeta t.mem (s + 2) = bp'.head b' ∧ L.rdBktMeta t.mem (s + 3) = bp'.actCode b' ∧
-      (bp'.actCode b' ≠ 0 → L.rdBktMeta t.mem (s + 4) = bp'.actBlk b') ∧
-      (∀ vp < bp'.q b', L.rdSlabOf t.mem b' vp = bp'.slabOf b' vp) ∧
-      (∀ k, bp'.actCur b' ≤ k → k < bp'.r b' →
-        L.rdTailRing t.mem b' ((bp'.head b' + k) % (6 * L.K)) =
-          bp'.tailRing b' ((bp'.head b' + k) % (6 * L.K))) := by
-  dsimp only
-  have hd := hval.disj_pairs
-  have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
-  have hcv_m := (hcv.maybeStartPromote_frame hc0 h5).2.2.2.2.2.2.2.2
-  intro b' hb'
-  have hm_s := fun {idx : ℕ} (hi : idx < L.M * L.maxSlabs) =>
-    (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.1
-      (Disjoint.union_left hd.2.2.1.2.1.symm hd.2.1.1) hi hmod2).trans
-    (rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.1
-      (Disjoint.union_left hd.1.2.1 hd.2.2.1.2.1.symm) hi hmod1)
-  have hm_t := fun {idx : ℕ} (hi : idx < L.tailRingCap) =>
-    (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
-      (Disjoint.union_left hd.2.2.2.1.1.symm hd.2.1.2.1) hi hmod2).trans
-    (rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.2.1
-      (Disjoint.union_left hd.1.2.2.1 hd.2.2.2.1.1.symm) hi hmod1)
-  refine ⟨(hbm_all b' hb' 0 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans (hrep.bkt_q b' hb'),
-    (hbm_all b' hb' 1 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans (hrep.bkt_r b' hb'),
-    (hbm_all b' hb' 2 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans (hrep.bkt_head b' hb'),
-    ?_, fun hne => ?_,
-    fun vp hvp => (hm_s (BlockPoolLayout.slabOf_idx_lt hb'
-      (hrep.maxSlabs_eq ▸ hvp.trans_le (hcv.bkt_bounds b' (hrep.M_eq ▸ hb')).1))).trans
-      (hrep.bkt_slabOf b' hb' vp hvp),
-    fun k hge hlt => (hm_t (BlockPoolLayout.tailRing_idx_lt hb'
-      (Nat.mod_lt _ (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)))).trans
-      (hrep.bkt_tailRing b' hb' k (hcv_m b' ▸ hge) hlt)⟩
-  · by_cases hbb : b' = b
-    · subst hbb
-      dsimp only [BlockPoolState.maybeStartPromoteState]
-      rw [hbm_3, Function.update_self]
-    · rw [hbm_all b' hb' 3 (by omega) (Or.inl hbb), hrep.bkt_actCode b' hb']
-      exact (Function.update_of_ne hbb ..).symm
-  · by_cases hbb : b' = b
-    · subst hbb
-      dsimp only [BlockPoolState.maybeStartPromoteState]
-      rw [hbm_4, Function.update_self]
-    · rw [hbm_all b' hb' 4 (by omega) (Or.inl hbb),
-        hrep.bkt_actBlk b' hb' (fun hz => hne ((Function.update_of_ne hbb ..).trans hz))]
-      exact (Function.update_of_ne hbb ..).symm
-
-private theorem maybeStartPromote_rep_tail_ftb {w b : ℕ} {L : BlockPoolLayout}
-    {bp : BlockPoolState} {s₀ t₁ t : Memory.State} (hval : L.Valid w)
-    (hfr : L.inFrontier s₀.frontier) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
+private theorem maybeStartPromote_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {s₀ t : Memory.State} (hval : L.Valid w) (hwf₀ : Memory.WellFormed w s₀)
+    (hwt : Memory.WellFormed w t) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
+    (hcv' : (BlockPoolState.maybeStartPromoteState bp b).CoreValid)
     (hc0 : bp.actCode b = 0) (h5 : 5 ≤ bp.unresLen)
-    (hmod1 : Memory.Modifies (L.hdrReg ∪ L.blkReg) s₀ t₁) (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.blkReg ∪ L.bktMetaReg) t₁ t) :
-    let bp' := BlockPoolState.maybeStartPromoteState bp b
-    (∀ i < bp'.freeTbTop, L.rdFreeTbStack t.mem i = bp'.freeTbStack i) ∧
-    (∀ ti, bp'.LiveTail ti →
-      L.rdTailOwnerBkt t.mem ti = bp'.tailOwnerBkt ti ∧
-      L.rdTailOwnerRing t.mem ti = bp'.tailOwnerRing ti) := by
-  have hd := hval.disj_pairs
-  have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
+    (habs : (L.packedLayout hval).abs t.mem =
+      maybeStartPromoteUpd L ((L.packedLayout hval).abs s₀.mem) bp b) :
+    BlockPoolRep L (BlockPoolState.maybeStartPromoteState bp b) t.mem ∧
+      L.BktMetaOtherFrame s₀.mem t.mem := by
   have hcv_m := (hcv.maybeStartPromote_frame hc0 h5).2.2.2.2.2.2.2.2
-  refine ⟨fun i hi => ?_, fun ti ⟨b', hb', k, hge, hlt, htr⟩ => ?_⟩
-  · have hi8 : i < 8 * L.M := hi.trans_le (hrep.M_eq ▸ hcv.freeTbTop_le_max)
-    have ht1 := rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.2.1
-      (Disjoint.union_left hd.1.2.2.1 hd.2.2.2.1.1.symm)
-      (BlockPoolLayout.tb_idx_lt hi8).1 hmod1
-    have ht2 := rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
-      (Disjoint.union_left hd.2.2.2.1.1.symm hd.2.1.2.1)
-      (BlockPoolLayout.tb_idx_lt hi8).1 hmod2
-    exact ht2.trans (ht1.trans (hrep.freeTbStack i hi))
-  · have hlive : bp.LiveTail ti := ⟨b', hb', k, (hcv_m b') ▸ hge, hlt, htr⟩
-    have hti := (hcv.liveTail_lt hlive).trans_eq (by rw [hrep.M_eq, hrep.K_eq])
-    have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
-    have ho1 := fun (c : ℕ) (hc : c < 16 * L.M * L.K) =>
-      rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.2.2.2
-        (Disjoint.union_left hd.1.2.2.2.2 hd.2.2.2.2) hc hmod1
-    have ho2 := fun (c : ℕ) (hc : c < 16 * L.M * L.K) =>
-      rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.2.2
-        (Disjoint.union_left hd.2.2.2.2 hd.2.1.2.2.2) hc hmod2
-    exact ⟨(ho2 _ (by omega)).trans ((ho1 _ (by omega)).trans (hrep.tailOwnerBkt ti hlive)),
-      (ho2 _ (by omega)).trans ((ho1 _ (by omega)).trans (hrep.tailOwnerRing ti hlive))⟩
-
-private theorem maybeStartPromote_rep_hdr {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hrep : BlockPoolRep L bp s₀.mem)
-    (hh_len : t₁.mem (L.hdrBase + 1) = bp.unresLen - 1)
-    (hh1_o : ∀ j < 8, j ≠ 1 → t₁.mem (L.hdrBase + j) = s₀.mem (L.hdrBase + j))
-    (hh2 : ∀ j < 8, t.mem (L.hdrBase + j) = t₁.mem (L.hdrBase + j)) :
-    let bp' := BlockPoolState.maybeStartPromoteState bp b
-    t.mem (L.hdrBase + 0) = bp'.nSide ∧ t.mem (L.hdrBase + 1) = bp'.unresLen ∧
-    t.mem (L.hdrBase + 2) = bp'.tbHighWater ∧ t.mem (L.hdrBase + 3) = bp'.freeTbTop ∧
-    t.mem (L.hdrBase + 4) = bp'.topSwapAct ∧ t.mem (L.hdrBase + 5) = bp'.topSwapSrc ∧
-    t.mem (L.hdrBase + 6) = bp'.topSwapDst ∧ t.mem (L.hdrBase + 7) = bp'.topSwapCur :=
-  ⟨(hh2 0 (by omega)).trans ((hh1_o 0 (by omega) (by decide)).trans hrep.hdr_nSide),
-   (hh2 1 (by omega)).trans hh_len,
-   (hh2 2 (by omega)).trans ((hh1_o 2 (by omega) (by decide)).trans hrep.hdr_tbHighWater),
-   (hh2 3 (by omega)).trans ((hh1_o 3 (by omega) (by decide)).trans hrep.hdr_freeTbTop),
-   (hh2 4 (by omega)).trans ((hh1_o 4 (by omega) (by decide)).trans hrep.hdr_topSwapAct),
-   (hh2 5 (by omega)).trans ((hh1_o 5 (by omega) (by decide)).trans hrep.hdr_topSwapSrc),
-   (hh2 6 (by omega)).trans ((hh1_o 6 (by omega) (by decide)).trans hrep.hdr_topSwapDst),
-   (hh2 7 (by omega)).trans ((hh1_o 7 (by omega) (by decide)).trans hrep.hdr_topSwapCur)⟩
-
-private theorem maybeStartPromote_rep_full {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (hb : b < L.M) (hc0 : bp.actCode b = 0)
-    (h5 : 5 ≤ bp.unresLen) (hm1 : Memory.Modifies (L.hdrReg ∪ L.blkReg) s₀ t₁)
-    (ft₁ : t₁.frontier = s₀.frontier) (hm2 : Memory.Modifies (L.blkReg ∪ L.bktMetaReg) t₁ t)
-    (hh : t.mem (L.hdrBase + 0) = (BlockPoolState.maybeStartPromoteState bp b).nSide ∧
-      t.mem (L.hdrBase + 1) = (BlockPoolState.maybeStartPromoteState bp b).unresLen ∧
-      t.mem (L.hdrBase + 2) = (BlockPoolState.maybeStartPromoteState bp b).tbHighWater ∧
-      t.mem (L.hdrBase + 3) = (BlockPoolState.maybeStartPromoteState bp b).freeTbTop ∧
-      t.mem (L.hdrBase + 4) = (BlockPoolState.maybeStartPromoteState bp b).topSwapAct ∧
-      t.mem (L.hdrBase + 5) = (BlockPoolState.maybeStartPromoteState bp b).topSwapSrc ∧
-      t.mem (L.hdrBase + 6) = (BlockPoolState.maybeStartPromoteState bp b).topSwapDst ∧
-      t.mem (L.hdrBase + 7) = (BlockPoolState.maybeStartPromoteState bp b).topSwapCur)
-    (hbm_3 : L.rdBktMeta t.mem (L.bktStride * b + 3) = 1)
-    (hbm_4 : L.rdBktMeta t.mem (L.bktStride * b + 4) = bp.unresStack bp.findPromoteIdx)
-    (hbm_o : ∀ b' < L.M, ∀ j < 5, (b' ≠ b ∨ (j ≠ 3 ∧ j ≠ 4)) →
-      L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₁.mem (L.bktStride * b' + j))
-    (hrb : (∀ P ≤ (BlockPoolState.maybeStartPromoteState bp b).bFull,
-      L.rdBlkTag t.mem P = (BlockPoolState.maybeStartPromoteState bp b).blkTag P ∧
-      (P < (BlockPoolState.maybeStartPromoteState bp b).bFull →
-        L.rdBlkMeta1 t.mem P = (BlockPoolState.maybeStartPromoteState bp b).blkMeta1 P) ∧
-      L.rdBlkMeta2 t.mem P = (BlockPoolState.maybeStartPromoteState bp b).blkMeta2 P) ∧
-      (∀ i < (BlockPoolState.maybeStartPromoteState bp b).unresLen,
-        L.rdUnresStack t.mem i = (BlockPoolState.maybeStartPromoteState bp b).unresStack i) ∧
-      (∀ P ≤ (BlockPoolState.maybeStartPromoteState bp b).bFull,
-        ((BlockPoolState.maybeStartPromoteState bp b).blkTag P = 0 ∨
-          (BlockPoolState.maybeStartPromoteState bp b).blkTag P = 2) →
-        L.rdTbPhysBlk t.mem ((BlockPoolState.maybeStartPromoteState bp b).blkMeta2 P) =
-          (BlockPoolState.maybeStartPromoteState bp b).tbPhysBlk
-            ((BlockPoolState.maybeStartPromoteState bp b).blkMeta2 P))) :
-    BlockPoolRep L (BlockPoolState.maybeStartPromoteState bp b) t.mem := by
-  have hd := hval.disj_pairs
-  have hbm1 : ∀ b' < L.M, ∀ j < 5,
-      L.rdBktMeta t₁.mem (L.bktStride * b' + j) = L.rdBktMeta s₀.mem (L.bktStride * b' + j) :=
-    fun b' hb' j hj => rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.1
-      (Disjoint.union_left hd.1.1 hd.2.1.2.2.1.symm)
-      (BlockPoolLayout.bktMeta_idx_lt hval hb' hj) hm1
-  have hbm_all : ∀ b' < L.M, ∀ j < 5, (b' ≠ b ∨ (j ≠ 3 ∧ j ≠ 4)) →
-      L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta s₀.mem (L.bktStride * b' + j) :=
-    fun b' hb' j hj ho => (hbm_o b' hb' j hj ho).trans (hbm1 b' hb' j hj)
-  have hbkt := maybeStartPromote_rep_bkt hval hfr hrep hcv hb hc0 h5 hm1 ft₁ hm2 hbm_3 hbm_4 hbm_all
-  have htf := maybeStartPromote_rep_tail_ftb hval hfr hrep hcv hc0 h5 hm1 ft₁ hm2
-  exact
-    { M_eq := hrep.M_eq, K_eq := hrep.K_eq, maxSlabs_eq := hrep.maxSlabs_eq
-      nSide_lt := hrep.nSide_lt, nSide_fits := hrep.nSide_fits, hdr_nSide := hh.1
-      hdr_unresLen := hh.2.1, hdr_tbHighWater := hh.2.2.1, hdr_freeTbTop := hh.2.2.2.1
-      hdr_topSwapAct := hh.2.2.2.2.1, hdr_topSwapSrc := hh.2.2.2.2.2.1
-      hdr_topSwapDst := hh.2.2.2.2.2.2.1, hdr_topSwapCur := hh.2.2.2.2.2.2.2
-      bkt_q := fun b' hb' => (hbkt b' hb').1, bkt_r := fun b' hb' => (hbkt b' hb').2.1
-      bkt_head := fun b' hb' => (hbkt b' hb').2.2.1
-      bkt_actCode := fun b' hb' => (hbkt b' hb').2.2.2.1
-      bkt_actBlk := fun b' hb' => (hbkt b' hb').2.2.2.2.1
-      bkt_slabOf := fun b' hb' => (hbkt b' hb').2.2.2.2.2.1
-      bkt_tailRing := fun b' hb' => (hbkt b' hb').2.2.2.2.2.2
-      blkTag := fun P hP => (hrb.1 P hP).1, blkMeta1 := fun P hP => (hrb.1 P hP.le).2.1 hP
-      blkMeta2 := fun P hP => (hrb.1 P hP).2.2, unresStack := hrb.2.1, freeTbStack := htf.1
-      tbPhysBlk := hrb.2.2, tailOwnerBkt := fun ti hl => (htf.2 ti hl).1
-      tailOwnerRing := fun ti hl => (htf.2 ti hl).2 }
+  have a₀ := hrep.to_absRep hval hwf₀ hcv
+  have hupd := maybeStartPromote_upd_abs hval a₀ habs
+  have hsame : ∀ {c : BlockPoolCell}, (∀ i, c ≠ .hdr i) → (∀ i, c ≠ .bktMeta i) →
+      (∀ i, c ≠ .blk i) → (L.packedLayout hval).abs t.mem c = (L.packedLayout hval).abs s₀.mem c :=
+    fun {c} h1 h2 h3 => by
+      cases c with
+      | hdr i => exact absurd rfl (h1 i)
+      | bktMeta i => exact absurd rfl (h2 i)
+      | blk i => exact absurd rfl (h3 i)
+      | slabOf _ | tailRing _ | tailOwner _ =>
+        simp only [habs, maybeStartPromoteUpd, startJobWrBkt2Upd, startJobWrBlk2Upd, ite_apply,
+          Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self]
+  have htag_old : ∀ P, (BlockPoolState.maybeStartPromoteState bp b).blkTag P = 0 ∨
+      (BlockPoolState.maybeStartPromoteState bp b).blkTag P = 2 →
+      bp.blkTag P = 0 ∨ bp.blkTag P = 2 := fun P ht => by
+    by_cases hPe : P = bp.unresStack bp.findPromoteIdx
+    · exact Or.inl (hPe ▸ (hcv.unres_fwd _ (hcv.findPromoteIdx_spec h5).2.1).2.1)
+    · simpa only [BlockPoolState.maybeStartPromoteState, BlockPoolState.unresRemoveAt,
+        Function.update_of_ne hPe] using ht
+  have hlive_old : ∀ u, (BlockPoolState.maybeStartPromoteState bp b).LiveTail u → bp.LiveTail u :=
+    fun _ ⟨b', hb', k, hge, hlt, htr⟩ => ⟨b', hb', k, hcv_m b' ▸ hge, hlt, htr⟩
+  refine ⟨BlockPoolRep.of_absRep hval hwt hcv' hrep.M_eq hrep.K_eq hrep.maxSlabs_eq hrep.nSide_lt
+      { hdr := hupd.1
+        bktMeta := hupd.2.1
+        bkt_slabOf := fun b' hb' vp hvp =>
+          (hsame (by simp) (by simp) (by simp)).trans (a₀.bkt_slabOf b' hb' vp hvp)
+        bkt_tailRing := fun b' hb' k hge hlt =>
+          (hsame (by simp) (by simp) (by simp)).trans
+            (a₀.bkt_tailRing b' hb' k (hcv_m b' ▸ hge) hlt)
+        blkTag := fun P hP => (hupd.2.2.1 P hP).1
+        blkMeta1 := fun P hP => (hupd.2.2.1 P hP.le).2.1 hP
+        blkMeta2 := fun P hP => (hupd.2.2.1 P hP).2.2
+        unresStack := hupd.2.2.2
+        freeTbStack := fun i hi => (hsame (by simp) (by simp) (by simp)).trans (a₀.freeTbStack i hi)
+        tbPhysBlk := fun P hP ht =>
+          (hsame (by simp) (by simp) (by simp)).trans (a₀.tbPhysBlk P hP (htag_old P ht))
+        tailOwnerBkt := fun u hu =>
+          (hsame (by simp) (by simp) (by simp)).trans (a₀.tailOwnerBkt u (hlive_old u hu))
+        tailOwnerRing := fun u hu =>
+          (hsame (by simp) (by simp) (by simp)).trans (a₀.tailOwnerRing u (hlive_old u hu)) },
+    BlockPoolLayout.BktMetaOtherFrame.of_abs hval fun b' _ s hs5 hslt => by
+      have := hval.hbktStride
+      simp only [habs, maybeStartPromoteUpd, startJobWrBkt2Upd, startJobWrBlk2Upd, ite_apply,
+        Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
+      update_simp⟩
 
 private theorem maybeStartPromoteProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
     (hfr : L.inFrontier s₀.frontier) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
+    (hcv' : (BlockPoolState.maybeStartPromoteState bp b).CoreValid)
     (hb : b < L.M) (hc0 : bp.actCode b = 0) (h5 : 5 ≤ bp.unresLen) :
     Memory.FramedTriple w s₀ (maybeStartPromoteProg (L, b)) 45 L.footprint fun r t =>
       r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
@@ -749,29 +517,29 @@ private theorem maybeStartPromoteProg_framedTriple {w b : ℕ} {L : BlockPoolLay
   have hpl_lt : bp.unresStack (bp.unresLen - 1) < L.maxBlks :=
     (hcv.unres_fwd _ (by omega)).1.trans hbf_lt
   have hfp := findPromoteIdxProg_framedTriple hval hfr hrep hcv h5
-  have hstack : readPacked L.blkBase L.ptrBits L.w s₀.mem (4 * bp.findPromoteIdx + 3) =
-      bp.unresStack bp.findPromoteIdx := hrep.unresStack bp.findPromoteIdx hidx.2.1
-  have hrd := hstack ▸ ft_rdBlk hval hfr (by omega : 4 * bp.findPromoteIdx + 3 < 4 * L.maxBlks)
-  obtain ⟨_, t₁, -, -, hur, hm1, _, ft₁, hw₁, hu_l, hh1_o, htg₁, hu_eq, hu_ne, hm1₁⟩ :=
-    (unresRemoveAtProg_framedTriple hval hwf hfr (hrep.hdr_unresLen ▸ by omega)
-      (hrep.hdr_unresLen ▸ hule) (hrep.hdr_unresLen ▸ hidx.2.1) (by
-        rw [hrep.hdr_unresLen, hrep.unresStack _ (by omega)]
-        exact hpl_lt)).exists_eq
-  obtain ⟨_, t, -, -, hwr, hm2, _, ft, hw, hh2, htg_p, htg_o, hm1_p, hm1_o, hm2_o, hu_t, hbm3,
-    hbm4, hbm_o, hbmo2⟩ := (maybeStartPromote_writes_ft hval hw₁ (ft₁ ▸ hfr) hb hp_lt).exists_eq
-  unfold maybeStartPromoteProg
-  framed_triple
-  · exact Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1
-  · exact Set.union_subset L.reg_sub_fp.2.2.2.2.1 L.reg_sub_fp.2.1
-  · rw [hrep.hdr_unresLen] at hu_l hu_eq hm1₁
-    rw [hrep.unresStack _ (by omega)] at hu_eq hm1₁
-    have hrb := maybeStartPromote_rep_blk hval hfr hrep hcv h5 hm1 ft₁ hm2 hu_eq hu_ne htg₁ hm1₁
-      htg_p htg_o hm1_p hm1_o hm2_o hu_t
-    have hrep' := maybeStartPromote_rep_full hval hfr hrep hcv hb hc0 h5 hm1 ft₁ hm2
-      (maybeStartPromote_rep_hdr hrep hu_l hh1_o hh2) hbm3 hbm4 hbm_o hrb
-    have hbmo1 := BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr
-      (Disjoint.union_left hval.disj_pairs.1.1 hval.disj_pairs.2.1.2.2.1.symm) hm1
-    exact ⟨rfl, ft.trans ft₁, hw, hrep', hbmo1.trans hbmo2⟩
+  have hrd := (show readPacked L.blkBase L.ptrBits L.w s₀.mem (4 * bp.findPromoteIdx + 3) =
+      bp.unresStack bp.findPromoteIdx from hrep.unresStack bp.findPromoteIdx hidx.2.1) ▸
+    ft_rdBlk hval hfr (by omega : 4 * bp.findPromoteIdx + 3 < 4 * L.maxBlks)
+  have hur_ft := unresRemoveAtProg_framedTriple_abs hval hwf hfr
+    (hrep.hdr_unresLen ▸ hule) (hrep.hdr_unresLen ▸ hidx.2.1) (by
+      rw [hrep.hdr_unresLen, hrep.unresStack _ (by omega)]
+      exact hpl_lt)
+  have hchain : Memory.FramedTriple w s₀
+      (do unresRemoveAtProg (L, bp.findPromoteIdx)
+          maybeStartPromoteWritesProg (L, (b, bp.unresStack bp.findPromoteIdx)))
+      30 L.footprint
+      (AbsPost L hval s₀ (maybeStartPromoteUpd L ((L.packedLayout hval).abs s₀.mem) bp b)) :=
+    ft_abs_seq hur_ft (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1)
+      (Set.union_subset L.reg_sub_fp.2.2.2.2.1 L.reg_sub_fp.2.1) fun _ f₁ hw₁ g₁ =>
+      (maybeStartPromote_writes_abs hval hw₁ (f₁ ▸ hfr) hb hp_lt).mono le_rfl
+        fun _ _ ⟨hr, ft, hwt, habs⟩ => ⟨hr, ft, hwt, by
+          rw [habs, g₁, hrep.hdr_unresLen, hrep.unresStack _ (by omega)]⟩
+  dsimp only [maybeStartPromoteProg]
+  exact Memory.FramedTriple.call_eq (c₂ := 32) hfp (Set.empty_subset _)
+    (Memory.FramedTriple.call_eq (c₂ := 30) hrd (Set.empty_subset _)
+      (hchain.mono le_rfl fun _ t ⟨hr, f, hw, habs⟩ =>
+        let ⟨hrep', hbmo⟩ := maybeStartPromote_rep_of_abs hval hwf hw hrep hcv hcv' hc0 h5 habs
+        ⟨hr, f, hw, hrep', hbmo⟩))
 
 private def MaybeStartPromoteMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (L, b), s => ∃ bp, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
@@ -795,10 +563,8 @@ private theorem realizesBounded_startJobWrBkt2 :
       Nat.pow_le_pow_right (by decide : 0 < 2) hpb.2.2.2.2.2.2.2.1
     first
     | exact hval
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 4) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (by omega)
     | omega | fits
 
 private theorem realizesBounded_maybeStartPromoteWrites :
@@ -896,650 +662,322 @@ private def maybeStartDemoteProg : BlockPoolLayout × ℕ → Memory.Prog Unit
     allocTbForProg (L, st.2.2.2)
     maybeStartDemoteWritesProg (L, (b, st))
 
-private theorem maybeStartDemote_wrBkt3_ft {w b q_b r_b hd_b : ℕ} {L : BlockPoolLayout}
-    {t₁ : Memory.State} (hval : L.Valid w) (hw1 : Memory.WellFormed w t₁)
-    (hfr1 : L.inFrontier t₁.frontier) (hb : b < L.M)
-    (hq : q_b - 1 < 2 ^ L.ptrBits) (hr : r_b + L.K < 2 ^ L.ptrBits) :
-    Memory.FramedTriple w t₁
-      (do wrBktMetaProg (L, (L.bktStride * b + 0, q_b - 1))
-          wrBktMetaProg (L, (L.bktStride * b + 1, r_b + L.K))
-          wrBktMetaProg (L, (L.bktStride * b + 2, (hd_b + 5 * L.K) % (6 * L.K))))
-      12 L.bktMetaReg fun r t =>
-      r = () ∧ t.frontier = t₁.frontier ∧ Memory.WellFormed w t ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 0) = q_b - 1 ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 1) = r_b + L.K ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 2) = (hd_b + 5 * L.K) % (6 * L.K) ∧
-      (∀ b' < L.M, ∀ j < 5, b' ≠ b →
-        L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₁.mem (L.bktStride * b' + j)) ∧
-      L.BktMetaOtherFrame t₁.mem t.mem := by
-  have hpb := ptr_bounds hval
-  have := hval.hK
-  have w0 := ft_wrBktMeta hval hw1 hfr1 (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0)
-    (by omega)) hq
-  refine (show Memory.FramedTriple w t₁ _ (4 + (4 + 4)) L.bktMetaReg _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call w0 le_rfl fun _ s₂ ⟨_, f₂, hw₂, a0, a0_ne⟩ _ => ?_
-  have hf₂ : L.inFrontier s₂.frontier := f₂ ▸ hfr1
-  have w1 := ft_wrBktMeta hval hw₂ hf₂ (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1)
-    (by omega)) hr
-  refine Memory.FramedTriple.call w1 le_rfl fun _ s₃ ⟨_, f₃, hw₃, a1, a1_ne⟩ _ => ?_
-  have hf₃ : L.inFrontier s₃.frontier := f₃ ▸ hf₂
-  have w2 := ft_wrBktMeta hval hw₃ hf₃
-    (val := (hd_b + 5 * L.K) % (6 * L.K))
-    (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by omega))
-    ((Nat.mod_lt _ (by omega : 0 < 6 * L.K)).trans_le hpb.2.2.1)
-  refine w2.weaken le_rfl fun _ t ⟨_, ft, hw, a2, a2_ne⟩ _ => ?_
-  have inj := fun {j j' : ℕ} (hj : j < 5) (hj' : j' < 5) (hne : j ≠ j') =>
-    BlockPoolLayout.bktMeta_idx_inj (b := b) (b' := b) hval hj hj' (Or.inr hne.symm)
-  have inj_b := fun {b' j' j : ℕ} (hj' : j' < 5) (hj : j < 5) (hbne : b' ≠ b) =>
-    BlockPoolLayout.bktMeta_idx_inj (b := b) (b' := b') hval hj hj' (Or.inl hbne)
-  have hbmo := ((bktMetaOtherFrame_of_bktMeta_slot hb (j := 0) (by omega)
-    fun _ _ h => a0_ne _ h).trans (bktMetaOtherFrame_of_bktMeta_slot hb (j := 1) (by omega)
-    fun _ _ h => a1_ne _ h)).trans (bktMetaOtherFrame_of_bktMeta_slot hb (j := 2) (by omega)
-    fun _ _ h => a2_ne _ h)
-  exact ⟨rfl, ft.trans (f₃.trans f₂), hw,
-    (a2_ne _ (inj (by omega) (by omega) (by decide))).trans
-      ((a1_ne _ (inj (by omega) (by omega) (by decide))).trans a0),
-    (a2_ne _ (inj (by omega) (by omega) (by decide))).trans a1, a2,
-    fun b' _ j hj hbne => (a2_ne _ (inj_b hj (by omega) hbne)).trans
-      ((a1_ne _ (inj_b hj (by omega) hbne)).trans (a0_ne _ (inj_b hj (by omega) hbne))), hbmo⟩
+private abbrev maybeStartDemoteBkt5Upd (L : BlockPoolLayout) (g : BlockPoolCell → ℕ)
+    (b q_b r_b hd_b pAct : ℕ) : BlockPoolCell → ℕ :=
+  startJobWrBkt2Upd L (Function.update (Function.update (Function.update g
+    (.bktMeta (L.bktStride * b + 0)) (q_b - 1))
+    (.bktMeta (L.bktStride * b + 1)) (r_b + L.K))
+    (.bktMeta (L.bktStride * b + 2)) ((hd_b + 5 * L.K) % (6 * L.K))) b pAct (2 * L.K)
 
-private theorem maybeStartDemote_wrBkt5_ft {w b q_b r_b hd_b pAct : ℕ} {L : BlockPoolLayout}
-    {t₁ : Memory.State} (hval : L.Valid w) (hw1 : Memory.WellFormed w t₁)
-    (hfr1 : L.inFrontier t₁.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks)
-    (hq : q_b - 1 < 2 ^ L.ptrBits) (hr : r_b + L.K < 2 ^ L.ptrBits) :
-    Memory.FramedTriple w t₁
-      (maybeStartDemoteWrBkt5Prog (L, (b, (q_b, (r_b, (hd_b, pAct))))))
-      20 L.bktMetaReg fun r t =>
-      r = () ∧ t.frontier = t₁.frontier ∧ Memory.WellFormed w t ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 0) = q_b - 1 ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 1) = r_b + L.K ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 2) = (hd_b + 5 * L.K) % (6 * L.K) ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 3) = 2 * L.K ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 4) = pAct ∧
-      (∀ b' < L.M, ∀ j < 5, b' ≠ b →
-        L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₁.mem (L.bktStride * b' + j)) ∧
-      L.BktMetaOtherFrame t₁.mem t.mem := by
-  have hpb := ptr_bounds hval
-  have := hval.hK
-  have h2K : 2 * L.K < 2 ^ L.ptrBits := (by omega : 2 * L.K < 6 * L.K).trans_le hpb.2.2.1
-  unfold maybeStartDemoteWrBkt5Prog
-  dsimp only
-  rw [← bind_assoc, ← bind_assoc]
-  refine (show Memory.FramedTriple w t₁ _ (12 + 8) L.bktMetaReg _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call (maybeStartDemote_wrBkt3_ft hval hw1 hfr1 hb hq hr) le_rfl
-    fun _ s₄ ⟨_, f₄, hw₄, a0, a1, a2, ao3, hbmo3⟩ _ => ?_
-  have hf₄ : L.inFrontier s₄.frontier := f₄ ▸ hfr1
-  refine (startJob_wrBkt2_ft hval hw₄ hf₄ hb hP h2K).weaken le_rfl
-    fun _ t ⟨_, ft, hw, a3, a4, ha_other, hbmo43⟩ _ => ?_
-  exact ⟨rfl, ft.trans f₄, hw,
-    (ha_other b hb 0 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans a0,
-    (ha_other b hb 1 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans a1,
-    (ha_other b hb 2 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans a2,
-    a3, a4, fun b' hb' j hj hbne =>
-      (ha_other b' hb' j hj (Or.inl hbne)).trans (ao3 b' hb' j hj hbne), hbmo3.trans hbmo43⟩
+private abbrev maybeStartDemoteWrUpd (L : BlockPoolLayout) (g : BlockPoolCell → ℕ)
+    (b q_b r_b hd_b pAct : ℕ) : BlockPoolCell → ℕ :=
+  startJobWrBlk2Upd (maybeStartDemoteBkt5Upd L g b q_b r_b hd_b pAct) b pAct
 
-private theorem maybeStartDemote_writes_ft {w b q_b r_b hd_b pAct : ℕ} {L : BlockPoolLayout}
-    {t₁ : Memory.State} (hval : L.Valid w) (hw1 : Memory.WellFormed w t₁)
-    (hfr1 : L.inFrontier t₁.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks)
+private abbrev maybeStartDemoteUpd (L : BlockPoolLayout) (g : BlockPoolCell → ℕ)
+    (bp : BlockPoolState) (b : ℕ) : BlockPoolCell → ℕ :=
+  let P := bp.slabOf b (bp.q b - 1)
+  let tb := if 0 < bp.freeTbTop then bp.freeTbStack (bp.freeTbTop - 1) else bp.tbHighWater
+  let g₁ := if 0 < bp.freeTbTop then Function.update g (.hdr 3) (bp.freeTbTop - 1)
+    else Function.update g (.hdr 2) (bp.tbHighWater + 1)
+  let g₂ := Function.update (Function.update g₁ (.blk (4 * P + 2)) tb)
+    (.tailRing (6 * L.M * L.K + 2 * tb + 1)) P
+  maybeStartDemoteWrUpd L g₂ b (bp.q b) (bp.r b) (bp.head b) P
+
+private theorem maybeStartDemote_writes_abs {w b q_b r_b hd_b pAct : ℕ} {L : BlockPoolLayout}
+    {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
+    (hfr : L.inFrontier s₀.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks)
     (hq : q_b - 1 < 2 ^ L.ptrBits) (hr : r_b + L.K < 2 ^ L.ptrBits) :
-    Memory.FramedTriple w t₁
+    Memory.FramedTriple w s₀
       (maybeStartDemoteWritesProg (L, (b, (q_b, (r_b, (hd_b, pAct))))))
-      28 (L.bktMetaReg ∪ L.blkReg) fun r t =>
-      r = () ∧ t.frontier = t₁.frontier ∧ Memory.WellFormed w t ∧
-      (∀ j < 8, t.mem (L.hdrBase + j) = t₁.mem (L.hdrBase + j)) ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 0) = q_b - 1 ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 1) = r_b + L.K ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 2) = (hd_b + 5 * L.K) % (6 * L.K) ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 3) = 2 * L.K ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 4) = pAct ∧
-      (∀ b' < L.M, ∀ j < 5, b' ≠ b →
-        L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₁.mem (L.bktStride * b' + j)) ∧
-      L.BktMetaOtherFrame t₁.mem t.mem ∧
-      L.rdBlkTag t.mem pAct = 2 ∧ L.rdBlkMeta1 t.mem pAct = b ∧
-      (∀ Q < L.maxBlks, Q ≠ pAct → L.rdBlkTag t.mem Q = L.rdBlkTag t₁.mem Q ∧
-        L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 t₁.mem Q) ∧
-      (∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 t₁.mem Q ∧
-        L.rdUnresStack t.mem Q = L.rdUnresStack t₁.mem Q) := by
-  have hd := hval.disj_pairs
-  have hm5 := maybeStartDemote_wrBkt5_ft (hd_b := hd_b) hval hw1 hfr1 hb hP hq hr
-  unfold maybeStartDemoteWritesProg
-  refine (show Memory.FramedTriple w t₁ _ (20 + 8) (L.bktMetaReg ∪ L.blkReg) _ from ?_).mono
-    (by decide) fun _ _ h => h
-  refine Memory.FramedTriple.call hm5 Set.subset_union_left
-    fun _ s₆ ⟨_, f₆, hw₆, a0, a1, a2, a3, a4, ao, hbmo⟩ hm1' => ?_
-  have hf₆ : L.inFrontier s₆.frontier := f₆ ▸ hfr1
-  refine (startJob_wrBlk2_ft hval hw₆ hf₆ hb hP).weaken Set.subset_union_right
-    fun _ t ⟨_, ft, hw, htg, hm1, hblk_o, hm2u⟩ hm6 => ?_
-  have hbm_6 := fun {idx : ℕ} (hi : idx < L.bktStride * L.M) =>
-    rdPacked_eq_of_modifies_disj hval hf₆ L.reg_sub_fp.2.1 hd.2.1.2.2.1.symm hi hm6
-  have hbk_1 := fun {idx : ℕ} (hi : idx < 4 * L.maxBlks) =>
-    rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.2.1 hd.2.1.2.2.1 hi hm1'
-  have hh : ∀ j < 8, t.mem (L.hdrBase + j) = t₁.mem (L.hdrBase + j) := fun j hj =>
-    (hdr_eq_of_modifies_disj hf₆ hj hd.1.2.2.2.1.symm hm6).trans
-      (hdr_eq_of_modifies_disj hfr1 hj hd.1.1.symm hm1')
-  have hbmo' := hbmo.trans (BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hf₆
-    hd.2.1.2.2.1.symm hm6)
-  refine ⟨rfl, ft.trans f₆, hw, hh,
-    (hbm_6 (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))).trans a0,
-    (hbm_6 (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))).trans a1,
-    (hbm_6 (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))).trans a2,
-    (hbm_6 (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))).trans a3,
-    (hbm_6 (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))).trans a4,
-    fun b' hb' j hj ho => (hbm_6 (BlockPoolLayout.bktMeta_idx_lt hval hb' hj)).trans
-      (ao b' hb' j hj ho),
-    hbmo', htg, hm1,
-    fun Q hQ hQp => ⟨(hblk_o Q hQ hQp).1.trans (hbk_1 (by omega)),
-      (hblk_o Q hQ hQp).2.trans (hbk_1 (by omega))⟩,
-    fun Q hQ => ⟨(hm2u Q hQ).1.trans (hbk_1 (by omega)),
-      (hm2u Q hQ).2.trans (hbk_1 (by omega))⟩⟩
+      28 (L.bktMetaReg ∪ L.blkReg)
+      (AbsPost L hval s₀
+        (maybeStartDemoteWrUpd L ((L.packedLayout hval).abs s₀.mem) b q_b r_b hd_b pAct)) := by
+  have hpb := ptr_bounds hval
+  have hK := hval.hK
+  have h2K : 2 * L.K < 2 ^ L.ptrBits := (by omega : 2 * L.K < 6 * L.K).trans_le hpb.2.2.1
+  have hhd_ptr : (hd_b + 5 * L.K) % (6 * L.K) < 2 ^ L.ptrBits :=
+    (Nat.mod_lt _ (by omega : 0 < 6 * L.K)).trans_le hpb.2.2.1
+  dsimp only [maybeStartDemoteWritesProg]
+  exact ft_abs_seq (c₂ := 8)
+    (by
+      dsimp only [maybeStartDemoteWrBkt5Prog]
+      exact ft_abs_wr (c₂ := 16) (ft_wrBktMeta_abs hval hwf hfr
+          (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0) (by decide)) hq) rfl
+          Set.Subset.rfl Set.Subset.rfl fun _ f₁ hw₁ g₁ =>
+        ft_abs_wr (c₂ := 12) (ft_wrBktMeta_abs hval hw₁ (f₁ ▸ hfr)
+            (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by decide)) hr) g₁
+          Set.Subset.rfl Set.Subset.rfl fun _ f₂ hw₂ g₂ =>
+          ft_abs_wr (c₂ := 8) (ft_wrBktMeta_abs hval hw₂ (f₂ ▸ f₁ ▸ hfr)
+              (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by decide)) hhd_ptr) g₂
+            Set.Subset.rfl Set.Subset.rfl fun _ f₃ hw₃ g₃ =>
+            (startJob_wrBkt2_abs hval hw₃ (f₃ ▸ f₂ ▸ f₁ ▸ hfr) hb hP h2K).mono le_rfl
+              fun _ _ ⟨hr', ft, hwt, habs⟩ => ⟨hr', ft, hwt, by simpa only [g₃] using habs⟩)
+    Set.subset_union_left Set.subset_union_right fun _ f₄ hw₄ g₄ =>
+    (startJob_wrBlk2_abs hval hw₄ (f₄ ▸ hfr) hb hP).mono le_rfl
+      fun _ _ ⟨hr', ft, hwt, habs⟩ => ⟨hr', ft, hwt, by simpa only [g₄] using habs⟩
 
-private structure MaybeStartDemoteMeta (bp : BlockPoolState) (b : ℕ) : Prop where
-  P_lt : bp.slabOf b (bp.q b - 1) < bp.bFull
-  P_tag1 : bp.blkTag (bp.slabOf b (bp.q b - 1)) = 1
-  M_eq : (BlockPoolState.maybeStartDemoteState bp b).M = bp.M
-  K_eq : (BlockPoolState.maybeStartDemoteState bp b).K = bp.K
-  bFull_eq : (BlockPoolState.maybeStartDemoteState bp b).bFull = bp.bFull
-  actCur_b : (BlockPoolState.maybeStartDemoteState bp b).actCur b = bp.K
-  actCur_o : ∀ b' ≠ b, (BlockPoolState.maybeStartDemoteState bp b).actCur b' = bp.actCur b'
-  q_o : ∀ b' ≠ b, (BlockPoolState.maybeStartDemoteState bp b).q b' = bp.q b'
-  r_o : ∀ b' ≠ b, (BlockPoolState.maybeStartDemoteState bp b).r b' = bp.r b'
-  head_o : ∀ b' ≠ b, (BlockPoolState.maybeStartDemoteState bp b).head b' = bp.head b'
-  actCode_o : ∀ b' ≠ b, (BlockPoolState.maybeStartDemoteState bp b).actCode b' = bp.actCode b'
-  blkTag_o : ∀ P ≠ bp.slabOf b (bp.q b - 1),
-    (BlockPoolState.maybeStartDemoteState bp b).blkTag P = bp.blkTag P
-  blkMeta1_o : ∀ P ≠ bp.slabOf b (bp.q b - 1),
-    (BlockPoolState.maybeStartDemoteState bp b).blkMeta1 P = bp.blkMeta1 P
+private theorem maybeStartDemote_bFull (bp : BlockPoolState) (b : ℕ) :
+    (BlockPoolState.maybeStartDemoteState bp b).bFull = bp.bFull := by
+  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
+  unfold BlockPoolState.bFull BlockPoolState.maybeStartDemoteState
+  rw [hf.nSide, hf.K]
 
-private theorem maybeStartDemote_meta {bp : BlockPoolState} (hv : bp.CoreValid)
-    {b : ℕ} (hb : b < bp.M) (hq_pos : 0 < bp.q b) : MaybeStartDemoteMeta bp b := by
+private theorem maybeStartDemote_actCur {bp : BlockPoolState} (hv : bp.CoreValid) {b b' : ℕ} :
+    (BlockPoolState.maybeStartDemoteState bp b).actCur b' =
+      if b' = b then bp.K else bp.actCur b' := by
+  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
   have hK := hv.K_pos
-  set P_act := bp.slabOf b (bp.q b - 1)
-  obtain ⟨hP_lt, hP_tag1, _, _⟩ := hv.slab_fwd b hb (bp.q b - 1) (by omega)
-  have hf := bp.allocTbFor_unchanged P_act
-  have hBf : (BlockPoolState.maybeStartDemoteState bp b).bFull = bp.bFull := by
-    unfold BlockPoolState.bFull BlockPoolState.maybeStartDemoteState
-    rw [hf.nSide, hf.K]
-  refine
-    { P_lt := hP_lt, P_tag1 := hP_tag1, M_eq := hf.M, K_eq := hf.K, bFull_eq := hBf
-      actCur_b := ?_, actCur_o := fun b' hne => ?_
-      q_o := fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hf.q b')
-      r_o := fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hf.r b')
-      head_o := fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hf.head b')
-      actCode_o := fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hf.actCode b')
-      blkTag_o := fun P hne => (Function.update_of_ne hne ..).trans (congrFun hf.blkTag P)
-      blkMeta1_o := fun P hne => (Function.update_of_ne hne ..).trans (congrFun hf.blkMeta1 P) }
-  · have hac : (BlockPoolState.maybeStartDemoteState bp b).actCode b = 2 * bp.K :=
-      Function.update_self ..
-    have hKm : (BlockPoolState.maybeStartDemoteState bp b).K = bp.K := by
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      exact hf.K
-    rw [BlockPoolState.actCur_of_val hac]
+  by_cases he : b' = b
+  · subst he
+    rw [ite_eq_left rfl, BlockPoolState.actCur_of_val (Function.update_self ..)]
+    have hKm : (BlockPoolState.maybeStartDemoteState bp b').K = bp.K := hf.K
     simp only [hKm, ite_eq_right (by omega : 2 * bp.K ≠ 0),
       ite_eq_right (by omega : ¬ 2 * bp.K ≤ bp.K)]
     omega
-  · have hac : (BlockPoolState.maybeStartDemoteState bp b).actCode b' = bp.actCode b' :=
-      (Function.update_of_ne hne ..).trans (congrFun hf.actCode b')
-    exact @BlockPoolState.actCur_of_eq (BlockPoolState.maybeStartDemoteState bp b) bp b' hf.K hac
+  · rw [ite_eq_right he]
+    exact BlockPoolState.actCur_of_eq hf.K
+      ((Function.update_of_ne he ..).trans (congrFun hf.actCode b'))
 
-private theorem maybeStartDemote_rep_tailRing {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (hb : b < L.M) (hc0 : bp.actCode b = 0)
-    (hq_pos : 0 < bp.q b) (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.bktMetaReg ∪ L.blkReg) t₁ t)
-    (htr_1 : ∀ b' < L.M, ∀ rk < 6 * L.K, L.rdTailRing t₁.mem b' rk = L.rdTailRing s₀.mem b' rk) :
+private theorem maybeStartDemote_ring_back {bp : BlockPoolState} (hv : bp.CoreValid) {b b' k : ℕ}
+    (hc0 : bp.actCode b = 0) (hge : (BlockPoolState.maybeStartDemoteState bp b).actCur b' ≤ k)
+    (hlt : k < (BlockPoolState.maybeStartDemoteState bp b).r b') :
     let bp' := BlockPoolState.maybeStartDemoteState bp b
-    ∀ b' < L.M, ∀ k, bp'.actCur b' ≤ k → k < bp'.r b' →
-      L.rdTailRing t.mem b' ((bp'.head b' + k) % (6 * L.K)) =
-        bp'.tailRing b' ((bp'.head b' + k) % (6 * L.K)) := by
-  dsimp only
-  have hd := hval.disj_pairs
-  have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
-  have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
+    ∃ k', bp.actCur b' ≤ k' ∧ k' < bp.r b' ∧
+      (bp'.head b' + k) % (6 * bp.K) = (bp.head b' + k') % (6 * bp.K) ∧
+      bp'.tailRing b' ((bp'.head b' + k) % (6 * bp.K)) =
+        bp.tailRing b' ((bp.head b' + k') % (6 * bp.K)) := by
   have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  have hK := hrep.K_eq
-  have hKpos : 0 < L.K := hval.K_pos
-  have hcur0 : bp.actCur b = 0 := by rw [BlockPoolState.actCur_of_val hc0, ite_eq_left rfl]
-  intro b' hb' k hge hlt
-  have hmod := Nat.mod_lt ((BlockPoolState.maybeStartDemoteState bp b).head b' + k)
-    (by omega : 0 < 6 * L.K)
-  have htr2 : L.rdTailRing t.mem b' (((BlockPoolState.maybeStartDemoteState bp b).head b' + k) %
-        (6 * L.K)) =
-      L.rdTailRing s₀.mem b' (((BlockPoolState.maybeStartDemoteState bp b).head b' + k) %
-        (6 * L.K)) :=
-    (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
-      (Disjoint.union_left hd.2.1.2.1 hd.2.2.2.1.1.symm)
-      (BlockPoolLayout.tailRing_idx_lt hb' hmod) hmod2).trans (htr_1 b' hb' _ hmod)
-  rw [htr2]
-  by_cases hbb : b' = b
-  · subst hbb
-    have hh_eq : (BlockPoolState.maybeStartDemoteState bp b').head b' =
-        (bp.head b' + 5 * bp.K) % (6 * bp.K) := Function.update_self ..
-    have hr_eq : (BlockPoolState.maybeStartDemoteState bp b').r b' = bp.r b' + bp.K :=
-      Function.update_self ..
-    have hge' : bp.K ≤ k := hm.actCur_b ▸ hge
-    have hlt' : k < bp.r b' + bp.K := hr_eq ▸ hlt
-    have hidx : (bp.head b' + 5 * bp.K + k) % (6 * L.K) =
-        (bp.head b' + (k - bp.K)) % (6 * L.K) := by
-      rw [← hK, show bp.head b' + 5 * bp.K + k = 6 * bp.K + (bp.head b' + (k - bp.K)) by omega,
-        Nat.add_mod_left]
-    have hK6 : 6 * bp.K = 6 * L.K := by rw [hK]
-    rw [hh_eq, hK6, Nat.mod_add_mod, hidx]
-    have h_old := hrep.bkt_tailRing b' hb' (k - bp.K) (hcur0 ▸ Nat.zero_le _) (by omega)
-    dsimp only [BlockPoolState.maybeStartDemoteState]
-    exact h_old.trans (congrFun (congrFun hf.tailRing b') _).symm
-  · rw [hm.head_o b' hbb, ← hK]
-    have h_old := hrep.bkt_tailRing b' hb' k (hm.actCur_o b' hbb ▸ hge) (hm.r_o b' hbb ▸ hlt)
-    rw [← hK] at h_old
-    dsimp only [BlockPoolState.maybeStartDemoteState]
-    exact h_old.trans (congrFun (congrFun hf.tailRing b') _).symm
-
-private theorem maybeStartDemote_rep_tailOwner {w b : ℕ} {L : BlockPoolLayout}
-    {bp : BlockPoolState} {s₀ t₁ t : Memory.State} (hval : L.Valid w)
-    (hfr : L.inFrontier s₀.frontier) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
-    (hb : b < L.M) (hc0 : bp.actCode b = 0) (hq_pos : 0 < bp.q b)
-    (hmod1 : Memory.Modifies (L.hdrReg ∪ L.blkReg ∪ L.tailRingReg) s₀ t₁)
-    (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.bktMetaReg ∪ L.blkReg) t₁ t) :
-    let bp' := BlockPoolState.maybeStartDemoteState bp b
-    ∀ ti, bp'.LiveTail ti →
-      L.rdTailOwnerBkt t.mem ti = bp'.tailOwnerBkt ti ∧
-      L.rdTailOwnerRing t.mem ti = bp'.tailOwnerRing ti := by
-  dsimp only
-  have hd := hval.disj_pairs
-  have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
-  have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  have hcur0 : bp.actCur b = 0 := by rw [BlockPoolState.actCur_of_val hc0, ite_eq_left rfl]
-  have hKpos := hcv.K_pos
-  intro ti ⟨b', hb', k, hge, hlt, htr⟩
-  have hlive : bp.LiveTail ti := by
-    by_cases hbb : b' = b
-    · subst hbb
-      have hge' : bp.K ≤ k := hm.actCur_b ▸ hge
-      have hlt' : k < bp.r b' + bp.K :=
-        (Function.update_self .. : (BlockPoolState.maybeStartDemoteState bp b').r b' = _) ▸ hlt
-      refine ⟨b', hm.M_eq ▸ hb', k - bp.K, hcur0 ▸ Nat.zero_le _, by omega, ?_⟩
-      rw [← htr]
+  have hKpos := hv.K_pos
+  rw [maybeStartDemote_actCur hv] at hge
+  by_cases he : b' = b
+  · subst he
+    rw [ite_eq_left rfl] at hge
+    have hcur0 : bp.actCur b' = 0 := by rw [BlockPoolState.actCur_of_val hc0, ite_eq_left rfl]
+    have hlt' : k < bp.r b' + bp.K :=
+      (Function.update_self .. : (BlockPoolState.maybeStartDemoteState bp b').r b' = _) ▸ hlt
+    have hidx : ((BlockPoolState.maybeStartDemoteState bp b').head b' + k) % (6 * bp.K) =
+        (bp.head b' + (k - bp.K)) % (6 * bp.K) := by
       dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [Function.update_self, hf.tailRing, hf.K, Nat.mod_add_mod,
+      rw [Function.update_self, Nat.mod_add_mod,
         show bp.head b' + 5 * bp.K + k = 6 * bp.K + (bp.head b' + (k - bp.K)) by omega,
         Nat.add_mod_left]
-    · refine ⟨b', hm.M_eq ▸ hb', k, hm.actCur_o b' hbb ▸ hge, hm.r_o b' hbb ▸ hlt, ?_⟩
-      rw [← htr, hm.head_o b' hbb]
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hf.tailRing, hf.K]
-  have hti := (hcv.liveTail_lt hlive).trans_eq (by rw [hrep.M_eq, hrep.K_eq])
-  have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
-  have ho_eq := fun (c : ℕ) (hc : c < 16 * L.M * L.K) =>
-    (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.2.2
-      (Disjoint.union_left hd.2.1.2.2.2 hd.2.2.2.2) hc hmod2).trans
-    (rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.2.2.2 (Disjoint.union_left
-      (Disjoint.union_left hd.1.2.2.2.2 hd.2.2.2.2) hd.2.2.2.1.2) hc hmod1)
-  have hob : L.rdTailOwnerBkt t.mem ti = L.rdTailOwnerBkt s₀.mem ti := ho_eq (2 * ti) (by omega)
-  have hor : L.rdTailOwnerRing t.mem ti = L.rdTailOwnerRing s₀.mem ti :=
-    ho_eq (2 * ti + 1) (by omega)
-  dsimp only [BlockPoolState.maybeStartDemoteState]
-  rw [hf.tailOwnerBkt, hf.tailOwnerRing]
-  exact ⟨hob.trans (hrep.tailOwnerBkt ti hlive), hor.trans (hrep.tailOwnerRing ti hlive)⟩
+    exact ⟨k - bp.K, hcur0 ▸ Nat.zero_le _, by omega, hidx, by
+      rw [hidx]
+      exact congrFun (congrFun hf.tailRing b') _⟩
+  · rw [ite_eq_right he] at hge
+    have hr_o : (BlockPoolState.maybeStartDemoteState bp b).r b' = bp.r b' :=
+      (Function.update_of_ne he ..).trans (congrFun hf.r b')
+    have hhd_o : (BlockPoolState.maybeStartDemoteState bp b).head b' = bp.head b' :=
+      (Function.update_of_ne he ..).trans (congrFun hf.head b')
+    exact ⟨k, hge, hr_o ▸ hlt, by rw [hhd_o], by
+      rw [hhd_o]
+      exact congrFun (congrFun hf.tailRing b') _⟩
 
-private theorem maybeStartDemote_rep_blkMeta2 {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
-    (hm2_1 : L.rdBlkMeta2 t₁.mem (bp.slabOf b (bp.q b - 1)) =
-      (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1)))
-    (hm2_o1 : ∀ Q < L.maxBlks, Q ≠ bp.slabOf b (bp.q b - 1) →
-      L.rdBlkMeta2 t₁.mem Q = L.rdBlkMeta2 s₀.mem Q)
-    (hm2_t : ∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 t₁.mem Q) :
+private theorem maybeStartDemote_liveTail {bp : BlockPoolState} (hv : bp.CoreValid) {b u : ℕ}
+    (hc0 : bp.actCode b = 0) (hu : (BlockPoolState.maybeStartDemoteState bp b).LiveTail u) :
+    bp.LiveTail u := by
+  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
+  obtain ⟨b', hb', k, hge, hlt, htr⟩ := hu
+  obtain ⟨k', hge', hlt', _, htr'⟩ := maybeStartDemote_ring_back hv hc0 hge hlt
+  exact ⟨b', hf.M ▸ hb', k', hge', hlt', htr'.symm.trans (hf.K ▸ htr)⟩
+
+private theorem maybeStartDemote_hdr_blk_abs {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {g₀ g : BlockPoolCell → ℕ} (a₀ : BlockPoolAbsRep L bp g₀)
+    (hg : g = maybeStartDemoteUpd L g₀ bp b) :
     let bp' := BlockPoolState.maybeStartDemoteState bp b
-    ∀ P ≤ bp'.bFull, L.rdBlkMeta2 t.mem P = bp'.blkMeta2 P := by
-  dsimp only
-  have hbf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
-  set pAct := bp.slabOf b (bp.q b - 1)
-  have hf := bp.allocTbFor_unchanged pAct
-  have hbf : (BlockPoolState.maybeStartDemoteState bp b).bFull = bp.bFull := by
-    unfold BlockPoolState.bFull BlockPoolState.maybeStartDemoteState
-    rw [hf.nSide, hf.K]
-  intro P hP
-  rw [hm2_t P ((hbf ▸ hP).trans_lt hbf_lt)]
-  by_cases hPe : P = pAct
-  · rw [hPe, hm2_1]
+    (∀ j < 8, g (.hdr j) = bp'.hdrVal j) ∧
+    (∀ P ≤ bp'.bFull, g (.blk (4 * P)) = bp'.blkTag P ∧
+      (P < bp'.bFull → g (.blk (4 * P + 1)) = bp'.blkMeta1 P) ∧
+      g (.blk (4 * P + 2)) = bp'.blkMeta2 P) ∧
+    (∀ i < bp'.unresLen, g (.blk (4 * i + 3)) = bp'.unresStack i) := by
+  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
+  have hbf := maybeStartDemote_bFull bp b
+  let tb := if 0 < bp.freeTbTop then bp.freeTbStack (bp.freeTbTop - 1) else bp.tbHighWater
+  have hblk : ∀ ix, g (.blk ix) =
+      Function.update (Function.update (Function.update (fun i => g₀ (.blk i))
+        (4 * bp.slabOf b (bp.q b - 1) + 2) tb) (4 * bp.slabOf b (bp.q b - 1)) 2)
+        (4 * bp.slabOf b (bp.q b - 1) + 1) b ix := fun _ => by
+    simp only [hg, maybeStartDemoteUpd, maybeStartDemoteWrUpd, maybeStartDemoteBkt5Upd,
+      startJobWrBlk2Upd, startJobWrBkt2Upd, ite_apply, Function.update_of_ne, ne_eq,
+      reduceCtorEq, not_false_eq_true, ite_self,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj)]
     rfl
-  · rw [hm2_o1 P ((hbf ▸ hP).trans_lt hbf_lt) hPe, hrep.blkMeta2 P (hbf ▸ hP)]
-    exact (hf.blkMeta2_ne P hPe).symm
+  refine ⟨fun j hj => ?_, fun P hP => ?_, fun i hi => ?_⟩
+  · simp only [hg, maybeStartDemoteUpd, maybeStartDemoteWrUpd, maybeStartDemoteBkt5Upd,
+      startJobWrBlk2Upd, startJobWrBkt2Upd, ite_apply, Function.update_of_ne, ne_eq,
+      reduceCtorEq, not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
+    dsimp only [BlockPoolState.hdrVal, BlockPoolState.maybeStartDemoteState]
+    match j, hj with
+    | 2, _ | 3, _ =>
+      unfold BlockPoolState.allocTbFor
+      split_ifs <;> first | update_simp using a₀.hdr _ (by decide) | update_simp
+    | 0, _ | 1, _ | 4, _ | 5, _ | 6, _ | 7, _ =>
+      rw [hf.nSide, hf.unresLen, hf.topSwapAct, hf.topSwapSrc, hf.topSwapDst, hf.topSwapCur]
+      split_ifs <;> update_simp using a₀.hdr _ (by decide)
+  · rw [hbf] at hP
+    rw [hblk, hblk, hblk]
+    rcases eq_or_ne P (bp.slabOf b (bp.q b - 1)) with rfl | hne
+    · refine ⟨by
+          dsimp only [BlockPoolState.maybeStartDemoteState]
+          update_simp,
+        fun _ => by
+          dsimp only [BlockPoolState.maybeStartDemoteState]
+          update_simp,
+        by update_simp using (bp.allocTbFor_meta2_top _).1.symm⟩
+    · refine ⟨by
+          dsimp only [BlockPoolState.maybeStartDemoteState]
+          rw [Function.update_of_ne hne, hf.blkTag]
+          update_simp using a₀.blkTag P hP,
+        fun hPlt => by
+          dsimp only [BlockPoolState.maybeStartDemoteState]
+          rw [Function.update_of_ne hne, hf.blkMeta1]
+          update_simp using a₀.blkMeta1 P (hbf ▸ hPlt),
+        by
+          rw [show (BlockPoolState.maybeStartDemoteState bp b).blkMeta2 P = bp.blkMeta2 P from
+            hf.blkMeta2_ne P hne]
+          update_simp using a₀.blkMeta2 P hP⟩
+  · rw [hblk]
+    dsimp only [BlockPoolState.maybeStartDemoteState] at hi ⊢
+    rw [hf.unresLen] at hi
+    rw [hf.unresStack]
+    update_simp using a₀.unresStack i hi
 
-private theorem maybeStartDemote_rep_tbPhys_ne {w b P : ℕ} {L : BlockPoolLayout}
-    {bp : BlockPoolState} {s₀ t₁ t : Memory.State} (hval : L.Valid w)
-    (hfr : L.inFrontier s₀.frontier) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
-    (hb : b < L.M) (hq_pos : 0 < bp.q b) (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.bktMetaReg ∪ L.blkReg) t₁ t)
-    (htp_o1 : ∀ tb' < 8 * L.M, tb' ≠
-      (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1)) →
-      L.rdTbPhysBlk t₁.mem tb' = L.rdTbPhysBlk s₀.mem tb')
-    (hP : P ≤ (BlockPoolState.maybeStartDemoteState bp b).bFull)
-    (hPe : P ≠ bp.slabOf b (bp.q b - 1))
-    (ht : (BlockPoolState.maybeStartDemoteState bp b).blkTag P = 0 ∨
-      (BlockPoolState.maybeStartDemoteState bp b).blkTag P = 2) :
-    L.rdTbPhysBlk t.mem ((BlockPoolState.maybeStartDemoteState bp b).blkMeta2 P) =
-      (BlockPoolState.maybeStartDemoteState bp b).tbPhysBlk
-        ((BlockPoolState.maybeStartDemoteState bp b).blkMeta2 P) := by
-  have hd := hval.disj_pairs
-  set pAct := bp.slabOf b (bp.q b - 1)
-  have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  have htb_new := (bp.allocTbFor_meta2_top pAct).1
-  have h_old : bp.blkTag P = 0 ∨ bp.blkTag P = 2 := by simpa [hm.blkTag_o P hPe] using ht
-  have htb_old : bp.blkMeta2 P < 8 * L.M :=
-    (hcv.tbAlloc.tb_fwd P (hm.bFull_eq ▸ hP) h_old).1.trans_le
-      (hrep.M_eq ▸ hcv.tbAlloc.tbHighWater_le_max)
-  have hne_tb : bp.blkMeta2 P ≠ (bp.allocTbFor pAct).blkMeta2 pAct := by
-    rw [htb_new]
-    split_ifs with hp
-    · exact (hcv.tbAlloc.freeTb_valid (bp.freeTbTop - 1)
-        (Nat.sub_lt hp Nat.one_pos)).2 P (hm.bFull_eq ▸ hP) h_old
-    · exact (hcv.tbAlloc.tb_fwd P (hm.bFull_eq ▸ hP) h_old).1.ne
-  have hm2_eq : (BlockPoolState.maybeStartDemoteState bp b).blkMeta2 P = bp.blkMeta2 P :=
-    (bp.allocTbFor_unchanged pAct).blkMeta2_ne P hPe
-  have etp : L.rdTbPhysBlk t.mem (bp.blkMeta2 P) = L.rdTbPhysBlk t₁.mem (bp.blkMeta2 P) :=
-    rdPacked_eq_of_modifies_disj hval (ft₁ ▸ hfr) L.reg_sub_fp.2.2.2.1
-      (Disjoint.union_left hd.2.1.2.1 hd.2.2.2.1.1.symm)
-      (BlockPoolLayout.tb_idx_lt htb_old).2 hmod2
-  rw [hm2_eq, etp, htp_o1 _ htb_old hne_tb, hrep.tbPhysBlk P (hm.bFull_eq ▸ hP) h_old]
-  unfold BlockPoolState.maybeStartDemoteState BlockPoolState.allocTbFor
-  split_ifs with hp
-  · dsimp only
-    rw [htb_new, ite_eq_left hp] at hne_tb
-    rw [Function.update_of_ne hne_tb]
-  · dsimp only
-    rw [htb_new, ite_eq_right hp] at hne_tb
-    rw [Function.update_of_ne hne_tb]
-
-private theorem maybeStartDemote_rep_tb {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (hb : b < L.M) (hq_pos : 0 < bp.q b)
-    (ft₁ : t₁.frontier = s₀.frontier) (hmod2 : Memory.Modifies (L.bktMetaReg ∪ L.blkReg) t₁ t)
-    (htp_1 : L.rdTbPhysBlk t₁.mem
-      ((bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1))) =
-      bp.slabOf b (bp.q b - 1))
-    (htp_o1 : ∀ tb' < 8 * L.M, tb' ≠
-      (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1)) →
-      L.rdTbPhysBlk t₁.mem tb' = L.rdTbPhysBlk s₀.mem tb')
-    (hftb_1 : ∀ i < 8 * L.M, L.rdFreeTbStack t₁.mem i = L.rdFreeTbStack s₀.mem i) :
+private theorem maybeStartDemote_bkt_tr_abs {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {g₀ g : BlockPoolCell → ℕ} (hval : L.Valid w) (hK : bp.K = L.K) (hcv : bp.CoreValid)
+    (hc0 : bp.actCode b = 0) (a₀ : BlockPoolAbsRep L bp g₀)
+    (hg : g = maybeStartDemoteUpd L g₀ bp b) :
     let bp' := BlockPoolState.maybeStartDemoteState bp b
-    (∀ i < bp'.freeTbTop, L.rdFreeTbStack t.mem i = bp'.freeTbStack i) ∧
+    (∀ b' < L.M, ∀ j < 5, (j = 4 → bp'.actCode b' ≠ 0) →
+      g (.bktMeta (L.bktStride * b' + j)) = bp'.bktMetaVal b' j) ∧
+    (∀ b' < L.M, ∀ k, bp'.actCur b' ≤ k → k < bp'.r b' →
+      g (.tailRing (b' * (6 * L.K) + (bp'.head b' + k) % (6 * L.K))) =
+        bp'.tailRing b' ((bp'.head b' + k) % (6 * L.K))) ∧
+    (∀ i < bp'.freeTbTop,
+      g (.tailRing (6 * L.M * L.K + 2 * i)) = bp'.freeTbStack i) ∧
     (∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
-      L.rdTbPhysBlk t.mem (bp'.blkMeta2 P) = bp'.tbPhysBlk (bp'.blkMeta2 P)) := by
-  have hd := hval.disj_pairs
-  have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
-  set pAct := bp.slabOf b (bp.q b - 1)
-  have htb_new := (bp.allocTbFor_meta2_top pAct).1
-  refine ⟨fun i hi => ?_, fun P hP ht => ?_⟩
-  · have hi8 : i < 8 * L.M := hi.trans_le ((bp.allocTbFor_meta2_top pAct).2.2.1.trans
-      (hrep.M_eq ▸ hcv.freeTbTop_le_max))
-    have e2 : L.rdFreeTbStack t.mem i = L.rdFreeTbStack t₁.mem i :=
-      rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
-        (Disjoint.union_left hd.2.1.2.1 hd.2.2.2.1.1.symm) (BlockPoolLayout.tb_idx_lt hi8).1 hmod2
-    rw [e2, hftb_1 i hi8, hrep.freeTbStack i (hi.trans_le (bp.allocTbFor_meta2_top pAct).2.2.1)]
-    dsimp only [BlockPoolState.maybeStartDemoteState]
-    exact (bp.allocTbFor_meta2_top pAct).2.2.2 ▸ rfl
-  · have htb_lt_new : (bp.allocTbFor pAct).blkMeta2 pAct < 8 * L.M := by
-      rw [htb_new]
-      split_ifs with hp
-      · exact hrep.M_eq ▸ hcv.freeTbStack_top_lt hp
-      · exact hrep.M_eq ▸ hcv.tbHighWater_lt_of_freeTbTop_zero (by omega)
-    by_cases hPe : P = pAct
-    · subst hPe
-      rw [show (BlockPoolState.maybeStartDemoteState bp b).blkMeta2 pAct =
-        (bp.allocTbFor pAct).blkMeta2 pAct from rfl]
-      have e2 : L.rdTbPhysBlk t.mem ((bp.allocTbFor pAct).blkMeta2 pAct) =
-          L.rdTbPhysBlk t₁.mem ((bp.allocTbFor pAct).blkMeta2 pAct) :=
-        rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
-          (Disjoint.union_left hd.2.1.2.1 hd.2.2.2.1.1.symm)
-          (BlockPoolLayout.tb_idx_lt htb_lt_new).2 hmod2
-      rw [e2, htp_1]
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [htb_new]
-      exact (bp.allocTbFor_meta2_top pAct).2.1.symm
-    · exact maybeStartDemote_rep_tbPhys_ne hval hfr hrep hcv hb hq_pos ft₁ hmod2 htp_o1 hP hPe ht
-
-private theorem maybeStartDemote_rep_bktMeta {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t : Memory.State} (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (hb : b < L.M)
-    (hq_pos : 0 < bp.q b)
-    (hbm_0 : L.rdBktMeta t.mem (L.bktStride * b + 0) = bp.q b - 1)
-    (hbm_1 : L.rdBktMeta t.mem (L.bktStride * b + 1) = bp.r b + L.K)
-    (hbm_2 : L.rdBktMeta t.mem (L.bktStride * b + 2) = (bp.head b + 5 * L.K) % (6 * L.K))
-    (hbm_3 : L.rdBktMeta t.mem (L.bktStride * b + 3) = 2 * L.K)
-    (hbm_4 : L.rdBktMeta t.mem (L.bktStride * b + 4) = bp.slabOf b (bp.q b - 1))
-    (hbm_all : ∀ b' < L.M, ∀ j < 5, b' ≠ b →
-      L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta s₀.mem (L.bktStride * b' + j)) :
-    let bp' := BlockPoolState.maybeStartDemoteState bp b
-    ∀ b' < L.M, let s := L.bktStride * b'
-      L.rdBktMeta t.mem (s + 0) = bp'.q b' ∧ L.rdBktMeta t.mem (s + 1) = bp'.r b' ∧
-      L.rdBktMeta t.mem (s + 2) = bp'.head b' ∧ L.rdBktMeta t.mem (s + 3) = bp'.actCode b' ∧
-      (bp'.actCode b' ≠ 0 → L.rdBktMeta t.mem (s + 4) = bp'.actBlk b') := by
-  dsimp only
-  have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
+      g (.tailRing (6 * L.M * L.K + 2 * bp'.blkMeta2 P + 1)) =
+        bp'.tbPhysBlk (bp'.blkMeta2 P)) := by
   have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  intro b' hb'
-  refine ⟨?_, ?_, ?_, ?_, fun hne => ?_⟩
-  · by_cases hbb : b' = b
-    · subst hbb
+  have htop := bp.allocTbFor_meta2_top (bp.slabOf b (bp.q b - 1))
+  let tb := if 0 < bp.freeTbTop then bp.freeTbStack (bp.freeTbTop - 1) else bp.tbHighWater
+  have htr : ∀ ix, g (.tailRing ix) =
+      Function.update (fun i => g₀ (.tailRing i)) (6 * L.M * L.K + 2 * tb + 1)
+        (bp.slabOf b (bp.q b - 1)) ix := fun _ => by
+    simp only [hg, maybeStartDemoteUpd, maybeStartDemoteWrUpd, maybeStartDemoteBkt5Upd,
+      startJobWrBlk2Upd, startJobWrBkt2Upd, ite_apply, Function.update_of_ne, ne_eq,
+      reduceCtorEq, not_false_eq_true, ite_self,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
+    rfl
+  refine ⟨fun b' hb' j hj h4 => ?_, fun b' hb' k hge hlt => ?_, fun i hi => ?_, fun P hP ht => ?_⟩
+  · simp only [hg, maybeStartDemoteUpd, maybeStartDemoteWrUpd, maybeStartDemoteBkt5Upd,
+      startJobWrBlk2Upd, startJobWrBkt2Upd, ite_apply, Function.update_of_ne, ne_eq,
+      reduceCtorEq, not_false_eq_true, ite_self,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
+    by_cases he : b' = b
+    · subst he
+      match j, hj with
+      | 0, _ | 4, _ =>
+        dsimp only [BlockPoolState.bktMetaVal, BlockPoolState.maybeStartDemoteState]
+        update_simp
+      | 1, _ | 2, _ | 3, _ =>
+        dsimp only [BlockPoolState.bktMetaVal, BlockPoolState.maybeStartDemoteState]
+        rw [hK]
+        update_simp
+    · have := hval.hbktStride
+      have hc_eq : (BlockPoolState.maybeStartDemoteState bp b).actCode b' = bp.actCode b' :=
+        (Function.update_of_ne he ..).trans (congrFun hf.actCode b')
+      update_simp using (a₀.bktMeta b' hb' j hj (hc_eq ▸ h4)).trans (by
+        match j, hj with
+        | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ =>
+          simp only [BlockPoolState.bktMetaVal, BlockPoolState.maybeStartDemoteState,
+            Function.update_of_ne he, hf.q, hf.r, hf.head, hf.actCode, hf.actBlk])
+  · rw [htr, Function.update_of_ne (Nat.add_assoc .. ▸
+      (BlockPoolLayout.tailRing_slot_ne_tb hb'
+        (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos))).symm)]
+    obtain ⟨k', hge', hlt', hidx, htr'⟩ := maybeStartDemote_ring_back hcv hc0 hge hlt
+    rw [← hK, htr', hidx, hK]
+    exact a₀.bkt_tailRing b' hb' k' hge' hlt'
+  · rw [htr]
+    dsimp only [BlockPoolState.maybeStartDemoteState] at hi ⊢
+    update_simp using (a₀.freeTbStack i (hi.trans_le htop.2.2.1)).trans (congrFun htop.2.2.2 i).symm
+  · rw [htr]
+    rw [maybeStartDemote_bFull] at hP
+    rcases eq_or_ne P (bp.slabOf b (bp.q b - 1)) with rfl | hne
+    · rw [show (BlockPoolState.maybeStartDemoteState bp b).blkMeta2 (bp.slabOf b (bp.q b - 1)) =
+            tb from htop.1,
+        show (BlockPoolState.maybeStartDemoteState bp b).tbPhysBlk tb = _ from htop.2.1]
+      update_simp
+    · have ht_old : bp.blkTag P = 0 ∨ bp.blkTag P = 2 := by
+        simpa only [BlockPoolState.maybeStartDemoteState, Function.update_of_ne hne, hf.blkTag]
+          using ht
+      have hne_tb := (hcv.allocTbFor_tb_ne hP ht_old).symm
+      rw [show (BlockPoolState.maybeStartDemoteState bp b).blkMeta2 P = bp.blkMeta2 P from
+        hf.blkMeta2_ne P hne]
+      refine (Function.update_of_ne (by omega) _ _).trans ((a₀.tbPhysBlk P hP ht_old).trans ?_)
       dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hbm_0, Function.update_self]
-    · rw [hbm_all b' hb' 0 (by omega) hbb, hrep.bkt_q b' hb', hm.q_o b' hbb]
-  · by_cases hbb : b' = b
-    · subst hbb
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hbm_1, ← hrep.K_eq, Function.update_self]
-    · rw [hbm_all b' hb' 1 (by omega) hbb, hrep.bkt_r b' hb', hm.r_o b' hbb]
-  · by_cases hbb : b' = b
-    · subst hbb
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hbm_2, ← hrep.K_eq, Function.update_self]
-    · rw [hbm_all b' hb' 2 (by omega) hbb, hrep.bkt_head b' hb', hm.head_o b' hbb]
-  · by_cases hbb : b' = b
-    · subst hbb
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hbm_3, ← hrep.K_eq, Function.update_self]
-    · rw [hbm_all b' hb' 3 (by omega) hbb, hrep.bkt_actCode b' hb', hm.actCode_o b' hbb]
-  · by_cases hbb : b' = b
-    · subst hbb
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hbm_4, Function.update_self]
-    · rw [hbm_all b' hb' 4 (by omega) hbb, hrep.bkt_actBlk b' hb' (hm.actCode_o b' hbb ▸ hne)]
-      dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [Function.update_of_ne hbb]
-      exact (congrFun hf.actBlk b').symm
+      unfold BlockPoolState.allocTbFor
+      split_ifs at hne_tb ⊢ <;> exact (Function.update_of_ne hne_tb ..).symm
 
-private theorem maybeStartDemote_rep_slabOf {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (hb : b < L.M) (hq_pos : 0 < bp.q b)
-    (hmod1 : Memory.Modifies (L.hdrReg ∪ L.blkReg ∪ L.tailRingReg) s₀ t₁)
-    (ft₁ : t₁.frontier = s₀.frontier)
-    (hmod2 : Memory.Modifies (L.bktMetaReg ∪ L.blkReg) t₁ t) :
-    let bp' := BlockPoolState.maybeStartDemoteState bp b
-    ∀ b' < L.M, ∀ vp < bp'.q b', L.rdSlabOf t.mem b' vp = bp'.slabOf b' vp := by
-  dsimp only
-  have hd := hval.disj_pairs
-  have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
-  have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
+private theorem maybeStartDemote_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {s₀ t : Memory.State} (hval : L.Valid w) (hwf₀ : Memory.WellFormed w s₀)
+    (hwt : Memory.WellFormed w t) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
+    (hcv' : (BlockPoolState.maybeStartDemoteState bp b).CoreValid) (hc0 : bp.actCode b = 0)
+    (habs : (L.packedLayout hval).abs t.mem =
+      maybeStartDemoteUpd L ((L.packedLayout hval).abs s₀.mem) bp b) :
+    BlockPoolRep L (BlockPoolState.maybeStartDemoteState bp b) t.mem ∧
+      L.BktMetaOtherFrame s₀.mem t.mem := by
   have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  intro b' hb' vp hvp
-  have hvp' : vp < bp.q b' := by
-    by_cases hbb : b' = b
-    · subst hbb
-      have : (BlockPoolState.maybeStartDemoteState bp b').q b' = bp.q b' - 1 :=
-        Function.update_self ..
-      omega
-    · exact hm.q_o b' hbb ▸ hvp
-  have hm_s := (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.1
-    (Disjoint.union_left hd.2.1.1 hd.2.2.1.2.1.symm)
-    (BlockPoolLayout.slabOf_idx_lt hb'
-      (hrep.maxSlabs_eq ▸ hvp'.trans_le (hcv.bkt_bounds b' (hrep.M_eq ▸ hb')).1)) hmod2).trans
-    (rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.1
-      (Disjoint.union_left (Disjoint.union_left hd.1.2.1 hd.2.2.1.2.1.symm) hd.2.2.1.1.symm)
-      (BlockPoolLayout.slabOf_idx_lt hb'
-        (hrep.maxSlabs_eq ▸ hvp'.trans_le (hcv.bkt_bounds b' (hrep.M_eq ▸ hb')).1)) hmod1)
-  exact hm_s.trans
-    ((hrep.bkt_slabOf b' hb' vp hvp').trans (congrFun (congrFun hf.slabOf b') vp).symm)
-
-private theorem maybeStartDemote_rep_blk {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
-    (hb : b < L.M) (hq_pos : 0 < bp.q b)
-    (htg_1 : ∀ Q < L.maxBlks, L.rdBlkTag t₁.mem Q = L.rdBlkTag s₀.mem Q ∧
-      L.rdBlkMeta1 t₁.mem Q = L.rdBlkMeta1 s₀.mem Q ∧
-      L.rdUnresStack t₁.mem Q = L.rdUnresStack s₀.mem Q)
-    (htg_p : L.rdBlkTag t.mem (bp.slabOf b (bp.q b - 1)) = 2)
-    (hm1_p : L.rdBlkMeta1 t.mem (bp.slabOf b (bp.q b - 1)) = b)
-    (hblk_o : ∀ Q < L.maxBlks, Q ≠ bp.slabOf b (bp.q b - 1) →
-      L.rdBlkTag t.mem Q = L.rdBlkTag t₁.mem Q ∧ L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 t₁.mem Q)
-    (hm2u_t : ∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 t₁.mem Q ∧
-      L.rdUnresStack t.mem Q = L.rdUnresStack t₁.mem Q) :
-    let bp' := BlockPoolState.maybeStartDemoteState bp b
-    (∀ P ≤ bp'.bFull, L.rdBlkTag t.mem P = bp'.blkTag P ∧
-      (P < bp'.bFull → L.rdBlkMeta1 t.mem P = bp'.blkMeta1 P)) ∧
-    (∀ i < bp'.unresLen, L.rdUnresStack t.mem i = bp'.unresStack i) := by
-  have hbf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
-  have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  refine ⟨fun P hP => ⟨?_, fun hPlt => ?_⟩, fun i hi => ?_⟩
-  · have hPm : P < L.maxBlks := (hm.bFull_eq ▸ hP).trans_lt hbf_lt
-    by_cases hPe : P = bp.slabOf b (bp.q b - 1)
-    · dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hPe, htg_p, Function.update_self]
-    · rw [(hblk_o P hPm hPe).1, (htg_1 P hPm).1, hrep.blkTag P (hm.bFull_eq ▸ hP),
-        hm.blkTag_o P hPe]
-  · have hPm : P < L.maxBlks := (hm.bFull_eq ▸ hP).trans_lt hbf_lt
-    by_cases hPe : P = bp.slabOf b (bp.q b - 1)
-    · dsimp only [BlockPoolState.maybeStartDemoteState]
-      rw [hPe, hm1_p, Function.update_self]
-    · rw [(hblk_o P hPm hPe).2, (htg_1 P hPm).2.1,
-        hrep.blkMeta1 P (hm.bFull_eq ▸ hPlt), hm.blkMeta1_o P hPe]
-  · dsimp only [BlockPoolState.maybeStartDemoteState]
-    have hi_lt : i < L.maxBlks :=
-      (hf.unresLen ▸ hi).trans_le (hcv.unresLen_le_bFull.trans hbf_lt.le)
-    rw [(hm2u_t i hi_lt).2, (htg_1 i hi_lt).2.2]
-    exact (hrep.unresStack i (hf.unresLen ▸ hi)).trans
-      (congrFun hf.unresStack i).symm
-
-private theorem maybeStartDemote_rep_hdr {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hrep : BlockPoolRep L bp s₀.mem)
-    (hh2_1 : t₁.mem (L.hdrBase + 2) = (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).tbHighWater)
-    (hh3_1 : t₁.mem (L.hdrBase + 3) = (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).freeTbTop)
-    (hh_o1 : ∀ j < 8, j ≠ 2 → j ≠ 3 → t₁.mem (L.hdrBase + j) = s₀.mem (L.hdrBase + j))
-    (hh_t : ∀ j < 8, t.mem (L.hdrBase + j) = t₁.mem (L.hdrBase + j)) :
-    let bp' := BlockPoolState.maybeStartDemoteState bp b
-    t.mem (L.hdrBase + 0) = bp'.nSide ∧ t.mem (L.hdrBase + 1) = bp'.unresLen ∧
-    t.mem (L.hdrBase + 2) = bp'.tbHighWater ∧ t.mem (L.hdrBase + 3) = bp'.freeTbTop ∧
-    t.mem (L.hdrBase + 4) = bp'.topSwapAct ∧ t.mem (L.hdrBase + 5) = bp'.topSwapSrc ∧
-    t.mem (L.hdrBase + 6) = bp'.topSwapDst ∧ t.mem (L.hdrBase + 7) = bp'.topSwapCur := by
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  dsimp only [BlockPoolState.maybeStartDemoteState]
-  rw [hf.nSide, hf.unresLen, hf.topSwapAct, hf.topSwapSrc, hf.topSwapDst, hf.topSwapCur]
-  exact
-    ⟨(hh_t 0 (by omega)).trans ((hh_o1 0 (by omega) (by decide) (by decide)).trans hrep.hdr_nSide),
-   (hh_t 1 (by omega)).trans ((hh_o1 1 (by omega) (by decide) (by decide)).trans hrep.hdr_unresLen),
-   (hh_t 2 (by omega)).trans hh2_1, (hh_t 3 (by omega)).trans hh3_1,
-   (hh_t 4 (by omega)).trans
-     ((hh_o1 4 (by omega) (by decide) (by decide)).trans hrep.hdr_topSwapAct),
-   (hh_t 5 (by omega)).trans
-     ((hh_o1 5 (by omega) (by decide) (by decide)).trans hrep.hdr_topSwapSrc),
-   (hh_t 6 (by omega)).trans
-     ((hh_o1 6 (by omega) (by decide) (by decide)).trans hrep.hdr_topSwapDst),
-   (hh_t 7 (by omega)).trans
-     ((hh_o1 7 (by omega) (by decide) (by decide)).trans hrep.hdr_topSwapCur)⟩
-
-private structure MaybeStartDemoteAllocOut (L : BlockPoolLayout) (bp : BlockPoolState) (b : ℕ)
-    (s₀ t₁ : Memory.State) : Prop where
-  hm2_1 : L.rdBlkMeta2 t₁.mem (bp.slabOf b (bp.q b - 1)) =
-    (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1))
-  hm2_o1 : ∀ Q < L.maxBlks, Q ≠ bp.slabOf b (bp.q b - 1) →
-    L.rdBlkMeta2 t₁.mem Q = L.rdBlkMeta2 s₀.mem Q
-  htg_1 : ∀ Q < L.maxBlks, L.rdBlkTag t₁.mem Q = L.rdBlkTag s₀.mem Q ∧
-    L.rdBlkMeta1 t₁.mem Q = L.rdBlkMeta1 s₀.mem Q ∧
-    L.rdUnresStack t₁.mem Q = L.rdUnresStack s₀.mem Q
-  htp_1 : L.rdTbPhysBlk t₁.mem
-    ((bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1))) =
-    bp.slabOf b (bp.q b - 1)
-  htp_o1 : ∀ tb' < 8 * L.M, tb' ≠
-    (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1)) →
-    L.rdTbPhysBlk t₁.mem tb' = L.rdTbPhysBlk s₀.mem tb'
-  hftb_1 : ∀ i < 8 * L.M, L.rdFreeTbStack t₁.mem i = L.rdFreeTbStack s₀.mem i
-  htr_1 : ∀ b' < L.M, ∀ rk < 6 * L.K, L.rdTailRing t₁.mem b' rk = L.rdTailRing s₀.mem b' rk
-
-private structure MaybeStartDemoteWriteOut (L : BlockPoolLayout) (bp : BlockPoolState) (b : ℕ)
-    (t₁ t : Memory.State) : Prop where
-  hbkt_5 : L.rdBktMeta t.mem (L.bktStride * b + 0) = bp.q b - 1 ∧
-    L.rdBktMeta t.mem (L.bktStride * b + 1) = bp.r b + L.K ∧
-    L.rdBktMeta t.mem (L.bktStride * b + 2) = (bp.head b + 5 * L.K) % (6 * L.K) ∧
-    L.rdBktMeta t.mem (L.bktStride * b + 3) = 2 * L.K ∧
-    L.rdBktMeta t.mem (L.bktStride * b + 4) = bp.slabOf b (bp.q b - 1)
-  hbm_o : ∀ b' < L.M, ∀ j < 5, b' ≠ b →
-    L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₁.mem (L.bktStride * b' + j)
-  hblk_w : L.rdBlkTag t.mem (bp.slabOf b (bp.q b - 1)) = 2 ∧
-    L.rdBlkMeta1 t.mem (bp.slabOf b (bp.q b - 1)) = b ∧
-    (∀ Q < L.maxBlks, Q ≠ bp.slabOf b (bp.q b - 1) →
-      L.rdBlkTag t.mem Q = L.rdBlkTag t₁.mem Q ∧ L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 t₁.mem Q) ∧
-    (∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 t₁.mem Q ∧
-      L.rdUnresStack t.mem Q = L.rdUnresStack t₁.mem Q)
-
-private theorem maybeStartDemote_rep {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s₀ t₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
-    (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (hb : b < L.M) (hc0 : bp.actCode b = 0)
-    (hq_pos : 0 < bp.q b) (hm1 : Memory.Modifies (L.hdrReg ∪ L.blkReg ∪ L.tailRingReg) s₀ t₁)
-    (ft₁ : t₁.frontier = s₀.frontier) (hm2 : Memory.Modifies (L.bktMetaReg ∪ L.blkReg) t₁ t)
-    (hh : t.mem (L.hdrBase + 0) = (BlockPoolState.maybeStartDemoteState bp b).nSide ∧
-      t.mem (L.hdrBase + 1) = (BlockPoolState.maybeStartDemoteState bp b).unresLen ∧
-      t.mem (L.hdrBase + 2) = (BlockPoolState.maybeStartDemoteState bp b).tbHighWater ∧
-      t.mem (L.hdrBase + 3) = (BlockPoolState.maybeStartDemoteState bp b).freeTbTop ∧
-      t.mem (L.hdrBase + 4) = (BlockPoolState.maybeStartDemoteState bp b).topSwapAct ∧
-      t.mem (L.hdrBase + 5) = (BlockPoolState.maybeStartDemoteState bp b).topSwapSrc ∧
-      t.mem (L.hdrBase + 6) = (BlockPoolState.maybeStartDemoteState bp b).topSwapDst ∧
-      t.mem (L.hdrBase + 7) = (BlockPoolState.maybeStartDemoteState bp b).topSwapCur)
-    (ha : MaybeStartDemoteAllocOut L bp b s₀ t₁) (hw : MaybeStartDemoteWriteOut L bp b t₁ t) :
-    BlockPoolRep L (BlockPoolState.maybeStartDemoteState bp b) t.mem := by
-  have hd := hval.disj_pairs
-  have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  have hbm_all := fun b' hb' j hj ho => (hw.hbm_o b' hb' j hj ho).trans
-    (rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.1
-      (Disjoint.union_left (Disjoint.union_left hd.1.1 hd.2.1.2.2.1.symm) hd.2.1.2.1.symm)
-      (BlockPoolLayout.bktMeta_idx_lt hval hb' hj) hm1)
-  have htl := maybeStartDemote_rep_tailRing hval hfr hrep hcv hb hc0 hq_pos ft₁ hm2 ha.htr_1
-  have hto := maybeStartDemote_rep_tailOwner hval hfr hrep hcv hb hc0 hq_pos hm1 ft₁ hm2
-  have hm2b := maybeStartDemote_rep_blkMeta2 hrep hcv ha.hm2_1 ha.hm2_o1
-    fun Q hQ => (hw.hblk_w.2.2.2 Q hQ).1
-  have htb := maybeStartDemote_rep_tb hval hfr hrep hcv hb hq_pos ft₁ hm2 ha.htp_1 ha.htp_o1
-    ha.hftb_1
-  have hbkt := maybeStartDemote_rep_bktMeta hrep hcv hb hq_pos hw.hbkt_5.1 hw.hbkt_5.2.1
-    hw.hbkt_5.2.2.1 hw.hbkt_5.2.2.2.1 hw.hbkt_5.2.2.2.2 hbm_all
-  have hsl := maybeStartDemote_rep_slabOf hval hfr hrep hcv hb hq_pos hm1 ft₁ hm2
-  have hbl := maybeStartDemote_rep_blk hrep hcv hb hq_pos ha.htg_1 hw.hblk_w.1 hw.hblk_w.2.1
-    hw.hblk_w.2.2.1 hw.hblk_w.2.2.2
-  exact
-    { M_eq := hm.M_eq.trans hrep.M_eq, K_eq := hm.K_eq.trans hrep.K_eq
-      maxSlabs_eq := by
-        dsimp only [BlockPoolState.maybeStartDemoteState]
-        exact hf.maxSlabs.trans hrep.maxSlabs_eq
-      nSide_lt := by
-        dsimp only [BlockPoolState.maybeStartDemoteState]
-        rw [hf.nSide]
-        exact hrep.nSide_lt
-      nSide_fits := by
-        dsimp only [BlockPoolState.maybeStartDemoteState]
-        exact hf.nSide ▸ hrep.nSide_fits
-      hdr_nSide := hh.1, hdr_unresLen := hh.2.1, hdr_tbHighWater := hh.2.2.1
-      hdr_freeTbTop := hh.2.2.2.1, hdr_topSwapAct := hh.2.2.2.2.1
-      hdr_topSwapSrc := hh.2.2.2.2.2.1, hdr_topSwapDst := hh.2.2.2.2.2.2.1
-      hdr_topSwapCur := hh.2.2.2.2.2.2.2
-      bkt_q := fun b' hb' => (hbkt b' hb').1, bkt_r := fun b' hb' => (hbkt b' hb').2.1
-      bkt_head := fun b' hb' => (hbkt b' hb').2.2.1
-      bkt_actCode := fun b' hb' => (hbkt b' hb').2.2.2.1
-      bkt_actBlk := fun b' hb' => (hbkt b' hb').2.2.2.2
-      bkt_slabOf := hsl, bkt_tailRing := htl, blkTag := fun P hP => (hbl.1 P hP).1
-      blkMeta1 := fun P hP => (hbl.1 P hP.le).2 hP, blkMeta2 := hm2b
-      unresStack := hbl.2, freeTbStack := htb.1, tbPhysBlk := htb.2
-      tailOwnerBkt := fun ti hl => (hto ti hl).1, tailOwnerRing := fun ti hl => (hto ti hl).2 }
+  have a₀ := hrep.to_absRep hval hwf₀ hcv
+  have hhb := maybeStartDemote_hdr_blk_abs a₀ habs
+  have hbt := maybeStartDemote_bkt_tr_abs hval hrep.K_eq hcv hc0 a₀ habs
+  have hsame : ∀ {c : BlockPoolCell}, (∀ i, c ≠ .hdr i) → (∀ i, c ≠ .bktMeta i) →
+      (∀ i, c ≠ .blk i) → (∀ i, c ≠ .tailRing i) →
+      (L.packedLayout hval).abs t.mem c = (L.packedLayout hval).abs s₀.mem c :=
+    fun {c} h1 h2 h3 h4 => by
+      cases c with
+      | hdr i => exact absurd rfl (h1 i)
+      | bktMeta i => exact absurd rfl (h2 i)
+      | blk i => exact absurd rfl (h3 i)
+      | tailRing i => exact absurd rfl (h4 i)
+      | slabOf _ | tailOwner _ =>
+        simp only [habs, maybeStartDemoteUpd, maybeStartDemoteWrUpd, maybeStartDemoteBkt5Upd,
+          startJobWrBlk2Upd, startJobWrBkt2Upd, ite_apply, Function.update_of_ne, ne_eq,
+          reduceCtorEq, not_false_eq_true, ite_self]
+  refine ⟨BlockPoolRep.of_absRep hval hwt hcv' (hf.M.trans hrep.M_eq) (hf.K.trans hrep.K_eq)
+      (hf.maxSlabs.trans hrep.maxSlabs_eq) (hf.nSide ▸ hrep.nSide_lt)
+      { hdr := hhb.1
+        bktMeta := hbt.1
+        bkt_slabOf := fun b' hb' vp hvp =>
+          (hsame (by simp) (by simp) (by simp) (by simp)).trans
+            ((a₀.bkt_slabOf b' hb' vp (by
+              by_cases he : b' = b
+              · subst he
+                have : (BlockPoolState.maybeStartDemoteState bp b').q b' = bp.q b' - 1 :=
+                  Function.update_self ..
+                omega
+              · exact ((Function.update_of_ne he ..).trans (congrFun hf.q b')) ▸ hvp)).trans
+              (congrFun (congrFun hf.slabOf b') vp).symm)
+        bkt_tailRing := hbt.2.1
+        blkTag := fun P hP => (hhb.2.1 P hP).1
+        blkMeta1 := fun P hP => (hhb.2.1 P hP.le).2.1 hP
+        blkMeta2 := fun P hP => (hhb.2.1 P hP).2.2
+        unresStack := hhb.2.2
+        freeTbStack := hbt.2.2.1
+        tbPhysBlk := hbt.2.2.2
+        tailOwnerBkt := fun u hu => (hsame (by simp) (by simp) (by simp) (by simp)).trans
+          ((a₀.tailOwnerBkt u (maybeStartDemote_liveTail hcv hc0 hu)).trans
+            (congrFun hf.tailOwnerBkt u).symm)
+        tailOwnerRing := fun u hu => (hsame (by simp) (by simp) (by simp) (by simp)).trans
+          ((a₀.tailOwnerRing u (maybeStartDemote_liveTail hcv hc0 hu)).trans
+            (congrFun hf.tailOwnerRing u).symm) },
+    BlockPoolLayout.BktMetaOtherFrame.of_abs hval fun b' _ s hs5 hslt => by
+      have := hval.hbktStride
+      simp only [habs, maybeStartDemoteUpd, maybeStartDemoteWrUpd, maybeStartDemoteBkt5Upd,
+        startJobWrBlk2Upd, startJobWrBkt2Upd, ite_apply, Function.update_of_ne, ne_eq,
+        reduceCtorEq, not_false_eq_true, ite_self,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
+      update_simp⟩
 
 private theorem maybeStartDemote_setup {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ : Memory.State} (hval : L.Valid w) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
@@ -1548,13 +986,7 @@ private theorem maybeStartDemote_setup {w b : ℕ} {L : BlockPoolLayout} {bp : B
     (0 < s₀.mem (L.hdrBase + 3) →
       L.rdFreeTbStack s₀.mem (s₀.mem (L.hdrBase + 3) - 1) < 8 * L.M) ∧
     (s₀.mem (L.hdrBase + 3) = 0 → s₀.mem (L.hdrBase + 2) < 8 * L.M) ∧
-    bp.q b - 1 < 2 ^ L.ptrBits ∧ bp.r b + L.K < 2 ^ L.ptrBits ∧
-    (if 0 < bp.freeTbTop then L.rdFreeTbStack s₀.mem (bp.freeTbTop - 1) else bp.tbHighWater) =
-      (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1)) ∧
-    (if 0 < bp.freeTbTop then bp.tbHighWater else bp.tbHighWater + 1) =
-      (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).tbHighWater ∧
-    (if 0 < bp.freeTbTop then bp.freeTbTop - 1 else bp.freeTbTop) =
-      (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).freeTbTop := by
+    bp.q b - 1 < 2 ^ L.ptrBits ∧ bp.r b + L.K < 2 ^ L.ptrBits := by
   have hM := hrep.M_eq
   have hK := hrep.K_eq
   have hpb := ptr_bounds hval
@@ -1563,39 +995,19 @@ private theorem maybeStartDemote_setup {w b : ℕ} {L : BlockPoolLayout} {bp : B
   have hP_lt : bp.slabOf b (bp.q b - 1) < L.maxBlks :=
     (hcv.slab_fwd b (hM ▸ hb) (bp.q b - 1) hvp_lt).1.trans hbf_lt
   have hr_lt : bp.r b < 6 * L.K := hK ▸ (hcv.bkt_bounds b (hM ▸ hb)).2.1
-  have hft_le : s₀.mem (L.hdrBase + 3) ≤ 8 * L.M := hrep.hdr_freeTbTop ▸ hM ▸ hcv.freeTbTop_le_max
-  have hpop : 0 < s₀.mem (L.hdrBase + 3) →
-      L.rdFreeTbStack s₀.mem (s₀.mem (L.hdrBase + 3) - 1) < 8 * L.M := fun hp => by
-    rw [hrep.hdr_freeTbTop] at hp ⊢
-    rw [hrep.freeTbStack _ (by omega)]
-    exact hM ▸ hcv.freeTbStack_top_lt hp
-  have hnew : s₀.mem (L.hdrBase + 3) = 0 → s₀.mem (L.hdrBase + 2) < 8 * L.M := fun hz => by
-    rw [hrep.hdr_freeTbTop] at hz
-    rw [hrep.hdr_tbHighWater, ← hM]
-    exact hcv.tbHighWater_lt_of_freeTbTop_zero hz
-  have hq_fit : bp.q b - 1 < 2 ^ L.ptrBits :=
-    (hvp_lt.trans_le (hcv.bkt_bounds b (hM ▸ hb)).1).trans (hrep.maxSlabs_eq ▸ hpb.2.2.2.2.2.1)
-  have hr_fit : bp.r b + L.K < 2 ^ L.ptrBits :=
-    (by omega : bp.r b + L.K < 8 * L.K).trans_le ((Nat.le_mul_of_pos_left _ hval.hM).trans
-      (by
-        rw [show 8 * L.M * L.K = L.M * (8 * L.K) by ring] at hpb
-        exact hpb.2.2.2.2.1))
-  have hall_eq : (if 0 < bp.freeTbTop then L.rdFreeTbStack s₀.mem (bp.freeTbTop - 1)
-      else bp.tbHighWater) =
-      (bp.allocTbFor (bp.slabOf b (bp.q b - 1))).blkMeta2 (bp.slabOf b (bp.q b - 1)) := by
-    rw [(bp.allocTbFor_meta2_top (bp.slabOf b (bp.q b - 1))).1]
-    split_ifs with hp
-    · exact hrep.freeTbStack _ (Nat.sub_lt hp Nat.one_pos)
-    · rfl
-  refine ⟨hP_lt, hft_le, hpop, hnew, hq_fit, hr_fit, hall_eq, ?_, ?_⟩
-  · unfold BlockPoolState.allocTbFor
-    split_ifs
-    · rfl
-    · rfl
-  · unfold BlockPoolState.allocTbFor
-    split_ifs
-    · rfl
-    · rfl
+  refine ⟨hP_lt, hrep.hdr_freeTbTop ▸ hM ▸ hcv.freeTbTop_le_max,
+    fun hp => by
+      rw [hrep.hdr_freeTbTop] at hp ⊢
+      rw [hrep.freeTbStack _ (by omega)]
+      exact hM ▸ hcv.freeTbStack_top_lt hp,
+    fun hz => by
+      rw [hrep.hdr_freeTbTop] at hz
+      rw [hrep.hdr_tbHighWater, ← hM]
+      exact hcv.tbHighWater_lt_of_freeTbTop_zero hz,
+    (hvp_lt.trans_le (hcv.bkt_bounds b (hM ▸ hb)).1).trans (hrep.maxSlabs_eq ▸ hpb.2.2.2.2.2.1),
+    (by omega : bp.r b + L.K < 8 * L.K).trans_le ((Nat.le_mul_of_pos_left _ hval.hM).trans (by
+      rw [show 8 * L.M * L.K = L.M * (8 * L.K) by ring] at hpb
+      exact hpb.2.2.2.2.1))⟩
 
 private theorem maybeStartDemoteRead_ft {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
@@ -1620,37 +1032,40 @@ private theorem maybeStartDemoteRead_ft {w b : ℕ} {L : BlockPoolLayout} {bp : 
 private theorem maybeStartDemoteProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
     (hfr : L.inFrontier s₀.frontier) (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid)
+    (hcv' : (BlockPoolState.maybeStartDemoteState bp b).CoreValid)
     (hb : b < L.M) (hc0 : bp.actCode b = 0) (hq_pos : 0 < bp.q b) :
     Memory.FramedTriple w s₀ (maybeStartDemoteProg (L, b)) 48 L.footprint fun r t =>
       r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
       BlockPoolRep L (BlockPoolState.maybeStartDemoteState bp b) t.mem ∧
       L.BktMetaOtherFrame s₀.mem t.mem := by
-  obtain ⟨hP_lt, hft_le, hpop, hnew, hq_fit, hr_fit, hall_eq, h2e, h3e⟩ :=
+  obtain ⟨hP_lt, hft_le, hpop, hnew, hq_fit, hr_fit⟩ :=
     maybeStartDemote_setup hval hrep hcv hb hq_pos
   have hrd := maybeStartDemoteRead_ft hval hfr hrep hcv hb hq_pos
-  obtain ⟨_, t₁, -, -, hal, hm1, _, ft₁, hw₁, hh2, hh3, hh_o, hm2_1, hm2_o, htg_1, htp_1, htp_o,
-    hftb_1, htr_1⟩ := (allocTbForProg_framedTriple hval hwf hfr hP_lt hft_le hpop hnew).exists_eq
-  obtain ⟨_, t, -, -, hwr, hm2, _, ft, hw, hh_t, hbm0, hbm1, hbm2, hbm3, hbm4, hbm_o, hbmo2,
-    htg_p, hm1_p, hblk_o, hm2u⟩ := (maybeStartDemote_writes_ft (hd_b := bp.head b) hval hw₁
-    (ft₁ ▸ hfr) hb hP_lt hq_fit hr_fit).exists_eq
-  unfold maybeStartDemoteProg
-  framed_triple
-  · exact Set.union_subset (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1)
-      L.reg_sub_fp.2.2.2.1
-  · exact Set.union_subset L.reg_sub_fp.2.1 L.reg_sub_fp.2.2.2.2.1
-  · rw [hrep.hdr_tbHighWater] at hh2 hm2_1 htp_1 htp_o
-    rw [hrep.hdr_freeTbTop] at hh2 hh3 hm2_1 htp_1 htp_o
-    rw [h2e] at hh2
-    rw [h3e] at hh3
-    rw [hall_eq] at hm2_1 htp_1 htp_o
-    have hrep' := maybeStartDemote_rep hval hfr hrep hcv hb hc0 hq_pos hm1 ft₁ hm2
-      (maybeStartDemote_rep_hdr hrep hh2 hh3 hh_o hh_t)
-      ⟨hm2_1, hm2_o, htg_1, htp_1, htp_o, hftb_1, htr_1⟩
-      ⟨⟨hbm0, hbm1, hbm2, hbm3, hbm4⟩, hbm_o, ⟨htg_p, hm1_p, hblk_o, hm2u⟩⟩
-    have hd := hval.disj_pairs
-    have hbmo1 := BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr
-      (Disjoint.union_left (Disjoint.union_left hd.1.1 hd.2.1.2.2.1.symm) hd.2.1.2.1.symm) hm1
-    exact ⟨rfl, ft.trans ft₁, hw, hrep', hbmo1.trans hbmo2⟩
+  have htb_mem : (if 0 < s₀.mem (L.hdrBase + 3) then
+      L.rdFreeTbStack s₀.mem (s₀.mem (L.hdrBase + 3) - 1) else s₀.mem (L.hdrBase + 2)) =
+      if 0 < bp.freeTbTop then bp.freeTbStack (bp.freeTbTop - 1) else bp.tbHighWater := by
+    rw [hrep.hdr_freeTbTop, hrep.hdr_tbHighWater]
+    split_ifs with hp
+    · exact hrep.freeTbStack _ (Nat.sub_lt hp Nat.one_pos)
+    · rfl
+  have hchain : Memory.FramedTriple w s₀
+      (do allocTbForProg (L, bp.slabOf b (bp.q b - 1))
+          maybeStartDemoteWritesProg
+            (L, (b, (bp.q b, (bp.r b, (bp.head b, bp.slabOf b (bp.q b - 1)))))))
+      40 L.footprint
+      (AbsPost L hval s₀ (maybeStartDemoteUpd L ((L.packedLayout hval).abs s₀.mem) bp b)) :=
+    ft_abs_seq (allocTbForProg_framedTriple_abs hval hwf hfr hP_lt hft_le hpop hnew)
+      (Set.union_subset (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1)
+        L.reg_sub_fp.2.2.2.1)
+      (Set.union_subset L.reg_sub_fp.2.1 L.reg_sub_fp.2.2.2.2.1) fun _ f₁ hw₁ g₁ =>
+      (maybeStartDemote_writes_abs hval hw₁ (f₁ ▸ hfr) hb hP_lt hq_fit hr_fit).mono le_rfl
+        fun _ _ ⟨hr, ft, hwt, habs⟩ => ⟨hr, ft, hwt, by
+          rw [habs, g₁, htb_mem, hrep.hdr_freeTbTop, hrep.hdr_tbHighWater]⟩
+  dsimp only [maybeStartDemoteProg]
+  exact Memory.FramedTriple.call_eq (c₂ := 40) hrd (Set.empty_subset _)
+    (hchain.mono le_rfl fun _ t ⟨hr, f, hw, habs⟩ =>
+      let ⟨hrep', hbmo⟩ := maybeStartDemote_rep_of_abs hval hwf hw hrep hcv hcv' hc0 habs
+      ⟨hr, f, hw, hrep', hbmo⟩)
 
 private def MaybeStartDemoteMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (L, b), s => ∃ bp, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
@@ -1675,10 +1090,8 @@ private theorem realizesBounded_maybeStartDemoteRead :
     | exact hval
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 0) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 1) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 2) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (by omega)
     | (have hq0 : L.rdBktMeta s.mem (L.bktStride * b) = bp.q b := hrep.bkt_q b hb
        repeat
          first
@@ -1707,15 +1120,11 @@ private theorem realizesBounded_maybeStartDemoteWrBkt5 :
     have := hval.bounds_for_omega
     have hpb := ptr_bounds hval
   all_goals first
-    | exact hval
-    | exact hb
-    | exact hP
+    | exact hval | exact hb | exact hP
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 0) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 1) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 2) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (by omega)
     | exact (by omega : 2 * L.K < 6 * L.K).trans_le hpb.2.2.1
     | (have : 2 ^ L.ptrBits ≤ 2 ^ w :=
          Nat.pow_le_pow_right (by decide : 0 < 2) hpb.2.2.2.2.2.2.2.1
@@ -1751,32 +1160,6 @@ private theorem realizesBounded_maybeStartDemoteWrites :
     | exact h6K_f
     | omega | fits
 
-private theorem maybeStartDemoteRead_res {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {s : Memory.State} (hrep : BlockPoolRep L bp s.mem) (hb : b < L.M) (hq_pos : 0 < bp.q b) :
-    (Memory.spec 0).clientState s (maybeStartDemoteReadProg (L, b)) = s ∧
-    (Memory.spec 0).clientResult s (maybeStartDemoteReadProg (L, b)) =
-      (bp.q b, (bp.r b, (bp.head b, bp.slabOf b (bp.q b - 1)))) := by
-  have hvp_lt : bp.q b - 1 < bp.q b := Nat.sub_lt hq_pos Nat.one_pos
-  unfold maybeStartDemoteReadProg
-  refine ⟨?_, ?_⟩
-  · repeat
-      first
-      | rw [StateTransitionSpec.clientState_bind, clientState_rdBktMetaProg]
-      | rw [StateTransitionSpec.clientState_bind, clientState_rdSlabOfIdxProg]
-    exact StateTransitionSpec.clientState_pure ..
-  · rw [StateTransitionSpec.clientResult_bind, clientState_rdBktMetaProg,
-      clientResult_rdBktMetaProg, hrep.bkt_q b hb]
-    rw [StateTransitionSpec.clientResult_bind, clientState_rdBktMetaProg,
-      clientResult_rdBktMetaProg, hrep.bkt_r b hb]
-    rw [StateTransitionSpec.clientResult_bind, clientState_rdBktMetaProg,
-      clientResult_rdBktMetaProg, hrep.bkt_head b hb]
-    rw [StateTransitionSpec.clientResult_bind, clientState_rdSlabOfIdxProg,
-      clientResult_rdSlabOfIdxProg]
-    change (Memory.spec 0).clientResult s
-      (pure (bp.q b, (bp.r b, (bp.head b, L.rdSlabOf s.mem b (bp.q b - 1))))) = _
-    rw [hrep.bkt_slabOf b hb (bp.q b - 1) hvp_lt]
-    exact StateTransitionSpec.clientResult_pure ..
-
 private theorem realizesBounded_maybeStartDemote :
     RealizesBounded .exact maybeStartDemoteProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ))
@@ -1793,9 +1176,10 @@ private theorem realizesBounded_maybeStartDemote :
     | exact ⟨bp, hval, hfr, hrep, hcv, hb, hc0, hq_pos⟩
     | exact hval
     | exact hb
-    | (obtain ⟨hP_lt, hft_le, hpop, hnew, hq_fit, hr_fit, _, _, _⟩ :=
+    | (obtain ⟨hP_lt, hft_le, hpop, hnew, hq_fit, hr_fit⟩ :=
          maybeStartDemote_setup hval hrep hcv hb hq_pos
-       obtain ⟨hrd_st, hrd_res⟩ := maybeStartDemoteRead_res hrep hb hq_pos
+       obtain ⟨hrd_res, hrd_st⟩ := (framedTriple_iff_realization.mp
+         (maybeStartDemoteRead_ft hval hfr hrep hcv hb hq_pos)).2.2.2
        repeat first | rw [hrd_st] | rw [hrd_res]
        have hhd_lt : bp.head b < 6 * L.K :=
          hrep.K_eq ▸ (hcv.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
@@ -1855,16 +1239,18 @@ private theorem maybeStartBktJobProg_framedTriple {w b : ℕ} {L : BlockPoolLayo
     have hrq := hrep.bkt_q b hb ▸ ft_rdBktMeta hval hfr
       (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0) (by omega))
     by_cases hp : 5 * L.K ≤ bp.r b ∧ bp.q b < L.maxSlabs ∧ 5 ≤ bp.unresLen
-    · unfold BlockPoolState.maybeStartBktJob
-      rw [ite_eq_right hc, ite_eq_left (by rwa [hK, hms])]
+    · have hcv' := (hcv.maybeStartBktJob_spec (hrep.M_eq ▸ hb)).1
+      unfold BlockPoolState.maybeStartBktJob at hcv' ⊢
+      rw [ite_eq_right hc, ite_eq_left (by rwa [hK, hms])] at hcv' ⊢
       obtain ⟨_, _, -, -, hmp, -, hpost⟩ :=
-        (maybeStartPromoteProg_framedTriple hval hwf hfr hrep hcv hb hc0 hp.2.2).exists_eq
+        (maybeStartPromoteProg_framedTriple hval hwf hfr hrep hcv hcv' hb hc0 hp.2.2).exists_eq
       framed_triple [hc, hrep.hdr_unresLen, hp]
     · by_cases hd : 0 < bp.q b ∧ 2 * bp.r b ≤ 7 * L.K
-      · unfold BlockPoolState.maybeStartBktJob
-        rw [ite_eq_right hc, ite_eq_right (by rwa [hK, hms]), ite_eq_left (by rwa [hK])]
+      · have hcv' := (hcv.maybeStartBktJob_spec (hrep.M_eq ▸ hb)).1
+        unfold BlockPoolState.maybeStartBktJob at hcv' ⊢
+        rw [ite_eq_right hc, ite_eq_right (by rwa [hK, hms]), ite_eq_left (by rwa [hK])] at hcv' ⊢
         obtain ⟨_, _, -, -, hmd, -, hpost⟩ :=
-          (maybeStartDemoteProg_framedTriple hval hwf hfr hrep hcv hb hc0 hd.1).exists_eq
+          (maybeStartDemoteProg_framedTriple hval hwf hfr hrep hcv hcv' hb hc0 hd.1).exists_eq
         framed_triple [hc, hrep.hdr_unresLen, hp, hd]
       · unfold BlockPoolState.maybeStartBktJob
         rw [ite_eq_right hc, ite_eq_right (by rwa [hK, hms]), ite_eq_right (by rwa [hK])]
@@ -1895,12 +1281,10 @@ private theorem realizesBounded_maybeStartBktJob :
     have := hval.bounds_for_omega
   all_goals first
     | exact hval
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 1) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 0) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (by omega)
     | (have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
        have hhf := hval.hfitRegs.1
        have hr_lt : bp.r b < 6 * L.K := hrep.K_eq ▸ (hcv.bkt_bounds b (hrep.M_eq ▸ hb)).2.1

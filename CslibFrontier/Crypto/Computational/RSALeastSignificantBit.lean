@@ -58,8 +58,8 @@ recovers `x` exactly whenever the predictor is always correct on the modulus (`e
 and a challenge residue; `RSAPredictor.IsPPT` reads `encRSAInput`, like `RSAInverter.IsPPT`, and
 writes a bit.
 
-[KatzLindell2020], Theorem 12.31, states that the least significant bit is hard-core
-for RSA whenever RSA is hard: under `RSAOneWay gen`, every PPT predictor has negligible
+[KatzLindell2020], Theorem 12.31 (locator not verified), states that the least significant bit is
+hard-core for RSA whenever RSA is hard: under `RSAOneWay gen`, every PPT predictor has negligible
 `Game.guessingAdvantage` in `rsaLSBGame gen`. Its proof must handle predictors that are only
 noticeably better than a fair guess; that reconstruction is not formalized here, and the theorem is
 not stated as an assumption either, since a premise would stand in for its proof (#5578).
@@ -73,7 +73,8 @@ strings, so it cannot express a predicate of a uniform residue under generated R
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Section 12.5.3, pp. 443–445 (Theorem 12.31 and the noiseless doubling inversion).
+  Section 12.5.3, pp. 443–445 (Theorem 12.31 and the noiseless doubling inversion; locator not
+  verified).
 -/
 
 public section

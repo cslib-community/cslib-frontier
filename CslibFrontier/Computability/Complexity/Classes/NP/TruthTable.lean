@@ -76,7 +76,7 @@ theorem PolyTimePTTReducible.mem_NP {L : Set α} {B : Set β}
     (h : PolyTimePTTReducible encA encB L B) (hB : B ∈ NP encB) : L ∈ NP encA := by
   classical
   obtain ⟨r, q, d, ⟨hr, hq, hd, hmono⟩, hL⟩ := h
-  obtain ⟨pB, VB, hVB, hVspec⟩ := hB
+  obtain ⟨pB, VB, hVB, hVspec⟩ := Cslib.Complexity.mem_NP.1 hB
   -- Whether the `i`-th listed string is a valid witness for the query `q (a, i)`.
   let confirmed : α → List (List Bool) → ℕ → Bool := fun a ws i =>
     decide ((ws.getD i []).length = pB.eval (encB (q (a, i))).length) &&

@@ -670,16 +670,14 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
         clientState_bind_write, clientState_bind_write, clientState_pure]
       dsimp only
       refine ⟨by omega, fun a ha => ?_, fun v hv => ?_, fun v hv => ?_⟩
-      · update_simp
-        exact hlo a ha
+      · update_simp using hlo a ha
       · rw [Function.update_of_ne (by wram_omega [v.isLt])]
         by_cases hvk : v.val = k
         · rw [hvk, Function.update_self, hz, hdin, hdout]
-        · rw [Function.update_of_ne (by omega)]; exact hout v (by omega)
+        · update_simp using hout v (by omega)
       · by_cases hvk : v.val = k
         · rw [hvk, Function.update_self, hdout]
-        · update_simp
-          exact hside v (by omega))
+        · update_simp using hside v (by omega))
     (n := n) (a := 0) (s := st)
     ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ h => absurd h (Nat.not_lt_zero _)⟩
