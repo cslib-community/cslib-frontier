@@ -55,7 +55,8 @@ with the random oracle replaced by a correlation robust hash as §5 describes (p
   is replaced by §5's argument that the masks of the unchosen entries are jointly pseudorandom
   given the receiver's view; here that argument is an exact game equality.
 
-Theorems 2 (p. 147) and 3 (p. 157) are not formalized. They concern oblivious transfer in the
+Theorems 2 (p. 147) and 3 (p. 157) are not formalized (malicious OT/MPC security and OT-hybrid
+composition are tracked in #1212, #6045, and #5293). They concern oblivious transfer in the
 source's default sense, secure against malicious parties (p. 146): the fully secure variant of
 §4 (p. 154), modified for correlation robustness in Theorem 3, composed with the reduction of
 `OT^k_m` to `OT^k_k` with a pseudorandom generator (§2.2, p. 151, and Appendix B). The
@@ -523,8 +524,8 @@ These are the two Claims of [IshaiKilianNissimPetrank2003] §3.1 for Fig. 1, the
 correlation robust hash as §5 describes (p. 157): `n` ideal base transfers of `(m n)`-bit strings
 (the source's `OT^k_m` hybrid), and bit transfers with one hash at every position. Theorems 2 and
 3 of the source, which concern the fully secure variant of §4 composed with the reduction of
-`OT^k_m` to `OT^k_k`, are not formalized. Environments are uniform and choose the inputs, and
-corruption is static and of one party (module documentation). The simulators are
+`OT^k_m` to `OT^k_k`, are not formalized (#1212, #6045, #5293). Environments are uniform and choose
+the inputs, and corruption is static and of one party (module documentation). The simulators are
 `iknpSenderSim`, perfect, and `iknpReceiverSim`, certified by `isPPT_iknpSenderSim` and
 `isPPT_iknpReceiverSim`; the reduction is certified by `isPPT_iknpReceiverToCR`. -/
 theorem iknpSemiHonestSecure {hash : List Bool → Bool} {m : ℕ → ℕ} (h : CorrelationRobust hash)

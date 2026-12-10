@@ -89,10 +89,11 @@ The distinguishing games `Scheme.privacyGame` and `Scheme.dataPrivacyGame` are b
   scheme `parallelToyScheme` (in `Cslib.Crypto.Protocols.PIR.Symmetric.Toy`; not from the source)
   is perfectly correct, perfectly private for every batch tuple, and perfectly data private, so
   the bound is not vacuous for genuine batches `k ≥ 2`.
-* **Omitted results.** Theorem 6.2 itself (random oracle model, interactive online phase, online
-  client randomness), the random-oracle lower bounds of Sections 3–5, the shared-randomness
-  statements Lemma 6.3 and Theorem 6.4, the PRF inner-product toy scheme of Section 6.3, and the
-  generic-2PC construction of Sections 6.4–6.5 (Theorem 6.5) are not formalized here.
+* **Omitted results (#6041, #4088).** Theorem 6.2 itself (random oracle model, interactive online
+  phase, online client randomness), the random-oracle lower bounds of Sections 3–5, the
+  shared-randomness statements Lemma 6.3 and Theorem 6.4, the PRF inner-product toy scheme of
+  Section 6.3, and the generic-2PC construction of Sections 6.4–6.5 (Theorem 6.5) are not
+  formalized here.
 
 ## Main definitions
 
@@ -679,13 +680,13 @@ theorem two_pow_le_card_state [Fintype St] (hn : 2 ≤ n) (hkn : k ≤ n)
 
 /-- **Restricted-model batch limitation.** This is not Theorem 6.2 of
 [Hoover, Persiano and Yeo][HooverPersianoYeo2026], which is stated in the random oracle model and
-allows an interactive online phase with online client randomness. In the restricted model of
-`correct_le_card_div_two_pow` (plain model, one online round, deterministic online client), when
-`2 ≤ n`, `s < k ≤ n`, `Fintype.card St ≤ 2 ^ s`, and `ε > 1 - 2 ^ (s - k)`, no `k`-batch SPIR
-scheme can be simultaneously `ε`-correct, perfectly private, and perfectly data private. Here
-`ε` is a success probability as in Definition 6.1, and `1 - 2 ^ (s - k)` is the threshold stated
-in the first version, arXiv:2607.06451v1 (p. 46). The pinned version, arXiv:2607.06451v3,
-states `ε > 2 ^ (s - k)` (p. 52); that form is `correct_le_two_pow_sub`. -/
+allows an interactive online phase with online client randomness (tracked in #6041 and #4088). In
+the restricted model of `correct_le_card_div_two_pow` (plain model, one online round, deterministic
+online client), when `2 ≤ n`, `s < k ≤ n`, `Fintype.card St ≤ 2 ^ s`, and `ε > 1 - 2 ^ (s - k)`, no
+`k`-batch SPIR scheme can be simultaneously `ε`-correct, perfectly private, and perfectly data
+private. Here `ε` is a success probability as in Definition 6.1, and `1 - 2 ^ (s - k)` is the
+threshold stated in the first version, arXiv:2607.06451v1 (p. 46). The pinned version,
+arXiv:2607.06451v3, states `ε > 2 ^ (s - k)` (p. 52); that form is `correct_le_two_pow_sub`. -/
 theorem batchSPIR_limitation [Fintype St] {s : ℕ} {ε : ℝ} (hn : 2 ≤ n) (hsk : s < k)
     (hkn : k ≤ n) (hst : Fintype.card St ≤ 2 ^ s)
     (hε : 1 - (2 : ℝ) ^ ((s : ℤ) - (k : ℤ)) < ε) (hpriv : P.IsPerfectlyPrivate)
@@ -702,11 +703,11 @@ theorem batchSPIR_limitation [Fintype St] {s : ℕ} {ε : ℝ} (hn : 2 ≤ n) (h
 end Scheme
 
 /-- Existential form of `Scheme.batchSPIR_limitation`. This is not Theorem 6.2 of
-[Hoover, Persiano and Yeo][HooverPersianoYeo2026] (random oracle model, online client
-randomness): in the restricted model of `Scheme` (plain model, one online round, deterministic
-online client), for `2 ≤ n`, `s < k ≤ n`, and `ε > 1 - 2 ^ (s - k)`, there does not exist a
-`k`-batch SPIR scheme with `Fintype.card St ≤ 2 ^ s` that is `ε`-correct, perfectly private, and
-perfectly data private. -/
+[Hoover, Persiano and Yeo][HooverPersianoYeo2026] (random oracle model, online client randomness;
+tracked in #6041 and #4088): in the restricted model of `Scheme` (plain model, one online round,
+deterministic online client), for `2 ≤ n`, `s < k ≤ n`, and `ε > 1 - 2 ^ (s - k)`, there does not
+exist a `k`-batch SPIR scheme with `Fintype.card St ≤ 2 ^ s` that is `ε`-correct, perfectly
+private, and perfectly data private. -/
 theorem not_exists_scheme_of_lt {n k s : ℕ} {R St Toff Tu Td : Type} [Fintype St] {ε : ℝ}
     (hn : 2 ≤ n) (hsk : s < k) (hkn : k ≤ n) (hst : Fintype.card St ≤ 2 ^ s)
     (hε : 1 - (2 : ℝ) ^ ((s : ℤ) - (k : ℤ)) < ε) :

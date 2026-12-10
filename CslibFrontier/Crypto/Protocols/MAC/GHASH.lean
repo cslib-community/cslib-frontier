@@ -120,8 +120,8 @@ of different lengths. -/
 theorem ghash_cons_zero (k : F) (z : List F) : ghash k (0 :: z) = ghash k z := by
   rw [ghash_cons, zero_mul, zero_add]
 
-/-- The hash of [KatzLindell2020], Theorem 4.17 is GHASH of the message followed by its length
-code. -/
+/-- The hash of [KatzLindell2020], Theorem 4.17 (locator not verified) is GHASH of the message
+followed by its length code. -/
 theorem PolynomialEvaluation.hash_eq_ghash (encodeLength : Fin ℓ → F) (k : F) (m : Message F ℓ) :
     hash encodeLength k m = ghash k (coefficients encodeLength m) := by
   rw [PolynomialEvaluation.hash, ghash]

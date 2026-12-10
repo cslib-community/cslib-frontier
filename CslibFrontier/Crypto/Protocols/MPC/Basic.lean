@@ -18,11 +18,12 @@ protocols over pairwise private authenticated point-to-point channels with `k`-a
 calls (`MultiOracleSpec`), together with Goldreich's joint view-and-output definition of perfect
 semi-honest privacy against static coalitions (`PerfectSemiHonestPrivate`).
 
-`PerfectSemiHonestPrivate` departs from Goldreich's Definitions 7.2.1 and 7.5.1 in two ways.
-Privacy is exact equality of distributions, not computational indistinguishability. The coalition
-simulators are arbitrary `ProbComp` values with no efficiency requirement, whereas Goldreich asks
-for a probabilistic polynomial-time simulator. Efficient simulators for the $\text{OT}_1^4$
-completeness theorem are certified separately, in `CslibFrontier.Crypto.Protocols.MPC.PolyTime`.
+`PerfectSemiHonestPrivate` departs from [Goldreich2004], Definitions 7.2.1 and 7.5.1 (locator not
+verified) in two ways. Privacy is exact equality of distributions, not computational
+indistinguishability. The coalition simulators are arbitrary `ProbComp` values with no efficiency
+requirement, whereas Goldreich asks for a probabilistic polynomial-time simulator. Efficient
+simulators for the $\text{OT}_1^4$ completeness theorem are certified separately, in
+`CslibFrontier.Crypto.Protocols.MPC.PolyTime`.
 
 Each party's view (`PartyView`) is derived from the protocol execution: it records only that
 party's own input `x i`, its own private coins `r i` drawn from `proto.sampleCoins i`, the messages
@@ -85,15 +86,15 @@ deterministically from its own `PartyView`.
   and preservation under local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_of_deterministic`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateLe_of_deterministic`: for deterministic
-  functionalities, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8)
-  together with output correctness on the support yields full joint view-and-output privacy
-  (Eq. 7.40, cf. Eqs. 7.9–7.10).
+  functionalities, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8,
+  locator not verified) together with output correctness on the support yields full joint
+  view-and-output privacy (Eq. 7.40, cf. Eqs. 7.9–7.10, locator not verified).
 
 ## References
 
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
   Section 7.2.2.1 (Definition 7.2.1, pp. 620–622), Section 7.5.1.2 (Definition 7.5.1, pp. 696–697),
-  and Section 7.5.2.1 (Definitions 7.5.5–7.5.6, pp. 701–702).
+  and Section 7.5.2.1 (Definitions 7.5.5–7.5.6, pp. 701–702) (locator not verified).
 -/
 
 @[expose] public section
@@ -104,7 +105,8 @@ open Probability
 
 /-! ### Multi-party oracle specifications and worlds -/
 
-/-- Specification of `k`-ary oracle operations (Goldreich Def. 7.5.5, pp. 701–702). -/
+/-- Specification of `k`-ary oracle operations ([Goldreich2004], Def. 7.5.5, pp. 701–702, locator
+not verified). -/
 structure MultiOracleSpec where
   /-- The type of oracle operations. -/
   Op : Type
@@ -273,7 +275,8 @@ def Schedule.Received.split {m : ℕ} {spec : MultiOracleSpec}
   | nil => rfl
   | cons _ sc₁ ih => simp [Schedule.Received.append, Schedule.Received.split, ih]
 
-/-- Party `i`'s complete view of an execution along schedule `sc` (Goldreich Def. 7.2.1, p. 620). -/
+/-- Party `i`'s complete view of an execution along schedule `sc` ([Goldreich2004], Def. 7.2.1,
+p. 620, locator not verified). -/
 @[ext] structure PartyView {m : ℕ} {spec : MultiOracleSpec}
     (In Coins : Fin m → Type) (sc : Schedule m spec) (i : Fin m) where
   /-- Party `i`'s input. -/
@@ -514,7 +517,8 @@ theorem Protocol.snd_eq_outputOfView_of_mem_support_evalWith {m : ℕ} {spec : M
   rfl
 
 /-- Real joint distribution of the coalition `I`'s views and all `m` parties' outputs when running
-`proto` in world `W` on inputs `x` (Goldreich Def. 7.5.1, Eq. 7.40, p. 696). -/
+`proto` in world `W` on inputs `x` ([Goldreich2004], Def. 7.5.1, Eq. 7.40, p. 696, locator not
+verified). -/
 noncomputable def Protocol.realJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
     (W : MultiOracleWorld spec) (I : Finset (Fin m)) (x : (i : Fin m) → In i) :
@@ -550,11 +554,11 @@ abbrev SetupSimulator {m : ℕ} {spec : MultiOracleSpec} (sc : Schedule m spec)
     (X In Coins Out : Fin m → Type) (I : Finset (Fin m)) :=
   ((i : I) → X i) → ((i : I) → Out i) → ProbComp ((i : I) → PartyView In Coins sc i)
 
-/-- Ideal joint view-and-output sampler (Goldreich Def. 7.2.1 Eqs. 7.9–7.10, p. 620; Def. 7.5.1
-Eq. 7.40, p. 696): samples the full functionality output `y ← f x`, feeds the coalition's inputs
-and outputs to the simulator `S`, and returns `(v, y)`. The simulated views may belong to a
-protocol whose party inputs come from a trusted setup (`SetupSimulator`); without a setup `S` is a
-`CoalitionSimulator`. -/
+/-- Ideal joint view-and-output sampler ([Goldreich2004], Def. 7.2.1 Eqs. 7.9–7.10, p. 620;
+Def. 7.5.1 Eq. 7.40, p. 696; locator not verified): samples the full functionality output
+`y ← f x`, feeds the coalition's inputs and outputs to the simulator `S`, and returns `(v, y)`.
+The simulated views may belong to a protocol whose party inputs come from a trusted setup
+(`SetupSimulator`); without a setup `S` is a `CoalitionSimulator`. -/
 def idealJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {X In Coins Out : Fin m → Type} (f : Functionality m X Out) (I : Finset (Fin m))
     (S : SetupSimulator sc X In Coins Out I) (x : (i : Fin m) → X i) :
@@ -572,9 +576,9 @@ theorem eval_idealJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec
         (ProbComp.eval (S (I.restrict x) (I.restrict y))).map (·, y) := by
   simp only [idealJoint, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map]
 
-/-- Perfect semi-honest privacy for all static coalitions `I : Finset (Fin m)`
-(Goldreich Def. 7.5.1, Eq. 7.40, p. 696; cf. Def. 7.2.1, Eqs. 7.9–7.10, p. 620), with exact
-equality in place of computational indistinguishability. The simulators `S` are unrestricted:
+/-- Perfect semi-honest privacy for all static coalitions `I : Finset (Fin m)` ([Goldreich2004],
+Def. 7.5.1, Eq. 7.40, p. 696; cf. Def. 7.2.1, Eqs. 7.9–7.10, p. 620; locator not verified), with
+exact equality in place of computational indistinguishability. The simulators `S` are unrestricted:
 Goldreich requires a probabilistic polynomial-time simulator, and this definition does not. -/
 def PerfectSemiHonestPrivate {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
@@ -594,8 +598,8 @@ def PerfectSemiHonestPrivateProper {m : ℕ} {spec : MultiOracleSpec} {sc : Sche
 
 /-- Threshold (`t`-private) perfect semi-honest privacy against all static coalitions `I` of size
 at most `t` (`I.card ≤ t`, following [BenOrGoldwasserWigderson1988] and [AsharovLindell2017],
-Section 2.1, Definition 2.1; cf. [Goldreich2004], Definition 7.5.1), with the same exact equality
-and unrestricted simulators as `PerfectSemiHonestPrivate`. -/
+Section 2.1, Definition 2.1; cf. [Goldreich2004], Definition 7.5.1, locator not verified), with the
+same exact equality and unrestricted simulators as `PerfectSemiHonestPrivate`. -/
 def PerfectSemiHonestPrivateLe {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (t : ℕ) (proto : Protocol m spec sc In Coins Out)
     (W : MultiOracleWorld spec) (f : Functionality m In Out)
@@ -637,11 +641,11 @@ theorem PerfectSemiHonestPrivateLe.proper_of_succ_eq
     simpa [Fintype.card_fin] using Finset.card_lt_card (Ne.lt_top hI)
   exact h I (by omega) x
 
-/-- Bridge lemma (Goldreich Def. 7.5.1, Eqs. 7.39–7.40, p. 696; cf. Def. 7.2.1, Eqs. 7.7–7.10,
-p. 620, and equivalence remark on p. 621): for a deterministic functionality `f`, matching the
-marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8) together with perfect output
-correctness on the support yields full joint view-and-output privacy (Eq. 7.40, cf. Eqs. 7.9–7.10).
--/
+/-- Bridge lemma ([Goldreich2004], Def. 7.5.1, Eqs. 7.39–7.40, p. 696; cf. Def. 7.2.1,
+Eqs. 7.7–7.10, p. 620, and equivalence remark on p. 621; locator not verified): for a deterministic
+functionality `f`, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8)
+together with perfect output correctness on the support yields full joint view-and-output privacy
+(Eq. 7.40, cf. Eqs. 7.9–7.10). -/
 theorem perfectSemiHonestPrivate_of_deterministic
     {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec} {In Coins Out : Fin m → Type}
     (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec)
