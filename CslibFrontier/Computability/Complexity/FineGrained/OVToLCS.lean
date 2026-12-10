@@ -1350,9 +1350,7 @@ private theorem yBlocks_eq_flatMap (M K : ℕ) (Bs : List (List (Fin 6))) :
 
 private theorem flatMap_replicate_eq_flatten {α β : Type*} (k : ℕ) (a : α) (f : α → List β) :
     (List.replicate k a).flatMap f = (List.replicate k (f a)).flatten := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp [List.replicate_succ, ih]
+  rw [List.flatMap_def, List.map_replicate]
 
 /-- Explicit closed-form unfolding of `(ovToLCS p).fst` on nonempty instances. -/
 theorem ovToLCS_fst_of_nonempty {p : List (List Bool) × List (List Bool)}
@@ -1377,10 +1375,7 @@ theorem ovToLCS_fst_of_nonempty {p : List (List Bool) × List (List Bool)}
                  (List.replicate 4 2 ++ [0, 1, 0])).flatten ++
                List.replicate 4 2))) ++
       List.replicate ((p.1.length + p.2.length - 1) * (14 * OV.dim p + 9)) 4 := by
-  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by
-    rintro (h | h)
-    · exact hp₁ (List.eq_nil_of_length_eq_zero h)
-    · exact hp₂ (List.eq_nil_of_length_eq_zero h)
+  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by simp [hp₁, hp₂]
   have h14 : lockLen (OV.dim p) = 14 * OV.dim p + 9 := by simp only [lockLen, vecTarget]; omega
   have h6 : vecTarget (OV.dim p) - 1 = 6 * OV.dim p + 3 := by simp only [vecTarget]; omega
   have hcgA (a : Bool) : cgA a = if a then [1, 1, 1] else [0, 1, 0] := by cases a <;> rfl
@@ -1423,10 +1418,7 @@ theorem ovToLCS_snd_of_nonempty {p : List (List Bool) × List (List Bool)}
         (List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++ List.replicate (14 * OV.dim p + 9) 5 ++
           List.replicate (6 * OV.dim p + 3) 3)).flatten ++
       List.replicate (14 * OV.dim p + 9) 4 := by
-  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by
-    rintro (h | h)
-    · exact hp₁ (List.eq_nil_of_length_eq_zero h)
-    · exact hp₂ (List.eq_nil_of_length_eq_zero h)
+  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by simp [hp₁, hp₂]
   have h14 : lockLen (OV.dim p) = 14 * OV.dim p + 9 := by simp only [lockLen, vecTarget]; omega
   have h6 : vecTarget (OV.dim p) - 1 = 6 * OV.dim p + 3 := by simp only [vecTarget]; omega
   have hcgB (b : Bool) : cgB b = if b then [0, 0, 0] else [1, 0, 1] := by cases b <;> rfl
