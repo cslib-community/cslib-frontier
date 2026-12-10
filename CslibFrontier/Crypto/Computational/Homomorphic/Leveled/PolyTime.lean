@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
-public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.PolyTime
-public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation.PolyTime
+public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
+public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation
+public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime

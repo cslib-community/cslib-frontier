@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
-public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
+public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 
 /-!
 # Chosen-message experiments for the leveled construction

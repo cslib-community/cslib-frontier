@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Size
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.CoinTape
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
-public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.CoinTape
+public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime

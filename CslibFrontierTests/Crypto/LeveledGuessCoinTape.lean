@@ -18,8 +18,7 @@ import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Suppo
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
-import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 
 /-!
 # Leveled Coin-Tape, Tape Partition, and Acyclic Key-Chain Security Tests

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity
-public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.CoinTape
+public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases

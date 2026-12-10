@@ -8,14 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
-public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.Correctness
+public import CslibFrontier.Crypto.Computational.Homomorphic.Layered
+import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Homomorphic evaluation of ordinary Boolean circuits
+# Homomorphic evaluation of ordinary Boolean circuits: correctness and runtime
 
 Compile the shared De Morgan circuit, execute its layers, and select the designated outputs
 without another key transition. There are twice the circuit's designated-output depth many
 transitions. Unused gates do not increase this count, and depth-zero wiring uses the input key.
+
+The native certificate composes the actual compiler, layered evaluator, and output selection.
+It includes the complete circuit code and handles malformed references and keys. It requires
+efficient base encryption, base evaluation, and the decryption-circuit generator; correctness
+and security assumptions play no role in this runtime statement.
 
 The final key here depends on actual circuit depth. `Homomorphic.Leveled.Basic` constructs a
 depth-budgeted scheme, and `Homomorphic.Leveled.Correctness` proves normalization to a common
@@ -31,6 +38,8 @@ final key. Security reductions remain separate obligations.
   supported key list, including repeated keys and inputs from previous evaluations.
 * `Cslib.Crypto.Homomorphic.Scheme.encryptedWires_evaluateCircuit_of_generatedChain`: every
   supported execution evaluates the original circuit and retains the base ciphertext width.
+* `Cslib.Crypto.Homomorphic.Scheme.isPPTOn_evaluateCircuit`: strict polynomial-time evaluation
+  of raw Boolean circuit code, uniformly across its input and output arities.
 
 ## References
 
@@ -105,3 +114,51 @@ theorem encryptedWires_evaluateCircuit_of_generatedChain (hE : E.Correct)
       (E.key_mem_support_of_generatedChain hchain (Nat.zero_le _))) outputs houtputs
 
 end Cslib.Crypto.Homomorphic.Scheme
+
+end
+
+public section
+
+section
+
+namespace Cslib.Crypto.Homomorphic.Scheme
+
+open Circuits Probability Turing.MultiTapeTM
+
+variable {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
+
+/-- Compile, evaluate, and select outputs in native polynomial time. The compiler computes its
+own depth table; there is no supplied runtime, depth, validity, or correctness certificate. -/
+@[fun_prop]
+theorem isPPTOn_evaluateCircuit (D : DecryptionCircuits E secretWidth ciphertextWidth)
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+      (fun (n, pk, bit) => E.encrypt n pk bit))
+    (hevaluate : IsPPTOn
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
+      encBits (fun (n, pk, C, cts) => E.evaluate n pk C cts))
+    (hD : ComputableInPolyTime
+      (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
+      encUnary (Boolean.encCircuit 1))
+    {α : Type} {input : α ↪ List Bool} {n inputCount : α → ℕ}
+    {publicKeys inputs : α → List (List Bool)}
+    {encryptedKeys : α → List (List (List Bool))}
+    {code : α → List (Boolean.Op × List ℕ) × List ℕ}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hpks : ComputableInPolyTime publicKeys input (encList encBits))
+    (heks : ComputableInPolyTime encryptedKeys input (encList (encList encBits)))
+    (hinputs : ComputableInPolyTime inputs input (encList encBits))
+    (hcount : ComputableInPolyTime inputCount input encUnary)
+    (hcode : ComputableInPolyTime code input Boolean.encCode) :
+    IsPPTOn input (encList encBits)
+      (fun a => evaluateCircuit D (n a) (publicKeys a) (encryptedKeys a) (inputs a)
+        (inputCount a) (code a)) := by
+  have _ : ComputableInPolyTime (fun p : List (List Bool) × ℕ => p.1.getD p.2 [])
+      (encProd (encList encBits) encNat) encBits :=
+    ComputableInPolyTime.listGetD_binary [] (by realize_ppt) (by realize_ppt)
+  realize_ppt [evaluateCircuit]
+
+end Cslib.Crypto.Homomorphic.Scheme
+
+end
+
+end

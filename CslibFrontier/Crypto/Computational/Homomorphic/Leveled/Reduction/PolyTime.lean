@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction
-public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.PolyTime
+public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

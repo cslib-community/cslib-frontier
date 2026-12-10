@@ -9,11 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Basic
 public import CslibFrontier.Languages.Probabilistic.Repeat
-public import CslibFrontier.Languages.Probabilistic.Traverse
+public import CslibFrontier.Computability.Probabilistic.PPT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Crypto.Computational.Homomorphic.Efficiency
+import CslibFrontier.Languages.Probabilistic.Traverse
+import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Tactic.PPT
 import Mathlib.Data.List.GetD
 
 /-!
-# Acyclic chains of encrypted secret keys
+# Acyclic chains of encrypted secret keys and uniform polynomial-time generation
 
 The sampler generates one more key pair than the requested depth, then encrypts each secret
 key under the next public key. This is the acyclic construction of [Gentry2009, Section 2],
@@ -22,17 +28,27 @@ The returned key pairs retain the secret keys as private correctness witnesses. 
 uses only the public-key projection and encrypted links. Acyclicity refers to positions in the
 chain; sampled key values may coincide.
 
+The key-chain sampler is strict PPT when key generation and bit encryption are uniformly strict
+PPT, with both the security parameter and the requested depth encoded in unary. The certificates
+charge every key, every secret-key bit encryption, and the complete nested output encoding,
+imposing no correctness, fixed-width, or security assumption.
+
 ## Main definitions
 
 * `Cslib.Crypto.Homomorphic.Scheme.generateKeys`: independently sample the key pairs.
 * `Cslib.Crypto.Homomorphic.Scheme.encryptKeyLinks`: encrypt secrets between adjacent keys.
 * `Cslib.Crypto.Homomorphic.Scheme.generateKeyChain`: sample the keys and their encrypted links.
 * `Cslib.Crypto.Homomorphic.Scheme.ValidLinks`: the links are pointwise fresh encryptions.
+* `Cslib.Crypto.Homomorphic.encKeyChainKeys`, `Cslib.Crypto.Homomorphic.encKeyChainLinks`: the
+  encodings of a key chain's key pairs and of its encrypted links.
 
 ## Main results
 
 * `Cslib.Crypto.Homomorphic.Scheme.mem_support_generateKeyChain_iff`: exact supported keys,
   key count, and encrypted links of the actual sampler.
+* `Cslib.Crypto.Homomorphic.Scheme.isPPTOn_generateKeys`: sample all levels of keys.
+* `Cslib.Crypto.Homomorphic.Scheme.isPPTOn_encryptKeyLinks`: encrypt adjacent secret-key links.
+* `Cslib.Crypto.Homomorphic.Scheme.isPPTOn_generateKeyChain`: the complete sampler is strict PPT.
 
 ## References
 
@@ -158,3 +174,75 @@ theorem key_mem_support_of_generatedChain {n depth : ℕ}
   exact hkeys _ (by rw [List.getD_eq_getElem _ _ hindex]; exact List.getElem_mem _)
 
 end Cslib.Crypto.Homomorphic.Scheme
+
+end
+
+public section
+
+section
+
+namespace Cslib.Crypto.Homomorphic
+
+open Turing.MultiTapeTM
+
+/-- The key pairs `[(pk₀, sk₀), …, (pk_d, sk_d)]` of a key chain, one per level, each key a bit
+word. Every entry is framed, and so is the public key inside it. -/
+abbrev encKeyChainKeys : List (List Bool × List Bool) ↪ List Bool :=
+  encList (encProd encBits encBits)
+
+/-- The links of a key chain, one per pair of adjacent levels: link `i` lists one ciphertext word
+per bit of `skᵢ`, each encrypted under `pkᵢ₊₁`. Every link is framed, and so is every ciphertext
+word inside it. The honest chain (`encryptKeyLinks`) encrypts the bits of `skᵢ`, the zero chain
+(`encryptZeroKeyLinks`) encrypts as many `false` bits instead, and the hybrid chains of
+`KeyChain.Hybrid` mix honest and zero links. -/
+abbrev encKeyChainLinks : List (List (List Bool)) ↪ List Bool :=
+  encList (encList encBits)
+
+end Cslib.Crypto.Homomorphic
+
+namespace Cslib.Crypto.Homomorphic.Scheme
+
+open Probability Turing.MultiTapeTM
+
+variable {E : Scheme}
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
+    (fun p => E.encrypt p.1 p.2.1 p.2.2))
+  {α : Type} {input : α ↪ List Bool} {n depth : α → ℕ}
+  {keys : α → List (List Bool × List Bool)}
+
+include hkeyGen in
+/-- Generate an efficiently computed unary number of keys using bounded repetition. -/
+@[fun_prop]
+theorem isPPTOn_generateKeys
+    (hn : ComputableInPolyTime n input encUnary)
+    (hdepth : ComputableInPolyTime depth input encUnary) :
+    IsPPTOn input encKeyChainKeys (fun a => E.generateKeys (n a) (depth a)) := by
+  ppt [generateKeys]
+
+include hencrypt in
+/-- Encrypt every adjacent secret-key link, including all copied public keys and key bits. -/
+@[fun_prop]
+theorem isPPTOn_encryptKeyLinks
+    (hn : ComputableInPolyTime n input encUnary)
+    (hkeys : ComputableInPolyTime keys input encKeyChainKeys) :
+    IsPPTOn input encKeyChainLinks (fun a => E.encryptKeyLinks (n a) (keys a)) := by
+  ppt [encryptKeyLinks]
+
+include hkeyGen hencrypt in
+/-- Generate the keys and their encrypted links with one uniform polynomial clock in the full
+encoded input. No correctness or output-width premise is used to bound the sampled keys. -/
+@[fun_prop]
+theorem isPPTOn_generateKeyChain
+    (hn : ComputableInPolyTime n input encUnary)
+    (hdepth : ComputableInPolyTime depth input encUnary) :
+    IsPPTOn input
+      (encProd encKeyChainKeys encKeyChainLinks)
+      (fun a => E.generateKeyChain (n a) (depth a)) := by
+  ppt [generateKeyChain]
+
+end Cslib.Crypto.Homomorphic.Scheme
+
+end
+
+end

@@ -6,12 +6,9 @@ Authors: Samuel Schlesinger
 
 import CslibFrontierTests.Crypto.HomomorphicExample
 import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation
-import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation.PolyTime
-import CslibFrontier.Crypto.Computational.Homomorphic.Layered.Correctness
-import CslibFrontier.Crypto.Computational.Homomorphic.Layered.PolyTime
-import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.PolyTime
-import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Correctness
-import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.PolyTime
+import CslibFrontier.Crypto.Computational.Homomorphic.Layered
+import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
+import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Security
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Correctness
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.PolyTime

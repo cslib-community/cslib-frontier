@@ -7,9 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Correctness
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Security
-public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.PolyTime
 
 /-!
 # Fully homomorphic encryption from a circular-secure bootstrappable scheme

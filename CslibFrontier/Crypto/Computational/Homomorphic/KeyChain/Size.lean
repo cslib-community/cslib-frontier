@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid
-import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Size
+import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
+import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Tactic.SuppCases
 
 /-!
