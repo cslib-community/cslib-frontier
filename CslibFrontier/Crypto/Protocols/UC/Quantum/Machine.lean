@@ -1094,7 +1094,8 @@ private theorem isQueryBounded_runFrom_of_handle {ιI ιE β : Type} {I : ιI �
       ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) _
     rw [StateT.run_lift, bind_pure_comp]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query (spec := unifSpec) k)).mono ht)
+      ((Machine.isQueryBounded_sample
+        (OracleComp.IsCostBounded.query (spec := unifSpec) k)).mono ht)
   | inr q => exact hM q s
 
 namespace QMachine
