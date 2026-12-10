@@ -263,16 +263,12 @@ private theorem exec_constLoopUntilRand (isExact : Bool) {w₁ S b : ℕ} (hbpos
 
 example : oversampleRejectProb (radix 3) (oversampleDigits 2 2) (2 + 1) <
     1 / ((2 ^ (2 * 3) : ℕ) : ℝ≥0∞) :=
-  oversampleRejectProb_lt_two_pow (by omega) (by decide)
-
-example : oversampleRejectProb (radix 3) (oversampleDigits 2 2) (2 + 1) <
-    1 / (8 : ℝ≥0∞) ^ 2 :=
-  oversampleRejectProb_lt_pow_inv (M := 8) (by omega) (by omega) (by decide) (by decide)
+  oversampleRejectProb_lt_two_pow (by decide)
 
 example :
     ∑ i : Fin 2, oversampleRejectProb (radix 3) (oversampleDigits 2 2)
       ((![2, 3] i) + 1) < (2 : ℝ≥0∞) / (8 : ℝ≥0∞) ^ 2 :=
-  sum_oversampleRejectProb_lt (M := 8) (by omega) (by omega) (by omega) (by decide) fun i => by
+  sum_oversampleRejectProb_lt (M := 8) (by omega) (by omega) (by decide) fun i => by
     fin_cases i <;> decide
 
 example :
@@ -298,7 +294,7 @@ example (out : Fin (oversampleRegs 1 0)) :
   have hxb := initOversample1_bounded (a := 0) (b := 0) (w₂ := 2) (by decide)
   obtain ⟨μ, hμ, -, hlaw⟩ := oversampleCode_execCodeDist (by omega) hxb hin
   exact ⟨⟨μ, hμ, by rwa [hval] at hlaw⟩,
-    oversampleCode_expectedRandCalls_le (by omega) hxb hin out⟩
+    oversampleCode_expectedRandCalls_le (by omega) hin out⟩
 
 example :
     let x := initOversample1 0 3
@@ -345,7 +341,7 @@ example (out : Fin (oversampleRegs 1 1)) :
   have ⟨hin, hval⟩ := initOversample1_in (a := 1) (b := 2) (w₂ := 4) (by decide)
   have hxb := initOversample1_bounded (a := 1) (b := 2) (w₂ := 4) (by decide)
   refine ⟨expectedRandCalls_le_expectedTime ..,
-    oversampleCode_expectedRandCalls_le (by omega) hxb hin out, ?_⟩
+    oversampleCode_expectedRandCalls_le (by omega) hin out, ?_⟩
   have hft := oversampleCode_firstTry_halted_le (pc := 0) (t_rem := 1) (by omega)
     (Program.Contains.self ((oversampleCode 1 1).program out)).append_left hxb hin subset_rfl
   dsimp only at hft
