@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Step
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
@@ -4685,9 +4686,7 @@ private theorem reaches_kSetup (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
       intro j rgJ hj hBJ hlenJ hSJ h11 h12
       have hpos : 0 < Nat.log 2 m := by omega
       have hmne : m ≠ 0 := by rintro rfl; simp at hpos
-      have hle : 2 ^ (j + 1) ≤ m :=
-        (Nat.pow_le_pow_right (by decide) (by omega : j + 1 ≤ Nat.log 2 m)).trans
-          (Nat.pow_log_le_self 2 hmne)
+      have hle : 2 ^ (j + 1) ≤ m := by nat_log
       have hnlt : ¬ m < 2 ^ (j + 1) := by omega
       have hs2 := pstep_lt (w := w) (cat := cat) hBJ hlenJ (by rw [hcodeLen]; decide)
         (codeAt_sym_kSetup c 2 (by decide))
@@ -6468,14 +6467,10 @@ private theorem reaches_symIter_oneStep (c : ℕ) (I : SymCircuitValueInstance) 
   have hcodeLen : (symCvpProgram c).code.length = L_codeLen := symCvpProgram_code_length c
   have hpos : 0 < encodeSymStack (f :: rest) := encodeStackBase_cons_pos 19 encodeSymFrame f rest
   have hflt : encodeSymFrame f < 18 := encodeSymFrame_lt f
-  have h19B' : 19 ^ (d + 1) ≤ B := h19B
-  have h19_ge : 19 ≤ B :=
-    (calc 19 = 19 ^ 1 := (pow_one 19).symm
-      _ ≤ 19 ^ (d + 1) := Nat.pow_le_pow_right (by decide) (by omega)).trans h19B'
+  have h19_ge : 19 ≤ B := (by nat_log : 19 ≤ 19 ^ (d + 1)).trans h19B
   have hfB : encodeSymFrame f ≤ B := by omega
   have hrest_B : encodeSymStack rest ≤ B :=
-    ((encodeSymStack_lt_pow rest).le.trans
-      (Nat.pow_le_pow_right (by decide) (by omega))).trans h19B
+    ((encodeSymStack_lt_pow rest).le.trans (by nat_log)).trans h19B
   -- Steps 0..3: decode `f` into r18, pop stack into r16, compute curL = d - restLen into r19
   have hs0 := pstep_lt (w := I.encode) (cat := cat) hB hlen (by rw [hcodeLen]; decide)
     (codeAt_sym_dispatch c 0 (by decide))
@@ -6860,10 +6855,7 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
     have h3 : (symCvpProgram c).CodeAt (L_driver + 14) _ :=
       codeAt_append_right' h2 (by simp)
     exact codeAt_append_left h3
-  have h19B' : 19 ^ (d + 1) ≤ B := h19B
-  have h19_ge : 19 ≤ B :=
-    (calc 19 = 19 ^ 1 := (pow_one 19).symm
-      _ ≤ 19 ^ (d + 1) := Nat.pow_le_pow_right (by decide) (by omega)).trans h19B'
+  have h19_ge : 19 ≤ B := (by nat_log : 19 ≤ 19 ^ (d + 1)).trans h19B
   have hreadOut : ∀ {l₀ lExit : ℕ} (rg0 : List ℕ) (ct0 : List Bool),
       (symCvpProgram c).CodeAt l₀ (readCellBlock l₀ lExit (reg 0) (reg 4) (const 0)) →
       l₀ + 7 ≤ L_codeLen → (∀ x ∈ rg0, x ≤ B) → rg0.length = 30 → EvalRegs I rg0 →
@@ -6950,9 +6942,7 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
   have h22_13 : rg22.getD 13 0 = rho.val := (h22_lt25 13 (by omega)).trans hF13
   have h22_14 : rg22.getD 14 0 = 0 := (h22_lt25 14 (by omega)).trans hF14
   have hdiff_iff : rho'.val ≠ rho.val ↔ I.eval = true := by
-    have h2 : 2 ≤ 2 ^ k := by
-      calc 2 = 2 ^ 1 := by decide
-        _ ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (Nat.succ_le_succ (Nat.zero_le _))
+    have h2 : 2 ≤ 2 ^ k := by nat_log
     have hm : I.circuit.maxFanIn < 2 ^ k := Nat.lt_pow_succ_log_self (b := 2) (by decide) m
     have htop :=
       congrArg Prod.fst (evalTopBank_eq (N := 2 ^ k) I.circuit h2 hm I.input I.outGate st0)
@@ -7060,9 +7050,7 @@ private theorem reaches_driver (c : ℕ) (I : SymCircuitValueInstance) {B : ℕ}
 private theorem symCvp_poly_bounds {c L : ℕ} (h5 : 5 ≤ L) :
     let B := (L + 1) ^ (10 * c + 6)
     (L + 1) ^ 2 ≤ B ∧ (L + 1) * (L + 1) ≤ B ∧ L + 1 ≤ B := by
-  have hB6 : (L + 1) ^ 6 ≤ (L + 1) ^ (10 * c + 6) := Nat.pow_le_pow_right (by omega) (by omega)
-  have hB2 : (L + 1) ^ 2 ≤ (L + 1) ^ (10 * c + 6) :=
-    (Nat.pow_le_pow_right (by omega) (by decide)).trans hB6
+  have hB2 : (L + 1) ^ 2 ≤ (L + 1) ^ (10 * c + 6) := by nat_log
   have hL2 : (L + 1) * (L + 1) ≤ (L + 1) ^ (10 * c + 6) := by simpa [sq] using hB2
   exact ⟨hB2, hL2, (Nat.le_mul_self (L + 1)).trans hL2⟩
 
@@ -7107,25 +7095,14 @@ private theorem symCircuitValue_valid_run (c : ℕ) {w τ : List Bool} {d s m n 
   have hkB : (Nat.log 2 m + 1) ≤ B := by omega
   have h2k2B : 2 ^ (Nat.log 2 m + 1) + 2 ≤ B := by omega
   have h19B : 19 ^ (d + 1) ≤ B := by
-    have h19_32 : 19 ^ (d + 1) ≤ 32 ^ (d + 1) := Nat.pow_le_pow_left (by decide) _
-    have h32_cap : 32 ^ (d + 1) ≤ 32 * (2 ^ (Nat.log2 L + 1)) ^ (5 * c) := by
-      calc 32 ^ (d + 1) = 32 * 32 ^ d := by rw [pow_succ, mul_comm]
-        _ ≤ 32 * 32 ^ (c * (Nat.log2 L + 1)) :=
-            Nat.mul_le_mul_left 32 (Nat.pow_le_pow_right (by decide) hVW.depth_cap)
-        _ = 32 * (2 ^ 5) ^ (c * (Nat.log2 L + 1)) := by rfl
-        _ = 32 * (2 ^ (Nat.log2 L + 1)) ^ (5 * c) := by
-            rw [← pow_mul, ← pow_mul]; congr 2; ring
+    have h1 : 19 ^ (d + 1) ≤ 32 * (2 ^ (Nat.log2 L + 1)) ^ (5 * c) := by
+      have : 5 * d ≤ (Nat.log2 L + 1) * (5 * c) := by nlinarith [hVW.depth_cap]
+      nat_log
     have h2log : 2 ^ (Nat.log2 L + 1) ≤ (L + 1) ^ 2 := by
-      have h1 : 2 ^ (Nat.log2 L + 1) ≤ 2 * (L + 1) := Nat.two_pow_log2_succ_le L
-      rw [sq]; dsimp only [L] at h1 ⊢; omega
-    have h32_sq : 32 ≤ (L + 1) ^ 2 := by
-      have h6 : 6 * 6 ≤ (L + 1) * (L + 1) := Nat.mul_le_mul (by omega) (by omega)
-      rw [sq]; omega
-    calc 19 ^ (d + 1) ≤ 32 * (2 ^ (Nat.log2 L + 1)) ^ (5 * c) := h19_32.trans h32_cap
-      _ ≤ (L + 1) ^ 2 * ((L + 1) ^ 2) ^ (5 * c) :=
-          Nat.mul_le_mul h32_sq (Nat.pow_le_pow_left h2log _)
-      _ = (L + 1) ^ (10 * c + 2) := by rw [← pow_mul, ← pow_add]; congr 1; ring
-      _ ≤ (L + 1) ^ (10 * c + 6) := Nat.pow_le_pow_right (by omega) (by omega)
+      have := Nat.two_pow_log2_succ_le L
+      nlinarith
+    have h32 : 32 ≤ (L + 1) ^ 2 := by nlinarith
+    exact h1.trans (by nat_log)
   have hcat_fits : flatBitCount d s (Nat.log 2 m + 1) ≤ τ.length := by
     rw [hτ, Turing.MultiTapeTM.encBits_apply, symCatPoly_eval]
     have h1 : flatBitCount d s (Nat.log 2 m + 1) ≤

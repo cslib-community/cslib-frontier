@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveSets
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -63,12 +64,11 @@ private theorem card_filter_le_of_acceptedRow {k r h : ℕ} {I : Type} [Fintype 
     (Finset.univ.filter P).card ≤ o * s + r * sideSensitivity F true := by
   let U := Finset.univ.biUnion fun c => childChanges F (Fin.last h) x i c
   let V := (Finset.univ.filter (T.Adj i)).biUnion S
-  have hsub : Finset.univ.filter P ⊆ U ∪ V := by
-    rintro ⟨⟨j, c⟩, a⟩ hp
+  have hcard : (Finset.univ.filter P).card ≤ U.card + V.card := by
+    refine Finset.card_le_card_add_card fun ⟨⟨j, c⟩, a⟩ hp => ?_
     rcases hP j c a (Finset.mem_filter.mp hp).2 with ⟨rfl, ht⟩ | ⟨hij, hjS⟩
-    · exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr
-        ⟨c, Finset.mem_univ _, by simpa [childChanges] using ht⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr
+    · exact Or.inl (Finset.mem_biUnion.mpr ⟨c, Finset.mem_univ _, by simpa [childChanges] using ht⟩)
+    · exact Or.inr (Finset.mem_biUnion.mpr
         ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hij⟩, hjS⟩)
   have hU : U.card ≤ r * sideSensitivity F true := by
     simpa [U] using Finset.card_biUnion_le_card_mul Finset.univ
@@ -78,9 +78,7 @@ private theorem card_filter_le_of_acceptedRow {k r h : ℕ} {I : Type} [Fintype 
   have hV : V.card ≤ o * s := by
     simpa only [V, ho i] using Finset.card_biUnion_le_card_mul (Finset.univ.filter (T.Adj i)) S s
       fun j hj => hS j (Finset.mem_filter.mp hj).2
-  calc (Finset.univ.filter P).card ≤ (U ∪ V).card := Finset.card_le_card hsub
-    _ ≤ U.card + V.card := Finset.card_union_le _ _
-    _ ≤ o * s + r * sideSensitivity F true := by omega
+  omega
 
 open scoped Classical in
 /-- If every vertex of `T` has outdegree `o` and the next-level predicate at index `q` accepts `x`,

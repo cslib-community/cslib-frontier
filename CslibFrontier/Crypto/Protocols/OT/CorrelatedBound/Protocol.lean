@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Information
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
+import CslibFrontier.Crypto.Protocols.MPC.NoOracle
 import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
@@ -155,18 +156,6 @@ private lemma finite_finCases {A B : Type} [Finite A] [Finite B] (i : Fin 2) :
     (v : PartyView In Coins sc i) : PublicTranscript sc :=
   stepsTranscriptOfView proto.steps i (v.input, v.coins) v.received
 
-/-- Deterministic execution of `steps` in `noOracleWorld`: returns the tuple of received transcripts
-for each party. -/
-private noncomputable def stepsExecPure {State Out : Fin 2 → Type} {sc : Schedule 2 noOracleSpec}
-    (steps : Steps State Out sc) (st : (i : Fin 2) → State i) : (i : Fin 2) → sc.Received i :=
-  match steps with
-  | .done _ => fun _ => ()
-  | .message (sender := sender) send next =>
-      let r_head : (i : Fin 2) → _ := Round.deliverMessage (send (st sender))
-      let r_tail := stepsExecPure next (fun i => (st i, r_head i))
-      fun i => (r_head i, r_tail i)
-  | .oracle (op := op) _ _ => op.elim
-
 /-- Deterministic public transcript produced by `steps` from initial states `st`. -/
 private noncomputable def stepsTranscriptPure {State Out : Fin 2 → Type}
     {sc : Schedule 2 noOracleSpec} (steps : Steps State Out sc)
@@ -178,24 +167,14 @@ private noncomputable def stepsTranscriptPure {State Out : Fin 2 → Type}
       (fun _ => send (st sender), stepsTranscriptPure next (fun i => (st i, r_head i)))
   | .oracle (op := op) _ _ => op.elim
 
-private theorem stepsEvalWith_eq_pure :
-    ∀ {sc : Schedule 2 noOracleSpec} {State Out : Fin 2 → Type}
-      (steps : Steps State Out sc) (st : (i : Fin 2) → State i),
-      steps.evalWith noOracleWorld st = PMF.pure (stepsExecPure steps st)
-  | [], _, _, .done _, _ => rfl
-  | _ :: _, _, _, .message send next, st => by
-      rw [Steps.evalWith_message, stepsEvalWith_eq_pure next _, PMF.pure_map]
-      rfl
-  | _ :: _, _, _, .oracle (op := op) _ _, _ => op.elim
-
 private theorem stepsTranscriptOfView_execPure :
     ∀ {sc : Schedule 2 noOracleSpec} {State Out : Fin 2 → Type}
       (steps : Steps State Out sc) (st : (i : Fin 2) → State i) (i : Fin 2),
-      stepsTranscriptOfView steps i (st i) (stepsExecPure steps st i) =
+      stepsTranscriptOfView steps i (st i) (stepsExecDet steps st i) =
         stepsTranscriptPure steps st
   | [], _, _, .done _, _, _ => rfl
   | _ :: _, _, _, .message (sender := sender) (receiver := receiver) send next, st, i => by
-      simp only [stepsTranscriptOfView, stepsExecPure, stepsTranscriptPure]
+      simp only [stepsTranscriptOfView, stepsExecDet, stepsTranscriptPure]
       refine Prod.ext (funext fun _ => ?_)
         (stepsTranscriptOfView_execPure next
           (fun j => (st j, Round.deliverMessage (send (st sender)) j)) i)
@@ -211,7 +190,7 @@ private theorem stepsTranscriptOfView_eq_transcriptPure_of_mem_support
     {recv : (i : Fin 2) → sc.Received i}
     (h : recv ∈ (steps.evalWith noOracleWorld st).support) (i : Fin 2) :
     stepsTranscriptOfView steps i (st i) (recv i) = stepsTranscriptPure steps st := by
-  supp_cases h [stepsEvalWith_eq_pure]
+  supp_cases h [stepsEvalWith_noOracle_eq_pure]
   exact stepsTranscriptOfView_execPure steps st i
 
 /-- In every supported execution of a two-party plain-channel protocol, Alice (`0`) and Bob (`1`)
@@ -246,10 +225,10 @@ private theorem stepsReceivedOfTranscript_transcriptPure :
     ∀ {sc : Schedule 2 noOracleSpec} {State Out : Fin 2 → Type}
       (steps : Steps State Out sc) (st : (i : Fin 2) → State i) (i : Fin 2),
       stepsReceivedOfTranscript steps i (st i) (stepsTranscriptPure steps st) =
-        stepsExecPure steps st i
+        stepsExecDet steps st i
   | [], _, _, .done _, _, _ => rfl
   | _ :: _, _, _, .message (sender := sender) (receiver := receiver) send next, st, i => by
-      simp only [stepsReceivedOfTranscript, stepsTranscriptPure, stepsExecPure]
+      simp only [stepsReceivedOfTranscript, stepsTranscriptPure, stepsExecDet]
       have hhead :
           (fun hr : i = receiver =>
             if hs : sender = receiver then send ((hr.trans hs.symm) ▸ st i)
@@ -279,7 +258,7 @@ private theorem partyView_eq_of_mem_support_evalWith
       out i = proto.outputOfView i (views i) := by
   have h01 := transcriptOfView_zero_eq_one proto hev
   have hout := Protocol.snd_eq_outputOfView_of_mem_support_evalWith hev
-  supp_cases hev [Protocol.evalWith_eq, stepsEvalWith_eq_pure] with ⟨r, _, hviews, _⟩
+  supp_cases hev [Protocol.evalWith_eq, stepsEvalWith_noOracle_eq_pure] with ⟨r, _, hviews, _⟩
   have hv := congrFun hviews.symm i
   refine ⟨?_, congrFun hout i⟩
   have htr : transcriptOfView proto 0 (views 0) = transcriptOfView proto i (views i) := by
@@ -402,7 +381,7 @@ private theorem bind_evalWith_map_input {Ω α β : Type*} {In Coins Out : Fin 2
     (μ : PMF Ω) (f : Ω → (i : Fin 2) → In i) (g0 : In 0 → α) (g1 : In 1 → β) :
     ((μ.bind fun ω => proto.evalWith noOracleWorld (f ω)).map fun (views, _) =>
       (g0 (views 0).input, g1 (views 1).input)) = μ.map fun ω => (g0 (f ω 0), g1 (f ω 1)) := by
-  simp only [Protocol.evalWith_eq, stepsEvalWith_eq_pure, PMF.pure_map, PMF.map_bind,
+  simp only [Protocol.evalWith_eq, stepsEvalWith_noOracle_eq_pure, PMF.pure_map, PMF.map_bind,
     PMF.bind_const]
   exact PMF.bind_pure_comp _ _
 
@@ -484,7 +463,7 @@ private theorem realWithInputDist_eq_map_pure {In : Fin 2 → Type}
         fun ω =>
           let st := pairVec ω.1 ω.2
           let views : (i : Fin 2) → PartyView In Coins sc i :=
-            fun i => ⟨(st i).1, (st i).2, stepsExecPure proto.steps st i⟩
+            fun i => ⟨(st i).1, (st i).2, stepsExecDet proto.steps st i⟩
           (views, fun i => proto.outputOfView i (views i)) := by
   have hpi : ProbComp.eval (OracleComp.pi proto.sampleCoins) =
       (ProbComp.eval (proto.sampleCoins 0)).bind fun r0 =>
@@ -496,8 +475,8 @@ private theorem realWithInputDist_eq_map_pure {In : Fin 2 → Type}
     rw [← PMF.bind_pure_comp]
     congr 1 with r1 : 1
     exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
-  simp only [realWithInputDist, Protocol.evalWith_eq, hpi, stepsEvalWith_eq_pure, PMF.pure_map,
-    PMF.map_bind]
+  simp only [realWithInputDist, Protocol.evalWith_eq, hpi, stepsEvalWith_noOracle_eq_pure,
+    PMF.pure_map, PMF.map_bind]
   congr 1 with xy : 1
   rw [PMF.bind_bind]
   congr 1 with r0 : 1

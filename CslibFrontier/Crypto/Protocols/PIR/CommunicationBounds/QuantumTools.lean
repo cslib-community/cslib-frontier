@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Matrix.Block
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.Linarith
@@ -445,9 +446,8 @@ theorem mat_mul_pureState_mul_conjTranspose {α β : Type*} [Fintype β]
     (A : Matrix α β ℂ) (v : EuclideanSpace ℂ β) :
     A * pureState v * Aᴴ = pureState (WithLp.toLp 2 (A *ᵥ v.ofLp)) := by
   ext r s
-  simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, pureState_apply, Matrix.mulVec,
-    dotProduct, Finset.sum_mul, Finset.mul_sum, star_sum, star_mul']
-  refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => by ring
+  sum_ring [Matrix.mul_apply, Matrix.conjTranspose_apply, pureState_apply, Matrix.mulVec,
+    dotProduct, star_sum, star_mul']
 
 private noncomputable def singleSideState [DecidableEq A₁]
     (π : PMF Q₁) (f : Q₁ → (ι → Bool) → A₁) (x : ι → Bool) :
@@ -519,16 +519,8 @@ private theorem submatrix_twoServer_sum_pureState {ι ℋ A Q : Type*}
     rw [Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul, Real.mul_self_sqrt hw]
   ext u v
   simp only [Matrix.submatrix_apply, Matrix.sum_apply, Matrix.smul_apply, pureState_apply,
-    Complex.real_smul, hs]
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  calc ((p x).toReal : ℂ) * (((Real.sqrt w : ℂ) * (φ x).ofLp u) *
-          star ((Real.sqrt w : ℂ) * (φ x).ofLp v))
-      = ((p x).toReal : ℂ) * (((Real.sqrt w : ℂ) * star (Real.sqrt w : ℂ)) *
-          ((φ x).ofLp u * star ((φ x).ofLp v))) := by
-        rw [star_mul']; ring
-    _ = (w : ℂ) * (((p x).toReal : ℂ) * ((φ x).ofLp u * star ((φ x).ofLp v))) := by
-        rw [hsq]; ring
+    Complex.real_smul, hs, star_mul']
+  rw [← hsq]; sum_ring
 
 /-- **Superposition entropy upper bound:** for any prior `p : PMF (ι → Bool)` and weights
 `w₁, w₂ ≥ 0` with `w₁ + w₂ = 1`, the von Neumann entropy of the mixture of

@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Algorithms.Lean.MaxFlow.Dilworth
 import CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -241,13 +242,10 @@ omit [PartialOrder α] in
 private theorem card_le_sum_min_of_cover [DecidableEq α] {k : ℕ} {S : Finset α}
     {parts : Finset (Finset α)} (hcover : ∀ x ∈ S, ∃ C ∈ parts, x ∈ C)
     (hcap : ∀ C ∈ parts, (S ∩ C).card ≤ k) :
-    S.card ≤ ∑ C ∈ parts, min C.card k := by
-  have hsub : S ⊆ parts.biUnion (fun C => S ∩ C) := fun x hx => by
-    obtain ⟨C, hC, hxC⟩ := hcover x hx
-    exact Finset.mem_biUnion.mpr ⟨C, hC, Finset.mem_inter.mpr ⟨hx, hxC⟩⟩
-  exact (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans
-    (Finset.sum_le_sum fun C hC => le_min (Finset.card_le_card Finset.inter_subset_right)
-      (hcap C hC)))
+    S.card ≤ ∑ C ∈ parts, min C.card k :=
+  Finset.card_le_sum_of_forall_exists (fun C => S ∩ C)
+    (fun x hx => (hcover x hx).imp fun _ ⟨hC, hxC⟩ => ⟨hC, Finset.mem_inter.mpr ⟨hx, hxC⟩⟩)
+    fun C hC => le_min (Finset.card_le_card Finset.inter_subset_right) (hcap C hC)
 
 /-- **Weak duality for `k`-antichain families**: any `k`-antichain family `S` covered by a family
 `𝒞` of chains has size at most `∑ C ∈ 𝒞, min |C| k`. -/

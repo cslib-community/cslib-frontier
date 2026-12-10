@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Choose.Bounds
@@ -310,31 +311,26 @@ theorem choose_le_length_greedyMasks_mul (han : a < n) (hnℓ : n ≤ ℓ) :
     ℓ.choose (a + 1) ≤ (greedyMasks ℓ n a).length * n.choose (a + 1) ^ 2 := by
   set F := greedyMasks ℓ n a
   set K := (ℓ - (a + 1)).choose (n - (a + 1))
-  -- every `n`-set shares `a + 1` elements with a block of `F`
-  have hcover : powersetCard n (univ : Finset (Fin ℓ)) ⊆
-      F.toFinset.biUnion fun v => {S ∈ powersetCard n univ | a + 1 ≤ #(S ∩ maskBlock ℓ v)} := by
-    intro S hS
-    set w := List.ofFn fun k : Fin ℓ => decide (k ∈ S)
-    have hlen : w.length = ℓ := List.length_ofFn
-    have hblock : maskBlock ℓ w = S := Finset.ext fun k => by simp [w, List.getD_eq_getElem?_getD]
-    have hcount : w.count true = n := by
-      rw [count_true_eq_card_maskBlock_of_length hlen, hblock, (mem_powersetCard.1 hS).2]
-    obtain ⟨v, hv, hlt⟩ := exists_mem_greedyMasks_lt_overlapCount han hlen hcount
-    rw [overlapCount_eq_card_inter hlen (length_of_mem_greedyMasks hv), hblock] at hlt
-    exact mem_biUnion.2 ⟨v, List.mem_toFinset.2 hv, mem_filter.2 ⟨hS, hlt⟩⟩
   have hcount : ℓ.choose n ≤ F.length * (n.choose (a + 1) * K) := by
-    calc ℓ.choose n = #(powersetCard n (univ : Finset (Fin ℓ))) := by
-          rw [card_powersetCard, card_univ, Fintype.card_fin]
-      _ ≤ ∑ v ∈ F.toFinset, #{S ∈ powersetCard n univ | a + 1 ≤ #(S ∩ maskBlock ℓ v)} :=
-          (card_le_card hcover).trans card_biUnion_le
-      _ ≤ ∑ _v ∈ F.toFinset, n.choose (a + 1) * K := by
-          refine sum_le_sum fun v hv => card_filter_le_card_inter_le ?_ (a + 1)
+    have hcard : #(powersetCard n (univ : Finset (Fin ℓ))) ≤ #F.toFinset * (n.choose (a + 1) * K) :=
+      card_le_card_mul_of_forall_exists
+        (fun v => {S ∈ powersetCard n univ | a + 1 ≤ #(S ∩ maskBlock ℓ v)})
+        (fun S hS => by
+          set w := List.ofFn fun k : Fin ℓ => decide (k ∈ S)
+          have hlen : w.length = ℓ := List.length_ofFn
+          have hblock : maskBlock ℓ w = S :=
+            Finset.ext fun k => by simp [w, List.getD_eq_getElem?_getD]
+          have hcount : w.count true = n := by
+            rw [count_true_eq_card_maskBlock_of_length hlen, hblock, (mem_powersetCard.1 hS).2]
+          obtain ⟨v, hv, hlt⟩ := exists_mem_greedyMasks_lt_overlapCount han hlen hcount
+          rw [overlapCount_eq_card_inter hlen (length_of_mem_greedyMasks hv), hblock] at hlt
+          exact ⟨v, List.mem_toFinset.2 hv, mem_filter.2 ⟨hS, hlt⟩⟩)
+        fun v hv => card_filter_le_card_inter_le (by
           have hv := List.mem_toFinset.1 hv
           rw [← count_true_eq_card_maskBlock_of_length (length_of_mem_greedyMasks hv),
-            count_of_mem_greedyMasks hv]
-      _ ≤ F.length * (n.choose (a + 1) * K) := by
-          rw [sum_const, smul_eq_mul]
-          exact Nat.mul_le_mul_right _ (List.toFinset_card_le F)
+            count_of_mem_greedyMasks hv]) (a + 1)
+    rw [card_powersetCard, card_univ, Fintype.card_fin] at hcard
+    exact hcard.trans (Nat.mul_le_mul_right _ (List.toFinset_card_le F))
   have hK : 0 < K := Nat.choose_pos (Nat.sub_le_sub_right hnℓ _)
   refine Nat.le_of_mul_le_mul_right ?_ hK
   calc ℓ.choose (a + 1) * K = ℓ.choose n * n.choose (a + 1) := (Nat.choose_mul han).symm

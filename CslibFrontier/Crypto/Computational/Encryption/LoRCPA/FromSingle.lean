@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -167,8 +163,6 @@ private theorem isPPTOn_lorToSingleAt_choose {Msg : Type} {encMsg : Msg ↪ List
     IsPPTOn (encProd (encProd encUnary encBits) encUnary)
       (encProd (encProd encMsg encMsg) encBits)
       (fun p => (lorToSingleAt valid encrypt Q adversary p.2).choose p.1.1 p.1.2) := by
-  have := hadversary.start.on
-  have := hadversary.query
   have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary
     (input := encProd (encProd (encProd encUnary encBits) encUnary) encBits)
     (security := fun q => q.1.1.1) (pk := fun q => q.1.1.2) (bit := fun _ => true)
@@ -190,11 +184,10 @@ theorem isPPT_lorToSingleAt {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) (split : ℕ) :
     (lorToSingleAt valid encrypt Q adversary split).IsPPT encMsg where
-  choose :=
-    (isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary).preprocess
-      (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const split))
+  choose := by
+    have _ := isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary
+    realize_ppt
   guess := by
-    have := hadversary.guess
     have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary (input := encGuessInput)
       (security := fun p => p.1)
       (pk := fun p => (lorToSingleStateDecoder.decode p.2.1).pk)
@@ -219,9 +212,9 @@ theorem isPPT_lorToSingle {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) :
     (lorToSingle valid encrypt Q adversary).IsPPT encMsg where
-  choose := (isPPTOn_sampleDyadicIndex
-    (hQ.comp (ComputableInPolyTime.fst encUnary encBits))).bind_with
-      (isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary)
+  choose := by
+    have _ := isPPTOn_lorToSingleAt_choose hvalid hencrypt hQ hadversary
+    realize_ppt [lorToSingle]
   guess := (isPPT_lorToSingleAt hvalid hencrypt hQ hadversary 0).guess
 
 /-! ### Hybrid games and exact advantage identity -/

@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Complexity.Classes.FunctionTime.Decide
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
 import CslibFrontier.Tactic.PolyTime
 
@@ -192,10 +191,7 @@ theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME_mul {𝒞 : Set (Set (List
 private theorem computableInPolyTime_mod_ne_zero (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 % k ≠ 0))
       (encProd encNat encNat) encBool :=
-  ComputableInPolyTime.decide_not (p := fun p : ℕ × ℕ => p.1 % k = 0)
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_mod.comp
-      ((ComputableInPolyTime.fst encNat encNat).prod (ComputableInPolyTime.const k)))
-      (ComputableInPolyTime.const 0))
+  ComputableInPolyTime.decide_not (p := fun p : ℕ × ℕ => p.1 % k = 0) (by polytime)
 
 /-- `Mod_kTIME[T]` problems are decided by tests of counts in `SharpTIME enc T`. -/
 private theorem ModTIME_forall_mem_SharpTIME {k : ℕ} {A : Set α} (hA : A ∈ ModTIME k enc T) :

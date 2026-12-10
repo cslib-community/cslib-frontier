@@ -109,8 +109,7 @@ theorem exists_solver_code :
   have px := p.of_regs (z := x.comap L) (funext keep)
   have active : x.regs flag = 1 := by
     have : one ≠ Z 0 := by fin_index [one, L, Z, savedReg]
-    update_simp [hx]
-    exact p.finish 3
+    update_simp [hx] using p.finish 3
   have empty : b.Realizes x.mem (membership (∅ : Finset (Fin n))) := fun i => by
     simp only [Block.read, hx, Data.set_mem, start, stop, Nat.add_sub_cancel_left, membership,
       Finset.notMem_empty, ↓reduceIte]

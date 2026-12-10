@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 public import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Advanced composition
@@ -154,20 +155,16 @@ theorem adaptiveComposition_apply {D : Type v} (M : List R → D → PMF R) (k :
     | nil => simp only [PMF.pure_apply, ↓reduceIte, transcriptWeight]
     | cons r h => simp only [PMF.pure_apply, reduceCtorEq, ↓reduceIte, transcriptWeight]
   | succ k ih =>
-    rw [adaptiveComposition_succ, PMF.bind_apply]
+    rw [adaptiveComposition_succ]
     cases l with
     | nil =>
       simp only [PMF.bind_apply, PMF.pure_apply, reduceCtorEq, ↓reduceIte, mul_zero,
         tsum_zero, transcriptWeight]
     | cons r h =>
-      simp only [transcriptWeight]
-      rw [tsum_eq_single h fun h' hh' => by
-        rw [PMF.bind_apply]
-        simp only [PMF.pure_apply, List.cons.injEq, Ne.symm hh', and_false, ↓reduceIte,
-          mul_zero, tsum_zero]]
-      rw [PMF.bind_apply, tsum_eq_single r fun r' hr' => by
-        simp only [PMF.pure_apply, List.cons.injEq, Ne.symm hr', false_and, ↓reduceIte, mul_zero]]
-      simp only [PMF.pure_apply, ↓reduceIte, mul_one, ih]
+      change ((adaptiveComposition M k x).bind fun h' => (M h' x).map (· :: h')) (r :: h) = _
+      rw [Probability.PMF.bind_map_apply_eq_of_unique _ (a₀ := h) (b₀ := r) rfl
+        (fun _ _ _ _ heq => And.symm (List.cons.inj heq)), ih]
+      rfl
 
 /-- Transcript weights are monotone in the kernel. -/
 theorem transcriptWeight_mono {K K' : List R → R → ℝ≥0∞} (hK : ∀ h r, K' h r ≤ K h r) :

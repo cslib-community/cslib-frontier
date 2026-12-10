@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Seg
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.GroupScript
 import CslibFrontier.Foundations.Algebra.BigOperators.PiFinset
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.ReduceOption
 
 /-!
@@ -310,12 +311,10 @@ private theorem weightedSum_run_simTable (mu : Tape.Letter S Unit Γ → Matrix 
       ← (Fin.consEquiv fun _ => Tape.Letter S Unit Γ).sum_comp, Fintype.sum_prod_type]
     refine sum_congr rfl fun a _ => ?_
     have helim : (fun i : Fin 0 => (Fin.elim0 i : List Bool).tail) = Fin.elim0 := funext (·.elim0)
-    simp only [Transducer.Choice.apply, val_termOf (hmu _ _ _), Equiv.symm_apply_apply, helim,
-      weightedSum_run_simTable mu cb hmu k, mul_sum, Fin.consEquiv_apply, List.ofFn_succ,
-      Fin.cons_zero, Fin.cons_succ, List.map_cons, List.prod_cons, Matrix.mul_apply, sum_mul,
-      List.reverse_cons, List.flatMap_append, List.flatMap_singleton, List.append_assoc, mul_assoc]
-    rw [sum_comm]
-    exact sum_congr rfl fun u _ => sum_comm
+    sum_ring [Transducer.Choice.apply, val_termOf (hmu _ _ _), Equiv.symm_apply_apply, helim,
+      weightedSum_run_simTable mu cb hmu k, Fin.consEquiv_apply, List.ofFn_succ, Fin.cons_zero,
+      Fin.cons_succ, List.map_cons, List.prod_cons, Matrix.mul_apply, List.reverse_cons,
+      List.flatMap_append, List.flatMap_singleton, List.append_assoc]
 
 /-- **The sum over a simulation**: the sum over the runs `u` of `T` steps of the weight of the
 run from `q` to `q'` times `G` at the codes of the letters of `u` on the sides of the tapes. -/
