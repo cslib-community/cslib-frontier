@@ -405,8 +405,8 @@ class Atlas(ev.Renderer):
                    stroke_width=max(2, int(2.5 * u)), stroke_fill=ev.BG)
 
 
-def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: int = 1920,
-          height: int = 1080, hold: float = 5, name: str = "atlas"):
+def video(H: h.History, out: Path, seconds: float = 50, fps: int = 20, width: int = 1280,
+          height: int = 720, hold: float = 4, name: str = "atlas"):
     """The atlas growing over the library's lifetime."""
     if not shutil.which("ffmpeg"):
         raise SystemExit("atlas video needs ffmpeg on PATH")
@@ -423,7 +423,7 @@ def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: in
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
-         "-preset", "slow", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+         "-preset", "slow", "-crf", "31", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
          str(path)], stdin=subprocess.PIPE)
     assert ff.stdin is not None
     ci = 0
@@ -493,8 +493,10 @@ def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: in
                 ff.kill()
                 ff.wait()
     assert img is not None
-    img.save(out / f"{name}.png")
-    return [path, out / f"{name}.png"]
+    poster_path = out / f"{name}.png"
+    img.save(poster_path)
+    s.optimize_png(poster_path)
+    return [path, poster_path]
 
 
 def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
@@ -509,6 +511,7 @@ def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     img = R.draw(H.commits[-1].time, st, smooth=1, recent={})
     p = out / "atlas-poster.png"
     img.save(p, optimize=True)
+    s.optimize_png(p)
     return [p]
 
 

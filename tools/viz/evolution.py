@@ -395,8 +395,8 @@ class State:
             self.dirty = False
 
 
-def video(H: h.History, out: Path, seconds: float = 48, fps: int = 30, width: int = 1920,
-          height: int = 1080, hold: float = 4):
+def video(H: h.History, out: Path, seconds: float = 40, fps: int = 20, width: int = 1280,
+          height: int = 720, hold: float = 4):
     """How did the import graph grow, day by day?"""
     if not shutil.which("ffmpeg") or not shutil.which("sfdp"):
         raise SystemExit("evolution video needs ffmpeg and Graphviz sfdp on PATH")
@@ -413,7 +413,7 @@ def video(H: h.History, out: Path, seconds: float = 48, fps: int = 30, width: in
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
-         "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+         "-preset", "slow", "-crf", "31", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
          str(path)], stdin=subprocess.PIPE)
     assert ff.stdin is not None
     ci = 0
@@ -463,6 +463,7 @@ def video(H: h.History, out: Path, seconds: float = 48, fps: int = 30, width: in
     assert img is not None
     poster = out / "evolution.png"
     img.save(poster)
+    s.optimize_png(poster)
     return [path, poster]
 
 
@@ -481,4 +482,5 @@ def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     img = R.draw(H.commits[-1].time, st, smooth=1, recent={})
     path = out / "import-graph.png"
     img.save(path, optimize=True)
+    s.optimize_png(path)
     return [path]

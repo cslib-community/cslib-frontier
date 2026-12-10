@@ -202,6 +202,8 @@ def main() -> int:
                          "enables the Lean census views")
     ap.add_argument("--lean-census", type=Path, default=None,
                     help="reuse a lean-census.json written by an earlier run (for page work)")
+    ap.add_argument("--omit-lean-census", action="store_true",
+                    help="do not write lean-census.json into --out when publishing a compact site")
     ap.add_argument("--lean-history", default=None,
                     help="URL or file of the previously published lean-history.json to extend")
     ap.add_argument("--require-registry", action="store_true",
@@ -231,7 +233,8 @@ def main() -> int:
     elif args.lean_lib:
         t = time.time()
         census = lean_census.collect(H, args.lean_lib.resolve(), args.lean_history, args.out,
-                                     require_registry=args.require_registry)
+                                     require_registry=args.require_registry,
+                                     write_census=not args.omit_lean_census)
         print(f"lean census: {len(census[0]['modules'])} modules, series of {len(census[1])} "
               f"({time.time() - t:.1f}s)", flush=True)
     raw_prs = None
