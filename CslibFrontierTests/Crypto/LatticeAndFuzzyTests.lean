@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor
 import CslibFrontier.Crypto.Computational.Lattice.GIVP.Concrete
+import CslibFrontier.Crypto.Computational.MLDSA.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ell2.Concrete
 import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork.Concrete
@@ -1091,3 +1092,48 @@ private theorem singleEnrollment_of_weakReuse_zeroQuery_concrete
 end CslibFrontierTests.Crypto.ConcreteFuzzyExtractor
 
 end ConcreteFuzzyExtractorSection
+
+/-! ## ConcreteMLDSA -/
+
+section ConcreteMLDSASection
+
+namespace CslibFrontierTests.Crypto.ConcreteMLDSA
+
+open Cslib Cslib.Crypto Cslib.Crypto.MLDSA Cslib.Crypto.MLDSA.FIPS204 Cslib.OracleComp
+  Cslib.Probability Cslib.Crypto.Protocols.ROMSignature
+
+private def oneSignOneHashForger (P : Params) (Digest : Type) :
+    PublicKey P → OracleComp (SigningROMSpec P Digest) Bool :=
+  fun _ => do
+    let _ ← OracleComp.query (spec := SigningROMSpec P Digest) (.inl [])
+    let _ ← OracleComp.query (spec := SigningROMSpec P Digest) (.inr (0, []))
+    return true
+
+private theorem signingHashWithin_oneSignOneHash (P : Params) (Digest : Type) (n : ℕ) :
+    SigningHashWithin P Digest n (1, 1) (oneSignOneHashForger P Digest) := by
+  refine ⟨fun _ => ?_, fun _ => ?_⟩
+  · exact .liftBind (Sum.inl []) _ 0 fun _ =>
+      .liftBind (Sum.inr (0, [])) _ 0 fun _ => .pure true 0
+  · exact .liftBind (Sum.inl []) _ 1 fun _ =>
+      .liftBind (Sum.inr (0, [])) _ 0 fun _ => .pure true 0
+
+private def oneSignOneXofQuantumForger : QuantumSigningForger where
+  addressBits := 0
+  responseBytes := 0
+  workQubits := 0
+  program := fun _ => do
+    let _ ← OracleComp.query (.inr (.inl .query))
+    let _ ← OracleComp.query (.inr (.inr ⟨[], []⟩))
+    return ⟨[], [], []⟩
+
+private theorem quantumSigningWithin_oneSignOneXof (n : ℕ) :
+    QuantumSigningWithin n (1, 1) oneSignOneXofQuantumForger := by
+  refine ⟨fun _ => ?_, fun _ => ?_⟩
+  · exact .liftBind (Sum.inr (Sum.inl Quantum.DeviceRequest.query)) _ 1 fun _ =>
+      .liftBind (Sum.inr (Sum.inr (SigningQuery.mk [] []))) _ 0 fun _ => .pure _ 0
+  · exact .liftBind (Sum.inr (Sum.inl Quantum.DeviceRequest.query)) _ 0 fun _ =>
+      .liftBind (Sum.inr (Sum.inr (SigningQuery.mk [] []))) _ 0 fun _ => .pure _ 0
+
+end CslibFrontierTests.Crypto.ConcreteMLDSA
+
+end ConcreteMLDSASection

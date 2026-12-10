@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Computational.OneWay.LiuPass.Concrete
 import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT

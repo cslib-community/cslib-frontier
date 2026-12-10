@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.RandomFunction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.GGM.Concrete
+import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Concrete
 import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKeyConcrete
@@ -1115,3 +1116,90 @@ example :
 end CslibFrontierTests.Crypto.ConcreteStageControlLfsr
 
 end ConcreteStageControlLfsrSection
+
+/-! ## ConcreteRoKdf -/
+
+section ConcreteRoKdfSection
+
+namespace CslibFrontierTests.Crypto.ConcreteRoKdf
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.KeyDerivation Turing.MultiTapeTM
+open Cslib.Probability.PMF (uniformOfFintype)
+open scoped NNReal
+
+example :
+    Game.IndistinguishableWithin
+      (fun (D : WordRODistinguisher (fun _ => BitString 8)) n =>
+        roRealOutput (uniformOfFintype (BitString (8 + 8)))
+          (Fin.take 8 (Nat.le_add_right 8 8))
+          (toBitStringRODistinguisher (fun _ => 8 + 8) (fun _ => 128) D n))
+      (fun (D : WordRODistinguisher (fun _ => BitString 8)) n =>
+        roIdealOutput (uniformOfFintype (BitString (8 + 8)))
+          (Fin.take 8 (Nat.le_add_right 8 8))
+          (toBitStringRODistinguisher (fun _ => 8 + 8) (fun _ => 128) D n))
+      (WithinWordROQueries (fun _ => encBitString 128))
+      (fun _ q => q * (1 / 2 ^ 8 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun (D : WordRODistinguisher (fun _ => BitString 8)) n =>
+        roRealOutput (uniformOfFintype (BitString (8 + 8)))
+          (Fin.take 8 (Nat.le_add_right 8 8))
+          (toBitStringRODistinguisher (fun _ => 8 + 8) (fun _ => 128) D n))
+      (fun (D : WordRODistinguisher (fun _ => BitString 8)) n =>
+        roIdealOutput (uniformOfFintype (BitString (8 + 8)))
+          (Fin.take 8 (Nat.le_add_right 8 8))
+          (toBitStringRODistinguisher (fun _ => 8 + 8) (fun _ => 128) D n))
+      (WithinWordROQueries (fun _ => encBitString 128))
+      (fun _ _ => 1 / 17) ∧
+    (candScanWordDistinguisher (bitStringSuffixWordCandidates (fun _ => 8) (fun _ => 16))
+      (fun _ => encBitString 8)).IsPPT (fun _ => encBitString 8) := by
+  refine ⟨indistinguishableWithin_wordRO_of_guess
+      (fun _ q => (OracleCodec.bitString (8 + 8)).decodeQuery ((), q))
+      (fun _ => encBitString 128)
+      (fun _ => uniformOfFintype (BitString (8 + 8)))
+      (fun _ => Fin.take 8 (Nat.le_add_right 8 8)) (fun _ _ A _ =>
+        guessAdvantage_uniformOfFintype_take_le 8 8 (A _)), ?_, ?_⟩
+  · refine Game.IndistinguishableWithin.not_of_lt 0 16
+      (candScanWordDistinguisher (bitStringSuffixWordCandidates (fun _ => 8) (fun _ => 16))
+        (fun _ => encBitString 8))
+      (fun x _ => by
+        simpa only [length_bitStringSuffixWordCandidates] using
+          isQueryBounded_candScanWordDistinguisher
+            (bitStringSuffixWordCandidates (fun _ => 8) (fun _ => 16))
+            (fun _ => encBitString 8) 0 x (encBitString 128 _)) ?_
+    have hge := roAdvantage_bitStringSuffix_candScan_ge
+      (fun _ => 8) (fun _ => 8) (fun _ => 128) (fun _ => 16) (n := 0) (by decide)
+    rw [← NNReal.coe_lt_coe]
+    refine hge.trans_lt' ?_
+    norm_num
+  · exact isPPT_bitStringSuffix_candScan (ComputableInPolyTime.const 8)
+      (ComputableInPolyTime.const 16)
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun (D : WordRODistinguisher (fun _ => BitString 8)) n =>
+        roRealOutput (uniformOfFintype (BitString (8 + 0)))
+          (Fin.take 8 (Nat.le_add_right 8 0))
+          (toBitStringRODistinguisher (fun _ => 8 + 0) (fun _ => 128) D n))
+      (fun (D : WordRODistinguisher (fun _ => BitString 8)) n =>
+        roIdealOutput (uniformOfFintype (BitString (8 + 0)))
+          (Fin.take 8 (Nat.le_add_right 8 0))
+          (toBitStringRODistinguisher (fun _ => 8 + 0) (fun _ => 128) D n))
+      (WithinWordROQueries (fun _ => encBitString 128))
+      (fun _ _ => 1 / 2) := by
+  refine Game.IndistinguishableWithin.not_of_lt 0 1
+    (candScanWordDistinguisher (bitStringSuffixWordCandidates (fun _ => 0) (fun _ => 1))
+      (fun _ => encBitString 8))
+    (fun x _ => by
+      simpa only [length_bitStringSuffixWordCandidates] using
+        isQueryBounded_candScanWordDistinguisher
+          (bitStringSuffixWordCandidates (fun _ => 0) (fun _ => 1))
+          (fun _ => encBitString 8) 0 x (encBitString 128 _)) ?_
+  have hge := roAdvantage_bitStringSuffix_candScan_ge
+    (fun _ => 8) (fun _ => 0) (fun _ => 128) (fun _ => 1) (n := 0) (by decide)
+  rw [← NNReal.coe_lt_coe]
+  refine hge.trans_lt' ?_
+  norm_num
+
+end CslibFrontierTests.Crypto.ConcreteRoKdf
+
+end ConcreteRoKdfSection

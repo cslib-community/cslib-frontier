@@ -423,6 +423,71 @@ private theorem not_indistinguishableWithin_nibble_noCheck :
   rw [BitString.card]
   norm_num
 
+-- Non-trivial query-making `WithinROFullQueries` witness (`1` `G`, `1` `H`, `1` `decaps`).
+private def rareFailROAdv (n : ℕ) :
+    ROAdversary Unit (BitString n) (BitString n) (BitString n × BitString n) (BitString n) :=
+  fun ch => do
+    let _ ← OracleComp.query (ROQuery.G 0)
+    let _ ← OracleComp.query (ROQuery.H (false, 0, ch.ct))
+    let _ ← OracleComp.query (ROQuery.decaps (0, 0))
+    return true
+
+private theorem withinROFullQueries_rareFailROAdv (n : ℕ) :
+    WithinROFullQueries n (1, 1, 1) rareFailROAdv ∧
+      ¬ WithinROFullQueries n (1, 1, 0) rareFailROAdv := by
+  refine ⟨⟨fun ch => ⟨?_, ?_⟩, fun ch => ?_⟩, fun hq => ?_⟩
+  · exact ((OracleComp.IsCostBounded.query (ROQuery.G (0 : BitString n))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (ROQuery.H (false, (0 : BitString n), ch.ct))).bind fun _ =>
+        (OracleComp.IsCostBounded.query (ROQuery.decaps ((0, 0) : BitString n × BitString n))).bind
+          fun _ => OracleComp.IsCostBounded.pure true 0).mono (by simp)
+  · exact ((OracleComp.IsCostBounded.query (ROQuery.G (0 : BitString n))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (ROQuery.H (false, (0 : BitString n), ch.ct))).bind fun _ =>
+        (OracleComp.IsCostBounded.query (ROQuery.decaps ((0, 0) : BitString n × BitString n))).bind
+          fun _ => OracleComp.IsCostBounded.pure true 0).mono (by simp)
+  · exact ((OracleComp.IsCostBounded.query (ROQuery.G (0 : BitString n))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (ROQuery.H (false, (0 : BitString n), ch.ct))).bind fun _ =>
+        (OracleComp.IsCostBounded.query (ROQuery.decaps ((0, 0) : BitString n × BitString n))).bind
+          fun _ => OracleComp.IsCostBounded.pure true 0).mono (by simp)
+  · have hq0 := (OracleComp.IsCostBounded.liftBind_iff.mp (hq.2 ⟨(), (0, 0), 0⟩)).2 0
+    have hq1 := (OracleComp.IsCostBounded.liftBind_iff.mp hq0).2 0
+    have hq2 := (OracleComp.IsCostBounded.liftBind_iff.mp hq1).1
+    simp [ROQuery.dCost] at hq2
+
+-- Non-trivial query-making `WithinSaltedQueries` witness (`1` joint query + `1` decaps query).
+private noncomputable def rareFailSaltedAdv (n : ℕ) :
+    Salted.RandomizedAdversary Unit Unit (BitString n) Unit Unit Unit
+      (BitString n × BitString n) Unit (BitString n) where
+  Coins := Unit
+  coins := pure ()
+  run _ ch := do
+    let _ ← OracleComp.query
+      (Salted.Query.joint (JointPrefix := Unit) (M := BitString n) (Salt := Unit)
+        (RejectPrefix := Unit) (Sigma := Unit) (CT := BitString n × BitString n) ⟨(), 0, ()⟩)
+    let _ ← OracleComp.query
+      (Salted.Query.decaps (JointPrefix := Unit) (M := BitString n) (Salt := Unit)
+        (RejectPrefix := Unit) (Sigma := Unit) ch.ct)
+    return true
+
+private theorem withinSaltedQueries_rareFailSaltedAdv (n : ℕ) :
+    WithinSaltedQueries n (1, 1) rareFailSaltedAdv ∧
+      ¬ WithinSaltedQueries n (0, 1) rareFailSaltedAdv := by
+  let jq := Salted.Query.joint (JointPrefix := Unit) (M := BitString n) (Salt := Unit)
+    (RejectPrefix := Unit) (Sigma := Unit) (CT := BitString n × BitString n) ⟨(), 0, ()⟩
+  refine ⟨fun _ ch => ⟨?_, ?_⟩, fun hq => ?_⟩
+  · let dq := Salted.Query.decaps (JointPrefix := Unit) (M := BitString n) (Salt := Unit)
+      (RejectPrefix := Unit) (Sigma := Unit) ch.ct
+    exact ((OracleComp.IsCostBounded.query jq).bind fun _ =>
+      (OracleComp.IsCostBounded.query dq).bind fun _ =>
+        OracleComp.IsCostBounded.pure true 0).mono (by simp [jq, dq])
+  · let dq := Salted.Query.decaps (JointPrefix := Unit) (M := BitString n) (Salt := Unit)
+      (RejectPrefix := Unit) (Sigma := Unit) ch.ct
+    exact ((OracleComp.IsCostBounded.query jq).bind fun _ =>
+      (OracleComp.IsCostBounded.query dq).bind fun _ =>
+        OracleComp.IsCostBounded.pure true 0).mono (by simp [jq, dq])
+  · have hq0 := (OracleComp.IsCostBounded.liftBind_iff.mp
+      (hq () ⟨(), ⟨(0, 0), ()⟩, ()⟩).1).1
+    simp at hq0
+
 
 private theorem fact_prime17 : Fact (Nat.Prime 17) := ⟨by decide⟩
 attribute [local instance] fact_prime17

@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Concrete
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum
 
@@ -1251,3 +1252,79 @@ example :
 end CslibFrontierTests.Crypto.ConcreteSigmaEfficient
 
 end ConcreteSigmaEfficientSection
+
+/-! ## ConcreteLyubashevsky -/
+
+section ConcreteLyubashevskySection
+
+namespace CslibFrontierTests.Crypto.ConcreteLyubashevsky
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.SigmaProtocol Cslib.Probability
+open scoped ENNReal NNReal _root_.Matrix
+
+/-- Concrete `2`-query continuation making two random-oracle queries against the simulated signing
+result. -/
+private def testSignCont (A : Matrix (Fin 1) (Fin 2) (ZMod 43)) (_ : Unit)
+    (sig : Option ((Fin 1 → ZMod 43) × (Fin 2 → ℤ))) :
+    OracleComp (fun _ : Unit × (Fin 1 → ZMod 43) => BitString 3) Bool := do
+  let w := match sig with | some (w, _) => w | none => fun _ => 0
+  let c₁ ← OracleComp.query (spec := fun _ : Unit × (Fin 1 → ZMod 43) => BitString 3) ((), w)
+  let c₂ ← OracleComp.query (spec := fun _ : Unit × (Fin 1 → ZMod 43) => BitString 3)
+    ((), A *ᵥ fun _ => 1)
+  return decide (c₁ 0 && c₂ 0)
+
+/-- Concrete `K = 1` visible ROM simulation `Game.IndistinguishableWithin` instantiation at
+`(n, m, k, q, η, γ, β) = (1, 2, 3, 43, 1, 20, 3)` witnessed by the explicit `2`-query continuation
+`testSignCont` (zero uninstantiated hypotheses, concrete advantage ≤ 1 / 5 < 1). -/
+private theorem lyub_simulation_indistinguishable_one :
+    WithinLyubashevskyContQueries 1 2 3 43 (fun _ => PMF.pure ()) 0 2 testSignCont ∧
+    Game.advantage
+      (lyubashevskySignAttemptsProgGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ => 0)
+        (fun _ _ => 0) (fun _ => ()) (fun _ => []) testSignCont 0)
+      (lyubashevskySignAttemptsSimGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ _ => 0)
+        (fun _ => ()) (fun _ => []) testSignCont 0) ≤ (1 / 5 : ℝ≥0) := by
+  have : Fact (Nat.Prime 43) := ⟨by decide⟩
+  have hvalid : ∀ (A : Matrix (Fin 1) (Fin 2) (ZMod 43)) (h : Unit),
+      h ∈ (PMF.pure ()).support → lyubashevskyRelation (k := 3) 1 0 (A, 0) := by
+    intro A _ _
+    simp [lyubashevskyRelation]
+  have hcont : WithinLyubashevskyContQueries 1 2 3 43 (fun _ => PMF.pure ()) 0 2 testSignCont := by
+    intro A _ sig _
+    unfold testSignCont
+    exact (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
+  have hadv := indistinguishableWithin_lyubashevskySignAttempts_le_one 1 2 3 43 1 20 3 1
+    (by decide) (by decide) (by decide) le_rfl (fun _ => PMF.pure ()) (fun _ => 0)
+    (fun _ _ => 0) hvalid (fun _ => ()) (fun _ => []) 0 2 testSignCont hcont
+  have hsqrt : Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) < 7 / 41 := by
+    have h43 : Real.sqrt (43 : ℝ) < 7 := Real.sqrt_lt' (by norm_num) |>.mpr (by norm_num)
+    rw [pow_one, Real.sqrt_div (by norm_num), Real.sqrt_sq (by norm_num)]
+    linarith
+  have hadv' :
+      Game.advantage
+        (lyubashevskySignAttemptsProgGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ => 0)
+          (fun _ _ => 0) (fun _ => ()) (fun _ => []) testSignCont 0)
+        (lyubashevskySignAttemptsSimGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ _ => 0)
+          (fun _ => ()) (fun _ => []) testSignCont 0) ≤
+        ((2 : ℝ≥0∞) / 43 +
+          ENNReal.ofReal
+            (Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2)).toNNReal := by
+    simpa [Finset.sum_range_one, ENNReal.add_sub_cancel_right ENNReal.one_ne_top] using hadv
+  refine ⟨hcont, hadv'.trans (NNReal.coe_le_coe.mp ?_)⟩
+  have hreal :
+      (((2 : ℝ≥0∞) / 43 +
+          ENNReal.ofReal
+            (Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2)).toNNReal : ℝ) =
+        2 / 43 + Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2 := by
+    change ((2 : ℝ≥0∞) / 43 +
+        ENNReal.ofReal
+          (Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2)).toReal = _
+    rw [ENNReal.toReal_add (by simp) (by simp), ENNReal.toReal_div, ENNReal.toReal_ofNat,
+      ENNReal.toReal_ofNat, ENNReal.toReal_ofReal (by positivity)]
+  rw [hreal]
+  push_cast
+  linarith [hsqrt]
+
+end CslibFrontierTests.Crypto.ConcreteLyubashevsky
+
+end ConcreteLyubashevskySection

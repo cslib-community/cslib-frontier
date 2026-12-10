@@ -958,6 +958,50 @@ private def params4Mod5 :=
   mkParams1 (ZMod 5) (Fin 4) (by decide) (fun i => ((i.val + 1 : ℕ) : ZMod 5))
     (by decide) (by decide)
 
+private theorem sdkg_zmod5_disqual_indistinguishableWithin
+    (corruptMsgs : ℕ → {j : Fin 4 // j ∈ ({0} : Finset (Fin 4))} →
+      DKG.DealerMessages params4Mod5 (ZMod 5))
+    (WithinDist : ℕ → ℕ →
+      (ℕ → DKG.Distinguisher (Fin 4) (ZMod 5) (Fin 4 → ZMod 5) (ZMod 5)
+        (DKG.SDKGNonRushingDisqualFullView params4Mod5 (ZMod 5) ({0} : Finset (Fin 4)))
+        ({0} : Finset (Fin 4))) → Prop) :
+    Game.IndistinguishableWithin
+      (DKG.dkgRealGameFam (fun _ => DKG.sdkgNonRushingDisqualRealExec params4Mod5
+        (1 : ZMod 5) (2 : ZMod 5))
+        (fun _ => ({0} : Finset (Fin 4))) corruptMsgs)
+      (DKG.dkgIdealGameFam (fun _ => DKG.dlKeyGen params4Mod5 (1 : ZMod 5))
+        (fun _ => ({0} : Finset (Fin 4)))
+        (fun n => DKG.sdkgNonRushingDisqualSimulator params4Mod5
+          (1 : ZMod 5) (2 : ZMod 5) (1 : Fin 4) (corruptMsgs n)))
+      WithinDist (fun _ _ => 0) :=
+  DKG.sdkgNonRushingDisqual_indistinguishableWithin (fun _ => params4Mod5)
+    (fun _ => (1 : ZMod 5)) (fun _ => by decide) (fun _ => (2 : ZMod 5))
+    (fun _ => ({0} : Finset (Fin 4))) (fun _ => by rw [authorized]; decide)
+    (fun _ => (1 : Fin 4)) (fun _ => by decide) corruptMsgs WithinDist
+
+private theorem sdkg_zmod5_post_reduction
+    (corruptMsgs : {j : Fin 4 // j ∈ ({0} : Finset (Fin 4))} →
+      DKG.DealerMessages params4Mod5 (ZMod 5))
+    {TargetAdversary TargetResource : Type*}
+    (post : TargetAdversary → ℕ →
+      DKG.JointOutcome (Fin 4) (ZMod 5) (Fin 4 → ZMod 5) (ZMod 5)
+        (DKG.SDKGNonRushingDisqualFullView params4Mod5 (ZMod 5) ({0} : Finset (Fin 4)))
+        ({0} : Finset (Fin 4)) → PMF Bool)
+    (TargetWithin : ℕ → TargetResource → TargetAdversary → Prop) :
+    Game.IndistinguishableWithin
+      (fun A n => (DKG.sdkgNonRushingDisqualRealExec params4Mod5 (1 : ZMod 5) (2 : ZMod 5)
+        ({0} : Finset (Fin 4)) corruptMsgs).bind (post A n))
+      (fun A n => (DKG.idealExecution (DKG.dlKeyGen params4Mod5 (1 : ZMod 5))
+        ({0} : Finset (Fin 4))
+        (DKG.sdkgNonRushingDisqualSimulator params4Mod5 (1 : ZMod 5) (2 : ZMod 5) (1 : Fin 4)
+          corruptMsgs)).bind (post A n))
+      TargetWithin (fun _ _ => 0) := by
+  have hsim := sdkg_zmod5_disqual_indistinguishableWithin (fun _ => corruptMsgs)
+    (fun _ (_ : ℕ) _ => True)
+  simpa using Game.IndistinguishableWithin.of_reduction hsim post (fun _ _ => 0)
+    (fun _ _ => 1) (fun _ _ => 0) (fun _ _ _ _ => trivial) (fun n _ A _ => le_of_eq (by
+      simp [DKG.dkgRealGameFam, DKG.dkgIdealGameFam, DKG.realGame, DKG.idealGame]))
+
 section DkgDirectRefutations
 
 open DKG

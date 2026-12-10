@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Karn Seth. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth
+Authors: Samuel Schlesinger, Karn Seth, Phillipp Schoppmann
 -/
 
 module
@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Computational.CollisionResistant.Birthday
 import CslibFrontier.Crypto.Computational.CollisionResistant.BruteForce
 import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 import CslibFrontier.Crypto.Computational.CollisionResistantToOneWay
+import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 import CslibFrontier.Crypto.Primitives.PRP.BirthdayAttack
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Basic
@@ -557,3 +558,27 @@ example : isCollision xorPrefix (fun _ _ => true) 1 [true] [true, true] [true, f
 end CslibFrontierTests.Crypto.CollisionResistantToOneWay
 
 end CollisionResistantToOneWaySection
+
+/-! ## ConcreteTargetCollisionWithinMsgLen -/
+
+section ConcreteTargetCollisionWithinMsgLenSection
+
+namespace CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
+
+open Cslib Cslib.Crypto Cslib.Probability
+
+example (n : ℕ) :
+    TargetCollisionFinder.WithinMsgLen (fun m => m) n (n, n)
+      { choose := fun m => pure (List.replicate m false, [])
+        find := fun _ _ K => pure K } := by
+  refine ⟨fun choice hchoice => ?_, fun choice _ K hK m₁ hm₁ => ?_⟩
+  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hchoice
+    subst hchoice
+    simp
+  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm₁
+    subst hm₁
+    exact (BitString.length_of_mem_support_uniformList hK).le
+
+end CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
+
+end ConcreteTargetCollisionWithinMsgLenSection

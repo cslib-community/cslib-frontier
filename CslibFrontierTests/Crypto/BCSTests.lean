@@ -11,6 +11,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Protocols.BCS.Basic
 import CslibFrontier.Crypto.Protocols.BCS.Interactive
 import CslibFrontier.Crypto.Protocols.BCS.ROM
+import CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete
+import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontierTests.Crypto.MerkleTestHash
@@ -1563,3 +1565,41 @@ example (H : List Bool → List Bool → List Bool) (hf : HashFamily H)
 end CslibFrontierTests.Crypto.BCSROM
 
 end BCSROMSection
+
+/-! ## ConcreteBCSProverQueries -/
+
+section ConcreteBCSProverQueriesSection
+
+namespace CslibFrontierTests.Crypto.ConcreteBCSProverQueries
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.OracleComp
+
+private def miniIOPFam (n : ℕ) : PublicCoinIOP 1 0 Bool Bool Bool (Fin (2 ^ n)) where
+  proveRound _ _ w _ := fun _ => w
+  queries _ _ := [(⟨0, by decide⟩, ⟨0, by decide⟩)]
+  decide x chals ans := (x && (ans == [true])) || (chals ⟨0, by decide⟩ == 0)
+
+private def encBitSym (b : Bool) : List Bool := [b]
+
+private noncomputable def miniCheaterFam (n : ℕ) (x leaf : Bool) :
+    OracleComp (BCSROMSpec Bool (Fin (2 ^ n))) (Bool × BCSProof 1 Bool) := do
+  let rt ← OracleComp.liftLeft (spec₂ := BCSFSSpec Bool (Fin (2 ^ n)))
+    (OracleComp.query (spec := MerkleHashSpec) (encBitSym leaf))
+  return (x, { roots := fun _ => rt, openings := [⟨leaf, []⟩] })
+
+private theorem miniCheaterFam_queries (n : ℕ) (x leaf : Bool) :
+    WithinBCSProverQueries (fun m => miniIOPFam m) (fun _ => encBitSym) n ⟨0, 1, 1⟩
+      (fun m => miniCheaterFam m x leaf) := by
+  refine ⟨?_, ?_, fun x' prf hmem => ?_⟩
+  · exact (IsCostBounded.query (spec := BCSROMSpec Bool (Fin (2 ^ n)))
+      (Sum.inl (encBitSym leaf))).bind fun _ => .pure _ 0
+  · exact (IsCostBounded.query (spec := BCSROMSpec Bool (Fin (2 ^ n)))
+      (Sum.inl (encBitSym leaf))).bind fun _ => .pure _ 0
+  · simp only [miniCheaterFam, OracleComp.liftLeft, mem_supportWith_bind_iff] at hmem
+    rcases hmem with ⟨_, _, hr⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_mem_supportWith_pure hr)
+    exact isCostBounded_bcsMTCost_bcsVerifyROM (miniIOPFam n) encBitSym x' _
+
+end CslibFrontierTests.Crypto.ConcreteBCSProverQueries
+
+end ConcreteBCSProverQueriesSection

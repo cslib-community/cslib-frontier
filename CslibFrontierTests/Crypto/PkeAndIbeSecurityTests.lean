@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
 import CslibFrontier.Crypto.Computational.GoldwasserMicali
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.Malleability
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Encoding
 import CslibFrontier.Crypto.Computational.Paillier
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Malleability
@@ -278,8 +278,8 @@ section BootstrappingSection
 
 namespace CslibFrontierTests.Bootstrapping
 
-open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Homomorphic Cslib.Probability
-  Turing.MultiTapeTM
+open Cslib.Crypto.Homomorphic
+
 private def malformedSecret : List Bool := [true, true, true, true]
 
 -- The four-bit word has the required total length but no terminating frame marker. Its
@@ -770,6 +770,214 @@ private def d127 : ModulusDesc where
   ne_pq := by norm_num
   two_lt_p := by norm_num
   two_lt_q := by norm_num
+
+/-! ### Ciphertext-reading two-stage callers with distinct `(choose, guess)` budgets -/
+
+/-- Canonical ciphertext-first-bit adversary emitting fixed distinct challenge messages `(m₀, m₁)`
+and outputting `ct.getD 0 false` in `guess`. -/
+private def firstBitAdv {Msg : Type} (m₀ m₁ : Msg) : Encryption.AdversaryOf Msg where
+  choose _ _ := pure ((m₀, m₁), [])
+  guess _ _ ct := pure (ct.getD 0 false)
+
+private abbrev gmFirstBitAdv : Encryption.Adversary :=
+  firstBitAdv false true
+
+private abbrev paillierFirstBitAdv : Encryption.AdversaryOf ℕ :=
+  firstBitAdv 0 1
+
+private theorem firstBitAdv_ct_sensitive :
+    gmFirstBitAdv.guess 0 [] [true] = pure true ∧
+      gmFirstBitAdv.guess 0 [] [false] = pure false ∧
+      paillierFirstBitAdv.guess 0 [] [true] = pure true ∧
+      paillierFirstBitAdv.guess 0 [] [false] = pure false :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem firstBitAdv_stageControl {Msg : Type} (encMsg : Msg ↪ List Bool) (m₀ m₁ : Msg) :
+    ∃ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
+      B.choose.tapes ≠ B.guess.tapes ∧ B.choose.states ≠ B.guess.states ∧
+      (∀ n, Encryption.WithinStageControl encMsg n B (firstBitAdv m₀ m₁)) ∧
+      ∀ (c d : ℕ) {maxLen : ℕ → ℕ}, PolynomiallyBounded maxLen →
+        ∃ (makeBudget : ℕ → Encryption.StageControlBudgets),
+          (∀ n, (makeBudget n).choose.tapes ≠ (makeBudget n).guess.tapes ∧
+            (makeBudget n).choose.states ≠ (makeBudget n).guess.states ∧
+            (makeBudget n).choose.tapes = (makeBudget 0).choose.tapes ∧
+            (makeBudget n).guess.tapes = (makeBudget 0).guess.tapes ∧
+            (makeBudget n).choose.states = (makeBudget 0).choose.states ∧
+            (makeBudget n).guess.states = (makeBudget 0).guess.states ∧
+            Encryption.WithinStageControlUpTo encMsg
+              (fun k => gluePoly c d (maxLen k))
+              (fun k tC => Encryption.stageGuessControlLen c d tC (maxLen k))
+              n (makeBudget n) (firstBitAdv m₀ m₁)) ∧
+          ∀ kGlue sGlue, PolynomiallyBounded fun n =>
+            (Encryption.twoStageWrapperControlBudget kGlue sGlue c d (makeBudget n)
+              (maxLen n)).steps := by
+  have hchoose : ComputableInPolyTime
+      (fun _ : ℕ × List Bool => ((m₀, m₁), ([] : List Bool)))
+      (encProd encUnary encBits) (Encryption.encChoiceOut encMsg) :=
+    ComputableInPolyTime.const _
+  have hguess : ComputableInPolyTime
+      (fun x : ℕ × List Bool × List Bool => x.2.2.getD 0 false)
+      Encryption.encGuessInput encBool := by
+    fun_prop
+  obtain ⟨t₁, s₁, c₁, d₁, -, -, hc₁⟩ := exists_pure_controlTime hchoose
+  obtain ⟨t₂, s₂, c₂, d₂, -, -, hc₂⟩ := exists_pure_controlTime hguess
+  let bChoose : ControlProfile := ⟨t₁, s₁, gluePoly c₁ d₁⟩
+  let bGuess : ControlProfile := ⟨t₁ + t₂ + 1, s₁ + s₂ + 1, gluePoly c₂ d₂⟩
+  have hc₂' := hc₂.mono (tapes₂ := t₁ + t₂ + 1) (states₂ := s₁ + s₂ + 1)
+    (by omega) (by omega) fun _ => le_rfl
+  have hsub : ∀ n, Encryption.WithinStageControl encMsg n ⟨bChoose, bGuess⟩
+      (firstBitAdv m₀ m₁) := fun _ => ⟨hc₁, hc₂'⟩
+  refine ⟨⟨bChoose, bGuess⟩, polynomiallyBounded_gluePoly c₁ d₁,
+    polynomiallyBounded_gluePoly c₂ d₂,
+    by dsimp [bChoose, bGuess]; omega, by dsimp [bChoose, bGuess]; omega, hsub,
+    fun c d {maxLen} hmax => ?_⟩
+  let makeBudget : ℕ → Encryption.StageControlBudgets := fun n =>
+    let bc : StageControlBudget := ⟨t₁, s₁, gluePoly c₁ d₁ (gluePoly c d (maxLen n))⟩
+    let bg : StageControlBudget :=
+      ⟨t₁ + t₂ + 1, s₁ + s₂ + 1,
+        gluePoly c₂ d₂ (Encryption.stageGuessControlLen c d bc.steps (maxLen n))⟩
+    ⟨bc, bg⟩
+  refine ⟨makeBudget, fun n => ⟨by dsimp [makeBudget]; omega, by dsimp [makeBudget]; omega,
+    rfl, rfl, rfl, rfl,
+    ⟨gluePoly c₁ d₁, fun m hm => gluePoly_mono le_rfl le_rfl hm, hc₁⟩,
+    ⟨gluePoly c₂ d₂, fun m hm => gluePoly_mono le_rfl le_rfl hm, hc₂'⟩⟩, fun kGlue sGlue => ?_⟩
+  have hgm : PolynomiallyBounded (fun n => gluePoly c d (maxLen n)) :=
+    (polynomiallyBounded_gluePoly c d).comp hmax
+  have hcS : PolynomiallyBounded (fun n => (makeBudget n).choose.steps) :=
+    (polynomiallyBounded_gluePoly c₁ d₁).comp hgm
+  have hstep1 : PolynomiallyBounded fun n =>
+      Encryption.twoStageStep1 c d (fun _ => (makeBudget n).choose.steps) (maxLen n) := by
+    simp only [Encryption.twoStageStep1, stepEnvelope_const]
+    exact (((PolynomiallyBounded.const 3).mul hgm).add hcS).add (.const 4)
+  have hs1 : PolynomiallyBounded (fun n => seqTime
+      (Encryption.twoStageStep1 c d (fun _ => (makeBudget n).choose.steps))
+      (fun k => 2 * gluePoly c d k) (maxLen n)) := by
+    simp only [seqTime]
+    exact (((PolynomiallyBounded.const 2).mul hstep1).add
+      ((PolynomiallyBounded.const 2).mul ((polynomiallyBounded_gluePoly c d).comp hstep1))).add
+      (.const 4)
+  have hgS : PolynomiallyBounded (fun n => (makeBudget n).guess.steps) := by
+    dsimp only [makeBudget, Encryption.stageGuessControlLen]
+    exact (polynomiallyBounded_gluePoly c₂ d₂).comp ((polynomiallyBounded_gluePoly c d).comp hs1)
+  have hstep2 : PolynomiallyBounded (fun n =>
+      Encryption.twoStageStep1 c d (fun _ => (makeBudget n).guess.steps)
+        (seqTime (Encryption.twoStageStep1 c d (fun _ => (makeBudget n).choose.steps))
+          (fun k => 2 * gluePoly c d k) (maxLen n))) := by
+    simp only [Encryption.twoStageStep1, stepEnvelope_const]
+    exact (((PolynomiallyBounded.const 3).mul
+      ((polynomiallyBounded_gluePoly c d).comp hs1)).add hgS).add (.const 4)
+  have hs12 : PolynomiallyBounded (fun n => seqTime
+      (seqTime (Encryption.twoStageStep1 c d (fun _ => (makeBudget n).choose.steps))
+        (fun k => 2 * gluePoly c d k))
+      (Encryption.twoStageStep1 c d (fun _ => (makeBudget n).guess.steps)) (maxLen n)) := by
+    simp only [seqTime]
+    exact (((PolynomiallyBounded.const 2).mul hs1).add hstep2).add (.const 4)
+  have hwrap : PolynomiallyBounded fun n =>
+      (Encryption.twoStageWrapperControlBudget kGlue sGlue c d (makeBudget n)
+        (maxLen n)).steps := by
+    simp only [Encryption.twoStageWrapperControlBudget, Encryption.twoStageWrapperSteps, seqTime]
+    exact (((PolynomiallyBounded.const 2).mul hs12).add
+      ((polynomiallyBounded_gluePoly c d).comp hs12)).add (.const 4)
+  exact hwrap
+
+/-! ### Checked `WithinCramerShoupControlResources` witness -/
+
+/-- Ciphertext-first-bit 1CCA adversary making zero decryption queries (`q1 = 0`, `q2 = 0`). -/
+private def csFirstBitAdv : Encryption.WordCCA2Adversary where
+  choose _ _ := pure (([], []), [])
+  guess _ _ ct := pure (ct.getD 0 false)
+
+private theorem csFirstBitAdv_ct_sensitive :
+    csFirstBitAdv.guess 0 [] [true] = pure true ∧
+      csFirstBitAdv.guess 0 [] [false] = pure false :=
+  ⟨rfl, rfl⟩
+
+/-- Keyed test hash on `schnorrGroups.withKey` appending the hash key and message tuple. -/
+private def csTestHash : schnorrGroups.withKey.Desc × List Bool → List Bool :=
+  fun ((_, hk), x) => hk ++ x
+
+private theorem computableInPolyTime_csTestHash :
+    ComputableInPolyTime csTestHash (encProd schnorrGroups.withKey.encDesc encBits) encBits :=
+  ComputableInPolyTime.bitsAppend
+    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
+    (ComputableInPolyTime.snd _ _)
+
+private theorem csFirstBitAdv_isPPT : csFirstBitAdv.IsPPT := by
+  refine ⟨(ComputableInPolyTime.const (([], []), [])).isOraclePPTOn.isOraclePPT, ?_⟩
+  have hguess : ComputableInPolyTime
+      (fun x : ℕ × List Bool × List Bool => x.2.2.getD 0 false)
+      Encryption.encGuessInput encBool := by
+    fun_prop
+  exact hguess.isOraclePPTOn
+
+private theorem csFirstBitAdv_honestBounds (setup : ℕ → PMF schnorrGroups.withKey.Desc)
+    (H : schnorrGroups.withKey.Desc × List Bool → List Bool) (n : ℕ) :
+    schnorrGroups.withKey.HonestPhase1QueryBound setup csFirstBitAdv.toADUnit n 0 ∧
+      schnorrGroups.withKey.HonestPhase2QueryBound false (fun _ => []) setup H
+        (schnorrGroups.isElemWithKey SchnorrGroup.isElem) csFirstBitAdv.toADUnit n 0 := by
+  refine ⟨fun _ _ _ _ _ _ => ?_, fun _ _ _ _ _ _ _ _ _ _ _ _ _ => .pure _ 0⟩
+  simp only [Encryption.CCA2AdversaryOf.toADUnit, csFirstBitAdv, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff]
+  exact .pure _ 0
+
+private def combineControlProfile (a b : ControlProfile) : ControlProfile where
+  tapes := a.tapes + b.tapes
+  states := a.states + b.states
+  profile m := a.profile m + b.profile m
+
+private theorem csFirstBitAdv_withinCramerShoup
+    {H : schnorrGroups.withKey.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd schnorrGroups.withKey.encDesc encBits) encBits) :
+    ∃ r : PrimeOrderGroupFamily.CramerShoupControlResources,
+      r.q1 = 0 ∧ r.q2 = 0 ∧
+      PolynomiallyBounded r.ddh.profile ∧ PolynomiallyBounded r.collision.profile ∧
+      ∀ setup n,
+        schnorrGroups.withKey.WithinCramerShoupControlResources false Prod.snd (fun _ => [])
+          setup H (schnorrGroups.isElemWithKey SchnorrGroup.isElem) n r csFirstBitAdv.toADUnit := by
+  have hencMsg : ComputableInPolyTime
+      (Prod.snd : schnorrGroups.withKey.Desc × List Bool → List Bool)
+      (encProd schnorrGroups.withKey.encDesc encBits) encBits :=
+    ComputableInPolyTime.snd _ _
+  have hencAD : ComputableInPolyTime (fun _ : schnorrGroups.withKey.Desc × Unit => ([] : List Bool))
+      (encProd schnorrGroups.withKey.encDesc (encFinEnum Unit)) encBits :=
+    .const []
+  have hisElem := schnorrGroups.computableInPolyTime_isElemWithKey
+    SchnorrGroup.computableInPolyTime_isElem
+  have hA := csFirstBitAdv_isPPT.toADUnit
+  have hDDH (bit : Bool) := schnorrGroups.withKey.isPPT_cramerShoupMsgToDDHDistinguisher false
+    hencMsg hencAD hH hisElem hA bit
+  have hCR (bit : Bool) := schnorrGroups.withKey.isPPTOn_cramerShoupMsgToCollisionFinder false
+    hencMsg hencAD hH hisElem hA bit
+  obtain ⟨bD0, hbD0, hwD0⟩ := exists_withinControlProfile_of_isPPTOn (hDDH false)
+  obtain ⟨bD1, hbD1, hwD1⟩ := exists_withinControlProfile_of_isPPTOn (hDDH true)
+  obtain ⟨bC0, hbC0, hwC0⟩ := exists_withinControlProfile_of_isPPTOn (hCR false)
+  obtain ⟨bC1, hbC1, hwC1⟩ := exists_withinControlProfile_of_isPPTOn (hCR true)
+  let r : PrimeOrderGroupFamily.CramerShoupControlResources :=
+    ⟨0, 0, combineControlProfile bD0 bD1, combineControlProfile bC0 bC1⟩
+  refine ⟨r, rfl, rfl, hbD0.add hbD1, hbC0.add hbC1, fun setup n => ?_⟩
+  have hq := csFirstBitAdv_honestBounds setup H n
+  refine ⟨hq.1, hq.2, fun bit => ?_, fun bit => ?_⟩
+  · cases bit
+    · exact (hwD0 n).mono (by dsimp [r, combineControlProfile]; omega)
+        (by dsimp [r, combineControlProfile]; omega) fun _ => by simp [r, combineControlProfile]
+    · exact (hwD1 n).mono (by dsimp [r, combineControlProfile]; omega)
+        (by dsimp [r, combineControlProfile]; omega) fun _ => by simp [r, combineControlProfile]
+  · cases bit
+    · exact (hwC0 n).mono (by dsimp [r, combineControlProfile]; omega)
+        (by dsimp [r, combineControlProfile]; omega) fun _ => by simp [r, combineControlProfile]
+    · exact (hwC1 n).mono (by dsimp [r, combineControlProfile]; omega)
+        (by dsimp [r, combineControlProfile]; omega) fun _ => by simp [r, combineControlProfile]
+
+example :
+    ∃ r : PrimeOrderGroupFamily.CramerShoupControlResources,
+      r.q1 = 0 ∧ r.q2 = 0 ∧
+      PolynomiallyBounded r.ddh.profile ∧ PolynomiallyBounded r.collision.profile ∧
+      ∀ setup n,
+        schnorrGroups.withKey.WithinCramerShoupControlResources false Prod.snd (fun _ => [])
+          setup csTestHash (schnorrGroups.isElemWithKey SchnorrGroup.isElem) n r
+          csFirstBitAdv.toADUnit :=
+  csFirstBitAdv_withinCramerShoup computableInPolyTime_csTestHash
 
 /-! ### Finite-control `#5285` non-vacuity and sharp refutation -/
 

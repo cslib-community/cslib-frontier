@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Uniform
+import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
+import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
 import CslibFrontier.Crypto.Computational.EvenMansour
 import CslibFrontier.Crypto.Computational.EvenMansour.Concrete
 import CslibFrontier.Crypto.Computational.LubyRackoff
@@ -1172,3 +1174,41 @@ theorem not_indcpa_cbcEncrypt_idBlockCipher :
 end CslibFrontierTests.Crypto.CBCModeUniform
 
 end CBCModeUniformSection
+
+/-! ## ConcreteNonceCtrRealIdeal -/
+
+section ConcreteNonceCtrRealIdealSection
+
+namespace CslibFrontierTests.Crypto.ConcreteNonceCtrRealIdeal
+
+open Cslib Cslib.Crypto Cslib.Probability
+
+/-- One CPA query on the one-block message pair `(0ⁿ, 1ⁿ)` with empty nonce. -/
+private def oneBlockCPAAdv : OracleDistinguisher :=
+  fun n _ => do
+    let _ ← ProbOracleComp.query (NonceCipher.unitCPACodec.encodeQuery
+      (⟨List.replicate n false, List.replicate n true⟩, (), []))
+    pure false
+
+private theorem isQueryBounded_oneBlockCPAAdv (n : ℕ) : (oneBlockCPAAdv n []).IsQueryBounded 1 :=
+  OracleComp.IsCostBounded.bind (n := 1) (m := 0) (ProbOracleComp.IsQueryBounded.query _)
+    fun _ => .pure _ 0
+
+/-- At every parameter `n`, the adversary is in the budget of one query of one `n`-bit block. -/
+example (n : ℕ) : NonceCTRWithinQueries n (1, 1) oneBlockCPAAdv := by
+  refine ⟨isQueryBounded_oneBlockCPAAdv n, OracleComp.QueriesSatisfy.bind
+    (ProbOracleComp.QueriesSatisfy.query ?_) fun _ => .pure _⟩
+  intro pair d nonce h
+  rw [OracleCodec.decodeQuery_encodeQuery] at h
+  cases h
+  simp only [List.length_replicate]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  · rw [Nat.div_self hn]
+
+example : AEWithinQueries 2 (1, 0) (SymmetricCipher.cpaToAEAdversary id false oneBlockCPAAdv) :=
+  aeWithinQueries_cpaToAEAdversary id false (isQueryBounded_oneBlockCPAAdv 2)
+
+end CslibFrontierTests.Crypto.ConcreteNonceCtrRealIdeal
+
+end ConcreteNonceCtrRealIdealSection
