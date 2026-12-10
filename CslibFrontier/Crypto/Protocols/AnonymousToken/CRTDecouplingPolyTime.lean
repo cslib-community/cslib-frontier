@@ -18,9 +18,6 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTim
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 public import CslibFrontier.Languages.Probabilistic.UniformNat
--- `import all`: unfolds private/unexposed `CRTDecoupling` definitions (`runBadH5WithChallenge`,
--- `h5LogHandlerP`, `badH5HidingReduction`, `badH5BindingReduction`, `g85IvCollisionProb`).
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -565,19 +562,59 @@ private theorem isPPTOn_runBadH5WordWithChallenge (setup : WordG85Setup)
     IsPPTOn encWordBadH5Args encWordBadH5Result (runBadH5WordWithChallenge setup adv) := by
   have _ := setup.Com.openSample_ppt
   have _ := setup.ivGen_ppt
-  have _ : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
+  have hrOthers : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
+      (List.range (setup.qTok a.n)).mapM fun j =>
+        if j = a.jStar then pure (List.replicate (setup.lam a.n) false)
+        else setup.Com.openSample a.n) :=
+    IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
+  have hds : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun _ => BitString.sampleList (setup.lam a.n)) :=
     IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
-  have _ : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
+  have hivs : IsPPTOn encWordBadH5Args (encList encBits) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun j => setup.ivGen a.n a.ck j) :=
     IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)
-  have _ : IsPPTOn encWordBadH5Args (encList encWordGateTable) (fun a =>
+  have hcmults : IsPPTOn encWordBadH5Args (encList encWordGateTable) (fun a =>
       (List.range (setup.qTok a.n)).mapM fun _ =>
         (List.range (setup.nMult a.n)).mapM fun _ => BitString.sampleList (setup.nMask a.n)) :=
     IsPPTOn.mapMWith (element := encUnary)
       (IsPPTOn.mapMWith (element := encUnary) (by realize_ppt) (by realize_ppt)) (by realize_ppt)
-  have _ := isPPTOn_runLazyH5 setup adv hadv
-  realize_ppt [runBadH5WordWithChallenge]
+  unfold runBadH5WordWithChallenge
+  dsimp only
+  have hprep : ComputableInPolyTime
+      (fun x : ((((WordBadH5Args × List (List Bool)) × List (List Bool)) ×
+          List (List Bool)) × List (List (List Bool))) =>
+        (x.1.1.1.1.n, (⟨x.1.1.1.1.ck, (List.range (setup.qTok x.1.1.1.1.n)).map fun j =>
+          ⟨if j = x.1.1.1.1.jStar then x.1.1.1.1.cStar
+           else setup.Com.eval x.1.1.1.1.n x.1.1.1.1.ck
+             (encCommitMsg (setup.msgs x.1.1.1.1.n x.1.1.1.1.ck j)) (x.1.1.1.2.getD j []),
+           x.1.2.getD j [], x.1.1.2.getD j [], x.2.getD j []⟩⟩ : WordCRTInput)))
+      (encProd (encProd (encProd (encProd encWordBadH5Args (encList encBits))
+        (encList encBits)) (encList encBits)) (encList encWordGateTable))
+      (encProd encUnary encWordCRTInput) := by
+    have hTokStep : ComputableInPolyTime
+        (fun p : (((((WordBadH5Args × List (List Bool)) × List (List Bool)) ×
+            List (List Bool)) × List (List (List Bool))) × ℕ) =>
+          (⟨if p.2 = p.1.1.1.1.1.jStar then p.1.1.1.1.1.cStar
+            else setup.Com.eval p.1.1.1.1.1.n p.1.1.1.1.1.ck
+              (encCommitMsg (setup.msgs p.1.1.1.1.1.n p.1.1.1.1.1.ck p.2))
+              (p.1.1.1.1.2.getD p.2 []),
+            p.1.1.2.getD p.2 [], p.1.1.1.2.getD p.2 [], p.1.2.getD p.2 []⟩ : WordCRTToken))
+        (encProd (encProd (encProd (encProd (encProd encWordBadH5Args (encList encBits))
+          (encList encBits)) (encList encBits)) (encList encWordGateTable)) encUnary)
+        encWordCRTToken := by
+      have _ := setup.Com.eval_polyTime
+      realize_ppt
+    have _ := ComputableInPolyTime.mapWith (encA := encUnary) hTokStep .id'
+      (by realize_ppt : ComputableInPolyTime (fun x => List.range (setup.qTok x.1.1.1.1.n))
+        _ (encList encUnary))
+    realize_ppt
+  exact hrOthers.bind_with <| (hds.preprocess (ComputableInPolyTime.fst _ _)).bind_with <|
+    (hivs.preprocess ((ComputableInPolyTime.fst _ _).comp
+      (ComputableInPolyTime.fst _ _))).bind_with <|
+      (hcmults.preprocess ((ComputableInPolyTime.fst _ _).comp
+        ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))).bind_with <|
+        ((isPPTOn_runLazyH5 setup adv hadv).preprocess hprep).bind_with
+          (show ComputableInPolyTime _ _ _ by realize_ppt).isPPTOn
 
 private theorem computableInPolyTime_badH5WordPred (setup : WordG85Setup)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -889,7 +926,7 @@ private theorem eval_runBadH5WordWithChallenge_any_eq (setup : WordG85Setup)
                 dStar)) = cStar)) := by
   simp only [runBadH5WordWithChallenge, runBadH5WithChallenge, WordG85Setup.toTyped,
     openingCommitmentZMod, samplePi_eq_pi, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, ProbOracleComp.eval_runState, h5LogHandlerP]
+    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, ProbOracleComp.eval_runState]
   rw [eval_mapM_range_eq_pi_map, eval_sample_d, eval_mapM_range_eq_pi_map,
     eval_sample_cmult, PMF.bind_comm (PMF.uniformOfFintype (H5Query _ _ _ → _)),
     eval_sample_rOthers]
