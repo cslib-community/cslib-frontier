@@ -66,6 +66,22 @@ them, domain 0 leaks with density `f u` and domain 1 with density `g v`, indepen
 @[expose] noncomputable def weightedVariance (π : U → ℝ) (f : U → X → ℝ) (y : X) : ℝ :=
   ∑ u, π u * (f u y - ∑ u', π u' * f u' y) ^ 2
 
+/-- **Weighted Cauchy–Schwarz** with signed weights: `(∑ c a b)² ≤ (∑ |c| a²) (∑ |c| b²)`. -/
+theorem sq_sum_mul_mul_le {κ : Type*} (s : Finset κ) (c a b : κ → ℝ) :
+    (∑ k ∈ s, c k * (a k * b k)) ^ 2 ≤ (∑ k ∈ s, |c k| * a k ^ 2) * ∑ k ∈ s, |c k| * b k ^ 2 := by
+  have hcs := Finset.sum_mul_sq_le_sq_mul_sq s (fun k => √|c k| * |a k|)
+    fun k => √|c k| * |b k|
+  have h2 (k : κ) (x : ℝ) : (√|c k| * |x|) ^ 2 = |c k| * x ^ 2 := by
+    rw [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs]
+  have h3 (k : κ) : √|c k| * |a k| * (√|c k| * |b k|) = |c k * (a k * b k)| := by
+    rw [show √|c k| * |a k| * (√|c k| * |b k|) = (√|c k| * √|c k|) * (|a k| * |b k|) by ring,
+      Real.mul_self_sqrt (abs_nonneg _), abs_mul, abs_mul]
+  simp only [h2, h3] at hcs
+  calc (∑ k ∈ s, c k * (a k * b k)) ^ 2 = |∑ k ∈ s, c k * (a k * b k)| ^ 2 := (sq_abs _).symm
+    _ ≤ (∑ k ∈ s, |c k * (a k * b k)|) ^ 2 :=
+        pow_le_pow_left₀ (abs_nonneg _) (Finset.abs_sum_le_sum_abs _ _) 2
+    _ ≤ _ := hcs
+
 variable {P P' : U × V → ℝ} {π₀ : U → ℝ} {π₁ : V → ℝ}
 
 /-- A nonnegative joint weight with marginals `π₀` and `π₁` bounds a weighted sum of squares of a
@@ -115,11 +131,6 @@ theorem sq_jointDensity_sub_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 ≤ P' w)
     ring
   have habs (w : U × V) : |Δ w| ≤ P w + P' w := by
     simp only [Δ]; rw [abs_le]; constructor <;> linarith [hP w, hP' w]
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ (fun w => √|Δ w| * |α w.1|)
-    fun w => √|Δ w| * |β w.2|
-  have hsq (w : U × V) (a : ℝ) : (√|Δ w| * |a|) ^ 2 = |Δ w| * a ^ 2 := by
-    rw [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs]
-  simp only [hsq] at hcs
   have hA : ∑ w, |Δ w| * α w.1 ^ 2 ≤ 2 * weightedVariance π₀ f z.1 := by
     calc ∑ w, |Δ w| * α w.1 ^ 2 ≤ ∑ w, (P w * α w.1 ^ 2 + P' w * α w.1 ^ 2) :=
           Finset.sum_le_sum fun w _ => by nlinarith [habs w, sq_nonneg (α w.1)]
@@ -132,17 +143,11 @@ theorem sq_jointDensity_sub_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 ≤ P' w)
       _ = 2 * weightedVariance π₁ g z.2 := by
           rw [Finset.sum_add_distrib, sum_mul_sq_snd h₁, sum_mul_sq_snd h₁']
           simp only [weightedVariance, β, gb]; ring
-  have hle : |∑ w, Δ w * (α w.1 * β w.2)| ≤ ∑ w, √|Δ w| * |α w.1| * (√|Δ w| * |β w.2|) := by
-    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun w _ => le_of_eq ?_)
-    rw [abs_mul, abs_mul, show √|Δ w| * |α w.1| * (√|Δ w| * |β w.2|) =
-      (√|Δ w| * √|Δ w|) * (|α w.1| * |β w.2|) by ring, Real.mul_self_sqrt (abs_nonneg _)]
   have hA0 : 0 ≤ ∑ w, |Δ w| * α w.1 ^ 2 := Finset.sum_nonneg fun w _ => by positivity
   have hB0 : 0 ≤ ∑ w, |Δ w| * β w.2 ^ 2 := Finset.sum_nonneg fun w _ => by positivity
-  rw [hD, ← sq_abs]
-  calc |∑ w, Δ w * (α w.1 * β w.2)| ^ 2
-      ≤ (∑ w, √|Δ w| * |α w.1| * (√|Δ w| * |β w.2|)) ^ 2 :=
-        pow_le_pow_left₀ (abs_nonneg _) hle 2
-    _ ≤ (∑ w, |Δ w| * α w.1 ^ 2) * ∑ w, |Δ w| * β w.2 ^ 2 := hcs
+  rw [hD]
+  calc (∑ w, Δ w * (α w.1 * β w.2)) ^ 2
+      ≤ (∑ w, |Δ w| * α w.1 ^ 2) * ∑ w, |Δ w| * β w.2 ^ 2 := sq_sum_mul_mul_le _ _ _ _
     _ ≤ (2 * weightedVariance π₀ f z.1) * (2 * weightedVariance π₁ g z.2) :=
         mul_le_mul hA hB hB0 (hA0.trans hA)
     _ = 4 * weightedVariance π₀ f z.1 * weightedVariance π₁ g z.2 := by ring
