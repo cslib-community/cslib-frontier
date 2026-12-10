@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
 import CslibFrontier.Probability.Conditioning
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.Product
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
@@ -91,13 +92,11 @@ theorem condBitPMF_apply (i : ι) (b : Bool) (x : ι → Bool) :
     rw [hm, uniformBoolFun_eval_eq i]
   have hj : (joint (b, x)).toReal = if x i = b then (pX x).toReal else 0 := by
     have hmem : joint (b, x) = if x i = b then pX x else 0 := by
-      dsimp only [joint]
-      rw [PMF.map_apply, tsum_eq_single x (fun y hy => by
-        simp only [Prod.mk.injEq]
-        exact ite_eq_right fun ⟨_, h2⟩ => absurd h2.symm hy)]
-      by_cases hxi : x i = b
-      · simp [hxi]
-      · simp [hxi, Ne.symm hxi]
+      split_ifs with hxi
+      · exact Cslib.Probability.PMF.map_apply_eq_of_unique pX (by simp [hxi])
+          fun _ _ h => (Prod.mk.inj h).2
+      · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne pX
+          fun _ _ h => hxi ((Prod.mk.inj h).2 ▸ (Prod.mk.inj h).1)
     rw [hmem]; split_ifs <;> simp
   have hmarg := congrArg ENNReal.toReal (marginal_mul_conditionalSnd joint b x)
   rw [ENNReal.toReal_mul, hfst, hj] at hmarg

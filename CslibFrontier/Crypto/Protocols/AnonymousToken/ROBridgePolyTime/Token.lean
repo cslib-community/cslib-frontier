@@ -24,6 +24,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -73,18 +74,10 @@ structure WordROMTokenRequest where
   proof : WordVOLEITHProof
 
 /-- Binary encoding of `WordROMTokenRequest`. -/
-enc_structure encWordROMTokenRequest : WordROMTokenRequest where
-  message : encBits,
-  target : encBits,
-  proof : encWordVOLEITHProof
-
-/-- Total binary decoder for `WordROMTokenRequest`. -/
-def wordROMTokenRequestDecoder : Decoder encWordROMTokenRequest :=
-  (Decoder.bits.pair (Decoder.bits.pair wordVOLEITHProofDecoder)).map
-    (fun p => match p with | (m, t, prf) => ⟨m, t, prf⟩)
-    (fun r => (r.message, r.target, r.proof))
-    (fun _ => rfl)
-    (fun _ => rfl)
+dec_structure encWordROMTokenRequest wordROMTokenRequestDecoder : WordROMTokenRequest where
+  message : Decoder.bits,
+  target : Decoder.bits,
+  proof : wordVOLEITHProofDecoder
 
 /-- Statement word `(message, target)` associated to a word-level token issuance request. -/
 def wordTokenStmt (r : WordROMTokenRequest) : List Bool :=

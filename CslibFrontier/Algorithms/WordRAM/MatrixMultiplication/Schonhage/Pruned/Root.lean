@@ -47,10 +47,8 @@ theorem exec_rootFinish {w : ℕ} (x : Data registers) (h0 : x.regs nil = 0)
         (x.regs frames + 2) 1) (x.regs frames + 3) 0 ∧
       Modifies (Block.mk (x.regs frames) 4).footprint x.mem y.mem ∧
       (∀ i, ¬RootFinishLocal i → y.regs i = x.regs i) := by
-  have hf1 : Fits w (x.regs frames + 1) := hw.of_le (by omega)
-  have hf2 : Fits w (x.regs frames + 2) := hw.of_le (by omega)
   refine WP.exists_execWithin ?_
-  wram_exec [rootFinish, h0, h1, hw, hf1, hf2]
+  wram_exec * [rootFinish, h0, h1]
   refine ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_, fun i hi => ?_⟩
   · intro a ha
     have hnot : ¬(x.regs frames ≤ a ∧ a < x.regs frames + 4) := by
@@ -98,19 +96,19 @@ theorem exec_rootList {w N capacity : ℕ} (x : Data registers) (input : ℕ →
         ¬(Block.mk (x.regs frames) 4).Owns a → y.mem a = x.mem a) ∧
       (∀ i, ¬RootLocal i → y.regs i = x.regs i) := by
   refine WP.exists_execWithin ?_
-  wram_exec [rootList, rootScanSetup, hN]
+  wram_exec * [rootList, rootScanSetup, hN]
   wram_call (exec_scan (N := N) (capacity := capacity) false _ input
     (by wram_simp) (by wram_simp; exact hinput)
     (by simpa only [shortened, Bool.false_eq_true, ↓reduceIte] using hcodes)
     (Or.inl (by wram_simp; exact hsep)) (Or.inl (by wram_simp; exact hsrcOut))
     (Or.inl (by wram_simp; exact hsrcOut.trans (Nat.le_trans (Nat.le_add_right _ _) hsep)))
     (by wram_simp; exact hmarks) (by wram_simp [h1]) (by wram_simp [h10]) (by wram_simp [h9])
-    (hw.of_le (by wram_simp; omega)))
+    (by wram_simp; fits))
     with v ⟨_, hve, hvc, htable, _, hscanFrame, hvreg⟩
   wram_simp at hve hvc htable hscanFrame
   rw [scanSet_root] at hvc htable
   have hvf : v.regs frames = x.regs frames := by regs_frame
-  wram_call (exec_rootFinish v (by regs_frame) (by regs_frame) (hw.of_le (by rw [hvf]; omega)))
+  wram_call (exec_rootFinish v (by regs_frame) (by regs_frame) (by rw [hvf]; fits))
     with y ⟨hyl, hym, hya, hmem, hfinishFrame, hyreg⟩
   rw [hvf] at hmem hfinishFrame
   have hyoutside (a : ℕ) (ha : ¬(Block.mk (x.regs frames) 4).Owns a) : y.mem a = v.mem a :=

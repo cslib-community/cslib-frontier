@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.NumberTheory.Harmonic.Bounds
@@ -259,8 +260,7 @@ theorem ogd_sum_inner_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈
     (fun _ _ => by rw [sub_self, mul_zero])
     (fun t _ => ogd_step_bregman_le (x₀ := x₀) (grad := grad) hP hu t (hη t))
   refine hbase.trans_eq ?_
-  rw [sum_const_zero, add_zero, ← sum_div]
-  ring
+  sum_ring
 
 /-- Online gradient descent with a constant step size `c > 0`: against every `u ∈ K`,
 `∑ t < T, ⟪grad t (x t), x t - u⟫ ≤ ‖x₀ - u‖ ^ 2 / (2 c) + c (∑ t < T, ‖grad t (x t)‖ ^ 2) / 2`.
@@ -283,8 +283,7 @@ theorem ogd_sum_inner_le_of_const (hP : IsPythagoreanProjection K proj) {c : ℝ
   simp only [← inner_sub_right, sub_self, sum_const_zero, add_zero, sub_zero,
     bregmanDiv_smul_sq_norm_half, norm_sub_rev u, show x 0 = x₀ from ogd_zero] at hbase
   refine hbase.trans_eq ?_
-  rw [← sum_div, ← mul_sum]
-  ring
+  sum_ring
 
 /-- Regret through subgradients: for any points `x t ∈ K` and any `u ∈ K`, the subgradient
 inequality bounds `∑ t < T, (f t (x t) - f t u)` by `∑ t < T, ⟪grad t (x t), x t - u⟫`. -/

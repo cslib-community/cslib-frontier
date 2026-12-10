@@ -6,23 +6,24 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Nonce
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Tests for Carter–Wegman MACs from Δ-universal hashing
 
-Checks concrete tag generation and verification for `xpolyHash` over `ZMod 7` and Boolean-matrix
-linear hashing over `BitString 2`, instantiates `OneTimeForger`, `CounterForger`, `NonceForger`,
-`RandomNonceForger`, `NonceMACForger`, and `Forger` on multi-query adaptive programs, and exercises
-the one-time, multi-query counter, nonce-based, randomized, and computational (`NonceMACScheme` and
-`MACScheme`) security bounds across `CslibFrontier.Crypto.Protocols.MAC.CarterWegman` and its
-`Nonce`, `RandomNonce`, and `Instantiations` submodules.
+Checks concrete tag generation and verification for `xpolyHash` over `ZMod 7`, instantiates
+`OneTimeForger`, `CounterForger`, `NonceForger`, `RandomNonceForger`, `NonceMACForger`, and `Forger`
+on multi-query adaptive programs, and exercises the one-time, multi-query counter, nonce-based,
+randomized, and computational (`NonceMACScheme` and `MACScheme`, via
+`BitString.LinearHash.wordHash`) security bounds across
+`CslibFrontier.Crypto.Protocols.MAC.CarterWegman` and its `Nonce`, `RandomNonce`, and
+`Instantiations` submodules.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -101,115 +102,6 @@ example :
    counterGame_xpolyHash_le 2 sampleCounterForger,
    counterStrongGame_xpolyHash_le 2 sampleCounterForger,
    zeroQueryGame_apply_true _ _ _⟩
-
--- Concrete instantiation of the pseudorandom-pad hybrid bound over `ZMod 7`.
-example (padDist : PMF (ZMod 7)) :
-    (maskedOneTimeGame (PMF.uniformOfFintype (ZMod 7)) padDist
-      (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleOneTimeForger true).toReal ≤
-      (((2 : ℝ≥0∞) + 1) / Fintype.card (ZMod 7)).toReal +
-        |((padDist.bind (padDistinguisher (PMF.uniformOfFintype (ZMod 7))
-            (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-            sampleOneTimeForger)) true).toReal -
-          (((PMF.uniformOfFintype (ZMod 7)).bind (padDistinguisher (PMF.uniformOfFintype (ZMod 7))
-            (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-            sampleOneTimeForger)) true).toReal| := by
-  refine maskedOneTimeGame_toReal_le (isDeltaUniversalHash_xpolyHash 2) ?_ padDist
-    sampleOneTimeForger
-  exact ENNReal.div_ne_top (by simp) (by simp)
-
--- Concrete `ProbComp` one-time forger and PRF-masked Carter–Wegman bound over `BitString 2`.
-noncomputable def sampleBitStringQuery : ProbComp (BitString 2) :=
-  pure (fun _ => false)
-
-noncomputable def sampleBitStringForge (_ : BitString 2) (t : BitString 2) :
-    ProbComp (BitString 2 × BitString 2) :=
-  pure (fun _ => true, t)
-
-example (family : List Bool → List Bool → List Bool) :
-    (prfOneTimeGame (ProbComp.eval (ProbComp.uniform (Fin 2 → BitString 2)))
-      family 2 BitString.LinearHash.hash
-      (OneTimeForger.ofProbComp sampleBitStringQuery sampleBitStringForge) true).toReal ≤
-      (((Fintype.card (BitString 2) : ℝ≥0∞))⁻¹).toReal +
-        (Game.advantage
-          (ProbComp.eval (prfRealGame id family
-            (prfPadDistinguisher fun _ r =>
-              probPadTest (ProbComp.uniform (Fin 2 → BitString 2))
-                BitString.LinearHash.hash sampleBitStringQuery sampleBitStringForge
-                (BitString.ofList 2 (List.ofFn r))) 2))
-          (ProbComp.eval (prfIdealGame id id
-            (prfPadDistinguisher fun _ r =>
-              probPadTest (ProbComp.uniform (Fin 2 → BitString 2))
-                BitString.LinearHash.hash sampleBitStringQuery sampleBitStringForge
-                (BitString.ofList 2 (List.ofFn r))) 2)) : ℝ) := by
-  refine prfOneTimeGame_ofProbComp_le ?_ (by simp) family
-    sampleBitStringQuery sampleBitStringForge
-  simpa only [ProbComp.eval_uniform] using BitString.LinearHash.isDeltaUniversalHash 2 2
-
-example (family : List Bool → List Bool → List Bool) :
-    (prfOneTimeStrongGame (ProbComp.eval (ProbComp.uniform (Fin 2 → BitString 2)))
-      family 2 BitString.LinearHash.hash
-      (OneTimeForger.ofProbComp sampleBitStringQuery sampleBitStringForge) true).toReal ≤
-      (((Fintype.card (BitString 2) : ℝ≥0∞))⁻¹).toReal +
-        (Game.advantage
-          (ProbComp.eval (prfRealGame id family
-            (prfPadDistinguisher fun _ r =>
-              probPadTest (ProbComp.uniform (Fin 2 → BitString 2))
-                BitString.LinearHash.hash sampleBitStringQuery sampleBitStringForge
-                (BitString.ofList 2 (List.ofFn r))) 2))
-          (ProbComp.eval (prfIdealGame id id
-            (prfPadDistinguisher fun _ r =>
-              probPadTest (ProbComp.uniform (Fin 2 → BitString 2))
-                BitString.LinearHash.hash sampleBitStringQuery sampleBitStringForge
-                (BitString.ofList 2 (List.ofFn r))) 2)) : ℝ) := by
-  refine prfOneTimeStrongGame_ofProbComp_le ?_ (by simp) family
-    sampleBitStringQuery sampleBitStringForge
-  simpa only [ProbComp.eval_uniform] using BitString.LinearHash.isDeltaUniversalHash 2 2
-
-/-- Constant (insecure) PRF family that ignores its key and echoes the query word (so on the fixed
-nonce `List.replicate n false` it always returns `0ⁿ`). -/
-def insecureZeroFamily (_key query : List Bool) : List Bool := query
-
--- Concrete semantic check: under `insecureZeroFamily`, `prfPadDist` collapses to a point mass.
-theorem prfPadDist_insecureZeroFamily (n : ℕ) :
-    prfPadDist insecureZeroFamily n =
-      PMF.pure (BitString.ofList n (List.replicate n false)) :=
-  PMF.map_const (BitString.uniformList n) (BitString.ofList n (List.replicate n false))
-
--- Concrete semantic check: a pad test that checks whether the pad equals the fixed all-false pad
--- succeeds with probability `1` in `prfRealGame` against `insecureZeroFamily`.
-example :
-    ProbComp.eval
-      (prfRealGame id insecureZeroFamily
-        (prfPadDistinguisher fun k (r : BitString k) =>
-          pure (decide (r = BitString.ofList k (List.replicate k false)))) 2)
-      true = 1 := by
-  rw [eval_prfRealGame_prfPadDistinguisher, prfPadDist_insecureZeroFamily]
-  simp
-
--- Concrete semantic check: when the PRF pad is fixed (`insecureZeroFamily`) and the hash is
--- `fun _ _ => 0`, a forger querying `fun _ => false` and forging `(fun _ => true, pad)` wins
--- `prfOneTimeGame` with certainty (`PMF.pure true`).
-example :
-    prfOneTimeGame (PMF.pure ()) insecureZeroFamily 2
-      (fun (_ : Unit) (_ : BitString 2) => (0 : BitString 2))
-      (OneTimeForger.ofProbComp sampleBitStringQuery sampleBitStringForge) =
-      PMF.pure true := by
-  rw [prfOneTimeGame, maskedOneTimeGame_eq_bind_padDistinguisher, prfPadDist_insecureZeroFamily]
-  simp only [padDistinguisher, OneTimeForger.ofProbComp, sampleBitStringQuery, sampleBitStringForge,
-    sign, verify, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, ProbComp.eval_pure]
-  congr 1
-
--- Concrete `IsOraclePPT` admissibility check for `wordProbPadTest` and `prfPadDistinguisher`.
-example :
-    IsOraclePPT Turing.MultiTapeTM.encBool
-      (prfPadDistinguisher
-        (wordProbPadTest
-          (fun n => BitString.sampleList n)
-          (fun _ k _ => k)
-          (fun _ => pure [])
-          (fun _ _ t => pure ([true], t)))) :=
-  isOraclePPT_prfPadDistinguisher_wordProbPadTest (by ppt) (by polytime) (by ppt) (by ppt)
 
 -- Concrete `checkNonceSUF` and `checkRandomNonceSUF` checks over `ZMod 7`:
 -- issued nonce `0` with `m₀ = [2, 4]`, `t₀ = 5`, pad function `fun x => if x = 0 then 4 else 1`.
@@ -403,7 +295,7 @@ example {family : List Bool → List Bool → List Bool}
     computableInPolyTime_id hfamily n twoQueryNonceMACForger
 
 -- Counter-stateful use: the nonce of counter `j` is the `n`-bit little-endian binary
--- representation of `j`, so counter `0` is the fixed nonce `0ⁿ` of `prfOneTimeGame`.
+-- representation of `j`, so counter `0` is the all-zero nonce `0ⁿ`.
 example : BitString.lowBits 3 0 = List.replicate 3 false ∧
     BitString.lowBits 3 6 = [false, true, true] := by decide
 
@@ -501,6 +393,30 @@ theorem isQueryBounded_twoQueryRandomMACForger (k : ℕ) :
       exact ProbOracleComp.IsQueryBounded.query ((), List.replicate k true)
     · exact OracleComp.IsCostBounded.pure _ 0
 
+-- `randomMAC.verify` rejects a non-canonical empty word even when the underlying verifier accepts.
+example (M : NonceMACScheme) (nonceLenOfKey : List Bool → ℕ)
+    (hpoly : ComputableInPolyTime nonceLenOfKey encBits encUnary)
+    (hlen : ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, nonceLenOfKey sk = M.nonceLen n)
+    (sk msg : List Bool) :
+    (M.randomMAC nonceLenOfKey hpoly hlen).verify sk msg [] = false := by
+  simp [NonceMACScheme.randomMAC]
+
+-- `randomMAC.verify` rejects a canonically framed tag whose nonce has the wrong length.
+example (M : NonceMACScheme) (nonceLenOfKey : List Bool → ℕ)
+    (hpoly : ComputableInPolyTime nonceLenOfKey encBits encUnary)
+    (hlen : ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, nonceLenOfKey sk = M.nonceLen n)
+    (sk msg nonce tag : List Bool) (hnl : nonce.length ≠ nonceLenOfKey sk) :
+    (M.randomMAC nonceLenOfKey hpoly hlen).verify sk msg
+      (encProd encBits encBits (nonce, tag)) = false := by
+  simp [NonceMACScheme.randomMAC, encProd_apply, encBits_apply, undelimit_delimit_append, hnl]
+
+-- `randomNonceForger` preserves the query budget of `twoQueryRandomMACForger`.
+example (k : ℕ) :
+    (NonceMACScheme.randomNonceForger id id (fun n _ => n)
+      twoQueryRandomMACForger k []).IsQueryBounded 2 :=
+  NonceMACScheme.isQueryBounded_randomNonceForger id id (fun n _ => n)
+    (isQueryBounded_twoQueryRandomMACForger k)
+
 -- Concrete `IsOraclePPT` admissibility check for `prfRandomNonceToPrfDistinguisher` on the
 -- two-query adaptive `Forger` and `BitString.LinearHash.wordHash`.
 example :
@@ -546,67 +462,5 @@ example {family : List Bool → List Bool → List Bool}
                 BitString.LinearHash.wordHash twoQueryRandomMACForger) n)) : ℝ) :=
   sufCmaGame_linearHashRandomMAC_toReal_le
     computableInPolyTime_id hfamily (isQueryBounded_twoQueryRandomMACForger n)
-
-private noncomputable def sampleWordForge (n : ℕ) (_ _ : List Bool) :
-    ProbComp (List Bool × List Bool) := do
-  let m' ← BitString.sampleList n
-  return (m', List.replicate n false)
-
-private theorem isPPTOn_sampleWordForge :
-    IsPPTOn encForgeInput (encProd encBits encBits)
-      (fun (n, m, t) => sampleWordForge n m t) := by
-  unfold sampleWordForge
-  exact (ComputableInPolyTime.sampleList (by fun_prop)).bind_with
-    (ComputableInPolyTime.isPPTOn (by fun_prop))
-
-private theorem length_fst_of_mem_support_sampleWordForge {n : ℕ} {m t : List Bool}
-    {p : List Bool × List Bool}
-    (hp : p ∈ (ProbComp.eval (sampleWordForge n m t)).support) : p.1.length = n := by
-  simp only [sampleWordForge, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
-  rcases hp with ⟨m', hm', rfl⟩
-  exact BitString.length_of_mem_support_uniformList hm'
-
--- End-to-end asymptotic and quantitative one-time PRF-pad security for Boolean-matrix linear
--- hashing (`wordProbPadTest`) against the uniform PPT single-query adversary
--- `(BitString.sampleList, sampleWordForge)`.
-example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
-    Negligible fun n =>
-      Game.succProbability
-        (prfOneTimeStrongGame (ProbComp.eval (BitString.sampleList (n * n))) family n
-          (fun k m => BitString.ofList n (BitString.LinearHash.wordHash n k m))
-          (OneTimeForger.ofProbComp (BitString.sampleList n) (fun m t => do
-            let p ← sampleWordForge n m (List.ofFn t)
-            return (p.1, BitString.ofList n p.2)))) :=
-  hprf.negligible_prfOneTimeStrongGame_linearHash computableInPolyTime_id
-    (ComputableInPolyTime.sampleList (by fun_prop)) isPPTOn_sampleWordForge
-    (fun _ m hm => by
-      rw [BitString.eval_sampleList] at hm
-      exact BitString.length_of_mem_support_uniformList hm)
-    (fun _ _ _ _ _ => length_fst_of_mem_support_sampleWordForge)
-
-example (family : List Bool → List Bool → List Bool) (n : ℕ) :
-    (prfOneTimeGame (ProbComp.eval (BitString.sampleList (n * n))) family n
-      (fun k m => BitString.ofList n (BitString.LinearHash.wordHash n k m))
-      (OneTimeForger.ofProbComp (BitString.sampleList n) (fun m t => do
-        let p ← sampleWordForge n m (List.ofFn t)
-        return (p.1, BitString.ofList n p.2))) true).toReal ≤
-      (((2 : ℝ≥0∞) ^ n)⁻¹).toReal +
-        (Game.advantage
-          (ProbComp.eval
-            (prfRealGame id family
-              (prfPadDistinguisher (wordProbPadTest (fun k => BitString.sampleList (k * k))
-                BitString.LinearHash.wordHash BitString.sampleList sampleWordForge)) n))
-          (ProbComp.eval
-            (prfIdealGame id id
-              (prfPadDistinguisher (wordProbPadTest (fun k => BitString.sampleList (k * k))
-                BitString.LinearHash.wordHash BitString.sampleList sampleWordForge)) n)) : ℝ) :=
-  prfOneTimeGame_wordProbPadTest_le (msgLen := id)
-    (seed := fun k => BitString.sampleList (k * k)) family
-    (isDeltaUniversalHash_linearHashWordHash id n) (by simp)
-    (fun m hm => by
-      rw [BitString.eval_sampleList] at hm
-      exact BitString.length_of_mem_support_uniformList hm)
-    (fun _ _ _ _ => length_fst_of_mem_support_sampleWordForge)
 
 end CslibFrontierTests.Crypto.CarterWegman

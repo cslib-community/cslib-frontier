@@ -21,6 +21,7 @@ import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.LRATTauto
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -1263,23 +1264,17 @@ private theorem log_polyThreshold_le {p k : ℕ} (hp : 1 ≤ p) (hk : 1 ≤ k) :
     have h2 : k ^ (p - 1) * 2 ^ d ≤ k ^ p * 2 ^ d := Nat.mul_le_mul_right _ hk_pm1
     have h3 : 2 * k ^ p * 2 ^ d = k ^ p * 2 ^ d + k ^ p * 2 ^ d := by ring
     omega
-  have hlog_le : Real.log (polyThreshold p k) ≤
-      Real.log 2 + p * Real.log k + d * Real.log 2 := by
-    calc Real.log (polyThreshold p k)
-        ≤ Real.log ((2 * k ^ p * 2 ^ d : ℕ) : ℝ) :=
-          Real.log_le_log (by exact_mod_cast hpt_pos) (by exact_mod_cast hpt_le)
-      _ = Real.log 2 + p * Real.log k + d * Real.log 2 := by
-          push_cast
-          rw [Real.log_mul (by positivity) (by positivity),
-            Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow]
   have hp_pos : (0 : ℝ) < p := by exact_mod_cast hp
   have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
+  have hlog_le : Real.log (polyThreshold p k) ≤
+      Real.log 2 + p * Real.log k + d * Real.log 2 := by
+    have hpt_posR : (0 : ℝ) < polyThreshold p k := by exact_mod_cast hpt_pos
+    have hpt_leR : (polyThreshold p k : ℝ) ≤ 2 * (k : ℝ) ^ p * (2 : ℝ) ^ d := by
+      exact_mod_cast hpt_le
+    real_log [hpt_leR]
   have hlog_k : Real.log k ≤ (p : ℝ) * (k : ℝ) ^ (1 / (p : ℝ)) := by
-    set y := (k : ℝ) ^ (1 / (p : ℝ))
-    have hy_pos : 0 < y := Real.rpow_pos_of_pos hk_pos _
-    have hly : Real.log y = (1 / (p : ℝ)) * Real.log k := Real.log_rpow hk_pos _
-    have hle := Real.log_le_sub_one_of_pos hy_pos
-    rw [hly, one_div, inv_mul_le_iff₀ hp_pos] at hle
+    have h := Real.log_le_sub_one_of_pos (Real.rpow_pos_of_pos hk_pos (1 / (p : ℝ)))
+    rw [Real.log_rpow hk_pos, div_mul_eq_mul_div, one_mul, div_le_iff₀ hp_pos] at h
     linarith
   have hd_le : (d : ℝ) ≤ (p.factorial : ℝ) ^ (1 / (p : ℝ)) * (k : ℝ) ^ (1 / (p : ℝ)) + 1 := by
     have hlt : (d : ℝ) ≤ ((p.factorial * k : ℕ) : ℝ) ^ (1 / (p : ℝ)) + 1 :=
@@ -1423,42 +1418,19 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
     have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
     have hn0 : (0 : ℝ) < n := by linarith
     have hn1_le : (n : ℝ) + 1 ≤ 2 * n := by linarith
-    have hb_sq : b n ^ 2 = ((n : ℝ) + 1) ^ (-(2 * β)) := by
-      simp only [b]
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-      push_cast; ring_nf
     have hdiv_eq : ((n : ℝ) + 2) / (b n ^ 2 / 2) =
-        2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) := by
-      rw [hb_sq, div_div_eq_mul_div, div_eq_mul_inv, ← Real.rpow_neg (by positivity), neg_neg]
-      ring
-    have hrpow_le : ((n : ℝ) + 1) ^ (2 * β) ≤ (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (2 * β) := by
-      calc ((n : ℝ) + 1) ^ (2 * β) ≤ (2 * (n : ℝ)) ^ (2 * β) :=
-            Real.rpow_le_rpow (by positivity) hn1_le (by positivity)
-        _ = (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (2 * β) :=
-            Real.mul_rpow two_pos.le (Nat.cast_nonneg n)
+        2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) := by real_log [b]
     have hceil_lt : (s n : ℝ) ≤ 2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) + 3 := by
       have h1 := (Nat.ceil_lt_add_one (by positivity :
         (0 : ℝ) ≤ ((n : ℝ) + 2) / (b n ^ 2 / 2))).le
       have h2 : (s n : ℝ) = (⌈((n : ℝ) + 2) / (b n ^ 2 / 2)⌉₊ : ℝ) + 2 := by
         simp only [s]; push_cast; rfl
       linarith [hdiv_eq]
-    have hnrpow : (n : ℝ) * (n : ℝ) ^ (2 * β) = (n : ℝ) ^ (1 + 2 * β) := by
-      calc (n : ℝ) * (n : ℝ) ^ (2 * β)
-          = (n : ℝ) ^ (1 : ℝ) * (n : ℝ) ^ (2 * β) := by rw [Real.rpow_one]
-        _ = (n : ℝ) ^ (1 + 2 * β) := (Real.rpow_add hn0 1 (2 * β)).symm
-    have h1_le_rpow : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by
-      have : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * β) := Real.one_le_rpow one_le_two (by positivity)
-      have : (1 : ℝ) ≤ (n : ℝ) ^ (1 + 2 * β) := Real.one_le_rpow hn1 (by positivity)
-      nlinarith
+    have h1_le_rpow : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by real_log [hn1]
     rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by positivity)]
     have hn2_le : 2 * ((n : ℝ) + 2) ≤ 6 * (n : ℝ) := by linarith
     have hprod_le : 2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β) ≤
-        6 * (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by
-      calc 2 * ((n : ℝ) + 2) * ((n : ℝ) + 1) ^ (2 * β)
-          ≤ (6 * (n : ℝ)) * ((2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (2 * β)) :=
-            mul_le_mul hn2_le hrpow_le (by positivity) (by positivity)
-        _ = 6 * (2 : ℝ) ^ (2 * β) * ((n : ℝ) * (n : ℝ) ^ (2 * β)) := by ring
-        _ = 6 * (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by rw [hnrpow]
+        6 * (2 : ℝ) ^ (2 * β) * (n : ℝ) ^ (1 + 2 * β) := by real_log [hn1_le, hn2_le]
     linarith
   have hlog_pt : (fun n : ℕ => Real.log (polyThreshold p (s n))) =o[atTop] fun n : ℕ => (n : ℝ) :=
     isLittleO_log_polyThreshold hp (Filter.Eventually.of_forall fun n => by simp only [s]; omega)
@@ -1478,15 +1450,11 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
     have hK_eq : (K n : ℝ) = (⌈(polyThreshold p (s n) : ℝ) / (b n / 2)⌉₊ : ℝ) + 1 := by
       simp only [K]; push_cast; rfl
     linarith
-  have hb_inv : 1 / (b n / 2) = 2 * ((n : ℝ) + 1) ^ β := by
-    simp only [b, one_div_div]
-    rw [div_eq_mul_inv, ← Real.rpow_neg (by positivity), neg_neg]
   have hK_le : (K n : ℝ) ≤ 8 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β := by
     have hc := (Nat.ceil_lt_add_one (by positivity :
       (0 : ℝ) ≤ (polyThreshold p (s n) : ℝ) / (b n / 2))).le
     have hdiv : (polyThreshold p (s n) : ℝ) / (b n / 2) =
-        2 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β := by
-      rw [div_eq_mul_one_div, hb_inv]; ring
+        2 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β := by real_log [b]
     have hr1 : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ β :=
       Real.one_le_rpow (by linarith [Nat.cast_nonneg (α := ℝ) n]) hβ0.le
     have hK_eq : (K n : ℝ) = (⌈(polyThreshold p (s n) : ℝ) / (b n / 2)⌉₊ : ℝ) + 1 := by
@@ -1494,13 +1462,7 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
     nlinarith
   have hub : Real.log (K n) ≤
       Real.log (polyThreshold p (s n)) + β * Real.log ((n : ℝ) + 1) + Real.log 8 := by
-    calc Real.log (K n)
-        ≤ Real.log (8 * (polyThreshold p (s n) : ℝ) * ((n : ℝ) + 1) ^ β) :=
-          Real.log_le_log (by positivity) hK_le
-      _ = Real.log (polyThreshold p (s n)) + β * Real.log ((n : ℝ) + 1) + Real.log 8 := by
-          rw [Real.log_mul (by positivity) (by positivity),
-            Real.log_mul (by positivity) (by positivity), Real.log_rpow (by positivity)]
-          ring
+    real_log [hK_le]
   have hnonneg : 0 ≤ Real.log (K n) := Real.log_nonneg hK1
   rw [one_mul, Real.norm_of_nonneg hnonneg, Real.norm_of_nonneg (hnonneg.trans hub)]
   exact hub

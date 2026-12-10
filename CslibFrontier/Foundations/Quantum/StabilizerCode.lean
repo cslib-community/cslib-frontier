@@ -440,7 +440,7 @@ theorem finrank_le_finrank_add_two_mul_card_of_clean_cover {n : ℕ}
 
 /-- Elementary tripartition of `Fin n` into two regions of size at most `m` and a remainder of
 size `n - 2 * m`. -/
-theorem exists_tripartition_of_le (n m : ℕ) :
+private theorem exists_tripartition_of_le (n m : ℕ) :
     ∃ A B R : Finset (Fin n), A.card ≤ m ∧ B.card ≤ m ∧ R.card = n - 2 * m ∧
       ∀ i : Fin n, i ∈ A ∨ i ∈ B ∨ i ∈ R := by
   let A : Finset (Fin n) := Finset.univ.filter fun i => i.val < m
@@ -476,7 +476,7 @@ theorem exists_tripartition_of_le (n m : ℕ) :
 
 /-- If `M₁, M₂` are decoupled for a generating set `G` of `V` and `p ∈ V^⊥` is supported on
 `M₁ ∪ M₂`, then the coordinate restriction `pauliRestrict M₁ p` also lies in `V^⊥`. -/
-theorem pauliRestrict_mem_sympOrth_of_isDecoupled {n : ℕ} {G : Finset (PauliVec n)}
+private theorem pauliRestrict_mem_sympOrth_of_isDecoupled {n : ℕ} {G : Finset (PauliVec n)}
     {V : Submodule (ZMod 2) (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = V)
     {M₁ M₂ : Finset (Fin n)} (hdec : IsDecoupled G M₁ M₂)
@@ -519,7 +519,7 @@ private theorem isDecoupled_biUnion_right {n : ℕ} {ι : Type*} {G : Finset (Pa
 
 /-- Splitting a cleaning operator `g ∈ span G` into its generators touching `M` and generators
 disjoint from `M` localizes `p + gIn` to `S ∪ (extBoundary G M)`. -/
-theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec n)}
+private theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec n)}
     {V : Submodule (ZMod 2) (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = V)
     {M S : Finset (Fin n)} {p g : PauliVec n}
@@ -600,6 +600,85 @@ theorem biUnion_of_pairwise_decoupled {n : ℕ} {ι : Type*} {G : Finset (PauliV
       (isDecoupled_biUnion_right fun j hj =>
         hdec a (Finset.mem_insert_self a t) j (Finset.mem_insert_of_mem hj) fun h => ha (h ▸ hj))
 
+/-- Any qubit region strictly smaller than the minimum Pauli weight of `V \ U` satisfies
+`V ⊓ pauliSupportedOn M ≤ U`. -/
+theorem pauli_inf_supportedOn_le_of_card_lt {n d : ℕ}
+    {U V : Submodule (ZMod 2) (PauliVec n)}
+    (hD : ∀ p ∈ V, p ∉ U → d ≤ pauliVecWeight p) {M : Finset (Fin n)} (hM : M.card < d) :
+    V ⊓ pauliSupportedOn M ≤ U := by
+  intro p ⟨hpV, hpM⟩
+  by_contra hnot
+  have hwt : d ≤ pauliVecWeight p := hD p hpV hnot
+  have hle : pauliVecWeight p ≤ M.card := Finset.card_le_card hpM
+  omega
+
+/-- Symplectic duality for cleaning: `S^⊥ ⊓ P(M) ≤ T` iff `T^⊥ ≤ S ⊔ P(Mᶜ)`. -/
+theorem sympOrth_inf_pauliSupportedOn_le_iff {n : ℕ}
+    (S T : Submodule (ZMod 2) (PauliVec n)) (M : Finset (Fin n)) :
+    sympOrth S ⊓ pauliSupportedOn M ≤ T ↔ sympOrth T ≤ S ⊔ pauliSupportedOn Mᶜ := by
+  constructor <;> intro h <;> have h' := sympOrth_antitone h
+  · rwa [sympOrth_inf, sympOrth_sympOrth, sympOrth_pauliSupportedOn] at h'
+  · rwa [sympOrth_sup, sympOrth_sympOrth, sympOrth_pauliSupportedOn, compl_compl] at h'
+
+/-- Witness extraction from `p ∈ S ⊔ pauliSupportedOn Mᶜ`: some `s ∈ S` cleans `p` off `M`. -/
+theorem exists_add_pauliSupp_subset_compl_of_mem_sup {n : ℕ}
+    {S : Submodule (ZMod 2) (PauliVec n)} {M : Finset (Fin n)} {p : PauliVec n}
+    (hmem : p ∈ S ⊔ pauliSupportedOn Mᶜ) :
+    ∃ s ∈ S, pauliSupp (p + s) ⊆ Mᶜ := by
+  rcases Submodule.mem_sup.mp hmem with ⟨s, hs, q, hq, rfl⟩
+  exact ⟨s, hs, by rwa [add_comm s q, pauliVec_add_cancel_right]⟩
+
+/-- Quantum Singleton bound from a small-region correctability property and tripartition bound. -/
+theorem quantum_singleton_bound_of_tripartition {n k d : ℕ} {P : Finset (Fin n) → Prop}
+    (hk : 0 < k) (hk_le : k ≤ n)
+    (hcard : ∀ {M : Finset (Fin n)}, M.card < d → P M)
+    (htri : ∀ {A B R : Finset (Fin n)},
+      P A → P B → (∀ i : Fin n, i ∈ A ∨ i ∈ B ∨ i ∈ R) → k ≤ R.card) :
+    k + 2 * (d - 1) ≤ n := by
+  by_cases hd : d ≤ 1
+  · omega
+  · obtain ⟨A, B, R, hA, hB, hR, hcov⟩ := exists_tripartition_of_le n (d - 1)
+    have hkR := htri (hcard (by omega)) (hcard (by omega)) hcov
+    omega
+
+/-- Decoupled union lemma for Pauli submodules `U, V` with generating set `G` of `U`. -/
+theorem sympOrth_inf_pauliSupportedOn_union_le_of_isDecoupled {n : ℕ} {G : Finset (PauliVec n)}
+    {U V : Submodule (ZMod 2) (PauliVec n)}
+    (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = U)
+    {M₁ M₂ : Finset (Fin n)} (h₁ : sympOrth U ⊓ pauliSupportedOn M₁ ≤ V)
+    (h₂ : sympOrth U ⊓ pauliSupportedOn M₂ ≤ V) (hdec : IsDecoupled G M₁ M₂) :
+    sympOrth U ⊓ pauliSupportedOn (M₁ ∪ M₂) ≤ V := by
+  intro p ⟨hpU, hpU'⟩
+  let p₁ := pauliRestrict M₁ p
+  let p₂ := pauliRestrict M₂ p
+  have hsplit : p₁ + p₂ = p := pauliRestrict_add_eq_of_subset_union hdec.1 hpU'
+  have hp1U : p₁ ∈ sympOrth U := pauliRestrict_mem_sympOrth_of_isDecoupled hG hdec hpU hpU'
+  have hp1V : p₁ ∈ V := h₁ ⟨hp1U, pauliSupp_pauliRestrict_subset M₁ p⟩
+  have hp2U : p₂ ∈ sympOrth U := by
+    have hp2eq : p₂ = p + p₁ := by rw [← hsplit, add_comm p₁ p₂, pauliVec_add_cancel_right]
+    rw [hp2eq]
+    exact (sympOrth U).add_mem hpU hp1U
+  rw [← hsplit]
+  exact V.add_mem hp1V (h₂ ⟨hp2U, pauliSupp_pauliRestrict_subset M₂ p⟩)
+
+/-- Local-cleaning expansion step: if `p ∈ V` supported in `M ∪ S` can be cleaned off `M` by
+`g ∈ U = span G` and `S` plus the exterior `G`-boundary of `M` has size `< d`, then `p ∈ U`. -/
+theorem mem_of_boundary_cleaning_lt {n d : ℕ} {G : Finset (PauliVec n)}
+    {U V : Submodule (ZMod 2) (PauliVec n)}
+    (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = U) (hUV : U ≤ V)
+    (hD : ∀ p ∈ V, p ∉ U → d ≤ pauliVecWeight p) {M S : Finset (Fin n)}
+    (hbd : (S ∪ ((G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d)
+    {p g : PauliVec n} (hpV : p ∈ V) (hpMS : pauliSupp p ⊆ M ∪ S) (hg : g ∈ U)
+    (hclean : pauliSupp (p + g) ⊆ Mᶜ) : p ∈ U := by
+  obtain ⟨gIn, hgIn, hpIn_bd⟩ := exists_boundary_cleaning_of_span hG hpMS hg hclean
+  have hpIn_U : p + gIn ∈ U := by
+    by_contra hnot
+    have hwt := hD (p + gIn) (V.add_mem hpV (hUV hgIn)) hnot
+    have hle : pauliVecWeight (p + gIn) ≤ _ := Finset.card_le_card hpIn_bd
+    omega
+  rw [← pauliVec_add_cancel_right p gIn]
+  exact U.add_mem hpIn_U hgIn
+
 namespace StabilizerCode
 
 variable {n : ℕ}
@@ -647,12 +726,8 @@ has Pauli weight at least `d`. -/
 
 /-- Any region of cardinality strictly less than the code distance is correctable. -/
 theorem isCorrectable_of_card_lt (C : StabilizerCode n) {d : ℕ} (hD : C.HasDistance d)
-    {M : Finset (Fin n)} (hM : M.card < d) : C.IsCorrectable M := by
-  intro p ⟨hpC, hpM⟩
-  by_contra hnot
-  have hwt : d ≤ pauliVecWeight p := hD p hpC hnot
-  have hle : pauliVecWeight p ≤ M.card := Finset.card_le_card hpM
-  omega
+    {M : Finset (Fin n)} (hM : M.card < d) : C.IsCorrectable M :=
+  pauli_inf_supportedOn_le_of_card_lt hD hM
 
 /-- Subsets of correctable regions are correctable. -/
 theorem isCorrectable_mono (C : StabilizerCode n) {M₁ M₂ : Finset (Fin n)}
@@ -667,30 +742,16 @@ theorem isCorrectable_empty (C : StabilizerCode n) : C.IsCorrectable ∅ := fun 
 a qubit region `M` is correctable if and only if every operator in `C(S)` decomposes as a
 stabilizer plus an operator supported outside `M`. -/
 theorem cleaning_lemma_iff (C : StabilizerCode n) (M : Finset (Fin n)) :
-    C.IsCorrectable M ↔ C.centralizer ≤ C.stab ⊔ pauliSupportedOn Mᶜ := by
-  constructor
-  · intro hcorr
-    have h := sympOrth_antitone hcorr
-    rw [sympOrth_inf, centralizer, sympOrth_sympOrth, sympOrth_pauliSupportedOn] at h
-    exact h
-  · intro hclean
-    have h := sympOrth_antitone hclean
-    rw [sympOrth_sup, centralizer, sympOrth_sympOrth, sympOrth_pauliSupportedOn, compl_compl] at h
-    exact h
+    C.IsCorrectable M ↔ C.centralizer ≤ C.stab ⊔ pauliSupportedOn Mᶜ :=
+  sympOrth_inf_pauliSupportedOn_le_iff C.stab C.stab M
 
 /-- **Cleaning Lemma** ([BravyiTerhal2009, Lemma 1]):
 if `M` is correctable, then every logical operator `p ∈ C(S)` has an equivalent representative
 `p + s` (`s ∈ S`) supported completely outside `M`. -/
 theorem cleaning_lemma (C : StabilizerCode n) {M : Finset (Fin n)} (hM : C.IsCorrectable M)
     {p : PauliVec n} (hp : p ∈ C.centralizer) :
-    ∃ s ∈ C.stab, pauliSupp (p + s) ⊆ Mᶜ := by
-  have hmem := (C.cleaning_lemma_iff M).mp hM hp
-  rcases Submodule.mem_sup.mp hmem with ⟨s, hs, q, hq, rfl⟩
-  refine ⟨s, hs, ?_⟩
-  have hsum : s + q + s = q := by
-    rw [add_comm s q, pauliVec_add_cancel_right]
-  rw [hsum]
-  exact hq
+    ∃ s ∈ C.stab, pauliSupp (p + s) ⊆ Mᶜ :=
+  exists_add_pauliSupp_subset_compl_of_mem_sup ((C.cleaning_lemma_iff M).mp hM hp)
 
 /-- **Correctable-Pair Dimension Bound** (stabilizer specialization of the tripartition bound in
 [BravyiPoulinTerhal2010], derived via `cleaning_lemma`):
@@ -716,15 +777,10 @@ for any Pauli stabilizer code on `n` qubits with `k = logicalDim > 0` and distan
 `k + 2 * (d - 1) ≤ n`. -/
 theorem quantum_singleton_bound (C : StabilizerCode n) {d : ℕ}
     (hk : 0 < C.logicalDim) (hD : C.HasDistance d) :
-    C.logicalDim + 2 * (d - 1) ≤ n := by
-  by_cases hd : d ≤ 1
-  · have hle := C.logicalDim_le; omega
-  · have hdn := C.distance_le_n hk hD
-    obtain ⟨A, B, R, hA, hB, hR, hcov⟩ := exists_tripartition_of_le n (d - 1)
-    have hkR := C.logicalDim_le_card_of_correctable_pair
-      (C.isCorrectable_of_card_lt hD (by omega))
-      (C.isCorrectable_of_card_lt hD (by omega)) hcov
-    omega
+    C.logicalDim + 2 * (d - 1) ≤ n :=
+  quantum_singleton_bound_of_tripartition hk C.logicalDim_le
+    (fun hM => C.isCorrectable_of_card_lt hD hM)
+    (fun hA hB hcov => C.logicalDim_le_card_of_correctable_pair hA hB hcov)
 
 /-- **Union Lemma (two regions)** ([BravyiPoulinTerhal2010, Lemma 2]):
 if `M₁` and `M₂` are correctable and decoupled with respect to a generating set `G` of `C.stab`,
@@ -733,21 +789,8 @@ theorem isCorrectable_union_of_decoupled (C : StabilizerCode n) {G : Finset (Pau
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = C.stab)
     {M₁ M₂ : Finset (Fin n)} (h₁ : C.IsCorrectable M₁) (h₂ : C.IsCorrectable M₂)
     (hdec : IsDecoupled G M₁ M₂) :
-    C.IsCorrectable (M₁ ∪ M₂) := by
-  intro p ⟨hpC, hpU⟩
-  let p₁ := pauliRestrict M₁ p
-  let p₂ := pauliRestrict M₂ p
-  have hsplit : p₁ + p₂ = p := pauliRestrict_add_eq_of_subset_union hdec.1 hpU
-  have hp1S : p₁ ∈ C.stab :=
-    h₁ ⟨pauliRestrict_mem_sympOrth_of_isDecoupled hG hdec hpC hpU,
-      pauliSupp_pauliRestrict_subset M₁ p⟩
-  have hp2C : p₂ ∈ C.centralizer := by
-    have hp2eq : p₂ = p + p₁ := by rw [← hsplit, add_comm p₁ p₂, pauliVec_add_cancel_right]
-    rw [hp2eq]
-    exact C.centralizer.add_mem hpC (C.stab_le_centralizer hp1S)
-  have hp2S : p₂ ∈ C.stab := h₂ ⟨hp2C, pauliSupp_pauliRestrict_subset M₂ p⟩
-  rw [← hsplit]
-  exact C.stab.add_mem hp1S hp2S
+    C.IsCorrectable (M₁ ∪ M₂) :=
+  sympOrth_inf_pauliSupportedOn_union_le_of_isDecoupled hG h₁ h₂ hdec
 
 /-- **Union Lemma (finite family)** ([BravyiPoulinTerhal2010, Lemma 2]):
 the union of any finite family of pairwise decoupled correctable regions is correctable. -/
@@ -773,17 +816,7 @@ theorem isCorrectable_union_of_boundary_lt (C : StabilizerCode n) {G : Finset (P
     C.IsCorrectable (M ∪ S) := by
   intro p ⟨hpC, hpMS⟩
   obtain ⟨s, hs, hclean⟩ := C.cleaning_lemma hM hpC
-  obtain ⟨sIn, hsIn_stab, hpIn_bd⟩ := exists_boundary_cleaning_of_span hG hpMS hs hclean
-  have hpIn_C : p + sIn ∈ C.centralizer :=
-    C.centralizer.add_mem hpC (C.stab_le_centralizer hsIn_stab)
-  have hpIn_S : p + sIn ∈ C.stab := by
-    by_contra hnot
-    have hwt := hD (p + sIn) hpIn_C hnot
-    have hle := Finset.card_le_card hpIn_bd
-    change pauliVecWeight (p + sIn) ≤ _ at hle
-    omega
-  rw [← pauliVec_add_cancel_right p sIn]
-  exact C.stab.add_mem hpIn_S hsIn_stab
+  exact mem_of_boundary_cleaning_lt hG C.stab_le_centralizer hD hbd hpC hpMS hs hclean
 
 end StabilizerCode
 

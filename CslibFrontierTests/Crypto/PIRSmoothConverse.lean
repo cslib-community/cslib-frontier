@@ -84,7 +84,7 @@ private noncomputable def deterministicQueryScheme : Scheme (Fin 2) Unit Unit Bo
 example : smoothCopies deterministicQueryScheme 0 ((), true) = 1 := by
   have heval : ProbComp.evalRat (deterministicQueryScheme.serverQuery () 0) true = 0 := by
     rw [ProbComp.evalRat_eq_of_eval_eq (N := pure false)
-      (by simp [Scheme.eval_serverQuery, deterministicQueryScheme])]
+      (by simp [IndexedScheme.eval_serverQuery, deterministicQueryScheme])]
     simp
   rw [smoothCopies_eq, heval]
   simp
@@ -148,27 +148,27 @@ private theorem serverQuery_noisyTwoServer_eval (s : Bool) (i : Fin 2) :
       (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind fun honest =>
         if honest then PMF.uniformOfFintype (Fin 2 → Bool)
         else PMF.pure (Pi.single i true) := by
-  rw [Scheme.eval_serverQuery]
+  rw [IndexedScheme.eval_serverQuery]
   simp only [noisyTwoServer, ProbComp.eval_bind, PMF.map_bind]
   refine congrArg (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind (funext fun honest => ?_)
   cases honest
   · simp [ProbComp.eval_pure]
   · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    rw [← eval_serverQuery_twoServer s i, Scheme.eval_serverQuery]
+    rw [← eval_serverQuery_twoServer s i, IndexedScheme.eval_serverQuery]
     rfl
 
 private theorem run_noisyTwoServer_eval (x : Fin 2 → Bool) (i : Fin 2) :
     ProbComp.eval (noisyTwoServer.run x i) =
       (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind fun honest =>
         if honest then PMF.pure (x i) else PMF.pure false := by
-  rw [Scheme.eval_run]
+  rw [IndexedScheme.eval_run]
   simp only [noisyTwoServer, ProbComp.eval_bind, PMF.map_bind]
   refine congrArg (ProbComp.eval (ProbComp.bernoulliRat (7 / 8))).bind (funext fun honest => ?_)
   cases honest
   · simp [ProbComp.eval_pure]
   · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
     have hcorr := (twoServer (Fin 2)).isCorrect_iff_eval_run.mp isCorrect_twoServer x i
-    rw [Scheme.eval_run] at hcorr
+    rw [IndexedScheme.eval_run] at hcorr
     exact hcorr
 
 theorem not_isPrivate_noisyTwoServer : ¬ noisyTwoServer.IsPrivate := by

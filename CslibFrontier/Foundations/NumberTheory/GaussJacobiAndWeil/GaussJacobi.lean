@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.CharacterSums
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
@@ -406,11 +407,7 @@ theorem prod_finGaussSum_eq_jacobi_master {F : Type u} {L : Type v} [Field F] [F
         (fun a _ => ⟨a.val, Finset.mem_erase.mpr ⟨a.ne_zero, Finset.mem_univ _⟩, Units.ext rfl⟩)
         (fun _ _ => rfl)
     rw [hunits]
-    unfold finGaussSum evalFinAddChar
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [finJacobiSumAt_unit_smul]
-    ring
+    sum_ring [finGaussSum, evalFinAddChar, finJacobiSumAt_unit_smul]
 
 private theorem sum_finJacobiSumAt_eq_zero {F : Type u} {L : Type v} [Field F] [Fintype F]
     [DecidableEq F] [Field L] {k : ℕ} (hk : 1 ≤ k) {χ : Fin k → (Fˣ →* Lˣ)}

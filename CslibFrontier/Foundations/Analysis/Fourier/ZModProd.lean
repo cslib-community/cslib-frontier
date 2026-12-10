@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import CslibFrontier.Foundations.Algebra.Shear
+import CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian
 
 /-!
 # The discrete Fourier transform on `ZMod N × ZMod N`
@@ -48,139 +49,142 @@ public section
 
 namespace ZMod
 
-open Finset ComplexConjugate
+open Finset ComplexConjugate Cslib.Fourier
 
 variable {N : ℕ} [NeZero N]
+
+private noncomputable def prodChar : (ZMod N × ZMod N) ≃+ AddChar (ZMod N × ZMod N) ℂ :=
+  AddEquiv.ofBijective
+    ({ toFun ξ :=
+         { toFun v := stdAddChar (ξ.1 * v.1 + ξ.2 * v.2)
+           map_zero_eq_one' := by simp
+           map_add_eq_mul' v w := by
+             rw [← AddChar.map_add_eq_mul]
+             congr 1
+             simp only [Prod.fst_add, Prod.snd_add]
+             ring }
+       map_zero' := by
+         ext v
+         simp
+       map_add' ξ ζ := by
+         ext v
+         simp only [AddChar.coe_mk, AddChar.add_apply, ← AddChar.map_add_eq_mul,
+           Prod.fst_add, Prod.snd_add]
+         congr 1
+         ring } : (ZMod N × ZMod N) →+ AddChar (ZMod N × ZMod N) ℂ)
+    (by
+      rw [Fintype.bijective_iff_injective_and_card, AddChar.card_eq]
+      refine ⟨fun ξ ζ h ↦ Prod.ext ?_ ?_, rfl⟩
+      · exact injective_stdAddChar (by simpa using DFunLike.congr_fun h (1, 0))
+      · exact injective_stdAddChar (by simpa using DFunLike.congr_fun h (0, 1)))
+
+private theorem prodChar_apply (ξ v : ZMod N × ZMod N) :
+    prodChar ξ v = stdAddChar (ξ.1 * v.1 + ξ.2 * v.2) :=
+  rfl
 
 /-- The discrete Fourier transform of `f : ZMod N × ZMod N → ℂ` at the frequency `ξ`:
 `∑ v, e (-(ξ.1 * v.1 + ξ.2 * v.2)) * f v` with `e = ZMod.stdAddChar`. -/
 noncomputable def dftProd (f : ZMod N × ZMod N → ℂ) (ξ : ZMod N × ZMod N) : ℂ :=
   ∑ v, stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * f v
 
+private theorem dftProd_eq_fourierCoeff (f : ZMod N × ZMod N → ℂ) (ξ : ZMod N × ZMod N) :
+    dftProd f ξ = (Fintype.card (ZMod N × ZMod N) : ℂ) * fourierCoeff f (prodChar ξ) := by
+  rw [fourierCoeff_eq_inv_mul_sum,
+    mul_inv_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), dftProd]
+  exact sum_congr rfl fun v _ ↦ by rw [prodChar_apply, ← AddChar.map_neg_eq_conj, mul_comm]
+
 /-- The transform at the zero frequency is the sum of the values. -/
 @[simp]
 theorem dftProd_zero (f : ZMod N × ZMod N → ℂ) : dftProd f 0 = ∑ v, f v := by
   simp [dftProd]
 
-/-- The transform is additive. -/
+/-- The transform preserves subtraction. -/
 theorem dftProd_sub (f g : ZMod N × ZMod N → ℂ) :
     dftProd (f - g) = dftProd f - dftProd g := by
   ext ξ
-  simp only [dftProd, Pi.sub_apply, mul_sub, sum_sub_distrib]
-
-/-- **Orthogonality of the characters of `ZMod N × ZMod N`**: summed over all frequencies, a
-nontrivial character value vanishes. -/
-private theorem sum_stdAddChar_mul_add (u : ZMod N × ZMod N) :
-    ∑ ξ : ZMod N × ZMod N, stdAddChar (ξ.1 * u.1 + ξ.2 * u.2) =
-      if u = 0 then (N : ℂ) ^ 2 else 0 := by
-  simp only [AddChar.map_add_eq_mul, Fintype.sum_prod_type, ← mul_sum, ← sum_mul,
-    AddChar.sum_mulShift _ (isPrimitive_stdAddChar N), ZMod.card]
-  rcases u with ⟨u₁, u₂⟩
-  by_cases h₁ : u₁ = 0 <;> by_cases h₂ : u₂ = 0 <;> simp [h₁, h₂, sq]
+  simp only [dftProd_eq_fourierCoeff, map_sub, Pi.sub_apply, mul_sub]
 
 /-- **Parseval's identity** on `ZMod N × ZMod N`. -/
 theorem sum_norm_sq_dftProd (f : ZMod N × ZMod N → ℂ) :
     ∑ ξ, ‖dftProd f ξ‖ ^ 2 = N ^ 2 * ∑ v, ‖f v‖ ^ 2 := by
-  apply Complex.ofReal_injective
-  push_cast
-  simp only [← Complex.mul_conj', dftProd, map_sum, map_mul, ← AddChar.map_neg_eq_conj, neg_neg,
-    sum_mul_sum]
-  calc ∑ ξ : ZMod N × ZMod N, ∑ v, ∑ w,
-        stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * f v * (stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) *
-          conj (f w))
-      = ∑ v, ∑ w, f v * conj (f w) *
-          ∑ ξ : ZMod N × ZMod N, stdAddChar (ξ.1 * (w - v).1 + ξ.2 * (w - v).2) := by
-        rw [sum_comm]
-        refine sum_congr rfl fun v _ ↦ ?_
-        rw [sum_comm]
-        refine sum_congr rfl fun w _ ↦ ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun ξ _ ↦ ?_
-        have : stdAddChar (ξ.1 * (w - v).1 + ξ.2 * (w - v).2) =
-            stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) := by
-          rw [← AddChar.map_add_eq_mul]
-          congr 1
-          simp only [Prod.fst_sub, Prod.snd_sub]
-          ring
-        rw [this]
-        ring
-    _ = (N : ℂ) ^ 2 * ∑ v, f v * conj (f v) := by
-        simp only [sum_stdAddChar_mul_add, sub_eq_zero, mul_ite, mul_zero, sum_ite_eq',
-          mem_univ, ite_true, mul_sum]
-        exact sum_congr rfl fun v _ ↦ by ring
+  have hcard : (Fintype.card (ZMod N × ZMod N) : ℝ) = (N : ℝ) ^ 2 := by
+    simp [Fintype.card_prod, sq]
+  have hne : ((N : ℝ) ^ 2) ≠ 0 := pow_ne_zero 2 (Nat.cast_ne_zero.mpr (NeZero.ne N))
+  simp_rw [dftProd_eq_fourierCoeff, norm_mul, Complex.norm_natCast, mul_pow, ← mul_sum]
+  rw [Fintype.sum_equiv prodChar.toEquiv (fun ξ ↦ ‖fourierCoeff f (prodChar ξ)‖ ^ 2)
+      (fun χ ↦ ‖fourierCoeff f χ‖ ^ 2) fun _ ↦ rfl,
+    sum_norm_sq_fourierCoeff, Fintype.expect_eq_sum_div_card, hcard, sq ((N : ℝ) ^ 2),
+    mul_assoc, mul_div_cancel₀ _ hne]
 
 /-- **Translation** multiplies the transform at `ξ` by `e (ξ.1 * t.1 + ξ.2 * t.2)`. -/
 theorem dftProd_comp_add (f : ZMod N × ZMod N → ℂ) (t ξ : ZMod N × ZMod N) :
     dftProd (fun v ↦ f (v + t)) ξ = stdAddChar (ξ.1 * t.1 + ξ.2 * t.2) * dftProd f ξ := by
-  rw [dftProd, dftProd, mul_sum]
-  refine Fintype.sum_equiv (Equiv.addRight t) _ _ fun v ↦ ?_
-  simp only [Equiv.coe_addRight, Prod.fst_add, Prod.snd_add, ← mul_assoc,
-    ← AddChar.map_add_eq_mul]
-  congr 2
-  ring
+  rw [dftProd_eq_fourierCoeff, dftProd_eq_fourierCoeff, fourierCoeff_translate, prodChar_apply,
+    mul_left_comm]
+
+private def shearFstAddEquiv (k : ZMod N) : (ZMod N × ZMod N) ≃+ (ZMod N × ZMod N) where
+  __ := Cslib.shearFst k
+  map_add' v w := Prod.ext (by simp only [Cslib.shearFst, Prod.fst_add, Prod.snd_add]; ring) rfl
+
+private def shearSndAddEquiv (k : ZMod N) : (ZMod N × ZMod N) ≃+ (ZMod N × ZMod N) where
+  __ := Cslib.shearSnd k
+  map_add' v w := Prod.ext rfl (by simp only [Cslib.shearSnd, Prod.fst_add, Prod.snd_add]; ring)
 
 /-- **The shear `(x, y) ↦ (x + k * y, y)`** acts on frequencies by `(a, b) ↦ (a, b - k * a)`. -/
 theorem dftProd_comp_shearFst (f : ZMod N × ZMod N → ℂ) (k : ZMod N) (ξ : ZMod N × ZMod N) :
     dftProd (fun v ↦ f (v.1 + k * v.2, v.2)) ξ = dftProd f (ξ.1, ξ.2 - k * ξ.1) := by
-  rw [dftProd, dftProd]
-  refine Fintype.sum_equiv (Cslib.shearFst k) _ _ fun v ↦ ?_
-  rw [Cslib.shearFst_apply]
-  congr 2
+  simp only [dftProd_eq_fourierCoeff]
+  congr 1
+  refine (fourierCoeff_comp_addEquiv (shearFstAddEquiv k) f (prodChar ξ)).trans
+    (congrArg _ <| DFunLike.ext _ _ fun v ↦ ?_)
+  change stdAddChar (ξ.1 * (v.1 - k * v.2) + ξ.2 * v.2) =
+    stdAddChar (ξ.1 * v.1 + (ξ.2 - k * ξ.1) * v.2)
+  congr 1
   ring
 
 /-- **The shear `(x, y) ↦ (x, y + k * x)`** acts on frequencies by `(a, b) ↦ (a - k * b, b)`. -/
 theorem dftProd_comp_shearSnd (f : ZMod N × ZMod N → ℂ) (k : ZMod N) (ξ : ZMod N × ZMod N) :
     dftProd (fun v ↦ f (v.1, v.2 + k * v.1)) ξ = dftProd f (ξ.1 - k * ξ.2, ξ.2) := by
-  rw [dftProd, dftProd]
-  refine Fintype.sum_equiv (Cslib.shearSnd k) _ _ fun v ↦ ?_
-  rw [Cslib.shearSnd_apply]
-  congr 2
+  simp only [dftProd_eq_fourierCoeff]
+  congr 1
+  refine (fourierCoeff_comp_addEquiv (shearSndAddEquiv k) f (prodChar ξ)).trans
+    (congrArg _ <| DFunLike.ext _ _ fun v ↦ ?_)
+  change stdAddChar (ξ.1 * v.1 + ξ.2 * (v.2 - k * v.1)) =
+    stdAddChar ((ξ.1 - k * ξ.2) * v.1 + ξ.2 * v.2)
+  congr 1
   ring
 
 /-- The transform is additive. -/
 theorem dftProd_add (f g : ZMod N × ZMod N → ℂ) : dftProd (f + g) = dftProd f + dftProd g := by
   ext ξ
-  simp only [dftProd, Pi.add_apply, mul_add, sum_add_distrib]
+  simp only [dftProd_eq_fourierCoeff, map_add, Pi.add_apply, mul_add]
 
 /-- The transform is homogeneous. -/
 theorem dftProd_smul (c : ℂ) (f : ZMod N × ZMod N → ℂ) : dftProd (c • f) = c • dftProd f := by
   ext ξ
-  simp only [dftProd, Pi.smul_apply, smul_eq_mul, mul_sum]
-  exact sum_congr rfl fun _ _ ↦ by ring
+  rw [Pi.smul_apply, dftProd_eq_fourierCoeff, dftProd_eq_fourierCoeff, fourierCoeff.map_smul,
+    Pi.smul_apply, smul_eq_mul, smul_eq_mul, mul_left_comm]
 
-/-- The transform is injective, by Parseval's identity. -/
-theorem dftProd_injective : Function.Injective (dftProd (N := N)) := by
-  intro f g h
-  have hP := sum_norm_sq_dftProd (f - g)
-  simp only [dftProd_sub, h, sub_self, Pi.zero_apply, norm_zero, ne_eq, OfNat.ofNat_ne_zero,
-    not_false_eq_true, zero_pow, sum_const_zero] at hP
-  have h0 := (mul_eq_zero.1 hP.symm).resolve_left
-    (pow_ne_zero _ (Nat.cast_ne_zero.2 (NeZero.ne N)))
-  rw [sum_eq_zero_iff_of_nonneg fun _ _ ↦ by positivity] at h0
-  exact funext fun v ↦ sub_eq_zero.1 (by simpa using h0 v (mem_univ v))
+/-- The transform is injective. -/
+theorem dftProd_injective : Function.Injective (dftProd (N := N)) := fun f g h ↦ by
+  refine fourierCoeff.injective (funext <| prodChar.surjective.forall.mpr fun ξ ↦ ?_)
+  have hξ := congrFun h ξ
+  simp only [dftProd_eq_fourierCoeff] at hξ
+  exact mul_left_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) hξ
 
-/-- The transform as a linear map. -/
-private noncomputable def dftProdLinearMap :
-    (ZMod N × ZMod N → ℂ) →ₗ[ℂ] (ZMod N × ZMod N → ℂ) where
-  toFun := dftProd
-  map_add' := dftProd_add
-  map_smul' := dftProd_smul
+/-- The transform is surjective. -/
+theorem dftProd_surjective : Function.Surjective (dftProd (N := N)) := fun g ↦ by
+  have hne : (Fintype.card (ZMod N × ZMod N) : ℂ) ≠ 0 :=
+    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  refine ⟨fourierCoeff.symm (fun χ ↦ (Fintype.card (ZMod N × ZMod N) : ℂ)⁻¹ *
+    g (prodChar.symm χ)), funext fun ξ ↦ ?_⟩
+  rw [dftProd_eq_fourierCoeff, fourierCoeff.apply_symm_apply, prodChar.symm_apply_apply,
+    mul_inv_cancel_left₀ hne]
 
-/-- The transform is surjective: an injective linear endomorphism of a finite-dimensional space. -/
-theorem dftProd_surjective : Function.Surjective (dftProd (N := N)) :=
-  LinearMap.injective_iff_surjective.1 (show Function.Injective dftProdLinearMap from
-    dftProd_injective (N := N))
-
-/-- **A constant has no nonzero frequencies**: Parseval's identity puts all of its mass at `0`. -/
+/-- **A constant has no nonzero frequencies**. -/
 theorem dftProd_const_of_ne_zero (c : ℂ) {ξ : ZMod N × ZMod N} (hξ : ξ ≠ 0) :
     dftProd (fun _ ↦ c) ξ = 0 := by
-  have hP := sum_norm_sq_dftProd (N := N) fun _ ↦ c
-  rw [← add_sum_erase _ _ (mem_univ (0 : ZMod N × ZMod N)), dftProd_zero] at hP
-  simp only [sum_const, card_univ, Fintype.card_prod, ZMod.card, nsmul_eq_mul, norm_mul,
-    Complex.norm_natCast, Nat.cast_mul] at hP
-  have h0 : ∑ ζ ∈ univ.erase (0 : ZMod N × ZMod N), ‖dftProd (fun _ ↦ c) ζ‖ ^ 2 = 0 := by linarith
-  simpa using (sum_eq_zero_iff_of_nonneg fun _ _ ↦ by positivity).1 h0 ξ
-    (mem_erase.2 ⟨hξ, mem_univ ξ⟩)
+  simp [dftProd_eq_fourierCoeff, fourierCoeff_const, hξ]
 
 /-- **Parseval's identity for the change along a translation**: the transform of the change of
 `f` along the translation by `t` is the transform of `f` times `e (ξ.1 * t.1 + ξ.2 * t.2) - 1`. -/

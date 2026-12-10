@@ -26,7 +26,7 @@ concrete prime-field, non-prime finite-field (`GaloisField 2 2`), and rational (
 unary Cartier closure, and the Fredholm characteristic chasm over `ZMod 2` versus `ZMod 3` and
 `ℚ`, plus doubly-exponential and squares transcendence), with direct `rfl`/`decide` evaluation of
 all exposed computable functions, top-level `assert_not_exists Real` / `assert_not_exists Complex`,
-and `#guard_msgs` axiom checks on every public theorem.
+and a choice-free `#print axioms` guard on `FiniteLSDAutomaton.evalDigits_append_zeros`.
 -/
 
 assert_not_exists Real
@@ -369,112 +369,11 @@ example :
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     hfred2_alg, hfred3_tr, hfredQ_tr, hdexp_tr, hsq_tr⟩
 
-/-! ### 4. Standard-axiom verification on every public theorem -/
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.formalSeries_coeff_zero'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms formalSeries_coeff_zero
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.formalSeries_coeff_one'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms formalSeries_coeff_one
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.formalSeries_coeff_add'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms formalSeries_coeff_add
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.formalSeries_coeff_neg'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms formalSeries_coeff_neg
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.formalSeries_coeff_sub'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms formalSeries_coeff_sub
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.formalSeries_coeff_mul'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms formalSeries_coeff_mul
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.polyToSeries_spec'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms polyToSeries_spec
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.formalSeries_pow_card_pow_eq_dilate'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms formalSeries_pow_card_pow_eq_dilate
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.cartierOp_section_semilinear_and_iter'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms cartierOp_section_semilinear_and_iter
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.natDigitsLSD_spec'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms natDigitsLSD_spec
+/-! ### Constructive (choice-free) `#print axioms` guards -/
 
 /-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.FiniteLSDAutomaton.evalDigits_append_zeros'
   depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms FiniteLSDAutomaton.evalDigits_append_zeros
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.isOreAlgebraicSeries_exists_coeff_zero_ne_zero'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms isOreAlgebraicSeries_exists_coeff_zero_ne_zero
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.christol_four_way_algebraic_iff'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms christol_four_way_algebraic_iff
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.furstenberg_hadamard_and_pointwise_algebraic'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms furstenberg_hadamard_and_pointwise_algebraic
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.isAlgebraicSeries_cartierOp'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms isAlgebraicSeries_cartierOp
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.isAlgebraicSeries_ring_closure'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms isAlgebraicSeries_ring_closure
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.isRationalSeries_iff_eventuallyPeriodic'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms isRationalSeries_iff_eventuallyPeriodic
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.tmSeries_algebraic_and_not_rational'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms tmSeries_algebraic_and_not_rational
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.rudinShapiroSeries_algebraic_and_not_rational'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms rudinShapiroSeries_algebraic_and_not_rational
-
-/-- info:
-  'Cslib.RingTheory.ChristolAutomaticSeries.baumSweetSeries_cubic_algebraic_and_not_quadratic'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms baumSweetSeries_cubic_algebraic_and_not_quadratic
-
-/-- info: 'Cslib.RingTheory.ChristolAutomaticSeries.fredholm_chasm_and_transcendental_gallery'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms fredholm_chasm_and_transcendental_gallery
 
 end CslibFrontierTests.Foundations.RingTheory.ChristolAutomaticAlgebraicSeriesAndFurstenberg

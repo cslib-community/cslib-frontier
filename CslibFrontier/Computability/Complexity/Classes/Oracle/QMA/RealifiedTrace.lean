@@ -12,14 +12,13 @@ public import CslibFrontier.Computability.Complexity.Classes.A0PP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
 public import Mathlib.Analysis.InnerProductSpace.Positive
 public import Mathlib.LinearAlgebra.Trace
-import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
 import CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -27,11 +26,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.LinearAlgebra.CubeSum
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
@@ -1044,20 +1043,34 @@ open Finset Probability Quantum _root_.Turing.MultiTapeTM
 
 /-! ### Shared `FP^A` path-loop certification and `GapP^A` trace-gap membership -/
 
-private abbrev RealPathLoopState :=
-  List RealUInst × (List Bool × List Bool × Bool)
+/-- Loop state `(gates, state, path, sign)` for stepping through a realified unitary trace. -/
+private structure RealPathLoopState where
+  /-- Remaining realified unitary and oracle instructions to execute. -/
+  gates : List RealUInst
+  /-- Current computational-basis state bitstring. -/
+  state : List Bool
+  /-- Remaining path coin bitstring for branching gates. -/
+  path : List Bool
+  /-- Accumulated real phase sign (`false` = `+1`, `true` = `−1`). -/
+  sign : Bool
 
-private abbrev encRealPathLoopState : RealPathLoopState ↪ List Bool :=
-  encProd (encList encRealUInst) (encProd encBits (encProd encBits encBool))
+/-- Private right-nested `encProd` framing for `RealPathLoopState`: `gates`
+(`encList encRealUInst`), `state` (`encBits`), `path` (`encBits`), and `sign` (`encBool`) in
+field order, matching
+`encProd (encList encRealUInst) (encProd encBits (encProd encBits encBool))` bit-for-bit. -/
+private enc_structure encRealPathLoopState : RealPathLoopState where
+  gates : (encList encRealUInst), state : encBits, path : encBits, sign : encBool
 
 private def realPathLoopPopStep
     (qProg : UnitaryOracleQueryCode × List Bool → WordQueryComp Unit (List Bool × Bool))
     (st : RealPathLoopState) : WordQueryComp Unit RealPathLoopState :=
-  match st.1 with
+  match st.gates with
   | [] => pure st
-  | .inl g :: rest => pure (rest, pathStep st.2 g)
+  | .inl g :: rest =>
+    let (s', π', σ') := pathStep (st.state, st.path, st.sign) g
+    pure ⟨rest, s', π', σ'⟩
   | .inr q :: rest =>
-    (fun res => (rest, res.1, st.2.2.1, st.2.2.2 ^^ res.2)) <$> qProg (q, st.2.1)
+    (fun (s', b) => ⟨rest, s', st.path, st.sign ^^ b⟩) <$> qProg (q, st.state)
 
 private theorem interpret_realPathLoopPopStep (A : Set (List Bool))
     (qAction : UnitaryOracleQueryCode → List Bool → List Bool × Bool)
@@ -1066,17 +1079,20 @@ private theorem interpret_realPathLoopPopStep (A : Set (List Bool))
       OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s)) = qAction q s)
     (st : RealPathLoopState) :
     OracleComp.interpret (m := Id) (languageOracle A) (realPathLoopPopStep qProg st) =
-      match st.1 with
+      match st.gates with
       | [] => st
-      | inst :: rest => (rest, realPathStep qAction st.2 inst) := by
+      | inst :: rest =>
+        let (s', π', σ') := realPathStep qAction (st.state, st.path, st.sign) inst
+        ⟨rest, s', π', σ'⟩ := by
   rcases st with ⟨_ | ⟨g | q, rest⟩, s, π, σ⟩
   · rfl
   · rfl
   · simp only [realPathLoopPopStep, realPathStep, OracleComp.interpret_map]
-    change (rest,
+    change (⟨rest,
       (OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s))).1,
       π,
-      σ ^^ (OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s))).2) = _
+      σ ^^ (OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s))).2⟩ :
+      RealPathLoopState) = _
     rw [hqProg_interp]
 
 private theorem iterate_interpret_realPathLoopPopStep (A : Set (List Bool))
@@ -1084,20 +1100,23 @@ private theorem iterate_interpret_realPathLoopPopStep (A : Set (List Bool))
     (qProg : UnitaryOracleQueryCode × List Bool → WordQueryComp Unit (List Bool × Bool))
     (hqProg_interp : ∀ q s,
       OracleComp.interpret (m := Id) (languageOracle A) (qProg (q, s)) = qAction q s)
-    (gs : List RealUInst) (inner : List Bool × List Bool × Bool) :
+    (gs : List RealUInst) (s π : List Bool) (σ : Bool) :
     OracleComp.interpret (m := Id) (languageOracle A)
-      (OracleComp.iterate gs.length (realPathLoopPopStep qProg) (gs, inner)) =
-      ([], gs.foldl (realPathStep qAction) inner) := by
-  induction gs generalizing inner with
+      (OracleComp.iterate gs.length (realPathLoopPopStep qProg) ⟨gs, s, π, σ⟩) =
+      let (s', π', σ') := gs.foldl (realPathStep qAction) (s, π, σ)
+      ⟨[], s', π', σ'⟩ := by
+  induction gs generalizing s π σ with
   | nil => rfl
   | cons inst rest ih =>
     rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.interpret_bind]
     change OracleComp.interpret (m := Id) (languageOracle A)
       (OracleComp.iterate rest.length (realPathLoopPopStep qProg)
         (OracleComp.interpret (m := Id) (languageOracle A)
-          (realPathLoopPopStep qProg (inst :: rest, inner)))) = _
+          (realPathLoopPopStep qProg ⟨inst :: rest, s, π, σ⟩))) = _
     rw [interpret_realPathLoopPopStep A qAction qProg hqProg_interp, List.foldl_cons]
-    exact ih (realPathStep qAction inner inst)
+    dsimp only
+    rcases realPathStep qAction (s, π, σ) inst with ⟨s₁, π₁, σ₁⟩
+    exact ih s₁ π₁ σ₁
 
 private theorem length_encRealPathLoopState_step_le
     (qProg : UnitaryOracleQueryCode × List Bool → WordQueryComp Unit (List Bool × Bool))
@@ -1122,8 +1141,9 @@ private theorem length_encRealPathLoopState_step_le
     have hp : (encProd encBits (encProd encBits encBool) (pathStep (s, π, σ) g)).length ≤
         (encProd encBits (encProd encBits encBool) (s, π, σ)).length := by
       obtain ⟨_ | _, t, cs⟩ := g <;> simp [pathStep]
-    simp only [length_encProd] at hp ⊢
-    omega
+    rcases hps : pathStep (s, π, σ) g with ⟨s', π', σ'⟩
+    rw [hps] at hp
+    enc_len [encRealPathLoopState_apply, encRealPathLoopStateFields] at hp ⊢
   · dsimp only [realPathLoopPopStep] at hnext
     have htail : (encList encRealUInst rest).length <
         (encList encRealUInst (Sum.inr q :: rest)).length := by
@@ -1131,8 +1151,7 @@ private theorem length_encRealPathLoopState_step_le
     rw [OracleComp.interpret_map] at hnext
     obtain ⟨res, hres, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
     have hlen := hqProg_len q s res hres
-    simp only [length_encProd, encBits_apply, encBool_apply, List.length_singleton]
-    omega
+    enc_len [encRealPathLoopState_apply, encRealPathLoopStateFields]
 
 private theorem computableInPolyTimeWithOracle_realPathRun {γ : Type} {encIn : γ ↪ List Bool}
     (A : Set (List Bool))
@@ -1156,14 +1175,15 @@ private theorem computableInPolyTimeWithOracle_realPathRun {γ : Type} {encIn : 
   let defaultQ : UnitaryOracleQueryCode := ⟨false, none, []⟩
   have hstep_eq (st : RealPathLoopState) :
       OracleComp.interpret ProbOracleComp.query (realPathLoopPopStep qProg st) =
-      if st.1.isEmpty then pure st
-      else if ((st.1.headD defaultInst).getLeft?).isSome then
-        pure (st.1.tail,
-          pathStep st.2 (((st.1.headD defaultInst).getLeft?).getD (false, 0, [])))
+      if st.gates.isEmpty then pure st
+      else if ((st.gates.headD defaultInst).getLeft?).isSome then
+        let (s', π', σ') := pathStep (st.state, st.path, st.sign)
+          (((st.gates.headD defaultInst).getLeft?).getD (false, 0, []))
+        pure ⟨st.gates.tail, s', π', σ'⟩
       else
-        let q := ((st.1.headD defaultInst).getRight?).getD defaultQ
-        (fun res => (st.1.tail, res.1, st.2.2.1, st.2.2.2 ^^ res.2)) <$>
-          OracleComp.interpret ProbOracleComp.query (qProg (q, st.2.1)) := by
+        let q := ((st.gates.headD defaultInst).getRight?).getD defaultQ
+        (fun (s', b) => ⟨st.gates.tail, s', st.path, st.sign ^^ b⟩) <$>
+          OracleComp.interpret ProbOracleComp.query (qProg (q, st.state)) := by
     rcases st with ⟨_ | ⟨g | q, rest⟩, s, π', σ⟩
     · rfl
     · rfl
@@ -1174,68 +1194,75 @@ private theorem computableInPolyTimeWithOracle_realPathRun {γ : Type} {encIn : 
       (fun st => OracleComp.interpret ProbOracleComp.query (realPathLoopPopStep qProg st)) := by
     have hst : ComputableInPolyTime (id : RealPathLoopState → RealPathLoopState)
         encRealPathLoopState encRealPathLoopState := ComputableInPolyTime.id'
-    have hlist := hst.fst'
-    have hinner := hst.snd'
-    have hs := hinner.fst'
-    have hpi := hinner.snd'.fst'
-    have hsig := hinner.snd'.snd'
-    have htail : ComputableInPolyTime (fun st : RealPathLoopState => st.1.tail)
+    have hlist := encRealPathLoopState_gates_polyTime hst
+    have hs := encRealPathLoopState_state_polyTime hst
+    have hpi := encRealPathLoopState_path_polyTime hst
+    have hsig := encRealPathLoopState_sign_polyTime hst
+    have hinner := hs.prod (hpi.prod hsig)
+    have htail : ComputableInPolyTime (fun st : RealPathLoopState => st.gates.tail)
         encRealPathLoopState (encList encRealUInst) := by fun_prop
-    have hhd : ComputableInPolyTime (fun st : RealPathLoopState => st.1.headD defaultInst)
+    have hhd : ComputableInPolyTime (fun st : RealPathLoopState => st.gates.headD defaultInst)
         encRealPathLoopState encRealUInst :=
       (ComputableInPolyTime.headD (encA := encRealUInst) defaultInst).comp hlist
     have hleft : ComputableInPolyTime
-        (fun st : RealPathLoopState => (st.1.headD defaultInst).getLeft?)
+        (fun st : RealPathLoopState => (st.gates.headD defaultInst).getLeft?)
         encRealPathLoopState (encOption encGateCode) :=
       ComputableInPolyTime.sumGetLeft? hhd
     have hright : ComputableInPolyTime
-        (fun st : RealPathLoopState => (st.1.headD defaultInst).getRight?)
+        (fun st : RealPathLoopState => (st.gates.headD defaultInst).getRight?)
         encRealPathLoopState (encOption encUnitaryOracleQueryCode) :=
       ComputableInPolyTime.sumGetRight? hhd
     have hgetG : ComputableInPolyTime
         (fun st : RealPathLoopState =>
-          ((st.1.headD defaultInst).getLeft?).getD (false, 0, []))
+          ((st.gates.headD defaultInst).getLeft?).getD (false, 0, []))
         encRealPathLoopState encGateCode := by fun_prop
     have hpstep := computableInPolyTime_pathStep.comp (hinner.prod hgetG)
     have hq : ComputableInPolyTime
         (fun st : RealPathLoopState =>
-          ((st.1.headD defaultInst).getRight?).getD defaultQ)
+          ((st.gates.headD defaultInst).getRight?).getD defaultQ)
         encRealPathLoopState encUnitaryOracleQueryCode := by fun_prop
     have hupd : ComputableInPolyTime
         (fun p : RealPathLoopState × (List Bool × Bool) =>
-          (p.1.1.tail, p.2.1, p.1.2.2.1, p.1.2.2.2 ^^ p.2.2))
+          (⟨p.1.gates.tail, p.2.1, p.1.path, p.1.sign ^^ p.2.2⟩ : RealPathLoopState))
         (encProd encRealPathLoopState (encProd encBits encBool)) encRealPathLoopState := by
       have hp0 := ComputableInPolyTime.fst encRealPathLoopState (encProd encBits encBool)
       have hres := ComputableInPolyTime.snd encRealPathLoopState (encProd encBits encBool)
-      exact (htail.comp hp0).prod
-        (hres.fst'.prod
-          ((hpi.comp hp0).prod
-            (ComputableInPolyTime.bool_xor.comp ((hsig.comp hp0).prod hres.snd'))))
+      exact encRealPathLoopState_mk_polyTime (htail.comp hp0) hres.fst' (hpi.comp hp0)
+        (ComputableInPolyTime.bool_xor.comp ((hsig.comp hp0).prod hres.snd'))
+    have hgate : ComputableInPolyTime
+        (fun st : RealPathLoopState =>
+          let (s', π', σ') := pathStep (st.state, st.path, st.sign)
+            (((st.gates.headD defaultInst).getLeft?).getD (false, 0, []))
+          (⟨st.gates.tail, s', π', σ'⟩ : RealPathLoopState))
+        encRealPathLoopState encRealPathLoopState :=
+      encRealPathLoopState_mk_polyTime htail hpstep.fst' hpstep.snd'.fst' hpstep.snd'.snd'
     simp only [hstep_eq]
     refine IsOraclePPTOn.cond (by fun_prop) hst.isOraclePPTOn ?_
     refine IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hleft)
-      (htail.prod hpstep).isOraclePPTOn ?_
+      hgate.isOraclePPTOn ?_
     exact (hqProg_ppt.preprocess (hq.prod hs)).map_with hupd
   have hcount : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun c => (gs c, (x c, π c, false)))
+  have hinit : ComputableInPolyTime (fun c => (⟨gs c, x c, π c, false⟩ : RealPathLoopState))
       encIn encRealPathLoopState :=
-    hgs.prod (hx.prod (hπ.prod (.const false)))
+    encRealPathLoopState_mk_polyTime hgs hx hπ (.const false)
   have hiter_ppt := IsOraclePPTOn.iterate_of_bounded_growth hcount hinit hstep_ppt
     (growth := 0) (length_encRealPathLoopState_step_le qProg hqProg_len)
   have hprog_ppt : IsOraclePPTOn encIn encRealPathLoopState
       (fun c => OracleComp.interpret ProbOracleComp.query
         (OracleComp.iterate (gs c).length (realPathLoopPopStep qProg)
-          (gs c, (x c, π c, false)))) := by
+          ⟨gs c, x c, π c, false⟩)) := by
     simpa only [OracleComp.interpret_iterate] using hiter_ppt
   have hraw : ComputableInPolyTimeWithOracle A
-      (fun c => ([], (gs c).foldl (realPathStep qAction) (x c, π c, false)))
+      (fun c =>
+        let (s', π', σ') := (gs c).foldl (realPathStep qAction) (x c, π c, false)
+        (⟨[], s', π', σ'⟩ : RealPathLoopState))
       encIn encRealPathLoopState :=
     ⟨fun c => OracleComp.iterate (gs c).length (realPathLoopPopStep qProg)
-        (gs c, (x c, π c, false)),
+        ⟨gs c, x c, π c, false⟩,
      hprog_ppt,
      fun c => iterate_interpret_realPathLoopPopStep A qAction qProg hqProg_interp
-       (gs c) (x c, π c, false)⟩
-  convert hraw.map (g := fun st : RealPathLoopState => (st.2.1, st.2.2.2))
+       (gs c) (x c) (π c) false⟩
+  convert hraw.map (g := fun st : RealPathLoopState => (st.state, st.sign))
     (output := encProd encBits encBool) (by fun_prop) using 1
   funext c
   unfold realPathRun
@@ -1269,183 +1296,6 @@ private theorem computableInPolyTime_realHadamardCount_verifier {α : Type} {enc
     simp only [realUHadamardCount_eq_countP]
     exact ComputableInPolyTime.countPWithInput hgs (hpred.comp (ComputableInPolyTime.snd _ _))
   simpa only [realUHadamardCount_toRealUCodes] using hcount
-
-private theorem interpret_mapM {m : Type → Type} [Monad m] [LawfulMonad m]
-    {ι α β : Type} {spec : OracleSpec ι} (oracle : (q : ι) → m (spec q))
-    (f : α → OracleComp spec β) (xs : List α) :
-    OracleComp.interpret oracle (xs.mapM f) =
-      xs.mapM (fun a => OracleComp.interpret oracle (f a)) := by
-  induction xs with
-  | nil => simp [OracleComp.interpret_pure]
-  | cons a xs ih =>
-    simp only [List.mapM_cons, OracleComp.interpret_bind, OracleComp.interpret_pure, ih]
-
-private theorem mapM_id_eq_map {α β : Type} (f : α → β) (xs : List α) :
-    xs.mapM (m := Id) f = xs.map f := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    simp only [List.mapM_cons, List.map_cons, ih]
-    rfl
-
-private theorem gapPWithOracle_zero_mem {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)} :
-    (0 : α → ℤ) ∈ GapPWithOracle A enc :=
-  ⟨0, SharpPWithOracle.zero_mem, 0, SharpPWithOracle.zero_mem, fun _ => by simp⟩
-
-private theorem gapPWithOracle_add_mem {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-    {g₁ g₂ : α → ℤ} (h₁ : g₁ ∈ GapPWithOracle A enc) (h₂ : g₂ ∈ GapPWithOracle A enc) :
-    g₁ + g₂ ∈ GapPWithOracle A enc := by
-  obtain ⟨f₁, hf₁, f₂, hf₂, hg₁⟩ := h₁
-  obtain ⟨f₃, hf₃, f₄, hf₄, hg₂⟩ := h₂
-  refine ⟨f₁ + f₃, SharpPWithOracle.add_mem hf₁ hf₃, f₂ + f₄, SharpPWithOracle.add_mem hf₂ hf₄,
-    fun a => ?_⟩
-  rw [Pi.add_apply, hg₁ a, hg₂ a, Pi.add_apply, Pi.add_apply]
-  push_cast
-  ring
-
-private theorem gapPWithOracle_mul_mem {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-    {g₁ g₂ : α → ℤ} (h₁ : g₁ ∈ GapPWithOracle A enc) (h₂ : g₂ ∈ GapPWithOracle A enc) :
-    g₁ * g₂ ∈ GapPWithOracle A enc := by
-  obtain ⟨f₁, hf₁, f₂, hf₂, hg₁⟩ := h₁
-  obtain ⟨f₃, hf₃, f₄, hf₄, hg₂⟩ := h₂
-  refine ⟨f₁ * f₃ + f₂ * f₄,
-    SharpPWithOracle.add_mem (SharpPWithOracle.mul_mem hf₁ hf₃) (SharpPWithOracle.mul_mem hf₂ hf₄),
-    f₁ * f₄ + f₂ * f₃,
-    SharpPWithOracle.add_mem (SharpPWithOracle.mul_mem hf₁ hf₄) (SharpPWithOracle.mul_mem hf₂ hf₃),
-    fun a => ?_⟩
-  simp only [Pi.mul_apply, Pi.add_apply, hg₁ a, hg₂ a]
-  push_cast
-  ring
-
-private theorem sharpPWithOracle_ite_mem {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-    {c : α → Bool} {f g : α → ℕ}
-    (hc : ComputableInPolyTime c enc encBool)
-    (hf : f ∈ SharpPWithOracle A enc) (hg : g ∈ SharpPWithOracle A enc) :
-    (fun a => if c a then f a else g a) ∈ SharpPWithOracle A enc := by
-  have htrue : (fun a => (c a).toNat) ∈ SharpPWithOracle A enc :=
-    mem_SharpPWithOracle_of_polyTime
-      (((ComputableInPolyTime.of_finite Bool.toNat).comp hc).computableInPolyTimeWithOracle A)
-  have hfalse : (fun a => (!c a).toNat) ∈ SharpPWithOracle A enc :=
-    mem_SharpPWithOracle_of_polyTime
-      (((ComputableInPolyTime.of_finite (fun b : Bool => (!b).toNat)).comp hc
-        ).computableInPolyTimeWithOracle A)
-  convert SharpPWithOracle.add_mem (SharpPWithOracle.mul_mem htrue hf)
-    (SharpPWithOracle.mul_mem hfalse hg) using 1
-  funext a
-  cases h : c a <;> simp [h]
-
-private theorem gapPWithOracle_ite_mem {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-    {c : α → Bool} {f g : α → ℤ}
-    (hc : ComputableInPolyTime c enc encBool)
-    (hf : f ∈ GapPWithOracle A enc) (hg : g ∈ GapPWithOracle A enc) :
-    (fun a => if c a then f a else g a) ∈ GapPWithOracle A enc := by
-  obtain ⟨f₁, hf₁, f₂, hf₂, hf⟩ := hf
-  obtain ⟨g₁, hg₁, g₂, hg₂, hg⟩ := hg
-  refine ⟨_, sharpPWithOracle_ite_mem hc hf₁ hg₁, _, sharpPWithOracle_ite_mem hc hf₂ hg₂,
-    fun a => ?_⟩
-  cases h : c a
-  · simpa only [h, Bool.false_eq_true, ↓reduceIte] using hg a
-  · simpa only [h, ↓reduceIte] using hf a
-
-private theorem computableInPolyTimeWithOracle_indexedProductVerifier
-    {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-    {r k : α → ℕ} {V : (α × ℕ) × List Bool → Bool}
-    (hr : ComputableInPolyTime r enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTimeWithOracle A V (encProd (encProd enc encUnary) encBits) encBool) :
-    ComputableInPolyTimeWithOracle A (SharpP.indexedProductVerifier r k V)
-      (encProd enc encBits) encBool := by
-  obtain ⟨prog, hprog, hprog_eq⟩ := hV
-  have hmapM : IsOraclePPTOn (encProd enc encBits) (encList encBool)
-      (fun x : α × List Bool => (List.range (r x.1)).mapM fun i =>
-        OracleComp.interpret ProbOracleComp.query
-          (prog ((x.1, i), BitString.listRow (k x.1) i x.2))) := by
-    refine IsOraclePPTOn.mapM_with_of_bounded_output (0 : ℕ)
-      (list := fun x : α × List Bool => List.range (r x.1)) (by fun_prop)
-      (hprog.preprocess (input := encProd (encProd enc encBits) encUnary)
-        (prepare := fun p : (α × List Bool) × ℕ =>
-          ((p.1.1, p.2), BitString.listRow (k p.1.1) p.2 p.1.2)) (by fun_prop))
-      (bound := fun _ => 1) (.const 1) fun _ _ res _ => by
-        simp only [encBool_apply, List.length_singleton, le_refl]
-  have hlist : ComputableInPolyTimeWithOracle A
-      (fun x : α × List Bool =>
-        (List.range (r x.1)).map fun i => V ((x.1, i), BitString.listRow (k x.1) i x.2))
-      (encProd enc encBits) (encList encBool) := by
-    refine ⟨fun x => (List.range (r x.1)).mapM fun i =>
-        prog ((x.1, i), BitString.listRow (k x.1) i x.2), ?_, fun x => ?_⟩
-    · simpa only [interpret_mapM] using hmapM
-    · rw [interpret_mapM, mapM_id_eq_map]
-      exact List.map_congr_left fun i _ => hprog_eq _
-  convert hlist.map (g := fun bs : List Bool => bs.all id) (output := encBool) (by fun_prop) using 1
-  funext x
-  simp only [SharpP.indexedProductVerifier, List.all_map]
-  rfl
-
-private theorem sharpPWithOracle_prod_range_mem
-    {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-    {f : α × ℕ → ℕ} {r : α → ℕ}
-    (hf : f ∈ SharpPWithOracle A (encProd enc encUnary))
-    (hr : ComputableInPolyTime r enc encUnary) :
-    (fun a => ∏ i ∈ range (r a), f (a, i)) ∈ SharpPWithOracle A enc := by
-  obtain ⟨p, V, hV, hf⟩ := hf
-  let width : α × ℕ → ℕ := fun x => p.eval ((encProd enc encUnary) x).length
-  let k : α → ℕ := fun a => p.eval (2 * (enc a).length + 1 + r a)
-  let W := padVerifier width V
-  have hk : ComputableInPolyTime k enc encUnary := by dsimp [k]; fun_prop
-  have hwidth : ComputableInPolyTime width (encProd enc encUnary) encUnary := by
-    dsimp [width]; fun_prop
-  have hW : ComputableInPolyTimeWithOracle A W
-      (encProd (encProd enc encUnary) encBits) encBool :=
-    computableInPolyTimeWithOracle_padVerifier hwidth hV
-  convert mem_SharpPWithOracle_of_polyTime_length
-    (computableInPolyTimeWithOracle_indexedProductVerifier hr hk hW)
-    (ComputableInPolyTime.unary_mul.comp (hr.prod hk)) using 1
-  ext a
-  change _ = acceptCount (SharpP.indexedProductVerifier r k W) a (r a * k a)
-  rw [SharpP.acceptCount_indexedProductVerifier]
-  apply prod_congr rfl
-  intro i hi
-  have hle : width (a, i) ≤ k a := by
-    simp only [width, k, length_encProd, encUnary_apply, List.length_replicate]
-    exact p.eval_mono (by lia [mem_range.mp hi])
-  rw [acceptCount_padVerifier_of_le width V hle, hf]
-
-private theorem gapPWithOracle_prod_range_mem
-    {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
-    {g : α × ℕ → ℤ} {r : α → ℕ}
-    (hg : g ∈ GapPWithOracle A (encProd enc encUnary))
-    (hr : ComputableInPolyTime r enc encUnary) :
-    (fun a => ∏ i ∈ range (r a), g (a, i)) ∈ GapPWithOracle A enc := by
-  obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg
-  let select : (α × List Bool) × ℕ → ℕ := fun x =>
-    if x.1.2.getD x.2 false then f₂ (x.1.1, x.2) else f₁ (x.1.1, x.2)
-  have hreindex : ComputableInPolyTime
-      (fun x : (α × List Bool) × ℕ => (x.1.1, x.2))
-      (encProd (encProd enc encBits) encUnary) (encProd enc encUnary) := by fun_prop
-  have hselect : select ∈ SharpPWithOracle A (encProd (encProd enc encBits) encUnary) :=
-    sharpPWithOracle_ite_mem (by fun_prop)
-      (SharpPWithOracle.comp_mem h₂ hreindex) (SharpPWithOracle.comp_mem h₁ hreindex)
-  have hprod := sharpPWithOracle_prod_range_mem hselect (hr.comp (.fst enc encBits))
-  have hsign : ComputableInPolyTime
-      (fun x : α × List Bool => (-1 : ℤ) ^ x.2.countP id)
-      (encProd enc encBits) encIntBin := by fun_prop
-  have hsum := GapPWithOracle.sum_bits_mem
-    (gapPWithOracle_mul_mem
-      (mem_GapPWithOracle_of_polyTime (hsign.computableInPolyTimeWithOracle A))
-      (SharpPWithOracle.natCast_mem_GapPWithOracle hprod)) hr
-  convert hsum using 1
-  ext a
-  rw [← Fin.prod_univ_eq_prod_range]
-  simp only [hg]
-  rw [prod_sub_eq_sum]
-  apply sum_congr rfl
-  intro w _
-  simp only [Pi.mul_apply, Function.comp_apply, Nat.cast_prod]
-  congr 1
-  rw [← Fin.prod_univ_eq_prod_range]
-  apply prod_congr rfl
-  intro i _
-  simp [select, List.getD, i.isLt]
 
 /-- **The closed-path trace gap of any `FP^A`-simulable real monomial unitary-oracle verifier is in
 `GapPWithOracle A`** for every polynomial-time unary exponent `d`. -/
@@ -1530,7 +1380,7 @@ theorem realTraceGap_mem_GapPWithOracle {α : Type} {enc : α ↪ List Bool}
         (ComputableInPolyTime.fst (encProd enc encBits) encUnary))
     exact GapPWithOracle.sum_bits_mem (GapPWithOracle.sum_bits_mem hT_gap hha1) hha0
   -- Step 2: product over `d` steps and sum over closed paths of `(d + 1) * (m + 1)` bits
-  have hprod := gapPWithOracle_prod_range_mem hpairGap
+  have hprod := GapPWithOracle.prod_range_mem hpairGap
     (r := fun x : α × List Bool => d x.1) (by fun_prop)
   let closed : α × List Bool → Bool := fun x =>
     decide (BitString.listBlock (m x.1 + 1) x.2 0 = BitString.listBlock (m x.1 + 1) x.2 (d x.1))
@@ -1538,7 +1388,7 @@ theorem realTraceGap_mem_GapPWithOracle {α : Type} {enc : α ↪ List Bool}
     dsimp only [closed, BitString.listBlock]
     fun_prop
   have hsum := GapPWithOracle.sum_bits_mem
-    (gapPWithOracle_ite_mem hclosed hprod gapPWithOracle_zero_mem)
+    (GapPWithOracle.ite_mem hclosed hprod GapPWithOracle.zero_mem)
     (r := fun a => (d a + 1) * (m a + 1)) (by fun_prop)
   convert hsum using 2 with a
   rw [realTraceGap]
@@ -1602,11 +1452,11 @@ theorem QMAWithUnitaryOracle_subset_A0PPWithOracle_of_realMonomial {α : Type}
   have h6J : ComputableInPolyTime (fun a : α => (6 : ℤ) ^ J a) enc encIntBin := by fun_prop
   have hT₀ : ComputableInPolyTime T₀ enc encIntBin := by dsimp only [T₀]; fun_prop
   have hg₀ : g₀ ∈ GapPWithOracle A enc :=
-    gapPWithOracle_mul_mem
+    GapPWithOracle.mul_mem
       (mem_GapPWithOracle_of_polyTime (h6J.computableInPolyTimeWithOracle A))
       (realTraceGap_mem_GapPWithOracle A V qAction qProg hqProg_ppt hqProg_len hqProg_interp hJ)
   have hT : ComputableInPolyTime (fun a => 2 * T₀ a + 1) enc encIntBin := by fun_prop
-  refine ⟨g₀ + g₀, gapPWithOracle_add_mem hg₀ hg₀, fun a => 2 * T₀ a + 1,
+  refine ⟨g₀ + g₀, GapPWithOracle.add_mem hg₀ hg₀, fun a => 2 * T₀ a + 1,
     hT.computableInPolyTimeWithOracle A, fun a => ?_⟩
   have hTr : (T₀ a : ℝ) = (3 : ℝ) ^ J a * 2 ^ (h a * J a) := by
     simp only [T₀]

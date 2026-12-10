@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Forall2
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Ring.GeomSum
 
@@ -104,9 +105,7 @@ theorem charSum_eq_sum_inv_pow (steps : List ℕ) {r : ℝ} (hr : 0 ≤ r) :
 /-- Characteristic sums are nonnegative at nonnegative bases. -/
 theorem charSum_nonneg (steps : List ℕ) {r : ℝ} (hr : 0 ≤ r) : 0 ≤ charSum steps r := by
   rw [charSum_eq_sum_inv_pow steps hr]
-  exact List.sum_nonneg fun x hx => by
-    obtain ⟨d, -, rfl⟩ := List.mem_map.mp hx
-    positivity
+  exact List.sum_map_nonneg fun _ _ => by positivity
 
 /-- Taking a sublist of branches can only decrease the characteristic sum for `r ≥ 0`. -/
 theorem charSum_sublist {s₁ s₂ : List ℕ} (hsub : List.Sublist s₁ s₂) {r : ℝ} (hr : 0 ≤ r) :

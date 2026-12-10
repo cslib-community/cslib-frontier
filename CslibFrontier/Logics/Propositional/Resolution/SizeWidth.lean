@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -166,10 +167,7 @@ private theorem exists_lt_countP_mem (U : Finset (Literal V)) (d : ℕ) (F : Lis
   have hle : (F.map Clause.width).sum * U.card ≤ U.card * (d * F.length) := by
     rw [← hsum, Finset.sum_mul]
     exact (Finset.sum_le_sum h).trans (by simp)
-  have hge : F.length * (d + 1) ≤ (F.map Clause.width).sum := by
-    have := List.sum_le_sum (l := F) (f := fun _ => d + 1) (g := Clause.width)
-      fun c hc => hwide c hc
-    simpa using this
+  have hge : F.length * (d + 1) ≤ (F.map Clause.width).sum := List.length_mul_le_sum_map hwide
   obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil F hne
   have hU : 0 < U.card := by
     obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c fun hnil => by

@@ -153,8 +153,8 @@ theorem sumScopeLen_realizes :
   simp only [List.length_cons, Nat.add_right_cancel_iff, List.flatMap_cons, List.length_append]
     at hrem_l hsum
   obtain ⟨hf, hrest⟩ := hrem_h
-  exact ⟨⟨hmem.frontier_fits.of_le (by have := hf.1; omega), hmem.frontier_fits.of_le hf.1,
-    hfit_K.of_le (by rw [hf.2.1]; omega)⟩, rfl, rest, hrem_l, hrest,
+  exact ⟨⟨by fits [hmem.frontier_fits, hf.1], by fits [hmem.frontier_fits, hf.1],
+    by fits [hf.2.1]⟩, rfl, rest, hrem_l, hrest,
     Nat.add_assoc .. ▸ hf.2.1 ▸ hsum⟩
 
 /-- Arguments for concatenating all bucket scopes into a scratch buffer. -/
@@ -245,13 +245,13 @@ private theorem flattenStep_framed {w L maxScope k : ℕ} {bucket : List (Factor
         rw [ArrayCopy.copyPrefix_read (hm1.symm ▸ hi)]
         exact hxs_t ⟨i, hi⟩⟩).wellFormed hwf_t).weaken
       (fun _ ha => ha.1) fun _ _ ⟨⟨hfr', hh'⟩, hwf'⟩ _ => ⟨hfr', hh', hwf'⟩
-  obtain ⟨-, -, hmod', hfr', hh', hwf'⟩ := framedTriple_iff_realization.mp hcw
+  obtain ⟨_, t', -, -, hcw_eq, hmod', hfr', hh', hwf'⟩ := hcw.exists_eq
   have hfm := hmax _ (List.getElem_mem hk)
   dsimp only [flattenStep]
   framed_triple
-  · refine ⟨hwf', hfr'.trans hfr_t, by rw [htk, List.length_append, hm1, Nat.add_assoc], hrest,
-      htk ▸ Block.holdsList_append_iff.mpr
-        ⟨hacc.frame fun a _ ha => hmod'.2 a (by omega) (not_le.mpr ha), hh'⟩⟩
+  exact ⟨hwf', hfr'.trans hfr_t, by rw [htk, List.length_append, hm1, Nat.add_assoc], hrest,
+    htk ▸ Block.holdsList_append_iff.mpr
+      ⟨hacc.frame fun a _ ha => hmod'.2 a (by omega) (not_le.mpr ha), hh'⟩⟩
 
 theorem flattenScopes_spec {w : ℕ} {args : FlattenArgs} {bucket : List (FactorTable ℕ ℕ)}
     {maxScope : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w s)
@@ -278,16 +278,15 @@ theorem flattenScopes_spec {w : ℕ} {args : FlattenArgs} {bucket : List (Factor
       (fun k hk _ t hinv hmod => ⟨trivial, flattenStep_framed (by omega) hflat hmax
         (preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩) hinv⟩)
       fun _ _ h _ => h
+    obtain ⟨_, _, -, -, hloop_eq, -, _, hfr, _, _, hh⟩ := hloop.exists_eq
     unfold flattenScopes
-    exact Memory.FramedTriple.mono (c := (2 + 2 * maxScope) * args.bucketLen + 0 + 1)
-      (Memory.FramedTriple.allocDirty_bind hfit (Memory.FramedTriple.call hloop subset_rfl
-        fun _ t ⟨_, hfr, _, _, hh⟩ _ => Memory.FramedTriple.pure ⟨hfr, rfl, by
-          rw [← hlen, List.take_length] at hh
-          rw [HoldsIn, hfr, hflat]; exact ⟨le_rfl, hh⟩⟩)) (by rw [Nat.mul_comm]; omega)
-      fun _ _ => id
-  obtain ⟨hv, hc, hm, hfr, hres, hholds⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hres, hres ▸ hholds,
-    hc⟩
+    framed_triple
+    · rw [← hlen, List.take_length] at hh
+      exact ⟨hfr, rfl, ⟨by omega, hh⟩⟩
+    · rw [Nat.mul_comm]
+      omega
+  obtain ⟨hv, hc, hm, hfr, hres, hh⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hres, hres ▸ hh, hc⟩
 
 theorem flattenScopes_realizes :
     Realizes .exact flattenScopes WordEncoding.encode WordEncoding.encode
@@ -315,10 +314,10 @@ theorem flattenScopes_realizes :
   have hfl := (flatMap_take_succ (by omega : k < bucket.length)).2
   have hm0 : t.mem st.1 = s.mem st.1 := hpres.2.2 _ (by omega)
   have hm1 := (hpres.2.2 (st.1 + 1) (by omega)).trans hsl
-  have hfit1 : Fits w (st.2 + t.mem (st.1 + 1)) := hm1 ▸ hfit.of_le (by omega)
+  have hfit1 : Fits w (st.2 + t.mem (st.1 + 1)) := by fits [hm1]
   dsimp only
-  exact ⟨hfit.of_le (by omega),
+  exact ⟨by fits,
     ⟨hm0 ▸ hm1 ▸ hsc.1.trans (by omega), by omega⟩,
-    hfit.of_le (by omega), hfit1⟩
+    by fits, hfit1⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

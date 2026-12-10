@@ -84,11 +84,26 @@ namespace Cslib.Circuits.Linear.MatroidGirthLB
   ext i
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
+/-- Decidable filter-cardinality formula for `hammingWeight` when `[DecidableEq F]` is available. -/
+theorem hammingWeight_eq_card_filter {n : ℕ} {F : Type*} [Zero F] [DecidableEq F]
+    (v : Fin n → F) :
+    hammingWeight v = (Finset.univ.filter (fun i : Fin n => v i ≠ 0)).card := by
+  rw [hammingWeight_eq_hammingNorm, hammingNorm]
+
 /-- Number of nonzero entries `‖M‖₀` of a matrix `M : Matrix (Fin m) (Fin n) F`. -/
 @[expose] noncomputable def matrixNNZ {m n : ℕ} {F : Type*} [Zero F]
     (M : Matrix (Fin m) (Fin n) F) : ℕ :=
   open scoped Classical in
   (Finset.univ.filter (fun p : Fin m × Fin n => M p.1 p.2 ≠ 0)).card
+
+/-- Decidable filter-cardinality formula for `matrixNNZ` when `[DecidableEq F]` is available. -/
+theorem matrixNNZ_eq_card_filter {m n : ℕ} {F : Type*} [Zero F] [DecidableEq F]
+    (M : Matrix (Fin m) (Fin n) F) :
+    matrixNNZ M = (Finset.univ.filter (fun p : Fin m × Fin n => M p.1 p.2 ≠ 0)).card := by
+  unfold matrixNNZ
+  congr 1
+  ext p
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- Systematic parity-check matrix `H_M = [-I_m | M]` on ground set `Fin m ⊕ Fin n`. -/
 @[expose] def systematicMatrix {m n : ℕ} {F : Type*} [Ring F]

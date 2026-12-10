@@ -173,7 +173,6 @@ theorem exec {w : ℕ} (x : Data 32) (L R : ℕ → ℕ)
         a < x.regs base + 6 + 2 * (x.regs size * x.regs dimension)) → y.mem a = x.mem a) := by
   let A := leftArgs x
   let B := rightArgs x
-  refine WP.exists_execWithin ?_
   wram_exec [program, setup, writeHeader, deliverLeft, matrix]
   wram_call (WriteMatrices.exec false A L _ ..) canonical
     [A, leftArgs, hrho, hpiece, hL, hsL]

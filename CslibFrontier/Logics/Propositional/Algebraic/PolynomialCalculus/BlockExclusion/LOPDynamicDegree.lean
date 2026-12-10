@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.ProofExt
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Exact dynamic `PC`/`PCR` degree on `LOP_n`
@@ -1645,9 +1646,8 @@ private theorem extend_SU_step {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n) {a : Fi
       add_zero]) (fun y hy => by simp [hy]) p4 (hl4_state ▸ List.mem_cons_self)
   have hfin_eq : suState U Wu Wv u v (A.toList.reverse ++ []) [] = SU (R := R) U := by
     dsimp only [suState, SU]; simp only [List.append_nil, List.map_nil, List.sum_nil, sub_zero]
-    rw [← List.sum_toFinset _ (List.nodup_reverse.mpr A.nodup_toList)]
-    have hto : A.toList.reverse.toFinset = A := by ext i; simp
-    rw [hto]; dsimp only [U, A]
+    rw [(List.nodup_reverse.mpr A.nodup_toList).sum_map_eq_sum_of_mem_iff (s := A) fun i => by simp]
+    dsimp only [U, A]
     rw [hU_eq, Finset.sum_insert (by simp [huv.symm, hvA]), Finset.sum_insert huA]; ring
   refine ⟨ls_end, List.Subset.trans (fun y hy => by simp [hy]) hsub_end, hpf_end,
     hfin_eq ▸ hm_end, ?_, ?_⟩
@@ -1781,9 +1781,7 @@ theorem CNF.lopCondensed_pcr_exact_deg_and_poly_size
     exact ⟨fun _ => trivial, fun _ => by omega⟩
   have hSn_list : SU (R := R) Finset.univ =
       1 - ((List.finRange n).map (nominU Finset.univ)).sum := by
-    rw [SU, ← List.sum_toFinset _ (List.nodup_finRange n)]
-    have hto : (List.finRange n).toFinset = Finset.univ := by ext i; simp
-    rw [hto]
+    rw [SU, (List.nodup_finRange n).sum_map_eq_sum_of_mem_iff (s := Finset.univ) fun i => by simp]
   obtain ⟨ls_f, _, hpf_f, h1_f, _, hs_f, hd_f⟩ := extend_cancel_sum (d := n - 1)
     (nominU (R := R) Finset.univ) nominU_univ_mem_lopNoBool
     (fun i => card_support_nominU_le Finset.univ i)

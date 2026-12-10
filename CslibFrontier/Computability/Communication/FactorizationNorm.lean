@@ -19,6 +19,7 @@ import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.FieldSimp
@@ -182,17 +183,7 @@ theorem HasFactorNorm.abs_sum_mul_le_weighted_l2_opNorm
       ∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y) =
       ∑ k : Fin d, ∑ x : X, ∑ y : Y,
         (a x * (u x).ofLp k) * M x y * (b y * (v y).ofLp k) := by
-    have hpt (x : X) (y : Y) :
-        F x y * (a x * b y * M x y) =
-          ∑ k : Fin d, (a x * (u x).ofLp k) * M x y * (b y * (v y).ofLp k) := by
-      rw [hF_eq x y, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, sum_mul]
-      refine sum_congr rfl fun k _ => by simp only [star_trivial]; ring
-    simp_rw [hpt]
-    calc ∑ x : X, ∑ y : Y, ∑ k : Fin d, (a x * (u x).ofLp k) * M x y * (b y * (v y).ofLp k)
-        = ∑ x : X, ∑ k : Fin d, ∑ y : Y, (a x * (u x).ofLp k) * M x y * (b y * (v y).ofLp k) :=
-            sum_congr rfl fun _ _ => sum_comm
-      _ = ∑ k : Fin d, ∑ x : X, ∑ y : Y, (a x * (u x).ofLp k) * M x y * (b y * (v y).ofLp k) :=
-            sum_comm
+    sum_ring [hF_eq, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, star_trivial]
   have htri :
       |∑ x : X, ∑ y : Y, F x y * (a x * b y * M x y)| ≤
       ∑ k : Fin d, ‖M‖ *
@@ -708,10 +699,7 @@ theorem IsGamma2Approx.dual_l2_opNorm_lower_bound
     have hrew :
         ∑ x : X, ∑ y : Y, M x y * Ψ x y - ((α + 1) / 2) * (∑ x : X, ∑ y : Y, A x y * Ψ x y) =
         ∑ x : X, ∑ y : Y, (M x y - ((α + 1) / 2) * A x y) * Ψ x y := by
-      rw [mul_sum, ← sum_sub_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      rw [mul_sum, ← sum_sub_distrib]
-      refine sum_congr rfl fun y _ => by ring
+      sum_ring
     rw [hrew, mul_sum]
     refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun x _ => ?_)
     rw [mul_sum]

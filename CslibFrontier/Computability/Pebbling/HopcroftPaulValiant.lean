@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Data.Fintype.Prod
@@ -127,9 +128,7 @@ private lemma div_log_monoOn :
     (fun x hx => hasDerivWithinAt_div_log (by norm_num) hx) fun x hx => ?_
   rw [interior_Ici] at hx
   have hx4 : 4 < x := hx
-  have h1 : 1 < Real.log x := by
-    rw [Real.lt_log_iff_exp_lt (by linarith)]
-    exact Real.exp_one_lt_three.trans (by linarith)
+  have h1 : 1 < Real.log x := by real_log [show Real.exp 1 < x by linarith [Real.exp_one_lt_three]]
   exact div_nonneg (by linarith) (sq_nonneg _)
 
 private lemma div_logb_two_monoOn :
@@ -175,12 +174,7 @@ private lemma div_logb_two_concaveOn :
     intro x hx
     rw [interior_Ici] at hx
     have hx8 : 8 < x := hx
-    have hlog8 : 2 < Real.log 8 := by
-      have h8 : Real.log 8 = 3 * Real.log 2 := by
-        rw [show (8 : ℝ) = (2 : ℝ) ^ 3 by norm_num, Real.log_pow]
-        norm_num
-      linarith [Real.log_two_gt_d9]
-    have hlogx : 2 < Real.log x := hlog8.trans (Real.log_lt_log (by norm_num) hx8)
+    have hlogx : 2 < Real.log x := by real_log [hx8, Real.log_two_gt_d9]
     have hnum : x⁻¹ * Real.log x * (2 - Real.log x) ≤ 0 :=
       mul_nonpos_of_nonneg_of_nonpos
         (mul_nonneg (inv_nonneg.2 (by linarith)) (by linarith)) (by linarith)
@@ -284,10 +278,7 @@ private lemma rpow_three_lt_of_eleven_le_logb {m : ℕ} (hL : 11 ≤ Real.logb 2
     exact pow_lt_pow_left₀ hLk hL0 (by norm_num)
   have h2k : ((k + 1 : ℕ) : ℝ) ^ 3 < (2 : ℝ) ^ k := by
     exact_mod_cast pow_three_lt_two_pow k hk11
-  have h2L : (2 : ℝ) ^ k ≤ (2 : ℝ) ^ L := by
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hkL
-  rw [Real.rpow_logb (by norm_num) (by norm_num) hm0] at h2L
+  have h2L : (2 : ℝ) ^ k ≤ (m : ℝ) := by real_log [L, Real.logb, hkL]
   linarith
 
 private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m ≤ 2 ^ (c - 1)) :
@@ -301,39 +292,22 @@ private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m
     have hlog_pos : 0 < Real.logb 2 m := Real.logb_pos one_lt_two hm1
     rw [le_div_iff₀ hlog_pos]
     by_cases hcm : c - 1 ≤ m
-    · have hlog_le : Real.logb 2 m ≤ ((c - 1 : ℕ) : ℝ) := by
-        rw [Real.logb_le_iff_le_rpow one_lt_two (by linarith)]
-        rw [Real.rpow_natCast]
-        exact_mod_cast hm
-      have hc1 : ((c - 1 : ℕ) : ℝ) = (c : ℝ) - 1 := by
-        rw [Nat.cast_sub (by omega), Nat.cast_one]
-      rw [hc1] at hlog_le
-      have hcm_r : (c : ℝ) - 1 ≤ m := by
-        rw [← hc1]
-        exact_mod_cast hcm
+    · have hlog_le : Real.logb 2 m ≤ (c : ℝ) - 1 := by
+        real_log [Real.logb, show (m : ℝ) ≤ (2 : ℝ) ^ (c - 1) by exact_mod_cast hm,
+          show ((c - 1 : ℕ) : ℝ) = (c : ℝ) - 1 by rw [Nat.cast_sub (by omega), Nat.cast_one]]
+      have hcm_r : (c : ℝ) - 1 ≤ m := by cast_linarith [show c ≤ m + 1 by omega]
       cast_nlinarith
     · have hm_lt : m < c - 1 := Nat.not_le.1 hcm
       have hsq : m ^ 2 < 2 ^ (c - 1) :=
         (Nat.pow_lt_pow_left hm_lt (by norm_num)).trans_le (Nat.sq_le_two_pow (by omega))
       have hlog_lt : 2 * Real.logb 2 m < (c : ℝ) := by
-        have hm0 : (0 : ℝ) < m := by linarith
-        have h1 : Real.logb 2 ((m : ℝ) ^ 2) < ((c - 1 : ℕ) : ℝ) := by
-          rw [Real.logb_lt_iff_lt_rpow one_lt_two (by positivity)]
-          rw [Real.rpow_natCast]
-          exact_mod_cast hsq
-        rw [Real.logb_pow] at h1
-        have hsub : c - 1 ≤ c := Nat.sub_le c 1
-        cast_linarith
+        real_log [Real.logb, show (m : ℝ) ^ 2 < (2 : ℝ) ^ (c - 1) by exact_mod_cast hsq,
+          show ((c - 1 : ℕ) : ℝ) ≤ c by exact_mod_cast Nat.sub_le c 1]
       cast_nlinarith
 
 private lemma eleven_lt_logb_two {m : ℕ} (hm : 2048 < m) :
     11 < Real.logb 2 m := by
-  have h11 : Real.logb 2 (2048 : ℝ) = 11 := by
-    rw [show (2048 : ℝ) = (2 : ℝ) ^ (11 : ℕ) by norm_num, Real.logb_pow,
-      Real.logb_self_eq_one one_lt_two]
-    norm_num
-  rw [← h11]
-  exact Real.logb_lt_logb one_lt_two (by norm_num) (by exact_mod_cast hm)
+  real_log [Real.logb, show (2048 : ℝ) < m by exact_mod_cast hm]
 
 private lemma lt_2048_of_pow_lt {d m : ℕ} (hd : 1 ≤ d) (hm : 2 ^ (2 * d + 9) < m) :
     2048 < m := by
@@ -366,10 +340,7 @@ private lemma hpvEdgeBound_half_le {c m k : ℕ} (hc : 12 ≤ c) (hm : 2048 < m)
     rw [Real.logb_div (by cast_linarith) (by norm_num), Real.logb_self_eq_one one_lt_two]
   have hL_gt11 : 11 < Real.logb 2 m := eleven_lt_logb_two hm
   have hm2_mono : (1024 : ℝ) / 10 ≤ ((m : ℝ) / 2) / (Real.logb 2 m - 1) := by
-    have h1024 : (1024 : ℝ) / Real.logb 2 1024 = 1024 / 10 := by
-      rw [show (1024 : ℝ) = (2 : ℝ) ^ (10 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one one_lt_two]
-      norm_num
+    have h1024 : Real.logb 2 1024 = 10 := by real_log [Real.logb]
     rw [← h1024, ← hlog2]
     exact div_logb_two_monoOn (Set.mem_Ici.2 (by norm_num))
       (Set.mem_Ici.2 (by linarith)) hm2_ge
@@ -486,10 +457,7 @@ private lemma hpvEdgeBound_step_case2a {d m m₁ m₂ u : ℕ} (hd : 1 ≤ d)
   refine Nat.le_floor ?_
   set L : ℝ := Real.logb 2 m
   have hL_gt_c1 : ((2 * d + 9 : ℕ) : ℝ) < L := by
-    have hpow : Real.logb 2 ((2 ^ (2 * d + 9) : ℕ) : ℝ) = ((2 * d + 9 : ℕ) : ℝ) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
-    rw [← hpow]
-    exact Real.logb_lt_logb one_lt_two (by positivity) (by exact_mod_cast hm)
+    real_log [L, Real.logb, show (2 : ℝ) ^ (2 * d + 9) < m by exact_mod_cast hm]
   have hL11 : 11 < L := eleven_lt_logb_two hm2048
   have hL0 : 0 < L := by linarith
   have hu_gt : 2 * (m : ℝ) / L < u :=
@@ -563,10 +531,7 @@ private lemma hpvEdgeBound_step_case2b {d m m₁ m₂ : ℕ} (hd : 1 ≤ d)
       linarith
   have hm_r : (2048 : ℝ) < m := by exact_mod_cast hm2048
   have hmL_ge : (2048 / 11 : ℝ) ≤ (m : ℝ) / L := by
-    have h2048 : (2048 : ℝ) / Real.logb 2 2048 = 2048 / 11 := by
-      rw [show (2048 : ℝ) = (2 : ℝ) ^ (11 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one one_lt_two]
-      norm_num
+    have h2048 : Real.logb 2 2048 = 11 := by real_log [Real.logb]
     rw [← h2048]
     exact div_logb_two_monoOn (Set.mem_Ici.2 (by norm_num))
       (Set.mem_Ici.2 (by linarith)) hm_r.le
@@ -1183,9 +1148,7 @@ theorem blackPebblingPrice_hopcroftPaulValiant
   · have hprice : (blackPebblingPrice G w : ℝ) ≤ n := by
       exact_mod_cast blackPebblingPrice_le_fintypeCard hG w
     have hlogn_le : Real.logb 2 n ≤ 12 := by
-      rw [Real.logb_le_iff_le_rpow one_lt_two hn_pos]
-      have h212 : (2 : ℝ) ^ (12 : ℝ) = 4096 := by norm_num
-      cast_linarith
+      real_log [Real.logb, show (n : ℝ) ≤ 4096 by exact_mod_cast hn4096]
     refine hprice.trans ?_
     rw [le_div_iff₀ hlogn_pos]
     calc
@@ -1202,10 +1165,7 @@ theorem blackPebblingPrice_hopcroftPaulValiant
         rw [hpvEdgeBound_of_lt hm256]
         exact_mod_cast hm256
       have h4096 : (4096 : ℝ) / 12 ≤ (n : ℝ) / Real.logb 2 n := by
-        have hlog4096 : Real.logb 2 4096 = 12 := by
-          rw [show (4096 : ℝ) = (2 : ℝ) ^ (12 : ℕ) by norm_num, Real.logb_pow,
-            Real.logb_self_eq_one one_lt_two]
-          norm_num
+        have hlog4096 : Real.logb 2 4096 = 12 := by real_log [Real.logb]
         rw [← hlog4096]
         exact div_logb_two_monoOn (Set.mem_Ici.2 (by norm_num))
           (Set.mem_Ici.2 (by cast_linarith)) (by exact_mod_cast hn_gt.le)

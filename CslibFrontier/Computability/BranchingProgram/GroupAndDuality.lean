@@ -296,7 +296,9 @@ private theorem isNormalized_normalizeList {ι G : Type*} [Group G] (pref : G)
     (l : List (Instruction ι Bool G)) :
     ∀ I ∈ normalizeList pref l, I.select false = 1 := by
   induction l generalizing pref with
-  | nil => intro _ h; cases h
+  | nil =>
+    intro _ h
+    cases h
   | cons I rest ih =>
     intro J hJ
     simp only [normalizeList, List.mem_cons] at hJ
@@ -460,7 +462,8 @@ theorem readCount_restrictEmbed {k n : ℕ} {G : Type*} [Group G] {e : Fin k →
         have hsome : e j' = I.var := by simpa using List.find?_some hf
         simp only [Option.map_some, List.map_cons, List.count_cons, beq_iff_eq, ih]
         by_cases hj : j' = j
-        · subst hj; simp [hsome]
+        · subst hj
+          simp [hsome]
         · have hne : I.var ≠ e j := fun h => hj (he (hsome.trans h))
           simp [hj, hne]
   have hpin_var : (P.toList.map (fun I =>
@@ -638,6 +641,38 @@ theorem one_le_readCount_of_separatesSubgroup_andFn {m : ℕ} {G : Type*} [Group
   rw [← heq, hu] at hmem
   simp [andFn, x1] at hmem
 
+/-- Helper: in a normalized program on `Fin 2` with read counts `(1, 1)`, `p(1, 1)` equals
+either `p(1, 0) * p(0, 1)` or `p(0, 1) * p(1, 0)`. -/
+private theorem eval_11_of_isNormalized_count_one_one {G : Type*} [Group G]
+    {p : MonoidProgram (Fin 2) Bool G} (hpN : IsNormalized p)
+    (hc0 : readCount p 0 = 1) (hc1 : readCount p 1 = 1) :
+    p.eval ![true, true] = p.eval ![true, false] * p.eval ![false, true] ∨
+    p.eval ![true, true] = p.eval ![false, true] * p.eval ![true, false] := by
+  have hlen : p.toList.length = 2 := by
+    rw [← sum_readCount_eq_length, Fin.sum_univ_two, hc0, hc1]
+  match hpl : p.toList with
+  | [I0, I1] =>
+    have hf0 : I0.select false = 1 := hpN I0 (hpl.symm ▸ List.mem_cons_self)
+    have hf1 : I1.select false = 1 := hpN I1 (hpl.symm ▸ List.mem_cons_of_mem _ List.mem_cons_self)
+    have hne : I0.var ≠ I1.var := by
+      intro h
+      simp only [readCount, hpl, List.map_cons, List.map_nil, h, List.count_cons, List.count_nil,
+        beq_iff_eq] at hc0
+      split_ifs at hc0
+      omega
+    simp only [MonoidProgram.eval_eq_prod, hpl, List.map_cons, List.map_nil, List.prod_cons,
+      List.prod_nil, mul_one, Instruction.eval]
+    match h0 : I0.var, h1 : I1.var with
+    | ⟨0, _⟩, ⟨0, _⟩ => exact absurd (h0.trans h1.symm) hne
+    | ⟨1, _⟩, ⟨1, _⟩ => exact absurd (h0.trans h1.symm) hne
+    | ⟨0, _⟩, ⟨1, _⟩ =>
+      left
+      simp [hf0, hf1]
+    | ⟨1, _⟩, ⟨0, _⟩ =>
+      right
+      simp [hf0, hf1]
+  | [] | [_] | _ :: _ :: _ :: _ => simp [hpl] at hlen
+
 /-- **Lemma 1(ii) (Subgroup Read-1 Uniqueness):** if `u` separates `ANDₘ` (`m ≥ 2`) via a subgroup
 `H ≤ G`, then at most one variable has `readCount u j = 1`. -/
 theorem subgroup_readOne_unique {m : ℕ} {G : Type*} [Group G]
@@ -657,39 +692,14 @@ theorem subgroup_readOne_unique {m : ℕ} {G : Type*} [Group G]
     simpa [Q, e] using (readCount_restrictEmbed he u 0).trans hi
   have hc1 : readCount Q 1 = 1 := by
     simpa [Q, e] using (readCount_restrictEmbed he u 1).trans hj
-  have hlen : Q.toList.length = 2 := by
-    rw [← sum_readCount_eq_length, Fin.sum_univ_two, hc0, hc1]
-  match hQl : Q.toList with
-  | [I0, I1] =>
-    have hf0 : I0.select false = 1 := hQN I0 (by rw [hQl]; exact List.mem_cons_self)
-    have hf1 : I1.select false = 1 := hQN I1 (by rw [hQl]; simp)
-    have h10 : Q.eval ![true, false] ∈ H := by rw [hQsep]; decide
-    have h01 : Q.eval ![false, true] ∈ H := by rw [hQsep]; decide
-    have h11 : Q.eval ![true, true] ∉ H := by rw [hQsep]; decide
-    have hne : I0.var ≠ I1.var := by
-      intro heqv
-      have := hc0
-      simp only [readCount, hQl, List.map_cons, List.map_nil, heqv, List.count_cons,
-        List.count_nil, beq_iff_eq] at this
-      split_ifs at this; omega
-    have hmul : Q.eval ![true, true] ∈ H := by
-      simp only [MonoidProgram.eval_eq_prod, hQl, List.map_cons, List.map_nil, List.prod_cons,
-        List.prod_nil, mul_one, Instruction.eval] at h10 h01 ⊢
-      match h0 : I0.var, h1 : I1.var with
-      | ⟨0, _⟩, ⟨0, _⟩ => exact absurd (h0.trans h1.symm) hne
-      | ⟨1, _⟩, ⟨1, _⟩ => exact absurd (h0.trans h1.symm) hne
-      | ⟨0, _⟩, ⟨1, _⟩ =>
-        rw [h0, h1] at h10 h01
-        simp only [Fin.zero_eta, Fin.mk_one, Matrix.cons_val_zero, Matrix.cons_val_one, hf0, hf1,
-          mul_one, one_mul] at h10 h01 ⊢
-        exact H.mul_mem h10 h01
-      | ⟨1, _⟩, ⟨0, _⟩ =>
-        rw [h0, h1] at h10 h01
-        simp only [Fin.zero_eta, Fin.mk_one, Matrix.cons_val_zero, Matrix.cons_val_one, hf0, hf1,
-          mul_one, one_mul] at h10 h01 ⊢
-        exact H.mul_mem h01 h10
-    exact h11 hmul
-  | [] | [_] | _ :: _ :: _ :: _ => simp [hQl] at hlen
+  have h10 : Q.eval ![true, false] ∈ H := (hQsep _).mpr (by decide)
+  have h01 : Q.eval ![false, true] ∈ H := (hQsep _).mpr (by decide)
+  have h11 : Q.eval ![true, true] ∉ H := fun h => by
+    have hfalse := (hQsep _).mp h
+    simp [andFn] at hfalse
+  rcases eval_11_of_isNormalized_count_one_one hQN hc0 hc1 with heq | heq
+  · exact h11 (heq ▸ H.mul_mem h10 h01)
+  · exact h11 (heq ▸ H.mul_mem h01 h10)
 
 /-- Cardinality form of Lemma 1: at most one variable has read count `1`. -/
 theorem card_readCount_eq_one_le_one {m : ℕ} {G : Type*} [Group G]
@@ -737,7 +747,10 @@ private theorem eval_dropCoordList {m : ℕ} {G : Type*} [Group G] (i0 : Fin (m 
   | nil => rfl
   | cons I rest ih =>
     simp only [List.map_cons, List.count_cons, beq_iff_eq] at hc
-    have hne : I.var ≠ i0 := by intro h; rw [h, ite_eq_left rfl] at hc; omega
+    have hne : I.var ≠ i0 := by
+      intro h
+      rw [h, ite_eq_left rfl] at hc
+      omega
     simp only [hne, ↓reduceIte, Nat.add_zero] at hc
     obtain ⟨j, hj⟩ := Fin.exists_succAbove_eq hne
     simp only [dropCoordList, List.filterMap_cons, List.map_cons, List.prod_cons]
@@ -773,7 +786,8 @@ private theorem count_dropCoordList {m : ℕ} {G : Type*} (i0 : Fin (m + 1))
       change ((dropCoordList i0 rest).map Instruction.var).count j + (if j' = j then 1 else 0) = _
       rw [ih]
       by_cases h : j' = j
-      · subst h; rw [ite_eq_left rfl, ite_eq_left hj'.symm]
+      · subst h
+        rw [ite_eq_left rfl, ite_eq_left hj'.symm]
       · have hne : I.var ≠ i0.succAbove j := fun heq =>
           h (i0.succAbove_right_injective (hj'.trans heq))
         rw [ite_eq_right h, ite_eq_right hne]
@@ -792,6 +806,26 @@ private theorem eval_dropCoordList_false {m : ℕ} {G : Type*} [Monoid G] (i0 : 
     simp only [hf, Option.map_some, Option.some.injEq] at hmap
     subst hmap
     exact hl I hI
+
+private theorem eval_instruction_insertNth {m : ℕ} {G : Type*} [Monoid G]
+    {i0 : Fin (m + 1)} {I : Instruction (Fin (m + 1)) Bool G}
+    (hI : I.var = i0) (hIf : I.select false = 1) (bit : Bool) (y : Fin m → Bool) :
+    I.eval (i0.insertNth bit y) = if bit then I.select true else 1 := by
+  simp only [Instruction.eval, hI, Fin.insertNth_apply_same]
+  cases bit <;> simp [hIf]
+
+private theorem andFn_insertNth_true {m : ℕ} (i0 : Fin (m + 1)) (y : Fin m → Bool) :
+    andFn (m + 1) (i0.insertNth true y) = andFn m y := by
+  simp only [andFn, decide_eq_decide]
+  constructor
+  · intro h j
+    simpa using h (i0.succAbove j)
+  · intro h i
+    by_cases hi : i = i0
+    · subst hi
+      simp
+    · obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hi
+      simpa using h j
 
 /-- **Lemma 2 (Universal Interior-Exterior Duality):** valid for weak decision over every finite
 or infinite group `G` and arbitrary distinct two-branch instructions `(i, gₜ, hₜ)`. If `P` weakly
@@ -815,8 +849,8 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
     split_list_count_two N.toList i0 hNc
   let a : G := I1.select true
   let b : G := I2.select true
-  have hI1f : I1.select false = 1 := hNN I1 (by rw [hsplit]; simp)
-  have hI2f : I2.select false = 1 := hNN I2 (by rw [hsplit]; simp)
+  have hI1f : I1.select false = 1 := hNN I1 (by simp [hsplit])
+  have hI2f : I2.select false = 1 := hNN I2 (by simp [hsplit])
   let u1 : MonoidProgram (Fin m) Bool G := FreeMonoid.ofList (dropCoordList i0 l1)
   let u2 : MonoidProgram (Fin m) Bool G := FreeMonoid.ofList (dropCoordList i0 l2)
   let u3 : MonoidProgram (Fin m) Bool G := FreeMonoid.ofList (dropCoordList i0 l3)
@@ -827,22 +861,16 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
     rw [hNeval, MonoidProgram.eval_eq_prod, hsplit]
     simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
       eval_dropCoordList i0 l1 hc1 bit y, eval_dropCoordList i0 l2 hc2 bit y,
-      eval_dropCoordList i0 l3 hc3 bit y]
-    have e1 : I1.eval (i0.insertNth bit y) = if bit then a else 1 := by
-      simp only [Instruction.eval, hI1, Fin.insertNth_apply_same]
-      cases bit <;> simp [a, hI1f]
-    have e2 : I2.eval (i0.insertNth bit y) = if bit then b else 1 := by
-      simp only [Instruction.eval, hI2, Fin.insertNth_apply_same]
-      cases bit <;> simp [b, hI2f]
-    rw [e1, e2]
-    simp only [u1, u2, u3, MonoidProgram.eval_eq_prod]
+      eval_dropCoordList i0 l3 hc3 bit y, eval_instruction_insertNth hI1 hI1f bit y,
+      eval_instruction_insertNth hI2 hI2f bit y]
+    simp only [a, b, u1, u2, u3, MonoidProgram.eval_eq_prod]
     group
   have hu10 : u1.eval (fun _ => false) = 1 :=
-    eval_dropCoordList_false i0 l1 fun I hI => hNN I (by rw [hsplit]; simp [hI])
+    eval_dropCoordList_false i0 l1 fun I hI => hNN I (by simp [hsplit, hI])
   have hu20 : u2.eval (fun _ => false) = 1 :=
-    eval_dropCoordList_false i0 l2 fun I hI => hNN I (by rw [hsplit]; simp [hI])
+    eval_dropCoordList_false i0 l2 fun I hI => hNN I (by simp [hsplit, hI])
   have hu30 : u3.eval (fun _ => false) = 1 :=
-    eval_dropCoordList_false i0 l3 fun I hI => hNN I (by rw [hsplit]; simp [hI])
+    eval_dropCoordList_false i0 l3 fun I hI => hNN I (by simp [hsplit, hI])
   -- Setting `(x_0, y) = (1, 0^m)` gives `a * b = 1`, hence `b = a⁻¹`.
   have hab : a * b = 1 := by
     have h10 : P.eval (i0.insertNth true (fun _ => false)) = 1 := by
@@ -882,21 +910,11 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
             (u1.eval y * u2.eval y * u3.eval y) := by group
       _ = u1.eval y * (a * u2.eval y * a⁻¹ * (u2.eval y)⁻¹) * (u1.eval y)⁻¹ := by
           rw [h0, mul_one]
-  have hand_ins : ∀ y : Fin m → Bool, andFn (m + 1) (i0.insertNth true y) = andFn m y := by
-    intro y
-    simp only [andFn, decide_eq_decide]
-    constructor
-    · intro h j; simpa using h (i0.succAbove j)
-    · intro h i
-      by_cases hi : i = i0
-      · subst hi; simp
-      · obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hi
-        simpa using h j
   have hsep2 : SeparatesSubgroup u2 (Subgroup.centralizer {a}) (andFn m) := by
     intro y
     rw [Subgroup.mem_centralizer_iff]
     have h1y := hP (i0.insertNth true y)
-    rw [hconj y, hand_ins y] at h1y
+    rw [hconj y, andFn_insertNth_true i0 y] at h1y
     have hiff : (u1.eval y * ⁅a, u2.eval y⁆ * (u1.eval y)⁻¹ = 1) ↔
         ∀ z ∈ ({a} : Set G), z * u2.eval y = u2.eval y * z := by
       simp only [Set.mem_singleton_iff, forall_eq, commutatorElement_def]
@@ -911,11 +929,11 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
             = (a * u2.eval y * a⁻¹ * (u2.eval y)⁻¹) * (u2.eval y * a) := by group
           _ = u2.eval y * a := by rw [hc, one_mul]
       · intro h
-        have hc : a * u2.eval y * a⁻¹ * (u2.eval y)⁻¹ = 1 := by rw [h]; group
-        rw [hc, mul_one, mul_inv_cancel]
+        rw [h]
+        group
     exact hiff.symm.trans h1y
-  have hsepOut : SeparatesSubgroup uOut (Subgroup.centralizer {a}) (andFn m) := by
-    intro y; rw [← heval_eq y]; exact hsep2 y
+  have hsepOut : SeparatesSubgroup uOut (Subgroup.centralizer {a}) (andFn m) := fun y =>
+    heval_eq y ▸ hsep2 y
   have ha_ne : a ≠ 1 := by
     intro ha
     have h11 := hsep2 (fun _ => true)
@@ -972,53 +990,50 @@ theorem two_le_readCount_of_weakDecides_andFn {n : ℕ} (hn : 2 ≤ n) {G : Type
   have hNc : (N.toList.map Instruction.var).count i0 = 1 := by
     simpa only [readCount, N] using (readCount_normalize P i0).trans hr1
   obtain ⟨l1, I1, l2, hsplit, hI1, hc1, hc2⟩ := split_list_count_one N.toList i0 hNc
-  have hI1f : I1.select false = 1 := hNN I1 (by rw [hsplit]; simp)
-  let u1 : MonoidProgram (Fin m) Bool G := FreeMonoid.ofList (dropCoordList i0 l1)
-  let u2 : MonoidProgram (Fin m) Bool G := FreeMonoid.ofList (dropCoordList i0 l2)
-  have heval_ins : ∀ (bit : Bool) (y : Fin m → Bool),
-      P.eval (i0.insertNth bit y) =
-        u1.eval y * (if bit then I1.select true else 1) * u2.eval y := by
-    intro bit y
-    rw [hNeval, MonoidProgram.eval_eq_prod, hsplit]
-    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
-      eval_dropCoordList i0 l1 hc1 bit y, eval_dropCoordList i0 l2 hc2 bit y]
-    have e1 : I1.eval (i0.insertNth bit y) = if bit then I1.select true else 1 := by
-      simp only [Instruction.eval, hI1, Fin.insertNth_apply_same]
-      cases bit <;> simp [hI1f]
-    rw [e1]
-    simp only [u1, u2, MonoidProgram.eval_eq_prod]
-    group
-  have hu10 : u1.eval (fun _ => false) = 1 :=
-    eval_dropCoordList_false i0 l1 fun I hI => hNN I (by rw [hsplit]; simp [hI])
-  have hu20 : u2.eval (fun _ => false) = 1 :=
-    eval_dropCoordList_false i0 l2 fun I hI => hNN I (by rw [hsplit]; simp [hI])
+  have hI1f : I1.select false = 1 := hNN I1 (by simp [hsplit])
   have ha1 : I1.select true = 1 := by
     have h10 : P.eval (i0.insertNth true (fun _ => false)) = 1 := by
       rw [hP]
       simp only [andFn, decide_eq_false_iff_not, not_forall]
       exact ⟨i0.succAbove ⟨0, hm⟩, by simp⟩
-    rw [heval_ins true (fun _ => false), hu10, hu20] at h10
-    simpa only [↓reduceIte, one_mul, mul_one] using h10
+    have hflat (l : List (Instruction (Fin (m + 1)) Bool G))
+        (hc : (l.map Instruction.var).count i0 = 0) (hl : ∀ I ∈ l, I.select false = 1) :
+        (l.map (·.eval (i0.insertNth true (fun _ => false)))).prod = 1 := by
+      rw [eval_dropCoordList i0 l hc true (fun _ => false)]
+      simpa only [MonoidProgram.eval_eq_prod, FreeMonoid.toList_ofList] using
+        eval_dropCoordList_false i0 l hl
+    rw [hNeval, MonoidProgram.eval_eq_prod, hsplit] at h10
+    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
+      eval_instruction_insertNth hI1 hI1f true (fun _ => false), ↓reduceIte,
+      hflat l1 hc1 fun I hI => hNN I (by simp [hsplit, hI]),
+      hflat l2 hc2 fun I hI => hNN I (by simp [hsplit, hI]), one_mul, mul_one] at h10
+    exact h10
   have h01 : P.eval (i0.insertNth false (fun _ => true)) = 1 := by
     rw [hP]
     simp only [andFn, decide_eq_false_iff_not, not_forall]
     exact ⟨i0, by simp⟩
   have h11 : P.eval (i0.insertNth true (fun _ => true)) = 1 := by
-    rw [heval_ins true, ha1]
-    simpa only [heval_ins false, Bool.false_eq_true, ↓reduceIte] using h01
-  rw [hP] at h11
-  simp only [andFn, decide_eq_false_iff_not, not_forall] at h11
-  obtain ⟨k, hk⟩ := h11
-  by_cases hki : k = i0
-  · subst hki; simp at hk
-  · obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hki
-    simp at hk
+    rw [hNeval, MonoidProgram.eval_eq_prod, hsplit] at h01 ⊢
+    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
+      eval_dropCoordList i0 l1 hc1 _ (fun _ => true),
+      eval_dropCoordList i0 l2 hc2 _ (fun _ => true),
+      eval_instruction_insertNth hI1 hI1f _ (fun _ => true),
+      ha1, ↓reduceIte, Bool.false_eq_true] at h01 ⊢
+    exact h01
+  rw [hP, andFn_insertNth_true] at h11
+  simp [andFn] at h11
 
-/-- Helper: splitting `∑ i : Fin (m + 1), f i = f i0 + ∑ j : Fin m, f (i0.succAbove j)`. -/
-private theorem sum_fin_succAbove {m : ℕ} (i0 : Fin (m + 1)) (f : Fin (m + 1) → ℕ) :
-    ∑ i : Fin (m + 1), f i = f i0 + ∑ j : Fin m, f (i0.succAbove j) := by
-  have h := Fin.sum_univ_succAbove f i0
-  exact h
+private theorem DualityDecomposition.length_eq {m : ℕ} {G : Type*} [Group G]
+    {P : MonoidProgram (Fin (m + 1)) Bool G} {i0 : Fin (m + 1)}
+    (D : DualityDecomposition P i0) (hr0 : readCount P i0 = 2) :
+    P.toList.length =
+      2 + (∑ j : Fin m, readCount D.interior j) + (∑ j : Fin m, readCount D.exterior j) := by
+  rw [← sum_readCount_eq_length, Fin.sum_univ_succAbove _ i0, hr0]
+  have hadd : ∀ j : Fin m, readCount P (i0.succAbove j) =
+      readCount D.interior j + readCount D.exterior j := fun j => (D.readCount_add j).symm
+  simp_rw [hadd]
+  rw [Finset.sum_add_distrib]
+  omega
 
 /-- Helper: sum lower bound `2 * m - 1 ≤ ∑ j : Fin m, readCount u j` from Lemma 1. -/
 private theorem two_mul_sub_one_le_sum_readCount {m : ℕ} {G : Type*} [Group G]
@@ -1102,14 +1117,7 @@ theorem four_mul_sub_four_le_length_of_readCount_eq_two {n : ℕ} (hn : 2 ≤ n)
     obtain ⟨D⟩ := interior_exterior_duality (by omega) hP hr0
     have hc := two_mul_sub_one_le_sum_readCount D.interior_sep
     have ho := two_mul_sub_one_le_sum_readCount D.exterior_sep
-    have hsum : P.toList.length =
-        2 + (∑ j : Fin m, readCount D.interior j) + (∑ j : Fin m, readCount D.exterior j) := by
-      rw [← sum_readCount_eq_length, sum_fin_succAbove i0, hr0]
-      have : ∀ j : Fin m, readCount P (i0.succAbove j) =
-          readCount D.interior j + readCount D.exterior j := fun j => (D.readCount_add j).symm
-      simp_rw [this]
-      rw [Finset.sum_add_distrib]
-      omega
+    have hsum := D.length_eq hr0
     omega
 
 /-- **Theorem W4a(3a) (gated on [CookMertz2022]):** every group program weakly deciding `AND₃`
@@ -1186,7 +1194,8 @@ theorem length_s5And4Witness : s5And4Witness.toList.length = 12 := by
 theorem computes_s5And4Witness : s5And4Witness.Computes s5And4Output (andFn 4) := by
   intro x
   have hval : x = ![x 0, x 1, x 2, x 3] := by
-    funext i; fin_cases i <;> rfl
+    funext i
+    fin_cases i <;> rfl
   rw [hval]
   cases x 0 <;> cases x 1 <;> cases x 2 <;> cases x 3 <;> decide
 
@@ -1260,10 +1269,10 @@ theorem IsCAGroup.isTICentralizerGroup {G : Type*} [Group G] (hCA : IsCAGroup G)
       simpa only [MulEquiv.coe_toMonoidHom, MulAut.conj_apply] using hgy
     let b := g * a * g⁻¹
     have hbne : b ≠ 1 := by
-      intro hb; apply ha
+      intro hb
+      apply ha
       calc a = g⁻¹ * (g * a * g⁻¹) * g := by group
-        _ = g⁻¹ * b * g := rfl
-        _ = 1 := by rw [hb, mul_one, inv_mul_cancel]
+        _ = 1 := by rw [show g * a * g⁻¹ = 1 from hb, mul_one, inv_mul_cancel]
     have hya : a * y = y * a := (Subgroup.mem_centralizer_iff.mp hyH) a rfl
     have hxb : x ∈ Subgroup.centralizer ({b} : Set G) := by
       rw [Subgroup.mem_centralizer_iff]
@@ -1289,9 +1298,9 @@ theorem IsCAGroup.isTICentralizerGroup {G : Type*} [Group G] (hCA : IsCAGroup G)
       · rw [Subgroup.mem_centralizer_iff]
         intro w hw
         rw [Set.mem_singleton_iff.mp hw]
-        calc a * (g⁻¹ * z * g) = g⁻¹ * (b * z) * g := by simp only [b]; group
-          _ = g⁻¹ * (z * b) * g := by rw [hzb]
-          _ = (g⁻¹ * z * g) * a := by simp only [b]; group
+        calc a * (g⁻¹ * z * g) = g⁻¹ * (g * a * g⁻¹ * z) * g := by group
+          _ = g⁻¹ * (z * (g * a * g⁻¹)) * g := by rw [show g * a * g⁻¹ = b from rfl, hzb]
+          _ = (g⁻¹ * z * g) * a := by group
       · simp only [MulEquiv.coe_toMonoidHom, MulAut.conj_apply]
         group
     exact inf_eq_right.mpr h_le
@@ -1304,7 +1313,8 @@ theorem IsTISubgroup.mem_normalizer_of_conj {G : Type*} [Group G] {H : Subgroup 
     g ∈ Subgroup.normalizer (H : Set G) := by
   let x := g * b * g⁻¹
   have hxne : x ≠ 1 := by
-    intro hx; apply hbne
+    intro hx
+    apply hbne
     calc b = g⁻¹ * (g * b * g⁻¹) * g := by group
       _ = g⁻¹ * x * g := rfl
       _ = 1 := by rw [hx, mul_one, inv_mul_cancel]
@@ -1331,7 +1341,9 @@ theorem IsTISubgroup.mem_normalizer_of_conj {G : Type*} [Group G] {H : Subgroup 
     obtain ⟨y, hyH, hgy⟩ := Subgroup.mem_map.mp (hle_ginv hh)
     have : g⁻¹ * y * g = h := by
       simpa only [MulEquiv.coe_toMonoidHom, MulAut.conj_apply, inv_inv] using hgy
-    have heq : g * h * g⁻¹ = y := by rw [← this]; group
+    have heq : g * h * g⁻¹ = y := by
+      rw [← this]
+      group
     simpa only [SetLike.mem_coe, heq] using hyH
   · intro hgh
     obtain ⟨y, hyH, hgy⟩ := Subgroup.mem_map.mp (hle_g hgh)
@@ -1342,33 +1354,6 @@ theorem IsTISubgroup.mem_normalizer_of_conj {G : Type*} [Group G] {H : Subgroup 
         _ = g⁻¹ * (g * y * g⁻¹) * g := by rw [this]
         _ = y := by group
     simpa only [SetLike.mem_coe, heq] using hyH
-
-/-- Helper: in a normalized program on `Fin 2` with read counts `(1, 1)`, `p(1, 1)` equals
-either `p(1, 0) * p(0, 1)` or `p(0, 1) * p(1, 0)`. -/
-private theorem eval_11_of_isNormalized_count_one_one {G : Type*} [Group G]
-    {p : MonoidProgram (Fin 2) Bool G} (hpN : IsNormalized p)
-    (hc0 : readCount p 0 = 1) (hc1 : readCount p 1 = 1) :
-    p.eval ![true, true] = p.eval ![true, false] * p.eval ![false, true] ∨
-    p.eval ![true, true] = p.eval ![false, true] * p.eval ![true, false] := by
-  have hlen : p.toList.length = 2 := by
-    rw [← sum_readCount_eq_length, Fin.sum_univ_two, hc0, hc1]
-  match hpl : p.toList with
-  | [I0, I1] =>
-    have hf0 : I0.select false = 1 := hpN I0 (by rw [hpl]; exact List.mem_cons_self)
-    have hf1 : I1.select false = 1 := hpN I1 (by rw [hpl]; simp)
-    have hne : I0.var ≠ I1.var := by
-      intro h
-      simp only [readCount, hpl, List.map_cons, List.map_nil, h, List.count_cons, List.count_nil,
-        beq_iff_eq] at hc0
-      split_ifs at hc0; omega
-    simp only [MonoidProgram.eval_eq_prod, hpl, List.map_cons, List.map_nil, List.prod_cons,
-      List.prod_nil, mul_one, Instruction.eval]
-    match h0 : I0.var, h1 : I1.var with
-    | ⟨0, _⟩, ⟨0, _⟩ => exact absurd (h0.trans h1.symm) hne
-    | ⟨1, _⟩, ⟨1, _⟩ => exact absurd (h0.trans h1.symm) hne
-    | ⟨0, _⟩, ⟨1, _⟩ => left; simp [hf0, hf1]
-    | ⟨1, _⟩, ⟨0, _⟩ => right; simp [hf0, hf1]
-  | [] | [_] | _ :: _ :: _ :: _ => simp [hpl] at hlen
 
 /-- **Lemma W4-TI (`m2-rd2` precision note):** in a `(1, 2, 2)` program separating `AND₃` via a
 subgroup `H ≤ G`, no instruction of `y₁, y₂, y₃` itself can be constant (`gₜ = hₜ`), because
@@ -1381,7 +1366,7 @@ theorem not_eq_branches_of_separatesSubgroup_and3_profile_122 {G : Type*} [Group
     (hc0 : readCount w 0 = 1) (hc1 : readCount w 1 = 2) (hc2 : readCount w 2 = 2) :
     ∀ I ∈ w.toList, I.select true ≠ I.select false := by
   intro I hI hconst
-  have hpi : w.eval (fun _ => false) ∈ H := by rw [hw]; decide
+  have hpi : w.eval (fun _ => false) ∈ H := (hw _).mpr (by decide)
   obtain ⟨l1, l2, hsplit⟩ := List.append_of_mem hI
   have hnorm_append : ∀ (pref : G) (a b : List (Instruction (Fin 3) Bool G)),
       normalizeList pref (a ++ b) =
@@ -1412,24 +1397,25 @@ theorem not_eq_branches_of_separatesSubgroup_and3_profile_122 {G : Type*} [Group
       map_var_normalizeList, List.count_append, hsplit, List.map_cons, List.count_cons,
       beq_iff_eq]
     omega
-  match hv : I.var with
-  | ⟨0, _⟩ =>
-    have h0 := one_le_readCount_of_separatesSubgroup_andFn hw'_sep 0
-    have := hrc 0; change I.var = 0 at hv; rw [hv, ite_eq_left rfl, hc0] at this; omega
-  | ⟨1, _⟩ =>
-    change I.var = 1 at hv
-    have h0 : readCount w' 0 = 1 := by
-      have := hrc 0; rw [hv, ite_eq_right (by decide), hc0] at this; omega
-    have h1 : readCount w' 1 = 1 := by
-      have := hrc 1; rw [hv, ite_eq_left rfl, hc1] at this; omega
-    exact absurd (subgroup_readOne_unique hw'_sep h0 h1) (by decide)
-  | ⟨2, _⟩ =>
-    change I.var = 2 at hv
-    have h0 : readCount w' 0 = 1 := by
-      have := hrc 0; rw [hv, ite_eq_right (by decide), hc0] at this; omega
-    have h2 : readCount w' 2 = 1 := by
-      have := hrc 2; rw [hv, ite_eq_left rfl, hc2] at this; omega
-    exact absurd (subgroup_readOne_unique hw'_sep h0 h2) (by decide)
+  by_cases hv0 : I.var = 0
+  · have h0 := one_le_readCount_of_separatesSubgroup_andFn hw'_sep 0
+    have hr0 := hrc 0
+    rw [hv0, ite_eq_left rfl, hc0] at hr0
+    omega
+  · have h0 : readCount w' 0 = 1 := by
+      have hr0 := hrc 0
+      rw [ite_eq_right hv0, hc0] at hr0
+      omega
+    have hvi : readCount w' I.var = 1 := by
+      have hri := hrc I.var
+      have hci : readCount w I.var = 2 := by
+        match h : I.var with
+        | ⟨0, _⟩ => exact absurd h hv0
+        | ⟨1, _⟩ => exact hc1
+        | ⟨2, _⟩ => exact hc2
+      rw [ite_eq_left rfl, hci] at hri
+      omega
+    exact hv0 (subgroup_readOne_unique hw'_sep h0 hvi).symm
 
 /-- **Lemma W4-TI (General `(1, 2, 2)` obstruction, finite or infinite `G`):** no `G`-program
 with read-count profile `(1, 2, 2)` separates `AND₃` via a trivial-intersection subgroup `H ≤ G`
@@ -1438,7 +1424,7 @@ theorem not_separatesSubgroup_and3_of_ti_profile_122 {G : Type*} [Group G]
     {H : Subgroup G} (hTI : IsTISubgroup H)
     {w : MonoidProgram (Fin 3) Bool G} (hw : SeparatesSubgroup w H (andFn 3))
     (hc0 : readCount w 0 = 1) (hc1 : readCount w 1 = 2) (hc2 : readCount w 2 = 2) : False := by
-  have hpi : w.eval (fun _ => false) ∈ H := by rw [hw]; decide
+  have hpi : w.eval (fun _ => false) ∈ H := (hw _).mpr (by decide)
   let w0 := normalize w
   have hw0_sep : SeparatesSubgroup w0 H (andFn 3) := fun x => by
     have hx := hw x
@@ -1449,7 +1435,7 @@ theorem not_separatesSubgroup_and3_of_ti_profile_122 {G : Type*} [Group G]
     simpa only [readCount, w0] using (readCount_normalize w 0).trans hc0
   obtain ⟨lp, Ib, lq, hsplit, hIb, hcp, hcq⟩ := split_list_count_one w0.toList 0 hNc0
   let b : G := Ib.select true
-  have hIbf : Ib.select false = 1 := hw0N Ib (by rw [hsplit]; simp)
+  have hIbf : Ib.select false = 1 := hw0N Ib (by simp [hsplit])
   let p : MonoidProgram (Fin 2) Bool G := FreeMonoid.ofList (dropCoordList 0 lp)
   let q : MonoidProgram (Fin 2) Bool G := FreeMonoid.ofList (dropCoordList 0 lq)
   have hpN : IsNormalized p := by
@@ -1457,19 +1443,16 @@ theorem not_separatesSubgroup_and3_of_ti_profile_122 {G : Type*} [Group G]
     simp only [p, dropCoordList, List.mem_filterMap] at hJ
     obtain ⟨I, hI, hmap⟩ := hJ
     obtain ⟨j, _, rfl⟩ := Option.map_eq_some_iff.mp hmap
-    exact hw0N I (by rw [hsplit]; exact List.mem_append_left _ hI)
+    exact hw0N I (hsplit.symm ▸ List.mem_append_left _ hI)
   have heval_ins : ∀ (y1 : Bool) (y : Fin 2 → Bool),
       w0.eval ((0 : Fin 3).insertNth y1 y) =
         p.eval y * (if y1 then b else 1) * q.eval y := by
     intro y1 y
     rw [MonoidProgram.eval_eq_prod, hsplit]
     simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
-      eval_dropCoordList 0 lp hcp y1 y, eval_dropCoordList 0 lq hcq y1 y]
-    have e1 : Ib.eval ((0 : Fin 3).insertNth y1 y) = if y1 then b else 1 := by
-      simp only [Instruction.eval, hIb, Fin.insertNth_apply_same]
-      cases y1 <;> simp [b, hIbf]
-    rw [e1]
-    simp only [p, q, MonoidProgram.eval_eq_prod]
+      eval_dropCoordList 0 lp hcp y1 y, eval_dropCoordList 0 lq hcq y1 y,
+      eval_instruction_insertNth hIb hIbf y1 y]
+    simp only [b, p, q, MonoidProgram.eval_eq_prod]
     group
   have hpq_mem : ∀ y : Fin 2 → Bool, p.eval y * q.eval y ∈ H := by
     intro y
@@ -1484,29 +1467,23 @@ theorem not_separatesSubgroup_and3_of_ti_profile_122 {G : Type*} [Group G]
     have h1 := hw0_sep ((0 : Fin 3).insertNth true y)
     have hrew : w0.eval ((0 : Fin 3).insertNth true y) =
         (p.eval y * b * (p.eval y)⁻¹) * (p.eval y * q.eval y) := by
-      rw [heval_ins true y]; simp only [↓reduceIte]; group
+      rw [heval_ins true y]
+      simp only [↓reduceIte]
+      group
     rw [hrew, H.mul_mem_cancel_right (hpq_mem y)] at h1
-    rw [h1]
-    have hand : andFn 3 ((0 : Fin 3).insertNth true y) = andFn 2 y := by
-      simp only [andFn, decide_eq_decide]
-      constructor
-      · intro h j; simpa using h ((0 : Fin 3).succAbove j)
-      · intro h i
-        by_cases hi : i = 0
-        · subst hi; simp
-        · obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hi
-          simpa using h j
-    rw [hand]
+    rw [h1, andFn_insertNth_true 0 y]
   have hp00 : p.eval ![false, false] = 1 := by
     have heq : (![false, false] : Fin 2 → Bool) = fun _ => false := by
-      funext i; fin_cases i <;> rfl
+      funext i
+      fin_cases i <;> rfl
     rw [heq]
     exact eval_allFalse_of_isNormalized hpN
   have hbH : b ∈ H := by
     have := (hconj_iff ![false, false]).mpr (by decide)
     simpa only [hp00, one_mul, inv_one, mul_one] using this
-  have h11_not : p.eval ![true, true] * b * (p.eval ![true, true])⁻¹ ∉ H := by
-    rw [hconj_iff]; decide
+  have h11_not : p.eval ![true, true] * b * (p.eval ![true, true])⁻¹ ∉ H := fun h => by
+    have hfalse := (hconj_iff ![true, true]).mp h
+    simp [andFn] at hfalse
   have hbne : b ≠ 1 := by
     intro hb1
     apply h11_not
@@ -1538,65 +1515,50 @@ theorem not_separatesSubgroup_and3_of_ti_profile_122 {G : Type*} [Group G]
     simpa using (hsum_rc 1).trans hc2
   have hp11_norm : p.eval ![true, true] ∈ NH := by
     have hH_le : ∀ h ∈ H, h ∈ NH := fun h hh => Subgroup.le_normalizer hh
+    have hfrom_q (y : Fin 2 → Bool) (hyN : p.eval y ∈ NH)
+        (hqeq : q.eval ![true, true] = q.eval y) : p.eval ![true, true] ∈ NH := by
+      have hqnorm : q.eval y ∈ NH := by
+        rw [show q.eval y = (p.eval y)⁻¹ * (p.eval y * q.eval y) by group]
+        exact mul_mem (inv_mem hyN) (hH_le _ (hpq_mem y))
+      rw [show p.eval ![true, true] =
+          (p.eval ![true, true] * q.eval ![true, true]) * (q.eval ![true, true])⁻¹ by group]
+      exact mul_mem (hH_le _ (hpq_mem ![true, true])) (inv_mem (hqeq ▸ hqnorm))
     by_cases ha0 : readCount p 0 = 0
     · have heq : p.eval ![true, true] = p.eval ![false, true] :=
         eval_congr_of_readCount_zero fun i hi => by
           match i with
           | ⟨0, _⟩ => exact absurd ha0 hi
           | ⟨1, _⟩ => rfl
-      rw [heq]; exact hnorm01
+      exact heq ▸ hnorm01
     · by_cases hb0 : readCount p 1 = 0
       · have heq : p.eval ![true, true] = p.eval ![true, false] :=
           eval_congr_of_readCount_zero fun i hi => by
             match i with
             | ⟨0, _⟩ => rfl
             | ⟨1, _⟩ => exact absurd hb0 hi
-        rw [heq]; exact hnorm10
+        exact heq ▸ hnorm10
       · by_cases ha1 : readCount p 0 = 1
         · by_cases hb1 : readCount p 1 = 1
           · rcases eval_11_of_isNormalized_count_one_one hpN ha1 hb1 with heq | heq
-            · rw [heq]; exact mul_mem hnorm10 hnorm01
-            · rw [heq]; exact mul_mem hnorm01 hnorm10
+            · exact heq ▸ mul_mem hnorm10 hnorm01
+            · exact heq ▸ mul_mem hnorm01 hnorm10
           · -- `(alpha, beta) = (1, 2)`: `q` contains no `y_3` (`readCount q 1 = 0`).
             have hq1 : readCount q 1 = 0 := by omega
-            have hqeq : q.eval ![true, true] = q.eval ![true, false] :=
-              eval_congr_of_readCount_zero fun i hi => by
-                match i with
-                | ⟨0, _⟩ => rfl
-                | ⟨1, _⟩ => exact absurd hq1 hi
-            have hqnorm : q.eval ![true, false] ∈ NH := by
-              have : q.eval ![true, false] =
-                  (p.eval ![true, false])⁻¹ * (p.eval ![true, false] * q.eval ![true, false]) := by
-                group
-              rw [this]
-              exact mul_mem (inv_mem hnorm10) (hH_le _ (hpq_mem ![true, false]))
-            have : p.eval ![true, true] =
-                (p.eval ![true, true] * q.eval ![true, true]) * (q.eval ![true, true])⁻¹ := by
-              group
-            rw [this]
-            exact mul_mem (hH_le _ (hpq_mem ![true, true])) (inv_mem (by rw [hqeq]; exact hqnorm))
+            refine hfrom_q ![true, false] hnorm10 (eval_congr_of_readCount_zero fun i hi => ?_)
+            match i with
+            | ⟨0, _⟩ => rfl
+            | ⟨1, _⟩ => exact absurd hq1 hi
         · by_cases hb1 : readCount p 1 = 1
           · -- `(alpha, beta) = (2, 1)`: `q` contains no `y_2` (`readCount q 0 = 0`).
             have hq0 : readCount q 0 = 0 := by omega
-            have hqeq : q.eval ![true, true] = q.eval ![false, true] :=
-              eval_congr_of_readCount_zero fun i hi => by
-                match i with
-                | ⟨0, _⟩ => exact absurd hq0 hi
-                | ⟨1, _⟩ => rfl
-            have hqnorm : q.eval ![false, true] ∈ NH := by
-              have : q.eval ![false, true] =
-                  (p.eval ![false, true])⁻¹ * (p.eval ![false, true] * q.eval ![false, true]) := by
-                group
-              rw [this]
-              exact mul_mem (inv_mem hnorm01) (hH_le _ (hpq_mem ![false, true]))
-            have : p.eval ![true, true] =
-                (p.eval ![true, true] * q.eval ![true, true]) * (q.eval ![true, true])⁻¹ := by
-              group
-            rw [this]
-            exact mul_mem (hH_le _ (hpq_mem ![true, true])) (inv_mem (by rw [hqeq]; exact hqnorm))
+            refine hfrom_q ![false, true] hnorm01 (eval_congr_of_readCount_zero fun i hi => ?_)
+            match i with
+            | ⟨0, _⟩ => exact absurd hq0 hi
+            | ⟨1, _⟩ => rfl
           · -- `(alpha, beta) = (2, 2)`: `q` is empty (`q.eval = 1`).
             have hqlen : q.toList.length = 0 := by
-              rw [← sum_readCount_eq_length, Fin.sum_univ_two]; omega
+              rw [← sum_readCount_eq_length, Fin.sum_univ_two]
+              omega
             have hq1 : q.eval ![true, true] = 1 := by
               rw [MonoidProgram.eval_eq_prod, List.eq_nil_of_length_eq_zero hqlen]
               rfl
@@ -1613,8 +1575,12 @@ theorem ti_readTwo_unique_of_readOne {m : ℕ} {G : Type*} [Group G]
     {i1 i2 i3 : Fin m} (h1 : readCount u i1 = 1) (h2 : readCount u i2 = 2)
     (h3 : readCount u i3 = 2) : i2 = i3 := by
   by_contra h23
-  have h12 : i1 ≠ i2 := fun h => by rw [h] at h1; omega
-  have h13 : i1 ≠ i3 := fun h => by rw [h] at h1; omega
+  have h12 : i1 ≠ i2 := fun h => by
+    rw [h] at h1
+    omega
+  have h13 : i1 ≠ i3 := fun h => by
+    rw [h] at h1
+    omega
   let e : Fin 3 → Fin m := ![i1, i2, i3]
   have he : Function.Injective e := by
     intro a b hab
@@ -1699,14 +1665,7 @@ theorem six_mul_sub_ten_le_length_of_ti_q_eq_two {n : ℕ} (hn : 4 ≤ n)
   have hTIa := hTI D.a D.a_ne_one
   have hsc := ti_sum_readCount_of_exists_one hTIa D.interior_sep ⟨j1, hc1⟩
   have hso := ti_sum_readCount_of_exists_one hTIa D.exterior_sep ⟨j1, ho1⟩
-  have hlen : P.toList.length =
-      2 + (∑ j : Fin m, readCount D.interior j) + (∑ j : Fin m, readCount D.exterior j) := by
-    rw [← sum_readCount_eq_length, sum_fin_succAbove i0, hi0]
-    have : ∀ j : Fin m, readCount P (i0.succAbove j) =
-        readCount D.interior j + readCount D.exterior j := fun j => (D.readCount_add j).symm
-    simp_rw [this]
-    rw [Finset.sum_add_distrib]
-    omega
+  have hlen := D.length_eq hi0
   omega
 
 /-- **Theorem W4b(2) (`q = 1 ⇒ |P| ≥ 4n - 2`):** in any (finite or infinite) TI-centralizer
@@ -1722,22 +1681,17 @@ theorem four_mul_sub_two_le_length_of_ti_readCount_eq_two {n : ℕ} (hn : 4 ≤ 
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   obtain ⟨D⟩ := interior_exterior_duality (by omega) hP hr0
   have hTIa := hTI D.a D.a_ne_one
-  have hlen : P.toList.length =
-      2 + (∑ j : Fin m, readCount D.interior j) + (∑ j : Fin m, readCount D.exterior j) := by
-    rw [← sum_readCount_eq_length, sum_fin_succAbove i0, hr0]
-    have : ∀ j : Fin m, readCount P (i0.succAbove j) =
-        readCount D.interior j + readCount D.exterior j := fun j => (D.readCount_add j).symm
-    simp_rw [this]
-    rw [Finset.sum_add_distrib]
-    omega
-  have hsc : 2 * m ≤ ∑ j : Fin m, readCount D.interior j := by
-    by_cases hex : ∃ j : Fin m, readCount D.interior j = 1
-    · have := ti_sum_readCount_of_exists_one hTIa D.interior_sep hex; omega
-    · push Not at hex; exact sum_readCount_of_no_one D.interior_sep hex
-  have hso : 2 * m ≤ ∑ j : Fin m, readCount D.exterior j := by
-    by_cases hex : ∃ j : Fin m, readCount D.exterior j = 1
-    · have := ti_sum_readCount_of_exists_one hTIa D.exterior_sep hex; omega
-    · push Not at hex; exact sum_readCount_of_no_one D.exterior_sep hex
+  have hlen := D.length_eq hr0
+  have htwo (u : MonoidProgram (Fin m) Bool G)
+      (hu : SeparatesSubgroup u (Subgroup.centralizer {D.a}) (andFn m)) :
+      2 * m ≤ ∑ j : Fin m, readCount u j := by
+    by_cases hex : ∃ j : Fin m, readCount u j = 1
+    · have := ti_sum_readCount_of_exists_one hTIa hu hex
+      omega
+    · push Not at hex
+      exact sum_readCount_of_no_one hu hex
+  have hsc := htwo D.interior D.interior_sep
+  have hso := htwo D.exterior D.exterior_sep
   omega
 
 /-- Explicit `q = 1` corollary phrasing of Theorem W4b(2). -/
@@ -1761,172 +1715,97 @@ theorem fourteen_le_length_of_ti_and4_readCount_eq_two {G : Type*} [Group G]
 
 /-! #### Concrete CA-group and TI-centralizer proofs for `S₃`, `A₄`, and `A₅` -/
 
-/-- Conjugacy in `S_w` transfers abelianness of centralizers inside `S_w`. -/
-private theorem centralizer_abelian_perm_of_conj {w : ℕ} {a r : Perm (Fin w)}
-    (hconj : IsConj r a)
-    (hr : ∀ x y : Perm (Fin w), r * x = x * r → r * y = y * r → x * y = y * x) :
-    ∀ x ∈ Subgroup.centralizer ({a} : Set (Perm (Fin w))),
-      ∀ y ∈ Subgroup.centralizer ({a} : Set (Perm (Fin w))), x * y = y * x := by
-  obtain ⟨u, hc⟩ := hconj
-  rw [SemiconjBy] at hc
-  let c : Perm (Fin w) := (u : Perm (Fin w))
-  have hca : c * r * c⁻¹ = a := by
-    rw [show c * r = a * c from hc, mul_inv_cancel_right]
-  intro x hx y hy
-  have hax : a * x = x * a := (Subgroup.mem_centralizer_iff.mp hx) a rfl
-  have hay : a * y = y * a := (Subgroup.mem_centralizer_iff.mp hy) a rfl
-  have hrx : r * (c⁻¹ * x * c) = (c⁻¹ * x * c) * r := by
-    calc r * (c⁻¹ * x * c) = c⁻¹ * ((c * r * c⁻¹) * x) * c := by group
-      _ = c⁻¹ * (a * x) * c := by rw [hca]
-      _ = c⁻¹ * (x * a) * c := by rw [hax]
-      _ = c⁻¹ * (x * (c * r * c⁻¹)) * c := by rw [← hca]
-      _ = (c⁻¹ * x * c) * r := by group
-  have hry : r * (c⁻¹ * y * c) = (c⁻¹ * y * c) * r := by
-    calc r * (c⁻¹ * y * c) = c⁻¹ * ((c * r * c⁻¹) * y) * c := by group
-      _ = c⁻¹ * (a * y) * c := by rw [hca]
-      _ = c⁻¹ * (y * a) * c := by rw [hay]
-      _ = c⁻¹ * (y * (c * r * c⁻¹)) * c := by rw [← hca]
-      _ = (c⁻¹ * y * c) * r := by group
-  have hxy := hr _ _ hrx hry
-  calc x * y = c * ((c⁻¹ * x * c) * (c⁻¹ * y * c)) * c⁻¹ := by group
-    _ = c * ((c⁻¹ * y * c) * (c⁻¹ * x * c)) * c⁻¹ := by rw [hxy]
-    _ = y * x := by group
-
 /-- Helper: concrete `cycleType` for a single cycle written as `l.formPerm`. -/
 private theorem cycleType_of_formPerm {w : ℕ} {σ : Perm (Fin w)} (l : List (Fin w)) {k : ℕ}
     (heq : σ = l.formPerm) (hl : l.Nodup) (hn : 2 ≤ l.length) (hcard : σ.support.card = k) :
     σ.cycleType = {k} := by
   rw [Equiv.Perm.cycleType_eq [σ] (by simp)
-    (by simp only [List.mem_singleton, forall_eq, heq]; exact List.isCycle_formPerm hl hn)
+    (by
+      simp only [List.mem_singleton, forall_eq, heq]
+      exact List.isCycle_formPerm hl hn)
     (by simp)]
   simp [hcard]
 
 /-- `S₃ = Perm (Fin 3)` is a CA-group (hence a TI-centralizer group). -/
 theorem isCAGroup_perm3 : IsCAGroup (Perm (Fin 3)) := by
-  let r2 : Perm (Fin 3) := Equiv.swap 0 1
-  let r3 : Perm (Fin 3) := ⟨![1, 2, 0], ![2, 0, 1], by decide, by decide⟩
-  have hr2_ct : r2.cycleType = {2} :=
-    cycleType_of_formPerm [0, 1] (by decide) (by decide) (by decide) (by decide)
-  have hr3_ct : r3.cycleType = {3} :=
-    cycleType_of_formPerm [0, 1, 2] (by decide) (by decide) (by decide) (by decide)
-  have hmk3 : ∀ z p : Perm (Fin 3), z 0 = p 0 → z 1 = p 1 → z 2 = p 2 → z = p :=
-    fun z p e0 e1 e2 => Perm.ext fun i => by
-      match i with
-      | ⟨0, _⟩ => exact e0 | ⟨1, _⟩ => exact e1 | ⟨2, _⟩ => exact e2
-  have hr2_ab : ∀ x y : Perm (Fin 3), r2 * x = x * r2 → r2 * y = y * r2 → x * y = y * x := by
-    have hcls : ∀ z : Perm (Fin 3), r2 * z = z * r2 → z = 1 ∨ z = r2 := by
-      intro z hrz
-      have happ : ∀ i : Fin 3, r2 (z i) = z (r2 i) := fun i =>
-        congrArg (fun q : Perm (Fin 3) => q i) hrz
-      have hfix2 : ∀ i : Fin 3, r2 i = i → i = 2 := by decide
-      have hz2 : z 2 = 2 := hfix2 _ (by rw [happ 2, show r2 2 = 2 by decide])
-      have hz1 : z 1 = r2 (z 0) := (happ 0).symm
-      match hw : z 0 with
-      | ⟨0, _⟩ =>
-        change z 0 = 0 at hw; rw [hw] at hz1
-        exact Or.inl (hmk3 z 1 hw (hz1.trans (by decide)) hz2)
-      | ⟨1, _⟩ =>
-        change z 0 = 1 at hw; rw [hw] at hz1
-        exact Or.inr (hmk3 z r2 hw (hz1.trans (by decide)) hz2)
-      | ⟨2, _⟩ => exact absurd (z.injective (hw.trans hz2.symm)) (by decide)
-    intro x y hx hy
-    rcases hcls x hx with rfl | rfl <;> rcases hcls y hy with rfl | rfl <;> group
-  have hr3_ab : ∀ x y : Perm (Fin 3), r3 * x = x * r3 → r3 * y = y * r3 → x * y = y * x := by
-    have hcls : ∀ z : Perm (Fin 3), r3 * z = z * r3 → z = 1 ∨ z = r3 ∨ z = r3 * r3 := by
-      intro z hrz
-      have happ : ∀ i : Fin 3, r3 (z i) = z (r3 i) := fun i =>
-        congrArg (fun q : Perm (Fin 3) => q i) hrz
-      have hz1 : z 1 = r3 (z 0) := (happ 0).symm
-      have hz2 : z 2 = r3 (z 1) := (happ 1).symm
-      match hw : z 0 with
-      | ⟨0, _⟩ =>
-        change z 0 = 0 at hw; rw [hw] at hz1; rw [hz1] at hz2
-        exact Or.inl (hmk3 z 1 hw (hz1.trans (by decide)) (hz2.trans (by decide)))
-      | ⟨1, _⟩ =>
-        change z 0 = 1 at hw; rw [hw] at hz1; rw [hz1] at hz2
-        exact Or.inr (Or.inl (hmk3 z r3 hw (hz1.trans (by decide)) (hz2.trans (by decide))))
-      | ⟨2, _⟩ =>
-        change z 0 = 2 at hw; rw [hw] at hz1; rw [hz1] at hz2
-        exact Or.inr (Or.inr
-          (hmk3 z (r3 * r3) hw (hz1.trans (by decide)) (hz2.trans (by decide))))
-    intro x y hx hy
-    rcases hcls x hx with rfl | rfl | rfl <;> rcases hcls y hy with rfl | rfl | rfl <;> group
-  intro a ha
-  have hsum : a.cycleType.sum ≤ 3 := by
-    rw [Equiv.Perm.sum_cycleType]
-    exact (Finset.card_le_univ _).trans (by simp)
-  have hge2 : ∀ k ∈ a.cycleType, 2 ≤ k := fun _ hk => Equiv.Perm.two_le_of_mem_cycleType hk
-  have hne0 : a.cycleType ≠ 0 := fun h => ha (Equiv.Perm.cycleType_eq_zero.mp h)
-  have hct : a.cycleType = {2} ∨ a.cycleType = {3} := by
-    generalize hs : a.cycleType = s at hsum hge2 hne0
-    induction s using Multiset.induction with
-    | empty => exact absurd rfl hne0
-    | cons k t _ =>
-      have hk := hge2 k (Multiset.mem_cons_self k t)
-      simp only [Multiset.sum_cons] at hsum
-      have ht : t = 0 := by
-        cases t using Multiset.induction with
-        | empty => rfl
-        | cons k2 t2 _ =>
-          have hk2 := hge2 k2 (Multiset.mem_cons_of_mem (Multiset.mem_cons_self k2 t2))
-          simp only [Multiset.sum_cons] at hsum; omega
-      subst ht
-      simp only [Multiset.sum_zero, add_zero] at hsum
-      have : k = 2 ∨ k = 3 := by omega
-      rcases this with rfl | rfl
-      · exact Or.inl rfl
-      · exact Or.inr rfl
-  rcases hct with h2 | h3
-  · exact centralizer_abelian_perm_of_conj
-      (Equiv.Perm.isConj_iff_cycleType_eq.mpr (hr2_ct.trans h2.symm)) hr2_ab
-  · exact centralizer_abelian_perm_of_conj
-      (Equiv.Perm.isConj_iff_cycleType_eq.mpr (hr3_ct.trans h3.symm)) hr3_ab
+  let t : Fin 6 → Perm (Fin 3) := ![
+    1,
+    Equiv.swap 0 1,
+    Equiv.swap 0 2,
+    Equiv.swap 1 2,
+    ⟨![1, 2, 0], ![2, 0, 1], by decide, by decide⟩,
+    ⟨![2, 0, 1], ![1, 2, 0], by decide, by decide⟩
+  ]
+  have hsurj : ∀ p : Perm (Fin 3), ∃ k : Fin 6, p = t k := by
+    have htbl : ∀ a b c : Fin 3, a ≠ b → a ≠ c → b ≠ c →
+        ∃ k : Fin 6, t k 0 = a ∧ t k 1 = b ∧ t k 2 = c := by decide
+    intro p
+    obtain ⟨k, h0, h1, h2⟩ := htbl (p 0) (p 1) (p 2)
+      (p.injective.ne (by decide)) (p.injective.ne (by decide)) (p.injective.ne (by decide))
+    refine ⟨k, Perm.ext fun i => ?_⟩
+    match i with
+    | ⟨0, _⟩ => exact h0.symm
+    | ⟨1, _⟩ => exact h1.symm
+    | ⟨2, _⟩ => exact h2.symm
+  have hcomm : ∀ ka kx : Fin 6,
+      t ka ≠ 1 → t ka * t kx = t kx * t ka →
+        ∃ n : Fin 3, t kx = t ka ^ n.val := by decide
+  intro a ha x hx y hy
+  obtain ⟨ka, rfl⟩ := hsurj a
+  obtain ⟨kx, rfl⟩ := hsurj x
+  obtain ⟨ky, rfl⟩ := hsurj y
+  obtain ⟨nx, hnx⟩ := hcomm ka kx ha ((Subgroup.mem_centralizer_iff.mp hx) _ rfl)
+  obtain ⟨ny, hny⟩ := hcomm ka ky ha ((Subgroup.mem_centralizer_iff.mp hy) _ rfl)
+  rw [hnx, hny, ← pow_add, ← pow_add, add_comm]
 
 theorem isTICentralizerGroup_perm3 : IsTICentralizerGroup (Perm (Fin 3)) :=
   isCAGroup_perm3.isTICentralizerGroup
 
+/-- A permutation commuting with `p` matches `p ^ k` on the entire `p`-orbit of `x0`
+once it matches `p ^ k` at `x0`. -/
+private theorem perm_comm_apply_eq_pow {α : Type*} {p z : Perm α}
+    (h : p * z = z * p) {x0 : α} {k m : ℕ} (hx : z x0 = (p ^ k) x0) :
+    z ((p ^ m) x0) = (p ^ k) ((p ^ m) x0) := by
+  have hm : (p ^ m) * z = z * (p ^ m) := Commute.pow_left h m
+  have h1 : (p ^ m) (z x0) = z ((p ^ m) x0) := congrArg (fun q : Perm α => q x0) hm
+  rw [← h1, hx, ← Perm.mul_apply, ← Perm.mul_apply, ← pow_add, ← pow_add, add_comm]
+
 /-- Helper: conjugating inside `S_w` suffices to prove centralizer abelianness inside `A_w`. -/
 private theorem centralizer_abelian_alternating_of_perm_conj {w : ℕ}
     {a r : alternatingGroup (Fin w)}
-    (hconj : IsConj (r : Perm (Fin w)) (a : Perm (Fin w)))
+    (hct : r.val.cycleType = a.val.cycleType)
     (hr : ∀ x y : alternatingGroup (Fin w),
       (r : Perm (Fin w)) * x.val = x.val * r.val →
       (r : Perm (Fin w)) * y.val = y.val * r.val →
       x.val * y.val = y.val * x.val) :
     ∀ x ∈ Subgroup.centralizer ({a} : Set (alternatingGroup (Fin w))),
       ∀ y ∈ Subgroup.centralizer ({a} : Set (alternatingGroup (Fin w))), x * y = y * x := by
-  obtain ⟨u, hc⟩ := hconj
+  obtain ⟨u, hc⟩ := Equiv.Perm.isConj_iff_cycleType_eq.mpr hct
   rw [SemiconjBy] at hc
   let c : Perm (Fin w) := (u : Perm (Fin w))
   have hca : c * r.val * c⁻¹ = a.val := by
     rw [show c * r.val = a.val * c from hc, mul_inv_cancel_right]
+  let conjA (z : alternatingGroup (Fin w)) : alternatingGroup (Fin w) :=
+    ⟨c⁻¹ * z.val * c, by
+      rw [mem_alternatingGroup, map_mul, map_mul, map_inv, z.property]
+      group⟩
+  have hcomm (z : alternatingGroup (Fin w))
+      (hz : z ∈ Subgroup.centralizer ({a} : Set (alternatingGroup (Fin w)))) :
+      r.val * (conjA z).val = (conjA z).val * r.val := by
+    have haz : a.val * z.val = z.val * a.val :=
+      congrArg Subtype.val ((Subgroup.mem_centralizer_iff.mp hz) a rfl)
+    calc r.val * (c⁻¹ * z.val * c) = c⁻¹ * ((c * r.val * c⁻¹) * z.val) * c := by group
+      _ = c⁻¹ * (a.val * z.val) * c := by rw [hca]
+      _ = c⁻¹ * (z.val * a.val) * c := by rw [haz]
+      _ = c⁻¹ * (z.val * (c * r.val * c⁻¹)) * c := by rw [← hca]
+      _ = (c⁻¹ * z.val * c) * r.val := by group
   intro x hx y hy
-  have hax : a.val * x.val = x.val * a.val :=
-    congrArg Subtype.val ((Subgroup.mem_centralizer_iff.mp hx) a rfl)
-  have hay : a.val * y.val = y.val * a.val :=
-    congrArg Subtype.val ((Subgroup.mem_centralizer_iff.mp hy) a rfl)
-  let x' : alternatingGroup (Fin w) := ⟨c⁻¹ * x.val * c, by
-    rw [mem_alternatingGroup, map_mul, map_mul, map_inv, x.property]; group⟩
-  let y' : alternatingGroup (Fin w) := ⟨c⁻¹ * y.val * c, by
-    rw [mem_alternatingGroup, map_mul, map_mul, map_inv, y.property]; group⟩
-  have hrx : r.val * x'.val = x'.val * r.val := by
-    calc r.val * (c⁻¹ * x.val * c) = c⁻¹ * ((c * r.val * c⁻¹) * x.val) * c := by group
-      _ = c⁻¹ * (a.val * x.val) * c := by rw [hca]
-      _ = c⁻¹ * (x.val * a.val) * c := by rw [hax]
-      _ = c⁻¹ * (x.val * (c * r.val * c⁻¹)) * c := by rw [← hca]
-      _ = (c⁻¹ * x.val * c) * r.val := by group
-  have hry : r.val * y'.val = y'.val * r.val := by
-    calc r.val * (c⁻¹ * y.val * c) = c⁻¹ * ((c * r.val * c⁻¹) * y.val) * c := by group
-      _ = c⁻¹ * (a.val * y.val) * c := by rw [hca]
-      _ = c⁻¹ * (y.val * a.val) * c := by rw [hay]
-      _ = c⁻¹ * (y.val * (c * r.val * c⁻¹)) * c := by rw [← hca]
-      _ = (c⁻¹ * y.val * c) * r.val := by group
-  have hxy := hr x' y' hrx hry
+  have hxy := hr (conjA x) (conjA y) (hcomm x hx) (hcomm y hy)
   apply Subtype.ext
   change x.val * y.val = y.val * x.val
-  calc x.val * y.val = c * (x'.val * y'.val) * c⁻¹ := by simp only [x', y']; group
-    _ = c * (y'.val * x'.val) * c⁻¹ := by rw [hxy]
-    _ = y.val * x.val := by simp only [x', y']; group
+  calc x.val * y.val = c * ((c⁻¹ * x.val * c) * (c⁻¹ * y.val * c)) * c⁻¹ := by group
+    _ = c * ((c⁻¹ * y.val * c) * (c⁻¹ * x.val * c)) * c⁻¹ := by rw [hxy]
+    _ = y.val * x.val := by group
 
 /-- Helper: products of 2 swaps lie in `alternatingGroup (Fin w)`. -/
 private theorem mem_alt_two {w : ℕ} {i j k l : Fin w} (h1 : i ≠ j) (h2 : k ≠ l) :
@@ -1944,73 +1823,64 @@ private theorem mem_alt_four {w : ℕ} {a b c d e f g h : Fin w}
     Equiv.Perm.sign_swap h3, Equiv.Perm.sign_swap h4]
   rfl
 
-private theorem a4_r22_comm_mem {r22 : Perm (Fin 4)}
-    (hr : r22 = ⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩)
-    (z : alternatingGroup (Fin 4)) (hrz : r22 * z.val = z.val * r22) :
-    z.val = 1 ∨ z.val = r22 ∨
+private theorem a4_r22_comm_mem
+    (z : alternatingGroup (Fin 4))
+    (hrz : (Equiv.swap (0 : Fin 4) 1 * Equiv.swap 2 3) * z.val =
+      z.val * (Equiv.swap 0 1 * Equiv.swap 2 3)) :
+    z.val = 1 ∨
+      z.val = ⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩ ∨
       z.val = ⟨![2, 3, 0, 1], ![2, 3, 0, 1], by decide, by decide⟩ ∨
       z.val = ⟨![3, 2, 1, 0], ![3, 2, 1, 0], by decide, by decide⟩ := by
-  subst hr
-  have happ : ∀ i : Fin 4,
-      (⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩ : Perm (Fin 4)) (z.val i) =
-      z.val ((⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩ : Perm (Fin 4)) i) := fun i =>
+  let r : Perm (Fin 4) := ⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩
+  rw [show (Equiv.swap (0 : Fin 4) 1 * Equiv.swap 2 3) = r by decide] at hrz
+  let s : Fin 8 → Perm (Fin 4) := ![
+    1, r,
+    ⟨![2, 3, 0, 1], ![2, 3, 0, 1], by decide, by decide⟩,
+    ⟨![3, 2, 1, 0], ![3, 2, 1, 0], by decide, by decide⟩,
+    Equiv.swap 2 3, Equiv.swap 0 1,
+    Equiv.swap 0 3 * Equiv.swap 0 1 * Equiv.swap 0 2,
+    Equiv.swap 0 2 * Equiv.swap 0 1 * Equiv.swap 0 3
+  ]
+  have happ (i : Fin 4) : r (z.val i) = z.val (r i) :=
     congrArg (fun q : Perm (Fin 4) => q i) hrz
-  have hz1 : z.val 1 = _ := (happ 0).symm
-  have hz3 : z.val 3 = _ := (happ 2).symm
-  have hsign : Perm.sign z.val = 1 := z.property
-  have hmk : ∀ (p : Perm (Fin 4)), z.val 0 = p 0 → z.val 1 = p 1 → z.val 2 = p 2 → z.val 3 = p 3 →
-      z.val = p := fun p e0 e1 e2 e3 => Perm.ext fun i => by
+  have hz1 : z.val 1 = r (z.val 0) := (happ 0).symm
+  have hz3 : z.val 3 = r (z.val 2) := (happ 2).symm
+  have htbl : ∀ a c : Fin 4, a ≠ c → r a ≠ c →
+      ∃ k : Fin 8, s k 0 = a ∧ s k 1 = r a ∧ s k 2 = c ∧ s k 3 = r c := by decide
+  obtain ⟨k, h0, h1, h2, h3⟩ := htbl (z.val 0) (z.val 2)
+    (z.val.injective.ne (by decide)) (hz1 ▸ z.val.injective.ne (by decide))
+  have hzk : z.val = s k := Perm.ext fun i => by
     match i with
-    | ⟨0, _⟩ => exact e0 | ⟨1, _⟩ => exact e1 | ⟨2, _⟩ => exact e2 | ⟨3, _⟩ => exact e3
-  have hodd : ∀ (p : Perm (Fin 4)), Perm.sign p = -1 → z.val = p → False := fun p hp hzp => by
-    rw [hzp, hp] at hsign; exact absurd hsign (by decide)
-  have hsign3 : ∀ {p q r s : Fin 4}, p ≠ s → p ≠ r → p ≠ q →
-      Perm.sign (Equiv.swap p s * Equiv.swap p r * Equiv.swap p q) = -1 := by
-    intro p q r s h1 h2 h3
-    rw [map_mul, map_mul, Perm.sign_swap h1, Perm.sign_swap h2, Perm.sign_swap h3]; rfl
-  match h0 : z.val 0, h2 : z.val 2 with
-  | ⟨0, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ | ⟨2, _⟩, ⟨2, _⟩ | ⟨3, _⟩, ⟨3, _⟩ =>
-    exact absurd (z.val.injective (h0.trans h2.symm)) (by decide)
-  | ⟨0, _⟩, ⟨1, _⟩ | ⟨1, _⟩, ⟨0, _⟩ | ⟨2, _⟩, ⟨3, _⟩ | ⟨3, _⟩, ⟨2, _⟩ =>
-    rw [h0] at hz1
-    exact absurd (z.val.injective (hz1.trans h2.symm)) (by decide)
-  | ⟨0, _⟩, ⟨2, _⟩ =>
-    change z.val 0 = 0 at h0; change z.val 2 = 2 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact Or.inl (hmk 1 h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide)))
-  | ⟨0, _⟩, ⟨3, _⟩ =>
-    change z.val 0 = 0 at h0; change z.val 2 = 3 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact (hodd (Equiv.swap 2 3) (Perm.sign_swap (by decide))
-      (hmk _ h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide)))).elim
-  | ⟨1, _⟩, ⟨2, _⟩ =>
-    change z.val 0 = 1 at h0; change z.val 2 = 2 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact (hodd (Equiv.swap 0 1) (Perm.sign_swap (by decide))
-      (hmk _ h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide)))).elim
-  | ⟨1, _⟩, ⟨3, _⟩ =>
-    change z.val 0 = 1 at h0; change z.val 2 = 3 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact Or.inr (Or.inl (hmk _ h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide))))
-  | ⟨2, _⟩, ⟨0, _⟩ =>
-    change z.val 0 = 2 at h0; change z.val 2 = 0 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact Or.inr (Or.inr (Or.inl (hmk _ h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide)))))
-  | ⟨2, _⟩, ⟨1, _⟩ =>
-    change z.val 0 = 2 at h0; change z.val 2 = 1 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact (hodd (Equiv.swap 0 3 * Equiv.swap 0 1 * Equiv.swap 0 2)
-      (hsign3 (by decide) (by decide) (by decide))
-      (hmk _ h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide)))).elim
-  | ⟨3, _⟩, ⟨0, _⟩ =>
-    change z.val 0 = 3 at h0; change z.val 2 = 0 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact (hodd (Equiv.swap 0 2 * Equiv.swap 0 1 * Equiv.swap 0 3)
-      (hsign3 (by decide) (by decide) (by decide))
-      (hmk _ h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide)))).elim
-  | ⟨3, _⟩, ⟨1, _⟩ =>
-    change z.val 0 = 3 at h0; change z.val 2 = 1 at h2; rw [h0] at hz1; rw [h2] at hz3
-    exact Or.inr (Or.inr (Or.inr (hmk _ h0 (hz1.trans (by decide)) h2 (hz3.trans (by decide)))))
+    | ⟨0, _⟩ => exact h0.symm
+    | ⟨1, _⟩ => exact hz1.trans h1.symm
+    | ⟨2, _⟩ => exact h2.symm
+    | ⟨3, _⟩ => exact hz3.trans h3.symm
+  have hodd (p : Perm (Fin 4)) (hp : Perm.sign p = -1) (hzp : z.val = p) : False := by
+    have hsign : Perm.sign z.val = 1 := z.property
+    rw [hzp, hp] at hsign
+    exact absurd hsign (by decide)
+  have hsign3 {p q u v : Fin 4} (h1 : p ≠ v) (h2 : p ≠ u) (h3 : p ≠ q) :
+      Perm.sign (Equiv.swap p v * Equiv.swap p u * Equiv.swap p q) = -1 := by
+    rw [map_mul, map_mul, Perm.sign_swap h1, Perm.sign_swap h2, Perm.sign_swap h3]
+    rfl
+  fin_cases k
+  · exact Or.inl hzk
+  · exact Or.inr (Or.inl hzk)
+  · exact Or.inr (Or.inr (Or.inl hzk))
+  · exact Or.inr (Or.inr (Or.inr hzk))
+  · exact (hodd _ (Perm.sign_swap (by decide)) hzk).elim
+  · exact (hodd _ (Perm.sign_swap (by decide)) hzk).elim
+  · exact (hodd _ (hsign3 (by decide) (by decide) (by decide)) hzk).elim
+  · exact (hodd _ (hsign3 (by decide) (by decide) (by decide)) hzk).elim
 
 private theorem cycleType_alternating_le_five {w : ℕ} (hw : w ≤ 5) {a : alternatingGroup (Fin w)}
     (ha : a ≠ 1) :
     a.val.cycleType = {5} ∨ a.val.cycleType = {3} ∨ a.val.cycleType = {2, 2} := by
   have hsum : a.val.cycleType.sum ≤ 5 := by
     rw [Equiv.Perm.sum_cycleType]
-    exact (Finset.card_le_univ _).trans (by simp only [Fintype.card_fin]; exact hw)
+    exact (Finset.card_le_univ _).trans (by
+      simp only [Fintype.card_fin]
+      exact hw)
   have hge2 : ∀ k ∈ a.val.cycleType, 2 ≤ k := fun _ hk => Equiv.Perm.two_le_of_mem_cycleType hk
   have hne0 : a.val.cycleType ≠ 0 := fun h => ha (Subtype.ext (Equiv.Perm.cycleType_eq_zero.mp h))
   have hsign : Perm.sign a.val = 1 := a.property
@@ -2025,13 +1895,11 @@ private theorem cycleType_alternating_le_five {w : ℕ} (hw : w ≤ 5) {a : alte
     | empty =>
       have : k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 := by omega
       rcases this with rfl | rfl | rfl | rfl
-      · exfalso
-        simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
+      · simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
           Multiset.card_zero] at hsign
         exact absurd hsign (by decide)
       · exact Or.inr (Or.inl rfl)
-      · exfalso
-        simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
+      · simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
           Multiset.card_zero] at hsign
         exact absurd hsign (by decide)
       · exact Or.inl rfl
@@ -2044,105 +1912,78 @@ private theorem cycleType_alternating_le_five {w : ℕ} (hw : w ≤ 5) {a : alte
         | cons k3 t3 _ =>
           have hk3 := hge2 k3 (Multiset.mem_cons_of_mem
             (Multiset.mem_cons_of_mem (Multiset.mem_cons_self k3 t3)))
-          simp only [Multiset.sum_cons] at hsum; omega
+          simp only [Multiset.sum_cons] at hsum
+          omega
       subst ht2
       simp only [Multiset.sum_zero, add_zero] at hsum
       have : (k = 2 ∧ k2 = 2) ∨ (k = 2 ∧ k2 = 3) ∨ (k = 3 ∧ k2 = 2) := by omega
       rcases this with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact Or.inr (Or.inr rfl)
-      · exfalso
-        simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
+      · simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
           Multiset.card_zero] at hsign
         exact absurd hsign (by decide)
-      · exfalso
-        simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
+      · simp only [Multiset.sum_cons, Multiset.sum_zero, Multiset.card_cons,
           Multiset.card_zero] at hsign
         exact absurd hsign (by decide)
 
 /-- `A₄ = alternatingGroup (Fin 4)` is a CA-group (hence a TI-centralizer group). -/
 theorem isCAGroup_alternating4 : IsCAGroup (alternatingGroup (Fin 4)) := by
-  let r3 : alternatingGroup (Fin 4) :=
-    ⟨⟨![1, 2, 0, 3], ![2, 0, 1, 3], by decide, by decide⟩, by
-      rw [show (⟨![1, 2, 0, 3], ![2, 0, 1, 3], by decide, by decide⟩ : Perm (Fin 4)) =
-        Equiv.swap 0 2 * Equiv.swap 0 1 by decide]
-      exact mem_alt_two (by decide) (by decide)⟩
-  let r22 : alternatingGroup (Fin 4) :=
-    ⟨⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩, by
-      rw [show (⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩ : Perm (Fin 4)) =
-        Equiv.swap 0 1 * Equiv.swap 2 3 by decide]
-      exact mem_alt_two (by decide) (by decide)⟩
-  have hr3_ct : r3.val.cycleType = {3} :=
-    cycleType_of_formPerm [0, 1, 2] (by decide) (by decide) (by decide) (by decide)
-  have hr22_ct : r22.val.cycleType = {2, 2} := by
-    rw [show r22.val = Equiv.swap 0 1 * Equiv.swap 2 3 by decide]
-    exact Equiv.Perm.cycleType_swap_mul_swap_of_nodup (by decide)
-  have hr3_ab : ∀ x y : alternatingGroup (Fin 4),
-      r3.val * x.val = x.val * r3.val → r3.val * y.val = y.val * r3.val →
-          x.val * y.val = y.val * x.val := by
-    have hcls : ∀ z : alternatingGroup (Fin 4),
-        r3.val * z.val = z.val * r3.val → z.val = 1 ∨ z.val = r3.val ∨ z.val = r3.val * r3.val := by
-      intro z hrz
-      have happ : ∀ i : Fin 4, r3.val (z.val i) = z.val (r3.val i) := fun i =>
-        congrArg (fun q : Perm (Fin 4) => q i) hrz
-      have hfix3 : ∀ i : Fin 4, r3.val i = i → i = 3 := by decide
-      have hz3 : z.val 3 = 3 := hfix3 _ (by rw [happ 3]; rfl)
-      have hz1 : z.val 1 = r3.val (z.val 0) := (happ 0).symm
-      have hz2 : z.val 2 = r3.val (z.val 1) := (happ 1).symm
-      have hmk : ∀ p : Perm (Fin 4), z.val 0 = p 0 → z.val 1 = p 1 → z.val 2 = p 2 → z.val 3 = p 3 →
-          z.val = p := fun p e0 e1 e2 e3 => Perm.ext fun i => by
-        match i with
-        | ⟨0, _⟩ => exact e0 | ⟨1, _⟩ => exact e1 | ⟨2, _⟩ => exact e2 | ⟨3, _⟩ => exact e3
-      match hw : z.val 0 with
-      | ⟨0, _⟩ =>
-        change z.val 0 = 0 at hw; rw [hw] at hz1; rw [hz1] at hz2
-        exact Or.inl (hmk 1 hw (hz1.trans (by decide)) (hz2.trans (by decide)) hz3)
-      | ⟨1, _⟩ =>
-        change z.val 0 = 1 at hw; rw [hw] at hz1; rw [hz1] at hz2
-        exact Or.inr (Or.inl (hmk r3.val hw (hz1.trans (by decide)) (hz2.trans (by decide)) hz3))
-      | ⟨2, _⟩ =>
-        change z.val 0 = 2 at hw; rw [hw] at hz1; rw [hz1] at hz2
-        exact Or.inr (Or.inr
-          (hmk (r3.val * r3.val) hw (hz1.trans (by decide)) (hz2.trans (by decide)) hz3))
-      | ⟨3, _⟩ => exact absurd (z.val.injective (hw.trans hz3.symm)) (by decide)
-    intro x y hx hy
-    rcases hcls x hx with h1 | h1 | h1 <;> rcases hcls y hy with h2 | h2 | h2 <;>
-      rw [h1, h2] <;> group
-  have hr22_ab : ∀ x y : alternatingGroup (Fin 4),
-      r22.val * x.val = x.val * r22.val → r22.val * y.val = y.val * r22.val →
-          x.val * y.val = y.val * x.val := by
-    intro x y hx hy
-    rcases a4_r22_comm_mem rfl x hx with h1 | h1 | h1 | h1 <;>
-      rcases a4_r22_comm_mem rfl y hy with h2 | h2 | h2 | h2 <;>
-      rw [h1, h2] <;> decide
   intro a ha
   rcases cycleType_alternating_le_five (by omega) ha with h5 | h3 | h22
   · exfalso
     have hsum : a.val.cycleType.sum ≤ 4 := by
       rw [Equiv.Perm.sum_cycleType]
       exact (Finset.card_le_univ _).trans (by simp)
-    rw [h5] at hsum; norm_num at hsum
-  · exact centralizer_abelian_alternating_of_perm_conj
-      (Equiv.Perm.isConj_iff_cycleType_eq.mpr (hr3_ct.trans h3.symm)) hr3_ab
-  · exact centralizer_abelian_alternating_of_perm_conj
-      (Equiv.Perm.isConj_iff_cycleType_eq.mpr (hr22_ct.trans h22.symm)) hr22_ab
+    rw [h5] at hsum
+    norm_num at hsum
+  · let p3 : Perm (Fin 4) := ⟨![1, 2, 0, 3], ![2, 0, 1, 3], by decide, by decide⟩
+    let r3 : alternatingGroup (Fin 4) := ⟨p3, by
+      rw [show p3 = Equiv.swap 0 2 * Equiv.swap 0 1 by decide]
+      exact mem_alt_two (by decide) (by decide)⟩
+    have hr3_ct : r3.val.cycleType = {3} :=
+      cycleType_of_formPerm [0, 1, 2] (by decide) (by decide) (by decide) (by decide)
+    refine centralizer_abelian_alternating_of_perm_conj (r := r3) (hr3_ct.trans h3.symm)
+      fun x y hx hy => ?_
+    have hcls (z : alternatingGroup (Fin 4)) (hrz : p3 * z.val = z.val * p3) :
+        z.val = p3 ^ (z.val 0).val := by
+      have hz3 : z.val 3 = 3 := (by decide : ∀ i : Fin 4, p3 i = i → i = 3) _
+        (congrArg (fun q : Perm (Fin 4) => q 3) hrz)
+      have h0 : ∀ a : Fin 4, a ≠ 3 → (p3 ^ a.val) 0 = a := by decide
+      have hfix3 : ∀ k : Fin 4, (p3 ^ k.val) 3 = 3 := by decide
+      refine Perm.ext fun i => ?_
+      by_cases hi : i = 3
+      · rw [hi, hz3, hfix3]
+      · simpa only [h0 i hi] using
+          perm_comm_apply_eq_pow hrz (h0 (z.val 0) (hz3 ▸ z.val.injective.ne (by decide))).symm
+            (m := i.val)
+    rw [hcls x hx, hcls y hy, ← pow_add, ← pow_add, add_comm]
+  · refine centralizer_abelian_alternating_of_perm_conj
+      (r := ⟨Equiv.swap 0 1 * Equiv.swap 2 3, mem_alt_two (by decide) (by decide)⟩)
+      ((Equiv.Perm.cycleType_swap_mul_swap_of_nodup (by decide)).trans h22.symm)
+      fun x y hx hy => ?_
+    rcases a4_r22_comm_mem x hx with h1 | h1 | h1 | h1 <;>
+      rcases a4_r22_comm_mem y hy with h2 | h2 | h2 | h2 <;>
+      rw [h1, h2] <;> decide
 
 theorem isTICentralizerGroup_alternating4 : IsTICentralizerGroup (alternatingGroup (Fin 4)) :=
   isCAGroup_alternating4.isTICentralizerGroup
 
-private theorem a5_r22_comm_mem {r22 : Perm (Fin 5)}
-    (hr : r22 = ⟨![1, 0, 3, 2, 4], ![1, 0, 3, 2, 4], by decide, by decide⟩)
-    (z : alternatingGroup (Fin 5)) (hrz : r22 * z.val = z.val * r22) :
-    z.val = 1 ∨ z.val = r22 ∨
+private theorem a5_r22_comm_mem
+    (z : alternatingGroup (Fin 5))
+    (hrz : (Equiv.swap (0 : Fin 5) 1 * Equiv.swap 2 3) * z.val =
+      z.val * (Equiv.swap 0 1 * Equiv.swap 2 3)) :
+    z.val = 1 ∨
+      z.val = ⟨![1, 0, 3, 2, 4], ![1, 0, 3, 2, 4], by decide, by decide⟩ ∨
       z.val = ⟨![2, 3, 0, 1, 4], ![2, 3, 0, 1, 4], by decide, by decide⟩ ∨
       z.val = ⟨![3, 2, 1, 0, 4], ![3, 2, 1, 0, 4], by decide, by decide⟩ := by
-  subst hr
   let r5p : Perm (Fin 5) := ⟨![1, 0, 3, 2, 4], ![1, 0, 3, 2, 4], by decide, by decide⟩
-  have happ : ∀ i : Fin 5, r5p (z.val i) = z.val (r5p i) :=
-    fun i => congrArg (fun q : Perm (Fin 5) => q i) hrz
+  rw [show (Equiv.swap (0 : Fin 5) 1 * Equiv.swap 2 3) = r5p by decide] at hrz
+  have happ (i : Fin 5) : r5p (z.val i) = z.val (r5p i) :=
+    congrArg (fun q : Perm (Fin 5) => q i) hrz
   have hfix4 : ∀ i : Fin 5, r5p i = i → i = 4 := by decide
-  have hz4 : z.val 4 = 4 := hfix4 _ (by rw [happ 4]; rfl)
+  have hz4 : z.val 4 = 4 := hfix4 _ (happ 4)
   have hzi4 : z.val.symm 4 = 4 := by
-    have := congrArg z.val.symm hz4; simpa only [Equiv.symm_apply_apply] using this.symm
+    simpa only [Equiv.symm_apply_apply] using (congrArg z.val.symm hz4).symm
   have hlt (p : Perm (Fin 5)) (hp : p 4 = 4) (i : Fin 4) : (p i.castSucc).val < 4 := by
     have hne : p i.castSucc ≠ 4 := fun h =>
       absurd (p.injective (h.trans hp.symm)) (Fin.castSucc_ne_last i)
@@ -2153,15 +1994,14 @@ private theorem a5_r22_comm_mem {r22 : Perm (Fin 5)}
       left_inv := fun i => Fin.ext (by
         have h : (⟨(z.val i.castSucc).val, hlt z.val hz4 i⟩ : Fin 4).castSucc = z.val i.castSucc :=
           Fin.ext rfl
-        simp only [h, Equiv.symm_apply_apply]; rfl)
+        simp only [h, Equiv.symm_apply_apply, Fin.val_castSucc])
       right_inv := fun i => Fin.ext (by
         have h : (⟨(z.val.symm i.castSucc).val, hlt z.val.symm hzi4 i⟩ : Fin 4).castSucc =
             z.val.symm i.castSucc := Fin.ext rfl
-        simp only [h, Equiv.apply_symm_apply]; rfl) }
-  have hemb : ∀ (p : Perm (Fin 4)) (q : Perm (Fin 5)),
-      (∀ i : Fin 4, (p i).castSucc = q i.castSucc) → q 4 = 4 →
-        p.viaFintypeEmbedding Fin.castSuccEmb = q := by
-    intro p q hq hq4
+        simp only [h, Equiv.apply_symm_apply, Fin.val_castSucc]) }
+  have hemb (p : Perm (Fin 4)) (q : Perm (Fin 5))
+      (hq : ∀ i : Fin 4, (p i).castSucc = q i.castSucc) (hq4 : q 4 = 4) :
+      p.viaFintypeEmbedding Fin.castSuccEmb = q := by
     refine Perm.ext fun j => Fin.lastCases ?_ (fun i => ?_) j
     · change p.viaFintypeEmbedding Fin.castSuccEmb (Fin.last 4) = q (Fin.last 4)
       rw [show Fin.last 4 = (4 : Fin 5) from rfl, hq4]
@@ -2173,152 +2013,114 @@ private theorem a5_r22_comm_mem {r22 : Perm (Fin 5)}
   have hz4_alt : z4 ∈ alternatingGroup (Fin 4) := by
     rw [Perm.mem_alternatingGroup, ← Perm.viaFintypeEmbedding_sign z4 Fin.castSuccEmb, hz_emb]
     exact z.property
-  let r4 : Perm (Fin 4) := ⟨![1, 0, 3, 2], ![1, 0, 3, 2], by decide, by decide⟩
+  let r4 : Perm (Fin 4) := Equiv.swap 0 1 * Equiv.swap 2 3
   have hr4_comm : r4 * z4 = z4 * r4 := Perm.ext fun i => by
     have hr_emb : ∀ a : Fin 4, (r4 a).castSucc = r5p a.castSucc := by decide
-    have h1 : (r4 (z4 i)).castSucc = r5p (z.val i.castSucc) := by
-      rw [hr_emb]; congr 1
+    have h1 : (r4 (z4 i)).castSucc = r5p (z.val i.castSucc) :=
+      (hr_emb (z4 i)).trans (congrArg r5p (Fin.ext rfl))
     have h2 : (z4 (r4 i)).castSucc = z.val (r5p i.castSucc) :=
       Fin.ext (congrArg (fun a => (z.val a).val) (hr_emb i))
     exact Fin.castSucc_injective 4 (h1.trans ((happ i.castSucc).trans h2.symm))
-  have hmem := a4_r22_comm_mem rfl ⟨z4, hz4_alt⟩ hr4_comm
-  dsimp only at hmem
-  rcases hmem with h | h | h | h
-  · exact Or.inl (hz_emb.symm.trans (by rw [h]; exact hemb 1 1 (fun _ => rfl) rfl))
-  · exact Or.inr (Or.inl (hz_emb.symm.trans
-      (by rw [h]; exact hemb _ _ (by decide) rfl)))
-  · exact Or.inr (Or.inr (Or.inl (hz_emb.symm.trans
-      (by rw [h]; exact hemb _ _ (by decide) rfl))))
-  · exact Or.inr (Or.inr (Or.inr (hz_emb.symm.trans
-      (by rw [h]; exact hemb _ _ (by decide) rfl))))
+  have hlift {p : Perm (Fin 4)} {q : Perm (Fin 5)}
+      (h : z4 = p) (hpq : ∀ i : Fin 4, (p i).castSucc = q i.castSucc) (hq4 : q 4 = 4) :
+      z.val = q :=
+    hz_emb.symm.trans (h ▸ hemb p q hpq hq4)
+  rcases a4_r22_comm_mem ⟨z4, hz4_alt⟩ hr4_comm with h | h | h | h
+  · exact Or.inl (hlift h (fun _ => rfl) rfl)
+  · exact Or.inr (Or.inl (hlift h (by decide) rfl))
+  · exact Or.inr (Or.inr (Or.inl (hlift h (by decide) rfl)))
+  · exact Or.inr (Or.inr (Or.inr (hlift h (by decide) rfl)))
 
-private theorem a5_r3_comm_mem {r3 : Perm (Fin 5)}
-    (hr : r3 = ⟨![1, 2, 0, 3, 4], ![2, 0, 1, 3, 4], by decide, by decide⟩)
-    (z : alternatingGroup (Fin 5)) (hrz : r3 * z.val = z.val * r3) :
-    z.val = 1 ∨ z.val = r3 ∨ z.val = r3 * r3 := by
-  subst hr
+private theorem a5_r3_comm_mem
+    (z : alternatingGroup (Fin 5))
+    (hrz : (Equiv.swap (0 : Fin 5) 2 * Equiv.swap 0 1) * z.val =
+      z.val * (Equiv.swap 0 2 * Equiv.swap 0 1)) :
+    let p3 : Perm (Fin 5) := ⟨![1, 2, 0, 3, 4], ![2, 0, 1, 3, 4], by decide, by decide⟩
+    z.val = 1 ∨ z.val = p3 ∨ z.val = p3 * p3 := by
   let p3 : Perm (Fin 5) := ⟨![1, 2, 0, 3, 4], ![2, 0, 1, 3, 4], by decide, by decide⟩
+  rw [show (Equiv.swap (0 : Fin 5) 2 * Equiv.swap 0 1) = p3 by decide] at hrz
   have hp3_sign : Perm.sign p3 = 1 := by
     rw [show p3 = Equiv.swap 0 2 * Equiv.swap 0 1 by decide, map_mul,
-      Perm.sign_swap (by decide), Perm.sign_swap (by decide)]; rfl
-  have happ : ∀ i : Fin 5, p3 (z.val i) = z.val (p3 i) := fun i =>
+      Perm.sign_swap (by decide), Perm.sign_swap (by decide)]
+    rfl
+  have happ (i : Fin 5) : p3 (z.val i) = z.val (p3 i) :=
     congrArg (fun q : Perm (Fin 5) => q i) hrz
   have hfix : ∀ i : Fin 5, p3 i = i → i = 3 ∨ i = 4 := by decide
-  have hz3 : z.val 3 = 3 ∨ z.val 3 = 4 := hfix _ (by rw [happ 3]; rfl)
-  have hz4 : z.val 4 = 3 ∨ z.val 4 = 4 := hfix _ (by rw [happ 4]; rfl)
-  have hz1 : z.val 1 = p3 (z.val 0) := (happ 0).symm
-  have hz2 : z.val 2 = p3 (z.val 1) := (happ 1).symm
-  have hmk : ∀ p : Perm (Fin 5), z.val 0 = p 0 → z.val 1 = p 1 → z.val 2 = p 2 → z.val 3 = p 3 →
-      z.val 4 = p 4 → z.val = p := fun p e0 e1 e2 e3 e4 => Perm.ext fun i => by
+  have h34 : (z.val 3 = 3 ∧ z.val 4 = 4) ∨ (z.val 3 = 4 ∧ z.val 4 = 3) := by
+    have hne : z.val 3 ≠ z.val 4 := z.val.injective.ne (by decide)
+    rcases hfix _ (happ 3) with h3 | h3 <;> rcases hfix _ (happ 4) with h4 | h4
+    · exact absurd (h3.trans h4.symm) hne
+    · exact Or.inl ⟨h3, h4⟩
+    · exact Or.inr ⟨h3, h4⟩
+    · exact absurd (h3.trans h4.symm) hne
+  have h0ne {c : Fin 5} (hc : p3 c = c) : z.val 0 ≠ c := fun h =>
+    (by decide : (1 : Fin 5) ≠ 0) (z.val.injective ((happ 0).symm.trans (h ▸ hc) |>.trans h.symm))
+  have h0ne3 : z.val 0 ≠ 3 := h0ne (by decide)
+  have h0ne4 : z.val 0 ≠ 4 := h0ne (by decide)
+  have hpow : ∀ (a : Fin 5) (b : Bool), a ≠ 3 → a ≠ 4 → ∀ i : Fin 5,
+      (match i with
+      | ⟨0, _⟩ => a
+      | ⟨1, _⟩ => p3 a
+      | ⟨2, _⟩ => p3 (p3 a)
+      | ⟨3, _⟩ => if b then 3 else 4
+      | ⟨4, _⟩ => if b then 4 else 3) =
+        (p3 ^ a.val * if b then 1 else Equiv.swap (3 : Fin 5) 4) i := by decide
+  have hform (b : Bool) (h3 : z.val 3 = if b then 3 else 4) (h4 : z.val 4 = if b then 4 else 3) :
+      z.val = p3 ^ (z.val 0).val * if b then 1 else Equiv.swap (3 : Fin 5) 4 := by
+    refine Perm.ext fun i => ?_
+    rw [← hpow (z.val 0) b h0ne3 h0ne4 i]
     match i with
-    | ⟨0, _⟩ => exact e0 | ⟨1, _⟩ => exact e1 | ⟨2, _⟩ => exact e2
-    | ⟨3, _⟩ => exact e3 | ⟨4, _⟩ => exact e4
-  have hsign : Perm.sign z.val = 1 := z.property
-  rcases hz3 with h3 | h3 <;> rcases hz4 with h4 | h4
-  · exact absurd (z.val.injective (h3.trans h4.symm)) (by decide)
-  · match h0 : z.val 0 with
-    | ⟨3, _⟩ => exact absurd (z.val.injective (h0.trans h3.symm)) (by decide)
-    | ⟨4, _⟩ => exact absurd (z.val.injective (h0.trans h4.symm)) (by decide)
-    | ⟨0, _⟩ =>
-      change z.val 0 = 0 at h0; rw [h0] at hz1; rw [hz1] at hz2
-      exact Or.inl (hmk 1 h0 (hz1.trans (by decide)) (hz2.trans (by decide)) h3 h4)
-    | ⟨1, _⟩ =>
-      change z.val 0 = 1 at h0; rw [h0] at hz1; rw [hz1] at hz2
-      exact Or.inr (Or.inl (hmk p3 h0 (hz1.trans (by decide)) (hz2.trans (by decide)) h3 h4))
-    | ⟨2, _⟩ =>
-      change z.val 0 = 2 at h0; rw [h0] at hz1; rw [hz1] at hz2
-      exact Or.inr (Or.inr
-        (hmk (p3 * p3) h0 (hz1.trans (by decide)) (hz2.trans (by decide)) h3 h4))
+    | ⟨0, _⟩ => rfl
+    | ⟨1, _⟩ => exact (happ 0).symm
+    | ⟨2, _⟩ => exact (happ 1).symm.trans (congrArg p3 (happ 0).symm)
+    | ⟨3, _⟩ => exact h3
+    | ⟨4, _⟩ => exact h4
+  rcases h34 with ⟨h3, h4⟩ | ⟨h3, h4⟩
+  · have hzeq : z.val = p3 ^ (z.val 0).val := by
+      simpa only [↓reduceIte, mul_one] using hform true h3 h4
+    match hw : z.val 0 with
+    | ⟨0, _⟩ => exact Or.inl (by simpa only [hw, pow_zero] using hzeq)
+    | ⟨1, _⟩ => exact Or.inr (Or.inl (by simpa only [hw, pow_one] using hzeq))
+    | ⟨2, _⟩ => exact Or.inr (Or.inr (by simpa only [hw, pow_two] using hzeq))
+    | ⟨3, _⟩ => exact absurd hw h0ne3
+    | ⟨4, _⟩ => exact absurd hw h0ne4
   · exfalso
-    have hs34 : Perm.sign (Equiv.swap (3 : Fin 5) 4) = -1 := Perm.sign_swap (by decide)
-    match h0 : z.val 0 with
-    | ⟨3, _⟩ => exact absurd (z.val.injective (h0.trans h4.symm)) (by decide)
-    | ⟨4, _⟩ => exact absurd (z.val.injective (h0.trans h3.symm)) (by decide)
-    | ⟨0, _⟩ =>
-      change z.val 0 = 0 at h0; rw [h0] at hz1; rw [hz1] at hz2
-      have heq := hmk (Equiv.swap 3 4) h0 (hz1.trans (by decide)) (hz2.trans (by decide)) h3 h4
-      rw [heq, hs34] at hsign; exact absurd hsign (by decide)
-    | ⟨1, _⟩ =>
-      change z.val 0 = 1 at h0; rw [h0] at hz1; rw [hz1] at hz2
-      have heq := hmk (p3 * Equiv.swap 3 4) h0 (hz1.trans (by decide)) (hz2.trans (by decide))
-        h3 h4
-      rw [heq, map_mul, hp3_sign, hs34] at hsign; exact absurd hsign (by decide)
-    | ⟨2, _⟩ =>
-      change z.val 0 = 2 at h0; rw [h0] at hz1; rw [hz1] at hz2
-      have heq := hmk (p3 * p3 * Equiv.swap 3 4) h0 (hz1.trans (by decide))
-        (hz2.trans (by decide)) h3 h4
-      rw [heq, map_mul, map_mul, hp3_sign, hs34] at hsign; exact absurd hsign (by decide)
-  · exact absurd (z.val.injective (h3.trans h4.symm)) (by decide)
+    have hzeq : z.val = p3 ^ (z.val 0).val * Equiv.swap (3 : Fin 5) 4 := by
+      simpa only [Bool.false_eq_true, ↓reduceIte] using hform false h3 h4
+    have hsign : Perm.sign z.val = 1 := z.property
+    rw [hzeq, map_mul, map_pow, hp3_sign, one_pow, one_mul, Perm.sign_swap (by decide)] at hsign
+    exact absurd hsign (by decide)
 
 /-- `A₅ = alternatingGroup (Fin 5)` is a CA-group (hence a TI-centralizer group). -/
 theorem isCAGroup_alternating5 : IsCAGroup (alternatingGroup (Fin 5)) := by
-  let p5 : Perm (Fin 5) := ⟨![1, 2, 3, 4, 0], ![4, 0, 1, 2, 3], by decide, by decide⟩
-  have hr5_fc : Equiv.Perm.IsFiveCycle p5 := by
-    rw [show p5 = ([0, 1, 2, 3, 4] : List (Fin 5)).formPerm by decide]
-    exact Equiv.Perm.isFiveCycle_formPerm (by decide) rfl
-  let r5 : alternatingGroup (Fin 5) := ⟨p5, hr5_fc.mem_alternatingGroup⟩
-  let r3 : alternatingGroup (Fin 5) :=
-    ⟨⟨![1, 2, 0, 3, 4], ![2, 0, 1, 3, 4], by decide, by decide⟩, by
-      rw [show (⟨![1, 2, 0, 3, 4], ![2, 0, 1, 3, 4], by decide, by decide⟩ : Perm (Fin 5)) =
-        Equiv.swap 0 2 * Equiv.swap 0 1 by decide]
-      exact mem_alt_two (by decide) (by decide)⟩
-  let r22 : alternatingGroup (Fin 5) :=
-    ⟨⟨![1, 0, 3, 2, 4], ![1, 0, 3, 2, 4], by decide, by decide⟩, by
-      rw [show (⟨![1, 0, 3, 2, 4], ![1, 0, 3, 2, 4], by decide, by decide⟩ : Perm (Fin 5)) =
-        Equiv.swap 0 1 * Equiv.swap 2 3 by decide]
-      exact mem_alt_two (by decide) (by decide)⟩
-  have hr5_ct : r5.val.cycleType = {5} := hr5_fc.cycleType
-  have hr3_ct : r3.val.cycleType = {3} :=
-    cycleType_of_formPerm [0, 1, 2] (by decide) (by decide) (by decide) (by decide)
-  have hr22_ct : r22.val.cycleType = {2, 2} := by
-    rw [show r22.val = Equiv.swap 0 1 * Equiv.swap 2 3 by decide]
-    exact Equiv.Perm.cycleType_swap_mul_swap_of_nodup (by decide)
-  have hr5_ab : ∀ x y : alternatingGroup (Fin 5),
-      r5.val * x.val = x.val * r5.val → r5.val * y.val = y.val * r5.val →
-          x.val * y.val = y.val * x.val := by
-    have hcls : ∀ z : alternatingGroup (Fin 5),
-        r5.val * z.val = z.val * r5.val → ∃ k : ℕ, z.val = r5.val ^ k := by
-      intro z hrz
-      have happ : ∀ i : Fin 5, p5 (z.val i) = z.val (p5 i) := fun i =>
-        congrArg (fun q : Perm (Fin 5) => q i) hrz
-      have hz1 : z.val 1 = p5 (z.val 0) := (happ 0).symm
-      have hz2 : z.val 2 = p5 (z.val 1) := (happ 1).symm
-      have hz3 : z.val 3 = p5 (z.val 2) := (happ 2).symm
-      have hz4 : z.val 4 = p5 (z.val 3) := (happ 3).symm
-      refine ⟨(z.val 0).val, Perm.ext fun i => ?_⟩
-      have hpow : ∀ k : Fin 5, z.val 0 = k → z.val i = (p5 ^ k.val) i := fun k hk => by
-        rw [hk] at hz1; rw [hz1] at hz2; rw [hz2] at hz3; rw [hz3] at hz4
-        fin_cases k <;> fin_cases i <;>
-          first | exact hk.trans (by decide) | exact hz1.trans (by decide)
-                | exact hz2.trans (by decide) | exact hz3.trans (by decide)
-                | exact hz4.trans (by decide)
-      exact hpow (z.val 0) rfl
-    intro x y hx hy
-    obtain ⟨kx, hkx⟩ := hcls x hx
-    obtain ⟨ky, hky⟩ := hcls y hy
-    rw [hkx, hky, ← pow_add, ← pow_add, add_comm]
-  have hr3_ab : ∀ x y : alternatingGroup (Fin 5),
-      r3.val * x.val = x.val * r3.val → r3.val * y.val = y.val * r3.val →
-          x.val * y.val = y.val * x.val := by
-    intro x y hx hy
-    rcases a5_r3_comm_mem rfl x hx with h1 | h1 | h1 <;>
-      rcases a5_r3_comm_mem rfl y hy with h2 | h2 | h2 <;>
-      rw [h1, h2] <;> group
-  have hr22_ab : ∀ x y : alternatingGroup (Fin 5),
-      r22.val * x.val = x.val * r22.val → r22.val * y.val = y.val * r22.val →
-          x.val * y.val = y.val * x.val := by
-    intro x y hx hy
-    rcases a5_r22_comm_mem rfl x hx with h1 | h1 | h1 | h1 <;>
-      rcases a5_r22_comm_mem rfl y hy with h2 | h2 | h2 | h2 <;>
-      rw [h1, h2] <;> decide
   intro a ha
   rcases cycleType_alternating_le_five le_rfl ha with h5 | h3 | h22
-  · exact centralizer_abelian_alternating_of_perm_conj
-      (Equiv.Perm.isConj_iff_cycleType_eq.mpr (hr5_ct.trans h5.symm)) hr5_ab
-  · exact centralizer_abelian_alternating_of_perm_conj
-      (Equiv.Perm.isConj_iff_cycleType_eq.mpr (hr3_ct.trans h3.symm)) hr3_ab
-  · exact centralizer_abelian_alternating_of_perm_conj
-      (Equiv.Perm.isConj_iff_cycleType_eq.mpr (hr22_ct.trans h22.symm)) hr22_ab
+  · let p5 : Perm (Fin 5) := ⟨![1, 2, 3, 4, 0], ![4, 0, 1, 2, 3], by decide, by decide⟩
+    have hr5_fc : Equiv.Perm.IsFiveCycle p5 := by
+      rw [show p5 = ([0, 1, 2, 3, 4] : List (Fin 5)).formPerm by decide]
+      exact Equiv.Perm.isFiveCycle_formPerm (by decide) rfl
+    let r5 : alternatingGroup (Fin 5) := ⟨p5, hr5_fc.mem_alternatingGroup⟩
+    refine centralizer_abelian_alternating_of_perm_conj (r := r5)
+      (hr5_fc.cycleType.trans h5.symm) fun x y hx hy => ?_
+    have hcls (z : alternatingGroup (Fin 5)) (hrz : p5 * z.val = z.val * p5) :
+        z.val = p5 ^ (z.val 0).val := Perm.ext fun i => by
+      have h0 : ∀ a : Fin 5, (p5 ^ a.val) 0 = a := by decide
+      simpa only [h0] using perm_comm_apply_eq_pow hrz (h0 (z.val 0)).symm (m := i.val)
+    rw [hcls x hx, hcls y hy, ← pow_add, ← pow_add, add_comm]
+  · refine centralizer_abelian_alternating_of_perm_conj
+      (r := ⟨Equiv.swap 0 2 * Equiv.swap 0 1, mem_alt_two (by decide) (by decide)⟩)
+      ((cycleType_of_formPerm [0, 1, 2] (by decide) (by decide) (by decide) (by decide)).trans
+        h3.symm) fun x y hx hy => ?_
+    rcases a5_r3_comm_mem x hx with h1 | h1 | h1 <;>
+      rcases a5_r3_comm_mem y hy with h2 | h2 | h2 <;>
+      rw [h1, h2] <;> group
+  · refine centralizer_abelian_alternating_of_perm_conj
+      (r := ⟨Equiv.swap 0 1 * Equiv.swap 2 3, mem_alt_two (by decide) (by decide)⟩)
+      ((Equiv.Perm.cycleType_swap_mul_swap_of_nodup (by decide)).trans h22.symm)
+      fun x y hx hy => ?_
+    rcases a5_r22_comm_mem x hx with h1 | h1 | h1 | h1 <;>
+      rcases a5_r22_comm_mem y hy with h2 | h2 | h2 | h2 <;>
+      rw [h1, h2] <;> decide
 
 theorem isTICentralizerGroup_alternating5 : IsTICentralizerGroup (alternatingGroup (Fin 5)) :=
   isCAGroup_alternating5.isTICentralizerGroup
@@ -2374,12 +2176,13 @@ theorem computes_a5And4Witness : a5And4Witness.Computes a5 (andFn 4) := by
         Equiv.swap 1 4 * Equiv.swap 1 3 by decide]
       exact mem_alt_two (by decide) (by decide)⟩
   have hcomm : qRetarg * (a5 * g0 * a5⁻¹ * g0⁻¹) * qRetarg⁻¹ = a5 := by
-    apply Subtype.ext; decide
+    apply Subtype.ext
+    decide
   have hand : andFn 4 x = (x 0 && x 1 && x 2 && x 3) := by
     rw [Bool.eq_iff_iff]
     simp only [andFn, decide_eq_true_eq, Bool.and_eq_true]
     constructor
-    · intro h; exact ⟨⟨⟨h 0, h 1⟩, h 2⟩, h 3⟩
+    · exact fun h => ⟨⟨⟨h 0, h 1⟩, h 2⟩, h 3⟩
     · rintro ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ i
       match i with
       | ⟨0, _⟩ => exact h0 | ⟨1, _⟩ => exact h1 | ⟨2, _⟩ => exact h2 | ⟨3, _⟩ => exact h3
@@ -2476,7 +2279,9 @@ theorem commFiber_eq_leftCoset {G : Type*} [Group G] {a v g0 : G} (hv : v ≠ 1)
           _ = a⁻¹ * h := by group
       change a * (g0 * h) * a⁻¹ * (g0 * h)⁻¹ = v
       calc a * (g0 * h) * a⁻¹ * (g0 * h)⁻¹
-          = a * g0 * (h * a⁻¹) * h⁻¹ * g0⁻¹ := by rw [mul_inv_rev]; group
+          = a * g0 * (h * a⁻¹) * h⁻¹ * g0⁻¹ := by
+              rw [mul_inv_rev]
+              group
         _ = a * g0 * (a⁻¹ * h) * h⁻¹ * g0⁻¹ := by rw [hc']
         _ = a * g0 * a⁻¹ * g0⁻¹ := by group
         _ = v := hg0'
@@ -2542,7 +2347,7 @@ theorem a5WeakAndOr2Len6_spec :
     by simp [a5WeakAndOr2Len6, len6CommTemplate],
     by simp [a5WeakAndOr2Len6, len6CommTemplate], ?_, by decide⟩
   intro x
-  have hval : x = ![x 0, x 1, x 2] := by funext i; fin_cases i <;> rfl
+  have hval : x = ![x 0, x 1, x 2] := funext fun i => by fin_cases i <;> rfl
   rw [hval]
   cases x 0 <;> cases x 1 <;> cases x 2 <;> decide
 
@@ -2579,7 +2384,7 @@ theorem s3And3Witness233_spec :
     by simp [s3And3Witness233], by simp [s3And3Witness233], by simp [s3And3Witness233],
     by decide, ?_⟩
   intro x
-  have hval : x = ![x 0, x 1, x 2] := by funext i; fin_cases i <;> rfl
+  have hval : x = ![x 0, x 1, x 2] := funext fun i => by fin_cases i <;> rfl
   rw [hval]
   cases x 0 <;> cases x 1 <;> cases x 2 <;> decide
 
@@ -2628,7 +2433,7 @@ theorem a5And3Witness233_spec :
     by simp [a5And3Witness233], by simp [a5And3Witness233], by simp [a5And3Witness233],
     by decide, ?_⟩
   intro x
-  have hval : x = ![x 0, x 1, x 2] := by funext i; fin_cases i <;> rfl
+  have hval : x = ![x 0, x 1, x 2] := funext fun i => by fin_cases i <;> rfl
   rw [hval]
   cases x 0 <;> cases x 1 <;> cases x 2 <;> decide
 
@@ -2646,7 +2451,8 @@ theorem not_computes_andFn_of_sign_neg_one {w n : ℕ} (hn : 2 ≤ n)
   let x11 : Fin n → Bool := fun _ => true
   let i0 : Fin n := ⟨0, by omega⟩
   let i1 : Fin n := ⟨1, by omega⟩
-  have h01ne : i0 ≠ i1 := by intro h; have := congrArg Fin.val h; simp [i0, i1] at this
+  have h01ne : i0 ≠ i1 := fun h => by
+    simpa [i0, i1] using congrArg Fin.val h
   let x01 : Fin n → Bool := Function.update x11 i0 false
   let x10 : Fin n → Bool := Function.update x11 i1 false
   let x00 : Fin n → Bool := Function.update x01 i1 false
@@ -2679,19 +2485,18 @@ theorem not_computes_andFn_of_sign_neg_one {w n : ℕ} (hn : 2 ≤ n)
         _ = _ := by rw [mul_mul_mul_comm]
   have hrel : Q.eval x11 * Q.eval x00 = Q.eval x01 * Q.eval x10 := by
     simpa only [MonoidProgram.eval_eq_prod] using hprod Q.toList
-  have e11 : Q.eval x11 = -1 := by rw [hQ]; simp [andFn, x11]
-  have e01 : Q.eval x01 = 1 := by
-    rw [hQ]; have : andFn n x01 = false := by
-      simp only [andFn, decide_eq_false_iff_not, not_forall]; exact ⟨i0, by simp [x01]⟩
-    simp [this]
-  have e10 : Q.eval x10 = 1 := by
-    rw [hQ]; have : andFn n x10 = false := by
-      simp only [andFn, decide_eq_false_iff_not, not_forall]; exact ⟨i1, by simp [x10]⟩
-    simp [this]
-  have e00 : Q.eval x00 = 1 := by
-    rw [hQ]; have : andFn n x00 = false := by
-      simp only [andFn, decide_eq_false_iff_not, not_forall]; exact ⟨i1, by simp [x00]⟩
-    simp [this]
+  have e11 : Q.eval x11 = -1 := by
+    rw [hQ]
+    simp [andFn, x11]
+  have hfalse (y : Fin n → Bool) (i : Fin n) (hi : y i = false) : Q.eval y = 1 := by
+    have hy : andFn n y = false := by
+      simp only [andFn, decide_eq_false_iff_not, not_forall]
+      exact ⟨i, by simp [hi]⟩
+    rw [hQ, hy]
+    rfl
+  have e01 : Q.eval x01 = 1 := hfalse x01 i0 (by simp [x01])
+  have e10 : Q.eval x10 = 1 := hfalse x10 i1 (by simp [x10])
+  have e00 : Q.eval x00 = 1 := hfalse x00 i1 (by simp [x00])
   rw [e11, e00, e01, e10] at hrel
   exact absurd hrel (by decide)
 
