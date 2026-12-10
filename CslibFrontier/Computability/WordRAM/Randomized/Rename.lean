@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 import CslibFrontier.Computability.Program.Map
 import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
 import CslibFrontier.Tactic.SuppCases
@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.SuppCases
 Generic low-fan-out lemmas lifting structured deterministic Word-RAM execution and single
 deterministic steps into flat randomized evaluation along injective register embeddings
 `f : Fin m → Fin n`, functoriality of `Code.rename`, and memory-tail preservation for
-`Cslib.WordRAM.Resizable.ExecRandBounded`.
+`Cslib.WordRAM.ExecRandBounded`.
 
 ## Main results
 
@@ -38,8 +38,6 @@ public section
 open scoped ENNReal
 
 namespace Cslib.WordRAM
-
-open Cslib.WordRAM.Resizable
 
 /-- Composing two register renamings agrees with renaming by their composition. -/
 theorem Code.rename_comp {B : Basis} {k₁ k₂ k₃ : ℕ} (g₁ : Fin k₁ → Fin k₂) (g₂ : Fin k₂ → Fin k₃)

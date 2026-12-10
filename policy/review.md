@@ -286,8 +286,8 @@ for the whole PR and in a few lines each, with declaration names:
    pre-existing helpers in the file into the acceptance gate. Check ordinary new test files for
    `module` headers (barring documented internal, metaprogramming or axiom access;
    [Public surface under the module system](../CONTRIBUTING.md#public-surface-under-the-module-system)),
-   inspect CI's pure-lemma import and hub-impact notices (`scripts/check_dead_code.py --pure-imports`,
-   `scripts/check_hub_impact.py`), and inspect the diff for proof-only `public import`s or newly
+   inspect CI's unused-import and hub-impact notices (`scripts/frontier_lint.py dead-code --pure-imports`
+   in `lean-advisory-notices`, `scripts/check_hub_impact.py`), and inspect the diff for proof-only `public import`s or newly
    added cross-topic heavy-leaf `public import`s that should be demoted to plain `import` or split.
    Registered automation—such as a
    `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use

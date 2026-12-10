@@ -53,7 +53,9 @@ variable {L : Language.{u, v}} [L.IsRelational] (v : Vocabulary L)
 
 open ComputableInPolyTime
 
-private theorem termValue_poly {α : Type w} (t : (Ordered.language L).Term α)
+/-- Evaluating a fixed ordered first-order term is polynomial-time in the universe size and
+assignment. -/
+theorem computableInPolyTime_termValue {α : Type w} (t : (Ordered.language L).Term α)
     {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ} {σ : γ → α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hσ : ∀ x, ComputableInPolyTime (fun a => σ a x) enc encUnary) :
@@ -69,7 +71,9 @@ private theorem termValue_poly {α : Type w} (t : (Ordered.language L).Term α)
       | one => exact const 1
       | max => exact unary_sub.comp (hn.prod (const 1))
 
-private theorem valuesIndex_poly {k : ℕ} {γ : Type} {enc : γ ↪ List Bool}
+/-- Computing the colexicographic tuple index of a fixed-arity tuple of unary coordinates is
+polynomial-time. -/
+theorem computableInPolyTime_valuesIndex {k : ℕ} {γ : Type} {enc : γ ↪ List Bool}
     {n : γ → ℕ} {xs : γ → Fin k → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hxs : ∀ j, ComputableInPolyTime (fun a => xs a j) enc encUnary) :
@@ -90,7 +94,7 @@ private theorem relBit_poly {k : ℕ} (r : (Ordered.language L).Relations k)
   | inl r =>
     exact bitsGetDWithInput
       (v.computableInPolyTime_table ⟨_, r⟩ ha)
-      (valuesIndex_poly ha.fst' hxs) false
+      (computableInPolyTime_valuesIndex ha.fst' hxs) false
   | inr r =>
     cases r with
     | le => exact unary_le' (hxs 0) (hxs 1)
@@ -110,11 +114,12 @@ private theorem foEval_poly {α : Type w} {k : ℕ}
     intro γ enc a σ xs ha hσ hxs
     have hv (z) : ComputableInPolyTime (fun y => Sum.elim (σ y) (xs y) z) enc encUnary :=
       z.casesOn hσ hxs
-    exact beq (termValue_poly s ha.fst' hv) (termValue_poly t ha.fst' hv)
+    exact beq (computableInPolyTime_termValue s ha.fst' hv)
+      (computableInPolyTime_termValue t ha.fst' hv)
   | rel r ts =>
     intro γ enc a σ xs ha hσ hxs
     exact relBit_poly v r ha fun j =>
-      termValue_poly (ts j) ha.fst' fun z => z.casesOn hσ hxs
+      computableInPolyTime_termValue (ts j) ha.fst' fun z => z.casesOn hσ hxs
   | imp φ ψ ihφ ihψ =>
     intro γ enc a σ xs ha hσ hxs
     exact bool_or.comp ((bool_not.comp (ihφ ha hσ hxs)).prod (ihψ ha hσ hxs))
@@ -143,7 +148,8 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
   | rel r ts =>
     intro γ enc a tables σ ha ht hσ
     exact bitsGetDWithInput ((listGetD []).comp (ht.prod (const (relIndex r))))
-      (valuesIndex_poly ha.fst' (fun j => termValue_poly (ts j) ha.fst' hσ)) false
+      (computableInPolyTime_valuesIndex ha.fst'
+        (fun j => computableInPolyTime_termValue (ts j) ha.fst' hσ)) false
   | neg φ ih =>
     intro γ enc a tables σ ha ht hσ
     exact bool_not.comp (ih ha ht hσ)
@@ -174,7 +180,8 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
       iterateWithInput_of_bounded_growth hcount (const []) hstep
         ⟨hcount.polyBounded, fun x state => by simp [tableStep, encBits]⟩
     exact bitsGetDWithInput hiter
-      (valuesIndex_poly ha.fst' (fun j => termValue_poly (ts j) ha.fst' hσ)) false
+      (computableInPolyTime_valuesIndex ha.fst'
+        (fun j => computableInPolyTime_termValue (ts j) ha.fst' hσ)) false
 
 /-- Every fixed raw formula's bounded evaluator has a native polynomial-time implementation.
 The free variables may be any fixed family of polynomial-time numerical inputs. Formation is

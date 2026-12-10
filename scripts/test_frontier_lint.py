@@ -135,10 +135,11 @@ class WrapperUnitTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             written = summary.read_text(encoding="utf-8")
             self.assertEqual(written.count("skipped: no build outputs"), 1)
-            with contextlib.redirect_stderr(io.StringIO()):
-                with self.assertRaises(SystemExit) as ctx:
-                    fl.build_parser().parse_args(["tactics", "--summary-out", str(summary)])
-                self.assertEqual(ctx.exception.code, 2)
+            for subcmd in ("tactics", "dead-code"):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as ctx:
+                        fl.build_parser().parse_args([subcmd, "--summary-out", str(summary)])
+                    self.assertEqual(ctx.exception.code, 2)
 
     def test_cslib_tactic_modules_classified_in_frontier_lint(self) -> None:
         """Every `CslibFrontier/Tactic/**/*.lean` module is classified in `FrontierLint.lean`."""
@@ -171,6 +172,359 @@ class WrapperUnitTests(unittest.TestCase):
             "Unclassified CslibFrontier/Tactic/ module(s); add pure proof tactics to "
             "`cslibPureTactics` in scripts/FrontierLint.lean (or non-pure helpers to non_pure here).",
         )
+
+    def test_dead_code_baseline_schema(self) -> None:
+        baseline = fl.load_dead_code_baseline(fl.DEFAULT_DEAD_CODE_BASELINE)
+        self.assertIsInstance(baseline, dict)
+        for path, keys in baseline.items():
+            self.assertTrue(path.startswith(fl.CHECKED_ROOTS), path)
+            for k in keys:
+                self.assertIn(":", k, (path, k))
+                self.assertIn(k.split(":", 1)[0], {"private", "import", "duplicate_import"}, (path, k))
+
+    def test_find_import_all_targets_ignores_comments(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fl-ia-") as tmp:
+            root = pathlib.Path(tmp)
+            (root / "CslibFrontier").mkdir()
+            (root / "CslibFrontier" / "Client.lean").write_text(
+                "module\n"
+                "-- import all CslibFrontier.CommentedOut\n"
+                "import all CslibFrontier.RealTarget\n"
+                "public import CslibFrontier.Init\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(fl.find_import_all_targets(root), {"CslibFrontier.RealTarget"})
+
+    @staticmethod
+    def _git(cwd: pathlib.Path, *args: str) -> str:
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        return subprocess.check_output(["git", *args], cwd=cwd, env=env, text=True).strip()
+
+    def test_dead_code_classify_added_refactored_and_preexisting(self) -> None:
+        _git = self._git
+
+        with tempfile.TemporaryDirectory(prefix="fl-dc-git-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "CslibFrontier").mkdir()
+            f_mod = root / "CslibFrontier" / "Mod.lean"
+            f_mod.write_text(
+                "module\n"
+                "import Mathlib.Tactic.Ring\n"
+                "import Mathlib.Tactic.Ring\n"
+                "import Mathlib.Tactic.Linarith\n"
+                "private theorem old_dead : True := trivial\n"
+                "private theorem will_orphan : True := trivial\n"
+                "@[simp]\n"
+                "private theorem lost_attr : True := trivial\n"
+                "theorem live : True := will_orphan\n",
+                encoding="utf-8",
+            )
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            # Edit Mod.lean: keep old_dead & dup Ring, orphan will_orphan, remove @[simp] on lost_attr,
+            # add new_dead, add duplicate Linarith, and add a brand new file Added.lean.
+            f_mod.write_text(
+                "module\n"
+                "import Mathlib.Tactic.Ring\n"
+                "import Mathlib.Tactic.Ring\n"
+                "import Mathlib.Tactic.Linarith\n"
+                "import Mathlib.Tactic.Linarith\n"
+                "private theorem old_dead : True := trivial\n"
+                "private theorem will_orphan : True := trivial\n"
+                "private theorem lost_attr : True := trivial\n"
+                "private theorem new_dead : True := trivial\n"
+                "theorem live : True := trivial\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier" / "Added.lean").write_text("module\n", encoding="utf-8")
+
+            _, added, mod_map = fl.changed_dead_code_files(root, base)
+            self.assertEqual(added, ["CslibFrontier/Added.lean"])
+            self.assertEqual(mod_map, {"CslibFrontier/Mod.lean": "CslibFrontier/Mod.lean"})
+
+            findings = [
+                fl.Finding("duplicate_import", "CslibFrontier/Mod.lean", 3, "dup ring", "Mathlib.Tactic.Ring"),
+                fl.Finding("duplicate_import", "CslibFrontier/Mod.lean", 5, "dup lin", "Mathlib.Tactic.Linarith"),
+                fl.Finding("import", "CslibFrontier/Mod.lean", 2, "unused ring", "Mathlib.Tactic.Ring"),
+                fl.Finding("import", "CslibFrontier/Mod.lean", 4, "unused lin", "Mathlib.Tactic.Linarith"),
+                fl.Finding("private", "CslibFrontier/Mod.lean", 6, "old dead", "old_dead"),
+                fl.Finding("private", "CslibFrontier/Mod.lean", 7, "orphaned", "will_orphan"),
+                fl.Finding("private", "CslibFrontier/Mod.lean", 8, "lost attr", "lost_attr"),
+                fl.Finding("private", "CslibFrontier/Mod.lean", 9, "new dead", "new_dead"),
+                fl.Finding("private", "CslibFrontier/Added.lean", 2, "added dead", "added_dead"),
+            ]
+            baseline = {"CslibFrontier/Mod.lean": ["import:Mathlib.Tactic.Ring"]}
+            new_fs, pre_fs = fl.classify_dead_code_findings(
+                root, base, findings, set(added), mod_map, baseline,
+                pure_imports=False, whole_file=False,
+            )
+            self.assertEqual(
+                {(f.path, f.rule, f.name) for f in pre_fs},
+                {
+                    ("CslibFrontier/Mod.lean", "duplicate_import", "Mathlib.Tactic.Ring"),
+                    ("CslibFrontier/Mod.lean", "import", "Mathlib.Tactic.Ring"),
+                    ("CslibFrontier/Mod.lean", "private", "old_dead"),
+                },
+            )
+            self.assertEqual(
+                {(f.path, f.rule, f.name) for f in new_fs},
+                {
+                    ("CslibFrontier/Mod.lean", "duplicate_import", "Mathlib.Tactic.Linarith"),
+                    ("CslibFrontier/Mod.lean", "import", "Mathlib.Tactic.Linarith"),
+                    ("CslibFrontier/Mod.lean", "private", "will_orphan"),
+                    ("CslibFrontier/Mod.lean", "private", "lost_attr"),
+                    ("CslibFrontier/Mod.lean", "private", "new_dead"),
+                    ("CslibFrontier/Added.lean", "private", "added_dead"),
+                },
+            )
+
+    def test_dead_code_missing_build_fails_gate_and_skips_advisory(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fl-dc-miss-") as tmp:
+            root = pathlib.Path(tmp)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc_gate = fl.main([
+                    "dead-code", "--all", "--root", str(root), "--lib-dir", str(root / "missing-lib"),
+                ])
+            self.assertEqual(rc_gate, 1)
+            self.assertIn("requires compiled `.olean` outputs", err.getvalue())
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc_adv = fl.main([
+                    "dead-code", "--pure-imports", "--all", "--root", str(root),
+                    "--lib-dir", str(root / "missing-lib"),
+                ])
+            self.assertEqual(rc_adv, 0)
+            self.assertIn("skipped: no build outputs", out.getvalue())
+
+    def test_dead_code_baseline_ratchet_only_shrinks(self) -> None:
+        _git = self._git
+        with tempfile.TemporaryDirectory(prefix="fl-dc-ratchet-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "scripts").mkdir()
+            bl = root / "scripts/dead_code_baseline.json"
+            bl.write_text('{"CslibFrontier/A.lean": ["import:Mathlib.Tactic.Ring"]}\n', encoding="utf-8")
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            # Increasing the baseline fails even with zero changed Lean files.
+            bl.write_text(
+                '{"CslibFrontier/A.lean": ["import:Mathlib.Tactic.Ring", "private:foo"]}\n',
+                encoding="utf-8",
+            )
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc_bad = fl.main(["dead-code", "--base", base, "--root", str(root)])
+            self.assertEqual(rc_bad, 1)
+            self.assertIn("ratchet violation", err.getvalue())
+
+            # Shrinking the baseline passes.
+            bl.write_text("{}\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc_ok = fl.main(["dead-code", "--base", base, "--root", str(root)])
+            self.assertEqual(rc_ok, 0)
+
+    def test_dead_code_stale_baseline_does_not_mask_new_findings(self) -> None:
+        _git = self._git
+        with tempfile.TemporaryDirectory(prefix="fl-dc-stale-bl-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "CslibFrontier").mkdir()
+            f_mod = root / "CslibFrontier" / "Mod.lean"
+            f_mod.write_text(
+                "module\n"
+                "import Mathlib.Tactic.Positivity\n"
+                "import Mathlib.Tactic.NormNum\n"
+                "import Mathlib.Tactic.NormNum\n"
+                "private theorem existing_dead : True := trivial\n"
+                "theorem live : True := trivial\n",
+                encoding="utf-8",
+            )
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            # Introduce: (1) a brand-new unused import (`Ring`, absent at base),
+            # (2) a brand-new duplicate import (`Positivity`, base_dups == 0),
+            # (3) a second duplicate import (`NormNum`, base_dups == 1, head dups == 2),
+            # (4) a brand-new orphaned private decl (`gone_dead`, leaf absent from base_text),
+            # while modifying a body line so `deleted_body` is non-empty.
+            f_mod.write_text(
+                "module\n"
+                "import Mathlib.Tactic.Positivity\n"
+                "import Mathlib.Tactic.Positivity\n"
+                "import Mathlib.Tactic.NormNum\n"
+                "import Mathlib.Tactic.NormNum\n"
+                "import Mathlib.Tactic.NormNum\n"
+                "import Mathlib.Tactic.Ring\n"
+                "private theorem existing_dead : True := by trivial\n"
+                "private theorem gone_dead : True := trivial\n"
+                "theorem live : True := by trivial\n",
+                encoding="utf-8",
+            )
+            _, added, mod_map = fl.changed_dead_code_files(root, base)
+            findings = [
+                fl.Finding("import", "CslibFrontier/Mod.lean", 7, "unused ring", "Mathlib.Tactic.Ring"),
+                fl.Finding("import", "CslibFrontier/Mod.lean", 2, "unused pos", "Mathlib.Tactic.Positivity"),
+                fl.Finding("duplicate_import", "CslibFrontier/Mod.lean", 3, "dup pos", "Mathlib.Tactic.Positivity"),
+                fl.Finding("duplicate_import", "CslibFrontier/Mod.lean", 5, "dup norm 1", "Mathlib.Tactic.NormNum"),
+                fl.Finding("duplicate_import", "CslibFrontier/Mod.lean", 6, "dup norm 2", "Mathlib.Tactic.NormNum"),
+                fl.Finding("private", "CslibFrontier/Mod.lean", 8, "existing dead", "Cslib.existing_dead"),
+                fl.Finding("private", "CslibFrontier/Mod.lean", 9, "gone dead", "Cslib.gone_dead"),
+            ]
+            # Stale baseline entries for Ring, Positivity duplicate, extra NormNum duplicate,
+            # and deleted `gone_dead` must NOT mask newly introduced dead code; valid baseline
+            # entries for pre-existing `Positivity` import and `existing_dead` still apply.
+            baseline = {
+                "CslibFrontier/Mod.lean": [
+                    "import:Mathlib.Tactic.Ring",
+                    "import:Mathlib.Tactic.Positivity",
+                    "duplicate_import:Mathlib.Tactic.Positivity",
+                    "duplicate_import:Mathlib.Tactic.NormNum",
+                    "duplicate_import:Mathlib.Tactic.NormNum",
+                    "private:Cslib.existing_dead",
+                    "private:Cslib.gone_dead",
+                ],
+            }
+            new_fs, pre_fs = fl.classify_dead_code_findings(
+                root, base, findings, set(added), mod_map, baseline,
+                pure_imports=False, whole_file=False,
+            )
+            self.assertEqual(
+                [(f.rule, f.name, f.line) for f in pre_fs],
+                [
+                    ("import", "Mathlib.Tactic.Positivity", 2),
+                    ("duplicate_import", "Mathlib.Tactic.NormNum", 5),
+                    ("private", "Cslib.existing_dead", 8),
+                ],
+            )
+            self.assertEqual(
+                [(f.rule, f.name, f.line) for f in new_fs],
+                [
+                    ("import", "Mathlib.Tactic.Ring", 7),
+                    ("duplicate_import", "Mathlib.Tactic.Positivity", 3),
+                    ("duplicate_import", "Mathlib.Tactic.NormNum", 6),
+                    ("private", "Cslib.gone_dead", 9),
+                ],
+            )
+
+    def test_resolve_binary_stale_mtime_and_run_binary_exit_2_fallback(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fl-bin-") as tmp:
+            root = pathlib.Path(tmp)
+            binary = root / ".lake/build/bin/frontier_lint"
+            src = root / "scripts/FrontierLint.lean"
+            binary.parent.mkdir(parents=True)
+            src.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            binary.chmod(0o755)
+            src.write_text("-- frontier lint\n", encoding="utf-8")
+
+            # Stale binary (mtime < scripts/FrontierLint.lean) falls back to `lake exe frontier_lint`.
+            os.utime(binary, (1_700_000_000, 1_700_000_000))
+            os.utime(src, (1_700_000_100, 1_700_000_100))
+            self.assertEqual(fl.resolve_binary(root), ["lake", "exe", "frontier_lint"])
+
+            # Fresh binary (mtime >= scripts/FrontierLint.lean) is used directly.
+            os.utime(binary, (1_700_000_200, 1_700_000_200))
+            self.assertEqual(fl.resolve_binary(root), [str(binary)])
+
+            # Direct prebuilt binary exiting with status 2 retries once via `lake exe frontier_lint`.
+            ok_out = json.dumps({"summary": True, "scanned": 1, "missing": [], "incomplete": []}) + "\n"
+            calls: list[list[str]] = []
+
+            def fake_run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
+                calls.append(list(cmd))
+                if len(calls) == 1:
+                    return subprocess.CompletedProcess(cmd, 2, stdout="", stderr="usage: frontier_lint tactics ...")
+                return subprocess.CompletedProcess(cmd, 0, stdout=ok_out, stderr="")
+
+            with mock.patch.object(fl.subprocess, "run", side_effect=fake_run):
+                rows = fl.run_binary(
+                    root, "dead-code", root / "lib", scan_all=False,
+                    stdin_text="CslibFrontier.A\n", extra_args=["--pure-imports"],
+                )
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0][0], str(binary))
+            self.assertEqual(calls[1][:3], ["lake", "exe", "frontier_lint"])
+            self.assertEqual(calls[0][1:], calls[1][3:])
+            self.assertEqual(rows, [{"summary": True, "scanned": 1, "missing": [], "incomplete": []}])
+
+            # Already running via `lake` does not retry on exit 2; direct binary does not retry on exit 1.
+            os.utime(binary, (1_700_000_000, 1_700_000_000))
+            lake_err = subprocess.CompletedProcess(["lake"], 2, stdout="", stderr="bad flag")
+            with mock.patch.object(fl.subprocess, "run", return_value=lake_err) as m_lake:
+                with self.assertRaises(RuntimeError):
+                    fl.run_binary(root, "dead-code", root / "lib", scan_all=False, stdin_text="")
+            self.assertEqual(m_lake.call_count, 1)
+
+            os.utime(binary, (1_700_000_200, 1_700_000_200))
+            exit1_err = subprocess.CompletedProcess([str(binary)], 1, stdout="", stderr="boom")
+            with mock.patch.object(fl.subprocess, "run", return_value=exit1_err) as m_e1:
+                with self.assertRaises(RuntimeError):
+                    fl.run_binary(root, "dead-code", root / "lib", scan_all=False, stdin_text="")
+            self.assertEqual(m_e1.call_count, 1)
+
+    def test_dead_code_missing_ilean_fails_gate_and_warns_advisory(self) -> None:
+        _git = self._git
+        with tempfile.TemporaryDirectory(prefix="fl-dc-ilean-") as tmp:
+            root = pathlib.Path(tmp)
+            _git(root, "init", "-q", "-b", "main")
+            _git(root, "config", "user.name", "Test")
+            _git(root, "config", "user.email", "test@example.invalid")
+            (root / "README.md").write_text("base\n", encoding="utf-8")
+            _git(root, "add", "-A")
+            _git(root, "commit", "-qm", "base")
+            base = _git(root, "rev-parse", "HEAD")
+
+            (root / "CslibFrontier").mkdir()
+            (root / "CslibFrontier" / "A.lean").write_text("module\n", encoding="utf-8")
+            lib_dir = root / "lib"
+            lib_dir.mkdir()
+
+            fake_rows = [{
+                "summary": True, "scanned": 1, "extraModUses": 0,
+                "missing": [], "incomplete": ["CslibFrontier/A.lean: missing `.ilean` output"],
+            }]
+            with mock.patch.object(fl, "run_binary", return_value=fake_rows):
+                err_base = io.StringIO()
+                with contextlib.redirect_stderr(err_base):
+                    rc_base = fl.main(["dead-code", "--base", base, "--root", str(root), "--lib-dir", str(lib_dir)])
+                self.assertEqual(rc_base, 1)
+                self.assertIn("missing `.ilean` output", err_base.getvalue())
+                self.assertIn("lake build", err_base.getvalue())
+
+                out_all, err_all = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out_all), contextlib.redirect_stderr(err_all):
+                    rc_all = fl.main(["dead-code", "--all", "--root", str(root), "--lib-dir", str(lib_dir)])
+                self.assertEqual(rc_all, 1)
+                self.assertIn("missing `.ilean` output", err_all.getvalue())
+                self.assertIn("lake build", err_all.getvalue())
+
+                summary_file = root / "pi-summary.md"
+                out_adv = io.StringIO()
+                with contextlib.redirect_stdout(out_adv):
+                    rc_adv = fl.main([
+                        "dead-code", "--pure-imports", "--base", base, "--github",
+                        "--root", str(root), "--lib-dir", str(lib_dir), "--summary-file", str(summary_file),
+                    ])
+                self.assertEqual(rc_adv, 0)
+                written = summary_file.read_text(encoding="utf-8")
+                self.assertIn("Incomplete coverage (1 file(s) not fully scanned)", written)
+                self.assertIn("CslibFrontier/A.lean: missing `.ilean` output", written)
+                self.assertIn("::warning title=Unused imports (incomplete coverage)::", out_adv.getvalue())
 
 
 @unittest.skipUnless(
@@ -454,10 +808,186 @@ theorem manualGrowthStillFlagged : Turing.MultiTapeTM.PolyBounded 0 := by
 end
 """)
 
-    def _run(self, stdin_lines: list[str]) -> tuple[list[dict], dict]:
+        # DeadCode fixtures:
+        # 7a. Pure-lemma leaves for `--pure-imports` tests.
+        cls._compile("CslibFrontier/Demo/PureUnused", """\
+module
+public import Init
+
+public section
+theorem pure_unused_thm : 1 + 1 = 2 := rfl
+end
+""")
+        cls._compile("CslibFrontier/Demo/PureUsed", """\
+module
+public import Init
+
+public section
+theorem pure_used_thm : 2 + 2 = 4 := rfl
+end
+""")
+        cls._compile("CslibFrontier/Demo/PureProofOnly", """\
+module
+public import Init
+
+public section
+theorem pure_proof_only_thm : 3 + 3 = 6 := rfl
+end
+""")
+        # 7b. Target of `import all` (private decl must be exempt).
+        cls._compile("CslibFrontier/Demo/ImportAllTarget", """\
+module
+public import Init
+
+private theorem hidden_for_import_all : True := trivial
+
+public section
+theorem pub_stub : True := trivial
+end
+""")
+        # 7c. Main dead-code fixture: orphaned privates, exemptions (`example`, `@[simp]`, `@[fun_prop]`,
+        # `@[ext]`, `attribute [local simp]`, `local macro`, `## Main`, `-- shake: keep`, mutual rec),
+        # duplicate/subsumed imports, unused/used tactic imports (`Ring` facade!), `--pure-imports`.
+        cls._compile("CslibFrontier/Demo/DeadCodeFixture", """\
+module
+public import Init
+public import CslibFrontier.Demo.PureUsed
+public import CslibFrontier.Demo.PureUnused
+public import CslibFrontier.Demo.PureProofOnly
+public import Mathlib.Tactic.FunProp
+import all CslibFrontier.Demo.ImportAllTarget
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.SplitIfs
+import Mathlib.Tactic.Tauto -- shake: keep
+import CslibFrontier.Demo.PureUsed
+import Mathlib.Tactic.SplitIfs
+import Mathlib.Tactic.Abel
+meta import Mathlib.Tactic.Abel
+
+/-!
+# Dead-code fixture
+
+## Main results
+
+* `listed_private_thm`: intentionally listed in module docstring.
+-/
+
+-- Unmarked declarations outside `public section` in a `module` file have `isPrivateName` in the
+-- kernel, but are NOT source-level `private` declarations and must not be flagged as orphaned `private`.
+theorem unmarked_module_local_thm : True := trivial
+def unmarked_module_local_def : Nat := 99
+/-- Docstring mentioning `private` must not trigger the `private` modifier check. -/
+noncomputable def unmarked_doc_noncomp_def : Nat := Classical.choice ⟨0⟩
+namespace DemoNS
+protected def unmarked_protected_def : Nat := 88
+end DemoNS
+
+public section
+
+private theorem orphan_thm : True := trivial
+private lemma orphan_lem : True := trivial
+private def orphan_def : Nat := 1
+private abbrev orphan_abbrev := Nat
+private noncomputable def orphan_noncomp_def : Nat := Classical.choice ⟨0⟩
+private
+  def multiline_orphan : Nat := 3
+
+private def self_rec_orphan : Nat → Nat
+  | 0 => 0
+  | n + 1 => self_rec_orphan n
+
+mutual
+private def mutEven : Nat → Bool
+  | 0 => true
+  | n + 1 => mutOdd n
+private def mutOdd : Nat → Bool
+  | 0 => false
+  | n + 1 => mutEven n
+end
+
+private theorem used_by_other : True := trivial
+private theorem used_by_example : True := trivial
+private def used_by_guard : Nat := 42
+@[simp] private theorem simp_attr_thm : 1 + 0 = 1 := rfl
+@[fun_prop] def DemoProp (_f : Nat → Nat) : Prop := True
+@[fun_prop] private theorem fun_prop_attr_thm : DemoProp id := trivial
+@[ext] private structure ExtBox where
+  x : Nat
+private theorem later_attr_thm : 2 + 0 = 2 := rfl
+attribute [local simp] later_attr_thm
+private theorem macro_quoted_thm : True := trivial
+local macro "use_quoted" : tactic => `(tactic| exact macro_quoted_thm)
+private theorem listed_private_thm : True := trivial
+-- shake: keep
+private theorem keep_private_thm : True := trivial
+private def keep_after_quote_char (c : Char) : Bool := c == '"' -- shake: keep
+
+theorem caller_thm (a b : Nat) : a + b = b + a := by
+  have _ := used_by_other
+  have _ := pure_proof_only_thm
+  have _ := pure_used_thm
+  ring
+
+theorem caller_linarith (x : Nat) : x ≤ x := by linarith
+
+example : True := used_by_example
+#guard used_by_guard == 42
+
+end
+""")
+        # 7d. `shake: keep-all` suppresses unused imports.
+        cls._compile("CslibFrontier/Demo/KeepAllFixture", """\
+module -- shake: keep-all
+public import Init
+import Mathlib.Tactic.Ring
+import CslibFrontier.Demo.PureUnused
+
+public section
+theorem ka_ok : True := trivial
+end
+""")
+        # 7e. Private unused vs used imports for `--pure-imports`.
+        cls._compile("CslibFrontier/Demo/PureImportsFixture", """\
+module
+public import Init
+import CslibFrontier.Demo.PureUnused
+import CslibFrontier.Demo.PureUsed
+import CslibFrontier.Demo.PureProofOnly -- shake: keep
+
+public section
+theorem use_pure : 2 + 2 = 4 := pure_used_thm
+end
+""")
+        # 7f. Test-root fixture (`CslibFrontierTests/`): `private theorem`, `: Unit`, `: PUnit`,
+        # documented parameterless `where` witness, and `-- shake: keep` exempt; orphaned `def`/`abbrev` caught.
+        cls._compile("CslibFrontierTests/DeadCodeTestFixture", """\
+module
+public import Init
+
+structure SampleWit where
+  v : Nat
+
+-- Unmarked top-level test `def` in a `module` file (not `private`) must not be flagged.
+def unmarked_test_def : Nat := 99
+
+private theorem test_assertion_ok : True := trivial
+private def unit_check : Unit := ()
+private def punit_check : PUnit := PUnit.unit
+/-- Documented parameterless structure witness. -/
+private def doc_witness : SampleWit where
+  v := 7
+-- shake: keep
+private def kept_test_def : Nat := 1
+private def orphan_test_def : Nat := 2
+private abbrev orphan_test_abbrev := Nat
+""")
+
+    def _run(self, stdin_lines: list[str], subcmd: str = "tactics", extra_args: list[str] = ()) -> tuple[list[dict], dict]:
         rows = fl.run_binary(
-            self.root, "tactics", self.build, scan_all=False,
+            self.root, subcmd, self.build, scan_all=False,
             stdin_text="\n".join(stdin_lines) + "\n",
+            extra_args=extra_args,
         )
         summary = next(r for r in rows if r.get("summary"))
         findings = [r for r in rows if "rule" in r]
@@ -607,16 +1137,221 @@ end
         corrupt = self.build / "CslibFrontier/Demo/CorruptFixture.olean"
         corrupt.write_bytes(b"not a valid olean")
         try:
-            rows = fl.run_binary(
-                self.root, "tactics", self.build, scan_all=False,
-                stdin_text="CslibFrontier.Demo.CorruptFixture\t*\nCslibFrontier.Demo.CleanImports\t*\n",
-            )
+            for subcmd, stdin_text in (
+                ("tactics", "CslibFrontier.Demo.CorruptFixture\t*\nCslibFrontier.Demo.CleanImports\t*\n"),
+                ("dead-code", "CslibFrontier.Demo.CorruptFixture\nCslibFrontier.Demo.KeepAllFixture\n"),
+            ):
+                rows = fl.run_binary(
+                    self.root, subcmd, self.build, scan_all=False,
+                    stdin_text=stdin_text,
+                )
+                summary = next(r for r in rows if r.get("summary"))
+                self.assertEqual(summary["scanned"], 1, subcmd)
+                self.assertEqual(len(summary["incomplete"]), 1, (subcmd, summary["incomplete"]))
+                self.assertIn("CorruptFixture.lean", summary["incomplete"][0])
+
+            # Blocking `dead-code --all` fails closed on a corrupt `.olean` rather than passing silently.
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = fl.main(["dead-code", "--all", "--root", str(self.root), "--lib-dir", str(self.build)])
+            self.assertEqual(rc, 1)
+            self.assertIn("CorruptFixture.lean", err.getvalue())
         finally:
             corrupt.unlink(missing_ok=True)
+
+    def test_missing_ilean_fails_gate_and_warns_advisory_end_to_end(self) -> None:
+        ilean = self.build / "CslibFrontier/Demo/KeepAllFixture.ilean"
+        backup = ilean.with_suffix(".ilean.bak")
+        ilean.rename(backup)
+        try:
+            out_all, err_all = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_all), contextlib.redirect_stderr(err_all):
+                rc_all = fl.main(["dead-code", "--all", "--root", str(self.root), "--lib-dir", str(self.build)])
+            self.assertEqual(rc_all, 1)
+            self.assertIn("KeepAllFixture.lean: missing `.ilean` output", err_all.getvalue())
+            self.assertIn("lake build", err_all.getvalue())
+
+            with tempfile.TemporaryDirectory(prefix="fl-dc-ilean-e2e-") as tmp:
+                repo = pathlib.Path(tmp)
+                WrapperUnitTests._git(repo, "init", "-q", "-b", "main")
+                WrapperUnitTests._git(repo, "config", "user.name", "Test")
+                WrapperUnitTests._git(repo, "config", "user.email", "test@example.invalid")
+                (repo / "README.md").write_text("base\n", encoding="utf-8")
+                WrapperUnitTests._git(repo, "add", "-A")
+                WrapperUnitTests._git(repo, "commit", "-qm", "base")
+                base = WrapperUnitTests._git(repo, "rev-parse", "HEAD")
+
+                dst = repo / "CslibFrontier/Demo/KeepAllFixture.lean"
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(self.root / "CslibFrontier/Demo/KeepAllFixture.lean", dst)
+
+                gate_err = io.StringIO()
+                with contextlib.redirect_stderr(gate_err):
+                    rc_gate = fl.main([
+                        "dead-code", "--base", base, "--root", str(repo), "--lib-dir", str(self.build),
+                    ])
+                self.assertEqual(rc_gate, 1)
+                self.assertIn("KeepAllFixture.lean: missing `.ilean` output", gate_err.getvalue())
+                self.assertIn("lake build", gate_err.getvalue())
+
+                adv_out = io.StringIO()
+                with contextlib.redirect_stdout(adv_out):
+                    rc_adv = fl.main([
+                        "dead-code", "--pure-imports", "--base", base,
+                        "--root", str(repo), "--lib-dir", str(self.build),
+                    ])
+                self.assertEqual(rc_adv, 0)
+                self.assertIn("Incomplete coverage (1 file(s) not fully scanned)", adv_out.getvalue())
+                self.assertIn("KeepAllFixture.lean: missing `.ilean` output", adv_out.getvalue())
+        finally:
+            backup.rename(ilean)
+
+    def test_dead_code_gate_orphans_duplicates_and_tactic_imports(self) -> None:
+        findings, summary = self._run(
+            [
+                "CslibFrontier.Demo.ImportAllTarget",
+                "CslibFrontier.Demo.DeadCodeFixture",
+                "CslibFrontier.Demo.KeepAllFixture",
+                "CslibFrontierTests.DeadCodeTestFixture",
+            ],
+            subcmd="dead-code",
+        )
+        self.assertEqual(summary["scanned"], 4)
+        self.assertEqual(summary["incomplete"], [])
+        self.assertGreater(summary["extraModUses"], 0)
+
+        # `ImportAllTarget` (target of `import all`) and `KeepAllFixture` (`shake: keep-all`) must be clean.
+        self.assertEqual([f for f in findings if f["path"].endswith("ImportAllTarget.lean")], [])
+        self.assertEqual([f for f in findings if f["path"].endswith("KeepAllFixture.lean")], [])
+
+        # `DeadCodeFixture`: exact orphaned privates, duplicate/subsumed imports, unused tactic imports.
+        dc = [f for f in findings if f["path"].endswith("DeadCodeFixture.lean")]
+        self.assertEqual(
+            {(f["rule"], f["name"]) for f in dc},
+            {
+                ("private", "orphan_thm"),
+                ("private", "orphan_lem"),
+                ("private", "orphan_def"),
+                ("private", "orphan_abbrev"),
+                ("private", "orphan_noncomp_def"),
+                ("private", "multiline_orphan"),
+                ("private", "self_rec_orphan"),
+                ("duplicate_import", "CslibFrontier.Demo.PureUsed"),
+                ("duplicate_import", "Mathlib.Tactic.SplitIfs"),
+                ("import", "Mathlib.Tactic.SplitIfs"),
+                ("import", "Mathlib.Tactic.Abel"),
+            },
+            dc,
+        )
+        # Note: `Mathlib.Tactic.Ring` (used via `by ring` -> `Ring.Basic`), `Mathlib.Tactic.Linarith`,
+        # `Mathlib.Tactic.Tauto` (`shake: keep`), `keep_after_quote_char` (`'"'` before `-- shake: keep`),
+        # and `meta import Mathlib.Tactic.Abel` are NOT flagged!
+
+        # `DeadCodeTestFixture`: only `orphan_test_def` and `orphan_test_abbrev` flagged.
+        tc = [f for f in findings if f["path"].endswith("DeadCodeTestFixture.lean")]
+        self.assertEqual(
+            {(f["rule"], f["name"]) for f in tc},
+            {
+                ("private", "orphan_test_def"),
+                ("private", "orphan_test_abbrev"),
+            },
+            tc,
+        )
+
+    def test_dead_code_pure_imports_advisory(self) -> None:
+        findings, summary = self._run(
+            [
+                "CslibFrontier.Demo.DeadCodeFixture",
+                "CslibFrontier.Demo.KeepAllFixture",
+                "CslibFrontier.Demo.PureImportsFixture",
+            ],
+            subcmd="dead-code",
+            extra_args=["--pure-imports"],
+        )
+        self.assertEqual(summary["scanned"], 3)
+        self.assertEqual([f for f in findings if f["path"].endswith("KeepAllFixture.lean")], [])
+
+        pi = [f for f in findings if f["path"].endswith("PureImportsFixture.lean")]
+        self.assertEqual(
+            {(f["rule"], f["name"]) for f in pi},
+            {("pure_import", "CslibFrontier.Demo.PureUnused")},
+            pi,
+        )
+
+        dc = [f for f in findings if f["path"].endswith("DeadCodeFixture.lean")]
+        pub_hits = {(f["rule"], f["name"]) for f in dc if f["rule"] == "public_pure_import"}
+        self.assertTrue(
+            {
+                ("public_pure_import", "CslibFrontier.Demo.PureUnused"),
+                ("public_pure_import", "CslibFrontier.Demo.PureProofOnly"),
+                ("public_pure_import", "CslibFrontier.Demo.PureUsed"),
+            }.issubset(pub_hits),
+            dc,
+        )
+
+    def test_dead_code_wrapper_run_binary_and_main_end_to_end(self) -> None:
+        rows = fl.run_binary(self.root, "dead-code", self.build, scan_all=True, stdin_text="")
         summary = next(r for r in rows if r.get("summary"))
-        self.assertEqual(summary["scanned"], 1)
-        self.assertEqual(len(summary["incomplete"]), 1, summary["incomplete"])
-        self.assertIn("CorruptFixture.lean", summary["incomplete"][0])
+        self.assertGreaterEqual(summary["scanned"], 10)
+        self.assertEqual(summary["incomplete"], [])
+
+        # `--all` fails with exit 1 on unbaselined dead-code fixtures; `--report` exits 0.
+        out_all, err_all = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_all), contextlib.redirect_stderr(err_all):
+            rc_all = fl.main(["dead-code", "--all", "--root", str(self.root), "--lib-dir", str(self.build)])
+        self.assertEqual(rc_all, 1)
+        self.assertIn("orphan_thm", out_all.getvalue())
+        self.assertEqual(err_all.getvalue(), "")
+
+        rep_buf = io.StringIO()
+        with contextlib.redirect_stdout(rep_buf):
+            rc_rep = fl.main(["dead-code", "--report", "--root", str(self.root), "--lib-dir", str(self.build)])
+        self.assertEqual(rc_rep, 0)
+        self.assertIn("orphaned private declaration(s)", rep_buf.getvalue())
+
+        # End-to-end `fl.main(["dead-code", "--base", ...])` and `--pure-imports --github --summary-file`
+        # on a real git checkout backed by the compiled fixture `.olean`/`.ilean` outputs.
+        with tempfile.TemporaryDirectory(prefix="fl-dc-e2e-") as tmp:
+            repo = pathlib.Path(tmp)
+            WrapperUnitTests._git(repo, "init", "-q", "-b", "main")
+            WrapperUnitTests._git(repo, "config", "user.name", "Test")
+            WrapperUnitTests._git(repo, "config", "user.email", "test@example.invalid")
+            (repo / "README.md").write_text("base\n", encoding="utf-8")
+            WrapperUnitTests._git(repo, "add", "-A")
+            WrapperUnitTests._git(repo, "commit", "-qm", "base")
+            base = WrapperUnitTests._git(repo, "rev-parse", "HEAD")
+
+            for rel in (
+                "CslibFrontier/Demo/DeadCodeFixture.lean",
+                "CslibFrontier/Demo/PureImportsFixture.lean",
+            ):
+                dst = repo / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(self.root / rel, dst)
+
+            gate_out, gate_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(gate_out), contextlib.redirect_stderr(gate_err):
+                rc_gate = fl.main([
+                    "dead-code", "--base", base,
+                    "--root", str(repo), "--lib-dir", str(self.build),
+                ])
+            self.assertEqual(rc_gate, 1)
+            self.assertIn("ERROR: CslibFrontier/Demo/DeadCodeFixture.lean:", gate_err.getvalue())
+
+            pi_summary = repo / "pure-imports-summary.md"
+            pi_out = io.StringIO()
+            with contextlib.redirect_stdout(pi_out):
+                rc_pi = fl.main([
+                    "dead-code", "--pure-imports", "--base", base, "--github",
+                    "--root", str(repo), "--lib-dir", str(self.build),
+                    "--summary-file", str(pi_summary),
+                ])
+            self.assertEqual(rc_pi, 0)
+            written = pi_summary.read_text(encoding="utf-8")
+            self.assertIn("### Unused private and pure-lemma imports (advisory)", written)
+            self.assertNotIn("skipped: the tool failed", written)
+            self.assertIn("`CslibFrontier.Demo.PureUnused`", written)
+            self.assertIn("::notice file=CslibFrontier/Demo/PureImportsFixture.lean,", pi_out.getvalue())
 
 
 if __name__ == "__main__":

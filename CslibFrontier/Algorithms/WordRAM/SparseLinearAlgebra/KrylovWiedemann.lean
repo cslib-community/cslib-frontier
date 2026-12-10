@@ -33,17 +33,32 @@ import Mathlib.RingTheory.PrincipalIdealDomain
 import Mathlib.Tactic.Ring
 
 /-!
-# Sparse Linear Algebra on Word-RAM: Krylov Subspaces and Wiedemann Solvers
+# Sparse Linear Algebra on Word-RAM: Projected-Krylov Step and Adaptive Solver
 
 This module develops finite-field sparse linear algebra on the canonical `Cslib.WordRAM` machine
 model (`Basis.standard`) using compressed-sparse-row (`Cslib.Algorithms.WordRAM.CSR`) matrix
-encodings and `O(n + m)` scratch memory (breaking the `Θ(n^2)` dense elimination fill-in barrier
-across all prime characteristics `p ≥ 2`, including `p = 2`).
+encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 2` (including
+`p = 2`). It provides:
+
+1. Exact algebraic Krylov minimal-polynomial theorems over arbitrary fields `K`
+   (`krylov_solvable_iff`, `exists_isKrylovSeparating`,
+   `exists_invertible_krylov_blind_of_card_lt`).
+2. A **deterministic single-projection step** (`projectedKrylovStepCode`,
+   `projectedKrylovStepProgram`) modeled after the scalar coordinate-recurrence pass of
+   [Wiedemann1986], using Berlekamp–Massey recurrence synthesis ([Massey1969]; [Berlekamp1968]).
+   This is a deterministic step taking a caller-supplied projection vector `u` and certifying
+   solution or kernel recovery only when `u` satisfies `IsKrylovSeparating` — it is **not**
+   Wiedemann's randomized sparse linear solver (random projection sampling, probabilistic success
+   analysis over general `GF(q)`, and singular/nonsquare preconditioners are not formalized here;
+   tracked in #13029).
+3. An unconditional deterministic coordinate-adaptive Krylov solver (`adaptiveKrylovCode`,
+   `adaptiveKrylovProgram`) over prime fields `ZMod p` in `O(n + m)` scratch space and
+   `O((d + 1) n (n + m) + (d + 1) log p)` time, where `d = (minpolyVec A b).natDegree ≤ n`.
 
 ## Calling Convention and Word-Width Preconditions
 
-Both solvers start from standard `Cslib.WordRAM.State.init` / `Data.init` (all registers initially
-`0`, `mem 0 = input.length`) on contiguous `List ℕ` encodings (`encodeWiedemannInput` and
+Both programs start from standard `Cslib.WordRAM.State.init` / `Data.init` (all registers initially
+`0`, `mem 0 = input.length`) on contiguous `List ℕ` encodings (`encodeProjectedKrylovInput` and
 `encodeAdaptiveInput`) with canonical `< p` entries (`SparseModPSystem.IsCanonical`), decode `n`,
 `p`, and CSR offsets directly from initial memory, pack length-prefixed canonical `< p` outputs
 into scratch memory, and compile via `Code.program` to halting, width-independent (`¬ReadsWidth`),
@@ -53,10 +68,11 @@ deterministic (`IsRandFree`) `Program .standard 32` machines certified via `Exec
 Word-width preconditions (`Fits w`):
 * Field arithmetic: `Fits w (p^2 + p + 4)` so every single-step modular product and accumulator
   `a + b * c` (with `a, b, c < p`) fits in a machine word.
-* Addressing & scratch arrays: `Fits w (CSR.dbase n rows + 10 * n + 24)` for streaming Wiedemann
-  and `Fits w (CSR.dbase n rows + 10 * n + 32)` for coordinate-adaptive Krylov.
+* Addressing & scratch arrays: `Fits w (CSR.dbase n rows + 10 * n + 24)` for the deterministic
+  single-projection step and `Fits w (CSR.dbase n rows + 10 * n + 32)` for coordinate-adaptive
+  Krylov.
 
-## Asymptotic Complexity and Baseline Comparison
+## Asymptotic Complexity and Scope Comparison
 
 Let `n = S.dim`, `m = CSR.m S.dim S.rows` (number of stored CSR entries), `p = S.modulus`, and
 `d = (minpolyVec S.toMatrix S.toRhs).natDegree ≤ n`:
@@ -64,41 +80,44 @@ Let `n = S.dim`, `m = CSR.m S.dim S.rows` (number of stored CSR entries), `p = S
 | Algorithm | Word-RAM Time | Space | Scope |
 |---|---|---|---|
 | Dense Gaussian elim. | `Θ(n^3)` | `Θ(n^2)` (fill-in) | Unconditional, all `p` |
-| Wiedemann / Massey | `O(n(n+m) + n^2)` ops/trial | `O(n+m)` | Randomized / multi-proj |
-| `wiedemannStreamProgram` | `O((n+1)(n+m)+(n+1) log p)` | `10n+24` | 1-proj, self-verifying |
-| `adaptiveKrylovProgram` | `O((d+1)n(n+m)+(d+1) log p)` | `10n+32` | Deterministic, `p ≥ 2` |
+| Wiedemann (1986) | `O(n(n+m) + n^2)` ops/trial | `O(n+m)` | Randomized (not formalized; #13029) |
+| `projectedKrylovStepProgram` | `O((n+1)(n+m)+(n+1) log p)` | `10n+24` | Det. step (caller `u`) |
+| `adaptiveKrylovProgram` | `O((d+1)n(n+m)+(d+1) log p)` | `10n+32` | Deterministic, all `p ≥ 2` |
 
-In particular, `wiedemannStreamProgram` formalizes a single-projection two-pass streaming Wiedemann
-solver: it always verifies its candidate solution or kernel witness before setting `status = 1` or
-`2` (so it never returns a false positive), and is guaranteed to return `status = 1` whenever
-`IsUnit S.toMatrix.det` and `IsKrylovSeparating S.toMatrix S.toRhs u` (which is universally
-non-vacuous over every field by `exists_isKrylovSeparating`). By contrast, `adaptiveKrylovProgram`
-eliminates the separating-projection requirement completely across all prime characteristics
-(including `p = 2`), trading `O((n + 1) n (n + m) + (n + 1) log p)` worst-case time for `O(n + m)`
-space and sensitivity to small minimal-polynomial degree `d`.
+In particular, `projectedKrylovStepProgram` is a deterministic single-projection step taking a
+caller-supplied projection vector `u`: it always verifies its candidate solution or kernel witness
+before setting `status = 1` or `2` (so it never returns a false positive), returns `status = 0`
+when the projection fails to separate, and is guaranteed to return `status = 1` only when
+`IsUnit S.toMatrix.det` and the caller supplies `IsKrylovSeparating S.toMatrix S.toRhs u` (which
+exists over every field by `exists_isKrylovSeparating`, but is not sampled by the program). By
+contrast, `adaptiveKrylovProgram` eliminates the caller-supplied projection completely across all
+prime characteristics (including `p = 2`), trading `O((n + 1) n (n + m) + (n + 1) log p)` worst-case
+time for `O(n + m)` space and sensitivity to small minimal-polynomial degree `d`.
 
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.SparseModPSystem`,
-  `SparseModPSystem.IsCanonical`, `PrimeSparseSystem`, `WiedemannInstance`: CSR sparse square
-  linear system `A *ᵥ x = b` modulo `p`, with decoded `toMatrix` and `toRhs`.
+  `SparseModPSystem.IsCanonical`, `PrimeSparseSystem`, `ProjectedSparseSystem`: CSR sparse square
+  linear system `A *ᵥ x = b` modulo `p`, with decoded `toMatrix` and `toRhs` (and an explicit
+  caller-supplied projection vector `proj` in `ProjectedSparseSystem`).
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.minpolyVec`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.krylovSubspace`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.IsKrylovSeparating`: monic vector minimal
   polynomial, Krylov subspace, and scalar projection separation predicate.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeWiedemannInput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeProjectedKrylovInput`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeAdaptiveInput`: contiguous `List ℕ` input
   encodings for `State.init`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamOutput`,
-  `decodeWiedemannStatus`, `decodeWiedemannVec`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`,
+  `decodeProjectedKrylovStatus`, `decodeProjectedKrylovVec`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput`,
   `decodeAdaptiveStatus`, `decodeAdaptiveDeg`, `decodeAdaptiveVec`, `decodeAdaptivePoly`:
   canonical `< p` output word-list specifications and decoders.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.spmvTime`, `wiedemannStreamTime`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.spmvTime`, `projectedKrylovStepTime`,
   `adaptiveKrylovTime`: closed-form upper `WordRAM` instruction bounds.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamProgram`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepProgram`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovProgram`: compiled
-  `Program .standard 32` solvers.
+  `Program .standard 32` machines (deterministic single-projection step and unconditional
+  coordinate-adaptive Krylov solver).
 
 ## Main results
 
@@ -110,32 +129,34 @@ space and sensitivity to small minimal-polynomial degree `d`.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.exists_invertible_krylov_blind_of_card_lt`:
   all-field oblivious projection lower bound showing that fewer than `n` fixed functionals cannot
   separate degree-2 sparse invertible systems over any field (including `ZMod 2`).
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamOutput_length`,
-  `wiedemannStreamOutput_sol_of_status_eq_one`, `wiedemannStreamOutput_kernel_of_status_eq_two`,
-  `wiedemannStreamOutput_status_eq_one_of_isUnit_det`: public output-list length and decoding
-  specifications for `wiedemannStreamOutput`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput_length`,
-  `decodeAdaptiveDeg_adaptiveKrylovOutput`, `decodeAdaptivePoly_adaptiveKrylovOutput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.decodeAdaptiveDeg_adaptiveKrylovOutput`,
+  `decodeAdaptivePoly_adaptiveKrylovOutput`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_one_iff`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_two_iff`,
   `adaptiveKrylovOutput_sol_of_status_eq_one`, `adaptiveKrylovOutput_kernel_of_status_eq_two`:
-  public output-list length, exact `minpolyVec` recovery, and solvability dichotomy for
-  `adaptiveKrylovOutput`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamCode_exec`,
-  `wiedemannStreamProgram_executesList`, `wiedemannStreamProgram_computesListInTime`:
-  single-projection two-pass `O(n + m)`-space streaming Wiedemann solver from `State.init` in
-  `O((n + 1)(n + m) + (n + 1) log p)` instructions, realizing the square coordinate-recurrence core
-  of [Wiedemann1986], with Berlekamp–Massey recurrence synthesis ([Massey1969];
-  [Berlekamp1968]). Wiedemann's randomized projection-sampling analysis and
-  singular/nonsquare preconditioners are outside the scope of this module.
+  exact `minpolyVec` recovery and solvability dichotomy for `adaptiveKrylovOutput`.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovCode_exec`,
   `adaptiveKrylovProgram_executesList`, `adaptiveKrylovProgram_computesListInTime`: unconditional
   deterministic coordinate-adaptive Krylov solver from `State.init` computing `minpolyVec` and
   solving every nonsingular system (or certifying a nonzero kernel vector) in `O(n + m)` space and
   `O((d + 1) n (n + m) + (d + 1) log p)` instructions.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.not_readsWidth_wiedemannStreamProgram`,
-  `isRandFree_wiedemannStreamProgram`, `not_readsWidth_adaptiveKrylovProgram`,
-  `isRandFree_adaptiveKrylovProgram`: width-independence and determinism certificates.
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.not_readsWidth_adaptiveKrylovProgram`,
+  `isRandFree_adaptiveKrylovProgram`, `not_readsWidth_projectedKrylovStepProgram`,
+  `isRandFree_projectedKrylovStepProgram`: width-independence and determinism certificates.
+
+## Intermediate deterministic step (not a Wiedemann headline; #13029)
+
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput_sol_of_status_eq_one`,
+  `projectedKrylovStepOutput_kernel_of_status_eq_two`,
+  `projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
+  `projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`,
+  `projectedKrylovStepCode_exec`, `projectedKrylovStepProgram_executesList`,
+  `projectedKrylovStepProgram_computesListInTime`: deterministic single-projection step (modeled
+  after the scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized solver;
+  randomized projection sampling is tracked in #13029) running from `State.init` in
+  `O((n + 1)(n + m) + (n + 1) log p)` instructions and `O(n + m)` scratch space, taking a
+  caller-supplied projection vector `u` and certifying recovery only when `IsKrylovSeparating`
+  holds.
 
 ## References
 
@@ -178,10 +199,10 @@ structure PrimeSparseSystem where
   /-- Primality certificate for `system.modulus`. -/
   modulusPrime : system.modulus.Prime
 
-/-- Bundled single-projection Wiedemann instance: a prime-field sparse linear system together with
-a scalar projection vector `proj : Fin system.dim → ℕ`. -/
-structure WiedemannInstance extends PrimeSparseSystem where
-  /-- Scalar projection vector `u : Fin system.dim → ℕ`. -/
+/-- Bundled input for the deterministic single-projection Krylov step: a prime-field sparse linear
+system paired with a caller-supplied scalar projection vector `proj : Fin system.dim → ℕ`. -/
+structure ProjectedSparseSystem extends PrimeSparseSystem where
+  /-- Caller-supplied scalar projection vector `u : Fin system.dim → ℕ`. -/
   proj : Fin system.dim → ℕ
 
 /-- Decoded mathematical matrix `Matrix (Fin S.dim) (Fin S.dim) (ZMod S.modulus)` of `S`. -/
@@ -446,9 +467,9 @@ theorem annihilatesSeq_of_mul_vec {K : Type*} [Field K] {n : ℕ} (A : Matrix (F
 
 /-- **Universal Existence of a Krylov-Separating Functional.** Over every field `K` (including
 `ZMod 2`) and for every `A` and `b`, there exists a linear functional `u : Fin n → K` such that
-`IsKrylovSeparating A b u`. In particular, the separation precondition in single-projection
-streaming Wiedemann (`wiedemannStreamCode_exec` / `wiedemannStreamProgram_executesList`) is
-universally non-vacuous. -/
+`IsKrylovSeparating A b u`. In particular, the caller-supplied separation precondition of the
+deterministic single-projection step (`projectedKrylovStepCode_exec` /
+`projectedKrylovStepProgram_executesList`) is universally non-vacuous. -/
 theorem exists_isKrylovSeparating {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) :
     ∃ u : Fin n → K, IsKrylovSeparating A b u := by
@@ -955,11 +976,11 @@ modulo `p`. -/
 @[expose]
 def spmvTime (n m : ℕ) : ℕ := 19 * m + 14 * n + 12
 
-/-- Closed-form upper instruction bound (`O((n + 1)(n + m) + (n + 1) log p)`) for
-single-projection two-pass `O(n + m)`-space streaming Wiedemann (including header decoding and
-output-list packing). -/
+/-- Closed-form upper instruction bound (`O((n + 1)(n + m) + (n + 1) log p)`) for the
+deterministic single-projection two-pass `O(n + m)`-space Krylov step (including header decoding
+and output-list packing). -/
 @[expose]
-def wiedemannStreamTime (n m p : ℕ) : ℕ :=
+def projectedKrylovStepTime (n m p : ℕ) : ℕ :=
   (3 * n + 2) * spmvTime n m + 92 * n ^ 2 + (n + 1) * (18 * Nat.log 2 p + 29) + 120
 
 /-- Closed-form upper instruction bound (`O((d + 1) n (n + m) + (d + 1) log p)`, worst-case
@@ -2625,7 +2646,7 @@ abbrev rDeg : Fin 32 := 1
 
 private abbrev rMod : Fin 32 := 2
 
-/-- Output-list base address register returned by `wiedemannStreamProgram` and
+/-- Output-list base address register returned by `projectedKrylovStepProgram` and
 `adaptiveKrylovProgram` under the `Cslib.WordRAM.ExecutesList` convention. -/
 abbrev rOut : Fin 32 := 3
 
@@ -2648,7 +2669,7 @@ def encodeAdaptiveInput (S : SparseModPSystem) : List ℕ :=
 /-- Contiguous CSR + RHS + projection word-list encoding of `(S, u)` for `State.init` / `Data.init`:
 `encodeAdaptiveInput S ++ [u_0, …, u_{n-1}]`. -/
 @[expose]
-def encodeWiedemannInput (S : SparseModPSystem) (u : Fin S.dim → ℕ) : List ℕ :=
+def encodeProjectedKrylovInput (S : SparseModPSystem) (u : Fin S.dim → ℕ) : List ℕ :=
   encodeAdaptiveInput S ++ (List.finRange S.dim).map u
 
 private theorem encodeAdaptiveInput_eq_append (S : SparseModPSystem) :
@@ -2671,10 +2692,10 @@ theorem encodeAdaptiveInput_length (S : SparseModPSystem) :
   rw [encodeAdaptiveInput_eq_append, List.length_append, length_csrPrefix, List.length_map,
     List.length_finRange]; omega
 
-/-- `encodeWiedemannInput S u` has length `3 * S.dim + 2 * CSR.m S.dim S.rows + 3`. -/
-theorem encodeWiedemannInput_length (S : SparseModPSystem) (u : Fin S.dim → ℕ) :
-    (encodeWiedemannInput S u).length = 3 * S.dim + 2 * CSR.m S.dim S.rows + 3 := by
-  rw [encodeWiedemannInput, List.length_append, encodeAdaptiveInput_length, List.length_map,
+/-- `encodeProjectedKrylovInput S u` has length `3 * S.dim + 2 * CSR.m S.dim S.rows + 3`. -/
+theorem encodeProjectedKrylovInput_length (S : SparseModPSystem) (u : Fin S.dim → ℕ) :
+    (encodeProjectedKrylovInput S u).length = 3 * S.dim + 2 * CSR.m S.dim S.rows + 3 := by
+  rw [encodeProjectedKrylovInput, List.length_append, encodeAdaptiveInput_length, List.length_map,
     List.length_finRange]; omega
 
 private theorem mem_encodeAdaptiveInput_fits {w : ℕ} (S : SparseModPSystem) (hcan : S.IsCanonical)
@@ -2708,16 +2729,18 @@ theorem inputFits_encodeAdaptiveInput {w : ℕ} (S : SparseModPSystem) (hcan : S
   ⟨by rw [encodeAdaptiveInput_length]; exact hspace.of_le (by unfold CSR.dbase; omega),
    mem_encodeAdaptiveInput_fits S hcan hmod (hspace.of_le (by omega))⟩
 
-/-- `encodeWiedemannInput S u` fits in word width `w` whenever `S.IsCanonical`, `u` has canonical
-entries `< S.modulus`, and the standard modulus and scratch-space word-width bounds hold. -/
-theorem inputFits_encodeWiedemannInput {w : ℕ} (S : SparseModPSystem) (u : Fin S.dim → ℕ)
+/-- `encodeProjectedKrylovInput S u` fits in word width `w` whenever `S.IsCanonical`, `u` has
+canonical entries `< S.modulus`, and the standard modulus and scratch-space word-width bounds
+hold. -/
+theorem inputFits_encodeProjectedKrylovInput {w : ℕ} (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
-    InputFits w (encodeWiedemannInput S u) := by
-  refine ⟨by rw [encodeWiedemannInput_length]; exact hspace.of_le (by unfold CSR.dbase; omega),
-    fun x hx => ?_⟩
-  rw [encodeWiedemannInput, List.mem_append] at hx
+    InputFits w (encodeProjectedKrylovInput S u) := by
+  refine ⟨by
+    rw [encodeProjectedKrylovInput_length]
+    exact hspace.of_le (by unfold CSR.dbase; omega), fun x hx => ?_⟩
+  rw [encodeProjectedKrylovInput, List.mem_append] at hx
   rcases hx with hx | hx
   · exact mem_encodeAdaptiveInput_fits S hcan hmod hspace x hx
   · simp only [List.mem_map, List.mem_finRange, true_and] at hx
@@ -2743,50 +2766,51 @@ private noncomputable def wiedemannStreamStatus (S : SparseModPSystem) [Fact S.m
   else
     if S.toMatrix *ᵥ x = S.toRhs then 1 else 0
 
-/-- Canonical output word list `[status, x_0, …, x_{n-1}]` returned by `wiedemannStreamProgram`
+/-- Canonical output word list `[status, x_0, …, x_{n-1}]` returned by `projectedKrylovStepProgram`
 under `Cslib.WordRAM.ExecutesList`, with every vector entry `< S.modulus`. -/
-noncomputable def wiedemannStreamOutput (S : SparseModPSystem) [Fact S.modulus.Prime]
+noncomputable def projectedKrylovStepOutput (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : List ℕ :=
   wiedemannStreamStatus S u :: (List.finRange S.dim).map fun i => (wiedemannStreamVec S u i).val
 
-/-- Every vector entry of `wiedemannStreamOutput S u` is a canonical residue `< S.modulus`. -/
-theorem wiedemannStreamOutput_entries_lt (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- Every vector entry of `projectedKrylovStepOutput S u` is a canonical residue `< S.modulus`. -/
+theorem projectedKrylovStepOutput_entries_lt (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) (i : Fin S.dim) :
-    (wiedemannStreamOutput S u)[i.val + 1]'(by simp [wiedemannStreamOutput]) < S.modulus := by
-  simp only [wiedemannStreamOutput, List.getElem_cons_succ, List.getElem_map,
+    (projectedKrylovStepOutput S u)[i.val + 1]'(by simp [projectedKrylovStepOutput]) <
+      S.modulus := by
+  simp only [projectedKrylovStepOutput, List.getElem_cons_succ, List.getElem_map,
     List.getElem_finRange]
   exact ZMod.val_lt _
 
-/-- The output word list `wiedemannStreamOutput S u` has exact length `S.dim + 1`. -/
-theorem wiedemannStreamOutput_length (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- The output word list `projectedKrylovStepOutput S u` has exact length `S.dim + 1`. -/
+theorem projectedKrylovStepOutput_length (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) :
-    (wiedemannStreamOutput S u).length = S.dim + 1 := by
-  simp [wiedemannStreamOutput]
+    (projectedKrylovStepOutput S u).length = S.dim + 1 := by
+  simp [projectedKrylovStepOutput]
 
 /-- Decodes the status word (`1` = verified solution, `2` = verified nonzero kernel witness,
-`0` = separating failure) from a `wiedemannStreamProgram` output list `[status, x_0, …, x_{n-1}]`.
--/
+`0` = separating failure) from a `projectedKrylovStepProgram` output list
+`[status, x_0, …, x_{n-1}]`. -/
 @[expose]
-def decodeWiedemannStatus (ws : List ℕ) : ℕ :=
+def decodeProjectedKrylovStatus (ws : List ℕ) : ℕ :=
   ws.getD 0 0
 
 /-- Decodes the candidate solution or kernel vector `Fin S.dim → ZMod S.modulus` from a
-`wiedemannStreamProgram` output list `[status, x_0, …, x_{n-1}]`. -/
+`projectedKrylovStepProgram` output list `[status, x_0, …, x_{n-1}]`. -/
 @[expose]
-def decodeWiedemannVec (S : SparseModPSystem) (ws : List ℕ) : Fin S.dim → ZMod S.modulus :=
+def decodeProjectedKrylovVec (S : SparseModPSystem) (ws : List ℕ) : Fin S.dim → ZMod S.modulus :=
   fun i => (ws.getD (i.val + 1) 0 : ZMod S.modulus)
 
-private theorem decodeWiedemannStatus_wiedemannStreamOutput (S : SparseModPSystem)
+private theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = wiedemannStreamStatus S u := by
-  simp [decodeWiedemannStatus, wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = wiedemannStreamStatus S u := by
+  simp [decodeProjectedKrylovStatus, projectedKrylovStepOutput]
 
-private theorem decodeWiedemannVec_wiedemannStreamOutput (S : SparseModPSystem)
+private theorem decodeProjectedKrylovVec_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeWiedemannVec S (wiedemannStreamOutput S u) = wiedemannStreamVec S u := by
+    decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = wiedemannStreamVec S u := by
   funext i
   have hi : i.val < (List.finRange S.dim).length := by simp
-  simp only [decodeWiedemannVec, wiedemannStreamOutput, List.getD_eq_getElem?_getD,
+  simp only [decodeProjectedKrylovVec, projectedKrylovStepOutput, List.getD_eq_getElem?_getD,
     List.getElem?_cons_succ, List.getElem?_map, List.getElem?_eq_getElem hi,
     List.getElem_finRange, Option.map_some, Option.getD_some, ZMod.natCast_zmod_val]
   rfl
@@ -2821,47 +2845,47 @@ private theorem aeval_divX_sol {K : Type*} [Field K] {n : ℕ}
   rw [mulVec_smul, hAz, smul_neg, smul_smul, inv_neg, neg_mul, neg_smul, neg_neg,
     inv_mul_cancel₀ hc0, one_smul]
 
-/-- The decoded status word of `wiedemannStreamOutput S u` is one of `0` (separating failure),
+/-- The decoded status word of `projectedKrylovStepOutput S u` is one of `0` (separating failure),
 `1` (verified solution), or `2` (verified nonzero kernel witness). -/
-theorem decodeWiedemannStatus_wiedemannStreamOutput_cases (S : SparseModPSystem)
+theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput_cases (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = 0 ∨
-      decodeWiedemannStatus (wiedemannStreamOutput S u) = 1 ∨
-      decodeWiedemannStatus (wiedemannStreamOutput S u) = 2 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 0 ∨
+      decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1 ∨
+      decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus; dsimp only; split_ifs <;> simp
 
-/-- Whenever `wiedemannStreamOutput S u` reports status `1`, its decoded vector solves
+/-- Whenever `projectedKrylovStepOutput S u` reports status `1`, its decoded vector solves
 `S.toMatrix *ᵥ x = S.toRhs`. -/
-theorem wiedemannStreamOutput_sol_of_status_eq_one (S : SparseModPSystem)
+theorem projectedKrylovStepOutput_sol_of_status_eq_one (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
-    (h1 : decodeWiedemannStatus (wiedemannStreamOutput S u) = 1) :
-    S.toMatrix *ᵥ decodeWiedemannVec S (wiedemannStreamOutput S u) = S.toRhs := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput] at h1
-  rw [decodeWiedemannVec_wiedemannStreamOutput]
+    (h1 : decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1) :
+    S.toMatrix *ᵥ decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = S.toRhs := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput] at h1
+  rw [decodeProjectedKrylovVec_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus at h1; dsimp only at h1
   split_ifs at h1 with hc0 hker hsol <;> first | exact hsol | omega
 
-/-- Whenever `wiedemannStreamOutput S u` reports status `2`, its decoded vector is a nonzero
+/-- Whenever `projectedKrylovStepOutput S u` reports status `2`, its decoded vector is a nonzero
 kernel witness of `S.toMatrix`. -/
-theorem wiedemannStreamOutput_kernel_of_status_eq_two (S : SparseModPSystem)
+theorem projectedKrylovStepOutput_kernel_of_status_eq_two (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
-    (h2 : decodeWiedemannStatus (wiedemannStreamOutput S u) = 2) :
-    decodeWiedemannVec S (wiedemannStreamOutput S u) ≠ 0 ∧
-      S.toMatrix *ᵥ decodeWiedemannVec S (wiedemannStreamOutput S u) = 0 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput] at h2
-  rw [decodeWiedemannVec_wiedemannStreamOutput]
+    (h2 : decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2) :
+    decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) ≠ 0 ∧
+      S.toMatrix *ᵥ decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = 0 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput] at h2
+  rw [decodeProjectedKrylovVec_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus at h2; dsimp only at h2
   split_ifs at h2 with hc0 hker hsol <;> first | exact hker | omega
 
 /-- Whenever `S.toMatrix` is invertible and `u` is Krylov-separating for `(S.toMatrix, S.toRhs)`,
-`wiedemannStreamOutput S u` reports status `1`. -/
-theorem wiedemannStreamOutput_status_eq_one_of_isUnit_det (S : SparseModPSystem)
+`projectedKrylovStepOutput S u` reports status `1`. -/
+theorem projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
     (hdet : IsUnit S.toMatrix.det)
     (hsep : IsKrylovSeparating S.toMatrix S.toRhs (fun i => (u i : ZMod S.modulus))) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = 1 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus wiedemannStreamVec; dsimp only
   rw [minpolySeq_eq_minpolyVec_of_isKrylovSeparating S u hsep]
   have hc0 : (minpolyVec S.toMatrix S.toRhs).coeff 0 ≠ 0 :=
@@ -2870,13 +2894,14 @@ theorem wiedemannStreamOutput_status_eq_one_of_isUnit_det (S : SparseModPSystem)
   simp only [hc0, ↓reduceIte, hsol]
 
 /-- Whenever `u` is Krylov-separating for `(S.toMatrix, S.toRhs)` and
-`(minpolyVec S.toMatrix S.toRhs).coeff 0 = 0`, `wiedemannStreamOutput S u` reports status `2`. -/
-theorem wiedemannStreamOutput_status_eq_two_of_isKrylovSeparating (S : SparseModPSystem)
+`(minpolyVec S.toMatrix S.toRhs).coeff 0 = 0`, `projectedKrylovStepOutput S u` reports
+status `2`. -/
+theorem projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ)
     (hc0 : (minpolyVec S.toMatrix S.toRhs).coeff 0 = 0)
     (hsep : IsKrylovSeparating S.toMatrix S.toRhs (fun i => (u i : ZMod S.modulus))) :
-    decodeWiedemannStatus (wiedemannStreamOutput S u) = 2 := by
-  rw [decodeWiedemannStatus_wiedemannStreamOutput]
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2 := by
+  rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
   unfold wiedemannStreamStatus wiedemannStreamVec; dsimp only
   rw [minpolySeq_eq_minpolyVec_of_isKrylovSeparating S u hsep]
   have hker := (krylov_solvable_iff S.toMatrix S.toRhs).2 hc0
@@ -3142,15 +3167,15 @@ private theorem holdsCSR_init_adaptive (S : SparseModPSystem) (hcan : S.IsCanoni
 
 private theorem holdsCSR_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hcan : S.IsCanonical) :
-    HoldsCSR S (Data.init (encodeWiedemannInput S u) : Data 32).mem := by
-  rw [encodeWiedemannInput, encodeAdaptiveInput_eq_append, List.append_assoc]
+    HoldsCSR S (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem := by
+  rw [encodeProjectedKrylovInput, encodeAdaptiveInput_eq_append, List.append_assoc]
   exact holdsCSR_init_csrPrefix S hcan _
 
 private theorem mem_two_init_adaptive (S : SparseModPSystem) :
     (Data.init (encodeAdaptiveInput S) : Data 32).mem 2 = S.modulus := rfl
 
 private theorem mem_two_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ) :
-    (Data.init (encodeWiedemannInput S u) : Data 32).mem 2 = S.modulus := rfl
+    (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem 2 = S.modulus := rfl
 
 private theorem holdsVec_rhs_init_adaptive (S : SparseModPSystem) (hcan : S.IsCanonical) :
     HoldsVec (CSR.dbase S.dim S.rows) S.dim S.modulus
@@ -3168,9 +3193,9 @@ private theorem holdsVec_rhs_init_adaptive (S : SparseModPSystem) (hcan : S.IsCa
 private theorem holdsVec_rhs_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hcan : S.IsCanonical) :
     HoldsVec (CSR.dbase S.dim S.rows) S.dim S.modulus
-      (Data.init (encodeWiedemannInput S u) : Data 32).mem S.toRhs := by
+      (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem S.toRhs := by
   intro i
-  rw [encodeWiedemannInput,
+  rw [encodeProjectedKrylovInput,
     show CSR.dbase S.dim S.rows + i.val = (S.dim + 2 * CSR.m S.dim S.rows + 3 + i.val) + 1 by
       unfold CSR.dbase; omega,
     Data.init_mem_succ, List.getD_append _ _ _ _ (by rw [encodeAdaptiveInput_length]; omega)]
@@ -3182,9 +3207,10 @@ private theorem holdsVec_rhs_init_wiedemann (S : SparseModPSystem) (u : Fin S.di
 private theorem holdsVec_u_init_wiedemann (S : SparseModPSystem) (u : Fin S.dim → ℕ)
     (hu_lt : ∀ i : Fin S.dim, u i < S.modulus) :
     HoldsVec (CSR.dbase S.dim S.rows + S.dim) S.dim S.modulus
-      (Data.init (encodeWiedemannInput S u) : Data 32).mem (fun i => (u i : ZMod S.modulus)) := by
+      (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem
+      (fun i => (u i : ZMod S.modulus)) := by
   intro i
-  rw [encodeWiedemannInput,
+  rw [encodeProjectedKrylovInput,
     show CSR.dbase S.dim S.rows + S.dim + i.val =
       (2 * S.dim + 2 * CSR.m S.dim S.rows + 3 + i.val) + 1 by unfold CSR.dbase; omega,
     Data.init_mem_succ, List.getD_append_right _ _ _ _ (by rw [encodeAdaptiveInput_length]; omega),
@@ -3517,7 +3543,7 @@ private theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modu
       13 * CSR.m S.dim S.rows + 21 * S.dim + 27 by omega]
     omega
 
-/-! ## Headline 3: Two-Pass Streaming Wiedemann (`O(n + m)` Space) -/
+/-! ## Deterministic Single-Projection Step (After Wiedemann, `O(n + m)` Space) -/
 
 private def wiedemannPass1Body : Code .standard 32 :=
   let rP : Fin 32 := 2; let rN : Fin 32 := 3; let rU : Fin 32 := 5
@@ -3623,16 +3649,20 @@ private def wiedemannStreamCore : Code .standard 32 :=
     ]
   ]
 
-/-- Full single-projection two-pass streaming Wiedemann solver on `WordRAM` (`Basis.standard`),
-decoding `n`, `p`, CSR, `rhs`, and `u` from `Data.init (encodeWiedemannInput S u)` and packing the
-length-prefixed output list `[status, x_0, …, x_{n-1}]` at `rOut`. -/
-def wiedemannStreamCode : Code .standard 32 :=
+/-- Deterministic single-projection two-pass Krylov step on `WordRAM` (`Basis.standard`),
+modeled after the scalar-recurrence pass of [Wiedemann1986] (not Wiedemann's randomized solver;
+tracked in #13029): decodes `n`, `p`, CSR, `rhs`, and the caller-supplied projection `u` from
+`Data.init (encodeProjectedKrylovInput S u)` and packs the length-prefixed output list
+`[status, x_0, …, x_{n-1}]` at `rOut`. -/
+def projectedKrylovStepCode : Code .standard 32 :=
   Code.seq wiedemannStreamCore packWiedemannOutput
 
-/-- Compiled flat `WordRAM` program for single-projection two-pass streaming Wiedemann, halting
-with the base address of the length-prefixed canonical output list in `rOut`. -/
-def wiedemannStreamProgram : Program .standard 32 :=
-  wiedemannStreamCode.program rOut
+/-- Compiled deterministic flat `WordRAM` program for the single-projection two-pass Krylov step
+(after [Wiedemann1986], taking a caller-supplied projection vector rather than sampling random
+projections; randomized Wiedemann is tracked in #13029), halting with the base address of the
+length-prefixed canonical output list in `rOut`. -/
+def projectedKrylovStepProgram : Program .standard 32 :=
+  projectedKrylovStepCode.program rOut
 
 private theorem mulVec_aeval_divX_eq {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) {f : K[X]}
@@ -3654,9 +3684,9 @@ private theorem wiedemann_time_arith {n m d p : ℕ} (hn : 1 ≤ n) (hd : d ≤ 
       ((2 * n - 1) * (13 * m + 19 * n + 31) + 2) +
       1 + 1 + 1 + 1 + (9 * n + 5) + 1 + 1 + 1 + 1 + (6 * n + 4) +
       1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 ≤
-      wiedemannStreamTime n m p - (6 * n + 24) := by
+      projectedKrylovStepTime n m p - (6 * n + 24) := by
   apply Nat.le_sub_of_add_le
-  unfold wiedemannStreamTime spmvTime
+  unfold projectedKrylovStepTime spmvTime
   generalize Nat.log 2 p = lg at *
   have hbm_le : (31 * d + 24) * n + d * (9 * lg + 71) + 24 ≤
       (31 * n + 24) * n + n * (9 * lg + 71) + 24 := by
@@ -4185,9 +4215,9 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
     let dbase := CSR.dbase S.dim S.rows
-    let x₀ : Data 32 := Data.init (encodeWiedemannInput S u)
+    let x₀ : Data 32 := Data.init (encodeProjectedKrylovInput S u)
     ∃ y, ExecWithin w wiedemannStreamCore x₀ y
-      (wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus - (6 * S.dim + 24)) ∧
+      (projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus - (6 * S.dim + 24)) ∧
       Modifies (Block.mk dbase (10 * S.dim + 24)).footprint x₀.mem y.mem ∧
       HoldsCSR S y.mem ∧
       HoldsVec (dbase + 2 * S.dim) S.dim S.modulus y.mem (wiedemannStreamVec S u) ∧
@@ -4204,11 +4234,11 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
   obtain ⟨hfit_1, hfit_2, hfit_3, hfit_4, hmem1, hmem_m, hdbase_eq, hfit_n3, hfit_2m, hfit_2mn,
     hfit_db⟩ := csr_dbase_layout S hcsr0 hmod hspace
   set dbase := CSR.dbase S.dim S.rows
-  set x₀ : Data 32 := Data.init (encodeWiedemannInput S u)
+  set x₀ : Data 32 := Data.init (encodeProjectedKrylovInput S u)
   let uVec : Fin S.dim → ZMod S.modulus := fun i => (u i : ZMod S.modulus)
   by_cases hn0 : S.dim = 0
   · wram_exec * [wiedemannStreamCore, mem_two_init_wiedemann S u, hmem1, hn0]
-    exact ⟨by unfold wiedemannStreamTime spmvTime; omega, by wram_simp [Modifies.refl],
+    exact ⟨by unfold projectedKrylovStepTime spmvTime; omega, by wram_simp [Modifies.refl],
       hcsr0, fun i => Fin.elim0 (hn0 ▸ i),
       by simp [wiedemannStreamStatus, Cslib.LinearRecurringSeq.minpoly_eq_one_iff.mpr
           (funext fun _ => by simp [dotProduct, hn0] :
@@ -4291,25 +4321,27 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
     by_cases hc0 : h.coeff 0 = 0 <;>
       simpa [wiedemannStreamStatus, wiedemannStreamVec, uVec, h, hc0] using hy_st
 
-/-- **Single-Projection Two-Pass Streaming Wiedemann Execution (`O(n + m)` Space,
-`O((n + 1)(n + m) + (n + 1) log p)` Time).** Starts from standard
-`Data.init (encodeWiedemannInput S u)` (all registers initially `0`, `mem 0 = input.length`) under
-word-width bounds `Fits w (p^2 + p + 4)` and `Fits w (CSR.dbase n rows + 10 * n + 24)`, preserves
-CSR input `[0, dbase)`, touches at most `10 * S.dim + 24` scratch words, packs the canonical `< p`
-length-prefixed output list `wiedemannStreamOutput S u` at `rOut`, unconditionally certifies
-`A *ᵥ x = b` on `status = 1` and `z ≠ 0 ∧ A *ᵥ z = 0` on `status = 2`, and succeeds with
-`status = 1` whenever `IsUnit S.toMatrix.det` and `IsKrylovSeparating S.toMatrix S.toRhs u`
-(universally non-vacuous by `exists_isKrylovSeparating`). -/
-theorem wiedemannStreamCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
+/-- **Deterministic Single-Projection Krylov Step (`O(n + m)` Space,
+`O((n + 1)(n + m) + (n + 1) log p)` Time).** This is a deterministic step modeled after the
+scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized sparse linear solver
+(randomized projection sampling is tracked in #13029): it takes a caller-supplied projection vector
+`u` and certifies recovery (`status = 1`) only when `IsUnit S.toMatrix.det` and
+`IsKrylovSeparating S.toMatrix S.toRhs u` hold (universally non-vacuous by
+`exists_isKrylovSeparating`). Starts from standard `Data.init (encodeProjectedKrylovInput S u)`
+under word-width bounds `Fits w (p^2 + p + 4)` and `Fits w (CSR.dbase n rows + 10 * n + 24)`,
+preserves CSR input `[0, dbase)`, touches at most `10 * S.dim + 24` scratch words, packs the
+canonical `< p` length-prefixed output list `projectedKrylovStepOutput S u` at `rOut`, and
+unconditionally verifies `A *ᵥ x = b` on `status = 1` and `z ≠ 0 ∧ A *ᵥ z = 0` on `status = 2`. -/
+theorem projectedKrylovStepCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
-    ∃ y, ExecWithin w wiedemannStreamCode (Data.init (encodeWiedemannInput S u)) y
-      (wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus) ∧
+    ∃ y, ExecWithin w projectedKrylovStepCode (Data.init (encodeProjectedKrylovInput S u)) y
+      (projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus) ∧
       Modifies (Block.mk (CSR.dbase S.dim S.rows) (10 * S.dim + 24)).footprint
-        (Data.init (encodeWiedemannInput S u) : Data 32).mem y.mem ∧
+        (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem y.mem ∧
       y.regs rOut = CSR.dbase S.dim S.rows + 3 * S.dim ∧
-      outputList y.mem (y.regs rOut) = wiedemannStreamOutput S u ∧
+      outputList y.mem (y.regs rOut) = projectedKrylovStepOutput S u ∧
       (∀ i : Fin S.dim, y.mem (CSR.dbase S.dim S.rows + 2 * S.dim + i.val) < S.modulus) ∧
       (y.regs rStatus = 1 → S.toMatrix *ᵥ decodeVec S y = S.toRhs) ∧
       (y.regs rStatus = 2 → decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) ∧
@@ -4322,8 +4354,8 @@ theorem wiedemannStreamCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulu
     wiedemannStreamCore_exec S u hcan hu_lt hmod hspace
   obtain ⟨y, he2, hmod2, hy_st, hy_out, hy_x, hy_list⟩ :=
     packWiedemannOutput_exec S hmod hspace hcsr1 hx1 hst1 hst_le
-  have hge : 6 * S.dim + 24 ≤ wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus := by
-    unfold wiedemannStreamTime spmvTime
+  have hge : 6 * S.dim + 24 ≤ projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus := by
+    unfold projectedKrylovStepTime spmvTime
     have h1 : 6 * S.dim + 24 ≤
         (3 * S.dim + 2) * (19 * CSR.m S.dim S.rows + 14 * S.dim + 12) :=
       Nat.le_trans (by omega) (Nat.mul_le_mul_left _ (by omega : 12 ≤ _))
@@ -4337,34 +4369,40 @@ theorem wiedemannStreamCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulu
     fun h2 => hdec_eq ▸ hok2 (by omega),
     fun hdet hsep => by rw [hy_st, ← hst1]; exact hdet_ok hdet hsep⟩
 
-/-- **Compiled Single-Projection Streaming Wiedemann (`ExecutesList` from `State.init`).**
-Halts within `wiedemannStreamTime n m p + 1 = O((n + 1)(n + m) + (n + 1) log p)` instructions
-(including the final `halt`) returning `wiedemannStreamOutput S u` as a length-prefixed canonical
-`< p` array. -/
-theorem wiedemannStreamProgram_executesList {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
-    (u : Fin S.dim → ℕ) (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
+/-- **Compiled Deterministic Single-Projection Krylov Step (`ExecutesList` from `State.init`).**
+Deterministic step after [Wiedemann1986] (not Wiedemann's randomized solver; tracked in #13029):
+halts within `projectedKrylovStepTime n m p + 1 = O((n + 1)(n + m) + (n + 1) log p)` instructions
+(including the final `halt`) returning `projectedKrylovStepOutput S u` for the caller-supplied
+projection `u` as a length-prefixed canonical `< p` array. -/
+theorem projectedKrylovStepProgram_executesList {w : ℕ} (S : SparseModPSystem)
+    [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) (hcan : S.IsCanonical)
+    (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 24)) :
-    ∃ steps ≤ wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus + 1,
-      ExecutesList w wiedemannStreamProgram (State.init (encodeWiedemannInput S u))
-        (wiedemannStreamOutput S u) steps := by
+    ∃ steps ≤ projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus + 1,
+      ExecutesList w projectedKrylovStepProgram (State.init (encodeProjectedKrylovInput S u))
+        (projectedKrylovStepOutput S u) steps := by
   obtain ⟨y, ⟨steps, hsteps, hexec⟩, -, hy_out, hy_list, -, -, -, -⟩ :=
-    wiedemannStreamCode_exec S u hcan hu_lt hmod hspace
+    projectedKrylovStepCode_exec S u hcan hu_lt hmod hspace
   have hfit_out : Fits w (y.regs rOut + (outputList y.mem (y.regs rOut)).length) := by
     rw [hy_list, hy_out]
-    simp only [wiedemannStreamOutput, List.length_cons, List.length_map, List.length_finRange]
+    simp only [projectedKrylovStepOutput, List.length_cons, List.length_map, List.length_finRange]
     exact hspace.of_le (by omega)
   refine ⟨steps + 1, Nat.add_le_add_right hsteps 1, ?_⟩
   have hex := hexec.executesList rOut hfit_out
   rwa [hy_list] at hex
 
-/-- Fixed-program `Program.ComputesListInTime` certificate for single-projection streaming
-Wiedemann (`O((n + 1)(n + m) + (n + 1) log p)` time, `O(n + m)` space). -/
-theorem wiedemannStreamProgram_computesListInTime :
-    wiedemannStreamProgram.ComputesListInTime
-      (fun _ (inst : WiedemannInstance) => encodeWiedemannInput inst.system inst.proj)
+/-- Deterministic step (not Wiedemann's randomized solver; tracked in #13029): fixed-program
+`Program.ComputesListInTime` certificate for `projectedKrylovStepProgram` on caller-supplied
+`ProjectedSparseSystem` inputs (`O((n + 1)(n + m) + (n + 1) log p)` time, `O(n + m)` space).
+Recovery (`status = 1` or `2`) is certified only when the caller-supplied projection `inst.proj`
+satisfies `IsKrylovSeparating` (`projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
+`projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`). -/
+theorem projectedKrylovStepProgram_computesListInTime :
+    projectedKrylovStepProgram.ComputesListInTime
+      (fun _ (inst : ProjectedSparseSystem) => encodeProjectedKrylovInput inst.system inst.proj)
       (fun inst _ =>
-        wiedemannStreamTime inst.system.dim (CSR.m inst.system.dim inst.system.rows)
+        projectedKrylovStepTime inst.system.dim (CSR.m inst.system.dim inst.system.rows)
           inst.system.modulus + 1)
       (fun inst w =>
         inst.system.IsCanonical ∧
@@ -4373,24 +4411,24 @@ theorem wiedemannStreamProgram_computesListInTime :
         Fits w (CSR.dbase inst.system.dim inst.system.rows + 10 * inst.system.dim + 24))
       (fun inst =>
         haveI : Fact inst.system.modulus.Prime := ⟨inst.modulusPrime⟩
-        wiedemannStreamOutput inst.system inst.proj) := by
+        projectedKrylovStepOutput inst.system inst.proj) := by
   rintro inst w ⟨hcan, hu_lt, hmod, hspace⟩ _
   have : Fact inst.system.modulus.Prime := ⟨inst.modulusPrime⟩
   obtain ⟨steps, hle, hex⟩ :=
-    wiedemannStreamProgram_executesList inst.system inst.proj hcan hu_lt hmod hspace
+    projectedKrylovStepProgram_executesList inst.system inst.proj hcan hu_lt hmod hspace
   exact ⟨steps, hex, hle⟩
 
-/-- `wiedemannStreamProgram` does not read the machine word width (`width%`). -/
-theorem not_readsWidth_wiedemannStreamProgram : ¬ wiedemannStreamProgram.ReadsWidth := by
+/-- `projectedKrylovStepProgram` does not read the machine word width (`width%`). -/
+theorem not_readsWidth_projectedKrylovStepProgram : ¬ projectedKrylovStepProgram.ReadsWidth := by
   apply Code.not_readsWidth_program
   decide +kernel
 
-/-- `wiedemannStreamProgram` is deterministic (`rand`-free). -/
-theorem isRandFree_wiedemannStreamProgram : wiedemannStreamProgram.IsRandFree := by
-  rw [wiedemannStreamProgram, Code.isRandFree_program]
+/-- `projectedKrylovStepProgram` is deterministic (`rand`-free). -/
+theorem isRandFree_projectedKrylovStepProgram : projectedKrylovStepProgram.IsRandFree := by
+  rw [projectedKrylovStepProgram, Code.isRandFree_program]
   decide +kernel
 
-/-! ## Headline 4: Unconditional Coordinate-Adaptive Krylov Solver (`O(n + m)` Space) -/
+/-! ## Headline 3: Unconditional Coordinate-Adaptive Krylov Solver (`O(n + m)` Space) -/
 
 private theorem minpolyVec_mulVec_aeval {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) {f : K[X]}

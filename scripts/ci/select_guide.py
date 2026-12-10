@@ -28,6 +28,14 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+try:
+    from .select_checks import is_subtree_agents_md
+except ImportError:
+    _CI_DIR = str(Path(__file__).resolve().parent)
+    if _CI_DIR not in sys.path:
+        sys.path.insert(0, _CI_DIR)
+    from select_checks import is_subtree_agents_md
+
 
 RENDER_FILES = frozenset({
     "lakefile.toml",
@@ -446,7 +454,7 @@ def is_render_trigger(path: str) -> bool:
 
 
 def is_safe_non_library(path: str) -> bool:
-    if path in SAFE_NON_LIBRARY_PATHS:
+    if path in SAFE_NON_LIBRARY_PATHS or is_subtree_agents_md(path):
         return True
     return any(path.startswith(prefix) for prefix in SAFE_NON_LIBRARY_DIRS)
 

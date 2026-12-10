@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FacePotential
-import CslibFrontier.Foundations.GroupTheory.Perm.RemoveNoneExtension
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 
 /-!
 # Extending face-even labels across an edge deletion
