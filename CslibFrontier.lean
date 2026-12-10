@@ -13299,6 +13299,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazP
 public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
 public import CslibFrontier.GameTheory.Strategic.SinkEquilibrium
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SpanningTrees
+public import CslibFrontier.Foundations.BooleanAnalysis.RobustPolynomials
 public import CslibFrontier.Crypto.Primitives.AuthCodes
 public import CslibFrontier.Algorithms.Lean.CDCL.Phase
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.CircuitHardnessToHittingSet
@@ -14868,6 +14869,7 @@ public import CslibFrontier.Algorithms.WordRAM.DPLL.Program
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Pointer.Setup
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.ResolveOvf
 public import CslibFrontier.Logics.Propositional.CNF.LRATFast
+public import CslibFrontier.Foundations.BooleanAnalysis.BernsteinMajority
 public import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg
 public import CslibFrontier.Computability.Complexity.Classes.FunctionTime
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith

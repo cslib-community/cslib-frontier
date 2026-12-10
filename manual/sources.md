@@ -9317,6 +9317,14 @@ G. C. Shephard.
 *Canadian Journal of Mathematics* 26(2), 302–321, 1974 (bibliography key `Shephard1974`). https://doi.org/10.4153/CJM-1974-032-5 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
 
+<a id="sherstov2013"></a>
+## sherstov2013
+
+Alexander A. Sherstov.
+"Making Polynomials Robust to Noise."
+*Theory of Computing* 9(18), 593–615, 2013 (bibliography key `Sherstov2013`). https://doi.org/10.4086/toc.2013.v009a018 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
+Cited at paper level in [RobustPolynomials.lean](../CslibFrontier/Foundations/BooleanAnalysis/RobustPolynomials.lean) for noise-robust polynomials, log-free approximate-degree composition, and optimal `O(√(m · n))` approximate degree for `AND_m ∘ OR_n` and `tribes`.
+
 <a id="shi03"></a>
 ## shi03
 
