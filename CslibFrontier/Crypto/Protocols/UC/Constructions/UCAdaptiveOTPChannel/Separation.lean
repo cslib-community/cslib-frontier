@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChann
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.SeparationFsmt
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -352,9 +353,8 @@ private theorem bhSepPhase2Elem_real_pure (F : DecodablePrimeOrderGroupFamily) (
   refine (bhWriteOnce_step_status F d κ _ _ _).trans ?_
   simp only [isEmptyCorrupt, decide_true, ↓reduceIte, bhSepTailCheckElem]
   refine (bhWriteOnce_step_corrupt1 F d κ _ _ _).trans ?_
-  simp only [bhCorruptReport, bhSepCheckElem, ht1', wA, wB, q, g, F.decode_encode, smul_smul,
+  uc_norm [bhCorruptReport, bhSepCheckElem, ht1', wA, wB, q, g, F.decode_encode, smul_smul,
     mul_comm, and_self, decide_true]
-  exact (congrArg (PMF.map Prod.fst) (closeEval_pure _)).trans (PMF.pure_bind _ _)
 
 private theorem bhSepProgElem_real_pure (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (mElem : F.Carrier (d κ)) (tr : Fin 2 → List BHWOView) :
@@ -406,12 +406,8 @@ theorem eval_adaptiveExec_bhWriteOnceSepEnvGen_real (F : DecodablePrimeOrderGrou
     (adaptiveExec .adaptive ((bhOTPChannel F d).withWriteOnce .nonErasing)
       (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR)
       (bhWriteOnceSepEnvGen F d M) κ z).eval = PMF.pure true := by
-  rw [adaptiveExec_dummyAdversary]
   let P := (bhOTPChannel F d).withWriteOnce .nonErasing
   let R := adaptiveRouter .adaptive P κ ∅
-  change closeEval (R.link (bhWriteOnceSepEnvGen F d M κ z)) = PMF.pure true
-  dsimp only [Machine.link, bhWriteOnceSepEnvGen]
-  rw [closeEval_bind, closeEval_sample]
   let ws₀ : BHWOState := ⟨{}, fun _ => []⟩
   let rs₀ : R.State := AdaptiveRouterState.mk ws₀ ∅ (fun i => [P.view κ i ws₀])
   have hfold : P.applyInitialCorruptions κ ∅ ws₀ = ws₀ :=
@@ -421,12 +417,9 @@ theorem eval_adaptiveExec_bhWriteOnceSepEnvGen_real (F : DecodablePrimeOrderGrou
     change ProbComp.eval ((fun s₀ => WriteOnceState.mk s₀ (fun _ => [])) <$> pure ({} : BHState) >>=
       fun s₀ => pure (AdaptiveRouterState.mk (P.applyInitialCorruptions κ ∅ s₀) ∅
         (fun i => [P.view κ i (P.applyInitialCorruptions κ ∅ s₀)]) : R.State)) = PMF.pure rs₀
-    rw [map_pure, pure_bind]
-    change ProbComp.eval (pure (AdaptiveRouterState.mk (P.applyInitialCorruptions κ ∅ ws₀) ∅
-      (fun i => [P.view κ i (P.applyInitialCorruptions κ ∅ ws₀)]) : R.State)) = PMF.pure rs₀
-    rw [hfold, ProbComp.eval_pure]; rfl
-  rw [hinit, PMF.pure_bind, closeEval_map, Machine.runFrom_bind, closeEval_bind,
-    Machine.runFrom_sample, closeEval_map, closeEval_sample, PMF.bind_map, PMF.map_bind]
+    uc_norm [hfold]
+  rw [adaptiveExec_dummyAdversary, Machine.eval_run_of_init_pure R _ hinit]
+  uc_norm [bhWriteOnceSepEnvGen]
   exact (PMF.bind_congr_on_support _ _ _ fun k _ =>
     bhSepProgElem_real_pure F d κ _ _).trans (PMF.bind_const _ _)
 
@@ -535,38 +528,17 @@ private theorem bhSepPhase2_out_none {F : DecodablePrimeOrderGroupFamily} {d : �
       (bhSepPhase2 ab) st)).support) (hdy : fsmtWODead y.2.2 = true) : y.1 = none := by
   let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
   let M := adaptiveExecMachine .adaptive Fwo S κ
-  dsimp only [bhSepPhase2] at hy
-  let kStatus (t? : Option BHWordTriple) : ProbOracleComp BHWriteOnceSpec (Option BHWordTriple) :=
-    match t? with
-    | none => pure none
-    | some t => ProbOracleComp.query (spec := BHWriteOnceSpec) (.inl .status) >>= fun cPre =>
-        pure (if isEmptyCorrupt cPre then some t else none)
-  have h1 : closeEval (M.runFrom (bhSepPhase2Body ab >>= kStatus) st) =
-      (closeEval (M.runFrom (bhSepPhase2Body ab) st)).bind
-        fun x => closeEval (M.runFrom (kStatus x.1) x.2) :=
-    (congrArg closeEval (Machine.runFrom_bind M (bhSepPhase2Body ab) kStatus st)).trans
-      (closeEval_bind _ _)
-  obtain ⟨x, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp (congrArg PMF.support h1 ▸ hy)
-  dsimp only [kStatus] at hy
+  uc_norm [bhSepPhase2] at hy
+  obtain ⟨x, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
   cases hx1 : x.1 with
   | none =>
-    simp only [hx1] at hy
-    exact congrArg Prod.fst (mem_support_closeEval_pure.mp hy)
+    uc_norm [hx1] at hy
+    exact congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hy)
   | some t =>
-    simp only [hx1] at hy
-    have h2 : closeEval (M.runFrom (ProbOracleComp.query (spec := BHWriteOnceSpec) (.inl .status)
-        >>= fun cPre => pure (if isEmptyCorrupt cPre then some t else none)) x.2) =
-        (closeEval ((M.handle (.inl .status)).run x.2)).bind fun z =>
-          closeEval (M.runFrom (pure (if isEmptyCorrupt z.1 then some t else none)) z.2) :=
-      (congrArg closeEval ((Machine.runFrom_bind M _ _ x.2).trans
-        (congrArg (· >>= _) (Machine.runFrom_query M (.inl .status) x.2)))).trans
-        (closeEval_bind _ _)
-    have hst : closeEval ((M.handle (.inl .status)).run x.2) = PMF.pure (x.2.2.corrupted, x.2) :=
-      (congrArg closeEval (adaptiveExecMachine_handle_inl_status .adaptive Fwo S κ x.2.1 x.2.2)
-        ).trans (closeEval_pure _)
-    have h3 := h2.trans ((congrArg (fun μ => PMF.bind μ _) hst).trans
-      ((PMF.pure_bind _ _).trans (closeEval_pure _)))
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp (congrArg PMF.support h3 ▸ hy)
+    uc_norm [hx1] at hy
+    erw [adaptiveExecMachine_handle_inl_status .adaptive Fwo S κ x.2.1 x.2.2] at hy
+    uc_norm at hy
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
     simp [isEmptyCorrupt, of_decide_eq_true hdy]
 
 private theorem bhSepPhase2_dead_none (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -584,30 +556,13 @@ private theorem bhSepPrefix_dead_none (F : DecodablePrimeOrderGroupFamily) (d : 
     let M := adaptiveExecMachine .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S κ
     (closeEval (M.runFrom (bhSepPrefix w) st)).map Prod.fst = PMF.pure none := by
   intro M
-  dsimp only [bhSepPrefix]
-  have hq : closeEval (M.runFrom (ProbOracleComp.query (spec := BHWriteOnceSpec)
-      (.inl (.party 0 (.send w))) >>= fun _ => bhSepPhase1 >>= fun ab? =>
-        match ab? with | none => pure none | some ab => bhSepPhase2 ab) st) =
-      (closeEval ((M.handle (.inl (.party 0 (.send w)))).run st)).bind fun x1 =>
-        closeEval (M.runFrom (bhSepPhase1 >>= fun ab? =>
-          match ab? with | none => pure none | some ab => bhSepPhase2 ab) x1.2) :=
-    (congrArg closeEval ((Machine.runFrom_bind M _ _ st).trans
-      (congrArg (· >>= _) (Machine.runFrom_query M (.inl (.party 0 (.send w))) st)))).trans
-      (closeEval_bind _ _)
-  refine (congrArg (PMF.map Prod.fst) hq).trans ((PMF.map_bind _ _ _).trans ?_)
+  uc_norm [bhSepPrefix]
   refine (PMF.bind_congr_on_support _ _ _ fun x1 hx1 => ?_).trans (PMF.bind_const _ _)
   have hd1 := fsmtWOExec_dead_keep F d S κ _ st.1 st.2 hd hx1
-  have hb : closeEval (M.runFrom (bhSepPhase1 >>= fun ab? =>
-      match ab? with | none => pure none | some ab => bhSepPhase2 ab) x1.2) =
-      (closeEval (M.runFrom bhSepPhase1 x1.2)).bind fun x2 =>
-        closeEval (M.runFrom (match x2.1 with | none => pure none | some ab => bhSepPhase2 ab)
-          x2.2) :=
-    (congrArg closeEval (Machine.runFrom_bind M bhSepPhase1 _ x1.2)).trans (closeEval_bind _ _)
-  refine (congrArg (PMF.map Prod.fst) hb).trans ((PMF.map_bind _ _ _).trans ?_)
   refine (PMF.bind_congr_on_support _ _ _ fun x2 hx2 => ?_).trans (PMF.bind_const _ _)
   have hd2 := fsmtWOExec_dead_runFrom F d S κ bhSepPhase1 x1.2 hd1 hx2
   cases x2.1 with
-  | none => exact (congrArg (PMF.map Prod.fst) (closeEval_pure _)).trans (PMF.pure_bind _ _)
+  | none => uc_norm
   | some ab => exact bhSepPhase2_dead_none F d S κ ab x2.2 hd2
 
 private theorem bhSepPrefix_step_honest (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -638,21 +593,9 @@ private theorem bhSepPrefix_step_honest (F : DecodablePrimeOrderGroupFamily) (d 
       recordCoins, recordCoinsFrom_pure, pure_bind, List.nil_append, hw, Option.isNone_none,
       Bool.and_self]
     rfl
-  have h1 : M.runFrom (ProbOracleComp.query (spec := BHWriteOnceSpec) (.inl (.party 0 (.send w)))
-      >>= fun _ => bhSepPhase1 >>= fun ab? =>
-        match ab? with | none => pure none | some ab => bhSepPhase2 ab) (sS, rs₀) =
-      M.runFrom bhSepPhase1 (sS, rs₁) >>= fun x =>
-        M.runFrom (match x.1 with | none => pure none | some ab => bhSepPhase2 ab) x.2 :=
-    (Machine.runFrom_bind M _ _ _).trans ((congrArg (· >>= _) (Machine.runFrom_query M _ _)).trans
-      ((congrArg (· >>= _) hp1).trans ((pure_bind _ _).trans (Machine.runFrom_bind M _ _ _))))
-  refine (congrArg (PMF.map Prod.fst ∘ closeEval) h1).trans ?_
-  rw [Function.comp_apply, closeEval_bind, PMF.map_bind, closeEval_bind]
+  uc_norm [bhSepPrefix, hp1]
   refine PMF.bind_congr_on_support _ _ _ fun x _ => ?_
-  cases x.1 with
-  | none =>
-    exact (congrArg (PMF.map Prod.fst) (closeEval_pure _)).trans
-      ((PMF.pure_bind _ _).trans (closeEval_pure _).symm)
-  | some ab => exact (closeEval_map Prod.fst _).symm
+  cases x.1 <;> uc_norm
 
 private theorem queriesSatisfy_bhSepPhase1 :
     OracleComp.QueriesSatisfy
@@ -730,9 +673,7 @@ private theorem bhSepPrefix_map_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ
         · simp [hd]
       have hg : closeEval (Prod.fst <$> M.runFrom (bhSepPhase2 ab) (sA, t₂)) (some t) =
           closeEval (M.runFrom (bhSepPhase2 ab) (sA, t₂) >>= fun x => pure x.1) (some t) := by
-        rw [closeEval_map, closeEval_bind]
-        exact congrArg (fun μ : PMF _ => μ (some t))
-          (PMF.bind_congr_on_support _ _ _ fun _ _ => (closeEval_pure _).symm)
+        uc_norm
       refine le_trans (le_trans hmask.le ?_) hg.symm.le
       exact fsmtWOExec_couple F d S κ false w₁ w₂ (bhSepPhase2 ab) (queriesSatisfy_bhSepPhase2 ab)
         sA t₁ t₂ ⟨ht.cor1, ht.cor2, ht.msg1, ht.msg2, ht.fieldsEq, fun h => by cases h⟩ _ _
@@ -750,41 +691,22 @@ private theorem bhSepProgElem_ideal_le (F : DecodablePrimeOrderGroupFamily) (d :
       ∑' o, ((closeEval (M.runFrom (bhSepPrefix (F.encode (d κ) mElem)) st)).map Prod.fst) o *
         if bhSepGoodOptElem F (d κ) mElem o then (1 : ℝ≥0∞) else 0 := by
   intro M
-  dsimp only [bhSepProgElem]
-  have hb : closeEval (M.runFrom (bhSepPrefix (F.encode (d κ) mElem) >>=
-      bhSepTailCheckElem F (d κ) mElem) st) =
-      (closeEval (M.runFrom (bhSepPrefix (F.encode (d κ) mElem)) st)).bind fun x =>
-        closeEval (M.runFrom (bhSepTailCheckElem F (d κ) mElem x.1) x.2) :=
-    (congrArg closeEval (Machine.runFrom_bind M _ _ st)).trans (closeEval_bind _ _)
-  refine (congrArg (fun p => (PMF.map Prod.fst p) true) hb).le.trans ?_
-  rw [PMF.map_bind]
+  uc_norm [bhSepProgElem]
   refine pmf_bind_le_map_indicator _ (bhSepGoodOptElem F (d κ) mElem) _ fun o st' hng => ?_
   cases o with
   | none =>
-    change (PMF.pure (false, st')).map Prod.fst true = 0
-    simp [PMF.map, PMF.pure_apply]
+    uc_norm [bhSepTailCheckElem]
+    simp [PMF.pure_apply]
   | some t =>
-    dsimp only [bhSepTailCheckElem]
-    have hq : closeEval (M.runFrom (ProbOracleComp.query (spec := BHWriteOnceSpec)
-        (.inr (.corrupt 1)) >>= fun rCor => pure (match bhCorruptReport rCor with
-          | some rep => bhSepCheckElem F (d κ) mElem t.wA t.wB t.wC rep | none => false)) st') =
-        (closeEval ((M.handle (.inr (.corrupt 1))).run st')).bind fun x =>
-          closeEval (M.runFrom (pure (match bhCorruptReport x.1 with
-            | some rep => bhSepCheckElem F (d κ) mElem t.wA t.wB t.wC rep
-            | none => false)) x.2) :=
-      (congrArg closeEval ((Machine.runFrom_bind M _ _ st').trans
-        (congrArg (· >>= _) (Machine.runFrom_query M (.inr (.corrupt 1)) st')))).trans
-        (closeEval_bind _ _)
-    refine (congrArg (fun p => (PMF.map Prod.fst p) true) hq).trans ?_
-    rw [PMF.map_bind, PMF.bind_apply]
+    uc_norm [bhSepTailCheckElem]
+    rw [PMF.bind_apply]
     refine tsum_eq_zero_iff.mpr fun x => mul_eq_zero_of_right _ ?_
     cases hrep : bhCorruptReport x.1 with
-    | none => change (PMF.pure (false, x.2)).map Prod.fst true = 0; simp [PMF.map]
+    | none => simp
     | some rep =>
       have hchk : bhSepCheckElem F (d κ) mElem t.wA t.wB t.wC rep = false :=
         Bool.eq_false_iff.mpr fun ht => hng (bhSepGoodElem_of_check ht)
-      change (PMF.pure (bhSepCheckElem F (d κ) mElem t.wA t.wB t.wC rep, x.2)).map Prod.fst true = 0
-      simp [hchk, PMF.map]
+      simp [hchk]
 
 private theorem bhSepGen_ideal_le_inv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (S : FsmtWOSim) (M : ℕ+) (κ : ℕ) (hMq : (M : ℕ) ≤ F.order (d κ))
@@ -800,20 +722,6 @@ private theorem bhSepGen_ideal_le_inv (F : DecodablePrimeOrderGroupFamily) (d : 
       (sS, rs₀))).map Prod.fst true ≤ ((M : ℕ) : ℝ≥0∞)⁻¹ := by
   intro Fwo R ws₀ rs₀
   classical
-  have hstep : closeEval (R.runFrom (ProbOracleComp.sample (spec := BHWriteOnceSpec)
-      (ProbComp.unifFin M.natPred) >>= fun k =>
-        bhSepProgElem F (d κ) ((k.val : ZMod (F.order (d κ))) • F.generator (d κ))) (sS, rs₀)) =
-      (ProbComp.unifFin M.natPred).eval.bind fun k =>
-        closeEval (R.runFrom (bhSepProgElem F (d κ)
-          ((k.val : ZMod (F.order (d κ))) • F.generator (d κ))) (sS, rs₀)) := by
-    refine ((congrArg closeEval (Machine.runFrom_bind R _ _ (sS, rs₀))).trans
-      (closeEval_bind _ _)).trans ?_
-    have hcl : closeEval (R.runFrom (ProbOracleComp.sample (spec := BHWriteOnceSpec)
-        (ProbComp.unifFin M.natPred)) (sS, rs₀)) =
-        (ProbComp.unifFin M.natPred).eval.map fun bf => (bf, (sS, rs₀)) :=
-      (congrArg closeEval (Machine.runFrom_sample R _ (sS, rs₀))).trans
-        ((closeEval_map _ _).trans (congrArg (PMF.map _) (closeEval_sample _)))
-    exact (congrArg (fun μ => PMF.bind μ _) hcl).trans (PMF.bind_map _ _ _)
   have hcast : M.natPred + 1 = (M : ℕ) := PNat.natPred_add_one M
   have hfin : ∑ j : Fin (M.natPred + 1),
       (closeEval (R.runFrom (bhSepProgElem F (d κ)
@@ -839,8 +747,8 @@ private theorem bhSepGen_ideal_le_inv (F : DecodablePrimeOrderGroupFamily) (d : 
     | some t =>
       exact mul_le_mul' (bhSepPrefix_map_le F d S κ sS _ (F.encode (d κ) 0)
         (F.isElem_encode _ _) (F.isElem_encode _ _) t) le_rfl
-  refine (congrArg (fun p => (PMF.map Prod.fst p) true) hstep).le.trans ?_
-  rw [PMF.map_bind, PMF.bind_apply, ProbComp.eval_unifFin, tsum_fintype]
+  uc_norm
+  rw [PMF.bind_apply, ProbComp.eval_unifFin, tsum_fintype]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, ← Finset.mul_sum]
   calc (↑(M.natPred + 1) : ℝ≥0∞)⁻¹ * ∑ j : Fin (M.natPred + 1),
         (closeEval (R.runFrom (bhSepProgElem F (d κ)

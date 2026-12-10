@@ -158,7 +158,7 @@ theorem eval_length_le_log_of_exhaustive_eq_of_ne (D : Decoder enc)
 proof system of a verifier for its complement. -/
 theorem nonempty_of_mem_coNP (D : Decoder enc) (hL : L ∈ coNP enc) (hne : L.Nonempty) :
     Nonempty (ProofSystem enc L) :=
-  let ⟨_, _, hV, hVL⟩ := hL
+  let ⟨_, _, hV, hVL⟩ := mem_NP.1 hL
   ⟨exhaustive D hV hVL hne.some_mem⟩
 
 end Cslib.Complexity.ProofSystem

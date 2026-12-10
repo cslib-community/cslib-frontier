@@ -57,6 +57,7 @@ this API.
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.castPoly_smul_self`: reduction modulo `q` annihilates `q`-multiples.
 * `Cslib.Crypto.RLWE.abs_negacyclicMonomial_mul_le`: multiplication by `X^e` preserves `ℓ_∞`
   coefficient bounds (`≤ B`).
 * `Cslib.Crypto.RLWE.galoisAutomorph_comp`, `Cslib.Crypto.RLWE.negacyclicEquiv_galoisAutomorph`:
@@ -125,6 +126,12 @@ theorem mapPoly_smul {R S : Type*} [CommRing R] [CommRing S] {d : ℕ}
     (f : R →+* S) (r : R) (p : Negacyclic R d) :
     mapPoly f (r • p) = f r • mapPoly f p := by
   ext i
+  simp
+
+/-- Multiplying an integer negacyclic polynomial by `q` vanishes modulo `q`. -/
+theorem castPoly_smul_self {d q : ℕ} (p : Negacyclic ℤ d) :
+    castPoly (q := q) ((q : ℤ) • p) = 0 := by
+  rw [castPoly, mapPoly_smul]
   simp
 
 /-- The monomial `X^e mod (X^d + 1)` in `Negacyclic R d`: coefficient `(-1)^(e / d)` at degree

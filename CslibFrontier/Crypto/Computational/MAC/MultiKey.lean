@@ -16,11 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.UniformNat
--- The bridge uses `IndexedVqState`, `freshPair_projectSlotLog` and
--- `eval_vqForgeExperiment_firstWinSlotForger`, and unfolds `recordWinningSlots`,
--- `recordFirstWinningSlot`, `projectSlotLog`, `multiKeyVqFirstWinExperiment` and
--- `multiKeyVqToSingleDyadicForger`.
-import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -317,10 +312,10 @@ private theorem runWith_multiKeyVqWordStep (M : MACScheme) {count : ℕ}
     by_cases hne : st.winningSlots ≠ []
     · cases op
       · by_cases hmsg : payload.length = M.msgLen n <;>
-          simp [indexedWordState, hne, hmsg, recordFirstWinningSlot, runWith_norm, pmf_norm,
+          simp [indexedWordState, hne, hmsg, recordFirstWinningSlot_eq, runWith_norm, pmf_norm,
             show (default : List Bool) = [] from rfl]
       · by_cases hmsg : (undelimit payload).length = M.msgLen n <;>
-          simp [indexedWordState, hne, hmsg, recordFirstWinningSlot, runWith_norm, pmf_norm]
+          simp [indexedWordState, hne, hmsg, recordFirstWinningSlot_eq, runWith_norm, pmf_norm]
     have hn : st.winningSlots = [] := not_not.mp hne
     have stopped : ¬ st.winningSlots.head?.isSome = true := by simp [hn]
     cases op with
@@ -331,8 +326,7 @@ private theorem runWith_multiKeyVqWordStep (M : MACScheme) {count : ℕ}
         simp only [Bool.false_eq_true, ↓reduceIte, hmsg, bne_self_eq_false, Bool.or_false,
           show (indexedWordState st).won = false by simp [indexedWordState, hn],
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          recordFirstWinningSlot, stopped, recordWinningSlots, vqOracle, vqOracleWithFreshness,
-          pmf_norm]
+          recordFirstWinningSlot_eq, stopped, vqOracle, vqOracleWithFreshness, pmf_norm]
         rw [hsign]
         by_cases hi : i = slot <;>
           simp [i, hi, indexedWordState, challengerWordState, hn, projectSlotLog,
@@ -350,8 +344,7 @@ private theorem runWith_multiKeyVqWordStep (M : MACScheme) {count : ℕ}
         simp only [Bool.false_eq_true, ↓reduceIte, hmsg, bne_self_eq_false, Bool.or_false,
           show (indexedWordState st).won = false by simp [indexedWordState, hn],
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          recordFirstWinningSlot, stopped, recordWinningSlots, vqOracle, vqOracleWithFreshness,
-          pmf_norm, hf]
+          recordFirstWinningSlot_eq, stopped, vqOracle, vqOracleWithFreshness, pmf_norm, hf]
         rw [hverify, freshPair_challengerWordState]
         let msg := undelimit payload
         let tag := dropDelimited payload
@@ -586,23 +579,20 @@ theorem MACScheme.eval_multiKeyVqWordReduction (M : MACScheme) (tagLimit : ℕ �
                 (multiKeyVqQueryToTyped (M.msgLen n) (choice.additionalKeys + 1))
                 (A n choice.aux)))).eval := by
   simp only [MACScheme.sufCmaVqGame, MACScheme.multiKeyVqWordReduction,
-    vqForgeExperimentWithFreshness,
-    multiKeyVqToSingleDyadicForger, pmf_norm, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind]
+    eval_vqForgeExperiment_multiKeyVqToSingleDyadicForger, pmf_norm,
+    ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_sample_bind,
+    ProbComp.eval_sampleDyadicIndex]
   pmf_swap with choice
-  pmf_hoist (ProbComp.sampleDyadicIndex choice.additionalKeys).eval
+  pmf_hoist (PMF.uniformOfFintype (Fin (Probability.dyadicSize choice.additionalKeys)))
   congr 1 with guess : 1
-  by_cases valid : guess ≤ choice.additionalKeys
-  · let slot : Fin (choice.additionalKeys + 1) := ⟨guess, Nat.lt_succ_of_le valid⟩
+  by_cases valid : guess.val ≤ choice.additionalKeys
+  · let slot : Fin (choice.additionalKeys + 1) := ⟨guess.val, Nat.lt_succ_of_le valid⟩
     have hword := M.eval_sufCmaVqGame_runMultiKeyVqWordForger slot n (tagLimit n) choice.aux A hcap
-    have htyped := eval_vqForgeExperiment_firstWinSlotForger slot (M.keyGen n) M.sign M.verify
-      (ProbOracleComp.simulate
-        (multiKeyVqQueryToTyped (M.msgLen n) (choice.additionalKeys + 1)) (A n choice.aux))
-    simpa only [valid, Nat.lt_succ_iff, ite_true, dite_true, MACScheme.sufCmaVqGame,
-      vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_run_interpret_eq_runWith,
-      ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind] using
-      hword.trans htyped.symm
-  · simp [valid, runWith_norm, pmf_norm]
+    simpa only [valid, Nat.lt_succ_iff, ite_true, dite_true, MACScheme.sufCmaVqGame, pmf_norm,
+      ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_sample_bind] using hword
+  · have hlt : ¬ guess.val < choice.additionalKeys + 1 := by omega
+    simp [valid, hlt, runWith_norm, pmf_norm]
 
 /-- A cap on the chosen number of keys bounds the word reduction's loss by twice that cap.
 The range for each guess has power-of-two size, and draws beyond the chosen keys never win. -/

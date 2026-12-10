@@ -44,6 +44,8 @@ and the full CBC output.
 * `Cslib.Crypto.PRF.nonemptyBlockWordValid_cmacRpfWord` and
   `Cslib.Crypto.PRF.isRandPrefixFreeEncoding_cmacRpfWord`: domain validity and `2⁻¹ ^ n`-randomized
   prefix-freeness for `cmacRpfWord`.
+* `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.cmacRpfWord_indistinguishable`:
+  security of CMAC encoding composed with a prefix-free secure PRF on nonempty aligned words.
 * `Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indistinguishable`:
   the independently keyed construction is indistinguishable from a random function on bounded bit
   messages.
@@ -178,6 +180,25 @@ theorem isRandPrefixFreeEncoding_cmacRpfWord (ℓ : ℕ → ℕ) (n : ℕ) :
       ENNReal.coe_pow, ENNReal.coe_ofNat] using
       ((isRandPrefixFreeEncoding_cmacRpf hn).flatMap_ofFn hn).prob_le (Subtype.val_injective.ne hab)
 
+/-- The CMAC encoding turns a prefix-free secure PRF on nonempty aligned words into a
+secure PRF on bounded bit messages. The two uniform masks are independent of the PRF key.
+The encoded domain allows one extra block for padding. -/
+theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.cmacRpfWord_indistinguishable
+    {F : List Bool → List Bool → List Bool} {ℓ : ℕ → ℕ}
+    (hF : PrefixFreePseudorandomFunctionOn (nonemptyBlockWordValid id (fun i => ℓ i + 1)) id F)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame
+        (fun n => BitString.sampleList (n + n)) (boundedBitWordValid id ℓ) cmacRpfWord F A n))
+      (fun A n => ProbComp.eval (prfIdealGameOn (boundedBitWordValid id ℓ) id A n))
+      (IsOraclePPT (Operation := Unit) encBool) := by
+  refine randomizedPrecomposition_indistinguishable (encode := cmacRpfWord) (outLen := id)
+    (isPPTOn_sampleList.preprocess (by fun_prop)) ?_ computableInPolyTime_cmacRpfWord
+    (by fun_prop) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
+    (fun _ key _ msg hmsg => nonemptyBlockWordValid_cmacRpfWord key msg hmsg)
+    negligible_inv_two_pow hF
+  polytime [boundedBitWordValid]
+
 /-- Independent-mask word-model security, a step toward the analysis of CMAC in
 [BonehShoup2023], v0.6, §6.10, pp. 241–243, tracked in #5801. The game samples the CBC key and
 both `n`-bit masks independently and uses the full CBC output. Valid messages have at most
@@ -192,12 +213,7 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indis
         (cbcMacFamily F) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn (boundedBitWordValid id ℓ) id A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
-  refine randomizedPrecomposition_indistinguishable (encode := cmacRpfWord) (outLen := id)
-    (isPPTOn_sampleList.preprocess (by fun_prop)) ?_ computableInPolyTime_cmacRpfWord
-    (by fun_prop) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
-    (fun _ key _ msg hmsg => nonemptyBlockWordValid_cmacRpfWord key msg hmsg)
-    negligible_inv_two_pow
-    (hF.prefixFreePRF_cbcMac (hℓ.unary_add' (ComputableInPolyTime.const 1)))
-  polytime [boundedBitWordValid]
+  have hCBC := hF.prefixFreePRF_cbcMac (hℓ.unary_add' (ComputableInPolyTime.const 1))
+  exact hCBC.cmacRpfWord_indistinguishable hℓ
 
 end Cslib.Crypto.PRF

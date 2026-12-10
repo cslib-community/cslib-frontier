@@ -3,8 +3,8 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test libraries
-   (CslibFrontierTests/, CslibFrontierKiCadTests/).
+2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
+   (CslibFrontierTests/).
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -57,7 +57,7 @@ Checks enforced by default (see AGENTS.md):
    headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
    import variants, comments, multiline imports, and guillemet-escaped identifiers). With the
    default selection, umbrella imports are checked across all maintained Lean source sets
-   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierKiCadTests`, `CslibFrontierResults`,
+   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierResults`,
    `guide`, `scripts`, `tools`, plus top-level root aggregates) while other hygiene checks keep
    their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
@@ -142,7 +142,6 @@ AGENTS_MAX_BYTES = 20 * 1024
 DEFAULT_TARGETS = (
     "CslibFrontier",
     "CslibFrontierTests",
-    "CslibFrontierKiCadTests",
 )
 # Additional maintained Lean source sets checked for umbrella Mathlib imports on default runs
 # while keeping the other hygiene checks scoped to `DEFAULT_TARGETS`.
