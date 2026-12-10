@@ -93,7 +93,7 @@ randomized word-size compilers; the `*_execBounded` theorems below cover determi
 
 ## Main results
 
-* `two_pow_le_radix_pow`, `le_packedWords_of_lt`: radix-capacity and shrinking packed-word bounds.
+* `two_pow_le_radix_pow`, `le_packedWords_of_le`: radix-capacity and non-growing packed-word bounds.
 * `loadWordConstCode_isRegOnlyCode`, `loadWordConstCode_exec`: constant synthesis in a single word.
 * `splitWordCode_isRegOnlyCode`, `splitWordCode_exec`, `assembleLimbsCode_isRegOnlyCode`,
   `assembleLimbsCode_exec`: limb conversion specifications.
@@ -153,11 +153,11 @@ theorem two_pow_le_radix_pow {d w₁ w₂ : ℕ} (hcap : w₁ ≤ d * (w₂ / 2)
   rw [radix, ← pow_mul, Nat.mul_comm]
   exact Nat.pow_le_pow_right Nat.two_pos hcap
 
-/-- Packing `S` words strictly wider than the target word width `w₂ > 0` requires at least `S`
+/-- Packing `S` words at least as wide as the target word width `w₂ > 0` requires at least `S`
 physical words. -/
-theorem le_packedWords_of_lt {S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (hgt : w₂ < w₁) :
+theorem le_packedWords_of_le {S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (hle : w₂ ≤ w₁) :
     S ≤ packedWords S w₁ w₂ := by
-  have h1 : S * w₂ ≤ S * w₁ := Nat.mul_le_mul_left S hgt.le
+  have h1 : S * w₂ ≤ S * w₁ := Nat.mul_le_mul_left S hle
   have h2 : S * w₁ ≤ w₂ * packedWords S w₁ w₂ := mul_le_mul_packedWords hw₂
   exact Nat.le_of_mul_le_mul_left (by nlinarith) hw₂
 
@@ -166,7 +166,7 @@ private theorem fits_idx_of_packed {base S w₁ w₂ idx : ℕ} (hw₂ : 0 < w�
     Fits w₂ idx := by
   rcases le_or_gt w₁ w₂ with hle | hgt
   · exact hidx_lt.mono hle
-  · exact lt_of_lt_of_le hidx ((le_packedWords_of_lt hw₂ hgt).trans (by omega))
+  · exact lt_of_lt_of_le hidx ((le_packedWords_of_le hw₂ hgt.le).trans (by omega))
 
 private theorem value_reverse_aux {r : ℕ} (β : ℕ) (x : Data r) (ds : List (Fin r)) (acc : ℕ) :
     ds.reverse.foldl (fun a i => a * β + x.regs i) acc =
@@ -178,7 +178,8 @@ private theorem value_reverse_aux {r : ℕ} (β : ℕ) (x : Data r) (ds : List (
       value_cons, List.length_cons, pow_succ, ih]
     ring
 
-private theorem bounded_of_map_eq {r₁ r₂ β : ℕ} {x₁ : Data r₁} {x₂ : Data r₂}
+/-- Transport limb digit-boundedness across register lists holding identical values. -/
+theorem bounded_of_map_eq {r₁ r₂ β : ℕ} {x₁ : Data r₁} {x₂ : Data r₂}
     {ds₁ : List (Fin r₁)} {ds₂ : List (Fin r₂)} (hmap : ds₂.map x₂.regs = ds₁.map x₁.regs)
     (hbd : Bounded β x₁ ds₁) : Bounded β x₂ ds₂ := fun _ ha => by
   have hm := hmap ▸ List.mem_map_of_mem (f := x₂.regs) ha
@@ -469,7 +470,17 @@ private theorem doubleAddBitLoop_exec {r w : ℕ} (hw : 2 ≤ w) (ds : List (Fin
     have hmd : t % radix w + radix w * (t / radix w) = t := Nat.mod_add_div t (radix w)
     rw [show x₄.regs carry = t / radix w from by simp [x₄]] at hyeq
     rw [value_cons, value_cons, hyd, List.length_cons, pow_succ]
-    linear_combination congrArg (radix w * ·) hyeq + hmd
+    calc t % radix w + radix w * value (radix w) y ds +
+          y.regs carry * (radix w ^ ds.length * radix w)
+        = t % radix w + radix w * (value (radix w) y ds +
+          y.regs carry * radix w ^ ds.length) := by ring
+      _ = (t % radix w + radix w * (t / radix w)) + 2 * radix w * value (radix w) x ds := by
+          rw [hyeq]
+          ring
+      _ = 2 * (x.regs d + radix w * value (radix w) x ds) + x.regs carry := by
+          rw [hmd]
+          dsimp only [t]
+          ring
 
 private def loadConstBits (d c : ℕ) : Code .exact (d + 5) :=
   if _ : c < 4 then
@@ -2469,10 +2480,6 @@ private theorem copyEqW {r w : ℕ} {d s : Fin r} {x : Data r} {v : ℕ} (h : x.
     ExecWithin (B := .exact) w (.op (.copy d s)) x (x.set d v) 1 := by
   subst h; exact ExecWithin.copy
 
-private theorem castAdd_ne_natAdd' {m n : ℕ} (a : Fin m) (b : Fin n) :
-    Fin.castAdd n a ≠ Fin.natAdd m b := by
-  fin_index
-
 private def unpackOneReg (r d : ℕ) (i : Fin r) : Code .exact (multiRegs r d + r) :=
   .seq ((copyToScratch r d i 9 (by omega)).rename (Fin.castAdd r)) <|
   .seq ((assembleLimbsCode d).rename (Fin.castAdd r ∘ scratchEmbed r d (d + 9) (by omega))) <|
@@ -2488,7 +2495,8 @@ single-word lanes (`Fin.natAdd (multiRegs r d) i`). -/
 def unpackAllRegsCode (r d : ℕ) : Code .exact (multiRegs r d + r) :=
   unpackPrefixRegs r d r le_rfl
 
-private theorem isRegOnlyCode_rename {m n : ℕ} (f : Fin m → Fin n) (c : Code .exact m)
+/-- Renaming registers preserves `IsRegOnlyCode`. -/
+theorem isRegOnlyCode_rename {m n : ℕ} (f : Fin m → Fin n) (c : Code .exact m)
     (h : IsRegOnlyCode c) : IsRegOnlyCode (c.rename f) := by
   induction c with
   | op o => cases o <;> exact h
@@ -2557,8 +2565,8 @@ theorem unpackAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
         (hu.seq (hu₁.seq (hu₂.seq (copyEqW hu₂_5)))).mono (by rw [Nat.add_mul, Nat.one_mul]; omega)
       have hlow : ∀ l : Fin (multiRegs r d), l.val < r * d + 2 →
           y.regs (Fin.castAdd r l) = v₁.regs l := fun l hl => by
-        simp only [y, u₂, u₁, Data.set_regs, Function.update_of_ne (castAdd_ne_natAdd' _ _),
-          Data.extend]
+        have hne_li : Fin.castAdd r l ≠ Fin.natAdd (multiRegs r d) i := by fin_index
+        simp only [y, u₂, u₁, Data.set_regs, Function.update_of_ne hne_li, Data.extend]
         rw [Function.extend_apply' _ _ _ (fun ⟨m, hm⟩ => by fin_index [fA, Function.comp_apply]),
           (Fin.castAdd_injective _ _).extend_apply]
       refine ⟨y, hall, hall.bounded hxb, hzm.trans (hmv₁.trans hum),
@@ -2568,8 +2576,9 @@ theorem unpackAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
         simp [y]
       · have hne : Fin.natAdd (multiRegs r d) j ≠ Fin.natAdd (multiRegs r d) i := by fin_index
         simp only [y, u₂, u₁, Data.set_regs, Function.update_of_ne hne, Data.extend]
-        rw [Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => castAdd_ne_natAdd' _ _ h),
-          Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => castAdd_ne_natAdd' _ _ h)]
+        rw [Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => by
+              fin_index [fA, Function.comp_apply, scratchEmbed, multiRegs, multiScratchCount]),
+          Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => by fin_index)]
         exact huj j (by fin_index [i])
   obtain ⟨y, hy, hyb, hym, hry, hyj⟩ := go r le_rfl
   exact ⟨y, hy, hyb, hym, ⟨⟨fun k => hyb.1 _, hyb.2⟩, hrel.src_regs_lt,
@@ -2675,9 +2684,11 @@ theorem packAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (
         (hpres _ (by simp) fun l hl => by have := multiLimb_lt r d i l; fin_index).trans huw,
         fun j => by
           simp only [y, u₂, u₁, Data.extend]
-          rw [Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => castAdd_ne_natAdd' _ _ h),
-            Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => castAdd_ne_natAdd' _ _ h)]
-          exact (Function.update_of_ne (Ne.symm (castAdd_ne_natAdd' _ _)) _ _).trans (hulane j),
+          rw [Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => by fin_index),
+            Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => by
+              fin_index [fS, Function.comp_apply, scratchEmbed, multiRegs, multiScratchCount])]
+          exact (Function.update_of_ne
+            (by fin_index [multiRegs, multiScratch, multiScratchCount]) _ _).trans (hulane j),
         fun j hj => ?_⟩
       by_cases hji : j = i
       · subst hji
