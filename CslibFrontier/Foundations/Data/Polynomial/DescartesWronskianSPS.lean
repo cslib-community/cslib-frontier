@@ -36,14 +36,16 @@ This module formalizes the Wronskian–Rolle real-root method of Koiran, Portier
    if every leading prefix Wronskian `W_s = W(F_0, ..., F_s)` of `F : Fin k → ℝ[X]` is nonzero,
    then every nontrivial real linear combination `∑ c_i F_i` has at most
    `k * (1 + ∑ s, posRootsCard (prefixWronskian F s)) - 1` distinct strictly positive real roots.
-3. **Bounded distinct sparse factors real-root bound
+3. **Coarser distinct-root step for bounded distinct sparse factors
    (`posRootsCard_le_of_boundedDistinctSparseFactors`,
    `realRoots_le_of_boundedDistinctSparseFactors`):**
-   combining the Wronskian–Rolle bound with Leibniz power factoring of the Wronskian and Descartes'
-   support bound (reused from `CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots`) yields
-   an unconditional, exponent-independent bound on the number of distinct real roots of any nonzero
-   sum of `k` power products `∑ i, c_i ∏ ν, h_ν ^ α_{i,ν}` of `u` distinct `r`-sparse base
-   polynomials (polynomial in `r` for every fixed `(k, u)`).
+   combining the Theorem 8 Wronskian–Rolle bound with Leibniz power factoring of the Wronskian and
+   Descartes' support bound (from `CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots`)
+   yields an unconditional, exponent-independent bound on the number of distinct real roots
+   (`roots.toFinset.card`) of any nonzero sum of `k` power products `∑ i, c_i ∏ ν, h_ν ^ α_{i,ν}`
+   of `u` distinct `r`-sparse base polynomials (polynomial in `r` for every fixed `(k, u)`). This
+   uses Theorem 8 rather than the sharper Theorem 9 / Theorem 12 multiplicity bounds of
+   [KoiranPortierTavenas2015] (tracked in #13394).
 
 ## Main definitions
 
@@ -1140,11 +1142,11 @@ private lemma posRoots_prefixWronskian_subset_union {k' u : ℕ}
   · exact Finset.mem_union_right _
       (Finset.mem_biUnion.2 ⟨s, Finset.mem_univ s, (mem_posRoots hRs_ne).2 ⟨hxpos, hR0⟩⟩)
 
-/-- Koiran–Portier–Tavenas positive-root bound for bounded distinct sparse factors
-[KoiranPortierTavenas2015]: any nonzero linear combination
-`∑_{i=1}^k c_i ∏_{ν=1}^u h_ν^{α_{i,ν}}` with `r`-sparse base factors `h_ν` has at most
-`boundedFactorPosBound k u r` distinct positive real roots, **completely independent of the
-exponents `α`**. -/
+/-- Coarser distinct-positive-root step toward [KoiranPortierTavenas2015] Theorem 12 (via the
+Theorem 8 Wronskian route rather than Theorem 9; the sharper multiplicity bound is tracked in
+#13394): any nonzero linear combination `∑_{i=1}^k c_i ∏_{ν=1}^u h_ν^{α_{i,ν}}` with `r`-sparse
+base factors `h_ν` has at most `boundedFactorPosBound k u r` distinct positive real roots,
+**completely independent of the exponents `α`**. -/
 theorem posRootsCard_le_of_boundedDistinctSparseFactors {k u r : ℕ}
     (h : Fin u → ℝ[X]) (hh : ∀ ν, (h ν).support.card ≤ r)
     (α : Fin k → Fin u → ℕ) (c : Fin k → ℝ)
@@ -1216,13 +1218,13 @@ theorem posRootsCard_le_of_boundedDistinctSparseFactors {k u r : ℕ}
     exact Nat.sub_le_sub_right hmul 1
   exact hle_k'.trans (boundedFactorPosBound_mono_k hk'_le)
 
-/-- Koiran–Portier–Tavenas real-root bound for bounded distinct sparse factors
-[KoiranPortierTavenas2015]: any nonzero linear combination
+/-- Coarser distinct-real-root step toward [KoiranPortierTavenas2015] Theorem 12 (via the
+Theorem 8 Wronskian route, bounding `roots.toFinset.card` rather than roots with multiplicity; the
+sharper Theorem 9/12 bounds are tracked in #13394): any nonzero linear combination
 `∑_{i=1}^k c_i ∏_{ν=1}^u h_ν^{α_{i,ν}}` with `r`-sparse base factors `h_ν` has at most
 `boundedFactorRealBound k u r` distinct real roots, **independent of the exponents `α`**.
-For every fixed `(k, u)`, this gives a polynomial-in-`r` real-root bound independent of the
-exponents `α` (the bounded-`(k, u)` case of Koiran's real `τ`-conjecture; dependence on `(k, u)`
-is superpolynomial). -/
+For every fixed `(k, u)`, this gives a polynomial-in-`r` distinct-real-root bound independent of
+the exponents `α` (dependence on `(k, u)` is superpolynomial). -/
 theorem realRoots_le_of_boundedDistinctSparseFactors {k u r : ℕ}
     (h : Fin u → ℝ[X]) (hh : ∀ ν, (h ν).support.card ≤ r)
     (α : Fin k → Fin u → ℕ) (c : Fin k → ℝ)
