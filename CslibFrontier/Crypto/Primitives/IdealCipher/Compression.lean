@@ -28,10 +28,10 @@ import Mathlib.Tactic.Ring
 
 We define the collision-resistance game (`collisionGame`) for a compression function built from an
 ideal block cipher over `Key` and `Block`, played by a `CollisionFinder`, record the inverse-query
-break of `cipherOutput` ([KatzLindell2020], Exercise 7.23(a)), and prove the Ideal-Cipher
-collision-resistance upper bound for the Davies–Meyer construction `daviesMeyer`
-([KatzLindell2020], Section 7.3.1, Figure 7.11, Theorem 7.5). The bound proved is that of
-[BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302.
+break of `cipherOutput` ([KatzLindell2020], Exercise 7.23(a), locator not verified), and prove the
+Ideal-Cipher collision-resistance upper bound for the Davies–Meyer construction `daviesMeyer`
+([KatzLindell2020], Section 7.3.1, Figure 7.11, Theorem 7.5, locator not verified). The bound
+proved is that of [BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302.
 
 Specifically, for every randomized adaptive finder `A` (`CollisionFinder`, a `ProbOracleComp` with
 private coins) making at most `Q` forward and inverse ideal-cipher queries (`A.IsQueryBounded Q`),
@@ -66,13 +66,13 @@ any finite additive group of blocks in place of `{0, 1}ⁿ` under XOR.
   ideal cipher and the forgetful sampler on `daviesMeyerCollisionProgram`.
 * `Cslib.IdealCipher.daviesMeyer_collisionGame_le`,
   `Cslib.IdealCipher.daviesMeyer_collisionGame_mul_le`: Davies–Meyer collision-resistance upper
-  bounds in the Ideal Cipher Model ([KatzLindell2020], Theorem 7.5), with the bound of
-  [BonehShoup2023], Theorem 8.4.
+  bounds in the Ideal Cipher Model ([KatzLindell2020], Theorem 7.5, locator not verified), with the
+  bound of [BonehShoup2023], Theorem 8.4.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Section 7.3.1,
-  Figure 7.11, Theorem 7.5, Exercises 7.23 and 7.24.
+  Figure 7.11, Theorem 7.5, Exercises 7.23 and 7.24 (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 8.5.2 (p. 300) and Section 8.5.3, Theorem 8.4 (p. 302).
 -/
@@ -151,8 +151,8 @@ def cipherOutputAdversary (k1 k2 : Key) (y : Block) :
   return ((k1, x1), (k2, x2))
 
 omit [Nonempty Block] in
-/-- **Exercise 7.23(a)** ([KatzLindell2020], Section 7.3.1): `cipherOutputAdversary` finds a
-collision for `cipherOutput` with probability `1`. -/
+/-- **Exercise 7.23(a)** ([KatzLindell2020], Section 7.3.1, locator not verified):
+`cipherOutputAdversary` finds a collision for `cipherOutput` with probability `1`. -/
 theorem cipherOutputAdversary_wins {k1 k2 : Key} (hk : k1 ≠ k2) (y : Block) :
     collisionGame (cipherOutput (B := Block)) (cipherOutputAdversary k1 k2 y) = PMF.pure true := by
   unfold collisionGame cipherOutputAdversary
@@ -442,9 +442,9 @@ variable {Key Block : Type} [DecidableEq Key] [Fintype Key] [DecidableEq Block]
   [Fintype Block] [Nonempty Block]
 
 /-- **Davies–Meyer Ideal-Cipher Collision Resistance** ([KatzLindell2020], Section 7.3.1,
-Theorem 7.5): every randomized adaptive collision finder `A` (`CollisionFinder`, with private
-coins) making at most `Q` forward and inverse ideal-cipher queries on every path
-(`A.IsQueryBounded Q`) finds a collision in `daviesMeyer` with probability at most
+Theorem 7.5, locator not verified): every randomized adaptive collision finder `A`
+(`CollisionFinder`, with private coins) making at most `Q` forward and inverse ideal-cipher queries
+on every path (`A.IsQueryBounded Q`) finds a collision in `daviesMeyer` with probability at most
 `2 * ((Q + 2).choose 2) * (Fintype.card Block)⁻¹`. This is the bound `(q + 1)(q + 2)/|X|` of
 [BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302, with `q = Q`, written as
 `2 · C(Q + 2, 2)/|X|`; `daviesMeyer_collisionGame_mul_le` writes it as a product.
@@ -472,9 +472,9 @@ theorem daviesMeyer_collisionGame_le [AddGroup Block]
   exact (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hω).trans hle
 
 /-- Equivalent product form `((Q + 2) * (Q + 1) : ℝ) * (Fintype.card Block)⁻¹` of
-`daviesMeyer_collisionGame_le` ([KatzLindell2020], Theorem 7.5), for randomized adaptive finders
-making at most `Q` queries. It is the bound `(q + 1)(q + 2)/|X|` of [BonehShoup2023],
-Section 8.5.3, Theorem 8.4, p. 302, with `q = Q`. -/
+`daviesMeyer_collisionGame_le` ([KatzLindell2020], Theorem 7.5, locator not verified), for
+randomized adaptive finders making at most `Q` queries. It is the bound `(q + 1)(q + 2)/|X|` of
+[BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302, with `q = Q`. -/
 theorem daviesMeyer_collisionGame_mul_le [AddGroup Block]
     {A : CollisionFinder Key Block} {Q : ℕ} (hQ : A.IsQueryBounded Q) :
     Pr[collisionGame (daviesMeyer (K := Key) (B := Block)) A] ≤

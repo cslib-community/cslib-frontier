@@ -2664,6 +2664,16 @@ Checked firsthand on 2026-11-24 against the author-hosted revised Chapter 1 (`ht
 Formalized in [`SimpleGraph/Cheeger.lean`](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/Cheeger.lean).
 Pagination of the printed 1997 AMS monograph was not separately checked against the revised author chapters.
 
+<a id="chunggoldingray2024"></a>
+## chunggoldingray2024
+
+Kai-Min Chung, Eli Goldin, and Matthew Gray.
+"On Central Primitives for Quantum Cryptography with Classical Communication."
+*Advances in Cryptology – CRYPTO 2024, Part VII*, LNCS 14926, 215–248, Springer, 2024 (bibliography key `ChungGoldinGray2024`, DOI https://doi.org/10.1007/978-3-031-68394-7_8 ).
+Checked firsthand on 2026-12-10 against the open-access arXiv preprint `arXiv:2402.17715v2` (`https://arxiv.org/pdf/2402.17715v2.pdf`, SHA-256 `2bf7f51303ceef087c16631ea19c4e063993f781790aa235de6c5085b9e7892a`): Section 4.1 (Definition 1, `(α, β)` one-way puzzles, pp. 15–16) and Section 10.2 ("Distributional OWPuzz ↔ OWPuzz", Definition 17 for `β` distributional one-way puzzles and Theorem 33 reducing distributional OWPuzz to strong OWPuzz via Pinsker's inequality and Theorem 23, p. 38).
+The LNCS proceedings pagination was not inspected separately.
+Cited for the intermediate probability-level distributional-to-weak OWPuzz reduction step in [DistToWeakCore.lean](../CslibFrontier/Crypto/Quantum/Microcrypt/DistToWeakCore.lean).
+
 <a id="chvatal83"></a>
 ## chvatal83
 
@@ -3565,6 +3575,14 @@ Uriel Feige.
 *Journal of the ACM* 45(4), 634–652, 1998. https://doi.org/10.1145/285055.285059 . Bibliographic metadata checked via search records only; primary text uninspected and internal theorem locators unverified (no numbered paper theorems claimed).
 Cited for the Set Cover hardness threshold framework using separating partition gadgets.
 
+<a id="feigekiliannaor1994"></a>
+## feigekiliannaor1994
+
+Uriel Feige, Joe Kilian and Moni Naor.
+"A minimal model for secure computation (extended abstract)."
+*Proceedings of the Twenty-Sixth Annual ACM Symposium on Theory of Computing (STOC '94)*, 554–563, ACM, 1994 (bibliography key `FeigeKilianNaor1994`). https://doi.org/10.1145/195058.195408 . Bibliographic metadata and DOI were verified via Crossref and OpenAlex (`W2021276494`) records; the primary PDF was not inspected locally on disk, so internal section, theorem, and page locators are not attributed here.
+Cited by [PSM.lean](../CslibFrontier/Crypto/Protocols/MPC/PSM.lean) for the Private Simultaneous Messages model (`PSMScheme`), simulation privacy characterization (`PSMScheme.isPerfectlyPrivate_iff_eq_of_eval_eq`), additive PSM (`fknAddPSM`), finite-field equality PSM (`fknEqPSM`), and universal 2-party permuted truth-table PSM (`fknTruthTablePSM`).
+
 <a id="feigenbaumpapadimitrioushenker2001"></a>
 ## feigenbaumpapadimitrioushenker2001
 
@@ -4103,6 +4121,14 @@ Craig Gentry, Chris Peikert, and Vinod Vaikuntanathan.
 *Proceedings of the 40th Annual ACM Symposium on Theory of Computing (STOC 2008)*, 197–206, 2008. https://doi.org/10.1145/1374376.1374407 . Full version (*How to Use a Short Basis: Trapdoors for Hard Lattices and New Cryptographic Constructions*, dated August 25, 2008, `https://eprint.iacr.org/2007/432`, SHA-256 `7e747881cddd16b7dcf82893682cb9b4c788d7cec5712f80aa4193f2bd30a5b3`) inspected on 2026-11-21: Section 4.1, Lemma 4.2 (1-D discrete Gaussian tail bound, printed p. 14) and Lemma 4.3 (`SampleZ` rejection sampler over `ℤ ∩ [c − s · t(n), c + s · t(n)]`, printed p. 15, including the capped-iteration remark at the end of its proof).
 In `Computability.Probabilistic.DiscreteGaussian1D`, `Cslib.Probability.sampleZ` implements the capped-trial strict-PPT variant over the padded integer proposal interval `[⌊c⌋ - R, ⌊c⌋ + R]` about `⌊c⌋` (`R = ⌊√⌊t² · s²⌋⌋ + 2`, containing the paper's window `ℤ ∩ [c − s · t, c + s · t]`) with explicit unary trial cap `maxTrials` and finite dyadic acceptance precision `prec`, proved in both dual-mass (`ρ_{1/s}(ℤ* \ {0}) ≤ ε ≤ 1/2`) and smoothing-parameter (`η_ε(ℤ) ≤ s`) forms.
 
+<a id="gertnerishaikushilevitzmalkin1998"></a>
+## gertnerishaikushilevitzmalkin1998
+
+Yael Gertner, Yuval Ishai, Eyal Kushilevitz and Tal Malkin.
+"Protecting data privacy in private information retrieval schemes."
+*Proceedings of the Thirtieth Annual ACM Symposium on Theory of Computing (STOC '98)*, 151–160, ACM, 1998 (bibliography key `GertnerIshaiKushilevitzMalkin1998`). https://doi.org/10.1145/276698.276723 . Bibliographic metadata and DOI were verified via Crossref and OpenAlex (`W2065265824`) records; the primary PDF was not inspected locally on disk, so internal section, theorem, and page locators are not attributed here.
+Cited by [CDS.lean](../CslibFrontier/Crypto/Protocols/MPC/CDS.lean) for Conditional Disclosure of Secrets (`CDSScheme`), reductions from conditional-release and 1-bit PSM (`cds_of_psm`, `cds_of_psm_bool`), and bidirectional bridges with `AccessScheme` (`cds_of_accessScheme`, `accessSchemeOfCDS`).
+
 <a id="gglrs00"></a>
 ## gglrs00
 
@@ -4542,8 +4568,8 @@ The manual's attribution of the strong converse for discrete memoryless channels
 Multiplicity list decoding of Reed–Solomon codes (the Guruswami–Sudan algorithm) appears in Chapter 12 of this 26 August 2025 draft (checked correspondence, printed pp. 253–259):
 
 - §§12.2.3–12.2.4: adding multiplicities to Sudan's algorithm, with Definitions 12.2.8–9 (multiplicity vanishing via shifted polynomials and Hasse derivatives, formalized in [Bivariate.lean](../CslibFrontier/Foundations/Algebra/Polynomial/Bivariate.lean) as `Polynomial.Bivariate.shift`, `Polynomial.Bivariate.hasseDerivBiv`, and `Polynomial.Bivariate.VanishesToOrder`);
-- Algorithm 12.2.3 and Lemmas 12.2.10–11: multiplicity interpolation and root-divisibility (formalized in [GuruswamiSudan.lean](../CslibFrontier/Foundations/Data/Code/GuruswamiSudan.lean) as `Cslib.Code.GuruswamiSudan.IsWeightedInterpolant`, `Cslib.Code.GuruswamiSudan.IsInterpolant`, `Cslib.Code.GuruswamiSudan.weightedInterpolant`, `Cslib.Code.GuruswamiSudan.interpolant`, `Cslib.Code.GuruswamiSudan.IsInterpolant.X_sub_C_dvd`, and `Cslib.Code.guruswamiSudan`);
-- Theorem 12.2.12: list decoding of Reed–Solomon codes up to the Johnson radius `1 - √ρ` (formalized as `Cslib.Code.mem_guruswamiSudan_johnson_iff` and `Cslib.Code.exists_guruswamiSudan_of_eps`).
+- Algorithm 12.2.3 and Lemmas 12.2.10–11: multiplicity interpolation and root-divisibility (algebraic properties formalized in [GuruswamiSudan.lean](../CslibFrontier/Foundations/Data/Code/GuruswamiSudan.lean) as `Cslib.Code.GuruswamiSudan.IsWeightedInterpolant`, `Cslib.Code.GuruswamiSudan.IsInterpolant`, `Cslib.Code.GuruswamiSudan.IsInterpolant.X_sub_C_dvd`, and `Cslib.Code.mem_guruswamiSudan_iff_of_lt`, together with the `noncomputable` mathematical specifications `Cslib.Code.GuruswamiSudan.weightedInterpolant`, `Cslib.Code.GuruswamiSudan.interpolant`, and `Cslib.Code.guruswamiSudan`; executable interpolation, root finding, and running-time bounds remain open in [#13700](https://github.com/cslib-community/cslib-frontier/issues/13700));
+- Theorem 12.2.12: algebraic list-decoding step for Reed–Solomon codes up to the Johnson radius `1 - √ρ` via the `noncomputable` specification `Cslib.Code.guruswamiSudan` (formalized as `Cslib.Code.mem_guruswamiSudan_johnson_iff` and `Cslib.Code.exists_guruswamiSudan_of_eps`; executable root finding and polynomial-time complexity remain open in [#13700](https://github.com/cslib-community/cslib-frontier/issues/13700)).
 
 <a id="guruswamisudan99"></a>
 ## guruswamisudan99
@@ -4552,7 +4578,7 @@ Venkatesan Guruswami and Madhu Sudan.
 "Improved Decoding of Reed–Solomon and Algebraic-Geometry Codes."
 *IEEE Transactions on Information Theory* 45(6), 1757–1767, 1999; preliminary version FOCS 1998. https://doi.org/10.1109/18.782097 . The library's key is `GuruswamiSudan1999`.
 Bibliographic metadata checked against `references.bib`; the paywalled IEEE article body was not inspected directly, so no journal theorem or page locator is claimed.
-The formalized exposition follows [Essential Coding Theory](#guruswamirudrasudan25), §§12.2.3–12.2.4, Definitions 12.2.8–9, Algorithm 12.2.3, Lemmas 12.2.10–11, and Theorem 12.2.12 (pp. 253–259), with characteristic-independent bivariate polynomial algebra (`Polynomial.Bivariate.VanishesToOrder`, `Polynomial.Bivariate.weightedDegree`) in [Bivariate.lean](../CslibFrontier/Foundations/Algebra/Polynomial/Bivariate.lean) and Reed–Solomon multiplicity interpolation and Johnson-radius decoding (`Cslib.Code.GuruswamiSudan.IsWeightedInterpolant`, `Cslib.Code.GuruswamiSudan.IsInterpolant`, `Cslib.Code.guruswamiSudan`, `Cslib.Code.mem_guruswamiSudan_johnson_iff`, `Cslib.Code.exists_guruswamiSudan_of_eps`) in [GuruswamiSudan.lean](../CslibFrontier/Foundations/Data/Code/GuruswamiSudan.lean).
+The formalized exposition follows [Essential Coding Theory](#guruswamirudrasudan25), §§12.2.3–12.2.4, Definitions 12.2.8–9, Algorithm 12.2.3, Lemmas 12.2.10–11, and Theorem 12.2.12 (pp. 253–259), with characteristic-independent bivariate polynomial algebra (`Polynomial.Bivariate.VanishesToOrder`, `Polynomial.Bivariate.weightedDegree`) in [Bivariate.lean](../CslibFrontier/Foundations/Algebra/Polynomial/Bivariate.lean) and the algebraic Reed–Solomon multiplicity interpolation and Johnson-radius list-decoding steps (`Cslib.Code.GuruswamiSudan.IsWeightedInterpolant`, `Cslib.Code.GuruswamiSudan.IsInterpolant`, `Cslib.Code.mem_guruswamiSudan_iff_of_lt`, `Cslib.Code.mem_guruswamiSudan_johnson_iff`, `Cslib.Code.exists_guruswamiSudan_of_eps`) for the `noncomputable` specification `Cslib.Code.guruswamiSudan` in [GuruswamiSudan.lean](../CslibFrontier/Foundations/Data/Code/GuruswamiSudan.lean) (executable interpolation, root finding, and polynomial-time complexity remain open in [#13700](https://github.com/cslib-community/cslib-frontier/issues/13700)).
 
 <a id="gurvits2006"></a>
 ## gurvits2006
@@ -5294,6 +5320,15 @@ Russell Impagliazzo and Leonid A. Levin.
 *Proceedings of the 31st Annual Symposium on Foundations of Computer Science (FOCS 1990)*, 812–821. https://doi.org/10.1109/FSCS.1990.89604 . Bibliographic metadata only (`references.bib`); the paper was not inspected and no numbered result is claimed.
 Cited with [Blum, Furst, Kearns and Lipton](#blumfurstkearnslipton93) by [CryptoHardness/Inversion.lean](../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/Inversion.lean) and [CryptoHardness/OneWayInversion.lean](../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/OneWayInversion.lean).
 
+<a id="impagliazzoluby1989"></a>
+## impagliazzoluby1989
+
+Russell Impagliazzo and Michael Luby.
+"One-Way Functions are Essential for Complexity Based Cryptography."
+*Proceedings of the 30th Annual Symposium on Foundations of Computer Science (FOCS 1989)*, 230–235, IEEE, 1989 (bibliography key `ImpagliazzoLuby1989`, DOI https://doi.org/10.1109/SFCS.1989.63483 ).
+Bibliographic metadata only (`references.bib`); the paywalled proceedings full text was not inspected locally and no internal theorem or page locators are asserted.
+Cited as paper-level background for the hash-based weak one-way puzzle reduction in [DistToWeakCore.lean](../CslibFrontier/Crypto/Quantum/Microcrypt/DistToWeakCore.lean).
+
 <a id="impagliazzopudlaksgall99"></a>
 ## impagliazzopudlaksgall99
 
@@ -5351,6 +5386,14 @@ Sandy Irani.
 "Two Results on the List Update Problem."
 *Information Processing Letters* 38(6), 301–306, 1991. https://doi.org/10.1016/0020-0190(91)90086-W . Crossref metadata checked on 2026-11-07; the full text was not inspected in this pass.
 The manual uses it only as the place where secondary sources say the deterministic `2n/(n+1)` list-update lower bound of Karp and Raghavan is reported.
+
+<a id="ishaikushilevitz1997"></a>
+## ishaikushilevitz1997
+
+Yuval Ishai and Eyal Kushilevitz.
+"Private simultaneous messages protocols with applications."
+*Proceedings of the Fifth Israel Symposium on Theory of Computing and Systems (ISTCS '97)*, 174–183, IEEE, 1997 (bibliography key `IshaiKushilevitz1997`). https://doi.org/10.1109/ISTCS.1997.595170 . Bibliographic metadata and DOI were verified via Crossref and OpenAlex (`W2106476824`) records; the primary PDF was not inspected locally on disk, so internal section, theorem, and page locators are not attributed here.
+Cited by [PSM.lean](../CslibFrontier/Crypto/Protocols/MPC/PSM.lean) as inspiration for Kilian-randomized group/monoid-program PSM (`kilianFiberEquiv`, `kilianMonoidPSM`) and the Barrington `NC¹` polynomial-length PSM corollary (`barrington_nc1_psm`).
 
 <a id="itsyksonsmirnov2026"></a>
 ## itsyksonsmirnov2026
@@ -5736,7 +5779,7 @@ See [TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean) and its
 
 Theorem 7.6 (p. 168) states that the exact algorithm returns a Nash equilibrium and tables representing all Nash equilibria in exponential time.
 The binary-action Lean construction proves the exact finite representation of downstream tables by closed rectangles and of the root table by closed intervals, with at most `8 ^ n` entries per table.
-It characterizes all equilibria by table membership with local best-response witnesses.
+It characterizes the root interval table as the exact set of root equilibrium probabilities, each downstream rectangular table as the exact set of upstream subtree-equilibrium edge pairs, and bidirectional edge-table membership as exact extension to a global mixed Nash equilibrium.
 Its noncomputable upstream selection satisfies exact Nash, with rational coordinates for rational payoffs.
 See [ExactTreeNash.lean](../CslibFrontier/GameTheory/Graphical/ExactTreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/ExactTreeNash.lean).
 Executable finite realizations for the two-pass Nash results and the machine running-time claims of Theorems 7.5 and 7.6 remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
@@ -7744,6 +7787,7 @@ The paper does not write the sum over `d`, which is eq. (3.6) of [andrews2021](#
 
 Jakob Nordström.
 *New Wine into Old Wineskins: A Survey of Some Pebbling Classics with Supplemental Results*, manuscript version of 25 March 2015. https://www.jakobnordstrom.se/docs/publications/PebblingSurveyTMP.pdf . Definition 1.1 (black pebble game), Proposition 2.5 (sliding), Theorem 4.1 (complete binary trees), Definition 4.5 and Theorem 4.8 (pyramids) were checked.
+Checked firsthand on 2026-12-10 UTC against `PebblingSurveyTMP.pdf` (SHA-256 `9fe79725c1a3222c5276f4014d87ed2ec00e99f5ea113c7bc4c97cde8d561b04`, bibliography key `Nordstrom2015Survey`): Section 7, p. 51 (Theorem 7.1 states the `[GT78]` black-white pebbling lower bound, the immediately following paragraph credits `[PTC77]` for the corresponding black-pebbling lower bound on the same family, and Definition 7.2 and Proposition 7.3 appear on p. 51; Figure 15 is on p. 52), cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="np01"></a>
 ## np01
@@ -8558,6 +8602,15 @@ Vern Paulsen.
 Cambridge Studies in Advanced Mathematics 78, Cambridge University Press, 2002 (bibliography key `Paulsen2002`). https://doi.org/10.1017/CBO9780511546631 . Bibliographic metadata only; the book text was not inspected firsthand in this pass, so internal proposition and theorem locators remain unverified.
 Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for matrix amplifications, completely bounded norms, and the transpose-map amplification bound.
 
+<a id="paultarjanceloni1977"></a>
+## paultarjanceloni1977
+
+Wolfgang J. Paul, Robert Endre Tarjan, and James R. Celoni.
+"Space bounds for a game on graphs."
+*Mathematical Systems Theory* 10(1), 239–251, 1977 (bibliography key `PaulTarjanCeloni1977`). https://doi.org/10.1007/BF01683275 . Bibliographic metadata checked via Crossref DOI; the paywalled journal article was not inspected directly in this pass, so no internal theorem or page locators are attributed here.
+The `Ω(N / log N)` black-pebbling lower bound on bounded-in-degree DAGs is verified firsthand in [savage1998](#savage1998) (Chapter 10, Section 10.8, Lemma 10.8.3 and Theorem 10.8.1, pp. 484–488) and [nordstrom15](#nordstrom15) (Section 7, p. 51 remark on `[PTC77]`).
+Cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
+
 <a id="pedersen1991"></a>
 ## pedersen1991
 
@@ -8656,6 +8709,15 @@ Giovanni Pighizzini.
 "Nondeterministic One-Tape Off-Line Turing Machines and Their Time CslibFrontier." arXiv:0905.1271v1 [cs.FL], 2009. https://arxiv.org/abs/0905.1271v1 . The v1 text was read for §1, Theorem 1 (§3: crossing sequences of bounded length imply regularity, stated for nondeterministic machines under the weak measure), and the opening of §4 with Theorem 3 (attribution of the deterministic `n log n` bound to Trakhtenbrot, Hartmanis and Kobayashi).
 The arXiv record says the paper was to appear in the *Journal of Automata, Languages and Combinatorics*; secondary indexes place it in volume 14 (2009), pp. 107–124.
 The journal version was not inspected.
+
+<a id="pinsker1973"></a>
+## pinsker1973
+
+Mark S. Pinsker.
+"On the complexity of a concentrator."
+*7th International Teletraffic Congress*, Stockholm, 318/1–318/4, 1973 (bibliography key `Pinsker1973`).
+The 1973 proceedings text was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited as historical background for probabilistic linear-size concentrators in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="pisier1978"></a>
 ## pisier1978
@@ -9285,6 +9347,14 @@ Mark A. Satterthwaite.
 "Strategy-Proofness and Arrow's Conditions: Existence and Correspondence Theorems for Voting Procedures and Social Welfare Functions."
 *Journal of Economic Theory* 10(2), 187–217, 1975. https://doi.org/10.1016/0022-0531(75)90050-2 . Bibliographic data from secondary search summaries on 2026-11-08 UTC; the paper was not inspected.
 Cited, with [Gibbard](#gibbard73), for the Gibbard–Satterthwaite theorem; no theorem number is claimed.
+
+<a id="savage1998"></a>
+## savage1998
+
+John E. Savage.
+*Models of Computation: Exploring the Power of Computing*.
+Addison-Wesley, 1998 (bibliography key `Savage1998`); author-hosted Chapter 10 PDF: https://cs.brown.edu/people/jsavage/book/pdfs/ModelsOfComputation_Chapter10.pdf . Checked firsthand on 2026-12-10 UTC against `ModelsOfComputation_Chapter10.pdf` (SHA-256 `2203ef4b2a5b34f47d38dda762ae26b602b7dcd2334aaba23ae4a45b20811645`): Section 10.7 (p. 482, definition of `G(n, d)`) and Section 10.8 ("Lower Bound on Space for General Graphs", pp. 484–488), including Definition 10.8.1 (`n`-superconcentrator, pp. 484–485), Lemma 10.8.1 (Valiant linear-size in-degree-2 superconcentrators, p. 485), Lemma 10.8.3 (recursive interval-placement induction on `H(k)` with constants `c₁ = 14/256, c₂ = 3/256, c₃ = 34/256, c₄ = 1/256`, pp. 486–488), and Theorem 10.8.1 (`S_min(G(n)) ≥ c₅ n / log n`, p. 488).
+Cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="savage71"></a>
 ## savage71
@@ -10296,6 +10366,14 @@ Salil P. Vadhan.
 *Pseudorandomness*.
 *Foundations and Trends in Theoretical Computer Science* 7(1–3), 1–336, 2012 (bibliography key `Vadhan2012`). https://doi.org/10.1561/0400000010 ; author-hosted published PDF: https://people.seas.harvard.edu/~salil/pseudorandomness/pseudorandomness-published-Dec12.pdf . Checked firsthand against the author-hosted PDF (SHA-256 `bf2ce542208824ebf39ce132aae2d26a3b90bc04d3496a4ec05361f27e62118c`) on 2026-12-07 UTC: §7.2 Theorem 7.19 (printed p. 232 / PDF p. 235, Nisan–Wigderson PRG from a design and hard Boolean function), Definition 7.21 and Construction 7.23 (printed pp. 233–234 / PDF pp. 236–237, explicit polynomial-evaluation design over a finite field `𝔽_q`), and Theorems 7.62–7.63 (printed p. 259 / PDF p. 262, worst-case hardness to PRGs).
 Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/PolyDesignNW.lean) for the explicit polynomial-evaluation Nisan–Wigderson design and polynomial-time NW generator.
+
+<a id="valiant1976"></a>
+## valiant1976
+
+Leslie G. Valiant.
+"Graph-theoretic properties in computational complexity."
+*Journal of Computer and System Sciences* 13(3), 278–285, 1976 (bibliography key `Valiant1976`). https://doi.org/10.1016/S0022-0000(76)80041-4 . Bibliographic metadata checked via Crossref DOI; the paywalled journal article was not inspected directly in this pass and no internal theorem or page locators are attributed here.
+Cited as historical background for linear-size superconcentrators in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="valiant2008"></a>
 ## valiant2008

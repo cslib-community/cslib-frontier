@@ -213,7 +213,7 @@ EXP-hardness is reused through a fixed complement decider and the exact-step `pa
 wrapper, with a polynomial-time all-ones-clock reduction to any-output termination.
 Shared framing and capped simulation are extracted into `BoundedComputation`, and the
 existing acceptance client is migrated without changing its mathematical meaning.
-[Checked examples](../CslibFrontierTests/BoundedTermination.lean) distinguish empty/false
+[Checked examples](../CslibFrontierTests/BoundedHalting.lean) distinguish empty/false
 halting output from acceptance, include a continuing emitter, zero and exact-bound clocks,
 and instantiate the native-machine and all-word endpoints.
 

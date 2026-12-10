@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.LowDegreeTest
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen
 public import CslibFrontier.Computability.Complexity.Classes.PNPRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -784,8 +784,7 @@ theorem exact_restrictDegree_of_lagrange_lift {n D p_prev Q_max p : ℕ}
         · subst hia; simp [xft, Nat.mod_eq_of_lt (by omega : u.val < p_prev)]
         · simp [xft, hia]
       rw [hxa, hupd, mul_comm]
-  obtain ⟨P, hPdeg, hPeq⟩ :=
-    exists_mem_restrictDegree_of_isIndividualDeg (by rwa [ZMod.card]) hind
+  obtain ⟨P, hPdeg, hPeq⟩ := exists_mem_restrictDegree_of_isIndividualDeg hind
   refine ⟨⟨P, hPdeg, fun x => (hPeq x).symm⟩, fun a x => ?_⟩
   have h := hnat_eq a x
   rw [← h, Nat.add_sub_cancel_left, Nat.mul_div_cancel _ hp_pos]

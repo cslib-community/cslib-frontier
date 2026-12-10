@@ -127,39 +127,35 @@ theorem of_randHaltsWithin {w T T' : ℕ} {p : Program B r} {s : State r}
 
 end RandFairCoins
 
+private theorem RandFairCoins.step_of_ne_rand {w m : ℕ} {p : Program B r} {s u : State r}
+    (h : Runs w p s u m) (hfair : RandFairCoins w p m (.running s))
+    (hne : ∀ dst src, p[u.pc]? ≠ some (.rand dst src)) :
+    RandFairCoins w p (m + 1) (.running s) := by
+  refine hfair.add fun cfg' hmem => ?_
+  rw [runRand_eq_pure_running_of_runs h] at hmem
+  cases OracleComp.eq_of_mem_supportWith_pure hmem
+  refine ⟨?_, fun _ _ => trivial⟩
+  dsimp only
+  cases hp : p[u.pc]? with
+  | none => trivial
+  | some ins =>
+    cases ins with
+    | rand dst src => exact absurd hp (hne dst src)
+    | op _ | jump _ | branch _ _ | halt _ => trivial
+
 /-- A deterministic continuing run never executes `Instr.rand`, hence satisfies `RandFairCoins`. -/
 theorem Runs.randFairCoins {w m : ℕ} {p : Program B r} {s t : State r}
     (h : Runs w p s t m) : RandFairCoins w p m (.running s) := by
   induction h with
   | refl => trivial
   | @tail u v n hru hstep ih =>
-    refine ih.add fun cfg' hmem => ?_
-    rw [runRand_eq_pure_running_of_runs hru] at hmem
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
-    refine ⟨?_, fun _ _ => trivial⟩
-    dsimp only
-    cases hp : p[u.pc]? with
-    | none => trivial
-    | some ins =>
-      cases ins with
-      | rand _ _ => exact absurd ((step_rand hp).symm.trans hstep) (by simp)
-      | op _ | jump _ | branch _ _ | halt _ => trivial
+    exact ih.step_of_ne_rand hru fun _ _ hp => absurd ((step_rand hp).symm.trans hstep) (by simp)
 
 /-- A deterministic halting run satisfies `RandFairCoins` over the full `m + 1`-step execution. -/
 theorem Runs.randFairCoins_of_halt {w m : ℕ} {p : Program B r} {s t : State r} {v : ℕ}
     (h : Runs w p s t m) (hhalt : step w p t = .halt v) :
-    RandFairCoins w p (m + 1) (.running s) := by
-  refine h.randFairCoins.add fun cfg' hmem => ?_
-  rw [runRand_eq_pure_running_of_runs h] at hmem
-  cases OracleComp.eq_of_mem_supportWith_pure hmem
-  refine ⟨?_, fun _ _ => trivial⟩
-  dsimp only
-  cases hp : p[t.pc]? with
-  | none => trivial
-  | some ins =>
-    cases ins with
-    | rand _ _ => exact absurd ((step_rand hp).symm.trans hhalt) (by simp)
-    | op _ | jump _ | branch _ _ | halt _ => trivial
+    RandFairCoins w p (m + 1) (.running s) :=
+  h.randFairCoins.step_of_ne_rand h fun _ _ hp => absurd ((step_rand hp).symm.trans hhalt) (by simp)
 
 /-- Deterministic single-step transition of a fair-coin word-RAM program driven by coin `b`.
 Non-`rand` instructions and absorbing configurations ignore `b`; `Instr.rand dst src` writes
@@ -482,21 +478,10 @@ theorem RAMTISP_subset_FairPrTISP_RAM {t s : ℕ → ℕ} :
     RAMTISP B enc t s ⊆ FairPrTISP_RAM B enc t s := by
   rintro A ⟨c, k, hk, r, p, hp, hadm⟩
   refine ⟨c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
-  obtain ⟨v, n, W, ⟨t_end, m, hrun, hhalt, rfl⟩, hn, hcard, hv, hiff⟩ := hp a w hw hfit
-  have hrh : RandHaltsWithin w p (.init ((enc a).map Bool.toNat)) (m + 1) := by
-    intro cfg hmem
-    rw [runRand_eq_pure_halted_of_runs_halt hrun.runs hhalt le_rfl] at hmem
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
-    exact ⟨v, t_end.data, rfl⟩
-  have hW : RandRunsInWriteSet w p W (m + 1) (.running (.init ((enc a).map Bool.toNat))) :=
-    hrun.randRunsInWriteSet_of_halt hhalt
-  have hfair : RandFairCoins w p (m + 1) (.running (.init ((enc a).map Bool.toNat))) :=
-    hrun.runs.randFairCoins_of_halt hhalt
-  refine ⟨W, hrh.mono hn, hW.of_randHaltsWithin hrh hn, hfair.of_randHaltsWithin hrh hn, hcard, ?_⟩
-  rw [randAcceptProb_of_runs_halt hrun.runs hhalt hn hv]
-  split_ifs with hv1
-  · exact iff_of_true (hiff.mp hv1) (by norm_num)
-  · exact iff_of_false (mt hiff.mpr hv1) (by norm_num)
+  obtain ⟨v, n, W, ⟨t_end, m, hrun, hhalt, rfl⟩, hn, hcard, -, hiff⟩ := hp a w hw hfit
+  obtain ⟨hrh, hW, hacc⟩ := hrun.toRand_of_halt hhalt hn
+  exact ⟨W, hrh.mono hn, hW, (hrun.runs.randFairCoins_of_halt hhalt).of_randHaltsWithin hrh hn,
+    hcard, hiff.symm.trans hacc.symm⟩
 
 /-- `FairPrTISP_RAM` is monotone in time and space up to affine scaling. -/
 theorem FairPrTISP_RAM_mono_of_le_mul_add {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : ℕ}
@@ -505,14 +490,10 @@ theorem FairPrTISP_RAM_mono_of_le_mul_add {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C
   rintro A ⟨c, k, hk, r, p, hp, hadm⟩
   refine ⟨c * C + c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
   obtain ⟨W, hhalt, hW, hfair, hcard, hiff⟩ := hp a w hw hfit
-  have haff (x y : ℕ) (h : x ≤ C * y + C) :
-      c * x + c ≤ (c * C + c) * y + (c * C + c) := by
-    have h1 := Nat.mul_le_mul_left c h
-    have h2 : (c * C + c) * y + (c * C + c) = c * (C * y + C) + c * y + c := by ring
-    omega
-  have htle := haff _ _ (ht (enc a).length)
+  have htle : c * t₁ (enc a).length + c ≤ (c * C + c) * t₂ (enc a).length + (c * C + c) := by
+    nlinarith [ht (enc a).length]
   refine ⟨W, hhalt.mono htle, hW.of_randHaltsWithin hhalt htle,
-    hfair.of_randHaltsWithin hhalt htle, hcard.trans (haff _ _ (hs (enc a).length)), ?_⟩
+    hfair.of_randHaltsWithin hhalt htle, hcard.trans (by nlinarith [hs (enc a).length]), ?_⟩
   rwa [randAcceptProb_eq_of_randHaltsWithin hhalt htle]
 
 /-- `FairPrTISP_RAM` is monotone in `t` and `s`. -/

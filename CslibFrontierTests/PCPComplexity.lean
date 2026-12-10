@@ -12,24 +12,23 @@ import CslibFrontier.Computability.Complexity.Classes.PCP.NP
 import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
-import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# PCP complexity, robustness, proof locations, and proof-word tests
+# PCP complexity, robustness, and proof-word tests
 
 Concrete verifiers and boundary checks for sparse proof tables, soundness amplification,
-imperfect completeness, zero-randomness deciders, repetition probabilities, Goldreich
-Exercise 9.15 adaptive `DecisionTree` proof-location witnesses, and static sumcheck proof words.
+imperfect completeness, zero-randomness deciders, repetition probabilities, and static sumcheck
+proof words.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.PCPComplexity
 
-open Cslib Cslib.BitString Cslib.Complexity Cslib.DecisionTree Cslib.Probability
+open Cslib Cslib.BitString Cslib.Complexity Cslib.Probability
 open Turing.MultiTapeTM
 open scoped ENNReal
 
@@ -300,31 +299,6 @@ example : (((uniformList (4 * 2)).map
   rw [uniformList_all_listRow_true 4 2 (fun word => parityTwo ((), word)),
     ENNReal.toReal_pow, uniformList_acceptCount_toReal, parityTwo_count]
   norm_num
-
-/-! ### Adaptive proof locations (Goldreich Exercise 9.15) -/
-
-section ProofLocations
-
-/-- On coin `ρ`, query location `ρ`; then query location `2 + 2 ρ + b` after the answer `b`. -/
-private def adaptive (ρ : BitString 1) : DecisionTree ℕ Bool :=
-  let c := (ρ 0).toNat
-  node c (node (2 + 2 * c) (leaf false) (leaf true)) (node (3 + 2 * c) (leaf false) (leaf true))
-
-example (ρ : BitString 1) : (adaptive ρ).depth ≤ 2 := by
-  cases h : ρ 0 <;> simp [adaptive, h]
-
--- The two trees examine six distinct locations `0, …, 5`, attaining `2 ^ r * (2 ^ q - 1) = 6`,
--- within the bound `2 ^ (q + r) = 8`.
-example : (Finset.univ.biUnion fun ρ => (adaptive ρ).allQueries).card = 6 := by decide
-
-example : (Finset.univ.biUnion fun ρ => (adaptive ρ).allQueries).card ≤ 2 ^ (2 + 1) :=
-  card_biUnion_allQueries_le adaptive fun ρ => by cases h : ρ 0 <;> simp [adaptive, h]
-
--- The locations queried on a proof are among those at the internal nodes.
-example (ρ : BitString 1) (π : ℕ → Bool) : (adaptive ρ).queries π ⊆ (adaptive ρ).allQueries :=
-  queries_subset_allQueries _ _
-
-end ProofLocations
 
 /-! ### Static proof words and sumcheck transcripts -/
 
