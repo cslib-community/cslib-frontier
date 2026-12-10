@@ -14,6 +14,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Shared product probability, coordinate averaging, and verifier decision helpers
@@ -294,12 +295,8 @@ lemma sum_aTrial_single_coord_div (spec : InstanceSpec) (i : Fin spec.q)
           f r p.1 p.2) /
           ((2 : ℝ) ^ paramWH spec.q spec.m * (2 : ℝ) ^ paramWu spec.q spec.m)) /
         (2 : ℝ) ^ spec.m := by
-  rw [sum_aTrial_single_coord spec i f, Finset.sum_div]
-  conv_rhs => rw [Finset.sum_div]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [div_div]
-  congr 1
-  ring
+  rw [sum_aTrial_single_coord spec i f]
+  sum_ring [div_eq_mul_inv, mul_inv]
 
 lemma expect_aTrial_single_coord_le (spec : InstanceSpec) (i : Fin spec.q)
     (f : BitString spec.m → BitString (paramWH spec.q spec.m) →
@@ -684,30 +681,7 @@ lemma sum_bTrial_coord_div (spec : InstanceSpec)
     exact Finset.sum_comm
   rw [h1', card_bTrialCoins]
   push_cast
-  have h2m : (0 : ℝ) < (2 : ℝ) ^ spec.m := by positivity
-  have h2Ki : (0 : ℝ) < (2 : ℝ) ^ paramKi spec.q spec.P := by positivity
-  have h2wh : (0 : ℝ) < (2 : ℝ) ^ paramWH spec.q spec.m := by positivity
-  have hrew : (∑ r : BitString spec.m, ∑ v : BitString (paramKi spec.q spec.P),
-      ∑ s : BitString (paramWH spec.q spec.m), f v r s) /
-      (2 : ℝ) ^ (paramKi spec.q spec.P + spec.m + paramWH spec.q spec.m) =
-      ∑ r : BitString spec.m, ∑ v : BitString (paramKi spec.q spec.P),
-        ((∑ s : BitString (paramWH spec.q spec.m), f v r s) / (2 : ℝ) ^ paramWH spec.q spec.m) /
-          ((2 : ℝ) ^ spec.m * (2 : ℝ) ^ paramKi spec.q spec.P) := by
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [div_div, pow_add, pow_add]
-    congr 1; ring
-  have hrew2 : ∑ r : BitString spec.m, ∑ v : BitString (paramKi spec.q spec.P),
-      ((∑ s : BitString (paramWH spec.q spec.m), f v r s) / (2 : ℝ) ^ paramWH spec.q spec.m) /
-        ((2 : ℝ) ^ spec.m * (2 : ℝ) ^ paramKi spec.q spec.P) =
-      (∑ r : BitString spec.m, ∑ v : BitString (paramKi spec.q spec.P),
-        (∑ s : BitString (paramWH spec.q spec.m), f v r s) / (2 : ℝ) ^ paramWH spec.q spec.m) /
-        ((2 : ℝ) ^ spec.m * (2 : ℝ) ^ paramKi spec.q spec.P) := by
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun r _ => (Finset.sum_div _ _ _).symm
-  exact hrew.trans hrew2
+  sum_ring [pow_add, div_eq_mul_inv, mul_inv]
 
 lemma avg_bTrial_coord_le (spec : InstanceSpec) (g : Fin spec.q → BitString spec.m → ℝ)
     (hg0 : ∀ i r, 0 ≤ g i r) {U : ℝ}

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.DecisionTree.IndependentRestriction
 import CslibFrontier.Computability.DecisionTree.SwitchingIndependence
 import CslibFrontier.Computability.MCSP.PolynomialRestriction
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
@@ -563,11 +564,9 @@ private theorem exists_rounds_dens_filter_not_shallowUpTo_le (hn : 4 ≤ n) (hn0
     refine ⟨T + (τ + 1), ?_, ?_⟩
     · rw [Nat.mul_add, pow_add, prod_Icc_succ_top (by omega), pow_succ]
       exact (Nat.mul_le_mul hT hτ').trans_eq (by ring)
-    have hcard : #{k | P.depthsWith cost k ≤ j + 1} =
-        #{k | P.depthsWith cost k ≤ j} + #{k | P.depthsWith cost k = j + 1} := by
-      rw [← card_union_of_disjoint (disjoint_filter.2 fun k _ h => by omega), ← filter_or]
-      exact congrArg card (filter_congr fun k _ => by omega)
-    rw [hcard, Nat.cast_add, add_mul]
+    rw [card_filter_eq_add univ (p := fun k => P.depthsWith cost k ≤ j)
+        (q := fun k => P.depthsWith cost k = j + 1) (fun _ _ => by omega) (fun _ _ _ => by omega),
+      Nat.cast_add, add_mul]
     exact dens_filter_ofFn_add_le
       (fun as => ShallowUpTo cost P j (polynomialRestrictions hn0 b as))
       (fun as => ¬ShallowUpTo cost P (j + 1) (polynomialRestrictions hn0 b as))

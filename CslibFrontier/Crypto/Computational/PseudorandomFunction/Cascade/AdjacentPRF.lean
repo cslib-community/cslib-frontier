@@ -7,13 +7,14 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.Hybrid
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.SampledReductionLaw
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.FiniteChildTable
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
@@ -65,8 +66,8 @@ open Probability Turing.MultiTapeTM
 private noncomputable def cascadeChildDistinguisherAt (valid : ℕ → List Bool → Bool)
     (inLen : ℕ → ℕ) (depth count channel : ℕ) (family : List Bool → List Bool → List Bool)
     (adversary : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
-  cascadeChildChallengeWithIndex family (inLen n) n count channel
-    (cascadeChildRouter (valid n) inLen family n depth (adversary n aux))
+  prfMultiReductionWithIndex family n (inLen n) n count channel
+    (encodedCascadeChildRouter (valid n) inLen family n depth (adversary n aux))
 
 /-- Route the client at `depth n` and use one external PRF challenge among `count n` child
 channels. The selection uses `indexBits n` fair bits and rejects unused indices. -/
@@ -74,8 +75,16 @@ channels. The selection uses `indexBits n` fair bits and rejects unused indices.
 noncomputable def cascadeChildDistinguisher (valid : ℕ → List Bool → Bool)
     (inLen depth count indexBits : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
     (adversary : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
-  cascadeChildChallengeProgram family (inLen n) n (count n) (indexBits n)
-    (cascadeChildRouter (valid n) inLen family n (depth n) (adversary n aux))
+  prfMultiSampledReduction family n (inLen n) n (count n) (indexBits n)
+    (encodedCascadeChildRouter (valid n) inLen family n (depth n) (adversary n aux))
+
+private theorem isQueryBounded_encodedCascadeChildRouter
+    (valid : List Bool → Bool) (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
+    (n depth : ℕ) {program : WordOracleComp Unit Bool} {budget : ℕ}
+    (h : program.IsQueryBounded budget) :
+    (encodedCascadeChildRouter valid inLen family n depth program).IsQueryBounded budget :=
+  ProbOracleComp.isCostBounded_simulate (fun _ => ProbOracleComp.IsQueryBounded.query _)
+    (isQueryBounded_cascadeChildRouter valid inLen family n depth h)
 
 /-- The adjacent-step reduction runs in strict oracle polynomial time in the security parameter
 and auxiliary word. It uses a polynomial-time validity test and base family evaluation, and
@@ -95,11 +104,11 @@ theorem isOraclePPT_cascadeChildDistinguisher
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeChildDistinguisher valid inLen depth count indexBits family
       adversary) :=
-  isOraclePPTOn_cascadeChildChallengeProgram hEval
+  isOraclePPTOn_prfMultiSampledReduction hEval
     ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
       (input := encProd encUnary encBits)
       (prepare := fun p : ℕ × List Bool => (p, depth p.1)) (by polytime))
-    (by polytime) (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
 
 private theorem isOraclePPT_cascadeChildDistinguisherAt
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ} (depth count channel : ℕ)
@@ -113,11 +122,16 @@ private theorem isOraclePPT_cascadeChildDistinguisherAt
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeChildDistinguisherAt valid inLen depth count channel family
       adversary) :=
-  isOraclePPTOn_cascadeChildChallengeWithIndex hEval
+  isOraclePPTOn_prfMultiReductionWithIndex hEval
     ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
       (input := encProd encUnary encBits)
       (prepare := fun p : ℕ × List Bool => (p, depth)) (by polytime))
-    (by polytime) (by polytime) (.const count) (.const channel)
+    (by polytime) (by polytime) (by polytime) (.const count) (.const channel)
+
+private noncomputable def keyedChildFunctionLaw (family : List Bool → List Bool → List Bool)
+    (width n : ℕ) : PMF (BitString width → BitString n) :=
+  (PMF.uniformOfFintype (BitString n)).map fun key block =>
+    BitString.ofList n (family (List.ofFn key) (List.ofFn block))
 
 private theorem eval_cascadeReduction_games (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (reduction : OracleDistinguisher) (n : ℕ)
@@ -128,41 +142,152 @@ private theorem eval_cascadeReduction_games (inLen : ℕ → ℕ)
         (fun req : Unit × List Bool => PMF.pure (randomFunctionOracle (inLen n) challenge req.2)))
         (reduction n [])
     ProbComp.eval (prfRealGame inLen family reduction n) =
-      (cascadeKeyedChildFunctionLaw family (inLen n) n).bind run ∧
+      (keyedChildFunctionLaw family (inLen n) n).bind run ∧
     ProbComp.eval (prfIdealGame inLen id reduction n) =
       (PMF.uniformOfFintype (BitString (inLen n) → BitString n)).bind run := by
   constructor
   · simp only [prfRealGame, ProbComp.eval_bind, BitString.eval_sampleList, BitString.uniformList,
-      ProbOracleComp.eval_run_eq_evalWith, ProbComp.eval_pure, cascadeKeyedChildFunctionLaw,
+      ProbOracleComp.eval_run_eq_evalWith, ProbComp.eval_pure, keyedChildFunctionLaw,
       PMF.bind_map, Function.comp_def, randomFunctionOracle_keyed hfixedLen]
   · simp only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, id_eq,
       ProbOracleComp.eval_run_eq_evalWith, ProbComp.eval_pure]
 
-private theorem eval_cascadePrefixHybridGame_step (valid : ℕ → List Bool → Bool)
-    (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
-    (adversary : OracleDistinguisher) (n depth : ℕ) (hwidth : 0 < inLen n)
+/-- On aligned queries within the remaining budget, `cascadeChildRoute` always visits channels in
+first-use order (`channel ≤ parents.length < count`) and forwards full `inLen n`-bit blocks, so the
+first-use cursor of `cascadeChildFiniteOracle` matches the stateless length-checking oracle. -/
+private theorem runWith_cascadeChildFiniteOracle_route {count n depth rem : ℕ}
+    (valid : List Bool → Bool) (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
+    (halign : ∀ query, valid query = true → inLen n ∣ query.length)
+    (table : Fin count → BitString (inLen n) → BitString n)
+    {program : WordOracleComp Unit Bool} (hbudget : program.IsQueryBounded rem)
+    (state : CascadeChildRouterState) (hstate : state.parents.length + rem ≤ count) :
+    let routed := (OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (fun req s => cascadeChildRoute valid inLen family n depth req.2 s))
+      program).run state
+    (ProbOracleComp.runWith (cascadeChildFiniteOracle table) routed state.parents.length).map
+        Prod.fst =
+      OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (fun req : ℕ × List Bool =>
+        PMF.pure (if h : req.1 < count then randomFunctionOracle (inLen n) (table ⟨req.1, h⟩) req.2
+          else []))) routed := by
+  induction hbudget generalizing state with
+  | pure a _ =>
+    simp [runWith_norm, PMF.pure_map]
+  | liftBind q cont m _ ih =>
+    rcases q with k | ⟨⟨⟩, query⟩
+    · simp only [Sum.elim_inl, add_zero] at hstate
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_sample, OracleComp.evalWith_bind,
+        ProbOracleComp.evalWith_sumHandler_unifOracle_sample, PMF.map_bind, PMF.bind_map,
+        Function.comp_def]
+      exact congrArg _ (funext fun b => ih b state hstate)
+    · simp only [Sum.elim_inr] at hstate
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        StateT.run_bind]
+      dsimp only [StateT.run]
+      by_cases hv : valid query = true
+      · by_cases hcut : depth * inLen n < query.length
+        · simp only [cascadeChildRoute, hv, hcut, ↓reduceIte, bind_assoc, pure_bind,
+            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.evalWith_bind,
+            ProbOracleComp.evalWith_sumHandler_query, cascadeChildFiniteOracle,
+            randomFunctionOracle]
+          set parent := query.take (depth * inLen n)
+          set ch := state.parents.idxOf parent
+          have hchLe : ch ≤ state.parents.length := List.idxOf_le_length
+          have hchLt : ch < count := by omega
+          have hblen : ((query.drop (depth * inLen n)).take (inLen n)).length = inLen n := by
+            have := add_width_le_of_dvd (halign query hv) hcut
+            simp only [List.length_take, List.length_drop]
+            omega
+          simp only [hchLt, hchLe, and_self, ↓reduceDIte, hblen, ↓reduceIte, PMF.pure_bind]
+          set nextParents :=
+            if ch = state.parents.length then state.parents ++ [parent] else state.parents
+          have hnextLen : max state.parents.length (ch + 1) = nextParents.length := by
+            dsimp only [nextParents]
+            split_ifs <;> simp [List.length_append] <;> omega
+          rw [hnextLen]
+          exact ih _ { state with parents := nextParents } (by
+            dsimp only
+            rw [← hnextLen]
+            omega)
+        · simp only [cascadeChildRoute, hv, hcut, ↓reduceIte, bind_assoc, pure_bind,
+            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, OracleComp.evalWith_bind,
+            ProbOracleComp.evalWith_sumHandler_unifOracle_sample, PMF.map_bind, PMF.bind_map,
+            Function.comp_def]
+          exact congrArg _ (funext fun p =>
+            ih p.1 { state with shortLabels := p.2 } (by
+              dsimp only
+              omega))
+      · simp only [cascadeChildRoute, hv]
+        exact ih [] state (by omega)
+
+private theorem runWith_cascadeChildFiniteOracle_eq_encoded {count n depth : ℕ}
+    (valid : List Bool → Bool) (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
+    (halign : ∀ query, valid query = true → inLen n ∣ query.length)
+    (table : Fin count → BitString (inLen n) → BitString n)
+    {program : WordOracleComp Unit Bool} (hbudget : program.IsQueryBounded count) :
+    (ProbOracleComp.runWith (cascadeChildFiniteOracle table)
+        (cascadeChildRouter valid inLen family n depth program) 0).map Prod.fst =
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun req : Unit × List Bool =>
+        let d := decodeMultiKeyRequest req.2
+        PMF.pure (if h : d.1 < count then randomFunctionOracle (inLen n) (table ⟨d.1, h⟩) d.2
+          else [])))
+        (encodedCascadeChildRouter valid inLen family n depth program) := by
+  have h := congrArg (PMF.map Prod.fst)
+    (runWith_cascadeChildFiniteOracle_route (depth := depth) valid inLen family halign table hbudget
+      ⟨[], []⟩ (by simp))
+  rw [encodedCascadeChildRouter, ProbOracleComp.interpret_simulate]
+  simp only [ProbOracleComp.interpret_query, decodeMultiKeyRequest_encode]
+  rw [← OracleComp.evalWith_eq_interpret, cascadeChildRouter, ProbOracleComp.runWith_map,
+    OracleComp.evalWith_map]
+  simpa only [PMF.map_comp, Function.comp_def, Prod.map_fst, List.length_nil] using h
+
+private theorem eval_cascadePrefixHybridGame_eq_polyMulti (valid : ℕ → List Bool → Bool)
+    (inLen depth count : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
+    (adversary : OracleDistinguisher) (n : ℕ) (hwidth : 0 < inLen n)
     (halign : ∀ query, valid n query = true → inLen n ∣ query.length)
     (hlength : ∀ key block, block.length = inLen key.length →
       (family key block).length = key.length)
-    (hpf : IsPrefixFreeOn (valid n) n (adversary n [])) :
-    let router := cascadeChildRouter (valid n) inLen family n depth (adversary n [])
-    ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n depth) =
-      (ProbOracleComp.runWith (cascadeChildChannelOracle
-        (cascadeKeyedChildFunctionLaw family (inLen n) n)) router []).map Prod.fst ∧
-    ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n (depth + 1)) =
-      (ProbOracleComp.runWith (cascadeChildChannelOracle
-        (PMF.uniformOfFintype (BitString (inLen n) → BitString n))) router []).map Prod.fst := by
+    (hpf : IsPrefixFreeOn (valid n) n (adversary n []))
+    (hbudget : (adversary n []).IsQueryBounded (count n)) :
+    let routerAdv : OracleDistinguisher := fun m aux =>
+      encodedCascadeChildRouter (valid m) inLen family m (depth m) (adversary m aux)
+    ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n (depth n)) =
+      ProbComp.eval (prfPolyMultiRealGame inLen count family routerAdv n) ∧
+    ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n (depth n + 1)) =
+      ProbComp.eval (prfPolyMultiIdealGame inLen id count routerAdv n) := by
   classical
-  let _ := (List.finite_length_le Bool (depth * inLen n)).fintype
+  let _ := (List.finite_length_le Bool (depth n * inLen n)).fintype
+  have hrb := isQueryBounded_cascadeChildRouter (valid n) inLen family n (depth n) hbudget
+  have hfixedLen : ∀ key block, key.length = n → block.length = inLen n →
+      (family key block).length = n := fun key block hk hb =>
+    (hlength key block (by rw [hk, hb])).trans hk
   constructor
-  · rw [eval_cascadePrefixHybridGame_eq_childTables_real valid inLen family adversary n depth
-      hwidth halign hlength hpf]
-    rw [runWith_cascadeChildRouter_eq_prefixGame, cascadeChildPrefixGame_eq_childTableGame]
-    simp only [cascadeKeyedChildFunctionLaw, PMF.pi_map, PMF.pi_uniformOfFintype]
+  · have hpi : (PMF.uniformOfFintype (BitString (depth n * inLen n) → BitString n)).map
+        (fun keys parent block =>
+          BitString.ofList n (family (List.ofFn (keys parent)) (List.ofFn block))) =
+        PMF.pi (fun _ => keyedChildFunctionLaw family (inLen n) n) := by
+      simp only [keyedChildFunctionLaw, PMF.pi_map, PMF.pi_uniformOfFintype]
+    rw [eval_cascadePrefixHybridGame_eq_childTables_real valid inLen family adversary n (depth n)
+        hwidth halign hlength hpf, hpi,
+      ← cascadeChildPrefixGame_eq_childTableGame, ← runWith_cascadeChildRouter_eq_prefixGame,
+      runWith_cascadeChildChannelOracle_eq_finite _ hrb, eval_prfPolyMultiRealGame]
+    simp only [keyedChildFunctionLaw, PMF.pi_map, PMF.pi_uniformOfFintype, PMF.bind_map,
+      Function.comp_def]
+    congr 1 with keys : 1
+    rw [runWith_cascadeChildFiniteOracle_eq_encoded (valid n) inLen family halign _ hbudget]
+    congr 2 with req : 1
+    simp only [randomFunctionOracle_keyed hfixedLen]
   · rw [eval_cascadePrefixHybridGame_succ_eq_childTables_ideal valid inLen family adversary n
-      depth hwidth halign]
-    rw [runWith_cascadeChildRouter_eq_prefixGame, cascadeChildPrefixGame_eq_childTableGame]
-    simp only [PMF.pi_uniformOfFintype]
+        (depth n) hwidth halign,
+      ← PMF.pi_uniformOfFintype, ← cascadeChildPrefixGame_eq_childTableGame,
+      ← runWith_cascadeChildRouter_eq_prefixGame,
+      runWith_cascadeChildChannelOracle_eq_finite _ hrb]
+    simp only [PMF.pi_uniformOfFintype, prfPolyMultiIdealGame, id_eq, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbOracleComp.eval_run, ProbComp.eval_pure]
+    exact congrArg _ (funext fun table =>
+      runWith_cascadeChildFiniteOracle_eq_encoded (valid n) inLen family halign table hbudget)
 
 /-- Signed adjacent-hybrid gap for the sampled single-key distinguisher. Keeping the sign
 allows further averaging across depths before taking the absolute value. -/
@@ -183,27 +308,16 @@ private theorem succProbability_cascadePrefixHybridGame_succ_eq
       (↑(2 ^ indexBits n : ℕ) : ℝ) *
         ((Game.succProbability (ProbComp.eval (prfRealGame inLen family reduction n)) : ℝ) -
           Game.succProbability (ProbComp.eval (prfIdealGame inLen id reduction n))) := by
-  let router := cascadeChildRouter (valid n) inLen family n (depth n) (adversary n [])
-  let reduction := cascadeChildDistinguisher valid inLen depth count indexBits family adversary
-  let real := cascadeKeyedChildFunctionLaw family (inLen n) n
-  let ideal := PMF.uniformOfFintype (BitString (inLen n) → BitString n)
-  have hfixedLen (key block : List Bool) (hk : key.length = n) (hb : block.length = inLen n) :
-      (family key block).length = n :=
+  have hfixedLen : ∀ key block, key.length = n → block.length = inLen n →
+      (family key block).length = id n := fun key block hk hb =>
     (hlength key block (by rw [hk, hb])).trans hk
-  have hgame (source : PMF (BitString (inLen n) → BitString n)) :=
-    bind_evalWith_cascadeChildChallengeProgram_eq_game family hfixedLen
-      (count n) (indexBits n) source router
-  obtain ⟨hreal, hideal⟩ := eval_cascadeReduction_games inLen family reduction n hfixedLen
-  obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_step valid inLen family adversary n
-    (depth n) hwidth halign hlength hpf
-  change _ = (↑(2 ^ indexBits n : ℕ) : ℝ) *
-    ((Game.succProbability (ProbComp.eval (prfRealGame inLen family reduction n)) : ℝ) -
-      Game.succProbability (ProbComp.eval (prfIdealGame inLen id reduction n)))
-  rw [hbefore, hafter, hreal, hideal]
-  simp only [reduction, cascadeChildDistinguisher]
-  rw [hgame real, hgame ideal]
-  exact succProbability_cascadeChildChannelOracle_eq real ideal
-    (isQueryBounded_cascadeChildRouter (valid n) inLen family n (depth n) hbudget) hcapacity
+  obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen depth count
+    family adversary n hwidth halign hlength hpf hbudget
+  dsimp only at hbefore hafter ⊢
+  rw [hbefore, hafter]
+  exact succProbability_prfPolyMulti_sub_eq (outLen := id) hfixedLen
+    (fun m aux => encodedCascadeChildRouter (valid m) inLen family m (depth m) (adversary m aux))
+    indexBits hcapacity
 
 /-- The adjacent cascade advantage equals the single-key advantage times the sampled channel
 range, for an aligned prefix-free client whose query bound fits in that range. -/
@@ -236,8 +350,8 @@ noncomputable def cascadeDistinguisher (valid : ℕ → List Bool → Bool)
     (adversary : OracleDistinguisher) : OracleDistinguisher := fun n aux => do
   let depth ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (hops n))
   if depth < hops n then
-    cascadeChildChallengeProgram family (inLen n) n (count n) (Nat.log 2 (count n) + 1)
-      (cascadeChildRouter (valid n) inLen family n depth (adversary n aux))
+    prfMultiSampledReduction family n (inLen n) n (count n) (Nat.log 2 (count n) + 1)
+      (encodedCascadeChildRouter (valid n) inLen family n depth (adversary n aux))
   else pure false
 
 /-- Sampling the depth and child channel preserves the client's external query budget. -/
@@ -251,8 +365,8 @@ theorem isQueryBounded_cascadeDistinguisher
   refine ((ProbOracleComp.IsQueryBounded.sample _).bind (m := budget) fun depth => ?_).mono
     (by simp)
   split
-  · exact isQueryBounded_cascadeChildChallengeProgram family (inLen n) n (count n) _
-      (isQueryBounded_cascadeChildRouter (valid n) inLen family n depth hbudget)
+  · exact isQueryBounded_prfMultiSampledReduction family n (inLen n) n (count n) _
+      (isQueryBounded_encodedCascadeChildRouter (valid n) inLen family n depth hbudget)
   · exact .pure _ _
 
 /-- The uniform two-index reduction runs in strict oracle polynomial time. The numerical
@@ -271,10 +385,11 @@ theorem isOraclePPT_cascadeDistinguisher
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeDistinguisher valid inLen hops count family adversary) := by
   have hrouter := isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA
-  have hchild := isOraclePPTOn_cascadeChildChallengeProgram hEval hrouter
-    (width := fun p => inLen p.1.1) (n := fun p => p.1.1) (count := fun p => count p.1.1)
-    (indexBits := fun p => Nat.log 2 (count p.1.1) + 1)
-    (by polytime) (by polytime) (by polytime) (by polytime)
+  have hchild := isOraclePPTOn_prfMultiSampledReduction hEval hrouter
+    (keyWidth := fun p => p.1.fst) (inWidth := fun p => inLen p.1.fst)
+    (outWidth := fun p => p.1.fst) (count := fun p => count p.1.fst)
+    (indexBits := fun p => Nat.log 2 (count p.1.fst) + 1)
+    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
   exact ((isPPTOn_sampleDyadicIndex (bound := fun p : ℕ × List Bool => hops p.1)
     (by polytime)).isOraclePPTOn (Operation := Unit)).bind_with
     (IsOraclePPTOn.ite (by polytime) hchild
@@ -422,31 +537,22 @@ theorem advantage_cascade_le_pointwise
     refine Game.advantage_hybrid_le
       (fun i => ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n i))
       hops (count * ε) fun i hi => ?_
-    let router := cascadeChildRouter (valid n) inLen family n i (adversary n [])
-    let real := cascadeKeyedChildFunctionLaw family (inLen n) n
-    let ideal := PMF.uniformOfFintype (BitString (inLen n) → BitString n)
-    obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_step valid inLen family adversary n i
-      hwidth halign hlength hpf
+    obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen (fun _ => i)
+      (fun _ => count) family adversary n hwidth halign hlength hpf hbudget
     rw [hbefore, hafter]
-    refine advantage_cascadeChildChannelOracle_le real ideal
-      (isQueryBounded_cascadeChildRouter (valid n) inLen family n i hbudget) ε fun channel => ?_
-    let p : Fin hops × Fin count := (⟨i, hi⟩, channel)
-    obtain ⟨hreal, hideal⟩ := eval_cascadeReduction_games inLen family (reduction p) n hfixedLen
-    have hgame := funext (fun row =>
-      evalWith_cascadeChildChallengeWithIndex family hfixedLen channel row router)
-    have h := hstep p
-    dsimp only [advantage] at h
-    rw [hreal, hideal] at h
-    simp only [reduction, cascadeChildDistinguisherAt, p] at h
-    rw [hgame] at h
-    exact h
+    refine (advantage_prfPolyMulti_le_sum (outLen := id) (count := fun _ => count) hfixedLen
+      (fun m aux => encodedCascadeChildRouter (valid m) inLen family m i (adversary m aux))).trans
+      ?_
+    calc _ ≤ ∑ _j ∈ Finset.range count, ε :=
+          Finset.sum_le_sum fun j hj => hstep (⟨i, hi⟩, ⟨j, Finset.mem_range.mp hj⟩)
+      _ = count * ε := by simp [nsmul_eq_mul]
   by_cases hgrid : Nonempty (Fin hops × Fin count)
   · let _ := hgrid
     obtain ⟨p, _, hp⟩ := Finset.exists_max_image Finset.univ advantage Finset.univ_nonempty
     refine ⟨reduction p, isOraclePPT_cascadeChildDistinguisherAt p.1 count p.2 hvalid hIn
       hlength hEval hA, ?_, hbound (advantage p) (fun q => hp q (Finset.mem_univ q))⟩
-    exact isQueryBounded_cascadeChildChallengeWithIndex family (inLen n) n count p.2
-      (isQueryBounded_cascadeChildRouter (valid n) inLen family n p.1 hbudget)
+    exact isQueryBounded_prfMultiReductionWithIndex family n (inLen n) n count p.2
+      (isQueryBounded_encodedCascadeChildRouter (valid n) inLen family n p.1 hbudget)
   · refine ⟨fun _ _ => pure false, (ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn,
       .pure _ _, ?_⟩
     have hzero := hbound 0 (fun p => (hgrid ⟨p⟩).elim)

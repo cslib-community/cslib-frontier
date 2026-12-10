@@ -11,9 +11,7 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -330,12 +328,8 @@ private theorem isPPT_queryDistinguisherToWordAdversary
     (hm₁ : ComputableInPolyTime m₁ encUnary encBits)
     (hD : IsPPT encBool D) :
     (queryDistinguisherToWordAdversary m₀ m₁ D).IsPPT where
-  choose := by
-    unfold queryDistinguisherToWordAdversary Encryption.encChoiceOut
-    realize_ppt
-  guess := by
-    unfold queryDistinguisherToWordAdversary Encryption.encGuessInput
-    realize_ppt
+  choose := by realize_ppt [queryDistinguisherToWordAdversary, Encryption.encChoiceOut]
+  guess := by realize_ppt [queryDistinguisherToWordAdversary, Encryption.encGuessInput]
 
 private theorem eval_gameOn_queryDistinguisherToWordAdversary
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
@@ -436,15 +430,13 @@ private theorem isPPT_chosenIndexToWordAdversary {ι : Type} {encIdx : ι ↪ Li
     (henc : ComputableInPolyTime (fun p : ℕ × ι => encodeIdx p.1 p.2)
       (encProd encUnary encIdx) encBits)
     (hA : A.IsPPT encIdx) :
-    (chosenIndexToWordAdversary encodeIdx A).IsPPT := by
-  rcases hA with ⟨hchoose, hguess⟩
-  unfold Encryption.encChoiceOut at hchoose
-  unfold Encryption.encGuessInput at hguess
-  refine ⟨?_, ?_⟩
-  · unfold Encryption.encChoiceOut
-    realize_ppt [chosenIndexToWordAdversary]
-  · unfold Encryption.encGuessInput
-    realize_ppt [chosenIndexToWordAdversary]
+    (chosenIndexToWordAdversary encodeIdx A).IsPPT where
+  choose := by
+    have := hA.1
+    realize_ppt [chosenIndexToWordAdversary, Encryption.encChoiceOut]
+  guess := by
+    have := hA.2
+    realize_ppt [chosenIndexToWordAdversary, Encryption.encGuessInput]
 
 /-- `Encryption.INDCPAOn valid` implies adaptive chosen-index computational privacy whenever every
 encoded index pair satisfies `valid` and the server query law equals `pkCiphertextQuery`. -/

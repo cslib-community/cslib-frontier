@@ -197,28 +197,21 @@ FIXTURE_INDEX_HTML = (
 
 REPORT_SCRIPT_ID = "__csf-smoke-report"
 
-_CSS_IMPORT_START_RE = re.compile(r"@import\s+", re.IGNORECASE)
-_CSS_URL_OPEN_RE = re.compile(r"url\(\s*", re.IGNORECASE)
-_HTTP_SCHEME_RE = re.compile(r"https?://", re.IGNORECASE)
-_CSS_UNQUOTED_URL_RE = re.compile(r"[^)\s]*")
-_CSS_WS_CLOSE_PAREN_RE = re.compile(r"\s*\)")
-
-_STYLE_OPEN_RE = re.compile(r"<style\b", re.IGNORECASE)
-_STYLE_CLOSE_RE = re.compile(r"</style>", re.IGNORECASE)
-
-_LINK_OPEN_RE = re.compile(r"<link\b", re.IGNORECASE)
-_LINK_REL_RE = re.compile(
-    r"""\brel\s*=\s*["']?(?:stylesheet|preload|prefetch|preconnect|dns-prefetch)\b""",
+EXTERNAL_CSS_IMPORT_RE = re.compile(
+    r"""@import\s+(?:url\(\s*(?:'https?://[^']*'|"https?://[^"]*"|https?://[^)\s]*)\s*\)|'https?://[^']*'|"https?://[^"]*")[^;]*;""",
     re.IGNORECASE,
 )
-_LINK_HREF_RE = re.compile(r"""\bhref\s*=\s*["']https?://""", re.IGNORECASE)
-
-_HEAD_OPEN_RE = re.compile(r"<head\b", re.IGNORECASE)
+STYLE_BLOCK_RE = re.compile(r"(<style\b[^>]*>)(.*?)(</style>)", re.IGNORECASE | re.DOTALL)
+EXTERNAL_LINK_TAG_RE = re.compile(
+    r"""<link\b(?=[^>]*\brel\s*=\s*["']?(?:stylesheet|preload|prefetch|preconnect|dns-prefetch)\b)(?=[^>]*\bhref\s*=\s*["']https?://)[^>]*>""",
+    re.IGNORECASE,
+)
+HEAD_OPEN_RE = re.compile(r"<head\b[^>]*>", re.IGNORECASE)
 BODY_CLOSE_RE = re.compile(r"</body\s*>", re.IGNORECASE)
-
-_SCRIPT_OPEN_RE = re.compile(r"<script\b", re.IGNORECASE)
-_REPORT_ID_ATTR_RE = re.compile(rf'\bid="{re.escape(REPORT_SCRIPT_ID)}"', re.IGNORECASE)
-_SCRIPT_CLOSE_RE = re.compile(r"</script>", re.IGNORECASE)
+REPORT_TAG_RE = re.compile(
+    rf'<script\b[^>]*\bid="{REPORT_SCRIPT_ID}"[^>]*>(.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
+)
 
 # Installed before any page scripts so uncaught runtime errors are recorded identically in
 # Playwright (`add_init_script`) and Chrome CLI (`--dump-dom`).
@@ -949,125 +942,18 @@ def format_report(
 # ---------------------------------------------------------------------------
 
 
-def _match_quoted_http_url(text: str, pos: int) -> int:
-    """Match ``'https?://[^']*'`` or ``"https?://[^"]*"`` at ``pos``; return end index or ``-1``."""
-    if pos >= len(text) or text[pos] not in ("'", '"'):
-        return -1
-    ch = text[pos]
-    m_scheme = _HTTP_SCHEME_RE.match(text, pos + 1)
-    if m_scheme is None:
-        return -1
-    close_q = text.find(ch, m_scheme.end())
-    return -1 if close_q == -1 else close_q + 1
-
-
 def strip_external_css_imports(css_text: str) -> str:
     """Strip external ``http(s)://`` ``@import`` directives so local audits never hit the network."""
-    last_semi = css_text.rfind(";")
-    if last_semi == -1:
-        return css_text
-
-    out: list[str] = []
-    last_emit = 0
-    pos = 0
-    while pos < last_semi:
-        m = _CSS_IMPORT_START_RE.search(css_text, pos, last_semi)
-        if m is None:
-            break
-        j = m.end()
-        if j >= last_semi:
-            break
-
-        end3 = -1
-        m_url = _CSS_URL_OPEN_RE.match(css_text, j)
-        if m_url is not None:
-            k = m_url.end()
-            url_end = _match_quoted_http_url(css_text, k)
-            if url_end == -1:
-                m_scheme = _HTTP_SCHEME_RE.match(css_text, k)
-                if m_scheme is not None:
-                    m_rest = _CSS_UNQUOTED_URL_RE.match(css_text, m_scheme.end())
-                    assert m_rest is not None
-                    url_end = m_rest.end()
-            if url_end != -1:
-                m_close = _CSS_WS_CLOSE_PAREN_RE.match(css_text, url_end)
-                if m_close is not None:
-                    end3 = m_close.end()
-        else:
-            end3 = _match_quoted_http_url(css_text, j)
-
-        if end3 == -1 or end3 > last_semi:
-            pos = j
-            continue
-
-        semi = css_text.find(";", end3)
-        assert semi != -1
-        out.append(css_text[last_emit : m.start()])
-        last_emit = semi + 1
-        pos = semi + 1
-
-    if last_emit == 0:
-        return css_text
-    out.append(css_text[last_emit:])
-    return "".join(out)
-
-
-def _strip_external_style_imports(html_text: str) -> str:
-    """Strip external ``@import`` lines inside inline ``<style>...</style>`` blocks in O(n) time."""
-    out: list[str] = []
-    last_emit = 0
-    pos = 0
-    while True:
-        open_m = _STYLE_OPEN_RE.search(html_text, pos)
-        if open_m is None:
-            break
-        gt = html_text.find(">", open_m.end())
-        if gt == -1:
-            break
-        close_m = _STYLE_CLOSE_RE.search(html_text, gt + 1)
-        if close_m is None:
-            break
-        body = html_text[gt + 1 : close_m.start()]
-        stripped_body = strip_external_css_imports(body)
-        if stripped_body != body:
-            out.append(html_text[last_emit : gt + 1])
-            out.append(stripped_body)
-            last_emit = close_m.start()
-        pos = close_m.end()
-    if last_emit == 0:
-        return html_text
-    out.append(html_text[last_emit:])
-    return "".join(out)
-
-
-def _strip_external_link_tags(html_text: str) -> str:
-    """Strip remote ``<link>`` stylesheet/preconnect tags in O(n) time."""
-    out: list[str] = []
-    last_emit = 0
-    pos = 0
-    while True:
-        open_m = _LINK_OPEN_RE.search(html_text, pos)
-        if open_m is None:
-            break
-        gt = html_text.find(">", open_m.end())
-        if gt == -1:
-            break
-        if (
-            _LINK_REL_RE.search(html_text, open_m.end(), gt) is not None
-            and _LINK_HREF_RE.search(html_text, open_m.end(), gt) is not None
-        ):
-            out.append(html_text[last_emit : open_m.start()])
-            last_emit = gt + 1
-        pos = gt + 1
-    if last_emit == 0:
-        return html_text
-    out.append(html_text[last_emit:])
-    return "".join(out)
+    return EXTERNAL_CSS_IMPORT_RE.sub("", css_text)
 
 
 def strip_external_html_refs(html_text: str) -> str:
     """Strip external ``@import`` lines inside inline ``<style>`` blocks and remote stylesheet links."""
-    return _strip_external_link_tags(_strip_external_style_imports(html_text))
+    cleaned = STYLE_BLOCK_RE.sub(
+        lambda m: m.group(1) + strip_external_css_imports(m.group(2)) + m.group(3),
+        html_text,
+    )
+    return EXTERNAL_LINK_TAG_RE.sub("", cleaned)
 
 
 def prepare_offline_site_copy(src: Path, dst: Path) -> None:
@@ -1087,15 +973,6 @@ def prepare_offline_site_copy(src: Path, dst: Path) -> None:
             stripped = strip_external_html_refs(raw)
             if stripped != raw:
                 path.write_text(stripped, encoding="utf-8")
-
-
-def _find_head_open_end(html_text: str) -> int | None:
-    """Return the index immediately after the first ``<head ...>`` tag, or ``None``."""
-    head_m = _HEAD_OPEN_RE.search(html_text)
-    if head_m is None:
-        return None
-    gt = html_text.find(">", head_m.end())
-    return None if gt == -1 else gt + 1
 
 
 def inject_chrome_audit(html_text: str, required_selectors: Sequence[str]) -> str:
@@ -1133,9 +1010,9 @@ def inject_chrome_audit(html_text: str, required_selectors: Sequence[str]) -> st
     )
     runner_tag = f"<script>{runner_js}</script>"
 
-    head_end = _find_head_open_end(html_text)
-    if head_end is not None:
-        html_text = html_text[:head_end] + trap_tag + html_text[head_end:]
+    head_m = HEAD_OPEN_RE.search(html_text)
+    if head_m:
+        html_text = html_text[: head_m.end()] + trap_tag + html_text[head_m.end() :]
     else:
         html_text = trap_tag + html_text
 
@@ -1148,30 +1025,12 @@ def inject_chrome_audit(html_text: str, required_selectors: Sequence[str]) -> st
     return html_text
 
 
-def _extract_report_payload(dom_html: str) -> str | None:
-    """Return the body of the first ``<script ... id="__csf-smoke-report" ...>...</script>`` tag."""
-    pos = 0
-    while True:
-        open_m = _SCRIPT_OPEN_RE.search(dom_html, pos)
-        if open_m is None:
-            return None
-        gt = dom_html.find(">", open_m.end())
-        if gt == -1:
-            return None
-        if _REPORT_ID_ATTR_RE.search(dom_html, open_m.end(), gt) is not None:
-            close_m = _SCRIPT_CLOSE_RE.search(dom_html, gt + 1)
-            if close_m is None:
-                return None
-            return dom_html[gt + 1 : close_m.start()]
-        pos = gt + 1
-
-
 def extract_chrome_report(dom_html: str) -> dict:
     """Extract the serialized audit JSON injected into Chrome ``--dump-dom`` output."""
-    payload = _extract_report_payload(dom_html)
-    if payload is None:
+    match = REPORT_TAG_RE.search(dom_html)
+    if not match:
         raise RuntimeError(f"Chrome DOM output missing #{REPORT_SCRIPT_ID} payload")
-    return json.loads(payload)
+    return json.loads(match.group(1))
 
 
 # ---------------------------------------------------------------------------

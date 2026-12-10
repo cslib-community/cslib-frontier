@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Recursion
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Complete finite Chan–He reduction from ordinary integer 3SUM
@@ -154,9 +155,7 @@ theorem length_instances_le (n U : ℕ) (x : Fin n → ℤ) :
   calc (instances n U x).length = (allNodes n U x).length := List.length_map _
     _ ≤ (inputs U x).length * B := by
         rw [allNodes, List.length_flatMap]
-        refine (List.sum_le_length_nsmul _ B fun _ h => ?_).trans_eq (by simp)
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
-        exact length_reduction_le ..
+        exact List.sum_map_le_length_mul fun _ _ => length_reduction_le ..
     _ = (2 * labelBits (2 * U) ^ 2 + 2) * B := by rw [length_inputs]
 
 /-- **Entries of the instances**: they have absolute value at most `120U + 40`. -/
@@ -173,10 +172,8 @@ theorem abs_instances_le {n U : ℕ} (hn : 1 ≤ n) {x : Fin n → ℤ} (hx : �
 theorem scanPairs_le {n U : ℕ} (hn : 1 ≤ n) {x : Fin n → ℤ} (hx : ∀ i, |x i| ≤ (U : ℤ)) :
     scanPairs n U x ≤ (instances n U x).length * (2 * mPar n (2 * U) * (3 * n)) := by
   unfold scanPairs instances
-  refine (List.sum_le_length_nsmul _ _ fun t ht => ?_).trans_eq
-    (by rw [List.length_map, List.length_map, smul_eq_mul])
-  obtain ⟨ν, hν, rfl⟩ := List.mem_map.mp ht
-  exact scan_node_le (admissible_of_mem_allNodes hn hx hν)
+  rw [List.length_map]
+  exact List.sum_map_le_length_mul fun ν hν => scan_node_le (admissible_of_mem_allNodes hn hx hν)
 
 
 end Cslib.Algorithms.ThreeSum.ChanHe

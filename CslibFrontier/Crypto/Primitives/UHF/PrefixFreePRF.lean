@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -560,10 +561,8 @@ theorem succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
       (List.eraseDupsBy_sublist.length_le.trans (List.length_filter_le _ _)).trans
         (hBudget guesses hguesses)
     have hcount : (messages.map fun word => word.length / width n).sum ≤
-        messages.length * maxBlocks := by
-      simpa [nsmul_eq_mul] using
-        List.sum_le_length_nsmul (messages.map fun word => word.length / width n) maxBlocks
-          (List.forall_mem_map.mpr fun word hm => hBlocks word (hvalid word hm))
+        messages.length * maxBlocks :=
+      List.sum_map_le_length_mul fun word hm => hBlocks word (hvalid word hm)
     have hsize := (hcount.trans (Nat.mul_le_mul_right _ hlen)).trans_lt
       (by simpa only [Nat.mul_comm] using hAlphabet)
     obtain ⟨block, hblock⟩ := Option.isSome_iff_exists.mp

@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Analysis.SublinearEnvelope
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -509,11 +510,9 @@ theorem DecidableInSubexpTime.KSAT_length_of_ThreeSAT_length (k : ℕ)
     · simp only [List.all_eq_true, decide_eq_true_eq] at hw
       have hlen_eq : (toThreeSAT φ).length = (φ.map fun c => max 1 (c.length - 2)).sum := by
         rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF]
-      have hsum_le : (φ.map fun c => max 1 (c.length - 2)).sum ≤ φ.length * max 1 k := by
-        refine (List.sum_le_length_nsmul _ (max 1 k) fun n hn => ?_).trans (by simp)
-        obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hn
-        have := hw c hc
-        omega
+      have hsum_le : (φ.map fun c => max 1 (c.length - 2)).sum ≤ φ.length * max 1 k :=
+        List.sum_map_le_length_mul fun c hc =>
+          max_le_max_left 1 ((Nat.sub_le c.length 2).trans (hw c hc))
       rw [hlen_eq, Nat.mul_comm]
       omega
     · simp only [List.length_singleton]

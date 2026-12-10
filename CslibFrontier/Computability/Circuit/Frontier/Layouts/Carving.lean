@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CappedCompres
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.OffMedian
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
@@ -1034,10 +1035,8 @@ private theorem blockVertexWeight_spec {V E : Type*} {G : Multigraph V E} {X : S
   refine ⟨fun B => ⟨Nat.cast_nonneg _, ?_⟩, ?_⟩
   · refine Nat.cast_le.mpr (le_trans ?_ (cmp.blockWeight_le B))
     rw [hcard_eq B, cmp.ncard_block_eq_length B, CappedCompression.blockWeight]
-    exact (by simp : B.val.length = (B.val.map fun _ => 1).sum) ▸
-      List.sum_le_sum (l := B.val) (f := fun _ => 1)
-        (g := fun x : X => 1 + (G.incidenceSet x.val ∩ G.edgeCut X).ncard)
-        fun _ _ => Nat.le_add_right _ _
+    simpa only [Nat.cast_id, mul_one] using
+      List.length_mul_le_sum_map (c := 1) fun (_ : X) _ => Nat.le_add_right _ _
   · simp only [blockVertexWeight]
     rw [← Nat.cast_sum, Finset.sum_card_fiberwise_eq_card_filter,
       Finset.filter_true_of_mem fun _ _ => Finset.mem_univ _, Finset.card_univ,

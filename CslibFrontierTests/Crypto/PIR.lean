@@ -101,7 +101,7 @@ noncomputable def direct (ι : Type) : Scheme ι Unit Unit ι Bool where
   reconstruct _ _ a := a ()
 
 theorem isCorrect_direct (ι : Type) : (direct ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r q hrq
   simp only [direct, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hrq
   obtain ⟨-, rfl⟩ := hrq
@@ -119,7 +119,7 @@ example : ¬ (direct (Fin 4)).IsPrivate := fun hprivate => by
 /-- The same, directly: the server sees the index. -/
 example : ¬ (direct (Fin 2)).IsPrivate := fun hprivate => by
   have h := hprivate.eval_serverQuery_eq () 0 1
-  simp only [Scheme.eval_serverQuery, direct, ProbComp.eval_pure, PMF.pure_map] at h
+  simp only [IndexedScheme.eval_serverQuery, direct, ProbComp.eval_pure, PMF.pure_map] at h
   have hs := congrArg PMF.support h
   rw [PMF.support_pure, PMF.support_pure, Set.singleton_eq_singleton_iff] at hs
   exact absurd hs (by decide)
@@ -132,7 +132,7 @@ noncomputable def constFalse (ι : Type) : Scheme ι Unit Unit Unit Unit where
 
 theorem isPrivate_constFalse (ι : Type) : (constFalse ι).IsPrivate :=
   (constFalse ι).isPrivate_iff.mpr fun _ _ _ => by
-    simp only [Scheme.eval_serverQuery, constFalse, ProbComp.eval_pure, PMF.pure_map]
+    simp only [IndexedScheme.eval_serverQuery, constFalse, ProbComp.eval_pure, PMF.pure_map]
 
 example : communication Unit Unit Unit = 0 := by
   rw [communication_eq, Fintype.card_unit, Nat.clog_one_right]

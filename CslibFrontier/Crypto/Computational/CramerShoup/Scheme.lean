@@ -15,15 +15,11 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.AssociatedData
 public import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multiplicative Cramer–Shoup Encryption Scheme and Adaptive Projective-Hash Rejection
@@ -443,9 +439,7 @@ theorem computableInPolyTime_extractCramerShoupTuple :
 /-- `splitCramerShoupQuery` is computable in polynomial time. -/
 theorem computableInPolyTime_splitCramerShoupQuery (hasAD : Bool) :
     ComputableInPolyTime (splitCramerShoupQuery hasAD) encBits (encProd encBits encBits) := by
-  cases hasAD
-  · exact (ComputableInPolyTime.of_eq fun _ => rfl).prod (.const [])
-  · exact ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited
+  cases hasAD <;> realize_ppt [splitCramerShoupQuery]
 
 variable (F : PrimeOrderGroupFamily)
 

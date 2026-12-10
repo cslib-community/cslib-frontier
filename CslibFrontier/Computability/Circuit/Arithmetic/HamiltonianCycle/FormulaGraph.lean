@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Data.List.Chain
 
 /-!
@@ -1377,9 +1378,8 @@ private theorem gatedEdgeCount_parAdd_le (G₁ : GatedDAG K n m k₁) (G₂ : Ga
           · rw [dite_eq_right hv2] at hp; cases hp
         · rw [dite_eq_right hu2] at hp; cases hp
   change S.card ≤ S₁.card + S₂.card
-  calc S.card ≤ (S₁.image f₁ ∪ S₂.image f₂).card := Finset.card_le_card hsub
-    _ ≤ (S₁.image f₁).card + (S₂.image f₂).card := Finset.card_union_le _ _
-    _ ≤ S₁.card + S₂.card := Nat.add_le_add Finset.card_image_le Finset.card_image_le
+  exact (Finset.card_le_card_add_card fun p hp => Finset.mem_union.mp (hsub hp)).trans
+    (Nat.add_le_add Finset.card_image_le Finset.card_image_le)
 
 private theorem gatedEdgeCount_serMul_le (G₁ : GatedDAG K n m k₁) (G₂ : GatedDAG K n m k₂) :
     (serMul G₁ G₂).gatedEdgeCount ≤ G₁.gatedEdgeCount + G₂.gatedEdgeCount := by
@@ -1412,9 +1412,8 @@ private theorem gatedEdgeCount_serMul_le (G₁ : GatedDAG K n m k₁) (G₂ : Ga
               (Fin.ext (by dsimp only [f₂, serRightMap]; omega))⟩)
       · rw [dite_eq_right h2] at hp; cases hp
   change S.card ≤ S₁.card + S₂.card
-  calc S.card ≤ (S₁.image f₁ ∪ S₂.image f₂).card := Finset.card_le_card hsub
-    _ ≤ (S₁.image f₁).card + (S₂.image f₂).card := Finset.card_union_le _ _
-    _ ≤ S₁.card + S₂.card := Nat.add_le_add Finset.card_image_le Finset.card_image_le
+  exact (Finset.card_le_card_add_card fun p hp => Finset.mem_union.mp (hsub hp)).trans
+    (Nat.add_le_add Finset.card_image_le Finset.card_image_le)
 
 /-- Linear gated-edge bound: `(ofFormula F).dag.gatedEdgeCount ≤ F.size + 1`. -/
 theorem gatedEdgeCount_ofFormula_le [One K] (F : Formula (arithSignature K) (n + m)) :

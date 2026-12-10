@@ -10,25 +10,28 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Extract
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Protocol
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.OfFn
 
 /-!
-# Two-channel list-trace ROM state and adaptive good-state invariant for BCS
+# Two-channel list-trace ROM state and bad-event target lists for BCS
 
 Defines the two-channel association-list state `BCSTraceState`, the memoizing random-oracle handler
 `bcsMemoize`, recorded Fiat–Shamir chains (`ValidFSChain`), partial IOP transcript extraction
-(`bcsExtractTranscript`), and the adaptive good-state invariant `BCSGoodState` combining
-`TraceCollisionFree` on the Merkle trace with `BCSChainDoomed` on all recorded Fiat–Shamir chains of
-length at most `r` ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024], Chapters 25–26 and 31).
+(`bcsExtractTranscript`), and the per-channel bad-event target lists `bcsForbiddenDigests`
+(restricted to the first `r` roots of each Fiat–Shamir query) and `fsOutOfOrderTargets`
+([BenSassonChiesaSpooner2016]; [ChiesaYogev2024], Chapters 18, 25, and 26).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.BCS.BCSTraceState`, `Cslib.Crypto.Protocols.BCS.bcsMemoize`: two-channel
   association-list trace state and memoizing random-oracle handler.
-* `Cslib.Crypto.Protocols.BCS.ValidFSChain`, `Cslib.Crypto.Protocols.BCS.bcsExtractTranscript`,
-  `Cslib.Crypto.Protocols.BCS.BCSChainDoomed`, `Cslib.Crypto.Protocols.BCS.BCSGoodState`: recorded
-  Fiat–Shamir chain predicate, straight-line partial IOP transcript reconstruction, and combined
-  adaptive ROM good-state invariant.
+* `Cslib.Crypto.Protocols.BCS.ValidFSChain`, `Cslib.Crypto.Protocols.BCS.bcsExtractTranscript`:
+  recorded Fiat–Shamir chain predicate and straight-line partial IOP transcript reconstruction.
+* `Cslib.Crypto.Protocols.BCS.bcsForbiddenDigests`: digests that a fresh Merkle hash answer must
+  avoid to preserve collision freedom and root-extraction stability.
+* `Cslib.Crypto.Protocols.BCS.fsOutOfOrderTargets`: previously queried challenge components that
+  bound out-of-order Fiat–Shamir chain guessing.
 
 ## Main results
 
@@ -36,14 +39,17 @@ length at most `r` ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024], Chapters 25
   `Cslib.Crypto.Protocols.BCS.bcsExtractTranscript_ofFn`,
   `Cslib.Crypto.Protocols.BCS.bcsExtractTranscript_cons_of_ne`: structural and non-inverting Merkle
   trace-extension lemmas for `bcsExtractTranscript`.
-* `Cslib.Crypto.Protocols.BCS.bcsGoodState_nil`: the empty two-channel trace `([], [])` satisfies
-  `BCSGoodState` whenever every target statement starts in `doomed` on the empty transcript.
+* `Cslib.Crypto.Protocols.BCS.length_bcsForbiddenDigests_le`,
+  `Cslib.Crypto.Protocols.BCS.mem_bcsForbiddenDigests_not_elim`,
+  `Cslib.Crypto.Protocols.BCS.mem_flatMap_take_of_validFSChain`,
+  `Cslib.Crypto.Protocols.BCS.length_fsOutOfOrderTargets_le`: cardinality and membership lemmas
+  for `bcsForbiddenDigests` and `fsOutOfOrderTargets`.
 
 ## References
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapters 18, 25, 26, and 31.
+  Chapters 18, 25, and 26.
 -/
 
 public section
@@ -121,37 +127,64 @@ theorem bcsExtractTranscript_cons_of_ne {Sym Chal : Type} (decSym : List Bool �
     congrArg (·, _) (bcsExtractTable_cons_of_ne decSym defaultSym tr_MT q
       (hrts rt (List.of_mem_zip hmem).1) hchildren)
 
-/-- Every valid recorded Fiat–Shamir chain `(rts, chals)` of length `≤ r` for a statement `x ∈ S`
-maps under `bcsExtractTranscript` to a doomed IOP transcript prefix. -/
-@[expose] def BCSChainDoomed (r d : ℕ) {Stmt Sym Chal : Type} (S : Set Stmt)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (decSym : List Bool → Sym) (defaultSym : Sym)
-    (tr_MT : List (List Bool × List Bool))
-    (tr_FS : List (BCSFSQuery Stmt Chal × Chal)) : Prop :=
-  ∀ x ∈ S, ∀ rts chals, rts.length ≤ r →
-    ValidFSChain tr_FS x rts chals →
-      doomed x (bcsExtractTranscript decSym defaultSym d tr_MT rts chals)
+/-- Digests that a fresh Merkle hash output must avoid to preserve `TraceCollisionFree` and
+root-extraction stability: existing Merkle outputs, left/right child digests of existing Merkle
+queries, and the first `r` roots of every existing Fiat–Shamir query. Restricting each Fiat–Shamir
+entry via `List.take r` makes the list length independent of adversarial Fiat–Shamir root-list
+sizes. -/
+@[expose] def bcsForbiddenDigests (r : ℕ) {Stmt Chal : Type}
+    (st : BCSTraceState Stmt Chal) : List (List Bool) :=
+  st.1.map Prod.snd ++ st.1.map (fun (q, _) => undelimit q) ++
+    st.1.map (fun (q, _) => dropDelimited q) ++
+    st.2.flatMap (fun ((_, rts, _), _) => rts.take r)
 
-/-- Combined good-state invariant of the two-channel BCS random-oracle state `(tr_MT, tr_FS)`:
-the Merkle trace `tr_MT` is collision-free and every valid recorded Fiat–Shamir chain of length
-`≤ r` on `S` maps to a doomed IOP transcript prefix. -/
-@[expose] def BCSGoodState (r d : ℕ) {Stmt Sym Chal : Type} (S : Set Stmt)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (decSym : List Bool → Sym) (defaultSym : Sym)
-    (st : BCSTraceState Stmt Chal) : Prop :=
-  TraceCollisionFree st.1 ∧ BCSChainDoomed r d S doomed decSym defaultSym st.1 st.2
+theorem length_bcsForbiddenDigests_le (r : ℕ) {Stmt Chal : Type}
+    (st : BCSTraceState Stmt Chal) :
+    (bcsForbiddenDigests r st).length ≤ 3 * st.1.length + r * st.2.length := by
+  have hfs : (st.2.flatMap (fun ((_, rts, _), _) => rts.take r)).length ≤ r * st.2.length := by
+    simpa only [Nat.mul_comm] using List.length_flatMap_le (l := st.2)
+      (f := fun ((_, rts, _), _) => rts.take r) (k := r)
+      fun ⟨⟨_, rts, _⟩, _⟩ _ => List.length_take_le r rts
+  rw [bcsForbiddenDigests, List.length_append, List.length_append, List.length_append,
+    List.length_map, List.length_map, List.length_map]
+  omega
 
-theorem bcsGoodState_nil (r d : ℕ) {Stmt Sym Chal : Type} {S : Set Stmt}
-    {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
-    (hinit : ∀ x ∈ S, doomed x [])
-    (decSym : List Bool → Sym) (defaultSym : Sym) :
-    BCSGoodState (Chal := Chal) r d S doomed decSym defaultSym ([], []) := by
-  refine ⟨traceCollisionFree_nil, fun x hx rts chals _ ⟨hlen, hsteps⟩ => ?_⟩
-  cases rts with
-  | nil =>
-    simpa only [bcsExtractTranscript_nil_left] using hinit x hx
-  | cons rt rest =>
-    exact False.elim (List.not_mem_nil (hsteps 0 (Nat.zero_lt_succ _)))
+/-- Unpack `ans ∉ bcsForbiddenDigests r (tr_MT, tr_FS)` into collision freedom against existing
+Merkle digests, avoidance of existing Merkle child digests, and avoidance of the first `r` roots of
+every Fiat–Shamir query in `tr_FS`. -/
+theorem mem_bcsForbiddenDigests_not_elim {r : ℕ} {Stmt Chal : Type}
+    {tr_MT : List (List Bool × List Bool)} {tr_FS : List (BCSFSQuery Stmt Chal × Chal)}
+    {ans : List Bool} (hnot : ans ∉ bcsForbiddenDigests r (tr_MT, tr_FS)) :
+    (∀ p ∈ tr_MT, p.2 ≠ ans) ∧
+      (∀ p ∈ tr_MT, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) ∧
+      (ans ∉ tr_FS.flatMap (fun ((_, rts, _), _) => rts.take r)) := by
+  simp only [bcsForbiddenDigests, List.mem_append, List.mem_map, not_or, not_exists,
+    not_and] at hnot
+  rcases hnot with ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+  exact ⟨h1, fun ⟨q, d'⟩ hp => ⟨fun h => h2 (q, d') hp h.symm, fun h => h3 (q, d') hp h.symm⟩, h4⟩
 
+/-- Every root `roots j` of a valid `r`-round Fiat–Shamir chain in `tr_FS` appears among the first
+`r` roots of some entry of `tr_FS`. -/
+theorem mem_flatMap_take_of_validFSChain {r : ℕ} {Stmt Chal : Type}
+    {tr_FS : List (BCSFSQuery Stmt Chal × Chal)} {x : Stmt}
+    {roots : Fin r → List Bool} {chals : List Chal}
+    (hchain : ValidFSChain tr_FS x (List.ofFn roots) chals) (j : Fin r) :
+    roots j ∈ tr_FS.flatMap (fun ((_, rts, _), _) => rts.take r) := by
+  rw [List.mem_flatMap]
+  refine ⟨_, hchain.2 j.val (by simp [j.isLt]), ?_⟩
+  dsimp only
+  rw [List.take_of_length_le (by simp [Nat.succ_le_of_lt j.isLt]), ← rootPrefix_eq_take_ofFn]
+  exact List.mem_ofFn.mpr ⟨Fin.last j.val, by simp⟩
+
+/-- Candidate challenges at challenge-list index `idx` already anticipated by existing Fiat–Shamir
+trace entries (used to bound out-of-order Fiat–Shamir chain guessing). -/
+@[expose] def fsOutOfOrderTargets {Stmt Chal : Type} (idx : ℕ)
+    (tr_FS : List (BCSFSQuery Stmt Chal × Chal)) : List Chal :=
+  tr_FS.filterMap fun ((_, _, prev), _) => prev[idx]?
+
+theorem length_fsOutOfOrderTargets_le {Stmt Chal : Type} (idx : ℕ)
+    (tr_FS : List (BCSFSQuery Stmt Chal × Chal)) :
+    (fsOutOfOrderTargets idx tr_FS).length ≤ tr_FS.length :=
+  List.length_filterMap_le _ _
 
 end Cslib.Crypto.Protocols.BCS

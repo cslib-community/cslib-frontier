@@ -444,17 +444,12 @@ open SparseIndependentSet in
 computed in unary from clause, position and variable indices, then converted to binary. -/
 @[fun_prop]
 theorem computableInPolyTime_toSparseIndependentSet :
-    ComputableInPolyTime toSparseIndependentSet encCNF encIndependentSetInstance := by
-  have hlit : ComputableInPolyTime (fun p : CNF ℕ × Literal ℕ => literalVertex p.1 p.2)
-      (encProd (encList (encList (encProd encNat encBool))) (encProd encNat encBool)) encNat :=
-    unary_to_binary.comp (by polytime)
-  have hocc : ComputableInPolyTime (fun p : ℕ × ℕ => occurrenceVertex p.1 p.2)
-      (encProd encUnary encUnary) encNat :=
-    unary_to_binary.comp (by polytime)
-  exact encIndependentSetInstance_mk_polyTime
-    (encGraph_mk_polyTime (by polytime [vertices])
-      (by polytime [edges, literalEdges, cliqueEdges, conflictEdges]))
-    (unary_to_binary.comp (by polytime))
+    ComputableInPolyTime toSparseIndependentSet encCNF encIndependentSetInstance :=
+  encIndependentSetInstance_mk_polyTime
+    (encGraph_mk_polyTime (by polytime [vertices, literalVertex, occurrenceVertex])
+      (by polytime [edges, literalEdges, cliqueEdges, conflictEdges, literalVertex,
+        occurrenceVertex]))
+    (by polytime)
 
 end SAT
 

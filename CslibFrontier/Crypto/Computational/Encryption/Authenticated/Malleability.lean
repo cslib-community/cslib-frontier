@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
@@ -114,10 +115,8 @@ theorem isOraclePPT_maulCIAdversary {maul : ℕ → List Bool → List Bool}
 auxiliary input. -/
 theorem isQueryBounded_maulCIAdversary (maul : ℕ → List Bool → List Bool) (bit : Bool)
     (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (maulCIAdversary maul bit ctBound n aux).IsQueryBounded 1 := by
-  unfold maulCIAdversary
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind
-    (m := 0) fun _ => .pure _ 0
+    (maulCIAdversary maul bit ctBound n aux).IsQueryBounded 1 :=
+  ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind_pure
 
 private theorem singleton_contains_eq_false_of_ne {ct ct' : List Bool} (hne : ct' ≠ ct) :
     [ct].contains ct' = false := by
@@ -208,11 +207,9 @@ theorem isOraclePPT_maulCCAAdversary {maul : ℕ → List Bool → List Bool}
 and one decryption query) at every security parameter and auxiliary input. -/
 theorem isQueryBounded_maulCCAAdversary (maul : ℕ → List Bool → List Bool) (target : Bool)
     (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (maulCCAAdversary maul target ctBound n aux).IsQueryBounded 2 := by
-  unfold maulCCAAdversary
-  refine .bind (m := 1) ?_ fun _ => .bind (m := 0) ?_ fun _ => .pure _ 0
-  all_goals
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    (maulCCAAdversary maul target ctBound n aux).IsQueryBounded 2 :=
+  ProbOracleComp.isCostBounded_query_map_bind fun _ =>
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind_pure
 
 /-- The joint distribution of an honest key and a ciphertext of `bit^n` under it. -/
 private noncomputable abbrev encDist (E : SymmetricCipher) (bit : Bool) (n : ℕ) :

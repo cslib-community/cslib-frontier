@@ -22,7 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.Binary
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -677,9 +677,7 @@ theorem radixVal_radixDigits {h m idx : ℕ} (hh : 0 < h) (hidx : idx < h ^ m) :
     unfold radixVal radixDigits at hih
     have hsum : (∑ i : Fin m, (idx / h ^ (i.val + 1) % h) * h ^ (i.val + 1)) =
         (∑ i : Fin m, ((idx / h) / h ^ i.val % h) * h ^ i.val) * h := by
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Nat.div_div_eq_div_mul, mul_comm h (h ^ i.val), ← pow_succ, pow_succ, mul_assoc]
+      sum_ring [Nat.div_div_eq_div_mul, pow_succ']
     rw [hsum, hih, mul_comm (idx / h) h, add_comm, Nat.div_add_mod]
 
 theorem radixDigits_radixVal {h m : ℕ} (hh : 0 < h) (k : Fin m → Fin h) :
@@ -688,12 +686,8 @@ theorem radixDigits_radixVal {h m : ℕ} (hh : 0 < h) (k : Fin m → Fin h) :
   | zero => exact funext fun i => i.elim0
   | succ m ih =>
     have hsplit : radixVal h k = (k 0).val + h * radixVal h (Fin.tail k) := by
-      unfold radixVal
-      rw [Fin.sum_univ_succ, Finset.mul_sum]
-      simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, Fin.tail]
-      congr 1
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [pow_succ']; ring
+      sum_ring [radixVal, Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ, pow_zero, pow_succ',
+        Fin.tail]
     funext i
     refine Fin.cases ?_ ?_ i
     · apply Fin.ext
@@ -725,9 +719,7 @@ theorem testBit_radixVal_two_pow {e m : ℕ} (he : 0 < e) (k : Fin m → Fin (2 
   | succ m ih =>
     have hsplit : radixVal (2 ^ e) k =
         (k 0).val + 2 ^ e * radixVal (2 ^ e) (fun i : Fin m => k i.succ) := by
-      unfold radixVal; rw [Fin.sum_univ_succ, Finset.mul_sum]
-      simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ']
-      congr 1; refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [radixVal, Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ, pow_zero, pow_succ']
     have h2e : 0 < 2 ^ e := Nat.two_pow_pos e
     by_cases hlt : u < e
     · have hdiv0 : u / e = 0 := Nat.div_eq_of_lt hlt
@@ -1178,8 +1170,7 @@ private theorem exactCarry_spec {h : ℕ} (vs : Fin h → ℕ) :
       omega
     have hsum_split : ∑ d : Fin h, (vs d) / 2 ^ b =
         2 * (∑ d : Fin h, (vs d) / 2 ^ (b + 1)) + ∑ d : Fin h, ((vs d).testBit b).toNat := by
-      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun d _ => hstep (vs d)
+      sum_ring [hstep]
     have htot := hstep (∑ d : Fin h, vs d)
     rw [ih, hsum_split] at htot
     have hrem : ((∑ d : Fin h, vs d).testBit b).toNat < 2 := by
@@ -1200,8 +1191,7 @@ private theorem exactCarry_bit_eq {h : ℕ} (vs : Fin h → ℕ) (b : ℕ) :
     omega
   have hsum_split : ∑ d : Fin h, (vs d) / 2 ^ b =
       2 * (∑ d : Fin h, (vs d) / 2 ^ (b + 1)) + ∑ d : Fin h, ((vs d).testBit b).toNat := by
-    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun d _ => hstep (vs d)
+    sum_ring [hstep]
   have htot := hstep (∑ d : Fin h, vs d)
   omega
 
@@ -1228,9 +1218,7 @@ theorem sum_testBit_mul_two_pow {w x : ℕ} (hx : x < 2 ^ w) :
     have hih := ih hdiv
     have htail : (∑ r : Fin w, (if x.testBit (r.val + 1) then (1 : ℕ) else 0) * 2 ^ (r.val + 1)) =
         2 * (∑ r : Fin w, (if (x / 2).testBit r.val then (1 : ℕ) else 0) * 2 ^ r.val) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun r _ => ?_
-      rw [Nat.testBit_div_two, pow_succ']; ring
+      sum_ring [Nat.testBit_div_two, pow_succ']
     have h0 : (if x.testBit 0 then (1 : ℕ) else 0) = x % 2 := by
       rw [Nat.testBit_zero]
       rcases Nat.mod_two_eq_zero_or_one x with h0 | h1
@@ -1370,12 +1358,8 @@ theorem carrySumTree_sound_unique {h m B wC p : ℕ} (hB0 : 0 < B)
     | succ N ihN =>
       intro v hv i
       have hdecomp : bitsValNat v = (v 0).val + 2 * bitsValNat (Fin.tail v) := by
-        unfold bitsValNat
-        rw [Fin.sum_univ_succ, Finset.mul_sum]
-        simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, Fin.tail]
-        congr 1
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [pow_succ']; ring
+        sum_ring [bitsValNat, Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ, pow_zero, pow_succ',
+          Fin.tail]
       refine Fin.cases ?_ ?_ i
       · rw [Fin.val_zero, hdecomp, Nat.testBit_zero]
         rcases hv 0 with h0 | h1
@@ -1508,9 +1492,7 @@ theorem carrySumTree_sound_unique {h m B wC p : ℕ} (hB0 : 0 < B)
               (∑ d : Fin h, ∑ b : Fin t,
                 (T.S ℓ'.succ (snocDigit u d) ⟨b.val, by omega⟩).val * 2 ^ b.val) +
               (∑ d : Fin h, (T.S ℓ'.succ (snocDigit u d) ⟨t, by omega⟩).val) * 2 ^ t := by
-            rw [Finset.sum_mul, ← Finset.sum_add_distrib]
-            refine Finset.sum_congr rfl fun d _ => ?_
-            rw [Fin.sum_univ_castSucc]; rfl
+            sum_ring [Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last]
           rw [Fin.sum_univ_castSucc, hsum_step]
           simp only [Fin.val_castSucc, Fin.val_last]
           rw [pow_succ']
