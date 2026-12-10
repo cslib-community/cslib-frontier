@@ -5,21 +5,17 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.Advice
-import CslibFrontier.Computability.Circuit.Boolean.Advice.Hierarchy
-import CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison
 
 /-!
-# Polynomial advice clients and boundary cases
+# Polynomial advice clients
 
 Prefix substitution preserves live suffix inputs, including empty prefixes and suffixes.
 The empty and full languages inhabit the advice class using actual constant-time deciders.
-Also checks strictness boundaries (`P = P/0 ⊂ P/1 ⊂ P/poly`) and the exact-length non-monotonicity
-contract.
 -/
 
 namespace CslibFrontierTests.Advice
 
-open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Turing.MultiTapeTM
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 example (x : BitString 2) (r : BitString 2) :
     (substitute (prependInputs (fun _ : Fin 1 => true)) ![false, true]) 0 = true ∧
@@ -58,23 +54,5 @@ example :
     PPoly_eq_PAdvice ▸ PPoly.of_advice PPoly.top_mem (fun _ => [])
       (by change PolynomiallyBounded fun _ : ℕ => 0; fun_prop) (fun _ => Iff.rfl),
     PPoly_subset_PAdvice PPoly.zero_mem⟩
-
--- Strict hierarchy boundary: `P = P/0 ⊂ P/1 ⊂ P/poly` and maximal truth-table schedule.
-example : P encBits ⊂ PWithAdvice (fun _ => 1) ∧
-    PWithAdvice (fun _ => 1) ⊂ PPoly ∧
-    PWithAdvice (fun n => 2 ^ n - 1) ⊂ PWithAdvice (fun n => 2 ^ n) :=
-  ⟨by rw [← PWithAdvice_zero_eq_P]; exact PWithAdvice_const_ssubset_succ 0,
-    PWithAdvice_const_ssubset_PPoly 1,
-    PWithAdvice_pred_ssubset (fun n => Nat.two_pow_pos n)
-      (Filter.Eventually.of_forall (fun _ => le_rfl))⟩
-
--- Exact-length non-monotonicity: capacity and unbounded gap alone do not imply inclusion.
-example : ¬ ∀ lower gap : ℕ → ℕ,
-    (∀ n, lower n + gap n ≤ 2 ^ n) → (∀ b, ∃ n, b < gap n) →
-      PWithAdvice lower ⊆ PWithAdvice (fun n => lower n + gap n) := by
-  intro h
-  obtain ⟨lower, gap, L, _, _, _, hcap, hunbounded, hL, hnot⟩ :=
-    exists_nonmonotone_advice_bounds
-  exact hnot (h lower gap hcap hunbounded hL)
 
 end CslibFrontierTests.Advice

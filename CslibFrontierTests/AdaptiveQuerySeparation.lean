@@ -10,7 +10,6 @@ module
 import CslibFrontier.Probability.Fooling.DecisionTree
 import CslibFrontier.Probability.Fooling.DecisionTree.Separation
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Field.ZMod
 
 /-! The four-bit three-query exception and the first cyclic matching case both give

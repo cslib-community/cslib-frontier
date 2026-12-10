@@ -7,13 +7,13 @@ Authors: Jesse Alama
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.BPlusTree.Erase.MinMax
 public import CslibFrontier.DataStructure.BPlusTree.Height
-public import CslibFrontier.DataStructure.BPlusTree.Insert
-public import CslibFrontier.DataStructure.BPlusTree.OfSortedList
-public import CslibFrontier.DataStructure.BPlusTree.PredSucc
-public import CslibFrontier.DataStructure.BPlusTree.Range
-public import CslibFrontier.DataStructure.BPlusTree.Rank
+import CslibFrontier.DataStructure.BPlusTree.Erase.MinMax
+import CslibFrontier.DataStructure.BPlusTree.Insert
+import CslibFrontier.DataStructure.BPlusTree.OfSortedList
+import CslibFrontier.DataStructure.BPlusTree.PredSucc
+import CslibFrontier.DataStructure.BPlusTree.Range
+import CslibFrontier.DataStructure.BPlusTree.Rank
 
 /-!
 # B+-tree well-formedness, height, query, range, bulk-load, insert, and erase examples

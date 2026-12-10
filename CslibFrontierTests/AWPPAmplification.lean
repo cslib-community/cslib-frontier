@@ -1,15 +1,15 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Erik Demaine, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Erik Demaine, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
-public import CslibFrontier.Computability.Complexity.Classes.AWPP.Lowness
-public import CslibFrontier.Computability.Complexity.Classes.AWPP.OracleWeights
+import CslibFrontier.Computability.Complexity.Classes.AWPP.Lowness
+import CslibFrontier.Computability.Complexity.Classes.AWPP.OracleWeights
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.SplayTree.BSTModel
 public import CslibFrontier.DataStructure.SplayTree.WilberFirst
-public import CslibFrontier.DataStructure.SplayTree.WilberSecond
+import CslibFrontier.DataStructure.SplayTree.WilberSecond
 
 /-!
 # Worked Examples and Boundary Tests for the BST Model and Wilber's Lower Bounds

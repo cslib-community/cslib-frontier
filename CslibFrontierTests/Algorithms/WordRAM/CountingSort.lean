@@ -7,7 +7,7 @@ Authors: vvauted
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Algorithms.WordRAM.CountingSort
+import CslibFrontier.Algorithms.WordRAM.CountingSort
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
