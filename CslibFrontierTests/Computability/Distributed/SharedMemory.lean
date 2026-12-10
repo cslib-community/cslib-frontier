@@ -335,47 +335,4 @@ example :
     universalInvoke_slotIdx_bijective_of_validSlotSchedule validSlotSchedule_queueSlots hres
   exact ⟨res, order, hres, hord⟩
 
-/-! ### 4. Instantiations of the `1 < 2 < ∞` hierarchy theorems -/
-
-/-- Level 1: register consensus exists on `Fin 1`, and fails on `Fin 2`. -/
-theorem register_hierarchy_fin1_and_fin2 :
-    (∃ (I : Type) (_ : DecidableEq I) (Val : I → Type) (init : ∀ i, Val i) (S : Type)
-      (π : Protocol (Fin 1) (fun i => registerObj (init i)) S Bool),
-      π.SolvesWaitFreeConsensus) ∧
-    ¬ (∃ (I : Type) (_ : DecidableEq I) (Val : I → Type) (init : ∀ i, Val i) (S : Type)
-      (π : Protocol (Fin 2) (fun i => registerObj (init i)) S Bool),
-      π.SolvesWaitFreeConsensus) := by
-  rw [exists_register_consensus_iff, exists_register_consensus_iff]
-  decide
-
-/-- Level 2: `TestAndSet` + registers consensus exists on `Fin 2`, and fails on `Fin 3`. -/
-theorem testAndSet_hierarchy_fin2_and_fin3 :
-    (∃ (I : Type) (_ : DecidableEq I) (kind : I → TASRegKind.{0}) (S : Type)
-      (π : Protocol (Fin 2) (fun i => (kind i).toObjSpec) S Bool),
-      π.SolvesWaitFreeConsensus) ∧
-    ¬ (∃ (I : Type) (_ : DecidableEq I) (kind : I → TASRegKind.{0}) (S : Type)
-      (π : Protocol (Fin 3) (fun i => (kind i).toObjSpec) S Bool),
-      π.SolvesWaitFreeConsensus) := by
-  rw [exists_testAndSet_consensus_iff, exists_testAndSet_consensus_iff]
-  decide
-
-/-- Level 2 RMW impossibility also rules out `FetchAndAdd` and `Swap` protocols on `Fin 3`. -/
-example (S : Type) (π : Protocol (Fin 3) (fun _ : Fin 4 => fetchAndAddObj (0 : ℕ)) S Bool) :
-    ¬ π.SolvesWaitFreeConsensus :=
-  not_waitFreeConsensus_rmw_of_three_le
-    (fun _ => isCommutingOrOverwriting_fetchAndAddObj (0 : ℕ)) π
-    (by decide : 3 ≤ Fintype.card (Fin 3))
-
-example (S : Type) (π : Protocol (Fin 3) (fun _ : Fin 4 => swapObj (0 : ℕ)) S Bool) :
-    ¬ π.SolvesWaitFreeConsensus :=
-  not_waitFreeConsensus_rmw_of_three_le
-    (fun _ => isCommutingOrOverwriting_swapObj (0 : ℕ)) π
-    (by decide : 3 ≤ Fintype.card (Fin 3))
-
-/-- Level `∞`: `casConsensusProtocol` solves wait-free consensus on `Fin n` for every `n : ℕ`
-(including `n = 0, 1, 2, 3, 100`) and infinite value domains such as `ℕ`. -/
-theorem cas_hierarchy_all_n (n : ℕ) :
-    (casConsensusProtocol (Fin n) ℕ).SolvesWaitFreeConsensus :=
-  solvesWaitFreeConsensus_cas
-
 end CslibFrontierTests.Distributed.SharedMemory

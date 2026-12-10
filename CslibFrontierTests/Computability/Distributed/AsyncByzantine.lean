@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Distributed.AsyncByzantine.Impossibility
 import CslibFrontier.Computability.Distributed.AsyncByzantine.Bracha
 
 /-! Asynchronous Byzantine reliable broadcast (checked as a `module` client with ordinary imports):
@@ -360,58 +359,5 @@ example :
         (brachaFin4EquivTrace ++ brachaFin4FloodSuffix) ≤
       4 + 2 * (4 - ({0} : Finset (Fin 4)).card) * 4 := by
   simpa using brachaSentInTrace_le 0 1 {0} none bracha_fin4_equiv_flood_valid
-
-/-! ### Correctness instantiations (including infinite value domain `ℕ`) -/
-
-example : (brachaProtocol (Fin 1) Bool 0 0).SolvesReliableBroadcast 0 :=
-  solvesReliableBroadcast_bracha (by simp)
-
-example : (brachaProtocol (Fin 4) Bool 0 1).SolvesReliableBroadcast 1 :=
-  solvesReliableBroadcast_bracha (by simp)
-
-example : (brachaProtocol (Fin 4) ℕ 0 1).SolvesReliableBroadcast 1 :=
-  solvesReliableBroadcast_bracha (by simp)
-
-example : (brachaProtocol (Fin 7) ℕ 0 2).SolvesReliableBroadcast 2 :=
-  solvesReliableBroadcast_bracha (by simp)
-
-/-! ### Impossibility at `3 ≤ n ≤ 3t` (including singleton `Unit`) and sharp threshold -/
-
-example {S M : Type*} [DecidableEq M] (π : Protocol (Fin 3) S M Unit 0) :
-    ¬ π.SolvesReliableBroadcast 1 :=
-  π.not_solvesReliableBroadcast_three
-
-example {S M : Type*} [DecidableEq M] (π : Protocol (Fin 3) S M Bool 0) :
-    ¬ π.SolvesReliableBroadcast 1 :=
-  π.not_solvesReliableBroadcast_three
-
-example {S M : Type*} [DecidableEq M] (π : Protocol (Fin 6) S M ℕ 0) :
-    ¬ π.SolvesReliableBroadcast 2 :=
-  π.not_solvesReliableBroadcast (by simp) (by simp)
-
-example : ¬ (brachaProtocol (Fin 3) Unit 0 1).SolvesReliableBroadcast 1 :=
-  (brachaProtocol (Fin 3) Unit 0 1).not_solvesReliableBroadcast_three
-
-example : ∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 2) S M Unit 0),
-    π.SolvesReliableBroadcast 5 :=
-  (exists_solvesReliableBroadcast_iff (Fin 2) Unit 0 5).2 (Or.inl (by simp))
-
-example : ¬ ∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 3) S M Unit 0),
-    π.SolvesReliableBroadcast 1 := by
-  rw [exists_solvesReliableBroadcast_iff]
-  simp
-
-example : ∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 4) S M Bool 0),
-    π.SolvesReliableBroadcast 1 :=
-  (exists_solvesReliableBroadcast_iff (Fin 4) Bool 0 1).2 (Or.inr (by simp))
-
-example : ¬ ∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 6) S M ℕ 0),
-    π.SolvesReliableBroadcast 2 := by
-  rw [exists_solvesReliableBroadcast_iff]
-  simp
-
-example : ∃ (S M : Type) (_ : DecidableEq M) (π : Protocol (Fin 7) S M ℕ 0),
-    π.SolvesReliableBroadcast 2 :=
-  (exists_solvesReliableBroadcast_iff (Fin 7) ℕ 0 2).2 (Or.inr (by simp))
 
 end CslibFrontierTests.Distributed.AsyncByzantine

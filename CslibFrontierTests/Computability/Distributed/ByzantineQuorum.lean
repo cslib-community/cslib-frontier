@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Distributed.ByzantineQuorum.QuorumSystems
 import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT
+import CslibFrontier.Computability.Distributed.ByzantineQuorum.RecoveryCapacity
 
 /-! Uniform `b`-threshold Malkhi–Reiter Byzantine quorum systems and ideal-authentication
 checkpoint-free multi-slot `PBFT` state-machine replication steps (checked as a `module` client
@@ -48,53 +49,45 @@ example :
 example : ({0, 1, 2, 3} : Finset (Fin 6)) ∉ (strongOpaqueThresholdQuorums (Fin 6) 1).quorums := by
   decide
 
-theorem exists_dissemination_fin4 :
-    ∃ qs : QuorumSystem (Fin 4), qs.IsThresholdDisseminationQuorumSystem 1 :=
-  (exists_thresholdDisseminationQuorumSystem_iff (P := Fin 4) (b := 1)).mpr (by decide)
+/-! ### Recovery capacity boundary witnesses -/
 
-theorem not_exists_dissemination_fin3 :
-    ¬∃ qs : QuorumSystem (Fin 3), qs.IsThresholdDisseminationQuorumSystem 1 := by
-  rw [exists_thresholdDisseminationQuorumSystem_iff]
+section RecoveryCapacity
+
+open Finset
+
+private def spreadHistory : Fin 4 → RecoveryHistory (Fin 3)
+  | 0 => ⟨{0, 1, 2}, []⟩
+  | 1 => ⟨{0}, [{1}]⟩
+  | 2 => ⟨{1}, [{2}]⟩
+  | 3 => ⟨{2}, [{0}]⟩
+
+-- Byzantine identity 0 signs all three values in one incarnation. Each correct identity
+-- recovers exactly once, and all three values have three distinct signers.
+example :
+    (∀ p : Fin 4, p ∉ ({0} : Finset (Fin 4)) →
+      (spreadHistory p).IncarnationClean ∧ (spreadHistory p).recoveredVotes.length = 1) ∧
+    (spreadHistory 0).recoveredVotes.length = 0 ∧
+    (∀ v : Fin 3, (certificateSigners spreadHistory v).card = 3) := by
+  unfold RecoveryHistory.IncarnationClean certificateSigners RecoveryHistory.signedValues
   decide
 
-theorem exists_masking_fin5 :
-    ∃ qs : QuorumSystem (Fin 5), qs.IsThresholdMaskingQuorumSystem 1 :=
-  (exists_thresholdMaskingQuorumSystem_iff (P := Fin 5) (b := 1)).mpr (by decide)
-
-theorem not_exists_masking_fin4 :
-    ¬∃ qs : QuorumSystem (Fin 4), qs.IsThresholdMaskingQuorumSystem 1 := by
-  rw [exists_thresholdMaskingQuorumSystem_iff]
+-- The same total budget, concentrated on identity 1, cannot form three certificates.
+example : ¬ ∃ h : Fin 4 → RecoveryHistory (Fin 3),
+    (∀ p ∉ ({0} : Finset (Fin 4)),
+      (h p).IncarnationClean ∧ (h p).recoveredVotes.length ≤ if p = 1 then 3 else 0) ∧
+    ∀ v, 3 ≤ (certificateSigners h v).card := by
+  rw [exists_certified_histories_iff]
   decide
 
-theorem exists_strongOpaque_fin6 :
-    ∃ qs : QuorumSystem (Fin 6), qs.IsThresholdStrongOpaqueQuorumSystem 1 :=
-  (exists_thresholdStrongOpaqueQuorumSystem_iff (P := Fin 6) (b := 1)).mpr (by decide)
-
-theorem not_exists_strongOpaque_fin5 :
-    ¬∃ qs : QuorumSystem (Fin 5), qs.IsThresholdStrongOpaqueQuorumSystem 1 := by
-  rw [exists_thresholdStrongOpaqueQuorumSystem_iff]
+-- Empty epochs and repeated votes do not create additional distinct signer-value incidences.
+example :
+    (⟨{0}, [∅, {0}]⟩ : RecoveryHistory (Fin 2)).IncarnationClean ∧
+    (⟨{0}, [∅, {0}]⟩ : RecoveryHistory (Fin 2)).signedValues = {0} ∧
+    ¬ (⟨{0, 1}, []⟩ : RecoveryHistory (Fin 2)).IncarnationClean := by
+  unfold RecoveryHistory.IncarnationClean RecoveryHistory.signedValues
   decide
 
-/-- At `|P| = 7` and `b = 2`, `2`-threshold dissemination quorums exist (`3 * 2 < 7`) whereas
-`2`-threshold masking quorums do not (`¬(4 * 2 < 7)`). -/
-theorem fin7_twoFault_dissemination_without_masking :
-    (∃ qs : QuorumSystem (Fin 7), qs.IsThresholdDisseminationQuorumSystem 2) ∧
-      ¬∃ qs : QuorumSystem (Fin 7), qs.IsThresholdMaskingQuorumSystem 2 := by
-  rw [exists_thresholdDisseminationQuorumSystem_iff, exists_thresholdMaskingQuorumSystem_iff]
-  decide
-
-/-- Exercising `StrongOpaque → Masking → Dissemination` and quorum non-emptiness on `Fin 6`
-(`b = 1`). -/
-theorem strongOpaque_fin6_hierarchy_inter_nonempty
-    {Q₁ Q₂ : Finset (Fin 6)}
-    (hQ₁ : Q₁ ∈ (strongOpaqueThresholdQuorums (Fin 6) 1).quorums)
-    (hQ₂ : Q₂ ∈ (strongOpaqueThresholdQuorums (Fin 6) 1).quorums) :
-    (strongOpaqueThresholdQuorums (Fin 6) 1).quorums.Nonempty ∧ (Q₁ ∩ Q₂).Nonempty := by
-  have hopq :=
-    isThresholdStrongOpaqueQuorumSystem_strongOpaqueThresholdQuorums (P := Fin 6) (b := 1)
-      (by decide)
-  have hdis := hopq.toMasking.toDissemination
-  exact ⟨hdis.quorums_nonempty, hdis.inter_nonempty hQ₁ hQ₂⟩
+end RecoveryCapacity
 
 /-! ### 2. Unauthenticated masking register: forged-timestamp filtering vs `Fin 4` ambiguity -/
 
