@@ -15,13 +15,17 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# IND-CPA security of the ideal HQC public-key encryption core
+# Ideal-core finite IND-CPA algebraic step for HQC-PKE
 
-This module formalizes the two-hop game argument of [HQC2026], Theorem 6.3, printed
-pp. 61--64, for the ideal expanded-value HQC-PKE core. The adversary is a
-`Cslib.Crypto.TwoStage`: after receiving the public key it chooses both challenge messages and a
-saved state, then guesses from that state and the challenge ciphertext. Thus the messages may
-depend on the key, unlike the fixed-message `ExplicitCoinPKE.indCpaAdvantage` experiment.
+Intermediate uncertified algebraic step toward #4987 (#5281, #5290, #5293), not [HQC2026],
+Theorem 6.3, Equation (10): this module proves the finite two-hop game identities and triangle
+inequality after [HQC2026], Theorem 6.3, printed pp. 61--64, for the idealized expanded-value
+HQC-PKE core without PPT or native-QPPT efficiency certificates on `twoDQCSDDistinguisher` or
+`threeDQCSDDistinguisher` and without connecting to `Cslib.Crypto.HQC.NativeQuantumTwoDQCSDP`
+or `Cslib.Crypto.HQC.NativeQuantumThreeDQCSDPT`. The adversary is a `Cslib.Crypto.TwoStage`:
+after receiving the public key it chooses both challenge messages and a saved state, then guesses
+from that state and the challenge ciphertext. Thus the messages may depend on the key, unlike the
+fixed-message `ExplicitCoinPKE.indCpaAdvantage` experiment.
 
 The source defines the public parity `b₁` from the sampled public word. Accordingly the DQCSD
 laws below mix both fixed-parity branches rather than silently fixing one. The first reduction
@@ -30,40 +34,48 @@ ciphertext as one 3-DQCSD-PT sample; this hop assumes `ωᵣ = ωₑ`, as in the
 sets. A uniform comparison sample masks the selected encoded message, so the final game wins
 with probability exactly one half.
 
-The theorem is an exact finite probability bound. [HQC2026] gives no gate, query, or runtime
-loss formula for the two reductions, so this module does not invent one or claim a native-QPPT
-endpoint. In particular, applying the canonical native assumptions in
-`Cslib.Crypto.HQC.NativeQuantumTwoDQCSDP` and
-`Cslib.Crypto.HQC.NativeQuantumThreeDQCSDPT` still requires circuit/resource certificates for
-these reductions and an explicit treatment of the fair parity mixtures. As in [HQC2026],
-Definition 2.4.1 (printed p. 13), `indCpaAdvantage` is the absolute bias
-`|Pr[win] - 1/2|`.
+The bound `indCpaAdvantage_idealCore_le` is only an uncertified exact finite probability triangle
+inequality. [HQC2026] gives no gate, query, or runtime loss formula for the two reductions, so
+this module does not invent one or claim a classical-PPT or native-QPPT security theorem.
+Connecting these finite game hops to the canonical assumptions in
+`Cslib.Crypto.HQC.NativeQuantumTwoDQCSDP` and `Cslib.Crypto.HQC.NativeQuantumThreeDQCSDPT` still
+requires machine/circuit resource certificates and an explicit treatment of the fair parity
+mixtures (#4987, #5281, #5290, #5293). As in [HQC2026], Definition 2.4.1 (printed p. 13),
+`indCpaAdvantage` is the absolute bias `|Pr[win] - 1/2|`.
 
 The displayed Game3 pseudocode on printed p. 63 repeats the fixed-weight Game2 sampling and
 formula. This conflicts with the adjacent transition text, the definition of 3-DQCSD-PT and the
 proof paragraph, which identify Game3 with the uniform comparison law and use that law to conclude
 independence from the hidden bit. `threeUniformGame` follows that stated comparison-law transition,
 not the inconsistent displayed body. Seed/XOF expansion, the biased production sampler, QROM,
-Fujisaki--Okamoto, IND-CCA2, and HQC-KEM remain separate obligations.
+Fujisaki--Okamoto, IND-CCA2, and HQC-KEM remain separate obligations (#4987).
 
 ## Main definitions
 
-* `Cslib.Crypto.HQC.indCpaGame`: the source hidden-bit two-stage IND-CPA experiment.
-* `Cslib.Crypto.HQC.twoDQCSDDistinguisher`: the source 2-DQCSD-P reduction.
-* `Cslib.Crypto.HQC.threeDQCSDDistinguisher`: the source 3-DQCSD-PT reduction.
+* `Cslib.Crypto.HQC.indCpaGame`: the ideal-core hidden-bit two-stage IND-CPA experiment.
+* `Cslib.Crypto.HQC.twoDQCSDDistinguisher`: uncertified PMF 2-DQCSD-P distinguisher on the ideal
+  core (efficiency certificates tracked in #5281, #5290).
+* `Cslib.Crypto.HQC.threeDQCSDDistinguisher`: uncertified PMF 3-DQCSD-PT distinguisher on the
+  ideal core (efficiency certificates tracked in #5281, #5290).
 * `Cslib.Crypto.HQC.twoDQCSDAdvantage`, `Cslib.Crypto.HQC.threeDQCSDAdvantage`: the two exact
-  finite source advantage terms.
+  finite ideal-core advantage terms.
 
 ## Main results
 
-* `Cslib.Crypto.HQC.eval_indCpaGame_eq_twoRealGame`: Game1 is the real 2-DQCSD-P reduction game.
-* `Cslib.Crypto.HQC.twoUniformGame_eq_threeRealGame`: Game2 is the real 3-DQCSD-PT reduction game.
-* `Cslib.Crypto.HQC.threeUniformGame_eq_uniform`: Game3 is a fair hidden-bit game.
-* `Cslib.Crypto.HQC.indCpaAdvantage_le`: [HQC2026], Theorem 6.3, Equation (10).
+* `Cslib.Crypto.HQC.eval_indCpaGame_eq_twoRealGame`: ideal-core Game1 equals the real 2-DQCSD-P
+  reduction game.
+* `Cslib.Crypto.HQC.twoUniformGame_eq_threeRealGame`: ideal-core Game2 equals the real 3-DQCSD-PT
+  reduction game.
+* `Cslib.Crypto.HQC.threeUniformGame_eq_uniform`: ideal-core Game3 is a fair hidden-bit game.
+* `Cslib.Crypto.HQC.indCpaAdvantage_idealCore_le`: uncertified finite algebraic triangle
+  inequality on the idealized expanded-value core (an algebraic step after [HQC2026], Theorem 6.3,
+  Equation (10); tracked in #4987, #5281, #5290, #5293).
 
 ## References
 
-* [HQC specification, version 5.1][HQC2026], Theorem 6.3, pp. 61--64.
+* Algebraic step after [HQC specification, version 5.1][HQC2026], Theorem 6.3, pp. 61--64 (finite
+  ideal-core game identities and triangle inequality; efficiency certificates, hardness transfer,
+  seed/XOF expansion, and production sampling remain open under #4987, #5281, #5290, and #5293).
 -/
 
 @[expose] public section
@@ -131,8 +143,9 @@ def TruncatedSyndromeSample.toPKECiphertext (encode : PKEMessage P → Codeword 
     PKECiphertext P :=
   ⟨sample.firstValue, encode message + sample.secondValue⟩
 
-/-- **HQC v5.1 Game1.** The ideal expanded-key two-stage IND-CPA experiment samples the hidden bit
-after the key-dependent message pair and wins when the second-stage guess equals that bit. -/
+/-- Ideal expanded-key two-stage IND-CPA experiment (modeled after [HQC2026], Game1): samples the
+hidden bit after the key-dependent message pair and wins when the second-stage guess equals that
+bit. -/
 noncomputable def indCpaGame {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
@@ -152,8 +165,9 @@ noncomputable def indCpaAdvantage {State : Type}
       (PKECiphertext P) Bool State) : ℝ≥0 :=
   Game.guessingAdvantage (ProbComp.eval (indCpaGame P encode adversary))
 
-/-- The 2-DQCSD-P distinguisher `B₁`: read the challenge as the public key, run the key-dependent
-message stage, encrypt the selected message honestly, and report whether the guess was right. -/
+/-- Uncertified PMF 2-DQCSD-P distinguisher `B₁` on the ideal core (efficiency certificates remain
+open under #5281, #5290): read the challenge as the public key, run the key-dependent message
+stage, encrypt the selected message honestly, and report whether the guess was right. -/
 noncomputable def twoDQCSDDistinguisher {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
@@ -180,15 +194,17 @@ noncomputable def twoUniformGame {State : Type}
       (PKECiphertext P) Bool State) : Game :=
   (mixedTwoUniformLaw P).bind (twoDQCSDDistinguisher P encode adversary)
 
-/-- The exact finite 2-DQCSD-P advantage term in Equation (10). -/
+/-- Exact finite 2-DQCSD-P advantage term for the uncertified ideal-core distinguisher
+`twoDQCSDDistinguisher` (an algebraic step after [HQC2026], Equation (10)). -/
 noncomputable def twoDQCSDAdvantage {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
       (PKECiphertext P) Bool State) : ℝ≥0 :=
   Game.advantage (twoRealGame P encode adversary) (twoUniformGame P encode adversary)
 
-/-- The 3-DQCSD-PT distinguisher `B₂`: read the first two blocks as the public key and the last
-two as the ciphertext mask, then add the selected encoded message before the guessing stage. -/
+/-- Uncertified PMF 3-DQCSD-PT distinguisher `B₂` on the ideal core (efficiency certificates remain
+open under #5281, #5290): read the first two blocks as the public key and the last two as the
+ciphertext mask, then add the selected encoded message before the guessing stage. -/
 noncomputable def threeDQCSDDistinguisher {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
@@ -214,7 +230,8 @@ noncomputable def threeUniformGame {State : Type}
       (PKECiphertext P) Bool State) : Game :=
   (mixedThreeUniformLaw P).bind (threeDQCSDDistinguisher P encode adversary)
 
-/-- The exact finite 3-DQCSD-PT advantage term in Equation (10). -/
+/-- Exact finite 3-DQCSD-PT advantage term for the uncertified ideal-core distinguisher
+`threeDQCSDDistinguisher` (an algebraic step after [HQC2026], Equation (10)). -/
 noncomputable def threeDQCSDAdvantage {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
@@ -277,7 +294,8 @@ private theorem mixedTwoUniform_bind_coins_eq_mixedThreeReal
     truncateEncryptionSample, Function.comp_apply, truncate]
   pmf_swap
 
-/-- HQC v5.1 Game1 is exactly the real 2-DQCSD-P reduction game. -/
+/-- The ideal-core IND-CPA experiment (modeled after HQC v5.1 Game1) equals the real 2-DQCSD-P
+reduction game. -/
 theorem eval_indCpaGame_eq_twoRealGame {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
@@ -294,7 +312,7 @@ theorem eval_indCpaGame_eq_twoRealGame {State : Type}
   simp only [expandedPublicKey]
   pmf_swap
 
-/-- HQC v5.1 Game2 is exactly the real 3-DQCSD-PT reduction game. The equality of the two
+/-- The ideal-core Game2 equals the real 3-DQCSD-PT reduction game. The equality of the two
 encryption weights is explicit because the source 3-DQCSD-PT sample uses one weight for all three
 sparse vectors. -/
 theorem twoUniformGame_eq_threeRealGame {State : Type}
@@ -338,8 +356,8 @@ private theorem uniformMaskGame_eq_uniform {State : Type}
   rw [congrArg (PMF.uniformOfFintype Bool).bind (funext hmask)]
   exact Game.uniform_bool_bind_map_beq_const _
 
-/-- HQC v5.1 Game3 is a fair hidden-bit game: the uniform retained component one-time-pads the
-selected encoded message, including when the message pair depends on the public key. -/
+/-- The ideal-core Game3 is a fair hidden-bit game: the uniform retained component one-time-pads
+the selected encoded message, including when the message pair depends on the public key. -/
 theorem threeUniformGame_eq_uniform {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
@@ -352,11 +370,15 @@ theorem threeUniformGame_eq_uniform {State : Type}
   simp_rw [uniformMaskGame_eq_uniform P encode adversary]
   simp only [PMF.bind_const]
 
-/-- **HQC v5.1, Theorem 6.3, Equation (10).** The absolute hidden-bit IND-CPA bias of the ideal
-expanded-value HQC-PKE core is at most the sum of the exact finite 2-DQCSD-P and 3-DQCSD-PT
-advantages of the source reductions. The source gives no quantitative circuit-resource loss for
-these reductions; this theorem therefore makes no asymptotic or native-quantum claim. -/
-theorem indCpaAdvantage_le {State : Type}
+/-- Uncertified finite algebraic triangle-inequality bound on the idealized expanded-value HQC-PKE
+core (not [HQC2026], Theorem 6.3, Equation (10); an algebraic step after it, with efficiency
+certificates, hardness-assumption transfer, and non-idealized scheme gaps tracked in #4987, #5281,
+#5290, and #5293): the absolute hidden-bit IND-CPA bias `indCpaAdvantage` is at most the sum of
+the exact finite `twoDQCSDAdvantage` and `threeDQCSDAdvantage` terms of the uncertified PMF
+distinguishers `twoDQCSDDistinguisher` and `threeDQCSDDistinguisher`. This lemma omits seed/XOF
+expansion, the biased production sampler, and PPT or native-quantum efficiency witnesses, and
+makes no asymptotic or native-quantum security claim. -/
+theorem indCpaAdvantage_idealCore_le {State : Type}
     (encode : PKEMessage P → Codeword P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
       (PKECiphertext P) Bool State) (hweight : P.omegaE = P.omegaR) :

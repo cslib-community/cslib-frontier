@@ -527,21 +527,6 @@ theorem ptr_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
   exact ⟨by omega, hM_le.trans (h8M.trans ht), h6K.trans ht, h8M.trans ht, ht,
     hval.hmaxSlabsCap, hval.hmaxBlksCap, hval.hptrBits, hval.hwEq ▸ hval.fits_K⟩
 
-/-- Writes confined to `(b, j)` (`j < 5`) inside `bktMeta` preserve `BktMetaOtherFrame`. -/
-theorem bktMetaOtherFrame_of_bktMeta_slot {L : BlockPoolLayout} {m₁ m₂ : ℕ → ℕ}
-    {b j : ℕ} (_hb : b < L.M) (hj : j < 5)
-    (hbm_ne : ∀ idx < L.bktStride * L.M, idx ≠ L.bktStride * b + j →
-      L.rdBktMeta m₂ idx = L.rdBktMeta m₁ idx) :
-    L.BktMetaOtherFrame m₁ m₂ := by
-  intro b' hb' s hs1 hs2
-  have hlt : L.bktStride * b' + s < L.bktStride * L.M := by
-    have : (b' + 1) * L.bktStride ≤ L.M * L.bktStride := Nat.mul_le_mul_right _ hb'
-    nlinarith
-  refine hbm_ne _ hlt fun heq => ?_
-  have h := Nat.mul_add_inj_right hs2 ((hj.trans_le hs1).trans hs2)
-    (by simpa only [Nat.mul_comm L.bktStride] using heq)
-  omega
-
 /-- Any single bucket's count is bounded by `bp.nSide` under `CoreValid`. -/
 theorem BlockPoolRep.bktCount_le_nSide {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hrep : BlockPoolRep L bp m) (hcv : bp.CoreValid) (hb : b < L.M) :
@@ -806,23 +791,34 @@ private structure AbsBridges {w : ℕ} (L : BlockPoolLayout) (hval : L.Valid w)
     (L.packedLayout hval).abs m (.tailOwner (2 * u)) = L.rdTailOwnerBkt m u ∧
     (L.packedLayout hval).abs m (.tailOwner (2 * u + 1)) = L.rdTailOwnerRing m u
 
+private theorem absBridges_of_bounds {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {m : ℕ → ℕ} (hval : L.Valid w)
+    (hq : ∀ b < L.M, bp.q b ≤ L.maxSlabs)
+    (hft : bp.freeTbTop ≤ 8 * L.M)
+    (htb : ∀ P ≤ bp.bFull, (bp.blkTag P = 0 ∨ bp.blkTag P = 2) → bp.blkMeta2 P < 8 * L.M)
+    (hlive : ∀ u, bp.LiveTail u → u < 8 * L.M * L.K) :
+    AbsBridges L hval bp m :=
+  { bkt := fun _ hb _ hj => L.abs_bktMeta hval (BlockPoolLayout.bktMeta_idx_lt hval hb hj)
+    slab := fun b hb _ hvp => L.abs_slabOf hval (BlockPoolLayout.slabOf_idx_lt hb
+      (hvp.trans_le (hq b hb)))
+    tr := fun _ hb _ => L.abs_tailRing hval (BlockPoolLayout.tailRing_idx_lt hb
+      (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos)))
+    blk := fun _ hi => L.abs_blk hval hi
+    ftb := fun _ hi => L.abs_tailRing hval (BlockPoolLayout.tb_idx_lt (hi.trans_le hft)).1
+    tb := fun P hP ht => L.abs_tailRing hval (BlockPoolLayout.tb_idx_lt (htb P hP ht)).2
+    own := fun _ hu =>
+      let hi := BlockPoolLayout.tailOwner_idx_lt (hlive _ hu)
+      ⟨L.abs_tailOwner hval hi.1, L.abs_tailOwner hval hi.2⟩ }
+
 private theorem absBridges_of_valid {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hval : L.Valid w) (hcv : bp.CoreValid)
     (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs) :
     AbsBridges L hval bp m :=
-  { bkt := fun _ hb _ hj => L.abs_bktMeta hval (BlockPoolLayout.bktMeta_idx_lt hval hb hj)
-    slab := fun b hb _ hvp => L.abs_slabOf hval (BlockPoolLayout.slabOf_idx_lt hb
-      (hms ▸ hvp.trans_le (hcv.bkt_bounds b (hM.symm ▸ hb)).1))
-    tr := fun _ hb _ => L.abs_tailRing hval (BlockPoolLayout.tailRing_idx_lt hb
-      (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos)))
-    blk := fun _ hi => L.abs_blk hval hi
-    ftb := fun _ hi => L.abs_tailRing hval (BlockPoolLayout.tb_idx_lt
-      (hM ▸ hi.trans_le hcv.freeTbTop_le_max)).1
-    tb := fun P hP ht => L.abs_tailRing hval (BlockPoolLayout.tb_idx_lt
-      (hM ▸ ((hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max))).2
-    own := fun _ hu =>
-      let hi := BlockPoolLayout.tailOwner_idx_lt ((hcv.liveTail_lt hu).trans_eq (by rw [hM, hK]))
-      ⟨L.abs_tailOwner hval hi.1, L.abs_tailOwner hval hi.2⟩ }
+  absBridges_of_bounds hval
+    (fun b hb => hms ▸ (hcv.bkt_bounds b (hM.symm ▸ hb)).1)
+    (hM ▸ hcv.freeTbTop_le_max)
+    (fun P hP ht => hM ▸ (hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max)
+    (fun _ hu => (hcv.liveTail_lt hu).trans_eq (by rw [hM, hK]))
 
 /-- Project `BlockPoolRep L bp s.mem` into the abstract cell-map view `BlockPoolAbsRep`. -/
 theorem BlockPoolRep.to_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -851,19 +847,28 @@ theorem BlockPoolRep.to_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolSt
     tailOwnerBkt := fun u hu => (B.own u hu).1.trans (r.tailOwnerBkt u hu)
     tailOwnerRing := fun u hu => (B.own u hu).2.trans (r.tailOwnerRing u hu) }
 
-/-- Reconstruct `BlockPoolRep L bp t.mem` from `BlockPoolAbsRep` on `packedLayout.abs t.mem`. -/
-theorem BlockPoolRep.of_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {t : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w t) (hcv : bp.CoreValid)
+/-- Reconstruct `BlockPoolRep L bp t.mem` from `BlockPoolAbsRep` using explicit layout index bounds
+(usable when `bp.CoreValid` is not available at the call site). -/
+theorem BlockPoolRep.of_absRep_bounds {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {t : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w t)
     (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs)
-    (hns_lt : bp.nSide < L.maxBlks * L.K) (hns_fit : Fits L.w bp.nSide)
+    (hns_lt : bp.nSide < L.maxBlks * L.K)
+    (hq : ∀ b < L.M, bp.q b ≤ L.maxSlabs)
+    (hu : bp.unresLen ≤ L.maxBlks)
+    (hft : bp.freeTbTop ≤ 8 * L.M)
+    (htb : ∀ P ≤ bp.bFull, (bp.blkTag P = 0 ∨ bp.blkTag P = 2) → bp.blkMeta2 P < 8 * L.M)
+    (hlive : ∀ u, bp.LiveTail u → u < 8 * L.M * L.K)
     (a : BlockPoolAbsRep L bp ((L.packedLayout hval).abs t.mem)) :
     BlockPoolRep L bp t.mem :=
-  let hBf := hcv.bFull_lt_maxBlks (hK ▸ hns_lt)
-  let B := absBridges_of_valid (m := t.mem) hval hcv hM hK hms
+  let hBf : bp.bFull < L.maxBlks :=
+    (Nat.div_lt_iff_lt_mul (hK.symm ▸ hval.K_pos)).mpr (hK.symm ▸ hns_lt)
+  let B := absBridges_of_bounds (m := t.mem) hval hq hft htb hlive
   let hd j hj := (L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)).symm.trans (a.hdr j hj)
+  let h0 : t.mem (L.hdrBase + 0) = bp.nSide := hd 0 (by decide)
   let bm b hb j hj h4 := (B.bkt b hb j hj).symm.trans (a.bktMeta b hb j hj h4)
-  { M_eq := hM, K_eq := hK, maxSlabs_eq := hms, nSide_lt := hns_lt, nSide_fits := hns_fit
-    hdr_nSide := hd 0 (by decide), hdr_unresLen := hd 1 (by decide)
+  { M_eq := hM, K_eq := hK, maxSlabs_eq := hms, nSide_lt := hns_lt
+    nSide_fits := h0 ▸ hval.hwEq ▸ hwf.mem_fits _
+    hdr_nSide := h0, hdr_unresLen := hd 1 (by decide)
     hdr_tbHighWater := hd 2 (by decide), hdr_freeTbTop := hd 3 (by decide)
     hdr_topSwapAct := hd 4 (by decide), hdr_topSwapSrc := hd 5 (by decide)
     hdr_topSwapDst := hd 6 (by decide), hdr_topSwapCur := hd 7 (by decide)
@@ -881,11 +886,25 @@ theorem BlockPoolRep.of_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolSt
     blkMeta2 := fun P hP => (fun _ => (B.blk _ (by omega)).symm.trans (a.blkMeta2 P hP))
       (hP.trans_lt hBf)
     unresStack := fun i hi => (fun _ => (B.blk _ (by omega)).symm.trans (a.unresStack i hi))
-      (hi.trans_le (hcv.unresLen_le_bFull.trans hBf.le))
+      (hi.trans_le hu)
     freeTbStack := fun i hi => (B.ftb i hi).symm.trans (a.freeTbStack i hi)
     tbPhysBlk := fun P hP ht => (B.tb P hP ht).symm.trans (a.tbPhysBlk P hP ht)
     tailOwnerBkt := fun u hu => (B.own u hu).1.symm.trans (a.tailOwnerBkt u hu)
     tailOwnerRing := fun u hu => (B.own u hu).2.symm.trans (a.tailOwnerRing u hu) }
+
+/-- Reconstruct `BlockPoolRep L bp t.mem` from `BlockPoolAbsRep` on `packedLayout.abs t.mem`. -/
+theorem BlockPoolRep.of_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {t : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w t) (hcv : bp.CoreValid)
+    (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs)
+    (hns_lt : bp.nSide < L.maxBlks * L.K)
+    (a : BlockPoolAbsRep L bp ((L.packedLayout hval).abs t.mem)) :
+    BlockPoolRep L bp t.mem :=
+  BlockPoolRep.of_absRep_bounds hval hwf hM hK hms hns_lt
+    (fun b hb => hms ▸ (hcv.bkt_bounds b (hM.symm ▸ hb)).1)
+    (hcv.unresLen_le_bFull.trans (hcv.bFull_lt_maxBlks (hK ▸ hns_lt)).le)
+    (hM ▸ hcv.freeTbTop_le_max)
+    (fun P hP ht => hM ▸ (hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max)
+    (fun _ hu => (hcv.liveTail_lt hu).trans_eq (by rw [hM, hK])) a
 
 /-- Transfer `BlockPoolRep` across memory `m₁ → m₂` when all non-header `packedLayout.abs` cells
 agree, updating only the four `topSwap*` header fields (pass `bp.topSwap*` when unchanged). -/
@@ -1366,21 +1385,6 @@ theorem ft_wrBlk {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
           readPacked L.blkBase L.ptrBits L.w s₀.mem idx' :=
   ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.2.1 hidx hv
 
-/-- Framed triple for writing one word in `hdrReg`. -/
-theorem ft_wrHdr {w j v : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
-    (hj : j < 8) (hv : Fits w v) :
-    Memory.FramedTriple w s₀ (Memory.write (L.hdrBase + j) v) 1 L.hdrReg
-      fun r t => r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
-        t.mem (L.hdrBase + j) = v ∧ ∀ a ≠ L.hdrBase + j, t.mem a = s₀.mem a := by
-  have hlt := (BlockPoolLayout.inFrontier_bounds hfr).1
-  refine (Memory.FramedTriple.write (S := L.hdrReg)
-    (Q := fun r t => r = () ∧ t = ⟨Function.update s₀.mem (L.hdrBase + j) v, s₀.frontier⟩)
-    (by omega) hv (Set.mem_Ico.mpr ⟨Nat.le_add_right _ _, by omega⟩) ⟨rfl, rfl⟩).wellFormed
-    hwf |>.mono le_rfl fun r t ⟨⟨hr, ht⟩, hwt⟩ => ?_
-  subst ht
-  exact ⟨hr, rfl, hwt, Function.update_self .., fun _ hne => Function.update_of_ne hne ..⟩
-
 /-- Reading from a packed region disjoint from `S` is preserved across `Modifies S`. -/
 theorem rdPacked_eq_of_modifies_disj {w base N idx : ℕ} {S : Set ℕ}
     {L : BlockPoolLayout} {s t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s.frontier)
@@ -1450,13 +1454,13 @@ theorem ft_abs_wr {c₁ c₂ v : ℕ} {S₁ S₂ S : Set ℕ} {p₁ p₂ : Memor
 theorem ft_wrHdr_abs {j v : ℕ} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
     (hfr : L.inFrontier s₀.frontier) (hj : j < 8) (hv : Fits w v) :
     Memory.FramedTriple w s₀ (Memory.write (L.hdrBase + j) v) 1 L.hdrReg
-      (WriteAbsPost L hval s₀ (.hdr j) v) :=
-  (ft_wrHdr hwf hfr hj hv).mono le_rfl fun _ t ⟨hr, ft, hwt, hself, hne⟩ =>
-    ⟨hr, ft, hwt, by
-      have hm : t.mem = Function.update s₀.mem (L.hdrBase + j) v :=
-        funext fun a => by by_cases h : a = L.hdrBase + j <;> simp [h, hself, hne]
-      rw [hm]
-      exact (L.packedLayout hval).abs_writeWord (i := .hdr j) hj rfl rfl (hval.hwEq ▸ hv)⟩
+      (WriteAbsPost L hval s₀ (.hdr j) v) := by
+  have hlt := (BlockPoolLayout.inFrontier_bounds hfr).1
+  exact (Memory.FramedTriple.write (S := L.hdrReg)
+    (Q := fun r t => r = () ∧ t = ⟨Function.update s₀.mem (L.hdrBase + j) v, s₀.frontier⟩)
+    (by omega) hv (Set.mem_Ico.mpr ⟨Nat.le_add_right _ _, by omega⟩) ⟨rfl, rfl⟩).wellFormed
+    hwf |>.mono le_rfl fun _ _ ⟨⟨hr, ht⟩, hwt⟩ => ht ▸ ⟨hr, rfl, ht ▸ hwt,
+      (L.packedLayout hval).abs_writeWord (i := .hdr j) hj rfl rfl (hval.hwEq ▸ hv)⟩
 
 private theorem ft_wrPacked_abs {base N : ℕ} {c : BlockPoolCell} (hval : L.Valid w)
     (hwf : Memory.WellFormed w s₀) (hfr : L.endOf base N ≤ s₀.frontier) (hidx : idx < N)
