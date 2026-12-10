@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Probability.PMF.Finiteness
 
@@ -138,18 +139,10 @@ theorem two_pow_length_header_code_mul_le (c x : List Bool) :
   have hA : 2 ^ (2 * c.length + 1 + (2 * (code num den x).length.size + 1) +
       2 * x.length.size + 1) * 2 ≤
       2 ^ (2 * c.length + 4) * (6 * x.length + 5) ^ 2 * (2 * x.length + 1) ^ 2 := by
-    have h1 : 2 ^ (2 * (code num den x).length.size) ≤ (6 * x.length + 5) ^ 2 :=
-      (pow_mul' 2 2 _).trans_le (Nat.pow_le_pow_left ((Nat.two_pow_size_le _).trans (by omega)) 2)
-    have h2 : 2 ^ (2 * x.length.size) ≤ (2 * x.length + 1) ^ 2 :=
-      (pow_mul' 2 2 _).trans_le (Nat.pow_le_pow_left (Nat.two_pow_size_le _) 2)
-    calc 2 ^ (2 * c.length + 1 + (2 * (code num den x).length.size + 1) +
-          2 * x.length.size + 1) * 2 =
-        2 ^ (2 * c.length + 4) * 2 ^ (2 * (code num den x).length.size) *
-          2 ^ (2 * x.length.size) := by
-          rw [← pow_succ, ← pow_add, ← pow_add]
-          congr 1
-          omega
-      _ ≤ _ := Nat.mul_le_mul (Nat.mul_le_mul_left _ h1) h2
+    have : 2 ^ (code num den x).length.size ≤ 6 * x.length + 5 :=
+      (Nat.two_pow_size_le _).trans (by omega)
+    have := Nat.two_pow_size_le x.length
+    nat_log
   have hlen : (header c (code num den x)).length =
       (2 * c.length + 1 + (2 * (code num den x).length.size + 1) + 2 * x.length.size + 1) +
         (Compression.compress num den x).length := by
@@ -184,7 +177,8 @@ private theorem eq_of_runFor_eq {k : ℕ} {State : Type} {tm : Turing.MultiTapeT
 `DistNP` reduces to the distributional bounded halting problem `(BH, U^BH)`. -/
 theorem distHard_problem : DistHard DistNP problem := by
   intro L hL
-  obtain ⟨⟨q, V, hVpoly, hVer⟩, num, den, hnum, hden, hden0, hcdf⟩ := mem_DistNP.mp hL
+  obtain ⟨hNP, num, den, hnum, hden, hden0, hcdf⟩ := mem_DistNP.mp hL
+  obtain ⟨q, V, hVpoly, hVer⟩ := mem_NP.1 hNP
   obtain ⟨T, s, hT, -, k, State, hfin, tm, htm⟩ := codeVerifier_polyTime hnum hden q hVpoly
   obtain ⟨c, hc⟩ : ∃ c : List Bool, ∀ w t,
       universalTMRunFor (delimit c ++ w) t = tm.runFor w t := by

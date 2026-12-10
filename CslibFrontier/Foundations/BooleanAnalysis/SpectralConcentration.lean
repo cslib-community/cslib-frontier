@@ -57,10 +57,7 @@ from one of degree at most `t` has weight at most `4 δ` above degree `t`. The b
 Exercise 3.17, with `ε₁`-concentration of `f` and `‖f - g‖₂ ^ 2 ≤ ε₂`, follows from
 `BitString.sum_fourierCoeff_sq_le_two_mul_add` by `linarith`. The collection of Exercise 3.16 feeds
 `BitString.hammingDist_signRound_sum_mul_chi_div_le`: rounding the expansion of a Boolean function
-on that collection to signs errs on at most an `ε` fraction of inputs. Checked clients test each
-bound on characters of two and three bits, derive the close-to-low-degree corollary and the book's
-form of Exercise 3.17, and combine Exercise 3.16 with sign rounding, in
-[`CslibFrontierTests/BooleanAnalysisSpectralConcentration.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisSpectralConcentration.lean).
+on that collection to signs errs on at most an `ε` fraction of inputs.
 
 ## Main results
 

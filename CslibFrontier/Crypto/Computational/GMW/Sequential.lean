@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.GMW.Simulator
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Crypto.Computational.GMW.Soundness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Probability.PMF.Map
@@ -662,6 +663,36 @@ theorem isOraclePPTOn_oneSessionStep {k : ℕ} {Control : Type} [Finite Control]
   have hstep := OpenOracleSimulation.isOraclePPTOn_step machine hhandler
   realize_ppt [oneSessionStep]
 
+/-- Private structured view of the `sessionStep` input `(limit, rem, queries, cfg)`. -/
+private structure SessionInput (k : ℕ) (Control : Type) where
+  /-- Reply length truncation bound (unary `encUnary`). -/
+  limit : ℕ
+  /-- Remaining step budget (unary `encUnary`). -/
+  rem : ℕ
+  /-- Remaining query budget (unary `encUnary`). -/
+  queries : ℕ
+  /-- Initial multi-tape PTM finite configuration (`encFiniteConfig`). -/
+  cfg : FiniteConfig k Bool Control Unit
+
+noncomputable section
+
+variable {k : ℕ} {Control : Type} [Finite Control]
+
+/-- Bit-for-bit encoding of `SessionInput` matching `encProd encUnary encBudgetedConfig`: framed
+unary `limit`, framed unary `rem`, framed unary `queries`, then `encFiniteConfig` `cfg`. -/
+private enc_structure encSessionInput : SessionInput k Control where
+  limit : encUnary,
+  rem : encUnary,
+  queries : encUnary,
+  cfg : (encFiniteConfig : FiniteConfig k Bool Control Unit ↪ List Bool)
+
+end
+
+section
+
+attribute [local fun_prop] encSessionInput_limit_polyTime encSessionInput_rem_polyTime
+  encSessionInput_queries_polyTime encSessionInput_cfg_polyTime encSessionInput_mk_polyTime
+
 /-- `sessionStep` is uniform strict oracle PPT. -/
 theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) :
@@ -670,42 +701,57 @@ theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
       (encProd encUnary encFiniteConfig)
       (fun p => sessionStep machine p.1 p.2.1 p.2.2.1 p.2.2.2) := by
   let encCfg := encFiniteConfig (k := k) (State := Control) (Oracle := Unit)
-  let encSt := encProd encUnary (encProd encUnary encCfg)
-  let encIn := encProd encUnary encSt
+  let encSt := encBudgetedConfig (k := k) (Control := Control)
+  let encIn := encSessionInput (k := k) (Control := Control)
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
-  let L₀ (a : ℕ × ℕ × ℕ × FiniteConfig k Bool Control Unit) : ℕ := (encCfg a.2.2.2).length
-  let T₀ (a : ℕ × ℕ × ℕ × FiniteConfig k Bool Control Unit) : ℕ := L₀ a + a.2.1
-  let inv (a : ℕ × ℕ × ℕ × FiniteConfig k Bool Control Unit) (_ : ℕ)
-      (st : ℕ × ℕ × FiniteConfig k Bool Control Unit) : Prop :=
-    st.1 ≤ a.2.1 ∧ st.2.1 ≤ a.2.2.1 ∧ FiniteConfig.SpaceBound (L₀ a) (T₀ a - st.1) a.1 st.2.2
-  have hbase (a : ℕ × ℕ × ℕ × FiniteConfig k Bool Control Unit) : inv a 0 a.2 :=
-    ⟨le_rfl, le_rfl, (spaceBound_of_encFiniteConfig a.2.2.2).mono le_rfl
-      (Nat.add_sub_cancel (L₀ a) a.2.1).ge (Nat.zero_le _)⟩
-  have hpres (a : ℕ × ℕ × ℕ × FiniteConfig k Bool Control Unit) (i : ℕ)
-      (st : ℕ × ℕ × FiniteConfig k Bool Control Unit) (_ : i < a.2.1) (hst : inv a i st)
-      (next : ℕ × ℕ × FiniteConfig k Bool Control Unit)
-      (hnext : next ∈ OracleComp.support (oneSessionStep machine a.1 st)) :
+  let L₀ (a : SessionInput k Control) : ℕ := (encCfg a.cfg).length
+  let T₀ (a : SessionInput k Control) : ℕ := L₀ a + a.rem
+  let inv (a : SessionInput k Control) (_ : ℕ) :
+      ℕ × ℕ × FiniteConfig k Bool Control Unit → Prop
+    | (r, q, c) => r ≤ a.rem ∧ q ≤ a.queries ∧ FiniteConfig.SpaceBound (L₀ a) (T₀ a - r) a.limit c
+  have hbase (a : SessionInput k Control) : inv a 0 (a.rem, a.queries, a.cfg) :=
+    ⟨le_rfl, le_rfl, (spaceBound_of_encFiniteConfig a.cfg).mono le_rfl
+      (Nat.add_sub_cancel (L₀ a) a.rem).ge (Nat.zero_le _)⟩
+  have hpres (a : SessionInput k Control) (i : ℕ) (st : ℕ × ℕ × FiniteConfig k Bool Control Unit)
+      (_ : i < a.rem) (hst : inv a i st) (next : ℕ × ℕ × FiniteConfig k Bool Control Unit)
+      (hnext : next ∈ OracleComp.support (oneSessionStep machine a.limit st)) :
       inv a (i + 1) next := by
-    obtain ⟨h1, h2, h3⟩ := mem_support_oneSessionStep machine a.1
-      (T := T₀ a) (by dsimp [T₀]; have := hst.1; omega) hst.2.2 hnext
-    exact ⟨h1.trans hst.1, h2.trans hst.2.1, h3⟩
-  have hstep := (isOraclePPTOn_oneSessionStep machine).preprocess
-    (input := encProd encIn encSt) (prepare := fun p => (p.1.1, p.2)) (by realize_ppt)
+    rcases st with ⟨r, q, c⟩
+    rcases hst with ⟨hr, hq, hc⟩
+    obtain ⟨h1, h2, h3⟩ := mem_support_oneSessionStep machine a.limit
+      (T := T₀ a) (hr.trans (Nat.le_add_left _ _)) hc hnext
+    exact ⟨h1.trans hr, h2.trans hq, h3⟩
+  have hstep : IsOraclePPTOn (encProd encIn encSt) encSt
+      (fun p => oneSessionStep machine p.1.limit p.2) :=
+    (isOraclePPTOn_oneSessionStep machine).preprocess (input := encProd encIn encSt)
+      (prepare := fun p : SessionInput k Control × (ℕ × ℕ × FiniteConfig k Bool Control Unit) =>
+        (p.1.limit, p.2)) (by realize_ppt)
   have hiter := (IsOraclePPTOn.iterateWith_spec (input := encIn) (stateEncoding := encSt)
-    (count := fun a => a.2.1) (initial := fun a => a.2)
-    (step := fun a st => oneSessionStep machine a.1 st)
-    (by realize_ppt) (by realize_ppt) hstep inv hbase hpres
+    (count := fun a => a.rem) (initial := fun a => (a.rem, a.queries, a.cfg))
+    (step := fun a st => oneSessionStep machine a.limit st)
+    (by realize_ppt) (by realize_ppt [encSt, encBudgetedConfig]) hstep inv hbase hpres
     (size := fun a => (4 * cf + 6) * ((encIn a).length + 1))
     (PolyBounded.of_forall_le (4 * cf + 6) 1 (fun _ => by simp))
     (by
-      intro a i st _ ⟨h1, h2, h3⟩
-      have hcf' : (encFiniteConfig st.2.2).length ≤ cf * (2 * ((encIn a).length + 1)) :=
-        (hcf (L₀ a) (T₀ a - st.1) a.1 st.2.2 h3).trans (Nat.mul_le_mul_left cf (by
-          enc_len [encIn, encSt, L₀, T₀]))
+      rintro a i ⟨r, q, c⟩ _ ⟨h1, h2, h3⟩
+      have hcf' : (encFiniteConfig c).length ≤ cf * (2 * ((encIn a).length + 1)) :=
+        (hcf (L₀ a) (T₀ a - r) a.limit c h3).trans (Nat.mul_le_mul_left cf (by
+          enc_len [encIn, encCfg, encSessionInput_apply, encSessionInputFields, L₀, T₀]))
       have hmul : (4 * cf + 6) * ((encIn a).length + 1) =
           2 * (cf * (2 * ((encIn a).length + 1))) + 6 * ((encIn a).length + 1) := by ring
-      enc_len [encIn, encSt, encCfg] at hcf' hmul ⊢)).1
-  exact hiter.map (output := encProd encUnary encCfg) (by realize_ppt)
+      enc_len [encIn, encSt, encBudgetedConfig, encCfg, encSessionInput_apply,
+        encSessionInputFields] at hcf' hmul ⊢)).1
+  have hstruct : IsOraclePPTOn encIn (encProd encUnary encCfg)
+      (fun a => sessionStep machine a.limit a.rem a.queries a.cfg) :=
+    (hiter.map (output := encProd encUnary encCfg)
+      (f := fun (r, _, c) => (r, c)) (by realize_ppt [encSt, encBudgetedConfig])).of_eq fun _ => rfl
+  exact hstruct.preprocess
+    (prepare := fun (l, r, q, c) => (⟨l, r, q, c⟩ : SessionInput k Control))
+    (ComputableInPolyTime.of_eq
+      (encIn := encProd encUnary encBudgetedConfig) (encOut := encIn)
+      fun (_, _, _, _) => rfl)
+
+end
 
 /-- Every state reachable by `sessionStep` preserves the countdown and `FiniteConfig.SpaceBound`. -/
 theorem mem_support_sessionStep {k : ℕ} {Control : Type}

@@ -1,29 +1,31 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.ProxyReEncryption
 import CslibFrontier.Crypto.Computational.ProxyReEncryption.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontierTests.Crypto.Pairing
 import CslibFrontierTests.Crypto.PrimeFieldGroups
+import Mathlib.Algebra.Algebra.Bilinear
 
 /-!
-# Proxy re-encryption word-level correctness and `InvDBDH` nonvacuity tests
+# Proxy re-encryption concrete instances, word-level checks, and `InvDBDH` nonvacuity
 
-An ordinary private `module` client of `CslibFrontier.Crypto.Computational.ProxyReEncryption.Scheme`
-and `CslibFrontier.Crypto.Computational.ProxyReEncryption.Security`:
+An ordinary private `module` client of `CslibFrontier.Crypto.Computational.ProxyReEncryption` and
+`CslibFrontier.Crypto.Computational.ProxyReEncryption.Security`:
 
-1. **Symmetric pairing fixture (`CslibFrontierTests.Crypto.Pairing.primePairing`):** reuses the
-   shared `ZMod p` pairing family over `primeFields` (`ZMod p` with multiplication as the pairing).
-2. **Concrete word-level correctness and collusion checks over `ZMod 7`:** exercises `BBS` and
-   `AFGH` re-keying, re-encryption, decryption, and delegatee-proxy weak-key recovery with
-   `decide +kernel`.
+1. **Algebraic concrete instances (`BBS` over `ZMod 7`, `AFGH` and `zeroPairing11` over
+   `ZMod 11`):** executability, wrong-key/zero-key boundary witnesses, and degenerate zero-pairing
+   check via `decide +kernel`.
+2. **Word-level correctness and collusion checks over `ZMod 7`:** exercises `BBS` and `AFGH`
+   re-keying, re-encryption, decryption, and delegatee-proxy weak-key recovery.
 3. **Nonvacuity witness (`not_invDBDH_const`):** proves that `InvDBDH` fails on every constant
    fixed-group setup law `fun _ => PMF.pure d`.
 -/
@@ -36,11 +38,42 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.ProxyReEncryption Turing.
 open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
 open scoped ENNReal NNReal
 
-/-! ### 1. Symmetric pairing fixture over `primeFields` -/
+/-! ### 1. Algebraic `BBS` (`ZMod 7`) and `AFGH` (`ZMod 11`) instances -/
 
-private abbrev d7Const : ℕ → PrimeDesc := fun _ => d7
+private def pk7 (a : ZMod 7) : ZMod 7 := a • (3 : ZMod 7)
+
+/-- Bidirectional `BBS` over `ZMod 7`: re-encryption round-trip, wrong-key mismatch, and zero-key
+degeneracy (`a ≠ 0` cannot be dropped). -/
+example :
+    BBS.dec (q := 7) 5 (BBS.reEnc (BBS.rk (2 : ZMod 7) 5) (BBS.enc (q := 7) 3 (pk7 2) 4 6)) = 4 ∧
+      BBS.dec (q := 7) 5 (BBS.enc (q := 7) 3 (pk7 2) 4 6) = 5 ∧
+      pk7 0 = 0 ∧ (∀ m r : ZMod 7, (BBS.enc 3 (pk7 0) m r).fst = 0) ∧
+      BBS.dec (q := 7) 0 (BBS.enc (q := 7) 3 (pk7 0) 4 6) = 1 ∧ BBS.rk (0 : ZMod 7) 5 = 0 := by
+  decide +kernel
+
+/-- `G = GT = ZMod 11` with multiplication as the pairing and generator `2`, so `Z = 4`. -/
+private def afgh11 : AFGH.Params 11 (ZMod 11) (ZMod 11) where
+  g := 2
+  pair := LinearMap.mul (ZMod 11) (ZMod 11)
+
+private def pk11 (a : ZMod 11) : ZMod 11 := a • afgh11.g
+
+private def zeroPairing11 : AFGH.Params 11 (ZMod 11) (ZMod 11) :=
+  { afgh11 with pair := 0 }
+
+/-- Unidirectional `AFGH` over `ZMod 11`: target generator and re-key check, zero-key witness at
+level 2, and degenerate zero-pairing check (correctness still holds while hiding fails). -/
+example :
+    afgh11.Z = 4 ∧ afgh11.rk 3 5 = 7 ∧ afgh11.dec2 0 (afgh11.enc2 (pk11 0) 5 2) = 2 ∧
+      (∀ m r : ZMod 11, (zeroPairing11.enc2 (pk11 3) m r).snd = m) ∧
+      ∀ m r : ZMod 11,
+        BBS.dec (q := 11) 5 (zeroPairing11.reEnc (zeroPairing11.rk 3 5)
+          (zeroPairing11.enc2 (pk11 3) m r)) = m := by
+  decide +kernel
 
 /-! ### 2. Concrete word-level PRE and collusion checks over `ZMod 7` -/
+
+private abbrev d7Const : ℕ → PrimeDesc := fun _ => d7
 
 private theorem primeSMul_bits (p : PrimeDesc) (a : ℕ) (x : ZMod p.val) :
     primeSMul (p, a, x.val.bits) = ((a : ZMod p.val) • x).val.bits :=

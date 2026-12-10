@@ -125,7 +125,7 @@ theorem card_ones_wordCode (u : List Γ) (hu : u.length + 1 ≤ N) :
   symm
   simpa using card_bij (s := univ (α := Fin (u.length + 1)))
     (t := {b : Fin N × Option Γ | wordCode N u b = true})
-    (fun k _ => (⟨k.val, by omega⟩, (u.map some ++ [none])[k.val]'(by simp)))
+    (fun k _ => (⟨k.val, by omega⟩, (u.map some ++ [none])[k.val]'(by simpa using k.isLt)))
     (fun k _ => by simp [wordCode])
     (fun k _ k' _ e => Fin.ext (congrArg (fun b => b.1.val) e))
     fun ⟨p, y⟩ h => by

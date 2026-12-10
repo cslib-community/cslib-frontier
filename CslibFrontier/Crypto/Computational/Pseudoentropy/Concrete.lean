@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
-public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashReduction
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
@@ -30,7 +30,7 @@ extraction and matrix-hash prediction-to-inversion constructions in `Pseudoentro
   `constLabelDistinguisher` / `not_indistinguishableWithin_extractLabels_of_deterministic` give a
   sharp `1 - (2⁻¹)^m` distinguishing attack when the source emits a constant
   observation-independent label `labelFn n`.
-* **Holenstein Lemma 4 Prediction-to-Inversion Barrier (`Pseudoentropy.HashReduction`):**
+* **Holenstein Lemma 4 Prediction-to-Inversion Barrier (`Pseudoentropy.HashPair`):**
   `not_succWithin_inversionExperiment_of_matrixPrediction` converts any `MatrixPredictor` beating
   the entropy threshold `1 - H(b | x) - 1 / count` into a concrete `Game.SuccWithin` inversion
   lower bound.

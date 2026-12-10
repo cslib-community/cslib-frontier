@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinComponents
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
-import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
-import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbitJoin
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
+import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbits
 
 /-!
 # Joining different components preserves numerical genus zero
