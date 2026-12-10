@@ -14848,6 +14848,7 @@ public import CslibFrontier.Algorithms.Lean.ZFunction.ToPrefix
 public import CslibFrontier.Probability.Additive.RuzsaTriangle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Read
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
+public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardTable
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Replicated
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring
