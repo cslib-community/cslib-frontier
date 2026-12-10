@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Circuit.Depth
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Logics.Propositional.Parity
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Håstad's theorem with the sharp exponent
@@ -400,11 +399,9 @@ private theorem two_rpow_le_two_mul_of_forall {d m : ℕ} (hd₂ : 2 ≤ d) (hn 
   have hsn : (17 * s) ^ (d - 1) ≤ n := by
     exact_mod_cast (pow_le_pow_left₀ (a := ((17 * s : ℕ) : ℝ)) (Nat.cast_nonneg _)
       (by exact_mod_cast hsr) (d - 1)).trans_eq hr
-  calc (2 : ℝ) ^ (r / 17) ≤ 2 ^ ((s + 1 : ℕ) : ℝ) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num)
-          (by push_cast; exact (Nat.lt_floor_add_one _).le)
-    _ = 2 * 2 ^ s := by rw [Real.rpow_natCast, pow_succ']
-    _ ≤ 2 * m := by cast_linarith [h s hs hsn]
+  have hs1 : r / 17 ≤ (s : ℝ) + 1 := (Nat.lt_floor_add_one _).le
+  have hm_pos : (0 : ℝ) < m := by exact_mod_cast (Nat.two_pow_pos s).trans_le (h s hs hsn)
+  real_log [hs1, show (2 : ℝ) ^ s ≤ m by exact_mod_cast h s hs hsn]
 
 /-- **Håstad's theorem with the sharp exponent**, in round numbers. A circuit of negations and
 unbounded fan-in conjunctions and disjunctions of AND/OR depth at most `d ≥ 2` computing the

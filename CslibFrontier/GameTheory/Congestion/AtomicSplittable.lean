@@ -21,6 +21,7 @@ import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -246,11 +247,7 @@ private theorem playerCost_update_sub_affine {K ι P E : Type*} [Fintype ι] [De
       (∑ e, (a e * G.edgeFlow f e + b e + a e * G.playerEdgeFlow f i e) *
           (G.playerEdgeFlow (Function.update f i g) i e - G.playerEdgeFlow f i e)) +
         ∑ e, a e * (G.playerEdgeFlow (Function.update f i g) i e - G.playerEdgeFlow f i e) ^ 2 := by
-  rw [G.playerCost_eq_sum_playerEdgeFlow, G.playerCost_eq_sum_playerEdgeFlow,
-    ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [hl, hl, edgeFlow_update G f i g e]
-  ring
+  sum_ring [G.playerCost_eq_sum_playerEdgeFlow, hl, edgeFlow_update G f i g]
 
 private theorem isPlayerFeasible_convexCombo {K ι P E : Type*} [DecidableEq K] [Fintype P]
     {G : AtomicSplittableGame K ι P E} {i : ι} {g₁ g₂ : P → ℝ}
@@ -294,24 +291,13 @@ theorem isEquilibrium_iff_affine_vi [Fintype E] {a b : E → ℝ} (ha : ∀ e, 0
         G.playerEdgeFlow (Function.update f i gt) i e - G.playerEdgeFlow f i e =
           t * ((∑ p with e ∈ G.resources p, g p) - G.playerEdgeFlow f i e) := by
       rw [playerEdgeFlow_update_self]
-      dsimp only [gt]
-      rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-      change (1 - t) * G.playerEdgeFlow f i e + t * (∑ p with e ∈ G.resources p, g p) -
-        G.playerEdgeFlow f i e = _
-      ring
+      sum_ring [gt, playerEdgeFlow]
     have hcost_diff := playerCost_update_sub_affine G hl f i gt
     have hge0 : 0 ≤ G.playerCost (Function.update f i gt) i - G.playerCost f i :=
       sub_nonneg.2 (heq i gt hgt)
     have hquad : G.playerCost (Function.update f i gt) i - G.playerCost f i =
         t * L + t ^ 2 * Q := by
-      rw [hcost_diff]
-      congr 1
-      · dsimp only [L]
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun e _ => by rw [hdiff_e e]; ring
-      · dsimp only [Q]
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun e _ => by rw [hdiff_e e]; ring
+      sum_ring [hcost_diff, L, Q, hdiff_e]
     have htQ : t * Q ≤ -L / 2 := by
       have h1 : t * (2 * (Q + 1)) ≤ -L := (le_div_iff₀ (by positivity)).1 ht_ub
       nlinarith
@@ -495,8 +481,7 @@ theorem edgeFlow_splitFlow [Fintype ι] [DecidableEq ι] (f : ι → P → ℝ) 
     change (∑ p ∈ Finset.univ.filter _, f i₀ p / 2) +
         (∑ p ∈ Finset.univ.filter _, f i₀ p / 2) =
       ∑ p ∈ Finset.univ.filter _, f i₀ p
-    rw [hfilt, ← Finset.sum_div]
-    ring
+    sum_ring [hfilt]
   have h2 : ∑ j : {j : ι // j ≠ i₀},
       (G.splitPlayer i₀).playerEdgeFlow (splitFlow i₀ f) (.inr j) e =
       ∑ j ∈ Finset.univ.erase i₀, G.playerEdgeFlow f j e :=
@@ -517,9 +502,7 @@ theorem edgeFlow_mergeFlow [Fintype ι] [DecidableEq ι] (f' : SplitPlayer ι i�
     change (∑ p ∈ Finset.univ.filter _, mergeFlow i₀ f' i₀ p) =
       (∑ p ∈ Finset.univ.filter _, f' (.inl true) p) +
       (∑ p ∈ Finset.univ.filter _, f' (.inl false) p)
-    rw [hfilt]
-    simp only [mergeFlow, ↓reduceDIte, Finset.sum_add_distrib]
-    ring
+    sum_ring [hfilt, mergeFlow, ↓reduceDIte]
   have h2 : ∑ j ∈ Finset.univ.erase i₀, G.playerEdgeFlow (mergeFlow i₀ f') j e =
       ∑ j : {j : ι // j ≠ i₀}, (G.splitPlayer i₀).playerEdgeFlow f' (.inr j) e := by
     rw [Finset.sum_subtype (Finset.univ.erase i₀) (p := (· ≠ i₀)) (fun _ => by simp)]

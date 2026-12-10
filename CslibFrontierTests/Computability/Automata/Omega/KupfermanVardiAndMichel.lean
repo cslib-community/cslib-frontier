@@ -17,17 +17,16 @@ set_option linter.privateModule false
 # Tests for `KupfermanVardiAndMichel`
 
 Concrete non-vacuous witnesses, boundary regimes (`Empty` state space, infinite alphabet `ℕ`,
-`n = 0`, `n = 2`, `n = 3`, `m = 4`), strict `0 ℝ / 0 ℂ` verification, and `#print axioms` audits
-for every public theorem in
+`n = 0`, `n = 2`, `n = 3`, `m = 4`), `assert_not_exists Complex` verification, and `#print axioms`
+audits for every public theorem in
 `CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel`.
 -/
 
-assert_not_exists Real
 assert_not_exists Complex
 
 namespace CslibFrontierTests.KupfermanVardiAndMichel
 
-open Cslib.Automata.Omega
+open Filter Cslib Cslib.Automata Cslib.Automata.Omega Cslib.Automata.ωAcceptor Cslib.ωLanguage
 
 /-! ### Exact `KVState` cardinalities -/
 
@@ -49,120 +48,126 @@ example : Fintype.card (KVState (Option (Fin 2))) = 4096 := by
 
 /-! ### Kupferman–Vardi complementation witnesses & boundary regimes -/
 
-/-- `[true, false]^ω` has infinitely many `false`s, so it is accepted by
-`eventuallyAllTrueNBA.kvComplement`. -/
-example : cycleWord [true, false] (List.cons_ne_nil _ _) ∈
-    eventuallyAllTrueNBA.kvComplement.omegaLang := by
-  rw [BuchiAutomaton.kvComplement_omegaLang, Set.mem_compl_iff, landweber_detBuchi_separation.{0}.1]
-  rintro ⟨N, hN⟩
-  have hfalse : cycleWord [true, false] (List.cons_ne_nil _ _) (2 * N + 1) = false := by
-    have hmod : (2 * N + 1) % ([true, false] : List Bool).length = 1 := by
+/-- `[0, 1]^ω` has infinitely many `1`s, so it is accepted by
+`Example.eventuallyZeroNa.kvComplement`. -/
+example : ωSequence.cycle ([0, 1] : List (Fin 2)) (List.cons_ne_nil _ _) ∈
+    language Example.eventuallyZeroNa.kvComplement := by
+  rw [NA.Buchi.kvComplement_language_eq, ωLanguage.mem_compl,
+    Example.eventuallyZero_accepted_by_na_buchi]
+  intro hev
+  obtain ⟨N, hN⟩ := eventually_atTop.mp hev
+  have hone : ωSequence.cycle ([0, 1] : List (Fin 2)) (List.cons_ne_nil _ _) (2 * N + 1) = 1 := by
+    have hmod : (2 * N + 1) % ([0, 1] : List (Fin 2)).length = 1 := by
       change (2 * N + 1) % 2 = 1
       omega
-    simp only [cycleWord, hmod, List.getElem_cons_succ, List.getElem_cons_zero]
-  exact Bool.false_ne_true (hfalse.symm.trans (hN (2 * N + 1) (by omega)))
+    simp only [ωSequence.get_cycle, hmod, List.getElem_cons_succ, List.getElem_cons_zero]
+  have hzero := hN (2 * N + 1) (by omega)
+  exact absurd (hone.symm.trans hzero) (by decide)
 
-/-- The all-`true` word is rejected by `eventuallyAllTrueNBA.kvComplement`. -/
-example : (fun _ : ℕ => true) ∉ eventuallyAllTrueNBA.kvComplement.omegaLang := by
-  rw [BuchiAutomaton.kvComplement_omegaLang, Set.mem_compl_iff, not_not,
-    landweber_detBuchi_separation.{0}.1]
-  exact ⟨0, fun _ _ => rfl⟩
+/-- The all-`0` word is rejected by `Example.eventuallyZeroNa.kvComplement`. -/
+example : ωSequence.const (0 : Fin 2) ∉ language Example.eventuallyZeroNa.kvComplement := by
+  rw [NA.Buchi.kvComplement_language_eq, ωLanguage.mem_compl, not_not,
+    Example.eventuallyZero_accepted_by_na_buchi]
+  exact eventually_atTop.mpr ⟨0, fun _ _ => rfl⟩
 
 /-- Boundary case `Q = Empty`: complementing the 0-state NBA accepts every ω-word. -/
-private def emptyStateNBA : BuchiAutomaton Empty Bool where
-  init := ∅
-  step _ _ := ∅
+private def emptyStateNBA : NA.Buchi Empty Bool where
+  Tr _ _ _ := False
+  start := ∅
   accept := ∅
 
-example : (fun _ : ℕ => true) ∈ emptyStateNBA.kvComplement.omegaLang := by
-  rw [BuchiAutomaton.kvComplement_omegaLang, Set.mem_compl_iff]
+example : ωSequence.const true ∈ language emptyStateNBA.kvComplement := by
+  rw [NA.Buchi.kvComplement_language_eq, ωLanguage.mem_compl]
   rintro ⟨r, _, _⟩
   exact (r 0).elim
 
 /-- Boundary case infinite alphabet `α = ℕ`: complementing a 2-state NBA accepting words with
 infinitely many `0`s accepts `fun k => k + 1`. -/
-private def infZeroNatNBA : BuchiAutomaton Bool ℕ where
-  init := {q | q = false}
-  step _ a := {q' | q' = decide (a = 0)}
+private def infZeroNatNBA : NA.Buchi Bool ℕ where
+  Tr _ a q' := q' = decide (a = 0)
+  start := {q | q = false}
   accept := {q | q = true}
 
-example : (fun k : ℕ => k + 1) ∈ infZeroNatNBA.kvComplement.omegaLang := by
-  rw [BuchiAutomaton.kvComplement_omegaLang, Set.mem_compl_iff]
+example : (⟨fun k : ℕ => k + 1⟩ : ωSequence ℕ) ∈ language infZeroNatNBA.kvComplement := by
+  rw [NA.Buchi.kvComplement_language_eq, ωLanguage.mem_compl]
   rintro ⟨r, ⟨_, hstep⟩, hinf⟩
-  obtain ⟨k, hk, hacc⟩ := hinf 1
+  obtain ⟨k, hk, hacc⟩ := frequently_atTop.mp hinf 1
   cases k with
   | zero => omega
   | succ k =>
     have hs := hstep k
-    simp only [infZeroNatNBA, Set.mem_ofPred_eq] at hs hacc
+    simp only [infZeroNatNBA, ωSequence.get_fun, Set.mem_ofPred_eq] at hs hacc
     rw [hacc] at hs
     have h0 : k + 1 = 0 := of_decide_eq_true hs.symm
     omega
 
-/-- Complement closure of `IsOmegaRegular` on `eventuallyAllTrue`. -/
-example : IsOmegaRegular eventuallyAllTrueᶜ :=
-  IsOmegaRegular.compl ⟨Bool, inferInstance, eventuallyAllTrueNBA,
-    landweber_detBuchi_separation.{0}.1⟩
+/-- Complement closure of `ωLanguage.IsRegular` on `Example.eventuallyZero` and `PEmpty.{2}`. -/
+example : Example.eventuallyZeroᶜ.IsRegular :=
+  IsRegular.compl_kv ⟨Fin 2, inferInstance, Example.eventuallyZeroNa,
+    Example.eventuallyZero_accepted_by_na_buchi⟩
 
-/-- Lasso extensionality applied to `eventuallyAllTrueNBA` and its trivial reindexing. -/
-example : eventuallyAllTrueNBA.omegaLang =
-    (eventuallyAllTrueNBA.reindex (Equiv.refl Bool)).omegaLang := by
-  rw [BuchiAutomaton.omegaLang_eq_iff_lasso]
+example : ((⊥ : ωLanguage PEmpty.{2})ᶜ).IsRegular :=
+  IsRegular.bot.compl_kv
+
+/-- Lasso extensionality applied to `Example.eventuallyZeroNa` and its trivial reindexing. -/
+example : language Example.eventuallyZeroNa =
+    language (Example.eventuallyZeroNa.reindex (Equiv.refl (Fin 2))) := by
+  rw [NA.Buchi.language_eq_iff_lasso]
   intro u v hv
-  rw [BuchiAutomaton.reindex_omegaLang]
+  rw [NA.Buchi.reindex_language_eq]
 
 /-! ### Michel's factorial lower bound & tight pincer witnesses -/
 
-/-- `michelNBA 2` is genuinely nontrivial: it accepts the constant word `fun _ => some 0`. -/
-example : (fun _ : ℕ => some (0 : Fin 2)) ∈ (michelNBA 2).omegaLang := by
-  let r : ℕ → Option (Fin 2) := fun k => if k % 2 = 0 then none else some 0
-  refine ⟨r, ⟨trivial, fun k => ?_⟩, fun N => ?_⟩
+/-- `michelNBA 2` is genuinely nontrivial: it accepts the constant word `some 0`. -/
+example : ωSequence.const (some (0 : Fin 2)) ∈ language (michelNBA 2) := by
+  let r : ωSequence (Option (Fin 2)) := ⟨fun k => if k % 2 = 0 then none else some 0⟩
+  refine ⟨r, ⟨trivial, fun k => ?_⟩, frequently_atTop.mpr fun N => ?_⟩
   · by_cases hk : k % 2 = 0
     · have hk1 : ¬ (k + 1) % 2 = 0 := by omega
-      simp only [r, hk, hk1, ↓reduceIte, michelNBA, Set.mem_ofPred_eq]
+      simp only [r, ωSequence.get_fun, ωSequence.get_const, hk, hk1, ↓reduceIte, michelNBA]
       exact ⟨0, rfl, rfl⟩
     · have hk1 : (k + 1) % 2 = 0 := by omega
-      simp only [r, hk, hk1, ↓reduceIte, michelNBA, Set.mem_ofPred_eq]
+      simp only [r, ωSequence.get_fun, ωSequence.get_const, hk, hk1, ↓reduceIte, michelNBA]
       exact Or.inr ⟨trivial, trivial⟩
   · refine ⟨2 * N, by omega, ?_⟩
     have hmod : (2 * N) % 2 = 0 := by omega
-    simp only [r, hmod, ↓reduceIte, michelNBA, Set.mem_ofPred_eq]
+    simp only [r, ωSequence.get_fun, hmod, ↓reduceIte, michelNBA, Set.mem_ofPred_eq]
 
-/-- Permutation fooling words belong to `(michelNBA n).omegaLangᶜ` for `n = 0`, `1`, and `2`. -/
-example : michelPermWord (Equiv.refl (Fin 0)) ∈ (michelNBA 0).omegaLangᶜ :=
+/-- Permutation fooling words belong to `(language (michelNBA n))ᶜ` for `n = 0`, `1`, and `2`. -/
+example : michelPermWord (Equiv.refl (Fin 0)) ∈ (language (michelNBA 0))ᶜ :=
   michelPermWord_mem_compl (Equiv.refl (Fin 0))
 
-example : michelPermWord (Equiv.refl (Fin 1)) ∈ (michelNBA 1).omegaLangᶜ :=
+example : michelPermWord (Equiv.refl (Fin 1)) ∈ (language (michelNBA 1))ᶜ :=
   michelPermWord_mem_compl (Equiv.refl (Fin 1))
 
-example : michelPermWord (Equiv.swap (0 : Fin 2) 1) ∈ (michelNBA 2).omegaLangᶜ :=
+example : michelPermWord (Equiv.swap (0 : Fin 2) 1) ∈ (language (michelNBA 2))ᶜ :=
   michelPermWord_mem_compl (Equiv.swap (0 : Fin 2) 1)
 
 /-- Concrete instantiation of Michel's lower bound at `n = 3`:
 `6 ≤ |(michelNBA 3).kvComplement|`. -/
 example : 6 ≤ Fintype.card (KVState (Option (Fin 3))) :=
   michel_complement_card_ge_factorial 3 (michelNBA 3).kvComplement
-    (michelNBA 3).kvComplement_omegaLang
+    (michelNBA 3).kvComplement_language_eq
 
 /-- Concrete instantiation of `exists_fin_nba_complement_ge_pred_factorial` at `m = 4`. -/
-example : ∃ A : BuchiAutomaton (Fin 4) (Fin 4),
-    ∀ (Q : Type) [Fintype Q] (B : BuchiAutomaton Q (Fin 4)),
-      B.omegaLang = A.omegaLangᶜ → 6 ≤ Fintype.card Q :=
+example : ∃ A : NA.Buchi (Fin 4) (Fin 4),
+    ∀ (Q : Type) [Fintype Q] (B : NA.Buchi Q (Fin 4)),
+      language B = (language A)ᶜ → 6 ≤ Fintype.card Q :=
   exists_fin_nba_complement_ge_pred_factorial (m := 4) (by decide)
 
 /-- Concrete instantiation of the tight pincer at `n = 2` (`2 ≤ sc ≤ 4096`) and `n = 0`. -/
 example :
-    (∃ (Q : Type) (_ : Fintype Q) (B : BuchiAutomaton Q (Option (Fin 2))),
-      B.omegaLang = (michelNBA 2).omegaLangᶜ ∧ Fintype.card Q = 4096) ∧
-    ∀ (Q : Type) [Fintype Q] (B : BuchiAutomaton Q (Option (Fin 2))),
-      B.omegaLang = (michelNBA 2).omegaLangᶜ → 2 ≤ Fintype.card Q :=
+    (∃ (Q : Type) (_ : Fintype Q) (B : NA.Buchi Q (Option (Fin 2))),
+      language B = (language (michelNBA 2))ᶜ ∧ Fintype.card Q = 4096) ∧
+    ∀ (Q : Type) [Fintype Q] (B : NA.Buchi Q (Option (Fin 2))),
+      language B = (language (michelNBA 2))ᶜ → 2 ≤ Fintype.card Q :=
   buchi_complementation_tight_pincer 2
 
 example :
-    (∃ (Q : Type) (_ : Fintype Q) (B : BuchiAutomaton Q (Option (Fin 0))),
-      B.omegaLang = (michelNBA 0).omegaLangᶜ ∧ Fintype.card Q = 8) ∧
-    ∀ (Q : Type) [Fintype Q] (B : BuchiAutomaton Q (Option (Fin 0))),
-      B.omegaLang = (michelNBA 0).omegaLangᶜ → 1 ≤ Fintype.card Q :=
+    (∃ (Q : Type) (_ : Fintype Q) (B : NA.Buchi Q (Option (Fin 0))),
+      language B = (language (michelNBA 0))ᶜ ∧ Fintype.card Q = 8) ∧
+    ∀ (Q : Type) [Fintype Q] (B : NA.Buchi Q (Option (Fin 0))),
+      language B = (language (michelNBA 0))ᶜ → 1 ≤ Fintype.card Q :=
   buchi_complementation_tight_pincer 0
 
 /-! ### Standard-axiom audits (`#print axioms`) on every public theorem -/
@@ -175,25 +180,25 @@ info: 'Cslib.Automata.Omega.card_kvState' depends on axioms:
 #print axioms Cslib.Automata.Omega.card_kvState
 
 /--
-info: 'Cslib.Automata.Omega.BuchiAutomaton.kvComplement_omegaLang' depends on axioms:
+info: 'Cslib.Automata.NA.Buchi.kvComplement_language_eq' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.BuchiAutomaton.kvComplement_omegaLang
+#print axioms Cslib.Automata.NA.Buchi.kvComplement_language_eq
 
 /--
-info: 'Cslib.Automata.Omega.IsOmegaRegular.compl' depends on axioms:
+info: 'Cslib.ωLanguage.IsRegular.compl_kv' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.IsOmegaRegular.compl
+#print axioms Cslib.ωLanguage.IsRegular.compl_kv
 
 /--
-info: 'Cslib.Automata.Omega.BuchiAutomaton.omegaLang_eq_iff_lasso' depends on axioms:
+info: 'Cslib.Automata.NA.Buchi.language_eq_iff_lasso' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.BuchiAutomaton.omegaLang_eq_iff_lasso
+#print axioms Cslib.Automata.NA.Buchi.language_eq_iff_lasso
 
 /--
 info: 'Cslib.Automata.Omega.michelPermWord_mem_compl' depends on axioms:

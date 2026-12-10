@@ -8,7 +8,7 @@ permissions: {}
 
 jobs:
   check-title:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Check PR title

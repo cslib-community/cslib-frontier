@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -100,20 +101,30 @@ private def wrap (q : Req) (k : P.κ) :
     (((P.proc k).Z × Req) ⊕ β) → (P.Frame × P.Frame) ⊕ β :=
   Sum.map (fun x => ((q, some ⟨k, x.1⟩), (x.2, none))) id
 
-/-- What a procedure computes from: the parameters and the request, its frame and the returned
+/-- What a procedure computes from: the parameters and the request, its saved frame and returned
 value, and the state. -/
-private abbrev Data : Type := ((Par × Req) × Option (Σ k, (P.proc k).Z) × Option β) × σ
+private structure Data (P : ProcSystem encA encPar encReq encB encS) where
+  /-- Procedure parameters computed from the request, waiting frames, and input. -/
+  par : Par
+  /-- Request currently in control. -/
+  req : Req
+  /-- Saved procedure frame, if the procedure has already started. -/
+  saved : Option (Σ k, (P.proc k).Z)
+  /-- Returned value from a completed child request, if any. -/
+  ret : Option β
+  /-- Current shared mutable state. -/
+  state : σ
 
 /-- The answer of a procedure from the data. -/
-private noncomputable def ansProc (k : P.κ) : P.Data → ((P.Frame × P.Frame) ⊕ β) × σ :=
-  fun (((p, q), z, o), s) => (P.wrap q k ((P.proc k).again p (z.bind (untag k)) o), s)
+private noncomputable def ansProc (k : P.κ) (d : Data P) : ((P.Frame × P.Frame) ⊕ β) × σ :=
+  (P.wrap d.req k ((P.proc k).again d.par (d.saved.bind (untag k)) d.ret), d.state)
 
 /-- The answer of a frame in control, for a kind of its request. -/
 private noncomputable def ans (t : Option P.κ) :
     (((P.Frame × Option β) × List P.Frame) × σ) × α → ((P.Frame × P.Frame) ⊕ β) × σ :=
   fun ((((qz, o), l), s), a) => t.elim
     (let (v, s') := P.leaf (((qz.1, l), s), a); (.inr v, s'))
-    fun k => P.ansProc k (((P.par ((qz.1, l), a), qz.1), (qz.2, o)), s)
+    fun k => P.ansProc k ⟨P.par ((qz.1, l), a), qz.1, qz.2, o, s⟩
 
 /-- The body of the recursion. -/
 noncomputable def body (x : (((P.Frame × Option β) × List P.Frame) × σ) × α) :
@@ -179,28 +190,25 @@ theorem calls_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv 
 
 /-! ### The space of the body -/
 
-section Space
+noncomputable section Space
+
+/-- Purely private right-nested `encProd` layout of `Data P`:
+`(par, (req, (saved, (ret, state))))` encoded with `encPar`, `encReq`, `encSilentOption P.encZ`,
+`encSilentOption encB`, and `encS`. -/
+private enc_structure encData (P : ProcSystem encA encPar encReq encB encS) : Data P where
+  par : encPar, req : encReq, saved : (encSilentOption P.encZ),
+  ret : (encSilentOption encB), state : encS
 
 variable (P)
 
-/-- The encoding of the data. -/
-private noncomputable abbrev encData : P.Data ↪ List Bool :=
-  let _ := P.finite
-  encProd (encProd (encProd encPar encReq)
-    (encProd (encSilentOption P.encZ) (encSilentOption encB))) encS
-
 /-- The encoding of the answers. -/
-private noncomputable abbrev encAns : ((P.Frame × P.Frame) ⊕ β) × σ ↪ List Bool :=
+private abbrev encAns : ((P.Frame × P.Frame) ⊕ β) × σ ↪ List Bool :=
   encProd (encSum (encProd P.encFrame P.encFrame) encB) encS
 
 private theorem ansProc_space (k : P.κ) : ComputableInSpace (P.ansProc k) P.encData P.encAns
     fun x => (P.encData x).length := by
   let _ := P.finite
-  have hx := fst (encProd (encProd encPar encReq) (encProd (encSilentOption (encSigma (encFinite _)
-    fun k => (P.proc k).enc)) (encSilentOption encB))) encS
-  have hs := snd (encProd (encProd encPar encReq) (encProd (encSilentOption (encSigma (encFinite _)
-    fun k => (P.proc k).enc)) (encSilentOption encB))) encS
-  have hz := hx.snd'.fst'
+  have hid := budget_id (enc := P.encData) (.refl _)
   have hu : ComputableInSpace (fun z : Option (Σ k, (P.proc k).Z) => z.bind (untag k))
       (encSilentOption P.encZ) (encSilentOption (P.proc k).enc)
       fun z => (encSilentOption P.encZ z).length := by
@@ -208,8 +216,9 @@ private theorem ansProc_space (k : P.κ) : ComputableInSpace (P.ansProc k) P.enc
       k).enc)
       none (budget_untag (fun k => (P.proc k).enc) k (budget_id (.refl _)))
     exact h.of_enc_eq fun z => by cases z <;> rfl
-  have hag := budget_comp_linear (P.proc k).again_space (budget_prod (budget_prod hx.fst'.fst'
-    hx.snd'.snd') (budget_comp_linear hu hz))
+  have hag := budget_comp_linear (P.proc k).again_space
+    (budget_prod (budget_prod (P.encData_par_budget hid) (P.encData_ret_budget hid))
+      (budget_comp_linear hu (P.encData_saved_budget hid)))
   have hwrap : ComputableInSpace (fun y : Req × (((P.proc k).Z × Req) ⊕ β) => P.wrap y.1 k y.2)
       (encProd encReq (encSum (encProd (P.proc k).enc encReq) encB))
       (encSum (encProd P.encFrame P.encFrame) encB)
@@ -227,7 +236,8 @@ private theorem ansProc_space (k : P.κ) : ComputableInSpace (P.ansProc k) P.enc
     have h₂ := budget_sumInr (encB := encProd P.encFrame P.encFrame) (snd encReq encB)
     refine (sumElimSnd h₁ h₂).of_enc_eq fun y => ?_
     obtain ⟨q, y | v⟩ := y <;> rfl
-  exact budget_prod (budget_comp_linear hwrap (budget_prod hx.fst'.snd' hag)) hs
+  exact budget_prod (budget_comp_linear hwrap (budget_prod (P.encData_req_budget hid) hag))
+    (P.encData_state_budget hid)
 
 private theorem length_req_le (q : Req) (z : Option (Σ k, (P.proc k).Z)) :
     (encReq q).length ≤ (P.encFrame (q, z)).length := by
@@ -316,8 +326,7 @@ private theorem body_space : ComputableInSpace P.body
   have hl := hreg.fst'.snd'
   have hleaf := P.leaf_regs_space (encB := encB) P.encFrame rfl
   have hpar := P.par_regs_space (encB := encB) (encS := encS) P.encFrame rfl
-  have hdata := budget_prod (budget_prod (budget_prod hpar hf.fst')
-    (budget_prod hf.snd' hreg.fst'.fst'.snd')) hreg.snd'
+  have hdata := P.encData_mk_budget hpar hf.fst' hf.snd' hreg.fst'.fst'.snd' hreg.snd'
   have hans (t : Option P.κ) : ComputableInSpace (P.ans t)
       (encProd
         (encProd (encProd (encProd P.encFrame (encSilentOption encB)) (encList P.encFrame)) encS)

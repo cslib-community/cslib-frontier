@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Derivation
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
@@ -35,14 +36,16 @@ This module formalizes the Wronskian–Rolle real-root method of Koiran, Portier
    if every leading prefix Wronskian `W_s = W(F_0, ..., F_s)` of `F : Fin k → ℝ[X]` is nonzero,
    then every nontrivial real linear combination `∑ c_i F_i` has at most
    `k * (1 + ∑ s, posRootsCard (prefixWronskian F s)) - 1` distinct strictly positive real roots.
-3. **Bounded distinct sparse factors real-root bound
+3. **Coarser distinct-root step for bounded distinct sparse factors
    (`posRootsCard_le_of_boundedDistinctSparseFactors`,
    `realRoots_le_of_boundedDistinctSparseFactors`):**
-   combining the Wronskian–Rolle bound with Leibniz power factoring of the Wronskian and Descartes'
-   support bound (reused from `CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots`) yields
-   an unconditional, exponent-independent bound on the number of distinct real roots of any nonzero
-   sum of `k` power products `∑ i, c_i ∏ ν, h_ν ^ α_{i,ν}` of `u` distinct `r`-sparse base
-   polynomials (polynomial in `r` for every fixed `(k, u)`).
+   combining the Theorem 8 Wronskian–Rolle bound with Leibniz power factoring of the Wronskian and
+   Descartes' support bound (from `CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots`)
+   yields an unconditional, exponent-independent bound on the number of distinct real roots
+   (`roots.toFinset.card`) of any nonzero sum of `k` power products `∑ i, c_i ∏ ν, h_ν ^ α_{i,ν}`
+   of `u` distinct `r`-sparse base polynomials (polynomial in `r` for every fixed `(k, u)`). This
+   uses Theorem 8 rather than the sharper Theorem 9 / Theorem 12 multiplicity bounds of
+   [KoiranPortierTavenas2015] (tracked in #13394).
 
 ## Main definitions
 
@@ -558,10 +561,8 @@ private lemma deriv_quotient_linearComb {k : ℕ} {J : Set ℝ} (hJ : IsOpen J)
   have hq_eq : (fun t => (∑ i : Fin (k + 2), c i * f i t) / f 0 t) =ᶠ[𝓝 x]
       fun t => c 0 + ∑ j : Fin (k + 1), c j.succ * (f j.succ t / f 0 t) := by
     filter_upwards [hnhds] with t ht
-    rw [Fin.sum_univ_succ, add_div, mul_div_cancel_right₀ _ (hf0 t ht), div_eq_mul_inv,
-      Finset.sum_mul]
-    congr 1
-    exact Finset.sum_congr rfl fun j _ => by ring
+    rw [Fin.sum_univ_succ, add_div, mul_div_cancel_right₀ _ (hf0 t ht)]
+    sum_ring
   rw [hq_eq.deriv_eq, deriv_const_add']
   have hdiff (j : Fin (k + 1)) : DifferentiableAt ℝ (fun t => f j.succ t / f 0 t) x :=
     (((hf j.succ).div (hf 0) hf0).differentiableOn (by simp) x hx).differentiableAt hnhds
@@ -1073,17 +1074,11 @@ private lemma exists_linearIndependent_subcomb {k : ℕ} (F : Fin k → ℝ[X]) 
       calc F i₀ = C (g j₀)⁻¹ * (C (g j₀) * F i₀) := by
             rw [← mul_assoc, ← map_mul, inv_mul_cancel₀ hj₀, map_one, one_mul]
         _ = -(∑ i ∈ S.erase i₀, C (gS i / g j₀) * F i) := by
-            rw [h1, mul_neg, Finset.mul_sum]
-            congr 1
-            refine Finset.sum_congr rfl fun i _ => ?_
-            rw [← mul_assoc, ← map_mul, div_eq_inv_mul]
+            sum_ring [h1, div_eq_inv_mul, map_mul]
     let d' (i : Fin k) : ℝ := d i - d i₀ * (gS i / g j₀)
     have hf_smaller : f = ∑ i ∈ S.erase i₀, C (d' i) * F i := by
-      rw [hfS, ← Finset.add_sum_erase S _ (e j₀).property, hFi₀, mul_neg, Finset.mul_sum,
-        ← sub_eq_neg_add, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp only [d', map_sub, map_mul]
-      ring
+      rw [hfS, ← Finset.add_sum_erase S _ (e j₀).property, hFi₀]
+      sum_ring [d', map_sub, map_mul]
     exact Nat.find_min hP (by rw [Finset.card_erase_of_mem (e j₀).property, hScard]; omega)
       ⟨S.erase i₀, rfl, d', hf_smaller⟩
   have hc'_ne : ∃ j, c' j ≠ 0 := by
@@ -1147,11 +1142,11 @@ private lemma posRoots_prefixWronskian_subset_union {k' u : ℕ}
   · exact Finset.mem_union_right _
       (Finset.mem_biUnion.2 ⟨s, Finset.mem_univ s, (mem_posRoots hRs_ne).2 ⟨hxpos, hR0⟩⟩)
 
-/-- Koiran–Portier–Tavenas positive-root bound for bounded distinct sparse factors
-[KoiranPortierTavenas2015]: any nonzero linear combination
-`∑_{i=1}^k c_i ∏_{ν=1}^u h_ν^{α_{i,ν}}` with `r`-sparse base factors `h_ν` has at most
-`boundedFactorPosBound k u r` distinct positive real roots, **completely independent of the
-exponents `α`**. -/
+/-- Coarser distinct-positive-root step toward [KoiranPortierTavenas2015] Theorem 12 (via the
+Theorem 8 Wronskian route rather than Theorem 9; the sharper multiplicity bound is tracked in
+#13394): any nonzero linear combination `∑_{i=1}^k c_i ∏_{ν=1}^u h_ν^{α_{i,ν}}` with `r`-sparse
+base factors `h_ν` has at most `boundedFactorPosBound k u r` distinct positive real roots,
+**completely independent of the exponents `α`**. -/
 theorem posRootsCard_le_of_boundedDistinctSparseFactors {k u r : ℕ}
     (h : Fin u → ℝ[X]) (hh : ∀ ν, (h ν).support.card ≤ r)
     (α : Fin k → Fin u → ℕ) (c : Fin k → ℝ)
@@ -1223,13 +1218,13 @@ theorem posRootsCard_le_of_boundedDistinctSparseFactors {k u r : ℕ}
     exact Nat.sub_le_sub_right hmul 1
   exact hle_k'.trans (boundedFactorPosBound_mono_k hk'_le)
 
-/-- Koiran–Portier–Tavenas real-root bound for bounded distinct sparse factors
-[KoiranPortierTavenas2015]: any nonzero linear combination
+/-- Coarser distinct-real-root step toward [KoiranPortierTavenas2015] Theorem 12 (via the
+Theorem 8 Wronskian route, bounding `roots.toFinset.card` rather than roots with multiplicity; the
+sharper Theorem 9/12 bounds are tracked in #13394): any nonzero linear combination
 `∑_{i=1}^k c_i ∏_{ν=1}^u h_ν^{α_{i,ν}}` with `r`-sparse base factors `h_ν` has at most
 `boundedFactorRealBound k u r` distinct real roots, **independent of the exponents `α`**.
-For every fixed `(k, u)`, this gives a polynomial-in-`r` real-root bound independent of the
-exponents `α` (the bounded-`(k, u)` case of Koiran's real `τ`-conjecture; dependence on `(k, u)`
-is superpolynomial). -/
+For every fixed `(k, u)`, this gives a polynomial-in-`r` distinct-real-root bound independent of
+the exponents `α` (dependence on `(k, u)` is superpolynomial). -/
 theorem realRoots_le_of_boundedDistinctSparseFactors {k u r : ℕ}
     (h : Fin u → ℝ[X]) (hh : ∀ ν, (h ν).support.card ≤ r)
     (α : Fin k → Fin u → ℕ) (c : Fin k → ℝ)

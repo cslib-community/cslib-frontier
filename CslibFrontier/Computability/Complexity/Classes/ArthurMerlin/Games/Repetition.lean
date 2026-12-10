@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.PolyTime
 
@@ -95,9 +96,7 @@ private theorem not_majority_toNat_le (g : GameShape) (k : ℕ) (W : List Bool �
   · rw [decide_eq_false hk, Bool.not_false, Bool.toNat_true, Nat.cast_one, one_div,
       ← div_eq_inv_mul, le_div_iff₀ (by positivity), one_mul]
     refine pow_le_pow_right₀ (by norm_num) ?_
-    have hsum := card_filter_add_card_filter_not (s := (univ : Finset (Fin (2 * k))))
-      (fun i => W (copyTranscript (2 * k) (↑i) g w) = true)
-    simp only [card_univ, Fintype.card_fin, Bool.not_eq_true, ← Bool.not_eq_true'] at hsum
+    simp only [Bool.not_eq_true', ← Bool.not_eq_true, card_filter_not, card_univ, Fintype.card_fin]
     omega
 
 /-- **Soundness of majority repetition.** -/

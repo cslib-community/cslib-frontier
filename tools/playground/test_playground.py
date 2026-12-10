@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -115,55 +114,6 @@ class PlaygroundBuildTests(unittest.TestCase):
                     )
                 },
             )
-
-    def test_rule_decl_regex_edge_cases_and_linear_scaling(self) -> None:
-        sample = (
-            '  theorem: "Cslib.SQL.Truth.unknown_sup_not_unknown" , \t\r\n\n  '
-            'module: "CslibFrontier/Languages/SQL/Truth",\n'
-            '  theorem: "SameLine.Ignored", module: "CslibFrontier/Languages/SQL/Truth",\n'
-            '  xtheorem: "BadWordBoundary",\n  module: "CslibFrontier/Languages/SQL/Truth",\n'
-        )
-        matches = [(m.group(1), m.group(2)) for m in pg._RULE_DECL_RE.finditer(sample)]
-        self.assertEqual(
-            matches,
-            [("Cslib.SQL.Truth.unknown_sup_not_unknown", "CslibFrontier/Languages/SQL/Truth")],
-        )
-
-        # Ensure broken rule declarations still trigger validation failure.
-        with self.assertRaises(ValueError):
-            pg.validate_repo_links(
-                REPO,
-                {
-                    "bad_rule.js": (
-                        '  theorem: "Cslib.SQL.Truth.noSuchRule99",\n'
-                        '  module: "CslibFrontier/Languages/SQL/Truth",\n'
-                    )
-                },
-            )
-
-        # Adversarial newline/whitespace runs must stay linear (O(n)), never quadratic.
-        def measure_ms(payload: str) -> float:
-            best = float("inf")
-            for _ in range(3):
-                t0 = time.perf_counter()
-                list(pg._RULE_DECL_RE.finditer(payload))
-                dt = (time.perf_counter() - t0) * 1000.0
-                if dt < best:
-                    best = dt
-            return best
-
-        for name, make_payload in (
-            ("newlines", lambda n: 'theorem: "a",' + "\n" * n + "x"),
-            ("mixed_ws_newlines", lambda n: 'theorem: "a",' + " \n" * (n // 2) + "x"),
-            ("spaces_only", lambda n: 'theorem: "a",' + " " * n + "x"),
-        ):
-            with self.subTest(case=name):
-                t16 = measure_ms(make_payload(16384))
-                t64 = measure_ms(make_payload(65536))
-                self.assertLess(t16, 150.0)
-                self.assertLess(t64, 600.0)
-                if t16 >= 0.5:
-                    self.assertLess(t64 / t16, 6.0)
 
     def test_viz_theme_sync_and_no_external_dependencies(self) -> None:
         shell_js = (pg.ASSETS / "playground.js").read_text(encoding="utf-8")

@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
 public import CslibFrontier.Crypto.Computational.MerkleSignature
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Crypto.Computational.OneWay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -668,13 +667,11 @@ theorem isOraclePPT_oneTimeForger {bound : ℕ → ℕ}
           exact Or.inr ⟨_, rfl, hdecLen⟩
         · supp_cases hres
           exact Or.inl rfl
-  have hrun := hrunStruct.preprocess (ComputableInPolyTime.of_eq
-    (encIn := encProd (encProd (encProd encUnary encBits) encUnary)
+  have hrun := hrunStruct.preprocess
+    (input := encProd (encProd (encProd encUnary encBits) encUnary)
       (encProd encBits (encList (encProd encBits encBits))))
-    (f := fun (((n, vk), i), k, keys) => PlantedCaller.mk ⟨⟨n, vk⟩, i⟩ k keys)
-    fun (((n, vk), i), k, keys) => by
-      simp only [encPlantedCaller_apply, encPlantedCallerFields, encPlantedTarget_apply,
-        encPlantedTargetFields, encPlantedHeader_apply, encPlantedHeaderFields, encProd_apply])
+    (prepare := fun (((n, vk), i), k, keys) => PlantedCaller.mk ⟨⟨n, vk⟩, i⟩ k keys)
+    (by realize_ppt)
   realize_ppt [oneTimeForger, oneTimeForgerAt]
 
 end Efficiency

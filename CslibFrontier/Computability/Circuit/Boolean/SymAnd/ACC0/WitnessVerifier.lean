@@ -32,6 +32,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
+import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import Mathlib.Algebra.Order.Floor.Semifield
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -75,7 +76,7 @@ describing `2 ^ q` clauses over `2 ^ r` variables in the interleaved address/sig
    code-length-`≤ 2 ^ Nat.nthRoot r_w |x|` `ACC⁰[m]` satisfying witness circuit.
 5. **Checked decoders (`CheckedACC0Decoders`, `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT`,
    `exists_hard_checkedACC0Witness`)**: the same simulation and transfer when the decoder
-   `D (x, e)` depends on a guessed certificate `e` of polynomial length `ℓ x`, which a second
+   `D (x, e)` depends on a guessed certificate `e` of quasi-polynomial length `ℓ x`, which a second
    constant-depth `ACC⁰[m]` circuit `C₁ (x, e)` must certify by being unsatisfiable. The machine
    guesses `e` and the witness certificate, pads `C₁ (x, e)` and `certificateCircuitExt (D (x, e))`
    to a common input count, and runs `exists_acc0SAT_decider` once on their disjunction. Items 3
@@ -99,7 +100,8 @@ Wigderson.
   succinct 3-CNF represented by an `ACC⁰[m]` decoder circuit.
 * `Cslib.Circuits.Boolean.SymAnd.variableIndex`: the number of a variable of `r` bits.
 * `Cslib.Circuits.Boolean.SymAnd.CheckedACC0Decoders`: polynomial-time uniform constant-depth
-  decoders `D (x, e)` with check circuits `C₁ (x, e)`, for a certificate `e` of polynomial length.
+  decoders `D (x, e)` with check circuits `C₁ (x, e)`, for a certificate `e` of quasi-polynomial
+  length.
 * `Cslib.Circuits.Boolean.SymAnd.badClauseExt`: constant-depth `ACC⁰[m]` bad-clause verifier.
 * `Cslib.Circuits.Boolean.SymAnd.decodeExtWitness`,
   `Cslib.Circuits.Boolean.SymAnd.certificateCircuitExt`: depth-capped witness decoder and total
@@ -731,6 +733,28 @@ private theorem code_checkedCircuit {q₁ q r : ℕ} (C₁ : Circuit Unbounded.e
           (Circuit.compCode N (certificateCircuitExt D dW w).code ([], List.range q))) := by
   simp only [checkedCircuit, code_orExt, code_padTo]
 
+/-- Splitting the second component of a pair at a length computed in binary from the first is
+polynomial-time, since the length can be clamped to that of the second component. -/
+private theorem computableInPolyTime_take_and_drop {ℓ : List Bool → ℕ}
+    (hℓ : ComputableInPolyTime ℓ encBits encNat) :
+    ComputableInPolyTime (fun p : List Bool × List Bool => p.2.take (ℓ p.1))
+        (encProd encBits encBits) encBits ∧
+      ComputableInPolyTime (fun p : List Bool × List Bool => p.2.drop (ℓ p.1))
+        (encProd encBits encBits) encBits := by
+  have htake : ComputableInPolyTime
+      (fun p : List Bool × List Bool => p.2.take (min p.2.length (ℓ p.1)))
+      (encProd encBits encBits) encBits := by polytime
+  have hdrop : ComputableInPolyTime
+      (fun p : List Bool × List Bool => p.2.drop (min p.2.length (ℓ p.1)))
+      (encProd encBits encBits) encBits := by polytime
+  refine ⟨htake.of_enc_eq fun p => ?_, hdrop.of_enc_eq fun p => ?_⟩
+  · change p.2.take (ℓ p.1) = p.2.take (min p.2.length (ℓ p.1))
+    rw [Nat.min_comm]
+    exact List.take_eq_take_min
+  · change p.2.drop (ℓ p.1) = p.2.drop (min p.2.length (ℓ p.1))
+    rw [Nat.min_comm]
+    exact List.drop_eq_drop_min
+
 /-- The padded checked-decoder circuit for the certificate `p.2 = e ++ w` with `|e| = ℓ p.1`: the
 check circuit `C₁ (p.1, e)` and the certificate verifier of the decoder `D (p.1, e)` for the
 witness `w`, lifted to `max (max (q₁ p.1) (q p.1)) |p.1|` inputs. -/
@@ -747,7 +771,7 @@ private theorem computableInPolyTime_checkedPad {q₁ q r ℓ : List Bool → �
     (C₁ : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q₁ p.1) 1)
     (D : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q p.1) (3 * (r p.1 + 1)))
     (hq₁ : ComputableInPolyTime q₁ encBits encUnary) (hq : ComputableInPolyTime q encBits encUnary)
-    (hr : ComputableInPolyTime r encBits encUnary) (hℓ : ComputableInPolyTime ℓ encBits encUnary)
+    (hr : ComputableInPolyTime r encBits encUnary) (hℓ : ComputableInPolyTime ℓ encBits encNat)
     (hC₁ : ComputableInPolyTime (fun p => (C₁ p).code) (encProd encBits encBits)
       (Circuit.encCode Unbounded.encExtOp))
     (hD : ComputableInPolyTime (fun p => (D p).code) (encProd encBits encBits)
@@ -755,6 +779,7 @@ private theorem computableInPolyTime_checkedPad {q₁ q r ℓ : List Bool → �
     ComputableInPolyTime (checkedPad (ℓ := ℓ) dW C₁ D) (encProd encBits encBits)
       (Unbounded.encExtCircuit 1) := by
   let encP := encProd encBits encBits
+  obtain ⟨htake, hdrop⟩ := computableInPolyTime_take_and_drop hℓ
   have hcert := computableInPolyTime_certificateCircuitExt_of (enc := encP)
     (q := fun p : List Bool × List Bool => q p.1) (r := fun p : List Bool × List Bool => r p.1)
     (w := fun p : List Bool × List Bool => p.2.drop (ℓ p.1))
@@ -1139,25 +1164,28 @@ private theorem exists_ntime_of_padded_unsat (d0 : ℕ) {m : ℕ} (hm : 0 < m) :
   omega
 
 /-- **Checked `ACC⁰` decoders of a succinct 3-CNF**: for an instance `x`, a certificate `e` of
-length `certLength x`, polynomial in `|x|`, selects a decoder `decoder (x, e)` of `J x` output bits
-on `q x` inputs and a check circuit `check (x, e)` on `q₁ x` inputs; the decoder is only to be
-trusted when the check circuit is unsatisfiable. Both families are polynomial-time uniform and of
-constant depth. This is the form in which Williams compresses the polynomial-size decoders of a
-succinct reduction into `ACC⁰[m]` under `P ⊆ ACC⁰` ([Williams2014], Lemma 3.1);
-`exists_checkedDecoders` builds it. -/
+length `certLength x`, quasi-polynomial in `|x|`, selects a decoder `decoder (x, e)` of `J x`
+output bits on `q x` inputs and a check circuit `check (x, e)` on `q₁ x` inputs; the decoder is only
+to be trusted when the check circuit is unsatisfiable. Both families are polynomial-time uniform and
+of constant depth. This is the form in which Williams compresses the polynomial-size decoders of a
+succinct reduction into `ACC⁰[m]` under `P ⊆ ACC⁰` ([Williams2014], Lemma 3.1), whose certificates
+are the codes of the guessed circuits, quasi-polynomially long when `P` has quasi-polynomial-size
+circuits; `exists_checkedDecoders` builds it. -/
 structure CheckedACC0Decoders (dC dD : ℕ) (q₁ q J : List Bool → ℕ) where
   /-- The length of the certificate `e` of an instance. -/
   certLength : List Bool → ℕ
-  /-- The constant in the polynomial bound on the certificate length. -/
+  /-- The constant in the quasi-polynomial bound on the certificate length. -/
   slack : ℕ
+  /-- The degree in the quasi-polynomial bound on the certificate length. -/
+  degree : ℕ
   /-- The check circuit `check (x, e)`; the certificate `e` is good when it is unsatisfiable. -/
   check : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q₁ p.1) 1
   /-- The decoder `decoder (x, e)` of the bits of a clause from its address. -/
   decoder : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (q p.1) (J p.1)
-  /-- The certificate length is computable in unary in polynomial time. -/
-  certLength_polyTime : ComputableInPolyTime certLength encBits encUnary
-  /-- The certificate length is polynomial. -/
-  certLength_le : ∀ x, certLength x ≤ slack * (x.length + 1) ^ slack
+  /-- The certificate length is computable in binary in polynomial time. -/
+  certLength_polyTime : ComputableInPolyTime certLength encBits encNat
+  /-- The certificate length is quasi-polynomial. -/
+  certLength_le : ∀ x, certLength x ≤ 2 ^ (slack * (Nat.log 2 x.length + 1) ^ degree)
   /-- The code of the check circuit is computable in polynomial time. -/
   check_polyTime : ComputableInPolyTime (fun p => (check p).code) (encProd encBits encBits)
     (Circuit.encCode Unbounded.encExtOp)
@@ -1184,24 +1212,22 @@ canonical code length at most `L x`. -/
       (toCNFExt m (D (x, e))).eval
         (fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0) = true}
 
-/-- The bounds on `n + 1`, on `P ≥ 1` and on a certificate length `L ≤ c (n + 1) ^ c`, all in
-terms of `(n + 1) ^ (c + 1) * P`. -/
-private theorem le_succ_pow_mul {n c P L : ℕ} (hP : 1 ≤ P) (hL : L ≤ c * (n + 1) ^ c) :
+/-- The bounds on `n + 1`, on `P ≥ 1` and on a certificate length `L ≤ c P`, all in terms of
+`(n + 1) ^ (c + 1) * P`. -/
+private theorem le_succ_pow_mul {n c P L : ℕ} (hP : 1 ≤ P) (hL : L ≤ c * P) :
     n + 1 ≤ (n + 1) ^ (c + 1) * P ∧ P ≤ (n + 1) ^ (c + 1) * P ∧
       L ≤ c * ((n + 1) ^ (c + 1) * P) := by
   have hn : n + 1 ≤ (n + 1) ^ (c + 1) := Nat.le_self_pow (by omega) _
-  refine ⟨hn.trans (Nat.le_mul_of_pos_right _ hP),
-    Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)), hL.trans (Nat.mul_le_mul_left c ?_)⟩
-  calc (n + 1) ^ c ≤ (n + 1) ^ (c + 1) := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-    _ ≤ _ := Nat.le_mul_of_pos_right _ hP
+  have hP' : P ≤ (n + 1) ^ (c + 1) * P := Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _))
+  exact ⟨hn.trans (Nat.le_mul_of_pos_right _ hP), hP', hL.trans (Nat.mul_le_mul_left c hP')⟩
 
 /-- **Subexponential-savings `NTIME` simulation of checked small `ACC⁰` witnesses**: the
 checked-decoder analogue of `smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT`. The decoder
-`R.decoder (x, e)` may depend on a certificate `e` of polynomial length `R.certLength x`, which a
-second constant-depth `ACC⁰[m]` circuit `R.check (x, e)` must certify by being unsatisfiable. For
-every depth bounds `dC`, `dD`, `dW` and modulus `m > 0` there are `r_w > 0`, `0 < δ < 1`, `c₀ > 0`
-such that for every polynomial-time uniform such family with quasilinear input counts `q₁`, `q`
-the language `checkedACC0WitnessLanguage m dW R.check R.decoder R.certLength
+`R.decoder (x, e)` may depend on a certificate `e` of quasi-polynomial length `R.certLength x`,
+which a second constant-depth `ACC⁰[m]` circuit `R.check (x, e)` must certify by being
+unsatisfiable. For every depth bounds `dC`, `dD`, `dW` and modulus `m > 0` there are `r_w > 0`,
+`0 < δ < 1`, `c₀ > 0` such that for every polynomial-time uniform such family with quasilinear
+input counts `q₁`, `q` the language `checkedACC0WitnessLanguage m dW R.check R.decoder R.certLength
 (fun x => 2 ^ Nat.nthRoot r_w |x|)` lies in `NTIME(⌊2 ^ (n - c₀ * n ^ δ)⌋₊)`. The machine guesses
 `e` and the witness circuit and runs the `ACC⁰-SAT` algorithm once on the disjunction of the two
 padded circuits. -/
@@ -1221,11 +1247,14 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
     exists_ntime_of_padded_unsat (max dC (dD + dW + 5) + 1) hm
   refine ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, ?_⟩
   intro q₁ q r R c₁ hq₁ hq hr hq₁_le₀ hq_le₀
-  obtain ⟨ℓ, cℓ, C₁, D, hℓ, hℓ_le₀, hC₁, hD, hdC, hdD⟩ := R
+  obtain ⟨ℓ, slack, degree, C₁, D, hℓ, hℓ_le₁, hC₁, hD, hdC, hdD⟩ := R
+  obtain ⟨cℓ, hℓ_le₀⟩ := QuasipolynomiallyBounded.exists_le_mul_two_pow_nthRoot
+    (f := fun n => 2 ^ (slack * (Nat.log 2 n + 1) ^ degree))
+    (.of_le_two_pow_log_succ fun _ => le_rfl) hrw_pos
   obtain ⟨c, hq₁_le, hq_le, hℓ_le⟩ : ∃ c : ℕ,
       (∀ x, q₁ x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
       (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
-      ∀ x, ℓ x ≤ c * (x.length + 1) ^ c := by
+      ∀ x, ℓ x ≤ c * 2 ^ Nat.nthRoot r_w x.length := by
     refine ⟨c₁ + cℓ, fun x => ?_, fun x => ?_, fun x => ?_⟩
     · have := hq₁_le₀ x
       rw [Nat.add_mul]
@@ -1233,18 +1262,19 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
     · have := hq_le₀ x
       rw [Nat.add_mul]
       omega
-    · exact (hℓ_le₀ x).trans (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (Nat.succ_pos _)
-        (by omega)))
+    · exact ((hℓ_le₁ x).trans (hℓ_le₀ x.length)).trans (Nat.mul_le_mul_right _ (by omega))
   have hpad_poly := computableInPolyTime_checkedPad (ℓ := ℓ) C₁ D hq₁ hq hr hℓ hC₁ hD dW
   obtain ⟨T, S, C, d, hℓ₂O, hT⟩ := exists_computableInO_witnessLength hrw_pos
   obtain ⟨Tℓ, Sℓ, hTℓ, hSℓ, hℓaO⟩ := hℓ.exists_computableInO
   obtain ⟨Cℓ, dℓ, hTℓ_le⟩ := hTℓ.exists_le
   obtain ⟨Ta, Sa, hTa, hSa, haddO⟩ := ComputableInPolyTime.unary_add.exists_computableInO
   obtain ⟨Ca, da, hTa_le⟩ := hTa.exists_le
+  -- the certificate length in unary, within time about its value
+  have hℓuO : ComputableInO ℓ encBits encUnary _ _ := ComputableInO.natToUnary.comp hℓaO
   have hΛO : ComputableInO (fun x : List Bool => ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1))
-      encBits encUnary _ _ := haddO.comp (hℓaO.prod hℓ₂O)
+      encBits encUnary _ _ := haddO.comp (hℓuO.prod hℓ₂O)
   let a : ℕ := (c + d + dℓ + 8) * (da + 1)
-  let K : ℕ := Cℓ + C + Ca * (2 * c + 7) ^ da
+  let K : ℕ := Cℓ + c + C + Ca * (2 * c + 7) ^ da
   have ha1 : c + d + dℓ + 8 ≤ a := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   have ha2 : (c + 1) * da ≤ a := by
     dsimp only [a]
@@ -1253,7 +1283,7 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
     dsimp only [a]
     nlinarith [Nat.zero_le da, Nat.zero_le c, Nat.zero_le d, Nat.zero_le dℓ]
   have hbound : ∀ x : List Bool,
-      Tℓ x + T x + Ta (ℓ x, 2 * 2 ^ Nat.nthRoot r_w x.length + 1) ≤
+      Tℓ x + ℓ x + T x + Ta (ℓ x, 2 * 2 ^ Nat.nthRoot r_w x.length + 1) ≤
         K * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length)) := by
     intro x
     have hlx := hℓ_le x
@@ -1263,7 +1293,7 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
     simp only [encBits_apply] at h1
     set n := x.length with hn
     set P := 2 ^ Nat.nthRoot r_w n with hP
-    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (P := P) Nat.one_le_two_pow hlx
+    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (n := n) (P := P) Nat.one_le_two_pow hlx
     set Y := (n + 1) ^ (c + 1) * P with hY
     have hlen : (2 * ℓ x + (2 * P + 1)) + 1 + 1 ≤ (2 * c + 7) * Y := by
       have : (2 * c + 7) * Y = 2 * (c * Y) + 7 * Y := by ring
@@ -1286,8 +1316,12 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
       refine h3.trans (Nat.mul_le_mul_left _ ?_)
       rw [← Nat.mul_pow]
       exact Nat.pow_le_pow_left (by enc_len) da
-    generalize (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) = Φ at e1 e2 e3 ⊢
+    have e0 : P ≤ (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) := by
+      refine le_trans ?_ (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)))
+      exact Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega))
+    generalize (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) = Φ at e0 e1 e2 e3 ⊢
     have h1' : Tℓ x ≤ Cℓ * Φ := h1.trans (Nat.mul_le_mul_left _ e1)
+    have h0' : ℓ x ≤ c * Φ := hlx.trans (Nat.mul_le_mul_left _ e0)
     have h2' : T x ≤ C * Φ := by
       rw [Nat.mul_assoc] at h2
       exact h2.trans (Nat.mul_le_mul_left _ e2)
@@ -1295,7 +1329,7 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
       calc _ ≤ Ca * ((2 * c + 7) ^ da * Y ^ da) := h3'
         _ ≤ Ca * ((2 * c + 7) ^ da * Φ) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ e3)
         _ = _ := by ring
-    have heq : K * Φ = Cℓ * Φ + C * Φ + Ca * (2 * c + 7) ^ da * Φ := by
+    have heq : K * Φ = Cℓ * Φ + c * Φ + C * Φ + Ca * (2 * c + 7) ^ da * Φ := by
       simp only [K]; ring
     omega
   have hΛO' := hΛO.mono_time (T' := fun x => a * ((x.length + 1) ^ a *
@@ -1311,7 +1345,7 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
     have hlx := hℓ_le x
     set n := x.length with hn
     set P := 2 ^ Nat.nthRoot r_w n with hP
-    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (P := P) Nat.one_le_two_pow hlx
+    obtain ⟨hY1, hPY, hcY⟩ := le_succ_pow_mul (n := n) (P := P) Nat.one_le_two_pow hlx
     have hY : (n + 1) ^ (c + 1) * P ≤ (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) :=
       Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
         (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega)))
@@ -1408,6 +1442,7 @@ private def uncheckedDecoders {dD : ℕ} {q r : List Bool → ℕ}
     CheckedACC0Decoders 1 dD (fun _ => 0) q fun x => 3 * (r x + 1) where
   certLength _ := 0
   slack := 0
+  degree := 0
   check _ := Unbounded.constCircuit Unbounded.toExt false
   decoder p := D p.1
   certLength_polyTime := ComputableInPolyTime.const 0

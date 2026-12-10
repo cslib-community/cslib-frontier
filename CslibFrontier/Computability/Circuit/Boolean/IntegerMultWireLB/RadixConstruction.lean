@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.Basic
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -552,13 +552,8 @@ theorem buildRadixCircuit_wireCount_lt (n d R t : ℕ) (hn : 2 ≤ n) (hd : 2 �
     · simp
   have hc2 : (Finset.univ.filter (fun v : Fin (radixN n d t) => ¬ v.val < radixL1 d t)).card =
       (d - 1) * radixM n := by
-    have htot := Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (Fin (radixN n d t))))
-      (p := fun v => v.val < radixL1 d t)
-    rw [Finset.card_univ, Fintype.card_fin, hc1] at htot
-    change radixL1 d t +
-        (Finset.univ.filter (fun v : Fin (radixN n d t) => ¬ v.val < radixL1 d t)).card =
-      radixL1 d t + (d - 1) * radixM n at htot
+    rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hc1]
+    change radixL1 d t + (d - 1) * radixM n - radixL1 d t = (d - 1) * radixM n
     omega
   have hM_sum : ∑ v : Fin (radixN n d t),
       ((radixInA n d R t v).card + (radixInB n d t v).card + (radixInM n d R t hn hd v).card) ≤

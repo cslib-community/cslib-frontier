@@ -11,10 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Data.Nat.ModEq
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time greatest common divisor and modular inverse on binary naturals
@@ -372,12 +369,8 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 theorem binary_gcdIterate :
     ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => BinaryGcd.gcdStep^[x.2] x.1)
       (encProd (encProd encNat encNat) encUnary) (encProd encNat encNat) := by
-  have hstep : ComputableInPolyTime BinaryGcd.gcdStep
-      (encProd encNat encNat) (encProd encNat encNat) := by
-    unfold BinaryGcd.gcdStep
-    exact (decide_eq' (snd encNat encNat) (const 0)).ite_decide id'
-      ((snd encNat encNat).prod (binary_mod' (fst encNat encNat) (snd encNat encNat)))
-  exact iterate (snd _ _) (fst _ _) hstep ((PolyBounded.const 3).mul .self)
+  exact iterate (snd _ _) (fst _ _) (by polytime [BinaryGcd.gcdStep])
+    ((PolyBounded.const 3).mul .self)
     fun x j _ => (BinaryGcd.length_encProd_iterate_gcdStep_le x.1 j).trans
       (Nat.mul_le_mul_left 3 (length_le_encProd_left (encProd encNat encNat) encUnary x))
 
@@ -401,42 +394,15 @@ theorem binary_gcd' {α : Type} {input : α ↪ List Bool} {left right : α → 
     ComputableInPolyTime (fun a => Nat.gcd (left a) (right a)) input encNat :=
   binary_gcd.comp (hleft.prod hright)
 
-private theorem computableInPolyTime_modInvNext {α : Type} {enc : α ↪ List Bool}
-    {m q t₀ t₁ : α → ℕ}
-    (hm : ComputableInPolyTime m enc encNat)
-    (hq : ComputableInPolyTime q enc encNat)
-    (ht₀ : ComputableInPolyTime t₀ enc encNat)
-    (ht₁ : ComputableInPolyTime t₁ enc encNat) :
-    ComputableInPolyTime (fun x => BinaryGcd.modInvNext (m x) (q x) (t₀ x) (t₁ x)) enc encNat := by
-  unfold BinaryGcd.modInvNext
-  exact binary_mod' (binary_sub' (binary_add' ht₀ hm)
-    (binary_mod' (binary_mul' hq ht₁) hm)) hm
-
 /-- Unsigned modular inverse of binary naturals via the extended Euclidean algorithm. -/
 @[fun_prop, program_certificate]
 theorem binary_modInv : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.modInv p.1 p.2)
     (encProd encNat encNat) encNat := by
-  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.gcdCount (p.2, p.1))
-      (encProd encNat encNat) encUnary := by
-    unfold BinaryGcd.gcdCount
-    fun_prop
-  have hinit : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.modInvInit p.1 p.2)
-      (encProd encNat encNat) (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
-    unfold BinaryGcd.modInvInit
-    fun_prop
-  have hstep : ComputableInPolyTime
-      (fun q : ℕ × ((ℕ × ℕ) × (ℕ × ℕ)) => BinaryGcd.modInvStep q.1 q.2)
-      (encProd encNat (encProd (encProd encNat encNat) (encProd encNat encNat)))
-      (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
-    unfold BinaryGcd.modInvStep
-    have hm := fst encNat (encProd (encProd encNat encNat) (encProd encNat encNat))
-    have hs := snd encNat (encProd (encProd encNat encNat) (encProd encNat encNat))
-    exact (decide_eq' hs.fst'.snd' (const 0)).ite_decide hs
-      ((hs.fst'.snd'.prod (binary_mod' hs.fst'.fst' hs.fst'.snd')).prod
-        (hs.snd'.snd'.prod (computableInPolyTime_modInvNext hm
-          (binary_div' hs.fst'.fst' hs.fst'.snd') hs.snd'.fst' hs.snd'.snd')))
   unfold BinaryGcd.modInv
-  exact (iterateWith (snd encNat encNat) hcount hinit hstep
+  exact (iterateWith (snd encNat encNat)
+    (by polytime [BinaryGcd.gcdCount])
+    (by polytime [BinaryGcd.modInvInit])
+    (by polytime [BinaryGcd.modInvStep, BinaryGcd.modInvNext])
     (bound := fun p => 9 * (encProd encNat encNat p).length)
     ((PolyBounded.const 9).mul .self)
     fun p i _ => BinaryGcd.length_encProd_iterate_modInvStep_le p.1 p.2 i).snd'.fst'

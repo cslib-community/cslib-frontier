@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.RealizePPT
@@ -92,6 +93,20 @@ theorem queriesSatisfy_pmac0DigestReduction
   · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (hvalid request.2 h)
   · exact OracleComp.QueriesSatisfy.pure _
 
+/-- Caller context for `pmac0DigestReduction` after sampling the outer key. -/
+private structure DigestCaller where
+  /-- Security parameter in unary. -/
+  secParam : ℕ
+  /-- Auxiliary input word passed to the distinguisher `A`. -/
+  aux : List Bool
+  /-- Sampled outer PRF key word. -/
+  key : List Bool
+
+/-- Purely private right-nested `encProd` layout of `DigestCaller`:
+`(secParam, (aux, key))` encoded with `encUnary`, `encBits`, `encBits`. -/
+private enc_structure encDigestCaller : DigestCaller where
+  secParam : encUnary, aux : encBits, key : encBits
+
 /-- Polynomial-time schedules, a polynomial-time outer evaluator and a strict oracle-PPT
 test give a strict oracle-PPT reduction, including against arbitrary inner reply lengths. -/
 theorem isOraclePPT_pmac0DigestReduction {p ℓ width digestWidth outWidth : ℕ → ℕ}
@@ -105,21 +120,24 @@ theorem isOraclePPT_pmac0DigestReduction {p ℓ width digestWidth outWidth : ℕ
       (encProd encBits encBits) encBits)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) := by
-  let caller := encProd (encProd encUnary encBits) encBits
-  have hhandler : IsOraclePPTOn (encProd caller (encProd (encFinEnum Unit) encBits)) encBits
-      (fun x => pmac0DigestHandler (p x.1.1.1) (ℓ x.1.1.1) (width x.1.1.1)
-        (digestWidth x.1.1.1) (outWidth x.1.1.1) outer x.1.2 x.2) := by
+  have hhandler :
+      IsOraclePPTOn (encProd encDigestCaller (encProd (encFinEnum Unit) encBits)) encBits
+      (fun x => pmac0DigestHandler (p x.1.secParam) (ℓ x.1.secParam) (width x.1.secParam)
+        (digestWidth x.1.secParam) (outWidth x.1.secParam) outer x.1.key x.2) := by
     have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hw
     have _ := isOraclePPTOn_pmac0DigestQueries hℓ hw hd
     have _ : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
         prfOracle outer x.1 x.2.1 x.2.2) (encProd encUnary (encProd encBits encBits)) encBits :=
       computableInPolyTime_prfOracle_comp houter (by realize_ppt) (by realize_ppt) (by realize_ppt)
     realize_ppt [pmac0DigestHandler]
-  have _ : IsOraclePPTOn caller encBool (fun x => ProbOracleComp.simulate
-      (pmac0DigestHandler (p x.1.1) (ℓ x.1.1) (width x.1.1) (digestWidth x.1.1)
-        (outWidth x.1.1) outer x.2) (A x.1.1 x.1.2)) :=
-    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
-      (by realize_ppt) hhandler
+  have hsim : IsOraclePPTOn encDigestCaller encBool (fun c => ProbOracleComp.simulate
+      (pmac0DigestHandler (p c.secParam) (ℓ c.secParam) (width c.secParam)
+        (digestWidth c.secParam) (outWidth c.secParam) outer c.key) (A c.secParam c.aux)) :=
+    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
+      (prepare := fun c : DigestCaller => (c.secParam, c.aux)) (by realize_ppt) hhandler
+  have _ := hsim.preprocess (input := encProd (encProd encUnary encBits) encBits)
+    (prepare := fun pair : (ℕ × List Bool) × List Bool =>
+      (⟨pair.1.1, pair.1.2, pair.2⟩ : DigestCaller)) (by realize_ppt)
   realize_ppt [pmac0DigestReduction]
 
 /-- A deterministic inner oracle can truncate its replies to the digest width. -/

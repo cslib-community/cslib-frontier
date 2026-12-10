@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiGaussian
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
@@ -771,9 +772,7 @@ theorem layoutBound_of_weightedKernel {d : ℕ} (hd : 3 ≤ d) {A : ℝ} (hA : 0
       _ = A * (∑ e : Q.external,
             (1 - 1 / (degH (H.src e) : ℝ) - 1 / (degH (H.tgt e) : ℝ))) +
             ξ * Fintype.card Q.external := by
-          rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
-            nsmul_eq_mul]
-          ring
+          sum_ring [mul_sub, Finset.card_univ]
       _ = A * ((Fintype.card Q.external : ℝ) - Fintype.card Q.blocks) +
             ξ * Fintype.card Q.external := by
           rw [sum_one_sub_inv_deg_eq Q.quotient_loopless fun u => lt_of_lt_of_le (by norm_num)

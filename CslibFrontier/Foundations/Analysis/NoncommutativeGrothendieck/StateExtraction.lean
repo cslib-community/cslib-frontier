@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.Matr
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.LocallyConvex.Separation
 
 /-!
@@ -178,13 +179,9 @@ theorem exists_hermitian_trace_repr {m : Type*} [Fintype m]
     rw [hre, him, map_neg]; push_cast; ring
   refine ⟨R, hR_herm, fun H => ?_⟩
   conv_lhs => rw [herm_eq_sum_basis H]
-  simp only [map_sum, map_add, map_smul, smul_eq_mul, Matrix.trace, Complex.re_sum, Matrix.diag,
-    Matrix.mul_apply]
-  rw [sum_comm]
-  refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-  simp only [R, Matrix.of_apply, Complex.mul_re, Complex.sub_re, Complex.sub_im,
+  sum_ring [map_sum, map_add, map_smul, smul_eq_mul, Matrix.trace, Complex.re_sum, Matrix.diag,
+    Matrix.mul_apply, R, Matrix.of_apply, Complex.mul_re, Complex.sub_re, Complex.sub_im,
     Complex.ofReal_re, Complex.ofReal_im, Complex.mul_im, Complex.I_re, Complex.I_im]
-  ring
 
 private theorem posSemidef_of_forall_trace_pureState_nonneg {m : Type*} [Fintype m]
     {R : Matrix m m ℂ} (hR : R.IsHermitian)
@@ -193,9 +190,8 @@ private theorem posSemidef_of_forall_trace_pureState_nonneg {m : Type*} [Fintype
   refine ⟨hR, fun x => ?_⟩
   let v : EuclideanSpace ℂ m := WithLp.toLp 2 x
   have htr : (R * pureState v).trace = star x ⬝ᵥ (R *ᵥ x) := by
-    simp only [Matrix.trace, Matrix.diag, Matrix.mul_apply, pureState_apply, dotProduct, mulVec,
-      Pi.star_apply, mul_sum, v]
-    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring
+    sum_ring [Matrix.trace, Matrix.diag, Matrix.mul_apply, pureState_apply, dotProduct, mulVec,
+      Pi.star_apply, v]
   have hself : star (star x ⬝ᵥ (R *ᵥ x)) = star x ⬝ᵥ (R *ᵥ x) := by
     conv_lhs => rw [star_dotProduct, star_star, star_mulVec, hR.eq, ← dotProduct_mulVec]
   have him : (star x ⬝ᵥ (R *ᵥ x)).im = 0 := by
@@ -479,7 +475,7 @@ private theorem pos_and_hom_of_sum_sq_le [Nonempty m] [Nonempty n]
   have hu : 0 < u₁ ∧ 0 < u₂ := ⟨Real.sqrt_pos.mpr (by linarith), Real.sqrt_pos.mpr (by linarith)⟩
   have hbd := (le_abs_self _).trans (hsum r (fun k => u₁⁻¹ • A k) (fun k => u₂⁻¹ • B k) hA' hB')
   have hsc : ∑ k : Fin r, W (u₁⁻¹ • A k) (u₂⁻¹ • B k) = (u₁⁻¹ * u₂⁻¹) * ∑ k, W (A k) (B k) := by
-    rw [mul_sum]; exact sum_congr rfl fun k _ => by simp [smul_eq_mul]; ring
+    sum_ring [map_smul, LinearMap.smul_apply, smul_eq_mul]
   rw [hsc] at hbd
   have hmul : ∑ k, W (A k) (B k) ≤ u₁ * u₂ * C := by
     have := mul_le_mul_of_nonneg_left hbd (mul_pos hu.1 hu.2).le

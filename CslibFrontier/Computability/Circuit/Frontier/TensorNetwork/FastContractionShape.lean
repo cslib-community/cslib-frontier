@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildPolyTime
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -131,13 +132,9 @@ theorem slots_facts (ha : active x = true) :
     · exact h0
   have hs0 : x.scale ≠ 0 := by
     intro h0; simp only [L, h0, Nat.log_zero_right] at hL1; omega
-  have hsL : 2 ^ L ≤ x.scale := Nat.pow_log_le_self 2 hs0
   have ha32 : slots x ≤ L / 32768 := slotBits_le _ _
-  have h12 : (2 ^ slots x) ^ 12 ≤ x.scale := by
-    rw [← pow_mul]
-    exact (Nat.pow_le_pow_right (by norm_num) (by omega)).trans hsL
-  refine ⟨by omega, h12, (Nat.pow_le_pow_right (by norm_num) (by omega)).trans hsL,
-    Nat.div_le_self _ _, Nat.log_lt_self 2 hs0, ?_⟩
+  dsimp only [L] at ha32
+  refine ⟨by omega, by nat_log, by nat_log, Nat.div_le_self _ _, Nat.log_lt_self 2 hs0, ?_⟩
   unfold step taperStep
   rw [show taper x.scale x.depth = levels x from rfl]
   rcases Nat.eq_zero_or_pos (levels x) with h0 | h0
@@ -151,8 +148,7 @@ theorem nodePrec_le_add (ha : active x = true) (hM : x.edges ≤ x.scale) (j : �
   obtain ⟨haL, -, hL, huL, hLs, hh⟩ := slots_facts ha
   unfold nodePrec nodePrecision
   set m := x.scale
-  have h1 : 2 ^ (slots x - level x ((nodes x).getD j 0)) ≤ m :=
-    (Nat.pow_le_pow_right (by norm_num) (Nat.sub_le _ _)).trans hL
+  have h1 : 2 ^ (slots x - level x ((nodes x).getD j 0)) ≤ m := by nat_log
   have h2 : step x ≤ 4 * m := by omega
   have h3 : 8 * step x * 2 ^ (slots x - level x ((nodes x).getD j 0)) ≤ 32 * m ^ 2 :=
     calc 8 * step x * 2 ^ (slots x - level x ((nodes x).getD j 0)) ≤ 8 * (4 * m) * m := by gcongr

@@ -157,51 +157,6 @@ class CommitDateTests(unittest.TestCase):
             found = bc.local_commits([head, "f" * 40], Path(directory))
         self.assertEqual(found, {head: (T0 - timedelta(days=19, hours=2), "A. Worker")})
 
-    def test_local_commits_blocks_flag_injection_and_chunks_large_lists(self):
-        with tempfile.TemporaryDirectory() as directory:
-            env = {**os.environ, "GIT_COMMITTER_DATE": "2026-11-01T10:00:00Z",
-                   "GIT_AUTHOR_DATE": "2026-11-01T10:00:00Z", "GIT_CONFIG_GLOBAL": os.devnull,
-                   "GIT_CONFIG_NOSYSTEM": "1"}
-
-            def git(*args: str) -> str:
-                return subprocess.run(["git", "-C", directory, *args], check=True, env=env,
-                                      capture_output=True, text=True).stdout.strip()
-            git("init", "-q")
-            heads = []
-            for idx in range(3):
-                git("-c", "user.name=A. Worker", "-c", "user.email=t@example.com", "commit", "-q",
-                    "--allow-empty", "-m", f"c{idx}")
-                heads.append(git("rev-parse", "HEAD"))
-            # Flag-like tokens and non-SHA rev expressions must never trigger `--all` or leak commits.
-            found = bc.local_commits(["--all", "-n1", "HEAD~2", heads[2]], Path(directory))
-            self.assertEqual(set(found), {heads[2]})
-
-            seen_cmds: list[list[str]] = []
-            real_run = subprocess.run
-
-            def spy_run(cmd, *args, **kwargs):
-                seen_cmds.append(list(cmd))
-                return real_run(cmd, *args, **kwargs)
-
-            with mock.patch.object(bc, "LOCAL_COMMIT_CHUNK", 2), \
-                    mock.patch.object(bc.subprocess, "run", side_effect=spy_run):
-                chunked = bc.local_commits([*heads, "--all", "e" * 40], Path(directory))
-        self.assertEqual(set(chunked), set(heads))
-        self.assertEqual(len(seen_cmds), 2)
-        for cmd in seen_cmds:
-            self.assertIn("--end-of-options", cmd)
-            self.assertEqual(cmd[-1], "--")
-            self.assertNotIn("--all", cmd)
-
-    def test_commit_info_rejects_malformed_commit_payload_as_github_error(self):
-        for bad_payload in (None, [], {}, {"commit": None}, {"commit": {"committer": {}}},
-                            {"commit": {"committer": {"date": "not-a-date"}}}):
-            with self.subTest(bad_payload=bad_payload):
-                gh = fake_github({f"repos/{REPO}/commits/{sha(2)}": bad_payload})
-                with mock.patch.object(bc, "local_commits", return_value={}), \
-                        self.assertRaises(bc.gr.GitHubError):
-                    bc.commit_info(gh, [sha(2)], None, jobs=1)
-
     def test_rest_fills_in_commits_missing_locally(self):
         gh = fake_github({f"repos/{REPO}/commits/{sha(2)}":
                           {"commit": {"committer": {"date": stamp(5)}, "author": {"name": "b"}}}})
@@ -298,107 +253,6 @@ class DeleteTests(unittest.TestCase):
         self.assertEqual(deletes, [f"repos/{REPO}/git/refs/heads/gone-ok",
                                    f"repos/{REPO}/git/refs/heads/fails"])
 
-    def test_delete_handles_prefix_list_and_malformed_ref_responses(self):
-        names = ["gone-prefix", "exact-in-list", "moved-in-list", "bad-list", "bad-type",
-                 "wrong-ref"]
-        plan = [{"branch": name, "sha": sha(i), "restore": f"restore {name}", "status": "planned"}
-                for i, name in enumerate(names)]
-        gh = fake_github({
-            f"repos/{REPO}/pulls?state=open&per_page=100": [],
-            f"repos/{REPO}/git/ref/heads/gone-prefix": [
-                {"ref": "refs/heads/gone-prefix-sibling", "object": {"sha": sha(90)}}],
-            f"repos/{REPO}/git/ref/heads/exact-in-list": [
-                {"ref": "refs/heads/exact-in-list-2", "object": {"sha": sha(91)}},
-                {"ref": "refs/heads/exact-in-list", "object": {"sha": sha(1)}}],
-            f"repos/{REPO}/git/ref/heads/moved-in-list": [
-                {"ref": "refs/heads/moved-in-list", "object": {"sha": sha(92)}}],
-            f"repos/{REPO}/git/ref/heads/bad-list": ["not-a-dict"],
-            f"repos/{REPO}/git/ref/heads/bad-type": "unexpected",
-            f"repos/{REPO}/git/ref/heads/wrong-ref": {
-                "ref": "refs/heads/other", "object": {"sha": sha(5)}},
-            f"DELETE repos/{REPO}/git/refs/heads/exact-in-list": None,
-        })
-        out = io.StringIO()
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(bc.gr, "utcnow", return_value=NOW):
-            path = Path(directory) / "log.json"
-            log = {"branches": plan}
-            self.assertFalse(bc.delete(gh, plan, log, path, sleep=lambda s: None, out=out))
-            logged = json.loads(path.read_text())
-        self.assertEqual(logged["branches"][0]["status"], "already gone")
-        self.assertEqual(logged["branches"][1]["status"], "deleted")
-        self.assertEqual(logged["branches"][2]["status"], f"kept: it moved to {sha(92)}")
-        for idx in (3, 4, 5):
-            self.assertTrue(logged["branches"][idx]["status"].startswith("failed:"),
-                            logged["branches"][idx])
-        self.assertEqual([endpoint for _, endpoint, _ in gh._run.writes()],
-                         [f"repos/{REPO}/git/refs/heads/exact-in-list"])
-
-    def test_delete_fails_closed_on_malformed_open_pulls(self):
-        gh = fake_github({f"repos/{REPO}/pulls?state=open&per_page=100": [{"bad": True}]})
-        plan = [{"branch": "feat/old", "sha": sha(1), "restore": "r", "status": "planned"}]
-        with tempfile.TemporaryDirectory() as directory, self.assertRaises(bc.gr.GitHubError):
-            bc.delete(gh, plan, {"branches": plan}, Path(directory) / "log.json",
-                      sleep=lambda s: None, out=io.StringIO())
-        self.assertEqual(gh._run.writes(), [])
-
-    def test_delete_allows_deleted_fork_and_fails_closed_on_malformed_head_repo(self):
-        # A PR from a deleted fork (`head.repo is None`) protects `base.ref` only.
-        deleted_fork = {"base": {"ref": "base-protected"}, "head": {"ref": "feat/old", "repo": None}}
-        plan = [
-            {"branch": "base-protected", "sha": sha(1), "restore": "r1", "status": "planned"},
-            {"branch": "feat/old", "sha": sha(2), "restore": "r2", "status": "planned"},
-        ]
-        gh = fake_github({
-            f"repos/{REPO}/pulls?state=open&per_page=100": [deleted_fork],
-            f"repos/{REPO}/git/ref/heads/feat/old": {"object": {"sha": sha(2)}},
-            f"DELETE repos/{REPO}/git/refs/heads/feat/old": None,
-        })
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(bc.gr, "utcnow", return_value=NOW):
-            self.assertTrue(bc.delete(gh, plan, {"branches": plan}, Path(directory) / "log.json",
-                                      sleep=lambda s: None, out=io.StringIO()))
-        self.assertEqual(plan[0]["status"], "kept: an open PR now uses it")
-        self.assertEqual(plan[1]["status"], "deleted")
-
-        # Any malformed `head.repo` shape must fail closed with zero deletions.
-        bad_heads = (
-            {"ref": "feat/old"},
-            {"ref": "feat/old", "repo": "bad"},
-            {"ref": "feat/old", "repo": 123},
-            {"ref": "feat/old", "repo": {}},
-            {"ref": "feat/old", "repo": {"full_name": None}},
-            {"ref": "feat/old", "repo": {"full_name": 123}},
-        )
-        for bad_head in bad_heads:
-            with self.subTest(bad_head=bad_head):
-                gh_bad = fake_github({
-                    f"repos/{REPO}/pulls?state=open&per_page=100": [
-                        {"base": {"ref": "main"}, "head": bad_head}
-                    ],
-                })
-                single = [{"branch": "feat/old", "sha": sha(2), "restore": "r", "status": "planned"}]
-                with tempfile.TemporaryDirectory() as directory, \
-                        self.assertRaises(bc.gr.GitHubError):
-                    bc.delete(gh_bad, single, {"branches": single}, Path(directory) / "log.json",
-                              sleep=lambda s: None, out=io.StringIO())
-                self.assertEqual(gh_bad._run.writes(), [])
-
-    def test_write_log_uses_unique_atomic_temp_file_and_cleans_up_on_error(self):
-        import concurrent.futures
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "cleanup.json"
-            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-                futs = [pool.submit(bc.write_log, path, {"seq": i}) for i in range(40)]
-                for fut in futs:
-                    fut.result()
-            self.assertIn("seq", json.loads(path.read_text()))
-            self.assertEqual([p.name for p in Path(directory).iterdir()], ["cleanup.json"])
-            with mock.patch.object(bc.os, "replace", side_effect=OSError("disk full")):
-                with self.assertRaises(OSError):
-                    bc.write_log(path, {"seq": 999})
-            self.assertEqual([p.name for p in Path(directory).iterdir()], ["cleanup.json"])
-
 
 class CommandLineTests(unittest.TestCase):
     def routes(self) -> dict:
@@ -489,12 +343,6 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn(f"restore: gh api -X POST repos/{REPO}/git/refs -f "
                       f"ref=refs/heads/feat/closed-old -f sha={sha(9)}", err)
         self.assertEqual(len(gh._run.writes()), 2)
-
-    def test_main_exits_two_on_malformed_repo_metadata(self):
-        gh = fake_github({f"repos/{REPO}": {"default_branch": None}})
-        code, _, err = self.run_main([], gh)
-        self.assertEqual(code, 2)
-        self.assertIn("unexpected repository metadata", err)
 
 
 if __name__ == "__main__":

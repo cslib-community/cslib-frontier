@@ -14,9 +14,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 # Client checks for `UniformNC.LogCFL`
 
 Non-vacuous class-membership witnesses exercising
-`BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL`, `LogCFL_subset_AC_one`,
-`LogCFL_subset_LUniformNC_two`, `LogCFL_subset_P_inter_PolyL`, `LogCFL_ssubset_PolyL`,
-`LogCFL_ssubset_DSPACE_id`, and `LogCFL_ssubset_PSPACE`.
+`BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL`,
+`LogCFL_subset_LogspaceUniformAC_one`, `LogCFL_subset_AC_one`, `LogCFL_subset_LUniformNC_two`,
+`LogCFL_subset_P_inter_PolyL`, `LogCFL_ssubset_PolyL`, `LogCFL_ssubset_DSPACE_id`, and
+`LogCFL_ssubset_PSPACE`.
 -/
 
 public section
@@ -36,10 +37,11 @@ private theorem startsWithTrue_mem_L : (startsWithTrue : Set (List Bool)) ∈ L 
       (ComputableInLogSpace.of_take_one fun ⟨w, hw⟩ => by cases w; exacts [by simp at hw, rfl]),
     fun _ => Iff.rfl⟩
 
-/-- Concrete nontrivial witness traversing `L ⊆ NL ⊆ LogCFL ⊆ AC 1`, `LogspaceUniformNC 2`,
-`NC 2`, `P ∩ PolyL`, and the semi-unbounded balanced-contraction specification. -/
+/-- Concrete nontrivial witness traversing `L ⊆ NL ⊆ LogCFL ⊆ LogspaceUniformAC 1`, `AC 1`,
+`LogspaceUniformNC 2`, `NC 2`, `P ∩ PolyL`, and the semi-unbounded balanced-contraction family. -/
 theorem startsWithTrue_logCFL_witness :
     (startsWithTrue : Set (List Bool)) ∈ LogCFL encBits ∧
+    startsWithTrue ∈ LogspaceUniformAC 1 ∧
     startsWithTrue ∈ AC 1 ∧
     startsWithTrue ∈ LogspaceUniformNC 2 ∧
     startsWithTrue ∈ NC 2 ∧
@@ -49,12 +51,13 @@ theorem startsWithTrue_logCFL_witness :
       C.eval Unbounded.interpretation ![false, true] 0 = false) := by
   have hLogCFL := NL_subset_LogCFL (L_subset_NL startsWithTrue_mem_L)
   refine ⟨hLogCFL,
+    LogCFL_subset_LogspaceUniformAC_one hLogCFL,
     LogCFL_subset_AC_one hLogCFL,
     LogCFL_subset_LUniformNC_two hLogCFL,
     LogspaceUniformDepthClass.subset_depthClass (LogCFL_subset_LUniformNC_two hLogCFL),
     LogCFL_subset_P_inter_PolyL hLogCFL, ?_⟩
-  obtain ⟨C, _, _, _, _, _, _, _, _, _, hspec, _⟩ :=
-    BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL hLogCFL
+  obtain ⟨C, _, _, hspec⟩ :=
+    BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL hLogCFL
   have hcomp := (hspec 2).2.1
   refine ⟨C 2, ?_, ?_⟩
   · have h := congrFun (hcomp ![true, false]) 0

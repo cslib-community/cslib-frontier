@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.GeneratorPadding
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Candidates
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # A common seed length for the entropy grid
@@ -49,6 +48,8 @@ namespace Cslib.Crypto.Pseudoentropy.EntropyGrid
 
 open Probability BitString Turing.MultiTapeTM Filter
 
+attribute [local fun_prop] isPolyTime_seedLength GeneratorPadding.isPolyTime_generate
+
 /-- The entire grid fits one efficient increasing seed-length schedule. -/
 theorem exists_common_seedLength {sourceBits observationBound densityBound : ℕ → ℕ}
     (hsource : ComputableInPolyTime sourceBits encUnary encUnary)
@@ -58,14 +59,12 @@ theorem exists_common_seedLength {sourceBits observationBound densityBound : ℕ
       StrictMono common ∧ (∀ n, n + 1 ≤ common n) ∧
       ∀ n index, index < size (sourceBits n) (densityBound n) →
         seedLength n (sourceBits n) (observationBound n) (densityBound n) index ≤ common n := by
-  obtain ⟨c, d, hbound⟩ := (isPolyTime_seedLength (input := encProd encUnary encUnary)
-    (n := Prod.fst) (sourceBits := fun p => sourceBits p.1)
-    (observationBound := fun p => observationBound p.1)
-    (densityBound := fun p => densityBound p.1) (index := Prod.snd)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)).indexed_polynomial_bound
+  obtain ⟨c, d, hbound⟩ := (by realize_ppt : ComputableInPolyTime
+    (fun p : ℕ × ℕ => seedLength p.1 (sourceBits p.1) (observationBound p.1) (densityBound p.1) p.2)
+    (encProd encUnary encUnary) encUnary).indexed_polynomial_bound
     (f := fun n index => seedLength n (sourceBits n) (observationBound n) (densityBound n) index)
     (isPolyTime_size hsource hdensity).polynomiallyBounded
-  refine ⟨fun n => n + 1 + c * (n + 1) ^ d, by polytime,
+  refine ⟨fun n => n + 1 + c * (n + 1) ^ d, by realize_ppt,
     fun n m hnm => ?_, fun _ => by lia,
     fun n index hindex => (hbound n index hindex).trans (by lia)⟩
   have := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by lia : n + 1 ≤ m + 1) d)
@@ -100,10 +99,8 @@ theorem isPolyTime_paddedGenerate {pair : SamplablePair} (saved : pair.SeedReali
       (observationBound input.1.1) (densityBound input.1.1) (common input.1.1) input.1.2
       (saved.evaluate input.1.1) input.2)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
-  have := isPolyTime_generate_of_realization saved hobservation hdensity
-  exact GeneratorPadding.isPolyTime_generate
-    (isPolyTime_seedLength (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))
-    (by polytime) (by polytime) (by polytime)
+  have _ := isPolyTime_generate_of_realization saved hobservation hdensity
+  realize_ppt [paddedGenerate]
 
 /-- Correctly sized common inputs give exactly one bit of stretch. -/
 theorem length_paddedGenerate {pair : SamplablePair} (saved : pair.SeedRealization)
@@ -142,9 +139,8 @@ theorem exists_secure_padded_choice_withAdvice {pair : SamplablePair} {gap : ℕ
         (densityBound input.1.1) input.1.2.2)
       (common input.1.1) (fun word => test (input.1, word)) input.2)
     (GeneratorPadding.isPPTOn_test
-      (isPolyTime_seedLength (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))
-      (by polytime) (htest.preprocess (by polytime))
-      (by polytime))).congr' (hchoose.mono fun n hn => ?_)
+      (by realize_ppt) (by realize_ppt) (htest.preprocess (by realize_ppt))
+      (by realize_ppt))).congr' (hchoose.mono fun n hn => ?_)
   simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
   exact (GeneratorPadding.advantage_eq _ _ (hbound n (choose n) hn)
     (seedLength_lt_outputLength n (saved.length n) (observationBound n) (densityBound n)

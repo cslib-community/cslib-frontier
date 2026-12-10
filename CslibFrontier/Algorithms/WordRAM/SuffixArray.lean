@@ -390,7 +390,7 @@ private theorem scatterCode_spec (I : KasaiInput) {w : ℕ}
         rankArray_append_singleton, List.length_take_of_le (by omega)]
     wram_exec * [scatterBody, hidx, hs_sar]
     · wram_simp [P, Data.set_mem, Data.write_mem, htake]
-      refine ⟨by update_simp; exact hmem'.out_hdr,
+      refine ⟨by update_simp using hmem'.out_hdr,
         by ram_keep hmem'.txt_holds,
         by ram_keep hmem'.sa_holds,
         holdsList_set!_lt hmem'.rk_holds (by rw [size_rankArray]; exact hc) r,
@@ -556,7 +556,7 @@ private theorem kasaiBody_spec (I : KasaiInput) {w : ℕ}
         ⟨lcp.set! rk[i]! (h + k), hlcp_sz', ?_, by wram_simp; exact hlcp_step⟩⟩,
         by unfold kasaiPotential; wram_simp; exact kasaiPotential_step hi hk_bound (by omega)⟩
     · wram_simp [Data.set_mem, Data.write_mem, hm₆]
-      refine ⟨by update_simp; exact hmem.out_hdr,
+      refine ⟨by update_simp using hmem.out_hdr,
         by ram_keep hmem.txt_holds, by ram_keep hmem.sa_holds,
         hmem.rk_holds.frame fun a _ ha2 => by
           rw [Array.length_toList, size_rankArray] at ha2
@@ -1014,10 +1014,8 @@ theorem occurrencesCode_exec (I : SearchInput) {w : ℕ}
       wram_exec * [occCopyBody, hidx, hread_sa]
       wram_simp [P, Data.set_mem, Data.write_mem]
       refine ⟨fun a ha => ?_, ?_, ?_⟩
-      · update_simp
-        exact hlow a ha
-      · update_simp
-        exact hout_hdr
+      · update_simp using hlow a ha
+      · update_simp using hout_hdr
       have htake_step : occ.take (k + 1) = occ.take k ++ [I.sa[lo + k]'(by omega)] := by
         rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some]
         simp only [occ, lo, occurrences, List.getElem_drop, List.getElem_take]

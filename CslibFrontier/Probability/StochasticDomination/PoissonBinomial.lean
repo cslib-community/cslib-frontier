@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.StochasticDomination.Basic
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Stochastic domination for Poisson-binomial and binomial distributions
@@ -171,9 +172,7 @@ theorem binomial_real_Iio_succ (t r : ℕ) (p : I) :
   simp only [hsum, List.replicate_succ]
   rw [Finset.sum_range_succ' (fun k => (PMF.poissonBinomial (p :: List.replicate t p) k).toReal),
     Finset.sum_range_succ' (fun k => (PMF.poissonBinomial (List.replicate t p) k).toReal)]
-  simp only [PMF.poissonBinomial_cons_zero_toReal, PMF.poissonBinomial_cons_succ_toReal,
-    Finset.sum_add_distrib, ← Finset.mul_sum]
-  ring
+  sum_ring [PMF.poissonBinomial_cons_zero_toReal, PMF.poissonBinomial_cons_succ_toReal]
 
 private theorem binomial_zero_real_Iio_succ (r : ℕ) (p : I) :
     (ProbabilityTheory.binomial 0 p).real (Set.Iio (r + 1)) = 1 := by

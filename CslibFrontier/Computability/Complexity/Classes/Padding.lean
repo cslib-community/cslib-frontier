@@ -156,8 +156,8 @@ def padded (ntm : MultiTapeNTM k Bool State) (c : ℕ) : Set (List Bool) :=
 /-- The padded problem is in `NP`, with certificates of length `c * |x|`. -/
 theorem padded_mem_NP (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     ntm.padded c ∈ Cslib.Complexity.NP encBits :=
-  ⟨Polynomial.C c * Polynomial.X, ntm.checkPadded, ntm.computableInPolyTime_checkPadded,
-    fun x => by simp [padded]⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.C c * Polynomial.X, ntm.checkPadded,
+    ntm.computableInPolyTime_checkPadded, fun x => by simp [padded]⟩
 
 /-- **Padded instances.** If `ntm` decides `A` within `t`, then the padded word
 `delimit (enc a) ++ u` is in the padded problem of `ntm` with `c` coins per bit exactly when
@@ -446,7 +446,7 @@ theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool
   have hout₁ (a : α) : ProbComp.eval (M_pad.runClosed (t₁ a) (enc a)) = PMF.pure (g a) := by
     rw [MultiTapePTM.eval_runClosed_ofDeterministic, htm_run a]; rfl
   -- Unpack `B ∈ NP encBits` into a halting fair-coin machine `M_NP`
-  obtain ⟨p, V, hV, hVer⟩ := hB
+  obtain ⟨p, V, hV, hVer⟩ := Cslib.Complexity.mem_NP.1 hB
   obtain ⟨k₁, State₁, hfinite₁, M_NP, c₁, d₁, heval₂, hhalt₂⟩ :=
     (isPPTOn_sampleVerify p hV).exists_halting_machine
   set t₂ : α → ℕ := fun a => c₁ * (t₁ a + 1) ^ d₁

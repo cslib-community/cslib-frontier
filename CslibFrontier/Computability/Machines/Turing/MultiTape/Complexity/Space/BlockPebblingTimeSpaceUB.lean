@@ -15,8 +15,6 @@ public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
@@ -28,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
@@ -1468,55 +1467,24 @@ private theorem virtCallee_query_inSpace (E : ScheduleSearch.Evaluator) (k' : �
     (P : OuterSearch.Parameters) :
     ComputableInSpace (virtCallee E k' P).query (encVirtCallee E) encNat
       (fun x => (encVirtCallee E x).length) := by
-  have hinner := snd encVirtArgs (Driver.encState E)
-  have hq := budget_comp_linear (Driver.machine_linearSpace E k' P).query hinner
-  exact (budget_natDiv hq (budget_const 2)).of_enc_eq fun _ => rfl
+  have _ := (Driver.machine_linearSpace E k' P).query
+  space [virtCallee]
 
 private theorem virtCallee_next_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
     ComputableInSpace (virtCallee E k' P).next
       (QueryMachine.encStateRead (encVirtCallee E)) (encVirtCallee E)
       (fun p => (QueryMachine.encStateRead (encVirtCallee E) p).length) := by
-  let encIn := QueryMachine.encStateRead (encVirtCallee E)
-  have hid : ComputableInSpace (fun p : VirtCalleeState E × Option Bool => p) encIn encIn
-      (fun p => (encIn p).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
-  have hst := fst' hid
-  have hphys := snd' hid
-  have hargs := fst' hst
-  have hinner := snd' hst
-  have hN := fst' hargs
-  have hmj := snd' hargs
-  have hmode := fst' hmj
-  have hj := snd' hmj
-  have hpos := budget_comp_linear (Driver.machine_linearSpace E k' P).query hinner
-  have h2N := budget_natMul (budget_const 2) hN
-  have h2N1 := budget_natSucc h2N
-  have h2N2 := budget_natSucc h2N1
-  have hlt2N := budget_natLt hpos h2N
-  have heven := budget_natIsZero (budget_natMod hpos (budget_const 2))
-  have heq2N := budget_natEq hpos h2N
-  have heq2N1 := budget_natEq hpos h2N1
-  have hidx := budget_natSub hpos h2N2
-  have hjsz := budget_comp_linear natSize hj
-  have hidx_lt := budget_natLt hidx hjsz
-  have hjbits : ComputableInSpace (fun p : VirtCalleeState E × Option Bool => encNat p.1.1.2.2)
-      encIn encBits (fun p => (encIn p).length) :=
+  have _ := (Driver.machine_linearSpace E k' P).query
+  have _ := (Driver.machine_linearSpace E k' P).next
+  have _ := natSize
+  have _ : ComputableInSpace (fun p : VirtCalleeState E × Option Bool => encNat p.1.1.2.2)
+      (QueryMachine.encStateRead (encVirtCallee E)) encBits
+      (fun p => (QueryMachine.encStateRead (encVirtCallee E) p).length) :=
     budget_comp_linear (of_inO (ComputableInO.of_eq (encIn := encNat) (encMid := encBits)
-      (f := encNat) fun _ => rfl)) hj
-  have hjbit := budget_comp_linear (bitsGetD false) (budget_prod hjbits hidx)
-  have hvbit :=
-    budget_ite hlt2N
-      (budget_ite heven (budget_const (some true)) hphys)
-      (budget_ite heq2N (budget_const (some false))
-        (budget_ite heq2N1 (budget_optionSome hmode)
-          (budget_ite hidx_lt (budget_optionSome hjbit) (budget_const none))))
-  have hnext_in := budget_comp_linear (Driver.machine_linearSpace E k' P).next
-    (budget_prod hinner hvbit)
-  refine (budget_prod hargs hnext_in).of_enc_eq ?_
-  rintro ⟨⟨⟨N, mode, j⟩, inner⟩, physBit⟩
-  refine congrArg (encVirtCallee E) (Prod.ext rfl (congrArg (fun b =>
-    (Driver.machine E k' P).next (inner, b)) ?_))
-  simp only [virtBit, decide_eq_true_eq]
+      (f := encNat) fun _ => rfl)) (by space)
+  dsimp only [virtCallee, virtBit]
+  space
 
 private theorem virtCallee_halted_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
@@ -1579,22 +1547,7 @@ private theorem streamRequest_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
     ComputableInSpace (streamRequest E k' P) encStreamCaller (encOption (encVirtCallee E))
       (fun s => (encStreamCaller s).length) := by
-  have hid : ComputableInSpace (fun s : StreamCaller => s) encStreamCaller encStreamCaller
-      (fun s => (encStreamCaller s).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
-  have hN := fst' hid
-  have hj := fst' (snd' hid)
-  have hph := fst' (snd' (snd' hid))
-  have hd_init := budget_const (encIn := encStreamCaller)
-    (Bs := fun s => (encStreamCaller s).length) (encB := Driver.encState E)
-    (Driver.machine E k' P).init
-  have hreq0 := budget_optionSome
-    (budget_prod (budget_prod hN (budget_prod (budget_const (encB := encBool) false) hj)) hd_init)
-  have hreq1 := budget_optionSome
-    (budget_prod (budget_prod hN (budget_prod (budget_const (encB := encBool) true) hj)) hd_init)
-  refine (budget_ite (budget_natEq hph (budget_const 0)) hreq0
-    (budget_ite (budget_natEq hph (budget_const 1)) hreq1 (budget_const none))).of_enc_eq ?_
-  rintro ⟨N, j, phase, bit⟩
-  simp only [streamRequest, decide_eq_true_eq]
+  space [streamRequest]
 
 private theorem streamResume_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
@@ -1602,60 +1555,32 @@ private theorem streamResume_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
         streamResume E k' P p.1 p.2)
       (encProd encStreamCaller (encVirtCallee E)) encStreamCaller
       (fun p => (encProd encStreamCaller (encVirtCallee E) p).length) := by
-  let encP := encProd encStreamCaller (encVirtCallee E)
-  have hid : ComputableInSpace (fun p : StreamCaller × VirtCalleeState E => p) encP encP
-      (fun p => (encP p).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
-  have hc := fst' hid
-  have hv := snd' hid
-  have hN := fst' hc
-  have hj := fst' (snd' hc)
-  have hph := fst' (snd' (snd' hc))
-  have hfin := budget_comp_linear (virtCallee_finish_inSpace E k' P) hv
-  have hhead : ComputableInSpace (fun w : List Bool => w.headD false) encBits encBool
-      (fun w => (encBits w).length) := of_inO (.of_linear (ListEncoding.headD false))
-  have hb := budget_comp_linear hhead hfin
-  have br1 := budget_prod hN (budget_prod hj
-    (budget_prod (budget_const (encB := encNat) 1) (budget_const (encB := encBool) false)))
-  have br3 := budget_prod hN (budget_prod hj
-    (budget_prod (budget_const (encB := encNat) 3) (budget_const (encB := encBool) false)))
-  have br2 := budget_prod hN (budget_prod hj
-    (budget_prod (budget_const (encB := encNat) 2) hb))
-  refine (budget_ite (budget_natEq hph (budget_const 0)) (budget_ite hb br1 br3) br2).of_enc_eq ?_
-  rintro ⟨⟨N, j, phase, _⟩, ⟨_, inner⟩⟩
-  simp only [streamResume, virtCallee, decide_eq_true_eq]
-  rfl
+  have hfin := budget_comp_linear (virtCallee_finish_inSpace E k' P)
+    (snd encStreamCaller (encVirtCallee E))
+  have _ : ComputableInSpace
+      (fun p : StreamCaller × VirtCalleeState E =>
+        ((Driver.machine E k' P).finish p.2.2).headD false)
+      (encProd encStreamCaller (encVirtCallee E)) encBool
+      (fun p => (encProd encStreamCaller (encVirtCallee E) p).length) :=
+    budget_comp_linear (of_inO (.of_linear (ListEncoding.headD false))) hfin
+  space [streamResume]
 
 private theorem streamCaller_next_inSpace :
     ComputableInSpace streamCaller.next (QueryMachine.encStateRead encStreamCaller)
       encStreamCaller (fun p => (QueryMachine.encStateRead encStreamCaller p).length) := by
-  have hc := fst encStreamCaller (encOption encBool)
-  have hN := fst' hc
-  have hj := fst' (snd' hc)
-  have hph := fst' (snd' (snd' hc))
-  have hinc := budget_prod hN
-    (budget_prod (budget_natSucc hj)
-      (budget_prod (budget_const (encB := encNat) 0) (budget_const (encB := encBool) false)))
-  refine (budget_ite (budget_natEq hph (budget_const 2)) hinc hc).of_enc_eq ?_
-  rintro ⟨⟨N, j, phase, bit⟩, _⟩
-  simp only [streamCaller, decide_eq_true_eq]
+  space [streamCaller]
 
 private theorem streamCaller_emit_inSpace :
     ComputableInSpace streamCaller.emit (QueryMachine.encStateRead encStreamCaller)
       encBits (fun p => (QueryMachine.encStateRead encStreamCaller p).length) := by
-  have hc := fst encStreamCaller (encOption encBool)
-  have hph := fst' (snd' (snd' hc))
-  have hbit := snd' (snd' (snd' hc))
-  have hsing := budget_comp_linear (of_finite (encB := encBits) (fun b : Bool => [b])) hbit
-  refine (budget_ite (budget_natEq hph (budget_const 2)) hsing (budget_const [])).of_enc_eq ?_
-  rintro ⟨⟨_, _, phase, bit⟩, _⟩
-  simp only [streamCaller, decide_eq_true_eq]
+  have _ := of_finite (encIn := encBool) (encB := encBits) (fun b : Bool => [b])
+  dsimp only [streamCaller]
+  space
 
 private theorem streamCaller_halted_inSpace :
     ComputableInSpace streamCaller.halted encStreamCaller encBool
       (fun s => (encStreamCaller s).length) := by
-  have hid : ComputableInSpace (fun s : StreamCaller => s) encStreamCaller encStreamCaller
-      (fun s => (encStreamCaller s).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
-  exact (budget_natEq (fst' (snd' (snd' hid))) (budget_const 3)).of_enc_eq fun _ => rfl
+  space [streamCaller]
 
 /-- Complete streaming query-machine driver: scans `w.length` via `InputLength.machine`, then runs
 `streamLoop` from `(w.length, 0, 0, false)`. -/
@@ -1694,25 +1619,24 @@ private theorem streamDriver_next_inSpace (E : ScheduleSearch.Evaluator) (k' : �
     ComputableInSpace (streamDriver E k' P).next
       (QueryMachine.encStateRead (encStreamDriver E)) (encStreamDriver E)
       (fun a => (QueryMachine.encStateRead (encStreamDriver E) a).length) := by
-  have hs := fst QueryMachine.InputLength.encState (encOption encBool)
-  have hinl := of_inO (ComputableInO.inl QueryMachine.InputLength.encState (encStreamLoop E))
-  have hinr := of_inO (ComputableInO.inr QueryMachine.InputLength.encState (encStreamLoop E))
-  have hinl_loop := of_inO (ComputableInO.inl encStreamCaller
-    (encProd encStreamCaller (encVirtCallee E)))
-  have hrun := budget_comp_linear hinl QueryMachine.InputLength.next_inSpace
-  have hstart_caller := budget_prod (fst' hs)
-    (budget_prod (budget_const (encB := encNat) 0)
-      (budget_prod (budget_const (encB := encNat) 0) (budget_const (encB := encBool) false)))
-  have hresume := budget_comp_linear hinr (budget_comp_linear hinl_loop hstart_caller)
-  have hhalt := budget_comp_linear QueryMachine.InputLength.halted_inSpace hs
-  have hleft := budget_ite hhalt hresume hrun
-  have hloop_next := QueryMachine.withCalls_next_inSpace streamCaller (virtCallee E k' P)
+  have _ := QueryMachine.InputLength.next_inSpace
+  have _ := QueryMachine.InputLength.halted_inSpace
+  have _ : ComputableInSpace QueryMachine.InputLength.State.index _ _ _ :=
+    QueryMachine.InputLength.query_inSpace
+  have _ := QueryMachine.withCalls_next_inSpace streamCaller (virtCallee E k' P)
     (streamRequest E k' P) (streamResume E k' P) encStreamCaller (encVirtCallee E)
     streamCaller_next_inSpace (virtCallee_next_inSpace E k' P)
     (virtCallee_halted_inSpace E k' P) (streamRequest_inSpace E k' P)
     (streamResume_inSpace E k' P)
-  have hright := budget_comp_linear hinr hloop_next
-  exact sumElimFst hleft hright
+  dsimp only [streamDriver]
+  refine sumElimFst
+    (f := fun p : QueryMachine.InputLength.State × Option Bool =>
+      if QueryMachine.InputLength.machine.halted p.1 then
+        Sum.inr (Sum.inl (p.1.index, 0, 0, false))
+      else Sum.inl (QueryMachine.InputLength.machine.next p))
+    (g := fun p => Sum.inr ((streamLoop E k' P).next p)) ?_ ?_
+  · space
+  · space
 
 private theorem streamDriver_emit_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :

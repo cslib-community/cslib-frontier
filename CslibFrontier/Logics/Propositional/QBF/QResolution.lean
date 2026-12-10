@@ -14,9 +14,9 @@ public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.CNF.Tautology
 public import CslibFrontier.Computability.DecisionTree.InnerProduct
 public import CslibFrontier.Foundations.Data.BitString.Parity
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Logics.Propositional.CNF.Restrict
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 
@@ -1703,22 +1703,14 @@ private theorem card_filter_eq_zero_coord {n : ℕ} (i : Fin n) :
 
 private theorem card_filter_ne_zero_coord {n : ℕ} (hn : 1 ≤ n) (i : Fin n) :
     (Finset.univ.filter fun ρ : Fin n → Fin 3 => ρ i ≠ 0).card = 2 * 3 ^ (n - 1) := by
-  have hpart := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin n → Fin 3)))
-    (p := fun ρ => ρ i = 0)
-  rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
-    card_filter_eq_zero_coord i] at hpart
-  have hpow : 3 ^ n = 3 * 3 ^ (n - 1) := by
-    cases n with
-    | zero => omega
-    | succ m =>
-      simp only [Nat.succ_sub_one, pow_succ]
-      ring
-  have hne : (Finset.univ.filter fun ρ : Fin n → Fin 3 => ¬ ρ i = 0) =
-      Finset.univ.filter fun ρ : Fin n → Fin 3 => ρ i ≠ 0 := by
-    ext ρ
-    simp
-  rw [hne] at hpart
-  omega
+  change (Finset.univ.filter fun ρ : Fin n → Fin 3 => ¬ ρ i = 0).card = 2 * 3 ^ (n - 1)
+  rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
+    Fintype.card_fin, card_filter_eq_zero_coord i]
+  cases n with
+  | zero => omega
+  | succ m =>
+    rw [Nat.succ_sub_one, pow_succ]
+    omega
 
 private theorem three_mul_sum_rhoFixed (n : ℕ) (hn : 1 ≤ n) :
     3 * ∑ ρ : Fin n → Fin 3, (rhoFixed ρ).card = 2 * n * 3 ^ n := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.P
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 import CslibFrontier.Foundations.Data.List.Subperm
@@ -183,9 +184,8 @@ private instance : WordEncoding DenseLoopOut := ⟨2, encDenseLoopOut⟩
 
 /-! ## Private Preprocessing: Retag Local Edge IDs, Deduplicate, Compact -/
 
-private def retagEdgeStep (x : RetagEnv × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst x
-  let idx := Prod.snd x
+private def retagEdgeBody (x : (RetagEnv × ℕ) × Unit) : Memory.Prog Unit := do
+  let ((env, idx), _) := x
   let u ← Memory.read (env.srcBase + 4 * idx)
   let v ← Memory.read (env.srcBase + 4 * idx + 1)
   let wt ← Memory.read (env.srcBase + 4 * idx + 2)
@@ -193,68 +193,53 @@ private def retagEdgeStep (x : RetagEnv × ℕ) : Memory.Prog ℕ := do
   Memory.write (env.dstBase + 4 * idx + 1) v
   Memory.write (env.dstBase + 4 * idx + 2) wt
   Memory.write (env.dstBase + 4 * idx + 3) idx
-  pure (idx + 1)
 
-private def retagEdgeStepSafe (w : ℕ) (x : RetagEnv × ℕ) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let idx := Prod.snd x
-  Fits w 16 ∧ Fits w (idx + 1) ∧ Fits w (env.srcBase + 4 * idx + 3) ∧
-    Fits w (env.dstBase + 4 * idx + 4) ∧
+private def retagEdgeBodySafe (w : ℕ) (x : (RetagEnv × ℕ) × Unit) (s : Memory.State) : Prop :=
+  let ((env, idx), _) := x
+  Fits w 16 ∧ Fits w (env.srcBase + 4 * idx + 3) ∧ Fits w (env.dstBase + 4 * idx + 4) ∧
     env.srcBase + 4 * idx + 3 < s.frontier ∧ env.dstBase + 4 * idx + 4 ≤ s.frontier
 
-private theorem realizes_retagEdgeStep_history : Realizes .exact
-    retagEdgeStep (appendWords encRetagEnv wordWords) wordWords
-    (fun w d s => retagEdgeStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (retagEdgeStep d)))
-    (fun _ _ => 0) := by
-  unfold retagEdgeStep
-  realize
-  all_goals
-    obtain ⟨⟨h16, hfit, hsrc, hdst, _, _⟩, hv⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-      Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
-  all_goals fits
-
-private theorem realizes_retagEdgeStep : Realizes .exact
-    retagEdgeStep (appendWords encRetagEnv wordWords) wordWords
-    retagEdgeStepSafe (fun _ _ => 0) :=
-  realizes_retagEdgeStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
+private theorem realizes_retagEdgeBody : Realizes .exact
+    retagEdgeBody WordEncoding.encode WordEncoding.encode
+    retagEdgeBodySafe (fun _ _ => 0) := by
+  have hraw : Realizes .exact retagEdgeBody WordEncoding.encode WordEncoding.encode
+      (fun w d s => retagEdgeBodySafe w d s ∧
+        (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (retagEdgeBody d)))
+      (fun _ _ => 0) := by
+    unfold retagEdgeBody
+    realize
+    all_goals
+      obtain ⟨⟨h16, hsrc, hdst, _, _⟩, hv⟩ := h
+      dsimp only [StateTransitionSpec.clientHistory] at hv
+      simp_all only [StateTransitionSpec.runClient_lift_bind',
+        StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
+        Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
+    all_goals fits
+  exact hraw.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
 private def retagLocalEdgesProg (a : RetagArgs) : Memory.Prog ℕ := do
   let out ← Memory.allocBlockDirty (4 * a.count)
-  let _ ← iterate retagEdgeStep ⟨a.edgeBase, out.base⟩ a.count 0
+  forRangeFoldProg retagEdgeBody ⟨a.edgeBase, out.base⟩ a.count ()
   pure out.base
 
-private theorem memoryCost_retagEdgeStep (x : RetagEnv × ℕ) (t : Memory.State) :
-    memoryCost (retagEdgeStep x) t = 7 := by
-  dsimp only [retagEdgeStep]
+private theorem memoryCost_retagEdgeBody (x : (RetagEnv × ℕ) × Unit) (t : Memory.State) :
+    memoryCost (retagEdgeBody x) t = 7 := by
+  dsimp only [retagEdgeBody]
   prog_cost
 
 private theorem memoryCost_retagLocalEdgesProg (a : RetagArgs) (s : Memory.State) :
     memoryCost (retagLocalEdgesProg a) s = 7 * a.count + 1 := by
-  have hiter : ∀ (env : RetagEnv) (k idx : ℕ) (t : Memory.State),
-      memoryCost (iterate retagEdgeStep env k idx) t = 7 * k := by
-    intro env k
-    induction k with
-    | zero =>
-      intro _ _
-      simp [iterate, memoryCost_pure]
-    | succ k ih =>
-      intro idx t
-      change memoryCost (retagEdgeStep (env, idx) >>= iterate retagEdgeStep env k) t = _
-      prog_cost [memoryCost_retagEdgeStep, ih]
   dsimp only [retagLocalEdgesProg, Memory.allocBlockDirty]
   rw [bind_assoc]
-  prog_cost [hiter, clientState_allocDirty]
+  prog_cost [memoryCost_forRangeFoldProg_eq (fun _ _ => memoryCost_retagEdgeBody _),
+    clientState_allocDirty]
 
 private theorem retagLocalEdgesProg_word_spec {w edgeBase count : ℕ} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hin_lt : edgeBase + 4 * count ≤ s.frontier)
     (hfit : Fits w (s.frontier + 4 * count)) :
-    iterationSafe retagEdgeStep retagEdgeStepSafe w
-      ⟨edgeBase, s.frontier⟩ count 0 ⟨s.mem, s.frontier + 4 * count⟩ ∧
+    forRangeFoldSafe retagEdgeBody retagEdgeBodySafe w
+      ⟨edgeBase, s.frontier⟩ count () ⟨s.mem, s.frontier + 4 * count⟩ ∧
     Memory.FramedTriple w s (retagLocalEdgesProg ⟨edgeBase, count⟩) (7 * count + 1) ∅
       fun outBase s' =>
         outBase = s.frontier ∧
@@ -266,30 +251,28 @@ private theorem retagLocalEdgesProg_word_spec {w edgeBase count : ℕ} {s : Memo
           s'.mem (outBase + 4 * i + 2) = s.mem (edgeBase + 4 * i + 2) ∧
           s'.mem (outBase + 4 * i + 3) = i := by
   let S : Set ℕ := Set.Ico s.frontier (s.frontier + 4 * count)
-  have hfit_m1 : Fits w (count + 1) := by rcases count with _ | m <;> fits
-  obtain ⟨hsafe, hit⟩ := Memory.FramedTriple.iterate (w := w)
-    (s := ⟨s.mem, s.frontier + 4 * count⟩) (body := retagEdgeStep)
-    (safe := retagEdgeStepSafe) (d := ⟨edgeBase, s.frontier⟩) (c := 7) (n := count) (S := S)
-    (fun k a t => (a = k ∧ t.frontier = s.frontier + 4 * count ∧
+  obtain ⟨hsafe, hit⟩ := forRangeFoldProg_framed (w := w)
+    (s := ⟨s.mem, s.frontier + 4 * count⟩) (body := retagEdgeBody)
+    (bodySafe := retagEdgeBodySafe) (env := ⟨edgeBase, s.frontier⟩) (c := 7) (n := count)
+    (init := ()) (S := S)
+    (fun k _ t => (t.frontier = s.frontier + 4 * count ∧
       ∀ i < k,
         t.mem (s.frontier + 4 * i) = s.mem (edgeBase + 4 * i) ∧
         t.mem (s.frontier + 4 * i + 1) = s.mem (edgeBase + 4 * i + 1) ∧
         t.mem (s.frontier + 4 * i + 2) = s.mem (edgeBase + 4 * i + 2) ∧
         t.mem (s.frontier + 4 * i + 3) = i) ∧ Memory.WellFormed w t)
-    ⟨⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, ⟨hfit, hwf.mem_fits⟩⟩
-    (fun k hk a t ⟨⟨ha, htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => by
-      subst a
+    ⟨⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, ⟨hfit, hwf.mem_fits⟩⟩
+    (fun k hk _ t ⟨⟨htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => by
       have hin_eq : ∀ q < 3, t.mem (edgeBase + 4 * k + q) = s.mem (edgeBase + 4 * k + q) :=
         fun q hq => hframe _ (Nat.lt_of_lt_of_le (by omega) (Nat.le_add_right _ _))
           (by region_omega)
       refine ⟨?_, Memory.FramedTriple.wellFormed hwt ?_⟩
-      · dsimp only [retagEdgeStepSafe]
-        exact ⟨h16, by fits, by fits, by fits, by omega, by omega⟩
-      unfold retagEdgeStep
+      · dsimp only [retagEdgeBodySafe]
+        exact ⟨h16, by fits, by fits, by omega, by omega⟩
+      unfold retagEdgeBody
       framed_walk
       all_goals try exact hwt.mem_fits _
-      refine ⟨rfl, htfr, fun i hi => ?_⟩
-      dsimp only
+      refine ⟨htfr, fun i hi => ?_⟩
       by_cases hik : i = k
       · subst i
         have h0 := hin_eq 0 (by decide)
@@ -301,7 +284,7 @@ private theorem retagLocalEdgesProg_word_spec {w edgeBase count : ℕ} {s : Memo
         refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> simp [hp])
     fun _ _ h _ => h
   refine ⟨hsafe, ((Memory.FramedTriple.allocBlockDirty_bind hfit (hit.call (c₂ := 0) subset_rfl
-    fun _ _ ⟨⟨_, hfr, hvals⟩, hw⟩ _ => Memory.FramedTriple.pure ⟨rfl, hfr, hw, hvals⟩))
+    fun _ _ ⟨⟨hfr, hvals⟩, hw⟩ _ => Memory.FramedTriple.pure ⟨rfl, hfr, hw, hvals⟩))
     |>.frame_empty_of_ge_frontier (S := S) fun _ ha => (Set.mem_Ico.mp ha).1).mono
     le_rfl fun _ _ h => h⟩
 
@@ -310,26 +293,12 @@ private theorem realizes_retagLocalEdgesProg : Realizes .exact
     (fun w a s => Fits w 16 ∧ a.edgeBase + 4 * a.count ≤ s.frontier ∧
       Fits w (s.frontier + 4 * a.count))
     (fun _ _ => 0) := by
-  have hraw : Realizes .exact retagLocalEdgesProg WordEncoding.encode WordEncoding.encode
-      (fun w a s => Fits w 16 ∧ Fits w (s.frontier + 4 * a.count) ∧
-        iterationSafe (fun x : (RetagArgs × Block) × ℕ =>
-          let args := Prod.fst (Prod.fst x)
-          let blk := Prod.snd (Prod.fst x)
-          retagEdgeStep (⟨args.edgeBase, blk.base⟩, Prod.snd x))
-          (fun w x s =>
-            let args := Prod.fst (Prod.fst x)
-            let blk := Prod.snd (Prod.fst x)
-            retagEdgeStepSafe w (⟨args.edgeBase, blk.base⟩, Prod.snd x) s)
-          w (a, ⟨s.frontier, 4 * a.count⟩) a.count 0 ⟨s.mem, s.frontier + 4 * a.count⟩)
-      (fun _ _ => 0) := by
-    unfold retagLocalEdgesProg
-    realize [realizes_allocBlockDirty, realizes_retagEdgeStep]
-    · have := h.2.1
-      fits
-    · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
-  refine hraw.consequence (fun w a s _ hmem ⟨h16, hin_lt, hfit⟩ => ?_) (fun _ _ => le_rfl)
-  exact ⟨h16, hfit, iterationSafe_imp (retagLocalEdgesProg_word_spec h16 hmem hin_lt hfit).1
-    (fun _ => rfl) (fun _ _ hs => hs)⟩
+  have hloop := realizes_forRangeFoldProg realizes_retagEdgeBody fun x t => by
+    simp [memoryCost_retagEdgeBody]
+  unfold retagLocalEdgesProg
+  realize [realizes_allocBlockDirty, hloop]
+  · exact h.2.2.of_le (by omega)
+  · exact (retagLocalEdgesProg_word_spec h.1 hmem h.2.1 h.2.2).1
 
 private theorem retagLocalEdgesProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
     {s : Memory.State} (h16 : Fits w 16) (hwf : Memory.WellFormed w s)

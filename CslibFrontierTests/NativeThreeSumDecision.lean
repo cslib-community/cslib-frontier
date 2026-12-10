@@ -4,7 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Intermediates
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 
 /-! # Live complete ordinary-host clients
 

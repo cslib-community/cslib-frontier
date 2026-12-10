@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Data.Matrix.Permanent.FixedPointTruncation
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Perturbation
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import Mathlib.Basic.Real.Basic
 import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.NormNum

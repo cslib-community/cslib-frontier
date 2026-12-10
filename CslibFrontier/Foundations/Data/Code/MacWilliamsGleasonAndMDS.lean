@@ -29,6 +29,7 @@ public import Mathlib.Data.Rat.Defs
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Defs
@@ -1110,8 +1111,7 @@ private theorem pless_binomial_moment_of_le {F : Type u} [Field F] [Fintype F] [
       coeff_C_add_X_pow_mul_X_pow _ hr]
     simp_rw [mul_ite, mul_zero]
     rw [sum_range_ite_le hr]
-    simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_sum, mul_sum]
-    refine sum_congr rfl fun _ _ => by ring
+    sum_ring [Nat.cast_mul, Nat.cast_pow, Nat.cast_sum]
   rw [hlhs, hrhs] at hφ
   have hnat :
       q ^ Module.finrank F (orthoDualCode C) *
@@ -1226,10 +1226,7 @@ private theorem pow_eq_sum_stirlingSnd (x : ℕ) :
             x.choose (k + 1) =
         (∑ k ∈ range (m + 1), (k + 1).factorial * stirlingSnd m k * x.choose (k + 1)) +
           ∑ k ∈ range (m + 1),
-            (k + 1).factorial * ((k + 1) * stirlingSnd m (k + 1)) * x.choose (k + 1) by
-        rw [← sum_add_distrib]
-        refine sum_congr rfl fun k _ => ?_
-        ring]
+            (k + 1).factorial * ((k + 1) * stirlingSnd m (k + 1)) * x.choose (k + 1) by sum_ring]
     congr 1
     rw [sum_range_succ']
     simp only [zero_mul, mul_zero, add_zero]
@@ -1280,10 +1277,7 @@ theorem pless_power_moment {F : Type u} [Field F] [Fintype F] [DecidableEq F] {n
         ∑ r ∈ range (M + 1),
           r.factorial * stirlingSnd m r * q ^ (m - r) *
             ∑ j ∈ range (r + 1), weightCount (orthoDualCode C) j * (n - j).choose (r - j) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun r _ => ?_
-    rw [pless_binomial_moment C]
-    ring
+    sum_ring [q, pless_binomial_moment C]
   rw [hstep]
   congr 1
   have hswap :
@@ -1461,10 +1455,7 @@ private theorem pow_mul_krawtchoukInt_eq_sum_powersetCard {α : Type u} [Fintype
   rw [← hbij]
   simp only [S, sum_sigma, sum_const, card_product, card_powersetCard, hDcard, hEcard,
     nsmul_eq_mul, Nat.cast_mul]
-  unfold krawtchoukInt
-  rw [mul_sum]
-  refine sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [krawtchoukInt]
 
 /-- All-alphabet MacWilliams–Delsarte `ℤ`-positivity [Delsarte1973]: for every finite alphabet
 `α`, unrestricted code `C : Finset (Fin n → α)`, and `k : ℕ`,
@@ -1481,24 +1472,7 @@ theorem sum_krawtchoukInt_vecHammingDist_nonneg {α : Type u} [Fintype α] [Deci
           ∑ T ∈ (univ : Finset (Fin n)).powersetCard k,
             ∑ f : T → α, (∑ x ∈ C, krawtchoukVec x T f) ^ 2 := by
       simp_rw [mul_sum, pow_mul_krawtchoukInt_eq_sum_powersetCard]
-      calc
-        ∑ x ∈ C, ∑ y ∈ C, ∑ T ∈ (univ : Finset (Fin n)).powersetCard k,
-            ∑ f : T → α, krawtchoukVec x T f * krawtchoukVec y T f
-          = ∑ x ∈ C, ∑ T ∈ (univ : Finset (Fin n)).powersetCard k,
-              ∑ y ∈ C, ∑ f : T → α, krawtchoukVec x T f * krawtchoukVec y T f := by
-              refine sum_congr rfl fun _ _ => sum_comm
-        _ = ∑ T ∈ (univ : Finset (Fin n)).powersetCard k,
-              ∑ x ∈ C, ∑ f : T → α, ∑ y ∈ C, krawtchoukVec x T f * krawtchoukVec y T f := by
-              rw [sum_comm]
-              refine sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_comm
-        _ = ∑ T ∈ (univ : Finset (Fin n)).powersetCard k,
-              ∑ f : T → α, (∑ x ∈ C, krawtchoukVec x T f) ^ 2 := by
-              refine sum_congr rfl fun T _ => ?_
-              rw [sum_comm]
-              refine sum_congr rfl fun f _ => ?_
-              rw [sq, sum_mul]
-              refine sum_congr rfl fun x _ => ?_
-              rw [mul_sum]
+      sum_ring
     have hsq :
         0 ≤ ∑ T ∈ (univ : Finset (Fin n)).powersetCard k,
           ∑ f : T → α, (∑ x ∈ C, krawtchoukVec x T f) ^ 2 :=
@@ -1594,19 +1568,7 @@ theorem card_code_le_delsarte_rat {α : Type u} [Fintype α] [DecidableEq α] {n
           ∑ x ∈ C, ∑ y ∈ C, f (vecHammingDist x y) =
             ∑ k ∈ range (n + 1),
               c k * ((∑ x ∈ C, ∑ y ∈ C, krawtchoukInt q n k (vecHammingDist x y) : ℤ) : ℚ) := by
-        simp only [f, Int.cast_sum]
-        calc
-          ∑ x ∈ C, ∑ y ∈ C,
-              ∑ k ∈ range (n + 1), c k * (krawtchoukInt q n k (vecHammingDist x y) : ℚ)
-            = ∑ x ∈ C, ∑ k ∈ range (n + 1),
-                ∑ y ∈ C, c k * (krawtchoukInt q n k (vecHammingDist x y) : ℚ) := by
-                refine sum_congr rfl fun _ _ => sum_comm
-          _ = ∑ k ∈ range (n + 1), ∑ x ∈ C,
-                ∑ y ∈ C, c k * (krawtchoukInt q n k (vecHammingDist x y) : ℚ) := sum_comm
-          _ = ∑ k ∈ range (n + 1),
-                c k * ∑ x ∈ C, ∑ y ∈ C, (krawtchoukInt q n k (vecHammingDist x y) : ℚ) := by
-                refine sum_congr rfl fun k _ => ?_
-                simp_rw [mul_sum]
+        sum_ring [f, Int.cast_sum]
       rw [hswap, sum_range_succ']
       have hk0 :
           c 0 * ((∑ x ∈ C, ∑ y ∈ C, krawtchoukInt q n 0 (vecHammingDist x y) : ℤ) : ℚ) =
@@ -1815,10 +1777,7 @@ private theorem sum_alternating_choose_mul_choose {s t : ℕ} (hts : t ≤ s) :
         (s.choose t : ℤ) *
           ∑ j ∈ range (s - t + 1), (-1 : ℤ) ^ j * (1 : ℤ) ^ (s - t - j) *
             ((s - t).choose j : ℤ) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun j _ => ?_
-    simp only [one_pow, mul_one]
-    ring
+    sum_ring [one_pow]
   rw [hpull, ← add_pow]
   norm_num
   rcases eq_or_ne s t with rfl | hne
@@ -1978,8 +1937,7 @@ private theorem binomial_inversion_range {k t : ℕ} (htk : t < k) (B M : ℕ �
       have hpull :
           ∑ r ∈ Icc t s, (-1 : ℤ) ^ (r - t) * (r.choose t : ℤ) * (B s * (s.choose r : ℤ)) =
             B s * ∑ r ∈ Icc t s, (-1 : ℤ) ^ (r - t) * (s.choose r : ℤ) * (r.choose t : ℤ) := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
+        sum_ring
       rw [hpull, sum_alternating_choose_mul_choose hts]
       rcases eq_or_ne s t with rfl | hne
       · simp
@@ -2613,9 +2571,7 @@ private theorem dvd_selfDual_macw_diff {F : Type*} [Field F] [Fintype F] [Decida
       conv_lhs =>
         lhs
         rw [poly_eq_sum_range (coeff_weightPoly_gt C)]
-      rw [← hs_sum, map_sum, ← sum_sub_distrib]
-      refine sum_congr rfl fun w _ => ?_
-      ring
+      sum_ring [← hs_sum, map_sum]
     rw [heq]
     refine dvd_sum fun w _ => ?_
     by_cases hw0 : (weightPoly C).coeff w = 0
@@ -3149,11 +3105,7 @@ private theorem gleason_quotient_deg_bound {q : ℤ} {d₀ r_step s eig m : ℕ}
 private theorem macwPoly_sub_C_mul (q : ℤ) (N : ℕ) (a : ℤ) (p r : Polynomial ℤ) :
     macwPoly q N (p - Polynomial.C a * r) =
       macwPoly q N p - Polynomial.C a * macwPoly q N r := by
-  unfold macwPoly
-  rw [mul_sum, ← sum_sub_distrib]
-  exact sum_congr rfl fun _ _ => by
-    simp only [Polynomial.coeff_sub, Polynomial.coeff_C_mul, map_sub, map_mul]
-    ring
+  sum_ring [macwPoly, Polynomial.coeff_sub, Polynomial.coeff_C_mul, map_sub, map_mul]
 
 private theorem gleason_exists_unified (q : ℤ) (d₀ r_step s eig : ℕ)
     (hd₀ : 1 ≤ d₀) (hs : 1 ≤ s) (heig : 1 ≤ eig)

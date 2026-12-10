@@ -271,8 +271,7 @@ private theorem indexed_mem (n : ℕ) (x : Data 12) (hstride : 3 ≤ x.regs stri
       simp only [Nat.zero_mul, Nat.mul_zero, Nat.add_zero, afterSlots]
       rw [outside_mem n _ (stepData x) (Or.inl (by omega)),
         outside_mem n (_ + 1) (stepData x) (Or.inl (by omega))]
-      update_simp [step_mem]
-      exact ⟨rfl, rfl⟩
+      update_simp [step_mem] using ⟨rfl, rfl⟩
     · have hnext : (stepData x).regs source + n * (stepData x).regs stride ≤
           (stepData x).regs target := by rw [ha, hs, hb]; stride_omega
       have h := ih (stepData x) (hs ▸ hstride) hnext i (by omega)

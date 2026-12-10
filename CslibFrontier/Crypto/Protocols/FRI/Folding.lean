@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.Degree.Operations
@@ -397,8 +398,7 @@ theorem foldComp_eval {g ω : F} {a N : ℕ} (hg : g ≠ 0) (ha : (a : F) ≠ 0)
         (polyComp a p u).eval (cosetPoint (g ^ a) (ω ^ a) N j))) =
       (if u = r then (a : F) else 0) * ((g * ω ^ j.val) ^ u.val *
         (polyComp a p u).eval (cosetPoint (g ^ a) (ω ^ a) N j)) := by
-    rw [← sum_primitiveRoot_mul_inv (isPrimitiveRoot_fiber hN hω) u r, Finset.sum_mul]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [← sum_primitiveRoot_mul_inv (isPrimitiveRoot_fiber hN hω) u r]
   simp_rw [hmul]
   simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
     ← mul_assoc, inv_mul_cancel₀ (mul_ne_zero ha (pow_ne_zero r.val hx0)), one_mul]
@@ -656,9 +656,8 @@ private theorem card_filter_poly_eq_le {a : ℕ} (u v : Fin a → F) (hne : u �
       (∑ r : Fin a, z ^ r.val * u r) = ∑ r : Fin a, z ^ r.val * v r) ⊆ P.roots.toFinset := by
     intro z hz
     rw [Multiset.mem_toFinset, mem_roots hP_ne, IsRoot.def]
-    simp only [P, eval_finsetSum, eval_monomial, mul_comm _ (z ^ _), mul_sub,
-      Finset.sum_sub_distrib]
-    exact sub_eq_zero.mpr (Finset.mem_filter.mp hz).2
+    rw [← sub_eq_zero.mpr (Finset.mem_filter.mp hz).2]
+    sum_ring [P, eval_finsetSum, eval_monomial]
   calc _ ≤ P.roots.toFinset.card := Finset.card_le_card hsub
     _ ≤ P.roots.card := Multiset.toFinset_card_le _
     _ ≤ P.natDegree := card_roots' P

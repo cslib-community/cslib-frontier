@@ -59,6 +59,8 @@ following [ItsyksonSmirnov2026], [RobertsonSeymour1986], and [CyganEtAl2015]:
 
 * `Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`: exact cycle-space cardinality
   identity on connected multigraphs.
+* `Cslib.Multigraph.exists_giant_compOf`: deleting fewer than `minBalancedCut ends` edges from a
+  multigraph with `2 ≤ |V|` leaves a unique giant connected component of size `> 2 |V| / 3`.
 * `Cslib.Multigraph.lt_card_edgeCut_of_isInseparable`: edge-cut lower bound from inseparability.
 * `Cslib.Multigraph.lt_three_mul_cycleRank_of_bridgeless`: bridgeless cycle-rank separator bound.
 * `Cslib.Multigraph.treewidth_le_max_of_bridgeCut`: bridge-cut treewidth preservation.
@@ -557,6 +559,65 @@ theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V}
     · have hrk : cycleRank ends (insert e F) = cycleRank ends F := by
         simp only [cycleRank, Finset.card_insert_of_notMem he, hnc]; omega
       rw [hrk, ← hcs, ih]
+
+omit [DecidableEq E] in
+/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` and `2 ≤ |V|`, then
+`graphWithout ends F` has a connected component containing strictly more than `2 |V| / 3` vertices
+(so every other component has strictly fewer than `|V| / 3` vertices). -/
+theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fintype.card V)
+    (hF : F.card < minBalancedCut ends) :
+    ∃ v₀ : V, 2 * Fintype.card V < 3 * (compOf ends F v₀).card := by
+  classical
+  let comps := components ends F
+  have hcomps_disj : (comps : Set (Finset V)).PairwiseDisjoint id := fun _ h₁ _ h₂ hne => by
+    obtain ⟨u, _, rfl⟩ := mem_image.1 h₁
+    obtain ⟨v, _, rfl⟩ := mem_image.1 h₂
+    exact (compOf_eq_or_disjoint ends F u v).resolve_left hne
+  have hcomps_cover : comps.biUnion id = univ := eq_univ_iff_forall.2 fun u =>
+    mem_biUnion.2 ⟨compOf ends F u, mem_image_of_mem _ (mem_univ u), self_mem_compOf ends F u⟩
+  have hbig : ∃ v₀ : V, Fintype.card V < 2 * (compOf ends F v₀).card := by
+    by_contra hall
+    push Not at hall
+    by_cases hmid : ∃ v : V, Fintype.card V ≤ 3 * (compOf ends F v).card
+    · obtain ⟨v, hv⟩ := hmid
+      have hcut := minBalancedCut_le_card_edgeCut ends hv (by have := hall v; omega)
+      have hsub := card_le_card (edgeCut_compOf_subset ends F v)
+      omega
+    · push Not at hmid
+      let P := comps.powerset.filter fun T => Fintype.card V ≤ 3 * (T.biUnion id).card
+      obtain ⟨T, hTP, hTmin⟩ := P.exists_min_image card
+        ⟨comps, mem_filter.2 ⟨mem_powerset.2 Subset.rfl, by rw [hcomps_cover, card_univ]; omega⟩⟩
+      have hTsub : T ⊆ comps := mem_powerset.1 (mem_filter.1 hTP).1
+      have hTge : Fintype.card V ≤ 3 * (T.biUnion id).card := (mem_filter.1 hTP).2
+      obtain ⟨C, hCT⟩ : T.Nonempty := T.eq_empty_or_nonempty.resolve_left fun h => by
+        simp only [h, biUnion_empty, card_empty, mul_zero] at hTge
+        omega
+      obtain ⟨v, _, rfl⟩ := mem_image.1 (hTsub hCT)
+      let T' := T.erase (compOf ends F v)
+      have hT'lt : 3 * (T'.biUnion id).card < Fintype.card V := by_contra fun hge =>
+        not_lt.2 (hTmin T' (mem_filter.2
+          ⟨mem_powerset.2 ((erase_subset _ _).trans hTsub), not_lt.1 hge⟩))
+          (card_erase_lt_of_mem hCT)
+      have hdisj : Disjoint (compOf ends F v) (T'.biUnion id) :=
+        (disjoint_biUnion_right _ _ _).2 fun C' hC' =>
+          hcomps_disj (hTsub hCT) (hTsub (mem_of_mem_erase hC')) (mem_erase.1 hC').1.symm
+      have hcard_split : (T.biUnion id).card = (T'.biUnion id).card + (compOf ends F v).card := by
+        rw [← insert_erase hCT, biUnion_insert, id, card_union_of_disjoint hdisj, add_comm]
+      have hcut := minBalancedCut_le_card_edgeCut ends hTge (by have := hmid v; omega)
+      have hsub := card_le_card (s := edgeCut ends (T.biUnion id)) (t := F) fun e he => by
+        obtain ⟨a, ha, b, hb, hab⟩ := mem_edgeCut.1 he
+        obtain ⟨C', hC'T, haC'⟩ := mem_biUnion.1 ha
+        obtain ⟨u, _, rfl⟩ := mem_image.1 (hTsub hC'T)
+        exact edgeCut_compOf_subset ends F u (mem_edgeCut.2 ⟨a, haC', b,
+          mem_compl.2 fun hbC' => mem_compl.1 hb (mem_biUnion.2 ⟨_, hC'T, hbC'⟩), hab⟩)
+      omega
+  obtain ⟨v₀, hv₀⟩ := hbig
+  refine ⟨v₀, ?_⟩
+  have hScard := card_compl_add_card (compOf ends F v₀)
+  have hScut : (edgeCut ends (compOf ends F v₀)ᶜ).card < minBalancedCut ends :=
+    (edgeCut_compl ends _).symm ▸ lt_of_le_of_lt (card_le_card (edgeCut_compOf_subset ends F v₀)) hF
+  have hSlt := three_mul_card_lt_of_card_edgeCut_lt hScut (by omega)
+  omega
 
 open scoped Classical in
 /-- Induced sub-multigraph endpoints on a vertex subset `S` and internal edge subset `ES`. -/

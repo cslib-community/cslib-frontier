@@ -15,6 +15,7 @@ public import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.MachineLearning.PACLearning.Compression.Shattering
 import CslibFrontier.MachineLearning.PACLearning.Compression.VCDimension
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.MeasureTheory.Measure.Real
@@ -133,31 +134,22 @@ Assouad's dual VC bound `d* ≤ 2 ^ (d + 1) - 1` (`O(d · 2 ^ d)`). -/
 
 private theorem exp_five_gt_144 : (144 : ℝ) < Real.exp 5 := by
   have he : (2.718 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  calc (144 : ℝ) < (2.718 : ℝ) ^ 5 := by norm_num
-    _ < (Real.exp 1) ^ 5 := by gcongr
-    _ = Real.exp (5 : ℝ) := by rw [← Real.exp_natCast_mul]; norm_num
+  have h144 : (144 : ℝ) < (2.718 : ℝ) ^ 5 := by norm_num
+  real_log [h144, he]
 
-private theorem log_144_lt_five : Real.log 144 < 5 := by
-  rw [← Real.log_exp (5 : ℝ)]
-  exact Real.log_lt_log (by norm_num) exp_five_gt_144
+private theorem log_144_lt_five : Real.log 144 < 5 := by real_log [exp_five_gt_144]
 
 private theorem log_lt_half_of_sq_lt_exp {a : ℝ} (n : ℕ) (ha : 0 < a)
     (h : a ^ 2 < Real.exp (n : ℝ)) : Real.log a < (n : ℝ) / 2 := by
-  have hlog : Real.log (a ^ 2) < n := by
-    rw [← Real.log_exp (n : ℝ)]
-    exact Real.log_lt_log (pow_pos ha 2) h
-  rw [Real.log_pow] at hlog
-  cast_linarith
+  real_log [h]
 
 private theorem log_8_lt_five_div_two : Real.log 8 < 5 / 2 :=
   log_lt_half_of_sq_lt_exp 5 (by norm_num) (by cast_linarith [exp_five_gt_144])
 
 private theorem log_60_lt_nine_div_two : Real.log 60 < 9 / 2 := by
   have he : (2.718 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  refine log_lt_half_of_sq_lt_exp 9 (by norm_num) ?_
-  calc (60 : ℝ) ^ 2 < (2.718 : ℝ) ^ 9 := by norm_num
-    _ < (Real.exp 1) ^ 9 := by gcongr
-    _ = Real.exp ((9 : ℕ) : ℝ) := by rw [← Real.exp_natCast_mul]; norm_num
+  have h60 : (60 : ℝ) ^ 2 < (2.718 : ℝ) ^ 9 := by norm_num
+  real_log [h60, he]
 
 private theorem vcSampleSize_one_third_half_pos (d : ℕ) :
     0 < vcSampleSize d (1 / 3) (1 / 2) := by

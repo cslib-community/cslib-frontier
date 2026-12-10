@@ -25,6 +25,7 @@ import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.RingTheory.AlgebraicIndependent.Defs
+import Mathlib.RingTheory.MvPolynomial.Tower
 
 /-!
 # Width-2 Interval Rank Preservation and Single-ROABP Hitting Set
@@ -49,6 +50,16 @@ namespace Cslib.Circuits.Arithmetic.SumROABPPit
 
 open MvPolynomial
 open scoped Polynomial Matrix
+
+private abbrev SVPoly (E : Type*) [CommSemiring E] (k : ℕ) := MvPolynomial (Fin k ⊕ Fin k) E
+private abbrev SVFrac (E : Type*) [Field E] (k : ℕ) := FractionRing (SVPoly E k)
+
+private theorem aeval_svGenFrac_eq {E : Type*} [Field E] {n : ℕ} (α : Fin n → E) (k : ℕ)
+    (f : MvPolynomial (Fin n) E) :
+    MvPolynomial.aeval (svGenFrac α k) f =
+      algebraMap (SVPoly E k) (SVFrac E k) (MvPolynomial.aeval (svGen α k) f) :=
+  MvPolynomial.aeval_algebraMap_apply (R := E) (A := SVPoly E k) (B := SVFrac E k)
+    (svGen α k) f
 
 /-! ### §1. Elementary `2 × 2` Specialization Helpers -/
 private theorem det_map_algHom {R S T : Type*} [CommRing R] [CommRing S] [CommRing T]
@@ -172,17 +183,13 @@ private theorem paddedLayer_eval_sv1_rank {E : Type*} [Field E] {n d : ℕ}
     (t : Fin (n + 2)) :
     ((P.paddedLayer t).map (MvPolynomial.aeval (svGenFrac α 1))).rank =
       genericRank (P.paddedLayer t) := by
-  let R₁ := MvPolynomial (Fin 1 ⊕ Fin 1) E; let F₁ := FractionRing R₁
   have hmap_eq : (P.paddedLayer t).map (MvPolynomial.aeval (svGenFrac α 1)) =
-      ((P.paddedLayer t).map (MvPolynomial.aeval (svGen α 1))).map (algebraMap R₁ F₁) :=
+      ((P.paddedLayer t).map (MvPolynomial.aeval (svGen α 1))).map
+        (algebraMap (SVPoly E 1) (SVFrac E 1)) :=
     Matrix.ext fun i j => by
       simp only [Matrix.map_apply]
-      induction P.paddedLayer t i j using MvPolynomial.induction_on with
-      | C r =>
-        rw [aeval_C, aeval_C, IsScalarTower.algebraMap_apply E R₁ F₁, algebraMap_eq]
-      | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-      | mul_X p v hp => rw [map_mul, map_mul, map_mul, aeval_X, aeval_X, hp]; rfl
-  have hinj := IsFractionRing.injective R₁ F₁
+      exact aeval_svGenFrac_eq α 1 _
+  have hinj := IsFractionRing.injective (SVPoly E 1) (SVFrac E 1)
   have hsupp_layer : ∀ i j, ∃ S : Set (Fin n), P.paddedLayer t i j ∈ MvPolynomial.supported E S ∧
       (S = ∅ ∨ ∃ x, S = {x}) := fun i j => by
     unfold UnknownOrderROABP.paddedLayer
@@ -206,12 +213,8 @@ private theorem paddedLayer_eval_sv1_rank {E : Type*} [Field E] {n d : ℕ}
   · rw [h0]; exact Nat.zero_le _
   · by_cases h2 : genericRank (P.paddedLayer t) = 2
     · rw [h2]; refine le_of_eq ((rank_two_iff_det_ne_zero _).mpr ?_).symm
-      rw [hmap_eq, show (((P.paddedLayer t).map (MvPolynomial.aeval (svGen α 1))).map
-          (algebraMap R₁ F₁)).det =
-          algebraMap R₁ F₁ ((P.paddedLayer t).map (MvPolynomial.aeval (svGen α 1))).det from
-        ((algebraMap R₁ F₁).map_det _).symm]
+      rw [det_map_algHom, aeval_svGenFrac_eq]
       have hdet_ne : (P.paddedLayer t).det ≠ 0 := (genericRank_two_iff_det_ne_zero _).mp h2
-      obtain ⟨S0, hS0, hS0c⟩ := hsupp_layer 0 0
       have hdet_supp : ∃ S : Set (Fin n),
           (P.paddedLayer t).det ∈ MvPolynomial.supported E S ∧ (S = ∅ ∨ ∃ x, S = {x}) := by
         unfold UnknownOrderROABP.paddedLayer at hdet_ne ⊢
@@ -231,11 +234,11 @@ private theorem paddedLayer_eval_sv1_rank {E : Type*} [Field E] {n d : ℕ}
       obtain ⟨S, hS, hSc⟩ := hdet_supp
       have haev : MvPolynomial.aeval (svGen α 1) (P.paddedLayer t).det ≠ 0 :=
         aeval_svGen_ne_zero_of_at_most_two_vars hα hdet_ne hS (hSc.imp id Or.inl)
-      intro hz; apply haev; rw [← det_map_algHom]; exact hinj (by rwa [map_zero])
+      intro hz
+      exact haev (hinj (by rwa [map_zero]))
     · have h1 : genericRank (P.paddedLayer t) = 1 := by
-        have := rank_le_two ((P.paddedLayer t).map
-          (algebraMap (MvPolynomial (Fin n) E) (FractionRing (MvPolynomial (Fin n) E))))
-        change genericRank (P.paddedLayer t) ≤ 2 at this; omega
+        have : genericRank (P.paddedLayer t) ≤ 2 := rank_le_two _
+        omega
       rw [h1]; have hne : P.paddedLayer t ≠ 0 := ((genericRank_one_iff_two_by_two _).mp h1).left
       obtain ⟨i, j, hij⟩ : ∃ i j : Fin 2, P.paddedLayer t i j ≠ 0 := by
         by_contra hall; push Not at hall; exact hne (Matrix.ext fun i j => hall i j)
@@ -274,42 +277,38 @@ private theorem paddedLayer_eval_sv2_rank {E : Type*} [Field E] {n d : ℕ}
     (t : Fin (n + 2)) :
     ((P.paddedLayer t).map (MvPolynomial.aeval (svGenFrac α 2))).rank =
       genericRank (P.paddedLayer t) := by
-  let R₁ := MvPolynomial (Fin 1 ⊕ Fin 1) E; let F₁ := FractionRing R₁
-  let R₂ := MvPolynomial (Fin 2 ⊕ Fin 2) E; let F₂ := FractionRing R₂
-  have hinj1 := IsFractionRing.injective R₁ F₁; have hinj2 := IsFractionRing.injective R₂ F₂
-  have hcomp : ∀ (K : ℕ) (f : MvPolynomial (Fin n) E), MvPolynomial.aeval (svGenFrac α K) f =
-        algebraMap (MvPolynomial (Fin K ⊕ Fin K) E) _ (MvPolynomial.aeval (svGen α K) f) := by
-    intro K f; induction f using MvPolynomial.induction_on with
-    | C r =>
-      rw [aeval_C, aeval_C,
-        IsScalarTower.algebraMap_apply E (MvPolynomial (Fin K ⊕ Fin K) E) _, algebraMap_eq]
-    | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-    | mul_X p v hp => rw [map_mul, map_mul, map_mul, aeval_X, aeval_X, hp]; rfl
+  have hinj2 := IsFractionRing.injective (SVPoly E 2) (SVFrac E 2)
   have h1 := paddedLayer_eval_sv1_rank P hα t
   refine le_antisymm (rank_aeval_le_genericRank_w2 _ _) ?_
   by_cases hr0 : genericRank (P.paddedLayer t) = 0
-  · rw [hr0]; exact Nat.zero_le _
+  · rw [hr0]
+    exact Nat.zero_le _
   · by_cases hr2 : genericRank (P.paddedLayer t) = 2
-    · rw [hr2]; refine le_of_eq ((rank_two_iff_det_ne_zero _).mpr ?_).symm
-      rw [det_map_algHom, hcomp 2]; have hd1 := (rank_two_iff_det_ne_zero _).mp (h1.trans hr2)
-      rw [det_map_algHom, hcomp 1] at hd1
+    · rw [hr2]
+      refine le_of_eq ((rank_two_iff_det_ne_zero _).mpr ?_).symm
+      rw [det_map_algHom, aeval_svGenFrac_eq]
+      have hd1 := (rank_two_iff_det_ne_zero _).mp (h1.trans hr2)
+      rw [det_map_algHom, aeval_svGenFrac_eq] at hd1
       have hd1' : MvPolynomial.aeval (svGen α 1) (P.paddedLayer t).det ≠ 0 :=
         fun hz => hd1 (by rw [hz, map_zero])
-      intro hz; exact aeval_svGen_two_ne_zero_of_svGen_one hd1' (hinj2 (by rwa [map_zero]))
+      intro hz
+      exact aeval_svGen_two_ne_zero_of_svGen_one hd1' (hinj2 (by rwa [map_zero]))
     · have hr1 : genericRank (P.paddedLayer t) = 1 := by
-        have := rank_le_two ((P.paddedLayer t).map
-          (algebraMap (MvPolynomial (Fin n) E) (FractionRing (MvPolynomial (Fin n) E))))
-        change genericRank (P.paddedLayer t) ≤ 2 at this; omega
-      rw [hr1]; have hne1 := ((rank_one_iff_two_by_two _).mp (h1.trans hr1)).left
+        have : genericRank (P.paddedLayer t) ≤ 2 := rank_le_two _
+        omega
+      rw [hr1]
+      have hne1 := ((rank_one_iff_two_by_two _).mp (h1.trans hr1)).left
       obtain ⟨i, j, hij⟩ : ∃ i j : Fin 2,
           MvPolynomial.aeval (svGenFrac α 1) (P.paddedLayer t i j) ≠ 0 := by
-        by_contra hall; push Not at hall; exact hne1 (Matrix.ext fun i j => hall i j)
-      rw [hcomp 1] at hij
+        by_contra hall
+        push Not at hall
+        exact hne1 (Matrix.ext fun i j => hall i j)
+      rw [aeval_svGenFrac_eq] at hij
       have hne1' : MvPolynomial.aeval (svGen α 1) (P.paddedLayer t i j) ≠ 0 :=
         fun hz => hij (by rw [hz, map_zero])
       have hne2 : (P.paddedLayer t).map (MvPolynomial.aeval (svGenFrac α 2)) ≠ 0 := fun hz => by
         have hc := congrFun (congrFun hz i) j
-        simp only [Matrix.map_apply, Matrix.zero_apply, hcomp 2] at hc
+        simp only [Matrix.map_apply, Matrix.zero_apply, aeval_svGenFrac_eq] at hc
         exact aeval_svGen_two_ne_zero_of_svGen_one hne1' (hinj2 (by rwa [map_zero]))
       have : ((P.paddedLayer t).map (MvPolynomial.aeval (svGenFrac α 2))).rank ≠ 0 :=
         fun hz => hne2 ((rank_eq_zero_iff_eq_zero _).mp hz)
@@ -429,10 +428,10 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
     (hne : P.paddedIntervalProd t₁.val t₂.val ≠ 0) :
     (P.paddedIntervalProd t₁.val t₂.val).map (MvPolynomial.aeval (svGenFrac α 2)) ≠ 0 := by
   classical
-  let R₁ := MvPolynomial (Fin 1 ⊕ Fin 1) E; let F₁ := FractionRing R₁
-  let R₂ := MvPolynomial (Fin 2 ⊕ Fin 2) E; let F₂ := FractionRing R₂
-  let φ₁ : Fin n → F₁ := svGenFrac α 1; set M₁ := P.paddedLayer t₁
-  set U := P.intervalProd t₁.val (t₂.val - 1); set M₂ := P.paddedLayer t₂
+  let φ₁ : Fin n → SVFrac E 1 := svGenFrac α 1
+  set M₁ := P.paddedLayer t₁
+  set U := P.intervalProd t₁.val (t₂.val - 1)
+  set M₂ := P.paddedLayer t₂
   rw [paddedIntervalProd_split_ends P hlt] at hne ⊢
   obtain ⟨i₀, j₀, m, hm⟩ : ∃ (i₀ j₀ : Fin 2) (m : Fin n →₀ ℕ), ((M₁ * U * M₂) i₀ j₀).coeff m ≠ 0 :=
     by_contra fun hall => by
@@ -506,50 +505,28 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
       · exact Or.inl (paddedLayer_coeff_zero_outside P t₁ (left_ne_zero_of_mul hc_ne) hcv1)
       · exact Or.inr (paddedLayer_coeff_zero_outside P t₂ (right_ne_zero_of_mul hc_ne) hcv2)
     have hSc : S = ∅ ∨ (∃ x, S = {x}) ∨ (∃ x y, x ≠ y ∧ S = {x, y}) := by
+      have hpart (t : Fin (n + 2)) (ht : 1 ≤ t.val ∧ t.val ≤ n) (v : Fin n) :
+          (P.order.symm v).val + 1 = t.val ↔ v = P.order ⟨t.val - 1, by omega⟩ :=
+        ⟨fun hv => by
+          rw [← Equiv.apply_symm_apply P.order v]
+          exact congrArg P.order (Fin.ext (by dsimp only; omega)),
+         fun hv => by rw [hv, Equiv.symm_apply_apply]; dsimp only; omega⟩
       by_cases ht1 : 1 ≤ t₁.val ∧ t₁.val ≤ n <;> by_cases ht2 : 1 ≤ t₂.val ∧ t₂.val ≤ n
       · refine Or.inr (Or.inr ⟨P.order ⟨t₁.val - 1, by omega⟩, P.order ⟨t₂.val - 1, by omega⟩,
           fun he => by have := congrArg Fin.val (P.order.injective he); dsimp only at this; omega,
-          Set.ext fun v => ?_⟩)
-        simp only [S, Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff, ht1, ht2,
-          true_and]
-        constructor
-        · rintro (h | h)
-          · left; rw [← Equiv.apply_symm_apply P.order v]
-            exact congrArg P.order (Fin.ext (by dsimp only; omega))
-          · right; rw [← Equiv.apply_symm_apply P.order v]
-            exact congrArg P.order (Fin.ext (by dsimp only; omega))
-        · rintro (rfl | rfl) <;> [left; right] <;> (rw [Equiv.symm_apply_apply]; dsimp only; omega)
-      · refine Or.inr (Or.inl ⟨P.order ⟨t₁.val - 1, by omega⟩, Set.ext fun v => ?_⟩)
-        simp only [S, Set.mem_ofPred_eq, Set.mem_singleton_iff]; constructor
-        · rintro (⟨_, _, h⟩ | ⟨h1, h2, _⟩)
-          · rw [← Equiv.apply_symm_apply P.order v]
-            exact congrArg P.order (Fin.ext (by dsimp only; omega))
-          · exact absurd ⟨h1, h2⟩ ht2
-        · rintro rfl; left
-          exact ⟨ht1.left, ht1.right, by rw [Equiv.symm_apply_apply]; dsimp only; omega⟩
-      · refine Or.inr (Or.inl ⟨P.order ⟨t₂.val - 1, by omega⟩, Set.ext fun v => ?_⟩)
-        simp only [S, Set.mem_ofPred_eq, Set.mem_singleton_iff]; constructor
-        · rintro (⟨h1, h2, _⟩ | ⟨_, _, h⟩)
-          · exact absurd ⟨h1, h2⟩ ht1
-          · rw [← Equiv.apply_symm_apply P.order v]
-            exact congrArg P.order (Fin.ext (by dsimp only; omega))
-        · rintro rfl; right
-          exact ⟨ht2.left, ht2.right, by rw [Equiv.symm_apply_apply]; dsimp only; omega⟩
-      · left; ext v; simp only [S, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-        rintro (⟨h1, h2, _⟩ | ⟨h1, h2, _⟩)
-        · exact ht1 ⟨h1, h2⟩
-        · exact ht2 ⟨h1, h2⟩
+          Set.ext fun v => by simp [S, ht1, ht2, hpart t₁ ht1, hpart t₂ ht2]⟩)
+      · exact Or.inr (Or.inl ⟨P.order ⟨t₁.val - 1, by omega⟩,
+          Set.ext fun v => by simp [S, ← and_assoc, ht1, ht2, hpart t₁ ht1]⟩)
+      · exact Or.inr (Or.inl ⟨P.order ⟨t₂.val - 1, by omega⟩,
+          Set.ext fun v => by simp [S, ← and_assoc, ht1, ht2, hpart t₂ ht2]⟩)
+      · exact Or.inl (Set.ext fun v => by simp [S, ← and_assoc, ht1, ht2])
     have h1 := aeval_svGen_ne_zero_of_at_most_two_vars hα hH_ne hH_supp hSc
-    have hcf : MvPolynomial.aeval φ₁ H = algebraMap R₁ F₁ (MvPolynomial.aeval (svGen α 1) H) := by
-      induction H using MvPolynomial.induction_on with
-      | C r =>
-        rw [aeval_C, aeval_C, IsScalarTower.algebraMap_apply E R₁ F₁, algebraMap_eq]
-      | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-      | mul_X p v hp => rw [map_mul, map_mul, map_mul, aeval_X, aeval_X, hp]; rfl
-    rw [hcf]; intro hz; exact h1 (IsFractionRing.injective R₁ F₁ (by rwa [map_zero]))
+    rw [aeval_svGenFrac_eq]
+    intro hz
+    exact h1 (IsFractionRing.injective (SVPoly E 1) (SVFrac E 1) (by rwa [map_zero]))
   -- Rank-1 constant evaluations of `M₁` and `M₂` at `φ₁`.
-  set A₁ : Matrix (Fin 2) (Fin 2) F₁ := M₁.map (MvPolynomial.aeval φ₁)
-  set A₂ : Matrix (Fin 2) (Fin 2) F₁ := M₂.map (MvPolynomial.aeval φ₁)
+  set A₁ : Matrix (Fin 2) (Fin 2) (SVFrac E 1) := M₁.map (MvPolynomial.aeval φ₁)
+  set A₂ : Matrix (Fin 2) (Fin 2) (SVFrac E 1) := M₂.map (MvPolynomial.aeval φ₁)
   have hA1_r1 : A₁.rank = 1 := (paddedLayer_eval_sv1_rank P hα t₁).trans hr1
   have hA2_r1 : A₂.rank = 1 := (paddedLayer_eval_sv1_rank P hα t₂).trans hr2
   obtain ⟨iL, jL, hA1_piv⟩ : ∃ iL jL : Fin 2, A₁ iL jL ≠ 0 := by
@@ -560,54 +537,68 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
     exact ((rank_one_iff_two_by_two A₂).mp hA2_r1).left (Matrix.ext fun i j => hall i j)
   have hA1_out := smul_eq_outer_of_det_zero A₁ ((rank_one_iff_two_by_two A₁).mp hA1_r1).right iL jL
   have hA2_out := smul_eq_outer_of_det_zero A₂ ((rank_one_iff_two_by_two A₂).mp hA2_r1).right iR jR
-  -- Form shifted middle interval `Ush` over `F₁`.
-  set PF₁ := P.baseChange (E := F₁); set q₁ : Fin 2 → F₁ := fun a => A₁ iL a
-  set p₂ : Fin 2 → F₁ := fun b => A₂ b jR
+  -- Form shifted middle interval `Ush` over `SVFrac E 1`.
+  set PF₁ := P.baseChange (E := SVFrac E 1)
+  set q₁ : Fin 2 → SVFrac E 1 := fun a => A₁ iL a
+  set p₂ : Fin 2 → SVFrac E 1 := fun b => A₂ b jR
   set Ush := shiftedFrozenInterval PF₁ φ₁ ∅ t₁.val (t₂.val - 1)
-  let rowU : Matrix (Fin 1) (Fin 2) (MvPolynomial (Fin n) F₁) :=
-    (Matrix.of fun (_ : Fin 1) a => (C : F₁ →+* MvPolynomial (Fin n) F₁) (q₁ a)) * Ush
-  let Λ : Matrix (Fin 1) (Fin 2) F₁ →ₗ[F₁] F₁ :=
+  let rowU : Matrix (Fin 1) (Fin 2) (MvPolynomial (Fin n) (SVFrac E 1)) :=
+    (Matrix.of fun (_ : Fin 1) a => (C : SVFrac E 1 →+* MvPolynomial (Fin n) (SVFrac E 1)) (q₁ a)) *
+      Ush
+  let Λ : Matrix (Fin 1) (Fin 2) (SVFrac E 1) →ₗ[SVFrac E 1] SVFrac E 1 :=
     { toFun := fun M => ∑ b : Fin 2, M 0 b * p₂ b
       map_add' := fun X Y => by simp [add_mul, Finset.sum_add_distrib]
       map_smul' := fun r X => by
-        sum_ring [RingHom.id_apply, Matrix.smul_apply, smul_eq_mul] }
+        simp only [RingHom.id_apply, Matrix.smul_apply, smul_eq_mul, mul_assoc, Finset.mul_sum] }
   -- Unshifted scalar product is nonzero at `mMid`, so `applyDualMat Λ rowU ≠ 0`.
   have hg_ne : applyDualMat Λ rowU ≠ 0 := by
-    let unsh : MvPolynomial (Fin n) F₁ := ∑ a : Fin 2, ∑ b : Fin 2,
-        C (q₁ a) * MvPolynomial.map (algebraMap E F₁) (U a b) * C (p₂ b)
+    let unsh : MvPolynomial (Fin n) (SVFrac E 1) := ∑ a : Fin 2, ∑ b : Fin 2,
+        C (q₁ a) * MvPolynomial.map (algebraMap E (SVFrac E 1)) (U a b) * C (p₂ b)
     have hunsh_ne : unsh ≠ 0 := by
       have hc : (A₁ iL jL * A₂ iR jR) * MvPolynomial.aeval φ₁ H =
           A₁ i₀ jL * A₂ iR j₀ * unsh.coeff mMid := by
         simp only [H, unsh, map_sum, map_mul, aeval_C, coeff_sum, coeff_C_mul, mul_comm _ (C _),
           MvPolynomial.coeff_map, Finset.mul_sum]
         refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-        have h1 := congrFun (congrFun hA1_out i₀) a; have h2 := congrFun (congrFun hA2_out b) j₀
+        have h1 := congrFun (congrFun hA1_out i₀) a
+        have h2 := congrFun (congrFun hA2_out b) j₀
         simp only [Matrix.smul_apply, smul_eq_mul, Matrix.of_apply] at h1 h2
-        change A₁ iL jL * A₂ iR jR * (algebraMap E F₁ ((U a b).coeff mMid) * (A₁ i₀ a * A₂ b j₀)) =
-          A₁ i₀ jL * A₂ iR j₀ * (p₂ b * (q₁ a * algebraMap E F₁ ((U a b).coeff mMid)))
-        calc A₁ iL jL * A₂ iR jR * (algebraMap E F₁ ((U a b).coeff mMid) * (A₁ i₀ a * A₂ b j₀))
+        change A₁ iL jL * A₂ iR jR *
+            (algebraMap E (SVFrac E 1) ((U a b).coeff mMid) * (A₁ i₀ a * A₂ b j₀)) =
+          A₁ i₀ jL * A₂ iR j₀ *
+            (p₂ b * (q₁ a * algebraMap E (SVFrac E 1) ((U a b).coeff mMid)))
+        calc A₁ iL jL * A₂ iR jR *
+                (algebraMap E (SVFrac E 1) ((U a b).coeff mMid) * (A₁ i₀ a * A₂ b j₀))
             = (A₁ iL jL * A₁ i₀ a) * (A₂ iR jR * A₂ b j₀) *
-                algebraMap E F₁ ((U a b).coeff mMid) := by ring
+                algebraMap E (SVFrac E 1) ((U a b).coeff mMid) := by ring
           _ = (A₁ i₀ jL * A₁ iL a) * (A₂ b jR * A₂ iR j₀) *
-                algebraMap E F₁ ((U a b).coeff mMid) := by rw [h1, h2]
+                algebraMap E (SVFrac E 1) ((U a b).coeff mMid) := by rw [h1, h2]
           _ = A₁ i₀ jL * A₂ iR j₀ *
-                (p₂ b * (q₁ a * algebraMap E F₁ ((U a b).coeff mMid))) := by ring
-      intro hz; rw [hz] at hc; have h0 : (0 : MvPolynomial (Fin n) F₁).coeff mMid = 0 := rfl
-      rw [h0, mul_zero] at hc; exact mul_ne_zero (mul_ne_zero hA1_piv hA2_piv) hH_ev1 hc
+                (p₂ b * (q₁ a * algebraMap E (SVFrac E 1) ((U a b).coeff mMid))) := by ring
+      intro hz
+      rw [hz] at hc
+      have h0 : (0 : MvPolynomial (Fin n) (SVFrac E 1)).coeff mMid = 0 := rfl
+      rw [h0, mul_zero] at hc
+      exact mul_ne_zero (mul_ne_zero hA1_piv hA2_piv) hH_ev1 hc
     have hshift_eq : shiftFreeze φ₁ ∅ unsh = applyDualMat Λ rowU := by
       refine MvPolynomial.ext _ _ fun d => ?_
       rw [coeff_applyDualMat]
-      sum_ring [unsh, Λ, LinearMap.coe_mk, AddHom.coe_mk, rowU, matCoeff, Matrix.map_apply,
+      simp only [unsh, Λ, LinearMap.coe_mk, AddHom.coe_mk, rowU, matCoeff, Matrix.map_apply,
         Matrix.mul_apply, Matrix.of_apply, map_sum, map_mul, shiftFreeze, aeval_C, algebraMap_eq,
         Ush, shiftedFrozenInterval, PF₁, P.intervalProd_baseChange, coeff_sum,
-        mul_comm _ (C (p₂ _)), coeff_C_mul]
-    intro hz; apply hunsh_ne
-    have hinv_s := congrArg (MvPolynomial.aeval fun v : Fin n => (X v : MvPolynomial (Fin n) F₁) -
-      C (φ₁ v)) (hshift_eq.trans hz)
+        mul_comm _ (C (p₂ _)), coeff_C_mul, Finset.sum_mul]
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun a _ => by ring
+    intro hz
+    apply hunsh_ne
+    have hinv_s := congrArg (MvPolynomial.aeval fun v : Fin n =>
+      (X v : MvPolynomial (Fin n) (SVFrac E 1)) - C (φ₁ v)) (hshift_eq.trans hz)
     rw [map_zero, ← AlgHom.comp_apply] at hinv_s
-    have hid : (MvPolynomial.aeval fun v : Fin n => (X v : MvPolynomial (Fin n) F₁) -
-        C (φ₁ v)).comp (shiftFreeze φ₁ ∅) = AlgHom.id F₁ _ := by
-      ext v; simp [shiftFreeze]
+    have hid : (MvPolynomial.aeval fun v : Fin n =>
+        (X v : MvPolynomial (Fin n) (SVFrac E 1)) - C (φ₁ v)).comp (shiftFreeze φ₁ ∅) =
+        AlgHom.id (SVFrac E 1) _ := by
+      ext v
+      simp [shiftFreeze]
     rwa [hid, AlgHom.id_apply] at hinv_s
   -- By strong `1`-concentration of `rowU`, pick `τ` with `τ.support.card ≤ 1` and coeff `≠ 0`.
   have hinv_mid : ∀ s : Fin n, t₁.val ≤ s.val → s.val < t₂.val - 1 →
@@ -630,7 +621,7 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
       (applyDualMat Λ rowU).coeff τ ≠ 0 := by
     by_contra hall; push Not at hall; apply hg_ne
     refine MvPolynomial.ext _ _ fun d => ?_
-    rw [show (0 : MvPolynomial (Fin n) F₁).coeff d = 0 from rfl, coeff_applyDualMat]
+    rw [show (0 : MvPolynomial (Fin n) (SVFrac E 1)).coeff d = 0 from rfl, coeff_applyDualMat]
     exact (isStronglyConcentrated_iff_dual.mp hconc) Λ
       (fun τ hτ => by simpa only [coeff_applyDualMat] using hall τ hτ) d
   have hτ_inMid : ∀ v ∈ τ.support, inMid v := fun v hv => by
@@ -646,34 +637,42 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
         (t₂.val - 1) (Or.inr (Or.inl (not_le.mp h))) a b τ hU_ne),
       by_contra fun h => htv (shiftedFrozenInterval_coeff_zero_outside PF₁ φ₁ ∅ t₁.val
         (t₂.val - 1) (Or.inr (Or.inr (not_lt.mp h))) a b τ hU_ne)⟩
-  -- Specialize `svGen α 2` into `MvPolynomial (Fin n) F₁` via spike 0 ↦ `φ₁`, 1 ↦ `τ.support`.
-  let ψ : R₂ →ₐ[E] MvPolynomial (Fin n) F₁ := MvPolynomial.aeval fun v =>
+  -- Specialize `svGen α 2` into `MvPolynomial (Fin n) (SVFrac E 1)`: spike 0 ↦ `φ₁`, 1 ↦ `τ`.
+  let ψ : SVPoly E 2 →ₐ[E] MvPolynomial (Fin n) (SVFrac E 1) := MvPolynomial.aeval fun v =>
     match v with
     | Sum.inl k =>
-        if k.val = 0 then C (algebraMap R₁ F₁ (X (Sum.inl 0)))
-        else if hne_s : τ.support.Nonempty then C (algebraMap E F₁ (α hne_s.choose))
+        if k.val = 0 then C (algebraMap (SVPoly E 1) (SVFrac E 1) (X (Sum.inl 0)))
+        else if hne_s : τ.support.Nonempty then C (algebraMap E (SVFrac E 1) (α hne_s.choose))
         else 0
     | Sum.inr k =>
-        if k.val = 0 then C (algebraMap R₁ F₁ (X (Sum.inr 0)))
+        if k.val = 0 then C (algebraMap (SVPoly E 1) (SVFrac E 1) (X (Sum.inr 0)))
         else if hne_s : τ.support.Nonempty then
-          C (algebraMap E F₁ (lagrangeScale α hne_s.choose)⁻¹) * X hne_s.choose
+          C (algebraMap E (SVFrac E 1) (lagrangeScale α hne_s.choose)⁻¹) * X hne_s.choose
         else 0
   have hψ_sv : ∀ u : Fin n, ψ (svGen α 2 u) =
       C (φ₁ u) + if u ∈ τ.support then X u else 0 := fun u => by
-    rw [svGen, map_sum, Fin.sum_univ_two]; congr 1
+    rw [svGen, map_sum, Fin.sum_univ_two]
+    congr 1
     · change ψ (X (Sum.inr 0) * Polynomial.aeval (X (Sum.inl 0)) (lagrangeBasis α u)) =
-        C (algebraMap R₁ F₁ (svGen α 1 u))
-      rw [svGen, Fin.sum_univ_one, map_mul, map_mul, map_mul]; congr 1
-      · dsimp only [ψ]; rw [aeval_X]; rfl
-      · rw [Polynomial.aeval_def, Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range,
-          Polynomial.eval₂_eq_sum_range, map_sum, map_sum, map_sum]
-        refine Finset.sum_congr rfl fun k _ => by
-          rw [map_mul, map_pow, map_mul, map_pow, map_mul, map_pow, AlgHom.commutes,
-            show ψ (X (Sum.inl 0)) = C (algebraMap R₁ F₁ (X (Sum.inl 0))) by
-              dsimp only [ψ]; rw [aeval_X]; rfl, ← IsScalarTower.algebraMap_apply E R₁ F₁,
-            IsScalarTower.algebraMap_apply E F₁ (MvPolynomial (Fin n) F₁), algebraMap_eq]
+        C (algebraMap (SVPoly E 1) (SVFrac E 1) (svGen α 1 u))
+      rw [svGen, Fin.sum_univ_one, map_mul, map_mul, map_mul]
+      congr 1
+      · dsimp only [ψ]
+        rw [aeval_X]
+        rfl
+      · let ι₁ : SVPoly E 1 →ₐ[E] MvPolynomial (Fin n) (SVFrac E 1) :=
+          (IsScalarTower.toAlgHom E (SVFrac E 1) (MvPolynomial (Fin n) (SVFrac E 1))).comp
+            (IsScalarTower.toAlgHom E (SVPoly E 1) (SVFrac E 1))
+        change ψ (Polynomial.aeval (X (Sum.inl 0)) (lagrangeBasis α u)) =
+          ι₁ (Polynomial.aeval (X (Sum.inl 0)) (lagrangeBasis α u))
+        rw [← Polynomial.aeval_algHom_apply, ← Polynomial.aeval_algHom_apply]
+        congr 1
+        dsimp only [ψ, ι₁]
+        rw [aeval_X]
+        rfl
     · by_cases hne_s : τ.support.Nonempty
-      · set v₀ := hne_s.choose; have hv₀ : v₀ ∈ τ.support := hne_s.choose_spec
+      · set v₀ := hne_s.choose
+        have hv₀ : v₀ ∈ τ.support := hne_s.choose_spec
         have hsing : ∀ w, w ∈ τ.support ↔ w = v₀ := fun w =>
           ⟨fun hw => by
             by_contra hne_w
@@ -681,96 +680,98 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
             have hle : ({w, v₀} : Finset (Fin n)).card ≤ τ.support.card :=
               Finset.card_le_card (Finset.insert_subset hw (Finset.singleton_subset_iff.mpr hv₀))
             omega, fun h => h ▸ hv₀⟩
-        have hite_eq : (if u ∈ τ.support then (X u : MvPolynomial (Fin n) F₁) else 0) =
-            if u = v₀ then X u else 0 := by by_cases h : u = v₀ <;> simp [hsing, h]
+        have hite_eq : (if u ∈ τ.support then (X u : MvPolynomial (Fin n) (SVFrac E 1)) else 0) =
+            if u = v₀ then X u else 0 := by
+          by_cases h : u = v₀ <;> simp [hsing, h]
         rw [map_mul, hite_eq]
         have hpe : ψ (Polynomial.aeval (X (Sum.inl 1)) (lagrangeBasis α u)) =
-            C (algebraMap E F₁ ((lagrangeBasis α u).eval (α v₀))) := by
-          rw [Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range, Polynomial.eval_eq_sum_range,
-            map_sum, map_sum, map_sum]
-          refine Finset.sum_congr rfl fun k _ => by
-            rw [map_mul, map_pow, map_mul, map_pow, map_mul, map_pow,
-              show ψ (X (Sum.inl 1)) = C (algebraMap E F₁ (α v₀)) by
-                dsimp only [ψ]; rw [aeval_X]; simp [hne_s, v₀], algebraMap_eq, aeval_C,
-              IsScalarTower.algebraMap_apply E F₁ (MvPolynomial (Fin n) F₁), algebraMap_eq]
+            C (algebraMap E (SVFrac E 1) ((lagrangeBasis α u).eval (α v₀))) := by
+          let ιE : E →ₐ[E] MvPolynomial (Fin n) (SVFrac E 1) := Algebra.ofId E _
+          change ψ (Polynomial.aeval (X (Sum.inl 1)) (lagrangeBasis α u)) =
+            ιE ((lagrangeBasis α u).eval (α v₀))
+          rw [← Polynomial.aeval_algHom_apply, ← Polynomial.coe_aeval_eq_eval,
+            ← Polynomial.aeval_algHom_apply ιE]
+          congr 1
+          dsimp only [ψ, ιE]
+          rw [aeval_X, Algebra.ofId_apply,
+            IsScalarTower.algebraMap_apply E (SVFrac E 1) (MvPolynomial (Fin n) (SVFrac E 1)),
+            algebraMap_eq]
+          simp [hne_s, v₀]
         rw [hpe]
-        rw [show ψ (X (Sum.inr 1)) = C (algebraMap E F₁ (lagrangeScale α v₀)⁻¹) * X v₀ by
-          dsimp only [ψ]; rw [aeval_X]; simp [hne_s, v₀]]
+        rw [show ψ (X (Sum.inr 1)) =
+            C (algebraMap E (SVFrac E 1) (lagrangeScale α v₀)⁻¹) * X v₀ by
+          dsimp only [ψ]
+          rw [aeval_X]
+          simp [hne_s, v₀]]
         by_cases huv : u = v₀
         · rw [huv, ite_eq_left rfl, lagrangeBasis_eval_self]
-          calc C (algebraMap E F₁ (lagrangeScale α v₀)⁻¹) * X v₀ *
-                  C (algebraMap E F₁ (lagrangeScale α v₀))
-              = C (algebraMap E F₁ ((lagrangeScale α v₀)⁻¹ * lagrangeScale α v₀)) * X v₀ := by
-                  rw [map_mul, map_mul]; ring
+          calc C (algebraMap E (SVFrac E 1) (lagrangeScale α v₀)⁻¹) * X v₀ *
+                  C (algebraMap E (SVFrac E 1) (lagrangeScale α v₀))
+              = C (algebraMap E (SVFrac E 1) ((lagrangeScale α v₀)⁻¹ * lagrangeScale α v₀)) *
+                  X v₀ := by
+                  rw [map_mul, map_mul]
+                  ring
             _ = X v₀ := by
                   rw [inv_mul_cancel₀ (lagrangeScale_ne_zero hα v₀), map_one, map_one, one_mul]
         · rw [ite_eq_right huv, lagrangeBasis_eval_ne α (Ne.symm huv), map_zero, map_zero, mul_zero]
       · have hemp : u ∉ τ.support := fun hu => hne_s ⟨u, hu⟩
         rw [ite_eq_right hemp, map_mul, show ψ (X (Sum.inr 1)) = 0 from by
-            dsimp only [ψ]; rw [aeval_X]; simp [hne_s], zero_mul]
+            dsimp only [ψ]
+            rw [aeval_X]
+            simp [hne_s], zero_mul]
   -- Evaluate the `(iL, jR)` entry under `ψ`.
   intro hzero
   have hzero_poly : ((M₁ * U * M₂).map (MvPolynomial.aeval (svGen α 2))) iL jR = 0 := by
     have hc := congrFun (congrFun hzero iL) jR
-    simp only [Matrix.map_apply, Matrix.zero_apply] at hc
-    have hlift : MvPolynomial.aeval (svGenFrac α 2) ((M₁ * U * M₂) iL jR) =
-        algebraMap R₂ F₂ (MvPolynomial.aeval (svGen α 2) ((M₁ * U * M₂) iL jR)) := by
-      induction (M₁ * U * M₂) iL jR using MvPolynomial.induction_on with
-      | C r =>
-        rw [aeval_C, aeval_C, IsScalarTower.algebraMap_apply E R₂ F₂, algebraMap_eq]
-      | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-      | mul_X p v hp => rw [map_mul, map_mul, map_mul, aeval_X, aeval_X, hp]; rfl
-    rw [hlift] at hc; exact IsFractionRing.injective R₂ F₂ (by rwa [map_zero])
-  have hψ0 := congrArg ψ hzero_poly; rw [map_zero] at hψ0; simp only [Matrix.map_apply] at hψ0
-  let φψ : Fin n → MvPolynomial (Fin n) F₁ := fun u =>
+    simp only [Matrix.map_apply, Matrix.zero_apply, aeval_svGenFrac_eq] at hc
+    exact IsFractionRing.injective (SVPoly E 2) (SVFrac E 2) (by rwa [map_zero])
+  have hψ0 := congrArg ψ hzero_poly
+  rw [map_zero] at hψ0
+  simp only [Matrix.map_apply] at hψ0
+  let φψ : Fin n → MvPolynomial (Fin n) (SVFrac E 1) := fun u =>
     C (φ₁ u) + if u ∈ τ.support then X u else 0
   have hψ_comp : ∀ f : MvPolynomial (Fin n) E,
       ψ (MvPolynomial.aeval (svGen α 2) f) = MvPolynomial.aeval φψ f := fun f => by
     rw [← AlgHom.comp_apply]
     exact congrArg (fun g : MvPolynomial (Fin n) E →ₐ[E] _ => g f)
       (MvPolynomial.algHom_ext fun u => by
-        simp only [AlgHom.comp_apply, aeval_X]; exact hψ_sv u)
+        simp only [AlgHom.comp_apply, aeval_X]
+        exact hψ_sv u)
   rw [hψ_comp] at hψ0
   have hlayer_c : ∀ (t : Fin (n + 2)) (ht : ∀ v ∈ τ.support, (P.order.symm v).val + 1 ≠ t.val)
       (r s : Fin 2), MvPolynomial.aeval φψ (P.paddedLayer t r s) =
         C (MvPolynomial.aeval φ₁ (P.paddedLayer t r s)) := fun t ht r s => by
-    have hmap : ∀ f : MvPolynomial (Fin n) E,
-        MvPolynomial.aeval φψ f = MvPolynomial.aeval φψ (MvPolynomial.map (algebraMap E F₁) f) :=
-      fun f => by induction f using MvPolynomial.induction_on with
-        | C c => simp [algebraMap_eq]
-        | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-        | mul_X p v hp => rw [map_mul, map_mul, map_mul, map_X, aeval_X, aeval_X, hp]
-    rw [hmap, aeval_congr_of_coeff_zero (σ₂ := fun u =>
-        (C : F₁ →+* MvPolynomial (Fin n) F₁) (φ₁ u)) fun v ⟨d, hd, hdv⟩ => by
+    rw [← MvPolynomial.aeval_map_algebraMap (A := SVFrac E 1),
+      aeval_congr_of_coeff_zero (σ₂ := fun u =>
+        (C : SVFrac E 1 →+* MvPolynomial (Fin n) (SVFrac E 1)) (φ₁ u)) fun v ⟨d, hd, hdv⟩ => by
       rw [MvPolynomial.coeff_map] at hd
       obtain ⟨_, _, hv_eq⟩ :=
         paddedLayer_coeff_zero_outside P t (fun hz => hd (by rw [hz, map_zero])) hdv
       have hv_not : v ∉ τ.support := fun hm => ht v hm hv_eq
-      dsimp only [φψ]; rw [ite_eq_right hv_not, add_zero]]
-    induction P.paddedLayer t r s using MvPolynomial.induction_on with
-    | C c => simp [algebraMap_eq]
-    | add p q hp hq => rw [map_add, map_add, map_add, map_add, hp, hq]
-    | mul_X p v hp => rw [map_mul, map_mul, map_mul, map_mul, map_X, aeval_X, aeval_X, hp]
+      dsimp only [φψ]
+      rw [ite_eq_right hv_not, add_zero]]
+    rw [MvPolynomial.aeval_map_algebraMap (R := E)]
+    let ιC : SVFrac E 1 →ₐ[E] MvPolynomial (Fin n) (SVFrac E 1) :=
+      IsScalarTower.toAlgHom E (SVFrac E 1) (MvPolynomial (Fin n) (SVFrac E 1))
+    change MvPolynomial.aeval (fun u => ιC (φ₁ u)) (P.paddedLayer t r s) =
+      ιC (MvPolynomial.aeval φ₁ (P.paddedLayer t r s))
+    rw [← AlgHom.comp_apply]
+    exact congrArg (fun g : MvPolynomial (Fin n) E →ₐ[E] _ => g (P.paddedLayer t r s))
+      (MvPolynomial.algHom_ext fun u => by simp only [AlgHom.comp_apply, aeval_X])
   have hM1_c : ∀ a : Fin 2, MvPolynomial.aeval φψ (M₁ iL a) = C (q₁ a) := fun a =>
     hlayer_c t₁ (fun v hm => by have := hτ_inMid v hm; omega) iL a
   have hM2_c : ∀ b : Fin 2, MvPolynomial.aeval φψ (M₂ b jR) = C (p₂ b) := fun b =>
     hlayer_c t₂ (fun v hm => by have := hτ_inMid v hm; omega) b jR
-  let kill := MvPolynomial.aeval (R := F₁) fun u : Fin n =>
-    if u ∈ τ.support then (X u : MvPolynomial (Fin n) F₁) else 0
+  let kill := MvPolynomial.aeval (R := SVFrac E 1) fun u : Fin n =>
+    if u ∈ τ.support then (X u : MvPolynomial (Fin n) (SVFrac E 1)) else 0
   have hU_k : ∀ a b : Fin 2, MvPolynomial.aeval φψ (U a b) = kill (Ush a b) := fun a b => by
     simp only [U, Ush, shiftedFrozenInterval, PF₁, P.intervalProd_baseChange, Matrix.map_apply]
-    induction P.intervalProd t₁.val (t₂.val - 1) a b using MvPolynomial.induction_on with
-    | C r =>
-      dsimp only [kill]
-      rw [aeval_C, map_C, shiftFreeze, aeval_C, AlgHom.commutes,
-        IsScalarTower.algebraMap_apply E F₁ (MvPolynomial (Fin n) F₁)]
-    | add p q hp hq => rw [map_add, map_add, map_add, map_add, hp, hq]
-    | mul_X p v hp =>
-      dsimp only [kill] at hp ⊢
-      rw [map_mul, map_mul, map_mul, map_mul, map_X, aeval_X, shiftFreeze, aeval_X,
-        ite_eq_right (Finset.notMem_empty v), map_add, aeval_X, aeval_C, algebraMap_eq,
-        add_comm, hp]
-      rfl
+    rw [← MvPolynomial.aeval_map_algebraMap (A := SVFrac E 1),
+      ← AlgHom.comp_apply kill (shiftFreeze φ₁ ∅)]
+    exact congrArg (fun g : MvPolynomial (Fin n) (SVFrac E 1) →ₐ[SVFrac E 1] _ => g _)
+      (MvPolynomial.algHom_ext fun v => by
+        simp only [AlgHom.comp_apply, aeval_X, shiftFreeze, ite_eq_right (Finset.notMem_empty v),
+          map_add, aeval_C, algebraMap_eq, kill, φψ, add_comm])
   have hkill_eq : MvPolynomial.aeval φψ ((M₁ * U * M₂) iL jR) = kill (applyDualMat Λ rowU) := by
     have hrhs : applyDualMat Λ rowU =
         ∑ b : Fin 2, (∑ a : Fin 2, C (q₁ a) * Ush a b) * C (p₂ b) := by
@@ -799,8 +800,7 @@ private theorem prod_rank_one_of_list {E : Type*} [Field E] {n d : ℕ}
     (hne : P.paddedIntervalProd t₀.val ((t₀ :: rest).getLast (List.cons_ne_nil _ _)).val ≠ 0) :
     ((P.paddedIntervalProd t₀.val ((t₀ :: rest).getLast (List.cons_ne_nil _ _)).val).map
       (MvPolynomial.aeval (svGenFrac α 2))).rank = 1 := by
-  let F₂ := FractionRing (MvPolynomial (Fin 2 ⊕ Fin 2) E)
-  let ev : Matrix (Fin 2) (Fin 2) (MvPolynomial (Fin n) E) → Matrix (Fin 2) (Fin 2) F₂ :=
+  let ev : Matrix (Fin 2) (Fin 2) (MvPolynomial (Fin n) E) → Matrix (Fin 2) (Fin 2) (SVFrac E 2) :=
     fun M => M.map (MvPolynomial.aeval (svGenFrac α 2))
   have hev_mul : ∀ A B, ev (A * B) = ev A * ev B := fun A B =>
     map_mul (RingHom.mapMatrix (MvPolynomial.aeval (svGenFrac α 2)).toRingHom) A B
@@ -819,7 +819,7 @@ private theorem prod_rank_one_of_list {E : Type*} [Field E] {n d : ℕ}
           s.val ≤ ((a :: l).getLast (List.cons_ne_nil _ _)).val →
           s ∉ a :: l → genericRank (P.paddedLayer s) = 2) →
         P.paddedIntervalProd a.val ((a :: l).getLast (List.cons_ne_nil _ _)).val ≠ 0 →
-        ∃ M : List (Matrix (Fin 2) (Fin 2) F₂), M ≠ [] ∧
+        ∃ M : List (Matrix (Fin 2) (Fin 2) (SVFrac E 2)), M ≠ [] ∧
           M.prod = ev (P.paddedIntervalProd a.val ((a :: l).getLast (List.cons_ne_nil _ _)).val) ∧
           (∀ B ∈ M, B.rank = 1) ∧ (M.IsChain fun B C => (B * C).rank = 1) ∧
           (M.head! = ev (P.paddedLayer a)) := by
@@ -1079,7 +1079,6 @@ theorem aeval_svGen_two_ne_zero_single_w2 {F E : Type*} [Field F] [Field E] [Alg
     {n d : ℕ} (P : UnknownOrderROABP F n d 2) {α : Fin n → E} (hα : Function.Injective α)
     (hne : P.evalPoly ≠ 0) :
     MvPolynomial.aeval (svGen α 2) (MvPolynomial.map (algebraMap F E) P.evalPoly) ≠ 0 := by
-  let R₂ := MvPolynomial (Fin 2 ⊕ Fin 2) E; let F₂ := FractionRing R₂
   have hpres := intervalRankPreservation_svGen_two P hα 0 (n + 1) (Nat.zero_le _) le_rfl
   set PE := P.baseChange (E := E)
   have hPE_ne : PE.evalPoly ≠ 0 := by
@@ -1093,18 +1092,12 @@ theorem aeval_svGen_two_ne_zero_single_w2 {F E : Type*} [Field F] [Field E] [Alg
     fun h => hmat_ne ((genericRank_eq_zero_iff _).mp h)
   have hev_ne : (PE.paddedIntervalProd 0 (n + 1)).map (MvPolynomial.aeval (svGenFrac α 2)) ≠ 0 :=
     fun h => hgr_ne (by rw [← hpres, h]; exact (rank_eq_zero_iff_eq_zero _).mpr rfl)
-  intro hzero; apply hev_ne
+  intro hzero
+  apply hev_ne
   refine Matrix.ext fun i j => ?_
   simp only [Matrix.map_apply, PE.paddedIntervalProd_full_apply, Matrix.zero_apply]
   split_ifs
-  · rw [P.evalPoly_baseChange]
-    have hlift : ∀ f : MvPolynomial (Fin n) E, MvPolynomial.aeval (svGenFrac α 2) f =
-        algebraMap R₂ F₂ (MvPolynomial.aeval (svGen α 2) f) := fun f => by
-        induction f using MvPolynomial.induction_on with
-        | C r => rw [aeval_C, aeval_C, IsScalarTower.algebraMap_apply E R₂ F₂, algebraMap_eq]
-        | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-        | mul_X p v hp => rw [map_mul, map_mul, map_mul, aeval_X, aeval_X, hp]; rfl
-    rw [hlift, hzero, map_zero]
+  · rw [P.evalPoly_baseChange, aeval_svGenFrac_eq, hzero, map_zero]
   · exact map_zero _
 
 /-- **Explicit deterministic polynomial-size black-box hitting set for single unknown-order width-2

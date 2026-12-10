@@ -44,7 +44,14 @@ public section
 
 namespace SimpleGraph
 
-private theorem edgeSet_fromEdgeSet_of_subset {V : Type*} {G : SimpleGraph V} {I : Set (Sym2 V)}
+/-- If `I ⊆ G.edgeSet`, then `SimpleGraph.fromEdgeSet I` is a subgraph of `G`. -/
+theorem fromEdgeSet_le_of_subset {V : Type*} {G : SimpleGraph V} {I : Set (Sym2 V)}
+    (hI : I ⊆ G.edgeSet) : fromEdgeSet I ≤ G :=
+  G.fromEdgeSet_le.mpr (Set.sdiff_subset.trans hI)
+
+/-- If `I ⊆ G.edgeSet`, then `I` contains no diagonal elements, so
+`(SimpleGraph.fromEdgeSet I).edgeSet = I`. -/
+theorem edgeSet_fromEdgeSet_of_subset {V : Type*} {G : SimpleGraph V} {I : Set (Sym2 V)}
     (hI : I ⊆ G.edgeSet) : (fromEdgeSet I).edgeSet = I := by
   rw [edgeSet_fromEdgeSet, sdiff_eq_left, Set.disjoint_left]
   exact fun e heI heD => G.not_isDiag_of_mem_edgeSet (hI heI) heD
@@ -147,8 +154,7 @@ private theorem cycleMatroid_isBasis'_iff (G : SimpleGraph V) {I F : Set (Sym2 V
   simp only [cycleMatroid_indep_iff, Set.subset_inter_iff]
   constructor
   · rintro ⟨⟨⟨hIG, hIacyc⟩, hIF⟩, hmax⟩
-    refine ⟨⟨hIF, hIG⟩, ⟨le_inf (fromEdgeSet_mono hIF)
-      (G.fromEdgeSet_le.mpr (Set.sdiff_subset.trans hIG)), hIacyc⟩, ?_⟩
+    refine ⟨⟨hIF, hIG⟩, ⟨le_inf (fromEdgeSet_mono hIF) (fromEdgeSet_le_of_subset hIG), hIacyc⟩, ?_⟩
     intro H ⟨hHle, hHacyc⟩ hIH
     have hHF : H.edgeSet ⊆ F :=
       (edgeSet_mono (hHle.trans inf_le_left)).trans
@@ -160,8 +166,7 @@ private theorem cycleMatroid_isBasis'_iff (G : SimpleGraph V) {I F : Set (Sym2 V
   · rintro ⟨⟨hIF, hIG⟩, hmax⟩
     refine ⟨⟨⟨hIG, hmax.prop.2⟩, hIF⟩, fun J ⟨⟨hJG, hJacyc⟩, hJF⟩ hIJ => ?_⟩
     have hle : fromEdgeSet J ≤ fromEdgeSet I :=
-      hmax.le_of_ge ⟨le_inf (fromEdgeSet_mono hJF)
-        (G.fromEdgeSet_le.mpr (Set.sdiff_subset.trans hJG)), hJacyc⟩
+      hmax.le_of_ge ⟨le_inf (fromEdgeSet_mono hJF) (fromEdgeSet_le_of_subset hJG), hJacyc⟩
         (fromEdgeSet_mono hIJ)
     have hJI : J ⊆ I := by
       rw [← edgeSet_fromEdgeSet_of_subset hJG, ← edgeSet_fromEdgeSet_of_subset hIG]
@@ -175,7 +180,7 @@ theorem cycleMatroid_isBase_iff {G : SimpleGraph V} (hG : G.Connected) {B : Set 
   rw [← Matroid.isBasis_ground_iff, ← Matroid.isBasis'_iff_isBasis (by rfl),
     cycleMatroid_ground, cycleMatroid_isBasis'_iff, Set.inter_self, fromEdgeSet_edgeSet, inf_idem]
   exact and_congr_right fun hBG =>
-    hG.maximal_le_isAcyclic_iff_isTree (G.fromEdgeSet_le.mpr (Set.sdiff_subset.trans hBG))
+    hG.maximal_le_isAcyclic_iff_isTree (fromEdgeSet_le_of_subset hBG)
 
 /-- The rank of an edge set `F` in `G.cycleMatroid` equals
 `Nat.card V - Nat.card (fromEdgeSet F ⊓ G).ConnectedComponent`. -/

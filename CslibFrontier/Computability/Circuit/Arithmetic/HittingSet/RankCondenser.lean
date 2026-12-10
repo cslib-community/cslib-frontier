@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Eval.Subring
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -465,14 +466,9 @@ theorem span_eval_foldedWronskian_eq {K : Type*} [Field K] {ι : Type*} [Fintype
         exact Finset.sum_congr rfl fun l _ => by
           simp only [Polynomial.coe_eval₂RingHom, Polynomial.smul_eq_C_mul, Polynomial.eval₂_mul,
             Polynomial.eval₂_C, Fin.val_castLE, hA_entry, mul_comm]
-      simp_rw [heval_P, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      have hinner (l : Fin m) : ∑ i : Fin m, A⁻¹ k i * (A i l * emb ((B l : ι → F) a)) =
-          (A⁻¹ * A) k l * emb ((B l : ι → F) a) := by
-        rw [Matrix.mul_apply, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun i _ => by ring
-      simp_rw [hinner, hA_inv, Matrix.one_apply]
-      simp
+      trans ∑ l : Fin m, (A⁻¹ * A) k l * emb ((B l : ι → F) a)
+      · simp [hA_inv, Matrix.one_apply]
+      · sum_ring [heval_P, Matrix.mul_apply]
     rw [hrecover]
     exact Submodule.sum_mem _ fun i _ =>
       Submodule.smul_mem _ _ (Submodule.subset_span ⟨Fin.castLE hm_le i, rfl⟩)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -243,8 +244,8 @@ private theorem bhRecvDerive_bind_corrupted {β : Type} (F : DecodablePrimeOrder
     (k₁ k₂ : BHState → ProbOracleComp OracleSpec.empty β)
     (hk : ∀ s', s'.corrupted = s.corrupted → k₁ s' = k₂ s') :
     (bhRecvDerive F desc a s >>= k₁) = (bhRecvDerive F desc a s >>= k₂) := by
-  dsimp only [bhRecvDerive]; rw [bind_assoc, bind_assoc]
-  exact bind_congr fun _ => by rw [pure_bind, pure_bind]; exact hk _ rfl
+  uc_norm [bhRecvDerive]
+  exact bind_congr fun _ => hk _ rfl
 
 private theorem bhStep_bind_corrupted (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) :
     (∀ {β : Type} (x : SmtInput) (s : BHState)
@@ -267,10 +268,9 @@ private theorem bhStep_bind_corrupted (F : DecodablePrimeOrderGroupFamily) (desc
     | send w =>
       dsimp only [bhSenderStep]
       by_cases hc : (s.pendingMsg.isNone && !s.senderSent && F.isElem (desc, w)) = true
-      · simp only [hc, ↓reduceIte, bind_assoc]
-        exact bind_congr fun _ => by
-          rw [pure_bind, pure_bind]; exact hk _ (bhFinishSender_corrupted F desc _)
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte, pure_bind]
+      · uc_norm [hc, ↓reduceIte]
+        exact bind_congr fun _ => hk _ (bhFinishSender_corrupted F desc _)
+      · uc_norm [hc, Bool.false_eq_true, ↓reduceIte]
         exact hk _ (bhFinishSender_corrupted F desc s)
   · dsimp only [bhRecvStep]
     by_cases hpb : s.pubB.isNone = true
@@ -365,8 +365,8 @@ private theorem real_mid_step_party0 {β : Type} (F : DecodablePrimeOrderGroupFa
           pure (p.1, (bhOTPChannel F d).recordSnapshot κ p.2 rs.corrupted rs.trace)) >>= k₁) =
         ((bhMidFinishSender F (d κ) false t >>= fun st₂ => pure (none, st₂)) >>= k₂) := by
     obtain ⟨b', hb'⟩ := bhMidFinishSender_false_eq F (d κ) t
-    dsimp only [bhOTPChannel, BHDummySpec, adaptiveProtocolSpec, adaptivePartySpec, OracleSpec.sum]
-    rw [hb', pure_bind, pure_bind, pure_bind, pure_bind]
+    uc_norm [bhOTPChannel, BHDummySpec, adaptiveProtocolSpec, adaptivePartySpec,
+      OracleSpec.sum, hb']
     exact hkeq none _ _ ⟨rfl, ht.trans (bhFinishSender_corrupted F (d κ) t.inner).symm⟩
   cases x with
   | recv =>
@@ -451,11 +451,8 @@ private theorem real_mid_step_lift {α γ β : Type} (F : DecodablePrimeOrderGro
     ((prog >>= fun p =>
         pure (wrap p.1, (bhOTPChannel F d).recordSnapshot κ p.2 rs.corrupted rs.trace)) >>= k₁) =
       ((prog >>= fun p => pure (wrap p.1, { st with inner := p.2 })) >>= k₂) := by
-  dsimp only [bhOTPChannel]
-  rw [bind_assoc, bind_assoc]
-  exact hbind _ _ fun p hp => by
-    rw [pure_bind, pure_bind]
-    exact hkeq (wrap p.1) _ { st with inner := p.2 } ⟨rfl, hR.2.trans hp.symm⟩
+  uc_norm [bhOTPChannel]
+  exact hbind _ _ fun p hp => hkeq (wrap p.1) _ { st with inner := p.2 } ⟨rfl, hR.2.trans hp.symm⟩
 
 private theorem real_mid_step_inr_party {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (C₀ : Finset (Fin 2)) (i : Fin 2) (x : SmtInput)
@@ -566,18 +563,16 @@ theorem eval_bhReal_eq_bhMid_false (F : DecodablePrimeOrderGroupFamily) (d : ℕ
   let R := adaptiveRouter .adaptive (bhOTPChannel F d) κ (C₀ κ)
   let M := bhMidMachine F (d κ) (C₀ κ) false
   change closeEval (R.link (Z κ z)) = closeEval (M.link (Z κ z))
-  dsimp only [Machine.link]
-  rw [closeEval_bind, closeEval_sample, closeEval_bind, closeEval_sample]
+  uc_norm [Machine.link]
   let rs₀ : R.State := AdaptiveRouterState.mk { corrupted := C₀ κ } (C₀ κ)
     (fun i => [bhViewOf i { corrupted := C₀ κ }])
   have hinitR : R.init.eval = PMF.pure rs₀ := by
     change ProbComp.eval (pure ({} : BHState) >>= fun s₀ =>
       pure (AdaptiveRouterState.mk ((bhOTPChannel F d).applyInitialCorruptions κ (C₀ κ) s₀)
         (C₀ κ) _ : R.State)) = _
-    rw [pure_bind, applyInitialCorruptions_bhOTPChannel]; exact ProbComp.eval_pure _
+    uc_norm [applyInitialCorruptions_bhOTPChannel]
   have hinitM : M.init.eval = PMF.pure (bhMidInit (C₀ κ)) := ProbComp.eval_pure _
-  refine (congrArg (fun μ => PMF.bind μ _) hinitR).trans ((PMF.pure_bind _ _).trans ?_)
-  refine Eq.trans ?_ ((PMF.pure_bind _ _).symm.trans (congrArg (fun μ => PMF.bind μ _) hinitM).symm)
+  uc_norm [hinitR, hinitM]
   have hprog : (R.runFrom (Z κ z) rs₀ >>= fun x => pure x.1) =
       (M.runFrom (Z κ z) (bhMidInit (C₀ κ)) >>= fun x => pure x.1) :=
     Machine.runFrom_intertwine R M (fun _ => True) BHRel (Z κ z)
@@ -585,9 +580,10 @@ theorem eval_bhReal_eq_bhMid_false (F : DecodablePrimeOrderGroupFamily) (d : ℕ
       rs₀ (bhMidInit (C₀ κ)) ⟨rfl, rfl⟩ (fun x => pure x.1) (fun x => pure x.1)
       (fun _ _ _ _ => rfl)
       fun q s₁ s₂ k₁ k₂ _ hR hcont => real_mid_step F d κ (C₀ κ) q s₁ s₂ hR k₁ k₂ hcont
-  exact (congrArg closeEval (by rw [map_eq_bind_pure_comp]; rfl)).trans
-    ((congrArg closeEval hprog).trans
-      (congrArg closeEval (by rw [map_eq_bind_pure_comp]; rfl)).symm)
+  have h := congrArg closeEval hprog
+  uc_norm [PMF.map] at h
+  uc_norm [PMF.map]
+  exact h
 
 /-- Support characterization of `bhMidHandle` for an honest sender activation `.inl (.party 0 u)`.
 -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -186,11 +187,9 @@ theorem advantage_vesReRand_subgroup_eq_one [∀ n, NeZero (q n)]
     (n : ℕ) (hnot : ∀ r : ZMod (q n), (ves n).mu ≠ r • (P n).g₁) :
     Game.advantage (vesReRandGame P pkA₁ ves (vesSubgroupDistinguisher P) n)
       (vesCreateVESGame P skS pkA₁ h (vesSubgroupDistinguisher P) n) = 1 := by
-  have hreal : vesReRandGame P pkA₁ ves (vesSubgroupDistinguisher P) n = PMF.pure false :=
-    vesReRandGame_subgroupDistinguisher_eq P pkA₁ ves n hnot
-  have hideal : vesCreateVESGame P skS pkA₁ h (vesSubgroupDistinguisher P) n = PMF.pure true :=
-    vesCreateVESGame_subgroupDistinguisher_eq P skS pkA₁ h n
-  simp [Game.advantage, Game.succProbability, hreal, hideal]
+  rw [vesReRandGame_subgroupDistinguisher_eq P pkA₁ ves n hnot,
+    vesCreateVESGame_subgroupDistinguisher_eq P skS pkA₁ h n,
+    Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Keyless signer-key guessing game for `VES` over uniform `skS : ZMod (q n)`. -/
 noncomputable def vesKeyGuessGame [∀ n, NeZero (q n)]

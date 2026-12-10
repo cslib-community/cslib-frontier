@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Tactic.LinarithCast
@@ -67,12 +68,9 @@ theorem exists_mulVec_ne_zero_of_card_lt {B : Finset (ι → ZMod 2)} (h0 : 0 �
     (hB : #B < 2 ^ c) : ∃ H : Matrix (Fin c) ι (ZMod 2), ∀ x ∈ B, H *ᵥ x ≠ 0 := by
   classical
   by_contra! hbad
-  have hcover : (univ : Finset (Matrix (Fin c) ι (ZMod 2))) ⊆
-      B.biUnion fun x => {H : Matrix (Fin c) ι (ZMod 2) | ∀ y ∈ ({x} : Finset _), H *ᵥ y = 0} := by
-    intro H _
-    obtain ⟨x, hx, hHx⟩ := hbad H
-    exact mem_biUnion.2 ⟨x, hx, by simpa using hHx⟩
-  have hle := (card_le_card hcover).trans card_biUnion_le
+  have hle : #(univ : Finset (Matrix (Fin c) ι (ZMod 2))) ≤
+      ∑ x ∈ B, #{H : Matrix (Fin c) ι (ZMod 2) | ∀ y ∈ ({x} : Finset _), H *ᵥ y = 0} :=
+    card_le_sum_card fun H _ => (hbad H).imp fun _ ⟨hx, hHx⟩ => ⟨hx, by simpa using hHx⟩
   have hcard : Fintype.card (Matrix (Fin c) ι (ZMod 2)) = 2 ^ (Fintype.card ι * c) := by
     change Fintype.card (Fin c → ι → ZMod 2) = _
     simp [ZMod.card, ← pow_mul, mul_comm]

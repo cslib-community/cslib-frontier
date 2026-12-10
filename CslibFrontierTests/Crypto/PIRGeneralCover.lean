@@ -8,6 +8,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
 import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
+import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -52,7 +53,7 @@ example : (asymmetricTwoServer (Fin 3)).IsPrivate := by
   intro s i i'
   have hq (idx : Fin 3) : ProbComp.eval ((asymmetricTwoServer (Fin 3)).serverQuery s idx) =
       ProbComp.eval ((twoServer (Fin 3)).serverQuery s idx) := by
-    rw [IndexedScheme.eval_serverQuery, Scheme.eval_serverQuery]
+    rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery]
     rfl
   rw [hq i, hq i', isPrivate_twoServer.eval_serverQuery_eq s i i']
 
