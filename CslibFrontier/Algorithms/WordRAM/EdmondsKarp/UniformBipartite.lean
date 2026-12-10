@@ -499,7 +499,7 @@ private theorem bmBuild_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : M
   have hxval : x.val = (bipartiteFinEquiv m r bx).val := congrArg Fin.val hx_eq
   have hyval : y.val = (bipartiteFinEquiv m r by_).val := congrArg Fin.val hy_eq
   cases bx <;> cases by_ <;>
-    simp only [hsrc0, hsnk1, hleft, hright, bipartiteNetwork] at hxval hyval ⊢ <;>
+    simp only [hsrc0, hsnk1, hleft, hright, capacitatedBipartiteNetwork] at hxval hyval ⊢ <;>
     dsimp only [bmCapF]
   all_goals try (split_ifs <;> omega)
   rename_i u v
@@ -671,12 +671,12 @@ private theorem bmMain_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : Me
     validHistory_ekProg (c := ⟨bmNodes m r, bmMatBase m r, bmScrBase m r, 1⟩) (src := 0) (snk := 1)
       ⟨by bm_omega, by bm_omega, hwB⟩ (by bm_omega) (by bm_omega) hwf4 (by bm_omega)
   have hst_ne : (bipartiteFinNetwork G).s ≠ (bipartiteFinNetwork G).t := fun h =>
-    bipartiteNetwork_s_ne_t G ((bipartiteFinEquiv m r).injective h)
+    capacitatedBipartiteNetwork_s_ne_t G _ _ ((bipartiteFinEquiv m r).injective h)
   have hcap_le1 : ∀ x y : Fin (bmNodes m r), (bipartiteFinNetwork G).cap x y ≤ 1 := fun x y => by
     change (bipartiteNetwork G).cap ((bipartiteFinEquiv m r).symm x)
       ((bipartiteFinEquiv m r).symm y) ≤ 1
     cases (bipartiteFinEquiv m r).symm x <;> cases (bipartiteFinEquiv m r).symm y <;>
-      simp [bipartiteNetwork]
+      simp [capacitatedBipartiteNetwork]
     split_ifs <;> omega
   obtain ⟨hsrc0, hsnk1, hleft, hright⟩ := bipartiteFinEquiv_val (m := m) (r := r)
   have hEk := ekProg_flow_spec (mb := bmMatBase m r) (sb := bmScrBase m r) (B := 1)
@@ -760,7 +760,7 @@ private theorem bmMain_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : Me
     rw [hfl]
     have hle1 : f (.left u) (.right v) ≤ 1 := by
       have := f.le_cap (.left u) (.right v)
-      simp only [bipartiteNetwork] at this
+      simp only [capacitatedBipartiteNetwork] at this
       split_ifs at this <;> omega
     simp only [flowToMatching, Finset.mem_filter, Finset.mem_univ, true_and]
     change f (.left u) (.right v) = if 0 < f (.left u) (.right v) then 1 else 0

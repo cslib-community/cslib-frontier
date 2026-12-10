@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
-import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.NL
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Closure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.CounterBounds
@@ -37,7 +38,9 @@ model; `PL = PL(poly)` is not formalized here) lies inside deterministic catalyt
 * `Cslib.Complexity.CatalyticStep.BPL_subset_CL`: **`BPL enc ⊆ CL enc`**,
 * `Cslib.Complexity.CatalyticStep.RL_subset_CL`: **`RL enc ⊆ CL enc`**,
 * `Cslib.Complexity.CatalyticStep.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**.
+* `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**,
+* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL enc ⊆ CL enc`**,
+* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
 
 ## Proof architecture
 
@@ -59,7 +62,7 @@ the `(N + 1) × (N + 1)` augmented `{0, 1, 2}`-entry block matrix
    `LogSpaceReducible enc encMatPowThreshold A MatPowThreshold`.
 4. **Closure of `CatalyticStep.CL`**: composing with `LogSpaceReducible.mem_CL` and
    `CatalyticStep.MatPowThreshold_mem_CL` gives `PL enc ⊆ CL enc`, from which `BPL`, `RL`, `CeqL`,
-   and `coCeqL ⊆ CL` follow immediately.
+   `coCeqL`, `NL`, and `coNL ⊆ CL` follow immediately (with `NL ⊆ C=L ⊆ CL`).
 
 This formalizes the inclusion `PL(poly) ⊆ CL` originally implied by Buhrman, Cleve, Koucký, Loff,
 and Speelman's `TC¹ ⊆ CL` [BuhrmanCleveKouckyLoffSpeelman2014] via iterated integer matrix powering.
@@ -73,6 +76,8 @@ and Speelman's `TC¹ ⊆ CL` [BuhrmanCleveKouckyLoffSpeelman2014] via iterated i
 * `Cslib.Complexity.CatalyticStep.RL_subset_CL`: **`RL enc ⊆ CL enc`**.
 * `Cslib.Complexity.CatalyticStep.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**.
 * `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**.
+* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL enc ⊆ CL enc`**.
+* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
 
 ## References
 
@@ -695,7 +700,7 @@ end PLWriter
 
 end PLInstance
 
-/-! ### Main theorems: `PL ⊆ CL`, `BPL ⊆ CL`, `RL ⊆ CL`, `CeqL ⊆ CL`, `coCeqL ⊆ CL` -/
+/-! ### Main theorems: `PL`, `BPL`, `RL`, `CeqL`, `coCeqL`, `NL`, and `coNL` in `CL` -/
 
 /-- **Every `PL` language logspace many-one reduces to `MatPowThreshold`**, via the augmented
 fair-coin compact configuration matrix. -/
@@ -740,6 +745,18 @@ deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
 theorem coCeqL_subset_CL {α : Type} {enc : α ↪ List Bool} : coCeqL enc ⊆ CL enc :=
   fun _ hA => compl_mem_CL_iff.mp (CeqL_subset_CL hA)
+
+/-- **`NL ⊆ CL`**: every nondeterministic logarithmic-space language is decided in deterministic
+catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+[BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
+theorem NL_subset_CL {α : Type} {enc : α ↪ List Bool} : NL enc ⊆ CL enc :=
+  NL_subset_CeqL.trans CeqL_subset_CL
+
+/-- **`coNL ⊆ CL`**: every complementary nondeterministic logarithmic-space language is decided in
+deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+[BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
+theorem coNL_subset_CL {α : Type} {enc : α ↪ List Bool} : coNL enc ⊆ CL enc :=
+  NL_eq_coNL ▸ NL_subset_CL
 
 end CatalyticStep
 

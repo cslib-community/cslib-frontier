@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
@@ -376,8 +377,7 @@ theorem condMutualInfo_eq_sum_condMutualInfo [Fintype δ] [Finite γ] [Finite α
     entropy_map_eq_of_comp ν (e := (Equiv.prodAssoc δ γ (α × β)).symm)
       (Equiv.prodAssoc δ γ (α × β)).symm.injective (fun _ _ ↦ rfl)
   rw [condMutualInfo_map, eCA, eCB, eCAB, hC, hCA, hCB, hCAB]
-  simp only [condMutualInfo_map, mul_sub, mul_add, Finset.sum_sub_distrib, Finset.sum_add_distrib]
-  ring
+  sum_ring [condMutualInfo_map]
 
 /-- Conditional mutual information equals expected conditional KL divergence in bits:
 `I(A; B | C) = E_{(C, B)} [ D_2(dist(A | C, B) ‖ dist(A | C)) ]`. -/
@@ -470,8 +470,7 @@ theorem expected_tvd_le_sqrt_condMutualInfo [Fintype γ] [Fintype β] [Fintype �
   have hkl : ∑ cb : γ × β, (pCB cb).toReal *
       ((klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal / 2) =
       condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) / 2 := by
-    rw [condMutualInfo_eq_expected_klDivBits ν C A B, Finset.sum_div]
-    refine Finset.sum_congr rfl fun cb _ ↦ by ring
+    sum_ring [condMutualInfo_eq_expected_klDivBits ν C A B]
   rw [hkl] at hcs
   exact Real.le_sqrt_of_sq_le hcs
 

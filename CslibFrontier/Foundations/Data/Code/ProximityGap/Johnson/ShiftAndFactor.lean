@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # Step 4: Choosing a Non-Degenerate Evaluation Point and Factor Shift
@@ -120,12 +121,10 @@ theorem exists_good_shift_and_factor
         ← Polynomial.derivative_map, φx₀, coe_evalRingHom] using congrArg (Polynomial.map φx₀) hbez⟩
   let T'_R := T_R.filter fun z => (H.eval (C x₀)).eval z ≠ 0
   have hT'_card : #T_R - 2 * s * B_Z ≤ #T'_R := by
-    have h := Finset.card_filter_add_card_filter_not (s := T_R)
-      (p := fun z => (H.eval (C x₀)).eval z = 0)
-    have hbad := (Polynomial.card_filter_eval_eq_zero_le hHx₀_ne T_R).trans
-      ((natDegree_eval_C_le_degZ₂ H x₀).trans hH_degZ)
-    change #(T_R.filter fun z => (H.eval (C x₀)).eval z = 0) + #T'_R = #T_R at h
-    omega
+    rw [show #T'_R = #T_R - #(T_R.filter fun z => (H.eval (C x₀)).eval z = 0) from
+      Finset.card_filter_not T_R _]
+    exact Nat.sub_le_sub_left ((Polynomial.card_filter_eval_eq_zero_le hHx₀_ne T_R).trans
+      ((natDegree_eval_C_le_degZ₂ H x₀).trans hH_degZ)) #T_R
   obtain ⟨c₀, gs, _, hgs_prop, hS₀_eq, _⟩ :=
     Polynomial.Bivariate.exists_eq_C_mul_prod_irreducible hS₀_ne
   have hgs_card : #gs.toFinset ≤ s := by

@@ -535,8 +535,7 @@ private theorem BufTrieInv.allocStep {cTab bChar cur ch off : ℕ} {tr : BufTrie
     · rw [Function.update_update_apply_of_ne hvc]
       refine ⟨fun hnz => ?_, fun ⟨h1, _⟩ => by omega⟩
       obtain ⟨h1, h2, h3, h4⟩ := (hinv.iff v c).mp hnz
-      update_simp
-      exact ⟨h1, by omega, h3, h4⟩
+      update_simp using ⟨h1, by omega, h3, h4⟩
   · intro w hw_lt hnz
     dsimp only [tr', depth'] at hw_lt hnz ⊢
     have hw_ne_u : w ≠ u := fun heq => by subst heq; simp at hnz

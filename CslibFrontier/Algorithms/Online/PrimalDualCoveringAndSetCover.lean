@@ -24,6 +24,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -133,12 +134,7 @@ theorem dualObj_le_primalCost {n : ℕ} {rows : List (Fin n → ℝ)} {c x : Fin
     _ ≤ ∑ t : Fin rows.length, (∑ j, rows[t.val] j * x j) * y t := by
       refine Finset.sum_le_sum fun t _ => ?_
       exact mul_le_mul_of_nonneg_right (hx.2 rows[t.val] (List.getElem_mem t.isLt)) (hy.1 t)
-    _ = ∑ j, (∑ t : Fin rows.length, rows[t.val] j * y t) * x j := by
-      simp_rw [Finset.sum_mul]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      refine Finset.sum_congr rfl fun t _ => ?_
-      ring
+    _ = ∑ j, (∑ t : Fin rows.length, rows[t.val] j * y t) * x j := by sum_ring
     _ ≤ ∑ j, c j * x j :=
       Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hy.2 j) (hx.1 j)
     _ = primalCost c x := rfl
@@ -742,9 +738,7 @@ private theorem truncated_row_half_cover {n d : ℕ} {a xStar : Fin n → ℝ} (
         field_simp
   have hsplit : ∑ j, a j * xStar j =
       (∑ j, trunc j * xStar j) + ∑ j, (a j - trunc j) * xStar j := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    ring
+    sum_ring
   linarith
 
 open scoped Classical in
@@ -808,9 +802,7 @@ theorem bnSolveTruncated_primalCost_le {n d : ℕ} {c xStar : Fin n → ℝ} {ro
     refine ⟨fun j => by linarith [hfeas.1 j], fun a' ha' => ?_⟩
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ha'
     have hmul : ∑ j, trunc a j * (2 * xStar j) = 2 * ∑ j, trunc a j * xStar j := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      ring
+      sum_ring
     linarith [hhalf a ha]
   have hsolve := bnSolve_feasible_and_dual_bound hd hτ_pos hc hrows'
   have hbound := bnSolve_primalCost_le hd hτ_pos hc hrows' hfeas'
@@ -827,9 +819,7 @@ theorem bnSolveTruncated_primalCost_le {n d : ℕ} {c xStar : Fin n → ℝ} {ro
       simp only [τ]
       field_simp
     have hcost2 : primalCost c (fun j => 2 * xStar j) = 2 * primalCost c xStar := by
-      simp only [primalCost, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      ring
+      sum_ring [primalCost]
     rw [harg, hcost2] at hbound
     change primalCost c (bnSolve d τ c rows') ≤ _
     linarith

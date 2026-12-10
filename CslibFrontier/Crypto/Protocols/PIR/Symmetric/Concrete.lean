@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Toy
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -224,9 +225,7 @@ theorem privacyAdvantage_toyEqualityAttack_eq_one
       have hval := congrArg Fin.val h
       simp [Nat.mod_eq_of_lt (by omega : 1 < n κ)] at hval
     simp [toyEqualityAttack, π.injective.eq_iff, h1mod.symm]
-  unfold Scheme.privacyAdvantage
-  rw [hq₀, hq₁, Game.advantage_pure_false]
-  simp [Game.succProbability]
+  rw [Scheme.privacyAdvantage, hq₀, hq₁, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end EqualityAttack
 

@@ -142,11 +142,7 @@ theorem adapt_toWord {replyCap : Q → ℕ} {decodeReply : (q : Q) → List Bool
     simp only [queryWord, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
       wordOracle_encodeQuery, Functor.map_map, List.take_of_length_le (hcap q _), hdec]
     exact id_map _
-  have hsub : OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-      (ProbOracleComp.query (spec := spec)) = OracleComp.query := funext fun
-    | .inl n => ProbOracleComp.sample_unifFin n
-    | .inr _ => rfl
-  rw [hid, ProbOracleComp.simulate, hsub, OracleComp.substitute_query_eq_self]
+  rw [hid, ProbOracleComp.simulate_query_self]
 
 /-- **Stateful `runWith` bisimulation**: running `c.toWord replyCap decodeReply program` against
 `c.wordOracle oracle` has the exact same joint `(α × State)` distribution as running `program`

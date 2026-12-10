@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -492,18 +493,11 @@ private theorem z2CapKick_pow_four_le {c n_max : ℕ} (hth : kickThreshold c ≤
     3 * (z2CapKick c n_max : ℝ) ^ 4 ≤ 256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) := by
   have hz := z2CapKick_le_slabScale_sq hth
   have h12 := slabScale_pow12_le_nMax hth
+  have h2 : 2 ≤ slabScale n_max := (cEff_add_le_slabScale hth).trans' (by omega)
   have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
-  have hpow8 : (slabScale n_max) ^ 8 ≤ (slabScale n_max) ^ 12 :=
-    Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-  have hpow_n : n_max ≤ n_max ^ (SuccinctWhp.cEff c + 4) :=
-    Nat.le_self_pow (by omega) n_max
-  have hnat : 3 * (z2CapKick c n_max) ^ 4 ≤ 256 * n_max ^ (SuccinctWhp.cEff c + 4) := by
-    calc 3 * (z2CapKick c n_max) ^ 4 ≤ 3 * ((slabScale n_max) ^ 2) ^ 4 :=
-          Nat.mul_le_mul_left 3 (Nat.pow_le_pow_left hz 4)
-      _ = 3 * (slabScale n_max) ^ 8 := by ring
-      _ ≤ 3 * n_max := Nat.mul_le_mul_left 3 (hpow8.trans h12)
-      _ ≤ 256 * n_max ^ (SuccinctWhp.cEff c + 4) := by nlinarith
-  exact_mod_cast hnat
+  have hpow_n : n_max ≤ n_max ^ (SuccinctWhp.cEff c + 4) := Nat.le_self_pow (by omega) n_max
+  have h4 : (z2CapKick c n_max) ^ 4 ≤ (slabScale n_max) ^ 12 := by nat_log
+  exact_mod_cast (by omega : 3 * (z2CapKick c n_max) ^ 4 ≤ 256 * n_max ^ (SuccinctWhp.cEff c + 4))
 
 private theorem sPref_good_hmean {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)

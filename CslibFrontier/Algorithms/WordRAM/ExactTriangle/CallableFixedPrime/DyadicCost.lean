@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost.Asymptotics
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.Exec
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Exec
+import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

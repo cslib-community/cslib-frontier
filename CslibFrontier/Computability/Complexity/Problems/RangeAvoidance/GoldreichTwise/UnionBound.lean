@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.GoldreichTwise.Hypergraph
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -326,23 +326,10 @@ private lemma union_bound_range1_le {k r m n n₁ n₂ : ℕ} {ε : ℝ}
     singleBadProb n₁ n₂ k r m 2 ≤
       (2 : ℝ) ^ k * k * r * goldreichK k r ^ 2 * (n : ℝ) ^ (-2 * ε) := by
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hnpos
+  have hKpos : 0 < goldreichK k r := goldreichK_pos hk hr
   have hs2 := singleBadProb_le hk hr le_rfl hn1_ge hn2_ge hnpos hm_le ht_ge ht_ge ht_n1 ht_n2
   norm_num at hs2
-  have hpow2 : (goldreichK k r * (2 : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ 2 =
-      goldreichK k r ^ 2 * (2 : ℝ) ^ ((k : ℝ) - 1) * (n : ℝ) ^ (-2 * ε) := by
-    rw [mul_pow, mul_pow, ← Real.rpow_natCast ((2 : ℝ) ^ (((k : ℝ) - 1) / 2)),
-      ← Real.rpow_mul (by norm_num), ← Real.rpow_natCast ((n : ℝ) ^ (-ε)),
-      ← Real.rpow_mul hn0.le]
-    ring_nf
-  have h2r : (2 : ℝ) ^ ((k : ℝ) - 1) * 2 = (2 : ℝ) ^ k := by
-    rw [← Real.rpow_natCast (2 : ℝ) k, show ((k : ℝ) - 1) = (k : ℝ) + (-1 : ℝ) by ring,
-      Real.rpow_add (by norm_num), Real.rpow_neg_one (2 : ℝ)]
-    ring
-  rw [hpow2] at hs2
-  refine hs2.trans_eq ?_
-  calc (k : ℝ) * r / 2 * 4 * (goldreichK k r ^ 2 * (2 : ℝ) ^ ((k : ℝ) - 1) * (n : ℝ) ^ (-2 * ε))
-      = ((2 : ℝ) ^ ((k : ℝ) - 1) * 2) * k * r * goldreichK k r ^ 2 * (n : ℝ) ^ (-2 * ε) := by ring
-    _ = (2 : ℝ) ^ k * k * r * goldreichK k r ^ 2 * (n : ℝ) ^ (-2 * ε) := by rw [h2r]
+  refine hs2.trans_eq (by real_log)
 
 private lemma union_bound_range2_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
     (hk : 2 ≤ k) (hr : 2 ≤ r)
@@ -367,20 +354,12 @@ private lemma union_bound_range2_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
     have hexp : α ^ 3 =
         (goldreichK k r ^ 3 * (s₀ : ℝ) ^ (3 * (((k : ℝ) - 1) / 2)) * (n : ℝ) ^ (-ε)) *
           (n : ℝ) ^ (-2 * ε) := by
-      dsimp only [α]
-      rw [mul_pow, mul_pow, ← Real.rpow_natCast ((s₀ : ℝ) ^ (((k : ℝ) - 1) / 2)),
-        ← Real.rpow_mul (by positivity), ← Real.rpow_natCast ((n : ℝ) ^ (-ε)),
-        ← Real.rpow_mul hn0.le]
-      push_cast
-      have hs03 : (s₀ : ℝ) ^ ((((k : ℝ) - 1) / 2) * 3) =
-          (s₀ : ℝ) ^ (3 * (((k : ℝ) - 1) / 2)) := by
-        congr 1; ring
-      have hn3 : (n : ℝ) ^ (-ε * 3) = (n : ℝ) ^ (-ε) * (n : ℝ) ^ (-2 * ε) := by
-        rw [← Real.rpow_add hn0]
-        congr 1
-        ring
-      rw [hs03, hn3]
-      ring
+      rcases Nat.eq_zero_or_pos s₀ with rfl | hs0
+      · have hne : (((k : ℝ) - 1) / 2) ≠ 0 := by
+          have : (2 : ℝ) ≤ k := by exact Nat.ofNat_le_cast.mpr hk
+          linarith
+        simp [α, hne]
+      · real_log [α]
     rw [hexp]
     exact mul_le_of_le_one_left (by positivity) hs0_cubed
   have hterm_le : ∀ s ∈ Icc 3 (min s₀ t),
@@ -452,35 +431,15 @@ private lemma range3_base_t_le {k r n : ℕ} {ε : ℝ}
   have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by
     have : (2 : ℝ) ≤ k := by exact_mod_cast hk
     linarith
-  have hk1_nn : 0 ≤ ((k : ℝ) - 1) / 2 := by linarith
   have hKpos : 0 < goldreichK k r := goldreichK_pos hk hr
-  have hK0 : goldreichK k r ≠ 0 := hKpos.ne'
-  have hC_nn : 0 ≤ goldreichC k r := (goldreichC_pos hk hr).le
+  have hCpos : 0 < goldreichC k r := goldreichC_pos hk hr
   have ht_le : (goldreichTMax k r n ε : ℝ) ≤
       goldreichC k r * (n : ℝ) ^ (2 * ε / ((k : ℝ) - 1)) :=
-    Nat.floor_le (mul_nonneg hC_nn (Real.rpow_nonneg hn0.le _))
-  have hpow_le : (goldreichTMax k r n ε : ℝ) ^ (((k : ℝ) - 1) / 2) ≤
-      (goldreichC k r * (n : ℝ) ^ (2 * ε / ((k : ℝ) - 1))) ^ (((k : ℝ) - 1) / 2) :=
-    Real.rpow_le_rpow (Nat.cast_nonneg _) ht_le hk1_nn
-  have hC_eq : goldreichC k r ^ (((k : ℝ) - 1) / 2) = 1 / (4 * goldreichK k r) := by
-    dsimp only [goldreichC]
-    rw [← Real.rpow_mul (by positivity)]
-    have hexp : (2 / ((k : ℝ) - 1)) * (((k : ℝ) - 1) / 2) = 1 := by field_simp
-    rw [hexp, Real.rpow_one]
-  have hn_eq : ((n : ℝ) ^ (2 * ε / ((k : ℝ) - 1))) ^ (((k : ℝ) - 1) / 2) = (n : ℝ) ^ ε := by
-    rw [← Real.rpow_mul hn0.le]
-    have hexp : (2 * ε / ((k : ℝ) - 1)) * (((k : ℝ) - 1) / 2) = ε := by field_simp
-    rw [hexp]
-  have hn_inv : (n : ℝ) ^ ε * (n : ℝ) ^ (-ε) = 1 := by
-    rw [← Real.rpow_add hn0, add_neg_cancel, Real.rpow_zero]
-  calc goldreichK k r * (goldreichTMax k r n ε : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)
-      ≤ goldreichK k r *
-          (goldreichC k r * (n : ℝ) ^ (2 * ε / ((k : ℝ) - 1))) ^ (((k : ℝ) - 1) / 2) *
-          (n : ℝ) ^ (-ε) := by gcongr
-    _ = goldreichK k r * (1 / (4 * goldreichK k r) * (n : ℝ) ^ ε) * (n : ℝ) ^ (-ε) := by
-        rw [Real.mul_rpow hC_nn (Real.rpow_nonneg hn0.le _), hC_eq, hn_eq]
-    _ = (1 / 4) * ((n : ℝ) ^ ε * (n : ℝ) ^ (-ε)) := by field_simp
-    _ = 1 / 4 := by rw [hn_inv, mul_one]
+    Nat.floor_le (mul_nonneg hCpos.le (Real.rpow_nonneg hn0.le _))
+  rcases Nat.eq_zero_or_pos (goldreichTMax k r n ε) with h0 | htpos
+  · simp [h0, (show (((k : ℝ) - 1) / 2) ≠ 0 by linarith)]
+  · have ht0 : (0 : ℝ) < goldreichTMax k r n ε := by exact_mod_cast htpos
+    real_log [goldreichC, ht_le]
 
 private lemma union_bound_range3_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
     (hk : 2 ≤ k) (hr : 2 ≤ r)
@@ -704,9 +663,7 @@ private lemma eventually_mul_goldreichTMax_le {k r d : ℕ} {ε c : ℝ}
   filter_upwards [eventually_ge_atTop 1, hf, htend.eventually_le_const hc] with n hn1 hfn hle
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn1
   have hnsplit : (n : ℝ) ^ (2 * ε / ((k : ℝ) - 1)) =
-      (n : ℝ) ^ (2 * ε / ((k : ℝ) - 1) - 1) * (n : ℝ) := by
-    conv_lhs => rw [show 2 * ε / ((k : ℝ) - 1) = (2 * ε / ((k : ℝ) - 1) - 1) + 1 by ring,
-      Real.rpow_add hn0, Real.rpow_one]
+      (n : ℝ) ^ (2 * ε / ((k : ℝ) - 1) - 1) * (n : ℝ) := by real_log
   have hmul : (d : ℝ) * (goldreichC k r * (n : ℝ) ^ (2 * ε / ((k : ℝ) - 1))) ≤ c * n := by
     rw [hnsplit]
     calc (d : ℝ) * (goldreichC k r * ((n : ℝ) ^ (2 * ε / ((k : ℝ) - 1) - 1) * n))
@@ -806,9 +763,7 @@ theorem exists_goldreich_n0 {k r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) {ε : ℝ}
       (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ 2 *
         (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ)) ≤ (n : ℝ) ^ (-2 * ε) := by
     have hlog4 : 1 < Real.log 4 := by
-      have hexp : Real.exp 1 < 4 := Real.exp_one_lt_d9.trans (by norm_num)
-      calc (1 : ℝ) = Real.log (Real.exp 1) := (Real.log_exp 1).symm
-        _ < Real.log 4 := Real.log_lt_log (Real.exp_pos 1) hexp
+      real_log [show Real.exp 1 < 4 by linarith [Real.exp_one_lt_d9]]
     let δ : ℝ := (k : ℝ) * Real.log 4 - 2 * ε
     have hδ : 0 < δ := by dsimp only [δ]; nlinarith
     have htend : Tendsto (fun n : ℕ =>
@@ -826,32 +781,15 @@ theorem exists_goldreich_n0 {k r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) {ε : ℝ}
       have hceil := Nat.ceil_lt_add_one (by linarith : 0 ≤ (k : ℝ) * Real.log n)
       linarith
     have h4pow : (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ)) ≤
-        (n : ℝ) ^ (-((k : ℝ) * Real.log 4)) := by
-      have h1 : (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ)) ≤
-          (4 : ℝ) ^ (-((k : ℝ) * Real.log n)) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg hs0_ge_log)
-      have h2 : (4 : ℝ) ^ (-((k : ℝ) * Real.log n)) = (n : ℝ) ^ (-((k : ℝ) * Real.log 4)) := by
-        rw [Real.rpow_def_of_pos (by norm_num), Real.rpow_def_of_pos hn0]
-        congr 1
-        ring
-      exact h1.trans_eq h2
+        (n : ℝ) ^ (-((k : ℝ) * Real.log 4)) := by real_log [hs0_ge_log]
     have hprod_le :
         (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ 2 *
             (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ)) ≤
           ((2 * (k : ℝ)) ^ 2 * (Real.log (n : ℝ) ^ 2 / (n : ℝ) ^ δ)) * (n : ℝ) ^ (-2 * ε) := by
-      have hsplit : (n : ℝ) ^ (-((k : ℝ) * Real.log 4)) = (n : ℝ) ^ (-δ) * (n : ℝ) ^ (-2 * ε) := by
-        rw [← Real.rpow_add hn0]
-        congr 1
-        dsimp only [δ]; ring
-      calc (Nat.ceil ((k : ℝ) * Real.log n) : ℝ) ^ 2 *
-              (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ))
-          ≤ (2 * (k : ℝ) * Real.log n) ^ 2 * (n : ℝ) ^ (-((k : ℝ) * Real.log 4)) :=
-            mul_le_mul (pow_le_pow_left₀ (Nat.cast_nonneg _) hs0_le 2) h4pow
-              (by positivity) (by positivity)
-        _ = (2 * (k : ℝ)) ^ 2 * (Real.log (n : ℝ) ^ 2 * (n : ℝ) ^ (-δ)) * (n : ℝ) ^ (-2 * ε) := by
-            rw [hsplit]; ring
-        _ = ((2 * (k : ℝ)) ^ 2 * (Real.log (n : ℝ) ^ 2 / (n : ℝ) ^ δ)) * (n : ℝ) ^ (-2 * ε) := by
-            rw [Real.rpow_neg hn0.le, ← div_eq_mul_inv]
+      have hpow_le : (4 : ℝ) ^ (-(Nat.ceil ((k : ℝ) * Real.log n) : ℝ)) ≤
+          (n : ℝ) ^ (-2 * ε) / (n : ℝ) ^ δ := by real_log [δ, h4pow]
+      calc _ ≤ (2 * (k : ℝ) * Real.log n) ^ 2 * ((n : ℝ) ^ (-2 * ε) / (n : ℝ) ^ δ) := by gcongr
+        _ = _ := by ring
     exact hprod_le.trans (mul_le_of_le_one_left (by positivity) hle)
   have hall := ((((((eventually_ge_atTop (2 * max k r + 1)).and hev_t).and hev_n1).and hev_n2).and
     hev_s0).and hev_half).and (hev_cubed.and hev_tail)

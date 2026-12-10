@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Indexing
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Exec
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct
 import CslibFrontier.Algorithms.ExactTriangle.FailureAccounting
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 

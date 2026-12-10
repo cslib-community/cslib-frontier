@@ -21,7 +21,7 @@ public section
 
 namespace CslibFrontierTests.RealWPluckWPluck
 
-open Cslib.Circuits.Monotone.RealWPluck
+open Cslib.Circuits.Monotone.RealWPluck Cslib.Combinatorics.BernoulliSubset
 
 /-- `exists_wpluck_trace` and `lemma2_wpluck` produce a bounded-step trace (`steps ≤ 2`) into a
 `2`-unspread family with zero downward error and the factored `Ber(1/2)` upward-error bound. -/
@@ -33,11 +33,11 @@ example :
     ∃ tr : WPluckTrace 1 (2 : ℝ) F,
       tr.steps ≤ 2 ∧
       (∀ x : Finset (Fin 2), F.eval x ≤ (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval x) ∧
-      bernoulliProb (1 / 2 : ℝ)
+      bernProb Finset.univ (1 / 2 : ℝ)
           (fun Y => F.eval Y < (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval Y) ≤
         ∑ j : Fin tr.steps,
           (1 / 2 : ℝ) ^ (tr.core j).card *
-            bernoulliProb (1 / 2 : ℝ) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
+            bernProb Finset.univ (1 / 2 : ℝ) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
   intro F
   have hwidth : ∀ T ∈ F.dom, T.card ≤ 1 := by
     intro T hT

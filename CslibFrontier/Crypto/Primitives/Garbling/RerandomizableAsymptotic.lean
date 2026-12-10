@@ -790,40 +790,6 @@ mirroring `RerandomizableGarbling.explainRerandReductionRight`. -/
 
 /-! ### Uniform strict-PPT certificates -/
 
-private theorem isPPTOn_choose_reduction {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
-    {V : Type} {encV : V ↪ List Bool}
-    {D : ℕ → TwoStage Unit (Query Fn) (Option V) Bool σ}
-    (hD : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encV) encBool encσ D) :
-    IsPPTOn (encProd encUnary encUnit)
-      (encProd (encQuery Fn encFn) (encRerandReductionState Fn σ encFn encσ))
-      (fun p : ℕ × Unit => do
-        let (q, st) ← (D p.1).choose p.2
-        pure (q, ⟨st, q⟩)) := by
-  realize_ppt
-
-private theorem isPPTOn_guess_reduction {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
-    {V : Type} {encV : V ↪ List Bool}
-    {D : ℕ → TwoStage Unit (Query Fn) (Option V) Bool σ}
-    (hD : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encV) encBool encσ D)
-    {onSome : ℕ × RerandReductionState Fn σ × Option WordRerandView →
-      WordRerandView → ProbComp Bool}
-    (hSome : IsPPTOn
-      (encProd
-        (encProd encUnary
-          (encProd (encRerandReductionState Fn σ encFn encσ) (encSilentOption encWordRerandView)))
-        encWordRerandView)
-      encBool (fun p => onSome p.1 p.2)) :
-    IsPPTOn
-      (encProd encUnary
-        (encProd (encRerandReductionState Fn σ encFn encσ) (encSilentOption encWordRerandView)))
-      encBool
-      (fun x => x.2.2.elim ((D x.1).guess x.2.1.state none) (onSome x)) := by
-  refine (IsPPTOn.optionElim
-    (opt := fun x : ℕ × RerandReductionState Fn σ × Option WordRerandView => x.2.2)
-    (onNone := fun x => (D x.1).guess x.2.1.state none)
-    (by realize_ppt) (by realize_ppt) hSome).congr fun x => ?_
-  rcases x with ⟨_, _, _ | _⟩ <;> rfl
-
 /-- **PPT certificate for `explainGbReductionWord`.** When `W` is efficient and `D` is uniform
 strict two-stage PPT, `W.explainGbReductionWord D` is uniform strict two-stage PPT. -/
 theorem isPPT_explainGbReductionWord {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
@@ -833,34 +799,8 @@ theorem isPPT_explainGbReductionWord {encFn : Fn ↪ List Bool} {encσ : σ ↪ 
       encBool encσ D) :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordRerandView)
       encBool (encRerandReductionState Fn σ encFn encσ) (W.explainGbReductionWord D) where
-  choose := isPPTOn_choose_reduction hD
-  guess := isPPTOn_guess_reduction hD (by realize_ppt)
-
-private theorem isPPTOn_guess_explainRerandReduction
-    {encFn : Fn ↪ List Bool} {encσ : σ ↪ List Bool}
-    {D : ℕ → TwoStage Unit (Query Fn) (Option WordExplainRerandView) Bool σ}
-    (heff : W.IsEfficient encFn)
-    (hD : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordExplainRerandView)
-      encBool encσ D)
-    {mkCoins : ℕ → Fn → List Bool → List Bool → List Bool}
-    (hmk : ComputableInPolyTime
-      (fun p : ℕ × Fn × List Bool × List Bool => mkCoins p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encUnary (encProd encFn (encProd encBits encBits))) encBits) :
-    IsPPTOn
-      (encProd encUnary
-        (encProd (encRerandReductionState Fn σ encFn encσ) (encSilentOption encWordRerandView)))
-      encBool
-      (fun x =>
-        x.2.2.elim ((D x.1).guess x.2.1.state none) fun v => do
-          let coins ← BitString.sampleList (W.rerandCoinLen x.1 x.2.1.query.fn)
-          let base := (W.gb x.1 x.2.1.query.fn (mkCoins x.1 x.2.1.query.fn v.coins coins)).1
-          (D x.1).guess x.2.1.state (some {
-            base := base
-            input := v.input
-            rerandomized := v.circuit
-            candidate := (W.rerand x.1 base coins).1
-            coins := coins })) :=
-  isPPTOn_guess_reduction hD (by realize_ppt)
+  choose := by realize_ppt [explainGbReductionWord]
+  guess := by realize_ppt [explainGbReductionWord]
 
 /-- **PPT certificate for `explainRerandReductionLeftWord`.** When `W` is efficient,
 `unexplainGb` is polynomial-time computable, and `D` is uniform strict two-stage PPT,
@@ -877,8 +817,8 @@ theorem isPPT_explainRerandReductionLeftWord {encFn : Fn ↪ List Bool} {encσ :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordRerandView)
       encBool (encRerandReductionState Fn σ encFn encσ)
       (W.explainRerandReductionLeftWord unexplainGb D) where
-  choose := isPPTOn_choose_reduction hD
-  guess := isPPTOn_guess_explainRerandReduction W heff hD hunexplain
+  choose := by realize_ppt [explainRerandReductionLeftWord]
+  guess := by realize_ppt [explainRerandReductionLeftWord]
 
 /-- **PPT certificate for `explainRerandReductionRightWord`.** When `W` is efficient and `D` is
 uniform strict two-stage PPT, `W.explainRerandReductionRightWord D` is uniform strict two-stage
@@ -891,9 +831,8 @@ theorem isPPT_explainRerandReductionRightWord {encFn : Fn ↪ List Bool} {encσ 
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encWordRerandView)
       encBool (encRerandReductionState Fn σ encFn encσ)
       (W.explainRerandReductionRightWord D) where
-  choose := isPPTOn_choose_reduction hD
-  guess := isPPTOn_guess_explainRerandReduction W heff hD
-    (mkCoins := fun _ _ c' _ => c') (by fun_prop)
+  choose := by realize_ppt [explainRerandReductionRightWord]
+  guess := by realize_ppt [explainRerandReductionRightWord]
 
 /-! ### Bridges to `RerandomizableGarbling` -/
 

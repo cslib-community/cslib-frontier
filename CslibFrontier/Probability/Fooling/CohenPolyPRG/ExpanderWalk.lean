@@ -14,18 +14,11 @@ public import CslibFrontier.Probability.Fooling
 public import CslibFrontier.Probability.Fooling.CohenPolyPRG.FourierCancellation
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.Field.GeomSum
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Expander Random Walks Fool Low-Degree `𝔽₂`-Polynomials
@@ -1525,9 +1518,7 @@ private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
   congr 1
   have hsum_I : (I.map fun q => q.2 + 1).sum = ∑ a ∈ x.1, (blockSpan (x.2 a) + 1) := by
     simp only [I, List.map_map, Function.comp_def]
-    rw [← List.sum_toFinset _ (x.1.sort_nodup (· ≤ ·)),
-      show (x.1.sort (· ≤ ·)).toFinset = x.1 from
-        Finset.ext fun a => List.mem_toFinset.trans (Finset.mem_sort _)]
+    exact (x.1.sort_nodup (· ≤ ·)).sum_map_eq_sum_of_mem_iff fun _ => Finset.mem_sort _
   rw [hsum_I, ← prod_pow_eq_pow_sum, ← prod_mul_distrib]
   refine prod_congr rfl fun a _ => ?_
   dsimp only [coeff]

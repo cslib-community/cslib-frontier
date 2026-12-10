@@ -330,52 +330,98 @@ abbrev PackingInput : Type := (ℕ × ℕ × ℕ) × ℕ × List (ℕ × ℕ)
   encProd (encProd encUnary (encProd encUnary encUnary)) (encProd encNat (encList (encProd encNat
     encNat)))
 
-/-- The capped label length, in unary. -/
+/-- Structured arguments to `bestLabel` and `labelStep`. -/
+private structure StepArgs where
+  /-- Unary label word length `a`. -/
+  wordLen : ℕ
+  /-- Binary alphabet size `r`. -/
+  alphabet : ℕ
+  /-- Bipartite incidence list `(column, row)`. -/
+  incidences : List (ℕ × ℕ)
+  /-- Current partial row and column schedules. -/
+  words : PartialWords
+  /-- Whether the target slot is a column (`true`) or row (`false`). -/
+  isCol : Bool
+  /-- Target vertex index in unary. -/
+  slotIdx : ℕ
+
+/-- Purely private flat encoding of `StepArgs`: framed unary `wordLen`, framed binary `alphabet`,
+framed binary-pair list `incidences`, framed `encPartialSchedules` `words`, framed `encBool`
+`isCol`, then unary `slotIdx`. -/
+private enc_structure encStepArgs : StepArgs where
+  wordLen : encUnary,
+  alphabet : encNat,
+  incidences : (encList (encProd encNat encNat)),
+  words : encPartialSchedules,
+  isCol : encBool,
+  slotIdx : encUnary
+
+/-- Structured counterpart of `PackingInput` for `labelPass`, `labelWords`, and `nativePacking`
+polynomial-time certificates. -/
+private structure PackingIn where
+  /-- Number of rows `nR` (encoded in unary). -/
+  numRows : ℕ
+  /-- Number of columns `nC` (encoded in unary). -/
+  numCols : ℕ
+  /-- Label word length `a` (encoded in unary). -/
+  wordLen : ℕ
+  /-- Alphabet size `r` (encoded in binary). -/
+  alphabet : ℕ
+  /-- Bipartite `(row, column)` edge list (encoded in binary). -/
+  edges : List (ℕ × ℕ)
+
+/-- Purely private flat encoding of `PackingIn`: framed unary `numRows`, framed unary `numCols`,
+framed unary `wordLen`, framed binary `alphabet`, then binary-pair list `edges`. -/
+private enc_structure encPackingIn : PackingIn where
+  numRows : encUnary,
+  numCols : encUnary,
+  wordLen : encUnary,
+  alphabet : encNat,
+  edges : (encList (encProd encNat encNat))
+
+/-- The capped label length on `StepArgs`, in unary. -/
 private theorem computableInPolyTime_cappedLength :
-    ComputableInPolyTime (fun p : LabelParams => cappedLength p.1.1 p.1.2 p.2.length)
-      encLabelParams encUnary := by
-  have hm : ComputableInPolyTime (fun p : LabelParams => p.2.length) encLabelParams encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime [encLabelParams])
-  have _ := ComputableInPolyTime.binary_lt' hm (by polytime [encLabelParams] :
-    ComputableInPolyTime (fun p : LabelParams => p.1.2 ^ p.1.1) encLabelParams encNat)
-  refine (by polytime [encLabelParams] : ComputableInPolyTime (fun p : LabelParams =>
-    if !decide (p.2.length < p.1.2 ^ p.1.1) then p.1.1 else 0)
-    encLabelParams encUnary).of_enc_eq fun p => ?_
+    ComputableInPolyTime (fun q : StepArgs => cappedLength q.wordLen q.alphabet q.incidences.length)
+      encStepArgs encUnary := by
+  have hm : ComputableInPolyTime (fun q : StepArgs => q.incidences.length) encStepArgs encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have _ := ComputableInPolyTime.binary_lt' hm (by polytime :
+    ComputableInPolyTime (fun q : StepArgs => q.alphabet ^ q.wordLen) encStepArgs encNat)
+  refine (by polytime : ComputableInPolyTime (fun q : StepArgs =>
+    if !decide (q.incidences.length < q.alphabet ^ q.wordLen) then q.wordLen else 0)
+    encStepArgs encUnary).of_enc_eq fun q => ?_
   simp only [cappedLength, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, not_lt]
 
 /-- The selector input of `bestLabel`. -/
-private def bestLabelIn (q : (LabelParams × PartialWords) × (Bool × ℕ)) : StreamSlotIn :=
-  (((0, cappedLength q.1.1.1.1 q.1.1.1.2 q.1.1.2.length), (q.1.1.1.2, 1), q.1.1.2), (q.2, q.1.2))
+private def bestLabelIn (q : StepArgs) : StreamSlotIn :=
+  (((0, cappedLength q.wordLen q.alphabet q.incidences.length), (q.alphabet, 1), q.incidences),
+    ((q.isCol, q.slotIdx), q.words))
 
 /-- The encoding of the arguments of `bestLabel` and `labelStep`. -/
 abbrev encStepIn : (LabelParams × PartialWords) × (Bool × ℕ) ↪ List Bool :=
   encProd (encProd encLabelParams encPartialSchedules) (encProd encBool encUnary)
 
 private theorem computableInPolyTime_bestLabelIn :
-    ComputableInPolyTime bestLabelIn encStepIn encStreamSlotIn := by
-  have _ : ComputableInPolyTime
-      (fun q : (LabelParams × PartialWords) × (Bool × ℕ) =>
-        cappedLength q.1.1.1.1 q.1.1.1.2 q.1.1.2.length) encStepIn encUnary :=
-    computableInPolyTime_cappedLength.comp (by polytime [encStepIn])
-  polytime [bestLabelIn, encStepIn, encLabelParams, encStreamSlotIn, encScoreParams]
+    ComputableInPolyTime bestLabelIn encStepArgs encStreamSlotIn := by
+  have _ := computableInPolyTime_cappedLength
+  polytime [bestLabelIn, encStreamSlotIn, encScoreParams]
 
-/-- **`bestLabel` is polynomial-time**: the capped selector streams at most `m + 1` candidates. -/
-theorem computableInPolyTime_bestLabel :
+private theorem computableInPolyTime_bestLabel_struct :
     ComputableInPolyTime
-      (fun (((p, words), slot) : (LabelParams × PartialWords) × (Bool × ℕ)) =>
-        bestLabel p words slot)
-      encStepIn (encList encNat) := by
+      (fun q : StepArgs =>
+        bestLabel ((q.wordLen, q.alphabet), q.incidences) q.words (q.isCol, q.slotIdx))
+      encStepArgs (encList encNat) := by
   obtain ⟨poly, hpoly, -, hB⟩ := streamBestSlotCertificate_bounds
   let cIn := NativeCertificate.ofPolyTime computableInPolyTime_bestLabelIn
   have hIn := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_bestLabelIn
   let c := streamBestSlotCertificate.comp cIn
   -- The selector streams `r ^ cappedLength … ≤ m + 1` candidates, `m ≤` the input length.
-  have hcount (q : (LabelParams × PartialWords) × (Bool × ℕ)) :
-      q.1.1.1.2 ^ cappedLength q.1.1.1.1 q.1.1.1.2 q.1.1.2.length + 1 ≤
-        (encStepIn q).length + 2 := by
-    have hm : q.1.1.2.length ≤ (encStepIn q).length := by
-      refine (length_le_length_encList (enc := encProd encNat encNat) q.1.1.2).trans ?_
-      enc_len [encStepIn, encLabelParams]
+  have hcount (q : StepArgs) :
+      q.alphabet ^ cappedLength q.wordLen q.alphabet q.incidences.length + 1 ≤
+        (encStepArgs q).length + 2 := by
+    have hm : q.incidences.length ≤ (encStepArgs q).length := by
+      refine (length_le_length_encList (enc := encProd encNat encNat) q.incidences).trans ?_
+      enc_len [encStepArgs_apply, encStepArgsFields]
     unfold cappedLength
     split_ifs with h
     · omega
@@ -386,7 +432,21 @@ theorem computableInPolyTime_bestLabel :
         fun q => (hB (bestLabelIn q)).1.trans (Nat.mul_le_mul_right _ (hcount q))]
     · growth_poly [hIn.2, hpoly, computableInPolyTime_bestLabelIn,
         fun q => (hB (bestLabelIn q)).2]
-  exact (c.polyTime hc).of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => rfl
+  exact (c.polyTime hc).of_enc_eq fun _ => rfl
+
+/-- **`bestLabel` is polynomial-time**: the capped selector streams at most `m + 1` candidates. -/
+theorem computableInPolyTime_bestLabel :
+    ComputableInPolyTime
+      (fun (((p, words), slot) : (LabelParams × PartialWords) × (Bool × ℕ)) =>
+        bestLabel p words slot)
+      encStepIn (encList encNat) := by
+  have hto : ComputableInPolyTime
+      (fun (((((a, r), inc), words), (isCol, idx)) : (LabelParams × PartialWords) × (Bool × ℕ)) =>
+        StepArgs.mk a r inc words isCol idx)
+      encStepIn encStepArgs := by
+    polytime [encStepIn, encLabelParams]
+  exact (computableInPolyTime_bestLabel_struct.comp hto).of_enc_eq fun ((((_, _), _), _), (_, _)) =>
+    rfl
 
 /-- One step of the pass is polynomial-time. -/
 theorem computableInPolyTime_labelStep :
@@ -436,50 +496,71 @@ private theorem wordsInvariant_labelStep {nR nC a r : ℕ} {incidences : List (�
   · exact ⟨h1, by rw [List.length_set, h2], hw1, hset hw2⟩
   · exact ⟨by rw [List.length_set, h1], h2, hset hw1, hw2⟩
 
-/-- **The label pass is polynomial-time.** -/
-theorem computableInPolyTime_labelPass :
+private theorem computableInPolyTime_packingInOfInput :
     ComputableInPolyTime
-      (fun (((nR, nC, a), r, edges) : PackingInput) => labelPass nR nC a r edges)
-      encPackingInput encPartialSchedules := by
-  have hpar : ComputableInPolyTime (fun x : PackingInput => ((x.1.2.2, x.2.1), x.2.2.map Prod.swap))
-      encPackingInput encLabelParams := by
-    polytime [Prod.swap, encPackingInput, encLabelParams]
-  have hlist : ComputableInPolyTime (fun x : PackingInput => labelSlots x.1.1 x.1.2.1)
-      encPackingInput (encList (encProd encBool encUnary)) := by
-    polytime [labelSlots, encPackingInput]
+      (fun (((nR, nC, a), r, edges) : PackingInput) => PackingIn.mk nR nC a r edges)
+      encPackingInput encPackingIn := by
+  polytime [encPackingInput]
+
+private theorem computableInPolyTime_labelPass_struct :
+    ComputableInPolyTime
+      (fun x : PackingIn => labelPass x.numRows x.numCols x.wordLen x.alphabet x.edges)
+      encPackingIn encPartialSchedules := by
+  have hpar : ComputableInPolyTime
+      (fun x : PackingIn => ((x.wordLen, x.alphabet), x.edges.map Prod.swap))
+      encPackingIn encLabelParams := by
+    polytime [Prod.swap, encLabelParams]
+  have hlist : ComputableInPolyTime (fun x : PackingIn => labelSlots x.numRows x.numCols)
+      encPackingIn (encList (encProd encBool encUnary)) := by
+    polytime [labelSlots]
   have hinit : ComputableInPolyTime
-      (fun x : PackingInput => ((List.replicate x.1.1 none, List.replicate x.1.2.1 none) :
-        PartialWords)) encPackingInput encPartialSchedules := by
-    polytime [encPackingInput, encPartialSchedules]
+      (fun x : PackingIn => ((List.replicate x.numRows none, List.replicate x.numCols none) :
+        PartialWords)) encPackingIn encPartialSchedules := by
+    polytime [encPartialSchedules]
   refine (ComputableInPolyTime.foldlWith_spec hpar hlist hinit computableInPolyTime_labelStep
-    (fun x _ words => WordsInvariant x.1.1 x.1.2.1 (cappedLength x.1.2.2 x.2.1
-      (x.2.2.map Prod.swap).length) x.2.1 words)
+    (fun x _ words => WordsInvariant x.numRows x.numCols (cappedLength x.wordLen x.alphabet
+      (x.edges.map Prod.swap).length) x.alphabet words)
     (fun x => ?_) (fun x _ words slot _ h => wordsInvariant_labelStep h slot)
-    (size := fun x => 2 * (2 * (encPackingInput x).length) *
-      (2 * (encPackingInput x).length * (2 * (encPackingInput x).length + 1) + 3) + 1)
+    (size := fun x => 2 * (2 * (encPackingIn x).length) *
+      (2 * (encPackingIn x).length * (2 * (encPackingIn x).length + 1) + 3) + 1)
     (by growth_poly) (fun x _ words _ h => ?_)).1
   · refine ⟨List.length_replicate, List.length_replicate, ?_, ?_⟩ <;>
       intro o ho w hw <;> rcases List.mem_replicate.mp ho with ⟨_, rfl⟩ <;> cases hw
   · obtain ⟨h1, h2, hw1, hw2⟩ := h
     refine (length_encPartialSchedules_le h1 h2 hw1 hw2).trans ?_
-    obtain ⟨⟨nR, nC, a⟩, r, edges⟩ := x
-    set L := (encPackingInput ((nR, nC, a), r, edges)).length
+    rcases x with ⟨nR, nC, a, r, edges⟩
+    set L := (encPackingIn ⟨nR, nC, a, r, edges⟩).length
     have hcap : cappedLength a r (edges.map Prod.swap).length ≤ a := by
       unfold cappedLength; split_ifs <;> omega
     have ⟨hr, hn, ha⟩ : (encNat r).length ≤ L ∧ nR + nC ≤ 2 * L ∧ a ≤ L := by
-      enc_len [L, encPackingInput]
+      enc_len [L, encPackingIn_apply, encPackingInFields]
     exact Nat.add_le_add_right (Nat.mul_le_mul (Nat.mul_le_mul_left 2 hn)
       (Nat.add_le_add_right (Nat.mul_le_mul (Nat.mul_le_mul_left 2 (hcap.trans ha))
         (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hr) 1)) 3)) 1
+
+/-- **The label pass is polynomial-time.** -/
+theorem computableInPolyTime_labelPass :
+    ComputableInPolyTime
+      (fun (((nR, nC, a), r, edges) : PackingInput) => labelPass nR nC a r edges)
+      encPackingInput encPartialSchedules :=
+  (computableInPolyTime_labelPass_struct.comp computableInPolyTime_packingInOfInput).of_enc_eq
+    fun ⟨⟨_, _, _⟩, _, _⟩ => rfl
+
+private theorem computableInPolyTime_labelWords_struct :
+    ComputableInPolyTime
+      (fun x : PackingIn => labelWords x.numRows x.numCols x.wordLen x.alphabet x.edges)
+      encPackingIn (encProd (encList (encList encNat)) (encList (encList encNat))) := by
+  have hpass := computableInPolyTime_labelPass_struct
+  unfold encPartialSchedules at hpass
+  polytime [labelWords]
 
 /-- **The row and column words are polynomial-time.** -/
 theorem computableInPolyTime_labelWords :
     ComputableInPolyTime
       (fun (((nR, nC, a), r, edges) : PackingInput) => labelWords nR nC a r edges)
-      encPackingInput (encProd (encList (encList encNat)) (encList (encList encNat))) := by
-  have hpass := computableInPolyTime_labelPass
-  unfold encPartialSchedules at hpass
-  polytime [labelWords, encPackingInput]
+      encPackingInput (encProd (encList (encList encNat)) (encList (encList encNat))) :=
+  (computableInPolyTime_labelWords_struct.comp computableInPolyTime_packingInOfInput).of_enc_eq
+    fun ⟨⟨_, _, _⟩, _, _⟩ => rfl
 
 /-! ### Packets and slots -/
 
@@ -863,8 +944,8 @@ theorem computableInPolyTime_packingOfWords :
       encWordsInput encPlacements :=
   (computableInPolyTime_packingOfWords_struct.comp (ComputableInPolyTime.of_eq
     (encIn := encWordsInput)
-    (f := fun x : WordsInput =>
-      WordsIn.mk ⟨⟨x.1.1.1, x.1.1.2⟩, x.1.2.1, x.1.2.2⟩ x.2)
+    (f := fun (((a, r), (rowWords, colWords)), edges) =>
+      WordsIn.mk ⟨⟨a, r⟩, rowWords, colWords⟩ edges)
     fun (((a, r), (rowWords, colWords)), edges) => by
       simp only [encWordsInput, encWordsIn_apply, encWordsInFields, encWordsHeader_apply,
         encWordsHeaderFields, encEdgeParams_apply, encEdgeParamsFields, encProd_apply])).of_enc_eq
@@ -881,15 +962,17 @@ theorem computableInPolyTime_nativePacking :
     ComputableInPolyTime
       (fun (((nR, nC, a), r, edges) : PackingInput) => nativePacking nR nC a r edges)
       encPackingInput encNativePacking := by
-  have hW : ComputableInPolyTime
-      (fun x : PackingInput => labelWords x.1.1 x.1.2.1 x.1.2.2 x.2.1 x.2.2)
-      encPackingInput (encProd (encList (encList encNat)) (encList (encList encNat))) :=
-    computableInPolyTime_labelWords
-  exact (hW.prod (computableInPolyTime_packingOfWords.comp'
-    (by polytime [encPackingInput, encWordsInput] : ComputableInPolyTime
-      (fun x : PackingInput => (((x.1.2.2, x.2.1),
-        labelWords x.1.1 x.1.2.1 x.1.2.2 x.2.1 x.2.2), x.2.2))
-      encPackingInput encWordsInput))).of_enc_eq fun ⟨⟨_, _, _⟩, _, _⟩ => rfl
+  have hW := computableInPolyTime_labelWords_struct
+  have hstruct : ComputableInPolyTime
+      (fun x : PackingIn => nativePacking x.numRows x.numCols x.wordLen x.alphabet x.edges)
+      encPackingIn encNativePacking :=
+    (hW.prod (computableInPolyTime_packingOfWords_struct.comp
+      (by polytime : ComputableInPolyTime
+        (fun x : PackingIn =>
+          let w := labelWords x.numRows x.numCols x.wordLen x.alphabet x.edges
+          WordsIn.mk ⟨⟨x.wordLen, x.alphabet⟩, w.1, w.2⟩ x.edges)
+        encPackingIn encWordsIn))).of_enc_eq fun _ => rfl
+  exact (hstruct.comp computableInPolyTime_packingInOfInput).of_enc_eq fun ⟨⟨_, _, _⟩, _, _⟩ => rfl
 
 attribute [local fun_prop] ComputableInPolyTime.binary_min' ComputableInPolyTime.binary_max'
   ComputableInPolyTime.binary_pow' ComputableInPolyTime.binary_mul'

@@ -54,8 +54,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# The test libraries' source directories (`lakefile.toml`).
-TEST_DIRS = ("CslibFrontierTests/", "CslibFrontierKiCadTests/")
+# The test library's source directory (`lakefile.toml`).
+TEST_DIRS = ("CslibFrontierTests/",)
 sys.path.insert(0, str(ROOT / "scripts"))
 import lean_outputs as lo  # noqa: E402
 from check_hygiene import extract_docstrings  # noqa: E402

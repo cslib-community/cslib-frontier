@@ -357,7 +357,6 @@ import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 import CslibFrontier.Crypto.Protocols.PIR.Block
 import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
-import CslibFrontier.Crypto.Protocols.PIR.Indexed
 import CslibFrontier.Crypto.Protocols.PIR.Interactive
 import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
@@ -734,11 +733,19 @@ register_result "goldreich-pcp-effective-length" where
     { paper := Goldreich2007DraftR5, theorem := "Exercise 9.15 (adaptive bound)",
       locator := "r5.pdf; PDF pp. 66–67 / printed pp. 448–449" }
   ]
-  theorems := [Cslib.DecisionTree.card_biUnion_allQueries_le]
-  scope := "Bound 2^(q+r) for a fixed input, with the verifier given as its family of decision \
-    trees of depth at most q indexed by the r-bit coin sequences (all answer sequences \
-    counted; no compiler from adaptive machines to trees is asserted). Outside-fleet six-point \
-    source check: review 5953164508 on PR #6392."
+  theorems := [Cslib.Complexity.exists_proofLocations_adaptive]
+  review := .recorded
+  reviewNote := "Replaced decision-tree stand-in with adaptive WordOracleComp proof-oracle bound; \
+    awaiting independent non-author source check against Goldreich (2007 Draft R5), Exercise 9.15 \
+    (r5.pdf pp. 66–67 / printed pp. 448–449); not human review."
+  scope := "Sharp bound (2^q(n) - 1) · 2^r(n) ≤ 2^(q(n) + r(n)) on the finite set S of proof \
+    locations for an adaptive verifier V : α → WordOracleComp Unit Bool against bit-valued proof \
+    oracles Prover.ofProof π, where n = (enc a).length and V a has structural budgets of at most \
+    r(n) fair-bit draws (unifSpec 1) and q(n) adaptively interleaved external queries; proves both \
+    logged-transcript containment (every supported run against every π queries only S) and \
+    acceptance-probability locality (proofs agreeing on S give equal acceptProb). Randomness and \
+    query budgets are structural hypotheses on V a rather than extracted from an unbudgeted \
+    IsOraclePPTOn clock."
 
 register_result "goldreich-pcp-effective-length-nonadaptive" where
   title := "Effective length of non-adaptive PCP proofs"
@@ -1143,10 +1150,11 @@ register_result "strongly-connected-nl-complete" where
   theorems := [Cslib.Complexity.StronglyConnected.logSpaceComplete]
   scope := "Digraphs on Fin n with loops allowed, encoded by encDigraph: a unary header 1^n 0 \
     and the row-major adjacency matrix (the encSTCON layout without s and t); the empty digraph \
-    is strongly connected. Native visited-cell NL: membership by one nondeterministic counter \
-    program that guesses a path for every ordered pair, every branch halting; hardness by a \
-    native logspace many-one reduction from STCON adding arcs v → s and t → v. Completeness for \
-    the draft's ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
+    is strongly connected. Native visited-cell NL: membership by a logspace conjunctive \
+    truth-table reduction querying STCON on all n^2 ordered vertex pairs, combined with \
+    LogSpaceCTTReducible.mem_NL and STCON.mem_NL; hardness by a native logspace many-one \
+    reduction from STCON adding arcs v → s and t → v. Completeness for the draft's \
+    ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
 
 register_result "primes" where
   title := "Agrawal–Kayal–Saxena: PRIMES is in P"
@@ -2474,7 +2482,10 @@ register_result "magnification" where
     2^n-bit truth tables in standard binary order has De Morgan circuits of size \
     2^n·c·(n + s(n) + 1)^c, counting all operation gates. Hence if for some k and every c > 0 \
     some 2^n-bit slice of MCSP[n^k] needs more than 2^n·c·(n + 1)^c gates, then NP ⊄ P/poly \
-    and P ≠ NP. Size-only lower-bound hypothesis."
+    and P ≠ NP. Relative to McKay–Murray–Williams Theorem 1.4 (third bullet), this assumes a \
+    stronger lower-bound hypothesis: decision MCSP[s] (with no oracle, A = ∅) rather than \
+    search-MCSP^A[s], and a size-only lower bound rather than a simultaneous size-and-depth \
+    lower bound."
 
 register_result "gap-mcsp-magnification" where
   title := "Oliveira–Pich–Santhanam: N^(1+ε) lower bounds for Gap-MCSP imply NP ⊄ P/poly"
@@ -2551,9 +2562,10 @@ register_result "depth-five-imm-upper" where
   scope := "Over every commutative semiring and for every n ≥ 2, some syntactically \
     homogeneous ΣΠΣΠΣ circuit computes IMM_{n,n} as a formal polynomial with at most \
     n^(√n + 4) lower product, middle sum and upper product gates; for n ≤ r·t the exact count \
-    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves \
-    and bottom sums are not counted, and there are n^(r+1) upper products where the source \
-    has n^(r-1). With depth-five-imm the size is n^Θ(√n) over characteristic zero."
+    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves, \
+    bottom sums, and the output gate are not counted, and there are n^(r+1) upper products \
+    where the source has n^(r-1). With depth-five-imm the size is n^Θ(√n) over \
+    characteristic zero."
 
 register_result "hitting-set-derivative-closed" where
   title := "Polynomial hitting sets for small partial-derivative spaces"
@@ -3570,9 +3582,10 @@ register_result "fo-tc-nl" where
   scope := "A query defined by one FO(TC) sentence over a finite relational vocabulary with the \
     canonical numeric symbols, on Fin n with n ≥ 2, is in native NL under encStructure; \
     malformed tables and cardinalities below two are rejected. Closure is reflexive \
-    transitive closure on tuples of fixed width. Closures under negation are compiled \
-    directly by inductive counting rather than by appeal to NL = coNL. The converse, \
-    NL ⊆ FO(positive TC), is in the entry immerman-nl-capture."
+    transitive closure on tuples of fixed width. Membership is proved by structural induction \
+    in NL using L ⊆ NL for atomic formulas and shape checking, NL = coNL for negation, logspace \
+    truth-table closure for quantifiers, and polynomial-domain reachability closure for tuple TC. \
+    The converse, NL ⊆ FO(positive TC), is in the entry immerman-nl-capture."
 
 register_result "immerman-nl-capture" where
   title := "Immerman: FO(TC) and FO(positive TC) capture NL on ordered structures"
@@ -5419,8 +5432,8 @@ register_result "unique-games-perfect-completeness" where
     under Graph.encoding (encPi (encFinEnum (Fin L))), the encoding of UniqueGamesConjecture. \
     For 0 < L, label propagation over List.finRange L is certified by reading the final \
     table directly without constructing ℕ → Fin L closures at runtime. For L = 0, Fin 0 is \
-    empty so every unique game vacuously has unsatVal = 0 and GapUniqueGames (Fin 0) 1 s \
-    has no no-instances, while no graph is satisfiable. This fixes L rather than taking it \
+    empty so every graph has unsatVal = 1 (satisfaction value 0), GapUniqueGames (Fin 0) 1 s \
+    has no yes-instances, and no graph is satisfiable. This fixes L rather than taking it \
     as part of the input."
 
 register_result "gap-two-csp-boolean-promise-p" where
@@ -6009,10 +6022,10 @@ register_result "cgks-pir-coalition-lower-bound" where
         version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.Scheme.exists_injective_answers_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_communication_of_card_le,
     Cslib.Crypto.Protocols.PIR.HasTPrivateScheme.card_le_of_le
   ]
   scope := "One-round information-theoretic PIR over arbitrary payload types β (defaulting to \
@@ -6071,16 +6084,16 @@ register_result "cgks-pir-block-retrieval" where
       locator := "Section 4 (pp. 11–13 of the April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.toBlock,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.toBlock,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_le,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_of_card_answer,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.mapAnswerHom,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.sumChunks,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.mapAnswerHom,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.sumChunks,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasTPrivateBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_two_of_le,
@@ -6091,9 +6104,10 @@ register_result "cgks-pir-block-retrieval" where
     blocks with fixed-length binary encoding communication |S| * (⌈log₂ |Q|⌉ + ⌈log₂ |A|⌉) \
     (machine runtime in CGKS §2.4 is not modeled). Single-server (and full-coalition |S| ≤ t) \
     block retrieval requires at least n * ℓ bits (attained at k = 1 by PIR.download). \
-    Proposition 4 (Scheme.toBlock) lifts any scheme by repeating answers across block \
-    coordinates; Proposition 5 (Scheme.sumChunks) and its AddCommGroup homomorphism reduction \
-    (Scheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on Option ι into 1-bit \
+    Proposition 4 (IndexedScheme.toBlock) lifts any scheme by repeating answers across block \
+    coordinates; Proposition 5 (IndexedScheme.sumChunks) and its AddCommGroup homomorphism \
+    reduction (IndexedScheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on \
+    Option ι into 1-bit \
     server answers, preserving t-privacy without finiteness assumptions on R or Q. Composing \
     them gives Corollary 6; specializing Proposition 4 to twoServer and cube (Fin 2) gives 4 * ℓ \
     bits with 2 servers for n ≤ ℓ (Corollary 7) and 8 * ℓ bits with 4 servers when n ≤ m² and \
@@ -6111,20 +6125,20 @@ register_result "cgks-pir-indexed-schemes" where
         April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
     Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_indexedCommunication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le,
+    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le
+  ]
+  corollaries := [
+    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
     Cslib.Crypto.Protocols.PIR.hasIndexedScheme_one_iff
   ]
   scope := "One-round PIR schemes with server-indexed query and answer alphabets Q, A : S → Type \
     and per-server fixed-length binary encoding cost ∑ s, (⌈log₂ |Q s|⌉ + ⌈log₂ |A s|⌉) \
     (execution-dependent variable-length codes within a single server and §2.4 machine runtime \
-    are not modeled). Embedding into uniform PIR.Scheme over Σ s, Q s and Σ s, A s \
-    (IndexedScheme.toSigmaScheme) transfers coalition-privacy equivalences and the full-coalition \
-    (|S| ≤ t) and single-server n-bit lower bounds without re-proving them."
+    are not modeled). PIR.IndexedScheme is the primary one-round scheme structure (with uniform \
+    PIR.Scheme as its constant-alphabet abbreviation), so the coalition-privacy equivalences and \
+    injective-answer lemma (registered in cgks-pir-coalition-lower-bound) apply directly and yield \
+    the full-coalition (|S| ≤ t) and single-server n-bit lower bounds."
 
 register_result "cgks-pir-general-covering" where
   title := "Chor–Goldreich–Kushilevitz–Sudan: unbalanced covering-code PIR (Theorem 1) and \
@@ -7979,9 +7993,7 @@ register_result "leftover-hash-secure-kdf" where
     lower bound qMin with 1/qMin negligible has such a KDF. linearHashKDF is polynomial time \
     whenever ℓ and b are (computableInPolyTime_linearHashKDF). DDH.withSeed, in the same \
     module, transfers DDH to the seeded family when the seed length is polynomial time; it has \
-    no counterpart in the book and is not listed. The hashed ElGamal corollary \
-    DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF draws its exponents exactly and is \
-    a step, not part of this entry."
+    no counterpart in the book and is not listed."
 
 register_result "cramer-shoup-ddh-cca" where
   title := "Multiplicative Cramer–Shoup is CCA secure under DDH and a collision-resistant hash"
@@ -7994,8 +8006,7 @@ register_result "cramer-shoup-ddh-cca" where
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup
+    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup
   ]
   scope := "The scheme E_MCS of the exercise (v = β·g, w = β·u, e = β·h + m, \
     ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a decodable prime-order \
@@ -8026,7 +8037,7 @@ register_result "cramer-shoup-ddh-cca" where
     form without associated data (Definition 12.2, p. 468, ad = []); \
     indcca2InterleavedOn_cramerShoup is CCA security with adaptively interleaved challenge and \
     decryption queries (Attack Game 12.1 and Definition 12.1, pp. 467–468), without associated \
-    data; indcca2MultiOn_cramerShoup is its restriction to one batch of challenges. A decryption \
+    data. A decryption \
     query on a challenge ciphertext (with its associated data) is answered as a rejection, \
     where the source forbids it. The proof follows Theorem 12.9 for the hybrid scheme E_CS of \
     Section 12.5.3, which is not formalized. Asymptotic; no concrete bound is stated."
@@ -12519,16 +12530,15 @@ register_result "micciancio-regev-smoothing-parameter-dual-minimum" where
       locator := "December 27, 2005 author's copy, Section 3, pp. 10–11; Definition 3.1, p. 10" }
   ]
   theorems := [ZLattice.smoothingParameter_le_sqrt_div_minimum_dual]
-  scope := "For any full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E, η_{2^{-n}}(L) ≤ √n / λ₁(L*), where \
-    ZLattice.smoothingParameter L ε is the infimum of s > 0 with nonzero reciprocal-width dual \
-    Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is ZLattice.minimum of the dual lattice \
-    LinearMap.BilinForm.dualSubmodule (innerₗ E) L. Holds uniformly in all dimensions including \
-    n = 0 (where both sides are 0) and requires no MeasurableSpace instance on E; the proof \
-    applies the doubled-width centered discrete-Gaussian tail bound on L* rather than \
-    Banaszczyk's Lemma 1.5(i) directly. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #6844 against the December 27, 2005 author's copy, \
-    pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
+  scope := "For any full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1), \
+    η_{2^{-n}}(L) ≤ √n / λ₁(L*), where ZLattice.smoothingParameter L ε is the infimum of s > 0 \
+    with nonzero reciprocal-width dual Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is \
+    ZLattice.minimum of the dual lattice LinearMap.BilinForm.dualSubmodule (innerₗ E) L. \
+    Requires no MeasurableSpace instance on E; the proof applies the doubled-width centered \
+    discrete-Gaussian tail bound on L* rather than Banaszczyk's Lemma 1.5(i) directly. Source \
+    check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6844 against the December \
+    27, 2005 author's copy, pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
 
 register_result "micciancio-regev-shifted-gaussian-mass-le-zero" where
   title := "Shifted lattice Gaussian mass is maximized at the origin"
@@ -12554,8 +12564,8 @@ register_result "micciancio-regev-smoothing-parameter-lambda-n" where
   theorems := [
     ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
   ]
-  scope := "For every full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E (including n = 0) and every ε > 0, \
+  scope := "For every full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1) and every ε > 0, \
     ZLattice.smoothingParameter L ε ≤ √(ln(2n(1 + 1/ε)) / π) · λ_n(L). Requires no \
     MeasurableSpace E hypothesis. The asymptotic ω(log n) / negligible-ε remark of Lemma 3.3 is \
     not formalized here."
@@ -13064,7 +13074,7 @@ register_result "azuma-hoeffding-seq-process" where
     c k : ℝ), the library's one-step centered Hoeffding bound supplies Azuma's conditional [G] \
     factor with parameter c k / 2, and nonpositive supermartingale drift yields the s ≥ 0 moment \
     bound (with submartingale and martingale fixed-time tails derived from it). Covers all ε ≥ 0 \
-    (including ∑ k < n, c k ^ 2 = 0, where division by zero in ℝ gives exp 0 = 1); general \
+    with positive total squared step width 0 < ∑ k ∈ Finset.range n, c k ^ 2; general \
     measure-theoretic filtrations and predictable random step widths without a deterministic \
     envelope c k are not covered. Source check: outside-fleet agent scan check \
     (reviewer-codex-edemaine) of Azuma (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF \
@@ -13164,20 +13174,31 @@ register_result "mironov-randomized-response-rdp" where
   topic := "differential privacy"
   sources := [
     { paper := Mironov2017,
-      theorem := "Proposition 5",
+      theorem := "Proposition 5 (finite orders 1 < α)",
       locator := "arXiv:1702.07476v3, §VI-A (Proposition 5)" }
   ]
   theorems := [
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_iff,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_comp
+  ]
+  corollaries := [
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse,
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey
   ]
-  scope := "Specializes Mironov's binary randomized response (parameter p ∈ (0, 1)) to the \
-    fair-coin protocol randomizedResponse : Bool → ProbComp Bool (truthful answer probability \
-    p = 3 / 4 under ProbComp.eval, adjacency True on Bool), establishing \
-    (α, log ((3/4) · 3^(α - 1) + (1/4) · 3^(1 - α)) / (α - 1))-RDP for every 1 < α, together \
-    with the n-respondent product survey randomizedResponseSurvey under HammingAdjacent. \
-    Source check: arXiv:1702.07476v3 and outside-fleet agent check (reviewer-codex-edemaine) on \
-    PR #7481 at 94e42f6e1a9d."
+  review := .recorded
+  scope := "For any truthful probability p ∈ (0, 1) (given as p : unitInterval with 0 < p < 1) \
+    and every finite order 1 < α, binary randomized response randomizedResponseLaw p : Bool → \
+    PMF Bool (which outputs truth with probability p and !truth with probability 1 - p) satisfies \
+    (α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))-Rényi differential \
+    privacy under arbitrary bit changes (renyiDifferentiallyPrivate_randomizedResponseLaw), and \
+    this bound is tight (renyiDifferentiallyPrivate_randomizedResponseLaw_iff); precomposing with \
+    any binary predicate f : D → Bool gives the same bound under any adjacency relation Adj \
+    (renyiDifferentiallyPrivate_randomizedResponseLaw_comp). Covers finite orders 1 < α matching \
+    RenyiDifferentiallyPrivate (the α → 1 KL-divergence limit and α = ∞ max-divergence endpoint \
+    are outside RenyiDifferentiallyPrivate). Corollaries specialize p = 3 / 4 to the two-fair-coin \
+    ProbComp protocol randomizedResponse and its n-respondent product survey \
+    randomizedResponseSurvey under HammingAdjacent."
 
 register_result "odonnell-subcube-density" where
   title := "A subcube of codimension k has density 2^(-k)"

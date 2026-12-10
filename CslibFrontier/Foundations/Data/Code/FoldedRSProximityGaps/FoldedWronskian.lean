@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Eval.SMul
 import Mathlib.Algebra.Polynomial.Roots
@@ -353,11 +354,8 @@ theorem exists_tight_frs_polys {F : Type*} [Field F] (P : FRSParams F)
       rw [coeff_finset_sum, Polynomial.coeff_zero] at hcm
       have hfactor : ∑ i : Fin d, (c i • v i).coeff (P.s - (m : ℕ)) =
           Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, (α i : F) ^ (m : ℕ) * c i := by
-        rw [Finset.mul_sum]
-        apply Finset.sum_congr rfl
-        intro i _
-        rw [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul, hv_coeff i m (by omega)]
-        ring
+        sum_ring [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul,
+          fun i => hv_coeff i m (by omega)]
       rw [hfactor] at hcm
       exact (mul_eq_zero.mp hcm).resolve_left (hc_ne m (by omega))
     have hVdet : ((Matrix.vandermonde (fun i : Fin d => (α i : F)))ᵀ).det ≠ 0 := by

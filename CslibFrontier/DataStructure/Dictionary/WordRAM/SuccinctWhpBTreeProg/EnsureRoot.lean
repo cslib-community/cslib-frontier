@@ -578,22 +578,20 @@ private theorem initEmptyRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
     Memory.WellFormed w ((Memory.spec 0).clientState s (initEmptyRootLayoutOpProg r)) := by
   have hm_cap := hv.hmetaCap
   have := hv.htMin
-  have h1 : (1 : ℕ) < 2 ^ r.wMeta := by omega
-  have ftN := framedTriple_writeBTreeNodeLayout (u := 0) (nd := ⟨1, 0, 0⟩) hv hwf hfr hns h1
-    (Nat.two_pow_pos _) (Nat.two_pow_pos _)
-  have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
-  have subH : r.hdrOwnedSet B ⊆ r.ownedSet B := Set.subset_union_left
-  have ftAll : Memory.FramedTriple w s (initEmptyRootLayoutOpProg r) (12 + (8 + 0))
+  obtain ⟨_, t1, -, -, ftN, hm1, ht1_nd, _, hwf1⟩ := (framedTriple_writeBTreeNodeLayout (u := 0)
+    (nd := ⟨1, 0, 0⟩) hv hwf hfr hns (by omega : 1 < 2 ^ r.wMeta)
+    (Nat.two_pow_pos _) (Nat.two_pow_pos _)).exists_eq
+  obtain ⟨_, _, -, -, ftH, -, _, _, hwf2⟩ := (framedTriple_writeSliceHeaderLayout (newR := 0) hv
+    hwf1 (hfr.trans hm1.1) hns (Nat.zero_le _) (nodes := fun _ => ⟨1, 0, 0⟩) fun u hu => by
+      obtain rfl : u = 0 := by omega
+      exact ht1_nd).exists_eq
+  have ftAll : Memory.FramedTriple w s (initEmptyRootLayoutOpProg r) 20
       (r.ownedSet B) fun _ t => Memory.WellFormed w t := by
     rw [initEmptyRootLayoutOpProg_eq]
-    refine Memory.FramedTriple.call ftN subN fun _ t1 ⟨ht1_nd, _, hwf1⟩ hm1 => ?_
-    have ftH := framedTriple_writeSliceHeaderLayout (newR := 0) hv hwf1 (hfr.trans hm1.1) hns
-      (Nat.zero_le _) (nodes := fun _ => ⟨1, 0, 0⟩) fun u hu => by
-        obtain rfl : u = 0 := by omega
-        exact ht1_nd
-    exact Memory.FramedTriple.call ftH subH fun _ _ h _ => Memory.FramedTriple.pure h.2.2
-  obtain ⟨hvh, _, _, hwf'⟩ := framedTriple_iff_realization.mp ftAll
-  exact ⟨hvh, hwf'⟩
+    framed_triple
+    · exact Set.subset_union_right
+    · exact Set.subset_union_left
+  exact ⟨ftAll.validHistory, clientState_width w _ s ▸ ftAll.post⟩
 
 private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     (sl : BTreeSlice) {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}

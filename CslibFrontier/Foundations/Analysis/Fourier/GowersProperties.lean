@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian
 public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
-public import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -21,7 +21,6 @@ import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Logic.Equiv.Prod
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -45,19 +44,16 @@ and Fourier-analytic theory of Gowers uniformity norms over finite abelian group
    `iterAddDeriv`, proves `iterMulDeriv_mul_phase`, `gowersNorm_mul_phase`, and the correlation
    bound `‖𝔼 x, f x * conj (ψ (P x))‖ ≤ gowersNorm d f`, together with vanishing of `d`-fold
    `iterAddDeriv` on ring monomials `x ↦ x ^ k` for `k < d`.
-4. **Finite abelian Fourier analysis and exact `U^2` inverse theorem:** defines the normalized
-   Fourier coefficient `addCharFourierCoeff f χ = 𝔼 x, f x * conj (χ x)` on any finite abelian
-   group `V`, proves Fourier inversion, Plancherel, and Parseval identities, establishes the exact
-   fourth-moment identity `gowersNorm 2 f ^ 4 = ∑ χ, ‖addCharFourierCoeff f χ‖ ^ 4`, and derives
-   the exact `U^2` inverse theorem (`exists_addChar_gowersNorm_two_pow_four_le`,
+4. **Exact `U^2` inverse theorem:** using the normalized finite abelian Fourier transform
+   `Cslib.Fourier.fourierCoeff` from `CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian`,
+   establishes the exact fourth-moment identity `gowersNorm 2 f ^ 4 = ∑ χ, ‖fourierCoeff f χ‖ ^ 4`,
+   and derives the exact `U^2` inverse theorem (`exists_addChar_gowersNorm_two_pow_four_le`,
    `exists_fourierCoeff_ge_of_gowersNorm_two`, and
    `exists_fourierCoeff_ge_of_gowersNorm_two_of_l2_le_one`).
 
 ## Main definitions
 
 * `Cslib.Fourier.gowersInner`: the `2^d`-fold Gowers box inner product `⟨(f_ω)⟩_{U^d}`.
-* `Cslib.Fourier.addCharFourierCoeff`: normalized abelian Fourier coefficient
-  `f̂(χ) = 𝔼_{x ∈ V} f(x) conj(χ(x))`.
 
 ## Main results
 
@@ -68,9 +64,6 @@ and Fourier-analytic theory of Gowers uniformity norms over finite abelian group
 * `Cslib.Fourier.gowersNorm_eq_zero_iff`: non-degeneracy `gowersNorm d f = 0 ↔ f = 0` for `2 ≤ d`.
 * `Cslib.Fourier.gowersNorm_mul_phase`, `Cslib.Fourier.norm_expect_mul_phase_le_gowersNorm`:
   unitary-character polynomial phase invariance and correlation control.
-* `Cslib.Fourier.sum_addCharFourierCoeff_mul_char`,
-  `Cslib.Fourier.sum_addCharFourierCoeff_mul_conj`,
-  `Cslib.Fourier.sum_norm_sq_addCharFourierCoeff`: Fourier inversion, Plancherel, and Parseval.
 * `Cslib.Fourier.gowersNormPow_two_eq_sum_fourier_pow_four`,
   `Cslib.Fourier.gowersNorm_two_pow_four_eq_sum_fourier_pow_four`: exact `U^2` = Fourier `L^4`
   identity over any finite abelian group.
@@ -806,19 +799,6 @@ theorem norm_expect_mul_phase_le_gowersNorm {V G : Type*} [AddCommGroup V] [Fint
     _ = gowersNorm d (fun x => f x * ψ ((-P) x)) := by rw [hrew]
     _ = gowersNorm d f := gowersNorm_mul_phase ψ hψ f (-P) hneg
 
-private theorem iterAddDeriv_fwdDiff {V G : Type*} [AddCommMonoid V] [AddCommGroup G] :
-    ∀ {d : ℕ} (h : Fin d → V) (a : V) (f : V → G) (x : V),
-      iterAddDeriv h (fwdDiff a f) x = fwdDiff a (iterAddDeriv h f) x
-  | 0, _, _, _, _ => by simp only [iterAddDeriv_zero]
-  | _ + 1, h, a, f, x => by
-    simp only [iterAddDeriv_succ]
-    have ih : iterAddDeriv (fun i => h i.succ) (fwdDiff a f) =
-        fwdDiff a (iterAddDeriv (fun i => h i.succ) f) :=
-      funext (iterAddDeriv_fwdDiff (fun i => h i.succ) a f)
-    rw [ih]
-    simp only [fwdDiff, add_right_comm]
-    abel
-
 private theorem iterAddDeriv_finset_sum {V G ι : Type*} [AddCommMonoid V] [AddCommGroup G]
     (s : Finset ι) :
     ∀ {d : ℕ} (h : Fin d → V) (g : ι → V → G),
@@ -843,11 +823,7 @@ theorem iterAddDeriv_pow_eq_zero {R : Type*} [CommRing R] :
     simpa only [pow_zero] using iterAddDeriv_const h (1 : R)
   | d + 1, k + 1, hk, h => by
     have hkd : k < d := Nat.lt_of_succ_lt_succ hk
-    rw [iterAddDeriv_succ]
-    have hcomm : fwdDiff (h 0) (iterAddDeriv (fun i => h i.succ) (fun x : R => x ^ (k + 1))) =
-        iterAddDeriv (fun i => h i.succ) (fwdDiff (h 0) (fun x : R => x ^ (k + 1))) :=
-      (funext (iterAddDeriv_fwdDiff (fun i => h i.succ) (h 0) (fun x : R => x ^ (k + 1)))).symm
-    rw [hcomm]
+    rw [iterAddDeriv_succ, ← iterAddDeriv_fwdDiff]
     have hexpand : fwdDiff (h 0) (fun x : R => x ^ (k + 1)) =
         fun x : R => ∑ j ∈ Finset.range (k + 1),
           ((Nat.choose (k + 1) j : R) * h 0 ^ (k + 1 - j)) • x ^ j := by
@@ -878,132 +854,10 @@ section FiniteAbelianFourierAndU2Inverse
 
 variable {V : Type*} [AddCommGroup V] [Fintype V]
 
-/-- Normalized abelian Fourier coefficient `f̂(χ) = 𝔼_{x ∈ V} f(x) conj(χ(x))` on a finite
-abelian group `V`. -/
-noncomputable def addCharFourierCoeff (f : V → ℂ) (χ : AddChar V ℂ) : ℂ :=
-  𝔼 x : V, f x * starRingEnd ℂ (χ x)
-
-theorem addCharFourierCoeff_eq_expect (f : V → ℂ) (χ : AddChar V ℂ) :
-    addCharFourierCoeff f χ = 𝔼 x : V, f x * starRingEnd ℂ (χ x) := by
-  rfl
-
-theorem addCharFourierCoeff_eq_inv_mul_sum (f : V → ℂ) (χ : AddChar V ℂ) :
-    addCharFourierCoeff f χ = (Fintype.card V : ℂ)⁻¹ * ∑ x : V, f x * starRingEnd ℂ (χ x) := by
-  rw [addCharFourierCoeff_eq_expect, Fintype.expect_eq_sum_div_card, div_eq_inv_mul]
-
-/-- The zero-frequency Fourier coefficient is the uniform expectation `𝔼_{x ∈ V} f(x)`. -/
-@[simp]
-theorem addCharFourierCoeff_zero_char (f : V → ℂ) :
-    addCharFourierCoeff f (0 : AddChar V ℂ) = 𝔼 x : V, f x := by
-  simp [addCharFourierCoeff]
-
-/-- Orthogonality of additive characters: `addCharFourierCoeff χ₀ χ = 1` iff `χ = χ₀`, else `0`. -/
-theorem addCharFourierCoeff_char (χ₀ χ : AddChar V ℂ) :
-    addCharFourierCoeff (fun x => χ₀ x) χ = if χ = χ₀ then 1 else 0 := by
-  rw [addCharFourierCoeff_eq_expect]
-  have hprod : (fun x : V => χ₀ x * starRingEnd ℂ (χ x)) = fun x => (χ₀ - χ) x := by
-    funext x
-    rw [sub_eq_add_neg, AddChar.add_apply, AddChar.neg_apply, AddChar.map_neg_eq_conj]
-  rw [hprod, AddChar.expect_eq_ite]
-  by_cases h : χ = χ₀
-  · subst h
-    simp
-  · have hne : χ₀ - χ ≠ 0 := sub_ne_zero.mpr (Ne.symm h)
-    simp [h, hne]
-
-/-- Translation rule:
-`addCharFourierCoeff (fun x => f (x + a)) χ = χ a * addCharFourierCoeff f χ`. -/
-theorem addCharFourierCoeff_translate (f : V → ℂ) (a : V) (χ : AddChar V ℂ) :
-    addCharFourierCoeff (fun x => f (x + a)) χ = χ a * addCharFourierCoeff f χ := by
-  rw [addCharFourierCoeff_eq_expect, addCharFourierCoeff_eq_expect, Finset.mul_expect]
-  refine Fintype.expect_equiv (Equiv.addRight a) _ _ fun x => ?_
-  have hχ : starRingEnd ℂ (χ x) = χ a * starRingEnd ℂ (χ (x + a)) := by
-    rw [AddChar.map_add_eq_mul, map_mul, mul_comm (starRingEnd ℂ (χ x)), ← mul_assoc,
-      Complex.mul_conj, Complex.normSq_eq_norm_sq, χ.norm_apply a, one_pow, Complex.ofReal_one,
-      one_mul]
-  rw [Equiv.coe_addRight, hχ]
-  ring
-
-theorem addCharFourierCoeff_add (f g : V → ℂ) (χ : AddChar V ℂ) :
-    addCharFourierCoeff (f + g) χ = addCharFourierCoeff f χ + addCharFourierCoeff g χ := by
-  simp only [addCharFourierCoeff_eq_expect, Pi.add_apply, add_mul, Finset.expect_add_distrib]
-
-theorem addCharFourierCoeff_const_smul (c : ℂ) (f : V → ℂ) (χ : AddChar V ℂ) :
-    addCharFourierCoeff (c • f) χ = c * addCharFourierCoeff f χ := by
-  simp only [addCharFourierCoeff_eq_expect, Pi.smul_apply, smul_eq_mul, mul_assoc,
-    ← Finset.mul_expect]
-
-theorem addCharFourierCoeff_finset_sum {ι : Type*} (s : Finset ι) (g : ι → V → ℂ)
-    (χ : AddChar V ℂ) :
-    addCharFourierCoeff (fun x => ∑ i ∈ s, g i x) χ = ∑ i ∈ s, addCharFourierCoeff (g i) χ := by
-  simp only [addCharFourierCoeff_eq_expect, Finset.sum_mul, Finset.expect_sum_comm]
-
-/-- **Fourier inversion** over any finite abelian group `V`:
-`∑_{χ ∈ V̂} f̂(χ) χ(x) = f(x)`. -/
-theorem sum_addCharFourierCoeff_mul_char (f : V → ℂ) (x : V) :
-    ∑ χ : AddChar V ℂ, addCharFourierCoeff f χ * χ x = f x := by
-  classical
-  have hcard : (Fintype.card V : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  calc ∑ χ : AddChar V ℂ, addCharFourierCoeff f χ * χ x
-      = (Fintype.card V : ℂ)⁻¹ *
-          ∑ χ : AddChar V ℂ, ∑ y : V, f y * (starRingEnd ℂ (χ y) * χ x) := by
-          simp_rw [addCharFourierCoeff_eq_inv_mul_sum, Finset.mul_sum, Finset.sum_mul]
-          refine Finset.sum_congr rfl fun χ _ => Finset.sum_congr rfl fun y _ => by ring
-    _ = (Fintype.card V : ℂ)⁻¹ *
-          ∑ y : V, f y * ∑ χ : AddChar V ℂ, χ (x - y) := by
-          rw [Finset.sum_comm]
-          congr 1
-          refine Finset.sum_congr rfl fun y _ => ?_
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun χ _ => ?_
-          rw [sub_eq_add_neg, AddChar.map_add_eq_mul, AddChar.map_neg_eq_conj, mul_comm (χ x)]
-    _ = (Fintype.card V : ℂ)⁻¹ *
-          ∑ y : V, f y * (if x - y = 0 then (Fintype.card V : ℂ) else 0) := by
-          simp_rw [AddChar.sum_apply_eq_ite]
-    _ = (Fintype.card V : ℂ)⁻¹ * (f x * (Fintype.card V : ℂ)) := by
-          congr 1
-          rw [Finset.sum_eq_single x]
-          · simp
-          · intro y _ hyx
-            have hne : x - y ≠ 0 := sub_ne_zero.mpr hyx.symm
-            simp [hne]
-          · intro h
-            exact absurd (Finset.mem_univ x) h
-    _ = f x := by field_simp [hcard]
-
-/-- **Plancherel identity** over any finite abelian group `V`:
-`∑_{χ ∈ V̂} f̂(χ) conj(ĝ(χ)) = 𝔼_{x ∈ V} f(x) conj(g(x))`. -/
-theorem sum_addCharFourierCoeff_mul_conj (f g : V → ℂ) :
-    ∑ χ : AddChar V ℂ, addCharFourierCoeff f χ * starRingEnd ℂ (addCharFourierCoeff g χ) =
-      𝔼 x : V, f x * starRingEnd ℂ (g x) := by
-  have hrew : ∀ x : V, f x * starRingEnd ℂ (g x) =
-      ∑ χ : AddChar V ℂ, addCharFourierCoeff f χ * (χ x * starRingEnd ℂ (g x)) := fun x => by
-    conv_lhs => rw [← sum_addCharFourierCoeff_mul_char f x]
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun χ _ => by ring
-  simp_rw [hrew, Finset.expect_sum_comm]
-  refine Finset.sum_congr rfl fun χ _ => ?_
-  rw [← Finset.mul_expect]
-  congr 1
-  simp only [addCharFourierCoeff_eq_expect, Fintype.expect_eq_sum_div_card, map_div₀, map_sum,
-    map_natCast]
-  congr 1
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [map_mul, Complex.conj_conj, mul_comm]
-
-/-- **Parseval identity** over any finite abelian group `V`:
-`∑_{χ ∈ V̂} ‖f̂(χ)‖² = 𝔼_{x ∈ V} ‖f(x)‖²`. -/
-theorem sum_norm_sq_addCharFourierCoeff (f : V → ℂ) :
-    ∑ χ : AddChar V ℂ, ‖addCharFourierCoeff f χ‖ ^ 2 = 𝔼 x : V, ‖f x‖ ^ 2 := by
-  apply Complex.ofReal_injective
-  rw [Complex.ofReal_sum, Complex.ofReal_expect]
-  simpa only [Complex.mul_conj, Complex.normSq_eq_norm_sq] using
-    sum_addCharFourierCoeff_mul_conj f f
-
 /-- **Exact `U^2` = Fourier `L^4` identity** over any finite abelian group `V` (`ℂ`-valued form):
 `gowersNormPow 2 f = ∑_{χ ∈ V̂} ‖f̂(χ)‖⁴`. -/
 theorem gowersNormPow_two_eq_sum_fourier_pow_four (f : V → ℂ) :
-    gowersNormPow 2 f = ((∑ χ : AddChar V ℂ, ‖addCharFourierCoeff f χ‖ ^ 4 : ℝ) : ℂ) := by
+    gowersNormPow 2 f = ((∑ χ : AddChar V ℂ, ‖fourierCoeff f χ‖ ^ 4 : ℝ) : ℂ) := by
   let g : V → ℂ := fun h => 𝔼 x : V, mulDeriv h f x
   have hgowers : gowersNormPow 2 f = ((𝔼 h : V, ‖g h‖ ^ 2 : ℝ) : ℂ) := by
     rw [gowersNormPow_succ_eq_expect_norm_sq 1 f]
@@ -1014,42 +868,26 @@ theorem gowersNormPow_two_eq_sum_fourier_pow_four (f : V → ℂ) :
     have hdef : (default : Fin 1) = 0 := Fin.eq_zero default
     simp only [g, Fintype.expect_eq_sum_div_card, iterMulDeriv_succ, iterMulDeriv_zero,
       Equiv.funUnique_apply, hdef]
-  have hg_expand : ∀ h : V,
-      g h = ∑ χ : AddChar V ℂ, ((‖addCharFourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * χ h := fun h => by
-    have hpl := (sum_addCharFourierCoeff_mul_conj (fun x => f (x + h)) f).symm
+  have hg_fun : g = fun h =>
+      ∑ χ : AddChar V ℂ, ((‖fourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * χ h := funext fun h => by
     calc g h = 𝔼 x : V, f (x + h) * starRingEnd ℂ (f x) := by simp only [g, mulDeriv_apply]
       _ = ∑ χ : AddChar V ℂ,
-            addCharFourierCoeff (fun x => f (x + h)) χ *
-              starRingEnd ℂ (addCharFourierCoeff f χ) := hpl
-      _ = ∑ χ : AddChar V ℂ, ((‖addCharFourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * χ h := by
-            refine Finset.sum_congr rfl fun χ _ => ?_
-            rw [addCharFourierCoeff_translate, mul_assoc, Complex.mul_conj,
-              Complex.normSq_eq_norm_sq, mul_comm]
-  have hg_coeff : ∀ χ₀ : AddChar V ℂ,
-      addCharFourierCoeff g χ₀ = ((‖addCharFourierCoeff f χ₀‖ ^ 2 : ℝ) : ℂ) := fun χ₀ => by
-    have hg_fun : g = fun h =>
-        ∑ χ : AddChar V ℂ, ((‖addCharFourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * χ h :=
-      funext hg_expand
-    rw [hg_fun, addCharFourierCoeff_finset_sum]
-    have hterm (χ : AddChar V ℂ) :
-        addCharFourierCoeff (fun h => ((‖addCharFourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * χ h) χ₀ =
-          if χ₀ = χ then ((‖addCharFourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) else 0 := by
-      have hfn : (fun h : V => ((‖addCharFourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * χ h) =
-          ((‖addCharFourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) • fun h => χ h := rfl
-      rw [hfn, addCharFourierCoeff_const_smul, addCharFourierCoeff_char]
-      simp only [mul_ite, mul_one, mul_zero]
-    simp_rw [hterm]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-  rw [hgowers, ← sum_norm_sq_addCharFourierCoeff g]
+            fourierCoeff (fun x => f (x + h)) χ * starRingEnd ℂ (fourierCoeff f χ) :=
+          (sum_fourierCoeff_mul_conj (fun x => f (x + h)) f).symm
+      _ = ∑ χ : AddChar V ℂ, ((‖fourierCoeff f χ‖ ^ 2 : ℝ) : ℂ) * χ h := by
+          refine Finset.sum_congr rfl fun χ _ => ?_
+          rw [fourierCoeff_translate, mul_assoc, Complex.mul_conj,
+            Complex.normSq_eq_norm_sq, mul_comm]
+  rw [hgowers, ← sum_norm_sq_fourierCoeff g]
   congr 1
   refine Finset.sum_congr rfl fun χ _ => ?_
-  rw [hg_coeff, Complex.norm_real, Real.norm_of_nonneg (sq_nonneg _)]
+  rw [hg_fun, fourierCoeff_sum_mul_char, Complex.norm_real, Real.norm_of_nonneg (sq_nonneg _)]
   ring
 
 /-- Real-valued exact `U^2` = Fourier `L^4` identity:
 `‖f‖_{U^2}^4 = ∑_{χ ∈ V̂} ‖f̂(χ)‖⁴`. -/
 theorem gowersNorm_two_pow_four_eq_sum_fourier_pow_four (f : V → ℂ) :
-    gowersNorm 2 f ^ 4 = ∑ χ : AddChar V ℂ, ‖addCharFourierCoeff f χ‖ ^ 4 := by
+    gowersNorm 2 f ^ 4 = ∑ χ : AddChar V ℂ, ‖fourierCoeff f χ‖ ^ 4 := by
   have h := gowersNorm_pow_two_pow 2 f
   rw [gowersNormPow_two_eq_sum_fourier_pow_four, Complex.norm_real,
     Real.norm_of_nonneg (Finset.sum_nonneg fun _ _ => by positivity)] at h
@@ -1060,7 +898,7 @@ theorem gowersNorm_two_addChar (χ : AddChar V ℂ) :
     gowersNorm 2 (fun x => χ x) = 1 := by
   refine (pow_left_inj₀ (gowersNorm_nonneg 2 _) zero_le_one (by decide : 4 ≠ 0)).mp ?_
   rw [gowersNorm_two_pow_four_eq_sum_fourier_pow_four, one_pow]
-  simp only [addCharFourierCoeff_char, apply_ite norm, norm_one, norm_zero,
+  simp only [fourierCoeff_char, apply_ite norm, norm_one, norm_zero,
     apply_ite (· ^ 4), one_pow, zero_pow (by decide : 4 ≠ 0), Finset.sum_ite_eq',
     Finset.mem_univ, ite_true]
 
@@ -1094,10 +932,10 @@ theorem gowersNorm_mul_addChar {d : ℕ} (hd : 2 ≤ d) (f : V → ℂ) (χ : Ad
 
 /-- Every Fourier coefficient is bounded by every Gowers norm of order `d ≥ 2`:
 `‖f̂(χ)‖ ≤ ‖f‖_{U^d}` (converse to the `U^2` inverse theorem). -/
-theorem norm_addCharFourierCoeff_le_gowersNorm {d : ℕ} (hd : 2 ≤ d) (f : V → ℂ)
+theorem norm_fourierCoeff_le_gowersNorm {d : ℕ} (hd : 2 ≤ d) (f : V → ℂ)
     (χ : AddChar V ℂ) :
-    ‖addCharFourierCoeff f χ‖ ≤ gowersNorm d f := by
-  rw [addCharFourierCoeff_eq_expect]
+    ‖fourierCoeff f χ‖ ≤ gowersNorm d f := by
+  rw [fourierCoeff_apply]
   exact norm_expect_mul_phase_le_gowersNorm χ χ.norm_apply f id (iterAddDeriv_id_eq_zero hd)
 
 /-- **Exact `U^2` inverse inequality (division-free master form):** for every `f : V → ℂ` on a
@@ -1105,17 +943,17 @@ finite abelian group `V`, there exists a character `χ : AddChar V ℂ` such tha
 `‖f‖_{U^2}^4 ≤ ‖f̂(χ)‖² · 𝔼_{x ∈ V} ‖f(x)‖²`. -/
 theorem exists_addChar_gowersNorm_two_pow_four_le (f : V → ℂ) :
     ∃ χ : AddChar V ℂ,
-      gowersNorm 2 f ^ 4 ≤ ‖addCharFourierCoeff f χ‖ ^ 2 * 𝔼 x : V, ‖f x‖ ^ 2 := by
+      gowersNorm 2 f ^ 4 ≤ ‖fourierCoeff f χ‖ ^ 2 * 𝔼 x : V, ‖f x‖ ^ 2 := by
   obtain ⟨χ, _, hmax⟩ := Finset.exists_max_image (Finset.univ : Finset (AddChar V ℂ))
-    (fun ψ => ‖addCharFourierCoeff f ψ‖) Finset.univ_nonempty
+    (fun ψ => ‖fourierCoeff f ψ‖) Finset.univ_nonempty
   refine ⟨χ, ?_⟩
-  rw [gowersNorm_two_pow_four_eq_sum_fourier_pow_four, ← sum_norm_sq_addCharFourierCoeff f,
+  rw [gowersNorm_two_pow_four_eq_sum_fourier_pow_four, ← sum_norm_sq_fourierCoeff f,
     Finset.mul_sum]
   refine Finset.sum_le_sum fun ψ _ => ?_
-  have hle : ‖addCharFourierCoeff f ψ‖ ^ 2 ≤ ‖addCharFourierCoeff f χ‖ ^ 2 :=
+  have hle : ‖fourierCoeff f ψ‖ ^ 2 ≤ ‖fourierCoeff f χ‖ ^ 2 :=
     pow_le_pow_left₀ (norm_nonneg _) (hmax ψ (Finset.mem_univ ψ)) 2
-  have h4 : ‖addCharFourierCoeff f ψ‖ ^ 4 =
-      ‖addCharFourierCoeff f ψ‖ ^ 2 * ‖addCharFourierCoeff f ψ‖ ^ 2 := by ring
+  have h4 : ‖fourierCoeff f ψ‖ ^ 4 =
+      ‖fourierCoeff f ψ‖ ^ 2 * ‖fourierCoeff f ψ‖ ^ 2 := by ring
   rw [h4]
   exact mul_le_mul_of_nonneg_right hle (sq_nonneg _)
 
@@ -1124,7 +962,7 @@ finite abelian group `V`, there exists a character `χ : AddChar V ℂ` with
 `‖f̂(χ)‖ ≥ ‖f‖_{U^2}² / √(𝔼_{x ∈ V} ‖f(x)‖²)`. -/
 theorem exists_fourierCoeff_ge_of_gowersNorm_two {f : V → ℂ} (hf : f ≠ 0) :
     ∃ χ : AddChar V ℂ,
-      gowersNorm 2 f ^ 2 / Real.sqrt (𝔼 x : V, ‖f x‖ ^ 2) ≤ ‖addCharFourierCoeff f χ‖ := by
+      gowersNorm 2 f ^ 2 / Real.sqrt (𝔼 x : V, ‖f x‖ ^ 2) ≤ ‖fourierCoeff f χ‖ := by
   obtain ⟨x₀, hx₀⟩ := Function.ne_iff.mp hf
   have hL2_pos : 0 < 𝔼 x : V, ‖f x‖ ^ 2 := by
     rw [Fintype.expect_eq_sum_div_card]
@@ -1144,7 +982,7 @@ theorem exists_fourierCoeff_ge_of_gowersNorm_two {f : V → ℂ} (hf : f ≠ 0) 
 `‖f̂(χ)‖ ≥ ‖f‖_{U^2}²`. -/
 theorem exists_fourierCoeff_ge_of_gowersNorm_two_of_l2_le_one {f : V → ℂ}
     (hL2 : 𝔼 x : V, ‖f x‖ ^ 2 ≤ 1) :
-    ∃ χ : AddChar V ℂ, gowersNorm 2 f ^ 2 ≤ ‖addCharFourierCoeff f χ‖ := by
+    ∃ χ : AddChar V ℂ, gowersNorm 2 f ^ 2 ≤ ‖fourierCoeff f χ‖ := by
   obtain ⟨χ, hχ⟩ := exists_addChar_gowersNorm_two_pow_four_le f
   refine ⟨χ, le_of_pow_le_pow_left₀ two_ne_zero (norm_nonneg _) ?_⟩
   rw [← pow_mul, show (2 : ℕ) * 2 = 4 by decide]

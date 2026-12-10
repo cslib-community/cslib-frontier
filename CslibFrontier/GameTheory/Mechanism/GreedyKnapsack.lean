@@ -10,8 +10,8 @@ module
 public import CslibFrontier.GameTheory.Mechanism.Knapsack
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
 import CslibFrontier.Foundations.Relation.TopologicalOrder
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Greedy 1/2-approximate DSIC knapsack auction
@@ -532,8 +532,7 @@ private theorem welfare_le_prefix_add_cutoff {w : ι → ℝ} (hw : ∀ i, 0 < w
       nlinarith [(hy01 j).1]
   have hsum := Finset.sum_le_sum fun j (_ : j ∈ Finset.univ) => hterm j
   simp only [sub_mul, Finset.sum_sub_distrib, Finset.sum_ite_mem, Finset.univ_inter] at hsum
-  have hmul_y : ∑ j : ι, ρ * w j * y j = ρ * ∑ j : ι, w j * y j := by
-    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun j _ => by ring
+  have hmul_y : ∑ j : ι, ρ * w j * y j = ρ * ∑ j : ι, w j * y j := by sum_ring
   have hmul_S : ∑ j ∈ S, ρ * w j = ρ * ∑ j ∈ S, w j := by rw [Finset.mul_sum]
   rw [hmul_y, hmul_S] at hsum
   have hW_le : ρ * ∑ j : ι, w j * y j ≤ ρ * W := mul_le_mul_of_nonneg_left hy.2 hρ0

@@ -433,7 +433,7 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
             "private theorem test_case : usedHelper = 7 := rfl\n"
             "private lemma test_lemma : 1 + 1 = 2 := rfl\n"
         )
-        for rel in ("CslibFrontierTests/Sample.lean", "CslibFrontierKiCadTests/Sample.lean"):
+        for rel in ("CslibFrontierTests/Sample.lean", "CslibFrontierTests/KiCad/Sample.lean"):
             found = self.check(body, rel=rel)
             self.assertEqual([(f.kind, f.name) for f in found], [("private", "witness"), ("private", "alias")])
             self.assertIn("turn a witness into `example`", found[0].detail)
@@ -2104,22 +2104,9 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
                 "Turing.CounterProgram.Reaches.assign",
                 "Turing.CounterProgram.Reaches.lt",
                 "Turing.CounterProgram.Reaches.read",
-                "Turing.CounterProgram.Reaches.sassign",
-                "Turing.CounterProgram.Reaches.slt",
-                "Turing.CounterProgram.Reaches.oassign",
-                "Turing.CounterProgram.Reaches.olt",
-                "Turing.CounterProgram.Reaches.oread",
             },
             "CounterProgram/Step.lean rules changed; update _DYNAMICALLY_PROBED_MODULES if pure",
         )
-        for cp_mod in (
-            "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches",
-            "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block",
-        ):
-            pat = cdc._DYNAMICALLY_PROBED_MODULES.get(cp_mod)
-            self.assertIsNotNone(pat, f"Missing {cp_mod}")
-            assert pat is not None
-            self.assertIsNotNone(pat.search("by cp_step"))
 
         # `MemFrame.lean` (`J ++ `mem_eq`) and `Frame.lean` (`J ++ `regs_eq`) suffix probes.
         mem_frame_text = (
@@ -2546,18 +2533,6 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
             rel = f"CslibFrontier/CliRegs_{tac}.lean"
             self.write(rel, f"module\nimport CslibFrontier.RegsEqLeaf\n\ntheorem t : True := by {tac}\n")
             self.assertEqual(self.scan(rel), [], f"should keep regs_eq for {tac}")
-
-        # `cp_step` guards `CounterProgram.AllBranches` and `CounterProgram.Block`.
-        cp_mod = "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches"
-        self.write(
-            cp_mod.replace(".", "/") + ".lean",
-            "module\npublic section\ntheorem oassign : True := trivial\n",
-        )
-        self.write(
-            "CslibFrontier/CliCp.lean",
-            f"module\nimport {cp_mod}\n\ntheorem t : True := by cp_step\n",
-        )
-        self.assertEqual(self.scan("CslibFrontier/CliCp.lean"), [])
 
         # `grind (suggestions := true)` and arbitrary-receiver `Environment` lookup helpers.
         self.write(

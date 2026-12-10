@@ -702,23 +702,6 @@ private theorem isRealRooted_of_monic_natDegree_one {P : Polynomial ℝ}
       simp [Polynomial.coeff_eq_zero_of_natDegree_lt hlt, Polynomial.coeff_X]
   exact hP_lin ▸ isRealRooted_X_sub_C (-P.coeff 0)
 
-private theorem strictMono_orderedRoot_of_not_shared_root {ι : Type*} {n : ℕ}
-    {ps : ι → Polynomial ℝ} {q : Polynomial ℝ}
-    (hq_real : IsRealRooted q) (hq_deg : q.natDegree + 1 = n)
-    (hps : ∀ i, IsRealRooted (ps i) ∧ (ps i).natDegree = n)
-    (hq : ∀ i, Interlaces q (ps i))
-    (hno_shared : ∀ k < q.natDegree, ∃ i, ¬ (ps i).IsRoot (orderedRoot q k))
-    {k : ℕ} (hk : k + 1 < q.natDegree) :
-    orderedRoot q k < orderedRoot q (k + 1) := by
-  refine lt_of_le_of_ne (orderedRoot_mono hq_real (Nat.le_succ k) hk) fun heq => ?_
-  obtain ⟨i, hi⟩ := hno_shared k (by omega)
-  have h1 := (hq i).right.right.right k (by omega)
-  have h2 := (hq i).right.right.right (k + 1) hk
-  have hpin : orderedRoot (ps i) (k + 1) = orderedRoot q k := by linarith
-  have hmem := mem_roots_orderedRoot (hps i).left (k := k + 1) (by rw [(hps i).right]; omega)
-  rw [hpin] at hmem
-  exact hi ((Polynomial.mem_roots (hps i).left.left.ne_zero).mp hmem)
-
 private theorem eval_sign_pos_sum_at_interlacer_root {ι : Type*} [Fintype ι] {n : ℕ}
     {ps : ι → Polynomial ℝ} {α : ι → ℝ} {q : Polynomial ℝ}
     (hα_pos : ∀ i, 0 < α i)
@@ -760,6 +743,9 @@ private theorem eval_sign_pos_sum_at_interlacer_root {ι : Type*} [Fintype ι] {
   rw [heval_sum]
   exact Finset.sum_pos' (fun i _ => hterm_ge i) ⟨iw, Finset.mem_univ iw, hterm_pos⟩
 
+/-- If a monic degree-`n` polynomial `P` alternates strictly in sign across `n + 1` strictly
+increasing points whose interior `n - 1` points are the ordered roots of a real-rooted polynomial
+`q` of degree `n - 1`, then `P` is real-rooted and `q` interlaces `P`. -/
 private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomial ℝ} {n : ℕ}
     (hP_monic : P.Monic) (hP_deg : P.natDegree = n)
     (hq_real : IsRealRooted q) (hq_deg : q.natDegree + 1 = n)
@@ -825,6 +811,62 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
     simp [hP_ord]
   rw [hPk, hPk1, ← hpts_mid k hk]
   exact ⟨(hξ_mem ⟨k, by omega⟩).right.le, (hξ_mem ⟨k + 1, by omega⟩).left.le⟩
+
+/-- If a monic degree-`n` polynomial `P` strictly alternates sign
+(`0 < (-1) ^ (q.natDegree - k) * P.eval (orderedRoot q k)`) at the ordered roots of a
+real-rooted degree-`(n - 1)` polynomial `q`, then `P` is real-rooted and `q` interlaces `P`. -/
+theorem isRealRooted_and_interlaces_of_root_sign_alternation {P q : Polynomial ℝ} {n : ℕ}
+    (hP_monic : P.Monic) (hP_deg : P.natDegree = n)
+    (hq_real : IsRealRooted q) (hq_deg : q.natDegree + 1 = n)
+    (hsign : ∀ k < q.natDegree,
+      0 < (-1 : ℝ) ^ (q.natDegree - k) * P.eval (orderedRoot q k)) :
+    IsRealRooted P ∧ Interlaces q P := by
+  have hstrict : ∀ k, k + 1 < q.natDegree → orderedRoot q k < orderedRoot q (k + 1) := by
+    intro k hk
+    refine lt_of_le_of_ne (orderedRoot_mono hq_real (Nat.le_succ k) hk) fun heq => ?_
+    have h1 := hsign k (by omega)
+    have h2 := hsign (k + 1) hk
+    rw [heq, show q.natDegree - k = (q.natDegree - (k + 1)) + 1 by omega, pow_succ,
+      mul_neg_one, neg_mul] at h1
+    linarith
+  by_cases hq0 : q.natDegree = 0
+  · have hP_real := isRealRooted_of_monic_natDegree_one hP_monic (by omega)
+    exact ⟨hP_real, hq_real, hP_real, hq_deg.trans hP_deg.symm, fun k hk => by omega⟩
+  · obtain ⟨U, hU_gt, hU_pos⟩ :=
+      (exists_monic_eval_sign_large hP_monic hP_deg (orderedRoot q (q.natDegree - 1))).left
+    obtain ⟨L₀, hL₀_lt, hL₀_pos⟩ :=
+      (exists_monic_eval_sign_large hP_monic hP_deg (orderedRoot q 0)).right
+    let pts : Fin (n + 1) → ℝ := fun m =>
+      if m.val = 0 then L₀ else if m.val < n then orderedRoot q (m.val - 1) else U
+    have hpts_strict : StrictMono pts := Fin.strictMono_iff_lt_succ.mpr fun m => by
+      by_cases hm0 : m.val = 0
+      · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte, Nat.zero_add,
+          one_ne_zero, show (1 : ℕ) < n by omega, Nat.sub_self]
+        exact hL₀_lt
+      · by_cases hmlast : m.val + 1 < n
+        · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte,
+            show m.val < n from m.isLt, Nat.add_eq_zero_iff, one_ne_zero, and_false, hmlast]
+          rw [show m.val + 1 - 1 = (m.val - 1) + 1 by omega]
+          exact hstrict (m.val - 1) (by omega)
+        · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte,
+            show m.val < n from m.isLt, Nat.add_eq_zero_iff, one_ne_zero, and_false, hmlast]
+          rw [show m.val - 1 = q.natDegree - 1 by omega]
+          exact hU_gt
+    have hpts_sign : ∀ m : Fin (n + 1), 0 < (-1 : ℝ) ^ (n - m.val) * P.eval (pts m) := by
+      intro m
+      by_cases hm0 : m.val = 0
+      · simp only [pts, hm0, ↓reduceIte, Nat.sub_zero]
+        exact hL₀_pos
+      · by_cases hmn : m.val < n
+        · simp only [pts, hm0, hmn, ↓reduceIte]
+          rw [show n - m.val = q.natDegree - (m.val - 1) by omega]
+          exact hsign (m.val - 1) (by omega)
+        · have hmeq : m.val = n := by omega
+          simp only [pts, hm0, hmn, ↓reduceIte]
+          rw [hmeq, Nat.sub_self, pow_zero, one_mul]
+          exact hU_pos
+    exact isRealRooted_and_interlaces_of_sign_alternation hP_monic hP_deg hq_real hq_deg
+      hpts_strict (fun k hk => by simp [pts, show k + 1 < n by omega]) hpts_sign
 
 private theorem isRealRooted_and_interlaces_sum_pos_shared_root {ι : Type*} [Fintype ι] {n : ℕ}
     {ps : ι → Polynomial ℝ} {α : ι → ℝ} {q : Polynomial ℝ}
@@ -899,42 +941,10 @@ private theorem isRealRooted_and_interlaces_sum_pos :
         exact isRealRooted_and_interlaces_sum_pos_shared_root hq_real hps hq hk₀ hroots_all
           fun hps' hq' => ih (n - 1) (by omega) hα_pos hα_sum hps' _ hq'
       · push Not at hshared
-        obtain ⟨U, hU_gt_q, hU_pos⟩ :=
-          (exists_monic_eval_sign_large hP_monic hP_deg (orderedRoot q (q.natDegree - 1))).left
-        obtain ⟨L₀, hL₀_lt, hL₀_pos⟩ :=
-          (exists_monic_eval_sign_large hP_monic hP_deg (orderedRoot q 0)).right
-        let pts : Fin (n + 1) → ℝ := fun m =>
-          if m.val = 0 then L₀ else if m.val < n then orderedRoot q (m.val - 1) else U
-        have hpts_strict : StrictMono pts := Fin.strictMono_iff_lt_succ.mpr fun m => by
-          by_cases hm0 : m.val = 0
-          · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte, Nat.zero_add,
-              one_ne_zero, show (1 : ℕ) < n by omega, Nat.sub_self]
-            exact hL₀_lt
-          · by_cases hmlast : m.val + 1 < n
-            · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte,
-                show m.val < n from m.isLt, Nat.add_eq_zero_iff, one_ne_zero, and_false, hmlast]
-              rw [show m.val + 1 - 1 = (m.val - 1) + 1 by omega]
-              exact strictMono_orderedRoot_of_not_shared_root hq_real hq_deg hps hq hshared
-                (by omega)
-            · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte,
-                show m.val < n from m.isLt, Nat.add_eq_zero_iff, one_ne_zero, and_false, hmlast]
-              rw [show m.val - 1 = q.natDegree - 1 by omega]
-              exact hU_gt_q
-        have hpts_sign : ∀ m : Fin (n + 1), 0 < (-1 : ℝ) ^ (n - m.val) * P.eval (pts m) := by
-          intro m
-          by_cases hm0 : m.val = 0
-          · simp only [pts, hm0, ↓reduceIte, Nat.sub_zero]
-            exact hL₀_pos
-          · by_cases hmn : m.val < n
-            · simp only [pts, hm0, hmn, ↓reduceIte]
-              rw [show n - m.val = n - 1 - (m.val - 1) by omega]
-              exact eval_sign_pos_sum_at_interlacer_root hα_pos hps hq hshared (by omega) (by omega)
-            · have hmeq : m.val = n := by omega
-              simp only [pts, hm0, hmn, ↓reduceIte]
-              rw [hmeq, Nat.sub_self, pow_zero, one_mul]
-              exact hU_pos
-        exact isRealRooted_and_interlaces_of_sign_alternation hP_monic hP_deg hq_real hq_deg
-          hpts_strict (fun k hk => by simp [pts, show k + 1 < n by omega]) hpts_sign
+        exact isRealRooted_and_interlaces_of_root_sign_alternation hP_monic hP_deg hq_real hq_deg
+          (fun k hk => by
+            rw [show q.natDegree - k = n - 1 - k by omega]
+            exact eval_sign_pos_sum_at_interlacer_root hα_pos hps hq hshared (by omega) (by omega))
 
 private theorem isRealRooted_and_interlaces_convex {ι : Type*} [Fintype ι] {n : ℕ}
     {ps : ι → Polynomial ℝ} (hci : HasCommonInterlacer ps)

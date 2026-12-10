@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.I
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -46,6 +47,8 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
+
+attribute [local valid_prog] validProg_pure validProg_bind
 
 attribute [local simp] Realization.memoryCost_bind'
 attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
@@ -294,20 +297,16 @@ theorem validProg_compAppendTailGMGen {w : ℕ} {d : (CompParams × ℕ) × ℕ}
   have h1_lt : 1 < globalMetaLen N := by wram_omega
   have hptr_lt := gmTailPtrIdx_lt hb_pos hb hr_lt
   have hown_lt := gmTailOwnerIdx_lt hb_pos (ntails_lt_maxTailItems_of_r_lt hb hr_lt htail)
-  dsimp only [compAppendTailGMGenProg]
-  refine validProg_bind ?_ ?_
-  · rw [compAppendTailReadGMProg, hr_eq]
-    exact validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hr_idx_lt⟩)
-      ((clientState_readCompGMGenProg ..).symm ▸
-        validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, h1_lt⟩) (validProg_pure _))
-  rw [clientState_compAppendTailReadGMProg, clientResult_compAppendTailReadGMProg hb_pos hb s]
-  dsimp only [compAppendTailWriteGMProg, compAppendTailWrite1Prog, compAppendTailWrite2Prog,
-    succinct_param_simps]
-  simp only [bind_assoc, hr_eq]
-  exact validProg_writeCompGM_bind ⟨mkEnv s rfl, hptr_lt⟩ fun s1 hs1 =>
-    validProg_writeCompGM_bind ⟨mkEnv s1 hs1, hown_lt⟩ fun s2 hs2 =>
-      validProg_writeCompGM_bind ⟨mkEnv s2 (hs2.trans hs1), hr_idx_lt⟩ fun s3 hs3 =>
-        validProg_writeCompGM_bind ⟨mkEnv s3 (hs3.trans (hs2.trans hs1)), h1_lt⟩ fun _ _ =>
-          validProg_pure _
+  have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+    validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨mkEnv s rfl, hi⟩
+  dsimp only [compAppendTailGMGenProg, compAppendTailReadGMProg, compAppendTailWriteGMProg,
+    compAppendTailWrite1Prog, compAppendTailWrite2Prog, succinct_param_simps]
+  simp only [bind_assoc, pure_bind, hr_eq]
+  valid_prog [rd hr_idx_lt, rd h1_lt] with [clientState_readCompGMGenProg,
+    clientResult_readCompGMGenProg hr_idx_lt, clientResult_readCompGMGenProg h1_lt,
+    clientState_writeCompGMGenProg]
+  all_goals
+    refine validProg_writeCompGMGen ⟨mkEnv _ rfl, ?_⟩
+    first | exact hptr_lt | exact hown_lt | exact hr_idx_lt | exact h1_lt
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

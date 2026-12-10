@@ -26,7 +26,7 @@ open Cslib.Probability
 -- embeds linearly into `⌈24 / ε² * log n⌉₊` dimensions (`JohnsonLindenstrauss.lean`), while
 -- **every** (possibly nonlinear) `(1 ± ε)`-embedding requires at least `log n / (12 * 10^6 * ε²)`
 -- dimensions (`JohnsonLindenstraussLowerBound.lean`).
-example {n : ℕ} {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 24)
+example {n : ℕ} {ε : ℝ} (hε1 : ε ≤ 1 / 24)
     (hεn : (n : ℝ) ^ (-(1 / 3 : ℝ)) ≤ ε) (hn : Real.exp 72 ≤ (n : ℝ)) :
     ∃ p : Fin n → EuclideanSpace ℝ (Fin n),
       (∃ f : EuclideanSpace ℝ (Fin n) →ₗ[ℝ]
@@ -37,7 +37,9 @@ example {n : ℕ} {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 24)
         (∀ i j, ‖g (p i) - g (p j)‖ ^ 2 ∈
           Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)) →
         Real.log (n : ℝ) / (12 * 10 ^ 6 * ε ^ 2) ≤ (k : ℝ)) := by
-  obtain ⟨p, hlb⟩ := exists_points_le_dim_log_of_forall_norm_sq_mem_Icc hε0 hε1 hεn hn
+  have hn_pos : (0 : ℝ) < n := lt_of_lt_of_le (Real.exp_pos 72) hn
+  have hε0 : 0 < ε := lt_of_lt_of_le (Real.rpow_pos_of_pos hn_pos _) hεn
+  obtain ⟨p, hlb⟩ := exists_points_le_dim_log_of_forall_norm_sq_mem_Icc hε1 hεn hn
   have hub := exists_linearMap_forall_norm_sq_mem_Icc p hε0 (by linarith)
     (Nat.le_ceil (24 / ε ^ 2 * Real.log n))
   exact ⟨p, hub, hlb⟩
@@ -64,7 +66,7 @@ example :
         Real.rpow_neg (by norm_num), Real.rpow_natCast]
     rw [hpow, inv_le_comm₀ (by positivity) (by norm_num)]
     norm_num
-  exact exists_points_le_dim_log_of_forall_norm_sq_mem_Icc (by norm_num) le_rfl hεn hn
+  exact exists_points_le_dim_log_of_forall_norm_sq_mem_Icc le_rfl hεn hn
 
 -- Concrete distortion `ε = 1 / 24` instantiation of the `Ω(ε⁻² log (ε² n))` lower bound.
 example {n : ℕ} (hn₁ : Real.exp 24 ≤ (1 / 24 : ℝ) ^ 2 * (n : ℝ))

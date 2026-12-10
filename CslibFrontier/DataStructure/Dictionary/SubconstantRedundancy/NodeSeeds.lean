@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BitBudget
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Probability.TwoStage
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Regime-Switched Child-Router and Node-Level Hash Seeds
@@ -362,7 +361,9 @@ private theorem trinomial_conc_params {P : TreeSchedule} {ℓ : ℕ}
   have ha_pos : 0 < a := mul_pos (by norm_num) (Real.rpow_pos_of_pos hμ_pos _)
   have hmμ : 2 * (m_hi : ℝ) ≤ 3 * μ := by
     rw [← hu3]
-    cast_linarith [le_self_pow₀ (by cast_linarith : (1 : ℝ) ≤ u) (by norm_num : 3 ≠ 0)]
+    have hm1R : (1 : ℝ) ≤ m_hi := Nat.one_le_cast.mpr hm1
+    have hu1 : (1 : ℝ) ≤ u := by linarith only [h150, hm1R]
+    linarith only [h150, le_self_pow₀ hu1 (by decide : 3 ≠ 0)]
   have hrat : 3 * (m_hi : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
     have ha2 : a ^ 2 = ((1 : ℝ) / 25) * u ^ 4 := by
       dsimp only [a]
@@ -484,7 +485,9 @@ private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady
     have hconc : 2 ^ s * (150 * FeistelPerm.childRouterHalfInd #S) ^ 3 ≤ #S :=
       calc _ ≤ 2 ^ s * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 := by gcongr
         _ ≤ #S := hconc_hi
-    have h4S : (P.nFloor ℓ : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by cast_nlinarith
+    have h4S : (P.nFloor ℓ : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by
+      have h : (P.nFloor ℓ : ℝ) ≤ 2 * (#S : ℝ) := by exact_mod_cast h2m
+      nlinarith only [h, hnF_pos]
     refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
       ((FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_domain_threshold (hcr.gap_bound ℓ hℓ)
         S hthresh hconc).trans (one_div_le_one_div_of_le (sq_pos_of_pos hnF_pos) h4S))
@@ -801,7 +804,8 @@ theorem dens_not_isGoodNodeSeed_lt_half (hcr : P.ConcentrationReady) {ℓ : ℕ}
     (dens {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} : ℝ) < 1 / 2 := by
   refine (P.dens_not_isGoodNodeSeed_le hcr hℓ S hlo hhi).trans_lt ?_
   rw [div_lt_iff₀ (sq_pos_of_pos (Nat.cast_pos.2 (P.nFloor_pos ℓ hℓ)))]
-  cast_nlinarith [hcr.six_le_nFloor ℓ hℓ]
+  have h6 : (6 : ℝ) ≤ (P.nFloor ℓ : ℝ) := by exact_mod_cast hcr.six_le_nFloor ℓ hℓ
+  nlinarith only [h6]
 
 /-- Every valid primitive-ID set `S` (`nLow ℓ ≤ #S ≤ nHigh ℓ`) admits at least one good seed
 `g : P.NodeSeed ℓ`. -/

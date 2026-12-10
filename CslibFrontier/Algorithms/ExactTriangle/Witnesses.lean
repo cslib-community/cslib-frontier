@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.ExactTriangle.Splitting
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -312,11 +313,9 @@ theorem recovery_correct (hD : 16 ≤ D) (hDn : D ≤ n) (hg1 : 1 ≤ g)
     exact scanPiece_eq_none_iff.mp (hnone hout _ ((hL.2 _).mpr hx)) c hc h0
   · -- All the scans except possibly the last one fail, and there are at most `F(p)` failed scans.
     have hfailed : (L.filter fun x => decide (scanOf wAB wBC wAC D g x = none)).length
-        ≤ (failedScans wAB wBC wAC D g p ans).card := by
-      rw [← List.toFinset_card_of_nodup (hL.1.filter _)]
-      refine Finset.card_le_card fun x hx => ?_
-      obtain ⟨hxL, hxnone⟩ := List.mem_filter.mp (List.mem_toFinset.mp hx)
-      exact Finset.mem_filter.mpr ⟨(hL.2 x).mp hxL, by simpa using hxnone⟩
+        ≤ (failedScans wAB wBC wAC D g p ans).card :=
+      (hL.1.filter _).length_le_card_of_subset fun x hx => Finset.mem_filter.mpr
+        ⟨(hL.2 x).mp (List.mem_filter.mp hx).1, by simpa using (List.mem_filter.mp hx).2⟩
     have hF := card_failedScans_le hp0 hans
     omega
 

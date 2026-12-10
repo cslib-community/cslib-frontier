@@ -7,12 +7,17 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Setup
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Return
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Charges
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Program
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.ThinWidth
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Return
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Setup
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.Fits
 
 /-!
-# Callable routed box-product code
+# Callable routed box-product code and execution
 
 The actual memory-window compiler translates every access of the 160-register box
 product above a caller-supplied base. Existing native setup computes a virtual modulus
@@ -22,14 +27,29 @@ ordinary threshold word. Existing native span normalization then restores exact
 physical input and answer words, without clearing the whole virtual window.
 
 The source level is `21*m`; the threshold is original input data. This is a callable
-product prerequisite for the Exact Triangle adapter, not a complete ET/3SUM solver.
+product prerequisite for an ET-record adapter, not that adapter, an Exact Triangle solver,
+or the complete ordinary-3SUM bound under #1394.
+
+## Main definitions
+
+* `CallableBoxProduct.program`: complete native callable product with input/answer normalization.
+* `CallableBoxProduct.entryProgram`: standalone entry loading an ordinary runtime base word.
+* `CallableBoxProduct.coreTime`, `CallableBoxProduct.timeBound`: charged instruction budgets.
+
+## Main results
+
+* `CallableBoxProduct.exec_core`: translated box-product core execution with dirty target memory.
+* `CallableBoxProduct.exec`: caller-safe native product execution with exact physical answers.
 -/
 
 public section
 
 namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBoxProduct
 
-open Cslib.WordRAM
+open Cslib.WordRAM CallableProduct
+open Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+/-! ### Callable box-product code -/
 
 /-- Include the appended threshold in the actual final input-normalization span. -/
 @[expose] def includeThreshold : Code .standard 163 := ram[
@@ -49,5 +69,137 @@ open Cslib.WordRAM
 @[expose] def entryProgram : Code .standard 163 :=
   .seq (ram[ CallableProduct.Reg.address ← #1; CallableProduct.Reg.base ←
     *CallableProduct.Reg.address ]) program
+
+/-! ### Translated box-product core execution -/
+
+/-- Setup, all translated source instructions and the two real span-adjustment instructions. -/
+@[expose] def coreTime (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) : ℕ :=
+  517 * Nat.clog 2 (N + qs.length + 3) + 184 +
+    3 * BoxProduct.timeBound (21 * m) m t qs + 2
+
+/-- Original dimensions and the threshold bound imply source admission; no fit oracle is used. -/
+theorem source_admission {m t N Q : ℕ} (ht : t ≤ m) (hN : D m ^ 18 ≤ N) :
+    0 < sourceWidth N Q - 2 ∧
+      BoxProduct.magnitudeBound (21 * m) 1 < 2 ^ ((sourceWidth N Q - 2) - 1) ∧
+      Fits (sourceWidth N Q) (BoxProduct.wordBudget (21 * m) m t N Q) :=
+  BoxProduct.admission_bounds (BoxProduct.thin_admissionWidth_le m t N Q 1 ht hN)
+
+/-- Original words initialize an actual callable native product prefix, even with arbitrary
+dirty target memory in the reserved window. Answers here are clipped physical words; the
+subsequent real normalization makes them exact. Original duplicate requests retain their order. -/
+theorem exec_core {W b m t N : ℕ}
+    (X : Matrix (Fin N) (Fin (D m)) ℤ) (Y : Matrix (Fin (D m)) (Fin N) ℤ)
+    (qs : List (Fin N × Fin N)) (x : Data 163) (hb : x.regs Reg.base = b)
+    (hinput : ∀ a, a < QueriedProduct.inputEnd m N qs.length + 1 →
+      x.mem (b + a) =
+        (State.init (BoxProduct.input true (21 * m) t X Y qs) : State 160).data.mem a)
+    (hX : ∀ i k, 0 ≤ X i k ∧ X i k ≤ 1) (hY : ∀ k j, 0 ≤ Y k j ∧ Y k j ≤ 1)
+    (ht : t ≤ m) (hN : D m ^ 18 ≤ N) (hfit : Fits W (b + 4 * windowSize N qs.length + 1024)) :
+    ∃ y, ExecWithin W core x y (coreTime m t qs) ∧
+      y.regs Reg.base = b ∧ y.regs Reg.modulus = windowSize N qs.length ∧
+      y.regs Reg.inputSize = QueriedProduct.inputEnd m N qs.length + 1 ∧
+      y.regs Reg.queryCount = qs.length ∧
+      y.regs Reg.output = QueriedProduct.outputBase (21 * m) m N qs.length ∧
+      (∀ i : Fin qs.length,
+        y.mem (b + (QueriedProduct.outputBase (21 * m) m N qs.length + i.val)) %
+            windowSize N qs.length = Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2)) ∧
+      (∀ a, a < QueriedProduct.inputEnd m N qs.length + 1 →
+        y.mem (b + a) % windowSize N qs.length = x.mem (b + a)) ∧
+      (∀ a, a < b ∨ b + windowSize N qs.length ≤ a → y.mem a = x.mem a) := by
+  have hXabs (i k) : |X i k| ≤ (1 : ℤ) := by rw [abs_of_nonneg (hX i k).1]; exact (hX i k).2
+  have hYabs (k j) : |Y k j| ≤ (1 : ℤ) := by rw [abs_of_nonneg (hY k j).1]; exact (hY k j).2
+  obtain ⟨hw, hmag, hbudget⟩ := source_admission (Q := qs.length) ht hN
+  have htwo : sourceWidth N qs.length - 2 + 2 = sourceWidth N qs.length := by omega
+  have hbudget' : Fits (sourceWidth N qs.length - 2 + 2)
+      (BoxProduct.wordBudget (21 * m) m t N qs.length) := htwo.symm ▸ hbudget
+  have hi := BoxProduct.input_fits hw (show m ≤ 21 * m by omega)
+    true X Y qs hXabs hYabs hmag hbudget'
+  have hi' : (State.init (BoxProduct.input true (21 * m) t X Y qs) : State 160).data.Bounded
+      (sourceWidth N qs.length) := by
+    simpa only [htwo, State.init] using (Data.Bounded.init (r := 160) hi)
+  obtain ⟨hrow, hcount⟩ : x.mem (b + 3) = N ∧ x.mem (b + 4) = qs.length := by
+    rw [hinput 3 (by unfold QueriedProduct.inputEnd; omega),
+      hinput 4 (by unfold QueriedProduct.inputEnd; omega)]
+    simp [State.init, Data.init, BoxProduct.input, QueriedProduct.input]
+  obtain ⟨s, hs, smem, smatch, sbound⟩ := exec_setup x hb hrow hcount hfit
+  let v := MemoryWindow.view (sourceWidth N qs.length) b s
+  have vinput (a : ℕ) (ha : a < QueriedProduct.inputEnd m N qs.length + 1) :
+      v.mem a =
+        (State.init (BoxProduct.input true (21 * m) t X Y qs) : State 160).data.mem a := by
+    change s.mem (b + a) % 2 ^ sourceWidth N qs.length = _
+    rw [smem, hinput a ha, Nat.mod_eq_of_lt (hi'.2 a)]
+  obtain ⟨p, hp, pp, _, pv, pf⟩ := BoxProduct.exec hw (show m ≤ 21 * m by omega) ht
+    true X Y qs v
+    (fun a ha hb => (vinput a (by omega)).trans (BoxProduct.input_prefix true X Y qs a ha hb))
+    ((vinput _ (by omega)).trans (BoxProduct.input_threshold true X Y qs))
+    hXabs hYabs (fun _ => ⟨fun i k => (hX i k).1, fun k j => (hY k j).1⟩) hmag hbudget'
+  rw [htwo] at hp
+  obtain ⟨y, hy, ymatch, yframe⟩ := MemoryWindow.execWithin hp
+    (BoxProduct.not_readsWidth true) sbound smatch (setup_fits hfit).1
+    (by dsimp only [windowSize] at hfit; fits)
+  have hlen : QueriedProduct.inputEnd m N qs.length < windowSize N qs.length := by
+    simpa only [Fits, windowSize, State.init, Data.init_mem_zero, BoxProduct.input_length] using
+      hi'.2 0
+  have yI : y.regs Reg.inputSize = QueriedProduct.inputEnd m N qs.length :=
+    (ymatch.regs _).trans pp.inputSize
+  refine WP.exists_execWithin ?_
+  unfold core includeThreshold
+  wram_call hs
+  wram_call hy
+  wram_exec (disch := first | fits | omega) [yI]
+  wram_simp [(ymatch.regs QueriedProduct.Reg.queryCount).trans pp.queryCount,
+    (ymatch.regs QueriedProduct.Reg.output).trans pp.output]
+  refine ⟨by unfold coreTime; omega, ymatch.base_eq, ymatch.modulus_eq,
+    fun i => (ymatch.mem _).trans (pv i), fun a ha => ?_,
+    fun a ha => (yframe a ha).trans (congrFun smem a)⟩
+  change y.mem (b + a) % 2 ^ sourceWidth N qs.length = _
+  rw [ymatch.mem, pf a (by omega), vinput a ha, hinput a ha]
+
+/-! ### Complete native callable box-product execution -/
+
+/-- The complete charge includes two linear span normalizations and the computed setup. -/
+@[expose] def timeBound (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) : ℕ :=
+  coreTime m t qs + 7 * (QueriedProduct.inputEnd m N qs.length + 1) + 7 * qs.length + 14
+
+/-- Input-block end and output span fit disjointly inside `BoxProduct.wordBudget`. -/
+theorem spans_le_budget (L m t N Q : ℕ) :
+    QueriedProduct.inputEnd m N Q + 1 ≤ QueriedProduct.outputBase L m N Q ∧
+      QueriedProduct.inputEnd m N Q + 1 + QueriedProduct.outputBase L m N Q + Q + 2 ≤
+        BoxProduct.wordBudget L m t N Q := by
+  have := Nat.zero_le (2 * (L + 1) * 10 ^ L); have := Nat.zero_le (10 ^ L)
+  unfold BoxProduct.wordBudget QueriedProduct.wordBudget QueriedProduct.memoryEnd
+    QueriedProduct.stampBase QueriedProduct.scratchBase QueriedProduct.outputBase
+    QueriedProduct.groupedBase QueriedProduct.originalBase QueriedProduct.codeBase
+    QueriedProduct.offsetBase QueriedProduct.snapshotBase
+  omega
+
+/-- Caller-safe actual native product execution. The only local memory premise is the original
+input block; all remaining target memory may be dirty. Every original occurrence is answered
+exactly, original input words are restored exactly, and the caller memory outside the window
+is preserved. The numerical width hypothesis is derived from original dimensions and base. -/
+theorem exec {W b m t N : ℕ}
+    (X : Matrix (Fin N) (Fin (D m)) ℤ) (Y : Matrix (Fin (D m)) (Fin N) ℤ)
+    (qs : List (Fin N × Fin N)) (x : Data 163) (hb : x.regs Reg.base = b)
+    (hinput : ∀ a, a < QueriedProduct.inputEnd m N qs.length + 1 →
+      x.mem (b + a) =
+        (State.init (BoxProduct.input true (21 * m) t X Y qs) : State 160).data.mem a)
+    (hX : ∀ i k, 0 ≤ X i k ∧ X i k ≤ 1) (hY : ∀ k j, 0 ≤ Y k j ∧ Y k j ≤ 1)
+    (ht : t ≤ m) (hN : D m ^ 18 ≤ N) (hfit : Fits W (b + 4 * windowSize N qs.length + 1024)) :
+    ∃ y, ExecWithin W program x y (timeBound m t qs) ∧
+      y.regs Reg.result = b + QueriedProduct.outputBase (21 * m) m N qs.length ∧
+      y.regs Reg.base = b ∧ y.regs Reg.modulus = windowSize N qs.length ∧
+      (∀ i : Fin qs.length,
+        y.mem (b + (QueriedProduct.outputBase (21 * m) m N qs.length + i.val)) =
+          Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2)) ∧
+      (∀ a, a < QueriedProduct.inputEnd m N qs.length + 1 → y.mem (b + a) = x.mem (b + a)) ∧
+      (∀ a, a < b ∨ b + windowSize N qs.length ≤ a → y.mem a = x.mem a) := by
+  obtain ⟨hsep, hspan⟩ := spans_le_budget (21 * m) m t N qs.length
+  have hbound := hspan.trans_lt (source_admission (Q := qs.length) ht hN).2.2
+  refine WP.exists_execWithin ?_
+  unfold program
+  wram_call (exec_core X Y qs x hb hinput hX hY ht hN hfit) with c ⟨cb, cM, cI, cQ, cO, cv, ci, cf⟩
+  wram_call (exec_finalize c (Nat.two_pow_pos _) hsep hbound cb cM cI cQ cO hfit cv ci cf)
+    with y ⟨yr, yb, yM, yv, yi, yf⟩
+  exact ⟨by unfold timeBound; omega, yr, yb, yM, yv, yi, yf⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBoxProduct
