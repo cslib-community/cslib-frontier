@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtablesBuild
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
-import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
 
 /-!
@@ -17,8 +16,8 @@ import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
 
 Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` execution for
 `initBaseSubtablesGenProg` on `U' = 4, n' = 2, idBits = 2, chooseUn = 6, X = 2`, certifying
-`powK[0] = 1`, `ChooseTabRep` (`4.choose 2 = 6`), `ElemTabRep`, `subTab` matching entry,
-`y.mem ≠ x.mem` and `y ≠ x`, and sentinel word preservation `y.mem 80 = 42`.
+`powK[0] = 1`, `ChooseTabRep` (`4.choose 2 = 6`), `ElemTabRep`, `subTab` representation
+(`MinimapTablesRep`), `y.mem ≠ x.mem` and `y ≠ x`, and sentinel word preservation `y.mem 80 = 42`.
 -/
 
 set_option linter.privateModule false
@@ -29,8 +28,7 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStruc
 open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 open Bitstream SchemeSampler LeafMinimap
-open CslibFrontierTests.DataStructure.WordRAM KickTreeTestSupport SubconstantMinimapPowChoose
-open SubconstantMinimapScanAct
+open CslibFrontierTests.DataStructure.WordRAM KickTreeTestSupport SubconstantMinimapScanAct
 
 private abbrev testBaseEnv : MinimapBaseSubEnv := { scan := testScanEnv, bufOff := 3400 }
 

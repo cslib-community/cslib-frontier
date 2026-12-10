@@ -26,10 +26,11 @@ Lemma 3.7], [arXiv:2310.20536v1](https://arxiv.org/abs/2310.20536v1)), compiling
 Stage 4b (`BaseSubtables` single-round matching and commit loops) over `MinimapBaseSubEnv`:
 matching a subset's active balls in round `roundIdx` into `subTab[subIdx]` and scratch buffer
 `bufTab` (`matchRoundLoopProg`), and committing matched balls and bins out of the active bitmask
-(`commitRoundLoopProg`). The multi-round loop (`runRoundLoopProg`), outer `subTab` initialization
-loop (`initBaseSubtablesGenProg`), transition/relocation stages, and full dynamic dictionary tree
-remain open under `#5349`. The `WordEncoding` wrapper, validity bundle, and Word-RAM realizations
-here are original formalization infrastructure.
+(`commitRoundLoopProg`). The multi-round loop (`runRoundLoopProg`) and outer `subTab`
+initialization loop (`initBaseSubtablesGenProg`) are realized in `MinimapInit.BaseSubtablesBuild`;
+transition/relocation stages and the full dynamic dictionary tree remain open under `#5349`. The
+`WordEncoding` wrapper, validity bundle, and Word-RAM realizations here are original formalization
+infrastructure.
 
 ## Main definitions
 
@@ -58,6 +59,9 @@ here are original formalization infrastructure.
   `clientState_commitRoundStep_wf_elem`: `Realizes .exact`, `Memory.FramedTriple`, and
   frontier/element-table/return-value invariance for committing a round (`commitRoundStepProg` /
   `commitRoundLoopProg`).
+* `MinimapBaseSubEnv.Valid.mmTabBitOff_le_subTabOff`,
+  `MinimapBaseSubEnv.Valid.subTab_entry_in_tables`:
+  shared layout containment bounds for `subTab` entries.
 
 ## References
 
@@ -195,6 +199,27 @@ private theorem strided_entry_lt {base n₁ n₂ w bnd i₁ i₂ : ℕ} (hi₁ :
   have := StrideOmega.mul_add_le_of_lt (s := n₂) hi₁
   have := StrideOmega.mul_add_le_of_lt (s := w) (by omega : i₁ * n₂ + i₂ < n₁ * n₂)
   omega
+
+/-- Lower offset bound from `mmTabBitOff` to `subTabOff` for a valid base-subtables layout. -/
+theorem MinimapBaseSubEnv.Valid.mmTabBitOff_le_subTabOff {env : MinimapBaseSubEnv} {X fr : ℕ}
+    (hv : env.Valid X fr) : env.mm.mmTabBitOff ≤ env.mm.subTabOff := by
+  rw [hv.subTabOff_eq]
+  exact Nat.le_add_right _ _
+
+/-- Bit-range containment of `subTab[subIdx, a]` inside `[mmTabBitOff, mmTablesEndOff)`. -/
+theorem MinimapBaseSubEnv.Valid.subTab_entry_in_tables {env : MinimapBaseSubEnv}
+    {X fr subIdx a : ℕ} (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn)
+    (ha : a < env.mm.uLeaf) :
+    env.mm.mmTabBitOff ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + a) * env.mm.subEntryBits ∧
+    env.mm.subTabOff + (subIdx * env.mm.uLeaf + a) * env.mm.subEntryBits +
+      env.mm.subEntryBits ≤ mmTablesEndOff env.mm env.rep := by
+  have ⟨_, hhi⟩ := hv.toScanValid.subTab_hi_le_tables hsub
+  have hm := StrideOmega.mul_add_le_of_lt (s := env.mm.subEntryBits) ha
+  have hlo_tab := hv.mmTabBitOff_le_subTabOff
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hm hhi hlo_tab ⊢
+  rw [Nat.add_mul]
+  rw [Nat.add_mul, Nat.one_mul, Nat.add_mul] at hhi
+  exact ⟨by omega, by omega⟩
 
 private theorem MinimapBaseSubEnv.Valid.subTab_entry_lt {env : MinimapBaseSubEnv}
     {X fr subIdx u : ℕ} (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn)
@@ -1053,21 +1078,7 @@ theorem clientState_matchRoundStep_wf_elem {X subIdx roundIdx r : ℕ}
     · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
         StateTransitionSpec.clientState_pure, clientState_writeBitsAtGenProg,
         clientState_writeBitsAtGenProg]
-      have htab_bound : ∀ a < env.mm.uLeaf,
-          env.mm.mmTabBitOff ≤ env.mm.subTabOff + (subIdx * env.mm.uLeaf + a) *
-            env.mm.subEntryBits ∧
-          env.mm.subTabOff + (subIdx * env.mm.uLeaf + a) * env.mm.subEntryBits +
-            env.mm.subEntryBits ≤ mmTablesEndOff env.mm env.rep := fun a ha => by
-        have ⟨_, hhi⟩ := hv.toScanValid.subTab_hi_le_tables hsub
-        have hm := StrideOmega.mul_add_le_of_lt (s := env.mm.subEntryBits) ha
-        have hlo_tab : env.mm.mmTabBitOff ≤ env.mm.subTabOff := by
-          rw [hv.subTabOff_eq]
-          exact Nat.le_add_right _ _
-        dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hm hhi hlo_tab ⊢
-        rw [Nat.add_mul]
-        rw [Nat.add_mul, Nat.one_mul, Nat.add_mul] at hhi
-        exact ⟨by omega, by omega⟩
-      have htab := htab_bound _ ha_lt
+      have htab := hv.subTab_entry_in_tables hsub ha_lt
       exact ⟨(hwf.writeBitsAt hv.subEntryBits_le_w _).writeBitsAt hv.slotBits_le_w _,
         hw_elem _ (hw_elem s.mem helem hv.tables_elem_disjoint htab.1 htab.2)
           (Or.symm hv.elem_buf_disjoint) (Nat.le_add_right _ _) hbuf_hi⟩
