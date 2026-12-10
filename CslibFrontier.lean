@@ -1037,6 +1037,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Probability.MarkovChain.RotationSmoothing
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Symbols
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Floors
+public import CslibFrontier.Logics.Propositional.Resolution.DecisionTreeDagObstruction
 public import CslibFrontier.Foundations.Data.Polynomial.ModulusAmplifier
 public import CslibFrontier.Foundations.BooleanAnalysis.Invariance
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
