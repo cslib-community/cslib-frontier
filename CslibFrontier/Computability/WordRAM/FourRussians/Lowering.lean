@@ -544,8 +544,8 @@ private theorem friendlySubCode_execBounded {nReg nWork w rSub cOp lim k t v : �
   exact (friendlySubCode_post hr d dat d₃ d₄ d₂ hr0 (hm4.trans hmem.symm) h3_0 hpres3 h4_0
     hpres4 (fun reg hnw h2 h3 h4 => by
       rw [Data.extend_regs_of_forall_ne _ _ _ hnw]
-      dsimp only [d₁]
-      rw [Function.update_of_ne h4, Function.update_of_ne h3, Function.update_of_ne h2])) ▸
+      dsimp only [d₁, rZero, rOne, rTwo]
+      update_simp)) ▸
     ((friendlySubCode_pre (nWork := nWork) (rSub := rSub) s0 s1 hw h4lim x dat hmem hk hx).seq
       (hren.seq (hcopy.seq (hd₃.seq hd₄)))).mono (by omega)
 
