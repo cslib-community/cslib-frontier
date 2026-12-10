@@ -401,29 +401,31 @@ noncomputable def SchnorrEavesdropAdversary.toDirect (k Q : ℕ → ℕ)
     A.commit n (d, u, views)
   respond := A.respond
 
-/-- The typed view of an eavesdropping adversary at security parameter `n`, with `m`-bit challenges
-and `Q` overheard conversations. Like `SchnorrImpersonator.typed`, it sees the statement encoded
-and the challenge as a word; it also reads each typed conversation as words (`transcriptWords`). -/
+/-- The typed view of an eavesdropping adversary at security parameter `n` and group description
+`d`, with `m`-bit challenges and `Q` overheard conversations. Like
+`SchnorrImpersonator.toImpersonator`, it sees the statement encoded and the challenge as a word;
+it also reads each typed conversation as words (`transcriptWords`). -/
 private noncomputable def SchnorrEavesdropAdversary.typed (A : F.SchnorrEavesdropAdversary)
-    (n m Q : ℕ) :
-    SigmaProtocol.Impersonator (((d : F.Desc) × F.Carrier d) ×
+    (n : ℕ) (d : F.Desc) (m Q : ℕ) :
+    SigmaProtocol.Impersonator (F.Carrier d ×
       (Fin Q → List Bool × BitString m × List Bool)) (List Bool) (BitString m) (List Bool) where
   State := List Bool
-  commit := fun (y, views) =>
-    ProbComp.eval (A.commit n (y.1, F.encode y.1 y.2, (List.ofFn views).map transcriptWords))
+  commit := fun (u, views) =>
+    ProbComp.eval (A.commit n (d, F.encode d u, (List.ofFn views).map transcriptWords))
   respond s c := ProbComp.eval (A.respond n (s, List.ofFn c))
 
 /-- The word reduction `A.toDirect k Q` runs the generic reduction `withSimulatedViews`: at each
-security parameter `n`, its typed view is that reduction applied to the typed view of `A`, with the
-law of the strict-PPT simulator (`schnorrSampledSimulate`) as the simulator. -/
+security parameter `n` and group `d`, its fixed-group impersonator is that reduction applied to
+the typed view of `A`, with the law of the strict-PPT simulator (`schnorrSampledSimulate`) as the
+simulator. -/
 private theorem SchnorrEavesdropAdversary.typed_toDirect (k Q : ℕ → ℕ)
-    (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
-    (A.toDirect k Q).typed n (k n) =
-      (A.typed n (k n) (Q n)).withSimulatedViews fun y => schnorrSampledSimulate n y.1 y.2 := by
-  simp only [SchnorrImpersonator.typed, SigmaProtocol.Impersonator.withSimulatedViews,
+    (A : F.SchnorrEavesdropAdversary) (n : ℕ) (d : F.Desc) :
+    (A.toDirect k Q).toImpersonator n d (k n) =
+      (A.typed n d (k n) (Q n)).withSimulatedViews (schnorrSampledSimulate n d) := by
+  simp only [SchnorrImpersonator.toImpersonator, SigmaProtocol.Impersonator.withSimulatedViews,
     SchnorrEavesdropAdversary.typed, SchnorrEavesdropAdversary.toDirect]
   congr 1
-  funext y
+  funext u
   rw [ProbComp.eval_bind, eval_replicate_schnorrSimulatedTranscript, PMF.bind_map]
   rfl
 
@@ -431,8 +433,8 @@ private theorem advantage_schnorrEavesdropGame_schnorrDirectGame_le
     (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ) (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
     Game.advantage (F.schnorrEavesdropGame setup k Q A n)
       (F.schnorrDirectGame setup k (A.toDirect k Q) n) ≤ 2 * Q n / 2 ^ n := by
-  simp only [pmf_norm, schnorrEavesdropGame, schnorrDirectGame, schnorrVerifyGame,
-    SchnorrEavesdropAdversary.toDirect]
+  simp only [pmf_norm, schnorrEavesdropGame, schnorrDirectGame, directAttack_schnorrWordSigma_eq,
+    schnorrVerifyGame, SchnorrEavesdropAdversary.toDirect]
   peel_binds d α
   exact Game.advantage_bind_le_of_closeTo
     (F.closeTo_replicate_schnorrRealTranscript_simulated n d α (k n) (Q n)) _
@@ -546,6 +548,7 @@ theorem advantage_schnorrDirectProbGame_schnorrDirectGame_le
       (F.schnorrDirectGame setup k A n) ≤ 1 / 2 ^ n := by
   unfold schnorrDirectProbGame schnorrDirectGame
   peel_binds d
+  rw [directAttack_schnorrWordSigma_eq]
   exact F.advantage_bind_schnorrSigKeyGen_le n d fun pk _ =>
     F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk)) (A.respond n)
 
