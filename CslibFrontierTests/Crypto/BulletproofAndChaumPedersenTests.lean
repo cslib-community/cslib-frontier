@@ -1,0 +1,835 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
+import CslibFrontier.Crypto.Computational.BulletproofIPA.Security
+import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
+import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.BulletproofIPA
+import CslibFrontierTests.Crypto.PrimeFieldGroups
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.NumberTheory.Bertrand
+import Mathlib.Tactic.Module
+import Mathlib.Tactic.NormNum.Prime
+import Mathlib.Tactic.Ring
+
+/-!
+# Bulletproofs IPA and Chaum–Pedersen concrete protocol tests
+
+Consolidated concrete `decide` checks, security witnesses, and `d23` Chaum–Pedersen
+word-verifier and simulator evaluations.
+-/
+
+set_option linter.privateModule false
+
+/-! ## BulletproofIPA -/
+
+section BulletproofIPASection
+
+namespace CslibFrontierTests.Crypto.BulletproofIPA
+
+open Cslib.Crypto.Protocols.BulletproofIPA
+
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+/-- Helper constructing a nonzero `ZMod 11` unit from a literal and its inverse. -/
+def u11 (n invN : ℕ) (h : (n : ZMod 11) * (invN : ZMod 11) = 1 := by decide) : (ZMod 11)ˣ :=
+  ⟨n, invN, h, by rw [mul_comm, h]⟩
+
+/-- Concrete length-4 `ZMod 11` generator vector. -/
+def gens4 : IPAGens (ZMod 11) (ZMod 11) 4 where
+  g := ![2, 3, 5, 7]
+  h := ![1, 4, 6, 8]
+  u := 9
+
+/-- Concrete length-4 `ZMod 11` IPA witness vector pair. -/
+def w4 : IPAWitness (ZMod 11) 4 where
+  a := ![2, 5, 1, 4]
+  b := ![3, 1, 6, 2]
+
+/-- Two concrete nonzero challenges for 2-round `ipaProve` / `ipaVerify` checks. -/
+def xs2 : Fin 2 → (ZMod 11)ˣ := ![u11 2 6, u11 3 4]
+
+/-- Concrete 2-round IPA completeness check in `ZMod 11`. -/
+theorem ipaProve_zmod11_decide :
+    ipaVerify gens4 (ipaCommit gens4 w4) xs2 (ipaProve gens4 w4 xs2) = true := by
+  decide
+
+/-- Four nonzero `ZMod 11` challenges with pairwise distinct squares. -/
+def xsExtract4 : Fin 4 → (ZMod 11)ˣ := ![u11 1 1, u11 2 6, u11 3 4, u11 4 3]
+
+theorem xsExtract4_sq_pairwise :
+    Pairwise (fun i j : Fin 4 => (xsExtract4 i).val ^ 2 ≠ (xsExtract4 j).val ^ 2) := by
+  intro i j hij
+  fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+
+theorem ipaExtractStep_zmod11_witness :
+    let P := ipaCommit gens4 w4
+    let round := ipaCrossTerms (k := 1) gens4 w4
+    let w' := fun j : Fin 4 => ipaFoldWitness (k := 1) w4 (xsExtract4 j)
+    have hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators (k := 1) gens4 (xsExtract4 j)) (w' j) =
+        ipaFoldTarget P round (xsExtract4 j) :=
+      fun j => ipaCommit_fold (k := 1) gens4 w4 (xsExtract4 j)
+    match ipaExtractStep (k := 1) gens4 P round xsExtract4 xsExtract4_sq_pairwise w' hw with
+    | .witness w _ => w = w4 ∧ ipaCommit gens4 w = P
+    | .relation _ => False := by
+  dsimp only
+  obtain ⟨hP, heq⟩ := ipaExtractStep_of_foldWitness (k := 1) gens4 (ipaCommit gens4 w4)
+    (ipaCrossTerms (k := 1) gens4 w4) xsExtract4 xsExtract4_sq_pairwise w4
+    (fun j => ipaFoldWitness (k := 1) w4 (xsExtract4 j)) (fun _ => rfl)
+    (fun j => ipaCommit_fold (k := 1) gens4 w4 (xsExtract4 j))
+  rw [heq]
+  exact ⟨rfl, hP⟩
+
+/-- Linearly dependent length-2 `ZMod 11` generators for relation-extraction tests. -/
+def gensColl : IPAGens (ZMod 11) (ZMod 11) 2 where
+  g := ![1, 1]
+  h := ![1, 1]
+  u := 1
+
+/-- Honest witness committed under `gensColl`. -/
+def wColl : IPAWitness (ZMod 11) 2 where
+  a := ![1, 0]
+  b := ![0, 0]
+
+/-- Colliding folded transcripts for `xsExtract4` that violate consistency at index `3`. -/
+def cheatW4 : Fin 4 → IPAWitness (ZMod 11) 1
+  | 0 => ipaFoldWitness (k := 0) wColl (xsExtract4 0)
+  | 1 => ipaFoldWitness (k := 0) wColl (xsExtract4 1)
+  | 2 => ipaFoldWitness (k := 0) wColl (xsExtract4 2)
+  | 3 => ⟨![0], ![4]⟩
+
+theorem cheatW4_valid :
+    ∀ j : Fin 4,
+      ipaCommit (ipaFoldGenerators (k := 0) gensColl (xsExtract4 j)) (cheatW4 j) =
+        ipaFoldTarget (ipaCommit gensColl wColl)
+          (ipaCrossTerms (k := 0) gensColl wColl) (xsExtract4 j) := by
+  intro j
+  fin_cases j <;> decide
+
+theorem ipaExtractStep_zmod11_relation :
+    match ipaExtractStep (k := 0) gensColl (ipaCommit gensColl wColl)
+        (ipaCrossTerms (k := 0) gensColl wColl)
+        xsExtract4 xsExtract4_sq_pairwise cheatW4 cheatW4_valid with
+    | .witness _ _ => False
+    | .relation rel => ipaBasisCommit gensColl rel.coeffs = 0 ∧
+        ((∃ i, rel.coeffs.a i ≠ 0) ∨ (∃ i, rel.coeffs.b i ≠ 0) ∨ rel.coeffs.z ≠ 0) := by
+  split
+  · rename_i w _ heq
+    have hw := foldWitness_of_ipaExtractStep_eq_witness heq
+    have h0 : (0 : ZMod 11) = 1 * w.b 0 + 1 * w.b 1 := by
+      simpa [ipaFoldWitness, leftHalf, rightHalf, leftIdx, rightIdx,
+        show (cheatW4 0).b 0 = 0 by decide,
+        show ((xsExtract4 0)⁻¹ : (ZMod 11)ˣ).val = 1 by decide,
+        show (xsExtract4 0).val = 1 by decide] using congrArg (fun x => x.b 0) (hw 0)
+    have h1 : (0 : ZMod 11) = 6 * w.b 0 + 2 * w.b 1 := by
+      simpa [ipaFoldWitness, leftHalf, rightHalf, leftIdx, rightIdx,
+        show (cheatW4 1).b 0 = 0 by decide,
+        show ((xsExtract4 1)⁻¹ : (ZMod 11)ˣ).val = 6 by decide,
+        show (xsExtract4 1).val = 2 by decide] using congrArg (fun x => x.b 0) (hw 1)
+    have h3 : (4 : ZMod 11) = 3 * w.b 0 + 4 * w.b 1 := by
+      simpa [ipaFoldWitness, leftHalf, rightHalf, leftIdx, rightIdx,
+        show (cheatW4 3).b 0 = 4 by decide,
+        show ((xsExtract4 3)⁻¹ : (ZMod 11)ˣ).val = 3 by decide,
+        show (xsExtract4 3).val = 4 by decide] using congrArg (fun x => x.b 0) (hw 3)
+    have hcomb : (4 : ZMod 11) = 10 * 0 + 8 * 0 := by
+      have h58 : (3 : ZMod 11) = 10 * 1 + 8 * 6 := by decide
+      have h26 : (4 : ZMod 11) = 10 * 1 + 8 * 2 := by decide
+      calc (4 : ZMod 11) = 3 * w.b 0 + 4 * w.b 1 := h3
+        _ = 10 * (1 * w.b 0 + 1 * w.b 1) + 8 * (6 * w.b 0 + 2 * w.b 1) := by
+          rw [h58, h26]; ring
+        _ = 10 * 0 + 8 * 0 := by rw [← h0, ← h1]
+    exact absurd hcomb (by decide)
+  · rename_i rel _
+    exact ⟨rel.sum_eq_zero, rel.nontrivial⟩
+
+theorem tamper_L_breaks_verify :
+    let pf := ipaProve gens4 w4 xs2
+    let badRounds : Fin 2 → IPARound (ZMod 11) := fun i =>
+      if i = 0 then ⟨(pf.rounds 0).L + 1, (pf.rounds 0).R⟩ else pf.rounds i
+    ipaVerify gens4 (ipaCommit gens4 w4) xs2 ⟨badRounds, pf.finalA, pf.finalB⟩ = false := by
+  decide
+
+theorem tamper_finalA_breaks_verify :
+    let pf := ipaProve gens4 w4 xs2
+    ipaVerify gens4 (ipaCommit gens4 w4) xs2 ⟨pf.rounds, pf.finalA + 1, pf.finalB⟩ = false := by
+  decide
+
+theorem three_challenges_insufficient_zmod11 :
+    let x3 : Fin 3 → (ZMod 11)ˣ := ![u11 1 1, u11 2 6, u11 3 4]
+    let decL : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 4], ![0, 4], 3⟩
+    let decP : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 1], ![1, 10], 7⟩
+    let decR : IPABasisDecomp (ZMod 11) 2 := ⟨![6, 3], ![1, 10], 6⟩
+    let w' : Fin 3 → IPAWitness (ZMod 11) 1 :=
+      ![⟨![8], ![2]⟩, ⟨![2], ![2]⟩, ⟨![10], ![2]⟩]
+    (∀ {G : Type*} [AddCommGroup G] [Module (ZMod 11) G] (gens : IPAGens (ZMod 11) G 2)
+        (j : Fin 3),
+      ipaCommit (ipaFoldGenerators (k := 0) gens (x3 j)) (w' j) =
+        ipaFoldTarget (ipaBasisCommit gens decP)
+          ⟨ipaBasisCommit gens decL, ipaBasisCommit gens decR⟩ (x3 j)) ∧
+      decP.z ≠ dotProduct decP.a decP.b := by
+  refine ⟨fun {G} _ _ gens j => ?_, by decide⟩
+  let x3 : Fin 3 → (ZMod 11)ˣ := ![u11 1 1, u11 2 6, u11 3 4]
+  let decL : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 4], ![0, 4], 3⟩
+  let decP : IPABasisDecomp (ZMod 11) 2 := ⟨![1, 1], ![1, 10], 7⟩
+  let decR : IPABasisDecomp (ZMod 11) 2 := ⟨![6, 3], ![1, 10], 6⟩
+  let w' : Fin 3 → IPAWitness (ZMod 11) 1 :=
+    ![⟨![8], ![2]⟩, ⟨![2], ![2]⟩, ⟨![10], ![2]⟩]
+  have hlhs (j : Fin 3) :
+      ipaCommit (ipaFoldGenerators (k := 0) gens (x3 j)) (w' j) =
+        (((x3 j)⁻¹ : (ZMod 11)ˣ).val * (w' j).a 0) • gens.g 0 +
+          ((x3 j).val * (w' j).a 0) • gens.g 1 +
+          ((x3 j).val * (w' j).b 0) • gens.h 0 +
+          (((x3 j)⁻¹ : (ZMod 11)ˣ).val * (w' j).b 0) • gens.h 1 +
+          ((w' j).a 0 * (w' j).b 0) • gens.u := by
+    simp only [ipaCommit, ipaFoldGenerators, dotProduct, leftHalf, rightHalf, Nat.pow_zero,
+      Fin.sum_univ_one, show leftIdx (k := 0) 0 = 0 from rfl,
+      show rightIdx (k := 0) 0 = 1 from rfl, smul_add, smul_smul]
+    module
+  have hrhs (j : Fin 3) :
+      ipaFoldTarget (ipaBasisCommit gens decP)
+          ⟨ipaBasisCommit gens decL, ipaBasisCommit gens decR⟩ (x3 j) =
+        ((x3 j).val ^ 2 * decL.a 0 + decP.a 0 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.a 0) • gens.g 0 +
+          ((x3 j).val ^ 2 * decL.a 1 + decP.a 1 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.a 1) • gens.g 1 +
+          ((x3 j).val ^ 2 * decL.b 0 + decP.b 0 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.b 0) • gens.h 0 +
+          ((x3 j).val ^ 2 * decL.b 1 + decP.b 1 +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.b 1) • gens.h 1 +
+          ((x3 j).val ^ 2 * decL.z + decP.z +
+            ((x3 j)⁻¹ : (ZMod 11)ˣ).val ^ 2 * decR.z) • gens.u := by
+    simp only [ipaFoldTarget, ipaBasisCommit, Fin.sum_univ_two, Fin.isValue]
+    module
+  rw [hlhs j, hrhs j]
+  congr <;> fin_cases j <;> decide
+
+end CslibFrontierTests.Crypto.BulletproofIPA
+
+end BulletproofIPASection
+
+/-! ## BulletproofIPASecurity -/
+
+section BulletproofIPASecuritySection
+
+namespace CslibFrontierTests.Crypto.BulletproofIPASecurity
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
+open Cslib.Crypto.Protocols.BulletproofIPA CslibFrontierTests.Crypto.PrimeFieldGroups
+open Turing.MultiTapeTM
+open scoped NNReal
+
+/-- The Schnorr group of order `11` in `(ZMod 23)ˣ`, generated by `2`. -/
+private def d23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+
+private theorem smul_gen_inj {a b : ZMod (schnorrGroups.order d23)} :
+    a • schnorrGroups.generator d23 = b • schnorrGroups.generator d23 ↔ a = b :=
+  (schnorrGroups.smul_generator_injective d23).eq_iff
+
+private theorem order_d23_eq : schnorrGroups.order d23 = 11 := rfl
+
+private theorem mod_d23_eq (n : ℕ) : (n : ZMod (schnorrGroups.order d23)).val = n % 11 := by
+  rw [ZMod.val_natCast, order_d23_eq]
+
+private def u23 (n invN : ℕ)
+    (h : (n : ZMod 11) * (invN : ZMod 11) = 1 := by decide) :
+    (ZMod (schnorrGroups.order d23))ˣ :=
+  ⟨n, invN, h, by rw [mul_comm]; exact h⟩
+
+private theorem u23_val (n invN : ℕ)
+    (h : (n : ZMod 11) * (invN : ZMod 11) = 1) :
+    ((u23 n invN h : (ZMod (schnorrGroups.order d23))ˣ) : ZMod (schnorrGroups.order d23)) = n :=
+  rfl
+
+private theorem u23_inv_val (n invN : ℕ)
+    (h : (n : ZMod 11) * (invN : ZMod 11) = 1) :
+    (((u23 n invN h)⁻¹ : (ZMod (schnorrGroups.order d23))ˣ) :
+      ZMod (schnorrGroups.order d23)) = invN :=
+  rfl
+
+private theorem sq_ne_d23 (a b : ℕ) (h : a ^ 2 % 11 ≠ b ^ 2 % 11) :
+    (a : ZMod (schnorrGroups.order d23)) ^ 2 ≠ (b : ZMod (schnorrGroups.order d23)) ^ 2 := by
+  intro heq
+  have hval := congrArg ZMod.val heq
+  rw [← Nat.cast_pow, ← Nat.cast_pow, mod_d23_eq, mod_d23_eq] at hval
+  exact h hval
+
+private theorem sum_pow_zero {M : Type*} [AddCommMonoid M] (f : Fin (2 ^ 0) → M) :
+    (∑ i, f i) = f 0 :=
+  Fin.sum_univ_one f
+
+private theorem sum_pow_one {M : Type*} [AddCommMonoid M] (f : Fin (2 ^ 1) → M) :
+    (∑ i, f i) = f 0 + f 1 :=
+  Fin.sum_univ_two f
+
+/-- Length-`2` generators in `d23`: `g = [2, 4]`, `h = [8, 16]`, `u = 3 = 2^8 mod 23`. -/
+private def d23GensWord : IPAGensWord :=
+  ⟨[Nat.bits 2, Nat.bits 4], [Nat.bits 8, Nat.bits 16], Nat.bits 3⟩
+
+private def testWitnessWord : IPAWitnessWord :=
+  ⟨[1, 1], [1, 1]⟩
+
+private def d23GensTyped :
+    IPAGens (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) (2 ^ 1) :=
+  schnorrGroups.ipaGensOfExps d23 (2 ^ 1) ![1, 2, 3, 4, 8]
+
+private def testWitnessTyped : IPAWitness (ZMod (schnorrGroups.order d23)) (2 ^ 1) :=
+  ⟨![1, 1], ![1, 1]⟩
+
+private theorem d23GensTyped_toWord :
+    d23GensTyped.toWord schnorrGroups d23 = d23GensWord := by
+  have henc (a : ZMod (schnorrGroups.order d23)) :
+      schnorrGroups.encode d23 (a • schnorrGroups.generator d23) =
+        schnorrGroups.smul
+          (d23, a.val, schnorrGroups.encode d23 (schnorrGroups.generator d23)) := by
+    rw [schnorrGroups.smul_encode, ZMod.natCast_zmod_val]
+  apply IPAGensWord.ext
+  · simp only [d23GensTyped, ipaGensOfExps, IPAGens.toWord, d23GensWord, List.ofFn_succ,
+      List.ofFn_zero, Fin.isValue, henc]
+    decide
+  · simp only [d23GensTyped, ipaGensOfExps, IPAGens.toWord, d23GensWord, List.ofFn_succ,
+      List.ofFn_zero, Fin.isValue, henc]
+    decide
+  · simp only [d23GensTyped, ipaGensOfExps, IPAGens.toWord, d23GensWord, henc]
+    decide
+
+private theorem testWitnessTyped_toWord : testWitnessTyped.toWord = testWitnessWord := by
+  have h1 : (1 : ZMod (schnorrGroups.order d23)).val = 1 := by
+    rw [← Nat.cast_one (R := ZMod (schnorrGroups.order d23)), mod_d23_eq]
+  apply IPAWitnessWord.ext <;>
+    refine List.ext_getElem
+      (by simp [testWitnessWord, testWitnessTyped, IPAWitness.toWord]) fun i hi _ => ?_
+  · have hi2 : i < 2 := by
+      simpa only [testWitnessTyped, IPAWitness.toWord, List.length_ofFn, pow_one] using hi
+    interval_cases i <;> simp [testWitnessTyped, testWitnessWord, IPAWitness.toWord, h1]
+  · have hi2 : i < 2 := by
+      simpa only [testWitnessTyped, IPAWitness.toWord, List.length_ofFn, pow_one] using hi
+    interval_cases i <;> simp [testWitnessTyped, testWitnessWord, IPAWitness.toWord, h1]
+
+/-! ### Concrete `d23` / `ZMod 11` API checks -/
+
+/-- Honest 1-round word-level IPA proving/verification roundtrip on `d23` (`k = 1`, `len = 2`),
+matching `ipaCommitWord`, `ipaProveWord_toWord`, and `ipaVerifyWord_ipaProveWord_eq_true`. -/
+example :
+    let P := schnorrGroups.ipaCommitWord d23 d23GensWord testWitnessWord
+    let pf := schnorrGroups.ipaProveWord d23 d23GensWord testWitnessWord [2]
+    pf.rounds.length = 1 ∧ schnorrGroups.ipaVerifyWord d23 d23GensWord P [2] pf = true := by
+  let x2 := u23 2 6
+  have hxs : (List.ofFn fun i : Fin 1 => ((![x2] i).val.val)) = [2] := by
+    simp only [List.ofFn_succ, List.ofFn_zero, Fin.isValue, Matrix.cons_val_zero, x2, u23,
+      mod_d23_eq]
+  have hpf : schnorrGroups.ipaProveWord d23 d23GensWord testWitnessWord [2] =
+      (ipaProve d23GensTyped testWitnessTyped ![x2]).toWord schnorrGroups d23 := by
+    rw [← d23GensTyped_toWord, ← testWitnessTyped_toWord, ← hxs,
+      schnorrGroups.ipaProveWord_toWord d23 d23GensTyped testWitnessTyped ![x2]]
+  have hP : schnorrGroups.ipaCommitWord d23 d23GensWord testWitnessWord =
+      schnorrGroups.encode d23 (ipaCommit d23GensTyped testWitnessTyped) := by
+    rw [← d23GensTyped_toWord, ← testWitnessTyped_toWord,
+      schnorrGroups.ipaCommitWord_toWord d23 d23GensTyped testWitnessTyped]
+  dsimp only
+  refine ⟨?_, ?_⟩
+  · simp [hpf, IPARound.toWord, IPAProof.toWord]
+  · rw [hP, ← d23GensTyped_toWord, ← testWitnessTyped_toWord, ← hxs]
+    exact schnorrGroups.ipaVerifyWord_ipaProveWord_eq_true d23 d23GensTyped testWitnessTyped ![x2]
+
+/-- Negative boundary checks: tampering `finalA` modulo `11` or substituting a different verifier
+challenge causes `ipaVerifyWord` on `d23` to reject. -/
+example :
+    let P := schnorrGroups.ipaCommitWord d23 d23GensWord testWitnessWord
+    let pf := schnorrGroups.ipaProveWord d23 d23GensWord testWitnessWord [2]
+    schnorrGroups.ipaVerifyWord d23 d23GensWord P [2]
+        { pf with finalA := (pf.finalA + 1) % 11 } = false ∧
+      schnorrGroups.ipaVerifyWord d23 d23GensWord P [3] pf = false := by
+  let x2 := u23 2 6
+  let x3 := u23 3 4
+  let pfT := ipaProve d23GensTyped testWitnessTyped ![x2]
+  have hxs2 : (List.ofFn fun i : Fin 1 => ((![x2] i).val.val)) = [2] := by
+    simp only [List.ofFn_succ, List.ofFn_zero, Fin.isValue, Matrix.cons_val_zero, x2, u23,
+      mod_d23_eq]
+  have hxs3 : (List.ofFn fun i : Fin 1 => ((![x3] i).val.val)) = [3] := by
+    simp only [List.ofFn_succ, List.ofFn_zero, Fin.isValue, Matrix.cons_val_zero, x3, u23,
+      mod_d23_eq]
+  have hP : schnorrGroups.ipaCommitWord d23 d23GensWord testWitnessWord =
+      schnorrGroups.encode d23 (ipaCommit d23GensTyped testWitnessTyped) := by
+    rw [← d23GensTyped_toWord, ← testWitnessTyped_toWord,
+      schnorrGroups.ipaCommitWord_toWord d23 d23GensTyped testWitnessTyped]
+  have hpf : schnorrGroups.ipaProveWord d23 d23GensWord testWitnessWord [2] =
+      pfT.toWord schnorrGroups d23 := by
+    rw [← d23GensTyped_toWord, ← testWitnessTyped_toWord, ← hxs2,
+      schnorrGroups.ipaProveWord_toWord d23 d23GensTyped testWitnessTyped ![x2]]
+  have htamper : { pfT.toWord schnorrGroups d23 with
+        finalA := ((pfT.toWord schnorrGroups d23).finalA + 1) % 11 } =
+      ({ pfT with finalA := pfT.finalA + 1 }).toWord schnorrGroups d23 := by
+    have h1 : (1 : ZMod (schnorrGroups.order d23)).val = 1 := by
+      rw [← Nat.cast_one (R := ZMod (schnorrGroups.order d23)), mod_d23_eq]
+    simp only [IPAProof.toWord, ZMod.val_add, h1]
+    rfl
+  dsimp only
+  refine ⟨?_, ?_⟩
+  · rw [hP, hpf, htamper, ← d23GensTyped_toWord, ← hxs2, schnorrGroups.ipaVerifyWord_toWord]
+    simp only [ipaVerify, decide_eq_false_iff_not, ipaCommit, ipaFinalGens, ipaFinalTarget,
+      ipaFoldGenerators, ipaFoldWitness, ipaFoldTarget, ipaCrossTerms, ipaProve, pfT,
+      d23GensTyped, testWitnessTyped, ipaGensOfExps, leftHalf, rightHalf, leftIdx, rightIdx,
+      dotProduct, sum_pow_zero, sum_pow_one, Fin.sum_univ_one, Fin.cons_zero, Fin.isValue,
+      Matrix.cons_val_zero, Matrix.cons_val_one, smul_add, smul_smul, x2, u23_val, u23_inv_val]
+    simp only [← add_smul, smul_gen_inj]
+    intro heq
+    have hval : ZMod.val _ = ZMod.val _ := congrArg ZMod.val heq
+    exact absurd hval (by decide)
+  · rw [hP, hpf, ← d23GensTyped_toWord, ← hxs3, schnorrGroups.ipaVerifyWord_toWord]
+    simp only [ipaVerify, decide_eq_false_iff_not, ipaCommit, ipaFinalGens, ipaFinalTarget,
+      ipaFoldGenerators, ipaFoldWitness, ipaFoldTarget, ipaCrossTerms, ipaProve, pfT,
+      d23GensTyped, testWitnessTyped, ipaGensOfExps, leftHalf, rightHalf, leftIdx, rightIdx,
+      dotProduct, sum_pow_zero, sum_pow_one, Fin.sum_univ_one, Fin.cons_zero, Fin.isValue,
+      Matrix.cons_val_zero, Matrix.cons_val_one, smul_add, smul_smul, x2, x3, u23_val, u23_inv_val]
+    simp only [← add_smul, smul_gen_inj]
+    intro heq
+    have hval : ZMod.val _ = ZMod.val _ := congrArg ZMod.val heq
+    exact absurd hval (by decide)
+
+private def d23Challenges : Fin 4 → (ZMod (schnorrGroups.order d23))ˣ :=
+  ![u23 1 1, u23 2 6, u23 3 4, u23 4 3]
+
+private theorem d23Challenges_pairwise :
+    Pairwise (fun i j => (d23Challenges i).val ^ 2 ≠ (d23Challenges j).val ^ 2) := by
+  intro i j hij
+  fin_cases i <;> fin_cases j <;>
+    first | exact absurd rfl hij | (apply sq_ne_d23; decide)
+
+private theorem d23Fold_toWord (j : Fin 4) {c : ℕ} (hc : (d23Challenges j).val.val = c) :
+    ipaFoldWitnessWord 11 testWitnessWord c =
+      (ipaFoldWitness testWitnessTyped (d23Challenges j)).toWord := by
+  have : Fact (Nat.Prime (schnorrGroups.order d23)) := ⟨by decide⟩
+  rw [← order_d23_eq, ← hc, ← testWitnessTyped_toWord]
+  exact ipaFoldWitnessWord_toWord testWitnessTyped (d23Challenges j)
+
+private theorem d23_alt3_no_common_witness {w : IPAWitness (ZMod (schnorrGroups.order d23)) (2 ^ 1)}
+    (h0 : ipaFoldWitness testWitnessTyped (d23Challenges 0) = ipaFoldWitness w (d23Challenges 0))
+    (h1 : ipaFoldWitness testWitnessTyped (d23Challenges 1) = ipaFoldWitness w (d23Challenges 1))
+    (h3 : (⟨![0], ![5]⟩ : IPAWitness (ZMod (schnorrGroups.order d23)) 1) =
+      ipaFoldWitness w (d23Challenges 3)) :
+    False := by
+  have ha0 := congrArg (fun z => z.a 0) h0
+  have ha1 := congrArg (fun z => z.a 0) h1
+  have ha3 := congrArg (fun z => z.a 0) h3
+  have hL1 :
+      (![1, 1] : Fin (2 ^ 1) → ZMod (schnorrGroups.order d23)) (leftIdx (k := 0) 0) = 1 := by
+    change (![1, 1] : Fin 2 → ZMod (schnorrGroups.order d23)) 0 = 1
+    rfl
+  have hR1 :
+      (![1, 1] : Fin (2 ^ 1) → ZMod (schnorrGroups.order d23)) (rightIdx (k := 0) 0) = 1 := by
+    change (![1, 1] : Fin 2 → ZMod (schnorrGroups.order d23)) 1 = 1
+    rfl
+  simp only [ipaFoldWitness, testWitnessTyped, leftHalf, rightHalf, Fin.isValue,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, d23Challenges, u23_val, u23_inv_val,
+    hL1, hR1, Nat.cast_ofNat, Nat.cast_one] at ha0 ha1 ha3
+  have h11 : (11 : ZMod (schnorrGroups.order d23)) = 0 := by
+    change ((schnorrGroups.order d23 : ℕ) : ZMod (schnorrGroups.order d23)) = 0
+    exact ZMod.natCast_self _
+  have h7 : (7 : ZMod (schnorrGroups.order d23)) = 0 := by
+    have h7eq : (7 : ZMod (schnorrGroups.order d23)) =
+        -(12 * (1 * 1 + 1 * 1) - 8 * (2 * 1 + 6 * 1) + 0) - 3 * 11 := by ring
+    rw [h7eq, ha0, ha1]
+    nth_rw 1 [ha3]
+    calc -(12 * (1 * w.a (leftIdx 0) + 1 * w.a (rightIdx 0)) -
+            8 * (2 * w.a (leftIdx 0) + 6 * w.a (rightIdx 0)) +
+            (4 * w.a (leftIdx 0) + 3 * w.a (rightIdx 0))) - 3 * 11
+        = 11 * (3 * w.a (rightIdx 0) - 3) := by ring
+      _ = 0 := by rw [h11, zero_mul]
+  have hval : (7 : ZMod 11).val = (0 : ZMod 11).val := congrArg ZMod.val h7
+  exact absurd hval (by decide)
+
+/-- `ipaExtractStepWord` `.witness` branch on `ZMod 11` with challenges `1, 2, 3, 4` (squares
+`1, 4, 9, 5` pairwise distinct mod `11`) recovers `testWitnessWord` from folded witnesses. -/
+example :
+    let w0 := ipaFoldWitnessWord 11 testWitnessWord 1
+    let w1 := ipaFoldWitnessWord 11 testWitnessWord 2
+    let w2 := ipaFoldWitnessWord 11 testWitnessWord 3
+    let w3 := ipaFoldWitnessWord 11 testWitnessWord 4
+    (schnorrGroups.ipaExtractStepWord d23 1 2 3 4 w0 w1 w2 w3).witness? =
+      some testWitnessWord := by
+  let w' : Fin 4 → IPAWitness (ZMod (schnorrGroups.order d23)) 1 :=
+    fun j => ipaFoldWitness testWitnessTyped (d23Challenges j)
+  have h0 : ipaFoldWitnessWord 11 testWitnessWord 1 = (w' 0).toWord :=
+    d23Fold_toWord 0 (by simp only [d23Challenges, u23, Matrix.cons_val_zero, mod_d23_eq])
+  have h1 : ipaFoldWitnessWord 11 testWitnessWord 2 = (w' 1).toWord :=
+    d23Fold_toWord 1
+      (by simp only [d23Challenges, u23, Fin.isValue, Matrix.cons_val_one, Matrix.cons_val_zero,
+        mod_d23_eq])
+  have h2 : ipaFoldWitnessWord 11 testWitnessWord 3 = (w' 2).toWord :=
+    d23Fold_toWord 2 (by simp only [d23Challenges, u23, Fin.isValue, Matrix.cons_val, mod_d23_eq])
+  have h3 : ipaFoldWitnessWord 11 testWitnessWord 4 = (w' 3).toWord :=
+    d23Fold_toWord 3 (by simp only [d23Challenges, u23, Fin.isValue, Matrix.cons_val, mod_d23_eq])
+  dsimp only
+  rw [h0, h1, h2, h3]
+  change (schnorrGroups.ipaExtractStepWord d23 (d23Challenges 0).val.val
+      (d23Challenges 1).val.val (d23Challenges 2).val.val (d23Challenges 3).val.val
+      (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord).witness? = some testWitnessWord
+  rw [schnorrGroups.ipaExtractStepWord_of_foldWitness d23 d23Challenges d23Challenges_pairwise
+      testWitnessTyped w' (fun _ => rfl), testWitnessTyped_toWord]
+  rfl
+
+/-- `ipaExtractStepWord` `.relation` branch: replacing the 4th folded opening on `x 3 = 4` by an
+inequal valid opening `⟨![0], ![5]⟩` emits a nontrivial `DLRelation` instead of a witness. -/
+example :
+    let w0 := ipaFoldWitnessWord 11 testWitnessWord 1
+    let w1 := ipaFoldWitnessWord 11 testWitnessWord 2
+    let w2 := ipaFoldWitnessWord 11 testWitnessWord 3
+    let res := schnorrGroups.ipaExtractStepWord d23 1 2 3 4 w0 w1 w2 ⟨[0], [5]⟩
+    res.witness? = none ∧ res.relation?.isSome = true := by
+  let alt3 : IPAWitness (ZMod (schnorrGroups.order d23)) 1 := ⟨![0], ![5]⟩
+  let w' : Fin 4 → IPAWitness (ZMod (schnorrGroups.order d23)) 1 :=
+    ![ipaFoldWitness testWitnessTyped (d23Challenges 0),
+      ipaFoldWitness testWitnessTyped (d23Challenges 1),
+      ipaFoldWitness testWitnessTyped (d23Challenges 2), alt3]
+  have hw (j : Fin 4) :
+      ipaCommit (ipaFoldGenerators d23GensTyped (d23Challenges j)) (w' j) =
+        ipaFoldTarget (ipaCommit d23GensTyped testWitnessTyped)
+          (ipaCrossTerms d23GensTyped testWitnessTyped) (d23Challenges j) := by
+    fin_cases j
+    · exact ipaCommit_fold d23GensTyped testWitnessTyped (d23Challenges 0)
+    · exact ipaCommit_fold d23GensTyped testWitnessTyped (d23Challenges 1)
+    · exact ipaCommit_fold d23GensTyped testWitnessTyped (d23Challenges 2)
+    · simp only [w', Matrix.cons_val, Fin.isValue, alt3, ipaCommit, ipaFoldGenerators,
+        ipaFoldTarget, ipaCrossTerms, d23GensTyped, testWitnessTyped, ipaGensOfExps, leftHalf,
+        rightHalf, leftIdx, rightIdx, dotProduct, sum_pow_zero, sum_pow_one,
+        Matrix.cons_val_zero, Matrix.cons_val_one, smul_add, smul_smul, d23Challenges]
+      simp only [← add_smul, smul_gen_inj]
+      apply ZMod.val_injective
+      decide
+  have h0 : ipaFoldWitnessWord 11 testWitnessWord 1 = (w' 0).toWord :=
+    d23Fold_toWord 0 (by simp only [d23Challenges, u23, Matrix.cons_val_zero, mod_d23_eq])
+  have h1 : ipaFoldWitnessWord 11 testWitnessWord 2 = (w' 1).toWord :=
+    d23Fold_toWord 1
+      (by simp only [d23Challenges, u23, Fin.isValue, Matrix.cons_val_one, Matrix.cons_val_zero,
+        mod_d23_eq])
+  have h2 : ipaFoldWitnessWord 11 testWitnessWord 3 = (w' 2).toWord :=
+    d23Fold_toWord 2 (by simp only [d23Challenges, u23, Fin.isValue, Matrix.cons_val, mod_d23_eq])
+  have halt : (⟨[0], [5]⟩ : IPAWitnessWord) = (w' 3).toWord := by
+    have h0v : (0 : ZMod (schnorrGroups.order d23)).val = 0 := ZMod.val_zero
+    have h5v : (5 : ZMod (schnorrGroups.order d23)).val = 5 := by
+      rw [← Nat.cast_ofNat (n := 5) (R := ZMod (schnorrGroups.order d23)), mod_d23_eq]
+    simp only [w', alt3, IPAWitness.toWord, Fin.isValue, Matrix.cons_val, List.ofFn_succ,
+      List.ofFn_zero, Matrix.cons_val_zero, h0v, h5v]
+  dsimp only
+  rw [h0, h1, h2, halt]
+  change (schnorrGroups.ipaExtractStepWord d23 (d23Challenges 0).val.val
+      (d23Challenges 1).val.val (d23Challenges 2).val.val (d23Challenges 3).val.val
+      (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord).witness? = none ∧
+    (schnorrGroups.ipaExtractStepWord d23 (d23Challenges 0).val.val (d23Challenges 1).val.val
+      (d23Challenges 2).val.val (d23Challenges 3).val.val
+      (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord).relation?.isSome = true
+  cases hres : schnorrGroups.ipaExtractStepWord d23 (d23Challenges 0).val.val
+      (d23Challenges 1).val.val (d23Challenges 2).val.val (d23Challenges 3).val.val
+      (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord with
+  | relation rel => simp [IPAExtractResultWord.witness?, IPAExtractResultWord.relation?]
+  | witness wWord =>
+    exfalso
+    obtain ⟨w, _, _, hfold⟩ := schnorrGroups.ipaExtractStepWord_witness_spec d23 d23GensTyped
+      (ipaCommit d23GensTyped testWitnessTyped) (ipaCrossTerms d23GensTyped testWitnessTyped)
+      d23Challenges d23Challenges_pairwise w' hw hres
+    exact d23_alt3_no_common_witness (hfold 0) (hfold 1) (hfold 3)
+
+/-! ### Uniform strict PPT certificates and asymptotic `DiscreteLog` soundness -/
+
+private def constStepAdv (F : PrimeOrderGroupFamily) : F.IPAStepAdversary :=
+  fun _ _ => pure ⟨[], ⟨[], []⟩, [], []⟩
+
+private theorem isPPT_constStepAdv (F : PrimeOrderGroupFamily) : (constStepAdv F).IsPPT :=
+  ComputableInPolyTime.isPPTOn (ComputableInPolyTime.const _)
+
+private noncomputable def honestP (F : PrimeOrderGroupFamily) : F.IPARound1Prover :=
+  F.honestRound1Prover (fun _ _ => testWitnessWord)
+
+private theorem isPPT_honestP (F : PrimeOrderGroupFamily) : (honestP F).IsPPT :=
+  F.isPPT_honestRound1Prover (ComputableInPolyTime.const _)
+
+/-- PPT certificate propagation and asymptotic soundness over `schnorrGroups` for `constStepAdv`
+and `honestP schnorrGroups`, including `encSilentOption`-typed `ipaTreeExtract` PPT check. -/
+example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup) :
+    IsPPTOn (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits
+        (fun input =>
+          schnorrGroups.ipaStepToDLAdversary (fun _ => 1) (constStepAdv schnorrGroups)
+            input.1 input.2) ∧
+      IsPPTOn (encProd encUnary (encProd schnorrGroups.encDesc encIPAGensWord))
+        (encSilentOption (encProd encBits encIPAWitnessWord))
+        (fun input => schnorrGroups.ipaTreeExtract (honestP schnorrGroups) input.1 input.2) ∧
+      (schnorrGroups.proverToStepAdversary (honestP schnorrGroups)).IsPPT ∧
+      Negligible (fun n =>
+        Game.succProbability
+          (schnorrGroups.ipaStepSoundGame setup (fun _ => 1) (constStepAdv schnorrGroups) n)) ∧
+      Negligible (fun n => Game.succProbability
+        (schnorrGroups.ipaTreeExtractFailGame setup (honestP schnorrGroups) n)) ∧
+      ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
+        (Game.succProbability
+          (schnorrGroups.ipaRound1AcceptGame setup (honestP schnorrGroups) n) : ℝ) ^ 4 ≤
+          Game.succProbability
+            (schnorrGroups.ipaTreeExtractSuccGame setup (honestP schnorrGroups) n) + ν n :=
+  ⟨schnorrGroups.isPPTOn_ipaStepToDLAdversary (.const 2) (isPPT_constStepAdv schnorrGroups),
+    schnorrGroups.isPPTOn_ipaTreeExtract (isPPT_honestP schnorrGroups),
+    schnorrGroups.isPPTOn_proverToStepAdversary (isPPT_honestP schnorrGroups),
+    hDL.negligible_ipaStepSoundGame (.const 2) (isPPT_constStepAdv schnorrGroups),
+    hDL.negligible_ipaTreeExtractFailGame (isPPT_honestP schnorrGroups),
+    hDL.succProbability_ipaRound1AcceptGame_pow_four_le (isPPT_honestP schnorrGroups)⟩
+
+private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
+  Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
+
+private noncomputable def bertrandPrime (n : ℕ) : primeFields.Desc :=
+  ⟨(exists_bertrandPrime n).choose, (exists_bertrandPrime n).choose_spec.1⟩
+
+private theorem bertrandPrime_bound (n : ℕ) :
+    ∀ d ∈ (PMF.pure (bertrandPrime n)).support, 2 ^ n + 1 ≤ primeFields.order d := by
+  intro d hd
+  rw [PMF.support_pure, Set.mem_singleton_iff] at hd
+  subst hd
+  exact (exists_bertrandPrime n).choose_spec.2.1
+
+-- Asymptotic soundness and extraction over the Bertrand setup follow directly from
+-- `primeFields.DiscreteLog` (note `primeFields` itself has trivial DL since `ZMod p` addition is
+-- linear).
+example (hDL : primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)))
+    {A : primeFields.IPAStepAdversary} (hA : A.IsPPT)
+    {P : primeFields.IPARound1Prover} (hP : P.IsPPT) :
+    Negligible (fun n =>
+        Game.succProbability (primeFields.ipaStepSoundGame
+          (fun n => PMF.pure (bertrandPrime n)) (fun _ => 0) A n)) ∧
+      Negligible (fun n =>
+        Game.succProbability (primeFields.ipaTreeExtractFailGame
+          (fun n => PMF.pure (bertrandPrime n)) P n)) ∧
+      ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
+        (Game.succProbability (primeFields.ipaRound1AcceptGame
+          (fun n => PMF.pure (bertrandPrime n)) P n) : ℝ) ^ 4 ≤
+          Game.succProbability (primeFields.ipaTreeExtractSuccGame
+            (fun n => PMF.pure (bertrandPrime n)) P n) + ν n :=
+  ⟨hDL.negligible_ipaStepSoundGame (.const 1) hA,
+    hDL.negligible_ipaTreeExtractFailGame hP,
+    hDL.succProbability_ipaRound1AcceptGame_pow_four_le hP⟩
+
+/-! ### Unconditional completeness and positive-probability extraction witness -/
+
+private theorem testWitnessWord_valid (q : ℕ) [Fact q.Prime] :
+    ∃ w : IPAWitness (ZMod q) 2, testWitnessWord = w.toWord := by
+  refine ⟨⟨![1, 1], ![1, 1]⟩, ?_⟩
+  have h1 : (1 : ZMod q).val = 1 := by
+    rw [ZMod.val_one_eq_one_mod, Nat.mod_eq_of_lt (Fact.out : q.Prime).one_lt]
+  apply IPAWitnessWord.ext <;>
+    refine List.ext_getElem (by simp [testWitnessWord, IPAWitness.toWord]) fun i hi _ => ?_
+  · have hi2 : i < 2 := by simpa [testWitnessWord] using hi
+    interval_cases i <;> simp [testWitnessWord, IPAWitness.toWord, h1]
+  · have hi2 : i < 2 := by simpa [testWitnessWord] using hi
+    interval_cases i <;> simp [testWitnessWord, IPAWitness.toWord, h1]
+
+/-- Unconditional fixed-group completeness on `d23`: `honestP schnorrGroups` accepts with
+probability `1` and never causes extraction failure (`0`). -/
+example (n : ℕ) :
+    Game.succProbability
+        (schnorrGroups.ipaRound1AcceptGame (fun _ => PMF.pure d23) (honestP schnorrGroups) n) =
+        1 ∧
+      Game.succProbability
+        (schnorrGroups.ipaTreeExtractFailGame (fun _ => PMF.pure d23) (honestP schnorrGroups) n) =
+        0 := by
+  have hw : ∀ d ∈ (PMF.pure d23).support,
+      ∀ gw ∈ (ProbComp.eval (schnorrGroups.ipaSampleGensWord n d 2)).support,
+      ∃ w : IPAWitness (ZMod (schnorrGroups.order d)) 2, testWitnessWord = w.toWord := by
+    intro d hd _ _
+    rw [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    exact @testWitnessWord_valid (schnorrGroups.order d23) ⟨schnorrGroups.prime_order d23⟩
+  have hcomp := schnorrGroups.honestRound1Prover_completeness (fun _ => PMF.pure d23)
+    (fun _ _ => testWitnessWord) n 11 hw (by norm_num) fun d hd => by
+      rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide
+  exact ⟨hcomp.1, hcomp.2.1⟩
+
+/-- Unconditional positive extraction probability witness: on `bertrandPrime 6` (`q ≥ 65`),
+`honestP primeFields` causes `ipaTreeExtractSuccGame` to succeed with probability `≥ 2 / 3`. -/
+example :
+    (2 / 3 : ℝ) ≤ Game.succProbability
+      (primeFields.ipaTreeExtractSuccGame (fun n => PMF.pure (bertrandPrime n))
+        (honestP primeFields) 6) := by
+  have hw : ∀ d ∈ (PMF.pure (bertrandPrime 6)).support,
+      ∀ gw ∈ (ProbComp.eval (primeFields.ipaSampleGensWord 6 d 2)).support,
+      ∃ w : IPAWitness (ZMod (primeFields.order d)) 2, testWitnessWord = w.toWord := by
+    intro d hd _ _
+    rw [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    exact @testWitnessWord_valid (primeFields.order (bertrandPrime 6))
+      ⟨primeFields.prime_order (bertrandPrime 6)⟩
+  have hcomp := primeFields.honestRound1Prover_completeness
+    (fun n => PMF.pure (bertrandPrime n)) (fun _ _ => testWitnessWord) 6 65 hw (by norm_num)
+    (bertrandPrime_bound 6)
+  have hnum : (2 / 3 : ℝ) ≤ 1 - (12 / ((65 : ℝ) - 1) + 4 / 2 ^ 6) := by norm_num
+  exact hnum.trans hcomp.2.2
+
+end CslibFrontierTests.Crypto.BulletproofIPASecurity
+
+end BulletproofIPASecuritySection
+
+/-! ## ChaumPedersenProtocol -/
+
+section ChaumPedersenProtocolSection
+
+namespace CslibFrontierTests.Crypto.ChaumPedersenProtocol
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SigmaProtocol
+  Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal NNReal
+
+/-! ### Concrete evaluations -/
+
+/-- The Schnorr group of prime order `11` inside `(ZMod 23)ˣ`, generated by `2`. -/
+def d23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+
+private theorem smul_bits_d23 (a : ℕ) :
+    schnorrGroups.encode d23 ((a : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
+      (2 ^ a % 23).bits := by
+  have hg : schnorrGroups.encode d23 (schnorrGroups.generator d23) =
+      (d23 : SchnorrGroup.Desc).generatorResidue.bits :=
+    SchnorrGroup.encode_generator (d23 : SchnorrGroup.Desc)
+  rw [← schnorrGroups.smul_encode, hg]
+  rfl
+
+private theorem d23_chaumPedersenVerifyWord_eq (au av aw at1 at2 : ℕ)
+    (c z : ZMod (schnorrGroups.order d23)) :
+    schnorrGroups.chaumPedersenVerifyWord
+      ((0, d23), delimit (2 ^ au % 23).bits ++ (delimit (2 ^ av % 23).bits ++ (2 ^ aw % 23).bits),
+        delimit (2 ^ at1 % 23).bits ++ (2 ^ at2 % 23).bits, c.val.bits, z.val.bits) =
+      decide ((schnorrGroups.chaumPedersenFamily (0, d23)).Accepts
+        ((au : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+         (av : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+         (aw : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
+        ((at1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+         (at2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
+        c z) := by
+  have hs : schnorrGroups.chaumPedersenEncoding.statement (0, d23)
+      ((au : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+       (av : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+       (aw : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
+      delimit (2 ^ au % 23).bits ++ (delimit (2 ^ av % 23).bits ++ (2 ^ aw % 23).bits) := by
+    change delimit (schnorrGroups.encode d23 _) ++
+        (delimit (schnorrGroups.encode d23 _) ++ schnorrGroups.encode d23 _) = _
+    rw [smul_bits_d23 au, smul_bits_d23 av, smul_bits_d23 aw]
+  have ht : schnorrGroups.chaumPedersenEncoding.commitment (0, d23)
+      ((at1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+       (at2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
+      delimit (2 ^ at1 % 23).bits ++ (2 ^ at2 % 23).bits := by
+    change delimit (schnorrGroups.encode d23 _) ++ schnorrGroups.encode d23 _ = _
+    rw [smul_bits_d23 at1, smul_bits_d23 at2]
+  have hc : schnorrGroups.chaumPedersenEncoding.challenge (0, d23) c = c.val.bits := rfl
+  have hz : schnorrGroups.chaumPedersenEncoding.response (0, d23) z = z.val.bits := rfl
+  rw [← hs, ← ht, ← hc, ← hz, schnorrGroups.verifierRealizedBy_chaumPedersenVerifyWord]
+  rfl
+
+/-- Concrete accepting Chaum–Pedersen transcript in `d23`: encoded statement
+`(4, 8, 18) = (2^2, 2^3, 2^6)`, commitment `(4, 16) = (2^2, 2^4)`, challenge `1`, response
+`5 = 2 + 1 * 3` (`2^5 = 9 = 4 * 8`, `4^5 = 12 = 16 * 18` mod `23`). -/
+example : schnorrGroups.chaumPedersenVerifyWord
+    ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 18),
+      delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = true := by
+  change schnorrGroups.chaumPedersenVerifyWord
+    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
+      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
+      ((1 : ZMod (schnorrGroups.order d23)).val).bits,
+      ((5 : ZMod (schnorrGroups.order d23)).val).bits) = true
+  rw [d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 5, decide_eq_true_iff,
+    PrimeOrderGroupFamily.chaumPedersenFamily, chaumPedersen_accepts_iff]
+  simp only [Function.Embedding.refl_apply, one_smul]
+  refine ⟨?_, ?_⟩ <;> module
+
+/-- Changing the statement to the non-Diffie–Hellman triple `(4, 8, 2)` rejects the same
+conversation words. -/
+example : schnorrGroups.chaumPedersenVerifyWord
+    ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 2),
+      delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = false := by
+  change schnorrGroups.chaumPedersenVerifyWord
+    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 1 % 23).bits),
+      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
+      ((1 : ZMod (schnorrGroups.order d23)).val).bits,
+      ((5 : ZMod (schnorrGroups.order d23)).val).bits) = false
+  rw [d23_chaumPedersenVerifyWord_eq 2 3 1 2 4 1 5, decide_eq_false_iff_not,
+    PrimeOrderGroupFamily.chaumPedersenFamily, chaumPedersen_accepts_iff]
+  rintro ⟨-, h2⟩
+  simp only [Function.Embedding.refl_apply, one_smul] at h2
+  have hzero : (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 = 0 := by
+    calc
+      (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 =
+          (5 : ZMod (schnorrGroups.order d23)) •
+            (((2 : ℕ) : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) -
+          (((4 : ℕ) : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 +
+            ((1 : ℕ) : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) := by
+        module
+      _ = 0 := sub_eq_zero.mpr h2
+  refine schnorrGroups.generator_ne_zero d23 ((smul_eq_zero.mp hzero).resolve_left ?_)
+  change (5 : ZMod 11) ≠ 0
+  decide
+
+/-- Changing the response to `6` rejects the valid Diffie–Hellman statement `(4, 8, 18)`. -/
+example : schnorrGroups.chaumPedersenVerifyWord
+    ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 18),
+      delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 6) = false := by
+  change schnorrGroups.chaumPedersenVerifyWord
+    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
+      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
+      ((1 : ZMod (schnorrGroups.order d23)).val).bits,
+      ((6 : ZMod (schnorrGroups.order d23)).val).bits) = false
+  rw [d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 6, decide_eq_false_iff_not,
+    PrimeOrderGroupFamily.chaumPedersenFamily, chaumPedersen_accepts_iff]
+  rintro ⟨h1, -⟩
+  simp only [Function.Embedding.refl_apply, one_smul] at h1
+  have hzero : (1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 = 0 := by
+    calc
+      (1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 =
+          (6 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 -
+          (((2 : ℕ) : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 +
+            ((3 : ℕ) : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) := by
+        module
+      _ = 0 := sub_eq_zero.mpr h1
+  exact schnorrGroups.generator_ne_zero d23 ((smul_eq_zero.mp hzero).resolve_left one_ne_zero)
+
+/-- Concrete `chaumPedersenExtract` in `d23`: `(1 - 2)⁻¹ * (5 - 8) = (-1)⁻¹ * (-3) = 3` in
+`ZMod 11`. -/
+example :
+    let g := schnorrGroups.generator d23
+    schnorrGroups.chaumPedersenExtract (0, d23) (g, g, g) (g, g) 1 5 2 8 = 3 := by
+  decide
+
+/-- A concrete non-Diffie–Hellman triple in `d23` has no witness, yet `chaumPedersenSimulator`
+accepts on it with probability `1`. -/
+example (c : ZMod (schnorrGroups.order d23)) :
+    let g := schnorrGroups.generator d23
+    let y := ((2 : ZMod (schnorrGroups.order d23)) • g,
+      (3 : ZMod (schnorrGroups.order d23)) • g, (1 : ZMod (schnorrGroups.order d23)) • g)
+    (¬ ∃ β : ZMod (schnorrGroups.order d23), β • g = y.2.1 ∧ β • y.1 = y.2.2) ∧
+      (ProbComp.eval (schnorrGroups.chaumPedersenSimulator (0, d23) y c)).toOuterMeasure
+        {tz | (schnorrGroups.chaumPedersenFamily (0, d23)).Accepts y tz.1 c tz.2} = 1 := by
+  refine ⟨?_, schnorrGroups.accepts_chaumPedersenSimulator (0, d23) _ c⟩
+  rintro ⟨β, h1, h2⟩
+  have hβ3 : β - 3 = 0 := (smul_eq_zero.mp (by
+    rw [sub_smul, sub_eq_zero]
+    exact h1)).resolve_right (schnorrGroups.generator_ne_zero d23)
+  have h5g : (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 = 0 := by
+    calc
+      (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 =
+          β • ((2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) -
+          (1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 -
+          (2 : ZMod (schnorrGroups.order d23)) •
+            ((β - 3) • schnorrGroups.generator d23) := by
+        module
+      _ = 0 := by rw [h2, sub_self, zero_sub, hβ3, zero_smul, smul_zero, neg_zero]
+  refine schnorrGroups.generator_ne_zero d23 ((smul_eq_zero.mp h5g).resolve_left ?_)
+  change (5 : ZMod 11) ≠ 0
+  decide
+
+end CslibFrontierTests.Crypto.ChaumPedersenProtocol
+
+end ChaumPedersenProtocolSection

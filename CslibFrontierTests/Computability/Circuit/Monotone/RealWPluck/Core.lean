@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
@@ -17,46 +16,19 @@ import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.NormNum
 
 /-!
-# Core tests for `RealWPluck` (Bernoulli, spreadness, weighted plucking, and Triangle-DAGs)
+# Core tests for `RealWPluck` (spreadness, weighted plucking, and Triangle-DAGs)
 
-Concrete boundary and non-vacuity checks for `bernoulliProb`, `IsSpread` / `IsUnspread` (including
-the sharp `r = 0` failure on `∅`), `WeightedFamily.combine`, `pruneFamily`, `exists_wpluck_step`,
-`lemma2_wpluck`, `lemma0_spread_eps`, `circuit_to_triangleDAG`, `triangleDAG_to_circuit` (including
-empty `U = ∅`), and `circuitOfMonRealDAG`.
+Concrete boundary and non-vacuity checks for `IsSpread` / `IsUnspread` (including the sharp `r = 0`
+failure on `∅`), `WeightedFamily.combine`, `pruneFamily`, `exists_wpluck_step`, `lemma2_wpluck`,
+`lemma0_spread_eps` (over `bernProb`), `circuit_to_triangleDAG`, `triangleDAG_to_circuit`
+(including empty `U = ∅`), and `circuitOfMonRealDAG`.
 -/
 
 namespace CslibFrontierTests.Computability.Circuit.Monotone.RealWPluck.Core
 
-open Cslib.Circuits.Monotone.RealWPluck
+open Cslib.Circuits.Monotone.RealWPluck Cslib.Combinatorics.BernoulliSubset
 
-/-! ### Bernoulli measure and spreadness boundaries -/
-
-example :
-    bernoulliProb (1 / 3 : ℝ)
-        (fun Y : Finset (Fin 2) =>
-          ({0} : Finset (Fin 2)) ⊆ Y ∧
-            ∀ A ∈ ({({1} : Finset (Fin 2))} : Finset (Finset (Fin 2))), ¬ A ⊆ Y) = 2 / 9 ∧
-    bernoulliProb (1 / 4 : ℝ) (fun Y : Finset (Fin 2) => Y.Nonempty) ≤
-      bernoulliProb (1 / 2 : ℝ) (fun Y : Finset (Fin 2) => Y.Nonempty) ∧
-    bernoulliProb (1 / 2 : ℝ) (fun Y : Finset (Fin 2) => Y.Nonempty) = 3 / 4 := by
-  refine ⟨?_, bernoulliProb_mono_param (by norm_num) (by norm_num) (by norm_num)
-    (fun _ _ hAB hA => hA.mono hAB), ?_⟩
-  · rw [bernoulliProb_factor_disjoint (1 / 3 : ℝ) ({0} : Finset (Fin 2))
-      {({1} : Finset (Fin 2))} (by simp)]
-    have hev : (fun Y : Finset (Fin 2) =>
-        ∀ A ∈ ({({1} : Finset (Fin 2))} : Finset (Finset (Fin 2))), ¬ A ⊆ Y) =
-        (fun Y : Finset (Fin 2) => ¬ ({1} : Finset (Fin 2)) ⊆ Y) := by funext Y; simp
-    rw [hev, bernoulliProb_compl, bernoulliProb_subset]; norm_num
-  · have hne : (fun Y : Finset (Fin 2) => Y.Nonempty) = fun Y => ¬ Y = ∅ := by
-      funext Y; exact propext Finset.ne_empty_iff_nonempty.symm
-    rw [hne, bernoulliProb_compl]
-    have h0 : bernoulliProb (1 / 2 : ℝ) (fun Y : Finset (Fin 2) => Y = ∅) = 1 / 4 := by
-      unfold bernoulliProb bernoulliWeight
-      rw [Finset.sum_eq_single (∅ : Finset (Fin 2))]
-      · norm_num
-      · intro Y _ hY; simp [hY]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    rw [h0]; norm_num
+/-! ### Spreadness boundaries -/
 
 -- Sharp `r = 0` boundary for `IsUnspread` on `∅`, plus concrete `interBoundA` values.
 example :
@@ -71,7 +43,7 @@ example :
 example :
     let H : Finset (Finset (Fin 36)) :=
       Finset.univ.image (fun i : Fin 36 => ({i} : Finset (Fin 36)))
-    (3 : ℝ) / 4 < bernoulliProb (1 / 2 : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+    (3 : ℝ) / 4 < bernProb Finset.univ (1 / 2 : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
   intro H
   have hsp : IsSpread (36 : ℝ) 1 H := by
     have hHcard : H.card = 36 := by
