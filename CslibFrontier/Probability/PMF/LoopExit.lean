@@ -71,7 +71,7 @@ variable {α : Type u} {cond : α → Prop} {I Q : α → Prop} {μ_body : α �
 
 /-- One step of the stopped loop Markov kernel on `α`: active states (`cond x`) transition via
 `μ_body x`, while exiting states (`¬cond x`) are absorbing. -/
-@[expose] noncomputable def loopStep (cond : α → Prop) (μ_body : α → PMF α) (x : α) : PMF α :=
+noncomputable def loopStep (cond : α → Prop) (μ_body : α → PMF α) (x : α) : PMF α :=
   open Classical in
   if cond x then μ_body x else PMF.pure x
 
@@ -226,7 +226,7 @@ theorem hasSum_loopExitDensity {p_exit : ℝ≥0∞}
     exact iSup_le hN
 
 /-- Limiting exit distribution of the stopped Markov kernel from `x` under `μ_body`. -/
-@[expose] noncomputable def loopExit (cond : α → Prop) (μ_body : α → PMF α) (x : α) : PMF α :=
+noncomputable def loopExit (cond : α → Prop) (μ_body : α → PMF α) (x : α) : PMF α :=
   open Classical in
   if h : HasSum (fun y => ⨆ K : ℕ,
       Set.indicator {z | ¬cond z} (loopIter cond μ_body K x) y) 1 then

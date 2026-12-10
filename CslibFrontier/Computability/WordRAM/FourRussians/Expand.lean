@@ -837,13 +837,14 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
       ExecCodeDist w body' (emb z) ((μ_body z).map emb) ((K : ℝ≥0∞) * T_body z) ∧
         ∀ y ∈ (μ_body z).support, Inv y)
     (hB : ∀ z, I z → cond.Holds z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z →
+      ∀ y ∈ (μ_body z).support, PMF.LoopStateInv cond.Holds I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z →
       p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
-    (hx : LoopStateInv cond I Q x) (hinv_x : Inv x) :
+    (hx : PMF.LoopStateInv cond.Holds I Q x) (hinv_x : Inv x) :
     ExecCodeDist w (.loop (cond.rename liftReg) body') (emb x)
-      ((loopExitPMF cond μ_body x).map emb) ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) ∧
-      ∀ y ∈ (loopExitPMF cond μ_body x).support, Inv y := by
+      ((PMF.loopExit cond.Holds μ_body x).map emb) ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) ∧
+      ∀ y ∈ (PMF.loopExit cond.Holds μ_body x).support, Inv y := by
   obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift cond.Holds
     (cond.rename liftReg).Holds emb emb_inj Inv (G_body := ExecCodeDist w body')
     (hcond cond) hp_pos ih_body hB hinv hp_exit hx hinv_x

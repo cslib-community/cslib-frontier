@@ -166,7 +166,7 @@ theorem post_frontier_le (h : ExecRCodeDist w c x μ T L_peak) :
     exact fun z hz =>
       let ⟨u, hu, hzu⟩ := (PMF.mem_support_bind_iff _ _ _).mp hz
       ih₂ u hu z hzu
-  | loop_geometric _ _ hp_pos hp_top _ _ hinv hp_exit hfr hx _ =>
+  | loop_geometric _ _ hp_pos _ _ _ hinv hp_exit hfr hx _ =>
     exact fun z hz =>
       let ⟨⟨hcz, hQz⟩, _⟩ :=
         Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx hz

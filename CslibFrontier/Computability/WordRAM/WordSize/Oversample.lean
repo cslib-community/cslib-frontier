@@ -1468,7 +1468,8 @@ private theorem oversampleTrial_family {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
         (m_b z).IsQueryBounded K ∧ (Prod.fst <$> m_b z).eval = μ_b z ∧
         ∀ u ∈ (m_b z).support, u.2 ≤ oversampleTrialSteps d a) ∧
       (∀ z, I z → cond.Holds z → ∀ y ∈ (μ_b z).support,
-        LoopStateInv cond I Q y ∧ (¬cond.Holds y ↔ drawObs d a w₂ y ∈ acceptSet β K (b + 1))) ∧
+        Probability.PMF.LoopStateInv cond.Holds I Q y ∧
+          (¬cond.Holds y ↔ drawObs d a w₂ y ∈ acceptSet β K (b + 1))) ∧
       (∀ z, I z → cond.Holds z → (1 : ℝ≥0∞) / 2 ≤ (μ_b z).toOuterMeasure {y | ¬cond.Holds y}) ∧
       (∀ z, I z → cond.Holds z →
         (μ_b z).map (drawObs d a w₂) = Cslib.Probability.PMF.uniformOfFintype (Fin (β ^ K))) := by
@@ -1522,7 +1523,7 @@ private theorem oversample_loopExit_map_eq {d a w₂ : ℕ} {x z : Data (oversam
     (hlinv : ∀ u, (u.Bounded w₂ ∧
         OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem u) →
       (Cond.eq (oversampleDone d a) (osZero d a)).Holds u → ∀ y ∈ (μ_b u).support,
-      LoopStateInv (.eq (oversampleDone d a) (osZero d a))
+      Probability.PMF.LoopStateInv (Cond.eq (oversampleDone d a) (osZero d a)).Holds
         (fun v => v.Bounded w₂ ∧
           OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem v)
         (fun y => OversamplePost d a w₂ x y ∧ value (radix w₂) y (oversampleOut d a) =
@@ -1542,7 +1543,8 @@ private theorem oversample_loopExit_map_eq {d a w₂ : ℕ} {x z : Data (oversam
       (μ_b u).map (drawObs d a w₂) =
         Cslib.Probability.PMF.uniformOfFintype (Fin (radix w₂ ^ oversampleDigits d a))) :
     let b := value (radix w₂) x (oversampleIn d a)
-    (loopExitPMF (.eq (oversampleDone d a) (osZero d a)) μ_b z).map (oversampleOutFin d a w₂ b) =
+    (Probability.PMF.loopExit (Cond.eq (oversampleDone d a) (osZero d a)).Holds μ_b z).map
+        (oversampleOutFin d a w₂ b) =
       (ProbComp.unifFin b).eval := by
   set b := value (radix w₂) x (oversampleIn d a)
   obtain ⟨-, hle, hE⟩ := loop_data_setup hin
@@ -1562,7 +1564,8 @@ private theorem oversample_loopExit_map_eq {d a w₂ : ℕ} {x z : Data (oversam
   refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun y hy => ?_
   ext
   dsimp only [oversampleOutFin, Function.comp_apply]
-  have hmod := (mem_support_loopExitPMF hp0 hpt (fun u hu hc v hv => (hlinv u hu hc v hv).1)
+  have hmod := (Probability.PMF.mem_support_loopExit hp0
+    (fun u hu hc v hv => (hlinv u hu hc v hv).1)
     hpexit (Or.inl ⟨hcz, hinv⟩) hy).1.2.2
   rw [hmod, Nat.mod_mod]
 
@@ -1584,10 +1587,12 @@ private theorem oversampleDist_setup {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       (∀ u, I u → ExecRandBounded w₂ 0 (oversampleTrialCode d a) u (m_b u) ∧
         (Prod.fst <$> m_b u).eval = μ_b u ∧
         ProbComp.expect (m_b u) (fun v => (v.2 : ℝ≥0∞)) ≤ oversampleTrialSteps d a) ∧
-      (∀ u, I u → cond.Holds u → ∀ y ∈ (μ_b u).support, LoopStateInv cond I Q y) ∧
+      (∀ u, I u → cond.Holds u →
+        ∀ y ∈ (μ_b u).support, Probability.PMF.LoopStateInv cond.Holds I Q y) ∧
       (∀ u, I u → cond.Holds u → (1 : ℝ≥0∞) / 2 ≤ (μ_b u).toOuterMeasure {y | ¬cond.Holds y}) ∧
-      (∀ y ∈ (loopExitPMF cond μ_b z).support, OversamplePost d a w₂ x y) ∧
-      (loopExitPMF cond μ_b z).map (oversampleOutFin d a w₂ b) = (ProbComp.unifFin b).eval := by
+      (∀ y ∈ (Probability.PMF.loopExit cond.Holds μ_b z).support, OversamplePost d a w₂ x y) ∧
+      (Probability.PMF.loopExit cond.Holds μ_b z).map (oversampleOutFin d a w₂ b) =
+        (ProbComp.unifFin b).eval := by
   obtain ⟨z, hz, hinv, hdone0⟩ := oversampleSetupCode_exec (a := a) hw₂ hin
   obtain ⟨μ_b, m_b, hmb, hlinv, hpexit, hlaw⟩ := oversampleTrial_family hw₂ hin
   have hiz : z.Bounded w₂ ∧ _ := ⟨hz.bounded hxb, hinv⟩
@@ -1597,7 +1602,7 @@ private theorem oversampleDist_setup {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
   exact ⟨z, μ_b, m_b, hz, hiz, hcz, fun u hu => ⟨(hmb u hu).1, (hmb u hu).2.2.1,
       (ProbComp.expect_mono_on_support fun v hv =>
         Nat.cast_le.mpr ((hmb u hu).2.2.2 v hv)).trans_eq (ProbComp.expect_const _ _)⟩,
-    hinv', hpexit, fun y hy => (mem_support_loopExitPMF (by norm_num) (by norm_num)
+    hinv', hpexit, fun y hy => (Probability.PMF.mem_support_loopExit (by norm_num)
       hinv' hpexit (Or.inl ⟨hcz, hiz⟩) hy).1.2.1,
     oversample_loopExit_map_eq hin hiz hcz hlinv hpexit hlaw⟩
 
@@ -1619,7 +1624,7 @@ theorem oversampleCode_execCodeDist {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     (by norm_num) (by norm_num)
     (fun u hu _ => (hmb u hu).2.1 ▸ ExecCodeDist.of_execRand (hmb u hu).1.toExecRand)
     (fun u hu _ => (hmb u hu).2.2) hinv' hpexit (Or.inl ⟨hcz, hiz⟩)
-  exact ⟨loopExitPMF _ μ_b z,
+  exact ⟨Probability.PMF.loopExit _ μ_b z,
     ((ExecCodeDist.of_execWithin hz).seq_pure hloop).mono (expectedSteps_le d a), hpost, hlaw⟩
 
 /-- Resizable frontier-preserving distributional specification of `oversampleCode d a` (`2 ≤ w₂`,
@@ -1682,7 +1687,7 @@ theorem oversampleCode_execRCodeDist {d a w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂
     (β := RData (oversampleRegs d a)) (cond := (Cond.eq (oversampleDone d a) (osZero d a)).Holds)
     (cond' := condR) (g := lift) (μ_body := μ_b) (μ_body' := fun u => (μ_b u.toData).map lift)
     (fun _ => Iff.rfl) (fun _ => rfl) z
-  refine ⟨(loopExitPMF _ μ_b z).map lift, (hsetup.seq_pure (heq ▸ hloop)).mono
+  refine ⟨(Probability.PMF.loopExit _ μ_b z).map lift, (hsetup.seq_pure (heq ▸ hloop)).mono
       (expectedSteps_le d a), fun y hy => ?_, by rwa [PMF.map_comp]⟩
   supp_cases hy with ⟨u, hu, rfl⟩
   exact ⟨rfl, hpost u hu⟩
