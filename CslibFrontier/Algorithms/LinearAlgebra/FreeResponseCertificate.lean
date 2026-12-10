@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 
 /-!
@@ -186,8 +187,7 @@ theorem mem_Icc (h : c.check G w = true) :
     (G.toSystem.C *ᵥ (exp ((c.time : ℝ) • G.toSystem.A) *ᵥ realOfList n w)) o ∈
       Icc ((c.mid G w o - c.width : ℚ) : ℝ) ((c.mid G w o + c.width : ℚ) : ℝ) := by
   have := abs_le.1 (abs_sub_le (o := o) h)
-  push_cast
-  constructor <;> linarith [this.1, this.2]
+  constructor <;> cast_linarith only [this.1, this.2]
 
 end FreeResponseCert
 

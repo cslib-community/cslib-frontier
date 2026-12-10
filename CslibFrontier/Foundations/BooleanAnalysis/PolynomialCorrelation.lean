@@ -142,10 +142,10 @@ section Counting
 variable {α : Type*} {k : ℕ}
 
 /-- The flag of the first coordinate of `a` whose first component satisfies `g` is unset. -/
-private def FirstFlagUnset (g : α → Prop) (a : Fin k → α × Bool) : Prop :=
+@[expose] def FirstFlagUnset (g : α → Prop) (a : Fin k → α × Bool) : Prop :=
   ∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false
 
-private instance (g : α → Prop) [DecidablePred g] :
+instance (g : α → Prop) [DecidablePred g] :
     DecidablePred (FirstFlagUnset (k := k) g) :=
   fun a => inferInstanceAs (Decidable (∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false))
 
@@ -178,7 +178,7 @@ private theorem eq_of_forall_lt_not {p : Fin k → Prop} {i j : Fin k} (hi : p i
   exacts [absurd hi (hmj i h), rfl, absurd hj (hmi j h)]
 
 omit [DecidablePred g] in
-private theorem firstFlagUnset_iff {a : Fin k → α × Bool} {i : Fin k} (hi : g (a i).1)
+theorem firstFlagUnset_iff {a : Fin k → α × Bool} {i : Fin k} (hi : g (a i).1)
     (hmi : ∀ j < i, ¬g (a j).1) : FirstFlagUnset g a ↔ (a i).2 = false :=
   ⟨fun h => h i hi hmi, fun h _ hj hmj => eq_of_forall_lt_not hi hmi hj hmj ▸ h⟩
 
@@ -201,7 +201,7 @@ private theorem ite_firstFlagUnset_add_flipFirst (a : Fin k → α × Bool) :
 
 /-- Flipping the flag of the first coordinate whose first component satisfies `g` pairs the tuples
 in which that flag is unset with the others, except for the tuples without such a coordinate. -/
-private theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
+theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
     2 * #{a ∈ Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool) | FirstFlagUnset g a} =
       (2 * #S) ^ k + (2 * #{A ∈ S | ¬g A}) ^ k := by
   set P := Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool)
@@ -232,7 +232,7 @@ variable {F : Type*} [Field F] {k m : ℕ}
 
 /-- The submodule of `R`-valued functions on `BitString n` that agree on `E` with some element
 of `V`. -/
-private def agreeSubmodule {R : Type*} [CommRing R] {n : ℕ} (E : Finset (BitString n))
+@[expose] def agreeSubmodule {R : Type*} [CommRing R] {n : ℕ} (E : Finset (BitString n))
     (V : Submodule R (BitString n → R)) :
     Submodule R (BitString n → R) where
   carrier := {f | ∃ g ∈ V, ∀ x ∈ E, g x = f x}
@@ -515,6 +515,27 @@ end Blocks
 
 /-! ### Counting dimensions -/
 
+/-- Twice the cardinality of `FirstFlagUnset p` on `k` blocks of small subsets
+`S = {A : Finset (Fin (2 * m + 1)) | #A ≤ m}` is at most
+`2 ^ (k * (2 * m + 1)) + (2 * #{A | #A ≤ m ∧ ¬p A}) ^ k`. -/
+theorem two_mul_card_filter_firstFlagUnset_small_le (k m : ℕ)
+    (p : Finset (Fin (2 * m + 1)) → Prop) [DecidablePred p] :
+    2 * #{a ∈ Fintype.piFinset fun _ : Fin k =>
+        ({A : Finset (Fin (2 * m + 1)) | #A ≤ m} : Finset _) ×ˢ (univ : Finset Bool) |
+        FirstFlagUnset p a} ≤
+      2 ^ (k * (2 * m + 1)) + (2 * #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ ¬p A}) ^ k := by
+  set S : Finset (Finset (Fin (2 * m + 1))) := {A | #A ≤ m}
+  have hS : 2 * #S ≤ 2 ^ (2 * m + 1) := by
+    convert two_mul_card_small_le (2 * m + 1) using 3
+    ext A
+    simp only [S, mem_filter, mem_univ, true_and]
+    omega
+  calc
+    2 * #{a ∈ Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool) | FirstFlagUnset p a}
+      = (2 * #S) ^ k + (2 * #{A ∈ S | ¬p A}) ^ k := two_mul_card_filter_firstFlagUnset S k
+    _ ≤ (2 ^ (2 * m + 1)) ^ k + (2 * #{A ∈ S | ¬p A}) ^ k := by gcongr
+    _ = _ := by rw [← pow_mul, Nat.mul_comm (2 * m + 1)]; simp only [S, filter_filter]
+
 /-- **A function of low degree agrees with the exclusive or of majorities on few inputs**: if `P`
 has degree at most `d` over any field `F` of characteristic `2` on `k` blocks of `2 m + 1` bits,
 twice the number of inputs on which `P` agrees with the exclusive or of the majorities of the
@@ -538,26 +559,14 @@ theorem two_mul_card_agree_xorMajority_le {F : Type*} [Field F] [DecidableEq F] 
     convert hg using 3
     ext a
     simp [T, S, Fintype.mem_piFinset]
-  have hS : 2 * #S ≤ 2 ^ (2 * m + 1) := by
-    convert two_mul_card_small_le (2 * m + 1) using 3
-    ext A
-    simp only [S, mem_filter, mem_univ, true_and]
-    omega
-  have hband : #{A ∈ S | ¬#A + d ≤ m} =
-      #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d} := by
-    simp only [S, filter_filter, not_le]
-  calc
-    2 * #E ≤ 2 * #T := Nat.mul_le_mul_left 2 hE
-    _ = (2 * #S) ^ k + (2 * #{A ∈ S | ¬#A + d ≤ m}) ^ k :=
-      two_mul_card_filter_firstFlagUnset S k
-    _ ≤ (2 ^ (2 * m + 1)) ^ k + (2 * #{A ∈ S | ¬#A + d ≤ m}) ^ k := by gcongr
-    _ = _ := by rw [hband, ← pow_mul, Nat.mul_comm (2 * m + 1)]
+  simpa only [not_le] using (Nat.mul_le_mul_left 2 hE).trans
+    (two_mul_card_filter_firstFlagUnset_small_le k m fun A => #A + d ≤ m)
 
 /-! ### Correlation -/
 
 /-- If `p` and its negation each agree with `f` on at most `(2 ^ n + B) / 2` inputs, the
 correlation of `f` and `p` is at most `B / 2 ^ n`. -/
-private theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : BooleanFunction n}
+theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : BooleanFunction n}
     {B : ℝ} (h₁ : 2 * (#{x | p x = f x} : ℝ) ≤ 2 ^ n + B)
     (h₂ : 2 * (#{x | (!p x) = f x} : ℝ) ≤ 2 ^ n + B) :
     |𝔼 x, signVal (f x) * signVal (p x)| ≤ B / 2 ^ n := by
@@ -598,7 +607,7 @@ theorem abs_expect_signVal_xorMajority_mul_signVal_le_card {F : Type*} [Field F]
 
 /-- The sets of bits just below half of a block are few: at most `d` middle binomial
 coefficients. -/
-private theorem card_filter_card_le_le_choose (m d : ℕ) :
+theorem card_filter_card_le_le_choose (m d : ℕ) :
     #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d} ≤ d * (2 * m + 1).choose m := by
   have hdiv : (2 * m + 1) / 2 = m := by omega
   calc
@@ -615,7 +624,7 @@ private theorem card_filter_card_le_le_choose (m d : ℕ) :
       exact Nat.mul_le_mul_right _ (by omega)
 
 /-- The middle binomial coefficient of an odd number `ℓ` is at most `2 ^ ℓ / √ℓ`. -/
-private theorem choose_mul_sqrt_le (m : ℕ) :
+theorem choose_mul_sqrt_le (m : ℕ) :
     ((2 * m + 1).choose m : ℝ) * √((2 * m + 1 : ℕ) : ℝ) ≤ 2 ^ (2 * m + 1) := by
   have hdiv : (2 * m + 1) / 2 = m := by omega
   have h' : ((2 * m + 1).choose m : ℝ) ^ 2 * (2 * m + 1 : ℕ) ≤ (2 ^ (2 * m + 1)) ^ 2 := by

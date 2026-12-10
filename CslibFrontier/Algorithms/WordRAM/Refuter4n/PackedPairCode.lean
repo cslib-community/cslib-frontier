@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
 
@@ -149,7 +149,7 @@ def pairCreationCode : Code .standard 32 :=
   .seq gateRowLoadCode (.branch (.lt tmp₁ dB) keepCode (.branch (.lt tmp₂ dB) keepCode pcRead))
 
 /-- The time bound of `pairCreationCode` in the library's Word-RAM cost model. -/
-@[expose] def pairCreationTime (N E : ℕ) : ℕ := 102 * N + 28 * E + 220
+@[expose, local wram_arith] def pairCreationTime (N E : ℕ) : ℕ := 102 * N + 28 * E + 220
 
 private theorem exec_pcArgs {w N t l r K : ℕ} (z : Data 32) (ht : z.regs Reg.argD = t)
     (hl : z.regs Reg.tmp₁ = l) (hr : z.regs Reg.tmp₂ = r) (hK : z.regs Reg.wT = K)
@@ -174,26 +174,17 @@ private theorem exec_pcArgs {w N t l r K : ℕ} (z : Data 32) (ht : z.regs Reg.a
     Bool.toNat_xor_toNat_xor_one _ _
   have hβ' : ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = β.toNat :=
     Bool.toNat_xor_toNat_xor_one _ _
-  have hα1 := Bool.toNat_le α
-  have hβ1 := Bool.toNat_le β
   have hidx : idx α β = α.toNat + α.toNat + β.toNat := by unfold idx; omega
-  have hft : Fits w t := h15.of_le (by omega)
   have hbt : ∀ k, Fits w (t.testBit k).toNat := fun k =>
-    h15.of_le ((Bool.toNat_le _).trans (by omega))
+    Fits.mono (by cases t.testBit k <;> decide : (t.testBit k).toNat < 2 ^ 4) h4
   have hb1 := hbt 1; have hb2 := hbt 2; have hb3 := hbt 3
-  have hx₁ : Fits w ((t.testBit 2).toNat ^^^ (t.testBit 3).toNat) :=
-    Nat.xor_lt_two_pow hb2 hb3
   have hx₂ : Fits w ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) :=
     Nat.xor_lt_two_pow hb1 hb3
   have hbi := hbt (α.toNat + α.toNat + β.toNat)
   rw [hidx]
-  refine WP.exists_execWithin ?_
-  wram_exec [pcArgs, ht, hl, hr, hK, hα', hβ', hl2, hr2, Nat.shiftRight_and_one]
+  wram_exec * [pcArgs, ht, hl, hr, hK, hα', hβ', hl2, hr2, Nat.shiftRight_and_one]
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp; omega,
-    by wram_simp, fun i hi h₁ h₂ h₃ h₄ h₅ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-        exact absurd rfl h₂ | exact absurd rfl h₃ | exact absurd rfl h₄ | exact absurd rfl h₅ |
-        wram_simp⟩
+    by wram_simp, fun i hi h₁ h₂ h₃ h₄ h₅ => by have := not_mem_lowRegs hi; wram_simp⟩
 
 /-- On the image of `P` at the layout `L`, with the base `L.base` in `Reg.base`, with `L.N` gate
 rows, for a gate `G < L.N` in `Reg.passVar` whose row `r` is within range (`RowLt L.N r`), at a
@@ -214,14 +205,13 @@ theorem exec_gateRowLoadCode {w G : ℕ} {L : Layout} {P : PackedState} {r : Gat
   have hg : GateRowAt (b + 5) G (P.gateRows.getD G ⟨0, 0, 0⟩) x.mem := hI.gateRow (by omega)
   obtain ⟨ht, hl, hrr⟩ := hg.words
   rw [hr] at ht hl hrr
-  obtain ⟨htt, hfl, hfr, hf₁, hf₂, hf₃, hf₄, hf₅, hf₆, hf₇, hf₈, hf₉⟩ :=
-    fits_gateRowLoad (b := b) hrow hGN h4 hw (haddr.of_le (by omega))
-  refine WP.exists_execWithin ?_
-  wram_exec [gateRowLoadCode, hb, hv, ht, hl, hrr, htt, hfl, hfr, hf₁, hf₂, hf₃, hf₄, hf₅, hf₆, hf₇,
-    hf₈, hf₉]
-  exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => by
-    fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-      exact absurd rfl h₂ | exact absurd rfl h₃ | wram_simp⟩
+  obtain ⟨rt, rl, rr⟩ := hrow
+  have h15 : Fits w 15 := Fits.mono (by decide : 15 < 2 ^ 4) h4
+  have hN2 : Fits w (N + 2) := Fits.mono Nat.lt_two_pow_self hw
+  wram_exec * [gateRowLoadCode, hb, hv, ht, hl, hrr]
+  refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => ?_⟩
+  have := not_mem_lowRegs hi
+  wram_simp
 
 /-- A reader of a gate is a name below `N`. -/
 theorem pFindReader_lt {N G K : ℕ} {P : PackedState} (h : pFindReader N G P = some K) : K < N := by
@@ -257,7 +247,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
   refine WP.exists_execWithin ?_
   unfold pairCreationCode
   wram_call (exec_gateRowLoadCode (L := ⟨b, N, E, n⟩) (r := r) x hb hv hGN h4 hw
-      (haddr.of_le (by dsimp only [Layout.eqnAddr]; omega)) hI hP.gateRows_length hr hrow)
+      (by dsimp only [Layout.eqnAddr]; fits) hI hP.gateRows_length hr hrow)
     with x₁ ⟨m₁, t₁, l₁, r₁, d₁, k₁⟩
   by_cases hl2 : 2 ≤ r.left
   swap
@@ -265,16 +255,14 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
     wram_call (exec_keepCode (w := w) x₁)
     have hpd : pApplyStep N E P (.pairCreation G) = P := by
       simp only [pApplyStep, pPairCreation, hr, hl2, false_and, ↓reduceIte]
-    exact ⟨by unfold pairCreationTime; omega, by rw [hpd, m₁]; exact hI,
-      by regs_frame, by mem_frame⟩
+    exact ⟨by wram_omega, by rw [hpd, m₁]; exact hI, by regs_frame, by mem_frame⟩
   by_cases hr2 : 2 ≤ r.right
   swap
   · wram_exec * [show ¬ r.left < 2 by omega, show r.right < 2 by omega]
     wram_call (exec_keepCode (w := w) x₁)
     have hpd : pApplyStep N E P (.pairCreation G) = P := by
       simp only [pApplyStep, pPairCreation, hr, hr2, and_false, ↓reduceIte]
-    exact ⟨by unfold pairCreationTime; omega, by rw [hpd, m₁]; exact hI,
-      by regs_frame, by mem_frame⟩
+    exact ⟨by wram_omega, by rw [hpd, m₁]; exact hI, by regs_frame, by mem_frame⟩
   wram_exec * [pcRead, show ¬ r.left < 2 by omega, show ¬ r.right < 2 by omega]
   wram_call (exec_readerCode (b := b) (N := N) (E := E) (n := n) (P := P))
       [hI, hP.gateRows_length, hgates]
@@ -284,8 +272,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
     wram_call (exec_keepCode (w := w) x₃)
     have hpd : pApplyStep N E P (.pairCreation G) = P := by
       simp only [pApplyStep, pPairCreation, hr, hl2, hr2, and_self, ↓reduceIte, hK]
-    exact ⟨by unfold pairCreationTime; omega, by rw [hpd, m₃, Data.set_mem, m₁]; exact hI,
-      by regs_frame, by mem_frame⟩
+    exact ⟨by wram_omega, by rw [hpd, m₃, Data.set_mem, m₁]; exact hI, by regs_frame, by mem_frame⟩
   · have hKN : K < N := pFindReader_lt hK
     wram_exec * [pcFound, hK, Option.getD_some, show K ≠ N by omega]
     wram_call (exec_pcArgs (N := N) (K := K)) [hK, Option.getD_some]
@@ -303,8 +290,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
           hI, hP.gateRows_length, hP.eqnRows_length, hP.phiRows_length]
       with x₅ ⟨I₅, r₅, f₅⟩
     dsimp only [Layout.pairAddr, Nat.add_zero] at f₅
-    have haddrL : Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) :=
-      haddr.of_le (by dsimp only [Layout.phiAddr]; omega)
+    have haddrL : Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) := by dsimp only [Layout.phiAddr]; fits
     wram_call (exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩)
         (la := (r.tt.testBit (idx α β)).toNat) (ln := 0)) [haddrL, I₅, hP₅]
       with x₆ ⟨I₆, r₆, f₆⟩
@@ -312,7 +298,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
     have hP₆ := hP₅.deleteGate hGN hbit (by omega : 0 ≤ 1)
     have hrowK := hP₆.rowLt_getD K
     obtain ⟨hl₁, hl₂⟩ := rowLit_lt hrowK
-    have haddrRL : Fits w (b + 5 + 3 * N) := haddr.of_le (by omega)
+    have haddrRL : Fits w (b + 5 + 3 * N) := by fits
     wram_exec *
     wram_call (exec_rowLitCode (b := b) (N := N) (E := E) (n := n) (J := K) (P := _))
         [haddrRL, I₆, hP₆.gateRows_length, hrowK]
@@ -325,8 +311,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
         ((P.addPair (2 * (r.left - 2) + α.toNat, 2 * (r.right - 2) + β.toNat)).deleteGate N G
           (r.tt.testBit (idx α β)).toNat 0) (.inl K) := by
       simp only [pApplyStep, pPairCreation, hr, hl2, hr2, and_self, ↓reduceIte, hK]; rfl
-    exact ⟨by unfold pairCreationTime; omega, by rw [hpd]; exact Iy,
-      by regs_frame, by mem_frame⟩
+    exact ⟨by wram_omega, by rw [hpd]; exact Iy, by regs_frame, by mem_frame⟩
 
 /-! ### Case 2 -/
 
@@ -404,12 +389,9 @@ theorem exec_deleteConstraintCode_of_mem {w p₀ : ℕ} {L : Layout} {P P₀ : P
 /-- From `Fits w (L.pairAddr k 1)`, the earlier layout addresses and `L.N + L.E` also fit. -/
 theorem fits_layout_of_pairAddr {w k : ℕ} {L : Layout} (h : Fits w (L.pairAddr k 1)) :
     Fits w (L.eqnAddr 0) ∧ Fits w (L.phiAddr 0) ∧ Fits w (L.phiAddr 0 + 1) ∧
-      Fits w (L.pairAddr k 0) ∧ Fits w (L.N + L.E) :=
-  ⟨h.of_le (by dsimp only [Layout.eqnAddr, Layout.pairAddr]; omega),
-   h.of_le (by dsimp only [Layout.phiAddr, Layout.pairAddr]; omega),
-   h.of_le (by dsimp only [Layout.phiAddr, Layout.pairAddr]; omega),
-   h.of_le (by dsimp only [Layout.pairAddr]; omega),
-   h.of_le (by dsimp only [Layout.pairAddr]; omega)⟩
+      Fits w (L.pairAddr k 0) ∧ Fits w (L.N + L.E) := by
+  dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr] at h ⊢
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> fits
 
 open Reg in
 /-- The first candidate `Reg.wT` of the pair search into `Reg.tmp₂`, `8 N` into `dA`. -/
@@ -422,12 +404,11 @@ theorem exec_pairCandSaveCode {w N Q : ℕ} (z : Data 32) (hs : z.regs Reg.wT = 
     ∃ y, ExecWithin w pairCandSaveCode z y 3 ∧ y.mem = z.mem ∧ y.regs Reg.tmp₂ = Q ∧
       y.regs dA = 8 * N ∧ ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.tmp₂ → y.regs i = z.regs i := by
   have hsl : N <<< 3 = 8 * N := by rw [Nat.shiftLeft_eq]; ring
-  have h8N : Fits w (8 * N) := h8.of_le (by omega)
   have h3 : Fits w 3 := Fits.mono (by decide : 3 < 2 ^ 4) h4
-  refine WP.exists_execWithin ?_
-  wram_exec [pairCandSaveCode, hs, hN, hsl, h8N, h3]
-  exact ⟨rfl, by wram_simp, by wram_simp, fun i hi h₁ => by
-    fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ | wram_simp⟩
+  wram_exec * [pairCandSaveCode, hs, hN, hsl]
+  refine ⟨rfl, by wram_simp, by wram_simp, fun i hi h₁ => ?_⟩
+  have := not_mem_lowRegs hi
+  wram_simp
 
 open Reg in
 /-- The pair lookup for the parameter `Reg.passVar`: the pair search (`pairSearchCode`, with the
@@ -581,9 +562,11 @@ partner to its bias (`restrictCode`); with at least two, fix `p` to its bias and
 children (`deleteConstraintCode`). -/
 def degeneratePairCode : Code .standard 32 := pairLookupCode dpFound
 
+attribute [local wram_arith] Layout.top deleteConstraintTime pDeleteEqnTime
+
 /-- The time bound of `degeneratePairCode` in the library's Word-RAM cost model, for `k` pair
 records. -/
-@[expose] def degeneratePairTime (N E n k : ℕ) : ℕ :=
+@[expose, local wram_arith] def degeneratePairTime (N E n k : ℕ) : ℕ :=
   8 * N * (12 * k + 32) + (N + E) * 61 + 167 * N + 42 * E + 14 * n + 20 * k + 420
 
 /-- Register exceptions in the frame for `exec_pairCandArgsCode`. -/
@@ -610,7 +593,7 @@ theorem exec_pairCandArgsCode {w N E q C₁ C₂ : ℕ} (z : Data 32) (hq : z.re
   have hq3 : q >>> 3 = q / 8 := by rw [Nat.shiftRight_eq_div_pow]
   have hq0 : q &&& 1 = (q.testBit 0).toNat := by simpa using Nat.shiftRight_and_one q 0
   have hb : ∀ k, Fits w (q.testBit k).toNat := fun k =>
-    h15.of_le ((Bool.toNat_le _).trans (by omega))
+    Fits.mono (by cases q.testBit k <;> decide : (q.testBit k).toNat < 2 ^ 4) h4
   have hb0 := hb 0; have hb1 := hb 1; have hb2 := hb 2
   obtain ⟨y, he, hm, h4', hf, hD, hA, h7, h8, h1', hS, hC, hW⟩ :
       ∃ y, ExecWithin w pairCandArgsCode z y 14 ∧ y.mem = z.mem ∧ y.regs d4 = q / 8 ∧
@@ -618,8 +601,7 @@ theorem exec_pairCandArgsCode {w N E q C₁ C₂ : ℕ} (z : Data 32) (hq : z.re
         y.regs Reg.argA = (q.testBit 1).toNat ∧ y.regs d7 = (q.testBit 2).toNat ∧
         y.regs d8 = 0 ∧ y.regs Reg.tmp₁ = C₁ ∧ y.regs Reg.pairSnd = C₂ ∧ y.regs dC = N + E ∧
         y.regs Reg.wT = C₂ := by
-    refine WP.exists_execWithin ?_
-    wram_exec [pairCandArgsCode, hq, hC₁, hC₂, hN, hE, hq3, hq0, Nat.shiftRight_and_one]
+    wram_exec * [pairCandArgsCode, hq, hC₁, hC₂, hN, hE, hq3, hq0, Nat.shiftRight_and_one]
     exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp, by wram_simp, by wram_simp, by wram_simp [hC₂]⟩
   exact ⟨y, he, hm, h4', hf, hD, hA, h7, h8, h1', hS, hC, hW, fun i hi =>
@@ -641,33 +623,21 @@ theorem exec_pairCandSelCode {w p q : ℕ} (z : Data 32) (h₄ : z.regs d4 = q /
       z'.regs Reg.argD = (if q.testBit 2 && q / 8 != p then q.testBit 1 else q.testBit 0).toNat ∧
       z'.regs Reg.argA = (if q.testBit 2 && q / 8 != p then q.testBit 0 else q.testBit 1).toNat ∧
       Set.EqOn z'.regs z.regs (keptRegs pairCandSelChanged 0) := by
-  by_cases hb2 : q.testBit 2 = true
-  · have hc : ¬ (Cond.eq d7 d8).Holds z := by
-      rw [Cond.holds_eq, h₇, h₈, hb2, Bool.toNat_true]; omega
-    by_cases hp : q / 8 = p
-    · have hc' : (Cond.eq d4 Reg.passVar).Holds z := by rw [Cond.holds_eq, h₄, hv, hp]
-      have e' := exec_keepCode (w := w) z
-      refine ⟨z, (ExecWithin.branch_neg hc (ExecWithin.branch_pos hc' e')).mono (by omega), rfl,
-        ?_, ?_, fun _ _ => rfl⟩
-      · rw [hD]; simp [hb2, hp]
-      · rw [hA]; simp [hb2, hp]
-    · have hc' : ¬ (Cond.eq d4 Reg.passVar).Holds z := by rw [Cond.holds_eq, h₄, hv]; exact hp
-      obtain ⟨z', e', m', D', A'⟩ : ∃ y, ExecWithin w dpSwapBits z y 3 ∧ y.mem = z.mem ∧
-          y.regs Reg.argD = z.regs Reg.argA ∧ y.regs Reg.argA = z.regs Reg.argD := by
-        refine WP.exists_execWithin ?_
-        wram_exec [dpSwapBits]
-        exact ⟨rfl, by wram_simp, by wram_simp⟩
-      refine ⟨z', (ExecWithin.branch_neg hc (ExecWithin.branch_neg hc' e')).mono (by omega), m',
-        ?_, ?_, fun i hi => e'.regs_eq (Code.preserves_of_preservesAllPred
-          (P := (· ∈ keptRegs pairCandSelChanged 0)) (by decide) i hi)⟩
-      · rw [D', hA]; simp [hb2, hp]
-      · rw [A', hD]; simp [hb2, hp]
-  · have hb2' : q.testBit 2 = false := by simpa using hb2
-    have hc : (Cond.eq d7 d8).Holds z := by rw [Cond.holds_eq, h₇, h₈, hb2', Bool.toNat_false]
-    have e' := exec_keepCode (w := w) z
-    refine ⟨z, (ExecWithin.branch_pos hc e').mono (by omega), rfl, ?_, ?_, fun _ _ => rfl⟩
-    · rw [hD]; simp [hb2']
-    · rw [hA]; simp [hb2']
+  unfold pairCandSelCode
+  cases hb2 : q.testBit 2
+  · wram_exec * [h₇, h₈, hb2]
+    wram_call (exec_keepCode (w := w) z)
+    exact ⟨by omega, trivial, by simp [hD], by simp [hA], fun _ _ => rfl⟩
+  · by_cases hp : q / 8 = p
+    · wram_exec * [h₄, h₇, h₈, hv, hb2, hp]
+      wram_call (exec_keepCode (w := w) z)
+      exact ⟨by omega, trivial, by simp [hD, hp], by simp [hA, hp], fun _ _ => rfl⟩
+    · wram_exec * [dpSwapBits, h₄, h₇, h₈, hv, hb2, hp]
+      refine ⟨rfl, by wram_simp [hA]; simp [hp], by wram_simp [hD]; simp [hp], fun {i} hi => ?_⟩
+      rcases (show 0 ≤ i.val ∧ i ∉ pairCandSelChanged from hi) with ⟨_, hmem⟩
+      simp only [pairCandSelChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
+      rcases hmem with ⟨h₁, h₂, h₃⟩
+      wram_simp
 
 /-- Combined `pairCandArgsCode` followed by `pairCandSelCode` in `WP` form: unpacks candidate `q`
 for `p` into partner `q / 8` (`Reg.pairFst`), its bias (`Reg.argD`), `p`'s bias (`Reg.argA`),
@@ -733,7 +703,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
   · intro x₃ hpf m₃ r₃
     have hpd : pApplyStep N E P (.degeneratePair p) = P := by
       simp only [pApplyStep, pDegeneratePair, hpf]
-    exact ⟨by dsimp only [degeneratePairTime]; omega, by rw [hpd, m₃]; exact hI,
+    exact ⟨by wram_omega, by rw [hpd, m₃]; exact hI,
       fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ =>
         r₃ i ⟨hi, by simp [pairLookupChanged, h₁, h₂, h₆, h₇, h₈, h₉, h₁₁, h₁₃]⟩,
       by mem_frame⟩
@@ -745,12 +715,11 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     wram_call (exec_childrenCode_of_codeOK (L := ⟨b, N, E, n⟩)) [haddrC, hI, hP]
       with x₄ ⟨m₄, c₄, s₄, r₄⟩
     refine wp_pairCandArgsSelCode x₄ (by regs_frame) (by regs_frame) c₄ s₄ (by regs_frame)
-      (by regs_frame) (h8.of_le (by omega)) hfNE h4
+      (by regs_frame) (by fits) hfNE h4
       fun x₆ m₆ hf₆ D₆ A₆ ht₆ hp₆ hdC hS₆ hC₆ r₆ => ?_
     rcases hL : pGetChildren N E p P with _ | ⟨c₁, _ | ⟨c₂, L'⟩⟩
     · -- no child: fix the partner to its bias
-      have h0 : Fits w 0 := fits_zero w
-      wram_exec * [dpNone, hL, List.map_nil, List.head?_nil, Option.getD_none, h0]
+      wram_exec * [dpNone, hL, List.map_nil, List.head?_nil, Option.getD_none]
       wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩))
           [haddrR, hI, hP, (Bool.toNat_le _).trans_lt (by omega : 1 < N + 2)]
         with y ⟨Iy, ry, my⟩
@@ -759,7 +728,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
           P.restrictAvoid N (Q / 8) ((pairCand p Q).partnerBias p).toNat 0 := by
         simp only [pApplyStep, pDegeneratePair, hpf, hL, List.length_nil, eq_self, ↓reduceIte,
           hpart]
-      exact ⟨by dsimp only [degeneratePairTime]; omega, by rw [hpd]; exact Iy,
+      exact ⟨by wram_omega, by rw [hpd]; exact Iy,
         fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ => by
           rw [ry ⟨hi, by simp [restrictChanged, h₁, h₂, h₄, h₈, h₉, h₁₁]⟩]
           wram_simp *
@@ -775,7 +744,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
       have hpd : pApplyStep N E P (.degeneratePair p) = P := by
         simp only [pApplyStep, pDegeneratePair, hpf, hL, List.length_cons, List.length_nil,
           Nat.add_one_ne_zero, ↓reduceIte]
-      exact ⟨by dsimp only [degeneratePairTime]; omega, by rw [hpd, m₆, m₄, m₃]; exact hI,
+      exact ⟨by wram_omega, by rw [hpd, m₆, m₄, m₃]; exact hI,
         fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ => by
           rw [r₆ i ⟨hi, by simp [pairCandArgsChanged, h₆, h₇, h₈, h₁₁, h₁₂]⟩,
             r₄ i ⟨hi, by simp [childrenChanged, h₁, h₂, h₈, h₁₀, h₁₁]⟩,
@@ -787,9 +756,8 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
       have hl₁ := childCode_lt hm₁
       have hl₂ := childCode_lt hm₂
       have hbN : ((pairCand p Q).bias p).toNat < N + 2 := (Bool.toNat_le _).trans_lt (by omega)
-      have h0 : Fits w 0 := fits_zero w
       wram_exec * [dpTwo, hL, List.map_cons, List.head?_cons, List.tail_cons, Option.getD_some,
-        h0, show childCode N c₁ ≠ N + E by omega, show childCode N c₂ ≠ N + E by omega]
+        show childCode N c₁ ≠ N + E by omega, show childCode N c₂ ≠ N + E by omega]
       wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩)) [haddrR, hI, hP, hbN]
         with x₈ ⟨I₈, r₈, f₈⟩
       dsimp only [Set.EqOn, Layout.pairAddr, Nat.add_zero] at r₈ f₈
@@ -807,8 +775,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
           (P.restrictAvoid N p ((pairCand p Q).bias p).toNat 0) c₁) c₂ := by
         simp only [pApplyStep, pDegeneratePair, hpf, hL, List.length_cons, Nat.add_one_ne_zero,
           ↓reduceIte]
-      exact ⟨by dsimp only [degeneratePairTime, deleteConstraintTime, pDeleteEqnTime]; omega,
-        by rw [hpd]; exact Iy,
+      exact ⟨by wram_omega, by rw [hpd]; exact Iy,
         fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ => by
           have hdc : i ∈ keptRegs deleteConstraintChanged :=
             ⟨hi, by simp [deleteConstraintChanged, h₁, h₂, h₃, h₄, h₅, h₈, h₉, h₁₀, h₁₁, h₁₃]⟩
@@ -884,7 +851,7 @@ def pairInSystemCode : Code .standard 32 := pairLookupCode c4Found
 
 /-- The time bound of `pairInSystemCode` in the library's Word-RAM cost model, for `k` pair
 records. -/
-@[expose] def pairInSystemTime (N E n k : ℕ) : ℕ :=
+@[expose, local wram_arith] def pairInSystemTime (N E n k : ℕ) : ℕ :=
   8 * N * (12 * k + 32) + 183 * (N + E) + 102 * N + 28 * E + 14 * n + 20 * k +
     pUnitDeleteTime N E n + 400
 
@@ -908,12 +875,11 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       y.regs Reg.base = L.base ∧ y.regs Reg.argN = L.N ∧ y.regs Reg.numE = L.E ∧
         y.regs Reg.numIn = L.n ∧
       ∀ c, (c < L.base ∨ L.top + L.E + L.N + 1 ≤ c) → y.mem c = x.mem c := by
-  have haddrP : Fits w (L.pairAddr P.pairs.length 1) :=
-    haddr.of_le (by dsimp only [Layout.top, Layout.pairAddr]; omega)
+  have haddrP : Fits w (L.pairAddr P.pairs.length 1) := by
+    dsimp only [Layout.top, Layout.pairAddr] at haddr ⊢; fits
   obtain ⟨-, haddrL, haddrC, haddrR, hfNE⟩ := fits_layout_of_pairAddr haddrP
   obtain ⟨b, N, E, n⟩ := L
-  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by
-    dsimp only [Layout.top]; omega
+  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by wram_omega
   rw [htop] at haddr ⊢
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at haddr ⊢
   dsimp only at *
@@ -921,7 +887,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
   · intro x₃ hpf m₃ r₃
     have hpd : pApplyStep N E P (.pairInSystem p) = P := by
       simp only [pApplyStep, pPairInSystem, hpf]
-    exact ⟨by dsimp only [pairInSystemTime]; omega, by rw [hpd, m₃]; exact hI,
+    exact ⟨by wram_omega, by rw [hpd, m₃]; exact hI,
       by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
   · intro x₃ Q hQ8 hQN hpf m₃ _ q₃ _ _ r₃
     dsimp only at hQ8 hQN hpf
@@ -929,7 +895,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     obtain ⟨hpart, -, -⟩ := pairCand_partner p Q
     unfold c4Found
     refine wp_pairCandArgsSelCode x₃ q₃ (by regs_frame) rfl rfl (by regs_frame)
-      (by regs_frame) (h8.of_le (by omega)) hfNE h4
+      (by regs_frame) (by fits) hfNE h4
       fun x₅ m₅ hf₅ D₅ _ _ _ _ _ _ r₅ => ?_
     unfold c4Kids
     wram_exec *
@@ -944,8 +910,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       wram_call (exec_keepCode (w := w) _)
       have hpd : pApplyStep N E P (.pairInSystem p) = P := by
         simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr]
-      exact ⟨by dsimp only [pairInSystemTime]; omega,
-        by rw [hpd]; convert hI using 1; mem_frame,
+      exact ⟨by wram_omega, by rw [hpd]; convert hI using 1; mem_frame,
         by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
     have hmr : Hr ∈ pGetChildren N E (Q / 8) P := by rw [hLr]; simp
     have hlr := childCode_lt hmr
@@ -955,8 +920,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       wram_call (exec_keepCode (w := w) _)
       have hpd : pApplyStep N E P (.pairInSystem p) = P := by
         simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr, hLp]
-      exact ⟨by dsimp only [pairInSystemTime]; omega,
-        by rw [hpd]; convert hI using 1; mem_frame,
+      exact ⟨by wram_omega, by rw [hpd]; convert hI using 1; mem_frame,
         by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
     have hmp : K ∈ pGetChildren N E p P := by rw [hLp]; simp
     have hlp := childCode_lt hmp
@@ -968,17 +932,15 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       wram_call (exec_keepCode (w := w) _)
       have hpd : pApplyStep N E P (.pairInSystem p) = P := by
         simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr, hLp]
-      exact ⟨by dsimp only [pairInSystemTime]; omega,
-        by rw [hpd]; convert hI using 1; mem_frame,
+      exact ⟨by wram_omega, by rw [hpd]; convert hI using 1; mem_frame,
         by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
     | inr e =>
       have heE : e < E := by change N + e < N + E at hlp; omega
       have hbN : ((pairCand p Q).partnerBias p).toNat < N + 2 :=
         (Bool.toNat_le _).trans_lt (by omega)
-      have h0 : Fits w 0 := fits_zero w
       wram_exec * [c4Del, hLr, hLp, List.map_cons, List.head?_cons, Option.getD_some,
         show childCode N (.inr e) = N + e from rfl,
-        h0, show childCode N Hr ≠ N + E by omega, show ¬ N + e < N by omega,
+        show childCode N Hr ≠ N + E by omega, show ¬ N + e < N by omega,
         show N + e ≠ N + E by omega]
       wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩)) [haddrR, hI, hP, hbN]
         with x₁₂ ⟨I₁₂, r₁₂, f₁₂⟩
@@ -1003,8 +965,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
             (P.restrictAvoid N (Q / 8) ((pairCand p Q).partnerBias p).toNat 0) Hr := by
           simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr, hLp, hL₁, List.length_nil,
             eq_self, ↓reduceIte]
-        exact ⟨by dsimp only [pairInSystemTime, deleteConstraintTime, pDeleteEqnTime]; omega,
-          by rw [hpd]; convert I₁₃ using 1; mem_frame,
+        exact ⟨by wram_omega, by rw [hpd]; convert I₁₃ using 1; mem_frame,
           by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
       · have hl₁ : childCode N K₁ < N + E := childCode_lt (by rw [hL₁]; simp)
         wram_exec * [hL₁, hLp, List.map_cons, List.head?_cons, Option.getD_some,
@@ -1019,8 +980,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
             (.deleteUnitParam p e) := by
           simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr, hLp, hL₁, List.length_cons,
             Nat.add_one_ne_zero, ↓reduceIte]
-        exact ⟨by dsimp only [pairInSystemTime, deleteConstraintTime, pDeleteEqnTime]; omega,
-          by rw [hpd]; exact Iy,
+        exact ⟨by wram_omega, by rw [hpd]; exact Iy,
           by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
 
 end Cslib.Algorithms.WordRAM.Refuter4n

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Floor.Semifield
 
@@ -894,7 +895,7 @@ private theorem computableInPolyTime_makePreimageQuery :
   polytime [makePreimageQuery]
 
 private theorem computableInPolyTime_finishPreimageSearch :
-    ComputableInPolyTime finishPreimageSearch encPreimageSearchState (encOption encBits) := by
+    ComputableInPolyTime finishPreimageSearch encPreimageSearchState (encSilentOption encBits) := by
   have : ComputableInPolyTime
       (fun st : PreimageSearchState => st.cnf.formula.eval fun v => st.prefixBits.getD v false)
       encPreimageSearchState encBool :=
@@ -912,9 +913,7 @@ open SubexponentialSAT ComputableInPolyTime LocalMap
 
 private theorem numVars_le_length_encLocalMapQuery (q : LocalMap × List Bool) :
     q.1.numVars ≤ (encLocalMapQuery q).length := by
-  simp only [encLocalMapQuery, encLocalMap_apply, encLocalMapFields, length_encProd,
-    encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encLocalMapQuery, encLocalMap_apply, encLocalMapFields]
 
 open LocalMap in
 /-- **Declared-form local map preimage finder (Corollary C.2):** For every fixed locality bound
@@ -924,7 +923,7 @@ $\mathrm{poly}(L)$. -/
 public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     ∃ (T S : LocalMap × List Bool → ℕ) (A c e a b : ℕ),
       ComputableInO (fun q : LocalMap × List Bool => q.1.findPreimage k q.2)
-        encLocalMapQuery (encOption encBits) T S ∧
+        encLocalMapQuery (encSilentOption encBits) T S ∧
       (∀ q : LocalMap × List Bool,
         (T q : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars) *
           (((encLocalMapQuery q).length : ℝ) + 1) ^ e) + c) ∧
@@ -968,10 +967,8 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   have hstate : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
       (encPreimageSearchState (stateAt q i)).length ≤ B q := by
     intro q i hi
-    simp only [stateAt, encPreimageSearchState_apply, encPreimageSearchStateFields, length_encProd,
-      iterate_preimageStepWith_cnf, encBits_apply, length_prefixBits_iterate_preimageStepWith,
-      List.length_nil, Nat.zero_add, B]
-    omega
+    enc_len [stateAt, encPreimageSearchState_apply, encPreimageSearchStateFields,
+      iterate_preimageStepWith_cnf, length_prefixBits_iterate_preimageStepWith, B]
   let M (q : LocalMap × List Bool) : ℕ := p_mk * (B q + 1) ^ q_mk
   have hM_le : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
       (encProd encUnary encCNF (queryAt q i)).length ≤ M q :=
@@ -1013,9 +1010,9 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   -- Step 5: Post-compose with finishPreimageSearch
   obtain ⟨df, _, hdf⟩ := computableInPolyTime_finishPreimageSearch.exists_degree
   have hcomp : ComputableInO (fun q : LocalMap × List Bool => q.1.findPreimage k q.2)
-      encLocalMapQuery (encOption encBits) _ _ :=
+      encLocalMapQuery (encSilentOption encBits) _ _ :=
     (hdf.inO.comp hiter).of_enc_eq fun q =>
-      congrArg (encOption encBits)
+      congrArg (encSilentOption encBits)
         (LocalMap.findPreimageWith_eq_findPreimage hcount_valid q.1 q.2).symm
   -- Step 6: Polynomial bounds via PolyBounded
   let size (q : LocalMap × List Bool) : ℕ := (encLocalMapQuery q).length
@@ -1101,7 +1098,7 @@ public theorem exists_localMapPreimageFinder (k : ℕ) :
           q.1.Valid k = true ∧ x.length = q.1.numVars ∧ q.1.evalBits x = q.2) ∧
       (∀ q : LocalMap × List Bool, q.1.Valid k = true →
         ((find q).isSome = true ↔ 0 < q.1.preimageCount q.2)) ∧
-      ComputableInO find encLocalMapQuery (encOption encBits)
+      ComputableInO find encLocalMapQuery (encSilentOption encBits)
         (fun q => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars)⌉₊ *
           ((encLocalMapQuery q).length + 1) ^ e)
         (fun q => ((encLocalMapQuery q).length + 1) ^ b) := by

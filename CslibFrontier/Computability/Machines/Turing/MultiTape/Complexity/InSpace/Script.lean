@@ -9,15 +9,13 @@ module
 
 public import Cslib.Foundations.Data.PFunctor.Basic
 public import Cslib.Foundations.Data.PFunctor.Free
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.CallRecursion
 
 /-!
 # Scripts of calls
 
-A script is a decision tree of calls: it returns a value, or makes a request and goes on with the
-answer. A body of a recursion follows a script if its frames are the nodes of the script. Then the
-runs of the body are those of the script, and the correctness of a procedure with loops is a
-statement about a tree, without the recursion.
+A script returns a value or makes a request and continues with the reply. A body follows a
+script if its frames are the nodes of the script. This lets the correctness of a procedure
+with loops be stated in terms of a tree of replies.
 
 ## Main definitions
 
@@ -27,7 +25,6 @@ statement about a tree, without the recursion.
 ## Main results
 
 * `Turing.MultiTapeTM.Script.Follows.bind`: following a composed script.
-* `Turing.MultiTapeTM.Script.Follows.calls`: the runs of a body that follows a script.
 
 ## Implementation notes
 
@@ -37,8 +34,6 @@ Scripts are programs of the free monad `PFunctor.FreeM` over the signature of on
 public section
 
 namespace Turing.MultiTapeTM
-
-open CallStack
 
 /-- Scripts with requests `Q`, answers `β` and results `R`: free programs of one operation. -/
 abbrev Script (Q β R : Type) : Type := (PFunctor.monomial Q β).FreeM R
@@ -153,36 +148,6 @@ theorem Follows.mapAsk {Z Q' : Type} {view : Z × Option β → (Z × Q) ⊕ R} 
     induction p with
     | pure r => trivial
     | liftBind q next ih => exact ih
-
-variable {α φ : Type} {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
-  {encF : φ ↪ List Bool} {encS : σ ↪ List Bool} {a : α} {W n : ℕ} {l : List φ} {Z : Type}
-  {view : Z × Option β → (Z × Q) ⊕ β} {Ok : Z → Q → Prop} {frame : Z → φ} {child : Q → φ}
-  {oracle : Q → σ → β × σ} {Inv : σ → Prop}
-
-/-- **A body that follows a script runs it.** The first control `c₀` is answered like the first
-frame `c` of the script. Above the waiting frames `l` the body answers on the frames `frame z` by
-`view`, without a change of the state, and requests are answered by the runs of their frames. Only
-the frames that the script saves have to be short. -/
-theorem Follows.calls {p : Script Q β β} {c : Z × Option β} (hp : Follows view Ok p c)
-    {c₀ : φ × Option β} (h₀ : ∀ s, Inv s → body (((c₀, l), s), a) =
-      ((view c).map (fun q => (frame q.1, child q.2)) id, s))
-    (hbody : ∀ (c : Z × Option β) s, Inv s → body ((((frame c.1, c.2), l), s), a) =
-      ((view c).map (fun q => (frame q.1, child q.2)) id, s))
-    (hlen₀ : (encF c₀.1).length ≤ W) (hlen : ∀ z q, Ok z q → (encF (frame z)).length ≤ W)
-    (hS : ∀ s, Inv s → (encS s).length ≤ W)
-    (hchild : ∀ z q s, Ok z q → Inv s → Inv (oracle q s).2 ∧
-      ∃ n₁, (encF (frame z)).length + 1 + n₁ ≤ n ∧
-        Calls body encF encS a W (frame z :: l) ((child q, none), s) n₁ (oracle q s))
-    {s : σ} (hs : Inv s) : Calls body encF encS a W l (c₀, s) n (run oracle p s) := by
-  induction p generalizing c c₀ s with
-  | pure r =>
-    have hv : view c = .inr r := hp
-    exact .ret (by rw [h₀ s hs, hv]; rfl) hlen₀ (hS s hs)
-  | liftBind q next ih =>
-    obtain ⟨z, hv, hok, hnext⟩ := hp
-    obtain ⟨hs', n₁, hn₁, hrun⟩ := hchild z q s hok hs
-    exact .call (by rw [h₀ s hs, hv]; rfl) hlen₀ (hS s hs) hrun
-      (ih _ (hnext _) (hbody (z, some _)) (hlen z q hok) hs') hn₁ le_rfl
 
 end Script
 

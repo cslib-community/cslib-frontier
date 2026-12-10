@@ -15,16 +15,8 @@ public import CslibFrontier.Crypto.Computational.OneTimeSignature.ContainmentFre
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Init
 public import Mathlib.Data.Fin.Tuple.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.BitString.Weight
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Bool.Count
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Domination-free encodings and the Winternitz encoding
@@ -242,21 +234,10 @@ theorem winternitzDigitList_eq_ofFn (d n0 n1 m : ℕ) :
 private theorem radixDigitList_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => radixDigitList p.1 p.2.1 p.2.2)
       (encProd encNat (encProd encUnary encNat)) (encList encNat) := by
-  let encIn := encProd encNat (encProd encUnary encNat)
-  have hwidth : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1) encIn encUnary := by fun_prop
-  refine ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hwidth) ?_
-  have hd1 : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × ℕ => q.1.1 + 1)
-      (encProd encIn encUnary) encNat :=
-    ComputableInPolyTime.binary_add' (by fun_prop) (ComputableInPolyTime.const 1)
-  have hpow : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × ℕ => (q.1.1 + 1) ^ q.2)
-      (encProd encIn encUnary) encNat :=
-    ComputableInPolyTime.binary_pow' hd1 (by fun_prop)
-  have hxq : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × ℕ => q.1.2.2)
-      (encProd encIn encUnary) encNat := by fun_prop
-  have hdiv : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × ℕ => q.1.2.2 / (q.1.1 + 1) ^ q.2)
-      (encProd encIn encUnary) encNat :=
-    ComputableInPolyTime.binary_div.comp (hxq.prod hpow)
-  exact ComputableInPolyTime.binary_mod.comp (hdiv.prod hd1)
+  have _ : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × ℕ => (q.1.1 + 1) ^ q.2)
+      (encProd (encProd encNat (encProd encUnary encNat)) encUnary) encNat :=
+    ComputableInPolyTime.binary_pow' (by realize_ppt) (by realize_ppt)
+  realize_ppt [radixDigitList]
 
 /-- `winternitzDigitList` is computable in polynomial time when `d` and `m` are encoded in
 binary (`encNat`) and the digit counts `n0` and `n1` are encoded in unary (`encUnary`). -/
@@ -264,21 +245,9 @@ theorem winternitzDigitList_polyTime :
     ComputableInPolyTime
       (fun p : ℕ × ℕ × ℕ × ℕ => winternitzDigitList p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encNat (encProd encUnary (encProd encUnary encNat))) (encList encNat) := by
-  let encIn := encProd encNat (encProd encUnary (encProd encUnary encNat))
-  have hd : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × ℕ => p.1) encIn encNat := by fun_prop
-  have hn0 : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × ℕ => p.2.1) encIn encUnary := by fun_prop
-  have hn1 : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × ℕ => p.2.2.1) encIn encUnary := by fun_prop
-  have hm0 : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × ℕ => radixDigitList p.1 p.2.1 p.2.2.2)
-      encIn (encList encNat) :=
-    radixDigitList_polyTime.comp (hd.prod (hn0.prod (by fun_prop)))
-  have hcs : ComputableInPolyTime
-      (fun p : ℕ × ℕ × ℕ × ℕ => p.1 * p.2.1 - (radixDigitList p.1 p.2.1 p.2.2.2).sum)
-      encIn encNat :=
-    ComputableInPolyTime.binary_sub'
-      (ComputableInPolyTime.binary_mul' hd (ComputableInPolyTime.unary_to_binary.comp hn0))
-      (ComputableInPolyTime.binary_sum.comp hm0)
-  exact ComputableInPolyTime.listAppend' hm0
-    (radixDigitList_polyTime.comp (hd.prod (hn1.prod hcs)))
+  have _ := radixDigitList_polyTime
+  have _ := ComputableInPolyTime.binary_sum
+  realize_ppt [winternitzDigitList]
 
 private theorem radixDigits_one_val (n x : ℕ) (i : Fin n) :
     (radixDigits 1 n x i).val = (x.testBit i.val).toNat := by

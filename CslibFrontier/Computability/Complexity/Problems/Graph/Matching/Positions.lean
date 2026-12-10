@@ -49,7 +49,7 @@ vertices, with repetitions in either orientation erased. -/
 /-- An entry of the edge list joins two distinct declared vertices by an edge of `G`. -/
 theorem of_mem_edgeList {e : ℕ × ℕ} (he : e ∈ G.edgeList) :
     e ∈ G.edges ∧ e.1 ≠ e.2 ∧ e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices := by
-  have := List.mem_filter.mp ((List.eraseDupsBy_sublist _).subset he)
+  have := List.mem_filter.mp (List.eraseDupsBy_sublist.subset he)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at this
   exact ⟨this.1, this.2.1.1, this.2.1.2, this.2.2⟩
 
@@ -114,9 +114,9 @@ theorem exists_getD_edgeList_of_adj {u v : {v // v ∈ G.vertices}} (h : G.induc
   ∃ (hu : u ∈ G.vertices) (hw : w ∈ G.vertices), M.Adj ⟨u, hu⟩ ⟨w, hw⟩
 
 /-- The positions of the edges of a subgraph. -/
-noncomputable def positions (M : G.induced.Subgraph) : Finset ℕ := by
-  classical
-  exact (Finset.range G.edgeList.length).filter fun i =>
+noncomputable def positions (M : G.induced.Subgraph) : Finset ℕ :=
+  open scoped Classical in
+  (Finset.range G.edgeList.length).filter fun i =>
     AdjNat M (G.edgeList.getD i (0, 0)).1 (G.edgeList.getD i (0, 0)).2
 
 /-- Position membership is original subgraph adjacency at a valid normalized edge. -/

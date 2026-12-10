@@ -95,45 +95,48 @@ example :
 /-- The same bounds also apply to invalid destination and failed-call prefixes. -/
 example (input bits : List Bool) :
     (machine edge start verdict 1 moving).HaltsWithin input 10 ∧
-      (encState (encOption encBool) ((machine edge start verdict 1 moving).run input bits)).length
+      (encState (encSilentOption encBool)
+        ((machine edge start verdict 1 moving).run input bits)).length
         ≤ 61 := by
   have hlength (u v : Fin 3) (t : ℕ) (_ : t ≤ 1) :
-      (encOption encBool (edge.runFrom input (start u v) t)).length ≤ 2 := by
+      (encSilentOption encBool (edge.runFrom input (start u v) t)).length ≤ 2 := by
     cases edge.runFrom input (start u v) t with
     | none => decide
     | some answer => cases answer <;> decide
   exact ⟨haltsWithin edge start verdict 1 moving input,
-    length_run_le edge start verdict 1 moving input (encOption encBool) 2 hlength bits⟩
+    length_run_le edge start verdict 1 moving input (encSilentOption encBool) 2 hlength bits⟩
 
 private def budget (input : List Bool) : ℕ := Nat.log2 input.length + 10
 
 /-- An enclosing caller can load the boundary and decode the returned fuel in native space. -/
 example :
     ComputableInSpace (fun (r : Registers 3) => (machine edge start verdict 1 r).init)
-      (encRegisters 3) (encState (encOption encBool)) (fun r => (encRegisters 3 r).length) ∧
+      (encRegisters 3) (encState (encSilentOption encBool)) (fun r => (encRegisters 3 r).length) ∧
     ComputableInSpace (remainingFuel (N := 3) (τ := Option Bool))
-      (encState (encOption encBool)) (encOption encNat)
-      (fun s => (encState (encOption encBool) s).length) :=
+      (encState (encSilentOption encBool)) (encSilentOption encNat)
+      (fun s => (encState (encSilentOption encBool) s).length) :=
   ⟨init_budget edge start verdict 1 (of_inO ComputableInDegree.id'.inO_one),
-    remainingFuel_inSpace (encOption encBool)⟩
+    remainingFuel_inSpace (encSilentOption encBool)⟩
 
 private theorem edgeNext_inSpace :
-    ComputableInSpace edge.next (QueryMachine.encStateRead (encOption encBool))
-      (encOption encBool) (fun p => (QueryMachine.encStateRead (encOption encBool) p).length) :=
-  budget_optionSome (budget_optionGetD false (snd (encOption encBool) (encOption encBool)))
+    ComputableInSpace edge.next (QueryMachine.encStateRead (encSilentOption encBool))
+      (encSilentOption encBool)
+        (fun p => (QueryMachine.encStateRead (encSilentOption encBool) p).length) :=
+  budget_optionSome
+    (budget_optionGetD false (snd (encSilentOption encBool) (encSilentOption encBool)))
 
 /-- The same walk has native routines with one space envelope for all selector paths. -/
 private theorem routines : Nonempty (Routines (machine edge start verdict 1 moving)
     (fun _ : List Bool => (machine edge start verdict 1 moving).init) encBits budget) := by
   have hstart : ComputableInSpace (fun p : Fin 3 × Fin 3 => start p.1 p.2)
       (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat))
-      (encOption encBool) (fun p =>
+      (encSilentOption encBool) (fun p =>
         (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length) :=
     budget_const none
-  have hresult : ComputableInSpace id (encOption encBool) (encOption encBool)
-      (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
+  have hresult : ComputableInSpace id (encSilentOption encBool) (encSilentOption encBool)
+      (fun s => (encSilentOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
   refine Turing.DoubleCounting.BoundedWalk.exists_routines edge start verdict 1 moving
-    (encOption encBool) hstart (budget_const 0) edgeNext_inSpace
+    (encSilentOption encBool) hstart (budget_const 0) edgeNext_inSpace
     (budget_optionIsSome hresult) (budget_optionGetD false hresult) (fun _ => moving) ?_ ?_ ?_ ?_
   · exact (ComputableInSpace.budget_const moving)
   · intro input
@@ -144,7 +147,7 @@ private theorem routines : Nonempty (Routines (machine edge start verdict 1 movi
     have h : 6 ≤ 10 := by decide
     exact h.trans (Nat.le_add_left _ _)
   · intro input u v t _
-    have h : (encOption encBool (edge.runFrom input (start u v) t)).length ≤ 2 := by
+    have h : (encSilentOption encBool (edge.runFrom input (start u v) t)).length ≤ 2 := by
       cases edge.runFrom input (start u v) t with
       | none => decide
       | some answer => cases answer <;> decide
@@ -175,16 +178,17 @@ private def indexedEdge : QueryMachine (Option Bool) :=
 example :
     let initial := Runtime.entry indexedEdge runtimeStart verdict 1 false moving
     let M := Runtime.machine indexedEdge runtimeStart verdict 1 initial
-    let enc := Runtime.encState encBool (encOption encBool)
+    let enc := Runtime.encState encBool (encSilentOption encBool)
     let size s := (enc s).length
     ComputableInSpace M.query enc encNat size ∧
       ComputableInSpace M.halted enc encBool size ∧
-      ComputableInSpace Runtime.remainingFuel enc (encOption encNat) size := by
+      ComputableInSpace Runtime.remainingFuel enc (encSilentOption encNat) size := by
   intro initial M enc size
   refine ⟨Runtime.query_inSpace indexedEdge runtimeStart verdict 1 initial encBool
-    (encOption encBool) ?_,
-    Runtime.halted_inSpace indexedEdge runtimeStart verdict 1 initial encBool (encOption encBool),
-    Runtime.remainingFuel_inSpace encBool (encOption encBool)⟩
+    (encSilentOption encBool) ?_,
+    Runtime.halted_inSpace indexedEdge runtimeStart verdict 1 initial encBool
+      (encSilentOption encBool),
+    Runtime.remainingFuel_inSpace encBool (encSilentOption encBool)⟩
   exact of_finite (fun s : Option Bool => (s.getD false).toNat)
 
 /-- The same runtime transition machine re-enters a four-vertex graph and reads the original
@@ -214,16 +218,17 @@ example (input bits : List Bool) :
     let initial := Runtime.entry edge runtimeStart verdict 1 true r
     let M := Runtime.machine edge runtimeStart verdict 1 initial
     M.HaltsWithin input 12 ∧
-      (Runtime.encState encBool (encOption encBool) (M.run input bits)).length ≤ 83 := by
+      (Runtime.encState encBool (encSilentOption encBool) (M.run input bits)).length ≤ 83 := by
   intro r initial M
   have hcallee (u v : Fin 4) (t : ℕ) (_ : t ≤ 1) :
-      (encOption encBool (edge.runFrom input (runtimeStart true u.val v.val) t)).length ≤ 2 := by
+      (encSilentOption encBool (edge.runFrom input (runtimeStart true u.val v.val) t)).length ≤
+        2 := by
     cases edge.runFrom input (runtimeStart true u.val v.val) t with
     | none => decide
     | some answer => cases answer <;> decide
   refine ⟨Runtime.haltsWithin edge runtimeStart verdict 1 true r input,
     (Runtime.length_run_le edge runtimeStart verdict 1 true r input bits encBool
-      (encOption encBool) 2 hcallee).trans ?_⟩
+      (encSilentOption encBool) 2 hcallee).trans ?_⟩
   decide
 
 private def runtimeDimension (p : Bool × ℕ) := if p.1 then 4 else 2
@@ -236,10 +241,10 @@ private def runtimeRegisters (p : Bool × ℕ) : Registers (runtimeDimension p) 
 example :
     let enc := encProd encBool encNat
     ComputableInSpace (fun p => Runtime.entry edge runtimeStart verdict 1 p.1 (runtimeRegisters p))
-      enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
+      enc (Runtime.encState encBool (encSilentOption encBool)) (fun p => (enc p).length) := by
   intro enc
   have hcontext := fst encBool encNat
-  refine Runtime.entry_budget edge runtimeStart verdict 1 encBool (encOption encBool)
+  refine Runtime.entry_budget edge runtimeStart verdict 1 encBool (encSilentOption encBool)
     hcontext (budget_finite (fun b : Bool => if b then 4 else 2) hcontext)
     ?_ ?_ (snd encBool encNat)
   · exact budget_const 0
@@ -255,11 +260,11 @@ example :
     ComputableInSpace
       (fun (enabled, rank, fuel) => Runtime.entryRanks edge runtimeStart verdict 1 enabled
         (runtimeDimension_pos (enabled, 0)) rank (if enabled then 3 else 1) fuel)
-      enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
+      enc (Runtime.encState encBool (encSilentOption encBool)) (fun p => (enc p).length) := by
   intro enc
   have hcontext := fst encBool (encProd encNat encNat)
   have hdata := snd encBool (encProd encNat encNat)
-  exact Runtime.entryRanks_budget edge runtimeStart verdict 1 encBool (encOption encBool)
+  exact Runtime.entryRanks_budget edge runtimeStart verdict 1 encBool (encSilentOption encBool)
     (fun p => runtimeDimension_pos (p.1, 0)) hcontext
     (budget_finite (fun b : Bool => if b then 4 else 2) hcontext) (fst' hdata)
     (budget_finite (fun b : Bool => if b then 3 else 1) hcontext) (snd' hdata)
@@ -285,7 +290,7 @@ example :
     ComputableInSpace (fun p => M.next
       (⟨p.1, runtimeDimension p, Nat.zero_lt_of_lt (dest p).isLt,
         .call (runtimeRegisters p) (dest p) p.2 (callee p)⟩, some p.1, false))
-      enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
+      enc (Runtime.encState encBool (encSilentOption encBool)) (fun p => (enc p).length) := by
   intro enc dest callee initial M
   have hflag := fst encBool encNat
   have hclock := snd encBool encNat
@@ -293,16 +298,16 @@ example :
   have hdest := budget_finite (encC := encNat) (fun b : Bool => if b then 3 else 1) hflag
   have hregisters := registersWord_budget (r := runtimeRegisters)
     (budget_const 0) hdest hclock
-  have hresult : ComputableInSpace id (encOption encBool) (encOption encBool)
-      (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
-  have hcallee := budget_finite (encC := encOption encBool)
+  have hresult : ComputableInSpace id (encSilentOption encBool) (encSilentOption encBool)
+      (fun s => (encSilentOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
+  have hcallee := budget_finite (encC := encSilentOption encBool)
     (fun b : Bool => if b then some true else none) hflag
   have hwalk := advanceCall_budget (r := runtimeRegisters) (v := dest)
     edgeNext_inSpace (budget_optionIsSome hresult) (budget_optionGetD false hresult)
     hdim hregisters hdest hclock hcallee (budget_optionSome hflag)
     (budget_const false)
   refine (Runtime.state_budget (positive := fun p => Nat.zero_lt_of_lt (dest p).isLt)
-    encBool (encOption encBool) hflag hdim hwalk).of_enc_eq fun p => ?_
+    encBool (encSilentOption encBool) hflag hdim hwalk).of_enc_eq fun p => ?_
   dsimp only [M]
   rw [Runtime.machine_next_call]
   rfl
@@ -319,7 +324,7 @@ example :
     ComputableInSpace (fun p => M.next
       (⟨p.1, runtimeDimension p, Nat.zero_lt_of_lt (runtimeRegisters p).current.isLt,
         .choose (runtimeRegisters p) (reader p)⟩, none, false))
-      enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
+      enc (Runtime.encState encBool (encSilentOption encBool)) (fun p => (enc p).length) := by
   intro enc reader initial M
   have hctx := fst encBool encNat
   have hdim := budget_finite (encC := encNat) (fun b : Bool => if b then 4 else 2) hctx
@@ -335,14 +340,14 @@ example :
   have hstart (v : (p : Bool × ℕ) → Fin (runtimeDimension p))
       (_ : ComputableInSpace (fun p => (v p).val) enc encNat (fun p => (enc p).length)) :
       ComputableInSpace (fun p => runtimeStart p.1 (runtimeRegisters p).current.val (v p).val)
-        enc (encOption encBool) (fun p => (enc p).length) :=
+        enc (encSilentOption encBool) (fun p => (enc p).length) :=
     budget_finite (fun b : Bool => if b then none else some false) hctx
   have hwalk := advanceChoice_budget (dimension := runtimeDimension) (r := runtimeRegisters)
     (reader := reader) (start := fun p u v => runtimeStart p.1 u.val v.val) 1
     hdim hregisters hreader (budget_const false) hstart
   refine (Runtime.state_budget
     (positive := fun p => Nat.zero_lt_of_lt (runtimeRegisters p).current.isLt)
-    encBool (encOption encBool) hctx hdim hwalk).of_enc_eq fun p => ?_
+    encBool (encSilentOption encBool) hctx hdim hwalk).of_enc_eq fun p => ?_
   dsimp only [M]
   rw [Runtime.machine_next_choice]
 
@@ -350,13 +355,13 @@ example :
 at a different dimension and with an input-dependent callee reply. -/
 example :
     let initial := Runtime.entry edge runtimeStart verdict 1 false moving
-    let enc := Runtime.encStep encBool (encOption encBool)
+    let enc := Runtime.encStep encBool (encSilentOption encBool)
     ComputableInSpace (Runtime.machine edge runtimeStart verdict 1 initial).next
-      enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
+      enc (Runtime.encState encBool (encSilentOption encBool)) (fun p => (enc p).length) := by
   intro initial enc
-  have hresult : ComputableInSpace id (encOption encBool) (encOption encBool)
-      (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
-  exact Runtime.next_inSpace edge runtimeStart verdict 1 initial encBool (encOption encBool)
+  have hresult : ComputableInSpace id (encSilentOption encBool) (encSilentOption encBool)
+      (fun s => (encSilentOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
+  exact Runtime.next_inSpace edge runtimeStart verdict 1 initial encBool (encSilentOption encBool)
     (budget_finite (fun b : Bool => if b then none else some false)
       (fst encBool (encProd encNat encNat)))
     edgeNext_inSpace (budget_optionIsSome hresult) (budget_optionGetD false hresult)

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.Signing
 public import CslibFrontier.Crypto.Computational.MLDSA.ResponseBinding
 public import CslibFrontier.Probability.RejectionSampling
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Simulation of one ML-DSA signing attempt with a fresh challenge
@@ -115,6 +115,36 @@ theorem signingMaskLaw_apply_le [NeZero P.q] (hγ : 0 < P.γ₁) (hq : 2 * P.γ�
   classical
   simp only [signingMaskLaw, PMF.uniformOfFinset_apply, mask_card P hγ hq, Nat.cast_pow]
   split <;> simp
+
+/-- The ideal signing mask law is the pushforward of uniform signed integer vectors in
+`(-γ₁, γ₁]` into `ZMod q`. -/
+theorem signingMaskLaw_eq_map_Ioc
+    [Nonempty ↥(Finset.Ioc (-(P.γ₁ : ℤ)) P.γ₁)]
+    (hγ : 0 < P.γ₁) (hq : 2 * P.γ₁ < P.q) :
+    signingMaskLaw P hγ =
+      (PMF.uniformOfFintype (Fin P.ℓ → Fin P.n → Finset.Ioc (-(P.γ₁ : ℤ)) P.γ₁)).map
+        fun r i j => ((r i j).val : ZMod P.q) := by
+  classical
+  have : NeZero P.q := ⟨by lia⟩
+  let pack (r : Fin P.ℓ → Fin P.n → Finset.Ioc (-(P.γ₁ : ℤ)) P.γ₁) : ↥(maskSet P) :=
+    ⟨fun i j => ((r i j).val : ZMod P.q), (mem_intervalVectors P).2 fun i j => by
+      have hj := Finset.mem_Ioc.mp (r i j).property
+      exact ⟨(r i j).val, ⟨by lia, hj.2⟩, rfl⟩⟩
+  have centered (x : Finset.Ioc (-(P.γ₁ : ℤ)) P.γ₁) : (x.val : ZMod P.q).valMinAbs = x.val :=
+    (ZMod.valMinAbs_spec _ _).2 ⟨rfl, by
+      have hx := Finset.mem_Ioc.mp x.property
+      exact ⟨by lia, by lia⟩⟩
+  have inj : Function.Injective pack := fun r t h => funext₂ fun i j => Subtype.ext <| by
+    simpa only [pack, centered] using
+      congrArg (fun v : ↥(maskSet P) => (v.val i j).valMinAbs) h
+  have onto : Function.Surjective pack := fun y => by
+    choose x hx eq using (mem_intervalVectors P).mp y.property
+    refine ⟨fun i j => ⟨x i j, Finset.mem_Ioc.mpr ⟨by have := (hx i j).1; lia, (hx i j).2⟩⟩,
+      Subtype.ext (funext₂ eq)⟩
+  let _ : Nonempty ↥(maskSet P) := Finset.nonempty_coe_sort.mpr (mask_nonempty P hγ)
+  have law := PMF.uniformOfFintype_finset_map_val (maskSet P)
+  rw [← PMF.uniformOfFintype_map_equiv (Equiv.ofBijective pack ⟨inj, onto⟩), PMF.map_comp] at law
+  exact law.symm
 
 /-- The signing attempt with an ideal, coefficientwise uniform mask and the given fresh
 challenge. On success it emits the high bits of the original commitment `A y` and the

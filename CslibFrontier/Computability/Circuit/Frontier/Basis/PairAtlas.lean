@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -656,19 +656,16 @@ theorem nonnegRank_andXorMatrix_real :
           ⟨k, (Finset.mem_filter.mp hi).2, (Finset.mem_filter.mp hj).2⟩
         by_contra hf
         simp [Communication.communicationMatrix, hf] at hne
-    have hsub : supp ⊆ Finset.univ.biUnion rect := fun ⟨i, j⟩ hp => by
-      have hne : (T * U) i j ≠ 0 := by
-        simp [hTU, Communication.communicationMatrix, (Finset.mem_filter.mp hp).2]
-      obtain ⟨k, hik, hkj⟩ := (Matrix.mul_apply_ne_zero_iff_of_nonneg hT hU i j).1 hne
-      exact Finset.mem_biUnion.2 ⟨k, Finset.mem_univ k,
-        Finset.mem_product.2 ⟨Finset.mem_filter.2 ⟨Finset.mem_univ i, hik⟩,
-          Finset.mem_filter.2 ⟨Finset.mem_univ j, hkj⟩⟩⟩
     have h8 : 8 ≤ 2 * r :=
-      calc 8 = supp.card := by decide
-        _ ≤ (Finset.univ.biUnion rect).card := Finset.card_le_card hsub
-        _ ≤ ∑ k : Fin r, (rect k).card := Finset.card_biUnion_le
-        _ ≤ ∑ _k : Fin r, 2 := Finset.sum_le_sum fun k _ => hrect_le k
-        _ = 2 * r := by simp [mul_comm]
+      (by decide : 8 = supp.card).trans_le <|
+        (Finset.card_le_card_mul_of_forall_exists (t := Finset.univ) rect (fun ⟨i, j⟩ hp => by
+          have hne : (T * U) i j ≠ 0 := by
+            simp [hTU, Communication.communicationMatrix, (Finset.mem_filter.mp hp).2]
+          obtain ⟨k, hik, hkj⟩ := (Matrix.mul_apply_ne_zero_iff_of_nonneg hT hU i j).1 hne
+          exact ⟨k, Finset.mem_univ k, Finset.mem_product.2
+            ⟨Finset.mem_filter.2 ⟨Finset.mem_univ i, hik⟩,
+              Finset.mem_filter.2 ⟨Finset.mem_univ j, hkj⟩⟩⟩)
+          fun k _ => hrect_le k).trans_eq (by simp [mul_comm])
     exact_mod_cast (by omega : 4 ≤ r)
 
 end Cslib.Circuits.Frontier.Basis

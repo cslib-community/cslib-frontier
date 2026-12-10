@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.Space
 
 /-!
 # Circuits for nondeterministic logarithmic space
@@ -104,6 +105,7 @@ open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace in
 /-- A deterministic machine computes the binary wire address of a matrix entry within the common
 space budget of its binary parameters. Wire addresses `2n` and `2n + 1` are the shared constants
 false and true. The machine uses only the input length and two vertex addresses. -/
+@[local fun_prop]
 theorem STCON.matrixWire_address_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (D : ℕ) {n u v : α → ℕ} (hn : ComputableInSpace n enc encNat S)
     (hu : ComputableInSpace u enc encNat S) (hv : ComputableInSpace v enc encNat S) :
@@ -113,23 +115,11 @@ theorem STCON.matrixWire_address_budget {α : Type} {enc : α ↪ List Bool} {S 
   have hi := queryIndex_budget (k := k) hB hu
   have hbound := vertexBound_budget (k := k) hB
   have hbad := bad_budget (k := k) (State := State) hB hn hu
-  have he (b : Option Bool) := edgeWithSymbol_budget ntm hB hn hu hv (budget_const b)
-  have hfalse := budget_natAdd hn hn
-  have htrue := budget_natSucc hfalse
-  have hoff := budget_natAdd hn hi
-  have hsink := budget_ite hbad htrue hfalse
-  have habsent := budget_ite (he none) htrue hfalse
-  have hread := budget_ite (he (some false)) (budget_ite (he (some true)) htrue hoff)
-    (budget_ite (he (some true)) hi hfalse)
-  have hentry := budget_iteProp (budget_natLt hi hn) hread habsent
-  refine (budget_iteProp (budget_natEq hu hv) htrue
-    (budget_iteProp (budget_natLt hv hbound) hentry hsink)).of_enc_eq fun a => ?_
-  by_cases huv : u a = v a
-  · simp [matrixWire, huv]
-  · by_cases hlt : v a < vertexBound (k := k) (radix D (n a))
-    · simp [matrixWire, huv, hlt, symbolWire_address]
-    · cases hb : bad (k := k) (State := State) (radix D (n a)) (n a) (u a) <;>
-        simp [matrixWire, huv, hlt, hb]
+  have h0 := edgeWithSymbol_budget ntm hB hn hu hv (budget_const (some false))
+  have h1 := edgeWithSymbol_budget ntm hB hn hu hv (budget_const (some true))
+  have hN := edgeWithSymbol_budget ntm hB hn hu hv (budget_const none)
+  simp only [matrixWire, apply_ite (Sum.elim Fin.val _), Sum.elim_inr, symbolWire_address]
+  space
 
 private noncomputable def adjacencyWire (D n : ℕ) (ij : Fin (vertices k D n * vertices k D n)) :
     Fin (n + n) ⊕ Bool :=
@@ -239,11 +229,8 @@ private theorem routedWire_budget {α : Type} {enc : α ↪ List Bool} {S : α �
     (D : ℕ) {n i : α → ℕ} (hn : ComputableInSpace n enc encNat S)
     (hi : ComputableInSpace i enc encNat S) :
     ComputableInSpace (fun a => routedWire ntm D (n a) (i a)) enc encNat S := by
-  have hN := budget_natSucc (vertexBound_budget (k := k) (radix_budget D hn))
-  have hNN := budget_natMul hN hN
-  exact budget_iteProp (budget_natLt hi hNN)
-    (STCON.matrixWire_address_budget ntm D hn (budget_natDiv hi hN) (budget_natMod hi hN))
-    (budget_natAdd (budget_natAdd (budget_natAdd hn hn) (budget_const 2)) (budget_natSub hi hNN))
+  have := vertexBound_budget (k := k) (radix_budget D hn)
+  space [routedWire]
 
 private theorem code_project {n m : ℕ} (c : Circuit Unbounded.signature n m) (i : Fin m) :
     ((Circuit.wiring _ (fun _ : Fin 1 => i)).comp c).code =
@@ -301,15 +288,15 @@ private theorem finalWire_logspace (nD : ℕ) :
   have hn := unaryToBinary_inSpace (ComputableInLogSpace.id (encIn := encUnary))
   have hB := radix_budget nD hn
   have hbound := vertexBound_budget (k := k) hB
-  have hN := budget_natSucc hbound
-  have hi := budget_natAdd hbound (budget_natMul hN (startID_budget ntm hB))
+  have hstart := startID_budget ntm hB
   have ht := unaryToBinary_inSpace (rounds_logspace (k := k) nD)
-  have hM := budget_natSucc hN
-  have hround := budget_natMul (budget_natPred ht) (budget_natMul (budget_natPow hN 2) hM)
-  have haddr := budget_natAdd (budget_natAdd (budget_natAdd (budget_natMul hN hN) hround)
-    (budget_natMul hi hM)) hN
-  obtain ⟨t, c, h, _⟩ := routedWire_budget ntm nD hn
-    (budget_iteProp (budget_natEq ht (budget_const 0)) hi haddr)
+  have hsq : ComputableInSpace (fun n =>
+      let B := radix nD n
+      let N := vertices k nD n
+      squareOutputWire N (Nat.clog 2 N) (vertexBound (k := k) B + N * startID ntm B))
+      encUnary encNat (fun n => Nat.log2 (encUnary n).length) := by
+    space [squareOutputWire]
+  obtain ⟨t, c, h, _⟩ := routedWire_budget ntm nD hn hsq
   exact ⟨t, c, h⟩
 
 private theorem acceptanceCircuit_uniform :

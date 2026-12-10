@@ -19,13 +19,16 @@ import Mathlib.Data.List.Nodup
 * `List.length_flatMap_le`: blocks of bounded length have bounded total length.
 * `List.length_flatMap_of_forall_length_eq`: blocks of a common length `k` have total length
   `|l| k`.
+* `List.take_flatMap_of_forall_length_eq`: taking a whole number of common-length blocks commutes
+  with flattening them.
 * `List.decide_mem_eq_any`: membership as a scan of the list.
 * `List.not_any_one_lt_countP_iff_nodup`: duplicate-freeness as a scan of the list.
 * `List.count_true_map_beq`: counting true equality indicators counts occurrences.
 * `List.countP_and_not_add_countP_and`: members satisfying one predicate split by whether
   they satisfy another.
-* `List.existsUnique_fin_of_countP_eq_one`, `List.existsUnique_mem_of_countP_eq_one`: a Boolean
-  predicate with `countP` equal to `1` holds at a unique list index and at a unique member.
+* `List.existsUnique_fin_of_countP_eq_one`, `List.existsUnique_mem_of_countP_eq_one`,
+  `List.countP_eq_one_of_unique`: equivalence between `countP` equal to `1` and a unique list
+  index or member (under `Nodup`) satisfying a Boolean predicate.
 -/
 
 public section
@@ -51,6 +54,24 @@ theorem List.length_flatMap_of_forall_length_eq {α β : Type*} {l : List α} {f
   | cons a l ih =>
     rw [List.flatMap_cons, List.length_append, List.length_cons, Nat.succ_mul,
       h a List.mem_cons_self, ih fun b hb => h b (List.mem_cons_of_mem _ hb), Nat.add_comm]
+
+/-- If every block has length `k`, taking `n` complete blocks from their concatenation is the
+concatenation of the first `n` blocks. -/
+theorem List.take_flatMap_of_forall_length_eq {α β : Type*} {l : List α} {f : α → List β}
+    {k : ℕ} (n : ℕ) (h : ∀ a ∈ l, (f a).length = k) :
+    (l.flatMap f).take (k * n) = (l.take n).flatMap f := by
+  induction l generalizing n with
+  | nil => simp
+  | cons a l ih =>
+    cases n with
+    | zero => rfl
+    | succ n =>
+      simp only [List.flatMap_cons, List.take_succ_cons]
+      rw [Nat.mul_succ,
+        show k * n + k = (f a).length + k * n by
+          rw [h a List.mem_cons_self, Nat.add_comm],
+        List.take_length_add_append,
+        ih n (fun b hb => h b (List.mem_cons_of_mem _ hb))]
 
 /-- Membership in a list as a scan of the list, the form in which polynomial-time membership tests
 are certified. -/
@@ -147,3 +168,19 @@ theorem List.existsUnique_mem_of_countP_eq_one {α : Type*} {l : List α} {p : �
       rcases List.mem_cons.mp hc with rfl | hctl
       · exact absurd hpc (by rw [hpa]; decide)
       · exact hbuniq c ⟨hctl, hpc⟩
+
+/-- If `l` has no duplicates and `a` is the unique member of `l` satisfying `p`, then
+`l.countP p = 1`. -/
+theorem List.countP_eq_one_of_unique {α : Type*} {l : List α} {p : α → Bool}
+    {a : α} (hl : l.Nodup) (ha : a ∈ l) (hpa : p a = true)
+    (huniq : ∀ b ∈ l, p b = true → b = a) : l.countP p = 1 := by
+  induction l with
+  | nil => cases ha
+  | cons x tl ih =>
+    rw [List.nodup_cons] at hl
+    rcases List.mem_cons.mp ha with rfl | hatl
+    · rw [List.countP_cons_of_pos hpa, List.countP_eq_zero.mpr fun b hb hpb =>
+        hl.1 (huniq b (List.mem_cons_of_mem _ hb) hpb ▸ hb)]
+    · have hpx : ¬ p x = true := fun h => hl.1 (huniq x List.mem_cons_self h ▸ hatl)
+      rw [List.countP_cons_of_neg hpx]
+      exact ih hl.2 hatl fun b hb hpb => huniq b (List.mem_cons_of_mem _ hb) hpb

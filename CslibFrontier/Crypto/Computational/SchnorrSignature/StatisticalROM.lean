@@ -17,9 +17,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 
 `schnorrEncodedROMScheme` takes its key law and scalar-nonce law as parameters. The native
 scheme `schnorrNativeROMScheme` samples with `schnorrSigKeyGen` and `sampleExp`, each within
-statistical distance `2⁻ⁿ` of the ideal uniform law, and the typed Fiat–Shamir bound
-(`succProbability_eufCmaGame_schnorrWordROMScheme_le`) is proved for the ideal laws. This module
-moves a forger from the actual laws to the ideal ones in the existing EUF-CMA game:
+statistical distance `2⁻ⁿ` of the ideal uniform law, and the sampled-simulator word bound
+(`succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le`) is proved for the ideal game. This
+module moves a forger from the actual laws to the ideal ones in the existing EUF-CMA game:
 
 * each signing call pays one nonce error, with the forger's output, the shared hash cache and the
   signing log all retained; hash calls pay nothing, because their transitions are identical;
@@ -87,14 +87,14 @@ theorem closeTo_runWith_schnorrEncodedROMScheme
 one error per signing call. The final verification uses the same cache; repeated signing requests
 remain allowed. The right side is the existing canonical word game, with total outer signature
 decoding. -/
-theorem closeTo_eufCmaGame_schnorrNativeROMScheme (hm : 2 ^ m ≤ F.order d)
+theorem closeTo_eufCmaGame_schnorrNativeROMScheme
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
     CloseTo (eufCmaGame (F.schnorrNativeROMScheme n d m) A)
-      (eufCmaGame (F.schnorrWordROMScheme d hm) (F.schnorrDecodedForger d A))
+      (eufCmaGame (F.schnorrWordROMScheme d m) (F.schnorrDecodedForger d A))
       ((Qs + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
   unfold schnorrNativeROMScheme
-  rw [← F.eufCmaGame_schnorrEncodedROMScheme_eq d hm A]
+  rw [← F.eufCmaGame_schnorrEncodedROMScheme_eq d A]
   have hhandler (sk : List Bool) :
       handler (F.schnorrEncodedROMScheme d m (ProbComp.eval (F.schnorrSigKeyGen n d))
         ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk =
@@ -127,7 +127,7 @@ and nonce laws of the native scheme before statistical transport. -/
 theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
     (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
-    (width : ℕ → ℕ) (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
+    (width : ℕ → ℕ)
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
@@ -142,7 +142,7 @@ theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
         CloseTo
           (wordEufCmaGame (encBitString (width n))
             (F.schnorrNativeROMScheme n (description n) (width n)) (program n))
-          (eufCmaGame (F.schnorrWordROMScheme (description n) (hwq n))
+          (eufCmaGame (F.schnorrWordROMScheme (description n) (width n))
             (F.schnorrDecodedForger (description n) A))
           ((budget + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
   obtain ⟨genC, genD, hgenLength⟩ := F.isPPTOn_schnorrSigKeyGen.length_le
@@ -159,6 +159,6 @@ theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
   obtain ⟨hbudget, heq⟩ := hgame n (BitString (width n)) (encBitString (width n))
     (F.schnorrNativeROMScheme n (description n) (width n)) rfl
   exact ⟨hbudget, heq ▸ F.closeTo_eufCmaGame_schnorrNativeROMScheme (description n) n (width n)
-    (hwq n) _ hbudget⟩
+    _ hbudget⟩
 
 end Cslib.Crypto.PrimeOrderGroupFamily

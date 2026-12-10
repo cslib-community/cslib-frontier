@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -75,20 +76,13 @@ open Classical in
 theorem card_filter_stateRootError_ne_zero_le {θ : ℝ} (hθ : 0 < θ) (S : Finset ι) {K : ℕ}
     (hK : 0 < K) (a b : State ι) :
     #{y ∈ S | kind.stateRootError θ S K a b y ≠ 0} ≤ 2 * K := by
-  classical
   let A := {y ∈ S | kind.eval θ (a.row y 0) (firstRank S K a.defaultValue a.row) ≠ 0}
   let B := {y ∈ S | kind.eval θ (b.row y 0) (firstRank S K b.defaultValue b.row) ≠ 0}
-  let D := {y ∈ S | kind.stateRootError θ S K a b y ≠ 0}
-  have hsub : D ⊆ A ∪ B := fun y hy => by
-    obtain ⟨hyS, hy⟩ := mem_filter.mp hy
-    by_cases ha : kind.eval θ (a.row y 0) (firstRank S K a.defaultValue a.row) = 0
-    · exact mem_union_right _
-        (mem_filter.mpr ⟨hyS, fun hb => hy (by simp [stateRootError, ha, hb])⟩)
-    · exact mem_union_left _ (mem_filter.mpr ⟨hyS, ha⟩)
-  change #D ≤ 2 * K
   have hA : #A < K := kind.card_filter_eval_ne_zero_lt hθ hK
   have hB : #B < K := kind.card_filter_eval_ne_zero_lt hθ hK
-  have h := (card_le_card hsub).trans (card_union_le A B)
+  have h : #{y ∈ S | kind.stateRootError θ S K a b y ≠ 0} ≤ #A + #B :=
+    card_filter_le_add S fun y _ hy => or_iff_not_imp_left.mpr fun ha hb =>
+      hy (by simp [stateRootError, not_ne_iff.mp ha, hb])
   omega
 
 /-- A row-dependent pointwise envelope costs only the union support, not the ambient width. -/

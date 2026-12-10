@@ -172,6 +172,18 @@ theorem linearShare_smul (P : MonotoneSpanProgram F Party) (c : F) (k : LinearKe
   simp only [linearShare, ← Matrix.mulVec_smul]
   exact congrArg _ (Matrix.smul_cons c secret k).symm
 
+/-- Additivity of `linearReconstruct` on arbitrary share profiles (including additive tampering
+offsets that need not be valid sharings). -/
+theorem linearReconstruct_add (P : MonotoneSpanProgram F Party) (s : Finset Party)
+    (v₁ v₂ : (i : s) → LinearShare P i.val) :
+    linearReconstruct P s (v₁ + v₂) =
+      linearReconstruct P s v₁ + linearReconstruct P s v₂ := by
+  classical
+  simp only [linearReconstruct]
+  split_ifs
+  · simp only [Pi.add_apply, dotProduct_add, Finset.sum_add_distrib]
+  · simp
+
 /-- Reconstructing the pointwise sum of two Construction 22.2 sharings over an accepted
 coalition `s` recovers `secret₁ + secret₂` (Remark 22.15, [BonehShoup2023], p. 982). -/
 theorem linearReconstruct_linearShare_add (P : MonotoneSpanProgram F Party)

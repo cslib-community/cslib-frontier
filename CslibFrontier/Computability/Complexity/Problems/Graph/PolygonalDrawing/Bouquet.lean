@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.BouquetOrder
-public import CslibFrontier.Foundations.Geometry.Polygonal.Noncrossing
-public import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder
-public import CslibFrontier.Foundations.Geometry.Polygonal.Translation
+public import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
+public import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
+public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 
 /-!
 # Polygonal drawings of arbitrary bouquets of indexed loops

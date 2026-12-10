@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Complexity.Classes.Time.AcceptCount
 public import CslibFrontier.Computability.Complexity.Classes.FunctionTime
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Time
+import CslibFrontier.Foundations.Data.Nat.SqrtLog
 
 /-!
 # Exact counting before decision-class comparisons

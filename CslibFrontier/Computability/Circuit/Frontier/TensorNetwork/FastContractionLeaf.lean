@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # The leaves of the fast contraction algorithm
@@ -349,25 +350,25 @@ theorem leafCertificate_le
     omega
   have hpacket (v : List ℕ × VertexDesc T) (hv : v ∈ x.net.vertices) (d : PacketDesc)
       (hd : v.2 = .inr d) :
-      ∀ y, SumOps.galois.Reduced (d.1.p, d.1.fl) y → (encList encNat y).length ≤ Rv := by
+      ∀ y, SumOps.galois.Reduced (d.ctx.p, d.ctx.fl) y → (encList encNat y).length ≤ Rv := by
     intro y hy
     have h := SumOps.length_encList_le_of_galois_reduced hy
     simp only at h
     have h1 := length_vertex_le encT hv
-    rw [length_encProd, hd, length_encSum] at h1
-    simp only [Sum.elim_inr] at h1
-    have h2 : (PacketCtx.enc d.1).length ≤ n := by
-      have := length_encProd (enc₁ := PacketCtx.enc)
-        (enc₂ := encProd (encList (encProd encBool encNat)) (encList encUnary)) d
-      change (encPacketDesc d).length = _ at this
+    rw [length_encProd, hd, length_encSum, Sum.elim_inr] at h1
+    have h2 : (PacketCtx.enc d.ctx).length ≤ n := by
+      have : (PacketCtx.enc d.ctx).length ≤ (encPacketDesc d).length := by
+        enc_len [encPacketDesc_apply, encPacketDescFields]
       omega
-    have hpd : d.1.p ≤ cp * (n + 1) ^ dp := by
-      have := hp d.1
+    have hpd : d.ctx.p ≤ cp * (n + 1) ^ dp := by
+      have := hp d.ctx
       rw [encUnary_apply, List.length_replicate] at this
       exact this.trans (mul_pow_le_of_le (by omega))
-    have hfd : d.1.fl.length ≤ cf * (n + 1) ^ df :=
-      (length_le_length_encList encNat d.1.fl).trans ((hf d.1).trans (mul_pow_le_of_le (by omega)))
-    have : d.1.fl.length * (2 * d.1.p + 3) ≤ cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) :=
+    have hfd : d.ctx.fl.length ≤ cf * (n + 1) ^ df :=
+      (length_le_length_encList encNat d.ctx.fl).trans
+        ((hf d.ctx).trans (mul_pow_le_of_le (by omega)))
+    have : d.ctx.fl.length * (2 * d.ctx.p + 3) ≤
+        cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) :=
       Nat.mul_le_mul hfd (by omega)
     omega
   -- The entries.
@@ -465,8 +466,9 @@ and at most `2 ^ (⌊log₂ s⌋ / 32768)` row ports (`modes_le_of_packetShape`,
 `rowPorts_le_of_packetShape`). -/
 def PacketShape (x : Call T) : Prop :=
   ∀ v ∈ x.net.vertices, ∀ d : PacketDesc, v.2 = .inr d →
-    d.1.i < d.1.a ∧ d.1.a ≤ Nat.log 2 x.scale / 32768 ∧ d.1.tiles = 2 ^ (d.1.i + 1) ∧
-      d.1.nb ≤ x.prec ∧ (∀ y ∈ d.2.1, y.2 < 2 ^ d.1.a) ∧ ((d.2.1.filter (·.1)).map (·.2)).Nodup
+    d.ctx.i < d.ctx.a ∧ d.ctx.a ≤ Nat.log 2 x.scale / 32768 ∧
+      d.ctx.tiles = 2 ^ (d.ctx.i + 1) ∧ d.ctx.nb ≤ x.prec ∧
+      (∀ y ∈ d.ports, y.2 < 2 ^ d.ctx.a) ∧ ((d.ports.filter (·.1)).map (·.2)).Nodup
 
 /-- **A call on a root network has no packets**: its descriptors are those of a network
 `G`, by `rootNet G`. -/
@@ -488,28 +490,29 @@ vertex keeps its descriptor, at a precision that only grows, and a new packet ha
 as its number of exponents per tile, and the slots of the packing, distinct within a packet. -/
 theorem packetShape_child {x : Call T} (hx : WF x) (ha : active x = true) (hs : PacketShape x)
     {c : State} (hc : c ∈ children x) : PacketShape (child x nativeMk c) := by
+  rcases c with ⟨j, i, β, g⟩
   -- The builder at a cursor state of a well-formed active call: the uncapped native child.
-  have hmk : (nativeMk x c).2 = nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0))
-      (nodePrec x c.1) (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) x.rows
-      x.net (nativeParentPacking x.rows (slots x) x.net) c.2.2.1 c.2.2.2 := by
+  have hmk : (nativeMk x ⟨j, i, β, g⟩).2 = nativeChild x.fl (slots x) (level x ((nodes x).getD j 0))
+      (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows
+      x.net (nativeParentPacking x.rows (slots x) x.net) β g := by
     rw [nativeMk_eq hx ha hc]
   obtain ⟨-, hD⟩ := hx
   obtain ⟨hj, -, hg⟩ := lt_of_mem_children hc
   have ha' := ha
   simp only [active, decide_eq_true_eq] at ha'
   obtain ⟨-, -, -, hua, -, -, -⟩ := ha'
-  have hkmem : (nodes x).getD c.1 0 ∈ nodes x := by
+  have hkmem : (nodes x).getD j 0 ∈ nodes x := by
     rw [List.getD_eq_getElem _ _ hj]; exact List.getElem_mem hj
   obtain ⟨hk, -, hq⟩ := mem_nodes.mp hkmem
-  have hia : level x ((nodes x).getD c.1 0) < slots x := by
+  have hia : level x ((nodes x).getD j 0) < slots x := by
     rw [level_eq hk]
     exact padicValInt_lt_of_taperMult_pos (by rwa [← mult_eq _ _ hk]) hua
-  have hp : x.prec ≤ nodePrec x c.1 := by unfold nodePrec nodePrecision; omega
+  have hp : x.prec ≤ nodePrec x j := by unfold nodePrec nodePrecision; omega
   intro v hv d hd
-  have hv' : v ∈ (nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0)) (nodePrec x c.1)
-      (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) x.rows x.net
-      (nativeParentPacking x.rows (slots x) x.net) c.2.2.1 (⟨c.2.2.2, hg⟩ : Fin 64)).vertices := by
-    change v ∈ (nativeMk x c).2.vertices at hv
+  have hv' : v ∈ (nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
+      (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows x.net
+      (nativeParentPacking x.rows (slots x) x.net) β (⟨g, hg⟩ : Fin 64)).vertices := by
+    change v ∈ (nativeMk x ⟨j, i, β, g⟩).2.vertices at hv
     rwa [hmk] at hv
   rcases NativeChild.desc_of_mem_nativeChild hD (pow_slots_le_edges_of_active ha) hia _ _ _ _ _
       hv' with ⟨w, hw, hvw⟩ | ⟨q, tags, hvq, hslot, hnodup⟩
@@ -535,9 +538,9 @@ theorem modes_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List ℕ 
   · simp [VertexDesc.modes]
   · obtain ⟨h1, h2, h3, h4, -, -⟩ := hs v hv d hd
     simp only [VertexDesc.modes, targetModes]
-    calc ((List.range (d.1.tiles * d.1.nb)).filter _).length
-        ≤ (List.range (d.1.tiles * d.1.nb)).length := List.length_filter_le _ _
-      _ = d.1.tiles * d.1.nb := List.length_range
+    calc ((List.range (d.ctx.tiles * d.ctx.nb)).filter _).length
+        ≤ (List.range (d.ctx.tiles * d.ctx.nb)).length := List.length_filter_le _ _
+      _ = d.ctx.tiles * d.ctx.nb := List.length_range
       _ ≤ 2 ^ (Nat.log 2 x.scale / 32768) * x.prec := by
           rw [h3]
           exact Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) (by omega)) h4
@@ -551,14 +554,12 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
   · simp [VertexDesc.rowPorts]
   · obtain ⟨-, h2, -, -, h5, h6⟩ := hs v hv d hd
     simp only [VertexDesc.rowPorts, sidePorts, List.length_map, beq_true]
-    rw [List.length_filter_range_getD d.2.1 (false, 0) (·.1)]
-    have hsub : ((d.2.1.filter (·.1)).map (·.2)).toFinset ⊆ Finset.range (2 ^ d.1.a) := by
-      intro y hy
-      simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at hy
-      obtain ⟨z, ⟨hz, -⟩, rfl⟩ := hy
-      exact Finset.mem_range.mpr (h5 z hz)
-    have hcard := Finset.card_le_card hsub
-    rw [List.toFinset_card_of_nodup h6, Finset.card_range, List.length_map] at hcard
+    rw [List.length_filter_range_getD d.ports (false, 0) (·.1)]
+    have hcard : ((d.ports.filter (·.1)).map (·.2)).length ≤ (Finset.range (2 ^ d.ctx.a)).card :=
+      h6.length_le_card_of_subset fun y hy => by
+        obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
+        exact Finset.mem_range.mpr (h5 z (List.mem_filter.mp hz).1)
+    rw [Finset.card_range, List.length_map] at hcard
     exact hcard.trans (Nat.pow_le_pow_right (by norm_num) h2)
 
 /-- **The cost of a leaf with the packet shape.** For a native certificate `ce` of the entry

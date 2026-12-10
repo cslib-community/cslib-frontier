@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.Singleton
 import Mathlib.Data.ZMod.Basic
@@ -17,12 +18,14 @@ import Mathlib.FieldTheory.Finite.Basic
 
 The minimum distance of the binary repetition code and of codes with at most one word; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
-bound; the minimum distance of a Hadamard code; the Singleton bound on a Reed–Solomon code, which
-meets it; the distance and
+bound; the minimum distance of a Hadamard code; the size and perfection of the `[7, 4, 3]`
+binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
+`4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
 decoding below half its distance; the distance of a Reed–Muller code over `ZMod 3`; and a
 complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
-at that length and dimension.
+at that length and dimension; and the bound of `16` words on a binary code of length `8` and
+minimum distance `4`, from the Hamming bound at length `7` through the parity extension.
 -/
 
 namespace CslibFrontierTests.Code
@@ -72,6 +75,28 @@ example :
       simpa using exists_le_minDist_and_pow_le_card_mul_sum_choose (β := fun _ : Fin 3 => Bool)
         (q := 2) (fun _ => rfl) (d := 2) (by norm_num),
     by simpa using BitString.minDist_range_hadamardCode (ι := Fin 3)⟩
+
+/-! ### The binary Hamming code -/
+
+/-- The `[7, 4, 3]` binary Hamming code has `16` words, minimum distance `3`, and is perfect: every
+word of length `7` is within distance `1` of a codeword. -/
+example :
+    Nat.card (parityCheckCode (hammingCheckMatrix 7)) = 16 ∧
+      minDist (parityCheckCode (hammingCheckMatrix 7) : Set (Fin 7 → Bool)) = 3 ∧
+      ∀ y : Fin 7 → Bool, ∃ x ∈ parityCheckCode (hammingCheckMatrix 7), hammingDist x y ≤ 1 :=
+  ⟨card_hammingParityCheckCode (m := 3) rfl, minDist_hammingParityCheckCode (by norm_num),
+    exists_hammingDist_le_one_hammingParityCheckCode (m := 3) rfl⟩
+
+/-- No binary code of length `4` with minimum distance at least `3` covers `Fin 4 → Bool` with its
+radius-`1` balls, since `5` is not a power of `2`. -/
+example : ¬ ∃ C : Set (Fin 4 → Bool), 3 ≤ minDist C ∧ ∀ y, ∃ x ∈ C, hammingDist x y ≤ 1 := by
+  rw [exists_three_le_minDist_and_forall_exists_hammingDist_le_one_iff]
+  rintro ⟨m, hm⟩
+  have hm3 : m < 3 := by
+    by_contra h
+    have : 2 ^ 3 ≤ 2 ^ m := Nat.pow_le_pow_right (by norm_num) (by omega)
+    omega
+  interval_cases m <;> simp at hm
 
 /-! ### Reed–Solomon codes over `ZMod 5` -/
 
@@ -157,5 +182,19 @@ example :
     berlekampWelch points7 2 3 received = some (X ^ 2 + 1) :=
   ⟨BerlekampWelch.exists_isSolution degree_lt hammingDist_received,
     berlekampWelch_eq_some points7_injective (by simp) degree_lt hammingDist_received⟩
+
+/-! ### Odd and even minimum distance -/
+
+/-- No binary code of length `8` and minimum distance at least `4` has `17` words: deleting a
+coordinate would give `17` words of length `7` at minimum distance at least `3`, beyond the Hamming
+bound `2 ^ 7 / (1 + 7) = 16`. -/
+example :
+    ¬ ∃ D : Finset (Fin 8 → Bool),
+      D.card = 17 ∧ ((4 : ℕ) : ℕ∞) ≤ minDist (D : Set (Fin 8 → Bool)) := by
+  rw [← exists_card_eq_and_two_mul_add_one_le_minDist_iff 7 1 17]
+  rintro ⟨C, hC, hd⟩
+  have h := card_mul_sum_choose_le_of_two_mul_lt_minDist (β := fun _ : Fin 7 => Bool) (q := 2)
+    (fun _ => rfl) (r := 1) (C := C) (lt_of_lt_of_le (by norm_num) hd)
+  simp [hC, Finset.sum_range_succ] at h
 
 end CslibFrontierTests.Code

@@ -146,7 +146,7 @@ theorem readReply_commonPrefix {β γ : Type} (callee : NondeterministicQueryMac
 
 /-- If a selector stream runs past a common clock, it contains a first-halting callback
 prefix within that clock and at least one subsequent selector. -/
-private theorem exists_firstHalting_prefix_with_next {β : Type}
+theorem exists_firstHalting_prefix_with_next {β : Type}
     (callee : NondeterministicQueryMachine β) (input bits : List Bool) (s : β) (clock : ℕ)
     (hclock : callee.HaltsFrom input s clock)
     (hlen : clock < bits.length) :

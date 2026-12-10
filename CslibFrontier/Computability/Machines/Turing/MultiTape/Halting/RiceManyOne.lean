@@ -9,14 +9,10 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Many-One Hardness Form of Rice's Theorem for Multi-Tape Turing Machines
@@ -103,12 +99,6 @@ theorem mem_langPropertySet {𝔸 : Set (Set (List Bool))} {w : List Bool} :
 
 section ReductionConstruction
 
-private theorem computableInPolyTime_universal_halted {α : Type} {encIn : α ↪ List Bool}
-    {f : α → Desc × List ℕ × ℕ} (hf : ComputableInPolyTime f encIn eInUnary) :
-    ComputableInPolyTime (fun a => (universal (f a)).2) encIn encBool :=
-  (ComputableInPolyTime.snd (encList encUnary) encBool).comp
-    (computableInPolyTime_universal.comp hf)
-
 private theorem simulate_snd_mono {d : Desc} {x : List ℕ} {t₁ t₂ : ℕ} (ht : t₁ ≤ t₂)
     (h : (simulate d x t₁).2 = true) : (simulate d x t₂).2 = true := by
   have hsim : simulate d x t₁ = ((simulate d x t₁).1, true) := Prod.ext rfl h
@@ -128,8 +118,7 @@ theorem isRE_iff_exists_langOfDesc {L : Set (List Bool)} :
   · rintro ⟨w, rfl⟩
     let P : List Bool → ℕ → Bool := fun x t => (universal (decodeDesc w, x.map eBit, t)).2
     have hP : ComputableInPolyTime (fun p : List Bool × ℕ => P p.1 p.2)
-        (encProd encBits encUnary) encBool :=
-      computableInPolyTime_universal_halted (by fun_prop)
+        (encProd encBits encUnary) encBool := by polytime [P]
     exact isRE_setOf_exists hP
 
 private theorem exists_jointHalt_reduction (w₁ : List Bool) :
@@ -141,33 +130,17 @@ private theorem exists_jointHalt_reduction (w₁ : List Bool) :
   let P : ((List Bool × List Bool) × List Bool) → ℕ → Bool := fun q t =>
     (universal (decodeDesc q.1.1, q.1.2.map eBit, t)).2 &&
       (universal (decodeDesc w₁, q.2.map eBit, t)).2
-  have h1 : ComputableInPolyTime
-      (fun q : ((List Bool × List Bool) × List Bool) × ℕ =>
-        (universal (decodeDesc q.1.1.1, q.1.1.2.map eBit, q.2)).2)
-      (encProd (encProd (encProd encBits encBits) encBits) encUnary) encBool :=
-    computableInPolyTime_universal_halted (by fun_prop)
-  have h2 : ComputableInPolyTime
-      (fun q : ((List Bool × List Bool) × List Bool) × ℕ =>
-        (universal (decodeDesc w₁, q.1.2.map eBit, q.2)).2)
-      (encProd (encProd (encProd encBits encBits) encBits) encUnary) encBool :=
-    computableInPolyTime_universal_halted (by fun_prop)
-  obtain ⟨k, State, _, tm, htm⟩ :=
-    isRE_setOf_exists (P := P) (ComputableInPolyTime.bool_and' h1 h2)
+  have hP : ComputableInPolyTime (fun q : ((List Bool × List Bool) × List Bool) × ℕ => P q.1 q.2)
+      (encProd (encProd (encProd encBits encBits) encBits) encUnary) encBool := by polytime [P]
+  obtain ⟨k, State, _, tm, htm⟩ := isRE_setOf_exists (P := P) hP
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   let tmDesc : Desc := desc eS eBit tm
   let f : List Bool × List Bool → List Bool :=
     fun p => eDesc (hardwire tmDesc (delimit (encProd encBits encBits p)))
   have hf_pt : ComputableInPolyTime f (encProd encBits encBits) encBits := by
-    have hencP : ComputableInPolyTime (encProd encBits encBits)
-        (encProd encBits encBits) encBits :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    have hcomp : ComputableInPolyTime
-        (fun p : List Bool × List Bool => hardwire tmDesc (delimit (encProd encBits encBits p)))
-        (encProd encBits encBits) eDesc :=
-      computableInPolyTime_hardwire.comp
-        ((ComputableInPolyTime.const tmDesc).prod (ComputableInPolyTime.delimit.comp hencP))
-    exact (ComputableInPolyTime.of_eq (encIn := eDesc) (encOut := encBits) fun _ => rfl).comp hcomp
+    have _ := computableInPolyTime_hardwire
+    polytime [f]
   refine ⟨f, hf_pt.isComputable, fun p => ?_⟩
   have hmem_iff (x : List Bool) :
       x ∈ langOfDesc (f p) ↔ p ∈ haltingProblem ∧ x ∈ langOfDesc w₁ := by

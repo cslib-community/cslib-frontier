@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Basic
 import CslibFrontier.Computability.Distributed.AsyncByzantine.Impossibility
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Lattice.Fold
@@ -222,10 +223,8 @@ private lemma filter_optUpdate_ne {P V : Type*} [Fintype P] [DecidableEq P] [Dec
       (if (f src).isNone then Function.update f src (some v) else f) j = some w) =
       Finset.univ.filter fun j => f j = some w := by
   split_ifs with hnone
-  · ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    by_cases hj : j = src
-    · subst hj; simp [Option.isNone_iff_eq_none.mp hnone, hne]
-    · simp [Function.update_of_ne hj]
+  · exact Finset.filter_apply_update_of_iff Finset.univ (fun _ o => o = some w) f (some v)
+      (by simp [Option.isNone_iff_eq_none.mp hnone, hne])
   · rfl
 
 private lemma optUpdate_mono {P V : Type*} [DecidableEq P] {f : P → Option V} {src j : P} {u v : V}
@@ -1115,10 +1114,9 @@ theorem brachaSentInTrace_le {P V : Type*} [Fintype P] [DecidableEq P] [Decidabl
     simp [sentFieldCount, Protocol.start, Protocol.initState, brachaProtocol, hf]
   have hsum := brachaTraceSent_eq hmtr
   rw [h0 _ rfl, h0 _ rfl, add_zero, mul_zero, add_zero] at hsum
-  have hbound : ∀ field, sentFieldCount F field s ≤ Fintype.card P - F.card := fun field =>
-    (Finset.card_le_card (t := Finset.univ \ F) fun p hp => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp; simp [hp.1]).trans
-      (by simp [Finset.card_sdiff])
+  have hbound (field) : sentFieldCount F field s ≤ Fintype.card P - F.card :=
+    (Finset.card_le_card (t := Fᶜ) fun _ hp =>
+      Finset.mem_compl.mpr (Finset.mem_filter.mp hp).2.1).trans (by finset_card)
   have hmul : Fintype.card P * (sentFieldCount F BrachaState.sentEcho s +
       sentFieldCount F BrachaState.sentReady s) ≤ 2 * (Fintype.card P - F.card) * Fintype.card P :=
     Nat.mul_comm (2 * (Fintype.card P - F.card)) _ ▸ Nat.mul_le_mul_left _

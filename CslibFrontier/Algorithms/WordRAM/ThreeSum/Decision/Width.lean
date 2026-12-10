@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Width
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Program
 
 /-!
 # Logarithmic physical width for the complete ordinary host

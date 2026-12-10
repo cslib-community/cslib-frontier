@@ -188,34 +188,23 @@ private theorem abs_expect_weightedWalk_const_le [Nonempty D] {P : V → ℝ} {�
       _ = ρ ^ (t + 1 + 1) := by ring
 
 /-- **The moment-generating function of an expander walk.** For `g` with mean zero and
-`|g| ≤ 1`, and `0 ≤ r` with `4 r ≤ 1 - λ(G)`, a uniformly started walk of length `t` has
-`𝔼 exp (r ∑_{i ≤ t} g (Xᵢ)) ≤ exp (9 r² (t + 1) / (1 - λ(G)))`. -/
-theorem expect_exp_mul_sum_walkAt_le [Nonempty D] {g : V → ℝ} (hg : 𝔼 v, g v = 0)
+`|g| ≤ 1`, `λ(G) < 1`, and `0 ≤ r` with `4 r ≤ 1 - λ(G)`, a uniformly started walk of length `t`
+has `𝔼 exp (r ∑_{i ≤ t} g (Xᵢ)) ≤ exp (9 r² (t + 1) / (1 - λ(G)))`. -/
+theorem expect_exp_mul_sum_walkAt_le [Nonempty D] (hlam : G.spectralExpansion < 1)
+    {g : V → ℝ} (hg : 𝔼 v, g v = 0)
     (hg₁ : ∀ v, |g v| ≤ 1) {r : ℝ} (hr : 0 ≤ r) (hrl : 4 * r ≤ 1 - G.spectralExpansion) (t : ℕ) :
     𝔼 p : V × (Fin t → D), exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i)) ≤
       exp (9 * r ^ 2 * (t + 1) / (1 - G.spectralExpansion)) := by
   set ℓ := G.spectralExpansion
   set s := 1 - ℓ
   have hℓ := G.spectralExpansion_nonneg
-  have hℓ₁ := G.spectralExpansion_le_one
+  have hs : 0 < s := sub_pos.2 hlam
   set P : V → ℝ := fun v => exp (r * g v)
   have hmgf : 𝔼 p : V × (Fin t → D), exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i)) =
       𝔼 v, G.weightedWalk t (fun _ => P) v := by
     rw [expect_weightedWalk]
     exact expect_congr rfl fun p _ => by rw [mul_sum, Real.exp_sum]
   rw [hmgf]
-  rcases eq_or_lt_of_le (b := s) (sub_nonneg.2 hℓ₁) with hs | hs
-  · -- `λ(G) = 1` forces `r = 0`, and every weight is `1`.
-    have hr0 : r = 0 := by linarith only [hr, hrl, hs]
-    have hP : P = fun _ => 1 := funext fun v => by simp [P, hr0]
-    have h1 := G.abs_expect_weightedWalk_const_le (P := P) (ε := 0) (θ := 0) (ρ := 1)
-      (fun v => (exp_pos _).le) (fun v => by simp [hP]) le_rfl le_rfl
-      (by rcases isEmpty_or_nonempty V with hV | hV <;> simp [hP, univ_eq_empty])
-      (by simp) t
-    simp only [hr0, ← hs]
-    simp only [mul_zero, zero_mul, add_zero, one_pow, ne_eq, OfNat.ofNat_ne_zero,
-      not_false_eq_true, zero_pow, div_zero, exp_zero] at h1 ⊢
-    exact (le_abs_self _).trans h1
   -- The scalar estimates for `P = exp (r g)`.
   have hr₁ : r ≤ 1 / 4 := by linarith only [hrl, hℓ]
   have hrg (v : V) : |r * g v| ≤ r := by
@@ -282,11 +271,15 @@ private theorem dens_filter_le_sum_walkAt_le [Nonempty D] {g : V → ℝ} (hg : 
     refine (sum_le_card_nsmul _ _ 1 fun i _ => (abs_le.1 (hg₁ _)).2).trans_lt ?_
     simpa only [card_range, nsmul_eq_mul, Nat.cast_add, Nat.cast_one, mul_one] using
       lt_mul_of_one_lt_left ht hδ₁
+  rcases eq_or_lt_of_le hs with hs0 | hs0
+  · rw [show -(1 - G.spectralExpansion) = -s from rfl, ← hs0]
+    simp only [neg_zero, zero_mul, zero_div, exp_zero]
+    exact_mod_cast dens_le_one
   set r := δ * s / 18
   have hr : 0 ≤ r := by positivity
   have hrl : 4 * r ≤ s := by
     simp only [r]; linarith only [hs, mul_le_of_le_one_left hs hδ₁]
-  have hmgf := G.expect_exp_mul_sum_walkAt_le hg hg₁ hr hrl t
+  have hmgf := G.expect_exp_mul_sum_walkAt_le (sub_pos.1 hs0) hg hg₁ hr hrl t
   have hmarkov := Fintype.mul_dens_filter_le_expect (𝕜 := ℝ)
     (f := fun p : V × (Fin t → D) => exp (r * ∑ i ∈ range (t + 1), g (G.walkAt p i)))
     (fun _ => (exp_pos _).le) (exp (r * (δ * (t + 1))))
@@ -303,9 +296,7 @@ private theorem dens_filter_le_sum_walkAt_le [Nonempty D] {g : V → ℝ} (hg : 
   refine hdens.trans_eq ?_
   rw [← exp_sub]
   congr 1
-  rcases eq_or_lt_of_le hs with hs0 | hs0
-  · simp [r, ← hs0]
-  · simp only [r]; field_simp; ring
+  simp only [r]; field_simp; ring
 
 /-- **The expander Chernoff bound** for a function `g` with mean zero and `|g| ≤ 1`: the sum of
 `g` over the `t + 1` vertices of a uniformly started walk of length `t` has absolute value at

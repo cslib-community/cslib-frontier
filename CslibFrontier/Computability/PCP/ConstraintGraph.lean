@@ -32,8 +32,10 @@ reduction, expanderization, powering) produce vertices and edges that are pairs,
 those of their inputs. Edges are indexed, so parallel edges and self-loops are allowed, and
 directed, from `src e` to `dst e`, so that a constraint need not be symmetric; an undirected edge is
 modelled by its two orientations when the construction needs it. The fractions are taken over the
-edges only, so the vertex type need not be finite. A constraint graph without edges has value zero,
-as is right: it is satisfied by every labelling.
+edges only, so the vertex type need not be finite. A constraint graph without edges has value zero
+whenever a labelling exists, as is right: it is satisfied by every labelling. When no labelling
+`V → α` exists (`V` nonempty and `α` empty), the graph is unsatisfiable and its unsatisfiability
+value is one, so `unsatVal` vanishes unconditionally on satisfiable constraint graphs.
 
 ## Main definitions
 
@@ -168,37 +170,52 @@ theorem expect_mem_unsatEdges [DecidableEq E] (σ : V → α) :
     𝔼 e, (if e ∈ G.unsatEdges σ then 1 else 0 : ℝ) = G.unsatFrac σ := by
   rw [Fintype.expect_eq_sum_div_card, sum_boole, filter_mem_eq_inter, univ_inter, unsatFrac]
 
+open Classical in
 /-- The **unsatisfiability value** `UNSAT(G)` [Dinur, Section 2.1][Dinur2005]: the least
-proportion of the edges that a labelling violates. The minimum is attained when `α` is nonempty
-(`exists_unsatFrac_eq_unsatVal`); when there is no labelling at all, the value is zero by
-convention. -/
+proportion of the edges that a labelling violates. The minimum is attained whenever a labelling
+exists (`exists_unsatFrac_eq_unsatVal`); when there is no labelling `V → α` at all (i.e. `V` is
+nonempty and `α` is empty), the value is `1` rather than the empty real infimum `0`, so that
+`unsatVal = 0 ↔ Satisfiable` holds unconditionally and the satisfaction value `1 - unsatVal` is
+`0`. -/
 noncomputable def unsatVal : ℝ :=
-  ⨅ σ : V → α, G.unsatFrac σ
+  if Nonempty (V → α) then ⨅ σ : V → α, G.unsatFrac σ else 1
+
+/-- When a labelling exists, `unsatVal` is the infimum of `unsatFrac` over all labellings. -/
+theorem unsatVal_eq_iInf [Nonempty (V → α)] : G.unsatVal = ⨅ σ : V → α, G.unsatFrac σ :=
+  ite_eq_left ‹Nonempty (V → α)›
+
+/-- When no labelling `V → α` exists, the unsatisfiability value is one. -/
+theorem unsatVal_eq_one_of_isEmpty [IsEmpty (V → α)] : G.unsatVal = 1 :=
+  ite_eq_right (not_nonempty_iff.2 ‹IsEmpty (V → α)›)
 
 /-- The proportions of violated edges are bounded below, by zero. -/
 theorem bddBelow_range_unsatFrac : BddBelow (Set.range G.unsatFrac) :=
   ⟨0, Set.forall_mem_range.2 G.unsatFrac_nonneg⟩
 
 /-- The value is at most the proportion of the edges that any labelling violates. -/
-theorem unsatVal_le (σ : V → α) : G.unsatVal ≤ G.unsatFrac σ :=
-  ciInf_le G.bddBelow_range_unsatFrac σ
+theorem unsatVal_le (σ : V → α) : G.unsatVal ≤ G.unsatFrac σ := by
+  have : Nonempty (V → α) := ⟨σ⟩
+  rw [unsatVal_eq_iInf]
+  exact ciInf_le G.bddBelow_range_unsatFrac σ
 
 /-- The value is nonnegative. -/
-theorem unsatVal_nonneg : 0 ≤ G.unsatVal :=
-  Real.iInf_nonneg G.unsatFrac_nonneg
+theorem unsatVal_nonneg : 0 ≤ G.unsatVal := by
+  unfold unsatVal
+  split_ifs
+  · exact Real.iInf_nonneg G.unsatFrac_nonneg
+  · exact zero_le_one
 
 /-- The value is at most one. -/
 theorem unsatVal_le_one : G.unsatVal ≤ 1 := by
   rcases isEmpty_or_nonempty (V → α) with h | h
-  · rw [unsatVal, Real.iInf_of_isEmpty]
-    exact zero_le_one
+  · rw [unsatVal_eq_one_of_isEmpty]
   · obtain ⟨σ⟩ := h
     exact (G.unsatVal_le σ).trans (G.unsatFrac_le_one σ)
 
-/-- A constraint graph without edges has value zero. -/
-theorem unsatVal_of_isEmpty [IsEmpty E] : G.unsatVal = 0 := by
+/-- A constraint graph without edges has value zero whenever a labelling exists. -/
+theorem unsatVal_of_isEmpty [IsEmpty E] [Nonempty (V → α)] : G.unsatVal = 0 := by
   have h (σ : V → α) : G.unsatFrac σ = 0 := by simp [unsatFrac]
-  simp only [unsatVal, h, Real.iInf_const_zero]
+  simp only [unsatVal_eq_iInf, h, Real.iInf_const_zero]
 
 /-- The proportion of violated edges takes finitely many values, multiples of `1 / |E|`. -/
 theorem finite_range_unsatFrac : (Set.range G.unsatFrac).Finite := by
@@ -206,49 +223,59 @@ theorem finite_range_unsatFrac : (Set.range G.unsatFrac).Finite := by
   rintro _ ⟨σ, rfl⟩
   exact ⟨⟨_, Nat.lt_succ_of_le (G.card_unsatEdges_le σ)⟩, rfl⟩
 
-variable [Nonempty α]
-
-/-- **The minimum is attained**: some labelling violates exactly the proportion `unsatVal` of the
-edges. -/
-theorem exists_unsatFrac_eq_unsatVal : ∃ σ : V → α, G.unsatFrac σ = G.unsatVal :=
-  (Set.range_nonempty G.unsatFrac).csInf_mem G.finite_range_unsatFrac
+/-- **The minimum is attained**: whenever a labelling exists, some labelling violates exactly the
+proportion `unsatVal` of the edges. -/
+theorem exists_unsatFrac_eq_unsatVal [Nonempty (V → α)] :
+    ∃ σ : V → α, G.unsatFrac σ = G.unsatVal := by
+  rw [unsatVal_eq_iInf]
+  exact (Set.range_nonempty G.unsatFrac).csInf_mem G.finite_range_unsatFrac
 
 /-- A lower bound on the value is a lower bound on the proportion of the edges violated by every
-labelling. -/
-theorem le_unsatVal_iff {c : ℝ} : c ≤ G.unsatVal ↔ ∀ σ : V → α, c ≤ G.unsatFrac σ :=
-  le_ciInf_iff G.bddBelow_range_unsatFrac
+labelling, whenever a labelling exists. -/
+theorem le_unsatVal_iff [Nonempty (V → α)] {c : ℝ} :
+    c ≤ G.unsatVal ↔ ∀ σ : V → α, c ≤ G.unsatFrac σ := by
+  rw [unsatVal_eq_iInf]
+  exact le_ciInf_iff G.bddBelow_range_unsatFrac
 
 /-- An upper bound on the value is an upper bound on the proportion of the edges violated by some
-labelling. -/
-theorem unsatVal_le_iff {c : ℝ} : G.unsatVal ≤ c ↔ ∃ σ : V → α, G.unsatFrac σ ≤ c := by
+labelling, whenever a labelling exists. -/
+theorem unsatVal_le_iff [Nonempty (V → α)] {c : ℝ} :
+    G.unsatVal ≤ c ↔ ∃ σ : V → α, G.unsatFrac σ ≤ c := by
   refine ⟨fun h ↦ ?_, fun ⟨σ, hσ⟩ ↦ (G.unsatVal_le σ).trans hσ⟩
   obtain ⟨σ, hσ⟩ := G.exists_unsatFrac_eq_unsatVal
   exact ⟨σ, hσ.le.trans h⟩
 
 /-- **The value vanishes exactly on satisfiable constraint graphs.** -/
 theorem unsatVal_eq_zero_iff : G.unsatVal = 0 ↔ G.Satisfiable := by
-  refine ⟨fun h ↦ ?_, fun ⟨σ, hσ⟩ ↦ le_antisymm ?_ G.unsatVal_nonneg⟩
-  · obtain ⟨σ, hσ⟩ := G.exists_unsatFrac_eq_unsatVal
-    exact ⟨σ, G.unsatFrac_eq_zero_iff.1 (hσ.trans h)⟩
-  · exact (G.unsatVal_le σ).trans (G.unsatFrac_eq_zero_iff.2 hσ).le
+  rcases isEmpty_or_nonempty (V → α) with h | h
+  · simp [unsatVal_eq_one_of_isEmpty, Satisfiable]
+  · refine ⟨fun h0 ↦ ?_, fun ⟨σ, hσ⟩ ↦ le_antisymm ?_ G.unsatVal_nonneg⟩
+    · obtain ⟨σ, hσ⟩ := G.exists_unsatFrac_eq_unsatVal
+      exact ⟨σ, G.unsatFrac_eq_zero_iff.1 (hσ.trans h0)⟩
+    · exact (G.unsatVal_le σ).trans (G.unsatFrac_eq_zero_iff.2 hσ).le
 
 /-- The value is positive exactly on unsatisfiable constraint graphs. -/
 theorem unsatVal_pos_iff : 0 < G.unsatVal ↔ ¬ G.Satisfiable := by
   rw [← unsatVal_eq_zero_iff, G.unsatVal_nonneg.lt_iff_ne']
 
 /-- **An unsatisfiable constraint graph has value at least `1 / |E|`**: every labelling violates at
-least one edge. -/
+least one edge (and if no labelling exists, `unsatVal = 1 ≥ |E|⁻¹`). -/
 theorem inv_card_le_unsatVal (h : ¬ G.Satisfiable) : (Fintype.card E : ℝ)⁻¹ ≤ G.unsatVal := by
-  refine G.le_unsatVal_iff.2 fun σ ↦ ?_
-  have hne : (G.unsatEdges σ).Nonempty := by
-    rw [← ne_empty_iff_nonempty, Ne, unsatEdges_eq_empty_iff]
-    exact fun hσ ↦ h ⟨σ, hσ⟩
-  rw [unsatFrac, inv_eq_one_div]
-  gcongr
-  exact_mod_cast hne.card_pos
+  rcases isEmpty_or_nonempty (V → α) with hne | hne
+  · rw [unsatVal_eq_one_of_isEmpty]
+    rcases eq_or_ne (Fintype.card E) 0 with h0 | h0
+    · simp [h0]
+    · exact inv_le_one_of_one_le₀ (by exact_mod_cast Nat.one_le_iff_ne_zero.2 h0)
+  · refine G.le_unsatVal_iff.2 fun σ ↦ ?_
+    have hne : (G.unsatEdges σ).Nonempty := by
+      rw [← ne_empty_iff_nonempty, Ne, unsatEdges_eq_empty_iff]
+      exact fun hσ ↦ h ⟨σ, hσ⟩
+    rw [unsatFrac, inv_eq_one_div]
+    gcongr
+    exact_mod_cast hne.card_pos
 
 /-- An unsatisfiable constraint graph violates at least one edge at its minimum-value labelling. -/
-theorem one_le_card_mul_unsatVal (h : ¬ G.Satisfiable) :
+theorem one_le_card_mul_unsatVal [Nonempty (V → α)] (h : ¬ G.Satisfiable) :
     1 ≤ (Fintype.card E : ℝ) * G.unsatVal := by
   obtain ⟨σ, hσ⟩ := G.exists_unsatFrac_eq_unsatVal
   rw [← hσ, G.card_mul_unsatFrac]
@@ -383,8 +410,11 @@ theorem unsatFrac_comap_equiv (e : F ≃ E) (σ : V → α) :
   rw [unsatFrac, unsatFrac, card_unsatEdges_comap_equiv, Fintype.card_congr e]
 
 /-- **Renaming the edges along an equivalence preserves the value.** -/
-theorem unsatVal_comap_equiv (e : F ≃ E) : (G.comap e).unsatVal = G.unsatVal :=
-  iInf_congr (G.unsatFrac_comap_equiv e)
+theorem unsatVal_comap_equiv (e : F ≃ E) : (G.comap e).unsatVal = G.unsatVal := by
+  unfold unsatVal
+  split_ifs
+  · exact iInf_congr (G.unsatFrac_comap_equiv e)
+  · rfl
 
 /-- **Renaming the vertices injectively and the edges along an equivalence preserves the value.** -/
 theorem unsatVal_comap_map_of_injective [Nonempty α] {W : Type*} {f : V → W} (hf : f.Injective)
@@ -420,10 +450,17 @@ theorem satisfiable_reindex_iff (eV : V ≃ W) (eE : E ≃ F) :
 /-- **Renaming the vertices and the edges preserves the value.** -/
 theorem unsatVal_reindex [Fintype E] [Fintype F] (eV : V ≃ W) (eE : E ≃ F) :
     (G.reindex eV eE).unsatVal = G.unsatVal := by
-  rw [reindex, unsatVal_comap_equiv, unsatVal, unsatVal]
-  simp only [unsatFrac_map]
-  exact Function.Surjective.iInf_comp (fun σ ↦ ⟨σ ∘ eV.symm, by simp [Function.comp_def]⟩)
-    G.unsatFrac
+  rw [reindex, unsatVal_comap_equiv]
+  have hne : Nonempty (W → α) ↔ Nonempty (V → α) :=
+    ⟨fun ⟨τ⟩ ↦ ⟨τ ∘ eV⟩, fun ⟨σ⟩ ↦ ⟨σ ∘ eV.symm⟩⟩
+  rcases isEmpty_or_nonempty (V → α) with h | h
+  · have : IsEmpty (W → α) := not_nonempty_iff.1 (mt hne.1 (not_nonempty_iff.2 h))
+    rw [unsatVal_eq_one_of_isEmpty, unsatVal_eq_one_of_isEmpty]
+  · have : Nonempty (W → α) := hne.2 h
+    rw [unsatVal_eq_iInf, unsatVal_eq_iInf]
+    simp only [unsatFrac_map]
+    exact Function.Surjective.iInf_comp (fun σ ↦ ⟨σ ∘ eV.symm, by simp [Function.comp_def]⟩)
+      G.unsatFrac
 
 end Reindex
 
@@ -505,10 +542,10 @@ theorem unsatFrac_union_of_forall_rel (hH : ∀ f a b, H.rel f a b) (σ : V → 
     rw [div_mul_eq_mul_div, eq_div_iff h0'.ne', mul_comm, h]
 
 /-- **Adding edges whose constraints always hold** scales the value by the proportion of the
-original edges. -/
-theorem unsatVal_union_of_forall_rel (hH : ∀ f a b, H.rel f a b) :
+original edges, whenever a labelling exists. -/
+theorem unsatVal_union_of_forall_rel [Nonempty (V → α)] (hH : ∀ f a b, H.rel f a b) :
     (G.union H).unsatVal = Fintype.card E / (Fintype.card E + Fintype.card F) * G.unsatVal := by
-  rw [unsatVal, unsatVal, Real.mul_iInf_of_nonneg (by positivity)]
+  rw [unsatVal_eq_iInf, unsatVal_eq_iInf, Real.mul_iInf_of_nonneg (by positivity)]
   exact iInf_congr (G.unsatFrac_union_of_forall_rel H hH)
 
 end Union

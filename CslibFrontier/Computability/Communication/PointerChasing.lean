@@ -12,12 +12,14 @@ public import CslibFrontier.Foundations.Data.BitString.Balanced
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -357,18 +359,14 @@ private theorem exists_alive_fiber_card_ge {n : ℕ} (hn : 0 < n)
     rw [← Nat.cast_sum, Finset.sum_card_fiberwise_eq_card_filter]
     linarith [show ((A.filter fun a ↦ a p₀ ∈ F').card : ℝ) +
       (A.filter fun a ↦ a p₀ ∈ F'ᶜ).card = A.card by exact_mod_cast hsplit]
-  by_contra! hno
   have hne : F'ᶜ.Nonempty := Finset.nonempty_of_ne_empty fun he ↦ by simp [he] at hout; linarith
-  have hlt : ∑ i ∈ F'ᶜ, ((A.filter fun a ↦ a p₀ = i).card : ℝ) < (A.card : ℝ) / 2 :=
-    calc ∑ i ∈ F'ᶜ, ((A.filter fun a ↦ a p₀ = i).card : ℝ)
-        < ∑ _ ∈ F'ᶜ, (A.card : ℝ) / (2 * n) :=
-          Finset.sum_lt_sum_of_nonempty hne fun i hi ↦ hno i (Finset.mem_compl.mp hi)
-      _ = (F'ᶜ.card : ℝ) * ((A.card : ℝ) / (2 * n)) := by simp
-      _ ≤ (n : ℝ) * ((A.card : ℝ) / (2 * n)) := mul_le_mul_of_nonneg_right
-          (by exact_mod_cast (Finset.card_le_univ F'ᶜ).trans_eq (Fintype.card_fin n))
-          (by positivity)
-      _ = (A.card : ℝ) / 2 := by field_simp
-  linarith
+  have hle : (F'ᶜ.card : ℝ) * ((A.card : ℝ) / (2 * n)) ≤ (A.card : ℝ) / 2 :=
+    (mul_le_mul_of_nonneg_right
+      (show (F'ᶜ.card : ℝ) ≤ n by
+        exact_mod_cast (Finset.card_le_univ F'ᶜ).trans_eq (Fintype.card_fin n))
+      (by positivity)).trans_eq (by field_simp)
+  obtain ⟨i, hi, hge⟩ := Finset.exists_le_of_card_mul_le_sum hne (hle.trans hout)
+  exact ⟨i, Finset.mem_compl.mp hi, hge⟩
 
 /-- Base-case union bound [Viola2025, p. 1]: if `A[p₀]` is alive (`Pr[a[p₀] = v] < 2 / n`) and `f`
 is balanced (`|{v | f v = c}| ≤ n / 2`), then no constant Boolean guess `c` agrees with `f (a p₀)`
@@ -438,8 +436,6 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
       (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B'.card) ≤ unfixedDensity B' F_B' ∧
       (F_B'.card : ℝ) ≤ (n : ℝ) / 4 := by
   obtain ⟨d, q, B₀, hleaf, hB₀_sub, heval, hcardB₀⟩ := msg.exists_leaf_subset_card_ge B
-  have hd_le : (d : ℝ) + q.secondNeed ≤ msg.maxDepthAdd AlternatingProtocol.secondNeed := by
-    exact_mod_cast hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed
   have hB₀_dens :
       (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B.card) ≤ unfixedDensity B₀ F_B := by
     have hB_le : unfixedDensity B F_B ≤ (2 : ℝ) ^ d * unfixedDensity B₀ F_B := by
@@ -449,7 +445,8 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
         (2 : ℝ) ^ ((msg.maxDepthAdd AlternatingProtocol.secondNeed : ℝ) -
           (n : ℝ) / 4 + F_B.card) := by
       rw [← Real.rpow_natCast (2 : ℝ) d, ← Real.rpow_add two_pos]
-      exact two_rpow_le_of_le (by linarith)
+      exact two_rpow_le_of_le
+        (by cast_linarith [hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed])
     exact le_of_mul_le_mul_left (hexp.trans (hdensB.trans hB_le)) (by positivity)
   have hB₀_ne : B₀.Nonempty :=
     nonempty_of_unfixedDensity_pos (lt_of_lt_of_le (Real.rpow_pos_of_pos two_pos _) hB₀_dens)
@@ -460,10 +457,9 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
     have hstep : (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B'.card) =
         (2 : ℝ) ^ (F_B'.card - F_B.card) *
           (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B.card) := by
-      rw [← Real.rpow_natCast (2 : ℝ) (F_B'.card - F_B.card), ← Real.rpow_add two_pos]
-      congr 1
-      rw [Nat.cast_sub (Finset.card_le_card hFB_sub)]
-      ring
+      have : ((F_B'.card - F_B.card : ℕ) : ℝ) = F_B'.card - F_B.card :=
+        Nat.cast_sub (Finset.card_le_card hFB_sub)
+      real_log
     exact (hstep ▸ mul_le_mul_of_nonneg_left hB₀_dens (by positivity)).trans hB'_grow
   have hFB'_le : (F_B'.card : ℝ) ≤ (n : ℝ) / 4 := by
     have hle1 := (hB'_dens.trans (unfixedDensity_le_one hfixB')).trans_eq (Real.rpow_zero 2).symm
@@ -498,14 +494,9 @@ private theorem bob_fiber_density_ge {n : ℕ} (hn : 2 ≤ n)
     nlinarith
   have hexp : (2 : ℝ) ^ ((need₁ : ℝ) - (n : ℝ) / 4 + (insert p₀ F_A).card) ≤
       (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card) / 2 := by
-    have hdiv : (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card) / 2 =
-        (2 : ℝ) ^ ((need₂ : ℝ) - (n : ℝ) / 4 + F_A.card - 1) := by
-      rw [Real.rpow_sub two_pos, Real.rpow_one]
-    rw [hdiv]
-    refine two_rpow_le_of_le ?_
-    have hneedR : (2 : ℝ) + need₁ ≤ need₂ := by exact_mod_cast hneed
-    have hinsR : ((insert p₀ F_A).card : ℝ) = F_A.card + 1 := by exact_mod_cast hins
-    linarith
+    have : (2 : ℝ) + need₁ ≤ need₂ := by exact_mod_cast hneed
+    rw [hins]
+    real_log
   exact hexp.trans ((div_le_div_of_nonneg_right hdensA zero_le_two).trans hhalf)
 
 /-- **Two-sided round-elimination impossibility** (generalizing [Viola2025, Theorem 1] to allow
@@ -574,13 +565,11 @@ theorem no_alternatingProtocol_pointerChasing {n : ℕ} (hn : 2 ≤ n)
     (hdensA : (2 : ℝ) ^ ((2 * s : ℝ) - (n : ℝ) / 4 + F_A.card) ≤ unfixedDensity A F_A)
     (hdensB : (2 : ℝ) ^ ((2 * s : ℝ) - (n : ℝ) / 4 + F_B.card) ≤ unfixedDensity B F_B)
     (haliveA : IsAlive A ⟨0, by omega⟩) : False := by
-  have h1 : (P.firstNeed : ℝ) ≤ 2 * s := by
-    exact_mod_cast (P.firstNeed_le_two_mul_comm hne).trans (Nat.mul_le_mul_left 2 hcomm)
-  have h2 : (P.secondNeed : ℝ) ≤ 2 * s := by
-    exact_mod_cast (P.secondNeed_le_two_mul_comm hne).trans (Nat.mul_le_mul_left 2 hcomm)
+  have h1 := (P.firstNeed_le_two_mul_comm hne).trans (Nat.mul_le_mul_left 2 hcomm)
+  have h2 := (P.secondNeed_le_two_mul_comm hne).trans (Nat.mul_le_mul_left 2 hcomm)
   exact no_alternatingProtocol_pointerChasingFrom hn hbal P ⟨0, by omega⟩ A B F_A F_B hcomp
-    hfixA hfixB ((two_rpow_le_of_le (by linarith)).trans hdensA)
-    ((two_rpow_le_of_le (by linarith)).trans hdensB) haliveA
+    hfixA hfixB ((two_rpow_le_of_le (by cast_linarith)).trans hdensA)
+    ((two_rpow_le_of_le (by cast_linarith)).trans hdensB) haliveA
 
 /-- **Real `n / 8` lower bound for `k`-round pointer chasing with nonempty rounds**
 [Viola2025, p. 1]: for any `k` and balanced output bit `f : Fin n → Bool` (`n ≥ 2`), every
@@ -609,13 +598,11 @@ theorem comm_add_rounds_gt_div_four_of_computes {n : ℕ} (hn : 2 ≤ n)
     (n : ℝ) / 4 < (P.comm : ℝ) + k := by
   have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
   by_contra! hle
-  have hf : (P.firstNeed : ℝ) ≤ (P.comm : ℝ) + k := by
-    exact_mod_cast P.firstNeed_le_comm_add.trans (Nat.add_le_add_left (Nat.sub_le k 1) P.comm)
-  have hs : (P.secondNeed : ℝ) ≤ (P.comm : ℝ) + k := by exact_mod_cast P.secondNeed_le_comm_add
+  have hf := P.firstNeed_le_comm_add.trans (Nat.add_le_add_left (Nat.sub_le k 1) P.comm)
   exact no_alternatingProtocol_pointerChasingFrom hn hbal P ⟨0, by omega⟩ Finset.univ Finset.univ
     ∅ ∅ (fun a _ b _ ↦ hcomp a b) (isFixedOn_empty _) (isFixedOn_empty _)
-    (le_unfixedDensity_univ_empty_of_le (by linarith))
-    (le_unfixedDensity_univ_empty_of_le (by linarith))
+    (le_unfixedDensity_univ_empty_of_le (by cast_linarith [P.secondNeed_le_comm_add]))
+    (le_unfixedDensity_univ_empty_of_le (by cast_linarith))
     (isAlive_univ (α := Fin n) (by simpa only [Fintype.card_fin] using hn) (⟨0, by omega⟩ : Fin n))
 
 /-- **Unrestricted-protocol `⌊n / 8⌋` depth lower bound** [Viola2025, p. 1]: every deterministic
@@ -629,9 +616,7 @@ theorem depth_gt_div_eight_of_run_eq_pointerChasing {n : ℕ} (hn : 2 ≤ n)
   by_contra! hle
   obtain ⟨P, hcomm, hrun⟩ := AlternatingProtocol.exists_ofProtocol (n / 8) p hle
   have hgt := comm_add_rounds_gt_div_four_of_computes hn hbal P fun a b ↦ by rw [hrun, hp]
-  have hc : (P.comm : ℝ) ≤ ((n / 8 : ℕ) : ℝ) := by exact_mod_cast hcomm.trans hle
-  have h8 : 8 * ((n / 8 : ℕ) : ℝ) ≤ n := by exact_mod_cast Nat.mul_div_le n 8
-  linarith
+  cast_linarith [hcomm.trans hle, Nat.mul_div_le n 8]
 
 /-- **Unrestricted deterministic communication complexity of `⌊n / 8⌋`-pointer chasing**
 [Viola2025, p. 1]: for every `n ≥ 2` and balanced predicate `f : Fin n → Bool`, the unrestricted

@@ -36,7 +36,6 @@ theorem transition {r κ n w : ℕ} {target : List Node} {a : Arena}
       4 * a.N < (n + 2) ^ envelopeExponent κ ∧
       60 * a.U + 40 ≤ (n + 2) ^ envelopeExponent κ)
     (hready : a.Ready w)
-    (h2 : Fits (w + 2) 2)
     (hcap : Fits (w + 2) (a.stack +
       a.capacity))
     (s : Cursor) (x : Data (registerCount r))
@@ -53,10 +52,10 @@ theorem transition {r κ n w : ℕ} {target : List Node} {a : Arena}
   · exact (h.nonempty hc rfl).elim
   · by_cases hs : e.fuel = 0 ∨ (e.data 0).length = 0 ∨
         (e.data 1).length = 0 ∨ (e.data 2).length = 0
-    · obtain ⟨y, hy, hi, _, _, hpay, _⟩ := skip_transition c.code e es ns x ha h2 hcap h hs
+    · obtain ⟨y, hy, hi, _, _, hpay, _⟩ := skip_transition c.code e es ns x ha hcap h hs
       exact ⟨⟨es, ns⟩, y, 107, hy, hi, hpay T⟩
     · obtain ⟨s', y, hy, hi, hremaining, hdec, _⟩ := live_transition c e es ns x
-        hw ha hresources hready h2 hcap h (fun he => hs (.inl he)) fun j => by
+        hw ha hresources hready hcap h (fun he => hs (.inl he)) fun j => by
           fin_cases j
           · exact fun he => hs (.inr (.inl he))
           · exact fun he => hs (.inr (.inr (.inl he)))
@@ -80,7 +79,6 @@ theorem loop_exec {r κ n w : ℕ} {target : List Node} {a : Arena}
       4 * a.N < (n + 2) ^ envelopeExponent κ ∧
       60 * a.U + 40 ≤ (n + 2) ^ envelopeExponent κ)
     (hready : a.Ready w)
-    (h2 : Fits (w + 2) 2)
     (hcap : Fits (w + 2) (a.stack +
       a.capacity))
     (s : Cursor) (x : Data (registerCount r))
@@ -95,7 +93,7 @@ theorem loop_exec {r κ n w : ℕ} {target : List Node} {a : Arena}
     (c.time (Host.sideLength (4 * a.N)) (2 * (n + 2) ^ envelopeExponent κ + 1)) + 8
   obtain ⟨⟨pending, ns⟩, y, he, hi, hexit⟩ := ExecWithin.loop_potential_state
     (fun (s : Cursor) (x : Data (registerCount r)) => s.Invariant a w κ n target x)
-    (fun (s : Cursor) => s.credit a T) (transition c hw ha hresources hready h2 hcap) h
+    (fun (s : Cursor) => s.credit a T) (transition c hw ha hresources hready hcap) h
   obtain ⟨rfl : pending = [], rfl : ns = target⟩ := hi.finished hexit
   exact ⟨y, he, hi⟩
 

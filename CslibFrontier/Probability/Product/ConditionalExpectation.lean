@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -218,9 +218,7 @@ theorem condExpect_uniform_bool_add (f : (ι → Bool) → ℝ) {fixed : Finset 
         (Function.update x i false) =
       2 * condExpect (fun _ => PMF.uniformOfFintype Bool) f fixed x := by
   have h := sum_mul_condExpect_insert (fun _ : ι => PMF.uniformOfFintype Bool) f hi x
-  rw [Fintype.sum_bool] at h
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
-    ENNReal.toReal_ofNat] at h
+  simp only [Fintype.sum_bool, PMF.uniformOfFintype_bool_apply_toReal] at h
   linarith
 
 end UniformBool

@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level steps of the simulator of the dual-mode DDH commitment
@@ -191,13 +189,12 @@ private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α
     (hk : ∀ r, Low enc lim out (fun a => k a r)) :
     Low enc lim out (fun a => queryNet (q a) >>= k a) := by
   have := finite_commitmentOutput
-  have hsecond := IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply)
-    (tag := Prod.snd)
-    (branch := fun r (pair : α × IdealR) =>
-      ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
-    (ComputableInPolyTime.snd enc fcomIdealNetPort.reply)
-    (fun r => (hk r).lowered.preprocess
-      (ComputableInPolyTime.fst enc fcomIdealNetPort.reply))
+  have hsecond : IsOraclePPTOn (encProd enc fcomIdealNetPort.reply) out
+      (fun pair => ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 pair.2)) :=
+    IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply) (tag := Prod.snd)
+      (branch := fun r (pair : α × IdealR) =>
+        ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
+      (by realize_ppt) (fun r => (hk r).lowered.preprocess (prepare := Prod.fst) (by realize_ppt))
   exact ⟨(IsOraclePPTOn.bind_with
     (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
     (fcomIdealNetPort.isOraclePPTOn_netCall hq hlim) hsecond).congr fun _ _ _ _ => by
@@ -468,7 +465,7 @@ private def simBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     ProbOracleComp (netSpec IdealQ IdealR) (RealR × CRSSimState) :=
   ((crsCommitSimWith F fr.desc C (F.sampleExp fr.secParam fr.desc)
     (F.sampleExp fr.secParam fr.desc)).handle (mkQ kq fr.c fr.o)).run
-      (fixSt (elemLenBound F fr.desc) b k fr.st)
+      (fixSt (F.elemLenBound fr.desc) b k fr.st)
 
 private theorem computableInPolyTime_commitQuery {α : Type} {enc : α ↪ List Bool}
     {b : α → Bool} (hb : ComputableInPolyTime b enc encBool) :
@@ -480,15 +477,16 @@ private theorem computableInPolyTime_commitQuery {α : Type} {enc : α ↪ List 
 /-- Certify a straight-line program of the simulator step by step. -/
 local macro "low_steps" : tactic => `(tactic|
   repeat' first
-    | (refine low_pure ?_; fun_prop)
-    | (refine low_sample_bind (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
+    | (with_reducible refine low_pure ?_; fun_prop)
+    | (with_reducible refine low_cond ?_ ?_ ?_; fun_prop)
+    | (with_reducible refine low_ite ?_ ?_ ?_; fun_prop)
+    | (with_reducible refine low_sample_bind (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
        fun_prop; fun_prop)
-    | (refine low_query_then ?_ ?_ ?_; fun_prop; fun_prop)
-    | (refine low_query_then ?_ (computableInPolyTime_commitQuery ?_) ?_; fun_prop; fun_prop)
-    | (refine low_query_bind ?_ ?_ fun r => ?_; fun_prop; fun_prop
-       rcases r with (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;> dsimp only)
-    | (refine low_cond ?_ ?_ ?_; fun_prop)
-    | (refine low_ite ?_ ?_ ?_; fun_prop))
+    | (with_reducible refine low_query_then ?_ ?_ ?_; fun_prop; fun_prop)
+    | (with_reducible refine low_query_then ?_ (computableInPolyTime_commitQuery ?_) ?_
+       fun_prop; fun_prop)
+    | (with_reducible refine low_query_bind ?_ ?_ fun r => ?_; fun_prop; fun_prop
+       rcases r with (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;> dsimp only))
 
 /-- One activation on forced shapes is a certified straight-line program. -/
 private abbrev LowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq : QShape)
@@ -570,24 +568,50 @@ private theorem lowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq :
     (.const d) (.const d)).comp hq
 
 /-- The shapes that select the straight-line program of an activation. -/
-private abbrev SimTag : Type := Finset (Fin 2) × QShape × Bool × RecShape
+private structure SimTag where
+  /-- Corrupted party set (`Finset (Fin 2)`). -/
+  corrupted : Finset (Fin 2)
+  /-- Request shape tag (`QShape`). -/
+  qShape : QShape
+  /-- Whether a simulated commitment has been recorded (`Bool`). -/
+  hasCommit : Bool
+  /-- Receiver state shape (`RecShape`). -/
+  recShape : RecShape
+
+private instance : Finite SimTag :=
+  Finite.of_injective (fun t => (t.corrupted, t.qShape, t.hasCommit, t.recShape))
+    fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by
+      simp only [Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl, rfl, rfl⟩
+      rfl
+
+/-- Bit-for-bit encoding of `SimTag` matching
+`encProd (encFinite (Finset (Fin 2)))` over `(encFinite QShape, encBool, encFinite RecShape)`:
+framed `corrupted`, framed `qShape`, framed `hasCommit`, then `recShape`. -/
+private enc_structure encSimTag : SimTag where
+  corrupted : (encFinite (Finset (Fin 2))),
+  qShape : (encFinite QShape),
+  hasCommit : encBool,
+  recShape : (encFinite RecShape)
 
 private def simTag (F : PrimeOrderGroupFamily) (fr : SimFrame F) : SimTag :=
-  (fr.corrupted, fr.shape, fr.st.simCommit.isSome,
-    recShape (sanitizeSimState (elemLenBound F fr.desc) (F.order fr.desc) fr.st).recState)
+  ⟨fr.corrupted, fr.shape, fr.st.simCommit.isSome,
+    recShape (sanitizeSimState (F.elemLenBound fr.desc) (F.order fr.desc) fr.st).recState⟩
 
 private theorem isOraclePPTOn_simBranch_simTag (F : PrimeOrderGroupFamily) :
     IsOraclePPTOn (encSimFrame F) (encProd realReplyEnc encCRSSimState)
       (fun fr => ProbOracleComp.lowerWith idealI fr.lim
-        (simBranch F (simTag F fr).1 (simTag F fr).2.1 (simTag F fr).2.2.1 (simTag F fr).2.2.2
-          fr)) :=
+        (simBranch F (simTag F fr).corrupted (simTag F fr).qShape (simTag F fr).hasCommit
+          (simTag F fr).recShape fr)) :=
   IsOraclePPTOn.finite_cases
-    (tagEncoding := encProd (encFinite (Finset (Fin 2)))
-      (encProd (encFinite QShape) (encProd encBool (encFinite RecShape))))
+    (tagEncoding := encSimTag)
     (tag := simTag F)
     (branch := fun t fr => ProbOracleComp.lowerWith idealI fr.lim
-      (simBranch F t.1 t.2.1 t.2.2.1 t.2.2.2 fr))
-    (by unfold simTag; fun_prop) fun t => (lowBranch F t.1 t.2.1 t.2.2.1 t.2.2.2).lowered
+      (simBranch F t.corrupted t.qShape t.hasCommit t.recShape fr))
+    (by
+      unfold simTag
+      fun_prop)
+    fun t => (lowBranch F t.corrupted t.qShape t.hasCommit t.recShape).lowered
 
 /-- The frame of an activation with parameter `p`, request `q` and state `st`. -/
 private def simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (p : PPTParam 2) (q : RealQ)
@@ -608,8 +632,8 @@ private theorem sanitizeSimState_fixSt (B q : ℕ) (st : CRSSimState) :
 
 private theorem simBranch_simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (p : PPTParam 2) (q : RealQ) (st : CRSSimState) :
-    simBranch F (simTag F (simFrame F d p q st)).1 (simTag F (simFrame F d p q st)).2.1
-        (simTag F (simFrame F d p q st)).2.2.1 (simTag F (simFrame F d p q st)).2.2.2
+    simBranch F (simTag F (simFrame F d p q st)).corrupted (simTag F (simFrame F d p q st)).qShape
+        (simTag F (simFrame F d p q st)).hasCommit (simTag F (simFrame F d p q st)).recShape
         (simFrame F d p q st) =
       ((crsCommitSim F d p.secParam p.corrupted).handle q).run st := by
   have hq (C : Finset (Fin 2)) (sI sR : ProbComp ℕ) :
@@ -638,15 +662,11 @@ theorem crsCommitSim_handle_isOraclePPTOn (F : PrimeOrderGroupFamily) {d : ℕ �
         simFrame F d x.1 (crsCommitRealNetPort.queryDecoder.decode x.2.1.2)
           (crsSimStateDecoder.decode x.2.2))
       (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) (encSimFrame F) := by
-    unfold simFrame encHandlerCall
-    fun_prop
-  have hpost : ComputableInPolyTime
-      (fun y : RealR × CRSSimState => (realReplyEnc y.1, encCRSSimState y.2))
-      (encProd realReplyEnc encCRSSimState) (encProd encBits encBits) :=
-    (ComputableInPolyTime.fst realReplyEnc encCRSSimState).encoding_comp.prod
-      (ComputableInPolyTime.snd realReplyEnc encCRSSimState).encoding_comp
-  refine (((isOraclePPTOn_simBranch_simTag F).map hpost).preprocess hframe).congr
-    fun x _ _ _ => ?_
+    realize_ppt [simFrame, encHandlerCall]
+  refine (((isOraclePPTOn_simBranch_simTag F).map
+    (f := fun y : RealR × CRSSimState => (realReplyEnc y.1, encCRSSimState y.2))
+    (ComputableInPolyTime.of_eq (encOut := encProd encBits encBits) fun _ => rfl)).preprocess
+    hframe).congr fun x _ _ _ => ?_
   simp only [simBranch_simFrame, wordHandle]
   rfl
 
@@ -658,20 +678,7 @@ theorem crsCommitSim_init_isPPTOn (F : PrimeOrderGroupFamily) {d : ℕ → F.Des
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encPPTParam 2) encBits
       (fun p => crsSimWordCodec.enc <$> (crsCommitSim F d p.secParam p.corrupted).init) := by
-  have hinit : IsPPTOn (encPPTParam 2) encCRSSimState
-      (fun p => (crsCommitSim F d p.secParam p.corrupted).init) := by
-    simp only [crsCommitSim, crsCommitSimWith]
-    refine IsPPTOn.ite ?_ ?_ ?_
-    · exact (ComputableInPolyTime.of_finite
-        fun C : Finset (Fin 2) => decide ((0 : Fin 2) ∈ C)).comp (by fun_prop)
-    · refine IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-        (IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-          (IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-            (ComputableInPolyTime.isPPTOn ?_))) <;> fun_prop
-    · refine IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-        (IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-          (ComputableInPolyTime.isPPTOn ?_)) <;> fun_prop
-  exact hinit.map (ComputableInPolyTime.of_eq fun _ => rfl)
+  realize_ppt [crsCommitSim, crsCommitSimWith, crsSimWordCodec]
 
 end
 

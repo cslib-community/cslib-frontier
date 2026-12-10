@@ -155,6 +155,10 @@ theorem smoothSwitch_of_le (hαβ : α < β) (ht : t ≤ α) : smoothSwitch α �
 theorem smoothSwitch_of_ge (hαβ : α < β) (ht : β ≤ t) : smoothSwitch α β t = 1 :=
   (smoothSwitch_eq_one_iff hαβ).2 ht
 
+/-- A switch is continuous. -/
+theorem continuous_smoothSwitch (α β : ℝ) : Continuous (smoothSwitch α β) :=
+  smoothTransition.continuous.comp ((continuous_id.sub continuous_const).div_const _)
+
 theorem monotone_smoothSwitch (hαβ : α ≤ β) : Monotone (smoothSwitch α β) :=
   fun _ _ h => smoothTransition.monotone
     (div_le_div_of_nonneg_right (sub_le_sub_right h α) (sub_nonneg.2 hαβ))

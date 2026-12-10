@@ -113,25 +113,25 @@ theorem failProbability_eq (game : Game) : failProbability game = 1 - succProbab
 /-- The distinguishing advantage between two games is the absolute difference of their success
 probabilities. -/
 abbrev advantage (game1 game2 : Game) : ℝ≥0 :=
-  nndist game1.succProbability game2.succProbability
+  nnDist game1.succProbability game2.succProbability
 
 /-- As a real number, the advantage is the absolute difference of the success probabilities. -/
 theorem coe_advantage (game1 game2 : Game) :
     (advantage game1 game2 : ℝ) = |(succProbability game1 : ℝ) - succProbability game2| := by
-  rw [advantage, coe_nndist, NNReal.dist_eq]
+  rw [advantage, coe_nnDist, NNReal.dist_eq]
 
 /-- Distinguishing advantage is at most one. -/
 theorem advantage_le_one (game1 game2 : Game) : advantage game1 game2 ≤ 1 := by
-  rw [advantage, NNReal.nndist_eq]
+  rw [advantage, NNReal.nnDist_eq]
   exact max_le (tsub_le_iff_right.mpr (le_add_right (succProbability_le_one _)))
     (tsub_le_iff_right.mpr (le_add_right (succProbability_le_one _)))
 
 /-- Equal games have zero advantage. -/
-theorem advantage_self (game : Game) : advantage game game = 0 := nndist_self _
+theorem advantage_self (game : Game) : advantage game game = 0 := nnDist_self _
 
 /-- Swapping the games preserves advantage. -/
 theorem advantage_comm (game1 game2 : Game) : advantage game1 game2 = advantage game2 game1 :=
-  nndist_comm _ _
+  nnDist_comm _ _
 
 /-- Complementing both answers preserves advantage. -/
 @[simp] theorem advantage_not (game1 game2 : Game) :
@@ -143,7 +143,7 @@ theorem advantage_comm (game1 game2 : Game) : advantage game1 game2 = advantage 
 
 /-- The elementary game-hopping inequality. -/
 theorem advantage_triangle (first middle last : Game) :
-    advantage first last ≤ advantage first middle + advantage middle last := nndist_triangle _ _ _
+    advantage first last ≤ advantage first middle + advantage middle last := nnDist_triangle _ _ _
 
 /-- Comparing with certain failure measures the probability of success. -/
 @[simp] theorem advantage_pure_false (game : Game) :

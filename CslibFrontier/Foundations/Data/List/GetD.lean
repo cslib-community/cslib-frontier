@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.OfFn
 
 /-!
 # Defaulted lookups
@@ -27,6 +28,8 @@ that receive `v` in binary cap it this way to bound it by the list.
 * `List.getD_map_of_lt`: `(l.map f).getD i d₁ = f (l.getD i d₀)` for `i < l.length`.
 * `List.getD_min_length_succ_sub_one`: capping the index at one past the end changes no lookup.
 * `List.getD_append_replicate`: padding with copies of the default changes no lookup.
+* `List.getD_append_singleton`: a lookup in `l ++ [a]`, by cases on the index.
+* `List.getD_ofFn_append`: a lookup in `List.ofFn u ++ List.ofFn x`, by cases on the index.
 -/
 
 public section
@@ -64,5 +67,28 @@ theorem getD_append_replicate {α : Type*} (l : List α) (d : α) (m j : ℕ) :
     rcases Nat.lt_or_ge (j - l.length) m with h' | h'
     · exact getD_replicate d h'
     · exact getD_eq_default _ _ (by simpa using h')
+
+/-- The entry `j` of a list with one more entry `a` at its end. -/
+theorem getD_append_singleton {α : Type*} (l : List α) (a d : α) (j : ℕ) :
+    (l ++ [a]).getD j d = if j < l.length then l.getD j d else if j = l.length then a else d := by
+  split_ifs with h1 h2
+  · exact getD_append _ _ _ _ h1
+  · subst h2
+    rw [getD_append_right _ _ _ _ le_rfl, Nat.sub_self]
+    rfl
+  · rw [getD_append_right _ _ _ _ (by omega), getD_eq_default _ _ (by simp; omega)]
+
+/-- The entry `j` of the entries of `u : Fin k → α` followed by those of `x : Fin n → α`: `u j`
+for `j < k`, then `x (j - k)`, then the default. -/
+theorem getD_ofFn_append {α : Type*} {k n : ℕ} (u : Fin k → α) (x : Fin n → α) (d : α) (j : ℕ) :
+    (ofFn u ++ ofFn x).getD j d =
+      if h : j < k then u ⟨j, h⟩ else if h' : j - k < n then x ⟨j - k, h'⟩ else d := by
+  split_ifs with h1 h2
+  · rw [getD_append _ _ _ _ (by simpa using h1), getD_eq_getElem _ _ (by simpa using h1),
+      List.getElem_ofFn]
+  · rw [getD_append_right _ _ _ _ (by simp; omega), length_ofFn,
+      getD_eq_getElem _ _ (by simpa using h2), List.getElem_ofFn]
+  · rw [getD_append_right _ _ _ _ (by simp; omega), length_ofFn,
+      getD_eq_default _ _ (by simp; omega)]
 
 end List

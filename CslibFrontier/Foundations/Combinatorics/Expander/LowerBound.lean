@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # A lower bound on the spectral expansion
@@ -101,8 +102,7 @@ private theorem sum_edgeCount_div_sub_sq_le_spectralExpansion_sq_mul (G : Rotati
       G.spectralExpansion ^ 2 * (1 - 1 / Fintype.card V) := by
   set N : ℝ := (Fintype.card V : ℝ) with hN
   set d : ℝ := (Fintype.card D : ℝ) with hd
-  have hN2 : (2 : ℝ) ≤ N := by rw [hN]; exact_mod_cast hV
-  have hNpos : (0 : ℝ) < N := by linarith
+  have hNpos : (0 : ℝ) < N := Nat.cast_pos.2 (by omega)
   have hdpos : (0 : ℝ) < d := Nat.cast_pos.2 Fintype.card_pos
   -- the test function `δ_u - 1 / N`, of expectation zero
   set f : V → ℝ := fun v => (if v = u then 1 else 0) - 1 / N with hfdef
@@ -142,8 +142,7 @@ theorem div_le_sq_spectralExpansion (G : RotationMap V D) (hV : 2 ≤ Fintype.ca
   classical
   set N : ℝ := (Fintype.card V : ℝ) with hN
   set d : ℝ := (Fintype.card D : ℝ) with hd
-  have hN2 : (2 : ℝ) ≤ N := by rw [hN]; exact_mod_cast hV
-  have hNpos : (0 : ℝ) < N := by linarith
+  have hNpos : (0 : ℝ) < N := Nat.cast_pos.2 (by omega)
   have hdpos : (0 : ℝ) < d := Nat.cast_pos.2 Fintype.card_pos
   set lam := G.spectralExpansion
   -- the number of edges from `v` to `u`
@@ -172,7 +171,7 @@ theorem div_le_sq_spectralExpansion (G : RotationMap V D) (hV : 2 ≤ Fintype.ca
           sum_le_sum fun u _ => G.sum_edgeCount_div_sub_sq_le_spectralExpansion_sq_mul hV u
       _ = N * (lam ^ 2 * (1 - 1 / N)) := by simp only [sum_const, card_univ, nsmul_eq_mul, hN]
       _ = lam ^ 2 * (N - 1) := by field_simp
-  rw [div_le_iff₀ (mul_pos hdpos (by linarith))]
+  rw [div_le_iff₀ (mul_pos hdpos (by rw [hN]; cast_linarith))]
   rw [div_le_iff₀ hdpos] at htot
   linarith
 
@@ -189,9 +188,8 @@ expansion. -/
 theorem spectralExpansion_pos (G : RotationMap V D) (hDV : Fintype.card D < Fintype.card V) :
     0 < G.spectralExpansion := by
   have hD : 1 ≤ Fintype.card D := Fintype.card_pos
-  have h1 : (Fintype.card D : ℝ) < Fintype.card V := by exact_mod_cast hDV
-  have h2 : (1 : ℝ) ≤ Fintype.card D := by exact_mod_cast hD
-  refine (Real.sqrt_pos.2 (div_pos (by linarith) (mul_pos (by linarith) (by linarith)))).trans_le
+  refine (Real.sqrt_pos.2
+    (div_pos (by cast_linarith) (mul_pos (by cast_linarith) (by cast_linarith)))).trans_le
     (G.sqrt_le_spectralExpansion (by omega))
 
 /-- A `D`-regular multigraph on at least `2 D` vertices has `1 / √(2 D) ≤ λ(G)`. -/
@@ -199,15 +197,14 @@ theorem one_div_sqrt_two_mul_le_spectralExpansion (G : RotationMap V D)
     (hDV : 2 * Fintype.card D ≤ Fintype.card V) :
     1 / Real.sqrt (2 * Fintype.card D) ≤ G.spectralExpansion := by
   have hD : 1 ≤ Fintype.card D := Fintype.card_pos
-  have hd : (1 : ℝ) ≤ Fintype.card D := by exact_mod_cast hD
-  have hdv : 2 * (Fintype.card D : ℝ) ≤ Fintype.card V := by exact_mod_cast hDV
   refine le_trans ?_ (G.sqrt_le_spectralExpansion (by omega))
   rw [one_div, ← Real.sqrt_inv]
   apply Real.sqrt_le_sqrt
-  rw [inv_eq_one_div, div_le_div_iff₀ (by positivity) (mul_pos (by linarith) (by linarith))]
+  rw [inv_eq_one_div,
+    div_le_div_iff₀ (by positivity) (mul_pos (by cast_linarith) (by cast_linarith))]
   calc (1 : ℝ) * (Fintype.card D * (Fintype.card V - 1))
       = Fintype.card D * (Fintype.card V - 1) := one_mul _
-    _ ≤ Fintype.card D * (2 * (Fintype.card V - Fintype.card D)) := by gcongr; linarith
+    _ ≤ Fintype.card D * (2 * (Fintype.card V - Fintype.card D)) := by gcongr; cast_linarith
     _ = (Fintype.card V - Fintype.card D) * (2 * Fintype.card D) := by ring
 
 end RotationMap

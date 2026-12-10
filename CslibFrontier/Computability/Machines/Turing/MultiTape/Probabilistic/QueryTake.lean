@@ -164,45 +164,48 @@ private theorem getElem?_toList_append_drop_take (answer : List Bool) (pos r : �
 
 omit [DecidableEq Operation] in
 private theorem inputSymbol_config_append {x pre suf : List Bool} {b : Bool}
-    (h : x = pre ++ b :: suf) (state : Option QueryTakeState) {idx : ℕ} {hle : idx ≤ x.length}
-    (out : List Bool) (ch : Operation → Channel Bool) (hidx : idx = pre.length := by rfl) :
-    (config x state idx hle out ch).tapes.inputSymbol = some b := by
-  subst hidx
+    (h : x = pre ++ b :: suf) (state : Option QueryTakeState)
+    (out : List Bool) (ch : Operation → Channel Bool) :
+    (config x state pre.length (by subst h; simp) out ch).tapes.inputSymbol = some b := by
   have hlt : pre.length < x.length := by subst h; simp
   rw [inputSymbolInner pre.length (by simp [config]; lia) hlt]
   cases h
   simp
 
-omit [DecidableEq Operation] in
-private theorem step_config_right {x : List Bool} (state state' : Option QueryTakeState)
-    {idx idx' : ℕ} (hlt : idx < x.length) (hidx' : idx' = idx + 1) (hle' : idx' ≤ x.length)
-    (out out' : List Bool) (emit : Option Bool) (hout' : out' = out ++ emit.toList)
-    (ch ch' : Operation → Channel Bool)
-    (writeBuf : Operation → Option Bool) (moveAns : Operation → SignType)
-    (hch' : ((config x state idx hlt.le out ch).step
-      { inputTape := 1, workTapes := Fin.elim0, output := emit, state := state' }
-      writeBuf moveAns).channels = ch') :
-    (config x state idx hlt.le out ch).step
-      { inputTape := 1, workTapes := Fin.elim0, output := emit, state := state' }
-      writeBuf moveAns =
-    config x state' idx' hle' out' ch' := by
-  refine Config.ext ?_ hch'
-  refine Cfg.ext_zero_tapes rfl ?_ (by simp [Config.step, config, Turing.Action.apply, hout'])
-  apply Fin.ext
-  change (moveInputPos _ .pos).val = idx' + 1
-  rw [moveInputPos_pos_of_ne_right _ (by simp only [config]; lia)]
-  simp [config, hidx']
-
-omit [DecidableEq Operation] in
-private theorem step_config_right_idle {x : List Bool} (state state' : Option QueryTakeState)
-    {idx : ℕ} (hlt : idx < x.length) (hle' : idx + 1 ≤ x.length)
-    (out : List Bool) (ch : Operation → Channel Bool) :
-    (config x state idx hlt.le out ch).step
-      { inputTape := 1, workTapes := Fin.elim0, output := none, state := state' }
-      (fun _ => none) (fun _ => 0) =
-    config x state' (idx + 1) hle' out ch :=
-  step_config_right state state' hlt rfl hle' out out none (by simp) ch ch
-    (fun _ => none) (fun _ => 0) (funext fun _ => by simp [Config.step, config])
+/-- Read one input bit and continue from the next cell, updating only channel `op`.
+The same step is taken for every coin, so the external oracle state is preserved. -/
+private theorem run_read_right {x pre suf : List Bool} {bit : Bool}
+    (hread : x = pre ++ bit :: suf)
+    (oracle : Operation × List Bool → StateT OracleState PMF (List Bool))
+    (fuel : ℕ) (s : OracleState) (state next : QueryTakeState) (out : List Bool)
+    (ch : Operation → Channel Bool) (emit write : Option Bool) (replyMove : SignType)
+    (htr : ∀ work coin,
+      (queryTakeCore op).tr state (some bit) work (fun other => (ch other).answerSymbol) coin =
+        .step { inputTape := 1, workTapes := Fin.elim0, output := emit, state := some next }
+          (Function.update (fun _ => none) op write) (Function.update (fun _ => 0) op replyMove)) :
+    ProbOracleComp.runWith oracle
+        ((queryTakeCore op).runOracleConfigFrom (fuel + 1)
+          (config x (some state) pre.length (by subst hread; simp) out ch)) s =
+      ProbOracleComp.runWith oracle
+        ((queryTakeCore op).runOracleConfigFrom fuel
+          (config x (some next) (pre ++ [bit]).length (by subst hread; simp)
+            (out ++ emit.toList)
+            (Function.update ch op
+              { ch op with queryBuffer := (ch op).queryBuffer ++ write.toList
+                           answerPos := (ch op).answerPos + replyMove }))) s := by
+  rw [run_interpret_runOracleConfigFrom_succ_step (queryTakeCore op) oracle fuel _ s rfl
+    (fun coin => by
+      rw [inputSymbol_config_append hread]
+      exact htr _ coin)]
+  apply congrArg (fun cfg => ProbOracleComp.runWith oracle
+    ((queryTakeCore op).runOracleConfigFrom fuel cfg) s)
+  refine Config.ext ?_ (funext fun other => ?_)
+  · refine Cfg.ext_zero_tapes rfl ?_ rfl
+    apply Fin.ext
+    change (moveInputPos _ .pos).val = (pre ++ [bit]).length + 1
+    rw [moveInputPos_pos_of_ne_right _ (by subst hread; simp [config])]
+    simp [config]
+  · by_cases heq : other = op <;> simp [Config.step, config, heq]
 
 /-- Scanning `List.replicate remLimit true` in state `.copyReply` appends `(answer.drop pos).take
 remLimit` to `out` and halts at the right boundary in `remLimit + 1` steps. -/
@@ -235,27 +238,17 @@ theorem run_copyReply (x : List Bool)
     tm_step [Config.step, config, hch]
   | succ remLimit ih =>
     intro pre h pos answer out ch hch s
-    have hlt : pre.length < x.length := by subst h; simp
-    have hsym : (config x (some .copyReply) pre.length hlt.le out ch).tapes.inputSymbol =
-        some true :=
-      inputSymbol_config_append (by simpa [List.replicate_succ] using h) (some .copyReply) out ch
-    have hans : (config x (some .copyReply) pre.length hlt.le out ch).answerSymbols op =
-        answer[pos]? := by
-      simp [Config.answerSymbols, config, hch, Channel.answerSymbol]
-    let ch' := Function.update ch op ⟨[], answer, ((pos + 1 : ℕ) : ℤ)⟩
-    have hstep := step_config_right (some .copyReply) (some .copyReply) hlt (by simp)
-      (by subst h; simp : (pre ++ [true]).length ≤ x.length) out (out ++ (answer[pos]?).toList)
-      answer[pos]? rfl ch ch' (fun _ => none) (Function.update (fun _ => 0) op 1)
-      (funext fun other => by
-        by_cases heq : other = op <;>
-          simp [Config.step, config, ch', hch, Nat.cast_add, heq])
+    have hread : x = pre ++ true :: List.replicate remLimit true := by
+      simpa only [List.replicate_succ] using h
+    let ch' := Function.update ch op ⟨[], answer, (pos : ℤ) + 1⟩
+    have hstep := run_read_right op hread oracle (remLimit + 1) s .copyReply .copyReply out ch
+      (emit := answer[pos]?) (write := none) (replyMove := 1) fun _ _ => by
+        simp [queryTakeCore, hch, Channel.answerSymbol, Function.update_eq_self]
+    simp only [hch, Option.toList_none, List.append_nil, SignType.coe_one] at hstep
     have hsplit : pre ++ List.replicate (remLimit + 1) true =
         (pre ++ [true]) ++ List.replicate remLimit true := by
       rw [List.replicate_succ, ← List.singleton_append, List.append_assoc]
-    rw [run_interpret_runOracleConfigFrom_succ_step (queryTakeCore op) oracle (remLimit + 1)
-      (config x (some .copyReply) pre.length hlt.le out ch) s rfl
-      (fun _ => by rw [hsym]; rfl),
-      hans, hstep,
+    rw [hstep,
       ih (pre ++ [true]) (h.trans hsplit) (pos + 1) answer
         (out ++ (answer[pos]?).toList) ch' (by simp [ch']) s]
     congr 1
@@ -279,19 +272,14 @@ theorem run_delimit (x : List Bool)
   induction rem with
   | nil =>
     intro pre suf h out ch s
-    have hlt : pre.length < x.length := by subst h; simp
-    have hsym : (config x (some .marker) pre.length hlt.le out ch).tapes.inputSymbol =
-        some false :=
-      inputSymbol_config_append (by simpa [List.append_assoc] using h) (some .marker) out ch
-    have hstep₁ := step_config_right_idle (some .marker) (some .submit) hlt
-      (by subst h; simp) out ch
-    change ProbOracleComp.runWith oracle
-        ((queryTakeCore op).runOracleConfigFrom (0 + 1 + 1)
-          (config x (some .marker) pre.length hlt.le out ch)) s = _
-    rw [run_interpret_runOracleConfigFrom_succ_step (queryTakeCore op) oracle (0 + 1)
-      (config x (some .marker) pre.length hlt.le out ch) s rfl
-      (fun _ => by rw [hsym]; rfl),
-      hstep₁,
+    have hread : x = pre ++ false :: suf := by
+      simpa [List.append_assoc] using h
+    have hstep := run_read_right op hread oracle 1 s .marker .submit out ch none none 0
+      fun _ _ => by simp [queryTakeCore, Function.update_eq_self]
+    simp only [List.length_append, List.length_singleton, Option.toList_none, List.append_nil,
+      SignType.coe_zero, add_zero, Function.update_eq_self] at hstep
+    simp only [List.length_nil, Nat.mul_zero, Nat.zero_add]
+    rw [hstep,
       run_interpret_runOracleConfigFrom_succ_query (queryTakeCore op) oracle 0
         (config x (some .submit) (pre.length + 1) (by subst h; simp) out ch) s rfl
         (fun _ => rfl)]
@@ -300,48 +288,34 @@ theorem run_delimit (x : List Bool)
     rfl
   | cons b rem ih =>
     intro pre suf h out ch s
-    have hlt₁ : pre.length < x.length := by subst h; simp
-    have hsym₁ : (config x (some .marker) pre.length hlt₁.le out ch).tapes.inputSymbol =
-        some true :=
-      inputSymbol_config_append (by simpa [delimit_cons, List.append_assoc] using h)
-        (some .marker) out ch
-    have hlt₂ : pre.length + 1 < x.length := by subst h; simp
-    have hsym₂ : (config x (some .bit) (pre.length + 1) hlt₂.le out ch).tapes.inputSymbol =
-        some b :=
-      inputSymbol_config_append
-        (show x = (pre ++ [true]) ++ b :: (delimit rem ++ suf) by
-          simpa [delimit_cons, List.append_assoc] using h)
-        (some .bit) out ch (by simp)
+    have hmarker : x = pre ++ true :: b :: (delimit rem ++ suf) := by
+      simpa [delimit_cons, List.append_assoc] using h
+    have hbit : x = (pre ++ [true]) ++ b :: (delimit rem ++ suf) := by
+      simpa [List.append_assoc] using hmarker
     let ch' := Function.update ch op
       { ch op with queryBuffer := (ch op).queryBuffer ++ [b] }
-    have hstep₁ := step_config_right_idle (some .marker) (some .bit) hlt₁ hlt₂.le out ch
-    have hstep₂ := step_config_right (some .bit) (some .marker) hlt₂ (by simp)
-      (by subst h; simp : (pre ++ [true, b]).length ≤ x.length) out out none (by simp) ch ch'
-      (Function.update (fun _ => none) op (some b)) (fun _ => 0)
-      (funext fun other => by
-        by_cases heq : other = op <;> simp [Config.step, config, ch', heq])
+    have hstep₁ := run_read_right op hmarker oracle ((2 * rem.length + 2) + 1) s .marker .bit
+      out ch none none 0 fun _ _ => by simp [queryTakeCore, Function.update_eq_self]
+    have hstep₂ := run_read_right op hbit oracle (2 * rem.length + 2) s .bit .marker
+      out ch (emit := none) (write := some b) (replyMove := 0) fun _ _ => by
+        simp [queryTakeCore, Function.update_eq_self]
+    simp only [List.length_append, List.length_singleton, Option.toList_none, List.append_nil,
+      SignType.coe_zero, add_zero, Function.update_eq_self] at hstep₁
+    simp only [List.length_append, List.length_singleton, Nat.add_assoc, Nat.reduceAdd,
+      Option.toList_none, Option.toList_some, List.append_nil, SignType.coe_zero,
+      add_zero] at hstep₂
     have h2 : 2 * (b :: rem).length + 2 = (2 * rem.length + 2) + 1 + 1 := by simp; lia
     have hsplit : pre ++ delimit (b :: rem) ++ suf = (pre ++ [true, b]) ++ delimit rem ++ suf := by
       simp [delimit_cons, List.append_assoc]
-    rw [h2,
-      run_interpret_runOracleConfigFrom_succ_step (queryTakeCore op) oracle
-        ((2 * rem.length + 2) + 1)
-        (config x (some .marker) pre.length hlt₁.le out ch) s rfl
-        (fun _ => by rw [hsym₁]; rfl),
-      hstep₁,
-      run_interpret_runOracleConfigFrom_succ_step (queryTakeCore op) oracle
-        (2 * rem.length + 2)
-        (config x (some .bit) (pre.length + 1) hlt₂.le out ch) s rfl
-        (fun _ => by rw [hsym₂]; rfl),
-      hstep₂,
-      ih (pre ++ [true, b]) suf (h.trans hsplit) out ch' s]
+    have hrest := ih (pre ++ [true, b]) suf (h.trans hsplit) out ch' s
+    simp only [List.length_append, List.length_cons, List.length_nil, Nat.reduceAdd] at hrest
+    rw [h2, hstep₁, hstep₂, hrest]
     congr 1
     · funext p
       refine Prod.ext (Config.ext ?_ ?_) rfl
       · refine Cfg.ext_zero_tapes rfl ?_ rfl
         apply Fin.ext
-        simp only [config, List.length_append, List.length_cons, List.length_nil, zero_add,
-          Nat.reduceAdd, length_delimit, delimit_cons, Nat.add_right_cancel_iff]
+        simp only [config, List.length_cons, length_delimit, delimit_cons, Nat.add_right_cancel_iff]
         lia
       · funext other
         by_cases heq : other = op <;> simp [config, ch', heq]
