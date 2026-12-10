@@ -52,6 +52,8 @@ fields.
 * `Cslib.Crypto.Protocols.UC.DistributedProtocol.mem_support_init_iff`,
   `.applyInitialCorruptions_parties_of_not_mem`, `.mem_support_closeEval_handle_input`,
   `.mem_support_closeEval_handle_net`: initialization and single-step local-state isolation.
+* `Cslib.Crypto.Protocols.UC.queriesSatisfy_liftAdversary_runFrom`: admissible-query transport
+  through `liftAdversary`.
 * `Cslib.Crypto.Protocols.UC.DistributedProtocol.corruptRouter_runFrom_parties_eq`,
   `.execMachine_runFrom_parties_eq`, `.adaptiveRouter_runFrom_parties_eq`: local-state invariance
   for an initially honest, unactivated (and, in the adaptive case, uncorrupted) party under static
@@ -352,14 +354,18 @@ theorem corruptRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ 
     rw [hy'']
     exact congrFun (P.mem_support_closeEval_handle_net κ nq s' hz).symm j
 
-private theorem queriesSatisfy_liftAdversary_runFrom {AdvQ AdvR : Type}
+/-- Library infrastructure (no cited result): admissible-query transport through
+`liftAdversary`. If every environment party query of `prog` satisfies `Q` and `Q` implies `P` on
+party queries, while `P` admits every adversary network query, then every routed query of
+`liftAdversary A` run on `prog` satisfies `P`. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.queriesSatisfy_liftAdversary_runFrom
+    {AdvQ AdvR : Type}
     (A : Machine (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) (netSpec AdvQ AdvR))
-    (j : Fin n) {α : Type} (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
-    (hprog : OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) fun q => ∀ x, q ≠ .inl (j, x)) prog)
-    (sA : A.State) :
-    OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) fun q => ∀ x, q ≠ .inl (j, x))
+    {Q : (Fin n × In) ⊕ AdvQ → Prop} {P : (Fin n × In) ⊕ RoutedNetQ n In NetQ → Prop}
+    (hparty : ∀ q, Q (.inl q) → P (.inl q)) (hnet : ∀ q, P (.inr q))
+    {α : Type} (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
+    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Q) prog) (sA : A.State) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) P)
       ((liftAdversary (n := n) (In := In) (Out := Out) A).runFrom prog sA) := by
   induction prog using OracleComp.induction generalizing sA with
   | pure a =>
@@ -379,8 +385,7 @@ private theorem queriesSatisfy_liftAdversary_runFrom {AdvQ AdvR : Type}
       change OracleComp.QueriesSatisfy _
         ((fun r => (r, sA)) <$> OracleComp.query (Sum.inr (Sum.inl (i, x))))
       rw [OracleComp.queriesSatisfy_map_iff]
-      exact OracleComp.QueriesSatisfy.query
-        (fun x' h => hq x' (by simp only [Sum.inl.injEq] at h ⊢; exact h))
+      exact OracleComp.QueriesSatisfy.query (hparty (i, x) hq)
     · erw [Machine.runFrom_query]
       change OracleComp.QueriesSatisfy _
         (Machine.liftRightProgram (partySpec n In Out) ((A.handle a).run sA))
@@ -388,7 +393,7 @@ private theorem queriesSatisfy_liftAdversary_runFrom {AdvQ AdvR : Type}
         (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) _)
       rcases q' with k | q'
       · exact OracleComp.QueriesSatisfy.query trivial
-      · exact OracleComp.QueriesSatisfy.query (fun x => by simp)
+      · exact OracleComp.QueriesSatisfy.query (hnet q')
 
 /-- Library infrastructure (no cited result): in the full static UC execution machine
 `execMachine P.toProtocol A κ C`, for any honest party `j ∉ C` and any environment program
@@ -410,7 +415,9 @@ theorem execMachine_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ Ne
   obtain ⟨⟨⟨a₀, sA₀⟩, sP₀⟩, hz, h_eq⟩ := hy
   cases h_eq
   exact P.corruptRouter_runFrom_parties_eq κ C j hj _
-    (queriesSatisfy_liftAdversary_runFrom (A κ C) j prog hprog sA) sP hz
+    (queriesSatisfy_liftAdversary_runFrom (A κ C)
+      (fun _ h x hx => h x (by simpa using hx)) (fun _ _ => by simp) prog
+      hprog sA) sP hz
 
 /-- Library infrastructure (no cited result): under `adaptiveRouter mode (P.toAdaptive mem) κ C₀`,
 for any initially uncorrupted party `j ∉ s.corrupted` and any program `prog` that neither

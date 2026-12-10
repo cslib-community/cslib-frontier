@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 
 /-!
 # Ideal `n`-party single-dealer Verifiable Secret Sharing functionality `fvss`
@@ -359,11 +359,12 @@ abbrev VSSProg (n : ℕ) (S L α : Type) : Type :=
 /-- Reflexive, transitive per-activation invariant of `fvss`: `corrupt` is constant, `submitted`
 and `dealOutcome` are write-once, and with an honest dealer any latched `dealOutcome` equals
 `some m` for the recorded `submitted = some m`. -/
-private abbrev VSSStepRel {n : ℕ} {S : Type} (dealer : Fin n) :
+abbrev VSSStepRel {n : ℕ} {S : Type} (dealer : Fin n) :
     VSSState n S → VSSState n S → Prop :=
   SubmitLatchRel (fun s => dealer ∉ s.corrupt) VSSState.submitted VSSState.dealOutcome
 
-private theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : VSSInput S)
+/-- Every party input of `fvss` is a `VSSStepRel` step. -/
+theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : VSSInput S)
     (s : VSSState n S) : VSSStepRel dealer s (s.onInput dealer i x).2 := by
   rcases s with ⟨cor, sub, out, ho, reqs, ddel, odel⟩
   cases x with
@@ -378,7 +379,8 @@ private theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : 
     dsimp only; split_ifs <;> exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
   | poll => exact SubmitLatchRel.refl _ _ _ _
 
-private theorem vssStepRel_onBackdoor {n : ℕ} {S L : Type} (dealer : Fin n) (leak : S → L)
+/-- Every backdoor query of `fvss` is a `VSSStepRel` step. -/
+theorem vssStepRel_onBackdoor {n : ℕ} {S L : Type} (dealer : Fin n) (leak : S → L)
     (q : VSSBackQ n S) (s : VSSState n S) : VSSStepRel dealer s (s.onBackdoor dealer leak q).2 := by
   rcases s with ⟨cor, sub, out, ho, reqs, ddel, odel⟩
   cases q with
@@ -417,7 +419,8 @@ private theorem vssStepRel_runFrom {n : ℕ} {S L α : Type} (dealer : Fin n) (l
   · exact vssStepRel_onInput dealer i x' s'
   · exact vssStepRel_onBackdoor dealer leak bq s'
 
-private theorem outcome_of_partyView_eq_some {n : ℕ} {S : Type} {i : Fin n} {s : VSSState n S}
+/-- A party view `.dealt`, `.aborted`, or `.reconstructed v` reflects the latched `dealOutcome`. -/
+theorem outcome_of_partyView_eq_some {n : ℕ} {S : Type} {i : Fin n} {s : VSSState n S}
     {out : VSSOutput S} (h : s.partyView i = some out) :
     match out with
     | .dealt => ∃ v, s.dealOutcome = some (some v)
