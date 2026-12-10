@@ -10799,6 +10799,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Closure
 public import CslibFrontier.Computability.Complexity.ExplicitRamsey
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
+public import CslibFrontier.Probability.MaskingJoint
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG

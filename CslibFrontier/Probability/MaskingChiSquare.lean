@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Probability.MaskingJoint
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 public import CslibFrontier.Probability.DitherMixture
 public import Mathlib.MeasureTheory.Integral.Prod
@@ -113,40 +114,49 @@ noncomputable def shareVariance (f : G → X → ℝ) (y : X) : ℝ :=
 theorem shareVariance_nonneg (f : G → X → ℝ) (y : X) : 0 ≤ shareVariance f y :=
   mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
 
+open Classical in
+/-- The joint law of the two shares `(r, x - r)` of a masked secret. -/
+private noncomputable def maskJoint (x : G) (w : G × G) : ℝ :=
+  if w.2 = x - w.1 then (Fintype.card G : ℝ)⁻¹ else 0
+
+private theorem maskJoint_nonneg (x : G) : ∀ w : G × G, 0 ≤ maskJoint x w := fun w => by
+  unfold maskJoint; split_ifs <;> positivity
+
+private theorem maskJoint_fst (x r : G) : ∑ s, maskJoint x (r, s) = (Fintype.card G : ℝ)⁻¹ := by
+  classical
+  simp [maskJoint]
+
+private theorem maskJoint_snd (x s : G) : ∑ r, maskJoint x (r, s) = (Fintype.card G : ℝ)⁻¹ := by
+  classical
+  have h (r : G) : (s = x - r) ↔ (r = x - s) := by
+    constructor <;> intro h <;> rw [h] <;> abel
+  simp only [maskJoint, h]
+  simp
+
+/-- The masked density is the joint density of the mask law. -/
+private theorem maskDensity_eq (f : G → X → ℝ) (g : G → Y → ℝ) (x : G) :
+    maskDensity f g x = jointDensity (maskJoint x) f g := by
+  classical
+  funext z
+  simp only [maskDensity, jointDensity, maskJoint, Fintype.sum_prod_type, ite_mul, zero_mul,
+    Finset.sum_ite_eq', Finset.mem_univ, ite_true, Finset.mul_sum]
+
+omit [AddCommGroup G] in
+/-- The share variance is the variance over the uniform view law. -/
+private theorem shareVariance_eq (f : G → X → ℝ) :
+    shareVariance f = weightedVariance (fun _ => (Fintype.card G : ℝ)⁻¹) f := by
+  funext y
+  simp only [shareVariance, weightedVariance, ← Finset.mul_sum]
+
 /-- **The difference of two masked densities** is bounded by the share variances:
 `(p_x - p_{x'})² ≤ 4 V_f · V_g`, whatever the group. The term of the mean `f̄` cancels, since
 `r ↦ x - r` is a bijection, and the Cauchy–Schwarz inequality over the mask does the rest. -/
 theorem sq_maskDensity_sub_le (f : G → X → ℝ) (g : G → Y → ℝ) (x x' : G) (z : X × Y) :
     (maskDensity f g x z - maskDensity f g x' z) ^ 2 ≤
       4 * shareVariance f z.1 * shareVariance g z.2 := by
-  set c := (Fintype.card G : ℝ)⁻¹
-  set fb := c * ∑ s, f s z.1
-  set gb := c * ∑ s, g s z.2
-  have hc : 0 ≤ c := by positivity
-  have hsum (x : G) (h : G → ℝ) : ∑ r, h (x - r) = ∑ s, h s := (Equiv.subLeft x).sum_comp h
-  have hd : maskDensity f g x z - maskDensity f g x' z =
-      c * ∑ r, (f r z.1 - fb) * (g (x - r) z.2 - g (x' - r) z.2) := by
-    simp only [maskDensity, sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum,
-      hsum x fun s => g s z.2, hsum x' fun s => g s z.2, mul_sub]
-    ring
-  have hg : ∑ r, (g (x - r) z.2 - g (x' - r) z.2) ^ 2 ≤ 4 * ∑ s, (g s z.2 - gb) ^ 2 := by
-    calc ∑ r, (g (x - r) z.2 - g (x' - r) z.2) ^ 2
-        ≤ ∑ r, (2 * (g (x - r) z.2 - gb) ^ 2 + 2 * (g (x' - r) z.2 - gb) ^ 2) :=
-          Finset.sum_le_sum fun r _ => by
-            nlinarith [sq_nonneg (g (x - r) z.2 + g (x' - r) z.2 - 2 * gb)]
-      _ = 4 * ∑ s, (g s z.2 - gb) ^ 2 := by
-          rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
-            hsum x fun s => (g s z.2 - gb) ^ 2, hsum x' fun s => (g s z.2 - gb) ^ 2]
-          ring
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ (fun r => f r z.1 - fb)
-    fun r => g (x - r) z.2 - g (x' - r) z.2
-  rw [hd, mul_pow]
-  calc c ^ 2 * (∑ r, (f r z.1 - fb) * (g (x - r) z.2 - g (x' - r) z.2)) ^ 2
-      ≤ c ^ 2 * ((∑ r, (f r z.1 - fb) ^ 2) * (4 * ∑ s, (g s z.2 - gb) ^ 2)) :=
-        mul_le_mul_of_nonneg_left (hcs.trans (mul_le_mul_of_nonneg_left hg
-          (Finset.sum_nonneg fun _ _ => sq_nonneg _))) (sq_nonneg c)
-    _ = 4 * shareVariance f z.1 * shareVariance g z.2 := by
-        simp only [shareVariance, c, fb, gb]; ring
+  rw [maskDensity_eq, maskDensity_eq, shareVariance_eq, shareVariance_eq]
+  exact sq_jointDensity_sub_le (maskJoint_nonneg x) (maskJoint_nonneg x') (maskJoint_fst x)
+    (maskJoint_fst x') (maskJoint_snd x) (maskJoint_snd x') f g z
 
 variable [MeasurableSpace X] [MeasurableSpace Y] {ρ₁ : Measure X} {ρ₂ : Measure Y}
   [SigmaFinite ρ₁] [SigmaFinite ρ₂] {f : G → X → ℝ} {g : G → Y → ℝ}
@@ -188,44 +198,12 @@ theorem integral_sq_div_maskDensity_le (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 
     Integrable (fun z => maskDensity f g x z ^ 2 / maskDensity f g x' z) (ρ₁.prod ρ₂) ∧
       ∫ z, maskDensity f g x z ^ 2 / maskDensity f g x' z ∂(ρ₁.prod ρ₂) ≤
         1 + 4 * (∫ y, shareVariance f y / F y ∂ρ₁) * ∫ z, shareVariance g z / H z ∂ρ₂ := by
-  set p := maskDensity f g x
-  set q := maskDensity f g x'
-  have hp := integrable_maskDensity (ρ₁ := ρ₁) (ρ₂ := ρ₂) hf hg x
-  have hq := integrable_maskDensity (ρ₁ := ρ₁) (ρ₂ := ρ₂) hf hg x'
-  have hB : Integrable (fun z : X × Y =>
-      4 * (shareVariance f z.1 / F z.1 * (shareVariance g z.2 / H z.2)) + 2 * p z - q z)
-      (ρ₁.prod ρ₂) := (((hFi.mul_prod hHi).const_mul 4).add (hp.const_mul 2)).sub hq
-  have hpt (z : X × Y) : p z ^ 2 / q z ≤
-      4 * (shareVariance f z.1 / F z.1 * (shareVariance g z.2 / H z.2)) + 2 * p z - q z := by
-    have hFH : 0 < F z.1 * H z.2 := mul_pos (hF _) (hH _)
-    have hq0 : 0 < q z := hFH.trans_le (hlow z)
-    have h1 : p z ^ 2 / q z = (p z - q z) ^ 2 / q z + 2 * p z - q z := by
-      field_simp; ring
-    have h2 : (p z - q z) ^ 2 / q z ≤ (p z - q z) ^ 2 / (F z.1 * H z.2) :=
-      div_le_div_of_nonneg_left (sq_nonneg _) hFH (hlow z)
-    have h3 : (p z - q z) ^ 2 / (F z.1 * H z.2) ≤
-        4 * (shareVariance f z.1 / F z.1 * (shareVariance g z.2 / H z.2)) := by
-      rw [div_mul_div_comm, mul_div_assoc', div_le_div_iff_of_pos_right hFH, ← mul_assoc]
-      exact sq_maskDensity_sub_le f g x x' z
-    linarith
-  have hm : AEStronglyMeasurable (fun z => p z ^ 2 / q z) (ρ₁.prod ρ₂) :=
-    ((hp.1.aemeasurable.pow_const 2).div hq.1.aemeasurable).aestronglyMeasurable
-  have hI : Integrable (fun z => p z ^ 2 / q z) (ρ₁.prod ρ₂) :=
-    hB.mono' hm (ae_of_all _ fun z => by
-      rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _)
-        (maskDensity_nonneg hf0 hg0 x' z))]
-      exact hpt z)
-  refine ⟨hI, (integral_mono hI hB hpt).trans_eq ?_⟩
-  rw [integral_sub (f := fun z : X × Y =>
-      4 * (shareVariance f z.1 / F z.1 * (shareVariance g z.2 / H z.2)) + 2 * p z)
-      (((hFi.mul_prod hHi).const_mul 4).add (hp.const_mul 2)) hq,
-    integral_add (f := fun z : X × Y =>
-      4 * (shareVariance f z.1 / F z.1 * (shareVariance g z.2 / H z.2)))
-      ((hFi.mul_prod hHi).const_mul 4) (hp.const_mul 2), integral_const_mul,
-    integral_const_mul, integral_prod_mul (fun y => shareVariance f y / F y)
-      (fun z => shareVariance g z / H z), integral_maskDensity hf hg hf1 hg1,
-    integral_maskDensity hf hg hf1 hg1]
-  ring
+  have hu : ∑ _r : G, (Fintype.card G : ℝ)⁻¹ = 1 := by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel₀ (by simp)]
+  simp only [shareVariance_eq, maskDensity_eq] at hFi hHi hlow ⊢
+  exact integral_sq_div_jointDensity_le (maskJoint_nonneg x) (maskJoint_nonneg x')
+    (maskJoint_fst x) (maskJoint_fst x') (maskJoint_snd x) (maskJoint_snd x') hu hf0 hg0 hf hg
+    hf1 hg1 hF hH hFi hHi hlow
 
 end Abstract
 
