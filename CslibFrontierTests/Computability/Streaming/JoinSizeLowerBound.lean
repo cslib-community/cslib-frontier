@@ -16,10 +16,12 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Client tests for AGMS join-size and heavy-hitter streaming lower bounds
+# Client tests for AGMS join-size, heavy-hitter, and seed-charged `F₀`/`F_k` streaming lower bounds
 
-Non-vacuous two-sided witnesses pairing `exactAlg`, `MisraGries`, and AGMS `joinSketchRandom`
-with the streaming space lower bounds, plus the `1 ≤ n < k` boundary check.
+Concrete, non-vacuous client instantiations of all eight headline streaming space lower bounds
+(with exact-history `PMF.pure` solvers, a two-sided `joinSketchRandom` vs.
+`joinSize_inv_sq_space_lower_bound` witness, boundary `ε = 0` and `n < k` checks, a multi-seed
+`s = 1` witness, and `MisraGries.spaceLE_misraGries` witnesses).
 -/
 
 public section
@@ -101,6 +103,127 @@ theorem witness_joinSize_sanity :
   rw [Fintype.card_fin, hsq] at h
   omega
 
+-- Concrete exact-history witness for `joinSize_multiplicative_space_lower_bound`.
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 800 ⊕ Fin 800) ℝ),
+      μ.Solves (1 / 3) (fun s ans =>
+        (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ) / 2 ≤ ans ∧
+        ans ≤ 2 * (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)) 1600 ∧
+      μ.SpaceLE 800 (11 * 800) ∧
+      ∀ b, μ.SpaceLE 800 b → 9 ≤ b := by
+  let A := exactAlg fun s : List (Fin 800 ⊕ Fin 800) =>
+    (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)
+  let μ : Randomized (List (Fin 800 ⊕ Fin 800)) (Fin 800 ⊕ Fin 800) ℝ := PMF.pure A
+  have hsol : μ.Solves (1 / 3) (fun s ans =>
+      (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ) / 2 ≤ ans ∧
+      ans ≤ 2 * (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)) 1600 := by
+    refine (Randomized.solves_pure A fun s _ => ?_).mono (by norm_num) le_rfl
+    rw [exactAlg_run]
+    have hnn : (0 : ℝ) ≤ (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ) :=
+      Nat.cast_nonneg _
+    constructor <;> linarith
+  have hsp : μ.SpaceLE 800 (11 * 800) := Randomized.spaceLE_pure
+    (exactAlg_spaceLE _ (by
+      simp only [Fintype.card_sum, Fintype.card_fin]
+      norm_num))
+  refine ⟨List (Fin 800 ⊕ Fin 800), μ, hsol, hsp, fun b hb => ?_⟩
+  have h := joinSize_multiplicative_space_lower_bound (α := Fin 800) (C := 2) (by norm_num) μ
+    (by simpa [Fintype.card_fin] using hsol) (by simpa [Fintype.card_fin] using hb)
+  rw [Fintype.card_fin] at h
+  omega
+
+-- Concrete exact-history witness for `joinSize_approx_space_lower_bound` (including `ε = 0`).
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 60000 ⊕ Fin 60000) ℝ),
+      μ.Solves (1 / 3) (fun s ans =>
+        |ans - (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)| ≤
+          (0 : ℝ) * Real.sqrt ((freqMoment 2 (s.filterMap Sum.getLeft?) : ℝ) *
+            (freqMoment 2 (s.filterMap Sum.getRight?) : ℝ))) 60000 ∧
+      μ.SpaceLE 30000 (17 * 30000) ∧
+      ∀ b, μ.SpaceLE 30000 b → 2 ≤ b := by
+  let A := exactAlg fun s : List (Fin 60000 ⊕ Fin 60000) =>
+    (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)
+  let μ : Randomized (List (Fin 60000 ⊕ Fin 60000)) (Fin 60000 ⊕ Fin 60000) ℝ := PMF.pure A
+  have hsol : μ.Solves (1 / 3) (fun s ans =>
+      |ans - (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)| ≤
+        (0 : ℝ) * Real.sqrt ((freqMoment 2 (s.filterMap Sum.getLeft?) : ℝ) *
+          (freqMoment 2 (s.filterMap Sum.getRight?) : ℝ))) 60000 := by
+    refine (Randomized.solves_pure A fun s _ => ?_).mono (by norm_num) le_rfl
+    rw [exactAlg_run, sub_self, abs_zero]
+    simp
+  have hsp : μ.SpaceLE 30000 (17 * 30000) := Randomized.spaceLE_pure
+    (exactAlg_spaceLE _ (by
+      simp only [Fintype.card_sum, Fintype.card_fin]
+      norm_num))
+  refine ⟨List (Fin 60000 ⊕ Fin 60000), μ, hsol, hsp, fun b hb => ?_⟩
+  have h := joinSize_approx_space_lower_bound (M := 60000) (N := 30000) (ε := 0)
+    (by norm_num) (by norm_num) μ hsol hb
+  omega
+
+-- Concrete exact-history witness for `joinSize_inv_sq_space_lower_bound`.
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 80000 ⊕ Fin 80000) ℝ),
+      μ.Solves (1 / 3) (fun s ans =>
+        |ans - (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)| ≤
+          (1 / 600 : ℝ) * Real.sqrt ((freqMoment 2 (s.filterMap Sum.getLeft?) : ℝ) *
+            (freqMoment 2 (s.filterMap Sum.getRight?) : ℝ))) 80000 ∧
+      μ.SpaceLE 40000 (18 * 40000) ∧
+      ∀ b, μ.SpaceLE 40000 b → 3 ≤ b := by
+  let A := exactAlg fun s : List (Fin 80000 ⊕ Fin 80000) =>
+    (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)
+  let μ : Randomized (List (Fin 80000 ⊕ Fin 80000)) (Fin 80000 ⊕ Fin 80000) ℝ := PMF.pure A
+  have hsol : μ.Solves (1 / 3) (fun s ans =>
+      |ans - (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)| ≤
+        (1 / 600 : ℝ) * Real.sqrt ((freqMoment 2 (s.filterMap Sum.getLeft?) : ℝ) *
+          (freqMoment 2 (s.filterMap Sum.getRight?) : ℝ))) 80000 := by
+    refine (Randomized.solves_pure A fun s _ => ?_).mono (by norm_num) le_rfl
+    rw [exactAlg_run, sub_self, abs_zero]
+    positivity
+  have hsp : μ.SpaceLE 40000 (18 * 40000) := Randomized.spaceLE_pure
+    (exactAlg_spaceLE _ (by
+      simp only [Fintype.card_sum, Fintype.card_fin]
+      norm_num))
+  refine ⟨List (Fin 80000 ⊕ Fin 80000), μ, hsol, hsp, fun b hb => ?_⟩
+  have h := joinSize_inv_sq_space_lower_bound (α := Fin 80000) (ε := 1 / 600) (by norm_num)
+    (by
+      simp only [Fintype.card_fin]
+      norm_num) μ
+    (by simpa only [Fintype.card_fin] using hsol) (by simpa only [Fintype.card_fin] using hb)
+  have hgt : (2 : ℝ) < (b : ℝ) := by
+    norm_num at h
+    linarith
+  exact Nat.succ_le_of_lt (by exact_mod_cast hgt)
+
+-- Concrete exact-history witnesses for seed-charged `F₂` and `F₀` lower bounds (`s = 0`).
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 256) ℝ),
+      μ.Solves (1 / 3) (fun st ans =>
+        |ans - (freqMoment 2 st : ℝ)| ≤ (1 / 10 : ℝ) * (freqMoment 2 st : ℝ)) 32 ∧
+      μ.SpaceLE 16 (9 * 16) ∧
+      (∃ S : Finset (Algorithm σ (Fin 256) ℝ), μ.support ⊆ (S : Set _) ∧ S.card ≤ 2 ^ 0) ∧
+      ∀ b s, μ.SpaceLE 16 b →
+        (∃ S : Finset (Algorithm σ (Fin 256) ℝ), μ.support ⊆ (S : Set _) ∧ S.card ≤ 2 ^ s) →
+        4 ≤ b + s := by
+  let A := exactAlg fun st : List (Fin 256) => (freqMoment 2 st : ℝ)
+  let μ : Randomized (List (Fin 256)) (Fin 256) ℝ := PMF.pure A
+  have hsol : μ.Solves (1 / 3) (fun st ans =>
+      |ans - (freqMoment 2 st : ℝ)| ≤ (1 / 10 : ℝ) * (freqMoment 2 st : ℝ)) 32 := by
+    refine (Randomized.solves_pure A fun st _ => ?_).mono (by norm_num) le_rfl
+    rw [exactAlg_run, sub_self, abs_zero]
+    positivity
+  have hsp : μ.SpaceLE 16 (9 * 16) := Randomized.spaceLE_pure
+    (exactAlg_spaceLE _ (by
+      simp only [Fintype.card_fin]
+      norm_num))
+  have hseed0 : ∃ S : Finset (Algorithm (List (Fin 256)) (Fin 256) ℝ),
+      μ.support ⊆ (S : Set _) ∧ S.card ≤ 2 ^ 0 := ⟨{A}, by simp [μ], by simp⟩
+  refine ⟨List (Fin 256), μ, hsol, hsp, hseed0, fun b s hb hseed => ?_⟩
+  have h := freqMoment_seedCharged_log_lower_bound (n := 256) (k := 2) (η := 1 / 10)
+    (by decide) (by decide) (by norm_num) μ hsol hb hseed
+  have h16 : ((256 / 16 : ℕ) : ℝ) = (2 : ℝ) ^ (4 : ℕ) := by norm_num
+  rw [h16, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at h
+  exact_mod_cast h
+
 -- Two-sided candidate-set heavy-hitter witness pairing `misraGries 4` and
 -- `MisraGries.spaceLE_misraGries` with `heavyHitters_randomized_space_lower_bound` on `Fin 64`
 -- (`k = 2`), plus a boundary instantiation with `1 ≤ n < k`.
@@ -155,6 +278,127 @@ example :
   exact ⟨Unit, μ, hsol, by
     simpa using heavyHitters_randomized_space_lower_bound (n := 2) (k := 3)
       (by decide) (by decide) μ hsol hsp⟩
+
+-- Two-sided additive point-query heavy-hitter witness pairing `misraGries 4` and
+-- `MisraGries.spaceLE_misraGries` with `heavyHitters_pointQuery_randomized_space_lower_bound` on
+-- `Fin 64` (`k = 2`).
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 64) (Fin 64 → ℝ)),
+      μ.Solves (1 / 3) (fun s est =>
+        ∀ a : Fin 64, |est a - (s.count a : ℝ)| ≤ (s.length : ℝ) / (2 * (2 : ℝ) + 1)) 2 ∧
+      μ.SpaceLE 2 32 ∧
+      ∀ b, μ.SpaceLE 2 b → 5 ≤ b := by
+  let A : Algorithm (Multiset (Fin 64)) (Fin 64) (Fin 64 → ℝ) :=
+    (misraGries 4).reduce [] id fun f a => (f a : ℝ)
+  let μ : Randomized (Multiset (Fin 64)) (Fin 64) (Fin 64 → ℝ) := PMF.pure A
+  have hsol : μ.Solves (1 / 3) (fun s est =>
+      ∀ a : Fin 64, |est a - (s.count a : ℝ)| ≤ (s.length : ℝ) / (2 * (2 : ℝ) + 1)) 2 := by
+    refine (Randomized.solves_pure A fun s _ => ?_).mono (by norm_num) le_rfl
+    intro a
+    simp only [A, Algorithm.run_reduce, List.nil_append, List.map_id]
+    have hle : ((misraGries 4).run s a : ℝ) ≤ (s.count a : ℝ) := by
+      exact_mod_cast MisraGries.run_le_count (k := 4) s a
+    have hlo := MisraGries.count_sub_div_le_run (k := 4) s a
+    rw [abs_of_nonpos (by linarith), neg_sub]
+    norm_num at hlo ⊢
+    linarith
+  have hsp : μ.SpaceLE 2 32 := Randomized.spaceLE_pure (Algorithm.SpaceLE.reduce []
+    (MisraGries.spaceLE_misraGries (by
+      simp only [Fintype.card_fin]
+      norm_num)) id _)
+  refine ⟨Multiset (Fin 64), μ, hsol, hsp, fun b hb => ?_⟩
+  have h := heavyHitters_pointQuery_randomized_space_lower_bound (n := 64) (k := 2)
+    (by decide) (by decide) μ hsol hb
+  rw [show ((64 : ℕ) : ℝ) / (4 * ((2 : ℕ) : ℝ)) = (2 : ℝ) ^ (3 : ℕ) by norm_num,
+    Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at h
+  push_cast at h
+  have hb5 : (5 : ℝ) ≤ (b : ℝ) := by linarith
+  exact_mod_cast hb5
+
+private def taggedDistinctAlg (flag : Bool) : Algorithm (Bool × List (Fin 256)) (Fin 256) ℝ :=
+  { init := (flag, [])
+    update := fun q a => (q.1, q.2 ++ [a])
+    output := fun q => (q.2.toFinset.card : ℝ) }
+
+private theorem taggedDistinctAlg_state (flag : Bool) (st : List (Fin 256)) :
+    (taggedDistinctAlg flag).state st = (flag, st) := by
+  induction st using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton s a ih =>
+    rw [Algorithm.state_append, Algorithm.stateFrom_cons, Algorithm.stateFrom_nil, ih]
+    rfl
+
+private theorem taggedDistinctAlg_spaceLE (flag : Bool) :
+    (taggedDistinctAlg flag).SpaceLE 16 (9 * 16) := by
+  have hcard :
+      Fintype.card (Fin 16 → Option (Fin 256)) ≤ Fintype.card (Cslib.BitString (9 * 16)) := by
+    simp only [Fintype.card_fun, Fintype.card_option, Fintype.card_bool, Fintype.card_fin]
+    calc (256 + 1) ^ 16 ≤ (2 ^ 9) ^ 16 := Nat.pow_le_pow_left (by norm_num) 16
+      _ = 2 ^ (9 * 16) := (pow_mul 2 9 16).symm
+  obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hcard
+  refine ⟨fun q => e (fun i : Fin 16 => q.2[i.val]?), ?_⟩
+  rintro s₁ ⟨t₁, ht₁, rfl⟩ s₂ ⟨t₂, ht₂, rfl⟩ h
+  rw [taggedDistinctAlg_state, taggedDistinctAlg_state] at h ⊢
+  have heq : (fun i : Fin 16 => t₁[i.val]?) = (fun i : Fin 16 => t₂[i.val]?) := e.injective h
+  refine Prod.ext rfl (List.ext_getElem? fun i => ?_)
+  by_cases hi : i < 16
+  · exact congrFun heq ⟨i, hi⟩
+  · have h1 : (flag, t₁).2.length ≤ i := Nat.le_trans ht₁ (Nat.le_of_not_lt hi)
+    have h2 : (flag, t₂).2.length ≤ i := Nat.le_trans ht₂ (Nat.le_of_not_lt hi)
+    rw [List.getElem?_eq_none h1, List.getElem?_eq_none h2]
+
+-- Multi-seed (`s = 1`, uniform over `Bool`) witness for
+-- `distinctElements_seedCharged_log_lower_bound` on `Fin 256`: `2 ^ 1` supported deterministic
+-- algorithms give `log₂ 16 = 4 ≤ b + 1`, so `3 ≤ b`.
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 256) ℝ),
+      μ.Solves (1 / 3) (fun st ans =>
+        |ans - (st.toFinset.card : ℝ)| ≤ (1 / 10 : ℝ) * (st.toFinset.card : ℝ)) 32 ∧
+      μ.SpaceLE 16 (9 * 16) ∧
+      (∃ S : Finset (Algorithm σ (Fin 256) ℝ), μ.support ⊆ (S : Set _) ∧ S.card ≤ 2 ^ 1) ∧
+      ∀ b, μ.SpaceLE 16 b → 3 ≤ b := by
+  classical
+  let μ : Randomized (Bool × List (Fin 256)) (Fin 256) ℝ :=
+    (Cslib.Probability.PMF.uniformOfFintype Bool).map taggedDistinctAlg
+  have hsupp : ∀ A ∈ μ.support, A = taggedDistinctAlg false ∨ A = taggedDistinctAlg true := by
+    intro A hA
+    dsimp only [μ] at hA
+    rw [PMF.support_map] at hA
+    rcases hA with ⟨flag, _, rfl⟩
+    cases flag <;> simp
+  have hsol : μ.Solves (1 / 3) (fun st ans =>
+      |ans - (st.toFinset.card : ℝ)| ≤ (1 / 10 : ℝ) * (st.toFinset.card : ℝ)) 32 := by
+    intro st _
+    have hzero : μ.toOuterMeasure {A | ¬ |A.run st - (st.toFinset.card : ℝ)| ≤
+        (1 / 10 : ℝ) * (st.toFinset.card : ℝ)} = 0 := by
+      rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+      intro A hA hnot
+      apply hnot
+      rcases hsupp A hA with rfl | rfl <;>
+      · rw [Algorithm.run, taggedDistinctAlg_state]
+        dsimp only [taggedDistinctAlg]
+        rw [sub_self, abs_zero]
+        positivity
+    rw [Randomized.errorProb, hzero, ENNReal.toReal_zero]
+    norm_num
+  have hsp : μ.SpaceLE 16 (9 * 16) := fun A hA => by
+    rcases hsupp A hA with rfl | rfl
+    · exact taggedDistinctAlg_spaceLE false
+    · exact taggedDistinctAlg_spaceLE true
+  have hseed1 : ∃ S₀ : Finset (Algorithm (Bool × List (Fin 256)) (Fin 256) ℝ),
+      μ.support ⊆ (S₀ : Set _) ∧ S₀.card ≤ 2 ^ 1 :=
+    ⟨{taggedDistinctAlg false, taggedDistinctAlg true},
+      fun A hA => by rcases hsupp A hA with rfl | rfl <;> simp,
+      (Finset.card_le_two).trans (by decide)⟩
+  refine ⟨Bool × List (Fin 256), μ, hsol, hsp, hseed1, fun b hb => ?_⟩
+  have h := distinctElements_seedCharged_log_lower_bound (n := 256) (η := 1 / 10)
+    (by decide) (by norm_num) μ hsol hb hseed1
+  have h16 : ((256 / 16 : ℕ) : ℝ) = (2 : ℝ) ^ (4 : ℕ) := by norm_num
+  rw [h16, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at h
+  have hb3 : (3 : ℝ) ≤ (b : ℝ) := by
+    norm_num at h
+    linarith
+  exact_mod_cast hb3
 
 private theorem sum_paritySign_eq_zero {α : Type*} [Fintype α] {m : ℕ}
     (e : α ≃ Fin (2 * m)) :

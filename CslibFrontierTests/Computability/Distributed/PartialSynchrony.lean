@@ -12,13 +12,8 @@ import CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness
 /-! Partial-synchrony consensus (checked as a `module` client with ordinary imports):
 `decide`-checked 3-view `Fin 4, t = 1` execution of `byzQuorumProtocol` with pre-GST Byzantine
 leader equivocation in view `0`, pre-GST split lock and timeout in view `1`, and unanimous decision
-at `GST = 12` in view `2`; `decide`-checked 2-view `Fin 3, t = 1` execution of
-`omissionQuorumProtocol`; instantiations of `solvesByzantinePartialSync_byzQuorumProtocol`
-(including infinite `V = ℕ`), `solvesOmissionPartialSync_omissionQuorumProtocol`, synchronous
-`GST = 0` impossibility `not_partialSync_of_le_three_t`, unbounded impossibilities
-`not_solvesByzantinePartialSync` and `not_solvesOmissionPartialSync`, and the sharp
-characterizations `exists_solvesByzantinePartialSync_iff` and
-`exists_solvesOmissionPartialSync_iff`. -/
+at `GST = 12` in view `2`, together with a `decide`-checked 2-view `Fin 3, t = 1` execution of
+`omissionQuorumProtocol`. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.PartialSynchrony

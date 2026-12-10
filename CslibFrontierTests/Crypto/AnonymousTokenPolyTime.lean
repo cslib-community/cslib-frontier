@@ -17,16 +17,14 @@ import CslibFrontier.Tactic.PolyTime
 # Tests for polynomial-time reduction witnesses in `AnonymousToken.PolyTime`
 
 Exercises `Cslib.Crypto.AnonymousToken` and `Cslib.Crypto.AnonymousToken.Conservation` word-level
-reductions, polynomial-time / PPT certificates, `PMF` law-equality theorems, and headline
-negligibility bounds via a `module` client with ordinary imports:
-* encoding injectivity (`encWordPayload.injective`, `wordTag_injective`, `encComInput.injective`)
-  and decoder round-trips (`wordPairDecoder`, `wordPayloadDecoder`, `creditNoteDecoder`,
-  `wordRequestDecoder`);
+encodings, PPT certificates, and headline negligibility bounds via a `module` client with ordinary
+imports:
+* encoding separation (`wordTag`), `rfl` layout checks, and `wordPayloadDecoder` /
+  `wordRequestDecoder` boundary checks;
 * negative boundary check on `Conservation.noteBindingCollisionOrTrivial ... none`;
 * concrete `WordSignatureScheme` (`identitySigScheme`), concrete polynomial-time hashes
-  (`constHash`, `idHash`), and concrete oracle-PPT adversaries exercising `targetForgerWord`,
-  `bindingReductionWord`, `targetCollisionFinder`, `sampledTargetForger`, `noteForgerWord`,
-  `commitmentBindingReductionWord`, `sampledConservationForger`, and `noteCollisionFinder`;
+  (`constHash`, `idHash`), and concrete oracle-PPT adversaries exercising `bindingReductionWord`
+  and `targetCollisionFinder`;
 * concrete `extractedTokenWordGame` and `extractedConservationWordGame` evaluations (both
   probability-`1` attacks under `constHash` and probability-`0` honest runs), plus concrete
   `idHash`/adversary instantiations of `negligible_extractedTokenWordGame` and

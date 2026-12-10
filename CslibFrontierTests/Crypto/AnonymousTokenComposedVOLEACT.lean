@@ -16,14 +16,11 @@ import Mathlib.Tactic.NormNum
 /-!
 # Clients and non-vacuity regressions for composed unextracted-ROM VOLE-ACT-MQ conservation
 
-Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `DraftROBridge`, `ACTMQ`,
-`IssuerBridge`) through ordinary `module` imports:
-* finite-field `Fin 4 → ZMod 257` instantiation under `NoteInRange 256`, instantiating
-  `eval_extractedDraftConservationExperiment_eq_actMQ`,
-  `unextractedDraftACTMQConservation_verifyQueryBound`,
-  `unextractedDraftACTMQConservation_queryBound`,
-  `unextractedDraftACTMQConservation_succProbability_le`, and
-  `unextractedDraftACTMQConservation_succProbability_le_of_correct`;
+Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `ACTMQ`, `IssuerBridge`) through
+ordinary `module` imports:
+* finite-field `Fin 4 → ZMod 257` instantiation under `NoteInRange 256`
+  (`actEmbed_fin4_zmod257_injOn`) and concrete `unextractedDraftACTMQConservation_succProbability_le`
+  and `unextractedDraftACTMQConservation_succProbability_le_of_correct` bounds;
 * non-rejecting `draftMacCheckRel` soundness (`VOLEITHSoundnessError` at `1 / 2 ^ d`) for
   `romDraftConservationRel`, driving
   `unextractedDraftACTMQConservation_succProbability_le_of_correct` and
@@ -31,9 +28,9 @@ Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `DraftROBridge`, `AC
   `Crypto.Commitment.Scheme` and `hverify` discharged) alongside `< 1` `voleithKSBound` checks;
 * positive honest stateful run (`.agreeIssue 1 10` → `.issue` → `.spend` with change credit `6`,
   satisfying `10 + 0 = 6 + 4`, and policy refund `1` in the tag, `succProbability = 0`), positive
-  game-winnability witness (under a trivially true `checkRel`, `succProbability = 1`), and `(V4)`
-  boundary rejections at `bound = 16` (`T = 16` in `.issue` and `debit = 16` in `.spend`, returning
-  `none` and leaving `acceptedQueries` unchanged).
+  game-winnability witness (`succProbability = 1`), and `(V4)` boundary rejections at `bound = 16`
+  (`T = 16` in `.issue` and `debit = 16` in `.spend`, returning `none` and leaving
+  `acceptedQueries` unchanged).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

@@ -29,8 +29,8 @@ Checked instances for `CslibFrontier.Computability.Complexity.Classes.AverageCas
 * `{0^n : n ∈ K}` under the uniform ensemble is in `Avg_δ P` with `δ(n) = 2^{-n}` for an
   arbitrary, possibly undecidable, `K : Set ℕ`, the classical example that distributional classes
   with a fixed failure bound contain undecidable problems;
-* a language in `P` lies in `AvgP` and `DistNP` under the uniform ensemble;
-* the identity reduction, and the bridge to mild average-case hardness on a concrete function.
+* a concrete uniform-ensemble cumulative distribution check, and the bridge to mild average-case
+  hardness on a concrete function.
 -/
 
 @[expose] public section

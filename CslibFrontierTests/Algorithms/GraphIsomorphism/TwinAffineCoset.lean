@@ -13,10 +13,9 @@ public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset
 # Client tests for `CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset`
 
 Exercises the uncolored spine-anchored multipede algebra, `STS(9)` (`AG(2, 3)`) 89-vertex rigid
-obstruction bundle, `IsTwinAffineResolved` classification, concrete `twinAffineGIDecide` execution
-on positive/negative/completeness-boundary instances (explicitly verifying nontrivial `1`-WL twin
-pairs, affine parity gadgets, and nonzero XOR coset rows), and `MultiTapeTM` / `WordRAM`
-(`Basis.standard`) polynomial-time certificates.
+obstruction bundle, `IsTwinAffineResolved` classification, and concrete `twinAffineGIDecide`
+execution on positive, negative, and completeness-boundary instances (explicitly verifying
+nontrivial `1`-WL twin pairs, affine parity gadgets, and nonzero XOR coset rows).
 -/
 
 public section

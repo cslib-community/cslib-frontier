@@ -26,13 +26,7 @@ Exercises `Cslib.Crypto.AnonymousToken.Conservation` through an ordinary module 
 * concrete forging and commitment-collision adversaries instantiating `noteForger`,
   `extractedExperiment`, `targetForger`, `bindingExperiment`, `commitmentBindingReduction`,
   `noteForger_queryBound`, `targetForger_queryBound`, `checkBindingWitness_prod_mk_iff`, and
-  `bindingExperiment_prod_mk_le_commitment`, showing that each term of the
-  `extractedConservationExperiment_succProbability_le` bound can be `1`;
-* generic `example`s applying `acceptLocal_of_validTrace`,
-  `nodup_spends_of_validTrace`, `spentDebit_le_of_certified`,
-  `extractedConservationExperiment_succProbability_le_extractedExperiment`,
-  `runExtractedConservation_log_length_le`, the composed query bound, and
-  `extractedConservationExperiment_succProbability_le_prod_mk` at the keyless scheme `comScheme`.
+  `bindingExperiment_prod_mk_le_commitment`, showing that each failure term can be `1`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

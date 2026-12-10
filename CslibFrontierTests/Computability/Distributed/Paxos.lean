@@ -9,18 +9,16 @@ module
 
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness
 
-/-! Crash-stop Single-Decree Synod protocol step: strict-majority quorum checks on `Fin 3`
-(`t = 1`), computable `decide`-checked execution
-traces for (a) single-ballot consensus with packet loss, duplicate redelivery, and an acceptor
-crash, (b) mid-flight ballot preemption `b₁ < b₂` where quorum intersection forces proposer `1` to
-carry proposer `0`'s chosen value forward into `b₂`, and (c) a 2-round (22-step) finite prefix of
-duelling proposers, together with instantiations of crash-stop safety (`paxos_agreement_crashStop`,
-`paxos_validity_crashStop`, `phase2a_unique_of_ballot_crashStop`,
-`chosenAt_implies_higher_phase2a_eq_crashStop`), infinite duelling-proposers livelock
-(`exists_duelling_proposers_livelock`), conditional sole-leader progress
-(`paxos_liveness_of_sole_leader_crashStop`, `exists_sole_leader_execution_crashStop`),
-disjoint-quorum split-brain impossibility (`not_synod_safe_of_disjoint_quorums`,
-`not_safeSingleQuorum_of_card_le_two_mul`), and `synodQuorumProtocol_safeCohort_crashStop`. -/
+/-! Crash-stop Single-Decree Synod and Flexible Paxos protocol checks: strict-majority quorum
+checks on `Fin 3` (`t = 1`), computable `decide`-checked execution traces for (a) single-ballot
+consensus with packet loss, duplicate redelivery, and an acceptor crash, (b) mid-flight ballot
+preemption `b₁ < b₂` where quorum intersection forces proposer `1` to carry proposer `0`'s chosen
+value forward into `b₂`, (c) a 2-round (22-step) finite prefix of duelling proposers, and (d)
+Flexible Paxos on `Fin 4` with separate prepare/accept quorums (`fourQuorums` with disjoint accept
+quorums surviving two acceptor crashes, `gridQuorums`, and `exists_thresholdQuorums_iff`
+impossibility for `qPrepare = qAccept = 2`), alongside crash-stop safety checks
+(`paxos_agreement_crashStop`, `paxos_validity_crashStop`, `phase2a_unique_of_ballot_crashStop`,
+`chosenAt_implies_higher_phase2a_eq_crashStop`). -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.Paxos

@@ -18,9 +18,7 @@ consensus (checked as a `module` client with ordinary imports):
 * `decide`-checked 2-round `Fin 3, t = 1` execution of `ctRoundProtocol` with pre-stabilization
   lying suspicions, split timestamp adoption without lock in Round `0`, highest-timestamp selection
   and unanimous decision in Round `1`, plus proof of `AdmissibleFDNetwork` and `IsEventuallyStrong`
-  for that concrete run;
-* unconditional safety on infinite `V = ℕ`, full `SolvesFDAsyncRoundConsensus` and gossip-composed
-  `◇W` termination instances, `2 ≤ |P| ≤ 2t` impossibility under `◇P`, and sharp `iff` thresholds.
+  for that concrete run.
 -/
 set_option linter.privateModule false
 

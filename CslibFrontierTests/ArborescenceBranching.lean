@@ -17,16 +17,15 @@ import Mathlib.Data.Fin.VecNotation
 
 Exercises the full `#3526` arborescence and branching stack:
 
-* `Digraph.Branching`: `IsBranching`, `superRootExtend`, `restrictOption`, undirected acyclicity,
-  and non-branching counterexamples (in-degree `2` and directed cycles);
+* `Digraph.Branching`: `IsBranching`, `superRootExtend`, undirected acyclicity, and non-branching
+  counterexamples (in-degree `2` and directed cycles);
 * `Arborescence.Table`: `edmondsTable` and `edmondsOutTable` exact values, optimality, and
   infeasibility (`none`);
 * `Arborescence.Branching`: `optimumBranching` and `minBranching` on mixed positive/negative
   cyclic digraphs, and Edmonds (1967, Section 2) weight-shift reductions
   (`edmonds_shift_weight_branching`, `edmonds_rooted_outArborescence_of_shift`);
 * `Arborescence.PolyTime`: list-table solvers (`edmondsList`, `edmondsOutList`,
-  `optimumBranchingList`), positive/negative/out-of-bounds threshold deciders, and `P` membership
-  (`minArborescenceDec_mem_P`, `minOutArborescenceDec_mem_P`, `maxBranchingDec_mem_P`);
+  `optimumBranchingList`) and positive/negative/out-of-bounds threshold deciders;
 * `WordRAM.Arborescence`: `O(n³)` standard-basis width-blind Word-RAM execution
   (`exists_edmonds_program`, `exists_edmondsOut_program`, `exists_optimumBranching_program`) at
   polynomial word width (`wordBound`) on cyclic, reversed, infeasible (`n = 2`, `n = 3`),

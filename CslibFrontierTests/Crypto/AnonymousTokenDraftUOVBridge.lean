@@ -22,10 +22,7 @@ Exercises `Cslib.Crypto.AnonymousToken.DraftUOVBridge` through an ordinary `modu
     `Game.succProbability = 1` on both `romDraftExtractedConservationExperiment` and
     `UOV.HashAndSign.romExtractedConservationExperiment` via `romDraftBridgeAdversary`;
 * `(V4)` and policy boundary regressions: `bound = 0` drives `Game.succProbability` to `0` even
-  for `bijectiveDraftForger`, `detPolicy257` separates `hint = 255` from `256`, and `Salt = Unit`
-  makes salted collision slack trivial compared to `Fin 64`;
-* `UOV.idealUOVSystem (ZMod 257) 1 1` + `Fin 4 → ZMod 257` ACTMQ (`actCom`, `detPolicy257`,
-  `bound = 256`, `keylessComScheme`) client instantiations for `detScheme` and `saltedScheme`.
+  for `bijectiveDraftForger`, and `detPolicy257` separates `hint = 255` from `256`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
+import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Algorithms.Lean.EditDistance.Unit
 public import CslibFrontier.Algorithms.WordRAM.EditDistance
-public meta import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
+meta import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 
 /-!
 # Edit distance, longest common subsequence, and Hirschberg alignment: worked examples

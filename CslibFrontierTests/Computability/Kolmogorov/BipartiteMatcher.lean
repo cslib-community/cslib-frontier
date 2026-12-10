@@ -7,12 +7,10 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Kolmogorov.BipartiteMatcher
+import CslibFrontier.Init
+import CslibFrontier.Computability.Kolmogorov.BipartiteMatcher
 
 /-! # Tests for `CslibFrontier.Computability.Kolmogorov.BipartiteMatcher` -/
-
-public section
 
 namespace CslibFrontierTests.Computability.Kolmogorov.BipartiteMatcher
 

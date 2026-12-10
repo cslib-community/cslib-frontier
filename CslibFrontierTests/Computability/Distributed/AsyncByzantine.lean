@@ -14,11 +14,8 @@ direct broadcast counterexample against an equivocating dealer on three processe
 for `directProtocol` (`t = 0` and `n ≤ 2`), dot-notation checks for `Reachable.*` and
 `SolvesReliableBroadcast.*`, message-conservation identity `Protocol.card_msgs_add_traceSent`,
 threshold arithmetic (`echoThreshold`), concrete `brachaStep` deduplication and phase execution on
-`Fin 4` against an honest dealer, an honest silent dealer (`input = none`, `noSpurious`), and an
-equivocating dealer with Byzantine replay flooding (`t = 1`), tight `O(n²)` message-count
-accounting, `solvesReliableBroadcast_bracha` instantiations including infinite `V = ℕ`,
-impossibility for `3 ≤ n ≤ 3t` including the singleton domain `V = Unit`, and the sharp
-`exists_solvesReliableBroadcast_iff` threshold. -/
+`Fin 4` against an honest dealer, an honest silent dealer (`input = none`), and an equivocating
+dealer with Byzantine replay flooding (`t = 1`), and tight `O(n²)` message-count accounting. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.AsyncByzantine

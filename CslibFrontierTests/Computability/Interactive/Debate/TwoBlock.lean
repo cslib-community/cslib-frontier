@@ -7,7 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Interactive.Debate.TwoBlock
+import CslibFrontier.Computability.Interactive.Debate.TwoBlock
 
 /-!
 # Tests for the two-block machine
@@ -18,8 +18,6 @@ Checks for `CslibFrontier/Computability/Interactive/Debate/TwoBlock.lean`:
 * the oracle at each kind of address;
 * the claims of the attacking proposer along one transcript.
 -/
-
-public section
 
 namespace CslibFrontierTests.DebateTwoBlock
 

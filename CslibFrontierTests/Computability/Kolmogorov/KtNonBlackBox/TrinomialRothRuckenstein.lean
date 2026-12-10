@@ -7,8 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein
+import CslibFrontier.Init
+import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein
 
 /-!
 # Tests for `TrinomialWord` and `TrinomialRothRuckenstein`
@@ -16,8 +16,6 @@ public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRoth
 Concrete `GF(4)` (`r_tr = 3 ^ 0 = 1`) word-level trinomial arithmetic, `kernelVecWord`, and
 Sudan / Roth–Ruckenstein evaluations.
 -/
-
-public section
 
 namespace CslibFrontierTests.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein
 

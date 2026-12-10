@@ -19,20 +19,17 @@ import CslibFrontier.Tactic.PolyTime
 # Tests for polynomial-time draft-issuer bridge witnesses (`IssuerBridgePolyTime`)
 
 Exercises `Cslib.Crypto.AnonymousToken.IssuerBridge` word-level definitions, PPT certificates,
-`PMF` law equalities, and headline conservation bounds via a `module` client with ordinary imports:
+and headline conservation bounds via a `module` client with ordinary imports:
 * `rfl` word-layout checks for `encDraftIssueRequest`, `encDraftSpendRequest`, `encIssueAgreement`,
   `encSpendReply`, `encAgreedTicket`, and `encIssuerState`;
-* total-decoder round-trips (`draftIssueRequestDecoder`, `draftSpendRequestDecoder`,
-  `draftQueryDecoder`) and explicit non-codeword behavior for `draftQueryDecoder`;
-* both a stateless (`constPolicy`) and a genuinely stateful (`histPolicy`, tracking cumulative
-  context length in `ℕ` under `encUnary` and sampling its initial state via `ProbComp.uniform Bool`)
-  `WordIssuerPolicy` certified via `WordIssuerPolicy.IsPPT`;
+* total-decoder non-codeword boundary checks for `draftQueryDecoder`;
+* a stateless `constPolicy` and a genuinely stateful `histPolicy` (tracking cumulative context
+  length in `ℕ` under `encUnary` and sampling its initial state via `ProbComp.uniform Bool`)
+  certified via `WordIssuerPolicy.IsPPT`;
 * concrete `WordDraftAdversary` fixtures (`simpleDraftAdversary`, `collidingDraftAdversary`)
-  exercising `isOraclePPT_bridgeAdversaryWord`, `eval_bridgeAdversaryWord_eq`, and
-  `eval_extractedDraftConservationWordGame_eq`;
-* concrete `extractedDraftConservationWordGame` evaluations (probability-`1` overspend under
-  `constHash` and probability-`0` honest run under `histPolicy`), plus concrete `idHash`/adversary
-  instantiations of `negligible_extractedDraftConservationWordGame` from `S.EUFCMA`.
+  evaluating `extractedDraftConservationWordGame` (probability-`1` overspend under `constHash` and
+  probability-`0` honest run under `histPolicy`), plus concrete `idHash`/adversary instantiations
+  of `negligible_extractedDraftConservationWordGame` from `S.EUFCMA`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

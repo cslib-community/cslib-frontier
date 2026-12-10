@@ -6,12 +6,12 @@ Authors: Anton Kovsharov
 
 module
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
+import CslibFrontier.Init
+import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
 
 /-! # Kernel-checked tests for `Cslib.Complexity.BranchedSparseCNFCounter` -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.PolyTime.CNF.BranchedSparseCNFCounter
 
@@ -97,4 +97,3 @@ example : declExh 3 0 0 0 (((), 5), [[(0, true), (1, true), (2, true), (3, true)
     leafExh 3 0 0 0 (((), 2), [[(2, true)]]) = 0 := by decide
 
 end CslibFrontierTests.Computability.PolyTime.CNF.BranchedSparseCNFCounter
-end

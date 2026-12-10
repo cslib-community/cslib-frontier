@@ -9,9 +9,9 @@ module
 
 import CslibFrontier.Algorithms.Lean.DPLL.RefutationSize
 import CslibFrontier.Algorithms.Lean.DPLL.Trail
-public meta import CslibFrontier.Algorithms.Lean.DPLL
-public meta import CslibFrontier.Logics.Propositional.CNF.StdSat
-public meta import Std.Tactic.BVDecide.LRAT.Checker
+meta import CslibFrontier.Algorithms.Lean.DPLL
+meta import CslibFrontier.Logics.Propositional.CNF.StdSat
+meta import Std.Tactic.BVDecide.LRAT.Checker
 
 /-!
 # The DPLL solver, refutation sizes, and explicit trail execution

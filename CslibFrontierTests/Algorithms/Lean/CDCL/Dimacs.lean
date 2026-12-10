@@ -10,9 +10,9 @@ module
 import CslibFrontier.Algorithms.Lean.CDCL.Dimacs
 import CslibFrontier.Algorithms.Lean.CDCL.Watched
 import CslibFrontier.Logics.Propositional.Pigeonhole
-public meta import CslibFrontier.Algorithms.Lean.CDCL.Dimacs
-public meta import CslibFrontier.Algorithms.Lean.CDCL.Watched
-public meta import CslibFrontier.Logics.Propositional.Pigeonhole
+meta import CslibFrontier.Algorithms.Lean.CDCL.Dimacs
+meta import CslibFrontier.Algorithms.Lean.CDCL.Watched
+meta import CslibFrontier.Logics.Propositional.Pigeonhole
 
 /-!
 # Compiled CDCL checks: DIMACS executable output, dense variable renaming, and PHP(5, 4)

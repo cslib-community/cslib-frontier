@@ -21,9 +21,6 @@ Exercises:
    plus a concrete `MUX₃` variable-ordering witness (`width ≤ 3`).
 3. Positive and negative concrete witnesses for `AffineSubspaceMCSP` (codimension-1 hyperplane vs.
    3-point non-affine `OR₂`) and `LinearJuntaDimMCSP` (`parity 2` of dim `1` vs. `AND₂` of dim `2`).
-4. Direct concrete-witness instantiations of all four checked Word-RAM deciders,
-   `affineSubspaceMCSP_uniformLinearTime`, all four `Complexity.P MCSP.encInstance` memberships,
-   and both constructive `levinKt` upper bounds.
 -/
 
 set_option linter.privateModule false

@@ -234,4 +234,9 @@ example :
   simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM, range_node_cons,
     range_leaf, leI]
 
+/-- An input of the bounded queries: the tree `full` with the query key `6`. -/
+private def fullInput : WFInput ℕ String 2 := ⟨full, 6, isWF_full⟩
+
+example : fullInput.key = 6 := rfl
+
 end CslibFrontierTests.BPlusTreeComparisons

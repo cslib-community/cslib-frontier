@@ -12,10 +12,9 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 /-!
 # Clients of extracted anonymous-token certification and credit accounting
 
-The client composes the existing signature interface with a commitment target. The deliberately
-nonbinding target `message + opening` admits a semantic forgery by changing both summands; the
-executable reduction must return its two openings. The credit client spends a refund-bearing
-state and checks that a repeated nullifier is rejected.
+The client composes the signature interface with the nonbinding target `message + opening`
+(exercising `tokenGame`, `extractOpenings`, and `checkBindingWitness`) and exercises the credit
+ledger (`spend`, `Conserves`, and rejection of repeated nullifiers).
 -/
 
 set_option linter.privateModule false

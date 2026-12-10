@@ -24,8 +24,8 @@ Checked instances for `CslibFrontier.Computability.Complexity.Classes.AverageCas
   under the uniform ensemble errs on `[true]`, which has probability exactly `1/(1+1)`;
 * a point-mass ensemble, on whose support a heuristic scheme gives an exact polynomial-time
   decider;
-* `(L, U) ∈ AvgP` for `L ∈ P` gives `L ∈ E`; the hypothesis `ExpPaddedNPEasy` follows from
-  `NP ⊆ P`; and the `NE = E` conclusions.
+* `(L, U) ∈ AvgP` for `L ∈ P` gives `L ∈ E`, and `NP ⊆ P` implies `DistNP ⊆ AvgP` and
+  `DistNP ⊆ HeurP`.
 -/
 
 @[expose] public section

@@ -19,7 +19,7 @@ its supporting modules:
 * the compression of Claim 20 instantiated with the uniform ensemble's cumulative distribution;
 * a concrete instance of the bounded halting problem: its header length and its exact probability
   `2^{-9}` under `U^BH`, and words outside `BH`;
-* `(BH, U^BH) ∈ DistNP`, completeness, and the `AvgP`/`HeurP` corollaries.
+* the `AvgP` corollary on `(BH, U^BH)`.
 -/
 
 @[expose] public section

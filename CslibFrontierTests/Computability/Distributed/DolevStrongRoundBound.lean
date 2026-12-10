@@ -11,8 +11,8 @@ import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong
 import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
 import CslibFrontier.Computability.Distributed.Byzantine.RoundBound
 
-/-! Fischer–Lynch `t + 1` round lower bound (interactive consistency and Boolean consensus) and
-Dolev–Strong authenticated synchronous broadcast (checked as an ordinary `module` client):
+/-! Fischer–Lynch `t + 1` round lower bound and Dolev–Strong authenticated synchronous broadcast
+(checked as an ordinary `module` client):
 
 * Single-round naive authenticated broadcast (`directAuth`) solving `t = 0` in `1` round and
   failing against one equivocating dealer on `Fin 3`.
@@ -23,12 +23,10 @@ Dolev–Strong authenticated synchronous broadcast (checked as an ordinary `modu
   rejecting overlong phase-1 chains (`[1, 0]` on `Fin 4, t = 2`) and non-dealer-rooted chains
   (`[0, 1]`), three-value flood capping in `dolevStrongRound`, and the `2 * (n - F.card) * (n - 1)`
   network message bound.
-* Fischer–Lynch interactive consistency (`InteractiveProtocol`): refutations at `R = 0, 1, 2` via
+* Fischer–Lynch interactive consistency (`InteractiveProtocol`): refutations via
   `not_solvesInteractiveConsistency_of_rounds_le`, a 1-round `Fin 2, t = 1` boundary witness
-  `directIC_solves_fin2` showing `t + 2 ≤ Fintype.card P` cannot be weakened to `2 ≤ |P|`, the
-  same-round majority adapter `solvesByzantineAgreement_toByzantineAgreement` producing a Boolean
-  consensus `Protocol` from an `InteractiveProtocol`, Boolean consensus refutations
-  at `R = 0, 1, 2`, and the two-parameter `iff` `exists_solvesByzantineAgreement_iff_full`. -/
+  `directIC_solves_fin2` showing `t + 2 ≤ Fintype.card P` cannot be weakened to `2 ≤ |P|`, and
+  Boolean consensus refutations at concrete round counts. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.DolevStrongRoundBound

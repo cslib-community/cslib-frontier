@@ -16,9 +16,8 @@ import Mathlib.Algebra.Field.ZMod
 Exercises `Cslib.Crypto.AnonymousToken.ACTMQ` through ordinary module imports:
 * disjoint-coordinate finite-field `Fin 4 → ZMod 257` instantiation `(nf, ctx, t, 0) + (0, 0, 0, x)`
   under `NoteInRange 256`: proves `Set.InjOn` via `actEmbed_injOn_of_disjoint`, demonstrates
-  unbounded wraparound aliasing (`t = 0` vs `t = 257`), and instantiates
-  `actMQConservation_succProbability_le` and `actMQClawReduction_queryBound`, alongside the
-  unbounded `Fin 4 → ℤ` client (`actMQConservation_unbounded_succProbability_le`);
+  unbounded wraparound aliasing (`t = 0` vs `t = 257`), and proves `actEmbed_fin4_injective` on
+  `Fin 4 → ℤ`;
 * concrete `actCom`/`actTag` credit-conservation witnesses (`= 0` honest, `= 1` forging, and `= 0`
   out-of-range `(V4)` spend rejection in `actMQConservationExperiment 5`);
 * concrete `clawExperiment` budget and dedup-boundary witnesses: an honest `1`-query client
