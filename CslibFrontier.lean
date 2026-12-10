@@ -5438,6 +5438,7 @@ public import CslibFrontier.Probability.BitString.List.All
 public import CslibFrontier.Foundations.Analysis.CoerciveMinimum
 public import CslibFrontier.Computability.Distributed.AsyncNet
 public import CslibFrontier.Computability.Streaming.Basic
+public import CslibFrontier.Computability.PropertyTesting.BoundedDegree.BogdanovObataTrevisan
 public import CslibFrontier.Foundations.NumberTheory.Primality.StrongLiars
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Padding
 public import CslibFrontier.Computability.Complexity.Problems.TMSigmaSAT
@@ -8197,6 +8198,7 @@ public import CslibFrontier.Tactic.Space
 public import CslibFrontier.Probability.StatisticalDistance.XOR
 public import CslibFrontier.Foundations.Data.Array.QSort
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.PolyTime
+public import CslibFrontier.Computability.DecisionTree.QueryDecisionTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviders
 public import CslibFrontier.Computability.Complexity.Problems.Graph.DirectedCycle
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
