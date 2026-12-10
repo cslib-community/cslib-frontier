@@ -118,11 +118,11 @@ example : BlackPebblable (pathN 300) ⌊(12 : ℝ) * 299 / Real.logb 2 299⌋₊
   rw [pathN_edgeCount 300 (by omega), hpvEdgeBound_of_le (by omega)] at h
   simpa using h
 
-example : (blackPebblingPrice (pathN 5000) ⟨4999, by omega⟩ : ℝ) ≤
+example : ((blackPebblingPrice (pathN 5000) ⟨4999, by omega⟩).toNat : ℝ) ≤
     28 * 5000 / Real.logb 2 5000 := by
-  have h := blackPebblingPrice_hopcroftPaulValiant_fanInTwo (wf_pathN 5000)
+  have h := (blackPebblingPrice_hopcroftPaulValiant_fanInTwo (wf_pathN 5000)
     (fun v => (pathN_indeg_le_one v).trans (by decide))
-    (by norm_num : 2 ≤ Fintype.card (Fin 5000)) ⟨4999, by omega⟩
+    (by norm_num : 2 ≤ Fintype.card (Fin 5000)) ⟨4999, by omega⟩).2
   simpa [Fintype.card_fin] using h
 
 /-! ## Concrete fan-in-2 witnesses (`dag40`, `revTree15`) -/
@@ -150,9 +150,9 @@ private lemma dag40_indeg_le_two (v : Fin 40) : {u | dag40.Adj u v}.ncard ≤ 2 
   exact (Set.ncard_le_ncard hsub (Set.toFinite _)).trans
     (by rw [Set.ncard_coe_finset]; exact Finset.card_le_two)
 
-example : (blackPebblingPrice dag40 ⟨39, by omega⟩ : ℝ) ≤ 28 * 40 / Real.logb 2 40 := by
-  have h := blackPebblingPrice_hopcroftPaulValiant_fanInTwo wf_dag40 dag40_indeg_le_two
-    (by norm_num : 2 ≤ Fintype.card (Fin 40)) ⟨39, by omega⟩
+example : ((blackPebblingPrice dag40 ⟨39, by omega⟩).toNat : ℝ) ≤ 28 * 40 / Real.logb 2 40 := by
+  have h := (blackPebblingPrice_hopcroftPaulValiant_fanInTwo wf_dag40 dag40_indeg_le_two
+    (by norm_num : 2 ≤ Fintype.card (Fin 40)) ⟨39, by omega⟩).2
   simpa [Fintype.card_fin] using h
 
 private def revTree15 : Digraph (Fin 15) where
@@ -179,9 +179,9 @@ private lemma revTree15_indeg_le_two (v : Fin 15) : {u | revTree15.Adj u v}.ncar
   exact (Set.ncard_le_ncard hsub (Set.toFinite _)).trans
     (by rw [Set.ncard_coe_finset]; exact Finset.card_le_two)
 
-example : (blackPebblingPrice revTree15 0 : ℝ) ≤ 28 * 15 / Real.logb 2 15 := by
-  have h := blackPebblingPrice_hopcroftPaulValiant_fanInTwo wf_revTree15 revTree15_indeg_le_two
-    (by norm_num : 2 ≤ Fintype.card (Fin 15)) 0
+example : ((blackPebblingPrice revTree15 0).toNat : ℝ) ≤ 28 * 15 / Real.logb 2 15 := by
+  have h := (blackPebblingPrice_hopcroftPaulValiant_fanInTwo wf_revTree15 revTree15_indeg_le_two
+    (by norm_num : 2 ≤ Fintype.card (Fin 15)) 0).2
   simpa [Fintype.card_fin] using h
 
 example : BlackPebblable revTree15 15 0 := by
