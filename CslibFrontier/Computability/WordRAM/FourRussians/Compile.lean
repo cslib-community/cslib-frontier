@@ -49,9 +49,8 @@ relocated lowering (`compileCode`, `compileCodeReloc`, `compileRCodeReloc`).
   data embeddings.
 * `Cslib.WordRAM.FourRussians.compileCode_traceExec`: write-disjoint unshifted compilation.
 * `Cslib.WordRAM.FourRussians.compileCodeReloc_execBounded`,
-  `Cslib.WordRAM.FourRussians.compileCodeReloc_execRandBounded`,
-  `Cslib.WordRAM.FourRussians.compileCodeReloc_execCodeDist`: deterministic, randomized, and
-  distributional relocated compilation without table write-avoidance obligations.
+  `Cslib.WordRAM.FourRussians.compileCodeReloc_execRandBounded`: deterministic and randomized
+  relocated compilation without table write-avoidance obligations.
 * `Cslib.WordRAM.FourRussians.compileRCodeReloc_demonicExec`,
   `Cslib.WordRAM.FourRussians.compileRCodeReloc_execRCodeDist`: resizable relocated compilation.
 * `Cslib.WordRAM.FourRussians.relocEmb_regs_natAdd`,
@@ -1048,13 +1047,6 @@ private theorem relocEmb_set {S : StorageBackend} (E : LookupEmitter S) {q r : �
         (Fin.append (bank.relocEnv base len) (fun _ : Fin (max 1 E.nScr) => 0)) z d v).symm
     simpa [relocEmb, Data.set] using h) rfl
 
-private theorem relocEmb_inj {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
-    (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) :
-    Function.Injective (relocEmb E bank base len tabMem : Data r → _) := fun _ _ h =>
-  Data.ext (funext fun i => by
-    simpa [relocEmb, embedData] using congrFun (congrArg Data.regs h) (Fin.castAdd _ i))
-    (memInsert_injective base len tabMem (congrArg Data.mem h))
-
 private theorem relocEmb_holds {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (t : Cond r) (z : Data r) :
     (t.rename (Fin.castAdd (4 * q + 3 + max 1 E.nScr))).Holds
@@ -1350,36 +1342,6 @@ theorem compileCodeReloc_execRandBounded {S : StorageBackend} (E : LookupEmitter
       ⟨hstep, hu⟩)
     (Code.allOps_true c) hx h
   exact ⟨m', hm', hev, (reloc_cost_cast E).symm ▸ hexp⟩
-
-theorem compileCodeReloc_execCodeDist {S : StorageBackend} (E : LookupEmitter S) {q r w L_bound : ℕ}
-    (bank : TableBank S q) {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ}
-    (hops : bank.ops = ops) (hcaps : ∀ i, ∃ cap, caps? i = some cap ∧ cap ≤ bank.caps i)
-    (hok : bank.Ok w) {base len : ℕ} (tabMem : ℕ → ℕ) (hrep : bank.Rep tabMem)
-    (htab_bd : ∀ a, base ≤ a → a < base + len → Fits w (tabMem a))
-    (hreg : ∀ a ∈ bank.region, base ≤ a ∧ a < base + len) (hfb : Fits w base)
-    (hL_fit : Fits w (L_bound + len)) (Inv : Data r → Prop)
-    (hInv_bnd : ∀ z, Inv z → z.Bounded w)
-    (hInv_set : ∀ z (dst src : Fin r) v, Inv z → v ≤ z.regs src → Inv (z.set dst v))
-    (hInv_op : ∀ (o : Op (extendBitOps .standard ops caps?) r) z u,
-      Inv z → o.eval w z = some u → o.BoundedAccess L_bound z ∧ Inv u)
-    {c : Code (extendBitOps .standard ops caps?) r} {x : Data r}
-    {μ : PMF (Data r)} {T : ℝ≥0∞} (hx : Inv x) (h : ExecCodeDist w c x μ T) :
-    ExecCodeDist w (compileCodeReloc E q c) (relocEmb E bank base len tabMem x)
-      (μ.map (relocEmb E bank base len tabMem))
-      ((max 5 (E.cost + max 1 E.nScr) : ℝ≥0∞) * T) := by
-  have hfl : Fits w len := (Nat.le_add_left len L_bound).trans_lt hL_fit
-  rw [← reloc_cost_cast E]
-  exact (expandCode_execCodeDist_inv (relocEmb E bank base len tabMem)
-    (relocEmb_inj E bank base len tabMem) Inv (fun _ => True)
-    (Nat.le_trans (by decide) (le_max_left 5 _))
-    (fun z i v => (relocEmb_set E bank base len tabMem z i v).symm)
-    hInv_set
-    (fun o z u _ hiz ho => by
-      obtain ⟨hb, hiu⟩ := hInv_op o z u hiz ho
-      obtain ⟨_, hstep⟩ := reloc_op_execBounded E bank hops hcaps hok tabMem hrep htab_bd hok.1.le
-        hreg hfb hfl hL_fit.le hL_fit (hInv_bnd z hiz) hb ho
-      exact ⟨hstep.toExecWithin, hiu⟩)
-    (Code.allOps_true c) hx h).1
 
 /-- Relocated resizable machine-state embedding inserting read-only table memory at `[0, len)`
 and shifting virtual frontier `z.frontier` to `z.frontier + len`. -/
