@@ -88,12 +88,12 @@ import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.STConnectivity
 import CslibFrontierResults.Entries.SubquadraticEditDistance
 import CslibFrontierResults.Entries.AdlerPLL
-import CslibFrontierResults.Entries.QIPFiniteDimensional
 import CslibFrontierResults.Entries.SpanningForestAndPRAM
 import CslibFrontierResults.Entries.BravermanPolyHash
 import CslibFrontierResults.Entries.SubspaceRankEntropy
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
+import CslibFrontierResults.Entries.Crown
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
 import CslibFrontierResults.Entries.HasseBound

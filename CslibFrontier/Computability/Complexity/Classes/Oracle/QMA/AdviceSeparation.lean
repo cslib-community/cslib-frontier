@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Advice
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PhaseConcentration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -54,13 +55,14 @@ and as the identity `|x, z⟩` when `g x = false`.
    Uses one controlled `U_{2n}` phase-kickback query on wires `0, …, 2n - 1` controlled by qubit
    `2n`, achieving exact completeness `1` with the length-dependent `n`-qubit state `ψ_n` and exact
    soundness `0` for every witness when `g x = false` or `x = []`.
-4. **Stage diagonalization:** At stage `k` for `V = enum k`, pick `n ≥ 1` with `st.bound < 2 * n`,
-   `W_n + 1 ≤ 2 ^ n`, and `1152 * T_n ^ 2 * (2 * W_n + 2) < 2 ^ n`, and pick `W_n + 1` distinct
-   length-`n` inputs. Since `∑_{a=0}^{W_n} 2^a = 2^{W_n + 1} - 1 < 2^{W_n + 1}`, pigeonhole gives a
-   predicate `g` disagreeing with the base-oracle `1 / 2`-threshold behavior of `V` for every
-   advice length `a ≤ W_n` and every classical advice string `s : Fin a → Bool`. Applying phase
-   concentration at `ε = 1 / 6` across all `(W_n + 1) * 2^{W_n} ≤ 2^{2 * W_n + 1}` pairs
-   `(inp i, z)` defeats every `(a, s)` simultaneously.
+4. **Stage diagonalization:** Applying `Cslib.Complexity.exists_forall_of_blocks` over
+   `UniformUnitaryOracleVerifierFamily`, at a stage for `V` with protected bound `m` we pick
+   `n ≥ 1` with `m < 2 * n`, `W_n + 1 ≤ 2 ^ n`, and `1152 * T_n ^ 2 * (2 * W_n + 2) < 2 ^ n`, and
+   pick `W_n + 1` distinct length-`n` inputs. Since `∑_{a=0}^{W_n} 2^a = 2^{W_n + 1} - 1 <
+   2^{W_n + 1}`, pigeonhole gives a predicate `g` disagreeing with the base-oracle `1 / 2`-threshold
+   behavior of `V` for every advice length `a ≤ W_n` and every classical advice string
+   `s : Fin a → Bool`. Applying phase concentration at `ε = 1 / 6` across all
+   `(W_n + 1) * 2^{W_n} ≤ 2^{2 * W_n + 1}` pairs `(inp i, z)` defeats every `(a, s)` simultaneously.
 
 ## Main definitions
 
@@ -1046,12 +1048,6 @@ private theorem sum_range_two_pow_lt (m : ℕ) :
     rw [Finset.sum_range_succ, pow_succ]
     omega
 
-private structure BlockDiagState where
-  oracle : UnitaryOracle
-  bound : ℕ
-  isBlockRefl : IsBlockReflectionOracle oracle
-  trivAbove : ∀ r, bound < r → oracle r = 1
-
 private theorem acceptProb_concatBits_cast (V : UniformUnitaryOracleVerifierFamily)
     (O : UnitaryOracle) {n a : ℕ} (ha : a ≤ (V.description n).witnessLength)
     (s : Fin a → Bool) {x : List Bool} (hx : x.length = n)
@@ -1111,14 +1107,17 @@ private theorem acceptProb_concatBits_cast (V : UniformUnitaryOracleVerifierFami
         Function.comp_apply, Fin.cast_mk]
     exact h1.trans h2.symm
 
-/-- At stage `(V, st)`, construct a predicate `g` and phase function `f` such that planting
-`blockReflectGate g (phaseState f)` at arity `2 * n` defeats every classical advice length
-`a ≤ W_n` and every classical advice string `s : Fin a → Bool` simultaneously. -/
+/-- Given a base oracle `O` with `O (2 * n) = 1` at a sufficiently large length `n`, construct a
+predicate `g` and phase function `f` such that planting `blockReflectGate g (phaseState f)` at arity
+`2 * n` defeats every classical advice length `a ≤ W_n` and every classical advice string
+`s : Fin a → Bool` simultaneously. -/
 private theorem exists_blockDiagOracle (V : UniformUnitaryOracleVerifierFamily)
-    (st : BlockDiagState) :
-    let n := Classical.choose (exists_blockStageLen V st.bound)
+    (O : UnitaryOracle) {n : ℕ} (hOn : O (2 * n) = 1)
+    (hWle : (V.description n).witnessLength + 1 ≤ 2 ^ n)
+    (hparam : 1152 * (((V.description n).instructions.queryCountAt (2 * n) : ℝ) ^ 2) *
+      (2 * ((V.description n).witnessLength : ℝ) + 2) < (2 : ℝ) ^ n) :
     ∃ (g : (Fin n → Bool) → Bool) (f : (Fin n → Bool) → Bool),
-      let U' := plantBlockReflection st.oracle n g (phaseState f) (norm_phaseState f)
+      let U' := plantBlockReflection O n g (phaseState f) (norm_phaseState f)
       ∀ (a : ℕ) (ha : a ≤ (V.description n).witnessLength) (s : Fin a → Bool),
         ∃ x : List Bool, ∃ hx : x.length = n,
           (g (fun i : Fin n => x[i.val]'(by omega)) = false ∧
@@ -1129,8 +1128,6 @@ private theorem exists_blockDiagOracle (V : UniformUnitaryOracleVerifierFamily)
             ∀ y : Fin ((V.description x.length).witnessLength - a) → Bool,
               V.acceptProb U' x (ket (concatBits (hx.symm ▸ ha) s y)) < 2 / 3) := by
   classical
-  intro n
-  obtain ⟨hn1, hB, hWle, hparam⟩ := Classical.choose_spec (exists_blockStageLen V st.bound)
   set Wn : ℕ := (V.description n).witnessLength
   have hcard_n : Fintype.card (Fin n → Bool) = 2 ^ n := by
     rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
@@ -1139,7 +1136,7 @@ private theorem exists_blockDiagOracle (V : UniformUnitaryOracleVerifierFamily)
       ((Fintype.equivFin (Fin n → Bool)).trans (Fin.castOrderIso hcard_n).toEquiv).symm.toEmbedding
   let baseProb (i : Fin (Wn + 1)) (z : Fin Wn → Bool) : ℝ :=
     measureProb
-      ((UnitaryOracleCircuit.toCircuit (V.description n).width st.oracle
+      ((UnitaryOracleCircuit.toCircuit (V.description n).width O
           (V.description n).instructions).eval
         (embedState (V.witnessQubits n) (inputState (V.description n).width (List.ofFn (inp i)))
           (ket z)))
@@ -1175,11 +1172,11 @@ private theorem exists_blockDiagOracle (V : UniformUnitaryOracleVerifierFamily)
         ((2 * Wn + 1 : ℕ) + 1 : ℝ) < (1 / 6 : ℝ) ^ 2 * (2 : ℝ) ^ n := by
     cast_linarith
   obtain ⟨f, hf⟩ := exists_phaseState_forall_blockReflection_acceptProb_close
-    (st.trivAbove (2 * n) hB) (V.description n).instructions (V.wellFormed n).instructions
+    hOn (V.description n).instructions (V.wellFormed n).instructions
     g hcard_idx init (fun _ => by rw [LinearIsometry.norm_map, norm_ket])
     (by norm_num : (0 : ℝ) < 1 / 6) hparam'
   refine ⟨g, f, fun a ha s => ?_⟩
-  set U' := plantBlockReflection st.oracle n g (phaseState f) (norm_phaseState f)
+  set U' := plantBlockReflection O n g (phaseState f) (norm_phaseState f)
   have hne_pred : hpred ⟨⟨a, Nat.lt_succ_of_le ha⟩, s⟩ ≠ g₀ := fun heq =>
     hg₀ (Finset.mem_image.mpr ⟨⟨⟨a, Nat.lt_succ_of_le ha⟩, s⟩, Finset.mem_univ _, heq⟩)
   have ⟨i, hi⟩ : ∃ i : Fin (Wn + 1), hpred ⟨⟨a, Nat.lt_succ_of_le ha⟩, s⟩ i ≠ g₀ i := by
@@ -1218,91 +1215,6 @@ private theorem exists_blockDiagOracle (V : UniformUnitaryOracleVerifierFamily)
     dsimp only [init, baseProb] at hclose hbase
     linarith
 
-private noncomputable def blockDiagStep (V : UniformUnitaryOracleVerifierFamily)
-    (st : BlockDiagState) : ℕ × BlockDiagState :=
-  open Classical in
-  let n : ℕ := Classical.choose (exists_blockStageLen V st.bound)
-  let hspec := Classical.choose_spec (exists_blockStageLen V st.bound)
-  let g := Classical.choose (exists_blockDiagOracle V st)
-  let f := Classical.choose (Classical.choose_spec (exists_blockDiagOracle V st))
-  let U' := plantBlockReflection st.oracle n g (phaseState f) (norm_phaseState f)
-  let nextBound : ℕ := max (2 * n) ((V.description n).instructions.maxQueryArity)
-  (n,
-    { oracle := U'
-      bound := nextBound
-      isBlockRefl :=
-        ⟨fun m hm => by
-            by_cases hmn : m = n
-            · subst hmn
-              exact ⟨g, phaseState f, norm_phaseState f, plantBlockReflection_self ..⟩
-            · have hne : 2 * m ≠ 2 * n := by omega
-              rw [show U' (2 * m) = st.oracle (2 * m) from
-                plantBlockReflection_ne st.oracle g _ _ hne]
-              exact st.isBlockRefl.1 m hm,
-          fun r hr => by
-            have hne : r ≠ 2 * n := by
-              rcases hr with rfl | hodd
-              · have := hspec.1; omega
-              · omega
-            rw [show U' r = st.oracle r from plantBlockReflection_ne st.oracle g _ _ hne]
-            exact st.isBlockRefl.2 r hr⟩
-      trivAbove := fun r hr => by
-        have hne : r ≠ 2 * n := by
-          have := (le_max_left (2 * n) ((V.description n).instructions.maxQueryArity)).trans_lt hr
-          omega
-        rw [show U' r = st.oracle r from plantBlockReflection_ne st.oracle g _ _ hne]
-        exact st.trivAbove r (lt_of_lt_of_le hspec.2.1 ((le_max_left (2 * n) _).trans hr.le)) })
-
-private noncomputable def blockDiagSeq (enum : ℕ → UniformUnitaryOracleVerifierFamily) :
-    ℕ → BlockDiagState
-  | 0 =>
-    { oracle := fun _ => 1
-      bound := 0
-      isBlockRefl :=
-        ⟨fun _n _ =>
-            ⟨fun _ => false, ket (fun _ => false), norm_ket _,
-              (blockReflectGate_const_false (ket fun _ => false) (norm_ket _)).symm⟩,
-          fun _ _ => rfl⟩
-      trivAbove := fun _ _ => rfl }
-  | k + 1 => (blockDiagStep (enum k) (blockDiagSeq enum k)).2
-
-private noncomputable def blockDiagStageLen (enum : ℕ → UniformUnitaryOracleVerifierFamily)
-    (k : ℕ) : ℕ :=
-  (blockDiagStep (enum k) (blockDiagSeq enum k)).1
-
-private theorem blockDiagStep_spec (V : UniformUnitaryOracleVerifierFamily) (st : BlockDiagState) :
-    let res := blockDiagStep V st
-    let n := res.1
-    let st' := res.2
-    1 ≤ n ∧
-    st.bound < 2 * n ∧
-    2 * n ≤ st'.bound ∧
-    (V.description n).instructions.maxQueryArity ≤ st'.bound ∧
-    (∀ r ≤ st.bound, st'.oracle r = st.oracle r) ∧
-    ∃ (g : (Fin n → Bool) → Bool) (ψ : Qubits n) (hψ : ‖ψ‖ = 1),
-      st'.oracle (2 * n) = blockReflectGate g ψ hψ ∧
-      ∀ (a : ℕ) (ha : a ≤ (V.description n).witnessLength) (s : Fin a → Bool),
-        ∃ x : List Bool, ∃ hx : x.length = n,
-          (g (fun i : Fin n => x[i.val]'(by omega)) = false ∧
-            ∃ y : Fin ((V.description x.length).witnessLength - a) → Bool,
-              (1 / 3 : ℝ) <
-                V.acceptProb st'.oracle x (ket (concatBits (hx.symm ▸ ha) s y))) ∨
-          (g (fun i : Fin n => x[i.val]'(by omega)) = true ∧
-            ∀ y : Fin ((V.description x.length).witnessLength - a) → Bool,
-              V.acceptProb st'.oracle x (ket (concatBits (hx.symm ▸ ha) s y)) < 2 / 3) := by
-  classical
-  unfold blockDiagStep
-  dsimp only
-  set n : ℕ := Classical.choose (exists_blockStageLen V st.bound)
-  obtain ⟨hn1, hB, _, _⟩ := Classical.choose_spec (exists_blockStageLen V st.bound)
-  set g := Classical.choose (exists_blockDiagOracle V st)
-  set f := Classical.choose (Classical.choose_spec (exists_blockDiagOracle V st))
-  have hdefeat := Classical.choose_spec (Classical.choose_spec (exists_blockDiagOracle V st))
-  refine ⟨hn1, hB, le_max_left (2 * n) _, le_max_right (2 * n) _, ?_,
-    g, phaseState f, norm_phaseState f, plantBlockReflection_self .., hdefeat⟩
-  intro r hr
-  exact plantBlockReflection_ne st.oracle g _ _ (by omega)
-
 /-! ### Headline separation theorems -/
 
 /-- **Aaronson–Kuperberg Block-Reflection Oracle Separation**
@@ -1315,83 +1227,81 @@ theorem exists_blockReflectionOracle_advice_and_proof_separation :
       unitaryBlockMarkedLanguage U ∈ BQPWithUnitaryOracleQPoly U encBits ∧
       unitaryBlockMarkedLanguage U ∈ QMAWithUnitaryOracle U encBits ∧
       unitaryBlockMarkedLanguage U ∉ QCMAWithUnitaryOraclePoly U encBits := by
-  have : Nonempty UniformUnitaryOracleVerifierFamily := ⟨blockMarkedStateVerifier⟩
-  obtain ⟨enum, henum⟩ := exists_surjective_nat UniformUnitaryOracleVerifierFamily
-  let U : UnitaryOracle := fun r => (blockDiagSeq enum (r + 1)).oracle r
-  have hU_eq (k r : ℕ) (hr : r ≤ (blockDiagSeq enum k).bound) :
-      U r = (blockDiagSeq enum k).oracle r :=
-    diagOracle_eq_of_stable (fun m => (blockDiagSeq enum m).oracle)
-      (fun m => (blockDiagSeq enum m).bound)
-      (fun m => lt_of_lt_of_le (blockDiagStep_spec (enum m) (blockDiagSeq enum m)).2.1
-        (blockDiagStep_spec (enum m) (blockDiagSeq enum m)).2.2.1)
-      (fun m => (blockDiagStep_spec (enum m) (blockDiagSeq enum m)).2.2.2.2.1) k r hr
+  classical
+  let BlockReflBlock (r : ℕ) : Type :=
+    { G : Gate r //
+        (∀ n, 1 ≤ n → ∀ h : 2 * n = r,
+          ∃ (g : (Fin n → Bool) → Bool) (ψ : Qubits n) (hψ : ‖ψ‖ = 1),
+            G = h ▸ blockReflectGate g ψ hψ) ∧
+        (r = 0 ∨ r % 2 = 1 → G = 1) }
+  let empty (r : ℕ) : BlockReflBlock r :=
+    ⟨1, ⟨fun n _ h => by
+        subst h
+        exact ⟨fun _ => false, ket fun _ => false, norm_ket _,
+          (blockReflectGate_const_false (ket fun _ => false) (norm_ket _)).symm⟩,
+      fun _ => rfl⟩⟩
+  obtain ⟨b, hb⟩ := exists_forall_of_blocks (ι := UniformUnitaryOracleVerifierFamily)
+    (Block := BlockReflBlock) empty
+    (fun V c =>
+      ∀ (advLen : ℕ → ℕ) (hlen : ∀ n, advLen n ≤ (V.description n).witnessLength)
+        (adv : (n : ℕ) → Fin (advLen n) → Bool),
+        ∃ x : List Bool,
+          ¬((x ∈ unitaryBlockMarkedLanguage (fun r => (c r).val) →
+                ∃ y, 2 / 3 ≤ V.acceptProb (fun r => (c r).val) x
+                  (ket (concatBits (hlen x.length) (adv x.length) y))) ∧
+            (x ∉ unitaryBlockMarkedLanguage (fun r => (c r).val) →
+                ∀ y, V.acceptProb (fun r => (c r).val) x
+                  (ket (concatBits (hlen x.length) (adv x.length) y)) ≤ 1 / 3)))
+    fun V b m hbm => by
+      obtain ⟨n, hn1, hmn, hWle, hparam⟩ := exists_blockStageLen V m
+      let U₀ : UnitaryOracle := fun r => (b r).val
+      obtain ⟨g, f, hdefeat⟩ := exists_blockDiagOracle V U₀
+        (congrArg Subtype.val (hbm (2 * n) hmn)) hWle hparam
+      let blk : BlockReflBlock (2 * n) :=
+        ⟨blockReflectGate g (phaseState f) (norm_phaseState f),
+          ⟨fun k _ hk => by
+              have hkn : k = n := by omega
+              subst hkn
+              exact ⟨g, phaseState f, norm_phaseState f, rfl⟩,
+            fun hr => by omega⟩⟩
+      set m' : ℕ := max (2 * n) (V.description n).instructions.maxQueryArity
+      refine ⟨m', Function.update b (2 * n) blk,
+        fun r hr => (Function.update_of_ne (by omega) _ _).trans (hbm r (by omega)),
+        fun r hr => Function.update_of_ne (by omega) _ _,
+        fun c hc advLen hlen adv => ?_⟩
+      obtain ⟨x, hx, hcase⟩ := hdefeat (advLen n) (hlen n) (adv n)
+      have hU2n : (c (2 * n)).val = blockReflectGate g (phaseState f) (norm_phaseState f) := by
+        simpa [blk] using congrArg Subtype.val (hc (2 * n) (le_max_left _ _))
+      have hacc_eq (z : Fin (V.description x.length).witnessLength → Bool) :
+          V.acceptProb (fun r => (c r).val) x (ket z) =
+            V.acceptProb (plantBlockReflection U₀ n g (phaseState f) (norm_phaseState f)) x
+              (ket z) :=
+        V.acceptProb_congr_of_oracle_eq x (ket z) fun r hr => by
+          rw [congrArg Subtype.val (hc r ((hx ▸ hr).trans (le_max_right _ _)))]
+          by_cases hrn : r = 2 * n
+          · subst hrn
+            simp [blk, plantBlockReflection_self]
+          · rw [Function.update_of_ne hrn, plantBlockReflection_ne _ _ _ _ hrn]
+      subst hx
+      refine ⟨x, fun ⟨hyes, hno⟩ => ?_⟩
+      rcases hcase with ⟨hgf, y, hy⟩ | ⟨hgt, hall⟩
+      · have hnotmem : x ∉ unitaryBlockMarkedLanguage (fun r => (c r).val) := fun hmem =>
+          Bool.false_ne_true (hgf.symm.trans
+            ((mem_unitaryBlockMarkedLanguage_iff hn1 (norm_phaseState f) hU2n x rfl).mp hmem))
+        exact (not_le_of_gt hy) (hacc_eq _ ▸ hno hnotmem y)
+      · have hmem : x ∈ unitaryBlockMarkedLanguage (fun r => (c r).val) :=
+          (mem_unitaryBlockMarkedLanguage_iff hn1 (norm_phaseState f) hU2n x rfl).mpr hgt
+        obtain ⟨y, hy⟩ := hyes hmem
+        exact (not_le_of_gt (hall y)) (hacc_eq _ ▸ hy)
+  let U : UnitaryOracle := fun r => (b r).val
   have hU_refl : IsBlockReflectionOracle U :=
-    ⟨fun n hn => (blockDiagSeq enum (2 * n + 1)).isBlockRefl.1 n hn,
-      fun r hr => (blockDiagSeq enum (r + 1)).isBlockRefl.2 r hr⟩
+    ⟨fun n hn => (b (2 * n)).property.1 n hn rfl, fun r hr => (b r).property.2 hr⟩
   refine ⟨U, hU_refl,
     unitaryBlockMarkedLanguage_mem_BQPWithUnitaryOracleQPoly hU_refl,
-    unitaryBlockMarkedLanguage_mem_QMAWithUnitaryOracle hU_refl, ?_⟩
-  rintro ⟨V, advLen, hlen, adv, hV⟩
-  obtain ⟨k, rfl⟩ := henum V
-  have hsp := blockDiagStep_spec (enum k) (blockDiagSeq enum k)
-  set n := blockDiagStageLen enum k
-  have hn1 : 1 ≤ n := hsp.1
-  have h2n_le : 2 * n ≤ (blockDiagSeq enum (k + 1)).bound := hsp.2.2.1
-  have hmax_le :
-      ((enum k).description n).instructions.maxQueryArity ≤ (blockDiagSeq enum (k + 1)).bound :=
-    hsp.2.2.2.1
-  obtain ⟨g, ψ, hψ, hU2n_st, hdefeat⟩ := hsp.2.2.2.2.2
-  have hU2n : U (2 * n) = blockReflectGate g ψ hψ :=
-    (hU_eq (k + 1) (2 * n) h2n_le).trans hU2n_st
-  obtain ⟨x, hx, hcase⟩ := hdefeat (advLen n) (hlen n) (adv n)
-  have hacc_eq (z : Fin ((enum k).description x.length).witnessLength → Bool) :
-      (enum k).acceptProb U x (ket z) =
-        (enum k).acceptProb (blockDiagSeq enum (k + 1)).oracle x (ket z) := by
-    refine (enum k).acceptProb_congr_of_oracle_eq x (ket z) fun r hr => ?_
-    rw [hx] at hr
-    exact hU_eq (k + 1) r (hr.trans hmax_le)
-  have hsub_eq :
-      ((enum k).description x.length).witnessLength - advLen n =
-        ((enum k).description x.length).witnessLength - advLen x.length :=
-    congrArg (fun m => ((enum k).description x.length).witnessLength - advLen m) hx.symm
-  have hadv_eq :
-      ∀ (y : Fin (((enum k).description x.length).witnessLength - advLen x.length) → Bool),
-        concatBits (hlen x.length) (adv x.length) y =
-          concatBits (hx.symm ▸ hlen n) (adv n) (y ∘ Fin.cast hsub_eq) := by
-    intro y
-    have haux :
-        ∀ (m : ℕ) (hm : m = n)
-          (y' : Fin (((enum k).description m).witnessLength - advLen m) → Bool),
-          concatBits (hlen m) (adv m) y' =
-            concatBits (hm.symm ▸ hlen n) (adv n)
-              (y' ∘ Fin.cast (congrArg (fun l => ((enum k).description m).witnessLength - advLen l)
-                hm.symm)) := by
-      intro m hm y'
-      subst hm
-      rfl
-    exact haux x.length hx y
-  rcases hcase with ⟨hgf, ⟨y, hy⟩⟩ | ⟨hgt, hall⟩
-  · have hnotmem : x ∉ unitaryBlockMarkedLanguage U := by
-      intro hmem
-      have htrue := (mem_unitaryBlockMarkedLanguage_iff hn1 hψ hU2n x hx).mp hmem
-      exact Bool.false_ne_true (hgf.symm.trans htrue)
-    let y₀ : Fin (((enum k).description x.length).witnessLength - advLen x.length) → Bool :=
-      y ∘ Fin.cast hsub_eq.symm
-    have hsound := (hV x).2 hnotmem y₀
-    change (enum k).acceptProb U x (ket (concatBits (hlen x.length) (adv x.length) y₀)) ≤ 1 / 3
-      at hsound
-    rw [hacc_eq, hadv_eq y₀] at hsound
-    have hy0_eq : y₀ ∘ Fin.cast hsub_eq = y := by
-      funext j; simp only [y₀, Function.comp_apply, Fin.cast_cast, Fin.cast_refl, id_eq]
-    rw [hy0_eq] at hsound
-    exact (not_le_of_gt hy) hsound
-  · have hmem : x ∈ unitaryBlockMarkedLanguage U :=
-      (mem_unitaryBlockMarkedLanguage_iff hn1 hψ hU2n x hx).mpr hgt
-    obtain ⟨y₀, hy₀⟩ := (hV x).1 hmem
-    change 2 / 3 ≤ (enum k).acceptProb U x (ket (concatBits (hlen x.length) (adv x.length) y₀))
-      at hy₀
-    rw [hacc_eq, hadv_eq y₀] at hy₀
-    exact (not_le_of_gt (hall (y₀ ∘ Fin.cast hsub_eq))) hy₀
+    unitaryBlockMarkedLanguage_mem_QMAWithUnitaryOracle hU_refl,
+    fun ⟨V, advLen, hlen, adv, hV⟩ => ?_⟩
+  obtain ⟨x, hx⟩ := hb V advLen hlen adv
+  exact hx (hV x)
 
 /-- **Aaronson–Kuperberg Quantum Advice Separation (`BQP^U/poly ⊂ BQP^U/qpoly`)**
 [Aaronson and Kuperberg][AaronsonKuperberg2007]: there exists a unitary oracle `U` relative to

@@ -15,10 +15,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.MAC.Concrete
 import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.FiniteChildTable
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 import CslibFrontier.Crypto.Primitives.AuthCodes
 import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds
@@ -1241,14 +1240,15 @@ example :
       ([true], [false]) [false, true] = [true] := by
   decide
 
-/-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
-example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
-    (inner 0 []).IsQueryBounded 2 := by
-  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_freshBlockRoom
-    (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
-    (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
-    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
-    (.pure _ _) (by decide) (fun h => (Nat.not_lt_zero _ h).elim)
+/-- The bound certifies the inner wrapper at any parameter and query cap, including width zero
+and caps above the block alphabet. -/
+example (n Q : ℕ) : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
+    (inner n []).IsQueryBounded Q := by
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le
+    (width := id) (ℓ := fun _ => 2) (F := fun key _ => key)
+    .id' (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
+    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn n Q
+    (.pure _ _) le_rfl
   exact ⟨inner, hPPT, hQ⟩
 
 end CslibFrontierTests.Crypto.Cascade

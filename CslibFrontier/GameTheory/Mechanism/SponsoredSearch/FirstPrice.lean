@@ -15,7 +15,7 @@ public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 public import CslibFrontier.GameTheory.Mechanism.VCG
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast

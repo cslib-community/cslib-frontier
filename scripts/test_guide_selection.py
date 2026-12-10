@@ -489,6 +489,25 @@ class GuideSelectionTests(unittest.TestCase):
         self.assertGreater(len(closure), 0)
         self.assertNotIn("CslibFrontier", closure)
 
+    def test_subtree_agents_md_skips_guide_while_other_non_lean_stays_conservative(self):
+        checkout, base, _ = self.make_repo(
+            self.base_tree(),
+            head_writes={"CslibFrontier/Crypto/AGENTS.md": "# Crypto instructions\n"},
+            name="subtree_agents",
+        )
+        res, out = self.run_selector(checkout, base)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(parse_outputs(out), {"check": "false", "render": "false"})
+
+        checkout_bad, base_bad, _ = self.make_repo(
+            self.base_tree(),
+            head_writes={"CslibFrontier/Crypto/notes.md": "notes\n"},
+            name="subtree_other_md",
+        )
+        res_b, out_b = self.run_selector(checkout_bad, base_bad)
+        self.assertEqual(res_b.returncode, 0, res_b.stderr)
+        self.assertEqual(parse_outputs(out_b), {"check": "true", "render": "false"})
+
 
 if __name__ == "__main__":
     unittest.main()

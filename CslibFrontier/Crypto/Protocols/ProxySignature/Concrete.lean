@@ -52,13 +52,13 @@ Kim–Park–Won ICICS 1997 and Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP`
   `Game.withSetup`, while `succProbability_delegationForkGame_le` and
   `succProbability_proxySigForkGame_le` expose pointwise probability bounds against
   `dlogRecoveryGame` for probabilistic rewinding callers (`p ∈ (0, 1)`).
-* **Full adaptive proxy unforgeability left open:** adaptive registration, designation, signing,
-  freshness, warrant-scope enforcement, and ROM/time/query proofs for modified Triple Schnorr
-  (Boldyreva–Palacio–Warinschi, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012),
-  Definition 3.2, Construction 6.1, Theorem 6.2) are left open and out of scope here. Moreover,
-  Appendix B of that paper weights the proxy public key by the delegation challenge in its Schnorr
-  KPW variant, whereas `Cslib.Crypto.Protocols.ProxySignature` uses the unweighted `+ pkP` term
-  exploited by `origSignerRogueAttacker`.
+* **Full adaptive proxy unforgeability left open (#640, #5293, #5770, #4088):** adaptive
+  registration, designation, signing, freshness, warrant-scope enforcement, and ROM/time/query
+  proofs for modified Triple Schnorr (Boldyreva–Palacio–Warinschi, IACR ePrint 2003/096 /
+  *Journal of Cryptology* 25 (2012), Definition 3.2, Construction 6.1, Theorem 6.2) are left open
+  and out of scope here. Moreover, Appendix B of that paper weights the proxy public key by the
+  delegation challenge in its Schnorr KPW variant, whereas `Cslib.Crypto.Protocols.ProxySignature`
+  uses the unweighted `+ pkP` term exploited by `origSignerRogueAttacker`.
 
 ## Main definitions
 
@@ -118,7 +118,7 @@ Kim–Park–Won ICICS 1997 and Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP`
 * A. Boldyreva, A. Palacio, and B. Warinschi, *Secure Proxy Signature Schemes for Delegation of
   Signing Rights*, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012), Definition 3.2,
   Construction 6.1, Theorem 6.2, and Appendix B (historical context; adaptive security definition
-  and weighted Triple-Schnorr / weighted KPW variants left open).
+  and weighted Triple-Schnorr / weighted KPW variants left open under #640, #5293, and #5770).
 -/
 
 public section
