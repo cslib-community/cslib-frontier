@@ -71,7 +71,7 @@ theorem isOraclePPT_cbcMacMultiQueryReduction {ℓ Q : ℕ → ℕ}
 /-- The concrete CBC-MAC bound from [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260).
 The CBC term is `Q² * (ℓ + 1)² / (2 * 2^n)` as in (7.10). For the reply collisions,
 the bound uses the exact pair count `Q.choose 2` from (7.9). At parameter zero the only valid
-word is empty. If the block alphabet is too small for fresh-block search at positive width,
+word is empty. If the block alphabet does not exceed the query cap at positive width,
 the CBC term already bounds the probability by one. -/
 theorem succProbability_multiQueryGame_cbcMac_le
     {family : List Bool → List Bool → List Bool}
@@ -90,9 +90,9 @@ theorem succProbability_multiQueryGame_cbcMac_le
       (valid := fun _ d => boundedBlockWordValid id ℓ d)
       (fun _ hw => (boundedBlockWordValid_spec.mp hw).1)]
     simp [Game.succProbability]
-  by_cases hSmallAlphabet : 2 ^ n ≤ ℓ n * Q n
-  · have hNat : 2 ^ n ≤ Q n * (ℓ n + 1) := hSmallAlphabet.trans
-      (by simpa only [Nat.mul_comm] using Nat.mul_le_mul_left (Q n) (Nat.le_succ (ℓ n)))
+  by_cases hSmallAlphabet : 2 ^ n ≤ Q n
+  · have hNat : 2 ^ n ≤ Q n * (ℓ n + 1) :=
+      hSmallAlphabet.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
     have hSize : (2 : ℝ≥0) ^ n ≤ (Q n : ℝ≥0) * (ℓ n + 1 : ℝ≥0) := by exact_mod_cast hNat
     have hTwo : (2 : ℝ≥0) ≤ 2 ^ n := le_self_pow₀ one_le_two hn.ne'
     have hCBC : (1 : ℝ≥0) ≤ (Q n : ℝ≥0) ^ 2 * (ℓ n + 1 : ℝ≥0) ^ 2 / (2 * 2 ^ n) := by
@@ -103,9 +103,7 @@ theorem succProbability_multiQueryGame_cbcMac_le
   let batch := prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch
   have hBatch := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := id) (outLen := id) (oracleValid := nonemptyBlockWordValid id (fun k => ℓ k + 1))
-    (cbcMacFamily family) guessBatch n (ℓ n) hBudget
-    (fun _ hw => boundedBlockWordValid_blockCount_le hw)
-    ((min_le_left _ _).trans_lt (Nat.lt_of_not_ge hSmallAlphabet))
+    (cbcMacFamily family) guessBatch n hBudget (Nat.lt_of_not_ge hSmallAlphabet)
     (PRF.nonemptyBlockWordValid_append (width := id) hn)
     (fun hk hl hr _ heq => by
       subst n

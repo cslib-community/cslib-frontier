@@ -50,6 +50,8 @@ create a prefix relation.
   with unary width and a framed list of words.
 * `Cslib.Crypto.PRF.isPrefixFree_append_of_separatingBatchWordBlock_eq_some`: a returned
   delimiter gives a prefix-free extension even when it occurs in the original batch.
+* `separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some`: a successful first-stage
+  search returns its original block, exposing the equation to ordinary-import clients and tests.
 * `Cslib.Crypto.PRF.separatingBatchWordBlock_isSome`: there is a delimiter if the alphabet
   exceeds either the number of words or the total block count.
 -/
@@ -222,14 +224,14 @@ theorem freshBatchWordBlock_isSome_of_sum_div_lt {width : ℕ} {messages : List 
 
 private theorem computableInPolyTime_findFreshWordBlock :
     ComputableInPolyTime
-      (fun p : Nat × List (List Bool) =>
+      (fun p : ℕ × List (List Bool) =>
         findFreshBlock (size := 2 ^ p.1) (fun i => BitString.lowBits p.1 i.val) p.2)
       (encProd encUnary (encList encBits)) (encSilentOption encBits) := by
-  have _ : ComputableInPolyTime (fun p : Nat × List (List Bool) => min (2 ^ p.1) (p.2.length + 1))
+  have _ : ComputableInPolyTime (fun p : ℕ × List (List Bool) => min (2 ^ p.1) (p.2.length + 1))
       (encProd encUnary (encList encBits)) encUnary := by
     simpa only [min_comm (2 ^ _)] using
       ComputableInPolyTime.binary_min_unary' (by realize_ppt) (by realize_ppt)
-  have hfin (n : Nat) (f : Nat → List Bool) :
+  have hfin (n : ℕ) (f : ℕ → List Bool) :
       (List.finRange n).map (fun i => f i.val) = (List.range n).map f :=
     List.map_map.symm.trans (congrArg (List.map f) List.map_coe_finRange_eq_range)
   simp only [findFreshBlock, Fin.val_castLE, hfin]
@@ -243,36 +245,31 @@ theorem computableInPolyTime_freshBatchWordBlock :
   exact computableInPolyTime_findFreshWordBlock.comp
     ((ComputableInPolyTime.fst encUnary (encList encBits)).prod
       (ComputableInPolyTime.flatMapWith
-        (by realize_ppt [completeRows] : ComputableInPolyTime (fun p : Nat × List Bool =>
+        (by realize_ppt [completeRows] : ComputableInPolyTime (fun p : ℕ × List Bool =>
           completeRows p.1 p.2) (encProd encUnary encBits) (encList encBits))
         (by realize_ppt) (by realize_ppt)))
 
-private def longestBatchWordPrefixLength (messages : List (List Bool)) (word : List Bool) : Nat :=
+private def longestBatchWordPrefixLength (messages : List (List Bool)) (word : List Bool) : ℕ :=
   ((messages.filter fun candidate =>
     decide (candidate = word.take candidate.length ∧ candidate.length < word.length)).map
     List.length).foldl max 0
 
-private def batchPrefixWordBlocks (width : Nat) (messages : List (List Bool)) : List (List Bool) :=
+private def batchPrefixWordBlocks (width : ℕ) (messages : List (List Bool)) : List (List Bool) :=
   messages.map fun word => (word.drop (longestBatchWordPrefixLength messages word)).take width
 
-private def prefixEdgeBlock (width : Nat) (messages : List (List Bool)) : Option (List Bool) :=
+private def prefixEdgeBlock (width : ℕ) (messages : List (List Bool)) : Option (List Bool) :=
   findFreshBlock (size := 2 ^ width) (fun i => BitString.lowBits width i.val)
     (batchPrefixWordBlocks width messages)
 
-private theorem prefix_of_common_extension {α : Type*} {x y z : List α}
-    (hx : x <+: z) (hy : y <+: z) (hlen : x.length ≤ y.length) : x <+: y := by
-  rw [List.prefix_iff_eq_take.mp hx, List.prefix_iff_eq_take.mp hy]
-  exact List.take_prefix_take_left hlen
-
 private theorem mem_batchPrefixWordBlocks_of_append_prefix
-    {width : Nat} {messages : List (List Bool)} {u v b : List Bool}
+    {width : ℕ} {messages : List (List Bool)} {u v b : List Bool}
     (hwidth : 0 < width) (haligned : ∀ word ∈ messages, width ∣ word.length)
     (hu : u ∈ messages) (hv : v ∈ messages) (hblen : b.length = width)
     (hp : u ++ b <+: v) :
     b ∈ batchPrefixWordBlocks width messages := by
   classical
   -- Choose the shortest batch word that extends the prefix and its next block.
-  let found (k : Nat) := ∃ w ∈ messages, u ++ b <+: w ∧ w.length = k
+  let found (k : ℕ) := ∃ w ∈ messages, u ++ b <+: w ∧ w.length = k
   have existsFound : ∃ k, found k := ⟨v.length, v, hv, hp, rfl⟩
   obtain ⟨w, hw, hwp, hwlen⟩ := Nat.find_spec existsFound
   have hlt : u.length < w.length := by
@@ -292,7 +289,7 @@ private theorem mem_batchPrefixWordBlocks_of_append_prefix
       have hd := Nat.dvd_sub (haligned t (List.mem_filter.mp ht).1) (haligned u hu)
       have hdiff := Nat.le_of_dvd (by omega : 0 < t.length - u.length) hd
       have htPref : u ++ b <+: t :=
-        prefix_of_common_extension hwp (List.prefix_iff_eq_take.mpr htest.1) (by simp; omega)
+        List.prefix_of_prefix_length_le hwp (List.prefix_iff_eq_take.mpr htest.1) (by simp; omega)
       have hmin := Nat.find_min' existsFound ⟨t, (List.mem_filter.mp ht).1, htPref, rfl⟩
       omega
     · apply List.mem_le_foldl_max
@@ -304,7 +301,7 @@ private theorem mem_batchPrefixWordBlocks_of_append_prefix
   rw [List.append_assoc, List.drop_left, ← hblen, List.take_left]
 
 private theorem isPrefixFree_append_of_prefixEdgeBlock_eq_some
-    {width : Nat} {messages : List (List Bool)} {block : List Bool}
+    {width : ℕ} {messages : List (List Bool)} {block : List Bool}
     (hwidth : 0 < width) (haligned : ∀ word ∈ messages, width ∣ word.length)
     (hblock : prefixEdgeBlock width messages = some block) :
     InformationTheory.IsPrefixFree ((fun word => word ++ block) '' {word | word ∈ messages}) := by
@@ -319,10 +316,10 @@ private theorem isPrefixFree_append_of_prefixEdgeBlock_eq_some
   have hd := Nat.dvd_sub (haligned v hv) (haligned u hu)
   have hdiff := Nat.le_of_dvd (by omega : 0 < v.length - u.length) hd
   have huv : u ++ block <+: v :=
-    prefix_of_common_extension hp (List.prefix_append _ _) (by simp; omega)
+    List.prefix_of_prefix_length_le hp (List.prefix_append _ _) (by simp; omega)
   exact (hfresh (mem_batchPrefixWordBlocks_of_append_prefix hwidth haligned hu hv hlen huv)).elim
 
-private theorem prefixEdgeBlock_isSome_of_length_lt {width : Nat} {messages : List (List Bool)}
+private theorem prefixEdgeBlock_isSome_of_length_lt {width : ℕ} {messages : List (List Bool)}
     (hsize : messages.length < 2 ^ width) : (prefixEdgeBlock width messages).isSome := by
   unfold prefixEdgeBlock
   apply findFreshBlock_isSome_of_length_lt (fun x y h =>
@@ -341,7 +338,7 @@ private theorem computableInPolyTime_longestBatchWordPrefixLength :
     (test := fun context candidate =>
       decide (candidate = context.2.take candidate.length ∧ candidate.length < context.2.length))
     (ComputableInPolyTime.fst (encList encBits) encBits) test
-  have lens : ComputableInPolyTime (List.map (List.length : List Bool → Nat))
+  have lens : ComputableInPolyTime (List.map (List.length : List Bool → ℕ))
       (encList encBits) (encList encUnary) := by
     realize_ppt
   exact (ComputableInPolyTime.unary_foldl_max 0).comp (lens.comp filtered)
@@ -354,7 +351,7 @@ private theorem computableInPolyTime_batchPrefixWordBlocks :
       have _ := computableInPolyTime_longestBatchWordPrefixLength
       realize_ppt :
       ComputableInPolyTime
-        (fun p : (Nat × List (List Bool)) × List Bool =>
+        (fun p : (ℕ × List (List Bool)) × List Bool =>
           (p.2.drop (longestBatchWordPrefixLength p.1.2 p.2)).take p.1.1)
         (encProd (encProd encUnary (encList encBits)) encBits) encBits)
     ComputableInPolyTime.id' (ComputableInPolyTime.snd encUnary (encList encBits))
@@ -362,20 +359,20 @@ private theorem computableInPolyTime_batchPrefixWordBlocks :
 /-- Choose a common delimiter for a batch of aligned words. Use an absent block whenever possible.
 Otherwise exclude the block following each word's longest proper batch prefix. If a word has no
 proper batch prefix, its first block is a conservative exclusion. -/
-def separatingBatchWordBlock (width : Nat) (messages : List (List Bool)) :
+def separatingBatchWordBlock (width : ℕ) (messages : List (List Bool)) :
     Option (List Bool) :=
   let fresh := freshBatchWordBlock width messages
   if fresh.isSome then fresh else prefixEdgeBlock width messages
 
 /-- A successful globally fresh search retains its original result. -/
-theorem separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some {width : Nat}
+theorem separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some {width : ℕ}
     {messages : List (List Bool)} {block : List Bool}
     (hblock : freshBatchWordBlock width messages = some block) :
     separatingBatchWordBlock width messages = some block := by
   simp [separatingBatchWordBlock, hblock]
 
 /-- Every returned delimiter has exactly the requested block width. -/
-theorem length_separatingBatchWordBlock_of_eq_some {width : Nat}
+theorem length_separatingBatchWordBlock_of_eq_some {width : ℕ}
     {messages : List (List Bool)} {block : List Bool}
     (hblock : separatingBatchWordBlock width messages = some block) :
     block.length = width := by
@@ -388,13 +385,16 @@ theorem length_separatingBatchWordBlock_of_eq_some {width : Nat}
     apply length_freshBatchWordBlock_of_eq_some (messages := messages)
     simpa [separatingBatchWordBlock, hfresh] using hblock
 
-/-- Appending a returned delimiter to each aligned word makes the extended messages prefix-free
-at positive width. -/
-theorem isPrefixFree_append_of_separatingBatchWordBlock_eq_some {width : Nat}
-    {messages : List (List Bool)} {block : List Bool} (hwidth : 0 < width)
+/-- Appending a returned delimiter to each aligned word makes the extended messages prefix-free. -/
+theorem isPrefixFree_append_of_separatingBatchWordBlock_eq_some {width : ℕ}
+    {messages : List (List Bool)} {block : List Bool}
     (haligned : ∀ word ∈ messages, width ∣ word.length)
     (hblock : separatingBatchWordBlock width messages = some block) :
     InformationTheory.IsPrefixFree ((fun word => word ++ block) '' {word | word ∈ messages}) := by
+  rcases Nat.eq_zero_or_pos width with rfl | hwidth
+  · rintro _ ⟨u, hu, rfl⟩ _ ⟨v, hv, rfl⟩ _
+    rw [List.length_eq_zero_iff.mp (Nat.zero_dvd.mp (haligned u hu)),
+      List.length_eq_zero_iff.mp (Nat.zero_dvd.mp (haligned v hv))]
   cases hfresh : freshBatchWordBlock width messages with
   | none =>
     exact isPrefixFree_append_of_prefixEdgeBlock_eq_some hwidth haligned
@@ -405,7 +405,7 @@ theorem isPrefixFree_append_of_separatingBatchWordBlock_eq_some {width : Nat}
 
 /-- The search succeeds when the alphabet exceeds either the total complete-block count or the
 message count. -/
-theorem separatingBatchWordBlock_isSome {width : Nat} {messages : List (List Bool)}
+theorem separatingBatchWordBlock_isSome {width : ℕ} {messages : List (List Bool)}
     (hsize : min (messages.map fun word => word.length / width).sum messages.length < 2 ^ width) :
     (separatingBatchWordBlock width messages).isSome := by
   cases hfresh : freshBatchWordBlock width messages with

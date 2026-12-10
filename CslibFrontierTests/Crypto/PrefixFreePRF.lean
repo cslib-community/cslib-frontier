@@ -152,12 +152,11 @@ example (family : List Bool → List Bool → List Bool) :
       (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 2 := by
   dsimp only
   refine succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (cbcMacFamily family) _ 2 4 ?_ ?_ (by decide) cbcBlockValid_append (cbcMacFamily_extend family)
+    (cbcMacFamily family) _ 2 ?_ (by decide) cbcBlockValid_append (cbcMacFamily_extend family)
   · intro guesses hguesses
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hguesses
     subst guesses
     decide
-  · exact fun _ hw => boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hw).2
 
 /-- The ideal bound allows repeated and malformed guesses before batch preparation. -/
 example :
@@ -256,24 +255,27 @@ example : boundedBlockWordValid id (fun _ => 2) 3 [] = true ∧
     rw [PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some hFresh]
     rfl
 
--- The cascade bound accepts the empty message and its one-block extension in the same batch.
+/-- At width two, the cascade bound admits two guesses under a four-block cap.
+The longer guess uses all four alphabet symbols. -/
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :
+    let messages := [[], [false, false, false, true, true, false, true, true]]
+    let guessBatch : ℕ × ℕ → ProbComp (List (List Bool)) := fun _ => pure messages
     ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
-      (reduction 3 []).IsQueryBounded 2 ∧
-      Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 2) d)
-        (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) emptyWordBatch 3) ≤
-      (6 : ℕ) * Game.advantage (ProbComp.eval (prfRealGame id family reduction 3))
-        (ProbComp.eval (prfIdealGame id id reduction 3)) + (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 3 := by
-  refine succProbability_multiQueryGame_cascade_le_pointwise emptyWordBatch 3 2 2
+      (reduction 2 []).IsQueryBounded 2 ∧
+      Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 4) d)
+        (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) guessBatch 2) ≤
+      (10 : ℕ) * Game.advantage (ProbComp.eval (prfRealGame id family reduction 2))
+        (ProbComp.eval (prfIdealGame id id reduction 2)) + (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 2 := by
+  intro messages guessBatch
+  refine succProbability_multiQueryGame_cascade_le_pointwise guessBatch 2 4 2
     ComputableInPolyTime.id' (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id'
-      (.const 2))
-    hF.length_eq hF.polyTime
-    (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn
+      (.const 4))
+    hF.length_eq hF.polyTime (ComputableInPolyTime.const messages).isPPTOn
     (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).1)
-      (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).2)
+    (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).2)
     (by decide) ?_
   intro guesses hGuesses
-  simp only [emptyWordBatch, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hGuesses
+  simp only [guessBatch, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hGuesses
   subst guesses
   decide
 

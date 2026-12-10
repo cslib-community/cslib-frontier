@@ -198,7 +198,7 @@ theorem separatingBlock_prefix_incomparable {X : Type*} [BEq X] [LawfulBEq X]
 /-- A bounded search of distinct alphabet entries succeeds when there are fewer used entries
 than alphabet elements. Repetitions in the used list are allowed. -/
 theorem findFreshBlock_isSome_of_length_lt {α : Type*} [BEq α] [LawfulBEq α]
-    {size : Nat} {blockAt : Fin size → α} (hinj : Function.Injective blockAt)
+    {size : ℕ} {blockAt : Fin size → α} (hinj : Function.Injective blockAt)
     {used : List α} (hsize : used.length < size) :
     (findFreshBlock blockAt used).isSome := by
   classical

@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -415,7 +414,7 @@ private theorem isPrefixFree_prefixFreeBatchQueries {width count : ℕ}
     obtain ⟨u, hu, rfl⟩ := List.mem_map.mp (by simpa [hblock] using hx)
     obtain ⟨v, hv, rfl⟩ := List.mem_map.mp (by simpa [hblock] using hy)
     exact PRF.isPrefixFree_append_of_separatingBatchWordBlock_eq_some
-      (haligned u (hvalid u hu)).1 (fun m hm => (haligned m (hvalid m hm)).2) hblock
+      (fun m hm => (haligned m (hvalid m hm)).2) hblock
       _ ⟨u, hu, rfl⟩ _ ⟨v, hv, rfl⟩ hpre
 
 /-- Run the multi-query guesser on the public unary parameter, query the extended words, and
@@ -516,16 +515,15 @@ theorem isPrefixFreeOraclePPT_prefixFreeBatchReduction {width outLen Q : ℕ →
     fun n => isPrefixFreeOn_prefixFreeBatchReduction guessBatch n (outLen n) (haligned n)⟩
 
 /-- The real-game step of [BonehShoup2023], v0.6, Theorem 7.4 (printed pp. 259–260).
-If the alphabet exceeds either the total-block bound or the query cap, this original
-refinement supplies a delimiter for every retained batch. Every collision is preserved by extension
+If the alphabet exceeds the query cap, this original refinement supplies a delimiter for every
+retained batch. Every collision is preserved by extension
 and detected by the real prefix-free PRF wrapper. -/
 theorem succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
     {width outLen Q : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
     (family : List Bool → List Bool → List Bool)
-    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n maxBlocks : ℕ)
+    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n : ℕ)
     (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q n)
-    (hBlocks : ∀ word, valid n word = true → word.length / width n ≤ maxBlocks)
-    (hAlphabet : min (maxBlocks * Q n) (Q n) < 2 ^ width n)
+    (hAlphabet : Q n < 2 ^ width n)
     (hDomain : ∀ {word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hExtend : ∀ {key left right block}, key.length = n →
@@ -556,19 +554,12 @@ theorem succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
   by_cases hWin : ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ valid n u = true ∧
       valid n v = true ∧ family (List.ofFn key) u = family (List.ofFn key) v
   · let messages := (guesses.filter (valid n)).eraseDupsBy fun a b => decide (a = b)
-    have hvalid (word : List Bool) (hm : word ∈ messages) : valid n word = true :=
-      (List.mem_filter.mp (List.eraseDupsBy_sublist.subset hm)).2
     have hlen : messages.length ≤ Q n :=
       (List.eraseDupsBy_sublist.length_le.trans (List.length_filter_le _ _)).trans
         (hBudget guesses hguesses)
-    have hcount : (messages.map fun word => word.length / width n).sum ≤
-        messages.length * maxBlocks :=
-      List.sum_map_le_length_mul fun word hm => hBlocks word (hvalid word hm)
-    have htotal : (messages.map fun word => word.length / width n).sum ≤ maxBlocks * Q n :=
-      by simpa only [Nat.mul_comm] using hcount.trans (Nat.mul_le_mul_right _ hlen)
-    have hsize := (min_le_min htotal hlen).trans_lt hAlphabet
     obtain ⟨block, hblock⟩ := Option.isSome_iff_exists.mp
-      (PRF.separatingBatchWordBlock_isSome hsize)
+      (PRF.separatingBatchWordBlock_isSome (messages := messages)
+        ((min_le_right _ _).trans_lt (hlen.trans_lt hAlphabet)))
     have hwidth := PRF.length_separatingBatchWordBlock_of_eq_some hblock
     have hqueries : prefixFreeBatchQueries (width n) (Q n) (valid n) guesses =
         messages.map (fun word => word ++ block) := by
@@ -709,10 +700,9 @@ original refinement also permits an alphabet that exceeds the query cap alone. -
 theorem succProbability_multiQueryGame_le_prefixFreeBatchReduction
     {width outLen Q : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
     (family : List Bool → List Bool → List Bool)
-    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n maxBlocks : ℕ)
+    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n : ℕ)
     (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q n)
-    (hBlocks : ∀ word, valid n word = true → word.length / width n ≤ maxBlocks)
-    (hAlphabet : min (maxBlocks * Q n) (Q n) < 2 ^ width n)
+    (hAlphabet : Q n < 2 ^ width n)
     (hDomain : ∀ {word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hExtend : ∀ {key left right block}, key.length = n →
@@ -735,7 +725,7 @@ theorem succProbability_multiQueryGame_le_prefixFreeBatchReduction
         ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat]
       exact eval_prfIdealGameOn_prefixFreeBatchReduction_le guessBatch n hDomain
   refine (succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
-    (outLen := outLen) family guessBatch n maxBlocks hBudget hBlocks hAlphabet
+    (outLen := outLen) family guessBatch n hBudget hAlphabet
       hDomain hExtend).trans ?_
   game_trans using [le_rfl, hIdeal]
 
@@ -755,7 +745,7 @@ theorem exists_computableInPolyTime_batchQueryCap
 
 /-- Boneh–Shoup v0.6, Theorem 7.4 (printed pp. 259–260), in the word model. An extendable
 prefix-free PRF is a multi-query UHF on the smaller domain when the reciprocals of the block and
-reply alphabet sizes are negligible and the block-count cap is polynomially bounded.
+reply alphabet sizes are negligible.
 
 The key has `n` uniform bits and the public input is the unary parameter. The word model uses
 polynomial-time unary block width and polynomial-time recognition of the smaller domain.
@@ -765,14 +755,12 @@ block. Evaluation on that public block at a zero key recovers the reply width. T
 strict PPT certificate gives a polynomial query cap. The two games compare raw bit-list
 digests, representing the fixed-width replies on the source's domain. -/
 theorem isMultiQueryUHF_of_extendable_prefixFreePRF
-    {width outLen maxBlocks : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
+    {width outLen : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
     {family : List Bool → List Bool → List Bool}
     (hPRF : PrefixFreePseudorandomFunctionOn oracleValid outLen family)
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     (haligned : ∀ n word, valid n word = true → 0 < width n ∧ width n ∣ word.length)
-    (hBlocks : ∀ n word, valid n word = true → word.length / width n ≤ maxBlocks n)
-    (hMaxBlocks : PolynomiallyBounded maxBlocks)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hProbe : ∀ᶠ n in Filter.atTop, oracleValid n (List.replicate (width n) false) = true)
@@ -789,8 +777,8 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
   have hred := hPRF.secure (prefixFreeBatchReduction width cap Q valid guessBatch)
     ⟨isOraclePPT_prefixFreeBatchReduction hwidth hCap hQ hvalid hGuess,
       fun n => isPrefixFreeOn_prefixFreeBatchReduction guessBatch n (outLen n) (haligned n)⟩
-  have hRoom : ∀ᶠ n in Filter.atTop, maxBlocks n * Q n < 2 ^ width n :=
-    ((show Negligible fun n => (maxBlocks n * Q n : ℝ≥0) / 2 ^ width n by negligible)
+  have hRoom : ∀ᶠ n in Filter.atTop, Q n < 2 ^ width n :=
+    ((show Negligible fun n => (Q n : ℝ≥0) / 2 ^ width n by negligible)
       0).eventually_lt_const zero_lt_one |>.mono fun n hn => by
       simp only [pow_zero, one_mul,
         div_lt_iff₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) (width n))] at hn
@@ -804,8 +792,7 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
         (by simpa using hProbeN)
   simpa only [Pi.add_apply, prfRealGameOn, prfIdealGameOn, prefixFreeBatchReduction, hCapEq] using
     succProbability_multiQueryGame_le_prefixFreeBatchReduction (outLen := outLen)
-      family guessBatch n (maxBlocks n) (hBudget n) (hBlocks n)
-      ((min_le_left _ _).trans_lt hRoomN) hDomain
+      family guessBatch n (hBudget n) hRoomN hDomain
         (fun {key left right block} hk => hk ▸ @hExtend key left right block)
 
 end Cslib.Crypto.UHF

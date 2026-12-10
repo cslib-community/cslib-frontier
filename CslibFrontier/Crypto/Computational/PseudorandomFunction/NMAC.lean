@@ -31,7 +31,7 @@ whole blocks. Both games answer malformed words with the empty word.
 
 * `Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable`: the zero-padding word model
   of Theorem 6.7 against uniform strict oracle-PPT tests.
-* `Cslib.Crypto.PRF.advantage_nmac_le_of_freshBlockRoom`: the conditional pointwise bound
+* `Cslib.Crypto.PRF.advantage_nmac_le_of_delimiterRoom`: the conditional pointwise bound
   toward (6.20) with the exact digest-collision pair count.
 -/
 
@@ -124,13 +124,13 @@ theorem PseudorandomFunctionOver.nmac_indistinguishable
           hk ▸ (hF.length_eq key _ (hk.symm ▸ hDigestWidth hashKey msg hh)).le) A
 
 /-- Conditional pointwise bound toward (6.20) of [BonehShoup2023], v0.6, §6.5.1.2,
-printed p. 234, under the fresh-block room premise of (7.11) at positive width.
-The bound uses the exact digest-collision pair count. At width zero only the empty word is
-valid, so no digest collision contributes.
+printed p. 234. At positive width and block cap, the refined delimiter search for (7.11)
+requires an alphabet larger than the query cap. The bound uses the exact digest-collision
+pair count. At width or cap zero only the empty word is valid, so no collision contributes.
 Both wrappers are strict oracle PPT and make at most `Q` queries at level `n`. The outer
 wrapper forwards padded digests under a sampled cascade key. The inner wrapper uses the
 ideal query collector, and the choice of its program may depend on `n`. -/
-theorem PRF.advantage_nmac_le_of_freshBlockRoom
+theorem PRF.advantage_nmac_le_of_delimiterRoom
     {width ℓ : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
     (hWidth : ComputableInPolyTime width encUnary encUnary)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
@@ -138,7 +138,7 @@ theorem PRF.advantage_nmac_le_of_freshBlockRoom
     (hEval : ComputableInPolyTime (fun p => F p.1 p.2) (encProd encBits encBits) encBits)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) (n Q : ℕ)
     (hQ : (A n []).IsQueryBounded Q) (hFits : n ≤ width n)
-    (hAlphabet : 0 < width n → ℓ n * Q < 2 ^ width n) :
+    (hAlphabet : 0 < width n → 0 < ℓ n → Q < 2 ^ width n) :
     let valid := PRF.boundedBlockWordValid width ℓ
     let outer := PRF.hashThenPRFWordReduction id id valid (PRF.nmacDigest width F) A
     IsOraclePPT encBool outer ∧ (outer n []).IsQueryBounded Q ∧

@@ -1244,11 +1244,21 @@ example :
 /-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
 example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
     (inner 0 []).IsQueryBounded 2 := by
-  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_freshBlockRoom
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_delimiterRoom
     (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
     (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
     (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
-    (.pure _ _) (by decide) (fun h => (Nat.not_lt_zero _ h).elim)
+    (.pure _ _) (by decide) (fun h _ => (Nat.not_lt_zero _ h).elim)
+  exact ⟨inner, hPPT, hQ⟩
+
+/-- A zero block cap removes the alphabet premise even when the query budget fills it. -/
+example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
+    (inner 2 []).IsQueryBounded 4 := by
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_delimiterRoom
+    (width := id) (ℓ := fun _ => 0) (F := fun key _ => key)
+    .id' (.const 0) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
+    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 2 4
+    (.pure _ _) (by decide) (fun _ h => (Nat.not_lt_zero _ h).elim)
   exact ⟨inner, hPPT, hQ⟩
 
 end CslibFrontierTests.Crypto.Cascade
