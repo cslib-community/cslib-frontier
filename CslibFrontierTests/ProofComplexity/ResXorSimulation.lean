@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Josh Liebow-Feeser, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Olivia Daniels
+Authors: Josh Liebow-Feeser, Olivia Daniels
 -/
 
 module
@@ -16,8 +16,9 @@ import Mathlib.Tactic.FinCases
 The CNF `x ∧ ¬x` has the three-line semantic `Res(⊕)` refutation `x = 1`, `x = 0`, `⊥`, and
 Theorem 2.3 turns it into a semantic `ΣΠΣ` refutation of its clause polynomials with at most three
 product terms, each a product of at most one affine form. The clause `(x = 0) ∨ (0 = 1)` on one
-variable is not a tautology, so it agrees with a subclause of one equation. A syntactic `Res(⊕)`
-refutation in `s` lines gives a semantic `ΣΠΣ` refutation with at most `s` product terms.
+variable is not a tautology, so it agrees with a subclause of one equation. The syntactic `Res(⊕)`
+refutation `x = 1`, `x = 0`, `0 = 1`, `⊥` of `x ∧ ¬x` (`ResLin.IsProof` over `ZMod 2`) is a semantic
+one with four lines.
 -/
 
 set_option linter.privateModule false
@@ -74,17 +75,40 @@ example : ∃ B ⊆ ({LinEq.lit 0 false, LinEq.ofConst 1} : LinClause (Fin 1) (Z
     (by simp [LinClause.Holds, LinEq.Holds, LinEq.eval_lit, LinEq.eval_ofConst])
   rwa [Fintype.card_fin] at h
 
-/-- A syntactic `Res(⊕)` refutation in `s` lines gives a semantic `ΣΠΣ` refutation of the clause
-polynomials with at most `s` distinct non-zero product terms. -/
-example {V : Type*} [Fintype V] [DecidableEq V] {ψ : CNF V} {s : ℕ}
-    (h : RefutableInSize (cnfToLinClauses (R := ZMod 2) ψ) s) :
-    ∃ L, ∃ π : Fin L → SigmaPiSigma V,
-      IsSemanticRefutation ((fun g => {x | g x = 0}) ''
-          (evalCubeHom V (ZMod 2) '' {p | p ∈ ψ.toBoolPolys (ZMod 2)}))
-        (fun j => {x | (π j).eval x = 0}) ∧
-      (productTerms π).ncard ≤ s := by
-  obtain ⟨L, hL, C, hC⟩ := h.exists_isSemanticXorRefutation
-  obtain ⟨π, hπ, hS, -⟩ := hC.exists_sigmaPiSigma
-  exact ⟨L, π, hπ, hS.trans hL⟩
+/-- The sum of `x = 1` and `x = 0` over `𝔽₂` is `0 = 1`. -/
+private theorem lit_add_lit :
+    (1 : ZMod 2) • (LinEq.lit 0 true : LinEq (Fin 1) (ZMod 2)) + (1 : ZMod 2) • LinEq.lit 0 false =
+      LinEq.ofConst 1 := by
+  refine LinEq.ext (Finsupp.ext fun v => ?_) ?_
+  · fin_cases v
+    simp [LinEq.lit, LinEq.ofConst, show (1 : ZMod 2) + 1 = 0 by decide]
+  · simp [LinEq.lit, LinEq.ofConst]
+
+/-- The lines of a syntactic `Res(⊕)` refutation of `x ∧ ¬x`, from the last: the empty clause,
+`0 = 1`, `x = 0` and `x = 1`. -/
+private noncomputable def proofLines : List (LinClause (Fin 1) (ZMod 2)) :=
+  [∅, {LinEq.ofConst 1}, {LinEq.lit 0 false}, {LinEq.lit 0 true}]
+
+/-- The two clauses of `x ∧ ¬x`, their sum by `linComb`, and `simplify` of `0 = 1` form a
+`Res(⊕)` refutation. -/
+private theorem isProof_proofLines : IsProof (cnfToLinClauses (R := ZMod 2) φ) proofLines := by
+  have h₁ : ({LinEq.lit 0 true} : LinClause (Fin 1) (ZMod 2)) ∈ cnfToLinClauses φ :=
+    ⟨[(0, true)], by simp [φ], by simp [clauseToLinClause]⟩
+  have h₀ : ({LinEq.lit 0 false} : LinClause (Fin 1) (ZMod 2)) ∈ cnfToLinClauses φ :=
+    ⟨[(0, false)], by simp [φ], by simp [clauseToLinClause]⟩
+  have h₃ := ((IsProof.nil.hyp h₁).hyp h₀).linComb 1 1 (C₁ := ∅) (C₂ := ∅)
+    (e₁ := LinEq.lit 0 true) (e₂ := LinEq.lit 0 false) (by simp) (by simp)
+  rw [lit_add_lit, Finset.empty_union] at h₃
+  exact h₃.simplify one_ne_zero (C := ∅) (by simp)
+
+/-- The syntactic refutation is a semantic `Res(⊕)` refutation with the same four lines. -/
+example :
+    IsSemanticXorRefutation φ fun j : Fin proofLines.reverse.length => proofLines.reverse[j] :=
+  isProof_proofLines.isSemanticXorRefutation (by simp [proofLines])
+
+/-- `x ∧ ¬x` is refutable in `Res(⊕)` in four lines, so semantically in at most four. -/
+example : ∃ L ≤ 4, ∃ C : Fin L → LinClause (Fin 1) (ZMod 2), IsSemanticXorRefutation φ C :=
+  RefutableInSize.exists_isSemanticXorRefutation
+    ⟨proofLines, isProof_proofLines, by simp [proofLines], by simp [proofLines]⟩
 
 end CslibFrontierTests.ProofComplexity.ResXorSimulation
