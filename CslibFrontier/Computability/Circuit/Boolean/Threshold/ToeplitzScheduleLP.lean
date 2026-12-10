@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Fib.Basic
 public import Mathlib.NumberTheory.Real.GoldenRatio
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -394,21 +395,17 @@ private theorem raw_dual_telescoping {k m : ℕ} (hm : 0 < m) (α : Fin k → �
         if t.val + (j.val + 1) < m then
           α j * renewalSeq α (m - 1 - (t.val + (j.val + 1)))
         else 0) * A t := by
-    simp_rw [shift_sum_fin]
-    calc
-      (∑ j : Fin k, α j * ∑ t : Fin m,
-          if t.val + (j.val + 1) < m then
-            renewalSeq α (m - 1 - (t.val + (j.val + 1))) * A t
-          else 0)
-        = ∑ j : Fin k, ∑ t : Fin m,
-          (if t.val + (j.val + 1) < m then
-            α j * renewalSeq α (m - 1 - (t.val + (j.val + 1)))
-          else 0) * A t := by
-            refine sum_congr rfl fun j _ => ?_
-            rw [mul_sum]
-            refine sum_congr rfl fun t _ => ?_
-            split_ifs <;> ring
-      _ = _ := by rw [sum_comm]; simp_rw [sum_mul]
+    have hite1 (j : Fin k) (t : Fin m) :
+        (if t.val + (j.val + 1) < m then
+            renewalSeq α (m - 1 - (t.val + (j.val + 1))) * A t else 0) =
+          renewalSeq α (m - 1 - (t.val + (j.val + 1))) * A t *
+            if t.val + (j.val + 1) < m then 1 else 0 := by split_ifs <;> ring
+    have hite2 (j : Fin k) (t : Fin m) :
+        (if t.val + (j.val + 1) < m then
+            α j * renewalSeq α (m - 1 - (t.val + (j.val + 1))) else 0) =
+          α j * renewalSeq α (m - 1 - (t.val + (j.val + 1))) *
+            if t.val + (j.val + 1) < m then 1 else 0 := by split_ifs <;> ring
+    sum_ring [shift_sum_fin, hite1, hite2]
   rw [hexp, hshift, ← sum_sub_distrib, sum_eq_single (⟨m - 1, by omega⟩ : Fin m)]
   · have hzero : m - 1 - (m - 1) = 0 := by omega
     have hfalse : ∀ j : Fin k, ¬ (m - 1 + (j.val + 1) < m) := fun j => by omega
@@ -449,8 +446,7 @@ theorem dual_telescoping {k m : ℕ} (hm : 0 < m) (s : ℝ) (α : Fin k → ℝ)
         ∑ ℓ : Fin m, renewalSeq α (m - 1 - ℓ.val) *
           (A ℓ - ∑ j : Fin k,
             if h : j.val + 1 ≤ ℓ.val then α j * A ⟨ℓ.val - (j.val + 1), by omega⟩ else 0) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun ℓ _ => by ring
+    sum_ring
   rw [hfactor, raw_dual_telescoping hm α A]
 
 /-- Exact primal-dual optimality for the minimization Toeplitz LP `P_min`. -/
@@ -569,9 +565,7 @@ theorem renewalSeq_le_pow {k : ℕ} {α : Fin k → ℝ} (hα : ∀ j, 0 ≤ α 
               rw [← hpow]
               exact mul_le_mul_of_nonneg_left (ih (m - j.val) (by omega)) (hα j)
             · exact mul_nonneg (hα j) (by positivity)
-        _ = r ^ (m + 1) * charFun α r := by
-            rw [charFun, mul_sum]
-            refine sum_congr rfl fun j _ => by ring
+        _ = r ^ (m + 1) * charFun α r := by sum_ring [charFun]
         _ = r ^ (m + 1) := by rw [hroot, mul_one]
 
 /-- Sharp upper bound on renewal partial sums: `S_m < r^{m + 1} / (r - 1)`. -/

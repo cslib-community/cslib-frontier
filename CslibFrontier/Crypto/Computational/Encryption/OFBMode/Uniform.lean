@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode
 import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.RealizePPT
@@ -162,20 +162,15 @@ theorem computableInPolyTime_ofbWordKeystream {family : List Bool → List Bool 
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     ComputableInPolyTime (fun a => ofbWordKeystream family (n a) (k a) (iv a) (blocks a))
       input encBits := by
-  have hstep : ComputableInPolyTime
-      (fun p : α × List Bool × List Bool => ofbWordStep family (n p.1) (k p.1) p.2)
-      (encProd input (encProd encBits encBits)) (encProd encBits encBits) := by
-    realize_ppt [ofbWordStep]
   have hloop := ComputableInPolyTime.iterateWithInput_of_bounded_growth
     (encState := encProd encBits encBits) (count := blocks)
     (init := fun a => (iv a, ([] : List Bool)))
     (step := fun a state => ofbWordStep family (n a) (k a) state)
-    hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep
+    hblocks (by realize_ppt) (by realize_ppt [ofbWordStep])
     (growth := fun a => n a * 3)
     ⟨by growth_poly, fun a state => by
       have htake := List.length_take_le (n a) (family (k a) state.1)
-      simp only [ofbWordStep, length_encProd, encBits_apply, List.length_append]
-      omega⟩
+      enc_len [ofbWordStep]⟩
   exact (ComputableInPolyTime.snd _ _).comp hloop
 
 /-- The keystream as a function of `(n, k, iv, blocks)` is computable in polynomial time. -/
@@ -290,24 +285,18 @@ private theorem isOraclePPTOn_ofbKeystreamQueries {α : Type} {input : α ↪ Li
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     IsOraclePPTOn (Operation := Unit) input encBits
       (fun a => ofbKeystreamQueries (n a) (iv a) (blocks a)) := by
-  have hstep : IsOraclePPTOn (encProd input (encProd encBits encBits)) (encProd encBits encBits)
-      (fun pair : α × (List Bool × List Bool) => ofbKeystreamStep (n pair.1) pair.2) := by
-    realize_ppt [ofbKeystreamStep]
-  have hnBound : PolyBounded (fun a => (input a).length) n := by
-    simpa only [encUnary_apply, List.length_replicate] using hn.polyBounded_length
-  have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
+  have _ := IsOraclePPTOn.iterateWith_of_bounded_growth
     (stateEncoding := encProd encBits encBits)
     (initial := fun a => (iv a, ([] : List Bool))) (count := blocks)
     (step := fun a state => ofbKeystreamStep (n a) state)
-    hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep (growth := fun a => n a * 3)
-    (hnBound.mul (PolyBounded.const 3))
+    hblocks (by realize_ppt) (by realize_ppt [ofbKeystreamStep])
+    (growth := fun a => n a * 3) (by growth_poly)
     (fun a state next hnext => by
       obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
       have htake := List.length_take_le (n a) reply
-      simp only [length_encProd, encBits_apply, List.length_append]
-      omega)
-  exact hloop.map (ComputableInPolyTime.snd _ _)
+      enc_len)
+  realize_ppt [ofbKeystreamQueries]
 
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT adversary,
 `ofbToPrfDistinguisher adversary bit` is uniform strict oracle PPT. -/

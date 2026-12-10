@@ -132,7 +132,8 @@ example :
             (fun k : Fin 3 => h₂Poly.eval ((3 : ZMod 13) ^ k.val))) 0 γ) := by
   intro t f
   have hnat : ∏ k : Fin 2, (![6, 1] : Fin 2 → ℕ) k = ∏ k : Fin 2, (![2, 3] : Fin 2 → ℕ) k :=
-    prod_eq_of_grandProd_step (z := (![1, 3, 1] : Fin 3 → ℕ)) rfl rfl fun k => by
+    Cslib.Crypto.Protocols.PolynomialIOP.prod_eq_of_grandProd_step (z := (![1, 3, 1] : Fin 3 → ℕ))
+      rfl rfl fun k => by
       fin_cases k <;> decide
   have hf : ∀ i : Fin 2, f i ∈ Set.range t := fun i => by
     fin_cases i

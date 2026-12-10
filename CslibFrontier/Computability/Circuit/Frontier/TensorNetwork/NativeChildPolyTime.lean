@@ -180,11 +180,10 @@ theorem computableInPolyTime_parentEdge {j : δ → ℕ}
       encUnary := by
   have hfst := computableInPolyTime_portEdges Prod.fst (by realize_ppt) hgroups hg hends
   have hsnd := computableInPolyTime_portEdges Prod.snd (by realize_ppt) hgroups hg hends
-  have hget1 := ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hfst hj
-  have hdiff : ComputableInPolyTime
-      (fun x => j x - (portEdges (groups x) (g x) (ends x) Prod.fst).length) encIn encNat := by
-    realize_ppt
-  have hget2 := ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hsnd hdiff
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hfst hj
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hsnd
+    (by realize_ppt : ComputableInPolyTime
+      (fun x => j x - (portEdges (groups x) (g x) (ends x) Prod.fst).length) encIn encNat)
   realize_ppt [parentEdge]
 
 /-- **The groups of the vertices are polynomial-time.** -/
@@ -284,21 +283,13 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
       childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)) e₁ (encList encUnary) := by
     have := computableInPolyTime_childPorts
     realize_ppt
-  have hpqb : ComputableInPolyTime (fun p : δ × ℕ =>
-      childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)) e₁ (encList encNat) :=
-    hpq.reencodeList .unary_to_binary
-  have hctx := packetCtx_polyTime hfl ha hL hi hT hpt ht hζ hg
-  have hpe : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
+  have _ := hpq.reencodeList .unary_to_binary
+  have _ := packetCtx_polyTime hfl ha hL hi hT hpt ht hζ hg
+  have _ : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
       parentEdge (groups q.1.1) (g q.1.1) (ends q.1.1) q.2) (encProd e₁ encUnary) encUnary :=
     computableInPolyTime_parentEdge (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt)
-  have hR := computableInPolyTime_portEdges Prod.fst (by realize_ppt) hgroups hg hends
-  have htags : ComputableInPolyTime (fun p : δ × ℕ =>
-      (childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)).map fun j =>
-        (decide (j < (portEdges (groups p.1) (g p.1) (ends p.1) Prod.fst).length),
-          ((place p.1).getD (parentEdge (groups p.1) (g p.1) (ends p.1) j) (0, 0)).2))
-      e₁ (encList (encProd encBool encNat)) :=
-    ComputableInPolyTime.mapWithInput hpq (by realize_ppt)
+  have _ := computableInPolyTime_portEdges Prod.fst (by realize_ppt) hgroups hg hends
   have hpacket : ComputableInPolyTime (fun p : δ × ℕ =>
       (childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2),
         (Sum.inr ⟨packetCtx (fl p.1) (a p.1) (i p.1) (pt p.1) (t p.1) (ζ p.1) (g p.1) p.2,

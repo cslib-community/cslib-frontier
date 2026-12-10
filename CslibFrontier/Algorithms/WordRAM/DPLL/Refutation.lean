@@ -407,7 +407,7 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   refine stepDispatch_spec φ N T t x _ _ (stepTimeLog φ N t) _ hs hfit' (by wram_omega) ?_ ?_ ?_
   · intro x' hstat hs' hmem' hregs'
     have hl' : LogAt N T x' log := ⟨(hregs' lg (by decide)).trans hlg, hmem' ▸ hlog⟩
-    refine WP.exists_execWithin (WP.seq ?_)
+    refine WP.exists_execWithin ?_
     wram_call (logConflict_spec (w := w) φ N T t log _ hs' hl' hstat hfit) framed with v₁ m₁
       ⟨⟨-, -, -, -, -, -, -, -, -, -, hmem₁⟩, hlg₁, hlog₁⟩
     have hs₁ : StateAt φ N T (Data.havoc logConflict x' v₁ m₁) t := by wram_simp [*]
@@ -429,8 +429,7 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
       refine ⟨by simp [answerLog, hlen'], ?_⟩
       rw [answerLog, holdsList_cons_iff]
       refine ⟨?_, hlog₂.frame fun a ha _ => by update_simp⟩
-      update_simp
-      exact hz₂'
+      update_simp using hz₂'
     · obtain ⟨-, -, -, -, -, -, -, -, hgo₂, htp₂, hmem₂⟩ := h₂
       wram_exec * [hgo₂]
       refine ⟨by wram_omega, by wram_simp [*]⟩
@@ -440,7 +439,7 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
     exact ⟨by simp only; omega, fun _ h => h⟩
   · intro x' hstat hs' hmem' hregs' hv hun hcode
     have hlg' : x'.regs lg = T + 4 * N + 2 + log.length := (hregs' lg (by decide)).trans hlg
-    refine WP.exists_execWithin (WP.seq ?_)
+    refine WP.exists_execWithin ?_
     wram_call (push_spec (w := w) φ N T _ t _ hs' hcode hv hun hfit')
       framed with v₂ m₂ ⟨⟨-, -, -, -, -, -, -, -, -, htp₂, hmem₂⟩, hfr₂⟩
     have hl₂ : LogAt N T (Data.havoc push x' v₂ m₂) log := by

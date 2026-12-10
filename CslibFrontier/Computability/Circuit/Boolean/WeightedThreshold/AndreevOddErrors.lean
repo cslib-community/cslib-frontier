@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.TailSum
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Odd errors are orthogonal: truncating the subcube vote for Andreev's function
@@ -138,12 +139,9 @@ theorem andreevTableScore_translateTable (b m : ℕ) (S : Finset (Fin b)) (u : B
   have hxor (v : Bool) :
       (1 - 2 * ((xor v β).toNat : ℤ)) = (-1) ^ β.toNat * (1 - 2 * (v.toNat : ℤ)) := by
     cases v <;> cases β <;> rfl
-  simp only [andreevTableScore, andreevTranslateTable_apply, andreevTable_translateTableFun, hxor,
-    mul_sum]
-  rw [← Equiv.sum_comp (Equiv.addRight u)]
-  refine sum_congr rfl fun c _ => ?_
-  simp only [Equiv.coe_addRight, add_add_cancel_right_bitString, chi_add]
-  ring
+  rw [andreevTableScore, andreevTableScore, ← Equiv.sum_comp (Equiv.addRight u)]
+  sum_ring [andreevTranslateTable_apply, andreevTable_translateTableFun, hxor,
+    Equiv.coe_addRight, add_add_cancel_right_bitString, chi_add]
 
 /-- The address bits of an Andreev input, as a `b × m` array. -/
 def andreevAddress (b m : ℕ) (w : BitString (2 ^ b + b * m)) : Fin b → Fin m → Bool :=
@@ -189,10 +187,7 @@ theorem sum_mul_andreevTableScore_eq_zero {b m : ℕ} {S T : Finset (Fin b)} (hS
       h (andreevTableScore b m T w) (andreevAddress b m w)
   have hF : ∑ w, F w = -∑ w, F w := by
     conv_lhs => rw [← Equiv.sum_comp σ]
-    rw [← sum_neg_distrib]
-    refine sum_congr rfl fun w _ => ?_
-    simp only [F, hS, hT, σ, andreevAddress_translateTable, hg]
-    ring
+    sum_ring [F, hS, hT, σ, andreevAddress_translateTable, hg]
   change ∑ w, F w = 0
   linarith
 
@@ -353,12 +348,8 @@ def andreevTruncationError (b m R : ℕ) (S : Finset (Fin b)) (w : BitString (2 
 theorem andreevTruncatedScore_sub_eq_sum (b m r R : ℕ) (w : BitString (2 ^ b + b * m)) :
     andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w =
       ∑ S ∈ andreevPrefixSubsetsNonempty b r, andreevTruncationError b m R S w := by
-  rw [two_mul_andreevSubcubeScore_eq, andreevTruncatedScore, add_sub_add_left_eq_sub,
-    ← sum_sub_distrib]
-  refine sum_congr rfl fun S _ => ?_
-  simp only [andreevTruncationError, altLinearTruncErrorPair, andreevReflectedForm, ↓reduceIte,
-    Bool.false_eq_true]
-  ring
+  sum_ring [two_mul_andreevSubcubeScore_eq, andreevTruncatedScore, andreevTruncationError,
+    altLinearTruncErrorPair, andreevReflectedForm, ↓reduceIte, Bool.false_eq_true]
 
 /-- **The truncation errors are orthogonal**: for distinct sets `S ≠ T`,
 `∑_w e_S(w) e_T(w) = 0`. For a fixed address, `e_S` is an odd function of `X_S`, so this is

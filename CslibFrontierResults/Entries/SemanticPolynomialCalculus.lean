@@ -7,8 +7,10 @@ Authors: Josh Liebow-Feeser, Olivia Daniels
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Logics.Propositional.Algebraic.BitPigeonhole
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivisionApproximation
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaPiSize
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaSize
 
@@ -147,5 +149,63 @@ register_result "semantic-sigma-pi-sigma-size-from-rank" where
     sets of at most k of n − r coordinates. Both forms of Lemma 4.7 are listed under \
     corollaries: they are stated over any space of \
     functions of degree at most k (the source takes all of them) and for functions computed by \
-    product terms of rank at least r. Not claimed: Theorem 4.5 and Corollary 4.6 (bounded \
-    bottom degree) and the applications of Sections 6 and 7."
+    product terms of rank at least r. Theorem 4.5 and Corollary 4.6 (bounded bottom degree) are \
+    the entry semantic-sigma-pi-sigma-pi-size-from-rank. Not claimed: the applications of \
+    Sections 6 and 7."
+
+register_result "semantic-sigma-pi-sigma-pi-size-from-rank" where
+  title := "Alekseev et al.: size of semantic ΣΠΣΠ[w] polynomial calculus refutations from the \
+    rank of a pseudo-reduction operator, with n-divisions"
+  topic := "proof complexity"
+  sources := [
+    { paper := AlekseevGryaznovItsyksonPitassiRobereTzameret2026,
+      theorem := "Theorem 4.5 and Corollary 4.6",
+      locator := "ECCC TR26-316, Theorem 4.5 (p. 26), Corollary 4.6 (p. 27), Lemmas 4.8–4.10 \
+        (pp. 29–30), the proofs of Theorem 4.5 and Corollary 4.6 (p. 31), and Lemma 4.11, \
+        Claim 4.12 and the proof of Lemma 4.9 (pp. 31–34)" }
+  ]
+  theorems := [
+    Cslib.Logic.PL.SemanticPC.finrank_range_le_exp_mul_ncard_topProductClasses,
+    Cslib.Logic.PL.SemanticPC.finrank_range_le_exp_mul_ncard_topProductTerms,
+    Cslib.Logic.PL.SemanticPC.finrank_range_le_nDivisionHilbert_mul_ncard_topProductClasses
+  ]
+  corollaries := [
+    Cslib.Logic.PL.PC.exists_approximation_exp,
+    Cslib.Logic.PL.PC.exists_approximation,
+    Cslib.Logic.PL.SemanticPC.exists_annihilator_of_finrank_map_le,
+    Cslib.Logic.PL.SemanticPC.mem_cubeDerivableModulo_of_semantic,
+    Cslib.Logic.PL.SemanticPC.mem_cubeDerivableModulo_of_isSemanticDerivation,
+    Cslib.Logic.PL.PC.finrank_map_mulLeft_mul_nDivisionHilbert_le,
+    Cslib.Logic.PL.PC.finrank_map_mulLeft_nDivisionIndicator
+  ]
+  review := .recorded
+  scope := "Over ZMod 2. The variables are ι × κ, split into the n = |ι| parts {i} × κ of size \
+    h = |κ|. The background F₀ is the products of two distinct variables of one part, and B_F₀ is \
+    represented by the functions on the cube modulo the ideal they generate (PC.nDivisionIdeal), \
+    whose common zeros are the points with at most one true variable in each part \
+    (PC.nDivisionPoints). The axioms F need a representative of degree at most d₀ modulo the \
+    ideal; F₀ need not be among them. R is a PC.IsPseudoReduction modulo the ideal on the \
+    functions of degree at most B, into an arbitrary ZMod 2-module. A line is a ΣΠΣΠ circuit \
+    (SemanticPC.SigmaPiSigmaPi, a list of lists of bottom gates, each recorded by the function it \
+    computes, here of degree at most w), read through the set of points of the division where it \
+    vanishes; a refutation is IsSemanticRefutation on these points, and one on the whole cube \
+    restricts to them (IsSemanticRefutation.preimage with Subtype.val). The size is the number \
+    of distinct non-zero classes modulo the ideal of the functions computed by the top product \
+    terms of the given circuits (SemanticPC.topProductClasses), as in the source. Theorem 4.5: for \
+    B ≥ 3(k + max(d₀, rw)), rank(R restricted to degree at most k) ≤ \
+    2 C(n, k) h^k exp(−(r/4)(k/(2N))^w) times the size, N = nh; this is the source's \
+    S(π) ≥ rank/λ with λ > 0. The source takes B = 3(k + max(d₀, rw)) ≤ n and w ≥ 1; neither \
+    is needed. When B ≥ d₀ + n or h = 0, the axioms are refuted in degree B modulo the ideal, so \
+    R = 0; otherwise 3k < n. For k < 2w the exponential factor is at least 1/2, the rank is at \
+    most H(k) ≤ 2 C(n, k) h^k, and the size is at least 2 unless R = 0 (Lean reads k/(2N) as 0 \
+    when N = 0). A general form needs only w ≤ k and has the bound of the \
+    general form of Lemma 4.9, H(k)(1 − H(k − w)/(2H(k)))^r for the Hilbert function \
+    H(j) = Σ_{i ≤ j} C(n, i) h^i (PC.nDivisionHilbert). Corollary 4.6: on any n variables, with \
+    no background, axioms of degree at most d₀, a pseudo-reduction operator modulo the zero ideal \
+    and a refutation on the cube, rank ≤ 2 C(n, k) exp(−(r/4)(k/(2n))^w) times the number of \
+    distinct non-zero functions computed by top product terms (SemanticPC.topProductTerms). \
+    Corollaries: Lemma 4.9 in both forms (with q_ℓ in the span of the 1 + g_j, a of degree at most \
+    rw and aT = T), Lemma 4.8 for any space of functions and any linear map, Lemma 4.10 modulo \
+    any ideal on its common zeros, Lemma 4.11, and the dimension H(j) of the functions of degree \
+    at most j on the points of the division. Claim 4.12 is a private step of Lemma 4.9. Not \
+    claimed: the applications of Sections 6 and 7."

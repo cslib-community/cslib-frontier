@@ -163,8 +163,7 @@ theorem toyScheme_isPerfectlyDataPrivate (n k : ℕ) : (toyScheme n k).IsPerfect
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   pmf_hoist (PMF.uniformOfFintype (Equiv.Perm (Fin n)))
   congr 1 with π : 1
-  relabel_uniform
-    (fun (r : Fin n → Bool) m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) with r
+  relabel_uniform (fun r m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) with r
   have hDj (j) : D₀ (Q j) = D₁ (Q j) := congrFun hD j
   have hq : ((fun m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) ∘ (π ∘ Q)) =
       r ∘ (π ∘ Q) := funext fun j => by simp [Function.comp_apply, hDj j]

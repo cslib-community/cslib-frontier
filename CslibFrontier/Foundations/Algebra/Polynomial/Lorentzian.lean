@@ -18,6 +18,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -1166,8 +1167,7 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
             rw [hrow, mul_zero, mul_zero]
         have hM_symm : ∀ x y : σ → ℝ, ip x (M y) = ip (M x) y := by
           intro x y
-          have hsym_ip : ip (M x) y = ip y (M x) := by
-            simp only [ip]; refine Finset.sum_congr rfl fun i _ => by ring
+          have hsym_ip : ip (M x) y = ip y (M x) := by sum_ring [ip]
           rw [hsym_ip, hM_quad, hM_quad, dotProduct_mulVec_symm hHsym]
         have hM_one : ∀ i ∈ S, M (fun _ => 1) i = 1 := fun i hi => by
           simp only [M, hi, ↓reduceIte, mul_one]
@@ -1206,10 +1206,8 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
               simp only [H, MvPolynomial.hessian, MvPolynomial.pderiv_comm j i,
                 Nat.cast_add, Nat.cast_one]
             have hwHiw : dotProduct w (Hi.mulVec w) = (d + 1 : ℝ) * c * g i := by
-              simp only [dotProduct, hHi_w]
-              have h2 : ∑ j : σ, w j * ((d + 1 : ℝ) * H i j) =
-                  (d + 1 : ℝ) * ∑ j : σ, H i j * w j := by
-                rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun j _ => by ring
+              have h2 : dotProduct w (Hi.mulVec w) = (d + 1 : ℝ) * ∑ j : σ, H i j * w j := by
+                sum_ring [dotProduct, hHi_w]
               rw [h2, heuler_g i, mul_assoc]
             have hwHiwx : dotProduct w (Hi.mulVec wx) = (d + 1 : ℝ) * c * g i * M x i := by
               rw [dotProduct_mulVec_symm hHi.1 w wx]
@@ -1248,59 +1246,35 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
                 by_contra hne; exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩)
               rw [h0, hessian_zero, zero_mulVec, dotProduct_zero, mul_zero]
             rw [hext]
+            have hcomm : ∀ i j k : σ,
+                MvPolynomial.pderiv j (MvPolynomial.pderiv k (MvPolynomial.pderiv i P)) =
+                  MvPolynomial.pderiv i (MvPolynomial.pderiv j (MvPolynomial.pderiv k P)) :=
+              fun i j k => by rw [MvPolynomial.pderiv_comm k i, MvPolynomial.pderiv_comm j i]
             have hstep1 : ∑ i : σ, w i *
                 dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) =
-                ∑ i : σ, ∑ j : σ, w i * (wx j * ∑ k : σ,
-                  MvPolynomial.eval w (MvPolynomial.pderiv j (MvPolynomial.pderiv k
-                    (MvPolynomial.pderiv i P))) * wx k) := by
-              refine Finset.sum_congr rfl fun i _ => ?_
-              simp only [dotProduct, mulVec, MvPolynomial.hessian, Finset.mul_sum]
-            have hstep2 : (d + 1 : ℝ) * dotProduct wx (H.mulVec wx) =
-                ∑ j : σ, (d + 1 : ℝ) * (wx j * ∑ k : σ, H j k * wx k) := by
-              simp only [dotProduct, mulVec, Finset.mul_sum]
-            rw [hstep1, hstep2, Finset.sum_comm]
-            refine Finset.sum_congr rfl fun j _ => ?_
-            have hinner : ∑ i : σ, w i * (wx j * ∑ k : σ,
-                  MvPolynomial.eval w (MvPolynomial.pderiv j (MvPolynomial.pderiv k
-                    (MvPolynomial.pderiv i P))) * wx k) =
-                wx j * ∑ k : σ, wx k * ∑ i : σ,
+                ∑ j : σ, ∑ i : σ, w i * (wx j * ∑ k : σ,
+                  MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
+                    (MvPolynomial.pderiv k P))) * wx k) := by
+              sum_ring [dotProduct, mulVec, MvPolynomial.hessian, hcomm]
+            have hstep2 : ∑ j : σ, ∑ i : σ, w i * (wx j * ∑ k : σ,
+                  MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
+                    (MvPolynomial.pderiv k P))) * wx k) =
+                ∑ j : σ, wx j * ∑ k : σ, wx k * ∑ i : σ,
                   w i * MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
                     (MvPolynomial.pderiv k P))) := by
-              calc ∑ i : σ, w i * (wx j * ∑ k : σ,
-                      MvPolynomial.eval w (MvPolynomial.pderiv j (MvPolynomial.pderiv k
-                        (MvPolynomial.pderiv i P))) * wx k)
-                  = ∑ i : σ, ∑ k : σ, wx j * (wx k * (w i *
-                      MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                        (MvPolynomial.pderiv k P))))) := by
-                    refine Finset.sum_congr rfl fun i _ => ?_
-                    rw [Finset.mul_sum, Finset.mul_sum]
-                    refine Finset.sum_congr rfl fun k _ => ?_
-                    rw [MvPolynomial.pderiv_comm k i, MvPolynomial.pderiv_comm j i]
-                    ring
-                _ = ∑ k : σ, ∑ i : σ, wx j * (wx k * (w i *
-                      MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                        (MvPolynomial.pderiv k P))))) :=
-                    Finset.sum_comm
-                _ = wx j * ∑ k : σ, wx k * ∑ i : σ,
-                      w i * MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                        (MvPolynomial.pderiv k P))) := by
-                    rw [Finset.mul_sum]
-                    refine Finset.sum_congr rfl fun k _ => ?_
-                    rw [← Finset.mul_sum, ← Finset.mul_sum]
-            rw [hinner]
-            have heul : ∀ k : σ, ∑ i : σ,
+              sum_ring
+            have heul : ∀ j k : σ, ∑ i : σ,
                 w i * MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                  (MvPolynomial.pderiv k P))) = (d + 1 : ℝ) * H j k := fun k => by
+                  (MvPolynomial.pderiv k P))) = (d + 1 : ℝ) * H j k := fun j k => by
               have h1 := euler_identity
                 (isHomogeneous_pderiv (isHomogeneous_pderiv hP.1 k) j) w
               simpa only [H, MvPolynomial.hessian, Nat.cast_add, Nat.cast_one] using h1
+            rw [hstep1, hstep2]
             simp_rw [heul]
-            rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun k _ => by ring
+            sum_ring [dotProduct, mulVec]
           have hrhs : ∑ i ∈ S, w i * (((d + 1 : ℝ) * c * g i) * (M x i) ^ 2) =
               (d + 1 : ℝ) * c * ip (M x) (M x) := by
-            simp only [ip, π, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun i _ => by ring
+            sum_ring [ip, π]
           rw [hlhs, hrhs] at hsum_le
           have hpos : 0 < (d + 1 : ℝ) * c := mul_pos (by positivity) hc
           nlinarith
@@ -1345,13 +1319,11 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
               refine ⟨fun i hi => by
                 simp only [Pi.smul_apply, smul_eq_mul, hu_out i hi, mul_zero], ?_, ?_⟩
               · have h1 : ip (s • u) (s • u) = s ^ 2 * ip u u := by
-                  simp only [ip, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-                  refine Finset.sum_congr rfl fun i _ => by ring
+                  sum_ring [ip, Pi.smul_apply, smul_eq_mul]
                 rw [h1, show s ^ 2 = (ip u u)⁻¹ by simp only [s, inv_pow, Real.sq_sqrt hu_pos.le]]
                 exact inv_mul_cancel₀ hu_pos.ne'
               · have h1 : ip (fun _ => 1) (s • u) = s * ip (fun _ => 1) u := by
-                  simp only [ip, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-                  refine Finset.sum_congr rfl fun i _ => by ring
+                  sum_ring [ip, Pi.smul_apply, smul_eq_mul]
                 rw [h1, hu_1, mul_zero]
             have hK_ne : K.Nonempty := ⟨_, hnorm_mem_K x₀
               (fun i hi => by simp only [x₀, hi, ↓reduceIte]) hnorm_pos hx0_1⟩
@@ -1424,15 +1396,11 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
             have hr_1 : ip (fun _ => 1) r = 0 := by
               have hsub : ip (fun _ => 1) r =
                   ip (fun _ => 1) (M uStar) - lam * ip (fun _ => 1) uStar := by
-                simp only [ip, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum,
-                  ← Finset.sum_sub_distrib]
-                refine Finset.sum_congr rfl fun i _ => by ring
+                sum_ring [ip, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
               rw [hsub, hM_orth_one, huStarK.2.2, mul_zero, sub_zero]
             have hr_u : ip uStar r = 0 := by
               have hsub : ip uStar r = ip uStar (M uStar) - lam * ip uStar uStar := by
-                simp only [ip, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum,
-                  ← Finset.sum_sub_distrib]
-                refine Finset.sum_congr rfl fun i _ => by ring
+                sum_ring [ip, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
               rw [hsub, huStarK.2.1, mul_one, sub_self]
             have hrr_nonneg : 0 ≤ ip r r := Finset.sum_nonneg fun i hi => by
               have := mul_nonneg (hπ_pos i hi).le (sq_nonneg (r i)); linarith [sq (r i)]
@@ -1445,9 +1413,7 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
                 let z : σ → ℝ := uStar + t • r
                 have hz_norm : ip z z = 1 + t ^ 2 * ip r r := by
                   have hexp : ip z z = ip uStar uStar + 2 * t * ip uStar r + t ^ 2 * ip r r := by
-                    simp only [ip, z, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum,
-                      ← Finset.sum_add_distrib]
-                    refine Finset.sum_congr rfl fun i _ => by ring
+                    sum_ring [ip, z, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
                   rw [hexp, huStarK.2.1, hr_u, mul_zero, add_zero]
                 have hz_pos : 0 < ip z z := by rw [hz_norm]; positivity
                 let s := (Real.sqrt (ip z z))⁻¹
@@ -1458,21 +1424,13 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
                   (by
                     have h1 : ip (fun _ => 1) z =
                         ip (fun _ => 1) uStar + t * ip (fun _ => 1) r := by
-                      simp only [ip, z, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum,
-                        ← Finset.sum_add_distrib]
-                      refine Finset.sum_congr rfl fun i _ => by ring
+                      sum_ring [ip, z, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
                     rw [h1, huStarK.2.2, hr_1, mul_zero, add_zero])
                 have hmax : ip (s • z) (M (s • z)) ≤ lam := huStarMax hszK
                 have hMz : M (s • z) = s • (M uStar + t • M r) := by
                   ext i
                   by_cases hi : i ∈ S
-                  · simp only [M, hi, ↓reduceIte, z, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
-                    have hsum : ∑ j ∈ S, H i j * (w j * (s * (uStar j + t * r j))) =
-                        s * (∑ j ∈ S, H i j * (w j * uStar j) +
-                          t * ∑ j ∈ S, H i j * (w j * r j)) := by
-                      rw [Finset.mul_sum, ← Finset.sum_add_distrib, Finset.mul_sum]
-                      refine Finset.sum_congr rfl fun j _ => by ring
-                    rw [hsum]; ring
+                  · sum_ring [M, hi, ↓reduceIte, z, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
                   · simp only [M, hi, ↓reduceIte, Pi.smul_apply, Pi.add_apply, smul_eq_mul,
                       mul_zero, add_zero]
                 have hΦsz : ip (s • z) (M (s • z)) =
@@ -1483,15 +1441,11 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
                   have hexp : ip (s • z) (s • (M uStar + t • M r)) =
                       s ^ 2 * (ip uStar (M uStar) + t * ip uStar (M r) + t * ip r (M uStar) +
                         t ^ 2 * ip r (M r)) := by
-                    simp only [ip, z, Pi.smul_apply, Pi.add_apply, smul_eq_mul, Finset.mul_sum,
-                      ← Finset.sum_add_distrib]
-                    refine Finset.sum_congr rfl fun i _ => by ring
+                    sum_ring [ip, z, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
                   rw [hexp, hcross]; ring
                 have hrMu : ip r (M uStar) = ip r r := by
                   have h1 : ip r (M uStar) = ip r r + lam * ip uStar r := by
-                    simp only [ip, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Finset.mul_sum,
-                      ← Finset.sum_add_distrib]
-                    refine Finset.sum_congr rfl fun i _ => by ring
+                    sum_ring [ip, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
                   rw [h1, hr_u, mul_zero, add_zero]
                 rw [hΦsz, hrMu, show s ^ 2 = (ip z z)⁻¹ by
                   simp only [s, inv_pow, Real.sq_sqrt hz_pos.le]] at hmax
@@ -1592,8 +1546,7 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
                       rw [hH_zero_right i k hk, zero_mul]
                   have hexp : ∑ k ∈ S, H i k * w k * (a - uStar k) =
                       a * (∑ k ∈ S, H i k * w k) - ∑ k ∈ S, H i k * (w k * uStar k) := by
-                    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-                    refine Finset.sum_congr rfl fun k _ => by ring
+                    sum_ring
                   rw [hexp, hsum_1, hsum_u]
                   have hpos_cg : 0 < c * g i := mul_pos hc (hg_pos i hiS)
                   have hpos_acg : 0 < a * (c * g i) := mul_pos ha_pos hpos_cg
@@ -1622,13 +1575,7 @@ private lemma isLorentzian_hessian_posOrthant {σ : Type*} [Fintype σ]
             have hle_lam : ip (s • x₀) (M (s • x₀)) ≤ lam := huStarMax hsxK
             have hscale : ip (s • x₀) (M (s • x₀)) = s ^ 2 * ip x₀ (M x₀) := by
               rw [hM_quad, hM_quad]
-              have h1 : dotProduct (fun i => w i * (s * x₀ i))
-                    (H.mulVec (fun j => w j * (s * x₀ j))) =
-                  s ^ 2 * dotProduct (fun i => w i * x₀ i) (H.mulVec (fun j => w j * x₀ j)) := by
-                simp only [dotProduct, mulVec, Finset.mul_sum]
-                refine Finset.sum_congr rfl fun i _ => ?_
-                refine Finset.sum_congr rfl fun j _ => by ring
-              simpa only [Pi.smul_apply, smul_eq_mul] using by rw [h1]; ring
+              sum_ring [dotProduct, mulVec, Pi.smul_apply, smul_eq_mul]
             rw [hscale, show s ^ 2 = (ip x₀ x₀)⁻¹ by
               simp only [s, inv_pow, Real.sq_sqrt hnorm_pos.le]] at hle_lam
             have hle0 : (ip x₀ x₀)⁻¹ * ip x₀ (M x₀) ≤ 0 := hle_lam.trans hlam_nonpos
@@ -1802,18 +1749,15 @@ private lemma concaveOn_log_of_hessian_posOrthant {σ : Type*} [Fintype σ]
             refine Finset.sum_congr rfl fun j _ => by rw [MvPolynomial.pderiv_comm, mul_comm]
           rw [hrew, h1]; push_cast; rfl
         have hwHw : dotProduct w (Hw.mulVec w) = (d + 2 : ℝ) * (d + 1 : ℝ) * φ t := by
-          simp only [dotProduct, hHw_w]
-          have h1 := euler_identity hdeg w
-          have h2 : ∑ i : σ, w i * ((d + 1 : ℝ) * MvPolynomial.eval w (MvPolynomial.pderiv i P)) =
+          have h2 : dotProduct w (Hw.mulVec w) =
               (d + 1 : ℝ) * ∑ i : σ, w i * MvPolynomial.eval w (MvPolynomial.pderiv i P) := by
-            rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun i _ => by ring
-          rw [h2, h1]
+            sum_ring [dotProduct, hHw_w]
+          rw [h2, euler_identity hdeg w]
           simp only [φ, w, Nat.cast_add]
           ring
         have hwHv : dotProduct w (Hw.mulVec v) = (d + 1 : ℝ) * φ' t := by
           rw [dotProduct_mulVec_symm hHw.1 w v]
-          simp only [dotProduct, hHw_w, φ', w, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun i _ => by ring
+          sum_ring [dotProduct, hHw_w, φ', w]
         have hpos_w : 0 < dotProduct w (Hw.mulVec w) := by
           rw [hwHw]; positivity
         have hcs := hHw.2 w v hpos_w
@@ -3716,8 +3660,7 @@ private lemma strictPerturb_isStrictlyLorentzian {σ : Type*} [Fintype σ]
       exact mul_pos hc (mul_pos (mul_pos hε h1) hHQ_pos)
     have hdot_eq : dotProduct w ((c • E).mulVec w) =
         ∑ i : σ, c * (ε * (1 - (γ i : ℝ) * ε) * H_Q i i) * (w i) ^ 2 := by
-      simp only [dotProduct, smul_mulVec, Pi.smul_apply, smul_eq_mul, E, Matrix.mulVec_diagonal]
-      refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [dotProduct, smul_mulVec, Pi.smul_apply, smul_eq_mul, E, Matrix.mulVec_diagonal]
     rw [hdot_eq]
     exact Finset.sum_pos' (fun i _ => mul_nonneg (hdiag_pos i).le (sq_nonneg _))
       ⟨i₀, Finset.mem_univ i₀, mul_pos (hdiag_pos i₀) (sq_pos_of_ne_zero hi₀)⟩

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.Matrix.Order
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Topology.Algebra.Monoid
@@ -429,10 +430,9 @@ private theorem convex_conePolytope (Φ : X → (Fin d → ℝ)) (f : X → Bool
   let μ : StdSimplex ℝ X := StdSimplex.ofFintype (fun x => a * μ₁.weights x + b * μ₂.weights x)
     (fun x => add_nonneg (mul_nonneg ha (μ₁.nonneg x)) (mul_nonneg hb (μ₂.nonneg x)))
     (by
-      have s1 : ∑ x, μ₁.weights x = 1 := by simp
-      have s2 : ∑ x, μ₂.weights x = 1 := by simp
-      rw [sum_add_distrib, ← mul_sum, ← mul_sum, s1, s2]
-      linarith)
+      trans a * (∑ x, μ₁.weights x) + b * (∑ x, μ₂.weights x)
+      · sum_ring
+      · simp [hab])
   refine ⟨μ, Set.mem_univ μ, ?_⟩
   have hG : gramMatrix Φ μ = a • gramMatrix Φ μ₁ + b • gramMatrix Φ μ₂ := by
     dsimp only [gramMatrix, μ]
@@ -484,12 +484,8 @@ private theorem matrix_pair_functional_repr {d : ℕ}
   rw [hsplit, map_add, map_sum, map_sum]
   simp_rw [map_sum, map_smul, smul_eq_mul]
   congr 1
-  · rw [Matrix.trace, Finset.sum_comm]
-    refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    simp [P₀, mul_comm]
-  · rw [Matrix.trace, Finset.sum_comm]
-    refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    simp [Q₀, mul_comm]
+  · sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.of_apply, P₀]
+  · sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.of_apply, Q₀]
 
 private theorem trace_symmetrize_eq {d : ℕ} (P₀ U : Matrix (Fin d) (Fin d) ℝ)
     (hU : U.IsHermitian) :

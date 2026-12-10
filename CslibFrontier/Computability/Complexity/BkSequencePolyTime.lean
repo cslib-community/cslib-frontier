@@ -107,8 +107,7 @@ theorem computableInPolyTime_dlogFiveModTwoPow :
         (by polytime : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
           2 ^ (q.1.1.1 - 3 - q.2)) encQ encNat)
         h2r fun _ => Nat.two_pow_pos _).of_enc_eq fun _ => by simp only [u, Nat.powMod_def]
-    exact ((hu.decide_eq' (by polytime)).ite_decide (by polytime) (by polytime)).of_enc_eq
-      fun _ => rfl
+    polytime [dlogFiveStep]
   exact foldlWith (encP := encProd encUnary encNat) (encA := encUnary)
     (encL := encList encUnary) (encB := encNat)
     (par := fun p : ℕ × ℕ => (p.1, normX p)) (list := fun p : ℕ × ℕ => List.range (p.1 - 2))

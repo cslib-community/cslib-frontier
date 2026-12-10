@@ -18,9 +18,8 @@ import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Data.Nat.Choose.Sum
 
 /-!
@@ -196,11 +195,8 @@ private theorem coordinateDensity_of_neighbor {n : ℕ} (X : Finset (Fin n → B
     Nat.one_le_cast.mpr (card_pos.mpr ⟨_, mem_filter.mpr ⟨mem_univ _, he ▸ hx⟩⟩)
   rw [coordinateDensity, Fintype.card_subtype]
   change (2 : ℝ) ^ (-(128 : ℝ)) ≤ (coordinateFiber X P x).card / (2 : ℝ) ^ weight P
-  rw [le_div_iff₀ (by positivity)]
-  have hpw := pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hsmall
-  calc _ ≤ (2 : ℝ) ^ (-(128 : ℝ)) * (2 : ℝ) ^ (128 : ℕ) := by gcongr
-    _ = 1 := by rw [← Real.rpow_natCast, ← Real.rpow_add (by norm_num)]; norm_num
-    _ ≤ _ := hc
+  have hsmall' : (weight P : ℝ) ≤ 128 := by exact_mod_cast hsmall
+  real_log [hc, hsmall']
 
 /-- Generalized single-bit-neighbor density limit at rate `c / n` (`0 < c ≤ n`): if every bit of
 `s` flips `x` into `X` and `(1 - c / n) ^ weight s + c / 128 ≤ 1 / 4`, then `x` is a

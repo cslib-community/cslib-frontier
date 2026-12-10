@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PCP.KPlayerXOR.Basic
 public import Mathlib.GroupTheory.FreeGroup.Basic
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Finset.NoncommProd
 import Mathlib.Data.Finsupp.Basic
 import Mathlib.GroupTheory.Coset.Basic
@@ -833,11 +834,7 @@ theorem no_commutingEmbedding_blr_of_value_lt_one {p : ℕ} [Fact p.Prime]
         (ZMod.stdAddChar (- ∑ u : Idx, (b + a) u * f u) • Op (b + a) E.state)
     rw [smul_smul, ← AddChar.map_add_eq_mul]
     congr 2
-    have hadd : ∑ u : Idx, (b + a) u * f u = (∑ u : Idx, b u * f u) + ∑ u : Idx, a u * f u := by
-      rw [← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun u _ => by simp only [Pi.add_apply, add_mul]
-    rw [hadd]
-    ring
+    sum_ring [Pi.add_apply]
   let strat : ∀ i : P, Q i → ZMod p := fun i x =>
     if hx : ∃ q ∈ Φ.dist.support, q.fst i = x then f ⟨i, ⟨x, hx⟩⟩ else 0
   obtain ⟨q, hq, hne⟩ := (Φ.value_lt_one_iff.mp hval) strat

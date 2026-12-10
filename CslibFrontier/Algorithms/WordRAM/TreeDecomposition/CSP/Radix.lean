@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagAssignment
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM radix decoding and Horner projection routines
@@ -64,71 +64,47 @@ private word_enc_structure encLookupRadixArgs : LookupRadixArgs where
 
 private instance : WordEncoding LookupRadixArgs := ⟨5, encLookupRadixArgs⟩
 
-private structure LookupRadixState where
-  curPtr : ℕ
-  curM : ℕ
-  found : ℕ
-  ans : ℕ
-
-private word_enc_structure encLookupRadixState : LookupRadixState where
-  curPtr : wordWords, curM : wordWords, found : wordWords, ans : wordWords
-
-private instance : WordEncoding LookupRadixState := ⟨4, encLookupRadixState⟩
-
-private def lookupRadixStep (env : (ℕ × ℕ) × LookupRadixState) :
-    Memory.Prog LookupRadixState := do
-  let q := env.1.1
-  let target := env.1.2
-  let st := env.2
-  let v ← Memory.read st.curPtr
-  let digit := st.curM % q
-  let nextM := st.curM / q
-  let hit := if st.found = 0 ∧ target = v then 1 else 0
-  let ans' := if hit = 1 then digit else st.ans
-  let found' := if hit = 1 then 1 else st.found
-  pure ⟨st.curPtr + 1, nextM, found', ans'⟩
+private def lookupRadixStep (x : ((ℕ × ℕ) × (ℕ × (ℕ × ℕ))) × ℕ) :
+    Memory.Prog (ℕ × (ℕ × ℕ)) :=
+  let (((q, target), (curM, found, ans)), v) := x
+  let hit := if found = 0 ∧ target = v then 1 else 0
+  pure (curM / q, if hit = 1 then 1 else found, if hit = 1 then curM % q else ans)
 
 private def lookupRadixProg (args : LookupRadixArgs) : Memory.Prog ℕ := do
-  let res ← iterate lookupRadixStep (args.q, args.target) args.bagLen
-    ⟨args.bagPtr, args.m, 0, 0⟩
-  pure res.ans
+  let (_, _, ans) ← arrayFoldProg lookupRadixStep (args.q, args.target) args.bagPtr args.bagLen
+    (args.m, 0, 0)
+  pure ans
 
 private theorem lookupRadixProg_state (args : LookupRadixArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (lookupRadixProg args) = s := by
   unfold lookupRadixProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of lookupRadixStep (args.q, args.target)
-    (fun _ _ => rfl) args.bagLen ⟨args.bagPtr, args.m, 0, 0⟩ s
+  rw [StateTransitionSpec.clientState_bind, arrayFoldProg_state (fun _ _ => rfl)]
+  rfl
 
 private theorem lookupRadixProg_spec {w : ℕ} (args : LookupRadixArgs)
     {LB : List ℕ} {s : Memory.State}
     (hLB : HoldsIn args.bagPtr LB s) (hlen : LB.length = args.bagLen) :
     Memory.FramedTriple w s (lookupRadixProg args) args.bagLen ∅ fun r t =>
       r = ofRadix args.q LB args.m args.target ∧ t = s := by
-  have hbf := hLB.1
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := lookupRadixStep) (c := 1)
-    (S := ∅) (safe := fun _ _ _ => True) (d := (args.q, args.target)) (n := args.bagLen)
-    (a₀ := ⟨args.bagPtr, args.m, 0, 0⟩)
-    (Q := fun st t => st.ans = ofRadix args.q LB args.m args.target ∧ t = s)
-    (fun k st t => t = s ∧ st.curPtr = args.bagPtr + k ∧
-      ((st.found = 0 ∧ st.ans = 0) ∨ st.found = 1) ∧
-      (if st.found = 1 then st.ans else ofRadix args.q (LB.drop k) st.curM args.target) =
-        ofRadix args.q LB args.m args.target) ⟨rfl, rfl, .inl ⟨rfl, rfl⟩, by simp⟩
-    (fun k hk st t ⟨ht, hcur, hfd, hans⟩ _ => ⟨trivial, by
-      subst t
-      unfold lookupRadixStep
-      framed_triple
-      refine ⟨rfl, by dsimp only; omega, ?_⟩
-      rw [← hans, hcur, hLB.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
+  have hloop := arrayFoldProg_framed (w := w) (c := 0) (step := lookupRadixStep)
+    (env := (args.q, args.target)) (base := args.bagPtr) (len := args.bagLen)
+    (init := (args.m, 0, 0)) (s := s)
+    (fun k (curM, found, ans) => ((found = 0 ∧ ans = 0) ∨ found = 1) ∧
+      (if found = 1 then ans else ofRadix args.q (LB.drop k) curM args.target) =
+        ofRadix args.q LB args.m args.target)
+    (hlen ▸ hLB.1) ⟨.inl ⟨rfl, rfl⟩, by simp⟩
+    fun k hk (curM, found, ans) ⟨hfd, hans⟩ => Memory.FramedTriple.pure ⟨by
+      dsimp only [lookupRadixStep]
+      rw [← hans, hLB.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
       rcases hfd with ⟨h0, h0'⟩ | h1
       · by_cases htv : args.target = LB[k] <;> simp [h0, h0', htv, ofRadix]
-      · simp [h1]⟩)
-    fun st t ⟨ht, _, hfd, hans⟩ _ => ⟨by
-      rw [← hlen, List.drop_length] at hans
-      rcases hfd with ⟨h0, h0'⟩ | h1 <;> simp_all [ofRadix], ht⟩
+      · simp [h1], rfl⟩
   unfold lookupRadixProg
-  exact Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-    fun st t h _ => Memory.FramedTriple.pure h) (by omega) fun _ _ => id
+  refine (hloop.call (c₂ := 0) subset_rfl fun ⟨curM, found, ans⟩ t ⟨⟨hfd, hans⟩, ht⟩ _ =>
+    Memory.FramedTriple.pure (a := ans) (Q := fun r t => r = ofRadix args.q LB args.m args.target ∧
+      t = s) ⟨?_, ht⟩).mono (by omega) fun _ _ => id
+  rw [← hlen, List.drop_length] at hans
+  rcases hfd with ⟨h0, h0'⟩ | h1 <;> simp_all [ofRadix]
 
 private theorem lookupRadixProg_realizes :
     Realizes .exact lookupRadixProg WordEncoding.encode WordEncoding.encode
@@ -136,24 +112,26 @@ private theorem lookupRadixProg_realizes :
         0 < args.q ∧ Fits w 1 ∧ Fits w args.q ∧ Fits w args.m ∧
         Fits w (args.bagPtr + args.bagLen))
       (fun _ _ => 0) := by
+  have hstep : Realizes .exact lookupRadixStep WordEncoding.encode WordEncoding.encode
+      (fun w (((q, _), (curM, found, ans)), _) _ =>
+        0 < q ∧ Fits w 1 ∧ Fits w (curM / q) ∧ Fits w (curM % q)) (fun _ _ => 0) := by
+    unfold lookupRadixStep
+    realize
+    all_goals
+      obtain ⟨hq, h1, hdiv, hmod⟩ := h
+      first | assumption | omega
+  have hfold := realizes_arrayFoldProg hstep
+    (pre := fun w (((((q, _), base), len), (m, _, _))) _ =>
+      0 < q ∧ Fits w 1 ∧ Fits w q ∧ Fits w m ∧ Fits w (base + len))
+    fun w (q, _) _ _ (m, _, _) _ _ ⟨hq, h1, hfq, hfm, hfb⟩ =>
+      ⟨hfb, fun _ (curM, _, _) => curM ≤ m, le_rfl, fun _ _ (curM, _, _) hm_le =>
+        let hm_div := (Nat.div_le_self _ _).trans hm_le
+        ⟨⟨hq, h1, hfm.of_le hm_div, hfq.of_le (Nat.mod_lt _ hq).le⟩, rfl, hm_div⟩⟩
   unfold lookupRadixProg
-  realize
-  obtain ⟨hq_pos, h1, hfit_q, hfit_m, hfit_bag⟩ := h
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun (j : ℕ) (st : LookupRadixState) (_ : Memory.State) =>
-      st.curPtr + j = d.bagPtr + d.bagLen ∧
-      st.curM ≤ d.m ∧ st.found ≤ 1 ∧ st.ans ≤ d.q)
-    (fun j st m ⟨hptr, hm_le, hfd_le, hans_le⟩ => ?_)
-    ⟨rfl, le_rfl, Nat.zero_le _, Nat.zero_le _⟩
-  dsimp only [lookupRadixStep]
-  have hm_div : st.curM / d.q ≤ d.m := (Nat.div_le_self _ _).trans hm_le
-  have hmod_le : st.curM % d.q ≤ d.q := le_of_lt (Nat.mod_lt _ hq_pos)
-  refine ⟨?_, ?_, hm_div, ?_, ?_⟩
-  · repeat (first | split | exact trivial | assumption | omega | wram_omega |
-      refine And.intro ?_ ?_)
-  · change (st.curPtr + 1) + j = d.bagPtr + d.bagLen; omega
-  · change (if _ then 1 else st.found) ≤ 1; split_ifs <;> omega
-  · change (if _ then _ else st.ans) ≤ d.q; split_ifs <;> omega
+  realize [hfold]
+  all_goals
+    obtain ⟨hq, h1, hfq, hfm, hfb⟩ := h
+    assumption
 
 /-! ### General Horner radix projection (`radixProjProg`) -/
 

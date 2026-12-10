@@ -665,11 +665,9 @@ theorem wp_spliceAfter {g : Cell → ℕ} {h u r : Fin n} (hr : (view n g).right
     (hQ : Q () (Function.update (Function.update (Function.update (Function.update g
       (.left u) h) (.left r) u) (.right u) r) (.right h) u) 5) :
     Record.wp (Cell.ok n) w (spliceAfter h u) Q g := by
-  have hr' : g (.right h) = r.val := hr
-  simp only [spliceAfter, Record.wp_read_bind, Record.wp_write_bind, Record.wp_write, hr',
-    Cell.ok]
-  exact ⟨h.isLt, ⟨u.isLt, hfit.of_le h.isLt.le⟩, ⟨r.isLt, hfit.of_le u.isLt.le⟩,
-    ⟨u.isLt, hfit.of_le r.isLt.le⟩, ⟨h.isLt, hfit.of_le u.isLt.le⟩, hQ⟩
+  simp only [spliceAfter, Record.wp_read_bind, Record.wp_write_bind, Record.wp_write,
+    show g (.right h) = r.val from hr, Cell.ok]
+  exact ⟨h.isLt, ⟨u.isLt, by fits⟩, ⟨r.isLt, by fits⟩, ⟨u.isLt, by fits⟩, ⟨h.isLt, by fits⟩, hQ⟩
 
 /-- Unlinking `cur` from `p`'s children evaluates to the two cases of `cutsNode_cutState`. -/
 theorem wp_unlink {g : Cell → ℕ} {cur p : Fin n}
@@ -691,22 +689,20 @@ theorem wp_unlink {g : Cell → ℕ} {cur p : Fin n}
         left := left₁
         right := right₁ } → Q () g' t) :
     Record.wp (Cell.ok n) w (unlink cur p) Q g := by
-  have hpn := p.isLt
   have hdp : g (.deg p) = (view n g).deg p := rfl
   by_cases h1 : (view n g).deg p - 1 = 0
   · simp only [unlink, Record.wp_bind, Record.wp_read, Record.wp_write, hdp, h1, ite_true,
       Cell.ok]
-    refine ⟨hpn, ⟨hpn, fits_zero w⟩, ⟨hpn, fits_zero w⟩, hQ _ _ (by omega) _ _ 0
+    refine ⟨p.isLt, ⟨p.isLt, fits_zero w⟩, ⟨p.isLt, fits_zero w⟩, hQ _ _ (by omega) _ _ 0
       (Or.inl ⟨by omega, rfl, rfl, rfl⟩) ?_⟩
     simp only [view_update_deg, view_update_child, h1]
   · obtain ⟨h, tail, -, hcirc, hcur, hlen, hpar⟩ := hdp2 (by omega)
     obtain ⟨r, l, -, hr, hl, -⟩ := hcirc.remove hcur hlen
-    have hr' : g (.right cur) = r.val := hr
-    have hl' : g (.left cur) = l.val := hl
     simp only [unlink, Record.wp_bind, Record.wp_read, Record.wp_write, hdp, h1, ite_false,
-      Function.update_apply, reduceCtorEq, hr', hl', Cell.ok]
-    refine ⟨hpn, ⟨hpn, hfit.of_le (by omega)⟩, cur.isLt, cur.isLt, ⟨r.isLt, hfit.of_le l.isLt.le⟩,
-      ⟨l.isLt, hfit.of_le r.isLt.le⟩, ⟨hpn, hfit.of_le r.isLt⟩, hQ _ _ (by omega) _ _ _
+      Function.update_apply, reduceCtorEq, show g (.right cur) = r.val from hr,
+      show g (.left cur) = l.val from hl, Cell.ok]
+    refine ⟨p.isLt, ⟨p.isLt, by fits⟩, cur.isLt, cur.isLt, ⟨r.isLt, by fits⟩,
+      ⟨l.isLt, by fits⟩, ⟨p.isLt, by fits⟩, hQ _ _ (by omega) _ _ _
       (Or.inr ⟨by omega, r, l, hr, hl, rfl, rfl, rfl⟩) ?_⟩
     simp only [view_update_deg, view_update_child, view_update_left, view_update_right]
 
@@ -723,15 +719,15 @@ theorem wp_toRoot {g : Cell → ℕ} {cur m r' : Fin n} (hm : (view n g).minRoot
         numMarked := (view n g).numMarked - (view n g).mark cur
         numRoots := (view n g).numRoots + 1 } → Q () g' 13) :
     Record.wp (Cell.ok n) w (toRoot cur) Q g := by
-  have hm' : g .minRoot = m.val + 1 := hm
-  simp only [toRoot, Record.wp_read_bind, hm', Nat.add_sub_cancel]
+  simp only [toRoot, Record.wp_read_bind, show g .minRoot = m.val + 1 from hm, Nat.add_sub_cancel]
   refine ⟨trivial, ?_⟩
   rw [Record.wp_bind]
   refine wp_spliceAfter hr' hfit ?_
+  dsimp only [view] at hnm hnr
   simp only [Record.wp_write_bind, Record.wp_read_bind, Record.wp_write, Function.update_apply,
     reduceCtorEq, ite_false, Cell.ok, true_and]
   refine ⟨⟨cur.isLt, fits_zero w⟩, cur.isLt, ⟨cur.isLt, fits_zero w⟩,
-    hfit.of_le ((Nat.sub_le _ _).trans hnm), hfit.of_le hnr, hQ _ ?_⟩
+    by fits, by fits, hQ _ ?_⟩
   simp only [view_update_left, view_update_right, view_update_par, view_update_mark,
     view_update_numMarked, view_update_numRoots]
   rfl
@@ -773,28 +769,26 @@ theorem wp_cascade {K : ℕ} {s : IndexedMinPQ.State n} {v m : Fin n} (hfit : Fi
           t + potential n g' ≤ 53 + potential n g) g
   | 0, _, _, _, _, _, _, _, hfuel => absurd hfuel (Nat.not_lt_zero _)
   | fuel + 1, g, z, ts, h, hv, hzv, hz, hfuel => by
-    have hzn := z.isLt
     simp only [cascade, Record.wp_read_bind, Cell.ok]
-    refine ⟨hzn, ?_⟩
+    refine ⟨z.isLt, ?_⟩
     by_cases hpz : g (.par z) = 0
     · simp only [hpz, ite_true, Record.wp_pure]
       exact ⟨ts, h.clear_root hz hpz, hv, by omega⟩
     obtain ⟨T, hT, hdesc⟩ := h.desc_of_par hz hpz
     obtain ⟨p, -, hpar⟩ := (h.valid T hT).1.par_of_mem_children z hdesc
     obtain ⟨-, -, -, hinz, hmz1, -⟩ := exists_parent_info (h.valid T hT).1 hdesc hpar
-    have hpar' : g (.par z) = p.val + 1 := hpar
-    simp only [hpar', Nat.add_one_ne_zero, ite_false, Record.wp_read_bind, Nat.add_sub_cancel,
-      Cell.ok]
-    refine ⟨hzn, ?_⟩
+    simp only [show g (.par z) = p.val + 1 from hpar, Nat.add_one_ne_zero, ite_false,
+      Record.wp_read_bind, Nat.add_sub_cancel, Cell.ok]
+    refine ⟨z.isLt, ?_⟩
     by_cases hmz : (view n g).mark z = 0
     · have hmz' : g (.mark z) = 0 := hmz
       have hc' := h.mark hz hpz hmz
-      have hcount : (view n g).numMarked + 1 ≤ n :=
+      have hcount : g .numMarked + 1 ≤ n :=
         calc (view n g).numMarked + 1 = markedCount _ := hc'.numMarked
           _ ≤ n := markedCount_le_n _
       simp only [hmz', ite_true, Record.wp_write_bind, Record.wp_read_bind, Record.wp_write,
         Function.update_apply, reduceCtorEq, ite_false, Cell.ok, true_and]
-      refine ⟨⟨hzn, hfit.of_le (by omega)⟩, hfit.of_le hcount, ts, ?_, hv, ?_⟩
+      refine ⟨⟨z.isLt, by fits⟩, by fits, ts, ?_, hv, ?_⟩
       · simp only [view_update_mark, view_update_numMarked]
         exact hc'
       · have : (view n g).numMarked = g .numMarked := rfl
@@ -836,7 +830,7 @@ theorem wp_setKey {K : ℕ} {s' : IndexedMinPQ.State n} {g : Cell → ℕ} {v m 
   refine ⟨⟨v.isLt, hk⟩, m.isLt, ?_⟩
   by_cases hlt : IndexedMinPQ.RawPrioLT (↑v, k) (↑m, Function.update (view n g).key v k m)
   · simp only [hlt, ite_true, Record.wp_write, Cell.ok, true_and]
-    refine ⟨hfit.of_le v.isLt, hQ _ _ (by omega) ?_ rfl rfl⟩
+    refine ⟨by fits, hQ _ _ (by omega) ?_ rfl rfl⟩
     simp only [view_update_minRoot, view_update_key]
     exact CutInv.to_fibRawInv (hpost.resolve_right fun h => h.2 hlt)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

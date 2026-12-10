@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.Floor.Defs
 public import Mathlib.Data.Finset.Max
 public import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -809,10 +810,7 @@ private theorem active_set_zero_of_subspace_circuit {κ K : Type*} [Fintype κ] 
     exact hg_orth
   have hdiff_le : u i - uStar i ≤ κBound * ∑ j ∈ univ.erase i, (u j + (v ⬝ᵥ u) / v j) := by
     have heq : u i - uStar i = ∑ j ∈ univ.erase i, (-g j) * (u j - uStar j) := by
-      have hneg : u i - uStar i = -(∑ j ∈ univ.erase i, g j * (u j - uStar j)) :=
-        eq_neg_of_add_eq_zero_left hsplit
-      rw [hneg, ← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun j _ => by ring
+      sum_ring [eq_neg_of_add_eq_zero_left hsplit]
     rw [heq, Finset.mul_sum]
     refine Finset.sum_le_sum fun j _ => ?_
     have hgj_le : |g j| ≤ κBound := by
@@ -1013,9 +1011,7 @@ private theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fint
       _ < ∑ _k : κ, vecInfNorm p * ((n : K) * κBound + 1) :=
           Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty_iff.mpr ⟨j₀⟩) fun k _ =>
             mul_lt_mul_of_pos_left (hall_lt k) hpMax_pos
-      _ = ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) := by
-          simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, n]
-          ring
+      _ = ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) := by sum_ring [Finset.card_univ, n]
   linarith [hp_sTilde]
 
 /-- **Tardos ceiling-rounding contraction theorem:** projecting `c` onto `0 ≠ p ∈ ker(A)`

@@ -14,6 +14,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Elementary Random-Transposition Spectral Gap on `S_n` (`n ≥ 3`)
@@ -331,15 +332,7 @@ private theorem sum_sum_fiberProj_sq {n : ℕ} {h : Perm (Fin (n + 2)) → ℝ}
   have hexp : ∑ x : Perm (Fin (n + 2)), (∑ k : Fin (n + 2), fiberProj h k x) ^ 2 =
       ∑ k : Fin (n + 2), ∑ l : Fin (n + 2), ∑ x : Perm (Fin (n + 2)),
         fiberProj h k x * fiberProj h l x := by
-    calc ∑ x : Perm (Fin (n + 2)), (∑ k : Fin (n + 2), fiberProj h k x) ^ 2
-        = ∑ x : Perm (Fin (n + 2)), ∑ k : Fin (n + 2), ∑ l : Fin (n + 2),
-            fiberProj h k x * fiberProj h l x := by
-            refine Finset.sum_congr rfl fun x _ => ?_
-            rw [sq, Finset.sum_mul]
-            exact Finset.sum_congr rfl fun k _ => Finset.mul_sum _ _ _
-      _ = ∑ k : Fin (n + 2), ∑ x : Perm (Fin (n + 2)), ∑ l : Fin (n + 2),
-            fiberProj h k x * fiberProj h l x := Finset.sum_comm
-      _ = _ := Finset.sum_congr rfl fun k _ => Finset.sum_comm
+    sum_ring
   rw [hexp]
   have hsplit (k : Fin (n + 2)) :
       ∑ l : Fin (n + 2), ∑ x : Perm (Fin (n + 2)), fiberProj h k x * fiberProj h l x =
@@ -384,13 +377,7 @@ private theorem sum_fiberProj_sq_le {n : ℕ} (h : Perm (Fin (n + 2)) → ℝ)
   have hident : ∑ x : Perm (Fin (n + 2)), (h x - α * ∑ k : Fin (n + 2), fiberProj h k x) ^ 2 =
       (∑ x, (h x) ^ 2) - 2 * α * (∑ k, ∑ x, h x * fiberProj h k x) +
         α ^ 2 * ∑ x, (∑ k, fiberProj h k x) ^ 2 := by
-    have h1 : ∑ x : Perm (Fin (n + 2)), (h x - α * ∑ k : Fin (n + 2), fiberProj h k x) ^ 2 =
-        (∑ x, (h x) ^ 2) - 2 * α * (∑ x, h x * ∑ k, fiberProj h k x) +
-          α ^ 2 * ∑ x, (∑ k, fiberProj h k x) ^ 2 := by
-      rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun x _ => by ring
-    rw [h1]; congr 2; congr 1
-    simp_rw [Finset.mul_sum]; exact Finset.sum_comm
+    sum_ring
   rw [hident] at hnonneg
   simp_rw [sum_mul_fiberProj] at hnonneg
   rw [sum_sum_fiberProj_sq hh] at hnonneg
@@ -500,14 +487,12 @@ private theorem sum_swap_inner_fiber {r : ℕ}
   have hih := ih g hg0
   have hg_sq : ∑ p : Perm (Fin (r + 1)), (g p) ^ 2 =
       (∑ p, (h (fiberMap k a p)) ^ 2) - (Nat.factorial (r + 1) : ℝ) * (fiberAvg h k a) ^ 2 := by
-    calc ∑ p : Perm (Fin (r + 1)), (h (fiberMap k a p) - fiberAvg h k a) ^ 2
-        = (∑ p, (h (fiberMap k a p)) ^ 2) - 2 * fiberAvg h k a * (∑ p, h (fiberMap k a p)) +
-            (∑ _p : Perm (Fin (r + 1)), (fiberAvg h k a) ^ 2) := by
-            simp only [← sum_sub_distrib, ← sum_add_distrib, mul_sum]
-            exact Finset.sum_congr rfl fun _ _ => by ring
-      _ = _ := by
-            rw [hsum_h, sum_const, card_univ, Fintype.card_perm, Fintype.card_fin,
-              nsmul_eq_mul]; ring
+    have h1 : ∑ p : Perm (Fin (r + 1)), (g p) ^ 2 =
+        (∑ p, (h (fiberMap k a p)) ^ 2) - 2 * fiberAvg h k a * (∑ p, h (fiberMap k a p)) +
+          (Nat.factorial (r + 1) : ℝ) * (fiberAvg h k a) ^ 2 := by
+      sum_ring [g, sub_sq, card_univ, Fintype.card_perm, Fintype.card_fin]
+    rw [h1, hsum_h]
+    ring
   have hpair_eq (i j : Fin (r + 1)) :
       (∑ p : Perm (Fin (r + 1)),
         h (swap (k.succAbove i) (k.succAbove j) * fiberMap k a p) * h (fiberMap k a p)) =
@@ -517,15 +502,8 @@ private theorem sum_swap_inner_fiber {r : ℕ}
     have hsum_h' : ∑ p : Perm (Fin (r + 1)), h (fiberMap k a (swap i j * p)) =
         (Nat.factorial (r + 1) : ℝ) * fiberAvg h k a :=
       (Fintype.sum_equiv (Equiv.mulLeft (swap i j)) _ _ fun _ => rfl).trans hsum_h
-    have hexp : ∑ p : Perm (Fin (r + 1)), g (swap i j * p) * g p =
-        (∑ p, h (fiberMap k a (swap i j * p)) * h (fiberMap k a p)) -
-          fiberAvg h k a * (∑ p, h (fiberMap k a (swap i j * p))) -
-          fiberAvg h k a * (∑ p, h (fiberMap k a p)) +
-          (∑ _p : Perm (Fin (r + 1)), (fiberAvg h k a) ^ 2) := by
-      simp only [g, ← sum_sub_distrib, ← sum_add_distrib, mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    rw [hexp, hsum_h, hsum_h', sum_const, card_univ, Fintype.card_perm, Fintype.card_fin,
-      nsmul_eq_mul]; ring
+    sum_ring [g, sub_mul, mul_sub, ← mul_sum, ← sum_mul, hsum_h, hsum_h', card_univ,
+      Fintype.card_perm, Fintype.card_fin]
   simp_rw [hpair_eq, Finset.sum_add_distrib]
   have hcnt : (∑ i : Fin (r + 1), ∑ _j ∈ univ.filter (fun j : Fin (r + 1) => i < j),
         (Nat.factorial (r + 1) : ℝ) * (fiberAvg h k a) ^ 2) =
@@ -705,12 +683,7 @@ theorem swapDirichlet_eq_l2Inner_sub {n : ℕ} (τ : Perm (Fin n)) (h : Perm (Fi
     Fintype.sum_equiv (Equiv.mulLeft τ) _ _ fun _ => rfl
   have hexp : ∑ x : Perm (Fin n), (h (τ * x) - h x) ^ 2 =
       2 * (∑ x : Perm (Fin n), (h x) ^ 2) - 2 * ∑ x : Perm (Fin n), h (τ * x) * h x := by
-    have h1 : ∑ x : Perm (Fin n), (h (τ * x) - h x) ^ 2 =
-        (∑ x : Perm (Fin n), (h (τ * x)) ^ 2) + (∑ x : Perm (Fin n), (h x) ^ 2) -
-          2 * ∑ x : Perm (Fin n), h (τ * x) * h x := by
-      simp only [← sum_add_distrib, ← sum_sub_distrib, mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    rw [h1, hsq]; ring
+    sum_ring [sub_sq, hsq]
   have hl2 : l2Inner h h =
       (∑ x : Perm (Fin n), (h x) ^ 2) / (Fintype.card (Perm (Fin n)) : ℝ) := by
     simp only [l2Inner, convInner, star_trivial, div_eq_inv_mul]

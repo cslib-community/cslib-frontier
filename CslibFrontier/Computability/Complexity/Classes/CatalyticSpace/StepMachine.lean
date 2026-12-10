@@ -35,6 +35,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 
 /-!
@@ -51,9 +52,13 @@ catalytic multi-tape Turing machines (`Cslib.Complexity.CSPACE` and `Cslib.Compl
    `O(log n)`, the decided language lies in `CL` (`CatalyticStepMachine.mem_CL`).
 2. **`Cslib.Complexity.CatalyticCounterProgram`**: a register program reusing
    `Turing.CounterProgram.Expr` augmented with `inRead`, `catRead`, and `catFlip` instructions at
-   arbitrary expression-addressed positions. Both heads advance only while the current cell is
-   non-blank (`some _`), so head indices never exceed the tape length even when the catalytic tape
-   has length `0` or an expression evaluates out of range (`CatalyticCounterProgram.mem_CL`).
+   arbitrary expression-addressed positions, together with block-placement (`codeAt_of_prefix`,
+   `codeAt_append`) and reachability combinators (`Reaches.assign`, `Reaches.assign_bound`,
+   `Reaches.lt`, `Reaches.inRead`, `Reaches.catRead`, `Reaches.catFlip`, `Reaches.forLoop_init`,
+   `Reaches.forLoop_or_rej`, `Reaches.forLoop_or_rej_init`, `Reaches.unaryRead`). Both heads
+   advance only while the current cell is non-blank (`some _`), so head indices never exceed the
+   tape length even when the catalytic tape has length `0` or an expression evaluates out of range
+   (`CatalyticCounterProgram.mem_CL`).
 
 Both compilers preserve `IsBinaryCatalytic` unconditionally by hardware: a flip maps `some b` to
 `some (!b)` and leaves `none` unchanged.
@@ -1966,6 +1971,36 @@ theorem CatalyticCounterProgram.Reaches.mono {P : CatalyticCounterProgram} {w : 
     (block : List CatInstr) : Prop :=
   ∀ (i : ℕ) (hi : i < block.length), P.instr (base + i) = block[i]'hi
 
+/-- `block` appears at `base` when `P.code.drop base` starts with `block`. For programs whose
+`code` is `List.flatten` of fixed-length blocks, `codeAt_of_prefix ⟨_, rfl⟩` places any block. -/
+theorem CatalyticCounterProgram.codeAt_of_prefix {P : CatalyticCounterProgram} {base : ℕ}
+    {block : List CatInstr} (h : block <+: P.code.drop base) : P.CodeAt base block := fun i hi => by
+  have hlt := Nat.lt_of_lt_of_le hi h.length_le
+  rw [List.length_drop] at hlt
+  rw [CatalyticCounterProgram.instr, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (by omega), Option.getD_some, h.getElem hi, List.getElem_drop]
+
+/-- A concatenated block appears at `base` iff its prefix appears at `base` and its suffix appears
+at `base + l₁.length`. -/
+theorem CatalyticCounterProgram.codeAt_append {P : CatalyticCounterProgram} {base : ℕ}
+    {l₁ l₂ : List CatInstr} :
+    P.CodeAt base (l₁ ++ l₂) ↔ P.CodeAt base l₁ ∧ P.CodeAt (base + l₁.length) l₂ := by
+  constructor
+  · intro h
+    refine ⟨fun i hi => ?_, fun i hi => ?_⟩
+    · rw [h i (by simp only [List.length_append]; omega), List.getElem_append_left]
+    · rw [Nat.add_assoc, h _ (by simp only [List.length_append]; omega),
+        List.getElem_append_right (by omega)]
+      simp
+  · rintro ⟨h₁, h₂⟩ i hi
+    rcases lt_or_ge i l₁.length with hlt | hge
+    · rw [List.getElem_append_left hlt]
+      exact h₁ i hlt
+    · rw [List.getElem_append_right hge,
+        ← h₂ (i - l₁.length) (by simp only [List.length_append] at hi; omega)]
+      congr 1
+      omega
+
 /-- Clean state of the compiled `CatalyticStepMachine`: `(label, regs, curInPos, curCatPos)`. -/
 structure CatSimState : Type where
   /-- Program counter. -/
@@ -2490,5 +2525,343 @@ theorem CatalyticCounterProgram.mem_CL {α : Type} {enc : α ↪ List Bool}
         exact ⟨by dsimp only [catSimCfg]; omega, Int.ofNat_le.mpr hjEnd_le⟩
     · rw [show enc a = w from rfl, hfinal]
       exact ⟨by dsimp only; omega, Int.ofNat_le.mpr hjEnd_le⟩
+
+/-! #### Generic `CatalyticCounterProgram` reachability combinators -/
+
+private theorem CatalyticCounterProgram.lt_code_length_of_instr_ne_halt
+    {P : CatalyticCounterProgram} {lbl : ℕ} (h : P.instr lbl ≠ .halt false) :
+    lbl < P.code.length := by
+  by_contra hge
+  exact h (by simp [CatalyticCounterProgram.instr, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_none (Nat.le_of_not_lt hge)])
+
+private theorem CatalyticCounterProgram.Reaches.step_ne_halt {P : CatalyticCounterProgram}
+    {w : List Bool} {B : ℕ} (lbl : ℕ) {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hne : ∀ b, P.instr lbl ≠ .halt b) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ (P.exec w ⟨lbl, regs, cat⟩) :=
+  .step ⟨hB, hlen, (P.lt_code_length_of_instr_ne_halt (hne false)).le, hne⟩ (.refl _)
+
+/-- Single `.assign` step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.assign {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl dst next : ℕ} {rhs : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .assign dst rhs next) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, regs.set dst (rhs.eval regs), cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  simpa [CatalyticCounterProgram.exec, hi] using h
+
+/-- Single `.assign` step with evaluated value `v ≤ B`, bundling the updated register-file bounds,
+length, and frame equations. -/
+theorem CatalyticCounterProgram.Reaches.assign_bound {P : CatalyticCounterProgram}
+    {w : List Bool} {B lbl dst next v : ℕ} {rhs : CounterProgram.Expr}
+    {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .assign dst rhs next) (he : rhs.eval regs = v) (hv : v ≤ B) :
+    let regs' := regs.set dst v
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩ ⟨next, regs', cat⟩ ∧
+    (∀ x ∈ regs', x ≤ B) ∧ regs'.length = P.registers ∧
+    (∀ i, i ≠ dst → regs'.getD i 0 = regs.getD i 0) ∧
+    (dst < P.registers → regs'.getD dst 0 = v) :=
+  ⟨by simpa only [he] using Reaches.assign hB hlen hi,
+   List.forall_mem_set_of_forall_mem hB hv, by simp [hlen],
+   fun _ hne => List.getD_set_ne hne.symm,
+   fun hr => List.getD_set_self (by omega)⟩
+
+/-- Single `.lt` comparison branch step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.lt {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl onT onF : ℕ} {a b : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .lt a b onT onF) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨if a.eval regs < b.eval regs then onT else onF, regs, cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  simpa [CatalyticCounterProgram.exec, hi] using h
+
+/-- Single `.inRead` input-bit branch step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.inRead {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl onT onF onN : ℕ} {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .inRead addr onT onF onN) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨match w[addr.eval regs]? with | some true => onT | some false => onF | none => onN,
+        regs, cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  rw [CatalyticCounterProgram.exec, hi] at h
+  exact h
+
+/-- Single `.catRead` catalytic-bit branch step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.catRead {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl onT onF onN : ℕ} {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .catRead addr onT onF onN) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨match cat[addr.eval regs]? with | some true => onT | some false => onF | none => onN,
+        regs, cat⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  rw [CatalyticCounterProgram.exec, hi] at h
+  exact h
+
+/-- Single `.catFlip` catalytic-bit flip step under `P.Running B`. -/
+theorem CatalyticCounterProgram.Reaches.catFlip {P : CatalyticCounterProgram} {w : List Bool}
+    {B lbl next : ℕ} {addr : CounterProgram.Expr} {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi : P.instr lbl = .catFlip addr next) :
+    P.Reaches w (P.Running B) ⟨lbl, regs, cat⟩
+      ⟨next, regs, flipBitList cat (addr.eval regs)⟩ := by
+  have h := Reaches.step_ne_halt (w := w) (cat := cat) lbl hB hlen (by simp [hi])
+  simpa [CatalyticCounterProgram.exec, hi] using h
+
+/-- Indexed counting loop starting at `lInit` (`idxReg := 0`), iterating `idxReg = 0, …, bound - 1`
+while maintaining a step-indexed invariant `Inv : ℕ → List ℕ → List Bool → Prop`. -/
+theorem CatalyticCounterProgram.Reaches.forLoop_init {P : CatalyticCounterProgram}
+    {w : List Bool} {B lInit lHead lBody lInc lExit idxReg bound : ℕ}
+    {boundE : CounterProgram.Expr}
+    (hInit : P.instr lInit = .assign idxReg (.const 0) lHead)
+    (hHead : P.instr lHead = .lt (.reg idxReg) boundE lBody lExit)
+    (hInc : P.instr lInc = .assign idxReg (.add (.reg idxReg) (.const 1)) lHead)
+    (hidx : idxReg < P.registers) (hboundB : bound ≤ B)
+    (Inv : ℕ → List ℕ → List Bool → Prop)
+    (hInv_set : ∀ k ≤ bound, ∀ rg ct, Inv k rg ct → Inv k (rg.set idxReg k) ct)
+    (hBound : ∀ k ≤ bound, ∀ rg ct, Inv k rg ct → boundE.eval rg = bound)
+    (hbody : ∀ k < bound, ∀ rg ct,
+      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = k → Inv k rg ct →
+      ∃ rg1 ct1,
+        P.Reaches w (P.Running B) ⟨lBody, rg, ct⟩ ⟨lInc, rg1, ct1⟩ ∧
+        (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
+        rg1.getD idxReg 0 = k ∧ Inv (k + 1) rg1 ct1)
+    (rg : List ℕ) (ct : List Bool)
+    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers) (hI : Inv 0 rg ct) :
+    ∃ rg' ct',
+      P.Reaches w (P.Running B) ⟨lInit, rg, ct⟩ ⟨lExit, rg', ct'⟩ ∧
+      (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg' ct' := by
+  have hloop : ∀ (rem k : ℕ) (rg0 : List ℕ) (ct0 : List Bool),
+      k + rem = bound → (∀ x ∈ rg0, x ≤ B) → rg0.length = P.registers →
+      rg0.getD idxReg 0 = k → Inv k rg0 ct0 →
+      ∃ rg' ct',
+        P.Reaches w (P.Running B) ⟨lHead, rg0, ct0⟩ ⟨lExit, rg', ct'⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg' ct' := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro k rg0 ct0 hk hB0 hlen0 hix0 hI0
+      have hkb : k = bound := by omega
+      rw [hkb] at hix0 hI0
+      have hs := Reaches.lt (w := w) (cat := ct0) hB0 hlen0 hHead
+      simp only [CounterProgram.Expr.eval_reg, hix0, hBound bound le_rfl rg0 ct0 hI0,
+        Nat.lt_irrefl, ↓reduceIte] at hs
+      exact ⟨rg0, ct0, hs, hB0, hlen0, hI0⟩
+    | succ rem ih =>
+      intro k rg0 ct0 hk hB0 hlen0 hix0 hI0
+      have hlt : k < bound := by omega
+      have hsH := Reaches.lt (w := w) (cat := ct0) hB0 hlen0 hHead
+      simp only [CounterProgram.Expr.eval_reg, hix0, hBound k hlt.le rg0 ct0 hI0,
+        hlt, ↓reduceIte] at hsH
+      obtain ⟨rg1, ct1, hrunB, hB1, hlen1, hix1, hI1⟩ :=
+        hbody k hlt rg0 ct0 hB0 hlen0 hix0 hI0
+      obtain ⟨hsI, hB2, hlen2, _, hself2⟩ := Reaches.assign_bound (w := w) (cat := ct1) (v := k + 1)
+        hB1 hlen1 hInc (by simp only [CounterProgram.Expr.eval_add, CounterProgram.Expr.eval_reg,
+          CounterProgram.Expr.eval_const, hix1]) (by omega)
+      obtain ⟨rg', ct', htail, hB', hlen', hI'⟩ :=
+        ih (k + 1) (rg1.set idxReg (k + 1)) ct1 (by omega) hB2 hlen2 (hself2 hidx)
+          (hInv_set (k + 1) (by omega) rg1 ct1 hI1)
+      exact ⟨rg', ct', ((hsH.trans hrunB).trans hsI).trans htail, hB', hlen', hI'⟩
+  obtain ⟨hs0, hB0, hlen0, _, hself0⟩ := Reaches.assign_bound (w := w) (cat := ct) (v := 0)
+    hB hlen hInit rfl (Nat.zero_le _)
+  obtain ⟨rg', ct', hrun, hB', hlen', hI'⟩ := hloop bound 0 (rg.set idxReg 0) ct
+    (Nat.zero_add bound) hB0 hlen0 (hself0 hidx) (hInv_set 0 (Nat.zero_le _) rg ct hI)
+  exact ⟨rg', ct', hs0.trans hrun, hB', hlen', hI'⟩
+
+/-- Fail-fast indexed counting loop starting at `lHead` from `k ≤ bound`, carrying a step-indexed
+register invariant `Inv : ℕ → List ℕ → Prop` and checking `StepProp j` for each `k ≤ j < bound`
+without modifying `cat`. Exits to `lExit` with `∀ j, k ≤ j → j < bound → StepProp j` and
+`Inv bound rg'`, or early-exits to `lRej` refuting it. -/
+theorem CatalyticCounterProgram.Reaches.forLoop_or_rej {P : CatalyticCounterProgram}
+    {w : List Bool} {B lHead lBody lInc lExit lRej idxReg bound k : ℕ}
+    {lhsE rhsE : CounterProgram.Expr}
+    (hHead : P.instr lHead = .lt lhsE rhsE lBody lExit)
+    (hInc : P.instr lInc = .assign idxReg (.add (.reg idxReg) (.const 1)) lHead)
+    (hidx : idxReg < P.registers) (hboundB : bound ≤ B) (hk : k ≤ bound)
+    (Inv : ℕ → List ℕ → Prop)
+    (hInv_set : ∀ j, k < j → j ≤ bound → ∀ rg, Inv j rg → Inv j (rg.set idxReg j))
+    (hCond : ∀ j, k ≤ j → j ≤ bound → ∀ rg, rg.getD idxReg 0 = j → Inv j rg →
+      (lhsE.eval rg < rhsE.eval rg ↔ j < bound))
+    (StepProp : ℕ → Prop) (cat : List Bool)
+    (hbody : ∀ j, k ≤ j → j < bound → ∀ rg,
+      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = j → Inv j rg →
+      (StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lInc, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
+          rg1.getD idxReg 0 = j ∧ Inv (j + 1) rg1) ∨
+      (¬ StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lRej, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers))
+    (rg : List ℕ) (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers)
+    (hix : rg.getD idxReg 0 = k) (hI : Inv k rg) :
+    ((∀ j, k ≤ j → j < bound → StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lHead, rg, cat⟩ ⟨lExit, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg') ∨
+    ((¬ ∀ j, k ≤ j → j < bound → StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lHead, rg, cat⟩ ⟨lRej, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
+  have hloop : ∀ (rem j : ℕ) (rg0 : List ℕ),
+      k ≤ j → j + rem = bound → (∀ x ∈ rg0, x ≤ B) → rg0.length = P.registers →
+      rg0.getD idxReg 0 = j → Inv j rg0 →
+      ((∀ j', j ≤ j' → j' < bound → StepProp j') ∧ ∃ rg',
+          P.Reaches w (P.Running B) ⟨lHead, rg0, cat⟩ ⟨lExit, rg', cat⟩ ∧
+          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg') ∨
+      ((¬ ∀ j', j ≤ j' → j' < bound → StepProp j') ∧ ∃ rg',
+          P.Reaches w (P.Running B) ⟨lHead, rg0, cat⟩ ⟨lRej, rg', cat⟩ ∧
+          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro j rg0 hkj hj hB0 hlen0 hix0 hI0
+      have hjb : j = bound := by omega
+      rw [hjb] at hkj hix0 hI0
+      have hs := Reaches.lt (w := w) (cat := cat) hB0 hlen0 hHead
+      have hcond := (hCond bound hkj le_rfl rg0 hix0 hI0).not.mpr (Nat.lt_irrefl _)
+      simp only [hcond, ↓reduceIte] at hs
+      exact Or.inl ⟨fun j' h1 h2 => by omega, rg0, hs, hB0, hlen0, hI0⟩
+    | succ rem ih =>
+      intro j rg0 hkj hj hB0 hlen0 hix0 hI0
+      have hlt : j < bound := by omega
+      have hsH := Reaches.lt (w := w) (cat := cat) hB0 hlen0 hHead
+      have hcond := (hCond j hkj hlt.le rg0 hix0 hI0).mpr hlt
+      simp only [hcond, ↓reduceIte] at hsH
+      rcases hbody j hkj hlt rg0 hB0 hlen0 hix0 hI0 with
+        ⟨hPj, rg1, hrunB, hB1, hlen1, hix1, hI1⟩ | ⟨hnPj, rg1, hrunB, hB1, hlen1⟩
+      · obtain ⟨hsI, hB2, hlen2, _, hself2⟩ := Reaches.assign_bound (w := w) (cat := cat)
+          (v := j + 1) hB1 hlen1 hInc (by simp only [CounterProgram.Expr.eval_add,
+            CounterProgram.Expr.eval_reg, CounterProgram.Expr.eval_const, hix1]) (by omega)
+        rcases ih (j + 1) (rg1.set idxReg (j + 1)) (by omega) (by omega) hB2 hlen2 (hself2 hidx)
+            (hInv_set (j + 1) (by omega) (by omega) rg1 hI1) with
+          ⟨hAll, rg', htail, hB', hlen', hI'⟩ | ⟨hnAll, rg', htail, hB', hlen'⟩
+        · refine Or.inl ⟨fun j' hjj' hj' => ?_, rg', ((hsH.trans hrunB).trans hsI).trans htail,
+            hB', hlen', hI'⟩
+          rcases eq_or_lt_of_le hjj' with rfl | hgt
+          · exact hPj
+          · exact hAll j' (by omega) hj'
+        · exact Or.inr ⟨fun h => hnAll fun j' h1 h2 => h j' (by omega) h2, rg',
+            ((hsH.trans hrunB).trans hsI).trans htail, hB', hlen'⟩
+      · exact Or.inr ⟨fun h => hnPj (h j le_rfl hlt), rg1, hsH.trans hrunB, hB1, hlen1⟩
+  exact hloop (bound - k) k rg le_rfl (by omega) hB hlen hix hI
+
+/-- Fail-fast indexed counting loop with `idxReg := 0` entry at `lInit`. -/
+theorem CatalyticCounterProgram.Reaches.forLoop_or_rej_init {P : CatalyticCounterProgram}
+    {w : List Bool} {B lInit lHead lBody lInc lExit lRej idxReg bound : ℕ}
+    {lhsE rhsE : CounterProgram.Expr}
+    (hInit : P.instr lInit = .assign idxReg (.const 0) lHead)
+    (hHead : P.instr lHead = .lt lhsE rhsE lBody lExit)
+    (hInc : P.instr lInc = .assign idxReg (.add (.reg idxReg) (.const 1)) lHead)
+    (hidx : idxReg < P.registers) (hboundB : bound ≤ B)
+    (Inv : ℕ → List ℕ → Prop)
+    (hInv_set : ∀ j ≤ bound, ∀ rg, Inv j rg → Inv j (rg.set idxReg j))
+    (hCond : ∀ j ≤ bound, ∀ rg, rg.getD idxReg 0 = j → Inv j rg →
+      (lhsE.eval rg < rhsE.eval rg ↔ j < bound))
+    (StepProp : ℕ → Prop) (cat : List Bool)
+    (hbody : ∀ j < bound, ∀ rg,
+      (∀ x ∈ rg, x ≤ B) → rg.length = P.registers → rg.getD idxReg 0 = j → Inv j rg →
+      (StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lInc, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧
+          rg1.getD idxReg 0 = j ∧ Inv (j + 1) rg1) ∨
+      (¬ StepProp j ∧ ∃ rg1,
+          P.Reaches w (P.Running B) ⟨lBody, rg, cat⟩ ⟨lRej, rg1, cat⟩ ∧
+          (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers))
+    (rg : List ℕ) (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers) (hI : Inv 0 rg) :
+    ((∀ j < bound, StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lInit, rg, cat⟩ ⟨lExit, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers ∧ Inv bound rg') ∨
+    ((¬ ∀ j < bound, StepProp j) ∧ ∃ rg',
+        P.Reaches w (P.Running B) ⟨lInit, rg, cat⟩ ⟨lRej, rg', cat⟩ ∧
+        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = P.registers) := by
+  obtain ⟨hs0, hB0, hlen0, _, hself0⟩ := Reaches.assign_bound (w := w) (cat := cat) (v := 0)
+    hB hlen hInit rfl (Nat.zero_le _)
+  rcases Reaches.forLoop_or_rej hHead hInc hidx hboundB (Nat.zero_le bound) Inv
+      (fun j _ hj => hInv_set j hj) (fun j _ hj => hCond j hj) StepProp cat
+      (fun j _ hj => hbody j hj) (rg.set idxReg 0) hB0 hlen0 (hself0 hidx)
+      (hInv_set 0 (Nat.zero_le _) rg hI) with
+    ⟨hAll, rg', hrun, hB', hlen', hI'⟩ | ⟨hnAll, rg', hrun, hB', hlen'⟩
+  · exact Or.inl ⟨fun j hj => hAll j (Nat.zero_le _) hj, rg', hs0.trans hrun, hB', hlen', hI'⟩
+  · exact Or.inr ⟨fun h => hnAll fun j _ hj => h j hj, rg', hs0.trans hrun, hB', hlen'⟩
+
+/-- Unary counter loop starting at `lRead` with `rg.getD dstReg 0 = 0`: scans consecutive `true`
+bits of `w` from `off` until `false` (exiting to `lNext` with `dstReg := u`) or end-of-input `none`
+(exiting to `lRej` with `dstReg := w.length - off`). -/
+theorem CatalyticCounterProgram.Reaches.unaryRead {P : CatalyticCounterProgram} {w : List Bool}
+    {B lRead lInc lNext lRej dstReg off : ℕ} {addrE : CounterProgram.Expr}
+    (hRead : P.instr lRead = .inRead addrE lInc lNext lRej)
+    (hInc : P.instr lInc = .assign dstReg (.add (.reg dstReg) (.const 1)) lRead)
+    (hdst : dstReg < P.registers) (hLB : w.length - off ≤ B)
+    (RegInv : List ℕ → Prop)
+    (hRegInv : ∀ rg v, RegInv rg → RegInv (rg.set dstReg v))
+    (hAddr : ∀ rg, RegInv rg → addrE.eval rg = off + rg.getD dstReg 0)
+    (rg : List ℕ) (cat : List Bool)
+    (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = P.registers)
+    (h0 : rg.getD dstReg 0 = 0) (hRI : RegInv rg) :
+    (∃ u, off + u < w.length ∧ (∀ t < u, w[off + t]? = some true) ∧
+        w[off + u]? = some false ∧
+        P.Reaches w (P.Running B) ⟨lRead, rg, cat⟩ ⟨lNext, rg.set dstReg u, cat⟩ ∧
+        (∀ x ∈ rg.set dstReg u, x ≤ B)) ∨
+    ((∀ t, off + t < w.length → w[off + t]? = some true) ∧
+      P.Reaches w (P.Running B) ⟨lRead, rg, cat⟩ ⟨lRej, rg.set dstReg (w.length - off), cat⟩ ∧
+      (∀ x ∈ rg.set dstReg (w.length - off), x ≤ B)) := by
+  have hset_self : ∀ {rg0 : List ℕ} {j : ℕ}, rg0.length = P.registers → rg0.getD dstReg 0 = j →
+      rg0.set dstReg j = rg0 := fun {rg0 j} hlen0 hjd => by
+    rw [← hjd]
+    refine List.ext_getElem (by simp) fun i h1 h2 => ?_
+    by_cases hi : i = dstReg
+    · subst hi; simp [List.getD_eq_getElem?_getD, h2]
+    · rw [List.getElem_set_ne (Ne.symm hi)]
+  have hloop : ∀ (rem j : ℕ) (rg0 : List ℕ),
+      j + rem = w.length - off →
+      (∀ x ∈ rg0, x ≤ B) → rg0.length = P.registers → rg0.getD dstReg 0 = j → RegInv rg0 →
+      (∀ t < j, w[off + t]? = some true) →
+      (∃ u, off + u < w.length ∧ (∀ t < u, w[off + t]? = some true) ∧
+          w[off + u]? = some false ∧
+          P.Reaches w (P.Running B) ⟨lRead, rg0, cat⟩ ⟨lNext, rg0.set dstReg u, cat⟩ ∧
+          (∀ x ∈ rg0.set dstReg u, x ≤ B)) ∨
+      ((∀ t, off + t < w.length → w[off + t]? = some true) ∧
+        P.Reaches w (P.Running B) ⟨lRead, rg0, cat⟩ ⟨lRej, rg0.set dstReg (w.length - off), cat⟩ ∧
+        (∀ x ∈ rg0.set dstReg (w.length - off), x ≤ B)) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro j rg0 hj hB0 hlen0 hjd hRI0 hprev
+      have hj_eq : j = w.length - off := by omega
+      have hs := Reaches.inRead (w := w) (cat := cat) hB0 hlen0 hRead
+      rw [hAddr rg0 hRI0, hjd, List.getElem?_eq_none (by omega)] at hs
+      have hset : rg0.set dstReg (w.length - off) = rg0 := hj_eq ▸ hset_self hlen0 hjd
+      exact Or.inr ⟨fun t ht => hprev t (by omega), hset.symm ▸ hs, hset.symm ▸ hB0⟩
+    | succ rem ih =>
+      intro j rg0 hj hB0 hlen0 hjd hRI0 hprev
+      have hlt : off + j < w.length := by omega
+      have hs := Reaches.inRead (w := w) (cat := cat) hB0 hlen0 hRead
+      rw [hAddr rg0 hRI0, hjd, List.getElem?_eq_getElem hlt] at hs
+      cases hb : w[off + j] with
+      | false =>
+        simp only [hb] at hs
+        have hset := hset_self hlen0 hjd
+        exact Or.inl ⟨j, hlt, hprev, by rw [List.getElem?_eq_getElem hlt, hb],
+          hset.symm ▸ hs, hset.symm ▸ hB0⟩
+      | true =>
+        simp only [hb] at hs
+        obtain ⟨hsI, hB1, hlen1, _, hself1⟩ := Reaches.assign_bound (w := w) (cat := cat)
+          (v := j + 1) hB0 hlen0 hInc
+          (by simp only [CounterProgram.Expr.eval_add, CounterProgram.Expr.eval_reg,
+            CounterProgram.Expr.eval_const, hjd]) (by omega)
+        have hprev1 : ∀ t < j + 1, w[off + t]? = some true := fun t ht => by
+          rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp ht) with h | rfl
+          · exact hprev t h
+          · rw [List.getElem?_eq_getElem hlt, hb]
+        rcases ih (j + 1) (rg0.set dstReg (j + 1)) (by omega) hB1 hlen1 (hself1 hdst)
+            (hRegInv rg0 (j + 1) hRI0) hprev1 with
+          ⟨u, hu, hpt, hpf, hrun, hBu⟩ | ⟨hall, hrun, hBu⟩
+        · rw [List.set_set] at hrun hBu
+          exact Or.inl ⟨u, hu, hpt, hpf, (hs.trans hsI).trans hrun, hBu⟩
+        · rw [List.set_set] at hrun hBu
+          exact Or.inr ⟨hall, (hs.trans hsI).trans hrun, hBu⟩
+  exact hloop (w.length - off) 0 rg (Nat.zero_add _) hB hlen h0 hRI (fun _ h => absurd h (by omega))
 
 end Cslib.Complexity

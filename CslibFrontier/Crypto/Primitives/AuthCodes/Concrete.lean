@@ -164,16 +164,12 @@ private theorem not_succWithin_impersonationGame_of_witness {Resource : Type*}
   classical
   let adv : ∀ m, PMF (M m) := fun m =>
     PMF.pure (if hm : m = n then hm ▸ mBad else Classical.arbitrary (M m))
-  intro hsucc
-  have hbound : Game.succProbability (impersonationGame c adv n) ≤ ε n r₀ :=
-    hsucc n r₀ adv (hWithin _)
-  have himp : p ≤ Game.succProbability (impersonationGame c adv n) := by
-    refine ENNReal.le_toNNReal_of_coe_le ?_ (PMF.apply_ne_top _ true)
-    rw [impersonationGame_apply_true, tsum_eq_single mBad]
-    · simpa only [adv, dite_true, PMF.pure_apply, ite_true, one_mul] using hmBad
-    · intro m hm
-      simp only [adv, dite_true, PMF.pure_apply, hm, ↓reduceIte, zero_mul]
-  exact not_lt_of_ge (himp.trans hbound) hε
+  refine Game.SuccWithin.not_of_lt n r₀ adv (hWithin _)
+    (hε.trans_le <| Game.le_succProbability_iff_le_apply_true.mpr ?_)
+  rw [impersonationGame_apply_true, tsum_eq_single mBad]
+  · simpa only [adv, dite_true, PMF.pure_apply, ite_true, one_mul] using hmBad
+  · intro m hm
+    simp only [adv, dite_true, PMF.pure_apply, hm, ↓reduceIte, zero_mul]
 
 /-- General impersonation refutation: if `Within` permits point-mass forgeries at `(n, r₀)` and
 `ε n r₀ < |S n| / |M n|`, then `Game.SuccWithin` fails. -/

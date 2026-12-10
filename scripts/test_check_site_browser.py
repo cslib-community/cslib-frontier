@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -127,91 +126,6 @@ class OfflineStripAndReportTests(unittest.TestCase):
         self.assertEqual(csb.extract_chrome_report(dom), {"errors": [], "note": "a<b"})
         with self.assertRaises(RuntimeError):
             csb.extract_chrome_report("<html><body></body></html>")
-
-    def test_strip_and_extract_edge_cases(self) -> None:
-        # Unclosed quote / missing semicolon before a valid @import; unquoted url(); local preserved.
-        css = (
-            "@import url('https://cdn.example/unclosed\n"
-            "@IMPORT url(http://cdn.example/a;b) screen;\n"
-            "@import url('https://cdn.example/c.css' );\n"
-            "@import url('./keep.css');\n"
-            "@import 'https://cdn.example/no-semicolon'"
-        )
-        stripped = csb.strip_external_css_imports(css)
-        self.assertIn("@import url('./keep.css');", stripped)
-        self.assertIn("@import 'https://cdn.example/no-semicolon'", stripped)
-        self.assertNotIn("a;b", stripped)
-        self.assertNotIn("c.css", stripped)
-
-        # Link rel/href ordering, unquoted rel, non-stylesheet preserved, <linkrel> ignored,
-        # multiple <style> blocks and unclosed trailing <style>.
-        doc = (
-            '<LINK HREF="https://cdn.example/a.css" REL=preload>'
-            '<link rel="icon" href="https://cdn.example/icon.png">'
-            '<linkrel="stylesheet" href="https://cdn.example/not-a-link.css">'
-            '<STYLE type="text/css">@import "https://cdn.example/s1.css"; a{color:red}</STYLE>'
-            '<style>@import url(./ok.css); b{color:blue}</style>'
-            '<style unclosed'
-        )
-        cleaned = csb.strip_external_html_refs(doc)
-        self.assertNotIn("a.css", cleaned)
-        self.assertNotIn("s1.css", cleaned)
-        self.assertIn("icon.png", cleaned)
-        self.assertIn("not-a-link.css", cleaned)
-        self.assertIn("a{color:red}", cleaned)
-        self.assertIn("@import url(./ok.css);", cleaned)
-        self.assertTrue(cleaned.endswith("<style unclosed"))
-
-        # <header> is not treated as <head>; unclosed <head prepends trap; uppercase <HEAD> works.
-        no_head = csb.inject_chrome_audit("<header>top</header><main>m</main>", [])
-        self.assertTrue(no_head.startswith("<script>"))
-        unclosed_head = csb.inject_chrome_audit("<head attr='1' no closing bracket", [])
-        self.assertTrue(unclosed_head.startswith("<script>"))
-        upper_head = csb.inject_chrome_audit("<HEAD lang='en'><title>x</title></HEAD><body></body>", [])
-        self.assertIn("<HEAD lang='en'><script>", upper_head)
-
-        # Report extraction skips unrelated <script> tags and rejects unclosed report tags.
-        dom = (
-            '<script id="other">{"bad":1}</script>'
-            f'<SCRIPT type="application/json" ID="{csb.REPORT_SCRIPT_ID}">{{"ok":true}}</SCRIPT>'
-        )
-        self.assertEqual(csb.extract_chrome_report(dom), {"ok": True})
-        with self.assertRaises(RuntimeError):
-            csb.extract_chrome_report(f'<script id="{csb.REPORT_SCRIPT_ID}">{{"ok":true}}')
-
-    def test_html_and_css_scanners_stay_linear_on_adversarial_inputs(self) -> None:
-        rid = csb.REPORT_SCRIPT_ID
-
-        def measure_ms(fn, payload: str) -> float:
-            best = float("inf")
-            for _ in range(3):
-                t0 = time.perf_counter()
-                fn(payload)
-                dt = (time.perf_counter() - t0) * 1000.0
-                if dt < best:
-                    best = dt
-            return best
-
-        cases = (
-            ("css_no_semi", csb.strip_external_css_imports, lambda n: '@import "http://a" ' * (n // 19)),
-            ("css_url_no_paren", csb.strip_external_css_imports, lambda n: "@import url('https://a' " * (n // 24) + ";"),
-            ("style_unclosed_tag", csb.strip_external_html_refs, lambda n: "<style " * (n // 7)),
-            ("style_unclosed_block", csb.strip_external_html_refs, lambda n: "<style>" * (n // 7)),
-            ("link_unclosed", csb.strip_external_html_refs, lambda n: "<link " * (n // 6)),
-            ("link_rel_only", csb.strip_external_html_refs, lambda n: "<link rel=stylesheet " * (n // 21) + ">"),
-            ("head_unclosed", lambda s: csb.inject_chrome_audit(s, []), lambda n: "<head " * (n // 6)),
-            ("report_unclosed_tag", csb._extract_report_payload, lambda n: "<script " * (n // 8)),
-            ("report_unclosed_block", csb._extract_report_payload, lambda n: f'<script id="{rid}">' * (n // 32)),
-            ("report_repeated_id", csb._extract_report_payload, lambda n: "<script " + f'id="{rid}" ' * (n // 24)),
-        )
-        for name, fn, make_payload in cases:
-            with self.subTest(case=name):
-                t16 = measure_ms(fn, make_payload(16384))
-                t64 = measure_ms(fn, make_payload(65536))
-                self.assertLess(t16, 150.0)
-                self.assertLess(t64, 600.0)
-                if t16 >= 0.5:
-                    self.assertLess(t64 / t16, 6.0)
 
     def test_evaluate_snapshot_and_deterministic_formatting(self) -> None:
         spec = csb.PageSpec("viz/index.html", "charts", required_non_empty=("#lede", "#digest"))

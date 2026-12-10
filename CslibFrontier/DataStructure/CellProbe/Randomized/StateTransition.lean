@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CellProbe.StateTransition
 public import CslibFrontier.DataStructure.ObliviousSequence
 public import CslibFrontier.Computability.CellProbe.Randomized
-import CslibFrontier.DataStructure.StateTransition.SeedCoupled
+public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -33,7 +33,7 @@ amortized-in-expectation probe inequality:
 * Both initial-memory randomness (`P.init : PMF (Mem cells w)`) and per-operation internal coin
   flips (`P.step o : RandProbeTree cells w (D.Result o)`) are supported;
 * `CoupledOutcome` carries the returned `result` explicitly so that the step marginal equation
-  `((P.step o).run t.mem).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem` holds directly
+  `((P.step o).run t.data).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem` holds directly
   without `Classical.choice`;
 * `singleState : Prop` (default `False` for general relational specifications; `True` in `ofFn` for
   deterministic specifications `[D.HasStepFn f]`) prevents adaptive correlation between the
@@ -41,12 +41,11 @@ amortized-in-expectation probe inequality:
 
 ## Main definitions
 
-* `Cslib.DataStructure.CellProbe.Randomized.CoupledState`,
-  `Cslib.DataStructure.CellProbe.Randomized.CoupledOutcome`,
+* `Cslib.DataStructure.CellProbe.Randomized.CoupledOutcome`,
   `Cslib.DataStructure.CellProbe.Randomized.CoupledOutcome.toCoupledState`,
   `Cslib.DataStructure.CellProbe.Randomized.CoupledOutcome.resultMem`,
-  `Cslib.DataStructure.CellProbe.Randomized.TraceState`: named state, step-outcome, and transcript
-  bundles for coupled distributional analysis.
+  `Cslib.DataStructure.CellProbe.Randomized.TraceState`: named step-outcome and transcript bundles
+  for coupled distributional analysis (over the shared `SeedCoupled.CoupledState`).
 * `Cslib.DataStructure.CellProbe.Randomized.StateTransitionImpl`: certified randomized cell-probe
   implementation of `D : StateTransitionSpec` from initial state `s₀`.
 * `Cslib.DataStructure.CellProbe.Randomized.StateTransitionImpl.ofFn`: constructor for deterministic
@@ -86,25 +85,16 @@ public section
 namespace Cslib.DataStructure.CellProbe.Randomized
 
 open Cslib.CellProbe Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v
 
-/-! ### Coupled state, step-outcome, and transcript bundles -/
-
-/-- Coupled latent seed, abstract specification state, and concrete cell-probe memory `Mem cells w`
-for relational randomized cell-probe analysis. -/
-structure CoupledState (Seed : Type) (State : Type u) (cells w : ℕ) : Type u where
-  /-- Latent random seed. -/
-  seed : Seed
-  /-- Abstract specification state. -/
-  state : State
-  /-- Concrete cell-probe memory (`cells` words of `w` bits). -/
-  mem : Mem cells w
+/-! ### Coupled step-outcome and transcript bundles -/
 
 /-- Coupled post-step outcome pairing the updated latent seed, abstract post-state, post-memory, and
 returned observation. Carrying `result` explicitly makes the marginal equation
-`((P.step o).run t.mem).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem` syntactic without
+`((P.step o).run t.data).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem` syntactic without
 `Classical.choice`. -/
 structure CoupledOutcome (Seed : Type) (State : Type u) (Result : Type) (cells w : ℕ) : Type u where
   /-- Updated latent random seed. -/
@@ -119,7 +109,7 @@ structure CoupledOutcome (Seed : Type) (State : Type u) (Result : Type) (cells w
 /-- Forget `result` to obtain the post-step `CoupledState`. -/
 @[expose] def CoupledOutcome.toCoupledState {Seed : Type} {State : Type u} {Result : Type}
     {cells w : ℕ} (q : CoupledOutcome Seed State Result cells w) :
-    CoupledState Seed State cells w :=
+    CoupledState Seed State (Mem cells w) :=
   ⟨q.seed, q.state, q.mem⟩
 
 /-- Extract `(q.result, q.mem)` for comparison against `((P.step o).run m).map Prod.fst`. -/
@@ -139,14 +129,6 @@ structure TraceState (Seed : Type) (D : StateTransitionSpec.{u, v, 0}) (cells w 
   mem : Mem cells w
   /-- Accumulated relational execution transcript from `s₀`. -/
   trace : D.Transcript
-
-/-- Coordinate view of `CoupledState` for `Cslib.DataStructure.SeedCoupled`. -/
-private abbrev CoupledState.repr (Seed : Type) (State : Type u) (cells w : ℕ) :
-    SeedCoupled.CoupledRepr (CoupledState Seed State cells w) Seed State (Mem cells w) where
-  seed := CoupledState.seed
-  state := CoupledState.state
-  machine := CoupledState.mem
-  build := CoupledState.mk
 
 /-! ### Randomized cell-probe `StateTransitionImpl` -/
 
@@ -182,25 +164,25 @@ structure StateTransitionImpl {cells w : ℕ}
     (∀ θ, (ν₀.map Prod.fst) θ ≤ seedSlack * seedLaw θ) ∧
     ∀ p ∈ ν₀.support, rep p.1 s₀ p.2 ∧ potential p.1 p.2 ≤ initPotential
   /-- Coupled one-step execution of `P.step o` from any coupled distribution `ν`, matching the
-  `(result, postMem)` marginal of `(P.step o).run t.mem`, angelically witnessing `D.step`,
+  `(result, postMem)` marginal of `(P.step o).run t.data`, angelically witnessing `D.step`,
   preserving seed-marginal control and `singleState`, and satisfying the addition-only `ℝ≥0∞`
   amortized-in-expectation probe inequality. -/
-  step_exec : ∀ (o : D.Op) (ν : PMF (CoupledState Seed D.State cells w)),
+  step_exec : ∀ (o : D.Op) (ν : PMF (CoupledState Seed D.State (Mem cells w))),
     (singleState → ∃ s, ∀ t ∈ ν.support, t.state = s) →
     (∀ θ, (ν.map CoupledState.seed) θ ≤ seedSlack * seedLaw θ) →
-    (∀ t ∈ ν.support, D.valid t.state o ∧ rep t.seed t.state t.mem) →
-    ∃ μ_step : CoupledState Seed D.State cells w →
+    (∀ t ∈ ν.support, D.valid t.state o ∧ rep t.seed t.state t.data) →
+    ∃ μ_step : CoupledState Seed D.State (Mem cells w) →
         PMF (CoupledOutcome Seed D.State (D.Result o) cells w),
       (∀ t ∈ ν.support,
-        ((P.step o).run t.mem).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem ∧
+        ((P.step o).run t.data).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem ∧
         ∀ q ∈ (μ_step t).support,
           D.step t.state o q.state q.result ∧
           rep q.seed q.state q.mem) ∧
       (∀ θ', ((ν.bind μ_step).map CoupledOutcome.seed) θ' ≤ seedSlack * seedLaw θ') ∧
       (singleState → ∃ s', ∀ q ∈ (ν.bind μ_step).support, q.state = s') ∧
-      (∑' t, ν t * ((P.step o).expectedProbes t.mem +
+      (∑' t, ν t * ((P.step o).expectedProbes t.data +
           ∑' q, μ_step t q * (potential q.seed q.mem : ℝ≥0∞))) ≤
-        ∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.mem : ℝ≥0∞))
+        ∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞))
 
 initialize_simps_projections StateTransitionImpl (Seed → seed)
 
@@ -211,6 +193,7 @@ end Cslib.DataStructure.CellProbe.Randomized
 namespace Cslib.DataStructure.CellProbe.StateTransitionImpl
 
 open Cslib.CellProbe Cslib.DataStructure.CellProbe.Randomized
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v
@@ -229,22 +212,21 @@ private theorem toRandomized_init_exec {cells w : ℕ} {D : StateTransitionSpec.
 
 private theorem toRandomized_step_exec {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0}}
     {P : Scheme D.Op D.Result cells w} {s₀ : D.State} (C : StateTransitionImpl D P s₀)
-    (o : D.Op) (ν : PMF (CoupledState Unit D.State cells w))
-    (hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.state t.mem) :
-    ∃ μ_step : CoupledState Unit D.State cells w →
+    (o : D.Op) (ν : PMF (CoupledState Unit D.State (Mem cells w)))
+    (hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.state t.data) :
+    ∃ μ_step : CoupledState Unit D.State (Mem cells w) →
         PMF (CoupledOutcome Unit D.State (D.Result o) cells w),
       (∀ t ∈ ν.support,
-        (((Cslib.CellProbe.Randomized.Scheme.ofDeterministic P).step o).run t.mem).map Prod.fst =
+        (((Cslib.CellProbe.Randomized.Scheme.ofDeterministic P).step o).run t.data).map Prod.fst =
           (μ_step t).map CoupledOutcome.resultMem ∧
         ∀ q ∈ (μ_step t).support, D.step t.state o q.state q.result ∧ C.rep q.state q.mem) ∧
       (∀ θ', ((ν.bind μ_step).map CoupledOutcome.seed) θ' ≤ 1 * PMF.pure () θ') ∧
       (False → ∃ s', ∀ q ∈ (ν.bind μ_step).support, q.state = s') ∧
       (∑' t, ν t * (((Cslib.CellProbe.Randomized.Scheme.ofDeterministic P).step o).expectedProbes
-          t.mem + ∑' q, μ_step t q * (C.potential q.mem : ℝ≥0∞))) ≤
-        ∑' t, ν t * ((C.charge t.state o : ℝ≥0∞) + (C.potential t.mem : ℝ≥0∞)) := by
+          t.data + ∑' q, μ_step t q * (C.potential q.mem : ℝ≥0∞))) ≤
+        ∑' t, ν t * ((C.charge t.state o : ℝ≥0∞) + (C.potential t.data : ℝ≥0∞)) := by
   obtain ⟨μ_step, T_step, hstep, hseed', hsingle', hamort⟩ :=
-    SeedCoupled.step_ofDet (CoupledState.repr Unit D.State cells w)
-      (.unconditional (PMF.pure ()) 1) le_rfl
+    SeedCoupled.step_ofDet (.unconditional (PMF.pure ()) 1) le_rfl
       CoupledOutcome.seed CoupledOutcome.state CoupledOutcome.mem C.potential C.charge o
       (fun s' y a => ⟨(), s', y, a⟩)
       (fun s m => D.valid s o ∧ C.rep s m)
@@ -310,6 +292,7 @@ end Cslib.DataStructure.CellProbe.StateTransitionImpl
 namespace Cslib.DataStructure.CellProbe.Randomized.StateTransitionImpl
 
 open Cslib.CellProbe Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open scoped ENNReal
 
 universe u v
@@ -358,8 +341,7 @@ noncomputable abbrev ofFn {f : (s : D.State) → (o : D.Op) → D.State × D.Res
   init_exec := init_exec
   step_exec o ν hsingle hseed hsupp := by
     obtain ⟨μ_step, T_step, hrel, hseed', hsingle', hamort⟩ :=
-      SeedCoupled.step_ofFn (CoupledState.repr Seed D.State cells w)
-        (.unconditional seedLaw seedSlack) potential charge o
+      SeedCoupled.step_ofFn (.unconditional seedLaw seedSlack) potential charge o
         CoupledOutcome.seed CoupledOutcome.state CoupledOutcome.mem
         (fun s q => ⟨q.1, (D.stepFn s o).1, q.2, (D.stepFn s o).2⟩)
         (fun s p => rep p.1 s p.2)
@@ -368,8 +350,8 @@ noncomputable abbrev ofFn {f : (s : D.State) → (o : D.Op) → D.State × D.Res
           ((P.step o).run p.2).map Prod.fst = μ_p.map (fun q => ((D.stepFn s o).2, q.2)) ∧
           ∀ q ∈ μ_p.support, rep q.1 (D.stepFn s o).1 q.2)
         (fun t μ_t T_t =>
-          T_t = (P.step o).expectedProbes t.mem ∧
-          ((P.step o).run t.mem).map Prod.fst = μ_t.map CoupledOutcome.resultMem ∧
+          T_t = (P.step o).expectedProbes t.data ∧
+          ((P.step o).run t.data).map Prod.fst = μ_t.map CoupledOutcome.resultMem ∧
           ∀ q ∈ μ_t.support, D.step t.state o q.state q.result ∧ rep q.seed q.state q.mem)
         (fun {s t μ_p T_p} hts ⟨hT, hmarg, hq⟩ =>
           ⟨hT, by rw [PMF.map_comp]; exact hmarg, fun q' hq' => by
@@ -487,36 +469,36 @@ private theorem padCells_init_exec (h : cells ≤ cells') (C : StateTransitionIm
     exact ⟨⟨p.2, rfl, hrep⟩, hpot⟩
 
 private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionImpl D P s₀)
-    (o : D.Op) (ν' : PMF (CoupledState C.Seed D.State cells' w))
+    (o : D.Op) (ν' : PMF (CoupledState C.Seed D.State (Mem cells' w)))
     (hsingle' : C.singleState → ∃ s, ∀ t ∈ ν'.support, t.state = s)
     (hseed' : ∀ θ, (ν'.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hsupp' : ∀ t ∈ ν'.support,
-      D.valid t.state o ∧ ∃ m : Mem cells w, t.mem = padMem h m ∧ C.rep t.seed t.state m) :
-    ∃ μ_step' : CoupledState C.Seed D.State cells' w →
+      D.valid t.state o ∧ ∃ m : Mem cells w, t.data = padMem h m ∧ C.rep t.seed t.state m) :
+    ∃ μ_step' : CoupledState C.Seed D.State (Mem cells' w) →
         PMF (CoupledOutcome C.Seed D.State (D.Result o) cells' w),
       (∀ t ∈ ν'.support,
-        (((P.padCells h).step o).run t.mem).map Prod.fst =
+        (((P.padCells h).step o).run t.data).map Prod.fst =
           (μ_step' t).map CoupledOutcome.resultMem ∧
         ∀ q ∈ (μ_step' t).support,
           D.step t.state o q.state q.result ∧
           ∃ m : Mem cells w, q.mem = padMem h m ∧ C.rep q.seed q.state m) ∧
       (∀ θ', ((ν'.bind μ_step').map CoupledOutcome.seed) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (C.singleState → ∃ s', ∀ q ∈ (ν'.bind μ_step').support, q.state = s') ∧
-      (∑' t, ν' t * (((P.padCells h).step o).expectedProbes t.mem +
+      (∑' t, ν' t * (((P.padCells h).step o).expectedProbes t.data +
           ∑' q, μ_step' t q * (C.potential q.seed (fun i => q.mem (Fin.castLE h i)) : ℝ≥0∞))) ≤
         ∑' t, ν' t * ((C.charge t.state o : ℝ≥0∞) +
-          (C.potential t.seed (fun i => t.mem (Fin.castLE h i)) : ℝ≥0∞)) := by
+          (C.potential t.seed (fun i => t.data (Fin.castLE h i)) : ℝ≥0∞)) := by
   let unpad : Mem cells' w → Mem cells w := fun m' i => m' (Fin.castLE h i)
   have hunpad : ∀ m : Mem cells w, unpad (padMem h m) = m :=
     fun m => funext (padMem_castLE h m)
-  let unpadState : CoupledState C.Seed D.State cells' w →
-      CoupledState C.Seed D.State cells w :=
-    fun t' => ⟨t'.seed, t'.state, unpad t'.mem⟩
-  let ν : PMF (CoupledState C.Seed D.State cells w) := ν'.map unpadState
-  have hmem_eq : ∀ t' ∈ ν'.support, t'.mem = padMem h (unpad t'.mem) := fun t' ht' => by
+  let unpadState : CoupledState C.Seed D.State (Mem cells' w) →
+      CoupledState C.Seed D.State (Mem cells w) :=
+    fun t' => ⟨t'.seed, t'.state, unpad t'.data⟩
+  let ν : PMF (CoupledState C.Seed D.State (Mem cells w)) := ν'.map unpadState
+  have hmem_eq : ∀ t' ∈ ν'.support, t'.data = padMem h (unpad t'.data) := fun t' ht' => by
     obtain ⟨m, hm, _⟩ := (hsupp' t' ht').2
     rw [hm, hunpad]
-  have hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.seed t.state t.mem := fun _ ht => by
+  have hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.seed t.state t.data := fun _ ht => by
     obtain ⟨t', ht', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
     obtain ⟨hval, m, hm, hrep⟩ := hsupp' t' ht'
     exact ⟨hval, by simpa only [unpadState, hm, hunpad] using hrep⟩
@@ -526,7 +508,7 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
   let padOutcome : CoupledOutcome C.Seed D.State (D.Result o) cells w →
       CoupledOutcome C.Seed D.State (D.Result o) cells' w :=
     fun q => ⟨q.seed, q.state, padMem h q.mem, q.result⟩
-  let μ_step' : CoupledState C.Seed D.State cells' w →
+  let μ_step' : CoupledState C.Seed D.State (Mem cells' w) →
       PMF (CoupledOutcome C.Seed D.State (D.Result o) cells' w) :=
     fun t' => (μ_step (unpadState t')).map padOutcome
   refine ⟨μ_step', fun t' ht' => ?_,
@@ -546,9 +528,9 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
     · rw [Cslib.CellProbe.Randomized.Scheme.padCells_step, hmem_eq t' ht',
         RandProbeTree.run_padCells, PMF.map_comp]
       have hcomp :
-          ((P.step o).run (unpad t'.mem)).map
+          ((P.step o).run (unpad t'.data)).map
             (Prod.fst ∘ fun ((a, m₁), p) => ((a, padMem h m₁), p)) =
-          (((P.step o).run (unpad t'.mem)).map Prod.fst).map
+          (((P.step o).run (unpad t'.data)).map Prod.fst).map
             (fun (a, m₁) => (a, padMem h m₁)) := by
         rw [PMF.map_comp]; rfl
       rw [hcomp, hmarg, PMF.map_comp]
@@ -558,8 +540,8 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
       obtain ⟨hdstep, hqrep⟩ := hq_step q hq
       exact ⟨hdstep, q.mem, rfl, hqrep⟩
   · rw [SeedCoupled.tsum_bind_map_amortized ν' unpadState μ_step (fun _ => padOutcome)
-      (fun t => (P.step o).expectedProbes t.mem)
-      (fun t' => ((P.padCells h).step o).expectedProbes t'.mem)
+      (fun t => (P.step o).expectedProbes t.data)
+      (fun t' => ((P.padCells h).step o).expectedProbes t'.data)
       (fun q => (C.potential q.seed q.mem : ℝ≥0∞))
       (fun q' => (C.potential q'.seed (unpad q'.mem) : ℝ≥0∞))
       (fun t' ht' => by
@@ -607,7 +589,7 @@ theorem padCells_singleState (h : cells ≤ cells') (C : StateTransitionImpl D P
 /-! ### Multi-operation expected-amortized sequence bounds -/
 
 private def traceToCoupled {Seed : Type} (u : TraceState Seed D cells w) :
-    CoupledState Seed D.State cells w :=
+    CoupledState Seed D.State (Mem cells w) :=
   ⟨u.seed, u.state, u.mem⟩
 
 private theorem steps_trace_amortized (C : StateTransitionImpl D P s₀)
@@ -642,10 +624,11 @@ private theorem steps_trace_amortized (C : StateTransitionImpl D P s₀)
     obtain ⟨hops, htr, _, hrep⟩ := hsupp u hu
     exact ⟨hops, htr, hrep⟩
   | cons o rest ih =>
-    let ν_c : PMF (CoupledState C.Seed D.State cells w) := ν.map traceToCoupled
+    let ν_c : PMF (CoupledState C.Seed D.State (Mem cells w)) := ν.map traceToCoupled
     have hc {u} (hu : u ∈ ν.support) : traceToCoupled u ∈ ν_c.support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨u, hu, rfl⟩
-    have hsupp_c (t) (ht : t ∈ ν_c.support) : D.valid t.state o ∧ C.rep t.seed t.state t.mem := by
+    have hsupp_c (t) (ht : t ∈ ν_c.support) :
+        D.valid t.state o ∧ C.rep t.seed t.state t.data := by
       obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
       obtain ⟨_, _, ⟨hvo, _⟩, hrep⟩ := hsupp u hu
       exact ⟨hvo, hrep⟩

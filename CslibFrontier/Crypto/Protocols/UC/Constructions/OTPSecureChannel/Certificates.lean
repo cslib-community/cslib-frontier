@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -516,10 +517,9 @@ private theorem isOraclePPTOn_simNet (P : PadScheme) {gen : ℕ → ProbComp (Li
         pure (padRealPort.reply (.inr (subRToHet y.1)), encPadSimState y.2)).of_eq fun c => ?_
   rcases c with ⟨p, q, s⟩
   rcases q with b | a <;>
-    simp only [subQToHet, subRToHet, padSimWith, StateT.run, ProbOracleComp.lowerWith,
+    uc_norm [subQToHet, subRToHet, padSimWith, StateT.run, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map, ProbOracleComp.simulate_sample,
-      ProbOracleComp.simulate_pure, PadSimState.stepSub_eq_pure, ProbOracleComp.sample_pure,
-      pure_bind, map_bind, map_pure, stepSubPSum, PadSimState.stepSubP] <;> rfl
+      ProbOracleComp.simulate_pure, PadSimState.stepSub_eq_pure, stepSubPSum, PadSimState.stepSubP]
 
 private theorem isOraclePPTOn_cleanHandle (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : IsOraclePPTOn
@@ -563,11 +563,10 @@ private theorem isOraclePPTOn_cleanHandle (P : PadScheme) {gen : ℕ → ProbCom
                 (((padSimWith P gen x.1.secParam x.1.corrupted).handle
                   (.inr (subQToHet sub))).run s)))).of_eq fun x => ?_
   rcases padRealPort.queryDecoder.decode x.2.1.2 with _ | q
-  · simp only [Sum.elim_inl, padSimWith, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_pure]; rfl
+  · uc_norm [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
   · rcases q with ⟨⟩ | ⟨j, a⟩
-    · simp only [Sum.elim_inr, PadHetNetQ.equivSum, Equiv.coe_fn_mk, Sum.elim_inl, padSimWith,
-        StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]; rfl
+    · uc_norm [PadHetNetQ.equivSum, padSimWith, StateT.run, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_pure]
     · fin_cases j <;> rfl
 private theorem poly_initial : IsPPTOn encP encBits (fun p => encPadSimState <$>
     (pure (PadSimState.initial p.secParam p.corrupted) : ProbComp PadSimState)) := by
@@ -588,9 +587,8 @@ private theorem support_padSimWith_handle {P : PadScheme} {gen : ℕ → ProbCom
   rcases q with _ | ⟨⟩ | ⟨j, a⟩
   · exact .inl (OracleComp.eq_of_mem_supportWith_pure hy)
   · exact .inr (.inl (OracleComp.eq_of_mem_supportWith_pure hy))
-  simp only [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_sample, PadSimState.stepSub_eq_pure, ProbOracleComp.sample_pure,
-    pure_bind] at hy
+  uc_norm [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_sample, PadSimState.stepSub_eq_pure] at hy
   obtain ⟨st, _, h1⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
   obtain ⟨got, _, h2⟩ := OracleComp.mem_supportWith_bind_iff.mp h1
   obtain ⟨c, _, h3⟩ := OracleComp.mem_supportWith_bind_iff.mp h2
@@ -749,18 +747,17 @@ theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (L
   have hmem : ((.inr (.inr ⟨(1 : Fin 2), .inr (some w)⟩) : PadRealR), s.observe ∅ st) ∈
       OracleComp.support (ProbOracleComp.lowerWith smtIf 0
         (((padSimWith P gen 0 ∅).handle (.inr (.sub 1 (.inr .leak)))).run s)) := by
-    simp only [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    uc_norm [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, ProbOracleComp.simulate_sample,
-      WordInterface.lowerQuery, smtIf, WordInterface.net, queryNet, PadSimState.stepSub_eq_pure,
-      ProbOracleComp.sample_pure, pure_bind]
-    refine OracleComp.mem_supportWith_bind_iff.mpr ⟨st, OracleComp.mem_supportWith_map_iff.mpr
-      ⟨_, OracleComp.mem_supportWith_map_iff.mpr ⟨_, OracleComp.mem_supportWith_map_iff.mpr ⟨[],
-        by simp only [ProbOracleComp.query, OracleComp.supportWith_query, Set.mem_univ], rfl⟩,
-        rfl⟩, rfl⟩, ?_⟩
-    simp only [show (s.observe ∅ st).needsCt ∅ st = false from rfl, Bool.false_and, ↓reduceIte,
-      Bool.false_eq_true, padFetch, PadSimState.materialise, PadSimState.stepSubP, authRouted,
-      routedPure_inr, AuthState.backdoor, show (s.observe ∅ st).flush P 0 ∅ = [] from rfl,
-      queryNetAll, List.foldlM_nil, ProbOracleComp.simulate_pure, pure_bind]; rfl
+      WordInterface.lowerQuery, smtIf, WordInterface.net, queryNet, PadSimState.stepSub_eq_pure]
+    refine OracleComp.mem_supportWith_bind_iff.mpr ⟨[],
+      by simp only [ProbOracleComp.query, OracleComp.supportWith_query, Set.mem_univ], ?_⟩
+    uc_norm [List.take_nil, show padStatus (smtNet.replyDecoder.decode []) = st from rfl,
+      show (s.observe ∅ st).needsCt ∅ st = false from rfl, Bool.false_and,
+      ↓reduceIte, Bool.false_eq_true, padFetch, PadSimState.materialise, PadSimState.stepSubP,
+      authRouted, routedPure_inr, AuthState.backdoor,
+      show (s.observe ∅ st).flush P 0 ∅ = [] from rfl, queryNetAll, List.foldlM_nil,
+      ProbOracleComp.simulate_pure, OracleComp.supportWith_pure, Set.mem_singleton_iff]
   have hlen := hle p (.inr (.sub 1 (.inr .leak))) s _ hmem
   enc_len [WordInterface.net, padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum,
     Equiv.coe_fn_mk, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, authIdealNetPort,
@@ -828,8 +825,9 @@ theorem eval_exec_padSimCleanWith_eq (P : PadScheme) (gen : ℕ → ProbComp (Li
       exact congrArg (fun prog => Equiv.prodAssoc _ _ _ <$> (corruptRouter C
         ((fsmt P.msgDom).toProtocol κ C)).runFrom (liftNet prog) f)
         (by change ((padSimWith P gen κ C).handle q).run (s.clean P κ C) = _; rw [hs])
-    erw [PMF.pure_bind, heq]; exact (PMF.bind_pure _).symm.trans (congrArg (PMF.bind _)
-      (funext fun y => (PMF.pure_map (fun s₁ => (y.1, s₁)) y.2).symm))
+    uc_norm
+    erw [heq]
+    exact (PMF.bind_pure _).symm
   · rintro q ⟨s, f⟩ hs y hy; rcases q with ⟨i, x⟩ | qL | ⟨⟩ | ⟨j, a⟩
     · by_cases hi : i ∈ C <;> [rw [padIdealMachine_handle_inl_of_mem P gen κ C hi x s f] at hy;
         rw [padIdealMachine_handle_inl_of_notMem P gen κ C hi x s f] at hy] <;>
@@ -842,11 +840,9 @@ theorem eval_exec_padSimCleanWith_eq (P : PadScheme) (gen : ℕ → ProbComp (Li
       obtain ⟨c, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
       exact clean_stepSubP (clean_materialise hs _ _ c) j a
   · intro x hx
-    change x ∈ (ProbComp.eval ((pure ({ secParam := κ } : SmtState) : ProbComp SmtState) >>=
-      fun sP => (pure (PadSimState.initial κ C) : ProbComp PadSimState) >>= fun sA =>
-        pure (sA, sP))).support at hx
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hx
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx; exact clean_initial P κ C
+    uc_norm [padIdealMachine, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+      IdealFunctionality.toProtocol, corruptRouter, fsmt, padSimWith] at hx
+    exact (PMF.mem_support_pure_iff _ _).mp hx ▸ clean_initial P κ C
 
 /-- **Pointwise exact output-law equality for every adversary.** For every `P`, arbitrary adversary
 `A`, static corruption set `C`, environment `Z`, security parameter `κ`, and auxiliary word `z`,

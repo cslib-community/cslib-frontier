@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Matrix rank as a spectral point on two parties
@@ -43,11 +44,8 @@ private theorem localApply_matrix {s t : PartyTensor K (Fin 2)}
     localApply L t.entry ((piFinTwoEquiv s.Index).symm (x, y)) =
       (Matrix.of (L 0) * t.toMatrix * (Matrix.of (L 1))ᵀ) x y := by
   rw [localApply, ← (piFinTwoEquiv t.Index).symm.sum_comp, Fintype.sum_prod_type_right]
-  simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.of_apply, Finset.sum_mul,
-    Fin.prod_univ_two]
-  exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => by
-    change (L 0 x i * L 1 y j) * t.toMatrix i j = L 0 x i * t.toMatrix i j * L 1 y j
-    ring
+  sum_ring [toMatrix, Matrix.mul_apply, Matrix.transpose_apply, Matrix.of_apply,
+    Fin.prod_univ_two, piFinTwoEquiv_symm_apply, Fin.cons_zero, Fin.cons_one]
 
 private theorem rank_le_of_cover {κ : Type} [Fintype κ] (s : PartyTensor K (Fin 2))
     (b : κ → PartyTensor K (Fin 2)) (h : s.CoveredBy b) :

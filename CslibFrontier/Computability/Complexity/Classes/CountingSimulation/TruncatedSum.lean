@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedAlgorithm
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.ModEq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -145,11 +145,9 @@ theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwo
         cs.time c ≤ (count c + 1) * (K * ((encC c).length + 1) ^ K *
             2 ^ (K * s c / Nat.sqrt (Nat.log 2 (s c)))) ∧
           cs.space c ≤ K * ((encC c).length + 1) ^ K := by
-  have hfst : ComputableInPolyTime (fun q : C × ℕ => q.1) (encProd encC encNat) encC :=
-    ComputableInPolyTime.fst encC encNat
+  have hfst : ComputableInPolyTime (fun q : C × ℕ => q.1) (encProd encC encNat) encC := by polytime
   have hpost : ComputableInPolyTime (fun p : List ℕ × C => p.1.sum % modulus p.2)
-      (encProd (encList encNat) encC) encNat :=
-    ComputableInPolyTime.binary_mod' (binary_sum.comp (.fst _ _)) (hmodulus.comp (.snd _ _))
+      (encProd (encList encNat) encC) encNat := by polytime
   let cr : NativeCertificate (fun q : C × ℕ => truncCoeffSum entry (build q) % modulus q.1)
       (encProd encC encNat) encNat :=
     ((NativeCertificate.ofPolyTime hpost).comp

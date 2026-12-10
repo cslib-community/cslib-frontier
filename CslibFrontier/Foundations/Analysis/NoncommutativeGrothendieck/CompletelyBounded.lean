@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.MatrixSpectral
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.LinearMap
 
 /-!
@@ -157,9 +158,7 @@ private theorem norm_matrixAmplify_le_sum_basis (k : ℕ) (Φ : Matrix m m ℂ �
         sum_le_sum fun i _ => sum_le_sum fun j _ =>
           (Matrix.l2_opNorm_kronecker_le _ _).trans
             (mul_le_mul_of_nonneg_right (norm_matSlice_le Z i j) (norm_nonneg _))
-    _ = (∑ i : m, ∑ j : m, ‖Φ (Matrix.single i j (1 : ℂ))‖) * ‖Z‖ := by
-        rw [sum_mul]; refine sum_congr rfl fun _ _ => ?_
-        rw [sum_mul]; exact sum_congr rfl fun _ _ => mul_comm _ _
+    _ = (∑ i : m, ∑ j : m, ‖Φ (Matrix.single i j (1 : ℂ))‖) * ‖Z‖ := by sum_ring
 
 /-- The **completely bounded norm** `‖Φ‖_{cb} = ⨆ k, ‖matrixAmplify (k + 1) Φ‖` of a linear map
 between finite-dimensional complex matrix C*-algebras [Paulsen2002]. -/
@@ -563,17 +562,9 @@ private theorem norm_bilinAmplify_le_sum_basis (k : ℕ)
           ∑ a : n, ∑ b : n, Y (r, a) (q, b) • Matrix.single a b (1 : ℂ) := by
         simpa only [Matrix.smul_single, smul_eq_mul, mul_one, Matrix.of_apply] using
           Matrix.matrix_eq_sum_single (Matrix.of fun a b => Y (r, a) (q, b))
-      rw [hX]
-      simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul]
-      refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-      rw [hY]
-      simp only [map_sum, map_smul, smul_eq_mul, mul_sum]
-      exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
-    simp_rw [hterm]
-    rw [sum_comm]; refine sum_congr rfl fun _ _ => by
-      rw [sum_comm]; refine sum_congr rfl fun _ _ => by
-        rw [sum_comm]; refine sum_congr rfl fun _ _ => by
-          rw [sum_comm]; exact sum_congr rfl fun _ _ => (mul_sum _ _ _).symm
+      rw [hX, hY]
+      sum_ring [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul]
+    sum_ring [hterm]
   rw [hexp]
   calc ‖∑ i : m, ∑ j : m, ∑ a : n, ∑ b : n,
           B (Matrix.single i j (1 : ℂ)) (Matrix.single a b (1 : ℂ)) •
@@ -714,13 +705,9 @@ private theorem bilinAmplify_sandwiched_eq (k : ℕ) (ξ : m → ℂ) (M : Matri
   simp only [bilinAmplify, sandwichedBilin, LinearMap.coe_mk, AddHom.coe_mk, Matrix.of_apply,
     Matrix.mul_apply, Fintype.sum_prod_type, hLX, hMYR, hYR, dotProduct, mulVec, Pi.star_apply]
   refine sum_congr rfl fun r _ => ?_
-  simp_rw [sum_mul, mul_sum, mul_assoc]
-  trans ∑ i : m, ∑ j : m, ∑ l : n, ∑ t : n,
-      star (ξ i) * (X (p, i) (r, j) * (M j l * (Y (r, l) (q, t) * η t)))
-  · refine sum_congr rfl fun i _ => ?_
-    rw [sum_comm]
-    exact (sum_congr rfl fun l _ => sum_comm).trans sum_comm
-  · exact sum_comm
+  simp_rw [sum_mul]
+  conv_rhs => rw [sum_comm]
+  sum_ring
 
 private theorem l2_opNorm_colDiag_le (k : ℕ) {p : Type*} [Fintype p] (η : p → ℂ) :
     ‖(Matrix.of fun (pi : Fin k × p) (q : Fin k) => if pi.1 = q then η pi.2 else 0)‖ ≤

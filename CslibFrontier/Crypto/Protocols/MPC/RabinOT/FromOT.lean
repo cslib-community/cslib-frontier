@@ -148,7 +148,6 @@ private theorem perfectSemiHonestPrivate_rabinOT_of_evalWith {k : ℕ} {M : Type
   change (ProbComp.eval (rabinOTWorld () x)).bind _ = _
   rw [eval_rabinOTWorld, PMF.bind_map]
   simp only [rabinOTSim, pmf_norm, ProbComp.eval_uniform]
-  rw [PMF.map]
   relabel_uniform rabinOTCoinEquiv with p
   obtain ⟨u, v⟩ := p
   simp only [Prod.map, id, rabinOTCoinEquiv]

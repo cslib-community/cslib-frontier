@@ -28,6 +28,7 @@ public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Order.Interval.Finset.Nat
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Lemmas
@@ -616,11 +617,8 @@ private noncomputable def shiftedCyclotomicInt (p : ℕ) : Polynomial ℤ :=
 private theorem X_mul_shiftedCyclotomicInt (p : ℕ) :
     Polynomial.X * shiftedCyclotomicInt p = (1 + Polynomial.X : Polynomial ℤ) ^ p - 1 := by
   rw [add_comm (1 : Polynomial ℤ) Polynomial.X, add_pow, Finset.sum_range_succ']
-  simp only [one_pow, mul_one, pow_zero, Nat.choose_zero_right, Nat.cast_one, add_sub_cancel_right,
-    shiftedCyclotomicInt, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  rw [Polynomial.C_eq_natCast, pow_succ']
-  ring
+  sum_ring [one_pow, pow_zero, Nat.choose_zero_right, Nat.cast_one, add_sub_cancel_right,
+    shiftedCyclotomicInt, Polynomial.C_eq_natCast, pow_succ']
 
 private theorem shiftedCyclotomicInt_coeff {p : ℕ} (s : ℕ) :
     (shiftedCyclotomicInt p).coeff s = if s < p then ((p.choose (s + 1) : ℕ) : ℤ) else 0 := by
@@ -2519,15 +2517,11 @@ theorem cyclotomicPrimeDFTSquare_choose_rigidity_lb {p r : ℕ} (hp : p.Prime) (
       fun i j => by
         dsimp only [B', C', M']
         rw [Matrix.mul_apply]
-        simp only [Matrix.of_apply, Matrix.map_apply, Rat.coe_castHom, Finset.sum_mul]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun s _ => ?_
-        have hbij : B (s, i) j = ∑ t : Fin B.rank, C (s, i) t * M t j := by
+        have hbij (s : Fin (p - 1)) : B (s, i) j = ∑ t : Fin B.rank, C (s, i) t * M t j := by
           conv_lhs => rw [hCM]
           rw [Matrix.mul_apply]
-        rw [hbij, Rat.cast_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun t _ => ?_
-        rw [Rat.cast_mul, mul_right_comm]
+        sum_ring [Matrix.of_apply, Matrix.map_apply, Rat.coe_castHom, hbij, Rat.cast_sum,
+          Rat.cast_mul]
     have hs₀_le_B' : s₀ ≤ diffCount (rootDFTMatrix L p ζ) B' := rigidity_le hB'_rank
     rw [diffCount_eq_card_filter] at hs₀_le_B' ⊢
     have hdirty_fiber :
@@ -2561,13 +2555,7 @@ theorem cyclotomicPrimeDFTSquare_choose_rigidity_lb {p r : ℕ} (hp : p.Prime) (
             cyclotomicPrimeDFT ℚ p (s, ij.fst) ij.snd ≠ B (s, ij.fst) ij.snd).card) =
         (Finset.univ.filter fun sij : (Fin (p - 1) × Fin p) × Fin p =>
           cyclotomicPrimeDFT ℚ p sij.fst sij.snd ≠ B sij.fst sij.snd).card := by
-      simp_rw [Finset.card_filter]
-      rw [Fintype.sum_prod_type]
-      symm
-      rw [Fintype.sum_prod_type]
-      simp_rw [Fintype.sum_prod_type]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun i _ => Finset.sum_comm
+      sum_ring [Finset.card_filter, Fintype.sum_prod_type]
     exact hs₀_le_B'.trans (hdirty_fiber.trans_eq hsum_eq)
   refine ⟨s₀, hs₀_le, le_rigidity_iff.mpr fun Bsq hBsq => ?_, hs₀_sss⟩
   let e_sp : Fin (p - 1) × Fin p ≃ Fin ((p - 1) * p) :=

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.RingTheory.MvPolynomial.Basic
 
 /-!
@@ -184,18 +185,13 @@ theorem exists_mem_support_shift_card_lt {γ : σ → R} {k w : ℕ} (hw : w < 2
     refine (mul_eq_zero.1 ?_).resolve_left (mem_support_iff.1 hm₀)
     calc G.coeff m₀ * ∑ T : Y.powerset, c T • ∏ j ∈ (T : Finset σ), (-γ j)
         = ∑ T : Y.powerset, c T • (G.coeff m₀ * ∏ j ∈ (T : Finset σ), (-γ j)) := by
-          rw [mul_sum]
-          exact sum_congr rfl fun T _ => mul_smul_comm _ _ _
+          sum_ring [Algebra.smul_def]
       _ = ∑ T : Y.powerset, c T •
             ∑ i, aeval b (q i) * algebraMap F R ((p i).coeff (ind (Y \ (T : Finset σ)))) :=
           sum_congr rfl fun T _ => by rw [hcoef T (mem_powerset.1 T.property)]
       _ = ∑ i, algebraMap F R (∑ T : Y.powerset, (p i).coeff (ind (Y \ (T : Finset σ))) * c T) *
             aeval b (q i) := by
-          simp only [smul_sum, map_sum, sum_mul]
-          rw [sum_comm]
-          refine sum_congr rfl fun i _ => sum_congr rfl fun T _ => ?_
-          rw [Algebra.smul_def, map_mul]
-          ring
+          sum_ring [Algebra.smul_def, map_sum, map_mul]
       _ = 0 := by simp only [hΛ, map_zero, zero_mul, sum_const_zero]
   refine hc0 (funext fun T => ?_)
   have h := hγ Y hYk (fun T => if h : T ∈ Y.powerset then (-1) ^ T.card * c ⟨T, h⟩ else 0) ?_

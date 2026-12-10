@@ -16,6 +16,7 @@ public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -262,13 +263,8 @@ theorem kwPayoff_eq_trace {X : Type*} [Fintype X] {d : ℕ}
   refine sum_congr rfl fun x _ => ?_
   rw [Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul]
   congr 1
-  simp only [leverageScore, Matrix.trace, Matrix.diag_apply, Matrix.mul_apply,
+  sum_ring [leverageScore, Matrix.trace, Matrix.diag_apply, Matrix.mul_apply,
     Matrix.vecMulVec_apply, dotProduct, mulVec, B]
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun j _ => ?_
-  rw [Finset.mul_sum]
-  refine sum_congr rfl fun i _ => ?_
-  ring
 
 /-- **Diagonal trace identity**: `∑ x, μ x * leverageScore φ μ x = d` whenever `M(μ) ≻ 0`. -/
 theorem kwPayoff_self {X : Type*} [Fintype X] {d : ℕ}
@@ -657,13 +653,9 @@ private theorem kwPayoff_le_waterFilling_bound {X : Type*} [Fintype X] {d : ℕ}
     (φ : X → Fin d → ℝ) {u μ ν : X → ℝ} (hν : ν ∈ cappedProbPolytope u) (lam : ℝ) :
     kwPayoff φ μ ν ≤ lam + ∑ x : X, u x * max (leverageScore φ μ x - lam) 0 := by
   have h1 : kwPayoff φ μ ν = lam + ∑ x : X, ν x * (leverageScore φ μ x - lam) := by
-    rw [kwPayoff]
-    have h2 : ∑ x : X, ν x * (leverageScore φ μ x - lam) =
-        (∑ x : X, ν x * leverageScore φ μ x) - lam * ∑ x : X, ν x := by
-      rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-      exact sum_congr rfl fun _ _ => by ring
-    rw [hν.2, mul_one] at h2
-    linarith
+    calc kwPayoff φ μ ν
+        = lam * ∑ x : X, ν x + ∑ x : X, ν x * (leverageScore φ μ x - lam) := by sum_ring [kwPayoff]
+      _ = lam + ∑ x : X, ν x * (leverageScore φ μ x - lam) := by rw [hν.2, mul_one]
   have h2 : ∑ x : X, ν x * (leverageScore φ μ x - lam) ≤
       ∑ x : X, u x * max (leverageScore φ μ x - lam) 0 := by
     refine sum_le_sum fun x _ => ?_
@@ -894,8 +886,7 @@ private theorem deltaSmooth_tail_mass_le {X : Type*} [Fintype X] {d : ℕ}
           ((sub_le_sub_right (mem_filter.1 hx).2 _).trans (le_max_left _ _))
           (div_pos (hν_pos x) hδ_pos).le
       have h2 : ∑ x ∈ St, (ν₀ x / δ) * (t - S.threshold) =
-          (t - S.threshold) * (∑ x ∈ St, ν₀ x) / δ := by
-        rw [← Finset.sum_mul, ← Finset.sum_div]; ring
+          (t - S.threshold) * (∑ x ∈ St, ν₀ x) / δ := by sum_ring
       linarith [S.waterFilling_eq]
     have h3 : (t - S.threshold) * (∑ x ∈ St, ν₀ x) ≤ δ * ((d : ℝ) - S.threshold) := by
       linarith [(div_le_iff₀ hδ_pos).1 hwf_le]

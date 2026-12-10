@@ -23,6 +23,7 @@ import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
@@ -198,7 +199,7 @@ theorem preservesLeftZeroSum_matSub {w : ℕ} {A B : Fin w → Fin w → ℝ}
   intro u hu
   have hrew : ∑ j, ∑ i, u i * matSub A B i j =
       (∑ j, ∑ i, u i * A i j) - (∑ j, ∑ i, u i * B i j) := by
-    simp only [matSub, mul_sub, sum_sub_distrib]
+    sum_ring [matSub]
   rw [hrew, hA u hu, hB u hu, sub_self]
 
 theorem bilinearBoundOnZeroSum_mono {w : ℕ} {M : Fin w → Fin w → ℝ} {c₁ c₂ : ℝ}
@@ -243,8 +244,7 @@ theorem sqrt_sum_vecMul_sq_le_of_bilinearBound {w : ℕ} {M : Fin w → Fin w �
   have hform : ∑ j, y j ^ 2 = ∑ i, ∑ j, u i * M i j * y j := by
     calc ∑ j, y j ^ 2 = ∑ j, (∑ i, u i * M i j) * y j :=
           sum_congr rfl fun j _ => sq (y j)
-      _ = ∑ j, ∑ i, u i * M i j * y j := sum_congr rfl fun j _ => sum_mul ..
-      _ = ∑ i, ∑ j, u i * M i j * y j := sum_comm
+      _ = ∑ i, ∑ j, u i * M i j * y j := by sum_ring
   have hle : ∑ j, y j ^ 2 ≤ c * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, y j ^ 2) := by
     calc ∑ j, y j ^ 2 = ∑ i, ∑ j, u i * M i j * y j := hform
       _ ≤ |∑ i, ∑ j, u i * M i j * y j| := le_abs_self _
@@ -268,18 +268,12 @@ theorem bilinearBoundOnZeroSum_matMul {w : ℕ} {A B : Fin w → Fin w → ℝ} 
   have hy0 : ∑ m, y m = 0 := hpres u hu
   have hrew : ∑ i, ∑ j, u i * matMul A B i j * v j = ∑ m, ∑ j, y m * B m j * v j := by
     calc ∑ i, ∑ j, u i * (∑ m, A i m * B m j) * v j
-        = ∑ i, ∑ j, ∑ m, u i * A i m * B m j * v j :=
-          sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
-            rw [mul_sum, sum_mul]
-            exact sum_congr rfl fun m _ => by ring
+        = ∑ i, ∑ j, ∑ m, u i * A i m * B m j * v j := by sum_ring
       _ = ∑ m, ∑ i, ∑ j, u i * A i m * B m j * v j := by
           calc _ = ∑ i, ∑ m, ∑ j, u i * A i m * B m j * v j :=
                 sum_congr rfl fun _ _ => sum_comm
             _ = _ := sum_comm
-      _ = ∑ m, ∑ j, ∑ i, u i * A i m * B m j * v j := sum_congr rfl fun _ _ => sum_comm
-      _ = ∑ m, ∑ j, (∑ i, u i * A i m) * B m j * v j :=
-          sum_congr rfl fun m _ => sum_congr rfl fun j _ => by
-            rw [sum_mul, sum_mul]
+      _ = ∑ m, ∑ j, (∑ i, u i * A i m) * B m j * v j := by sum_ring
   rw [hrew]
   have h1 := hB y v hy0 hv
   have h2 := sqrt_sum_vecMul_sq_le_of_bilinearBound hc₁ hpres hA hu
@@ -323,16 +317,11 @@ theorem abs_acceptProb_sub_le_of_bilinearBound {w : ℕ} {M₁ M₂ : Fin w → 
         ∑ j, matSub M₁ M₂ i j * (if acc j = true then (1 : ℝ) else 0) := fun i => by
       simp only [v, mul_sub, sum_sub_distrib, ← sum_mul, hrow i, zero_mul, sub_zero]
     calc ∑ i, ∑ j, u i * matSub M₁ M₂ i j * v j
-        = ∑ i, u i * ∑ j, matSub M₁ M₂ i j * v j :=
-          sum_congr rfl fun i _ => by rw [mul_sum]; exact sum_congr rfl fun j _ => by ring
+        = ∑ i, u i * ∑ j, matSub M₁ M₂ i j * v j := by sum_ring
       _ = ∑ i, u i * ∑ j, matSub M₁ M₂ i j * (if acc j = true then (1 : ℝ) else 0) :=
           sum_congr rfl fun i _ => by rw [h1 i]
       _ = ∑ j, (∑ i, u i * matSub M₁ M₂ i j) * (if acc j = true then (1 : ℝ) else 0) := by
-          simp_rw [mul_sum]
-          rw [sum_comm]
-          refine sum_congr rfl fun j _ => ?_
-          rw [sum_mul]
-          exact sum_congr rfl fun i _ => by ring
+          sum_ring
       _ = ∑ j, (M₁ s₀ j - M₂ s₀ j) * (if acc j = true then (1 : ℝ) else 0) := by
           refine sum_congr rfl fun j _ => ?_
           congr 1
@@ -467,9 +456,7 @@ theorem bilinearBound_inwStepMat_sub_expectMat_perm {V D : Type*} [Fintype V] [F
               rw [mul_expect, expect_mul]
               refine expect_congr rfl fun x _ => ?_
               rw [mul_expect, expect_mul]
-              refine expect_congr rfl fun d _ => ?_
-              rw [mul_sum, sum_mul]
-              exact sum_congr rfl fun m _ => by ring
+              refine expect_congr rfl fun d _ => by sum_ring
           _ = 𝔼 x, 𝔼 d, ∑ i, ∑ j, ∑ m, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
               simp_rw [← expect_sum_comm]
           _ = 𝔼 x, 𝔼 d, ∑ m, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
@@ -485,10 +472,7 @@ theorem bilinearBound_inwStepMat_sub_expectMat_perm {V D : Type*} [Fintype V] [F
             = ∑ m, 𝔼 d, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
               refine sum_congr rfl fun m _ => ?_
               rw [walk_apply, mul_expect]
-              refine expect_congr rfl fun d _ => ?_
-              dsimp only [F, H]
-              rw [sum_mul]
-              exact sum_congr rfl fun i _ => mul_sum ..
+              refine expect_congr rfl fun d _ => by sum_ring [F, H]
           _ = 𝔼 d, ∑ m, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) :=
               (expect_sum_comm ..).symm
       rw [hL, hR]
@@ -499,19 +483,13 @@ theorem bilinearBound_inwStepMat_sub_expectMat_perm {V D : Type*} [Fintype V] [F
         calc (∑ i, ∑ j, u i * (∑ m, (𝔼 x, A x i m) * (𝔼 y, B y m j)) * v j)
             = ∑ i, ∑ j, ∑ m, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) := by
               refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-              rw [mul_sum, sum_mul]
-              refine sum_congr rfl fun m _ => ?_
-              rw [← mul_expect, ← expect_mul]
-              ring
+              sum_ring [← mul_expect, ← expect_mul]
           _ = ∑ i, ∑ m, ∑ j, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) :=
               sum_congr rfl fun _ _ => sum_comm
           _ = ∑ m, ∑ i, ∑ j, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) := sum_comm
       have hR : (∑ m, (𝔼 x, F m x) * (𝔼 y, H m y)) =
           ∑ m, ∑ i, ∑ j, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) := by
-        refine sum_congr rfl fun m _ => ?_
-        dsimp only [F, H]
-        rw [expect_sum_comm, expect_sum_comm, sum_mul]
-        exact sum_congr rfl fun i _ => mul_sum ..
+        sum_ring [F, H, expect_sum_comm]
       rw [hL, hR]
     calc (∑ i, ∑ j, u i * (inwStepMat G A B i j - matMul (expectMat A) (expectMat B) i j) * v j)
         = (∑ i, ∑ j, u i * inwStepMat G A B i j * v j) -
@@ -625,8 +603,7 @@ theorem bilinearBound_inwStepMat_sub_target_perm {V D : Type*} [Fintype V] [None
     have hsum : ∑ m, P₁ i m * P₂ m j - ∑ m, U₁ i m * U₂ m j =
         ∑ m, (P₁ i m - U₁ i m) * (P₂ m j - U₂ m j) +
         (∑ m, (P₁ i m - U₁ i m) * U₂ m j + ∑ m, U₁ i m * (P₂ m j - U₂ m j)) := by
-      rw [← sum_add_distrib, ← sum_add_distrib, ← sum_sub_distrib]
-      exact sum_congr rfl fun m _ => by ring
+      sum_ring
     linarith
   have hcomb := bilinearBoundOnZeroSum_add
     (bilinearBoundOnZeroSum_add hmix hE₁E₂)
@@ -1014,8 +991,8 @@ theorem abs_dens_eval_blocks_sub_le_of_isStepMixing {X : Type} [Fintype X] [None
             simp only [fnMat, ite_mul, one_mul, zero_mul]
             exact (Finset.sum_ite_eq univ ((List.ofFn u).foldlIdx P.stepAt P.start 0)
               (fun j => if P.accept j = true then (1 : ℝ) else 0)).trans (by simp)
-    rw [h1, h2, ← sum_sub_distrib]
-    exact sum_congr rfl fun j _ => by ring
+    rw [h1, h2]
+    sum_ring
   rw [hdens_eq]
   calc |∑ j, (genSymMat T P.stepAt 0 P.start j - uniSymMat P.stepAt 0 (2 ^ k) P.start j) *
           (if P.accept j = true then (1 : ℝ) else 0)|
@@ -1484,9 +1461,7 @@ theorem expect_normSq_fnMat_mulVec_of_isRegular {L w : ℕ} {P : ReadOnceProgram
         refine sum_congr rfl fun s _ => ?_
         rw [expect_sum_comm]
         exact sum_congr rfl fun t _ => (expect_mul ..).symm
-    _ = ∑ t, (∑ s, uniBitMat P.stepAt 0 L s t) * v t ^ 2 := by
-        rw [sum_comm]
-        exact sum_congr rfl fun t _ => (sum_mul ..).symm
+    _ = ∑ t, (∑ s, uniBitMat P.stepAt 0 L s t) * v t ^ 2 := by sum_ring
     _ = ∑ t, v t ^ 2 := by
         simp [sum_uniBitMat_col_of_isRegular hreg L 0]
 

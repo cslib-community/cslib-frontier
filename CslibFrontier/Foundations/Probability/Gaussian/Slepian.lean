@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.ParametricIntegral
@@ -280,14 +281,9 @@ private theorem integral_linear_mul_prod_profile {α κ : Type*} [Fintype α]
             gcongr
             exact (abs_sub _ _).trans (by gcongr; exact abs_sum_mul_le_sum_abs (hb j) ω)
       _ = _ := by
-          simp only [mul_one, mul_add, Finset.sum_add_distrib, ← Finset.mul_sum,
-            Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-          ring
+          sum_ring [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
   rw [integral_sum_mul_mul_pi_gaussianReal a hdG hG_int hzG_int hdG_int]
-  refine integral_congr_ae (ae_of_all _ fun ω => ?_)
-  simp only [dG, Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun γ _ => by ring
+  refine integral_congr_ae (ae_of_all _ fun ω => by sum_ring [dG])
 
 /-- **Kahane–Stein nonnegativity of the mollified orthant derivative**: if linear Gaussian forms
 `W_i = ∑_γ b_{i,γ} ω_γ` and `W'_i = ∑_γ a_{i,γ} ω_γ` (`|a_{i,γ}|, |b_{i,γ}| ≤ 1`) satisfy
@@ -390,10 +386,8 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
     simp [W, α, Fintype.sum_sum_type, bCoeff, PiLp.inner_apply, mul_comm]
   have hdot_off (i j : κ) (τ : ℝ) :
       ∑ γ, aCoeff i τ γ * bCoeff j τ γ = sin τ * cos τ * (⟪u i, u j⟫ - ⟪v i, v j⟫) := by
-    simp only [α, Fintype.sum_sum_type, aCoeff, bCoeff, Sum.elim_inl, Sum.elim_inr,
-      PiLp.inner_apply, RCLike.inner_apply, conj_trivial, mul_sub, Finset.mul_sum]
-    rw [sub_eq_neg_add, ← Finset.sum_neg_distrib]
-    congr 1 <;> exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [α, Fintype.sum_sum_type, aCoeff, bCoeff, Sum.elim_inl, Sum.elim_inr,
+      PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
   have hdot_diag (i : κ) (τ : ℝ) : ∑ γ, aCoeff i τ γ * bCoeff i τ γ = 0 := by
     rw [hdot_off, real_inner_self_eq_norm_sq, real_inner_self_eq_norm_sq, hu, hv, sub_self,
       mul_zero]

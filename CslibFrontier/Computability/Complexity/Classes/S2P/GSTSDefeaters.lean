@@ -23,16 +23,12 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Complexity.Reduction.Levin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -259,47 +255,34 @@ private theorem pinCNF_mem_SAT_iff_pinEval {ψ : CNF ℕ} {α : List Bool}
     simp only [List.getElem_zip, pinAssign]
     rw [(CNF.nodup_distinctVars ψ).idxOf_getElem j hjv, List.getD_eq_getElem _ _ hjα]
 
-private theorem computableInPolyTime_pinCNF :
-    ComputableInPolyTime (fun p : CNF ℕ × List Bool => pinCNF p.1 p.2)
-      (encProd encCNF encBits) encCNF := by
-  have hvs : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1.distinctVars)
-      (encProd encCNF encBits) (encList encNat) :=
-    SAT.computableInPolyTime_distinctVars.comp (ComputableInPolyTime.fst encCNF encBits)
-  have hα : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.2)
-      (encProd encCNF encBits) (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (ComputableInPolyTime.snd encCNF encBits)
-  have hzip : ComputableInPolyTime (fun p : CNF ℕ × List Bool => List.zip p.1.distinctVars p.2)
-      (encProd encCNF encBits) (encList (encProd encNat encBool)) :=
-    (ComputableInPolyTime.zip encNat encBool).comp (hvs.prod hα)
-  have hunits : ComputableInPolyTime
-      (fun p : CNF ℕ × List Bool => (List.zip p.1.distinctVars p.2).map fun l => [l])
-      (encProd encCNF encBits) encCNF := by
-    have hsing : ComputableInPolyTime (fun l : Literal ℕ => ([l] : Clause ℕ))
-        (encProd encNat encBool) (encList (encProd encNat encBool)) :=
-      ComputableInPolyTime.cons' ComputableInPolyTime.id' (ComputableInPolyTime.const [])
-    exact (ComputableInPolyTime.map hsing).comp hzip
-  exact ComputableInPolyTime.listAppend' hunits (ComputableInPolyTime.fst encCNF encBits)
+@[local fun_prop]
+private theorem computableInPolyTime_pinCNF {γ : Type} {encIn : γ ↪ List Bool}
+    {φ : γ → CNF ℕ} {α : γ → List Bool}
+    (hφ : ComputableInPolyTime φ encIn encCNF)
+    (hα : ComputableInPolyTime α encIn encBits) :
+    ComputableInPolyTime (fun x => pinCNF (φ x) (α x)) encIn encCNF := by
+  have _ : ComputableInPolyTime (fun x => List.zip (φ x).distinctVars (α x))
+      encIn (encList (encProd encNat encBool)) :=
+    (ComputableInPolyTime.zip encNat encBool).comp
+      ((SAT.computableInPolyTime_distinctVars.comp hφ).prod
+        (ComputableInPolyTime.bitsToList.comp hα))
+  polytime [pinCNF]
 
-private theorem computableInPolyTime_pinAssign :
-    ComputableInPolyTime (fun p : (CNF ℕ × List Bool) × ℕ => pinAssign p.1.1 p.1.2 p.2)
-      (encProd (encProd encCNF encBits) encNat) encBool := by
-  have hvs : ComputableInPolyTime (fun p : (CNF ℕ × List Bool) × ℕ => p.1.1.distinctVars)
-      (encProd (encProd encCNF encBits) encNat) (encList encNat) :=
-    SAT.computableInPolyTime_distinctVars.comp
-      ((ComputableInPolyTime.fst encCNF encBits).comp
-        (ComputableInPolyTime.fst (encProd encCNF encBits) encNat))
-  have hidx := ComputableInPolyTime.idxOfWithInput hvs
-    (ComputableInPolyTime.snd (encProd encCNF encBits) encNat)
-  have hα : ComputableInPolyTime (fun p : (CNF ℕ × List Bool) × ℕ => p.1.2)
-      (encProd (encProd encCNF encBits) encNat) encBits :=
-    (ComputableInPolyTime.snd encCNF encBits).comp
-      (ComputableInPolyTime.fst (encProd encCNF encBits) encNat)
-  exact ComputableInPolyTime.bitsGetDWithInput hα hidx false
+@[local fun_prop]
+private theorem computableInPolyTime_pinAssign {γ : Type} {encIn : γ ↪ List Bool}
+    {φ : γ → CNF ℕ} {α : γ → List Bool} {v : γ → ℕ}
+    (hφ : ComputableInPolyTime φ encIn encCNF)
+    (hα : ComputableInPolyTime α encIn encBits)
+    (hv : ComputableInPolyTime v encIn encNat) :
+    ComputableInPolyTime (fun x => pinAssign (φ x) (α x) (v x)) encIn encBool := by
+  have _ := SAT.computableInPolyTime_distinctVars
+  polytime [pinAssign]
 
+@[local fun_prop]
 private theorem computableInPolyTime_pinEval :
-    ComputableInPolyTime pinEval (encProd encCNF encBits) encBool := by
-  exact CNF.computableInPolyTime_eval (encV := encNat)
-    (ComputableInPolyTime.fst encCNF encBits) computableInPolyTime_pinAssign
+    ComputableInPolyTime pinEval (encProd encCNF encBits) encBool :=
+  CNF.computableInPolyTime_eval (encV := encNat) (ComputableInPolyTime.fst encCNF encBits)
+    (computableInPolyTime_pinAssign (by polytime) (by polytime) (by polytime))
 
 /-! ### Part 2: Witness encoding, checking, and triple extraction -/
 
@@ -349,28 +332,14 @@ private theorem decodeWit_encodeWit_append {m : ℕ} {ψ : CNF ℕ} {α pad : Li
     rw [hrew, List.drop_left' hpre, List.take_left' hmid]
   simp only [decodeWit, h1, cnfDecoder.decode_enc, hk, h3, List.take_left]
 
-private theorem computableInPolyTime_decodeWit :
-    ComputableInPolyTime (fun p : ℕ × List Bool => decodeWit p.1 p.2)
-      (encProd encUnary encBits) (encProd encCNF encBits) := by
-  have hm := ComputableInPolyTime.fst encUnary encBits
-  have hw := ComputableInPolyTime.snd encUnary encBits
-  have hψ : ComputableInPolyTime (fun p : ℕ × List Bool => cnfDecoder.decode (p.2.take p.1))
-      (encProd encUnary encBits) encCNF :=
-    cnfDecoder.computableInPolyTime.comp (ComputableInPolyTime.bitsTakeWithInput hw hm)
-  have hw2 : ComputableInPolyTime (fun p : ℕ × List Bool => (p.2.drop p.1).take p.1)
-      (encProd encUnary encBits) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsDropWithInput hw hm) hm
-  have hk : ComputableInPolyTime (fun p : ℕ × List Bool => ((p.2.drop p.1).take p.1).count true)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.bitsCountWithInput hw2 (ComputableInPolyTime.const true)
-  have h2m : ComputableInPolyTime (fun p : ℕ × List Bool => 2 * p.1)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hm
-  have hw3 : ComputableInPolyTime (fun p : ℕ × List Bool => (p.2.drop (2 * p.1)).take p.1)
-      (encProd encUnary encBits) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsDropWithInput hw h2m) hm
-  have hα := ComputableInPolyTime.bitsTakeWithInput hw3 hk
-  exact hψ.prod hα
+@[local fun_prop]
+private theorem computableInPolyTime_decodeWit {γ : Type} {encIn : γ ↪ List Bool}
+    {m : γ → ℕ} {w : γ → List Bool}
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime (fun x => decodeWit (m x) (w x)) encIn (encProd encCNF encBits) := by
+  have _ := cnfDecoder.computableInPolyTime
+  polytime [decodeWit]
 
 private def witCheck (D : CNF ℕ → Bool) (m : ℕ) (p : CNF ℕ × List Bool) : Bool :=
   let ψ := p.1
@@ -620,28 +589,16 @@ private theorem padToLen_mem_SAT_iff (m : ℕ) (φ : CNF ℕ) :
     padToLen m φ ∈ SAT ↔ φ ∈ SAT :=
   SAT.satisfiable_pad φ (List.replicate m false)
 
+@[local fun_prop]
 private theorem computableInPolyTime_padToLen {γ : Type} {encIn : γ ↪ List Bool}
     {m : γ → ℕ} {φ : γ → CNF ℕ}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hφ : ComputableInPolyTime φ encIn encCNF) :
     ComputableInPolyTime (fun x => padToLen (m x) (φ x)) encIn encCNF := by
-  have hrep : ComputableInPolyTime (fun x => List.replicate (m x) false) encIn encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp hm
-  exact SAT.computableInPolyTime_pad.comp (hφ.prod hrep)
+  have _ := SAT.computableInPolyTime_pad
+  polytime [padToLen]
 
 /-! ### Part 5: Deterministic poly-time `SAT` and `PSAT` triple defeaters -/
-
-private theorem computableInPolyTime_length_encCNF :
-    ComputableInPolyTime (fun φ : CNF ℕ => (encCNF φ).length) encCNF encUnary :=
-  ComputableInPolyTime.length_bits.comp
-    (ComputableInPolyTime.of_eq (f := encCNF) (encIn := encCNF) (encOut := encBits) fun _ => rfl)
-
-private theorem computableInPolyTime_pinCNF_append {γ : Type} {encIn : γ ↪ List Bool}
-    {φ : γ → CNF ℕ} {α : γ → List Bool} (hφ : ComputableInPolyTime φ encIn encCNF)
-    (hα : ComputableInPolyTime α encIn encBits) (b : Bool) :
-    ComputableInPolyTime (fun x => pinCNF (φ x) (α x ++ [b])) encIn encCNF :=
-  computableInPolyTime_pinCNF.comp
-    (hφ.prod (ComputableInPolyTime.bitsAppend hα (ComputableInPolyTime.const [b])))
 
 private theorem computableInPolyTime_witCheck {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → CNF ℕ → Bool}
@@ -649,31 +606,12 @@ private theorem computableInPolyTime_witCheck {γ : Type} {encIn : γ ↪ List B
     {m : γ → ℕ} (hm : ComputableInPolyTime m encIn encUnary)
     {p : γ → CNF ℕ × List Bool} (hp : ComputableInPolyTime p encIn (encProd encCNF encBits)) :
     ComputableInPolyTime (fun x => witCheck (D x) (m x) (p x)) encIn encBool := by
-  have hψ := (ComputableInPolyTime.fst encCNF encBits).comp hp
-  have hα := (ComputableInPolyTime.snd encCNF encBits).comp hp
-  have hn := (ComputableInPolyTime.length_list encNat).comp
-    (SAT.computableInPolyTime_distinctVars.comp hψ)
-  have hαlen := ComputableInPolyTime.length_bits.comp hα
-  have hcond0 := ComputableInPolyTime.unary_beq (computableInPolyTime_length_encCNF.comp hψ) hm
-  have hlenEq := ComputableInPolyTime.unary_beq hαlen hn
-  have hlenLt := ComputableInPolyTime.unary_lt.comp (hαlen.prod hn)
-  have hDψ := hD.comp (ComputableInPolyTime.id'.prod hψ)
-  have hD0 := hD.comp (ComputableInPolyTime.id'.prod (computableInPolyTime_pinCNF.comp hp))
-  have hDF :=
-    hD.comp (ComputableInPolyTime.id'.prod (computableInPolyTime_pinCNF_append hψ hα false))
-  have hDT :=
-    hD.comp (ComputableInPolyTime.id'.prod (computableInPolyTime_pinCNF_append hψ hα true))
-  have hev := computableInPolyTime_pinEval.comp hp
-  have hc1 := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_not.comp hDψ) hlenEq) hev
-  have hc2 := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' hlenEq hD0) (ComputableInPolyTime.bool_not.comp hev)
-  have hc3 := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and' hlenLt hD0) (ComputableInPolyTime.bool_not.comp hDF))
-    (ComputableInPolyTime.bool_not.comp hDT)
-  exact ComputableInPolyTime.bool_and' hcond0
-    (ComputableInPolyTime.bool_or' (ComputableInPolyTime.bool_or' hc1 hc2) hc3)
+  have _ := SAT.computableInPolyTime_distinctVars
+  have _ := hD.comp (g := fun x => (x, (p x).1)) (by polytime)
+  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 (p x).2)) (by polytime)
+  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 ((p x).2 ++ [false]))) (by polytime)
+  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 ((p x).2 ++ [true]))) (by polytime)
+  polytime [witCheck]
 
 private theorem computableInPolyTime_extractTriple {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → CNF ℕ → Bool}
@@ -683,66 +621,33 @@ private theorem computableInPolyTime_extractTriple {γ : Type} {encIn : γ ↪ L
     {p : γ → CNF ℕ × List Bool} (hp : ComputableInPolyTime p encIn (encProd encCNF encBits)) :
     ComputableInPolyTime (fun x => extractTriple (D x) (fb x) (m x) (p x))
       encIn (encProd encCNF (encProd encCNF encCNF)) := by
-  have hψ : ComputableInPolyTime (fun x => (p x).1) encIn encCNF :=
-    (ComputableInPolyTime.fst encCNF encBits).comp hp
-  have hα : ComputableInPolyTime (fun x => (p x).2) encIn encBits :=
-    (ComputableInPolyTime.snd encCNF encBits).comp hp
-  have hpin0 := computableInPolyTime_pinCNF.comp hp
-  have hpinF := computableInPolyTime_pinCNF_append hψ hα false
-  have hpinT := computableInPolyTime_pinCNF_append hψ hα true
-  have hcond0 := ComputableInPolyTime.unary_beq (computableInPolyTime_length_encCNF.comp hψ) hm
-  have hlenEq := ComputableInPolyTime.unary_beq (ComputableInPolyTime.length_bits.comp hα)
-    ((ComputableInPolyTime.length_list encNat).comp
-      (SAT.computableInPolyTime_distinctVars.comp hψ))
-  have hcond1 := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_not.comp (hD.comp (ComputableInPolyTime.id'.prod hψ))) hlenEq)
-    (computableInPolyTime_pinEval.comp hp)
-  have hcond2 := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' hlenEq (hD.comp (ComputableInPolyTime.id'.prod hpin0)))
-    (ComputableInPolyTime.bool_not.comp (computableInPolyTime_pinEval.comp hp))
+  have _ := SAT.computableInPolyTime_distinctVars
+  have _ : ComputableInPolyTime (fun x => D x (p x).1) encIn encBool :=
+    hD.comp (g := fun x => (x, (p x).1)) (by polytime)
+  have _ : ComputableInPolyTime (fun x => D x (pinCNF (p x).1 (p x).2)) encIn encBool :=
+    hD.comp (g := fun x => (x, pinCNF (p x).1 (p x).2)) (by polytime)
+  have hcond0 : ComputableInPolyTime (fun x => (encCNF (p x).1).length == m x) encIn encBool := by
+    polytime
+  have hcond1 : ComputableInPolyTime
+      (fun x => !D x (p x).1 && ((p x).2.length == (p x).1.distinctVars.length) &&
+        pinEval ((p x).1, (p x).2)) encIn encBool := by polytime
+  have hcond2 : ComputableInPolyTime
+      (fun x => ((p x).2.length == (p x).1.distinctVars.length) &&
+        D x (pinCNF (p x).1 (p x).2) && !pinEval ((p x).1, (p x).2)) encIn encBool := by polytime
   dsimp only [extractTriple]
-  exact hcond0.ite
-    (hcond1.ite (hψ.prod (hψ.prod hψ))
-      (hcond2.ite (hpin0.prod (hpin0.prod hpin0)) (hpin0.prod (hpinF.prod hpinT))))
-    (hfb.prod (hfb.prod hfb))
+  exact hcond0.ite (hcond1.ite (by polytime) (hcond2.ite (by polytime) (by polytime)))
+    (by polytime)
 
 private theorem computableInPolyTime_detWalk (D : CNF ℕ → Bool)
     (hD : ComputableInPolyTime D encCNF encBool) {γ : Type} {encIn : γ ↪ List Bool}
     {φ : γ → CNF ℕ} (hφ : ComputableInPolyTime φ encIn encCNF) :
     ComputableInPolyTime (fun x => detWalk D (φ x)) encIn encBits := by
-  have hlist : ComputableInPolyTime (fun x => List.range (φ x).distinctVars.length)
-      encIn (encList encUnary) :=
-    ComputableInPolyTime.range.comp
-      ((ComputableInPolyTime.length_list encNat).comp
-        (SAT.computableInPolyTime_distinctVars.comp hφ))
-  have hstep : ComputableInPolyTime
-      (fun q : (CNF ℕ × List Bool) × ℕ => detWalkStep D q.1.1 q.1.2 q.2)
-      (encProd (encProd encCNF encBits) encUnary) encBits := by
-    have hq1 : ComputableInPolyTime (fun q : (CNF ℕ × List Bool) × ℕ => q.1.1)
-        (encProd (encProd encCNF encBits) encUnary) encCNF :=
-      (ComputableInPolyTime.fst encCNF encBits).comp
-        (ComputableInPolyTime.fst (encProd encCNF encBits) encUnary)
-    have hq2 : ComputableInPolyTime (fun q : (CNF ℕ × List Bool) × ℕ => q.1.2)
-        (encProd (encProd encCNF encBits) encUnary) encBits :=
-      (ComputableInPolyTime.snd encCNF encBits).comp
-        (ComputableInPolyTime.fst (encProd encCNF encBits) encUnary)
-    have hq2t : ComputableInPolyTime (fun q : (CNF ℕ × List Bool) × ℕ => q.1.2 ++ [true])
-        (encProd (encProd encCNF encBits) encUnary) encBits :=
-      ComputableInPolyTime.bitsAppend hq2 (ComputableInPolyTime.const [true])
-    have hbit : ComputableInPolyTime
-        (fun q : (CNF ℕ × List Bool) × ℕ => [D (pinCNF q.1.1 (q.1.2 ++ [true]))])
-        (encProd (encProd encCNF encBits) encUnary) encBits :=
-      ComputableInPolyTime.listToBits.comp
-        (ComputableInPolyTime.cons'
-          (hD.comp (computableInPolyTime_pinCNF.comp (hq1.prod hq2t)))
-          (ComputableInPolyTime.const []))
-    exact ComputableInPolyTime.bitsAppend hq2 hbit
+  have _ := SAT.computableInPolyTime_distinctVars
   exact ComputableInPolyTime.foldlWith_of_bounded_growth (encA := encUnary)
     (encL := encList encUnary) (encB := encBits) (encP := encCNF)
     (par := φ) (list := fun x => List.range (φ x).distinctVars.length)
-    (init := fun _ => []) (step := detWalkStep D) hφ hlist
-    (ComputableInPolyTime.const []) hstep (growth := fun _ => 1) (.const 1)
+    (init := fun _ => []) (step := detWalkStep D) hφ (by polytime)
+    (ComputableInPolyTime.const []) (by polytime [detWalkStep]) (growth := fun _ => 1) (.const 1)
     (fun _ α _ _ => by simp [detWalkStep])
 
 open scoped Classical in
@@ -829,9 +734,7 @@ private theorem gsts_polyTime_triple_sat_defeater (hSAT : SAT ∉ P encCNF)
     { certLength := Polynomial.C 3 * Polynomial.X
       verifier := fun p => witCheck D p.1 (decodeWit p.1 p.2)
       computableInPolyTime_verifier := computableInPolyTime_witCheck
-        (hD.comp (ComputableInPolyTime.snd _ _))
-        (ComputableInPolyTime.fst encUnary encBits)
-        computableInPolyTime_decodeWit }
+        (hD.comp (ComputableInPolyTime.snd _ _)) (by polytime) (by polytime) }
   obtain ⟨red⟩ := CookLevin.SAT_levinHard encUnary R
   let F₀ (m : ℕ) : CNF ℕ := red.toFun m
   let F (m : ℕ) : CNF ℕ := padToLen m (F₀ m)
@@ -859,103 +762,52 @@ private theorem gsts_polyTime_triple_sat_defeater (hSAT : SAT ∉ P encCNF)
         else
           extractTriple D φ m (decodeWit m (red.backwardWitness (m, certOf m)))
   have hF₀ : ComputableInPolyTime F₀ encUnary encCNF := red.computableInPolyTime_toFun
-  have hF : ComputableInPolyTime F encUnary encCNF :=
-    computableInPolyTime_padToLen ComputableInPolyTime.id' hF₀
+  have hF : ComputableInPolyTime F encUnary encCNF := by polytime [F]
   have hβ : ComputableInPolyTime (fun m => detWalk D (F m)) encUnary encBits :=
     computableInPolyTime_detWalk D hD hF
   have hfindBr : ComputableInPolyTime findBr encUnary (encOption encUnary) := by
-    have hlist : ComputableInPolyTime (fun m => List.range (F m).distinctVars.length)
-        encUnary (encList encUnary) :=
-      ComputableInPolyTime.range.comp
-        ((ComputableInPolyTime.length_list encNat).comp
-          (SAT.computableInPolyTime_distinctVars.comp hF))
-    have htest : ComputableInPolyTime
-        (fun q : ℕ × ℕ =>
-          let φ := F q.1
-          let α := (detWalk D φ).take q.2
-          D (pinCNF φ α) && !D (pinCNF φ (α ++ [false])) && !D (pinCNF φ (α ++ [true])))
-        (encProd encUnary encUnary) encBool := by
-      have hφq := hF.comp (ComputableInPolyTime.fst encUnary encUnary)
-      have hβq := hβ.comp (ComputableInPolyTime.fst encUnary encUnary)
-      have hiq := ComputableInPolyTime.snd encUnary encUnary
-      have hαq := ComputableInPolyTime.bitsTakeWithInput hβq hiq
-      have hp0 := computableInPolyTime_pinCNF.comp (hφq.prod hαq)
-      have hpF := computableInPolyTime_pinCNF.comp
-        (hφq.prod (ComputableInPolyTime.bitsAppend hαq (ComputableInPolyTime.const [false])))
-      have hpT := computableInPolyTime_pinCNF.comp
-        (hφq.prod (ComputableInPolyTime.bitsAppend hαq (ComputableInPolyTime.const [true])))
-      have h1 := hD.comp hp0
-      have h2 := hD.comp hpF
-      have h3 := hD.comp hpT
-      exact ComputableInPolyTime.bool_and'
-        (ComputableInPolyTime.bool_and' h1 (ComputableInPolyTime.bool_not.comp h2))
-        (ComputableInPolyTime.bool_not.comp h3)
-    exact ComputableInPolyTime.findWithInput hlist htest
+    have _ := SAT.computableInPolyTime_distinctVars
+    refine ComputableInPolyTime.findWithInput (by polytime) ?_
+    have _ := hF.comp (ComputableInPolyTime.fst encUnary encUnary)
+    have _ := hβ.comp (ComputableInPolyTime.fst encUnary encUnary)
+    polytime
   have hcertOf : ComputableInPolyTime certOf encUnary encBits := by
-    have hvars : ComputableInPolyTime (fun m => (F₀ m).vars) encUnary (encList encNat) :=
-      SAT.computableInPolyTime_vars.comp hF₀
-    have hmap : ComputableInPolyTime
-        (fun m => (F₀ m).vars.map (pinAssign (F m) (detWalk D (F m)))) encUnary encBits := by
-      refine ComputableInPolyTime.mapToBitsWithInput hvars ?_
-      have h1 := (hF.prod hβ).comp (ComputableInPolyTime.fst encUnary encNat)
-      exact computableInPolyTime_pinAssign.comp
-        (h1.prod (ComputableInPolyTime.snd encUnary encNat))
-    exact SAT.computableInPolyTime_padCertificate hF₀ hmap
+    have _ := SAT.computableInPolyTime_vars
+    refine SAT.computableInPolyTime_padCertificate hF₀
+      (ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_)
+    have _ := hF.comp (ComputableInPolyTime.fst encUnary encNat)
+    have _ := hβ.comp (ComputableInPolyTime.fst encUnary encNat)
+    polytime
   have hG_poly : ComputableInPolyTime G encUnary (encProd encCNF (encProd encCNF encCNF)) := by
-    have hcond1 : ComputableInPolyTime (fun m => !D (F m)) encUnary encBool :=
-      ComputableInPolyTime.bool_not.comp (hD.comp hF)
+    have _ := red.computableInPolyTime_backwardWitness
+    have _ := computableInPolyTime_extractTriple (D := fun _ => D)
+      (hD.comp (ComputableInPolyTime.snd encUnary encCNF)) hF ComputableInPolyTime.id'
+      (by polytime : ComputableInPolyTime
+        (fun m => decodeWit m (red.backwardWitness (m, certOf m)))
+        encUnary (encProd encCNF encBits))
     have hbr_some : ComputableInPolyTime
         (fun q : ℕ × ℕ =>
-          let φ := F q.1
-          let α := (detWalk D φ).take q.2
-          (pinCNF φ α, pinCNF φ (α ++ [false]), pinCNF φ (α ++ [true])))
+          (pinCNF (F q.1) ((detWalk D (F q.1)).take q.2),
+            pinCNF (F q.1) ((detWalk D (F q.1)).take q.2 ++ [false]),
+            pinCNF (F q.1) ((detWalk D (F q.1)).take q.2 ++ [true])))
         (encProd encUnary encUnary) (encProd encCNF (encProd encCNF encCNF)) := by
-      have hφq := hF.comp (ComputableInPolyTime.fst encUnary encUnary)
-      have hβq := hβ.comp (ComputableInPolyTime.fst encUnary encUnary)
-      have hiq := ComputableInPolyTime.snd encUnary encUnary
-      have hαq := ComputableInPolyTime.bitsTakeWithInput hβq hiq
-      have hp0 := computableInPolyTime_pinCNF.comp (hφq.prod hαq)
-      have hpF := computableInPolyTime_pinCNF.comp
-        (hφq.prod (ComputableInPolyTime.bitsAppend hαq (ComputableInPolyTime.const [false])))
-      have hpT := computableInPolyTime_pinCNF.comp
-        (hφq.prod (ComputableInPolyTime.bitsAppend hαq (ComputableInPolyTime.const [true])))
-      exact hp0.prod (hpF.prod hpT)
-    have hnone : ComputableInPolyTime
-        (fun m =>
-          let φ := F m
-          let β := detWalk D φ
-          if !pinEval (φ, β) then (pinCNF φ β, pinCNF φ β, pinCNF φ β)
-          else extractTriple D φ m (decodeWit m (red.backwardWitness (m, certOf m))))
-        encUnary (encProd encCNF (encProd encCNF encCNF)) := by
-      have hcond2 : ComputableInPolyTime (fun m => !pinEval (F m, detWalk D (F m)))
-          encUnary encBool :=
-        ComputableInPolyTime.bool_not.comp (computableInPolyTime_pinEval.comp (hF.prod hβ))
-      have hpinβ : ComputableInPolyTime (fun m => pinCNF (F m) (detWalk D (F m)))
-          encUnary encCNF :=
-        computableInPolyTime_pinCNF.comp (hF.prod hβ)
-      have hw : ComputableInPolyTime (fun m => red.backwardWitness (m, certOf m))
-          encUnary encBits :=
-        red.computableInPolyTime_backwardWitness.comp (ComputableInPolyTime.id'.prod hcertOf)
-      have hdec : ComputableInPolyTime (fun m => decodeWit m (red.backwardWitness (m, certOf m)))
-          encUnary (encProd encCNF encBits) :=
-        computableInPolyTime_decodeWit.comp (ComputableInPolyTime.id'.prod hw)
-      have hext := computableInPolyTime_extractTriple (D := fun _ => D)
-        (hD.comp (ComputableInPolyTime.snd encUnary encCNF))
-        hF ComputableInPolyTime.id' hdec
-      exact hcond2.ite (hpinβ.prod (hpinβ.prod hpinβ)) hext
-    have hmatch : ComputableInPolyTime
-        (fun m => (findBr m).elim
-          (let φ := F m
-           let β := detWalk D φ
-           if !pinEval (φ, β) then (pinCNF φ β, pinCNF φ β, pinCNF φ β)
-           else extractTriple D φ m (decodeWit m (red.backwardWitness (m, certOf m))))
-          (fun i =>
-            let φ := F m
-            let α := (detWalk D φ).take i
-            (pinCNF φ α, pinCNF φ (α ++ [false]), pinCNF φ (α ++ [true]))))
-        encUnary (encProd encCNF (encProd encCNF encCNF)) :=
-      ComputableInPolyTime.optionElimWithInput hfindBr hnone hbr_some
-    refine (hcond1.ite (hF.prod (hF.prod hF)) hmatch).of_enc_eq fun m => ?_
+      have _ := hF.comp (ComputableInPolyTime.fst encUnary encUnary)
+      have _ := hβ.comp (ComputableInPolyTime.fst encUnary encUnary)
+      polytime
+    refine ((by polytime : ComputableInPolyTime (fun m => !D (F m)) encUnary encBool).ite
+      (by polytime : ComputableInPolyTime (fun m => (F m, F m, F m)) encUnary
+        (encProd encCNF (encProd encCNF encCNF)))
+      (hfindBr.optionElimWithInput
+        (body := fun m i =>
+          (pinCNF (F m) ((detWalk D (F m)).take i),
+            pinCNF (F m) ((detWalk D (F m)).take i ++ [false]),
+            pinCNF (F m) ((detWalk D (F m)).take i ++ [true])))
+        (by polytime : ComputableInPolyTime
+          (fun m => if !pinEval (F m, detWalk D (F m)) then
+            (pinCNF (F m) (detWalk D (F m)), pinCNF (F m) (detWalk D (F m)),
+              pinCNF (F m) (detWalk D (F m)))
+          else extractTriple D (F m) m (decodeWit m (red.backwardWitness (m, certOf m))))
+          encUnary (encProd encCNF (encProd encCNF encCNF))) hbr_some)).of_enc_eq fun m => ?_
     dsimp only [G]
     cases findBr m <;> rfl
   obtain ⟨P, hP⟩ := hF.exists_polynomial_eval_length_le Polynomial.X
@@ -1123,17 +975,7 @@ theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
     (((G m).1, []), (((G m).2.1, []), ((G m).2.2, [])))
   have hG'_poly :
       ComputableInPolyTime G' encUnary (encProd encPSAT (encProd encPSAT encPSAT)) := by
-    have h1 : ComputableInPolyTime (fun m => (G m).1) encUnary encCNF :=
-      (ComputableInPolyTime.fst encCNF (encProd encCNF encCNF)).comp hG_poly
-    have h23 : ComputableInPolyTime (fun m => (G m).2) encUnary (encProd encCNF encCNF) :=
-      (ComputableInPolyTime.snd encCNF (encProd encCNF encCNF)).comp hG_poly
-    have h2 : ComputableInPolyTime (fun m => (G m).2.1) encUnary encCNF :=
-      (ComputableInPolyTime.fst encCNF encCNF).comp h23
-    have h3 : ComputableInPolyTime (fun m => (G m).2.2) encUnary encCNF :=
-      (ComputableInPolyTime.snd encCNF encCNF).comp h23
-    have hnil : ComputableInPolyTime (fun _ : ℕ => ([] : List Bool)) encUnary encBits :=
-      ComputableInPolyTime.const []
-    exact (h1.prod hnil).prod ((h2.prod hnil).prod (h3.prod hnil))
+    polytime [G']
   refine ⟨G', s, hG'_poly, hG_len, ?_, ?_⟩
   · intro m ⟨ψ, hlen, herr⟩
     have herrD : D ψ ≠ decide (ψ ∈ SAT) := by
@@ -1313,6 +1155,7 @@ private theorem estV_ne_of_goodEst_of_err_ge_third (V : CNF ℕ × List Bool →
       decide_eq_false_iff_not, not_not]
     exact hc_leN
 
+@[local fun_prop]
 private theorem computableInPolyTime_estV (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
     (hV : ComputableInPolyTime V encPSAT encBool) {γ : Type} {encIn : γ ↪ List Bool}
     {b : γ → Bool} {k pmax : γ → ℕ} {pool : γ → List Bool} {φ : γ → CNF ℕ}
@@ -1323,39 +1166,7 @@ private theorem computableInPolyTime_estV (V : CNF ℕ × List Bool → Bool) (p
     (hφ : ComputableInPolyTime φ encIn encCNF) :
     ComputableInPolyTime (fun x => estV V p (b x) (k x) (pmax x) (pool x) (φ x))
       encIn encBool := by
-  have hlist : ComputableInPolyTime (fun x => List.range (k x)) encIn (encList encUnary) :=
-    ComputableInPolyTime.range.comp hk
-  have htest : ComputableInPolyTime
-      (fun q : γ × ℕ =>
-        V (φ q.1, ((pool q.1).drop (q.2 * pmax q.1)).take (p.eval (encCNF (φ q.1)).length)))
-      (encProd encIn encUnary) encBool := by
-    have hq1 := ComputableInPolyTime.fst encIn encUnary
-    have hq2 := ComputableInPolyTime.snd encIn encUnary
-    have hφq := hφ.comp hq1
-    have hpoolq := hpool.comp hq1
-    have hdropIdx : ComputableInPolyTime (fun q : γ × ℕ => q.2 * pmax q.1)
-        (encProd encIn encUnary) encUnary :=
-      ComputableInPolyTime.unary_mul' hq2 (hpmax.comp hq1)
-    have htakeLen : ComputableInPolyTime (fun q : γ × ℕ => p.eval (encCNF (φ q.1)).length)
-        (encProd encIn encUnary) encUnary :=
-      (ComputableInPolyTime.unary_eval p).comp (computableInPolyTime_length_encCNF.comp hφq)
-    have hslice := ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hpoolq hdropIdx) htakeLen
-    exact hV.comp (hφq.prod hslice)
-  have hcnt : ComputableInPolyTime
-      (fun x => estCount V p (k x) (pmax x) (pool x) (φ x)) encIn encUnary :=
-    ComputableInPolyTime.countPWithInput hlist htest
-  have h3k := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 3) hk
-  have h4c := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 4) hcnt
-  have hhi : ComputableInPolyTime
-      (fun x => decide (3 * k x ≤ 4 * estCount V p (k x) (pmax x) (pool x) (φ x)))
-      encIn encBool :=
-    ComputableInPolyTime.unary_le.comp (h3k.prod h4c)
-  have hlo : ComputableInPolyTime
-      (fun x => decide (k x ≤ 4 * estCount V p (k x) (pmax x) (pool x) (φ x)))
-      encIn encBool :=
-    ComputableInPolyTime.unary_le.comp (hk.prod h4c)
-  exact hb.ite hhi hlo
+  polytime [estV, estCount]
 
 /-! ### Part 7: Bit-block splitting and Hoeffding counting bounds -/
 
@@ -2033,47 +1844,18 @@ private theorem computableInPolyTime_randWalk (V : CNF ℕ × List Bool → Bool
     (hφ : ComputableInPolyTime φ encIn encCNF) :
     ComputableInPolyTime (fun x => randWalk V p (b x) (k₂ x) (p₂ x) (R₂ x) (φ x))
       encIn encBits := by
-  have hlist : ComputableInPolyTime (fun x => List.range (φ x).distinctVars.length)
-      encIn (encList encUnary) :=
-    ComputableInPolyTime.range.comp
-      ((ComputableInPolyTime.length_list encNat).comp
-        (SAT.computableInPolyTime_distinctVars.comp hφ))
+  have _ := SAT.computableInPolyTime_distinctVars
   have hstep : ComputableInPolyTime
       (fun q : (γ × List Bool) × ℕ =>
         randWalkStep V p (b q.1.1) (k₂ q.1.1) (p₂ q.1.1) (R₂ q.1.1) (φ q.1.1) q.1.2 q.2)
       (encProd (encProd encIn encBits) encUnary) encBits := by
-    have hq1 := ComputableInPolyTime.fst (encProd encIn encBits) encUnary
-    have hx := (ComputableInPolyTime.fst encIn encBits).comp hq1
-    have hβ := (ComputableInPolyTime.snd encIn encBits).comp hq1
-    have hi := ComputableInPolyTime.snd (encProd encIn encBits) encUnary
-    have hpb : ComputableInPolyTime (fun q : (γ × List Bool) × ℕ => k₂ q.1.1 * p₂ q.1.1)
-        (encProd (encProd encIn encBits) encUnary) encUnary :=
-      ComputableInPolyTime.unary_mul' (hk₂.comp hx) (hp₂.comp hx)
-    have hidx : ComputableInPolyTime (fun q : (γ × List Bool) × ℕ => (2 * q.2 + 1) *
-        (k₂ q.1.1 * p₂ q.1.1)) (encProd (encProd encIn encBits) encUnary) encUnary :=
-      ComputableInPolyTime.unary_mul'
-        (ComputableInPolyTime.unary_add'
-          (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hi)
-          (ComputableInPolyTime.const 1)) hpb
-    have hpool : ComputableInPolyTime
-        (fun q : (γ × List Bool) × ℕ =>
-          poolSlice (k₂ q.1.1 * p₂ q.1.1) (R₂ q.1.1) (2 * q.2 + 1))
-        (encProd (encProd encIn encBits) encUnary) encBits :=
-      ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsDropWithInput (hR₂.comp hx) hidx) hpb
-    have hβt := ComputableInPolyTime.bitsAppend hβ (ComputableInPolyTime.const [true])
-    have hpin := computableInPolyTime_pinCNF.comp ((hφ.comp hx).prod hβt)
-    have hest := computableInPolyTime_estV V p hV (hb.comp hx) (hk₂.comp hx) (hp₂.comp hx)
-      hpool hpin
-    have hbit := ComputableInPolyTime.listToBits.comp
-      (ComputableInPolyTime.cons' hest (ComputableInPolyTime.const []))
-    exact ComputableInPolyTime.bitsAppend hβ hbit
+    polytime [randWalkStep, estV, estCount, poolSlice]
   exact ComputableInPolyTime.foldlWith_of_bounded_growth (encA := encUnary)
     (encL := encList encUnary) (encB := encBits) (encP := encIn)
     (par := id) (list := fun x => List.range (φ x).distinctVars.length)
     (init := fun _ => [])
     (step := fun x β i => randWalkStep V p (b x) (k₂ x) (p₂ x) (R₂ x) (φ x) β i)
-    ComputableInPolyTime.id' hlist (ComputableInPolyTime.const []) hstep
+    ComputableInPolyTime.id' (by polytime) (ComputableInPolyTime.const []) hstep
     (growth := fun _ => 1) (.const 1)
     (fun _ β _ _ => by simp [randWalkStep])
 
@@ -2104,16 +1886,11 @@ private theorem frequently_exists_bpp_err_of_SAT_notMem_BPP (hSAT : SAT ∉ BPP 
     intro w hw
     exact List.mem_flatMap.2 ⟨w.length, List.mem_range.2 hw, Cslib.BitString.mem_enumList.2 rfl⟩
   have hV'_poly : ComputableInPolyTime V' encPSAT encBool := by
-    have hψ := ComputableInPolyTime.fst encCNF encBits
-    have hcond :
-        ComputableInPolyTime (fun x : CNF ℕ × List Bool => decide ((encCNF x.1).length < M))
-          encPSAT encBool :=
-      ComputableInPolyTime.unary_lt.comp
-        ((computableInPolyTime_length_encCNF.comp hψ).prod (ComputableInPolyTime.const M))
     have henc : ComputableInPolyTime (fun x : CNF ℕ × List Bool => encCNF x.1) encPSAT encBits :=
-      (ComputableInPolyTime.of_eq (f := encCNF) (encOut := encBits) fun _ => rfl).comp hψ
-    have hsmall := ComputableInPolyTime.decide_mem (ComputableInPolyTime.const satSmall) henc
-    exact hcond.ite hsmall hV
+      (ComputableInPolyTime.of_eq (f := encCNF) (encOut := encBits) fun _ => rfl).comp
+        (ComputableInPolyTime.fst encCNF encBits)
+    have _ := ComputableInPolyTime.decide_mem (ComputableInPolyTime.const satSmall) henc
+    polytime [V']
   have hV'_dec : DecidesWithBoundedError encCNF p V' SAT := by
     intro ψ
     by_cases hlt : (encCNF ψ).length < M
@@ -2699,48 +2476,20 @@ private theorem computableInPolyTime_randSamplerOf (V : CNF ℕ × List Bool →
       (randSamplerOf V p F₂₀ backWit lenR₁Poly lenR₂Poly k₁Poly p₁Poly k₂Poly p₂Poly)
       (encProd encUnary encBits) encCNF := by
   let encMR := encProd encUnary encBits
-  let encInst := encProd encUnary (encProd encBool encBits)
-  have hm := ComputableInPolyTime.fst encUnary encBits
-  have hr := ComputableInPolyTime.snd encUnary encBits
-  have hb := ComputableInPolyTime.bitsGetDWithInput hr (ComputableInPolyTime.const 0) false
-  have hl1 := (ComputableInPolyTime.unary_eval lenR₁Poly).comp hm
-  have hl2 := (ComputableInPolyTime.unary_eval lenR₂Poly).comp hm
-  have h1l1 := ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 1) hl1
-  have h1l1l2 := ComputableInPolyTime.unary_add' h1l1 hl2
-  have h1l1l21 := ComputableInPolyTime.unary_add' h1l1l2 (ComputableInPolyTime.const 1)
-  have hR₁ := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput hr (ComputableInPolyTime.const 1)) hl1
-  have hR₂ := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput hr h1l1) hl2
-  have hs0 := ComputableInPolyTime.bitsGetDWithInput hr h1l1l2 false
-  have hs1 := ComputableInPolyTime.bitsGetDWithInput hr h1l1l21 false
   let instOf (mr : ℕ × List Bool) : ℕ × Bool × List Bool :=
     (mr.1, mr.2.getD 0 false, (mr.2.drop 1).take (lenR₁Poly.eval mr.1))
   let R₂Of (mr : ℕ × List Bool) : List Bool :=
     (mr.2.drop (1 + lenR₁Poly.eval mr.1)).take (lenR₂Poly.eval mr.1)
-  have hinst : ComputableInPolyTime instOf encMR encInst := hm.prod (hb.prod hR₁)
-  have hφ₀ : ComputableInPolyTime (fun mr => F₂₀ (instOf mr)) encMR encCNF := hF₂₀.comp hinst
-  have hφ : ComputableInPolyTime (fun mr => padToLen mr.1 (F₂₀ (instOf mr))) encMR encCNF :=
-    computableInPolyTime_padToLen hm hφ₀
-  have hk₁ := (ComputableInPolyTime.unary_eval k₁Poly).comp hm
-  have hp₁ := (ComputableInPolyTime.unary_eval p₁Poly).comp hm
-  have hk₂ := (ComputableInPolyTime.unary_eval k₂Poly).comp hm
-  have hp₂ := (ComputableInPolyTime.unary_eval p₂Poly).comp hm
-  have hpb := ComputableInPolyTime.unary_mul' hk₂ hp₂
-  have hβ := computableInPolyTime_randWalk V p hV hb hk₂ hp₂ hR₂ hφ
-  have hpool0 : ComputableInPolyTime
-      (fun mr => poolSlice (k₂Poly.eval mr.1 * p₂Poly.eval mr.1) (R₂Of mr) 0) encMR encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hR₂
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 0) hpb)) hpb
-  have hd0 := ComputableInPolyTime.bool_not.comp
-    (computableInPolyTime_estV V p hV hb hk₂ hp₂ hpool0 hφ)
-  have hlist : ComputableInPolyTime
-      (fun mr => List.range (padToLen mr.1 (F₂₀ (instOf mr))).distinctVars.length)
-      encMR (encList encUnary) :=
-    ComputableInPolyTime.range.comp
-      ((ComputableInPolyTime.length_list encNat).comp
-        (SAT.computableInPolyTime_distinctVars.comp hφ))
+  have _ := SAT.computableInPolyTime_distinctVars
+  have _ := SAT.computableInPolyTime_vars
+  have hφ₀ : ComputableInPolyTime (fun mr => F₂₀ (instOf mr)) encMR encCNF := by polytime [instOf]
+  have hφ : ComputableInPolyTime (fun mr => padToLen mr.1 (F₂₀ (instOf mr))) encMR encCNF := by
+    polytime
+  have hβ : ComputableInPolyTime
+      (fun mr => randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
+        (R₂Of mr) (padToLen mr.1 (F₂₀ (instOf mr)))) encMR encBits :=
+    computableInPolyTime_randWalk V p hV (by polytime) (by polytime) (by polytime)
+      (by polytime [R₂Of]) hφ
   let findBr (mr : ℕ × List Bool) : Option ℕ :=
     let φ := padToLen mr.1 (F₂₀ (instOf mr))
     let k₂ := k₂Poly.eval mr.1
@@ -2754,102 +2503,98 @@ private theorem computableInPolyTime_randSamplerOf (V : CNF ℕ × List Bool →
       !estV V p (mr.2.getD 0 false) k₂ p₂ (poolSlice pb (R₂Of mr) (2 * i + 2))
         (pinCNF φ (α ++ [false]))
   have hfind : ComputableInPolyTime findBr encMR (encOption encUnary) := by
-    refine ComputableInPolyTime.findWithInput hlist ?_
-    have hq1 := ComputableInPolyTime.fst encMR encUnary
-    have hi := ComputableInPolyTime.snd encMR encUnary
-    have hα := ComputableInPolyTime.bitsTakeWithInput (hβ.comp hq1) hi
-    have h2i := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hi
-    have h2i1 := ComputableInPolyTime.unary_add' h2i (ComputableInPolyTime.const 1)
-    have h2i2 := ComputableInPolyTime.unary_add' h2i (ComputableInPolyTime.const 2)
-    have hpoolT := ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput (hR₂.comp hq1)
-        (ComputableInPolyTime.unary_mul' h2i1 (hpb.comp hq1))) (hpb.comp hq1)
-    have hpoolF := ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput (hR₂.comp hq1)
-        (ComputableInPolyTime.unary_mul' h2i2 (hpb.comp hq1))) (hpb.comp hq1)
-    have hpinT := computableInPolyTime_pinCNF.comp
-      ((hφ.comp hq1).prod (ComputableInPolyTime.bitsAppend hα (ComputableInPolyTime.const [true])))
-    have hpinF := computableInPolyTime_pinCNF.comp
-      ((hφ.comp hq1).prod (ComputableInPolyTime.bitsAppend hα (ComputableInPolyTime.const [false])))
-    have heT := computableInPolyTime_estV V p hV (hb.comp hq1) (hk₂.comp hq1) (hp₂.comp hq1)
-      hpoolT hpinT
-    have heF := computableInPolyTime_estV V p hV (hb.comp hq1) (hk₂.comp hq1) (hp₂.comp hq1)
-      hpoolF hpinF
-    exact ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_not.comp heT) (ComputableInPolyTime.bool_not.comp heF)
-  let brSome (mr : ℕ × List Bool) (i : ℕ) : CNF ℕ × (CNF ℕ × CNF ℕ) :=
-    let φ := padToLen mr.1 (F₂₀ (instOf mr))
-    let β := randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1) (R₂Of mr) φ
-    let α := β.take i
-    (pinCNF φ α, pinCNF φ (α ++ [false]), pinCNF φ (α ++ [true]))
-  have hbr_some : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => brSome q.1 q.2)
+    refine ComputableInPolyTime.findWithInput (by polytime) ?_
+    have _ := hφ.comp (ComputableInPolyTime.fst encMR encUnary)
+    have _ := hβ.comp (ComputableInPolyTime.fst encMR encUnary)
+    polytime [poolSlice, R₂Of]
+  have hcert : ComputableInPolyTime (fun mr =>
+      SAT.padCertificate (F₂₀ (instOf mr)) ((F₂₀ (instOf mr)).vars.map
+        (pinAssign (padToLen mr.1 (F₂₀ (instOf mr)))
+          (randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
+            (R₂Of mr) (padToLen mr.1 (F₂₀ (instOf mr))))))) encMR encBits := by
+    have hmap : ComputableInPolyTime (fun mr =>
+        (F₂₀ (instOf mr)).vars.map (pinAssign (padToLen mr.1 (F₂₀ (instOf mr)))
+          (randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
+            (R₂Of mr) (padToLen mr.1 (F₂₀ (instOf mr)))))) encMR encBits :=
+      ComputableInPolyTime.mapToBitsWithInput (SAT.computableInPolyTime_vars.comp hφ₀)
+        (computableInPolyTime_pinAssign (hφ.comp (ComputableInPolyTime.fst encMR encNat))
+          (hβ.comp (ComputableInPolyTime.fst encMR encNat))
+          (ComputableInPolyTime.snd encMR encNat))
+    exact SAT.computableInPolyTime_padCertificate hφ₀ hmap
+  have hD_mr : ComputableInPolyTime
+      (fun q : (ℕ × List Bool) × CNF ℕ =>
+        estV V p (q.1.2.getD 0 false) (k₁Poly.eval q.1.1) (p₁Poly.eval q.1.1)
+          ((q.1.2.drop 1).take (lenR₁Poly.eval q.1.1)) q.2)
+      (encProd encMR encCNF) encBool :=
+    computableInPolyTime_estV V p hV (by polytime) (by polytime) (by polytime) (by polytime)
+      (ComputableInPolyTime.snd encMR encCNF)
+  have hdec : ComputableInPolyTime (fun mr =>
+      decodeWit mr.1 (backWit (instOf mr, SAT.padCertificate (F₂₀ (instOf mr))
+        ((F₂₀ (instOf mr)).vars.map (pinAssign (padToLen mr.1 (F₂₀ (instOf mr)))
+          (randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
+            (R₂Of mr) (padToLen mr.1 (F₂₀ (instOf mr)))))))))
+      encMR (encProd encCNF encBits) :=
+    computableInPolyTime_decodeWit (ComputableInPolyTime.fst encUnary encBits)
+      (hback.comp ((by polytime [instOf] : ComputableInPolyTime instOf encMR
+        (encProd encUnary (encProd encBool encBits))).prod hcert))
+  have _ := computableInPolyTime_extractTriple
+    (D := fun mr θ => estV V p (mr.2.getD 0 false) (k₁Poly.eval mr.1) (p₁Poly.eval mr.1)
+      ((mr.2.drop 1).take (lenR₁Poly.eval mr.1)) θ)
+    hD_mr hφ (ComputableInPolyTime.fst encUnary encBits) hdec
+  have hbr_some : ComputableInPolyTime
+      (fun q : (ℕ × List Bool) × ℕ =>
+        let φ := padToLen q.1.1 (F₂₀ (instOf q.1))
+        let β := randWalk V p (q.1.2.getD 0 false) (k₂Poly.eval q.1.1) (p₂Poly.eval q.1.1)
+          (R₂Of q.1) φ
+        (pinCNF φ (β.take q.2), pinCNF φ (β.take q.2 ++ [false]),
+          pinCNF φ (β.take q.2 ++ [true])))
       (encProd encMR encUnary) (encProd encCNF (encProd encCNF encCNF)) := by
-    have hq1 := ComputableInPolyTime.fst encMR encUnary
-    have hi := ComputableInPolyTime.snd encMR encUnary
-    have hφq := hφ.comp hq1
-    have hα := ComputableInPolyTime.bitsTakeWithInput (hβ.comp hq1) hi
-    have hp0 := computableInPolyTime_pinCNF.comp (hφq.prod hα)
-    have hpF := computableInPolyTime_pinCNF.comp
-      (hφq.prod (ComputableInPolyTime.bitsAppend hα (ComputableInPolyTime.const [false])))
-    have hpT := computableInPolyTime_pinCNF.comp
-      (hφq.prod (ComputableInPolyTime.bitsAppend hα (ComputableInPolyTime.const [true])))
-    exact hp0.prod (hpF.prod hpT)
-  let brNone (mr : ℕ × List Bool) : CNF ℕ × (CNF ℕ × CNF ℕ) :=
-    let φ := padToLen mr.1 (F₂₀ (instOf mr))
-    let β := randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1) (R₂Of mr) φ
-    if !pinEval (φ, β) then (pinCNF φ β, pinCNF φ β, pinCNF φ β)
-    else
-      let cert := SAT.padCertificate (F₂₀ (instOf mr)) ((F₂₀ (instOf mr)).vars.map (pinAssign φ β))
-      extractTriple (estV V p (mr.2.getD 0 false) (k₁Poly.eval mr.1) (p₁Poly.eval mr.1)
-        ((mr.2.drop 1).take (lenR₁Poly.eval mr.1))) φ mr.1
-        (decodeWit mr.1 (backWit (instOf mr, cert)))
-  have hnone : ComputableInPolyTime brNone encMR (encProd encCNF (encProd encCNF encCNF)) := by
-    have hcond := ComputableInPolyTime.bool_not.comp
-      (computableInPolyTime_pinEval.comp (hφ.prod hβ))
-    have hpinβ := computableInPolyTime_pinCNF.comp (hφ.prod hβ)
-    have hvars := SAT.computableInPolyTime_vars.comp hφ₀
-    have hmap : ComputableInPolyTime
-        (fun mr => (F₂₀ (instOf mr)).vars.map
-          (pinAssign (padToLen mr.1 (F₂₀ (instOf mr)))
-            (randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1) (R₂Of mr)
-              (padToLen mr.1 (F₂₀ (instOf mr)))))) encMR encBits := by
-      refine ComputableInPolyTime.mapToBitsWithInput hvars ?_
-      have h1 := (hφ.prod hβ).comp (ComputableInPolyTime.fst encMR encNat)
-      exact computableInPolyTime_pinAssign.comp
-        (h1.prod (ComputableInPolyTime.snd encMR encNat))
-    have hcert := SAT.computableInPolyTime_padCertificate hφ₀ hmap
-    have hw := hback.comp (hinst.prod hcert)
-    have hdec := computableInPolyTime_decodeWit.comp (hm.prod hw)
-    have hD_mr : ComputableInPolyTime
-        (fun q : (ℕ × List Bool) × CNF ℕ =>
-          estV V p (q.1.2.getD 0 false) (k₁Poly.eval q.1.1) (p₁Poly.eval q.1.1)
-            ((q.1.2.drop 1).take (lenR₁Poly.eval q.1.1)) q.2)
-        (encProd encMR encCNF) encBool := by
-      have hq1 := ComputableInPolyTime.fst encMR encCNF
-      exact computableInPolyTime_estV V p hV (hb.comp hq1) (hk₁.comp hq1) (hp₁.comp hq1)
-        (hR₁.comp hq1) (ComputableInPolyTime.snd encMR encCNF)
-    have hext := computableInPolyTime_extractTriple
-      (D := fun mr θ => estV V p (mr.2.getD 0 false) (k₁Poly.eval mr.1) (p₁Poly.eval mr.1)
-        ((mr.2.drop 1).take (lenR₁Poly.eval mr.1)) θ) hD_mr hφ hm hdec
-    exact hcond.ite (hpinβ.prod (hpinβ.prod hpinβ)) hext
+    have _ := hφ.comp (ComputableInPolyTime.fst encMR encUnary)
+    have _ := hβ.comp (ComputableInPolyTime.fst encMR encUnary)
+    polytime
+  have hnone : ComputableInPolyTime
+      (fun mr : ℕ × List Bool =>
+        let φ := padToLen mr.1 (F₂₀ (instOf mr))
+        let β := randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
+          (R₂Of mr) φ
+        if !pinEval (φ, β) then (pinCNF φ β, pinCNF φ β, pinCNF φ β)
+        else extractTriple
+          (estV V p (mr.2.getD 0 false) (k₁Poly.eval mr.1) (p₁Poly.eval mr.1)
+            ((mr.2.drop 1).take (lenR₁Poly.eval mr.1))) φ mr.1
+          (decodeWit mr.1 (backWit (instOf mr, SAT.padCertificate (F₂₀ (instOf mr))
+            ((F₂₀ (instOf mr)).vars.map (pinAssign φ β))))))
+      encMR (encProd encCNF (encProd encCNF encCNF)) := by polytime
+  have hcond : ComputableInPolyTime (fun mr : ℕ × List Bool =>
+      !estV V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
+        (poolSlice (k₂Poly.eval mr.1 * p₂Poly.eval mr.1) (R₂Of mr) 0)
+        (padToLen mr.1 (F₂₀ (instOf mr)))) encMR encBool := by polytime [poolSlice, R₂Of]
   have htriple : ComputableInPolyTime
       (fun mr => randTripleOf V p F₂₀ backWit
         (k₁Poly.eval mr.1) (p₁Poly.eval mr.1) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
         mr.1 (mr.2.getD 0 false) ((mr.2.drop 1).take (lenR₁Poly.eval mr.1)) (R₂Of mr))
       encMR (encProd encCNF (encProd encCNF encCNF)) := by
-    have hmatch := ComputableInPolyTime.optionElimWithInput (body := brSome) hfind hnone hbr_some
-    refine (hd0.ite (hφ.prod (hφ.prod hφ)) hmatch).of_enc_eq fun mr => ?_
-    dsimp only [randTripleOf, findBr, brSome, brNone, instOf, R₂Of]
+    refine (hcond.ite
+      (by polytime : ComputableInPolyTime
+        (fun mr => (padToLen mr.1 (F₂₀ (instOf mr)), padToLen mr.1 (F₂₀ (instOf mr)),
+          padToLen mr.1 (F₂₀ (instOf mr)))) encMR (encProd encCNF (encProd encCNF encCNF)))
+      (hfind.optionElimWithInput
+        (body := fun mr i =>
+          let φ := padToLen mr.1 (F₂₀ (instOf mr))
+          let β := randWalk V p (mr.2.getD 0 false) (k₂Poly.eval mr.1) (p₂Poly.eval mr.1)
+            (R₂Of mr) φ
+          (pinCNF φ (β.take i), pinCNF φ (β.take i ++ [false]),
+            pinCNF φ (β.take i ++ [true]))) hnone hbr_some)).of_enc_eq fun mr => ?_
+    dsimp only [randTripleOf, findBr, instOf, R₂Of]
     cases List.find? _ _ <;> rfl
-  have ht1 := (ComputableInPolyTime.fst encCNF (encProd encCNF encCNF)).comp htriple
-  have ht23 := (ComputableInPolyTime.snd encCNF (encProd encCNF encCNF)).comp htriple
-  have ht2 := (ComputableInPolyTime.fst encCNF encCNF).comp ht23
-  have ht3 := (ComputableInPolyTime.snd encCNF encCNF).comp ht23
-  have hc1 := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_not.comp hs0) (ComputableInPolyTime.bool_not.comp hs1)
-  have hc2 := ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_not.comp hs0) hs1
-  have hc3 := ComputableInPolyTime.bool_and' hs0 (ComputableInPolyTime.bool_not.comp hs1)
-  exact hc1.ite ht1 (hc2.ite ht2 (hc3.ite ht3 ht1))
+  have hsel : ComputableInPolyTime
+      (fun p : (CNF ℕ × CNF ℕ × CNF ℕ) × (Bool × Bool) => selectSlot p.2.1 p.2.2 p.1)
+      (encProd (encProd encCNF (encProd encCNF encCNF)) (encProd encBool encBool)) encCNF := by
+    polytime [selectSlot]
+  exact (hsel.comp (htriple.prod (by polytime : ComputableInPolyTime
+    (fun mr : ℕ × List Bool =>
+      (mr.2.getD (1 + lenR₁Poly.eval mr.1 + lenR₂Poly.eval mr.1) false,
+        mr.2.getD (1 + lenR₁Poly.eval mr.1 + lenR₂Poly.eval mr.1 + 1) false))
+    encMR (encProd encBool encBool)))).of_enc_eq fun _ => rfl
 
 open scoped Classical in
 private theorem randSampler_transfer_at (V : CNF ℕ × List Bool → Bool) (p : Polynomial ℕ)
@@ -2986,32 +2731,20 @@ theorem gsts_randomized_sat_defeater_of_SAT_notMem_BPP (hSAT : SAT ∉ BPP encCN
     estV V p x.2.1 (k₁Poly.eval x.1) (p₁Poly.eval x.1) x.2.2 θ
   have hD₁_poly : ComputableInPolyTime (fun q : (ℕ × Bool × List Bool) × CNF ℕ => D₁ q.1 q.2)
       (encProd encInst encCNF) encBool := by
-    have hq1 := ComputableInPolyTime.fst encInst encCNF
-    have hm := (ComputableInPolyTime.fst encUnary (encProd encBool encBits)).comp hq1
-    have hbr := (ComputableInPolyTime.snd encUnary (encProd encBool encBits)).comp hq1
-    exact computableInPolyTime_estV V p hV
-      ((ComputableInPolyTime.fst encBool encBits).comp hbr)
-      ((ComputableInPolyTime.unary_eval k₁Poly).comp hm)
-      ((ComputableInPolyTime.unary_eval p₁Poly).comp hm)
-      ((ComputableInPolyTime.snd encBool encBits).comp hbr)
-      (ComputableInPolyTime.snd encInst encCNF)
+    polytime [D₁]
   let R2 : NPRelation encInst :=
     { certLength := Polynomial.C 3 * Polynomial.X
       verifier := fun q => witCheck (D₁ q.1) q.1.1 (decodeWit q.1.1 q.2)
-      computableInPolyTime_verifier := by
-        have hq1 := ComputableInPolyTime.fst encInst encBits
-        have hm := (ComputableInPolyTime.fst encUnary (encProd encBool encBits)).comp hq1
-        have hw := ComputableInPolyTime.snd encInst encBits
-        have hdec := computableInPolyTime_decodeWit.comp (hm.prod hw)
-        have hD := hD₁_poly.comp ((hq1.comp (ComputableInPolyTime.fst _ _)).prod
-          (ComputableInPolyTime.snd _ _))
-        exact computableInPolyTime_witCheck (D := fun q => D₁ q.1) hD hm hdec }
+      computableInPolyTime_verifier := computableInPolyTime_witCheck
+        (D := fun q : (ℕ × Bool × List Bool) × List Bool => D₁ q.1)
+        (hD₁_poly.comp (g := fun r : ((ℕ × Bool × List Bool) × List Bool) × CNF ℕ =>
+          (r.1.1, r.2)) (by polytime)) (by polytime) (by polytime) }
   obtain ⟨red2⟩ := CookLevin.SAT_levinHard encInst R2
   let F₂₀ := red2.toFun
   let F₂ (x : ℕ × Bool × List Bool) : CNF ℕ := padToLen x.1 (F₂₀ x)
-  have hF₂ : ComputableInPolyTime F₂ encInst encCNF :=
-    computableInPolyTime_padToLen
-      (ComputableInPolyTime.fst encUnary (encProd encBool encBits)) red2.computableInPolyTime_toFun
+  have hF₂ : ComputableInPolyTime F₂ encInst encCNF := by
+    have _ := red2.computableInPolyTime_toFun
+    polytime [F₂]
   obtain ⟨PF, hPF⟩ := hF₂.exists_polynomial_eval_length_le Polynomial.X
   let LPoly : Polynomial ℕ :=
     PF.comp (Polynomial.C 2 * Polynomial.X + Polynomial.C 4 + lenR₁Poly)

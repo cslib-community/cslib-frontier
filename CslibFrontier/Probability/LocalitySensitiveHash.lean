@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -274,13 +275,11 @@ theorem le_sCurve {k L : ℕ} {p p₁ δ : ℝ} (hp₁ : 0 ≤ p₁) (hp₁p : p
     (hδ : 0 < δ) (hL : Real.log δ⁻¹ ≤ L * p₁ ^ k) :
     1 - δ ≤ sCurve k L p := by
   rw [sCurve, sub_le_sub_iff_left]
-  calc (1 - p ^ k) ^ L ≤ Real.exp (-p ^ k) ^ L :=
-        pow_le_pow_left₀ (sub_nonneg.2 (pow_le_one₀ (hp₁.trans hp₁p) hp))
-          (Real.one_sub_le_exp_neg _) L
-    _ = Real.exp (-(L * p ^ k)) := by rw [← Real.exp_natCast_mul]; ring_nf
-    _ ≤ Real.exp (-Real.log δ⁻¹) := Real.exp_le_exp.2 (neg_le_neg
-        (hL.trans (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hp₁ hp₁p k) (Nat.cast_nonneg L))))
-    _ = δ := by rw [Real.log_inv, neg_neg, Real.exp_log hδ]
+  have h1 : (1 - p ^ k) ^ L ≤ Real.exp (-p ^ k) ^ L :=
+    pow_le_pow_left₀ (sub_nonneg.2 (pow_le_one₀ (hp₁.trans hp₁p) hp))
+      (Real.one_sub_le_exp_neg _) L
+  have h2 := hL.trans (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hp₁ hp₁p k) (Nat.cast_nonneg L))
+  exact h1.trans (by real_log [h2])
 
 /-- **Far pairs.** If `0 ≤ p ≤ p₂ ≤ 1`, banding collides with probability at most `L p₂ ^ k`, by
 Bernoulli's inequality `1 - L p ^ k ≤ (1 - p ^ k) ^ L`. -/

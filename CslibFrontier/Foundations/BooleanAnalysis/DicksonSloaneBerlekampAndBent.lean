@@ -28,6 +28,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Nat.Choose.Multinomial
@@ -334,13 +335,7 @@ private theorem sum_boolWalshSum_sq {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2
         ∑ x : Fin n → ZMod 2, ∑ y : Fin n → ZMod 2,
           zmod2Sign (f x + f y) * zmod2Sign (dotProduct (x + y) α) := by
     intro α
-    rw [sq, boolWalshSum_eq_sum_sign, Finset.sum_mul]
-    refine sum_congr rfl fun x _ => ?_
-    rw [Finset.mul_sum]
-    refine sum_congr rfl fun y _ => ?_
-    rw [← zmod2Sign_add, ← zmod2Sign_add, add_dotProduct]
-    congr 1
-    ring
+    sum_ring [boolWalshSum_eq_sum_sign, add_dotProduct, zmod2Sign_add]
   simp_rw [h1]
   rw [Finset.sum_comm]
   have h2 : ∀ x : Fin n → ZMod 2,
@@ -384,12 +379,7 @@ private theorem walsh_inversion {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
       boolWalshSum f α * zmod2Sign (dotProduct x α) =
         ∑ y : Fin n → ZMod 2, zmod2Sign (f y) * zmod2Sign (dotProduct α (y + x)) := by
     intro α
-    rw [boolWalshSum_eq_sum_sign, Finset.sum_mul]
-    refine sum_congr rfl fun y _ => ?_
-    rw [← zmod2Sign_add, ← zmod2Sign_add, dotProduct_add, dotProduct_comm α y,
-      dotProduct_comm α x]
-    congr 1
-    ring
+    sum_ring [boolWalshSum_eq_sum_sign, dotProduct_comm α, add_dotProduct, zmod2Sign_add]
   simp_rw [h1]
   rw [Finset.sum_comm]
   have h2 : ∀ y : Fin n → ZMod 2,
@@ -872,10 +862,7 @@ private theorem quadPolarForm_add_right {n : ℕ} {f : (Fin n → ZMod 2) → ZM
         ∑ S ∈ univ.filter (fun S : Finset (Fin n) => S.card ≤ 2),
           boolAnfCoeff f S * quadPolarForm (fun z => ∏ i ∈ S, z i) x y := by
     intro x y
-    unfold quadPolarForm
-    rw [hexp (x + y), hexp x, hexp y, hexp 0]
-    simp only [← Finset.sum_add_distrib]
-    refine sum_congr rfl fun S _ => by ring
+    sum_ring [quadPolarForm, hexp]
   rw [hpol u (v₁ + v₂), hpol u v₁, hpol u v₂, ← Finset.sum_add_distrib]
   refine sum_congr rfl fun S hS => ?_
   rw [(quadPolarForm_monomial_card_le_two (mem_filter.mp hS).2).1 u v₁ v₂, mul_add]
@@ -1506,10 +1493,7 @@ private theorem boolWalshSum_dicksonNormalForm {n h : ℕ} {ε : Bool} {c : ZMod
         (∑ k : Fin (n - 2 * h),
           x ⟨2 * h + k.val, by omega⟩ *
             (α ⟨2 * h + k.val, by omega⟩ + if ε = true ∧ k.val = 0 then 1 else 0)) := by
-      unfold dicksonNormalForm
-      rw [hqsum, hlin, hdot]
-      simp only [mul_add, Finset.sum_add_distrib]
-      ring
+      sum_ring [dicksonNormalForm, hqsum, hlin, hdot]
     rw [harg, zmod2Sign_add, zmod2Sign_add, zmod2Sign_sum, zmod2Sign_sum]
     rfl
   rw [boolWalshSum_eq_sum_sign]
@@ -2537,10 +2521,8 @@ private theorem quadPolarForm_quadOfAlt {n : ℕ}
     rw [h1]
     refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
     rw [hB.2.1 (Pi.single j 1) (Pi.single i 1), mul_comm (u j) (v i)]
-  rw [hswap, ← Finset.sum_add_distrib]
-  refine sum_congr rfl fun i _ => ?_
-  rw [← Finset.sum_add_distrib]
-  refine sum_congr rfl fun j _ => by ring
+  rw [hswap]
+  sum_ring
 
 private theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
     (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2) (hB : IsAltSymBilin B)
@@ -3509,24 +3491,15 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
               ((eW (Pi.single j 1)).val + ∑ k : Fin (2 * h), T j k • v k) := by
           rw [hz, hr_exp]
           ext i
-          simp only [Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, add_smul,
-            Finset.sum_add_distrib, mul_add]
-          have hswap_sum : (∑ k : Fin (2 * h), (∑ j : Fin (n - 2 * h), r j * T j k) * v k i) =
-              ∑ j : Fin (n - 2 * h), ∑ k : Fin (2 * h), r j * (T j k * v k i) := by
-            simp_rw [Finset.sum_mul, mul_assoc]
-            exact Finset.sum_comm
-          have hself : (∑ k : Fin (2 * h), a k * v k i) + (∑ k : Fin (2 * h), a k * v k i) = 0 :=
-            zmod2_add_self _
-          calc (∑ k, a k * v k i) + (∑ j, r j * (eW (Pi.single j 1)).val i) +
-                ((∑ k, a k * v k i) + ∑ k, (∑ j, r j * T j k) * v k i)
-              = ((∑ k, a k * v k i) + (∑ k, a k * v k i)) +
-                ((∑ j, r j * (eW (Pi.single j 1)).val i) +
-                  ∑ j, ∑ k, r j * (T j k * v k i)) := by rw [← hswap_sum]; ring
-            _ = (∑ j, r j * (eW (Pi.single j 1)).val i) +
-                ∑ j, r j * ∑ k, T j k * v k i := by
-                rw [hself, zero_add]
-                congr 1
-                exact sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
+          have hlin : (∑ k : Fin (2 * h), a k * v k i) +
+              (∑ j : Fin (n - 2 * h), r j * (eW (Pi.single j 1)).val i) +
+              ∑ k : Fin (2 * h), (a k + ∑ j : Fin (n - 2 * h), r j * T j k) * v k i =
+              ((∑ k : Fin (2 * h), a k * v k i) + ∑ k : Fin (2 * h), a k * v k i) +
+              ∑ j : Fin (n - 2 * h), r j *
+                ((eW (Pi.single j 1)).val i + ∑ k : Fin (2 * h), T j k * v k i) := by
+            sum_ring
+          simpa only [Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
+            zmod2_add_self, zero_add] using hlin
         rw [hdiff]
         exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (hproj_rad j)
       ext x y
@@ -5761,13 +5734,7 @@ private theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZM
           ∑ x : Fin n → ZMod 2, ∑ y : Fin n → ZMod 2,
             zmod2Sign (f x + f y) * zmod2Sign (dotProduct α (x + y + u)) := by
       intro α
-      rw [sq, boolWalshSum_eq_sum_sign, Finset.sum_mul, Finset.sum_mul]
-      refine sum_congr rfl fun x _ => ?_
-      rw [Finset.mul_sum, Finset.sum_mul]
-      refine sum_congr rfl fun y _ => ?_
-      rw [← zmod2Sign_add, ← zmod2Sign_add, ← zmod2Sign_add, dotProduct_add, dotProduct_add,
-        dotProduct_comm α x, dotProduct_comm α y, dotProduct_comm α u]
-      congr 1; ring
+      sum_ring [boolWalshSum_eq_sum_sign, dotProduct_comm α, add_dotProduct, zmod2Sign_add]
     simp_rw [h1]
     rw [Finset.sum_comm]
     have h2 : ∀ x : Fin n → ZMod 2,
@@ -5810,12 +5777,7 @@ private theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZM
           ∑ α : Fin n → ZMod 2, ∑ β : Fin n → ZMod 2,
             boolWalshSum f α ^ 2 * boolWalshSum f β ^ 2 * zmod2Sign (dotProduct u (α + β)) := by
       intro u
-      rw [sq, Finset.sum_mul]
-      refine sum_congr rfl fun α _ => ?_
-      rw [Finset.mul_sum]
-      refine sum_congr rfl fun β _ => ?_
-      rw [dotProduct_add, zmod2Sign_add]
-      ring
+      sum_ring [dotProduct_add, zmod2Sign_add]
     simp_rw [hsq]
     rw [Finset.sum_comm]
     have houter : ∀ α : Fin n → ZMod 2,
@@ -5845,8 +5807,7 @@ private theorem titsworth_fourth_moment {n : ℕ} (f : (Fin n → ZMod 2) → ZM
   have hmul : (2 : ℤ) ^ n * (∑ α : Fin n → ZMod 2, boolWalshSum f α ^ 4) =
       (2 : ℤ) ^ n * ((2 : ℤ) ^ n * ∑ u : Fin n → ZMod 2, Δ u ^ 2) := by
     rw [← hparseval]
-    simp_rw [mul_pow, ← Finset.mul_sum]
-    ring
+    sum_ring [mul_pow]
   exact mul_left_cancel₀ (ne_of_gt h2n_pos) hmul
 
 /-- **Exact odd covering radii for `n = 1, 3, 5` (including Berlekamp–Welch 1972 at `n = 5`).** -/

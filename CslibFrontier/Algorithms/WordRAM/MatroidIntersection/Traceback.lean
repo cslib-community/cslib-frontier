@@ -98,8 +98,7 @@ private theorem loop_exec {n w : ℕ} (b : ℕ) (ρ : ℕ → ℕ) (p : List (Fi
       next_exec (w := w) b (x.regs out) i.val _ x hb rfl h₁ h₂ hcur (hread _ (by omega)) (by fits)
         (by simp only [List.length_cons] at hout; fits) (by omega)
     have read' (v) (hv : v < n + 2) : a.mem (b + v) = ρ v := by
-      update_simp [ham]
-      exact hread _ hv
+      update_simp [ham] using hread _ hv
     obtain ⟨y, hy, htail, hcursor, hframe⟩ := ih hrest a hab ha₁ ha₂ (hac.trans hnext) read'
       (by rw [hao]; simp only [List.length_cons] at hout; fits) (by omega)
     refine ⟨y, ?_, ?_, ?_, ?_⟩

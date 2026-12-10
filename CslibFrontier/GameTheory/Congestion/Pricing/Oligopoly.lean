@@ -16,6 +16,7 @@ import Mathlib.Analysis.Calculus.Deriv.Shift
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Tactic.SumRing
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Topology.Order.Compact
 import Mathlib.Topology.Order.IntermediateValue
@@ -1109,8 +1110,7 @@ private theorem linkSurplusEnvelope_competitor_five_sixths {x l di m dU : ℝ}
 private theorem socialSurplus_eq_add_mul_sum {Link : Type*} [Fintype Link] (R₁ R₂ : ℝ)
     (latency : Link → ℝ → ℝ) (z : Link → ℝ) :
     socialSurplus R₁ latency z = socialSurplus R₂ latency z + (R₁ - R₂) * ∑ k, z k := by
-  simp only [socialSurplus, Finset.mul_sum, ← Finset.sum_add_distrib]
-  exact Finset.sum_congr rfl fun k _ => by ring
+  sum_ring [socialSurplus]
 
 /-- **Acemoglu–Ozdaglar `5 / 6` Oligopoly Efficiency Bound** ([Ozdaglar and Srikant, Theorem 22.3,
 p. 584][OzdaglarSrikant2007]; [Acemoglu and Ozdaglar, Theorem 5.2,
@@ -1210,8 +1210,7 @@ theorem oligopoly_surplus_five_sixths {Link Provider : Type*} [Fintype Link] [De
                 dU * d := by
               have hsum1 : dU * (dU * ∑ q ∈ compSet, (latencyDeriv q (x q))⁻¹) =
                   ∑ q ∈ compSet, dU ^ 2 / latencyDeriv q (x q) := by
-                rw [← mul_assoc, Finset.mul_sum]
-                exact Finset.sum_congr rfl fun q _ => by ring
+                sum_ring
               have hd_split : d = (∑ r ∈ ownSet, x r) + ∑ q ∈ compSet, x q :=
                 hsum_d ▸ (Finset.sum_filter_add_sum_filter_not Finset.univ _ x).symm
               rw [hd_split, mul_add, Finset.sum_add_distrib, ← Finset.mul_sum]
@@ -1657,7 +1656,7 @@ theorem isElasticSocialOptimum_of_kkt {Link : Type*} [Fintype Link]
   have hsplit : ∑ i, (uDeriv X - latency i (x i) - x i * latencyDeriv i (x i)) * (y i - x i) =
       (∑ i, uDeriv X * (y i - x i)) -
         ∑ i, (latency i (x i) + x i * latencyDeriv i (x i)) * (y i - x i) := by
-    rw [← Finset.sum_sub_distrib]; exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring
   rw [Finset.sum_add_distrib] at hl_lb
   simp only [elasticSocialSurplus]; linarith
 
@@ -2343,11 +2342,7 @@ theorem elastic_oligopoly_surplus_two_thirds {Link : Type*} [Fintype Link] [Deci
         have hΔu_nn : 0 ≤ Δu := hu.sub_mul_deriv_nonneg hX0
         have hsplit (z : Link → ℝ) : elasticSocialSurplus u latency z =
             (u (∑ k, z k) - m * ∑ k, z k) + ∑ k, (m * z k - z k * latency k (z k)) := by
-          simp only [elasticSocialSurplus, Finset.mul_sum]
-          have h1 : ∑ k, (m * z k - z k * latency k (z k)) =
-              (∑ k, m * z k) - ∑ k, latency k (z k) * z k := by
-            rw [← Finset.sum_sub_distrib]; exact Finset.sum_congr rfl fun k _ => by ring
-          linarith
+          sum_ring [elasticSocialSurplus]
         have hxS_env : elasticSocialSurplus u latency xS ≤
             Δu + dU * X + dU ^ 2 / (2 * U2) +
               ∑ k, linkSurplusEnvelope m (latency k (x k))
@@ -2373,8 +2368,7 @@ theorem elastic_oligopoly_surplus_two_thirds {Link : Type*} [Fintype Link] [Deci
             dU * X - dU ^ 2 / U2 := by
           have hlhs : dU * (dU / U2 + dU * ∑ q ∈ compSet, (latencyDeriv q (x q))⁻¹) =
               dU ^ 2 / U2 + ∑ q ∈ compSet, dU ^ 2 / latencyDeriv q (x q) := by
-            rw [mul_add, ← mul_assoc, Finset.mul_sum]
-            exact congrArg₂ (· + ·) (by ring) (Finset.sum_congr rfl fun q _ => by ring)
+            sum_ring
           have hX_split : X = x i₀ + ∑ q ∈ compSet, x q :=
             (Finset.add_sum_erase Finset.univ x (Finset.mem_univ i₀)).symm
           rw [hX_split, mul_add, Finset.sum_add_distrib, ← Finset.mul_sum]

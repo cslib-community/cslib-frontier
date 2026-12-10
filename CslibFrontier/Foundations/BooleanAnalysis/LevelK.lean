@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 
 /-!
@@ -28,8 +29,8 @@ Fourier formula for the noise stability gives `ρ ^ k W^{≤k}[f] ≤ Stab_ρ[f]
   (`BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_three_pow`)
   [O'Donnell, (9.7), Section 9.2, p. 256][ODonnell2014];
 * the Small-Set Expansion Theorem at `ρ = k / (2 ln (1 / α))` gives the **Level-`k`
-  Inequalities** `W^{≤k}[1_A] ≤ (2e / k · ln (1 / α)) ^ k α ^ 2` for `1 ≤ k ≤ 2 ln (1 / α)`
-  (`BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow`)
+  Inequalities** `W^{≤k}[1_A] ≤ (2e / k · ln (1 / α)) ^ k α ^ 2` for a nonempty set `A` and
+  `1 ≤ k ≤ 2 ln (1 / α)` (`BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow`)
   [O'Donnell, Level-k Inequalities, Section 9.5, p. 264][ODonnell2014];
 * at degree one, `α ^ 2 + ρ W¹[1_A] ≤ Stab_ρ[1_A]` gives
   `W¹[1_A] ≤ (α ^ (2 / (1 + ρ)) - α ^ 2) / ρ` for `0 < ρ ≤ 1`
@@ -40,9 +41,16 @@ Fourier formula for the noise stability gives `ρ ^ k W^{≤k}[f] ≤ Stab_ρ[f]
   the `{0, 1}`-valued case of [O'Donnell, Remark 5.28, p. 126][ODonnell2014].
 
 The logarithm is natural, as in the book's `ln`. Sets stand for the book's `{0, 1}`-valued
-functions `f = 1_A`. Remark 5.28 also asserts the sharp bound for `[-1, 1]`-valued functions with
-`α = 𝔼 |f|`; that extension is not formalized here and is tracked on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131), as is Exercise 9.19. For
+functions `f = 1_A`. Remark 5.28 also asserts `2 α ^ 2 ln (1 / α)` for `[-1, 1]`-valued functions
+with `α = 𝔼 |f|`. `CslibFrontier.Foundations.BooleanAnalysis.LowDegreeTailAndLevelOne` resolves
+that claim: the `2 α ^ 2 ln (1 / α)` bound extends to `[0, 1]`-valued functions
+(`BitString.levelWeight_one_le_of_mem_Icc`), the literal `2 α ^ 2 ln (1 / α)` bound fails on
+`[-1, 1]` (`BitString.exists_abs_le_one_levelWeight_one_gt_two_mul_sq_mul_log_inv_fin3`), and the
+sharp `[-1, 1]`-valued bound is `W¹[f] ≤ 2 α ^ 2 ln (2 / α)`
+(`BitString.levelWeight_one_le_two_mul_sq_mul_log_two_div`); `[-1, 1]`-valued Level-`k`
+inequalities are also proved there
+(`BitString.sum_filter_card_le_fourierCoeff_sq_le_log_pow_of_abs_le_one`). Exercise 9.19 remains
+tracked on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). For
 `[-1, 1]`-valued functions, the Level-1 Inequality with the constant `16`, proved by the book's
 Section 5.4 argument, is `BitString.levelWeight_one_le_of_abs_le_one` in
 `CslibFrontier.Foundations.BooleanAnalysis.LevelOneInequality`.
@@ -53,9 +61,9 @@ Open `Cslib` and `Cslib.BitString`. A set `A : Set (ι → Bool)` enters through
 `A.indicator 1`, with volume `𝔼 x, A.indicator 1 x`; the degree-one weight is
 `levelWeight 1 (A.indicator 1)`, and the weight up to degree `k` is written as the sum
 `∑ S with #S ≤ k, fourierCoeff (A.indicator 1) S ^ 2`. For a Boolean function `f`, take
-`A = {x | f x = true}`. The hypothesis `k ≤ 2 * log (𝔼 x, A.indicator 1 x)⁻¹` of the Level-`k`
-Inequalities forces `0 < α < 1`: at `α = 1` the logarithm is `0`, and at `α = 0` it is Lean's
-`log 0 = 0`, where the book's `ln (1 / α)` is undefined. The general bound
+`A = {x | f x = true}`. The Level-`k` Inequalities require `A.Nonempty` (so `0 < α`, avoiding the
+undefined `ln (1 / 0)` boundary) together with `1 ≤ k ≤ 2 * log (𝔼 x, A.indicator 1 x)⁻¹` (which
+forces `α < 1`). The general bound
 `ρ ^ k W^{≤k}[f] ≤ Stab_ρ[f]` holds for every real function. Checked clients on the one-bit subcube
 of volume `1 / 2`, where Exercise 9.18(a) is attained at `ρ = 1`, on a point of the three-bit cube
 at `k = 2`, and on a point of the seven-bit cube (`α = 1 / 128`), where the sharp bound and the
@@ -112,14 +120,14 @@ theorem sum_filter_card_le_fourierCoeff_indicator_sq_le_three_pow (A : Set (ι �
         norm_num
     _ ≤ _ := by gcongr
 
-/-- **The Level-`k` Inequalities**: a set `A` of volume `α` has
+/-- **The Level-`k` Inequalities**: a nonempty set `A` of volume `α` has
 `W^{≤k}[1_A] ≤ (2e / k · ln (1 / α)) ^ k α ^ 2` for `1 ≤ k ≤ 2 ln (1 / α)`
 [O'Donnell, Level-k Inequalities, Section 9.5, p. 264][ODonnell2014]. The book's
 `f : {-1, 1}ⁿ → {0, 1}` is the indicator `1_A`. By the Small-Set Expansion Theorem,
 `W^{≤k}[1_A] ≤ ρ ^ (-k) Stab_ρ[1_A] ≤ ρ ^ (-k) α ^ (2 (1 - ρ))` for `0 < ρ ≤ 1`, and
 `ρ = k / (2 ln (1 / α))` makes the right side `(2e / k · ln (1 / α)) ^ k α ^ 2`. -/
 theorem sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow {k : ℕ} (hk : 0 < k)
-    (A : Set (ι → Bool))
+    (A : Set (ι → Bool)) (hA : A.Nonempty)
     (hkα : (k : ℝ) ≤ 2 * log (𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x)⁻¹) :
     ∑ S with #S ≤ k, fourierCoeff (A.indicator 1) S ^ 2 ≤
       (2 * exp 1 / k * log (𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x)⁻¹) ^ k *
@@ -127,9 +135,13 @@ theorem sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow {k : ℕ} (hk : 
   set α := 𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x
   set L := log α⁻¹
   have hL : 0 < L := by cast_linarith
-  have hα₀ : 0 < α := (expect_nonneg fun x _ =>
-    Set.indicator_nonneg (fun _ _ => zero_le_one) x).lt_of_ne' fun h =>
-      hL.ne' (by simp [L, show α = 0 from h])
+  have hα₀ : 0 < α := by
+    obtain ⟨x₀, hx₀⟩ := hA
+    have hsum : 0 < ∑ x : ι → Bool, A.indicator (1 : (ι → Bool) → ℝ) x :=
+      sum_pos' (fun x _ => Set.indicator_nonneg (fun _ _ => zero_le_one) x)
+        ⟨x₀, mem_univ x₀, by simp [hx₀]⟩
+    simpa only [α, Fintype.expect_eq_sum_div_card] using
+      div_pos hsum (Nat.cast_pos.2 Fintype.card_pos)
   have hα₁ : α < 1 := (log_neg_iff hα₀).1 (by simp only [L, log_inv] at hL; linarith)
   set ρ := (k : ℝ) / (2 * L)
   have hρ₀ : 0 < ρ := by positivity
@@ -138,14 +150,9 @@ theorem sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow {k : ℕ} (hk : 
   have hW := (pow_mul_sum_filter_card_le_le_noiseStability hρ₀.le hρ₁ k
     (A.indicator 1)).trans (noiseStability_indicator_le hρ₀.le hρ₁ A)
   have hexp : α ^ (2 / (1 + ρ)) ≤ α ^ 2 * exp k := by
-    refine (rpow_le_rpow_of_exponent_ge (z := 2 * (1 - ρ)) hα₀ hα₁.le
-      ((le_div_iff₀ (by linarith)).2 (by nlinarith))).trans_eq ?_
-    rw [show 2 * (1 - ρ) = (2 : ℝ) + -(2 * ρ) by ring, rpow_add hα₀, rpow_two,
-      rpow_def_of_pos hα₀]
-    congr 2
-    rw [show log α = -L by simp [L]]
-    simp only [ρ]
-    field_simp
+    have hlogα : log α ≠ 0 := (log_neg hα₀ hα₁).ne
+    exact (rpow_le_rpow_of_exponent_ge (z := 2 * (1 - ρ)) hα₀ hα₁.le
+      ((le_div_iff₀ (by linarith)).2 (by nlinarith))).trans_eq (by real_log [ρ, L])
   refine ((le_div_iff₀ (pow_pos hρ₀ k)).2 ((mul_comm _ _).trans_le (hW.trans hexp))).trans_eq ?_
   rw [show 2 * exp 1 / k * L = exp 1 / ρ by simp only [ρ]; field_simp, div_pow (exp 1) ρ k,
     ← exp_natCast_mul, mul_one]
@@ -179,7 +186,12 @@ theorem levelWeight_one_indicator_le_rpow {ρ : ℝ} (hρ : 0 < ρ) (hρ' : ρ �
 [O'Donnell, Exercise 9.18(b), Section 9.7, p. 273][ODonnell2014], the `{0, 1}`-valued case of
 [O'Donnell, Remark 5.28, Section 5.4, p. 126][ODonnell2014]. The book's
 `f : {-1, 1}ⁿ → {0, 1}` is the indicator `1_A`, and every `α` is allowed, not only `α ≤ 1 / 2`.
-Remark 5.28's extension to `[-1, 1]`-valued functions is not formalized. As `ρ → 0⁺` the bound of
+For Remark 5.28's `[-1, 1]` claim, see
+`CslibFrontier.Foundations.BooleanAnalysis.LowDegreeTailAndLevelOne`:
+`levelWeight_one_le_of_mem_Icc` extends `2 α ^ 2 ln (1 / α)` to `[0, 1]`,
+`exists_abs_le_one_levelWeight_one_gt_two_mul_sq_mul_log_inv_fin3` refutes the literal
+`2 α ^ 2 ln (1 / α)` bound on `[-1, 1]`, and `levelWeight_one_le_two_mul_sq_mul_log_two_div`
+proves the sharp `2 α ^ 2 ln (2 / α)` bound on `[-1, 1]`. As `ρ → 0⁺` the bound of
 Exercise 9.18(a) tends to the derivative of `ρ ↦ α ^ (2 / (1 + ρ))` at `0`, which is
 `2 α ^ 2 ln (1 / α)`. Both sides vanish when `α = 0`. -/
 theorem levelWeight_one_indicator_le (A : Set (ι → Bool)) :

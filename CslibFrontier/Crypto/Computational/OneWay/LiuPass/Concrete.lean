@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -333,22 +334,16 @@ theorem succProbability_kolmogorovOneSided_le_of_generator {t : ℕ → ℕ} {m 
   let p_succ := (kolmogorovOneSidedGame t (fun _ => g_err) H m true).toReal
   have hc1 := uniformList_threshold_accept_ge ht k g_err (fun y => ProbComp.eval (H y))
   have hc2 := generator_threshold_accept_le hm hB3 hent k g_err hlow (fun y => ProbComp.eval (H y))
-  have hdiff :
-      ((kolmogorovThresholdGame H (BitString.uniformList m) (m - k - g_err) true).toReal) -
-        ((kolmogorovThresholdGame H (pG.map List.ofFn) (m - k - g_err) true).toReal) ≤ εPRG := by
-    rw [Game.coe_advantage, abs_sub_comm, Game.coe_succProbability, Game.coe_succProbability]
-      at hadv
-    exact (le_abs_self _).trans hadv
-  have hadv' :
-      (((BitString.uniformList m).bind fun y => (ProbComp.eval (H y)).map fun v =>
-          decide (m - k - g_err ≤ v)) true).toReal -
-        (((pG.map List.ofFn).bind fun y => (ProbComp.eval (H y)).map fun v =>
-          decide (m - k - g_err ≤ v)) true).toReal ≤ εPRG := by
-    simpa [kolmogorovThresholdGame, PMF.monad_bind_eq_bind] using hdiff
+  have hadv' := (Game.sub_le_coe_advantage_of_le
+    (g₁ := kolmogorovThresholdGame H (BitString.uniformList m) (m - k - g_err))
+    (g₂ := kolmogorovThresholdGame H (pG.map List.ofFn) (m - k - g_err)) le_rfl le_rfl).trans
+    (Game.advantage_comm _ _ ▸ hadv)
   have hp1 : (((BitString.uniformList m).bind fun y => (ProbComp.eval (H y)).map fun v =>
       decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)) true).toReal = p_succ :=
     rfl
   rw [hp1] at hc1 hc2
+  simp only [Game.coe_succProbability, kolmogorovThresholdGame, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.map, Function.comp_def] at hadv' hc1 hc2
   have hcomb : (1 + (2 : ℝ) ^ ((m : ℝ) - (B - 3))) * (1 - p_succ) ≥
       1 / (m : ℝ) - (2 : ℝ) ^ (-(k : ℝ)) - εPRG := by linarith
   have hpow : (0 : ℝ) < 1 + (2 : ℝ) ^ ((m : ℝ) - (B - 3)) := by positivity

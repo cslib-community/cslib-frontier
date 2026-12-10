@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Computational.Signature.Aggregate
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -626,26 +626,24 @@ theorem succProbability_koskGame_le_single [Fintype (P.G₀.Carrier d)]
     Game.succProbability (koskGame P d N A) ≤
       Game.succProbability
         (ROMSignature.eufCmaGame (P.blsTypedROMScheme d) (koskToSingleForger P d N A)) := by
-  apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-  unfold koskGame ROMSignature.eufCmaGame
-  simp only [koskToSingleForger, interpret_bind, StateT.run_bind,
+  simp only [koskGame, ROMSignature.eufCmaGame, koskToSingleForger, interpret_bind, StateT.run_bind,
     show (P.blsTypedROMScheme d).keyGen = (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map
       fun α => (α • P.G₁.generator d, α) from rfl, pmf_norm]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun α _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun c _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun α _ =>
+    Game.succProbability_bind_mono_on_support _ fun c _ => ?_
   set pk := α • P.G₁.generator d
   simp only [← run_handler_logSign P d α (A.forge pk c), pmf_norm]
-  refine Probability.PMF.bind_apply_mono_on_support _ _
+  refine Game.succProbability_bind_mono_on_support _
     fun ⟨⟨forged, pairs⟩, cache, signed⟩ hx => ?_
   obtain ⟨hpfst, hpinv⟩ := support_handler_logSign P d α (A.forge pk c) hx
   dsimp only at hpfst hpinv ⊢
   split_ifs with hN
   · simp only [interp_norm, StateT.run_bind, StateT.run_pure, run_handler_hashAll, pmf_norm]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun r hr => ?_
+    refine Game.succProbability_bind_mono_on_support _ fun r hr => ?_
     cases hc : (decide (forged.pks.length ≤ N) &&
         koskAdmissible P d pk forged.pks forged.ms forged.sks signed &&
         decide (verify (P.pair d) (P.G₁.generator d) forged.pks r.1 forged.sig)) with
-    | false => simp
+    | false => simp [Game.succProbability]
     | true =>
       simp only [Bool.and_eq_true, decide_eq_true_eq, koskAdmissible] at hc
       obtain ⟨⟨-, ⟨⟨⟨hlm, hls⟩, hcnt⟩, hall⟩⟩, hver⟩ := hc
@@ -673,15 +671,14 @@ theorem succProbability_koskGame_le_single [Fintype (P.G₀.Carrier d)]
           some (r.1[j]'(hrlen.symm ▸ hj)) :=
         beq_list_bool ▸ hget (forged.ms[j], r.1[j]'(hrlen.symm ▸ hj))
           (List.mem_iff_getElem.mpr ⟨j, by simp [hrlen, hj], by simp⟩)
-      refine le_trans (PMF.coe_le_one _ true) (le_of_eq ?_)
       simp only [show forged.ms.getD j [] = forged.ms[j] by simp [hj],
         PairingGroupFamily.blsTypedROMScheme, interp_norm,
         ROMSignature.run_oracle_of_lookup_eq_some hlk]
-      simp [pk, hver.2, hsub, hrlen.symm ▸ hj, List.contains_eq_mem, hmn]
+      simp [Game.succProbability, pk, hver.2, hsub, hrlen.symm ▸ hj, List.contains_eq_mem, hmn]
   · suffices h : ∀ hs, (decide (forged.pks.length ≤ N) &&
         koskAdmissible P d pk forged.pks forged.ms forged.sks signed &&
         decide (verify (P.pair d) (P.G₁.generator d) forged.pks hs forged.sig)) = false by
-      simp [h, PMF.bind_const]
+      simp [Game.succProbability, h, PMF.bind_const]
     exact fun _ => Bool.eq_false_iff.mpr fun h => by
       simp only [Bool.and_eq_true, decide_eq_true_eq, koskAdmissible] at h
       omega

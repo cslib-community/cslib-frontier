@@ -68,15 +68,13 @@ private theorem depthCoeff_polyTime (k : ℕ) :
 private theorem accepts_polyTime (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (CountingExponentAccepts k p.1 p.2))
       (encProd encNat encUnary) encBool := by
-  have hM : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ p.2) (encProd encNat encUnary) encNat :=
-    binary_two_pow.comp (snd encNat encUnary)
-  have _ := (depthCoeff_polyTime k).comp hM
-  have hh : ComputableInPolyTime
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => countingDepthCoeff k (2 ^ p.2))
+      (encProd encNat encUnary) encNat := (depthCoeff_polyTime k).comp (by polytime)
+  have _ : ComputableInPolyTime
       (fun p : ℕ × ℕ => Nat.clog 2 (4 * countingDepthCoeff k (2 ^ p.2) * 2 ^ p.2))
-      (encProd encNat encUnary) encNat :=
-    unary_to_binary.comp (binary_clog_two.comp (by polytime))
+      (encProd encNat encUnary) encUnary := binary_clog_two.comp (by polytime)
   simpa only [CountingExponentAccepts, Bool.decide_and] using
-    bool_and' (binary_le' (const _) hM) (binary_le' (binary_mul' (by polytime) hh) hM)
+    bool_and' (binary_le' (const _) (by polytime)) (binary_le' (by polytime) (by polytime))
 
 private theorem firstExponent_polyTime (k D : ℕ) :
     ComputableInPolyTime (firstExponent k D) encNat encUnary := by

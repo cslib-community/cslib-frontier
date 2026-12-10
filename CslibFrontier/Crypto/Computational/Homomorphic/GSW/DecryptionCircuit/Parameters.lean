@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DepthParameters
 public import CslibFrontier.Crypto.Computational.Homomorphic.Circuit
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Concrete depth fit for GSW decryption
@@ -37,19 +38,13 @@ open Circuits Circuits.Boolean
 private theorem clog_width_le (security : ℕ) :
     Nat.clog 2 (DepthParameters.width security + 1) ≤
       15 + 2 * DepthParameters.logSize security := by
-  let t := DepthParameters.logSize security
-  apply Nat.clog_le_of_le_pow
-  change 16384 * t ^ 2 + 1 ≤ 2 ^ (15 + 2 * t)
-  rw [pow_add, mul_comm 2 t, pow_mul]
-  have hs : t ^ 2 ≤ (2 ^ t) ^ 2 := Nat.pow_le_pow_left Nat.lt_two_pow_self.le 2
-  have hp : 0 < (2 ^ t) ^ 2 := Nat.pow_pos (Nat.two_pow_pos t)
-  omega
+  dsimp only [DepthParameters.width]
+  nat_log
 
 private theorem clog_dimension_le (security : ℕ) :
     Nat.clog 2 (Parameters.dimension security) ≤ DepthParameters.logSize security := by
-  have hm := Nat.clog_mono_right (b := 2) (show security + 1 ≤ security + 2 by omega)
-  unfold Parameters.dimension DepthParameters.logSize
-  omega
+  dsimp only [Parameters.dimension, DepthParameters.logSize]
+  nat_log
 
 /-- Two microlevels per De Morgan level of the complete raw decryptor fit the budget. -/
 theorem layers_le_depthBudget (security : ℕ) :

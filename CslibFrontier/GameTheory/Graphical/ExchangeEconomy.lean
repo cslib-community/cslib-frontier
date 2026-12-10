@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -266,11 +267,7 @@ theorem IsGraphicalEquilibrium.toCompetitiveEquilibrium_of_uniform [Nonempty I]
       Finset.sum_eq_zero fun j _ => heq.price_slackness j g
     have hrew : q g * ((∑ i : I, consumedBundle x i g) - ∑ j : I, E.endowment j g) =
         -(∑ j : I, q g * (E.endowment j g - ∑ i : I, x i j g)) := by
-      rw [← Finset.mul_sum, Finset.sum_sub_distrib]
-      have hcomm : ∑ j : I, ∑ i : I, x i j g = ∑ i : I, consumedBundle x i g := by
-        rw [Finset.sum_comm]; simp only [consumedBundle_eq_sum]
-      rw [hcomm]
-      ring
+      sum_ring [consumedBundle_eq_sum]
     simpa only [toExchangeMarket_endowment] using by rw [hrew, hsum_slack, neg_zero]
 
 /-- **Graphical First Welfare Theorem under uniform prices**: if every consumer is locally
@@ -522,13 +519,10 @@ theorem mem_lockedBuyers_iff (E : BipartiteCashWheatEconomy B S) (U : Finset S) 
 theorem IsPriceEquilibrium.sum_price_eq_card_buyers {E : BipartiteCashWheatEconomy B S}
     {x : B → S → ℝ} {p : S → ℝ} (heq : E.IsPriceEquilibrium x p) :
     ∑ s : S, p s = (Fintype.card B : ℝ) := by
-  calc ∑ s : S, p s
-      = ∑ s : S, p s * ∑ b : B, x b s :=
-          Finset.sum_congr rfl fun s _ => by rw [heq.supply_clear, mul_one]
-    _ = ∑ s : S, ∑ b : B, p s * x b s := Finset.sum_congr rfl fun s _ => Finset.mul_sum ..
-    _ = ∑ b : B, ∑ s : S, p s * x b s := Finset.sum_comm
-    _ = ∑ _b : B, (1 : ℝ) := Finset.sum_congr rfl fun b _ => heq.budget_clear b
-    _ = (Fintype.card B : ℝ) := by simp
+  have h1 : ∑ s : S, p s = ∑ s : S, p s * ∑ b : B, x b s :=
+    Finset.sum_congr rfl fun s _ => by rw [heq.supply_clear, mul_one]
+  have h2 : ∑ s : S, p s * ∑ b : B, x b s = ∑ b : B, ∑ s : S, p s * x b s := by sum_ring
+  simp [h1, h2, heq.budget_clear]
 
 /-- **Sublevel expansion inequality**: for any threshold `t : ℝ`, setting
 `L = {s : S | p s ≤ t}`, every buyer in `buyerNeighbors L` spends all `1` unit of cash on sellers

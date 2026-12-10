@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Foundations.Geometry.CAT0.TangentCone
 import Mathlib.Analysis.Complex.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -675,10 +676,7 @@ theorem barycenter_first_variation {ι : Type*} [Fintype ι] {π : ι → ℝ}
     ∑ v : ι, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) ≤ 0 := by
   have heq : ∑ v : ι, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) =
       2 * dist p a * ∑ v : ι, π v * dist p (x v) * cos₀ p a (x v) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun v _ => ?_
-    unfold tangentDistSq
-    ring
+    sum_ring [tangentDistSq]
   rw [heq]
   rcases eq_or_ne a p with rfl | ha
   · simp
@@ -702,8 +700,7 @@ theorem variance_le_two_mul_tangentDistSq {V : Type*} [Fintype V] {π : V → �
         (dist p (x u) ^ 2 + dist p (x v) ^ 2 - tangentDistSq p (x u) (x v))) =
         (∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2)) -
           ∑ u : V, ∑ v : V, π u * π v * tangentDistSq p (x u) (x v) := by
-      simp_rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+      sum_ring
     linarith
   have htri : ∑ u : V, ∑ v : V, π u * π v * dist (x u) (x v) ^ 2 ≤
       2 * ∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2) := by

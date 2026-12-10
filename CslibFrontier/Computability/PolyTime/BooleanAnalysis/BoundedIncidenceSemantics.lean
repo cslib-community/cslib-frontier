@@ -23,6 +23,7 @@ import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Executable bounded-incidence branch evaluator and Stage-1 design refinement (Proposition 5.3)
@@ -415,14 +416,8 @@ open Cslib.BalancedSchedules
 
 private theorem auxDim_le_of_twenty_le {n' : ℕ} (hn : 20 ≤ n') :
     ReplacementParams.auxDim n' ≤ n' := by
-  have h5 : 5 ≤ Nat.clog 2 n' := by
-    calc 5 = Nat.clog 2 20 := by decide
-      _ ≤ Nat.clog 2 n' := Nat.clog_mono_right 2 hn
-  have hdiv : Nat.clog 2 n' / 128 ≤ Nat.clog 2 n' - 1 := by omega
-  calc ReplacementParams.auxDim n'
-      ≤ 2 ^ (Nat.clog 2 n' / 128) := ReplacementParams.auxDim_le_two_pow n'
-    _ ≤ 2 ^ (Nat.clog 2 n' - 1) := Nat.pow_le_pow_right (by omega) hdiv
-    _ ≤ n' := (Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n')).le
+  have := ReplacementParams.auxDim_le_two_pow n'
+  nat_log
 
 private theorem scheduleParams_bounds_of_feasible {β n' b w M' : ℕ}
     (hF : ReplacementParams.Feasible β n' b w M') :

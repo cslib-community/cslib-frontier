@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Multiset.Sort
 
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Tactic.Lemma
@@ -4504,16 +4505,10 @@ private lemma mem_iterInducedNbh_iff_reachable {V : Type u} [DecidableEq V]
       intro x hx; rw [Finset.mem_singleton] at hx; subst hx
       exact ⟨hv, SimpleGraph.Reachable.refl _⟩
     exact (mem_iterInducedNbh_reachable G S hv S.card {v} hA w hmem).snd
-  · rintro ⟨p⟩
-    have hwalk : ∀ {a b : {x : V // x ∈ S}} (q : (G.induce (S : Set V)).Walk a b),
-        a.val ∈ iterInducedNbh G S S.card {v} → b.val ∈ iterInducedNbh G S S.card {v} := by
-      intro a b q
-      induction q with
-      | nil => intro ha; exact ha
-      | @cons x y z hadj q' ih =>
-        intro hx
-        exact ih (iterInducedNbh_closed_of_card G S hv x.val hx y.val y.property hadj)
-    exact hwalk p (subset_iterInducedNbh G S S.card {v} (Finset.mem_singleton_self v))
+  · intro hreach
+    exact hreach.imp_of_adj (P := fun x => x.val ∈ iterInducedNbh G S S.card {v})
+      (fun x y hadj hx => iterInducedNbh_closed_of_card G S hv x.val hx y.val y.property hadj)
+      (subset_iterInducedNbh G S S.card {v} (Finset.mem_singleton_self v))
 
 private lemma iterInducedNbh_eq_of_mem {V : Type u} [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (S : Finset V) {v u : V} (hv : v ∈ S)
@@ -4552,22 +4547,11 @@ private lemma mem_inducedCompFinsets_props {V : Type u} [DecidableEq V]
   have hrS : (G.induce (S : Set V)).Reachable ⟨a.val, haS⟩ ⟨b.val, hbS⟩ :=
     ((mem_iterInducedNbh_iff_reachable G S hvS haS).mp a.property).symm.trans
       ((mem_iterInducedNbh_iff_reachable G S hvS hbS).mp b.property)
-  obtain ⟨p⟩ := hrS
-  have hlift : ∀ {x y : {z : V // z ∈ S}} (q : (G.induce (S : Set V)).Walk x y)
-      (hx : x.val ∈ iterInducedNbh G S S.card {v}) (hy : y.val ∈ iterInducedNbh G S S.card {v}),
-      (G.induce ((iterInducedNbh G S S.card {v} : Finset V) : Set V)).Reachable
-        ⟨x.val, hx⟩ ⟨y.val, hy⟩ := by
-    intro x y q
-    induction q with
-    | nil => intro hx hy; exact SimpleGraph.Reachable.refl _
-    | @cons x1 x2 x3 hadj q' ih =>
-      intro hx1 hx3
-      have hx2 : x2.val ∈ iterInducedNbh G S S.card {v} :=
-        hclosed x1.val hx1 x2.val x2.property hadj
-      have hadj' : (G.induce ((iterInducedNbh G S S.card {v} : Finset V) : Set V)).Adj
-          ⟨x1.val, hx1⟩ ⟨x2.val, hx2⟩ := hadj
-      exact (SimpleGraph.Adj.reachable hadj').trans (ih hx2 hx3)
-  exact hlift p a.property b.property
+  exact (hrS.induce_of_closed (S := {x | x.val ∈ (iterInducedNbh G S S.card {v} : Set V)})
+    (fun x y hadj hx => hclosed x.val hx y.val y.property hadj) a.property b.property
+    ).map_of_adj_reachable
+      (fun x => (⟨x.val.val, x.property⟩ : ↥(iterInducedNbh G S S.card {v} : Set V)))
+      fun _ _ hadj => SimpleGraph.Adj.reachable (G := G.induce _) hadj
 
 private lemma inducedCompFinsets_pairwiseDisjoint {V : Type u} [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (S : Finset V) :
@@ -6710,24 +6694,15 @@ theorem petersen_perfectMatching_of_bridges_le_two {V : Type u} [Fintype V] [Dec
     have ha_notK : a ∉ K := fun haK => Finset.disjoint_left.mp hdisjDA (hKD haK) haA
     rw [SimpleGraph.isBridge_iff]
     intro hreach
-    obtain ⟨p⟩ := hreach
-    have hstay : ∀ {x y : V} (q : (G.deleteEdges {s(d, a)}).Walk x y), x ∈ K → y ∈ K := by
-      intro x y q
-      induction q with
-      | nil => intro hx; exact hx
-      | @cons u v w hadj q' ih =>
-        intro huK
-        apply ih
-        by_contra hv_notK
-        rw [SimpleGraph.deleteEdges_adj] at hadj
-        have hadjG : G.Adj u v := hadj.left
-        have hne_e : s(u, v) ≠ s(d, a) := fun h => hadj.right (Set.mem_singleton_iff.mpr h)
-        have hvA : v ∈ gallaiA G := hK_adj_A K hK u huK v hadjG hv_notK
-        have huv_cut : s(u, v) ∈ cutE K :=
-          Finset.mem_filter.mpr ⟨SimpleGraph.mem_edgeFinset.mpr hadjG, u, huK, v, hvA, rfl⟩
-        rw [hcut, Finset.mem_singleton] at huv_cut
-        exact hne_e huv_cut
-    exact ha_notK (hstay p hdK)
+    refine ha_notK (hreach.imp_of_adj (P := (· ∈ K)) (fun u v hadj huK => ?_) hdK)
+    by_contra hv_notK
+    rw [SimpleGraph.deleteEdges_adj] at hadj
+    have hne_e : s(u, v) ≠ s(d, a) := fun h => hadj.right (Set.mem_singleton_iff.mpr h)
+    have hvA : v ∈ gallaiA G := hK_adj_A K hK u huK v hadj.left hv_notK
+    have huv_cut : s(u, v) ∈ cutE K :=
+      Finset.mem_filter.mpr ⟨SimpleGraph.mem_edgeFinset.mpr hadj.left, u, huK, v, hvA, rfl⟩
+    rw [hcut, Finset.mem_singleton] at huv_cut
+    exact hne_e huv_cut
   have hcutE_disj : ∀ K₁ ∈ inducedCompFinsets G (gallaiD G),
       ∀ K₂ ∈ inducedCompFinsets G (gallaiD G), K₁ ≠ K₂ → Disjoint (cutE K₁) (cutE K₂) := by
     intro K₁ hK₁ K₂ hK₂ hne
@@ -6941,35 +6916,25 @@ theorem sylvesterThreeBridgeCubicGraph_no_perfectMatching :
         intro b hb
         rw [SimpleGraph.isBridge_iff]
         intro hreach
-        obtain ⟨p⟩ := hreach
         let L : Finset (Fin 16) := Finset.univ.filter fun x =>
           1 ≤ x.val ∧ (x.val - 1) / 5 = (b.val - 1) / 5
-        have hstay : ∀ {x y : Fin 16} (q : (G.deleteEdges {s(0, b)}).Walk x y), x ∉ L → y ∉ L := by
-          intro x y q
-          induction q with
-          | nil => intro hx; exact hx
-          | @cons x1 x2 x3 hadj q' ih =>
-            intro hx1
-            apply ih
-            intro hx2
-            rw [SimpleGraph.deleteEdges_adj] at hadj
-            have hadjG : G.Adj x1 x2 := hadj.left
-            have hne_e : s(x1, x2) ≠ s(0, b) := fun h => hadj.right (Set.mem_singleton_iff.mpr h)
-            have hx2L : 1 ≤ x2.val ∧ (x2.val - 1) / 5 = (b.val - 1) / 5 :=
-              (Finset.mem_filter.mp hx2).right
-            rcases hadjG with ⟨hx1_0, hx2_hub⟩ | ⟨hx2_0, _⟩ | ⟨hx1_1, _, hq, _, _⟩
-            · have hx1_eq : x1 = 0 := Fin.ext hx1_0
-              have hx2_eq : x2 = b := by
-                rcases hb with rfl | rfl | rfl <;>
-                  (rcases hx2_hub with h | h | h <;> (ext; omega))
-              exact hne_e (by rw [hx1_eq, hx2_eq])
-            · omega
-            · exact hx1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx1_1, hq.trans hx2L.right⟩)
         have h0notL : (0 : Fin 16) ∉ L := by
           intro h; have := (Finset.mem_filter.mp h).right.left; omega
         have hbL : b ∈ L := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
           rcases hb with rfl | rfl | rfl <;> decide, rfl⟩
-        exact hstay p h0notL hbL
+        refine hreach.imp_of_adj (P := (· ∉ L)) (fun x1 x2 hadj hx1 hx2 => ?_) h0notL hbL
+        rw [SimpleGraph.deleteEdges_adj] at hadj
+        have hne_e : s(x1, x2) ≠ s(0, b) := fun h => hadj.right (Set.mem_singleton_iff.mpr h)
+        have hx2L : 1 ≤ x2.val ∧ (x2.val - 1) / 5 = (b.val - 1) / 5 :=
+          (Finset.mem_filter.mp hx2).right
+        rcases hadj.left with ⟨hx1_0, hx2_hub⟩ | ⟨hx2_0, _⟩ | ⟨hx1_1, _, hq, _, _⟩
+        · have hx1_eq : x1 = 0 := Fin.ext hx1_0
+          have hx2_eq : x2 = b := by
+            rcases hb with rfl | rfl | rfl <;>
+              (rcases hx2_hub with h | h | h <;> (ext; omega))
+          exact hne_e (by rw [hx1_eq, hx2_eq])
+        · omega
+        · exact hx1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx1_1, hq.trans hx2L.right⟩)
       have hnot_br_lobe : ∀ (x y : Fin 16), G.Adj x y → s(x, y) ∉ B → ¬ G.IsBridge s(x, y) := by
         intro x y hxy hnotB hbr_xy
         rw [SimpleGraph.isBridge_iff] at hbr_xy

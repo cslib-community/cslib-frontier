@@ -649,15 +649,9 @@ private theorem uniformOfFintype_map_embedding {α β : Type*} [Fintype α] [Non
   let S := Finset.univ.image e
   have : Nonempty S :=
     ⟨⟨e (Classical.arbitrary α), Finset.mem_image_of_mem e (Finset.mem_univ _)⟩⟩
-  let e' : α ≃ S :=
-    { toFun := fun a => ⟨e a, Finset.mem_image_of_mem e (Finset.mem_univ a)⟩
-      invFun := fun b => (Finset.mem_image.mp b.property).choose
-      left_inv := fun a => by
-        have h := Finset.mem_image.mp (Finset.mem_image_of_mem e (Finset.mem_univ a))
-        exact e.injective h.choose_spec.right
-      right_inv := fun b => Subtype.ext (Finset.mem_image.mp b.property).choose_spec.right }
   rw [← Cslib.Probability.PMF.uniformOfFintype_finset_map_val S]
-  relabel_uniform e'
+  relabel_uniform (fun a => (⟨e a, Finset.mem_image_of_mem e (Finset.mem_univ a)⟩ : S))
+  simp [S, Finset.card_image_of_injective _ e.injective]
 
 /-- **Statistical Flooding Privacy of `c = x + r` over `ZMod q`:** masking any secret `x : ℕ`
 with a uniform `(k + s)`-bit `edaBit` shifts the distribution of `c = x + r : ZMod q` from

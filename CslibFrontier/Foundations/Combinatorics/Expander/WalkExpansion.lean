@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -218,13 +219,8 @@ theorem walk_two_le_mul_card_interedges (S : Finset V) :
     have hcomp : ∀ v, (G.walk * G.walk) (indVec Sᶜ) v = G.walk (G.walk (indVec Sᶜ)) v :=
       fun v ↦ by rw [mul_apply_eq_comp]
     simp_rw [hcomp]
-    rw [G.expect_mul_walk_comm, mul_assoc, Fintype.card_mul_expect, mul_sum]
-    refine sum_congr rfl fun w _ ↦ ?_
-    calc (Fintype.card D : ℝ) ^ 2 * (G.walk (indVec S) w * G.walk (indVec Sᶜ) w)
-        = ((Fintype.card D : ℝ) * G.walk (indVec S) w) *
-            ((Fintype.card D : ℝ) * G.walk (indVec Sᶜ) w) := by ring
-      _ = G.dartDeg S w * G.dartDeg Sᶜ w := by
-            rw [card_mul_walk_indVec G, card_mul_walk_indVec G]
+    rw [G.expect_mul_walk_comm, mul_assoc, Fintype.card_mul_expect]
+    sum_ring [← card_mul_walk_indVec G]
   rw [h2, ← sum_add_sum_compl S]
   have hleft := (sum_interedges_fst G S Sᶜ (G.dartDeg S)).symm
   have hright : ∑ y ∈ Sᶜ, G.dartDeg S y * G.dartDeg Sᶜ y =
@@ -336,8 +332,7 @@ theorem walk_three_le_mul_card_interedges (S : Finset V) :
         · exact hScS.le
     _ = ∑ e ∈ G.interedges S Sᶜ,
           (d * p e.1 + d * q (G.neighbor e.1 e.2) +
-            p e.1 * q (G.neighbor e.1 e.2) + q e.1 * p (G.neighbor e.1 e.2)) := by
-        simp only [← sum_add_distrib]; exact sum_congr rfl fun _ _ ↦ by ring
+            p e.1 * q (G.neighbor e.1 e.2) + q e.1 * p (G.neighbor e.1 e.2)) := by sum_ring
     _ ≤ ∑ _e ∈ G.interedges S Sᶜ, (3 * d ^ 2 - 4 * d + 2) := by
         refine sum_le_sum fun e he ↦ ?_
         have hd1 : (1 : ℝ) ≤ d :=
@@ -466,12 +461,7 @@ private theorem inner_centered_sub_orthogonalWalk_pow [Nonempty D] (k : ℕ) (S 
         sum_congr rfl fun v _ ↦ by rw [hsub]
     _ = n ^ 2 * (∑ v : V, indVec S v * (indVec S v - (G.walk ^ k) (indVec S) v)) -
           n * (#S : ℝ) * ∑ v : V, (indVec S v - (G.walk ^ k) (indVec S) v) := by
-        have hlin : ∀ v : V,
-            (n * (indVec S v - (G.walk ^ k) (indVec S) v)) * (n * indVec S v - (#S : ℝ)) =
-              n ^ 2 * (indVec S v * (indVec S v - (G.walk ^ k) (indVec S) v)) -
-                n * (#S : ℝ) * (indVec S v - (G.walk ^ k) (indVec S) v) := fun _ ↦ by ring
-        simp_rw [hlin]
-        rw [sum_sub_distrib, ← mul_sum, ← mul_sum]
+        sum_ring
     _ = n ^ 2 * ∑ v : V, indVec S v * (G.walk ^ k) (indVec Sᶜ) v := by
         rw [hsum_zero, mul_zero, sub_zero]
         exact congrArg (n ^ 2 * ·) (sum_congr rfl fun v _ ↦ hpt v)

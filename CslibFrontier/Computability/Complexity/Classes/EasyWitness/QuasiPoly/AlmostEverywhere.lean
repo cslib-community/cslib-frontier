@@ -47,8 +47,8 @@ leading `true`s are stripped (`hbr₂`). Then:
   self-reducibility in circuit form.
 * `Cslib.Complexity.EasyWitness.QuasiPoly.eventually_lt_or_lt`: for all large `n`, `L₁` needs more
   than `s n` gates at length `n` or more than `s (s₂ n)` gates at length `s₂ n`.
-* `Cslib.Complexity.EasyWitness.QuasiPoly.eventually_poly_lt_or_lt`: the same with a polynomial
-  bound in place of `s`.
+* `Cslib.Complexity.EasyWitness.QuasiPoly.eventually_lt_or_lt_of_le`: the same with any bound
+  that is eventually at most `s`.
 
 ## References
 
@@ -219,12 +219,11 @@ theorem eventually_lt_or_lt {K Ld L₁ : Language Bool} (hK : Structured K) {s s
   have := hn.2.1 h1
   omega
 
-/-- **The hardness argument of [MurrayWilliams2018], Theorem 3.1, for polynomial bounds.** If
-`s` also exceeds every polynomial `C * (n + 1) ^ e` at all large `n`, then for all large `n`,
-`L₁` needs more than `C * (n + 1) ^ e` gates at length `n` or more than
-`C * (s₂ n + 1) ^ e` gates at length `s₂ n`. -/
-theorem eventually_poly_lt_or_lt {K Ld L₁ : Language Bool} (hK : Structured K)
-    {s s₁ s₂ : ℕ → ℕ}
+/-- **The hardness argument of [MurrayWilliams2018], Theorem 3.1, for a smaller bound.** If `t` is
+at most `s` at all large lengths, then for all large `n`, `L₁` needs more than `t n` gates at length
+`n` or more than `t (s₂ n)` gates at length `s₂ n`. -/
+theorem eventually_lt_or_lt_of_le {K Ld L₁ : Language Bool} (hK : Structured K)
+    {s s₁ s₂ t : ℕ → ℕ}
     (hdiag : ∀ᶠ n in atTop, s n < complexity interpretation (single (Ld.slice n)))
     (hbr₁ : ∀ᶠ n in atTop, adviceLength K (s₁ n) (s₂ n) = s₂ n →
       ∀ y : List Bool, y.length = n → (y ∈ L₁ ↔ y ∈ Ld))
@@ -234,12 +233,12 @@ theorem eventually_poly_lt_or_lt {K Ld L₁ : Language Bool} (hK : Structured K)
     (hs₂ : ∀ n, n ≤ s₂ n)
     (hs₁ : ∀ d : ℕ, ∀ᶠ m in atTop, d * (m + s m + 4) ^ d ≤ s₁ m)
     (hs₁₂ : ∀ n, s (s₂ n) + 2 ≤ s₁ n)
-    (hpoly : ∀ C e : ℕ, ∀ᶠ n in atTop, C * (n + 1) ^ e ≤ s n) (C e : ℕ) :
-    ∀ᶠ n in atTop, C * (n + 1) ^ e < complexity interpretation (single (L₁.slice n)) ∨
-      C * (s₂ n + 1) ^ e < complexity interpretation (single (L₁.slice (s₂ n))) := by
+    (ht : ∀ᶠ n in atTop, t n ≤ s n) :
+    ∀ᶠ n in atTop, t n < complexity interpretation (single (L₁.slice n)) ∨
+      t (s₂ n) < complexity interpretation (single (L₁.slice (s₂ n))) := by
   have hT : Tendsto s₂ atTop atTop := tendsto_atTop_mono hs₂ tendsto_id
-  filter_upwards [eventually_lt_or_lt hK hdiag hbr₁ hbr₂ hs₂ hs₁ hs₁₂, hpoly C e,
-    hT.eventually (hpoly C e)] with n h h1 h2
+  filter_upwards [eventually_lt_or_lt hK hdiag hbr₁ hbr₂ hs₂ hs₁ hs₁₂, ht,
+    hT.eventually ht] with n h h1 h2
   rcases h with h | h
   · exact Or.inl (h1.trans_lt h)
   · exact Or.inr (h2.trans_lt h)

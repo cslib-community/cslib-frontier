@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Core
-import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -60,7 +60,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.FpFourierSwitching
 
-open Finset AddChar
+open Finset AddChar Cslib.Fourier
 
 variable {p n : ℕ}
 
@@ -99,14 +99,6 @@ private lemma sum_ne_stdAddChar [NeZero p] (a₀ r : ZMod p) :
   · simp only [hr, ite_false] at h0 ⊢
     linear_combination h0
 
-private lemma stdAddChar_sum [NeZero p] (s : Finset (Fin n)) (g : Fin n → ZMod p) :
-    ZMod.stdAddChar (∑ i ∈ s, g i) = ∏ i ∈ s, ZMod.stdAddChar (g i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    rw [sum_insert hi, prod_insert hi, map_add_eq_mul, ih]
-
 private lemma sum_finset_pow_mul_pow (a b : ℝ) :
     ∑ J : Finset (Fin n), a ^ #J * b ^ (n - #J) = (a + b) ^ n := by
   rw [← sum_fiberwise_of_maps_to (g := fun J : Finset (Fin n) => #J) (t := range (n + 1))
@@ -125,15 +117,16 @@ private lemma sum_finset_pow_mul_pow (a b : ℝ) :
 
 /-- Exact Fourier coefficients of `genAnd p n a`. -/
 theorem fpFourierCoeff_genAnd (p n : ℕ) [NeZero p] (a α : Fin n → ZMod p) :
-    fpFourierCoeff (genAnd p n a) α =
+    fourierCoeff (genAnd p n a) (zmodPiChar α) =
       ((p : ℂ) ^ n)⁻¹ *
         ∏ i : Fin n, if α i = 0 then (p : ℂ) - 1 else -ZMod.stdAddChar (a i * -α i) := by
-  rw [fpFourierCoeff]
+  rw [fourierCoeff_eq_inv_mul_sum,
+    show (Fintype.card (Fin n → ZMod p) : ℂ) = (p : ℂ) ^ n by simp [Fintype.card_pi, ZMod.card]]
   congr 1
-  simp_rw [← sum_ne_stdAddChar]
+  simp_rw [← zmodPiChar_neg_left, ← sum_ne_stdAddChar]
   rw [Fintype.prod_sum]
   refine sum_congr rfl fun x _ => ?_
-  simp only [genAnd, chiFp, Pi.neg_apply, prod_mul_distrib]
+  simp only [genAnd, zmodPiChar_eq_prod, Pi.neg_apply, prod_mul_distrib, mul_comm (x _)]
   by_cases hx : ∀ i, x i ≠ a i
   · simp [hx]
   · obtain ⟨i, hi⟩ := not_forall.1 hx
@@ -142,7 +135,7 @@ theorem fpFourierCoeff_genAnd (p n : ℕ) [NeZero p] (a α : Fin n → ZMod p) :
 
 /-- Exact Fourier coefficient norms of `genAnd p n a`. -/
 theorem norm_fpFourierCoeff_genAnd (p n : ℕ) [NeZero p] (a α : Fin n → ZMod p) :
-    ‖fpFourierCoeff (genAnd p n a) α‖ =
+    ‖fourierCoeff (genAnd p n a) (zmodPiChar α)‖ =
       ∏ i : Fin n, if α i = 0 then ((p : ℝ) - 1) / p else (1 : ℝ) / p := by
   rw [fpFourierCoeff_genAnd, norm_mul, norm_inv, norm_pow, Complex.norm_natCast, norm_prod,
     show ((p : ℝ) ^ n)⁻¹ = ∏ _i : Fin n, (p : ℝ)⁻¹ by simp, ← prod_mul_distrib]
@@ -159,8 +152,8 @@ theorem norm_fpFourierCoeff_genAnd (p n : ℕ) [NeZero p] (a α : Fin n → ZMod
 
 /-- Exact total `L₁` Fourier mass `(2 (p - 1) / p)^n` of `genAnd p n a`. -/
 theorem fpFourierL1_genAnd (p n : ℕ) [NeZero p] (a : Fin n → ZMod p) :
-    fpFourierL1 (genAnd p n a) = (2 * ((p : ℝ) - 1) / p) ^ n := by
-  simp only [fpFourierL1, norm_fpFourierCoeff_genAnd]
+    fourierL1 (genAnd p n a) = (2 * ((p : ℝ) - 1) / p) ^ n := by
+  simp only [fourierL1_eq_sum_zmodPiChar, norm_fpFourierCoeff_genAnd]
   rw [← Fintype.prod_sum fun (_ : Fin n) (b : ZMod p) =>
       if b = 0 then ((p : ℝ) - 1) / p else (1 : ℝ) / p,
     prod_const, card_univ, Fintype.card_fin]
@@ -184,16 +177,16 @@ private lemma card_freqSupp_eq (p n k : ℕ) [NeZero p] :
 /-- **Exact level-`k` `L₁` Fourier mass of generalized `AND`**:
 `L_{1,k}[genAnd p n a] = C(n, k) ((p - 1) / p)^n`. -/
 theorem fpFourierLevelL1_genAnd (p n k : ℕ) [NeZero p] (a : Fin n → ZMod p) :
-    fpFourierLevelL1 (genAnd p n a) k = (n.choose k : ℝ) * (((p : ℝ) - 1) / p) ^ n := by
+    levelL1 (genAnd p n a) k = (n.choose k : ℝ) * (((p : ℝ) - 1) / p) ^ n := by
   rcases lt_or_ge n k with hnk | hkn
   · have hemp : (univ.filter fun α : Fin n → ZMod p => #(freqSupp α) = k) = ∅ := by
       ext α
       simp only [mem_filter, mem_univ, true_and, notMem_empty, iff_false]
       have hle : #(freqSupp α) ≤ n := (card_le_univ _).trans_eq (Fintype.card_fin n)
       omega
-    rw [fpFourierLevelL1, hemp, sum_empty, Nat.choose_eq_zero_of_lt hnk, Nat.cast_zero, zero_mul]
+    rw [levelL1_eq_sum, hemp, sum_empty, Nat.choose_eq_zero_of_lt hnk, Nat.cast_zero, zero_mul]
   · have hval (α : Fin n → ZMod p) (hα : #(freqSupp α) = k) :
-        ‖fpFourierCoeff (genAnd p n a) α‖ =
+        ‖fourierCoeff (genAnd p n a) (zmodPiChar α)‖ =
           (((p : ℝ) - 1) / p) ^ (n - k) * ((1 : ℝ) / p) ^ k := by
       rw [norm_fpFourierCoeff_genAnd, prod_ite, prod_const, prod_const]
       have h1 : #(univ.filter fun i : Fin n => ¬ α i = 0) = k := hα
@@ -203,7 +196,7 @@ theorem fpFourierLevelL1_genAnd (p n k : ℕ) [NeZero p] (a : Fin n → ZMod p) 
         simp only [card_univ, Fintype.card_fin] at hs
         omega
       rw [h0, h1]
-    rw [fpFourierLevelL1, sum_congr rfl fun α hα => hval α (mem_filter.1 hα).2,
+    rw [levelL1_eq_sum, sum_congr rfl fun α hα => hval α (mem_filter.1 hα).2,
       sum_const, nsmul_eq_mul, card_freqSupp_eq, Nat.cast_mul, Nat.cast_pow,
       Nat.cast_sub (Nat.one_le_iff_ne_zero.2 (NeZero.ne p)), Nat.cast_one]
     have hpow : (((p : ℝ) - 1) ^ k * ((((p : ℝ) - 1) / p) ^ (n - k) * ((1 : ℝ) / p) ^ k)) =
@@ -225,43 +218,48 @@ theorem fpFourierLevelL1_genAnd (p n k : ℕ) [NeZero p] (a : Fin n → ZMod p) 
 `genAnd p n a`. -/
 theorem norm_fpFourierCoeff_genOr_of_ne_zero [NeZero p] (a : Fin n → ZMod p)
     {α : Fin n → ZMod p} (hα : α ≠ 0) :
-    ‖fpFourierCoeff (genOr p n a) α‖ = ‖fpFourierCoeff (genAnd p n a) α‖ := by
-  have hcoeff : fpFourierCoeff (genOr p n a) α = -fpFourierCoeff (genAnd p n a) α := by
-    simp only [fpFourierCoeff, genOr, sub_mul, one_mul, sum_sub_distrib,
-      sum_chiFp, neg_eq_zero, ite_eq_right_iff.2 fun h => absurd h hα, zero_sub, mul_neg]
+    ‖fourierCoeff (genOr p n a) (zmodPiChar α)‖ =
+      ‖fourierCoeff (genAnd p n a) (zmodPiChar α)‖ := by
+  have hcoeff : fourierCoeff (genOr p n a) (zmodPiChar α) =
+      -fourierCoeff (genAnd p n a) (zmodPiChar α) := by
+    change fourierCoeff ((fun _ => (1 : ℂ)) - genAnd p n a) (zmodPiChar α) = _
+    simp [map_sub, fourierCoeff_const, hα]
   rw [hcoeff, norm_neg]
 
 /-- For every `k ≥ 1`, `genOr p n a` and `genAnd p n a` have identical `L₂` Fourier tails. -/
 theorem fpFourierTail_genOr_eq [NeZero p] (a : Fin n → ZMod p) {k : ℕ} (hk : 1 ≤ k) :
-    fpFourierTail (genOr p n a) k = fpFourierTail (genAnd p n a) k := by
+    fourierTail (genOr p n a) k = fourierTail (genAnd p n a) k := by
+  simp only [fourierTail_eq_sum]
   refine sum_congr rfl fun α hα => ?_
   have hne : α ≠ 0 := by
-    intro h0
-    have hc : k ≤ #(freqSupp α) := (mem_filter.1 hα).2
-    simp [h0, freqSupp] at hc
+    rintro rfl
+    have hc : k ≤ #(freqSupp (0 : Fin n → ZMod p)) := (mem_filter.1 hα).2
+    simp only [freqSupp_zero, card_empty] at hc
     omega
   rw [norm_fpFourierCoeff_genOr_of_ne_zero a hne]
 
 /-- Exact Fourier expansion of the generalized parity indicator `1[∑ xᵢ = 0]`. -/
 theorem genParityZero_eq_avg_chiFp [NeZero p] (x : Fin n → ZMod p) :
-    genParityZero p n x = (p : ℂ)⁻¹ * ∑ r : ZMod p, chiFp (fun _ => r) x := by
+    genParityZero p n x = (p : ℂ)⁻¹ * ∑ r : ZMod p, zmodPiChar (fun _ => r) x := by
   have hp : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne p)
-  have hchi (r : ZMod p) : chiFp (fun _ => r) x = ZMod.stdAddChar (r * ∑ i, x i) := by
-    simp only [chiFp]
-    rw [mul_sum, stdAddChar_sum]
-    exact prod_congr rfl fun i _ => by rw [mul_comm]
+  have hchi (r : ZMod p) :
+      zmodPiChar (fun _ : Fin n => r) x = ZMod.stdAddChar (r * ∑ i, x i) := by
+    rw [zmodPiChar_apply, mul_sum]
   simp_rw [hchi, sum_mulShift _ (ZMod.isPrimitive_stdAddChar p), ZMod.card, genParityZero]
   split_ifs <;> simp [hp]
 
 /-- Exact Fourier coefficients of `genParityZero p n` for `1 ≤ n`. -/
 theorem fpFourierCoeff_genParityZero [NeZero p] (hn : 1 ≤ n) (α : Fin n → ZMod p) :
-    fpFourierCoeff (genParityZero p n) α =
+    fourierCoeff (genParityZero p n) (zmodPiChar α) =
       if ∃ r : ZMod p, α = fun _ => r then (p : ℂ)⁻¹ else 0 := by
-  have hlin : fpFourierCoeff (genParityZero p n) α =
-      (p : ℂ)⁻¹ * ∑ r : ZMod p, fpFourierCoeff (chiFp (fun _ => r)) α := by
-    sum_ring [fpFourierCoeff, genParityZero_eq_avg_chiFp]
+  have hlin : fourierCoeff (genParityZero p n) (zmodPiChar α) =
+      (p : ℂ)⁻¹ * ∑ r : ZMod p,
+        fourierCoeff (⇑(zmodPiChar (fun _ : Fin n => r))) (zmodPiChar α) := by
+    rw [show genParityZero p n = fun x =>
+        (p : ℂ)⁻¹ * ∑ r : ZMod p, zmodPiChar (fun _ => r) x from
+      funext genParityZero_eq_avg_chiFp, fourierCoeff_const_mul, fourierCoeff_finset_sum]
   rw [hlin]
-  simp_rw [fpFourierCoeff_chiFp]
+  simp only [fourierCoeff_char, EmbeddingLike.apply_eq_iff_eq]
   by_cases h : ∃ r : ZMod p, α = fun _ => r
   · obtain ⟨r₀, hr₀⟩ := h
     rw [ite_eq_left_iff.2 fun hn' => absurd ⟨r₀, hr₀⟩ hn']
@@ -278,19 +276,19 @@ theorem fpFourierCoeff_genParityZero [NeZero p] (hn : 1 ≤ n) (α : Fin n → Z
 /-- **Exact top-degree Fourier tail of generalized parity**: for `1 ≤ n`,
 `W^{≥n}[1[∑ xᵢ = 0]] = (p - 1) / p²`. -/
 theorem fpFourierTail_genParityZero [NeZero p] (hn : 1 ≤ n) :
-    fpFourierTail (genParityZero p n) n = ((p : ℝ) - 1) / (p : ℝ) ^ 2 := by
+    fourierTail (genParityZero p n) n = ((p : ℝ) - 1) / (p : ℝ) ^ 2 := by
   let S := (univ.erase (0 : ZMod p)).image (fun r : ZMod p => fun _ : Fin n => r)
   have hsupp (r : ZMod p) (hr : r ≠ 0) : #(freqSupp (fun _ : Fin n => r)) = n := by
-    have h : freqSupp (fun _ : Fin n => r) = univ := by ext i; simp [freqSupp, hr]
+    have h : freqSupp (fun _ : Fin n => r) = univ := by ext i; simp [hr]
     rw [h, card_univ, Fintype.card_fin]
   have hsub : S ⊆ univ.filter fun α : Fin n → ZMod p => n ≤ #(freqSupp α) := by
     intro α hα
     rcases mem_image.1 hα with ⟨r, hr, rfl⟩
     exact mem_filter.2 ⟨mem_univ _, (hsupp r (mem_erase.1 hr).1).ge⟩
-  rw [fpFourierTail, ← sum_subset hsub]
+  rw [fourierTail_eq_sum, ← sum_subset hsub]
   · rw [sum_image]
     · have hval (r : ZMod p) :
-          ‖fpFourierCoeff (genParityZero p n) (fun _ => r)‖ ^ 2 = ((p : ℝ) ^ 2)⁻¹ := by
+          ‖fourierCoeff (genParityZero p n) (zmodPiChar (fun _ => r))‖ ^ 2 = ((p : ℝ) ^ 2)⁻¹ := by
         rw [fpFourierCoeff_genParityZero hn, ite_eq_left_iff.2 fun h => absurd ⟨r, rfl⟩ h,
           norm_inv, Complex.norm_natCast, inv_pow]
       simp_rw [hval, sum_const, card_erase_of_mem (mem_univ _), card_univ, ZMod.card, nsmul_eq_mul,
@@ -311,7 +309,7 @@ theorem fpFourierTail_genParityZero [NeZero p] (hn : 1 ≤ n) :
 
 private lemma norm_fpFourierCoeff_genAnd_piecewise_of_ok [NeZero p] (a : Fin n → ZMod p)
     (J : Finset (Fin n)) {z : Fin n → ZMod p} (hz : ∀ i ∉ J, z i ≠ a i) (α : Fin n → ZMod p) :
-    ‖fpFourierCoeff (fun x => genAnd p n a (J.piecewise x z)) α‖ =
+    ‖fourierCoeff (fun x => genAnd p n a (J.piecewise x z)) (zmodPiChar α)‖ =
       ∏ i : Fin n,
         if i ∈ J then (if α i = 0 then ((p : ℝ) - 1) / p else (1 : ℝ) / p)
         else (if α i = 0 then (1 : ℝ) else 0) := by
@@ -323,14 +321,15 @@ private lemma norm_fpFourierCoeff_genAnd_piecewise_of_ok [NeZero p] (a : Fin n �
     · simpa [hi] using sum_ne_stdAddChar (a i) r
     · simp only [hi, IsEmpty.forall_iff, ite_true, one_mul, ite_false]
       simpa [ZMod.card] using sum_mulShift (-r) (ZMod.isPrimitive_stdAddChar p)
-  have hsum : ∑ x : Fin n → ZMod p, genAnd p n a (J.piecewise x z) * chiFp (-α) x =
+  have hsum : ∑ x : Fin n → ZMod p,
+        genAnd p n a (J.piecewise x z) * zmodPiChar (-α) x =
       ∏ i : Fin n,
         if i ∈ J then (if α i = 0 then (p : ℂ) - 1 else -ZMod.stdAddChar (a i * -α i))
         else (if α i = 0 then (p : ℂ) else 0) := by
     simp_rw [← h1]
     rw [Fintype.prod_sum]
     refine sum_congr rfl fun x _ => ?_
-    simp only [genAnd, chiFp, Pi.neg_apply, prod_mul_distrib]
+    simp only [genAnd, zmodPiChar_eq_prod, Pi.neg_apply, prod_mul_distrib, mul_comm (x _)]
     have heq : (∀ i, J.piecewise x z i ≠ a i) ↔ ∀ i, i ∈ J → x i ≠ a i := by
       refine ⟨fun h i hi => by simpa [hi] using h i, fun h i => ?_⟩
       by_cases hi : i ∈ J
@@ -342,7 +341,10 @@ private lemma norm_fpFourierCoeff_genAnd_piecewise_of_ok [NeZero p] (a : Fin n �
     · obtain ⟨i, hi⟩ := not_forall.1 hx
       rw [ite_eq_right_iff.2 fun h => absurd (heq.1 h) hx, zero_mul,
         prod_eq_zero (mem_univ i) (by simp [hi]), zero_mul]
-  rw [fpFourierCoeff, hsum, norm_mul, norm_inv, norm_pow, Complex.norm_natCast, norm_prod,
+  rw [fourierCoeff_eq_inv_mul_sum,
+    show (Fintype.card (Fin n → ZMod p) : ℂ) = (p : ℂ) ^ n by simp [Fintype.card_pi, ZMod.card]]
+  simp_rw [← zmodPiChar_neg_left]
+  rw [hsum, norm_mul, norm_inv, norm_pow, Complex.norm_natCast, norm_prod,
     show ((p : ℝ) ^ n)⁻¹ = ∏ _i : Fin n, (p : ℝ)⁻¹ by simp, ← prod_mul_distrib]
   have hn : ‖(p : ℂ) - 1‖ = (p : ℝ) - 1 := by
     rw [show (p : ℂ) - 1 = (((p : ℝ) - 1 : ℝ) : ℂ) by push_cast; ring, Complex.norm_real,
@@ -361,11 +363,11 @@ private lemma norm_fpFourierCoeff_genAnd_piecewise_of_ok [NeZero p] (a : Fin n �
 /-- Exact `L₁` Fourier mass of a restricted generalized `AND` gate under `(J, z)`. -/
 theorem fpFourierL1_genAnd_piecewise (p n : ℕ) [NeZero p] (a : Fin n → ZMod p)
     (J : Finset (Fin n)) (z : Fin n → ZMod p) :
-    fpFourierL1 (fun x => genAnd p n a (J.piecewise x z)) =
+    fourierL1 (fun x => genAnd p n a (J.piecewise x z)) =
       if ∀ i ∉ J, z i ≠ a i then (2 * ((p : ℝ) - 1) / p) ^ #J else 0 := by
   by_cases hz : ∀ i ∉ J, z i ≠ a i
   · rw [ite_eq_left_iff.2 fun h => absurd hz h]
-    simp only [fpFourierL1, norm_fpFourierCoeff_genAnd_piecewise_of_ok a J hz]
+    simp only [fourierL1_eq_sum_zmodPiChar, norm_fpFourierCoeff_genAnd_piecewise_of_ok a J hz]
     rw [← Fintype.prod_sum fun (i : Fin n) (b : ZMod p) =>
         if i ∈ J then (if b = 0 then ((p : ℝ) - 1) / p else (1 : ℝ) / p)
         else (if b = 0 then (1 : ℝ) else 0)]
@@ -396,7 +398,7 @@ theorem fpFourierL1_genAnd_piecewise (p n : ℕ) [NeZero p] (a : Fin n → ZMod 
       refine ite_eq_right_iff.2 fun h => ?_
       have h' := h i₀
       simp [hi₀J, hzi] at h'
-    simp [fpFourierL1, fpFourierCoeff, hzero]
+    rw [show (fun x => genAnd p n a (J.piecewise x z)) = 0 from funext hzero, fourierL1_zero]
 
 /-- The `R_q` product restriction weights sum to `1` over all `(J, z)`. -/
 theorem sum_fpRestrictWeight (p n : ℕ) [NeZero p] (q : ℝ) :
@@ -447,12 +449,12 @@ private lemma count_surviving_outside [NeZero p] (a : Fin n → ZMod p) (J : Fin
 `𝔼_{(J, z) ~ R_q}[L₁[genAnd|_{J, z}]] = ((p - 1)(1 + q) / p)^n`. -/
 theorem expect_fpFourierL1_restrict_genAnd (p n : ℕ) [NeZero p] (a : Fin n → ZMod p) (q : ℝ) :
     ∑ J : Finset (Fin n), ∑ z : Fin n → ZMod p,
-      fpRestrictWeight p n q J * fpFourierL1 (fun x => genAnd p n a (J.piecewise x z)) =
+      fpRestrictWeight p n q J * fourierL1 (fun x => genAnd p n a (J.piecewise x z)) =
         (((p : ℝ) - 1) * (1 + q) / p) ^ n := by
   have hp : (p : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne p)
   have hterm (J : Finset (Fin n)) :
       ∑ z : Fin n → ZMod p,
-        fpRestrictWeight p n q J * fpFourierL1 (fun x => genAnd p n a (J.piecewise x z)) =
+        fpRestrictWeight p n q J * fourierL1 (fun x => genAnd p n a (J.piecewise x z)) =
         (q * (2 * ((p : ℝ) - 1) / p)) ^ #J * ((1 - q) * (((p : ℝ) - 1) / p)) ^ (n - #J) := by
     simp_rw [fpFourierL1_genAnd_piecewise, ← mul_sum]
     have hsplit : ∑ z : Fin n → ZMod p,

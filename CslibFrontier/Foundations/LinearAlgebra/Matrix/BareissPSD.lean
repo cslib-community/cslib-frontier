@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Matrix.PosDef
 
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -204,11 +205,9 @@ private theorem submatrix_schur_quad_eq {d k : ℕ} {A : Matrix (Fin d) (Fin d) 
     ext (a | i) (b | j) <;> first | rfl | exact sym_entry hAsym (S b) (eU.symm i).val
   have hSchur_eq : (schurComp A S).submatrix eU.symm eU.symm = D - Cᵀ * B⁻¹ * C := by
     ext i j
-    simp only [schurComp, Matrix.submatrix_apply, Matrix.of_apply, Matrix.sub_apply, D,
-      Matrix.mul_apply, Matrix.transpose_apply, Matrix.mulVec, dotProduct, C, B]
-    congr 1; simp_rw [Finset.mul_sum, Finset.sum_mul]; rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by
-      rw [sym_entry hAsym (eU.symm i).val (S b)]; ring
+    sum_ring [schurComp, Matrix.submatrix_apply, Matrix.of_apply, Matrix.sub_apply, D,
+      Matrix.mul_apply, Matrix.transpose_apply, Matrix.mulVec, dotProduct, C, B,
+      fun b => sym_entry hAsym (eU.symm i).val (S b)]
   rw [hsub, hSchur_eq]
   exact fromBlocks_quad_identity B hB_sym hB_pd.det_pos.ne' C D y₁ y₂
 
@@ -278,11 +277,8 @@ private theorem posDef_snoc_of_schur_pos {d k : ℕ} {A : Matrix (Fin d) (Fin d)
     · simp only [Matrix.submatrix_apply, Matrix.fromBlocks_apply₂₂, e, finSumFinEquiv_apply_right,
         hna, D, Matrix.of_apply]
   have hSchur1 : (D - Cᵀ * B⁻¹ * C) 0 0 = schurComp A S ⟨p, hp⟩ ⟨p, hp⟩ := by
-    simp only [D, C, B, schurComp, Matrix.sub_apply, Matrix.of_apply, Matrix.mul_apply,
-      Matrix.transpose_apply, Matrix.mulVec, dotProduct]
-    congr 1; simp_rw [Finset.mul_sum, Finset.sum_mul]; rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by
-      rw [sym_entry hAsym (S a) p, sym_entry hAsym p (S b)]; ring
+    sum_ring [D, C, B, schurComp, Matrix.sub_apply, Matrix.of_apply, Matrix.mul_apply,
+      Matrix.transpose_apply, Matrix.mulVec, dotProduct, fun a => sym_entry hAsym p (S a)]
   have hHermSnoc : (A.submatrix (Fin.snoc S p) (Fin.snoc S p)).IsHermitian := by
     rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
     ext i j; exact sym_entry hAsym _ _

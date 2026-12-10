@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -344,13 +345,9 @@ theorem succProbability_soundGame_fixedProver_of_specialSoundness
   classical
   have hiff : ∀ c, P.Accepts y t₀ c z₀ ↔ c = c₀ := fun c =>
     ⟨fun hc => by by_contra hne; exact hy (h.exists_witness hne hc hacc), fun hc => hc ▸ hacc⟩
-  rw [P.soundGame_interactiveFixedProver]
-  have hmap :
-      ((PMF.uniformOfFintype C).map fun c => decide (P.Accepts y t₀ c z₀)) =
-        (PMF.uniformOfFintype C).map fun c => decide (c = c₀) :=
-    congrArg ((PMF.uniformOfFintype C).map) (funext fun c => decide_eq_decide.mpr (hiff c))
-  rw [hmap, Game.succProbability, PMF.map_apply,
-    tsum_eq_single c₀ fun c hc => by simp [hc]]
+  rw [P.soundGame_interactiveFixedProver, Game.succProbability,
+    Probability.PMF.map_apply_eq_of_unique _ (a₀ := c₀) (decide_eq_true ((hiff c₀).mpr rfl))
+      fun c _ hc => (hiff c).mp (of_decide_eq_true hc)]
   simp [PMF.uniformOfFintype_apply]
 
 /-- **Exact `1 / |C|` simulator-backed guessing attack**: when `simComp y c₀` emits accepting

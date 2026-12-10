@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Threshold
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Computability.Complexity.Classes.Toda
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Complexity.CookLevin.Counting
@@ -418,18 +419,16 @@ private theorem length_encSumCheckQuery_le {x : SharpSATTarget} {p : ℕ} {r : L
   have hlist : (encList encUnary (r ++ [u])).length ≤
       2 * ((n + 1) * scPrimeUpper x.formula) + (n + 1) := by
     rw [length_encList]
-    have hsum := List.sum_le_length_nsmul
-      ((r ++ [u]).map fun a => 2 * (encUnary a).length + 1) (2 * scPrimeUpper x.formula + 1)
-      fun y hy => by
-        obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hy
-        simp only [encUnary_apply, List.length_replicate]
-        rcases List.mem_append.1 ha with ha | ha
-        · have := hr a ha
-          omega
-        · rw [List.mem_singleton.1 ha]
-          omega
-    simp only [List.length_map, List.length_append, List.length_singleton, smul_eq_mul] at hsum
-    exact (hsum.trans (Nat.mul_le_mul_right _ (by omega : r.length + 1 ≤ n + 1))).trans_eq (by ring)
+    refine (List.sum_map_le_length_mul (c := 2 * scPrimeUpper x.formula + 1) fun a ha => ?_).trans
+      ?_
+    · simp only [encUnary_apply, List.length_replicate]
+      rcases List.mem_append.1 ha with ha | ha
+      · have := hr a ha
+        omega
+      · rw [List.mem_singleton.1 ha]
+        omega
+    · simp only [List.length_append, List.length_singleton, Nat.cast_id]
+      exact (Nat.mul_le_mul_right _ (by omega : r.length + 1 ≤ n + 1)).trans_eq (by ring)
   rw [encSumCheckQuery_apply, encSumCheckQueryFields, length_encProd, length_encProd,
     length_encProd]
   simp only [encUnary_apply, List.length_replicate, scQueryBoundPoly, Polynomial.eval_mul,

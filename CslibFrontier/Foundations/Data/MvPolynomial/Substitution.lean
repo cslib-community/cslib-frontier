@@ -14,6 +14,7 @@ public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Algebra.Polynomial.BigOperators
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -175,11 +176,7 @@ theorem pderiv_aeval [Fintype τ] (L : τ → MvPolynomial σ R) (p : MvPolynomi
     have hk : ∑ l, aeval L (pderiv l (X k : MvPolynomial τ R)) * pderiv i (L l) =
         pderiv i (L k) := by
       simp [pderiv_X, Pi.single_apply]
-    rw [map_mul, aeval_X, pderiv_mul, hp]
-    simp only [pderiv_mul, map_add, map_mul, aeval_X, add_mul, Finset.sum_add_distrib,
-      Finset.sum_mul]
-    rw [← hk, Finset.mul_sum]
-    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun l _ => by ring)
-      (Finset.sum_congr rfl fun l _ => by ring)
+    rw [map_mul, aeval_X, pderiv_mul, hp, ← hk]
+    sum_ring [pderiv_mul, map_add, map_mul, aeval_X]
 
 end MvPolynomial

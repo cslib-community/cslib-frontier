@@ -186,8 +186,7 @@ private theorem Stored.setEqn {e : ℕ} (h : Stored L P mem) (hgl : P.gateRows.l
     · update_simp
       rw [List.getD_set_ne (Ne.symm hee)]
       exact h.eqnRow he'
-  · update_simp
-    exact h.phiRow hi
+  · update_simp using h.phiRow hi
 
 /-- Substitution in the parameter rows, keeping every other cell, gives the image of the state
 with substituted parameter rows, for a state with `L.N` gate rows and `L.E` equation words. -/

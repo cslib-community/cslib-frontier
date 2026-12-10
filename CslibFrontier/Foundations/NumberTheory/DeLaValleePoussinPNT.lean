@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.Chebyshev
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
+import CslibFrontier.Tactic.SumRing
 import Mathlib.NumberTheory.LSeries.DirichletContinuation
 import Mathlib.NumberTheory.LSeries.Nonvanishing
 import Mathlib.NumberTheory.LSeries.Dirichlet
@@ -2117,13 +2118,8 @@ private lemma psi1_sub_bounds {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
   have hdiff : chebyshevPsi1 b - chebyshevPsi1 a = (b - a) * Chebyshev.psi a +
       ∑ n ∈ Finset.Ioc 0 ⌊b⌋₊ \ Finset.Ioc 0 ⌊a⌋₊,
         (b - (n : ℝ)) * ArithmeticFunction.vonMangoldt n := by
-    unfold chebyshevPsi1 Chebyshev.psi
-    rw [← Finset.sum_sdiff hsub, Finset.mul_sum]
-    have h1 : (∑ n ∈ Finset.Ioc 0 ⌊a⌋₊, (b - (n : ℝ)) * ArithmeticFunction.vonMangoldt n) -
-        ∑ n ∈ Finset.Ioc 0 ⌊a⌋₊, (a - (n : ℝ)) * ArithmeticFunction.vonMangoldt n =
-        ∑ n ∈ Finset.Ioc 0 ⌊a⌋₊, (b - a) * ArithmeticFunction.vonMangoldt n := by
-      rw [← Finset.sum_sub_distrib]; exact Finset.sum_congr rfl fun n _ => by ring
-    linarith
+    rw [chebyshevPsi1, chebyshevPsi1, Chebyshev.psi, ← Finset.sum_sdiff hsub]
+    sum_ring
   have hpsi_split : Chebyshev.psi b = Chebyshev.psi a +
       ∑ n ∈ Finset.Ioc 0 ⌊b⌋₊ \ Finset.Ioc 0 ⌊a⌋₊, ArithmeticFunction.vonMangoldt n := by
     unfold Chebyshev.psi; rw [← Finset.sum_sdiff hsub]; ring

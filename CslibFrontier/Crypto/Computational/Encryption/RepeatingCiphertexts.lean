@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
@@ -269,14 +270,11 @@ private theorem half_le_uniformList_bne {n : ℕ} (hn : 1 ≤ n) (target : List 
   have hnot : ((BitString.uniformList n).map (· != target)) true =
       1 - ((BitString.uniformList n).map (· == target)) true := by
     simpa only [bne] using PMF.map_not_true (BitString.uniformList n) (· == target)
-  have heq : ((BitString.uniformList n).map (· == target)) true =
-      BitString.uniformList n target := by
-    rw [PMF.map_apply, tsum_eq_single target fun r hr => by simp [beq_eq_false_iff_ne.mpr hr]]
-    simp
   have hle : BitString.uniformList n target ≤ (1 : ℝ≥0∞) / 2 := by
     refine (BitString.uniformList_apply_le n target).trans (ENNReal.div_le_div_left ?_ 1)
     simpa only [pow_one] using pow_le_pow_right' one_le_two hn
-  rw [hnot, heq]
+  rw [hnot, PMF.map_apply_eq_of_unique _ (f := (· == target)) (beq_self_eq_true target)
+    fun _ _ hr => eq_of_beq hr]
   calc (1 : ℝ≥0∞) / 2 = 1 - 1 / 2 := by norm_num
     _ ≤ 1 - BitString.uniformList n target := tsub_le_tsub_left hle 1
 

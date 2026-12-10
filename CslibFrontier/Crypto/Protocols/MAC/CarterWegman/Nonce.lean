@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.MAC.Counter
 public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
+public import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -700,7 +701,7 @@ given a polynomial-time message-length schedule `msgLen : ℕ → ℕ`, a strict
   and otherwise `[]`.
 * `verify sk msg nonce tag` checks `msg.length == msgLen n`, `nonce.length == n`, and
   `BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n] == tag`. -/
-noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
+@[expose] noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
     (seed : ℕ → ProbComp (List Bool))
     (hash : ℕ → List Bool → List Bool → List Bool)
     (family : List Bool → List Bool → List Bool)

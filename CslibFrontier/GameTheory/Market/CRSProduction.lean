@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Market.Production
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -391,13 +392,11 @@ theorem convex_logPriceUnitCost_cobbDouglas {I : Type*} {a : G → ℝ}
   have hrhs : ∑ g : G, a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - Real.log (a g)) =
       s * (∑ g : G, a g * (ψ₁ (Sum.inl g) - Real.log (a g))) +
         t * (∑ g : G, a g * (ψ₂ (Sum.inl g) - Real.log (a g))) := by
-    simp only [mul_sum, ← sum_add_distrib]
-    refine sum_congr rfl fun g _ => ?_
-    have h1 : Real.log (a g) = (s + t) * Real.log (a g) := by rw [hst, one_mul]
-    calc a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - Real.log (a g))
-        = a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - (s + t) * Real.log (a g)) := by rw [← h1]
-      _ = s * (a g * (ψ₁ (Sum.inl g) - Real.log (a g))) +
-            t * (a g * (ψ₂ (Sum.inl g) - Real.log (a g))) := by ring
+    have h1 : ∀ g : G, Real.log (a g) = (s + t) * Real.log (a g) := fun g => by rw [hst, one_mul]
+    rw [show ∑ g : G, a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - Real.log (a g)) =
+      ∑ g : G, a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - (s + t) * Real.log (a g)) from
+        sum_congr rfl fun g _ => by rw [← h1 g]]
+    sum_ring
   rw [hrhs]
   nlinarith
 
@@ -1107,8 +1106,7 @@ theorem isLogPriceFeasible_iff_isSystemGFeasible_exp [DecidableEq G]
     have hsum : ∑ g : G, M.endowment i g * Real.exp (ψ (Sum.inl g) - ψ (Sum.inr i)) =
         expenditure (fun g => Real.exp (ψ (Sum.inl g))) (M.endowment i) /
           Real.exp (ψ (Sum.inr i)) := by
-      rw [expenditure_eq_sum, sum_div]
-      exact sum_congr rfl fun g _ => by rw [Real.exp_sub]; ring
+      sum_ring [expenditure_eq_sum, Real.exp_sub]
     rw [hsum, div_le_iff₀' (Real.exp_pos _)]
   constructor
   · rintro ⟨hx, hz, hq, h610, h611K, h611I, h612K, h612I, h613, h614⟩

@@ -11,12 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security bounds and tightness attacks for OT-based commitment
@@ -324,19 +323,6 @@ private theorem isQueryBounded_submitTableStep (b : Bool) :
     ProbOracleComp.IsQueryBounded (submitTableStep b ()) 1 :=
   ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure () 0
 
-private theorem isOraclePPTOn_query_take_zero_unit {α : Type} {encA : α ↪ List Bool}
-    (op : SenderOperation) {arg : α → List Bool} (harg : ComputableInPolyTime arg encA encBits) :
-    IsOraclePPTOn encA (encFinite Unit)
-      (fun x => do
-        let _ ← List.take 0 <$> ProbOracleComp.query (op, arg x)
-        return ()) :=
-  (IsOraclePPTOn.query_take op harg (.const 0)).seq
-    (ComputableInPolyTime.isOraclePPTOn (.const ()))
-
-private theorem submitTableStep_isOraclePPT (b : Bool) :
-    IsOraclePPTOn (encFinite Unit) (encFinite Unit) (submitTableStep b) :=
-  isOraclePPTOn_query_take_zero_unit (SenderOperation.table (table b false)) (.const [])
-
 /-- General-`k` extraction-boundary sender: submits `k / 2` parity-`true` tables followed by
 `k - k / 2` parity-`false` tables, seals, and opens to `true` with constant `(false, true)` pairs.
 Because `strictMajority` resolves ties (`k` even) and strict deficits (`k` odd) to `false`, the
@@ -370,21 +356,17 @@ private theorem openingWord_true_false (k : ℕ) :
 /-- `halfFlipSenderProgram` is uniformly strict oracle PPT in the unary round count `k`. -/
 theorem halfFlipSenderProgram_isOraclePPT :
     IsOraclePPTOn encUnary (encFinite Unit) halfFlipSenderProgram := by
-  have hword : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun k : ℕ => openingWord (k := k) (opening true (fun _ => false))) encUnary encBits := by
     simp_rw [openingWord_true_false]
-    polytime
-  have h4 := isOraclePPTOn_query_take_zero_unit (SenderOperation.open true) hword
-  have h3 : IsOraclePPTOn encUnary encBits
-      (fun _ => List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])) :=
-    IsOraclePPTOn.query_take SenderOperation.seal (.const []) (.const 0)
-  have h2 : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun k => OracleComp.iterate (k - k / 2) (submitTableStep false) ()) :=
-    IsOraclePPTOn.iterate_of_bounded_growth (by polytime)
-      (.const ()) (submitTableStep_isOraclePPT false) (growth := 0) (fun _ _ _ => le_rfl)
-  have h1 := IsOraclePPTOn.iterate_of_bounded_growth (ComputableInPolyTime.unary_div_const 2)
-    (.const ()) (submitTableStep_isOraclePPT true) (growth := 0) (fun _ _ _ => le_rfl)
-  exact h1.seq (h2.seq (h3.seq h4))
+    realize_ppt
+  have hstep (b : Bool) : IsOraclePPTOn (encFinite Unit) (encFinite Unit) (submitTableStep b) := by
+    realize_ppt [submitTableStep]
+  have _ := IsOraclePPTOn.iterate_of_bounded_growth (count := fun k => k - k / 2)
+    (by realize_ppt) (.const ()) (hstep false) (growth := 0) (fun _ _ _ => le_rfl)
+  have _ := IsOraclePPTOn.iterate_of_bounded_growth (count := fun k => k / 2)
+    (by realize_ppt) (.const ()) (hstep true) (growth := 0) (fun _ _ _ => le_rfl)
+  realize_ppt [halfFlipSenderProgram]
 
 private def halfFlipSession (k : ℕ) : Session :=
   { tables := List.replicate (k / 2) (table true false) ++

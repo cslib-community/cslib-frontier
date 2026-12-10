@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
-public import CslibFrontier.Crypto.Protocols.PIR.Indexed
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Ring
 
@@ -305,7 +305,8 @@ variable {K ι}
 theorem eval_serverQuery_indexedScheme (s : S) (i : D → ι) :
     ProbComp.eval ((K.indexedScheme ι).serverQuery s i) =
       ProbComp.eval ((cube D ι).serverQuery (K.code s) i) := by
-  rw [IndexedScheme.eval_serverQuery, Scheme.eval_serverQuery, indexedScheme, ProbComp.eval_map,
+  rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery, indexedScheme,
+    ProbComp.eval_map,
     PMF.map_comp]
   rfl
 
@@ -352,14 +353,11 @@ theorem indexedCommunication_indexedScheme (K : ExactRadiusOneCover S D) (ι : T
           pow_one, Nat.mul_comm (Fintype.card ι)])]
   simp only [Fintype.card_fun, Fintype.card_bool, ← pow_mul, Nat.mul_comm (Fintype.card ι),
     Nat.clog_pow 2 _ (by norm_num)]
-  calc ∑ s : S, (Fintype.card D * Fintype.card ι +
-        (1 + Fintype.card (K.AssignedNeighbour s) * Fintype.card ι))
-      = ∑ _s : S, (Fintype.card D * Fintype.card ι + 1) +
-          (∑ s : S, Fintype.card (K.AssignedNeighbour s)) * Fintype.card ι := by
-        rw [Finset.sum_mul, ← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = _ := by
-        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, K.sum_card_assignedNeighbour]; ring
+  trans Fintype.card S * (Fintype.card D * Fintype.card ι + 1) +
+      (∑ s : S, Fintype.card (K.AssignedNeighbour s)) * Fintype.card ι
+  · sum_ring [Finset.card_univ]
+  · rw [K.sum_card_assignedNeighbour]
+    ring
 
 /-- **Theorem 1's exact communication count for arbitrary radius-`1` covers**
 [CGKS, Section 3.3, Theorem 1, p. 9][ChorGoldreichKushilevitzSudan1998]: on any nonempty coordinate
@@ -513,7 +511,8 @@ theorem eval_serverQuery_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
     (s : S) (i : D → ι) :
     ProbComp.eval ((radiusCoverScheme r c hc ι).serverQuery s i) =
       ProbComp.eval ((cube D ι).serverQuery (c s) i) := by
-  rw [Scheme.eval_serverQuery, Scheme.eval_serverQuery, radiusCoverScheme, ProbComp.eval_map,
+  rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery, radiusCoverScheme,
+    ProbComp.eval_map,
     PMF.map_comp]
   rfl
 
@@ -527,7 +526,7 @@ theorem isPrivate_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
 theorem isCorrect_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
     (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) (ι : Type) [Fintype ι] [DecidableEq ι] :
     (radiusCoverScheme r c hc ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r_u q hrq
   simp only [radiusCoverScheme, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hrq
   obtain ⟨⟨r₀, q₀⟩, h₀, -, rfl⟩ := hrq

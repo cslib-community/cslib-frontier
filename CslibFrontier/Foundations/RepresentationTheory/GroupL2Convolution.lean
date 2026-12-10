@@ -24,6 +24,7 @@ import Mathlib.LinearAlgebra.Matrix.Trace
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Finite-group `L²(G)` convolution algebra, adjoint, and Plancherel inner product
@@ -176,8 +177,7 @@ theorem groupConv_smul_right {G : Type*} [Group G] [Fintype G] {K : Type*} [Comm
     (f : G → K) (c : K) (h : G → K) :
     groupConv f (c • h) = c • groupConv f h := by
   funext x
-  simp only [groupConv, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y _ => by ring
+  sum_ring [groupConv, Pi.smul_apply, smul_eq_mul]
 
 /-- Convolution of Dirac point masses multiplies group elements. -/
 theorem groupConv_single_mul {G : Type*} [Group G] [Fintype G] [DecidableEq G]
@@ -317,11 +317,7 @@ theorem convInner_groupConv_left {G : Type*} [Group G] [Fintype G]
 theorem convInner_groupConv_right {G : Type*} [Group G] [Fintype G]
     {K : Type*} [CommSemiring K] [StarRing K] (f h k : G → K) :
     convInner (groupConv f h) k = convInner f (groupConv k (convStar h)) := by
-  simp only [convInner, groupConv, convStar, star_sum, star_mul, Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun x _ => ?_
-  simp only [_root_.mul_inv_rev, inv_inv]
-  ring
+  sum_ring [convInner, groupConv, convStar, star_sum, star_mul, _root_.mul_inv_rev, inv_inv]
 
 /-- **Left-convolution adjoint (`l2Inner`):** `⟨f * h, k⟩_{L²} = ⟨h, f* * k⟩_{L²}`. -/
 theorem l2Inner_groupConv_left {G : Type*} [Group G] [Fintype G]
@@ -447,12 +443,8 @@ theorem sum_norm_groupConv_sq_le {G 𝕜 : Type*} [Group G] [Fintype G] [RCLike 
   calc ∑ x : G, ‖groupConv f h x‖ ^ 2
       ≤ ∑ x : G, (∑ y : G, ‖f y‖) * ∑ y : G, ‖f y‖ * ‖h (y⁻¹ * x)‖ ^ 2 :=
           Finset.sum_le_sum fun x _ => hpt x
-    _ = (∑ y : G, ‖f y‖) * ∑ x : G, ∑ y : G, ‖f y‖ * ‖h (y⁻¹ * x)‖ ^ 2 := by
-          rw [← Finset.mul_sum]
     _ = (∑ y : G, ‖f y‖) * ∑ y : G, ‖f y‖ * ∑ x : G, ‖h (y⁻¹ * x)‖ ^ 2 := by
-          congr 1
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun y _ => (Finset.mul_sum _ _ _).symm
+          sum_ring
     _ = (∑ y : G, ‖f y‖) * ∑ y : G, ‖f y‖ * ∑ z : G, ‖h z‖ ^ 2 := by
           congr 1
           refine Finset.sum_congr rfl fun y _ => ?_
@@ -523,10 +515,8 @@ theorem sum_norm_mul_sq_le {d : ℕ} {𝕜 : Type*} [RCLike 𝕜]
       ≤ ∑ i : Fin d, ∑ j : Fin d,
           (∑ k : Fin d, ‖A i k‖ ^ 2) * (∑ k : Fin d, ‖B k j‖ ^ 2) :=
         Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => hpt i j
-    _ = (∑ i : Fin d, ∑ k : Fin d, ‖A i k‖ ^ 2) * (∑ j : Fin d, ∑ k : Fin d, ‖B k j‖ ^ 2) := by
-        simp only [← Finset.mul_sum, ← Finset.sum_mul]
     _ = (∑ i : Fin d, ∑ j : Fin d, ‖A i j‖ ^ 2) * (∑ i : Fin d, ∑ j : Fin d, ‖B i j‖ ^ 2) := by
-        rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ) (f := fun j k => ‖B k j‖ ^ 2)]
+        sum_ring
 
 /-- For a unitary matrix representation `ρ`, `(ρ g)ᴴ = ρ g⁻¹`. -/
 theorem conjTranspose_eq_inv_of_unitary {G : Type*} [Group G] {d : ℕ} {K : Type*}
@@ -625,8 +615,7 @@ theorem peterWeyl_inversion {G 𝕜 : Type*} [Group G] [Fintype G] [CommRing �
       if x = g then (Fintype.card G : 𝕜) * f g else 0 := fun x => by
     have hfac : (∑ i : ι, S.weight i * (f x * (S.rep i (x * g⁻¹)).trace)) =
         f x * ∑ i : ι, S.weight i * (S.rep i (x * g⁻¹)).trace := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring
     rw [hfac, S.regularChar_ite (x * g⁻¹)]
     by_cases hxg : x = g
     · subst hxg
@@ -666,8 +655,7 @@ theorem plancherel_convInner {G 𝕜 : Type*} [Group G] [Fintype G] [CommRing �
         if y = x then (Fintype.card G : 𝕜) * (star (f x) * h x) else 0 := fun y => by
       have hfac : (∑ i : ι, S.weight i * (star (f x) * h y * (S.rep i (x⁻¹ * y)).trace)) =
           star (f x) * h y * ∑ i : ι, S.weight i * (S.rep i (x⁻¹ * y)).trace := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun i _ => by ring
+        sum_ring
       rw [hfac, S.regularChar_ite (x⁻¹ * y)]
       by_cases hyx : y = x
       · subst hyx
@@ -1036,8 +1024,7 @@ theorem plancherel_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K
         if y = x then (Fintype.card G : K) * (f x * h x) else 0 := fun y => by
       have hfac : (∑ i : Fin r, (d i : K) * (f x * h y * (S.rep i).character (x * y⁻¹))) =
           f x * h y * ∑ i : Fin r, (d i : K) * (S.rep i).character (x * y⁻¹) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun i _ => by ring
+        sum_ring
       rw [hfac, regularChar_of_completeIrrepSystem hcard S (x * y⁻¹)]
       by_cases hyx : y = x
       · subst hyx

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Divergence.FisherHellinger
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 /-!
@@ -117,9 +118,7 @@ private theorem deriv_sqrt_sum_sq_le (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 �
         · have := h.ne'
           field_simp
   have e : ∑ t, w t * (deriv (f t) x ^ 2 / (4 * f t x)) =
-      (∑ t, w t * (deriv (f t) x ^ 2 / f t x)) / 4 := by
-    rw [Finset.sum_div]
-    exact Finset.sum_congr rfl fun t _ => by ring
+      (∑ t, w t * (deriv (f t) x ^ 2 / f t x)) / 4 := by sum_ring
   rw [e]
   rcases (hF0 x).eq_or_lt with h0 | h0
   · rw [← h0, mul_zero, div_zero]
@@ -152,8 +151,7 @@ theorem fisherInformation_sum_le (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 ≤ f 
   simp only [fisherInformation_def, integral_const_mul] at hI ⊢
   calc 4 * ∫ x, deriv (fun y => √(∑ t, w t * f t y)) x ^ 2
       ≤ 4 * ∑ t, w t * ∫ x, deriv (fun y => √(f t y)) x ^ 2 := by linarith
-    _ = ∑ t, w t * (4 * ∫ x, deriv (fun y => √(f t y)) x ^ 2) := by
-      rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun t _ => by ring
+    _ = ∑ t, w t * (4 * ∫ x, deriv (fun y => √(f t y)) x ^ 2) := by sum_ring
 
 /-! ### The dithered Gaussian floor -/
 

@@ -41,7 +41,8 @@ restriction (`Cslib.Logic.PL.CNF.restrictBy`).
 * `Cslib.Logic.PL.CNF.length_restrict_le`, `Cslib.Logic.PL.CNF.numVars_restrict_lt`,
   `Cslib.Logic.PL.CNF.occurrences_restrict_self`, `Cslib.Logic.PL.CNF.occurrences_restrict_le`:
   formula length, variable count, and literal-occurrence bounds under restriction.
-* `Cslib.Logic.PL.CNF.eval_restrictList`, `Cslib.Logic.PL.CNF.satisfiable_restrictBy_iff`:
+* `Cslib.Logic.PL.CNF.eval_restrictList`, `Cslib.Logic.PL.CNF.satisfiable_restrictBy_iff`,
+  `Cslib.Logic.PL.CNF.restrictBy_append`, `Cslib.Logic.PL.CNF.restrictBy_relabel`:
   iterated and partial-map restriction properties.
 -/
 
@@ -634,6 +635,24 @@ theorem satisfiable_restrictBy_iff (φ : CNF V) (ρ : V → Option Bool) :
   have hτ : ∀ v b, ρ v = some b → τ v = b := fun v b hb => by simp [τ, hb]
   exact ⟨τ, hτ, (eval_restrictBy hτ).symm.trans <|
     (eval_congr fun v hv => by simp [τ, (vars_restrictBy_subset φ ρ v hv).2]).trans hσ⟩
+
+omit [DecidableEq V] in
+/-- Partial-map restriction distributes over formula concatenation. -/
+theorem restrictBy_append (φ₁ φ₂ : CNF V) (ρ : V → Option Bool) :
+    (φ₁ ++ φ₂).restrictBy ρ = φ₁.restrictBy ρ ++ φ₂.restrictBy ρ := by
+  simp only [CNF.restrictBy, List.filter_append, List.map_append]
+
+omit [DecidableEq V] in
+/-- Restricting a relabelled CNF by `ρ` equals relabelling the CNF restricted by `ρ ∘ f`. -/
+theorem restrictBy_relabel {W : Type*} (φ : CNF V) (f : V → W) (ρ : W → Option Bool) :
+    (φ.relabel f).restrictBy ρ = (φ.restrictBy (ρ ∘ f)).relabel f := by
+  simp only [CNF.relabel, CNF.restrictBy, List.filter_map, List.map_map]
+  congr 1
+  · funext c
+    simp [Clause.relabel, List.filter_map, Function.comp_def]
+  · exact List.filter_congr fun c _ => decide_eq_decide.mpr
+      (by simp only [Function.comp_apply, Clause.relabel, List.forall_mem_map, Prod.map_fst,
+        Prod.map_snd, id_eq])
 
 end CNF
 

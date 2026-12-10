@@ -24,6 +24,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -73,18 +74,10 @@ structure WordROMTokenRequest where
   proof : WordVOLEITHProof
 
 /-- Binary encoding of `WordROMTokenRequest`. -/
-enc_structure encWordROMTokenRequest : WordROMTokenRequest where
-  message : encBits,
-  target : encBits,
-  proof : encWordVOLEITHProof
-
-/-- Total binary decoder for `WordROMTokenRequest`. -/
-def wordROMTokenRequestDecoder : Decoder encWordROMTokenRequest :=
-  (Decoder.bits.pair (Decoder.bits.pair wordVOLEITHProofDecoder)).map
-    (fun p => match p with | (m, t, prf) => ⟨m, t, prf⟩)
-    (fun r => (r.message, r.target, r.proof))
-    (fun _ => rfl)
-    (fun _ => rfl)
+dec_structure encWordROMTokenRequest wordROMTokenRequestDecoder : WordROMTokenRequest where
+  message : Decoder.bits,
+  target : Decoder.bits,
+  proof : wordVOLEITHProofDecoder
 
 /-- Statement word `(message, target)` associated to a word-level token issuance request. -/
 def wordTokenStmt (r : WordROMTokenRequest) : List Bool :=
@@ -480,9 +473,12 @@ private theorem eval_runROMUnextractedToken_eq (d : ℕ)
     (oracle' := fun q st =>
       (((romWordToTypedHandler d sdLen comLen rowLen chalLen n q).runState
         (Protocols.VOLE.verifyGatedHandlerProg
+          (Resp := ROMTokenSignSpec (List Bool) (List Bool) d (comLen n) (rowLen n)
+            (List Bool) (List Bool) (List Bool) (List Bool))
           (wordExpandBit sdLen rowLen expand n) (wordChalToIdxBit d chalLen chalToIdx n)
-          ROMTokenRequest.stmt ROMTokenRequest.proof
-          (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck) none
+          (fun req _ => some (req.stmt, req.proof))
+          (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
+          (fun _ msgs => pure (none, msgs)) (fun _ => none)
           (romTokenAcceptReal (S.toScheme n) keys))).run st).eval)
     rep inv
     (fun ⟨op, arg⟩ ⟨roSt, msgs⟩ hs a s' ha => by

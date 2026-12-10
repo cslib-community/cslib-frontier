@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Basic
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -219,9 +220,8 @@ theorem uniform_bind_decode_bind_apply_false_le_of_failProbability_le {m n q : �
     (hδ : Game.failProbability (decodeGame decode s e) ≤ δ) :
     ((PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
       (ProbComp.eval (decode A (A.mulVec s + e))).bind (k A)) false ≤ δ :=
-  (uniform_bind_decode_bind_apply_false_le decode s e k hk).trans <| by
-    simpa only [Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using
-      ENNReal.coe_le_coe.mpr hδ
+  (uniform_bind_decode_bind_apply_false_le decode s e k hk).trans
+    (Game.failProbability_le_iff_apply_false_le.mp hδ)
 
 /-- Pointwise bound on the reproduction failure probability of `decodeThenExtract`:
 whenever `decodeGame decode s (w - w')` fails with probability at most `δ` for every secret `s`,
@@ -234,10 +234,9 @@ theorem failProbability_reproduceGame_decodeThenExtract_le {m n q : ℕ} [NeZero
     {w w' : Fin m → ZMod q} {δ : ℝ≥0}
     (hδ : ∀ s : Fin n → ZMod q, Game.failProbability (decodeGame decode s (w - w')) ≤ δ) :
     Game.failProbability ((decodeThenExtract m n q decode ext).reproduceGame w w') ≤ δ := by
-  rw [← ENNReal.coe_le_coe]
-  simp only [pmf_norm, Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck, decodeThenExtract,
-    ProbComp.eval_uniform, add_sub_assoc]
+  rw [Game.failProbability_le_iff_apply_false_le]
+  simp only [pmf_norm, FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck,
+    decodeThenExtract, ProbComp.eval_uniform, add_sub_assoc]
   pmf_hoist (PMF.uniformOfFintype (Fin n → ZMod q))
   refine PMF.bind_apply_le_on_support _ fun s _ => ?_
   pmf_hoist (PMF.uniformOfFintype Seed)

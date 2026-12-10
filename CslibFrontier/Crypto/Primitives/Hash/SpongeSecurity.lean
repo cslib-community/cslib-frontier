@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -280,9 +281,7 @@ private lemma isQueryBounded_absorbQueryFrom (y : R × C) (ms : List R) :
     change IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
       (ProbOracleComp.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2)) >>=
         fun y' => absorbQueryFrom y' ms) (ms.length + 1)
-    simpa [Nat.add_comm] using
-      (ProbOracleComp.IsQueryBounded.query (spec := PermOracleSpec (R × C))
-        (.forward (y.1 + m, y.2))).bind ih
+    exact ProbOracleComp.isCostBounded_query_bind ih
 
 private lemma interpret_evalPerm_absorbQueryFrom (π : Equiv.Perm (R × C)) (y : R × C)
     (ms : List R) :
@@ -334,8 +333,7 @@ theorem isQueryBounded_withAbsorbEval_of_length_le
   refine hA.bind_on_support fun ⟨ms₁, ms₂⟩ hsupp => ?_
   have h1 := isQueryBounded_absorbQuery (C := C) ms₁
   have h2 := isQueryBounded_absorbQuery (C := C) ms₂
-  exact (h1.bind fun _ => h2.bind fun _ => IsCostBounded.pure (ms₁, ms₂) 0).mono
-    (hL ms₁ ms₂ hsupp)
+  exact (h1.bind fun _ => h2.bind_pure).mono (hL ms₁ ms₂ hsupp)
 
 private lemma interpret_evalPerm_withAbsorbEval (π : Equiv.Perm (R × C))
     (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)) :
@@ -1187,7 +1185,7 @@ theorem isQueryBounded_withHashAbsorbEval_of_length_le {r c qA L : ℕ}
     (toBlocks r (pad10star r m₁))
   have h2 := isQueryBounded_absorbQuery (R := BitString r) (C := BitString c)
     (toBlocks r (pad10star r m₂))
-  exact (h1.bind fun _ => h2.bind fun _ => IsCostBounded.pure _ 0).mono (hL m₁ m₂ hsupp)
+  exact (h1.bind fun _ => h2.bind_pure).mono (hL m₁ m₂ hsupp)
 
 private lemma succProbability_spongeHashCollisionExp_le_block {r c : ℕ} (hr : 0 < r)
     {O : Type} [DecidableEq O] (out : BitString r × BitString c → O) (k : ℕ)

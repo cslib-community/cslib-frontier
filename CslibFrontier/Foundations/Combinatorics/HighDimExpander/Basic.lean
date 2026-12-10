@@ -21,6 +21,7 @@ import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Weighted pure simplicial complexes, links, and top-down marginals
@@ -218,15 +219,11 @@ theorem abs_wdot_le_sqrt {S : Finset β} {μ : β → ℝ} (hμ : ∀ x ∈ S, 0
 /-- Orthogonal decomposition of a real function against the constant function `1`. -/
 theorem wnormSq_sub_wmean {S : Finset β} {μ : β → ℝ} (hsum : ∑ x ∈ S, μ x = 1) (f : β → ℝ) :
     wnormSq S μ (fun x => f x - wmean S μ f) = wnormSq S μ f - wmean S μ f ^ 2 := by
-  set c := wmean S μ f
-  unfold wnormSq
-  calc ∑ x ∈ S, μ x * (f x - c) ^ 2
-      = ∑ x ∈ S, (μ x * f x ^ 2 - 2 * c * (μ x * f x) + c ^ 2 * μ x) := by
-          refine sum_congr rfl fun x _ => by ring
-    _ = (∑ x ∈ S, μ x * f x ^ 2) - 2 * c * (∑ x ∈ S, μ x * f x) + c ^ 2 * (∑ x ∈ S, μ x) := by
-          simp only [sum_add_distrib, sum_sub_distrib, ← mul_sum]
-    _ = (∑ x ∈ S, μ x * f x ^ 2) - 2 * c * c + c ^ 2 * 1 := by rw [hsum]; rfl
-    _ = (∑ x ∈ S, μ x * f x ^ 2) - c ^ 2 := by ring
+  have h1 : wnormSq S μ (fun x => f x - wmean S μ f) =
+      wnormSq S μ f - 2 * wmean S μ f ^ 2 + wmean S μ f ^ 2 * ∑ x ∈ S, μ x := by
+    sum_ring [wnormSq, wmean, sub_sq, mul_add, mul_sub]
+  rw [h1, hsum]
+  ring
 
 /-- Centered mean vanishes under a probability measure. -/
 theorem wmean_sub_wmean {S : Finset β} {μ : β → ℝ} (hsum : ∑ x ∈ S, μ x = 1) (f : β → ℝ) :
@@ -249,13 +246,11 @@ theorem sq_wmean_le_wnormSq {S : Finset β} {μ : β → ℝ} (hμ : ∀ x ∈ S
 theorem wnormSq_add_const {S : Finset β} {μ : β → ℝ} (hsum : ∑ x ∈ S, μ x = 1)
     {f : β → ℝ} (hf : wmean S μ f = 0) (c : ℝ) :
     wnormSq S μ (fun x => c + f x) = c ^ 2 + wnormSq S μ f := by
-  unfold wnormSq
-  calc ∑ x ∈ S, μ x * (c + f x) ^ 2
-      = ∑ x ∈ S, (c ^ 2 * μ x + 2 * c * (μ x * f x) + μ x * f x ^ 2) := by
-          refine sum_congr rfl fun x _ => by ring
-    _ = c ^ 2 * (∑ x ∈ S, μ x) + 2 * c * (∑ x ∈ S, μ x * f x) + ∑ x ∈ S, μ x * f x ^ 2 := by
-          simp only [sum_add_distrib, ← mul_sum]
-    _ = c ^ 2 + ∑ x ∈ S, μ x * f x ^ 2 := by rw [hsum, show ∑ x ∈ S, μ x * f x = 0 from hf]; ring
+  have h1 : wnormSq S μ (fun x => c + f x) =
+      c ^ 2 * (∑ x ∈ S, μ x) + 2 * c * wmean S μ f + wnormSq S μ f := by
+    sum_ring [wnormSq, wmean, add_sq, mul_add]
+  rw [h1, hsum, hf]
+  ring
 
 /-- Indicator squared norm equals probability of the event `A ⊆ S`. -/
 theorem wnormSq_indicator_sub_mean {S A : Finset β} [DecidableEq β] {μ : β → ℝ}
@@ -320,14 +315,12 @@ theorem expander_mixing_abstract {α₁ α₂ : Type*} [DecidableEq α₁] [Deci
     have hsumT : ∑ x ∈ S₁, μ₁ x * T fB x = q := by
       have := hT_mean fB; rw [hmB] at this; exact this
     have hsumA : ∑ x ∈ S₁, μ₁ x * fA x = p := hmA
-    calc wdot S₁ μ₁ fA (T fB) - p * q
-        = (∑ x ∈ S₁, μ₁ x * (fA x * T fB x)) - q * p - p * q + p * q * 1 := by unfold wdot; ring
-      _ = (∑ x ∈ S₁, μ₁ x * (fA x * T fB x)) - q * (∑ x ∈ S₁, μ₁ x * fA x) -
-            p * (∑ x ∈ S₁, μ₁ x * T fB x) + p * q * (∑ x ∈ S₁, μ₁ x) := by
-          rw [hsumA, hsumT, hs₁]
-      _ = ∑ x ∈ S₁, μ₁ x * ((fA x - p) * (T fB x - q)) := by
-          simp only [mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
-          refine sum_congr rfl fun x _ => by ring
+    have h1 : ∑ x ∈ S₁, μ₁ x * ((fA x - p) * (T fB x - q)) =
+        wdot S₁ μ₁ fA (T fB) - q * (∑ x ∈ S₁, μ₁ x * fA x) - p * (∑ x ∈ S₁, μ₁ x * T fB x) +
+          p * q * ∑ x ∈ S₁, μ₁ x := by
+      sum_ring [wdot, mul_sub, sub_mul, mul_add]
+    rw [h1, hsumA, hsumT, hs₁]
+    ring
   rw [hdiff]
   have hb := hσ g h hmg hmh
   rwa [show wnormSq S₁ μ₁ g = p * (1 - p) from wnormSq_indicator_sub_mean hA hs₁,

@@ -230,35 +230,7 @@ theorem computableInPolyTime_ggmEvalPuncWord {generator : List Bool → List Boo
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
     ComputableInPolyTime (fun p : PuncturedKeyWord × List Bool => ggmEvalPuncWord generator p.1 p.2)
       (encProd encPuncturedKeyWord encBits) (encSilentOption encBits) := by
-  let elemEnc : (Bool × (Bool × List Bool)) × ℕ ↪ List Bool :=
-    encProd (encProd encBool (encProd encBool encBits)) encUnary
-  have hbits : ComputableInPolyTime (fun w : List Bool => w) encBits (encList encBool) :=
-    (bits_encList_polyTime encBool).1
-  have hfind : ComputableInPolyTime
-      (fun p : PuncturedKeyWord × List Bool =>
-        (p.2.zip (p.1.puncturedPoint.zip p.1.copath)).zipIdx.find?
-          fun entry => entry.1.1 != entry.1.2.1)
-      (encProd encPuncturedKeyWord encBits) (encSilentOption elemEnc) :=
-    ComputableInPolyTime.findWithInput (by realize_ppt) (by realize_ppt)
-  have hbody : ComputableInPolyTime
-      (fun p : PuncturedKeyWord × List Bool =>
-        ((p.2.zip (p.1.puncturedPoint.zip p.1.copath)).zipIdx.find?
-          fun entry => entry.1.1 != entry.1.2.1).elim none
-          fun entry => some (eval generator entry.1.2.2 (p.2.drop (entry.2 + 1))))
-      (encProd encPuncturedKeyWord encBits) (encSilentOption encBits) :=
-    ComputableInPolyTime.optionElimWithInput hfind (ComputableInPolyTime.const none)
-      (by realize_ppt)
-  refine (show ComputableInPolyTime
-      (fun p : PuncturedKeyWord × List Bool =>
-        (p.2.length == p.1.puncturedPoint.length &&
-          p.1.copath.length == p.1.puncturedPoint.length))
-      (encProd encPuncturedKeyWord encBits) encBool by realize_ppt).ite
-    (by
-      convert hbody using 2
-      rename_i p
-      cases ((p.2.zip (p.1.puncturedPoint.zip p.1.copath)).zipIdx.find?
-        fun entry => entry.1.1 != entry.1.2.1) <;> rfl)
-    (ComputableInPolyTime.const none)
+  realize_ppt [ggmEvalPuncWord]
 
 /-! ### Recursive unwinding and punctured correctness -/
 

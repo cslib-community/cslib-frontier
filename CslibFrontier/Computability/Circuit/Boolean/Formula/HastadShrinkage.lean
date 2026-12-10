@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Nat.Choose.Cast
 
@@ -1258,17 +1259,11 @@ private theorem two_mul_case3j_le_sum_pairs {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p <
     (((Crit π ×ˢ Crit π).filter fun r => r.1 < r.2).card : ℝ)
   have hsum_pairs : ∑ π ∈ Uj, q * rpWeight p π * pairCount π =
       (q / 2) * (∑ π ∈ Uj, rpWeight p π * ((Crit π).card : ℝ) ^ 2) - X / 2 := by
-    have hpc : ∀ π, 2 * pairCount π = ((Crit π).card : ℝ) ^ 2 - ((Crit π).card : ℝ) := fun π => by
+    have hpc : ∀ π, pairCount π = (((Crit π).card : ℝ) ^ 2 - (Crit π).card) / 2 := fun π => by
       have := orderedPairs_card (Crit π); dsimp only [pairCount]; linarith
-    have hx2 : X / 2 = (1 / 2) * ∑ π ∈ Uj, q * rpWeight p π * ((Crit π).card : ℝ) := by
-      dsimp only [X, Uj, Crit, q]; rw [← hEj_eq]; ring
-    rw [hx2, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun π _ => ?_
-    calc
-      q * rpWeight p π * pairCount π = (q * rpWeight p π / 2) * (2 * pairCount π) := by ring
-      _ = (q * rpWeight p π / 2) * (((Crit π).card : ℝ) ^ 2 - ((Crit π).card : ℝ)) := by rw [hpc π]
-      _ = q / 2 * (rpWeight p π * ((Crit π).card : ℝ) ^ 2) -
-            1 / 2 * (q * rpWeight p π * ((Crit π).card : ℝ)) := by ring
+    dsimp only [X, Uj, Crit, q]
+    rw [hEj_eq]
+    sum_ring [hpc]
   have hsum_pairs_lb : X ^ 2 / (2 * q * rpProb p (Cj φ₁ Finset.univ j)) - X / 2 ≤
       ∑ π ∈ Uj, q * rpWeight p π * pairCount π := by
     rw [hsum_pairs]

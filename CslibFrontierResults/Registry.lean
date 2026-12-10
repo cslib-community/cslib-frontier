@@ -4,8 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry tooling)
-import Lean
+
+public meta import Lean
 
 /-!
 # Checked declarations for the result registry
@@ -25,6 +27,8 @@ references. The existing compiled-output audit additionally checks original theo
 Lean's module system an imported theorem and an unexposed proof definition can both appear as
 axioms in the exported environment. Bibliography keys are validated against `references.bib` by CI.
 -/
+
+public meta section
 
 namespace CslibFrontierResults
 
@@ -198,7 +202,8 @@ private def resolveImportedProp (env : Environment) (decl : TSyntax `ident) :
     | throwErrorAt decl "register an imported declaration, not a local declaration"
   pure (name, env.header.moduleNames[index.toNat]!)
 
-@[command_elab registerResult] private def elabRegisterResult : CommandElab
+/-- Elaborate a `register_result` entry and record it in `entries`. -/
+@[command_elab registerResult] def elabRegisterResult : CommandElab
   | `(register_result $id:str where
       title := $resultTitle:str topic := $resultTopic:str
       $[original := $origLead:ident]?
@@ -319,3 +324,5 @@ def Entry.json (entry : Entry) : Json := Json.mkObj [
   ("scope", toJson entry.scope)]
 
 end CslibFrontierResults
+
+end

@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
@@ -491,15 +492,11 @@ theorem discrepancy_method {ι : Type u} {V : ι → Type v} {Ω : Type r}
   have hpre : {ω | p.run view ω = true} = (p.leaf view) ⁻¹' {ℓ | p.leafOutput ℓ = true} := by
     ext ω
     simp [p.run_eq_leafOutput_leaf view]
-  have hcell (D : PMF Ω) (ℓ : Fin p.leafCount) :
-      (D.toOuterMeasure {ω | p.leaf view ω = ℓ}).toReal = ((D.map (p.leaf view)) ℓ).toReal := by
-    rw [show {ω | p.leaf view ω = ℓ} = (p.leaf view) ⁻¹' {ℓ} from rfl,
-      ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
   rw [detAdv_eq, hpre, ← PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_map_apply]
   refine (Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist
     (D₁.map (p.leaf view)) (D₀.map (p.leaf view)) {ℓ | p.leafOutput ℓ = true}).trans_eq ?_
   rw [Probability.PMF.dist_eq]
-  simp_rw [hcell]
+  simp_rw [PMF.map_apply_eq_toOuterMeasure]
   ring
 
 end PartitionDiscrepancy

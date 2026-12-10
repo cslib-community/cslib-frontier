@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP
 public import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # The value of an assignment and of a randomized assignment
@@ -47,10 +48,7 @@ relation, compute `satProb` from the multilinear expansion of its predicate
 (`Logic.PL.Constraint.satProb_eq_sum_fourierCoeff`), as `Logic.PL.CSP.satProb_paritySem` does for
 linear equations. An instance listing one constraint for each outcome of a uniform choice over a
 nonempty `Finset` (`s.toList.map c`) has value the expectation over that choice
-(`Logic.PL.CSP.satFraction_map_toList`, `Logic.PL.CSP.expectedSatFraction_map_toList`). The checked
-clients in [CslibFrontierTests/BooleanAnalysisHastadTest.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHastadTest.lean)
-evaluate a constraint whose scope repeats a variable, which is read position by position, so
-`x₀ + x₀ + x₂ = false` at means `1/2, 1/2, 1` holds with probability `5/8`, not `1`.
+(`Logic.PL.CSP.satFraction_map_toList`, `Logic.PL.CSP.expectedSatFraction_map_toList`).
 
 ## Main definitions
 
@@ -234,13 +232,9 @@ theorem expectedSatFraction_mem_Icc (sem : Rel → List Bool → Bool) {g : V �
   · simp
   have hlen : (0 : ℝ) < F.length := Nat.cast_pos.2 (List.length_pos_iff.2 hF)
   have hsum : 0 ≤ (F.map (Constraint.satProb sem g)).sum :=
-    List.sum_nonneg fun x hx => by
-      obtain ⟨c, -, rfl⟩ := List.mem_map.1 hx
-      exact c.satProb_nonneg sem hg
+    List.sum_map_nonneg fun c _ => c.satProb_nonneg sem hg
   have hsum' : (F.map fun c => 1 - c.satProb sem g).sum ≥ 0 :=
-    List.sum_nonneg fun x hx => by
-      obtain ⟨c, -, rfl⟩ := List.mem_map.1 hx
-      linarith [c.satProb_le_one sem hg]
+    List.sum_map_nonneg fun c _ => sub_nonneg.2 (c.satProb_le_one sem hg)
   rw [expectedSatFraction_of_ne_nil sem g hF]
   refine ⟨div_nonneg hsum hlen.le, (div_le_one hlen).2 ?_⟩
   rw [sum_map_one_sub] at hsum'

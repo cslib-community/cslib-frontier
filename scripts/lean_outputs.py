@@ -23,17 +23,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from proof_lengths import masks  # noqa: E402
 
-ROOTS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests")
+ROOTS = ("CslibFrontier", "CslibFrontierTests")
 # The test targets also import this root-package library. It is an inventory prerequisite,
 # not an additional declaration-analysis root. Keep library-only probes independent of it.
-ROOT_OUTPUT_DEPENDENCIES = {
-    "CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults", "CslibFrontierKiCadTests"),
-    "CslibFrontierKiCadTests": ("CslibFrontier", "CslibFrontierResults")}
+ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
-GLOB_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
-# The test libraries; `CslibFrontierKiCadTests` holds the tests that read files (`lakefile.toml`).
-TEST_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
+GLOB_ROOTS = ("CslibFrontierTests",)
+# The test library.
+TEST_ROOTS = ("CslibFrontierTests",)
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"
 # The build outputs read here.
 OUTPUT_SUFFIXES = (".ilean", ".olean", ".olean.server", ".olean.private")
@@ -238,36 +236,6 @@ def load_ileans(build_dir: Path, glob=glob_modules,
     return ileans
 
 
-def parse_json_lines(output: str) -> list[dict]:
-    """Parse JSON object rows from `lean --run` standard output, ignoring blank lines and
-    non-JSON diagnostic/warning lines emitted during script elaboration."""
-    rows: list[dict] = []
-    for line in output.split("\n"):
-        if line.endswith("\r"):
-            line = line[:-1]
-        if not line.startswith("{"):
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
-
-
-def parse_constants_output(output: str) -> tuple[dict[str, dict], list[dict]]:
-    """Parse constant and duplicate-group JSON rows from `scripts/LeanOutputs.lean` standard
-    output, ignoring non-JSON diagnostic/warning lines."""
-    constants, duplicates = {}, []
-    for row in parse_json_lines(output):
-        if "dup" in row:
-            duplicates.append(row)
-        elif "n" in row:
-            constants[row["n"]] = row
-    return constants, duplicates
-
-
 def load_constants(build_dir: Path, modules: list[str],
                    exported_only: bool = False) -> tuple[dict[str, dict], list[dict]]:
     """Constants of `modules`, and (unless `exported_only`) groups of constants with
@@ -277,7 +245,14 @@ def load_constants(build_dir: Path, modules: list[str],
     flags = ["--exported-only"] if exported_only else []
     out = run(["lake", "env", "lean", "--run", "scripts/LeanOutputs.lean", *flags, str(build_dir)],
               input="\n".join(modules) + "\n", capture_output=True).stdout
-    return parse_constants_output(out)
+    constants, duplicates = {}, []
+    for line in out.splitlines():
+        row = json.loads(line)
+        if "dup" in row:
+            duplicates.append(row)
+        else:
+            constants[row["n"]] = row
+    return constants, duplicates
 
 
 class Source:

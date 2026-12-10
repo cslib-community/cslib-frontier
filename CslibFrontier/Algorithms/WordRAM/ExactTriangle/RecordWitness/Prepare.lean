@@ -74,8 +74,7 @@ theorem prepare_input {w m n g p A : ℕ} (values : List ℤ)
         change j.val = 64 at hh
         omega
       change Function.update y.regs _ 0 _ = a.regs j
-      update_simp
-      exact (hf'.extend_apply _ _ _).trans (hf.extend_apply _ _ _)
+      update_simp using (hf'.extend_apply _ _ _).trans (hf.extend_apply _ _ _)
     · rfl
   obtain ⟨idx, hidx, hord⟩ := RecordProduct.first_index (fun q => values.getD q 0)
     hD hDn hg (by omega : p ≠ 0)

@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.WPP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.LinearAlgebra.CubeSum
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
 # Polynomial-family robustness of WPP and LWPP
@@ -25,11 +23,9 @@ For LWPP the list depends only on unary input length. List output size charges b
 of targets and their bit lengths; fixed finite lists are only a special case.
 
 The interpolation product follows [Hemaspaandra et al., Theorems 3.1 and 3.7]
-[HemaspaandraEtAl2018]. We prove its uniform GapP membership by expanding over Boolean subsets:
-each term is a polynomial-time product of selected targets times a unary power of the gap.
-Thus the proof uses certified word sums and powers, without assuming indexed-product closure.
-The two-sided acceptance/rejection-target generalization is proved in `WPP.TwoSided`.
-Oracle lowness is a separate result.
+[HemaspaandraEtAl2018], and its uniform `GapP` membership follows directly from
+`GapP.prod_range_mem`. The two-sided acceptance/rejection-target generalization is proved in
+`WPP.TwoSided`. Oracle lowness is a separate result.
 
 The polynomial-time interfaces use `Turing.MultiTapeTM.ComputableInPolyTime`.
 
@@ -56,49 +52,21 @@ namespace Cslib.Complexity
 
 open Finset Turing.MultiTapeTM
 
-private def selectedProduct (xs : List ℤ) (w : List Bool) : ℤ :=
-  ((List.range xs.length).map fun i => if w.getD i false then 1 else xs.getD i 0).prod
-
-private theorem selectedProduct_ofFn (xs : List ℤ) (w : Fin xs.length → Bool) :
-    selectedProduct xs (List.ofFn w) = ∏ i, if w i then 1 else xs.get i := by
-  have he : ((List.range xs.length).map fun i =>
-      if (List.ofFn w).getD i false then 1 else xs.getD i 0) =
-      List.ofFn (fun i => if w i then 1 else xs.get i) := by
-    apply List.ext_getElem (by simp) fun i h₁ h₂ => ?_
-    have hi : i < xs.length := by simpa only [List.length_ofFn] using h₂
-    simp [List.getD, hi]
-  rw [selectedProduct, he, List.prod_ofFn]
-
-
-private theorem expansion_list (xs : List ℤ) (g : ℤ) :
-    (xs.map (fun z => z - g)).prod = ∑ w : Fin xs.length → Bool,
-      selectedProduct xs (List.ofFn w) * (-g) ^ (List.ofFn w).countP id := by
-  have he : (xs.map (fun z => z - g)).prod = ∏ i, (xs.get i - g * 1) := by
-    rw [mul_one, ← List.ofFn_getElem_eq_map xs (fun z => z - g), List.prod_ofFn]
-    rfl
-  rw [he, prod_sub_mul_eq_sum]
-  exact sum_congr rfl fun w _ => by rw [selectedProduct_ofFn, mul_comm]
-
-private theorem polyTime_selectedProduct {α : Type} {enc : α ↪ List Bool} {f : α → List ℤ}
-    (hf : ComputableInPolyTime f enc (encList encIntBin)) :
-    ComputableInPolyTime (fun x : α × List Bool => selectedProduct (f x.1) x.2)
-      (encProd enc encBits) encIntBin := by
-  polytime [selectedProduct]
-
 /-- A product of differences between a uniformly computed list of binary FP targets and one GapP
 value is GapP. The list length and its total encoded size may depend polynomially on the input. -/
 theorem GapP.prod_sub_mem {α : Type} {enc : α ↪ List Bool}
     {f : α → List ℤ} {g : α → ℤ}
     (hf : ComputableInPolyTime f enc (encList encIntBin)) (hg : g ∈ GapP enc) :
     (fun a => ((f a).map (fun z => z - g a)).prod) ∈ GapP enc := by
-  convert GapP.sum_bits_mem
-    (GapP.mul_mem (mem_GapP_of_polyTime (polyTime_selectedProduct hf))
-      (GapP.pow_mem_polyTime (GapP.comp_mem (GapP.neg_mem hg) (.fst enc encBits))
-        (by fun_prop : ComputableInPolyTime (fun x : α × List Bool => x.2.countP id)
-          (encProd enc encBits) encUnary)))
+  have hterm : (fun x : α × ℕ => (f x.1).getD x.2 0 - g x.1) ∈
+      GapP (encProd enc encUnary) :=
+    GapP.sub_mem' (mem_GapP_of_polyTime (by polytime)) (GapP.comp_mem hg (.fst enc encUnary))
+  convert GapP.prod_range_mem hterm
     (by fun_prop : ComputableInPolyTime (fun a => (f a).length) enc encUnary) using 1
   ext a
-  exact expansion_list _ _
+  rw [← List.ofFn_getElem_eq_map (f a) (fun z => z - g a), List.prod_ofFn,
+    ← Fin.prod_univ_eq_prod_range]
+  exact prod_congr rfl fun i _ => by simp [List.getD, i.isLt]
 
 private theorem targetWitness {α : Type} {enc : α ↪ List Bool} {A : Set α}
     {g : α → ℤ} {f : α → List ℤ} (hg : g ∈ GapP enc)
