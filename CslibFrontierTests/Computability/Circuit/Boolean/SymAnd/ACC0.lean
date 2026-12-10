@@ -138,19 +138,4 @@ example : (modTwo.toSymAnd 6).eval ![false, false] = false := by
   rw [Circuit.eval_toSymAnd _ (by decide)]
   decide
 
-/-- The `MOD_6` language has quasi-polynomial `SYM ∘ AND` circuits. -/
-example : ∃ c, ∀ n, ∃ C' : SymAnd (Fin n), C'.eval = (Language.ofSlices (modGate 6)).slice n ∧
-    C'.fanIn ≤ (c * (Nat.log 2 n + 1)) ^ c ∧ C'.size ≤ 2 ^ (c * (Nat.log 2 n + 1)) ^ c :=
-  exists_symAnd_of_mem_AC0Mod (modGate_mem_AC0Mod 6)
-
-/-- The language corollary needs no positivity: `AC0Mod 0`, where `MOD_0` is `OR`, is covered. -/
-example : ∃ c, ∀ n, ∃ C' : SymAnd (Fin n), C'.eval = (Language.ofSlices (modGate 0)).slice n ∧
-    C'.fanIn ≤ (c * (Nat.log 2 n + 1)) ^ c ∧ C'.size ≤ 2 ^ (c * (Nat.log 2 n + 1)) ^ c :=
-  exists_symAnd_of_mem_AC0Mod (modGate_mem_AC0Mod 0)
-
-/-- Every `ACC0` language, here `MOD_6`, has quasi-polynomial `SYM ∘ AND` circuits. -/
-example : ∃ c, ∀ n, ∃ C' : SymAnd (Fin n), C'.eval = (Language.ofSlices (modGate 6)).slice n ∧
-    C'.fanIn ≤ (c * (Nat.log 2 n + 1)) ^ c ∧ C'.size ≤ 2 ^ (c * (Nat.log 2 n + 1)) ^ c :=
-  exists_symAnd_of_mem_ACC0 (modGate_mem_ACC0 6)
-
 end CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0

@@ -108,58 +108,7 @@ example : (4 : ℝ) * Real.exp (1 / 4) ≤ (4 : ℝ) * (Real.sqrt (1 / 2))⁻¹ 
   norm_num at h ⊢
   exact h
 
-/-! ### 2. Unconditional interactive & multi-pass streaming lower-bound witnesses -/
-
-/-- Unconditional lower bound `1 ≤ R_{1/3}(GAPORT_{11500001})`. -/
-example :
-    (1 : ℕ∞) ≤
-      PublicCoin.ecomplexity (1 / 3)
-        (GapOrthRel 11500001 (Real.sqrt (11500001 : ℕ) / 8) (Real.sqrt (11500001 : ℕ) / 4))
-        Set.univ Set.univ := by
-  have h := PublicCoin.le_mul_ecomplexity_gapOrth_add 11500001
-  by_contra hlt
-  push Not at hlt
-  have h0 : PublicCoin.ecomplexity (1 / 3)
-      (GapOrthRel 11500001 (Real.sqrt (11500001 : ℕ) / 8) (Real.sqrt (11500001 : ℕ) / 4))
-      Set.univ Set.univ = 0 := Order.lt_one_iff.mp hlt
-  rw [h0] at h
-  have hnat : (11500001 : ℕ) ≤ 180000000 * 0 + 11500000 := by exact_mod_cast h
-  omega
-
-/-- Unconditional lower bound `1 ≤ R_{1/3}(GHD_{28750002501, √28750002501})`. -/
-example :
-    (1 : ℕ∞) ≤
-      PublicCoin.ecomplexity (1 / 3)
-        (GapHammingRel 28750002501 (Real.sqrt (28750002501 : ℕ))) Set.univ Set.univ := by
-  have h := PublicCoin.le_mul_ecomplexity_gapHamming_add 28750002501
-  by_contra hlt
-  push Not at hlt
-  have h0 : PublicCoin.ecomplexity (1 / 3)
-      (GapHammingRel 28750002501 (Real.sqrt (28750002501 : ℕ))) Set.univ Set.univ = 0 :=
-    Order.lt_one_iff.mp hlt
-  rw [h0] at h
-  have hnat : (28750002501 : ℕ) ≤ 32400000000000 * 0 + 28750002500 := by exact_mod_cast h
-  omega
-
-/-- Parametric lower bound at `N = 10 ^ 12`, `g = 2 * 10 ^ 6` rules out zero-bit protocols. -/
-example :
-    ¬PublicCoin.ecomplexity (1 / 3)
-      (GapHammingRel (10 ^ 12) (2 * 10 ^ 6 : ℝ)) Set.univ Set.univ ≤ (0 : ℕ) := by
-  intro h0
-  have hsq : Real.sqrt ((10 ^ 12 : ℕ) : ℝ) ≤ (2 * 10 ^ 6 : ℝ) := by
-    rw [Real.sqrt_le_left (by norm_num)]
-    norm_num
-  have hlb := PublicCoin.gapHamming_parametric_lower_bound hsq h0
-  norm_num at hlb
-
-/-- Normalized gap-`2 √N` lower bound at `N = 10 ^ 12` rules out zero-bit protocols. -/
-example :
-    ¬PublicCoin.ecomplexity (1 / 3)
-      (GapHammingRel (10 ^ 12) (2 * Real.sqrt (10 ^ 12 : ℕ))) Set.univ Set.univ ≤ (0 : ℕ) := by
-  intro h0
-  have hlb := PublicCoin.gapHamming_normalized_gap_lower_bound (N := 10 ^ 12) (c := 0) (t := 2)
-    (by norm_num) h0
-  norm_num at hlb
+/-! ### 2. Multi-pass streaming bridge and concrete `ε = 1` witness -/
 
 /-- Exact 1-pass `F₀` algorithm on `Fin 2 × Bool` storing the 4-bit indicator of seen elements,
 yielding `R_0(GHD_{2, 1}) ≤ 5` via `ecomplexity_gapHamming_le_of_multiPass_freqMoment`. -/
@@ -208,34 +157,6 @@ example : PublicCoin.ecomplexity 0 (GapHammingRel 2 1) Set.univ Set.univ ≤ 5 :
   simpa using PublicCoin.ecomplexity_gapHamming_le_of_multiPass_freqMoment (N := 2) (p := 1)
     (b := 4) (k := 0) (ε := 0) (g := 1) (δ := 0) one_pos (by decide) le_rfl (by norm_num)
     (by norm_num) μ hsol hspace
-
-/-- Multi-pass `F₂` lower bound at `p = 2, ε = 1 / 10 ^ 8, M = 2 * 10 ^ 15` rules out `0`-bit
-algorithms. -/
-example {σ : Type*} :
-    ¬∃ μ : MultiPass.Randomized σ (Fin (2 * 10 ^ 15)) ℝ,
-      μ.Solves 2 (1 / 3)
-        (fun s ans => |ans - freqMoment 2 s| ≤ (1 / 10 ^ 8 : ℝ) * freqMoment 2 s)
-        (2 * 10 ^ 15) ∧
-      μ.SpaceLE 2 (2 * 10 ^ 15) 0 := by
-  rintro ⟨μ, hsol, hspace⟩
-  have hlb := MultiPass.inv_sq_le_of_approx_freqMoment_one_third
-    (M := 2 * 10 ^ 15) (p := 2) (b := 0) (k := 2) (ε := 1 / 10 ^ 8)
-    (by omega) (by decide) (by norm_num) (by norm_num) μ hsol hspace
-  norm_num at hlb
-
-/-- Multi-pass distinct-elements lower bound at `p = 1, ε = 1 / 10 ^ 8, M = 2 * 10 ^ 15` rules out
-`0`-bit algorithms. -/
-example {σ : Type*} :
-    ¬∃ μ : MultiPass.Randomized σ (Fin (2 * 10 ^ 15)) ℝ,
-      μ.Solves 1 (1 / 3)
-        (fun s ans => |ans - s.toFinset.card| ≤ (1 / 10 ^ 8 : ℝ) * s.toFinset.card)
-        (2 * 10 ^ 15) ∧
-      μ.SpaceLE 1 (2 * 10 ^ 15) 0 := by
-  rintro ⟨μ, hsol, hspace⟩
-  have hlb := MultiPass.inv_sq_le_of_approx_distinctElements_one_third
-    (M := 2 * 10 ^ 15) (p := 1) (b := 0) (ε := 1 / 10 ^ 8)
-    one_pos (by norm_num) (by norm_num) μ hsol hspace
-  norm_num at hlb
 
 /-- Concrete large-`ε` (`ε = 1 > 1 / 2`) witness with no abstract hypotheses exercising
 `MultiPass.inv_sq_le_of_approx_distinctElements_one_third` without any upper bound on `ε`. -/

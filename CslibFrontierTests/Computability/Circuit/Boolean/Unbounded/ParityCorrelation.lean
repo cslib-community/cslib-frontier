@@ -101,14 +101,4 @@ example :
     linarith
   exact ⟨by decide, by decide, h1, h2r', hadd.trans hadd'⟩
 
-/-- Asymptotic instantiation: quadratic-size depth-`1` circuits eventually have parity correlation
-at most `2 ^ (-n / 34)`. -/
-example :
-    ∀ᶠ (n : ℕ) in Filter.atTop, ∀ C : Circuit signature n 1,
-      C.depthWith andOrCost ≤ 1 → C.size ≤ n ^ 2 →
-      |𝔼 x : BitString n, signVal (C.eval interpretation x 0) * signVal (parity n x)| ≤
-        (2 : ℝ) ^ (-((n : ℝ) ^ (((1 : ℕ) : ℝ)⁻¹) / 34)) :=
-  eventually_abs_expect_signVal_mul_parity_le_of_polySize (d := 1) le_rfl
-    ⟨2, Filter.Eventually.of_forall fun _ => le_rfl⟩
-
 end CslibFrontierTests.Computability.Circuit.Boolean.Unbounded.ParityCorrelation

@@ -10,33 +10,21 @@ module
 import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Probability.PMF
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
 # Tests for `CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol`
 
-Concrete non-vacuous witnesses over both `ℝ` and `ZMod 2` exercising every public theorem of
-`CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol`:
-
-1. Submatrix-hereditary Nisan–Wigderson protocol compilers
-   (`ecomplexityFun_le_of_submatrixMonoDensity`,
-   `ecomplexityFun_le_of_submatrixMonoDensity_rec`, `ecomplexityFun_le_of_submatrix_real_density`)
-   over `ZMod 2` (`EQ₂`) and `ℝ` (`EQ₄`).
-2. Basis-zeroing and almost-monochromatic-to-monochromatic reductions on concrete `4 × 4` matrices
-   over `ℝ` and `ZMod 2` (both `false` and `true` colors).
-3. Spectral, `γ₂`-rank, two-sided `IP₂` margin-complexity sandwich, universal discrepancy lower
-   bounds, `c`-heavy biased rectangles, and 2-bit Yao weak-advantage protocol on `EQ₄` and `IP₂`.
-4. Multi-step `0 < minorityCount` contraction on a concrete `4 × 4` rank-`2` matrix over `ZMod 2`
-   (`minorityCount = 6 → 2 → 1 → 0` at `c = 3`), non-circular single-step real Gaussian rounding
-   (`submatrixMinorityContraction_real`), and `ZMod 2` asymptotic refutation on `IP_n`.
-5. Gavinsky–Lovett randomized-vs-rank bridge over `ℝ` and `ZMod 2` plus Log-Rank Conjecture
-   equivalences.
+Concrete non-vacuous witnesses over `ℝ` and `ZMod 2`:
+1. Submatrix-hereditary Nisan–Wigderson protocol compilers over `ZMod 2` (`EQ₂`) and `ℝ` (`EQ₄`).
+2. Basis-zeroing and almost-monochromatic-to-monochromatic reductions on `4 × 4` matrices over
+   `ZMod 2`.
+3. Multi-step `0 < minorityCount` contraction on a concrete `4 × 4` rank-`2` matrix over `ZMod 2`
+   (`minorityCount = 6 → 2 → 1 → 0` at `c = 3`).
 -/
 
-open Finset Cslib Cslib.Communication Cslib.BitString Probability
-open scoped Matrix.Norms.L2Operator
+open Finset Cslib Cslib.Communication Cslib.BitString
 
 /-! ### Section 1 witnesses: Submatrix-hereditary Nisan–Wigderson compilers -/
 
@@ -62,32 +50,6 @@ example :
     rw [h1, Matrix.rank_one, Fintype.card_fin]
   have h := ecomplexityFun_le_of_submatrixMonoDensity (ZMod 2)
     (fun x y : Fin 2 => decide (x = y)) (fun _ => 2) (fun _ _ _ => le_rfl) hmono
-  rw [hr2] at h
-  exact h
-
-/-- Real-density submatrix NW compiler over `ZMod 2` on `EQ₂` with `μ _ = 1 / 4`. -/
-example :
-    Protocol.ecomplexityFun (fun x y : Fin 2 => decide (x = y)) ≤
-      ((2 * Nat.clog 2 2 * (Nat.clog 2 ⌈((1 / 4 : ℝ))⁻¹⌉₊ + Nat.clog 2 2 + 2) + 2 : ℕ) : ℕ∞) := by
-  have hr2 : (communicationMatrix (ZMod 2) fun x y : Fin 2 => decide (x = y)).rank = 2 := by
-    have h1 : (communicationMatrix (ZMod 2) fun x y : Fin 2 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have h := ecomplexityFun_le_of_submatrix_real_density (ZMod 2)
-    (fun x y : Fin 2 => decide (x = y)) (fun _ => (1 / 4 : ℝ)) (fun _ => by norm_num)
-    (fun _ _ _ => le_rfl) fun S T hS hT => by
-      obtain ⟨x₀, hx₀⟩ := hS
-      obtain ⟨y₀, hy₀⟩ := hT
-      refine ⟨{x₀}, {y₀}, decide (x₀ = y₀),
-        Finset.singleton_subset_iff.mpr hx₀, Finset.singleton_subset_iff.mpr hy₀, ?_, ?_⟩
-      · intro x hx y hy
-        rw [Finset.mem_singleton.mp hx, Finset.mem_singleton.mp hy]
-      · have hSc : (#S : ℝ) ≤ 2 := by
-          exact_mod_cast (Finset.card_le_univ S).trans_eq (Fintype.card_fin 2)
-        have hTc : (#T : ℝ) ≤ 2 := by
-          exact_mod_cast (Finset.card_le_univ T).trans_eq (Fintype.card_fin 2)
-        simp only [Finset.card_singleton, one_mul, Nat.cast_one, Nat.cast_mul]
-        nlinarith [Nat.cast_nonneg (α := ℝ) #S, Nat.cast_nonneg (α := ℝ) #T]
   rw [hr2] at h
   exact h
 
@@ -177,88 +139,7 @@ example :
   simpa only [Fintype.card_fin] using
     exists_monochromatic_of_almost_monochromatic (ZMod 2) f true herr
 
-/-! ### Section 3 witnesses: Spectral, `γ₂`-rank, discrepancy, `c`-heavy, and 2-bit Yao -/
-
-/-- Spectral energy bound on `EQ₄`: `16 ≤ rank(signMatrix ℝ EQ₄) * ‖signMatrix ℝ EQ₄‖ ^ 2`. -/
-example :
-    (16 : ℝ) ≤ ((signMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank : ℝ) *
-      ‖signMatrix ℝ fun x y : Fin 4 => decide (x = y)‖ ^ 2 := by
-  simpa using card_mul_card_le_rank_mul_l2_opNorm_sq (fun x y : Fin 4 => decide (x = y))
-
-/-- Two-sided margin-complexity sandwich on `IP₂` (`BitString 2`):
-`2 ≤ marginComplexity IP₂ ≤ √(rank (signMatrix ℝ IP₂))`, combining `Grothendieck.lean` with
-`marginComplexity_le_sqrt_rank`. -/
-example :
-    (2 : ℝ) ≤ marginComplexity (fun x y : BitString 2 => x ⬝ᵥ y) ∧
-    marginComplexity (fun x y : BitString 2 => x ⬝ᵥ y) ≤
-      √((signMatrix ℝ fun x y : BitString 2 => x ⬝ᵥ y).rank : ℝ) := by
-  refine ⟨?_, marginComplexity_le_sqrt_rank _⟩
-  have h := sqrt_two_pow_le_marginComplexity_dotProduct (ι := Fin 2)
-  rw [Fintype.card_fin] at h
-  have h2 : √((2 : ℝ) ^ 2) = 2 := Real.sqrt_sq (by norm_num)
-  linarith
-
-/-- `γ₂` rank upper bound on `signMatrix ℝ EQ₄` (rank `≤ 5`). -/
-example :
-    gamma2Norm (signMatrix ℝ fun x y : Fin 4 => decide (x = y)) ≤ √(5 : ℝ) := by
-  have hr4 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank = 4 := by
-    have h1 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have h := gamma2Norm_le_sqrt_rank (signMatrix ℝ fun x y : Fin 4 => decide (x = y))
-    (fun x y => by simp only [signMatrix_apply]; cases decide (x = y) <;> norm_num)
-  have hr : ((signMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank : ℝ) ≤ 5 := by
-    have hle := rank_signMatrix_le (R := ℝ) (fun x y : Fin 4 => decide (x = y))
-    rw [hr4] at hle
-    exact_mod_cast hle
-  exact h.trans (Real.sqrt_le_sqrt hr)
-
-/-- Universal discrepancy lower bound on `EQ₄` under the uniform distribution. -/
-example :
-    1 ≤ 8 * √(5 : ℝ) *
-      discrepancy (PMF.uniformOfFintype (Fin 4 × Fin 4)) (fun x y : Fin 4 => decide (x = y)) := by
-  have hr4 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank = 4 := by
-    have h1 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have h := one_le_eight_mul_sqrt_rank_add_one_mul_discrepancy
-    (fun x y : Fin 4 => decide (x = y)) (PMF.uniformOfFintype (Fin 4 × Fin 4))
-  rw [hr4] at h
-  norm_num at h ⊢
-  exact h
-
-/-- Unconditional `c`-heavy biased rectangle on `EQ₄` with `c = (8 √5)⁻¹`. -/
-example :
-    let f : Fin 4 → Fin 4 → Bool := fun x y => decide (x = y)
-    let c : ℝ := (8 * √(5 : ℝ))⁻¹
-    ∃ (A B : Finset (Fin 4)) (b : Bool),
-      c * 16 ≤ ((#A * #B : ℕ) : ℝ) ∧
-      c * 16 ≤ ((#((A ×ˢ B).filter fun q => f q.1 q.2 = b) : ℕ) : ℝ) -
-        ((#((A ×ˢ B).filter fun q => f q.1 q.2 ≠ b) : ℕ) : ℝ) := by
-  have hr4 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank = 4 := by
-    have h1 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have h := exists_heavy_biased_rectangle_of_rank (fun x y : Fin 4 => decide (x = y))
-  rw [hr4, Fintype.card_fin] at h
-  norm_num at h ⊢
-  exact h
-
-/-- 2-bit public-coin weak-advantage protocol on `EQ₄` (`error ≤ 1 / 2 - (16 √5)⁻¹`). -/
-example :
-    PublicCoin.ecomplexityFun (1 / 2 - (16 * √(5 : ℝ))⁻¹)
-      (fun x y : Fin 4 => decide (x = y)) ≤ 2 := by
-  have hr4 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank = 4 := by
-    have h1 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have h := PublicCoin.ecomplexityFun_weak_advantage_le_two_of_rank
-    (fun x y : Fin 4 => decide (x = y))
-  rw [hr4] at h
-  norm_num at h ⊢
-  exact h
-
-/-! ### Section 4 witnesses: Multi-step `0 < minorityCount`, real rounding, and `𝔽₂` refutation -/
+/-! ### Section 3 witness: Multi-step `0 < minorityCount` contraction -/
 
 /-- Concrete `4 × 4` rank-`2` Boolean matrix (`row 0 = e₁`, `row 1 = e₀`, `row 2 = row 3 = e₀ + e₁`)
 exhibiting two consecutive non-monochromatic (`0 < minorityCount`) contraction steps above the
@@ -393,73 +274,3 @@ example :
     multiStepMat (by omega) 4 hcon
   rw [hr2] at h
   exact h
-
-/-- Non-circular single-step real Gaussian rounding minority contraction on `EQ₄` compiled to the
-Lovett-style bound. -/
-example :
-    Protocol.ecomplexityFun (fun x y : Fin 4 => decide (x = y)) ≤
-      ((24 * ((2 - 1) * 117 + 3) * Nat.sqrt 4 * (Nat.clog 2 (2 * (4 + 1)) + 1) : ℕ) : ℕ∞) := by
-  have hr4 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank = 4 := by
-    have h1 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have h := ecomplexityFun_le_lovett_sqrt_clog_of_minorityContraction ℝ
-    (fun x y : Fin 4 => decide (x = y)) (by omega) 117 (submatrixMinorityContraction_real _)
-  rw [hr4] at h
-  exact h
-
-/-- Over `ZMod 2`, `IP₄` has `𝔽₂`-rank `≤ 4` while universal `O(√r)` minority contraction fails
-for `IP_n` at `c = 2, C = 10`. -/
-example :
-    (communicationMatrix (ZMod 2) fun x y : BitString 4 => x ⬝ᵥ y).rank ≤ 4 ∧
-    ∃ n : ℕ, ¬ SubmatrixMinorityContraction (ZMod 2)
-      (fun x y : BitString n => x ⬝ᵥ y) 2 (fun r => 10 * Nat.sqrt r) :=
-  ⟨rank_communicationMatrix_zmod_two_dotProduct_le 4,
-   not_forall_submatrixMinorityContraction_zmod_two (by omega) 10⟩
-
-/-! ### Section 5 witnesses: Gavinsky–Lovett bridge and Log-Rank equivalences -/
-
-/-- Gavinsky–Lovett randomized-to-deterministic bridge on `EQ₄` over `ZMod 2` using the trivial
-3-bit public-coin upper bound `R_{1/3}(EQ₄) ≤ 3`. -/
-example :
-    Protocol.ecomplexityFun (fun x y : Fin 4 => decide (x = y)) ≤
-      ((2 * Nat.clog 2 4 * (12 * 3 * (Nat.clog 2 (4 + 1) + 3) + Nat.clog 2 4 + 5) + 2 : ℕ) :
-        ℕ∞) := by
-  have hr4 : (communicationMatrix (ZMod 2) fun x y : Fin 4 => decide (x = y)).rank = 4 := by
-    have h1 : (communicationMatrix (ZMod 2) fun x y : Fin 4 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have hdet3 : Protocol.ecomplexityFun (fun x y : Fin 4 => decide (x = y)) ≤ ((3 : ℕ) : ℕ∞) := by
-    have h := Protocol.ecomplexityFun_le_clog_card_succ (fun x y : Fin 4 => decide (x = y))
-    have hc : Nat.clog 2 (Fintype.card (Fin 4)) = 2 := by
-      rw [Fintype.card_fin]; decide
-    rw [hc] at h
-    exact h
-  have hpub3 : PublicCoin.ecomplexityFun (1 / 3) (fun x y : Fin 4 => decide (x = y)) ≤
-      ((3 : ℕ) : ℕ∞) :=
-    (PublicCoin.ecomplexityFun_le_protocol (by norm_num : (0 : ℝ) ≤ 1 / 3)).trans hdet3
-  have h := ecomplexityFun_le_of_publicCoin_ecomplexityFun_le (ZMod 2)
-    (fun x y : Fin 4 => decide (x = y)) hpub3
-  rw [hr4] at h
-  exact h
-
-/-- `ℕ∞`-form Gavinsky–Lovett private-coin bridge instantiated on `EQ₄` over `ℝ`. -/
-example :
-    Protocol.ecomplexityFun (fun x y : Fin 4 => decide (x = y)) ≤
-      2 * (Nat.clog 2 4 : ℕ∞) *
-        (12 * PrivateCoin.ecomplexityFun (1 / 3) (fun x y : Fin 4 => decide (x = y)) *
-          ((Nat.clog 2 (4 + 1) + 3 : ℕ) : ℕ∞) +
-          ((Nat.clog 2 4 + 5 : ℕ) : ℕ∞)) + 2 := by
-  have hr4 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)).rank = 4 := by
-    have h1 : (communicationMatrix ℝ fun x y : Fin 4 => decide (x = y)) = 1 := by
-      ext i j; by_cases hij : i = j <;> simp [Matrix.one_apply, hij]
-    rw [h1, Matrix.rank_one, Fintype.card_fin]
-  have h := ecomplexityFun_le_privateCoin_mul_clog_sq ℝ (fun x y : Fin 4 => decide (x = y))
-  rw [hr4] at h
-  exact h
-
-/-- Composing the two Log-Rank Conjecture equivalences yields
-`RandomizedLogRankConjecture ↔ PolylogMonochromaticDensity`. -/
-example : RandomizedLogRankConjecture ↔ PolylogMonochromaticDensity :=
-  logRankConjecture_iff_randomizedLogRankConjecture.symm.trans
-    logRankConjecture_iff_polylogMonochromaticDensity

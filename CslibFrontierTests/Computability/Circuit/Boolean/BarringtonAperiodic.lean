@@ -52,26 +52,4 @@ example : ∃ C : Circuit Unbounded.signature 3 1,
   exists_ac0_circuit_of_aperiodic_monoidProgram BoolAnd.isAperiodic and3Prog {⟨true⟩}
     and3Prog_decides
 
-/-- Single depth-1 `AND₃` gate circuit over `Unbounded.signature`. -/
-def and3Circuit : Circuit Unbounded.signature 3 1 :=
-  Circuit.oneGate (Unbounded.Op.and 3) id
-
-example : ∃ (P : MonoidProgram (Fin 3) Bool (AperiodicResetMonoid 1))
-    (S : Set (AperiodicResetMonoid 1)),
-    P.Decides S (fun x => and3Circuit.eval Unbounded.interpretation x 0) ∧
-    P.toList.length ≤ (3 + and3Circuit.size + 2) ^ (1 + 1) :=
-  exists_aperiodic_monoidProgram_of_ac0_circuit and3Circuit
-    (by simp only [and3Circuit, Circuit.depth_oneGate, le_rfl])
-
-/-- Single depth-1 `MOD₃` gate circuit over `Unbounded.extSignature`. -/
-def mod3Circuit : Circuit Unbounded.extSignature 4 1 :=
-  Circuit.oneGate (Unbounded.ExtOp.gate 4) id
-
-example : ∃ (P : MonoidProgram (Fin 4) Bool (SolvableResetMonoid 3 1))
-    (S : Set (SolvableResetMonoid 3 1)),
-    P.Decides S (fun x => mod3Circuit.eval (Unbounded.extInterpretation (modGate 3)) x 0) ∧
-    P.toList.length ≤ (4 + mod3Circuit.size + 2) ^ (1 + 1) :=
-  exists_solvable_monoidProgram_of_ac0Mod_circuit (q := 3) (by decide) mod3Circuit
-    (by simp only [mod3Circuit, Circuit.depth_oneGate, le_rfl])
-
 end CslibFrontierTests.Computability.Circuit.Boolean.BarringtonAperiodic

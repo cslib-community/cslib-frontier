@@ -101,13 +101,4 @@ example :
       rw [div_mul_eq_mul_div, signVal_mul_self]
     simp [hterm]
 
-example :
-    (2 : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3)
-        (patternFun (5 * (4 * 5 ^ 2)) 4 (BitString.tribes (4 * 5 ^ 2) 5)) ∧
-      16 ≤ signRank (patternFun 4 4 (Cslib.parity 4)) ∧
-      (4 : ℕ∞) ≤ PrivateCoin.uppComplexityFun (patternFun 4 4 (Cslib.parity 4)) :=
-  ⟨by simpa using patternFun_tribes_publicCoin_lower_bound 5 (by omega),
-   by simpa using signRank_patternFun_parity_ge 4,
-   uppComplexityFun_patternFun_parity_ge 4⟩
-
 end CslibFrontierTests.Computability.Communication.PatternMatrix

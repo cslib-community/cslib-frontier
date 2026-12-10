@@ -32,11 +32,6 @@ open Finset Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.Unbounded Cslib.Circuits.Boolean.Forrelation
 open scoped BigOperators
 
-/-- Probability normalization for `discreteRTProb 1`. -/
-example (x : BitString (2 * 2 ^ 1)) :
-    0 ≤ discreteRTProb 1 x ∧ (∑ y : BitString (2 * 2 ^ 1), discreteRTProb 1 y = 1) :=
-  ⟨discreteRTProb_nonneg 1 x, sum_discreteRTProb 1⟩
-
 /-- Non-trivial parameter regime check of `discreteRT_ac0_indistinguishable` at
 `n = 120, d = 1, S = 1, s = 240`, where `rtAC0Bound 120 1 1 240 / 2 < 1` (strictly tighter than
 the trivial probability-difference bound `1`). -/

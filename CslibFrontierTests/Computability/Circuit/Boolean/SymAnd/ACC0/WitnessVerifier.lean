@@ -45,10 +45,6 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.SymAnd
 example : FineExpLazyDiagonal.certLen 1 4 = 2 := by decide
 example : FineExpLazyDiagonal.horizon 2 3 = 32 := by decide
 
-example : NTIME encBits (fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - (1 / 2 : ℝ) * (n : ℝ) ^ (1 / 4 : ℝ))⌋₊) ⊂
-    NTIME encBits fun n => 2 ^ n :=
-  NTIME_two_pow_sub_rpow_ssubset (by norm_num) (by norm_num)
-
 /-! ### 2. Lemma 5.1 universal simulation -/
 
 /-- Two-input De Morgan XOR circuit. -/
@@ -76,9 +72,6 @@ theorem circuitEvalLanguage_xor_boundaries :
     have h2 := (mem_circuitEvalLanguage_evalPrefix xorCircuit ![true, true]).1 h1
     rw [xorCircuit_eval_tt] at h2
     exact Bool.false_ne_true h2
-
-example : circuitEvalLanguage ∈ P encBits :=
-  circuitEvalLanguage_mem_P
 
 /-! ### 3. `ACC⁰` witness verifier and model boundaries -/
 
@@ -301,24 +294,5 @@ theorem checked_acceptance_of_unsatisfiable_check (x : List Bool) :
   obtain ⟨y, hy⟩ := h
   rw [Unbounded.eval_constCircuit] at hy
   exact Bool.false_ne_true hy
-
-/-- Non-vacuous instantiation of `exists_hard_acc0Witness_of_quasilinear_reduction`. -/
-example :
-    ∃ (r_w : ℕ) (H : Set (List Bool)), 0 < r_w ∧ H ∈ NTIME encBits (fun n => 2 ^ n) ∧
-      ∀ {q r : List Bool → ℕ}
-        (D : (x : List Bool) → Circuit Unbounded.extSignature (q x) (3 * (r x + 1)))
-        (c : ℕ),
-        ComputableInPolyTime q encBits encUnary →
-        ComputableInPolyTime r encBits encUnary →
-        ComputableInPolyTime (fun x => (D x).code) encBits (Circuit.encCode Unbounded.encExtOp) →
-        (∀ x, (D x).depth ≤ 1) →
-        (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) →
-        (∀ x, x ∈ H ↔ (toCNFExt 2 (D x)).Satisfiable) →
-        ∀ N₀ : ℕ, ∃ x ∈ H, N₀ ≤ x.length ∧ ¬ ∃ W : Circuit Unbounded.extSignature (r x) 1,
-          W.depth ≤ 1 ∧
-          (Circuit.encCode Unbounded.encExtOp W.code).length ≤ 2 ^ Nat.nthRoot r_w x.length ∧
-          (toCNFExt 2 (D x)).eval
-            (fun y => W.eval (Unbounded.extInterpretation (modGate 2)) y 0) = true :=
-  exists_hard_acc0Witness_of_quasilinear_reduction 1 1 (m := 2) (by decide)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier

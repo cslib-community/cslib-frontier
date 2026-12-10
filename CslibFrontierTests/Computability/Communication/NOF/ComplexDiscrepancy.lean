@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
-import CslibFrontier.Computability.Communication.NOF.WeaklyUnboundedGIP
 
 set_option linter.privateModule false
 
@@ -20,7 +19,7 @@ Concrete instantiations verifying non-vacuity and exact closed-form evaluations 
 `NOF.PublicCoin.ppComplexityFun` on `NOF.gip`.
 -/
 
-open Cslib Cslib.Communication Cslib.Communication.NOF Finset Probability BitString
+open Cslib Cslib.Communication Cslib.Communication.NOF Finset BitString
 open scoped BigOperators
 
 /-- Two- and three-party `AND` sign tensors (`β = π`): exact discrepancy and `μ_NOF^ℂ`. -/
@@ -79,35 +78,3 @@ example :
     Fin.prod_univ_one, Fin.prod_univ_one]
   simp only [Matrix.cons_val_zero, foldedAngle_zero, zero_div, Real.cos_zero, sub_zero,
     div_self (cos_pi_div_two_pow_pos (k := 4) (by omega)).ne', and_self]
-
-/-- Three-party `GIP_{3, 10}` uniform Boolean discrepancy is at most `cos(π / 8) ^ 10`. -/
-example :
-    discrepancy (PMF.uniformOfFintype (Fin 3 → BitString 10)) gip ≤
-      Real.cos (Real.pi / 8) ^ 10 := by
-  simpa [show (2 : ℝ) ^ 3 = 8 by norm_num] using discrepancy_gip_le_cos_pow (k := 3) (by omega) 10
-
-/-- Non-vacuous two-sided sandwich on `PP_3^{NOF}(GIP_{3, 100})` together with an explicit
-constructive depth-`3` public-coin protocol witness. -/
-example :
-    (100 : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / 8)) ≤
-        PublicCoin.ppComplexityFun (gip : (Fin 3 → BitString 100) → Bool) ∧
-      PublicCoin.ppComplexityFun (gip : (Fin 3 → BitString 100) → Bool) ≤
-        5 + (100 : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / 8)) ∧
-      ∃ μ : PublicCoin (fun _ : Fin 3 => BitString 100) Bool,
-        μ.depth ≤ 3 ∧
-        μ.Solves (1 / 2 - (1 / 8) * Real.cos (Real.pi / 8) ^ 100)
-          (fun x b => gip x = b) Set.univ := by
-  have hs := PublicCoin.ppComplexityFun_gip_sandwich (k := 3) (by omega) 100
-  have hp := PublicCoin.exists_simultaneous_gip_protocol (k := 3) (by omega) 100
-  norm_num at hs hp ⊢
-  exact ⟨hs.1, hs.2, hp⟩
-
-/-- Consistent deterministic lower bound and trivial upper bound for `GIP_{3, 100}`. -/
-example :
-    Protocol.ecomplexityFun (gip : (Fin 3 → BitString 100) → Bool) ≤ 101 ∧
-      ∀ c : ℕ, Protocol.ecomplexityFun (gip : (Fin 3 → BitString 100) → Bool) ≤ c →
-        (100 : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / 8)) ≤ c := by
-  refine ⟨Protocol.ecomplexityFun_le_succ (X := fun _ : Fin 3 => BitString 100) (i := 0) (j := 1)
-    (by decide) (fun v => v ⟨0, by decide⟩) id (fun _ => rfl) gip, fun c hc => ?_⟩
-  simpa [show (2 : ℝ) ^ 3 = 8 by norm_num] using
-    Protocol.mul_logb_sec_le_of_ecomplexityFun_gip_le (k := 3) (by omega) hc

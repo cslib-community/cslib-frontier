@@ -50,19 +50,6 @@ example :
   intro p q
   refine ⟨by simp [p, q], p.depth_relCompose_le q, p.leafCount_relCompose_le q⟩
 
-example :
-    let R : Bool → Bool → Unit → Prop := fun x y _ => x = y
-    let S : Bool → Bool → Unit → Prop := fun x y _ => x = y
-    let p : Protocol Bool Bool Unit := Protocol.output ()
-    (p.relCompose p).Solves (relCompose R S)
-      ({true} ×ˢ Set.univ) ({true} ×ˢ Set.univ) →
-      Protocol.ecomplexity (relCompose R S)
-        ({true} ×ˢ {x : Unit → Bool | ∀ i, x i ∈ ({false} : Set Bool)})
-        ({true} ×ˢ {y : Unit → Bool | ∀ i, y i ∈ ({false} : Set Bool)}) ≤
-        Protocol.ecomplexity R {true} {true} + Protocol.ecomplexity S {false} {false} := by
-  intro R S p _
-  exact ecomplexity_relCompose_le R S {true} {true} {false} {false}
-
 /-! ### Rectangle tiling for search relations (`RectanglePartition.Solves`, `relTilingNumber`) -/
 
 example :

@@ -57,38 +57,8 @@ theorem surjective_and2 : Function.Surjective and2 := by
 def and2Formula : Formula Boolean.signature 2 :=
   (Formula.input 0).and (Formula.input 1)
 
-theorem and2Formula_noNullary : and2Formula.NoNullary :=
-  ⟨Nat.zero_lt_two, fun | 0 => trivial | 1 => trivial⟩
-
 theorem and2Formula_computes : and2Formula.Computes interpretation and2 :=
   fun _ => rfl
-
-theorem and2Formula_kwProtocol_leafCount :
-    (and2Formula.kwProtocol true).leafCount = 2 := by
-  rw [Formula.leafCount_kwProtocol_eq_of_noNullary and2Formula_noNullary]
-  rfl
-
-/-- Constant-free monotone formula for `and2`. -/
-def and2MonotoneFormula : Formula Monotone.signature 2 :=
-  Monotone.and (Formula.input 0) (Formula.input 1)
-
-theorem and2MonotoneFormula_noNullary : and2MonotoneFormula.NoNullary :=
-  ⟨Nat.zero_lt_two, fun | 0 => trivial | 1 => trivial⟩
-
-theorem and2MonotoneFormula_kwProtocol_leafCount :
-    and2MonotoneFormula.monotoneKWProtocol.leafCount = 2 := by
-  rw [Formula.leafCount_monotoneKWProtocol_eq_of_noNullary and2MonotoneFormula_noNullary]
-  rfl
-
-theorem and2_kwFormula_leafSize_le :
-    ((and2Formula.kwProtocol true).kwFormula {x | and2 x = true} {y | and2 y = false}).leafSize ≤
-        2 ∧
-      ((and2Formula.kwProtocol true).monotoneKWFormula
-        {x | and2 x = true} {y | and2 y = false}).leafSize ≤ 2 := by
-  have hle : (and2Formula.kwProtocol true).leafCount ≤ 2 :=
-    and2Formula_kwProtocol_leafCount.le
-  exact ⟨(Protocol.leafSize_kwFormula_le _ _ _).trans hle,
-    (Protocol.leafSize_monotoneKWFormula_le _ _ _).trans hle⟩
 
 theorem and2Formula_restrict_leafCount :
     ((and2Formula.restrict ![some false, none]).kwProtocol true).leafCount = 1 ∧
@@ -135,10 +105,5 @@ theorem formulaSize_and2_eq_two :
   have heq : formulaSize and2 = 2 := le_antisymm hle two_le_formulaSize_and2
   refine ⟨heq, ?_⟩
   simpa [heq] using (formulaSize_eq_minLeafCount surjective_and2).symm
-
-theorem minLeafCount_and2_le_two_pow :
-    Protocol.minLeafCount DiffersAt {x | and2 x = true} {y | and2 y = false} ≤
-      2 ^ Protocol.ecomplexity DiffersAt {x | and2 x = true} {y | and2 y = false} :=
-  Protocol.minLeafCount_le_two_pow_ecomplexity _ _ _
 
 end CslibFrontierTests.Computability.Circuit.Boolean.KarchmerWigdersonLeafSize

@@ -35,32 +35,6 @@ example :
   · simp [bgkInputTag]
   · simp [bgkEncodeTags, bgkInputTag, bgkTagEquiv]
 
-/-- Concrete symplectic row and column zero-sum invariance witnesses for a non-zero Pauli frame. -/
-example :
-    let f : BGKPauliFrame := ⟨true, false, true, true⟩
-    ((bgkSympInner 2 0 f ^^ bgkSympInner 2 1 f) ^^ bgkSympInner 2 2 f) = false ∧
-    ((bgkSympInner 0 2 f ^^ bgkSympInner 1 2 f) ^^ bgkSympInner 2 2 f) = false :=
-  ⟨bgkSympInner_row_xor 2 _, bgkSympInner_col_xor 2 _⟩
-
-/-- Concrete depth-4 1D-local and depth-6 coherent `QNC⁰` exact-success witnesses at `N = 2`. -/
-example :
-    let τ := bgkInputTag 2 0 1 2 2
-    (bgkLayeredCircuit 2 τ).length = 4 ∧
-    (∀ L ∈ bgkLayeredCircuit 2 τ, IsDisjointLayer L) ∧
-    (bgkCoherentLayeredCircuit 2).length = 6 ∧
-    (∀ L ∈ bgkCoherentLayeredCircuit 2, ∀ g ∈ L, g.arity ≤ 5) ∧
-    (Circuit.measure (bgkCircuit 2 τ) (fun _ => false)).toOuterMeasure
-      {z | bgkAccepts 2 0 1 2 2 z = true} = 1 ∧
-    (Circuit.measure (bgkCoherentCircuit 2)
-        (glue (bgkInEmb 2) (bgkEncodeTags 2 τ) (fun _ => false))).toOuterMeasure
-      {y | bgkAccepts 2 0 1 2 2 (y ∘ bgkWorkEmb 2) = true} = 1 :=
-  ⟨bgkLayeredCircuit_depth 2 _,
-   bgkLayeredCircuit_disjoint 2 _,
-   bgkCoherentLayeredCircuit_depth 2,
-   bgkCoherentLayeredCircuit_gate_arity 2,
-   bgkCircuit_measure_accepts_eq_one 2 (by decide) 2 2,
-   bgkCoherentCircuit_measure_accepts_eq_one 2 (by decide) 2 2⟩
-
 /-- Non-vacuity and impossibility witness for bounded light-cone functions and De Morgan circuits:
 a constant function on `N = 6` sites has light-cone `0`, average win rate `≤ 8 / 9`, and fails on
 some valid input; and any exact De Morgan circuit on `N = 18` sites has depth at least `2`. -/

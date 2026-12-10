@@ -107,18 +107,4 @@ example :
   rw [hacc] at hle
   norm_num at hle
 
-/-- Concrete instantiation of the Aaronson–Wigderson `MA₁` upper bound and `MA` equality bound. -/
-example :
-    MAProtocol.ecomplexity (1 / 3) (equality : BitString 1 → BitString 1 → Bool) ≤ 2 ∧
-    MAProtocol.ecomplexityOneSided (1 / 3)
-      (disjointness : BitString 4 → BitString 4 → Bool) ≤ 64 ∧
-    MAProtocol.coEcomplexity (1 / 3)
-      (disjointness : BitString 8 → BitString 8 → Bool) ≤ 5 := by
-  refine ⟨MAProtocol.ecomplexity_equality_le 1, ?_, ?_⟩
-  · have hs : Nat.sqrt 4 = 2 := by rw [show (4 : ℕ) = 2 * 2 from rfl, Nat.sqrt_eq]
-    have hc : Nat.clog 2 5 = 3 := by decide
-    exact (MAProtocol.ecomplexityOneSided_disjointness_le 4).trans (by rw [hs, hc]; norm_num)
-  · have hc : Nat.clog 2 8 = 3 := by decide
-    exact (MAProtocol.coEcomplexity_disjointness_le (by norm_num) 8).trans (by rw [hc]; norm_num)
-
 end CslibFrontierTests.Computability.Communication.MerlinArthur

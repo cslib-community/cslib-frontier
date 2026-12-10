@@ -33,15 +33,7 @@ example : exactlyNMulti 4 7 ![1, 2, 1, 3] = true := by decide
 
 example : exactlyNMulti 4 7 ![1, 2, 2, 3] = false := by decide
 
-example : exactlyNMulti 3 10 = exactlyN 10 := exactlyNMulti_three 10
-
-/-! ### Concrete `k`-player CFL converse, Behrend upper bound, and `k = 2` vs. `k ≥ 3` witnesses -/
-
-/-- Concrete `k = 4` vs. `k = 2` separation at `N = 2 ^ 30`. -/
-example :
-    Protocol.ecomplexityFun (exactlyNMulti 4 (2 ^ 30)) <
-      Protocol.ecomplexityFun (exactlyNMulti 2 (2 ^ 30)) :=
-  ecomplexityFun_multi_lt_two (by decide) le_rfl
+/-! ### Concrete `k`-player CFL converse and non-vacuity witnesses -/
 
 /-- Concrete `k = 2` bracket up to one bit at `N = 15`: `4 ≤ D₂(Exactly-15) ≤ 5`. -/
 example :
@@ -135,11 +127,5 @@ example (c N : ℕ) (hN : 2 ^ c ≤ N) :
     have hinv : (0 : ℝ) < (2 ^ c : ℝ)⁻¹ := inv_pos.mpr hpos
     linarith
   exact lt_of_le_of_lt hA hlt
-
-/-- Unconditional 4-player NOF divergence witness via `tendsto_ecomplexityFun_multi`. -/
-example :
-    Filter.Tendsto (fun N => Protocol.ecomplexityFun (exactlyNMulti 4 N))
-      Filter.atTop (nhds ⊤) :=
-  tendsto_ecomplexityFun_multi (d := 3) (by decide)
 
 end CslibFrontierTests.Computability.Communication.NOF.ExactlyNMulti

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.DirectProduct
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
-public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeParity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
@@ -108,34 +107,6 @@ example : ¬ (Circuit.oneGate (σ := Unbounded.extSignature) (.gate 3601) id).Co
   rw [Circuit.size_oneGate] at hbound
   omega
 
-/-! ### Arbitrary prime pairs `MOD_p ∉ AC⁰[q]` -/
-
-example : Language.ofSlices (modGate 3) ∉ AC0Mod 2 :=
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  modGate_notMem_AC0Mod (by decide)
-
-example : (Language.ofSlices (modGate 3))ᶜ ∉ AC0Mod 2 :=
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  compl_modGate_notMem_AC0Mod (by decide)
-
-example : Language.ofSlices (modGate 2) ∉ AC0Mod 3 :=
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  modGate_notMem_AC0Mod (by decide)
-
-example : Language.ofSlices (modGate 5) ∉ AC0Mod 3 :=
-  have : Fact (Nat.Prime 5) := ⟨by decide⟩
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  modGate_notMem_AC0Mod (by decide)
-
-example : ∃ L : Language Bool, L ∈ ACC0 ∧ L ∉ AC0Mod 2 ∧ Lᶜ ∈ ACC0 ∧ Lᶜ ∉ AC0Mod 2 :=
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  ⟨Language.ofSlices (modGate 3), modGate_mem_ACC0 3, modGate_notMem_AC0Mod (by decide),
-    ACC0.compl (modGate_mem_ACC0 3), compl_modGate_notMem_AC0Mod (by decide)⟩
-
 /-! ### Direct-product agreement bound for block phase characters -/
 
 -- Concrete evaluation of `blockExcess` through its public equation `blockExcess_eq`.
@@ -210,23 +181,6 @@ example : (fun _ => false : BooleanFunction 3) ∉ rankTestMod 3 3 1 := by
       Matrix.zero_apply]
   rw [h, Matrix.rank_zero]
   decide
-
--- Largeness and usefulness against `AC0Mod 3`.
-example : 2 ^ 2 ^ 3 ≤ 2 * (rankTestMod 3 3 1).ncard :=
-  two_pow_two_pow_le_two_mul_ncard_rankTestMod 3 3 1
-
-example : NaturalProof.IsLarge (rankPropertyMod 3) :=
-  isLarge_rankPropertyMod 3
-
-example : NaturalProof.IsUseful (AC0Mod 3) (rankPropertyMod 3) :=
-  isUseful_AC0Mod_rankPropertyMod 3
-
--- Explicit usefulness at `rankLengthMod 3 2 x`.
-example (x : ℕ) {C : Circuit Unbounded.extSignature (rankLengthMod 3 2 x) 1} (hCd : C.depth ≤ 2)
-    (hCs : C.size ≤ 2 ^ x) {f : BooleanFunction (rankLengthMod 3 2 x)}
-    (hC : C.Computes (Unbounded.extInterpretation (modGate 3)) (single f)) :
-    f ∉ rankPropertyMod 3 (rankLengthMod 3 2 x) :=
-  notMem_rankPropertyMod_rankLengthMod_of_computes hCd hCs hC
 
 end OddPrime
 

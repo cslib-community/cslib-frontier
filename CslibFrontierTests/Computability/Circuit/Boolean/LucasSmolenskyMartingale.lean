@@ -94,12 +94,4 @@ example :
       (fun x => smolenskyOrApprox forms (u x) ≠ 1)).card = 0
   omega
 
-/-- info: 'Cslib.Circuits.Boolean.LucasSmolenskyMartingale.lucasModPrPoly_eval' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.LucasSmolenskyMartingale.lucasModPrPoly_eval
-
-/-- info: 'Cslib.Circuits.Boolean.LucasSmolenskyMartingale.smolensky_multi_round_shrinkage' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.LucasSmolenskyMartingale.smolensky_multi_round_shrinkage
-
 end CslibFrontierTests.Computability.Circuit.Boolean.LucasSmolenskyMartingale

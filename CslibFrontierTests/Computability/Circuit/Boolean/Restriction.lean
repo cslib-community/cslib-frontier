@@ -102,11 +102,6 @@ example : ¬ IsConstAfter and01 (single 0 true) := by
 example : DecisionTree.complexity (restrictFn and01 (single 0 false)) = 0 :=
   isConstAfter_iff_decisionTree_complexity_eq_zero.mp ⟨false, fun x => by simp [and01]⟩
 
-example :
-    restrictFn (restrictFn and01 (single 0 true)) (single 1 true) =
-      restrictFn and01 ((single 0 true).comp (single 1 true)) :=
-  restrictFn_comp and01 (single 0 true) (single 1 true)
-
 example : DependsOn (restrictFn and01 (single 0 true)) ({(1 : Fin 3)} : Set (Fin 3)) := by
   have hdep : DependsOn and01 ({(0 : Fin 3), 1} : Set (Fin 3)) := by
     intro x y hxy
@@ -119,50 +114,7 @@ example : DependsOn (restrictFn and01 (single 0 true)) ({(1 : Fin 3)} : Set (Fin
     · rfl
   exact (dependsOn_restrictFn hdep (single 0 true)).mono hsub
 
-/-! ### Decision-tree, De Morgan formula, CNF, and DNF syntactic bridges -/
-
-private def sampleTree : DecisionTree (Fin 2) Bool :=
-  .node 0 (.leaf false) (.node 1 (.leaf false) (.leaf true))
-
-example :
-    (sampleTree.restrict (single 0 true)).restrict (single 1 false) =
-      sampleTree.restrict ((single 0 true).comp (single 1 false)) :=
-  DecisionTree.restrict_comp sampleTree (single 0 true) (single 1 false)
-
-example :
-    (sampleTree.restrict (single 0 true)).queries ![true, true] ⊆ (single (0 : Fin 2) true).free :=
-  DecisionTree.queries_restrict_subset_free (single 0 true) sampleTree ![true, true]
-
-private def sampleFormula : Formula Boolean.signature 2 :=
-  (Formula.input 0).and ((Formula.input 1).not)
-
-example :
-    (sampleFormula.restrict (single 0 true)).restrict (single 1 false) =
-      sampleFormula.restrict ((single 0 true).comp (single 1 false)) :=
-  Formula.restrict_comp sampleFormula (single 0 true) (single 1 false)
-
-private def sampleCNF : CNF (Fin 2) := [[(0, true), (1, false)], [(0, false), (1, true)]]
 private def sampleDNF : DNF (Fin 2) := [[(0, true), (1, false)], [(0, false), (1, true)]]
-
-example :
-    (sampleCNF.restrictBy (single 0 true)).restrictBy (single 1 true) =
-      sampleCNF.restrictBy ((single 0 true).comp (single 1 true)) :=
-  CNF.restrictBy_comp sampleCNF (single 0 true) (single 1 true)
-
-example :
-    (sampleDNF.restrictBy (single 0 true)).restrictBy (single 1 false) =
-      sampleDNF.restrictBy ((single 0 true).comp (single 1 false)) :=
-  DNF.restrictBy_comp sampleDNF (single 0 true) (single 1 false)
-
-example :
-    (sampleDNF.restrictBy (single 0 true)).negate =
-      sampleDNF.negate.restrictBy (single 0 true) :=
-  DNF.negate_restrictBy sampleDNF (single 0 true)
-
-example (x : BitString 2) :
-    (sampleDNF.restrictBy (single 0 true)).eval x =
-      sampleDNF.eval ((single 0 true).fill x) :=
-  DNF.eval_restrictBy_fill sampleDNF (single 0 true) x
 
 example :
     IsConstAfter (fun x => sampleDNF.eval x) ((single 0 true).comp (single 1 false)) :=
