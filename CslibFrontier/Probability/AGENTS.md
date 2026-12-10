@@ -26,10 +26,12 @@ Supplement to [AGENTS.md](../../AGENTS.md), [policy/taste.md](../../policy/taste
 - **One-way edge (`Foundations/Probability/` ← `Probability/`):** `Foundations/Probability/` holds
   Mathlib-candidate theory; `Probability/` holds `PMF` and CS probability. Never add new
   `Foundations/Probability/ → Probability/` imports (legacy edges are tech debt, not precedent).
-- **Hubs:** [PMF.lean](PMF.lean) (>10k importers), [SupportTsum.lean](PMF/SupportTsum.lean),
-  [Bind.lean](PMF/Bind.lean), [Event.lean](PMF/Event.lean), [Expect.lean](PMF/Expect.lean) (>6k),
-  [Uniform.lean](PMF/Uniform.lean) are high-fan-in hubs—put new lemmas in leaves and demote
-  proof-only `public import`s to `import`.
+- **Hubs:** High-fan-in hubs include [PMF.lean](PMF.lean), [PMF/Map.lean](PMF/Map.lean),
+  [PMF/ToReal.lean](PMF/ToReal.lean), [PMF/Bind.lean](PMF/Bind.lean),
+  [PMF/Uniform.lean](PMF/Uniform.lean), [PMF/Expect.lean](PMF/Expect.lean),
+  [PMF/Event.lean](PMF/Event.lean), and [PMF/SupportTsum.lean](PMF/SupportTsum.lean) (check live
+  fan-out with [check_hub_impact.py](../../scripts/check_hub_impact.py))—put new lemmas in leaves
+  and demote proof-only `public import`s to plain `import`.
 - **Monadic `do` & tactics:** Prefer `do` notation for sequential experiments
   ([AGENTS.md](../../AGENTS.md#proof-hygiene)); keep `PMF.bind` for bind laws and cross-universe
   ops. Reuse `pmf_swap` ([PMFSwap.lean](../Tactic/PMFSwap.lean)) and `supp_cases`
