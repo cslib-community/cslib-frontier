@@ -40,4 +40,4 @@ register_result "adaptive-krylov-sparse-linear-solving-wordram" where
     (projectedKrylovStepProgram, modeled after the scalar-recurrence pass of Wiedemann 1986 \
     with Berlekamp–Massey synthesis) that takes a caller-supplied projection vector rather than \
     sampling random projections; it is intentionally left as an unregistered step rather than a \
-    Wiedemann (1986) randomized-solver headline."
+    Wiedemann (1986) randomized-solver headline (tracked in #13029)."

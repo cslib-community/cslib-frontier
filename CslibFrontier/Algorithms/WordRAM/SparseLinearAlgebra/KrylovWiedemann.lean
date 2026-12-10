@@ -51,7 +51,8 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
    This is a deterministic step taking a caller-supplied projection vector `u` and certifying
    solution or kernel recovery only when `u` satisfies `IsKrylovSeparating` — it is **not**
    Wiedemann's randomized sparse linear solver (random projection sampling, probabilistic success
-   analysis over general `GF(q)`, and singular/nonsquare preconditioners are not formalized here).
+   analysis over general `GF(q)`, and singular/nonsquare preconditioners are not formalized here;
+   tracked in #13029).
 3. An unconditional deterministic coordinate-adaptive Krylov solver (`adaptiveKrylovCode`,
    `adaptiveKrylovProgram`) over prime fields `ZMod p` in `O(n + m)` scratch space and
    `O((d + 1) n (n + m) + (d + 1) log p)` time, where `d = (minpolyVec A b).natDegree ≤ n`.
@@ -81,7 +82,7 @@ Let `n = S.dim`, `m = CSR.m S.dim S.rows` (number of stored CSR entries), `p = S
 | Algorithm | Word-RAM Time | Space | Scope |
 |---|---|---|---|
 | Dense Gaussian elim. | `Θ(n^3)` | `Θ(n^2)` (fill-in) | Unconditional, all `p` |
-| Wiedemann (1986) | `O(n(n+m) + n^2)` ops/trial | `O(n+m)` | Randomized (not formalized here) |
+| Wiedemann (1986) | `O(n(n+m) + n^2)` ops/trial | `O(n+m)` | Randomized (not formalized; #13029) |
 | `projectedKrylovStepProgram` | `O((n+1)(n+m)+(n+1) log p)` | `10n+24` | Det. step (caller `u`) |
 | `adaptiveKrylovProgram` | `O((d+1)n(n+m)+(d+1) log p)` | `10n+32` | Deterministic, all `p ≥ 2` |
 
@@ -130,33 +131,34 @@ time for `O(n + m)` space and sensitivity to small minimal-polynomial degree `d`
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.exists_invertible_krylov_blind_of_card_lt`:
   all-field oblivious projection lower bound showing that fewer than `n` fixed functionals cannot
   separate degree-2 sparse invertible systems over any field (including `ZMod 2`).
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput_length`,
-  `projectedKrylovStepOutput_sol_of_status_eq_one`,
-  `projectedKrylovStepOutput_kernel_of_status_eq_two`,
-  `projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
-  `projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`: output-list length and decoding
-  specifications for the deterministic single-projection step `projectedKrylovStepOutput`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput_length`,
-  `decodeAdaptiveDeg_adaptiveKrylovOutput`, `decodeAdaptivePoly_adaptiveKrylovOutput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.decodeAdaptiveDeg_adaptiveKrylovOutput`,
+  `decodeAdaptivePoly_adaptiveKrylovOutput`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_one_iff`,
   `decodeAdaptiveStatus_adaptiveKrylovOutput_eq_two_iff`,
   `adaptiveKrylovOutput_sol_of_status_eq_one`, `adaptiveKrylovOutput_kernel_of_status_eq_two`:
-  public output-list length, exact `minpolyVec` recovery, and solvability dichotomy for
-  `adaptiveKrylovOutput`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepCode_exec`,
-  `projectedKrylovStepProgram_executesList`, `projectedKrylovStepProgram_computesListInTime`:
-  deterministic single-projection step (after [Wiedemann1986], not Wiedemann's randomized solver)
-  running from `State.init` in `O((n + 1)(n + m) + (n + 1) log p)` instructions and `O(n + m)`
-  scratch space, taking a caller-supplied projection vector `u` and certifying recovery only when
-  `IsKrylovSeparating` holds.
+  exact `minpolyVec` recovery and solvability dichotomy for `adaptiveKrylovOutput`.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovCode_exec`,
   `adaptiveKrylovProgram_executesList`, `adaptiveKrylovProgram_computesListInTime`: unconditional
   deterministic coordinate-adaptive Krylov solver from `State.init` computing `minpolyVec` and
   solving every nonsingular system (or certifying a nonzero kernel vector) in `O(n + m)` space and
   `O((d + 1) n (n + m) + (d + 1) log p)` instructions.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.not_readsWidth_projectedKrylovStepProgram`,
-  `isRandFree_projectedKrylovStepProgram`, `not_readsWidth_adaptiveKrylovProgram`,
-  `isRandFree_adaptiveKrylovProgram`: width-independence and determinism certificates.
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.not_readsWidth_adaptiveKrylovProgram`,
+  `isRandFree_adaptiveKrylovProgram`, `not_readsWidth_projectedKrylovStepProgram`,
+  `isRandFree_projectedKrylovStepProgram`: width-independence and determinism certificates.
+
+## Intermediate deterministic step (not a Wiedemann headline; #13029)
+
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput_sol_of_status_eq_one`,
+  `projectedKrylovStepOutput_kernel_of_status_eq_two`,
+  `projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
+  `projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`,
+  `projectedKrylovStepCode_exec`, `projectedKrylovStepProgram_executesList`,
+  `projectedKrylovStepProgram_computesListInTime`: deterministic single-projection step (modeled
+  after the scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized solver;
+  randomized projection sampling is tracked in #13029) running from `State.init` in
+  `O((n + 1)(n + m) + (n + 1) log p)` instructions and `O(n + m)` scratch space, taking a
+  caller-supplied projection vector `u` and certifying recovery only when `IsKrylovSeparating`
+  holds.
 
 ## References
 
@@ -3643,8 +3645,8 @@ private def wiedemannStreamCore : Code .standard 32 :=
   ]
 
 /-- Deterministic single-projection two-pass Krylov step on `WordRAM` (`Basis.standard`),
-modeled after the scalar-recurrence pass of [Wiedemann1986] (not Wiedemann's randomized solver):
-decodes `n`, `p`, CSR, `rhs`, and the caller-supplied projection `u` from
+modeled after the scalar-recurrence pass of [Wiedemann1986] (not Wiedemann's randomized solver;
+tracked in #13029): decodes `n`, `p`, CSR, `rhs`, and the caller-supplied projection `u` from
 `Data.init (encodeProjectedKrylovInput S u)` and packs the length-prefixed output list
 `[status, x_0, …, x_{n-1}]` at `rOut`. -/
 def projectedKrylovStepCode : Code .standard 32 :=
@@ -3652,8 +3654,8 @@ def projectedKrylovStepCode : Code .standard 32 :=
 
 /-- Compiled deterministic flat `WordRAM` program for the single-projection two-pass Krylov step
 (after [Wiedemann1986], taking a caller-supplied projection vector rather than sampling random
-projections), halting with the base address of the length-prefixed canonical output list in
-`rOut`. -/
+projections; randomized Wiedemann is tracked in #13029), halting with the base address of the
+length-prefixed canonical output list in `rOut`. -/
 def projectedKrylovStepProgram : Program .standard 32 :=
   projectedKrylovStepCode.program rOut
 
@@ -4316,15 +4318,15 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
 
 /-- **Deterministic Single-Projection Krylov Step (`O(n + m)` Space,
 `O((n + 1)(n + m) + (n + 1) log p)` Time).** This is a deterministic step modeled after the
-scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized sparse linear solver: it
-takes a caller-supplied projection vector `u` and certifies recovery (`status = 1`) only when
-`IsUnit S.toMatrix.det` and `IsKrylovSeparating S.toMatrix S.toRhs u` hold (universally
-non-vacuous by `exists_isKrylovSeparating`). Starts from standard
-`Data.init (encodeProjectedKrylovInput S u)` under word-width bounds `Fits w (p^2 + p + 4)` and
-`Fits w (CSR.dbase n rows + 10 * n + 24)`, preserves CSR input `[0, dbase)`, touches at most
-`10 * S.dim + 24` scratch words, packs the canonical `< p` length-prefixed output list
-`projectedKrylovStepOutput S u` at `rOut`, and unconditionally verifies `A *ᵥ x = b` on
-`status = 1` and `z ≠ 0 ∧ A *ᵥ z = 0` on `status = 2`. -/
+scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized sparse linear solver
+(randomized projection sampling is tracked in #13029): it takes a caller-supplied projection vector
+`u` and certifies recovery (`status = 1`) only when `IsUnit S.toMatrix.det` and
+`IsKrylovSeparating S.toMatrix S.toRhs u` hold (universally non-vacuous by
+`exists_isKrylovSeparating`). Starts from standard `Data.init (encodeProjectedKrylovInput S u)`
+under word-width bounds `Fits w (p^2 + p + 4)` and `Fits w (CSR.dbase n rows + 10 * n + 24)`,
+preserves CSR input `[0, dbase)`, touches at most `10 * S.dim + 24` scratch words, packs the
+canonical `< p` length-prefixed output list `projectedKrylovStepOutput S u` at `rOut`, and
+unconditionally verifies `A *ᵥ x = b` on `status = 1` and `z ≠ 0 ∧ A *ᵥ z = 0` on `status = 2`. -/
 theorem projectedKrylovStepCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
     (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
@@ -4363,10 +4365,10 @@ theorem projectedKrylovStepCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mo
     fun hdet hsep => by rw [hy_st, ← hst1]; exact hdet_ok hdet hsep⟩
 
 /-- **Compiled Deterministic Single-Projection Krylov Step (`ExecutesList` from `State.init`).**
-Deterministic step after [Wiedemann1986] (not Wiedemann's randomized solver): halts within
-`projectedKrylovStepTime n m p + 1 = O((n + 1)(n + m) + (n + 1) log p)` instructions (including
-the final `halt`) returning `projectedKrylovStepOutput S u` for the caller-supplied projection `u`
-as a length-prefixed canonical `< p` array. -/
+Deterministic step after [Wiedemann1986] (not Wiedemann's randomized solver; tracked in #13029):
+halts within `projectedKrylovStepTime n m p + 1 = O((n + 1)(n + m) + (n + 1) log p)` instructions
+(including the final `halt`) returning `projectedKrylovStepOutput S u` for the caller-supplied
+projection `u` as a length-prefixed canonical `< p` array. -/
 theorem projectedKrylovStepProgram_executesList {w : ℕ} (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) (hcan : S.IsCanonical)
     (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
@@ -4385,7 +4387,7 @@ theorem projectedKrylovStepProgram_executesList {w : ℕ} (S : SparseModPSystem)
   have hex := hexec.executesList rOut hfit_out
   rwa [hy_list] at hex
 
-/-- Deterministic step (not Wiedemann's randomized solver): fixed-program
+/-- Deterministic step (not Wiedemann's randomized solver; tracked in #13029): fixed-program
 `Program.ComputesListInTime` certificate for `projectedKrylovStepProgram` on caller-supplied
 `ProjectedSparseSystem` inputs (`O((n + 1)(n + m) + (n + 1) log p)` time, `O(n + m)` space).
 Recovery (`status = 1` or `2`) is certified only when the caller-supplied projection `inst.proj`
@@ -4421,7 +4423,7 @@ theorem isRandFree_projectedKrylovStepProgram : projectedKrylovStepProgram.IsRan
   rw [projectedKrylovStepProgram, Code.isRandFree_program]
   decide +kernel
 
-/-! ## Headline 4: Unconditional Coordinate-Adaptive Krylov Solver (`O(n + m)` Space) -/
+/-! ## Headline 3: Unconditional Coordinate-Adaptive Krylov Solver (`O(n + m)` Space) -/
 
 private theorem minpolyVec_mulVec_aeval {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) {f : K[X]}
