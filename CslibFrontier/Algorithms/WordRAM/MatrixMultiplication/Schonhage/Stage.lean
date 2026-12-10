@@ -55,38 +55,39 @@ theorem exec_cells {w : ℕ} (hw : 0 < w) (side : Bool) (x : Data 32)
       (∀ i < 10 * P * n, y.mem (d + i) = encode (stageResult side n v i)) ∧
       (∀ a, ¬(d ≤ a ∧ a < d + 10 * P * n) → y.mem a = x.mem a) ∧
       (∀ a, 9 ≤ a.val → ¬CellLocal a → y.regs a = x.regs a) := by
-  let N := 10 * P * n
-  let res := stageResult side n v
-  have hpres (a : Fin 32) (ha : 9 ≤ a.val) (hl : ¬CellLocal a) : (cellBody side).Preserves a := by
-    cases side <;> revert a ha hl <;> decide +kernel
-  cases side
-  all_goals
-    wram_loop_count
-      (fun j y => (∀ i < j, y.mem (d + i) = encode (res i)) ∧
-        ∀ a, ¬(d ≤ a ∧ a < d + j) → y.mem a = x.mem a)
-      limit N cost 205 [hsize, hcell]
-    · intro idx hi v' m hidx ⟨hm, hf⟩
+  obtain ⟨y, hy, ⟨hm, hf, hr⟩, -⟩ := ExecWithin.loop_count (w := w + 2) (N := 10 * P * n) (T := 205)
+    (index := cell) (limit := stageSize) (body := cellBody side)
+    (fun j y => (∀ i < j, y.mem (d + i) = encode (stageResult side n v i)) ∧
+      (∀ a, ¬(d ≤ a ∧ a < d + j) → y.mem a = x.mem a) ∧
+      (∀ a, 9 ≤ a.val → ¬CellLocal a → y.regs a = x.regs a))
+    (fun y ⟨_, _, hr⟩ => (hr stageSize (by decide) (by decide)).trans hsize)
+    (fun y ⟨hm, hf, hr⟩ hi => by
+      have hreg {a : Fin 32} {u : ℕ} (h : x.regs a = u)
+          (ha : 9 ≤ a.val := by decide) (hl : ¬CellLocal a := by decide) := (hr a ha hl).trans h
       have hyinput (a : Fin 7) :
-          m (s + (idx / (10 * n) * 7 + a.val) * n + idx % n) = encode (v idx a) := by
-        have hp : idx / (10 * n) < P :=
-          (Nat.div_lt_iff_lt_mul (by positivity)).mpr (by dsimp only [N] at hi; nlinarith)
-        have hmod := Nat.mod_lt idx hnpos
-        have hproduct : (idx / (10 * n) * 7 + a.val + 1) * n ≤ 7 * P * n :=
+          y.mem (s + (y.regs cell / (10 * n) * 7 + a.val) * n + y.regs cell % n) =
+            encode (v (y.regs cell) a) := by
+        have hp : y.regs cell / (10 * n) < P :=
+          (Nat.div_lt_iff_lt_mul (Nat.mul_pos (by decide) hnpos)).mpr (by
+            rw [Nat.mul_left_comm, ← Nat.mul_assoc]
+            exact hi)
+        have hprod : (y.regs cell / (10 * n) * 7 + a.val + 1) * n ≤ 7 * P * n :=
           Nat.mul_le_mul_right n (by omega)
-        have hoff : (idx / (10 * n) * 7 + a.val) * n + idx % n < 7 * P * n := by
-          nlinarith only [hproduct, hmod]
-        rw [hf _ (by rcases hdisj with h | h <;> dsimp only [N] at hi <;> omega)]
+        have hoff : (y.regs cell / (10 * n) * 7 + a.val) * n + y.regs cell % n < 7 * P * n := by
+          have := Nat.mod_lt (y.regs cell) hnpos
+          rw [Nat.add_mul, Nat.one_mul] at hprod
+          omega
+        rw [hf _ (by rcases hdisj with h | h <;> omega)]
         exact hmem _ hi a
-      wram_call (exec_cell hw _ _ P n s d idx hP hnpos hi
-          (by wram_simp [hsrc]) (by wram_simp [hdst]) (by wram_simp [hidx]) (by wram_simp [hn])
-          (by wram_simp [hseven]) (by wram_simp [hten]) (by wram_simp [hone])
-          (v idx) B hB (hv _ hi) (fun a => by wram_simp [hyinput a]) hval haddr)
-        with z ⟨hzmem, hzcell, _⟩
-      wram_simp at hzmem
-      exact ⟨le_rfl, hzcell, prefix_write_step (e := fun i => encode (res i)) hm hf hzmem⟩
-    · intro v' m _ ⟨hm, hf⟩
-      refine ⟨by omega, hm, hf, fun a ha hl => ?_⟩
-      wram_simp [Data.havoc_regs_of_preserves (hpres a ha hl)]
+      obtain ⟨z, hz, hzmem, hzcell, hzreg⟩ := exec_cell hw side y P n s d (y.regs cell) hP hnpos hi
+        (hreg hsrc) (hreg hdst) rfl (hreg hn) (hreg hseven) (hreg hten) (hreg hone)
+        (v (y.regs cell)) B hB (hv _ hi) hyinput hval haddr
+      have hstep := prefix_write_step (e := fun i => encode (stageResult side n v i)) hm hf hzmem
+      exact ⟨z, hz, ⟨hstep.1, hstep.2, fun a ha hl => (hzreg a ha hl).trans (hr a ha hl)⟩, hzcell⟩)
+    (hcell.symm ▸ Nat.zero_le _)
+    (hcell.symm ▸ ⟨fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ _ => rfl, fun _ _ _ => rfl⟩)
+  rw [hcell, Nat.sub_zero, Nat.mul_comm] at hy
+  exact ⟨y, hy, hm, hf, hr⟩
 
 /-- Registers changed by the stage controller or its cell loop. -/
 def StageLocal (i : Fin 32) : Prop :=
@@ -116,15 +117,23 @@ theorem exec_stageBody {w : ℕ} (hw : 0 < w) (side : Bool) (x : Data 32)
       y.regs src = d ∧ y.regs dst = (if d = o then q else o) ∧
       y.regs stride = n ∧ y.regs prefixes = 10 * P ∧ y.regs stage = j + 1 ∧
       (∀ a, 9 ≤ a.val → ¬StageLocal a → y.regs a = x.regs a) := by
-  have hPn : n ≤ P * n := by nlinarith
-  have h10P : Fits (w + 2) (P * 10) := haddr.of_le (by nlinarith)
-  have hN : Fits (w + 2) (P * 10 * n) := haddr.of_le (by nlinarith)
-  have hnfit : Fits (w + 2) n := haddr.of_le (by nlinarith)
+  have h64 : 64 * P * n = 64 * (P * n) := Nat.mul_assoc 64 P n
+  have h10P : Fits (w + 2) (P * 10) := haddr.of_le (by
+    have := Nat.le_mul_of_pos_right P hnpos
+    omega)
+  have hN : Fits (w + 2) (P * 10 * n) := haddr.of_le (by
+    have h10 : P * 10 * n = 10 * (P * n) := by ring
+    omega)
+  have hnfit : Fits (w + 2) n := haddr.of_le (by
+    have := Nat.le_mul_of_pos_left n hP
+    omega)
   unfold stageBody stageHead stageTail
   wram_exec [hn, hseven, hp, hten, Nat.mul_div_right n (by decide : 0 < 7), hnfit, h10P, hN]
   wram_call (exec_cells hw side _ P n s d hP hnpos (by wram_simp [hsrc]) (by wram_simp [hdst])
     (by wram_simp) (by wram_simp) (by wram_simp [hseven]) (by wram_simp [hten])
-    (by wram_simp [hone]) (by wram_simp; ring) v B hB hv hmem hval haddr hdisj)
+    (by wram_simp [hone]) (by
+      wram_simp
+      ring) v B hB hv hmem hval haddr hdisj)
     with u ⟨hum, huf, hur⟩
   have un : u.regs stride = n := by
     rw [hur stride (by decide) (by decide)]
@@ -133,10 +142,11 @@ theorem exec_stageBody {w : ℕ} (hw : 0 < w) (side : Bool) (x : Data 32)
   all_goals
     refine ⟨hum, huf, by wram_simp, by wram_simp; simp [hc], by wram_simp; exact un,
       by wram_simp; ring, by wram_simp, fun a ha hl => ?_⟩
-    simp only [StageLocal, CellLocal, not_or] at hl
-    rcases hl with ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8⟩, h9, h10, h11, h12, h13, h14⟩
+    simp only [StageLocal, not_or] at hl
+    rcases hl with ⟨hcl, h9, h10, h11, h12, h13, h14⟩
+    have hcell : a ≠ cell := fun h => hcl (Or.inl h)
     wram_simp
-    rw [hur a ha (by simp [CellLocal, h1, h2, h3, h4, h5, h6, h7, h8])]
+    rw [hur a ha hcl]
     wram_simp
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
