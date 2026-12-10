@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveSigningSimulation
-public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204SigningROM
+public import CslibFrontier.Crypto.Computational.MLDSA.SplitMatrix
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.ENNRealToNNReal

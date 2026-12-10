@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
-meta import CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
+import CslibFrontier.Crypto.Computational.MLDSA.ChallengeRowProgramming
+meta import CslibFrontier.Crypto.Computational.MLDSA.ChallengeRowProgramming
 
 /-!
 # Bounded Algorithm 29 row programming

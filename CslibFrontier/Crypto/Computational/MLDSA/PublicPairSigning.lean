@@ -10,25 +10,51 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
 import Batteries.Data.Vector.Lemmas
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Public-pair signing after refreshing masks and commitment digests
+# Public-pair signing, ambient verification, and witness extraction for ML-DSA
 
-[Barbosa et al.][BarbosaEtAl2023], Figure 7, construct an accepting-transcript simulator
-from the full pair `(A,t)`. Here the forger receives the rounded FIPS public-key bytes and
-retains its quantum register across queries and classical signing requests. In the compared
-hybrid every attempt draws an independent ideal mask and digest. A norm or hint rejection
-leaves the raw table unchanged. A signature or Algorithm 29 exhaustion writes the new digest
-at the full commitment input. This implementation chooses the minimum limits permitted by
-[NISTFIPS204], Appendix C, Table 3, of 814 signing attempts and 221 challenge-expansion bytes.
-
-The exact comparison below starts after those replacements. Bounding the cost of refreshing
-actual seeded masks and digests in the device's prior quantum state is a separate game hop.
+* **Public-pair signing after refreshing masks and commitment digests**:
+  [Barbosa et al.][BarbosaEtAl2023], Figure 7, construct an accepting-transcript simulator from the
+  full pair `(A,t)`. Here the forger receives the rounded FIPS public-key bytes and retains its
+  quantum register across queries and classical signing requests. In the compared hybrid every
+  attempt draws an independent ideal mask and digest. A norm or hint rejection leaves the raw table
+  unchanged. A signature or Algorithm 29 exhaustion writes the new digest at the full commitment
+  input. This implementation chooses the minimum limits permitted by [NISTFIPS204], Appendix C,
+  Table 3, of 814 signing attempts and 221 challenge-expansion bytes. The exact comparison below
+  starts after those replacements. Bounding the cost of refreshing actual seeded masks and digests
+  in the device's prior quantum state is a separate game hop.
+* **Checking a fresh forgery with the original random oracle**: The public signing simulator writes
+  challenge digests into the shared SHAKE256 stream. A fresh-digest win under the modified verifier
+  is lost under the original verifier only if a terminal request has a message representative equal
+  to the public-key hash under the original stream. Both verifiers use the same key, forgery and
+  signing log. We check both hash reads in [FIPS 204][NISTFIPS204], Algorithm 8. At the commitment
+  address the final digest must come from the original stream or a surviving write. A fresh
+  accepted digest differs from every written digest, including writes followed by an expansion
+  error. At the representative address the first write that could change its value gives the stated
+  match in the original stream. This is a game comparison for the capped, retained-controller
+  public signing simulator. The comparison and its error event are original deductions for the FIPS
+  encodings.
+* **Extracting the corrected short witness after signing**: [Dilithium v3.1][BaiEtAl2021Dilithium],
+  §6.2.1, equations (9)–(10), correct the low component of a forged response using the full lattice
+  pair `(A,t)`. The public key exposed to the forger contains its rounded high part. For the
+  signing simulator we run the [FIPS 204][NISTFIPS204] byte verifier and perform extraction on its
+  original raw XOFs. The output is checked on the full product `u + Az − ct`. Its high bits encode
+  that product exactly, and Algorithm 29 on the commitment's full digest must return the witness
+  challenge. The game bound uses the joint law of FIPS key generation and its raw XOFs. Identifying
+  it with the literature's independent matrix and sparse challenge oracle requires a further
+  reduction.
 -/
 
 public section
+
+/-! ## Public-pair signing after refreshing masks and commitment digests -/
+
+section
 
 namespace Cslib.Crypto.MLDSA.FIPS204
 
@@ -527,3 +553,231 @@ theorem publicPairSigning_match_of_changed_representative {C : QuantumSigningFor
 end QuantumSigningForger
 
 end Cslib.Crypto.MLDSA.FIPS204
+
+end
+
+/-! ## Checking a fresh ML-DSA forgery with the original random oracle -/
+
+section
+
+namespace Cslib.Crypto.MLDSA.FIPS204
+
+/-- Does a terminal signing request hash to the public-key hash on the original SHAKE256
+stream? The search includes requests that returned an expansion error. -/
+@[expose] def Xofs.terminalRepresentativeMatch (H : Xofs) {s : Level} (pk : List Byte)
+    (writes : List (TerminalSigningWrite s)) : Bool :=
+  let tr := H.h256.readBytes pk 64
+  writes.any fun w =>
+    let m := formatMessage w.request.message w.request.context
+    H.h256.read (representativeInput tr m) 64 == tr
+
+private theorem TerminalSigningWrite.History.matrix {s : Level} {base G : Xofs} {tr writes}
+    (history : History s base tr writes G) (seed : List Byte) :
+    G.expandA s seed = base.expandA s seed := by
+  induction history with
+  | initial => rfl
+  | append previous q w d r x address ih => exact ih
+
+private theorem TerminalSigningWrite.History.challenge {s : Level} {base G : Xofs} {tr writes}
+    (history : History s base tr writes G) (d : FixedBytes (digestBytes s)) :
+    G.sampleInBall s d.toList = base.sampleInBall s d.toList := by
+  induction history with
+  | initial => rfl
+  | @append past G _ q w val _ x _ ih =>
+    subst x
+    exact (Xofs.sampleInBall_writeCommitment s G _
+      (by simp [Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, G.h256.length_read])
+      w val.toList d).trans ih
+
+private theorem TerminalSigningWrite.History.read_digest {s : Level} {base G : Xofs} {tr writes}
+    (history : History s base tr writes G) (x : List Bool) :
+    G.h256.read x (digestBytes s) = base.h256.read x (digestBytes s) ∨
+      ∃ w ∈ writes, G.h256.read x (digestBytes s) = w.digest.toList := by
+  induction history with
+  | initial => exact Or.inl rfl
+  | @append past G _ q w d r addr _ ih =>
+    by_cases eq : x = addr
+    · subst x
+      exact Or.inr ⟨⟨q, w, addr, d, r⟩, List.mem_append_right past List.mem_cons_self, by
+        simp [Xofs.writeCommitment, ExtendableOutput.withPrefixes, ExtendableOutput.readWithPrefix,
+          FixedBytes.length_toList, List.take_of_length_le (FixedBytes.length_toList d).le,
+          List.drop_eq_nil_of_le (G.h256.length_read addr (digestBytes s)).le]⟩
+    · have hread : (G.writeCommitment addr d.toList).h256.read x (digestBytes s) =
+          G.h256.read x (digestBytes s) := by
+        simp [Xofs.writeCommitment, ExtendableOutput.withPrefixes, eq]
+      rw [hread]
+      exact ih.imp_right fun ⟨z, hz, he⟩ => ⟨z, List.mem_append_left _ hz, he⟩
+
+namespace QuantumSigningForger
+
+/-- For an accepted fresh digest in a programmed signing result, equality of the final
+message representative suffices to recover acceptance by the original FIPS verifier. -/
+private theorem verify_of_sameRepresentative {C : QuantumSigningForger} {s : Level} {base : Xofs}
+    (r : ProgrammedSigningResult C s base) (win : r.trial.newDigestWin)
+    (rep : r.trial.xofs.messageRepresentative r.trial.publicKey (formattedMessage r.trial.forgery) =
+      base.messageRepresentative r.trial.publicKey (formattedMessage r.trial.forgery)) :
+    base.verify s r.trial.publicKey r.trial.forgery.message r.trial.forgery.context
+      r.trial.forgery.signature = some true := by
+  let G := r.trial.xofs
+  let pk := r.trial.publicKey
+  let f := r.trial.forgery
+  have hv : G.verify s pk f.message f.context f.signature = some true := by
+    have accepted : (G.verify s pk f.message f.context f.signature).getD false = true :=
+      (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp win).1).1
+    cases h : G.verify s pk f.message f.context f.signature <;> simp_all
+  obtain ⟨A, σ, c, hA, hd, hc, short, hash⟩ := parsed_of_verifyWithExpansion (f := f) hv
+  obtain ⟨d, val⟩ := FixedBytes.exists_toList
+    (show σ.digest.length = digestBytes s by rw [← hash, length_commitmentDigest])
+  have challenge : base.sampleInBall s σ.digest = some c := by
+    have agree : G.sampleInBall s d.toList = base.sampleInBall s d.toList := r.history.challenge d
+    rwa [val, hc, eq_comm] at agree
+  have unchanged : base.h256.read (commitmentInput s (hintedCommitment s (publicKey s pk A) σ c)
+      (G.messageRepresentative pk (formattedMessage f))) (digestBytes s) = σ.digest :=
+    (r.history.read_digest _).elim (·.symm.trans hash) fun ⟨_, mem, he⟩ =>
+      False.elim (r.ne_written_digest_of_newDigestWin win mem
+        ((digest_of_sigDecode hd).trans (hash.symm.trans he)))
+  have hctx : f.context.length ≤ 255 := context_length_of_verifyWithExpansion hv
+  have hpk : pk.length = 32 + 320 * s.params.k := by
+    rw [Xofs.verify, Xofs.verifyWithExpansion_eq] at hv
+    by_contra hne
+    simp [guard, hctx, hne] at hv
+  change G.messageRepresentative pk (formatMessage f.message f.context) =
+    base.messageRepresentative pk (formatMessage f.message f.context) at rep
+  change base.verify s pk f.message f.context f.signature = some true
+  rw [Xofs.verify, Xofs.verifyWithExpansion_eq]
+  simp only [guard, hctx, ↓reduceIte, hpk, bne_self_eq_false, Bool.false_eq_true, hd,
+    (r.history.matrix (pk.take 32)).symm.trans hA, challenge, Option.bind_eq_bind,
+    Option.bind_some, Option.pure_def, Option.some.injEq, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨short, by simpa only [Xofs.commitmentDigest, formattedMessage, ← rep] using unchanged⟩
+
+/-- Check an accepted fresh digest under the raw oracles from before signing. The excess
+over the original verifier on the very same forgery and log is bounded by a computable event
+on the simulator's terminal requests, including those which returned an error. -/
+theorem publicPairSigning_freshDigest_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
+    (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) :
+    let run := C.publicPairSigning s base rho pair
+    Game.succProbability (run.map fun r => r.trial.newDigestWin) ≤
+      Game.succProbability (run.map fun r =>
+        ({r.trial with xofs := base} : SignedMatrixTrial s).newDigestWin) +
+      Game.succProbability (run.map fun r =>
+        base.terminalRepresentativeMatch r.trial.publicKey r.writes) := by
+  intro run
+  rw [← ENNReal.coe_le_coe]
+  simp only [Game.succProbability, ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+  refine Cslib.Probability.PMF.map_true_le_add _ fun r hr win => ?_
+  if eq : r.trial.xofs.messageRepresentative r.trial.publicKey (formattedMessage r.trial.forgery) =
+      base.messageRepresentative r.trial.publicKey (formattedMessage r.trial.forgery) then
+    obtain ⟨strong, fresh⟩ := Bool.and_eq_true_iff.mp win
+    exact .inl (Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr
+      ⟨by simp [verify_of_sameRepresentative r win eq], (Bool.and_eq_true_iff.mp strong).2⟩, fresh⟩)
+  else
+    obtain ⟨w, found, same⟩ := publicPairSigning_match_of_changed_representative hr _ eq
+    exact .inr (List.any_eq_true.mpr ⟨w, List.mem_of_find?_eq_some found, beq_iff_eq.mpr same⟩)
+
+
+/-- In the seeded ideal-mask signing hybrid, bound a fresh forgery by the public signing
+simulator's success checked on the original SHAKE tables plus the probability of an ambient
+representative match. Setup failure loses in all three games. -/
+theorem freshMask_freshDigest_le_ambient (C : QuantumSigningForger) (s : Level)
+    (base : Xofs) (a b : ℕ) :
+    let run (test : (H : Xofs) → ProgrammedSigningResult C s H → Bool) : Game :=
+      (base.uniformPrefixes a b).bind fun H => H.fullPairExperiment s fun rho pair =>
+        (C.publicPairSigning s H rho pair).map (test H)
+    Game.succProbability ((base.uniformPrefixes a b).bind fun H => H.keyExperiment s fun keys =>
+      (C.freshMaskSigning s H keys).map (·.any fun r => r.trial.newDigestWin)) ≤
+      Game.succProbability (run fun H r =>
+        ({r.trial with xofs := H} : SignedMatrixTrial s).newDigestWin) +
+      Game.succProbability (run fun H r =>
+        H.terminalRepresentativeMatch r.trial.publicKey r.writes) := by
+  intro run
+  rw [C.freshMask_newDigestGame_eq_publicPair]
+  refine Game.succProbability_bind_le_add_on_support _ fun H _ => ?_
+  unfold Xofs.fullPairExperiment Xofs.keyExperiment
+  refine Game.succProbability_bind_le_add_on_support _ fun seed _ => ?_
+  cases hk : H.keyGen s seed with
+  | none => simp [Game.succProbability]
+  | some keys =>
+    cases hd : decodePrivate s keys.secretKey with
+    | none => simp [hd, Game.succProbability]
+    | some sk =>
+      cases ha : H.expandA s sk.rho with
+      | none => simp [hd, ha, Game.succProbability]
+      | some A =>
+        simpa only [hd, ha, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+          Option.getD_some] using C.publicPairSigning_freshDigest_le s H
+            (fun j : Fin 32 => sk.rho[j.val]!) (MLDSA.SecretKey.mk A sk.s₁ sk.s₂).publicKey
+
+end QuantumSigningForger
+
+end Cslib.Crypto.MLDSA.FIPS204
+
+end
+
+/-! ## Extracting the corrected short witness after ML-DSA signing -/
+
+section
+
+namespace Cslib.Crypto.MLDSA.FIPS204
+
+namespace QuantumSigningForger
+
+/-- Run the simulator on a supplied full lattice pair and parse its final classical output
+once using the original XOFs. The retained forger receives the rounded public bytes and
+keeps coherent access throughout the signing interaction. -/
+noncomputable def publicPairWitness (C : QuantumSigningForger) (s : Level) (H : Xofs)
+    (rho : FixedBytes 32) (pk : MLDSA.PublicKey s.params) :
+    PMF (Option (SelfTargetCandidate s.params)) :=
+  (C.publicPairSigning s H rho pk).map fun r => H.extractFull s rho pk.A pk.t r.trial.forgery
+
+private theorem ambient_le_witness (C : QuantumSigningForger) (s : Level) (H : Xofs)
+    (rho : FixedBytes 32) (pk : MLDSA.PublicKey s.params)
+    (hA : H.expandA s rho.toList = some pk.A) :
+    ((C.publicPairSigning s H rho pk).map fun r =>
+      ({r.trial with xofs := H} : SignedMatrixTrial s).newDigestWin) true ≤
+    ((C.publicPairWitness s H rho pk).map fun o =>
+      (o.bind (H.openFullWitness s pk)).isSome) true := by
+  rw [publicPairWitness, PMF.map_comp]
+  refine Cslib.Probability.PMF.map_true_mono _ fun r hr win => ?_
+  obtain ⟨hpk, _⟩ := publicPairSigning_key_of_mem hr
+  have accepted := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp win).1).1
+  let f := r.trial.forgery
+  change (H.verify s r.trial.publicKey f.message f.context f.signature).getD false at accepted
+  rw [hpk] at accepted
+  have good : H.verify s (encodePublic s rho.toList pk.t) f.message f.context f.signature =
+      some true := by
+    cases h : H.verify s (encodePublic s rho.toList pk.t) f.message f.context f.signature <;>
+      simp_all
+  obtain ⟨_, get, opened⟩ := opening_extractFull_of_verifyWithExpansion (pk := pk) hA good
+  simp [Function.comp_apply, f, get, opened]
+
+/-- From the seeded ideal-mask signing hybrid to a short witness on the generated full pair.
+The output checker recomputes the digest and the sparse challenge on the original raw oracles.
+The additive event is a 64-byte hash match on a terminal signing request in that same run. -/
+theorem freshMask_freshDigest_le_openFullWitness (C : QuantumSigningForger) (s : Level)
+    (base : Xofs) (a b : ℕ) :
+    Game.succProbability ((base.uniformPrefixes a b).bind fun H => H.keyExperiment s fun keys =>
+      (C.freshMaskSigning s H keys).map (·.any fun r => r.trial.newDigestWin)) ≤
+      Game.succProbability ((base.uniformPrefixes a b).bind fun H => H.fullPairExperiment s
+        fun rho pk => (C.publicPairWitness s H rho pk).map fun o =>
+          (o.bind (H.openFullWitness s pk)).isSome) +
+      Game.succProbability ((base.uniformPrefixes a b).bind fun H => H.fullPairExperiment s
+        fun rho pk => (C.publicPairSigning s H rho pk).map fun r =>
+          H.terminalRepresentativeMatch r.trial.publicKey r.writes) := by
+  refine (C.freshMask_freshDigest_le_ambient s base a b).trans (add_le_add_left ?_ _)
+  refine Game.succProbability_bind_mono_on_support _ fun H _ => ?_
+  unfold Xofs.fullPairExperiment Xofs.keyExperiment
+  refine Game.succProbability_bind_mono_on_support _ fun seed _ => ?_
+  cases h : H.keyGen s seed with
+  | none => exact le_rfl
+  | some keys =>
+    obtain ⟨rho, sk, ha, _, hd, _, _⟩ := privateKey_of_keyGen h
+    have seed_eq : (fun i : Fin 32 => rho.toList[i.val]!) = rho := funext fun i => by
+      simp only [FixedBytes.toList, List.length_ofFn, getElem!_pos, i.isLt, List.getElem_ofFn]
+    simpa only [hd, ha, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.getD_some,
+      seed_eq] using Game.succProbability_mono (C.ambient_le_witness s H rho sk.publicKey ha)
+
+end QuantumSigningForger
+
+end Cslib.Crypto.MLDSA.FIPS204
+
+end

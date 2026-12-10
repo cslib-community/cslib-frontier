@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
+import CslibFrontier.Crypto.Computational.MLDSA.FIPS204NTT
 import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
-meta import CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
+meta import CslibFrontier.Crypto.Computational.MLDSA.FIPS204NTT
 meta import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
 
 /-!
