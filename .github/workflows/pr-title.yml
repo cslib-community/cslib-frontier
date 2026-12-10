@@ -1,13 +1,16 @@
 name: PR title
 
+# Runs only when a title is edited. The `pr-notices` job of `lean_action_ci.yml` runs the same
+# check when a pull request is opened or pushed to (#13766).
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [edited]
 
 permissions: {}
 
 jobs:
   check-title:
+    if: github.event.changes.title != null
     runs-on: ${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -16,7 +19,7 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
           set -e
-          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$'; then
+          if ! grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$' <<<"$TITLE"; then
             echo "PR title must look like 'feat(Scope): description' with no trailing period."
             echo "Got: $TITLE"
             exit 1

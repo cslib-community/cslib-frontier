@@ -65,6 +65,7 @@ PR_NOTICE_NAMES = frozenset({
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
     "Unused pure-lemma imports (advisory)",
+    "PR title",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
 # base commit, which `full_check.py` passes as `BASE` instead.
@@ -909,7 +910,9 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertEqual(set(steps), PR_NOTICE_NAMES)
         for name, step in steps.items():
             with self.subTest(step=name):
-                self.assertEqual(step.get("continue-on-error"), "true")
+                # The title check is the one step that may fail the job.
+                self.assertEqual(step.get("continue-on-error"),
+                                 None if name == "PR title" else "true")
                 self.assertIn("timeout-minutes", step)
         self.assertIn("--fetch-deps", steps["PR description names (advisory)"]["run"])
 
