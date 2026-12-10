@@ -1949,5 +1949,106 @@ class NativeLeanTests(unittest.TestCase):
         self.assertIn("tools/Tool.lean", broken.stdout + broken.stderr)
 
 
+class PrePrTests(unittest.TestCase):
+    def _init_repo(self, root: Path) -> str:
+        for cmd in (
+            ["git", "init", "-q"],
+            ["git", "config", "user.email", "t@example.com"],
+            ["git", "config", "user.name", "t"],
+        ):
+            subprocess.run(cmd, cwd=root, check=True)
+        (root / "CslibFrontier").mkdir(parents=True)
+        (root / "CslibFrontier/Mod.lean").write_text("theorem t : True := trivial\n")
+        subprocess.run(["git", "add", "."], cwd=root, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=root, check=True)
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=root, check=True)
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    def test_pre_pr_rejects_incompatible_flags(self):
+        for flag in ("--lint-only", "--focused", "--no-full-fallback"):
+            with self.subTest(flag=flag), patch("sys.stderr", io.StringIO()), \
+                    self.assertRaises(SystemExit) as raised:
+                quick.main(["--pre-pr", flag], root=Path("."))
+            self.assertEqual(raised.exception.code, 2)
+
+    def test_pre_pr_orchestrates_blocking_skips_and_advisories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_sha = self._init_repo(root)
+            (root / "CslibFrontier/Mod.lean").write_text("theorem t : True := trivial\n-- edit\n")
+            (root / "AGENTS.md").write_text("# Instructions\n")
+
+            seen_checks: list[tuple[str, list[str]]] = []
+            seen_advisories: list[tuple[str, list[str]]] = []
+
+            def fake_run_check(_root, command, label, **_kwargs):
+                seen_checks.append((label, command))
+                return 0
+
+            real_run = subprocess.run
+
+            def fake_subproc(command, **kwargs):
+                if command and command[0] == "git":
+                    return real_run(command, **kwargs)
+                seen_advisories.append((command[2], command))
+                return subprocess.CompletedProcess(command, 0, stdout="Long proof notice\n", stderr="")
+
+            # Unbuilt tree: runs source-only changed_files + hygiene, skips built tools, surfaces advisories.
+            buf = io.StringIO()
+            with patch.object(quick, "run_check", side_effect=fake_run_check), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", buf):
+                rc = quick.run_pre_pr(root, "origin/main")
+            self.assertEqual(rc, 0)
+            out = buf.getvalue()
+            self.assertIn(f"Pre-PR check against merge base {base_sha}; 1 changed Lean file(s).", out)
+            self.assertIn("Long proof notice", out)
+            self.assertIn("skip  dead code", out)
+            self.assertIn("skip  mk_all --check", out)
+            self.assertIn("skip  parallel definitions", out)
+            self.assertEqual(
+                [lbl for lbl, _ in seen_checks],
+                ["source hygiene (changed files)", "changed-file lints (--source-only)"],
+            )
+            self.assertIn("--check-metadata", seen_checks[0][1])
+            self.assertIn("CslibFrontier/Mod.lean", seen_checks[0][1])
+            self.assertEqual([s for s, _ in seen_advisories], ["scripts/proof_lengths.py"])
+
+            # Built tree + packages + fresh frontier_lint binary: invokes all checks and propagates failure.
+            (root / ".lake/build/lib/lean").mkdir(parents=True)
+            (root / ".lake/packages").mkdir(parents=True)
+            (root / ".lake/build/bin").mkdir(parents=True)
+            fbin = root / ".lake/build/bin/frontier_lint"
+            fbin.write_text("#!/bin/sh\n")
+            fbin.chmod(0o755)
+            seen_checks.clear()
+            seen_advisories.clear()
+
+            def fail_dead_code(_root, command, label, **_kwargs):
+                seen_checks.append((label, command))
+                return 1 if "dead-code" in command else 0
+
+            with patch.object(quick, "run_check", side_effect=fail_dead_code), \
+                 patch.object(quick.subprocess, "run", side_effect=fake_subproc), \
+                 patch("sys.stdout", io.StringIO()):
+                rc = quick.run_pre_pr(root, "origin/main")
+            self.assertEqual(rc, 1)
+            self.assertEqual(
+                [lbl for lbl, _ in seen_checks],
+                [
+                    "source hygiene (changed files)",
+                    "changed-file lints (--no-build-check)",
+                    "dead code (changed files)",
+                    "mk_all --check",
+                ],
+            )
+            self.assertEqual(
+                [s for s, _ in seen_advisories],
+                ["scripts/proof_lengths.py", "scripts/parallel_defs.py"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
