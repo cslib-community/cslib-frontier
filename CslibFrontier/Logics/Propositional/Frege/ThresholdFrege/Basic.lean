@@ -1877,10 +1877,6 @@ private theorem derive_shift_row {n r t₀ K : ℕ} (hr : r < n + 1) (ht₀ : t�
       · exact eFin.mem (hB k hlt)
       · rw [ha_eq, hb_eq]; exact hmFin
 
-/-- Inductive step `I(r) ⊢ I(r + 1)` for pigeon `r < n + 1`:
-builds the shifted table
-`H(r, t, k) := ¬Th_k(occRowFrom r t) ∨ Th_{k+1}(occRowFrom (r + 1) t) ∨ pigeonPrefix r t`
-for `t = n, n - 1, …, 0` and `k = 0, …, n`, then cuts `H(r, 0, r)` with `I(r)`. -/
 private theorem subSize_or_single_atLeast_occRowFrom_le (n r : ℕ) (hr : r ≤ n + 1) (m : ℕ) :
     (TCFormula.or [.atLeast m (occRowFrom n r hr 0)]).subSize ≤ 3 * (n + 1) ^ 2 + 10 := by
   rw [subSize_or_cons, subSize_or_nil, subSize_atLeast_eq_or]
@@ -1889,6 +1885,10 @@ private theorem subSize_or_single_atLeast_occRowFrom_le (n r : ℕ) (hr : r ≤ 
   have hmul : n * (n + 2) = n * n + 2 * n := by ring
   omega
 
+/-- Inductive step `I(r) ⊢ I(r + 1)` for pigeon `r < n + 1`:
+builds the shifted table
+`H(r, t, k) := ¬Th_k(occRowFrom r t) ∨ Th_{k+1}(occRowFrom (r + 1) t) ∨ pigeonPrefix r t`
+for `t = n, n - 1, …, 0` and `k = 0, …, n`, then cuts `H(r, 0, r)` with `I(r)`. -/
 private theorem derive_level_step {n r : ℕ} (hr : r < n + 1)
     (st : DepthProof (phpHypotheses n) 3)
     (hIr : .or [.atLeast r (occRowFrom n r (Nat.le_of_lt hr) 0)] ∈ st.lines) :

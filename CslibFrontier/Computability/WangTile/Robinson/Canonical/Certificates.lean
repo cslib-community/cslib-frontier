@@ -723,7 +723,8 @@ private def checkCol (a b c d : Seams) : Bool :=
   Nat.beq a.north b.south && Nat.beq b.north c.south && Nat.beq c.north d.south
 
 private def checkSide (x0 x1 x2 x3 : Nat) (row : Nat × Nat × Nat × Nat) : Bool :=
-  Nat.beq x0 row.1 && Nat.beq x1 row.2.1 && Nat.beq x2 row.2.2.1 && Nat.beq x3 row.2.2.2
+  let (e0, e1, e2, e3) := row
+  Nat.beq x0 e0 && Nat.beq x1 e1 && Nat.beq x2 e2 && Nat.beq x3 e3
 
 private def checkQuad (p : Index) (c00 c10 c01 c11 : Node) : Bool :=
   Nat.beq c00.parent.val (childBlock p 0 0).val &&

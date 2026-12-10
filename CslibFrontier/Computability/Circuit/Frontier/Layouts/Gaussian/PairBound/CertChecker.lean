@@ -36,13 +36,14 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.targetI`: fixed-point scale `10 ^ 8` and rational
   problem constants.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.forceNat`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindInt`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.forceInt`: strict kernel WHNF forcing barriers.
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindInt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ible`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.iblt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.intEq`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.imax`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.imin`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.cdiv`: strict `Int`/`Bool` arithmetic helpers.
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.cdiv`: `Int`/`Bool` arithmetic helpers.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Ival`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindIval`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ivConst`,
@@ -66,7 +67,6 @@ while avoiding analytic imports in the certificate shards.
   interval evaluators.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.BoxI`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.boxEq`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.evalBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.rootBoxI`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarRegion`,
@@ -88,7 +88,6 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.floorSqrt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ceilSqrt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ExpectationKind`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.hintScale`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.expectationOfKind`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.planarOfHint`: planar witnesses computed
   from the choices recorded in a step.
@@ -542,17 +541,6 @@ structure BoxI where
     intEq a0 a0' && intEq a1 a1' && intEq b0 b0' && intEq b1 b1' &&
     intEq r0 r0' && intEq r1 r1' && intEq o10 o10' && intEq o11 o11' &&
     intEq o20 o20' && intEq o21 o21' && intEq t0 t0' && intEq t1 t1'
-
-/-- Force all `12` coordinates of a `BoxI` to literals in kernel WHNF (`bindBox b k = k b`). -/
-@[expose] def bindBox {α : Type} (b : BoxI) (k : BoxI → α) : α :=
-  BoxI.casesOn b fun a0 a1 b0 b1 r0 r1 o10 o11 o20 o21 t0 t1 =>
-    bindInt a0 fun a0' => bindInt a1 fun a1' =>
-    bindInt b0 fun b0' => bindInt b1 fun b1' =>
-    bindInt r0 fun r0' => bindInt r1 fun r1' =>
-    bindInt o10 fun o10' => bindInt o11 fun o11' =>
-    bindInt o20 fun o20' => bindInt o21 fun o21' =>
-    bindInt t0 fun t0' => bindInt t1 fun t1' =>
-    k ⟨a0', a1', b0', b1', r0', r1', o10', o11', o20', o21', t0', t1'⟩
 
 /-- Force an `Int` to a literal in kernel WHNF before continuing (`forceInt x k = k x`). -/
 @[expose] def forceInt {α : Type} (x : Int) (k : Int → α) : α :=
@@ -1942,10 +1930,6 @@ inductive ExpectationKind
   | corr
   deriving DecidableEq, Repr
 
-/-- Scale of the multipliers `lam`, `lamM` and `rxy` in a planar step: they are given in units of
-`10 ^ (-4)`, so a step multiplies them by `hintScale` to reach `certScale`. -/
-@[expose] def hintScale : Int := 10000
-
 /-- The tightest `ExpectationBound` of the requested kind that `checkCexOk` accepts, computed from
 enclosures of `|K₀₁| ^ 2` and `K₀₀ K₁₁`. -/
 @[expose] def expectationOfKind {α : Type} (kind : ExpectationKind) (sqK01 kk : Ival)
@@ -1965,9 +1949,9 @@ enclosures of `|K₀₁| ^ 2` and `K₀₀ K₁₁`. -/
     k (.correlation hi rhoLo rhoHi)
 
 /-- The planar witness that a step abbreviates: the table indices and the multipliers `lam`,
-`lamM` and `rxy` (in units of `1 / hintScale`) are given, and the bounds on `√D`, the expansion
-point for `D ^ (-3 / 2)`, the interior bound on `1 / √(det K)` and the expectation bound are the
-tightest integers that `chkPlanar` accepts on `b`. All fields are literals in kernel WHNF. -/
+`lamM` and `rxy` (in units of `10 ^ (-4)`, multiplied by `10000` to reach `certScale`) are given,
+and the bounds on `√D`, the expansion point for `D ^ (-3 / 2)`, the interior bound on `1 / √(det K)`
+and the expectation bound are the tightest integers that `chkPlanar` accepts on `b`. -/
 @[expose] def planarOfHint (b : BoxI) (interior : Bool) (kind : ExpectationKind)
     (ia ib ic0 ic1 ic2 ic3 lam lamM rxy : Nat) : PlanarStep :=
   let one := ivConst certScale
