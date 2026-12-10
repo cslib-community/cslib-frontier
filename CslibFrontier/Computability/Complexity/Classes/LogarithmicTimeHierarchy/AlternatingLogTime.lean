@@ -80,13 +80,14 @@ decides it within time `c₁ * (Nat.log2 |enc a| + 1) + c₂` and at most `alt` 
 ## Main results
 
 * `Cslib.Complexity.BoundedAltLogTime_eq_LH`: `BoundedAltLogTime enc = LH enc` for every binary
-  encoding `enc : α ↪ List Bool` (in particular `BoundedAltLogTime encBits = LH encBits`).
+  encoding `enc : α ↪ List Bool` (in particular `BoundedAltLogTime encBits = LH encBits`), the
+  binary-word (`wordLanguage Bool`) case of [Immerman1999, Theorem 5.30].
 
 ## References
 
 * [D. A. M. Barrington, N. Immerman, H. Straubing, *On Uniformity within NC¹*]
   [BarringtonImmermanStraubing1990].
-* [N. Immerman, *Descriptive Complexity*][Immerman1999], Theorem 5.30 (p. 112).
+* [N. Immerman, *Descriptive Complexity*][Immerman1999], Theorem 5.30 (Section 5.5, p. 112).
 * [H. Vollmer, *Introduction to Circuit Complexity*][Vollmer1999].
 -/
 
@@ -247,7 +248,140 @@ configurations remain fixed. -/
   ∀ a, M.RunsInTimeAndAlt (enc a) (t a) alt ∧
     (a ∈ A ↔ M.AcceptsWithin (enc a) (t a) M.initCfg)
 
+/-- A halted configuration is fixed by `RandomAccessAltMachine.next`. -/
+theorem next_of_halted (M : RandomAccessAltMachine k State)
+    (input : List Bool) (b : Bool) {cfg : RandomAccessAltCfg k State}
+    (h : M.IsHalted cfg.state) : M.next input b cfg = cfg := by
+  unfold RandomAccessAltMachine.next
+  rcases h with h | h <;> simp only [h]
+
+/-- A halted configuration is fixed by `RandomAccessAltMachine.stepCoins`. -/
+theorem stepCoins_of_halted (M : RandomAccessAltMachine k State)
+    (input : List Bool) (coins : List Bool) {cfg : RandomAccessAltCfg k State}
+    (h : M.IsHalted cfg.state) : M.stepCoins input coins cfg = cfg := by
+  induction coins with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [RandomAccessAltMachine.stepCoins, next_of_halted M input b h, ih]
+
+/-- `RandomAccessAltMachine.stepCoins` composes along list concatenation. -/
+theorem stepCoins_append (M : RandomAccessAltMachine k State)
+    {input : List Bool} (l₁ l₂ : List Bool) (cfg : RandomAccessAltCfg k State) :
+    M.stepCoins input (l₁ ++ l₂) cfg = M.stepCoins input l₂ (M.stepCoins input l₁ cfg) := by
+  induction l₁ generalizing cfg with
+  | nil => rfl
+  | cons b bs ih => exact ih _
+
+/-- `RandomAccessAltMachine.altCount` adds along list concatenation. -/
+theorem altCount_append (M : RandomAccessAltMachine k State)
+    {input : List Bool} (l₁ l₂ : List Bool) (cfg : RandomAccessAltCfg k State) :
+    M.altCount input (l₁ ++ l₂) cfg =
+      M.altCount input l₁ cfg + M.altCount input l₂ (M.stepCoins input l₁ cfg) := by
+  induction l₁ generalizing cfg with
+  | nil => simp only [List.nil_append, RandomAccessAltMachine.altCount, zero_add,
+      RandomAccessAltMachine.stepCoins]
+  | cons b bs ih =>
+    simp only [List.cons_append, RandomAccessAltMachine.altCount, RandomAccessAltMachine.stepCoins,
+      ih, Nat.add_assoc]
+
+/-- A halted configuration incurs zero further alternations. -/
+theorem altCount_of_halted (M : RandomAccessAltMachine k State)
+    (input : List Bool) (coins : List Bool) {cfg : RandomAccessAltCfg k State}
+    (h : M.IsHalted cfg.state) : M.altCount input coins cfg = 0 := by
+  induction coins with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [RandomAccessAltMachine.altCount, next_of_halted M input b h, ih]
+    rcases h with h | h <;> simp only [RandomAccessAltMachine.altStep, h, Nat.add_zero]
+
+private theorem acceptsWithin_of_accept (M : RandomAccessAltMachine k State)
+    (input : List Bool) (t : ℕ) {cfg : RandomAccessAltCfg k State}
+    (h : M.kind cfg.state = .accept) : M.AcceptsWithin input t cfg := by
+  cases t with
+  | zero => exact h
+  | succ t => simp only [RandomAccessAltMachine.AcceptsWithin, h]
+
+private theorem not_acceptsWithin_of_reject
+    (M : RandomAccessAltMachine k State) (input : List Bool) (t : ℕ)
+    {cfg : RandomAccessAltCfg k State} (h : M.kind cfg.state = .reject) :
+    ¬ M.AcceptsWithin input t cfg := by
+  cases t with
+  | zero => simp only [RandomAccessAltMachine.AcceptsWithin, h, reduceCtorEq, not_false_eq_true]
+  | succ t => simp only [RandomAccessAltMachine.AcceptsWithin, h, not_false_eq_true]
+
+/-- Acceptance within `t₁` steps is monotone in the time bound `t₁ ≤ t₂`. -/
+theorem acceptsWithin_mono (M : RandomAccessAltMachine k State)
+    (input : List Bool) {t₁ t₂ : ℕ} {cfg : RandomAccessAltCfg k State}
+    (ht : t₁ ≤ t₂) (h : M.AcceptsWithin input t₁ cfg) : M.AcceptsWithin input t₂ cfg := by
+  induction t₁ generalizing t₂ cfg with
+  | zero => exact acceptsWithin_of_accept M input t₂ h
+  | succ t₁ ih =>
+    obtain ⟨t₂, rfl⟩ : ∃ m, t₂ = m + 1 := ⟨t₂ - 1, by omega⟩
+    simp only [RandomAccessAltMachine.AcceptsWithin] at h ⊢
+    cases hq : M.kind cfg.state with
+    | accept => trivial
+    | reject => simp only [hq] at h
+    | existential =>
+      simp only [hq] at h
+      exact h.imp fun b hb => ih (by omega) hb
+    | universal =>
+      simp only [hq] at h
+      exact fun b => ih (by omega) (h b)
+
+/-- If every `t₁`-coin path from `cfg` halts, then acceptance within any `t₂` steps already holds
+within `t₁` steps. -/
+theorem acceptsWithin_of_halted_stepCoins
+    (M : RandomAccessAltMachine k State) (input : List Bool) {t₁ t₂ : ℕ}
+    {cfg : RandomAccessAltCfg k State}
+    (hhalt : ∀ coins : List Bool,
+      coins.length = t₁ → M.IsHalted (M.stepCoins input coins cfg).state)
+    (h : M.AcceptsWithin input t₂ cfg) : M.AcceptsWithin input t₁ cfg := by
+  induction t₁ generalizing t₂ cfg with
+  | zero =>
+    rcases hhalt [] rfl with ha | hr
+    · exact ha
+    · exact absurd h (not_acceptsWithin_of_reject M input t₂ hr)
+  | succ t₁ ih =>
+    cases hq : M.kind cfg.state with
+    | accept => exact acceptsWithin_of_accept M input (t₁ + 1) hq
+    | reject => exact absurd h (not_acceptsWithin_of_reject M input t₂ hq)
+    | existential =>
+      cases t₂ with
+      | zero => simp only [RandomAccessAltMachine.AcceptsWithin, hq, reduceCtorEq] at h
+      | succ t₂ =>
+        simp only [RandomAccessAltMachine.AcceptsWithin, hq] at h ⊢
+        obtain ⟨b, hb⟩ := h
+        exact ⟨b, ih (fun bs hbs => hhalt (b :: bs) (by simp only [List.length_cons, hbs])) hb⟩
+    | universal =>
+      cases t₂ with
+      | zero => simp only [RandomAccessAltMachine.AcceptsWithin, hq, reduceCtorEq] at h
+      | succ t₂ =>
+        simp only [RandomAccessAltMachine.AcceptsWithin, hq] at h ⊢
+        intro b
+        exact ih (fun bs hbs => hhalt (b :: bs) (by simp only [List.length_cons, hbs])) (h b)
+
+/-- Extend a machine's time bound from `t₁` to `t₂ ≥ t₁` once every `t₁`-coin path halts within
+`alt` alternations. -/
+theorem stepCoins_altCount_extend
+    (M : RandomAccessAltMachine k State) (input : List Bool) {t₁ t₂ alt : ℕ}
+    {cfg : RandomAccessAltCfg k State} (ht : t₁ ≤ t₂)
+    (h : ∀ coins : List Bool, coins.length = t₁ →
+      M.IsHalted (M.stepCoins input coins cfg).state ∧ M.altCount input coins cfg ≤ alt) :
+    ∀ coins : List Bool, coins.length = t₂ →
+      M.IsHalted (M.stepCoins input coins cfg).state ∧ M.altCount input coins cfg ≤ alt := by
+  intro coins hlen
+  have hsp : coins = coins.take t₁ ++ coins.drop t₁ := (List.take_append_drop t₁ coins).symm
+  have hlen1 : (coins.take t₁).length = t₁ := by rw [List.length_take]; omega
+  obtain ⟨hh, ha⟩ := h _ hlen1
+  rw [hsp, stepCoins_append, stepCoins_of_halted M input _ hh, altCount_append,
+    altCount_of_halted M input _ hh, Nat.add_zero]
+  exact ⟨hh, ha⟩
+
 end RandomAccessAltMachine
+
+open RandomAccessAltMachine (next_of_halted stepCoins_of_halted stepCoins_append altCount_append
+  altCount_of_halted acceptsWithin_mono acceptsWithin_of_halted_stepCoins
+  stepCoins_altCount_extend acceptsWithin_of_accept not_acceptsWithin_of_reject)
 
 /-- **Bounded-alternation logarithmic random-access time (`ATIME_{O(1)}(O(log n))`)**
 [BarringtonImmermanStraubing1990], [Immerman1999, Theorem 5.30]:
@@ -368,118 +502,6 @@ private theorem stepCoins_index_support {k : ℕ} {State : Type} (M : RandomAcce
   | cons b bs ih =>
     obtain ⟨hp', hs'⟩ := index_support_invariant M input b cfg hpos hsupp
     exact ih _ hp' hs'
-
-/-- A halted configuration is fixed by `RandomAccessAltMachine.next`. -/
-theorem next_of_halted {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (b : Bool) {cfg : RandomAccessAltCfg k State}
-    (h : M.IsHalted cfg.state) : M.next input b cfg = cfg := by
-  unfold RandomAccessAltMachine.next
-  rcases h with h | h <;> simp only [h]
-
-/-- A halted configuration is fixed by `RandomAccessAltMachine.stepCoins`. -/
-theorem stepCoins_of_halted {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (coins : List Bool) {cfg : RandomAccessAltCfg k State}
-    (h : M.IsHalted cfg.state) : M.stepCoins input coins cfg = cfg := by
-  induction coins with
-  | nil => rfl
-  | cons b bs ih =>
-    rw [RandomAccessAltMachine.stepCoins, next_of_halted M input b h, ih]
-
-/-- `RandomAccessAltMachine.stepCoins` composes along list concatenation. -/
-theorem stepCoins_append {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    {input : List Bool} (l₁ l₂ : List Bool) (cfg : RandomAccessAltCfg k State) :
-    M.stepCoins input (l₁ ++ l₂) cfg = M.stepCoins input l₂ (M.stepCoins input l₁ cfg) := by
-  induction l₁ generalizing cfg with
-  | nil => rfl
-  | cons b bs ih => exact ih _
-
-/-- `RandomAccessAltMachine.altCount` adds along list concatenation. -/
-theorem altCount_append {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    {input : List Bool} (l₁ l₂ : List Bool) (cfg : RandomAccessAltCfg k State) :
-    M.altCount input (l₁ ++ l₂) cfg =
-      M.altCount input l₁ cfg + M.altCount input l₂ (M.stepCoins input l₁ cfg) := by
-  induction l₁ generalizing cfg with
-  | nil => simp only [List.nil_append, RandomAccessAltMachine.altCount, zero_add,
-      RandomAccessAltMachine.stepCoins]
-  | cons b bs ih =>
-    simp only [List.cons_append, RandomAccessAltMachine.altCount, RandomAccessAltMachine.stepCoins,
-      ih, Nat.add_assoc]
-
-/-- A halted configuration incurs zero further alternations. -/
-theorem altCount_of_halted {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (coins : List Bool) {cfg : RandomAccessAltCfg k State}
-    (h : M.IsHalted cfg.state) : M.altCount input coins cfg = 0 := by
-  induction coins with
-  | nil => rfl
-  | cons b bs ih =>
-    rw [RandomAccessAltMachine.altCount, next_of_halted M input b h, ih]
-    rcases h with h | h <;> simp only [RandomAccessAltMachine.altStep, h, Nat.add_zero]
-
-private theorem acceptsWithin_of_accept {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (t : ℕ) {cfg : RandomAccessAltCfg k State}
-    (h : M.kind cfg.state = .accept) : M.AcceptsWithin input t cfg := by
-  cases t with
-  | zero => exact h
-  | succ t => simp only [RandomAccessAltMachine.AcceptsWithin, h]
-
-private theorem not_acceptsWithin_of_reject {k : ℕ} {State : Type}
-    (M : RandomAccessAltMachine k State) (input : List Bool) (t : ℕ)
-    {cfg : RandomAccessAltCfg k State} (h : M.kind cfg.state = .reject) :
-    ¬ M.AcceptsWithin input t cfg := by
-  cases t with
-  | zero => simp only [RandomAccessAltMachine.AcceptsWithin, h, reduceCtorEq, not_false_eq_true]
-  | succ t => simp only [RandomAccessAltMachine.AcceptsWithin, h, not_false_eq_true]
-
-/-- Acceptance within `t₁` steps is monotone in the time bound `t₁ ≤ t₂`. -/
-theorem acceptsWithin_mono {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) {t₁ t₂ : ℕ} {cfg : RandomAccessAltCfg k State}
-    (ht : t₁ ≤ t₂) (h : M.AcceptsWithin input t₁ cfg) : M.AcceptsWithin input t₂ cfg := by
-  induction t₁ generalizing t₂ cfg with
-  | zero => exact acceptsWithin_of_accept M input t₂ h
-  | succ t₁ ih =>
-    obtain ⟨t₂, rfl⟩ : ∃ m, t₂ = m + 1 := ⟨t₂ - 1, by omega⟩
-    simp only [RandomAccessAltMachine.AcceptsWithin] at h ⊢
-    cases hq : M.kind cfg.state with
-    | accept => trivial
-    | reject => simp only [hq] at h
-    | existential =>
-      simp only [hq] at h
-      exact h.imp fun b hb => ih (by omega) hb
-    | universal =>
-      simp only [hq] at h
-      exact fun b => ih (by omega) (h b)
-
-/-- If every `t₁`-coin path from `cfg` halts, then acceptance within any `t₂` steps already holds
-within `t₁` steps. -/
-theorem acceptsWithin_of_halted_stepCoins {k : ℕ} {State : Type}
-    (M : RandomAccessAltMachine k State) (input : List Bool) {t₁ t₂ : ℕ}
-    {cfg : RandomAccessAltCfg k State}
-    (hhalt : ∀ coins : List Bool,
-      coins.length = t₁ → M.IsHalted (M.stepCoins input coins cfg).state)
-    (h : M.AcceptsWithin input t₂ cfg) : M.AcceptsWithin input t₁ cfg := by
-  induction t₁ generalizing t₂ cfg with
-  | zero =>
-    rcases hhalt [] rfl with ha | hr
-    · exact ha
-    · exact absurd h (not_acceptsWithin_of_reject M input t₂ hr)
-  | succ t₁ ih =>
-    cases hq : M.kind cfg.state with
-    | accept => exact acceptsWithin_of_accept M input (t₁ + 1) hq
-    | reject => exact absurd h (not_acceptsWithin_of_reject M input t₂ hq)
-    | existential =>
-      cases t₂ with
-      | zero => simp only [RandomAccessAltMachine.AcceptsWithin, hq, reduceCtorEq] at h
-      | succ t₂ =>
-        simp only [RandomAccessAltMachine.AcceptsWithin, hq] at h ⊢
-        obtain ⟨b, hb⟩ := h
-        exact ⟨b, ih (fun bs hbs => hhalt (b :: bs) (by simp only [List.length_cons, hbs])) hb⟩
-    | universal =>
-      cases t₂ with
-      | zero => simp only [RandomAccessAltMachine.AcceptsWithin, hq, reduceCtorEq] at h
-      | succ t₂ =>
-        simp only [RandomAccessAltMachine.AcceptsWithin, hq] at h ⊢
-        intro b
-        exact ih (fun bs hbs => hhalt (b :: bs) (by simp only [List.length_cons, hbs])) (h b)
 
 /-! ### Internal `FO(≤, BIT)` packed-stream prefix counting and tape-tracking helpers -/
 
@@ -872,16 +894,7 @@ private theorem realize_optBoolAt {L : Language} {n : ℕ} [Fact (2 ≤ n)] [L.S
     (optBoolAt L h pres bitW s sym).Realize v ↔
       readOptBool (h.realize v).val (fun r => ((pres r).realize v).val)
         (fun r => ((bitW r).realize v).val) (s.realize v).val = sym := by
-  have hpb (w : Fin B → (language L).Term α) :
-      (packedBit L h w s).Realize v ↔
-        readPackedBit (h.realize v).val (fun r => ((w r).realize v).val) (s.realize v).val =
-          true := by
-    rw [realize_packedBit, readPackedBit, decide_eq_true_eq]
-    constructor
-    · rintro ⟨r, b, heq, hbh, hbit⟩
-      exact ⟨r, ⟨b.val, hbh⟩, heq, hbit⟩
-    · rintro ⟨r, b, heq, hbit⟩
-      exact ⟨r, ⟨b.val, lt_trans b.isLt (h.realize v).isLt⟩, heq, b.isLt, hbit⟩
+  have hpb (w : Fin B → (language L).Term α) := realize_packedBit_iff h w s v
   unfold optBoolAt readOptBool
   cases sym with
   | none =>
@@ -1582,6 +1595,27 @@ private noncomputable def phaseFormula {Q S B : ℕ} (eState : State ≃ Fin Q) 
     if mode then Formula.iAlls (Unit ⊕ TraceVar k S B) (valid.imp body)
     else Formula.iExs (Unit ⊕ TraceVar k S B) (valid ⊓ body)
 
+/-- Mode-parameterized `FO(≤, BIT)` simulation sentence for a non-halted initial state
+(`mode = false` existential, `mode = true` universal). -/
+private noncomputable def largeMachineModeSentence {Q S : ℕ} (eState : State ≃ Fin Q)
+    (B alt : ℕ) (mode : Bool) : (language (wordLanguage Bool)).Sentence :=
+  Formula.iExs (Fin 3 ⊕ TraceVar k S B) (
+    let h : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
+      .var (.inr (.inl 0))
+    let T : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
+      .var (.inr (.inl 1))
+    let t0 : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
+      .var (.inr (.inl 2))
+    let tr0 : TraceVar k S B →
+        (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
+      fun p => .var (.inr (.inr p))
+    highestBit (wordLanguage Bool) (max (wordLanguage Bool)) h ⊓
+    Formula.iExs Unit (scaleEq (wordLanguage Bool) B (h.relabel Sum.inl) (.var (.inr ())) ⊓
+      addEq (wordLanguage Bool) (T.relabel Sum.inl) (one (wordLanguage Bool)) (.var (.inr ()))) ⊓
+    t0.equal (zero (wordLanguage Bool)) ⊓
+    stateAtFormula (k := k) eState h tr0 t0 M.q₀ ⊓
+    (phaseFormula M eState alt mode).relabel Sum.inr)
+
 /-- Top-level `FO(≤, BIT)` sentence simulating `M` for `T = B * h - 1` steps and `alt` alternations
 on words of length `n ≥ N₀`. -/
 private noncomputable def largeMachineSentence {Q S : ℕ} (eState : State ≃ Fin Q)
@@ -1589,40 +1623,8 @@ private noncomputable def largeMachineSentence {Q S : ℕ} (eState : State ≃ F
   match M.kind M.q₀ with
   | .accept => ⊤
   | .reject => ⊥
-  | .existential =>
-    Formula.iExs (Fin 3 ⊕ TraceVar k S B) (
-      let h : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        .var (.inr (.inl 0))
-      let T : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        .var (.inr (.inl 1))
-      let t0 : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        .var (.inr (.inl 2))
-      let tr0 : TraceVar k S B →
-          (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        fun p => .var (.inr (.inr p))
-      highestBit (wordLanguage Bool) (max (wordLanguage Bool)) h ⊓
-      Formula.iExs Unit (scaleEq (wordLanguage Bool) B (h.relabel Sum.inl) (.var (.inr ())) ⊓
-        addEq (wordLanguage Bool) (T.relabel Sum.inl) (one (wordLanguage Bool)) (.var (.inr ()))) ⊓
-      t0.equal (zero (wordLanguage Bool)) ⊓
-      stateAtFormula (k := k) eState h tr0 t0 M.q₀ ⊓
-      (phaseFormula M eState alt false).relabel Sum.inr)
-  | .universal =>
-    Formula.iExs (Fin 3 ⊕ TraceVar k S B) (
-      let h : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        .var (.inr (.inl 0))
-      let T : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        .var (.inr (.inl 1))
-      let t0 : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        .var (.inr (.inl 2))
-      let tr0 : TraceVar k S B →
-          (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-        fun p => .var (.inr (.inr p))
-      highestBit (wordLanguage Bool) (max (wordLanguage Bool)) h ⊓
-      Formula.iExs Unit (scaleEq (wordLanguage Bool) B (h.relabel Sum.inl) (.var (.inr ())) ⊓
-        addEq (wordLanguage Bool) (T.relabel Sum.inl) (one (wordLanguage Bool)) (.var (.inr ()))) ⊓
-      t0.equal (zero (wordLanguage Bool)) ⊓
-      stateAtFormula (k := k) eState h tr0 t0 M.q₀ ⊓
-      (phaseFormula M eState alt true).relabel Sum.inr)
+  | .existential => largeMachineModeSentence M (S := S) eState B alt false
+  | .universal => largeMachineModeSentence M (S := S) eState B alt true
 
 /-- Extract the step-by-step configuration history along a coin sequence `coins : ℕ → Bool`. -/
 private def runAt (input : List Bool) (coins : ℕ → Bool) : ℕ → RandomAccessAltCfg k State
@@ -2919,25 +2921,8 @@ private theorem largeMachineSentence_realize_iff {Q S B alt : ℕ} (eState : Sta
   have hmode_branch (mode : Bool)
       (hkq : M.kind M.q₀ = (if mode then .universal else .existential)) :
       M.AcceptsWithin w T M.initCfg ↔
-        Sentence.Realize (L := language (wordLanguage Bool)) (ofWord w hw)
-          (Formula.iExs (Fin 3 ⊕ TraceVar k S B) (
-            let h' : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-              .var (.inr (.inl 0))
-            let T' : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-              .var (.inr (.inl 1))
-            let t0 : (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-              .var (.inr (.inl 2))
-            let tr0 : TraceVar k S B →
-                (language (wordLanguage Bool)).Term (Empty ⊕ (Fin 3 ⊕ TraceVar k S B)) :=
-              fun p => .var (.inr (.inr p))
-            highestBit (wordLanguage Bool) (max (wordLanguage Bool)) h' ⊓
-            Formula.iExs Unit (scaleEq (wordLanguage Bool) B (h'.relabel Sum.inl) (.var (.inr ())) ⊓
-              addEq (wordLanguage Bool) (T'.relabel Sum.inl) (one (wordLanguage Bool))
-                (.var (.inr ()))) ⊓
-            t0.equal (zero (wordLanguage Bool)) ⊓
-            stateAtFormula (k := k) eState h' tr0 t0 M.q₀ ⊓
-            (phaseFormula M eState alt mode).relabel Sum.inr)) := by
-    rw [Sentence.Realize]
+        (largeMachineModeSentence M (S := S) eState B alt mode).Realize (ofWord w hw) := by
+    rw [largeMachineModeSentence, Sentence.Realize]
     fo_simp [and_assoc, ← Fin.val_inj]
     have hparams (u : Fin 3 ⊕ TraceVar k S B → Fin w.length) :
         (2 ^ (u (.inl 0)).val ≤ w.length - 1 ∧ w.length - 1 < 2 ^ ((u (.inl 0)).val + 1) ∧
@@ -3043,18 +3028,8 @@ private theorem BoundedAltLogTime_subset_LH {α : Type} (enc : α ↪ List Bool)
       obtain ⟨hruns0, hacc0⟩ := hdec a
       dsimp only at hruns0 hacc0
       rw [hw_eq] at hruns0 hacc0
-      have hrunsT : M.RunsInTimeAndAlt w T alt := by
-        intro coins hclen
-        have hsplit : coins = coins.take (c₁ * (Nat.log2 w.length + 1) + c₂) ++
-            coins.drop (c₁ * (Nat.log2 w.length + 1) + c₂) := (List.take_append_drop _ _).symm
-        have hlen1 : (coins.take (c₁ * (Nat.log2 w.length + 1) + c₂)).length =
-            c₁ * (Nat.log2 w.length + 1) + c₂ := by
-          rw [List.length_take]
-          omega
-        obtain ⟨hh1, ha1⟩ := hruns0 _ hlen1
-        rw [hsplit, stepCoins_append, stepCoins_of_halted M w _ hh1, altCount_append,
-          altCount_of_halted M w _ hh1, Nat.add_zero]
-        exact ⟨hh1, ha1⟩
+      have hrunsT : M.RunsInTimeAndAlt w T alt :=
+        stepCoins_altCount_extend M w htLeT hruns0
       have haccT : a ∈ A ↔ M.AcceptsWithin w T M.initCfg := by
         rw [hacc0]
         exact ⟨acceptsWithin_mono M w htLeT,
@@ -3672,23 +3647,6 @@ private theorem embed_machine_sim {k : ℕ} {S₁ S₂ : Type}
       | universal => exact forall_congr' fun b => by rw [← mapCfgState, hnext, ih]
   exact ⟨hnext, hstep, halt, hacc⟩
 
-/-- Extend a machine's time bound from `t₁` to `t₂ ≥ t₁` once every `t₁`-coin path halts within
-`alt` alternations. -/
-theorem stepCoins_altCount_extend {k : ℕ} {State : Type}
-    (M : RandomAccessAltMachine k State) (input : List Bool) {t₁ t₂ alt : ℕ}
-    {cfg : RandomAccessAltCfg k State} (ht : t₁ ≤ t₂)
-    (h : ∀ coins : List Bool, coins.length = t₁ →
-      M.IsHalted (M.stepCoins input coins cfg).state ∧ M.altCount input coins cfg ≤ alt) :
-    ∀ coins : List Bool, coins.length = t₂ →
-      M.IsHalted (M.stepCoins input coins cfg).state ∧ M.altCount input coins cfg ≤ alt := by
-  intro coins hlen
-  have hsp : coins = coins.take t₁ ++ coins.drop t₁ := (List.take_append_drop t₁ coins).symm
-  have hlen1 : (coins.take t₁).length = t₁ := by rw [List.length_take]; omega
-  obtain ⟨hh, ha⟩ := h _ hlen1
-  rw [hsp, stepCoins_append, stepCoins_of_halted M input _ hh, altCount_append,
-    altCount_of_halted M input _ hh, Nat.add_zero]
-  exact ⟨hh, ha⟩
-
 /-- Read bit `i` of term `t : NNFTerm m` from `atZero : Bool` and the current work tape symbols. -/
 private def readTermBit {K m : ℕ} (atZero : Bool) (ws : Fin (K + 2) → Option Bool) :
     NNFTerm m → Bool
@@ -3743,15 +3701,49 @@ private theorem altStep_le_one {k : ℕ} {State : Type} (M : RandomAccessAltMach
   unfold RandomAccessAltMachine.altStep
   cases M.kind q₁ <;> cases M.kind q₂ <;> decide
 
-private def DetExRun {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
+private theorem list_split_two {α : Type*} (l : List α) {n m : ℕ} (h : l.length = n + m) :
+    ∃ l₁ l₂, l = l₁ ++ l₂ ∧ l₁.length = n ∧ l₂.length = m :=
+  ⟨l.take n, l.drop n, (List.take_append_drop n l).symm, by rw [List.length_take]; omega,
+    by rw [List.length_drop]; omega⟩
+
+private theorem list_split_cons {α : Type*} (l : List α) {n m : ℕ} (h : l.length = n + 1 + m) :
+    ∃ l₁ b l₂, l = l₁ ++ b :: l₂ ∧ l₁.length = n ∧ l₂.length = m := by
+  obtain ⟨l₁, r, hEq, hl₁, hr⟩ := list_split_two l (n := n) (m := 1 + m) (by omega)
+  cases r with
+  | nil => simp only [List.length_nil] at hr; omega
+  | cons b l₂ =>
+    simp only [List.length_cons] at hr
+    exact ⟨l₁, b, l₂, hEq, hl₁, by omega⟩
+
+private theorem workPos_update_single {k : ℕ} (t : Fin k) (p q r : ℤ) (d : SignType)
+    (h : p + (d : ℤ) = r) :
+    (fun j : Fin k => (if j = t then p else q) + ((if j = t then d else 0 : SignType) : ℤ)) =
+      fun j => if j = t then r else q := by
+  funext j
+  split_ifs <;> simp only [h, SignType.coe_zero, add_zero]
+
+private theorem workPos_update_const {k : ℕ} (t : Fin k) (q r : ℤ) (d : SignType)
+    (h : q + (d : ℤ) = r) :
+    (fun j : Fin k => q + ((if j = t then d else 0 : SignType) : ℤ)) =
+      fun j => if j = t then r else q := by
+  funext j
+  split_ifs <;> simp only [h, SignType.coe_zero, add_zero]
+
+/-- A deterministic (coin-independent) `n`-step phase whose intermediate states share a fixed
+non-halting mode (`isUniv = false` existential, `isUniv = true` universal). -/
+private def DetRun {k : ℕ} {State : Type} (isUniv : Bool) (M : RandomAccessAltMachine k State)
     (input : List Bool) (n : ℕ) (c₁ c₂ : RandomAccessAltCfg k State) : Prop :=
   (∀ bs : List Bool, bs.length = n →
     M.stepCoins input bs c₁ = c₂ ∧
-    M.altCount input bs c₁ ≤ if M.kind c₂.state = .universal then 1 else 0) ∧
+    M.altCount input bs c₁ ≤
+      if M.kind c₂.state = (if isUniv then .existential else .universal) then 1 else 0) ∧
   (∀ rem, M.AcceptsWithin input (n + rem) c₁ ↔ M.AcceptsWithin input rem c₂)
 
-private theorem DetExRun.rfl {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (c : RandomAccessAltCfg k State) : DetExRun M input 0 c c := by
+private abbrev DetExRun {k : ℕ} {State : Type} := @DetRun k State false
+
+private theorem DetRun.rfl {k : ℕ} {State : Type} (isUniv : Bool)
+    (M : RandomAccessAltMachine k State) (input : List Bool) (c : RandomAccessAltCfg k State) :
+    DetRun isUniv M input 0 c c := by
   refine ⟨fun bs hbs => ?_, fun rem => by simp only [zero_add]⟩
   cases bs with
   | nil =>
@@ -3759,65 +3751,74 @@ private theorem DetExRun.rfl {k : ℕ} {State : Type} (M : RandomAccessAltMachin
       and_self]
   | cons _ _ => simp only [List.length_cons] at hbs; omega
 
-private theorem DetExRun.single {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) {c₁ c₂ : RandomAccessAltCfg k State}
-    (hk : M.kind c₁.state = .existential) (hnext : ∀ b, M.next input b c₁ = c₂) :
-    DetExRun M input 1 c₁ c₂ := by
+private theorem DetRun.single {k : ℕ} {State : Type} (isUniv : Bool)
+    (M : RandomAccessAltMachine k State) (input : List Bool)
+    {c₁ c₂ : RandomAccessAltCfg k State}
+    (hk : M.kind c₁.state = if isUniv then .universal else .existential)
+    (hnext : ∀ b, M.next input b c₁ = c₂) :
+    DetRun isUniv M input 1 c₁ c₂ := by
   refine ⟨fun bs hbs => ?_, fun rem => ?_⟩
   · rcases bs with _ | ⟨b, _ | ⟨_, _⟩⟩
     · simp only [List.length_nil] at hbs; omega
     · simp only [RandomAccessAltMachine.stepCoins, RandomAccessAltMachine.altCount, hnext b,
         Nat.add_zero, true_and]
-      cases hq₂ : M.kind c₂.state <;>
-        simp only [RandomAccessAltMachine.altStep, hk, hq₂, ↓reduceIte, le_rfl, Nat.zero_le]
+      cases isUniv <;> cases hq₂ : M.kind c₂.state <;>
+        simp only [RandomAccessAltMachine.altStep, hk, hq₂, Bool.false_eq_true, ↓reduceIte,
+          le_rfl, Nat.zero_le]
     · simp only [List.length_cons] at hbs; omega
   · rw [Nat.add_comm 1 rem, RandomAccessAltMachine.AcceptsWithin, hk]
-    simp only [hnext, exists_const]
+    cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte, hnext, exists_const, forall_const]
 
-private theorem DetExRun.trans {k : ℕ} {State : Type} {M : RandomAccessAltMachine k State}
-    {input : List Bool} {n₁ n₂ : ℕ} {c₁ c₂ c₃ : RandomAccessAltCfg k State}
-    (h₁ : DetExRun M input n₁ c₁ c₂) (h₂ : DetExRun M input n₂ c₂ c₃)
-    (hk₂ : M.kind c₂.state = .existential) :
-    DetExRun M input (n₁ + n₂) c₁ c₃ := by
+private theorem DetRun.trans {k : ℕ} {State : Type} {isUniv : Bool}
+    {M : RandomAccessAltMachine k State} {input : List Bool} {n₁ n₂ : ℕ}
+    {c₁ c₂ c₃ : RandomAccessAltCfg k State}
+    (h₁ : DetRun isUniv M input n₁ c₁ c₂) (h₂ : DetRun isUniv M input n₂ c₂ c₃)
+    (hk₂ : M.kind c₂.state = if isUniv then .universal else .existential) :
+    DetRun isUniv M input (n₁ + n₂) c₁ c₃ := by
   refine ⟨fun bs hbs => ?_, fun rem => ?_⟩
-  · have hsp : bs = bs.take n₁ ++ bs.drop n₁ := (List.take_append_drop n₁ bs).symm
-    have hlen₁ : (bs.take n₁).length = n₁ := by rw [List.length_take]; omega
-    have hlen₂ : (bs.drop n₁).length = n₂ := by rw [List.length_drop]; omega
-    obtain ⟨hs₁, ha₁⟩ := h₁.1 _ hlen₁
-    obtain ⟨hs₂, ha₂⟩ := h₂.1 _ hlen₂
+  · obtain ⟨bs₁, bs₂, hsp, hlen₁, hlen₂⟩ := list_split_two bs hbs
+    obtain ⟨hs₁, ha₁⟩ := h₁.1 bs₁ hlen₁
+    obtain ⟨hs₂, ha₂⟩ := h₂.1 bs₂ hlen₂
     rw [hk₂] at ha₁
-    simp only [reduceCtorEq, ↓reduceIte, Nat.le_zero] at ha₁
-    rw [hsp, stepCoins_append, hs₁, hs₂, altCount_append, hs₁, ha₁, zero_add]
+    have ha₁0 : M.altCount input bs₁ c₁ = 0 := by
+      cases isUniv <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq, Nat.le_zero] at ha₁ <;>
+        exact ha₁
+    rw [hsp, stepCoins_append, hs₁, hs₂, altCount_append, hs₁, ha₁0, zero_add]
     exact ⟨_root_.rfl, ha₂⟩
   · rw [Nat.add_assoc, h₁.2, h₂.2]
 
-private theorem DetExRun.iterate_sum {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (stride : ℕ → ℕ) (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
-    (hk : ∀ i < r, M.kind (cfg i).state = .existential)
-    (hstep : ∀ i < r, DetExRun M input (stride i) (cfg i) (cfg (i + 1))) :
-    DetExRun M input (∑ i ∈ Finset.range r, stride i) (cfg 0) (cfg r) := by
+private theorem DetRun.iterate_sum {k : ℕ} {State : Type} (isUniv : Bool)
+    (M : RandomAccessAltMachine k State) (input : List Bool) (stride : ℕ → ℕ)
+    (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
+    (hk : ∀ i < r, M.kind (cfg i).state = if isUniv then .universal else .existential)
+    (hstep : ∀ i < r, DetRun isUniv M input (stride i) (cfg i) (cfg (i + 1))) :
+    DetRun isUniv M input (∑ i ∈ Finset.range r, stride i) (cfg 0) (cfg r) := by
   induction r with
-  | zero => simpa only [Finset.range_zero, Finset.sum_empty] using DetExRun.rfl M input (cfg 0)
+  | zero =>
+    simpa only [Finset.range_zero, Finset.sum_empty] using DetRun.rfl isUniv M input (cfg 0)
   | succ r ih =>
     rw [Finset.sum_range_succ]
     exact (ih (fun i hi => hk i (Nat.lt_succ_of_lt hi))
       (fun i hi => hstep i (Nat.lt_succ_of_lt hi))).trans
       (hstep r (Nat.lt_succ_self r)) (hk r (Nat.lt_succ_self r))
 
-private theorem DetExRun.iterate {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (stride : ℕ) (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
-    (hk : ∀ i < r, M.kind (cfg i).state = .existential)
-    (hstep : ∀ i < r, DetExRun M input stride (cfg i) (cfg (i + 1))) :
-    DetExRun M input (stride * r) (cfg 0) (cfg r) := by
+private theorem DetRun.iterate {k : ℕ} {State : Type} (isUniv : Bool)
+    (M : RandomAccessAltMachine k State) (input : List Bool) (stride : ℕ)
+    (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
+    (hk : ∀ i < r, M.kind (cfg i).state = if isUniv then .universal else .existential)
+    (hstep : ∀ i < r, DetRun isUniv M input stride (cfg i) (cfg (i + 1))) :
+    DetRun isUniv M input (stride * r) (cfg 0) (cfg r) := by
   simpa only [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_comm] using
-    DetExRun.iterate_sum M input (fun _ => stride) cfg r hk hstep
+    DetRun.iterate_sum isUniv M input (fun _ => stride) cfg r hk hstep
 
-private theorem DetExRun.iterate_down {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
-    (input : List Bool) (stride : ℕ) (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
-    (hk : ∀ i < r, M.kind (cfg (i + 1)).state = .existential)
-    (hstep : ∀ i < r, DetExRun M input stride (cfg (i + 1)) (cfg i)) :
-    DetExRun M input (stride * r) (cfg r) (cfg 0) := by
-  have h := DetExRun.iterate M input stride (fun i => cfg (r - i)) r
+private theorem DetRun.iterate_down {k : ℕ} {State : Type} (isUniv : Bool)
+    (M : RandomAccessAltMachine k State) (input : List Bool) (stride : ℕ)
+    (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
+    (hk : ∀ i < r, M.kind (cfg (i + 1)).state = if isUniv then .universal else .existential)
+    (hstep : ∀ i < r, DetRun isUniv M input stride (cfg (i + 1)) (cfg i)) :
+    DetRun isUniv M input (stride * r) (cfg r) (cfg 0) := by
+  have h := DetRun.iterate isUniv M input stride (fun i => cfg (r - i)) r
     (fun i hi => by
       rw [show r - i = (r - 1 - i) + 1 by omega]
       exact hk (r - 1 - i) (by omega))
@@ -3827,6 +3828,33 @@ private theorem DetExRun.iterate_down {k : ℕ} {State : Type} (M : RandomAccess
       rw [h1, h2]
       exact hstep (r - 1 - i) (by omega))
   simpa only [Nat.sub_zero, Nat.sub_self] using h
+
+private theorem DetExRun.single {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
+    (input : List Bool) {c₁ c₂ : RandomAccessAltCfg k State}
+    (hk : M.kind c₁.state = .existential) (hnext : ∀ b, M.next input b c₁ = c₂) :
+    DetExRun M input 1 c₁ c₂ :=
+  DetRun.single false M input hk hnext
+
+private theorem DetExRun.iterate_sum {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
+    (input : List Bool) (stride : ℕ → ℕ) (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
+    (hk : ∀ i < r, M.kind (cfg i).state = .existential)
+    (hstep : ∀ i < r, DetExRun M input (stride i) (cfg i) (cfg (i + 1))) :
+    DetExRun M input (∑ i ∈ Finset.range r, stride i) (cfg 0) (cfg r) :=
+  DetRun.iterate_sum false M input stride cfg r hk hstep
+
+private theorem DetExRun.iterate {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
+    (input : List Bool) (stride : ℕ) (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
+    (hk : ∀ i < r, M.kind (cfg i).state = .existential)
+    (hstep : ∀ i < r, DetExRun M input stride (cfg i) (cfg (i + 1))) :
+    DetExRun M input (stride * r) (cfg 0) (cfg r) :=
+  DetRun.iterate false M input stride cfg r hk hstep
+
+private theorem DetExRun.iterate_down {k : ℕ} {State : Type} (M : RandomAccessAltMachine k State)
+    (input : List Bool) (stride : ℕ) (cfg : ℕ → RandomAccessAltCfg k State) (r : ℕ)
+    (hk : ∀ i < r, M.kind (cfg (i + 1)).state = .existential)
+    (hstep : ∀ i < r, DetExRun M input stride (cfg (i + 1)) (cfg i)) :
+    DetExRun M input (stride * r) (cfg r) (cfg 0) :=
+  DetRun.iterate_down false M input stride cfg r hk hstep
 
 private theorem halted_detPrefix_spec {k : ℕ} {State : Type}
     (M : RandomAccessAltMachine k State) (input : List Bool) {n Ttot alt : ℕ}
@@ -3845,7 +3873,7 @@ private theorem halted_detPrefix_spec {k : ℕ} {State : Type}
   refine ⟨stepCoins_altCount_extend M input hT (fun bs hbs => ?_), ?_⟩
   · obtain ⟨hs, ha⟩ := hrun.1 bs hbs
     rw [hs]
-    simp only [hne_univ, ↓reduceIte] at ha
+    simp only [Bool.false_eq_true, ↓reduceIte, hne_univ] at ha
     exact ⟨hhalt, Nat.le_trans ha (Nat.zero_le _)⟩
   · rw [show Ttot = n + (Ttot - n) by omega, hrun.2]
     cases res with
@@ -3877,78 +3905,83 @@ private abbrev binMachine {K m : ℕ} {ψ₁ ψ₂ : NNF m} (isUniv : Bool)
         { nextState := .inr (.inr a.nextState), indexWrite := a.indexWrite,
           indexDir := a.indexDir, workWrite := a.workWrite, workDir := a.workDir } }
 
+private theorem binMachine_branch_spec {K m : ℕ} {ψ' : NNF m} {S : Type}
+    (M : RandomAccessAltMachine (K + 2) S) (C' : CompiledNNF K m ψ') (f : C'.State → S)
+    (hkind : ∀ q, M.kind (f q) = C'.M.kind q)
+    (htr : ∀ q ib is ws b, M.tr (f q) ib is ws b =
+      let a := C'.M.tr q ib is ws b
+      { nextState := f a.nextState, indexWrite := a.indexWrite, indexDir := a.indexDir,
+        workWrite := a.workWrite, workDir := a.workDir })
+    {w : List Bool} (hw : 2 ≤ w.length) {env : Fin m → Fin w.length}
+    {cfg : RandomAccessAltCfg (K + 2) S} {c' : RandomAccessAltCfg (K + 2) C'.State}
+    (hst' : c'.state = C'.M.q₀)
+    (hvalid : ValidEnvCfg K m (Nat.size (w.length - 1)) w.length env c')
+    {Ttot altMax : ℕ} (ht : C'.cL * Nat.size (w.length - 1) + C'.c0 ≤ Ttot)
+    (halt_le : C'.alt ≤ altMax) :
+    (∀ bs : List Bool, bs.length = Ttot →
+      M.IsHalted (M.stepCoins w bs (mapCfgState f c')).state ∧
+      M.altStep cfg.state (mapCfgState f c').state + M.altCount w bs (mapCfgState f c') ≤
+        altMax + 1) ∧
+    (M.AcceptsWithin w Ttot (mapCfgState f c') ↔ ψ'.eval w hw env) := by
+  have hem := embed_machine_sim C'.M M f hkind htr w
+  obtain ⟨hruns, hacc⟩ := C'.spec w hw env c' hst' hvalid
+  refine ⟨fun bs hbs => ?_, ?_⟩
+  · rw [hem.2.1 bs c', hem.2.2.1 bs c']
+    obtain ⟨hh, ha⟩ := stepCoins_altCount_extend C'.M w ht hruns bs hbs
+    have h1 := altStep_le_one M cfg.state (mapCfgState f c').state
+    exact ⟨by simpa only [RandomAccessAltMachine.IsHalted, mapCfgState, hkind] using hh, by omega⟩
+  · rw [hem.2.2.2, ← hacc]
+    exact ⟨acceptsWithin_of_halted_stepCoins C'.M w (fun bs hbs => (hruns bs hbs).1),
+      acceptsWithin_mono C'.M w ht⟩
+
 private theorem compileBin_spec {K m : ℕ} {ψ₁ ψ₂ : NNF m} (isUniv : Bool)
     (C₁ : CompiledNNF K m ψ₁) (C₂ : CompiledNNF K m ψ₂) :
     CompiledNNFSpec (binMachine isUniv C₁ C₂) (max C₁.cL C₂.cL) (max C₁.c0 C₂.c0 + 1)
       (max C₁.alt C₂.alt + 1) (if isUniv then .and ψ₁ ψ₂ else .or ψ₁ ψ₂) := by
   intro w hw env cfg L hst hvalid
   set M := binMachine isUniv C₁ C₂
-  have hem1 := embed_machine_sim C₁.M M (fun q => .inr (.inl q)) (fun _ => rfl)
-    (fun _ _ _ _ _ => rfl) w
-  have hem2 := embed_machine_sim C₂.M M (fun q => .inr (.inr q)) (fun _ => rfl)
-    (fun _ _ _ _ _ => rfl) w
   have hlive : M.kind cfg.state = .existential ∨ M.kind cfg.state = .universal := by
-    rw [hst]; cases isUniv with
+    rw [hst]
+    cases isUniv with
     | false => exact Or.inl rfl
     | true => exact Or.inr rfl
-  have hnext_b (b : Bool) : M.next w b cfg =
-      if b then mapCfgState (fun q => .inr (.inr q))
-        { state := C₂.M.q₀, indexTape := cfg.indexTape, indexPos := cfg.indexPos,
-          workTapes := cfg.workTapes, workTapePos := cfg.workTapePos, steps := cfg.steps + 1 }
-      else mapCfgState (fun q => .inr (.inl q))
-        { state := C₁.M.q₀, indexTape := cfg.indexTape, indexPos := cfg.indexPos,
-          workTapes := cfg.workTapes, workTapePos := cfg.workTapePos,
-          steps := cfg.steps + 1 } := by
-    have hn := stayAction_next M w b cfg
-      (if b then .inr (.inr C₂.M.q₀) else .inr (.inl C₁.M.q₀)) hlive (by rw [hst])
-    rw [hn]
-    cases b <;> rfl
   set cfg1 : RandomAccessAltCfg (K + 2) C₁.State :=
     { state := C₁.M.q₀, indexTape := cfg.indexTape, indexPos := cfg.indexPos,
       workTapes := cfg.workTapes, workTapePos := cfg.workTapePos, steps := cfg.steps + 1 }
   set cfg2 : RandomAccessAltCfg (K + 2) C₂.State :=
     { state := C₂.M.q₀, indexTape := cfg.indexTape, indexPos := cfg.indexPos,
       workTapes := cfg.workTapes, workTapePos := cfg.workTapePos, steps := cfg.steps + 1 }
-  obtain ⟨hruns1, hacc1⟩ := C₁.spec w hw env cfg1 rfl hvalid
-  obtain ⟨hruns2, hacc2⟩ := C₂.spec w hw env cfg2 rfl hvalid
+  have hnext_b (b : Bool) : M.next w b cfg =
+      if b then mapCfgState (fun q => .inr (.inr q)) cfg2
+      else mapCfgState (fun q => .inr (.inl q)) cfg1 := by
+    have hn := stayAction_next M w b cfg
+      (if b then .inr (.inr C₂.M.q₀) else .inr (.inl C₁.M.q₀)) hlive (by rw [hst])
+    rw [hn]
+    cases b <;> rfl
   have ht1 : C₁.cL * L + C₁.c0 ≤ max C₁.cL C₂.cL * L + max C₁.c0 C₂.c0 :=
     Nat.add_le_add (Nat.mul_le_mul_right L (le_max_left _ _)) (le_max_left _ _)
   have ht2 : C₂.cL * L + C₂.c0 ≤ max C₁.cL C₂.cL * L + max C₁.c0 C₂.c0 :=
     Nat.add_le_add (Nat.mul_le_mul_right L (le_max_right _ _)) (le_max_right _ _)
+  obtain ⟨hbr1, hacc1'⟩ := binMachine_branch_spec M C₁ (fun q => .inr (.inl q))
+    (fun _ => rfl) (fun _ _ _ _ _ => rfl) hw (cfg := cfg) (c' := cfg1) rfl hvalid ht1
+    (le_max_left _ _)
+  obtain ⟨hbr2, hacc2'⟩ := binMachine_branch_spec M C₂ (fun q => .inr (.inr q))
+    (fun _ => rfl) (fun _ _ _ _ _ => rfl) hw (cfg := cfg) (c' := cfg2) rfl hvalid ht2
+    (le_max_right _ _)
   constructor
   · intro coins hlen
     cases coins with
-    | nil => simp only [List.length_nil] at hlen; omega
+    | nil =>
+      simp only [List.length_nil] at hlen
+      omega
     | cons b bs =>
       simp only [List.length_cons] at hlen
       have hbs : bs.length = max C₁.cL C₂.cL * L + max C₁.c0 C₂.c0 := by omega
       simp only [RandomAccessAltMachine.stepCoins, RandomAccessAltMachine.altCount, hnext_b]
       cases b with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [hem1.2.1 bs cfg1, hem1.2.2.1 bs cfg1]
-        obtain ⟨hh, ha⟩ := stepCoins_altCount_extend C₁.M w ht1 hruns1 bs hbs
-        have h1 := altStep_le_one M cfg.state (mapCfgState (fun q => .inr (.inl q)) cfg1).state
-        refine ⟨by simpa only [RandomAccessAltMachine.IsHalted, mapCfgState] using hh, ?_⟩
-        have := le_max_left C₁.alt C₂.alt; omega
-      | true =>
-        simp only [↓reduceIte]
-        rw [hem2.2.1 bs cfg2, hem2.2.2.1 bs cfg2]
-        obtain ⟨hh, ha⟩ := stepCoins_altCount_extend C₂.M w ht2 hruns2 bs hbs
-        have h1 := altStep_le_one M cfg.state (mapCfgState (fun q => .inr (.inr q)) cfg2).state
-        refine ⟨by simpa only [RandomAccessAltMachine.IsHalted, mapCfgState] using hh, ?_⟩
-        have := le_max_right C₁.alt C₂.alt; omega
-  · have hacc1' : M.AcceptsWithin w (max C₁.cL C₂.cL * L + max C₁.c0 C₂.c0)
-        (mapCfgState (fun q => .inr (.inl q)) cfg1) ↔ ψ₁.eval w hw env := by
-      rw [hem1.2.2.2, ← hacc1]
-      exact ⟨acceptsWithin_of_halted_stepCoins C₁.M w (fun bs hbs => (hruns1 bs hbs).1),
-        acceptsWithin_mono C₁.M w ht1⟩
-    have hacc2' : M.AcceptsWithin w (max C₁.cL C₂.cL * L + max C₁.c0 C₂.c0)
-        (mapCfgState (fun q => .inr (.inr q)) cfg2) ↔ ψ₂.eval w hw env := by
-      rw [hem2.2.2.2, ← hacc2]
-      exact ⟨acceptsWithin_of_halted_stepCoins C₂.M w (fun bs hbs => (hruns2 bs hbs).1),
-        acceptsWithin_mono C₂.M w ht2⟩
-    have hsum : max C₁.cL C₂.cL * L + (max C₁.c0 C₂.c0 + 1) =
+      | false => simpa only [Bool.false_eq_true, ↓reduceIte] using hbr1 bs hbs
+      | true => simpa only [↓reduceIte] using hbr2 bs hbs
+  · have hsum : max C₁.cL C₂.cL * L + (max C₁.c0 C₂.c0 + 1) =
         (max C₁.cL C₂.cL * L + max C₁.c0 C₂.c0) + 1 := by omega
     change M.AcceptsWithin w (max C₁.cL C₂.cL * L + (max C₁.c0 C₂.c0 + 1)) cfg ↔ _
     rw [hsum, RandomAccessAltMachine.AcceptsWithin, hst]
@@ -3958,7 +3991,8 @@ private theorem compileBin_spec {K m : ℕ} {ψ₁ ψ₂ : NNF m} (isUniv : Bool
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, NNF.eval]
       exact ⟨fun ⟨b, hb⟩ => by
-          rw [hnext_b b] at hb; cases b with
+          rw [hnext_b b] at hb
+          cases b with
           | false => exact Or.inl (hacc1'.mp hb)
           | true => exact Or.inr (hacc2'.mp hb),
         fun h => h.elim (fun h1 => ⟨false, by rw [hnext_b false]; exact hacc1'.mpr h1⟩)
@@ -3968,7 +4002,8 @@ private theorem compileBin_spec {K m : ℕ} {ψ₁ ψ₂ : NNF m} (isUniv : Bool
       refine ⟨fun hall => ⟨hacc1'.mp ?_, hacc2'.mp ?_⟩, fun h b => ?_⟩
       · simpa only [hnext_b false, Bool.false_eq_true, ↓reduceIte] using hall false
       · simpa only [hnext_b true, ↓reduceIte] using hall true
-      · rw [hnext_b b]; cases b with
+      · rw [hnext_b b]
+        cases b with
         | false => exact hacc1'.mpr h.1
         | true => exact hacc2'.mpr h.2
 
@@ -4228,43 +4263,35 @@ private theorem compileQuant_rewind_done {K m : ℕ} {ψ : NNF (m + 1)} (isUniv 
     congr 1; funext j; split_ifs <;>
       simp only [SignType.coe_zero, SignType.coe_one, add_zero, neg_add_cancel])
 
-private theorem compileQuant_rewind_run {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
+private theorem compileQuant_rewind_det {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
     (C : CompiledNNF K (m + 1) ψ) {w : List Bool} {env : Fin m → Fin w.length}
     {cfg : RandomAccessAltCfg (K + 2) (QuantState ⊕ C.State)} {tm : Fin (K + 2)}
     (ht0_ne_tm : (⟨0, by omega⟩ : Fin (K + 2)) ≠ tm)
     (hvalid : ValidEnvCfg K m (Nat.size (w.length - 1)) w.length env cfg)
-    (k' : ℕ) (hk' : k' ≤ Nat.size (w.length - 1)) (val st : ℕ) (bs : List Bool)
-    (hbs : bs.length = k') :
-    (quantMachine isUniv C ⟨0, by omega⟩ tm).stepCoins w bs
-        (quantRewindCfg cfg ⟨0, by omega⟩ tm (Nat.size (w.length - 1)) val ((k' : ℤ) - 1) st) =
-      quantRewindCfg cfg ⟨0, by omega⟩ tm (Nat.size (w.length - 1)) val (-1) (st + k') ∧
-    (quantMachine isUniv C ⟨0, by omega⟩ tm).altCount w bs
-        (quantRewindCfg cfg ⟨0, by omega⟩ tm (Nat.size (w.length - 1)) val ((k' : ℤ) - 1) st) =
-      0 := by
-  induction k' generalizing st bs with
-  | zero =>
-    cases bs with
-    | nil => simp only [RandomAccessAltMachine.stepCoins, RandomAccessAltMachine.altCount,
-        Nat.cast_zero, zero_sub, add_zero, and_self]
-    | cons _ _ => simp only [List.length_cons] at hbs; omega
-  | succ k' ih =>
-    set t0 : Fin (K + 2) := ⟨0, by omega⟩
-    set L := Nat.size (w.length - 1)
-    cases bs with
-    | nil => simp only [List.length_nil] at hbs; omega
-    | cons b bs =>
-      simp only [List.length_cons] at hbs
-      have hstep := compileQuant_rewind_step isUniv C ht0_ne_tm hvalid val k'
-        (show k' < L by omega) b st
-      change (quantMachine isUniv C t0 tm).next w b (quantRewindCfg cfg t0 tm L val (k' : ℤ) st) =
-        quantRewindCfg cfg t0 tm L val ((k' : ℤ) - 1) (st + 1) at hstep
-      have hcast : ((k' + 1 : ℕ) : ℤ) - 1 = (k' : ℤ) := by push_cast; omega
-      rw [hcast]
-      obtain ⟨hs, ha⟩ := ih (st := st + 1) (bs := bs) (hk' := by omega) (hbs := by omega)
-      simp only [RandomAccessAltMachine.stepCoins, RandomAccessAltMachine.altCount, hstep]
-      refine ⟨by rw [hs]; congr 1; omega, ?_⟩
-      rw [ha, Nat.add_zero]
-      exact quantMachine_altStep_same isUniv C t0 tm _ _ (Or.inl rfl) (Or.inl rfl)
+    (val st : ℕ) :
+    DetRun isUniv (quantMachine isUniv C ⟨0, by omega⟩ tm) w (Nat.size (w.length - 1) + 1)
+      (quantRewindCfg cfg ⟨0, by omega⟩ tm (Nat.size (w.length - 1)) val
+        ((Nat.size (w.length - 1) : ℤ) - 1) st)
+      (mapCfgState Sum.inr
+        (quantExitCfg C cfg ⟨0, by omega⟩ tm (Nat.size (w.length - 1)) val
+          (st + Nat.size (w.length - 1) + 1))) := by
+  set t0 : Fin (K + 2) := ⟨0, by omega⟩
+  set L := Nat.size (w.length - 1)
+  set M := quantMachine isUniv C t0 tm
+  have hloop : DetRun isUniv M w L
+      (quantRewindCfg cfg t0 tm L val ((L : ℤ) - 1) st)
+      (quantRewindCfg cfg t0 tm L val (-1) (st + L)) := by
+    have h := DetRun.iterate_down isUniv M w 1
+      (fun k' => quantRewindCfg cfg t0 tm L val ((k' : ℤ) - 1) (st + (L - k'))) L
+      (fun _ _ => _root_.rfl) fun k' hk' => DetRun.single isUniv M w _root_.rfl fun b => by
+        rw [show ((k' + 1 : ℕ) : ℤ) - 1 = (k' : ℤ) by push_cast; omega,
+          compileQuant_rewind_step isUniv C ht0_ne_tm hvalid val k' hk' b _,
+          show st + (L - (k' + 1)) + 1 = st + (L - k') by omega]
+    simpa only [Nat.one_mul, Nat.sub_self, add_zero, Nat.cast_zero, zero_sub, Nat.sub_zero] using h
+  exact hloop.trans
+    (DetRun.single isUniv M w _root_.rfl
+      (fun b => compileQuant_rewind_done isUniv C ht0_ne_tm hvalid val (st + L) b))
+    _root_.rfl
 
 private theorem compileQuant_check_step {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
     (C : CompiledNNF K (m + 1) ψ) {w : List Bool} (hw : 2 ≤ w.length) {env : Fin m → Fin w.length}
@@ -4483,104 +4510,54 @@ private theorem compileQuant_runs {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
   set M := quantMachine isUniv C t0 tm
   have ht0_ne_tm : t0 ≠ tm := Fin.ne_of_val_ne (Nat.zero_ne_add_one m)
   have hem := embed_machine_sim C.M M Sum.inr (fun _ => rfl) (fun _ _ _ _ _ => rfl) w
-  have hcfg_eq : cfg = quantGuessCfg cfg t0 tm 0 0 .eq cfg.steps :=
-    quantGuessCfg_init_eq isUniv hm C hst hvalid
-  have htotal : (C.cL + 2) * L + (C.c0 + 2) = L + 1 + (L + 1) + (C.cL * L + C.c0) := by ring
-  have hsp1 : coins = coins.take L ++ coins.drop L := (List.take_append_drop L coins).symm
-  set bs₁ := coins.take L
-  set rem1 := coins.drop L
-  have hbs₁ : bs₁.length = L := by
-    rw [List.length_take]
-    omega
-  have hrem1 : rem1.length = 1 + (L + 1) + (C.cL * L + C.c0) := by
-    rw [List.length_drop]
-    omega
-  cases hrem1_eq : rem1 with
-  | nil =>
-    simp only [hrem1_eq, List.length_nil] at hrem1
-    omega
-  | cons b_chk rem2 =>
-    rw [hrem1_eq, List.length_cons] at hrem1
-    obtain ⟨hgs, hga⟩ := compileQuant_guess_run isUniv C ht0_ne_tm hvalid 0 (Nat.zero_le L) 0
-      (by simp only [pow_zero, Nat.zero_lt_one]) cfg.steps bs₁
-      (by simpa only [Nat.sub_zero] using hbs₁)
-    simp only [zero_add, pow_zero, mul_one, Nat.sub_zero] at hgs hga
-    change M.stepCoins w bs₁ (quantGuessCfg cfg t0 tm 0 0 .eq cfg.steps) = _ at hgs
-    change M.altCount w bs₁ (quantGuessCfg cfg t0 tm 0 0 .eq cfg.steps) = 0 at hga
-    have hchk := compileQuant_check_step isUniv C hw ht0_ne_tm hvalid
-      (hbs₁ ▸ lsbValue_lt bs₁) b_chk (cfg.steps + L)
-    by_cases hv : lsbValue bs₁ < w.length
-    · simp only [hv, ↓reduceIte] at hchk
-      set bs₂ := rem2.take (L + 1)
-      set bs₃ := rem2.drop (L + 1)
-      have hbs₂ : bs₂.length = L + 1 := by
-        rw [List.length_take]
-        omega
-      have hbs₃ : bs₃.length = C.cL * L + C.c0 := by
-        rw [List.length_drop]
-        omega
-      have hne : bs₂ ≠ [] := List.ne_nil_of_length_pos (by omega)
-      set bs₂a := bs₂.dropLast
-      set b_end := bs₂.getLast hne
-      have hbs₂_eq : bs₂ = bs₂a ++ [b_end] := (List.dropLast_append_getLast hne).symm
-      have hbs₂a : bs₂a.length = L := by
-        rw [hbs₂_eq, List.length_append, List.length_singleton] at hbs₂
-        omega
-      obtain ⟨hrs, hra⟩ := compileQuant_rewind_run isUniv C ht0_ne_tm hvalid L le_rfl (lsbValue bs₁)
-        (cfg.steps + L + 1) bs₂a hbs₂a
-      have hdone := compileQuant_rewind_done isUniv C ht0_ne_tm hvalid (lsbValue bs₁)
-        (cfg.steps + L + 1 + L) b_end
-      have hfull : coins = (bs₁ ++ b_chk :: (bs₂a ++ [b_end])) ++ bs₃ := by
-        rw [hsp1, hrem1_eq, ← List.take_append_drop (L + 1) rem2, ← hbs₂_eq]
-        simp only [List.append_assoc, List.cons_append]
-        rfl
-      have hst' : M.stepCoins w (bs₁ ++ b_chk :: (bs₂a ++ [b_end])) cfg =
-          mapCfgState Sum.inr
-            (quantExitCfg C cfg t0 tm L (lsbValue bs₁) (cfg.steps + L + 1 + L + 1)) := by
-        conv_lhs => rw [hcfg_eq]
-        rw [stepCoins_append, hgs, RandomAccessAltMachine.stepCoins, hchk,
-          stepCoins_append, hrs, RandomAccessAltMachine.stepCoins, hdone,
-          RandomAccessAltMachine.stepCoins]
-      have halt' : M.altCount w (bs₁ ++ b_chk :: (bs₂a ++ [b_end])) cfg ≤ 1 := by
-        conv_lhs => rw [hcfg_eq]
-        rw [altCount_append, hga, hgs, zero_add, RandomAccessAltMachine.altCount, hchk]
-        rw [show M.altStep
-            (quantGuessCfg cfg t0 tm L (lsbValue bs₁) (foldCmp (lsbValue bs₁) (w.length - 1) L)
-              (cfg.steps + L)).state
-            (quantRewindCfg cfg t0 tm L (lsbValue bs₁) ((L : ℤ) - 1) (cfg.steps + L + 1)).state =
-            0 from quantMachine_altStep_same isUniv C t0 tm _ _ (Or.inr ⟨_, rfl⟩) (Or.inl rfl),
-          zero_add, altCount_append, hra, hrs, zero_add, RandomAccessAltMachine.altCount, hdone,
-          RandomAccessAltMachine.altCount, Nat.add_zero]
-        exact altStep_le_one M _ _
-      obtain ⟨hrunsC, _⟩ := C.spec w hw (Fin.snoc env ⟨lsbValue bs₁, hv⟩) _ rfl
-        (compileQuant_valid_exit hm C hvalid hv _)
-      obtain ⟨hhC, haC⟩ := hrunsC bs₃ hbs₃
-      have haC' : C.M.altCount w bs₃
-          (quantExitCfg C cfg t0 tm L (lsbValue bs₁) (cfg.steps + L + 1 + L + 1)) ≤ C.alt := haC
-      rw [hfull, stepCoins_append, hst', hem.2.1, altCount_append, hst', hem.2.2.1]
-      exact ⟨by simpa only [RandomAccessAltMachine.IsHalted, mapCfgState] using hhC, by omega⟩
-    · simp only [hv, ↓reduceIte] at hchk
-      have hfull' : coins = (bs₁ ++ [b_chk]) ++ rem2 := by
-        rw [hsp1, hrem1_eq]
-        simp only [List.append_assoc, List.singleton_append]
-      have hst' : M.stepCoins w (bs₁ ++ [b_chk]) cfg =
-          { (quantGuessCfg cfg t0 tm L (lsbValue bs₁) .gt (cfg.steps + L)) with
-            state := if isUniv then .inl .acc else .inl .rej, steps := cfg.steps + L + 1 } := by
-        conv_lhs => rw [hcfg_eq]
-        rw [stepCoins_append, hgs, RandomAccessAltMachine.stepCoins, hchk,
-          RandomAccessAltMachine.stepCoins]
-      have halt' : M.altCount w (bs₁ ++ [b_chk]) cfg = 0 := by
-        conv_lhs => rw [hcfg_eq]
-        rw [altCount_append, hga, hgs, zero_add, RandomAccessAltMachine.altCount, hchk,
-          RandomAccessAltMachine.altCount, Nat.add_zero]
-        unfold RandomAccessAltMachine.altStep
-        cases isUniv <;> rfl
-      have hhalt_rej : M.IsHalted (if isUniv then .inl .acc else .inl .rej) := by
-        cases isUniv <;> simp only [RandomAccessAltMachine.IsHalted, M,
-          Bool.false_eq_true, ↓reduceIte, true_or, or_true]
-      rw [hfull', stepCoins_append, hst', stepCoins_of_halted M w _ hhalt_rej,
-        altCount_append, hst', halt', altCount_of_halted M w _ hhalt_rej]
-      exact ⟨hhalt_rej, Nat.zero_le _⟩
+  have hcfg_eq := quantGuessCfg_init_eq isUniv hm C hst hvalid
+  obtain ⟨bs₁, b_chk, rem2, hsp1, hbs₁, hrem2⟩ := list_split_cons coins
+    (n := L) (m := (L + 1) + (C.cL * L + C.c0)) (by rw [hlen]; ring)
+  obtain ⟨hgs, hga⟩ := compileQuant_guess_run isUniv C ht0_ne_tm hvalid 0 (Nat.zero_le L) 0
+    (by simp only [pow_zero, Nat.zero_lt_one]) cfg.steps bs₁
+    (by simpa only [Nat.sub_zero] using hbs₁)
+  simp only [zero_add, pow_zero, mul_one, Nat.sub_zero] at hgs hga
+  change M.stepCoins w bs₁ (quantGuessCfg cfg t0 tm 0 0 .eq cfg.steps) = _ at hgs
+  change M.altCount w bs₁ (quantGuessCfg cfg t0 tm 0 0 .eq cfg.steps) = 0 at hga
+  have hchk := compileQuant_check_step isUniv C hw ht0_ne_tm hvalid
+    (hbs₁ ▸ lsbValue_lt bs₁) b_chk (cfg.steps + L)
+  rw [hsp1, hcfg_eq, stepCoins_append, hgs, altCount_append, hga, hgs, zero_add]
+  by_cases hv : lsbValue bs₁ < w.length
+  · simp only [hv, ↓reduceIte] at hchk
+    obtain ⟨bs₂, bs₃, hsp2, hbs₂, hbs₃⟩ := list_split_two rem2 hrem2
+    obtain ⟨hrs, hra⟩ := (compileQuant_rewind_det isUniv C ht0_ne_tm hvalid (lsbValue bs₁)
+      (cfg.steps + L + 1)).1 bs₂ hbs₂
+    obtain ⟨hrunsC, _⟩ := C.spec w hw (Fin.snoc env ⟨lsbValue bs₁, hv⟩) _ rfl
+      (compileQuant_valid_exit hm C hvalid hv _)
+    obtain ⟨hhC, haC⟩ := hrunsC bs₃ hbs₃
+    have haC' : C.M.altCount w bs₃
+        (quantExitCfg C cfg t0 tm L (lsbValue bs₁) (cfg.steps + L + 1 + L + 1)) ≤ C.alt := haC
+    have hra' : M.altCount w bs₂
+        (quantRewindCfg cfg t0 tm L (lsbValue bs₁) ((L : ℤ) - 1) (cfg.steps + L + 1)) ≤ 1 :=
+      hra.trans (by split_ifs <;> decide)
+    have hchk_alt : M.altStep
+        (quantGuessCfg cfg t0 tm L (lsbValue bs₁) (foldCmp (lsbValue bs₁) (w.length - 1) L)
+          (cfg.steps + L)).state
+        (quantRewindCfg cfg t0 tm L (lsbValue bs₁) ((L : ℤ) - 1) (cfg.steps + L + 1)).state = 0 :=
+      quantMachine_altStep_same isUniv C t0 tm _ _ (Or.inr ⟨_, rfl⟩) (Or.inl rfl)
+    rw [hsp2, RandomAccessAltMachine.stepCoins, hchk, stepCoins_append, hrs, hem.2.1,
+      RandomAccessAltMachine.altCount, hchk, hchk_alt, zero_add, altCount_append, hrs, hem.2.2.1]
+    exact ⟨by simpa only [RandomAccessAltMachine.IsHalted, mapCfgState] using hhC,
+      (Nat.add_le_add hra' haC').trans (by omega)⟩
+  · simp only [hv, ↓reduceIte] at hchk
+    have hhalt_rej : M.IsHalted (if isUniv then .inl .acc else .inl .rej) := by
+      cases isUniv <;> simp only [RandomAccessAltMachine.IsHalted, M,
+        Bool.false_eq_true, ↓reduceIte, true_or, or_true]
+    have hchk_alt : M.altStep
+        (quantGuessCfg cfg t0 tm L (lsbValue bs₁) (foldCmp (lsbValue bs₁) (w.length - 1) L)
+          (cfg.steps + L)).state
+        (if isUniv then .inl .acc else .inl .rej) = 0 := by
+      unfold RandomAccessAltMachine.altStep
+      cases isUniv <;> rfl
+    rw [RandomAccessAltMachine.stepCoins, hchk, stepCoins_of_halted M w _ hhalt_rej,
+      RandomAccessAltMachine.altCount, hchk, hchk_alt, zero_add,
+      altCount_of_halted M w _ hhalt_rej]
+    exact ⟨hhalt_rej, Nat.zero_le _⟩
 
 private theorem compileQuant_spec {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool) (hm : m < K)
     (C : CompiledNNF K (m + 1) ψ) :
@@ -4594,35 +4571,7 @@ private theorem compileQuant_spec {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
   have ht0_ne_tm : t0 ≠ tm := Fin.ne_of_val_ne (Nat.zero_ne_add_one m)
   have hem := embed_machine_sim C.M M Sum.inr (fun _ => rfl) (fun _ _ _ _ _ => rfl) w
   have hn_lt : w.length - 1 < 2 ^ L := Nat.lt_size_self (w.length - 1)
-  have hcfg_eq : cfg = quantGuessCfg cfg t0 tm 0 0 .eq cfg.steps :=
-    quantGuessCfg_init_eq isUniv hm C hst hvalid
-  have hdet_acc {t : ℕ} {c c' : RandomAccessAltCfg (K + 2) (QuantState ⊕ C.State)}
-      (hk : M.kind c.state = if isUniv then .universal else .existential)
-      (hnext : ∀ b, M.next w b c = c') :
-      M.AcceptsWithin w (t + 1) c ↔ M.AcceptsWithin w t c' := by
-    rw [RandomAccessAltMachine.AcceptsWithin, hk]
-    cases isUniv <;> simp only [Bool.false_eq_true, ↓reduceIte, hnext, exists_const, forall_const]
-  have hrewind_acc (v : ℕ) : ∀ (k' : ℕ), k' ≤ L → ∀ (st rem : ℕ),
-      M.AcceptsWithin w (k' + 1 + rem) (quantRewindCfg cfg t0 tm L v ((k' : ℤ) - 1) st) ↔
-        M.AcceptsWithin w rem
-          (mapCfgState Sum.inr (quantExitCfg C cfg t0 tm L v (st + k' + 1))) := by
-    intro k'
-    induction k' with
-    | zero =>
-      intro _ st rem
-      rw [show 0 + 1 + rem = rem + 1 by omega]
-      simpa only [Nat.cast_zero, zero_sub, add_zero] using
-        hdet_acc (c := quantRewindCfg cfg t0 tm L v (-1) st) rfl
-          (fun b => compileQuant_rewind_done isUniv C ht0_ne_tm hvalid v st b)
-    | succ k' ih =>
-      intro hk' st rem
-      have hcast : ((k' + 1 : ℕ) : ℤ) - 1 = (k' : ℤ) := by
-        push_cast
-        omega
-      rw [hcast, show k' + 1 + 1 + rem = (k' + 1 + rem) + 1 by omega,
-        hdet_acc (c := quantRewindCfg cfg t0 tm L v (k' : ℤ) st) rfl
-          (fun b => compileQuant_rewind_step isUniv C ht0_ne_tm hvalid v k' (by omega) b st)]
-      simpa only [Nat.add_assoc, Nat.add_comm 1 k'] using ih (by omega) (st + 1) rem
+  have hcfg_eq := quantGuessCfg_init_eq isUniv hm C hst hvalid
   have hleaf_acc (bs₁ : List Bool) (hbs₁ : bs₁.length = L) :
       M.AcceptsWithin w (1 + (L + 1) + (C.cL * L + C.c0))
         (quantGuessCfg cfg t0 tm L (lsbValue bs₁) (foldCmp (lsbValue bs₁) (w.length - 1) L)
@@ -4631,14 +4580,17 @@ private theorem compileQuant_spec {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
       else isUniv = true := by
     have hchk (b : Bool) := compileQuant_check_step isUniv C hw ht0_ne_tm hvalid
       (hbs₁ ▸ lsbValue_lt bs₁) b (cfg.steps + L)
-    rw [show 1 + (L + 1) + (C.cL * L + C.c0) = (L + 1 + (C.cL * L + C.c0)) + 1 by omega]
     by_cases hv : lsbValue bs₁ < w.length
     · simp only [hv, ↓reduceDIte, ↓reduceIte] at hchk ⊢
-      rw [hdet_acc rfl hchk, hrewind_acc (lsbValue bs₁) L le_rfl (cfg.steps + L + 1) _, hem.2.2.2]
+      have hdet := (DetRun.single isUniv M w _root_.rfl hchk).trans
+        (compileQuant_rewind_det isUniv C ht0_ne_tm hvalid (lsbValue bs₁) (cfg.steps + L + 1))
+        _root_.rfl
+      rw [hdet.2, hem.2.2.2]
       exact (C.spec w hw (Fin.snoc env ⟨lsbValue bs₁, hv⟩) _ rfl
         (compileQuant_valid_exit hm C hvalid hv _)).2
     · simp only [hv, ↓reduceDIte, ↓reduceIte] at hchk ⊢
-      rw [hdet_acc rfl hchk]
+      rw [show 1 + (L + 1) + (C.cL * L + C.c0) = 1 + ((L + 1) + (C.cL * L + C.c0)) by omega,
+        (DetRun.single isUniv M w _root_.rfl hchk).2]
       cases isUniv with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, iff_false]
@@ -4658,8 +4610,7 @@ private theorem compileQuant_spec {K m : ℕ} {ψ : NNF (m + 1)} (isUniv : Bool)
     refine ⟨fun ⟨bs, hbs, ha⟩ => ?_, fun ⟨j, hj⟩ => ?_⟩
     · rw [hleaf_acc bs hbs] at ha
       by_cases hv : lsbValue bs < w.length
-      · simp only [hv, ↓reduceDIte] at ha
-        exact ⟨⟨lsbValue bs, hv⟩, ha⟩
+      · simp only [hv, ↓reduceDIte] at ha; exact ⟨⟨lsbValue bs, hv⟩, ha⟩
       · simp only [hv, ↓reduceDIte, Bool.false_eq_true] at ha
     · refine ⟨lowBits L j.val, length_lowBits L j.val, ?_⟩
       rw [hleaf_acc _ (length_lowBits L j.val)]
@@ -5132,16 +5083,17 @@ private def bitRewCfg {K : ℕ} (cfg : RandomAccessAltCfg (K + 2) BitState)
 private def bitFlippedTape (L c j : ℕ) (z : ℤ) : Option Bool :=
   if 0 ≤ z ∧ z < j then some true else tapeBits L c z
 
-private theorem compileBit_prefix_run {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t₂ : NNFTerm m)
+private theorem compileBit_copy_run {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t₂ : NNFTerm m)
     {w : List Bool} (hw : 2 ≤ w.length) {env : Fin m → Fin w.length}
     {cfg : RandomAccessAltCfg (K + 2) BitState}
     (hst : cfg.state = (bitMachine (K := K) pos t₁ t₂ ⟨0, by omega⟩ ⟨K + 1, by omega⟩).q₀)
     (hvalid : ValidEnvCfg K m (Nat.size (w.length - 1)) w.length env cfg) :
     DetExRun (bitMachine (K := K) pos t₁ t₂ ⟨0, by omega⟩ ⟨K + 1, by omega⟩) w
-      (2 * Nat.size (w.length - 1) + 2) cfg
-      (bitRewCfg cfg ⟨K + 1, by omega⟩ (Nat.size (w.length - 1)) (t₁.eval env) .decScan 0 0
+      (Nat.size (w.length - 1) + 1) cfg
+      (bitRewCfg cfg ⟨K + 1, by omega⟩ (Nat.size (w.length - 1)) (t₁.eval env) .rewind
+        ((Nat.size (w.length - 1) : ℤ) - 1) ((Nat.size (w.length - 1) : ℤ) - 1)
         (tapeBits (Nat.size (w.length - 1)) (t₂.eval env))
-        (cfg.steps + 2 * Nat.size (w.length - 1) + 2)) := by
+        (cfg.steps + Nat.size (w.length - 1) + 1)) := by
   let t0 : Fin (K + 2) := ⟨0, by omega⟩
   let tS : Fin (K + 2) := ⟨K + 1, by omega⟩
   set L := Nat.size (w.length - 1)
@@ -5151,9 +5103,7 @@ private theorem compileBit_prefix_run {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t
   have ht0_ne_tS : t0 ≠ tS := Fin.ne_of_val_ne (Nat.zero_ne_add_one K)
   have hcfg_eq : cfg = bitCopyCfg cfg tS u v 0 cfg.steps := by
     have hp := validEnvCfg_workTapePos_zero hvalid
-    have hi1 := hvalid.1
-    have hi2 := hvalid.2.1
-    have hrest := hvalid.2.2.2.2.2
+    obtain ⟨hi1, hi2, _, _, _, hrest⟩ := hvalid
     cases cfg
     dsimp only at hst hi1 hi2 hp hrest
     simp only [bitCopyCfg, decide_true, Nat.cast_zero]
@@ -5168,90 +5118,99 @@ private theorem compileBit_prefix_run {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t
         exact (hrest tS (show m + 1 ≤ K + 1 by omega)).2 z
       · rfl
     · exact funext hp
-  have hcopy_step (i : ℕ) (hi : i < L) (b : Bool) (st : ℕ) :
-      M.next w b (bitCopyCfg cfg tS u v i st) = bitCopyCfg cfg tS u v (i + 1) (st + 1) := by
-    unfold RandomAccessAltMachine.next
-    simp only [M, bitCopyCfg]
-    have hagree : ∀ j : Fin (K + 2), j.val ≤ m →
-        (if j = tS then tapeBits i v else cfg.workTapes j) (i : ℤ) = cfg.workTapes j (i : ℤ) :=
-      fun j hj => by
-        have hne : j ≠ tS := Fin.ne_of_val_ne (by dsimp only [tS]; omega)
-        simp only [hne, ↓reduceIte]
-    have ht0_some : (if t0 = tS then tapeBits i v else cfg.workTapes t0) (i : ℤ) =
-        some ((w.length - 1).testBit i) := by
-      rw [hagree t0 (Nat.zero_le m), hvalid.2.2.2.1 i, tapeBits_at hi]
-    have hb1 := readTermBit_of_validEnvCfg_on hw hvalid hi hagree t₁
-    have hb2 := readTermBit_of_validEnvCfg_on hw hvalid hi hagree t₂
-    simp only [ht0_some, hb1, hb2, Nat.succ_ne_zero, decide_false, SignType.coe_one,
-      Nat.cast_add, Nat.cast_one]
-    congr 1
-    · exact tapeBits_update_bit
-    · funext j
-      by_cases hj : j = tS
-      · subst hj
-        simp only [Function.update_self, ↓reduceIte]
-        exact tapeBits_update_bit
-      · simp only [Function.update_of_ne hj, hj, ↓reduceIte, Function.update_eq_self]
-  have hcopy_to_rew (b : Bool) (st : ℕ) :
-      M.next w b (bitCopyCfg cfg tS u v L st) =
-        bitRewCfg cfg tS L u .rewind ((L : ℤ) - 1) ((L : ℤ) - 1) (tapeBits L v) (st + 1) := by
+  have hcopy : DetExRun M w L (bitCopyCfg cfg tS u v 0 cfg.steps)
+      (bitCopyCfg cfg tS u v L (cfg.steps + L)) := by
+    simpa only [Nat.one_mul, add_zero] using
+      DetExRun.iterate M w 1 (fun i => bitCopyCfg cfg tS u v i (cfg.steps + i)) L
+        (fun _ _ => _root_.rfl) fun i hi => DetExRun.single M w _root_.rfl fun b => by
+          unfold RandomAccessAltMachine.next
+          simp only [M, bitCopyCfg]
+          have hagree : ∀ j : Fin (K + 2), j.val ≤ m →
+              (if j = tS then tapeBits i v else cfg.workTapes j) (i : ℤ) =
+                cfg.workTapes j (i : ℤ) := fun j hj => by
+            simp only [Fin.ne_of_val_ne (by dsimp only [tS]; omega : j.val ≠ tS.val), ↓reduceIte]
+          have ht0_some : (if t0 = tS then tapeBits i v else cfg.workTapes t0) (i : ℤ) =
+              some ((w.length - 1).testBit i) := by
+            rw [hagree t0 (Nat.zero_le m), hvalid.2.2.2.1 i, tapeBits_at hi]
+          have hb1 := readTermBit_of_validEnvCfg_on hw hvalid hi hagree t₁
+          have hb2 := readTermBit_of_validEnvCfg_on hw hvalid hi hagree t₂
+          simp only [ht0_some, hb1, hb2, Nat.succ_ne_zero, decide_false, SignType.coe_one,
+            Nat.cast_add, Nat.cast_one]
+          congr 1
+          · exact tapeBits_update_bit
+          · funext j
+            by_cases hj : j = tS
+            · subst hj
+              simpa only [Function.update_self, ↓reduceIte] using tapeBits_update_bit
+            · simp only [Function.update_of_ne hj, hj, ↓reduceIte, Function.update_eq_self]
+  have hcopy_to_rew (b : Bool) :
+      M.next w b (bitCopyCfg cfg tS u v L (cfg.steps + L)) =
+        bitRewCfg cfg tS L u .rewind ((L : ℤ) - 1) ((L : ℤ) - 1) (tapeBits L v)
+          (cfg.steps + L + 1) := by
     unfold RandomAccessAltMachine.next
     have hw0 : (if t0 = tS then tapeBits L v else cfg.workTapes t0) (L : ℤ) = none := by
       simp only [ht0_ne_tS, ↓reduceIte]
       rw [hvalid.2.2.2.1 L, tapeBits_none (by omega)]
     simp only [M, bitCopyCfg, hw0, bitRewCfg, SignType.coe_neg_one, Function.update_eq_self]
     congr 1
-    funext j
-    split_ifs <;> simp only [SignType.coe_zero, SignType.coe_neg_one, add_zero, sub_eq_add_neg]
-  have hrew_step (i : ℕ) (hi : i < L) (b : Bool) (st : ℕ) :
-      M.next w b (bitRewCfg cfg tS L u .rewind (i : ℤ) (i : ℤ) (tapeBits L v) st) =
-        bitRewCfg cfg tS L u .rewind ((i : ℤ) - 1) ((i : ℤ) - 1) (tapeBits L v) (st + 1) := by
-    unfold RandomAccessAltMachine.next
-    have his : tapeBits L u (i : ℤ) = some (u.testBit i) := tapeBits_at hi
-    simp only [M, bitRewCfg]
-    rw [his]
-    simp only [← his, Function.update_eq_self]
-    congr 1
-    funext j
-    split_ifs <;> simp only [SignType.coe_zero, SignType.coe_neg_one, add_zero, sub_eq_add_neg]
-  have hrew_done (b : Bool) (st : ℕ) :
-      M.next w b (bitRewCfg cfg tS L u .rewind (-1) (-1) (tapeBits L v) st) =
-        bitRewCfg cfg tS L u .decScan 0 0 (tapeBits L v) (st + 1) := by
-    unfold RandomAccessAltMachine.next
-    have his : tapeBits L u (-1 : ℤ) = none := tapeBits_none (by omega)
-    simp only [M, bitRewCfg]
-    rw [his]
-    simp only [← his, SignType.coe_one, Function.update_eq_self]
-    congr 1
-    funext j
-    split_ifs <;> simp only [SignType.coe_zero, SignType.coe_one, add_zero, neg_add_cancel]
-  have hcopy : DetExRun M w L (bitCopyCfg cfg tS u v 0 cfg.steps)
-      (bitCopyCfg cfg tS u v L (cfg.steps + L)) := by
-    simpa only [Nat.one_mul, add_zero] using
-      DetExRun.iterate M w 1 (fun i => bitCopyCfg cfg tS u v i (cfg.steps + i)) L
-        (fun _ _ => _root_.rfl)
-        (fun i hi => DetExRun.single M w _root_.rfl (fun b => hcopy_step i hi b (cfg.steps + i)))
+    exact workPos_update_const tS (L : ℤ) ((L : ℤ) - 1) (-1)
+      (by simp only [SignType.coe_neg_one, sub_eq_add_neg])
+  have hchain := hcopy.trans (DetExRun.single M w _root_.rfl hcopy_to_rew) _root_.rfl
+  rwa [← hcfg_eq] at hchain
+
+private theorem compileBit_rewind_run {K m : ℕ} (pos : Bool) (t₁ t₂ : NNFTerm m)
+    (t0 tS : Fin (K + 2)) (w : List Bool) (cfg : RandomAccessAltCfg (K + 2) BitState)
+    (L u v st : ℕ) :
+    DetExRun (bitMachine pos t₁ t₂ t0 tS) w (L + 1)
+      (bitRewCfg cfg tS L u .rewind ((L : ℤ) - 1) ((L : ℤ) - 1) (tapeBits L v) st)
+      (bitRewCfg cfg tS L u .decScan 0 0 (tapeBits L v) (st + L + 1)) := by
+  set M := bitMachine pos t₁ t₂ t0 tS
   have hrew : DetExRun M w L
-      (bitRewCfg cfg tS L u .rewind ((L : ℤ) - 1) ((L : ℤ) - 1) (tapeBits L v) (cfg.steps + L + 1))
-      (bitRewCfg cfg tS L u .rewind (-1) (-1) (tapeBits L v) (cfg.steps + L + 1 + L)) := by
+      (bitRewCfg cfg tS L u .rewind ((L : ℤ) - 1) ((L : ℤ) - 1) (tapeBits L v) st)
+      (bitRewCfg cfg tS L u .rewind (-1) (-1) (tapeBits L v) (st + L)) := by
     have h := DetExRun.iterate_down M w 1
       (fun k => bitRewCfg cfg tS L u .rewind ((k : ℤ) - 1) ((k : ℤ) - 1) (tapeBits L v)
-        (cfg.steps + L + 1 + (L - k))) L
-      (fun _ _ => _root_.rfl)
-      (fun k hk => DetExRun.single M w _root_.rfl (fun b => by
-        have hcast : ((k + 1 : ℕ) : ℤ) - 1 = (k : ℤ) := by
-          push_cast
-          omega
-        rw [hcast, hrew_step k hk b _,
-          show cfg.steps + L + 1 + (L - (k + 1)) + 1 = cfg.steps + L + 1 + (L - k) by omega]))
+        (st + (L - k))) L
+      (fun _ _ => _root_.rfl) fun k hk => DetExRun.single M w _root_.rfl fun b => by
+        rw [show ((k + 1 : ℕ) : ℤ) - 1 = (k : ℤ) by push_cast; omega]
+        unfold RandomAccessAltMachine.next
+        have his : tapeBits L u (k : ℤ) = some (u.testBit k) := tapeBits_at hk
+        simp only [M, bitRewCfg]; rw [his]
+        simp only [← his, Function.update_eq_self]
+        congr 1
+        · exact workPos_update_single tS (k : ℤ) (L : ℤ) ((k : ℤ) - 1) (-1)
+            (by simp only [SignType.coe_neg_one, sub_eq_add_neg])
+        · omega
     simpa only [Nat.one_mul, Nat.sub_self, add_zero, Nat.cast_zero, zero_sub, Nat.sub_zero] using h
-  have hchain := ((hcopy.trans
-    (DetExRun.single M w _root_.rfl (fun b => hcopy_to_rew b (cfg.steps + L))) _root_.rfl).trans
-    hrew _root_.rfl).trans
-    (DetExRun.single M w _root_.rfl (fun b => hrew_done b (cfg.steps + L + 1 + L))) _root_.rfl
-  rw [show L + 1 + L + 1 = 2 * L + 2 by omega,
-    show cfg.steps + L + 1 + L + 1 = cfg.steps + 2 * L + 2 by omega] at hchain
-  rwa [← hcfg_eq] at hchain
+  have hrew_done (b : Bool) :
+      M.next w b (bitRewCfg cfg tS L u .rewind (-1) (-1) (tapeBits L v) (st + L)) =
+        bitRewCfg cfg tS L u .decScan 0 0 (tapeBits L v) (st + L + 1) := by
+    unfold RandomAccessAltMachine.next
+    have his : tapeBits L u (-1 : ℤ) = none := tapeBits_none (by omega)
+    simp only [M, bitRewCfg]; rw [his]
+    simp only [← his, SignType.coe_one, Function.update_eq_self]
+    congr 1
+    exact workPos_update_single tS (-1) (L : ℤ) 0 1 (by decide)
+  exact hrew.trans (DetExRun.single M w _root_.rfl hrew_done) _root_.rfl
+
+private theorem compileBit_prefix_run {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t₂ : NNFTerm m)
+    {w : List Bool} (hw : 2 ≤ w.length) {env : Fin m → Fin w.length}
+    {cfg : RandomAccessAltCfg (K + 2) BitState}
+    (hst : cfg.state = (bitMachine (K := K) pos t₁ t₂ ⟨0, by omega⟩ ⟨K + 1, by omega⟩).q₀)
+    (hvalid : ValidEnvCfg K m (Nat.size (w.length - 1)) w.length env cfg) :
+    DetExRun (bitMachine (K := K) pos t₁ t₂ ⟨0, by omega⟩ ⟨K + 1, by omega⟩) w
+      (2 * Nat.size (w.length - 1) + 2) cfg
+      (bitRewCfg cfg ⟨K + 1, by omega⟩ (Nat.size (w.length - 1)) (t₁.eval env) .decScan 0 0
+        (tapeBits (Nat.size (w.length - 1)) (t₂.eval env))
+        (cfg.steps + 2 * Nat.size (w.length - 1) + 2)) := by
+  have hchain := (compileBit_copy_run hm pos t₁ t₂ hw hst hvalid).trans
+    (compileBit_rewind_run pos t₁ t₂ ⟨0, by omega⟩ ⟨K + 1, by omega⟩ w cfg
+      (Nat.size (w.length - 1)) (t₁.eval env) (t₂.eval env)
+      (cfg.steps + Nat.size (w.length - 1) + 1)) _root_.rfl
+  simpa only [show Nat.size (w.length - 1) + 1 + (Nat.size (w.length - 1) + 1) =
+      2 * Nat.size (w.length - 1) + 2 by omega,
+    show cfg.steps + Nat.size (w.length - 1) + 1 + Nat.size (w.length - 1) + 1 =
+      cfg.steps + 2 * Nat.size (w.length - 1) + 2 by omega] using hchain
 
 private theorem compileBit_scan_false {K m : ℕ} (pos : Bool) (t₁ t₂ : NNFTerm m)
     (t0 tS : Fin (K + 2)) (w : List Bool) (cfg : RandomAccessAltCfg (K + 2) BitState)
@@ -5340,8 +5299,8 @@ private theorem compileBit_decLoop {K m : ℕ} (pos : Bool) (t₁ t₂ : NNFTerm
         simp only [M, bitRewCfg, ↓reduceIte]; rw [his, hws]
         simp only [← his, SignType.coe_zero, add_zero, Function.update_eq_self]
         congr 1
-        · funext t; split_ifs <;>
-            simp only [SignType.coe_zero, SignType.coe_neg_one, add_zero, sub_eq_add_neg]
+        · exact workPos_update_single tS (k' : ℤ) (L : ℤ) ((k' : ℤ) - 1) (-1)
+            (by simp only [SignType.coe_neg_one, sub_eq_add_neg])
         · omega))
     simpa only [Nat.one_mul, Nat.sub_self, add_zero, Nat.cast_zero, zero_sub, Nat.sub_zero] using h
   have hback_done (pU : ℕ) (hpU : pU < L) (c' : ℕ) (b : Bool) (st' : ℕ) :
@@ -5352,8 +5311,8 @@ private theorem compileBit_decLoop {K m : ℕ} (pos : Bool) (t₁ t₂ : NNFTerm
     have hws : tapeBits L c' (-1 : ℤ) = none := tapeBits_none (by omega)
     simp only [M, bitRewCfg, ↓reduceIte]; rw [his, hws]
     simp only [← his, Function.update_eq_self]
-    congr 1; funext t; split_ifs <;>
-      simp only [SignType.coe_zero, SignType.coe_one, add_zero, neg_add_cancel]
+    congr 1
+    exact workPos_update_single tS (-1) (L : ℤ) 0 1 (by decide)
   have h := DetExRun.iterate_sum M w (fun t => 2 * tz (v - t) + 2)
     (fun t => bitRewCfg cfg tS L u .decScan (t : ℤ) 0 (tapeBits L (v - t))
       (st + ∑ s ∈ Finset.range t, (2 * tz (v - s) + 2))) k (fun _ _ => _root_.rfl)
@@ -5947,8 +5906,7 @@ private theorem foSentenceMachine_copy_and_erase {K : ℕ} {ψ : NNF 0} (b0 b10 
           · subst hj
             simpa only [Function.update_self, ↓reduceIte] using tapeBits_update_bit
           · simp only [Function.update_of_ne hj, hj, ↓reduceIte, Function.update_eq_self]
-        · funext j
-          split_ifs <;> simp only [SignType.coe_zero, SignType.coe_one, add_zero]
+        · exact workPos_update_single t0 (i : ℤ) 0 ((i : ℤ) + 1) 1 (by simp only [SignType.coe_one])
     simpa only [Nat.one_mul, Nat.cast_zero, add_zero] using h
   have hcopy_to_erase (b : Bool) :
       M.next w b (fmCfg .copyOut (tapeBits L (w.length - 1)) (L : ℤ)
@@ -5962,8 +5920,8 @@ private theorem foSentenceMachine_copy_and_erase {K : ℕ} {ψ : NNF 0} (b0 b10 
     simp only [M, foSentenceMachine, fmCfg, ht0_def, his, hupd, SignType.coe_neg_one,
       sub_eq_add_neg, Function.update_eq_self]
     congr 1
-    funext j
-    split_ifs <;> simp only [SignType.coe_zero, SignType.coe_neg_one, add_zero]
+    exact workPos_update_single t0 (L : ℤ) 0 ((L : ℤ) + -1) (-1)
+      (by simp only [SignType.coe_neg_one])
   have herase_run : DetExRun M w L
       (fmCfg .eraseBack (tapeBits L (w.length - 1)) ((L : ℤ) - 1)
         (tapeBits L (w.length - 1)) ((L : ℤ) - 1) (st0 + 1 + L + 1))
@@ -5979,9 +5937,8 @@ private theorem foSentenceMachine_copy_and_erase {K : ℕ} {ψ : NNF 0} (b0 b10 
           SignType.coe_neg_one, Function.update_eq_self]
         congr 1
         · exact tapeBits_update_none
-        · funext j
-          split_ifs <;>
-            simp only [SignType.coe_zero, SignType.coe_neg_one, add_zero, sub_eq_add_neg]
+        · exact workPos_update_single t0 (k' : ℤ) 0 ((k' : ℤ) - 1) (-1)
+            (by simp only [SignType.coe_neg_one, sub_eq_add_neg])
         · omega
     simpa only [Nat.one_mul, Nat.sub_self, add_zero, Nat.cast_zero, zero_sub, Nat.sub_zero] using h
   have herase_done (b : Bool) :
@@ -5994,8 +5951,7 @@ private theorem foSentenceMachine_copy_and_erase {K : ℕ} {ψ : NNF 0} (b0 b10 
       SignType.coe_one, Function.update_eq_self]
     congr 1
     · rw [tapeBits_zero, Function.update_eq_self]
-    · funext j
-      split_ifs <;> simp only [SignType.coe_zero, SignType.coe_one, add_zero, neg_add_cancel]
+    · simpa only [ite_self] using workPos_update_single t0 (-1) 0 0 1 (by decide)
     · dsimp only [st0]; omega
   exact ((((DetExRun.single M w rfl hbs_to_copy).trans hcopyOut_run rfl).trans
     (DetExRun.single M w rfl hcopy_to_erase) rfl).trans herase_run rfl).trans
@@ -6143,7 +6099,11 @@ end FOToMachine
 /-- **Barrington–Immerman–Straubing (1990) Machine Characterization of `LH`**
 [BarringtonImmermanStraubing1990], [Immerman1999, Theorem 5.30]:
 for every binary encoding `enc : α ↪ List Bool`, constant-alternation logarithmic random-access
-time (`BoundedAltLogTime enc`) equals ordered first-order logic with `BIT` (`LH enc`). -/
+time (`BoundedAltLogTime enc`) equals ordered first-order logic with `BIT` (`LH enc`).
+
+Scope: formalizes the binary-word (`wordLanguage Bool`) case matching `Cslib.Complexity.LH` and
+[BarringtonImmermanStraubing1990]; [Immerman1999, Theorem 5.30] is stated more generally over
+arbitrary finite relational vocabularies `τ` via `bin(A)`. -/
 theorem BoundedAltLogTime_eq_LH {α : Type} (enc : α ↪ List Bool) :
     BoundedAltLogTime enc = LH enc :=
   Set.Subset.antisymm (BoundedAltLogTime_subset_LH enc) (LH_subset_BoundedAltLogTime enc)
