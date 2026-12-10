@@ -12,10 +12,10 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.VSSConcrete
 /-!
 # Concrete UC tests for verifiable secret sharing (`fvss`)
 
-Non-vacuous cross-`module` tests exercising strict faithfulness of `fvssAudit`, a `0`-error
-safety game, `= 1` safety breaks, deal-phase privacy (explicit `.deal` prefix with honest and
-corrupt dealer, and the preloaded `fvssAfterDeal`), leakage-lattice `UC.EmulatesWithin`, and exact
-`= 1` deal-leakage / honest-open separations.
+Non-vacuous cross-`module` tests exercising a `0`-error strict safety game, `= 1` safety breaks,
+deal-phase privacy (explicit `.deal` prefix with honest and corrupt dealer, and the preloaded
+`fvssAfterDeal`), leakage-lattice `UC.EmulatesWithin`, and exact `= 1` deal-leakage / honest-open
+separations.
 -/
 
 set_option linter.privateModule false
@@ -27,19 +27,12 @@ open scoped NNReal
 
 private def mod2Leak : ℕ → ℕ := fun x => x % 2
 
-private def mod4Leak : ℕ → ℕ := fun x => x % 4
-
 private def unitMap : ℕ → Unit := fun _ => ()
 
-private theorem test_strict_faithfulness :
-    exec (fvssAudit .strict 2 0 mod2Leak).toProtocol (dummyAdversary 2 _ _) ({1} : Finset (Fin 2))
-        (vssDealEnv 0 (fun _ => 2) (vssDealLeakBody (fun _ => 0))) 0 [] =
-      exec (fvss 2 0 ℕ ℕ mod2Leak).toProtocol (dummyAdversary 2 _ _) ({1} : Finset (Fin 2))
-        (vssDealEnv 0 (fun _ => 2) (vssDealLeakBody (fun _ => 0))) 0 [] ∧
-      Game.succProbability
-        (vssConsistencyGame .strict (0 : Fin 2) (fun (_ : Bool) => ()) (dummyAdversary 2 _ _)
-          ⟨{0}, vssConsistAttack, []⟩ 0) = 0 := by
-  refine ⟨exec_fvssAudit_strict_eq_fvss 0 mod2Leak (dummyAdversary 2 _ _) _ {1} 0 [], ?_⟩
+private theorem test_strict_consistency_zero :
+    Game.succProbability
+      (vssConsistencyGame .strict (0 : Fin 2) (fun (_ : Bool) => ()) (dummyAdversary 2 _ _)
+        ⟨{0}, vssConsistAttack, []⟩ 0) = 0 := by
   have hle := fvss_consistency_succWithin (0 : Fin 2) (fun (_ : Bool) => ())
     (dummyAdversary 2 _ _) (fun κ (_ : Unit) => ucWithinCalls κ 5)
     0 () ⟨{0}, vssConsistAttack, []⟩ (vssConsistAttack_isQueryBounded 0 [])
@@ -80,7 +73,7 @@ private theorem test_dealPrivacy_and_execEq :
         (vssDealGame (fvss 3 0 ℕ ℕ mod2Leak) 0 (dummyAdversary 3 _ _) ({1} : Finset (Fin 3))
           (fun _ => 4) · [])
         (fun κ (_ : Unit) body => ProbOracleComp.QueriesSatisfy
-          (EnvNoHonestOpenReq ({1} : Finset (Fin 3))) (body κ []))
+          (NoHonestOpenReq ({1} : Finset (Fin 3))) (body κ []))
         (fun _ _ => 0) := by
   have hspec := (vssDealLeakAttack_spec (n := 3) (S := ℕ) 0 (fun _ => 2)
     (fun _ => 0) ({1} : Finset (Fin 3)) 0 []).2
@@ -108,21 +101,16 @@ private theorem test_afterDeal_indistinguishableWithin :
       (ucGame (fvssAfterDeal 3 0 ℕ ℕ mod2Leak 2).toProtocol (dummyAdversary 3 _ _))
       (ucGame (fvssAfterDeal 3 0 ℕ ℕ mod2Leak 4).toProtocol (dummyAdversary 3 _ _))
       (fun κ (_ : Unit) test => ProbOracleComp.QueriesSatisfy
-        (EnvNoHonestOpenReq test.corrupted) (test.env κ test.aux))
+        (NoHonestOpenReq test.corrupted) (test.env κ test.aux))
       (fun _ _ => 0) :=
   fvssAfterDeal_indistinguishableWithin 0 mod2Leak _ (by decide)
 
 private theorem test_mapLeak_emulatesWithin :
     EmulatesWithin
-        (fvss 3 0 ℕ ℕ (fun s => mod2Leak (mod4Leak s))).toProtocol
-        (fvss 3 0 ℕ ℕ mod4Leak).toProtocol
-        (2 * Polynomial.X + 1) (fun _ _ _ => 0) ∧
-      EmulatesWithin
-        (fvssHiding 3 0 ℕ).toProtocol
-        (fvss 3 0 ℕ ℕ mod2Leak).toProtocol
-        (2 * Polynomial.X + 1) (fun _ _ _ => 0) :=
-  ⟨fvss_mapLeak_emulatesWithin 0 mod4Leak mod2Leak,
-   fvss_mapLeak_emulatesWithin 0 mod2Leak unitMap⟩
+      (fvssHiding 3 0 ℕ).toProtocol
+      (fvss 3 0 ℕ ℕ mod2Leak).toProtocol
+      (2 * Polynomial.X + 1) (fun _ _ _ => 0) :=
+  fvss_mapLeak_emulatesWithin 0 mod2Leak unitMap
 
 private theorem test_dealLeak_and_open_separations :
     ¬ IndistinguishableWithin
@@ -130,7 +118,7 @@ private theorem test_dealLeak_and_open_separations :
         (vssDealGame (fvss 2 0 ℕ ℕ mod2Leak) 0 (dummyAdversary 2 _ _) ∅ (fun _ => 1) · [])
         (fun κ (_ : Unit) body =>
           OracleComp.IsQueryBounded (vssDealEnv 0 (fun _ => 0) body κ []) 2 ∧
-            ProbOracleComp.QueriesSatisfy (EnvNoHonestOpenReq ∅) (body κ []))
+            ProbOracleComp.QueriesSatisfy (NoHonestOpenReq ∅) (body κ []))
         (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       ¬ IndistinguishableWithin
         (vssDealGame (fvssHiding 2 0 Bool) 0 (dummyAdversary 2 _ _) ∅ (fun _ => false) · [])

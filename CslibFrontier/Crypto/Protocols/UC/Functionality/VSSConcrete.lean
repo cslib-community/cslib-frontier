@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.VSS
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Crypto.Protocols.UC.DistributedProtocol
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -40,12 +39,13 @@ and `UC.EmulatesWithin` bounds, together with exact `= 1` query-bounded sharpnes
   `fvss_agreement_succWithin`, and `fvss_validity_succWithin` hold with error `0` over arbitrary
   `{Resource : Type*}`, `Within`, `A`, `C`, `env`, and `aux`.
 * **Deal-phase privacy (shared core):** `fvss_dealPrivacy_eq` is the pointwise core: for every
-  adversary and every environment whose run at the chosen `(κ, z)` makes no `.openReq` query to an
-  honest party, the post-deal functionality `fvssAfterDeal` gives the same execution for dealer
+  adversary and every environment whose run at the chosen `(κ, z)` satisfies `NoHonestOpenReq C`
+  (constraining all syntactic continuations in the program tree not to issue `.openReq` to an
+  honest party), the post-deal functionality `fvssAfterDeal` gives the same execution for dealer
   submissions with equal leakage. The query condition is transported through `liftAdversary` by
-  `queriesSatisfy_liftAdversary_runFrom` (`DistributedProtocol.lean`). `exec_fvss_dealEnv_eq`
-  reduces the explicit `.deal` prefix to this core for an honest dealer, while for a corrupt dealer
-  the prefix is discarded and the executions coincide for arbitrary secrets.
+  `queriesSatisfy_liftAdversary_runFrom` (`Execution.lean`). `exec_fvss_dealEnv_eq` reduces the
+  explicit `.deal` prefix to this core for an honest dealer, while for a corrupt dealer the prefix
+  is discarded and the executions coincide for arbitrary secrets.
 * **Leakage-lattice emulation:** `fvss_mapLeak_emulatesWithin` proves `UC.EmulatesWithin` with error
   `0` whenever one leakage map factors through another (`f ∘ leak`); only the backdoor `.poll`
   reply depends on the leakage map.
@@ -58,17 +58,16 @@ and `UC.EmulatesWithin` bounds, together with exact `= 1` query-bounded sharpnes
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.VSSAuditMode`, `Cslib.Crypto.Protocols.UC.VSSAuditState`,
-  `Cslib.Crypto.Protocols.UC.fvssAudit`: ghost-monitored audit functionality and its mutant modes.
+* `Cslib.Crypto.Protocols.UC.VSSAuditMode`, `Cslib.Crypto.Protocols.UC.fvssAudit`:
+  ghost-monitored audit functionality and its mutant modes.
 * `Cslib.Crypto.Protocols.UC.vssConsistencyGame`, `Cslib.Crypto.Protocols.UC.vssAgreementGame`,
   `Cslib.Crypto.Protocols.UC.vssValidityGame`: concrete UC safety audit `Game`s.
 * `Cslib.Crypto.Protocols.UC.vssConsistAttack`, `Cslib.Crypto.Protocols.UC.vssAgreeAttack`,
   `Cslib.Crypto.Protocols.UC.vssValidAttack`: `5`-, `7`-, and `4`-call safety attack environments.
-* `Cslib.Crypto.Protocols.UC.EnvNoHonestOpenReq`, `Cslib.Crypto.Protocols.UC.fvssAfterDeal`,
-  `Cslib.Crypto.Protocols.UC.vssDealEnv`, `Cslib.Crypto.Protocols.UC.vssDealGame`,
-  `Cslib.Crypto.Protocols.UC.vssDealLeakBody`, `Cslib.Crypto.Protocols.UC.vssOpenBody`: deal-phase
-  query predicate, preloaded functionality, challenge environment and game, and the `2`- / `5`-call
-  privacy separation bodies.
+* `Cslib.Crypto.Protocols.UC.fvssAfterDeal`, `Cslib.Crypto.Protocols.UC.vssDealEnv`,
+  `Cslib.Crypto.Protocols.UC.vssDealGame`, `Cslib.Crypto.Protocols.UC.vssDealLeakBody`,
+  `Cslib.Crypto.Protocols.UC.vssOpenBody`: preloaded functionality, challenge environment and
+  game, and the `2`- / `5`-call privacy separation bodies.
 
 ## Main results
 
@@ -121,7 +120,7 @@ inductive VSSAuditMode : Type
 /-- `VSSState n S` extended with ghost monitors tracking deal-phase consistency
 (`consistencyBroken`), reconstruction agreement (`agreementBroken`), and honest-dealer validity
 (`validityBroken`) across party `.poll` deliveries. -/
-structure VSSAuditState (n : ℕ) (S : Type) : Type where
+private structure VSSAuditState (n : ℕ) (S : Type) : Type where
   /-- Underlying state of `fvss n dealer S L leak`. -/
   vss : VSSState n S
   /-- Whether any party `.poll` returned `.aborted`. -/
@@ -209,21 +208,6 @@ theorem exec_fvssAudit_strict_eq_fvss {n : ℕ} {S L AdvQ AdvR : Type} [Decidabl
     (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
     exec (fvssAudit .strict n dealer leak).toProtocol A C Z κ z =
       exec (fvss n dealer S L leak).toProtocol A C Z κ z := by
-  rw [exec_eq_exec_dummy (fvssAudit .strict n dealer leak).toProtocol,
-    exec_eq_exec_dummy (fvss n dealer S L leak).toProtocol,
-    exec_dummyAdversary, exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, IdealFunctionality.toProtocol, fvssAudit, fvss,
-    corruptRouter, ProbOracleComp.sample_pure, pure_bind]
-  refine congrArg Machine.closeProgram ?_
-  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
-  refine Machine.runFrom_intertwine
-    (corruptRouter C ((fvssAudit .strict n dealer leak).toProtocol κ C))
-    (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C))
-    (fun _ => True) (fun s₀ s₁ => s₀.vss = s₁) (absorbAdversary C A Z κ z)
-    (OracleComp.QueriesSatisfy.of_forall (p := Sum.elim (fun _ => True) (fun _ => True))
-      (fun q => by cases q <;> trivial) _)
-    _ _ rfl _ _ (fun a _ _ _ => rfl) fun q s₀ s₁ _ _ _ hrel hcont => ?_
-  subst hrel
   have hStep : ∀ q (s : VSSAuditState n S),
       (((fvss n dealer S L leak).toProtocol κ C).handle q).run s.vss =
         Prod.map _root_.id VSSAuditState.vss <$>
@@ -240,10 +224,25 @@ theorem exec_fvssAudit_strict_eq_fvss {n : ℕ} {S L AdvQ AdvR : Type} [Decidabl
         (by cases (s.vss.onInput dealer i x).1 <;> simp)
         (by cases (s.vss.onInput dealer i x).1 <;> rfl)
     · rfl
-  erw [handle_corruptRouter_map_state C ((fvss n dealer S L leak).toProtocol κ C)
-      ((fvssAudit .strict n dealer leak).toProtocol κ C) VSSAuditState.vss
-      hStep q s₀, bind_map_left]
-  exact bind_congr fun ⟨r, s'⟩ => hcont r s' s'.vss rfl
+  rw [exec_eq_exec_dummy (fvssAudit .strict n dealer leak).toProtocol,
+    exec_eq_exec_dummy (fvss n dealer S L leak).toProtocol,
+    exec_dummyAdversary, exec_dummyAdversary]
+  dsimp only [Machine.run, Machine.link]
+  erw [show (corruptRouter C ((fvssAudit .strict n dealer leak).toProtocol κ C)).init =
+      pure { vss := { corrupt := C } } from rfl,
+    show (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).init =
+      pure { corrupt := C } from rfl,
+    ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
+  refine congrArg Machine.closeProgram ?_
+  have hmap := Machine.runFrom_map_state
+    (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C))
+    (corruptRouter C ((fvssAudit .strict n dealer leak).toProtocol κ C))
+    VSSAuditState.vss
+    (handle_corruptRouter_map_state C ((fvss n dealer S L leak).toProtocol κ C)
+      ((fvssAudit .strict n dealer leak).toProtocol κ C) VSSAuditState.vss hStep)
+    (absorbAdversary C A Z κ z) { vss := { corrupt := C } }
+  rw [hmap, Functor.map_map]
+  rfl
 
 private noncomputable def execVSSAuditState {n : ℕ} {S L AdvQ AdvR : Type} [DecidableEq S]
     (mode : VSSAuditMode) (dealer : Fin n) (leak : S → L)
@@ -449,77 +448,55 @@ theorem fvss_validity_succWithin {n : ℕ} {S L AdvQ AdvR : Type} {Resource : Ty
 
 /-! ### Sharp `= 1` safety breaks against equivocating and tampering variants -/
 
-private theorem closeEval_fvssAudit_dummy_inl {n : ℕ} {S L : Type} [DecidableEq S]
-    (mode : VSSAuditMode) (dealer : Fin n) (leak : S → L) (κ : ℕ) (C : Finset (Fin n))
-    {i : Fin n} (hi : i ∉ C) (x : VSSInput S) (s : VSSAuditState n S) :
+private theorem closeEval_runFrom_ideal_dummy_inl {n : ℕ} {In Out BackQ BackR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR)
+    (onIn : Fin n → In → F.State → Option Out × F.State)
+    (hIn : ∀ i x s, F.onInput i x s = pure (onIn i x s))
+    (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∉ C) (x : In) (s : F.State)
+    (cont : Option Out →
+      ProbOracleComp (execSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) α) :
     Machine.closeEval
-        (((execMachine (fvssAudit mode n dealer leak).toProtocol
-          (dummyAdversary n _ _) κ C).handle (.inl (i, x))).run (PUnit.unit, s)) =
-      PMF.pure ((s.onInput dealer i x).1, (PUnit.unit, (s.onInput dealer i x).2)) := by
-  erw [closeEval_execMachine_ideal_inl_of_notMem _ _ κ hi]
-  simp only [fvssAudit, StateT.run, ProbComp.eval_pure, PMF.pure_map]
-  rfl
-
-private theorem closeEval_fvssAudit_dummy_inr {n : ℕ} {S L : Type} [DecidableEq S]
-    (mode : VSSAuditMode) (dealer : Fin n) (leak : S → L) (κ : ℕ) (C : Finset (Fin n))
-    (q : VSSBackQ n S) (s : VSSAuditState n S) :
-    Machine.closeEval
-        (((execMachine (fvssAudit mode n dealer leak).toProtocol
-          (dummyAdversary n _ _) κ C).handle (.inr (.inr q))).run (PUnit.unit, s)) =
-      PMF.pure (Sum.inr (s.onBackdoor dealer leak mode q).1,
-        (PUnit.unit, (s.onBackdoor dealer leak mode q).2)) := by
-  erw [execMachine_handle_inr]
-  dsimp only [dummyAdversary, Machine.id, liftNet]
-  erw [StateT.run_lift, bind_pure_comp, Machine.liftRightProgram_map,
-    Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
-    corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map, Machine.closeEval_map]
-  dsimp only [IdealFunctionality.toProtocol, fvssAudit, StateT.run]
-  erw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure]
-  dsimp only [PMF.map]
-  erw [PMF.pure_bind, PMF.pure_bind, PMF.pure_bind]
-  rfl
-
-private theorem closeEval_runFrom_fvssAudit_inl {n : ℕ} {S L α : Type} [DecidableEq S]
-    (mode : VSSAuditMode) (dealer : Fin n) (leak : S → L) (κ : ℕ) (C : Finset (Fin n))
-    {i : Fin n} (hi : i ∉ C) (x : VSSInput S) (s : VSSAuditState n S)
-    (cont : Option (VSSOutput S) →
-      ProbOracleComp (execSpec n (VSSInput S) (VSSOutput S)
-        (RoutedNetQ n (VSSInput S) (VSSBackQ n S))
-        (RoutedNetR (VSSOutput S) (VSSBackR n S L))) α) :
-    Machine.closeEval
-        ((execMachine (fvssAudit mode n dealer leak).toProtocol (dummyAdversary n _ _) κ C).runFrom
+        ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
           (queryParty i x >>= cont) (PUnit.unit, s)) =
       Machine.closeEval
-        ((execMachine (fvssAudit mode n dealer leak).toProtocol (dummyAdversary n _ _) κ C).runFrom
-          (cont (s.onInput dealer i x).1) (PUnit.unit, (s.onInput dealer i x).2)) := by
+        ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
+          (cont (onIn i x s).1) (PUnit.unit, (onIn i x s).2)) := by
   dsimp only [queryParty]
-  exact Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-    (closeEval_fvssAudit_dummy_inl _ _ _ _ _ hi _ _)
+  refine Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ ?_
+  erw [closeEval_execMachine_ideal_inl_of_notMem F (dummyAdversary n _ _) κ hi]
+  change PMF.map _ ((F.onInput i x s).eval) = _
+  rw [hIn, ProbComp.eval_pure, PMF.pure_map]
+  rfl
 
-private theorem closeEval_runFrom_fvssAudit_inr {n : ℕ} {S L α : Type} [DecidableEq S]
-    (mode : VSSAuditMode) (dealer : Fin n) (leak : S → L) (κ : ℕ) (C : Finset (Fin n))
-    (q : VSSBackQ n S) (s : VSSAuditState n S)
-    (cont : RoutedNetR (VSSOutput S) (VSSBackR n S L) →
-      ProbOracleComp (execSpec n (VSSInput S) (VSSOutput S)
-        (RoutedNetQ n (VSSInput S) (VSSBackQ n S))
-        (RoutedNetR (VSSOutput S) (VSSBackR n S L))) α) :
+private theorem closeEval_runFrom_ideal_dummy_inr {n : ℕ} {In Out BackQ BackR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR)
+    (onBack : BackQ → F.State → BackR × F.State)
+    (hBack : ∀ q s, F.onBackdoor q s = pure (onBack q s))
+    (κ : ℕ) (C : Finset (Fin n)) (q : BackQ) (s : F.State)
+    (cont : RoutedNetR Out BackR →
+      ProbOracleComp (execSpec n In Out (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) α) :
     Machine.closeEval
-        ((execMachine (fvssAudit mode n dealer leak).toProtocol (dummyAdversary n _ _) κ C).runFrom
+        ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
           (queryAdv (.inr q) >>= cont) (PUnit.unit, s)) =
       Machine.closeEval
-        ((execMachine (fvssAudit mode n dealer leak).toProtocol (dummyAdversary n _ _) κ C).runFrom
-          (cont (Sum.inr (s.onBackdoor dealer leak mode q).1))
-          (PUnit.unit, (s.onBackdoor dealer leak mode q).2)) := by
+        ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
+          (cont (Sum.inr (onBack q s).1)) (PUnit.unit, (onBack q s).2)) := by
   dsimp only [queryAdv]
-  exact Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-    (closeEval_fvssAudit_dummy_inr _ _ _ _ _ _ _)
+  refine Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ ?_
+  erw [closeEval_execMachine_ideal_inr F (dummyAdversary n _ _) κ C (.inr q) PUnit.unit s]
+  change (ProbOracleComp.runWith (idealNetOracle F C)
+    ((fun r => (r, PUnit.unit)) <$> ProbOracleComp.query (.inr q)) s).map _ = _
+  rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, idealNetOracle_inr]
+  change (PMF.map _ (PMF.map _ ((F.onBackdoor q s).eval))).map _ = _
+  erw [hBack, ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map]
+  rfl
 
-private theorem closeEval_runFrom_fvssAudit_pure {n : ℕ} {S L : Type} [DecidableEq S]
-    (mode : VSSAuditMode) (dealer : Fin n) (leak : S → L) (κ : ℕ) (C : Finset (Fin n))
-    (b : Bool) (s : VSSAuditState n S) :
+private theorem closeEval_runFrom_ideal_dummy_pure {n : ℕ} {In Out BackQ BackR α : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    (a : α) (s : F.State) :
     Machine.closeEval
-        ((execMachine (fvssAudit mode n dealer leak).toProtocol (dummyAdversary n _ _) κ C).runFrom
-          (pure b) (PUnit.unit, s)) = PMF.pure (b, (PUnit.unit, s)) := by
+        ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
+          (pure a) (PUnit.unit, s)) = PMF.pure (a, (PUnit.unit, s)) := by
   erw [Machine.runFrom_pure, Machine.closeEval_pure]
   rfl
 
@@ -579,9 +556,12 @@ theorem succProbability_vssConsistencyGame_equivocating_eq_one (κ : ℕ) (z : L
   dsimp only [vssConsistencyGame]
   rw [eval_execVSSAuditState_dummy]
   dsimp only [vssConsistAttack]
-  rw [closeEval_runFrom_fvssAudit_inr, closeEval_runFrom_fvssAudit_inr,
-    closeEval_runFrom_fvssAudit_inl (hi := h1), closeEval_runFrom_fvssAudit_inr,
-    closeEval_runFrom_fvssAudit_inl (hi := h1), closeEval_runFrom_fvssAudit_pure]
+  erw [closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inl _ _ (fun _ _ _ => rfl) (hi := h1),
+    closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inl _ _ (fun _ _ _ => rfl) (hi := h1),
+    closeEval_runFrom_ideal_dummy_pure]
   erw [PMF.pure_map, PMF.pure_map]
   simp [VSSAuditState.onBackdoor, VSSAuditState.onInput, VSSState.onBackdoor, VSSState.onInput,
     VSSState.partyView, Game.succProbability]
@@ -624,10 +604,14 @@ theorem succProbability_vssAgreementGame_equivocating_eq_one (κ : ℕ) (z : Lis
   dsimp only [vssAgreementGame]
   rw [eval_execVSSAuditState_dummy]
   dsimp only [vssAgreeAttack]
-  rw [closeEval_runFrom_fvssAudit_inr, closeEval_runFrom_fvssAudit_inr,
-    closeEval_runFrom_fvssAudit_inl (hi := h1), closeEval_runFrom_fvssAudit_inr,
-    closeEval_runFrom_fvssAudit_inl (hi := h1), closeEval_runFrom_fvssAudit_inr,
-    closeEval_runFrom_fvssAudit_inl (hi := h1), closeEval_runFrom_fvssAudit_pure]
+  erw [closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inl _ _ (fun _ _ _ => rfl) (hi := h1),
+    closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inl _ _ (fun _ _ _ => rfl) (hi := h1),
+    closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inl _ _ (fun _ _ _ => rfl) (hi := h1),
+    closeEval_runFrom_ideal_dummy_pure]
   erw [PMF.pure_map, PMF.pure_map]
   simp [VSSAuditState.onBackdoor, VSSAuditState.onInput, VSSState.onBackdoor, VSSState.onInput,
     VSSState.partyView, Game.succProbability]
@@ -665,29 +649,22 @@ theorem succProbability_vssValidityGame_forgeValid_eq_one (κ : ℕ) (z : List B
   dsimp only [vssValidityGame]
   rw [eval_execVSSAuditState_dummy]
   dsimp only [vssValidAttack]
-  rw [closeEval_runFrom_fvssAudit_inl (hi := h0), closeEval_runFrom_fvssAudit_inr,
-    closeEval_runFrom_fvssAudit_inr, closeEval_runFrom_fvssAudit_inl (hi := h1),
-    closeEval_runFrom_fvssAudit_pure]
+  erw [closeEval_runFrom_ideal_dummy_inl _ _ (fun _ _ _ => rfl) (hi := h0),
+    closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inr _ _ (fun _ _ => rfl),
+    closeEval_runFrom_ideal_dummy_inl _ _ (fun _ _ _ => rfl) (hi := h1),
+    closeEval_runFrom_ideal_dummy_pure]
   erw [PMF.pure_map, PMF.pure_map]
   simp [VSSAuditState.onBackdoor, VSSAuditState.onInput, VSSState.onBackdoor, VSSState.onInput,
     VSSState.partyView, Game.succProbability]
 
 /-! ### Deal-phase privacy and leakage-lattice `EmulatesWithin` -/
 
-/-- Environment-side query predicate excluding `.openReq` inputs to honest parties (`i ∉ C`);
-adversary queries are unconstrained. -/
-@[expose] def EnvNoHonestOpenReq {n : ℕ} {S AdvQ : Type} (C : Finset (Fin n)) :
-    (Fin n × VSSInput S) ⊕ AdvQ → Prop
-  | .inl (i, .openReq) => i ∈ C
-  | _ => True
-
 /-- Post-deal `fvss` functionality, initialized right after dealer `dealer` submits `s`. -/
 @[expose] def fvssAfterDeal (n : ℕ) (dealer : Fin n) (S L : Type) (leak : S → L) (s : S) :
-    IdealFunctionality n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) where
-  State := VSSState n S
-  init _ C := pure (VSSState.onInput dealer dealer (.deal s) { corrupt := C }).2
-  onInput i x st := pure (VSSState.onInput dealer i x st)
-  onBackdoor q st := pure (VSSState.onBackdoor dealer leak q st)
+    IdealFunctionality n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) :=
+  { fvss n dealer S L leak with
+    init := fun _ C => pure (VSSState.onInput dealer dealer (.deal s) { corrupt := C }).2 }
 
 /-- Deal-phase challenge environment: `dealer` submits `s κ`, then `body κ z` interacts. -/
 @[expose] def vssDealEnv {n : ℕ} {S AdvQ AdvR : Type} (dealer : Fin n) (s : ℕ → S)
@@ -711,13 +688,13 @@ private theorem queriesSatisfy_absorbAdversary_noHonestOpenReq {n : ℕ} {S L Ad
     (C : Finset (Fin n))
     (A : ExecAdversary n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) AdvQ AdvR)
     (Z : Environment n (VSSInput S) (VSSOutput S) AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    (hZ : ProbOracleComp.QueriesSatisfy (EnvNoHonestOpenReq C) (Z κ z)) :
+    (hZ : ProbOracleComp.QueriesSatisfy (NoHonestOpenReq C) (Z κ z)) :
     ProbOracleComp.QueriesSatisfy (NoHonestOpenReq C) (absorbAdversary C A Z κ z) := by
   dsimp only [absorbAdversary, Machine.link]
   refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _) fun s => ?_
   rw [← bind_pure_comp Prod.fst]
   refine OracleComp.QueriesSatisfy.bind ?_ fun _ => OracleComp.QueriesSatisfy.pure _
-  exact queriesSatisfy_liftAdversary_runFrom (A κ C) (Q := EnvNoHonestOpenReq C)
+  exact queriesSatisfy_liftAdversary_runFrom (A κ C) (Q := NoHonestOpenReq C)
     (fun ⟨i, x⟩ h => by cases x <;> trivial) (fun _ => trivial) (Z κ z) hZ s
 
 private theorem exec_fvssAfterDeal_eq {n : ℕ} {S L AdvQ AdvR : Type} (dealer : Fin n)
@@ -738,21 +715,23 @@ private theorem exec_fvssAfterDeal_eq {n : ℕ} {S L AdvQ AdvR : Type} (dealer :
   rfl
 
 /-- **Pointwise deal privacy of `fvss`:** for every adversary `A`, corruption set `C`, and
-environment `Z` whose run at the chosen `(κ, z)` makes no `.openReq` query to an honest party,
-post-deal executions (`fvssAfterDeal`) from dealer submissions with equal leakage coincide. This
-holds whether or not the dealer is corrupt, since the submission is already preloaded. -/
+environment `Z` whose syntactic program tree at `(κ, z)` satisfies `NoHonestOpenReq C` (every
+syntactic continuation avoids honest `.openReq` queries), post-deal executions (`fvssAfterDeal`)
+from dealer submissions with equal leakage coincide. This holds whether or not the dealer is
+corrupt, since the submission is already preloaded. -/
 theorem fvss_dealPrivacy_eq {n : ℕ} {S L AdvQ AdvR : Type} (dealer : Fin n) (leak : S → L)
     (A : ExecAdversary n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) AdvQ AdvR)
     (C : Finset (Fin n)) (Z : Environment n (VSSInput S) (VSSOutput S) AdvQ AdvR)
     (κ : ℕ) (z : List Bool) {s₁ s₂ : S} (hleak : leak s₁ = leak s₂)
-    (hZ : ProbOracleComp.QueriesSatisfy (EnvNoHonestOpenReq C) (Z κ z)) :
+    (hZ : ProbOracleComp.QueriesSatisfy (NoHonestOpenReq C) (Z κ z)) :
     exec (fvssAfterDeal n dealer S L leak s₁).toProtocol A C Z κ z =
       exec (fvssAfterDeal n dealer S L leak s₂).toProtocol A C Z κ z := by
   rw [exec_fvssAfterDeal_eq, exec_fvssAfterDeal_eq, fvss_deal_privacy dealer leak κ C hleak _
     (queriesSatisfy_absorbAdversary_noHonestOpenReq C A Z κ z hZ)]
 
 /-- Concrete `0`-advantage deal privacy of the preloaded functionality `fvssAfterDeal` for every
-adversary `A` and every test whose environment makes no `.openReq` query to an honest party. -/
+adversary `A` and every test whose syntactic environment program avoids honest `.openReq`
+queries. -/
 theorem fvssAfterDeal_indistinguishableWithin {n : ℕ} {S L AdvQ AdvR : Type}
     {Resource : Type*} (dealer : Fin n) (leak : S → L)
     (A : ExecAdversary n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) AdvQ AdvR)
@@ -761,7 +740,7 @@ theorem fvssAfterDeal_indistinguishableWithin {n : ℕ} {S L AdvQ AdvR : Type}
       (ucGame (fvssAfterDeal n dealer S L leak s₁).toProtocol A)
       (ucGame (fvssAfterDeal n dealer S L leak s₂).toProtocol A)
       (fun κ (_ : Resource) test => ProbOracleComp.QueriesSatisfy
-        (EnvNoHonestOpenReq test.corrupted) (test.env κ test.aux))
+        (NoHonestOpenReq test.corrupted) (test.env κ test.aux))
       (fun _ _ => 0) := by
   intro κ _ test hnoOpen
   simp only [ucGame]
@@ -816,15 +795,15 @@ private theorem exec_fvss_dealEnv_of_mem {n : ℕ} {S L AdvQ AdvR : Type} (deale
     execMachine_handle_inl_of_mem _ A κ C hd, StateT.run_pure, pure_bind]
 
 /-- **Deal-phase privacy of `fvss` with an explicit `.deal` prefix:** for every adversary `A`, if
-the honest-dealer case has `leak (s₀ κ) = leak (s₁ κ)` and `body` makes no `.openReq` query to an
-honest party at `(κ, z)`, both challenge executions coincide (via `fvss_dealPrivacy_eq`). For a
-corrupt dealer, `corruptRouter` discards the `.deal` prefix without invoking the adversary, so the
-executions coincide for arbitrary secrets. -/
+the honest-dealer case has `leak (s₀ κ) = leak (s₁ κ)` and every syntactic continuation of
+`body κ z` satisfies `NoHonestOpenReq C`, both challenge executions coincide (via
+`fvss_dealPrivacy_eq`). For a corrupt dealer, `corruptRouter` discards the `.deal` prefix without
+invoking the adversary, so the executions coincide for arbitrary secrets. -/
 theorem exec_fvss_dealEnv_eq {n : ℕ} {S L AdvQ AdvR : Type} (dealer : Fin n) (leak : S → L)
     (A : ExecAdversary n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) AdvQ AdvR)
     {C : Finset (Fin n)} {s₀ s₁ : ℕ → S}
     (body : Environment n (VSSInput S) (VSSOutput S) AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    (hbody : ProbOracleComp.QueriesSatisfy (EnvNoHonestOpenReq C) (body κ z))
+    (hbody : ProbOracleComp.QueriesSatisfy (NoHonestOpenReq C) (body κ z))
     (hleak : dealer ∉ C → leak (s₀ κ) = leak (s₁ κ)) :
     exec (fvss n dealer S L leak).toProtocol A C (vssDealEnv dealer s₀ body) κ z =
       exec (fvss n dealer S L leak).toProtocol A C (vssDealEnv dealer s₁ body) κ z := by
@@ -836,8 +815,9 @@ theorem exec_fvss_dealEnv_eq {n : ℕ} {S L AdvQ AdvR : Type} (dealer : Fin n) (
 
 /-- **Concrete `0`-error deal-phase privacy of `fvss` (`Game.IndistinguishableWithin`):** whenever
 the honest-dealer secrets have equal leakage (`dealer ∉ C → leak (s₀ κ) = leak (s₁ κ)`,
-automatically true for `fvssHiding`), every admitted body avoiding honest `.openReq` queries at
-`(κ, z)` has distinguishing advantage `0` over arbitrary `{Resource}`, `Within`, and `A`. -/
+automatically true for `fvssHiding`), every admitted body whose syntactic program tree at `(κ, z)`
+satisfies `NoHonestOpenReq C` has distinguishing advantage `0` over arbitrary `{Resource}`,
+`Within`, and `A`. -/
 theorem fvss_dealPrivacy_indistinguishableWithin {n : ℕ} {S L AdvQ AdvR : Type}
     {Resource : Type*} (dealer : Fin n) (leak : S → L)
     (A : ExecAdversary n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) AdvQ AdvR)
@@ -846,7 +826,7 @@ theorem fvss_dealPrivacy_indistinguishableWithin {n : ℕ} {S L AdvQ AdvR : Type
     (Within : ℕ → Resource → Environment n (VSSInput S) (VSSOutput S) AdvQ AdvR → Prop)
     (z : List Bool)
     (hWithin : ∀ κ r body, Within κ r body →
-      ProbOracleComp.QueriesSatisfy (EnvNoHonestOpenReq C) (body κ z)) :
+      ProbOracleComp.QueriesSatisfy (NoHonestOpenReq C) (body κ z)) :
     Game.IndistinguishableWithin
       (vssDealGame (fvss n dealer S L leak) dealer A C s₀ · z)
       (vssDealGame (fvss n dealer S L leak) dealer A C s₁ · z) Within (fun _ _ => 0) :=
@@ -902,60 +882,50 @@ private theorem vssMapLeakSim_polyBounded {n : ℕ} {S L L' : Type} (f : L → L
     (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr q)) fun _ =>
       OracleComp.IsCostBounded.pure _ 0
 
-private theorem vssMapLeakSim_intertwine_step {n : ℕ} {S L L' : Type} (dealer : Fin n)
+private theorem vssMapLeakSim_handle_map_state {n : ℕ} {S L L' : Type} (dealer : Fin n)
     (leak : S → L) (f : L → L') (C : Finset (Fin n)) (κ : ℕ)
     (q : Fin n × VSSInput S ⊕ RoutedNetQ n (VSSInput S) (VSSBackQ n S))
-    (s₁ : (corruptRouter C ((fvss n dealer S L' (fun s => f (leak s))).toProtocol κ C)).State)
-    (s₂ : (execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C).State)
-    (k₁ k₂ : protocolSpec n (VSSInput S) (VSSOutput S)
-        (RoutedNetQ n (VSSInput S) (VSSBackQ n S))
-        (RoutedNetR (VSSOutput S) (VSSBackR n S L')) q × _ → ProbOracleComp OracleSpec.empty Bool)
-    (_ : True) (hrel : s₁ = s₂.2)
-    (hcont : ∀ r s₁' s₂', s₁' = s₂'.2 → k₁ (r, s₁') = k₂ (r, s₂')) :
+    (s : (execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C).State) :
     ((corruptRouter C ((fvss n dealer S L' (fun s => f (leak s))).toProtocol κ C)).handle q).run
-        s₁ >>= k₁ =
-      ((execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C).handle q).run
-        s₂ >>= k₂ := by
-  rcases s₂ with ⟨u, s₂'⟩
-  change VSSState n S at s₁
-  subst hrel
+        s.2 =
+      Prod.map _root_.id Prod.snd <$>
+        ((execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C).handle q).run
+          s := by
+  rcases s with ⟨u, s⟩
   rcases q with ⟨i, x⟩ | netq
   · by_cases hi : i ∈ C
     · erw [corruptRouter_handle_inl_of_mem C _ hi, execMachine_handle_inl_of_mem _ _ κ C hi,
-        StateT.run_pure, StateT.run_pure, pure_bind, pure_bind]
-      exact hcont none s₁ (u, s₁) rfl
+        StateT.run_pure, StateT.run_pure, map_pure]
+      rfl
     · erw [corruptRouter_handle_inl_of_notMem C _ hi, execMachine_handle_inl_of_notMem _ _ κ C hi]
-      dsimp only [corruptRouter, IdealFunctionality.toProtocol, fvss, StateT.run] at *
-      simp only [ProbOracleComp.sample_pure, map_pure]
-      erw [pure_bind, pure_bind]
-      exact hcont _ _ _ rfl
+      simp only [corruptRouter, IdealFunctionality.toProtocol, fvss, StateT.run,
+        ProbOracleComp.sample_pure, map_pure]
+      rfl
   · erw [execMachine_handle_inr]
-    dsimp only [vssMapLeakSim, liftNet]
-    erw [Machine.liftRightProgram_bind, Machine.runFrom_bind,
+    dsimp only [vssMapLeakSim, liftNet, StateT.run]
+    rw [Machine.liftRightProgram_bind, Machine.runFrom_bind,
       Machine.liftRightProgram_query, Machine.runFrom_query]
     rcases netq with ⟨i, x⟩ | bq
     · by_cases hi : i ∈ C
       · erw [corruptRouter_handle_inr_inl_of_mem C _ hi,
-          corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map, StateT.run_map]
-        dsimp only [corruptRouter, IdealFunctionality.toProtocol, fvss, StateT.run] at *
-        simp only [ProbOracleComp.sample_pure, map_pure, Machine.liftRightProgram_pure,
-          Machine.runFrom_pure]
-        erw [pure_bind, pure_bind]
-        exact hcont _ _ _ rfl
+          corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map]
+        simp only [corruptRouter, IdealFunctionality.toProtocol, fvss, StateT.run,
+          ProbOracleComp.sample_pure, map_pure, Machine.liftRightProgram_pure, Machine.runFrom_pure]
+        erw [pure_bind, map_pure]
+        rfl
       · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi,
           corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
-        dsimp only [corruptRouter, IdealFunctionality.toProtocol, fvss] at *
         simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure]
-        erw [pure_bind, pure_bind]
-        exact hcont (.inl none) s₁ (PUnit.unit, s₁) rfl
-    · erw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr,
-        StateT.run_map, StateT.run_map]
-      dsimp only [corruptRouter, IdealFunctionality.toProtocol, fvss, StateT.run] at *
-      simp only [ProbOracleComp.sample_pure, map_pure, Machine.liftRightProgram_pure,
-        Machine.runFrom_pure]
+        erw [pure_bind, map_pure]
+        rfl
+    · erw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr, StateT.run_map]
+      simp only [corruptRouter, IdealFunctionality.toProtocol, fvss, StateT.run,
+        ProbOracleComp.sample_pure, map_pure, Machine.liftRightProgram_pure, Machine.runFrom_pure]
+      dsimp only [Functor.map, StateT.map]
       erw [pure_bind, pure_bind]
-      rw [VSSState.onBackdoor_mapLeak]
-      exact hcont _ _ (PUnit.unit, _) rfl
+      change VSSState n S at s
+      rw [VSSState.onBackdoor_mapLeak dealer leak f bq s]
+      rfl
 
 /-- **Leakage-lattice `UC.EmulatesWithin`:** any `fvss` with coarsened leakage `f ∘ leak`
 (including `fvssHiding`, where `f := fun _ => ()`) UC-emulates `fvss ... leak` (including
@@ -966,33 +936,27 @@ theorem fvss_mapLeak_emulatesWithin {n : ℕ} {S L L' : Type} (dealer : Fin n)
       (fvss n dealer S L' (fun s => f (leak s))).toProtocol
       (fvss n dealer S L leak).toProtocol
       (2 * Polynomial.X + 1) (fun _ _ _ => 0) := by
-  intro AdvQ AdvR A pA hA
-  refine ⟨compSim (vssMapLeakSim f) A, pA * (1 + 1) + 1,
-    compSim_polyBounded (vssMapLeakSim_polyBounded f) hA,
-    fun κ => by simp [Polynomial.eval_mul, Polynomial.eval_add, mul_comm], fun C Z _ _ κ z => ?_⟩
-  rw [advantage, exec_compSim]
-  suffices h : exec (fvss n dealer S L' (fun s => f (leak s))).toProtocol A C Z κ z =
-      exec (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) C (absorbAdversary C A Z) κ z by
-    rw [h, Game.advantage_self]
-  have hinit₂ : (execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C).init =
-      pure ((PUnit.unit, ({ corrupt := C } : VSSState n S)) :
-        (execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C).State) := by
-    simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, vssMapLeakSim,
-      corruptRouter, IdealFunctionality.toProtocol, fvss]
-  rw [exec_eq_exec_dummy _ A, exec_dummyAdversary]
+  rw [show (2 * Polynomial.X + 1 : Polynomial ℕ) = compSimPoly 1 by
+    simp only [compSimPoly, one_add_one_eq_two, mul_comm]]
+  refine EmulatesDummyWithin.emulatesWithin (pD := 1) (ε := fun _ _ => 0)
+    ⟨vssMapLeakSim f, vssMapLeakSim_polyBounded f, fun C Z _ _ κ z => ?_⟩
+  suffices h : exec (fvss n dealer S L' (fun s => f (leak s))).toProtocol
+      (dummyAdversary n _ _) C Z κ z =
+    exec (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) C Z κ z by
+    rw [advantage, h, Game.advantage_self]
+  rw [exec_dummyAdversary]
   dsimp only [exec, Machine.run, Machine.link]
-  erw [show (corruptRouter C ((fvss n dealer S L' (fun s => f (leak s))).toProtocol κ C)).init =
-      pure { corrupt := C } from rfl, hinit₂, ProbOracleComp.sample_pure,
-    ProbOracleComp.sample_pure, pure_bind, pure_bind]
-  congr 1
-  erw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
-  exact Machine.runFrom_intertwine
-    (corruptRouter C ((fvss n dealer S L' (fun s => f (leak s))).toProtocol κ C))
-    (execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C)
-    (fun _ => True) (fun s₀ s₁ => s₀ = s₁.2) (absorbAdversary C A Z κ z)
-    (.of_forall (fun q => by cases q <;> trivial) _) _ (PUnit.unit, { corrupt := C }) rfl
-    (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
-    (vssMapLeakSim_intertwine_step dealer leak f C κ)
+  let M₁ := corruptRouter C ((fvss n dealer S L' (fun s => f (leak s))).toProtocol κ C)
+  let M₂ := execMachine (fvss n dealer S L leak).toProtocol (vssMapLeakSim f) κ C
+  have hInitL : M₁.init = pure { corrupt := C } := rfl
+  have hInitR : M₂.init = pure ((PUnit.unit, ({ corrupt := C } : VSSState n S)) : M₂.State) := by
+    simp [M₂, execMachine, Machine.comp, liftAdversary, Machine.liftRight, vssMapLeakSim,
+      corruptRouter, IdealFunctionality.toProtocol, fvss]
+  erw [hInitL, hInitR, ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
+  refine congrArg Machine.closeProgram ?_
+  erw [Machine.runFrom_map_state M₁ M₂ Prod.snd (vssMapLeakSim_handle_map_state dealer leak f C κ)
+    (Z κ z) (PUnit.unit, { corrupt := C }), Functor.map_map]
+  rfl
 
 /-! ### Sharp `= 1` deal-leakage and honest-open privacy breaks -/
 
@@ -1020,7 +984,7 @@ private theorem isQueryBounded_vssDealEnv {n : ℕ} {S AdvQ AdvR : Type} (dealer
 theorem vssDealLeakAttack_spec {n : ℕ} {S L : Type} [DecidableEq L] (dealer : Fin n)
     (s : ℕ → S) (target : ℕ → L) (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
     OracleComp.IsQueryBounded (vssDealEnv dealer s (vssDealLeakBody target) κ z) 2 ∧
-      ProbOracleComp.QueriesSatisfy (EnvNoHonestOpenReq C)
+      ProbOracleComp.QueriesSatisfy (NoHonestOpenReq C)
         (vssDealLeakBody (n := n) (S := S) target κ z) := by
   refine ⟨isQueryBounded_vssDealEnv dealer s (vssDealLeakBody target) (m := 1) (fun _ _ => ?_) κ z,
     ?_⟩
@@ -1033,26 +997,44 @@ theorem vssDealLeakAttack_spec {n : ℕ} {S L : Type} [DecidableEq L] (dealer : 
       fun r => ?_
     rcases r with _ | (_ | _) <;> exact .pure _
 
+private theorem eval_vssDealGame_dummy_honestDeal {n : ℕ} {S L : Type}
+    (dealer : Fin n) (leak : S → L) {C : Finset (Fin n)} (hd : dealer ∉ C)
+    (s : ℕ → S)
+    (body : Environment n (VSSInput S) (VSSOutput S)
+      (RoutedNetQ n (VSSInput S) (VSSBackQ n S))
+      (RoutedNetR (VSSOutput S) (VSSBackR n S L)))
+    (z : List Bool) (κ : ℕ) :
+    vssDealGame (fvss n dealer S L leak) dealer (dummyAdversary n _ _) C s body z κ =
+      (Machine.closeEval
+        ((execMachine (fvss n dealer S L leak).toProtocol (dummyAdversary n _ _) κ C).runFrom
+          (body κ z)
+          (PUnit.unit, (({ corrupt := C } : VSSState n S).onInput dealer dealer
+            (.deal (s κ))).2))).map Prod.fst := by
+  have hinit : (execMachine (fvss n dealer S L leak).toProtocol
+      (dummyAdversary n _ _) κ C).init.eval =
+      PMF.pure ((PUnit.unit, ({ corrupt := C } : VSSState n S)) :
+        (execMachine (fvss n dealer S L leak).toProtocol (dummyAdversary n _ _) κ C).State) := by
+    simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
+      Machine.id, corruptRouter, IdealFunctionality.toProtocol, fvss]
+  dsimp only [vssDealGame, ucGame, exec]
+  rw [Machine.eval_run_eq_bind_closeEval]
+  erw [hinit, PMF.pure_bind]
+  dsimp only [vssDealEnv]
+  erw [closeEval_runFrom_ideal_dummy_inl (fvss n dealer S L leak) (VSSState.onInput dealer)
+    (fun _ _ _ => rfl) κ C hd]
+
 private theorem eval_vssDealGame_dealLeakBody {n : ℕ} {S L : Type} [DecidableEq L]
     (dealer : Fin n) (leak : S → L) {C : Finset (Fin n)} (hd : dealer ∉ C)
     (s : ℕ → S) (target : ℕ → L) (z : List Bool) (κ : ℕ) :
     vssDealGame (fvss n dealer S L leak) dealer (dummyAdversary n _ _) C s
       (vssDealLeakBody target) z κ =
       PMF.pure (decide (some (leak (s κ)) = some (target κ))) := by
-  have hinit : (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).init.eval =
-      PMF.pure ({ corrupt := C } :
-        (corruptRouter C ((fvss n dealer S L leak).toProtocol κ C)).State) := ProbComp.eval_pure _
-  dsimp only [vssDealGame, ucGame]
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, hinit]
-  dsimp only [vssDealEnv, vssDealLeakBody, queryParty, queryAdv]
-  erw [PMF.pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    corruptRouter_handle_inl_of_notMem C _ hd]
-  change (Machine.closeEval (ProbOracleComp.sample (pure _) >>= fun x => _)).map Prod.fst = _
-  erw [ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_bind,
-    Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map,
-    PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  simp [IdealFunctionality.toProtocol, fvss, VSSState.onInput, VSSState.onBackdoor, VSSState.status]
+  rw [eval_vssDealGame_dummy_honestDeal dealer leak hd]
+  dsimp only [vssDealLeakBody]
+  erw [closeEval_runFrom_ideal_dummy_inr (fvss n dealer S L leak)
+      (VSSState.onBackdoor dealer leak) (fun _ _ => rfl) κ C,
+    closeEval_runFrom_ideal_dummy_pure, PMF.pure_map]
+  simp [VSSState.onInput, VSSState.status]
 
 /-- **Sharpness of deal-phase leakage:** whenever `leak (s₀ κ) ≠ leak (s₁ κ)`, the `2`-call
 environment distinguishes `s₀` from `s₁` against `fvss` and `dummyAdversary` with exact
@@ -1148,31 +1130,17 @@ private theorem eval_vssDealGame_openBody {S L : Type} [DecidableEq S] (leak : S
     (s target : ℕ → S) (z : List Bool) (κ : ℕ) :
     vssDealGame (fvss 2 0 S L leak) 0 (dummyAdversary 2 _ _) ∅ s (vssOpenBody target) z κ =
       PMF.pure (decide (some (s κ) = some (target κ))) := by
-  have hinit : (corruptRouter ∅ ((fvss 2 0 S L leak).toProtocol κ ∅)).init.eval =
-      PMF.pure ({ corrupt := ∅ } :
-        (corruptRouter ∅ ((fvss 2 0 S L leak).toProtocol κ ∅)).State) := ProbComp.eval_pure _
-  dsimp only [vssDealGame, ucGame]
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, hinit]
-  dsimp only [vssDealEnv, vssOpenBody, queryParty, queryAdv]
-  erw [PMF.pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty 0)]
-  change (Machine.closeEval (ProbOracleComp.sample (pure _) >>= fun x => _)).map Prod.fst = _
-  erw [ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    corruptRouter_handle_inr_inr, StateT.run_map]
-  dsimp only [IdealFunctionality.toProtocol, fvss, StateT.run]
-  erw [ProbOracleComp.sample_pure, map_pure, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
-  dsimp only [IdealFunctionality.toProtocol, fvss, StateT.run]
-  erw [ProbOracleComp.sample_pure, map_pure, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query,
-    corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty 1)]
-  change (Machine.closeEval (ProbOracleComp.sample (pure _) >>= fun x => _)).map Prod.fst = _
-  erw [ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    corruptRouter_handle_inr_inr, StateT.run_map]
-  dsimp only [IdealFunctionality.toProtocol, fvss, StateT.run]
-  erw [Machine.closeEval_bind,
-    Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map,
-    PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  rw [eval_vssDealGame_dummy_honestDeal 0 leak (Finset.notMem_empty 0)]
+  dsimp only [vssOpenBody]
+  erw [closeEval_runFrom_ideal_dummy_inr (fvss 2 0 S L leak) (VSSState.onBackdoor 0 leak)
+      (fun _ _ => rfl) κ ∅,
+    closeEval_runFrom_ideal_dummy_inr (fvss 2 0 S L leak) (VSSState.onBackdoor 0 leak)
+      (fun _ _ => rfl) κ ∅,
+    closeEval_runFrom_ideal_dummy_inl (fvss 2 0 S L leak) (VSSState.onInput 0)
+      (fun _ _ _ => rfl) κ ∅ (Finset.notMem_empty 1),
+    closeEval_runFrom_ideal_dummy_inr (fvss 2 0 S L leak) (VSSState.onBackdoor 0 leak)
+      (fun _ _ => rfl) κ ∅,
+    closeEval_runFrom_ideal_dummy_pure, PMF.pure_map]
   simp [VSSState.onInput, VSSState.onBackdoor, VSSState.status]
 
 /-- **Sharpness of `NoHonestOpenReq`:** issuing a single honest `.openReq` breaks deal-phase
