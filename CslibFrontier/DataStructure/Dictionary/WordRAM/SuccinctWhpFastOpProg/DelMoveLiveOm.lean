@@ -44,28 +44,6 @@ open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-private theorem wire_mul3_add {ε : Type} [WordEncoding ε] {a b : ε → ℕ}
-    (wa : Wire a) (wb : Wire b) :
-    Realizes .exact (fun e => (pure (3 * a e + b e) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode (fun w e _ => Fits w (3 * a e + b e))
-      (fun _ _ => 0) :=
-  (Realizes.pure₀ (B := .exact) WordEncoding.encode WordEncoding.encode (fun e => 3 * a e + b e)
-    (fun _ v => 3 * v (wa.ix 0) + v (wb.ix 0)) (P := fun _ => True)
-    (bound := fun v => 3 * v (wa.ix 0) + v (wb.ix 0))
-    (fun w v => Fits w (3 * v (wa.ix 0) + v (wb.ix 0)))
-    (fun e _ => by
-      rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]
-      rfl)
-    (fun _ => GlueComputable.add ((GlueComputable.proj (wa.ix 0) fun _ _ =>
-        (Nat.le_mul_of_pos_left _ (by decide)).trans (Nat.le_add_right _ _)).comp
-        (GlueComputable.const_mul 3) (fun _ _ => trivial) (fun _ _ => Nat.le_add_right _ _))
-      (GlueComputable.proj (wb.ix 0) fun _ _ => Nat.le_add_left _ _) (fun _ _ => le_rfl))
-    (fun _ _ _ _ hf => hf)).consequence
-    (fun _ e _ _ _ h => ⟨trivial, by
-      rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]
-      exact h⟩)
-    (fun _ _ => le_rfl)
-
 /-- Overmars tail helper for `delMoveLiveOmGenProg`: relocate `loc_last → loc_del` in
 `overmarsSlice[b]` when `overmarsActive b = 1`. -/
 @[irreducible] private def delMoveOmSubProg :
@@ -120,7 +98,7 @@ private theorem realizes_delMoveOmSub :
       Wire.snd.liftFst).realizes realizes_writeBktFieldGen)
   have hAct := (wCpBaseB.liftFst.appConst 6 realizes_readBktFieldGen).bind₀ <|
     (wCpBaseB.liftFst.liftFst.appConst 4 realizes_readBktFieldGen).bind₀ <|
-    (wire_mul3_add wCpBaseB.projSnd.liftFst.liftFst.liftFst Wire.snd).bind₀ <|
+    (Wire.pureConstMulAdd 3 (by decide) wCpBaseB.projSnd.liftFst.liftFst.liftFst Wire.snd).bind₀ <|
     (wR.projFst.projSnd.comp wD4).branchLt wOmCur (wBt.realizes realizes_btreeUpdateGen)
       ((wR.projFst.projFst.comp wD4).branchLt wOmCur hIns Wire.pureUnit)
   refine (((wCpBaseB.appConst 5 realizes_readBktFieldGen).bind₀
@@ -307,7 +285,7 @@ theorem realizes_delMoveLiveOmGen :
   let wD4 : Wire (fun d : (((D × ℕ) × ℕ) × ℕ) × ℕ => d.1.1.1.1) := Wire.fst.liftFst.liftFst.liftFst
   let wD6 := (wD4.liftFst (β := ℕ)).liftFst (β := ℕ)
   have hAct := ((wCpBaseB.comp wD4).appConst 2 realizes_readBktFieldGen).bind₀ <|
-    (wire_mul3_add (wCpBaseB.projSnd.comp wD4).liftFst Wire.snd).bind₀ <|
+    (Wire.pureConstMulAdd 3 (by decide) (wCpBaseB.projSnd.comp wD4).liftFst Wire.snd).bind₀ <|
     (((((wCpBaseB.projFst.comp wD6).prod Wire.snd).prod wD6.projSnd.projSnd).prod
       wD6.projFst.projSnd.projFst).realizes realizes_btreeUpdateGen).bind₀ <|
     (wD6.projFst.projFst.liftFst.prod (wD6.projFst.projSnd.liftFst.prod

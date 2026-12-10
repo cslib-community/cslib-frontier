@@ -987,10 +987,6 @@ private theorem hadamardRightGate_apply (y x : Fin 2 → Bool) :
       if y 0 = x 0 then ((1 / √2 : ℝ) : ℂ) * (signVal (y 1 && x 1) : ℂ) else 0 :=
   place_hadamard_fin2_apply 1 0 (by decide) y x
 
-private theorem signVal_mul_signVal (a b : Bool) :
-    (signVal a : ℂ) * (signVal b : ℂ) = (signVal (a ^^ b) : ℂ) := by
-  cases a <;> cases b <;> simp [signVal]
-
 private theorem signZ_eq (b : Bool) : (signVal b : ℂ) = if b then -1 else 1 := by
   cases b <;> simp [signVal]
 
@@ -1051,7 +1047,7 @@ private theorem hadamardLeft_mul_hadamardRight (z₀ z₁ x₀ x₁ : Bool) :
   rw [Matrix.mul_apply, Fintype.sum_eq_single (![x₀, z₁] : Fin 2 → Bool)]
   · simp only [hadamardLeftGate_apply, hadamardRightGate_apply, Matrix.cons_val_zero,
       Matrix.cons_val_one, ↓reduceIte]
-    rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, signVal_mul_signVal]
+    rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, ← ofReal_signVal_xor]
   · intro u hu
     rw [hadamardLeftGate_apply, hadamardRightGate_apply]
     by_cases h1 : z₁ = u 1
@@ -1078,7 +1074,7 @@ private theorem rowGate_apply (r : Fin 3) (z₀ z₁ x₀ x₁ : Bool) :
       have hxor : ((z₀ ^^ x₀) ^^ x₀) = z₀ := by cases z₀ <;> cases x₀ <;> rfl
       simp only [Function.update_apply, Matrix.cons_val_zero, Matrix.cons_val_one,
         Fin.zero_ne_one, ↓reduceIte, hxor]
-      rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, signVal_mul_signVal, signZ_eq]
+      rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, ← ofReal_signVal_xor, signZ_eq]
       split_ifs <;> norm_num
     · intro u hu
       rw [mul_cnot_apply, swapGate_mul_apply, hadamardLeftGate_apply, hadamardRightGate_apply]
@@ -1579,7 +1575,7 @@ private theorem track_edge_block_flip (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ 
       (signVal ((sx0 ^^ sx2) && z1) : ℂ) *
         ((signVal (x0 && z1) : ℂ) * (signVal (z1 && x2) : ℂ)) := by
     intro x0 z1 x2 sx0 sx2 h
-    rw [signVal_mul_signVal, signVal_mul_signVal, signVal_mul_signVal]
+    rw [← ofReal_signVal_xor, ← ofReal_signVal_xor, ← ofReal_signVal_xor]
     congr 1
     exact congrArg signVal ((by decide : ∀ x0 z1 x2 sx0 sx2 : Bool, (sx0 = false ∨ sx2 = false) →
       (((x0 ^^ sx0) && (z1 ^^ false)) ^^ ((z1 ^^ false) && (x2 ^^ sx2))) =
@@ -1610,7 +1606,7 @@ private theorem track_edge_block_flip (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ 
         generalize x (bgkTrackQubit N t ⟨2 * j.val, by omega⟩) = x0
         generalize x (bgkTrackQubit N t ⟨2 * j.val + 1, by omega⟩) = x1
         generalize x (bgkTrackQubit N t ⟨2 * j.val + 2, by omega⟩) = x2
-        rw [signVal_mul_signVal, signVal_mul_signVal, signVal_mul_signVal]
+        rw [← ofReal_signVal_xor, ← ofReal_signVal_xor, ← ofReal_signVal_xor]
         congr 1
         exact congrArg signVal ((by decide : ∀ x0 x1 x2 sx sz : Bool,
           (((x0 ^^ sx) && (x1 ^^ sz)) ^^ ((x1 ^^ sz) && (x2 ^^ sx))) =
@@ -3495,7 +3491,7 @@ private theorem place2_hadamardProd_matrix_eq {m : ℕ} (q₀ q₁ : Fin m) (hne
         (Gate.hadamard : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => z₀ q₀)
           (fun _ => x q₀) := by
       simp only [z₀, Function.update_self, Function.update_of_ne hne.symm, hH]
-      rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, signVal_mul_signVal, Bool.xor_comm]
+      rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, ← ofReal_signVal_xor, Bool.xor_comm]
     rw [ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and, if_congr hiff hval rfl]
   · intro z _ hne_z
     split_ifs with h1 h0

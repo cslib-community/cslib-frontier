@@ -34,40 +34,9 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-private theorem cr_pure {α : Type} (t : Memory.State) (x : α) :
-    (Memory.spec 0).clientResult t (pure x) = x := rfl
 private theorem wp_large_core {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
   simp [mkWhpParams, Nat.not_lt.mpr hth]
-
-private theorem realizes_pure_add {ε : Type} [WordEncoding ε] {f g : ε → ℕ}
-    (wf : Wire f) (wg : Wire g) :
-    Realizes .exact (fun e => (pure (f e + g e) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode
-      (fun k e _ => Fits k (f e + g e)) (fun _ _ => 0) :=
-  (Realizes.pure₀ WordEncoding.encode WordEncoding.encode (fun e => f e + g e)
-    (fun _ v => v (wf.ix 0) + v (wg.ix 0)) (P := fun _ => True)
-    (bound := fun v => v (wf.ix 0) + v (wg.ix 0)) (fun w v => Fits w (v (wf.ix 0) + v (wg.ix 0)))
-    (fun e i => by
-      fin_cases i
-      rw [← wf.encode_eq e 0, ← wg.encode_eq e 0]
-      rfl)
-    (fun _ => GlueComputable.add (GlueComputable.proj (wf.ix 0) fun _ _ => Nat.le_add_right _ _)
-      (GlueComputable.proj (wg.ix 0) fun _ _ => Nat.le_add_left _ _) fun _ _ => le_rfl)
-    (fun _ _ _ _ h => h)).consequence
-    (fun _ e _ _ _ h => ⟨trivial, by
-      rw [← wf.encode_eq e 0, ← wg.encode_eq e 0]
-      exact h⟩) (fun _ _ => le_rfl)
-private theorem realizes_readHdr_const (c : ℕ) :
-    Realizes .exact (fun base : ℕ => readHdrProg (base, c)) WordEncoding.encode WordEncoding.encode
-      (fun w base _ => Fits w c ∧ Fits w (base + c)) (fun _ _ => 0) :=
-  (Wire.id.appConst c realizes_readHdr).consequence (fun _ _ _ _ _ h => h) (fun _ _ => le_rfl)
-private theorem realizes_writeHdr_const (c : ℕ) :
-    Realizes .exact (fun p : ℕ × ℕ => writeHdrProg ((p.1, c), p.2))
-      WordEncoding.encode WordEncoding.encode
-      (fun w p _ => Fits w c ∧ Fits w (p.1 + c)) (fun _ _ => 0) :=
-  ((Wire.bindConst c (((Wire.fst.projFst.prod Wire.snd).prod Wire.fst.projSnd).realizes
-    realizes_writeHdr)).congr fun _ => rfl).consequence (fun _ _ _ _ _ h => h) (fun _ _ => le_rfl)
 
 /-- Precondition for `rebScanOneProg` (`p = (((wp, base), b), ())`). -/
 def RebScanOnePre (w : ℕ) :
@@ -122,13 +91,12 @@ private theorem realizes_rebScanCommitNone :
   let wD4 := (wD2.liftFst (β := ℕ)).liftFst (β := ℕ)
   let wD5 := wD4.liftFst (β := Unit)
   let hAll := realizes_btreeInsertGen.bind₀
-    ((wD1.projFst.projFst.projFst.projSnd.realizes (realizes_readHdr_const hdrRebInsCount)).bind₀
+    ((realizes_readHdr_const wD1.projFst.projFst.projFst.projSnd hdrRebInsCount).bind₀
     ((wD2.projSnd.addConst 1).bind₀
     (((Wire.snd (α := D × Unit) (β := ℕ)).liftFst.addConst 1).bind₀
-    (((wD4.projFst.projFst.projFst.projSnd.prod Wire.snd.liftFst).realizes
-      (realizes_writeHdr_const hdrRebScanCursor)).bind₀
-    ((wD5.projFst.projFst.projFst.projSnd.prod Wire.snd.liftFst).realizes
-      (realizes_writeHdr_const hdrRebInsCount))))))
+    ((realizes_writeHdr_val wD4.projFst.projFst.projFst.projSnd hdrRebScanCursor
+      Wire.snd.liftFst).bind₀
+    (realizes_writeHdr_val wD5.projFst.projFst.projFst.projSnd hdrRebInsCount Wire.snd.liftFst)))))
   refine (hAll.congr fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩ => by
     rw [rebScanCommitNoneProg.eq_1]
     rfl).consequence (fun w ⟨⟨⟨⟨cp, base⟩, rIdx⟩, fp⟩, cur⟩ s _ _ h => ?_) (fun _ _ => le_rfl)
@@ -242,7 +210,7 @@ private theorem realizes_rebScanInsertCoord :
   let wZ1 := ((((Wire.snd (α := D) (β := ℕ)).liftFst (β := ℕ)).liftFst (β := ℕ)).liftFst
     (β := ℕ)).liftFst (β := ℕ × ℕ)
   let hAll := Wire.bindConst 1
-    ((wD1.projFst.projFst.projSnd.realizes (realizes_readHdr_const hdrRebCandSalt)).bind₀
+    ((realizes_readHdr_const wD1.projFst.projFst.projSnd hdrRebCandSalt).bind₀
     (((((wD2.projFst.projFst.prod Wire.snd).prod wD2.projFst.projSnd).prod wD2.projSnd).realizes
       realizes_fpAtGen).bind₀
     ((((wD3.projFst.projFst.projFst.projFst.prod wD3.projFst.projFst.projSnd).prod
@@ -250,7 +218,7 @@ private theorem realizes_rebScanInsertCoord :
     (((((wD4.projFst.projFst.projFst.projFst.prod wD4.projFst.projFst.projSnd).prod
       Wire.snd).prod Wire.snd.liftFst).realizes realizes_btreeLookupGen).bind₀
     (Wire.branchEq Wire.snd.projFst wZ1
-      ((wD5.projFst.projFst.projSnd.prod wZ1).realizes (realizes_writeHdr_const hdrRebCollision))
+      (realizes_writeHdr_val wD5.projFst.projFst.projSnd hdrRebCollision wZ1)
       (((((wD5.projFst.projFst.projFst.projFst.prod wD5.projFst.projFst.projSnd).prod
         Wire.snd.liftFst).prod Wire.snd.liftFst.liftFst).prod wD5.projSnd).realizes
         realizes_rebScanCommitNone))))))
@@ -326,13 +294,12 @@ private theorem realizes_rebScanInBounds :
   let wD6 := wD5.liftFst (β := ℕ)
   let hIns := wD5.realizes realizes_rebScanInsertCoord
   let hSkip := (wD5.projSnd.addConst 1).bind₀
-    ((wD6.projFst.projFst.projSnd.prod Wire.snd).realizes
-      (realizes_writeHdr_const hdrRebScanCursor))
+    (realizes_writeHdr_val wD6.projFst.projFst.projSnd hdrRebScanCursor Wire.snd)
   let hAll := Wire.bindConst 1 (Wire.bindConst 2
     (((((wD2.projFst.projFst.projFst.projFst.prod wD2.projFst.projFst.projSnd).prod
       wD2.projFst.projSnd).prod wD2.projSnd).realizes realizes_readFastLocGen).bind₀
     ((wD3.projFst.projFst.projSnd.realizes realizes_readOldEp).bind₀
-    ((realizes_pure_add ((Wire.snd (α := D × ℕ) (β := ℕ)).liftFst.liftFst) Wire.snd).bind₀
+    ((Wire.pureAdd ((Wire.snd (α := D × ℕ) (β := ℕ)).liftFst.liftFst) Wire.snd).bind₀
     ((Wire.branchEq Wire.snd.liftFst.liftFst
       (((Wire.snd (α := D) (β := ℕ)).liftFst.liftFst.liftFst).liftFst) hIns
       (Wire.branchEq Wire.snd.liftFst.liftFst Wire.snd hIns hSkip)).congr
@@ -369,7 +336,7 @@ private theorem realizes_rebScanInBounds :
     (Nat.lt_of_lt_of_le (by decide : 3 < 4)
       ((by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos h2w)))
   have hst_p (t : Memory.State) (x : ℕ) : (Memory.spec 0).clientState t (pure x) = t := rfl
-  simp only [hst_p, cr_pure, hcp_eq, hrl_st, hro_st, hro_res,
+  simp only [hst_p, clientResult_pure_whp, hcp_eq, hrl_st, hro_st, hro_res,
     wp_large_M hth, wp_large_totalLoc hth] at *
   refine ⟨henv.fits_const (by decide), henv.fits_const (by decide),
     ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb, hcur_tot⟩,
@@ -425,7 +392,7 @@ private theorem realizes_rebScanOne :
       (p' := fun x : (D × ℕ) × ℕ => Memory.read x.2) fun x =>
         congrArg Memory.read (wAddrC.encode_eq x 0).symm).bind₀
     (Wire.branchEq Wire.snd ((Wire.snd (α := D) (β := ℕ)).liftFst.liftFst)
-      ((wD3.projFst.projFst.projSnd.realizes (realizes_readHdr_const hdrRebScanCursor)).bind₀
+      ((realizes_readHdr_const wD3.projFst.projFst.projSnd hdrRebScanCursor).bind₀
         (((((wD4.projFst.projFst.projFst.projFst.prod wD4.projFst.projFst.projSnd).prod
           wD4.projFst.projSnd).prod
           ((Wire.snd (α := D) (β := ℕ)).liftFst.liftFst.liftFst)).realizes
@@ -433,8 +400,7 @@ private theorem realizes_rebScanOne :
         (Wire.branchLt Wire.snd.liftFst Wire.snd
           ((wD5.projFst.prod Wire.snd.liftFst).realizes realizes_rebScanInBounds)
           ((Wire.snd.liftFst.addConst 1).bind₀
-            ((wD6.projFst.projFst.projSnd.prod Wire.snd).realizes
-              (realizes_writeHdr_const hdrRebScanCursor))))))
+            (realizes_writeHdr_val wD6.projFst.projFst.projSnd hdrRebScanCursor Wire.snd)))))
       (Wire.pureUnit (ε := ((D × ℕ) × ℕ) × ℕ)))))
   refine (hAll.congr fun ⟨⟨⟨_, _⟩, _⟩, ⟨⟩⟩ => rfl).consequence
     (fun w ⟨⟨⟨wp, base⟩, b⟩, ⟨⟩⟩ s _ _ h => ?_) (fun _ _ => le_rfl)
@@ -454,7 +420,7 @@ private theorem realizes_rebScanOne :
   have hst_p (t : Memory.State) (x : ℕ) : (Memory.spec 0).clientState t (pure x) = t := rfl
   have hcs_m a (t : Memory.State) : (Memory.spec 0).clientState t (Memory.read a) = t := rfl
   have hcr_m a (t : Memory.State) : (Memory.spec 0).clientResult t (Memory.read a) = t.mem a := rfl
-  simp only [hst_p, cr_pure, hcs_m, hcr_m]
+  simp only [hst_p, clientResult_pure_whp, hcs_m, hcr_m]
   refine ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide), trivial, ?_⟩
   split
   next hif1 =>

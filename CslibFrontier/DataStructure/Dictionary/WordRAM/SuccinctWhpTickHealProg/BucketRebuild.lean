@@ -96,94 +96,11 @@ private abbrev readHeal {ε : Type} [WordEncoding ε] {rt : ε → HealRt} {o k 
     (wRt : Wire rt) (wo : Wire o) (wk : Wire k) (wi : Wire i) :=
   (((wRt.projFst.projFst.projFst.projFst.prod wo).prod
     (wk.prod wRt.projFst.projFst.projFst.projSnd)).prod wi).realizes realizes_readPackedGen
-private theorem realizes_branch_le {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {f g : ε → ℕ} {pt pf : ε → Memory.Prog α} {st sf : ℕ → ε → Memory.State → Prop}
-    (wf : Wire f) (wg : Wire g)
-    (ht : Realizes .exact pt WordEncoding.encode WordEncoding.encode st (fun _ _ => 0))
-    (hf : Realizes .exact pf WordEncoding.encode WordEncoding.encode sf (fun _ _ => 0)) :
-    Realizes .exact (fun e => if f e ≤ g e then pt e else pf e)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => if f e ≤ g e then st w e s else sf w e s) (fun _ _ => 0) :=
-  ((Wire.branchLt wg wf hf ht).congr fun e => by
-    by_cases h : f e ≤ g e
-    · rw [ite_eq_right (Nat.not_lt.mpr h), ite_eq_left h]
-    · rw [ite_eq_left (Nat.lt_of_not_ge h), ite_eq_right h]).consequence
-    (fun _ e _ _ _ h => by
-      by_cases hle : f e ≤ g e
-      · rw [ite_eq_right (Nat.not_lt.mpr hle)]
-        rwa [ite_eq_left hle] at h
-      · rw [ite_eq_left (Nat.lt_of_not_ge hle)]
-        rwa [ite_eq_right hle] at h) (fun _ _ => le_rfl)
-private theorem realizes_pure {ε : Type} [WordEncoding ε] (f : ε → ℕ)
-    (g bound : (Fin (WordEncoding.width ε) → ℕ) → ℕ) {P : (Fin (WordEncoding.width ε) → ℕ) → Prop}
-    (heq : ∀ e, f e = g (WordEncoding.encode e)) (hg : GlueComputable .exact g P bound) :
-    Realizes .exact (fun e : ε => (pure (f e) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode
-      (fun w e _ => P (WordEncoding.encode e) ∧ Fits w (bound (WordEncoding.encode e)))
-      (fun _ _ => 0) :=
-  Realizes.pure₀ WordEncoding.encode WordEncoding.encode f (fun _ => g) (P := P) (bound := bound)
-    (fun w v => Fits w (bound v)) (fun e i => by fin_cases i; exact heq e) (fun _ => hg)
-    (fun _ _ _ _ h => h)
-private theorem realizes_pure_mul_add {ε : Type} [WordEncoding ε] {a b c : ε → ℕ}
-    (wa : Wire a) (wb : Wire b) (wc : Wire c) :
-    Realizes .exact (fun e => (pure (a e * b e + c e) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode
-      (fun k e _ => Fits k (a e) ∧ Fits k (b e) ∧ Fits k (a e * b e + c e)) (fun _ _ => 0) :=
-  (realizes_pure _ (fun v => v (wa.ix 0) * v (wb.ix 0) + v (wc.ix 0))
-    (fun v => max (max (v (wa.ix 0)) (v (wb.ix 0))) (v (wa.ix 0) * v (wb.ix 0) + v (wc.ix 0)))
-    (P := fun _ => True) (fun e => by
-      rw [← wa.encode_eq e 0, ← wb.encode_eq e 0, ← wc.encode_eq e 0]
-      rfl)
-    ((GlueComputable.mul
-      (GlueComputable.proj (wa.ix 0) fun _ _ => (le_max_left _ _).trans (le_max_left _ _))
-      (GlueComputable.proj (wb.ix 0) fun _ _ => (le_max_right _ _).trans (le_max_left _ _))
-      (fun _ _ => (Nat.le_add_right _ _).trans (le_max_right _ _))).add
-      (GlueComputable.proj (wc.ix 0) fun _ _ => (Nat.le_add_left _ _).trans (le_max_right _ _))
-      (fun _ _ => le_max_right _ _))).consequence
-    (fun _ e _ _ _ h => ⟨trivial, by
-      rw [← wa.encode_eq e 0, ← wb.encode_eq e 0, ← wc.encode_eq e 0]
-      exact max_lt (max_lt h.1 h.2.1) h.2.2⟩)
-    (fun _ _ => le_rfl)
 private abbrev mulAddReadHeal {ε : Type} [WordEncoding ε] {rt : ε → HealRt}
     {a b c o k : ε → ℕ} (wRt : Wire rt) (wa : Wire a) (wb : Wire b) (wc : Wire c)
     (wo : Wire o) (wk : Wire k) :=
-  (realizes_pure_mul_add wa wb wc).bind₀
+  (Wire.pureMulAdd wa wb wc).bind₀
     (readHeal wRt.liftFst wo.liftFst wk.liftFst Wire.snd)
-private theorem realizes_pure_sub {ε : Type} [WordEncoding ε] {a b : ε → ℕ}
-    (wa : Wire a) (wb : Wire b) :
-    Realizes .exact (fun e => (pure (a e - b e) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode
-      (fun k e _ => b e ≤ a e ∧ Fits k (a e)) (fun _ _ => 0) :=
-  (realizes_pure _ (fun v => v (wa.ix 0) - v (wb.ix 0)) (fun v => v (wa.ix 0))
-    (P := fun v => v (wb.ix 0) ≤ v (wa.ix 0))
-    (fun e => by
-      rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]
-      rfl)
-    (GlueComputable.sub (GlueComputable.proj (wa.ix 0) fun _ _ => le_rfl)
-      (GlueComputable.proj (wb.ix 0) fun _ h => h) (fun _ h => h)
-      (fun _ _ => Nat.sub_le _ _))).consequence
-    (fun _ e _ _ _ h => by
-      rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]
-      exact h) (fun _ _ => le_rfl)
-private theorem realizes_pure_cmul_add {ε : Type} [WordEncoding ε] {a : ε → ℕ}
-    (wa : Wire a) (c d : ℕ) (hc : 0 < c) :
-    Realizes .exact (fun e => (pure (c * a e + d) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode
-      (fun k e _ => Fits k (c * a e + d)) (fun _ _ => 0) :=
-  (realizes_pure _ (fun v => c * v (wa.ix 0) + d) (fun v => c * v (wa.ix 0) + d)
-    (P := fun _ => True) (fun e => by
-      rw [← wa.encode_eq e 0]
-      rfl)
-    (((GlueComputable.proj (wa.ix 0) fun _ _ =>
-          (Nat.le_mul_of_pos_left _ hc).trans (Nat.le_add_right _ _)).comp
-        (GlueComputable.const_mul c) (fun _ _ => trivial) (fun _ _ => Nat.le_add_right _ _)).add
-      (GlueComputable.const d fun _ _ => Nat.le_add_left _ _) (fun _ _ => le_rfl))).consequence
-    (fun _ e _ _ _ h => ⟨trivial, by
-      rw [← wa.encode_eq e 0]
-      exact h⟩) (fun _ _ => le_rfl)
-
-private theorem cr_pure (x : ℕ) (s' : (Memory.spec 0).State) :
-    (Memory.spec 0).clientResult s' (pure x) = x := rfl
 
 private theorem realizes_readHealSlotQuot :
     Realizes .exact readHealSlotQuotProg
@@ -197,7 +114,7 @@ private theorem realizes_readHealSlotQuot :
     (mulAddReadHeal wD.projFst.projFst wD.projSnd.projFst
       wD.projFst.projFst.projFst.projSnd.projFst.projFst wD.projSnd.projSnd
       wD.projFst.projSnd.projFst wD.projFst.projSnd.projSnd)
-    ((realizes_pure_sub wD.projSnd.projSnd wD.projFst.projFst.projFst.projSnd.projFst.projFst).bind₀
+    ((Wire.pureSub wD.projSnd.projSnd wD.projFst.projFst.projFst.projSnd.projFst.projFst).bind₀
       (Wire.branchLt Wire.snd wD1.projFst.projFst.projFst.projSnd.projFst.projSnd
         ((mulAddReadHeal wD1.projFst.projFst wD1.projSnd.projFst
             wD1.projFst.projFst.projFst.projSnd.projFst.projSnd Wire.snd
@@ -226,7 +143,7 @@ private theorem realizes_readHealSlotQuot :
     wram_omega
   have hqk : quotBitsWhp U n_max ≤ w := (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
   dsimp only [D, hAll, mkHealRt, hlBase, hlW, hlM, hlCF, hlCB, hlPoolSize, hlGBits, hlOffBp] at *
-  simp only [cr_pure]
+  simp only [clientResult_pure_whp]
   split
   · rename_i h1
     exact ⟨⟨henv.fits_of_le_n_max (by omega),
@@ -394,7 +311,7 @@ private theorem realizes_buildBktSliceStep :
       (wD1.projFst.projSnd.projFst.prod wD1.projSnd)).realizes realizes_readHealSlotQuot).bind₀
     (((((wD2.projFst.projFst.projSnd.projSnd.prod wD2.projFst.projSnd.projSnd).prod
         wD2.projFst.projSnd.projFst).prod Wire.snd).realizes realizes_fpOfQuotRt).bind₀
-    ((realizes_pure_cmul_add wD3.projFst.projSnd.projFst 3 0 (by decide)).bind₀
+    ((Wire.pureConstMulAddConst 3 0 (by decide) wD3.projFst.projSnd.projFst).bind₀
     (((((wD4.projFst.projFst.projFst.prod Wire.snd).prod Wire.snd.liftFst).prod
         wD4.projSnd).realizes realizes_btreeInsertGen).bind₀
     (wD5.projSnd.addConst 1)))))).congr
@@ -432,7 +349,7 @@ private theorem realizes_buildBktSliceStep :
     henv.fits_of_le_n_max (by omega), ?_, henv.fits_of_le_n_max (by omega)⟩
   · simp only [hcs_r, hq_eq, hqb_eq, hrq_st]
     exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed, hrq_lt⟩
-  · simp only [hcs_r, cr_pure, hq_eq, hqb_eq, hrq_st, hfp_st]
+  · simp only [hcs_r, clientResult_pure_whp, hq_eq, hqb_eq, hrq_st, hfp_st]
     exact ⟨c, U, V, w, n_max, loc, sl, mapFn, henv, rfl, by omega, by omega, hrep, hv,
       hfp_res.symm ▸ fpOfSaltOpt_lt c U n_max salt _ θ.2,
       (two_pow_valLaneBitsWhp n_max).symm ▸ by omega⟩
@@ -722,13 +639,13 @@ private theorem realizes_buildAllBucketsOuterStep :
     ((readHeal wD2.projFst.projSnd.projFst
       wD2.projFst.projSnd.projFst.projSnd.projSnd.projFst.projSnd
       wD2.projFst.projSnd.projFst.projSnd.projFst.projFst Wire.snd.liftFst).bind₀
-    ((realizes_pure_cmul_add wD3.projSnd 16 1 (by decide)).bind₀
+    ((Wire.pureConstMulAddConst 16 1 (by decide) wD3.projSnd).bind₀
     ((readHeal wD4.projFst.projSnd.projFst
       wD4.projFst.projSnd.projFst.projSnd.projSnd.projFst.projFst
       wD4.projFst.projSnd.projFst.projSnd.projFst.projFst Wire.snd).bind₀
-    (realizes_branch_le wE5.projFst.projFst.projFst.projSnd wE5.projFst.projFst.projSnd
-      ((realizes_pure_sub wE5.projFst.projFst.projSnd wE5.projFst.projFst.projFst.projSnd).bind₀
-        (realizes_branch_le Wire.snd wD6.projFst.projSnd.projFst.projFst.projSnd.projSnd.projFst
+    (Wire.branchLe wE5.projFst.projFst.projFst.projSnd wE5.projFst.projFst.projSnd
+      ((Wire.pureSub wE5.projFst.projFst.projSnd wE5.projFst.projFst.projFst.projSnd).bind₀
+        (Wire.branchLe Wire.snd wD6.projFst.projSnd.projFst.projFst.projSnd.projSnd.projFst
           (Wire.bindConst 0
             ((((((wE7.projFst.projFst.projFst.projFst.projFst.projFst.prod
               (wE7.projFst.projFst.projFst.projFst.projFst.projSnd.prod wE7.projSnd)).prod
@@ -747,7 +664,7 @@ private theorem realizes_buildAllBucketsOuterStep :
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   have hst_p : ∀ (x : ℕ) s', (Memory.spec 0).clientState s' (pure x) = s' := fun _ _ => rfl
   dsimp only [D, E5, hAll, mkHealRt, hlBase, hlW, hlM, hlTotalLoc, hlGBits, hlOffBm, hlOffFb] at *
-  simp only [hcs, hst_p, cr_pure]
+  simp only [hcs, hst_p, clientResult_pure_whp]
   refine ⟨henv.fits_of_le_n_max (by omega),
     to_true_exists (henv.packed_safe_of_le hgk (idx := b) (by omega) hseg.2.2.2.2.2.1),
     to_true_exists (henv.packed_safe_of_le hgk (idx := b + 1) (by omega) hseg.2.2.2.2.2.1),

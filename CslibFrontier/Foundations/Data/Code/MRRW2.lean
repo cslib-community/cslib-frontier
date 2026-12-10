@@ -3475,42 +3475,41 @@ private lemma hasDerivAt_log_one_add_sub_one_sub {c : ℝ} (hc1 : c ≠ -1) (hc2
     ring
   exact heq ▸ hd1.fun_sub hd2
 
-private lemma nonneg_of_hasDerivAt_Icc (f f' : ℝ → ℝ) {x : ℝ} (hx : 0 < x)
-    (hf0 : f 0 = 0) (hc : ContinuousOn f (Set.Icc 0 x))
-    (hd : ∀ c ∈ Set.Ioo 0 x, HasDerivAt f (f' c) c) (hnn : ∀ c ∈ Set.Ioo 0 x, 0 ≤ f' c) :
-    0 ≤ f x := by
-  obtain ⟨c, hcm, hceq⟩ := exists_hasDerivAt_eq_slope f f' hx hc hd
-  rw [hf0, sub_zero, sub_zero] at hceq
-  have h := mul_nonneg (hceq ▸ hnn c hcm) hx.le
-  rwa [div_mul_cancel₀ _ hx.ne'] at h
-
 private lemma log_one_add_div_sub_ge_poly {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x < 1) :
     2 * (x + x ^ 3 / 3 + x ^ 5 / 5) ≤ Real.log ((1 + x) / (1 - x)) := by
   rcases hx0.eq_or_lt with rfl | hx_pos
   · simp
   rw [Real.log_div (by linarith only [hx_pos]) (sub_pos.mpr hx1).ne']
-  have hnn := nonneg_of_hasDerivAt_Icc
-    (fun t => Real.log (1 + t) - Real.log (1 - t) - 2 * (t + t ^ 3 / 3 + t ^ 5 / 5))
-    (fun c => 2 / (1 - c ^ 2) - 2 * (1 + c ^ 2 + c ^ 4)) hx_pos (by simp)
+  let f : ℝ → ℝ := fun t => Real.log (1 + t) - Real.log (1 - t) - 2 * (t + t ^ 3 / 3 + t ^ 5 / 5)
+  have hd : ∀ c ∈ Set.Ioo 0 x, HasDerivAt f (2 / (1 - c ^ 2) - 2 * (1 + c ^ 2 + c ^ 4)) c := by
+    intro c hc
+    have hlog := hasDerivAt_log_one_add_sub_one_sub (c := c) (by linarith only [hc.1])
+      (by linarith only [hc.2, hx1])
+    have hp : HasDerivAt (fun t : ℝ => 2 * (t + t ^ 3 / 3 + t ^ 5 / 5))
+        (2 * (1 + c ^ 2 + c ^ 4)) c := by
+      have h := (((hasDerivAt_id c).fun_add ((hasDerivAt_pow 3 c).div_const 3)).fun_add
+        ((hasDerivAt_pow 5 c).div_const 5)).const_mul 2
+      rwa [show (2 : ℝ) * (1 + ↑(3 : ℕ) * c ^ 2 / 3 + ↑(5 : ℕ) * c ^ 4 / 5) =
+        2 * (1 + c ^ 2 + c ^ 4) by push_cast; ring] at h
+    exact hlog.fun_sub hp
+  have hmono : MonotoneOn f (Set.Icc 0 x) := monotoneOn_of_deriv_nonneg (convex_Icc 0 x)
     (fun t ht => ContinuousAt.continuousWithinAt <|
       (((Real.continuousAt_log (by linarith only [ht.1])).comp (by fun_prop)).sub
         ((Real.continuousAt_log (by linarith only [ht.2, hx1])).comp (by fun_prop))).sub
         (by fun_prop))
     (fun c hc => by
-      have hlog := hasDerivAt_log_one_add_sub_one_sub (c := c) (by linarith only [hc.1])
-        (by linarith only [hc.2, hx1])
-      have hp : HasDerivAt (fun t : ℝ => 2 * (t + t ^ 3 / 3 + t ^ 5 / 5))
-          (2 * (1 + c ^ 2 + c ^ 4)) c := by
-        have hd := (((hasDerivAt_id c).fun_add ((hasDerivAt_pow 3 c).div_const 3)).fun_add
-          ((hasDerivAt_pow 5 c).div_const 5)).const_mul 2
-        rwa [show (2 : ℝ) * (1 + ↑(3 : ℕ) * c ^ 2 / 3 + ↑(5 : ℕ) * c ^ 4 / 5) =
-          2 * (1 + c ^ 2 + c ^ 4) by push_cast; ring] at hd
-      exact hlog.fun_sub hp)
+      rw [interior_Icc] at hc
+      exact (hd c hc).differentiableAt.differentiableWithinAt)
     (fun c hc => by
+      rw [interior_Icc] at hc
+      rw [(hd c hc).deriv]
       have hc1 : 0 < 1 - c ^ 2 := sub_pos.mpr ((sq_lt_one_iff₀ hc.1.le).mpr (hc.2.trans hx1))
       rw [show 2 / (1 - c ^ 2) - 2 * (1 + c ^ 2 + c ^ 4) = 2 * c ^ 6 / (1 - c ^ 2) by
         field_simp [hc1.ne']; ring]
       exact div_nonneg (mul_nonneg zero_le_two (pow_nonneg hc.1.le 6)) hc1.le)
+  have hnn : 0 ≤ f x := by
+    simpa [f] using hmono ⟨le_rfl, hx_pos.le⟩ ⟨hx_pos.le, le_rfl⟩ hx_pos.le
+  dsimp only [f] at hnn
   linarith only [hnn]
 
 private lemma log_one_add_div_sub_gt_two_div {s : ℝ} (hs0 : 0 < s) (hs2 : s ^ 2 ≤ 1 / 3) :
@@ -3598,27 +3597,47 @@ private lemma neg_binEntropy_sub_bound {y : ℝ} (hy0 : 0 ≤ y) (hy1 : y < 1) :
   have h1t2_pos : 0 < 1 - t ^ 2 := by rw [ht_sq]; exact sub_pos.mpr hy1
   have hslope_le : ∀ s ∈ Set.Icc 0 t,
       Real.log (1 + s) - Real.log (1 - s) ≤ 2 * s / (1 - t ^ 2) := by
-    intro s hs
-    rcases hs.1.eq_or_lt with rfl | hs_pos
-    · simp
-    have hnn := nonneg_of_hasDerivAt_Icc
-      (fun u => 2 * u / (1 - t ^ 2) - (Real.log (1 + u) - Real.log (1 - u)))
-      (fun c => 2 * 1 / (1 - t ^ 2) - 2 / (1 - c ^ 2)) hs_pos (by simp)
+    let g : ℝ → ℝ := fun u => 2 * u / (1 - t ^ 2) - (Real.log (1 + u) - Real.log (1 - u))
+    have hgd : ∀ c ∈ Set.Ioo 0 t, HasDerivAt g (2 * 1 / (1 - t ^ 2) - 2 / (1 - c ^ 2)) c :=
+      fun c hc => (((hasDerivAt_id c).const_mul 2).div_const (1 - t ^ 2)).fun_sub
+        (hasDerivAt_log_one_add_sub_one_sub (by linarith only [hc.1])
+          (by linarith only [hc.2, ht_lt]))
+    have hgmono : MonotoneOn g (Set.Icc 0 t) := monotoneOn_of_deriv_nonneg (convex_Icc 0 t)
       (fun v hv => ContinuousAt.continuousWithinAt <|
         (by fun_prop : ContinuousAt (fun u : ℝ => 2 * u / (1 - t ^ 2)) v).sub
           (((Real.continuousAt_log (by linarith only [hv.1])).comp (by fun_prop)).sub
-            ((Real.continuousAt_log (by linarith only [hv.2, hs.2, ht_lt])).comp (by fun_prop))))
-      (fun c hc => (((hasDerivAt_id c).const_mul 2).div_const (1 - t ^ 2)).fun_sub
-        (hasDerivAt_log_one_add_sub_one_sub (by linarith only [hc.1])
-          (by linarith only [hc.2, hs.2, ht_lt])))
+            ((Real.continuousAt_log (by linarith only [hv.2, ht_lt])).comp (by fun_prop))))
       (fun c hc => by
-        rw [mul_one, sub_nonneg]
+        rw [interior_Icc] at hc
+        exact (hgd c hc).differentiableAt.differentiableWithinAt)
+      (fun c hc => by
+        rw [interior_Icc] at hc
+        rw [(hgd c hc).deriv, mul_one, sub_nonneg]
         exact div_le_div_of_nonneg_left zero_le_two h1t2_pos
-          (sub_le_sub_left (pow_le_pow_left₀ hc.1.le (hc.2.trans_le hs.2).le 2) 1))
+          (sub_le_sub_left (pow_le_pow_left₀ hc.1.le hc.2.le 2) 1))
+    intro s hs
+    have hnn : 0 ≤ g s := by simpa [g] using hgmono ⟨le_rfl, ht_pos.le⟩ hs hs.1
+    dsimp only [g] at hnn
     linarith only [hnn]
-  have hψ_nn := nonneg_of_hasDerivAt_Icc
-    (fun s => s ^ 2 / (1 - t ^ 2) - ((1 - s) * Real.log (1 - s) + (1 + s) * Real.log (1 + s)))
-    (fun c => 2 * c / (1 - t ^ 2) - (Real.log (1 + c) - Real.log (1 - c))) ht_pos (by simp)
+  let ψ : ℝ → ℝ := fun s =>
+    s ^ 2 / (1 - t ^ 2) - ((1 - s) * Real.log (1 - s) + (1 + s) * Real.log (1 + s))
+  have hψd : ∀ c ∈ Set.Ioo 0 t,
+      HasDerivAt ψ (2 * c / (1 - t ^ 2) - (Real.log (1 + c) - Real.log (1 - c))) c := by
+    intro c hc
+    have h1 : 1 - c ≠ 0 := by linarith only [hc.2, ht_lt]
+    have h2 : 1 + c ≠ 0 := by linarith only [hc.1]
+    have ha1 := (hasDerivAt_const c (1 : ℝ)).fun_sub (hasDerivAt_id c)
+    have ha2 := (hasDerivAt_const c (1 : ℝ)).fun_add (hasDerivAt_id c)
+    have hd := (by simpa using (hasDerivAt_pow 2 c).div_const (1 - t ^ 2) :
+        HasDerivAt (fun v : ℝ => v ^ 2 / (1 - t ^ 2)) (2 * c / (1 - t ^ 2)) c).fun_sub
+      ((ha1.fun_mul (ha1.log h1)).fun_add (ha2.fun_mul (ha2.log h2)))
+    dsimp only [id] at hd
+    rwa [show 2 * c / (1 - t ^ 2) -
+          (((0 - 1) * Real.log (1 - c) + (1 - c) * ((0 - 1) / (1 - c))) +
+          ((0 + 1) * Real.log (1 + c) + (1 + c) * ((0 + 1) / (1 + c)))) =
+        2 * c / (1 - t ^ 2) - (Real.log (1 + c) - Real.log (1 - c)) by
+          rw [mul_div_cancel₀ _ h1, mul_div_cancel₀ _ h2]; ring] at hd
+  have hψmono : MonotoneOn ψ (Set.Icc 0 t) := monotoneOn_of_deriv_nonneg (convex_Icc 0 t)
     (fun s hs => ContinuousAt.continuousWithinAt <|
       (by fun_prop : ContinuousAt (fun v : ℝ => v ^ 2 / (1 - t ^ 2)) s).sub
         (((by fun_prop : ContinuousAt (fun v : ℝ => 1 - v) s).mul
@@ -3626,20 +3645,15 @@ private lemma neg_binEntropy_sub_bound {y : ℝ} (hy0 : 0 ≤ y) (hy1 : y < 1) :
           ((by fun_prop : ContinuousAt (fun v : ℝ => 1 + v) s).mul
             ((Real.continuousAt_log (by linarith only [hs.1])).comp (by fun_prop)))))
     (fun c hc => by
-      have h1 : 1 - c ≠ 0 := by linarith only [hc.2, ht_lt]
-      have h2 : 1 + c ≠ 0 := by linarith only [hc.1]
-      have ha1 := (hasDerivAt_const c (1 : ℝ)).fun_sub (hasDerivAt_id c)
-      have ha2 := (hasDerivAt_const c (1 : ℝ)).fun_add (hasDerivAt_id c)
-      have hd := (by simpa using (hasDerivAt_pow 2 c).div_const (1 - t ^ 2) :
-          HasDerivAt (fun v : ℝ => v ^ 2 / (1 - t ^ 2)) (2 * c / (1 - t ^ 2)) c).fun_sub
-        ((ha1.fun_mul (ha1.log h1)).fun_add (ha2.fun_mul (ha2.log h2)))
-      dsimp only [id] at hd
-      rwa [show 2 * c / (1 - t ^ 2) -
-            (((0 - 1) * Real.log (1 - c) + (1 - c) * ((0 - 1) / (1 - c))) +
-            ((0 + 1) * Real.log (1 + c) + (1 + c) * ((0 + 1) / (1 + c)))) =
-          2 * c / (1 - t ^ 2) - (Real.log (1 + c) - Real.log (1 - c)) by
-            rw [mul_div_cancel₀ _ h1, mul_div_cancel₀ _ h2]; ring] at hd)
-    (fun c hc => sub_nonneg.mpr (hslope_le c ⟨hc.1.le, hc.2.le⟩))
+      rw [interior_Icc] at hc
+      exact (hψd c hc).differentiableAt.differentiableWithinAt)
+    (fun c hc => by
+      rw [interior_Icc] at hc
+      rw [(hψd c hc).deriv]
+      exact sub_nonneg.mpr (hslope_le c ⟨hc.1.le, hc.2.le⟩))
+  have hψ_nn : 0 ≤ ψ t := by
+    simpa [ψ] using hψmono ⟨le_rfl, ht_pos.le⟩ ⟨ht_pos.le, le_rfl⟩ ht_pos.le
+  dsimp only [ψ] at hψ_nn
   have hmrrw_eq : mrrw2Transform (1 - y) =
       1 - ((1 - t) * Real.log (1 - t) + (1 + t) * Real.log (1 + t)) / (2 * Real.log 2) := by
     rw [mrrw2Transform, show 1 - (1 - y) = y by ring]

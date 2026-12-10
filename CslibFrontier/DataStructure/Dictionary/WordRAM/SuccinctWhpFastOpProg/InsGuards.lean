@@ -49,17 +49,6 @@ open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-private theorem wire_branchLe {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
-    {pos neg : ε → Memory.Prog α} {sp sn : ℕ → ε → Memory.State → Prop}
-    (hp : Realizes .exact pos WordEncoding.encode WordEncoding.encode sp (fun _ _ => 0))
-    (hn : Realizes .exact neg WordEncoding.encode WordEncoding.encode sn (fun _ _ => 0)) :
-    Realizes .exact (fun e => if a e ≤ b e then pos e else neg e)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => if a e ≤ b e then sp w e s else sn w e s) (fun _ _ => 0) :=
-  ((wb.branchLt wa hn hp).congr fun e => by simp only [← Nat.not_le, ite_not]).consequence
-    (fun _ e _ _ _ h => by simpa only [← Nat.not_le, ite_not] using h) (fun _ _ => le_rfl)
-
 /-- Guard 1 (`insCheckCapPoolGenProg`): check `totalLocalCoordsWhp ≤ X ∨ (cf ≤ X ∧ poolFreeTop = 0)`
 without mutating memory, returning `(0, 0)` if rejected or `(1, X)` if accepted. -/
 @[irreducible] def insCheckCapPoolGenProg :
@@ -96,8 +85,8 @@ theorem realizes_insCheckCapPoolGen :
     Wire.fst.projFst.liftFst.liftFst.liftFst.liftFst
   have hRet0 := (wZ0.prod wZ0).pureWire
   have hRet1 := (wZ1.prod wX).pureWire
-  have hBr := wire_branchLe (show Wire (fun d : D4 => d.1.1.1.1.1.1 26) from wCp.wordAt 26) wX hRet0
-    (wire_branchLe (show Wire (fun d : D4 => d.1.1.1.1.1.1 24) from wCp.wordAt 24) wX
+  have hBr := Wire.branchLe (show Wire (fun d : D4 => d.1.1.1.1.1.1 26) from wCp.wordAt 26) wX hRet0
+    (Wire.branchLe (show Wire (fun d : D4 => d.1.1.1.1.1.1 24) from wCp.wordAt 24) wX
       (Wire.snd.branchEq wZ0 hRet0 hRet1) hRet1)
   refine ((h0.bind₀ (h1.bind₀ (h2.bind₀ (h3.bind₀ hBr)))).congr fun ⟨⟨cp, base⟩, b⟩ => by
     unfold insCheckCapPoolGenProg
@@ -192,7 +181,7 @@ theorem realizes_insCheckRKeyGuardsGen :
   have hOB := hOLk.bind₀ ((Wire.snd (α := D4) (β := ℕ × (ℕ × ℕ))).projFst.branchEqConst 1
     (Wire.pureConst 0) (Wire.pureConst 1))
   have hBr := ((Wire.snd (α := D × ℕ) (β := ℕ × (ℕ × ℕ))).projFst.liftFst.liftFst).branchEqConst 1
-    (Wire.pureConst 0) (Wire.bindConst 3 (wire_branchLe
+    (Wire.pureConst 0) (Wire.bindConst 3 (Wire.branchLe
       (Wire.snd (α := D2) (β := ℕ)).liftFst.liftFst Wire.snd
       (Wire.fst.realizes hOB) (Wire.fst.realizes (Wire.pureConst 1))))
   refine ((h1.bind₀ (h2.bind₀ (h3.bind₀ (h4.bind₀ hBr)))).congr fun ⟨⟨cp, base⟩, rKey⟩ => by
@@ -432,7 +421,7 @@ theorem realizes_insCheckFpCapOptGen :
     (((wBase.liftFst (β := ℕ)).liftFst (β := ℕ)).appConst hdrBuf0ItemAlloc realizes_readHdr)
     (((wBase.liftFst (β := ℕ)).liftFst (β := ℕ)).appConst hdrBuf1ItemAlloc realizes_readHdr)
   have h4 := ((Wire.snd (α := D × ℕ) (β := ℕ)).liftFst (β := ℕ)).branchEqConst 0
-    (wire_branchLe (show Wire (fun d : ((D × ℕ) × ℕ) × ℕ => d.1.1.1.1.1.1 21) from
+    (Wire.branchLe (show Wire (fun d : ((D × ℕ) × ℕ) × ℕ => d.1.1.1.1.1.1 21) from
       (((wCpBase.projFst.liftFst (β := ℕ)).liftFst (β := ℕ)).liftFst (β := ℕ)).wordAt 21) Wire.snd
       (Wire.pureConst 0) (Wire.pureConst 1)) (Wire.pureConst 1)
   have hBr := (Wire.fst (α := (WhpCoreParams × ℕ) × ℕ) (β := ℕ)).projSnd.branchEqConst 1
