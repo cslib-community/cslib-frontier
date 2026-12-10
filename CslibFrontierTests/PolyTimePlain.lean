@@ -57,7 +57,7 @@ example :
     (∃ (p : Polynomial ℕ) (V : Logic.PL.CNF ℕ × List Bool → Bool) (t s : ℕ → ℕ),
       PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
         ComputableInTimeAndSpaceOfLength V (encProd encCNF encBits) encBool t s ∧
-          IsVerifier encCNF p V SAT) ∧
+          (∀ a, a ∈ SAT ↔ ∃ w : List Bool, w.length = p.eval (encCNF a).length ∧ V (a, w) = true)) ∧
     (∃ c, ComputableInTimeAndSpace (id : List Bool → List Bool) encBits encBits
       (fun w => w.length + 1) (fun w => c * (w.length + 1) + c)) := by
   refine ⟨ComputableInTimeAndSpace.computableInPolyTime (t := fun n => n + 1) (by fun_prop)

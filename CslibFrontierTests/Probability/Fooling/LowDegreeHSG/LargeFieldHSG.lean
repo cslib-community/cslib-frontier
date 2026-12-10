@@ -128,6 +128,7 @@ example :
   exact ⟨hseed, by omega, hseed ▸ hpow,
     ⟨H, hcard.trans_lt hpow, hhit,
       hhit (MvPolynomial.X 0) (MvPolynomial.totalDegree_X 0).le (MvPolynomial.X_ne_zero 0)⟩,
-    exists_n_largeField_beats_pow (q := 5) (d := 1) (t := 1) (B := 2) (by decide) (by decide)⟩
+    exists_n_largeField_beats_pow (q := 5) (d := 1) (t := 1) (B := 2)
+      (by decide) (by decide) (by decide)⟩
 
 end CslibFrontierTests.Probability.Fooling.LowDegreeHSG.LargeFieldHSG

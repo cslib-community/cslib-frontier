@@ -14,6 +14,7 @@ import CslibFrontier.MachineLearning.PACLearning.Packing
 import CslibFrontier.Probability.BitString.Chaining
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Rademacher complexity of VC classes by chaining
@@ -134,7 +135,7 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
         4 * hammingDist v (ℓ j) * 4 ^ k = hammingDist v (ℓ j) * 4 ^ (k + 1) := by ring
         _ ≤ n / 4 ^ (k + 1) * 4 ^ (k + 1) := Nat.mul_le_mul_right _ hd
         _ ≤ n := Nat.div_mul_le_self n _
-    rw [div_pow, show ((2 : ℝ) ^ k) ^ 2 = 4 ^ k by rw [← pow_mul, mul_comm, pow_mul]; norm_num]
+    rw [div_pow, show ((2 : ℝ) ^ k) ^ 2 = 4 ^ k by real_log]
     rcases Nat.eq_zero_or_pos n with rfl | hn
     · simp only [CharP.cast_eq_zero, div_zero, zero_mul]; positivity
     rw [div_mul_eq_mul_div, div_le_div_iff₀ (Nat.cast_pos.2 hn) (by positivity)]
@@ -164,28 +165,18 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
             simp only [hT, hk.ne', ↓reduceIte]
             exact_mod_cast card_image_le
         _ ≤ (8 / (1 / 4 ^ (k + 1))) ^ (2 * d) := hP
-        _ = (2 : ℝ) ^ (2 * d * (2 * k + 5)) := by
-            rw [div_div_eq_mul_div, div_one, show (8 : ℝ) * 4 ^ (k + 1) = 2 ^ (2 * k + 5) by
-              rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul]; ring, ← pow_mul]
-            ring_nf
+        _ = (2 : ℝ) ^ (2 * d * (2 * k + 5)) := by real_log
     rcases Nat.eq_zero_or_pos (T k).card with h0 | hpos
     · rw [h0, Nat.cast_zero, Real.log_zero]; positivity
-    calc Real.log (T k).card ≤ Real.log ((2 : ℝ) ^ (2 * d * (2 * k + 5))) :=
-          Real.log_le_log (by exact_mod_cast hpos) hcard
-      _ = (2 * d * (2 * k + 5) : ℕ) * Real.log 2 := Real.log_pow _ _
-      _ ≤ (2 * d * (2 * k + 5) : ℕ) * 1 := by
-          gcongr
-          exact (Real.log_le_sub_one_of_pos two_pos).trans (by norm_num)
-      _ = 2 * d * (2 * k + 5) := by push_cast; ring
+    have hposR : (0 : ℝ) < (T k).card := Nat.cast_pos.2 hpos
+    have hdk : (0 : ℝ) ≤ 2 * d * (2 * k + 5) := by positivity
+    real_log [hcard, Real.log_le_sub_one_of_pos two_pos, hdk, (Nat.cast_nonneg d : (0 : ℝ) ≤ d)]
   have hlog2 (k : ℕ) : Real.log ((T (k + 1)).card * (T k).card) ≤ 8 * d * (k + 3) := by
     rcases Nat.eq_zero_or_pos (T (k + 1)).card with h0 | h1
     · rw [h0, Nat.cast_zero, zero_mul, Real.log_zero]; positivity
     rcases Nat.eq_zero_or_pos (T k).card with h0 | h2
     · rw [h0, Nat.cast_zero, mul_zero, Real.log_zero]; positivity
-    rw [Real.log_mul (by exact_mod_cast h1.ne') (by exact_mod_cast h2.ne')]
-    have := hlogT (k + 1)
-    have := hlogT k
-    cast_nlinarith
+    real_log [hlogT (k + 1), hlogT k]
   -- Dudley's chaining bound, for every truncation level `K`.
   have hK (K : ℕ) : 𝔼 σ : κ → Bool, ⨆ j, ∑ i, a j i * signVal (σ i) ≤
       32 * r * √d + r * √(Fintype.card κ) * (1 / 2) ^ K := by

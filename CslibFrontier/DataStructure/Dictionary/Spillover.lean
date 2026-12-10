@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -283,22 +282,17 @@ theorem memBits_add_logb_spillUniv_le {X r_sp : ℕ} (hX : 1 ≤ X) (hr : 1 ≤ 
       show X * (1 + 1 / (r_sp : ℝ)) * r_sp = ((r_sp : ℝ) + 1) * X by field_simp]
   have hlog1 : Real.log (1 + 1 / (r_sp : ℝ)) ≤ 1 / (r_sp : ℝ) := by
     linarith [Real.log_le_sub_one_of_pos (by positivity : (0 : ℝ) < 1 + 1 / (r_sp : ℝ))]
-  have hlogb : Real.logb 2 (1 + 1 / (r_sp : ℝ)) ≤ 2 / (r_sp : ℝ) := by
-    rw [Real.logb, div_le_div_iff₀ (Real.log_pos (by norm_num)) hrpos]
-    have hmul : Real.log (1 + 1 / (r_sp : ℝ)) * r_sp ≤ 1 :=
-      calc Real.log (1 + 1 / (r_sp : ℝ)) * r_sp
-          ≤ (1 / (r_sp : ℝ)) * r_sp := mul_le_mul_of_nonneg_right hlog1 hrpos.le
-        _ = 1 := one_div_mul_cancel hrpos.ne'
-    linarith [Real.log_two_gt_d9]
-  calc (memBits X r_sp : ℝ) + Real.logb 2 (spillUniv X r_sp)
-      = Real.logb 2 ((spillUniv X r_sp : ℝ) * (2 : ℝ) ^ memBits X r_sp) := by
-          rw [Real.logb_mul hKpos.ne' (by positivity), Real.logb_two_pow]
-          ring
-    _ ≤ Real.logb 2 (X * (1 + 1 / (r_sp : ℝ))) :=
-          Real.logb_le_logb_of_le (by norm_num) (by positivity) hprod_le
-    _ = Real.logb 2 X + Real.logb 2 (1 + 1 / (r_sp : ℝ)) :=
-          Real.logb_mul hXpos.ne' (by positivity)
-    _ ≤ Real.logb 2 X + 2 / (r_sp : ℝ) := by linarith
+  have hlog2 : Real.log (1 + 1 / (r_sp : ℝ)) ≤ 2 / (r_sp : ℝ) * Real.log 2 := by
+    have h12 : (1 : ℝ) ≤ 2 * Real.log 2 := by linarith [Real.log_two_gt_d9]
+    have hm := mul_le_mul_of_nonneg_right h12 (div_nonneg zero_le_one hrpos.le)
+    linarith [hlog1, show 2 * Real.log 2 * (1 / (r_sp : ℝ)) = 2 / (r_sp : ℝ) * Real.log 2 by ring]
+  have h2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have hkey : (memBits X r_sp : ℝ) * Real.log 2 + Real.log (spillUniv X r_sp) ≤
+      Real.log X + 2 / (r_sp : ℝ) * Real.log 2 := by real_log [hprod_le]
+  rw [Real.logb, Real.logb]
+  refine le_of_mul_le_mul_right ?_ h2
+  rw [add_mul, add_mul, div_mul_cancel₀ _ h2.ne', div_mul_cancel₀ _ h2.ne']
+  exact hkey
 
 /-- Batch `ℕ` bound across `n` payloads at spillover parameter `r_sp = n`:
 `(K * 2 ^ M) ^ n ≤ 3 * X ^ n` (since `(1 + 1 / n) ^ n ≤ e < 3`). -/

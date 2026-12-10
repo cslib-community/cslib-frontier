@@ -16,7 +16,6 @@ import CslibFrontier.Probability.Renyi
 import CslibFrontier.Probability.StochasticDomination.Adapted
 import CslibFrontier.Probability.StochasticDomination.AdaptedBernoulliTail
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -194,19 +193,22 @@ example :
     (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 1 / 2)
   simp only [walkPos, Fin.sum_univ_zero, sub_zero, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at hmgf
+  have hV : 0 < ∑ k ∈ Finset.range 8, ((fun _ : ℕ => (4 : ℝ)) k) ^ 2 := by
+    simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+    norm_num
   have hge := seqProcess_ge_le adaptiveWalkStep walkPos (fun _ => 4) 8
     (fun k _ h _ => (adaptiveWalk_martingale k h).le)
-    (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 8)
+    (fun k _ h _ => adaptiveWalk_range k h) hV (by norm_num : (0 : ℝ) ≤ 8)
   simp only [walkPos, Fin.sum_univ_zero, zero_add, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at hge
   have hle := seqProcess_le_le adaptiveWalkStep walkPos (fun _ => 4) 8
     (fun k _ h _ => (adaptiveWalk_martingale k h).ge)
-    (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 8)
+    (fun k _ h _ => adaptiveWalk_range k h) hV (by norm_num : (0 : ℝ) ≤ 8)
   simp only [walkPos, Fin.sum_univ_zero, zero_sub, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at hle
   have habs := seqProcess_abs_sub_ge_le adaptiveWalkStep walkPos (fun _ => 4) 8
     (fun k _ h _ => adaptiveWalk_martingale k h)
-    (fun k _ h _ => adaptiveWalk_range k h) (by norm_num : (0 : ℝ) ≤ 8)
+    (fun k _ h _ => adaptiveWalk_range k h) hV (by norm_num : (0 : ℝ) ≤ 8)
   simp only [walkPos, Fin.sum_univ_zero, sub_zero, Finset.sum_const, Finset.card_range,
     nsmul_eq_mul] at habs
   exact ⟨htraj1, htraj2,
@@ -241,14 +243,14 @@ example :
       _root_.PMF.toOuterMeasure_apply_singleton, coin_apply_toReal]
     simp [halfProb]
   have hcount_hi := seqCount_ge_le adaptiveWalkStep (fun _ _ => {z : ℤ | 0 < z})
-    (fun _ => (1 / 2 : ℝ)) 8 (fun t _ h _ => by
+    (fun _ => (1 / 2 : ℝ)) 8 (by decide) (fun t _ h _ => by
       dsimp only [adaptiveWalkStep]
       split_ifs
       · rw [hpos_asym]; norm_num
       · rw [hpos_sym])
     (by norm_num : (0 : ℝ) ≤ 2)
   have hcount_lo := seqCount_le_le adaptiveWalkStep (fun _ _ => {z : ℤ | 0 < z})
-    (fun _ => (1 / 4 : ℝ)) 8 (fun t _ h _ => by
+    (fun _ => (1 / 4 : ℝ)) 8 (by decide) (fun t _ h _ => by
       dsimp only [adaptiveWalkStep]
       split_ifs
       · rw [hpos_asym]

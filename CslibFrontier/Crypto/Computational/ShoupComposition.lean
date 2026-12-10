@@ -12,8 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import Mathlib.NumberTheory.Padics.PadicVal.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PadicVal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -1089,18 +1088,8 @@ private structure ShoupSavedState where
   advState : List Bool
   T : List Bool
 
-private enc_structure encShoupState : ShoupSavedState where
-  iStar : encUnary,
-  x₀ : encBits,
-  advState : encBits,
-  T : encBits
-
-private def shoupStateDecoder : Decoder encShoupState :=
-  (Decoder.unary.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).map
-    (fun (iStar, x₀, advState, T) => ⟨iStar, x₀, advState, T⟩)
-    (fun s => (s.iStar, s.x₀, s.advState, s.T))
-    (fun ⟨_, _, _, _⟩ => rfl)
-    (fun _ => rfl)
+private dec_structure encShoupState shoupStateDecoder : ShoupSavedState where
+  iStar : Decoder.unary, x₀ : Decoder.bits, advState : Decoder.bits, T : Decoder.bits
 
 /-- Pre-key target-selection stage of Shoup's Lemma 5.7 reduction (`[Shoup2000]`; `[HHRVW2020]`,
 Section 5.1.4, Lemma 5.7, p. 30): samples a dyadic cascade step guess `rawSlot`, runs

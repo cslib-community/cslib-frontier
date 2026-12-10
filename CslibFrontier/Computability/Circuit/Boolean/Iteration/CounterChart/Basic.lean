@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Commutation
+public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 public import Mathlib.Data.BitVec
 public import Mathlib.Data.FinEnum
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime
