@@ -8,19 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.GroupTheory.SL2F4Gowers
-public import CslibFrontier.Foundations.GroupTheory.SL2F4CayleyMixing
+public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
 public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
+public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.RCLike.Basic
-public import Mathlib.Data.Matrix.Mul
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Data.Fintype.Prod
-import Mathlib.LinearAlgebra.Matrix.Trace
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -29,19 +27,19 @@ import CslibFrontier.Tactic.SumRing
 /-!
 # Finite-group `L²(G)` convolution algebra, adjoint, and Plancherel inner product
 
-This module develops the finite-group `L²(G)` convolution `*`-algebra, `L²` inner product and
-adjoint theory, matrix Fourier `*`-homomorphism, Weyl unitarization, general finite-group
-Peter–Weyl inversion and Plancherel/Parseval identities, and a Plancherel-based Gowers
-convolution flattening bridge instantiated on `SL₂(𝔽₄) ≅ A₅`,
-reusing `Cslib.groupConv`, `Cslib.fourierMat`, `Cslib.frobNormSq`, and `Cslib.convPow` from
-`CslibFrontier.Foundations.GroupTheory.SL2F4Gowers` and
-`CslibFrontier.Foundations.GroupTheory.SL2F4CayleyMixing`.
+This module develops the finite-group `L²(G)` convolution `*`-algebra, iterated convolution powers,
+`L²` inner product and adjoint theory, matrix Fourier `*`-homomorphism, Weyl unitarization, general
+finite-group Peter–Weyl inversion and Plancherel/Parseval identities, and Plancherel-based Gowers
+convolution flattening and centered trilinear mixing, building directly on the zero-`Real`
+`Cslib.groupConv`, `Cslib.fourierMat`, `Cslib.frobNormSq`, and `Cslib.MatrixFourier.*` laws from
+`CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution`.
 
-1. **Algebraic convolution ring and `*`-involution (`groupConv_assoc`, `groupConv_one_left`,
-   `groupConv_one_right`, `convStar`, `convStar_groupConv`):**
-   Over any finite group `G` and semiring `K`, `Cslib.groupConv` is associative and bilinear with
-   unit `Pi.single 1 1`. Under a `[StarRing K]` involution, `Cslib.convStar f g := star (f g⁻¹)`
-   is an involutive conjugate-linear `*`-anti-automorphism of the convolution algebra.
+1. **Convolution powers and `*`-involution (`convPow`, `convStar`, `convStar_groupConv`,
+   `convStar_convPow`):**
+   Defines `t`-fold group convolution powers `Cslib.convPow` (with `convPow_zero`, `convPow_succ`,
+   `convPow_one`, `convPow_add`, `fourierMat_convPow`, `sum_convPow`, and `convPow_nonneg`). Under
+   a `[StarRing K]` involution, `Cslib.convStar f g := star (f g⁻¹)` is an involutive
+   conjugate-linear `*`-anti-automorphism of the convolution algebra.
 2. **Finite-group `L²(G)` inner product, convolution adjoint, and Young `L¹`-`L²` bound:**
    Defines the counting inner product `Cslib.convInner` and Haar-normalized `Cslib.l2Inner`,
    matches `convInner` with `EuclideanSpace 𝕜 G` (`convInner_eq_inner_euclideanSpace`), proves
@@ -64,13 +62,14 @@ reusing `Cslib.groupConv`, `Cslib.fourierMat`, `Cslib.frobNormSq`, and `Cslib.co
    `Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem`, proves
    unconditional finite-group complex Plancherel (`Cslib.exists_unitaryFourierSystem_complex`) as
    well as algebraic `CompleteIrrepSystem` Plancherel (`Cslib.plancherel_of_completeIrrepSystem`).
-5. **Gowers convolution flattening and `SL₂(𝔽₄)` specialization:**
-   Proves `Cslib.plancherel_conv_l2_sq_le` and `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`, and
-   instantiates `Cslib.GF4.sl2GF4UnitaryFourierSystem` to obtain
-   `Cslib.GF4.gowers_conv_l2_sq_le_sl2GF4`.
+5. **Gowers convolution flattening and centered trilinear mixing:**
+   Proves `Cslib.plancherel_conv_l2_sq_le`, `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`, and
+   `Cslib.plancherel_gowers_mixing_centered_sq_of_orthSystem`.
 
 ## Main definitions
 
+* `Cslib.convPow`: `t`-fold non-Abelian group convolution power (`convPow μ 0 = Pi.single 1 1`,
+  `convPow μ (t + 1) = groupConv (convPow μ t) μ`).
 * `Cslib.convStar`: convolution algebra adjoint involution `f*(g) = star (f g⁻¹)`.
 * `Cslib.convInner`, `Cslib.l2Inner`: counting and Haar-normalized `L²(G)` inner products.
 * `Cslib.groupConvLeftLin`, `Cslib.groupConvRightLin`: convolution operators on
@@ -79,13 +78,12 @@ reusing `Cslib.groupConv`, `Cslib.fourierMat`, `Cslib.frobNormSq`, and `Cslib.co
 * `Cslib.UnitaryFourierSystem`: finite unitary matrix representation family resolving the regular
   character.
 * `Cslib.unitarizeMatrixRep`, `Cslib.repToMatrixHom`: Weyl unitarization and basis matrix hom.
-* `Cslib.GF4.sl2GF4UnitaryFourierSystem`: canonical real orthogonal Fourier system of `SL₂(𝔽₄)`.
 
 ## Main results
 
-* `Cslib.groupConv_assoc`, `Cslib.groupConv_one_left`, `Cslib.groupConv_one_right`,
-  `Cslib.convStar_groupConv`, `Cslib.convStar_convPow`: associative unital `*`-algebra laws for
-  group convolution.
+* `Cslib.convPow_one`, `Cslib.convPow_add`, `Cslib.fourierMat_convPow`, `Cslib.sum_convPow`,
+  `Cslib.convPow_nonneg`, `Cslib.convStar_groupConv`, `Cslib.convStar_convPow`: iterated
+  convolution powers and `*`-algebra laws for group convolution.
 * `Cslib.convInner_conj_symm`, `Cslib.convInner_groupConv_left`, `Cslib.convInner_groupConv_right`,
   `Cslib.groupConvLeftLin_mul`, `Cslib.groupConvRightLin_mul`,
   `Cslib.adjoint_groupConvLeftLin`, `Cslib.adjoint_groupConvRightLin`,
@@ -100,8 +98,8 @@ reusing `Cslib.groupConv`, `Cslib.fourierMat`, `Cslib.frobNormSq`, and `Cslib.co
   `Cslib.exists_unitaryFourierSystem_complex`,
   `Cslib.plancherel_of_completeIrrepSystem`: general finite-group Peter–Weyl and Plancherel.
 * `Cslib.plancherel_conv_l2_sq_le`, `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`,
-  `Cslib.GF4.gowers_conv_l2_sq_le_sl2GF4`: Plancherel-based Gowers convolution flattening for
-  quasirandom groups over `ℝ`/`ℂ` and `SL₂(𝔽₄)`.
+  `Cslib.plancherel_gowers_mixing_centered_sq_of_orthSystem`: Plancherel-based Gowers convolution
+  flattening and sharp centered-variance mixing for quasirandom groups over `ℝ`/`ℂ`.
 -/
 
 public section
@@ -111,91 +109,29 @@ namespace Cslib
 open Matrix Finset
 open scoped BigOperators InnerProductSpace
 
-/-! ### Section 1: Convolution algebra laws and `*`-involution -/
+/-! ### Section 1: Convolution powers and `*`-involution -/
 
-/-- Associativity of finite-group convolution over any semiring. -/
-theorem groupConv_assoc {G : Type*} [Group G] [Fintype G] {K : Type*} [Semiring K]
-    (f g h : G → K) :
-    groupConv (groupConv f g) h = groupConv f (groupConv g h) := by
-  funext x
-  simp only [groupConv, Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  refine Fintype.sum_equiv (Equiv.mulLeft y⁻¹) _ _ fun z => ?_
-  simp only [Equiv.coe_mulLeft, _root_.mul_inv_rev, inv_inv, mul_assoc, mul_inv_cancel_left]
+/-- `t`-fold non-Abelian group convolution power of `μ : G → K`, with `convPow μ 0 = Pi.single 1 1`
+and `convPow μ (t + 1) = groupConv (convPow μ t) μ`. -/
+@[expose] def convPow {G : Type*} [Group G] [Fintype G] [DecidableEq G]
+    {K : Type*} [Semiring K] (μ : G → K) (t : ℕ) : G → K :=
+  Nat.rec (Pi.single 1 1) (fun _ acc => groupConv acc μ) t
 
-/-- Left identity `Pi.single 1 1` for finite-group convolution. -/
-theorem groupConv_one_left {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (f : G → K) :
-    groupConv (Pi.single 1 1) f = f := by
-  funext x
-  simp only [groupConv]
-  rw [Finset.sum_eq_single (1 : G)]
-  · simp only [Pi.single_eq_same, one_mul, inv_one]
-  · intro y _ hy
-    simp only [Pi.single_eq_of_ne hy, zero_mul]
-  · intro hnot
-    exact absurd (Finset.mem_univ (1 : G)) hnot
+/-- Base case of `convPow`: `convPow μ 0 = Pi.single 1 1`. -/
+@[simp] theorem convPow_zero {G : Type*} [Group G] [Fintype G] [DecidableEq G]
+    {K : Type*} [Semiring K] (μ : G → K) :
+    convPow μ 0 = Pi.single 1 1 := rfl
 
-/-- Right identity `Pi.single 1 1` for finite-group convolution. -/
-theorem groupConv_one_right {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (f : G → K) :
-    groupConv f (Pi.single 1 1) = f := by
-  funext x
-  simp only [groupConv]
-  rw [Finset.sum_eq_single x]
-  · simp only [inv_mul_cancel, Pi.single_eq_same, mul_one]
-  · intro y _ hy
-    have hne : y⁻¹ * x ≠ 1 := fun h => hy (inv_mul_eq_one.mp h)
-    simp only [Pi.single_eq_of_ne hne, mul_zero]
-  · intro hnot
-    exact absurd (Finset.mem_univ x) hnot
+/-- Successor step of `convPow`: `convPow μ (t + 1) = groupConv (convPow μ t) μ`. -/
+@[simp] theorem convPow_succ {G : Type*} [Group G] [Fintype G] [DecidableEq G]
+    {K : Type*} [Semiring K] (μ : G → K) (t : ℕ) :
+    convPow μ (t + 1) = groupConv (convPow μ t) μ := rfl
 
-/-- Left additivity of finite-group convolution. -/
-theorem groupConv_add_left {G : Type*} [Group G] [Fintype G] {K : Type*} [Semiring K]
-    (f₁ f₂ h : G → K) :
-    groupConv (f₁ + f₂) h = groupConv f₁ h + groupConv f₂ h := by
-  funext x
-  simp only [groupConv, Pi.add_apply, add_mul, Finset.sum_add_distrib]
-
-/-- Right additivity of finite-group convolution. -/
-theorem groupConv_add_right {G : Type*} [Group G] [Fintype G] {K : Type*} [Semiring K]
-    (f h₁ h₂ : G → K) :
-    groupConv f (h₁ + h₂) = groupConv f h₁ + groupConv f h₂ := by
-  funext x
-  simp only [groupConv, Pi.add_apply, mul_add, Finset.sum_add_distrib]
-
-/-- Left scalar homogeneity of finite-group convolution. -/
-theorem groupConv_smul_left {G : Type*} [Group G] [Fintype G] {K : Type*} [Semiring K]
-    (c : K) (f h : G → K) :
-    groupConv (c • f) h = c • groupConv f h := by
-  funext x
-  simp only [groupConv, Pi.smul_apply, smul_eq_mul, Finset.mul_sum, mul_assoc]
-
-/-- Right scalar homogeneity of finite-group convolution over a commutative semiring. -/
-theorem groupConv_smul_right {G : Type*} [Group G] [Fintype G] {K : Type*} [CommSemiring K]
-    (f : G → K) (c : K) (h : G → K) :
-    groupConv f (c • h) = c • groupConv f h := by
-  funext x
-  sum_ring [groupConv, Pi.smul_apply, smul_eq_mul]
-
-/-- Convolution of Dirac point masses multiplies group elements. -/
-theorem groupConv_single_mul {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (a b : G) :
-    groupConv (Pi.single a (1 : K)) (Pi.single b (1 : K)) = Pi.single (a * b) 1 := by
-  funext x
-  simp only [groupConv]
-  rw [Finset.sum_eq_single a]
-  · simp only [Pi.single_eq_same, one_mul]
-    by_cases h : x = a * b
-    · subst h
-      simp only [inv_mul_cancel_left, Pi.single_eq_same]
-    · have hne : a⁻¹ * x ≠ b := fun he => h (by rw [← he, mul_inv_cancel_left])
-      simp only [Pi.single_eq_of_ne hne, Pi.single_eq_of_ne h]
-  · intro y _ hy
-    simp only [Pi.single_eq_of_ne hy, zero_mul]
-  · intro hnot
-    exact absurd (Finset.mem_univ a) hnot
+/-- First convolution power: `convPow μ 1 = μ`. -/
+theorem convPow_one {G : Type*} [Group G] [Fintype G] [DecidableEq G]
+    {K : Type*} [Semiring K] (μ : G → K) :
+    convPow μ 1 = μ :=
+  MatrixFourier.groupConv_delta_one_left μ
 
 /-- Convolution powers add under convolution: `(μ^{*m}) * (μ^{*n}) = μ^{*(m + n)}`. -/
 theorem convPow_add {G : Type*} [Group G] [Fintype G] [DecidableEq G]
@@ -203,9 +139,42 @@ theorem convPow_add {G : Type*} [Group G] [Fintype G] [DecidableEq G]
     groupConv (convPow μ m) (convPow μ n) = convPow μ (m + n) := by
   induction n with
   | zero =>
-    rw [Nat.add_zero, convPow_zero, groupConv_one_right]
+    rw [Nat.add_zero, convPow_zero, MatrixFourier.groupConv_delta_one_right]
   | succ n ih =>
-    rw [← Nat.add_assoc, convPow_succ, convPow_succ, ← groupConv_assoc, ih]
+    rw [← Nat.add_assoc, convPow_succ, convPow_succ, ← MatrixFourier.groupConv_assoc, ih]
+
+/-- The matrix Fourier transform sends `t`-fold group convolution to the `t`-th matrix power. -/
+theorem fourierMat_convPow {G : Type*} [Group G] [Fintype G] [DecidableEq G]
+    {d : ℕ} {K : Type*} [CommSemiring K]
+    (ρ : G →* Matrix (Fin d) (Fin d) K) (μ : G → K) (t : ℕ) :
+    fourierMat ρ (convPow μ t) = fourierMat ρ μ ^ t := by
+  induction t with
+  | zero => rw [convPow_zero, pow_zero, MatrixFourier.fourierMat_delta_one]
+  | succ t ih => rw [convPow_succ, fourierMat_groupConv, ih, pow_succ]
+
+/-- The total mass of `convPow μ t` equals `(∑ x, μ x) ^ t`. -/
+theorem sum_convPow {G : Type*} [Group G] [Fintype G] [DecidableEq G]
+    {K : Type*} [Semiring K] (μ : G → K) (t : ℕ) :
+    (∑ x : G, convPow μ t x) = (∑ x : G, μ x) ^ t := by
+  induction t with
+  | zero => simp only [convPow_zero, pow_zero, Finset.sum_pi_single', mem_univ, ↓reduceIte]
+  | succ t ih => rw [convPow_succ, MatrixFourier.sum_groupConv, ih, pow_succ]
+
+/-- Iterated convolution preserves pointwise nonnegativity. -/
+theorem convPow_nonneg {G : Type*} [Group G] [Fintype G] [DecidableEq G]
+    {K : Type*} [Semiring K] [PartialOrder K] [IsOrderedRing K]
+    {μ : G → K} (hμ : ∀ x : G, 0 ≤ μ x) (t : ℕ) (x : G) :
+    0 ≤ convPow μ t x := by
+  induction t generalizing x with
+  | zero =>
+    rw [convPow_zero]
+    by_cases hx : x = 1
+    · subst hx
+      simp only [Pi.single_eq_same, zero_le_one]
+    · simp only [Pi.single_eq_of_ne hx, le_refl]
+  | succ t ih =>
+    rw [convPow_succ]
+    exact Finset.sum_nonneg fun y _ => mul_nonneg (ih y) (hμ _)
 
 /-- Convolution `*`-adjoint involution `f*(g) = star (f g⁻¹)`. -/
 @[expose] def convStar {G : Type*} [Inv G] {K : Type*} [Star K] (f : G → K) (g : G) : K :=
@@ -337,10 +306,10 @@ theorem l2Inner_groupConv_right {G : Type*} [Group G] [Fintype G]
   toFun x := WithLp.toLp 2 (groupConv f x.ofLp)
   map_add' x y := by
     ext g
-    exact congrFun (groupConv_add_right f x.ofLp y.ofLp) g
+    exact congrFun (MatrixFourier.groupConv_add_right f x.ofLp y.ofLp) g
   map_smul' c x := by
     ext g
-    exact congrFun (groupConv_smul_right f c x.ofLp) g
+    exact congrFun (MatrixFourier.groupConv_smul_right c f x.ofLp) g
 
 /-- Right convolution operator `x ↦ x * h` on `EuclideanSpace 𝕜 G`. -/
 @[expose] noncomputable def groupConvRightLin {G 𝕜 : Type*} [Group G] [Fintype G] [RCLike 𝕜]
@@ -348,22 +317,22 @@ theorem l2Inner_groupConv_right {G : Type*} [Group G] [Fintype G]
   toFun x := WithLp.toLp 2 (groupConv x.ofLp h)
   map_add' x y := by
     ext g
-    exact congrFun (groupConv_add_left x.ofLp y.ofLp h) g
+    exact congrFun (MatrixFourier.groupConv_add_left x.ofLp y.ofLp h) g
   map_smul' c x := by
     ext g
-    exact congrFun (groupConv_smul_left c x.ofLp h) g
+    exact congrFun (MatrixFourier.groupConv_smul_left c x.ofLp h) g
 
 /-- Left convolution defines an algebra homomorphism `L²(G) → End(L²(G))`. -/
 theorem groupConvLeftLin_mul {G 𝕜 : Type*} [Group G] [Fintype G] [RCLike 𝕜] (f h : G → 𝕜) :
     groupConvLeftLin (groupConv f h) = (groupConvLeftLin f).comp (groupConvLeftLin h) := by
   ext x g
-  exact congrFun (groupConv_assoc f h x.ofLp) g
+  exact congrFun (MatrixFourier.groupConv_assoc f h x.ofLp) g
 
 /-- Right convolution defines an algebra anti-homomorphism `L²(G) → End(L²(G))`. -/
 theorem groupConvRightLin_mul {G 𝕜 : Type*} [Group G] [Fintype G] [RCLike 𝕜] (f h : G → 𝕜) :
     groupConvRightLin (groupConv f h) = (groupConvRightLin h).comp (groupConvRightLin f) := by
   ext x g
-  exact congrFun (groupConv_assoc x.ofLp f h).symm g
+  exact congrFun (MatrixFourier.groupConv_assoc x.ofLp f h).symm g
 
 private theorem eq_adjoint_of_convInner {G 𝕜 : Type*} [Fintype G] [RCLike 𝕜]
     (T S : EuclideanSpace 𝕜 G →ₗ[𝕜] EuclideanSpace 𝕜 G)
@@ -528,39 +497,14 @@ theorem conjTranspose_eq_inv_of_unitary {G : Type*} [Group G] {d : ℕ} {K : Typ
     _ = ((ρ g)ᴴ * ρ g) * ρ g⁻¹ := (Matrix.mul_assoc _ _ _).symm
     _ = ρ g⁻¹ := by rw [hρ g, Matrix.one_mul]
 
-/-- The matrix Fourier transform maps the identity Dirac mass to the identity matrix. -/
-theorem fourierMat_single_one {G : Type*} [MulOneClass G] [Fintype G] [DecidableEq G]
-    {d : ℕ} {K : Type*} [Semiring K] (ρ : G →* Matrix (Fin d) (Fin d) K) :
-    fourierMat ρ (Pi.single (1 : G) (1 : K)) = 1 := by
-  simp only [fourierMat]
-  rw [Finset.sum_eq_single (1 : G)]
-  · simp only [Pi.single_eq_same, one_smul, map_one]
-  · intro g _ hg
-    simp only [Pi.single_eq_of_ne hg, zero_smul]
-  · intro hnot
-    exact absurd (Finset.mem_univ (1 : G)) hnot
-
-/-- The matrix Fourier transform is additive. -/
-theorem fourierMat_add {G : Type*} [MulOneClass G] [Fintype G] {d : ℕ} {K : Type*} [Semiring K]
-    (ρ : G →* Matrix (Fin d) (Fin d) K) (f h : G → K) :
-    fourierMat ρ (f + h) = fourierMat ρ f + fourierMat ρ h := by
-  simp only [fourierMat, Pi.add_apply, add_smul, Finset.sum_add_distrib]
-
-/-- The matrix Fourier transform is scalar-homogeneous over a commutative semiring. -/
-theorem fourierMat_smul {G : Type*} [MulOneClass G] [Fintype G] {d : ℕ} {K : Type*}
-    [CommSemiring K] (ρ : G →* Matrix (Fin d) (Fin d) K) (c : K) (f : G → K) :
-    fourierMat ρ (c • f) = c • fourierMat ρ f := by
-  simp only [fourierMat, Pi.smul_apply, smul_eq_mul, Finset.smul_sum, smul_smul]
-
 /-- **Fourier `*`-homomorphism theorem:** for any unitary matrix representation `ρ`,
 `fourierMat ρ (convStar f) = (fourierMat ρ f)ᴴ`. -/
 theorem fourierMat_convStar {G : Type*} [Group G] [Fintype G] {d : ℕ} {K : Type*}
     [CommRing K] [StarRing K] (ρ : G →* Matrix (Fin d) (Fin d) K)
     (hρ : ∀ x : G, (ρ x)ᴴ * ρ x = 1) (f : G → K) :
-    fourierMat ρ (convStar f) = (fourierMat ρ f)ᴴ := by
-  simp only [fourierMat, convStar, Matrix.conjTranspose_sum, Matrix.conjTranspose_smul]
-  refine Fintype.sum_equiv (Equiv.inv G) _ _ fun g => ?_
-  simp only [Equiv.inv_apply, inv_inv, conjTranspose_eq_inv_of_unitary ρ hρ]
+    fourierMat ρ (convStar f) = (fourierMat ρ f)ᴴ :=
+  MatrixFourier.fourierMat_starRev_conjTranspose ρ
+    (fun g => (conjTranspose_eq_inv_of_unitary ρ hρ g).symm) f
 
 /-! ### Section 4: Generic Peter–Weyl inversion, Plancherel inner product, and Weyl unitarization -/
 
@@ -1035,7 +979,7 @@ theorem plancherel_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K
     simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   simp_rw [hxy, Finset.mul_sum]
 
-/-! ### Section 5: Gowers convolution flattening and `SL₂(𝔽₄)` Barrington attachment -/
+/-! ### Section 5: Gowers convolution flattening and centered mixing -/
 
 /-- **Generic Plancherel Gowers convolution flattening over `ℝ` or `ℂ`:** for any
 `UnitaryFourierSystem` with real weights, trivial representation at `i₀` (nonnegative weight), and
@@ -1120,100 +1064,78 @@ theorem plancherel_conv_l2_sq_le_of_orthSystem {G : Type*} [Group G] [Fintype G]
   have hbound := plancherel_conv_l2_sq_le S (fun _ => rfl) i₀ htriv hw0 hD0 hwD hf h
   simpa only [Real.norm_eq_abs, sq_abs] using hbound
 
-namespace GF4
-
-/-- Representation dimensions `{1, 3, 3, 4, 5}` of `SL₂(𝔽₄) ≅ A₅`. -/
-@[expose] def sl2GF4IrrepDim : Fin 5 → ℕ
-  | 0 => 1
-  | 1 => 3
-  | 2 => 3
-  | 3 => 4
-  | 4 => 5
-
-/-- Complete real orthogonal irreducible representations `{1, ρ₃, ρ₃', ρ₄, ρ₅}` of `SL₂(𝔽₄)`. -/
-@[expose] noncomputable def sl2GF4IrrepRep :
-    ∀ i : Fin 5, GF4.SL2 →* Matrix (Fin (sl2GF4IrrepDim i)) (Fin (sl2GF4IrrepDim i)) ℝ
-  | 0 => 1
-  | 1 => Matrix.SpecialLinearGroup.coeMonoidHom.comp icosahedralRepSL2
-  | 2 => Matrix.SpecialLinearGroup.coeMonoidHom.comp icosahedralConjRepSL2
-  | 3 => stdPermRep4OrthSL2
-  | 4 => symTracelessRep5OrthSL2
-
-private theorem sl2GF4_regularChar_eq (g : GF4.SL2) :
-    (∑ i : Fin 5, (sl2GF4IrrepDim i : ℝ) * (sl2GF4IrrepRep i g).trace) =
-      if g = 1 then 60 else 0 := by
-  have htr0 : (sl2GF4IrrepRep 0 g).trace = 1 := by
-    dsimp only [sl2GF4IrrepRep]
-    rw [MonoidHom.one_apply, Matrix.trace_one, Fintype.card_fin]
-    norm_num [sl2GF4IrrepDim]
-  have htr1 : (sl2GF4IrrepRep 1 g).trace = (icosahedralRepSL2 g).val.trace := rfl
-  have htr2 : (sl2GF4IrrepRep 2 g).trace = (icosahedralConjRepSL2 g).val.trace := rfl
-  have htr3 : (sl2GF4IrrepRep 3 g).trace = (stdPermRep4SL2 g).val.trace :=
-    trace_stdPermRep4OrthSL2 g
-  have htr4 : (sl2GF4IrrepRep 4 g).trace = (symTracelessRep5SL2 g).val.trace :=
-    trace_symTracelessRep5OrthSL2 g
-  rw [Fin.sum_univ_five, htr0, htr1, htr2, htr3, htr4]
-  simp only [sl2GF4IrrepDim, Nat.cast_one, Nat.cast_ofNat]
-  have hreg := regularChar_a5 (sl2GF4EquivAlternatingGroup g)
-  have hiff : sl2GF4EquivAlternatingGroup g = 1 ↔ g = 1 :=
-    map_eq_one_iff _ sl2GF4EquivAlternatingGroup.injective
-  simp only [icosahedralRepSL2, icosahedralConjRepSL2, stdPermRep4SL2, symTracelessRep5SL2,
-    MonoidHom.comp_apply, MulEquiv.coe_toMonoidHom] at hreg ⊢
-  rw [one_mul, hreg]
-  by_cases hg : g = 1
-  · subst hg
-    simp only [map_one, ↓reduceIte]
-  · simp only [mt hiff.mp hg, hg, ↓reduceIte]
-
-/-- Canonical real `UnitaryFourierSystem` on `SL₂(𝔽₄)` (`1² + 3² + 3² + 4² + 5² = 60`). -/
-@[expose] noncomputable def sl2GF4UnitaryFourierSystem :
-    UnitaryFourierSystem GF4.SL2 ℝ (Fin 5) sl2GF4IrrepDim where
-  rep := sl2GF4IrrepRep
-  weight := fun i => (sl2GF4IrrepDim i : ℝ)
-  unitary i g := by
-    match i with
-    | 0 =>
-      change (1 : Matrix (Fin 1) (Fin 1) ℝ)ᵀ * (1 : Matrix (Fin 1) (Fin 1) ℝ) = 1
-      rw [Matrix.transpose_one, Matrix.one_mul]
-    | 1 => exact icosahedralRepSL2_orthogonal g
-    | 2 => exact icosahedralConjRep_orthogonal (sl2GF4EquivAlternatingGroup g)
-    | 3 => exact stdPermRep4OrthSL2_orthogonal g
-    | 4 => exact symTracelessRep5OrthSL2_orthogonal g
-  regularChar_one := by
-    have hcard : (Fintype.card GF4.SL2 : ℝ) = 60 := by
-      rw [card_SL2]
-      norm_num
-    rw [hcard]
-    simpa only [↓reduceIte] using sl2GF4_regularChar_eq 1
-  regularChar_ne_one g hg := by
-    simpa only [hg, ↓reduceIte] using sl2GF4_regularChar_eq g
-
-/-- **Gowers convolution flattening on `SL₂(𝔽₄)`** (`d_min = 3`):
-for every mean-zero `f : GF4.SL2 → ℝ` and every `h : GF4.SL2 → ℝ`,
-`3 * ∑ x, (groupConv f h x)² ≤ 60 * (∑ x, f x²) * (∑ x, h x²)`. -/
-theorem gowers_conv_l2_sq_le_sl2GF4 {f : GF4.SL2 → ℝ} (hf : ∑ g : GF4.SL2, f g = 0)
-    (h : GF4.SL2 → ℝ) :
-    3 * ∑ x : GF4.SL2, groupConv f h x ^ 2 ≤
-      60 * (∑ x : GF4.SL2, f x ^ 2) * (∑ x : GF4.SL2, h x ^ 2) := by
-  have htriv : ∀ g : GF4.SL2, sl2GF4UnitaryFourierSystem.rep 0 g = 1 := fun _ => rfl
-  have hw0 : 0 ≤ sl2GF4UnitaryFourierSystem.weight 0 := by
-    change (0 : ℝ) ≤ (sl2GF4IrrepDim 0 : ℝ)
-    norm_num [sl2GF4IrrepDim]
-  have hwD : ∀ i : Fin 5, i ≠ 0 → (3 : ℝ) ≤ sl2GF4UnitaryFourierSystem.weight i := by
-    intro i hi
-    match i with
-    | 0 => exact absurd rfl hi
-    | 1 => change (3 : ℝ) ≤ 3; norm_num
-    | 2 => change (3 : ℝ) ≤ 3; norm_num
-    | 3 => change (3 : ℝ) ≤ 4; norm_num
-    | 4 => change (3 : ℝ) ≤ 5; norm_num
-  have hbound := plancherel_conv_l2_sq_le_of_orthSystem sl2GF4UnitaryFourierSystem 0
-    htriv hw0 (by norm_num) hwD hf h
-  have hcard : (Fintype.card GF4.SL2 : ℝ) = 60 := by
-    rw [card_SL2]
-    norm_num
-  rwa [hcard] at hbound
-
-end GF4
+/-- **Generic centered-variance Gowers mixing inequality:** for any real `UnitaryFourierSystem`
+with trivial representation at `i₀` (nonnegative weight) and nontrivial weights `≥ D ≥ 0`,
+every triple `f, g, h : G → ℝ` satisfies
+`D * (|G| * ∑ x y, f x * g y * h (x * y) - (∑ f)(∑ g)(∑ h))² ≤ Var(f) * Var(g) * Var(h)`,
+where `Var(u) = |G| * ∑ x, u x ^ 2 - (∑ x, u x) ^ 2`. -/
+theorem plancherel_gowers_mixing_centered_sq_of_orthSystem {G : Type*} [Group G] [Fintype G]
+    {ι : Type*} [Fintype ι] {d : ι → ℕ}
+    (S : UnitaryFourierSystem G ℝ ι d) (i₀ : ι)
+    (htriv : ∀ g : G, S.rep i₀ g = 1) (hw0 : 0 ≤ S.weight i₀)
+    {D : ℝ} (hD0 : 0 ≤ D) (hwD : ∀ i : ι, i ≠ i₀ → D ≤ S.weight i)
+    (f g h : G → ℝ) :
+    D * ((Fintype.card G : ℝ) * (∑ x : G, ∑ y : G, f x * g y * h (x * y)) -
+          (∑ x : G, f x) * (∑ y : G, g y) * (∑ z : G, h z)) ^ 2 ≤
+      ((Fintype.card G : ℝ) * (∑ x : G, f x ^ 2) - (∑ x : G, f x) ^ 2) *
+      ((Fintype.card G : ℝ) * (∑ y : G, g y ^ 2) - (∑ y : G, g y) ^ 2) *
+      ((Fintype.card G : ℝ) * (∑ z : G, h z ^ 2) - (∑ z : G, h z) ^ 2) := by
+  set N : ℝ := (Fintype.card G : ℝ)
+  have hNpos : 0 < N := Nat.cast_pos.mpr Fintype.card_pos
+  let c : (G → ℝ) → G → ℝ := fun u x => N * u x - ∑ t : G, u t
+  have hc_sum : ∀ u : G → ℝ, ∑ x : G, c u x = 0 := fun u => by
+    simp only [c, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
+      nsmul_eq_mul, N, sub_self]
+  have hc_sq : ∀ u : G → ℝ,
+      ∑ x : G, c u x ^ 2 = N * (N * (∑ x : G, u x ^ 2) - (∑ x : G, u x) ^ 2) := fun u => by
+    simp_rw [c, sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
+      Finset.card_univ, nsmul_eq_mul]
+    sum_ring [N]
+  have hconv : ∑ z : G, groupConv (c f) (c g) z * c h z =
+      ∑ x : G, ∑ y : G, c f x * c g y * c h (x * y) := by
+    simp only [groupConv, Finset.sum_mul]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun x _ =>
+      (Fintype.sum_equiv (Equiv.mulLeft x) _ _ fun y => ?_).symm
+    simp only [Equiv.coe_mulLeft, inv_mul_cancel_left]
+  have hl : ∀ x : G, ∑ y : G, h (x * y) = ∑ z : G, h z := fun x =>
+    Fintype.sum_equiv (Equiv.mulLeft x) _ _ fun _ => rfl
+  have hr : ∀ y : G, ∑ x : G, h (x * y) = ∑ z : G, h z := fun y =>
+    Fintype.sum_equiv (Equiv.mulRight y) _ _ fun _ => rfl
+  have hc_def : ∀ u x, c u x = N * u x - ∑ t : G, u t := fun _ _ => rfl
+  have htriple : ∑ z : G, groupConv (c f) (c g) z * c h z =
+      N ^ 2 * (N * (∑ x : G, ∑ y : G, f x * g y * h (x * y)) -
+        (∑ x : G, f x) * (∑ y : G, g y) * (∑ z : G, h z)) := by
+    rw [hconv]
+    calc ∑ x : G, ∑ y : G, c f x * c g y * c h (x * y)
+        = N * ∑ x : G, ∑ y : G, c f x * c g y * h (x * y) := by
+          simp_rw [hc_def h, mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, ← Finset.mul_sum,
+            hc_sum g, mul_zero, Finset.sum_const_zero, zero_mul, sub_zero]
+          sum_ring
+      _ = N ^ 2 * ∑ x : G, ∑ y : G, c f x * g y * h (x * y) := by
+          simp_rw [hc_def g, mul_sub, sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum, hl,
+            ← Finset.sum_mul, hc_sum f, zero_mul, sub_zero]
+          sum_ring
+      _ = N ^ 2 * (N * (∑ x : G, ∑ y : G, f x * g y * h (x * y)) -
+            (∑ x : G, f x) * (∑ y : G, g y) * (∑ z : G, h z)) := by
+          congr 1
+          simp_rw [hc_def f, sub_mul, Finset.sum_sub_distrib]
+          have hsub : ∑ x : G, ∑ y : G, (∑ t : G, f t) * g y * h (x * y) =
+              (∑ x : G, f x) * (∑ y : G, g y) * (∑ z : G, h z) := by
+            rw [Finset.sum_comm]
+            simp_rw [mul_assoc, ← Finset.mul_sum, hr, ← Finset.sum_mul]
+          rw [hsub]
+          congr 1
+          sum_ring
+  have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset G)
+    (groupConv (c f) (c g)) (c h)
+  have hflat := plancherel_conv_l2_sq_le_of_orthSystem S i₀ htriv hw0 hD0 hwD (hc_sum f) (c g)
+  have hmul : D * (∑ z : G, groupConv (c f) (c g) z * c h z) ^ 2 ≤
+      N * (∑ x : G, c f x ^ 2) * (∑ y : G, c g y ^ 2) * (∑ z : G, c h z ^ 2) :=
+    (mul_le_mul_of_nonneg_left hcs hD0).trans (by
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right hflat (Finset.sum_nonneg fun _ _ => sq_nonneg _))
+  rw [htriple, hc_sq f, hc_sq g, hc_sq h] at hmul
+  exact le_of_mul_le_mul_left (by nlinarith [hmul]) (by positivity : 0 < N ^ 4)
 
 end Cslib
