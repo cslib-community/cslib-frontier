@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 public import CslibFrontier.Foundations.Quantum.POVM.Density
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
@@ -141,36 +143,10 @@ theorem traceNorm_isometry_conj [DecidableEq m] [DecidableEq p] {V : Matrix p m 
 /-- The trace norm of a Hermitian matrix is the sum of the absolute values of its eigenvalues. -/
 theorem IsHermitian.traceNorm_eq_sum_abs_eigenvalues [DecidableEq n] {H : Matrix n n ℂ}
     (hH : H.IsHermitian) : H.traceNorm = ∑ i : n, |hH.eigenvalues i| := by
-  let U := star hH.eigenvectorUnitary
-  let e := hH.eigenvalues
-  let D : Matrix n n ℂ := diagonal fun i => (e i : ℂ)
-  have hUD : Unitary.conjStarAlgAut ℂ _ U H = D := hH.conjStarAlgAut_star_eigenvectorUnitary
-  rw [← traceNorm_conjStarAlgAut U H, hUD]
   unfold traceNorm
-  let Aabs : Matrix n n ℂ := diagonal fun i => ((|e i| : ℝ) : ℂ)
-  have hAabs_psd : Aabs.PosSemidef := by
-    let R : Matrix n n ℂ := diagonal fun i => (Real.sqrt |e i| : ℂ)
-    have hR : Rᴴ * R = Aabs := by
-      unfold R Aabs
-      rw [diagonal_conjTranspose, diagonal_mul_diagonal]
-      congr 1
-      funext i
-      rw [Pi.star_apply, Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul,
-        Real.mul_self_sqrt (abs_nonneg _)]
-    exact hR ▸ posSemidef_conjTranspose_mul_self R
-  have hsqrt : CFC.sqrt (Dᴴ * D) = Aabs := by
-    apply CFC.sqrt_unique _ hAabs_psd.nonneg
-    unfold Aabs D
-    rw [diagonal_conjTranspose, diagonal_mul_diagonal, diagonal_mul_diagonal]
-    congr 1
-    funext i
-    rw [Pi.star_apply, Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul,
-      ← Complex.ofReal_mul, abs_mul_abs_self]
-  rw [hsqrt]
-  unfold Aabs
-  rw [trace_diagonal, Complex.re_sum]
-  simp only [Complex.ofReal_re]
-  rfl
+  change (CFC.abs H).trace.re = _
+  rw [CFC.abs_eq_cfc_norm H hH.isSelfAdjoint]
+  exact hH.re_trace_cfc fun x => |x|
 
 end TraceNorm
 
@@ -250,9 +226,7 @@ theorem traceDistance_sum_smul_le {α : Type*} (s : Finset α) (p : α → ℝ)
     rw [traceNorm_smul, Complex.norm_of_nonneg (hp x hx)]
   rw [hterm] at hsum
   have hdiv : (∑ x ∈ s, p x * ((ρ x - σ x).traceNorm / 2)) =
-      (∑ x ∈ s, p x * (ρ x - σ x).traceNorm) / 2 := by
-    rw [Finset.sum_div]
-    exact Finset.sum_congr rfl fun x _ => (mul_div_assoc _ _ _).symm
+      (∑ x ∈ s, p x * (ρ x - σ x).traceNorm) / 2 := by sum_ring
   rw [hdiv]
   exact div_le_div_of_nonneg_right hsum (by norm_num)
 
@@ -300,17 +274,10 @@ theorem traceNorm_partialTraceLeft_le {ι κ : Type*} [Fintype ι] [DecidableEq 
   let W : Matrix (ι × κ) (ι × κ) ℂ := (1 : Matrix ι ι ℂ) ⊗ₖ U
   have hW : W ∈ unitaryGroup (ι × κ) ℂ := kronecker_mem_unitary (one_mem _) hU
   have htr : (Wᴴ * Δ).trace = (Uᴴ * partialTraceLeft Δ).trace := by
-    simp only [W, conjTranspose_kronecker, conjTranspose_one, Matrix.trace, diag_apply,
+    sum_ring [W, conjTranspose_kronecker, conjTranspose_one, Matrix.trace, diag_apply,
       Matrix.mul_apply, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
-      partialTraceLeft_apply, ite_mul, one_mul, zero_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    calc
-      (∑ i : ι, ∑ j : ι, ∑ l : κ, if i = j then Uᴴ k l * Δ (j, l) (i, k) else 0)
-          = ∑ i : ι, ∑ l : κ, ∑ j : ι, if i = j then Uᴴ k l * Δ (j, l) (i, k) else 0 :=
-        Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ i : ι, ∑ l : κ, Uᴴ k l * Δ (i, l) (i, k) := by simp
-      _ = ∑ l : κ, ∑ i : ι, Uᴴ k l * Δ (i, l) (i, k) := Finset.sum_comm
+      partialTraceLeft_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_irrel,
+      Finset.sum_const_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   have hub := re_trace_conjTranspose_mul_le_traceNorm Δ W hW
   rw [htr] at hub
   linarith
@@ -350,19 +317,9 @@ theorem traceNorm_kraus_le {ι ι' α : Type*} [Fintype ι] [DecidableEq ι]
   let V : Matrix (ι' × ↥s) ι ℂ := fun ⟨p, j⟩ i => K j.val p i
   have hV : Vᴴ * V = 1 := by
     ext i₁ i₂
-    have hlhs : (Vᴴ * V) i₁ i₂ = ∑ p : ι', ∑ j : ↥s, star (K j.val p i₁) * K j.val p i₂ := by
-      rw [Matrix.mul_apply, Fintype.sum_prod_type]
-      rfl
-    have hcomm : (∑ p : ι', ∑ j : ↥s, star (K j.val p i₁) * K j.val p i₂) =
-        ∑ j : ↥s, ∑ p : ι', star (K j.val p i₁) * K j.val p i₂ := Finset.sum_comm
-    have hcoe : (∑ j : ↥s, ∑ p : ι', star (K j.val p i₁) * K j.val p i₂) =
-        ∑ x ∈ s, ∑ p : ι', star (K x p i₁) * K x p i₂ :=
-      Finset.sum_coe_sort s (fun x => ∑ p : ι', star (K x p i₁) * K x p i₂)
-    have hsum : (∑ x ∈ s, ∑ p : ι', star (K x p i₁) * K x p i₂) =
-        (∑ x ∈ s, (K x)ᴴ * K x) i₁ i₂ := by
-      rw [Matrix.sum_apply]
-      exact Finset.sum_congr rfl fun x _ => rfl
-    exact hlhs.trans (hcomm.trans (hcoe.trans (hsum.trans (by rw [hK]))))
+    rw [Matrix.mul_apply, ← hK, Matrix.sum_apply]
+    simp only [Matrix.mul_apply, conjTranspose_apply]
+    sum_ring [V, Fintype.sum_prod_type, ← Finset.sum_coe_sort s]
   have hpt : partialTraceRight (V * Δ * Vᴴ) = ∑ j ∈ s, K j * Δ * (K j)ᴴ := by
     ext p₁ p₂
     rw [partialTraceRight_apply, ← Finset.sum_coe_sort s, Matrix.sum_apply]

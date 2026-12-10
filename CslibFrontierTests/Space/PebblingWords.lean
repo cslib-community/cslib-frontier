@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.PebblingWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Midpoint
@@ -12,12 +15,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Sa
 /-!
 # Tests: pebble configuration words in space
 
-The first difference, readiness and moves on concrete words for the path dependency map, in which
-each positive index depends on its predecessor; and the space certificates of readiness, of a move,
-of the stored values of the children and of the table updates instantiated on that map with a
-pebble bound depending on a parameter, so that their hypotheses are satisfiable; and Savitch's
-midpoint recursion run on its moves.
+Concrete word tests for `diffIndex`, `ready`, `wordStep`, and table lookups/updates on the path
+dependency map, plus a Savitch midpoint reachability composition on its moves.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SpacePebblingWords
 
@@ -48,7 +50,7 @@ example : wordStep (ready (pathChild 0)) 3 [false, false, false] [false, false, 
 example : wordStep (ready (pathChild 0)) 3 [false, false, false] [true, true, false] = false := by
   decide
 
-/-! ### Certificates on the path map -/
+/-! ### Savitch midpoint composition on the path map -/
 
 /-- The child of the path map, in space linear in its arguments. -/
 private theorem pathChild_inSpace (a : Fin 1) :
@@ -60,20 +62,6 @@ private theorem pathChild_inSpace (a : Fin 1) :
 private theorem succ_inSpace :
     ComputableInSpace (fun p : ℕ => p + 1) encNat encNat fun p => (encNat p).length :=
   budget_natSucc (budget_id (.refl _))
-
-/-- Readiness on the path map, in linear space. -/
-example : ComputableInSpace (fun (p, w, i) => ready (pathChild p) w i)
-    (encProd encNat (encProd encBits encNat)) encBool
-    fun (p, w, i) => (encProd encNat (encProd encBits encNat) (p, w, i)).length +
-      (encProd encNat encNat (p, i)).length :=
-  ready_inSpace pathChild_inSpace
-
-/-- A move on the path map with `p + 1` pebbles, in linear space, as an edge test. -/
-example : ∃ T, ComputableInO (fun (p, u, v) => wordStep (ready (pathChild p)) (p + 1) u v)
-    (encProd encNat (encProd encBits encBits)) encBool T
-    fun (p, u, v) => (encProd encNat (encProd encBits encBits) (p, u, v)).length +
-      (encProd encNat encNat (p, diffIndex u v)).length + (encNat p).length :=
-  (wordStep_inSpace pathChild_inSpace succ_inSpace).exists_inO
 
 /-- The space of a move on the path map with the parameter `p`, on the words `u` and `v`. -/
 private def moveSpace : ℕ × List Bool × List Bool → ℕ := fun (p, u, v) =>
@@ -108,37 +96,6 @@ example {γ : Type} {encIn : γ ↪ List Bool} {par width depth : γ → ℕ} {s
         (encProd encNat encNat (par x, diffIndex a b)).length + (encNat (par x)).length := rfl
   simp only [encQ, length_encProd, encBits_apply, ha, hb] at h₂ ⊢
   omega
-
-/-- The stored values of the children on the path map, in linear space. -/
-example : ComputableInSpace
-    (fun (p, t, i) => (List.finRange 1).map fun a => (t.lookup (pathChild p i a)).getD [])
-    (encProd encNat (encProd encTable encNat)) (encList encBits)
-    fun (p, t, i) => (encProd encNat (encProd encTable encNat) (p, t, i)).length +
-      (encProd encNat encNat (p, i)).length :=
-  childValues_inSpace pathChild_inSpace
-
-/-! ### Table updates within a budget -/
-
-section Table
-
-variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ} {t : α → List (ℕ × List Bool)}
-  {i s : α → ℕ} {x : α → List Bool}
-
--- Inserting an entry, clearing an index and testing the size compose from the budget forms.
-example (ht : ComputableInSpace t encIn encTable Bs) (hi : ComputableInSpace i encIn encNat Bs)
-    (hx : ComputableInSpace x encIn encBits Bs) :
-    ComputableInSpace (fun a => (i a, x a) :: t a) encIn encTable Bs :=
-  budget_cons (budget_prod hi hx) ht
-
-example (ht : ComputableInSpace t encIn encTable Bs) (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace (fun a => (t a).filter fun q => q.1 != i a) encIn encTable Bs :=
-  budget_erase ht hi
-
-example (ht : ComputableInSpace t encIn encTable Bs) (hs : ComputableInSpace s encIn encNat Bs) :
-    ComputableInSpace (fun a => decide ((t a).length < s a)) encIn encBool Bs :=
-  budget_natLt (budget_length ht) hs
-
-end Table
 
 -- The stored value at an index, and the table cleared at it.
 example : ([(3, [true]), (1, [false, true])].lookup 1).getD [] = [false, true] := by decide

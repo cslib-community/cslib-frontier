@@ -11,13 +11,11 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Branch
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.Primitive
-public import CslibFrontier.Computability.WordRAM.Realization.Reindex
 public import CslibFrontier.Computability.WordRAM.Realization.While
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlotInv
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctParamSimps
-import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -287,6 +285,18 @@ structure DictEnvGen (w : ℕ) (dp : DictParams) (base : ℕ) : Prop where
     0 < w₀ ∧ n_max ≤ U ∧ U < 2 ^ w₀ ∧ V ≤ 2 ^ w₀ ∧
     dp = mkDictParams U V w₀ n_max h_space
   env : DictEnv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base
+
+/-- The parameter bounds recorded by `DictEnvGen` for concrete parameters `mkDictParams`. -/
+theorem dictEnvGen_mk_bounds {w' U V w n_max h_space base : ℕ}
+    (h : DictEnvGen w' (mkDictParams U V w n_max h_space) base) :
+    0 < w ∧ n_max ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w := by
+  obtain ⟨U', V', w₀, n', _, hw, hnU, hU, hV, heq⟩ := h.params
+  have hU' : U = U' := congrArg dpU heq
+  have hV' : V = V' := congrArg dpV heq
+  have hw' : w = w₀ := congrArg dpW heq
+  have hn' : n_max = n' := congrArg dpNMax heq
+  subst hU' hV' hw' hn'
+  exact ⟨hw, hnU, hU, hV⟩
 
 /-- Base address `d.2.1` in a parameter-free dictionary read/bucket input `(dp, (base, idx))`. -/
 @[succinct_param_simps]
@@ -696,12 +706,17 @@ unfolding, so that it never evaluates the programs inside `clientResult`. -/
 scoped macro "dictSide" : tactic =>
   `(tactic| first
     | with_reducible assumption
+    | with_reducible exact fits_const_of_dictEnv (c := 0) ‹_› (Nat.zero_le 24)
+    | with_reducible exact fits_const_of_dictEnv (c := 1) ‹_› (by decide)
+    | with_reducible exact fits_const_of_dictEnv (c := 2) ‹_› (by decide)
+    | with_reducible exact fits_const_of_dictEnv (c := 3) ‹_› (by decide)
+    | with_reducible exact fits_const_of_dictEnv (c := 4) ‹_› (by decide)
     | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ‹_›)
     | with_reducible exact fits_of_le_max_n_one ‹_› hw hnU hU (le_trans ‹_› (Nat.le_max_left _ 1))
-    | exact fits_const_of_dictEnv ‹_› (by omega)
     | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
     | (refine fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ?_)
-       apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption))
+       apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
+    | exact fits_const_of_dictEnv ‹_› (by omega))
 
 theorem slabSize_le_max_n_one (n_max : ℕ) : slabSize n_max ≤ max n_max 1 := by
   rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos

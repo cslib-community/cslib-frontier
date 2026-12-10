@@ -56,7 +56,7 @@ theorem realizes_reserve : Realizes .exact (fun n : ℕ => Memory.allocDirty (sp
     (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
     (fun w n s => Fits w (s.frontier + space n)) (fun _ _ => 0) := by
   realize [space_glue]
-  exact h.of_le (by wram_omega)
+  fits
 
 /-- One selected reservation emitter returns the old frontier, preserves every cell and moves
 the frontier by exactly the old span. Its one memory charge plus the fixed exit unit cost at
@@ -91,14 +91,8 @@ theorem reserve_empty {r n : ℕ} (frontier : Fin r) {x y : Data r}
     BinaryHeap.Memory.Inv (BinaryHeap.Memory.compactLayout n (x.regs frontier))
         (memoryState frontier y) ∧
       BinaryHeap.Memory.abs (BinaryHeap.Memory.compactLayout n (x.regs frontier))
-        (memoryState frontier y) = IndexedMinPQ.empty n := by
-  apply BinaryHeap.Memory.inv_compactLayout
-  · change x.regs frontier + space n ≤ y.regs frontier
-    exact hfr.ge
-  · intro a ha
-    change y.mem a = 0
-    rw [hm]
-    exact hz a ha
+        (memoryState frontier y) = IndexedMinPQ.empty n :=
+  BinaryHeap.Memory.inv_compactLayout hfr.ge fun a ha => (congrFun hm a).trans (hz a ha)
 
 /-- Compute three future layout registers from faithfully encoded `(n,base)`. The result vector
 is itself faithfully encoded, with the original input registers framed. Every coordinate and
@@ -118,12 +112,10 @@ theorem realizes_metadata : Realizes .exact
     · exact hp0
     · exact hp1.add hp0 (fun v _ => by wram_omega)
     · exact GlueComputable.const 1 (fun v _ => by wram_omega)
-  refine (Realizes.pure₀ (WordEncoding.encode (α := ℕ × ℕ)) (.refl (Fin 3 → ℕ))
+  exact (Realizes.pure₀ (WordEncoding.encode (α := ℕ × ℕ)) (.refl (Fin 3 → ℕ))
     (fun p => ![p.1, p.2 + p.1, 1]) g (fun w v => Fits w (bound v))
-    (fun p i => by fin_cases i <;> rfl) hcoord (fun _ _ _ _ h => h)).consequence ?_
-      (fun _ _ => le_rfl)
-  intro w p s _ _ h
-  exact ⟨trivial, h⟩
+    (fun p i => by fin_cases i <;> rfl) hcoord (fun _ _ _ _ h => h)).consequence
+    (fun _ _ _ _ _ h => ⟨trivial, h⟩) (fun _ _ => le_rfl)
 
 /-- The selected metadata code performs its charged computation even though its source history
 is empty. It leaves the frontier, whole memory and both live input words unchanged. -/
@@ -163,7 +155,7 @@ theorem realizes_allocLayout : Realizes .exact
     (fun w n s => Fits w (s.frontier + 1 + space n)) (fun _ _ => 0) := by
   simp only [BinaryHeap.Memory.allocLayout, bind_assoc, pure_bind]
   realize [space_glue]
-  all_goals exact h.of_le (by wram_omega)
+  all_goals fits [show 1 ≤ space d by wram_omega]
 
 /-- One selected code before all runtime sizes/frontiers/widths runs the actual two-query
 allocator. Memory is literally unchanged; the original allocated layout is really staged in
@@ -184,10 +176,8 @@ theorem allocLayout_exec {r : ℕ} (frontier : Fin r) (src : Fin 1 → Fin r)
       ∀ i, i ≠ frontier → (∀ j, tmp j ≠ i) → y.regs i = x.regs i := by
   have hv : (Memory.spec w).ValidHistory (memoryState frontier x)
       ((Memory.spec w).clientHistory (memoryState frontier x)
-        (do let L ← BinaryHeap.Memory.allocLayout n; pure (⟨n, L⟩ : HeapLayout))) := by
-    change Fits w (x.regs frontier + 1) ∧
-      Fits w (x.regs frontier + 1 + space n) ∧ True
-    exact ⟨hfit.of_le (by omega), hfit, trivial⟩
+        (do let L ← BinaryHeap.Memory.allocLayout n; pure (⟨n, L⟩ : HeapLayout))) :=
+    ⟨show Fits w (x.regs frontier + 1) by fits, hfit, trivial⟩
   obtain ⟨y, hy, hm, ho, hframe⟩ :=
     (realizes_allocLayout.code_spec frontier src tmp hi hd hf hs).2 w n x hx hin hfit hv
   have hc : memoryCost

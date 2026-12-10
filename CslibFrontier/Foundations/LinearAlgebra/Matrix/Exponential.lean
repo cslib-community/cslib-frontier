@@ -23,8 +23,9 @@ import Mathlib.Tactic.Ring
 # Matrix Exponential Positivity, Reindexing, and the Lie–Trotter Product Formula
 
 Positive semidefiniteness of `NormedSpace.exp` for Hermitian complex matrices, compatibility of
-`NormedSpace.exp` with `Matrix.reindex`, and the Lie–Trotter matrix product formula
-[Forrester and Thompson, Section 2.2, equation (2.8)][ForresterThompson2014].
+`NormedSpace.exp` with `Matrix.reindex`, the Lie–Trotter matrix product formula
+[Forrester and Thompson, Section 2.2, equation (2.8)][ForresterThompson2014], and the exponential
+of a square-zero matrix.
 
 ## Main results
 
@@ -34,6 +35,7 @@ Positive semidefiniteness of `NormedSpace.exp` for Hermitian complex matrices, c
 * `Matrix.tendsto_lieTrotter`: the Lie–Trotter matrix product formula
   `(exp ((m : ℝ)⁻¹ • A) * exp ((m : ℝ)⁻¹ • B)) ^ m → exp (A + B)` as `m → ∞`
   [ForresterThompson2014, Section 2.2, equation (2.8)].
+* `Matrix.exp_eq_one_add_of_mul_self_eq_zero`: `exp N = 1 + N` for a real `N` with `N * N = 0`.
 
 ## References
 
@@ -225,5 +227,27 @@ theorem tendsto_lieTrotter (A B : Matrix ι ι ℂ) :
     _ ≤ Real.exp (2 * M) * (m * (1 * (Cstep / m ^ 2))) :=
         (mul_le_mul_of_nonneg_left hpow (Real.exp_nonneg _)).trans (by gcongr)
     _ = C / m := by dsimp only [C]; field_simp [hm_pos.ne']
+
+end Matrix
+
+/-! ### Square-zero matrices -/
+
+namespace Matrix
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+
+/-- **The exponential of a square-zero matrix.** If `N * N = 0`, the exponential series stops after
+two terms: `exp N = 1 + N`. -/
+theorem exp_eq_one_add_of_mul_self_eq_zero {N : Matrix ι ι ℝ} (h : N * N = 0) :
+    NormedSpace.exp N = 1 + N := by
+  have h2 : ∀ k, 2 ≤ k → N ^ k = 0 := by
+    intro k hk
+    obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hk
+    rw [pow_add, sq, h, zero_mul]
+  rw [NormedSpace.exp_eq_tsum ℝ]
+  dsimp only
+  rw [tsum_eq_sum (s := Finset.range 2) fun k hk => by
+    rw [h2 k (not_lt.1 (Finset.mem_range.not.1 hk)), smul_zero]]
+  simp [Finset.sum_range_succ]
 
 end Matrix

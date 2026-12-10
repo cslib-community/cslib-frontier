@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.ICSignature
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -41,21 +42,22 @@ private instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 `(1, 4)` collides with `(3, 5)` at the unique unit key `b = 5` and yields exact unit-key forgery
 probability `1 / 6`, while keeping `mask' = 5` yields probability `0`. -/
 theorem ic_single_zmod7_witness :
-    let sig : Signature 7 := ⟨3, 5⟩
-    let chk : CheckVec 7 := ⟨2, 3 + 5 * 2⟩
-    let forgedDiffMask : Signature 7 := ⟨1, 4⟩
-    let forgedSameMask : Signature 7 := ⟨1, 5⟩
+    let sig : Signature (ZMod 7) := ⟨3, 5⟩
+    let chk : CheckVec (ZMod 7) := ⟨2, 3 + 5 * 2⟩
+    let forgedDiffMask : Signature (ZMod 7) := ⟨1, 4⟩
+    let forgedSameMask : Signature (ZMod 7) := ⟨1, 5⟩
     chk.Verify sig ∧
-      (⟨5, 3 + 5 * 5⟩ : CheckVec 7).Verify forgedDiffMask ∧
+      (⟨5, 3 + 5 * 5⟩ : CheckVec (ZMod 7)).Verify forgedDiffMask ∧
       ¬ chk.Verify forgedDiffMask ∧
-      (ProbComp.eval (icForgeUnitsGame 7 sig forgedDiffMask)) true = (6 : ℝ≥0∞)⁻¹ ∧
-      (ProbComp.eval (icForgeUnitsGame 7 sig forgedSameMask)) true = 0 := by
+      (ProbComp.eval (icForgeUnitsGame (ZMod 7) sig forgedDiffMask)) true = (6 : ℝ≥0∞)⁻¹ ∧
+      (ProbComp.eval (icForgeUnitsGame (ZMod 7) sig forgedSameMask)) true = 0 := by
   refine ⟨by decide, by decide, by decide, ?_, ?_⟩
-  · rw [eval_icForgeUnitsGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 4⟩) (by decide)]
+  · rw [eval_icForgeUnitsGame_eq (F := ZMod 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 4⟩) (by decide),
+      ZMod.card]
     simp only [show ((4 : ZMod 7) = 5 ↔ False) by decide, ↓reduceIte]
     norm_num
   · simpa only [↓reduceIte] using
-      eval_icForgeUnitsGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 5⟩) (by decide)
+      eval_icForgeUnitsGame_eq (F := ZMod 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 5⟩) (by decide)
 
 /-! ### 2. `ZMod 17`: dishonest-dealer detection -/
 
@@ -63,17 +65,19 @@ theorem ic_single_zmod7_witness :
 `((2, 3), 4)` passes `dealerCheckAccept` only at challenge `d = 15`, so `R` catches the dealer with
 exact probability `16 / 17`, while honest primary+auxiliary inputs pass with probability `1`. -/
 theorem dealer_consistency_zmod17_witness :
-    let sig : Signature 17 := ⟨3, 5⟩
-    let chkCheat : CheckVec 17 := ⟨4, 1⟩
-    let chkHonest : CheckVec 17 := ⟨4, 6⟩
-    let aux : Signature 17 := ⟨2, 3⟩
+    let sig : Signature (ZMod 17) := ⟨3, 5⟩
+    let chkCheat : CheckVec (ZMod 17) := ⟨4, 1⟩
+    let chkHonest : CheckVec (ZMod 17) := ⟨4, 6⟩
+    let aux : Signature (ZMod 17) := ⟨2, 3⟩
     dealerCheckAccept sig aux chkCheat 4 15 = true ∧
       dealerCheckAccept sig aux chkCheat 4 1 = false ∧
-      ((ProbComp.eval (dealerCheckGame 17 sig aux chkCheat 4)) false).toReal = 16 / 17 ∧
-      (ProbComp.eval (dealerCheckGame 17 sig aux chkHonest 14)) true = 1 := by
+      ((ProbComp.eval (dealerCheckGame (ZMod 17) sig aux chkCheat 4)) false).toReal = 16 / 17 ∧
+      (ProbComp.eval (dealerCheckGame (ZMod 17) sig aux chkHonest 14)) true = 1 := by
   refine ⟨by decide, by decide, ?_, ?_⟩
-  · rw [probability_dealerCheckGame_caught (q := 17) ⟨3, 5⟩ ⟨2, 3⟩ ⟨4, 1⟩ 4 (by decide)]
+  · rw [probability_dealerCheckGame_caught (F := ZMod 17) ⟨3, 5⟩ ⟨2, 3⟩ ⟨4, 1⟩ 4 (by decide),
+      ZMod.card]
     norm_num
-  · exact eval_dealerCheckGame_honest (q := 17) ⟨3, 5⟩ ⟨2, 3⟩ ⟨4, 6⟩ 14 (by decide) (by decide)
+  · exact eval_dealerCheckGame_honest (F := ZMod 17) ⟨3, 5⟩ ⟨2, 3⟩ ⟨4, 6⟩ 14 (by decide)
+      (by decide)
 
 end CslibFrontierTests.Crypto.MPCICSignature

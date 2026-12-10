@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Group.Action.Defs
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Tactic.Ring
 
 /-!
@@ -72,14 +73,11 @@ theorem exists_forall_mul_card_le_mul_sum {ι : Type*} {Q : Finset ι} (hQ : Q.N
   by_contra hcon
   push Not at hcon
   set B : Fin k → Finset ι := fun i => {p ∈ Q | k * ∑ p' ∈ Q, f i p' < f i p * #Q}
-  have hcover : Q ⊆ univ.biUnion B := fun p hp =>
-    let ⟨i, hi⟩ := hcon p hp
-    mem_biUnion.mpr ⟨i, mem_univ i, mem_filter.mpr ⟨hp, hi⟩⟩
   -- there is at least one function, which the strict inequality below needs
   obtain ⟨i₀, -⟩ := hcon _ hQ.choose_spec
   refine lt_irrefl (k * #Q) ?_
-  calc k * #Q ≤ k * ∑ i, #(B i) :=
-        Nat.mul_le_mul_left _ ((card_le_card hcover).trans card_biUnion_le)
+  calc k * #Q ≤ k * ∑ i, #(B i) := Nat.mul_le_mul_left _ <| card_le_sum_card fun p hp =>
+        (hcon p hp).imp fun i hi => ⟨mem_univ i, mem_filter.mpr ⟨hp, hi⟩⟩
     _ = ∑ i, k * #(B i) := mul_sum ..
     _ < ∑ _i : Fin k, #Q :=
         sum_lt_sum_of_nonempty ⟨i₀, mem_univ i₀⟩ fun i _ => mul_card_above_average_lt hQ k (f i)

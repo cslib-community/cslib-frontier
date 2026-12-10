@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat

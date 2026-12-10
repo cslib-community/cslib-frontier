@@ -17,6 +17,9 @@ public import Mathlib.Computability.Primrec.List
 
 * `Primrec.list_isPrefix`: the list prefix relation `<+:` is primitive recursive.
 * `Primrec.list_sublists`: listing the sublists of a list is primitive recursive.
+* `Primrec.list_replicate`: `List.replicate` is primitive recursive.
+* `Primrec.list_sections`: listing the sections (choice lists) of a list of lists is primitive
+  recursive.
 -/
 
 public section
@@ -35,5 +38,19 @@ theorem list_sublists {α : Type*} [Primcodable α] :
     Primrec (List.sublists : List α → List (List α)) :=
   list_foldr .id (.const [[]]) <| .to₂ <| list_flatMap (snd.comp snd) <| .to₂ <|
     list_cons.comp snd <| list_cons.comp (list_cons.comp (fst.comp (snd.comp fst)) snd) (.const [])
+
+/-- `List.replicate` is primitive recursive. -/
+theorem list_replicate {α : Type*} [Primcodable α] :
+    Primrec₂ (List.replicate : ℕ → α → List α) :=
+  (list_map (list_range.comp fst) (snd.comp fst).to₂).of_eq fun _ ↦ by
+    simp [List.map_const']
+
+/-- Listing the sections of a list of lists, the lists choosing one entry from each, is
+primitive recursive. -/
+theorem list_sections {α : Type*} [Primcodable α] :
+    Primrec (List.sections : List (List α) → List (List α)) :=
+  (list_foldr .id (.const [[]]) <| .to₂ <| list_flatMap (snd.comp snd) <| .to₂ <|
+    list_map (fst.comp (snd.comp fst)) <| .to₂ <| list_cons.comp snd (snd.comp fst)).of_eq
+    fun L ↦ by induction L <;> simp_all [List.sections]
 
 end Primrec

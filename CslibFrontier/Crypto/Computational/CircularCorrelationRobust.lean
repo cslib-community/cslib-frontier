@@ -103,6 +103,56 @@ and bit `k + 1` the colour, padding with `false`. -/
     (x : BitString (k + 1) × Bool) (t : BitString k) : BitString (k + 1) × Bool :=
   labelOfWord k (hash (labelBits x) (List.ofFn t))
 
+private theorem codec_decodeQuery_eq_some_iff (k : ℕ) (req : Unit × List Bool)
+    (q : Query (BitString (k + 1) × Bool) (BitString k)) :
+    (match req with
+      | ((), word) =>
+        if word.length = 2 * k + 3 then
+          some ⟨labelOfWord k word, BitString.ofList k (word.drop (k + 2)),
+            word.getD (2 * k + 2) false⟩
+        else none) = some q ↔
+      (match q with | ⟨x, t, b⟩ => ((), labelBits x ++ (List.ofFn t ++ [b]))) = req := by
+  rcases req with ⟨⟨⟩, word⟩
+  rcases q with ⟨⟨key, colour⟩, t, b⟩
+  have hlabel : labelOfWord k word =
+      (BitString.ofList (k + 1) word, word.getD (k + 1) false) := rfl
+  simp only [hlabel, labelBits_apply, List.append_assoc, List.singleton_append]
+  by_cases hlen : word.length = 2 * k + 3
+  · simp only [hlen, ↓reduceIte, Option.some.injEq, Query.mk.injEq, Prod.mk.injEq, true_and]
+    constructor
+    · rintro ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+      have hkey : List.ofFn (BitString.ofList (k + 1) word) = word.take (k + 1) := by
+        rw [BitString.ofFn_ofList_eq_take, List.take_append_of_le_length (by omega)]
+      have htweak : List.ofFn (BitString.ofList k (word.drop (k + 2))) =
+          (word.drop (k + 2)).take k := by
+        rw [BitString.ofFn_ofList_eq_take, List.take_append_of_le_length (by simp [hlen]; omega)]
+      rw [hkey, htweak]
+      refine List.ext_getElem (by simp [hlen]; omega) fun i h₁ h₂ => ?_
+      simp only [List.getElem_append, List.getElem_cons, List.getElem_take, List.getElem_drop,
+        List.length_take, List.length_drop, List.getD_eq_getElem?_getD, hlen]
+      split_ifs <;> first
+        | rfl
+        | (exfalso; omega)
+        | (congr 1; omega)
+        | (rw [List.getElem?_eq_getElem (by omega), Option.getD_some]; congr 1; omega)
+    · rintro rfl
+      refine ⟨⟨BitString.ofList_ofFn_append _ _, ?_⟩, ?_, ?_⟩
+      · simp [List.getD_eq_getElem?_getD]
+      · rw [← List.singleton_append, ← List.append_assoc,
+          List.drop_left' (by simp), BitString.ofList_ofFn_append]
+      · have hprefix : (List.ofFn key ++ colour :: List.ofFn t).length = 2 * k + 2 := by
+          simp
+          omega
+        rw [show List.ofFn key ++ colour :: (List.ofFn t ++ [b]) =
+            (List.ofFn key ++ colour :: List.ofFn t) ++ [b] by simp,
+          List.getD_eq_getElem?_getD, List.getElem?_append_right hprefix.le, hprefix,
+          Nat.sub_self]
+        rfl
+  · simp only [hlen, ↓reduceIte, reduceCtorEq, false_iff, Prod.mk.injEq, true_and]
+    rintro rfl
+    simp at hlen
+    omega
+
 /-- Circular-oracle queries at level `k` on the single word channel. The query `(x, t, b)` is the
 request of the label word `labelBits x`, the `k + 1` bits of its key and then its colour, followed
 by the `k` bits of `t` and then `b`, `2 k + 3` bits in all; a request carries a query exactly when
@@ -119,45 +169,7 @@ it has `2 k + 3` bits, and its label is read back by `labelOfWord k`. A label re
         some ⟨labelOfWord k word, BitString.ofList k (word.drop (k + 2)),
           word.getD (2 * k + 2) false⟩
       else none
-  decodeQuery_eq_some_iff := by
-    rintro ⟨⟨⟩, word⟩ ⟨⟨key, colour⟩, t, b⟩
-    have hlabel : labelOfWord k word =
-        (BitString.ofList (k + 1) word, word.getD (k + 1) false) := rfl
-    simp only [hlabel, labelBits_apply, List.append_assoc, List.singleton_append]
-    by_cases hlen : word.length = 2 * k + 3
-    · simp only [hlen, ↓reduceIte, Option.some.injEq, Query.mk.injEq, Prod.mk.injEq, true_and]
-      constructor
-      · rintro ⟨⟨rfl, rfl⟩, rfl, rfl⟩
-        have hkey : List.ofFn (BitString.ofList (k + 1) word) = word.take (k + 1) := by
-          rw [BitString.ofFn_ofList_eq_take, List.take_append_of_le_length (by omega)]
-        have htweak : List.ofFn (BitString.ofList k (word.drop (k + 2))) =
-            (word.drop (k + 2)).take k := by
-          rw [BitString.ofFn_ofList_eq_take, List.take_append_of_le_length (by simp; omega)]
-        rw [hkey, htweak]
-        refine List.ext_getElem (by simp; omega) fun i h₁ h₂ => ?_
-        simp only [List.getElem_append, List.getElem_cons, List.getElem_take, List.getElem_drop,
-          List.length_take, List.length_drop, List.getD_eq_getElem?_getD, hlen]
-        split_ifs <;> first
-          | rfl
-          | (exfalso; omega)
-          | (congr 1; omega)
-          | (rw [List.getElem?_eq_getElem (by omega), Option.getD_some]; congr 1; omega)
-      · rintro rfl
-        refine ⟨⟨BitString.ofList_ofFn_append _ _, ?_⟩, ?_, ?_⟩
-        · simp [List.getD_eq_getElem?_getD]
-        · rw [← List.singleton_append, ← List.append_assoc,
-            List.drop_left' (by simp), BitString.ofList_ofFn_append]
-        · have hprefix : (List.ofFn key ++ colour :: List.ofFn t).length = 2 * k + 2 := by
-            simp; omega
-          rw [show List.ofFn key ++ colour :: (List.ofFn t ++ [b]) =
-              (List.ofFn key ++ colour :: List.ofFn t) ++ [b] by simp,
-            List.getD_eq_getElem?_getD, List.getElem?_append_right hprefix.le, hprefix,
-            Nat.sub_self]
-          rfl
-    · simp only [hlen, ↓reduceIte, reduceCtorEq, false_iff, Prod.mk.injEq, true_and]
-      rintro rfl
-      simp at hlen
-      omega
+  decodeQuery_eq_some_iff req q := by exact codec_decodeQuery_eq_some_iff k req q
   encodeReply q := (labelCodec k).encodeReply q.tweak
 
 /-- The cost of a word request for the tweak `t` at level `k`: one when it has `2 k + 3` bits, the

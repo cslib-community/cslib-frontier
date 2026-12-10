@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordSeedExtraction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PPT
 

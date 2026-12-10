@@ -207,6 +207,11 @@ theorem exists_survival_lt_one {v x : V}
 
 /-! ### Expected hitting and return times -/
 
+/-- Equation lemma for `hittingTime`: `E_x[τ_v] = ∑' t, P_x(τ_v > t)`. -/
+theorem hittingTime_eq_tsum_survival (v x : V) :
+    hittingTime P v x = ∑' t, survival P v t x := by
+  rw [hittingTime]
+
 @[simp]
 theorem hittingTime_self (v : V) : hittingTime P v v = 0 := by
   simp [hittingTime]
@@ -336,19 +341,25 @@ theorem survival_le_survival_add_sum (v w : V) :
     simp_rw [mul_assoc, ← mul_sum, ← mul_add]
     exact mul_le_mul_right (survival_le_survival_add_sum v w t y) _
 
+/-- Strong-Markov tail-sum bound: if `a t ≤ P_x(τ_v > t) + ∑_{j ≤ t} P_x(τ_v = j) * b (t - j)`
+for every `t`, then `∑' t, a t ≤ E_x[τ_v] + ∑' t, b t`. -/
+theorem tsum_le_hittingTime_add {v x : V} {a b : ℕ → ℝ≥0∞}
+    (h : ∀ t, a t ≤ survival P v t x + ∑ j ∈ range (t + 1), firstHit P v j x * b (t - j)) :
+    ∑' t, a t ≤ hittingTime P v x + ∑' t, b t := by
+  calc ∑' t, a t
+      ≤ ∑' t, (survival P v t x + ∑ j ∈ range (t + 1), firstHit P v j x * b (t - j)) :=
+        tsum_le_tsum h
+    _ = hittingTime P v x + (∑' j, firstHit P v j x) * ∑' t, b t := by
+        rw [tsum_add, hittingTime, tsum_mul_tsum_eq_tsum_sum_range]
+    _ ≤ hittingTime P v x + 1 * ∑' t, b t :=
+        add_le_add_right (mul_le_mul_left (tsum_firstHit_le_one v x) _) _
+    _ = hittingTime P v x + ∑' t, b t := by rw [one_mul]
+
 /-- **Triangle inequality** for expected hitting times: `E_x[τ_w] ≤ E_x[τ_v] + E_v[τ_w]`. -/
 theorem hittingTime_le_add (v w x : V) :
     hittingTime P w x ≤ hittingTime P v x + hittingTime P w v := by
-  calc hittingTime P w x
-      ≤ ∑' t, (survival P v t x +
-          ∑ j ∈ range (t + 1), firstHit P v j x * survival P w (t - j) v) :=
-        tsum_le_tsum fun t => survival_le_survival_add_sum v w t x
-    _ = hittingTime P v x + (∑' j, firstHit P v j x) * hittingTime P w v := by
-        rw [tsum_add, hittingTime, hittingTime, tsum_mul_tsum_eq_tsum_sum_range]
-    _ ≤ hittingTime P v x + 1 * hittingTime P w v := by
-        gcongr
-        exact tsum_firstHit_le_one v x
-    _ = hittingTime P v x + hittingTime P w v := by rw [one_mul]
+  rw [hittingTime, hittingTime]
+  exact tsum_le_hittingTime_add (survival_le_survival_add_sum v w · x)
 
 /-! ### Kac's formula -/
 

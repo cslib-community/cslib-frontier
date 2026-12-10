@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The distinct-parsing bound
@@ -209,11 +210,8 @@ theorem mul_logb_sub_le_of_forall_mul_le {k c n : ℕ} (hk : 2 ≤ k)
     norm_num
   -- `k ^ m * k ^ 2 * log_k n ≤ n`, since `m + 2 + log_k log_k n ≤ log_k n`.
   have hpow : (k : ℝ) ^ m * ((k : ℝ) ^ 2 * L) ≤ n := by
-    have := Real.rpow_le_rpow_of_exponent_le hk1.le
-      (show (m : ℝ) + 2 + Real.logb k L ≤ L by rw [hmR]; linarith)
-    rw [Real.rpow_add hk0, Real.rpow_add hk0, Real.rpow_logb hk0 hk1.ne' hLpos, hL,
-      Real.rpow_logb hk0 hk1.ne' (by linarith), ← hL] at this
-    simpa [Real.rpow_natCast, mul_assoc] using this
+    have hle : (m : ℝ) + 2 + Real.logb k L ≤ L := by rw [hmR]; linarith
+    real_log [Real.logb, hle]
   have hk2 : (4 : ℝ) ≤ (k : ℝ) ^ 2 := mod_cast Nat.pow_le_pow_left hk 2
   have hpow' : 4 * L * (k : ℝ) ^ m ≤ n := by nlinarith [pow_nonneg hk0.le m]
   have hcm : (m : ℝ) * c ≤ n + 2 * (k : ℝ) ^ m := mod_cast hc m

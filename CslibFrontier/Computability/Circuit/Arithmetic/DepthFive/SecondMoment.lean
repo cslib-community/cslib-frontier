@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FirstMome
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FourPath
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum
 import CslibFrontier.Foundations.Combinatorics.CompositionMomentLinear
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.LRATTauto
 
 /-!
@@ -229,11 +230,8 @@ private theorem prod_weight_le (hp : p.Good)
   have hα := hp.α_pos
   have hβ := hp.β_pos
   have hm : (Finset.univ.filter fun t => ¬ p.isV t).card = p.m := by
-    have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin p.n)))
-      (fun t => p.isV t)
-    have := p.hkm
-    rw [hcard, Finset.card_univ, Fintype.card_fin] at h
-    omega
+    rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hcard, ← p.hkm,
+      Nat.add_sub_cancel_left]
   have hω (t : Fin p.n) : W.weight p (τ t) t ≤
       (if p.isV t then ((p.a : ℝ) / p.v) ^ 2 else (1 + (p.b : ℝ) / p.u) ^ 2) *
         ((if ¬ p.isV t then 1 + p.β else 1) * (if p.isV t ∧ τ t then p.α⁻¹ else 1) *

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.GetD
@@ -328,8 +329,8 @@ theorem convJet_assoc (J ℓ : ℕ) (A B C : List (List ℤ)) :
     rw [← Finset.sum_comm]
     refine Finset.sum_congr rfl fun u₁₂ hu₁₂ => ?_
     simp only [Finset.mem_range] at hu₁₂
-    rw [rowEntry_convJet A B (by omega) (by omega), Finset.sum_mul]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_mul ..
+    rw [rowEntry_convJet A B (by omega) (by omega)]
+    sum_ring
   have hR :
       (∑ j₁ ∈ Finset.range (j + 1), ∑ u₁ ∈ Finset.range (u + 1),
           rowEntry A j₁ u₁ * rowEntry (convJet J ℓ B C) (j - j₁) (u - u₁)) =
@@ -341,10 +342,8 @@ theorem convJet_assoc (J ℓ : ℕ) (A B C : List (List ℤ)) :
     rw [← Finset.sum_comm]
     refine Finset.sum_congr rfl fun u₁ hu₁ => ?_
     simp only [Finset.mem_range] at hu₁
-    rw [rowEntry_convJet B C (by omega) (by omega), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j₂ _ => ?_
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun u₂ _ => (mul_assoc _ _ _).symm
+    rw [rowEntry_convJet B C (by omega) (by omega)]
+    sum_ring
   rw [hL, hR, sum_range_triangle j fun j₁ j₂ j₃ =>
     ∑ u₁₂ ∈ Finset.range (u + 1), ∑ u₁ ∈ Finset.range (u₁₂ + 1),
       rowEntry A j₁ u₁ * rowEntry B j₂ (u₁₂ - u₁) * rowEntry C j₃ (u - u₁₂)]

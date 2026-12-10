@@ -12,9 +12,8 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A schedule with few bad rounds for every history
@@ -77,11 +76,9 @@ private theorem exists_schedule_pow_mul_le {κ : Type*} [Fintype κ] [Nonempty R
     rw [hsum, ← card_univ, ← prod_const]
     exact prod_le_prod fun i _ => Nat.add_le_add_left (hB h hh i) T
   -- averaging over the `T ^ card κ` schedules
-  have hle : ∑ ρ : κ → R, T ^ Fintype.card κ * ∑ h ∈ 𝓗, 2 ^ #{i | ρ i ∈ bad h i} ≤
-      ∑ _ρ : κ → R, #𝓗 * (T + B) ^ Fintype.card κ := by
-    rw [← mul_sum, sum_const, card_univ, Fintype.card_fun, smul_eq_mul]
-    exact Nat.mul_le_mul_left _ htotal
-  exact (exists_le_of_sum_le univ_nonempty hle).imp fun _ h => h.2
+  exact (exists_le_of_sum_le_card_mul (s := (univ : Finset (κ → R))) univ_nonempty <| by
+    rw [← mul_sum, card_univ, Fintype.card_fun]; exact Nat.mul_le_mul_left _ htotal).imp fun _ h =>
+      h.2
 
 /-- **A schedule with few bad rounds**, a step in the proof of Theorem 4.1 of
 [KhannaPuttermanSong2026] (the paper's Lemma 3.11, §3.4, p. 21, abstracted from the certificate
@@ -115,16 +112,9 @@ theorem exists_schedule_few_bad_rounds [Nonempty R] (I : Finset ι) (𝓗 : Fins
   have hH : (0 : ℝ) < #𝓗 := by exact_mod_cast card_pos.2 ⟨h, hh⟩
   have hone' : (T : ℝ) ^ #I * 2 ^ #{i ∈ I | ρ i ∈ bad h i} ≤ #𝓗 * (T + B) ^ #I := by
     exact_mod_cast hone
-  have hlog := Real.log_le_log (by positivity) hone'
-  rw [Real.log_mul (by positivity) (by positivity), Real.log_mul hH.ne' (by positivity),
-    Real.log_pow, Real.log_pow, Real.log_pow] at hlog
-  -- `log (T + B) - log T = log (1 + B / T) ≤ B / T`
-  have hratio : Real.log (T + B) - Real.log T ≤ B / T := by
-    rw [← Real.log_div (by positivity) hT.ne', add_div, div_self hT.ne']
-    have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 1 + B / T by positivity)
-    linarith
-  have hI : (0 : ℝ) ≤ #I := Nat.cast_nonneg _
-  rw [mul_div_assoc]
-  nlinarith [mul_le_mul_of_nonneg_left hratio hI]
+  have hratio : Real.log ((T + B : ℝ) / T) ≤ B / T := by
+    simpa only [add_div, div_self hT.ne', add_sub_cancel_left] using
+      Real.log_le_sub_one_of_pos (show (0 : ℝ) < (T + B) / T by positivity)
+  real_log [hone', hratio, show (0 : ℝ) ≤ #I by positivity]
 
 end Cslib

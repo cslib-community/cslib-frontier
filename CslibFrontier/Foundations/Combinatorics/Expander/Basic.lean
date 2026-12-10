@@ -63,6 +63,8 @@ below is proved from these characterizations. `λ(G) ≤ 1` always, and `G` is a
 * `Cslib.RotationMap.expect_walk`, `Cslib.RotationMap.expect_mul_walk_comm`,
   `Cslib.RotationMap.expect_walk_sq_le`: the walk operator preserves expectations, is
   self-adjoint and does not increase the second moment.
+* `Cslib.RotationMap.expect_expect_sub_sq_neighbor`: the mean squared change across a dart
+  in terms of the walk correlation.
 * `Cslib.RotationMap.sq_walk_le`: Jensen's inequality for the walk.
 * `Cslib.RotationMap.spectralExpansion_le_iff`,
   `Cslib.RotationMap.abs_expect_mul_walk_le`,
@@ -306,6 +308,15 @@ theorem expect_mul_walk_comm (f g : V → ℝ) :
     𝔼 v, f v * G.walk g v = 𝔼 v, G.walk f v * g v := by
   simp only [walk_apply, mul_expect, expect_mul]
   exact G.expect_expect_neighbor_comm fun v w ↦ f v * g w
+
+/-- For positive degree, the mean squared change across a dart is twice the difference between
+the second moment and the walk correlation. -/
+theorem expect_expect_sub_sq_neighbor [Nonempty D] (f : V → ℝ) :
+    (𝔼 v, 𝔼 i, (f v - f (G.neighbor v i)) ^ 2) =
+      2 * ((𝔼 v, f v ^ 2) - 𝔼 v, f v * G.walk f v) := by
+  simp only [sub_sq', mul_assoc, expect_sub_distrib, expect_add_distrib, Fintype.expect_const,
+    ← mul_expect, G.expect_expect_neighbor (fun v ↦ f v ^ 2), walk_apply]
+  ring
 
 /-- The walk operator does not increase the second moment. -/
 theorem expect_walk_sq_le (f : V → ℝ) : 𝔼 v, G.walk f v ^ 2 ≤ 𝔼 v, f v ^ 2 := by

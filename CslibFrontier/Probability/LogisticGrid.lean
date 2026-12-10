@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.BigOperators.Expect
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Algebra.Order.BigOperators.Expect
 
@@ -49,10 +51,9 @@ open scoped BigOperators
 theorem abs_midpointGrid_le {n : ℕ} {M : ℝ} (hM : 0 ≤ M) (ℓ : Fin n) :
     |midpointGrid n M ℓ| ≤ M := by
   have hn : (0 : ℝ) < n := by exact_mod_cast Nat.pos_of_ne_zero (Fin.pos ℓ).ne'
-  have hℓ : (ℓ : ℝ) + 1 ≤ n := by exact_mod_cast ℓ.isLt
   have h0 : 0 ≤ (2 * (ℓ : ℝ) + 1) * M / n := by positivity
   have h2 : (2 * (ℓ : ℝ) + 1) * M / n ≤ 2 * M := by
-    rw [div_le_iff₀ hn]; nlinarith
+    rw [div_le_iff₀ hn]; cast_nlinarith only [ℓ.isLt, hM]
   rw [midpointGrid, abs_le]
   constructor <;> linarith
 
@@ -90,29 +91,21 @@ private theorem sum_midpointGrid_eq (p : ℕ) {M : ℝ} (hM : 0 ≤ M) (f : ℝ 
 theorem logisticEnvelope_le_exp (t : ℝ) : logisticEnvelope t ≤ 64 * exp (-|t| / 4) := by
   set u := |t|
   have hu : 0 ≤ u := abs_nonneg t
-  have ht : t ^ 2 = u ^ 2 := (sq_abs t).symm
   have hq := quadratic_le_exp_of_nonneg (by positivity : 0 ≤ u / 4)
   have h1 : 1 + u ^ 2 ≤ 64 * exp (u / 4) := by nlinarith
-  have hsplit : exp (-u / 2) = (exp (u / 4))⁻¹ * exp (-u / 4) := by
-    rw [← exp_neg, ← exp_add]; ring_nf
-  rw [logisticEnvelope, ht, hsplit]
-  have hpos : 0 < exp (u / 4) := exp_pos _
-  calc (1 + u ^ 2) * ((exp (u / 4))⁻¹ * exp (-u / 4))
-      ≤ 64 * exp (u / 4) * ((exp (u / 4))⁻¹ * exp (-u / 4)) := by gcongr
-    _ = 64 * exp (-u / 4) := by field_simp
+  rw [logisticEnvelope, ← sq_abs t]
+  real_log [h1]
 
 /-- `1 / (1 - e^{-x}) ≤ 1 + 1 / x` for `x > 0`. -/
 private theorem inv_one_sub_exp_neg_le {x : ℝ} (hx : 0 < x) : (1 - exp (-x))⁻¹ ≤ 1 + 1 / x := by
-  have h := add_one_le_exp x
-  have he : exp (-x) * exp x = 1 := by rw [← exp_add]; simp
   have hlt : exp (-x) < 1 := exp_lt_one_iff.mpr (by linarith)
-  have hle : exp (-x) ≤ 1 / (1 + x) := by
-    rw [le_div_iff₀ (by linarith)]; nlinarith [exp_pos (-x)]
+  have hle : exp (-x) ≤ 1 / (1 + x) := by real_log [add_one_le_exp x]
   rw [inv_le_iff_one_le_mul₀' (by linarith)]
-  have : 1 - 1 / (1 + x) = x / (1 + x) := by field_simp; ring
-  calc (1 : ℝ) = (1 + 1 / x) * (x / (1 + x)) := by field_simp; ring
-    _ ≤ (1 + 1 / x) * (1 - exp (-x)) := by gcongr; linarith
-    _ = (1 - exp (-x)) * (1 + 1 / x) := by ring
+  have h1 : x / (1 + x) ≤ 1 - exp (-x) := by
+    have : 1 - 1 / (1 + x) = x / (1 + x) := by field_simp; ring
+    linarith
+  calc (1 : ℝ) = x / (1 + x) * (1 + 1 / x) := by field_simp; ring
+    _ ≤ (1 - exp (-x)) * (1 + 1 / x) := by gcongr
 
 /-- The grid sum of `e^{-c|t|}` over `2 p` midpoints of `[-M, M]` is at most `2 + 2 p / (c M)`. -/
 theorem sum_exp_neg_abs_midpointGrid_le {p : ℕ} {M c : ℝ} (hM : 0 < M) (hc : 0 < c) :
@@ -127,8 +120,7 @@ theorem sum_exp_neg_abs_midpointGrid_le {p : ℕ} {M c : ℝ} (hM : 0 < M) (hc :
   have hr1 : r < 1 := exp_lt_one_iff.mpr (by nlinarith)
   rw [sum_midpointGrid_eq p hM.le (fun x => exp (-(c * x)))]
   have hterm (j : Fin p) : exp (-(c * (((j : ℝ) + 1 / 2) * δ))) ≤ r ^ (j : ℕ) := by
-    rw [← exp_natCast_mul]
-    exact exp_le_exp.mpr (by nlinarith)
+    real_log [r]
   have hgeom : ∑ j : Fin p, r ^ (j : ℕ) ≤ (1 - r)⁻¹ := by
     rw [Fin.sum_univ_eq_sum_range (fun j => r ^ j) p, range_eq_Ico]
     simpa using geom_sum_Ico_le_of_lt_one (m := 0) (n := p) hr0 hr1
@@ -181,9 +173,8 @@ theorem inv_eight_mul_le_expect_softplusEntropy {p : ℕ} {M : ℝ} (hM : 1 ≤ 
   have hFJ (j : ℕ) (hj : j < J) : 1 / 4 ≤ F j := by
     apply quarter_le_softplusEntropy
     rw [abs_of_nonneg (by positivity)]
-    have hjJ : (j : ℝ) + 1 ≤ J := by exact_mod_cast hj
     have hJM : (J : ℝ) ≤ p / M := Nat.floor_le (by positivity)
-    calc ((j : ℝ) + 1 / 2) * (M / p) ≤ J * (M / p) := by gcongr; linarith
+    calc ((j : ℝ) + 1 / 2) * (M / p) ≤ J * (M / p) := by gcongr; cast_linarith only [hj]
       _ ≤ p / M * (M / p) := by gcongr
       _ = 1 := by field_simp
   have hsum : (J : ℝ) / 4 ≤ ∑ j : Fin p, F j := by

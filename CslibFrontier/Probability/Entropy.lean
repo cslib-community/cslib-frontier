@@ -79,6 +79,15 @@ theorem surprisal_le_iff_mass_ge (p : PMF α) (a : α) (ha : a ∈ p.support) {b
   rw [surprisal, neg_le, Real.le_logb_iff_rpow_le (by norm_num : (1 : ℝ) < 2)
     (ENNReal.toReal_pos ha (PMF.apply_ne_top _ _))]
 
+/-- A supported outcome with zero surprisal carries probability `1`. -/
+theorem apply_eq_one_of_surprisal_eq_zero (p : PMF α) {a : α}
+    (ha : a ∈ p.support) (h0 : surprisal p a = 0) : p a = 1 := by
+  have hge : (1 : ℝ) ≤ (p a).toReal := by
+    have h := (surprisal_le_iff_mass_ge p a ha (bound := 0)).mp h0.le
+    simpa using h
+  have htoReal : (p a).toReal = 1 := le_antisymm (toReal_apply_le_one p a) hge
+  exact (ENNReal.toReal_eq_one_iff (p a)).mp htoReal
+
 /-- Shannon entropy of a finite distribution, in bits. Zero masses contribute zero. -/
 noncomputable def entropy [Finite α] (p : PMF α) : ℝ :=
   let := Fintype.ofFinite α
@@ -301,6 +310,30 @@ theorem conditionalEntropy_eq_sum_surprisal [Fintype α] [Fintype β]
   rw [conditionalEntropy_eq_sum, Fintype.sum_prod_type]
   simp only [entropy_eq_sum_surprisal, Finset.mul_sum, ← mul_assoc,
     ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
+
+/-- When `H(Y | X) = 0`, every supported pair `(a, b)` has the same mass as its first marginal. -/
+theorem conditionalEntropy_eq_zero_apply_eq_fst [Finite α] [Finite β]
+    (joint : PMF (α × β)) (h0 : conditionalEntropy joint = 0)
+    {a : α} {b : β} (hmem : (a, b) ∈ joint.support) :
+    joint (a, b) = (joint.map Prod.fst) a := by
+  let := Fintype.ofFinite α
+  let := Fintype.ofFinite β
+  rw [conditionalEntropy_eq_sum_surprisal] at h0
+  have hterm : (joint (a, b)).toReal * surprisal (conditionalSnd joint a) b = 0 :=
+    (Finset.sum_eq_zero_iff_of_nonneg fun p _ =>
+      mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg _ _)).mp h0 (a, b) (Finset.mem_univ _)
+  have hpos : 0 < (joint (a, b)).toReal := ENNReal.toReal_pos hmem (PMF.apply_ne_top _ _)
+  have hsurp : surprisal (conditionalSnd joint a) b = 0 :=
+    (mul_eq_zero.mp hterm).resolve_left hpos.ne'
+  have ha : a ∈ (joint.map Prod.fst).support :=
+    (PMF.mem_support_map_iff _ _ _).mpr ⟨(a, b), hmem, rfl⟩
+  have hb : b ∈ (conditionalSnd joint a).support :=
+    (mem_support_conditionalSnd_iff joint a ha b).mpr hmem
+  have hcond1 : conditionalSnd joint a b = 1 :=
+    apply_eq_one_of_surprisal_eq_zero (conditionalSnd joint a) hb hsurp
+  have hmul := marginal_mul_conditionalSnd joint a b
+  rw [hcond1, mul_one] at hmul
+  exact hmul.symm
 
 /-- Side information leaves at most the logarithm of the unobserved alphabet's size. -/
 theorem conditionalEntropy_le_log_card [Finite α] [Fintype β] (joint : PMF (α × β)) :

@@ -46,27 +46,19 @@ private noncomputable def reindexOfFn {F : CSP Rel V} {n : ℕ} {v : Fin n → V
     (w : Witness F (List.ofFn v)) (hn : (List.ofFn v).Nodup)
     (p q : Equiv.Perm (Fin n))
     (hq : ∀ j, q (finRotate n j) = finRotate n (q j))
-    (hrev : ∀ j, (q j).rev = p j.rev) : Witness F (List.ofFn (v ∘ p)) := by
+    (hrev : ∀ j, (q j).rev = p j.rev) : Witness F (List.ofFn (v ∘ p)) :=
   let B := F.map (fun c => Constraint.mk (some c.rel) c.scope)
   let scope : Fin n → V := fun j => v j.rev
-  have hs :
-      verifyRotationCertificate (B ++ [Constraint.mk none (List.ofFn scope)]) w.certificate =
-        true := by
+  let hs : verifyRotationCertificate (B ++ [Constraint.mk none (List.ofFn scope)])
+      w.certificate = true := by
     simpa only [B, scope, probeBody, List.reverse_ofFn] using w.probe_accepted
-  have he := (verifyRotationCertificate_eq_true_iff _ _).mp hs
-  have hrot := he.choose
+  let hrot := ((verifyRotationCertificate_eq_true_iff _ _).mp hs).choose
   let certificate := reindexLastScopeCertificate B none scope q w.certificate hrot
-  have ht := verifyRotationCertificate_reindexLastScopeCertificate B none scope q hq
-    w.certificate hrot hs
-  have hscope : scope ∘ q = fun j => v (p j.rev) := by
-    funext j
-    exact congrArg v (hrev j)
-  have hout : verifyRotationCertificate (probeBody F (List.ofFn (v ∘ p)))
-      certificate = true := by
+  Witness.ofProbe (List.nodup_ofFn.mpr ((List.nodup_ofFn.mp hn).comp p.injective)) certificate <| by
+    have ht := verifyRotationCertificate_reindexLastScopeCertificate B none scope q hq
+      w.certificate hrot hs
+    have hscope : scope ∘ q = fun j => v (p j.rev) := funext fun j => congrArg v (hrev j)
     simpa only [B, hscope, probeBody, List.reverse_ofFn, Function.comp_apply] using ht
-  have hv : Function.Injective v := List.nodup_ofFn.mp hn
-  have hn' : (List.ofFn (v ∘ p)).Nodup := List.nodup_ofFn.mpr (hv.comp p.injective)
-  exact Witness.ofProbe hn' certificate hout
 
 /-- Cyclically shift a distinct named boundary one step forwards, retaining the literal
 body. The probe uses the opposite directed shift, not a reflected argument rotation. -/

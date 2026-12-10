@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Repeated one-way inversion
@@ -201,9 +202,7 @@ theorem succProbability_repeatedIterateUnrevealedExperiment_of_injective (idx : 
     rw [repeatedIterateUnrevealedExperiment, repeatedIterateExperiment, eval_forgeExperiment_eq,
       eval_forgeExperiment_eq]
     refine PMF.bind_congr_on_support _ _ _ fun ks hks => ?_
-    simp only [chainKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hks
-    obtain ⟨xs, -, rfl⟩ := hks
+    supp_cases hks [chainKeyGen] with ⟨xs, -, rfl⟩
     dsimp only
     rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨q, x⟩, log⟩ hz => ?_

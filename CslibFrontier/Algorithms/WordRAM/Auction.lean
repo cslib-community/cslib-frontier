@@ -17,6 +17,7 @@ import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -132,7 +133,7 @@ private theorem init_words_spec {w : ℕ} (inst : Instance) (hw : Fits w inst.wo
       (∀ j : Fin 1, inst.encode.getD j.val 0 = wordWords inst.n j) ∧
       1 ≤ inst.encode.length := by
   refine ⟨inst.inputFits_encode hw,
-    hw.of_le (by rw [inst.encode_length]; unfold Instance.wordBound; omega),
+    by dsimp only [Instance.wordBound] at hw; fits [inst.encode_length],
     ?_, by rw [inst.encode_length]; omega⟩
   rintro ⟨_ | _, hj⟩ <;> first | rfl | omega
 
@@ -194,15 +195,14 @@ theorem exists_epsAuction_program :
       (hw : Fits w inst.wordBound) :
       ∃ steps, ExecutesList w prog (.init inst.encode) inst.assignment steps ∧
         steps ≤ (42 * C₁ + 1) * (inst.n ^ 2 * (C / inst.eps + 1) + 1) := by
-    have hfit_len : Fits w (inst.encode.length + 1) :=
-      hw.of_le (by rw [inst.encode_length]; unfold EpsInstance.wordBound; omega)
     have hlayout : ∀ j : Fin 2, inst.encode.getD j.val 0 = pairWords (inst.n, inst.eps) j := by
       rintro ⟨_ | _ | _, hj⟩ <;> first | rfl | omega
     have hk : 2 ≤ inst.encode.length := by rw [inst.encode_length]; omega
     obtain ⟨hsafe, hv, hmc, hout, hfit_out⟩ := epsMainProg_spec inst hε hC hw
     have hp := eps_poly_bound inst.n C inst.eps hε
     obtain ⟨y, m, hruns, hhalt, hmem, hsteps⟩ := hrun (inst.n, inst.eps) inst.encode 42
-      (inst.n ^ 2 * (C / inst.eps + 1) + 1) (Nat.succ_pos _) hlayout hk hfit_len
+      (inst.n ^ 2 * (C / inst.eps + 1) + 1) (Nat.succ_pos _) hlayout hk
+      (by dsimp only [EpsInstance.wordBound] at hw; fits [inst.encode_length])
       (inst.inputFits_encode hw) hsafe hv (by omega)
     exact ⟨m + 1, ⟨⟨pc, y⟩, m, _, hruns, hhalt, hmem ▸ hout, hfit_out, rfl⟩, hsteps⟩
   exact ⟨r, 42 * C₁ + 1, Nat.succ_pos _, prog, hnw, hrf, @hmain, fun inst w ⟨hε, hw⟩ _ =>
@@ -236,17 +236,16 @@ theorem exists_scaledAuction_program :
     obtain ⟨hsafe, hv_s, hmc_s, _, hws_n, _, _, _, _, hout_s, hfit_ws⟩ :=
       scaledSolveProg_spec inst hC hw
     have hp := scaled_poly_bound inst.n C
-    have hmc : memoryCost (scaledMainProg inst.n) (.init inst.encode) + 1 ≤
-        34 * (inst.n ^ 3 * C + inst.n ^ 2 + 1) := by
-      rw [scaledMainProg, memoryCost_bind', memoryCost_pure, Nat.add_zero]; omega
     obtain ⟨y, m, hruns, hhalt, hmem, hsteps⟩ := hrun inst.n inst.encode 34
       (inst.n ^ 3 * C + inst.n ^ 2 + 1) (Nat.succ_pos _) hlayout hk hfit_len hin hsafe
-      (validHistory_bind_step hv_s (validHistory_pure w _ _)) hmc
+      (validHistory_bind_step hv_s (validHistory_pure w _ _))
+      (by
+        unfold scaledMainProg
+        prog_cost)
     rw [scaledMainProg, clientState_bind, clientState_pure] at hmem
     rw [scaledMainProg, clientResult_bind, clientResult_pure] at hhalt
-    refine ⟨m + 1, ⟨⟨pc, y⟩, m, _, hruns, hhalt, hmem ▸ hout_s, ?_, rfl⟩, hsteps⟩
-    rw [inst.length_assignment]
-    exact (hws_n ▸ hfit_ws).of_le (Nat.le_succ _)
+    exact ⟨m + 1, ⟨⟨pc, y⟩, m, _, hruns, hhalt, hmem ▸ hout_s,
+      by fits [inst.length_assignment, hws_n], rfl⟩, hsteps⟩
   exact ⟨r, 34 * C₁ + 1, Nat.succ_pos _, prog, hnw, hrf, @hmain, fun inst w hw _ =>
     hmain inst inst.sub_le_rowSpread hw⟩
 
@@ -280,12 +279,12 @@ theorem exists_scaledMinCost_program :
     obtain ⟨hsafe_sum, hv_sum, hmc_sum, hres_sum⟩ :=
       sumScaledCostProg_spec inst _ _ hws_s hws_n hws_sc hM_le hM_ge hC_s hout_s hw hfit_ws
     have hp := scaled_poly_bound inst.n C
-    have hmc : memoryCost (scaledMinCostMainProg inst.n) (.init inst.encode) + 1 ≤
-        34 * (inst.n ^ 3 * C + inst.n ^ 2 + 1) := by
-      rw [scaledMinCostMainProg, memoryCost_bind']; omega
     obtain ⟨y, m, hruns, hhalt, _, hsteps⟩ := hrun inst.n inst.encode 34
       (inst.n ^ 3 * C + inst.n ^ 2 + 1) (Nat.succ_pos _) hlayout hk hfit_len hin
-      ⟨hsafe_s, hsafe_sum⟩ (validHistory_bind_step hv_s hv_sum) hmc
+      ⟨hsafe_s, hsafe_sum⟩ (validHistory_bind_step hv_s hv_sum)
+      (by
+        unfold scaledMinCostMainProg
+        prog_cost)
     rw [scaledMinCostMainProg, clientResult_bind, hres_sum] at hhalt
     exact ⟨m + 1, ⟨⟨pc, y⟩, m, hruns, hhalt, rfl⟩, hsteps⟩
   exact ⟨r, 34 * C₁ + 1, Nat.succ_pos _, prog, hnw, hrf, @hmain, fun inst w hw _ =>

@@ -89,6 +89,14 @@ theorem map_monicOf_truncFl :
 noncomputable def truncRingHom (P ℓ : ℕ) : ℤ[X] →+* Ring P (truncFl ℓ) :=
   (AdjoinRoot.mk _).comp (mapRingHom (Int.castRingHom (ZMod (2 ^ P))))
 
+/-- `truncRingHom P ℓ` maps an integer polynomial by reducing coefficients modulo `2 ^ P` and
+taking the `AdjoinRoot` class modulo `monicOf (truncFl ℓ)`. -/
+theorem truncRingHom_apply (p : ℤ[X]) :
+    truncRingHom P ℓ p =
+      AdjoinRoot.mk ((monicOf (truncFl ℓ)).map (Int.castRingHom (ZMod (2 ^ P))))
+        (p.map (Int.castRingHom (ZMod (2 ^ P)))) := by
+  rw [truncRingHom, RingHom.comp_apply, coe_mapRingHom]
+
 theorem truncRingHom_X : truncRingHom P ℓ X = AdjoinRoot.root _ := by
   simp [truncRingHom]
 
@@ -108,7 +116,7 @@ theorem truncRingHom_eq_iff {p q : ℤ[X]} :
 /-- `V ^ ℓ = 0` in `B_{P,ℓ}`. -/
 theorem root_pow_truncFl : (AdjoinRoot.root _ : Ring P (truncFl ℓ)) ^ ℓ = 0 := by
   simpa only [length_truncFl, getD_truncFl, Nat.cast_zero, zero_mul, sum_const_zero, neg_zero] using
-    root_pow_length (p := P) (fl := truncFl ℓ)
+    root_pow_length (n := 2 ^ P) (fl := truncFl ℓ)
 
 /-- **The map `ℕ[V] → B_{P,ℓ}`**, through `ℤ[V]`. -/
 noncomputable def truncNatHom (P ℓ : ℕ) : ℕ[X] →+* Ring P (truncFl ℓ) :=
@@ -140,7 +148,7 @@ theorem truncNatHom_ofCoeffList (c : List ℕ) :
     conv_lhs => rw [as_sum_range' (ofCoeffList c) (c.length + 1)
       ((natDegree_ofCoeffList_le c).trans_lt (by omega))]
     simp only [coeff_ofCoeffList, ← C_mul_X_pow_eq_monomial]
-  rw [hsum, map_sum, GaloisRingArith.val, length_truncFl]
+  rw [hsum, map_sum, GaloisRingArith.val, GaloisRingArith.modVal, length_truncFl]
   simp only [hterm]
   -- Both sums agree with the sum below `max |c| ℓ`.
   have hzero (i : ℕ) (hi : ¬ (i < c.length ∧ i < ℓ)) :

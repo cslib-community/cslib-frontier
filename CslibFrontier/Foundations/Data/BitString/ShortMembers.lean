@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Short members of a language
@@ -57,22 +58,20 @@ theorem length_shortMembers (S : Set (List Bool)) (n : ℕ) :
 
 /-- **The census bounds the lists of distinct short members.** -/
 theorem length_le_length_shortMembers {ℓ : List (List Bool)} (hnd : ℓ.Nodup)
-    (h : ∀ s ∈ ℓ, s ∈ S ∧ s.length ≤ n) : ℓ.length ≤ (shortMembers S n).length := by
-  rw [← List.toFinset_card_of_nodup hnd, ← List.toFinset_card_of_nodup (nodup_shortMembers S n)]
-  exact Finset.card_le_card fun s hs =>
-    List.mem_toFinset.mpr (mem_shortMembers.mpr (h s (List.mem_toFinset.mp hs)))
+    (h : ∀ s ∈ ℓ, s ∈ S ∧ s.length ≤ n) : ℓ.length ≤ (shortMembers S n).length :=
+  (hnd.length_le_card_of_subset fun s hs =>
+    List.mem_toFinset.mpr (mem_shortMembers.mpr (h s hs))).trans_eq
+    (List.toFinset_card_of_nodup (nodup_shortMembers S n))
 
 /-- **A list attaining the census lists all short members.** A duplicate-free list of short
 members of `S` with as many entries as there are short members agrees with `S` on every short
 word. -/
 theorem mem_iff_of_length_eq_length_shortMembers {ℓ : List (List Bool)} (hnd : ℓ.Nodup)
     (h : ∀ s ∈ ℓ, s ∈ S ∧ s.length ≤ n) (hlen : ℓ.length = (shortMembers S n).length)
-    {s : List Bool} (hs : s.length ≤ n) : s ∈ ℓ ↔ s ∈ S := by
-  have hsub : ℓ.toFinset ⊆ (shortMembers S n).toFinset := fun t ht =>
-    List.mem_toFinset.mpr (mem_shortMembers.mpr (h t (List.mem_toFinset.mp ht)))
-  have heq := Finset.eq_of_subset_of_card_le hsub (by
-    rw [List.toFinset_card_of_nodup hnd, List.toFinset_card_of_nodup (nodup_shortMembers S n),
-      hlen])
-  simpa only [List.mem_toFinset, mem_shortMembers, hs, and_true] using Finset.ext_iff.mp heq s
+    {s : List Bool} (hs : s.length ≤ n) : s ∈ ℓ ↔ s ∈ S :=
+  ⟨fun hℓ => (h s hℓ).1, fun hS => hnd.mem_of_subset_of_card_le_length
+    (fun t ht => List.mem_toFinset.mpr (mem_shortMembers.mpr (h t ht)))
+    (by rw [List.toFinset_card_of_nodup (nodup_shortMembers S n), hlen])
+    (List.mem_toFinset.mpr (mem_shortMembers.mpr ⟨hS, hs⟩))⟩
 
 end Cslib.BitString

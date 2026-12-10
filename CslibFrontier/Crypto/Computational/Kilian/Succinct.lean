@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Kilian
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.EncLen
 
@@ -100,9 +101,8 @@ theorem length_queryTable_le {x : α} {q : ℕ}
     (hq : ∀ ρ : List Bool, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ q) :
     (V.queryTable x).length ≤ 2 ^ V.coins x * q := by
   rw [PCPVerifier.queryTable, List.length_flatMap]
-  refine (List.sum_le_length_nsmul _ q fun m hm => ?_).trans (by simp)
-  obtain ⟨ρ, hρ, rfl⟩ := List.mem_map.mp hm
-  exact hq ρ (BitString.mem_enumList.mp hρ)
+  simpa only [BitString.length_enumList, Nat.cast_id] using
+    List.sum_map_le_length_mul fun ρ hρ => hq ρ (BitString.mem_enumList.mp hρ)
 
 /-- The committed tree has depth at most `r + ⌈log₂ q⌉`. -/
 theorem kilianDepth_le {x : α} {q : ℕ}
@@ -124,21 +124,15 @@ theorem kilianResponseBits_kilianRespond_le (hlen : ∀ k x, (H k x).length = k.
     kilianResponseBits (kilianRespond H V k x table ρs) ≤
       ρs.length * (q * (1 + kilianDepth V x * k.length)) := by
   rw [kilianResponseBits, kilianRespond, List.map_map]
-  refine (List.sum_le_length_nsmul _ (q * (1 + kilianDepth V x * k.length))
-    fun m hm => ?_).trans (by simp)
-  obtain ⟨ρ, hρ, rfl⟩ := List.mem_map.mp hm
+  refine List.sum_map_le_length_mul fun ρ hρ => ?_
   simp only [Function.comp_apply, kilianOpen, List.map_map]
-  refine (List.sum_le_length_nsmul _ (1 + kilianDepth V x * k.length) fun m hm => ?_).trans ?_
-  · obtain ⟨a, -, rfl⟩ := List.mem_map.mp hm
-    have hsum := List.sum_le_length_nsmul
-      ((merklePath H k (kilianLeaves (kilianTable V x table)) (kilianPosition V x a)).map
-        List.length) k.length fun m hm => by
-          obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hm
-          exact length_le_of_mem_merklePath hlen hs
-    simp only [List.length_map, length_merklePath, kilianLeaves, smul_eq_mul] at hsum
-    simpa [kilianOpeningBits, kilianLeaves, kilianDepth] using Nat.add_le_add_left hsum 1
-  · simp only [List.length_map, smul_eq_mul]
-    exact Nat.mul_le_mul_right _ (hq ρ (hρs ρ hρ))
+  refine (List.sum_map_le_length_mul (c := 1 + kilianDepth V x * k.length) fun a _ => ?_).trans
+    (Nat.mul_le_mul_right _ (hq ρ (hρs ρ hρ)))
+  have hsum := List.sum_map_le_length_mul
+    (l := merklePath H k (kilianLeaves (kilianTable V x table)) (kilianPosition V x a))
+    fun s hs => length_le_of_mem_merklePath hlen hs
+  rw [length_merklePath, Nat.cast_id] at hsum
+  simpa [kilianOpeningBits, kilianLeaves, kilianDepth] using Nat.add_le_add_left hsum 1
 
 /-- **Honest communication** in the PCP parameters: at security parameter `n`, with an `n`-bit key,
 `n` random strings of `r = V.coins x` bits and a hash with `n`-bit digests, the honest transcript
@@ -151,10 +145,8 @@ theorem kilianCommunication_honest_le (hlen : ∀ k x, (H k x).length = k.length
       2 * n + n * V.coins x + n * (q * (1 + (V.coins x + Nat.clog 2 q) * n)) := by
   have hroot : (kilianCommit H V k x table).length ≤ n :=
     ((length_merkleRoot (hlen k) _).trans hk).le
-  have hchallenges : (ρs.map List.length).sum ≤ n * V.coins x := by
-    refine (List.sum_le_length_nsmul _ (V.coins x) fun m hm => ?_).trans (by simp [hn])
-    obtain ⟨ρ, hρ, rfl⟩ := List.mem_map.mp hm
-    exact (hρs ρ hρ).le
+  have hchallenges : (ρs.map List.length).sum ≤ n * V.coins x :=
+    hn ▸ List.sum_map_le_length_mul fun ρ hρ => (hρs ρ hρ).le
   have hresponse : kilianResponseBits (kilianRespond H V k x table ρs) ≤
       n * (q * (1 + (V.coins x + Nat.clog 2 q) * n)) := by
     refine (kilianResponseBits_kilianRespond_le hlen hq hρs).trans ?_

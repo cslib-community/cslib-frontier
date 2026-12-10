@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.EdgeNiceTree
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Tactic
 
 /-!
 # Dynamic Programming Specification for Weighted Feedback Morse Matching

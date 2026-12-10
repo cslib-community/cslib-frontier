@@ -23,7 +23,7 @@ to either side.
 
 The Cook–Levin theorem says that `SAT` is `NP`-complete [Arora and Barak, Theorem
 2.10][AroraBarak09]. The verifier's correctness is proved here (`SAT.isVerifier`, through
-`Cslib.Complexity.IsVerifier.of_padding`, which handles the certificate length), its
+`Cslib.Complexity.mem_iff_exists_certificate_of_padding`, which handles the certificate length), its
 polynomial-time bound and `SAT ∈ NP` are proved in
 `CslibFrontier/Computability/Complexity/Problems/SAT/PolyTime.lean`, and the tableau
 reduction and `NP`-completeness are proved in `CookLevin/`.
@@ -107,8 +107,9 @@ theorem length_vars_le (φ : CNF ℕ) : φ.vars.length ≤ (encCNF φ).length :=
 /-- `SAT.verifier` verifies `SAT` with certificates as long as the encoded formula: a satisfying
 assignment, listed in order of first occurrence, is a prefix the verifier accepts whatever padding
 follows it. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier SAT := by
-  refine IsVerifier.of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ SAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
   exact ⟨φ.vars.map τ, by simpa using length_vars_le φ, fun k =>
     (CNF.eval_congr fun _ hv => assignment_vars_map_append φ τ _ hv).trans hτ⟩
 

@@ -89,9 +89,10 @@ example : evaluator.runFrom [true] (.inl root) 5 =
 example : (Query.machine root bitReader start answer).output [true] 3 = [] := rfl
 
 example : ComputableInSpace evaluator.next
-    (encProd (Query.encMachineState encUnit encReader) (encOption encBool))
+    (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool))
     (Query.encMachineState encUnit encReader)
-    (fun q => (encProd (Query.encMachineState encUnit encReader) (encOption encBool) q).length) :=
+    (fun q =>
+      (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool) q).length) :=
   Query.machine_next_inSpace encUnit encReader template bitReader start answer
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.budget_const _) (ComputableInSpace.of_finite _)

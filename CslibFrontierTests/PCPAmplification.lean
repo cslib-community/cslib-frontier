@@ -18,7 +18,7 @@ open ConstraintGraph HadamardTester
 private abbrev Label := AffinePlaneFamilyLabel (ZMod 257) 257
 
 private noncomputable def spectralBound : ℝ :=
-  1 - 9 / (400 * (257 : ℝ) ^ 16)
+  1 - 3 / (10 * (257 : ℝ) ^ 8)
 
 private noncomputable def arithmeticInputs
     (G : FinConstraintGraph.{0} (Bool × (Fin 6 → Bool))) :

@@ -1,0 +1,1310 @@
+/-
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullAdaptive
+import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
+import CslibFrontier.Crypto.Game.Forgery
+import CslibFrontier.Crypto.Protocols.BatchVerify
+import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig.Concrete
+import CslibFrontier.Crypto.Protocols.Threshold.DKGConcrete
+import CslibFrontier.Crypto.Protocols.UndeniableSig.Concrete
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontierTests.Crypto.Pairing
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.Data.ZMod.Units
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+
+/-!
+# Adaptive signature, batch verification, advanced signature, and DKG boundary tests
+
+Consolidated concrete non-vacuity and boundary witnesses for adaptive Full Boneh–Boyen,
+batch verification, DVS/undeniable/CL broken-oracle refutations, and threshold DKG refutations.
+-/
+
+set_option linter.privateModule false
+
+/-! ## BonehBoyenFullAdaptive -/
+
+section BonehBoyenFullAdaptiveSection
+
+namespace CslibFrontierTests.Crypto.BonehBoyenFullAdaptive
+
+open Cslib Cslib.Crypto Cslib.Crypto.BonehBoyenSig Cslib.Probability
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open scoped ENNReal NNReal
+
+/-- Prime descriptor `q = 11` for `primePairing`. -/
+abbrev d11 : PrimeDesc := ⟨11, by decide⟩
+
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+private theorem bind_eq_one_of_support {α : Type*} (μ : PMF α) (f : α → Game)
+    (h : ∀ x ∈ μ.support, f x true = 1) : (μ.bind f) true = 1 := by
+  refine le_antisymm (PMF.coe_le_one _ true) ?_
+  rw [show (1 : ℝ≥0∞) = (μ.bind fun _ => PMF.pure true) true by simp [PMF.pure_apply]]
+  exact PMF.bind_apply_mono_on_support μ true fun x hx => by simp [h x hx, PMF.pure_apply]
+
+private theorem bind_eq_zero_of_support {α : Type*} (μ : PMF α) (f : α → Game)
+    (h : ∀ x ∈ μ.support, f x true = 0) : (μ.bind f) true = 0 := by
+  refine le_antisymm ?_ zero_le
+  rw [show (0 : ℝ≥0∞) = (μ.bind fun _ => PMF.pure false) true by simp [PMF.pure_apply]]
+  exact PMF.bind_apply_mono_on_support μ true fun x hx => by simp [h x hx, PMF.pure_apply]
+
+private theorem eval_runLog_pure {Q R α : Type} (a : α) (O : Q → ProbComp R) :
+    ProbComp.eval ((pure a : ProbOracleComp (fun _ : Q => R) α).runLog O) = PMF.pure (a, []) := by
+  simp only [ProbOracleComp.runLog, ProbOracleComp.runState, StateT.run, interp_norm]
+  exact ProbComp.eval_pure (a, [])
+
+private theorem eval_runLog_query_pure {Q R α : Type} (q : Q) (f : R → α) (O : Q → ProbComp R) :
+    ProbComp.eval (((ProbOracleComp.query (spec := fun _ : Q => R) q) >>=
+        fun r => pure (f r)).runLog O) =
+      (ProbComp.eval (O q)).bind fun r => PMF.pure (f r, [(q, r)]) := by
+  simp only [ProbOracleComp.runLog, ProbOracleComp.query, ProbOracleComp.runState, StateT.run,
+    interp_norm]
+  change ProbComp.eval (((fun r => (r, [(q, r)])) <$> O q) >>= fun p => pure (f p.1, p.2)) = _
+  simp only [pmf_norm]
+
+private theorem isQueryBounded_query_pure {Q R α : Type} (q : Q) (f : R → α) :
+    ProbOracleComp.IsQueryBounded
+      ((ProbOracleComp.query (spec := fun _ : Q => R) q) >>= fun r => pure (f r)) 1 := by
+  simpa using (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Q => R) q).bind
+    fun r => OracleComp.IsCostBounded.pure (f r) 0
+
+private theorem succProb_eq_one_of_mass {G : Game} (h : G true = 1) :
+    Game.succProbability G = 1 := by
+  rw [Game.succProbability, h]
+  simp
+
+private theorem smul_g1_zmod11 (z : ZMod 11) :
+    z • primePairing.G₁.generator d11 = z := by
+  change z * (1 : ZMod 11) = z
+  exact mul_one z
+
+/-! ### Algebraic simulation and extraction witnesses over `ZMod 11` -/
+
+/-- Concrete `ZMod 11` (`d = 2`, `α = 3`, `S = {1, 5}`, `μ = 2`) check of unilateral Type-1 and
+Type-2 simulation identities, exact `IsSDHSolution` extraction at `S.card = d = 2`, and
+`fullScheme_correct`. -/
+theorem concrete_sim_and_extraction_zmod11 :
+    let inp := SDHInput.setup primePairing d11 2 (3 : ZMod 11)
+    let S : Finset (ZMod 11) := {1, 5}
+    let μ : ZMod 11 := 2
+    let x : ZMod 11 := 2
+    let y : ZMod 11 := 4
+    let g₀' := simG₀ inp S μ
+    let g₁ := primePairing.G₁.generator d11
+    (fullScheme primePairing d11).Correct ∧
+    fullVerify (primePairing.pair d11) g₀' g₁ (x • g₁) inp.g1Tau 1
+      ⟨((x + 1) * (1 : ZMod 11)⁻¹)⁻¹ • simSig inp S μ 1, (x + 1) * (1 : ZMod 11)⁻¹⟩ ∧
+    fullVerify (primePairing.pair d11) g₀' g₁ inp.g1Tau (y • g₁) 2
+      ⟨simSig inp S μ 1, (1 - 2) * y⁻¹⟩ ∧
+    IsSDHSolution primePairing d11 3 (fullType1Extract inp 1 3 4 2) ∧
+    IsSDHSolution primePairing d11 3
+      (fullType2Extract inp S μ y 0 (fullSignVal g₀' 3 y 0 1)) := by
+  have hS : ({1, 5} : Finset (ZMod 11)).card ≤ 2 := by decide
+  have hnoRoot : ∀ m ∈ ({1, 5} : Finset (ZMod 11)), (3 : ZMod 11) + m ≠ 0 := by decide
+  have h1 : (1 : ZMod 11) ∈ ({1, 5} : Finset (ZMod 11)) := by decide
+  refine ⟨fullScheme_correct primePairing d11, ?_, ?_, ?_, ?_⟩
+  · have hsig := fullType1SimSig_setup (P := primePairing) (desc := d11) (d := 2)
+      (3 : ZMod 11) (2 : ZMod 11) hS (2 : ZMod 11) (w := 1) (m := 1) h1 (by decide) (by decide)
+    dsimp only at hsig ⊢
+    rw [hsig]
+    exact fullVerify_fullSignVal _ _ _ (by simp only [inv_one, mul_one]; decide)
+  · have hsig := fullType2SimSig_setup (P := primePairing) (desc := d11) (d := 2)
+      (3 : ZMod 11) (y := 4) (by decide) hS (2 : ZMod 11) (w := 1) (m := 2) h1 (by decide)
+    dsimp only at hsig ⊢
+    rw [hsig]
+    exact fullVerify_fullSignVal _ _ _ (by
+      rw [mul_left_comm, mul_inv_cancel₀ (by decide : (4 : ZMod 11) ≠ 0), mul_one]
+      decide)
+  · exact (isSDHSolution_fullType1Extract (P := primePairing) (desc := d11) (d := 2) (3 : ZMod 11)
+      (mᵢ := 1) (rᵢ := 3) (mStar := 4) (rStar := 2) (by decide) (by decide)).2
+  · refine isSDHSolution_fullType2Extract (P := primePairing) (desc := d11) (d := 2)
+      (3 : ZMod 11) (4 : ZMod 11) hS hnoRoot (by decide) (by decide) ?_
+    exact fullVerify_fullSignVal _ _ _ (by decide)
+
+/-! ### Concrete winning adaptive forgers and negative boundary on `primePairing` (`ZMod 11`) -/
+
+/-- Zero-query forger on `primePairing` / `d11`: reads `(x, y) = (pk.u, pk.v)` directly from `pk`
+(since `g₁ = 1` in `ZMod 11`) and outputs a valid signature on `m* = 1 - x` with salt `0`. -/
+noncomputable def winZeroQueryForger11 :
+    Signature.Forger (FullPublicKey primePairing d11) (ZMod 11) (FullSig (ZMod 11) 11) :=
+  fun pk =>
+    let x : ZMod 11 := pk.u
+    let y : ZMod 11 := pk.v
+    pure (1 - x, fullSignVal pk.g₀' x y (1 - x) 0)
+
+/-- One-query adaptive Type-1 forger on `primePairing` / `d11`: queries `m₁ = 1 - x`, receives
+`s₁`, and outputs the fresh colliding pair `(m₁ + y, ⟨s₁.sig, s₁.salt - 1⟩)`. -/
+noncomputable def winType1Forger11 :
+    Signature.Forger (FullPublicKey primePairing d11) (ZMod 11) (FullSig (ZMod 11) 11) :=
+  fun pk => do
+    let x : ZMod 11 := pk.u
+    let y : ZMod 11 := pk.v
+    let s₁ ← ProbOracleComp.query (1 - x)
+    pure (1 - x + y, ⟨s₁.sig, s₁.salt - 1⟩)
+
+/-- One-query adaptive Type-2 forger on `primePairing` / `d11`: queries `m₁ = 1 - x`, picks a
+nonzero shift `δ ∈ {1, 2}` avoiding `1 + δ + y * s₁.salt = 0`, and forges on `m₁ + δ`. -/
+noncomputable def winType2Forger11 :
+    Signature.Forger (FullPublicKey primePairing d11) (ZMod 11) (FullSig (ZMod 11) 11) :=
+  fun pk => do
+    let x : ZMod 11 := pk.u
+    let y : ZMod 11 := pk.v
+    let s₁ ← ProbOracleComp.query (1 - x)
+    let δ : ZMod 11 := if 1 + (1 + y * s₁.salt) = 0 then 2 else 1
+    pure (1 - x + δ, fullSignVal pk.g₀' x y (1 - x + δ) s₁.salt)
+
+/-- Negative boundary witness: replays the single queried pair `(0, s₁)`. -/
+noncomputable def replayForger11 :
+    Signature.Forger (FullPublicKey primePairing d11) (ZMod 11) (FullSig (ZMod 11) 11) :=
+  fun _ => do
+    let s₁ ← ProbOracleComp.query (0 : ZMod 11)
+    pure (0, s₁)
+
+private theorem winZeroQuery_valid (γ : (ZMod 11)ˣ) (x : ZMod 11) (y : (ZMod 11)ˣ) :
+    let g₀' := (γ : ZMod 11) • primePairing.G₀.generator d11
+    let g₁ := primePairing.G₁.generator d11
+    fullVerify (primePairing.pair d11) g₀' g₁ x (y : ZMod 11)
+      (1 - x) (fullSignVal g₀' x (y : ZMod 11) (1 - x) 0) := by
+  simpa [smul_g1_zmod11] using fullVerify_fullSignVal (primePairing.pair d11)
+    ((γ : ZMod 11) • primePairing.G₀.generator d11) (primePairing.G₁.generator d11)
+    (x := x) (y := (y : ZMod 11)) (m := 1 - x) (r := 0) (by simp)
+
+/-- `winZeroQueryForger11` wins `fullType2Game` and `fullEufCmaGame` with exact probability `1`,
+inducing an exact `1 ≤ succProb(sdhGame ... (fullType2ToSDH ...))` witness at `qₛ = 0, d = 0`. -/
+theorem winZeroQueryForger11_sdh_lower_bound :
+    Game.succProbability (fullEufCmaGame primePairing d11 winZeroQueryForger11) = 1 ∧
+    (1 : ℝ≥0) ≤ Game.succProbability
+      (sdhGame primePairing d11 0 (fullType2ToSDH primePairing d11 0 0 winZeroQueryForger11)) := by
+  have ht2 : Game.succProbability (fullType2Game primePairing d11 winZeroQueryForger11) = 1 := by
+    refine succProb_eq_one_of_mass ?_
+    unfold fullType2Game winZeroQueryForger11
+    refine bind_eq_one_of_support _ _ fun γ _ => bind_eq_one_of_support _ _ fun x _ =>
+      bind_eq_one_of_support _ _ fun y _ => ?_
+    dsimp only
+    rw [smul_g1_zmod11 x, smul_g1_zmod11 (y : ZMod 11), eval_runLog_pure, PMF.pure_bind]
+    simp only [PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
+    exact ite_eq_left_iff.mpr fun h =>
+      (h (Or.inr ⟨winZeroQuery_valid γ x y, by simp⟩)).elim
+  have heuf : Game.succProbability (fullEufCmaGame primePairing d11 winZeroQueryForger11) = 1 := by
+    refine succProb_eq_one_of_mass ?_
+    let _ : Inhabited (FullSig (ZMod 11) 11) := ⟨⟨0, 0⟩⟩
+    unfold fullEufCmaGame
+    dsimp only
+    rw [eval_forgeExperiment_eq]
+    simp only [fullScheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind, PMF.map]
+    refine bind_eq_one_of_support _ _ fun γ _ => bind_eq_one_of_support _ _ fun x _ =>
+      bind_eq_one_of_support _ _ fun y _ => ?_
+    dsimp only [winZeroQueryForger11]
+    unfold Signer.ofSign
+    rw [smul_g1_zmod11 x, smul_g1_zmod11 (y : ZMod 11), ProbOracleComp.runLogWith_some,
+      eval_runLog_pure, PMF.pure_bind]
+    simp only [Function.comp_apply, freshMessage, PMF.pure_apply, eq_comm (a := true),
+      Bool.and_eq_true, decide_eq_true_eq, List.map_nil, List.not_mem_nil, not_false_eq_true,
+      and_true]
+    exact ite_eq_left_iff.mpr fun h => (h (winZeroQuery_valid γ x y)).elim
+  have hsdh := succProbability_fullType2Game_le_sdh primePairing d11 (d := 0) (qₛ := 0) (by omega)
+    (A := winZeroQueryForger11) fun _ => OracleComp.IsCostBounded.pure _ 0
+  rw [ht2] at hsdh
+  exact ⟨heuf, by simpa using hsdh⟩
+
+/-- `winType1Forger11` wins `fullType1Game` with exact probability `1`, giving a strictly positive
+concrete lower bound `9 / 10 ≤ succProb(sdhGame ... (fullType1ToSDH ...))` at `qₛ = 1, d = 1`. -/
+theorem winType1Forger11_sdh_lower_bound :
+    Game.succProbability (fullType1Game primePairing d11 winType1Forger11) = 1 ∧
+    (9 / 10 : ℝ≥0) ≤ Game.succProbability
+      (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType1Forger11)) := by
+  have ht1 : Game.succProbability (fullType1Game primePairing d11 winType1Forger11) = 1 := by
+    refine succProb_eq_one_of_mass ?_
+    unfold fullType1Game winType1Forger11
+    refine bind_eq_one_of_support _ _ fun γ _ => bind_eq_one_of_support _ _ fun x _ =>
+      bind_eq_one_of_support _ _ fun y _ => ?_
+    dsimp only
+    rw [smul_g1_zmod11 x, smul_g1_zmod11 (y : ZMod 11), eval_runLog_query_pure, PMF.bind_bind]
+    refine bind_eq_one_of_support _ _ fun s₁ hs₁ => ?_
+    obtain ⟨hsalt, hsig⟩ := (mem_support_fullSignProb_iff _ y.ne_zero s₁).mp hs₁
+    simp only [PMF.pure_bind, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
+    have hden : x + (1 - x + (y : ZMod 11)) + (y : ZMod 11) * (s₁.salt - 1) =
+        x + (1 - x) + (y : ZMod 11) * s₁.salt := by ring
+    have hsEq : (⟨s₁.sig, s₁.salt - 1⟩ : FullSig (primePairing.G₀.Carrier d11) 11) =
+        fullSignVal ((γ : ZMod 11) • primePairing.G₀.generator d11) x (y : ZMod 11)
+          (1 - x + (y : ZMod 11)) (s₁.salt - 1) := by
+      unfold fullSignVal
+      congr 1
+      rw [show s₁.sig = (fullSignVal ((γ : ZMod 11) • primePairing.G₀.generator d11) x
+          (y : ZMod 11) (1 - x) s₁.salt).sig from congrArg FullSig.sig hsig]
+      simp only [fullSignVal, hden]
+    have hv : fullVerify (primePairing.pair d11)
+        ((γ : ZMod 11) • primePairing.G₀.generator d11) (primePairing.G₁.generator d11)
+        x (y : ZMod 11) (1 - x + (y : ZMod 11)) ⟨s₁.sig, s₁.salt - 1⟩ := by
+      rw [hsEq]
+      simpa [smul_g1_zmod11] using fullVerify_fullSignVal (primePairing.pair d11)
+        ((γ : ZMod 11) • primePairing.G₀.generator d11) (primePairing.G₁.generator d11)
+        (x := x) (y := (y : ZMod 11)) (m := 1 - x + (y : ZMod 11)) (r := s₁.salt - 1)
+        (by rwa [hden])
+    have hcond : (∀ p ∈ [(1 - x, s₁)], x + p.1 ≠ 0) ∧
+        fullVerify (primePairing.pair d11)
+          ((γ : ZMod 11) • primePairing.G₀.generator d11) (primePairing.G₁.generator d11)
+          x (y : ZMod 11) (1 - x + (y : ZMod 11)) ⟨s₁.sig, s₁.salt - 1⟩ ∧
+        (1 - x + (y : ZMod 11), ⟨s₁.sig, s₁.salt - 1⟩) ∉ [(1 - x, s₁)] ∧
+        ∃ p ∈ [(1 - x, s₁)],
+          1 - x + (y : ZMod 11) + (y : ZMod 11) * (s₁.salt - 1) =
+            p.1 + (y : ZMod 11) * p.2.salt :=
+      ⟨by simp, hv,
+        fun hm => y.ne_zero (by simpa using congrArg Prod.fst (List.mem_singleton.mp hm)),
+        ⟨(1 - x, s₁), List.mem_singleton_self _, by ring⟩⟩
+    exact ite_eq_left_iff.mpr fun h => (h hcond).elim
+  have hsdh := succProbability_fullType1Game_le_sdh primePairing d11 (d := 1) (qₛ := 1) (by omega)
+    (A := winType1Forger11) fun _ => isQueryBounded_query_pure _ _
+  rw [ht1] at hsdh
+  refine ⟨ht1, ?_⟩
+  have h10 : ((primePairing.G₀.order d11 - 1 : ℕ) : ℝ≥0) = 10 := by norm_num
+  rw [h10, Nat.cast_one] at hsdh
+  exact le_of_add_le_add_right (a := (1 : ℝ≥0) / 10)
+    ((by norm_num : (9 / 10 : ℝ≥0) + 1 / 10 = 1).trans_le hsdh)
+
+private theorem winType2_step (γ : (ZMod 11)ˣ) (x : ZMod 11) (y : (ZMod 11)ˣ)
+    (s₁ : FullSig (primePairing.G₀.Carrier d11) 11) :
+    let δ : ZMod 11 := if 1 + (1 + (y : ZMod 11) * s₁.salt) = 0 then 2 else 1
+    let g₀' := (γ : ZMod 11) • primePairing.G₀.generator d11
+    let g₁ := primePairing.G₁.generator d11
+    δ ≠ 0 ∧ fullVerify (primePairing.pair d11) g₀' g₁ x (y : ZMod 11)
+      (1 - x + δ) (fullSignVal g₀' x (y : ZMod 11) (1 - x + δ) s₁.salt) := by
+  dsimp only
+  have hne : (if 1 + (1 + (y : ZMod 11) * s₁.salt) = 0 then (2 : ZMod 11) else 1) ≠ 0 ∧
+      x + (1 - x + if 1 + (1 + (y : ZMod 11) * s₁.salt) = 0 then 2 else 1) +
+        (y : ZMod 11) * s₁.salt ≠ 0 := by
+    split_ifs with h0
+    · refine ⟨by decide, ?_⟩
+      have h1 : x + (1 - x + 2) + (y : ZMod 11) * s₁.salt =
+          1 + (1 + (1 + (y : ZMod 11) * s₁.salt)) := by ring
+      rw [h1, h0, add_zero]
+      decide
+    · refine ⟨by decide, ?_⟩
+      have h1 : x + (1 - x + 1) + (y : ZMod 11) * s₁.salt =
+          1 + (1 + (y : ZMod 11) * s₁.salt) := by ring
+      rwa [h1]
+  refine ⟨hne.1, ?_⟩
+  simpa [smul_g1_zmod11] using fullVerify_fullSignVal (primePairing.pair d11)
+    ((γ : ZMod 11) • primePairing.G₀.generator d11) (primePairing.G₁.generator d11) hne.2
+
+/-- `winType2Forger11` wins `fullType2Game` and `fullEufCmaGame` with exact probability `1`, giving
+concrete lower bounds `9 / 11 ≤ succProb(sdhGame ... (fullType2ToSDH ...))` and
+`79 / 110 ≤ succProb(T1) + succProb(T2)` at `qₛ = 1, d = 1`. -/
+theorem winType2Forger11_sdh_lower_bound :
+    Game.succProbability (fullType2Game primePairing d11 winType2Forger11) = 1 ∧
+    Game.succProbability (fullEufCmaGame primePairing d11 winType2Forger11) = 1 ∧
+    (9 / 11 : ℝ≥0) ≤ Game.succProbability
+      (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11)) ∧
+    (79 / 110 : ℝ≥0) ≤
+      Game.succProbability
+        (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType2Forger11)) +
+      Game.succProbability
+        (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11)) := by
+  have ht2 : Game.succProbability (fullType2Game primePairing d11 winType2Forger11) = 1 := by
+    refine succProb_eq_one_of_mass ?_
+    unfold fullType2Game winType2Forger11
+    refine bind_eq_one_of_support _ _ fun γ _ => bind_eq_one_of_support _ _ fun x _ =>
+      bind_eq_one_of_support _ _ fun y _ => ?_
+    dsimp only
+    rw [smul_g1_zmod11 x, smul_g1_zmod11 (y : ZMod 11), eval_runLog_query_pure, PMF.bind_bind]
+    refine bind_eq_one_of_support _ _ fun s₁ _ => ?_
+    obtain ⟨hδ0, hv⟩ := winType2_step γ x y s₁
+    simp only [PMF.pure_bind, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
+    have hfresh : ∀ p ∈ [(1 - x, s₁)],
+        1 - x + (if 1 + (1 + (y : ZMod 11) * s₁.salt) = 0 then 2 else 1) +
+          (y : ZMod 11) * s₁.salt ≠ p.1 + (y : ZMod 11) * p.2.salt := by
+      intro p hp heq
+      obtain rfl := List.mem_singleton.mp hp
+      exact hδ0 (by linear_combination heq)
+    exact ite_eq_left_iff.mpr fun h => (h (Or.inr ⟨hv, hfresh⟩)).elim
+  have heuf : Game.succProbability (fullEufCmaGame primePairing d11 winType2Forger11) = 1 := by
+    refine succProb_eq_one_of_mass ?_
+    let _ : Inhabited (FullSig (ZMod 11) 11) := ⟨⟨0, 0⟩⟩
+    unfold fullEufCmaGame
+    dsimp only
+    rw [eval_forgeExperiment_eq]
+    simp only [fullScheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind, PMF.map]
+    refine bind_eq_one_of_support _ _ fun γ _ => bind_eq_one_of_support _ _ fun x _ =>
+      bind_eq_one_of_support _ _ fun y _ => ?_
+    dsimp only [winType2Forger11]
+    unfold Signer.ofSign
+    rw [smul_g1_zmod11 x, smul_g1_zmod11 (y : ZMod 11), ProbOracleComp.runLogWith_some,
+      eval_runLog_query_pure, PMF.bind_bind]
+    refine bind_eq_one_of_support _ _ fun s₁ _ => ?_
+    obtain ⟨hδ0, hv⟩ := winType2_step γ x y s₁
+    simp only [PMF.pure_bind, Function.comp_apply, freshMessage, PMF.pure_apply,
+      eq_comm (a := true), Bool.and_eq_true, decide_eq_true_eq]
+    have hfresh : 1 - x +
+        (if 1 + (1 + (y : ZMod 11) * s₁.salt) = 0 then 2 else 1) ∉ [(1 - x, s₁)].map Prod.fst :=
+      by simpa using hδ0
+    exact ite_eq_left_iff.mpr fun h => (h ⟨hv, hfresh⟩).elim
+  have hsdh2 := succProbability_fullType2Game_le_sdh primePairing d11 (d := 1) (qₛ := 1) (by omega)
+    (A := winType2Forger11) fun _ => isQueryBounded_query_pure _ _
+  have hsdhAll := succProbability_fullEufCmaGame_le_sdh primePairing d11 (d := 1) (qₛ := 1)
+    (by omega) (A := winType2Forger11) fun _ => isQueryBounded_query_pure _ _
+  rw [ht2] at hsdh2
+  rw [heuf] at hsdhAll
+  have h11 : (primePairing.G₀.order d11 : ℝ≥0) = 11 := by norm_num
+  have h10 : ((primePairing.G₀.order d11 - 1 : ℕ) : ℝ≥0) = 10 := by norm_num
+  rw [h11] at hsdh2 hsdhAll
+  rw [h10] at hsdhAll
+  refine ⟨ht2, heuf, ?_, ?_⟩
+  · exact le_of_add_le_add_right (a := (2 : ℝ≥0) / 11)
+      ((by norm_num : (9 / 11 : ℝ≥0) + 2 / 11 = 1).trans_le (by simpa using hsdh2))
+  · exact le_of_add_le_add_right (a := (1 : ℝ≥0) / 10 + 2 / 11)
+      ((by norm_num : (79 / 110 : ℝ≥0) + (1 / 10 + 2 / 11) = 1).trans_le
+        (by simpa [add_assoc] using hsdhAll))
+
+/-- Negative boundary: `replayForger11` is rejected with probability `1` by both `fullSufCmaGame`
+and `fullEufCmaGame`. -/
+theorem replayForger11_succProb_zero :
+    Game.succProbability (fullSufCmaGame primePairing d11 replayForger11) = 0 ∧
+    Game.succProbability (fullEufCmaGame primePairing d11 replayForger11) = 0 := by
+  have hsuf : Game.succProbability (fullSufCmaGame primePairing d11 replayForger11) = 0 := by
+    rw [Game.succProbability]
+    suffices h : fullSufCmaGame primePairing d11 replayForger11 true = 0 by simp [h]
+    let _ : Inhabited (FullSig (ZMod 11) 11) := ⟨⟨0, 0⟩⟩
+    unfold fullSufCmaGame
+    dsimp only
+    rw [eval_forgeExperiment_eq]
+    simp only [fullScheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind, PMF.map]
+    refine bind_eq_zero_of_support _ _ fun γ _ => bind_eq_zero_of_support _ _ fun x _ =>
+      bind_eq_zero_of_support _ _ fun y _ => ?_
+    dsimp only [replayForger11]
+    unfold Signer.ofSign
+    rw [ProbOracleComp.runLogWith_some, eval_runLog_query_pure, PMF.bind_bind]
+    refine bind_eq_zero_of_support _ _ fun s₁ _ => ?_
+    simp [freshPair, PMF.pure_apply]
+  have heuf : ∀ (P : PairingGroupFamily) (desc : P.G₀.Desc)
+      (A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
+        (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))),
+      Game.succProbability (fullEufCmaGame P desc A) ≤
+        Game.succProbability (fullSufCmaGame P desc A) := fun P desc A => by
+    let _ : Inhabited (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)) := ⟨⟨0, 0⟩⟩
+    exact (fullScheme P desc).succProbability_eufCmaExperiment_le A
+  exact ⟨hsuf, le_antisymm ((heuf primePairing d11 replayForger11).trans hsuf.le) zero_le⟩
+
+end CslibFrontierTests.Crypto.BonehBoyenFullAdaptive
+
+end BonehBoyenFullAdaptiveSection
+
+/-! ## BatchVerify -/
+
+section BatchVerifySection
+
+namespace CslibFrontierTests.Crypto.BatchVerify
+
+open Cslib.Crypto.Protocols.BatchVerify
+open Cslib.Probability
+open scoped ENNReal
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-- Computable unit constructor for `(ZMod 23)ˣ` with explicit inverse `b`. -/
+def mkUnit23 (a b : ZMod 23) (hab : a * b = 1 := by decide)
+    (hba : b * a = 1 := by decide) : (ZMod 23)ˣ :=
+  Units.mk a b hab hba
+
+/-- Valid `m = 2` batch over `ZMod 7`. -/
+def z7Valid : Fin 2 → ZMod 7
+  | 0 => 2
+  | 1 => 5
+
+/-- Single-invalid `m = 2` LHS over `ZMod 7` (differs at index `0`). -/
+def z7BadLhs : Fin 2 → ZMod 7
+  | 0 => 3
+  | 1 => 5
+
+/-- Two-invalid cancelling `m = 2` LHS over `ZMod 7` (discrepancies `2` and `-2`). -/
+def z7CancelLhs : Fin 2 → ZMod 7
+  | 0 => 3
+  | 1 => 4
+
+/-- Two-invalid cancelling `m = 2` RHS over `ZMod 7`. -/
+def z7CancelRhs : Fin 2 → ZMod 7
+  | 0 => 1
+  | 1 => 6
+
+/-- All-ones scalar pair over `ZMod 7`. -/
+def z7Ones : Fin 2 → ZMod 7
+  | 0 => 1
+  | 1 => 1
+
+/-- Linearly independent discrepancies in `ZMod 7 × ZMod 7` (`m = 2`). -/
+def z7ProdLhs : Fin 2 → ZMod 7 × ZMod 7
+  | 0 => (1, 0)
+  | 1 => (0, 1)
+
+/-- Zero RHS in `ZMod 7 × ZMod 7` (`m = 2`). -/
+def z7ProdRhs : Fin 2 → ZMod 7 × ZMod 7
+  | 0 => (0, 0)
+  | 1 => (0, 0)
+
+/-- Discrepancies on one line of `ZMod 7 × ZMod 7` (`m = 2`), against `z7ProdRhs`. -/
+def z7LineLhs : Fin 2 → ZMod 7 × ZMod 7
+  | 0 => (1, 0)
+  | 1 => (2, 0)
+
+/-- Honest 2-signature Schnorr batch over `ZMod 7` (`g = 3`, secrets `2, 4`, nonces `1, 3`). -/
+def schnorrOk7 : Fin 2 → SchnorrEntry 7 (ZMod 7)
+  | 0 => ⟨6, 3, 5, 4⟩
+  | 1 => ⟨5, 2, 2, 4⟩
+
+/-- Forged 2-signature Schnorr batch over `ZMod 7` (second response tampered from `4` to `5`). -/
+def schnorrBad7 : Fin 2 → SchnorrEntry 7 (ZMod 7)
+  | 0 => ⟨6, 3, 5, 4⟩
+  | 1 => ⟨5, 2, 2, 5⟩
+
+/-- Multiplication bilinear pairing `ZMod 7 →ₗ ZMod 7 →ₗ ZMod 7`. -/
+def mulPair7 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7 :=
+  LinearMap.mul (ZMod 7) (ZMod 7)
+
+/-- Shared-key BLS-style signatures over `ZMod 7` (`g₂ = 2`, `sk = 5`, `pk = 3`). -/
+def blsSigsOk7 : Fin 2 → ZMod 7
+  | 0 => 6
+  | 1 => 2
+
+/-- Forged shared-key signatures over `ZMod 7` (second signature tampered from `2` to `3`). -/
+def blsSigsBad7 : Fin 2 → ZMod 7
+  | 0 => 6
+  | 1 => 3
+
+/-- Message hashes over `ZMod 7` matching `blsSigsOk7`. -/
+def blsHashes7 : Fin 2 → ZMod 7
+  | 0 => 4
+  | 1 => 6
+
+/-- Schnorr batch over `ZMod 7 × ZMod 7` with `g = (1, 0)`: two invalid entries whose
+discrepancies `(1, 0)` and `(0, -1)` are linearly independent. -/
+def schnorrPairBad7 : Fin 2 → SchnorrEntry 7 (ZMod 7 × ZMod 7)
+  | 0 => ⟨(2, 0), (1, 0), 3, 1⟩
+  | 1 => ⟨(2, 0), (0, 1), 0, 0⟩
+
+/-- Honest multi-key pairing batch over `ZMod 7` (`g₂ = 2`, secret keys `5` and `4`, public keys
+`3` and `1`). -/
+def pairOk7 : Fin 2 → PairingEntry (ZMod 7) (ZMod 7)
+  | 0 => ⟨6, 4, 3⟩
+  | 1 => ⟨3, 6, 1⟩
+
+/-- Forged multi-key pairing batch over `ZMod 7` (second signature tampered from `3` to `4`). -/
+def pairBad7 : Fin 2 → PairingEntry (ZMod 7) (ZMod 7)
+  | 0 => ⟨6, 4, 3⟩
+  | 1 => ⟨4, 6, 1⟩
+
+/-- Single-invalid `m = 2` LHS in `(ZMod 23)ˣ` (`[2, 3]`, where `orderOf 2 = 11`). -/
+def u23SingleLhs : Fin 2 → (ZMod 23)ˣ
+  | 0 => mkUnit23 2 12
+  | 1 => mkUnit23 3 8
+
+/-- Single-invalid `m = 2` RHS in `(ZMod 23)ˣ` (`[1, 3]`). -/
+def u23SingleRhs : Fin 2 → (ZMod 23)ˣ
+  | 0 => 1
+  | 1 => mkUnit23 3 8
+
+/-- Two-invalid non-tight LHS `[2, 4]` in `(ZMod 23)ˣ`. -/
+def u23TwoLhs : Fin 2 → (ZMod 23)ˣ
+  | 0 => mkUnit23 2 12
+  | 1 => mkUnit23 4 6
+
+/-- Tight inverse-discrepancy LHS `[2, 12]` in `(ZMod 23)ˣ` (`2 * 12 = 1`). -/
+def u23TightLhs : Fin 2 → (ZMod 23)ˣ
+  | 0 => mkUnit23 2 12
+  | 1 => mkUnit23 12 2
+
+/-- Order-`2` discrepancy LHS `[-1, 1]` (`[22, 1]`) in `(ZMod 23)ˣ`. -/
+def u23NegOneLhs : Fin 2 → (ZMod 23)ˣ
+  | 0 => mkUnit23 22 22
+  | 1 => 1
+
+/-- Identity `m = 2` RHS `[1, 1]` in `(ZMod 23)ˣ`. -/
+def u23OneRhs : Fin 2 → (ZMod 23)ˣ
+  | 0 => 1
+  | 1 => 1
+
+/-- Singleton `[2]` in `(ZMod 23)ˣ` for `m = 1` positive-exponent check. -/
+def u23OneElemLhs : Fin 1 → (ZMod 23)ˣ
+  | 0 => mkUnit23 2 12
+
+/-- Singleton `[1]` in `(ZMod 23)ˣ`. -/
+def u23OneElemRhs : Fin 1 → (ZMod 23)ˣ
+  | 0 => 1
+
+/-- Composite `ZMod 6` zero-divisor singleton `[3]`. -/
+def z6BadLhs : Fin 1 → ZMod 6
+  | 0 => 3
+
+/-- Composite `ZMod 6` zero singleton `[0]`. -/
+def z6ZeroRhs : Fin 1 → ZMod 6
+  | 0 => 0
+
+/-- Additive `ZMod 7` exact counts (`49` valid, `7` invalid), 2D strict inequality (`1 < 7`) and
+collinear `7` count, and exact `PMF` probability `(7 : ℝ≥0∞)⁻¹`. -/
+theorem batchAdd_zmod7_and_2d_contrast :
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 => batchCheckAdd s z7Valid z7Valid).card = 49 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 => batchCheckAdd s z7BadLhs z7Valid).card = 7 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 => batchCheckAdd s z7ProdLhs z7ProdRhs).card = 1 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 => batchCheckAdd s z7LineLhs z7ProdRhs).card = 7 ∧
+    ((PMF.uniformOfFintype (Fin 2 → ZMod 7)).map fun s =>
+      decide (batchCheckAdd s z7BadLhs z7Valid)) true = (7 : ℝ≥0∞)⁻¹ := by
+  refine ⟨by decide, by decide, by decide, by decide, ?_⟩
+  exact eval_batchCheckAdd_eq_inv_q (ZMod.card 7) ⟨0, by decide⟩
+
+/-- Concrete batch Schnorr (full-scalar, 2D independent `ZMod 7 × ZMod 7`, and small-exponent
+`L = 4`) and shared-key bilinear-pairing counts over `ZMod 7` (`49`/`16` honest, `7`/`4`/`1`
+forged, exact `PMF` equality `(7 : ℝ≥0∞)⁻¹`). -/
+theorem batch_schnorr_and_pairing_zmod7 :
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchVerifySchnorr (3 : ZMod 7) s schnorrOk7).card = 49 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchVerifySchnorr (3 : ZMod 7) s schnorrBad7).card = 7 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchVerifySchnorr ((1, 0) : ZMod 7 × ZMod 7) s schnorrPairBad7).card = 1 ∧
+    (Finset.univ.filter fun s : Fin 2 → Fin 4 =>
+      batchVerifySchnorrSmall (3 : ZMod 7) s schnorrOk7).card = 16 ∧
+    (Finset.univ.filter fun s : Fin 2 → Fin 4 =>
+      batchVerifySchnorrSmall (3 : ZMod 7) s schnorrBad7).card = 4 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchVerifyPairingShared mulPair7 (2 : ZMod 7) (3 : ZMod 7) s blsSigsOk7 blsHashes7).card =
+        49 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchVerifyPairingShared mulPair7 (2 : ZMod 7) (3 : ZMod 7) s blsSigsBad7 blsHashes7).card =
+        7 ∧
+    ((PMF.uniformOfFintype (Fin 2 → ZMod 7)).map fun s =>
+      decide (batchVerifyPairingShared mulPair7 2 3 s blsSigsBad7 blsHashes7)) true =
+        (7 : ℝ≥0∞)⁻¹ := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  exact eval_batchVerifyPairingShared_eq_inv_q (ZMod.card 7) mulPair7 2 3 ⟨1, by decide⟩
+
+/-- Multi-key pairing batch over `ZMod 7`: both honest entries are valid and pass all `49` scalar
+pairs; the forged batch passes exactly `7`, with `PMF` value `(7 : ℝ≥0∞)⁻¹`. -/
+theorem batch_pairing_multiKey_zmod7 :
+    (∀ i, (pairOk7 i).valid mulPair7 2) ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchVerifyPairing mulPair7 (2 : ZMod 7) s pairOk7).card = 49 ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchVerifyPairing mulPair7 (2 : ZMod 7) s pairBad7).card = 7 ∧
+    ((PMF.uniformOfFintype (Fin 2 → ZMod 7)).map fun s =>
+      decide (batchVerifyPairing mulPair7 2 s pairBad7)) true = (7 : ℝ≥0∞)⁻¹ := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  exact eval_batchVerifyPairing_eq_inv_q (ZMod.card 7) mulPair7 2 ⟨1, by decide⟩
+
+/-- The element `2` has order `11` in `(ZMod 23)ˣ`. -/
+theorem orderOf_two_zmod23 : orderOf (mkUnit23 2 12) = 11 := by
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+  exact orderOf_eq_prime (by decide) (by decide)
+
+/-- `NoSmallOrder` from its criteria: `2` in `(ZMod 23)ˣ` satisfies `NoSmallOrder 11` (by its
+order, and by the prime divisors of its order) and not `NoSmallOrder 12`; in the prime-order group
+`Multiplicative (ZMod 7)` the element `3` satisfies `NoSmallOrder 7`. -/
+theorem noSmallOrder_criteria :
+    NoSmallOrder 11 (mkUnit23 2 12) ∧ ¬ NoSmallOrder 12 (mkUnit23 2 12) ∧
+    NoSmallOrder 7 (Multiplicative.ofAdd (3 : ZMod 7)) := by
+  refine ⟨noSmallOrder_of_minFac (by decide) fun p hp hdvd => ?_, fun h => ?_,
+    noSmallOrder_of_prime_card (by rw [Fintype.card_multiplicative, ZMod.card]) le_rfl
+      (by decide)⟩
+  · rw [orderOf_two_zmod23] at hdvd
+    exact ((Nat.prime_dvd_prime_iff_eq hp (by decide)).mp hdvd).ge
+  · have h' := noSmallOrder_iff.mp h
+    rw [orderOf_two_zmod23] at h'
+    omega
+
+/-- Multiplicative small-exponent tests in `(ZMod 23)ˣ` (`L = 4 = 2 ^ 2`, `m = 2`, `16` pairs):
+order-`11` discrepancy passes `4`, `1`, and tight `4` pairs; positive exponents pass `0 / 4` at
+`m = 1` and `4 / 16` at `m = 2`; `eval_batchCheckMul_le_inv` at `L = 2 ^ 2` bounds `u23SingleLhs`
+by `4⁻¹`. -/
+theorem batchMul_zmod23_small_exponent :
+    NoSmallOrder 5 (mkUnit23 2 12) ∧
+    (Finset.univ.filter fun s : Fin 2 → Fin 4 =>
+      batchCheckMul s u23SingleLhs u23SingleRhs).card = 4 ∧
+    (Finset.univ.filter fun s : Fin 2 → Fin 4 =>
+      batchCheckMul s u23TwoLhs u23OneRhs).card = 1 ∧
+    (Finset.univ.filter fun s : Fin 2 → Fin 4 =>
+      batchCheckMul s u23TightLhs u23OneRhs).card = 4 ∧
+    (Finset.univ.filter fun s : Fin 1 → Fin 4 =>
+      batchCheckMulPos s u23OneElemLhs u23OneElemRhs).card = 0 ∧
+    (Finset.univ.filter fun s : Fin 2 → Fin 4 =>
+      batchCheckMulPos s u23TightLhs u23OneRhs).card = 4 ∧
+    ((PMF.uniformOfFintype (Fin 2 → Fin (2 ^ 2))).map fun s =>
+      decide (batchCheckMul s u23SingleLhs u23SingleRhs)) true ≤ ((2 ^ 2 : ℕ) : ℝ≥0∞)⁻¹ := by
+  have hord5 : NoSmallOrder 5 (mkUnit23 2 12) := by
+    intro d hdPos hdLt
+    interval_cases d <;> decide
+  have hord4 : NoSmallOrder (2 ^ 2) (u23SingleLhs 0 * (u23SingleRhs 0)⁻¹) := by
+    intro d hdPos hdLt
+    interval_cases d <;> decide
+  exact ⟨hord5, by decide, by decide, by decide, by decide, by decide,
+    eval_batchCheckMul_le_inv (L := 2 ^ 2) ⟨0, hord4⟩⟩
+
+/-- Negative boundary witnesses:
+* Order-`2` discrepancy `22 = -1` in `(ZMod 23)ˣ` breaks `NoSmallOrder 4` and passes
+  `8 / 16 > 1 / 4`.
+* Composite `ZMod 6` zero divisor `3` passes `3 / 6 > 1 / 6` at `m = 1`.
+* Unrandomized cancellation: `z7Ones = ![1, 1]` accepts two individually invalid claims `(3, 4)` vs
+  `(1, 6)` over `ZMod 7` (`batchCheckAdd` still passes only `7 / 49` scalar pairs overall). -/
+theorem batch_negative_boundaries :
+    ¬ NoSmallOrder 4 (mkUnit23 22 22) ∧
+    (Finset.univ.filter fun s : Fin 2 → Fin 4 =>
+      batchCheckMul s u23NegOneLhs u23OneRhs).card = 8 ∧
+    (Finset.univ.filter fun s : Fin 1 → ZMod 6 =>
+      batchCheckAdd s z6BadLhs z6ZeroRhs).card = 3 ∧
+    z7CancelLhs 0 ≠ z7CancelRhs 0 ∧
+    z7CancelLhs 1 ≠ z7CancelRhs 1 ∧
+    batchCheckAdd z7Ones z7CancelLhs z7CancelRhs ∧
+    (Finset.univ.filter fun s : Fin 2 → ZMod 7 =>
+      batchCheckAdd s z7CancelLhs z7CancelRhs).card = 7 := by
+  refine ⟨?_, by decide, by decide, by decide, by decide, by decide, by decide⟩
+  intro h
+  exact h 2 (by omega) (by omega) (by decide)
+
+end CslibFrontierTests.Crypto.BatchVerify
+
+end BatchVerifySection
+
+/-! ## ConcreteAdvancedSigs -/
+
+section ConcreteAdvancedSigsSection
+
+namespace CslibFrontierTests.Crypto.ConcreteAdvancedSigs
+
+open Cslib Cslib.Crypto Cslib.Probability
+open Cslib.Crypto.Protocols.DesignatedVerifierSig
+open Cslib.Crypto.Protocols.UndeniableSig
+open Cslib.Crypto.CamenischLysyanskayaSig
+open scoped ENNReal NNReal
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-! ### 1. Designated-verifier signatures over `ZMod 7` -/
+
+/-- Test challenge hash over `ZMod 7` returning `3` on `true` and `1` on `false`. -/
+private def dvsH (_ _ _ _ : ZMod 7) (m : Bool) : ZMod 7 :=
+  if m then 3 else 1
+
+/-- Perturbed DVS signing oracle shifting `(c₁, s₁) ↦ (c₁ + 1, s₁ + skS)` on every query. -/
+private noncomputable def dvsInvalidOracleGame
+    (A : ∀ _ : ℕ, ProbOracleComp (fun _ : Bool => DVSSig 7) Bool) (n : ℕ) : Game :=
+  OracleComp.interpret
+    (OracleComp.sumHandler ProbComp.unifOracle fun m =>
+      (PMF.uniformOfFintype (Rand 7)).map fun rand =>
+        let sig :=
+          Protocols.DesignatedVerifierSig.sign (1 : ZMod 7) dvsH 2 (5 • (1 : ZMod 7)) m rand
+        ⟨sig.c₁ + 1, sig.s₁ + 2, sig.c₂, sig.s₂⟩)
+    (A n)
+
+/-- Explicit one-query DVS verification distinguisher on `m₀ = true`. -/
+private noncomputable def dvsVerifyDistinguisher
+    (_ : ℕ) : ProbOracleComp (fun _ : Bool => DVSSig 7) Bool := do
+  let sig ← ProbOracleComp.query true
+  pure (decide (verify (1 : ZMod 7) dvsH (2 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) true sig))
+
+private theorem not_verify_shift_c1 (rand : Rand 7) :
+    ¬ verify (1 : ZMod 7) dvsH (2 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) true
+      ⟨(Protocols.DesignatedVerifierSig.sign (1 : ZMod 7) dvsH 2
+          (5 • (1 : ZMod 7)) true rand).c₁ + 1,
+        (Protocols.DesignatedVerifierSig.sign (1 : ZMod 7) dvsH 2
+          (5 • (1 : ZMod 7)) true rand).s₁ + 2,
+        (Protocols.DesignatedVerifierSig.sign (1 : ZMod 7) dvsH 2
+          (5 • (1 : ZMod 7)) true rand).c₂,
+        (Protocols.DesignatedVerifierSig.sign (1 : ZMod 7) dvsH 2
+          (5 • (1 : ZMod 7)) true rand).s₂⟩ := by
+  intro hv
+  let sig :=
+    Protocols.DesignatedVerifierSig.sign (1 : ZMod 7) dvsH 2 (5 • (1 : ZMod 7)) true rand
+  have hcomplete := verify_sign (1 : ZMod 7) dvsH 2 (5 • (1 : ZMod 7)) true rand
+  have hcomm :
+      commitOfSig (1 : ZMod 7) (2 • (1 : ZMod 7)) (5 • (1 : ZMod 7))
+        ⟨sig.c₁ + 1, sig.s₁ + 2, sig.c₂, sig.s₂⟩ =
+        commitOfSig (1 : ZMod 7) (2 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) sig := by
+    ext
+    · dsimp only [commitOfSig]
+      simp only [smul_eq_mul]
+      ring
+    · rfl
+  rw [verify, hcomm] at hv
+  rw [verify] at hcomplete
+  have hadd : (sig.c₁ + 1) + sig.c₂ = (sig.c₁ + sig.c₂) + 1 := by ring
+  rw [hadd, hcomplete] at hv
+  have h1 : (1 : ZMod 7) ≠ 0 := by decide
+  exact h1 (add_left_cancel (hv.trans (add_zero _).symm))
+
+private theorem succProbability_dvsOracleReal_eq_one (n : ℕ) :
+    Game.succProbability
+      (dvsOracleRealGame (q := fun _ => 7) (fun _ => (1 : ZMod 7)) (fun _ => dvsH)
+        (fun _ => 2) (fun _ => 5) dvsVerifyDistinguisher n) = 1 := by
+  have hpure :
+      dvsOracleRealGame (q := fun _ => 7) (fun _ => (1 : ZMod 7)) (fun _ => dvsH)
+        (fun _ => 2) (fun _ => 5) dvsVerifyDistinguisher n = PMF.pure true := by
+    simp only [dvsOracleRealGame, dvsVerifyDistinguisher, ProbOracleComp.query, interp_norm]
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun sig hsig => by
+      have hv := verify_of_mem_support_signDist (1 : ZMod 7) dvsH 2 (5 • (1 : ZMod 7)) true hsig
+      simp only [smul_eq_mul, mul_one] at hv
+      simp [hv]
+  simp [Game.succProbability, hpure]
+
+private theorem succProbability_dvsInvalidOracle_eq_zero (n : ℕ) :
+    Game.succProbability (dvsInvalidOracleGame dvsVerifyDistinguisher n) = 0 := by
+  have hmap : dvsInvalidOracleGame dvsVerifyDistinguisher n = PMF.pure false := by
+    simp only [dvsInvalidOracleGame, dvsVerifyDistinguisher, ProbOracleComp.query, interp_norm]
+    change ((PMF.uniformOfFintype (Rand 7)).map _).bind (fun a => PMF.pure _) = _
+    rw [PMF.bind_map]
+    simp only [Function.comp_def]
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun rand _ =>
+      congrArg PMF.pure (decide_eq_false_iff_not.mpr (not_verify_shift_c1 rand))
+  simp [Game.succProbability, hmap]
+
+/-- Sanity refutation: `dvsVerifyDistinguisher` separates `dvsOracleRealGame` from the broken
+`(c₁ + 1, s₁ + skS)` oracle `dvsInvalidOracleGame` with exact advantage `1`. -/
+private theorem dvs_zmod7_invalid_refutation :
+    ¬ Game.IndistinguishableWithin
+      (dvsOracleRealGame (q := fun _ => 7) (fun _ => (1 : ZMod 7)) (fun _ => dvsH)
+        (fun _ => 2) (fun _ => 5))
+      dvsInvalidOracleGame
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine Game.IndistinguishableWithin.not_of_lt 0 () dvsVerifyDistinguisher trivial ?_
+  rw [Game.advantage, succProbability_dvsOracleReal_eq_one 0,
+    succProbability_dvsInvalidOracle_eq_zero 0]
+  simp
+  norm_num
+
+/-! ### 2. Undeniable signatures over `ZMod 7` -/
+
+/-- Exact `3`-round forgery probability `343⁻¹` achieved by honest `sign` over `ZMod 7`. -/
+private theorem undeniable_zmod7_parallel_3_honest_exact :
+    Game.succProbability (undeniableParallelCheatGame (q := fun _ => 7) (fun _ => (1 : ZMod 7))
+      (fun _ => 3) (fun _ => 2) (fun _ => 4) (fun _ => 3)
+      (fun _ cs i => sign (2 : ZMod 7) (cs i)) 0) = ((7 : ℝ≥0)⁻¹) ^ 3 :=
+  undeniableParallelCheat_succProbability_honest (q := fun _ => 7) (fun _ => (1 : ZMod 7))
+    (fun _ => 3) (fun _ => 2) (fun _ => 4) (fun _ => 3) (by decide)
+
+/-- Non-vacuity boundary refutation: honest signature `sign 2 3 = 6` passes with probability `1`. -/
+private theorem undeniable_zmod7_honest_refutation :
+    ¬ Game.SuccWithin
+      (undeniableCheatGame (q := fun _ => 7) (fun _ => (1 : ZMod 7))
+        (fun _ => 3) (fun _ => 2) (fun _ => sign (2 : ZMod 7) ((3 : ZMod 7) • (1 : ZMod 7))))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  not_undeniableCheat_succWithin_honest (q := fun _ => 7) (fun _ => (1 : ZMod 7))
+    (fun _ => 3) (fun _ => 2) (fun _ (_ : Unit) _ => True) () 0 trivial
+    (ε := fun _ _ => (1 / 2 : ℝ≥0)) (by norm_num)
+
+/-- Broken unblinded challenge oracle omitting blinding randomness (`b = 0`) over `ZMod 7`. -/
+private noncomputable def undeniableUnblindedGame
+    (A : ∀ _ : ℕ, ProbOracleComp (fun _ : ZMod 7 => ZMod 7) Bool) (n : ℕ) : Game :=
+  OracleComp.interpret
+    (OracleComp.sumHandler ProbComp.unifOracle
+      fun a => PMF.pure (challenge (1 : ZMod 7) ((3 : ZMod 7) • (1 : ZMod 7)) a 0))
+    (A n)
+
+/-- Explicit one-query distinguisher querying `a = 1` and checking `c = 3`. -/
+private noncomputable def undeniableChallengeDistinguisher (_ : ℕ) :
+    ProbOracleComp (fun _ : ZMod 7 => ZMod 7) Bool := do
+  let c ← ProbOracleComp.query (1 : ZMod 7)
+  pure (decide (c = (3 : ZMod 7)))
+
+private theorem succProbability_undeniableChallengeReal :
+    Game.succProbability
+      (undeniableChallengeRealGame (q := fun _ => 7) (fun _ => (1 : ZMod 7)) (fun _ => 3)
+        undeniableChallengeDistinguisher 0) = (7 : ℝ≥0)⁻¹ := by
+  have htrue :
+      (undeniableChallengeRealGame (q := fun _ => 7) (fun _ => (1 : ZMod 7)) (fun _ => 3)
+        undeniableChallengeDistinguisher 0) true = (7 : ℝ≥0∞)⁻¹ := by
+    simp only [undeniableChallengeRealGame, undeniableChallengeDistinguisher,
+      ProbOracleComp.query, interp_norm]
+    change ((PMF.uniformOfFintype (ZMod 7)).map fun b => challenge (1 : ZMod 7) 3 1 b).bind
+      (fun c => PMF.pure (decide (c = (3 : ZMod 7)))) true = _
+    rw [PMF.bind_map]
+    simp only [Function.comp_def, challenge, smul_eq_mul, mul_one, one_mul, add_eq_left]
+    simp [PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply, ZMod.card]
+  have h7 : (7 : ℝ≥0∞).toNNReal = 7 := by
+    simpa using (ENNReal.toNNReal_coe (r := (7 : ℝ≥0)))
+  simp [Game.succProbability, htrue, h7]
+
+private theorem succProbability_undeniableUnblinded :
+    Game.succProbability (undeniableUnblindedGame undeniableChallengeDistinguisher 0) = 1 := by
+  have hpure : undeniableUnblindedGame undeniableChallengeDistinguisher 0 = PMF.pure true := by
+    simp [undeniableUnblindedGame, undeniableChallengeDistinguisher, ProbOracleComp.query,
+      interp_norm, challenge]
+  simp [Game.succProbability, hpure]
+
+/-- Sanity refutation: omitting blinding randomness `b` lets `undeniableChallengeDistinguisher`
+separate `undeniableChallengeRealGame` from `undeniableUnblindedGame` with advantage `6 / 7`. -/
+private theorem undeniable_zmod7_challenge_unblinded_refutation :
+    ¬ Game.IndistinguishableWithin
+      (undeniableChallengeRealGame (q := fun _ => 7) (fun _ => (1 : ZMod 7)) (fun _ => 3))
+      undeniableUnblindedGame
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine Game.IndistinguishableWithin.not_of_lt 0 () undeniableChallengeDistinguisher trivial ?_
+  rw [← NNReal.coe_lt_coe, Game.coe_advantage, succProbability_undeniableChallengeReal,
+    succProbability_undeniableUnblinded]
+  norm_num
+
+/-! ### 3. Camenisch–Lysyanskaya Scheme A over `ZMod 7` -/
+
+/-- Toy pairing parameters over `ZMod 7` for Camenisch–Lysyanskaya Scheme A tests. -/
+private def clParams7 : Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
+  g₁ := 1
+  g₂ := 1
+  pair := LinearMap.mul (ZMod 7) (ZMod 7)
+
+/-- Nondegeneracy of `clParams7.pair` at `g₂ = 1`. -/
+private theorem clParams7_nondeg (u : ZMod 7) (hu : clParams7.pair u clParams7.g₂ = 0) :
+    u = 0 := by
+  simpa [clParams7] using hu
+
+/-- Toy secret key `(2, 5)` over `ZMod 7`. -/
+private def clSk7 : SecretKey 7 := ⟨2, 5⟩
+
+/-- Explicit valid signature pair on message `3 : ZMod 7` for `clRerandOracleGame` queries. -/
+private def clValidPair7 : ValidSigPair clParams7 clSk7 where
+  m := 3
+  σ₁ := sign clSk7 3 (2 : ZMod 7)
+  σ₂ := sign clSk7 3 (5 : ZMod 7)
+  hσ₁ := clParams7.verify_sign clSk7 3 (by decide)
+  hσ₂ := clParams7.verify_sign clSk7 3 (by decide)
+
+/-- One-query distinguisher querying `clValidPair7` and verifying on message `3 : ZMod 7`. -/
+private noncomputable def clQueryDistinguisher (_ : ℕ) :
+    ProbOracleComp (fun _ : ValidSigPair clParams7 clSk7 => Sig (ZMod 7)) Bool := do
+  let σ ← ProbOracleComp.query clValidPair7
+  pure (decide (clParams7.Verify (clParams7.publicKey clSk7) 3 σ))
+
+/-- Broken oracle ignoring the queried pair and re-randomizing a signature on message `4 ≠ 3`. -/
+private noncomputable def clWrongMsgOracleGame
+    (A : ∀ _ : ℕ, ProbOracleComp (fun _ : ValidSigPair clParams7 clSk7 => Sig (ZMod 7)) Bool)
+    (n : ℕ) : Game :=
+  OracleComp.interpret
+    (OracleComp.sumHandler ProbComp.unifOracle
+      fun _ => rerandDist 7 (sign clSk7 4 (5 : ZMod 7)))
+    (A n)
+
+private theorem rerand_verify3_eq_pure (res : Bool) (σ : Sig (ZMod 7))
+    (h : clParams7.Verify (clParams7.publicKey clSk7) 3 σ ↔ res = true) :
+    (rerandDist 7 σ).bind
+        (fun σ' => PMF.pure (decide (clParams7.Verify (clParams7.publicKey clSk7) 3 σ'))) =
+      PMF.pure res := by
+  rw [rerandDist, PMF.bind_map]
+  simp only [Function.comp_def]
+  have hbind : (fun t : (ZMod 7)ˣ =>
+      PMF.pure (decide (clParams7.Verify (clParams7.publicKey clSk7) 3
+        (rerand (t : ZMod 7) σ)))) = fun _ => PMF.pure res :=
+    funext fun t => by simp [clParams7.verify_rerand_iff t.ne_zero, h]
+  rw [hbind, PMF.bind_const]
+
+/-- Distinct-message sanity refutation: querying `clValidPair7` separates `clRerandOracleGame b`
+(for either `b : Bool`) from the wrong-message oracle `clWrongMsgOracleGame` with advantage `1`. -/
+private theorem cl_zmod7_distinct_msg_refutation (b : Bool) :
+    ¬ Game.IndistinguishableWithin
+      (clRerandOracleGame (q := fun _ => 7) (fun _ => clParams7) (fun _ => clSk7) b)
+      clWrongMsgOracleGame
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine Game.IndistinguishableWithin.not_of_lt 0 () clQueryDistinguisher trivial ?_
+  have h1 :
+      clRerandOracleGame (q := fun _ => 7) (fun _ => clParams7) (fun _ => clSk7) b
+        clQueryDistinguisher 0 = PMF.pure true := by
+    simp only [clRerandOracleGame, clQueryDistinguisher, ProbOracleComp.query, interp_norm]
+    refine rerand_verify3_eq_pure true _ ⟨fun _ => rfl, fun _ => ?_⟩
+    cases b <;> [exact clValidPair7.hσ₁; exact clValidPair7.hσ₂]
+  have h2 : clWrongMsgOracleGame clQueryDistinguisher 0 = PMF.pure false := by
+    simp only [clWrongMsgOracleGame, clQueryDistinguisher, ProbOracleComp.query, interp_norm]
+    refine rerand_verify3_eq_pure false _ ⟨fun hv => False.elim ?_, fun h => absurd h (by decide)⟩
+    exact (by decide : (3 : ZMod 7) ≠ 4)
+      (clParams7.eq_of_verify_sign clParams7_nondeg (by decide) (by decide) hv)
+  rw [Game.advantage]
+  simp [Game.succProbability, h1, h2]
+  norm_num
+
+end CslibFrontierTests.Crypto.ConcreteAdvancedSigs
+
+end ConcreteAdvancedSigsSection
+
+/-! ## ConcreteDkgBlindSig -/
+
+section ConcreteDkgBlindSigSection
+
+namespace CslibFrontierTests.Crypto.ConcreteDkgBlindSig
+
+open Cslib.Crypto
+open Cslib.Crypto.Protocols
+open Cslib.Crypto.Protocols.Threshold
+open Cslib.Crypto.Protocols.SecretSharing.Shamir
+open Cslib.Probability
+open scoped ENNReal NNReal
+
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+private def mkParams1 (F Party : Type*) [Field F] [Fintype Party]
+    (hcard : 1 < Fintype.card Party) (point : Party → F) (hnz : ∀ i, point i ≠ 0)
+    (hinj : Function.Injective point) : Params F Party where
+  threshold := 1
+  threshold_lt_card := hcard
+  point := point
+  point_nonzero := hnz
+  point_injective := hinj
+
+private def params4Mod5 :=
+  mkParams1 (ZMod 5) (Fin 4) (by decide) (fun i => ((i.val + 1 : ℕ) : ZMod 5))
+    (by decide) (by decide)
+
+private theorem sdkg_zmod5_disqual_indistinguishableWithin
+    (corruptMsgs : ℕ → {j : Fin 4 // j ∈ ({0} : Finset (Fin 4))} →
+      DKG.DealerMessages params4Mod5 (ZMod 5))
+    (WithinDist : ℕ → ℕ →
+      (ℕ → DKG.Distinguisher (Fin 4) (ZMod 5) (Fin 4 → ZMod 5) (ZMod 5)
+        (DKG.SDKGNonRushingDisqualFullView params4Mod5 (ZMod 5) ({0} : Finset (Fin 4)))
+        ({0} : Finset (Fin 4))) → Prop) :
+    Game.IndistinguishableWithin
+      (DKG.dkgRealGameFam (fun _ => DKG.sdkgNonRushingDisqualRealExec params4Mod5
+        (1 : ZMod 5) (2 : ZMod 5))
+        (fun _ => ({0} : Finset (Fin 4))) corruptMsgs)
+      (DKG.dkgIdealGameFam (fun _ => DKG.dlKeyGen params4Mod5 (1 : ZMod 5))
+        (fun _ => ({0} : Finset (Fin 4)))
+        (fun n => DKG.sdkgNonRushingDisqualSimulator params4Mod5
+          (1 : ZMod 5) (2 : ZMod 5) (1 : Fin 4) (corruptMsgs n)))
+      WithinDist (fun _ _ => 0) :=
+  DKG.sdkgNonRushingDisqual_indistinguishableWithin (fun _ => params4Mod5)
+    (fun _ => (1 : ZMod 5)) (fun _ => by decide) (fun _ => (2 : ZMod 5))
+    (fun _ => ({0} : Finset (Fin 4))) (fun _ => by rw [authorized]; decide)
+    (fun _ => (1 : Fin 4)) (fun _ => by decide) corruptMsgs WithinDist
+
+private theorem sdkg_zmod5_post_reduction
+    (corruptMsgs : {j : Fin 4 // j ∈ ({0} : Finset (Fin 4))} →
+      DKG.DealerMessages params4Mod5 (ZMod 5))
+    {TargetAdversary TargetResource : Type*}
+    (post : TargetAdversary → ℕ →
+      DKG.JointOutcome (Fin 4) (ZMod 5) (Fin 4 → ZMod 5) (ZMod 5)
+        (DKG.SDKGNonRushingDisqualFullView params4Mod5 (ZMod 5) ({0} : Finset (Fin 4)))
+        ({0} : Finset (Fin 4)) → PMF Bool)
+    (TargetWithin : ℕ → TargetResource → TargetAdversary → Prop) :
+    Game.IndistinguishableWithin
+      (fun A n => (DKG.sdkgNonRushingDisqualRealExec params4Mod5 (1 : ZMod 5) (2 : ZMod 5)
+        ({0} : Finset (Fin 4)) corruptMsgs).bind (post A n))
+      (fun A n => (DKG.idealExecution (DKG.dlKeyGen params4Mod5 (1 : ZMod 5))
+        ({0} : Finset (Fin 4))
+        (DKG.sdkgNonRushingDisqualSimulator params4Mod5 (1 : ZMod 5) (2 : ZMod 5) (1 : Fin 4)
+          corruptMsgs)).bind (post A n))
+      TargetWithin (fun _ _ => 0) := by
+  have hsim := sdkg_zmod5_disqual_indistinguishableWithin (fun _ => corruptMsgs)
+    (fun _ (_ : ℕ) _ => True)
+  simpa using Game.IndistinguishableWithin.of_reduction hsim post (fun _ _ => 0)
+    (fun _ _ => 1) (fun _ _ => 0) (fun _ _ _ _ => trivial) (fun n _ A _ => le_of_eq (by
+      simp [DKG.dkgRealGameFam, DKG.dkgIdealGameFam, DKG.realGame, DKG.idealGame]))
+
+section DkgDirectRefutations
+
+open DKG
+
+private noncomputable def pkZeroDistinguisher
+    {Party G F : Type*} {View : Finset Party → Type*} [Zero G]
+    (C : Finset Party) (iStar : {i : Party // i ∉ C}) :
+    Distinguisher Party G (Party → G) F (View C) C :=
+  fun outcome =>
+    open scoped Classical in
+    PMF.pure (decide ((outcome.honest iStar).pk = 0))
+
+private theorem emptyQStatic_ideal_pkZero_true
+    {F Party G : ℕ → Type*}
+    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, Fintype (Party n)]
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)]
+    (params : ∀ n, Params (F n) (Party n)) (g : ∀ n, G n)
+    (C : ∀ n, Finset (Party n)) (iStar : ∀ n, {i : Party n // i ∉ C n})
+    (sim : ∀ n, Simulator (Party n) (G n) (Party n → G n) (F n)
+      (SDKGView (params n) (G n) ∅ (C n)) (C n))
+    (n₀ : ℕ) (hg : g n₀ ≠ 0) :
+    (dkgIdealGameFam (fun n => dlKeyGen (params n) (g n)) C sim
+        (fun k => pkZeroDistinguisher (C k) (iStar k)) n₀) true =
+      (Fintype.card (F n₀) : ℝ≥0∞)⁻¹ := by
+  classical
+  have hdist : ∀ (v : SDKGView (params n₀) (G n₀) ∅ (C n₀))
+      (ko : KeyGenOutput (Party n₀) (G n₀) (Party n₀ → G n₀) (F n₀)),
+      pkZeroDistinguisher (View := SDKGView (params n₀) (G n₀) ∅)
+          (C n₀) (iStar n₀) ⟨v, ko.honestOutputs (C n₀)⟩ =
+        PMF.pure (decide (ko.pk = 0)) := by
+    intro v ko
+    by_cases h : ko.pk = 0 <;> simp [pkZeroDistinguisher, KeyGenOutput.honestOutputs, h]
+  have h1 : dkgIdealGameFam (fun n => dlKeyGen (params n) (g n)) C sim
+      (fun k => pkZeroDistinguisher (C k) (iStar k)) n₀ =
+      (PMF.uniformOfFintype (F n₀ × Randomness (params n₀))).bind fun p =>
+        PMF.pure (decide (p.fst • g n₀ = 0)) := by
+    simp only [dkgIdealGameFam, idealGame, idealExecution, dlKeyGen, dlKeyGenOf]
+    rw [PMF.bind_bind, PMF.bind_map]
+    congr 1
+    funext a
+    dsimp only [Function.comp_def]
+    rw [PMF.bind_map]
+    let ko : KeyGenOutput (Party n₀) (G n₀) (Party n₀ → G n₀) (F n₀) :=
+      { pk := a.fst • g n₀
+        vk := fun i => share (params n₀) a.snd a.fst i • g n₀
+        sk := share (params n₀) a.snd a.fst }
+    have hinner :
+        (pkZeroDistinguisher (View := SDKGView (params n₀) (G n₀) ∅) (C n₀) (iStar n₀) ∘
+          fun v =>
+          ({ view := v, honest := ko.honestOutputs (C n₀) } :
+            JointOutcome (Party n₀) (G n₀) (Party n₀ → G n₀) (F n₀)
+              (SDKGView (params n₀) (G n₀) ∅ (C n₀)) (C n₀))) =
+          fun _ => PMF.pure (decide (a.fst • g n₀ = 0)) :=
+      funext fun v => hdist v ko
+    rw [hinner, PMF.bind_const]
+  have hmap : (PMF.uniformOfFintype (F n₀ × Randomness (params n₀))).bind
+      (fun p => PMF.pure (decide (p.fst • g n₀ = 0))) =
+      ((PMF.uniformOfFintype (F n₀ × Randomness (params n₀))).map Prod.fst).map
+        (fun s : F n₀ => decide (s = 0)) := by
+    rw [PMF.map_comp, ← _root_.PMF.bind_pure_comp]
+    simp only [Function.comp_def, smul_eq_zero, hg, or_false]
+  rw [h1, hmap, Cslib.Probability.PMF.uniformOfFintype_prod_map_fst, PMF.map_apply]
+  simp [PMF.uniformOfFintype_apply, eq_comm (a := true)]
+
+private theorem advantage_sdkgStatic_emptyQ
+    {F Party G : ℕ → Type*}
+    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, Fintype (Party n)]
+    [∀ n, DecidableEq (Party n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)]
+    (params : ∀ n, Params (F n) (Party n)) (g h : ∀ n, G n)
+    (C : ∀ n, Finset (Party n)) (iStar : ∀ n, {i : Party n // i ∉ C n})
+    (corruptCoins : ∀ n, {j : Party n // j ∈ (∅ : Finset (Party n)) ∩ C n} →
+      DealerCoins (params n))
+    (sim : ∀ n, Simulator (Party n) (G n) (Party n → G n) (F n)
+      (SDKGView (params n) (G n) ∅ (C n)) (C n))
+    (n₀ : ℕ) (hg : g n₀ ≠ 0) :
+    Game.advantage
+      (dkgRealGameFam (fun n => sdkgStaticRealExec (params n) (g n) (h n) ∅) C corruptCoins
+        (fun k => pkZeroDistinguisher (C k) (iStar k)) n₀)
+      (dkgIdealGameFam (fun n => dlKeyGen (params n) (g n)) C sim
+        (fun k => pkZeroDistinguisher (C k) (iStar k)) n₀) =
+      1 - (Fintype.card (F n₀) : ℝ≥0)⁻¹ := by
+  classical
+  have hreal :
+      dkgRealGameFam (fun n => sdkgStaticRealExec (params n) (g n) (h n) ∅) C corruptCoins
+        (fun k => pkZeroDistinguisher (C k) (iStar k)) n₀ = PMF.pure true := by
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun outcome hout => ?_
+    have hpk := sdkgStaticRealExec_empty_honest_pk (params n₀) (g n₀) (h n₀) (C n₀)
+      (corruptCoins n₀) hout (iStar n₀)
+    simp [pkZeroDistinguisher, hpk]
+  have hideal_true := emptyQStatic_ideal_pkZero_true params g C iStar sim n₀ hg
+  refine NNReal.coe_injective ?_
+  rw [hreal, Game.coe_advantage_pure_true_left, hideal_true,
+    ENNReal.toReal_inv, ENNReal.toReal_natCast, NNReal.coe_sub, NNReal.coe_one, NNReal.coe_inv,
+    NNReal.coe_natCast]
+  exact inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos)
+
+private noncomputable def collinearSkewDistinguisher
+    {F Party G : Type*} {View : Finset Party → Type*} [Field F] [Fintype Party] [DecidableEq F]
+    (params : Params F Party) (C : Finset Party) (p₁ p₂ p₃ : {p : Party // p ∉ C}) :
+    Distinguisher Party G (Party → G) F (View C) C :=
+  fun outcome =>
+    let x₁ := params.point p₁.val
+    let x₂ := params.point p₂.val
+    let x₃ := params.point p₃.val
+    PMF.pure (decide ((x₂ - x₃) * (outcome.honest p₁).sk + (x₃ - x₁) * (outcome.honest p₂).sk +
+      (x₁ - x₂) * (outcome.honest p₃).sk ≠ 0))
+
+private def zeroGenSkewMsg {F Party G : Type*} [Field F] [Fintype Party] [DecidableEq Party]
+    [AddCommGroup G] (params : Params F Party) (p₃ : Party) : DealerMessages params G where
+  broadcast := ⟨0, 0⟩
+  secretShare i := if i = p₃ then 1 else 0
+  blindShare _ := 0
+
+private theorem zeroGenSkewMsg_accepted {F Party G : Type*} [Field F] [Fintype Party]
+    [DecidableEq Party] [AddCommGroup G] [Module F G]
+    (params : Params F Party) (h : G) (p₃ i : Party) :
+    (zeroGenSkewMsg params p₃).Accepted params 0 h i := by
+  simp only [DealerMessages.Accepted, zeroGenSkewMsg, Pedersen.verifyShare,
+    Feldman.verifyShare, Feldman.evalCommit, Pi.zero_apply, smul_zero, zero_smul, add_zero,
+    Finset.sum_const_zero, and_self]
+
+private theorem share_collinear_zero {F Party : Type*} [Field F] [Fintype Party]
+    (params : Params F Party) (ht : params.threshold = 1)
+    (r : Randomness params) (s : F) (p₁ p₂ p₃ : Party) :
+    (params.point p₂ - params.point p₃) * share params r s p₁ +
+      (params.point p₃ - params.point p₁) * share params r s p₂ +
+      (params.point p₁ - params.point p₂) * share params r s p₃ = 0 := by
+  let f : Polynomial F := ((Polynomial.degreeLTEquiv F params.threshold).symm r).val
+  have hdeg : f.degree ≤ 0 := by
+    have hm : f.degree < ↑params.threshold :=
+      Polynomial.mem_degreeLT.mp ((Polynomial.degreeLTEquiv F params.threshold).symm r).property
+    rw [ht] at hm
+    cases hd : f.degree with
+    | bot => exact bot_le
+    | coe d =>
+      have hlt : d < 1 := WithBot.coe_lt_coe.mp (by simpa [hd] using hm)
+      simp [Nat.lt_one_iff.mp hlt]
+  have hval : ∀ p : Party, share params r s p = s + f.coeff 0 * params.point p := by
+    intro p
+    simp only [share, Polynomial.sharingPolynomial, Polynomial.tailPolynomial,
+      Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul, Polynomial.eval_X]
+    change s + params.point p * f.eval (params.point p) = s + f.coeff 0 * params.point p
+    conv_lhs => rw [Polynomial.eq_C_of_degree_le_zero hdeg]
+    rw [Polynomial.eval_C, mul_comm]
+  rw [hval p₁, hval p₂, hval p₃]
+  ring
+
+private theorem sdkgNonRushingDisqual_ideal_collinear_false
+    {F Party G : ℕ → Type*}
+    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, Fintype (Party n)]
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)] [∀ n, DecidableEq (F n)]
+    (params : ∀ n, Params (F n) (Party n)) (g : ∀ n, G n)
+    (C : ∀ n, Finset (Party n)) (p₁ p₂ p₃ : ∀ n, {p : Party n // p ∉ C n})
+    (sim : ∀ n, Simulator (Party n) (G n) (Party n → G n) (F n)
+      (SDKGNonRushingDisqualFullView (params n) (G n) (C n)) (C n))
+    (n₀ : ℕ) (ht : (params n₀).threshold = 1) :
+    dkgIdealGameFam (fun n => dlKeyGen (params n) (g n)) C sim
+        (fun k => collinearSkewDistinguisher (params k) (C k) (p₁ k) (p₂ k) (p₃ k)) n₀ =
+      PMF.pure false := by
+  simp only [dkgIdealGameFam, idealGame, idealExecution, dlKeyGen, dlKeyGenOf,
+    KeyGenOutput.honestOutputs, collinearSkewDistinguisher, pmf_norm]
+  have hzero : ∀ pair : F n₀ × Randomness (params n₀),
+      ((params n₀).point (p₂ n₀).val - (params n₀).point (p₃ n₀).val) *
+          share (params n₀) pair.snd pair.fst (p₁ n₀).val +
+        ((params n₀).point (p₃ n₀).val - (params n₀).point (p₁ n₀).val) *
+          share (params n₀) pair.snd pair.fst (p₂ n₀).val +
+        ((params n₀).point (p₁ n₀).val - (params n₀).point (p₂ n₀).val) *
+          share (params n₀) pair.snd pair.fst (p₃ n₀).val = 0 := fun pair =>
+    share_collinear_zero (params n₀) ht pair.snd pair.fst _ _ _
+  simp_rw [hzero, ne_self_iff_false, decide_false, PMF.bind_const]
+
+private theorem sdkgNonRushingDisqual_g_zero_skew_ne_zero
+    {F Party G : Type*} [Field F] [Fintype Party] [AddCommGroup G] [Module F G]
+    [DecidableEq Party]
+    (params : Params F Party) (h : G) (j₀ : Party) (C : Finset Party) (hC : C = {j₀})
+    (ht : params.threshold = 1) (p₁ p₂ p₃ : {p : Party // p ∉ C})
+    (hp₁₂ : p₁ ≠ p₂) (hp₁₃ : p₁ ≠ p₃) (hp₂₃ : p₂ ≠ p₃)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    (hmsg : corruptMsgs ⟨j₀, by simp [hC]⟩ = zeroGenSkewMsg params p₃.val)
+    (honestCoins : {j : Party // j ∉ C} → DealerCoins params) :
+    let msgs : Party → DealerMessages params G := fun j =>
+      if hj : j ∈ C then corruptMsgs ⟨j, hj⟩ else (honestCoins ⟨j, hj⟩).messages params 0 h
+    (params.point p₂.val - params.point p₃.val) *
+        (∑ j ∈ qualified params 0 h C msgs, (msgs j).secretShare p₁.val) +
+      (params.point p₃.val - params.point p₁.val) *
+        (∑ j ∈ qualified params 0 h C msgs, (msgs j).secretShare p₂.val) +
+      (params.point p₁.val - params.point p₂.val) *
+        (∑ j ∈ qualified params 0 h C msgs, (msgs j).secretShare p₃.val) ≠ 0 := by
+  intro msgs
+  let Q := qualified params 0 h C msgs
+  have hj₀Q : j₀ ∈ Q := by
+    simp only [Q, qualified, Finset.mem_filter, Finset.mem_univ, true_and]
+    intro i _
+    have hj0C : j₀ ∈ C := by simp [hC]
+    simp [msgs, hj0C, hmsg, zeroGenSkewMsg_accepted]
+  have hterm : ∀ j ∈ Q,
+      (params.point p₂.val - params.point p₃.val) * (msgs j).secretShare p₁.val +
+        (params.point p₃.val - params.point p₁.val) * (msgs j).secretShare p₂.val +
+        (params.point p₁.val - params.point p₂.val) * (msgs j).secretShare p₃.val =
+        if j = j₀ then params.point p₁.val - params.point p₂.val else 0 := by
+    intro j _
+    by_cases hj : j = j₀
+    · subst hj
+      have hjC : j ∈ C := by simp [hC]
+      have h13 : p₁.val ≠ p₃.val := fun h' => hp₁₃ (Subtype.ext h')
+      have h23 : p₂.val ≠ p₃.val := fun h' => hp₂₃ (Subtype.ext h')
+      simp [msgs, hjC, hmsg, zeroGenSkewMsg, h13, h23]
+    · have hjC : j ∉ C := by simp [hC, hj]
+      simp only [msgs, hjC, ↓reduceDIte, DealerCoins.messages, hj, ↓reduceIte]
+      exact share_collinear_zero params ht _ _ _ _ _
+  have hsum :
+      (params.point p₂.val - params.point p₃.val) * (∑ j ∈ Q, (msgs j).secretShare p₁.val) +
+        (params.point p₃.val - params.point p₁.val) * (∑ j ∈ Q, (msgs j).secretShare p₂.val) +
+        (params.point p₁.val - params.point p₂.val) * (∑ j ∈ Q, (msgs j).secretShare p₃.val) =
+        params.point p₁.val - params.point p₂.val := by
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+    rw [Finset.sum_congr rfl hterm, Finset.sum_ite_eq' Q j₀]
+    simp [hj₀Q]
+  rw [hsum]
+  intro hzero
+  exact hp₁₂ (Subtype.ext (params.point_injective (sub_eq_zero.mp hzero)))
+
+private theorem advantage_sdkgNonRushingDisqual_g_zero_eq_one
+    {F Party G : ℕ → Type*}
+    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, Fintype (Party n)]
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)]
+    [∀ n, DecidableEq (Party n)] [∀ n, DecidableEq (F n)]
+    (params : ∀ n, Params (F n) (Party n)) (g h : ∀ n, G n)
+    (C : ∀ n, Finset (Party n)) (p₁ p₂ p₃ : ∀ n, {p : Party n // p ∉ C n})
+    (corruptMsgs : ∀ n, {j : Party n // j ∈ C n} → DealerMessages (params n) (G n))
+    (sim : ∀ n, Simulator (Party n) (G n) (Party n → G n) (F n)
+      (SDKGNonRushingDisqualFullView (params n) (G n) (C n)) (C n))
+    (n₀ : ℕ) (ht : (params n₀).threshold = 1) (hg : g n₀ = 0)
+    (j₀ : Party n₀) (hC : C n₀ = {j₀})
+    (hmsg : corruptMsgs n₀ ⟨j₀, by simp [hC]⟩ = zeroGenSkewMsg (params n₀) (p₃ n₀).val)
+    (hp₁₂ : p₁ n₀ ≠ p₂ n₀) (hp₁₃ : p₁ n₀ ≠ p₃ n₀) (hp₂₃ : p₂ n₀ ≠ p₃ n₀) :
+    Game.advantage
+      (dkgRealGameFam (fun n => sdkgNonRushingDisqualRealExec (params n) (g n) (h n)) C
+        corruptMsgs
+        (fun k => collinearSkewDistinguisher (params k) (C k) (p₁ k) (p₂ k) (p₃ k)) n₀)
+      (dkgIdealGameFam (fun n => dlKeyGen (params n) (g n)) C sim
+        (fun k => collinearSkewDistinguisher (params k) (C k) (p₁ k) (p₂ k) (p₃ k)) n₀) = 1 := by
+  classical
+  have hideal := sdkgNonRushingDisqual_ideal_collinear_false params g C p₁ p₂ p₃ sim n₀ ht
+  have hreal :
+      dkgRealGameFam (fun n => sdkgNonRushingDisqualRealExec (params n) (g n) (h n)) C
+        corruptMsgs
+        (fun k => collinearSkewDistinguisher (params k) (C k) (p₁ k) (p₂ k) (p₃ k)) n₀ =
+        PMF.pure true := by
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun outcome hout => ?_
+    obtain ⟨honestCoins, hsk⟩ := mem_support_sdkgNonRushingDisqualRealExec
+      (params n₀) (g n₀) (h n₀) (C n₀) (corruptMsgs n₀) hout
+    have hne := sdkgNonRushingDisqual_g_zero_skew_ne_zero (params n₀) (h n₀) j₀
+      (C n₀) hC ht (p₁ n₀) (p₂ n₀) (p₃ n₀) hp₁₂ hp₁₃ hp₂₃ (corruptMsgs n₀) hmsg honestCoins
+    rw [hg] at hsk
+    simp [collinearSkewDistinguisher, hsk, hne]
+  rw [hreal, hideal, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply]
+  simp
+
+private theorem sdkgStatic_emptyQ_zmod5_not_indistinguishableWithin
+    (corruptCoins : ℕ → {j : Fin 4 // j ∈ (∅ : Finset (Fin 4)) ∩ {0}} →
+      DKG.DealerCoins params4Mod5)
+    (sim : ℕ → DKG.Simulator (Fin 4) (ZMod 5) (Fin 4 → ZMod 5) (ZMod 5)
+      (DKG.SDKGView params4Mod5 (ZMod 5) ∅ ({0} : Finset (Fin 4))) ({0} : Finset (Fin 4))) :
+    ¬ Game.IndistinguishableWithin
+      (DKG.dkgRealGameFam (fun _ => DKG.sdkgStaticRealExec params4Mod5 (1 : ZMod 5) (2 : ZMod 5) ∅)
+        (fun _ => ({0} : Finset (Fin 4))) corruptCoins)
+      (DKG.dkgIdealGameFam (fun _ => DKG.dlKeyGen params4Mod5 (1 : ZMod 5))
+        (fun _ => ({0} : Finset (Fin 4))) sim)
+      (fun (_ : ℕ) (_ : ℕ) _ => True) (fun _ _ => (3 : ℝ≥0) / 5) := by
+  refine Game.IndistinguishableWithin.not_of_lt 0 0
+    (fun _ => pkZeroDistinguisher ({0} : Finset (Fin 4)) ⟨1, by decide⟩) trivial ?_
+  rw [advantage_sdkgStatic_emptyQ (fun _ => params4Mod5) (fun _ => (1 : ZMod 5))
+    (fun _ => (2 : ZMod 5)) (fun _ => ({0} : Finset (Fin 4)))
+    (fun _ => ⟨1, by decide⟩) corruptCoins sim 0 (by decide), ZMod.card 5]
+  refine NNReal.coe_lt_coe.mp ?_
+  rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
+  push_cast
+  norm_num
+
+private theorem sdkgNonRushingDisqual_g0_zmod5_not_indistinguishableWithin
+    (sim : ℕ → DKG.Simulator (Fin 4) (ZMod 5) (Fin 4 → ZMod 5) (ZMod 5)
+      (DKG.SDKGNonRushingDisqualFullView params4Mod5 (ZMod 5) ({0} : Finset (Fin 4)))
+      ({0} : Finset (Fin 4))) :
+    ¬ Game.IndistinguishableWithin
+      (DKG.dkgRealGameFam (fun _ => DKG.sdkgNonRushingDisqualRealExec params4Mod5
+        (0 : ZMod 5) (2 : ZMod 5))
+        (fun _ => ({0} : Finset (Fin 4))) (fun _ _ => zeroGenSkewMsg params4Mod5 (3 : Fin 4)))
+      (DKG.dkgIdealGameFam (fun _ => DKG.dlKeyGen params4Mod5 (0 : ZMod 5))
+        (fun _ => ({0} : Finset (Fin 4))) sim)
+      (fun (_ : ℕ) (_ : ℕ) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) := by
+  refine Game.IndistinguishableWithin.not_of_lt 0 0
+    (fun _ => collinearSkewDistinguisher params4Mod5 ({0} : Finset (Fin 4))
+      ⟨1, by decide⟩ ⟨2, by decide⟩ ⟨3, by decide⟩) trivial ?_
+  rw [advantage_sdkgNonRushingDisqual_g_zero_eq_one (fun _ => params4Mod5)
+    (fun _ => (0 : ZMod 5)) (fun _ => (2 : ZMod 5)) (fun _ => ({0} : Finset (Fin 4)))
+    (fun _ => ⟨1, by decide⟩) (fun _ => ⟨2, by decide⟩) (fun _ => ⟨3, by decide⟩)
+    (fun _ _ => zeroGenSkewMsg params4Mod5 (3 : Fin 4)) sim 0 rfl rfl (0 : Fin 4) rfl rfl
+    (by decide) (by decide) (by decide)]
+  norm_num
+
+end DkgDirectRefutations
+
+end CslibFrontierTests.Crypto.ConcreteDkgBlindSig
+
+end ConcreteDkgBlindSigSection

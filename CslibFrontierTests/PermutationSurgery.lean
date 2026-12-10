@@ -5,8 +5,8 @@ Authors: OpenAI
 -/
 
 import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbits
-import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
-import CslibFrontier.Foundations.GroupTheory.Perm.ListSplice
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
+import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 import Mathlib.GroupTheory.Perm.Cycle.Factors
 
 /-! Ordinary permutation-surgery clients, with no graph import in their transitive closure. -/

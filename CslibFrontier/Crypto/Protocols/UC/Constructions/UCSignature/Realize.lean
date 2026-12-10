@@ -18,9 +18,9 @@ chosen-message attack (`Cslib.Crypto.WordSignatureScheme.EUFCMA`). Then the sign
 `sigProtocol S` emulates the signature functionality `fsig.toProtocol` from `sigSource S ctl` to
 `sigTarget Q R`, in the computational sense of `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`,
 with the simulator `sigSim S` composed with the adversary. Every tester admitted by
-`sigSource S ctl` carries a polynomial-time adversary reply cap (`Computational.ReplyCap`) and
-`SigReplyFit` for the absorbed environment `absorbAdversary C A Z`. Unforgeability is the only
-assumption on `S`.
+`sigSource S ctl` carries a polynomial-time adversary reply cap (`Computational.AdversaryCap`) and
+`Computational.ProtocolCap` for the absorbed environment `absorbAdversary C A Z`. Unforgeability is
+the only assumption on `S`.
 
 This is the direction from unforgeability to realization of the equivalence between the signature
 functionality and unforgeability under chosen-message attack ([Canetti2004], August 15, 2004
@@ -39,6 +39,10 @@ profiles has already landed in #9445, while the original-model equivalence remai
   the profile `sigSource S ctl` to the profile `sigTarget Q R`.
 * `Cslib.Crypto.Protocols.UC.sig_dummy_witness`: for the dummy adversary, the simulator `sigSim S`
   itself is a witness.
+* `Cslib.Crypto.Protocols.UC.sig_close` (shared step invoked by `sig_witness` and
+  `sig_dummy_witness`): when the absorbed environment `absorbAdversary C A Z` is strict polynomial
+  time and satisfies `Computational.ProtocolCap`, the real and ideal executions are computationally
+  close.
 
 ## The proof
 
@@ -48,15 +52,15 @@ most the success probability of the forger `ucForger` (`advantage_sigProtocol_le
 forger wins exactly as often as `sigCutForger` (`eval_eufCmaGame_sigCutForger`), which is strict
 polynomial time (`isOraclePPT_sigCutForger`), so the advantage is negligible by unforgeability.
 
-## Where `SigReplyFit` enters
+## Where `ProtocolCap` enters
 
-A test accepted by `sigSource` carries `SigReplyFit`: a polynomial-time computable cap on the
-encoded replies that the corruption-routed signature protocol gives to the environment that runs
-the adversary internally. The cap is used twice. It is the cut and the cap of `sigCutForger`,
-which makes that forger strict polynomial time whatever the length of the signatures of `S`. And
-it is the hypothesis under which the two forgers win equally often. The condition is on `S` and
-the environment together and is part of the profile; the theorems assume nothing about `S`
-beyond unforgeability.
+A test accepted by `sigSource` carries `Computational.ProtocolCap`: a polynomial-time computable
+cap on the encoded replies that the corruption-routed signature protocol gives to the environment
+that runs the adversary internally. The cap is used twice. It is the cut and the cap of
+`sigCutForger`, which makes that forger strict polynomial time whatever the length of the
+signatures of `S`. And it is the hypothesis under which the two forgers win equally often. The
+condition is on `S` and the environment together and is part of the profile; the theorems assume
+nothing about `S` beyond unforgeability.
 
 ## Scope
 
@@ -84,17 +88,19 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability
 
-/-- The executions of the signature protocol with an adversary `A` and of `fsig` with the
-simulator composed with `A` are close, for an environment whose form with `A` run internally is
-strict polynomial time and has capped protocol replies. With a corrupted signer the two
-executions have the same output distribution. Otherwise the advantage is at most the success
-probability of `ucForger`, which is that of the strict polynomial-time forger `sigCutForger`
-at the cap. -/
-private theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
+/-- Library theorem (not the cited result, which is stated in another model): the executions of
+the signature protocol with an adversary `A` and of `fsig` with the simulator composed with `A`
+are close when the constructed composite `absorbAdversary C A Z` is strict polynomial time (`hZ`)
+and has capped protocol replies (`Computational.ProtocolCap`). The endpoints discharge `hZ` for
+eligible adversaries (`sig_witness` via `IsPPT.link_of_reachable`, and `sig_dummy_witness` via
+`absorbAdversary_dummy`). With a corrupted signer the two executions have the same output
+distribution; otherwise the advantage is at most the success probability of `ucForger`, which
+equals that of the strict oracle polynomial-time forger `sigCutForger` at the cap. -/
+theorem sig_close (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) (C : Finset (Fin 2))
     (Z : Environment 2 SigInput SigOutput Q R)
     (hZ : (absorbAdversary C A Z).IsPPT sigPartyPort sigRealNetPort)
-    (hfit : SigReplyFit S C (absorbAdversary C A Z)) :
+    (hfit : Computational.ProtocolCap sigPartyPort sigTickPort (sigProtocol S) A C Z) :
     Computational.Close (exec (sigProtocol S) A C Z)
       (exec fsig.toProtocol (compSim (sigSim S) A) C Z) := by
   by_cases h0 : (0 : Fin 2) ∈ C
@@ -117,7 +123,7 @@ test the two executions are computationally close. Unforgeability is the only as
 This is the direction from unforgeability to realization of [Canetti2004] (August 15, 2004
 revision, Section 2.3, Theorem 2) in the execution model of this library; the paper's ITM model
 does not use the additional `sigSource` tester predicate (an adversary reply cap and
-`SigReplyFit` for the absorbed environment). -/
+`Computational.ProtocolCap` for the absorbed environment). -/
 theorem sig_witness (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type} (ctl : WordPort Q R)
     (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R)
     (hA : (sigSource S ctl).Eligible ctl A) :
@@ -125,17 +131,15 @@ theorem sig_witness (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type} (ctl 
       (sigProtocol S) fsig.toProtocol A (compSim (sigSim S) A) where
   eligible := ⟨compSim_sigSim_isPPT S hA.1, trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
-  close C Z h := by
-    obtain ⟨hZ, ⟨L, hL, fitA⟩, hfit⟩ := h
-    exact sig_close S hS A C Z
-      (hZ.link_of_reachable (hA.1.liftAdversary (party := sigPartyPort)) C L hL fitA) hfit
+  close C Z h :=
+    sig_close S hS A C Z (h.1.absorbAdversary_of_reachable hA.1 C h.2.1) h.2.2
 
 /-- Library construction (not the cited theorem, which is stated in another model): for a
 signature scheme `S` that is existentially unforgeable under chosen-message attack, the signature
 protocol `sigProtocol S` emulates the signature functionality `fsig.toProtocol`, from the profile
 `sigSource S ctl` to the profile `sigTarget Q R`, at every control port `ctl`. Every tester
-admitted by `sigSource S ctl` carries a polynomial-time adversary reply cap and `SigReplyFit` for
-the absorbed environment `absorbAdversary C A Z`. Every eligible adversary has a simulator, namely
+admitted by `sigSource S ctl` carries a polynomial-time adversary reply cap and
+`Computational.ProtocolCap` for `sigProtocol S`. Every eligible adversary has a simulator, namely
 `sigSim S` composed with it (`sig_witness`), with unforgeability as the only assumption on `S`.
 
 Corresponds to the sufficiency direction of [Canetti2004] (August 15, 2004 revision, Section 2.3,
@@ -152,8 +156,8 @@ theorem sig_emulatesOn (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type}
 signature scheme `S` that is existentially unforgeable under chosen-message attack, the simulator
 `sigSim S` itself is a witness that `sigProtocol S` emulates `fsig.toProtocol` against the dummy
 adversary, at the control port `sigRealNetPort`. The environment of an accepted test is strict
-polynomial time and its protocol replies are capped (`SigReplyFit`). Unforgeability is the only
-assumption on `S`. -/
+polynomial time and its protocol replies are capped (`Computational.ProtocolCap`). Unforgeability
+is the only assumption on `S`. -/
 theorem sig_dummy_witness (S : WordSignatureScheme) (hS : S.EUFCMA) :
     Computational.Witness sigPartyPort sigRealNetPort (sigSource S sigRealNetPort)
       (sigTarget _ _) (sigProtocol S) fsig.toProtocol (dummyAdversary 2 _ _) (sigSim S) where
@@ -166,8 +170,7 @@ theorem sig_dummy_witness (S : WordSignatureScheme) (hS : S.EUFCMA) :
       funext κ z
       rw [exec_compSim, absorbAdversary_dummy]
     have hclose := sig_close S hS (dummyAdversary 2 _ _) C Z
-      (by simpa only [absorbAdversary_dummy] using hZ)
-      (by simpa only [absorbAdversary_dummy] using hfit)
+      (by simpa only [absorbAdversary_dummy] using hZ) hfit
     rwa [hexec] at hclose
 
 end Cslib.Crypto.Protocols.UC

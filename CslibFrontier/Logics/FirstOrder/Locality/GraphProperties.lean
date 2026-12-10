@@ -65,7 +65,8 @@ order or arithmetic, and graphs are Mathlib's `SimpleGraph`s with the properties
 
 ## Main results
 
-* `Cslib.Logic.FO.Locality.nbhdIso_of_isBallPath`: ball paths over the same interval give
+* `Cslib.Logic.FO.Locality.nbhdIso_of_isBallPath_of_gaifmanGraph`,
+  `Cslib.Logic.FO.Locality.nbhdIso_of_isBallPath`: ball paths over the same interval give
   isomorphic neighborhoods.
 * `Cslib.Logic.FO.Locality.hanfEquiv_cycleGraph`, `Cslib.Logic.FO.Locality.hanfEquiv_pathGraph`:
   the Hanf equivalences [Libkin, §4.1, Figure 4.2][Libkin2004].
@@ -100,27 +101,33 @@ variable {V W : Type*}
 
 /-! ### Neighborhoods that are paths -/
 
-/-- **Ball paths give isomorphic neighborhoods.** If `φ` and `ψ` parametrize the radius-`r` balls
-around `a` in `G` and `b` in `H` as paths over the same parameter interval, the radius-`r`
-neighborhoods of `a` and `b` are isomorphic. -/
-theorem nbhdIso_of_isBallPath {G : SimpleGraph V} {H : SimpleGraph W} {r : ℕ} {lo hi : ℤ}
-    {φ : ℤ → V} {ψ : ℤ → W} (hφ : G.IsBallPath r lo hi φ) (hψ : H.IsBallPath r lo hi ψ)
-    {a : V} {b : W} (ha : φ 0 = a) (hb : ψ 0 = b) :
-    letI := G.structure; letI := H.structure
-    NbhdIso Language.graph r (fun _ : Fin 1 => a) (fun _ : Fin 1 => b) := by
-  let := G.structure
-  let := H.structure
+/-- **General ball-path neighborhood isomorphism:** if `φ` and `ψ` parametrize the radius-`r` balls
+around `a` and `b` in the Gaifman graphs `G` and `H` of two `L`-structures as ball paths over the
+same interval `[lo, hi]`, and every relation of `L` agrees on `φ ∘ p` and `ψ ∘ p` for parameter
+tuples `p` in `[lo, hi]`, then `a` and `b` have isomorphic radius-`r` neighborhoods in `L`. -/
+theorem nbhdIso_of_isBallPath_of_gaifmanGraph {L : Language.{_, _}} [L.Structure V] [L.Structure W]
+    {G : SimpleGraph V} {H : SimpleGraph W}
+    (hgaifG : gaifmanGraph L V = G) (hgaifH : gaifmanGraph L W = H)
+    {r : ℕ} {lo hi : ℤ} {φ : ℤ → V} {ψ : ℤ → W}
+    (hφ : G.IsBallPath r lo hi φ) (hψ : H.IsBallPath r lo hi ψ)
+    {a : V} {b : W} (ha : φ 0 = a) (hb : ψ 0 = b)
+    (hrel : ∀ {l} (R : L.Relations l) (p : Fin l → ℤ),
+      (∀ i, p i ∈ Set.Icc lo hi) → (RelMap R (ψ ∘ p) ↔ RelMap R (φ ∘ p))) :
+    NbhdIso L r (fun _ : Fin 1 => a) (fun _ : Fin 1 => b) := by
   subst ha hb
-  have hballG : ∀ x, x ∈ ball Language.graph (fun _ : Fin 1 => φ 0) r ↔
-      ∃ s ∈ Set.Icc lo hi, x = φ s := fun x => by
-    rw [mem_ball_const, gaifmanGraph_structure, hφ.edist_le_radius_iff]
-  have hballH : ∀ y, y ∈ ball Language.graph (fun _ : Fin 1 => ψ 0) r ↔
-      ∃ s ∈ Set.Icc lo hi, y = ψ s := fun y => by
-    rw [mem_ball_const, gaifmanGraph_structure, hψ.edist_le_radius_iff]
+  have hballG : ∀ x, x ∈ ball L (fun _ : Fin 1 => φ 0) r ↔ ∃ s ∈ Set.Icc lo hi, x = φ s :=
+    fun x => by rw [mem_ball_const, hgaifG, hφ.edist_le_radius_iff]
+  have hballH : ∀ y, y ∈ ball L (fun _ : Fin 1 => ψ 0) r ↔ ∃ s ∈ Set.Icc lo hi, y = ψ s :=
+    fun y => by rw [mem_ball_const, hgaifH, hψ.edist_le_radius_iff]
   classical
   let g : V → ℤ := Function.invFunOn φ (Set.Icc lo hi)
   have hg : ∀ s ∈ Set.Icc lo hi, g (φ s) = s := fun s hs =>
     hφ.injOn (Function.invFunOn_mem ⟨s, hs, rfl⟩) hs (Function.invFunOn_eq ⟨s, hs, rfl⟩)
+  have hg_mem : ∀ x ∈ ball L (fun _ : Fin 1 => φ 0) r, g x ∈ Set.Icc lo hi ∧ φ (g x) = x := by
+    intro x hx
+    obtain ⟨s, hs, rfl⟩ := (hballG x).1 hx
+    rw [hg s hs]
+    exact ⟨hs, rfl⟩
   refine IsNbhdIso.nbhdIso (h := ψ ∘ g) ⟨⟨fun x hx => ?_, fun x hx y hy hxy => ?_, fun y hy => ?_⟩,
     fun _ => ?_, fun {l} R t ht => ?_⟩
   · obtain ⟨s, hs, rfl⟩ := (hballG x).1 hx
@@ -132,11 +139,25 @@ theorem nbhdIso_of_isBallPath {G : SimpleGraph V} {H : SimpleGraph W} {r : ℕ} 
   · obtain ⟨s, hs, rfl⟩ := (hballH y).1 hy
     exact ⟨φ s, (hballG _).2 ⟨s, hs, rfl⟩, by simp only [Function.comp_apply, hg s hs]⟩
   · simp only [Function.comp_apply, hg 0 ⟨hφ.lo_nonpos, hφ.hi_nonneg⟩]
-  · cases R
-    obtain ⟨s, hs, hs'⟩ := (hballG (t 0)).1 (ht 0)
-    obtain ⟨u, hu, hu'⟩ := (hballG (t 1)).1 (ht 1)
-    change H.Adj (ψ (g (t 0))) (ψ (g (t 1))) ↔ G.Adj (t 0) (t 1)
-    rw [hs', hu', hg s hs, hg u hu, hψ.adj_iff hs hu, hφ.adj_iff hs hu]
+  · have hφgt : φ ∘ (g ∘ t) = t := funext fun i => (hg_mem (t i) (ht i)).2
+    have hψgt : (ψ ∘ g) ∘ t = ψ ∘ (g ∘ t) := rfl
+    rw [hψgt]
+    simpa only [hφgt] using hrel R (g ∘ t) (fun i => (hg_mem (t i) (ht i)).1)
+
+/-- **Ball paths give isomorphic neighborhoods.** If `φ` and `ψ` parametrize the radius-`r` balls
+around `a` in `G` and `b` in `H` as paths over the same parameter interval, the radius-`r`
+neighborhoods of `a` and `b` are isomorphic. -/
+theorem nbhdIso_of_isBallPath {G : SimpleGraph V} {H : SimpleGraph W} {r : ℕ} {lo hi : ℤ}
+    {φ : ℤ → V} {ψ : ℤ → W} (hφ : G.IsBallPath r lo hi φ) (hψ : H.IsBallPath r lo hi ψ)
+    {a : V} {b : W} (ha : φ 0 = a) (hb : ψ 0 = b) :
+    letI := G.structure; letI := H.structure
+    NbhdIso Language.graph r (fun _ : Fin 1 => a) (fun _ : Fin 1 => b) := by
+  let := G.structure
+  let := H.structure
+  refine nbhdIso_of_isBallPath_of_gaifmanGraph (gaifmanGraph_structure G) (gaifmanGraph_structure H)
+    hφ hψ ha hb fun {l} R p hp => ?_
+  cases R
+  exact (hψ.adj_iff (hp 0) (hp 1)).trans (hφ.adj_iff (hp 0) (hp 1)).symm
 
 /-! ### Cycles -/
 

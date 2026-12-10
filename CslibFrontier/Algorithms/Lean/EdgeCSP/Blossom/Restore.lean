@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Transport
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Map
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Enumeration
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.Flatten
 
 /-!
 # Restoring surviving original incidences

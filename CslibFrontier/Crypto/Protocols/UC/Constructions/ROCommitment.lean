@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestCommitter
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # UC Bit Commitment in the Local Random-Oracle Hybrid Model
@@ -70,8 +68,6 @@ proof in `HonestGames.lean` and `HonestIdealGame.lean`).
   whenever `κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually.
 * `Cslib.Crypto.Protocols.UC.realizes_roCommit`: asymptotic UC realization of `fcom` whenever
   `κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually.
-* `Cslib.Crypto.Protocols.UC.roCommitError_mono`: `roCommitError` is monotone in the adversary
-  budget, as `RealizesWithin.compose_trans` asks of the error of an outer realization.
 
 ## References
 
@@ -110,18 +106,6 @@ the adversary itself. -/
     (pA pZ : Polynomial ℕ) (κ : ℕ) : ℝ≥0 :=
   roCommitDummyError saltBits outBits (absorbPoly pZ pA) κ
 
-/-- `roCommitError` is monotone in the adversary budget. This is the hypothesis `hmono` of
-`RealizesWithin.compose_trans` when `realizesWithin_roCommit` is the outer realization, that is,
-when a protocol that realizes the random oracle replaces it inside `roCommitProtocol`. -/
-theorem roCommitError_mono (saltBits outBits : ℕ → ℕ)
-    (p p' pZ : Polynomial ℕ) (κ : ℕ) (h : ∀ κ', p.eval κ' ≤ p'.eval κ') :
-    roCommitError saltBits outBits p pZ κ ≤ roCommitError saltBits outBits p' pZ κ := by
-  have hab : (absorbPoly pZ p).eval κ ≤ (absorbPoly pZ p').eval κ :=
-    eval_absorbPoly_mono le_rfl (h κ)
-  refine max_le_max ?_ ?_
-  · exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le_sub_right hab 1)) (by positivity)
-  · exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.choose_le_choose 2 hab)) (by positivity)
-
 /-! ### Realization theorems -/
 
 /-- Pointwise dummy-adversary distinguishing bound for `roCommitSim saltBits outBits` across all
@@ -141,7 +125,7 @@ theorem advantage_roCommitSim_le (saltBits outBits : ℕ → ℕ) (C : Finset (F
   · exact (advantage_roCommit_honestCommitter saltBits outBits (by decide) hZ κ z).trans
       (le_max_left _ _)
   · rw [advantage, Game.advantage, eval_exec_roCommit_corruptBoth saltBits outBits Z κ z,
-      nndist_self]
+      nnDist_self]
     exact zero_le
 
 /-- Concrete dummy-adversary UC emulation of `fcom` by `roCommitProtocol` across all four static
@@ -166,14 +150,10 @@ theorem negligible_roCommitDummyError {saltBits outBits : ℕ → ℕ}
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ)
     (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) (pZ : Polynomial ℕ) :
     Negligible (roCommitDummyError saltBits outBits pZ) := by
-  have hq : PolynomiallyBounded (fun κ => pZ.eval κ) := PolynomiallyBounded.polynomial_eval pZ
-  have h1 : Negligible (fun κ => ((pZ.eval κ - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ) :=
-    Negligible.polynomiallyBounded_div (hq.tsub fun _ => 1)
-      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hSalt)
-  have h2 : Negligible (fun κ => ((pZ.eval κ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outBits κ) :=
-    Negligible.polynomiallyBounded_div hq.choose_two
-      (by simpa only [one_div] using negligible_inv_two_pow_of_eventually_le hOut)
-  exact negligible_of_le (h1.add h2) fun κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+  have _ := negligible_inv_two_pow_of_eventually_le hSalt
+  have _ := negligible_inv_two_pow_of_eventually_le hOut
+  unfold roCommitDummyError
+  negligible
 
 /-- Asymptotic UC realization of `fcom` by `roCommitProtocol` in the local random-oracle hybrid
 model whenever both the salt length `saltBits κ` and digest length `outBits κ` grow at least as

@@ -93,7 +93,7 @@ section Agreement
 
 variable [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜]
   [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜] [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜]
+  [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜]
   {S : CommutingStrategy X X A A 𝒜}
 
 /-- The matching effects of a synchronous strategy agree in the shared state. -/

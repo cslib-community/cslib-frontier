@@ -19,14 +19,12 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Data.List.GetD
 
 /-!
@@ -791,9 +789,7 @@ theorem length_equationVars_le {k : ℕ} {eq : List (List ℕ)} (hk : ∀ m ∈ 
     (equationVars eq).length ≤ k * eq.length := by
   refine (length_sortDedup_le _).trans ?_
   rw [List.length_flatten, mul_comm]
-  exact (List.sum_le_length_nsmul _ k fun x hx => by
-    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hx; exact hk m hm).trans_eq (by
-      rw [List.length_map, smul_eq_mul])
+  exact List.sum_map_le_length_mul hk
 
 /-- `findHeavyVar n b₀ sys = some v` iff `v < n` is minimal with `varDegree v sys > b₀`. -/
 theorem findHeavyVar_eq_some_iff {n b₀ : ℕ} {sys : List (List (List ℕ))} {v : ℕ} :
@@ -928,20 +924,17 @@ theorem computableInPolyTime_reduceEquation :
       encSparseEquation encSparseEquation := by
   unfold reduceEquation
   let eM := encList encNat; let eEq := encList eM
-  have hq := fst (encProd eEq eEq) eM
-  exact foldlWith_of_bounded_growth (encA := eM) (encL := eEq) (encB := eEq)
-    (par := fun x => x) (list := fun x => x) (init := fun _ => [])
+  exact foldlWithInput_of_bounded_growth (encA := eM) (encL := eEq) (encB := eEq)
     (step := fun _ state m => toggleMonomial state m)
-    id' id' (const []) (computableInPolyTime_toggleMonomial.comp (hq.snd'.prod (snd _ _)))
+    (const []) ⟨id', by have := computableInPolyTime_toggleMonomial; realize_ppt,
+      inferInstance, inferInstance⟩
     (growth := fun eq => 2 * (eEq eq).length + 1)
-    (((PolyBounded.const 2).mul .self).add (.const 1))
-    (fun eq state m hm => by
+    ⟨by growth_poly, fun eq state m hm => by
       have hmem : (eM m).length ≤ (eEq eq).length := by
         simp only [enc_component, hm]
       unfold toggleMonomial; split_ifs
       · exact (length_encList_sublist eM List.filter_sublist).trans (Nat.le_add_right _ _)
-      · simp only [eEq, eM, encList_append, encList_cons, encList_nil, List.append_nil,
-          List.length_append, length_delimit] at hmem ⊢; omega)
+      · enc_len [eEq, eM, encList_append, List.append_nil] at hmem ⊢⟩
 
 /-- Mod-2 equation symmetric difference `xorEquation` is polynomial-time. -/
 @[fun_prop]
@@ -968,8 +961,7 @@ theorem computableInPolyTime_sortDedup :
   exact foldl' (encA := encNat) (encL := eM) (encB := eM)
     (list := fun x => x) (init := fun _ => []) (step := insertSorted)
     id' (const []) computableInPolyTime_insertSorted
-    (B := fun vs => (eM vs).length * (2 * (eM vs).length + 1))
-    (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1)))
+    (B := fun vs => (eM vs).length * (2 * (eM vs).length + 1)) (by growth_poly)
     (fun vs i _ => by
       change (eM (sortDedup (vs.take i))).length ≤ _
       have htake := length_encList_sublist encNat (List.take_sublist i vs)
@@ -1064,11 +1056,7 @@ theorem computableInPolyTime_compileClauseBounded (k : ℕ) :
       (init := fun c : Clause ℕ => [negVars (c.take k)])
       (step := fun acc v => acc ++ acc.map fun m => insertSorted m v)
       hp ((snoc eM).comp ((const []).prod hn)) hstep
-      (B := fun c => 2 ^ k * (2 * ((2 * k) * (2 * (eC c).length + 1)) + 1))
-      ((PolyBounded.const (2 ^ k)).mul
-        (((PolyBounded.const 2).mul
-          ((PolyBounded.const (2 * k)).mul
-            (((PolyBounded.const 2).mul .self).add (.const 1)))).add (.const 1)))
+      (B := fun c => 2 ^ k * (2 * ((2 * k) * (2 * (eC c).length + 1)) + 1)) (by growth_poly)
       (fun c i hi => by
         have hlen_c' : (c.take k).length ≤ k := List.length_take_le k c
         exact expandPosVars_size_aux (negVars (c.take k)) (posVars (c.take k)) k (eC c).length
@@ -1102,8 +1090,7 @@ theorem length_enc_reduceEquation_le (l : List (List ℕ)) :
       calc (eEq ((m :: ms).foldl toggleMonomial acc)).length
           ≤ (eEq (toggleMonomial acc m)).length + (eEq ms).length := ih _
         _ ≤ (eEq acc).length + (delimit (eM m)).length + (eEq ms).length := by gcongr
-        _ = (eEq acc).length + (eEq (m :: ms)).length := by
-            simp only [eEq, encList_cons, List.length_append]; omega
+        _ = (eEq acc).length + (eEq (m :: ms)).length := by enc_len [eEq]
   simpa only [reduceEquation, eEq, encList_nil, List.length_nil, Nat.zero_add] using hred l []
 
 private theorem length_encEq_xorEquation_le (eq1 eq2 : List (List ℕ)) :
@@ -1168,38 +1155,29 @@ theorem computableInPolyTime_compileParityRowBounded (k : ℕ)
           xorEquation q.1.2 (compileClauseBounded k (q.1.1.1.getD q.2 []))
         else q.1.2)
       (encProd (encProd (encProd (encList eC) encRow) eEq) encUnary) eEq := by
-    have hcond := (listGetD (encA := encBool) (encL := encRow) false).comp
-      (((fst (encProd (encProd (encList eC) encRow) eEq) encUnary).fst'.snd').prod (snd _ _))
-    have hcl := (computableInPolyTime_compileClauseBounded k).comp
-      ((listGetD (encA := eC) (encL := encList eC) []).comp
-        (((fst (encProd (encProd (encList eC) encRow) eEq) encUnary).fst'.fst').prod (snd _ _)))
-    exact hcond.ite (computableInPolyTime_xorEquation.comp (((fst _ _).snd').prod hcl))
-      ((fst _ _).snd')
-  have hfold := foldlWith_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
-    (encB := eEq) (par := fun p => p) (list := fun p : CNF ℕ × List Bool => List.range p.1.length)
+    have := listGetD (encA := encBool) (encL := encRow) false
+    realize_ppt
+  have hfold := foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
+    (encB := eEq) (list := fun p : CNF ℕ × List Bool => List.range p.1.length)
     (init := fun _ => [])
     (step := fun p acc e =>
       if p.2.getD e false then xorEquation acc (compileClauseBounded k (p.1.getD e [])) else acc)
-    id' (range.comp ((length_list eC).comp (fst _ _))) (const []) hstep
+    (const []) ⟨by realize_ppt, hstep, inferInstance, inferInstance⟩
     (growth := fun p =>
       2 ^ k * (2 * (k * (2 * (encProd (encList eC) encRow p).length + 1)) + 1))
-    ((PolyBounded.const (2 ^ k)).mul
-      (((PolyBounded.const 2).mul
-        ((PolyBounded.const k).mul
-          (((PolyBounded.const 2).mul .self).add (.const 1)))).add (.const 1)))
-    (fun p acc e he => by
-      split_ifs
-      · have he_lt : e < p.1.length := List.mem_range.mp he
-        have hc_sz : (eC (p.1.getD e [])).length ≤ (encProd (encList eC) encRow p).length := by
-          rw [List.getD_eq_getElem _ _ he_lt]
-          have hmem : (eC p.1[e]).length ≤ (encList eC p.1).length := by
-            simp only [enc_component, List.getElem_mem he_lt]
-          exact hmem.trans (by simp only [enc_component])
-        have hcb := (length_encEq_compileClauseBounded_le k (p.1.getD e [])).trans
-          (Nat.mul_le_mul_left (2 ^ k) (Nat.add_le_add_right (Nat.mul_le_mul_left 2
-            (Nat.mul_le_mul_left k (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hc_sz) 1))) 1))
-        exact (length_encEq_xorEquation_le acc _).trans (Nat.add_le_add_left hcb _)
-      · exact Nat.le_add_right _ _)
+    ⟨by growth_poly, fun p acc e he => by
+        split_ifs
+        · have he_lt : e < p.1.length := List.mem_range.mp he
+          have hc_sz : (eC (p.1.getD e [])).length ≤ (encProd (encList eC) encRow p).length := by
+            rw [List.getD_eq_getElem _ _ he_lt]
+            have hmem : (eC p.1[e]).length ≤ (encList eC p.1).length := by
+              simp only [enc_component, List.getElem_mem he_lt]
+            exact hmem.trans (by simp only [enc_component])
+          have hcb := (length_encEq_compileClauseBounded_le k (p.1.getD e [])).trans
+            (Nat.mul_le_mul_left (2 ^ k) (Nat.add_le_add_right (Nat.mul_le_mul_left 2
+              (Nat.mul_le_mul_left k (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hc_sz) 1))) 1))
+          exact (length_encEq_xorEquation_le acc _).trans (Nat.add_le_add_left hcb _)
+        · exact Nat.le_add_right _ _⟩
   exact hfold.of_enc_eq fun p => congrArg eEq (compileParityRowBounded_eq_foldl k p.1 p.2)
 
 /-- For any fixed width bound `k : ℕ`, compiling a list of parity-check rows on `φ : CNF ℕ` into a
@@ -1211,9 +1189,10 @@ theorem computableInPolyTime_compileParitySystemBounded (k : ℕ)
     ComputableInPolyTime
       (fun p : CNF ℕ × List (List Bool) => compileParitySystemBounded k p.1 p.2)
       (encProd encCNF (encList encRow)) encSparseSystem := by
-  exact mapWithInput (snd encCNF (encList encRow))
-    ((computableInPolyTime_compileParityRowBounded k (encRow := encRow)).comp
-      (((fst _ _).fst').prod (snd _ _)))
+  have := computableInPolyTime_compileParityRowBounded k (encRow := encRow)
+  change ComputableInPolyTime (fun p : CNF ℕ × List (List Bool) =>
+    p.2.map (compileParityRowBounded k p.1)) _ _
+  realize_ppt
 
 /-- The variable scope `equationVars` of an equation is polynomial-time. -/
 @[fun_prop]
@@ -1229,25 +1208,20 @@ theorem computableInPolyTime_varDegree :
   unfold varDegree; fun_prop
 
 /-- Finding the first heavy variable `v < n` with `varDegree v sys > b₀` (`n` in unary, `b₀` in
-binary, result in `encOption encNat`) is polynomial-time. -/
+binary, result in `encSilentOption encNat`) is polynomial-time. -/
 theorem computableInPolyTime_findHeavyVar :
     ComputableInPolyTime
       (fun (((n, b), sys) : (ℕ × ℕ) × List (List (List ℕ))) => findHeavyVar n b sys)
-      (encProd (encProd encUnary encNat) encSparseSystem) (encOption encNat) := by
-  let eSys := encList (encList (encList encNat))
-  have hdeg := computableInPolyTime_varDegree
-  have hrange : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => (List.range p.1.1).map fun v => v)
-      (encProd (encProd encUnary encNat) eSys) (encList encNat) :=
-    mapWithInput (range.comp ((fst _ _).fst')) (unary_to_binary.comp (snd _ _))
-  have hpred : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List (List (List ℕ))) × ℕ => decide (q.1.1.2 < varDegree q.2 q.1.2))
-      (encProd (encProd (encProd encUnary encNat) eSys) encNat) encBool :=
-    binary_lt' ((fst _ _).fst'.snd')
-      (unary_to_binary.comp (hdeg.comp ((snd _ _).prod ((fst _ _).snd'))))
-  have hfind := findWithInput (test := fun x v => decide (x.1.2 < varDegree v x.2)) hrange hpred
-  refine hfind.of_enc_eq fun ⟨⟨_, _⟩, _⟩ => congrArg (encOption encNat) ?_
-  rw [List.map_id']; rfl
+      (encProd (encProd encUnary encNat) encSparseSystem) (encSilentOption encNat) := by
+  have hfind : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => findHeavyVar p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encNat) encSparseSystem) (encSilentOption encUnary) := by
+    realize_ppt [findHeavyVar]
+  have hmap : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => (findHeavyVar p.1.1 p.1.2 p.2).map id)
+      (encProd (encProd encUnary encNat) encSparseSystem) (encSilentOption encNat) := by
+    realize_ppt
+  exact hmap.of_enc_eq fun ⟨⟨_, _⟩, _⟩ => by simp only [Option.map_id, id_eq]
 
 @[fun_prop]
 theorem computableInPolyTime_findHeavyVar_apply {α : Type} {encIn : α ↪ List Bool}
@@ -1255,7 +1229,8 @@ theorem computableInPolyTime_findHeavyVar_apply {α : Type} {encIn : α ↪ List
     (hn : ComputableInPolyTime fn encIn encUnary)
     (hb : ComputableInPolyTime fb encIn encNat)
     (hsys : ComputableInPolyTime fsys encIn encSparseSystem) :
-    ComputableInPolyTime (fun x => findHeavyVar (fn x) (fb x) (fsys x)) encIn (encOption encNat) :=
+    ComputableInPolyTime (fun x => findHeavyVar (fn x) (fb x) (fsys x)) encIn
+      (encSilentOption encNat) :=
   by exact computableInPolyTime_findHeavyVar.comp ((hn.prod hb).prod hsys)
 
 /-- Substituting `x_v = val` into a sparse `𝔽₂` equation (`restrictEquation`) is polynomial-time. -/
@@ -1282,10 +1257,7 @@ theorem computableInPolyTime_restrictSystem :
     ComputableInPolyTime
       (fun (((v, val), sys) : (ℕ × Bool) × List (List (List ℕ))) => restrictSystem v val sys)
       (encProd (encProd encNat encBool) encSparseSystem) encSparseSystem := by
-  exact (mapWithInput (f := fun x a => restrictEquation x.1.1 x.1.2 a)
-    (snd (encProd encNat encBool) (encList (encList (encList encNat))))
-    (computableInPolyTime_restrictEquation.comp (((fst _ _).fst').prod (snd _ _)))).of_enc_eq
-    fun ⟨⟨_, _⟩, _⟩ => rfl
+  realize_ppt [restrictSystem]
 
 @[fun_prop]
 theorem computableInPolyTime_restrictSystem_apply {α : Type} {encIn : α ↪ List Bool}

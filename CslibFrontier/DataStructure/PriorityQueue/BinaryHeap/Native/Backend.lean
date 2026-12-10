@@ -77,9 +77,8 @@ private theorem layout_fits {w n K : ℕ} (L : Memory.Layout n) (hL : L.Valid w 
   have harrays : L.base + (3 * n + 1) ≤ s.frontier := hs.arrays_allocated
   exact fits_sigmaWords wordWords (fun _ => layoutBodyWords) (fun _ => hL.n_fits)
     (layoutBodyWords_fits (a := L)
-      (blockWords_fits (hw.fits_of_lt_frontier (hs.size_lt hL))
-        (hw.frontier_fits.of_le (by rw [hL.size_length] at hsize ⊢; omega)))
-      (hw.frontier_fits.of_le (by omega)))
+      (blockWords_fits (by fits [hs.size_lt hL]) (by rw [hL.size_length] at hsize ⊢; fits))
+      (by fits))
 
 /-- Each method preserves its exact source run and meets the native certificate entry domain. -/
 theorem implements {w n K : ℕ} (L : Memory.Layout n) (hL : L.Valid w K) :

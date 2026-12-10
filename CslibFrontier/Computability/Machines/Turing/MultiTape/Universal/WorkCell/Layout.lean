@@ -35,6 +35,11 @@ theorem tape_at {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p j : ℤ)
     ⟨add_comm _ _, hj, hjw⟩
   simp only [tape, hd, hm]
 
+/-- The block at `start` contains the first `w` cells of the symbol's unary word, with blanks
+after a shorter word. Longer words are truncated and cells outside the block are arbitrary. -/
+@[expose] def SymbolAt (w : ℕ) (cells : ℤ → Option Bool) (start : ℤ) (v : Option ℕ) : Prop :=
+  ∀ j : ℤ, 0 ≤ j → j < w → cells (start + j) = tapeOfList (eSym v) j
+
 /-- Transferring the block to a scratch tape that is blank outside the block gives the complete
 symbol at its origin. -/
 theorem readBlock {w : ℕ} (hw : 0 < w) (T : ℤ → Option ℕ) (p : ℤ)

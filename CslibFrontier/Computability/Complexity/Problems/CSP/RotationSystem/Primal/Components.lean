@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Faces
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Components of the occurrence-indexed polygon graph
@@ -115,13 +116,8 @@ theorem polygon_sameComponent_of_incidence (o p : F.Occurrence)
     obtain ⟨t, c, ht, hv⟩ := incidence_adj_occurrence hadj
     exact ⟨t, !c, hv, hu.trans
       (polygon_sameComponent_incidence_vertex q t b c (hq.trans ht.symm))⟩
-  obtain ⟨hu, hv, ⟨w⟩⟩ := h
-  have transport {u v : {v // v ∈ (incidenceGraph F).vertices}}
-      (w : (incidenceGraph F).induced.Walk u v) : P u.val → P v.val := by
-    induction w with
-    | nil => exact id
-    | cons hadj w ih => exact fun h => ih (step hadj h)
-  obtain ⟨q, b, hq, hconn⟩ := transport w
+  obtain ⟨hu, hv, hreach⟩ := h
+  obtain ⟨q, b, hq, hconn⟩ := hreach.imp_of_adj (P := fun x => P x.val) (fun _ _ => step)
     ⟨o, false, vertex_incidenceDart o false, .refl (polygon_declared o)⟩
   exact hconn.trans (polygon_sameComponent_incidence_vertex q p b false
     (hq.trans (vertex_incidenceDart p false).symm))
@@ -156,14 +152,11 @@ theorem incidence_sameComponent_of_polygon {u v : ℕ}
     have hv : F.distinctVars.idxOf (argumentSuccessor o).var = y :=
       (polygonNext_occurrence o).symm.trans (congrArg Prod.snd he)
     exact hu ▸ hv ▸ incidence_sameComponent_polygonEdge o
-  have lift {x y : {v // v ∈ (polygonGraph F).vertices}} (w : (polygonGraph F).induced.Walk x y) :
-      SameComponent (incidenceGraph F) x.val y.val := by
-    induction w with
-    | @nil v => exact .refl (polygon_vertex_incidence_declared v.property)
-    | cons hadj _ ih =>
-      exact ((Graph.toSimpleGraph_adj.mp hadj).2.elim edge fun he => (edge he).symm).trans ih
-  obtain ⟨_, _, ⟨w⟩⟩ := h
-  exact lift w
+  obtain ⟨hu, _, hreach⟩ := h
+  exact hreach.imp_of_adj (P := fun y => SameComponent (incidenceGraph F) u y.val)
+    (fun _ _ hadj hxy =>
+      hxy.trans ((Graph.toSimpleGraph_adj.mp hadj).2.elim edge fun he => (edge he).symm))
+    (.refl (polygon_vertex_incidence_declared hu))
 
 /-- Every dense variable vertex has an actual occurrence, even with enormous sparse source
 names. No finite universe of source variables is required. -/

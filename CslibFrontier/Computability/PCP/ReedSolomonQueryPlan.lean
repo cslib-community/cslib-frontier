@@ -64,6 +64,30 @@ variable {bases : ReedSolomonBases F}
   | _, .leaf hsmall, .row h _ _ => False.elim (by omega)
   | _, .leaf hsmall, .column h _ _ => False.elim (by omega)
 
+/-- Fill a recursive proof tree with replies to its typed addresses. -/
+noncomputable def AdditiveReedSolomonProofTree.ofReplies [FiniteDimensional (ZMod 2) F]
+    {L : Submodule (ZMod 2) F} (reply : AdditiveReedSolomonProofAddress bases L → F) :
+    AdditiveReedSolomonProofTree bases L :=
+  if hsmall : finrank (ZMod 2) L ≤ 6 then .leaf hsmall else
+    have hlarge : 7 ≤ finrank (ZMod 2) L := by omega
+    .node hlarge (fun a => reply (.value hlarge a))
+      (fun label => ofReplies (fun a => reply (.row hlarge label a)))
+      (fun x => ofReplies (fun a => reply (.column hlarge x a)))
+termination_by finrank (ZMod 2) L
+decreasing_by
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).1 label
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).2
+
+/-- Reading the tree filled by a reply function recovers that function at every address. -/
+theorem AdditiveReedSolomonProofTree.read_ofReplies [FiniteDimensional (ZMod 2) F]
+    {L : Submodule (ZMod 2) F} (reply : AdditiveReedSolomonProofAddress bases L → F)
+    (a : AdditiveReedSolomonProofAddress bases L) : (ofReplies reply).read a = reply a := by
+  induction a
+  case value h a => rw [ofReplies, dite_eq_right (by omega), read]
+  case row h label a ih | column h label a ih =>
+    rw [ofReplies, dite_eq_right (by omega), read]
+    exact ih _
+
 /-- Addresses sufficient to reconstruct a single leaf word. A missing source means that
 the combined table gives zero at that coordinate. -/
 structure ReedSolomonQueryPlan (F : Type*) [Field F] [Algebra (ZMod 2) F] (Addr : Type*) where
@@ -87,7 +111,9 @@ variable {Addr Src : Type*}
 @[expose] def word (plan : ReedSolomonQueryPlan F Addr) (reply : Addr → F) : plan.domain → F :=
   fun z => ((plan.source z).map reply).getD 0
 
-private theorem word_pullback (plan : ReedSolomonQueryPlan F Addr) (route : Addr → Option Src)
+/-- Reading a pulled-back plan gives the original plan the routed replies, with zero
+at addresses that have no route. -/
+theorem word_pullback (plan : ReedSolomonQueryPlan F Addr) (route : Addr → Option Src)
     (reply : Src → F) :
     (plan.pullback route).word reply =
       plan.word (fun a => ((route a).map reply).getD 0) := by
@@ -102,6 +128,15 @@ variable [FiniteDimensional (ZMod 2) F]
   letI : Finite F := Module.finite_of_finite (ZMod 2)
   letI := Fintype.ofFinite plan.domain
   Finset.univ.biUnion fun z => (plan.source z).toFinset
+
+/-- A source address of any leaf point belongs to the plan's query set. -/
+theorem mem_addresses_of_source_eq_some (plan : ReedSolomonQueryPlan F Addr)
+    {z : plan.domain} {a : Addr} (h : plan.source z = some a) : a ∈ plan.addresses := by
+  classical
+  let : Finite F := Module.finite_of_finite (ZMod 2)
+  let := Fintype.ofFinite plan.domain
+  unfold addresses
+  exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [h]⟩
 
 /-- At most one source per leaf coordinate and at most 64 coordinates. -/
 theorem card_addresses_le (plan : ReedSolomonQueryPlan F Addr) : plan.addresses.card ≤ 64 := by
@@ -127,16 +162,34 @@ theorem word_eq_of_eqOn_addresses (plan : ReedSolomonQueryPlan F Addr) {a b : Ad
   cases hz : plan.source z with
   | none => rfl
   | some addr =>
-    have ha : addr ∈ plan.addresses := by
-      let : Finite F := Module.finite_of_finite (ZMod 2)
-      let := Fintype.ofFinite plan.domain
-      unfold addresses
-      exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [hz]⟩
-    simpa only [hz, Option.map_some, Option.getD_some] using h ha
+    simpa only [hz, Option.map_some, Option.getD_some] using
+      h (plan.mem_addresses_of_source_eq_some hz)
 
 end ReedSolomonQueryPlan
 
 namespace AdditiveReedSolomonPath
+
+/-- Translate a request from a selected row to the parent word or proof. -/
+@[expose] noncomputable def routeRow {L : Submodule (ZMod 2) F}
+    (h : 7 ≤ finrank (ZMod 2) L) (label : (reedSolomonSplitOfSubmodule bases L h).rowLabels) :
+    let child := (reedSolomonSplitOfSubmodule bases L h).rowSpace label
+    (child ⊕ AdditiveReedSolomonProofAddress bases child) →
+      Option (L ⊕ AdditiveReedSolomonProofAddress bases L) :=
+  let split := reedSolomonSplitOfSubmodule bases L h
+  Sum.elim
+    (fun z => (split.tableSource L z (split.vertical.eval label)).map (Sum.map id (.value h)))
+    (fun a => some (.inr (.row h label a)))
+
+/-- Translate a request from a selected column to the parent word or proof. -/
+@[expose] noncomputable def routeColumn {L : Submodule (ZMod 2) F}
+    (h : 7 ≤ finrank (ZMod 2) L) (x : (reedSolomonSplitOfSubmodule bases L h).columnLabels) :
+    let child := (reedSolomonSplitOfSubmodule bases L h).columnSpace
+    (child ⊕ AdditiveReedSolomonProofAddress bases child) →
+      Option (L ⊕ AdditiveReedSolomonProofAddress bases L) :=
+  let split := reedSolomonSplitOfSubmodule bases L h
+  Sum.elim
+    (fun y => (split.tableSource L x y).map (Sum.map id (.value h)))
+    (fun a => some (.inr (.column h x a)))
 
 /-- Compile a path to the original word and proof addresses. A recursive word address
 is routed through the parent table, while a recursive proof address gains a branch
@@ -145,17 +198,8 @@ prefix. -/
     AdditiveReedSolomonPath bases L →
       ReedSolomonQueryPlan F (L ⊕ AdditiveReedSolomonProofAddress bases L)
   | L, .leaf hsmall => ⟨L, hsmall, fun z => some (.inl z)⟩
-  | L, .row h label path =>
-    let split := reedSolomonSplitOfSubmodule bases L h
-    path.queryPlan.pullback <| Sum.elim
-      (fun z => (split.tableSource L z (split.vertical.eval label)).map
-        (Sum.map id (.value h)))
-      (fun a => some (.inr (.row h label a)))
-  | L, .column h x path =>
-    let split := reedSolomonSplitOfSubmodule bases L h
-    path.queryPlan.pullback <| Sum.elim
-      (fun y => (split.tableSource L x y).map (Sum.map id (.value h)))
-      (fun a => some (.inr (.column h x a)))
+  | _, .row h label path => path.queryPlan.pullback (routeRow h label)
+  | _, .column h x path => path.queryPlan.pullback (routeColumn h x)
 
 private theorem read_routed_value {L : Submodule (ZMod 2) F} {h : 7 ≤ finrank (ZMod 2) L}
     (word : L → F) (values rows columns) (x y : F) :
