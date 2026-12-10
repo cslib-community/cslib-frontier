@@ -13,11 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.RWConfined
-import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared Pool Refinement and Unified Small-Regime Epoch (`SmallEpochProg`)
@@ -35,7 +31,7 @@ modules under `#3167` and `#5356` consume `PoolItemsRefines` and `SmallEpochLayo
    upcoming large/fallback pools instantiate this structure.
 2. **Unified small-regime epoch (`SmallEpochLayout`, `N = 0`) over `SlotIoLayout`:**
    Backs small epochs across all three `SlotIoLayout` modes (direct, split-pair, and shared
-   two-sided `PageUnpermState` arenas) behind a 17-word `word_enc_structure` layout, certifying
+   two-sided `PageUnpermState` arenas) behind a 15-word `word_enc_structure` layout, certifying
    `smallEpochInitProg`, `smallEpochQueryProg`, `smallEpochInsertProg`, `smallEpochDeleteProg`,
    and `smallEpochPopAnyProg` with `RealizesBounded .exact` (`¬ReadsWidth`), `Memory.RWConfined`,
    and `Memory.FramedTriple`.
@@ -46,7 +42,7 @@ modules under `#3167` and `#5356` consume `PoolItemsRefines` and `SmallEpochLayo
   quotient-value pool invariant.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SmallEpochLayout`,
   `encSmallEpochLayout`, `SmallEpochLayout.ownedSet`, `SmallEpochLayout.inFrontier`,
-  `SmallEpochLayout.Valid`, `SmallEpochLayout.StateInv`: 17-word small-epoch layout and
+  `SmallEpochLayout.Valid`, `SmallEpochLayout.StateInv`: 15-word small-epoch layout and
   invariants.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.smallEpochInitProg`,
   `smallEpochQueryProg`, `smallEpochInsertProg`, `smallEpochDeleteProg`,
@@ -55,9 +51,10 @@ modules under `#3167` and `#5356` consume `PoolItemsRefines` and `SmallEpochLayo
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PoolItemsRefines.empty`,
-  `congr`, `apply_swap`, `slot_key_val`, `lookup_eq_some`, `lookup_eq_none`, `update_at`,
-  `append_new`, `pop_last`, `card_eq`.
+  `congr`, `apply_swap`, `slot_key_val`, `slot_val_lt`, `lookup_eq_some`, `lookup_eq_none`,
+  `update_at`, `append_new`, `pop_last`, `card_eq`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SmallEpochLayout.congr_of_outside`,
+  `SmallEpochLayout.inFrontier.mem_owned_lt`, `SmallEpochLayout.StateInv.nSide_le_nCap`,
   `SmallEpochLayout.StateInv.mono_slack`, `SmallEpochLayout.StateInv.nSide_eq_card`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_smallEpochInit`,
   `rwConfined_smallEpochInitProg`, `smallEpochInitProg_framedTriple`.
@@ -91,9 +88,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 Feistel quotienting (`hBkt`) and an abstract dictionary `s_abs : Fin U → Option (Fin V)`. -/
 structure PoolItemsRefines (U V bBits : ℕ) (hBkt : ℕ → ℕ) (nSide : ℕ)
     (ownerFn : ℕ → ℕ) (pairFn : ℕ → ℕ × ℕ) (s_abs : Fin U → Option (Fin V)) : Prop where
-  /-- Every slot `p < nSide` has `< 2 ^ bBits` bucket, `< V` value, and a valid key `< U`. -/
+  /-- Every slot `p < nSide` holds a `< V` value and a valid key `< U`. -/
   slot_valid : ∀ p < nSide,
-    ownerFn p < 2 ^ bBits ∧
     (pairFn p).2 < V ∧
     ∃ u : Fin U,
       feistelBucket bBits hBkt u.val = ownerFn p ∧
@@ -196,7 +192,7 @@ theorem slot_key_val {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
       keyQuotient bBits u_val = (pr p).1 ∧
       s_abs ⟨u_val, hu⟩ = some ⟨(pr p).2, hv⟩ := by
   dsimp only
-  obtain ⟨_, hv, ⟨u, hfb, hkq⟩⟩ := h.slot_valid p hp
+  obtain ⟨hv, ⟨u, hfb, hkq⟩⟩ := h.slot_valid p hp
   have hrec : feistelReconstruct bBits hBkt (ow p) (pr p).1 = u.val := by
     rw [← hfb, ← hkq, feistelReconstruct_feistelBucket]
   refine ⟨hrec ▸ u.isLt, hv, hrec ▸ hfb, hrec ▸ hkq, ?_⟩
@@ -214,7 +210,7 @@ theorem slot_val_lt {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
     {ow : ℕ → ℕ} {pr : ℕ → ℕ × ℕ} {s_abs : Fin U → Option (Fin V)}
     (h : PoolItemsRefines U V bBits hBkt nSide ow pr s_abs) {p : ℕ} (hp : p < nSide) :
     (pr p).2 < V :=
-  (h.slot_valid p hp).2.1
+  (h.slot_valid p hp).1
 
 /-- Lookup hit characterization from `PoolItemsRefines`. -/
 theorem lookup_eq_some {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
@@ -254,7 +250,7 @@ theorem update_at {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
     by_cases hqp : q = p
     · subst hqp
       rw [hpr_self]
-      exact ⟨(h.slot_valid q hq).1, v.isLt, ⟨u, hfb.symm, rfl⟩⟩
+      exact ⟨v.isLt, ⟨u, hfb.symm, rfl⟩⟩
     · rw [hpr_ne q hq hqp]
       exact h.slot_valid q hq
   slot_inj q₁ hq₁ q₂ hq₂ he1 he2 := by
@@ -318,7 +314,7 @@ theorem append_new {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
     { slot_valid := fun p hp => by
         rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hp) with rfl | hlt
         · rw [how_new, hpr_new]
-          exact ⟨feistelBucket_lt bBits hBkt u.val, v.isLt, ⟨u, rfl, rfl⟩⟩
+          exact ⟨v.isLt, ⟨u, rfl, rfl⟩⟩
         · rw [how_old p hlt, hpr_old p hlt]
           exact h.slot_valid p hlt
       slot_inj := fun p₁ hp₁ p₂ hp₂ he1 he2 => by
@@ -411,7 +407,7 @@ theorem card_eq {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
   have key_of : ∀ p, p < nSide →
       { u : Fin U // feistelBucket bBits hBkt u.val = ow p ∧
         keyQuotient bBits u.val = (pr p).1 ∧ s_abs u ≠ none } := fun p hp => by
-    obtain ⟨_, hv, hex⟩ := h.slot_valid p hp
+    obtain ⟨hv, hex⟩ := h.slot_valid p hp
     have hu := Classical.choose_spec hex
     refine ⟨Classical.choose hex, hu.1, hu.2, ?_⟩
     have hsome := (h.models (Classical.choose hex) ⟨(pr p).2, hv⟩).mpr
@@ -455,24 +451,20 @@ private theorem feistelReconstruct_zero (hBkt : ℕ → ℕ) (x : ℕ) :
     feistelReconstruct 0 hBkt 0 x = x := by
   simp [feistelReconstruct, Nat.mod_one]
 
-/-- Named 17-word layout descriptor for a small-regime epoch (`N = 0`, `nSide ≤ io.pgL.nCap`)
+/-- Named 15-word layout descriptor for a small-regime epoch (`N = 0`, `nSide ≤ io.pgL.nCap`)
 backed by `SlotIoLayout` (supporting direct, split, and two-sided paged arenas). -/
 structure SmallEpochLayout where
   /-- Base word address of the 2-word epoch header (`+0` holds `N = 0`, `+1` holds `nSide`). -/
   metaBase : ℕ
-  /-- Key universe bound `U`. -/
-  U : ℕ
-  /-- Value universe bound `V`. -/
-  V : ℕ
-  /-- Underlying `[0, nSide)` pair-slot array (`qBits = keyBits U`, `vBits = valBits V`). -/
+  /-- Underlying `[0, nSide)` pair-slot array (`qBits` and `vBits` cover `U` and `V`). -/
   io : SlotIoLayout
   deriving DecidableEq
 
-/-- Faithful 17-word register encoding of `SmallEpochLayout`. -/
+/-- Faithful 15-word register encoding of `SmallEpochLayout`. -/
 word_enc_structure encSmallEpochLayout : SmallEpochLayout where
-  metaBase : wordWords, U : wordWords, V : wordWords, io : slotIoLayoutWords
+  metaBase : wordWords, io : slotIoLayoutWords
 
-instance : WordEncoding SmallEpochLayout := ⟨17, encSmallEpochLayout⟩
+instance : WordEncoding SmallEpochLayout := ⟨15, encSmallEpochLayout⟩
 
 namespace SmallEpochLayout
 
@@ -484,29 +476,20 @@ namespace SmallEpochLayout
 @[expose] def inFrontier (L : SmallEpochLayout) (fr : ℕ) : Prop :=
   L.metaBase + 2 ≤ fr ∧ L.io.inFrontier fr
 
-/-- Static frontier and bit-width validity for `SmallEpochLayout` at machine width `w`. -/
+/-- Static frontier and capacity validity for `SmallEpochLayout` at machine width `w`. -/
 structure Valid (L : SmallEpochLayout) (w : ℕ) : Prop where
   /-- Underlying `SlotIoLayout` is valid at word width `w`. -/
   hio : L.io.Valid w
-  /-- Quotient width matches `keyBits L.U`. -/
-  hqBits : L.io.pgL.qBits = keyBits L.U
-  /-- Value width matches `valBits L.V`. -/
-  hvBits : L.io.pgL.vBits = valBits L.V
   /-- Pair capacity fits in a machine word. -/
   hnCap : L.io.pgL.nCap < 2 ^ w
   /-- Epoch header `[metaBase, metaBase + 2)` is disjoint from `L.io.ownedSet`. -/
   hdisj : Disjoint (Set.Ico L.metaBase (L.metaBase + 2)) L.io.ownedSet
 
-theorem Valid.hw {L : SmallEpochLayout} {w : ℕ} (hv : L.Valid w) : 0 < w :=
-  hv.hio.hw
-
-theorem Valid.hwEq {L : SmallEpochLayout} {w : ℕ} (hv : L.Valid w) : w = L.io.pgL.w :=
-  hv.hio.hwEq
-
-theorem Valid.hdr_not_in_io {L : SmallEpochLayout} {w addr : ℕ} (hv : L.Valid w)
+private theorem Valid.hdr_not_in_io {L : SmallEpochLayout} {w addr : ℕ} (hv : L.Valid w)
     (hmem : addr = L.metaBase ∨ addr = L.metaBase + 1) : addr ∉ L.io.ownedSet :=
   Set.disjoint_left.mp hv.hdisj (by rcases hmem with rfl | rfl <;> exact ⟨by omega, by omega⟩)
 
+/-- Every word address in `L.ownedSet` lies strictly below `fr` under `L.inFrontier fr`. -/
 theorem inFrontier.mem_owned_lt {L : SmallEpochLayout} {fr a : ℕ}
     (hfr : L.inFrontier fr) (ha : a ∈ L.ownedSet) : a < fr := by
   rcases ha with ⟨_, _⟩ | hio
@@ -514,42 +497,55 @@ theorem inFrontier.mem_owned_lt {L : SmallEpochLayout} {fr a : ℕ}
     omega
   · exact hfr.2.mem_owned_lt hio
 
-/-- Dynamic state invariant of a small-regime epoch (`N = 0`), reusing `PoolItemsRefines` at
-`bBits = 0` and `L.io.StateInvWithSlack`. -/
-@[expose] def StateInv (L : SmallEpochLayout) (slack : ℕ) (mem : ℕ → ℕ)
-    (s_abs : Fin L.U → Option (Fin L.V)) : Prop :=
+/-- Dynamic state invariant of a small-regime epoch (`N = 0`) for key/value bounds `U, V`,
+reusing `PoolItemsRefines` at `bBits = 0` and `L.io.StateInvWithSlack`. -/
+@[expose] def StateInv (L : SmallEpochLayout) (U V slack : ℕ) (mem : ℕ → ℕ)
+    (s_abs : Fin U → Option (Fin V)) : Prop :=
   mem L.metaBase = 0 ∧
-  mem (L.metaBase + 1) ≤ L.io.pgL.nCap ∧
   L.io.StateInvWithSlack mem (mem (L.metaBase + 1)) slack ∧
-  PoolItemsRefines L.U L.V 0 (fun _ => 0) (mem (L.metaBase + 1)) (fun _ => 0)
+  PoolItemsRefines U V 0 (fun _ => 0) (mem (L.metaBase + 1)) (fun _ => 0)
     (slotIoPairAt L.io mem) s_abs
 
-theorem StateInv.mono_slack {L : SmallEpochLayout} {s₁ s₂ : ℕ} {mem : ℕ → ℕ}
-    {s_abs : Fin L.U → Option (Fin L.V)} (h : L.StateInv s₁ mem s_abs) (hle : s₁ ≤ s₂)
-    (hs₂ : s₂ ≤ 24) : L.StateInv s₂ mem s_abs :=
-  ⟨h.1, h.2.1, h.2.2.1.mono hle hs₂, h.2.2.2⟩
+/-- Physical slot count `mem (L.metaBase + 1)` never exceeds `L.io.pgL.nCap`. -/
+theorem StateInv.nSide_le_nCap {L : SmallEpochLayout} {U V slack : ℕ} {mem : ℕ → ℕ}
+    {s_abs : Fin U → Option (Fin V)} (h : L.StateInv U V slack mem s_abs) :
+    mem (L.metaBase + 1) ≤ L.io.pgL.nCap := by
+  have hio := h.2.1
+  unfold SlotIoLayout.StateInvWithSlack at hio
+  split_ifs at hio
+  · exact hio
+  · refine le_trans ?_ hio.2.2.1
+    rw [← hio.2.2.2.1]
+    cases L.io.side <;> simp only [PagePairState.totalItems] <;> omega
 
-theorem StateInv.nSide_eq_card {L : SmallEpochLayout} {slack : ℕ}
-    {mem : ℕ → ℕ} {s_abs : Fin L.U → Option (Fin L.V)}
-    [DecidablePred fun u : Fin L.U => s_abs u ≠ none]
-    (h : L.StateInv slack mem s_abs) :
-    mem (L.metaBase + 1) = (Finset.univ.filter fun u : Fin L.U => s_abs u ≠ none).card :=
-  h.2.2.2.card_eq
+/-- Enlarging the `PageUnpermState` drift slack preserves `StateInv`. -/
+theorem StateInv.mono_slack {L : SmallEpochLayout} {U V s₁ s₂ : ℕ} {mem : ℕ → ℕ}
+    {s_abs : Fin U → Option (Fin V)} (h : L.StateInv U V s₁ mem s_abs) (hle : s₁ ≤ s₂)
+    (hs₂ : s₂ ≤ 24) : L.StateInv U V s₂ mem s_abs :=
+  ⟨h.1, h.2.1.mono hle hs₂, h.2.2⟩
 
-theorem congr_of_outside {L : SmallEpochLayout} {w slack : ℕ}
-    {mem₁ mem₂ : ℕ → ℕ} {s_abs : Fin L.U → Option (Fin L.V)}
-    (hv : L.Valid w) (hinv : L.StateInv slack mem₁ s_abs)
+/-- Physical slot count `mem (L.metaBase + 1)` equals the live domain cardinality of `s_abs`. -/
+theorem StateInv.nSide_eq_card {L : SmallEpochLayout} {U V slack : ℕ}
+    {mem : ℕ → ℕ} {s_abs : Fin U → Option (Fin V)}
+    [DecidablePred fun u : Fin U => s_abs u ≠ none]
+    (h : L.StateInv U V slack mem s_abs) :
+    mem (L.metaBase + 1) = (Finset.univ.filter fun u : Fin U => s_abs u ≠ none).card :=
+  h.2.2.card_eq
+
+/-- Memories agreeing on `L.ownedSet` preserve `L.StateInv`. -/
+theorem congr_of_outside {L : SmallEpochLayout} {U V slack : ℕ}
+    {mem₁ mem₂ : ℕ → ℕ} {s_abs : Fin U → Option (Fin V)}
+    (hw : 0 < L.io.pgL.w) (hinv : L.StateInv U V slack mem₁ s_abs)
     (hout : ∀ a ∈ L.ownedSet, mem₂ a = mem₁ a) :
-    L.StateInv slack mem₂ s_abs := by
+    L.StateInv U V slack mem₂ s_abs := by
   have hm0 : mem₂ L.metaBase = mem₁ L.metaBase :=
     hout L.metaBase (Or.inl ⟨le_rfl, by omega⟩)
   have hm1 : mem₂ (L.metaBase + 1) = mem₁ (L.metaBase + 1) :=
     hout (L.metaBase + 1) (Or.inl ⟨by omega, by omega⟩)
-  obtain ⟨hio₂, harr₂⟩ := L.io.congr_of_outside (hv.hwEq ▸ hv.hw) hinv.2.2.1
-    (fun a ha => hout a (Or.inr ha))
+  obtain ⟨hio₂, harr₂⟩ := L.io.congr_of_outside hw hinv.2.1 (fun a ha => hout a (Or.inr ha))
   unfold StateInv
   rw [hm0, hm1]
-  exact ⟨hinv.1, hinv.2.1, hio₂, hinv.2.2.2.congr (fun _ _ => rfl) harr₂⟩
+  exact ⟨hinv.1, hio₂, hinv.2.2.congr (fun _ _ => rfl) harr₂⟩
 
 end SmallEpochLayout
 
@@ -557,8 +553,8 @@ end SmallEpochLayout
 
 /-- When `usePaged ≠ 0`, preserving `L.io.ownedSet` leaves `extractPageUnperm L.io.pgL` and
 `L.io.partner` pairs unchanged. -/
-private theorem congr_io_preserves_partner {L : SmallEpochLayout} {w len slack : ℕ}
-    {mem tmem : ℕ → ℕ} (hv : L.Valid w) (hio : L.io.StateInvWithSlack mem len slack)
+private theorem congr_io_preserves_partner {L : SmallEpochLayout} {len slack : ℕ}
+    {mem tmem : ℕ → ℕ} (hw : 0 < L.io.pgL.w) (hio : L.io.StateInvWithSlack mem len slack)
     (hio_eq : ∀ a ∈ L.io.ownedSet, tmem a = mem a) (hnz : L.io.usePaged ≠ 0) :
     extractPageUnperm L.io.pgL tmem = extractPageUnperm L.io.pgL mem ∧
     ∀ idx < (extractPagePair L.io.pgL mem).virtLen L.io.partner.side,
@@ -569,7 +565,7 @@ private theorem congr_io_preserves_partner {L : SmallEpochLayout} {w len slack :
     rw [ite_eq_right hnz]
     exact ha
   have hu_eq : extractPageUnperm L.io.pgL tmem = extractPageUnperm L.io.pgL mem :=
-    extractPageUnperm_congr (hv.hwEq ▸ hv.hw) fun a ha => hown_pg a (Or.inl ha)
+    extractPageUnperm_congr hw fun a ha => hown_pg a (Or.inl ha)
   refine ⟨hu_eq, fun idx hidx => ?_⟩
   simp only [SlotIoLayout.StateInvWithSlack, hnz, ↓reduceIte] at hio
   have hp_lt : (extractPageUnperm L.io.pgL mem).toPhys L.io.partner.side idx < L.io.pgL.nCap :=
@@ -577,47 +573,36 @@ private theorem congr_io_preserves_partner {L : SmallEpochLayout} {w len slack :
   unfold slotIoPairAt
   have hp_nz : L.io.partner.usePaged ≠ 0 := hnz
   rw [ite_eq_right hp_nz, ite_eq_right hp_nz, SlotIoLayout.partner_pgL, hu_eq]
-  exact arenaPairAt_congr (hv.hwEq ▸ hv.hw) (fun a ha => hown_pg a (Or.inr ha)) hp_lt
-
-/-- Writing a `Fits w v` word at `a` preserves `Memory.WellFormed w`. -/
-private theorem wellFormed_update {w a v : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hv : Fits w v) :
-    Memory.WellFormed w ⟨Function.update s.mem a v, s.frontier⟩ :=
-  ⟨hwf.frontier_fits, fun b => by
-    by_cases hb : b = a
-    · subst hb
-      simpa [Function.update_self] using hv
-    · simpa [Function.update_of_ne hb] using hwf.mem_fits b⟩
+  exact arenaPairAt_congr hw (fun a ha => hown_pg a (Or.inr ha)) hp_lt
 
 /-- Updating `mem (L.metaBase + 1) := len'` after `L.io` preserves `Memory.WellFormed`, establishes
-`L.StateInv`, and preserves paged partner state. -/
-private theorem write_nSide_stateInv {L : SmallEpochLayout} {len' slack : ℕ}
-    {t : Memory.State} {s_abs : Fin L.U → Option (Fin L.V)}
+`L.StateInv`, and preserves exact `extractPageUnperm` and paged partner state. -/
+private theorem write_nSide_stateInv {L : SmallEpochLayout} {U V len' slack : ℕ}
+    {t : Memory.State} {s_abs : Fin U → Option (Fin V)}
     (hwf : Memory.WellFormed L.io.pgL.w t) (hv : L.Valid L.io.pgL.w)
+    (hfr : L.metaBase + 2 ≤ t.frontier)
     (hm0 : t.mem L.metaBase = 0) (hlen : len' ≤ L.io.pgL.nCap)
     (hio : L.io.StateInvWithSlack t.mem len' slack)
-    (href : PoolItemsRefines L.U L.V 0 (fun _ => 0) len' (fun _ => 0)
+    (href : PoolItemsRefines U V 0 (fun _ => 0) len' (fun _ => 0)
       (slotIoPairAt L.io t.mem) s_abs) :
     let t' : Memory.State := ⟨Function.update t.mem (L.metaBase + 1) len', t.frontier⟩
-    Memory.WellFormed L.io.pgL.w t' ∧ L.StateInv slack t'.mem s_abs ∧
+    Memory.WellFormed L.io.pgL.w t' ∧ L.StateInv U V slack t'.mem s_abs ∧
     (L.io.usePaged ≠ 0 →
-      extractPagePair L.io.pgL t'.mem = extractPagePair L.io.pgL t.mem ∧
+      extractPageUnperm L.io.pgL t'.mem = extractPageUnperm L.io.pgL t.mem ∧
       ∀ idx < (extractPagePair L.io.pgL t.mem).virtLen L.io.partner.side,
         slotIoPairAt L.io.partner t'.mem idx = slotIoPairAt L.io.partner t.mem idx) := by
   dsimp only
   have hfit : Fits L.io.pgL.w len' := hlen.trans_lt hv.hnCap
   have hout : ∀ a ∈ L.io.ownedSet, Function.update t.mem (L.metaBase + 1) len' a = t.mem a :=
     fun a ha => Function.update_of_ne (fun heq => hv.hdr_not_in_io (Or.inr heq) (heq ▸ ha)) _ _
-  obtain ⟨hio', harr'⟩ := L.io.congr_of_outside (hv.hwEq ▸ hv.hw) hio hout
+  have hw : 0 < L.io.pgL.w := hv.hio.hwEq ▸ hv.hio.hw
+  obtain ⟨hio', harr'⟩ := L.io.congr_of_outside hw hio hout
   have hm0' : Function.update t.mem (L.metaBase + 1) len' L.metaBase = 0 :=
     (Function.update_of_ne (by omega) ..).trans hm0
   have hm1' : Function.update t.mem (L.metaBase + 1) len' (L.metaBase + 1) = len' :=
     Function.update_self ..
-  have hpart := congr_io_preserves_partner hv hio hout
-  refine ⟨wellFormed_update hwf hfit, ⟨hm0', ?_, ?_, ?_⟩,
-    fun hnz => ⟨congrArg PageUnpermState.st (hpart hnz).1, (hpart hnz).2⟩⟩
-  · rw [hm1']
-    exact hlen
+  refine ⟨hwf.step (o := .write (L.metaBase + 1) len') ⟨by omega, hfit⟩, ⟨hm0', ?_, ?_⟩,
+    congr_io_preserves_partner hw hio hout⟩
   · rw [hm1']
     exact hio'
   · rw [hm1']
@@ -666,12 +651,12 @@ theorem realizesBounded_smallEpochInit :
 
 /-- `Memory.FramedTriple` specification for `smallEpochInitProg` (`cost ≤ 2`, modifies at most
 `L.ownedSet`). -/
-theorem smallEpochInitProg_framedTriple {L : SmallEpochLayout} {slack : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed L.io.pgL.w s) (hv : L.Valid L.io.pgL.w)
+theorem smallEpochInitProg_framedTriple {L : SmallEpochLayout} {U V slack : ℕ}
+    {s : Memory.State} (hwf : Memory.WellFormed L.io.pgL.w s) (hv : L.Valid L.io.pgL.w)
     (hfr : L.inFrontier s.frontier) (hio0 : L.io.StateInvWithSlack s.mem 0 slack) :
     Memory.FramedTriple L.io.pgL.w s (smallEpochInitProg L) 2 L.ownedSet fun r t =>
       r = () ∧ Memory.WellFormed L.io.pgL.w t ∧ t.frontier = s.frontier ∧
-      L.StateInv slack t.mem (fun _ => none) ∧
+      L.StateInv U V slack t.mem (fun _ => none) ∧
       (L.io.usePaged ≠ 0 →
         extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s.mem ∧
         ∀ idx < (extractPagePair L.io.pgL s.mem).virtLen L.io.partner.side,
@@ -684,7 +669,8 @@ theorem smallEpochInitProg_framedTriple {L : SmallEpochLayout} {slack : ℕ} {s 
     dsimp only [tFin]
     rw [Function.update_of_ne (fun heq => hv.hdr_not_in_io (Or.inr heq) (heq ▸ ha)),
       Function.update_of_ne (fun heq => hv.hdr_not_in_io (Or.inl heq) (heq ▸ ha))]
-  obtain ⟨hio', _⟩ := L.io.congr_of_outside (hv.hwEq ▸ hv.hw) hio0 hio_eq
+  have hw : 0 < L.io.pgL.w := hv.hio.hwEq ▸ hv.hio.hw
+  obtain ⟨hio', _⟩ := L.io.congr_of_outside hw hio0 hio_eq
   have hm0 : tFin.mem L.metaBase = 0 := by
     dsimp only [tFin]
     update_simp
@@ -697,10 +683,9 @@ theorem smallEpochInitProg_framedTriple {L : SmallEpochLayout} {slack : ℕ} {s 
   refine Memory.FramedTriple.write (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) hfr_m) h0
     (Or.inl ⟨by omega, by omega⟩) ?_
   dsimp only
-  refine ⟨rfl, wellFormed_update (wellFormed_update hwf h0) h0, rfl,
-    ⟨hm0, ?_, ?_, ?_⟩, congr_io_preserves_partner hv hio0 hio_eq⟩
-  · rw [hm1]
-    exact Nat.zero_le _
+  refine ⟨rfl, (hwf.step (o := .write L.metaBase 0) ⟨by omega, h0⟩).step
+    (o := .write (L.metaBase + 1) 0) ⟨by simp only [Memory.step]; omega, h0⟩, rfl, ⟨hm0, ?_, ?_⟩,
+    congr_io_preserves_partner hw hio0 hio_eq⟩
   · rw [hm1, hmem_t]
     exact hio'
   · rw [hm1, hmem_t]
@@ -756,7 +741,7 @@ private theorem realizesBounded_smallEpochScanStep :
   all_goals
     rcases d with ⟨⟨L, ⟨nSide, uKey⟩⟩, ⟨⟨cur, found⟩, ⟨hitIdx, hitVal⟩⟩⟩
     obtain ⟨hv, hfr, hcur, hns⟩ := h
-    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hw.ne'
+    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hio.hw.ne'
     have hfr_m := hfr.1
     have hfr_w := hmem.frontier_fits
     dsimp only [Fits] at *
@@ -778,10 +763,9 @@ private theorem rwConfined_smallEpochScanProg {L : SmallEpochLayout} {uKey : ℕ
       (fun _ _ _ _ _ => ⟨rwConfined_smallEpochScanStepProg hw hR, trivial⟩))
     (Memory.RWConfined.pure _)
 
-private theorem smallEpochScanLoop_framed {L : SmallEpochLayout} {slack : ℕ}
-    {s_abs : Fin L.U → Option (Fin L.V)} {s : Memory.State}
-    (hwf : Memory.WellFormed L.io.pgL.w s) (hv : L.Valid L.io.pgL.w)
-    (hfr : L.inFrontier s.frontier) (hinv : L.StateInv slack s.mem s_abs) (u : Fin L.U) :
+private theorem smallEpochScanLoop_framed {L : SmallEpochLayout} {U V slack : ℕ}
+    {s_abs : Fin U → Option (Fin V)} {s : Memory.State} (hv : L.Valid L.io.pgL.w)
+    (hfr : L.inFrontier s.frontier) (hinv : L.StateInv U V slack s.mem s_abs) (u : Fin U) :
     let nSide := s.mem (L.metaBase + 1)
     iterationSafe smallEpochScanStepProg SmallEpochScanStepPre L.io.pgL.w
       (L, (nSide, u.val)) nSide ((0, 0), (0, 0)) s ∧
@@ -793,7 +777,7 @@ private theorem smallEpochScanLoop_framed {L : SmallEpochLayout} {slack : ℕ}
        (r.1.2 = 1 ∧ r.2.1 < nSide ∧ slotIoPairAt L.io s.mem r.2.1 = (u.val, r.2.2))) := by
   dsimp only
   set nSide := s.mem (L.metaBase + 1)
-  have hns_fit : Fits L.io.pgL.w nSide := hwf.mem_fits _
+  have hns_fit : Fits L.io.pgL.w nSide := hinv.nSide_le_nCap.trans_lt hv.hnCap
   refine (Memory.FramedTriple.iterate (w := L.io.pgL.w) (s := s) (c := 20) (S := ∅)
     (fun k r t => t = s ∧ r.1.1 = k ∧
       ((r.1.2 = 0 ∧ r.2 = (0, 0) ∧ ∀ i < k, (slotIoPairAt L.io s.mem i).1 ≠ u.val) ∨
@@ -805,7 +789,7 @@ private theorem smallEpochScanLoop_framed {L : SmallEpochLayout} {slack : ℕ}
   dsimp only at hcur hacc
   subst hcur
   refine ⟨⟨hv, hfr, hk.le, hns_fit⟩, ?_⟩
-  have hrd := slotIoReadProg_framedTriple hv.hio hfr.2 hinv.2.2.1 hk
+  have hrd := slotIoReadProg_framedTriple hv.hio hfr.2 hinv.2.1 hk
   have hfr_m := hfr.1
   refine (Memory.FramedTriple.read_bind (c := 19) (by omega) ?_).mono (by decide : 19 + 1 ≤ 20)
     fun _ _ h => h
@@ -844,7 +828,7 @@ private theorem realizesBounded_smallEpochScan :
           Fits w nSide)
         (fun rem ⟨⟨cur, found⟩, ⟨hitIdx, hitVal⟩⟩ t ⟨hv', hfr', hsum, hns'⟩ => by
           refine ⟨⟨hv', hfr', by omega, hns'⟩, hv', ?_, ?_, hns'⟩
-          · rw [(rwConfined_smallEpochScanStepProg (hv'.hwEq ▸ hv'.hw)
+          · rw [(rwConfined_smallEpochScanStepProg (hv'.hio.hwEq ▸ hv'.hio.hw)
               Set.Subset.rfl).frontier_eq]
             exact hfr'
           · unfold smallEpochScanStepProg
@@ -871,16 +855,15 @@ private theorem realizesBounded_smallEpochScan :
   realize
   all_goals
     dsimp only at *
-    have hw := h.1.hw
+    have hw := h.1.hio.hw
     have hfr_m := h.2.1
     have hfr_w := hmem.frontier_fits
     have hns_fit : Fits w (s.mem (d.1.metaBase + 1)) := hmem.mem_fits _
     first | exact h.1 | exact h.2 | omega | wram_omega
 
-private theorem smallEpochScanProg_framedTriple {L : SmallEpochLayout} {slack : ℕ}
-    {s_abs : Fin L.U → Option (Fin L.V)} {s : Memory.State}
-    (hwf : Memory.WellFormed L.io.pgL.w s) (hv : L.Valid L.io.pgL.w)
-    (hfr : L.inFrontier s.frontier) (hinv : L.StateInv slack s.mem s_abs) (u : Fin L.U) :
+private theorem smallEpochScanProg_framedTriple {L : SmallEpochLayout} {U V slack : ℕ}
+    {s_abs : Fin U → Option (Fin V)} {s : Memory.State} (hv : L.Valid L.io.pgL.w)
+    (hfr : L.inFrontier s.frontier) (hinv : L.StateInv U V slack s.mem s_abs) (u : Fin U) :
     Memory.FramedTriple L.io.pgL.w s (smallEpochScanProg (L, u.val))
       (20 * s.mem (L.metaBase + 1) + 1) ∅ fun r t =>
       t = s ∧
@@ -889,7 +872,7 @@ private theorem smallEpochScanProg_framedTriple {L : SmallEpochLayout} {slack : 
       | some v =>
         r.1 = 1 ∧ r.2.1 < s.mem (L.metaBase + 1) ∧ r.2.2 = v.val ∧
         slotIoPairAt L.io s.mem r.2.1 = (u.val, v.val) := by
-  have hloop := (smallEpochScanLoop_framed hwf hv hfr hinv u).2
+  have hloop := (smallEpochScanLoop_framed hv hfr hinv u).2
   have hfr_m := hfr.1
   unfold smallEpochScanProg
   refine (Memory.FramedTriple.read_bind (c := 20 * s.mem (L.metaBase + 1)) (by omega) ?_).mono
@@ -897,11 +880,11 @@ private theorem smallEpochScanProg_framedTriple {L : SmallEpochLayout} {slack : 
   refine hloop.call (c₂ := 0) (Set.empty_subset _) fun r t ⟨ht, hres⟩ _ =>
     Memory.FramedTriple.pure ⟨ht, ?_⟩
   rcases hres with ⟨hf0, hp0, hall⟩ | ⟨hf1, hlt, hpair⟩
-  · have hnone : s_abs u = none := hinv.2.2.2.lookup_eq_none fun p hp ⟨_, hkq⟩ =>
+  · have hnone : s_abs u = none := hinv.2.2.lookup_eq_none fun p hp ⟨_, hkq⟩ =>
       hall p hp (keyQuotient_zero u.val ▸ hkq)
     rw [hnone]
     exact Prod.ext hf0 hp0
-  · have hsome := hinv.2.2.2.lookup_eq_some hlt (feistelBucket_zero _ u.val).symm
+  · have hsome := hinv.2.2.lookup_eq_some hlt (feistelBucket_zero _ u.val).symm
       ((congrArg Prod.fst hpair).trans (keyQuotient_zero u.val).symm)
     rw [hsome]
     dsimp only
@@ -936,10 +919,9 @@ theorem realizesBounded_smallEpochQuery :
 
 /-- `Memory.FramedTriple` specification for `smallEpochQueryProg` (`cost ≤ 20 * nSide + 1`,
 read-only `S = ∅`). -/
-theorem smallEpochQueryProg_framedTriple {L : SmallEpochLayout} {slack : ℕ} {s : Memory.State}
-    {s_abs : Fin L.U → Option (Fin L.V)} (hwf : Memory.WellFormed L.io.pgL.w s)
-    (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier) (hinv : L.StateInv slack s.mem s_abs)
-    (u : Fin L.U) :
+theorem smallEpochQueryProg_framedTriple {L : SmallEpochLayout} {U V slack : ℕ} {s : Memory.State}
+    {s_abs : Fin U → Option (Fin V)} (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier)
+    (hinv : L.StateInv U V slack s.mem s_abs) (u : Fin U) :
     Memory.FramedTriple L.io.pgL.w s (smallEpochQueryProg (L, u.val))
       (20 * s.mem (L.metaBase + 1) + 1) ∅ fun r t =>
       t = s ∧
@@ -947,7 +929,7 @@ theorem smallEpochQueryProg_framedTriple {L : SmallEpochLayout} {slack : ℕ} {s
           | none => (0, 0)
           | some v => (1, v.val) := by
   unfold smallEpochQueryProg
-  refine (smallEpochScanProg_framedTriple hwf hv hfr hinv u).call (c₂ := 0) (Set.empty_subset _)
+  refine (smallEpochScanProg_framedTriple hv hfr hinv u).call (c₂ := 0) (Set.empty_subset _)
     fun r t ⟨ht, hres⟩ _ => Memory.FramedTriple.pure ⟨ht, ?_⟩
   subst ht
   cases hs : s_abs u with
@@ -1008,40 +990,64 @@ theorem realizesBounded_smallEpochInsert :
     have hfr_w := hmem.frontier_fits
     have hn_cap_w := hv.hnCap
     have hfr_sc : (Memory.spec 0).clientState s (smallEpochScanProg (L, uKey)) = s :=
-      (rwConfined_smallEpochScanProg (hv.hwEq ▸ hv.hw) Set.Subset.rfl).clientState_eq_of_empty
+      (rwConfined_smallEpochScanProg (hv.hio.hwEq ▸ hv.hio.hw)
+        Set.Subset.rfl).clientState_eq_of_empty
     have hns_fit : Fits w (s.mem (L.metaBase + 1)) := hmem.mem_fits _
-    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hw.ne'
+    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hio.hw.ne'
     dsimp only [Fits] at *
     simp only [hfr_sc] at *
     first | exact hv.hio | exact hfr.2 | omega
 
+private theorem appendCap_lt_nCap {L : SmallEpochLayout} {U V slack : ℕ} {mem : ℕ → ℕ}
+    {s_abs : Fin U → Option (Fin V)} (hinv : L.StateInv U V slack mem s_abs)
+    (hcap : L.io.AppendCap mem (mem (L.metaBase + 1))) :
+    mem (L.metaBase + 1) < L.io.pgL.nCap := by
+  have hio := hinv.2.1
+  unfold SlotIoLayout.AppendCap at hcap
+  unfold SlotIoLayout.StateInvWithSlack at hio
+  split_ifs at hcap hio
+  · exact hcap
+  · have hvl := hio.2.2.2.1
+    have hle : (extractPageUnperm L.io.pgL mem).st.virtLen L.io.side ≤
+        (extractPageUnperm L.io.pgL mem).st.totalItems := by
+      cases L.io.side <;> simp only [PagePairState.totalItems] <;> omega
+    exact lt_of_le_of_lt (hvl ▸ hle) hcap
+
 /-- `Memory.FramedTriple` specification for `smallEpochInsertProg` (`cost ≤ 20 * nSide + 1403`,
-modifies at most `L.ownedSet`). -/
-theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {s : Memory.State}
-    {s_abs : Fin L.U → Option (Fin L.V)} (hwf : Memory.WellFormed L.io.pgL.w s)
-    (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier) (hinv : L.StateInv 0 s.mem s_abs)
-    (u : Fin L.U) (v : Fin L.V)
-    (hcap : s_abs u = none → L.io.AppendCap s.mem (s.mem (L.metaBase + 1)) ∧
-      s.mem (L.metaBase + 1) < L.io.pgL.nCap) :
+modifies at most `L.ownedSet`), preserving exact `extractPageUnperm`, `cleanPhase`, and
+hit-branch `slack = 0`. -/
+theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s : Memory.State}
+    {s_abs : Fin U → Option (Fin V)} (hwf : Memory.WellFormed L.io.pgL.w s)
+    (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier)
+    (hinv : L.StateInv U V 0 s.mem s_abs)
+    (hqBits : U ≤ 2 ^ L.io.pgL.qBits) (hvBits : V ≤ 2 ^ L.io.pgL.vBits)
+    (u : Fin U) (v : Fin V)
+    (hcap : s_abs u = none → L.io.AppendCap s.mem (s.mem (L.metaBase + 1))) :
     let slack' :=
-      if L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then 0 else 24
+      if s_abs u ≠ none ∨ L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then
+        0
+      else 24
     Memory.FramedTriple L.io.pgL.w s (smallEpochInsertProg (L, (u.val, v.val)))
       (20 * s.mem (L.metaBase + 1) + 1403) L.ownedSet fun r t =>
       r = () ∧ Memory.WellFormed L.io.pgL.w t ∧ t.frontier = s.frontier ∧
-      L.StateInv slack' t.mem (Function.update s_abs u (some v)) ∧
+      L.StateInv U V slack' t.mem (Function.update s_abs u (some v)) ∧
       (L.io.usePaged ≠ 0 →
+        extractPageUnperm L.io.pgL t.mem =
+          (match s_abs u with
+           | some _ => extractPageUnperm L.io.pgL s.mem
+           | none => ((extractPageUnperm L.io.pgL s.mem).appendSlot L.io.side).1) ∧
         (extractPagePair L.io.pgL t.mem).virtLen L.io.partner.side =
           (extractPagePair L.io.pgL s.mem).virtLen L.io.partner.side ∧
         ∀ idx < (extractPagePair L.io.pgL s.mem).virtLen L.io.partner.side,
           slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s.mem idx) := by
   dsimp only
   set slack' :=
-    if L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then 0 else 24
-  have hq : u.val < 2 ^ L.io.pgL.qBits :=
-    hv.hqBits ▸ u.isLt.trans_le (Nat.le_pow_clog (by decide) _)
-  have hv_v : v.val < 2 ^ L.io.pgL.vBits :=
-    hv.hvBits ▸ v.isLt.trans_le (Nat.le_pow_clog (by decide) _)
-  have hsc := smallEpochScanProg_framedTriple hwf hv hfr hinv u
+    if s_abs u ≠ none ∨ L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then
+      0
+    else 24
+  have hq : u.val < 2 ^ L.io.pgL.qBits := u.isLt.trans_le hqBits
+  have hv_v : v.val < 2 ^ L.io.pgL.vBits := v.isLt.trans_le hvBits
+  have hsc := smallEpochScanProg_framedTriple hv hfr hinv u
   unfold smallEpochInsertProg
   refine (hsc.call (c₂ := 1402) (Set.empty_subset _) fun r t₀ ⟨ht, hres⟩ _ => ?_).mono
     (by omega) fun _ _ h => h
@@ -1053,41 +1059,42 @@ theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {s : Memory.Sta
     obtain ⟨hr1, hidx, _, hpair⟩ := hres
     rw [ite_eq_left hr1]
     have hwr := framedTriple_keepHdr hv hfr.1
-      (slotIoWriteProg_framedTriple hwf hv.hio hfr.2 hinv.2.2.1 hidx hq hv_v)
+      (slotIoWriteProg_framedTriple hwf hv.hio hfr.2 hinv.2.1 hidx hq hv_v)
     refine (hwr.mono (by decide : 22 ≤ 1402) fun _ _ h => h).weaken le_rfl
       fun _ t ⟨⟨hr, hwft, hft, hio', harr', hpart'⟩, hm0', hm1'⟩ _ => ?_
-    have href' := hinv.2.2.2.update_at (pr' := slotIoPairAt L.io t.mem) v hidx
+    have href' := hinv.2.2.update_at (pr' := slotIoPairAt L.io t.mem) v hidx
       (feistelBucket_zero _ u.val).symm
       ((congrArg Prod.fst hpair).trans (keyQuotient_zero u.val).symm)
       (by rw [harr' _ hidx, ite_eq_left rfl, keyQuotient_zero])
       fun q hq_lt hne => by rw [harr' q hq_lt, ite_eq_right hne]
-    refine ⟨hr, hwft, hft, ⟨hm0'.trans hinv.1, hm1' ▸ hinv.2.1, hm1' ▸ hio'.mono (Nat.zero_le _) ?_,
-        hm1' ▸ href'⟩, fun hnz =>
-      ⟨congrArg (fun p => p.st.virtLen L.io.partner.side) (hpart' hnz).1, (hpart' hnz).2⟩⟩
-    dsimp only [slack']
-    split_ifs <;> decide
+    have hsl0 : slack' = 0 := by simp [slack', hs_u]
+    exact ⟨hr, hwft, hft, hsl0 ▸ ⟨hm0'.trans hinv.1, hm1' ▸ hio', hm1' ▸ href'⟩,
+      fun hnz => ⟨(hpart' hnz).1, congrArg (fun p => p.st.virtLen L.io.partner.side) (hpart' hnz).1,
+        (hpart' hnz).2⟩⟩
   | none =>
     simp only [hs_u] at hres
-    obtain ⟨hcap_io, hn_lt⟩ := hcap hs_u
+    have hn_lt := appendCap_lt_nCap hinv (hcap hs_u)
     have hfr_m := hfr.1
     have hn_fit1 : Fits L.io.pgL.w _ := (Nat.succ_le_of_lt hn_lt).trans_lt hv.hnCap
     obtain ⟨_, t₁, _, _, hap_eq, _, ⟨_, hwft1, hft1, hio₁, harr₁, hpart₁⟩, hm0_1, _⟩ :=
       (framedTriple_keepHdr hv hfr_m
-        (slotIoAppendProg_framedTriple hwf hv.hio hfr.2 hinv.2.2.1 hcap_io hq hv_v)).exists_eq
+        (slotIoAppendProg_framedTriple hwf hv.hio hfr.2 hinv.2.1 (hcap hs_u) hq hv_v)).exists_eq
     rw [ite_eq_right (ne_of_eq_of_ne (congrArg Prod.fst hres) (by decide))]
     framed_walk [hn_lt]
     · exact Or.inl ⟨by omega, by omega⟩
     dsimp only
-    have href' := hinv.2.2.2.append_new (ow' := fun _ => 0) (pr' := slotIoPairAt L.io t₁.mem) v
+    have href' := hinv.2.2.append_new (ow' := fun _ => 0) (pr' := slotIoPairAt L.io t₁.mem) v
       hs_u (feistelBucket_zero _ u.val).symm (by rw [harr₁ _ (Nat.lt_succ_self _), ite_eq_left rfl,
         keyQuotient_zero]) (fun _ _ => rfl) fun p hp => by
       rw [harr₁ p (Nat.lt_succ_of_lt hp), ite_eq_right (Nat.ne_of_lt hp)]
-    obtain ⟨hwf_f, hinv_f, hpart_f⟩ :=
-      write_nSide_stateInv hwft1 hv (hm0_1.trans hinv.1) hn_lt hio₁ href'
-    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz =>
-      ⟨(congrArg (fun p => p.virtLen L.io.partner.side) (hpart_f hnz).1).trans (hpart₁ hnz).2.1,
-        fun idx hidx => ((hpart_f hnz).2 idx ((hpart₁ hnz).2.1.symm ▸ hidx)).trans
-          ((hpart₁ hnz).2.2.2 idx hidx)⟩⟩
+    have hsl_a : (if L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then 0
+        else 24) = slack' := by simp [slack', hs_u]
+    obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft1 hv (hft1 ▸ hfr_m)
+      (hm0_1.trans hinv.1) hn_lt (hsl_a ▸ hio₁) href'
+    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz => ⟨(hpart_f hnz).1.trans (hpart₁ hnz).1,
+      (congrArg (fun p => p.st.virtLen L.io.partner.side) (hpart_f hnz).1).trans (hpart₁ hnz).2.1,
+      fun idx hidx => ((hpart_f hnz).2 idx ((hpart₁ hnz).2.1.symm ▸ hidx)).trans
+        ((hpart₁ hnz).2.2.2 idx hidx)⟩⟩
 
 /-! ## Section 7: `smallEpochDeleteProg` and `smallEpochPopAnyProg` -/
 
@@ -1141,47 +1148,57 @@ theorem realizesBounded_smallEpochDelete :
     have hfr_m := hfr.1
     have hfr_w := hmem.frontier_fits
     have hfr_sc : (Memory.spec 0).clientState s (smallEpochScanProg (L, uKey)) = s :=
-      (rwConfined_smallEpochScanProg (hv.hwEq ▸ hv.hw) Set.Subset.rfl).clientState_eq_of_empty
+      (rwConfined_smallEpochScanProg (hv.hio.hwEq ▸ hv.hio.hw)
+        Set.Subset.rfl).clientState_eq_of_empty
     set r₁ := (Memory.spec 0).clientResult s (smallEpochScanProg (L, uKey))
     have hfr_sw := (rwConfined_slotIoSwapProg (L := L.io) (p₁ := r₁.2.1)
       (p₂ := ((Memory.spec 0).clientState s (smallEpochScanProg (L, uKey))).mem
         (L.metaBase + 1) - 1)
-      (hv.hwEq ▸ hv.hw) Set.Subset.rfl Set.Subset.rfl).frontier_eq
+      (hv.hio.hwEq ▸ hv.hio.hw) Set.Subset.rfl Set.Subset.rfl).frontier_eq
       (w := 0) (s := (Memory.spec 0).clientState s (smallEpochScanProg (L, uKey)))
     have hfr_pb := (rwConfined_slotIoPopBackProg (L := L.io)
-      (hv.hwEq ▸ hv.hw) Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
+      (hv.hio.hwEq ▸ hv.hio.hw) Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
       (s := (Memory.spec 0).clientState
         ((Memory.spec 0).clientState s (smallEpochScanProg (L, uKey)))
         (slotIoSwapProg (L.io, (r₁.2.1, ((Memory.spec 0).clientState s
           (smallEpochScanProg (L, uKey))).mem (L.metaBase + 1) - 1))))
     have hns_fit : Fits w (s.mem (L.metaBase + 1)) := hmem.mem_fits _
-    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hw.ne'
+    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hio.hw.ne'
     dsimp only [Fits] at *
     try rw [hfr_sw]
     simp only [hfr_sc] at *
     first | exact hv.hio | exact hfr.2 | omega
 
 /-- `Memory.FramedTriple` specification for `smallEpochDeleteProg` (`cost ≤ 20 * nSide + 1483`,
-modifies at most `L.ownedSet`). -/
-theorem smallEpochDeleteProg_framedTriple {L : SmallEpochLayout} {s : Memory.State}
-    {s_abs : Fin L.U → Option (Fin L.V)} (hwf : Memory.WellFormed L.io.pgL.w s)
-    (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier) (hinv : L.StateInv 0 s.mem s_abs)
-    (u : Fin L.U) :
+modifies at most `L.ownedSet`), preserving exact `extractPageUnperm`, `cleanPhase`, and
+absent-branch `slack = 0`. -/
+theorem smallEpochDeleteProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s : Memory.State}
+    {s_abs : Fin U → Option (Fin V)} (hwf : Memory.WellFormed L.io.pgL.w s)
+    (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier) (hinv : L.StateInv U V 0 s.mem s_abs)
+    (u : Fin U) :
     let slack' :=
-      if L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then 0 else 24
+      if s_abs u = none ∨ L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then
+        0
+      else 24
     Memory.FramedTriple L.io.pgL.w s (smallEpochDeleteProg (L, u.val))
       (20 * s.mem (L.metaBase + 1) + 1483) L.ownedSet fun r t =>
       r = () ∧ Memory.WellFormed L.io.pgL.w t ∧ t.frontier = s.frontier ∧
-      L.StateInv slack' t.mem (Function.update s_abs u none) ∧
+      L.StateInv U V slack' t.mem (Function.update s_abs u none) ∧
       (L.io.usePaged ≠ 0 →
+        extractPageUnperm L.io.pgL t.mem =
+          (match s_abs u with
+           | none => extractPageUnperm L.io.pgL s.mem
+           | some _ => ((extractPageUnperm L.io.pgL s.mem).popBackSlot L.io.side).1) ∧
         (extractPagePair L.io.pgL t.mem).virtLen L.io.partner.side =
           (extractPagePair L.io.pgL s.mem).virtLen L.io.partner.side ∧
         ∀ idx < (extractPagePair L.io.pgL s.mem).virtLen L.io.partner.side,
           slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s.mem idx) := by
   dsimp only
   set slack' :=
-    if L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then 0 else 24
-  have hsc := smallEpochScanProg_framedTriple hwf hv hfr hinv u
+    if s_abs u = none ∨ L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then
+      0
+    else 24
+  have hsc := smallEpochScanProg_framedTriple hv hfr hinv u
   unfold smallEpochDeleteProg
   refine (hsc.call (c₂ := 1482) (Set.empty_subset _) fun r t₀ ⟨ht, hres⟩ _ => ?_).mono
     (by omega) fun _ _ h => h
@@ -1192,10 +1209,9 @@ theorem smallEpochDeleteProg_framedTriple {L : SmallEpochLayout} {s : Memory.Sta
     simp only [hs_u] at hres
     rw [ite_eq_right (ne_of_eq_of_ne (congrArg Prod.fst hres) (by decide)),
       Function.update_eq_self_iff.mpr hs_u.symm]
-    refine (Memory.FramedTriple.pure ⟨rfl, hwf, rfl, hinv.mono_slack (Nat.zero_le _) ?_,
-      fun _ => ⟨rfl, fun _ _ => rfl⟩⟩).mono (by decide : 0 ≤ 1482) fun _ _ h => h
-    dsimp only [slack']
-    split_ifs <;> decide
+    have hsl0 : slack' = 0 := by simp [slack', hs_u]
+    exact (Memory.FramedTriple.pure ⟨rfl, hwf, rfl, hsl0 ▸ hinv,
+      fun _ => ⟨rfl, rfl, fun _ _ => rfl⟩⟩).mono (by decide : 0 ≤ 1482) fun _ _ h => h
   | some v_old =>
     simp only [hs_u] at hres
     obtain ⟨hr1, hidx, _, hpair⟩ := hres
@@ -1206,20 +1222,21 @@ theorem smallEpochDeleteProg_framedTriple {L : SmallEpochLayout} {s : Memory.Sta
     have hfr_m := hfr.1
     obtain ⟨_, t₁, _, _, hsw_eq, _, ⟨_, hwft1, hft1, hio₁, harr₁, hpart₁⟩, hm0_1, _⟩ :=
       (framedTriple_keepHdr hv hfr_m
-        (slotIoSwapProg_framedTriple hwf hv.hio hfr.2 hinv.2.2.1 hidx hlast_lt)).exists_eq
+        (slotIoSwapProg_framedTriple hwf hv.hio hfr.2 hinv.2.1 hidx hlast_lt)).exists_eq
     have hsl_eq : (if L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL t₁.mem).cleanPhase = 0
         then 0 else 24) = slack' := by
       by_cases h0 : L.io.usePaged = 0
-      · simp [slack', h0]
-      · simp only [slack', h0, false_or, (hpart₁ h0).1]
+      · simp [slack', hs_u, h0]
+      · simp [slack', hs_u, h0, (hpart₁ h0).1]
     obtain ⟨_, t₂, _, _, hpb_eq, _, ⟨_, hwft2, hft2, hio₂, harr₂, hpart₂⟩, hm0_2, _⟩ :=
       (framedTriple_keepHdr hv (hft1 ▸ hfr_m)
         (slotIoPopBackProg_framedTriple hwft1 hv.hio (hft1 ▸ hfr.2) hio₁ hpos)).exists_eq
-    have hns_fit2 : Fits L.io.pgL.w (nSide - 1) := (Nat.sub_le _ 1).trans_lt (hwf.mem_fits _)
+    have hns_fit2 : Fits L.io.pgL.w (nSide - 1) :=
+      ((Nat.sub_le _ 1).trans hinv.nSide_le_nCap).trans_lt hv.hnCap
     framed_walk [hpos]
     · exact Or.inl ⟨by omega, by omega⟩
     dsimp only
-    have href₁ := (hinv.2.2.2.apply_swap (sw := ⟨r.2.1, nSide - 1⟩) hidx hlast_lt).congr
+    have href₁ := (hinv.2.2.apply_swap (sw := ⟨r.2.1, nSide - 1⟩) hidx hlast_lt).congr
       (ow₂ := fun _ => 0) (pr₂ := slotIoPairAt L.io t₁.mem) (fun p _ => by
         unfold PhysSwap.apply
         split_ifs <;> simp) harr₁
@@ -1227,16 +1244,20 @@ theorem smallEpochDeleteProg_framedTriple {L : SmallEpochLayout} {s : Memory.Sta
       rw [harr₁ (nSide - 1) hlast_lt, PhysSwap.apply_p₂, hpair, keyQuotient_zero]
     have href' := href₁.pop_last (ow' := fun _ => 0) (pr' := slotIoPairAt L.io t₂.mem)
       hpos (feistelBucket_zero _ u.val).symm htop_u (fun _ _ => rfl) harr₂
-    obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft2 hv
-      (hm0_2.trans (hm0_1.trans hinv.1)) ((Nat.sub_le _ 1).trans hinv.2.1) (hsl_eq ▸ hio₂) href'
+    obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft2 hv (hft2 ▸ hft1 ▸ hfr_m)
+      (hm0_2.trans (hm0_1.trans hinv.1)) ((Nat.sub_le _ 1).trans hinv.nSide_le_nCap) (hsl_eq ▸ hio₂)
+      href'
     refine ⟨rfl, hwf_f, hft2.trans hft1, hinv_f, fun hnz => ?_⟩
     obtain ⟨hu₁, hp₁⟩ := hpart₁ hnz
-    obtain ⟨_, hvl₂, _, hp₂⟩ := hpart₂ hnz
+    obtain ⟨hu₂, hvl₂, _, hp₂⟩ := hpart₂ hnz
     have hst₁ : extractPagePair L.io.pgL t₁.mem = extractPagePair L.io.pgL s.mem :=
       congrArg PageUnpermState.st hu₁
-    exact ⟨by rw [(hpart_f hnz).1, hvl₂, hst₁], fun idx₂ hidx₂ =>
-      ((hpart_f hnz).2 idx₂ ((hvl₂.trans (congrArg (fun p => p.virtLen L.io.partner.side)
-        hst₁)) ▸ hidx₂)).trans ((hp₂ idx₂ (hst₁.symm ▸ hidx₂)).trans (hp₁ idx₂ hidx₂))⟩
+    exact ⟨(hpart_f hnz).1.trans (hu₂.trans (congrArg (fun p => (p.popBackSlot L.io.side).1) hu₁)),
+      (congrArg (fun p => p.st.virtLen L.io.partner.side) (hpart_f hnz).1).trans
+        (hvl₂.trans (congrArg (fun p => p.virtLen L.io.partner.side) hst₁)),
+      fun idx₂ hidx₂ => ((hpart_f hnz).2 idx₂ ((hvl₂.trans (congrArg (fun p =>
+        p.virtLen L.io.partner.side) hst₁)) ▸ hidx₂)).trans
+          ((hp₂ idx₂ (hst₁.symm ▸ hidx₂)).trans (hp₁ idx₂ hidx₂))⟩
 
 /-- Small-regime `popAny` (`0 < nSide`), popping `(u, v)` from slot `nSide - 1` (`¬ReadsWidth`). -/
 def smallEpochPopAnyProg (L : SmallEpochLayout) : Memory.Prog (ℕ × ℕ) := do
@@ -1278,30 +1299,32 @@ theorem realizesBounded_smallEpochPopAny :
     have hfr_m := hfr.1
     have hfr_w := hmem.frontier_fits
     have hns_fit : Fits w (s.mem (d.metaBase + 1)) := hmem.mem_fits _
-    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hw.ne'
+    have hw1 : 1 < 2 ^ w := Nat.one_lt_two_pow hv.hio.hw.ne'
     have hfr_rd : (Memory.spec 0).clientState s
         (slotIoReadProg (d.io, s.mem (d.metaBase + 1) - 1)) = s :=
       (rwConfined_slotIoReadProg (L := d.io) (idx := s.mem (d.metaBase + 1) - 1)
-        (hv.hwEq ▸ hv.hw) Set.Subset.rfl).clientState_eq_of_empty
+        (hv.hio.hwEq ▸ hv.hio.hw) Set.Subset.rfl).clientState_eq_of_empty
     dsimp only [Fits] at *
     try rw [hfr_rd]
     first | exact hv.hio | exact hfr.2 | omega
 
 /-- `Memory.FramedTriple` specification for `smallEpochPopAnyProg` (`cost ≤ 1420`, modifies at most
-`L.ownedSet`). -/
-theorem smallEpochPopAnyProg_framedTriple {L : SmallEpochLayout} {s : Memory.State}
-    {s_abs : Fin L.U → Option (Fin L.V)} (hwf : Memory.WellFormed L.io.pgL.w s)
-    (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier) (hinv : L.StateInv 0 s.mem s_abs)
+`L.ownedSet`), preserving exact `extractPageUnperm` and `cleanPhase`. -/
+theorem smallEpochPopAnyProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s : Memory.State}
+    {s_abs : Fin U → Option (Fin V)} (hwf : Memory.WellFormed L.io.pgL.w s)
+    (hv : L.Valid L.io.pgL.w) (hfr : L.inFrontier s.frontier) (hinv : L.StateInv U V 0 s.mem s_abs)
     (hpos : 0 < s.mem (L.metaBase + 1)) :
     let slack' :=
       if L.io.usePaged = 0 ∨ (extractPageUnperm L.io.pgL s.mem).cleanPhase = 0 then 0 else 24
     Memory.FramedTriple L.io.pgL.w s (smallEpochPopAnyProg L) 1420 L.ownedSet fun uv t =>
       t.frontier = s.frontier ∧ Memory.WellFormed L.io.pgL.w t ∧
       t.mem (L.metaBase + 1) = s.mem (L.metaBase + 1) - 1 ∧
-      (∃ (u : Fin L.U) (v : Fin L.V),
+      (∃ (u : Fin U) (v : Fin V),
         uv = (u.val, v.val) ∧ s_abs u = some v ∧
-        L.StateInv slack' t.mem (Function.update s_abs u none)) ∧
+        L.StateInv U V slack' t.mem (Function.update s_abs u none)) ∧
       (L.io.usePaged ≠ 0 →
+        extractPageUnperm L.io.pgL t.mem =
+          ((extractPageUnperm L.io.pgL s.mem).popBackSlot L.io.side).1 ∧
         (extractPagePair L.io.pgL t.mem).virtLen L.io.partner.side =
           (extractPagePair L.io.pgL s.mem).virtLen L.io.partner.side ∧
         (extractPagePair L.io.pgL t.mem).totalItems =
@@ -1313,30 +1336,33 @@ theorem smallEpochPopAnyProg_framedTriple {L : SmallEpochLayout} {s : Memory.Sta
   have hpos' : 0 < s.mem (L.metaBase + 1) := hpos
   have hlast_lt : nSide - 1 < nSide := Nat.sub_lt hpos Nat.one_pos
   have hfr_m := hfr.1
-  have hrd := slotIoReadProg_framedTriple hv.hio hfr.2 hinv.2.2.1 hlast_lt
+  have hrd := slotIoReadProg_framedTriple hv.hio hfr.2 hinv.2.1 hlast_lt
   obtain ⟨_, t₂, _, _, hpb_eq, _, ⟨_, hwft2, hft2, hio₂, harr₂, hpart₂⟩, hm0_2, _⟩ :=
     (framedTriple_keepHdr hv hfr_m
-      (slotIoPopBackProg_framedTriple hwf hv.hio hfr.2 hinv.2.2.1 hpos)).exists_eq
-  have hns_fit2 : Fits L.io.pgL.w (nSide - 1) := (Nat.sub_le _ 1).trans_lt (hwf.mem_fits _)
+      (slotIoPopBackProg_framedTriple hwf hv.hio hfr.2 hinv.2.1 hpos)).exists_eq
+  have hns_fit2 : Fits L.io.pgL.w (nSide - 1) :=
+    ((Nat.sub_le _ 1).trans hinv.nSide_le_nCap).trans_lt hv.hnCap
   unfold smallEpochPopAnyProg
   framed_walk [hpos']
   · exact Or.inl ⟨by omega, by omega⟩
   dsimp only
-  have hsk := hinv.2.2.2.slot_key_val hlast_lt
+  have hsk := hinv.2.2.slot_key_val hlast_lt
   dsimp only at hsk
   simp only [feistelReconstruct_zero] at hsk
   obtain ⟨hu_lt, hv_lt, _, _, hs_top⟩ := hsk
-  let u_top : Fin L.U := ⟨(slotIoPairAt L.io s.mem (nSide - 1)).1, hu_lt⟩
-  let v_top : Fin L.V := ⟨(slotIoPairAt L.io s.mem (nSide - 1)).2, hv_lt⟩
-  have href' := hinv.2.2.2.pop_last (ow' := fun _ => 0) (pr' := slotIoPairAt L.io t₂.mem)
+  let u_top : Fin U := ⟨(slotIoPairAt L.io s.mem (nSide - 1)).1, hu_lt⟩
+  let v_top : Fin V := ⟨(slotIoPairAt L.io s.mem (nSide - 1)).2, hv_lt⟩
+  have href' := hinv.2.2.pop_last (ow' := fun _ => 0) (pr' := slotIoPairAt L.io t₂.mem)
     (u_top := u_top) hpos (feistelBucket_zero _ _).symm (keyQuotient_zero _).symm
     (fun _ _ => rfl) harr₂
-  obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft2 hv
-    (hm0_2.trans hinv.1) ((Nat.sub_le _ 1).trans hinv.2.1) hio₂ href'
+  obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft2 hv (hft2 ▸ hfr_m)
+    (hm0_2.trans hinv.1) ((Nat.sub_le _ 1).trans hinv.nSide_le_nCap) hio₂ href'
   refine ⟨hft2, hwf_f, Function.update_self .., ⟨u_top, v_top, rfl, hs_top, hinv_f⟩, fun hnz => ?_⟩
-  obtain ⟨_, hvl₂, hti₂, hp₂⟩ := hpart₂ hnz
-  obtain ⟨hst_f, hp_f⟩ := hpart_f hnz
-  refine ⟨by rw [hst_f, hvl₂], ?_, fun idx hidx =>
+  obtain ⟨hu₂, hvl₂, hti₂, hp₂⟩ := hpart₂ hnz
+  obtain ⟨hu_f, hp_f⟩ := hpart_f hnz
+  have hst_f : extractPagePair L.io.pgL (Function.update t₂.mem (L.metaBase + 1) (nSide - 1)) =
+      extractPagePair L.io.pgL t₂.mem := congrArg PageUnpermState.st hu_f
+  refine ⟨hu_f.trans hu₂, by rw [hst_f, hvl₂], ?_, fun idx hidx =>
       (hp_f idx (hvl₂.symm ▸ hidx)).trans (hp₂ idx hidx)⟩
   rw [hst_f]
   omega
