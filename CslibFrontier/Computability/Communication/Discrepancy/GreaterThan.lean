@@ -328,35 +328,31 @@ theorem greaterThanDistExplicit_eq_greaterThanDistSucc (m : ℕ) :
 private theorem sqrt_mul_add_sqrt_one_sub_le {p q : ℝ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hq0 : 0 ≤ q) (hq1 : q ≤ 1) :
     Real.sqrt (p * q) + Real.sqrt ((1 - p) * (1 - q)) ≤ 1 - (p - q) ^ 2 / 4 := by
-  have h1 : Real.sqrt (p * q) = Real.sqrt p * Real.sqrt q := Real.sqrt_mul hp0 q
-  have h2 : Real.sqrt ((1 - p) * (1 - q)) = Real.sqrt (1 - p) * Real.sqrt (1 - q) :=
-    Real.sqrt_mul (by linarith) (1 - q)
-  have hsp : 0 ≤ Real.sqrt p := Real.sqrt_nonneg p
-  have hsq : 0 ≤ Real.sqrt q := Real.sqrt_nonneg q
-  have hsp1 : Real.sqrt p ≤ 1 := Real.sqrt_le_one.mpr hp1
-  have hsq1 : Real.sqrt q ≤ 1 := Real.sqrt_le_one.mpr hq1
-  have hs1p : 0 ≤ Real.sqrt (1 - p) := Real.sqrt_nonneg _
-  have hs1q : 0 ≤ Real.sqrt (1 - q) := Real.sqrt_nonneg _
-  have hs1p1 : Real.sqrt (1 - p) ≤ 1 := Real.sqrt_le_one.mpr (by linarith)
-  have hs1q1 : Real.sqrt (1 - q) ≤ 1 := Real.sqrt_le_one.mpr (by linarith)
-  have hsp_sq : Real.sqrt p ^ 2 = p := Real.sq_sqrt hp0
-  have hsq_sq : Real.sqrt q ^ 2 = q := Real.sq_sqrt hq0
-  have hs1p_sq : Real.sqrt (1 - p) ^ 2 = 1 - p := Real.sq_sqrt (by linarith)
-  have hs1q_sq : Real.sqrt (1 - q) ^ 2 = 1 - q := Real.sq_sqrt (by linarith)
-  have hdiff1 : (p - q) ^ 2 ≤ 4 * (Real.sqrt p - Real.sqrt q) ^ 2 := by
-    have hfac : p - q = (Real.sqrt p - Real.sqrt q) * (Real.sqrt p + Real.sqrt q) := by
-      nlinarith
-    rw [hfac, mul_pow]
-    nlinarith [sq_nonneg (Real.sqrt p - Real.sqrt q)]
-  have hdiff2 : (p - q) ^ 2 ≤ 4 * (Real.sqrt (1 - p) - Real.sqrt (1 - q)) ^ 2 := by
-    have hfac : q - p = (Real.sqrt (1 - p) - Real.sqrt (1 - q)) *
-        (Real.sqrt (1 - p) + Real.sqrt (1 - q)) := by
-      nlinarith
-    have hsq_eq : (p - q) ^ 2 = (q - p) ^ 2 := by ring
-    rw [hsq_eq, hfac, mul_pow]
-    nlinarith [sq_nonneg (Real.sqrt (1 - p) - Real.sqrt (1 - q))]
-  rw [h1, h2]
-  nlinarith
+  have hdiff (a b : ℝ) (ha0 : 0 ≤ a) (ha1 : a ≤ 1) (hb0 : 0 ≤ b) (hb1 : b ≤ 1) :
+      (a - b) ^ 2 ≤ 4 * (Real.sqrt a - Real.sqrt b) ^ 2 := by
+    have hfac : a - b = (Real.sqrt a - Real.sqrt b) * (Real.sqrt a + Real.sqrt b) := by
+      have hsq : (Real.sqrt a - Real.sqrt b) * (Real.sqrt a + Real.sqrt b) =
+          Real.sqrt a ^ 2 - Real.sqrt b ^ 2 := by ring
+      rw [hsq, Real.sq_sqrt ha0, Real.sq_sqrt hb0]
+    have hsum : Real.sqrt a + Real.sqrt b ≤ 2 := by
+      linarith [Real.sqrt_le_one.mpr ha1, Real.sqrt_le_one.mpr hb1]
+    have hsum_sq : (Real.sqrt a + Real.sqrt b) ^ 2 ≤ 4 :=
+      (pow_le_pow_left₀ (add_nonneg (Real.sqrt_nonneg a) (Real.sqrt_nonneg b)) hsum 2).trans_eq
+        (by norm_num)
+    rw [hfac, mul_pow, mul_comm 4]
+    exact mul_le_mul_of_nonneg_left hsum_sq (sq_nonneg _)
+  have h1 := hdiff p q hp0 hp1 hq0 hq1
+  have h2 := hdiff (1 - p) (1 - q) (by linarith) (by linarith) (by linarith) (by linarith)
+  have h2' : (1 - p - (1 - q)) ^ 2 = (p - q) ^ 2 := by ring
+  have hs : Real.sqrt p ^ 2 + Real.sqrt q ^ 2 +
+      Real.sqrt (1 - p) ^ 2 + Real.sqrt (1 - q) ^ 2 = 2 := by
+    rw [Real.sq_sqrt hp0, Real.sq_sqrt hq0, Real.sq_sqrt (by linarith), Real.sq_sqrt (by linarith)]
+    ring
+  have hid : (Real.sqrt p - Real.sqrt q) ^ 2 + (Real.sqrt (1 - p) - Real.sqrt (1 - q)) ^ 2 =
+      Real.sqrt p ^ 2 + Real.sqrt q ^ 2 + Real.sqrt (1 - p) ^ 2 + Real.sqrt (1 - q) ^ 2 -
+      2 * (Real.sqrt p * Real.sqrt q + Real.sqrt (1 - p) * Real.sqrt (1 - q)) := by ring
+  rw [Real.sqrt_mul hp0 q, Real.sqrt_mul (by linarith) (1 - q)]
+  linarith [h1, h2, h2', hs, hid]
 
 /-- For `n ≥ 2`, `√((n - 1) / n) < 1 - 1 / (2 * n)`. -/
 private theorem sqrt_pred_div_lt {n : ℕ} (hn : 2 ≤ n) :
@@ -389,7 +385,7 @@ private theorem gt_induction_step_lt {n : ℕ} (hn : 2 ≤ n) {s t p q : ℝ}
   have hn_pos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
   have hm_pos : (0 : ℝ) < ((n - 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < n - 1)
   have hst_pos : 0 < s * t := mul_pos hs0 ht0
-  have hst_le : s * t ≤ 1 := by nlinarith
+  have hst_le : s * t ≤ 1 := (mul_le_mul hs1 ht1 ht0.le zero_le_one).trans_eq (one_mul 1)
   have hsqrt_st_pos : 0 < Real.sqrt (s * t) := Real.sqrt_pos.mpr hst_pos
   have hsqrt_n_pos : 0 < Real.sqrt (n : ℝ) := Real.sqrt_pos.mpr hn_pos
   have hsqrt_m_pos : 0 < Real.sqrt ((n - 1 : ℕ) : ℝ) := Real.sqrt_pos.mpr hm_pos
@@ -408,8 +404,9 @@ private theorem gt_induction_step_lt {n : ℕ} (hn : 2 ≤ n) {s t p q : ℝ}
     rw [hmsq, hnsq]
     ring
   have hst_le_sqrt : s * t ≤ Real.sqrt (s * t) := by
-    have hsq : (s * t) ^ 2 ≤ s * t := by nlinarith
-    exact Real.le_sqrt_of_sq_le hsq
+    refine Real.le_sqrt_of_sq_le ?_
+    rw [sq]
+    exact mul_le_of_le_one_right hst_pos.le hst_le
   have hterm3 :
       (2 / (n : ℝ)) * |p - q| * s * t ≤
         20 * Real.sqrt (s * t) / Real.sqrt (n : ℝ) * (|p - q| / (10 * Real.sqrt (n : ℝ))) := by
@@ -439,7 +436,11 @@ private theorem gt_induction_step_lt {n : ℕ} (hn : 2 ≤ n) {s t p q : ℝ}
     have hd_sq : d ^ 2 = (p - q) ^ 2 := sq_abs (p - q)
     have hA_le : 1 / (2 * (n : ℝ)) ≤ 1 := by
       rw [div_le_one (by positivity)]; cast_linarith
-    have hB_le : d ^ 2 / 4 ≤ 1 := by nlinarith
+    have hB_le : d ^ 2 / 4 ≤ 1 := by
+      have hd2 : d ^ 2 ≤ 1 := by
+        rw [sq]
+        exact (mul_le_mul hd1 hd1 hd0 zero_le_one).trans_eq (one_mul 1)
+      linarith
     have hprod_le : (1 - 1 / (2 * (n : ℝ))) * (1 - d ^ 2 / 4) ≤
         1 - 1 / (4 * (n : ℝ)) - d ^ 2 / 8 := by
       have hab : (1 / (2 * (n : ℝ))) * (d ^ 2 / 4) ≤
@@ -542,7 +543,10 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
     have hsqrt_ge : (1 / 2 : ℝ) ≤
         Real.sqrt ((S.card / (2 ^ 1 : ℝ)) * (T.card / (2 ^ 1 : ℝ))) := by
       apply (Real.le_sqrt (by norm_num) (by positivity)).2
-      cast_nlinarith [hS.card_pos, hT.card_pos]
+      have hS1 : (1 : ℝ) ≤ S.card := by exact_mod_cast hS.card_pos
+      have hT1 : (1 : ℝ) ≤ T.card := by exact_mod_cast hT.card_pos
+      have hm := mul_le_mul hS1 hT1 zero_le_one (by positivity)
+      linarith
     have hsum := abs_sum_le_discrepancy (greaterThanDistSucc 0) (greaterThanBits 1) S T
     rw [discrepancy_eq_viewProtocol] at hsum
     have hsum_le := hsum.trans ViewProtocol.discrepancy_le_one
@@ -706,11 +710,8 @@ private theorem discrepancy_greaterThanSucc_lt (m : ℕ) :
       rw [BitString.card] at this
       exact_mod_cast this
     have hsqrt_le :
-        Real.sqrt ((S.card / (2 ^ (m + 1) : ℝ)) * (T.card / (2 ^ (m + 1) : ℝ))) ≤ 1 := by
-      refine Real.sqrt_le_one.mpr ?_
-      have h0 : (0 : ℝ) ≤ S.card / (2 ^ (m + 1) : ℝ) := by positivity
-      have h1 : (0 : ℝ) ≤ T.card / (2 ^ (m + 1) : ℝ) := by positivity
-      nlinarith
+        Real.sqrt ((S.card / (2 ^ (m + 1) : ℝ)) * (T.card / (2 ^ (m + 1) : ℝ))) ≤ 1 :=
+      Real.sqrt_le_one.mpr ((mul_le_mul hs1 ht1 (by positivity) zero_le_one).trans_eq (one_mul 1))
     have hnum :
         20 * Real.sqrt ((S.card / (2 ^ (m + 1) : ℝ)) * (T.card / (2 ^ (m + 1) : ℝ))) ≤ 20 := by
       linarith
