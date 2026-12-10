@@ -24,12 +24,12 @@ public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Set.Image
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Pigeonhole
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Zero-`Real` Chvátal–Gomory Rank Completeness, Exact `K_n` Clique Rank, and Edmonds Blossom
@@ -587,9 +587,8 @@ private theorem inCGRound_subCliqueIneq {n : ℕ} :
         · simp only [hv, ↓reduceIte, mul_neg, mul_one]
           have hfilt : (∑ T ∈ P, if v ∈ T then (-1 : ℤ) else 0) =
               -((P.filter fun T => v ∈ T).card : ℤ) := by
-            rw [Finset.card_filter, Nat.cast_sum, ← Finset.sum_neg_distrib]
-            refine Finset.sum_congr rfl fun T _ => ?_
-            by_cases hvT : v ∈ T <;> simp [hvT]
+            sum_ring [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
+              apply_ite Neg.neg, neg_zero]
           have hcard_filt : (P.filter fun T => v ∈ T).card = c := by
             have hsub : (P.filter fun T => v ∈ T) = P.filter ({v} ⊆ ·) := by
               ext T
@@ -981,9 +980,7 @@ theorem edmonds_blossom_cgRank_exact_one {k : ℕ} (hk : 1 ≤ k) :
         simp only [degIneq, Finset.sum_apply', coeff_incidentSum_apply]
         have hneg : (∑ e : CountEdge (2 * k + 1), if e.fst = u ∨ e.snd = u then (-1 : ℤ) else 0) =
             -(∑ e : CountEdge (2 * k + 1), if e.fst = u ∨ e.snd = u then (1 : ℤ) else 0) := by
-          rw [← Finset.sum_neg_distrib]
-          refine Finset.sum_congr rfl fun e _ => ?_
-          by_cases h : e.fst = u ∨ e.snd = u <;> simp [h]
+          sum_ring [apply_ite Neg.neg, neg_zero]
         rw [hneg, sum_incident_eq_two_mul_k]
       change (2 * k : ℤ) * (degIneq u).bound ≤ ∑ e : CountEdge (2 * k + 1), (degIneq u).coeff e
       rw [hsum]

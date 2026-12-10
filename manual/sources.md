@@ -1621,6 +1621,14 @@ Hans L. Bodlaender, Bart M. P. Jansen and Stefan Kratsch.
 *SIAM Journal on Discrete Mathematics* 28(1), 277–305, 2014. https://doi.org/10.1137/120880240 . Inspected the arXiv version [1206.5941v1](https://arxiv.org/abs/1206.5941v1) on 2026-11-08: Definition 1 (kernelization, generalized kernelization, p. 4), Definition 2 (compression, p. 5), Proposition 1 (p. 5), Definition 4 (weak OR-distillation, p. 5), Theorem 2 (Fortnow–Santhanam, p. 6), Lemma 1 (complementary witness lemma, attributed to Dell and van Melkebeek, p. 7), Definition 8 (polynomial equivalence relation, p. 8), Definition 9 (and/or-cross-composition, p. 8), Theorem 5 and Corollary 2 (p. 9), Theorem 6 with its proof (pp. 10–11), the attribution of the k-Path kernel lower bound in Section 1 (p. 2) and the equivalence relation in the proof of Theorem 7 (p. 13).
 Locators follow that arXiv numbering; the journal numbering was not checked.
 
+<a id="bogdanovobatatrevisan2002"></a>
+## bogdanovobatatrevisan2002
+
+Andrej Bogdanov, Kenji Obata and Luca Trevisan.
+"A Lower Bound for Testing 3-Colorability in Bounded-Degree Graphs."
+*Proceedings of the 43rd Annual IEEE Symposium on Foundations of Computer Science (FOCS)*, 93–102, 2002 (bibliography key `BogdanovObataTrevisan2002`). https://doi.org/10.1109/SFCS.2002.1181886 . Bibliographic metadata checked via DOI and secondary records; the proceedings full text was not inspected firsthand, so only paper-level citations are used.
+Cited at paper level in [BogdanovObataTrevisan.lean](../CslibFrontier/Computability/PropertyTesting/BoundedDegree/BogdanovObataTrevisan.lean) for bounded-degree `3-LIN₂` and `3-CNF` adaptive two-sided property-testing lower bounds.
+
 <a id="bonehboyengoh2005"></a>
 ## bonehboyengoh2005
 
@@ -1660,6 +1668,14 @@ Ronald V. Book.
 *Translational Lemmas, Polynomial Time, and $(\log n)^j$-Space*.
 *Theoretical Computer Science* 1(3), 215–226, 1976 (bibliography key `Book1976`). https://doi.org/10.1016/0304-3975(76)90057-8 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [PolyLogSeparation.lean](../CslibFrontier/Computability/Complexity/Classes/Space/PolyLogSeparation.lean) for polylogarithmic space separations and padding equivalences.
+
+<a id="bootlecerullichaidosgrothpetit2016"></a>
+## bootlecerullichaidosgrothpetit2016
+
+Jonathan Bootle, Andrea Cerulli, Pyrros Chaidos, Jens Groth, and Christophe Petit.
+"Efficient Zero-Knowledge Arguments for Arithmetic Circuits in the Discrete Log Setting."
+*Advances in Cryptology — EUROCRYPT 2016*, LNCS 9666, 327–357, Springer, 2016 (bibliography key `BootleCerulliChaidosGrothPetit2016`). https://doi.org/10.1007/978-3-662-49896-5_12 . Bibliographic metadata checked against the Crossref record of the DOI on 2026-12-10 UTC; the paper was not inspected and no locator in it is cited.
+Cited as background for the recursive inner-product argument in [BulletproofRange.lean](../CslibFrontier/Crypto/Protocols/BulletproofRange.lean).
 
 <a id="borceabranden2008"></a>
 ## borceabranden2008
@@ -1976,6 +1992,15 @@ Mark Bun and Thomas Steinke.
 "Concentrated Differential Privacy: Simplifications, Extensions, and Lower Bounds."
 *Theory of Cryptography (TCC 2016-B, Part I)*, Lecture Notes in Computer Science 9985, 635–658, Springer, 2016. https://doi.org/10.1007/978-3-662-53641-4_24 ; preprint arXiv:1605.02065v1, https://arxiv.org/abs/1605.02065v1 . Checked against the arXiv:1605.02065v1 LaTeX source (`main.tex`, SHA-256 `5bf5affdf21fa0b5fe2bdd6c1056220c58ceed1cf8ea18b3234eb271c9728dcc`) on 2026-11-22: §1.2.1 Proposition 1.4 (`prop:PDPtoCDP-intro`), §2 Definition of Rényi divergence `D_α(P ‖ Q)` and Lemma `lem:Renyi`, and §3.1 Proposition 3.3 (`prop:EpsSquared`: if `D_∞(P ‖ Q) ≤ ε` and `D_∞(Q ‖ P) ≤ ε`, then `D_α(P ‖ Q) ≤ α ε² / 2` for all `α > 1`).
 LNCS volume, page numbers, and DOI were taken from the bibliographic record.
+
+<a id="bunzbootlebonehpoelstrawuillemaxwell2018"></a>
+## bunzbootlebonehpoelstrawuillemaxwell2018
+
+Benedikt Bünz, Jonathan Bootle, Dan Boneh, Andrew Poelstra, Pieter Wuille, and Gregory Maxwell.
+"Bulletproofs: Short Proofs for Confidential Transactions and More."
+*2018 IEEE Symposium on Security and Privacy (SP)*, 315–334, IEEE, 2018 (bibliography key `BunzBootleBonehPoelstraWuilleMaxwell2018`). https://doi.org/10.1109/SP.2018.00020 ; Stanford author PDF (45 pp., June 20, 2018): https://web.stanford.edu/~buenz/pubs/bulletproofs.pdf (SHA-256 `f7b6c9297bdd5b5705b3a4866f1f0dcd9d236517642265854667e6794619e4bc`).
+Checked against the Stanford author PDF on 2026-12-10 UTC: Definition 12 (Perfect SHVZK, p. 10), Definition 13 (Zero-Knowledge Range Proof, p. 11), §2.4 (Notation and prime-order cyclic groups, p. 11), §4.1–4.2 and Corollary 2 (pp. 17–21; Corollary 2 on p. 20; eqs. (36)–(39), (43)–(45), (52), (65)–(68)), §4.3 and Theorem 3 (pp. 21–22; Theorem 3 on p. 22), Appendix B (pp. 39–41, Proof of Theorem 1), and Appendix C (pp. 41–43, Proof of Theorem 3); the IEEE S&P 2018 printed pagination (pp. 315–334) was taken from Crossref and remains paywalled/unverified.
+Cited in [BulletproofRange.lean](../CslibFrontier/Crypto/Protocols/BulletproofRange.lean) and [Computational/BulletproofRange.lean](../CslibFrontier/Crypto/Computational/BulletproofRange.lean) for the range proof, its perfect completeness, and its exact-`PMF` perfect special honest-verifier zero-knowledge distribution equality (registered in [BulletproofRangeResults](../CslibFrontierResults/Entries/BulletproofRange.lean), `bulletproofs-range-proof`, omitting Definition 12's PPT simulator efficiency bound), and for the algebraic extraction step of its knowledge soundness.
 
 <a id="bureshoppenheim2006"></a>
 ## bureshoppenheim2006
@@ -2663,6 +2688,14 @@ cslib-frontier contributors.
 [Pinned repository](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8).
 Individual declarations are linked in the text.
 The repository bibliography records mathematical sources; attribution here reports those source annotations unless independent verification is explicitly stated.
+
+<a id="cook1971"></a>
+## cook1971
+
+Stephen A. Cook.
+"Characterizations of Pushdown Machines in Terms of Time-Bounded Computers."
+*Journal of the ACM* 18(1), 4–18, 1971 (bibliography key `Cook1971`). https://doi.org/10.1145/321623.321625 . Bibliographic metadata checked via DOI and secondary records; the journal full text was not inspected firsthand, so only paper-level citations are used.
+Cited at paper level in [AuxPDASpace.lean](../CslibFrontier/Computability/Complexity/Classes/AuxPDASpace.lean) for `P = DetAuxPDASpace(log₂ n) = AuxPDASpace(log₂ n)`.
 
 <a id="cook1973"></a>
 ## cook1973

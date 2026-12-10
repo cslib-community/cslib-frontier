@@ -54,7 +54,8 @@ encoding of undirected connectivity (`Cslib.Complexity.encUSTCON`), which is def
   `.getElem?_encode_n`, `.getElem?_encode_s`, `.getElem?_encode_t`, `.getElem?_encode_matrix`:
   the same bits, read by position.
 * `Cslib.Complexity.STCONInstance.length_encode`: the length of the encoding.
-* `Cslib.Complexity.STCONInstance.matrix_eq_flatMap`: the matrix as the concatenation of its rows.
+* `Cslib.Complexity.STCONInstance.matrix_eq_flatMap`, `.matrix_eq_map_range`: the matrix as the
+  concatenation of its rows or as a flat map over `0, …, n ^ 2 - 1`.
 * `Cslib.Complexity.STCONInstance.encode_injective`: the encoding is injective.
 * `Cslib.Complexity.STCONInstance.size_n_le_log2`: the number of vertices has logarithmically many
   binary digits in the length of the encoding.
@@ -157,6 +158,18 @@ theorem getD_matrix (a b : Fin I.n) : I.matrix.getD (a * I.n + b) false = I.adj 
 theorem matrix_eq_flatMap (g : ℕ → ℕ → Bool) (hg : ∀ a b : Fin I.n, I.adj a b = g a b) :
     I.matrix = (List.range I.n).flatMap fun u => (List.range I.n).map (g u) :=
   adjacencyMatrix_eq_flatMap I.adj g hg
+
+/-- **The matrix as a flat map over `0, …, n ^ 2 - 1`**: entry `k` is the entry of row `k / n`
+and column `k % n`, for any function `g` on natural numbers giving the entries. -/
+theorem matrix_eq_map_range (g : ℕ → ℕ → Bool) (hg : ∀ a b : Fin I.n, I.adj a b = g a b) :
+    I.matrix = (List.range (I.n * I.n)).map fun k => g (k / I.n) (k % I.n) := by
+  refine List.ext_getElem (by simp) fun k hk₁ _ => ?_
+  have hk : k < I.n * I.n := by simpa using hk₁
+  have hdiv : k / I.n < I.n := Nat.div_lt_of_lt_mul hk
+  have hmod : k % I.n < I.n := Nat.mod_lt k I.n_pos
+  rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ false hk₁,
+    ← hg ⟨_, hdiv⟩ ⟨_, hmod⟩]
+  simpa only [Nat.div_add_mod'] using I.getD_matrix ⟨_, hdiv⟩ ⟨_, hmod⟩
 
 /-- The encoding of an instance: the unary header `1^n 0 1^s 0 1^t 0`, then the adjacency matrix
 row by row. -/

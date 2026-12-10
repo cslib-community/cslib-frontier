@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.Matrix.Order
@@ -22,7 +23,6 @@ import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Extremal Subspace Compression and Log-Determinant Minimization for Integer PSD Matrices
@@ -347,14 +347,10 @@ private theorem abel_sum_terms_eq {d' m : ℕ} (hd' : 1 ≤ d') (S : Finset (Fin
     have := sum_range_sub_fin b k; linarith
   refine ⟨?_, ?_⟩
   · conv_lhs => arg 2; ext e; rw [hb0 (idx e)]
-    rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, Finset.sum_comm]
-    congr 1; refine Finset.sum_congr rfl fun r _ => ?_
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]
-  · conv_lhs => arg 2; ext j; rw [hb0 j]
-    rw [Finset.sum_add_distrib, Finset.sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-      Finset.sum_comm]
-    congr 1; refine Finset.sum_congr rfl fun r _ => ?_
-    have hcard : (Finset.univ.filter fun j : Fin d' => r.val < j.val).card = d' - (r.val + 1) := by
+    sum_ring [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
+      mul_ite, mul_one, mul_zero]
+  · have hcard (r : Fin (d' - 1)) :
+        ((Finset.univ.filter fun j : Fin d' => r.val < j.val).card : ℝ) = d' - (r.val + 1) := by
       have heq : (Finset.univ.filter fun j : Fin d' => r.val < j.val) =
           (Finset.Ico (r.val + 1) d').attach.image
             fun x => ⟨x.val, (Finset.mem_Ico.mp x.property).2⟩ := by
@@ -362,10 +358,11 @@ private theorem abel_sum_terms_eq {d' m : ℕ} (hd' : 1 ≤ d') (S : Finset (Fin
         simp only [mem_filter, mem_univ, true_and, mem_image, mem_attach, Subtype.exists, mem_Ico]
         exact ⟨fun h => ⟨j.val, ⟨h, j.isLt⟩, rfl⟩, fun ⟨v, ⟨hv1, _⟩, heq⟩ => heq ▸ hv1⟩
       rw [heq, Finset.card_image_of_injective _ (fun a b h => Subtype.ext (congrArg Fin.val h)),
-        Finset.card_attach, Nat.card_Ico]
-    rw [← Finset.sum_filter, Finset.sum_const, hcard, nsmul_eq_mul, mul_comm,
-      Nat.cast_sub (by omega : r.val + 1 ≤ d')]
-    push_cast; ring
+        Finset.card_attach, Nat.card_Ico, Nat.cast_sub (by omega : r.val + 1 ≤ d')]
+      push_cast; ring
+    conv_lhs => arg 2; ext j; rw [hb0 j]
+    sum_ring [← hcard, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one,
+      Nat.cast_zero, mul_ite, mul_one, mul_zero, Fintype.card_fin]
 
 theorem abel_sum_identity {d' m : ℕ} (hd' : 1 ≤ d') (S : Finset (Fin m)) (hS : S.Nonempty)
     (b : Fin d' → ℝ) (idx : Fin m → Fin d') :
