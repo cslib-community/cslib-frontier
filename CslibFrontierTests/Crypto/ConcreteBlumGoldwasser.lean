@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.BlumGoldwasser.Concrete
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
@@ -54,16 +55,23 @@ private noncomputable def constGen77 : ℕ → ProbComp BlumDesc := fun _ => pur
 
 /-! ### 1. Concrete hybrid bounds and numerical `< 1` regimes -/
 
-example (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
+example (gen : ℕ → ProbComp BlumDesc)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (adversary : WordAdversary) (bit : Bool) (n : ℕ) :
+    (hpar : ∀ i : Fin 2,
+      Game.guessingAdvantage (rabinParityGame (fun m => ProbComp.eval (gen m))
+        (bgStepPredictor 2 i.val (fixedSeedAdv 2) true) 4) ≤ 1 / 64) :
     Game.advantage
-      (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary bit n))
-      (bgIdealPadGame k gen adversary n) ≤
-      5 / 2 ^ n + ∑ i : Fin k, Game.guessingAdvantage
-        (rabinParityGame (fun m => ProbComp.eval (gen m))
-          (bgStepPredictor k i.val adversary bit) n) :=
-  advantage_gameOn_bgIdealPadGame_le k gen hsize adversary bit n
+      (ProbComp.eval (gameOn (validMessages 2) (keyGen gen) encrypt (fixedSeedAdv 2) true 4))
+      (bgIdealPadGame 2 gen (fixedSeedAdv 2) 4) ≤ 11 / 32 ∧ (11 / 32 : ℝ≥0) < 1 := by
+  refine ⟨(advantage_gameOn_bgIdealPadGame_le 2 gen hsize (fixedSeedAdv 2) true 4).trans ?_,
+    by norm_num⟩
+  rw [Fin.sum_univ_two]
+  have h0 := hpar 0
+  have h1 := hpar 1
+  calc
+    5 / 2 ^ 4 + (Game.guessingAdvantage _ + Game.guessingAdvantage _)
+        ≤ 5 / 2 ^ 4 + (1 / 64 + 1 / 64) := add_le_add le_rfl (add_le_add h0 h1)
+    _ = 11 / 32 := by norm_num
 
 example (gen : ℕ → ProbComp BlumDesc)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -110,53 +118,58 @@ example (gen : ℕ → ProbComp BlumDesc)
   refine (add_le_add le_rfl hsum).trans_eq ?_
   norm_num
 
-example {Resource ParityRes : Type*} {k : ℕ} {gen : ℕ → ProbComp BlumDesc}
+example (gen : ℕ → ProbComp BlumDesc)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    {Within : ℕ → Resource → WordAdversary → Prop}
-    {ParityWithin : ℕ → ParityRes → (ℕ → (ℕ × ℕ) × List Bool → ProbComp Bool) → Prop}
-    {εPar : ℕ → ParityRes → ℝ≥0}
+    {ParityWithin : ℕ → ℕ → (ℕ → (ℕ × ℕ) × List Bool → ProbComp Bool) → Prop}
     (hParity : Game.IndistinguishableWithin
       (fun P n => rabinParityGame (fun m => ProbComp.eval (gen m)) P n)
-      (fun _ _ => Probability.PMF.uniformOfFintype Bool) ParityWithin εPar)
-    (bit : Bool) (projP : ℕ → ℕ → Resource → ParityRes)
-    (hproj : ∀ n r A, Within n r A →
-      ∀ i : Fin k, ParityWithin n (projP n i.val r) (bgStepPredictor k i.val A bit)) :
+      (fun _ _ => Probability.PMF.uniformOfFintype Bool) ParityWithin (fun n _ => 1 / 2 ^ n)) :
     Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt A bit n))
-      (fun A n => bgIdealPadGame k gen A n)
-      Within (fun n r => 5 / 2 ^ n + ∑ i : Fin k, εPar n (projP n i.val r)) :=
-  indistinguishableWithin_bgIdealPad_of_rabinParity hsize hParity bit projP hproj
+      (fun A n => ProbComp.eval (gameOn (validMessages 2) (keyGen gen) encrypt A true n))
+      (fun A n => bgIdealPadGame 2 gen A n)
+      (fun n (q : ℕ) A => ∀ i : Fin 2, ParityWithin n (q + 1) (bgStepPredictor 2 i.val A true))
+      (fun n _ => 7 / 2 ^ n) := by
+  have h := indistinguishableWithin_bgIdealPad_of_rabinParity (k := 2)
+    (Within := fun n (q : ℕ) A =>
+      ∀ i : Fin 2, ParityWithin n (q + 1) (bgStepPredictor 2 i.val A true))
+    hsize hParity true (fun _ _ q => q + 1) (fun _ _ _ hA i => hA i)
+  have hsum : ∀ n : ℕ, (5 : ℝ≥0) / 2 ^ n + ∑ _i : Fin 2, (1 : ℝ≥0) / 2 ^ n = 7 / 2 ^ n :=
+    fun n => by rw [Fin.sum_univ_two]; ring
+  simpa only [hsum] using h
 
-example {Resource ParityRes : Type*} {k : ℕ} {gen : ℕ → ProbComp BlumDesc}
+example (gen : ℕ → ProbComp BlumDesc)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    {Within : ℕ → Resource → WordAdversary → Prop}
-    {ParityWithin : ℕ → ParityRes → (ℕ → (ℕ × ℕ) × List Bool → ProbComp Bool) → Prop}
-    {εPar : ℕ → ParityRes → ℝ≥0}
+    {ParityWithin : ℕ → ℕ → (ℕ → (ℕ × ℕ) × List Bool → ProbComp Bool) → Prop}
     (hParity : Game.IndistinguishableWithin
       (fun P n => rabinParityGame (fun m => ProbComp.eval (gen m)) P n)
-      (fun _ _ => Probability.PMF.uniformOfFintype Bool) ParityWithin εPar)
-    (projP : Bool → ℕ → ℕ → Resource → ParityRes)
-    (hproj : ∀ n r A, Within n r A →
-      ∀ (b : Bool) (i : Fin k),
-        ParityWithin n (projP b n i.val r) (bgStepPredictor k i.val A b)) :
+      (fun _ _ => Probability.PMF.uniformOfFintype Bool) ParityWithin (fun n _ => 1 / 2 ^ n)) :
     Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt A false n))
-      (fun A n => ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt A true n))
-      Within (fun n r => 10 / 2 ^ n + ∑ b : Bool, ∑ i : Fin k, εPar n (projP b n i.val r)) :=
-  indistinguishableWithin_blumGoldwasser_of_rabinParity hsize hParity projP hproj
+      (fun A n => ProbComp.eval (gameOn (validMessages 2) (keyGen gen) encrypt A false n))
+      (fun A n => ProbComp.eval (gameOn (validMessages 2) (keyGen gen) encrypt A true n))
+      (fun n (q : ℕ) A =>
+        ∀ (b : Bool) (i : Fin 2), ParityWithin n (q + 1) (bgStepPredictor 2 i.val A b))
+      (fun n _ => 14 / 2 ^ n) := by
+  have h := indistinguishableWithin_blumGoldwasser_of_rabinParity (k := 2)
+    (Within := fun n (q : ℕ) A =>
+      ∀ (b : Bool) (i : Fin 2), ParityWithin n (q + 1) (bgStepPredictor 2 i.val A b))
+    hsize hParity (fun _ _ _ q => q + 1) (fun _ _ _ hA b i => hA b i)
+  have hsum : ∀ n : ℕ,
+      (10 : ℝ≥0) / 2 ^ n + ∑ _b : Bool, ∑ _i : Fin 2, (1 : ℝ≥0) / 2 ^ n = 14 / 2 ^ n :=
+    fun n => by rw [Fintype.sum_bool, Fin.sum_univ_two]; ring
+  simpa only [hsum] using h
 
-example {ParityRes : Type*} (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
+example (gen : ℕ → ProbComp BlumDesc)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    {ParityWithin : ℕ → ParityRes → (ℕ → (ℕ × ℕ) × List Bool → ProbComp Bool) → Prop}
-    {εPar : ℕ → ParityRes → ℝ≥0} (PolyParRes : (ℕ → ParityRes) → Prop)
+    {ParityWithin : ℕ → ℕ → (ℕ → (ℕ × ℕ) × List Bool → ProbComp Bool) → Prop}
     (hParity : Game.IndistinguishableWithin
       (fun P n => rabinParityGame (fun m => ProbComp.eval (gen m)) P n)
-      (fun _ _ => Probability.PMF.uniformOfFintype Bool) ParityWithin εPar)
+      (fun _ _ => Probability.PMF.uniformOfFintype Bool) ParityWithin (fun n _ => 1 / 2 ^ n))
     (hsched : ∀ P, Probability.IsPPTOn encRabinPredictorInput encBool (fun x => P x.1 x.2) →
-      ∃ r : ℕ → ParityRes, PolyParRes r ∧ ∀ᶠ n in Filter.atTop, ParityWithin n (r n) P)
-    (hneg : ∀ r : ℕ → ParityRes, PolyParRes r → Negligible (fun n => εPar n (r n))) :
-    INDCPAOn (validMessages k) encBits (keyGen gen) encrypt :=
-  indcpaOn_blumGoldwasser_of_rabinParityWithin k hsize PolyParRes hParity hsched hneg
+      ∃ r : ℕ → ℕ, (∃ B, ∀ n, r n ≤ B) ∧ ∀ᶠ n in Filter.atTop, ParityWithin n (r n) P) :
+    INDCPAOn (validMessages 2) encBits (keyGen gen) encrypt :=
+  indcpaOn_blumGoldwasser_of_rabinParityWithin (ParityRes := ℕ) 2 hsize
+    (fun r => ∃ B, ∀ n, r n ≤ B) hParity hsched
+    (fun _ _ => by simpa only [Nat.cast_one] using negligible_const_div_two_pow 1)
 
 /-! ### 2. Fixed-modulus necessity breaks on `N = 21` and `N = 77` -/
 
@@ -178,13 +191,19 @@ example : ¬ INDCPAOn (validMessages 4) encBits (keyGen constGen21) encrypt :=
 example : ¬ INDCPAOn (validMessages 2) encBits (keyGen constGen77) encrypt :=
   not_indcpaOn_blumGoldwasser_fixedModulus (d := d77) (k := 2) (by decide)
 
+private def queryWithin : ℕ → ℕ → WordAdversary → Prop :=
+  fun _ q A => ∀ m x s ct, (A.choose m x).IsQueryBounded q ∧ (A.guess m s ct).IsQueryBounded q
+
 example (n : ℕ) :
     ¬ Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (gameOn (validMessages 2) (keyGen constGen77) encrypt A false m))
-      (fun A m => ProbComp.eval (gameOn (validMessages 2) (keyGen constGen77) encrypt A true m))
-      (fun (_ : ℕ) (_ : Unit) A => WordAdversary.IsPPT A) (fun _ _ => 99 / 100) :=
-  not_indistinguishableWithin_fixedModulus (Resource := Unit) (d := d77) (k := 2) (by decide)
-    (fun hA => hA) (n := n) (r := ()) (by norm_num)
+      (fun A m => ProbComp.eval
+        (gameOn (validMessages 2) (keyGen fun _ => pure d77) encrypt A false m))
+      (fun A m => ProbComp.eval
+        (gameOn (validMessages 2) (keyGen fun _ => pure d77) encrypt A true m))
+      queryWithin (fun _ _ => 99 / 100) :=
+  not_indistinguishableWithin_fixedModulus (d := d77) (k := 2) (by decide) (n := n) (r := 0)
+    (fun _ _ _ _ => ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩)
+    (by norm_num)
 
 /-! ### 3. Structural ablations: fixed seed and zero mask -/
 
@@ -209,9 +228,10 @@ example (n : ℕ) :
         bgFixedSeedEncrypt A false m))
       (fun A m => ProbComp.eval (gameOn (validMessages 4) (keyGen constGen21)
         bgFixedSeedEncrypt A true m))
-      (fun (_ : ℕ) (_ : Unit) A => WordAdversary.IsPPT A) (fun _ _ => 3 / 4) :=
-  not_indistinguishableWithin_bgFixedSeedEncrypt (Resource := Unit) (k := 4) (by decide) constGen21
-    (fun hA => hA) (n := n) (r := ()) (by norm_num)
+      queryWithin (fun _ _ => 3 / 4) :=
+  not_indistinguishableWithin_bgFixedSeedEncrypt (k := 4) (by decide) constGen21 (n := n) (r := 0)
+    (fun _ _ _ _ => ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩)
+    (by norm_num)
 
 example : WordAdversary.IsPPT (zeroMaskAdv 4) := isPPT_zeroMaskAdv 4
 
@@ -234,9 +254,10 @@ example (n : ℕ) :
         bgZeroMaskEncrypt A false m))
       (fun A m => ProbComp.eval (gameOn (validMessages 4) (keyGen constGen77)
         bgZeroMaskEncrypt A true m))
-      (fun (_ : ℕ) (_ : Unit) A => WordAdversary.IsPPT A) (fun _ _ => 3 / 4) :=
-  not_indistinguishableWithin_bgZeroMaskEncrypt (Resource := Unit) (k := 4) (by decide) constGen77
-    (fun hA => hA) (n := n) (r := ()) (by norm_num)
+      queryWithin (fun _ _ => 3 / 4) :=
+  not_indistinguishableWithin_bgZeroMaskEncrypt (k := 4) (by decide) constGen77 (n := n) (r := 0)
+    (fun _ _ _ _ => ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩)
+    (by norm_num)
 
 /-! ### 4. Exact `5 / 8` partial-leakage break on the unablated scheme (`N = 21`, `n = 0`) -/
 

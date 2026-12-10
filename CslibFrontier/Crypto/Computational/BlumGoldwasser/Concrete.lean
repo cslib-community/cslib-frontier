@@ -290,11 +290,10 @@ private theorem eval_gameOn_deterministic {valid : ℕ → List Bool → List Bo
 private theorem not_indistinguishableWithin_of_adv_eq_one {Resource : Type*}
     {game0 game1 : WordAdversary → ℕ → Game}
     {Within : ℕ → Resource → WordAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (A : WordAdversary) (hA : A.IsPPT) (hsub : ∀ {m s B}, B.IsPPT → Within m s B)
-    {n : ℕ} {r : Resource}
+    (A : WordAdversary) {n : ℕ} {r : Resource} (hmem : Within n r A)
     (hadv : Game.advantage (game0 A n) (game1 A n) = 1) (hlt : ε n r < 1) :
     ¬ Game.IndistinguishableWithin game0 game1 Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r A (hsub hA) (hlt.trans_eq hadv.symm)
+  Game.IndistinguishableWithin.not_of_lt n r A hmem (hlt.trans_eq hadv.symm)
 
 private theorem not_indcpaOn_of_isPPT_adv_eq_one
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
@@ -312,7 +311,7 @@ private theorem advantage_pure_false_true :
 
 /-- Uniform strict-PPT distinguisher embedding secret prime factors `(d.p, d.q)` for a fixed Blum
 modulus `d : BlumDesc` and recovering bit `0` of any `k`-bit challenge plaintext (`1 ≤ k`). -/
-noncomputable def fixedModulusAdv (d : BlumDesc) (k : ℕ) : WordAdversary where
+@[expose] def fixedModulusAdv (d : BlumDesc) (k : ℕ) : WordAdversary where
   choose := fun _ _ =>
     pure ((List.replicate k false, List.replicate k true), encProd encNat encNat (d.p, d.q))
   guess := fun _ sk ct => pure ((decrypt sk ct).headD false)
@@ -365,11 +364,11 @@ theorem advantage_gameOn_fixedModulusAdv {d : BlumDesc} {k : ℕ} (hk : 1 ≤ k)
     eval_gameOn_fixedModulusAdv hk true n, advantage_pure_false_true]
 
 /-- Fixed-modulus key generation cannot satisfy `Game.IndistinguishableWithin` at any bound
-`< 1` admitting uniform strict-PPT word adversaries (`1 ≤ k`). -/
+`< 1` admitting `fixedModulusAdv d k` at `(n, r)` (`1 ≤ k`). -/
 theorem not_indistinguishableWithin_fixedModulus {Resource : Type*}
     {Within : ℕ → Resource → WordAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {d : BlumDesc} {k : ℕ} (hk : 1 ≤ k) (hsub : ∀ {m s B}, B.IsPPT → Within m s B)
-    {n : ℕ} {r : Resource} (hlt : ε n r < 1) :
+    {d : BlumDesc} {k : ℕ} (hk : 1 ≤ k) {n : ℕ} {r : Resource}
+    (hmem : Within n r (fixedModulusAdv d k)) (hlt : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
       (fun A m => ProbComp.eval
         (gameOn (validMessages k) (keyGen fun _ => pure d) encrypt A false m))
@@ -377,7 +376,7 @@ theorem not_indistinguishableWithin_fixedModulus {Resource : Type*}
         (gameOn (validMessages k) (keyGen fun _ => pure d) encrypt A true m))
       Within ε :=
   not_indistinguishableWithin_of_adv_eq_one (fixedModulusAdv d k)
-    (isPPT_fixedModulusAdv d k) hsub (advantage_gameOn_fixedModulusAdv hk n) hlt
+    hmem (advantage_gameOn_fixedModulusAdv hk n) hlt
 
 /-- **Necessity of growing modulus (`hsize`):** for any fixed `d : BlumDesc` and `1 ≤ k`,
 `INDCPAOn (validMessages k) encBits (keyGen fun _ => pure d) encrypt` is false. -/
@@ -400,7 +399,7 @@ random residue. -/
 
 /-- Uniform strict-PPT distinguisher against `bgFixedSeedEncrypt` (`1 ≤ k`): extracts `mask` and
 `ctBits` from the ciphertext and XORs `ctBits[0]` with `mask[0]`. -/
-noncomputable def fixedSeedAdv (k : ℕ) : WordAdversary where
+@[expose] def fixedSeedAdv (k : ℕ) : WordAdversary where
   choose := fun _ _ => pure ((List.replicate k false, List.replicate k true), [])
   guess := fun _ _ ct => pure ((dropDelimited (dropDelimited ct)).headD false ^^
     (undelimit ct).headD false)
@@ -484,11 +483,11 @@ theorem advantage_bgFixedSeedEncrypt {k : ℕ} (hk : 1 ≤ k) (gen : ℕ → Pro
     eval_gameOn_bgFixedSeed hk gen true n, advantage_pure_false_true]
 
 /-- `bgFixedSeedEncrypt` cannot satisfy `Game.IndistinguishableWithin` at any bound `< 1`
-admitting uniform strict-PPT word adversaries (`1 ≤ k`). -/
+admitting `fixedSeedAdv k` at `(n, r)` (`1 ≤ k`). -/
 theorem not_indistinguishableWithin_bgFixedSeedEncrypt {Resource : Type*}
     {Within : ℕ → Resource → WordAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {k : ℕ} (hk : 1 ≤ k) (gen : ℕ → ProbComp BlumDesc)
-    (hsub : ∀ {m s B}, B.IsPPT → Within m s B) {n : ℕ} {r : Resource} (hlt : ε n r < 1) :
+    {k : ℕ} (hk : 1 ≤ k) (gen : ℕ → ProbComp BlumDesc) {n : ℕ} {r : Resource}
+    (hmem : Within n r (fixedSeedAdv k)) (hlt : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
       (fun A m => ProbComp.eval
         (gameOn (validMessages k) (keyGen gen) bgFixedSeedEncrypt A false m))
@@ -496,7 +495,7 @@ theorem not_indistinguishableWithin_bgFixedSeedEncrypt {Resource : Type*}
         (gameOn (validMessages k) (keyGen gen) bgFixedSeedEncrypt A true m))
       Within ε :=
   not_indistinguishableWithin_of_adv_eq_one (fixedSeedAdv k)
-    (isPPT_fixedSeedAdv k) hsub (advantage_bgFixedSeedEncrypt hk gen n) hlt
+    hmem (advantage_bgFixedSeedEncrypt hk gen n) hlt
 
 /-- **Necessity of fresh seed sampling:** omitting seed randomness (`s₀ = 1`) breaks `INDCPAOn`
 for every key generator `gen` (`1 ≤ k`). -/
@@ -517,7 +516,7 @@ sets the Goldreich–Levin inner-product mask to all `false`. -/
   return encProd encBits (encProd encNat encBits) (mask, res.1, res.2)
 
 /-- Uniform strict-PPT distinguisher against `bgZeroMaskEncrypt` (`1 ≤ k`): outputs `ctBits[0]`. -/
-noncomputable def zeroMaskAdv (k : ℕ) : WordAdversary where
+@[expose] def zeroMaskAdv (k : ℕ) : WordAdversary where
   choose := fun _ _ => pure ((List.replicate k false, List.replicate k true), [])
   guess := fun _ _ ct => pure ((dropDelimited (dropDelimited ct)).headD false)
 
@@ -571,11 +570,11 @@ theorem advantage_bgZeroMaskEncrypt {k : ℕ} (hk : 1 ≤ k) (gen : ℕ → Prob
     eval_gameOn_bgZeroMask hk gen true n, advantage_pure_false_true]
 
 /-- `bgZeroMaskEncrypt` cannot satisfy `Game.IndistinguishableWithin` at any bound `< 1`
-admitting uniform strict-PPT word adversaries (`1 ≤ k`). -/
+admitting `zeroMaskAdv k` at `(n, r)` (`1 ≤ k`). -/
 theorem not_indistinguishableWithin_bgZeroMaskEncrypt {Resource : Type*}
     {Within : ℕ → Resource → WordAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {k : ℕ} (hk : 1 ≤ k) (gen : ℕ → ProbComp BlumDesc)
-    (hsub : ∀ {m s B}, B.IsPPT → Within m s B) {n : ℕ} {r : Resource} (hlt : ε n r < 1) :
+    {k : ℕ} (hk : 1 ≤ k) (gen : ℕ → ProbComp BlumDesc) {n : ℕ} {r : Resource}
+    (hmem : Within n r (zeroMaskAdv k)) (hlt : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
       (fun A m => ProbComp.eval
         (gameOn (validMessages k) (keyGen gen) bgZeroMaskEncrypt A false m))
@@ -583,7 +582,7 @@ theorem not_indistinguishableWithin_bgZeroMaskEncrypt {Resource : Type*}
         (gameOn (validMessages k) (keyGen gen) bgZeroMaskEncrypt A true m))
       Within ε :=
   not_indistinguishableWithin_of_adv_eq_one (zeroMaskAdv k)
-    (isPPT_zeroMaskAdv k) hsub (advantage_bgZeroMaskEncrypt hk gen n) hlt
+    hmem (advantage_bgZeroMaskEncrypt hk gen n) hlt
 
 /-- **Necessity of the Goldreich–Levin mask:** zeroing `mask` breaks `INDCPAOn` for every key
 generator `gen` (`1 ≤ k`), even under `RabinOneWay` / `FactoringHard`. -/
@@ -597,7 +596,7 @@ theorem not_indcpaOn_bgZeroMaskEncrypt {k : ℕ} (hk : 1 ≤ k) (gen : ℕ → P
 /-- Uniform strict-PPT partial-leakage adversary for `1`-bit challenges against the unablated
 `encrypt` scheme: checks whether `finalState = 1` and recovers `m[0] = ctBits[0] ^^ mask[0]`
 whenever that event occurs, outputting `false` otherwise. -/
-noncomputable def partialStateOneAdv : WordAdversary where
+@[expose] def partialStateOneAdv : WordAdversary where
   choose := fun _ _ => pure (([false], [true]), [])
   guess := fun _ _ ct =>
     let rest := dropDelimited ct
