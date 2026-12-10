@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
 
 /-!
 # Computable source width for the callable fixed-prime solver

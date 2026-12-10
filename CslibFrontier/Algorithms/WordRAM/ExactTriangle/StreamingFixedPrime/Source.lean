@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.StrideOmega
