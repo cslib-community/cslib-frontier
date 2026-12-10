@@ -173,7 +173,8 @@ example {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in Filter.atTop, Real.logb (Fintype.card Bool) #(repetition n) ≤
       (1 - Fintype.card Bool / (Fintype.card Bool - 1) * (1 / 2) + ε) *
         Fintype.card (Fin (n + 1)) :=
-  eventually_logb_card_le_of_le_hammingDist (ιs := fun n => Fin (n + 1)) (by norm_num)
+  eventually_logb_card_le_of_le_hammingDist (ιs := fun n => Fin (n + 1))
+    (Filter.Eventually.of_forall fun _ => by simp [repetition]) (by norm_num)
     (by norm_num)
     (fun n x hx y hy hxy => by
       rw [hammingDist_repetition n x hx y hy hxy, Fintype.card_fin]

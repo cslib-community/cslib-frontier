@@ -18,8 +18,8 @@ Concrete tightness, boundary, and instantiation witnesses for
 
 * Tight `k = 2` separating-system witness on `Fin 4 → Fin 2` matching
   `fredman_komlos_separating_lower_bound` with equality (`log₂ 4 / log₂ 2 = 2`).
-* Empty-domain (`Fin 0`) boundary witnesses for `descFactorial_div_pow_le_of_isPerfectHashFamily`
-  and `fredman_komlos_separating_lower_bound`.
+* Defined boundary (`|α| = k - 1`) witnesses for
+  `descFactorial_div_pow_le_of_isPerfectHashFamily` and `fredman_komlos_separating_lower_bound`.
 * Concrete instantiations of `volumetric_lower_bound_isPerfectHashFamily`,
   `fredman_komlos_triple_lower_bound`, `fredman_komlos_minimal_perfectHashFamily`,
   `fredman_komlos_perfectHashFamily_concrete`, and `fredman_komlos_minimal_description_bits`
@@ -78,15 +78,16 @@ example :
   refine ⟨hP, hcard, fredman_komlos_separating_lower_bound (by decide) hP, ?_⟩
   simp only [Fintype.card_fin, Nat.cast_ofNat, hcard, hlog4, hlog2, div_one]
 
-/-- Empty-domain boundary witness: `descFactorial_div_pow_le_of_isPerfectHashFamily` and
-`fredman_komlos_separating_lower_bound` hold on `Fin 0` without domain-size hypotheses. -/
+/-- Defined boundary witness (`|α| = k - 1 = 1`): `descFactorial_div_pow_le_of_isPerfectHashFamily`
+and `fredman_komlos_separating_lower_bound` hold at the threshold `Fin 1` without invoking `0 / 0`
+or `log₂ 0`. -/
 example :
-    ((Fintype.card (Fin 0)).descFactorial 2 : ℝ) / (Fintype.card (Fin 0) : ℝ) ^ 2 ≤
-      ((∅ : Finset (Fin 0 → Fin 2)).card : ℝ) *
+    ((Fintype.card (Fin 1)).descFactorial 2 : ℝ) / (Fintype.card (Fin 1) : ℝ) ^ 2 ≤
+      ((∅ : Finset (Fin 1 → Fin 2)).card : ℝ) *
         (((Fintype.card (Fin 2)).descFactorial 2 : ℝ) / (Fintype.card (Fin 2) : ℝ) ^ 2) ∧
-    Real.logb 2 (Fintype.card (Fin 0) : ℝ) / Real.logb 2 (Fintype.card (Fin 2) : ℝ) ≤
-      ((∅ : Finset (Fin 0 → Fin 2)).card : ℝ) := by
-  have hP : IsPerfectHashFamily (∅ : Finset (Fin 0 → Fin 2)) 2 := by
+    Real.logb 2 (Fintype.card (Fin 1) : ℝ) / Real.logb 2 (Fintype.card (Fin 2) : ℝ) ≤
+      ((∅ : Finset (Fin 1 → Fin 2)).card : ℝ) := by
+  have hP : IsPerfectHashFamily (∅ : Finset (Fin 1 → Fin 2)) 2 := by
     intro S hS
     have hle := Finset.card_le_univ S
     simp only [Fintype.card_fin] at hle
@@ -104,15 +105,15 @@ example :
   · simpa only [Fintype.card_fin, Nat.cast_ofNat] using
       volumetric_lower_bound_isPerfectHashFamily (by decide) hP
   · simpa only [Fintype.card_fin, Nat.reduceSub, Nat.cast_ofNat] using
-      fredman_komlos_triple_lower_bound (Fintype.card_fin 3) hP
+      fredman_komlos_triple_lower_bound (by decide) (Fintype.card_fin 3) hP
 
 /-- Exact minimal Fredman–Komlós bound instantiated on `perfectHashFamily 20 4`. -/
 example :
     (((20 : ℕ).descFactorial 3 : ℝ) / (20 : ℝ) ^ 3) * ((4 : ℝ) ^ 3 / ((4 : ℕ).factorial : ℝ)) *
         Real.logb 2 (18 : ℝ) ≤
       ((perfectHashFamily 20 4).card : ℝ) := by
-  have h := fredman_komlos_minimal_perfectHashFamily (k := 4) (by decide) (Fintype.card_fin 4)
-    (isPerfectHashFamily_perfectHashFamily 20 4 (by decide))
+  have h := fredman_komlos_minimal_perfectHashFamily (k := 4) (by decide) (by decide)
+    (Fintype.card_fin 4) (isPerfectHashFamily_perfectHashFamily 20 4 (by decide))
   simpa only [Fintype.card_fin, Nat.reduceSub, Nat.cast_ofNat] using h
 
 /-- Concrete exponential-in-`k`, logarithmic-in-`n` lower bound on `perfectHashFamily 100 3`. -/
