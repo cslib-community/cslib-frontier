@@ -2203,6 +2203,13 @@ Journal of the ACM 21(3), 403–424, 1974. https://doi.org/10.1145/321832.321839
 The manual attributes the incompleteness theorem for program-size complexity to it, following the customary attribution; its theorem numbers and the exact form of its bound are unverified.
 The Lean docstrings also cite the textbook treatment in Li and Vitányi, *An Introduction to Kolmogorov Complexity and Its Applications*, 4th edition (Springer, 2019), Chapter 2; the section and theorem locator within that chapter was not checked.
 
+<a id="chakaravarthyroy2006"></a>
+## chakaravarthyroy2006
+
+Venkatesan T. Chakaravarthy and Sambuddha Roy.
+"Oblivious Symmetric Alternation."
+*STACS 2006, 23rd Annual Symposium on Theoretical Aspects of Computer Science*, Lecture Notes in Computer Science 3884, 230–241, Springer, 2006. https://doi.org/10.1007/11672142_18 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+
 <a id="chakrabarti25"></a>
 ## chakrabarti25
 
@@ -3808,6 +3815,13 @@ Frank Fussenegger and Harold N. Gabow.
 *Journal of the ACM* 26(2), 227–238, 1979. https://doi.org/10.1145/322123.322126 . Bibliographic metadata from secondary records, checked on 2026-11-29.
 The primary text was not inspected.
 [Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorithms/Lean/Query/Select/LowerBound.lean) formalizes the counting and crucial-comparison selection lower bound `max (k + ⌈log₂ C(n, k + 1)⌉) (n - 1 - k + ⌈log₂ C(n, k)⌉)` (`SelectsRankOn.exists_fusseneggerGabow_le_countQueries`), following the customary attribution; exact theorem numbering in the paper is unverified.
+
+<a id="gajulapallilivolkovich2024"></a>
+## gajulapallilivolkovich2024
+
+Karthik Gajulapalli, Zeyong Li, and Ilya Volkovich.
+"Oblivious Complexity Classes Revisited: Lower Bounds and Hierarchies."
+*44th IARCS Annual Conference on Foundations of Software Technology and Theoretical Computer Science (FSTTCS 2024)*, LIPIcs 323, 23:1–23:19, 2024. https://doi.org/10.4230/LIPIcs.FSTTCS.2024.23 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 
 <a id="gal2001"></a>
 ## gal2001

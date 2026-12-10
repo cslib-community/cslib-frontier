@@ -870,6 +870,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.DataStructure.VanEmdeBoas.Successor
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
 public import CslibFrontier.DataStructure.Rope.Split
+public import CslibFrontier.Computability.Complexity.Classes.S2P.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayTheorem
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Blocks
@@ -1588,6 +1589,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.
 public import CslibFrontier.Foundations.Analysis.Convex.ApproximateCaratheodory
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Random
 public import CslibFrontier.Crypto.Computational.Kilian.Knowledge
+public import CslibFrontier.Computability.Complexity.Classes.O2P
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefixData
@@ -9740,6 +9742,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PC
 public import CslibFrontier.Probability.Spread.Exceptional
 public import CslibFrontier.Logics.Propositional.DNF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
+public import CslibFrontier.Computability.Complexity.Classes.O2P.ChakaravarthyRoy
 public import CslibFrontier.Tactic.SumMatch
 public import CslibFrontier.Probability.Extractor.ResilientTwoSource
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Enumeration
