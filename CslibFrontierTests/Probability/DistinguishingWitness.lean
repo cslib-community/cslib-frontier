@@ -16,9 +16,10 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 * **Bounded dither.** Noise that stays within `s` of its mean is sub-Gaussian with parameter `s²`
   by Hoeffding's lemma (`ProbabilityTheory.hasSubgaussianMGF_of_mem_Icc`), so the nearest-mean
   test reaches advantage `1 - 2 δ` once `8 s² ln (1 / δ) ≤ N Δ²`, whatever the law of the noise.
-* **The bracket in numbers.** The scalar Gaussian example of `CslibFrontierTests/Probability/Distinguishing`
-  (amplitude `a = Δ = 10⁻⁵`, variance `σ² = 10⁻⁶`): advantage `1/2` (`δ = 1/4`) needs at least
-  `10⁴` traces for every test, and `111000` traces suffice for the nearest-mean test.
+* **The bracket in numbers.** The scalar Gaussian example of
+  `CslibFrontierTests/Probability/Distinguishing` (amplitude `a = Δ = 10⁻⁵`, variance
+  `σ² = 10⁻⁶`): advantage `1/2` (`δ = 1/4`) needs at least `10⁴` traces for every test, and
+  `111000` traces suffice for the nearest-mean test.
 -/
 
 namespace Cslib.Probability.DistinguishingWitnessTests
