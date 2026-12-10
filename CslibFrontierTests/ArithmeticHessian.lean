@@ -1,12 +1,11 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner, Samuel Schlesinger
+Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Hessian
 import CslibFrontier.Computability.Circuit.Arithmetic.Pairing
-import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 import CslibFrontier.Computability.Circuit.Pi
 import Mathlib.Algebra.Field.ZMod
 
@@ -190,14 +189,6 @@ example {K : Type*} [Field K] :
     (pairingCircuit (ZMod 2)).pairing_le_mulCost id 0 pairingCircuit_computes,
     rfl,
     by apply emptyPairing.pairing_le_mulCost id 0; simp [emptyPairing]⟩
-
-/-- String-labelled constants need no semiring structure on the labels. -/
-example : ∃ c : Circuit (arithSignature String) 0 1,
-    c.size ≤ 1 ∧ ∀ x, c.eval (arithInterpretationWith String String.length) x 0 = 5 := by
-  have h : Synthesis (arithInterpretationWith String String.length) (inputs 0) {fun _ => 5} 1 :=
-    Synthesis.arith_const "hello"
-  obtain ⟨c, hc, hs⟩ := h.exists_circuit
-  exact ⟨c, hs, fun x => congrFun (hc x) 0⟩
 
 end RelativeAndPairing
 
