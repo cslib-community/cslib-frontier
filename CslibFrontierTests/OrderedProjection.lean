@@ -412,12 +412,9 @@ private theorem lexRank_pair3 (a b : Fin 3) :
   simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.rev, Fin.val_zero, Fin.val_one]
   lia
 
-/-- Guard-vocabulary `succ` and `QFNumeric.onFullTuple 2` on `Fin 3` (`succ`, `≤`, `0`, `max`). -/
+/-- Guard-vocabulary `succ` and `QFNumeric.onFullTuple 2` carry/boundary checks on `Fin 3`. -/
 example (y : Fin 2 → Fin 3) :
     let σ : qfNumericLanguage.Formula (Fin 2) := QFNumeric.succ (.var 0) (.var 1)
-    let φle : qfNumericLanguage.Formula (Fin 2) := QFNumeric.le (.var 0) (.var 1)
-    let φzero : qfNumericLanguage.Formula (Fin 1) := Term.equal (.var 0) QFNumeric.zero
-    let φmax : qfNumericLanguage.Formula (Fin 1) := Term.equal (.var 0) QFNumeric.max
     Formula.Realize (toNumeric σ) (![1, 2] : Fin 2 → Fin 3) ∧
     ¬Formula.Realize (toNumeric σ) (![2, 0] : Fin 2 → Fin 3) ∧
     (QFNumeric.onFullTuple 2 σ).IsQF ∧
@@ -426,23 +423,9 @@ example (y : Fin 2 → Fin 3) :
     ¬(QFNumeric.onFullTuple 2 σ).Realize
       (fun p => (![![0, 1], ![1, 0] ] : Fin 2 → Fin 2 → Fin 3) p.1 p.2) ∧
     ¬(QFNumeric.onFullTuple 2 σ).Realize
-      (fun p => (![![2, 2], y] : Fin 2 → Fin 2 → Fin 3) p.1 p.2) ∧
-    (QFNumeric.onFullTuple 2 φle).Realize
-      (fun p => (![![0, 2], ![1, 0] ] : Fin 2 → Fin 2 → Fin 3) p.1 p.2) ∧
-    ¬(QFNumeric.onFullTuple 2 φle).Realize
-      (fun p => (![![1, 0], ![0, 2] ] : Fin 2 → Fin 2 → Fin 3) p.1 p.2) ∧
-    (QFNumeric.onFullTuple 2 φzero).Realize (fun p => (![0, 0] : Fin 2 → Fin 3) p.2) ∧
-    ¬(QFNumeric.onFullTuple 2 φzero).Realize (fun p => (![0, 1] : Fin 2 → Fin 3) p.2) ∧
-    (QFNumeric.onFullTuple 2 φmax).Realize (fun p => (![2, 2] : Fin 2 → Fin 3) p.2) ∧
-    ¬(QFNumeric.onFullTuple 2 φmax).Realize (fun p => (![2, 1] : Fin 2 → Fin 3) p.2) := by
+      (fun p => (![![2, 2], y] : Fin 2 → Fin 2 → Fin 3) p.1 p.2) := by
   have hqf : (QFNumeric.succ (.var 0) (.var 1) : qfNumericLanguage.Formula (Fin 2)).IsQF :=
     (QFNumeric.isAtomic_succ _ _).isQF
-  have hle : (QFNumeric.le (.var 0) (.var 1) : qfNumericLanguage.Formula (Fin 2)).IsQF :=
-    (QFNumeric.isAtomic_le _ _).isQF
-  have hzero : (Term.equal (.var 0) QFNumeric.zero : qfNumericLanguage.Formula (Fin 1)).IsQF :=
-    (BoundedFormula.IsAtomic.equal _ _).isQF
-  have hmax : (Term.equal (.var 0) QFNumeric.max : qfNumericLanguage.Formula (Fin 1)).IsQF :=
-    (BoundedFormula.IsAtomic.equal _ _).isQF
   let : Fact (2 ≤ 3 ^ 2) := ⟨by decide⟩
   refine ⟨by
       simp only [realize_toNumeric_formula, QFNumeric.realize_succ, Term.realize_var]
@@ -450,7 +433,7 @@ example (y : Fin 2 → Fin 3) :
     by
       simp only [realize_toNumeric_formula, QFNumeric.realize_succ, Term.realize_var]
       decide,
-    QFNumeric.isQF_onFullTuple hqf, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    QFNumeric.isQF_onFullTuple hqf, ?_, ?_, ?_⟩
   · rw [QFNumeric.realize_onFullTuple hqf _ two_pos, QFNumeric.realize_succ]
     simp only [Term.realize_var, Matrix.cons_val_zero, Matrix.cons_val_one]
     change lexRank (![0, 2] : Fin 2 → Fin 3) + 1 = lexRank (![1, 0] : Fin 2 → Fin 3)
@@ -468,6 +451,28 @@ example (y : Fin 2 → Fin 3) :
     have hy := lexRank_lt y
     dsimp only [Fin.val_two]
     lia
+
+/-- `QFNumeric.onFullTuple 2` checks for `≤`, `0`, and `max` on `Fin 3`. -/
+example :
+    let φle : qfNumericLanguage.Formula (Fin 2) := QFNumeric.le (.var 0) (.var 1)
+    let φzero : qfNumericLanguage.Formula (Fin 1) := Term.equal (.var 0) QFNumeric.zero
+    let φmax : qfNumericLanguage.Formula (Fin 1) := Term.equal (.var 0) QFNumeric.max
+    (QFNumeric.onFullTuple 2 φle).Realize
+      (fun p => (![![0, 2], ![1, 0] ] : Fin 2 → Fin 2 → Fin 3) p.1 p.2) ∧
+    ¬(QFNumeric.onFullTuple 2 φle).Realize
+      (fun p => (![![1, 0], ![0, 2] ] : Fin 2 → Fin 2 → Fin 3) p.1 p.2) ∧
+    (QFNumeric.onFullTuple 2 φzero).Realize (fun p => (![0, 0] : Fin 2 → Fin 3) p.2) ∧
+    ¬(QFNumeric.onFullTuple 2 φzero).Realize (fun p => (![0, 1] : Fin 2 → Fin 3) p.2) ∧
+    (QFNumeric.onFullTuple 2 φmax).Realize (fun p => (![2, 2] : Fin 2 → Fin 3) p.2) ∧
+    ¬(QFNumeric.onFullTuple 2 φmax).Realize (fun p => (![2, 1] : Fin 2 → Fin 3) p.2) := by
+  have hle : (QFNumeric.le (.var 0) (.var 1) : qfNumericLanguage.Formula (Fin 2)).IsQF :=
+    (QFNumeric.isAtomic_le _ _).isQF
+  have hzero : (Term.equal (.var 0) QFNumeric.zero : qfNumericLanguage.Formula (Fin 1)).IsQF :=
+    (BoundedFormula.IsAtomic.equal _ _).isQF
+  have hmax : (Term.equal (.var 0) QFNumeric.max : qfNumericLanguage.Formula (Fin 1)).IsQF :=
+    (BoundedFormula.IsAtomic.equal _ _).isQF
+  let : Fact (2 ≤ 3 ^ 2) := ⟨by decide⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [QFNumeric.realize_onFullTuple hle _ two_pos, QFNumeric.realize_le]
     simp only [Term.realize_var, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.le_def]
     change lexRank (![0, 2] : Fin 2 → Fin 3) ≤ lexRank (![1, 0] : Fin 2 → Fin 3)
@@ -617,93 +622,94 @@ private theorem relMap_complementMap (M : Ordered.Structure Language.graph) (a b
   refine and_congr Iff.rfl (not_congr (iff_of_eq (congrArg (RelMap Language.adj) ?_)))
   funext i; exact hcoord i
 
-/-- Double off-diagonal complement erases diagonal loops on `Fin 3`, and `copyMap ∘ complementMap`
-evaluates at rank `5` (`![1, 2]`) and diagonal rank `0`. -/
+/-- Double off-diagonal complement erases diagonal loops on `Fin 3`. -/
 example :
-    (∃ K : FullTupleInterpretation Language.graph Language.graph 1, K.IsProjection ∧
+    ∃ K : FullTupleInterpretation Language.graph Language.graph 1, K.IsProjection ∧
       (letI := graphStructure 3 (fun a b => (a = 1 ∧ b = 2) ∨ (a = 1 ∧ b = 1))
        (K.rel Language.adj).Realize (fun p => (![1, 2] : Fin 2 → Fin 3) p.1) ∧
        ¬(K.rel Language.adj).Realize (fun p => (![2, 1] : Fin 2 → Fin 3) p.1) ∧
-       ¬(K.rel Language.adj).Realize (fun _ => (1 : Fin 3)))) ∧
-    (let a12 (M : Ordered.Structure Language.graph) (hM : M.size = 3) :
-        (copyMap ∘ complementMap) M :=
-       pairElt (complementMap M)
-         (Fin.cast (size_complementMap M).symm ⟨1, by lia⟩)
-         (Fin.cast (size_complementMap M).symm ⟨2, by lia⟩)
-     let a00 : (copyMap ∘ complementMap) noEdges :=
-       pairElt (complementMap noEdges)
-         (Fin.cast (size_complementMap noEdges).symm ⟨0, by decide⟩)
-         (Fin.cast (size_complementMap noEdges).symm ⟨0, by decide⟩)
-     (a12 edge12 rfl).val = 5 ∧
-     ¬RelMap (M := (copyMap ∘ complementMap) edge12) uRel ![a12 edge12 rfl] ∧
-     RelMap (M := (copyMap ∘ complementMap) noEdges) uRel ![a12 noEdges rfl] ∧
-     ¬RelMap (M := (copyMap ∘ complementMap) noEdges) uRel ![a00]) := by
-  refine ⟨?_, ?_⟩
-  · obtain ⟨K, hK, hKrel⟩ := FullTupleInterpretation.IsProjection.comp
-      isQFProjection_complement.isProjection one_pos isQFProjection_complement.isProjection
-    have hspec : ∀ {n : ℕ} [Fact (2 ≤ n)] (E : Fin n → Fin n → Prop) (a b : Fin n),
-        letI := graphStructure n E
-        (K.rel Language.adj).Realize (fun p => (![a, b] : Fin 2 → Fin n) p.1) ↔ a ≠ b ∧ E a b := by
-      intro n _ E a b
-      let := graphStructure n E
-      let v : Fin 2 → Fin 1 → Fin 1 → Fin n := fun i _ _ => (![a, b] : Fin 2 → Fin n) i
-      have hv : (fun p : Fin 2 × Fin (1 * 1) => (![a, b] : Fin 2 → Fin n) p.1) =
-          fun p => flattenTuple (v p.1) p.2 := by
-        funext ⟨i, _⟩
-        rfl
-      rw [hKrel, hv, complement.realize_comp_rel complement one_pos Language.adj v]
-      let := complement.inputStructure (n := n)
-      let : Fact (2 ≤ n ^ 1) := ⟨FullTupleInterpretation.two_le_pow (n := n) one_pos⟩
-      rw [realize_complement]
-      have hlex (i : Fin 2) :
-          lexEquiv (v i 0) = Fin.cast (pow_one n).symm ((![a, b] : Fin 2 → Fin n) i) := by
-        apply Fin.ext
-        change lexRank (v i 0) = ((![a, b] : Fin 2 → Fin n) i).val
-        rw [lexRank_apply, Fin.sum_univ_one]
-        simp only [v, Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, mul_one]
-      have hneq : (lexEquiv (v 0 0) ≠ lexEquiv (v 1 0)) ↔ a ≠ b := by
-        rw [hlex 0, hlex 1]
-        exact ⟨fun h hab => h (congrArg _ hab), fun h h' => h (Fin.cast_injective _ h')⟩
-      have hadj : RelMap Language.adj (fun i : Fin 2 => lexEquiv (v i 0)) ↔ (a ≠ b ∧ ¬E a b) := by
-        change (complement.rel Language.adj).Realize
-          (fun p : Fin 2 × Fin 1 => lexEquiv.symm (lexEquiv (v p.1 0)) p.2) ↔ _
-        simp only [Equiv.symm_apply_apply]
-        rw [realize_complement, relMap_graphStructure]
-        rfl
-      rw [hneq, hadj]
-      by_cases hab : a = b
-      · simp only [hab, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true]
-      · simp only [hab, ne_eq, not_false_eq_true, true_and, Classical.not_not]
-    refine ⟨K, hK, ?_⟩
-    let E : Fin 3 → Fin 3 → Prop := fun a b => (a = 1 ∧ b = 2) ∨ (a = 1 ∧ b = 1)
-    have h12 := hspec E 1 2
-    have h21 := hspec E 2 1
-    have h11 := hspec E 1 1
-    have hdiag : (fun _ : Fin 2 × Fin 1 => (1 : Fin 3)) =
-        (fun p => (![1, 1] : Fin 2 → Fin 3) p.1) := by
+       ¬(K.rel Language.adj).Realize (fun _ => (1 : Fin 3))) := by
+  obtain ⟨K, hK, hKrel⟩ := FullTupleInterpretation.IsProjection.comp
+    isQFProjection_complement.isProjection one_pos isQFProjection_complement.isProjection
+  have hspec : ∀ {n : ℕ} [Fact (2 ≤ n)] (E : Fin n → Fin n → Prop) (a b : Fin n),
+      letI := graphStructure n E
+      (K.rel Language.adj).Realize (fun p => (![a, b] : Fin 2 → Fin n) p.1) ↔ a ≠ b ∧ E a b := by
+    intro n _ E a b
+    let := graphStructure n E
+    let v : Fin 2 → Fin 1 → Fin 1 → Fin n := fun i _ _ => (![a, b] : Fin 2 → Fin n) i
+    have hv : (fun p : Fin 2 × Fin (1 * 1) => (![a, b] : Fin 2 → Fin n) p.1) =
+        fun p => flattenTuple (v p.1) p.2 := by
       funext ⟨i, _⟩
-      fin_cases i <;> rfl
-    let := graphStructure 3 E
-    exact ⟨h12.mpr (by decide), mt h21.mp (by decide), by
-      rw [hdiag]
-      exact mt h11.mp (by decide)⟩
-  · dsimp only [Function.comp_apply]
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · change lexRank ![Fin.cast (size_complementMap edge12).symm ⟨1, by decide⟩,
-        Fin.cast (size_complementMap edge12).symm ⟨2, by decide⟩] = 5
-      rw [lexRank_apply, Fin.sum_univ_two]
-      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.val_cast, size_complementMap,
-        Fin.rev, Fin.val_zero, Fin.val_one]
-      decide
-    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
-      dsimp only [edge12, graphOn]
-      decide
-    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
-      dsimp only [noEdges, graphOn]
-      decide
-    · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
-      dsimp only [noEdges, graphOn]
-      decide
+      rfl
+    rw [hKrel, hv, complement.realize_comp_rel complement one_pos Language.adj v]
+    let := complement.inputStructure (n := n)
+    let : Fact (2 ≤ n ^ 1) := ⟨FullTupleInterpretation.two_le_pow (n := n) one_pos⟩
+    rw [realize_complement]
+    have hlex (i : Fin 2) :
+        lexEquiv (v i 0) = Fin.cast (pow_one n).symm ((![a, b] : Fin 2 → Fin n) i) := by
+      apply Fin.ext
+      change lexRank (v i 0) = ((![a, b] : Fin 2 → Fin n) i).val
+      rw [lexRank_apply, Fin.sum_univ_one]
+      simp only [v, Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, mul_one]
+    have hneq : (lexEquiv (v 0 0) ≠ lexEquiv (v 1 0)) ↔ a ≠ b := by
+      rw [hlex 0, hlex 1]
+      exact ⟨fun h hab => h (congrArg _ hab), fun h h' => h (Fin.cast_injective _ h')⟩
+    have hadj : RelMap Language.adj (fun i : Fin 2 => lexEquiv (v i 0)) ↔ (a ≠ b ∧ ¬E a b) := by
+      change (complement.rel Language.adj).Realize
+        (fun p : Fin 2 × Fin 1 => lexEquiv.symm (lexEquiv (v p.1 0)) p.2) ↔ _
+      simp only [Equiv.symm_apply_apply]
+      rw [realize_complement, relMap_graphStructure]
+      rfl
+    rw [hneq, hadj]
+    by_cases hab : a = b
+    · simp only [hab, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true]
+    · simp only [hab, ne_eq, not_false_eq_true, true_and, Classical.not_not]
+  refine ⟨K, hK, ?_⟩
+  let E : Fin 3 → Fin 3 → Prop := fun a b => (a = 1 ∧ b = 2) ∨ (a = 1 ∧ b = 1)
+  have h12 := hspec E 1 2
+  have h21 := hspec E 2 1
+  have h11 := hspec E 1 1
+  have hdiag : (fun _ : Fin 2 × Fin 1 => (1 : Fin 3)) =
+      (fun p => (![1, 1] : Fin 2 → Fin 3) p.1) := by
+    funext ⟨i, _⟩
+    fin_cases i <;> rfl
+  let := graphStructure 3 E
+  exact ⟨h12.mpr (by decide), mt h21.mp (by decide), by
+    rw [hdiag]
+    exact mt h11.mp (by decide)⟩
+
+/-- `copyMap ∘ complementMap` evaluates at rank `5` (`![1, 2]`) and diagonal rank `0`. -/
+example :
+    let a12 (M : Ordered.Structure Language.graph) (hM : M.size = 3) :
+        (copyMap ∘ complementMap) M :=
+      pairElt (complementMap M)
+        (Fin.cast (size_complementMap M).symm ⟨1, by lia⟩)
+        (Fin.cast (size_complementMap M).symm ⟨2, by lia⟩)
+    let a00 : (copyMap ∘ complementMap) noEdges :=
+      pairElt (complementMap noEdges)
+        (Fin.cast (size_complementMap noEdges).symm ⟨0, by decide⟩)
+        (Fin.cast (size_complementMap noEdges).symm ⟨0, by decide⟩)
+    (a12 edge12 rfl).val = 5 ∧
+    ¬RelMap (M := (copyMap ∘ complementMap) edge12) uRel ![a12 edge12 rfl] ∧
+    RelMap (M := (copyMap ∘ complementMap) noEdges) uRel ![a12 noEdges rfl] ∧
+    ¬RelMap (M := (copyMap ∘ complementMap) noEdges) uRel ![a00] := by
+  dsimp only [Function.comp_apply]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · change lexRank ![Fin.cast (size_complementMap edge12).symm ⟨1, by decide⟩,
+      Fin.cast (size_complementMap edge12).symm ⟨2, by decide⟩] = 5
+    rw [lexRank_apply, Fin.sum_univ_two]
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.val_cast, size_complementMap,
+      Fin.rev, Fin.val_zero, Fin.val_one]
+    decide
+  · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
+    dsimp only [edge12, graphOn]
+    decide
+  · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
+    dsimp only [noEdges, graphOn]
+    decide
+  · rw [relMap_copyMap, relMap_complementMap, relMap_graphOn]
+    dsimp only [noEdges, graphOn]
+    decide
 
 private def hasEdge01 : Query Language.graph :=
   {M | RelMap Language.adj ![zeroElt M, oneElt M]}
@@ -722,13 +728,22 @@ private noncomputable abbrev succFilterMap :
     Ordered.Structure unary → Ordered.Structure Language.graph :=
   succFilter.toDomainInterpretation.map (succFilter.admissible_toDomainInterpretation one_pos)
 
-/-- Concrete `≤_qfp` chain `missingEdge01 ≤_qfp hasEdge01 ≤_qfp hasPair01 ≤_qfp hasEdge01` across
-distinct vocabularies. -/
+/-- Concrete membership witnesses separating `hasEdge01` and `missingEdge01`. -/
+example : edge01 ∈ hasEdge01 ∧ edge12 ∈ missingEdge01 := by
+  refine ⟨?_, ?_⟩
+  · change RelMap Language.adj ![zeroElt edge01, oneElt edge01]
+    rw [relMap_graphOn]
+    dsimp only [edge01, graphOn, zeroElt, oneElt]
+    decide
+  · change ¬RelMap Language.adj ![zeroElt edge12, oneElt edge12]
+    rw [relMap_graphOn]
+    dsimp only [edge12, graphOn, zeroElt, oneElt]
+    decide
+
+/-- Concrete `≤_qfp` chain `missingEdge01 ≤_qfp hasEdge01 ≤_qfp hasPair01`. -/
 example :
-    edge01 ∈ hasEdge01 ∧ edge12 ∈ missingEdge01 ∧
     QFProjectionReduces missingEdge01 hasEdge01 ∧
-    QFProjectionReduces missingEdge01 hasPair01 ∧
-    QFProjectionReduces hasPair01 hasEdge01 := by
+    QFProjectionReduces missingEdge01 hasPair01 := by
   have h₁ : QFProjectionReduces missingEdge01 hasEdge01 := by
     refine QFProjectionReduces.of_qfProjection isQFProjection_complement one_pos fun M => ?_
     change ¬RelMap Language.adj ![zeroElt M, oneElt M] ↔
@@ -763,46 +778,40 @@ example :
       simp only [Matrix.cons_val_zero, Matrix.cons_val_one, zeroElt, oneElt, zero_mul, zero_add,
         Fin.rev, Fin.val_one, tsub_self, pow_zero, mul_one]
     simp only [Matrix.cons_val_zero, ← hpair, Equiv.symm_apply_apply]
-  have h₃ : QFProjectionReduces hasPair01 hasEdge01 := by
-    refine QFProjectionReduces.of_qfProjection isQFProjection_succFilter one_pos fun M => ?_
-    change RelMap uRel ![oneElt M] ↔
-      RelMap (M := succFilterMap M) Language.adj
-        ![zeroElt (succFilterMap M), oneElt (succFilterMap M)]
-    let hc : (succFilterMap M).size = M.size ^ 1 :=
-      FullTupleInterpretation.card_toDomainInterpretation M
-    refine Iff.symm ((succFilter.relMap_map_toDomainInterpretation one_pos Language.adj _).trans ?_)
-    change (succFilter.rel Language.adj).Realize
-      (fun p => lexEquiv.symm (Fin.cast hc
-        (![zeroElt (succFilterMap M), oneElt (succFilterMap M)] p.1)) p.2) ↔ _
-    rw [realize_succFilter]
-    have hz : lexEquiv.symm (Fin.cast hc (zeroElt (succFilterMap M))) 0 = zeroElt M := by
-      apply Fin.ext
-      rw [lexEquiv_symm_apply_val]
-      simp only [Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, Nat.div_one, Fin.val_cast,
-        zeroElt]
-      exact Nat.zero_mod _
-    have ho : lexEquiv.symm (Fin.cast hc (oneElt (succFilterMap M))) 0 = oneElt M := by
-      apply Fin.ext
-      rw [lexEquiv_symm_apply_val]
-      simp only [Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, Nat.div_one, Fin.val_cast,
-        oneElt]
-      exact Nat.mod_eq_of_lt M.size_ge_two
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, hz, ho]
-    refine ⟨fun ⟨_, hu⟩ => ?_, fun hu => ⟨rfl, ?_⟩⟩
-    · refine (iff_of_eq (congrArg (RelMap uRel) (funext fun i => ?_))).mp hu
-      fin_cases i
-      rfl
-    · refine (iff_of_eq (congrArg (RelMap uRel) (funext fun i => ?_))).mpr hu
-      fin_cases i
-      rfl
-  refine ⟨?_, ?_, h₁, h₁.trans h₂, h₃⟩
-  · change RelMap Language.adj ![zeroElt edge01, oneElt edge01]
-    rw [relMap_graphOn]
-    dsimp only [edge01, graphOn, zeroElt, oneElt]
-    decide
-  · change ¬RelMap Language.adj ![zeroElt edge12, oneElt edge12]
-    rw [relMap_graphOn]
-    dsimp only [edge12, graphOn, zeroElt, oneElt]
-    decide
+  exact ⟨h₁, h₁.trans h₂⟩
+
+/-- Concrete `≤_qfp` reduction `hasPair01 ≤_qfp hasEdge01` back across vocabularies. -/
+example : QFProjectionReduces hasPair01 hasEdge01 := by
+  refine QFProjectionReduces.of_qfProjection isQFProjection_succFilter one_pos fun M => ?_
+  change RelMap uRel ![oneElt M] ↔
+    RelMap (M := succFilterMap M) Language.adj
+      ![zeroElt (succFilterMap M), oneElt (succFilterMap M)]
+  let hc : (succFilterMap M).size = M.size ^ 1 :=
+    FullTupleInterpretation.card_toDomainInterpretation M
+  refine Iff.symm ((succFilter.relMap_map_toDomainInterpretation one_pos Language.adj _).trans ?_)
+  change (succFilter.rel Language.adj).Realize
+    (fun p => lexEquiv.symm (Fin.cast hc
+      (![zeroElt (succFilterMap M), oneElt (succFilterMap M)] p.1)) p.2) ↔ _
+  rw [realize_succFilter]
+  have hz : lexEquiv.symm (Fin.cast hc (zeroElt (succFilterMap M))) 0 = zeroElt M := by
+    apply Fin.ext
+    rw [lexEquiv_symm_apply_val]
+    simp only [Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, Nat.div_one, Fin.val_cast,
+      zeroElt]
+    exact Nat.zero_mod _
+  have ho : lexEquiv.symm (Fin.cast hc (oneElt (succFilterMap M))) 0 = oneElt M := by
+    apply Fin.ext
+    rw [lexEquiv_symm_apply_val]
+    simp only [Fin.rev, Fin.val_zero, zero_add, tsub_self, pow_zero, Nat.div_one, Fin.val_cast,
+      oneElt]
+    exact Nat.mod_eq_of_lt M.size_ge_two
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, hz, ho]
+  refine ⟨fun ⟨_, hu⟩ => ?_, fun hu => ⟨rfl, ?_⟩⟩
+  · refine (iff_of_eq (congrArg (RelMap uRel) (funext fun i => ?_))).mp hu
+    fin_cases i
+    rfl
+  · refine (iff_of_eq (congrArg (RelMap uRel) (funext fun i => ?_))).mpr hu
+    fin_cases i
+    rfl
 
 end CslibFrontierTests.OrderedProjection

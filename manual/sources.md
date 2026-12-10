@@ -10759,7 +10759,7 @@ Cited as background for the separated lockstep-round, drift-free Byzantine trimm
 Douglas H. Wiedemann.
 "Solving sparse linear equations over finite fields."
 *IEEE Transactions on Information Theory* 32(1), 54–62, 1986 (bibliography key `Wiedemann1986`). https://doi.org/10.1109/TIT.1986.1057137 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
-Cited in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for solving sparse linear systems over prime finite fields via scalar Krylov projections, Berlekamp–Massey minimal polynomial recovery, and Horner evaluation in `O(n + m)` space.
+Cited as background in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for the deterministic single-projection Krylov step (`projectedKrylovStepProgram`, taking a caller-supplied projection vector rather than sampling random projections) and the unconditional deterministic coordinate-adaptive Krylov solver (`adaptiveKrylovProgram`) over prime finite fields in `O(n + m)` space; Wiedemann's randomized projection-sampling solver over general finite fields is not formalized there (tracked in [#13029](https://github.com/cslib-community/cslib-frontier/issues/13029)).
 
 <a id="wilber1989"></a>
 ## wilber1989

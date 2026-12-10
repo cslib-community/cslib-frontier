@@ -154,7 +154,7 @@ example :
     have hle := inputActivity_le_gateActivity p
     have hg_le := gateActivity_le p
     have hg : gateActivity p = 1 := by omega
-    have hrpow := gateActivity_mul_rpow_le_of_dotProduct p split readout h
+    have hrpow := gateActivity_mul_rpow_le_of_dotProduct p split readout (by decide) h
     rw [Fintype.card_fin, hg] at hrpow
     norm_num at hrpow
     have h4 := (inv_mul_le_iff₀ (Real.exp_pos 1)).mp hrpow

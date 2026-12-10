@@ -66,10 +66,28 @@ example : fourierCoeff (fun x => signVal (tribes 2 2 x)) ∅ = 1 / 8 ∧
   · rw [fourierCoeff_signVal, show hammingDist (tribes 2 2) (parityOn firstTribe) = 11 by decide]
     norm_num
 
+example : fourierCoeff (fun x => signVal (tribes 2 2 x)) ∅ = 1 / 8 := by
+  rw [fourierCoeff_signVal_tribes_empty]
+  norm_num
+
+example : fourierCoeff (fun x => signVal (tribes 2 2 x)) {c₀} = 3 / 8 := by
+  have hpart (j : Fin 2) : tribePart {c₀} j = if j = 0 then {0} else ∅ := by
+    ext i
+    fin_cases j <;> fin_cases i <;> simp
+  have hcard : #{j | tribePart {c₀} j ≠ ∅} = 1 := by
+    simp only [hpart]
+    decide
+  rw [fourierCoeff_signVal_tribes_of_ne_empty (singleton_nonempty c₀).ne_empty, hcard,
+    card_singleton]
+  norm_num
+
 example : fourierCoeff (fun x => signVal (tribes 2 2 x)) firstTribe = -3 / 8 := by
   have hpart (j : Fin 2) : tribePart firstTribe j = if j = 0 then univ else ∅ := by
-    ext i; fin_cases j <;> fin_cases i <;> simp
-  have hcard : #{j | tribePart firstTribe j ≠ ∅} = 1 := by simp only [hpart]; decide
+    ext i
+    fin_cases j <;> fin_cases i <;> simp
+  have hcard : #{j | tribePart firstTribe j ≠ ∅} = 1 := by
+    simp only [hpart]
+    decide
   rw [fourierCoeff_signVal_tribes_of_ne_empty (by decide), hcard,
     show #firstTribe = 2 by decide]
   norm_num

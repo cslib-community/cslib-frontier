@@ -281,8 +281,8 @@ private theorem table_nonCancelling_input3P (x0 x1 : Fin 9) :
       BoundedFormula.realize_bdEqual] <;>
     decide
 
-/-- Output cardinality `9`, framed length `182`, slot orientation guards (`12` vs `28` and `21` vs
-`29, 55, 15`), and pulled-back sentence acceptance/rejection. -/
+/-- Output cardinality `9`, framed length `182`, and slot orientation guards (`12` vs `28` and
+`21` vs `29, 55, 15`). -/
 example :
     (advInterp.encodedMap vocabulary graphVocabulary input3P).1 = 9 ∧
     (encStructure (advInterp.encodedMap vocabulary graphVocabulary input3P)).length = 182 ∧
@@ -301,9 +301,7 @@ example :
       false ∧
     (graphVocabulary.table
       (nonCancellingInterp.encodedMap vocabulary graphVocabulary input3P) ⟨2, adj⟩).getD 15 false =
-      false ∧
-    input3P ∈ Ordered.queryLanguage vocabulary (advInterp.onSentence targetSent) ∧
-    input3Empty ∉ Ordered.queryLanguage vocabulary (advInterp.onSentence targetSent) := by
+      false := by
   have h12 : tupleIndex ![(3 : Fin 9), (1 : Fin 9)] = 12 := by decide
   have h28 : tupleIndex ![(1 : Fin 9), (3 : Fin 9)] = 28 := by decide
   have h21 : tupleIndex ![(3 : Fin 9), (2 : Fin 9)] = 21 := by decide
@@ -344,53 +342,59 @@ example :
       intro h
       have := (table_nonCancelling_input3P 6 1).mp h
       revert this
-      decide,
-    ?_, ?_⟩
-  · rw [← advInterp.mem_queryLanguage_encodedMap_iff vocabulary
-      graphVocabulary (by decide) targetSent]
-    have hwf : graphVocabulary.WellFormed
-        (advInterp.encodedMap vocabulary graphVocabulary input3P) :=
-      (advInterp.wellFormed_encodedMap_iff vocabulary graphVocabulary).mpr ⟨by decide, by decide⟩
-    have hcard : (advInterp.encodedMap vocabulary graphVocabulary input3P).1 = 9 :=
-      advInterp.card_encodedMap vocabulary graphVocabulary (by decide) (by decide)
-    refine ⟨hwf, by lia, ?_⟩
-    let _ : Fact (2 ≤ (advInterp.encodedMap vocabulary graphVocabulary input3P).1) := ⟨by lia⟩
-    let _ := graphVocabulary.decode (advInterp.encodedMap vocabulary graphVocabulary input3P)
-    simp only [targetSent, Sentence.Realize, Formula.Realize, BoundedFormula.realize_ex,
-      BoundedFormula.realize_inf]
-    refine ⟨⟨3, by lia⟩, ?_, ?_⟩
-    · have hrel : (graphVocabulary.table
-          (advInterp.encodedMap vocabulary graphVocabulary input3P) ⟨2, adj⟩).getD 12 false =
-          true := by
-        rw [← h12]
-        exact (table_advInterp_input3P 3 1).mpr ⟨rfl, rfl⟩
-      change (graphVocabulary.table
-          (advInterp.encodedMap vocabulary graphVocabulary input3P)
-          ⟨2, adj⟩).getD (3 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 *
-          (1 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 * 0)) false = true
-      simpa [hcard] using hrel
-    · change ((advInterp.encodedMap vocabulary graphVocabulary input3P).1 - 1).testBit 3 = true
-      rw [hcard]
-      decide
-  · rintro ⟨_, _, hsat⟩
-    let _ : Fact (2 ≤ input3Empty.1) := ⟨by decide⟩
-    let _ := vocabulary.decode input3Empty
-    change Fin input3Empty.1 ⊨ advInterp.onSentence targetSent at hsat
-    rw [advInterp.realize_onSentence (by decide) targetSent] at hsat
-    let _ := advInterp.inputStructure (n := input3Empty.1)
-    let _ : Fact (2 ≤ input3Empty.1 ^ 2) := ⟨by decide⟩
-    change Fin (input3Empty.1 ^ 2) ⊨ targetSent at hsat
-    simp only [targetSent, Sentence.Realize, Formula.Realize, BoundedFormula.realize_ex,
-      BoundedFormula.realize_inf] at hsat
-    obtain ⟨u, hu, -⟩ := hsat
-    have hu' : (letI := vocabulary.decode input3Empty;
-        (advInterp.rel adj).Realize
-          (fun p : Fin 2 × Fin 2 =>
-            (lexEquiv (n := input3Empty.1) (k := 2)).symm (![u, (1 : Fin 9)] p.1) p.2)) := hu
-    clear hu
-    rw [realize_advInterp (a := input3Empty)] at hu'
-    revert u hu'
+      decide⟩
+
+/-- Pulled-back sentence accepts `input3P`. -/
+example : input3P ∈ Ordered.queryLanguage vocabulary (advInterp.onSentence targetSent) := by
+  have h12 : tupleIndex ![(3 : Fin 9), (1 : Fin 9)] = 12 := by decide
+  rw [← advInterp.mem_queryLanguage_encodedMap_iff vocabulary
+    graphVocabulary (by decide) targetSent]
+  have hwf : graphVocabulary.WellFormed
+      (advInterp.encodedMap vocabulary graphVocabulary input3P) :=
+    (advInterp.wellFormed_encodedMap_iff vocabulary graphVocabulary).mpr ⟨by decide, by decide⟩
+  have hcard : (advInterp.encodedMap vocabulary graphVocabulary input3P).1 = 9 :=
+    advInterp.card_encodedMap vocabulary graphVocabulary (by decide) (by decide)
+  refine ⟨hwf, by lia, ?_⟩
+  let _ : Fact (2 ≤ (advInterp.encodedMap vocabulary graphVocabulary input3P).1) := ⟨by lia⟩
+  let _ := graphVocabulary.decode (advInterp.encodedMap vocabulary graphVocabulary input3P)
+  simp only [targetSent, Sentence.Realize, Formula.Realize, BoundedFormula.realize_ex,
+    BoundedFormula.realize_inf]
+  refine ⟨⟨3, by lia⟩, ?_, ?_⟩
+  · have hrel : (graphVocabulary.table
+        (advInterp.encodedMap vocabulary graphVocabulary input3P) ⟨2, adj⟩).getD 12 false =
+        true := by
+      rw [← h12]
+      exact (table_advInterp_input3P 3 1).mpr ⟨rfl, rfl⟩
+    change (graphVocabulary.table
+        (advInterp.encodedMap vocabulary graphVocabulary input3P)
+        ⟨2, adj⟩).getD (3 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 *
+        (1 + (advInterp.encodedMap vocabulary graphVocabulary input3P).1 * 0)) false = true
+    simpa [hcard] using hrel
+  · change ((advInterp.encodedMap vocabulary graphVocabulary input3P).1 - 1).testBit 3 = true
+    rw [hcard]
     decide
+
+/-- Pulled-back sentence rejects `input3Empty`. -/
+example : input3Empty ∉ Ordered.queryLanguage vocabulary (advInterp.onSentence targetSent) := by
+  rintro ⟨_, _, hsat⟩
+  let _ : Fact (2 ≤ input3Empty.1) := ⟨by decide⟩
+  let _ := vocabulary.decode input3Empty
+  change Fin input3Empty.1 ⊨ advInterp.onSentence targetSent at hsat
+  rw [advInterp.realize_onSentence (by decide) targetSent] at hsat
+  let _ := advInterp.inputStructure (n := input3Empty.1)
+  let _ : Fact (2 ≤ input3Empty.1 ^ 2) := ⟨by decide⟩
+  change Fin (input3Empty.1 ^ 2) ⊨ targetSent at hsat
+  simp only [targetSent, Sentence.Realize, Formula.Realize, BoundedFormula.realize_ex,
+    BoundedFormula.realize_inf] at hsat
+  obtain ⟨u, hu, -⟩ := hsat
+  have hu' : (letI := vocabulary.decode input3Empty;
+      (advInterp.rel adj).Realize
+        (fun p : Fin 2 × Fin 2 =>
+          (lexEquiv (n := input3Empty.1) (k := 2)).symm (![u, (1 : Fin 9)] p.1) p.2)) := hu
+  clear hu
+  rw [realize_advInterp (a := input3Empty)] at hu'
+  revert u hu'
+  decide
 
 private def markedInterp : DomainInterpretation L L 1 where
   domain := Relations.formula₁ (L := language L) (.inl Relation.mark) (.var 0)

@@ -105,23 +105,11 @@ private def colorLayout : coloring.Layout where
 private def colorInput : EncodedStructure := (2, [ [false, false, true, false] ])
 private def colorCertificate : List Bool := true :: List.replicate 13 false
 
-/-- Existential coloring accepts `oneEdge true`, rejects `loop`, validates its framed witness
-layout, and rejects truncated or padded certificates in `strictVerifier`. -/
+/-- Existential coloring accepts `oneEdge true` and rejects `loop`. -/
 example :
     encode graphVocabulary (oneEdge true) ∈ coloringQuery.encodedLanguage graphVocabulary ∧
-    encode graphVocabulary loop ∉ coloringQuery.encodedLanguage graphVocabulary ∧
-    (∃ w : List Bool,
-      w.length = colorLayout.polynomial.eval (encStructure colorInput).length ∧
-      colorLayout.witnessInput (Equiv.refl _) (colorInput, w) ∈
-        queryLanguage (graphVocabulary.sum
-          (ESO.varLanguage.vocabulary coloring.arity (Equiv.refl _))) coloring.orderedMatrix) ∧
-    strictVerifier encStructure colorLayout.polynomial (fun _ => true)
-      (colorInput, colorCertificate) = true ∧
-    strictVerifier encStructure colorLayout.polynomial (fun _ => true)
-      (colorInput, colorCertificate.drop 1) ≠ true ∧
-    strictVerifier encStructure colorLayout.polynomial (fun _ => true)
-      (colorInput, colorCertificate ++ [false]) ≠ true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    encode graphVocabulary loop ∉ coloringQuery.encodedLanguage graphVocabulary := by
+  refine ⟨?_, ?_⟩
   · rw [mem_encodedLanguage_encode]
     let _ : Fact (2 ≤ 2) := ⟨by decide⟩
     let _ : Language.graph.Structure (Fin 2) := (oneEdge true).input
@@ -156,6 +144,22 @@ example :
     change (((0 : Fin 2) == 0 && (0 : Fin 2) == 0) : Bool) = true →
       (![(0 : Fin 2)] ∈ R 0 ↔ ¬![(0 : Fin 2)] ∈ R 0) at he
     exact ((he (by decide)).mp hz) hz
+
+/-- Existential coloring validates its framed witness layout and rejects truncated or padded
+certificates in `strictVerifier`. -/
+example :
+    (∃ w : List Bool,
+      w.length = colorLayout.polynomial.eval (encStructure colorInput).length ∧
+      colorLayout.witnessInput (Equiv.refl _) (colorInput, w) ∈
+        queryLanguage (graphVocabulary.sum
+          (ESO.varLanguage.vocabulary coloring.arity (Equiv.refl _))) coloring.orderedMatrix) ∧
+    strictVerifier encStructure colorLayout.polynomial (fun _ => true)
+      (colorInput, colorCertificate) = true ∧
+    strictVerifier encStructure colorLayout.polynomial (fun _ => true)
+      (colorInput, colorCertificate.drop 1) ≠ true ∧
+    strictVerifier encStructure colorLayout.polynomial (fun _ => true)
+      (colorInput, colorCertificate ++ [false]) ≠ true := by
+  refine ⟨?_, ?_, ?_, ?_⟩
   · refine ⟨colorCertificate, ?_, ?_⟩
     · rw [ESO.Sentence.Layout.eval_polynomial]
       decide +kernel
@@ -405,17 +409,17 @@ private def transposeGraphInterpretation : FullTupleInterpretation Language.grap
         ((LHom.sumInl : Language.graph →ᴸ language Language.graph).onRelation Language.adj)
         (.var (1, 0)) (.var (0, 0))
 
-/-- Non-positive `Reachᶜ` reduces to `Reach` via `NL`-completeness, and `ReverseReach ≤_fo Reach`
-pulls back `NL` membership while separating `twoReverseLoopsGraph` from `oneEdge true`. -/
-example :
-    ¬TC.Positive reachSentence.neg true ∧
-    Reduces (Reachᶜ) Reach ∧
-    ReverseReach.encodedLanguage graphVocabulary ∈ NL encStructure ∧
-    twoReverseLoopsGraph ∈ ReverseReach ∧
-    oneEdge true ∉ ReverseReach := by
+/-- Non-positive `Reachᶜ` reduces to `Reach` via `NL`-completeness. -/
+example : ¬TC.Positive reachSentence.neg true ∧ Reduces (Reachᶜ) Reach := by
   have htc : TCDefinable (Reachᶜ) :=
     ⟨reachSentence.neg, fun M => by
       rw [Set.mem_compl_iff, Operator.Formula.realize_neg, ← realize_reachSentence]⟩
+  exact ⟨fun h => Bool.false_ne_true h.1,
+    (reduces_Reach_iff_encodedLanguage_mem_NL graphVocabulary).mpr
+      (htc.encodedLanguage_mem_NL graphVocabulary)⟩
+
+/-- `ReverseReach ≤_fo Reach` pulls back `NL` membership. -/
+example : ReverseReach.encodedLanguage graphVocabulary ∈ NL encStructure := by
   have hrev : Reduces ReverseReach Reach := by
     refine transposeGraphInterpretation.reduces (by decide) fun M => ?_
     let I := transposeGraphInterpretation
@@ -434,17 +438,21 @@ example :
       have harg : (fun p : Fin 2 × Fin 1 =>
           lexEquiv.symm (Fin.cast hc (![e x, e y] p.1)) p.2) = fun p => ![x, y] p.1 := by
         funext ⟨a, j⟩
-        have hj : j = 0 := Subsingleton.elim _ _; subst hj
+        have hj : j = 0 := Subsingleton.elim _ _
+        subst hj
         have hlex (z : Fin M.size) : lexEquiv (fun _ : Fin 1 => z) = Fin.cast hc (e z) := by
-          apply Fin.ext; change lexRank (fun _ : Fin 1 => z) = z.val
-          rw [lexRank_apply, Fin.sum_univ_one]; simp
+          apply Fin.ext
+          change lexRank (fun _ : Fin 1 => z) = z.val
+          rw [lexRank_apply, Fin.sum_univ_one]
+          simp
         change lexEquiv.symm (Fin.cast hc (![e x, e y] a)) 0 = ![x, y] a
         cases a using Fin.cases with
         | zero =>
           change lexEquiv.symm (Fin.cast hc (e x)) 0 = x
           rw [← hlex x, Equiv.symm_apply_apply]
         | succ a' =>
-          have ha' : a' = 0 := Subsingleton.elim _ _; subst ha'
+          have ha' : a' = 0 := Subsingleton.elim _ _
+          subst ha'
           change lexEquiv.symm (Fin.cast hc (e y)) 0 = y
           rw [← hlex y, Equiv.symm_apply_apply]
       rw [harg]
@@ -453,17 +461,19 @@ example :
       rfl
     have he0 : e 0 = 0 := Fin.ext rfl
     have hemax : e M.maxElem = (I.toDomainInterpretation.map hI M).maxElem := by
-      apply Fin.ext; change M.size - 1 = (I.toDomainInterpretation.map hI M).size - 1; rw [hc1]
+      apply Fin.ext
+      change M.size - 1 = (I.toDomainInterpretation.map hI M).size - 1
+      rw [hc1]
     change Relation.ReflTransGen (graphAdj M) M.maxElem 0 ↔
       Relation.ReflTransGen (graphAdj (I.toDomainInterpretation.map hI M)) 0
         (I.toDomainInterpretation.map hI M).maxElem
     rw [← Relation.reflTransGen_swap, ← he0, ← hemax]
     exact Relation.reflTransGen_equiv_iff e hadj 0 M.maxElem
-  refine ⟨fun h => Bool.false_ne_true h.1,
-    (reduces_Reach_iff_encodedLanguage_mem_NL graphVocabulary).mpr
-      (htc.encodedLanguage_mem_NL graphVocabulary),
-    hrev.encodedLanguage_mem_NL graphVocabulary graphVocabulary reach_encodedLanguage_mem_NL,
-    Relation.ReflTransGen.single
+  exact hrev.encodedLanguage_mem_NL graphVocabulary graphVocabulary reach_encodedLanguage_mem_NL
+
+/-- `ReverseReach` separates `twoReverseLoopsGraph` from `oneEdge true`. -/
+example : twoReverseLoopsGraph ∈ ReverseReach ∧ oneEdge true ∉ ReverseReach := by
+  refine ⟨Relation.ReflTransGen.single
       (by decide : ((1 : Fin 2) == 1 && (0 : Fin 2) == 0 || (1 : Fin 2) == (0 : Fin 2)) = true),
     ?_⟩
   intro h
@@ -474,7 +484,8 @@ example :
     | @tail u w _ huw ih =>
       subst ih
       have hedge : ((1 : Fin 2) == 0 && w == 1) = true := huw
-      revert hedge; fin_cases w <;> decide
+      revert hedge
+      fin_cases w <;> decide
   have h01 : (0 : Fin 2) = 1 := hinv h
   exact absurd h01 (by decide)
 
