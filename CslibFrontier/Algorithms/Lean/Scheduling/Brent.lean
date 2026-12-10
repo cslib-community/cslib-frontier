@@ -129,23 +129,31 @@ section Brent
 
 variable {prec : J → J → Prop}
 
+/-- A feasible schedule with positive processing times forces the precedences to be
+well-founded. -/
+theorem IsFeasible.wellFounded {m : ℕ} {p s : J → ℕ} (hf : IsFeasible m prec p s)
+    (hp : ∀ j, 0 < p j) : WellFounded prec :=
+  Subrelation.wf (fun {i j} h => (by have := hf.prec_le i j h; have := hp i; omega :
+    s i < s j)) (InvImage.wf s wellFounded_lt)
+
 /-- **Brent's bound for a greedy schedule** of a unit-time DAG with `W = |J|` nodes and span `D`
 (the number of nodes on a longest chain): `m · T ≤ W + (m - 1) · D`, i.e.
 `T ≤ (W - D)/m + D` ([Brent1974], Lemma 2; [CLRS2009], Theorem 27.1). -/
 theorem IsGreedy.mul_makespan_le_card_add_span {m : ℕ} {s : J → ℕ}
-    (hg : IsGreedy m prec (fun _ => 1) s) (hwf : WellFounded prec) :
+    (hg : IsGreedy m prec (fun _ => 1) s) :
     ((m * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
       (Fintype.card J : ℕ∞) + ((m - 1 : ℕ) : ℕ∞) * span prec (fun _ => 1) := by
-  have h := hg.mul_makespan_le_sum_add_span hwf
+  have h := hg.mul_makespan_le_sum_add_span (hg.toIsFeasible.wellFounded fun _ => Nat.one_pos)
   rw [sum_const, card_univ, nsmul_eq_mul, mul_one] at h
   exact h
 
 /-- Brent's bound in the form `T ≤ ⌊W/m⌋ + D`. -/
 theorem IsGreedy.makespan_le_card_div_add_span {m : ℕ} {s : J → ℕ}
-    (hg : IsGreedy m prec (fun _ => 1) s) (hwf : WellFounded prec) (hm : 0 < m) :
+    (hg : IsGreedy m prec (fun _ => 1) s) (hm : 0 < m) :
     (makespan (fun _ => 1) s : ℕ∞) ≤ (Fintype.card J / m : ℕ) + span prec (fun _ => 1) := by
+  have hwf := hg.toIsFeasible.wellFounded fun _ => Nat.one_pos
   obtain ⟨c, _, hspan⟩ := exists_chain_sum_eq_span hwf (fun _ => 1)
-  have h := hg.mul_makespan_le_card_add_span hwf
+  have h := hg.mul_makespan_le_card_add_span
   rw [← hspan] at h ⊢
   have hnat : m * makespan (fun _ => 1) s ≤ Fintype.card J + (m - 1) * (c.map fun _ => 1).sum := by
     exact_mod_cast h
@@ -159,13 +167,6 @@ theorem IsGreedy.makespan_le_card_div_add_span {m : ℕ} {s : J → ℕ}
           gcongr
           exact Nat.sub_le m 1
   exact_mod_cast hdiv
-
-/-- A feasible schedule with positive processing times forces the precedences to be
-well-founded. -/
-theorem IsFeasible.wellFounded {m : ℕ} {p s : J → ℕ} (hf : IsFeasible m prec p s)
-    (hp : ∀ j, 0 < p j) : WellFounded prec :=
-  Subrelation.wf (fun {i j} h => (by have := hf.prec_le i j h; have := hp i; omega :
-    s i < s j)) (InvImage.wf s wellFounded_lt)
 
 end Brent
 
@@ -182,7 +183,7 @@ theorem exists_isFeasible_mul_makespan_le (m : ℕ) (hm : 0 < m) (hwf : WellFoun
       ((m * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
         (Fintype.card J : ℕ∞) + ((m - 1 : ℕ) : ℕ∞) * span prec (fun _ => 1) := by
   obtain ⟨s, hs⟩ := exists_isGreedy m hm prec hwf (fun _ => 1) fun _ => Nat.one_pos
-  exact ⟨s, hs.toIsFeasible, hs.mul_makespan_le_card_add_span hwf⟩
+  exact ⟨s, hs.toIsFeasible, hs.mul_makespan_le_card_add_span⟩
 
 end BrentExistence
 

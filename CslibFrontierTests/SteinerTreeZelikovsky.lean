@@ -303,7 +303,7 @@ theorem graphSteinerOpt_vcReduction_K3 {R : List (VCVertex (⊤ : SimpleGraph (F
     exact h1.trans (by exact_mod_cast hcard)
   obtain ⟨E, hE, hsum⟩ :=
     exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
-      (fun u v => (vcReductionGraph_preconnected (⊤ : SimpleGraph (Fin 3)) u v).some) R
+      (let ⟨E₀, hE₀, _⟩ := vcReduction_K3_yes hR; ⟨E₀, hE₀⟩)
   have hge : 5 ≤ E.sum (fun _ => 1) := by
     by_contra hlt
     have hcard : E.card ≤ 4 := by

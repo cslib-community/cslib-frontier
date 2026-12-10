@@ -342,7 +342,8 @@ theorem vertexCoverNum_le_iff_graphSteinerOpt_le {G : SimpleGraph V} [DecidableR
       rw [hunit]; exact_mod_cast hFcard)
   · intro hopt
     obtain ⟨F, hF, hFsum⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
-      (fun u v => (vcReductionGraph_preconnected G u v).some) R
+      ⟨_, isSteinerSubgraph_kmbEdges (w := fun _ => 1)
+        (fun u v => (vcReductionGraph_preconnected G u v).some) R⟩
     have hFcard : F.card ≤ G.edgeFinset.card + k := by
       have hle : (F.card : ℕ∞) ≤ (G.edgeFinset.card + k : ℕ) := by
         rw [← hunit F, hFsum]; exact_mod_cast hopt

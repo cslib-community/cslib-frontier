@@ -198,6 +198,17 @@ theorem graphSteinerOpt_eq_top_iff {R : List V} :
   rw [h, top_le_iff] at hle
   exact ENat.natCast_ne_top _ hle
 
+/-- Whenever a Steiner subgraph exists, the optimum is finite and attained. -/
+theorem exists_isSteinerSubgraph_sum_eq_graphSteinerOpt {R : List V}
+    (h : ∃ F, IsSteinerSubgraph G R F) :
+    ∃ F, IsSteinerSubgraph G R F ∧ ((F.sum w : ℕ) : ℕ∞) = graphSteinerOpt w G R := by
+  obtain ⟨F₀, hF₀⟩ := h
+  obtain ⟨F, hF, hmin⟩ := Nat.sInf_mem (s := {c | ∃ F, IsSteinerSubgraph G R F ∧ F.sum w = c})
+    ⟨_, F₀, hF₀, rfl⟩
+  exact ⟨F, hF, le_antisymm
+    (le_iInf₂ fun F' hF' => ENat.natCast_le_natCast.mpr (hmin.symm ▸ Nat.sInf_le ⟨F', hF', rfl⟩))
+    (graphSteinerOpt_le hF)⟩
+
 /-! ### Expanding pairs into walks -/
 
 variable [DecidableEq V]
@@ -320,24 +331,13 @@ theorem sum_kmbEdges_le_two_mul {P : ∀ u v : V, G.Walk u v} (hP : IsShortestWa
           hP.triangle hconn
     _ ≤ 2 * F.sum w := Nat.mul_le_mul_left _ (edgeCost_out_le hP hF.1)
 
-omit [DecidableEq V] in
-/-- If `G` has walks between all pairs of vertices, the optimum is finite and attained. -/
-theorem exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (P : ∀ u v : V, G.Walk u v)
-    (R : List V) :
-    ∃ F, IsSteinerSubgraph G R F ∧ ((F.sum w : ℕ) : ℕ∞) = graphSteinerOpt w G R := by
-  classical
-  obtain ⟨F, hF, hmin⟩ := Nat.sInf_mem (s := {c | ∃ F, IsSteinerSubgraph G R F ∧ F.sum w = c})
-    ⟨_, _, isSteinerSubgraph_kmbEdges (w := w) P R, rfl⟩
-  exact ⟨F, hF, le_antisymm
-    (le_iInf₂ fun F' hF' => ENat.natCast_le_natCast.mpr (hmin.symm ▸ Nat.sInf_le ⟨F', hF', rfl⟩))
-    (graphSteinerOpt_le hF)⟩
-
 /-- **The metric-completion MST 2-approximation for Steiner tree in graphs**
 ([WilliamsonShmoys2011], Exercise 2.5(b)): `cost(kmbEdges) ≤ 2 · OPT`. -/
 theorem sum_kmbEdges_le_two_mul_graphSteinerOpt {P : ∀ u v : V, G.Walk u v}
     (hP : IsShortestWalkOracle w G P) (R : List V) :
     (((kmbEdges w P R).sum w : ℕ) : ℕ∞) ≤ 2 * graphSteinerOpt w G R := by
-  obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := w) P R
+  obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := w)
+    ⟨_, isSteinerSubgraph_kmbEdges (w := w) P R⟩
   rw [← hc]
   exact_mod_cast sum_kmbEdges_le_two_mul hP R hF
 

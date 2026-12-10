@@ -2531,7 +2531,7 @@ theorem greedy_makespan_le_of_crewSchedule {P M T p : ℕ}
     (sched : Fin T → CREWStage P M) (hp : 0 < p) {s : ActiveTask sched → ℕ}
     (hg : IsGreedy p (crewPrec sched) (fun _ => 1) s) :
     makespan (fun _ => 1) s ≤ crewActiveWork sched / p + T := by
-  have h := hg.makespan_le_card_div_add_span (wellFounded_crewPrec sched) hp
+  have h := hg.makespan_le_card_div_add_span hp
   rw [card_activeTask] at h
   have hle : (makespan (fun _ => 1) s : ℕ∞) ≤ (crewActiveWork sched / p : ℕ) + (T : ℕ∞) :=
     h.trans (add_le_add_right (span_crewPrec_le sched) _)

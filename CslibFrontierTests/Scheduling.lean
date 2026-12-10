@@ -154,7 +154,7 @@ gives `T ≤ 3` for the chain on two machines; the span law gives `T ≥ 3`. -/
 example : ∃ s, IsGreedy 2 chain3 (fun _ => 1) s ∧ makespan (fun _ => 1) s = 3 := by
   obtain ⟨s, hs⟩ := exists_isGreedy 2 (by norm_num) chain3 wf_chain3 (fun _ => 1) fun _ => one_pos
   refine ⟨s, hs, le_antisymm ?_ ?_⟩
-  · have h := hs.mul_makespan_le_card_add_span wf_chain3
+  · have h := hs.mul_makespan_le_card_add_span
     rw [span_chain3, Fintype.card_fin] at h
     have hnat : 2 * makespan (fun _ => 1) s ≤ 3 + 1 * 3 := by exact_mod_cast h
     omega

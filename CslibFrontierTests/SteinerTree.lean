@@ -223,7 +223,7 @@ theorem graphSteinerOpt_star : graphSteinerOpt unitWeight starGraph [1, 2, 3] = 
   refine le_antisymm ((graphSteinerOpt_le isSteinerSubgraph_star).trans_eq (by
     norm_cast)) ?_
   obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := unitWeight)
-    (fun u v => (starGraph_preconnected u v).some) [1, 2, 3]
+    ⟨_, isSteinerSubgraph_star⟩
   rw [← hc]
   have hle : 3 ≤ F.sum unitWeight :=
     calc 3 = starEdges.sum unitWeight := by decide
