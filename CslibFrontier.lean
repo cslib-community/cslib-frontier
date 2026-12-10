@@ -6618,6 +6618,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 public import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Trace
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.DirectedTalagrand
 public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Foundations.Data.List.Append
@@ -10090,6 +10091,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Massey
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Arms
 public import CslibFrontier.DataStructure.Dictionary.DoubleHashing
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Alphabets
+public import CslibFrontier.Foundations.BooleanAnalysis.OneSidedSensitivity
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.ScanMachine
