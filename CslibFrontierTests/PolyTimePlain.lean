@@ -1,16 +1,27 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
+import Mathlib.Basic.NNReal.Basic
 
 /-! Plain polynomial time, `P` and `NP` against upstream plain machines, in both directions:
 upstream
@@ -18,6 +29,8 @@ machines with no tidiness or space guarantees give library certificates, and lib
 including the verifier for SAT, give upstream machines within polynomial time and space. The plain
 predicate `Turing.MultiTapeTM.ComputableInPolyTime` is proved by `fun_prop` and `polytime` from
 plain hypotheses, with the limits of `fun_prop` tested below. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.PolyTimePlain
 
@@ -72,15 +85,6 @@ example :
   obtain ⟨c, h⟩ := exists_decidableInTimeAndSpace_single
   exact mem_P_of_decidableInTimeAndSpace (t := fun _ => c) (s := fun w => 2 ^ w.length)
     (by fun_prop) (h.mono (fun _ => le_rfl) (fun _ => Nat.zero_le _))
-
--- Forget an actual machine's restoration guarantee; only its time clock must be polynomial.
--- The workspace clock remains independent and need not be polynomial.
-example {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {f : α → β} {time : ℕ → ℕ} {space : α → ℕ}
-    (htime : PolynomiallyBounded time)
-    (h : ComputableTidilyInTimeAndSpace f input output
-      (fun a => time (input a).length) space) : ComputableInPolyTime f input output :=
-  h.computableInTimeAndSpace.computableInPolyTime htime
 
 /-! ### Plain polynomial time -/
 
@@ -162,3 +166,156 @@ example {α β γ : Type} {input : α ↪ List Bool} {middle : β ↪ List Bool}
   fun_prop
 
 end CslibFrontierTests.PolyTimePlain
+
+namespace CslibFrontierTests.PolyTimeOrdinaryClosure
+
+open Cslib Turing.MultiTapeTM
+open scoped NNReal
+
+private def tagged (p : List Bool × List Bool) : List Bool :=
+  p.2.foldl (fun state bit => p.1 ++ bit :: state) []
+
+private theorem tagged_growth (p : List Bool × List Bool) (state : List Bool) (bit : Bool) :
+    (p.1 ++ bit :: state).length ≤ state.length + (p.1.length + 1) := by
+  simp [Nat.add_left_comm]
+
+example : ComputableInPolyTime tagged (encProd encBits encBits) encBits := by
+  have hpoly : PolyBounded (fun p : List Bool × List Bool =>
+      (encProd encBits encBits p).length) (fun p => p.1.length + 1) :=
+    ComputableInPolyTime.polyBounded (input := encProd encBits encBits) (by fun_prop)
+  have hgrowth := tagged_growth
+  unfold tagged
+  polytime
+
+example : tagged ([true], [false, true]) = [true, true, true, false] := by decide
+
+-- Output degree seven does not become the runtime degree zero when lifting to plain search.
+example {α : Type} {input : α ↪ List Bool} (f : α → List Bool)
+    (hf : ComputableInDegree f input encBits 0 7) :
+    ComputableInPolyTime (fun x => true :: f x ++ [false]) input encBits := by
+  have hplain := hf.computableInPolyTime
+  fail_if_success (clear hf hplain; polytime)
+  polytime
+
+example (f : ℕ → ℕ) (hf : ComputableInPolyTime f encUnary encUnary)
+    (ε : ℕ → ℝ≥0) (hε : Cslib.Crypto.Negligible ε) :
+    Cslib.Crypto.Negligible (fun n => (f n : ℝ≥0) * ε n) := by
+  negligible
+
+-- Canonical ordinary operations remain exported; only actually removed names are forbidden.
+run_cmd do
+  let env ← Lean.getEnv
+  for name in [`Turing.MultiTapeTM.ComputableTidilyInPolyTime,
+      `Turing.MultiTapeTM.ComputableInPolyTime.of_tidy,
+      `Turing.MultiTapeTM.ComputableInPolyTime.tidy] do
+    if env.contains name then throwError "removed derived calculus survives: {name}"
+  for name in [`Turing.MultiTapeTM.ComputableInPolyTime.finite_cases,
+      `Turing.MultiTapeTM.ComputableInPolyTime.pi_apply,
+      `Turing.MultiTapeTM.ComputableInPolyTime.optionElimWithInput,
+      `Turing.MultiTapeTM.ComputableInPolyTime.iterate_spec,
+      `Turing.MultiTapeTM.ComputableInPolyTime.foldlWith_spec] do
+    unless env.contains name do throwError "ordinary provider missing: {name}"
+
+end CslibFrontierTests.PolyTimeOrdinaryClosure
+
+namespace CslibFrontierTests.PowModPlain
+
+open Turing.MultiTapeTM
+
+example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^ (p.2 + 1) % (2 * p.2 + 3))
+    (encProd encNat encNat) encNat :=
+  ComputableInPolyTime.binary_powMod (by fun_prop)
+    (ComputableInPolyTime.binary_add' (by fun_prop) (.const 1))
+    (ComputableInPolyTime.binary_add'
+      (ComputableInPolyTime.binary_mul' (.const 2) (by fun_prop)) (.const 3))
+    fun _ => Nat.succ_pos _
+
+example : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.2.2 p.1 p.2.1)
+    (encProd encNat (encProd encNat encNat)) encNat :=
+  computableInPolyTime_powMod (by fun_prop) (by fun_prop) (by fun_prop)
+
+example : powMod 0 7 5 = 1 := by decide +kernel
+example : powMod 1 7 0 = 0 := by decide +kernel
+example : powMod 13 7 5 = 11 := by decide +kernel
+
+end CslibFrontierTests.PowModPlain
+
+namespace CslibFrontierTests.PolyTimePlainPrimitives
+
+open Turing.MultiTapeTM
+
+/-! Plain `fun_prop` certificates for concrete disjunctions, inequalities, searches, bounded powers
+and range products, without a tidy round trip. -/
+
+/-- A unary number is zero or above a fixed threshold. -/
+example : ComputableInPolyTime (fun n : ℕ => decide (n = 0 ∨ 5 < n)) encUnary encBool := by
+  fun_prop
+
+/-- A unary number differs from a fixed value. -/
+example : ComputableInPolyTime (fun n : ℕ => n != 3) encUnary encBool := by
+  fun_prop
+
+/-- The first entry of a list of unary numbers above the list's length. -/
+example : ComputableInPolyTime (fun l : List ℕ => l.find? fun n => decide (l.length < n))
+    (encList encUnary) (encSilentOption encUnary) := by
+  fun_prop
+
+/-- The least power of two that is at least `n`, in unary. -/
+example : ComputableInPolyTime (fun n : ℕ => 2 ^ Nat.clog 2 n) encUnary encUnary := by
+  fun_prop
+
+/-- `(-2) ^ n` as a binary integer, as a product over a unary range. -/
+example : ComputableInPolyTime (fun n : ℕ => ∏ _i ∈ Finset.range n, (-2 : ℤ))
+    encUnary encIntBin :=
+  .intBin_prod_range (f := fun _ => -2) (.const _) .id'
+
+/-- An alternating sign, as a binary integer indexed by a unary pair. -/
+private def sign (p : ℕ × ℕ) : ℤ := (-1) ^ (p.1 + p.2)
+
+/-- `∏ i < n, (-1) ^ (n + i)` as a binary integer: `fun_prop` uses the plain range product. -/
+example : ComputableInPolyTime (fun n : ℕ => ∏ i ∈ Finset.range n, sign (n, i))
+    encUnary encIntBin := by
+  have hsign : ComputableInPolyTime sign (encProd encUnary encUnary) encIntBin := by
+    unfold sign
+    fun_prop
+  fun_prop
+
+/-! The tidy-only primitives below need no plain wrapper: `fun_prop` proves their plain goals. -/
+
+/-- `decide_ne`: a unary number differs from its double. -/
+example : ComputableInPolyTime (fun n : ℕ => decide (n ≠ 2 * n)) encUnary encBool := by
+  fun_prop
+
+/-- `listTakeWithInput`: the first `n` entries of a list of length `n`, doubled. -/
+example : ComputableInPolyTime (fun l : List ℕ => (l ++ l).take l.length)
+    (encList encUnary) (encList encUnary) := by
+  fun_prop
+
+/-- `intBin_neg`: negate a binary integer. -/
+example : ComputableInPolyTime (fun z : ℤ => -z) encIntBin encIntBin := by
+  fun_prop
+
+/-- `intBin_prod`: the product of a list of binary integers. -/
+example : ComputableInPolyTime (fun l : List ℤ => l.prod) (encList encIntBin) encIntBin := by
+  fun_prop
+
+/-- `intBin_pow`: a binary integer to a unary power. -/
+example : ComputableInPolyTime (fun p : ℤ × ℕ => p.1 ^ p.2) (encProd encIntBin encUnary)
+    encIntBin := by
+  fun_prop
+
+/-- `intBin_pow'`: a computed binary integer to a computed unary power. -/
+example : ComputableInPolyTime (fun p : ℤ × ℕ => (p.1 * p.1) ^ (p.2 + 1))
+    (encProd encIntBin encUnary) encIntBin := by
+  fun_prop
+
+/-- `zipIdx`: number the entries of a list of unary numbers. -/
+example : ComputableInPolyTime (fun l : List ℕ => l.zipIdx) (encList encUnary)
+    (encList (encProd encUnary encUnary)) := by
+  fun_prop
+
+/-- `listIsEmpty'`: test whether a list of unary numbers is empty. -/
+example : ComputableInPolyTime (fun l : List ℕ => l.isEmpty) (encList encUnary) encBool := by
+  fun_prop
+
+end CslibFrontierTests.PolyTimePlainPrimitives

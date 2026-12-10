@@ -5,20 +5,29 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
+import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
+import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
+import CslibFrontier.Crypto.Computational.SchnorrSignature.StatisticalROM
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
-# Schnorr security clients
+# Schnorr ROM and security tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Schnorr security clients
 
 An ordinary `module` client of Schnorr EUF-CMA security under discrete log.
 
@@ -41,9 +50,6 @@ negligibility of `2⁻ⁿ` and the forger's `IsOraclePPT` certificate are discha
   for them. The example shows only that the parameter conditions hold together without any
   conjecture on primes.
 -/
-
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.SchnorrSecurity
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols
@@ -169,3 +175,405 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
     (by fun_prop) two_pow_le_order_bertrandPrime negligible_one_div_two_pow
 
 end CslibFrontierTests.Crypto.SchnorrSecurity
+
+/-!
+## Native sampled Schnorr ROM regressions
+
+Check bounded reply prefixes, scalar and commitment aliases, total signature decoding, actual
+stateful execution, and the separate nonce/key-generation sampling laws.
+-/
+
+noncomputable section
+
+namespace CslibFrontierTests.Crypto.SchnorrNativeROM
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols SigmaProtocol ROMSignature
+open Turing.MultiTapeTM
+open scoped NNReal
+
+private def d23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+
+private def fixedReply (answer : List Bool) :
+    Unit × List Bool → StateT (List (List Bool)) PMF (List Bool) :=
+  fun query log => PMF.pure (answer, query.2 :: log)
+
+private theorem runVerify_fixed (F : PrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
+    (pk msg sig answer : List Bool) (log : List (List Bool)) :
+    ProbOracleComp.runWith (fixedReply answer) (F.schnorrROMVerify d m pk msg sig) log =
+      PMF.pure (F.schnorrSigVerifyBits
+        (d, pk, msg, (Decoder.bits.pair Decoder.bits).decode sig, answer.take m),
+        encProd encBits encBits (msg, ((Decoder.bits.pair Decoder.bits).decode sig).1) :: log) := by
+  simp [PrimeOrderGroupFamily.schnorrROMVerify, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, fixedReply, PMF.pure_map]
+
+-- The native verifier reads only three bits; an overlong reply cannot change the challenge.
+example : ProbOracleComp.runWith (fixedReply [true, false, true, true, true])
+    (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
+      (encProd encBits encBits (Nat.bits 9, Nat.bits 20))) [[]] =
+      PMF.pure (true, [encProd encBits encBits ([true], Nat.bits 9), []]) := by
+  rw [runVerify_fixed]
+  congr 1
+
+-- An empty reply is handled totally, as scalar zero; it is not an m-bit ideal-oracle claim.
+example : ProbOracleComp.runWith (fixedReply [])
+    (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
+      (encProd encBits encBits (Nat.bits 9, Nat.bits 5))) [] =
+      PMF.pure (true, [encProd encBits encBits ([true], Nat.bits 9)]) := by
+  rw [runVerify_fixed]
+  congr 1
+
+-- Commitment aliases still fail through the actual oracle program.
+example : ProbOracleComp.runWith (fixedReply [true, false, true])
+    (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
+      (encProd encBits encBits (Nat.bits 32, Nat.bits 20))) [] =
+      PMF.pure (false, [encProd encBits encBits ([true], Nat.bits 32)]) := by
+  rw [runVerify_fixed]
+  congr 1
+
+-- The existing total decoder determines the behavior of a malformed outer signature word.
+example : (Decoder.bits.pair Decoder.bits).decode [true] = ([], []) := by decide
+
+example : ProbOracleComp.runWith (fixedReply [true, false, true])
+    (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true] [true]) [] =
+      PMF.pure (false, [encProd encBits encBits ([true], [])]) := by
+  rw [runVerify_fixed]
+  congr 1
+
+-- Private nonce randomness leaves external state alone; exactly one hash request is made.
+example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ) (sk msg answer : List Bool)
+    (count : ℕ) :
+    (ProbOracleComp.runWith (fun _ state => PMF.pure (answer, state + 1))
+      (F.schnorrROMSign n d m sk msg) count).map Prod.snd = PMF.pure (count + 1) := by
+  simp [PrimeOrderGroupFamily.schnorrROMSign, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    PMF.bind_map, PMF.map_bind, PMF.pure_map, PMF.bind_const]
+
+private def c5 : BitString 3 := ![true, false, true]
+private def c6 : BitString 3 := ![false, true, true]
+
+private def cache : List (List Bool × BitString 3) :=
+  [([], c6), (encProd encBits encBits ([true], Nat.bits 9), c5), ([true], c6)]
+
+-- A cache hit uses its original answer and preserves both distinct junk entries and their order.
+example : ProbOracleComp.runWith
+    (fun (q : Unit × List Bool) st =>
+      (oracle (BitString 3) q.2 st).map (Prod.map List.ofFn id))
+    (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
+      (encProd encBits encBits (Nat.bits 9, Nat.bits 20))) cache =
+      PMF.pure (true, cache) := by
+  simp only [PrimeOrderGroupFamily.schnorrROMVerify, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+    Decoder.decode_enc]
+  have hcache : oracle (BitString 3) (encProd encBits encBits ([true], Nat.bits 9)) cache =
+      PMF.pure (c5, cache) := by
+    unfold oracle
+    exact @memoize_of_some _ _ PMF _ instBEqOfDecidableEq _ _ _ c5 (by decide)
+  rw [hcache]
+  simp only [PMF.pure_map, PMF.pure_bind]
+  rfl
+
+-- Actual m-bit cached answers are sufficient; the whole cache remains in the comparison.
+example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
+    (x : ZMod (F.order d)) (u : F.Carrier d) (msg : List Bool)
+    (cache : List (List Bool × BitString m)) :
+    CloseTo
+      (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
+        (OracleComp.runWith (oracle (BitString m))
+          ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins) cache).map
+            (Prod.map (encProd encBits encBits) id))
+      (ProbOracleComp.runWith (fun (q : Unit × List Bool) st =>
+        (oracle (BitString m) q.2 st).map (Prod.map List.ofFn id))
+        (F.schnorrROMSign n d m (F.encScalar d x) msg) cache) (1 / 2 ^ n : ℝ≥0) :=
+  F.closeTo_runWith_schnorrROMSign d hm (oracle (BitString m)) n x u msg cache
+
+-- Key generation pays its own error; the signing theorem does not assert exact native keys.
+example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    CloseTo (F.schnorrIdealKeyGen d) (ProbComp.eval (F.schnorrSigKeyGen n d))
+      (1 / 2 ^ n : ℝ≥0) := F.closeTo_schnorrSigKeyGen n d
+
+end CslibFrontierTests.Crypto.SchnorrNativeROM
+
+end
+
+/-!
+## Encoded signatures, total decoding and shared freshness
+
+The identity key accepts a missing outer frame terminator. A word forger makes repeated signing
+requests and distinct/repeated junk hash queries; the representation bridge retains its budgets,
+signature-dependent output, cache and message log.
+-/
+
+noncomputable section
+
+namespace CslibFrontierTests.Crypto.SchnorrEncodedROM
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols SigmaProtocol ROMSignature
+open Turing.MultiTapeTM OracleComp
+
+private def d23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+
+local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCommGroup d23
+local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=
+  schnorrGroups.module d23
+local instance : NeZero (schnorrGroups.order d23) := ⟨by decide⟩
+
+private theorem challenge_bound : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
+
+-- A malformed outer word can decode to a valid commitment and zero response.
+example : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) := by decide
+
+example : ¬ ∃ p, encProd encBits encBits p = [true, true] := by
+  rintro ⟨p, hp⟩
+  have hfalse : false ∈ encProd encBits encBits p := by simp [encProd_apply, delimit_eq]
+  rw [hp] at hfalse
+  simp at hfalse
+
+example : schnorrGroups.schnorrSigVerifyBits
+    (d23, [true], [], (Decoder.bits.pair Decoder.bits).decode [true, true],
+      [true, false, true]) = true := by decide
+
+-- Total outer decoding does not weaken the existing canonical commitment check.
+example : schnorrGroups.schnorrSigVerifyBits
+    (d23, Nat.bits 8, [], (Nat.bits 32, Nat.bits 20), [true, false, true]) = false := by decide
+
+private def forger (finalMsg : List Bool) :
+    Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString 3) where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge _ _ := do
+    let sig ← query (.inl [])
+    let _ ← query (.inl [])
+    let _ ← query (.inr [])
+    let _ ← query (.inr [true])
+    let _ ← query (.inr [])
+    return (finalMsg, if sig == encProd encBits encBits ([true], []) then [true, true] else [true])
+
+private theorem forger_bound (msg : List Bool) : (forger msg).CallBounded 2 3 := by
+  intro _ _
+  constructor
+  · exact .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun _ =>
+      .liftBind _ _ 0 fun _ => .liftBind _ _ 0 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
+  · exact .liftBind _ _ 3 fun _ => .liftBind _ _ 3 fun _ =>
+      .liftBind _ _ 2 fun _ => .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
+
+example (msg : List Bool) :
+    (schnorrGroups.schnorrDecodedForger d23 (forger msg)).CallBounded 2 3 :=
+  schnorrGroups.callBounded_schnorrDecodedForger d23 (forger_bound msg)
+
+-- The ideal game equality applies to this actual forger, including both output branches.
+example (msg : List Bool) :
+    eufCmaGame (schnorrGroups.schnorrEncodedROMScheme d23 3
+      (schnorrGroups.schnorrIdealKeyGen d23)
+      (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23)))) (forger msg) =
+      eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 challenge_bound)
+        (schnorrGroups.schnorrDecodedForger d23 (forger msg)) :=
+  schnorrGroups.eufCmaGame_schnorrEncodedROMScheme_eq d23 challenge_bound (forger msg)
+
+private def c5 : BitString 3 := ![true, false, true]
+private def c6 : BitString 3 := ![false, true, true]
+
+private def cache : List (List Bool × BitString 3) :=
+  [(encProd encBits encBits ([], [true]), c5), ([], c5), ([true], c6)]
+
+-- The ideal law also retains an already populated junk cache and nonempty signing log.
+example (msg : List Bool) :
+    runWith (handler (schnorrGroups.schnorrWordROMScheme d23 challenge_bound) (0, 0))
+      ((schnorrGroups.schnorrDecodedForger d23 (forger msg)).forge 0 ()) (cache, [[]]) =
+      (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
+        (schnorrGroups.schnorrIdealKeyGen d23)
+        (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))))
+        (schnorrGroups.encScalar d23 0))
+        ((forger msg).forge (schnorrGroups.encode d23 0) ()) (cache, [[]])).map
+          (Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id) :=
+  schnorrGroups.runWith_schnorrDecodedForger d23 challenge_bound
+    (schnorrGroups.schnorrIdealKeyGen d23) (forger msg) 0 0 0 () (cache, [[]])
+
+private def fixture := schnorrGroups.schnorrEncodedROMScheme d23 3
+  (PMF.pure ([true], [])) (PMF.pure 0)
+
+private theorem cache_hit (word : List Bool) (value : BitString 3)
+    (h : @List.lookup _ _ instBEqOfDecidableEq word cache = some value) :
+    oracle (BitString 3) word cache = PMF.pure (value, cache) :=
+  @memoize_of_some _ _ PMF _ instBEqOfDecidableEq _ _ _ value h
+
+private theorem fixture_sign (log : List (List Bool)) :
+    handler fixture [] (Sum.inl []) (cache, log) =
+      PMF.pure (encProd encBits encBits ([true], []), (cache, [] :: log)) := by
+  have hcommit : schnorrGroups.schnorrCommitBits (d23, []) = [true] := by decide
+  have hscalar : schnorrGroups.encScalar d23 (0 : ZMod (schnorrGroups.order d23)) = [] := by
+    decide
+  simp only [handler, fixture, PrimeOrderGroupFamily.schnorrEncodedROMScheme,
+    PMF.monad_bind_eq_bind, PMF.pure_bind]
+  rw [interpret_map, interpret_query, StateT.run_map]
+  simp only [hscalar, hcommit, StateT.run]
+  rw [cache_hit (encProd encBits encBits ([], [true])) c5 (by decide)]
+  simp [PrimeOrderGroupFamily.schnorrSignCoins, PrimeOrderGroupFamily.schnorrRespondBits,
+    hcommit, ofBits]
+
+private theorem fixture_hash_empty (log : List (List Bool)) :
+    handler fixture [] (Sum.inr []) (cache, log) = PMF.pure (c5, (cache, log)) := by
+  simp only [handler]
+  rw [cache_hit [] c5 (by decide)]
+  simp
+
+private theorem fixture_hash_one (log : List (List Bool)) :
+    handler fixture [] (Sum.inr [true]) (cache, log) = PMF.pure (c6, (cache, log)) := by
+  simp only [handler]
+  rw [cache_hit [true] c6 (by decide)]
+  simp
+
+-- This fixture uses the actual encoded arithmetic with explicit deterministic laws.
+private theorem run_forger (msg : List Bool) :
+    runWith (handler fixture []) ((forger msg).forge [true] ()) (cache, []) =
+      PMF.pure ((msg, [true, true]), (cache, [[], []])) := by
+  simp [forger, fixture_sign, fixture_hash_empty, fixture_hash_one]
+
+-- The repeated signing log permits a fresh final message and rejects a signed final message.
+example : (runWith (handler fixture []) ((forger [true]).forge [true] ()) (cache, [])).map
+    (fun out => !(out.2.2.contains out.1.1)) = PMF.pure true := by
+  rw [run_forger]
+  simp
+
+example : (runWith (handler fixture []) ((forger []).forge [true] ()) (cache, [])).map
+    (fun out => !(out.2.2.contains out.1.1)) = PMF.pure false := by
+  rw [run_forger]
+  simp
+
+-- Real sampling stays explicit and differs from the ideal game specialization above.
+example (n : ℕ) :
+    (schnorrGroups.schnorrEncodedROMScheme d23 3
+      (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d23))
+      ((ProbComp.eval (schnorrGroups.sampleExp n d23)).map Nat.cast)).keyGen =
+      ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d23) := rfl
+
+end CslibFrontierTests.Crypto.SchnorrEncodedROM
+
+end
+
+/-! Adaptive sampler replacement retains the complete output/cache/log, and an actual native
+forger obtains its budget from the actual key generator rather than a supplied call cap. -/
+
+noncomputable section
+
+namespace CslibFrontierTests.Crypto.SchnorrStatisticalROM
+
+open Cslib Cslib.Probability Cslib.Interactive Cslib.Crypto Cslib.Crypto.Protocols ROMSignature
+open Turing Turing.MultiTapeTM OracleComp
+open scoped ENNReal NNReal
+
+private def d23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+
+local instance : NeZero (schnorrGroups.order d23) := ⟨by decide⟩
+private theorem width_bound : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
+
+private def hashOnly :
+    OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (BitString 3)) (BitString 3) := do
+  let _ ← query (.inr [])
+  let _ ← query (.inr [true])
+  query (spec := ForgerSpec (List Bool) (List Bool) (List Bool) (BitString 3)) (.inr [])
+
+private theorem hashOnly_bound : IsCostBounded signingCost hashOnly 0 :=
+  .liftBind _ _ 0 fun _ => .liftBind _ _ 0 fun _ => .query _
+
+-- Even state-mutating hash requests and arbitrary raw secret keys cost no nonce error.
+example (sk : List Bool) (n : ℕ)
+    (state : List (List Bool × BitString 3) × List (List Bool)) :
+    CloseTo
+      (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
+        (PMF.pure ([], [])) ((ProbComp.eval (schnorrGroups.sampleExp n d23)).map Nat.cast)) sk)
+        hashOnly state)
+      (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
+        (PMF.pure ([], [])) (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23)))) sk)
+        hashOnly state) 0 := by
+  simpa using schnorrGroups.closeTo_runWith_schnorrEncodedROMScheme d23 n 3
+    (PMF.pure ([], [])) sk hashOnly hashOnly_bound state
+
+private def forger : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString 3) where
+  Coins := Unit
+  coins := PMF.pure ()
+  forge _ _ := do
+    let sig ← query (.inl [])
+    let _ ← query (.inl [])
+    let digest ← query (.inr sig)
+    let _ ← query (.inr [])
+    let _ ← query (.inr [true])
+    return (List.ofFn digest, sig)
+
+private theorem forger_bound : forger.CallBounded 2 3 := by
+  intro _ _
+  constructor
+  · exact .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun _ =>
+      .liftBind _ _ 0 fun _ => .liftBind _ _ 0 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
+  · exact .liftBind _ _ 3 fun _ => .liftBind _ _ 3 fun _ =>
+      .liftBind _ _ 2 fun _ => .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
+
+private def cache : List (List Bool × BitString 3) :=
+  [([], ![true, false, true]), ([true], ![false, true, true])]
+
+-- Nontrivial error 2/16, full candidate output, populated junk cache, and a repeated-signing log.
+example (sk pk : List Bool) :
+    CloseTo
+      (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
+        (PMF.pure ([], [])) ((ProbComp.eval (schnorrGroups.sampleExp 4 d23)).map Nat.cast)) sk)
+        (forger.forge pk ()) (cache, [[]]))
+      (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
+        (PMF.pure ([], [])) (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23)))) sk)
+        (forger.forge pk ()) (cache, [[]])) (1 / 8 : ℝ≥0) := by
+  convert schnorrGroups.closeTo_runWith_schnorrEncodedROMScheme d23 4 3
+    (PMF.pure ([], [])) sk (forger.forge pk ()) (forger_bound pk ()).1 (cache, [[]]) using 1
+  change (↑(1 / 8 : ℝ≥0) : ℝ≥0∞) = 2 * ↑(1 / 2 ^ 4 : ℝ≥0)
+  rw [← ENNReal.coe_ofNat 2, ← ENNReal.coe_mul]
+  norm_num
+
+-- The actual key pair adds 1/16 to the two signing errors; the result is below one.
+example : CloseTo (eufCmaGame (schnorrGroups.schnorrNativeROMScheme 4 d23 3) forger)
+    (eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 width_bound)
+      (schnorrGroups.schnorrDecodedForger d23 forger)) (3 / 16 : ℝ≥0) := by
+  convert schnorrGroups.closeTo_eufCmaGame_schnorrNativeROMScheme d23 4 3 width_bound
+    forger forger_bound using 1
+  change (↑(3 / 16 : ℝ≥0) : ℝ≥0∞) = 3 * ↑(1 / 2 ^ 4 : ℝ≥0)
+  rw [← ENNReal.coe_ofNat 3, ← ENNReal.coe_mul]
+  norm_num
+
+private def nativeForger (_ : ℕ) (_ : List Bool) :
+    WordOracleComp Bool (List Bool × List Bool) := do
+  let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
+  let _ ← List.take 1 <$> ProbOracleComp.query (false, [])
+  let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
+  return (digest, sig)
+
+private theorem nativeForger_ppt : IsOraclePPT (encProd encBits encBits) nativeForger := by
+  unfold IsOraclePPT nativeForger
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  fun_prop
+
+-- Instantiate the complete native endpoint, including the derived machine/clock and actual keys.
+-- The constant description is a finite example, not an asymptotic security assumption.
+example : ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+    (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
+    IsOraclePPTOn encReplayInput (encProd encBits encBits)
+      (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD) ∧
+    ∀ n,
+      let A := savedCoinForger machine (encBitString 3) c e keyC keyD n
+      let budget := savedCoinBudget c e keyC keyD n
+      A.CallBounded budget budget ∧
+      CloseTo
+        (wordEufCmaGame (encBitString 3) (schnorrGroups.schnorrNativeROMScheme n d23 3)
+          (nativeForger n))
+        (eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 width_bound)
+          (schnorrGroups.schnorrDecodedForger d23 A))
+        ((budget + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) :=
+  schnorrGroups.exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme (fun _ => d23)
+    (by fun_prop) (fun _ => 3) (fun _ => width_bound) nativeForger_ppt
+
+end CslibFrontierTests.Crypto.SchnorrStatisticalROM
+
+end
