@@ -5,10 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
-import CslibFrontier.Crypto.Computational.Pseudoentropy.MaskedExtraction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.LabelExtraction
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
 import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
 import CslibFrontier.Tactic.PPT
 
 /-! Uniform candidate selection, latent laws, label-dependent masks and complete public output. -/
