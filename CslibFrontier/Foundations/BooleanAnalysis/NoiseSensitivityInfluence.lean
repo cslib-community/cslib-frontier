@@ -63,12 +63,6 @@ any finite type, with a bound on its own functions `g_{z, π}`, use
 `CslibFrontier.Foundations.BooleanAnalysis.Peres` applies the class form to linear threshold
 functions.
 
-The checked clients in
-[CslibFrontierTests/BooleanAnalysisPeres.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisPeres.lean)
-apply the exact identity to the majority of three bits at `m = 2`, the class form with
-`A(m) = √m` at `δ = 1 / 3`, the single-function form to `¬x₀ ∧ x₁`, and check that a random map
-to `Fin 4` puts a coordinate in block `0` with probability `1 / 4`.
-
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]

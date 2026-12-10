@@ -57,11 +57,7 @@ Open `Cslib` and `Cslib.BitString`. A set `A : Set (ι → Bool)` enters through
 `A = {x | f x = true}`. The hypothesis `k ≤ 2 * log (𝔼 x, A.indicator 1 x)⁻¹` of the Level-`k`
 Inequalities forces `0 < α < 1`: at `α = 1` the logarithm is `0`, and at `α = 0` it is Lean's
 `log 0 = 0`, where the book's `ln (1 / α)` is undefined. The general bound
-`ρ ^ k W^{≤k}[f] ≤ Stab_ρ[f]` holds for every real function. Checked clients on the one-bit subcube
-of volume `1 / 2`, where Exercise 9.18(a) is attained at `ρ = 1`, on a point of the three-bit cube
-at `k = 2`, and on a point of the seven-bit cube (`α = 1 / 128`), where the sharp bound and the
-`k = 1` bound beat the trivial `W¹[1_A] ≤ α (1 - α)` and `W^{≤1}[1_A] ≤ α`, are in
-[`CslibFrontierTests/BooleanAnalysisLevelK.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisLevelK.lean).
+`ρ ^ k W^{≤k}[f] ≤ Stab_ρ[f]` holds for every real function.
 
 ## Main results
 

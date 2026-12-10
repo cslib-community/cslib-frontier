@@ -108,10 +108,7 @@ minimum, so the convention that `false` reads as `1` does not matter. The book a
 the bound of Exercise 2.42 is nonpositive. The same distance is the `ε` of Proposition 1.15 in
 `CslibFrontier.Foundations.BooleanAnalysis.Variance`, so
 `(noiseSensitivity_le_two_mul_min hδ f).trans (two_mul_min_le_expect_sub_expect_sq_signVal f)`
-bounds the noise sensitivity by the variance of `F`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisNearlyConstant.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisNearlyConstant.lean)
-apply both bounds to the conjunction of two bits, show that the bound is attained there at
-`δ = 1`, and chain the bound with Proposition 1.15.
+bounds the noise sensitivity by the variance of `F`.
 
 ## References
 

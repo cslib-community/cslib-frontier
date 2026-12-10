@@ -84,12 +84,8 @@ the values of `f` at those points. Both estimators use the same seeds for every 
 The bucket weight is `bucketWeight f J S` from
 `CslibFrontier.Foundations.BooleanAnalysis.BucketWeight`. The restriction keeps the coordinates in
 `J` free, and the book's Proposition 6.41 uses `S ⊆ J` and `±1`-valued `f`. The Lean bounds
-apply to arbitrary `J` and `S` and to real-valued `f` with `|f x| ≤ 1`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisDeterministicEstimation.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisDeterministicEstimation.lean)
-show that the whole cube, listed once, gives exact estimates and that a single seed gives values
-at a point. On a thousand bits, a sample space from the existence theorems estimates a character's
-coefficient within `1/10`, and its estimate of the bucket containing the character is at least
-`9/10`. The deterministic learners of [O'Donnell, Theorems 6.42 and 6.43][ODonnell2014] remain
+apply to arbitrary `J` and `S` and to real-valued `f` with `|f x| ≤ 1`. The deterministic
+learners of [O'Donnell, Theorems 6.42 and 6.43][ODonnell2014] remain
 open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). To apply the
 Kushilevitz–Mansour error analysis `uniformError_kmHypothesis_le` with these estimates, its
 sampled-estimate hypothesis (`KMAccurate`) would first have to be generalized.

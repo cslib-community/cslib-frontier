@@ -1,26 +1,29 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger, Matthew Doty. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger, Matthew Doty
 -/
 
-import CslibFrontier.MachineLearning.Replicable.Amplification
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.MachineLearning.Replicable.Basic
-import CslibFrontier.MachineLearning.Replicable.BiasEstimation
 import CslibFrontier.MachineLearning.Replicable.Composition
+import CslibFrontier.MachineLearning.Replicable.MoserTardos
 import CslibFrontier.MachineLearning.Replicable.Rounding
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Product
+import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-! Nonvacuous checks and counterexamples for replicable learning algorithms:
 * exact disagreement `1 / 2` and non-replicability of a naive single-coin sampler on a fair coin;
 * weak (distribution-family) vs strong (distribution-free) replicability separation;
-* composition of replicability under `seqPair`, `seqBind`, and `replicate`;
+* composition of replicability under `pad`, `seqPair`, `seqBind`, `pi`, and `replicate`;
 * discrete (`Fin 4`, `Fin 8`) and continuous (`[0, 1)`) randomized-threshold and grid rounding;
-* replicable coin-bias and bounded-mean estimation (`replicableBiasProg`, `replicableMeanProg`);
-* confidence amplification (`majorityVote`, `medianOfRuns`), finite-domain heavy-hitter
-  amplification (`amplifyFinite`) turning a non-replicable sampler into a strongly replicable one,
-  and general-domain collision-threshold amplification (`amplifyReplicability`) on `ℤ`. -/
+* correlated grid sampling (`GridDist Bool 4`) and budgeted Moser–Tardos timeout bounds. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Replicable
 
@@ -380,204 +383,56 @@ end
 
 end RoundingAndComposition
 
-section BiasEstimationTests
+section MoserTardos
 
-/-- Concrete nonvacuous coin bias estimation client with `w = 1 / 4`, `N = 8`, `m = 4096`
-(yielding nontrivial strong `59 / 72`-replicability `< 1` and
-`(5 / 32, 2 / 9)` estimation accuracy). -/
-theorem concrete_replicableBiasProg_check :
-    IsReplicable (replicableBiasProg (1 / 4) 8 4096).toAlgorithm (59 / 72 : ℝ) ∧
-    Estimates (replicableBiasProg (1 / 4) 8 4096).toAlgorithm coinBias
-      (5 / 32 : ℝ) (2 / 9 : ℝ) := by
-  have hexp : Real.exp (-2 * (4096 : ℝ) * (1 / 32 : ℝ) ^ 2) ≤ 1 / 9 := by
-    have hpow : (9 : ℝ) ≤ Real.exp 8 := by
-      linarith [Real.add_one_le_exp (8 : ℝ)]
-    have hnorm : (-2 * (4096 : ℝ) * (1 / 32 : ℝ) ^ 2) = -(8 : ℝ) := by norm_num
-    rw [hnorm, Real.exp_neg]
-    exact inv_le_of_inv_le₀ (by norm_num) (by simpa using hpow)
-  have hrep := isReplicable_replicableBiasProg (by norm_num : (0 : ℝ) < 1 / 4)
-    (by norm_num : (0 : ℝ) ≤ 1 / 32) 8 4096
-  have hest := estimates_replicableBiasProg (by norm_num : (0 : ℝ) < 1 / 4)
-    (by norm_num : (0 : ℝ) ≤ 1 / 32) 8 4096
-  refine ⟨hrep.mono (by linarith), hest.mono (by norm_num) (by linarith)⟩
+open Cslib.Probability.CorrelatedSampling MeasureTheory
+open scoped Cslib.Probability.PMF
 
-/-- Existential parameter synthesis for `replicableBiasProg` at `(ε, ρ, β) = (1/10, 1/10, 1/10)`. -/
-theorem exists_replicableBiasProg_concrete :
-    ∃ (w : ℝ) (N m : ℕ) (_ : NeZero N) (_ : NeZero m), 0 < w ∧
-      IsReplicable (replicableBiasProg w N m).toAlgorithm (1 / 10) ∧
-      Estimates (replicableBiasProg w N m).toAlgorithm coinBias (1 / 10) (1 / 10) :=
-  exists_replicableBiasProg (by norm_num) (by norm_num) (by norm_num)
+private def gridCoin : GridDist Bool 4 := ⟨fun b => if b then 1 else 3, rfl⟩
+private def gridCoin₂ : GridDist Bool 4 := ⟨fun _ => 2, rfl⟩
 
-/-- Existential parameter synthesis for bounded-mean estimation on `Fin 3` at `(1/5, 1/5, 1/5)`. -/
-theorem exists_replicableMeanProg_fin3 :
-    ∃ (w : ℝ) (N m : ℕ) (_ : NeZero N) (_ : NeZero m), 0 < w ∧
-      IsReplicable (replicableMeanProg (fun i : Fin 3 => (i : ℝ) / 2) w N m).toAlgorithm (1 / 5) ∧
-      Estimates (replicableMeanProg (fun i : Fin 3 => (i : ℝ) / 2) w N m).toAlgorithm
-        (fun D => distExpectation D (fun i : Fin 3 => (i : ℝ) / 2)) (1 / 5) (1 / 5) :=
-  exists_replicableMeanProg (a := (0 : ℝ)) (b := (1 : ℝ)) (fun i : Fin 3 => (i : ℝ) / 2)
-    (fun i => ⟨by positivity, by
-      have hi : (i : ℝ) ≤ 2 := by exact_mod_cast Nat.lt_succ_iff.mp i.isLt
-      linarith⟩)
-    (by norm_num) (by norm_num) (by norm_num)
+/-- Grid coins of bias `1 / 4` and `2 / 4` disagree with probability at most `1 / 2`. -/
+example :
+    ((Cslib.Probability.PMF.uniformOfFintype (Enumeration (Bool × Fin 4))).toOuterMeasure
+      {σ | gridSample gridCoin σ ≠ gridSample gridCoin₂ σ}).toReal ≤ 1 / 2 := by
+  have hd : dist gridCoin.toPMF gridCoin₂.toPMF = 1 / 4 := by
+    rw [Cslib.Probability.PMF.dist_eq, Fintype.sum_bool, GridDist.toPMF_apply_toReal,
+      GridDist.toPMF_apply_toReal, GridDist.toPMF_apply_toReal, GridDist.toPMF_apply_toReal]
+    norm_num [gridCoin, gridCoin₂, abs_of_nonneg, abs_of_nonpos]
+  refine (gridSample_disagree_le gridCoin gridCoin₂).trans_eq ?_
+  rw [hd]
+  norm_num
 
-end BiasEstimationTests
+/-- On the grid coin of bias `1 / 4`, the local-lemma condition `e · (1 / 4) · 1 ≤ 1` holds and a
+run budgeted to `B` steps times out with probability at most `1 / (B + 1)`. -/
+example (B : ℕ) :
+    ((Cslib.Probability.PMF.uniformOfFintype
+      (BudgetSeed (fun _ : Unit => Bool) 4 B)).toOuterMeasure
+        {σ | budgetedOutput (fun _ : Unit => ({()} : Finset Unit))
+          (fun _ a => if a () then some () else none) B
+          (seedTable B (fun _ => gridCoin) σ) = none}).toReal ≤
+      1 / (B + 1) := by
+  have hp : Real.exp 1 * (1 / 4) * ((0 : ℕ) + 1) ≤ 1 := by
+    have := Real.exp_one_lt_d9
+    push_cast
+    linarith
+  have hP : ∀ i : Unit,
+      ((Cslib.Probability.PMF.pi fun _ : Unit => gridCoin.toPMF).toOuterMeasure
+        {a : Unit → Bool | a () = true}).toReal ≤ 1 / 4 := fun _ => by
+    rw [show ({a : Unit → Bool | a () = true} : Set (Unit → Bool)) = {fun _ => true} from
+        Set.ext fun a => ⟨fun h => funext fun u => by cases u; exact h,
+          fun h => by rw [Set.mem_singleton_iff.1 h]; rfl⟩,
+      PMF.toOuterMeasure_apply_singleton, Cslib.Probability.PMF.pi_apply, Fintype.prod_unique,
+      GridDist.toPMF_apply_toReal]
+    norm_num [gridCoin]
+  have h := seedTable_timeout_le B (fun _ : Unit => ({()} : Finset Unit))
+    (fun _ a => if a () then some () else none) (fun _ => gridCoin)
+    (fun _ => {a | a () = true})
+    (fun _ a b hab => by have : a () = b () := hab () (by simp); simp [this])
+    (fun _ => ∅) (fun i j hji => absurd (Subsingleton.elim j i) hji)
+    (d := 0) (fun _ => le_rfl) (p := 1 / 4) hP hp (fun _ _ _ h => by simpa using h)
+  simpa using h
 
-section AmplificationTests
-
-/-- Boolean majority confidence amplification reduces error `1 / 4` to `≤ 1 / 100`. -/
-theorem majorityVote_concrete_check :
-    IsAccurateFor (majorityVote sampleFirstAlg 5)
-      {D : PMF Bool | (D.toOuterMeasure ({true} : Set Bool)ᶜ).toReal ≤ 1 / 4}
-      (fun _ => {true}) (1 / 4) ∧
-    ∃ r : ℕ, IsAccurateFor (majorityVote sampleFirstAlg r)
-      {D : PMF Bool | (D.toOuterMeasure ({true} : Set Bool)ᶜ).toReal ≤ 1 / 4}
-      (fun _ => {true}) (1 / 100) := by
-  have hbase : IsAccurateFor sampleFirstAlg
-      {D : PMF Bool | (D.toOuterMeasure ({true} : Set Bool)ᶜ).toReal ≤ 1 / 4}
-      (fun _ => {true}) (1 / 4) := by
-    intro D hD
-    rw [marginal_sampleFirstAlg]
-    exact hD
-  refine ⟨?_, exists_majorityVote hbase (by norm_num) (by norm_num) (by norm_num)⟩
-  exact (majorityVote_accurate hbase (by norm_num) 5).mono (by norm_num)
-
-/-- Real median-of-runs confidence amplification reduces failure `1 / 4` to `≤ 1 / 100`. -/
-theorem medianOfRuns_concrete_check {X Ω : Type} {m : ℕ} (A : Algorithm X Ω ℝ m)
-    {𝒟 : Set (PMF X)} {target : PMF X → ℝ}
-    (hA : EstimatesFor A 𝒟 target (1 / 2) (1 / 4)) :
-    EstimatesFor (medianOfRuns A 5) 𝒟 target (1 / 2) (1 / 4) ∧
-    ∃ r : ℕ, EstimatesFor (medianOfRuns A r) 𝒟 target (1 / 2) (1 / 100) :=
-  ⟨(medianOfRuns_accurate hA (by norm_num) 5).mono le_rfl (by norm_num),
-   exists_medianOfRuns hA (by norm_num) (by norm_num) (by norm_num)⟩
-
-/-- Finite-domain heavy-hitter amplification turns the unreplicable `sampleFirstAlg` (which has
-disagreement `1 / 2` on `fairCoin`) into a **strongly** `1 / 10`-replicable and `(1 / 10)`-accurate
-algorithm on biased coins `D true ≥ 7 / 8` (where `β₀ = 1 / 8 < 1 / (|Bool| + 1) = 1 / 3`). -/
-theorem amplifyFinite_from_unreplicable :
-    ∃ (a b : ℝ) (k N : ℕ) (_ : NeZero k) (_ : NeZero N),
-      IsReplicable (amplifyFinite sampleFirstAlg a b k N) (1 / 10) ∧
-      IsAccurateFor (amplifyFinite sampleFirstAlg a b k N)
-        {D : PMF Bool | (D.toOuterMeasure ({true} : Set Bool)ᶜ).toReal ≤ 1 / 8}
-        (fun _ => {true}) (1 / 10) := by
-  have hbase : IsAccurateFor sampleFirstAlg
-      {D : PMF Bool | (D.toOuterMeasure ({true} : Set Bool)ᶜ).toReal ≤ 1 / 8}
-      (fun _ => {true}) (1 / 8) := by
-    intro D hD
-    rw [marginal_sampleFirstAlg]
-    exact hD
-  exact exists_amplifyFinite sampleFirstAlg hbase (by norm_num)
-    (by simp [Fintype.card_bool]; norm_num) (by norm_num) (by norm_num)
-
-/-- General-domain amplification on infinite `[DecidableEq ℤ]` amplifies `1 / 10`-replicability
-to `1 / 100`-replicability. -/
-theorem amplifyReplicability_int_check {X Ω : Type} {m : ℕ} (A : Algorithm X Ω ℤ m)
-    {𝒟 : Set (PMF X)} (hA : IsReplicableFor A 𝒟 (1 / 10)) :
-    ∃ (a b : ℝ) (T k₁ k₂ N : ℕ) (_ : NeZero T) (_ : NeZero k₁) (_ : NeZero k₂) (_ : NeZero N),
-      IsReplicableFor (amplifyReplicability A a b T k₁ k₂ N) 𝒟 (1 / 100) :=
-  exists_amplifyReplicability A hA (by norm_num) (by norm_num) (by norm_num)
-
-section
-
-open Cslib.Probability.PMF
-
-private noncomputable def nontrivialIntAlg (K : ℕ) [NeZero K] : Algorithm Bool (Fin K) ℤ 1 :=
-  constExceptZeroAlg K 1 (1 : ℤ) fun S => if S 0 then 1 else 2
-
-private theorem pmf_bind_apply_ge {α β : Type} (p : PMF α) (f : α → PMF β) (a : α) (b : β) :
-    p a * f a b ≤ (p.bind f) b := by
-  rw [PMF.bind_apply]
-  exact le_tsum (fun x => p x * f x b) a
-
-private theorem disagreeProb_nontrivialIntAlg_pos (K : ℕ) [NeZero K] :
-    0 < (nontrivialIntAlg K).disagreeProb fairCoin := by
-  let A := nontrivialIntAlg K
-  have h0 := pmf_bind_apply_ge A.seed
-    (fun r => (iid fairCoin 1).bind fun S₁ => (iid fairCoin 1).bind fun S₂ =>
-      (A.run S₁ r).bind fun y₁ => (A.run S₂ r).map fun y₂ => (y₁, y₂))
-    (0 : Fin K) (1, 2)
-  have h1 := pmf_bind_apply_ge (iid fairCoin 1)
-    (fun S₁ => (iid fairCoin 1).bind fun S₂ =>
-      (A.run S₁ 0).bind fun y₁ => (A.run S₂ 0).map fun y₂ => (y₁, y₂))
-    (fun _ => true) (1, 2)
-  have h2 := pmf_bind_apply_ge (iid fairCoin 1)
-    (fun S₂ => (A.run (fun _ => true) 0).bind fun y₁ =>
-      (A.run S₂ 0).map fun y₂ => (y₁, y₂))
-    (fun _ => false) (1, 2)
-  have hterm : ((A.run (fun _ => true) 0).bind fun y₁ =>
-      (A.run (fun _ => false) 0).map fun y₂ => (y₁, y₂)) (1, 2) = 1 := by
-    simp [A, nontrivialIntAlg, constExceptZeroAlg, PMF.pure_bind, PMF.map]
-  have hS1 : (iid fairCoin 1) (fun _ => true) = (1 / 2 : ENNReal) := by
-    rw [iid_apply, Fin.prod_univ_one]
-    simp [fairCoin]
-  have hS2 : (iid fairCoin 1) (fun _ => false) = (1 / 2 : ENNReal) := by
-    rw [iid_apply, Fin.prod_univ_one]
-    simp [fairCoin]
-  have hK : A.seed 0 = (K : ENNReal)⁻¹ := by
-    simp [A, nontrivialIntAlg, constExceptZeroAlg, uniformOfFintype_apply]
-  have hlower : (K : ENNReal)⁻¹ * ((1 / 2 : ENNReal) * (1 / 2 : ENNReal)) ≤
-      (A.pairedOutput fairCoin) (1, 2) := by
-    rw [hterm, mul_one, hS2] at h2
-    rw [hS1] at h1
-    rw [hK] at h0
-    calc (K : ENNReal)⁻¹ * ((1 / 2 : ENNReal) * (1 / 2 : ENNReal))
-        ≤ (K : ENNReal)⁻¹ * ((1 / 2 : ENNReal) *
-            ((iid fairCoin 1).bind fun S₂ =>
-              (A.run (fun _ => true) 0).bind fun y₁ =>
-                (A.run S₂ 0).map fun y₂ => (y₁, y₂)) (1, 2)) := by
-          gcongr
-      _ ≤ (K : ENNReal)⁻¹ *
-            ((iid fairCoin 1).bind fun S₁ => (iid fairCoin 1).bind fun S₂ =>
-              (A.run S₁ 0).bind fun y₁ => (A.run S₂ 0).map fun y₂ => (y₁, y₂)) (1, 2) := by
-          gcongr
-      _ ≤ (A.pairedOutput fairCoin) (1, 2) := h0
-  have hpos : 0 < (A.pairedOutput fairCoin) (1, 2) := by
-    refine lt_of_lt_of_le ?_ hlower
-    refine ENNReal.mul_pos (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top K)) ?_
-    exact ne_of_gt (ENNReal.mul_pos (by norm_num) (by norm_num))
-  have hle : (A.pairedOutput fairCoin) (1, 2) ≤
-      (A.pairedOutput fairCoin).toOuterMeasure {p | p.1 ≠ p.2} := by
-    rw [← PMF.toOuterMeasure_apply_singleton]
-    exact MeasureTheory.OuterMeasure.mono _ (Set.singleton_subset_iff.mpr (by norm_num))
-  have hne : (A.pairedOutput fairCoin).toOuterMeasure {p | p.1 ≠ p.2} ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top
-      (le_trans (MeasureTheory.OuterMeasure.mono _ (Set.subset_univ _))
-        (by simp [PMF.toOuterMeasure_apply, PMF.tsum_coe]))
-  rw [Algorithm.disagreeProb]
-  exact ENNReal.toReal_pos (ne_of_gt (lt_of_lt_of_le hpos hle)) hne
-
-/-- Concrete nontrivial algorithm on infinite `[DecidableEq ℤ]` with strictly positive
-disagreement probability simultaneously amplified to `1 / 100`-replicability and `1 / 100`-accuracy
-for outputting `1`. -/
-theorem amplifyReplicability_nontrivialInt_check :
-    ∃ (K : ℕ) (_ : NeZero K) (a b : ℝ) (T k₁ k₂ N : ℕ)
-      (_ : NeZero T) (_ : NeZero k₁) (_ : NeZero k₂) (_ : NeZero N),
-      0 < (nontrivialIntAlg K).disagreeProb fairCoin ∧
-      IsReplicableFor (amplifyReplicability (nontrivialIntAlg K) a b T k₁ k₂ N)
-        {fairCoin} (1 / 100) ∧
-      IsAccurateFor (amplifyReplicability (nontrivialIntAlg K) a b T k₁ k₂ N)
-        {fairCoin} (fun _ => {1}) (1 / 100) := by
-  obtain ⟨a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN, β₀_req, hβ₀_pos, hspec⟩ :=
-    exists_amplifyReplicability_accurate (ρ₀ := (1 / 4 : ℝ)) (ρ := 1 / 100) (β := 1 / 100)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  obtain ⟨K₀, hK₀⟩ := exists_nat_one_div_lt hβ₀_pos
-  let K := max 4 (K₀ + 1)
-  have : NeZero K := ⟨by omega⟩
-  have hK_ge4 : (4 : ℝ) ≤ K := by exact_mod_cast le_max_left 4 (K₀ + 1)
-  have hK_inv : 1 / (K : ℝ) ≤ β₀_req := by
-    have hle : (K₀ + 1 : ℝ) ≤ K := by exact_mod_cast le_max_right 4 (K₀ + 1)
-    exact (one_div_le_one_div_of_le (by positivity) hle).trans hK₀.le
-  have hrepA : IsReplicableFor (nontrivialIntAlg K) {fairCoin} (1 / 4) := by
-    intro D hD
-    exact (isReplicableFor_constExceptZeroAlg K 1 (1 : ℤ) _ _ D hD).trans
-      (one_div_le_one_div_of_le (by norm_num) hK_ge4)
-  have haccA : IsAccurateFor (nontrivialIntAlg K) {fairCoin} (fun _ => {1}) (1 / K) :=
-    isAccurateFor_constExceptZeroAlg K 1 (1 : ℤ) _ _
-  obtain ⟨hrepAmp, haccAmp⟩ := hspec (nontrivialIntAlg K) hrepA haccA hK_inv
-  exact ⟨K, inferInstance, a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN,
-    disagreeProb_nontrivialIntAlg_pos K, hrepAmp, haccAmp⟩
-
-end
-
-end AmplificationTests
+end MoserTardos
 
 end CslibFrontierTests.Replicable

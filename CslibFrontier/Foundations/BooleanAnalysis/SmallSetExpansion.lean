@@ -40,11 +40,7 @@ Open `Cslib` and `Cslib.BitString`. A set `A : Set (ι → Bool)` enters through
 `A.indicator 1`, with volume `𝔼 x, A.indicator 1 x`, so the theorems apply directly to any set
 whose volume has been computed. For a function other than an indicator, use the `(p, 2)` bound
 `BitString.noiseStability_le_lpNorm_sq` itself, imported from
-`CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity` (not re-exported here). Checked
-clients compute the noise stability `(1 + ρ) / 4` of a one-bit subcube of volume `1 / 2`, apply
-the theorem at `ρ = 1 / 2`, check that its bound is attained at `ρ = 1` and by every set at
-`ρ = 0`, and apply Corollary 9.8 to the one-bit subcube and to a point of the three-bit cube, in
-[`CslibFrontierTests/BooleanAnalysisSmallSetExpansion.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisSmallSetExpansion.lean).
+`CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity` (not re-exported here).
 
 ## Main results
 
