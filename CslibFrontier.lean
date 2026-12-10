@@ -172,6 +172,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivisionApproximation
 public import CslibFrontier.Computability.MCSP.SharpMagnification
+public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.PolyMulTransfer
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Layout
 public import CslibFrontier.GameTheory.Congestion.Basic
@@ -972,6 +973,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.SelfReducti
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigitsPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Finite
+public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.HenselPrep
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.Constant
 public import CslibFrontier.Computability.QueryComplexity.Quantum.BitQuery
 public import CslibFrontier.Algorithms.ExactTriangle.Weights
@@ -11962,6 +11964,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.GodsilAndStrictRa
 public import CslibFrontier.Foundations.BooleanAnalysis.HyperplaneParitySeparation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Space
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
+public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.BivarSeries
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.GateInterpolationSpace
 public import CslibFrontier.Computability.Distributed.ClockSync.ByzantineSync
 public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle.PolyTime
