@@ -5686,6 +5686,7 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 public import CslibFrontier.Computability.MCSP.CommunicationCut
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
 public import CslibFrontier.Computability.WordRAM.Notation
+public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Transfer
 public import CslibFrontier.GameTheory.ResourceAllocation.PowerElasticity
