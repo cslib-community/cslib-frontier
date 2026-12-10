@@ -35,6 +35,7 @@ there, so Jensen's inequality is stated for pairs with `q = p` wherever `p ∈ {
 * `Cslib.Probability.binaryKL_nonneg`, `Cslib.Probability.binaryKL_self`: nonnegativity and
   vanishing on the diagonal.
 * `Cslib.Probability.binaryKL_eq_mul_log`: the closed form for `p ∈ (0, 1)`.
+* `Cslib.Probability.hasDerivAt_binaryKL_left`: the `q`-derivative on `(0, 1)`.
 * `Cslib.Probability.convexOn_binaryKL`, `Cslib.Probability.convexOn_exp_mul_binaryKL`: for fixed
   `p ∈ [0, 1]`, `binaryKL · p` and `exp (t binaryKL · p)` with `t ≥ 0` are convex on `[0, 1]`.
 * `Cslib.Probability.choose_mul_pow_mul_exp_binaryKL_le_one`: a binomial probability is at most
@@ -288,6 +289,25 @@ end Jensen
 section LowerBounds
 
 open Real
+
+/-- The `q`-derivative of `binaryKL q p` on `(0, 1)` is
+`log (q / p) - log ((1 - q) / (1 - p))`. -/
+theorem hasDerivAt_binaryKL_left {q p : ℝ} (hq0 : 0 < q) (hq1 : q < 1)
+    (hp0 : 0 < p) (hp1 : p < 1) :
+    HasDerivAt (fun t => binaryKL t p)
+      (log (q / p) - log ((1 - q) / (1 - p))) q := by
+  have h1q : 0 < 1 - q := sub_pos.mpr hq1
+  have h1p : 0 < 1 - p := sub_pos.mpr hp1
+  have heq : (fun t => binaryKL t p) =ᶠ[nhds q]
+      fun t => t * log (t / p) + (1 - t) * log ((1 - t) / (1 - p)) :=
+    Filter.Eventually.of_forall fun _ => binaryKL_eq_mul_log hp0 hp1
+  have hd₁ := (hasDerivAt_id q).mul (((hasDerivAt_id q).div_const p).log (div_pos hq0 hp0).ne')
+  have hd₂ := ((hasDerivAt_id q).const_sub 1).mul
+    ((((hasDerivAt_id q).const_sub 1).div_const (1 - p)).log (div_pos h1q h1p).ne')
+  refine ((hd₁.add hd₂).congr_deriv ?_).congr_of_eventuallyEq heq
+  simp only [id_eq]
+  field_simp [hq0.ne', hp0.ne', h1q.ne', h1p.ne']
+  ring
 
 /-- The `p`-derivative of `binaryKL q p` on `(0, 1)` is `(p - q) / (p * (1 - p))`. -/
 private theorem hasDerivAt_binaryKL_right {q p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
