@@ -19,8 +19,8 @@ polynomial time) but Q fails (some total `NP` search problem has no polynomial-t
 search problem `S′^O` is in `TFNP′` relative to `O` but not in `FP` relative to `O`. So no
 relativizing proof shows that Q′ implies Q.
 
-`EgidyGlasserPleyer/Theorem58.lean` builds the oracle `limitOracle` and proves its properties
-from the paper's Lemma 64, stated there as `Lemma64`;
+The oracle `limitOracle` is built, and its properties proved, from the paper's Lemma 64, stated as
+`Lemma64`;
 `Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_safe_update_delta` proves that lemma. This
 module combines the two.
 

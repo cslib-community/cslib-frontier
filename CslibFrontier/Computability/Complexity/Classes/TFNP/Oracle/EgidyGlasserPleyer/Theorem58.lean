@@ -20,9 +20,8 @@ relative to `O` (`TFNP` with polylogarithmically short solutions) but is not sol
 polynomial time relative to `O`. The construction builds `O` as the limit of a sequence of safe
 triples, and each step uses the paper's key lemma, Lemma 64, to diagonalize against the next
 transducer. This module states Lemma 64 as the proposition `Lemma64` and builds the oracle and
-proves its properties from it; `EgidyGlasserPleyer/Lemma64.lean` proves the lemma
-(`Triple.Safe.exists_safe_update_delta`), and `EgidyGlasserPleyer/QPrimeWithoutQ.lean` combines the
-two into Theorem 58 (`exists_oracle_propositionQ'_not_propositionQ`).
+proves its properties from it. The lemma itself is `Triple.Safe.exists_safe_update_delta`, and
+`exists_oracle_propositionQ'_not_propositionQ` combines the two into Theorem 58.
 
 ## The construction
 
@@ -47,7 +46,8 @@ needed.
 
 ## Main results
 
-All of them take `Lemma64` as a hypothesis, which `QPrimeWithoutQ.lean` discharges.
+All of them take `Lemma64` as a hypothesis, which `Triple.Safe.exists_safe_update_delta`
+discharges.
 
 * `exists_mem_searchSpace_limitOracle`: every search space meets `O`, so `S^O` and `S′^O` are
   total and in `TFNP` relative to `O` (Claims 59–61, with `searchProblem_mem_TFNPWithOracle` and
@@ -71,8 +71,7 @@ open OracleComp PartialOracle Turing.MultiTapeTM ComputableInPolyTime
 /-- The statement of **Lemma 64** [EgidyGlasserPleyer2026]: for every safe triple `(w, ϱ, Δ)` and
 every index `j ∈ ℕ⁺ \ dom Δ`, some `w′ ⊒ w` and `d ∈ D` make `(w′, ϱ, Δ ∪ {j ↦ d})` safe. The
 source's `j ∉ dom Δ` ranges over `ℕ⁺`, the domain of its `Δ`; here it is the hypothesis `1 ≤ j`.
-It is proved in `EgidyGlasserPleyer/QPrimeWithoutQ.lean` from
-`Triple.Safe.exists_safe_update_delta`. -/
+It follows from `Triple.Safe.exists_safe_update_delta`, which proves the source's Lemma 64. -/
 @[expose] def Lemma64 : Prop :=
   ∀ t : Triple, t.Safe → ∀ j, 1 ≤ j → ¬ (t.delta j).Dom →
     ∃ (w' : PartialOracle) (d : ℕ), t.oracle.Extends w' ∧ d ∈ searchLengths ∧
