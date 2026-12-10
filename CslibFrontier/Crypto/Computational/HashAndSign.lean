@@ -158,9 +158,9 @@ theorem mem_support_keyGen {n : ℕ} {keys : List Bool × List Bool}
   supp_cases hkeys [keyGen, BitString.eval_sampleList] with ⟨keys₀, hkeys₀, s, hs, rfl⟩
   exact ⟨keys₀, hkeys₀, s, BitString.length_of_mem_support_uniformList hs, rfl⟩
 
-/-- Correctness of Construction 13.3: for any length-preserving hash family (`|H s msg| = |s|`),
-every signature produced by `HashAndSign.sign` under a honestly generated key pair verifies for any
-arbitrary-length message `msg : List Bool`. -/
+/-- Correctness of Construction 13.3 ([KatzLindell2020]; locator not verified): for any
+length-preserving hash family (`|H s msg| = |s|`), every signature produced by `HashAndSign.sign`
+under a honestly generated key pair verifies for any arbitrary-length message `msg : List Bool`. -/
 theorem verify_sign (hlen : ∀ s msg, (H s msg).length = s.length) (n : ℕ)
     (pk sk : List Bool) (hkeys : (pk, sk) ∈ (ProbComp.eval (keyGen S n)).support)
     (msg sig : List Bool) (hsig : sig ∈ (ProbComp.eval (sign S H sk msg)).support) :
@@ -534,9 +534,9 @@ theorem succProbability_eufCmaGame_fixedCollisionForger
     simp [hne, hver]
   simp [Game.succProbability, heval]
 
-/-- **Key-independent collisions break Construction 13.3**: if two distinct messages `m₀ ≠ m₁`
-collide under every hash key `s`, then `(scheme S H hH hlen)` is not `EUFCMA` secure for any
-underlying `SignatureScheme` `S`. -/
+/-- **Key-independent collisions break Construction 13.3** ([KatzLindell2020]; locator not
+verified): if two distinct messages `m₀ ≠ m₁` collide under every hash key `s`, then
+`(scheme S H hH hlen)` is not `EUFCMA` secure for any underlying `SignatureScheme` `S`. -/
 theorem not_eufCMA_scheme_of_collision
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
