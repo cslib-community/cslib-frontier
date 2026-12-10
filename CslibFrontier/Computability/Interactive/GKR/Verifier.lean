@@ -2386,7 +2386,7 @@ private theorem runWith_layerExec_eq {I : Type} (circuit : I → LayeredCircuit)
             (st.toClaim? C p (i + 1))) s := by
     have hV :
         (C.sumcheckStage i W).verifier =
-          Verifier.bundle (LayeredCircuit.sumcheckSamplers (F := ZMod p) (C.sumcheckVars i))
+          Verifier.bundle (Sumcheck.samplers (ZMod p) (C.sumcheckVars i))
             fun z' => (Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
               (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
               (Sumcheck.round 2 (C.summand i W z')) (C.sumcheckVars i)).verifier := rfl
@@ -2736,7 +2736,7 @@ private theorem closeTo_perChallenge_append {s₁ s₂ : Spec}
 
 private theorem closeTo_sumcheckSamplers {p cw : ℕ} [Fact p.Prime] :
     ∀ k, PerChallenge.CloseTo (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k)
-      (LayeredCircuit.sumcheckSamplers (F := ZMod p) k)
+      (Sumcheck.samplers (ZMod p) k)
       (sumcheckSamplersApprox p cw k)
       (sumcheckCloseErrors p (ENNReal.ofReal ((p : ℝ) / 2 ^ cw)) k)
   | 0 => trivial
@@ -2753,7 +2753,7 @@ private theorem closeTo_layerSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.
   change PerChallenge.CloseTo
     (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) (C.sumcheckVars m) ++
       Sumcheck.roundSpec (ZMod p))
-    (PerChallenge.append _ _ (LayeredCircuit.sumcheckSamplers (C.sumcheckVars m))
+    (PerChallenge.append _ _ (Sumcheck.samplers (ZMod p) (C.sumcheckVars m))
       (ProbComp.uniform (ZMod p), ()))
     (PerChallenge.append _ _ (sumcheckSamplersApprox p cw (C.sumcheckVars m))
       (Nat.cast <$> sampleModNat cw p, ()))
@@ -3175,7 +3175,7 @@ private theorem suppSub_gkrSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.Pr
     rw [ProbComp.eval_uniform, PMF.mem_support_iff, PMF.uniformOfFintype_apply]
     exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
   have hsc : ∀ k, PerChallenge.SuppSub (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k)
-      (sumcheckSamplersApprox p cw k) (LayeredCircuit.sumcheckSamplers k) := by
+      (sumcheckSamplersApprox p cw k) (Sumcheck.samplers (ZMod p) k) := by
     intro k
     induction k with
     | zero => trivial
@@ -3197,7 +3197,7 @@ private theorem suppSub_gkrSamplers (C : LayeredCircuit) {p cw : ℕ} [Fact p.Pr
           Sumcheck.roundSpec (ZMod p))
         (PerChallenge.append _ _ (sumcheckSamplersApprox p cw (C.sumcheckVars m))
           (Nat.cast <$> sampleModNat cw p, ()))
-        (PerChallenge.append _ _ (LayeredCircuit.sumcheckSamplers (C.sumcheckVars m))
+        (PerChallenge.append _ _ (Sumcheck.samplers (ZMod p) (C.sumcheckVars m))
           (ProbComp.uniform (ZMod p), ()))
       exact suppSub_perChallenge_append (hsc (C.sumcheckVars m)) ⟨hunif _, trivial⟩
   change PerChallenge.SuppSub
@@ -3262,7 +3262,7 @@ private theorem validStrat_protocol (C : LayeredCircuit) {p : ℕ} [Fact p.Prime
     have hv1 : ProverStrategy.ValidForCodecs (fun _ => True)
         (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) (C.sumcheckVars i))
         (sumcheckCodecs p (C.sumcheckVars i)) st₁ := by
-      simp only [LayeredCircuit.sumcheckStage, Reduction.bundle,
+      simp only [LayeredCircuit.sumcheckStage, Sumcheck.bundleRounds, Reduction.bundle,
         OracleComp.mem_supportWith_bind_iff] at hst₁
       obtain ⟨st₀, hst₀, hbl⟩ := hst₁
       exact validStrat_bindLeaf _ _ st₀ _
