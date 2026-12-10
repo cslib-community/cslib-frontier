@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Finite spectral payments
@@ -61,16 +62,12 @@ theorem spectralWalkLength_payment {r C ε : ℝ} (hr : 0 < r) (hr1 : r < 1)
 /-- Calibrate a fourth-moment tolerance by any explicit nonnegative payment. -/
 theorem calibrated_fourth_moment {payment ε : ℝ} (hp : 0 ≤ payment) (hε : 0 < ε) :
     payment * (ε / (1 + payment)) ^ 4 ≤ ε ^ 4 := by
-  have hden : 0 < 1 + payment := by linarith
-  have ht : 0 < ε / (1 + payment) := div_pos hε hden
-  have hte : ε / (1 + payment) ≤ ε := (div_le_iff₀ hden).mpr (by nlinarith)
-  have hce : payment * (ε / (1 + payment)) ≤ ε := by
-    rw [← mul_div_assoc, div_le_iff₀ hden]
-    nlinarith
-  calc
-    payment * (ε / (1 + payment)) ^ 4 =
-      (payment * (ε / (1 + payment))) * (ε / (1 + payment)) ^ 3 := by ring
-    _ ≤ ε * ε ^ 3 := mul_le_mul hce (pow_le_pow_left₀ ht.le hte 3) (by positivity) hε.le
-    _ = ε ^ 4 := by ring
+  rcases hp.eq_or_lt with rfl | hp'
+  · simp only [zero_mul]
+    positivity
+  · have : 0 < 1 + payment := by linarith
+    have hle : payment ≤ 1 + payment := by linarith
+    have : 1 ≤ 1 + payment := by linarith
+    real_log [hle]
 
 end Cslib.Probability

@@ -7,9 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ScanAct
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ScanAct
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
-import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
+public import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 
 /-!
 # Native Word-RAM Tests for `MinimapInit.ScanAct`
@@ -20,8 +20,6 @@ Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` e
 updates, native output register `y.regs (res 0) = 5` matching `DynamicMatching.roundMatchOpt`,
 `y.mem ≠ x.mem` / `y ≠ x` on mutating routines, and sentinel `y.mem 80 = 42`.
 -/
-
-set_option linter.privateModule false
 
 namespace CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
 
@@ -35,15 +33,18 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapRep
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 open CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 
+public section
+
 /-- Concrete `MinimapElemEnv` fixture reusing `testInitEnv` (`idBits = 2, elemOff = 3200`). -/
-private abbrev testElemEnv : MinimapElemEnv :=
+abbrev testElemEnv : MinimapElemEnv :=
   { base := testInitEnv, idBits := 2, elemOff := 3200 }
 
 /-- Concrete `MinimapScanEnv` fixture reusing `testElemEnv` (`schemeOff = 3584, actOff = 3300`). -/
-private abbrev testScanEnv : MinimapScanEnv :=
+abbrev testScanEnv : MinimapScanEnv :=
   { elem := testElemEnv, schemeOff := 3584, actOff := 3300 }
 
-private theorem testScanValid : testScanEnv.Valid 2 90 where
+/-- Shared validity witness for `testScanEnv` at `X = 2, frontier = 90`. -/
+theorem testScanValid : testScanEnv.Valid 2 90 where
   nLeaf_pos := by decide
   nLeaf_le_uLeaf := by decide
   spillRadix_eq := rfl
@@ -89,12 +90,14 @@ private theorem testScanValid : testScanEnv.Valid 2 90 where
   scanEndBit_fits := by decide
   scanFrontier_le := by decide
 
-private def writeSlice (base startBit width w : ℕ) (f : ℕ → ℕ) : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
+/-- Helper writing `n` contiguous `width`-bit values `f 0, ..., f (n - 1)` from `startBit`. -/
+def writeSlice (base startBit width w : ℕ) (f : ℕ → ℕ) : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
   | 0, mem => mem
   | k + 1, mem =>
     writeBitsAt base (startBit + k * width) width w (writeSlice base startBit width w f k mem) (f k)
 
-private theorem readBitsAt_writeSlice_self {base startBit width w n i : ℕ} {f mem : ℕ → ℕ}
+/-- Reading index `i < n` back from `writeSlice` returns `f i`. -/
+theorem readBitsAt_writeSlice_self {base startBit width w n i : ℕ} {f mem : ℕ → ℕ}
     (hw : 0 < w) (hf : ∀ j < n, f j < 2 ^ width) (hi : i < n) :
     readBitsAt base (startBit + i * width) width w (writeSlice base startBit width w f n mem) =
       f i := by
@@ -108,7 +111,9 @@ private theorem readBitsAt_writeSlice_self {base startBit width w n i : ℕ} {f 
       exact ih (fun j hj => hf j (Nat.lt_succ_of_lt hj)) hlt
     · exact readBitsAt_writeBitsAt_self base _ width w _ (hf i hi)
 
-private theorem readBitsAt_writeSlice_disjoint {base startBit width w n off k : ℕ}
+/-- `writeSlice` preserves `readBitsAt` on bit intervals disjoint from
+`[startBit, startBit + n * width)`. -/
+theorem readBitsAt_writeSlice_disjoint {base startBit width w n off k : ℕ}
     {f mem : ℕ → ℕ} (hw : 0 < w) (hd : off + k ≤ startBit ∨ startBit + n * width ≤ off) :
     readBitsAt base off k w (writeSlice base startBit width w f n mem) =
       readBitsAt base off k w mem := by
@@ -120,14 +125,16 @@ private theorem readBitsAt_writeSlice_disjoint {base startBit width w n off k : 
     rw [readBitsAt_writeBitsAt_of_disjoint hw (by omega)]
     exact ih (by omega)
 
-private theorem writeSlice_lt_two_pow {base startBit width w n : ℕ} {f mem : ℕ → ℕ}
+/-- `writeSlice` preserves the `w`-bit word bound `mem a < 2 ^ w`. -/
+theorem writeSlice_lt_two_pow {base startBit width w n : ℕ} {f mem : ℕ → ℕ}
     (hkw : width ≤ w) (hmem : ∀ a, mem a < 2 ^ w) (a : ℕ) :
     writeSlice base startBit width w f n mem a < 2 ^ w := by
   induction n generalizing a with
   | zero => exact hmem a
   | succ m ih => exact writeBitsAt_lt_two_pow hkw ih (f m) a
 
-private theorem writeSlice_outside {base startBit width w n totalBits a : ℕ}
+/-- `writeSlice` leaves addresses outside `[base, base + packedWords totalBits 1 w)` unchanged. -/
+theorem writeSlice_outside {base startBit width w n totalBits a : ℕ}
     {f mem : ℕ → ℕ} (hw : 0 < w) (hw0 : 0 < width) (hbd : startBit + n * width ≤ totalBits)
     (ha : ¬(base ≤ a ∧ a < base + packedWords totalBits 1 w)) :
     writeSlice base startBit width w f n mem a = mem a := by
@@ -146,21 +153,24 @@ private theorem not_mem_scanWriteRegion_80 : (80 : ℕ) ∉ testScanEnv.writeReg
   rw [Set.mem_Ico] at h
   omega
 
-private noncomputable def elemEntryVal (k : ℕ) : ℕ :=
+/-- Expected `elemTab` entry `(k / 2, k % 2)` for `U' = 4, n' = 2`. -/
+@[expose] noncomputable def elemEntryVal (k : ℕ) : ℕ :=
   if h : k / 2 < 6 then
     let si : Fin 6 := ⟨k / 2, h⟩
     let S := (Cslib.BitString.subsetEquiv 4 2).symm si
     (S.val.orderEmbOfFin S.property ⟨k % 2, Nat.mod_lt k (by decide)⟩).val
   else 0
 
-private theorem elemEntryVal_lt (k : ℕ) : elemEntryVal k < 2 ^ 2 := by
+/-- `elemEntryVal k` fits strictly in `2` bits. -/
+theorem elemEntryVal_lt (k : ℕ) : elemEntryVal k < 2 ^ 2 := by
   dsimp only [elemEntryVal]
   split_ifs with hk
   · exact ((Cslib.BitString.subsetEquiv 4 2).symm ⟨k / 2, hk⟩).val.orderEmbOfFin _
       ⟨k % 2, Nat.mod_lt k (by decide)⟩ |>.isLt
   · decide
 
-private def baseSentinelMem : ℕ → ℕ := fun a => if a = 80 then 42 else 0
+/-- Base memory holding sentinel word `42` at address `80` and `0` elsewhere. -/
+@[expose] def baseSentinelMem : ℕ → ℕ := fun a => if a = 80 then 42 else 0
 
 private noncomputable def scanMem0 : ℕ → ℕ :=
   writeSlice 5 3584 3 64 (fun j => j % 6) 24
@@ -236,7 +246,8 @@ private theorem testScanEnv_fits :
   fin_cases i
   all_goals decide
 
-private theorem fits_prod {α β : Type} [WordEncoding α] [WordEncoding β] {w : ℕ}
+/-- Product `Fits` helper lifting component word bounds across `WordEncoding (α × β)`. -/
+theorem fits_prod {α β : Type} [WordEncoding α] [WordEncoding β] {w : ℕ}
     {a : α} {b : β}
     (ha : ∀ i, Fits w (WordEncoding.encode a i))
     (hb : ∀ j, Fits w (WordEncoding.encode b j)) :
@@ -245,11 +256,12 @@ private theorem fits_prod {α β : Type} [WordEncoding α] [WordEncoding β] {w 
     (fun i => by simpa [WordEncoding.encode, Fin.appendEquiv] using ha i)
     (fun j => by simpa [WordEncoding.encode, Fin.appendEquiv] using hb j)
 
-private theorem fits_nat {w n : ℕ} (hn : n < 2 ^ w) :
-    ∀ i, Fits w (WordEncoding.encode n i) := by
-  intro i
-  fin_cases i
-  exact hn
+/-- Word-width `Fits` helper for a single `ℕ` register value. -/
+theorem fits_nat {w n : ℕ} (hn : n < 2 ^ w := by decide) :
+    ∀ i, Fits w (WordEncoding.encode n i) :=
+  Fin.forall_fin_one.mpr hn
+
+end
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `clearSubActProg`, verifying zeroing of
 `subTab[0]` and `act[0..4)`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 80 = 42`. -/

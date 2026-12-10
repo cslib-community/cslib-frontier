@@ -13,6 +13,7 @@ public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 public import Mathlib.RepresentationTheory.Subrepresentation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -178,8 +179,7 @@ private noncomputable def sympIntertwiner (p : ℕ) [Fact p.Prime] :
     rw [show sympForm (c • x) y = c * sympForm x y by simp [sympForm]; ring, map_mul, mul_assoc]⟩
   map_add' _ _ := Subtype.ext <| funext fun _ => by simp [mul_add, Finset.sum_add_distrib]
   map_smul' _ _ := Subtype.ext <| funext fun _ => by
-    simp only [Submodule.coe_smul, Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [Submodule.coe_smul, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 private lemma sympIntertwiner_comm {p : ℕ} [Fact p.Prime] (g : SL2ZMod p)
     (f : quadPrincipalSpace p) :
@@ -214,7 +214,7 @@ private lemma sympIntertwiner_e0 {p : ℕ} [Fact p.Prime] (x : Fin 2 → ZMod p)
     _ = ∑ c : ZMod p, quadCharComplex p (x 0 * c) * quadCharComplex p c := by
         rw [Fintype.sum_prod_type]; simp
     _ = (∑ c : ZMod p, quadCharComplex p c * quadCharComplex p c) * quadCharComplex p (x 0) := by
-        rw [Finset.sum_mul]; refine Finset.sum_congr rfl fun c _ => by rw [map_mul]; ring
+        sum_ring [map_mul]
     _ = ((p : ℂ) - 1) * quadCharComplex p (x 0) := by rw [quadCharComplex_sum_sq]
 
 private lemma sympIntertwiner_sq_e0 {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3) :
@@ -229,17 +229,16 @@ private lemma sympIntertwiner_sq_e0 {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3) :
           Fintype.sum_equiv (finTwoArrowEquiv _) _ _ (fun y => by rw [sympIntertwiner_e0]; rfl)
       _ = ((p : ℂ) - 1) * ∑ y₀, quadCharComplex p y₀ *
             ∑ y₁, quadCharComplex p (x 0 * y₁ - x 1 * y₀) := by
-          rw [Fintype.sum_prod_type, Finset.mul_sum]; refine Finset.sum_congr rfl fun _ _ => ?_
-          rw [Finset.mul_sum, Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => by ring
+          sum_ring [Fintype.sum_prod_type]
   rw [heq]; by_cases hx0 : x 0 = 0
   · simp only [hx0, zero_mul, zero_sub, Finset.sum_const, Finset.card_univ, ZMod.card,
       nsmul_eq_mul, Submodule.coe_smul, Pi.smul_apply, smul_eq_mul, e0Vec, ↓reduceIte]
-    have h1 : ∀ y₀ : ZMod p, quadCharComplex p y₀ * ((p : ℂ) * quadCharComplex p (-(x 1 * y₀))) =
-        (quadCharComplex p y₀ * quadCharComplex p y₀) *
-          ((p : ℂ) * quadCharComplex p (-1) * quadCharComplex p (x 1)) := fun y₀ => by
-      rw [show -(x 1 * y₀) = (-1) * x 1 * y₀ by ring, map_mul, map_mul]; ring
-    simp_rw [h1, ← Finset.sum_mul, quadCharComplex_sum_sq,
-      quadCharComplex_neg_one_three_mod_four hp4]; ring
+    rw [show ∑ y₀ : ZMod p, quadCharComplex p y₀ * ((p : ℂ) * quadCharComplex p (-(x 1 * y₀))) =
+          (∑ y₀ : ZMod p, quadCharComplex p y₀ * quadCharComplex p y₀) *
+            ((p : ℂ) * quadCharComplex p (-1) * quadCharComplex p (x 1)) by
+        sum_ring [fun y₀ => show -(x 1 * y₀) = (-1) * x 1 * y₀ by ring, map_mul],
+      quadCharComplex_sum_sq, quadCharComplex_neg_one_three_mod_four hp4]
+    ring
   · have h0 : ∀ y₀, ∑ y₁, quadCharComplex p (x 0 * y₁ - x 1 * y₀) = 0 := fun y₀ => by
       let e : ZMod p ≃ ZMod p := (Equiv.mulLeft₀ (x 0) hx0).trans (Equiv.subRight (x 1 * y₀))
       exact (Fintype.sum_equiv e _ _ (fun _ => rfl)).trans (quadCharComplex_sum_zero hp4)

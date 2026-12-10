@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Ilango's reduction to Partial-Function MCSP (`PartialMCSP`)
@@ -1582,11 +1583,9 @@ private theorem computableInPolyTime_ilangoRawFromFuel :
 private theorem computableInO_twoPow :
     ComputableInO (fun m : ℕ => 2 ^ m) encUnary encUnary
       (fun m => 2 ^ (2 * m)) (fun m => 2 ^ (2 * m)) := by
-  refine ComputableInO.unary_two_pow.mono 2 (fun m => ?_) fun m => ?_
-  · have hm : m < 2 ^ m := Nat.lt_two_pow_self
-    rw [show 2 ^ (2 * m) = 2 ^ m * 2 ^ m by rw [← pow_add, two_mul]]
-    generalize 2 ^ m = X at hm ⊢; nlinarith
-  · exact (Nat.pow_le_pow_right two_pos (by omega : m ≤ 2 * m)).trans (by omega)
+  refine ComputableInO.unary_two_pow.mono 2 (fun m => ?_) (fun m => by nat_log)
+  have : (m + 1) * 2 ^ m ≤ 2 * 2 ^ (2 * m) := by nat_log
+  omega
 
 private theorem computableInPolyTime_sixMulFst :
     ComputableInPolyTime (fun G : BipartitePermutationGraph => 6 * G.n)
@@ -1679,12 +1678,7 @@ private theorem arity_mul_log_ilangoReduction_le (G : BipartitePermutationGraph)
   · have : (trivialNoInstance).arity * Nat.log 2 (trivialNoInstance).arity = 2 := by decide
     rw [this]; omega
   · simp only [ilangoInstance]
-    have hlog1 : 1 ≤ Nat.log 2 G.n := Nat.log_pos Nat.one_lt_two (by omega)
-    have hlog_le : Nat.log 2 (6 * G.n) ≤ 4 * Nat.log 2 G.n := by
-      have := Nat.log_mono_right (b := 2) (show 6 * G.n ≤ G.n * 2 * 2 * 2 by omega)
-      rw [Nat.log_mul_base Nat.one_lt_two (by omega), Nat.log_mul_base Nat.one_lt_two (by omega),
-        Nat.log_mul_base Nat.one_lt_two (by omega)] at this
-      omega
+    have hlog_le : Nat.log 2 (6 * G.n) ≤ 4 * Nat.log 2 G.n := by nat_log
     exact (Nat.mul_le_mul_left _ hlog_le).trans (by ring_nf; omega)
 
 /-- **Subexponential-time transfer along Ilango's $2^{O(n)}$-time reduction** (unary threshold

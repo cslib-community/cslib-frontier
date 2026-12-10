@@ -12,12 +12,12 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Powerset
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Shared Elementary Cut Semimetric and Metric-Cone Predicates
@@ -130,9 +130,7 @@ theorem InCutCone.smul {α : Type*} [DecidableEq α] {dist : α → α → ℝ}
     InCutCone fun u v => c * dist u v := by
   obtain ⟨m, w, S, hw, hdist⟩ := h
   refine ⟨m, fun k => c * w k, S, fun k => mul_nonneg hc (hw k), fun u v => ?_⟩
-  dsimp only
-  rw [hdist u v, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun k _ => by ring
+  sum_ring [hdist u v]
 
 theorem InCutCone.comp {α β : Type*} [Finite α] [DecidableEq α] [DecidableEq β]
     {dist : β → β → ℝ} (h : InCutCone dist) (π : α → β) :

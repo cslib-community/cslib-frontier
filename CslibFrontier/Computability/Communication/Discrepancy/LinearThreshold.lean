@@ -10,7 +10,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Data.BitString.Discriminator
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.Tuple.Sort
@@ -278,14 +278,9 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
   have havg : (1 / 2 : ℝ) ≤
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
         (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) := by
-    calc (1 / 2 : ℝ) = (∑ p : BitString mA × BitString mB, (ν p).toReal) * (1 / 2) := by
-          rw [Cslib.Probability.PMF.sum_toReal ν, one_mul]
-      _ = ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * (1 / 2) := by
-          rw [Fintype.sum_prod_type]; simp_rw [sum_mul]
-      _ ≤ _ := sum_le_sum fun x _ => sum_le_sum fun y _ =>
-          mul_le_mul_of_nonneg_left
-            (hC_xy x y ▸ half_le_signVal_majority_mul_sum_sub_half (fun k => f k x y))
-            ENNReal.toReal_nonneg
+    rw [← Fintype.sum_prod_type']
+    exact Cslib.Probability.PMF.le_sum_toReal_mul_of_support ν fun ⟨x, y⟩ _ =>
+      hC_xy x y ▸ half_le_signVal_majority_mul_sum_sub_half (fun k => f k x y)
   let T : ℝ := ∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
     (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)
   let U : ℝ := ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * signVal (g x y)

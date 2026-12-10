@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.DNF
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Depth-three formulas of bottom fan-in `k`
@@ -223,21 +224,12 @@ theorem eventually_two_rpow_le_sigmaThreeSize {f : (n : ℕ) → BitString n →
       have : 0 < (1 - δ) * n * Real.log 2 := mul_pos (mul_pos (by linarith) (by linarith)) hlog2
       linarith
     · exact_mod_cast hpos
-  have hsbig : (2 : ℝ) ^ ((1 - δ) * n) ≤ s := by
-    rw [Real.rpow_def_of_pos (by norm_num), ← Real.exp_log hspos]
-    exact Real.exp_le_exp.mpr (by linarith)
   have hbound := hA n (f n) (D n) hfree
-  set E := (1 - 1 / (k : ℝ) + ε / 3) * n + C * D n
-  have hlow : (2 : ℝ) ^ ((1 - δ) * n - E) ≤ sigmaThreeSize k (f n) := by
-    rw [Real.rpow_sub (by norm_num), div_le_iff₀ (by positivity)]
-    exact hsbig.trans hbound
-  refine le_trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_) hlow
+  have hsig : (0 : ℝ) < sigmaThreeSize k (f n) :=
+    pos_of_mul_pos_left (hspos.trans_le hbound) (by positivity)
   have hδn : δ * (n : ℝ) ≤ ε / 3 * n :=
     mul_le_mul_of_nonneg_right (min_le_left _ _) (Nat.cast_nonneg n)
-  simp only [E]
-  linarith [show (1 - δ) * (n : ℝ) = n - δ * n by ring,
-    show (1 - 1 / (k : ℝ) + ε / 3) * n = n - (1 / (k : ℝ)) * n + ε / 3 * n by ring,
-    show (1 / (k : ℝ) - ε) * n = (1 / (k : ℝ)) * n - ε * n by ring]
+  real_log [hlogs, hbound, h1, hδn]
 
 /-- **Dually for `Π₃^k`**: if the false inputs of `f n` eventually contain no subcube of dimension
 `o(n)` and number `2 ^ (n - o(n))`, then `Π₃^k(f n) ≥ 2 ^ ((1 / k - ε) n)` for all large `n`. -/

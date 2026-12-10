@@ -62,7 +62,6 @@ theorem exec_input {W n : ℕ} (hW : admissionWidth n ≤ W) :
   have hmem1 : (Data.init [n] : Data 16).mem 1 = n := by simp [Data.init]
   have hfull : ∃ y, ExecWithin W entryProgram (.init [n]) y (timeBound n + 2) ∧
       Post n (.init [n]) y := by
-    refine WP.exists_execWithin ?_
     wram_exec [entryProgram, hmem1]
     wram_call (exec _ (by wram_simp) hfit) with y hy
     exact ⟨by wram_simp; omega, by simpa only [Post, Data.set_mem] using hy⟩

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Dyadic mean, preloss and false-event moment payments
@@ -154,11 +155,7 @@ lemma pre_schedule_sum {η ε : ℝ} (hη : 0 ≤ η) (hε : 0 ≤ ε) (m : ℕ)
     show (1 : ℝ) * (1 / 512) / (1 - 1 * (1 / 512)) = 1 / 511 by norm_num] at hs
   calc
     _ = η * ε * ∑ i ∈ range m, (1 / 512 : ℝ) ^ dyadicSlack m i := by
-      rw [mul_sum]
-      refine sum_congr rfl fun i _ => ?_
-      dsimp only [dyadicFloor]
-      rw [show (1 / 512 : ℝ) = (1 / 1024) * 2 by norm_num, mul_pow]
-      ring
+      sum_ring [dyadicFloor, show (1 / 512 : ℝ) = (1 / 1024) * 2 by norm_num, mul_pow]
     _ ≤ η * ε * (1 / 511) := mul_le_mul_of_nonneg_left hs (mul_nonneg hη hε)
     _ = _ := by ring
 end Cslib.RowCompression

@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Correlation of one circuit with a quadratic form
@@ -187,11 +186,9 @@ theorem ncard_le_cutRank_add_of_bisection {M : Matrix (Fin n) (Fin n) (ZMod 2)} 
 /-- A bound `y · 2^ρ ≤ 2 · 2^m` with `ρ ≥ r` gives `y ≤ 2^{1 + m - r}` in real exponents. -/
 theorem le_rpow_of_mul_two_pow_le {y : ℝ} {ρ m : ℕ} {r : ℝ} (hy : y * 2 ^ ρ ≤ 2 * 2 ^ m)
     (hr : r ≤ ρ) : y ≤ (2 : ℝ) ^ (1 + m - r) := by
-  have h₂ : (2 * 2 ^ m / 2 ^ ρ : ℝ) = (2 : ℝ) ^ ((1 + m - ρ : ℝ)) := by
-    rw [Real.rpow_sub (by norm_num), Real.rpow_add (by norm_num), Real.rpow_one,
-      Real.rpow_natCast, Real.rpow_natCast]
-  exact ((le_div_iff₀ (by positivity)).mpr hy).trans
-    (h₂ ▸ Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
+  rcases le_or_gt y 0 with hy0 | hy0
+  · exact hy0.trans (by positivity)
+  · real_log [hy, hr]
 
 /-- **Unread inputs, finite form.** If every set of `⌊n/2⌋` coordinates has cut rank at least
 `⌊n/2⌋ - e` in `Q + Qᵀ`, a circuit that leaves at least `k ≤ ⌊n/2⌋` inputs unread has

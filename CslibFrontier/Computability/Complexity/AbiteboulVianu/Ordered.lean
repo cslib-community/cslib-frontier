@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.PSPACE.FirstOrder
 import CslibFrontier.Computability.Complexity.ImmermanVardi
 import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.FixedPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
@@ -23,6 +21,7 @@ import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Tactic.FOOperator
 import CslibFrontier.Tactic.FirstOrder.Simp
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -1118,16 +1117,12 @@ private theorem encodedLanguage_bitQuery_mem_PSPACE {A : Set (List Bool)}
     (bitQuery A).encodedLanguage bitVocab ∈ PSPACE encStructure := by
   obtain ⟨f, hf, hAf⟩ := hA
   have htab : ComputableInPolyTime (fun a : EncodedStructure => a.2.getD 0 [])
-      encStructure encBits :=
-    (ComputableInPolyTime.listGetD []).comp
-      ((ComputableInPolyTime.snd encUnary (encList encBits)).prod (ComputableInPolyTime.const 0))
+      encStructure encBits := by polytime
+  have _ := bitVocab.computableInPolyTime_checkShape
   have hguard : ComputableInPolySpace
       (fun a : EncodedStructure => bitVocab.checkShape a && decide (2 ≤ a.1))
       encStructure encBool :=
-    ComputableInPolySpace.of_polyTime <|
-      ComputableInPolyTime.bool_and' bitVocab.computableInPolyTime_checkShape
-        (ComputableInPolyTime.unary_le' (ComputableInPolyTime.const 2)
-          (ComputableInPolyTime.fst encUnary (encList encBits)))
+    ComputableInPolySpace.of_polyTime (by polytime)
   have hf' : ComputableInPolySpace (fun a : EncodedStructure => f (a.2.getD 0 []))
       encStructure encBool :=
     hf.comp (ComputableInPolySpace.of_polyTime htab)
@@ -1150,15 +1145,7 @@ private theorem mem_P_of_encodedLanguage_bitQuery_mem_P {A : Set (List Bool)}
     else if w == [false] then c1
     else if w == [true] then c2
     else g (w.length, [w])
-  have hpair : ComputableInPolyTime (fun w : List Bool => (w.length, [w]))
-      encBits encStructure :=
-    ComputableInPolyTime.length_bits.prod
-      (ComputableInPolyTime.cons' ComputableInPolyTime.id' (ComputableInPolyTime.const []))
-  have hdec_pt : ComputableInPolyTime dec encBits encBool :=
-    ComputableInPolyTime.ite (ComputableInPolyTime.beq .id' (.const [])) (.const c0) <|
-      ComputableInPolyTime.ite (ComputableInPolyTime.beq .id' (.const [false])) (.const c1) <|
-        ComputableInPolyTime.ite (ComputableInPolyTime.beq .id' (.const [true])) (.const c2)
-          (hg.comp hpair)
+  have hdec_pt : ComputableInPolyTime dec encBits encBool := by polytime [dec]
   refine ⟨dec, hdec_pt, fun w => ?_⟩
   match w with
   | [] => simp [dec, c0]

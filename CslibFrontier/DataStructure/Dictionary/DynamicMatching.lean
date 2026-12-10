@@ -398,6 +398,12 @@ def roundMatchOpt {U' n' : ℕ} (π : RoundPerm U' n') (A : Finset (Fin U')) (B 
     (a : Fin U') : Option (Fin n') :=
   if a ∈ A then asBin? (nextItem π (activeItems A B) (ballItem n' a)) else none
 
+/-- If ball `a` is not in the active ball set `A`, `roundMatchOpt` returns `none`. -/
+theorem roundMatchOpt_eq_none_of_not_mem {U' n' : ℕ} (π : RoundPerm U' n')
+    (A : Finset (Fin U')) (B : Finset (Fin n')) {a : Fin U'} (ha : a ∉ A) :
+    roundMatchOpt π A B a = none := by
+  simp [roundMatchOpt, ha]
+
 /-- Single-round state update (`Algorithm 1`, lines 5–10): remove matched balls from `A` and
 matched bins from `B`. -/
 def roundStep {U' n' : ℕ} (π : RoundPerm U' n') (AB : Finset (Fin U') × Finset (Fin n')) :
@@ -407,6 +413,24 @@ def roundStep {U' n' : ℕ} (π : RoundPerm U' n') (AB : Finset (Fin U') × Fins
   let matchedBalls := A.filter fun a => (roundMatchOpt π A B a).isSome
   let matchedBins := B.filter fun b => ∃ a ∈ A, roundMatchOpt π A B a = some b
   (A \ matchedBalls, B \ matchedBins)
+
+/-- Remaining unmatched balls after `roundStep π (A, B)`. -/
+theorem roundStep_fst {U' n' : ℕ} (π : RoundPerm U' n') (A : Finset (Fin U'))
+    (B : Finset (Fin n')) :
+    (roundStep π (A, B)).1 = A.filter fun a => (roundMatchOpt π A B a).isNone := by
+  ext a
+  simp only [roundStep, mem_sdiff, mem_filter, Option.isSome_iff_ne_none,
+    Option.isNone_iff_eq_none]
+  tauto
+
+/-- Remaining unmatched bins after `roundStep π (A, B)`. -/
+theorem roundStep_snd {U' n' : ℕ} (π : RoundPerm U' n') (A : Finset (Fin U'))
+    (B : Finset (Fin n')) :
+    (roundStep π (A, B)).2 = B.filter fun b => ∀ a ∈ A, roundMatchOpt π A B a ≠ some b := by
+  ext b
+  simp only [roundStep, mem_sdiff, mem_filter]
+  exact ⟨fun ⟨hb, hnot⟩ => ⟨hb, fun a ha heq => hnot ⟨hb, a, ha, heq⟩⟩,
+    fun ⟨hb, hne⟩ => ⟨hb, fun ⟨_, a, ha, heq⟩ => hne a ha heq⟩⟩
 
 private theorem roundMatchOpt_mem_bins {U' n' : ℕ} {π : RoundPerm U' n'} {A : Finset (Fin U')}
     {B : Finset (Fin n')} {a : Fin U'} {b : Fin n'} (hm : roundMatchOpt π A B a = some b) :
@@ -553,6 +577,12 @@ def stateAt {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finset (
   | i + 1 =>
     if hi : i < U' then roundStep (h ⟨i, hi⟩) (stateAt h A B i) else stateAt h A B i
 
+/-- Initial state `(A, B)` before round `0` of `Algorithm 1`. -/
+theorem stateAt_zero {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finset (Fin n')) :
+    stateAt h A B 0 = (A, B) := by
+  unfold stateAt
+  rfl
+
 /-- Partial matching accumulated during the first `k` rounds of `Algorithm 1`. -/
 private def matchAux {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finset (Fin n')) :
     ℕ → Fin U' → Option (Fin n')
@@ -573,6 +603,12 @@ def matchOptOn {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finse
 /-- Partial matching `σ_A : Fin U' → Option (Fin n')` against all `n'` slots (`B = Finset.univ`). -/
 def matchOpt {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) : Fin U' → Option (Fin n') :=
   matchOptOn h A Finset.univ
+
+/-- `matchOpt h A` specializes `matchOptOn h A B` to `B = Finset.univ`. -/
+theorem matchOpt_eq_matchOptOn {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) :
+    matchOpt h A = matchOptOn h A Finset.univ := by
+  unfold matchOpt
+  rfl
 
 /-- Number of active rounds `T` executed by `Algorithm 1` on `(A, B)`. -/
 def roundsOn {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finset (Fin n')) : ℕ :=
@@ -774,6 +810,32 @@ theorem matching_apply {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U'))
     (hA : A.card ≤ n') (a : A) :
     matchOpt h A a.val = some (matching h A hA a) :=
   (Option.some_get _).symm
+
+private theorem matchAux_add_eq_some {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U'))
+    (B : Finset (Fin n')) {i : ℕ} {a : Fin U'} {b : Fin n'}
+    (hmatch : matchAux h A B i a = some b) :
+    ∀ d, matchAux h A B (i + d) a = some b := fun d => by
+  induction d with
+  | zero => exact hmatch
+  | succ d ih => simp [matchAux, ih]
+
+/-- If `a` matches to bin `b` in round `i < U'`, then the final multi-round matching `matchOptOn`
+assigns `b` to `a`. -/
+theorem matchOptOn_eq_some_of_roundMatchOpt {U' n' : ℕ} (h : Scheme U' n')
+    (A : Finset (Fin U')) (B : Finset (Fin n')) {i : ℕ} (hi : i < U')
+    {a : Fin U'} {b : Fin n'}
+    (hrm : roundMatchOpt (h ⟨i, hi⟩) (stateAt h A B i).1 (stateAt h A B i).2 a = some b) :
+    matchOptOn h A B a = some b := by
+  have ha_rem : a ∈ (stateAt h A B i).1 := (roundMatchOpt_mem_bins hrm).1
+  have hnone : matchAux h A B i a = none := by
+    by_contra hne
+    have his : (matchAux h A B i a).isSome := Option.isSome_iff_ne_none.mpr hne
+    exact (mem_sdiff.mp ((matchAux_spec h A B i).1 a |>.mp his)).2 ha_rem
+  have hsucc : matchAux h A B (i + 1) a = some b := by
+    simp [matchAux, hnone, hi, hrm]
+  have hfin := matchAux_add_eq_some h A B hsucc (U' - (i + 1))
+  rw [show i + 1 + (U' - (i + 1)) = U' by omega] at hfin
+  exact hfin
 
 /-! ### Expected round bound (`Claim 3.3`) -/
 

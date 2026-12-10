@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
@@ -29,6 +30,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Computational Abe–Okamoto partially blind Schnorr-OR signatures over prime-order groups
@@ -172,8 +174,8 @@ enc_structure encPbsSignerRespWord : PbsSignerRespWord where
   deriving DecidableEq, Inhabited
 
 /-- Encoding of `PbsSignatureWord` as `(rho, omega, sigma, delta)`. -/
-enc_structure encPbsSignatureWord : PbsSignatureWord where
-  rho : encBits, omega : encBits, sigma : encBits, delta : encBits
+dec_structure encPbsSignatureWord decoderPbsSignatureWord : PbsSignatureWord where
+  rho : Decoder.bits, omega : Decoder.bits, sigma : Decoder.bits, delta : Decoder.bits
 
 /-- Encoding of a pair `(pk, z)` or `(sk, z)` as framed bit strings. -/
 abbrev encPbsKeyPairWord : (List Bool × List Bool) ↪ List Bool :=
@@ -182,14 +184,6 @@ abbrev encPbsKeyPairWord : (List Bool × List Bool) ↪ List Bool :=
 /-- Encoding of a partially blind signature random-oracle point `(cm', z, msg)`. -/
 abbrev encPbsHashInput : (PbsCommitPairWord × List Bool × List Bool) ↪ List Bool :=
   encProd encPbsCommitPairWord (encProd encBits encBits)
-
-/-- Total polynomial-time decoder for `encPbsSignatureWord`. -/
-def decoderPbsSignatureWord : Decoder encPbsSignatureWord :=
-  (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).map
-    (fun (r, o, s, d) => ⟨r, o, s, d⟩)
-    (fun sig => (sig.rho, sig.omega, sig.sigma, sig.delta))
-    (fun _ => rfl)
-    (fun ⟨_, _, _, _⟩ => (encPbsSignatureWord_apply _).symm)
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -1346,10 +1340,8 @@ private theorem closeTo_pbsSignerCoins (n : ℕ) (d : F.Desc) :
   have hm := (F.closeTo_pbsSampleSignerCoins n d).symm.map fun w : PbsSignerCoinsWord =>
     ((ofBits w.u : ZMod (F.order d)), (ofBits w.s : ZMod (F.order d)),
       (ofBits w.d : ZMod (F.order d)))
-  simpa only [PMF.map_comp, Function.comp_def, toPbsSignerCoinsWord, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, ZMod.natCast_zmod_val,
-    show (fun x : ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d) =>
-      (x.1, x.2.1, x.2.2)) = id from funext fun ⟨_, _, _⟩ => rfl, PMF.map_id] using hm
+  rwa [PMF.map_map_eq_self _ fun ⟨_, _, _⟩ => by
+    simp [toPbsSignerCoinsWord, encScalar, encNat_apply, ofBits_bits]] at hm
 
 /-- Adaptive signing pays `3 / 2 ^ n` sampler error per signing call, retaining cache and log. -/
 private theorem closeTo_runWith_pbsStaticInfoEncodedROMScheme (n : ℕ) (d : F.Desc) (m : ℕ)

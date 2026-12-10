@@ -8,16 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PointerMachine.Assemble
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Lookup
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Search
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Registers
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.Lookup
 
 /-!
 # Binary search as a structured pointer-machine program
 
 `Structured.search` searches a linked tree for the key in data register zero and returns the
-matching node in pointer register zero, or null. It meets the specification `SearchResult` of
-`Search`.
+matching node in pointer register zero, or null, satisfying the postcondition `SearchResult`.
 
 Structured programs have no jump out of a loop, so a successful search leaves the loop by
 copying the cursor into the register that the loop compares it with, pointer register five.
@@ -25,20 +23,45 @@ copying the cursor into the register that the loop compares it with, pointer reg
 The proof follows the program: the loop is unfolded once per node by induction on the tree, the
 step is executed symbolically, and what the program leaves unchanged is read off its text.
 
+## Main definitions
+
+* `SearchResult`: postcondition relating the returned cursor and preserved frame to `contains`.
+* `Structured.search`: the structured binary-search program.
+
 ## Main results
 
-* `search_correct`: the search implements `SearchTree.contains` within
+* `Structured.search_correct`: the search implements `SearchTree.contains` within
   `7 * searchVisits + 3` instructions.
-* `search_executes`: its assembled program halts within `7 * searchVisits + 4` instructions.
+* `Structured.search_executes`: its assembled program halts within `7 * searchVisits + 4`
+  instructions.
 -/
 
 public section
 
-namespace Cslib.DataStructure.SearchTree.PointerMachine.Structured
+namespace Cslib.DataStructure.SearchTree.PointerMachine
 
 open Cslib.PointerMachine
 
 variable {M : Model} {extra regs : ℕ}
+
+/-- Search returns a matching node or null and preserves the heap and every register
+outside its declared cursor, null and temporary registers. -/
+structure SearchResult [LinearOrder M.Value] (x y : State M (layout extra regs))
+    (t : BinaryTree (Label M extra)) : Prop where
+  /-- Searching neither changes records nor allocates. -/
+  heap : y.heap = x.heap
+  /-- All scalar registers except temporary register one are preserved. -/
+  data : ∀ i, i ≠ 1 → y.data i = x.data i
+  /-- All pointer registers except cursor zero and null register five are preserved. -/
+  ptr : ∀ i, i ≠ 0 → i ≠ 5 → y.ptr i = x.ptr i
+  /-- Nonnull output agrees with the existing functional search. -/
+  found : (y.ptr 0).isSome = contains (x.data 0) (keys t)
+  /-- A nonnull output belongs to this tree, with its complete scalar payload intact. -/
+  key : ∀ a, y.ptr 0 = some a → ∃ path label rec,
+    t.get path = some label ∧ label.address = a ∧ y.heap[a]? = some rec ∧
+    rec.data = label.data ∧ rec.data 0 = x.data 0
+
+namespace Structured
 
 open Register in
 /-- One step of the search: move the cursor to the child on the side of the key searched for,
@@ -141,4 +164,6 @@ theorem search_executes (x : State M (layout extra regs))
   obtain ⟨time, bound, exec⟩ := run.executes pc
   exact ⟨_, time, exec, bound, res.heap, res.data, res.ptr, res.found, res.key⟩
 
-end Cslib.DataStructure.SearchTree.PointerMachine.Structured
+end Structured
+
+end Cslib.DataStructure.SearchTree.PointerMachine

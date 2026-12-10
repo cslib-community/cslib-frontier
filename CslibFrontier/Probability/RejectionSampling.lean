@@ -11,6 +11,7 @@ public import Cslib.Probability.PMF
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 public import Mathlib.Algebra.Order.Group.Int
@@ -140,15 +141,12 @@ theorem mem_of_some_mem_support_shiftReject {z : α}
 `z - v ∈ B`, then each `z ∈ S` is output with probability `1 / |B|`, whatever the shift. -/
 theorem shiftReject_apply_some (hv : ∀ z ∈ S, z - v ∈ B) (z : α) :
     shiftReject B S hB v (some z) = if z ∈ S then (B.card : ℝ≥0∞)⁻¹ else 0 := by
-  rw [shiftReject, PMF.map_apply]
   split_ifs with hz
-  · rw [tsum_eq_single (z - v)]
-    · simp [hz, hv z hz]
-    · intro y hy
-      have hyz : y + v ≠ z := fun h => hy (eq_sub_of_add_eq h)
-      split_ifs <;> simp_all [eq_comm]
-  · refine tsum_eq_zero_iff.mpr fun y => ?_
-    split_ifs with h₁ h₂ <;> simp_all
+  · rw [shiftReject, PMF.map_apply_eq_of_unique _ (a₀ := z - v) (by simp [hz])
+        fun y _ hy => by split_ifs at hy; exact eq_sub_of_add_eq (Option.some.inj hy)]
+    simp [hv z hz]
+  · exact PMF.map_apply_eq_zero_of_forall_ne _ fun y _ hy => by
+      split_ifs at hy with h; exact hz (Option.some.inj hy ▸ h)
 
 /-- **Rejection sampling, aborts.** Under the same hypothesis, the sampler aborts with
 probability exactly `1 - |S| / |B|`, whatever the shift. -/
@@ -200,7 +198,7 @@ theorem shiftReject_eq_sampleWithRatio (hv : ∀ z ∈ S, z - v ∈ B) (hS : S.N
     htrue ▸ ENNReal.eq_sub_of_add_eq (PMF.apply_ne_top _ _)
       ((add_comm _ _).trans (PMF.apply_true_add_apply_false _))
   ext (_ | z) <;> change _ = (coin.bind fun b => if b then _ else _) _ <;>
-    rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool, htrue, hfalse]
+    rw [PMF.bind_bool_apply, htrue, hfalse]
   · simp [shiftReject_apply_none hv, PMF.map_apply]
   · simp [shiftReject_apply_some_eq_mul hv hS, map_apply_of_injective _ (Option.some_injective _)]
 

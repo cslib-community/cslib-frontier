@@ -11,12 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.PrefixView
 public import Mathlib.Basic.Real.Basic
 
+import CslibFrontier.Crypto.Protocols.MPC.NoOracle
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -341,11 +343,7 @@ private theorem expect_signVal_step_eq (P : TwoPartyCoinFlip.{u, v} r) (t : Fin 
       simp only [abortOut, hs, ↓reduceIte]
       rw [mul_comm (signVal (P.out₀ t.succ c)), mul_comm (signVal (P.out₀ t.castSucc c))]
       exact signVal_step_pointwise _ _ _
-  simp only [expect, abortProb, toReal_map_true_eq_sum, ← Finset.sum_sub_distrib, ← mul_sub,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [hpt c]
-  ring
+  sum_ring [expect, abortProb, toReal_map_true_eq_sum, fun c => sub_eq_iff_eq_add.mp (hpt c)]
 
 private theorem telescope_abort_eq (P : TwoPartyCoinFlip.{u, v} r) :
     1 - P.expect (fun c => signVal (P.out₀ 0 c)) * P.expect (fun c => signVal (P.out₁ 0 c)) =
@@ -498,26 +496,6 @@ theorem not_exists_perfectly_fair_twoParty_coinFlip (r : ℕ) {p : ℝ} (hp0 : 0
   | .message _ receiver _ => receiver
   | .oracle op _ => op.elim
 
-private def execStepsNoOracle {m : ℕ} {State Out : Fin m → Type} {sc : Schedule m noOracleSpec}
-    (steps : Steps State Out sc) (st : (i : Fin m) → State i) :
-    (i : Fin m) → sc.Received i :=
-  match steps with
-  | .done _ => fun _ => ()
-  | .message (sender := sender) send next =>
-    let rHead : (i : Fin m) → _ := Round.deliverMessage (send (st sender))
-    let rTail := execStepsNoOracle next (fun i => (st i, rHead i))
-    fun i => (rHead i, rTail i)
-  | .oracle (op := op) _ _ => op.elim
-
-private theorem steps_evalWith_noOracle {m : ℕ} {State Out : Fin m → Type}
-    {sc : Schedule m noOracleSpec} (steps : Steps State Out sc)
-    (st : (i : Fin m) → State i) :
-    steps.evalWith noOracleWorld st = PMF.pure (execStepsNoOracle steps st) := by
-  induction steps with
-  | done _ => simp [execStepsNoOracle]
-  | message send next ih => simp [execStepsNoOracle, ih]
-  | @oracle _ _ op _ _ _ _ _ => exact op.elim
-
 /-- Prefix-view backup (fallback) output rules for a two-party inputless Boolean protocol over
 `noOracleSpec`. -/
 structure PrefixBackup {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
@@ -571,7 +549,7 @@ private theorem eval_pi_two {Coins : Fin 2 → Type} (samp : (i : Fin 2) → Pro
 private def mpcViews {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
     (proto : Protocol 2 noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
     (c : Coins 0 × Coins 1) (i : Fin 2) : PartyView (fun _ => Unit) Coins sc i :=
-  ⟨(), pairToFin2 c i, execStepsNoOracle proto.steps (fun j => ((), pairToFin2 c j)) i⟩
+  protocolViewDet proto (fun _ => ()) (pairToFin2 c) i
 
 private theorem protocol_evalWith_noOracle_two {sc : Schedule 2 noOracleSpec}
     {Coins : Fin 2 → Type}
@@ -581,7 +559,7 @@ private theorem protocol_evalWith_noOracle_two {sc : Schedule 2 noOracleSpec}
         (ProbComp.eval (proto.sampleCoins 1)).map (c₀, ·)).map
         (fun c => (mpcViews proto c, fun i => proto.outputOfView i (mpcViews proto c i))) := by
   rw [Protocol.evalWith_eq, eval_pi_two, PMF.bind_map]
-  simp_rw [steps_evalWith_noOracle, PMF.pure_map]
+  simp_rw [stepsEvalWith_noOracle_eq_pure, PMF.pure_map]
   rfl
 
 /-- Convert a two-party inputless Boolean `MPC.Protocol 2 noOracleSpec` (without self-messages,
@@ -606,7 +584,7 @@ noncomputable def twoPartyCoinFlipOfMpcProtocol
   out₀_zero_indep := ⟨fun c₀ => backup.eval 0 0 ⟨(), c₀, ()⟩, fun _ _ => rfl⟩
   out₁_zero_indep :=
     ⟨fun c₁ => backup.eval 1 0 ⟨(), c₁, ()⟩, fun _ _ => by
-      simp [prefixView, takeReceived, mpcViews, pairToFin2]⟩
+      simp [prefixView, takeReceived, mpcViews, protocolViewDet, pairToFin2]⟩
   out₀_step_const t hs c := by
     have hne : (0 : Fin 2) ≠ roundReceiver (sc.get t) := by
       rw [← hs]

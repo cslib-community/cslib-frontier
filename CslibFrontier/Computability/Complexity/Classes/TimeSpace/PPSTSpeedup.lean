@@ -20,30 +20,17 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lis
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.BlockNetwork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
@@ -1450,50 +1437,33 @@ private lemma scanPrevStep_polyTime (k : ℕ) :
         ((ComputableInPolyTime.pi_apply encIntBin h).comp hpos)
         ((ComputableInPolyTime.of_finite (encIn := encFinite (MoveVec k))
           (encOut := encIntBin) fun m : MoveVec k => (m (some h) : ℤ)).comp hm)
-  have hlt := ComputableInPolyTime.binary_lt' hcur htgt
+  have _ := ComputableInPolyTime.binary_lt' hcur htgt
   refine encScanPrevState_mk_polyTime k (by polytime) htgt htp hpos'
-    (ComputableInPolyTime.pi fun hd => ?_)
-  have hdiff : ComputableInPolyTime
-      (fun p : ScanPrevState k × List Bool =>
-        p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1)
-      (encProd (encScanPrevState k) encBits) encIntBin :=
-    ComputableInPolyTime.intBin_sub'
-      (ComputableInPolyTime.intBin_sub'
-        (ComputableInPolyTime.intBin_add'
-          ((ComputableInPolyTime.pi_apply encIntBin hd.1).comp htp)
-          (ComputableInPolyTime.const (hd.2.val : ℤ)))
-        (ComputableInPolyTime.const 1))
-      ((ComputableInPolyTime.pi_apply encIntBin hd.1).comp hpos)
-  have hcond : ComputableInPolyTime
-      (fun p : ScanPrevState k × List Bool =>
-        decide (p.1.cur < p.1.target ∧
-          -1 ≤ p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1 ∧
-          p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1 ≤ 1))
-      (encProd (encScanPrevState k) encBits) encBool :=
-    (ComputableInPolyTime.bool_and' hlt
-      (ComputableInPolyTime.bool_and'
-        (ComputableInPolyTime.intBin_le' (ComputableInPolyTime.const (-1 : ℤ)) hdiff)
-        (ComputableInPolyTime.intBin_le' hdiff (ComputableInPolyTime.const (1 : ℤ))))).of_enc_eq
-      fun p => by
-        simp only [encBool_apply, List.cons.injEq, and_true]
-        by_cases h1 : p.1.cur < p.1.target <;>
-          by_cases h2 : -1 ≤ p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1 <;>
-          by_cases h3 : p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1 ≤ 1 <;>
-          simp [h1, h2, h3]
-  have hport : ComputableInPolyTime
-      (fun p : ScanPrevState k × List Bool =>
-        portOfDiff (p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1))
-      (encProd (encScanPrevState k) encBits) (encFinite (Fin 3)) :=
-    ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' hdiff (ComputableInPolyTime.const (-1 : ℤ)))
-      (ComputableInPolyTime.const (0 : Fin 3))
-      (ComputableInPolyTime.ite_decide
-        (ComputableInPolyTime.decide_eq' hdiff (ComputableInPolyTime.const (0 : ℤ)))
-        (ComputableInPolyTime.const (1 : Fin 3))
-        (ComputableInPolyTime.const (2 : Fin 3)))
-  exact ComputableInPolyTime.ite_decide hcond
-    ((ComputableInPolyTime.optionSome (encProd encNat (encFinite (Fin 3)))).comp (hcur.prod hport))
-    ((ComputableInPolyTime.pi_apply encPrevEntry hd).comp hprev)
+    (ComputableInPolyTime.pi fun hd => by
+      have _ : ComputableInPolyTime (fun p : ScanPrevState k × List Bool => p.1.targetPos hd.1)
+          (encProd (encScanPrevState k) encBits) encIntBin :=
+        (ComputableInPolyTime.pi_apply encIntBin hd.1).comp htp
+      have _ : ComputableInPolyTime (fun p : ScanPrevState k × List Bool => p.1.pos hd.1)
+          (encProd (encScanPrevState k) encBits) encIntBin :=
+        (ComputableInPolyTime.pi_apply encIntBin hd.1).comp hpos
+      have hdiff : ComputableInPolyTime
+          (fun p : ScanPrevState k × List Bool =>
+            p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1)
+          (encProd (encScanPrevState k) encBits) encIntBin := by polytime
+      have hport : ComputableInPolyTime
+          (fun p : ScanPrevState k × List Bool =>
+            portOfDiff (p.1.targetPos hd.1 + (hd.2.val : ℤ) - 1 - p.1.pos hd.1))
+          (encProd (encScanPrevState k) encBits) (encFinite (Fin 3)) :=
+        ComputableInPolyTime.ite_decide
+          (ComputableInPolyTime.decide_eq' hdiff (ComputableInPolyTime.const (-1 : ℤ)))
+          (ComputableInPolyTime.const (0 : Fin 3))
+          (ComputableInPolyTime.ite_decide
+            (ComputableInPolyTime.decide_eq' hdiff (ComputableInPolyTime.const (0 : ℤ)))
+            (ComputableInPolyTime.const (1 : Fin 3)) (ComputableInPolyTime.const (2 : Fin 3)))
+      exact ComputableInPolyTime.ite_decide (by polytime)
+        ((ComputableInPolyTime.optionSome (encProd encNat (encFinite (Fin 3)))).comp
+          (hcur.prod hport))
+        ((ComputableInPolyTime.pi_apply encPrevEntry hd).comp hprev))
 
 /-- Private query record `(target, base, stream)` for `scanPrevAt_inO`. -/
 private structure ScanPrevQuery (k : ℕ) where
@@ -1722,13 +1692,12 @@ private noncomputable def checkAcceptRaw (k : ℕ) (State : Type) [Finite State]
 private lemma computableInPolyTime_checkAcceptRaw (k : ℕ) (State : Type) [Finite State] :
     ComputableInPolyTime (checkAcceptRaw k State) encBits encBool := by
   have hdec := (decoderEpochView k State).computableInPolyTime
-  have hctrl : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun raw : List Bool => ((decoderEpochView k State).decode raw).ctrl)
       encBits (encProd (encFinite (Option State))
         (encProd (encPi encUnary) (encFinite OutputSummary))) :=
     (encEpochView_ctrl_polyTime hdec).of_enc_eq fun raw => (encControlData_apply _).symm
-  exact ComputableInPolyTime.decide_eq' hctrl.snd'.snd'
-    (ComputableInPolyTime.const OutputSummary.accept)
+  polytime [checkAcceptRaw]
 
 private noncomputable def checkLocalEpoch {k : ℕ} {State : Type} [Finite State]
     [DecidableEq State] (M : MultiTapeTM k Bool State) (B : LocalEpochBundle k) : Bool :=
@@ -1760,24 +1729,13 @@ private lemma computableInPolyTime_checkLocalEpoch {k : ℕ} {State : Type} [Fin
   have hb := encLocalEpochBundle_b_polyTime k hid
   have hJ := encLocalEpochBundle_J_polyTime k hid
   have hδ := encLocalEpochBundle_δ_polyTime k hid
-  have hu := encLocalEpochBundle_u_polyTime k hid
-  have hprev := encLocalEpochBundle_prev_polyTime k hid
+  have _ := encLocalEpochBundle_u_polyTime k hid
+  have _ := encLocalEpochBundle_prev_polyTime k hid
   have hxWin := encLocalEpochBundle_xWin_polyTime k hid
   have huRaw := encLocalEpochBundle_uRaw_polyTime k hid
-  have hctrlOpt := encLocalEpochBundle_ctrlPredOpt_polyTime k hid
+  have _ := encLocalEpochBundle_ctrlPredOpt_polyTime k hid
   have hworkOpt := encLocalEpochBundle_workPredOpt_polyTime k hid
   have hdec := (decoderEpochView k State).computableInPolyTime
-  have hctrlRaw : ComputableInPolyTime (fun B : LocalEpochBundle k => B.ctrlPredOpt.getD [])
-      eB encBits :=
-    ComputableInPolyTime.optionGetDWithInput hctrlOpt (ComputableInPolyTime.const [])
-  have hcIn : ComputableInPolyTime
-      (fun B : LocalEpochBundle k =>
-        if B.u = 0 then ((some M.q₀, fun _ => 0, .empty) : ControlData k State)
-        else ((decoderEpochView k State).decode (B.ctrlPredOpt.getD [])).ctrl)
-      eB encControlData :=
-    ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' hu (ComputableInPolyTime.const 0))
-      (ComputableInPolyTime.const _) (encEpochView_ctrl_polyTime (hdec.comp hctrlRaw))
   have hslot (h : Fin k) (d : Fin 3) : ComputableInPolyTime
       (fun B : LocalEpochBundle k =>
         match B.prev (h, d) with
@@ -1786,43 +1744,43 @@ private lemma computableInPolyTime_checkLocalEpoch {k : ℕ} {State : Type} [Fin
           extractSlot B.b
             (((decoderEpochView k State).decode ((B.workPredOpt (h, d)).getD [])).win h) d')
       eB (encList (encOption encBool)) := by
-    have hB := ComputableInPolyTime.fst eB (encProd encNat (encFinite (Fin 3)))
-    have hrawHD := ComputableInPolyTime.optionGetDWithInput
-      ((ComputableInPolyTime.pi_apply (encOption encBits) (h, d)).comp (hworkOpt.comp hB))
-      (ComputableInPolyTime.const [])
-    have hcells := (ComputableInPolyTime.pi_apply (encList (encOption encBool)) h).comp
-      (encEpochView_win_polyTime (hdec.comp hrawHD))
-    have hmul := ComputableInPolyTime.unary_mul'
-      ((ComputableInPolyTime.of_finite (encIn := encFinite (Fin 3)) (encOut := encUnary)
-        Fin.val).comp (ComputableInPolyTime.snd eB (encProd encNat (encFinite (Fin 3)))).snd')
-      (hb.comp hB)
+    have _ : ComputableInPolyTime (Fin.val : Fin 3 → ℕ) (encFinite (Fin 3)) encUnary :=
+      .of_finite _
+    have _ := encEpochView_win_polyTime
+      (hdec.comp (by polytime : ComputableInPolyTime
+        (fun p : LocalEpochBundle k × (ℕ × Fin 3) => (p.1.workPredOpt (h, d)).getD [])
+        (encProd eB (encProd encNat (encFinite (Fin 3)))) encBits))
     have hbody : ComputableInPolyTime
         (fun p : LocalEpochBundle k × (ℕ × Fin 3) =>
           extractSlot p.1.b
             (((decoderEpochView k State).decode ((p.1.workPredOpt (h, d)).getD [])).win h) p.2.2)
-        (encProd eB (encProd encNat (encFinite (Fin 3)))) (encList (encOption encBool)) :=
-      (ComputableInPolyTime.listTakeWithInput
-        (ComputableInPolyTime.listDropWithInput hcells hmul) (hb.comp hB)).of_enc_eq fun _ => rfl
-    exact (((ComputableInPolyTime.pi_apply encPrevEntry (h, d)).comp hprev).optionElimWithInput
+        (encProd eB (encProd encNat (encFinite (Fin 3)))) (encList (encOption encBool)) := by
+      polytime [extractSlot]
+    exact (((by polytime : ComputableInPolyTime (fun B : LocalEpochBundle k => B.prev (h, d))
+        eB encPrevEntry)).optionElimWithInput
       (body := fun (B : LocalEpochBundle k) (p : ℕ × Fin 3) =>
         extractSlot B.b
           (((decoderEpochView k State).decode ((B.workPredOpt (h, d)).getD [])).win h) p.2)
-      (ComputableInPolyTime.replicate hb (ComputableInPolyTime.const none))
-      hbody).of_enc_eq fun B => by
-        cases hB : B.prev (h, d) with
-        | none => simp [hB]
-        | some p => simp [hB]
-  have hJn := (ComputableInPolyTime.pi_apply encIntBin none).comp hJ
+      (ComputableInPolyTime.replicate hb (.const none)) hbody).of_enc_eq fun B => by
+        cases B.prev (h, d) <;> rfl
   have hJshift : ComputableInPolyTime
       (fun B : LocalEpochBundle k => Function.update B.J none (min (B.J none) 1))
       eB (encPi encIntBin) :=
     ComputableInPolyTime.pi_update hJ
-      ((ComputableInPolyTime.ite_decide
-        (ComputableInPolyTime.intBin_le' hJn (ComputableInPolyTime.const (1 : ℤ)))
-        hJn (ComputableInPolyTime.const (1 : ℤ))).of_enc_eq fun B => by
+      ((by polytime : ComputableInPolyTime
+        (fun B : LocalEpochBundle k => if B.J none ≤ 1 then B.J none else 1)
+        eB encIntBin).of_enc_eq fun B => by
           by_cases h : B.J none ≤ 1
           · simp [h]
           · simp [h, min_eq_right (le_of_not_ge h)]) none
+  have hcIn : ComputableInPolyTime
+      (fun B : LocalEpochBundle k =>
+        if B.u = 0 then ((some M.q₀, fun _ => 0, .empty) : ControlData k State)
+        else ((decoderEpochView k State).decode (B.ctrlPredOpt.getD [])).ctrl)
+      eB encControlData := by
+    have _ := encEpochView_ctrl_polyTime (hdec.comp (by polytime : ComputableInPolyTime
+      (fun B : LocalEpochBundle k => B.ctrlPredOpt.getD []) eB encBits))
+    polytime
   have hID := IntervalData.computableInPolyTime_mk hxWin hb hJshift hδ hcIn
     (ComputableInPolyTime.pi fun h =>
       ComputableInPolyTime.listAppend'
@@ -1835,16 +1793,13 @@ private lemma computableInPolyTime_checkLocalEpoch {k : ℕ} {State : Type} [Fin
       (fun B : LocalEpochBundle k => (List.finRange k).all fun h =>
         (List.finRange 3).all fun d => (B.workPredOpt (h, d)).isSome) eB encBool :=
     ComputableInPolyTime.allConst _ fun h _ =>
-      ComputableInPolyTime.allConst _ fun d _ =>
-        ComputableInPolyTime.optionIsSome
-          ((ComputableInPolyTime.pi_apply (encOption encBits) (h, d)).comp hworkOpt)
+      ComputableInPolyTime.allConst _ fun d _ => by polytime
   exact (ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' hb (ComputableInPolyTime.const 0))
-    (ComputableInPolyTime.const false)
-    ((ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.optionIsSome hctrlOpt)).ite
-      (ComputableInPolyTime.const false)
-      ((ComputableInPolyTime.bool_not.comp hallW).ite (ComputableInPolyTime.const false)
-        hstep))).of_enc_eq fun B => by dsimp only [Function.comp_apply, checkLocalEpoch]
+    (ComputableInPolyTime.decide_eq' hb (.const 0)) (.const false)
+    ((ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.optionIsSome
+      (encLocalEpochBundle_ctrlPredOpt_polyTime k hid))).ite (.const false)
+      ((ComputableInPolyTime.bool_not.comp hallW).ite (.const false) hstep))).of_enc_eq
+    fun _ => rfl
 
 /-- Unpacked top-level components of `(x, ⟨u₁, w₂, u₃, w₄⟩)` (extracted in strictly linear time). -/
 private structure PPSTUnpacked where

@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Gates
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
-import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
+import CslibFrontier.Computability.Circuit.Boolean.PolyApprox
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Formula
-import CslibFrontier.Computability.Circuit.Pointwise
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simps
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.Probability.PMF
 
 /-!
@@ -86,57 +85,30 @@ private theorem sum_gateMiss_gateSets_le (op : Unbounded.Op) (h : op.arity < 2 ^
 /-- The interpretation on pairs of a true function and its real approximant. -/
 private noncomputable def pairInterpretation :
     Interpretation Unbounded.signature ((BitString n → Bool) × (BitString n → ℝ)) :=
-  fun op args => (fun x => Unbounded.interpretation op fun a => (args a).1 x,
-    fun x => gateApprox op (gateSets ℓ s ν op fun x a => (args a).1 x) fun a => (args a).2 x)
+  approxPairInterpretation Unbounded.interpretation fun op u =>
+    gateApprox op (gateSets ℓ s ν op u)
 
 variable (P : Program Unbounded.signature n g)
 
 /-- The pair carried by a wire. -/
 private noncomputable abbrev tr (w : Wire n g) : (BitString n → Bool) × (BitString n → ℝ) :=
-  P.trace (pairInterpretation ℓ s ν) Smolensky.inputPair w
+  P.trace (pairInterpretation ℓ s ν) inputPair w
 
-/-- The true functions of the pair evaluation are the gate functions of the program. -/
-private theorem fst_tr (w : Wire n g) (x : BitString n) :
-    (tr ℓ s ν P w).1 x = P.trace Unbounded.interpretation x w := by
-  exact (congrFun (congrFun (P.map_trace (⟨Prod.fst, fun _ _ => rfl⟩ :
-    Homomorphism (pairInterpretation ℓ s ν) (Unbounded.interpretation.pointwise (BitString n)))
-    Smolensky.inputPair) w) x).trans (P.trace_pointwise_apply _ _ w x)
-
-/-- The arguments of gate `k`, as functions of the input. -/
-private noncomputable abbrev args (k : Fin g) :
-    BitString n → Fin (P.lines k).op.arity → Bool :=
-  fun x a => (tr ℓ s ν P ((P.lines k).wires a)).1 x
+/-- The true arguments of gate `k`, as functions of the input. -/
+private abbrev args (k : Fin g) : BitString n → Fin (P.lines k).op.arity → Bool :=
+  fun x a => P.trace Unbounded.interpretation x ((P.lines k).wires a)
 
 /-- The sets chosen for gate `k`. -/
 private noncomputable abbrev sets (k : Fin g) : Fin (ℓ * s) → Fin (P.lines k).op.arity → Bool :=
-  gateSets ℓ s ν (P.lines k).op (args ℓ s ν P k)
-
-/-- The pair at a gate is its operation applied to the pairs it reads. -/
-private theorem tr_gate (k : Fin g) :
-    tr ℓ s ν P (.gate k) =
-      pairInterpretation ℓ s ν (P.lines k).op fun a => tr ℓ s ν P ((P.lines k).wires a) :=
-  P.trace_gate _ _ k
-
-/-- The approximant at a gate is its approximator applied to the approximants it reads. -/
-private theorem snd_tr_gate (k : Fin g) (x : BitString n) :
-    (tr ℓ s ν P (.gate k)).2 x =
-      gateApprox (P.lines k).op (sets ℓ s ν P k)
-        fun a => (tr ℓ s ν P ((P.lines k).wires a)).2 x :=
-  congrArg (fun p => p.2 x) (tr_gate ℓ s ν P k)
+  gateSets ℓ s ν (P.lines k).op (args P k)
 
 /-- **Degrees of the approximants**: at most `(ℓ s) ^ depth`. -/
 private theorem snd_tr_mem (h : 1 ≤ ℓ * s) (w : Wire n g) :
-    (tr ℓ s ν P w).2 ∈ lowDegree ℝ (Fin n) ((ℓ * s) ^ P.wireDepths w) := by
-  refine P.wire_induction (P := fun w => (tr ℓ s ν P w).2 ∈
-    lowDegree ℝ (Fin n) ((ℓ * s) ^ P.wireDepths w)) (fun i => ?_) (fun k ih => ?_) w
-  · simp only [Program.wireDepths_input, pow_zero]
-    exact bitVal_mem_lowDegree i
-  · rw [Program.wireDepths_gateWire, ← Nat.sub_add_cancel (P.depths_pos k), pow_succ',
-      funext (snd_tr_gate ℓ s ν P k)]
+    (tr ℓ s ν P w).2 ∈ lowDegree ℝ (Fin n) ((ℓ * s) ^ P.wireDepths w) :=
+  snd_trace_approxPair_mem_lowDegree _ _ (fun op u D _ hv => by
     simpa only [Fintype.card_fin] using
-      gateApprox_mem_lowDegree (by simpa only [Fintype.card_fin] using h) (P.lines k).op
-        (sets ℓ s ν P k) (D := (ℓ * s) ^ (P.depths k - 1)) fun a =>
-        lowDegree_mono (Nat.pow_le_pow_right h (by have := P.wireDepths_lines_lt k a; omega)) (ih a)
+      gateApprox_mem_lowDegree (by simpa only [Fintype.card_fin] using h) op
+        (gateSets ℓ s ν op u) (D := D) hv) P w
 
 /-- The exponent of the sup-norm bound at depth `d`. -/
 private theorem exp_step {ℓ t d : ℕ} (ht : 2 ≤ t) (hd : 1 ≤ d) :
@@ -156,9 +128,10 @@ private theorem abs_snd_tr_le (h : 2 ≤ ℓ * s) (hfan : ∀ k, (P.lines k).op.
     |(tr ℓ s ν P w).2 x| ≤ 2 ^ (2 * (ℓ + 1) * ((ℓ * s) ^ P.wireDepths w - 1)) := by
   refine P.wire_induction (P := fun w => |(tr ℓ s ν P w).2 x| ≤
     2 ^ (2 * (ℓ + 1) * ((ℓ * s) ^ P.wireDepths w - 1))) (fun i => ?_) (fun k ih => ?_) w
-  · dsimp only [tr, Program.trace_input, Smolensky.inputPair]
+  · dsimp only [tr, Program.trace_input, inputPair]
     cases x i <;> simp [Program.wireDepths_input]
-  · rw [Program.wireDepths_gateWire, snd_tr_gate]
+  · simp only [tr, Program.wireDepths_gateWire, Program.trace_gate, pairInterpretation,
+      approxPairInterpretation, fst_trace_approxPair]
     have hargs (a : Fin (P.lines k).op.arity) : |(tr ℓ s ν P ((P.lines k).wires a)).2 x| ≤
         2 ^ (2 * (ℓ + 1) * ((ℓ * s) ^ (P.depths k - 1) - 1)) :=
       (ih a).trans (pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_left _ (Nat.sub_le_sub_right
@@ -169,19 +142,7 @@ private theorem abs_snd_tr_le (h : 2 ≤ ℓ * s) (hfan : ∀ k, (P.lines k).op.
 
 /-- Whether gate `k` misses at `x` on its true arguments. -/
 private abbrev Miss (k : Fin g) (x : BitString n) : Prop :=
-  GateMiss (P.lines k).op (sets ℓ s ν P k) (args ℓ s ν P k x)
-
-/-- **Exactness of the approximants** at wires of depth at most `D`, where no gate of depth at
-most `D` misses. -/
-private theorem snd_tr_eq {D : ℕ} {x : BitString n} (hx : ∀ k, P.depths k ≤ D → ¬Miss ℓ s ν P k x)
-    (w : Wire n g) (hw : P.wireDepths w ≤ D) :
-    (tr ℓ s ν P w).2 x = bitVal ℝ ((tr ℓ s ν P w).1 x) := by
-  refine P.wire_induction (P := fun w => P.wireDepths w ≤ D →
-    (tr ℓ s ν P w).2 x = bitVal ℝ ((tr ℓ s ν P w).1 x)) (fun i _ => rfl)
-    (fun k ih hk => ?_) w hw
-  rw [Program.wireDepths_gateWire] at hk
-  have hargs (a : Fin (P.lines k).op.arity) := ih a (by have := P.wireDepths_lines_lt k a; omega)
-  simpa only [tr_gate, pairInterpretation, hargs] using gateApprox_bitVal (hx k hk)
+  GateMiss (P.lines k).op (sets ℓ s ν P k) (args P k x)
 
 end Pairs
 
@@ -383,7 +344,7 @@ theorem exists_lowDegree_approx (ν : PMF (BitString n)) {ℓ s r : ℕ} (hℓs 
     refine exists_congr fun k => ?_
     split_ifs with hk
     · simp only [eval_missFormula, decide_eq_true_iff, hk, true_and, funext fun a =>
-        (hCw_eval x _ ((P.wireDepths_lines_lt k a).le.trans hk)).trans (fst_tr ℓ s ν P _ x).symm]
+        hCw_eval x _ ((P.wireDepths_lines_lt k a).le.trans hk)]
     · simp [hk]
   refine ⟨(tr ℓ s ν P (C.outputs 0)).2,
     lowDegree_mono (Nat.pow_le_pow_right h1 (C.outputDepths_le_depth 0)) (snd_tr_mem ℓ s ν P h1 _),
@@ -402,22 +363,20 @@ theorem exists_lowDegree_approx (ν : PMF (BitString n)) {ℓ s r : ℕ} (hℓs 
     circuit_bound [W, wf, falseF]
   · -- the probability of a miss
     calc ∑ x with W.eval Unbounded.interpretation x 0 = true, (ν x).toReal
-        ≤ ∑ x, ∑ k, if Miss ℓ s ν P k x then (ν x).toReal else 0 := by
-          rw [sum_filter]
-          refine sum_le_sum fun x _ => ?_
-          split_ifs with hx
-          · obtain ⟨k, -, hk⟩ := (hW x).1 hx
-            exact le_trans (by rw [ite_eq_left hk]) (single_le_sum
-              (fun k _ => by split_ifs <;> simp) (mem_univ k))
-          · exact sum_nonneg fun k _ => by split_ifs <;> simp
-      _ = ∑ k, ∑ x with Miss ℓ s ν P k x, (ν x).toReal := by
-          rw [sum_comm]; simp only [sum_filter]
+        ≤ ∑ x ∈ univ.biUnion fun k : Fin C.size => {x | Miss ℓ s ν P k x}, (ν x).toReal :=
+          sum_le_sum_of_subset_of_nonneg (fun x hx => by
+            obtain ⟨k, -, hk⟩ := (hW x).1 (mem_filter.1 hx).2
+            exact mem_biUnion.2 ⟨k, mem_univ k, mem_filter.2 ⟨mem_univ x, hk⟩⟩)
+            fun _ _ _ => ENNReal.toReal_nonneg
+      _ ≤ ∑ k, ∑ x with Miss ℓ s ν P k x, (ν x).toReal :=
+          sum_biUnion_le_of_nonneg _ _ fun _ _ => ENNReal.toReal_nonneg
       _ ≤ ∑ _k : Fin C.size, (41 / 50 : ℝ) ^ s := sum_le_sum fun k _ =>
-          sum_gateMiss_gateSets_le ℓ s ν _ ((hfan k).trans_lt hr) (args ℓ s ν P k)
+          sum_gateMiss_gateSets_le ℓ s ν _ ((hfan k).trans_lt hr) (args P k)
       _ = (41 / 50) ^ s * C.size := by simp [mul_comm]
   · -- exactness where the witness is false
-    exact (snd_tr_eq ℓ s ν P (fun k hk hm =>
-      Bool.false_ne_true (hx.symm.trans ((hW x).2 ⟨k, hk, hm⟩))) _
-      (C.outputDepths_le_depth 0)).trans (congrArg (bitVal ℝ) (fst_tr ℓ s ν P _ x))
+    exact snd_trace_approxPair_eq_of_forall_depth_le Unbounded.interpretation
+      (fun op u => gateApprox op (gateSets ℓ s ν op u)) P (fun k hk =>
+        gateApprox_bitVal fun hm => Bool.false_ne_true (hx.symm.trans ((hW x).2 ⟨k, hk, hm⟩)))
+      (C.outputDepths_le_depth 0)
 
 end Cslib.Circuits.Boolean.Braverman

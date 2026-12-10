@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 public import CslibFrontier.Logics.FirstOrder.Encoding
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # A finite model checker for ordered FO(LFP)
@@ -148,12 +149,8 @@ theorem valuesIndex_val {n k : ℕ} (xs : Fin k → Fin n) :
   induction k with
   | zero => simp [valuesIndex, tupleIndex_apply]
   | succ k ih =>
-    rw [valuesIndex, ih, tupleIndex_apply, tupleIndex_apply, Fin.sum_univ_succ,
-      Fin.val_zero, pow_zero, mul_one, Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Fin.val_succ, pow_succ]
-    ring
+    sum_ring [valuesIndex, ih, tupleIndex_apply, Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ,
+      pow_succ]
 
 theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
     Sum.elim (fun x => (σ x : ℕ)) (fun j => (xs j : ℕ)) = fun x => Fin.val (Sum.elim σ xs x) := by

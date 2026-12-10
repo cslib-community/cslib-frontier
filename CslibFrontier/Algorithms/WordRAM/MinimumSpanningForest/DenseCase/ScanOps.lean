@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bounded-Heap DJP Scan Operations, Threshold Computation, and Extraction Primitives
@@ -93,16 +94,11 @@ theorem realizes_computeThreshProg : Realizes .exact
     (fun d _ => (2 * d.2) / d.1 + 2) := by
   unfold computeThreshProg
   realize [realizes_threshStep]
-  · have := h.2.2; omega
-  · exact h.1.of_le (by omega)
-  · have := h.2.2; exact h.2.1.of_le (by omega)
+  all_goals try first | fits [h.1, h.2.1, h.2.2] | (have := h.2.2; omega)
   · have hct := computeThresh_realize_iterSafe (steps := (2 * d.2) / d.1) h
-    rw [ite_eq_left ‹_›] at hct; exact hct
-  · have := h.2.2; exact h.2.1.of_le (by omega)
-  · have := h.2.2; omega
-  · exact h.1.of_le (by omega)
+    rwa [ite_eq_left ‹_›] at hct
   · have hct := computeThresh_realize_iterSafe (steps := (2 * d.2) / d.1) h
-    rw [ite_eq_right ‹_›] at hct; exact hct
+    rwa [ite_eq_right ‹_›] at hct
   · rw [iterationWork_zero threshStep d.1 d.1 1 s,
         iterationWork_zero threshStep d.1 ((2 * d.2) / d.1) 1 s]
     split_ifs <;> omega
@@ -317,8 +313,7 @@ theorem realizes_ftScanVertex : Realizes .exact
 /-- Every call to `ftScanVertex` issues at least one memory read (`offBase[x]`). -/
 theorem one_le_memoryCost_ftScanVertex (d : FTScanArgs) (s : Memory.State) :
     1 ≤ memoryCost (ftScanVertex d) s := by
-  rw [ftScanVertex, memoryCost_bind', memoryCost_read]
-  omega
+  prog_cost [ftScanVertex]
 
 
 private theorem edgePartition_mem_iff_of_closed {n : ℕ} (L : List (WeightedEdge n ℕ))
@@ -404,9 +399,9 @@ private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touc
   generalize h_cur : (Memory.spec 0).clientResult s (getKeyProg n fb y) = cur at hgk
   rcases hgk with ⟨hv_gk, _, hs1_eq, hcur_eq, hc_gk⟩
   have hft_gk := FramedTriple.of_readOnly hv_gk hs1_eq h_cur le_rfl
-  have hew_fit : Fits w ew := hK.of_le hew
-  have heIdx_fit : Fits w eIdx := hm.of_le heIdx.le
-  have hy_fit : Fits w y := hn.of_le hy.le
+  have hew_fit : Fits w ew := by fits
+  have heIdx_fit : Fits w eIdx := by fits
+  have hy_fit : Fits w y := by fits
   have haux_not_fp : ∀ a, xb ≤ a → a < xb + 5 * n → a ∉ footprint n fb := fun a h1 h2 => by
     simp only [footprint, Finset.mem_Ico]
     rcases hdisj with hd | hd <;> omega
@@ -758,7 +753,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
     rw [hpEnd]
     exact hs.hcsr.offset_le_end (x.val + 1) x.isLt
   have hpstep_lt : pStart + k < 2 * ctx.m := by omega
-  have hpstep_fit : Fits w (pStart + k + 1) := hs.fit2m.of_le (by omega)
+  have hpstep_fit : Fits w (pStart + k + 1) := by fits [hs.fit2m]
   have haux_ctx : ctx.auxBase + ctx.n ≤ s.frontier := by
     have hfr := hs.auxFr
     rw [hcn]
@@ -807,7 +802,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
       rw [Finset.card_erase_of_mem (Finset.mem_range.mpr t.isLt), Finset.card_range] at hcard
       have := t.isLt
       omega
-    have hupd := ftRelaxUpdate_spec hcn hcm hs.fit16 hwf hn hK (hs.fit2m.of_le (by omega))
+    have hupd := ftRelaxUpdate_spec hcn hcm hs.fit16 hwf hn hK (by fits [hs.fit2m])
       hs.fitFh hs.fitAux hcut.hinv y.isLt eIdx.isLt (hs.hKes _ (List.getElem_mem eIdx.isLt))
       (hcn ▸ htl_lt) hs.auxFr (Or.inr hs.fhLtAux)
     dsimp only at hupd
