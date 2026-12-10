@@ -236,117 +236,63 @@ private theorem vecAddScale_getD {r : ℕ} (u : List K) (α : K) (w : List K) {a
 
 private theorem vecAddScale_getD_ge {r : ℕ} (u : List K) (α : K) (w : List K) {a : ℕ}
     (ha : r ≤ a) :
-    (vecAddScale r u α w).getD a 0 = 0 := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simpa [vecAddScale_length] using ha)]
-  rfl
+    (vecAddScale r u α w).getD a 0 = 0 :=
+  List.getD_eq_default _ _ (by simpa [vecAddScale_length] using ha)
 
 private def rowVec (m : ℕ) (rows : List (List K)) (j : ℕ) : Fin m → K :=
   fun col => (rows.getD j []).getD col.val 0
 
-private def BasisInv (m : ℕ) (rows : List (List K)) (j : ℕ) (st : BasisState K) : Prop :=
-  st.rowCoords.length = j ∧
-  (∀ c ∈ st.rowCoords, c.length ≤ st.basis.length) ∧
-  (∀ a : Fin st.basis.length, (st.basis[a.val]).rowIdx < j) ∧
-  (∀ a : Fin st.basis.length, (st.basis[a.val]).pivCol < m) ∧
-  (∀ a : Fin st.basis.length, (st.basis[a.val]).normRow.length = m) ∧
-  (∀ t : Fin st.basis.length,
+private structure BasisInv (m : ℕ) (rows : List (List K)) (j : ℕ) (st : BasisState K) : Prop where
+  rcLen : st.rowCoords.length = j
+  rcLe : ∀ c ∈ st.rowCoords, c.length ≤ st.basis.length
+  rowIdx_lt : ∀ a : Fin st.basis.length, (st.basis[a.val]).rowIdx < j
+  pivCol_lt : ∀ a : Fin st.basis.length, (st.basis[a.val]).pivCol < m
+  normLen : ∀ a : Fin st.basis.length, (st.basis[a.val]).normRow.length = m
+  ech : ∀ t : Fin st.basis.length,
     (st.basis[t.val]).normRow.getD (st.basis[t.val]).pivCol 0 = 1 ∧
     ∀ s : Fin st.basis.length, s.val < t.val →
-      (st.basis[t.val]).normRow.getD (st.basis[s.val]).pivCol 0 = 0) ∧
-  (∀ t : Fin st.basis.length,
-    (st.basis[t.val]).invCoord.length = t.val + 1 ∧
-    ∀ col : Fin m,
-      (st.basis[t.val]).normRow.getD col.val 0 =
-        ∑ a : Fin (t.val + 1), (st.basis[t.val]).invCoord.getD a.val 0 *
-          rowVec m rows (st.basis[a.val]).rowIdx col) ∧
-  (∀ t : Fin st.basis.length,
-    ∃ μ : Fin (t.val + 1) → K,
-      rowVec m rows (st.basis[t.val]).rowIdx =
-        ∑ s : Fin (t.val + 1), μ s • fun col : Fin m => (st.basis[s.val]).normRow.getD col.val 0) ∧
-  LinearIndependent K (fun a : Fin st.basis.length => rowVec m rows (st.basis[a.val]).rowIdx) ∧
-  (∀ l : ℕ, l < j → ∀ col : Fin m,
+      (st.basis[t.val]).normRow.getD (st.basis[s.val]).pivCol 0 = 0
+  invLen : ∀ t : Fin st.basis.length, (st.basis[t.val]).invCoord.length = t.val + 1
+  normInv : ∀ t : Fin st.basis.length, ∀ col : Fin m,
+    (st.basis[t.val]).normRow.getD col.val 0 =
+      ∑ a : Fin st.basis.length, (st.basis[t.val]).invCoord.getD a.val 0 *
+        rowVec m rows (st.basis[a.val]).rowIdx col
+  coordSpan : ∀ l : ℕ, l < j → ∀ col : Fin m,
     rowVec m rows l col =
       ∑ a : Fin st.basis.length, (st.rowCoords.getD l []).getD a.val 0 *
-        rowVec m rows (st.basis[a.val]).rowIdx col) ∧
-  (∀ a b : Fin st.basis.length,
+        rowVec m rows (st.basis[a.val]).rowIdx col
+  pivCoords : ∀ a b : Fin st.basis.length,
     (st.rowCoords.getD (st.basis[b.val]).rowIdx []).getD a.val 0 =
-      if a.val = b.val then 1 else 0)
+      if a.val = b.val then 1 else 0
 
 private theorem basisInv_zero (m : ℕ) (rows : List (List K)) :
-    BasisInv m rows 0 ⟨[], []⟩ := by
-  refine ⟨rfl, by simp, fun a => Fin.elim0 a, fun a => Fin.elim0 a,
-    fun a => Fin.elim0 a, fun a => Fin.elim0 a, fun a => Fin.elim0 a,
-    fun a => Fin.elim0 a, ?_, fun _ hl => absurd hl (Nat.not_lt_zero _),
-    fun a => Fin.elim0 a⟩
-  rw [linearIndependent_iff']
-  intro s g _ i
-  exact absurd i.isLt (Nat.not_lt_zero _)
-
-private theorem getD_ge_length_eq_zero {L : List K} {a : ℕ} (ha : L.length ≤ a) :
-    L.getD a 0 = 0 := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none ha]
-  rfl
+    BasisInv m rows 0 ⟨[], []⟩ where
+  rcLen := rfl
+  rcLe := by simp
+  rowIdx_lt a := Fin.elim0 a
+  pivCol_lt a := Fin.elim0 a
+  normLen a := Fin.elim0 a
+  ech a := Fin.elim0 a
+  invLen a := Fin.elim0 a
+  normInv a := Fin.elim0 a
+  coordSpan _ hl := absurd hl (Nat.not_lt_zero _)
+  pivCoords a := Fin.elim0 a
 
 private theorem unitCoord_getD (r i : ℕ) (hi : i ≤ r) :
     (List.replicate r (0 : K) ++ [(1 : K)]).getD i 0 = if i = r then 1 else 0 := by
+  rw [List.getD_append_singleton, List.length_replicate]
   rcases Nat.lt_or_eq_of_le hi with hlt | rfl
-  · rw [List.getD_append _ _ _ _ (by simp [hlt])]
-    simp [Nat.ne_of_lt hlt, List.getD_eq_getElem?_getD, hlt]
-  · rw [List.getD_append_right _ _ _ _ (by simp), List.length_replicate, Nat.sub_self]
-    simp
+  · simp [hlt, Nat.ne_of_lt hlt, List.getD_eq_getElem?_getD]
+  · simp
 
-private theorem reduceOneRow_step_sum {m r t : ℕ} (rows : List (List K))
-    (basis : List (BasisVec K)) (hr : basis.length = r) (ht : t < r)
-    (b : BasisVec K) (hb_invLen : b.invCoord.length = t + 1)
-    (hb_normInv : ∀ col : Fin m, b.normRow.getD col.val 0 =
-      ∑ a : Fin (t + 1), b.invCoord.getD a.val 0 *
-        rowVec m rows (basis[a.val]'(by omega)).rowIdx col)
-    (coord : List K) (α : K) (col : Fin m) :
-    ∑ a : Fin basis.length,
-        (vecAddScale basis.length coord α b.invCoord).getD a.val 0 *
-          rowVec m rows (basis[a.val]).rowIdx col =
-      (∑ a : Fin basis.length,
-          coord.getD a.val 0 * rowVec m rows (basis[a.val]).rowIdx col) +
-        α * b.normRow.getD col.val 0 := by
-  have hcongr :
-      ∑ a : Fin basis.length,
-          (vecAddScale basis.length coord α b.invCoord).getD a.val 0 *
-            rowVec m rows (basis[a.val]).rowIdx col =
-        ∑ a : Fin basis.length,
-          (coord.getD a.val 0 * rowVec m rows (basis[a.val]).rowIdx col +
-            α * (b.invCoord.getD a.val 0 * rowVec m rows (basis[a.val]).rowIdx col)) := by
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [vecAddScale_getD _ _ _ a.isLt]
-    ring
-  rw [hcongr, Finset.sum_add_distrib, ← Finset.mul_sum]
-  congr 1
-  rw [hb_normInv col]
-  let f : ℕ → K := fun idx =>
-    if hidx : idx < basis.length then
-      b.invCoord.getD idx 0 * rowVec m rows (basis[idx]).rowIdx col
-    else 0
-  have hL :
-      ∑ a : Fin basis.length,
-          b.invCoord.getD a.val 0 * rowVec m rows (basis[a.val]).rowIdx col =
-        ∑ idx ∈ Finset.range basis.length, f idx := by
-    rw [← Fin.sum_univ_eq_sum_range f basis.length]
-    exact Finset.sum_congr rfl fun a _ => by simp [f, a.isLt]
-  have hR :
-      ∑ a : Fin (t + 1),
-          b.invCoord.getD a.val 0 * rowVec m rows (basis[a.val]'(by omega)).rowIdx col =
-        ∑ idx ∈ Finset.range (t + 1), f idx := by
-    rw [← Fin.sum_univ_eq_sum_range f (t + 1)]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    have ha : a.val < basis.length := by omega
-    simp [f, ha]
-  rw [hL, hR]
-  congr 1
-  symm
-  refine Finset.sum_subset (Finset.range_mono (by omega : t + 1 ≤ basis.length))
-    fun idx h1 h2 => ?_
-  simp only [Finset.mem_range, not_lt] at h1 h2
-  simp only [f, h1, ↓reduceDIte]
-  rw [getD_ge_length_eq_zero (hb_invLen.symm ▸ h2), zero_mul]
+private theorem sum_fin_append_singleton {M : Type*} [AddCommMonoid M] {α : Type*}
+    (l : List α) (x : α) (f : Fin (l ++ [x]).length → M) :
+    ∑ a : Fin (l ++ [x]).length, f a =
+      (∑ a : Fin l.length, f ⟨a.val, by simp⟩) + f ⟨l.length, by simp⟩ := by
+  have hlen : (l ++ [x]).length = l.length + 1 := by simp
+  rw [Fintype.sum_equiv (Fin.castOrderIso hlen).toEquiv f
+      (fun a => f (Fin.cast hlen.symm a)) (fun _ => by simp), Fin.sum_univ_castSucc]
+  rfl
 
 private theorem reduceOneRow_inv (m : ℕ) (rows : List (List K)) (j : ℕ)
     (st : BasisState K) (hst : BasisInv m rows j st) (v : List K) (t : ℕ)
@@ -365,25 +311,20 @@ private theorem reduceOneRow_inv (m : ℕ) (rows : List (List K)) (j : ℕ)
       res.1.getD col.val 0 +
         ∑ a : Fin st.basis.length, res.2.getD a.val 0 *
           rowVec m rows (st.basis[a.val]).rowIdx col = v.getD col.val 0) := by
-  rcases hst with ⟨_, _, _, hpivCol, _, hech, hnormInv, _, _, _, _⟩
   induction t with
   | zero =>
     refine ⟨by simp, by simp, fun a _ => ?_, fun _ hs => absurd hs (Nat.not_lt_zero _),
       fun col => ?_⟩
     · by_cases ha : a < st.basis.length
       · simp [List.getD_eq_getElem?_getD, ha]
-      · refine getD_ge_length_eq_zero ?_
-        simp only [List.take_zero, List.foldl_nil, List.length_replicate]
-        omega
+      · exact List.getD_eq_default _ _ (by simp; omega)
     · simp only [List.take_zero, List.foldl_nil]
       rw [Finset.sum_eq_zero fun a _ => by simp [List.getD_eq_getElem?_getD, a.isLt], add_zero]
       simp [List.getD_eq_getElem?_getD, col.isLt]
   | succ t ih =>
     have ht' : t < st.basis.length := ht
-    have htake : st.basis.take (t + 1) = st.basis.take t ++ [st.basis[t]] :=
-      List.take_succ_eq_append_getElem ht'
     obtain ⟨_, _, htail0, hkill, hsum⟩ := ih (le_of_lt ht')
-    rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [List.take_succ_eq_append_getElem ht', List.foldl_append, List.foldl_cons, List.foldl_nil]
     set acc := (st.basis.take t).foldl
       (fun acc b =>
         let α := acc.1.getD b.pivCol 0
@@ -391,471 +332,33 @@ private theorem reduceOneRow_inv (m : ℕ) (rows : List (List K)) (j : ℕ)
       ((List.range m).map (fun col => v.getD col 0), List.replicate st.basis.length 0)
     set b := st.basis[t]
     set α := acc.1.getD b.pivCol 0
-    have hinvlen : b.invCoord.length = t + 1 := (hnormInv ⟨t, ht'⟩).1
+    have hinvlen : b.invCoord.length = t + 1 := hst.invLen ⟨t, ht'⟩
     refine ⟨vecSubScale_length m _ _ _, vecAddScale_length st.basis.length _ _ _,
       fun a ha => ?_, fun s hs => ?_, fun col => ?_⟩
     · by_cases har : a < st.basis.length
       · rw [vecAddScale_getD _ _ _ har, htail0 a (by omega),
-          getD_ge_length_eq_zero (by omega : b.invCoord.length ≤ a), mul_zero, add_zero]
+          List.getD_eq_default _ _ (by omega : b.invCoord.length ≤ a), mul_zero, add_zero]
       · exact vecAddScale_getD_ge _ _ _ (le_of_not_gt har)
     · have hslt : s < st.basis.length := lt_of_lt_of_le hs ht
-      have hspiv : (st.basis[s]).pivCol < m := hpivCol ⟨s, hslt⟩
-      rw [vecSubScale_getD _ _ _ hspiv]
+      rw [vecSubScale_getD _ _ _ (hst.pivCol_lt ⟨s, hslt⟩)]
       rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hs) with hlt | heq
-      · rw [hkill s hlt, (hech ⟨t, ht'⟩).2 ⟨s, hslt⟩ hlt, mul_zero, sub_zero]
+      · rw [hkill s hlt, (hst.ech ⟨t, ht'⟩).2 ⟨s, hslt⟩ hlt, mul_zero, sub_zero]
       · have hpi : (st.basis[s]).pivCol = b.pivCol := by simp only [b, heq]
-        rw [hpi, (hech ⟨t, ht'⟩).1, mul_one, sub_self]
-    · rw [vecSubScale_getD _ _ _ col.isLt,
-        reduceOneRow_step_sum rows st.basis rfl ht' b hinvlen (hnormInv ⟨t, ht'⟩).2 acc.2 α col,
-        ← hsum col]
+        rw [hpi, (hst.ech ⟨t, ht'⟩).1, mul_one, sub_self]
+    · have hadd : ∑ a : Fin st.basis.length,
+          (vecAddScale st.basis.length acc.2 α b.invCoord).getD a.val 0 *
+            rowVec m rows (st.basis[a.val]).rowIdx col =
+        (∑ a : Fin st.basis.length,
+            acc.2.getD a.val 0 * rowVec m rows (st.basis[a.val]).rowIdx col) +
+          α * b.normRow.getD col.val 0 := by
+        rw [hst.normInv ⟨t, ht'⟩ col, Finset.mul_sum, ← Finset.sum_add_distrib]
+        exact Finset.sum_congr rfl fun a _ => by
+          rw [vecAddScale_getD _ _ _ a.isLt]
+          ring
+      rw [vecSubScale_getD _ _ _ col.isLt, hadd, ← hsum col]
       ring
 
-private theorem sum_lower_tri_swap {r m : ℕ}
-    (γ : Fin r → K) (μ : ∀ a : Fin r, Fin (a.val + 1) → K)
-    (v : Fin r → Fin m → K) (w : Fin r → Fin m → K)
-    (hw : ∀ a : Fin r, w a = ∑ s : Fin (a.val + 1), μ a s • v ⟨s.val, by omega⟩)
-    (col : Fin m) :
-    ∑ a : Fin r, γ a * w a col =
-      ∑ s : Fin r,
-        (∑ a : Fin r, if h : s.val ≤ a.val then γ a * μ a ⟨s.val, by omega⟩ else 0) * v s col := by
-  have h1 :
-      ∑ a : Fin r, γ a * w a col =
-        ∑ a : Fin r, ∑ s : Fin r,
-          (if h : s.val ≤ a.val then γ a * μ a ⟨s.val, by omega⟩ * v s col else 0) := by
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [hw a, Finset.sum_apply, Finset.mul_sum]
-    let g : ℕ → K := fun idx =>
-      if hidx : idx < a.val + 1 then γ a * (μ a ⟨idx, hidx⟩ * v ⟨idx, by omega⟩ col) else 0
-    have hL :
-        ∑ s : Fin (a.val + 1), γ a * ((μ a s • v ⟨s.val, by omega⟩) col) =
-          ∑ idx ∈ Finset.range (a.val + 1), g idx := by
-      rw [← Fin.sum_univ_eq_sum_range g (a.val + 1)]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      simp only [g, s.isLt, ↓reduceDIte, Pi.smul_apply, smul_eq_mul]
-    have hR :
-        ∑ s : Fin r, (if h : s.val ≤ a.val then γ a * μ a ⟨s.val, by omega⟩ * v s col else 0) =
-          ∑ idx ∈ Finset.range r, g idx := by
-      rw [← Fin.sum_univ_eq_sum_range g r]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      by_cases hsa : s.val ≤ a.val
-      · have hs' : s.val < a.val + 1 := Nat.lt_succ_of_le hsa
-        simp [g, hsa, mul_assoc]
-      · have hs' : ¬ s.val < a.val + 1 := by omega
-        simp [g, hsa]
-    rw [hL, hR]
-    refine Finset.sum_subset (Finset.range_mono a.isLt) fun idx h1 h2 => ?_
-    simp only [Finset.mem_range, not_lt] at h2
-    simp only [g, Nat.not_lt_of_ge h2, ↓reduceDIte]
-  rw [h1, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun a _ => by
-    by_cases h : s.val ≤ a.val <;> simp [h]
-
-private theorem cur_ne_zero_of_not_in_normSpan {m : ℕ} (basis : List (BasisVec K))
-    (hech : ∀ t : Fin basis.length,
-      (basis[t.val]).normRow.getD (basis[t.val]).pivCol 0 = 1 ∧
-      ∀ s : Fin basis.length, s.val < t.val →
-        (basis[t.val]).normRow.getD (basis[s.val]).pivCol 0 = 0)
-    (hpivCol : ∀ a : Fin basis.length, (basis[a.val]).pivCol < m)
-    {cur : Fin m → K}
-    (hkill : ∀ s : Fin basis.length, cur ⟨(basis[s.val]).pivCol, hpivCol s⟩ = 0)
-    (δ : Fin basis.length → K)
-    (hcur : cur = ∑ s : Fin basis.length,
-      δ s • fun col : Fin m => (basis[s.val]).normRow.getD col.val 0) :
-    ∀ s : Fin basis.length, δ s = 0 := by
-  have hind : ∀ idx : ℕ, (hidx : idx < basis.length) → δ ⟨idx, hidx⟩ = 0 := by
-    intro idx
-    induction idx using Nat.strong_induction_on with
-    | ind idx ih =>
-      intro hidx
-      have h0 := hkill ⟨idx, hidx⟩
-      rw [hcur, Finset.sum_apply] at h0
-      have hsum :
-          ∑ s : Fin basis.length,
-              (δ s • fun col : Fin m => (basis[s.val]).normRow.getD col.val 0)
-                ⟨(basis[idx]).pivCol, hpivCol ⟨idx, hidx⟩⟩ =
-            δ ⟨idx, hidx⟩ := by
-        rw [Finset.sum_eq_single ⟨idx, hidx⟩]
-        · simp only [Pi.smul_apply, smul_eq_mul, (hech ⟨idx, hidx⟩).1, mul_one]
-        · intro s _ hsne
-          simp only [Pi.smul_apply, smul_eq_mul]
-          rcases lt_or_gt_of_ne (fun h => hsne (Fin.ext h)) with hlt | hgt
-          · rw [ih s.val hlt s.isLt, zero_mul]
-          · rw [(hech s).2 ⟨idx, hidx⟩ hgt, mul_zero]
-        · intro hmem
-          exact absurd (Finset.mem_univ _) hmem
-      rw [hsum] at h0
-      exact h0
-  exact fun s => hind s.val s.isLt
-
-private theorem basisInv_append_pivot_pivCoords {K : Type*} [Field K]
-    (st : BasisState K) (newB : BasisVec K) (j : ℕ) (hnewRow : newB.rowIdx = j)
-    (hrcLen : st.rowCoords.length = j)
-    (hrcLe : ∀ r ∈ st.rowCoords, r.length ≤ st.basis.length)
-    (hrowIdx : ∀ a : Fin st.basis.length, (st.basis[a.val]).rowIdx < j)
-    (hpivCoords : ∀ a b : Fin st.basis.length,
-      (st.rowCoords.getD (st.basis[b.val]).rowIdx []).getD a.val 0 = if a.val =
-          b.val then 1 else 0) :
-    let basis' := st.basis ++ [newB]
-    let unitCoord : List K := List.replicate st.basis.length (0 : K) ++ [(1 : K)]
-    let rc' := st.rowCoords ++ [unitCoord]
-    ∀ a b : Fin basis'.length,
-      (rc'.getD (basis'[b.val]).rowIdx []).getD a.val 0 = if a.val = b.val then 1 else 0 := by
-  intro basis' unitCoord rc' a b
-  set r := st.basis.length
-  have hbasis'_len : basis'.length = r + 1 := by simp [basis', r]
-  have hget_lt : ∀ {i : ℕ} (hi : i < r) (hi' : i < basis'.length),
-      basis'[i]'hi' = st.basis[i]'hi := fun hi _ => List.getElem_append_left hi
-  have hget_last : ∀ {i : ℕ} (hi : i = r) (hi' : i < basis'.length),
-      basis'[i]'hi' = newB := fun hi _ => by
-    subst hi
-    simp [basis', r]
-  rcases Nat.lt_succ_iff_lt_or_eq.mp (lt_of_lt_of_eq b.isLt hbasis'_len) with hb | hb
-  · rw [hget_lt hb b.isLt]
-    have hbidx : (st.basis[b.val]'hb).rowIdx < st.rowCoords.length :=
-      hrcLen.symm ▸ hrowIdx ⟨b.val, hb⟩
-    rw [List.getD_append _ _ _ _ hbidx]
-    rcases Nat.lt_succ_iff_lt_or_eq.mp (lt_of_lt_of_eq a.isLt hbasis'_len) with ha | ha
-    · exact hpivCoords ⟨a.val, ha⟩ ⟨b.val, hb⟩
-    · simp only [show a.val ≠ b.val by omega, ↓reduceIte]
-      exact getD_ge_length_eq_zero (Nat.le_trans (hrcLe _ (by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hbidx]
-        exact List.getElem_mem _)) (Nat.le_of_eq ha.symm))
-  · rw [hget_last hb b.isLt, hnewRow, List.getD_append_right _ _ _ _ hrcLen.le, hrcLen,
-      Nat.sub_self, show ([unitCoord].getD 0 [] : List K) = unitCoord from rfl,
-      unitCoord_getD st.basis.length a.val (Nat.le_of_lt_succ (lt_of_lt_of_eq a.isLt hbasis'_len)),
-      hb]
-
-private theorem basisInv_append_pivot_normInv (m : ℕ) (rows : List (List K)) (j : ℕ)
-    (st : BasisState K) (cur coord : List K) (hlen1 : cur.length = m)
-    (hlen2 : coord.length = st.basis.length)
-    (hsum : ∀ col : Fin m,
-      cur.getD col.val 0 +
-        ∑ a : Fin st.basis.length, coord.getD a.val 0 *
-          rowVec m rows (st.basis[a.val]).rowIdx col = rowVec m rows j col)
-    (hnormInv : ∀ t : Fin st.basis.length,
-      (st.basis[t.val]).invCoord.length = t.val + 1 ∧
-      ∀ col : Fin m, (st.basis[t.val]).normRow.getD col.val 0 =
-        ∑ a : Fin (t.val + 1), (st.basis[t.val]).invCoord.getD a.val 0 *
-          rowVec m rows (st.basis[a.val]'(Nat.lt_of_le_of_lt (Nat.le_of_lt_succ a.isLt)
-            t.isLt)).rowIdx col)
-    (p : ℕ) (t : Fin (st.basis ++ [(⟨p, j, cur.map (fun x => (cur.getD p 0)⁻¹ * x),
-      coord.map (fun x => -((cur.getD p 0)⁻¹ * x)) ++ [(cur.getD p 0)⁻¹]⟩ : BasisVec K)]).length) :
-    let inv := (cur.getD p 0)⁻¹
-    let newB : BasisVec K := ⟨p, j, cur.map (fun x => inv * x),
-      coord.map (fun x => -(inv * x)) ++ [inv]⟩
-    let basis' := st.basis ++ [newB]
-    basis'[t.val].invCoord.length = t.val + 1 ∧
-      ∀ col : Fin m, basis'[t.val].normRow.getD col.val 0 =
-        ∑ a : Fin (t.val + 1), basis'[t.val].invCoord.getD a.val 0 *
-          rowVec m rows (basis'[a.val]'(Nat.lt_of_le_of_lt (Nat.le_of_lt_succ a.isLt)
-            t.isLt)).rowIdx col := by
-  intro inv newB basis'
-  set r := st.basis.length
-  have hbasis'_len : basis'.length = r + 1 := by simp [basis', r]
-  have hget_lt : ∀ {i : ℕ} (hi : i < r) (hi' : i < basis'.length),
-      basis'[i]'hi' = st.basis[i]'hi := fun hi _ => List.getElem_append_left hi
-  have hget_last : ∀ {i : ℕ} (hi : i = r) (hi' : i < basis'.length),
-      basis'[i]'hi' = newB := fun hi _ => by
-    subst hi
-    simp [basis', r]
-  rcases Nat.lt_succ_iff_lt_or_eq.mp (by simpa [hbasis'_len] using t.isLt) with ht | ht
-  · rw [hget_lt ht t.isLt]
-    refine ⟨(hnormInv ⟨t.val, ht⟩).1, fun col => ?_⟩
-    rw [(hnormInv ⟨t.val, ht⟩).2 col]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    have ha : a.val < r := by omega
-    rw [hget_lt ha (by omega)]
-  · rw [hget_last ht t.isLt]
-    refine ⟨by simp [newB, hlen2, ht, r], fun col => ?_⟩
-    rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ col.isLt),
-      show cur.getD col.val 0 = rowVec m rows j col -
-        ∑ a : Fin r, coord.getD a.val 0 * rowVec m rows (st.basis[a.val]).rowIdx col by
-        rw [← hsum col]
-        ring]
-    have hcast : t.val + 1 = r + 1 := by omega
-    have hsum_split :
-        ∑ a : Fin (t.val + 1), newB.invCoord.getD a.val 0 *
-            rowVec m rows (basis'[a.val]'(by omega)).rowIdx col =
-          ∑ a : Fin (r + 1), newB.invCoord.getD a.val 0 *
-            rowVec m rows (basis'[a.val]'(by omega)).rowIdx col :=
-      Fintype.sum_equiv (Fin.castOrderIso hcast).toEquiv _ _ (fun _ => rfl)
-    rw [hsum_split, Fin.sum_univ_castSucc]
-    have hlast :
-        newB.invCoord.getD (Fin.last r).val 0 *
-            rowVec m rows (basis'[(Fin.last r).val]'(by omega)).rowIdx col =
-          inv * rowVec m rows j col := by
-      have hinv_last : newB.invCoord.getD (Fin.last r).val 0 = inv := by
-        simp only [newB, Fin.val_last]
-        rw [List.getD_append_right _ _ _ _ (by simp [hlen2]), List.length_map, hlen2, Nat.sub_self]
-        rfl
-      rw [hinv_last, hget_last (Fin.val_last r) (by omega)]
-    have hinit :
-        ∑ a : Fin r, newB.invCoord.getD a.castSucc.val 0 *
-              rowVec m rows (basis'[a.castSucc.val]'(by omega)).rowIdx col =
-          -(inv * ∑ a : Fin r,
-            coord.getD a.val 0 * rowVec m rows (st.basis[a.val]).rowIdx col) := by
-      rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      have hinv_a : newB.invCoord.getD a.castSucc.val 0 = -(inv * coord.getD a.val 0) := by
-        simp only [newB, Fin.val_castSucc]
-        rw [List.getD_append _ _ _ _ (by simp [r, hlen2, a.isLt]),
-          List.getD_map_of_lt _ coord 0 0 (hlen2.symm ▸ a.isLt)]
-      rw [hinv_a, hget_lt (show a.castSucc.val < r from a.isLt) (by omega)]
-      dsimp only [Fin.val_castSucc]
-      ring
-    rw [hlast, hinit]
-    ring
-
-private theorem basisInv_append_pivot_rowNormSpan (m : ℕ) (rows : List (List K)) (j : ℕ)
-    (st : BasisState K) (cur coord : List K) (hlen1 : cur.length = m)
-    (hsum : ∀ col : Fin m,
-      cur.getD col.val 0 +
-        ∑ a : Fin st.basis.length, coord.getD a.val 0 *
-          rowVec m rows (st.basis[a.val]).rowIdx col = rowVec m rows j col)
-    (hrowNormSpan : ∀ t : Fin st.basis.length, ∃ μ : Fin (t.val + 1) → K,
-      rowVec m rows (st.basis[t.val]).rowIdx =
-        ∑ s : Fin (t.val + 1), μ s • fun col : Fin m =>
-          (st.basis[s.val]'(Nat.lt_of_le_of_lt (Nat.le_of_lt_succ s.isLt)
-            t.isLt)).normRow.getD col.val 0)
-    (p : ℕ) (hp_ne : cur.getD p 0 ≠ 0)
-    (t : Fin (st.basis ++ [(⟨p, j, cur.map (fun x => (cur.getD p 0)⁻¹ * x),
-      coord.map (fun x => -((cur.getD p 0)⁻¹ * x)) ++ [(cur.getD p 0)⁻¹]⟩ : BasisVec K)]).length) :
-    let inv := (cur.getD p 0)⁻¹
-    let newB : BasisVec K := ⟨p, j, cur.map (fun x => inv * x),
-      coord.map (fun x => -(inv * x)) ++ [inv]⟩
-    let basis' := st.basis ++ [newB]
-    ∃ μ : Fin (t.val + 1) → K, rowVec m rows basis'[t.val].rowIdx =
-      ∑ s : Fin (t.val + 1), μ s • fun col : Fin m =>
-        (basis'[s.val]'(Nat.lt_of_le_of_lt (Nat.le_of_lt_succ s.isLt)
-          t.isLt)).normRow.getD col.val 0 := by
-  intro inv newB basis'
-  set r := st.basis.length
-  have hbasis'_len : basis'.length = r + 1 := by simp [basis', r]
-  have hget_lt : ∀ {i : ℕ} (hi : i < r) (hi' : i < basis'.length),
-      basis'[i]'hi' = st.basis[i]'hi := fun hi _ => List.getElem_append_left hi
-  have hget_last : ∀ {i : ℕ} (hi : i = r) (hi' : i < basis'.length),
-      basis'[i]'hi' = newB := fun hi _ => by
-    subst hi
-    simp [basis', r]
-  rcases Nat.lt_succ_iff_lt_or_eq.mp (by simpa [hbasis'_len] using t.isLt) with ht | ht
-  · rw [hget_lt ht t.isLt]
-    obtain ⟨μ, hμ⟩ := hrowNormSpan ⟨t.val, ht⟩
-    refine ⟨μ, ?_⟩
-    rw [hμ]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    have hs : s.val < r := by omega
-    rw [hget_lt hs (by omega)]
-  · rw [hget_last ht t.isLt]
-    have hdecomp : rowVec m rows j =
-        (cur.getD p 0) • (fun col : Fin m => newB.normRow.getD col.val 0) +
-          ∑ a : Fin r, coord.getD a.val 0 • rowVec m rows (st.basis[a.val]).rowIdx := by
-      funext col
-      simp only [Pi.add_apply, Pi.smul_apply, Finset.sum_apply, smul_eq_mul]
-      rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ col.isLt), ← mul_assoc, mul_inv_cancel₀ hp_ne,
-        one_mul, hsum col]
-    choose μ hμ using hrowNormSpan
-    let μ' : Fin (t.val + 1) → K := fun s =>
-      if hs : s.val < r then
-        ∑ a : Fin r, if ha : s.val ≤ a.val then
-          coord.getD a.val 0 * μ ⟨a.val, a.isLt⟩ ⟨s.val, Nat.lt_succ_of_le ha⟩
-        else 0
-      else cur.getD p 0
-    refine ⟨μ', ?_⟩
-    have hcast : t.val + 1 = r + 1 := by omega
-    have hrhs :
-        ∑ s : Fin (t.val + 1), μ' s • (fun col : Fin m =>
-            (basis'[s.val]'(Nat.lt_of_le_of_lt (Nat.le_of_lt_succ s.isLt) t.isLt)).normRow.getD
-              col.val 0) =
-          ∑ s : Fin (r + 1), μ' (Fin.cast hcast.symm s) •
-            fun col : Fin m => (basis'[s.val]'(by omega)).normRow.getD col.val 0 :=
-      Fintype.sum_equiv (Fin.castOrderIso hcast).toEquiv _ _ (fun _ => rfl)
-    rw [hdecomp, add_comm, hrhs, Fin.sum_univ_castSucc]
-    congr 1
-    · funext col
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-      rw [sum_lower_tri_swap (fun a => coord.getD a.val 0) μ
-        (fun s c => (st.basis[s.val]).normRow.getD c.val 0)
-        (fun a => rowVec m rows (st.basis[a.val]).rowIdx) hμ col]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      simp only [μ', Fin.val_cast, Fin.val_castSucc, show s.val < r from s.isLt, ↓reduceDIte]
-      rw [hget_lt s.isLt (by omega)]
-    · simp only [μ', Fin.val_cast, Fin.val_last, lt_self_iff_false, ↓reduceDIte]
-      rw [hget_last rfl (by omega)]
-
-private theorem basisInv_append_pivot_last_zero (m : ℕ) (rows : List (List K)) (j : ℕ)
-    (st : BasisState K) (cur coord : List K)
-    (hpivCol : ∀ a : Fin st.basis.length, (st.basis[a.val]).pivCol < m)
-    (hech : ∀ t : Fin st.basis.length,
-      (st.basis[t.val]).normRow.getD (st.basis[t.val]).pivCol 0 = 1 ∧
-      ∀ s : Fin st.basis.length, s.val < t.val →
-        (st.basis[t.val]).normRow.getD (st.basis[s.val]).pivCol 0 = 0)
-    (hrowNormSpan : ∀ t : Fin st.basis.length, ∃ μ : Fin (t.val + 1) → K,
-      rowVec m rows (st.basis[t.val]).rowIdx =
-        ∑ s : Fin (t.val + 1), μ s • fun col : Fin m =>
-          (st.basis[s.val]'(Nat.lt_of_le_of_lt (Nat.le_of_lt_succ s.isLt)
-            t.isLt)).normRow.getD col.val 0)
-    (hkill : ∀ s : ℕ, (hs : s < st.basis.length) → cur.getD (st.basis[s]'hs).pivCol 0 = 0)
-    (hsum : ∀ col : Fin m,
-      cur.getD col.val 0 +
-        ∑ a : Fin st.basis.length, coord.getD a.val 0 *
-          rowVec m rows (st.basis[a.val]).rowIdx col = rowVec m rows j col)
-    (p : ℕ) (hp_lt : p < m) (hp_ne : cur.getD p 0 ≠ 0)
-    (β : Fin (st.basis.length + 1) → K)
-    (hsum_r1 : ∑ a : Fin st.basis.length,
-        β a.castSucc • rowVec m rows (st.basis[a.val]).rowIdx +
-      β (Fin.last st.basis.length) • rowVec m rows j = 0) :
-    β (Fin.last st.basis.length) = 0 := by
-  by_contra hβlast
-  let γ : Fin st.basis.length → K := fun a =>
-    -(β (Fin.last st.basis.length))⁻¹ *
-      (β a.castSucc + β (Fin.last st.basis.length) * coord.getD a.val 0)
-  have hcur_span_orig : (fun col : Fin m => cur.getD col.val 0) =
-      ∑ a : Fin st.basis.length, γ a • rowVec m rows (st.basis[a.val]).rowIdx := by
-    funext col
-    have h0 := congrFun hsum_r1 col
-    simp only [Pi.add_apply, Pi.smul_apply, Finset.sum_apply, smul_eq_mul, Pi.zero_apply] at h0 ⊢
-    have hmul : β (Fin.last st.basis.length) * (cur.getD col.val 0 -
-        ∑ a : Fin st.basis.length, γ a * rowVec m rows (st.basis[a.val]).rowIdx col) = 0 := by
-      rw [mul_sub, Finset.mul_sum]
-      have hγ : ∀ a : Fin st.basis.length,
-          β (Fin.last st.basis.length) * (γ a * rowVec m rows (st.basis[a.val]).rowIdx col) =
-            -(β a.castSucc * rowVec m rows (st.basis[a.val]).rowIdx col +
-              β (Fin.last st.basis.length) *
-                (coord.getD a.val 0 * rowVec m rows (st.basis[a.val]).rowIdx col)) := fun a => by
-        dsimp only [γ]
-        rw [← mul_assoc, ← mul_assoc, mul_neg, mul_inv_cancel₀ hβlast]
-        ring
-      simp_rw [hγ, Finset.sum_neg_distrib, Finset.sum_add_distrib, ← Finset.mul_sum]
-      linear_combination h0 + β (Fin.last st.basis.length) * hsum col
-    exact sub_eq_zero.mp ((mul_eq_zero.mp hmul).resolve_left hβlast)
-  choose μ hμ using hrowNormSpan
-  let δ : Fin st.basis.length → K := fun s =>
-    ∑ a : Fin st.basis.length, if hs : s.val ≤ a.val then γ a * μ a ⟨s.val, by omega⟩ else 0
-  have hcur_norm : (fun col : Fin m => cur.getD col.val 0) =
-      ∑ s : Fin st.basis.length,
-        δ s • fun col : Fin m => (st.basis[s.val]).normRow.getD col.val 0 := by
-    rw [hcur_span_orig]
-    funext col
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-    exact sum_lower_tri_swap γ μ (fun s c => (st.basis[s.val]).normRow.getD c.val 0)
-      (fun a => rowVec m rows (st.basis[a.val]).rowIdx) hμ col
-  have hδ0 := cur_ne_zero_of_not_in_normSpan st.basis hech hpivCol
-    (fun s => hkill s.val s.isLt) δ hcur_norm
-  exact hp_ne (by simpa [hδ0] using congrFun hcur_norm ⟨p, hp_lt⟩)
-
-private theorem basisInv_append_pivot_linIndep (m : ℕ) (rows : List (List K)) (j : ℕ)
-    (st : BasisState K) (cur coord : List K) (newB : BasisVec K) (hrow_newB : newB.rowIdx = j)
-    (hpivCol : ∀ a : Fin st.basis.length, (st.basis[a.val]).pivCol < m)
-    (hech : ∀ t : Fin st.basis.length,
-      (st.basis[t.val]).normRow.getD (st.basis[t.val]).pivCol 0 = 1 ∧
-      ∀ s : Fin st.basis.length, s.val < t.val →
-        (st.basis[t.val]).normRow.getD (st.basis[s.val]).pivCol 0 = 0)
-    (hrowNormSpan : ∀ t : Fin st.basis.length, ∃ μ : Fin (t.val + 1) → K,
-      rowVec m rows (st.basis[t.val]).rowIdx =
-        ∑ s : Fin (t.val + 1), μ s • fun col : Fin m =>
-          (st.basis[s.val]'(Nat.lt_of_le_of_lt (Nat.le_of_lt_succ s.isLt)
-            t.isLt)).normRow.getD col.val 0)
-    (hlin : LinearIndependent K (fun a : Fin st.basis.length =>
-      rowVec m rows (st.basis[a.val]).rowIdx))
-    (hkill : ∀ s : ℕ, (hs : s < st.basis.length) → cur.getD (st.basis[s]'hs).pivCol 0 = 0)
-    (hsum : ∀ col : Fin m,
-      cur.getD col.val 0 +
-        ∑ a : Fin st.basis.length, coord.getD a.val 0 *
-          rowVec m rows (st.basis[a.val]).rowIdx col = rowVec m rows j col)
-    (p : ℕ) (hp_lt : p < m) (hp_ne : cur.getD p 0 ≠ 0) :
-    LinearIndependent K (fun a : Fin (st.basis ++ [newB]).length =>
-      rowVec m rows (st.basis ++ [newB])[a.val].rowIdx) := by
-  set r := st.basis.length
-  let basis' := st.basis ++ [newB]
-  have hbasis'_len : basis'.length = r + 1 := by simp [basis', r]
-  rw [Fintype.linearIndependent_iff]
-  intro g hg
-  let β : Fin (r + 1) → K := fun a => g (Fin.cast hbasis'_len.symm a)
-  have hsum_r1 : ∑ a : Fin r, β a.castSucc • rowVec m rows (st.basis[a.val]).rowIdx +
-      β (Fin.last r) • rowVec m rows j = 0 := by
-    rw [Fintype.sum_equiv (Fin.castOrderIso hbasis'_len).toEquiv _
-        (fun a => β a • rowVec m rows (basis'[a.val]'(by omega)).rowIdx)
-        (fun a => by simp [β, Fin.castOrderIso, basis']),
-      Fin.sum_univ_castSucc] at hg
-    have heq1 :
-        ∑ a : Fin r, β a.castSucc • rowVec m rows (basis'[a.castSucc.val]'(by omega)).rowIdx =
-          ∑ a : Fin r, β a.castSucc • rowVec m rows (st.basis[a.val]).rowIdx :=
-      Finset.sum_congr rfl fun a _ => by
-        simp [basis', List.getElem_append_left a.isLt]
-    have heq2 : rowVec m rows (basis'[(Fin.last r).val]'(by omega)).rowIdx = rowVec m rows j := by
-      rw [show basis'[(Fin.last r).val]'(by omega) = newB by simp [basis', r], hrow_newB]
-    rwa [heq1, heq2] at hg
-  have hlast0 := basisInv_append_pivot_last_zero m rows j st cur coord hpivCol hech hrowNormSpan
-    hkill hsum p hp_lt hp_ne β hsum_r1
-  rw [hlast0, zero_smul, add_zero] at hsum_r1
-  have hcast0 := Fintype.linearIndependent_iff.mp hlin (fun a => β a.castSucc) hsum_r1
-  intro a
-  rcases Nat.lt_succ_iff_lt_or_eq.mp (lt_of_lt_of_eq a.isLt hbasis'_len) with ha_lt | ha_eq
-  · exact hcast0 ⟨a.val, ha_lt⟩
-  · convert hlast0 using 1
-    exact congrArg g (Fin.ext (by simp [ha_eq, r]))
-
-private theorem basisInv_append_pivot_coordSpan (m : ℕ) (rows : List (List K)) (j : ℕ)
-    (st : BasisState K) (newB : BasisVec K) (hrow_newB : newB.rowIdx = j)
-    (hrcLen : st.rowCoords.length = j)
-    (hrcLe : ∀ c ∈ st.rowCoords, c.length ≤ st.basis.length)
-    (hcoordSpan : ∀ l < j, ∀ col : Fin m, rowVec m rows l col =
-      ∑ a : Fin st.basis.length, (st.rowCoords.getD l []).getD a.val 0 *
-        rowVec m rows (st.basis[a.val]).rowIdx col)
-    (l : ℕ) (hl : l < j + 1) (col : Fin m) :
-    let unitCoord : List K := List.replicate st.basis.length (0 : K) ++ [(1 : K)]
-    let basis' := st.basis ++ [newB]
-    let rc' := st.rowCoords ++ [unitCoord]
-    rowVec m rows l col =
-      ∑ a : Fin basis'.length, (rc'.getD l []).getD a.val 0 *
-        rowVec m rows basis'[a.val].rowIdx col := by
-  intro unitCoord basis' rc'
-  set r := st.basis.length
-  have hbasis'_len : basis'.length = r + 1 := by simp [basis', r]
-  have hget_lt : ∀ {i : ℕ} (hi : i < r) (hi' : i < basis'.length),
-      basis'[i]'hi' = st.basis[i]'hi := fun hi _ => List.getElem_append_left hi
-  have hget_last : ∀ {i : ℕ} (hi : i = r) (hi' : i < basis'.length),
-      basis'[i]'hi' = newB := fun hi _ => by
-    subst hi
-    simp [basis', r]
-  have hsplit := Fintype.sum_equiv (Fin.castOrderIso hbasis'_len).toEquiv
-    (fun a => (rc'.getD l []).getD a.val 0 * rowVec m rows basis'[a.val].rowIdx col)
-    (fun a => (rc'.getD l []).getD a.val 0 *
-      rowVec m rows (basis'[a.val]'(by omega)).rowIdx col)
-    (fun a => by simp [Fin.castOrderIso])
-  rw [hsplit, Fin.sum_univ_castSucc]
-  rcases Nat.lt_succ_iff_lt_or_eq.mp hl with hl' | rfl
-  · have hl_len : l < st.rowCoords.length := hrcLen.symm ▸ hl'
-    rw [List.getD_append _ _ _ _ hl_len, hcoordSpan l hl' col]
-    have hleft :
-        ∑ a : Fin r, (st.rowCoords.getD l []).getD a.castSucc.val 0 *
-            rowVec m rows (basis'[a.castSucc.val]'(by omega)).rowIdx col =
-          ∑ a : Fin r, (st.rowCoords.getD l []).getD a.val 0 *
-            rowVec m rows (st.basis[a.val]).rowIdx col :=
-      Finset.sum_congr rfl fun a _ => by
-        rw [hget_lt (show a.castSucc.val < r from a.isLt) (by omega)]
-        simp only [Fin.val_castSucc]
-    have hright : (st.rowCoords.getD l []).getD (Fin.last r).val 0 = 0 := by
-      have hlmem : st.rowCoords.getD l [] ∈ st.rowCoords := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl_len]
-        exact List.getElem_mem _
-      exact getD_ge_length_eq_zero (by simpa using hrcLe _ hlmem)
-    rw [hleft, hright, zero_mul, add_zero]
-  · rw [List.getD_append_right _ _ _ _ hrcLen.le, hrcLen, Nat.sub_self,
-      show ([unitCoord].getD 0 [] : List K) = unitCoord from rfl]
-    have hzero :
-        ∑ a : Fin r, unitCoord.getD a.castSucc.val 0 *
-            rowVec m rows (basis'[a.castSucc.val]'(by omega)).rowIdx col = 0 :=
-      Finset.sum_eq_zero fun a _ => by
-        rw [unitCoord_getD r a.castSucc.val (Nat.le_of_lt a.isLt)]
-        simp [Nat.ne_of_lt a.isLt]
-    rw [hzero, unitCoord_getD r (Fin.last r).val le_rfl]
-    simp only [Fin.val_last, ↓reduceIte, zero_add, one_mul]
-    rw [hget_last rfl (by omega), hrow_newB]
-
-private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ) (_hj : j < rows.length)
+private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
     (st : BasisState K) (hst : BasisInv m rows j st) (cur coord : List K)
     (hlen1 : cur.length = m) (hlen2 : coord.length = st.basis.length)
     (hkill : ∀ s : ℕ, (hs : s < st.basis.length) →
@@ -869,67 +372,98 @@ private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
       ⟨st.basis ++ [⟨p, j, cur.map (fun x => (cur.getD p 0)⁻¹ * x),
         coord.map (fun x => -((cur.getD p 0)⁻¹ * x)) ++ [(cur.getD p 0)⁻¹]⟩],
         st.rowCoords ++ [List.replicate st.basis.length (0 : K) ++ [(1 : K)]]⟩ := by
-  rcases hst with ⟨hrcLen, hrcLe, hrowIdx, hpivCol, hnormLen, hech, hnormInv,
-    hrowNormSpan, hlin, hcoordSpan, hpivCoords⟩
   set r := st.basis.length
   set inv := (cur.getD p 0)⁻¹
-  set normRow := cur.map (fun x => inv * x)
-  set invCoord := coord.map (fun x => -(inv * x)) ++ [inv]
+  set newB : BasisVec K :=
+    ⟨p, j, cur.map (fun x => inv * x), coord.map (fun x => -(inv * x)) ++ [inv]⟩
   set unitCoord : List K := List.replicate r (0 : K) ++ [(1 : K)]
-  set newB : BasisVec K := ⟨p, j, normRow, invCoord⟩
-  let basis' := st.basis ++ [newB]
-  have hbasis'_len : basis'.length = r + 1 := by simp [basis', r]
-  have hget_lt : ∀ {i : ℕ} (hi : i < r) (hi' : i < basis'.length),
+  set basis' := st.basis ++ [newB]
+  have hlen' : basis'.length = r + 1 := by simp [basis', r]
+  have hsplit : ∀ {i : ℕ}, i < basis'.length → i < r ∨ i = r :=
+    fun hi => Nat.lt_succ_iff_lt_or_eq.mp (by omega)
+  have hlt_eq : ∀ {i : ℕ} (hi : i < r) (hi' : i < basis'.length),
       basis'[i]'hi' = st.basis[i]'hi := fun hi _ => List.getElem_append_left hi
-  have hget_last : ∀ {i : ℕ} (hi : i = r) (hi' : i < basis'.length),
-      basis'[i]'hi' = newB := fun hi _ => by
-    subst hi
-    simp [basis', r]
-  refine ⟨by simp [hrcLen], ?_, ?_, ?_, ?_, ?_,
-    basisInv_append_pivot_normInv m rows j st cur coord hlen1 hlen2 hsum hnormInv p,
-    basisInv_append_pivot_rowNormSpan m rows j st cur coord hlen1 hsum hrowNormSpan p hp_ne,
-    basisInv_append_pivot_linIndep m rows j st cur coord newB rfl hpivCol hech hrowNormSpan hlin
-      hkill hsum p hp_lt hp_ne,
-    basisInv_append_pivot_coordSpan m rows j st newB rfl hrcLen hrcLe hcoordSpan,
-    basisInv_append_pivot_pivCoords st newB j rfl hrcLen hrcLe hrowIdx hpivCoords⟩
-  · intro c hc
-    simp only [List.mem_append, List.mem_singleton, List.length_append, List.length_singleton]
-      at hc ⊢
-    rcases hc with hc | rfl
-    · exact (hrcLe c hc).trans (Nat.le_succ r)
-    · simp [unitCoord, r]
-  · intro a
-    rcases Nat.lt_succ_iff_lt_or_eq.mp (lt_of_lt_of_eq a.isLt hbasis'_len) with ha | ha
-    · rw [hget_lt ha a.isLt]
-      exact Nat.lt_succ_of_lt (hrowIdx ⟨a.val, ha⟩)
-    · rw [hget_last ha a.isLt]
-      exact Nat.lt_succ_self j
-  · intro a
-    rcases Nat.lt_succ_iff_lt_or_eq.mp (lt_of_lt_of_eq a.isLt hbasis'_len) with ha | ha
-    · rw [hget_lt ha a.isLt]
-      exact hpivCol ⟨a.val, ha⟩
-    · rw [hget_last ha a.isLt]
-      exact hp_lt
-  · intro a
-    rcases Nat.lt_succ_iff_lt_or_eq.mp (lt_of_lt_of_eq a.isLt hbasis'_len) with ha | ha
-    · rw [hget_lt ha a.isLt]
-      exact hnormLen ⟨a.val, ha⟩
-    · rw [hget_last ha a.isLt]
-      simpa [newB, normRow] using hlen1
+  have hlast_eq : ∀ {i : ℕ} (hi : i = r) (hi' : i < basis'.length),
+      basis'[i]'hi' = newB := fun hi _ => by simp [basis', r, hi]
+  have hidx_b : ∀ (P : ℕ → BasisVec K → Prop),
+      (∀ a : Fin r, P a.val st.basis[a.val]) → P r newB →
+      ∀ a : Fin basis'.length, P a.val basis'[a.val] := fun P hold hnew a => by
+    rcases hsplit a.isLt with ha | ha
+    · rw [hlt_eq ha a.isLt]
+      exact hold ⟨a.val, ha⟩
+    · rw [hlast_eq ha a.isLt, ha]
+      exact hnew
+  refine ⟨by simp [hst.rcLen], fun c hc => (List.mem_append.mp hc).elim
+      (fun h => (hst.rcLe c h).trans (by simp [basis']))
+      (fun h => by simp [List.mem_singleton.mp h, unitCoord, basis', r]),
+    hidx_b (fun _ b => b.rowIdx < j + 1)
+      (fun a => Nat.lt_succ_of_lt (hst.rowIdx_lt a)) (Nat.lt_succ_self j),
+    hidx_b (fun _ b => b.pivCol < m) (fun a => hst.pivCol_lt a) hp_lt,
+    hidx_b (fun _ b => b.normRow.length = m) (fun a => hst.normLen a) (by simpa [newB] using hlen1),
+    ?_, hidx_b (fun i b => b.invCoord.length = i + 1) (fun t => hst.invLen t)
+      (by simp [newB, hlen2, r]),
+    ?_, ?_, ?_⟩
   · intro t
-    rcases Nat.lt_succ_iff_lt_or_eq.mp (lt_of_lt_of_eq t.isLt hbasis'_len) with ht | ht
-    · rw [hget_lt ht t.isLt]
-      refine ⟨(hech ⟨t.val, ht⟩).1, fun s hst => ?_⟩
-      have hs : s.val < r := lt_trans hst ht
-      rw [hget_lt hs s.isLt]
-      exact (hech ⟨t.val, ht⟩).2 ⟨s.val, hs⟩ hst
-    · rw [hget_last ht t.isLt]
-      refine ⟨?_, fun s hst => ?_⟩
-      · rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hp_lt)]
-        exact inv_mul_cancel₀ hp_ne
-      · have hs : s.val < r := by omega
-        rw [hget_lt hs s.isLt, List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hpivCol ⟨s.val, hs⟩),
-          hkill s.val hs, mul_zero]
+    rcases hsplit t.isLt with ht | ht
+    · rw [hlt_eq ht t.isLt]
+      exact ⟨(hst.ech ⟨t.val, ht⟩).1, fun s hst' => by
+        rw [hlt_eq (lt_trans hst' ht) s.isLt]
+        exact (hst.ech ⟨t.val, ht⟩).2 ⟨s.val, lt_trans hst' ht⟩ hst'⟩
+    · rw [hlast_eq ht t.isLt]
+      refine ⟨by rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hp_lt), inv_mul_cancel₀ hp_ne],
+        fun s hs => ?_⟩
+      have hs' : s.val < r := by omega
+      rw [hlt_eq hs' s.isLt,
+        List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hst.pivCol_lt ⟨s.val, hs'⟩),
+        hkill s.val hs', mul_zero]
+  · intro t col
+    rw [sum_fin_append_singleton st.basis newB]
+    rcases hsplit t.isLt with ht | ht
+    · rw [hlt_eq ht t.isLt, hst.normInv ⟨t.val, ht⟩ col,
+        List.getD_eq_default _ _ (by simp only [hst.invLen ⟨t.val, ht⟩]; omega), zero_mul, add_zero]
+      exact Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt]
+    · rw [hlast_eq ht t.isLt, List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ col.isLt),
+        hlast_eq rfl (by simp [basis', r]),
+        show newB.invCoord.getD r 0 = inv by simp [newB, hlen2, r],
+        Finset.sum_congr rfl fun a _ => by
+          rw [hlt_eq a.isLt, show newB.invCoord.getD a.val 0 = -(inv * coord.getD a.val 0) by
+            simp only [newB, List.getD_append_singleton, List.length_map, hlen2,
+              show a.val < r from a.isLt, ↓reduceIte]
+            exact List.getD_map_of_lt _ coord 0 0 (hlen2.symm ▸ a.isLt), neg_mul, mul_assoc],
+        Finset.sum_neg_distrib, ← Finset.mul_sum]
+      dsimp only [newB]
+      rw [← hsum col]
+      ring
+  · intro l hl col
+    rw [sum_fin_append_singleton st.basis newB, List.getD_append_singleton]
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hl with hl' | rfl
+    · have hl_len : l < st.rowCoords.length := hst.rcLen.symm ▸ hl'
+      simp only [hl_len, ↓reduceIte]
+      rw [hst.coordSpan l hl' col,
+        List.getD_eq_default _ _ (hst.rcLe _ (List.getD_mem [] hl_len)), zero_mul, add_zero]
+      exact Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt]
+    · dsimp only [unitCoord]
+      rw [hst.rcLen]
+      simp only [lt_irrefl, ↓reduceIte]
+      rw [Finset.sum_eq_zero fun a _ => by
+        rw [unitCoord_getD r a.val a.isLt.le]
+        simp [show a.val ≠ r from Nat.ne_of_lt a.isLt], zero_add, unitCoord_getD r r le_rfl]
+      simp only [↓reduceIte, one_mul]
+      rw [hlast_eq (rfl : st.basis.length = r)]
+  · intro a b
+    rcases hsplit b.isLt with hb | hb
+    · have hbidx : (st.basis[b.val]'hb).rowIdx < st.rowCoords.length :=
+        hst.rcLen.symm ▸ hst.rowIdx_lt ⟨b.val, hb⟩
+      rw [hlt_eq hb b.isLt, List.getD_append_singleton]
+      simp only [hbidx, ↓reduceIte]
+      rcases hsplit a.isLt with ha | ha
+      · exact hst.pivCoords ⟨a.val, ha⟩ ⟨b.val, hb⟩
+      · simp only [show a.val ≠ b.val by omega, ↓reduceIte]
+        exact List.getD_eq_default _ _ ((hst.rcLe _ (List.getD_mem [] hbidx)).trans ha.symm.le)
+    · rw [hlast_eq hb b.isLt, List.getD_append_singleton, hst.rcLen]
+      dsimp only [newB, unitCoord]
+      simp only [lt_irrefl, ↓reduceIte]
+      rw [unitCoord_getD r a.val (Nat.le_of_lt_succ (by simpa [basis', r] using a.isLt)), hb]
 
 private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List (List K))
     (j : ℕ) (hj : j < rows.length) (st : BasisState K) (hst : BasisInv m rows j st) :
@@ -937,56 +471,45 @@ private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List
   have hinv := reduceOneRow_inv m rows j st hst (rows[j]) st.basis.length le_rfl
   rw [List.take_length] at hinv
   rcases hinv with ⟨hlen1, hlen2, _, hkill, hsum⟩
-  have hrow_eq : ∀ col : Fin m, (rows[j]).getD col.val 0 = rowVec m rows j col := fun col => by
-    simp [rowVec, List.getD_eq_getElem?_getD, hj]
   have hsum' : ∀ col : Fin m, (reduceOneRow m st.basis rows[j]).1.getD col.val 0 +
       ∑ a : Fin st.basis.length, (reduceOneRow m st.basis rows[j]).2.getD a.val 0 *
         rowVec m rows (st.basis[a.val]).rowIdx col = rowVec m rows j col := fun col => by
-    rw [← hrow_eq col]
-    exact hsum col
+    simpa [reduceOneRow, rowVec, List.getD_eq_getElem?_getD, hj] using hsum col
   dsimp only [basisReduceStep]
   cases hfind : (List.range m).find?
       (fun col => decide ((reduceOneRow m st.basis (rows[j])).1.getD col 0 ≠ 0)) with
   | none =>
     simp only [Option.elim_none]
-    rcases hst with ⟨hrcLen, hrcLe, hrowIdx, hpivCol, hnormLen, hech, hnormInv,
-      hrowNormSpan, hlin, hcoordSpan, hpivCoords⟩
     have hcur0 : ∀ col : Fin m, (reduceOneRow m st.basis rows[j]).1.getD col.val 0 = 0 :=
       fun col => by
-        have hmem : col.val ∈ List.range m := List.mem_range.mpr col.isLt
-        have hf := List.find?_eq_none.mp hfind col.val hmem
-        simpa using hf
-    refine ⟨?_, ?_, ?_, hpivCol, hnormLen, hech, hnormInv, hrowNormSpan, hlin, ?_, ?_⟩
-    · simp [hrcLen]
+        simpa using List.find?_eq_none.mp hfind col.val (List.mem_range.mpr col.isLt)
+    refine ⟨by simp [hst.rcLen], ?_, fun a => Nat.lt_succ_of_lt (hst.rowIdx_lt a),
+      hst.pivCol_lt, hst.normLen, hst.ech, hst.invLen, hst.normInv, ?_, ?_⟩
     · intro c hc
-      simp only [List.mem_append, List.mem_singleton] at hc
-      rcases hc with hc | rfl
-      · exact hrcLe c hc
-      · exact hlen2.le
-    · intro a
-      exact Nat.lt_succ_of_lt (hrowIdx a)
+      rcases List.mem_append.mp hc with hc | hc
+      · exact hst.rcLe c hc
+      · exact (List.mem_singleton.mp hc ▸ hlen2).le
     · intro l hl col
       rcases Nat.lt_succ_iff_lt_or_eq.mp hl with hl' | rfl
-      · rw [List.getD_append _ _ _ _ (by simpa [hrcLen] using hl')]
-        exact hcoordSpan l hl' col
-      · rw [List.getD_append_right _ _ _ _ (by omega), hrcLen, Nat.sub_self]
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some]
+      · rw [List.getD_append_singleton]
+        simp only [show l < st.rowCoords.length from hst.rcLen.symm ▸ hl', ↓reduceIte]
+        exact hst.coordSpan l hl' col
+      · rw [List.getD_append_singleton, hst.rcLen]
+        simp only [lt_irrefl, ↓reduceIte]
         have := hsum' col
         rw [hcur0 col, zero_add] at this
         exact this.symm
     · intro a b
-      rw [List.getD_append _ _ _ _ (hrcLen.symm ▸ hrowIdx b)]
-      exact hpivCoords a b
+      rw [List.getD_append_singleton]
+      simp only [show (st.basis[b.val]).rowIdx < st.rowCoords.length from
+        hst.rcLen.symm ▸ hst.rowIdx_lt b, ↓reduceIte]
+      exact hst.pivCoords a b
   | some p =>
     simp only [Option.elim_some]
-    have hp_mem : p ∈ List.range m := List.mem_of_find?_eq_some hfind
-    have hp_lt : p < m := List.mem_range.mp hp_mem
-    have hp_ne : (reduceOneRow m st.basis rows[j]).1.getD p 0 ≠ 0 := by
-      have hsat := List.find?_some hfind
-      simpa using hsat
-    exact basisInv_append_pivot m rows j hj st hst
+    exact basisInv_append_pivot m rows j st hst
       (reduceOneRow m st.basis rows[j]).1 (reduceOneRow m st.basis rows[j]).2
-      hlen1 hlen2 hkill hsum' p hp_lt hp_ne
+      hlen1 hlen2 hkill hsum' p (List.mem_range.mp (List.mem_of_find?_eq_some hfind))
+      (by simpa using List.find?_some hfind)
 
 private theorem basisReduce_inv [DecidableEq K] (m : ℕ) (rows : List (List K)) :
     BasisInv m rows rows.length (rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩) := by
@@ -1005,6 +528,28 @@ private theorem basisReduce_inv [DecidableEq K] (m : ℕ) (rows : List (List K))
   have hfull := hpref rows.length le_rfl
   rwa [List.take_of_length_le (by simp)] at hfull
 
+private theorem linearIndependent_of_echelon {r m : ℕ}
+    (p : Fin r → Fin m) (w : Fin r → Fin m → K)
+    (hech : ∀ t : Fin r, w t (p t) = 1 ∧ ∀ s : Fin r, s.val < t.val → w t (p s) = 0) :
+    LinearIndependent K w := by
+  rw [Fintype.linearIndependent_iff]
+  intro g hsum
+  have hind : ∀ k : ℕ, (hk : k < r) → g ⟨k, hk⟩ = 0 := by
+    intro k
+    induction k using Nat.strong_induction_on with
+    | ind k ih =>
+      intro hk
+      have h0 := congrFun hsum (p ⟨k, hk⟩)
+      rw [Finset.sum_apply, Pi.zero_apply, Finset.sum_eq_single ⟨k, hk⟩] at h0
+      · simpa only [Pi.smul_apply, smul_eq_mul, (hech ⟨k, hk⟩).1, mul_one] using h0
+      · intro s _ hsne
+        simp only [Pi.smul_apply, smul_eq_mul]
+        rcases lt_or_gt_of_ne (fun h => hsne (Fin.ext h)) with hlt | hgt
+        · rw [ih s.val hlt s.isLt, zero_mul]
+        · rw [(hech s).2 ⟨k, hk⟩ hgt, mul_zero]
+      · exact fun h => absurd (Finset.mem_univ _) h
+  exact fun s => hind s.val s.isLt
+
 private theorem basisReduce_spec [DecidableEq K] (m : ℕ) (rows : List (List K)) :
     let res := basisReduce m rows
     res.1.length ≤ rows.length ∧
@@ -1019,18 +564,37 @@ private theorem basisReduce_spec [DecidableEq K] (m : ℕ) (rows : List (List K)
     (∀ a b : Fin res.1.length,
       (res.2.getD res.1[b.val] []).getD a.val 0 = if a.val = b.val then 1 else 0) := by
   have hinv := basisReduce_inv m rows
-  rcases hinv with ⟨hrcLen, hrcLe, hrowIdx, _, _, _, _, _, hlin, hcoordSpan, hpivCoords⟩
   dsimp only [basisReduce]
   set st := rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩
   have hst_len : (st.basis.map BasisVec.rowIdx).length = st.basis.length := by simp
-  refine ⟨?_, ?_, hrcLen, ?_, ?_, ?_, ?_⟩
+  have hlin : LinearIndependent K (fun a : Fin st.basis.length =>
+      rowVec m rows (st.basis[a.val]).rowIdx) := by
+    let normVec : Fin st.basis.length → Fin m → K := fun t col =>
+      (st.basis[t.val]).normRow.getD col.val 0
+    have hnorm_li : LinearIndependent K normVec :=
+      linearIndependent_of_echelon (fun t => ⟨(st.basis[t.val]).pivCol, hinv.pivCol_lt t⟩)
+        normVec hinv.ech
+    let φ : (Fin st.basis.length → K) →ₗ[K] (Fin m → K) :=
+      Fintype.linearCombination K (fun a : Fin st.basis.length =>
+        rowVec m rows (st.basis[a.val]).rowIdx)
+    have hsub : Submodule.span K (Set.range normVec) ≤ LinearMap.range φ := by
+      refine Submodule.span_le.mpr (Set.range_subset_iff.mpr fun t =>
+        ⟨fun a => (st.basis[t.val]).invCoord.getD a.val 0, funext fun col => ?_⟩)
+      simpa [φ, Fintype.linearCombination_apply, Finset.sum_apply, normVec] using
+        (hinv.normInv t col).symm
+    have hle : st.basis.length ≤ Module.finrank K (LinearMap.range φ) := by
+      simpa [finrank_span_eq_card hnorm_li] using Submodule.finrank_mono hsub
+    have hrn := LinearMap.finrank_range_add_finrank_ker φ
+    rw [Module.finrank_fin_fun] at hrn
+    have hker : LinearMap.ker φ = ⊥ := Submodule.finrank_eq_zero.mp (by omega)
+    exact Fintype.linearIndependent_iff.mpr fun g hg => congrFun
+      (LinearMap.ker_eq_bot.mp hker (by simpa [φ, Fintype.linearCombination_apply] using hg))
+  refine ⟨?_, ?_, hinv.rcLen, fun c hc => by simpa [hst_len] using hinv.rcLe c hc, ?_, ?_, ?_⟩
   · have hnodup : (st.basis.map BasisVec.rowIdx).Nodup := by
       rw [List.nodup_iff_injective_getElem]
       intro a b hab
-      have ha_lt : a.val < st.basis.length := by simpa using a.isLt
-      have hb_lt : b.val < st.basis.length := by simpa using b.isLt
-      have h1 := hpivCoords ⟨a.val, ha_lt⟩ ⟨b.val, hb_lt⟩
-      have h2 := hpivCoords ⟨a.val, ha_lt⟩ ⟨a.val, ha_lt⟩
+      have h1 := hinv.pivCoords ⟨a.val, by simpa using a.isLt⟩ ⟨b.val, by simpa using b.isLt⟩
+      have h2 := hinv.pivCoords ⟨a.val, by simpa using a.isLt⟩ ⟨a.val, by simpa using a.isLt⟩
       simp only [List.getElem_map] at hab
       simp only [hab, ↓reduceIte] at h2
       rw [h2] at h1
@@ -1041,32 +605,23 @@ private theorem basisReduce_spec [DecidableEq K] (m : ℕ) (rows : List (List K)
       (Finset.card_range _)
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb
-    exact Finset.mem_range.mpr (hrowIdx ⟨k, hk⟩)
+    exact Finset.mem_range.mpr (hinv.rowIdx_lt ⟨k, hk⟩)
   · intro i hi
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hi
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb
-    exact hrowIdx ⟨k, hk⟩
-  · intro c hc
-    simpa [hst_len] using hrcLe c hc
+    exact hinv.rowIdx_lt ⟨k, hk⟩
   · intro j hj col
-    rw [hcoordSpan j hj col]
-    exact (Fintype.sum_equiv (Fin.castOrderIso hst_len).toEquiv
-      (fun a => (st.rowCoords.getD j []).getD a.val 0 *
-        rowVec m rows (st.basis.map BasisVec.rowIdx)[a.val] col)
-      (fun a => (st.rowCoords.getD j []).getD a.val 0 *
-        rowVec m rows (st.basis[a.val]).rowIdx col)
-      (fun a => by simp [Fin.castOrderIso])).symm
+    rw [hinv.coordSpan j hj col]
+    exact (Fintype.sum_equiv (Fin.castOrderIso hst_len).toEquiv _ _
+      (fun a => by simp [Fin.castOrderIso, st])).symm
   · have heqv : (fun a : Fin (st.basis.map BasisVec.rowIdx).length =>
         rowVec m rows (st.basis.map BasisVec.rowIdx)[a.val]) =
       (fun a : Fin st.basis.length => rowVec m rows (st.basis[a.val]).rowIdx) ∘
-        (Fin.castOrderIso hst_len).toEquiv := funext fun a => by
-      simp [Fin.castOrderIso]
+        (Fin.castOrderIso hst_len).toEquiv := funext fun a => by simp [Fin.castOrderIso]
     rw [heqv]
-    exact hlin.comp (Fin.castOrderIso hst_len).toEquiv
-      (Fin.castOrderIso hst_len).toEquiv.injective
+    exact hlin.comp (Fin.castOrderIso hst_len).toEquiv (Fin.castOrderIso hst_len).toEquiv.injective
   · intro a b
-    have h := hpivCoords ⟨a.val, by simpa using a.isLt⟩ ⟨b.val, by simpa using b.isLt⟩
-    simpa using h
+    simpa using hinv.pivCoords ⟨a.val, by simpa using a.isLt⟩ ⟨b.val, by simpa using b.isLt⟩
 
 end BasisReduce
 
@@ -1079,7 +634,7 @@ variable {K : Type*} [Field K]
 /-- Build the `wNext` transition coefficient rows for layer `k → k + 1` of a `NoncommABP`:
 row `j` encodes `A.pre (k + 1) j` in the shifted basis `{ A.pre k (pivIdx[a]) * ι K x }`
 with flattened columns `(a, x) ↦ a * n + x`. -/
-@[expose] def razShpilkaTransitionRows {n d : ℕ} (A : NoncommABP K (Fin n) d)
+private def razShpilkaTransitionRows {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (k : ℕ) (r : ℕ) (C : List (List K)) : List (List K) :=
   (List.range (A.width (k + 1))).map fun j =>
     (List.range r).flatMap fun a =>
@@ -1098,25 +653,25 @@ with flattened columns `(a, x) ↦ a * n + x`. -/
 /-- Perform one layer-transition step `k → k + 1` of Raz–Shpilka PIT: form `V_{k+1}` from the
 previous basis size `r_k` and coordinate table `C_k`, and reduce its rows to obtain
 `(pivIdx_{k+1}, C_{k+1})`. -/
-@[expose] def razShpilkaStep [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
+private def razShpilkaStep [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (state : List ℕ × List (List K)) (k : ℕ) : List ℕ × List (List K) :=
   basisReduce (state.1.length * n) (razShpilkaTransitionRows A k state.1.length state.2)
 
 /-- Run the Raz–Shpilka basis-maintenance loop for `k` layers of `A`, returning the pivot
 vertex indices (`⊆ Fin (A.width k)`) and coordinate matrix at layer `k`. -/
-@[expose] def razShpilkaLayerAt [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
+private def razShpilkaLayerAt [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (k : ℕ) : List ℕ × List (List K) :=
   (List.range k).foldl (razShpilkaStep A) ([0], [[1]])
 
 /-- Run the Raz–Shpilka basis-maintenance loop across all `d` layers of `A`, returning the
 final pivot vertex indices (`⊆ Fin (A.width d)`) and coordinate matrix at layer `d`. -/
-@[expose] def razShpilkaLayers [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
+private def razShpilkaLayers [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
     List ℕ × List (List K) :=
   razShpilkaLayerAt A d
 
 /-- **Raz–Shpilka deterministic PIT** ([RazShpilka2005]) for a layered homogeneous
 `NoncommABP K (Fin n) d`: returns `true` if and only if `A.polynomial = 0`. -/
-@[expose] def razShpilkaIsZero [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) : Bool :=
+def razShpilkaIsZero [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) : Bool :=
   (razShpilkaLayers A).1.isEmpty
 
 /-- Shifting a homogeneous linearly independent family `{ b a | a < r }` of degree `k` on the
@@ -1161,13 +716,7 @@ private theorem flatMap_getD_add {r n : ℕ} (f : ℕ → ℕ → K) {a x : ℕ}
   | zero => exact absurd ha (Nat.not_lt_zero _)
   | succ r ih =>
     have hlen : ((List.range r).flatMap (fun i => (List.range n).map (f i))).length = r * n := by
-      clear ha ih
-      induction r with
-      | zero => simp
-      | succ t iht =>
-        rw [List.range_succ, List.flatMap_append, List.length_append, iht]
-        simp only [List.flatMap_singleton, List.length_map, List.length_range]
-        ring
+      simp [List.length_flatMap, List.map_const']
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
     rcases Nat.lt_succ_iff_lt_or_eq.mp ha with ha' | rfl
     · have hlt : a * n + x <
@@ -1181,35 +730,6 @@ private theorem flatMap_getD_add {r n : ℕ} (f : ℕ → ℕ → K) {a x : ℕ}
     · rw [List.getD_append_right _ _ _ _ (hlen.symm ▸ Nat.le_add_right _ _), hlen,
         Nat.add_sub_cancel_left]
       simp [List.getD_eq_getElem?_getD, hx]
-
-/-- Bijection `Fin r × Fin n ≃ Fin (r * n)` mapping `(a, x) ↦ a * n + x` in row-major order. -/
-private def pairFinEquiv (r n : ℕ) : Fin r × Fin n ≃ Fin (r * n) where
-  toFun p := ⟨p.1.val * n + p.2.val, by
-    calc p.1.val * n + p.2.val < p.1.val * n + n := Nat.add_lt_add_left p.2.isLt _
-      _ = (p.1.val + 1) * n := by ring
-      _ ≤ r * n := Nat.mul_le_mul_right n p.1.isLt⟩
-  invFun idx :=
-    if hn : n = 0 then Fin.elim0 ⟨0, by simpa [hn] using idx.isLt⟩
-    else
-      have hn_pos : 0 < n := Nat.pos_of_ne_zero hn
-      (⟨idx.val / n, Nat.div_lt_of_lt_mul (mul_comm r n ▸ idx.isLt)⟩,
-        ⟨idx.val % n, Nat.mod_lt _ hn_pos⟩)
-  left_inv p := by
-    obtain ⟨a, x⟩ := p
-    have hn : n ≠ 0 := Nat.ne_zero_of_lt x.isLt
-    simp only [hn, ↓reduceDIte]
-    ext
-    · dsimp only
-      rw [mul_comm a.val n, Nat.mul_add_div (Nat.pos_of_ne_zero hn), Nat.div_eq_of_lt x.isLt,
-        add_zero]
-    · dsimp only
-      rw [mul_comm a.val n, Nat.mul_add_mod, Nat.mod_eq_of_lt x.isLt]
-  right_inv idx := by
-    by_cases hn : n = 0
-    · exact absurd (hn ▸ idx.isLt : idx.val < r * 0) (by simp)
-    · simp only [hn, ↓reduceDIte]
-      ext
-      exact Nat.div_add_mod' idx.val n
 
 private theorem foldl_range_fin {m : ℕ} (f : Fin m → K) (t : ℕ) (ht : t ≤ m) :
     (List.range t).foldl
@@ -1240,7 +760,7 @@ private def LayerProp {n d : ℕ} (A : NoncommABP K (Fin n) d) (k : ℕ)
 
 private theorem razShpilkaTransitionRows_eval {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (k r : ℕ) (coords : List (List K)) (j : Fin (A.width (k + 1))) (a : Fin r) (x : Fin n) :
-    rowVec (r * n) (razShpilkaTransitionRows A k r coords) j.val (pairFinEquiv r n (a, x)) =
+    rowVec (r * n) (razShpilkaTransitionRows A k r coords) j.val (finProdFinEquiv (a, x)) =
       ∑ l : Fin (A.width k), (coords.getD l.val []).getD a.val 0 * A.weight k x l j := by
   have hrows_j : (razShpilkaTransitionRows A k r coords).getD j.val [] =
       (List.range r).flatMap fun a' =>
@@ -1256,9 +776,11 @@ private theorem razShpilkaTransitionRows_eval {n d : ℕ} (A : NoncommABP K (Fin
             else 0
           else 0 := by
     simp [razShpilkaTransitionRows, List.getD_eq_getElem?_getD, j.isLt]
+  have hidx : (finProdFinEquiv (a, x)).val = a.val * n + x.val := by
+    simp [finProdFinEquiv]
+    ring
   dsimp only [rowVec]
-  change ((razShpilkaTransitionRows A k r coords).getD j.val []).getD (a.val * n + x.val) 0 = _
-  rw [hrows_j, flatMap_getD_add _ a.isLt x.isLt]
+  rw [hidx, hrows_j, flatMap_getD_add _ a.isLt x.isLt]
   simp only [j.isLt, x.isLt, ↓reduceDIte]
   simpa using foldl_range_fin
     (fun l : Fin (A.width k) => (coords.getD l.val []).getD a.val 0 * A.weight k x l j)
@@ -1271,7 +793,7 @@ private theorem linearCombination_razShpilkaTransitionRows {n d : ℕ} (A : Nonc
       ∑ a : Fin basis.length, (coords.getD j.val []).getD a.val 0 •
         A.pre k ⟨basis[a.val], hbound_k a⟩)
     (j : Fin (A.width (k + 1))) :
-    let e := pairFinEquiv basis.length n
+    let e := finProdFinEquiv (m := basis.length) (n := n)
     let shiftVec : Fin (basis.length * n) → FreeAlgebra K (Fin n) := fun col =>
       let p := e.symm col
       A.pre k ⟨basis[p.1.val], hbound_k p.1⟩ * ι K p.2
@@ -1285,7 +807,7 @@ private theorem linearCombination_razShpilkaTransitionRows {n d : ℕ} (A : Nonc
     (fun p : Fin basis.length × Fin n =>
       rowVec (basis.length * n) (razShpilkaTransitionRows A k basis.length coords) j.val (e p) •
         (A.pre k ⟨basis[p.1.val], hbound_k p.1⟩ * ι K p.2))
-    (fun col => by simp [e, shiftVec]), Fintype.sum_prod_type]
+    (fun col => by simp only [shiftVec, Equiv.apply_symm_apply]), Fintype.sum_prod_type]
   have hstep1 :
       ∑ a : Fin basis.length, ∑ x : Fin n,
           rowVec (basis.length * n) (razShpilkaTransitionRows A k basis.length coords) j.val
@@ -1351,7 +873,7 @@ private theorem razShpilka_step_preserves [DecidableEq K] {n d : ℕ} (A : Nonco
   refine ⟨by simpa [hrows_len] using hlen1, fun i hi => by simpa [hrows_len] using hmem1 i hi,
     by simpa [hrows_len] using hrcLen1, hrcLe1, fun hbound1 => ?_⟩
   set res1 := basisReduce (r * n) rows
-  let e := pairFinEquiv r n
+  let e := finProdFinEquiv (m := r) (n := n)
   let shiftVec : Fin (r * n) → FreeAlgebra K (Fin n) := fun col =>
     let p := e.symm col
     A.pre k ⟨st.1[p.1.val], hbound_k p.1⟩ * ι K p.2
@@ -1444,11 +966,11 @@ theorem razShpilkaIsZero_eq_true_iff [DecidableEq K] {n d : ℕ}
     exact hpre_ne hzero
 
 /-- Layer-width schedule for `NoncommABP.sub`. -/
-@[expose] def subWidth {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
+private def subWidth {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
     (A B : NoncommABP R X d) (k : ℕ) : ℕ :=
   if k = 0 then 1 else if k = d then 1 else A.width k + B.width k
 
-theorem subWidth_mid_lt {R : Type*} [CommRing R] {X : Type*} {d k j : ℕ}
+private theorem subWidth_mid_lt {R : Type*} [CommRing R] {X : Type*} {d k j : ℕ}
     {A B : NoncommABP R X d} (hk0 : k ≠ 0) (hkd : k ≠ d)
     (hj : j < subWidth A B k) (hnot : ¬ j < A.width k) :
     j - A.width k < B.width k := by
@@ -1457,7 +979,7 @@ theorem subWidth_mid_lt {R : Type*} [CommRing R] {X : Type*} {d k j : ℕ}
   omega
 
 /-- Edge-weight helper for `NoncommABP.sub`. -/
-@[expose] def subWeight {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
+private def subWeight {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
     (A B : NoncommABP R X d) (_hd : 1 ≤ d)
     (k : ℕ) (x : X) (i : Fin (subWidth A B k)) (j : Fin (subWidth A B (k + 1))) : R :=
   if hk0 : k = 0 then
@@ -1498,7 +1020,7 @@ theorem subWidth_mid_lt {R : Type*} [CommRing R] {X : Type*} {d k j : ℕ}
 
 /-- Layered difference ABP `A - B` for `1 ≤ d`, computing `A.polynomial - B.polynomial`
 with internal layer widths `A.width k + B.width k`. -/
-@[expose] def NoncommABP.sub {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
+def NoncommABP.sub {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
     (A B : NoncommABP R X d) (hd : 1 ≤ d) : NoncommABP R X d where
   width k := subWidth A B k
   width_zero := by simp [subWidth]
@@ -1674,7 +1196,7 @@ theorem polynomial_sub {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ
 
 /-- **Raz–Shpilka deterministic equivalence test** ([RazShpilka2005]) for layered homogeneous
 non-commutative ABPs of the same degree `d`. -/
-@[expose] def razShpilkaEquiv [DecidableEq K] {n d : ℕ} (A B : NoncommABP K (Fin n) d) : Bool :=
+def razShpilkaEquiv [DecidableEq K] {n d : ℕ} (A B : NoncommABP K (Fin n) d) : Bool :=
   if hd : 1 ≤ d then razShpilkaIsZero (A.sub B hd) else true
 
 /-- **Raz–Shpilka equivalence correctness**: `razShpilkaEquiv A B = true` if and only if
@@ -1826,29 +1348,202 @@ private theorem one_add_edgeMatrix_mul_pathSum [Fintype X] (A : GeneralNoncommAB
     1 + A.edgeMatrix * A.pathSum = A.pathSum :=
   strictUpperTri_geomSum_fix_left (edgeMatrix_eq_zero_of_le A)
 
-private theorem pathSum_eq_zero_of_lt [Fintype X] (A : GeneralNoncommABP R X)
-    {i j : Fin (A.inner + 2)} (hji : j < i) :
-    A.pathSum i j = 0 := by
-  rw [pathSum, Matrix.sum_apply]
-  refine Finset.sum_eq_zero fun r _ => ?_
-  exact strictUpperTri_pow_eq_zero_of_lt (edgeMatrix_eq_zero_of_le A) r i j (by omega)
+private theorem strictUpperTri_geomSum_eq_zero_of_lt {S : Type*} [Semiring S] {N : ℕ}
+    {E : Matrix (Fin N) (Fin N) S} (hE : ∀ i j : Fin N, j ≤ i → E i j = 0)
+    {i j : Fin N} (hji : j < i) :
+    (∑ r ∈ Finset.range N, E ^ r) i j = 0 := by
+  rw [Matrix.sum_apply]
+  exact Finset.sum_eq_zero fun r _ => strictUpperTri_pow_eq_zero_of_lt hE r i j (by omega)
 
-private theorem pathSum_diag [Fintype X] (A : GeneralNoncommABP R X) (i : Fin (A.inner + 2)) :
-    A.pathSum i i = 1 := by
-  rw [← one_add_edgeMatrix_mul_pathSum A, Matrix.add_apply, Matrix.one_apply_eq, Matrix.mul_apply]
-  have hsum : ∑ k : Fin (A.inner + 2), A.edgeMatrix i k * A.pathSum k i = 0 := by
+private theorem strictUpperTri_geomSum_diag {S : Type*} [Semiring S] {N : ℕ}
+    {E : Matrix (Fin N) (Fin N) S} (hE : ∀ i j : Fin N, j ≤ i → E i j = 0) (i : Fin N) :
+    (∑ r ∈ Finset.range N, E ^ r) i i = 1 := by
+  rw [← strictUpperTri_geomSum_fix_left hE, Matrix.add_apply, Matrix.one_apply_eq,
+    Matrix.mul_apply]
+  have hsum : ∑ k : Fin N, E i k * (∑ r ∈ Finset.range N, E ^ r) k i = 0 := by
     refine Finset.sum_eq_zero fun k _ => ?_
     by_cases hki : k ≤ i
-    · rw [edgeMatrix_eq_zero_of_le A i k hki, zero_mul]
-    · rw [pathSum_eq_zero_of_lt A (not_le.mp hki), mul_zero]
+    · rw [hE i k hki, zero_mul]
+    · rw [strictUpperTri_geomSum_eq_zero_of_lt hE (not_le.mp hki), mul_zero]
   rw [hsum, add_zero]
+
+private theorem strictUpperTri_geomSum_add_of_mul_eq_zero {S : Type*} [Semiring S] {N : ℕ}
+    (hN : 0 < N) {E₁ E₂ : Matrix (Fin N) (Fin N) S}
+    (hE₁ : ∀ i j : Fin N, j ≤ i → E₁ i j = 0)
+    (hE₂ : ∀ i j : Fin N, j ≤ i → E₂ i j = 0)
+    (h21 : E₂ * E₁ = 0) :
+    (∑ r ∈ Finset.range N, (E₁ + E₂) ^ r) =
+      (∑ r ∈ Finset.range N, E₁ ^ r) * (∑ r ∈ Finset.range N, E₂ ^ r) := by
+  set P₁ := ∑ r ∈ Finset.range N, E₁ ^ r
+  set P₂ := ∑ r ∈ Finset.range N, E₂ ^ r
+  have hE₂P₁ : E₂ * P₁ = E₂ := by
+    rw [Matrix.mul_sum, Finset.sum_eq_single 0]
+    · simp
+    · intro r _ hr
+      obtain ⟨r', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr
+      rw [pow_succ', ← Matrix.mul_assoc, h21, Matrix.zero_mul]
+    · intro h
+      exact absurd (Finset.mem_range.mpr hN) h
+  have hfix : (1 : Matrix (Fin N) (Fin N) S) + (E₁ + E₂) * (P₁ * P₂) = P₁ * P₂ := by
+    calc (1 : Matrix (Fin N) (Fin N) S) + (E₁ + E₂) * (P₁ * P₂)
+        = (1 + E₂ * P₂) + E₁ * P₁ * P₂ := by
+          rw [Matrix.add_mul, ← Matrix.mul_assoc E₁, ← Matrix.mul_assoc E₂, hE₂P₁,
+            add_comm (E₁ * P₁ * P₂), add_assoc]
+      _ = P₂ + E₁ * P₁ * P₂ := by rw [strictUpperTri_geomSum_fix_left hE₂]
+      _ = (1 + E₁ * P₁) * P₂ := by rw [Matrix.add_mul, Matrix.one_mul]
+      _ = P₁ * P₂ := by rw [strictUpperTri_geomSum_fix_left hE₁]
+  have hsum : ∀ i j : Fin N, j ≤ i → (E₁ + E₂) i j = 0 := fun i j h => by
+    rw [Matrix.add_apply, hE₁ i j h, hE₂ i j h, add_zero]
+  exact (Matrix.mul_one _).symm.trans (strictUpperTri_eq_geomSum_mul_of_fix hsum hfix).symm
+
+private def indMat {S : Type*} [Semiring S] {M N : ℕ} (ι : Fin M → Fin N) :
+    Matrix (Fin N) (Fin M) S :=
+  Matrix.of fun i u => if ι u = i then 1 else 0
+
+private def embedMat {S : Type*} [Semiring S] {M N : ℕ} (ι : Fin M → Fin N)
+    (A : Matrix (Fin M) (Fin M) S) : Matrix (Fin N) (Fin N) S :=
+  indMat ι * A * (indMat ι).transpose
+
+private theorem indMat_transpose_mul_self {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (hι : Function.Injective ι) :
+    (indMat (S := S) ι).transpose * indMat (S := S) ι = 1 := by
+  ext u v
+  rw [Matrix.mul_apply, Matrix.one_apply, Finset.sum_eq_single (ι u)]
+  · simp [indMat, hι.eq_iff, eq_comm]
+  · intro i _ hi
+    simp [indMat, Ne.symm hi]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
+private theorem embedMat_apply {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (A : Matrix (Fin M) (Fin M) S) (i j : Fin N) :
+    embedMat ι A i j =
+      ∑ u : Fin M, if ι u = i then ∑ v : Fin M, if ι v = j then A u v else 0 else 0 := by
+  simp only [embedMat, Matrix.mul_apply, Matrix.transpose_apply, indMat, Matrix.of_apply,
+    Finset.sum_mul]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  by_cases hu : ι u = i
+  · simp only [hu, ↓reduceIte, one_mul]
+    refine Finset.sum_congr rfl fun v _ => ?_
+    by_cases hv : ι v = j <;> simp [hv]
+  · simp [hu]
+
+private theorem embedMat_apply_eq {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (hι : Function.Injective ι)
+    (A : Matrix (Fin M) (Fin M) S) (u v : Fin M) :
+    embedMat ι A (ι u) (ι v) = A u v := by
+  rw [embedMat_apply, Finset.sum_eq_single u]
+  · simp only [↓reduceIte]
+    rw [Finset.sum_eq_single v]
+    · simp
+    · intro w _ hw
+      simp [hι.ne hw]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  · intro w _ hw
+    simp [hι.ne hw]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
+private theorem embedMat_apply_of_not_mem_left {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (A : Matrix (Fin M) (Fin M) S) {i : Fin N} (hi : ∀ u, ι u ≠ i)
+    (j : Fin N) : embedMat ι A i j = 0 := by
+  rw [embedMat_apply]
+  exact Finset.sum_eq_zero fun u _ => by simp [hi u]
+
+private theorem embedMat_apply_of_not_mem_right {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (A : Matrix (Fin M) (Fin M) S) (i : Fin N) {j : Fin N}
+    (hj : ∀ v, ι v ≠ j) : embedMat ι A i j = 0 := by
+  rw [embedMat_apply]
+  exact Finset.sum_eq_zero fun u _ => by
+    split_ifs
+    · exact Finset.sum_eq_zero fun v _ => by simp [hj v]
+    · rfl
+
+private theorem embedMat_strictUpperTri {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (hι : StrictMono ι) {A : Matrix (Fin M) (Fin M) S}
+    (hA : ∀ u v : Fin M, v ≤ u → A u v = 0) (i j : Fin N) (hji : j ≤ i) :
+    embedMat ι A i j = 0 := by
+  rw [embedMat_apply]
+  refine Finset.sum_eq_zero fun u _ => ?_
+  split_ifs with hu
+  · refine Finset.sum_eq_zero fun v _ => ?_
+    split_ifs with hv
+    · exact hA u v (hι.le_iff_le.mp (hv.trans_le (hji.trans_eq hu.symm)))
+    · rfl
+  · rfl
+
+private theorem embedMat_pow_succ {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (hι : Function.Injective ι)
+    (A : Matrix (Fin M) (Fin M) S) (r : ℕ) :
+    (embedMat ι A) ^ (r + 1) = embedMat ι (A ^ (r + 1)) := by
+  induction r with
+  | zero => simp
+  | succ r ih =>
+    rw [pow_succ, ih, embedMat, embedMat]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (indMat ι).transpose (indMat ι), indMat_transpose_mul_self hι,
+      Matrix.one_mul, ← Matrix.mul_assoc (A ^ (r + 1)) A, ← pow_succ, ← Matrix.mul_assoc]
+    rfl
+
+private theorem geomSum_embedMat_apply_eq {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (hι : Function.Injective ι) (hMN : M ≤ N)
+    {A : Matrix (Fin M) (Fin M) S} (hA : ∀ u v : Fin M, v ≤ u → A u v = 0) (u v : Fin M) :
+    (∑ r ∈ Finset.range N, (embedMat ι A) ^ r) (ι u) (ι v) =
+      (∑ r ∈ Finset.range M, A ^ r) u v := by
+  rw [Matrix.sum_apply, Matrix.sum_apply]
+  have hsub : ∑ r ∈ Finset.range N, ((embedMat ι A) ^ r) (ι u) (ι v) =
+      ∑ r ∈ Finset.range M, ((embedMat ι A) ^ r) (ι u) (ι v) := by
+    symm
+    refine Finset.sum_subset (Finset.range_mono hMN) fun r _ hr => ?_
+    have hrM : M ≤ r := Nat.not_lt.mp (by simpa using hr)
+    obtain ⟨r', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show r ≠ 0 by
+      have : 0 < M := Nat.pos_of_ne_zero fun h => Fin.elim0 (h ▸ u)
+      omega)
+    rw [embedMat_pow_succ hι, embedMat_apply_eq hι]
+    exact strictUpperTri_pow_eq_zero_of_lt hA (r' + 1) u v (by omega)
+  rw [hsub]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  cases r with
+  | zero => simp [Matrix.one_apply, hι.eq_iff]
+  | succ r => rw [embedMat_pow_succ hι, embedMat_apply_eq hι]
+
+private theorem geomSum_embedMat_apply_ne_of_not_mem {S : Type*} [Semiring S] {M N : ℕ}
+    {ι : Fin M → Fin N} (hι : Function.Injective ι)
+    (A : Matrix (Fin M) (Fin M) S) {i j : Fin N} (hij : i ≠ j)
+    (hmem : (∀ u, ι u ≠ i) ∨ (∀ v, ι v ≠ j)) :
+    (∑ r ∈ Finset.range N, (embedMat ι A) ^ r) i j = 0 := by
+  rw [Matrix.sum_apply]
+  refine Finset.sum_eq_zero fun r _ => ?_
+  cases r with
+  | zero => simp [Matrix.one_apply_ne hij]
+  | succ r =>
+    rw [embedMat_pow_succ hι]
+    rcases hmem with hi | hj
+    · exact embedMat_apply_of_not_mem_left _ hi j
+    · exact embedMat_apply_of_not_mem_right _ i hj
+
+private theorem embedMat_edgeMatrix [Fintype X] {N : ℕ} (A : GeneralNoncommABP R X)
+    (f : Fin (A.inner + 2) → Fin N) :
+    embedMat f A.edgeMatrix = Matrix.of fun i j =>
+      algebraMap R (FreeAlgebra R X) (embedMat f A.constWeight i j) +
+        ∑ x : X, embedMat f (A.varWeight x) i j • ι R x := by
+  ext i j
+  simp only [embedMat_apply, Matrix.of_apply, edgeMatrix, edge, map_sum,
+    apply_ite (algebraMap R (FreeAlgebra R X)), map_zero, Finset.sum_smul, ite_smul, zero_smul]
+  rw [Finset.sum_comm (s := (Finset.univ : Finset X)), ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  split_ifs
+  · rw [Finset.sum_comm (s := (Finset.univ : Finset X)), ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun v _ => ?_
+    split_ifs <;> simp
+  · simp
 
 private theorem constClosure_eq_zero_of_lt (A : GeneralNoncommABP R X)
     {i j : Fin (A.inner + 2)} (hji : j < i) :
-    A.constClosure i j = 0 := by
-  rw [constClosure, Matrix.sum_apply]
-  refine Finset.sum_eq_zero fun r _ => ?_
-  exact strictUpperTri_pow_eq_zero_of_lt A.constWeight_eq_zero r i j (by omega)
+    A.constClosure i j = 0 :=
+  strictUpperTri_geomSum_eq_zero_of_lt A.constWeight_eq_zero hji
 
 /-- Two-vertex general ABP computing the constant polynomial `c`. -/
 @[expose] def ofConst (c : R) : GeneralNoncommABP R X where
@@ -1907,189 +1602,52 @@ theorem polynomial_ofVar [Fintype X] [DecidableEq X] (x : X) :
   constWeight_eq_zero i j hji := by simp [A.constWeight_eq_zero i j hji]
   varWeight_eq_zero x i j hji := by simp [A.varWeight_eq_zero x i j hji]
 
-private theorem edgeMatrix_smul [Fintype X] (A : GeneralNoncommABP R X) (c : R)
-    (i j : Fin ((A.smul c).inner + 2)) :
-    (A.smul c).edgeMatrix i j =
-      if i = 0 then c • A.edgeMatrix ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩
-      else A.edgeMatrix ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ := by
-  rw [edgeMatrix, Matrix.of_apply, edge, edgeMatrix, Matrix.of_apply, edge]
-  change (algebraMap R (FreeAlgebra R X)
-    (if (⟨i.val, i.isLt⟩ : Fin (A.inner + 2)) = 0 then
-      c * A.constWeight ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩
-      else A.constWeight ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩) +
-    ∑ x : X, (if (⟨i.val, i.isLt⟩ : Fin (A.inner + 2)) = 0 then
-      c * A.varWeight x ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩
-      else A.varWeight x ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩) • ι R x) = _
-  have h0 : ((⟨i.val, i.isLt⟩ : Fin (A.inner + 2)) = 0) ↔ i = 0 :=
-    ⟨fun h => Fin.ext (congrArg Fin.val h), fun h => Fin.ext (congrArg Fin.val h)⟩
-  simp only [h0]
-  split_ifs with hi
-  · rw [map_mul, Algebra.smul_def, mul_add, Finset.mul_sum]
-    congr 1
-    exact Finset.sum_congr rfl fun _ _ => by rw [mul_smul, Algebra.smul_def]
-  · rfl
-
 theorem polynomial_smul [Fintype X] (A : GeneralNoncommABP R X) (c : R) :
     (A.smul c).polynomial = c • A.polynomial := by
-  let S : Matrix (Fin ((A.smul c).inner + 2)) (Fin ((A.smul c).inner + 2)) (FreeAlgebra R X) :=
-    Matrix.of fun i j =>
-      if i = 0 ∧ j ≠ 0 then c • A.pathSum ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩
-      else A.pathSum ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩
-  have hfix : 1 + (A.smul c).edgeMatrix * S = S := by
+  let D : Matrix (Fin (A.inner + 2)) (Fin (A.inner + 2)) (FreeAlgebra R X) :=
+    Matrix.diagonal fun i => if i = 0 then algebraMap R (FreeAlgebra R X) c else 1
+  let E' : Matrix (Fin (A.inner + 2)) (Fin (A.inner + 2)) (FreeAlgebra R X) :=
+    (A.smul c).edgeMatrix
+  have hE : E' = D * A.edgeMatrix := by
     ext i j
-    rw [Matrix.add_apply, Matrix.mul_apply]
-    have hA : (1 : Matrix (Fin ((A.smul c).inner + 2)) (Fin ((A.smul c).inner + 2))
-        (FreeAlgebra R X)) i j +
-        ∑ k : Fin ((A.smul c).inner + 2),
-          A.edgeMatrix ⟨i.val, i.isLt⟩ ⟨k.val, k.isLt⟩ *
-            A.pathSum ⟨k.val, k.isLt⟩ ⟨j.val, j.isLt⟩ =
-        A.pathSum ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ := by
-      have h := congrFun (congrFun (one_add_edgeMatrix_mul_pathSum A) ⟨i.val, i.isLt⟩)
-        ⟨j.val, j.isLt⟩
-      rw [Matrix.add_apply, Matrix.mul_apply] at h
-      exact h
-    by_cases hi0 : i = 0
-    · subst hi0
-      by_cases hj0 : j = 0
-      · subst hj0
-        have hsum : ∑ k : Fin ((A.smul c).inner + 2), (A.smul c).edgeMatrix 0 k * S k 0 = 0 :=
-          Finset.sum_eq_zero fun k _ => by
-            by_cases hk0 : k = 0
-            · subst hk0
-              rw [edgeMatrix_eq_zero_of_le _ 0 0 le_rfl, zero_mul]
-            · have hk_pos : (0 : Fin (A.inner + 2)) < ⟨k.val, k.isLt⟩ :=
-                Fin.lt_def.mpr (Nat.pos_of_ne_zero fun h => hk0 (Fin.ext h))
-              have hS : S k 0 = 0 := by
-                dsimp only [S, Matrix.of_apply]
-                simp only [hk0, false_and, ↓reduceIte]
-                exact pathSum_eq_zero_of_lt A hk_pos
-              rw [hS, mul_zero]
-        rw [Matrix.one_apply_eq, hsum, add_zero]
-        simp [S, pathSum_diag]
-      · rw [Matrix.one_apply_ne (Ne.symm hj0), zero_add] at hA ⊢
-        have hsum : ∑ k : Fin ((A.smul c).inner + 2), (A.smul c).edgeMatrix 0 k * S k j =
-            c • ∑ k : Fin ((A.smul c).inner + 2),
-              A.edgeMatrix ⟨(0 : Fin ((A.smul c).inner + 2)).val, (0 : Fin _).isLt⟩
-                ⟨k.val, k.isLt⟩ * A.pathSum ⟨k.val, k.isLt⟩ ⟨j.val, j.isLt⟩ := by
-          rw [Finset.smul_sum]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          by_cases hk0 : k = 0
-          · subst hk0
-            rw [edgeMatrix_eq_zero_of_le _ 0 0 le_rfl,
-              edgeMatrix_eq_zero_of_le A _ _ le_rfl, zero_mul, zero_mul, smul_zero]
-          · rw [edgeMatrix_smul A c 0 k]
-            simp only [↓reduceIte, smul_mul_assoc, S, Matrix.of_apply, hk0, false_and]
-        rw [hsum, hA]
-        simp [S, hj0]
-    · have hsum : ∑ k : Fin ((A.smul c).inner + 2), (A.smul c).edgeMatrix i k * S k j =
-          ∑ k : Fin ((A.smul c).inner + 2),
-            A.edgeMatrix ⟨i.val, i.isLt⟩ ⟨k.val, k.isLt⟩ *
-              A.pathSum ⟨k.val, k.isLt⟩ ⟨j.val, j.isLt⟩ :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [edgeMatrix_smul A c i k]
-          simp only [hi0, ↓reduceIte]
-          by_cases hk0 : k = 0
-          · subst hk0
-            have h0 : A.edgeMatrix ⟨i.val, i.isLt⟩
-                ⟨(0 : Fin ((A.smul c).inner + 2)).val, (0 : Fin _).isLt⟩ = 0 :=
-              edgeMatrix_eq_zero_of_le A ⟨i.val, i.isLt⟩ 0 (Fin.zero_le _)
-            rw [h0, zero_mul, zero_mul]
-          · simp [S, hk0]
-      rw [hsum, hA]
-      simp [S, hi0]
-  rw [polynomial, ← eq_pathSum_of_eq_one_add_mul (A.smul c) hfix]
-  simp only [S, polynomial, Matrix.of_apply]
-  rfl
-
-/-- Direct-sum addition `A + B` of two `GeneralNoncommABP`s sharing the same source and sink. -/
-@[expose] def add (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X where
-  inner := A.inner + B.inner
-  constWeight := Matrix.of fun i j =>
-    if i.val = 0 then
-      if hj1 : j.val ≤ A.inner then A.constWeight 0 ⟨j.val, by omega⟩
-      else if j.val ≤ A.inner + B.inner then
-        B.constWeight 0 ⟨j.val - A.inner, by omega⟩
-      else A.constWeight 0 (Fin.last (A.inner + 1)) + B.constWeight 0 (Fin.last (B.inner + 1))
-    else if hi1 : i.val ≤ A.inner then
-      if hj1 : j.val ≤ A.inner then A.constWeight ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-      else if j.val ≤ A.inner + B.inner then 0
-      else A.constWeight ⟨i.val, by omega⟩ (Fin.last (A.inner + 1))
-    else if i.val ≤ A.inner + B.inner then
-      if j.val ≤ A.inner then 0
-      else if j.val ≤ A.inner + B.inner then
-        B.constWeight ⟨i.val - A.inner, by omega⟩ ⟨j.val - A.inner, by omega⟩
-      else B.constWeight ⟨i.val - A.inner, by omega⟩ (Fin.last (B.inner + 1))
-    else 0
-  varWeight x := Matrix.of fun i j =>
-    if i.val = 0 then
-      if hj1 : j.val ≤ A.inner then A.varWeight x 0 ⟨j.val, by omega⟩
-      else if j.val ≤ A.inner + B.inner then
-        B.varWeight x 0 ⟨j.val - A.inner, by omega⟩
-      else A.varWeight x 0 (Fin.last (A.inner + 1)) + B.varWeight x 0 (Fin.last (B.inner + 1))
-    else if hi1 : i.val ≤ A.inner then
-      if hj1 : j.val ≤ A.inner then A.varWeight x ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-      else if j.val ≤ A.inner + B.inner then 0
-      else A.varWeight x ⟨i.val, by omega⟩ (Fin.last (A.inner + 1))
-    else if i.val ≤ A.inner + B.inner then
-      if j.val ≤ A.inner then 0
-      else if j.val ≤ A.inner + B.inner then
-        B.varWeight x ⟨i.val - A.inner, by omega⟩ ⟨j.val - A.inner, by omega⟩
-      else B.varWeight x ⟨i.val - A.inner, by omega⟩ (Fin.last (B.inner + 1))
-    else 0
-  constWeight_eq_zero i j hji := by
-    have hji' : j.val ≤ i.val := hji
-    dsimp only [Matrix.of_apply]
-    split_ifs with hi0 hj1 hj2 hi1 hj1' hj2' hi2 hj1'' hj2''
-    · exact A.constWeight_eq_zero 0 ⟨j.val, by omega⟩ (Fin.mk_le_mk.mpr (by omega))
-    · omega
-    · omega
-    · exact A.constWeight_eq_zero ⟨i.val, by omega⟩ ⟨j.val, by omega⟩ (Fin.mk_le_mk.mpr (by omega))
-    · rfl
-    · omega
-    · rfl
-    · exact B.constWeight_eq_zero ⟨i.val - A.inner, by omega⟩ ⟨j.val - A.inner, by omega⟩
-        (Fin.mk_le_mk.mpr (by omega))
-    · omega
-    · rfl
-  varWeight_eq_zero x i j hji := by
-    have hji' : j.val ≤ i.val := hji
-    dsimp only [Matrix.of_apply]
-    split_ifs with hi0 hj1 hj2 hi1 hj1' hj2' hi2 hj1'' hj2''
-    · exact A.varWeight_eq_zero x 0 ⟨j.val, by omega⟩ (Fin.mk_le_mk.mpr (by omega))
-    · omega
-    · omega
-    · exact A.varWeight_eq_zero x ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-        (Fin.mk_le_mk.mpr (by omega))
-    · rfl
-    · omega
-    · rfl
-    · exact B.varWeight_eq_zero x ⟨i.val - A.inner, by omega⟩ ⟨j.val - A.inner, by omega⟩
-        (Fin.mk_le_mk.mpr (by omega))
-    · omega
-    · rfl
-
-private theorem sum_fin_add_split {M : Type*} [AddCommMonoid M] {N : ℕ} (n1 n2 : ℕ)
-    (hN : N = n1 + n2) (f : Fin (N + 2) → M) :
-    ∑ k : Fin (N + 2), f k =
-      f 0 + (∑ k : Fin n1, f ⟨k.val + 1, by omega⟩) +
-        (∑ k : Fin n2, f ⟨k.val + n1 + 1, by omega⟩) + f (Fin.last (N + 1)) := by
-  subst hN
-  have h1 : ∀ m (g : Fin (m + 1) → M), ∑ k : Fin (m + 1), g k =
-      (∑ k : Fin m, g ⟨k.val, by omega⟩) + g (Fin.last m) := fun m g => Fin.sum_univ_castSucc g
-  rw [h1 (n1 + n2 + 1) f]
-  congr 1
-  let e : Fin (n1 + n2 + 1) ≃ Fin ((1 + n1) + n2) := finCongr (by omega)
-  rw [Fintype.sum_equiv e (fun x => f ⟨x.val, by omega⟩) (fun x => f ⟨x.val, by omega⟩)
-    (fun _ => rfl)]
-  rw [Fin.sum_univ_add]
-  congr 1
-  · rw [Fin.sum_univ_add]
-    congr 1
-    · rw [Fin.sum_univ_one]
-      rfl
-    · refine Finset.sum_congr rfl fun k _ => congrArg f (Fin.ext (Nat.add_comm _ _))
-  · refine Finset.sum_congr rfl fun k _ =>
-      congrArg f (Fin.ext (show 1 + n1 + k.val = k.val + n1 + 1 by omega))
+    dsimp only [E', D]
+    rw [Matrix.diagonal_mul]
+    change algebraMap R (FreeAlgebra R X)
+        (if i = 0 then c * A.constWeight i j else A.constWeight i j) +
+      ∑ x : X, (if i = 0 then c * A.varWeight x i j else A.varWeight x i j) • ι R x =
+      (if i = 0 then algebraMap R (FreeAlgebra R X) c else 1) * A.edgeMatrix i j
+    rw [edgeMatrix, Matrix.of_apply, edge]
+    split_ifs with hi
+    · rw [map_mul, mul_add, Finset.mul_sum]
+      congr 1
+      exact Finset.sum_congr rfl fun _ _ => by rw [mul_smul, Algebra.smul_def]
+    · rw [one_mul]
+  have hED : A.edgeMatrix * D = A.edgeMatrix := by
+    ext i j
+    dsimp only [D]
+    rw [Matrix.mul_diagonal]
+    split_ifs with hj
+    · subst hj
+      rw [edgeMatrix_eq_zero_of_le A i 0 (Fin.zero_le i), zero_mul]
+    · rw [mul_one]
+  have hpow : ∀ r : ℕ, (D * A.edgeMatrix) ^ (r + 1) = D * A.edgeMatrix ^ (r + 1) := by
+    intro r
+    induction r with
+    | zero => simp
+    | succ r ih =>
+      rw [pow_succ', ih, ← Matrix.mul_assoc, Matrix.mul_assoc D, hED, Matrix.mul_assoc, ← pow_succ']
+  have hne : (0 : Fin (A.inner + 2)) ≠ Fin.last (A.inner + 1) := Fin.ne_of_lt Fin.last_pos
+  change (∑ r ∈ Finset.range (A.inner + 2), E' ^ r) 0 (Fin.last (A.inner + 1)) =
+    c • (∑ r ∈ Finset.range (A.inner + 2), A.edgeMatrix ^ r) 0 (Fin.last (A.inner + 1))
+  rw [hE, Matrix.sum_apply, Matrix.sum_apply,
+    Finset.sum_range_succ' (fun r => ((D * A.edgeMatrix) ^ r) 0 (Fin.last (A.inner + 1))),
+    Finset.sum_range_succ' (fun r => (A.edgeMatrix ^ r) 0 (Fin.last (A.inner + 1))),
+    pow_zero, pow_zero, Matrix.one_apply_ne hne, add_zero, add_zero, Finset.smul_sum]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  rw [hpow]
+  dsimp only [D]
+  rw [Matrix.diagonal_mul]
+  simp only [↓reduceIte, Algebra.smul_def]
 
 private theorem sum_fin_inner_split {M : Type*} [AddCommMonoid M] (n : ℕ)
     (f : Fin (n + 2) → M) :
@@ -2099,650 +1657,238 @@ private theorem sum_fin_inner_split {M : Type*} [AddCommMonoid M] (n : ℕ)
   simp only [Fin.castSucc_zero, add_assoc]
   rfl
 
-private theorem matrix_one_apply_congr {S : Type*} [Zero S] [One S] {n m : ℕ}
-    {i j : Fin n} {i' j' : Fin m} (h : i.val = j.val ↔ i'.val = j'.val) :
-    (1 : Matrix (Fin n) (Fin n) S) i j = (1 : Matrix (Fin m) (Fin m) S) i' j' := by
-  by_cases hij : i = j
-  · rw [hij, Fin.ext (h.mp (congrArg Fin.val hij)), Matrix.one_apply_eq, Matrix.one_apply_eq]
-  · rw [Matrix.one_apply_ne hij,
-      Matrix.one_apply_ne fun h' => hij (Fin.ext (h.mpr (congrArg Fin.val h')))]
+private def addLeftIdx (n1 n2 : ℕ) : Fin (n1 + 2) → Fin (n1 + n2 + 2) :=
+  fun u => if u.val ≤ n1 then ⟨u.val, by omega⟩ else Fin.last (n1 + n2 + 1)
 
-private theorem pathSum_inner_eq [Fintype X] (A : GeneralNoncommABP R X)
-    (i j : Fin (A.inner + 2)) (hj : j.val ≤ A.inner) :
-    (1 : Matrix (Fin (A.inner + 2)) (Fin (A.inner + 2)) (FreeAlgebra R X)) i j +
-      ∑ k : Fin A.inner, A.edgeMatrix i ⟨k.val + 1, by omega⟩ *
-        A.pathSum ⟨k.val + 1, by omega⟩ j = A.pathSum i j := by
-  have h := congrFun (congrFun (one_add_edgeMatrix_mul_pathSum A) i) j
-  rw [Matrix.add_apply, Matrix.mul_apply, sum_fin_inner_split A.inner,
-    edgeMatrix_eq_zero_of_le A i 0 (Fin.zero_le i), zero_mul, zero_add,
-    pathSum_eq_zero_of_lt A (Fin.lt_def.mpr (show j.val < A.inner + 1 by omega) :
-      j < Fin.last (A.inner + 1)), mul_zero, add_zero] at h
-  exact h
+private def addRightIdx (n1 n2 : ℕ) : Fin (n2 + 2) → Fin (n1 + n2 + 2) :=
+  fun v => if v.val = 0 then 0 else if v.val ≤ n2 then ⟨n1 + v.val, by omega⟩
+    else Fin.last (n1 + n2 + 1)
 
-private theorem pathSum_last_eq [Fintype X] (A : GeneralNoncommABP R X)
-    (i : Fin (A.inner + 2)) (hi : i.val ≤ A.inner) :
-    (∑ k : Fin A.inner, A.edgeMatrix i ⟨k.val + 1, by omega⟩ *
-        A.pathSum ⟨k.val + 1, by omega⟩ (Fin.last (A.inner + 1))) +
-      A.edgeMatrix i (Fin.last (A.inner + 1)) = A.pathSum i (Fin.last (A.inner + 1)) := by
-  have h := congrFun (congrFun (one_add_edgeMatrix_mul_pathSum A) i) (Fin.last (A.inner + 1))
-  rw [Matrix.add_apply,
-    Matrix.one_apply_ne (fun he => Nat.ne_of_lt (by omega : i.val < A.inner + 1)
-      (congrArg Fin.val he)),
-    zero_add, Matrix.mul_apply, sum_fin_inner_split A.inner,
-    edgeMatrix_eq_zero_of_le A i 0 (Fin.zero_le i), zero_mul, zero_add,
-    pathSum_diag A (Fin.last (A.inner + 1)), mul_one] at h
-  exact h
+private theorem addLeftIdx_strictMono (n1 n2 : ℕ) : StrictMono (addLeftIdx n1 n2) := by
+  intro a b hab
+  have hab' : a.val < b.val := hab
+  change (addLeftIdx n1 n2 a).val < (addLeftIdx n1 n2 b).val
+  dsimp only [addLeftIdx]
+  split_ifs <;> simp only [Fin.val_last] <;> omega
 
-private theorem pathSum_succ_eq [Fintype X] (A : GeneralNoncommABP R X)
-    (i j : Fin (A.inner + 2)) :
-    (1 : Matrix (Fin (A.inner + 2)) (Fin (A.inner + 2)) (FreeAlgebra R X)) i j +
-      ∑ k : Fin (A.inner + 1), A.edgeMatrix i ⟨k.val + 1, by omega⟩ *
-        A.pathSum ⟨k.val + 1, by omega⟩ j = A.pathSum i j := by
-  have h := congrFun (congrFun (one_add_edgeMatrix_mul_pathSum A) i) j
-  rw [Matrix.add_apply, Matrix.mul_apply, Fin.sum_univ_succ,
-    edgeMatrix_eq_zero_of_le A i 0 (Fin.zero_le i), zero_mul, zero_add] at h
-  simpa [Fin.succ] using h
+private theorem addRightIdx_strictMono (n1 n2 : ℕ) : StrictMono (addRightIdx n1 n2) := by
+  intro a b hab
+  have hab' : a.val < b.val := hab
+  change (addRightIdx n1 n2 a).val < (addRightIdx n1 n2 b).val
+  dsimp only [addRightIdx]
+  split_ifs <;> simp only [Fin.val_zero, Fin.val_last] <;> omega
 
-private noncomputable def addPathSum [Fintype X] (A B : GeneralNoncommABP R X) :
-    Matrix (Fin ((A.add B).inner + 2)) (Fin ((A.add B).inner + 2)) (FreeAlgebra R X) :=
-  let n1 := A.inner
-  let n2 := B.inner
-  Matrix.of fun i j =>
-    if i.val = 0 then
-      if j.val = 0 then 1
-      else if hj1 : j.val ≤ n1 then A.pathSum 0 ⟨j.val, by omega⟩
-      else if hj2 : j.val ≤ n1 + n2 then B.pathSum 0 ⟨j.val - n1, by omega⟩
-      else A.polynomial + B.polynomial
-    else if hi1 : i.val ≤ n1 then
-      if hj1 : j.val ≤ n1 then A.pathSum ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-      else if j.val ≤ n1 + n2 then 0
-      else A.pathSum ⟨i.val, by omega⟩ (Fin.last (n1 + 1))
-    else if hi2 : i.val ≤ n1 + n2 then
-      if hj1 : j.val ≤ n1 then 0
-      else if hj2 : j.val ≤ n1 + n2 then
-        B.pathSum ⟨i.val - n1, by omega⟩ ⟨j.val - n1, by omega⟩
-      else B.pathSum ⟨i.val - n1, by omega⟩ (Fin.last (n2 + 1))
-    else if i = j then 1 else 0
+private theorem addLeftIdx_not_mem (n1 n2 : ℕ) {k : Fin (n1 + n2 + 2)}
+    (hk1 : ¬ k.val ≤ n1) (hk2 : k.val ≤ n1 + n2) (u : Fin (n1 + 2)) :
+    addLeftIdx n1 n2 u ≠ k := by
+  intro hu
+  have hv := congrArg Fin.val hu
+  dsimp only [addLeftIdx] at hv
+  split_ifs at hv <;> simp only [Fin.val_last] at hv <;> omega
 
-private def addBlockEntry {M : Type*} [Zero M] [Add M] {n1 n2 : ℕ}
-    (W₁ : Matrix (Fin (n1 + 2)) (Fin (n1 + 2)) M)
-    (W₂ : Matrix (Fin (n2 + 2)) (Fin (n2 + 2)) M)
-    (i j : Fin (n1 + n2 + 2)) : M :=
-  if i.val = 0 then
-    if hj1 : j.val ≤ n1 then W₁ 0 ⟨j.val, by omega⟩
-    else if j.val ≤ n1 + n2 then W₂ 0 ⟨j.val - n1, by omega⟩
-    else W₁ 0 (Fin.last (n1 + 1)) + W₂ 0 (Fin.last (n2 + 1))
-  else if hi1 : i.val ≤ n1 then
-    if hj1 : j.val ≤ n1 then W₁ ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-    else if j.val ≤ n1 + n2 then 0
-    else W₁ ⟨i.val, by omega⟩ (Fin.last (n1 + 1))
-  else if i.val ≤ n1 + n2 then
-    if j.val ≤ n1 then 0
-    else if j.val ≤ n1 + n2 then W₂ ⟨i.val - n1, by omega⟩ ⟨j.val - n1, by omega⟩
-    else W₂ ⟨i.val - n1, by omega⟩ (Fin.last (n2 + 1))
-  else 0
+private theorem addRightIdx_not_mem (n1 n2 : ℕ) {k : Fin (n1 + n2 + 2)}
+    (hk0 : k.val ≠ 0) (hk1 : k.val ≤ n1) (v : Fin (n2 + 2)) :
+    addRightIdx n1 n2 v ≠ k := by
+  intro hv
+  have hv' := congrArg Fin.val hv
+  dsimp only [addRightIdx] at hv'
+  split_ifs at hv' <;> simp only [Fin.val_zero, Fin.val_last] at hv' <;> omega
 
-private theorem edgeMatrix_add [Fintype X] (A B : GeneralNoncommABP R X)
-    (i j : Fin ((A.add B).inner + 2)) :
-    (A.add B).edgeMatrix i j =
-      if i.val = 0 then
-        if hj1 : j.val ≤ A.inner then A.edgeMatrix 0 ⟨j.val, by omega⟩
-        else if hj2 : j.val ≤ A.inner + B.inner then B.edgeMatrix 0 ⟨j.val - A.inner, by omega⟩
-        else A.edgeMatrix 0 (Fin.last (A.inner + 1)) + B.edgeMatrix 0 (Fin.last (B.inner + 1))
-      else if hi1 : i.val ≤ A.inner then
-        if hj1 : j.val ≤ A.inner then A.edgeMatrix ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-        else if j.val ≤ A.inner + B.inner then 0
-        else A.edgeMatrix ⟨i.val, by omega⟩ (Fin.last (A.inner + 1))
-      else if hi2 : i.val ≤ A.inner + B.inner then
-        if hj1 : j.val ≤ A.inner then 0
-        else if hj2 : j.val ≤ A.inner + B.inner then
-          B.edgeMatrix ⟨i.val - A.inner, by omega⟩ ⟨j.val - A.inner, by omega⟩
-        else B.edgeMatrix ⟨i.val - A.inner, by omega⟩ (Fin.last (B.inner + 1))
-      else 0 := by
-  have hc : (A.add B).constWeight i j = addBlockEntry A.constWeight B.constWeight i j := rfl
-  have hv : ∀ x : X, (A.add B).varWeight x i j =
-      addBlockEntry (A.varWeight x) (B.varWeight x) i j := fun _ => rfl
-  rw [edgeMatrix, Matrix.of_apply, edge, hc]
-  simp_rw [hv]
-  dsimp only [addBlockEntry]
-  split_ifs <;> simp [edgeMatrix, edge, map_add, add_smul, Finset.sum_add_distrib, add_assoc,
-    add_left_comm]
+/-- Direct-sum addition `A + B` of two `GeneralNoncommABP`s sharing the same source and sink. -/
+def add (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X where
+  inner := A.inner + B.inner
+  constWeight :=
+    embedMat (addLeftIdx A.inner B.inner) A.constWeight +
+      embedMat (addRightIdx A.inner B.inner) B.constWeight
+  varWeight x :=
+    embedMat (addLeftIdx A.inner B.inner) (A.varWeight x) +
+      embedMat (addRightIdx A.inner B.inner) (B.varWeight x)
+  constWeight_eq_zero i j hji := by
+    rw [Matrix.add_apply,
+      embedMat_strictUpperTri (addLeftIdx_strictMono A.inner B.inner)
+        A.constWeight_eq_zero i j hji,
+      embedMat_strictUpperTri (addRightIdx_strictMono A.inner B.inner)
+        B.constWeight_eq_zero i j hji, add_zero]
+  varWeight_eq_zero x i j hji := by
+    rw [Matrix.add_apply,
+      embedMat_strictUpperTri (addLeftIdx_strictMono A.inner B.inner)
+        (A.varWeight_eq_zero x) i j hji,
+      embedMat_strictUpperTri (addRightIdx_strictMono A.inner B.inner)
+        (B.varWeight_eq_zero x) i j hji, add_zero]
 
-private theorem addPathSum_last_eq_zero [Fintype X] (A B : GeneralNoncommABP R X)
-    {j : Fin ((A.add B).inner + 2)} (hj : j.val ≤ A.inner + B.inner) :
-    addPathSum A B (Fin.last ((A.add B).inner + 1)) j = 0 := by
-  have hne : (Fin.last ((A.add B).inner + 1) : Fin ((A.add B).inner + 2)) ≠ j := by
-    intro h
-    have := congrArg Fin.val h
-    simp [add] at this
-    omega
-  have hval : (Fin.last ((A.add B).inner + 1)).val = A.inner + B.inner + 1 := rfl
-  dsimp only [addPathSum, Matrix.of_apply]
-  simp only [hval, show A.inner + B.inner + 1 ≠ 0 by omega,
-    show ¬ A.inner + B.inner + 1 ≤ A.inner by omega,
-    show ¬ A.inner + B.inner + 1 ≤ A.inner + B.inner by omega, ↓reduceIte, ↓reduceDIte, hne]
-
-private theorem addPathSum_last_last [Fintype X] (A B : GeneralNoncommABP R X) :
-    addPathSum A B (Fin.last ((A.add B).inner + 1)) (Fin.last ((A.add B).inner + 1)) = 1 := by
-  dsimp only [addPathSum, Matrix.of_apply]
-  simp [add]
-
-private theorem addPathSum_fixpoint_src_le [Fintype X] (A B : GeneralNoncommABP R X)
-    (j : Fin ((A.add B).inner + 2)) (hj0 : j.val ≠ 0) (hj2 : j.val ≤ A.inner + B.inner) :
-    (1 + (A.add B).edgeMatrix * addPathSum A B) 0 j = addPathSum A B 0 j := by
-  let n1 := A.inner
-  let n2 := B.inner
-  have hinner : (A.add B).inner = n1 + n2 := rfl
-  have hjne : j ≠ 0 := fun h => hj0 (congrArg Fin.val h)
-  rw [Matrix.add_apply, Matrix.mul_apply, sum_fin_add_split n1 n2 hinner,
-    edgeMatrix_eq_zero_of_le _ 0 0 le_rfl, zero_mul, zero_add,
-    Matrix.one_apply_ne hjne.symm, zero_add,
-    addPathSum_last_eq_zero A B hj2, mul_zero, add_zero]
-  by_cases hj1 : j.val ≤ n1
-  · have hA := pathSum_inner_eq A 0 ⟨j.val, by omega⟩ hj1
-    rw [Matrix.one_apply_ne (fun h => hj0 (congrArg Fin.val h).symm), zero_add] at hA
-    have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + 1, by omega⟩ j =
-        ∑ k : Fin n1, A.edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-          A.pathSum ⟨k.val + 1, by omega⟩ ⟨j.val, by omega⟩ :=
-      Finset.sum_congr rfl fun k _ => by
-        rw [edgeMatrix_add]
-        dsimp only [addPathSum, Matrix.of_apply]
-        simp [n1, show k.val + 1 ≤ n1 by omega, hj1]
-    have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix 0 ⟨k.val + n1 + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + n1 + 1, by omega⟩ j = 0 :=
-      Finset.sum_eq_zero fun k _ => by
-        dsimp only [addPathSum, Matrix.of_apply]
-        simp [n1, n2, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-          show k.val + n1 + 1 ≤ n1 + n2 by omega, hj1]
-    rw [h1, h2, add_zero, hA]
-    dsimp only [addPathSum, Matrix.of_apply]
-    simp [n1, hj0, hj1]
-  · have hB := pathSum_inner_eq B 0 ⟨j.val - n1, by omega⟩ (show j.val - n1 ≤ B.inner by omega)
-    rw [Matrix.one_apply_ne (fun h => Nat.ne_of_lt (by omega : 0 < j.val - n1)
-      (congrArg Fin.val h)), zero_add] at hB
-    have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + 1, by omega⟩ j = 0 :=
-      Finset.sum_eq_zero fun k _ => by
-        dsimp only [addPathSum, Matrix.of_apply]
-        simp [n1, show k.val + 1 ≤ n1 by omega, hj1, hj2]
-    have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix 0 ⟨k.val + n1 + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + n1 + 1, by omega⟩ j =
-        ∑ k : Fin n2, B.edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-          B.pathSum ⟨k.val + 1, by omega⟩ ⟨j.val - n1, by omega⟩ :=
-      Finset.sum_congr rfl fun k _ => by
-        rw [edgeMatrix_add]
-        dsimp only [addPathSum, Matrix.of_apply]
-        have hsub : k.val + n1 + 1 - n1 = k.val + 1 := by omega
-        simp [n1, n2, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-          show k.val + n1 + 1 ≤ n1 + n2 by omega, hj1, hj2, hsub]
-    rw [h1, h2, zero_add, hB]
-    dsimp only [addPathSum, Matrix.of_apply]
-    simp [n1, hj0, hj1, hj2]
-
-private theorem addPathSum_fixpoint_src [Fintype X] (A B : GeneralNoncommABP R X)
-    (j : Fin ((A.add B).inner + 2)) :
-    (1 + (A.add B).edgeMatrix * addPathSum A B) 0 j = addPathSum A B 0 j := by
-  let n1 := A.inner
-  let n2 := B.inner
-  have hinner : (A.add B).inner = n1 + n2 := rfl
-  by_cases hj0 : j.val = 0
-  · obtain rfl : j = 0 := Fin.ext hj0
-    rw [Matrix.add_apply, Matrix.one_apply_eq, Matrix.mul_apply, sum_fin_add_split n1 n2 hinner,
-      edgeMatrix_eq_zero_of_le _ 0 0 le_rfl, zero_mul, zero_add,
-      addPathSum_last_eq_zero A B (Nat.zero_le _), mul_zero, add_zero]
-    have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + 1, by omega⟩ 0 = 0 :=
-      Finset.sum_eq_zero fun k _ => by
-        dsimp only [addPathSum, Matrix.of_apply]
-        simp [show k.val + 1 ≤ A.inner by omega,
-          pathSum_eq_zero_of_lt A (Fin.lt_def.mpr
-            (show (0 : Fin (n1 + 2)).val < (⟨k.val + 1, by omega⟩ : Fin (n1 + 2)).val from
-              Nat.succ_pos k.val))]
-    have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix 0 ⟨k.val + n1 + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + n1 + 1, by omega⟩ 0 = 0 :=
-      Finset.sum_eq_zero fun k _ => by
-        dsimp only [addPathSum, Matrix.of_apply]
-        simp [n1, n2, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-          show k.val + n1 + 1 ≤ n1 + n2 by omega]
-    rw [h1, h2, add_zero, add_zero]
-    dsimp only [addPathSum, Matrix.of_apply]
-    simp
-  · by_cases hj2 : j.val ≤ n1 + n2
-    · exact addPathSum_fixpoint_src_le A B j hj0 hj2
-    · obtain rfl : j = Fin.last ((A.add B).inner + 1) :=
-        Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp j.isLt) (Nat.not_le.mp hj2))
-      rw [Matrix.add_apply, Matrix.one_apply_ne (fun h => hj0 (congrArg Fin.val h).symm), zero_add,
-        Matrix.mul_apply, sum_fin_add_split n1 n2 hinner,
-        edgeMatrix_eq_zero_of_le _ 0 0 le_rfl, zero_mul, zero_add]
-      have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-          addPathSum A B ⟨k.val + 1, by omega⟩ (Fin.last ((A.add B).inner + 1)) =
-          ∑ k : Fin n1, A.edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-            A.pathSum ⟨k.val + 1, by omega⟩ (Fin.last (n1 + 1)) :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [edgeMatrix_add]
-          dsimp only [addPathSum, Matrix.of_apply]
-          simp [add, n1, n2, show k.val + 1 ≤ n1 by omega,
-            show ¬ n1 + n2 + 1 ≤ n1 by omega, show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega]
-      have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix 0 ⟨k.val + n1 + 1, by omega⟩ *
-          addPathSum A B ⟨k.val + n1 + 1, by omega⟩ (Fin.last ((A.add B).inner + 1)) =
-          ∑ k : Fin n2, B.edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-            B.pathSum ⟨k.val + 1, by omega⟩ (Fin.last (n2 + 1)) :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [edgeMatrix_add]
-          dsimp only [addPathSum, Matrix.of_apply]
-          have hsub : k.val + n1 + 1 - n1 = k.val + 1 := by omega
-          simp [add, n1, n2, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-            show k.val + n1 + 1 ≤ n1 + n2 by omega,
-            show ¬ n1 + n2 + 1 ≤ n1 by omega, show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega, hsub]
-      have h3E : (A.add B).edgeMatrix 0 (Fin.last ((A.add B).inner + 1)) =
-          A.edgeMatrix 0 (Fin.last (n1 + 1)) + B.edgeMatrix 0 (Fin.last (n2 + 1)) := by
-        rw [edgeMatrix_add]
-        simp [add, n1, n2, show ¬ n1 + n2 + 1 ≤ n1 by omega,
-          show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega]
-      rw [h1, h2, h3E, addPathSum_last_last, mul_one]
-      dsimp only [addPathSum, Matrix.of_apply]
-      simp only [Fin.val_zero, ↓reduceIte, Fin.val_last, add, n1, n2,
-        show n1 + n2 + 1 ≠ 0 by omega, show ¬ n1 + n2 + 1 ≤ n1 by omega,
-        show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega, ↓reduceDIte, polynomial]
-      rw [← pathSum_last_eq A 0 (Nat.zero_le _), ← pathSum_last_eq B 0 (Nat.zero_le _)]
-      abel
-
-private theorem addPathSum_fixpoint_left [Fintype X] (A B : GeneralNoncommABP R X)
-    (i j : Fin ((A.add B).inner + 2)) (hi0 : i.val ≠ 0) (hi1 : i.val ≤ A.inner) :
-    (1 + (A.add B).edgeMatrix * addPathSum A B) i j = addPathSum A B i j := by
-  let n1 := A.inner
-  let n2 := B.inner
-  have hinner : (A.add B).inner = n1 + n2 := rfl
-  rw [Matrix.add_apply, Matrix.mul_apply, sum_fin_add_split n1 n2 hinner,
-    edgeMatrix_eq_zero_of_le _ i 0 (Fin.zero_le i), zero_mul, zero_add]
-  have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix i ⟨k.val + n1 + 1, by omega⟩ *
-      addPathSum A B ⟨k.val + n1 + 1, by omega⟩ j = 0 :=
-    Finset.sum_eq_zero fun k _ => by
-      rw [edgeMatrix_add]
-      simp [n1, n2, hi0, hi1, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-        show k.val + n1 + 1 ≤ n1 + n2 by omega]
-  rw [h2, add_zero]
-  by_cases hj1 : j.val ≤ n1
-  · have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix i ⟨k.val + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + 1, by omega⟩ j =
-        ∑ k : Fin n1, A.edgeMatrix ⟨i.val, by omega⟩ ⟨k.val + 1, by omega⟩ *
-          A.pathSum ⟨k.val + 1, by omega⟩ ⟨j.val, by omega⟩ :=
-      Finset.sum_congr rfl fun k _ => by
-        rw [edgeMatrix_add]
-        dsimp only [addPathSum, Matrix.of_apply]
-        simp [n1, hi0, hi1, show k.val + 1 ≤ n1 by omega, hj1]
-    rw [matrix_one_apply_congr (n := (A.add B).inner + 2) (m := n1 + 2)
-        (i := i) (j := j) (i' := ⟨i.val, by omega⟩) (j' := ⟨j.val, by omega⟩) Iff.rfl,
-      h1, addPathSum_last_eq_zero A B (by omega),
-      mul_zero, add_zero, pathSum_inner_eq A ⟨i.val, by omega⟩ ⟨j.val, by omega⟩ hj1]
-    dsimp only [addPathSum, Matrix.of_apply]
-    simp [n1, hi0, hi1, hj1]
-  · by_cases hj2 : j.val ≤ n1 + n2
-    · have hij : i ≠ j := fun h => hj1 (h ▸ hi1)
-      have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix i ⟨k.val + 1, by omega⟩ *
-          addPathSum A B ⟨k.val + 1, by omega⟩ j = 0 :=
-        Finset.sum_eq_zero fun k _ => by
-          dsimp only [addPathSum, Matrix.of_apply]
-          simp [n1, n2, show k.val + 1 ≤ n1 by omega, hj1, hj2]
-      rw [Matrix.one_apply_ne hij, h1, addPathSum_last_eq_zero A B hj2, mul_zero, add_zero,
-        add_zero]
-      dsimp only [addPathSum, Matrix.of_apply]
-      simp [n1, n2, hi0, hi1, hj1, hj2]
-    · obtain rfl : j = Fin.last ((A.add B).inner + 1) :=
-        Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp j.isLt) (Nat.not_le.mp hj2))
-      have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix i ⟨k.val + 1, by omega⟩ *
-          addPathSum A B ⟨k.val + 1, by omega⟩ (Fin.last ((A.add B).inner + 1)) =
-          ∑ k : Fin n1, A.edgeMatrix ⟨i.val, by omega⟩ ⟨k.val + 1, by omega⟩ *
-            A.pathSum ⟨k.val + 1, by omega⟩ (Fin.last (n1 + 1)) :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [edgeMatrix_add]
-          dsimp only [addPathSum, Matrix.of_apply]
-          simp [add, n1, n2, hi0, hi1, show k.val + 1 ≤ n1 by omega,
-            show ¬ n1 + n2 + 1 ≤ n1 by omega, show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega]
-      have h3E : (A.add B).edgeMatrix i (Fin.last ((A.add B).inner + 1)) =
-          A.edgeMatrix ⟨i.val, by omega⟩ (Fin.last (n1 + 1)) := by
-        rw [edgeMatrix_add]
-        simp [add, n1, n2, hi0, hi1, show ¬ n1 + n2 + 1 ≤ n1 by omega,
-          show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega]
-      rw [Matrix.one_apply_ne (fun h => Nat.ne_of_lt (by omega : i.val < n1 + n2 + 1)
-          (congrArg Fin.val h)), zero_add, h1, h3E, addPathSum_last_last, mul_one,
-        pathSum_last_eq A ⟨i.val, by omega⟩ hi1]
-      dsimp only [addPathSum, Matrix.of_apply]
-      simp [add, n1, n2, hi0, hi1, show ¬ n1 + n2 + 1 ≤ n1 by omega,
-        show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega]
-
-private theorem addPathSum_fixpoint_right [Fintype X] (A B : GeneralNoncommABP R X)
-    (i j : Fin ((A.add B).inner + 2)) (hi0 : i.val ≠ 0) (hi1 : ¬ i.val ≤ A.inner)
-    (hi2 : i.val ≤ A.inner + B.inner) :
-    (1 + (A.add B).edgeMatrix * addPathSum A B) i j = addPathSum A B i j := by
-  let n1 := A.inner
-  let n2 := B.inner
-  have hinner : (A.add B).inner = n1 + n2 := rfl
-  rw [Matrix.add_apply, Matrix.mul_apply, sum_fin_add_split n1 n2 hinner,
-    edgeMatrix_eq_zero_of_le _ i 0 (Fin.zero_le i), zero_mul, zero_add]
-  have h1 : ∑ k : Fin n1, (A.add B).edgeMatrix i ⟨k.val + 1, by omega⟩ *
-      addPathSum A B ⟨k.val + 1, by omega⟩ j = 0 :=
-    Finset.sum_eq_zero fun k _ => by
-      rw [edgeMatrix_add]
-      simp [n1, hi0, hi1, hi2, show k.val + 1 ≤ n1 by omega]
-  rw [h1, zero_add]
-  by_cases hj1 : j.val ≤ n1
-  · have hij : i ≠ j := fun h => hi1 (h ▸ hj1)
-    have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix i ⟨k.val + n1 + 1, by omega⟩ *
-        addPathSum A B ⟨k.val + n1 + 1, by omega⟩ j = 0 :=
-      Finset.sum_eq_zero fun k _ => by
-        dsimp only [addPathSum, Matrix.of_apply]
-        simp [n1, n2, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-          show k.val + n1 + 1 ≤ n1 + n2 by omega, hj1]
-    rw [Matrix.one_apply_ne hij, h2, addPathSum_last_eq_zero A B (by omega), mul_zero, add_zero,
-      add_zero]
-    dsimp only [addPathSum, Matrix.of_apply]
-    simp [n1, hi0, hi1, hi2, hj1]
-  · by_cases hj2 : j.val ≤ n1 + n2
-    · have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix i ⟨k.val + n1 + 1, by omega⟩ *
-          addPathSum A B ⟨k.val + n1 + 1, by omega⟩ j =
-          ∑ k : Fin n2, B.edgeMatrix ⟨i.val - n1, by omega⟩ ⟨k.val + 1, by omega⟩ *
-            B.pathSum ⟨k.val + 1, by omega⟩ ⟨j.val - n1, by omega⟩ :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [edgeMatrix_add]
-          dsimp only [addPathSum, Matrix.of_apply]
-          have hsub : k.val + n1 + 1 - n1 = k.val + 1 := by omega
-          simp [n1, n2, hi0, hi1, hi2, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-            show k.val + n1 + 1 ≤ n1 + n2 by omega, hj1, hj2, hsub]
-      rw [matrix_one_apply_congr (n := (A.add B).inner + 2) (m := n2 + 2)
-          (i := i) (j := j) (i' := ⟨i.val - n1, by omega⟩) (j' := ⟨j.val - n1, by omega⟩)
-          (show i.val = j.val ↔ i.val - n1 = j.val - n1 by omega),
-        h2, addPathSum_last_eq_zero A B hj2, mul_zero, add_zero,
-        pathSum_inner_eq B ⟨i.val - n1, by omega⟩ ⟨j.val - n1, by omega⟩
-          (show j.val - n1 ≤ B.inner by omega)]
-      dsimp only [addPathSum, Matrix.of_apply]
-      simp [n1, n2, hi0, hi1, hi2, hj1, hj2]
-    · obtain rfl : j = Fin.last ((A.add B).inner + 1) :=
-        Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp j.isLt) (Nat.not_le.mp hj2))
-      have h2 : ∑ k : Fin n2, (A.add B).edgeMatrix i ⟨k.val + n1 + 1, by omega⟩ *
-          addPathSum A B ⟨k.val + n1 + 1, by omega⟩ (Fin.last ((A.add B).inner + 1)) =
-          ∑ k : Fin n2, B.edgeMatrix ⟨i.val - n1, by omega⟩ ⟨k.val + 1, by omega⟩ *
-            B.pathSum ⟨k.val + 1, by omega⟩ (Fin.last (n2 + 1)) :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [edgeMatrix_add]
-          dsimp only [addPathSum, Matrix.of_apply]
-          have hsub : k.val + n1 + 1 - n1 = k.val + 1 := by omega
-          simp [add, n1, n2, hi0, hi1, hi2, show ¬ k.val + n1 + 1 ≤ n1 by omega,
-            show k.val + n1 + 1 ≤ n1 + n2 by omega,
-            show ¬ n1 + n2 + 1 ≤ n1 by omega, show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega, hsub]
-      have h3E : (A.add B).edgeMatrix i (Fin.last ((A.add B).inner + 1)) =
-          B.edgeMatrix ⟨i.val - n1, by omega⟩ (Fin.last (n2 + 1)) := by
-        rw [edgeMatrix_add]
-        simp [add, n1, n2, hi0, hi1, hi2, show ¬ n1 + n2 + 1 ≤ n1 by omega,
-          show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega]
-      rw [Matrix.one_apply_ne (fun h => Nat.ne_of_lt (by omega : i.val < n1 + n2 + 1)
-          (congrArg Fin.val h)), zero_add, h2, h3E, addPathSum_last_last, mul_one,
-        pathSum_last_eq B ⟨i.val - n1, by omega⟩ (show i.val - n1 ≤ B.inner by omega)]
-      dsimp only [addPathSum, Matrix.of_apply]
-      simp [add, n1, n2, hi0, hi1, hi2, show ¬ n1 + n2 + 1 ≤ n1 by omega,
-        show ¬ n1 + n2 + 1 ≤ n1 + n2 by omega]
+private theorem edgeMatrix_combine [Fintype X]
+    (A B C : GeneralNoncommABP R X)
+    (ι₁ : Fin (A.inner + 2) → Fin (C.inner + 2)) (ι₂ : Fin (B.inner + 2) → Fin (C.inner + 2))
+    (hc : C.constWeight = embedMat ι₁ A.constWeight + embedMat ι₂ B.constWeight)
+    (hv : ∀ x, C.varWeight x = embedMat ι₁ (A.varWeight x) + embedMat ι₂ (B.varWeight x)) :
+    C.edgeMatrix = embedMat ι₁ A.edgeMatrix + embedMat ι₂ B.edgeMatrix := by
+  ext i j
+  rw [edgeMatrix, Matrix.of_apply, edge, hc, Matrix.add_apply, embedMat_edgeMatrix A ι₁,
+    embedMat_edgeMatrix B ι₂, Matrix.add_apply, Matrix.of_apply, Matrix.of_apply, map_add]
+  simp_rw [hv, Matrix.add_apply, add_smul, Finset.sum_add_distrib]
+  ac_rfl
 
 theorem polynomial_add [Fintype X] (A B : GeneralNoncommABP R X) :
     (A.add B).polynomial = A.polynomial + B.polynomial := by
-  have hfix : 1 + (A.add B).edgeMatrix * addPathSum A B = addPathSum A B := by
+  let ι₁ := addLeftIdx A.inner B.inner
+  let ι₂ := addRightIdx A.inner B.inner
+  have h1m := addLeftIdx_strictMono A.inner B.inner
+  have h2m := addRightIdx_strictMono A.inner B.inner
+  have hE₁ := embedMat_strictUpperTri h1m (edgeMatrix_eq_zero_of_le A)
+  have hE₂ := embedMat_strictUpperTri h2m (edgeMatrix_eq_zero_of_le B)
+  have h21 : embedMat ι₂ B.edgeMatrix * embedMat ι₁ A.edgeMatrix = 0 := by
     ext i j
-    by_cases hi0 : i.val = 0
-    · have hi0' : i = 0 := Fin.ext hi0
-      subst hi0'
-      exact addPathSum_fixpoint_src A B j
-    · by_cases hi1 : i.val ≤ A.inner
-      · exact addPathSum_fixpoint_left A B i j hi0 hi1
-      · by_cases hi2 : i.val ≤ A.inner + B.inner
-        · exact addPathSum_fixpoint_right A B i j hi0 hi1 hi2
-        · have hilast : i = Fin.last ((A.add B).inner + 1) := Fin.ext (by
-            have hlt : i.val < A.inner + B.inner + 2 := i.isLt
-            simp [add]
-            omega)
-          subst hilast
-          rw [Matrix.add_apply, Matrix.mul_apply]
-          have hEzero : ∀ k, (A.add B).edgeMatrix (Fin.last ((A.add B).inner + 1)) k = 0 :=
-            fun k => edgeMatrix_eq_zero_of_le _ _ k (Fin.le_last k)
-          simp only [hEzero, zero_mul, Finset.sum_const_zero, add_zero]
-          have hval : (Fin.last ((A.add B).inner + 1)).val = A.inner + B.inner + 1 := rfl
-          dsimp only [addPathSum, Matrix.of_apply]
-          simp only [hval, show A.inner + B.inner + 1 ≠ 0 by omega,
-            show ¬ A.inner + B.inner + 1 ≤ A.inner by omega,
-            show ¬ A.inner + B.inner + 1 ≤ A.inner + B.inner by omega, ↓reduceIte, ↓reduceDIte]
-          by_cases hij : Fin.last ((A.add B).inner + 1) = j
-          · subst hij
-            simp
-          · simp [Matrix.one_apply_ne hij, hij]
-  rw [polynomial, ← eq_pathSum_of_eq_one_add_mul (A.add B) hfix]
-  dsimp only [addPathSum, Matrix.of_apply]
-  simp only [Fin.val_zero, ↓reduceIte, Fin.val_last, add,
-    show A.inner + B.inner + 1 ≠ 0 by omega,
-    show ¬ A.inner + B.inner + 1 ≤ A.inner by omega,
-    show ¬ A.inner + B.inner + 1 ≤ A.inner + B.inner by omega, ↓reduceDIte]
+    rw [Matrix.mul_apply, Matrix.zero_apply]
+    refine Finset.sum_eq_zero fun k _ => ?_
+    by_cases hk0 : k.val = 0
+    · obtain rfl : k = 0 := Fin.ext hk0
+      rw [hE₂ i 0 (Fin.zero_le i), zero_mul]
+    · by_cases hk1 : k.val ≤ A.inner
+      · rw [embedMat_apply_of_not_mem_right B.edgeMatrix i (addRightIdx_not_mem _ _ hk0 hk1),
+          zero_mul]
+      · by_cases hk2 : k.val ≤ A.inner + B.inner
+        · rw [embedMat_apply_of_not_mem_left A.edgeMatrix (addLeftIdx_not_mem _ _ hk1 hk2) j,
+            mul_zero]
+        · obtain rfl : k = Fin.last (A.inner + B.inner + 1) :=
+            Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp k.isLt) (Nat.not_le.mp hk2))
+          rw [hE₁ _ j (Fin.le_last j), mul_zero]
+  have hpath : (A.add B).pathSum =
+      (∑ r ∈ Finset.range (A.inner + B.inner + 2), (embedMat ι₁ A.edgeMatrix) ^ r) *
+        (∑ r ∈ Finset.range (A.inner + B.inner + 2), (embedMat ι₂ B.edgeMatrix) ^ r) := by
+    change ∑ r ∈ Finset.range (A.inner + B.inner + 2), (A.add B).edgeMatrix ^ r = _
+    rw [edgeMatrix_combine A B (A.add B) ι₁ ι₂ rfl (fun _ => rfl)]
+    exact strictUpperTri_geomSum_add_of_mul_eq_zero (by omega) hE₁ hE₂ h21
+  have hA := geomSum_embedMat_apply_eq h1m.injective (by omega) (edgeMatrix_eq_zero_of_le A) 0
+    (Fin.last (A.inner + 1))
+  have hB := geomSum_embedMat_apply_eq h2m.injective (by omega) (edgeMatrix_eq_zero_of_le B) 0
+    (Fin.last (B.inner + 1))
+  rw [show addLeftIdx A.inner B.inner 0 = 0 from Fin.ext (by simp [addLeftIdx]),
+    show addLeftIdx A.inner B.inner (Fin.last (A.inner + 1)) = Fin.last (A.inner + B.inner + 1) from
+      Fin.ext (by simp [addLeftIdx])] at hA
+  rw [show addRightIdx A.inner B.inner 0 = 0 from Fin.ext (by simp [addRightIdx]),
+    show addRightIdx A.inner B.inner (Fin.last (B.inner + 1)) = Fin.last (A.inner + B.inner + 1)
+      from Fin.ext (by simp [addRightIdx])] at hB
+  change (A.add B).pathSum (0 : Fin (A.inner + B.inner + 2))
+      (Fin.last (A.inner + B.inner + 1)) = _
+  rw [hpath, Matrix.mul_apply,
+    Finset.sum_eq_add (0 : Fin (A.inner + B.inner + 2)) (Fin.last (A.inner + B.inner + 1))]
+  · rw [strictUpperTri_geomSum_diag hE₁ 0, one_mul, strictUpperTri_geomSum_diag hE₂ _, mul_one,
+      hA, hB, add_comm]
+    rfl
+  · exact Fin.ne_of_lt Fin.last_pos
+  · rintro k _ ⟨hk0, hklast⟩
+    have hk0' : k.val ≠ 0 := fun h => hk0 (Fin.ext h)
+    have hklast' : k.val ≤ A.inner + B.inner :=
+      Nat.lt_succ_iff.mp (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp k.isLt)
+        (fun h => hklast (Fin.ext h)))
+    by_cases hk1 : k.val ≤ A.inner
+    · rw [geomSum_embedMat_apply_ne_of_not_mem h2m.injective _ hklast
+        (Or.inl (addRightIdx_not_mem _ _ hk0' hk1)), mul_zero]
+    · rw [geomSum_embedMat_apply_ne_of_not_mem h1m.injective _ (Ne.symm hk0)
+        (Or.inr (addLeftIdx_not_mem _ _ hk1 hklast')), zero_mul]
+  · exact fun h => absurd (Finset.mem_univ _) h
+  · exact fun h => absurd (Finset.mem_univ _) h
+
+private def mulLeftIdx (n1 n2 : ℕ) : Fin (n1 + 2) → Fin (n1 + n2 + 1 + 2) :=
+  fun u => ⟨u.val, by omega⟩
+
+private def mulRightIdx (n1 n2 : ℕ) : Fin (n2 + 2) → Fin (n1 + n2 + 1 + 2) :=
+  fun v => ⟨n1 + 1 + v.val, by omega⟩
+
+private theorem mulLeftIdx_strictMono (n1 n2 : ℕ) : StrictMono (mulLeftIdx n1 n2) :=
+  fun _ _ h => h
+
+private theorem mulRightIdx_strictMono (n1 n2 : ℕ) : StrictMono (mulRightIdx n1 n2) :=
+  fun _ _ h => Nat.add_lt_add_left h (n1 + 1)
+
+private theorem mulLeftIdx_not_mem (n1 n2 : ℕ) {k : Fin (n1 + n2 + 1 + 2)}
+    (hk : ¬ k.val ≤ n1 + 1) (u : Fin (n1 + 2)) : mulLeftIdx n1 n2 u ≠ k := by
+  intro hu
+  have := congrArg Fin.val hu
+  dsimp only [mulLeftIdx] at this
+  omega
+
+private theorem mulRightIdx_not_mem (n1 n2 : ℕ) {k : Fin (n1 + n2 + 1 + 2)}
+    (hk : k.val < n1 + 1) (v : Fin (n2 + 2)) : mulRightIdx n1 n2 v ≠ k := by
+  intro hv
+  have := congrArg Fin.val hv
+  dsimp only [mulRightIdx] at this
+  omega
 
 /-- Series composition `A * B` of two `GeneralNoncommABP`s, identifying `A`'s sink with `B`'s
 source at internal vertex `A.inner + 1`. -/
-@[expose] def mul (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X where
+def mul (A B : GeneralNoncommABP R X) : GeneralNoncommABP R X where
   inner := A.inner + B.inner + 1
-  constWeight := Matrix.of fun i j =>
-    if hi : i.val ≤ A.inner + 1 then
-      if hj : j.val ≤ A.inner + 1 then A.constWeight ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-      else if hip : i.val = A.inner + 1 then B.constWeight 0 ⟨j.val - (A.inner + 1), by omega⟩
-      else 0
-    else if hj : A.inner + 1 ≤ j.val then
-      B.constWeight ⟨i.val - (A.inner + 1), by omega⟩ ⟨j.val - (A.inner + 1), by omega⟩
-    else 0
-  varWeight x := Matrix.of fun i j =>
-    if hi : i.val ≤ A.inner + 1 then
-      if hj : j.val ≤ A.inner + 1 then A.varWeight x ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-      else if hip : i.val = A.inner + 1 then B.varWeight x 0 ⟨j.val - (A.inner + 1), by omega⟩
-      else 0
-    else if hj : A.inner + 1 ≤ j.val then
-      B.varWeight x ⟨i.val - (A.inner + 1), by omega⟩ ⟨j.val - (A.inner + 1), by omega⟩
-    else 0
+  constWeight :=
+    embedMat (mulLeftIdx A.inner B.inner) A.constWeight +
+      embedMat (mulRightIdx A.inner B.inner) B.constWeight
+  varWeight x :=
+    embedMat (mulLeftIdx A.inner B.inner) (A.varWeight x) +
+      embedMat (mulRightIdx A.inner B.inner) (B.varWeight x)
   constWeight_eq_zero i j hji := by
-    have hji' : j.val ≤ i.val := hji
-    dsimp only [Matrix.of_apply]
-    split_ifs with hi hj hip hj'
-    · exact A.constWeight_eq_zero ⟨i.val, by omega⟩ ⟨j.val, by omega⟩ (Fin.mk_le_mk.mpr (by omega))
-    · omega
-    · rfl
-    · exact B.constWeight_eq_zero ⟨i.val - (A.inner + 1), by omega⟩
-        ⟨j.val - (A.inner + 1), by omega⟩ (Fin.mk_le_mk.mpr (by omega))
-    · rfl
+    rw [Matrix.add_apply,
+      embedMat_strictUpperTri (mulLeftIdx_strictMono A.inner B.inner)
+        A.constWeight_eq_zero i j hji,
+      embedMat_strictUpperTri (mulRightIdx_strictMono A.inner B.inner)
+        B.constWeight_eq_zero i j hji, add_zero]
   varWeight_eq_zero x i j hji := by
-    have hji' : j.val ≤ i.val := hji
-    dsimp only [Matrix.of_apply]
-    split_ifs with hi hj hip hj'
-    · exact A.varWeight_eq_zero x ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-        (Fin.mk_le_mk.mpr (by omega))
-    · omega
-    · rfl
-    · exact B.varWeight_eq_zero x ⟨i.val - (A.inner + 1), by omega⟩
-        ⟨j.val - (A.inner + 1), by omega⟩ (Fin.mk_le_mk.mpr (by omega))
-    · rfl
-
-private theorem sum_fin_mul_split {M : Type*} [AddCommMonoid M] {N : ℕ} (n1 n2 : ℕ)
-    (hN : N = n1 + n2 + 1) (f : Fin (N + 2) → M) :
-    ∑ k : Fin (N + 2), f k =
-      (∑ k : Fin (n1 + 2), f ⟨k.val, by omega⟩) +
-        (∑ k : Fin (n2 + 1), f ⟨k.val + (n1 + 2), by omega⟩) := by
-  subst hN
-  let e : Fin (n1 + n2 + 1 + 2) ≃ Fin ((n1 + 2) + (n2 + 1)) := finCongr (by omega)
-  rw [Fintype.sum_equiv e f (fun x => f ⟨x.val, by omega⟩) (fun _ => rfl)]
-  rw [Fin.sum_univ_add]
-  congr 1
-  refine Finset.sum_congr rfl fun k _ => congrArg f (Fin.ext (Nat.add_comm _ _))
-
-private noncomputable def mulPathSum [Fintype X] (A B : GeneralNoncommABP R X) :
-    Matrix (Fin ((A.mul B).inner + 2)) (Fin ((A.mul B).inner + 2)) (FreeAlgebra R X) :=
-  let n1 := A.inner
-  Matrix.of fun i j =>
-    have hi_lt : i.val < A.inner + B.inner + 3 := i.isLt
-    have hj_lt : j.val < A.inner + B.inner + 3 := j.isLt
-    if hi : i.val ≤ n1 + 1 then
-      if hj : j.val ≤ n1 + 1 then A.pathSum ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-      else A.pathSum ⟨i.val, by omega⟩ (Fin.last (n1 + 1)) *
-        B.pathSum 0 ⟨j.val - (n1 + 1), by omega⟩
-    else if hj : j.val ≤ n1 + 1 then 0
-    else B.pathSum ⟨i.val - (n1 + 1), by omega⟩ ⟨j.val - (n1 + 1), by omega⟩
-
-private def mulBlockEntry {M : Type*} [Zero M] {n1 n2 : ℕ}
-    (W₁ : Matrix (Fin (n1 + 2)) (Fin (n1 + 2)) M)
-    (W₂ : Matrix (Fin (n2 + 2)) (Fin (n2 + 2)) M)
-    (i j : Fin (n1 + n2 + 1 + 2)) : M :=
-  if hi : i.val ≤ n1 + 1 then
-    if hj : j.val ≤ n1 + 1 then W₁ ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-    else if i.val = n1 + 1 then W₂ 0 ⟨j.val - (n1 + 1), by omega⟩
-    else 0
-  else if hj : n1 + 1 ≤ j.val then
-    W₂ ⟨i.val - (n1 + 1), by omega⟩ ⟨j.val - (n1 + 1), by omega⟩
-  else 0
-
-private theorem edgeMatrix_mul [Fintype X] (A B : GeneralNoncommABP R X)
-    (i j : Fin ((A.mul B).inner + 2)) :
-    (A.mul B).edgeMatrix i j =
-      if hi : i.val ≤ A.inner + 1 then
-        if hj : j.val ≤ A.inner + 1 then A.edgeMatrix ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-        else if i.val = A.inner + 1 then
-          B.edgeMatrix 0 ⟨j.val - (A.inner + 1), by
-            have := j.isLt; change j.val < A.inner + B.inner + 3 at this; omega⟩
-        else 0
-      else if hj : A.inner + 1 ≤ j.val then
-        B.edgeMatrix
-          ⟨i.val - (A.inner + 1), by
-            have := i.isLt; change i.val < A.inner + B.inner + 3 at this; omega⟩
-          ⟨j.val - (A.inner + 1), by
-            have := j.isLt; change j.val < A.inner + B.inner + 3 at this; omega⟩
-      else 0 := by
-  have hc : (A.mul B).constWeight i j = mulBlockEntry A.constWeight B.constWeight i j := rfl
-  have hv : ∀ x : X, (A.mul B).varWeight x i j =
-      mulBlockEntry (A.varWeight x) (B.varWeight x) i j := fun _ => rfl
-  rw [edgeMatrix, Matrix.of_apply, edge, hc]
-  simp_rw [hv]
-  dsimp only [mulBlockEntry]
-  split_ifs <;> simp [edgeMatrix, edge]
-
-private theorem mulPathSum_fixpoint_left [Fintype X] (A B : GeneralNoncommABP R X)
-    (i j : Fin ((A.mul B).inner + 2)) (hi : i.val ≤ A.inner + 1) :
-    (1 + (A.mul B).edgeMatrix * mulPathSum A B) i j = mulPathSum A B i j := by
-  let n1 := A.inner
-  let n2 := B.inner
-  have hinner : (A.mul B).inner = n1 + n2 + 1 := rfl
-  rw [Matrix.add_apply, Matrix.mul_apply, sum_fin_mul_split n1 n2 hinner]
-  by_cases hj : j.val ≤ n1 + 1
-  · have h2 : ∑ k : Fin (n2 + 1), (A.mul B).edgeMatrix i ⟨k.val + (n1 + 2), by omega⟩ *
-        mulPathSum A B ⟨k.val + (n1 + 2), by omega⟩ j = 0 :=
-      Finset.sum_eq_zero fun k _ => by
-        simp [mulPathSum, n1, show ¬ k.val + (n1 + 2) ≤ n1 + 1 by omega, hj]
-    have h1 : ∑ k : Fin (n1 + 2), (A.mul B).edgeMatrix i ⟨k.val, by omega⟩ *
-        mulPathSum A B ⟨k.val, by omega⟩ j =
-        ∑ k : Fin (n1 + 2), A.edgeMatrix ⟨i.val, by omega⟩ k * A.pathSum k ⟨j.val, by omega⟩ :=
-      Finset.sum_congr rfl fun k _ => by
-        rw [edgeMatrix_mul]
-        simp [mulPathSum, n1, hi, hj, show k.val ≤ n1 + 1 by omega]
-    have hA := congrFun (congrFun (one_add_edgeMatrix_mul_pathSum A) ⟨i.val, by omega⟩)
-      ⟨j.val, by omega⟩
-    rw [Matrix.add_apply, Matrix.mul_apply] at hA
-    rw [h2, add_zero, h1,
-      matrix_one_apply_congr (n := (A.mul B).inner + 2) (m := n1 + 2)
-        (i := i) (j := j) (i' := ⟨i.val, by omega⟩) (j' := ⟨j.val, by omega⟩) Iff.rfl, hA]
-    simp [mulPathSum, n1, hi, hj]
-  · have hij : i ≠ j := fun h => hj (h ▸ hi)
-    rw [Matrix.one_apply_ne hij, zero_add]
-    by_cases hip : i.val = n1 + 1
-    · have h1 : ∑ k : Fin (n1 + 2), (A.mul B).edgeMatrix i ⟨k.val, by omega⟩ *
-          mulPathSum A B ⟨k.val, by omega⟩ j = 0 :=
-        Finset.sum_eq_zero fun k _ => by
-          rw [edgeMatrix_eq_zero_of_le _ i ⟨k.val, by omega⟩ (Fin.mk_le_mk.mpr (by omega)),
-            zero_mul]
-      have h2 : ∑ k : Fin (n2 + 1), (A.mul B).edgeMatrix i ⟨k.val + (n1 + 2), by omega⟩ *
-          mulPathSum A B ⟨k.val + (n1 + 2), by omega⟩ j =
-          ∑ k : Fin (n2 + 1), B.edgeMatrix 0 ⟨k.val + 1, by omega⟩ *
-            B.pathSum ⟨k.val + 1, by omega⟩ ⟨j.val - (n1 + 1), by omega⟩ :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [edgeMatrix_mul]
-          have hsub : k.val + (n1 + 2) - (n1 + 1) = k.val + 1 := by omega
-          simp [mulPathSum, n1, hip, hj, show ¬ k.val + (n1 + 2) ≤ n1 + 1 by omega, hsub]
-      have hB := pathSum_succ_eq B 0 ⟨j.val - (n1 + 1), by omega⟩
-      rw [Matrix.one_apply_ne (fun h => Nat.ne_of_lt (by omega : 0 < j.val - (n1 + 1))
-        (congrArg Fin.val h)), zero_add] at hB
-      rw [h1, zero_add, h2, hB]
-      simp only [mulPathSum, Matrix.of_apply, n1, hi, hj, ↓reduceDIte]
-      have hlast : (⟨i.val, by omega⟩ : Fin (n1 + 2)) = Fin.last (n1 + 1) :=
-        Fin.ext (by simpa using hip)
-      rw [hlast, pathSum_diag A, one_mul]
-    · have h2 : ∑ k : Fin (n2 + 1), (A.mul B).edgeMatrix i ⟨k.val + (n1 + 2), by omega⟩ *
-          mulPathSum A B ⟨k.val + (n1 + 2), by omega⟩ j = 0 :=
-        Finset.sum_eq_zero fun k _ => by
-          rw [edgeMatrix_mul]
-          simp [n1, hi, hip, show ¬ k.val + (n1 + 2) ≤ n1 + 1 by omega]
-      have h1 : ∑ k : Fin (n1 + 2), (A.mul B).edgeMatrix i ⟨k.val, by omega⟩ *
-          mulPathSum A B ⟨k.val, by omega⟩ j =
-          (∑ k : Fin (n1 + 2), A.edgeMatrix ⟨i.val, by omega⟩ k *
-            A.pathSum k (Fin.last (n1 + 1))) * B.pathSum 0 ⟨j.val - (n1 + 1), by omega⟩ := by
-        rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [edgeMatrix_mul]
-        simp [mulPathSum, n1, hi, hj, show k.val ≤ n1 + 1 by omega, mul_assoc]
-      have hA := congrFun (congrFun (one_add_edgeMatrix_mul_pathSum A) ⟨i.val, by omega⟩)
-        (Fin.last (n1 + 1))
-      rw [Matrix.add_apply,
-        Matrix.one_apply_ne (fun h => hip (by simpa using congrArg Fin.val h)),
-        zero_add, Matrix.mul_apply] at hA
-      rw [h2, add_zero, h1, hA]
-      simp [mulPathSum, n1, hi, hj]
-
-private theorem mulPathSum_fixpoint_right [Fintype X] (A B : GeneralNoncommABP R X)
-    (i j : Fin ((A.mul B).inner + 2)) (hi : ¬ i.val ≤ A.inner + 1) :
-    (1 + (A.mul B).edgeMatrix * mulPathSum A B) i j = mulPathSum A B i j := by
-  let n1 := A.inner
-  let n2 := B.inner
-  have hinner : (A.mul B).inner = n1 + n2 + 1 := rfl
-  rw [Matrix.add_apply, Matrix.mul_apply, sum_fin_mul_split n1 n2 hinner]
-  have h1 : ∑ k : Fin (n1 + 2), (A.mul B).edgeMatrix i ⟨k.val, by omega⟩ *
-      mulPathSum A B ⟨k.val, by omega⟩ j = 0 :=
-    Finset.sum_eq_zero fun k _ => by
-      rw [edgeMatrix_eq_zero_of_le _ i ⟨k.val, by omega⟩ (Fin.mk_le_mk.mpr (by omega)), zero_mul]
-  rw [h1, zero_add]
-  by_cases hj : j.val ≤ n1 + 1
-  · have hij : i ≠ j := fun h => hi (h ▸ hj)
-    have h2 : ∑ k : Fin (n2 + 1), (A.mul B).edgeMatrix i ⟨k.val + (n1 + 2), by omega⟩ *
-        mulPathSum A B ⟨k.val + (n1 + 2), by omega⟩ j = 0 :=
-      Finset.sum_eq_zero fun k _ => by
-        simp [mulPathSum, n1, show ¬ k.val + (n1 + 2) ≤ n1 + 1 by omega, hj]
-    rw [Matrix.one_apply_ne hij, h2, add_zero]
-    simp [mulPathSum, n1, hi, hj]
-  · have h2 : ∑ k : Fin (n2 + 1), (A.mul B).edgeMatrix i ⟨k.val + (n1 + 2), by omega⟩ *
-        mulPathSum A B ⟨k.val + (n1 + 2), by omega⟩ j =
-        ∑ k : Fin (n2 + 1),
-          B.edgeMatrix ⟨i.val - (n1 + 1), by omega⟩ ⟨k.val + 1, by omega⟩ *
-            B.pathSum ⟨k.val + 1, by omega⟩ ⟨j.val - (n1 + 1), by omega⟩ :=
-      Finset.sum_congr rfl fun k _ => by
-        rw [edgeMatrix_mul]
-        have hsub : k.val + (n1 + 2) - (n1 + 1) = k.val + 1 := by omega
-        simp [mulPathSum, n1, hi, hj, show n1 + 1 ≤ k.val + (n1 + 2) by omega,
-          show ¬ k.val + (n1 + 2) ≤ n1 + 1 by omega, hsub]
-    rw [matrix_one_apply_congr (n := (A.mul B).inner + 2) (m := n2 + 2)
-        (i := i) (j := j) (i' := ⟨i.val - (n1 + 1), by omega⟩)
-        (j' := ⟨j.val - (n1 + 1), by omega⟩)
-        (show i.val = j.val ↔ i.val - (n1 + 1) = j.val - (n1 + 1) by omega), h2,
-      pathSum_succ_eq B ⟨i.val - (n1 + 1), by omega⟩ ⟨j.val - (n1 + 1), by omega⟩]
-    simp [mulPathSum, n1, hi, hj]
+    rw [Matrix.add_apply,
+      embedMat_strictUpperTri (mulLeftIdx_strictMono A.inner B.inner)
+        (A.varWeight_eq_zero x) i j hji,
+      embedMat_strictUpperTri (mulRightIdx_strictMono A.inner B.inner)
+        (B.varWeight_eq_zero x) i j hji, add_zero]
 
 theorem polynomial_mul [Fintype X] (A B : GeneralNoncommABP R X) :
     (A.mul B).polynomial = A.polynomial * B.polynomial := by
-  have hfix : 1 + (A.mul B).edgeMatrix * mulPathSum A B = mulPathSum A B := by
+  let ι₁ := mulLeftIdx A.inner B.inner
+  let ι₂ := mulRightIdx A.inner B.inner
+  have h1m := mulLeftIdx_strictMono A.inner B.inner
+  have h2m := mulRightIdx_strictMono A.inner B.inner
+  have hE₁ := embedMat_strictUpperTri h1m (edgeMatrix_eq_zero_of_le A)
+  have hE₂ := embedMat_strictUpperTri h2m (edgeMatrix_eq_zero_of_le B)
+  let p : Fin (A.inner + B.inner + 1 + 2) := ⟨A.inner + 1, by omega⟩
+  have hpL : ι₁ (Fin.last (A.inner + 1)) = p := Fin.ext rfl
+  have hpR : ι₂ 0 = p := Fin.ext (by simp [ι₂, mulRightIdx, p])
+  have h21 : embedMat ι₂ B.edgeMatrix * embedMat ι₁ A.edgeMatrix = 0 := by
     ext i j
-    by_cases hi : i.val ≤ A.inner + 1
-    · exact mulPathSum_fixpoint_left A B i j hi
-    · exact mulPathSum_fixpoint_right A B i j hi
-  rw [polynomial, ← eq_pathSum_of_eq_one_add_mul (A.mul B) hfix]
-  dsimp only [mulPathSum, Matrix.of_apply]
-  have hsub : A.inner + B.inner + 1 + 1 - (A.inner + 1) = B.inner + 1 := by omega
-  simp only [Fin.val_zero, Nat.zero_le, Fin.val_last, mul,
-    show ¬ A.inner + B.inner + 1 + 1 ≤ A.inner + 1 by omega, ↓reduceDIte, hsub]
-  rfl
+    rw [Matrix.mul_apply, Matrix.zero_apply]
+    refine Finset.sum_eq_zero fun k _ => ?_
+    by_cases hk : k.val < A.inner + 1
+    · rw [embedMat_apply_of_not_mem_right B.edgeMatrix i (mulRightIdx_not_mem _ _ hk), zero_mul]
+    · by_cases hkp : k.val = A.inner + 1
+      · obtain rfl : k = p := Fin.ext hkp
+        by_cases hj : j.val ≤ A.inner + 1
+        · rw [hE₁ p j (Fin.mk_le_mk.mpr hj), mul_zero]
+        · rw [embedMat_apply_of_not_mem_right A.edgeMatrix p (mulLeftIdx_not_mem _ _ hj), mul_zero]
+      · rw [embedMat_apply_of_not_mem_left A.edgeMatrix (mulLeftIdx_not_mem _ _ (by omega)) j,
+          mul_zero]
+  have hpath : (A.mul B).pathSum =
+      (∑ r ∈ Finset.range (A.inner + B.inner + 1 + 2), (embedMat ι₁ A.edgeMatrix) ^ r) *
+        (∑ r ∈ Finset.range (A.inner + B.inner + 1 + 2), (embedMat ι₂ B.edgeMatrix) ^ r) := by
+    change ∑ r ∈ Finset.range (A.inner + B.inner + 1 + 2), (A.mul B).edgeMatrix ^ r = _
+    rw [edgeMatrix_combine A B (A.mul B) ι₁ ι₂ rfl (fun _ => rfl)]
+    exact strictUpperTri_geomSum_add_of_mul_eq_zero (by omega) hE₁ hE₂ h21
+  change (A.mul B).pathSum (0 : Fin (A.inner + B.inner + 1 + 2))
+      (Fin.last (A.inner + B.inner + 1 + 1)) = _
+  rw [hpath, Matrix.mul_apply, Finset.sum_eq_single p]
+  · have hL0 : ι₁ 0 = 0 := Fin.ext rfl
+    have hRlast : ι₂ (Fin.last (B.inner + 1)) = Fin.last (A.inner + B.inner + 1 + 1) :=
+      Fin.ext (by simp only [ι₂, mulRightIdx, Fin.val_last]; omega)
+    rw [← hL0, ← hpL, geomSum_embedMat_apply_eq h1m.injective (by omega)
+        (edgeMatrix_eq_zero_of_le A),
+      hpL, ← hpR, ← hRlast, geomSum_embedMat_apply_eq h2m.injective (by omega)
+        (edgeMatrix_eq_zero_of_le B)]
+    rfl
+  · intro k _ hkp
+    have hkp' : k.val ≠ A.inner + 1 := fun h => hkp (Fin.ext h)
+    by_cases hk : k.val < A.inner + 1
+    · rw [geomSum_embedMat_apply_ne_of_not_mem h2m.injective _
+        (Fin.ne_of_lt (Fin.mk_lt_mk.mpr (by simp only [Fin.val_last]; omega)))
+        (Or.inl (mulRightIdx_not_mem _ _ hk)), mul_zero]
+    · rw [geomSum_embedMat_apply_ne_of_not_mem h1m.injective _
+        (Fin.ne_of_lt (Fin.lt_def.mpr (by simp only [Fin.val_zero]; omega)))
+        (Or.inr (mulLeftIdx_not_mem _ _ (by omega))), zero_mul]
+  · exact fun h => absurd (Finset.mem_univ _) h
 
 /-- Homogenized layered `NoncommABP R X d` extracting the degree-`d` homogeneous component of a
 `GeneralNoncommABP R X` for `d ≥ 1`. -/
@@ -3010,50 +2156,11 @@ section GeneralAndFormula
 
 variable {K : Type*} [Field K]
 
-/-- Constant term computed by summing constant-weight path powers `0 .. A.inner + 1` from source
-`0` to sink `Fin.last (A.inner + 1)` in a `GeneralNoncommABP`. -/
-@[expose] def generalConstTerm {R X : Type*} [CommRing R] (A : GeneralNoncommABP R X) : R :=
-  (∑ r ∈ Finset.range (A.inner + 2), A.constWeight ^ r) 0 (Fin.last (A.inner + 1))
-
-private theorem coeff_one_mul_eq {R X : Type*} [CommRing R] (a b : FreeAlgebra R X) :
-    coeff (1 : FreeMonoid X) (a * b) = coeff (1 : FreeMonoid X) a * coeff (1 : FreeMonoid X) b := by
-  rw [FreeAlgebra.coeff_mul]
-  simp only [FreeMonoid.toList_one, List.length_nil, zero_add, Finset.range_one,
-    Finset.sum_singleton, List.take_nil, List.drop_nil]
-  rfl
-
-private theorem coeff_one_pow_entry {R X : Type*} [CommRing R] [Fintype X]
-    (A : GeneralNoncommABP R X) (r : ℕ) (i j : Fin (A.inner + 2)) :
-    coeff (1 : FreeMonoid X) ((A.edgeMatrix ^ r) i j) = (A.constWeight ^ r) i j := by
-  induction r generalizing i j with
-  | zero =>
-    by_cases hij : i = j
-    · subst hij
-      simp [FreeAlgebra.coeff_one]
-    · simp [Matrix.one_apply_ne hij]
-  | succ r ih =>
-    rw [pow_succ, pow_succ, Matrix.mul_apply, Matrix.mul_apply, map_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [coeff_one_mul_eq, ih i k]
-    congr 1
-    rw [GeneralNoncommABP.edgeMatrix.eq_1, Matrix.of_apply, GeneralNoncommABP.edge.eq_1,
-      map_add, FreeAlgebra.coeff_algebraMap, Finsupp.single_eq_same, map_sum]
-    have hlin0 : ∑ x : X, coeff (1 : FreeMonoid X) (A.varWeight x k j • ι R x) = 0 := by
-      refine Finset.sum_eq_zero fun x _ => ?_
-      rw [map_smul, FreeAlgebra.coeff_ι, Finsupp.single_eq_of_ne]
-      · simp
-      · intro h
-        have hlen := congrArg (fun w : FreeMonoid X => w.toList.length) h
-        simp at hlen
-    rw [hlin0, add_zero]
-
-private theorem coeff_generalPolynomial_one {R X : Type*} [CommRing R] [Fintype X]
+private theorem coeff_generalPolynomial_one {R X : Type*} [CommSemiring R] [Fintype X]
     (A : GeneralNoncommABP R X) :
-    coeff (1 : FreeMonoid X) A.polynomial = generalConstTerm A := by
-  rw [GeneralNoncommABP.polynomial, GeneralNoncommABP.pathSum, Matrix.sum_apply, map_sum]
-  dsimp only [generalConstTerm]
-  rw [Matrix.sum_apply]
-  refine Finset.sum_congr rfl fun r _ => coeff_one_pow_entry A r 0 (Fin.last (A.inner + 1))
+    coeff (1 : FreeMonoid X) A.polynomial = A.constClosure 0 (Fin.last (A.inner + 1)) := by
+  have h := congrFun (congrFun (A.coeff_pathSum_eq_stepProd []) 0) (Fin.last (A.inner + 1))
+  simpa [GeneralNoncommABP.polynomial, GeneralNoncommABP.stepProd] using h
 
 private theorem coeff_mul_eq_zero_of_length_gt {R X : Type*} [CommRing R]
     {a b : FreeAlgebra R X} {ra rb : ℕ}
@@ -3113,132 +2220,58 @@ private theorem coeff_generalPolynomial_eq_zero_of_gt {R X : Type*} [CommRing R]
   have hr_le : r ≤ A.inner + 1 := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
   exact coeff_pow_edgeMatrix_eq_zero_of_gt A r 0 (Fin.last (A.inner + 1)) w (by omega)
 
-private theorem eq_zero_of_forall_coeff {R X : Type*} [CommSemiring R] {f : FreeAlgebra R X}
-    (hf : ∀ w : FreeMonoid X, coeff w f = 0) : f = 0 := by
-  have h0 : equivMonoidAlgebraFreeMonoid f = 0 := by
-    ext w
-    rw [← coeff_def w f, hf w]
-    rfl
-  exact equivMonoidAlgebraFreeMonoid.map_eq_zero_iff.mp h0
-
 private theorem eq_zero_of_coeff_ofFn {R X : Type*} [CommSemiring R] {k : ℕ}
     {f : FreeAlgebra R X} (hf : f.IsHomogeneous k)
-    (hcoeff : ∀ u : Fin k → X, coeff (FreeMonoid.ofFn u) f = 0) : f = 0 := by
-  refine eq_zero_of_forall_coeff fun w => ?_
-  by_cases hw : w.toList.length = k
-  · have hweq : w = FreeMonoid.ofFn (fun i : Fin k => w.toList[i.val]'(by omega)) := by
-      have hl : w.toList = List.ofFn (fun i : Fin k => w.toList[i.val]'(by omega)) :=
-        List.ext_getElem (by simp [hw]) fun i h1 h2 => by simp
-      calc w = { toList := w.toList } := (FreeMonoid.ofList_toList w).symm
-        _ = FreeMonoid.ofFn (fun i : Fin k => w.toList[i.val]'(by omega)) :=
-          congrArg (fun xs : List X => ({ toList := xs } : FreeMonoid X)) hl
-    rw [hweq]
-    exact hcoeff _
-  · exact hf.coeff_eq_zero hw
+    (hcoeff : ∀ u : Fin k → X, coeff (FreeMonoid.ofFn u) f = 0) : f = 0 :=
+  FreeAlgebra.ext_coeff fun w => by
+    rw [map_zero]
+    by_cases hw : w.toList.length = k
+    · obtain ⟨u, rfl⟩ := FreeMonoid.exists_ofFn_eq w hw
+      exact hcoeff u
+    · exact hf.coeff_eq_zero hw
 
-private def localConstClosure {R X : Type*} [CommSemiring R] (A : GeneralNoncommABP R X) :
-    Matrix (Fin (A.inner + 2)) (Fin (A.inner + 2)) R :=
-  ∑ r ∈ Finset.range (A.inner + 2), A.constWeight ^ r
-
-private theorem localConstClosure_eq {R X : Type*} [CommSemiring R] (A : GeneralNoncommABP R X) :
-    localConstClosure A = A.constClosure :=
-  (GeneralNoncommABP.constClosure.eq_1 A).symm
-
-private theorem midIdx_eq_mk {R X : Type*} [CommSemiring R] (A : GeneralNoncommABP R X)
-    (i : Fin A.inner) :
-    (⟨i.val + 1, by omega⟩ : Fin (A.inner + 2)) = A.midIdx i :=
-  Fin.ext (A.midIdx_val i).symm
-
-private def generalToLayered {R X : Type*} [CommSemiring R] (A : GeneralNoncommABP R X) :
-    (d : ℕ) → 1 ≤ d → NoncommABP R X d
-  | 0, hd => absurd hd (by omega)
-  | 1, _ =>
-    { width := fun _ => 1
-      width_zero := rfl
-      width_deg := rfl
-      weight := fun _ x _ _ =>
-        (localConstClosure A * A.varWeight x * localConstClosure A) 0 (Fin.last (A.inner + 1)) }
-  | m + 2, _ =>
-    { width := fun k => if k = 0 ∨ k = m + 2 then 1 else A.inner
-      width_zero := by simp
-      width_deg := by simp
-      weight := fun k x =>
-        if hk0 : k = 0 then
-          Matrix.of fun _ j =>
-            (localConstClosure A * A.varWeight x) 0
-              ⟨(Fin.cast (by simp [hk0]) j : Fin A.inner).val + 1, by omega⟩
-        else if hklast : k = m + 1 then
-          Matrix.of fun i _ =>
-            (localConstClosure A * A.varWeight x * localConstClosure A)
-              ⟨(Fin.cast (by simp [hklast]) i : Fin A.inner).val + 1, by omega⟩
-              (Fin.last (A.inner + 1))
-        else if hklt : k < m + 1 then
-          Matrix.of fun i j =>
-            (localConstClosure A * A.varWeight x)
-              ⟨(Fin.cast (ite_eq_right_iff.mpr (fun h => absurd h (by omega))) i :
-                Fin A.inner).val + 1, by omega⟩
-              ⟨(Fin.cast (ite_eq_right_iff.mpr (fun h => absurd h (by omega))) j :
-                Fin A.inner).val + 1, by omega⟩
-        else 0 }
-
-private theorem generalToLayered_eq_toNoncommABP {R X : Type*} [CommSemiring R]
-    (A : GeneralNoncommABP R X) (d : ℕ) (hd : 1 ≤ d) :
-    generalToLayered A d hd = A.toNoncommABP d hd := by
-  cases d with
-  | zero => exact absurd hd (by omega)
-  | succ d =>
-    cases d with
-    | zero =>
-      rw [generalToLayered, GeneralNoncommABP.toNoncommABP.eq_2]
-      simp only [localConstClosure_eq]
-    | succ m =>
-      rw [generalToLayered, GeneralNoncommABP.toNoncommABP.eq_3]
-      simp only [localConstClosure_eq, midIdx_eq_mk]
+private theorem general_polynomial_eq_zero_iff {R X : Type*} [CommRing R] [Fintype X]
+    (A : GeneralNoncommABP R X) :
+    A.polynomial = 0 ↔
+      A.constClosure 0 (Fin.last (A.inner + 1)) = 0 ∧
+        ∀ m < A.inner + 1, (A.toNoncommABP (m + 1) (Nat.succ_pos m)).polynomial = 0 := by
+  constructor
+  · intro hzero
+    refine ⟨by rw [← coeff_generalPolynomial_one, hzero, map_zero], fun m _ =>
+      FreeAlgebra.ext_coeff fun w => by
+        rw [map_zero]
+        by_cases hw : w.toList.length = m + 1
+        · rw [A.coeff_polynomial_toNoncommABP (Nat.succ_pos m) w hw, hzero, map_zero]
+        · exact (A.toNoncommABP (m + 1) (Nat.succ_pos m)).isHomogeneous_polynomial.coeff_eq_zero hw⟩
+  · rintro ⟨hc0, hdeg⟩
+    refine FreeAlgebra.ext_coeff fun w => ?_
+    rw [map_zero]
+    by_cases hw0 : w.toList.length = 0
+    · have hw1 : w = 1 :=
+        (FreeMonoid.ofList_toList w).symm.trans
+          (congrArg FreeMonoid.ofList (List.length_eq_zero_iff.mp hw0))
+      rw [hw1, coeff_generalPolynomial_one, hc0]
+    · by_cases hwle : w.toList.length ≤ A.inner + 1
+      · have hm : w.toList.length - 1 < A.inner + 1 := by omega
+        rw [← A.coeff_polynomial_toNoncommABP (d := w.toList.length - 1 + 1)
+          (Nat.succ_pos _) w (by omega), hdeg _ hm, map_zero]
+      · exact coeff_generalPolynomial_eq_zero_of_gt A (by omega)
 
 /-- **Raz–Shpilka deterministic PIT** for unlayered non-homogeneous `GeneralNoncommABP K (Fin n)`.
 Checks constant-term vanishing and homogenized layered PIT across degrees `1 .. A.inner + 1`. -/
 def razShpilkaGeneralIsZero [DecidableEq K] {n : ℕ}
     (A : GeneralNoncommABP K (Fin n)) : Bool :=
-  decide (generalConstTerm A = 0) &&
-    ((List.range (A.inner + 1)).map (· + 1)).all (fun d =>
-      if hd : 1 ≤ d then razShpilkaIsZero (generalToLayered A d hd) else true)
+  decide (A.constClosure 0 (Fin.last (A.inner + 1)) = 0) &&
+    (List.range (A.inner + 1)).all (fun m =>
+      razShpilkaIsZero (A.toNoncommABP (m + 1) (Nat.succ_pos m)))
 
 /-- **General non-commutative ABP PIT correctness**: `razShpilkaGeneralIsZero A = true` if and
 only if `A.polynomial = 0`, over every field `[Field K] [DecidableEq K]`. -/
 theorem razShpilkaGeneralIsZero_eq_true_iff [DecidableEq K] {n : ℕ}
     (A : GeneralNoncommABP K (Fin n)) :
     razShpilkaGeneralIsZero A = true ↔ A.polynomial = 0 := by
-  simp only [razShpilkaGeneralIsZero, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
-    List.mem_map, List.mem_range]
-  constructor
-  · rintro ⟨hc0, hlayers⟩
-    refine eq_zero_of_forall_coeff fun w => ?_
-    by_cases hw0 : w.toList.length = 0
-    · have hw1 : w = 1 := by
-        rw [← FreeMonoid.ofList_toList w, List.length_eq_zero_iff.mp hw0]
-        rfl
-      rw [hw1, coeff_generalPolynomial_one, hc0]
-    · by_cases hwle : w.toList.length ≤ A.inner + 1
-      · set d := w.toList.length
-        have hd : 1 ≤ d := Nat.pos_of_ne_zero hw0
-        have hmem := hlayers d ⟨d - 1, by omega, by omega⟩
-        simp only [hd, ↓reduceDIte] at hmem
-        have hlayer0 : (generalToLayered A d hd).polynomial = 0 :=
-          (razShpilkaIsZero_eq_true_iff (generalToLayered A d hd)).mp hmem
-        rw [generalToLayered_eq_toNoncommABP] at hlayer0
-        rw [← A.coeff_polynomial_toNoncommABP hd w rfl, hlayer0, map_zero]
-      · exact coeff_generalPolynomial_eq_zero_of_gt A (by omega)
-  · intro hzero
-    refine ⟨?_, ?_⟩
-    · rw [← coeff_generalPolynomial_one, hzero, map_zero]
-    · rintro d ⟨j, _, rfl⟩
-      have hd : 1 ≤ j + 1 := Nat.succ_pos j
-      simp only [hd, ↓reduceDIte]
-      rw [razShpilkaIsZero_eq_true_iff, generalToLayered_eq_toNoncommABP]
-      refine eq_zero_of_coeff_ofFn (A.toNoncommABP (j + 1) hd).isHomogeneous_polynomial
-        fun u => ?_
-      have hlen : (FreeMonoid.ofFn u).toList.length = j + 1 := by simp [FreeMonoid.ofFn]
-      rw [A.coeff_polynomial_toNoncommABP hd _ hlen, hzero, map_zero]
+  rw [general_polynomial_eq_zero_iff]
+  simp [razShpilkaGeneralIsZero, razShpilkaIsZero_eq_true_iff]
 
 /-- **Raz–Shpilka deterministic equivalence test** for unlayered non-homogeneous
 `GeneralNoncommABP K (Fin n)` of possibly different inner sizes. -/
@@ -3566,16 +2599,16 @@ theorem polynomial_reverse {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d :
   rwa [hsuf_eq] at hpre
 
 /-- Layer width schedule for forward spanning-basis compression `forwardCompress`. -/
-@[expose] def forwardWidth [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) (k : ℕ) : ℕ :=
+private def forwardWidth [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) (k : ℕ) : ℕ :=
   if k = 0 then 1 else if k = d then 1 else (razShpilkaLayerAt A k).1.length
 
 /-- Target vertex index in `A` for layer `m` of `forwardCompress`. -/
-@[expose] def forwardTarget [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
+private def forwardTarget [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (m : ℕ) (j : ℕ) : ℕ :=
   if m = 0 ∨ m = d then 0 else (razShpilkaLayerAt A m).1.getD j 0
 
 /-- Edge weight helper for `forwardCompress`. -/
-@[expose] def forwardWeight [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
+private def forwardWeight [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (k : ℕ) (x : Fin n) (i : Fin (forwardWidth A k)) (j : Fin (forwardWidth A (k + 1))) : K :=
   if _hk : k < d then
     let tgt := forwardTarget A (k + 1) j.val
@@ -3594,7 +2627,7 @@ theorem polynomial_reverse {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d :
 /-- Forward spanning-basis compression of `A`: eliminates redundant prefix states layer by layer
 using `razShpilkaLayerAt`, preserving `polynomial` while making every layer `k < d` linearly
 independent. -/
-@[expose] def forwardCompress [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
+def forwardCompress [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
     NoncommABP K (Fin n) d where
   width := forwardWidth A
   width_zero := by simp [forwardWidth]
@@ -3755,7 +2788,7 @@ private theorem forwardCompress_linearIndependent_pre [DecidableEq K] {n d : ℕ
 /-- Constructive Nisan-optimal minimization of a layered homogeneous `NoncommABP K (Fin n) d`:
 runs forward spanning-basis compression, reverses, compresses prefixes (which are original
 suffixes), and reverses back. -/
-@[expose] def minimizeNoncommABP [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
+def minimizeNoncommABP [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
     NoncommABP K (Fin n) d :=
   if _ : 1 ≤ d then (forwardCompress (forwardCompress A).reverse).reverse else A
 
@@ -3897,46 +2930,30 @@ private theorem rank_mul_eq_width_of_linearIndependent {K R C : Type*} [Field K]
     Submodule.map_top, Matrix.finrank_range_mulVecLin]
   exact hrP
 
+private theorem injective_mulVecLin_coeff_of_li {n k w : ℕ}
+    {f : Fin w → FreeAlgebra K (Fin n)} (hli : LinearIndependent K f)
+    (hhom : ∀ l, (f l).IsHomogeneous k) :
+    Function.Injective (Matrix.of fun (u : Fin k → Fin n) (l : Fin w) =>
+      coeff (FreeMonoid.ofFn u) (f l)).mulVecLin := fun c₁ c₂ hc => by
+  have hc0 : (Matrix.of fun (u : Fin k → Fin n) (l : Fin w) =>
+      coeff (FreeMonoid.ofFn u) (f l)).mulVecLin (c₁ - c₂) = 0 := by
+    rw [map_sub, hc, sub_self]
+  have hzero := eq_zero_of_coeff_ofFn
+    (FreeAlgebra.IsHomogeneous.sum _ _ fun l _ => FreeAlgebra.IsHomogeneous.smul _ (hhom l))
+    fun u => by
+      simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, map_sum, map_smul,
+        smul_eq_mul, mul_comm] using congrFun hc0 u
+  funext l
+  exact sub_eq_zero.mp (Fintype.linearIndependent_iff.mp hli (c₁ - c₂) hzero l)
+
 private theorem nisanMatrix_rank_eq_of_li {n d k : ℕ} {M : NoncommABP K (Fin n) d}
     (hkd : k + (d - k) = d) (hpre : LinearIndependent K (M.pre k))
     (hsuf : LinearIndependent K (M.suf k (d - k))) :
     (nisanMatrix k (d - k) M.polynomial).rank = M.width k := by
   rw [M.nisanMatrix_eq_mul k (d - k) hkd]
-  refine rank_mul_eq_width_of_linearIndependent _ _ ?_ ?_
-  · intro c₁ c₂ hc
-    have hc0 : (Matrix.of fun (u : Fin k → Fin n) (l : Fin (M.width k)) =>
-        coeff (FreeMonoid.ofFn u) (M.pre k l)).mulVecLin (c₁ - c₂) = 0 := by
-      rw [map_sub, hc, sub_self]
-    have hhom : (∑ l : Fin (M.width k), (c₁ - c₂) l • M.pre k l).IsHomogeneous k :=
-      FreeAlgebra.IsHomogeneous.sum _ _ fun l _ =>
-        FreeAlgebra.IsHomogeneous.smul _ (M.isHomogeneous_pre k l)
-    have hcoeff : ∀ u : Fin k → Fin n,
-        coeff (FreeMonoid.ofFn u) (∑ l : Fin (M.width k), (c₁ - c₂) l • M.pre k l) = 0 := by
-      intro u
-      have hu := congrFun hc0 u
-      simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, map_sum, map_smul,
-        smul_eq_mul, mul_comm] using hu
-    have hzero := eq_zero_of_coeff_ofFn hhom hcoeff
-    funext l
-    exact sub_eq_zero.mp ((linearIndependent_iff'.mp hpre) Finset.univ (c₁ - c₂) hzero l
-      (Finset.mem_univ _))
-  · intro c₁ c₂ hc
-    have hc0 : (Matrix.of fun (l : Fin (M.width k)) (v : Fin (d - k) → Fin n) =>
-        coeff (FreeMonoid.ofFn v) (M.suf k (d - k) l))ᵀ.mulVecLin (c₁ - c₂) = 0 := by
-      rw [map_sub, hc, sub_self]
-    have hhom : (∑ l : Fin (M.width k), (c₁ - c₂) l • M.suf k (d - k) l).IsHomogeneous (d - k) :=
-      FreeAlgebra.IsHomogeneous.sum _ _ fun l _ =>
-        FreeAlgebra.IsHomogeneous.smul _ (M.isHomogeneous_suf k (d - k) l)
-    have hcoeff : ∀ v : Fin (d - k) → Fin n,
-        coeff (FreeMonoid.ofFn v) (∑ l : Fin (M.width k), (c₁ - c₂) l • M.suf k (d - k) l) = 0 := by
-      intro v
-      have hv := congrFun hc0 v
-      simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
-        map_sum, map_smul, smul_eq_mul, mul_comm] using hv
-    have hzero := eq_zero_of_coeff_ofFn hhom hcoeff
-    funext l
-    exact sub_eq_zero.mp ((linearIndependent_iff'.mp hsuf) Finset.univ (c₁ - c₂) hzero l
-      (Finset.mem_univ _))
+  exact rank_mul_eq_width_of_linearIndependent _ _
+    (injective_mulVecLin_coeff_of_li hpre (M.isHomogeneous_pre k))
+    (injective_mulVecLin_coeff_of_li hsuf (M.isHomogeneous_suf k (d - k)))
 
 private theorem reverse_pre_rev {R X : Type*} [CommRing R] [Fintype X] {d k m : ℕ}
     (A : NoncommABP R X d) (hk : k ≤ d) (hdk : d - k = m)
@@ -3951,19 +2968,6 @@ private theorem reverse_suf_rev {R X : Type*} [CommRing R] [Fintype X] {d m k₂
     A.reverse.suf k₂ m i = (A.pre m i').rev := by
   subst hk
   exact reverse_suf_eq_rev_pre A m hm i i' hi
-
-private theorem rank_pos_of_entry_ne_zero {K R C : Type*} [Field K]
-    [Finite C] (M : Matrix R C K) (r : R) (c : C) (hrc : M r c ≠ 0) :
-    0 < M.rank := by
-  classical
-  have := Fintype.ofFinite C
-  have hnz : M.mulVecLin (Pi.single c 1) r ≠ 0 := by
-    simp [hrc]
-  have hnt : Nontrivial (LinearMap.range M.mulVecLin) :=
-    ⟨⟨⟨M.mulVecLin (Pi.single c 1), LinearMap.mem_range_self _ _⟩, 0,
-      fun h => hnz (congrFun (congrArg Subtype.val h) r)⟩⟩
-  rw [← Matrix.finrank_range_mulVecLin]
-  exact Module.finrank_pos_iff.mpr hnt
 
 private theorem forwardCompress_linearIndependent_suf [DecidableEq K] {n d : ℕ}
     (B : NoncommABP K (Fin n) d) {m : ℕ} (hm0 : 0 < m) (hmd : m < d)
@@ -4041,73 +3045,33 @@ theorem minimizeNoncommABP_width_eq_rank_mid [DecidableEq K] {n d : ℕ}
     exact hB1_pre.comp _ (Fin.cast_injective _)
   exact (nisanMatrix_rank_eq_of_li (by omega) hM_pre hM_suf).symm
 
-private theorem rank_nisanMatrix_boundary_eq_one {n d : ℕ} (A : NoncommABP K (Fin n) d)
-    (hne : A.polynomial ≠ 0) {k : ℕ} (hk : k = 0 ∨ k = d) :
-    (nisanMatrix k (d - k) A.polynomial).rank = 1 := by
-  have hne_coeff : ∃ u : Fin d → Fin n, coeff (FreeMonoid.ofFn u) A.polynomial ≠ 0 := by
-    by_contra h0
-    push Not at h0
-    exact hne (eq_zero_of_coeff_ofFn A.isHomogeneous_polynomial h0)
-  obtain ⟨u, hu⟩ := hne_coeff
-  rcases hk with rfl | rfl
-  · rw [Nat.sub_zero]
-    have hle : (nisanMatrix 0 d A.polynomial).rank ≤ 1 := by
-      simpa [A.width_zero] using A.rank_nisanMatrix_le_width 0 d (zero_add d)
-    have hpos : 0 < (nisanMatrix 0 d A.polynomial).rank := by
-      have hu_eq : FreeMonoid.ofFn (Fin.elim0 : Fin 0 → Fin n) * FreeMonoid.ofFn u =
-          FreeMonoid.ofFn u := by simp [FreeMonoid.ofFn]
-      exact rank_pos_of_entry_ne_zero _ Fin.elim0 u (by simpa [nisanMatrix_apply, hu_eq] using hu)
-    omega
-  · rw [Nat.sub_self]
-    have hle : (nisanMatrix k 0 A.polynomial).rank ≤ 1 := by
-      simpa [A.width_deg] using A.rank_nisanMatrix_le_width k 0 (add_zero k)
-    have hpos : 0 < (nisanMatrix k 0 A.polynomial).rank := by
-      have hu_eq : FreeMonoid.ofFn u * FreeMonoid.ofFn (Fin.elim0 : Fin 0 → Fin n) =
-          FreeMonoid.ofFn u := by simp [FreeMonoid.ofFn]
-      exact rank_pos_of_entry_ne_zero _ u Fin.elim0 (by simpa [nisanMatrix_apply, hu_eq] using hu)
-    omega
-
 theorem minimizeNoncommABP_width_eq_rank [DecidableEq K] {n d : ℕ}
     (A : NoncommABP K (Fin n) d) (hne : A.polynomial ≠ 0) {k : ℕ} (hk : k ≤ d) :
     (minimizeNoncommABP A).width k = (nisanMatrix k (d - k) A.polynomial).rank := by
   by_cases hk0 : k = 0
   · subst hk0
-    rw [(minimizeNoncommABP A).width_zero, rank_nisanMatrix_boundary_eq_one A hne (Or.inl rfl)]
+    rw [(minimizeNoncommABP A).width_zero, Nat.sub_zero,
+      rank_nisanMatrix_zero_left A.isHomogeneous_polynomial hne]
   · by_cases hkd : k = d
     · subst hkd
-      rw [(minimizeNoncommABP A).width_deg, rank_nisanMatrix_boundary_eq_one A hne (Or.inr rfl)]
+      rw [(minimizeNoncommABP A).width_deg, Nat.sub_self,
+        rank_nisanMatrix_zero_right A.isHomogeneous_polynomial hne]
     · exact minimizeNoncommABP_width_eq_rank_mid A (by omega) (Nat.pos_of_ne_zero hk0) (by omega)
 
 theorem minimizeNoncommABP_size_le [DecidableEq K] {n d : ℕ}
     (A B : NoncommABP K (Fin n) d) (hpoly : B.polynomial = A.polynomial) :
     (minimizeNoncommABP A).size ≤ B.size := by
-  simp only [NoncommABP.size]
   refine Finset.sum_le_sum fun k hk => ?_
   have hkd : k ≤ d := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-  by_cases hne : A.polynomial = 0
-  · by_cases hd0 : d = 0
-    · subst hd0
-      have hk0 : k = 0 := by omega
-      subst hk0
-      rw [(minimizeNoncommABP A).width_zero, B.width_zero]
-    · have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd0
-      by_cases hk0 : k = 0
-      · subst hk0
-        rw [(minimizeNoncommABP A).width_zero, B.width_zero]
-      · by_cases hk_d : k = d
-        · subst hk_d
-          rw [(minimizeNoncommABP A).width_deg, B.width_deg]
-        · have hmid := minimizeNoncommABP_width_eq_rank_mid A hd1 (Nat.pos_of_ne_zero hk0)
-            (by omega)
-          rw [hne] at hmid
-          have h0 : nisanMatrix k (d - k) (0 : FreeAlgebra K (Fin n)) = 0 := by
-            ext u v
-            rw [nisanMatrix_apply, map_zero]
-            rfl
-          rw [h0, Matrix.rank_zero] at hmid
-          omega
-  · rw [minimizeNoncommABP_width_eq_rank A hne hkd, ← hpoly]
-    exact B.rank_nisanMatrix_le_width k (d - k) (by omega)
+  by_cases hk0 : k = 0
+  · subst hk0
+    rw [(minimizeNoncommABP A).width_zero, B.width_zero]
+  · by_cases hk_d : k = d
+    · subst hk_d
+      rw [(minimizeNoncommABP A).width_deg, B.width_deg]
+    · rw [minimizeNoncommABP_width_eq_rank_mid A (by omega) (Nat.pos_of_ne_zero hk0) (by omega),
+        ← hpoly]
+      exact B.rank_nisanMatrix_le_width k (d - k) (by omega)
 
 /-- **Constructive Nisan optimality**: for every `A : NoncommABP K (Fin n) d` (whether nonzero or
 identically zero), `(minimizeNoncommABP A).size` attains the exact minimum size among all
@@ -4791,7 +3755,7 @@ theorem NoncommABPData.polynomial_toNoncommABP_ofNoncommABP {p n d : ℕ}
     rfl
 
 /-- Single dot-product transition entry `(k, C, j, a, x)` for `NoncommABPData p`. -/
-@[expose] def NoncommABPData.transEntry {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
+private def NoncommABPData.transEntry {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
     (k : ℕ) (C : List (List (ZMod p))) (j a x : ℕ) : ZMod p :=
   (List.range (D.widths.getD k 0)).foldl
     (fun acc l =>
@@ -4799,36 +3763,27 @@ theorem NoncommABPData.polynomial_toNoncommABP_ofNoncommABP {p n d : ℕ}
         ((((D.weights.getD k []).getD x []).getD l []).getD j 0))
     0
 
-/-- Row of per-variable transition entries for `(j, a)` on `NoncommABPData p`. -/
-@[expose] def NoncommABPData.transRowPair {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
-    (k : ℕ) (C : List (List (ZMod p))) (j a : ℕ) : List (ZMod p) :=
-  (List.range D.numVars).map fun x => D.transEntry k C j a x
-
-/-- Transition row (flattened across active basis rows and variables) for sink vertex `j`. -/
-@[expose] def NoncommABPData.transRowJ {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
-    (k r : ℕ) (C : List (List (ZMod p))) (j : ℕ) : List (ZMod p) :=
-  (List.range r).flatMap fun a => D.transRowPair k C j a
-
 /-- List-level transition rows for `NoncommABPData p` at layer `k → k + 1`. -/
-@[expose] def razShpilkaDataTransitionRows {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
+private def razShpilkaDataTransitionRows {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
     (k r : ℕ) (C : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (List.range (D.widths.getD (k + 1) 0)).map fun j => D.transRowJ k r C j
+  (List.range (D.widths.getD (k + 1) 0)).map fun j =>
+    (List.range r).flatMap fun a =>
+      (List.range D.numVars).map fun x => D.transEntry k C j a x
 
 /-- One Raz–Shpilka layer transition step on `NoncommABPData p`. -/
-@[expose] def razShpilkaDataStep {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
+private def razShpilkaDataStep {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
     (st : List ℕ × List (List (ZMod p))) (k : ℕ) : List ℕ × List (List (ZMod p)) :=
   basisReduce (st.1.length * D.numVars) (razShpilkaDataTransitionRows D k st.1.length st.2)
 
 /-- Raz–Shpilka PIT decision procedure directly on serialized `NoncommABPData p`. -/
-@[expose] def razShpilkaDataIsZero {p : ℕ} [Fact p.Prime] (D : NoncommABPData p) : Bool :=
+def razShpilkaDataIsZero {p : ℕ} [Fact p.Prime] (D : NoncommABPData p) : Bool :=
   D.checkWellFormed &&
     ((List.range D.degree).foldl (razShpilkaDataStep D) ([0], [[1]])).1.isEmpty
 
 private theorem razShpilkaDataTransitionRows_eq {p : ℕ} [Fact p.Prime] {D : NoncommABPData p}
     (hD : D.WellFormed) {k : ℕ} (_hk : k < D.degree) (r : ℕ) (C : List (List (ZMod p))) :
     razShpilkaDataTransitionRows D k r C = razShpilkaTransitionRows D.toNoncommABP k r C := by
-  dsimp only [razShpilkaDataTransitionRows, NoncommABPData.transRowJ,
-    NoncommABPData.transRowPair, NoncommABPData.transEntry, razShpilkaTransitionRows]
+  dsimp only [razShpilkaDataTransitionRows, NoncommABPData.transEntry, razShpilkaTransitionRows]
   refine range_map_congr (D.width_toNoncommABP_eq hD (k + 1)).symm fun j hj_lt => ?_
   have hj' : j < D.toNoncommABP.width (k + 1) := (D.width_toNoncommABP_eq hD (k + 1)).symm ▸ hj_lt
   refine List.flatMap_congr fun a _ => List.map_congr_left fun x hx => ?_
@@ -4934,7 +3889,7 @@ private theorem razShpilkaDataStep_polyTime :
       (encProd (encProd (encNoncommABPData p)
         (encProd (encList encUnary) (encList (encList (encZMod p))))) encUnary)
       (encProd encUnary (encZModMat p)) := by
-    polytime [razShpilkaDataTransitionRows, NoncommABPData.transRowJ, NoncommABPData.transRowPair]
+    polytime [razShpilkaDataTransitionRows]
   have hres := (basisReduce_polyTime (p := p)).comp' harg
   exact hres
 
@@ -5019,11 +3974,11 @@ polynomials. -/
     P.lhs.toNoncommABP.polynomial = P.rhs.toNoncommABP.polynomial }
 
 /-- Layer width function for the difference `P.lhs - P.rhs`. -/
-@[expose] def NoncommABPPairData.subWidthAt {p : ℕ} (P : NoncommABPPairData p) (k : ℕ) : ℕ :=
+private def NoncommABPPairData.subWidthAt {p : ℕ} (P : NoncommABPPairData p) (k : ℕ) : ℕ :=
   if (k == 0) || (k == P.degree) then 1 else P.lhsWidths.getD k 0 + P.rhsWidths.getD k 0
 
 /-- `k = 0` case of `NoncommABPPairData.subEntry`. -/
-@[expose] def NoncommABPPairData.subEntryZero {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
+private def NoncommABPPairData.subEntryZero {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
     (x i j : ℕ) : ZMod p :=
   let wA1 := P.lhsWidths.getD 1 0
   let valA := (((P.lhsWeights.getD 0 []).getD x []).getD i []).getD j 0
@@ -5033,7 +3988,7 @@ polynomials. -/
   else -(((P.rhsWeights.getD 0 []).getD x []).getD 0 []).getD (j - wA1) 0
 
 /-- `0 < k` case of `NoncommABPPairData.subEntry`. -/
-@[expose] def NoncommABPPairData.subEntryPos {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
+private def NoncommABPPairData.subEntryPos {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
     (k x i j : ℕ) : ZMod p :=
   let wA := P.lhsWidths.getD k 0
   let wA1 := P.lhsWidths.getD (k + 1) 0
@@ -5045,35 +4000,23 @@ polynomials. -/
   else if j < wA1 then 0 else valB
 
 /-- Edge entry `(k, x, i, j)` for the difference `P.lhs - P.rhs` (`1 ≤ P.degree`). -/
-@[expose] def NoncommABPPairData.subEntry {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
+private def NoncommABPPairData.subEntry {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
     (k x i j : ℕ) : ZMod p :=
   if k == 0 then P.subEntryZero x i j else P.subEntryPos k x i j
 
-/-- One row of difference weights `(k, x, i)` for `NoncommABPPairData.subData`. -/
-@[expose] def NoncommABPPairData.subRow {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
-    (k x i : ℕ) : List (ZMod p) :=
-  (List.range (P.subWidthAt (k + 1))).map fun j => P.subEntry k x i j
-
-/-- One variable matrix of difference weights `(k, x)` for `NoncommABPPairData.subData`. -/
-@[expose] def NoncommABPPairData.subMat {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
-    (k x : ℕ) : List (List (ZMod p)) :=
-  (List.range (P.subWidthAt k)).map fun i => P.subRow k x i
-
-/-- One layer of difference weights `k` for `NoncommABPPairData.subData`. -/
-@[expose] def NoncommABPPairData.subLayer {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
-    (k : ℕ) : List (List (List (ZMod p))) :=
-  (List.range P.numVars).map fun x => P.subMat k x
-
 /-- Serialized difference ABP `P.lhs - P.rhs` for `1 ≤ P.degree`. -/
-@[expose] def NoncommABPPairData.subData {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
+private def NoncommABPPairData.subData {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
     NoncommABPData p where
   numVars := P.numVars
   degree := P.degree
   widths := (List.range (P.degree + 1)).map P.subWidthAt
-  weights := (List.range P.degree).map fun k => P.subLayer k
+  weights := (List.range P.degree).map fun k =>
+    (List.range P.numVars).map fun x =>
+      (List.range (P.subWidthAt k)).map fun i =>
+        (List.range (P.subWidthAt (k + 1))).map fun j => P.subEntry k x i j
 
 /-- Deterministic polynomial-time equivalence checker on `NoncommABPPairData p`. -/
-@[expose] def razShpilkaDataEquiv {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) : Bool :=
+def razShpilkaDataEquiv {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) : Bool :=
   P.lhs.checkWellFormed && P.rhs.checkWellFormed &&
     if P.degree == 0 then true else razShpilkaDataIsZero P.subData
 
@@ -5092,8 +4035,7 @@ private theorem subData_wellFormed {p : ℕ} [Fact p.Prime] {P : NoncommABPPairD
     have hlayer : P.subData.weights.getD k [] = (List.range P.numVars).map fun x =>
         (List.range (P.subWidthAt k)).map fun i =>
           (List.range (P.subWidthAt (k + 1))).map fun j => P.subEntry k x i j := by
-      dsimp only [NoncommABPPairData.subData, NoncommABPPairData.subLayer,
-        NoncommABPPairData.subMat, NoncommABPPairData.subRow]
+      dsimp only [NoncommABPPairData.subData]
       exact getD_range_map_lt _ _ hk'
     have hwk : P.subData.widths.getD k 0 = P.subWidthAt k := by
       dsimp only [NoncommABPPairData.subData]
@@ -5108,92 +4050,56 @@ private theorem subData_wellFormed {p : ℕ} [Fact p.Prime] {P : NoncommABPPairD
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp hr
     simp
 
-private theorem subData_step_eq {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p}
-    (hd : 1 ≤ P.degree) (hL : P.lhs.WellFormed) (hR : P.rhs.WellFormed)
-    {k : ℕ} (hk : k < P.degree) (st : List ℕ × List (List (ZMod p))) :
-    razShpilkaDataStep P.subData st k =
-      razShpilkaStep (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd) st k := by
+private theorem polynomial_subData {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p}
+    (hd : 1 ≤ P.degree) (hL : P.lhs.WellFormed) (hR : P.rhs.WellFormed) :
+    P.subData.toNoncommABP.polynomial =
+      (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd).polynomial := by
   have hsub_wf := subData_wellFormed hd hL hR
-  dsimp only [razShpilkaDataStep, razShpilkaStep]
-  congr 1
-  rw [razShpilkaDataTransitionRows_eq hsub_wf hk]
-  dsimp only [razShpilkaTransitionRows]
   have hw_dat : ∀ m ≤ P.degree, P.subData.toNoncommABP.width m = P.subWidthAt m := fun m hm => by
     rw [P.subData.width_toNoncommABP_eq hsub_wf m]
     exact getD_range_map_lt _ _ (Nat.lt_succ_of_le hm)
-  have hw_sub : ∀ m ≤ P.degree,
-      P.subData.toNoncommABP.width m = (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd).width m := by
-    intro m hm
-    rw [hw_dat m hm]
+  refine noncommABP_polynomial_eq_of_eq_on P.subData.toNoncommABP
+    (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd) (fun m hm => ?_)
+    (fun k hk x l hlD hlS j hjD hjS => ?_)
+  · rw [hw_dat m hm]
     change P.subWidthAt m = subWidth P.lhs.toNoncommABP P.rhs.toNoncommABP m
     dsimp only [subWidth, NoncommABPPairData.subWidthAt]
     rw [P.lhs.width_toNoncommABP_eq hL m, P.rhs.width_toNoncommABP_eq hR m]
-    by_cases hm0 : m = 0 <;> by_cases hmd : m = P.degree <;> simp [hm0, hmd, NoncommABPPairData.lhs,
-      NoncommABPPairData.rhs]
-  refine range_map_congr (hw_sub (k + 1) hk) fun j hj_sub => ?_
-  have hj_lt : j < (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd).width (k + 1) :=
-    hw_sub (k + 1) hk ▸ hj_sub
-  refine List.flatMap_congr fun a _ => List.map_congr_left fun x hx => ?_
-  have hx_lt : x < P.numVars := List.mem_range.mp hx
-  simp only [hj_lt, hj_sub, show x < P.lhs.numVars from hx_lt,
-    show x < P.subData.numVars from hx_lt, ↓reduceDIte]
-  refine range_foldl_congr (hw_sub k (Nat.le_of_lt hk)) 0 fun acc l hl_sub => ?_
-  have hl_lt : l < (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd).width k :=
-    hw_sub k (Nat.le_of_lt hk) ▸ hl_sub
-  simp only [hl_lt, hl_sub, ↓reduceDIte]
-  congr 2
-  have hk_w : P.subData.toNoncommABP.weight k ⟨x, hx_lt⟩ ⟨l, hl_sub⟩ ⟨j, hj_sub⟩ =
-      P.subEntry k x l j := by
-    change (((P.subData.weights.getD k []).getD x []).getD l []).getD j 0 = _
-    dsimp only [NoncommABPPairData.subData, NoncommABPPairData.subLayer,
-      NoncommABPPairData.subMat, NoncommABPPairData.subRow]
-    rw [getD_range_map_lt _ _ hk, getD_range_map_lt _ _ hx_lt,
-      getD_range_map_lt _ _ (hw_dat k (Nat.le_of_lt hk) ▸ hl_sub),
-      getD_range_map_lt _ _ (hw_dat (k + 1) hk ▸ hj_sub)]
-  rw [hk_w]
-  change _ = subWeight P.lhs.toNoncommABP P.rhs.toNoncommABP hd k ⟨x, hx_lt⟩ ⟨l, hl_lt⟩ ⟨j, hj_lt⟩
-  dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
-    NoncommABPPairData.subEntryPos, subWeight, NoncommABPData.toNoncommABP, Matrix.of_apply]
-  by_cases hk0 : k = 0
-  · subst hk0
-    have hl1 : l < P.subWidthAt 0 := hw_dat 0 (Nat.zero_le _) ▸ hl_sub
-    have hl0 : l = 0 := Nat.lt_one_iff.mp (by simpa [NoncommABPPairData.subWidthAt] using hl1)
-    subst hl0
-    by_cases hd1 : P.degree = 1
-    · have hj1 : j < P.subWidthAt 1 := hw_dat 1 hk ▸ hj_sub
-      have hj0 : j = 0 := Nat.lt_one_iff.mp
-        (by simpa [NoncommABPPairData.subWidthAt, hd1] using hj1)
-      subst hj0
-      simp [hd1, NoncommABPPairData.lhs, NoncommABPPairData.rhs]
-    · simp [beq_false_of_ne hd1, hd1, Ne.symm hd1, NoncommABPData.widthAt,
-        NoncommABPPairData.lhs, NoncommABPPairData.rhs]
-  · by_cases hkd : k + 1 = P.degree
-    · have hj1 : j < P.subWidthAt (k + 1) := hw_dat (k + 1) hk ▸ hj_sub
-      have hj0 : j = 0 := Nat.lt_one_iff.mp
-        (by simpa [NoncommABPPairData.subWidthAt, hkd] using hj1)
-      subst hj0
-      simp [hk0, beq_false_of_ne hk0, hkd, Nat.ne_of_lt hk, NoncommABPData.widthAt,
-        NoncommABPPairData.lhs, NoncommABPPairData.rhs]
-    · simp [hk0, beq_false_of_ne hk0, hkd, beq_false_of_ne hkd, Nat.ne_of_lt hk,
-        Nat.lt_of_le_of_ne hk hkd, NoncommABPData.widthAt,
-        NoncommABPPairData.lhs, NoncommABPPairData.rhs]
-
-private theorem subData_layers_eq {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p}
-    (hd : 1 ≤ P.degree) (hL : P.lhs.WellFormed) (hR : P.rhs.WellFormed) :
-    (List.range P.degree).foldl (razShpilkaDataStep P.subData) ([0], [[1]]) =
-      razShpilkaLayers (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd) := by
-  have hprefix : ∀ t ≤ P.degree,
-      (List.range t).foldl (razShpilkaDataStep P.subData) ([0], [[1]]) =
-        (List.range t).foldl (razShpilkaStep (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd))
-          ([0], [[1]]) := by
-    intro t ht
-    induction t with
-    | zero => rfl
-    | succ t ih =>
-      simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      rw [ih (Nat.le_of_lt ht)]
-      exact subData_step_eq hd hL hR ht _
-  exact hprefix P.degree le_rfl
+    by_cases hm0 : m = 0 <;> by_cases hmd : m = P.degree <;>
+      simp [hm0, hmd, NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+  · have hk' : k < P.degree := hk
+    have hx' : x.val < P.numVars := x.isLt
+    have hk_w : P.subData.toNoncommABP.weight k x ⟨l, hlD⟩ ⟨j, hjD⟩ = P.subEntry k x.val l j := by
+      change (((P.subData.weights.getD k []).getD x.val []).getD l []).getD j 0 = _
+      dsimp only [NoncommABPPairData.subData]
+      rw [getD_range_map_lt _ _ hk', getD_range_map_lt _ _ hx',
+        getD_range_map_lt _ _ (hw_dat k (Nat.le_of_lt hk') ▸ hlD),
+        getD_range_map_lt _ _ (hw_dat (k + 1) hk' ▸ hjD)]
+    rw [hk_w]
+    change _ = subWeight P.lhs.toNoncommABP P.rhs.toNoncommABP hd k ⟨x.val, hx'⟩ ⟨l, hlS⟩ ⟨j, hjS⟩
+    dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
+      NoncommABPPairData.subEntryPos, subWeight, NoncommABPData.toNoncommABP, Matrix.of_apply]
+    by_cases hk0 : k = 0
+    · subst hk0
+      have hl0 : l = 0 := Nat.lt_one_iff.mp
+        (by simpa [NoncommABPPairData.subWidthAt, hw_dat 0 (Nat.zero_le _)] using hlD)
+      subst hl0
+      by_cases hd1 : P.degree = 1
+      · have hj0 : j = 0 := Nat.lt_one_iff.mp
+          (by simpa [NoncommABPPairData.subWidthAt, hd1, hw_dat 1 hk'] using hjD)
+        subst hj0
+        simp [hd1, NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+      · simp [beq_false_of_ne hd1, hd1, Ne.symm hd1, NoncommABPData.widthAt,
+          NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+    · by_cases hkd : k + 1 = P.degree
+      · have hj0 : j = 0 := Nat.lt_one_iff.mp
+          (by rw [hw_dat (k + 1) hk'] at hjD; simpa [NoncommABPPairData.subWidthAt, hkd] using hjD)
+        subst hj0
+        simp [hk0, beq_false_of_ne hk0, hkd, Nat.ne_of_lt hk', NoncommABPData.widthAt,
+          NoncommABPPairData.lhs, NoncommABPPairData.rhs]
+      · simp [hk0, beq_false_of_ne hk0, hkd, beq_false_of_ne hkd, Nat.ne_of_lt hk',
+          Nat.lt_of_le_of_ne hk' hkd, NoncommABPData.widthAt,
+          NoncommABPPairData.lhs, NoncommABPPairData.rhs]
 
 theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
     razShpilkaDataEquiv P = true ↔ P ∈ NoncommABPEquiv p := by
@@ -5210,22 +4116,16 @@ theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABP
     exact ⟨fun ⟨hL, hR⟩ => ⟨hL, hR, (hpoly P.lhs hd0).trans (hpoly P.rhs hd0).symm⟩,
       fun ⟨hL, hR, _⟩ => ⟨hL, hR⟩⟩
   · have hd1 : 1 ≤ P.degree := Nat.pos_of_ne_zero hd0
-    simp only [beq_false_of_ne hd0, Bool.false_eq_true, ↓reduceIte]
-    have hfold_eq : ∀ (hL : P.lhs.WellFormed) (hR : P.rhs.WellFormed),
-        razShpilkaDataIsZero P.subData =
-          razShpilkaIsZero (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd1) := fun hL hR => by
-      have hwf := subData_wellFormed hd1 hL hR
-      simp only [razShpilkaDataIsZero, P.subData.checkWellFormed_eq_true_iff.mpr hwf,
-        Bool.true_and, razShpilkaIsZero]
-      exact congrArg (fun st => st.1.isEmpty) (subData_layers_eq hd1 hL hR)
+    simp only [beq_false_of_ne hd0, Bool.false_eq_true, ↓reduceIte,
+      razShpilkaDataIsZero_eq_true_iff]
     constructor
-    · rintro ⟨⟨hL, hR⟩, hzero⟩
-      rw [hfold_eq hL hR, razShpilkaIsZero_eq_true_iff] at hzero
+    · rintro ⟨⟨hL, hR⟩, _, hzero⟩
+      rw [polynomial_subData hd1 hL hR] at hzero
       erw [polynomial_sub, sub_eq_zero] at hzero
       exact ⟨hL, hR, hzero⟩
     · rintro ⟨hL, hR, heq⟩
-      refine ⟨⟨hL, hR⟩, ?_⟩
-      rw [hfold_eq hL hR, razShpilkaIsZero_eq_true_iff]
+      refine ⟨⟨hL, hR⟩, subData_wellFormed hd1 hL hR, ?_⟩
+      rw [polynomial_subData hd1 hL hR]
       erw [polynomial_sub, sub_eq_zero]
       exact heq
 
@@ -5233,8 +4133,7 @@ private theorem razShpilkaDataEquiv_polyTime :
     ComputableInPolyTime (razShpilkaDataEquiv (p := p))
       (encNoncommABPPairData p) encBool := by
   polytime [razShpilkaDataEquiv, NoncommABPPairData.lhs, NoncommABPPairData.rhs,
-    NoncommABPPairData.subData, NoncommABPPairData.subLayer, NoncommABPPairData.subMat,
-    NoncommABPPairData.subRow, NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
+    NoncommABPPairData.subData, NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
     NoncommABPPairData.subEntryPos, NoncommABPPairData.subWidthAt]
 
 /-- **Complexity certification for layered non-commutative ABP equivalence**: for each fixed prime
@@ -5355,106 +4254,68 @@ section GeneralAlgorithms
 variable {p : ℕ} [Fact p.Prime]
 
 /-- Zero `m × m` matrix over `ZMod p`. -/
-@[expose] def matZeroData (p : ℕ) [Fact p.Prime] (m : ℕ) : List (List (ZMod p)) :=
+private def matZeroData (p : ℕ) [Fact p.Prime] (m : ℕ) : List (List (ZMod p)) :=
   List.replicate m (List.replicate m 0)
 
-/-- Row `i` of the `m × m` identity matrix over `ZMod p`. -/
-@[expose] def matIdRowData (p : ℕ) [Fact p.Prime] (m i : ℕ) : List (ZMod p) :=
-  (List.range m).map fun j => if i == j then 1 else 0
-
 /-- `m × m` identity matrix over `ZMod p`. -/
-@[expose] def matIdData (p : ℕ) [Fact p.Prime] (m : ℕ) : List (List (ZMod p)) :=
-  (List.range m).map fun i => matIdRowData p m i
-
-/-- Entrywise sum of two length-`m` rows over `ZMod p`. -/
-@[expose] def matAddRowData (p : ℕ) [Fact p.Prime] (m : ℕ)
-    (r₁ r₂ : List (ZMod p)) : List (ZMod p) :=
-  (List.range m).map fun j => r₁.getD j 0 + r₂.getD j 0
+private def matIdData (p : ℕ) [Fact p.Prime] (m : ℕ) : List (List (ZMod p)) :=
+  (List.range m).map fun i => (List.range m).map fun j => if i == j then 1 else 0
 
 /-- Entrywise sum of two `m × m` matrices over `ZMod p`. -/
-@[expose] def matAddData (p : ℕ) [Fact p.Prime] (m : ℕ)
+private def matAddData (p : ℕ) [Fact p.Prime] (m : ℕ)
     (A B : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (List.range m).map fun i => matAddRowData p m (A.getD i []) (B.getD i [])
+  (List.range m).map fun i =>
+    (List.range m).map fun j => (A.getD i []).getD j 0 + (B.getD i []).getD j 0
 
 /-- Entry `(i, j)` of the `m × m` matrix product `A * B` over `ZMod p`. -/
-@[expose] def matMulEntryData (p : ℕ) [Fact p.Prime] (m : ℕ)
+private def matMulEntryData (p : ℕ) [Fact p.Prime] (m : ℕ)
     (A B : List (List (ZMod p))) (i j : ℕ) : ZMod p :=
   (List.range m).foldl (fun acc k => acc + (A.getD i []).getD k 0 * (B.getD k []).getD j 0) 0
 
-/-- Row `i` of the `m × m` matrix product `A * B` over `ZMod p`. -/
-@[expose] def matMulRowData (p : ℕ) [Fact p.Prime] (m : ℕ)
-    (A B : List (List (ZMod p))) (i : ℕ) : List (ZMod p) :=
-  (List.range m).map fun j => matMulEntryData p m A B i j
-
 /-- `m × m` matrix product `A * B` over `ZMod p`. -/
-@[expose] def matMulData (p : ℕ) [Fact p.Prime] (m : ℕ)
+private def matMulData (p : ℕ) [Fact p.Prime] (m : ℕ)
     (A B : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (List.range m).map fun i => matMulRowData p m A B i
+  (List.range m).map fun i => (List.range m).map fun j => matMulEntryData p m A B i j
 
 /-- One Horner iteration `T ↦ I + C * T` for computing the nilpotent closure `∑ r < m, C^r`. -/
-@[expose] def constClosureStep (p : ℕ) [Fact p.Prime] (m : ℕ)
+private def constClosureStep (p : ℕ) [Fact p.Prime] (m : ℕ)
     (C T : List (List (ZMod p))) (_k : ℕ) : List (List (ZMod p)) :=
   matAddData p m (matIdData p m) (matMulData p m C T)
 
 /-- Concrete nilpotent closure `∑ r < m, C ^ r` for an `m × m` matrix `C` over `ZMod p`. -/
-@[expose] def constClosureData (p : ℕ) [Fact p.Prime] (m : ℕ)
+private def constClosureData (p : ℕ) [Fact p.Prime] (m : ℕ)
     (C : List (List (ZMod p))) : List (List (ZMod p)) :=
   (List.range m).foldl (constClosureStep p m C) (matZeroData p m)
 
-/-- Row `0` (source layer transitions) of `A.toNoncommABP d` for `d ≥ 2`. -/
-@[expose] def generalLayerDataZeroMat (p : ℕ) [Fact p.Prime] (inner : ℕ)
-    (stepM : List (List (ZMod p))) : List (List (ZMod p)) :=
-  [(List.range inner).map fun j => (stepM.getD 0 []).getD (j + 1) 0]
-
-/-- Internal transition row `i` of `A.toNoncommABP d` for `1 ≤ k < d - 1`. -/
-@[expose] def generalLayerDataMidRow (p : ℕ) [Fact p.Prime] (inner : ℕ)
-    (stepM : List (List (ZMod p))) (i : ℕ) : List (ZMod p) :=
-  (List.range inner).map fun j => (stepM.getD (i + 1) []).getD (j + 1) 0
-
-/-- Internal transition matrix of `A.toNoncommABP d` for `1 ≤ k < d - 1`. -/
-@[expose] def generalLayerDataMidMat (p : ℕ) [Fact p.Prime] (inner : ℕ)
-    (stepM : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (List.range inner).map fun i => generalLayerDataMidRow p inner stepM i
-
-/-- Final transition matrix (layer `d - 1`) of `A.toNoncommABP d` for `d ≥ 2`. -/
-@[expose] def generalLayerDataLastMat (p : ℕ) [Fact p.Prime] (inner : ℕ)
-    (lastM : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (List.range inner).map fun i => [(lastM.getD (i + 1) []).getD (inner + 1) 0]
-
 /-- Transition matrix at layer `k` for variable `x` in the degree-`d` homogenization of a
 general ABP with precomputed `stepM = T * V_x` and `lastM = T * V_x * T`. -/
-@[expose] def generalLayerDataMat (p : ℕ) [Fact p.Prime] (inner d k : ℕ)
+private def generalLayerDataMat (p : ℕ) [Fact p.Prime] (inner d k : ℕ)
     (stepM lastM : List (List (ZMod p))) : List (List (ZMod p)) :=
   if d == 1 then
     [[(lastM.getD 0 []).getD (inner + 1) 0]]
   else if k == 0 then
-    generalLayerDataZeroMat p inner stepM
+    [(List.range inner).map fun j => (stepM.getD 0 []).getD (j + 1) 0]
   else if k + 1 == d then
-    generalLayerDataLastMat p inner lastM
+    (List.range inner).map fun i => [(lastM.getD (i + 1) []).getD (inner + 1) 0]
   else
-    generalLayerDataMidMat p inner stepM
-
-/-- Layer-`k` variable-indexed transition table for the degree-`d` homogenization of a
-general ABP. -/
-@[expose] def generalToLayeredDataLayer (p : ℕ) [Fact p.Prime] (n inner d : ℕ)
-    (stepMats lastMats : List (List (List (ZMod p)))) (k : ℕ) : List (List (List (ZMod p))) :=
-  (List.range n).map fun x =>
-    generalLayerDataMat p inner d k (stepMats.getD x []) (lastMats.getD x [])
+    (List.range inner).map fun i =>
+      (List.range inner).map fun j => (stepM.getD (i + 1) []).getD (j + 1) 0
 
 /-- Concrete degree-`d` layered homogenization (`1 ≤ d`) from precomputed `stepMats` and
 `lastMats`. -/
-@[expose] def generalToLayeredData (p : ℕ) [Fact p.Prime] (n inner d : ℕ)
+private def generalToLayeredData (p : ℕ) [Fact p.Prime] (n inner d : ℕ)
     (stepMats lastMats : List (List (List (ZMod p)))) : NoncommABPData p where
   numVars := n
   degree := d
   widths := (List.range (d + 1)).map fun k => if (k == 0) || (k == d) then 1 else inner
   weights := (List.range d).map fun k =>
-    generalToLayeredDataLayer p n inner d stepMats lastMats k
+    (List.range n).map fun x =>
+      generalLayerDataMat p inner d k (stepMats.getD x []) (lastMats.getD x [])
 
 /-- **Native polynomial-time Raz–Shpilka PIT for general non-commutative ABPs** over
 `ZMod p`: checks strict upper triangularity, zero constant term via the nilpotent closure
 `T = ∑ r < N, C ^ r`, and layered Raz–Shpilka PIT for every positive degree `1 ≤ d ≤ inner + 1`. -/
-@[expose] def razShpilkaGeneralDataIsZero {p : ℕ} [Fact p.Prime]
+def razShpilkaGeneralDataIsZero {p : ℕ} [Fact p.Prime]
     (G : GeneralNoncommABPData p) : Bool :=
   let N := G.inner + 2
   let T := constClosureData p N G.constRows
@@ -5489,22 +4350,21 @@ private theorem matZeroData_entry {m i j : ℕ} :
 
 private theorem matAddData_shape (m : ℕ) (A B : List (List (ZMod p))) :
     (matAddData p m A B).length = m ∧ ∀ r ∈ matAddData p m A B, r.length = m := by
-  dsimp only [matAddData, matAddRowData]
+  dsimp only [matAddData]
   refine ⟨by simp, fun r hr => ?_⟩
-  rw [List.mem_map] at hr
-  obtain ⟨_, _, rfl⟩ := hr
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
   simp
 
 private theorem matAddData_entry {m : ℕ} (A B : List (List (ZMod p)))
     {i j : ℕ} (hi : i < m) (hj : j < m) :
     ((matAddData p m A B).getD i []).getD j 0 =
       (A.getD i []).getD j 0 + (B.getD i []).getD j 0 := by
-  dsimp only [matAddData, matAddRowData]
+  dsimp only [matAddData]
   rw [getD_range_map_lt _ _ hi, getD_range_map_lt _ _ hj]
 
 private theorem matIdData_entry {m i j : ℕ} (hi : i < m) (hj : j < m) :
     ((matIdData p m).getD i []).getD j 0 = if i = j then 1 else 0 := by
-  dsimp only [matIdData, matIdRowData]
+  dsimp only [matIdData]
   rw [getD_range_map_lt _ _ hi, getD_range_map_lt _ _ hj]
   simp
 
@@ -5512,7 +4372,7 @@ private theorem matMulData_entry {m : ℕ} (A B : List (List (ZMod p)))
     {i j : ℕ} (hi : i < m) (hj : j < m) :
     ((matMulData p m A B).getD i []).getD j 0 =
       ∑ k : Fin m, (A.getD i []).getD k.val 0 * (B.getD k.val []).getD j 0 := by
-  dsimp only [matMulData, matMulRowData, matMulEntryData]
+  dsimp only [matMulData, matMulEntryData]
   rw [getD_range_map_lt _ _ hi, getD_range_map_lt _ _ hj, sum_range_eq_foldl_zmod]
   exact Fin.sum_univ_eq_sum_range
     (fun k => (A.getD i []).getD k 0 * (B.getD k []).getD j 0) m |>.symm
@@ -5612,15 +4472,13 @@ private theorem generalToLayeredData_wellFormed (n inner : ℕ) {d : ℕ} (hd : 
     rw [getD_range_map_lt _ _ (Nat.lt_succ_self d)]
     simp
   · intro k hk
-    dsimp only [generalToLayeredData, generalToLayeredDataLayer] at hk ⊢
+    dsimp only [generalToLayeredData] at hk ⊢
     rw [getD_range_map_lt _ _ hk]
     refine ⟨by simp, fun M hM => ?_⟩
-    rw [List.mem_map] at hM
-    obtain ⟨x, _, rfl⟩ := hM
+    obtain ⟨x, _, rfl⟩ := List.mem_map.mp hM
     rw [getD_range_map_lt _ _ (by omega : k < d + 1),
       getD_range_map_lt _ _ (by omega : k + 1 < d + 1)]
-    dsimp only [generalLayerDataMat, generalLayerDataZeroMat, generalLayerDataMidMat,
-      generalLayerDataMidRow, generalLayerDataLastMat]
+    dsimp only [generalLayerDataMat]
     by_cases hd1 : d = 1
     · have hk0 : k = 0 := by omega
       subst hk0
@@ -5628,45 +4486,30 @@ private theorem generalToLayeredData_wellFormed (n inner : ℕ) {d : ℕ} (hd : 
     · have hbd1 : (d == 1) = false := beq_false_of_ne hd1
       by_cases hk0 : k = 0
       · subst hk0
-        have hk0d : (0 == d) = false := beq_false_of_ne (by omega)
-        have h1d : (1 == d) = false := beq_false_of_ne (Ne.symm hd1)
-        simp [hbd1, hk0d, h1d]
+        simp [hbd1, beq_false_of_ne (by omega : 0 ≠ d), beq_false_of_ne (Ne.symm hd1)]
       · have hbk0 : (k == 0) = false := beq_false_of_ne hk0
         have hkd : (k == d) = false := beq_false_of_ne (by omega)
         by_cases hk1d : k + 1 = d
         · simp [hbd1, hbk0, hkd, hk1d]
-        · have hbk1d : (k + 1 == d) = false := beq_false_of_ne hk1d
-          simp [hbd1, hbk0, hkd, hbk1d]
+        · simp [hbd1, hbk0, hkd, beq_false_of_ne hk1d]
 
 private theorem generalToLayeredData_width_eq (G : GeneralNoncommABPData p)
-    {d : ℕ} (hd : 1 ≤ d) :
-    let N := G.inner + 2
-    let T := constClosureData p N G.constRows
-    let stepMats := (List.range G.numVars).map fun y => matMulData p N T (G.varMats.getD y [])
-    let lastMats := (List.range G.numVars).map fun y => matMulData p N (stepMats.getD y []) T
-    ∀ k ≤ d, (generalToLayeredData p G.numVars G.inner d stepMats lastMats).toNoncommABP.width k =
+    (stepMats lastMats : List (List (List (ZMod p)))) {d : ℕ} (hd : 1 ≤ d) (k : ℕ) (hk : k ≤ d) :
+    (generalToLayeredData p G.numVars G.inner d stepMats lastMats).toNoncommABP.width k =
       (G.toGeneralNoncommABP.toNoncommABP d hd).width k := by
-  intro N T stepMats lastMats k hk
   set D := generalToLayeredData p G.numVars G.inner d stepMats lastMats
-  have hwf : D.WellFormed := generalToLayeredData_wellFormed G.numVars G.inner hd stepMats lastMats
-  rw [D.width_toNoncommABP_eq hwf k]
+  rw [D.width_toNoncommABP_eq (generalToLayeredData_wellFormed _ _ hd _ _) k]
   dsimp only [D, generalToLayeredData]
   rw [getD_range_map_lt _ _ (by omega : k < d + 1)]
   match d, hd with
-  | 1, _ =>
-    rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> rfl
+  | 1, _ => rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> rfl
   | m + 2, _ =>
     by_cases h0 : k = 0
-    · subst h0
-      rfl
+    · subst h0; rfl
     · by_cases hm : k = m + 2
-      · subst hm
-        simp [GeneralNoncommABP.toNoncommABP]
-      · have hb0 : (k == 0) = false := beq_false_of_ne h0
-        have hbm : (k == m + 2) = false := beq_false_of_ne hm
-        simp only [GeneralNoncommABP.toNoncommABP, h0, hm, hb0, hbm, or_self,
-          Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-        rfl
+      · subst hm; simp [GeneralNoncommABP.toNoncommABP]
+      · simp [GeneralNoncommABP.toNoncommABP, GeneralNoncommABPData.toGeneralNoncommABP,
+          h0, hm, beq_false_of_ne h0, beq_false_of_ne hm]
 
 private theorem generalToLayeredData_weight_eq_ge_two {G : GeneralNoncommABPData p}
     (hG : G.WellFormed) (m : ℕ) :
@@ -5684,7 +4527,7 @@ private theorem generalToLayeredData_weight_eq_ge_two {G : GeneralNoncommABPData
         (G.toGeneralNoncommABP.toNoncommABP (m + 2) hd).weight k x ⟨i, hiA⟩ ⟨j, hjA⟩ := by
   intro hd N T stepMats lastMats D k hk x i hiD hiA j hjD hjA
   change (((D.weights.getD k []).getD x.val []).getD i []).getD j 0 = _
-  dsimp only [D, generalToLayeredData, generalToLayeredDataLayer]
+  dsimp only [D, generalToLayeredData]
   rw [getD_range_map_lt _ _ hk, getD_range_map_lt _ _ x.isLt]
   have hbd1 : (m + 2 == 1) = false := beq_false_of_ne (by omega)
   by_cases hk0 : k = 0
@@ -5693,7 +4536,7 @@ private theorem generalToLayeredData_weight_eq_ge_two {G : GeneralNoncommABPData
     subst hi0
     have hjlt : j < G.inner := by
       simpa [GeneralNoncommABP.toNoncommABP, GeneralNoncommABPData.toGeneralNoncommABP] using hjA
-    dsimp only [generalLayerDataMat, generalLayerDataZeroMat, GeneralNoncommABP.toNoncommABP]
+    dsimp only [generalLayerDataMat, GeneralNoncommABP.toNoncommABP]
     simp only [hbd1, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, ↓reduceDIte, Matrix.of_apply,
       List.getD_cons_zero]
     rw [getD_range_map_lt _ _ hjlt]
@@ -5707,7 +4550,7 @@ private theorem generalToLayeredData_weight_eq_ge_two {G : GeneralNoncommABPData
     · subst hkm
       have hj0 : j = 0 := Nat.lt_one_iff.mp (by simpa [GeneralNoncommABP.toNoncommABP] using hjA)
       subst hj0
-      dsimp only [generalLayerDataMat, generalLayerDataLastMat, GeneralNoncommABP.toNoncommABP]
+      dsimp only [generalLayerDataMat, GeneralNoncommABP.toNoncommABP]
       simp only [hbd1, hbk0, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hk0,
         ↓reduceDIte, Matrix.of_apply]
       rw [getD_range_map_lt _ _ hilt, List.getD_cons_zero]
@@ -5717,8 +4560,7 @@ private theorem generalToLayeredData_weight_eq_ge_two {G : GeneralNoncommABPData
       have hjlt : j < G.inner := by
         simpa [GeneralNoncommABP.toNoncommABP, GeneralNoncommABPData.toGeneralNoncommABP,
           hkm] using hjA
-      dsimp only [generalLayerDataMat, generalLayerDataMidMat, generalLayerDataMidRow,
-        GeneralNoncommABP.toNoncommABP]
+      dsimp only [generalLayerDataMat, GeneralNoncommABP.toNoncommABP]
       simp only [hbd1, hbk0, hbk1d, Bool.false_eq_true, ↓reduceIte, hk0, hkm,
         show k < m + 1 by omega, ↓reduceDIte, Matrix.of_apply]
       rw [getD_range_map_lt _ _ hilt, getD_range_map_lt _ _ hjlt]
@@ -5736,126 +4578,21 @@ private theorem polynomial_generalToLayeredData {G : GeneralNoncommABPData p} (h
       (G.toGeneralNoncommABP.toNoncommABP d hd).polynomial := by
   intro N T stepMats lastMats
   set D := generalToLayeredData p G.numVars G.inner d stepMats lastMats
-  have hwf : D.WellFormed := generalToLayeredData_wellFormed G.numVars G.inner hd stepMats lastMats
   refine noncommABP_polynomial_eq_of_eq_on D.toNoncommABP (G.toGeneralNoncommABP.toNoncommABP d hd)
-    (generalToLayeredData_width_eq G hd) ?_
-  obtain rfl | ⟨m, rfl⟩ : d = 1 ∨ ∃ m, d = m + 2 := by
-    rcases eq_or_lt_of_le hd with h1 | hgt
-    · exact Or.inl h1.symm
-    · exact Or.inr ⟨d - 2, by omega⟩
-  · intro k hk x i hiD hiA j hjD hjA
-    have hk' : k < 1 := hk
-    have hk0 : k = 0 := by omega
-    subst hk0
-    have hi0 : i = 0 := by
-      have := D.width_toNoncommABP_eq hwf 0 ▸ hiD
-      dsimp only [D, generalToLayeredData] at this
-      rw [getD_range_map_lt _ _ (by omega : 0 < 2)] at this
-      simp at this
-      omega
-    have hj0 : j = 0 := by
-      have := D.width_toNoncommABP_eq hwf 1 ▸ hjD
-      dsimp only [D, generalToLayeredData] at this
-      rw [getD_range_map_lt _ _ (by omega : 1 < 2)] at this
-      simp at this
-      omega
-    subst hi0 hj0
+    (generalToLayeredData_width_eq G stepMats lastMats hd) ?_
+  obtain rfl | ⟨m, rfl⟩ : d = 1 ∨ ∃ m, d = m + 2 :=
+    (eq_or_lt_of_le hd).elim (fun h => Or.inl h.symm) (fun _ => Or.inr ⟨d - 2, by omega⟩)
+  · intro k hk x i _ hiA j _ hjA
+    obtain rfl : k = 0 := Nat.lt_one_iff.mp hk
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp hiA
+    obtain rfl : j = 0 := Nat.lt_one_iff.mp hjA
     have hx' : x.val < G.numVars := x.isLt
     change (((D.weights.getD 0 []).getD x.val []).getD 0 []).getD 0 0 = _
-    dsimp only [D, generalToLayeredData, generalToLayeredDataLayer, generalLayerDataMat,
-      GeneralNoncommABP.toNoncommABP]
-    rw [getD_range_map_lt _ _ (by omega : 0 < 1), getD_range_map_lt _ _ hx']
+    dsimp only [D, generalToLayeredData, generalLayerDataMat, GeneralNoncommABP.toNoncommABP]
+    rw [getD_range_map_lt _ _ Nat.zero_lt_one, getD_range_map_lt _ _ hx']
     simp only [beq_self_eq_true, ↓reduceIte]
     exact lastMats_apply hG ⟨x.val, hx'⟩ 0 (Fin.last (G.inner + 1))
   · exact generalToLayeredData_weight_eq_ge_two hG m
-
-omit [Fact p.Prime] in
-private theorem coeff_edgeMatrix_pow_eq_zero_of_gt {R X : Type*} [CommRing R] [Fintype X]
-    (A : GeneralNoncommABP R X) :
-    ∀ (r : ℕ) (i j : Fin (A.inner + 2)) (w : FreeMonoid X),
-      r < w.toList.length → coeff w ((A.edgeMatrix ^ r) i j) = 0 := by
-  intro r
-  induction r with
-  | zero =>
-    intro i j w hw
-    rw [pow_zero]
-    by_cases hij : i = j
-    · subst hij
-      rw [Matrix.one_apply_eq, FreeAlgebra.coeff_one, Finsupp.single_eq_of_ne]
-      intro h
-      subst h
-      simp at hw
-    · rw [Matrix.one_apply_ne hij, map_zero]
-  | succ r ih =>
-    intro i j w hw
-    rw [pow_succ, Matrix.mul_apply, map_sum]
-    refine Finset.sum_eq_zero fun m _ => ?_
-    rw [FreeAlgebra.coeff_mul]
-    refine Finset.sum_eq_zero fun k hk => ?_
-    have hk_le : k ≤ w.toList.length := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-    by_cases hkl : w.toList.length - k ≤ 1
-    · have hu : r < (FreeMonoid.ofList (w.toList.take k)).toList.length := by
-        simp [List.length_take, Nat.min_eq_left hk_le]
-        omega
-      rw [ih i m _ hu, zero_mul]
-    · have hv_len : 2 ≤ (FreeMonoid.ofList (w.toList.drop k)).toList.length := by
-        simp [List.length_drop]
-        omega
-      set v := FreeMonoid.ofList (w.toList.drop k)
-      have hv1 : (1 : FreeMonoid X) ≠ v := by
-        intro h
-        have hlen := congrArg (fun u : FreeMonoid X => u.toList.length) h
-        simp only [FreeMonoid.toList_one, List.length_nil] at hlen
-        omega
-      have hvx : ∀ x : X, FreeMonoid.of x ≠ v := fun x h => by
-        have hlen := congrArg (fun u : FreeMonoid X => u.toList.length) h
-        simp only [FreeMonoid.toList_of, List.length_singleton] at hlen
-        omega
-      have he : coeff v (A.edgeMatrix m j) = 0 := by
-        rw [GeneralNoncommABP.edgeMatrix.eq_1, Matrix.of_apply, GeneralNoncommABP.edge.eq_1,
-          map_add, FreeAlgebra.coeff_algebraMap, Finsupp.single_eq_of_ne hv1.symm, zero_add,
-          map_sum]
-        refine Finset.sum_eq_zero fun x _ => ?_
-        rw [map_smul, FreeAlgebra.coeff_ι, Finsupp.single_eq_of_ne (hvx x).symm, smul_zero]
-      rw [he, mul_zero]
-
-private theorem general_polynomial_eq_zero_iff {n : ℕ} (A : GeneralNoncommABP (ZMod p) (Fin n)) :
-    A.polynomial = 0 ↔
-      A.constClosure 0 (Fin.last (A.inner + 1)) = 0 ∧
-        ∀ m < A.inner + 1, (A.toNoncommABP (m + 1) (by omega)).polynomial = 0 := by
-  have hc1 : coeff (1 : FreeMonoid (Fin n)) A.polynomial =
-      A.constClosure 0 (Fin.last (A.inner + 1)) := by
-    rw [GeneralNoncommABP.polynomial.eq_1, GeneralNoncommABP.pathSum.eq_1,
-      GeneralNoncommABP.constClosure.eq_1, Matrix.sum_apply, Matrix.sum_apply, map_sum]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    exact coeff_one_pow_entry A r 0 (Fin.last (A.inner + 1))
-  constructor
-  · intro hzero
-    refine ⟨?_, fun m _ => ?_⟩
-    · rw [← hc1, hzero, map_zero]
-    · refine FreeAlgebra.ext_coeff fun w => ?_
-      rw [map_zero]
-      by_cases hw : w.toList.length = m + 1
-      · rw [A.coeff_polynomial_toNoncommABP (by omega) w hw, hzero, map_zero]
-      · exact (A.toNoncommABP (m + 1) (by omega)).isHomogeneous_polynomial.coeff_eq_zero hw
-  · rintro ⟨hc0, hdeg⟩
-    refine FreeAlgebra.ext_coeff fun w => ?_
-    rw [map_zero]
-    by_cases hw0 : w.toList.length = 0
-    · have hwl : w.toList = [] := List.length_eq_zero_iff.mp hw0
-      have hw1 : w = 1 := (FreeMonoid.ofList_toList w).symm.trans (congrArg FreeMonoid.ofList hwl)
-      rw [hw1, hc1, hc0]
-    · by_cases hwle : w.toList.length ≤ A.inner + 1
-      · have hm : w.toList.length - 1 < A.inner + 1 := by omega
-        have hlen : w.toList.length = (w.toList.length - 1) + 1 := by omega
-        have hpoly := hdeg (w.toList.length - 1) hm
-        rw [← A.coeff_polynomial_toNoncommABP (d := (w.toList.length - 1) + 1) (by omega) w hlen,
-          hpoly, map_zero]
-      · rw [GeneralNoncommABP.polynomial.eq_1, GeneralNoncommABP.pathSum.eq_1,
-          Matrix.sum_apply, map_sum]
-        refine Finset.sum_eq_zero fun r hr => ?_
-        have hr_lt : r < A.inner + 2 := Finset.mem_range.mp hr
-        exact coeff_edgeMatrix_pow_eq_zero_of_gt A r 0 (Fin.last (A.inner + 1)) w (by omega)
 
 /-- **Correctness of native general-ABP PIT**: `razShpilkaGeneralDataIsZero G = true` iff `G`
 is well-formed and computes the zero polynomial. -/
@@ -5927,7 +4664,7 @@ private theorem matMulData_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hB : ComputableInPolyTime B encIn (encZModMat p)) :
     ComputableInPolyTime (fun q => matMulData p (m q) (A q) (B q))
       encIn (encZModMat p) := by
-  polytime [matMulData, matMulRowData]
+  polytime [matMulData]
 
 @[local fun_prop]
 private theorem constClosureData_polyTime {α : Type} {encIn : α ↪ List Bool}
@@ -5941,7 +4678,7 @@ private theorem constClosureData_polyTime {α : Type} {encIn : α ↪ List Bool}
       (fun q : ((ℕ × List (List (ZMod p))) × List (List (ZMod p))) × ℕ =>
         constClosureStep p q.1.1.1 q.1.1.2 q.1.2 q.2)
       (encProd (encProd encPair (encZModMat p)) encUnary) (encZModMat p) := by
-    polytime [constClosureStep, matAddData, matAddRowData, matIdData, matIdRowData]
+    polytime [constClosureStep, matAddData, matIdData]
   let inv : (ℕ × List (List (ZMod p))) → List ℕ → List (List (ZMod p)) → Prop :=
     fun q _ T => T.length = q.1 ∧ ∀ r ∈ T, r.length = q.1
   have hbase : ComputableInPolyTime
@@ -5973,9 +4710,7 @@ private theorem generalToLayeredData_polyTime {α : Type} {encIn : α ↪ List B
     ComputableInPolyTime
       (fun q => generalToLayeredData p (n q) (inner q) (d q) (stepMats q) (lastMats q))
       encIn (encNoncommABPData p) := by
-  polytime [generalToLayeredData, generalToLayeredDataLayer, generalLayerDataMat,
-    generalLayerDataZeroMat, generalLayerDataMidMat, generalLayerDataMidRow,
-    generalLayerDataLastMat]
+  polytime [generalToLayeredData, generalLayerDataMat]
 
 @[local fun_prop]
 private theorem razShpilkaGeneralDataIsZero_polyTime :
@@ -6008,25 +4743,24 @@ polynomial over `ZMod p`. -/
   { P | P.lhs.WellFormed ∧ P.rhs.WellFormed ∧
     P.lhs.toGeneralNoncommABP.polynomial = P.rhs.toGeneralNoncommABP.polynomial }
 
-/-- Negate row `i` inside `GeneralNoncommABPData.neg`. -/
-@[expose] def negMatRow (p : ℕ) [Fact p.Prime] (m : ℕ)
-    (M : List (List (ZMod p))) (i : ℕ) : List (ZMod p) :=
-  (List.range m).map fun j =>
+/-- Negate row `0` of an `m × m` strictly upper-triangular matrix over `ZMod p`. -/
+private def negMat (p : ℕ) [Fact p.Prime] (m : ℕ)
+    (M : List (List (ZMod p))) : List (List (ZMod p)) :=
+  (List.range m).map fun i => (List.range m).map fun j =>
     if i < j then
       if i == 0 then -((M.getD 0 []).getD j 0) else (M.getD i []).getD j 0
     else 0
 
 /-- Negate a `GeneralNoncommABPData p` by scaling row `0` by `-1`. -/
-@[expose] def GeneralNoncommABPData.neg (p : ℕ) [Fact p.Prime]
+private def GeneralNoncommABPData.neg (p : ℕ) [Fact p.Prime]
     (G : GeneralNoncommABPData p) : GeneralNoncommABPData p where
   numVars := G.numVars
   inner := G.inner
-  constRows := (List.range (G.inner + 2)).map fun i => negMatRow p (G.inner + 2) G.constRows i
-  varMats := (List.range G.numVars).map fun x =>
-    (List.range (G.inner + 2)).map fun i => negMatRow p (G.inner + 2) (G.varMats.getD x []) i
+  constRows := negMat p (G.inner + 2) G.constRows
+  varMats := (List.range G.numVars).map fun x => negMat p (G.inner + 2) (G.varMats.getD x [])
 
 /-- Entry `(i, j)` of the direct-sum matrix for `GeneralNoncommABP.add`. -/
-@[expose] def addMatEntry (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
+private def addMatEntry (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
     (M₁ M₂ : List (List (ZMod p))) (i j : ℕ) : ZMod p :=
   if i < j then
     if i == 0 then
@@ -6044,18 +4778,14 @@ polynomial over `ZMod p`. -/
     else 0
   else 0
 
-/-- Row `i` of `addMat`. -/
-@[expose] def addMatRow (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
-    (M₁ M₂ : List (List (ZMod p))) (i : ℕ) : List (ZMod p) :=
-  (List.range (n1 + n2 + 2)).map fun j => addMatEntry p n1 n2 M₁ M₂ i j
-
 /-- Concrete direct-sum `(n1 + n2 + 2) × (n1 + n2 + 2)` matrix for `GeneralNoncommABP.add`. -/
-@[expose] def addMat (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
+private def addMat (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
     (M₁ M₂ : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (List.range (n1 + n2 + 2)).map fun i => addMatRow p n1 n2 M₁ M₂ i
+  (List.range (n1 + n2 + 2)).map fun i =>
+    (List.range (n1 + n2 + 2)).map fun j => addMatEntry p n1 n2 M₁ M₂ i j
 
 /-- Concrete direct-sum addition `A + B` of two `GeneralNoncommABPData p` values. -/
-@[expose] def GeneralNoncommABPData.add (p : ℕ) [Fact p.Prime]
+private def GeneralNoncommABPData.add (p : ℕ) [Fact p.Prime]
     (A B : GeneralNoncommABPData p) : GeneralNoncommABPData p where
   numVars := A.numVars
   inner := A.inner + B.inner
@@ -6064,55 +4794,50 @@ polynomial over `ZMod p`. -/
     addMat p A.inner B.inner (A.varMats.getD x []) (B.varMats.getD x [])
 
 /-- Concrete difference ABP `P.lhs + (-P.rhs)` for equivalence checking. -/
-@[expose] def GeneralNoncommABPPairData.subData (p : ℕ) [Fact p.Prime]
+private def GeneralNoncommABPPairData.subData (p : ℕ) [Fact p.Prime]
     (P : GeneralNoncommABPPairData p) : GeneralNoncommABPData p :=
   GeneralNoncommABPData.add p P.lhs (GeneralNoncommABPData.neg p P.rhs)
 
 /-- **Native polynomial-time Raz–Shpilka equivalence test for general non-commutative ABPs**
 over `ZMod p`. -/
-@[expose] def razShpilkaGeneralDataEquiv {p : ℕ} [Fact p.Prime]
+def razShpilkaGeneralDataEquiv {p : ℕ} [Fact p.Prime]
     (P : GeneralNoncommABPPairData p) : Bool :=
   P.lhs.checkWellFormed && P.rhs.checkWellFormed &&
     razShpilkaGeneralDataIsZero (P.subData p)
 
-private theorem negMat_upperTri (m : ℕ) (M : List (List (ZMod p))) :
-    ZModUpperTriMat p m ((List.range m).map fun i => negMatRow p m M i) := by
+private theorem upperTriMat_of_ite_lt (m : ℕ) (f : ℕ → ℕ → ZMod p)
+    (hf : ∀ i j, i < m → j ≤ i → f i j = 0) :
+    ZModUpperTriMat p m ((List.range m).map fun i => (List.range m).map fun j => f i j) := by
   refine ⟨by simp, fun r hr => ?_, fun i j hi hji => ?_⟩
-  · rw [List.mem_map] at hr
-    obtain ⟨_, _, rfl⟩ := hr
-    simp [negMatRow]
-  · rw [getD_range_map_lt _ _ hi]
-    dsimp only [negMatRow]
-    rw [getD_range_map_lt _ _ (by omega : j < m)]
-    simp [not_lt.mpr hji]
+  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
+    simp
+  · rw [getD_range_map_lt _ _ hi, getD_range_map_lt _ _ (by omega : j < m)]
+    exact hf i j hi hji
+
+omit [Fact p.Prime] in
+private theorem wellFormed_of_upperTri {n inner : ℕ} {c : List (List (ZMod p))}
+    {v : ℕ → List (List (ZMod p))} (hc : ZModUpperTriMat p (inner + 2) c)
+    (hv : ∀ x, ZModUpperTriMat p (inner + 2) (v x)) :
+    (GeneralNoncommABPData.mk n inner c ((List.range n).map v)).WellFormed :=
+  ⟨hc, by simp, fun _ hM => by
+    obtain ⟨x, _, rfl⟩ := List.mem_map.mp hM
+    exact hv x⟩
+
+private theorem negMat_upperTri (m : ℕ) (M : List (List (ZMod p))) :
+    ZModUpperTriMat p m (negMat p m M) :=
+  upperTriMat_of_ite_lt m _ fun _ _ _ hji => by simp [not_lt.mpr hji]
 
 private theorem neg_wellFormed (G : GeneralNoncommABPData p) :
-    (GeneralNoncommABPData.neg p G).WellFormed := by
-  refine ⟨negMat_upperTri _ _, by simp [GeneralNoncommABPData.neg], fun M hM => ?_⟩
-  dsimp only [GeneralNoncommABPData.neg] at hM
-  rw [List.mem_map] at hM
-  obtain ⟨_, _, rfl⟩ := hM
-  exact negMat_upperTri _ _
+    (GeneralNoncommABPData.neg p G).WellFormed :=
+  wellFormed_of_upperTri (negMat_upperTri _ _) fun _ => negMat_upperTri _ _
 
 private theorem addMat_upperTri (n1 n2 : ℕ) (M₁ M₂ : List (List (ZMod p))) :
-    ZModUpperTriMat p (n1 + n2 + 2) (addMat p n1 n2 M₁ M₂) := by
-  refine ⟨by simp [addMat], fun r hr => ?_, fun i j hi hji => ?_⟩
-  · dsimp only [addMat, addMatRow] at hr
-    rw [List.mem_map] at hr
-    obtain ⟨_, _, rfl⟩ := hr
-    simp
-  · dsimp only [addMat, addMatRow]
-    rw [getD_range_map_lt _ _ hi, getD_range_map_lt _ _ (by omega : j < n1 + n2 + 2)]
-    dsimp only [addMatEntry]
-    simp [not_lt.mpr hji]
+    ZModUpperTriMat p (n1 + n2 + 2) (addMat p n1 n2 M₁ M₂) :=
+  upperTriMat_of_ite_lt (n1 + n2 + 2) _ fun _ _ _ hji => by simp [addMatEntry, not_lt.mpr hji]
 
 private theorem add_wellFormed (A B : GeneralNoncommABPData p) :
-    (GeneralNoncommABPData.add p A B).WellFormed := by
-  refine ⟨addMat_upperTri _ _ _ _, by simp [GeneralNoncommABPData.add], fun M hM => ?_⟩
-  dsimp only [GeneralNoncommABPData.add] at hM
-  rw [List.mem_map] at hM
-  obtain ⟨_, _, rfl⟩ := hM
-  exact addMat_upperTri _ _ _ _
+    (GeneralNoncommABPData.add p A B).WellFormed :=
+  wellFormed_of_upperTri (addMat_upperTri _ _ _ _) fun _ => addMat_upperTri _ _ _ _
 
 omit [Fact p.Prime] in
 private theorem generalABP_eq_of_fields_eq {R : Type*} [CommSemiring R] {X : Type*}
@@ -6151,47 +4876,33 @@ private theorem toGeneralNoncommABP_binOp_eq {n iOut : ℕ}
   exact hv x i j
 
 private theorem negMat_entry_eq {m : ℕ} (M : List (List (ZMod p))) (i j : Fin (m + 2)) :
-    (if i.val < j.val then
-        (((List.range (m + 2)).map fun r => negMatRow p (m + 2) M r).getD i.val []).getD j.val 0
-      else 0) =
+    (if i.val < j.val then ((negMat p (m + 2) M).getD i.val []).getD j.val 0 else 0) =
       if i = 0 then (-1 : ZMod p) * (if i.val < j.val then (M.getD i.val []).getD j.val 0 else 0)
       else if i.val < j.val then (M.getD i.val []).getD j.val 0 else 0 := by
   by_cases hij : i.val < j.val
-  · rw [getD_range_map_lt _ _ i.isLt]
-    dsimp only [negMatRow]
-    rw [getD_range_map_lt _ _ j.isLt]
-    by_cases hi0 : i.val = 0
-    · have hi0R : i = 0 := Fin.ext hi0
-      subst hi0R
+  · dsimp only [negMat]
+    rw [getD_range_map_lt _ _ i.isLt, getD_range_map_lt _ _ j.isLt]
+    by_cases hi0 : i = 0
+    · subst hi0
       have hjpos : 0 < j.val := hij
       simp only [Fin.val_zero, hjpos, beq_self_eq_true, ↓reduceIte, neg_one_mul]
-    · have hi0R : i ≠ 0 := fun h => hi0 (congrArg Fin.val h)
-      have hbi0 : (i.val == 0) = false := beq_false_of_ne hi0
-      simp only [hij, hi0R, hbi0, Bool.false_eq_true, ↓reduceIte]
+    · have hi0v : i.val ≠ 0 := fun h => hi0 (Fin.ext h)
+      simp only [hij, hi0, beq_false_of_ne hi0v, Bool.false_eq_true, ↓reduceIte]
   · simp only [hij, ↓reduceIte, mul_zero, ite_self]
 
 private theorem toGeneralNoncommABP_neg {G : GeneralNoncommABPData p} (_hG : G.WellFormed) :
     (GeneralNoncommABPData.neg p G).toGeneralNoncommABP =
       G.toGeneralNoncommABP.smul (-1 : ZMod p) := by
-  refine generalABP_eq_of_fields_eq rfl ?_ ?_
-  · intro i j
-    exact negMat_entry_eq G.constRows i j
-  · intro x i j
-    have hx' : x.val < G.numVars := x.isLt
-    let i' : Fin (G.inner + 2) := ⟨i.val, i.isLt⟩
-    let j' : Fin (G.inner + 2) := ⟨j.val, j.isLt⟩
-    dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.neg,
-      GeneralNoncommABP.smul]
-    erw [Matrix.of_apply, Matrix.of_apply, Matrix.of_apply]
-    have hget : (((List.range G.numVars).map fun x =>
-        (List.range (G.inner + 2)).map fun r => negMatRow p (G.inner + 2) (G.varMats.getD x []) r)
-        |>.getD x.val []) =
-        (List.range (G.inner + 2)).map fun r =>
-          negMatRow p (G.inner + 2) (G.varMats.getD x.val []) r :=
-      getD_range_map_lt _ _ hx'
-    rw [hget]
-    exact negMat_entry_eq (m := G.inner) (G.varMats.getD x.val []) i' j'
+  refine generalABP_eq_of_fields_eq rfl (fun i j => negMat_entry_eq G.constRows i j)
+    (fun x i j => ?_)
+  have hx' : x.val < G.numVars := x.isLt
+  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.neg,
+    GeneralNoncommABP.smul]
+  erw [Matrix.of_apply, Matrix.of_apply, Matrix.of_apply]
+  rw [getD_range_map_lt _ _ hx']
+  exact negMat_entry_eq (m := G.inner) (G.varMats.getD x.val []) ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩
 
+open GeneralNoncommABP in
 private theorem addMat_entry_eq {n1 n2 : ℕ}
     {M₁ M₂ : List (List (ZMod p))} {W₁ : Matrix (Fin (n1 + 2)) (Fin (n1 + 2)) (ZMod p)}
     {W₂ : Matrix (Fin (n2 + 2)) (Fin (n2 + 2)) (ZMod p)}
@@ -6201,37 +4912,61 @@ private theorem addMat_entry_eq {n1 n2 : ℕ}
     (h2tri : ∀ i j : Fin (n2 + 2), j ≤ i → W₂ i j = 0)
     (i j : Fin (n1 + n2 + 2)) :
     (if i.val < j.val then ((addMat p n1 n2 M₁ M₂).getD i.val []).getD j.val 0 else 0) =
-      if i.val = 0 then
-        if hj1 : j.val ≤ n1 then W₁ 0 ⟨j.val, by omega⟩
-        else if j.val ≤ n1 + n2 then
-          W₂ 0 ⟨j.val - n1, by omega⟩
-        else W₁ 0 (Fin.last (n1 + 1)) + W₂ 0 (Fin.last (n2 + 1))
-      else if hi1 : i.val ≤ n1 then
-        if hj1 : j.val ≤ n1 then W₁ ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-        else if j.val ≤ n1 + n2 then 0
-        else W₁ ⟨i.val, by omega⟩ (Fin.last (n1 + 1))
-      else if i.val ≤ n1 + n2 then
-        if j.val ≤ n1 then 0
-        else if j.val ≤ n1 + n2 then
-          W₂ ⟨i.val - n1, by omega⟩
-            ⟨j.val - n1, by omega⟩
-        else W₂ ⟨i.val - n1, by omega⟩ (Fin.last (n2 + 1))
-      else 0 := by
+      (embedMat (addLeftIdx n1 n2) W₁ + embedMat (addRightIdx n1 n2) W₂) i j := by
+  have h1m := addLeftIdx_strictMono n1 n2
+  have h2m := addRightIdx_strictMono n1 n2
+  rw [Matrix.add_apply]
   by_cases hij : i.val < j.val
-  · simp only [hij, ↓reduceIte]
-    dsimp only [addMat, addMatRow]
+  · dsimp only [addMat]
     rw [getD_range_map_lt _ _ i.isLt, getD_range_map_lt _ _ j.isLt]
-    dsimp only [addMatEntry]
-    simp only [hij, ↓reduceIte, beq_iff_eq, Nat.lt_succ_iff]
-    split_ifs <;> first
-      | omega
-      | simp only [h1, h2, Fin.val_zero, Fin.val_last]
+    simp only [addMatEntry, hij, ↓reduceIte, beq_iff_eq, Nat.lt_succ_iff]
+    have hjlt := j.isLt
+    have hL : ∀ (k : Fin (n1 + n2 + 2)) (_ : k.val ≤ n1),
+        addLeftIdx n1 n2 ⟨k.val, by omega⟩ = k := fun _ hk => Fin.ext (by simp [addLeftIdx, hk])
+    have hR : ∀ (k : Fin (n1 + n2 + 2)) (_ : ¬ k.val ≤ n1) (_ : k.val ≤ n1 + n2),
+        addRightIdx n1 n2 ⟨k.val - n1, by omega⟩ = k := fun k hk1 hk2 => Fin.ext (by
+          simp only [addRightIdx, show k.val - n1 ≠ 0 by omega, show k.val - n1 ≤ n2 by omega,
+            ↓reduceIte]
+          omega)
+    have hLl : ¬ j.val ≤ n1 + n2 → addLeftIdx n1 n2 (Fin.last (n1 + 1)) = j :=
+      fun hj => Fin.ext (by simp [addLeftIdx]; omega)
+    have hRl : ¬ j.val ≤ n1 + n2 → addRightIdx n1 n2 (Fin.last (n2 + 1)) = j :=
+      fun hj => Fin.ext (by simp [addRightIdx]; omega)
+    have hR0 : i.val = 0 → addRightIdx n1 n2 0 = i :=
+      fun hi => Fin.ext (by simp [addRightIdx, hi])
+    have hW1 : ∀ {u v : Fin (n1 + 2)} {a b}, addLeftIdx n1 n2 u = a → addLeftIdx n1 n2 v = b →
+        embedMat (addLeftIdx n1 n2) W₁ a b = (M₁.getD u.val []).getD v.val 0 := fun ha hb => by
+      rw [← ha, ← hb, embedMat_apply_eq h1m.injective, h1]
+    have hW2 : ∀ {u v : Fin (n2 + 2)} {a b}, addRightIdx n1 n2 u = a → addRightIdx n1 n2 v = b →
+        embedMat (addRightIdx n1 n2) W₂ a b = (M₂.getD u.val []).getD v.val 0 := fun ha hb => by
+      rw [← ha, ← hb, embedMat_apply_eq h2m.injective, h2]
+    split_ifs with hi0 hj1 hj2 hi1 hj1' hj2' hi2 hj1'' hj2''
+    · rw [hW1 (hL i (by omega)) (hL j hj1),
+        embedMat_apply_of_not_mem_right W₂ _ (addRightIdx_not_mem n1 n2 (by omega) hj1),
+        add_zero, hi0]
+    · rw [embedMat_apply_of_not_mem_right W₁ _ (addLeftIdx_not_mem n1 n2 hj1 hj2), zero_add,
+        hW2 (hR0 hi0) (hR j hj1 hj2)]
+      rfl
+    · rw [hW1 (hL i (by omega)) (hLl hj2), hW2 (hR0 hi0) (hRl hj2)]
+      simp [hi0]
+    · rw [hW1 (hL i hi1) (hL j hj1'),
+        embedMat_apply_of_not_mem_left W₂ (addRightIdx_not_mem n1 n2 hi0 hi1), add_zero]
+    · rw [embedMat_apply_of_not_mem_right W₁ _ (addLeftIdx_not_mem n1 n2 hj1' hj2'),
+        embedMat_apply_of_not_mem_left W₂ (addRightIdx_not_mem n1 n2 hi0 hi1), add_zero]
+    · rw [hW1 (hL i hi1) (hLl hj2'),
+        embedMat_apply_of_not_mem_left W₂ (addRightIdx_not_mem n1 n2 hi0 hi1), add_zero]
+      rfl
+    · omega
+    · rw [embedMat_apply_of_not_mem_left W₁ (addLeftIdx_not_mem n1 n2 hi1 hi2), zero_add,
+        hW2 (hR i hi1 hi2) (hR j hj1'' hj2'')]
+    · rw [embedMat_apply_of_not_mem_left W₁ (addLeftIdx_not_mem n1 n2 hi1 hi2), zero_add,
+        hW2 (hR i hi1 hi2) (hRl hj2'')]
+      rfl
+    · omega
   · simp only [hij, ↓reduceIte]
-    split_ifs <;> first
-      | omega
-      | rfl
-      | exact (h1tri _ _ (Fin.mk_le_mk.mpr (by omega))).symm
-      | exact (h2tri _ _ (Fin.mk_le_mk.mpr (by omega))).symm
+    have hji : j ≤ i := Fin.mk_le_mk.mpr (Nat.not_lt.mp hij)
+    rw [embedMat_strictUpperTri h1m h1tri i j hji,
+      embedMat_strictUpperTri h2m h2tri i j hji, add_zero]
 
 private theorem toGeneralNoncommABP_add_eq (n iA iB : ℕ)
     (cA cB : List (List (ZMod p))) (vA vB : List (List (List (ZMod p))))
@@ -6289,14 +5024,14 @@ private theorem generalAdd_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hB : ComputableInPolyTime B encIn (encGeneralNoncommABPData p)) :
     ComputableInPolyTime (fun q => GeneralNoncommABPData.add p (A q) (B q))
       encIn (encGeneralNoncommABPData p) := by
-  polytime [GeneralNoncommABPData.add, addMat, addMatRow, addMatEntry]
+  polytime [GeneralNoncommABPData.add, addMat, addMatEntry]
 
 private theorem razShpilkaGeneralDataEquiv_polyTime :
     ComputableInPolyTime (razShpilkaGeneralDataEquiv (p := p))
       (encGeneralNoncommABPPairData p) encBool := by
   polytime [razShpilkaGeneralDataEquiv, GeneralNoncommABPPairData.subData,
     GeneralNoncommABPPairData.lhs, GeneralNoncommABPPairData.rhs,
-    GeneralNoncommABPData.neg, negMatRow]
+    GeneralNoncommABPData.neg, negMat]
 
 /-- **Complexity certification for general non-commutative ABP equivalence**: for each fixed prime
 field `ZMod p` (`[Fact p.Prime]`),
@@ -6395,25 +5130,25 @@ abbrev encNoncommFormulaPair (p : ℕ) :
 
 /-- Framed encoding of a unary variable bound paired with an RPN token list (`encUnary` structural
 `ℕ` fields; `encZMod p` binary scalars). -/
-abbrev encFormulaRPNInput (p : ℕ) :
+private abbrev encFormulaRPNInput (p : ℕ) :
     (ℕ × List (NoncommFormulaToken p)) ↪ List Bool :=
   encProd encUnary (encNoncommFormulaRPN p)
 
 /-- Framed encoding of a pair of RPN formula token lists over `ZMod p` (`encUnary` token `ℕ`
 fields; `encZMod p` binary scalars). -/
-abbrev encFormulaRPNPair (p : ℕ) :
+private abbrev encFormulaRPNPair (p : ℕ) :
     (List (NoncommFormulaToken p) × List (NoncommFormulaToken p)) ↪ List Bool :=
   encProd (encNoncommFormulaRPN p) (encNoncommFormulaRPN p)
 
 /-- Framed encoding of a unary variable bound paired with two RPN formula token lists (`encUnary`
 structural `ℕ` fields; `encZMod p` binary scalars). -/
-abbrev encFormulaPairRPNInput (p : ℕ) :
+private abbrev encFormulaPairRPNInput (p : ℕ) :
     (ℕ × (List (NoncommFormulaToken p) × List (NoncommFormulaToken p))) ↪ List Bool :=
   encProd encUnary (encFormulaRPNPair p)
 
 /-- Framed encoding of a stack of `GeneralNoncommABPData p` values (`encUnary` structural `ℕ`
 fields; `encZMod p` binary scalars). -/
-abbrev encABPList (p : ℕ) : List (GeneralNoncommABPData p) ↪ List Bool :=
+private abbrev encABPList (p : ℕ) : List (GeneralNoncommABPData p) ↪ List Bool :=
   encList (encGeneralNoncommABPData p)
 
 /-- Language of non-commutative arithmetic formulas `(n, f)` over `ZMod p` whose polynomial is
@@ -6431,7 +5166,7 @@ identically zero. -/
   { x | let ⟨_, (f, g)⟩ := x; f.noncommPolynomial = g.noncommPolynomial }
 
 /-- Two-vertex data ABP representing the constant polynomial `c`. -/
-@[expose] def GeneralNoncommABPData.ofConst (p : ℕ) [Fact p.Prime] (n : ℕ) (c : ZMod p) :
+private def GeneralNoncommABPData.ofConst (p : ℕ) [Fact p.Prime] (n : ℕ) (c : ZMod p) :
     GeneralNoncommABPData p where
   numVars := n
   inner := 0
@@ -6439,7 +5174,7 @@ identically zero. -/
   varMats := List.replicate n [[(0 : ZMod p), (0 : ZMod p)], [(0 : ZMod p), (0 : ZMod p)]]
 
 /-- Two-vertex data ABP representing variable `v` (or `0` when `v ≥ n`). -/
-@[expose] def GeneralNoncommABPData.ofVar (p : ℕ) [Fact p.Prime] (n v : ℕ) :
+private def GeneralNoncommABPData.ofVar (p : ℕ) [Fact p.Prime] (n v : ℕ) :
     GeneralNoncommABPData p where
   numVars := n
   inner := 0
@@ -6449,7 +5184,7 @@ identically zero. -/
     else [[(0 : ZMod p), (0 : ZMod p)], [(0 : ZMod p), (0 : ZMod p)]]
 
 /-- Entry `(i, j)` of the series-composition matrix for `GeneralNoncommABP.mul`. -/
-@[expose] def mulMatEntry (p : ℕ) [Fact p.Prime] (n1 : ℕ)
+private def mulMatEntry (p : ℕ) [Fact p.Prime] (n1 : ℕ)
     (M₁ M₂ : List (List (ZMod p))) (i j : ℕ) : ZMod p :=
   if i < j then
     if i < n1 + 2 then
@@ -6459,18 +5194,14 @@ identically zero. -/
     else (M₂.getD (i - (n1 + 1)) []).getD (j - (n1 + 1)) 0
   else 0
 
-/-- Row `i` of `mulMat`. -/
-@[expose] def mulMatRow (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
-    (M₁ M₂ : List (List (ZMod p))) (i : ℕ) : List (ZMod p) :=
-  (List.range (n1 + n2 + 3)).map fun j => mulMatEntry p n1 M₁ M₂ i j
-
 /-- Series-composition matrix of size `n1 + n2 + 3` combining `M₁` and `M₂`. -/
-@[expose] def mulMat (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
+private def mulMat (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
     (M₁ M₂ : List (List (ZMod p))) : List (List (ZMod p)) :=
-  (List.range (n1 + n2 + 3)).map fun i => mulMatRow p n1 n2 M₁ M₂ i
+  (List.range (n1 + n2 + 3)).map fun i =>
+    (List.range (n1 + n2 + 3)).map fun j => mulMatEntry p n1 M₁ M₂ i j
 
 /-- Series multiplication of two `GeneralNoncommABPData p` values. -/
-@[expose] def GeneralNoncommABPData.mul (p : ℕ) [Fact p.Prime]
+private def GeneralNoncommABPData.mul (p : ℕ) [Fact p.Prime]
     (A B : GeneralNoncommABPData p) : GeneralNoncommABPData p where
   numVars := A.numVars
   inner := A.inner + B.inner + 1
@@ -6479,7 +5210,7 @@ identically zero. -/
     mulMat p A.inner B.inner (A.varMats.getD x []) (B.varMats.getD x [])
 
 /-- One RPN stack-machine step constructing `GeneralNoncommABPData p` over `n` variables. -/
-@[expose] def rpnDataStep (p : ℕ) [Fact p.Prime] (n : ℕ)
+private def rpnDataStep (p : ℕ) [Fact p.Prime] (n : ℕ)
     (stk : List (GeneralNoncommABPData p)) (tok : NoncommFormulaToken p) :
     List (GeneralNoncommABPData p) :=
   let dummy := GeneralNoncommABPData.ofConst p n 0
@@ -6501,18 +5232,18 @@ identically zero. -/
     else stk
 
 /-- Evaluate an RPN token list into a stack of `GeneralNoncommABPData p`. -/
-@[expose] def evalRPN (p : ℕ) [Fact p.Prime] (n : ℕ)
+private def evalRPN (p : ℕ) [Fact p.Prime] (n : ℕ)
     (toks : List (NoncommFormulaToken p)) : List (GeneralNoncommABPData p) :=
   toks.foldl (rpnDataStep p n) []
 
 /-- Polynomial-time decider for `NoncommFormulaPIT` on RPN token streams. -/
-@[expose] def razShpilkaFormulaDataIsZero {p : ℕ} [Fact p.Prime]
+def razShpilkaFormulaDataIsZero {p : ℕ} [Fact p.Prime]
     (x : ℕ × List (NoncommFormulaToken p)) : Bool :=
   let dummy := GeneralNoncommABPData.ofConst p x.1 0
   razShpilkaGeneralDataIsZero ((evalRPN p x.1 x.2).headD dummy)
 
 /-- Polynomial-time decider for `NoncommFormulaEquiv` on RPN token-stream pairs. -/
-@[expose] def razShpilkaFormulaDataEquiv {p : ℕ} [Fact p.Prime] :
+def razShpilkaFormulaDataEquiv {p : ℕ} [Fact p.Prime] :
     ℕ × (List (NoncommFormulaToken p) × List (NoncommFormulaToken p)) → Bool
   | (n, (toks₁, toks₂)) =>
     let dummy := GeneralNoncommABPData.ofConst p n 0
@@ -6524,14 +5255,6 @@ identically zero. -/
 section FormulaCorrectness
 
 variable {p : ℕ} [Fact p.Prime]
-
-private def MatrixShapeOK (m : ℕ) (M : List (List (ZMod p))) : Prop :=
-  M.length = m ∧ ∀ row ∈ M, row.length = m
-
-private def DataShapeOK (n : ℕ) (G : GeneralNoncommABPData p) : Prop :=
-  G.WellFormed ∧ G.numVars = n ∧
-    MatrixShapeOK (G.inner + 2) G.constRows ∧
-    ∀ M ∈ G.varMats, MatrixShapeOK (G.inner + 2) M
 
 private theorem mat2_upperTri {a b c d : ZMod p} (ha : a = 0) (hc : c = 0) (hd : d = 0) :
     ZModUpperTriMat p 2 [[a, b], [c, d]] := by
@@ -6546,101 +5269,24 @@ private theorem mat2_upperTri {a b c d : ZMod p} (ha : a = 0) (hc : c = 0) (hd :
     | 1, _ + 2 => omega
     | _ + 2, _ => omega
 
-private theorem ofConst_shapeOK (n : ℕ) (c : ZMod p) :
-    DataShapeOK n (GeneralNoncommABPData.ofConst p n c) := by
-  refine ⟨⟨mat2_upperTri rfl rfl rfl, by simp [GeneralNoncommABPData.ofConst],
-    fun M hM => ?_⟩, rfl, ⟨rfl, fun r hr => ?_⟩, fun M hM => ?_⟩
-  · dsimp only [GeneralNoncommABPData.ofConst] at hM
-    rw [List.mem_replicate] at hM
-    rcases hM with ⟨_, rfl⟩
-    exact mat2_upperTri rfl rfl rfl
-  · dsimp only [GeneralNoncommABPData.ofConst] at hr
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl <;> rfl
-  · dsimp only [GeneralNoncommABPData.ofConst] at hM
-    rw [List.mem_replicate] at hM
-    rcases hM with ⟨_, rfl⟩
-    refine ⟨rfl, fun r hr => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl <;> rfl
+private theorem ofConst_wellFormed (n : ℕ) (c : ZMod p) :
+    (GeneralNoncommABPData.ofConst p n c).WellFormed :=
+  ⟨mat2_upperTri rfl rfl rfl, by simp [GeneralNoncommABPData.ofConst], fun _ hM => by
+    obtain ⟨_, rfl⟩ := List.mem_replicate.mp hM
+    exact mat2_upperTri rfl rfl rfl⟩
 
-private theorem ofVar_shapeOK (n v : ℕ) :
-    DataShapeOK n (GeneralNoncommABPData.ofVar p n v) := by
-  refine ⟨⟨mat2_upperTri rfl rfl rfl, by simp [GeneralNoncommABPData.ofVar],
-    fun M hM => ?_⟩, rfl, ⟨rfl, fun r hr => ?_⟩, fun M hM => ?_⟩
-  · dsimp only [GeneralNoncommABPData.ofVar] at hM
-    rw [List.mem_map] at hM
-    rcases hM with ⟨x, _, rfl⟩
+private theorem ofVar_wellFormed (n v : ℕ) :
+    (GeneralNoncommABPData.ofVar p n v).WellFormed :=
+  wellFormed_of_upperTri (mat2_upperTri rfl rfl rfl) fun _ => by
     split_ifs <;> exact mat2_upperTri rfl rfl rfl
-  · dsimp only [GeneralNoncommABPData.ofVar] at hr
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl <;> rfl
-  · dsimp only [GeneralNoncommABPData.ofVar] at hM
-    rw [List.mem_map] at hM
-    rcases hM with ⟨x, _, rfl⟩
-    split_ifs
-    · refine ⟨rfl, fun r hr => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl <;> rfl
-    · refine ⟨rfl, fun r hr => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl <;> rfl
-
-private theorem addMat_shapeOK (n1 n2 : ℕ) (M₁ M₂ : List (List (ZMod p))) :
-    MatrixShapeOK (n1 + n2 + 2) (addMat p n1 n2 M₁ M₂) := by
-  refine ⟨by simp [addMat], fun r hr => ?_⟩
-  dsimp only [addMat] at hr
-  rw [List.mem_map] at hr
-  rcases hr with ⟨i, _, rfl⟩
-  simp [addMatRow]
-
-private theorem add_shapeOK {n : ℕ} {A B : GeneralNoncommABPData p}
-    (hA : DataShapeOK n A) (_hB : DataShapeOK n B) :
-    DataShapeOK n (GeneralNoncommABPData.add p A B) := by
-  refine ⟨add_wellFormed A B, hA.2.1, addMat_shapeOK _ _ _ _, fun M hM => ?_⟩
-  dsimp only [GeneralNoncommABPData.add] at hM
-  rw [List.mem_map] at hM
-  obtain ⟨_, _, rfl⟩ := hM
-  exact addMat_shapeOK _ _ _ _
 
 private theorem mulMat_upperTri (n1 n2 : ℕ) (M₁ M₂ : List (List (ZMod p))) :
-    ZModUpperTriMat p (n1 + n2 + 1 + 2) (mulMat p n1 n2 M₁ M₂) := by
-  refine ⟨by simp [mulMat], fun r hr => ?_, fun i j hi hji => ?_⟩
-  · dsimp only [mulMat, mulMatRow] at hr
-    rw [List.mem_map] at hr
-    obtain ⟨_, _, rfl⟩ := hr
-    simp
-  · have hi' : i < n1 + n2 + 3 := by omega
-    have hj' : j < n1 + n2 + 3 := by omega
-    dsimp only [mulMat, mulMatRow]
-    rw [getD_range_map_lt _ _ hi', getD_range_map_lt _ _ hj']
-    dsimp only [mulMatEntry]
-    simp [not_lt.mpr hji]
-
-private theorem mulMat_shapeOK (n1 n2 : ℕ) (M₁ M₂ : List (List (ZMod p))) :
-    MatrixShapeOK (n1 + n2 + 1 + 2) (mulMat p n1 n2 M₁ M₂) := by
-  refine ⟨by simp [mulMat], fun r hr => ?_⟩
-  dsimp only [mulMat] at hr
-  rw [List.mem_map] at hr
-  rcases hr with ⟨i, _, rfl⟩
-  simp [mulMatRow]
+    ZModUpperTriMat p (n1 + n2 + 1 + 2) (mulMat p n1 n2 M₁ M₂) :=
+  upperTriMat_of_ite_lt (n1 + n2 + 3) _ fun _ _ _ hji => by simp [mulMatEntry, not_lt.mpr hji]
 
 private theorem mul_wellFormed (A B : GeneralNoncommABPData p) :
-    (GeneralNoncommABPData.mul p A B).WellFormed := by
-  refine ⟨mulMat_upperTri _ _ _ _, by simp [GeneralNoncommABPData.mul], fun M hM => ?_⟩
-  dsimp only [GeneralNoncommABPData.mul] at hM
-  rw [List.mem_map] at hM
-  obtain ⟨_, _, rfl⟩ := hM
-  exact mulMat_upperTri _ _ _ _
-
-private theorem mul_shapeOK {n : ℕ} {A B : GeneralNoncommABPData p}
-    (hA : DataShapeOK n A) (_hB : DataShapeOK n B) :
-    DataShapeOK n (GeneralNoncommABPData.mul p A B) := by
-  refine ⟨mul_wellFormed A B, hA.2.1, mulMat_shapeOK _ _ _ _, fun M hM => ?_⟩
-  dsimp only [GeneralNoncommABPData.mul] at hM
-  rw [List.mem_map] at hM
-  obtain ⟨_, _, rfl⟩ := hM
-  exact mulMat_shapeOK _ _ _ _
+    (GeneralNoncommABPData.mul p A B).WellFormed :=
+  wellFormed_of_upperTri (mulMat_upperTri _ _ _ _) fun _ => mulMat_upperTri _ _ _ _
 
 private theorem toGeneralNoncommABP_ofConst_eq (n : ℕ) (c : ZMod p) :
     (GeneralNoncommABPData.ofConst p n c).toGeneralNoncommABP =
@@ -6684,6 +5330,7 @@ private theorem toGeneralNoncommABP_ofVar_eq (n : ℕ) (x : Fin n) :
     · simp [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
         GeneralNoncommABP.ofVar]
 
+open GeneralNoncommABP in
 private theorem mulMat_entry_eq {n1 n2 : ℕ}
     {M₁ M₂ : List (List (ZMod p))} {W₁ : Matrix (Fin (n1 + 2)) (Fin (n1 + 2)) (ZMod p)}
     {W₂ : Matrix (Fin (n2 + 2)) (Fin (n2 + 2)) (ZMod p)}
@@ -6693,29 +5340,45 @@ private theorem mulMat_entry_eq {n1 n2 : ℕ}
     (h2tri : ∀ i j : Fin (n2 + 2), j ≤ i → W₂ i j = 0)
     (i j : Fin (n1 + n2 + 1 + 2)) :
     (if i.val < j.val then ((mulMat p n1 n2 M₁ M₂).getD i.val []).getD j.val 0 else 0) =
-      if hi : i.val ≤ n1 + 1 then
-        if hj : j.val ≤ n1 + 1 then W₁ ⟨i.val, by omega⟩ ⟨j.val, by omega⟩
-        else if hip : i.val = n1 + 1 then W₂ 0 ⟨j.val - (n1 + 1), by omega⟩
-        else 0
-      else if hj : n1 + 1 ≤ j.val then
-        W₂ ⟨i.val - (n1 + 1), by omega⟩ ⟨j.val - (n1 + 1), by omega⟩
-      else 0 := by
+      (embedMat (mulLeftIdx n1 n2) W₁ + embedMat (mulRightIdx n1 n2) W₂) i j := by
+  have h1m := mulLeftIdx_strictMono n1 n2
+  have h2m := mulRightIdx_strictMono n1 n2
+  rw [Matrix.add_apply]
   by_cases hij : i.val < j.val
   · simp only [hij, ↓reduceIte]
-    dsimp only [mulMat, mulMatRow]
+    dsimp only [mulMat]
     rw [getD_range_map_lt _ _ (by omega : i.val < n1 + n2 + 3),
       getD_range_map_lt _ _ (by omega : j.val < n1 + n2 + 3)]
     dsimp only [mulMatEntry]
     simp only [hij, ↓reduceIte, beq_iff_eq, Nat.lt_succ_iff]
-    split_ifs <;> first
-      | omega
-      | simp only [h1, h2, Fin.val_zero]
+    have hL : ∀ (k : Fin (n1 + n2 + 1 + 2)) (_ : k.val ≤ n1 + 1),
+        mulLeftIdx n1 n2 ⟨k.val, by omega⟩ = k := fun _ _ => Fin.ext rfl
+    have hR : ∀ (k : Fin (n1 + n2 + 1 + 2)) (_ : n1 + 1 ≤ k.val),
+        mulRightIdx n1 n2 ⟨k.val - (n1 + 1), by
+          have := k.isLt
+          omega⟩ = k :=
+      fun k hk => Fin.ext (by simp only [mulRightIdx]; omega)
+    have hW1 : ∀ {u v : Fin (n1 + 2)} {a b}, mulLeftIdx n1 n2 u = a → mulLeftIdx n1 n2 v = b →
+        embedMat (mulLeftIdx n1 n2) W₁ a b = (M₁.getD u.val []).getD v.val 0 := fun ha hb => by
+      rw [← ha, ← hb, embedMat_apply_eq h1m.injective, h1]
+    have hW2 : ∀ {u v : Fin (n2 + 2)} {a b}, mulRightIdx n1 n2 u = a → mulRightIdx n1 n2 v = b →
+        embedMat (mulRightIdx n1 n2) W₂ a b = (M₂.getD u.val []).getD v.val 0 := fun ha hb => by
+      rw [← ha, ← hb, embedMat_apply_eq h2m.injective, h2]
+    split_ifs with hi hj hip
+    · rw [hW1 (hL i hi) (hL j hj),
+        embedMat_apply_of_not_mem_left W₂ (mulRightIdx_not_mem n1 n2 (by omega)), add_zero]
+    · have hiR : mulRightIdx n1 n2 0 = i := Fin.ext (by simp [mulRightIdx, hip])
+      rw [embedMat_apply_of_not_mem_right W₁ _ (mulLeftIdx_not_mem n1 n2 hj), zero_add,
+        hW2 hiR (hR j (by omega))]
+      simp
+    · rw [embedMat_apply_of_not_mem_right W₁ _ (mulLeftIdx_not_mem n1 n2 hj),
+        embedMat_apply_of_not_mem_left W₂ (mulRightIdx_not_mem n1 n2 (by omega)), add_zero]
+    · rw [embedMat_apply_of_not_mem_left W₁ (mulLeftIdx_not_mem n1 n2 hi), zero_add,
+        hW2 (hR i (by omega)) (hR j (by omega))]
   · simp only [hij, ↓reduceIte]
-    split_ifs <;> first
-      | omega
-      | rfl
-      | exact (h1tri _ _ (Fin.mk_le_mk.mpr (by omega))).symm
-      | exact (h2tri _ _ (Fin.mk_le_mk.mpr (by omega))).symm
+    have hji : j ≤ i := Fin.mk_le_mk.mpr (Nat.not_lt.mp hij)
+    rw [embedMat_strictUpperTri h1m h1tri i j hji,
+      embedMat_strictUpperTri h2m h2tri i j hji, add_zero]
 
 private theorem toGeneralNoncommABP_mul_eq (n iA iB : ℕ)
     (cA cB : List (List (ZMod p))) (vA vB : List (List (List (ZMod p))))
@@ -6739,12 +5402,12 @@ private theorem toRPN_foldl_rpnDataStep {n : ℕ}
     ∃ (i : ℕ) (c : List (List (ZMod p))) (v : List (List (List (ZMod p)))),
       let G := GeneralNoncommABPData.mk n i c v
       f.toRPN.foldl (rpnDataStep p n) stk = G :: stk ∧
-      DataShapeOK n G ∧ G.toGeneralNoncommABP.polynomial = f.noncommPolynomial := by
+      G.WellFormed ∧ G.toGeneralNoncommABP.polynomial = f.noncommPolynomial := by
   induction f generalizing stk with
   | input x =>
     refine ⟨(GeneralNoncommABPData.ofVar p n x.val).inner,
       (GeneralNoncommABPData.ofVar p n x.val).constRows,
-      (GeneralNoncommABPData.ofVar p n x.val).varMats, rfl, ofVar_shapeOK n x.val, ?_⟩
+      (GeneralNoncommABPData.ofVar p n x.val).varMats, rfl, ofVar_wellFormed n x.val, ?_⟩
     erw [toGeneralNoncommABP_ofVar_eq n x, GeneralNoncommABP.polynomial_ofVar,
       Cslib.Circuits.Formula.noncommPolynomial_input]
   | gate op args ih =>
@@ -6753,25 +5416,29 @@ private theorem toRPN_foldl_rpnDataStep {n : ℕ}
       rw [← show Fin.elim0 = args from funext fun k => Fin.elim0 k]
       refine ⟨(GeneralNoncommABPData.ofConst p n c).inner,
         (GeneralNoncommABPData.ofConst p n c).constRows,
-        (GeneralNoncommABPData.ofConst p n c).varMats, rfl, ofConst_shapeOK n c, ?_⟩
+        (GeneralNoncommABPData.ofConst p n c).varMats, rfl, ofConst_wellFormed n c, ?_⟩
       erw [toGeneralNoncommABP_ofConst_eq n c, GeneralNoncommABP.polynomial_ofConst,
         Cslib.Circuits.Formula.noncommPolynomial_const]
     | add =>
       obtain ⟨i1, c1, v1, h1, hok1, hp1⟩ := ih 0 stk
       obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (GeneralNoncommABPData.mk n i1 c1 v1 :: stk)
-      refine ⟨_, _, _, ?_, add_shapeOK hok1 hok2, ?_⟩
+      refine ⟨_, _, _, ?_,
+        add_wellFormed (GeneralNoncommABPData.mk n i1 c1 v1) (GeneralNoncommABPData.mk n i2 c2 v2),
+        ?_⟩
       · simp only [Cslib.Circuits.Formula.toRPN, List.foldl_append, h1, h2]
         rfl
-      · erw [toGeneralNoncommABP_add_eq n i1 i2 c1 c2 v1 v2 hok1.1 hok2.1,
+      · erw [toGeneralNoncommABP_add_eq n i1 i2 c1 c2 v1 v2 hok1 hok2,
           GeneralNoncommABP.polynomial_add, hp1, hp2,
           ← Cslib.Circuits.Formula.noncommPolynomial_add]
     | mul =>
       obtain ⟨i1, c1, v1, h1, hok1, hp1⟩ := ih 0 stk
       obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (GeneralNoncommABPData.mk n i1 c1 v1 :: stk)
-      refine ⟨_, _, _, ?_, mul_shapeOK hok1 hok2, ?_⟩
+      refine ⟨_, _, _, ?_,
+        mul_wellFormed (GeneralNoncommABPData.mk n i1 c1 v1) (GeneralNoncommABPData.mk n i2 c2 v2),
+        ?_⟩
       · simp only [Cslib.Circuits.Formula.toRPN, List.foldl_append, h1, h2]
         rfl
-      · erw [toGeneralNoncommABP_mul_eq n i1 i2 c1 c2 v1 v2 hok1.1 hok2.1,
+      · erw [toGeneralNoncommABP_mul_eq n i1 i2 c1 c2 v1 v2 hok1 hok2,
           GeneralNoncommABP.polynomial_mul, hp1, hp2,
           ← Cslib.Circuits.Formula.noncommPolynomial_mul]
 
@@ -6782,14 +5449,13 @@ theorem razShpilkaFormulaDataIsZero_eq_true_iff (n : ℕ)
         Cslib.Circuits.Formula (Cslib.Circuits.arithSignature (ZMod p)) m) ∈
           NoncommFormulaPIT p := by
   obtain ⟨i, c, v, hfold, hok, hpoly⟩ := toRPN_foldl_rpnDataStep (p := p) f []
-  let G := GeneralNoncommABPData.mk n i c v
   dsimp only [razShpilkaFormulaDataIsZero, evalRPN, NoncommFormulaPIT, Set.mem_ofPred_eq]
   rw [hfold]
   dsimp only [List.headD_cons]
   rw [razShpilkaGeneralDataIsZero_eq_true_iff]
   dsimp only [GeneralNoncommABPPIT, Set.mem_ofPred_eq]
   rw [hpoly]
-  exact ⟨fun h => h.2, fun h => ⟨hok.1, h⟩⟩
+  exact ⟨fun h => h.2, fun h => ⟨hok, h⟩⟩
 
 theorem razShpilkaFormulaDataEquiv_eq_true_iff (n : ℕ)
     (f g : Cslib.Circuits.Formula (Cslib.Circuits.arithSignature (ZMod p)) n) :
@@ -6804,10 +5470,10 @@ theorem razShpilkaFormulaDataEquiv_eq_true_iff (n : ℕ)
   rw [hfold1, hfold2]
   dsimp only [List.headD_cons]
   rw [razShpilkaGeneralDataEquiv_eq_true_iff]
-  dsimp only [GeneralNoncommABPEquiv, Set.mem_ofPred_eq]
-  dsimp only [GeneralNoncommABPPairData.lhs, GeneralNoncommABPPairData.rhs] at *
+  dsimp only [GeneralNoncommABPEquiv, Set.mem_ofPred_eq,
+    GeneralNoncommABPPairData.lhs, GeneralNoncommABPPairData.rhs]
   rw [hp1, hp2]
-  exact ⟨fun h => h.2.2, fun h => ⟨hok1.1, hok2.1, h⟩⟩
+  exact ⟨fun h => h.2.2, fun h => ⟨hok1, hok2, h⟩⟩
 
 end FormulaCorrectness
 
@@ -6833,7 +5499,7 @@ private theorem generalMul_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hB : ComputableInPolyTime B encIn (encGeneralNoncommABPData p)) :
     ComputableInPolyTime (fun x => GeneralNoncommABPData.mul p (A x) (B x))
       encIn (encGeneralNoncommABPData p) := by
-  polytime [GeneralNoncommABPData.mul, mulMat, mulMatRow, mulMatEntry]
+  polytime [GeneralNoncommABPData.mul, mulMat, mulMatEntry]
 
 private theorem rpnDataStep_polyTime :
     ComputableInPolyTime
@@ -6854,14 +5520,6 @@ private theorem sum_sq_le_sq_sum (l : List ℕ) : (l.map (fun k => k ^ 2)).sum �
         rw [add_sq]
         omega
 
-private theorem list_sum_map_const {α : Type*} (l : List α) (c : ℕ) :
-    (l.map fun _ => c).sum = l.length * c := by
-  induction l with
-  | nil => simp
-  | cons _ _ ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, ih]
-    ring
-
 private theorem list_enc_sum_le {α : Type*} (e : α ↪ List Bool) (f : α → ℕ) (l : List α)
     (hf : ∀ a ∈ l, 2 * (e a).length + 1 ≤ f a) :
     (encList e l).length ≤ (l.map f).sum := by
@@ -6875,45 +5533,40 @@ private theorem list_enc_sum_le {α : Type*} (e : α ↪ List Bool) (f : α → 
 
 private theorem rpnDataStep_invariant_step {m n : ℕ}
     {stk : List (GeneralNoncommABPData p)} {tok : NoncommFormulaToken p}
-    (hstk : (∀ G ∈ stk, DataShapeOK n G) ∧
+    (hstk : (∀ G ∈ stk, G.WellFormed ∧ G.numVars = n) ∧
       (stk.map fun G => G.inner + 2).sum ≤ 2 * m) :
-    (∀ G ∈ rpnDataStep p n stk tok, DataShapeOK n G) ∧
+    (∀ G ∈ rpnDataStep p n stk tok, G.WellFormed ∧ G.numVars = n) ∧
       ((rpnDataStep p n stk tok).map fun G => G.inner + 2).sum ≤ 2 * (m + 1) := by
   rcases hstk with ⟨hold1, hold2⟩
   have hbin : ∀ (op : GeneralNoncommABPData p → GeneralNoncommABPData p → GeneralNoncommABPData p),
-      (∀ {A B}, DataShapeOK n A → DataShapeOK n B → DataShapeOK n (op A B)) →
+      (∀ A B, (op A B).WellFormed) → (∀ A B, (op A B).numVars = A.numVars) →
       (∀ A B, (op A B).inner ≤ A.inner + B.inner + 1) →
       ∀ b a rest', stk = b :: a :: rest' →
-        (∀ G ∈ op a b :: rest', DataShapeOK n G) ∧
+        (∀ G ∈ op a b :: rest', G.WellFormed ∧ G.numVars = n) ∧
           ((op a b :: rest').map fun G => G.inner + 2).sum ≤ 2 * (m + 1) := by
-    intro op hop_ok hop_in b a rest' hstk_eq
+    intro op hop_wf hop_nv hop_in b a rest' hstk_eq
     subst hstk_eq
-    refine ⟨fun G hG => ?_, ?_⟩
-    · rcases List.mem_cons.mp hG with rfl | hG
-      · exact hop_ok (hold1 a (by simp)) (hold1 b (by simp))
-      · exact hold1 G (by simp [hG])
-    · simp only [List.map_cons, List.sum_cons] at hold2 ⊢
-      have := hop_in a b
-      omega
+    refine ⟨fun G hG => (List.mem_cons.mp hG).elim
+      (fun h => h ▸ ⟨hop_wf a b, (hop_nv a b).trans (hold1 a (by simp)).2⟩)
+      (fun h => hold1 G (by simp [h])), ?_⟩
+    simp only [List.map_cons, List.sum_cons] at hold2 ⊢
+    have := hop_in a b
+    omega
   dsimp only [rpnDataStep]
   split_ifs
-  · refine ⟨fun G hG => ?_, by simp only [List.map_cons, List.sum_cons,
-      GeneralNoncommABPData.ofVar]; omega⟩
-    rcases List.mem_cons.mp hG with rfl | hG
-    · exact ofVar_shapeOK n tok.varIdx
-    · exact hold1 G hG
-  · refine ⟨fun G hG => ?_, by simp only [List.map_cons, List.sum_cons,
-      GeneralNoncommABPData.ofConst]; omega⟩
-    rcases List.mem_cons.mp hG with rfl | hG
-    · exact ofConst_shapeOK n tok.coeff
-    · exact hold1 G hG
+  · refine ⟨fun G hG => (List.mem_cons.mp hG).elim
+      (fun h => h ▸ ⟨ofVar_wellFormed n tok.varIdx, rfl⟩) (hold1 G),
+      by simp only [List.map_cons, List.sum_cons, GeneralNoncommABPData.ofVar]; omega⟩
+  · refine ⟨fun G hG => (List.mem_cons.mp hG).elim
+      (fun h => h ▸ ⟨ofConst_wellFormed n tok.coeff, rfl⟩) (hold1 G),
+      by simp only [List.map_cons, List.sum_cons, GeneralNoncommABPData.ofConst]; omega⟩
   · cases stk with
     | nil => contradiction
     | cons b rest =>
       cases rest with
       | nil => simp at *
       | cons a rest' =>
-        simpa using hbin (GeneralNoncommABPData.add p) (fun ha hb => add_shapeOK ha hb)
+        simpa using hbin (GeneralNoncommABPData.add p) add_wellFormed (fun _ _ => rfl)
           (fun _ _ => by dsimp [GeneralNoncommABPData.add]; omega) b a rest' rfl
   · exact ⟨hold1, by omega⟩
   · exact ⟨hold1, by omega⟩
@@ -6923,43 +5576,43 @@ private theorem rpnDataStep_invariant_step {m n : ℕ}
       cases rest with
       | nil => simp at *
       | cons a rest' =>
-        simpa using hbin (GeneralNoncommABPData.mul p) (fun ha hb => mul_shapeOK ha hb)
+        simpa using hbin (GeneralNoncommABPData.mul p) mul_wellFormed (fun _ _ => rfl)
           (fun _ _ => by dsimp [GeneralNoncommABPData.mul]; omega) b a rest' rfl
   · exact ⟨hold1, by omega⟩
   · exact ⟨hold1, by omega⟩
 
 private theorem length_encZModMat_le {m : ℕ} {M : List (List (ZMod p))}
-    (hM : MatrixShapeOK m M) :
+    (hM : ZModUpperTriMat p m M) :
     (encZModMat p M).length ≤ (2 * zmodListUnitBound p + 1) * m ^ 2 := by
-  have hmat := length_encList_list_zmod_le M (fun r hr => (hM.2 r hr).le)
+  have hmat := length_encList_list_zmod_le M (fun r hr => (hM.2.1 r hr).le)
   rw [hM.1] at hmat
   have h1 : m ≤ m ^ 2 := Nat.le_self_pow (by omega : 2 ≠ 0) m
   nlinarith
 
 private theorem length_encGeneralNoncommABPData_le {n : ℕ} {G : GeneralNoncommABPData p}
-    (hG : DataShapeOK n G) :
+    (hG : G.WellFormed) (hn : G.numVars = n) :
     let cm := 2 * zmodListUnitBound p + 1
     (encGeneralNoncommABPData p G).length ≤
       (2 * cm + 3) * (n + 1) * (G.inner + 2) ^ 2 + 2 * (n + 1) + 4 := by
   intro cm
   set m := G.inner + 2
   have hcLen : (encZModMat p G.constRows).length ≤ cm * m ^ 2 :=
-    length_encZModMat_le hG.2.2.1
+    length_encZModMat_le hG.1
   have hvLen : (encZModMatList p G.varMats).length ≤ n * ((2 * cm + 1) * m ^ 2) := by
     have hvsum := list_enc_sum_le (encZModMat p) (fun _ => (2 * cm + 1) * m ^ 2) G.varMats
       fun M hM => by
-        have hMl : (encZModMat p M).length ≤ cm * m ^ 2 := length_encZModMat_le (hG.2.2.2 M hM)
+        have hMl : (encZModMat p M).length ≤ cm * m ^ 2 := length_encZModMat_le (hG.2.2 M hM)
         have hm1 : 1 ≤ m ^ 2 := Nat.one_le_pow 2 m (by omega)
         nlinarith
-    rwa [list_sum_map_const, hG.1.2.1, hG.2.1] at hvsum
+    simpa [List.map_const', hG.2.1, hn] using hvsum
   rw [encGeneralNoncommABPData_apply]
-  simp only [length_encProd, encUnary_apply, List.length_replicate, hG.2.1]
+  simp only [length_encProd, encUnary_apply, List.length_replicate, hn]
   have hm_ge : G.inner ≤ m := by omega
   have hm_sq : m ≤ m ^ 2 := Nat.le_self_pow (by omega : 2 ≠ 0) m
   nlinarith
 
 private theorem length_encABPList_le {n : ℕ} {stk : List (GeneralNoncommABPData p)} {M : ℕ}
-    (hstk : ∀ G ∈ stk, DataShapeOK n G)
+    (hstk : ∀ G ∈ stk, G.WellFormed ∧ G.numVars = n)
     (hsum : (stk.map fun G => G.inner + 2).sum ≤ 2 * M) :
     let K := 2 * (2 * zmodListUnitBound p + 1) + 3
     (encABPList p stk).length ≤
@@ -6981,7 +5634,7 @@ private theorem length_encABPList_le {n : ℕ} {stk : List (GeneralNoncommABPDat
   have hbound := list_enc_sum_le (encGeneralNoncommABPData p)
     (fun G => 2 * (K * (n + 1) * (G.inner + 2) ^ 2 + 2 * (n + 1) + 4) + 1)
     stk fun G hG => by
-      have hGL := length_encGeneralNoncommABPData_le (hstk G hG)
+      have hGL := length_encGeneralNoncommABPData_le (hstk G hG).1 (hstk G hG).2
       dsimp only [K] at hGL ⊢
       omega
   have hsplit :
@@ -7011,7 +5664,7 @@ private theorem evalRPN_polyTime {α : Type} {encIn : α ↪ List Bool}
   let inv : (ℕ × List (NoncommFormulaToken p)) → List (NoncommFormulaToken p) →
       List (GeneralNoncommABPData p) → Prop :=
     fun x consumed stk =>
-      (∀ G ∈ stk, DataShapeOK x.1 G) ∧
+      (∀ G ∈ stk, G.WellFormed ∧ G.numVars = x.1) ∧
       (stk.map fun G => G.inner + 2).sum ≤ 2 * consumed.length
   have hbase : ComputableInPolyTime
       (fun x : ℕ × List (NoncommFormulaToken p) => evalRPN p x.1 x.2)
@@ -7050,12 +5703,12 @@ private theorem evalRPN_polyTime {α : Type} {encIn : α ↪ List Bool}
         nlinarith)).1
   exact hbase.comp (hn.prod htoks)
 
-theorem razShpilkaFormulaDataIsZero_polyTime :
+private theorem razShpilkaFormulaDataIsZero_polyTime :
     ComputableInPolyTime (fun x => razShpilkaFormulaDataIsZero (p := p) x)
       (encFormulaRPNInput p) encBool := by
   polytime [razShpilkaFormulaDataIsZero, GeneralNoncommABPData.ofConst]
 
-theorem razShpilkaFormulaDataEquiv_polyTime :
+private theorem razShpilkaFormulaDataEquiv_polyTime :
     ComputableInPolyTime (fun x => razShpilkaFormulaDataEquiv (p := p) x)
       (encFormulaPairRPNInput p) encBool := by
   have heq : (fun x => razShpilkaFormulaDataEquiv (p := p) x) =

@@ -162,7 +162,7 @@ of query vectors, independent of the queried index. -/
 theorem eval_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [DecidableEq S]
     (params : Shamir.Params F S) (T : Finset S) (hT : T.card ≤ params.threshold) (i : ι) :
     ProbComp.eval ((shamir ι params).coalitionQuery T i) = PMF.uniformOfFintype (T → ι → F) := by
-  rw [Scheme.eval_coalitionQuery, shamir]
+  rw [IndexedScheme.eval_coalitionQuery, shamir]
   simp only [pmf_norm, ProbComp.eval_uniform]
   exact Shamir.uniformOfFintype_map_restrict_share_pi params T hT
     (fun j => if j = i then 1 else 0)
@@ -171,7 +171,8 @@ theorem eval_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq ι] [De
 theorem isTPrivate_shamir {ι : Type} [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) :
     (shamir ι params).IsTPrivate params.threshold := by
   classical
-  exact (Scheme.isTPrivate_iff _ _).2 fun T hT i i' => by simp [eval_coalitionQuery_shamir, hT]
+  exact (IndexedScheme.isTPrivate_iff _ _).2 fun T hT i i' => by
+    simp [eval_coalitionQuery_shamir, hT]
 
 /-- On every supported query draw of `PIR.shamir`, Lagrange interpolation at `0` of the honest
 server answers equals `1` if `x i = true` and `0` if `x i = false`. -/
@@ -201,7 +202,7 @@ theorem reconstruct_answer_shamir {ι : Type} [Fintype ι] [DecidableEq ι]
 theorem isCorrect_shamir {ι : Type} [Fintype ι] [DecidableEq ι] (params : Shamir.Params F S) :
     (shamir ι params).IsCorrect := by
   classical
-  exact (Scheme.isCorrect_iff _).2 fun x i r q hrq => by
+  exact (IndexedScheme.isCorrect_iff _).2 fun x i r q hrq => by
     by_cases hxi : x i <;> simp [reconstruct_shamir, reconstruct_answer_shamir params x i hrq, hxi]
 
 /-- Any authorized coalition `T` (`params.threshold + 1 ≤ T.card`) reconstructs coordinate indicator
@@ -213,7 +214,7 @@ theorem reconstruct_coalitionQuery_shamir {ι : Type} [Fintype ι] [DecidableEq 
         (fun (qT : T → ι → F) => Shamir.reconstruct params T (fun s => qT s i₀)) =
       PMF.pure (if i₀ = idx then (1 : F) else 0) := by
   have hauth : Shamir.authorized params T := by rw [Shamir.authorized]; exact hT
-  rw [Scheme.eval_coalitionQuery, shamir, ProbComp.eval_bind]
+  rw [IndexedScheme.eval_coalitionQuery, shamir, ProbComp.eval_bind]
   simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
     Shamir.reconstruct_share_eq_secret params _ _ hauth, PMF.bind_const]
 
@@ -240,7 +241,7 @@ theorem eval_coalitionQuery_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
       PMF.uniformOfFintype (T → D → ι → F) := by
   let cur := Equiv.curry D ι (Shamir.Randomness params)
   let outCur := Equiv.arrowCongr (Equiv.refl T) (Equiv.curry D ι F)
-  simp only [Scheme.eval_coalitionQuery, shamirCube, pmf_norm, ProbComp.eval_uniform]
+  simp only [IndexedScheme.eval_coalitionQuery, shamirCube, pmf_norm, ProbComp.eval_uniform]
   change (PMF.uniformOfFintype _).map _ = _
   have hcomp : ((fun (r : D → ι → Shamir.Randomness params) (s : T) l u =>
       Shamir.share params (r l u) (if u = i l then 1 else 0) s) ∘ cur) =
@@ -254,7 +255,7 @@ theorem isTPrivate_shamirCube {D ι : Type} [Fintype D] [DecidableEq D] [Fintype
     (params : Shamir.Params F S) :
     (shamirCube D ι params).IsTPrivate params.threshold := by
   classical
-  exact (Scheme.isTPrivate_iff _ _).2 fun T hT i i' => by
+  exact (IndexedScheme.isTPrivate_iff _ _).2 fun T hT i i' => by
     simp [eval_coalitionQuery_shamirCube, hT]
 
 /-- Any authorized coalition `T` (`params.threshold + 1 ≤ T.card`) reconstructs coordinate
@@ -266,7 +267,7 @@ theorem reconstruct_coalitionQuery_shamirCube {D ι : Type} [Fintype D] [Decidab
         (fun (qT : T → D → ι → F) => Shamir.reconstruct params T (fun s => qT s l₀ u₀)) =
       PMF.pure (if u₀ = idx l₀ then (1 : F) else 0) := by
   have hauth : Shamir.authorized params T := by rw [Shamir.authorized]; exact hT
-  rw [Scheme.eval_coalitionQuery, shamirCube, ProbComp.eval_bind]
+  rw [IndexedScheme.eval_coalitionQuery, shamirCube, ProbComp.eval_bind]
   simp only [ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
     Shamir.reconstruct_share_eq_secret params _ _ hauth, PMF.bind_const]
 
@@ -339,7 +340,7 @@ theorem isCorrect_shamirCube {D ι : Type} [Fintype D] [DecidableEq D] [Fintype 
     (params : Shamir.Params F S) (hdeg : Fintype.card D * params.threshold < Fintype.card S) :
     (shamirCube D ι params).IsCorrect := by
   classical
-  exact (Scheme.isCorrect_iff _).2 fun x i r q hrq => by
+  exact (IndexedScheme.isCorrect_iff _).2 fun x i r q hrq => by
     by_cases hxi : x i <;>
       simp [reconstruct_shamirCube, reconstruct_answer_shamirCube params hdeg x i hrq, hxi]
 

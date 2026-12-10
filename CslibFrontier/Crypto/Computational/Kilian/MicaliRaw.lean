@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
@@ -140,16 +141,11 @@ abbrev encMicaliPureVerifierInput (enc : α ↪ List Bool) :
 end
 
 /-- Framed encoding of `MicaliProof`: the framed Merkle root, then the Kilian opening response. -/
-enc_structure encMicaliProof : MicaliProof where
-  root : encBits, response : encKilianResponse
+dec_structure encMicaliProof micaliProofDecoder : MicaliProof where
+  root : Decoder.bits, response : kilianResponseDecoder
 
 attribute [fun_prop] encMicaliProof_root_polyTime encMicaliProof_response_polyTime
   encMicaliProof_mk_polyTime
-
-/-- Total polynomial-time decoder for `MicaliProof`, reusing `kilianProverMsgDecoder`. -/
-def micaliProofDecoder : Decoder encMicaliProof :=
-  kilianProverMsgDecoder.map (fun p => ⟨p.1, p.2⟩) (fun prf => (prf.root, prf.response))
-    (fun _ => rfl) (fun prf => by simp [encMicaliProof_apply])
 
 /-- Predicate checking that `rawProof` begins with a complete framed bit string of at most `σ`
 bits within its first `2 * σ + 1` bits. -/
@@ -1432,7 +1428,7 @@ private theorem map_fst_runWith_micaliVerifyRawBounded_le {State : Type}
         ans.length ≤ d ∧ ∀ o ∈ ans, o.path.length = kilianDepth V x
   · have hroot : (micaliProofDecoder.decode rawProof).root =
         undelimit (rawProof.take (2 * σ + 1)) := by
-      simpa [micaliProofDecoder, Decoder.map, kilianProverMsgDecoder, Decoder.pair, Decoder.bits]
+      simpa [micaliProofDecoder, Decoder.map, Decoder.pair, Decoder.bits]
         using (undelimit_take_of_micaliHasRootPrefix hsan.1).2.2
     rw [sanitizeRaw, ite_eq_left hsan, micaliVerifyRawBounded, micaliVerify, hroot]
     simp only [hsan.1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, OracleComp.runWith_bind,

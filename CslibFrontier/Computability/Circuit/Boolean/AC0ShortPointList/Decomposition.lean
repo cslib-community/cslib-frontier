@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Nat.Choose.Bounds
@@ -303,36 +304,18 @@ private theorem exists_short_pointList_of_dense {m b M : ℕ} (hM : 1 ≤ M)
     rw [hcard_bad, Nat.cast_pow, ← mul_pow]
     exact pow_le_pow_left₀ (Nat.cast_nonneg _) hmiss_le t
   have hpow_lt : ((2 * m + 1 : ℕ) : ℝ) ^ b * (1 - (M : ℝ)⁻¹) ^ t < 1 := by
-    have h1m_exp : (1 - (M : ℝ)⁻¹) ^ t ≤ Real.exp (-(t : ℝ) / (M : ℝ)) := by
-      calc (1 - (M : ℝ)⁻¹) ^ t
-          ≤ (Real.exp (-(M : ℝ)⁻¹)) ^ t :=
-            pow_le_pow_left₀ h1m_nn (by linarith [Real.add_one_le_exp (-(M : ℝ)⁻¹)]) t
-        _ = Real.exp (-(t : ℝ) / (M : ℝ)) := by
-            rw [← Real.exp_natCast_mul]
-            congr 1
-            ring
-    have hdiv : (t : ℝ) / (M : ℝ) = (b : ℝ) * ((Nat.log 2 (2 * m + 1) : ℝ) + 1) + 1 := by
-      dsimp only [t]
-      push_cast
-      field_simp [hMpos.ne']
+    have h1m_exp : (1 - (M : ℝ)⁻¹) ^ t ≤ (Real.exp (-(M : ℝ)⁻¹)) ^ t :=
+      pow_le_pow_left₀ h1m_nn (by linarith [Real.add_one_le_exp (-(M : ℝ)⁻¹)]) t
+    have hlt_real : ((2 * m + 1 : ℕ) : ℝ) < (2 : ℝ) ^ (Nat.log 2 (2 * m + 1) + 1) := by
+      exact_mod_cast Nat.lt_pow_succ_log_self (by norm_num) (2 * m + 1)
     have hlog_lt : Real.log ((2 * m + 1 : ℕ) : ℝ) < (Nat.log 2 (2 * m + 1) : ℝ) + 1 := by
-      have hlt_real : ((2 * m + 1 : ℕ) : ℝ) < (2 : ℝ) ^ (Nat.log 2 (2 * m + 1) + 1) := by
-        exact_mod_cast Nat.lt_pow_succ_log_self (by norm_num) (2 * m + 1)
-      have h1 : Real.log ((2 * m + 1 : ℕ) : ℝ) <
-          ((Nat.log 2 (2 * m + 1) : ℝ) + 1) * Real.log 2 := by
-        simpa only [Real.log_pow, Nat.cast_add, Nat.cast_one] using
-          Real.log_lt_log (by positivity) hlt_real
-      nlinarith [Real.log_two_lt_d9]
-    have hpow_eq : ((2 * m + 1 : ℕ) : ℝ) ^ b =
-        Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ)) := by
-      rw [Real.exp_natCast_mul, Real.exp_log (by positivity)]
-    calc ((2 * m + 1 : ℕ) : ℝ) ^ b * (1 - (M : ℝ)⁻¹) ^ t
-        ≤ Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ)) * Real.exp (-(t : ℝ) / (M : ℝ)) :=
-          hpow_eq ▸ mul_le_mul_of_nonneg_left h1m_exp (by positivity)
-      _ = Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ) - (t : ℝ) / (M : ℝ)) := by
-          rw [← Real.exp_add]; ring_nf
-      _ < Real.exp 0 := Real.exp_lt_exp.2 (by rw [hdiv]; nlinarith)
-      _ = 1 := Real.exp_zero
+      have := Nat.cast_nonneg (α := ℝ) (Nat.log 2 (2 * m + 1))
+      real_log [hlt_real, Real.log_two_lt_d9]
+    have htM : (t : ℝ) * (M : ℝ)⁻¹ = (b : ℝ) * ((Nat.log 2 (2 * m + 1) : ℝ) + 1) + 1 := by
+      dsimp only [t]; push_cast; field_simp [hMpos.ne']
+    exact (mul_le_mul_of_nonneg_left h1m_exp (by positivity)).trans_lt (by
+      have := Nat.cast_nonneg (α := ℝ) b
+      real_log [hlog_lt, htM])
   have hlt_total : #(P.biUnion bad) < #(univ : Finset (Fin t → S)) := by
     have hSpos : (0 : ℝ) < S.card := Nat.cast_pos.2 hSne.card_pos
     have hR : (#(P.biUnion bad) : ℝ) < (#(univ : Finset (Fin t → S)) : ℝ) := by
@@ -621,42 +604,13 @@ theorem sum_choose_mul_two_pow_le {m C : ℕ} (hC : 1 ≤ C) :
             fun _ _ _ => by positivity
       _ = (2 * α + 1) ^ m := (add_pow (2 * α) 1 m).symm
       _ = (1 + 2 * α) ^ m := by ring
-  have hbase : (1 + 2 * α) * α⁻¹ ^ ((C : ℝ)⁻¹) ≤ (8 * C : ℝ) ^ ((C : ℝ)⁻¹) := by
-    have h12 : 1 + 2 * α = 1 + (C : ℝ)⁻¹ := by
-      dsimp only [α]
-      field_simp [hCpos.ne']
-    have hinv : α⁻¹ = 2 * (C : ℝ) := by
-      dsimp only [α]
-      rw [inv_inv]
-    rw [h12, hinv]
-    have hexp : 1 + (C : ℝ)⁻¹ ≤ (4 : ℝ) ^ ((C : ℝ)⁻¹) := by
-      have h1 : 1 + (C : ℝ)⁻¹ ≤ Real.exp ((C : ℝ)⁻¹) := by
-        linarith [Real.add_one_le_exp ((C : ℝ)⁻¹)]
-      have he4 : Real.exp 1 ≤ (4 : ℝ) :=
-        le_trans Real.exp_one_lt_d9.le (by norm_num)
-      have h2 : Real.exp ((C : ℝ)⁻¹) ≤ (4 : ℝ) ^ ((C : ℝ)⁻¹) := by
-        rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 4)]
-        refine Real.exp_le_exp.2 ?_
-        have hlog4 : 1 ≤ Real.log 4 := by
-          rw [← Real.log_exp 1]
-          exact Real.log_le_log (Real.exp_pos 1) he4
-        nlinarith [inv_pos.2 hCpos]
-      exact h1.trans h2
-    calc (1 + (C : ℝ)⁻¹) * (2 * (C : ℝ)) ^ ((C : ℝ)⁻¹)
-        ≤ (4 : ℝ) ^ ((C : ℝ)⁻¹) * (2 * (C : ℝ)) ^ ((C : ℝ)⁻¹) :=
-          mul_le_mul_of_nonneg_right hexp (by positivity)
-      _ = (4 * (2 * (C : ℝ))) ^ ((C : ℝ)⁻¹) := (Real.mul_rpow (by norm_num) (by positivity)).symm
-      _ = (8 * C : ℝ) ^ ((C : ℝ)⁻¹) := by ring_nf
-  have hαm_pos : 0 < α ^ ((m : ℝ) / (C : ℝ)) := Real.rpow_pos_of_pos hα_pos _
-  have hmul_inv : ((∑ j ∈ range (m / C + 1), m.choose j * 2 ^ j : ℕ) : ℝ) ≤
-      (1 + 2 * α) ^ m * (α ^ ((m : ℝ) / (C : ℝ)))⁻¹ := by
-    rw [← div_eq_mul_inv, le_div_iff₀ hαm_pos, mul_comm]
-    exact hsum_weighted
-  have hinv_pow : (α ^ ((m : ℝ) / (C : ℝ)))⁻¹ = (α⁻¹ ^ ((C : ℝ)⁻¹)) ^ m := by
-    rw [← Real.inv_rpow hα_pos.le, div_eq_mul_inv, mul_comm, Real.rpow_mul (by positivity),
-      Real.rpow_natCast]
-  rw [hinv_pow, ← mul_pow] at hmul_inv
-  exact hmul_inv.trans (pow_le_pow_left₀ (by positivity) hbase m)
+  have hbase : (1 + 2 * α) ^ m / α ^ ((m : ℝ) / (C : ℝ)) ≤ ((8 * C : ℝ) ^ ((C : ℝ)⁻¹)) ^ m := by
+    have h12 : 1 + 2 * α = 1 + (C : ℝ)⁻¹ := by dsimp only [α]; field_simp [hCpos.ne']
+    have h1e : 1 + (C : ℝ)⁻¹ ≤ Real.exp ((C : ℝ)⁻¹) := by
+      linarith [Real.add_one_le_exp ((C : ℝ)⁻¹)]
+    rw [h12]
+    real_log [α, h1e, show Real.exp 1 ≤ (4 : ℝ) by linarith [Real.exp_one_lt_d9]]
+  exact ((le_div_iff₀ (Real.rpow_pos_of_pos hα_pos _)).2 (by linarith)).trans hbase
 
 /-- **Point-list decomposition (`ε`-form)** ([Li and Zhong][LiZhong2026]):
 for every `ε > 0`, there exists `K > 0` (depending only on `ε`) such that for all `m ≥ 1`, `b`,
@@ -678,43 +632,24 @@ theorem exists_pointList_partition_eps {ε : ℝ} (hε : 0 < ε) :
   have hC1 : 1 ≤ C := le_trans (by norm_num) (le_max_left 8 _)
   have hCpos : (0 : ℝ) < C := Nat.cast_pos.2 hC1
   have hbase_le : (8 * C : ℝ) ^ ((C : ℝ)⁻¹) ≤ (2 : ℝ) ^ ε := by
-    rw [Real.rpow_def_of_pos (by positivity), Real.rpow_def_of_pos two_pos]
-    refine Real.exp_le_exp.2 ?_
-    rw [mul_comm, inv_mul_le_iff₀ hCpos]
-    have hlog_sqrt : Real.log (8 * (C : ℝ)) ≤ 2 * √(8 * (C : ℝ)) := by
-      have hsq' : (√(8 * (C : ℝ))) ^ 2 = 8 * (C : ℝ) := Real.sq_sqrt (by positivity)
-      have h2 : Real.log (8 * (C : ℝ)) = 2 * Real.log (√(8 * (C : ℝ))) := by
-        rw [← hsq', Real.log_pow]; norm_num
+    have hlog_sqrt : Real.log (√(8 * (C : ℝ))) ≤ √(8 * (C : ℝ)) := by
       linarith [Real.log_le_sub_one_of_pos (Real.sqrt_pos.2 (by positivity : (0 : ℝ) < 8 * C))]
     have hC_ge : 64 / (ε * Real.log 2) ^ 2 ≤ (C : ℝ) :=
       (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 8 _)
-    have hsq : (2 * √(8 * (C : ℝ))) ^ 2 ≤ (ε * Real.log 2 * (C : ℝ)) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt (by positivity), mul_pow]
-      have hmul : 64 ≤ (C : ℝ) * (ε * Real.log 2) ^ 2 := (div_le_iff₀ (by positivity)).1 hC_ge
-      nlinarith
-    linarith [le_of_sq_le_sq hsq (by positivity)]
+    have hsq : 2 * √(8 * (C : ℝ)) ≤ ε * Real.log 2 * (C : ℝ) := by real_log [hC_ge]
+    real_log [hlog_sqrt, hsq]
   refine ⟨(C : ℝ) + 4, by positivity, fun {m b} hm H hH => ?_⟩
   obtain ⟨R, A, hR, hA, hdisj, hcov⟩ := exists_pointList_partition hC1 H hH
   refine ⟨R, A, ?_, fun i => ⟨(hA i).1, ?_, (hA i).2.2⟩, hdisj, hcov⟩
-  · calc (R : ℝ)
-        ≤ ((∑ j ∈ range (m / C + 1), m.choose j * 2 ^ j : ℕ) : ℝ) := by exact_mod_cast hR
-      _ ≤ ((8 * C : ℝ) ^ ((C : ℝ)⁻¹)) ^ m := sum_choose_mul_two_pow_le hC1
-      _ ≤ ((2 : ℝ) ^ ε) ^ m := pow_le_pow_left₀ (by positivity) hbase_le m
-      _ = (2 : ℝ) ^ (ε * (m : ℝ)) := by rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le]
+  · exact (by exact_mod_cast hR : (R : ℝ) ≤ _).trans
+      ((sum_choose_mul_two_pow_le hC1).trans (by real_log [hbase_le]))
   · have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
     have hlog3 : (1 : ℝ) ≤ Real.log ((m : ℝ) + 2) := by
-      rw [← Real.log_exp 1]
-      exact Real.log_le_log (Real.exp_pos 1) (by linarith [Real.exp_one_lt_d9])
+      real_log [show Real.exp 1 ≤ (m : ℝ) + 2 by linarith [Real.exp_one_lt_d9]]
     have hnatlog : (Nat.log 2 (2 * m + 1) : ℝ) ≤ 4 * Real.log ((m : ℝ) + 2) := by
       have hpow_le : (2 : ℝ) ^ Nat.log 2 (2 * m + 1) ≤ (2 * m + 1 : ℕ) := by
         exact_mod_cast Nat.pow_log_le_self 2 (by omega : 2 * m + 1 ≠ 0)
-      have hlog_le : (Nat.log 2 (2 * m + 1) : ℝ) * Real.log 2 ≤ Real.log (2 * (m : ℝ) + 1) := by
-        simpa [Real.log_pow, Nat.cast_add, Nat.cast_mul] using
-          Real.log_le_log (by positivity) hpow_le
-      have hlog2m : Real.log (2 * (m : ℝ) + 1) ≤ 2 * Real.log ((m : ℝ) + 2) := by
-        simpa [Real.log_pow] using Real.log_le_log (by positivity)
-          (by nlinarith : 2 * (m : ℝ) + 1 ≤ ((m : ℝ) + 2) ^ 2)
-      nlinarith [Real.log_two_gt_d9]
+      real_log [hpow_le, show 2 * (m : ℝ) + 1 ≤ ((m : ℝ) + 2) ^ 2 by nlinarith, Real.log_two_gt_d9]
     have hlin : (b : ℝ) * ((Nat.log 2 (2 * m + 1) : ℝ) + 1) + 1 ≤
         (16 : ℝ) ^ b * Real.log ((m : ℝ) + 2) := by
       have h6b : 6 * (b : ℝ) + 1 ≤ (16 : ℝ) ^ b := by
@@ -733,15 +668,9 @@ theorem exists_pointList_partition_eps {ε : ℝ} (hε : 0 < ε) :
     have hA_le : (#(A i) : ℝ) ≤
         (2 : ℝ) ^ (C * b) * ((b : ℝ) * ((Nat.log 2 (2 * m + 1) : ℝ) + 1) + 1) := by
       exact_mod_cast (hA i).2.1
-    calc (#(A i) : ℝ)
-        ≤ (2 : ℝ) ^ (C * b) * ((16 : ℝ) ^ b * Real.log ((m : ℝ) + 2)) :=
-          hA_le.trans (mul_le_mul_of_nonneg_left hlin (by positivity))
-      _ = ((2 : ℝ) ^ (C * b) * ((2 : ℝ) ^ 4) ^ b) * Real.log ((m : ℝ) + 2) := by norm_num; ring
-      _ = (2 : ℝ) ^ (((C : ℝ) + 4) * (b : ℝ)) * Real.log ((m : ℝ) + 2) := by
-          congr 1
-          rw [← pow_mul, ← pow_add, ← Real.rpow_natCast]
-          congr 1
-          push_cast
-          ring
+    exact (hA_le.trans (mul_le_mul_of_nonneg_left hlin (by positivity))).trans_eq (by
+      rw [show (16 : ℝ) = 2 ^ 4 by norm_num, ← pow_mul, ← mul_assoc, ← pow_add,
+        show C * b + 4 * b = (C + 4) * b by ring, ← Real.rpow_natCast]
+      push_cast; rfl)
 
 end Cslib.Circuits.Boolean.AC0ShortPointList

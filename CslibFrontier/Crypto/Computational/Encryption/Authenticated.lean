@@ -31,6 +31,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -371,9 +372,8 @@ theorem exists_ciphertext_length_bound (E : SymmetricCipher) :
     by fun_prop, fun n ℓ k hk msg hmsg ct hct => ?_⟩
   have hkLen := hlenKey n k hk
   have hctLen := hlenEnc (n, k, msg) ct hct
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hmsg]
-    at hkLen hctLen
-  exact hctLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
+  exact hctLen.trans
+    (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by enc_len [hmsg] at hkLen ⊢) de))
 
 /-- A unary polynomial-time ciphertext bound on `n`-bit messages at security parameter `n`,
 derived as the diagonal of `exists_ciphertext_length_bound`. -/
@@ -399,8 +399,7 @@ theorem exists_decryption_length_bound (E : SymmetricCipher) :
     by fun_prop, fun n k hk ct => ?_⟩
   have hkLen := hlenKey n k hk
   have hdecLen := hlenDec (n, k, ct)
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hkLen hdecLen
-  exact hdecLen.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by lia) dd))
+  exact hdecLen.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by enc_len at hkLen ⊢) dd))
 
 private theorem length_ite_undelimit_dropDelimited {bit : Bool} {req : List Bool} {n : ℕ}
     (hm0 : (undelimit req).length = n) (hm1 : (dropDelimited req).length = n) :
@@ -1820,9 +1819,7 @@ theorem isOraclePPT_ccaToCIAdversary {ctBound Qd : ℕ → ℕ}
       (growth := fun _ query => query.length + 4)
       (by realize_ppt) (by cases bit <;> realize_ppt [ccaToCIHandler])
       (by realize_ppt [ProbOracleComp.PlantedState.init])
-      (fun _ _ => True) (fun _ => trivial)
-      (PolyBounded.of_forall_le 4 1 fun ⟨_, w⟩ => by
-        simp only [length_encProd, encBits_apply, pow_one]; lia)
+      (fun _ _ => True) (fun _ => trivial) (by growth_poly)
     intro caller request state _ result hresult
     supp_cases hresult [ccaToCIHandler] with
       ⟨-, rfl, rfl⟩ |

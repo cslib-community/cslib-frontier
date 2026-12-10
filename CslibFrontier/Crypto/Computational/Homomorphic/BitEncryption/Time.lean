@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.CoinTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Callback-sensitive native bounds for bit-encryption replay
@@ -67,20 +67,12 @@ theorem exists_encryptBitsCoins_time_bound_of_length
         (fun a => P (input a).length + Q a + (bits a).length * (L a + 1)) := by
   let rows := fun a => (bits a).zip
     (BitString.listRows (bits a).length (encCoins a) (tape a))
-  let encP := encProd encUnary encBits
-  let encR := encProd encBool encBits
-  have hrows : ComputableInPolyTime rows input (encList encR) :=
-    (ComputableInPolyTime.zip encBool encBits).comp
-      ((ComputableInPolyTime.bitsToList.comp hbits).prod <| show ComputableInPolyTime
-        (fun a => BitString.listRows (bits a).length (encCoins a) (tape a)) input
-          (encList encBits) by fun_prop)
   let arg := fun p : (ℕ × List Bool) × (Bool × List Bool) => ((p.1.1, p.1.2, p.2.1), p.2.2)
-  have harg : ComputableInPolyTime arg (encProd encP encR)
-      (encProd (encProd encUnary (encProd encBits encBool)) encBits) := by
-    dsimp only [arg, encP, encR]
-    fun_prop
+  have _ := ComputableInPolyTime.bitsToList.comp hbits
   obtain ⟨P, hP, hmap⟩ := ComputableInO.exists_map_queries_bound (eo := encBits)
-    (ComputableInPolyTime.mapWith harg (hn.prod hpk) hrows)
+    (ComputableInPolyTime.mapWith (encP := encProd encUnary encBits)
+      (encA := encProd encBool encBits) (f := arg) (by polytime [arg]) (hn.prod hpk)
+      (by polytime [rows] : ComputableInPolyTime rows input (encList (encProd encBool encBits))))
   refine ⟨P, hP, ?_⟩
   intro evaluate T S hevaluate R Q L htime hspace hlength
   have h := hmap (fun p => evaluate p.1 p.2) T S hevaluate R Q L
