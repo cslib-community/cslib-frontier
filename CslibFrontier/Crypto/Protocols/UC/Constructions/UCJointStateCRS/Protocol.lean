@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
@@ -195,8 +197,7 @@ private theorem closeEval_jucCRSReal_inl_of_mem (F : PrimeOrderGroupFamily) (d :
     (req : SubSessionInput (Fin m) CommitmentInput) (st : JucCRSState m) (crs : CRSTriple) :
     Machine.closeEval (((corruptRouter C (jucCRSProtocol F d m κ C)).handle
         (.inl (i, req))).run (st, crs)) = PMF.pure (none, (st, crs)) := by
-  rw [corruptRouter_handle_inl_of_mem _ _ hi]
-  exact Machine.closeEval_pure (none, (st, crs))
+  uc_norm [corruptRouter_handle_inl_of_mem _ _ hi]
 
 private theorem closeEval_jucCRSReal_inl_of_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C)
@@ -215,16 +216,11 @@ private theorem closeEval_jucCRSReal_inr_inl (F : PrimeOrderGroupFamily) (d : �
     Machine.closeEval (((corruptRouter C (jucCRSProtocol F d m κ C)).handle
         (.inr (.inl (i, req)))).run (st, crs)) = PMF.pure (.inl none, (st, crs)) := by
   by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-    erw [StateT.run_map, Machine.closeEval_map]
-    simp only [jucCRSProtocol, compose, Machine.comp, hybridWrap, jucCRSHybrid,
-      jucCRSHybridAt, crsCommitHybridAt, JucCRSSlot.toPair, JucCRSSlot.ofPair, hi, ↓reduceIte,
-      StateT.run, map_pure, Function.update_eq_self, liftParty_pure]
-    erw [Machine.runFrom_pure, map_pure, Machine.closeEval_pure, PMF.pure_map]
-    rfl
-  · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-    erw [StateT.run_pure, Machine.closeEval_pure]
-    rfl
+  · uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi]
+    uc_norm [jucCRSProtocol, compose, Machine.comp, hybridWrap, jucCRSHybrid, jucCRSHybridAt,
+      crsCommitHybridAt, JucCRSSlot.toPair, JucCRSSlot.ofPair, hi, ↓reduceIte, StateT.run,
+      Function.update_eq_self]
+  · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
 
 private theorem closeEval_jucCRSReal_inr_inr_inl (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) (nq : JucCRSNetQ m) (st : JucCRSState m) (crs : CRSTriple) :
@@ -232,14 +228,9 @@ private theorem closeEval_jucCRSReal_inr_inr_inl (F : PrimeOrderGroupFamily) (d 
         (.inr (.inr (.inl nq)))).run (st, crs)) =
       (evalFcrsProg F d κ C (((jucCRSHybridAt F (d κ) m κ C).handle (.inr nq)).run st) crs).map
         fun ((reply, st'), crs') => (.inr (.inl reply), (st', crs')) := by
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map]
-  change PMF.map (fun p => (Sum.inr p.1, p.2)) (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fcrs 2 (crsSample F d)).toProtocol κ C)).runFrom
-      (liftParty ((Sum.inl <$> (jucCRSHybridAt F (d κ) m κ C).handle (.inr nq)).run st)) crs)) = _
-  erw [StateT.run_map, liftParty_map, Machine.runFrom_map,
-    Machine.closeEval_map, Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
-  rfl
+  uc_norm [corruptRouter_handle_inr_inr]
+  uc_norm [jucCRSProtocol, compose, Machine.comp, hybridWrap, jucCRSHybrid, evalFcrsProg]
+  uc_norm [StateT.run]
 
 private theorem closeEval_jucCRSReal_inr_inr_inr (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) (cq : RoutedNetQ 2 Unit Unit)
@@ -249,31 +240,21 @@ private theorem closeEval_jucCRSReal_inr_inr_inr (F : PrimeOrderGroupFamily) (d 
       PMF.pure (.inr (.inr (match cq with
         | .inl (i, ()) => .inl (if i ∈ C then some crs else none)
         | .inr () => .inr crs)), (st, crs)) := by
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map]
-  change PMF.map (fun p => (Sum.inr p.1, p.2)) (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fcrs 2 (crsSample F d)).toProtocol κ C)).runFrom
-      ((fun r => (Sum.inr r, st)) <$>
-        Machine.liftRightProgram (partySpec 2 Unit CRSTriple) (queryNet cq)) crs)) = _
-  erw [Machine.closeEval_map, Machine.runFrom_map, Machine.closeEval_map]
+  uc_norm [corruptRouter_handle_inr_inr]
+  uc_norm [jucCRSProtocol, compose, Machine.comp, hybridWrap]
   rcases cq with ⟨i, ⟨⟩⟩ | ⟨⟩
-  · rw [closeEval_ideal_queryNet_inl (fcrs 2 (crsSample F d)) κ C i () crs]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte, fcrs, StateT.run, ProbComp.eval_pure]
-      erw [PMF.pure_map, PMF.pure_map, PMF.pure_map, PMF.pure_map]; rfl
-    · simp only [hi, ↓reduceIte]
-      erw [PMF.pure_map, PMF.pure_map, PMF.pure_map]; rfl
-  · rw [closeEval_ideal_queryNet_inr (fcrs 2 (crsSample F d)) κ C () crs]
-    simp only [fcrs, StateT.run, ProbComp.eval_pure]
-    erw [PMF.pure_map, PMF.pure_map, PMF.pure_map, PMF.pure_map]; rfl
+  · by_cases hi : i ∈ C <;>
+      · uc_norm [corruptRouter, routeNet, fcrs, IdealFunctionality.toProtocol, hi, ↓reduceIte]
+        uc_norm [StateT.run]
+  · uc_norm [corruptRouter, routeNet, fcrs, IdealFunctionality.toProtocol]
+    uc_norm [StateT.run]
 
 private theorem jucCRSProtocol_init_eval (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) :
     (corruptRouter C (jucCRSProtocol F d m κ C)).init.eval =
       (crsSample F d κ).eval.map fun crs => (JucCRSState.empty m, crs) := by
-  simp only [corruptRouter, jucCRSProtocol, compose, Machine.comp, hybridWrap,
-    jucCRSHybrid, jucCRSHybridAt, fcrs, IdealFunctionality.toProtocol, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.pure_bind, PMF.map, Function.comp_def]
+  uc_norm [corruptRouter, jucCRSProtocol, compose, Machine.comp, hybridWrap, jucCRSHybrid,
+    jucCRSHybridAt, fcrs, IdealFunctionality.toProtocol, PMF.map]
 
 private theorem jucFixedCRS_lift_step {α β : Type} {F : PrimeOrderGroupFamily}
     {d : ℕ → F.Desc} {m κ : ℕ} {C : Finset (Fin 2)} {crs₀ : CRSTriple}
@@ -411,9 +392,7 @@ theorem eval_exec_jucCRSProtocol_eq_bind_exponents {α : Type} (F : PrimeOrderGr
         (F.sampleExp κ (d κ)).eval.bind fun s =>
           (F.sampleExp κ (d κ)).eval.bind fun t =>
             ((jucFixedCRSMachine F (d κ) m (crsOfExponents F (d κ) x s t) κ C).run prog).eval := by
-  rw [eval_exec_jucCRSProtocol_eq_fixedCRS]
-  simp only [crsSample, crsOfExponents, F.smul_encode, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind]
+  uc_norm [eval_exec_jucCRSProtocol_eq_fixedCRS, crsSample, crsOfExponents, F.smul_encode]
 
 /-! ### Two-phase multi-session honest completeness -/
 
@@ -468,33 +447,6 @@ private def committedSlotOK (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs₀ 
     let c := dualModeCommit F desc crs₀ b r
     slot = { committer := .committed c { bit := b, rand := r }, receiver := .committed c }
 
-private theorem runWith_honestCommit_postSample (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {m : ℕ} (κ : ℕ) (x s t : ℕ) (bits : Fin m → Bool) (j : Fin m) (rest : List (Fin m))
-    (st : JucCRSState m) (r' : ℕ) :
-    let crs₀ := crsOfExponents F (d κ) x s t
-    let f : ∀ q, JucCRSState m → PMF (JucCRSExecSpec m q × JucCRSState m) :=
-      fun q st => Machine.closeEval (((jucFixedCRSMachine F (d κ) m crs₀ κ ∅).handle q).run st)
-    let c := dualModeCommit F (d κ) crs₀ (bits j) r'
-    ProbOracleComp.runWith f (do
-        let _ ← queryAdv (.inr (.inl ⟨j, .deliverCommit c⟩))
-        let recOut ← queryParty (1 : Fin 2) ⟨j, .query⟩
-        let okRest ← honestCommitSessions bits rest
-        return decide (recOut = some .receipt) && okRest)
-        (Function.update st j
-          { committer := .committed c { bit := bits j, rand := r' }, receiver := .waiting }) =
-      ProbOracleComp.runWith f (honestCommitSessions bits rest)
-        (Function.update st j
-          { committer := .committed c { bit := bits j, rand := r' },
-            receiver := .committed c }) := by
-  intro crs₀ f c
-  have h10 : (1 : Fin 2) ≠ 0 := by decide
-  simp only [queryAdv, queryParty, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, f, jucFixedCRSMachine, jucFixedCRSMachineWith,
-    fixedCRSMachineWith, StateT.run, JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_self,
-    Function.update_idem, Finset.notMem_empty, h10, ↓reduceIte, Machine.closeEval_map,
-    Machine.closeEval_pure, PMF.pure_map, PMF.pure_bind, decide_true, Bool.true_and]
-  exact PMF.bind_pure _
-
 private theorem runWith_honestCommitSessions_cons (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {m : ℕ} (κ : ℕ) (x s t : ℕ) (bits : Fin m → Bool) (j : Fin m) (rest : List (Fin m))
     (st : JucCRSState m) (hstj : st j = {}) :
@@ -511,39 +463,23 @@ private theorem runWith_honestCommitSessions_cons (F : PrimeOrderGroupFamily) (d
               receiver := .committed c }) := by
   intro crs₀ f
   have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
-  have hstep0 :
-      f (.inl (0, ⟨j, .commit (bits j)⟩)) st =
-        (F.sampleExp κ (d κ)).eval.bind fun r =>
-          let r' := r % F.order (d κ)
-          let c := dualModeCommit F (d κ) crs₀ (bits j) r'
-          PMF.pure (none, Function.update st j
-            { committer := .committed c { bit := bits j, rand := r' }
-              receiver := .waiting }) := by
-    simp only [f, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run,
-      hstj, JucCRSSlot.toPair, JucCRSSlot.ofPair, Finset.notMem_empty, ↓reduceIte, hclamp,
-      Machine.closeEval_map, Machine.closeEval_bind, Machine.closeEval_sample,
-      Machine.closeEval_pure, PMF.map_bind, PMF.pure_map]
-  dsimp only [honestCommitSessions]
-  rw [ProbOracleComp.runWith_bind, queryParty, ProbOracleComp.runWith_query, hstep0, PMF.bind_bind]
+  uc_norm [honestCommitSessions, queryParty, runWith_norm, f, jucFixedCRSMachine,
+    jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run, hstj, JucCRSSlot.toPair,
+    JucCRSSlot.ofPair, Finset.notMem_empty, ↓reduceIte, hclamp]
   refine congrArg _ (funext fun r => ?_)
-  simp only [PMF.pure_bind]
-  let r' := r % F.order (d κ)
-  let c := dualModeCommit F (d κ) crs₀ (bits j) r'
-  let st₀ := Function.update st j
-    { committer := .committed c { bit := bits j, rand := r' }, receiver := .waiting }
-  have hlen : c.c₁.length ≤ F.elemLenBound (d κ) ∧ c.c₂.length ≤ F.elemLenBound (d κ) :=
-    length_dualModeCommit_le F (d κ) x s t (bits j) r'
-  have hstep1 :
-      f (.inr (.inr (.inl ⟨j, .readCommit⟩))) st₀ =
-        PMF.pure (.inr (.inl (.commitMsg (some c))), st₀) := by
-    simp only [f, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run,
-      st₀, Function.update_self, Function.update_idem, JucCRSSlot.toPair, JucCRSSlot.ofPair,
-      clampWord_of_le hlen.1, clampWord_of_le hlen.2, Machine.closeEval_map, Machine.closeEval_pure,
-      PMF.pure_map]
-  change ProbOracleComp.runWith f _ st₀ = _
-  rw [ProbOracleComp.runWith_bind, queryAdv, ProbOracleComp.runWith_query, hstep1, PMF.pure_bind]
-  dsimp only
-  exact runWith_honestCommit_postSample F d κ x s t bits j rest st r'
+  have hlen := length_dualModeCommit_le F (d κ) x s t (bits j) (r % F.order (d κ))
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hc :
+      ({ c₁ := clampWord (F.elemLenBound (d κ))
+            (dualModeCommit F (d κ) crs₀ (bits j) (r % F.order (d κ))).c₁
+         c₂ := clampWord (F.elemLenBound (d κ))
+            (dualModeCommit F (d κ) crs₀ (bits j) (r % F.order (d κ))).c₂ } : CRSCommitMsg) =
+        dualModeCommit F (d κ) crs₀ (bits j) (r % F.order (d κ)) := by
+    rw [clampWord_of_le hlen.1, clampWord_of_le hlen.2]
+  uc_norm [queryAdv, queryParty, runWith_norm, f, jucFixedCRSMachine, jucFixedCRSMachineWith,
+    fixedCRSMachineWith, StateT.run, Function.update_self, Function.update_idem,
+    JucCRSSlot.toPair, JucCRSSlot.ofPair, Finset.notMem_empty, h10, hc, ↓reduceIte,
+    decide_true, Bool.true_and, Prod.mk.eta]
 
 private theorem runWith_honestCommitSessions_support (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {m : ℕ} (κ : ℕ) (x s t : ℕ) (bits : Fin m → Bool) :
@@ -614,14 +550,11 @@ private theorem runWith_honestOpenSessions_eq (F : PrimeOrderGroupFamily) (d : �
       { committer := .opened c { bit := bits j, rand := r }, receiver := .opened (bits j) }
     have hstep : ProbOracleComp.runWith f (honestOpenSessions bits (j :: rest)) st =
         ProbOracleComp.runWith f (honestOpenSessions bits rest) st₁ := by
-      simp only [honestOpenSessions, queryParty, queryAdv, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, f, jucFixedCRSMachine,
+      uc_norm [honestOpenSessions, queryParty, queryAdv, runWith_norm, f, jucFixedCRSMachine,
         jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run, hstj, JucCRSSlot.toPair,
         JucCRSSlot.ofPair, Function.update_self, Function.update_idem, hrmod, hclamp, hver,
-        Finset.notMem_empty, h10, ↓reduceIte, Machine.closeEval_map, Machine.closeEval_pure,
-        PMF.pure_map, PMF.pure_bind, decide_false, decide_true, Bool.false_or, Bool.true_and,
-        st₁, c]
-      exact PMF.bind_pure _
+        Finset.notMem_empty, h10, ↓reduceIte, decide_false, decide_true, Bool.false_or,
+        Bool.true_and, Prod.mk.eta, st₁, c]
     have hcomm₁ : ∀ k ∈ rest, committedSlotOK F (d κ) crs₀ (bits k) (st₁ k) := fun k hk => by
       have hkj : k ≠ j := fun heq => hjNotMem (heq ▸ hk)
       simp only [st₁, Function.update_of_ne hkj]
@@ -650,19 +583,12 @@ theorem eval_exec_jucCRS_honestEnv (F : PrimeOrderGroupFamily) (d : ℕ → F.De
   rw [SSP.eval_run_eq_runWith_of_pure_init _ (JucCRSState.empty m) (ProbComp.eval_pure _)]
   change (ProbOracleComp.runWith f (honestJucCRSEnv m bits κ z) (JucCRSState.empty m)).map
       Prod.fst = PMF.pure true
-  dsimp only [honestJucCRSEnv]
-  rw [ProbOracleComp.runWith_bind, PMF.map_bind]
+  uc_norm [honestJucCRSEnv, runWith_norm]
   refine (PMF.bind_congr_on_support _ _ _ fun ⟨okC, st₁⟩ hp => ?_).trans (PMF.bind_const _ _)
   obtain ⟨rfl, hcomm, _⟩ := runWith_honestCommitSessions_support F d κ x s t bits
     (List.finRange m) (List.nodup_finRange m) (JucCRSState.empty m) (fun _ _ => rfl) okC st₁ hp
-  rw [ProbOracleComp.runWith_bind, PMF.map_bind]
-  have hopen := runWith_honestOpenSessions_eq F d κ x s t bits (List.finRange m)
+  uc_norm [runWith_norm, Bool.true_and, ← PMF.bind_pure_comp]
+  exact runWith_honestOpenSessions_eq F d κ x s t bits (List.finRange m)
     (List.nodup_finRange m) st₁ hcomm
-  have hmap : ((ProbOracleComp.runWith f (honestOpenSessions bits (List.finRange m)) st₁).bind
-      fun p => (ProbOracleComp.runWith f (pure (true && p.1)) p.2).map Prod.fst) =
-      (ProbOracleComp.runWith f (honestOpenSessions bits (List.finRange m)) st₁).map Prod.fst := by
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Bool.true_and]
-    exact PMF.bind_pure_comp Prod.fst _
-  exact hmap.trans hopen
 
 end Cslib.Crypto.Protocols.UC.JointStateCRS

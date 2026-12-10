@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.JointState
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -403,34 +404,6 @@ submits `b`, the backdoor delivers, and receiver `1` polls for `some (.delivered
     (spec := execSpec 2 (OTInput M) (OTOutput M) _ _) (Sum.inl (1, .query))
   return match out with | some .aborted => true | _ => false
 
-private theorem eval_run_of_init_pure {ιE : Type} {E : ιE → Type} {α : Type}
-    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) (s₀ : M.State)
-    (hinit : M.init = pure s₀) :
-    (M.run prog).eval = (Prod.fst <$> Machine.closeProgram (M.runFrom prog s₀)).eval := by
-  rw [Machine.eval_run_eq_bind_closeEval, hinit, ProbComp.eval_pure, PMF.pure_bind]
-  exact (ProbComp.eval_map Prod.fst _).symm
-
-private theorem runFrom_query_bind_of_pure {ιE : Type} {E : ιE → Type} {α : Type}
-    (M : Machine OracleSpec.empty E) (q : ιE) (s s' : M.State) (r : E q)
-    (k : E q → ProbOracleComp E α)
-    (hq : (M.handle q).run s = pure (r, s')) :
-    M.runFrom (ProbOracleComp.query q >>= k) s = M.runFrom (k r) s' := by
-  rw [Machine.runFrom_bind, Machine.runFrom_query, hq, pure_bind]
-
-private theorem eval_closeProgram_runFrom_sample_bind {ιE : Type} {E : ιE → Type} {α β : Type}
-    (M : Machine OracleSpec.empty E) (p : ProbComp α) (k : α → ProbOracleComp E β) (s : M.State) :
-    (Prod.fst <$> Machine.closeProgram (M.runFrom (ProbOracleComp.sample p >>= k) s)).eval =
-      p.eval.bind fun a => (Prod.fst <$> Machine.closeProgram (M.runFrom (k a) s)).eval := by
-  simp only [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, map_bind, ProbComp.eval_bind]
-
-private theorem eval_closeProgram_map_fst_prodMap_id {α β γ : Type} (f : β → γ)
-    (p : ProbOracleComp OracleSpec.empty (α × β)) :
-    (Prod.fst <$> Machine.closeProgram (Prod.map _root_.id f <$> p)).eval =
-      (Prod.fst <$> Machine.closeProgram p).eval := by
-  simp only [Machine.closeProgram_map, Functor.map_map]
-  rfl
-
 private theorem eval_exec_fot_backdoorEnv {M : Type} (msgs : OTMessages M) (b : Bool)
     (cmd : OTBackdoor) (post : Option (OTOutput M) → Bool) (κ : ℕ) (z : List Bool)
     {s₁ : (corruptRouter (∅ : Finset (Fin 2)) ((fot M).toProtocol κ ∅)).State}
@@ -454,16 +427,14 @@ private theorem eval_exec_fot_backdoorEnv {M : Type} (msgs : OTMessages M) (b : 
         (spec := execSpec 2 (OTInput M) (OTOutput M) _ _) (.inl (1, .query))
       return post o) κ z).eval = PMF.pure true := by
   let F := corruptRouter (∅ : Finset (Fin 2)) ((fot M).toProtocol κ ∅)
-  let s₀ : F.State := ({} : OTState M)
-  let sA : F.State := ({ senderMsgs := some msgs } : OTState M)
-  let sB : F.State := ({ senderMsgs := some msgs, receiverChoice := some b } : OTState M)
-  rw [exec_dummyAdversary, eval_run_of_init_pure F _ s₀ rfl,
-    runFrom_query_bind_of_pure F (.inl (0, .send msgs)) s₀ sA (none : Option (OTOutput M)) _ rfl,
-    runFrom_query_bind_of_pure F (.inl (1, .choose b)) sA sB (none : Option (OTOutput M)) _ rfl,
-    runFrom_query_bind_of_pure F (.inr (.inr cmd)) sB s₁
-      (.inr .ack : RoutedNetR (OTOutput M) OTBackdoorReply) _ hcmd,
-    runFrom_query_bind_of_pure F (.inl (1, .query)) s₁ s₁ out _ hq]
-  simp only [Machine.runFrom_pure, Machine.closeProgram_pure, map_pure, ProbComp.eval_pure, hpost]
+  have hinit : F.init = pure ({} : OTState M) := rfl
+  have h1 : (F.handle (.inl (0, .send msgs))).run ({} : OTState M) =
+      pure (none, ({ senderMsgs := some msgs } : OTState M)) := rfl
+  have h2 : (F.handle (.inl (1, .choose b))).run ({ senderMsgs := some msgs } : OTState M) =
+      pure (none, ({ senderMsgs := some msgs, receiverChoice := some b } : OTState M)) := rfl
+  dsimp only [F] at hinit h1 h2
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  uc_norm [hinit, h1, h2, hcmd, hq, hpost]
 
 /-- **Correctness / honest delivery of `fot`:** with no corruptions and the dummy adversary,
 `honestOTEnv msgs b` observes `some (.delivered (msgs.select b))` with probability `1`. -/
@@ -590,8 +561,7 @@ theorem eval_runFrom_fot_corruptReceiver_eq_of_select_eq {M α : Type} (κ : ℕ
             delivered := delivered, aborted := aborted })).eval := by
   rw [runFrom_fot_corruptReceiver κ msgs b program ⟨delivered, aborted⟩,
     runFrom_fot_corruptReceiver κ msgs' b program ⟨delivered, aborted⟩, hsel]
-  exact (eval_closeProgram_map_fst_prodMap_id _ _).trans
-    (eval_closeProgram_map_fst_prodMap_id _ _).symm
+  uc_norm
 
 /-! ### Receiver privacy (`C = {0}`, choice-bit hiding) -/
 
@@ -687,8 +657,7 @@ theorem eval_runFrom_fot_corruptSender_flip {M α : Type} (κ : ℕ) (b : Bool)
           { senderMsgs := st.senderMsgs, receiverChoice := some (!b),
             delivered := st.delivered, aborted := st.aborted })).eval := by
   rw [runFrom_fot_corruptSender κ b program st, runFrom_fot_corruptSender κ (!b) program st]
-  exact (eval_closeProgram_map_fst_prodMap_id _ _).trans
-    (eval_closeProgram_map_fst_prodMap_id _ _).symm
+  uc_norm
 
 /-! ### Impossibility of one-message sender-to-receiver plain-model OT -/
 
@@ -879,29 +848,18 @@ theorem acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv {Msg : Type} [D
         (corruptOTReceiverEnv scheme) κ z).eval =
       P.map (fun (m₀, m₁, g₀, g₁) => decide (g₀ = m₀ ∧ g₁ = m₁)) := by
     let F := corruptRouter ({1} : Finset (Fin 2)) (scheme.toProtocol κ {1})
-    let s₀ : F.State := ({} : PlainSenderOT.State Msg)
-    rw [exec_dummyAdversary, eval_run_of_init_pure F _ s₀ rfl]
-    dsimp only [corruptOTReceiverEnv, P]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    rw [eval_closeProgram_runFrom_sample_bind]
-    congr 1 with r₀ : 1
-    rw [eval_closeProgram_runFrom_sample_bind]
-    congr 1 with r₁ : 1
-    let mkSend (c : Msg) : F.State := ({ senderMsg := some c } : PlainSenderOT.State Msg)
-    have hsend : (F.handle
-        (.inl (0, .send ⟨decide (r₀.val = 1), decide (r₁.val = 1)⟩))).run s₀ =
-        (fun c => (none, mkSend c)) <$>
-          ProbOracleComp.sample (scheme.send κ (decide (r₀.val = 1)) (decide (r₁.val = 1))) := by
-      simp [F, s₀, mkSend, corruptRouter, PlainSenderOT.toProtocol, StateT.run, bind_pure_comp]
-    rw [Machine.runFrom_bind, Machine.runFrom_query, hsend, bind_map_left]
-    simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, map_bind, ProbComp.eval_bind]
-    congr 1 with c : 1
-    rw [runFrom_query_bind_of_pure F (.inr (.inr .readMsg)) (mkSend c) (mkSend c)
-        (.inr (.msg (some c)) : RoutedNetR (OTOutput Bool) (PlainOTNetR Msg)) _ rfl,
-      eval_closeProgram_runFrom_sample_bind]
-    congr 1 with g₀ : 1
-    rw [eval_closeProgram_runFrom_sample_bind]
-    rfl
+    have hinit : F.init = pure ({} : PlainSenderOT.State Msg) := rfl
+    have hsend (m₀ m₁ : Bool) : (F.handle (.inl (0, .send ⟨m₀, m₁⟩))).run
+        ({} : PlainSenderOT.State Msg) =
+        (fun c => (none, ({ senderMsg := some c } : PlainSenderOT.State Msg))) <$>
+          ProbOracleComp.sample (scheme.send κ m₀ m₁) := by
+      simp [F, corruptRouter, PlainSenderOT.toProtocol, StateT.run, bind_pure_comp]
+    have hread (c : Msg) : (F.handle (.inr (.inr .readMsg))).run
+        ({ senderMsg := some c } : PlainSenderOT.State Msg) =
+        pure (.inr (.msg (some c)), ({ senderMsg := some c } : PlainSenderOT.State Msg)) := rfl
+    dsimp only [F] at hinit hsend hread
+    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+    uc_norm [corruptOTReceiverEnv, P, hinit, hsend, hread]
   have hacc : ∀ b : Bool, scheme.acceptGame κ b =
       P.map (fun (m₀, m₁, g₀, g₁) => if b then decide (g₁ = m₁) else decide (g₀ = m₀)) := by
     intro b
@@ -999,10 +957,7 @@ private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
   | pure a =>
     have hpure : ∀ m₀ m₁ : Bool,
         (Prod.fst <$> Machine.closeProgram (F.runFrom (liftNet (pure a)) (mkS m₀ m₁ ab))).eval =
-          PMF.pure a := fun _ _ => by
-      dsimp only [liftNet]
-      rw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeProgram_pure,
-        map_pure, ProbComp.eval_pure]
+          PMF.pure a := fun _ _ => by uc_norm [liftNet]
     simpa only [hpure] using succProb_otGuessGame_of_select false (fun _ => PMF.pure a) evalRes
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind]
@@ -1014,19 +969,10 @@ private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
           (ProbComp.unifFin k).eval.bind fun c =>
             (Prod.fst <$> Machine.closeProgram
               (F.runFrom (liftNet (cont c)) (mkS m₀ m₁ ab))).eval := fun m₀ m₁ => by
-        have hs : liftNet (n := 2) (In := OTInput Bool) (Out := OTOutput Bool)
-            (OracleComp.query (spec := probOracleSpec R) (Sum.inl k)) =
-            ProbOracleComp.sample (ProbComp.unifFin k) := by
-          dsimp only [liftNet]
-          rw [← Machine.liftRightProgram_sample (partySpec 2 (OTInput Bool) (OTOutput Bool))
-            (R := R)]
-          rfl
-        dsimp only [liftNet]
-        rw [Machine.liftRightProgram_bind]
-        change (Prod.fst <$> Machine.closeProgram (F.runFrom
-          (liftNet (OracleComp.query (spec := probOracleSpec R) (Sum.inl k)) >>=
-            fun c => liftNet (cont c)) (mkS m₀ m₁ ab))).eval = _
-        rw [hs, eval_closeProgram_runFrom_sample_bind]
+        change (Prod.fst <$> Machine.closeProgram
+          (F.runFrom (liftNet (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont))
+            (mkS m₀ m₁ ab))).eval = _
+        uc_norm [liftNet]
       simp_rw [hcoin]
       have hcomm : ∀ (f : Fin (k + 1) → Bool → Bool → PMF α),
           otGuessGame (fun m₀ m₁ => (ProbComp.unifFin k).eval.bind fun c => f c m₀ m₁) evalRes =
@@ -1067,16 +1013,15 @@ private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
             evalRes)
         refine congrArg (fun r => otGuessGame r evalRes)
           (funext fun m₀ => funext fun m₁ => ?_)
-        let sPost : F.State := (⟨some ⟨m₀, m₁⟩, some b, false, ab⟩ : OTState Bool)
-        have hstep : F.runFrom
-            (liftNet (OracleComp.query (spec := probOracleSpec R)
-              (Sum.inr (.inl (1, .choose b))))) (mkS m₀ m₁ ab) =
-            pure (.inl none, sPost) :=
-          (Machine.runFrom_query F (.inr (.inl (1, .choose b))) (mkS m₀ m₁ ab)).trans rfl
-        refine (congrArg (fun p => (Prod.fst <$> Machine.closeProgram p).eval)
-          ((runFrom_liftNet_bind_of_pure F cont hstep).trans
-            (runFrom_fot_corruptReceiver κ ⟨m₀, m₁⟩ b _ ⟨false, ab⟩))).trans ?_
-        exact (eval_closeProgram_map_fst_prodMap_id _ _).trans (by cases b <;> rfl)
+        have hstep : (F.handle (.inr (.inl (1, .choose b)))).run (mkS m₀ m₁ ab) =
+            pure (.inl none, (⟨some ⟨m₀, m₁⟩, some b, false, ab⟩ : OTState Bool)) := rfl
+        change (Prod.fst <$> Machine.closeProgram
+          (F.runFrom (liftNet (ProbOracleComp.query (.inl (1, .choose b)) >>= cont))
+            (mkS m₀ m₁ ab))).eval = _
+        uc_norm [liftNet, hstep]
+        dsimp only [F]
+        erw [runFrom_fot_corruptReceiver κ ⟨m₀, m₁⟩ b (liftNet (cont (.inl none))) ⟨false, ab⟩]
+        uc_norm
 
 /-- **Ideal-world corrupted-receiver extraction bound:** against `fot Bool`, every simulator `S₁`
 for `C = {1}` succeeds on `corruptOTReceiverEnv scheme` with probability at most `1 / 2`. -/
@@ -1111,36 +1056,21 @@ theorem succProbability_exec_fot_corruptOTReceiverEnv_le_half {Msg : Type}
   refine le_trans (le_of_eq (congrArg Game.succProbability ?_))
     (succProb_preChoice κ false (((S₁ κ {1}).handle (.inr .readMsg)).run st₀) evalRes)
   let mkS (m₀ m₁ : Bool) : F.State := (⟨some ⟨m₀, m₁⟩, none, false, false⟩ : OTState Bool)
+  have hsend (m₀ m₁ : Bool) : (M.handle (.inl (0, .send ⟨m₀, m₁⟩))).run (mkPair st₀) =
+      pure (none, (st₀, mkS m₀ m₁)) := rfl
   change (Prod.fst <$> Machine.closeProgram
     (M.runFrom (corruptOTReceiverEnv scheme κ z) (mkPair st₀))).eval =
     otGuessGame (fun m₀ m₁ => (Prod.fst <$> Machine.closeProgram
       (F.runFrom (liftNet (((S₁ κ {1}).handle (.inr .readMsg)).run st₀))
         (mkS m₀ m₁))).eval) evalRes
-  dsimp only [corruptOTReceiverEnv, otGuessGame, coinBoolPMF, PMF.map]
-  rw [eval_closeProgram_runFrom_sample_bind]
-  simp only [PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-  refine congrArg (PMF.bind _) (funext fun r₀ => ?_)
-  rw [eval_closeProgram_runFrom_sample_bind]
-  refine congrArg (PMF.bind _) (funext fun r₁ => ?_)
-  let s1 : M.State := (st₀, mkS (decide (r₀.val = 1)) (decide (r₁.val = 1)))
-  rw [runFrom_query_bind_of_pure M
-      (.inl (0, .send ⟨decide (r₀.val = 1), decide (r₁.val = 1)⟩)) (mkPair st₀) s1
-      (none : Option (OTOutput Bool)) _ rfl,
-    Machine.runFrom_bind, Machine.runFrom_query, execMachine_handle_inr, bind_map_left,
-    Machine.closeProgram_bind, map_bind, ProbComp.eval_bind,
-    ProbComp.eval_map, PMF.map, PMF.bind_bind]
+  uc_norm [corruptOTReceiverEnv, otGuessGame, coinBoolPMF, hsend]
+  refine congrArg (PMF.bind _) (funext fun r₀ => congrArg (PMF.bind _) (funext fun r₁ => ?_))
+  dsimp only [M]
+  erw [execMachine_handle_inr (fot Bool).toProtocol S₁ κ {1} (.inr .readMsg)
+    (st₀, mkS (decide (r₀.val = 1)) (decide (r₁.val = 1)))]
+  uc_norm
   refine congrArg (PMF.bind _) (funext fun ⟨⟨netR, stA'⟩, sP'⟩ => ?_)
-  let s2 : M.State := (stA', sP')
-  change (Prod.fst <$> Machine.closeProgram (M.runFrom _ s2)).eval = _
-  simp only [Function.comp_def, PMF.pure_bind]
-  rcases netR with _ | ⟨(_ | c) | _⟩ <;>
-    simp only [evalRes, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind] <;>
-    try (simp only [Machine.runFrom_pure, Machine.closeProgram_pure, map_pure,
-      ProbComp.eval_pure]; rfl)
-  rw [eval_closeProgram_runFrom_sample_bind]
-  refine congrArg (PMF.bind _) (funext fun g₀ => ?_)
-  rw [eval_closeProgram_runFrom_sample_bind]
-  rfl
+  rcases netR with _ | ⟨(_ | c) | _⟩ <;> uc_norm [evalRes, otGuessMatch]
 
 private theorem acceptProb_sub_three_halves_le_advantage_corruptOTReceiverEnv {Msg : Type}
     [DecidableEq Msg] (scheme : PlainSenderOT Msg)
