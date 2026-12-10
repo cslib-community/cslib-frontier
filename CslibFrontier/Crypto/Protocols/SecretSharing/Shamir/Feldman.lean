@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Feldman Verifiable Secret Sharing
@@ -64,8 +65,10 @@ generation are out of scope here (tracked in #5684).
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.reconstruct_smul_eq_commit_zero_of_verified`:
   any authorized verified coalition reconstructs `a` with `a • g = C 0`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.existsUnique_poly_of_verified`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.reconstruct_eq_of_verified`: unique
-  degree-`≤ t` polynomial extraction and cross-coalition reconstruction consistency for `g ≠ 0`.
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.reconstruct_eq_of_verified`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.exists_coins_of_verified`: unique
+  degree-`≤ t` polynomial and Shamir-coin extraction and cross-coalition reconstruction
+  consistency for `g ≠ 0`.
 
 ## References
 
@@ -140,10 +143,8 @@ theorem evalCommit_commitPoly {t : ℕ} (g : G) {f : _root_.Polynomial F}
     (hf : f.degree < (t + 1 : WithBot ℕ)) (x : F) :
     evalCommit (commitPoly t g f) x = (f.eval x) • g := by
   have hnat : f.natDegree < t + 1 := by
-    by_cases h0 : f = 0
-    · rw [h0]; simp
-    · rw [_root_.Polynomial.degree_eq_natDegree h0] at hf
-      exact_mod_cast hf
+    rw [← Nat.cast_one (R := WithBot ℕ), ← Nat.cast_add] at hf
+    nat_degree
   have hev : f.eval x = ∑ k : Fin (t + 1), (x ^ k.val) * f.coeff k.val := by
     rw [_root_.Polynomial.eval_eq_sum_range' hnat, ← Fin.sum_univ_eq_sum_range]
     refine sum_congr rfl fun k _ => by ring
@@ -249,7 +250,7 @@ theorem reconstruct_smul_eq_commit_zero_of_verified
 
 /-- Each entry `C m` of any commitment vector `C : Fin (t + 1) → G` is uniquely determined by
 `evalCommit C (params.point j)` over any subset `J₀` of size `t + 1`. -/
-private theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
+theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
     (params : Params F Party) (C : Fin (params.threshold + 1) → G)
     {J₀ : Finset Party} (hJ₀ : J₀.card = params.threshold + 1)
     (m : Fin (params.threshold + 1)) :
@@ -359,6 +360,23 @@ theorem reconstruct_eq_of_verified
     reconstruct params J₁ σ₁ = reconstruct params J₂ σ₂ := by
   rw [← smul_left_inj hg, reconstruct_smul_eq_commit_zero_of_verified params g C hJ₁ σ₁ hver₁,
     reconstruct_smul_eq_commit_zero_of_verified params g C hJ₂ σ₂ hver₂]
+
+/-- Verified Feldman shares on an authorized set `J` come from Shamir coins `(secret, r)` whose
+commitment `commit params g r secret` is the commitment vector `C`, provided `g ≠ 0`. -/
+theorem exists_coins_of_verified
+    (params : Params F Party) {g : G} (hg : g ≠ 0)
+    (C : Fin (params.threshold + 1) → G)
+    {J : Finset Party} (hJ : authorized params J) (σ : Party → F)
+    (hver : ∀ i ∈ J, verifyShare params g C i (σ i)) :
+    ∃ c : F × Randomness params, commit params g c.snd c.fst = C ∧
+      ∀ i ∈ J, share params c.snd c.fst i = σ i := by
+  obtain ⟨f, ⟨hdeg, hC, hiff⟩, -⟩ :=
+    existsUnique_poly_of_verified params hg C hJ (fun j : J => σ j) fun j => hver j j.property
+  have hf := Polynomial.sharingPolynomial_tailPolynomial_coeff hdeg
+  refine ⟨(f.coeff 0, fun k => f.coeff (k.val + 1)), ?_, fun i hi => ?_⟩
+  · rw [commit_eq_commitPoly, hf, hC]
+  · rw [share, hf]
+    exact ((hiff i (σ i)).mp (hver i hi)).symm
 
 end AddCommGroup
 

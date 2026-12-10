@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native components of the same-input packed interpolation loop
@@ -110,8 +111,7 @@ theorem exists_runFrom_sumState_encoding_le (encG : γ ↪ List Bool)
         16 * ((encParams encG q).length + 1) + B + 2 := by
   have h0 := sumState_encoding_le encG q table 0 (Nat.zero_le _) hp
   refine QueryMachine.exists_runFrom_chain_encoding_le (encMachineState encG encT)
-    (fun j => .inl (sumState q table j)) j
-    (by simp only [encMachineState, encSum_inl, List.length_cons]; omega) fun i hi => ?_
+    (fun j => .inl (sumState q table j)) j (by enc_len [encMachineState]) fun i hi => ?_
   obtain ⟨U, hpre, hhalt, hans, hsize⟩ := hsupplier i (by omega)
   exact ⟨U + 2, runFrom_one q N start answer w table i U (by omega) hpre hhalt hans,
     runFrom_one_encoding_le encG encT q N start answer w table i U B (by omega) hp
@@ -122,17 +122,11 @@ theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (start : State γ → τ)
     (hstart : ComputableInSpace start (encState encG) encT
       fun q => (encState encG q).length) :
-    ComputableInSpace (request start) (encState encG) (encOption encT)
+    ComputableInSpace (request start) (encState encG) (encSilentOption encT)
       (fun q => (encState encG q).length) := by
-  have hid := budget_id (enc := encState encG) (.refl _)
-  have hlimit := encParams_limit_budget encG (encState_params_budget encG hid)
-  have hk := encState_counter_budget encG hid
-  have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encT) (enc := encOption encT)).inO_one) hstart
-  refine (budget_ite (budget_natLt hk hlimit) hsome
-    (budget_const (encB := encOption encT) none)).of_enc_eq ?_
-  intro q
-  by_cases h : q.counter < q.params.limit <;> simp [request, h]
+  space [request]
+
+attribute [local fun_prop] mulMod_inSpace addMod_inSpace
 
 /-- Resumption computes the complete existing coordinate weight and one modular sum update.
 The cost of extracting the returned table value is explicitly required. -/
@@ -142,42 +136,21 @@ theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     ComputableInSpace (fun q : State γ × τ => resume answer q.1 q.2)
       (encProd (encState encG) encT) (encState encG)
       (fun q => (encProd (encState encG) encT q).length) := by
-  have hq := fst (encState encG) encT
-  have ht := snd (encState encG) encT
-  have hpar := encState_params_budget encG hq
-  have hgrid := encParams_grid_budget encG hpar
-  have hp := encGridParams_modulus_budget hgrid
-  have hs := encGridParams_alphabet_budget hgrid
-  have hn := encGridParams_coords_budget hgrid
-  have hx := encParams_point_budget encG hpar
-  have hk := encState_counter_budget encG hq
-  have hacc := encState_acc_budget encG hq
-  have hweight := budget_comp_linear gridWeight_inSpace
-    (budget_prod (budget_prod hp (budget_prod hs (budget_prod hn hk))) hx)
-  have hvalue := budget_comp_linear hanswer ht
-  have hmul := budget_comp_linear mulMod_inSpace
-    (budget_prod hp (budget_prod hvalue hweight))
-  have hsum := budget_comp_linear addMod_inSpace
-    (budget_prod hp (budget_prod hacc hmul))
-  have hnew := budget_ite (budget_natIsZero hp)
-    (budget_const (encB := encNat) 0) hsum
-  refine (encState_mk_budget encG hpar (budget_natSucc hk) hnew).of_enc_eq ?_
-  intro q
-  by_cases h : q.1.params.grid.modulus = 0 <;> simp [resume, gridSumStep, h]
+  have : ComputableInSpace
+      (fun q : State γ × τ => gridWeight q.1.params.grid.modulus q.1.params.grid.alphabet
+        q.1.params.grid.coords q.1.counter q.1.params.point)
+      (encProd (encState encG) encT) encNat (fun q => (encProd (encState encG) encT q).length) :=
+    budget_comp_linear (f := fun q : State γ × τ =>
+      ((q.1.params.grid.modulus, q.1.params.grid.alphabet, q.1.params.grid.coords, q.1.counter),
+        q.1.params.point)) gridWeight_inSpace (by space)
+  dsimp only [resume, gridSumStep]
+  space
 
 /-- Testing the limit uses only binary comparison of the counter and the supplied limit. -/
 theorem controller_halted_inSpace (encG : γ ↪ List Bool) (q : Params γ) :
     ComputableInSpace (controller q).halted (encState encG) encBool
       (fun st => (encState encG st).length) := by
-  have hid := budget_id (enc := encState encG) (.refl _)
-  have hlimit := encParams_limit_budget encG (encState_params_budget encG hid)
-  have hk := encState_counter_budget encG hid
-  refine (budget_finite (encC := encBool) Bool.not (budget_natLt hk hlimit)).of_enc_eq ?_
-  intro st
-  simp only [controller]
-  by_cases h : st.counter < st.params.limit
-  · simp [h, Nat.not_le_of_gt h]
-  · simp [h, Nat.le_of_not_gt h]
+  space [controller]
 
 /-- The assignment caller's query component, including supplier initialization. -/
 theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
@@ -193,16 +166,16 @@ theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool
 /-- The complete returned-table update has a native linear local-space certificate. -/
 theorem machine_next_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (q : Params γ) (N : QueryMachine τ) (start : State γ → τ) (answer : τ → ℕ)
-    (hnext : ComputableInSpace N.next (encProd encT (encOption encBool)) encT
-      fun p => (encProd encT (encOption encBool) p).length)
+    (hnext : ComputableInSpace N.next (encProd encT (encSilentOption encBool)) encT
+      fun p => (encProd encT (encSilentOption encBool) p).length)
     (hhalted : ComputableInSpace N.halted encT encBool fun t => (encT t).length)
     (hstart : ComputableInSpace start (encState encG) encT
       fun st => (encState encG st).length)
     (hanswer : ComputableInSpace answer encT encNat fun t => (encT t).length) :
     ComputableInSpace (machine q N start answer).next
-      (encProd (encMachineState encG encT) (encOption encBool))
+      (encProd (encMachineState encG encT) (encSilentOption encBool))
       (encMachineState encG encT)
-      (fun st => (encProd (encMachineState encG encT) (encOption encBool) st).length) :=
+      (fun st => (encProd (encMachineState encG encT) (encSilentOption encBool) st).length) :=
   QueryMachine.withCalls_next_inSpace _ _ _ _ _ _
     (fst _ _) hnext hhalted (request_inSpace encG encT start hstart)
     (resume_inSpace encG encT answer hanswer)
@@ -213,8 +186,8 @@ theorem machine_emit_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (hstart : ComputableInSpace start (encState encG) encT
       fun st => (encState encG st).length) :
     ComputableInSpace (machine q N start answer).emit
-      (encProd (encMachineState encG encT) (encOption encBool)) encBits
-      (fun st => (encProd (encMachineState encG encT) (encOption encBool) st).length) :=
+      (encProd (encMachineState encG encT) (encSilentOption encBool)) encBits
+      (fun st => (encProd (encMachineState encG encT) (encSilentOption encBool) st).length) :=
   QueryMachine.withCalls_emit_inSpace _ _ _ _ _ _
     (budget_const []) (request_inSpace encG encT start hstart)
 

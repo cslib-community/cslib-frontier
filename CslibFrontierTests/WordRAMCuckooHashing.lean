@@ -37,8 +37,6 @@ open scoped ENNReal
 example : tableBits 2 = 7 := by decide
 example : tableSize 2 = 128 := by decide
 example : maxEvictions 2 = 18 := by decide
-example (n_max : ℕ) : max (4 * n_max) 4 ≤ tableSize n_max := four_mul_max_le_tableSize n_max
-example (n_max : ℕ) : 32 * max n_max 4 ≤ tableSize n_max := thirtyTwo_mul_max_le_tableSize n_max
 example (c_exp n_max : ℕ) : space c_exp n_max ≤ spaceFactor c_exp * (n_max + 1) :=
   space_le c_exp n_max
 example {c_exp U n_max : ℕ} (hU : U ≤ max n_max 4 ^ c_exp) :

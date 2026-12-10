@@ -290,5 +290,3 @@ The formalization is organized into focused submodules under
 * [V. Guruswami, M. Sudan, *Improved Decoding of Reed–Solomon and Algebraic-Geometry Codes*]
   [GuruswamiSudan1999]
 -/
-
-public section

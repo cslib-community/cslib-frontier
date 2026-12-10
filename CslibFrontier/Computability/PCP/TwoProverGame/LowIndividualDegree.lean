@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # The low individual degree test
@@ -86,10 +87,7 @@ theorem LineHasDegree.exists_polynomial {u v : Point F m} {f : linePoints u v �
   obtain ⟨b, -, hb⟩ := mem_image.mp
     (hL ▸ show u + v ∈ linePoints u v by simpa using mem_linePoints u v (1 : F))
   let q : Polynomial F := Polynomial.C a + Polynomial.C (b - a) * Polynomial.X
-  have hq : q.natDegree ≤ 1 := Polynomial.natDegree_add_le_of_degree_le (by simp)
-    ((Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le)
-  refine ⟨p.comp q, Polynomial.natDegree_comp_le.trans (by simpa using Nat.mul_le_mul hp hq),
-    fun t => ?_⟩
+  refine ⟨p.comp q, by nat_degree, fun t => ?_⟩
   have ht : u + t • v = u₀ + (a + (b - a) * t) • v₀ := funext fun i => by
     have hai : u₀ i + a * v₀ i = u i := congrFun ha i
     have hbi : u₀ i + b * v₀ i = u i + v i := congrFun hb i

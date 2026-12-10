@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
+import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Cubes of tensor leaves for the improved thin-product decomposition

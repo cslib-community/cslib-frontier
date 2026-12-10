@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The exponential bound for the incidence-graph 2-CNF from the bounds of its two cases
@@ -60,25 +62,16 @@ open Filter Real
 /-- `C log x ^ k ≤ c (x ^ β) ^ m` for every large `x`, when `c, β > 0` and `m > 0`. -/
 private theorem eventually_mul_log_pow_le (C : ℝ) (k : ℕ) {c β : ℝ} (hc : 0 < c) (hβ : 0 < β)
     {m : ℕ} (hm : 0 < m) : ∀ᶠ x : ℝ in atTop, C * log x ^ k ≤ c * (x ^ β) ^ m := by
-  have h := (isLittleO_log_rpow_rpow_atTop (k : ℝ) (mul_pos hβ (Nat.cast_pos.mpr hm))).def
-    (by positivity : 0 < c / (|C| + 1))
-  filter_upwards [h, eventually_ge_atTop 1] with x hx hx1
-  rw [Real.norm_of_nonneg (rpow_nonneg (log_nonneg hx1) _),
-    Real.norm_of_nonneg (rpow_nonneg (by linarith) _), rpow_natCast,
-    rpow_mul_natCast (by linarith)] at hx
-  calc C * log x ^ k ≤ (|C| + 1) * log x ^ k :=
-        mul_le_mul_of_nonneg_right (by linarith [le_abs_self C]) (pow_nonneg (log_nonneg hx1) k)
-    _ ≤ (|C| + 1) * (c / (|C| + 1) * (x ^ β) ^ m) := by gcongr
-    _ = c * (x ^ β) ^ m := by field_simp
+  filter_upwards [Real.eventually_mul_log_rpow_le_rpow (C / c) k (mul_pos hβ (Nat.cast_pos.mpr hm)),
+    eventually_ge_atTop (1 : ℝ)] with x hx hx1
+  rw [rpow_natCast, rpow_mul_natCast (by linarith), div_mul_eq_mul_div, div_le_iff₀ hc] at hx
+  linarith
 
 /-- `log (x a) ≤ 2 log x` for `0 < a ≤ x`. -/
 private theorem log_mul_le_two_mul_log {x a : ℝ} (ha : 0 < a) (hax : a ≤ x) :
     log (x * a) ≤ 2 * log x := by
   have hx0 : 0 < x := ha.trans_le hax
-  have h : log (x * a) ≤ log (x * x) :=
-    log_le_log (by positivity) (mul_le_mul_of_nonneg_left hax hx0.le)
-  rw [log_mul hx0.ne' hx0.ne'] at h
-  linarith
+  real_log [hax]
 
 /-- **The comparison fails for small circuits.** For `α, c > 0`, `Y = x ^ (α / 6)` and every large
 `x`: if `Y ^ 3 ≤ a ≤ x`, `0 ≤ Q < 3 Y ^ 2` and `ℓ ≤ 1 + 4 x a / Y ^ 4`, then
@@ -176,8 +169,7 @@ private theorem exists_vandermondeDictionaryRepresentable_log_le [Infinite K] {n
               (by positivity : (0 : ℝ) ≤ A.size ^ 2 + A.size)]
         _ ≤ 27 ^ 2 * (n : ℝ) ^ 2 * ((n : ℝ) ^ 2 * (A.size + 1) ^ 2) := by gcongr; linarith
         _ = _ := by ring
-    calc log D ≤ log ((27 * (n : ℝ) ^ 2 * (A.size + 1)) ^ 2) := log_le_log (by positivity) hDU
-      _ = _ := by rw [log_pow]; push_cast; ring
+    real_log [hDU]
   · rcases Nat.eq_zero_or_pos L with h0 | h0
     · rw [h0, Nat.cast_zero, mul_zero, log_zero]; positivity
     rw [log_mul two_ne_zero (by positivity), ← log_pow]
@@ -227,13 +219,12 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
   have hY6 : Y ^ 6 = x ^ α := by rw [hYdef, ← rpow_mul_natCast hx0.le]; congr 1; push_cast; ring
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by nlinarith)
   have h2x : 2 * x ≤ 27 * (n : ℝ) ^ 2 * (A.size + 1) := by
-    have : x ≤ n := hx ▸ (by exact_mod_cast (show d ≤ n by nlinarith))
-    nlinarith [le_self_pow₀ hn1 two_ne_zero,
-      mul_nonneg (sq_nonneg (n : ℝ)) (Nat.cast_nonneg A.size)]
+    rw [hx]
+    cast_nlinarith [show d ≤ n by nlinarith, le_self_pow₀ hn1 two_ne_zero]
   generalize hU : 27 * (n : ℝ) ^ 2 * (A.size + 1) = U at h2x ⊢
   -- The goal follows from `Y ^ 2 ≤ log U`, since `x ≥ √n / 8`.
   suffices hσ : Y ^ 2 ≤ log U by
-    have hxn : (n : ℝ) ^ (1 / 2 : ℝ) / 8 ≤ x := by rw [hx, hd]; push_cast; linarith
+    have hxn : (n : ℝ) ^ (1 / 2 : ℝ) / 8 ≤ x := by rw [hx, hd]; cast_linarith
     have hl20 : log 2 ≠ 0 := by positivity
     calc 1 / (8 ^ (α / 3) * log 2) * (n : ℝ) ^ (α / 6) * log 2
         = (n : ℝ) ^ ((1 / 2 : ℝ) * (α / 3)) / 8 ^ (α / 3) := by
@@ -250,7 +241,7 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
   have hax : (a : ℝ) ≤ x := by
     have hY3 : Y ^ 3 ≤ √x := by
       rw [hYdef, ← rpow_mul_natCast hx0.le, sqrt_eq_rpow]
-      exact rpow_le_rpow_of_exponent_le (by linarith) (by push_cast; linarith)
+      exact rpow_le_rpow_of_exponent_le (by linarith) (by cast_linarith)
     have hs2 : 2 ≤ √x := by nlinarith [sq_sqrt hx0.le, sqrt_nonneg x]
     have := Nat.ceil_lt_add_one (div_nonneg (pow_nonneg (by linarith : (0 : ℝ) ≤ Y) 3) two_pos.le)
     push_cast [ha]
@@ -281,10 +272,8 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
     linarith [mul_le_mul_of_nonneg_left hl2 (sq_nonneg Y)]
   have hℓ : log (2 * L) ≤ 1 + 4 * x * a / Y ^ 4 := by
     have hk : ((2 * (d * a / t) : ℕ) : ℝ) * Y ^ 6 ≤ 4 * x * a := by
-      have h1 : ((d * a / t : ℕ) : ℝ) * t ≤ x * a :=
-        hx ▸ (by exact_mod_cast Nat.div_mul_le_self (d * a) t)
-      push_cast
-      linarith [mul_le_mul_of_nonneg_left ht2 (Nat.cast_nonneg (d * a / t) : (0 : ℝ) ≤ _)]
+      rw [hx]
+      cast_nlinarith [Nat.div_mul_le_self (d * a) t, ht2]
     have hkY : ((2 * (d * a / t) : ℕ) : ℝ) * log U ≤ 4 * x * a / Y ^ 4 := by
       rw [le_div_iff₀ (by positivity)]
       calc _ ≤ ((2 * (d * a / t) : ℕ) : ℝ) * Y ^ 2 * Y ^ 4 := by gcongr

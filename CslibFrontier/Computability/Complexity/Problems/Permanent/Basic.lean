@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import Mathlib.LinearAlgebra.Matrix.Permanent
-import CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 
 /-!
 # Permanents of tables as counting problems

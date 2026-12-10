@@ -957,11 +957,18 @@ def textbooks(
 
     titles_map = chapter_titles_by_book or {}
     books = []
+    citation_indexes = []
     all_rows: list[audits.Row] = []
-    for book in audits.available_books(H.repo):
-        book_rows = rows_by_book.get(book.key, [])
-        all_rows.extend(book_rows)
-        ch_titles = titles_map.get(book.key, {})
+    audit_books = audits.available_books(H.repo)
+    indexed_books = [b for b in audits.CITATION_INDEXES if (H.repo / b.path).exists()]
+    for book in [*audit_books, *indexed_books]:
+        is_index = book in indexed_books
+        if is_index:
+            book_rows, _ = audits.load_book(H.repo, book)
+        else:
+            book_rows = rows_by_book.get(book.key, [])
+            all_rows.extend(book_rows)
+            ch_titles = titles_map.get(book.key, {})
         sorted_rows = sorted(
             book_rows,
             key=lambda r: (
@@ -1003,6 +1010,17 @@ def textbooks(
                 r.source_path or book.path,
                 r.page,
             ])
+        if is_index:
+            citation_indexes.append({
+                "key": book.key,
+                "title": book.title,
+                "short_title": book.short_title,
+                "edition": book.edition,
+                "path": book.path,
+                "bib_key": book.bib_key,
+                "rows": rows,
+            })
+            continue
         chapters = []
         for ch in sorted(by_ch, key=audits.chapter_sort_key):
             ch_sum = audits.summarize(by_ch[ch])
@@ -1046,6 +1064,7 @@ def textbooks(
         "summary": agg["summary"],
         "by_kind": agg["by_kind"],
         "books": books,
+        "citation_indexes": citation_indexes,
     }
 
 
@@ -1054,7 +1073,7 @@ def textbooks(
 
 
 def search_index(meta: dict, modules_payload: dict, results_payload: dict,
-                 audit_books: list[dict]) -> list[dict]:
+                 audit_books: list[dict], citation_indexes: list[dict]) -> list[dict]:
     """Build compact root-relative entries (`viz/...`) for site-wide search."""
     n_mods = modules_payload.get("total", 0)
     n_res = len(results_payload.get("results") or [])
@@ -1150,16 +1169,23 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
         })
 
     # Per-book entries.
-    for b in audit_books:
+    for b in [*audit_books, *citation_indexes]:
         sm = b.get("summary") or {}
         pct = sm.get("covered_of_formalizable_pct")
-        pct_s = f"{pct:.1f}% formalizable covered ({sm.get('covered', 0)}/{sm.get('formalizable', 0)})" if pct is not None else f"{sm.get('total', 0)} audited items"
+        if not sm:
+            count = len(b["rows"])
+            subtitle = f"Citation index · {count:,} indexed {'item' if count == 1 else 'items'}"
+        elif pct is not None:
+            subtitle = f"{pct:.1f}% formalizable covered ({sm['covered']}/{sm['formalizable']})"
+        else:
+            subtitle = f"{sm['total']} audited items"
+        bib_key = b.get("bib_key") or ""
         items.append({
             "title": b.get("title") or b["key"],
             "kind": "Book",
-            "subtitle": pct_s,
+            "subtitle": subtitle,
             "url": f"viz/textbooks.html#book={quote(str(b['key']), safe='')}",
-            "keywords": f"book textbook audit {b['key']} {b.get('short_title', '')}",
+            "keywords": f"book textbook {'audit' if sm else 'citation index'} {b['key']} {b.get('short_title', '')} {bib_key}",
         })
 
     return items

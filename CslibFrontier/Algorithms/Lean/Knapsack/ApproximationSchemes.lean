@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Knapsack.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sublist
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Knapsack in FPTAS
@@ -39,22 +40,17 @@ open scoped List
     let check : (List (ℕ × ℕ) × ℕ) × List (ℕ × ℕ) → Bool :=
       fun p => p.2.isSublist p.1.1 && decide ((p.2.map Prod.fst).sum ≤ p.1.2)
     refine mem_P.mpr ⟨check, ?_, fun p => ?_⟩
-    · have hsub := (isSublist (encProd encNat encNat)).comp
-        (show ComputableInPolyTime
-          (fun p : (List (ℕ × ℕ) × ℕ) × List (ℕ × ℕ) => (p.2, p.1.1))
-          (encProd encInstance encItems) (encProd encItems encItems) from by fun_prop)
-      have hsum := binary_sum
-      have hweight := hsum.comp ((map (fst encNat encNat)).comp (snd encInstance encItems))
-      have hcapacity := (snd encItems encNat).comp (fst encInstance encItems)
-      exact bool_and' hsub (binary_le' hweight hcapacity)
+    · have := isSublist (encProd encNat encNat)
+      have := binary_sum
+      polytime [check]
     · simp [check]
   solution_length_bound := ⟨Polynomial.X, fun x s hs => by
     rw [Polynomial.eval_X]
     exact (length_encList_sublist _ hs.1).trans (length_le_encProd_left _ _ x)⟩
   value p := (p.2.map Prod.snd).sum
   computableInPolyTime_value := by
-    have hsum := binary_sum
-    exact hsum.comp ((map (snd encNat encNat)).comp (snd encInstance encItems))
+    have := binary_sum
+    polytime
   goal := .maximize
 
 /-- The certified knapsack solver is an FPTAS for the optimization problem. -/

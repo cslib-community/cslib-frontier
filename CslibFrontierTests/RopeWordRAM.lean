@@ -24,7 +24,7 @@ within `21 * records + 7 * length + 10`. A stale cached length does not affect t
 
 `ofListCode` builds ropes from input blocks within `7 * n + 113 * k + 17` instructions, and
 `toListCode` reads the elements back. The records end at `A + n + 7 * k - 5`, the input is
-unchanged, and both stacks stay within `2 * ⌈log₂ k⌉ + 1` entries.
+unchanged, and the call stack stays within `3 * ⌈log₂ k⌉` words.
 
 `foldlCode` and `foldrCode` fold the same rope with three steps whose contracts are proved here:
 the maximum in a register, a step that keeps the element, and the maximum in a memory word. The
@@ -120,10 +120,10 @@ private def traversal (mem : List ℕ) : Data 14 :=
 
 /-! ### Construction -/
 
-/-- The input `xs` at address `0`, records from `A`, the task stack at `T` and the subtree stack
-at `V`. -/
-private def construction (xs : List ℕ) (B A T V : ℕ) : Data 29 :=
-  ⟨fun i => [0, xs.length, B, A, T, V].getD i.val 0, fun a => xs.getD a 0⟩
+/-- Put the input at address zero, the allocation frontier at `A` and the frame stack at `T`.
+Uninitialized registers and unused memory contain nonzero words. -/
+private def construction (xs : List ℕ) (B A T : ℕ) : Data 29 :=
+  ⟨fun i => [0, xs.length, B, A, T].getD i.val 43, fun a => xs.getD a 91⟩
 
 /-- Traverse the rope at `rRoot` with the stack at `S` and the output at `O`. -/
 private def readback (y : Data 29) (S O : ℕ) : Data 14 :=
@@ -134,30 +134,29 @@ private def roundTrip (xs : List ℕ) (y : Data 29) (S O : ℕ) : Bool :=
   | some (z, _) => (List.range xs.length).map (fun q => z.mem (O + q)) == xs
   | none => false
 
--- Five elements in three chunks: `308` instructions against `7 * 5 + 113 * 3 + 17 = 391`. The
--- records end at `10 + 5 + 7 * 3 - 5`, and the elements read back in order.
-#guard match ofListCode.eval 16 100 (construction [10, 11, 12, 13, 14] 2 10 60 80) with
-  | some (y, t) => t == 308 && y.regs OfListReg.rF == 31 && y.mem (y.regs OfListReg.rRoot) == 2 &&
-      y.mem (y.regs OfListReg.rRoot + 1) == 5 && roundTrip [10, 11, 12, 13, 14] y 32 40 &&
-      (List.range 10).all (fun b => y.mem b == [10, 11, 12, 13, 14].getD b 0)
+-- With chunk lengths [2, 2, 1], the root points to a leaf and a taller right subtree.
+-- Its five fields are the tag, length, height and two child pointers.
+#guard match ofListCode.eval 16 100 (construction [10, 11, 12, 13, 14] 2 10 60) with
+  | some (y, t) =>
+      let root := y.regs OfListReg.rRoot
+      t == 268 && y.regs OfListReg.rF == 31 && root == 26 &&
+        (List.range 5).map (fun i => y.mem (root + i)) == [2, 5, 2, 10, 21] &&
+        roundTrip [10, 11, 12, 13, 14] y 32 40 &&
+        (List.range 10).all (fun b => y.mem b == [10, 11, 12, 13, 14].getD b 91) &&
+        (List.range 30).all (fun i => y.mem (66 + i) == 91)
   | none => false
 
--- The stacks stay within `2 * ⌈log₂ 3⌉ + 1 = 5` entries: ten words of tasks and five of subtrees.
-#guard match ofListCode.eval 16 100 (construction [10, 11, 12, 13, 14] 2 10 60 80) with
-  | some (y, _) => (List.range 10).all fun b => y.mem (70 + b) == 0 && y.mem (85 + b) == 0
-  | none => false
-
--- Seventeen chunks of one element, with `2 * ⌈log₂ 17⌉ + 1 = 11` stack entries.
-#guard match ofListCode.eval 16 200 (construction ((List.range 17).map (· + 100)) 1 20 200 300) with
+-- Seventeen single-word chunks use five call frames, with three words in each frame.
+#guard match ofListCode.eval 16 200 (construction ((List.range 17).map (· + 100)) 1 20 200) with
   | some (y, t) => t ≤ 7 * 17 + 113 * 17 + 17 && y.regs OfListReg.rF == 20 + 17 + 7 * 17 - 5 &&
       roundTrip ((List.range 17).map (· + 100)) y 400 420 &&
-      (List.range 50).all fun b => y.mem (222 + b) == 0 && y.mem (311 + b) == 0
+      (List.range 100).all (fun i => y.mem (215 + i) == 91)
   | none => false
 
--- The empty input is one empty record at `10`, in `17` instructions.
-#guard match ofListCode.eval 16 100 (construction [] 3 10 60 80) with
-  | some (y, t) => t == 17 && y.regs OfListReg.rRoot == 10 && y.regs OfListReg.rF == 12 &&
-      y.mem 10 == 0 && y.mem 11 == 0
+-- Empty input writes the two-word empty record and leaves the first stack word untouched.
+#guard match ofListCode.eval 16 100 (construction [] 3 10 60) with
+  | some (y, t) => t == 9 && y.regs OfListReg.rRoot == 10 && y.regs OfListReg.rF == 12 &&
+      y.mem 10 == 0 && y.mem 11 == 0 && y.mem 60 == 91
   | none => false
 
 /-! ### Folds -/

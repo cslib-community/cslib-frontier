@@ -18,7 +18,6 @@ import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 
 /-!
 # Multilinearity testing
@@ -443,6 +442,45 @@ private theorem exists_two_mul_le_sum (D : F → ℕ) :
     _ = 2 * (D t₁ + (m + 1) * D t₂) := by ring
     _ ≤ 2 * ∑ t, D t := Nat.mul_le_mul_left 2 hsum
 
+/-- General slice-interpolation Hamming bound: if outside a point set `W` and slice sets `B₁`,
+`B₂`, every `x` lies on an affine direction-`0` line agreeing with `f` at `x 0` and with `g₁`,
+`g₂` at `t₁ ≠ t₂`, then `sliceInterpolant t₁ t₂ g₁ g₂` differs from `f` on at most
+`#W + |F| * (#B₁ + #B₂)` points. -/
+theorem hammingDist_sliceInterpolant_le (f : (Fin (n + 1) → F) → F) {t₁ t₂ : F} (h12 : t₁ ≠ t₂)
+    (g₁ g₂ : (Fin n → F) → F)
+    (W : Finset (Fin (n + 1) → F)) (B₁ B₂ : Finset (Fin n → F))
+    (hline : ∀ x : Fin (n + 1) → F, x ∉ W → Fin.tail x ∉ B₁ → Fin.tail x ∉ B₂ →
+      ∃ l : F → F, IsAffineFun l ∧ l (x 0) = f x ∧
+        l t₁ = g₁ (Fin.tail x) ∧ l t₂ = g₂ (Fin.tail x)) :
+    hammingDist f (sliceInterpolant t₁ t₂ g₁ g₂) ≤ #W + Fintype.card F * (#B₁ + #B₂) := by
+  have hd : t₂ - t₁ ≠ 0 := sub_ne_zero.mpr h12.symm
+  let g := sliceInterpolant t₁ t₂ g₁ g₂
+  have hg0 := lineRestrict_sliceInterpolant_zero t₁ t₂ g₁ g₂
+  let lift (B : Finset (Fin n → F)) : Finset (Fin (n + 1) → F) := {x | Fin.tail x ∈ B}
+  have hsub : ({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) ⊆ W ∪ (lift B₁ ∪ lift B₂) := by
+    intro x hx
+    simp only [lift, mem_filter, mem_univ, true_and, mem_union] at hx ⊢
+    by_contra! hc
+    obtain ⟨hW, h1, h2⟩ := hc
+    obtain ⟨l, hl, hfx, ht1, ht2⟩ := hline x hW h1 h2
+    have hg0_aff : IsAffineFun (lineRestrict g x 0) := by
+      rw [hg0]
+      exact ⟨(g₂ (Fin.tail x) - g₁ (Fin.tail x)) / (t₂ - t₁),
+        g₁ (Fin.tail x) - t₁ * ((g₂ (Fin.tail x) - g₁ (Fin.tail x)) / (t₂ - t₁)),
+        fun t => by ring⟩
+    have hlineEq := hl.eq_of_eq_of_eq hg0_aff h12
+      (by rw [hg0, ht1]; simp only [sub_self, zero_div, zero_mul, add_zero])
+      (by rw [hg0, ht2]; simp only [div_self hd, one_mul, add_sub_cancel])
+    exact hx (hfx.symm.trans (by simpa using congrFun hlineEq (x 0)))
+  have hcard (B : Finset (Fin n → F)) : #(lift B) = Fintype.card F * #B := by
+    rw [Fin.card_filter_zero_tail (fun _ y => y ∈ B), sum_const, card_univ, smul_eq_mul]
+    simp
+  calc hammingDist f g = #({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) := rfl
+    _ ≤ #W + (#(lift B₁) + #(lift B₂)) :=
+      (card_le_card hsub).trans ((card_union_le _ _).trans
+        (Nat.add_le_add_left (card_union_le _ _) _))
+    _ = #W + Fintype.card F * (#B₁ + #B₂) := by rw [hcard, hcard, mul_add]
+
 /-- **Interpolating two slices**: if `g₁` and `g₂` are multilinear functions on `F ^ n` and
 `t₁ ≠ t₂`, then interpolating them in the first coordinate gives a multilinear function on
 `F ^ (n + 1)` that differs from `f` only at points that are wrong in direction `0` or that lie
@@ -454,37 +492,14 @@ theorem exists_isMultilinear_hammingDist_le_of_slices (f : (Fin (n + 1) → F) �
     ∃ g, IsMultilinear g ∧ hammingDist f g ≤ #(wrongPoints f 0) +
       Fintype.card F * (hammingDist (fun y => f (Fin.cons t₁ y)) g₁ +
         hammingDist (fun y => f (Fin.cons t₂ y)) g₂) := by
-  have hd : t₂ - t₁ ≠ 0 := sub_ne_zero.mpr h12.symm
-  let g := sliceInterpolant t₁ t₂ g₁ g₂
-  have hg0 := lineRestrict_sliceInterpolant_zero t₁ t₂ g₁ g₂
-  have hg : IsMultilinear g := isMultilinear_sliceInterpolant t₁ t₂ hg₁ hg₂
-  refine ⟨g, hg, ?_⟩
-  -- Every point where `f` and `g` differ is wrong in direction `0`, or lies over a point where
-  -- one of the two slices differs from its approximation.
-  let bad (t : F) (h : (Fin n → F) → F) : Finset (Fin (n + 1) → F) :=
-    {x | f (Fin.cons t (Fin.tail x)) ≠ h (Fin.tail x)}
-  have hsub : ({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) ⊆
-      wrongPoints f 0 ∪ (bad t₁ g₁ ∪ bad t₂ g₂) := by
-    intro x hx
-    simp only [wrongPoints, bad, mem_filter, mem_univ, true_and, mem_union] at hx ⊢
-    by_contra! hc
-    obtain ⟨haff, h1, h2⟩ := hc
-    have hcons (t : F) : update x 0 t = Fin.cons t (Fin.tail x) := by
-      rw [← Fin.update_cons_zero (x 0) (Fin.tail x) t, Fin.cons_self_tail]
-    have hline := haff.eq_of_eq_of_eq (hg x 0) h12
-      (by rw [hg0]; simp only [lineRestrict, hcons, h1, sub_self, zero_div, zero_mul, add_zero])
-      (by rw [hg0]; simp only [lineRestrict, hcons, h2, div_self hd, one_mul,
-        add_sub_cancel])
-    exact hx (by simpa using congrFun hline (x 0))
-  have hcard (t : F) (h : (Fin n → F) → F) :
-      #(bad t h) = Fintype.card F * hammingDist (fun y => f (Fin.cons t y)) h := by
-    rw [Fin.card_filter_zero_tail (fun _ y => f (Fin.cons t y) ≠ h y), sum_const, card_univ,
-      smul_eq_mul, hammingDist]
-  calc hammingDist f g = #({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) := rfl
-    _ ≤ #(wrongPoints f 0) + (#(bad t₁ g₁) + #(bad t₂ g₂)) :=
-      (card_le_card hsub).trans ((card_union_le _ _).trans
-        (Nat.add_le_add_left (card_union_le _ _) _))
-    _ = _ := by rw [hcard, hcard, mul_add]
+  refine ⟨sliceInterpolant t₁ t₂ g₁ g₂, isMultilinear_sliceInterpolant t₁ t₂ hg₁ hg₂, ?_⟩
+  refine hammingDist_sliceInterpolant_le f h12 g₁ g₂ (wrongPoints f 0)
+    {y | f (Fin.cons t₁ y) ≠ g₁ y} {y | f (Fin.cons t₂ y) ≠ g₂ y} fun x hW h1 h2 => ?_
+  simp only [wrongPoints, mem_filter, mem_univ, true_and, not_not] at hW h1 h2
+  have hcons (t : F) : update x 0 t = Fin.cons t (Fin.tail x) := by
+    rw [← Fin.update_cons_zero (x 0) (Fin.tail x) t, Fin.cons_self_tail]
+  exact ⟨lineRestrict f x 0, hW, by simp [lineRestrict],
+    by simp only [lineRestrict, hcons, h1], by simp only [lineRestrict, hcons, h2]⟩
 
 /-- **Quantitative soundness of the multilinearity test**, with a constant exponential in the
 dimension (an original bound): some multilinear `g` differs from `f` on at most

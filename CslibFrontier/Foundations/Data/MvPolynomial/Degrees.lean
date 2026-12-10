@@ -9,18 +9,21 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
+public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.Data.Finsupp.Multiset
 import Mathlib.Algebra.MvPolynomial.CommRing
+import Mathlib.Algebra.Polynomial.Degree.Support
 
 /-!
 # Total-degree bounds without nontriviality assumptions, and the degree vector
 
 A formal variable has total degree at most one, even over the trivial coefficient semiring, and its
-`n`-th power has total degree at most `n` (`totalDegree_X_le`, `totalDegree_X_pow_le`). Mapping
-coefficients or multiplying by a constant cannot increase total degree (`totalDegree_map_le`,
-`totalDegree_C_mul_le`). Structural combinators propagate explicit bounds through sums,
-differences, products, powers, and finite products (`totalDegree_add_le`, `totalDegree_sub_le`,
-`totalDegree_mul_le`, `totalDegree_pow_le`, `totalDegree_finsetProd_le`,
+`n`-th power has total degree at most `n` (`totalDegree_X_le`, `totalDegree_X_pow_le`), with the
+same bound and exact value for `1 - X i` (`totalDegree_one_sub_X_le`, `totalDegree_one_sub_X`).
+Mapping coefficients or multiplying by a constant cannot increase total degree
+(`totalDegree_map_le`, `totalDegree_C_mul_le`). Structural combinators propagate explicit bounds
+through sums, differences, products, powers, and finite products (`totalDegree_add_le`,
+`totalDegree_sub_le`, `totalDegree_mul_le`, `totalDegree_pow_le`, `totalDegree_finsetProd_le`,
 `totalDegree_finsetProd_le_card_mul`). These bounds support divided differences and residue
 specialization without importing an application of the degree calculus.
 
@@ -33,11 +36,42 @@ public section
 
 namespace MvPolynomial
 
+/-- A univariate polynomial placed in the variable `i` has degree at most its degree in `i`
+and degree zero in every other variable. -/
+theorem degreeOf_toMvPolynomial_le {σ R : Type*} [DecidableEq σ] [CommSemiring R]
+    (p : Polynomial R) (i j : σ) :
+    (p.toMvPolynomial i).degreeOf j ≤ if j = i then p.natDegree else 0 := by
+  rcases subsingleton_or_nontrivial R with hR | hR
+  · let _ := hR
+    rw [Subsingleton.elim (p.toMvPolynomial i) 0, degreeOf_zero]
+    exact Nat.zero_le _
+  let _ := hR
+  conv_lhs => rw [p.as_sum_range_C_mul_X_pow]
+  rw [map_sum]
+  refine (degreeOf_sum_le j _ _).trans <| Finset.sup_le fun k hk => ?_
+  rw [map_mul, map_pow, Polynomial.toMvPolynomial_C, Polynomial.toMvPolynomial_X]
+  refine (degreeOf_C_mul_le _ j _).trans <| (degreeOf_pow_le j _ k).trans ?_
+  rw [degreeOf_X]
+  split_ifs
+  · simpa using Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
+  · simp
+
 /-- Every formal variable `X i` has total degree at most `1`, without requiring `Nontrivial R`. -/
 theorem totalDegree_X_le {ι R : Type*} [CommSemiring R] (i : ι) :
     (X i : MvPolynomial ι R).totalDegree ≤ 1 := by
   change (monomial (Finsupp.single i 1) (1 : R)).totalDegree ≤ 1
   exact (totalDegree_monomial_le _ _).trans (by simp)
+
+/-- `1 - X i` has total degree at most `1`, without requiring `Nontrivial R`. -/
+theorem totalDegree_one_sub_X_le {ι R : Type*} [CommRing R] (i : ι) :
+    (1 - X i : MvPolynomial ι R).totalDegree ≤ 1 :=
+  (totalDegree_sub _ _).trans (max_le (by simp) (totalDegree_X_le i))
+
+/-- Over a nontrivial commutative ring, `1 - X i` has total degree `1`. -/
+theorem totalDegree_one_sub_X {ι R : Type*} [CommRing R] [Nontrivial R] (i : ι) :
+    (1 - X i : MvPolynomial ι R).totalDegree = 1 := by
+  rw [sub_eq_add_neg, totalDegree_add_eq_right_of_totalDegree_lt] <;>
+    simp [totalDegree_neg, totalDegree_X]
 
 /-- Every power `X i ^ n` of a variable has total degree at most `n`, without requiring
 `Nontrivial R`. -/

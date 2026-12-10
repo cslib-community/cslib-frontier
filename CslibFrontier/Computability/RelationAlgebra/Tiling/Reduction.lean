@@ -289,12 +289,12 @@ theorem isRepresentable_tilingTable_iff :
   · rintro ⟨A, hA, _, hrep⟩
     rw [← (presents_tilingTable_iff A).mp hA]
     exact (representable_complexAlgebra_iff _).mp
-      ((ComplexAlgebra.mapEquiv A equivFin.symm).representable_iff.mp hrep)
+      ((ComplexAlgebra.congr equivFin.symm fun _ _ _ => by simp).representable_iff.mp hrep)
   · intro h
     have := h.lawful
     exact ⟨(tilingFrame L).map equivFin,
       (presents_tilingTable_iff _).mpr ((tilingFrame L).map_map_symm equivFin), inferInstance,
-      (ComplexAlgebra.mapEquiv _ equivFin).representable_iff.mp
+      (ComplexAlgebra.congr equivFin fun _ _ _ => by simp).representable_iff.mp
         ((representable_complexAlgebra_iff _).mpr h)⟩
 
 /-! ### The reduction -/

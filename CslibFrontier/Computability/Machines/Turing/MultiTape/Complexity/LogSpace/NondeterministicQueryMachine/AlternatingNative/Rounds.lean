@@ -123,8 +123,7 @@ private theorem exists_pass (a : α) (s : σ) (hs : (M.withInit (start a)).Reach
   obtain ⟨τ, hτ⟩ := MultiTapeATM.exists_acceptsWithin_iff_of_lift (atm := R.atm)
     (fun c : Cfg R.k Bool (R.SP b) (enc a) =>
       (c.mapState (Native.passState b)).mapState (Option.map (·, g)))
-    (fun b' c hc => Native.next_pass R.I R.P R.F R.C b' b g c hc)
-    (fun c _ => by simp [Cfg.mapState, Native.passState]) hrun rfl
+    (fun b' c hc => Native.next_pass R.I R.P R.F R.C b' b g c hc) hrun
   exact ⟨τ + 1, MultiTapeATM.acceptsWithin_iff_of_phase_trans hτ (R.acceptsWithin_check a _ g)⟩
 
 /-- The initializer, followed by its continuation check, leads to the boundary of the start. -/
@@ -137,8 +136,7 @@ private theorem exists_init (a : α) :
   obtain ⟨τ, hτ⟩ := MultiTapeATM.exists_acceptsWithin_iff_of_lift (atm := R.atm)
     (fun c : Cfg R.k Bool R.SI (enc a) =>
       (c.mapState Native.initState).mapState (Option.map (·, (none : Option Bool))))
-    (fun b c hc => Native.next_init R.I R.P R.F R.C b none c hc)
-    (fun c _ => by simp [Cfg.mapState, Native.initState]) hrun rfl
+    (fun b c hc => Native.next_init R.I R.P R.F R.C b none c hc) hrun
   have hinit : R.atm.toPTM.toNTM.initCfg (enc a) =
       wordsCfg (enc a) (some (.init R.I.q₀, none)) (fun _ => []) [] :=
     Cfg.init_eq_wordsCfg _ _
@@ -164,10 +162,7 @@ theorem exists_acceptsWithin_boundaryCfg_of_halted (a : α) (s : σ)
   obtain ⟨τ, hτ⟩ := MultiTapeATM.exists_acceptsWithin_iff_of_lift (atm := R.atm)
     (fun c : Cfg R.k Bool R.SF (enc a) =>
       (c.mapState Native.finishState).mapState (Option.map (·, g)))
-    (fun b c hc => Native.next_finish R.I R.P R.F R.C b g c hc)
-    (fun c hc => by
-      obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp hc
-      simp [Cfg.mapState, Native.finishState, hq]) hrun rfl
+    (fun b c hc => Native.next_finish R.I R.P R.F R.C b g c hc) hrun
   have hb : R.boundaryCfg a s g =
       wordsCfg (enc a) (some (.finish R.F.q₀, g)) (R.boundary s false) [] := by
     simp [boundaryCfg, hh]

@@ -36,7 +36,7 @@ theorem dens_filter_fst_and_snd {ι κ : Type*} [Fintype ι] [Fintype κ] (p : �
   rw [mul_div_mul_comm]
 
 /-- A coordinate of a uniform finite product has its original marginal density. -/
-theorem dens_filter_pi_eval {Role A : Type} [Fintype Role] [DecidableEq Role]
+theorem dens_filter_pi_eval {Role A : Type*} [Fintype Role] [DecidableEq Role]
     [Fintype A] [Nonempty A] (role : Role) (E : A → Prop) [DecidablePred E] :
     dens {σ : Role → A | E (σ role)} = dens {a | E a} := by
   classical
@@ -46,7 +46,7 @@ theorem dens_filter_pi_eval {Role A : Type} [Fintype Role] [DecidableEq Role]
   simpa using h.trans (by simpa using hp)
 
 /-- Distinct actual role coordinates are independent under uniform product density. -/
-theorem dens_filter_pi_eval_and_pi_eval {Role A : Type} [Fintype Role] [DecidableEq Role]
+theorem dens_filter_pi_eval_and_pi_eval {Role A : Type*} [Fintype Role] [DecidableEq Role]
     [Fintype A] [Nonempty A] {i j : Role} (hij : j ≠ i)
     (E F : A → Prop) [DecidablePred E] [DecidablePred F] :
     dens {σ : Role → A | E (σ i) ∧ F (σ j)} = dens {a | E a} * dens {a | F a} := by

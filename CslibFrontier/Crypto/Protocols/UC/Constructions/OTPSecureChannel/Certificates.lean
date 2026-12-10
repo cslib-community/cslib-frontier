@@ -11,17 +11,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT simulator and exact computational emulation for the one-time-pad channel
@@ -119,36 +114,154 @@ abbrev padSimClean (P : PadScheme) : Adversary 2 PadRealQ PadRealR
 /-! ### Private state encoding, combinators, and step proofs -/
 
 section Helpers
-open ComputableInPolyTime (fst snd const id' sumInl sumInr sumElim sumElimSnd
-  optionSome optionGetD optionIsSome of_finite bool_and' bool_not ite_decide)
-private dec_structure encAuthSlot decAuthSlot : AuthSlot where
-  msg : (Decoder.option Decoder.bits), released : Decoder.bool
-private dec_structure encAuthState decAuthState : AuthState where
-  secParam : Decoder.unary, slot : decAuthSlot
 private dec_structure encKeState decKeState : KeState where
   secParam : Decoder.unary, external : Decoder.bool, key : (Decoder.option Decoder.bits),
   req0 : Decoder.bool, req1 : Decoder.bool, out0 : Decoder.bool, out1 : Decoder.bool
 private dec_structure encPadSimState decPadSimState : PadSimState where
-  auth : decAuthState, ke : decKeState
+  auth : authStateDecoder, ke : decKeState
 private abbrev padSimWordCodec : WordCodec PadSimState := WordCodec.ofDecoder decPadSimState
 private abbrev PTime {α β : Type} (f : α → β) (ea : α ↪ List Bool) (eb : β ↪ List Bool) :=
   ComputableInPolyTime f ea eb
-private abbrev OPPT {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool)
-    (f : α → WordOracleComp Unit β) := IsOraclePPTOn ea eb f
 private abbrev F2 := Finset (Fin 2)
 private abbrev KeQ := RoutedNetQ 2 Unit KeBackdoor
 private abbrev KeR := RoutedNetR (List Bool) (Bool × Bool)
-private abbrev SubQ := PadNetQ ⊕ KeQ
-private abbrev SimCtx := PPTParam 2 × SubQ × PadSimState
-private abbrev MatIn := (PPTParam 2 × Bool × Option (List Bool) × List Bool) × PadSimState
+private abbrev SubQ := KeQ ⊕ PadNetQ
+private abbrev SubR := KeR ⊕ PadNetR
 private noncomputable abbrev encF2 : F2 ↪ List Bool := encFinite F2
 private noncomputable abbrev encP : PPTParam 2 ↪ List Bool := encPPTParam 2
 private abbrev encOB : Option (List Bool) ↪ List Bool := encSilentOption encBits
-private abbrev padRealPort := Computational.outerNetPort smtParty padRaw keParty keBack
-private abbrev padSubPort := WordPort.sum padRaw keNet
+private abbrev padSubPort := WordPort.sum keNet authIdealNetPort
 private abbrev smtIf := WordInterface.net smtNet
-private noncomputable abbrev encSimCtx : SimCtx ↪ List Bool :=
-  encProd encP (encProd padSubPort.query encPadSimState)
+
+/-- Routed query context for `authRouted`. -/
+private structure AuthRoutedIn where
+  /-- Corrupted party set. -/
+  corrupted : F2
+  /-- Current authenticated-channel state. -/
+  state : AuthState
+  /-- Incoming routed network query. -/
+  query : PadNetQ
+
+/-- Routed query context for `keRouted`. -/
+private structure KeRoutedIn where
+  /-- Corrupted party set. -/
+  corrupted : F2
+  /-- Current key-exchange state. -/
+  state : KeState
+  /-- Incoming routed network query. -/
+  query : KeQ
+
+/-- Routed sub-functionality step context for `stepSubPSum`. -/
+private structure StepSubIn where
+  /-- Corrupted party set. -/
+  corrupted : F2
+  /-- Combined simulator state. -/
+  state : PadSimState
+  /-- Sub-functionality query. -/
+  query : SubQ
+
+/-- Simulator context `(param, query, state)` for `isOraclePPTOn_simNet`. -/
+private structure SimCtx where
+  /-- Uniform PPT parameter bundle. -/
+  param : PPTParam 2
+  /-- Sub-functionality network query. -/
+  query : SubQ
+  /-- Current simulator state. -/
+  state : PadSimState
+
+/-- Full input to `PadSimState.materialise`. -/
+private structure MatIn where
+  /-- Uniform PPT parameter bundle. -/
+  param : PPTParam 2
+  /-- Whether a ciphertext must be materialized. -/
+  needs : Bool
+  /-- Fetched plaintext message, if any. -/
+  got : Option (List Bool)
+  /-- Sampled dummy ciphertext word. -/
+  ct : List Bool
+  /-- Current simulator state. -/
+  state : PadSimState
+
+/-- Observation context `(corrupted, state, status)` for `observe` and `needsCt`. -/
+private structure ObserveIn where
+  /-- Corrupted party set. -/
+  corrupted : F2
+  /-- Current simulator state. -/
+  state : PadSimState
+  /-- Observed SMT channel status. -/
+  status : SmtStatus
+
+/-- Fetch context `(param, state, status)` for `isOraclePPTOn_fetch`. -/
+private structure FetchIn where
+  /-- Uniform PPT parameter bundle. -/
+  param : PPTParam 2
+  /-- Current simulator state. -/
+  state : PadSimState
+  /-- Observed SMT channel status. -/
+  status : SmtStatus
+
+noncomputable section
+
+private enc_structure encAuthRoutedIn : AuthRoutedIn where
+  corrupted : encF2,
+  state : encAuthState,
+  query : authIdealNetPort.query
+
+private enc_structure encKeRoutedIn : KeRoutedIn where
+  corrupted : encF2,
+  state : encKeState,
+  query : keNet.query
+
+private enc_structure encStepSubIn : StepSubIn where
+  corrupted : encF2,
+  state : encPadSimState,
+  query : padSubPort.query
+
+private enc_structure encSimCtx : SimCtx where
+  param : encP,
+  query : padSubPort.query,
+  state : encPadSimState
+
+private enc_structure encMatIn : MatIn where
+  param : encP,
+  needs : encBool,
+  got : encOB,
+  ct : encBits,
+  state : encPadSimState
+
+private enc_structure encObserveIn : ObserveIn where
+  corrupted : encF2,
+  state : encPadSimState,
+  status : smtBack.reply
+
+private enc_structure encFetchIn : FetchIn where
+  param : encP,
+  state : encPadSimState,
+  status : smtBack.reply
+
+end
+
+attribute [local fun_prop] encAuthRoutedIn_corrupted_polyTime encAuthRoutedIn_state_polyTime
+  encAuthRoutedIn_query_polyTime encAuthRoutedIn_mk_polyTime
+  encKeRoutedIn_corrupted_polyTime encKeRoutedIn_state_polyTime
+  encKeRoutedIn_query_polyTime encKeRoutedIn_mk_polyTime
+  encStepSubIn_corrupted_polyTime encStepSubIn_state_polyTime
+  encStepSubIn_query_polyTime encStepSubIn_mk_polyTime
+  encSimCtx_param_polyTime encSimCtx_query_polyTime
+  encSimCtx_state_polyTime encSimCtx_mk_polyTime
+  encMatIn_param_polyTime encMatIn_needs_polyTime encMatIn_got_polyTime
+  encMatIn_ct_polyTime encMatIn_state_polyTime encMatIn_mk_polyTime
+  encObserveIn_corrupted_polyTime encObserveIn_state_polyTime
+  encObserveIn_status_polyTime encObserveIn_mk_polyTime
+  encFetchIn_param_polyTime encFetchIn_state_polyTime
+  encFetchIn_status_polyTime encFetchIn_mk_polyTime
+
+private def subQToHet : SubQ → PadHetNetQ | .inl q => .sub 0 q | .inr q => .sub 1 q
+private def subRToHet : SubR → PadHetNetR | .inl r => .inr ⟨0, r⟩ | .inr r => .inr ⟨1, r⟩
+private def stepSubPSum (P : PadScheme) (C : F2) (s : PadSimState) : SubQ → SubR × PadSimState
+  | .inl b => (.inl (keRouted P.keyDom C b s.ke).1, { s with ke := (keRouted P.keyDom C b s.ke).2 })
+  | .inr a => (.inr (authRouted P.ctDom C a s.auth).1,
+      { s with auth := (authRouted P.ctDom C a s.auth).2 })
 private def optWordLen : Option (List Bool) → ℕ | none => 0 | some w => w.length + 1
 private theorem length_encOption_bits (o : Option (List Bool)) :
     (encSilentOption encBits o).length = optWordLen o := by cases o <;> rfl
@@ -156,253 +269,145 @@ private theorem length_encPadSimState (s : PadSimState) :
     (encPadSimState s).length = 4 * s.auth.secParam + 4 * optWordLen s.auth.slot.msg +
       2 * s.ke.secParam + 2 * optWordLen s.ke.key + 22 := by
   rcases s with ⟨⟨_, ⟨_, _⟩⟩, ⟨_, _, _, _, _, _, _⟩⟩
-  simp only [encPadSimState_apply, encPadSimStateFields, encAuthState_apply, encAuthStateFields,
-    encAuthSlot_apply, encAuthSlotFields, encKeState_apply, encKeStateFields, length_encProd,
-    encUnary_apply, List.length_replicate, encBool_apply, List.length_cons, List.length_nil,
-    length_encOption_bits]; omega
-private theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
-    (i : Fin n) (x : In) (s : S) : routedPure C onIn onBack (.inl (i, x)) s =
-      if i ∈ C then let (reply, next) := onIn i x s; (.inl reply, next) else (.inl none, s) := by
-  by_cases hi : i ∈ C <;> simp only [routedPure, routeNet, hi, ↓reduceIte] <;> rfl
-private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) (b : BackQ) (s : S) :
-    routedPure C onIn onBack (.inr b) s = let (reply, next) := onBack b s; (.inr reply, next) := rfl
-private theorem poly_fin {α β : Type} [Finite β] {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    (p : β → Bool) {f : α → β} (hf : PTime f ea eb) : PTime (fun x => p (f x)) ea encBool :=
-  (of_finite (encIn := eb) (encOut := encBool) p).comp hf
+  enc_len [encPadSimState_apply, encPadSimStateFields, encAuthState_apply, encAuthStateFields,
+    encAuthSlot_apply, encAuthSlotFields, encKeState_apply, encKeStateFields, length_encOption_bits]
 private theorem poly_equiv {α β : Type} (e : α ≃ β) (enc : β ↪ List Bool) :
     PTime e (e.toEmbedding.trans enc) enc := ComputableInPolyTime.of_eq fun _ => rfl
-private theorem poly_secParam : PTime (·.secParam) encP encUnary := by unfold encP; fun_prop
-private theorem poly_corrupted : PTime (·.corrupted) encP encF2 := by unfold encP encF2; fun_prop
 private theorem poly_clean (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} (h : P.Efficient gen) :
     PTime (fun x : PPTParam 2 × PadSimState => x.2.clean P x.1.secParam x.1.corrupted)
       (encProd encP encPadSimState) encPadSimState := by
-  let E := encProd encP encPadSimState; have hκ := poly_secParam.comp (fst encP encPadSimState)
-  have hC := poly_corrupted.comp (fst encP encPadSimState)
-  have hct : PTime (fun p : (PPTParam 2 × PadSimState) × List Bool => P.ctDom p.1.1.secParam p.2)
-      (encProd E encBits) encBool :=
-    h.ctDom_poly.comp ((hκ.comp (fst E encBits)).prod (snd E encBits))
-  have hall : PTime (fun x : PPTParam 2 × PadSimState =>
-      x.2.auth.slot.msg.all (P.ctDom x.1.secParam)) E encBool :=
-    ((by unfold E; fun_prop : PTime (fun x : PPTParam 2 × PadSimState => x.2.auth.slot.msg) E
-      encOB).optionElimWithInput (body := fun x w => P.ctDom x.1.secParam w)
-      (const (encOut := encBool) true) hct).of_enc_eq fun x => by
-        cases x.2.auth.slot.msg <;> rfl
-  have hfk : PTime (fun p : (PPTParam 2 × PadSimState) × List Bool =>
-      if P.keyDom p.1.1.secParam p.2 then some p.2 else none) (encProd E encBits) encOB :=
-    (h.keyDom_poly.comp ((hκ.comp (fst E encBits)).prod (snd E encBits))).ite'
-      ((optionSome encBits).comp (snd E encBits)) (const (encOut := encOB) none)
-  have hfilt : PTime (fun x : PPTParam 2 × PadSimState =>
-      x.2.ke.key.filter (P.keyDom x.1.secParam)) E encOB :=
-    ((by unfold E; fun_prop : PTime (fun x : PPTParam 2 × PadSimState => x.2.ke.key) E
-      encOB).optionElimWithInput
-      (body := fun x k => if P.keyDom x.1.secParam k then some k else none)
-      (const (encOut := encOB) none) hfk).of_enc_eq fun x => by
-      cases x.2.ke.key with | none => rfl | some k =>
-        cases hk : P.keyDom x.1.secParam k <;> simp only [Option.elim_some, Option.filter_some, hk,
-          ↓reduceIte, Bool.false_eq_true]
-  exact encPadSimState_mk_polyTime (encAuthState_mk_polyTime hκ (hall.ite' (by unfold E; fun_prop)
-      (const (encOut := encAuthSlot) {}))) (encKeState_mk_polyTime hκ
-    (poly_fin (fun C : F2 => decide (C ≠ ∅)) hC) (ite_decide (poly_fin (fun C : F2 =>
-      decide (C = ∅)) hC) (const (encOut := encOB) (some [])) hfilt)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
-private theorem poly_submit {dom : ℕ → List Bool → Bool}
-    (hdom : PTime (fun x : ℕ × List Bool => dom x.1 x.2) (encProd encUnary encBits) encBool) :
-    PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.submit (dom x.1.1) x.1.2)
-      (encProd (encProd encUnary encBits) encAuthSlot) encAuthSlot :=
-  (bool_and' (ComputableInPolyTime.optionIsNone
-    (by fun_prop : PTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.msg) _ encOB))
-    (hdom.comp (fst _ _))).ite' (by fun_prop) (snd _ _)
+  refine (by realize_ppt : PTime (fun x : PPTParam 2 × PadSimState =>
+      PadSimState.mk
+        { secParam := x.1.secParam,
+          slot := if x.2.auth.slot.msg.elim true (P.ctDom x.1.secParam) then x.2.auth.slot else {} }
+        ⟨x.1.secParam, decide (x.1.corrupted ≠ ∅),
+          if x.1.corrupted = ∅ then some []
+            else x.2.ke.key.elim none fun k => if P.keyDom x.1.secParam k then some k else none,
+          x.2.ke.req0, x.2.ke.req1, x.2.ke.out0, x.2.ke.out1⟩)
+      (encProd encP encPadSimState) encPadSimState).of_enc_eq fun x => ?_
+  dsimp only [PadSimState.clean]
+  apply congrArg encPadSimState
+  refine congrArg₂ PadSimState.mk ?_ ?_
+  · cases x.2.auth.slot.msg <;> rfl
+  · cases x.2.ke.key with
+    | none => rfl
+    | some k =>
+      cases hk : P.keyDom x.1.secParam k <;>
+        simp only [Option.elim_some, Option.filter_some, hk, ↓reduceIte, Bool.false_eq_true]
 private theorem poly_authRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) :
-    PTime (fun x : (F2 × AuthState) × PadNetQ => authRouted P.ctDom x.1.1 x.2 x.1.2)
-      (encProd (encProd encF2 encAuthState) padRaw.query) (encProd padRaw.reply encAuthState) := by
-  let G := encProd encF2 encAuthState; let pIn := WordPort.party (n := 2) authIn
-  let fIn (g : F2 × AuthState) (q : Fin 2 × AuthInput) : PadNetR × AuthState :=
-    if q.1 ∈ g.1 then
-      ((Sum.inl (AuthState.input P.ctDom q.1 q.2 g.2).1 : PadNetR),
-        (AuthState.input P.ctDom q.1 q.2 g.2).2)
-    else (Sum.inl none, g.2)
-  let fBack (g : F2 × AuthState) (b : AuthBackdoor) : PadNetR × AuthState :=
-    ((Sum.inr (AuthState.backdoor b g.2).1 : PadNetR), (AuthState.backdoor b g.2).2)
-  have hIn : PTime (fun p : (F2 × AuthState) × (Fin 2 × AuthInput) => fIn p.1 p.2)
-      (encProd G pIn.query) (encProd padRaw.reply encAuthState) := by
-    let E := encProd G pIn.query; have hC := (fst encF2 encAuthState).comp (fst G pIn.query)
-    have hst := (snd encF2 encAuthState).comp (fst G pIn.query)
-    have hst' := hst.comp (fst E encBits)
-    have hi := (fst (encFinEnum (Fin 2)) authIn.query).comp (snd G pIn.query)
-    have hopt := (poly_equiv AuthInput.equivOption encOB).comp ((snd _ _).comp (snd G pIn.query))
-    have hrecv : PTime _ E (encProd padRaw.reply encAuthState) :=
-      ((sumInl pIn.reply authBack.reply).comp (ite_decide
-        (poly_fin (fun i : Fin 2 => decide (i = 1)) hi)
-        ((encAuthSlot_released_polyTime (encAuthState_slot_polyTime hst)).ite'
-          (encAuthSlot_msg_polyTime (encAuthState_slot_polyTime hst))
-          (const (encOut := encOB) none)) (const (encOut := encOB) none))).prod hst
-    let fSend (p : (F2 × AuthState) × (Fin 2 × AuthInput)) (w : List Bool) : PadNetR × AuthState :=
-      ((Sum.inl none : PadNetR), if p.2.1 = 0 then
-        { secParam := p.1.2.secParam
-          slot := p.1.2.slot.submit (P.ctDom p.1.2.secParam) w } else p.1.2)
-    have hsend : PTime (fun q : ((F2 × AuthState) × (Fin 2 × AuthInput)) × List Bool =>
-        fSend q.1 q.2) (encProd E encBits) (encProd padRaw.reply encAuthState) :=
-      (const (encOut := padRaw.reply) (Sum.inl none)).prod
-        (ite_decide (poly_fin (fun i : Fin 2 => decide (i = 0)) (hi.comp (fst E encBits)))
-          (encAuthState_mk_polyTime (encAuthState_secParam_polyTime hst')
-            ((poly_submit h.ctDom_poly).comp (((encAuthState_secParam_polyTime hst').prod
-              (snd E encBits)).prod (encAuthState_slot_polyTime hst')))) hst')
-    exact ite_decide (poly_fin (fun q : F2 × Fin 2 => decide (q.2 ∈ q.1)) (hC.prod hi))
-      ((hopt.optionElimWithInput (body := fSend) hrecv hsend).of_enc_eq fun p => by
-        rcases p with ⟨⟨_, _⟩, ⟨_, _ | _⟩⟩ <;> rfl)
-      ((const (encOut := _) (Sum.inl none)).prod hst)
-  have hBack : PTime (fun p : (F2 × AuthState) × AuthBackdoor => fBack p.1 p.2)
-      (encProd G authBack.query) (encProd padRaw.reply encAuthState) := by
-    have hst := (snd encF2 encAuthState).comp (fst G authBack.query)
-    have hsl := encAuthState_slot_polyTime hst; have hm := encAuthSlot_msg_polyTime hsl
-    exact (((poly_equiv AuthBackdoor.equivBool encBool).comp (snd G authBack.query)).ite'
-      ((const (encOut := padRaw.reply) (Sum.inr none)).prod
-        (encAuthState_mk_polyTime (encAuthState_secParam_polyTime hst)
-          ((optionIsSome hm).ite' (encAuthSlot_mk_polyTime hm (const (encOut := encBool) true))
-            hsl))) (((sumInr pIn.reply authBack.reply).comp hm).prod hst)).of_enc_eq fun p => by
-      rcases p with ⟨⟨_, _⟩, _ | _⟩ <;> rfl
-  exact (sumElimSnd (left := fIn) (right := fBack) hIn hBack).of_enc_eq fun x => by
-    rcases x with ⟨⟨_, _⟩, ⟨_, _⟩ | _⟩ <;>
-      [simp only [Sum.elim_inl, authRouted, routedPure_inl, fIn]; rfl]
+    PTime (fun x : AuthRoutedIn => authRouted P.ctDom x.corrupted x.query x.state)
+      encAuthRoutedIn (encProd authIdealNetPort.reply encAuthState) := by
+  have _ := computable_authState_input h.ctDom_poly
+  have _ := computable_authState_backdoor
+  refine (by realize_ppt [authIdealNetPort, WordPort.sum, authPartyPort, WordPort.party] :
+      PTime (fun x : AuthRoutedIn =>
+        x.query.elim
+          (fun q => if q.1 ∈ x.corrupted then
+            (Sum.inl (AuthState.input P.ctDom q.1 q.2 x.state).1,
+              (AuthState.input P.ctDom q.1 q.2 x.state).2)
+            else (Sum.inl none, x.state))
+          (fun b => (Sum.inr (AuthState.backdoor b x.state).1,
+            (AuthState.backdoor b x.state).2)))
+        encAuthRoutedIn (encProd authIdealNetPort.reply encAuthState)).of_enc_eq fun x => by
+    rcases x with ⟨_, _, ⟨_, _⟩ | _⟩ <;>
+      [simp only [Sum.elim_inl, authRouted, routedPure_inl]; rfl]
+
 private theorem poly_keRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) :
-    PTime (fun x : (F2 × KeState) × KeQ => keRouted P.keyDom x.1.1 x.2 x.1.2)
-      (encProd (encProd encF2 encKeState) keNet.query) (encProd keNet.reply encKeState) := by
-  let G := encProd encF2 encKeState
-  let fIn (g : F2 × KeState) (q : Fin 2 × Unit) : KeR × KeState :=
-    if q.1 ∈ g.1 then
-      ((Sum.inl (KeState.input q.1 g.2).1 : KeR), (KeState.input q.1 g.2).2)
-    else (Sum.inl none, g.2)
-  let fBack (g : F2 × KeState) (b : KeBackdoor) : KeR × KeState :=
-    ((Sum.inr (KeState.backdoor P.keyDom b g.2).1 : KeR), (KeState.backdoor P.keyDom b g.2).2)
-  have hIn : PTime (fun p : (F2 × KeState) × (Fin 2 × Unit) => fIn p.1 p.2)
-      (encProd G keParty.query) (encProd keNet.reply encKeState) := by
-    let E := encProd G keParty.query; have hC := (fst encF2 encKeState).comp (fst G keParty.query)
-    have hst := (snd encF2 encKeState).comp (fst G keParty.query)
-    have hi := (fst (encFinEnum (Fin 2)) encUnit).comp (snd G keParty.query)
-    have h0 : PTime (fun p : (F2 × KeState) × (Fin 2 × Unit) => ((Sum.inl (if p.1.2.out0 then
-        p.1.2.key else none) : KeR), ({ p.1.2 with req0 := true } : KeState))) E (encProd
-          keNet.reply encKeState) := by
-      unfold E G keNet WordPort.sum keParty WordPort.party keIn; fun_prop
-    have h1 : PTime (fun p : (F2 × KeState) × (Fin 2 × Unit) => ((Sum.inl (if p.1.2.out1 then
-        p.1.2.key else none) : KeR), ({ p.1.2 with req1 := true } : KeState))) E (encProd
-          keNet.reply encKeState) := by
-      unfold E G keNet WordPort.sum keParty WordPort.party keIn; fun_prop
-    exact ite_decide (poly_fin (fun q : F2 × Fin 2 => decide (q.2 ∈ q.1)) (hC.prod hi))
-      (((poly_fin (fun i : Fin 2 => decide (i = 0)) hi).ite' h0 h1).of_enc_eq fun p => by
-        rcases p with ⟨⟨_, _⟩, ⟨i, _⟩⟩; fin_cases i <;> rfl)
-      ((const (encOut := _) (Sum.inl none)).prod hst)
-  have hBack : PTime (fun p : (F2 × KeState) × KeBackdoor => fBack p.1 p.2)
-      (encProd G keBack.query) (encProd keNet.reply encKeState) := by
-    let E := encProd G keBack.query; have hst := (snd encF2 encKeState).comp (fst G keBack.query)
-    have hst' := hst.comp (fst E encBits)
-    have hopt := (poly_equiv KeBackdoor.equivOptionSum
-      (encSilentOption (encSum encBool encBits))).comp (snd G keBack.query)
-    let fDel (p : (F2 × KeState) × KeBackdoor) (b : Bool) : KeState :=
-      if p.1.2.key.isSome then
-        if b then { p.1.2 with out1 := true } else { p.1.2 with out0 := true }
-      else p.1.2
-    let fSet (p : (F2 × KeState) × KeBackdoor) (k : List Bool) : KeState :=
-      if (p.1.2.external && p.1.2.key.isNone && P.keyDom p.1.2.secParam k) = true then
-        { p.1.2 with key := some k } else p.1.2
-    have hdel : PTime (fun q : ((F2 × KeState) × KeBackdoor) × Bool => fDel q.1 q.2)
-        (encProd E encBool) encKeState := by unfold E G fDel; fun_prop
-    have hset : PTime (fun q : ((F2 × KeState) × KeBackdoor) × List Bool => fSet q.1 q.2)
-        (encProd E encBits) encKeState :=
-      (bool_and' (bool_and' (encKeState_external_polyTime hst')
-        (ComputableInPolyTime.optionIsNone (encKeState_key_polyTime hst')))
-        (h.keyDom_poly.comp ((encKeState_secParam_polyTime hst').prod (snd E encBits)))).ite'
-        (by unfold E G; fun_prop) hst'
-    have hnext : PTime (fun p : (F2 × KeState) × KeBackdoor => (KeState.backdoor P.keyDom p.2
-        p.1.2).2) E encKeState :=
-      (hopt.optionElimWithInput (body := fun p s => s.elim (fDel p) (fSet p)) hst
-        (sumElimSnd (left := fDel) (right := fSet) hdel hset)).of_enc_eq fun p => by
-        rcases p with ⟨⟨_, _⟩, _ | i | _⟩ <;> [rfl; (fin_cases i <;> rfl); rfl]
-    exact ((sumInr keParty.reply keBack.reply).comp
-      ((encKeState_req0_polyTime hnext).prod (encKeState_req1_polyTime hnext))).prod hnext
-  exact (sumElimSnd (left := fIn) (right := fBack) hIn hBack).of_enc_eq fun x => by
-    rcases x with ⟨⟨_, _⟩, ⟨_, _⟩ | _⟩ <;>
-      [simp only [Sum.elim_inl, keRouted, routedPure_inl, fIn]; rfl]
+    PTime (fun x : KeRoutedIn => keRouted P.keyDom x.corrupted x.query x.state)
+      encKeRoutedIn (encProd keNet.reply encKeState) := by
+  have _ := poly_equiv KeBackdoor.equivOptionSum (encSilentOption (encSum encBool encBits))
+  refine (by realize_ppt [keNet, WordPort.sum, keParty, WordPort.party, keIn, keBack] :
+      PTime (fun x : KeRoutedIn =>
+        x.query.elim
+          (fun q => if q.1 ∈ x.corrupted then
+            if q.1 = 0 then (Sum.inl (if x.state.out0 then x.state.key else none),
+              { x.state with req0 := true })
+            else (Sum.inl (if x.state.out1 then x.state.key else none),
+              { x.state with req1 := true })
+            else (Sum.inl none, x.state))
+          (fun b =>
+            let st := (KeBackdoor.equivOptionSum b).elim x.state
+              (Sum.elim
+                (fun i => if x.state.key.isSome then
+                  if i then { x.state with out1 := true } else { x.state with out0 := true }
+                  else x.state)
+                (fun k => if x.state.external && x.state.key.isNone && P.keyDom x.state.secParam k
+                  then { x.state with key := some k } else x.state))
+            (Sum.inr (st.req0, st.req1), st)))
+        encKeRoutedIn (encProd keNet.reply encKeState)).of_enc_eq fun x => by
+    rcases x with ⟨_, _, ⟨i, _⟩ | (_ | i | _)⟩
+    · fin_cases i <;> simp only [Sum.elim_inl, keRouted, routedPure_inl] <;> rfl
+    · rfl
+    · fin_cases i <;> rfl
+    · rfl
+
 private theorem poly_stepP (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} (h : P.Efficient gen) :
-    PTime (fun x : (F2 × PadSimState) × SubQ => x.1.2.stepP P x.1.1 x.2)
-      (encProd (encProd encF2 encPadSimState) padSubPort.query)
-      (encProd padSubPort.reply encPadSimState) := by
-  let G := encProd encF2 encPadSimState
-  have hstL := (snd encF2 encPadSimState).comp (fst G padRaw.query)
-  have hrL := (poly_authRouted P h).comp ((((fst encF2 encPadSimState).comp (fst G _)).prod
-    (encPadSimState_auth_polyTime hstL)).prod (snd G padRaw.query))
-  have hstR := (snd encF2 encPadSimState).comp (fst G keNet.query)
-  have hrR := (poly_keRouted P h).comp ((((fst encF2 encPadSimState).comp (fst G _)).prod
-    (encPadSimState_ke_polyTime hstR)).prod (snd G keNet.query))
-  let fL (g : F2 × PadSimState) (q : PadNetQ) : (PadNetR ⊕ KeR) × PadSimState :=
-    ((Sum.inl (authRouted P.ctDom g.1 q g.2.auth).1 : PadNetR ⊕ KeR),
-      ({ auth := (authRouted P.ctDom g.1 q g.2.auth).2, ke := g.2.ke } : PadSimState))
-  let fR (g : F2 × PadSimState) (q : KeQ) : (PadNetR ⊕ KeR) × PadSimState :=
-    ((Sum.inr (keRouted P.keyDom g.1 q g.2.ke).1 : PadNetR ⊕ KeR),
-      ({ auth := g.2.auth, ke := (keRouted P.keyDom g.1 q g.2.ke).2 } : PadSimState))
-  have hL : PTime (fun p : (F2 × PadSimState) × PadNetQ => fL p.1 p.2)
-      (encProd G padRaw.query) (encProd padSubPort.reply encPadSimState) :=
-    ((sumInl padRaw.reply keNet.reply).comp hrL.fst').prod
-      (encPadSimState_mk_polyTime hrL.snd' (encPadSimState_ke_polyTime hstL))
-  have hR : PTime (fun p : (F2 × PadSimState) × KeQ => fR p.1 p.2)
-      (encProd G keNet.query) (encProd padSubPort.reply encPadSimState) :=
-    ((sumInr padRaw.reply keNet.reply).comp hrR.fst').prod
-      (encPadSimState_mk_polyTime (encPadSimState_auth_polyTime hstR) hrR.snd')
-  exact (sumElimSnd (left := fL) (right := fR) hL hR).of_enc_eq fun x => by
-    rcases x with ⟨⟨_, _⟩, _ | _⟩ <;> rfl
+    PTime (fun x : StepSubIn => stepSubPSum P x.corrupted x.state x.query)
+      encStepSubIn (encProd padSubPort.reply encPadSimState) := by
+  have hke : ∀ {γ : Type} {enc : γ ↪ List Bool} {C : γ → F2} {st : γ → KeState} {q : γ → KeQ},
+      PTime C enc encF2 → PTime st enc encKeState → PTime q enc keNet.query →
+      PTime (fun a => keRouted P.keyDom (C a) (q a) (st a)) enc
+        (encProd keNet.reply encKeState) := fun hC hst hq =>
+    (poly_keRouted P h).comp (encKeRoutedIn_mk_polyTime hC hst hq)
+  have hauth : ∀ {γ : Type} {enc : γ ↪ List Bool} {C : γ → F2} {st : γ → AuthState}
+      {q : γ → PadNetQ},
+      PTime C enc encF2 → PTime st enc encAuthState → PTime q enc authIdealNetPort.query →
+      PTime (fun a => authRouted P.ctDom (C a) (q a) (st a)) enc
+        (encProd authIdealNetPort.reply encAuthState) := fun hC hst hq =>
+    (poly_authRouted P h).comp (encAuthRoutedIn_mk_polyTime hC hst hq)
+  refine (by realize_ppt [padSubPort, WordPort.sum] :
+      PTime (fun x : StepSubIn =>
+        x.query.elim
+          (fun q => let r := keRouted P.keyDom x.corrupted q x.state.ke
+            (Sum.inl r.1, ({ auth := x.state.auth, ke := r.2 } : PadSimState)))
+          (fun q => let r := authRouted P.ctDom x.corrupted q x.state.auth
+            (Sum.inr r.1, ({ auth := r.2, ke := x.state.ke } : PadSimState))))
+        encStepSubIn (encProd padSubPort.reply encPadSimState)).of_enc_eq fun x => by
+    rcases x with ⟨_, _, _ | _⟩ <;> rfl
+
 private theorem poly_materialise (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
-    (h : P.Efficient gen) : PTime (fun x : MatIn => x.2.materialise P x.1.1.secParam
-      x.1.1.corrupted x.1.2.1 x.1.2.2.1 x.1.2.2.2) (encProd (encProd encP (encProd encBool
-        (encProd encOB encBits))) encPadSimState) encPadSimState := by
-  let A := encProd encP (encProd encBool (encProd encOB encBits)); let E := encProd A encPadSimState
-  have hput : PTime (fun p : (ℕ × List Bool) × PadSimState => p.2.putCt P p.1.1 p.1.2)
-      (encProd (encProd encUnary encBits) encPadSimState) encPadSimState :=
-    encPadSimState_mk_polyTime (encAuthState_mk_polyTime (by fun_prop) ((poly_submit
-      h.ctDom_poly).comp ((fst _ _).prod (encAuthState_slot_polyTime (encPadSimState_auth_polyTime
-        (snd _ _)))))) (encPadSimState_ke_polyTime (snd _ _))
-  have hp := (fst encP _).comp (fst A encPadSimState)
-  have hr := (snd encP _).comp (fst A encPadSimState)
-  have hκ := poly_secParam.comp hp; have hst := snd A encPadSimState
-  have hκ' := hκ.comp ((fst E encBits).comp (fst (encProd E encBits) encBits))
-  let fInner (q : MatIn × List Bool) (k : List Bool) : PadSimState :=
-    q.1.2.putCt P q.1.1.1.secParam (P.mask q.1.1.1.secParam k q.2)
-  have hinner : PTime (fun q : (MatIn × List Bool) × List Bool => fInner q.1 q.2)
-      (encProd (encProd E encBits) encBits) encPadSimState :=
-    hput.comp ((hκ'.prod (h.mask_poly.comp
-      (hκ'.prod ((snd _ _).prod ((snd E encBits).comp (fst _ _)))))).prod
-      (hst.comp ((fst E encBits).comp (fst _ _))))
-  have hcorrupt : PTime (fun x : MatIn => match x.1.2.2.1, x.2.ke.key with
-      | some m, some k => x.2.putCt P x.1.1.secParam (P.mask x.1.1.secParam k m) | _, _ => x.2)
-      E encPadSimState :=
-    (hr.snd'.fst'.optionElimWithInput
-      (body := fun x m => x.2.ke.key.elim x.2 (fInner (x, m))) hst
-      ((encKeState_key_polyTime (encPadSimState_ke_polyTime (hst.comp (fst E encBits))))
-        |>.optionElimWithInput (body := fInner) (hst.comp (fst E encBits)) hinner)).of_enc_eq
-      fun x => by dsimp only [Function.comp_apply]; cases x.1.2.2.1 <;> cases x.2.ke.key <;> rfl
-  exact hr.fst'.ite' (ite_decide (poly_fin (fun C : F2 => decide ((1 : Fin 2) ∈ C))
-    (poly_corrupted.comp hp)) hcorrupt (hput.comp ((hκ.prod hr.snd'.snd').prod hst))) hst
-private theorem poly_observe : PTime (fun z : SimCtx × SmtStatus =>
-    z.1.2.2.observe z.1.1.corrupted z.2) (encProd encSimCtx smtBack.reply) encPadSimState := by
-  have hc := fst encSimCtx smtBack.reply; have hC := poly_corrupted.comp ((fst encP _).comp hc)
-  have hs := (snd padSubPort.query encPadSimState).comp ((snd encP _).comp hc)
-  have hke := encPadSimState_ke_polyTime hs
-  have hst := (poly_equiv SmtStatus.equivProd _).comp (snd encSimCtx smtBack.reply)
-  exact encPadSimState_mk_polyTime (encPadSimState_auth_polyTime hs) (encKeState_mk_polyTime
-    (encKeState_secParam_polyTime hke) (encKeState_external_polyTime hke)
-    (encKeState_key_polyTime hke) (ite_decide (poly_fin (fun C : F2 => decide ((0 : Fin 2) ∈ C))
-      hC) (encKeState_req0_polyTime hke) hst.fst') (ite_decide (poly_fin (fun C : F2 =>
-      decide ((1 : Fin 2) ∈ C)) hC) (encKeState_req1_polyTime hke) hst.snd'.snd')
-    (encKeState_out0_polyTime hke) (encKeState_out1_polyTime hke))
-private theorem poly_needsCt : PTime (fun z : SimCtx × SmtStatus => (z.1.2.2.observe
-    z.1.1.corrupted z.2).needsCt z.1.1.corrupted z.2) (encProd encSimCtx smtBack.reply) encBool :=
-  bool_and' (bool_and' (poly_fin (fun C : F2 => decide ((0 : Fin 2) ∉ C)) (poly_corrupted.comp
-    ((fst encP _).comp (fst _ _)))) ((poly_equiv SmtStatus.equivProd _).comp
-    (snd _ _)).snd'.fst') (ComputableInPolyTime.optionIsNone
-    (encAuthSlot_msg_polyTime (encAuthState_slot_polyTime (encPadSimState_auth_polyTime
-      poly_observe))))
+    (h : P.Efficient gen) : PTime (fun x : MatIn => x.state.materialise P x.param.secParam
+      x.param.corrupted x.needs x.got x.ct) encMatIn encPadSimState := by
+  have _ := computable_authSlot_submit h.ctDom_poly
+  refine (by realize_ppt [PadSimState.putCt] : PTime (fun x : MatIn =>
+      if x.needs then
+        if (1 : Fin 2) ∈ x.param.corrupted then
+          x.got.elim x.state fun m => x.state.ke.key.elim x.state fun k =>
+            x.state.putCt P x.param.secParam (P.mask x.param.secParam k m)
+        else x.state.putCt P x.param.secParam x.ct
+      else x.state) encMatIn encPadSimState).of_enc_eq fun x => by
+    dsimp only [PadSimState.materialise]
+    split_ifs <;> try rfl
+    cases x.got <;> cases x.state.ke.key <;> rfl
+
+private theorem poly_observe_struct : ComputableInPolyTime (fun z : ObserveIn =>
+    z.state.observe z.corrupted z.status) encObserveIn encPadSimState := by
+  have hst := poly_equiv SmtStatus.equivProd (encProd encBool (encProd encBool encBool))
+  have _ : PTime SmtStatus.submitted smtBack.reply encBool := hst.fst'
+  have _ : PTime SmtStatus.receiverActive smtBack.reply encBool := hst.snd'.snd'
+  realize_ppt [PadSimState.observe]
+
+@[local fun_prop]
+private theorem poly_observe {γ : Type} {enc : γ ↪ List Bool}
+    {C : γ → F2} {s : γ → PadSimState} {st : γ → SmtStatus}
+    (hC : PTime C enc encF2) (hs : PTime s enc encPadSimState) (hst : PTime st enc smtBack.reply) :
+    PTime (fun a => (s a).observe (C a) (st a)) enc encPadSimState :=
+  poly_observe_struct.comp (encObserveIn_mk_polyTime hC hs hst)
+
+private theorem poly_needsCt_struct : ComputableInPolyTime (fun z : ObserveIn =>
+    (z.state.observe z.corrupted z.status).needsCt z.corrupted z.status) encObserveIn encBool := by
+  have _ : PTime SmtStatus.live smtBack.reply encBool :=
+    (poly_equiv SmtStatus.equivProd (encProd encBool (encProd encBool encBool))).snd'.fst'
+  realize_ppt [PadSimState.needsCt]
+
+@[local fun_prop]
+private theorem poly_needsCt {γ : Type} {enc : γ ↪ List Bool}
+    {C : γ → F2} {s : γ → PadSimState} {st : γ → SmtStatus}
+    (hC : PTime C enc encF2) (hs : PTime s enc encPadSimState) (hst : PTime st enc smtBack.reply) :
+    PTime (fun a => ((s a).observe (C a) (st a)).needsCt (C a) (st a)) enc encBool :=
+  poly_needsCt_struct.comp (encObserveIn_mk_polyTime hC hs hst)
 
 /-! ### Lowered oracle helpers and PPT certificate builder -/
 
@@ -410,189 +415,185 @@ private abbrev netCall (p : PPTParam 2) (q : RoutedNetQ 2 SmtInput SmtBackdoor) 
     WordOracleComp Unit (RoutedNetR (List Bool) SmtStatus) :=
   ProbOracleComp.lowerWith smtIf p.replyBound (queryNet q)
 private theorem isOraclePPTOn_flush (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
-    (h : P.Efficient gen) : OPPT (encProd encP encPadSimState) encUnit (fun x =>
+    (h : P.Efficient gen) : IsOraclePPTOn (encProd encP encPadSimState) encUnit (fun x =>
       ProbOracleComp.lowerWith smtIf x.1.replyBound
-        (padCallAll (x.2.flush P x.1.secParam x.1.corrupted))) := by
-  let E := encProd encP encPadSimState; have hp := fst encP encPadSimState
-  have hs := snd encP encPadSimState
-  have hrb : PTime (fun x : PPTParam 2 × PadSimState => x.1.replyBound) E encUnary := by
-    unfold E encP; fun_prop
-  have h0n := poly_fin (fun C : F2 => decide ((0 : Fin 2) ∉ C)) (poly_corrupted.comp hp)
-  have h1n := poly_fin (fun C : F2 => decide ((1 : Fin 2) ∉ C)) (poly_corrupted.comp hp)
-  have hunit := (const (encIn := E) (encOut := encUnit) ()).isOraclePPTOn (Operation := Unit)
-  let callU (q : PPTParam 2 × PadSimState → RoutedNetQ 2 SmtInput SmtBackdoor) :=
-    fun x : PPTParam 2 × PadSimState => (fun _ => ()) <$> netCall x.1 (q x)
-  have hcallU : ∀ {q}, PTime q E smtNet.query → OPPT E encUnit (callU q) :=
-    fun hq => (smtNet.isOraclePPTOn_netCall hq hrb).map (const (encOut := encUnit) ())
-  have hkey := encKeState_key_polyTime (encPadSimState_ke_polyTime hs)
-  have hmsg := encAuthSlot_msg_polyTime (encAuthState_slot_polyTime (encPadSimState_auth_polyTime
-    hs))
-  have hsnd : PTime SmtInput.send encBits smtIn.query := (optionSome encBits).of_enc_eq fun _ => rfl
-  let qSend (x : PPTParam 2 × PadSimState) : RoutedNetQ 2 SmtInput SmtBackdoor :=
-    .inl (0, .send (P.unmask x.1.secParam (x.2.ke.key.getD []) (x.2.auth.slot.msg.getD [])))
-  have hsendQ : PTime qSend E smtNet.query :=
-    (sumInl smtParty.query smtBack.query).comp ((const (encOut := encFinEnum (Fin 2))
-      (0 : Fin 2)).prod (hsnd.comp (h.unmask_poly.comp ((poly_secParam.comp hp).prod (((optionGetD
-        encBits).comp (hkey.prod (const (encOut := _) []))).prod ((optionGetD encBits).comp
-          (hmsg.prod (const (encOut := _) []))))))))
-  let fDel (x : PPTParam 2 × PadSimState) := callU (fun _ => .inr .deliver) x
-  let fSendDel (x : PPTParam 2 × PadSimState) := callU qSend x >>= fun _ => fDel x
-  have htriple : OPPT E encUnit (fun x => callU (fun _ => .inr .arm) x >>= fun _ => fSendDel x) :=
-    (hcallU (const (encOut := _) (.inr .arm))).seq
-      ((hcallU hsendQ).seq (hcallU (const (encOut := _) (.inr .deliver))))
-  let fPhase2 (x : PPTParam 2 × PadSimState) : WordOracleComp Unit Unit :=
-    if ((decide ((1 : Fin 2) ∉ x.1.corrupted) &&
-        (x.2.ke.out1 && x.2.auth.slot.released)) = true) then
-      if decide ((0 : Fin 2) ∉ x.1.corrupted) = true then fDel x
-      else if (x.2.ke.key.isSome && x.2.auth.slot.msg.isSome) = true then
-        callU (fun _ => .inr .arm) x >>= fun _ => fSendDel x
-      else pure ()
-    else pure ()
-  have hphase2 : OPPT E encUnit fPhase2 :=
-    IsOraclePPTOn.cond (bool_and' h1n (bool_and' (encKeState_out1_polyTime
-      (encPadSimState_ke_polyTime hs)) (encAuthSlot_released_polyTime (encAuthState_slot_polyTime
-        (encPadSimState_auth_polyTime hs))))) (IsOraclePPTOn.cond h0n (hcallU (const
-      (encOut := smtNet.query) (.inr .deliver))) (IsOraclePPTOn.cond (bool_and' (optionIsSome hkey)
-      (optionIsSome hmsg)) htriple hunit)) hunit
-  refine ((IsOraclePPTOn.cond (bool_and' h0n (encKeState_out0_polyTime
-      (encPadSimState_ke_polyTime hs))) (hcallU (const (encOut := _) (.inr .arm))) hunit).seq
-    hphase2).of_eq fun ⟨p, s⟩ => ?_
-  rcases s with ⟨⟨_, ⟨am, ar⟩⟩, ⟨_, _, key, _, _, o0, o1⟩⟩; unfold PadSimState.flush padCallAll
-  rw [List.foldlM_append, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
-  dsimp only [Function.comp_apply, callU, fPhase2, fSendDel, fDel, qSend, PadSimState.due]
+        (queryNetAll (x.2.flush P x.1.secParam x.1.corrupted))) := by
+  have _ : PTime SmtInput.send encBits smtIn.query :=
+    (ComputableInPolyTime.optionSome encBits).of_enc_eq fun _ => rfl
+  let callU (p : PPTParam 2) (q : RoutedNetQ 2 SmtInput SmtBackdoor) :=
+    (fun _ => ()) <$> netCall p q
+  have _ : IsOraclePPTOn (encProd encP smtNet.query) encUnit (fun a => callU a.1 a.2) :=
+    (smtNet.isOraclePPTOn_netCall (by realize_ppt) (by realize_ppt)).map (by realize_ppt)
+  refine (by realize_ppt :
+      IsOraclePPTOn (encProd encP encPadSimState) encUnit fun x => do
+        let _ ← if decide ((0 : Fin 2) ∉ x.1.corrupted) && x.2.ke.out0 then
+            callU x.1 (.inr .arm) else pure ()
+        if decide ((1 : Fin 2) ∉ x.1.corrupted) && (x.2.ke.out1 && x.2.auth.slot.released) then
+          if decide ((0 : Fin 2) ∉ x.1.corrupted) then callU x.1 (.inr .deliver)
+          else if x.2.ke.key.isSome && x.2.auth.slot.msg.isSome then do
+            let _ ← callU x.1 (.inr .arm)
+            let _ ← callU x.1 (.inl (0, .send
+              (P.unmask x.1.secParam (x.2.ke.key.getD []) (x.2.auth.slot.msg.getD []))))
+            callU x.1 (.inr .deliver)
+          else pure ()
+        else pure ()).of_eq fun ⟨p, s⟩ => ?_
+  rcases s with ⟨⟨_, ⟨am, ar⟩⟩, ⟨_, _, key, _, _, o0, o1⟩⟩; unfold PadSimState.flush
+  rw [queryNetAll_append, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+  dsimp only [Function.comp_apply, callU, PadSimState.due]
   by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> by_cases h1 : (1 : Fin 2) ∈ p.corrupted <;>
     cases o0 <;> cases o1 <;> cases ar <;> cases key <;> cases am <;> simp only [h0, h1,
       not_true_eq_false, not_false_eq_true, decide_true, decide_false, Bool.true_and,
       Bool.false_and, false_and, ↓reduceIte, Bool.false_eq_true, Option.isSome_none,
-      Option.isSome_some, Option.getD_some, List.foldlM_nil, ProbOracleComp.simulate_pure,
-      bind_pure] <;> rfl
-private theorem isOraclePPTOn_fetch : OPPT (encProd encSimCtx smtBack.reply) encOB
-    (fun z : SimCtx × SmtStatus => ProbOracleComp.lowerWith smtIf z.1.1.replyBound (padFetch
-      ((z.1.2.2.observe z.1.1.corrupted z.2).needsCt z.1.1.corrupted z.2 &&
-        decide ((1 : Fin 2) ∈ z.1.1.corrupted)))) := by
-  let E := encProd encSimCtx smtBack.reply
-  have hp := (fst encP _).comp (fst encSimCtx smtBack.reply)
-  have hrb : PTime (fun z : SimCtx × SmtStatus => z.1.1.replyBound) E encUnary := by
-    unfold E encSimCtx encP; fun_prop
-  have hout : PTime padOutput smtNet.reply encOB :=
-    (sumElim id' (const (encOut := encOB) none)).of_enc_eq fun r => by cases r <;> rfl
-  refine (IsOraclePPTOn.cond (bool_and' poly_needsCt (poly_fin (fun C : F2 =>
-      decide ((1 : Fin 2) ∈ C)) (poly_corrupted.comp hp)))
-    ((smtNet.isOraclePPTOn_netCall (const (encOut := smtNet.query) (.inr .deliver)) hrb).seq
-      ((smtNet.isOraclePPTOn_netCall (const (encOut := smtNet.query) (.inl (1, .recv)))
-        hrb).map hout))
-    ((const (encOut := encOB) none).isOraclePPTOn (Operation := Unit))).of_eq fun _ => by
+      Option.isSome_some, Option.getD_some, queryNetAll, List.foldlM_nil,
+      ProbOracleComp.simulate_pure] <;> rfl
+private theorem isOraclePPTOn_fetch_struct :
+    IsOraclePPTOn encFetchIn encOB
+    (fun z : FetchIn => ProbOracleComp.lowerWith smtIf
+      z.param.replyBound (padFetch ((z.state.observe z.param.corrupted z.status).needsCt
+        z.param.corrupted z.status && decide ((1 : Fin 2) ∈ z.param.corrupted)))) := by
+  have _ : PTime padOutput smtNet.reply encOB :=
+    (by realize_ppt [smtNet, WordPort.sum] : PTime (Sum.elim id fun _ => none)
+      smtNet.reply encOB).of_enc_eq fun r => by cases r <;> rfl
+  refine (by realize_ppt : IsOraclePPTOn encFetchIn encOB fun z =>
+      if (z.state.observe z.param.corrupted z.status).needsCt z.param.corrupted z.status &&
+          decide ((1 : Fin 2) ∈ z.param.corrupted) then do
+        let _ ← netCall z.param (.inr .deliver)
+        padOutput <$> netCall z.param (.inl (1, .recv))
+      else pure none).of_eq fun _ => by
     dsimp only [padFetch, Function.comp_apply]; split_ifs <;>
       [simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_map]; skip] <;> rfl
+
+@[local fun_prop]
+private theorem isOraclePPTOn_fetch {γ : Type} {enc : γ ↪ List Bool}
+    {p : γ → PPTParam 2} {s : γ → PadSimState} {st : γ → SmtStatus}
+    (hp : PTime p enc encP) (hs : PTime s enc encPadSimState) (hst : PTime st enc smtBack.reply) :
+    IsOraclePPTOn enc encOB (fun a => ProbOracleComp.lowerWith smtIf (p a).replyBound
+      (padFetch (((s a).observe (p a).corrupted (st a)).needsCt (p a).corrupted (st a) &&
+        decide ((1 : Fin 2) ∈ (p a).corrupted)))) :=
+  isOraclePPTOn_fetch_struct.preprocess (encFetchIn_mk_polyTime hp hs hst)
+
 private theorem isOraclePPTOn_simNet (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
-    (h : P.Efficient gen) : OPPT encSimCtx (encProd encBits encBits) (fun c : SimCtx =>
+    (h : P.Efficient gen) : IsOraclePPTOn encSimCtx (encProd encBits encBits) (fun c : SimCtx =>
       (fun res => (padRealPort.reply res.1, encPadSimState res.2)) <$>
-        ProbOracleComp.lowerWith smtIf c.1.replyBound
-          (((padSimWith P gen c.1.secParam c.1.corrupted).handle (.inr c.2.1)).run c.2.2)) := by
-  have hstMap : PTime padStatus smtNet.reply smtBack.reply :=
-    (sumElim (const (encOut := _) ⟨false, false, false⟩) id').of_enc_eq fun r => by cases r <;> rfl
-  let eSt := encProd encSimCtx smtBack.reply; let eGot := encProd eSt encOB
-  have hpG := (fst encP _).comp ((fst encSimCtx smtBack.reply).comp (fst eSt encOB))
-  let fDraw (w : (SimCtx × SmtStatus) × Option (List Bool)) : WordOracleComp Unit (List Bool) :=
-    ProbOracleComp.sample (if (w.1.1.2.2.observe w.1.1.1.corrupted w.1.2).needsCt
-      w.1.1.1.corrupted w.1.2 && decide ((1 : Fin 2) ∉ w.1.1.1.corrupted) then
-        gen w.1.1.1.secParam else pure [])
-  have hdraw : OPPT eGot encBits fDraw :=
-    (IsPPTOn.cond (bool_and' (poly_needsCt.comp (fst eSt
-      encOB)) (poly_fin (fun C : F2 => decide ((1 : Fin 2) ∉ C)) (poly_corrupted.comp hpG)))
-      (h.gen_ppt.preprocess (poly_secParam.comp hpG))
-      (const (encOut := _) []).isPPTOn).isOraclePPTOn
-  have hf := (fst eSt encOB).comp (fst eGot encBits); have hc := (fst _ _).comp hf
-  have hp := (fst encP _).comp hc; have ha := (fst padSubPort.query _).comp ((snd _ _).comp hc)
-  have hs₂ := (poly_materialise P h).comp ((hp.prod ((poly_needsCt.comp hf).prod (((snd eSt
-    encOB).comp (fst eGot encBits)).prod (snd eGot encBits)))).prod (poly_observe.comp hf))
-  have hy := (poly_stepP P h).comp (((poly_corrupted.comp hp).prod hs₂).prod ha)
-  let stepRes (w : ((SimCtx × SmtStatus) × Option (List Bool)) × List Bool) :=
-    let c := w.1.1.1; let st := w.1.1.2; let got := w.1.2; let ct := w.2
-    let s₁ := c.2.2.observe c.1.corrupted st
-    (s₁.materialise P c.1.secParam c.1.corrupted (s₁.needsCt c.1.corrupted st) got ct).stepP P
-      c.1.corrupted c.2.1
-  let fFlush (w : ((SimCtx × SmtStatus) × Option (List Bool)) × List Bool) :=
-    ProbOracleComp.lowerWith smtIf w.1.1.1.1.replyBound
-      (padCallAll ((stepRes w).2.flush P w.1.1.1.1.secParam w.1.1.1.1.corrupted))
-  let fAfterDraw (w : ((SimCtx × SmtStatus) × Option (List Bool)) × List Bool) :=
-    fFlush w >>= fun _ => (pure (Sum.inr (stepRes w).1, (stepRes w).2) :
-      WordOracleComp Unit (PadRealR × PadSimState))
-  have hafterDraw : OPPT (encProd eGot encBits) (encProd padRealPort.reply encPadSimState)
-      fAfterDraw :=
-    ((isOraclePPTOn_flush P h).preprocess (hp.prod hy.snd')).seq
-      (((sumInr smtParty.reply padSubPort.reply).comp hy.fst').prod hy.snd').isOraclePPTOn
-  have hafterSt := isOraclePPTOn_fetch.bind_with (second := fun z got =>
-      fDraw (z, got) >>= fun ct => fAfterDraw ((z, got), ct))
-    (hdraw.bind_with (second := fun w ct => fAfterDraw (w, ct)) hafterDraw)
-  have hrbC : PTime (fun c : SimCtx => c.1.replyBound) encSimCtx encUnary := by
-    unfold encSimCtx encP; fun_prop
-  refine ((((smtNet.isOraclePPTOn_netCall (const (encOut := _) (.inr .status)) hrbC).map
-    hstMap).bind_with (second := fun c st =>
-      ProbOracleComp.lowerWith smtIf c.1.replyBound (padFetch
-        ((c.2.2.observe c.1.corrupted st).needsCt c.1.corrupted st &&
-          decide ((1 : Fin 2) ∈ c.1.corrupted))) >>=
-        fun got => fDraw ((c, st), got) >>= fun ct => fAfterDraw (((c, st), got), ct))
-      hafterSt).map ((fst padRealPort.reply encPadSimState).encoding_comp.prod
-        (snd padRealPort.reply encPadSimState).encoding_comp)).of_eq fun _ => ?_
-  simp only [padSimWith, StateT.run, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map, ProbOracleComp.simulate_sample,
-    ProbOracleComp.simulate_pure, PadSimState.step_eq_pure, ProbOracleComp.sample_pure,
-    pure_bind, fAfterDraw, fFlush, fDraw, stepRes]; rfl
+        ProbOracleComp.lowerWith smtIf c.param.replyBound
+          (((padSimWith P gen c.param.secParam c.param.corrupted).handle
+            (.inr (subQToHet c.query))).run c.state)) := by
+  have hmat : ∀ {γ : Type} {enc : γ ↪ List Bool} {p : γ → PPTParam 2} {needs : γ → Bool}
+      {got : γ → Option (List Bool)} {ct : γ → List Bool} {s : γ → PadSimState},
+      PTime p enc encP → PTime needs enc encBool → PTime got enc encOB →
+      PTime ct enc encBits → PTime s enc encPadSimState →
+      PTime (fun a => (s a).materialise P (p a).secParam (p a).corrupted
+        (needs a) (got a) (ct a)) enc encPadSimState := fun hp hn hg hct hs =>
+    (poly_materialise P h).comp (encMatIn_mk_polyTime hp hn hg hct hs)
+  have hstep : ∀ {γ : Type} {enc : γ ↪ List Bool} {C : γ → F2} {s : γ → PadSimState}
+      {q : γ → SubQ},
+      PTime C enc encF2 → PTime s enc encPadSimState → PTime q enc padSubPort.query →
+      PTime (fun a => stepSubPSum P (C a) (s a) (q a)) enc
+        (encProd padSubPort.reply encPadSimState) := fun hC hs hq =>
+    (poly_stepP P h).comp (encStepSubIn_mk_polyTime hC hs hq)
+  have _ := isOraclePPTOn_flush P h
+  have _ : PTime padStatus smtNet.reply smtBack.reply :=
+    (by realize_ppt [smtNet, WordPort.sum] : PTime (Sum.elim (fun _ => ⟨false, false, false⟩) id)
+      smtNet.reply smtBack.reply).of_enc_eq fun r => by cases r <;> rfl
+  have _ : PTime subRToHet padSubPort.reply padHetNetPort.reply :=
+    (ComputableInPolyTime.sumInr encUnit padSubPort.reply).of_enc_eq fun r => by cases r <;> rfl
+  refine (by realize_ppt [padRealPort, WordPort.sum] :
+      IsOraclePPTOn encSimCtx (encProd encBits encBits) fun c => do
+        let st ← padStatus <$> netCall c.param (.inr .status)
+        let got ← ProbOracleComp.lowerWith smtIf c.param.replyBound (padFetch
+          ((c.state.observe c.param.corrupted st).needsCt c.param.corrupted st &&
+            decide ((1 : Fin 2) ∈ c.param.corrupted)))
+        let ct ← ProbOracleComp.sample (if (c.state.observe c.param.corrupted st).needsCt
+            c.param.corrupted st && decide ((1 : Fin 2) ∉ c.param.corrupted) then
+            gen c.param.secParam else pure [])
+        let s₁ := c.state.observe c.param.corrupted st
+        let y := stepSubPSum P c.param.corrupted
+          (s₁.materialise P c.param.secParam c.param.corrupted
+            (s₁.needsCt c.param.corrupted st) got ct)
+          c.query
+        let _ ← ProbOracleComp.lowerWith smtIf c.param.replyBound
+          (queryNetAll (y.2.flush P c.param.secParam c.param.corrupted))
+        pure (padRealPort.reply (.inr (subRToHet y.1)), encPadSimState y.2)).of_eq fun c => ?_
+  rcases c with ⟨p, q, s⟩
+  rcases q with b | a <;>
+    uc_norm [subQToHet, subRToHet, padSimWith, StateT.run, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map, ProbOracleComp.simulate_sample,
+      ProbOracleComp.simulate_pure, PadSimState.stepSub_eq_pure, stepSubPSum, PadSimState.stepSubP]
+
 private theorem isOraclePPTOn_cleanHandle (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
-    (h : P.Efficient gen) : OPPT
+    (h : P.Efficient gen) : IsOraclePPTOn
       (encHandlerCall encP (encFinite Unit) encBits) (encProd encBits encBits) (fun x =>
         (fun res => (padRealPort.reply res.1, encPadSimState res.2)) <$> ProbOracleComp.lowerWith
           smtIf x.1.replyBound (((padSimWith P gen x.1.secParam x.1.corrupted).handle
             (padRealPort.queryDecoder.decode x.2.1.2)).run
               ((decPadSimState.decode x.2.2).clean P x.1.secParam x.1.corrupted))) := by
-  let eRest := encProd (encProd (encFinite Unit) encBits) encBits
-  let eX := encHandlerCall encP (encFinite Unit) encBits
-  have hp := fst encP eRest; have hrest := snd encP eRest
-  have hq : PTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
-      padRealPort.queryDecoder.decode x.2.1.2) eX (encSum smtParty.query padSubPort.query) :=
-    padRealPort.queryDecoder.computableInPolyTime.comp
-      ((snd (encFinite Unit) encBits).comp ((fst _ _).comp hrest))
-  have hs := (poly_clean P h).comp
-    (hp.prod (decPadSimState.computableInPolyTime.comp ((snd _ _).comp hrest)))
-  refine (IsOraclePPTOn.sumElim hq
-    (((const (encOut := encBits) (padRealPort.reply (.inl none))).prod
-      (hs.encoding_comp.comp (fst eX smtParty.query))).isOraclePPTOn (Operation := Unit))
-    ((isOraclePPTOn_simNet P h).preprocess ((hp.comp (fst eX padSubPort.query)).prod
-      ((snd eX padSubPort.query).prod (hs.comp (fst eX padSubPort.query)))))).of_eq fun x => ?_
-  rcases padRealPort.queryDecoder.decode x.2.1.2 with _ | _
-  · simp only [Sum.elim_inl, padSimWith, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_pure]; rfl
-  · rfl
+  have _ := poly_clean P h
+  have _ := poly_equiv PadHetNetQ.equivSum (encSum encUnit padSubPort.query)
+  let encSub := encProd (encProd (encProd encP
+    (encProd (encProd (encFinite Unit) encBits) encBits)) padHetNetPort.query) padSubPort.query
+  have hclean : PTime (fun p :
+      ((PPTParam 2 × (Unit × List Bool) × List Bool) × PadHetNetQ) × SubQ =>
+        (p.1.1.1, decPadSimState.decode p.1.1.2.2)) encSub (encProd encP encPadSimState) := by
+    realize_ppt
+  have hprep : PTime (fun p :
+      ((PPTParam 2 × (Unit × List Bool) × List Bool) × PadHetNetQ) × SubQ =>
+        SimCtx.mk p.1.1.1 p.2
+          ((decPadSimState.decode p.1.1.2.2).clean P p.1.1.1.secParam p.1.1.1.corrupted))
+      encSub encSimCtx :=
+    encSimCtx_mk_polyTime (by realize_ppt : PTime _ encSub encP)
+      (by realize_ppt : PTime _ encSub padSubPort.query) ((poly_clean P h).comp hclean)
+  have _ : IsOraclePPTOn encSub (encProd encBits encBits) fun p =>
+      (fun res => (padRealPort.reply res.1, encPadSimState res.2)) <$>
+        ProbOracleComp.lowerWith smtIf p.1.1.1.replyBound
+          (((padSimWith P gen p.1.1.1.secParam p.1.1.1.corrupted).handle
+            (.inr (subQToHet p.2))).run
+              ((decPadSimState.decode p.1.1.2.2).clean P p.1.1.1.secParam p.1.1.1.corrupted)) :=
+    (isOraclePPTOn_simNet P h).preprocess hprep
+  refine (by realize_ppt [encHandlerCall] :
+      IsOraclePPTOn (encHandlerCall encP (encFinite Unit) encBits) (encProd encBits encBits)
+        fun x =>
+        let s := (decPadSimState.decode x.2.2).clean P x.1.secParam x.1.corrupted
+        (padRealPort.queryDecoder.decode x.2.1.2).elim
+          (fun _ => pure (padRealPort.reply (.inl none), encPadSimState s))
+          (fun q => (PadHetNetQ.equivSum q).elim
+            (fun _ => pure (padRealPort.reply (.inr (.inl ())), encPadSimState s))
+            (fun sub => (fun res => (padRealPort.reply res.1, encPadSimState res.2)) <$>
+              ProbOracleComp.lowerWith smtIf x.1.replyBound
+                (((padSimWith P gen x.1.secParam x.1.corrupted).handle
+                  (.inr (subQToHet sub))).run s)))).of_eq fun x => ?_
+  rcases padRealPort.queryDecoder.decode x.2.1.2 with _ | q
+  · uc_norm [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+  · rcases q with ⟨⟩ | ⟨j, a⟩
+    · uc_norm [PadHetNetQ.equivSum, padSimWith, StateT.run, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_pure]
+    · fin_cases j <;> rfl
 private theorem poly_initial : IsPPTOn encP encBits (fun p => encPadSimState <$>
     (pure (PadSimState.initial p.secParam p.corrupted) : ProbComp PadSimState)) := by
-  have hF := const (encIn := encP) (encOut := encBool) false
-  exact (encPadSimState_mk_polyTime (encAuthState_mk_polyTime poly_secParam
-    (const (encOut := encAuthSlot) {})) (ite_decide (poly_fin (fun C : F2 => decide (C = ∅))
-      poly_corrupted) (encKeState_mk_polyTime poly_secParam hF (const (encOut := encOB) (some []))
-        hF hF hF hF) (encKeState_mk_polyTime poly_secParam (const (encOut := encBool) true)
-        (const (encOut := encOB) none) hF hF hF hF))).encoding_comp.isPPTOn
+  realize_ppt [PadSimState.initial]
 
 /-! ### Support extraction, clean invariant, and length bounds -/
 
 private theorem support_padSimWith_handle {P : PadScheme} {gen : ℕ → ProbComp (List Bool)}
     {p : PPTParam 2} {q : PadRealQ} {s : PadSimState} {y : PadRealR × PadSimState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith smtIf p.replyBound
-      (((padSimWith P gen p.secParam p.corrupted).handle q).run s))) : (y = (.inl none, s)) ∨
-    ∃ (a : SubQ) (st : SmtStatus) (got : Option (List Bool)) (c : List Bool),
+      (((padSimWith P gen p.secParam p.corrupted).handle q).run s))) :
+    (y = (.inl none, s)) ∨ (y = (.inr (.inl ()), s)) ∨
+    ∃ (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) (st : SmtStatus)
+      (got : Option (List Bool)) (c : List Bool),
       let s₁ := s.observe p.corrupted st
-      let r := (s₁.materialise P p.secParam p.corrupted (s₁.needsCt p.corrupted st) got c).stepP P
-        p.corrupted a; y = (.inr r.1, r.2) := by
-  rcases q with _ | a; · exact .inl (OracleComp.eq_of_mem_supportWith_pure hy)
-  simp only [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_sample, PadSimState.step_eq_pure, ProbOracleComp.sample_pure,
-    pure_bind] at hy
+      let r := (s₁.materialise P p.secParam p.corrupted (s₁.needsCt p.corrupted st) got c).stepSubP
+        P p.corrupted j a; y = (.inr (.inr ⟨j, r.1⟩), r.2) := by
+  rcases q with _ | ⟨⟩ | ⟨j, a⟩
+  · exact .inl (OracleComp.eq_of_mem_supportWith_pure hy)
+  · exact .inr (.inl (OracleComp.eq_of_mem_supportWith_pure hy))
+  uc_norm [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_sample, PadSimState.stepSub_eq_pure] at hy
   obtain ⟨st, _, h1⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
   obtain ⟨got, _, h2⟩ := OracleComp.mem_supportWith_bind_iff.mp h1
   obtain ⟨c, _, h3⟩ := OracleComp.mem_supportWith_bind_iff.mp h2
   obtain ⟨_, _, h4⟩ := OracleComp.mem_supportWith_bind_iff.mp h3
-  exact .inr ⟨a, st, got, c, OracleComp.eq_of_mem_supportWith_pure h4⟩
+  exact .inr (.inr ⟨j, a, st, got, c, OracleComp.eq_of_mem_supportWith_pure h4⟩)
 private theorem clean_eq_iff {P : PadScheme} {κ : ℕ} {C : F2} {s : PadSimState} :
     s.clean P κ C = s ↔ s.auth.secParam = κ ∧ s.auth.slot.msg.all (P.ctDom κ) = true ∧
       s.ke.secParam = κ ∧ s.ke.external = decide (C ≠ ∅) ∧
@@ -635,48 +636,51 @@ private theorem clean_materialise {P : PadScheme} {κ : ℕ} {C : F2} {s : PadSi
   · exact h1
   · by_cases hc : (1 : Fin 2) ∈ C <;> simp only [hc, ↓reduceIte] <;> try exact hput c
     cases got <;> [exact h1; (cases (s.observe C st).ke.key <;> [exact h1; exact hput _])]
-private theorem clean_stepP {P : PadScheme} {κ : ℕ} {C : F2} {s : PadSimState}
-    (hs : s.clean P κ C = s) (a : SubQ) : (s.stepP P C a).2.clean P κ C = (s.stepP P C a).2 := by
+private theorem clean_stepSubP {P : PadScheme} {κ : ℕ} {C : F2} {s : PadSimState}
+    (hs : s.clean P κ C = s) (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) :
+    (s.stepSubP P C j a).2.clean P κ C = (s.stepSubP P C j a).2 := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := clean_eq_iff.mp hs
-  rcases a with (⟨i, w | _⟩ | (_ | _)) | (⟨i, _⟩ | (_ | i | k)) <;> try exact hs
-  · by_cases hi : i ∈ C <;> simp only [PadSimState.stepP, authRouted, routedPure_inl, hi,
-      ↓reduceIte] <;> try exact hs
-    by_cases hi0 : i = 0 <;> simp only [AuthState.input, hi0, ↓reduceIte] <;>
-      [exact clean_eq_iff.mpr ⟨h1, by rw [h1]; exact clean_submit h2, h3, h4, h5⟩; exact hs]
-  · by_cases hi : i ∈ C <;> simp only [PadSimState.stepP, authRouted, routedPure_inl, hi,
-      ↓reduceIte, AuthState.input] <;> exact hs
-  · refine clean_eq_iff.mpr ⟨h1, ?_, h3, h4, h5⟩
-    dsimp only [PadSimState.stepP, authRouted, routedPure_inr, AuthState.backdoor, AuthSlot.release]
-    split_ifs <;> exact h2
-  · by_cases hi : i ∈ C <;> simp only [PadSimState.stepP, keRouted, routedPure_inl, hi,
-      ↓reduceIte] <;> [(fin_cases i <;> exact clean_eq_iff.mpr ⟨h1, h2, h3, h4, h5⟩); exact hs]
-  · dsimp only [PadSimState.stepP, keRouted, routedPure_inr, KeState.backdoor, KeState.setOut]
-    cases s.ke.key.isSome <;>
-      [exact hs; (fin_cases i <;> exact clean_eq_iff.mpr ⟨h1, h2, h3, h4, h5⟩)]
-  · dsimp only [PadSimState.stepP, keRouted, routedPure_inr, KeState.backdoor]
-    cases hset : (s.ke.external && s.ke.key.isNone && P.keyDom s.ke.secParam k)
+  fin_cases j
+  · rcases a with ⟨i, _⟩ | (_ | i | k)
+    · by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, keRouted, routedPure_inl, hi,
+        ↓reduceIte] <;> [(fin_cases i <;> exact clean_eq_iff.mpr ⟨h1, h2, h3, h4, h5⟩); exact hs]
     · exact hs
-    · simp only [↓reduceIte]; simp only [Bool.and_eq_true, h4, h3, decide_eq_true_eq] at hset
-      exact clean_eq_iff.mpr ⟨h1, h2, h3, h4,
-        by simp only [hset.1.1, ↓reduceIte, Option.filter_some, hset.2]⟩
+    · dsimp only [PadSimState.stepSubP, keRouted, routedPure_inr, KeState.backdoor, KeState.setOut]
+      cases s.ke.key.isSome <;>
+        [exact hs; (fin_cases i <;> exact clean_eq_iff.mpr ⟨h1, h2, h3, h4, h5⟩)]
+    · dsimp only [PadSimState.stepSubP, keRouted, routedPure_inr, KeState.backdoor]
+      cases hset : (s.ke.external && s.ke.key.isNone && P.keyDom s.ke.secParam k)
+      · exact hs
+      · simp only [↓reduceIte]; simp only [Bool.and_eq_true, h4, h3, decide_eq_true_eq] at hset
+        exact clean_eq_iff.mpr ⟨h1, h2, h3, h4,
+          by simp only [hset.1.1, ↓reduceIte, Option.filter_some, hset.2]⟩
+  · rcases a with ⟨i, w | _⟩ | (_ | _)
+    · by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted, routedPure_inl, hi,
+        ↓reduceIte] <;> try exact hs
+      by_cases hi0 : i = 0 <;> simp only [AuthState.input, hi0, ↓reduceIte] <;>
+        [exact clean_eq_iff.mpr ⟨h1, by rw [h1]; exact clean_submit h2, h3, h4, h5⟩; exact hs]
+    · by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted, routedPure_inl, hi,
+        ↓reduceIte, AuthState.input] <;> exact hs
+    · exact hs
+    · refine clean_eq_iff.mpr ⟨h1, ?_, h3, h4, h5⟩
+      dsimp only [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
+        AuthSlot.release]
+      split_ifs <;> exact h2
 private theorem clean_after_cleanHandle {P : PadScheme} {gen : ℕ → ProbComp (List Bool)}
     {p : PPTParam 2} {q : PadRealQ} {s : PadSimState} {y : PadRealR × PadSimState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith smtIf p.replyBound
       (((padSimCleanWith P gen p.secParam p.corrupted).handle q).run s))) :
     y.2.clean P p.secParam p.corrupted = y.2 := by
-  rcases support_padSimWith_handle hy with rfl | ⟨a, st, got, c, rfl⟩ <;>
+  rcases support_padSimWith_handle hy with rfl | rfl | ⟨j, a, st, got, c, rfl⟩ <;>
     first | exact clean_idem P p.secParam p.corrupted s |
-      exact clean_stepP (clean_materialise (clean_idem P p.secParam p.corrupted s) st got c) a
+      exact clean_stepSubP (clean_materialise (clean_idem P p.secParam p.corrupted s) st got c) j a
 private theorem optWordLen_le {o : Option (List Bool)} {b : ℕ}
     (ho : ∀ w, o = some w → w.length ≤ b) : optWordLen o ≤ b + 1 := by
   cases o <;> [exact Nat.zero_le _; exact Nat.succ_le_succ (ho _ rfl)]
-private theorem polyBounded_secParam :
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (·.secParam) := by
-  simpa only [encUnary_apply, List.length_replicate] using poly_secParam.polyBounded_length
 private theorem polyBounded_polyEval_secParam (ℓ : Polynomial ℕ) :
     PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (fun p => ℓ.eval p.secParam) :=
   PolyBounded.of_polynomiallyBounded_comp (Cslib.PolynomiallyBounded.polynomial_eval ℓ)
-    polyBounded_secParam
+    (by growth_poly)
 private theorem clean_words_le {P : PadScheme} {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
     {κ : ℕ} {C : F2} {s : PadSimState} (hs : s.clean P κ C = s) :
@@ -695,76 +699,78 @@ private theorem clean_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
   have := optWordLen_le hc; have := optWordLen_le hk; rw [length_encPadSimState, h1, h3]; omega
 private theorem clean_reply_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
-    {κ : ℕ} {C : F2} {s : PadSimState} (hs : s.clean P κ C = s) (a : SubQ) :
-    (padRealPort.reply (.inr (s.stepP P C a).1)).length ≤ ℓ.eval κ + 9 := by
+    {κ : ℕ} {C : F2} {s : PadSimState} (hs : s.clean P κ C = s)
+    (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) :
+    (padRealPort.reply (.inr (.inr ⟨j, (s.stepSubP P C j a).1⟩))).length ≤ ℓ.eval κ + 9 := by
   obtain ⟨hc, hk⟩ := clean_words_le hℓ hs
   have hR := optWordLen_le (o := if s.auth.slot.released then s.auth.slot.msg else none) fun w hw =>
     by split_ifs at hw; exact hc w hw
   have hM := optWordLen_le hc
   have hnone : optWordLen none = 0 := rfl
-  rcases a with (⟨i, x⟩ | b) | (⟨i, _⟩ | b)
-  · cases x <;> by_cases hi : i ∈ C <;> simp only [PadSimState.stepP, authRouted, routedPure_inl,
-      hi, ↓reduceIte, AuthState.input, AuthSlot.read, padRealPort, Computational.outerNetPort,
-      padRaw, WordPort.sum, WordPort.party, authIn, encSum_inr, encSum_inl, encSilentOption_none,
-      List.length_cons, List.length_nil, length_encOption_bits] <;>
-      first | omega | (by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte] <;> omega)
-  · cases b <;> simp only [PadSimState.stepP, authRouted, routedPure_inr, AuthState.backdoor,
-      padRealPort, Computational.outerNetPort, padRaw, WordPort.sum, authBack, encSum_inr,
-      encSum_inl, encSilentOption_none, List.length_cons, List.length_nil,
-      length_encOption_bits] <;> omega
-  · have := optWordLen_le (o := (KeState.input i s.ke).1) fun w hw => by
-      dsimp only [KeState.input, KeState.setReq] at hw; split_ifs at hw <;> exact hk w hw
-    by_cases hi : i ∈ C <;> simp only [PadSimState.stepP, keRouted, routedPure_inl, hi,
-      ↓reduceIte, padRealPort, Computational.outerNetPort, WordPort.sum, keParty, WordPort.party,
-      keIn, encSum_inr, encSum_inl, encSilentOption_none, List.length_cons, List.length_nil,
-      length_encOption_bits] <;> omega
-  · cases b <;> simp only [PadSimState.stepP, keRouted, routedPure_inr, KeState.backdoor,
-      padRealPort, Computational.outerNetPort, WordPort.sum, keBack, encSum_inr, length_encProd,
-      encBool_apply, List.length_cons, List.length_nil] <;> omega
+  fin_cases j
+  · rcases a with ⟨i, _⟩ | b
+    · have := optWordLen_le (o := (KeState.input i s.ke).1) fun w hw => by
+        dsimp only [KeState.input, KeState.setReq] at hw; split_ifs at hw <;> exact hk w hw
+      by_cases hi : i ∈ C <;> enc_len [PadSimState.stepSubP, keRouted, routedPure_inl, hi,
+        ↓reduceIte, padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum,
+        Equiv.coe_fn_mk, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, WordPort.sum,
+        keNet, keParty, WordPort.party, keIn, length_encOption_bits]
+    · cases b <;> enc_len [PadSimState.stepSubP, keRouted, routedPure_inr, KeState.backdoor,
+        padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk,
+        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, WordPort.sum, keNet, keBack]
+  · rcases a with ⟨i, x⟩ | b
+    · cases x <;> by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted,
+        routedPure_inl, hi, ↓reduceIte, AuthState.input, AuthSlot.read, padRealPort, padHetNetPort,
+        WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk, Function.Embedding.trans_apply,
+        Equiv.coe_toEmbedding, authIdealNetPort, WordPort.sum, WordPort.party, authIn, encSum_inr,
+        encSum_inl, encSilentOption_none, List.length_cons, List.length_nil,
+        length_encOption_bits] <;>
+        first | omega | (by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte] <;> omega)
+    · cases b <;> enc_len [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
+        padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk,
+        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, authIdealNetPort, WordPort.sum,
+        authBack, length_encOption_bits]
 end Helpers
 
 /-! ### Strict-PPT certificate and global bounds -/
 
 /-- Universal-state `Machine.IsReplyBounded` fails for the unsanitized `padSimWith P gen` for every
-`P` and `gen`: querying `.inr (.inl (.inr .leak))` from an off-invariant state storing an
+`P` and `gen`: querying `.inr (.sub 1 (.inr .leak))` from an off-invariant state storing an
 arbitrarily long word in `auth.slot.msg` returns it verbatim. -/
 theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) :
     ¬ Machine.IsReplyBounded (padSimWith P gen) (WordInterface.net smtNet)
-        (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) := by
+        (WordInterface.net padRealPort) := by
   rintro ⟨bound, -, hle⟩; let p : PPTParam 2 := ⟨0, 0, ∅⟩
   let w : List Bool := List.replicate (bound p + 1) true
   let s : PadSimState := ⟨⟨0, ⟨some w, false⟩⟩, ⟨0, false, some [], false, false, false, false⟩⟩
   let st : SmtStatus := padStatus (smtNet.replyDecoder.decode [])
-  have hmem : ((.inr (.inl (.inr (some w))) : PadRealR), s.observe ∅ st) ∈
+  have hmem : ((.inr (.inr ⟨(1 : Fin 2), .inr (some w)⟩) : PadRealR), s.observe ∅ st) ∈
       OracleComp.support (ProbOracleComp.lowerWith smtIf 0
-        (((padSimWith P gen 0 ∅).handle (.inr (.inl (.inr .leak)))).run s)) := by
-    simp only [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        (((padSimWith P gen 0 ∅).handle (.inr (.sub 1 (.inr .leak)))).run s)) := by
+    uc_norm [padSimWith, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, ProbOracleComp.simulate_sample,
-      WordInterface.lowerQuery, smtIf, WordInterface.net, queryNet, PadSimState.step_eq_pure,
-      ProbOracleComp.sample_pure, pure_bind]
-    refine OracleComp.mem_supportWith_bind_iff.mpr ⟨st, OracleComp.mem_supportWith_map_iff.mpr
-      ⟨_, OracleComp.mem_supportWith_map_iff.mpr ⟨_, OracleComp.mem_supportWith_map_iff.mpr ⟨[],
-        by simp only [ProbOracleComp.query, OracleComp.supportWith_query, Set.mem_univ], rfl⟩,
-        rfl⟩, rfl⟩, ?_⟩
-    simp only [show (s.observe ∅ st).needsCt ∅ st = false from rfl, Bool.false_and, ↓reduceIte,
-      Bool.false_eq_true, padFetch, PadSimState.materialise, PadSimState.stepP, authRouted,
-      routedPure_inr, AuthState.backdoor, show (s.observe ∅ st).flush P 0 ∅ = [] from rfl,
-      padCallAll, List.foldlM_nil, ProbOracleComp.simulate_pure, pure_bind]; rfl
-  have hlen := hle p (.inr (.inl (.inr .leak))) s _ hmem
-  simp only [WordInterface.net, Computational.outerNetPort, padRaw, WordPort.sum, authBack,
-    encSum_inr, encSum_inl, List.length_cons, length_encOption_bits, optWordLen, w,
-    List.length_replicate] at hlen; omega
+      WordInterface.lowerQuery, smtIf, WordInterface.net, queryNet, PadSimState.stepSub_eq_pure]
+    refine OracleComp.mem_supportWith_bind_iff.mpr ⟨[],
+      by simp only [ProbOracleComp.query, OracleComp.supportWith_query, Set.mem_univ], ?_⟩
+    uc_norm [List.take_nil, show padStatus (smtNet.replyDecoder.decode []) = st from rfl,
+      show (s.observe ∅ st).needsCt ∅ st = false from rfl, Bool.false_and,
+      ↓reduceIte, Bool.false_eq_true, padFetch, PadSimState.materialise, PadSimState.stepSubP,
+      authRouted, routedPure_inr, AuthState.backdoor,
+      show (s.observe ∅ st).flush P 0 ∅ = [] from rfl, queryNetAll, List.foldlM_nil,
+      ProbOracleComp.simulate_pure, OracleComp.supportWith_pure, Set.mem_singleton_iff]
+  have hlen := hle p (.inr (.sub 1 (.inr .leak))) s _ hmem
+  enc_len [WordInterface.net, padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum,
+    Equiv.coe_fn_mk, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, authIdealNetPort,
+    WordPort.sum, authBack, length_encOption_bits, optWordLen, w] at hlen
 /-- Uniform strict-PPT certificate for the sanitized simulator `padSimCleanWith P gen`. -/
 noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : PPTCertificate (padSimCleanWith P gen) (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) where
+      (WordInterface.net padRealPort) where
   codec := fun _ _ => padSimWordCodec; init := poly_initial
   normalize := WordCodec.computable_normalize_ofDecoder decPadSimState
   handle := isOraclePPTOn_cleanHandle P h
   growth p _ := 6 * p.secParam + 6 * (Classical.choose h.dom_length).eval p.secParam + 28
-  growth_poly := ((((PolyBounded.const 6).mul polyBounded_secParam).add ((PolyBounded.const 6).mul
-    (polyBounded_polyEval_secParam (Classical.choose h.dom_length)))).add (PolyBounded.const
-      28)).comp (ComputableInPolyTime.fst encP encBits).polyBounded_length
+  growth_poly := by growth_poly [polyBounded_polyEval_secParam _]
   preserve p _ s result hresult := by
     dsimp only [wordHandle, padSimWordCodec] at hresult; erw [decPadSimState.decode_enc] at hresult
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
@@ -774,15 +780,15 @@ noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp
 state. -/
 theorem padSimCleanWith_isReplyBounded (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : Machine.IsReplyBounded (padSimCleanWith P gen) (WordInterface.net
-      smtNet) (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) := by
+      smtNet) (WordInterface.net padRealPort) := by
   obtain ⟨ℓ, hℓ⟩ := h.dom_length
-  refine ⟨fun p => ℓ.eval p.secParam + 9, (polyBounded_polyEval_secParam ℓ).add
-    (PolyBounded.const 9), fun p q s y hy => ?_⟩
-  rcases support_padSimWith_handle hy with rfl | ⟨a, st, got, c, rfl⟩
-  · simp only [WordInterface.net, Computational.outerNetPort, WordPort.sum, smtParty,
-      WordPort.party, encSum_inl, encSilentOption_none, List.length_cons, List.length_nil]; omega
+  refine ⟨fun p => ℓ.eval p.secParam + 9,
+    by growth_poly [polyBounded_polyEval_secParam ℓ], fun p q s y hy => ?_⟩
+  rcases support_padSimWith_handle hy with rfl | rfl | ⟨j, a, st, got, c, rfl⟩
+  · enc_len [WordInterface.net, padRealPort, WordPort.sum, smtParty, WordPort.party]
+  · change 2 ≤ ℓ.eval p.secParam + 9; omega
   · exact clean_reply_length_le hℓ (clean_materialise (clean_idem P p.secParam p.corrupted s) st
-      got c) a
+      got c) j a
 /-- Global polynomial encoded-state capacity bound for `padSimCleanWith P gen` under
 `padSimCleanCertificate`, matching `PPTCertificate.isPPT_comp_of_replyBounded_boundedState`. -/
 theorem padSimCleanWith_boundedState (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
@@ -793,10 +799,9 @@ theorem padSimCleanWith_boundedState (P : PadScheme) {gen : ℕ → ProbComp (Li
         (((padSimCleanCertificate P h).codec p.secParam p.corrupted).enc y.2).length ≤
           max (B p) (((padSimCleanCertificate P h).codec p.secParam p.corrupted).enc s).length := by
   obtain ⟨ℓ, hℓ⟩ := h.dom_length
-  exact ⟨fun p => 6 * p.secParam + 6 * ℓ.eval p.secParam + 28, (((PolyBounded.const 6).mul
-    polyBounded_secParam).add ((PolyBounded.const 6).mul (polyBounded_polyEval_secParam ℓ))).add
-    (PolyBounded.const 28), fun _ _ _ _ hy => (clean_length_le hℓ
-      (clean_after_cleanHandle hy)).trans (le_max_left _ _)⟩
+  exact ⟨fun p => 6 * p.secParam + 6 * ℓ.eval p.secParam + 28,
+    by growth_poly [polyBounded_polyEval_secParam ℓ],
+    fun _ _ _ _ hy => (clean_length_le hℓ (clean_after_cleanHandle hy)).trans (le_max_left _ _)⟩
 
 /-! ### Exact equivalence, computational UC profiles, and XOR instantiation -/
 
@@ -820,58 +825,59 @@ theorem eval_exec_padSimCleanWith_eq (P : PadScheme) (gen : ℕ → ProbComp (Li
       exact congrArg (fun prog => Equiv.prodAssoc _ _ _ <$> (corruptRouter C
         ((fsmt P.msgDom).toProtocol κ C)).runFrom (liftNet prog) f)
         (by change ((padSimWith P gen κ C).handle q).run (s.clean P κ C) = _; rw [hs])
-    erw [PMF.pure_bind, heq]; exact (PMF.bind_pure _).symm.trans (congrArg (PMF.bind _)
-      (funext fun y => (PMF.pure_map (fun s₁ => (y.1, s₁)) y.2).symm))
-  · rintro q ⟨s, f⟩ hs y hy; rcases q with ⟨i, x⟩ | qL | a
+    uc_norm
+    erw [heq]
+    exact (PMF.bind_pure _).symm
+  · rintro q ⟨s, f⟩ hs y hy; rcases q with ⟨i, x⟩ | qL | ⟨⟩ | ⟨j, a⟩
     · by_cases hi : i ∈ C <;> [rw [padIdealMachine_handle_inl_of_mem P gen κ C hi x s f] at hy;
         rw [padIdealMachine_handle_inl_of_notMem P gen κ C hi x s f] at hy] <;>
         (obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy; exact hs)
     · rw [padIdealMachine_handle_inr_inl P gen κ C qL s f] at hy
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy; exact hs
-    · rw [padIdealMachine_handle_net P gen κ C a s f] at hy
+    · rw [padIdealMachine_handle_outer P gen κ C s f] at hy
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy; exact hs
+    · rw [padIdealMachine_handle_net P gen κ C j a s f] at hy
       obtain ⟨c, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-      exact clean_stepP (clean_materialise hs _ _ c) a
+      exact clean_stepSubP (clean_materialise hs _ _ c) j a
   · intro x hx
-    change x ∈ (ProbComp.eval ((pure ({ secParam := κ } : SmtState) : ProbComp SmtState) >>=
-      fun sP => (pure (PadSimState.initial κ C) : ProbComp PadSimState) >>= fun sA =>
-        pure (sA, sP))).support at hx
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hx
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx; exact clean_initial P κ C
+    uc_norm [padIdealMachine, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+      IdealFunctionality.toProtocol, corruptRouter, fsmt, padSimWith] at hx
+    exact (PMF.mem_support_pure_iff _ _).mp hx ▸ clean_initial P κ C
 
 /-- **Pointwise exact output-law equality for every adversary.** For every `P`, arbitrary adversary
 `A`, static corruption set `C`, environment `Z`, security parameter `κ`, and auxiliary word `z`,
-the real execution of `padProtocol P` over `fke` with `A` and the ideal execution of `fsmt` with
-`compSim (padSimClean P) A` yield the exact same `PMF Bool` distribution (zero distinguishing
-advantage, using `PadScheme.secrecy` with no efficiency or hardness assumption). -/
+the real execution of `padHybridProtocol P` (in the `(fke, fauth)`-hybrid model) with `A` and the
+ideal execution of `fsmt` with `compSim (padSimClean P) A` yield the exact same `PMF Bool`
+distribution (zero distinguishing advantage, using `PadScheme.secrecy` with no efficiency or
+hardness assumption). -/
 theorem eval_exec_padProtocol_eq_padSimClean (P : PadScheme) {Q R : Type}
-    (A : ExecAdversary 2 SmtInput (List Bool) (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
-      (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R)
+    (A : ExecAdversary 2 SmtInput (List Bool) PadHetNetQ PadHetNetR Q R)
     (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) Q R) (κ : ℕ) (z : List Bool) :
-    (exec (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) A C Z κ z).eval =
+    (exec (padHybridProtocol P) A C Z κ z).eval =
       (exec (fsmt P.msgDom).toProtocol (compSim (padSimClean P) A) C Z κ z).eval :=
   (congrArg ProbComp.eval (exec_eq_exec_dummy _ A C Z κ z)).trans
     ((eval_exec_pad_eq P C (absorbAdversary C A Z) κ z).trans
       ((eval_exec_padSimCleanWith_eq P P.ctGen C (absorbAdversary C A Z) κ z).symm.trans
         (congrArg ProbComp.eval (exec_compSim _ (padSimClean P) A C Z κ z)).symm))
-/-- Real-side profile for `compose (padProtocol P) (fke ..).toProtocol` with no extra restrictions
-beyond the framework's PPT conditions. -/
+/-- Real-side profile for `padHybridProtocol P` with no extra restrictions beyond the framework's
+PPT conditions. -/
 @[expose] def padSource (Q R : Type) : Computational.Profile 2 SmtInput (List Bool)
-    (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R :=
-  ⟨Computational.outerNetPort smtParty padRaw keParty keBack, fun _ => True, fun _ _ _ => True⟩
+    PadHetNetQ PadHetNetR Q R :=
+  Computational.Profile.all padRealPort
 /-- Ideal-side profile for `(fsmt P.msgDom).toProtocol` with no extra restrictions beyond the
 framework's PPT conditions. -/
 @[expose] def padTarget (Q R : Type) :
     Computational.Profile 2 SmtInput (List Bool) SmtBackdoor SmtStatus Q R :=
-  ⟨smtNet, fun _ => True, fun _ _ _ => True⟩
+  Computational.Profile.all smtNet
 /-- **Uniform strict-PPT computational UC emulation for the one-time-pad channel.** For every `P`
-with `P.Efficient P.ctGen`, exports ordinary `Computational.EmulatesOn` (discharged from the
-pointwise equality `eval_exec_padProtocol_eq_padSimClean` via `Computational.Close.of_eval_eq`),
+with `P.Efficient P.ctGen`, exports ordinary `Computational.EmulatesOn` for `padHybridProtocol P`
+(discharged from `eval_exec_padProtocol_eq_padSimClean` via `Computational.Close.of_eval_eq`),
 with no profile restrictions beyond the framework's PPT conditions and no computational hardness
 assumption (relying on `PadScheme.secrecy`). Does not certify `P.keyGen` or the honest protocol;
 no equivalence to ITM UC [Canetti2020] is claimed. -/
 theorem pad_emulatesOn_exact (P : PadScheme) (h : P.Efficient P.ctGen) {Q R : Type}
     (ctl : WordPort Q R) : Computational.EmulatesOn smtParty ctl (padSource Q R) (padTarget Q R)
-      (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) (fsmt P.msgDom).toProtocol := by
+      (padHybridProtocol P) (fsmt P.msgDom).toProtocol := by
   intro A ha; obtain ⟨certA⟩ := ha.1; obtain ⟨B, hB, hbound⟩ := padSimCleanWith_boundedState P h
   exact ⟨compSim (padSimClean P) A, ⟨⟨certA.isPPT_comp_of_replyBounded_boundedState
       (padSimCleanCertificate P h) (padSimCleanWith_isReplyBounded P h) B hB hbound, trivial⟩,
@@ -880,23 +886,19 @@ theorem pad_emulatesOn_exact (P : PadScheme) (h : P.Efficient P.ctGen) {Q R : Ty
 /-- `PadScheme.xor` satisfies `PadScheme.Efficient` with `PadScheme.xor.ctGen`
 (`BitString.sampleList`) for all `κ`. -/
 theorem xorPad_efficient : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
-  let hdom := ComputableInPolyTime.unary_decide_eq
-    (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits))
-    (ComputableInPolyTime.fst encUnary encBits)
-  let hxor : PTime (fun x : ℕ × List Bool × List Bool => List.zipWith Bool.xor x.2.1 x.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBits :=
-    ComputableInPolyTime.bitsZipWithInput Bool.xor (by fun_prop) (by fun_prop)
-  { keyDom_poly := hdom, ctDom_poly := hdom, mask_poly := hxor, unmask_poly := hxor
+  { keyDom_poly := by realize_ppt [PadScheme.xor]
+    ctDom_poly := by realize_ppt [PadScheme.xor]
+    mask_poly := by realize_ppt [PadScheme.xor]
+    unmask_poly := by realize_ppt [PadScheme.xor]
     gen_ppt := isPPTOn_sampleList
     dom_length := ⟨Polynomial.X, fun κ w hw => by rcases hw with h | h <;>
       (simp only [PadScheme.xor, decide_eq_true_eq] at h; rw [Polynomial.eval_X, h])⟩ }
-/-- **Concrete computational UC emulation for the XOR one-time-pad channel** for all `κ` (discharged
-from `eval_exec_padProtocol_eq_padSimClean` via `pad_emulatesOn_exact`; see module header for
-scope). -/
+/-- **Concrete computational UC emulation for the XOR one-time-pad channel** in the
+`(fke, fauth)`-hybrid model for all `κ`. -/
 theorem xorPad_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
     Computational.EmulatesOn smtParty ctl (padSource Q R) (padTarget Q R)
-      (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-      (fsmt PadScheme.xor.msgDom).toProtocol := pad_emulatesOn_exact .xor xorPad_efficient ctl
+      (padHybridProtocol .xor) (fsmt PadScheme.xor.msgDom).toProtocol :=
+  pad_emulatesOn_exact .xor xorPad_efficient ctl
 
 end Cslib.Crypto.Protocols.UC
 

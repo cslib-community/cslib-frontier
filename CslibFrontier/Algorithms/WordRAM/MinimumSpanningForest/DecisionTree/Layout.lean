@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Log
@@ -556,30 +555,30 @@ theorem endsOfMask_reindex_dtGraphMask {v : ℕ} (es : List (Fin v × Fin v))
   have hno : ∀ e ∈ es, e.1 ≠ e.2 := fun e he heq => by
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp he
     exact hsimp'.1 ⟨k, hk⟩ (Sym2.mk_isDiag_iff.mpr heq)
-  have hmask_lt : dtGraphMask es < 2 ^ v.choose 2 := dtGraphMask_lt es hno
-  have hcp_lt : ∀ i : Fin es.length, (canonPair es[i.val]).1.val < (canonPair es[i.val]).2.val :=
-    fun i => by
-      have hne : es[i.val].1.val ≠ es[i.val].2.val :=
-        fun h => hno es[i.val] (List.getElem_mem i.isLt) (Fin.ext h)
-      by_cases h : es[i.val].1.val < es[i.val].2.val
-      · simp [canonPair, h]
-      · simp [canonPair, h]; omega
-  have hcp_pidx : ∀ i : Fin es.length,
+  have hcp_lt (i : Fin es.length) : (canonPair es[i.val]).1.val < (canonPair es[i.val]).2.val := by
+    have hne : es[i.val].1.val ≠ es[i.val].2.val :=
+      fun h => hno es[i.val] (List.getElem_mem i.isLt) (Fin.ext h)
+    dsimp only [canonPair]
+    split_ifs with h
+    · exact h
+    · dsimp only
+      omega
+  have hcp_pidx (i : Fin es.length) :
       pairIdx (canonPair es[i.val]).1.val (canonPair es[i.val]).2.val =
-        edgePairIdx es[i.val].1.val es[i.val].2.val := fun i => by
-    dsimp only [canonPair, edgePairIdx]; split_ifs <;> rfl
-  have hcp_sym2 : ∀ i : Fin es.length,
-      s((canonPair es[i.val]).1, (canonPair es[i.val]).2) = s(es[i.val].1, es[i.val].2) :=
-    fun i => by
-      dsimp only [canonPair]; split_ifs
-      · rfl
-      · exact Sym2.eq_swap
-  have hmem : ∀ i : Fin es.length, canonPair es[i.val] ∈ maskEdgePairs v (dtGraphMask es) :=
-    fun i => by
-      rw [mem_maskEdgePairs_iff]
-      refine ⟨hcp_lt i, ?_⟩
-      rw [hcp_pidx i, dtGraphMask_testBit, decide_eq_true_iff]
-      exact ⟨es[i.val], List.getElem_mem i.isLt, rfl⟩
+        edgePairIdx es[i.val].1.val es[i.val].2.val := by
+    dsimp only [canonPair, edgePairIdx]
+    split_ifs <;> rfl
+  have hcp_sym2 (i : Fin es.length) :
+      s((canonPair es[i.val]).1, (canonPair es[i.val]).2) = s(es[i.val].1, es[i.val].2) := by
+    dsimp only [canonPair]
+    split_ifs
+    · rfl
+    · exact Sym2.eq_swap
+  have hmem (i : Fin es.length) : canonPair es[i.val] ∈ maskEdgePairs v (dtGraphMask es) := by
+    rw [mem_maskEdgePairs_iff]
+    refine ⟨hcp_lt i, ?_⟩
+    rw [hcp_pidx i, dtGraphMask_testBit, decide_eq_true_iff]
+    exact ⟨es[i.val], List.getElem_mem i.isLt, rfl⟩
   have hback : ∀ p ∈ maskEdgePairs v (dtGraphMask es),
       ∃ i : Fin es.length, canonPair es[i.val] = p := by
     intro p hp
@@ -588,66 +587,39 @@ theorem endsOfMask_reindex_dtGraphMask {v : ℕ} (es : List (Fin v × Fin v))
     obtain ⟨e, he, hpe⟩ := htb
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
     refine ⟨⟨i, hi⟩, ?_⟩
-    have hpi : pairIdx (canonPair es[i]).1.val (canonPair es[i]).2.val =
-        pairIdx p.1.val p.2.val := (hcp_pidx ⟨i, hi⟩).trans hpe
     have h1 := getElem_allPairs_pairIdx (hcp_lt ⟨i, hi⟩)
-    have h2 := getElem_allPairs_pairIdx hlt
-    have h12 : canonPair es[i] = p := by
-      have hlen1 : pairIdx (canonPair es[i]).1.val (canonPair es[i]).2.val <
-          (allPairs v).length := by
-        rw [length_allPairs]; exact pairIdx_lt_choose_two (hcp_lt ⟨i, hi⟩) (canonPair es[i]).2.isLt
-      have hlen2 : pairIdx p.1.val p.2.val < (allPairs v).length := by
-        rw [length_allPairs]; exact pairIdx_lt_choose_two hlt p.2.isLt
-      calc canonPair es[i]
-          = (allPairs v)[pairIdx (canonPair es[i]).1.val (canonPair es[i]).2.val]'hlen1 := h1.symm
-        _ = (allPairs v)[pairIdx p.1.val p.2.val]'hlen2 := by simp only [hpi]
-        _ = p := h2
-    exact h12
+    simp only [(hcp_pidx ⟨i, hi⟩).trans hpe] at h1
+    exact h1.symm.trans (getElem_allPairs_pairIdx hlt)
   let f : Fin es.length → Fin (maskEdgePairs v (dtGraphMask es)).length := fun i =>
     ⟨(maskEdgePairs v (dtGraphMask es)).idxOf (canonPair es[i.val]),
       List.idxOf_lt_length_of_mem (hmem i)⟩
-  have hf_get : ∀ i : Fin es.length,
-      (maskEdgePairs v (dtGraphMask es))[(f i).val] = canonPair es[i.val] := fun i =>
+  have hf_get (i : Fin es.length) :
+      (maskEdgePairs v (dtGraphMask es))[(f i).val] = canonPair es[i.val] :=
     List.getElem_idxOf (List.idxOf_lt_length_of_mem (hmem i))
+  have hf_ends (i : Fin es.length) :
+      s(es[i.val].1, es[i.val].2) = endsOfMask v (dtGraphMask es) (f i) := by
+    dsimp only [endsOfMask]
+    rw [Fin.getElem_fin, hf_get i, hcp_sym2 i]
   have hf_bij : Function.Bijective f := by
     constructor
     · intro i₁ i₂ he
-      apply hsimp'.2
-      have h1 : s(es[i₁.val].1, es[i₁.val].2) =
-          s((maskEdgePairs v (dtGraphMask es))[(f i₁).val].1,
-            (maskEdgePairs v (dtGraphMask es))[(f i₁).val].2) := by
-        rw [hf_get i₁, hcp_sym2 i₁]
-      have h2 : s(es[i₂.val].1, es[i₂.val].2) =
-          s((maskEdgePairs v (dtGraphMask es))[(f i₂).val].1,
-            (maskEdgePairs v (dtGraphMask es))[(f i₂).val].2) := by
-        rw [hf_get i₂, hcp_sym2 i₂]
-      change s(es[i₁.val].1, es[i₁.val].2) = s(es[i₂.val].1, es[i₂.val].2)
-      rw [h1, h2, he]
+      exact hsimp'.2 ((hf_ends i₁).trans
+        ((congrArg (endsOfMask v (dtGraphMask es)) he).trans (hf_ends i₂).symm))
     · intro k
       obtain ⟨i, hi⟩ := hback _ (List.getElem_mem k.isLt)
-      refine ⟨i, Fin.ext ?_⟩
-      exact (maskEdgePairs_nodup v (dtGraphMask es)).getElem_inj_iff.mp ((hf_get i).trans hi)
+      exact ⟨i, Fin.ext ((maskEdgePairs_nodup v (dtGraphMask es)).getElem_inj_iff.mp
+        ((hf_get i).trans hi))⟩
   let σ : Fin es.length ≃ Fin (maskEdgePairs v (dtGraphMask es)).length :=
     Equiv.ofBijective f hf_bij
-  have hσ_get : ∀ i : Fin es.length,
-      (maskEdgePairs v (dtGraphMask es))[(σ i).val] = canonPair es[i.val] := hf_get
-  have hlen : (maskEdgePairs v (dtGraphMask es)).length = es.length := by
-    simpa using Fintype.card_congr σ.symm
   have hopt : optDepth (fun i : Fin es.length => s(es[i.val].1, es[i.val].2)) =
-      optDepth (endsOfMask v (dtGraphMask es)) := by
-    refine optDepth_reindex _ (endsOfMask v (dtGraphMask es))
-      σ (Equiv.refl (Fin v)).toEmbedding fun i => ?_
-    change Sym2.map id s(es[i.val].1, es[i.val].2) =
-      s((maskEdgePairs v (dtGraphMask es))[(σ i).val].1,
-        (maskEdgePairs v (dtGraphMask es))[(σ i).val].2)
-    rw [Sym2.map_id, hσ_get i, hcp_sym2 i]
-    rfl
-  refine ⟨hmask_lt, hlen, hopt, σ, fun k => ?_, fun k => ?_⟩
-  · rw [hσ_get k, hcp_pidx k]
-  · change s(es[k.val].1, es[k.val].2) =
-      s((maskEdgePairs v (dtGraphMask es))[(σ k).val].1,
-        (maskEdgePairs v (dtGraphMask es))[(σ k).val].2)
-    rw [hσ_get k, hcp_sym2 k]
+      optDepth (endsOfMask v (dtGraphMask es)) :=
+    optDepth_reindex _ (endsOfMask v (dtGraphMask es))
+      σ (Equiv.refl (Fin v)).toEmbedding fun i => by
+        simpa only [Equiv.coe_toEmbedding, Equiv.coe_refl, Sym2.map_id, id_eq,
+          σ, Equiv.ofBijective_apply] using hf_ends i
+  refine ⟨dtGraphMask_lt es hno, by simpa using Fintype.card_congr σ.symm, hopt, σ, fun k => ?_,
+    hf_ends⟩
+  simpa only [σ, Equiv.ofBijective_apply, hf_get k] using hcp_pidx k
 
 /-- Pure complete-tree walk matching edge comparison order `cmp : Fin e → Fin e → Bool`. -/
 @[expose] def walkCompleteTree {e : ℕ} (intBase leafBase : ℕ) (mem : ℕ → ℕ)

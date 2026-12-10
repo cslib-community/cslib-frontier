@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunWord
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Certificates of matched runs
@@ -95,9 +96,7 @@ theorem Good.place {x : Fin N × Option Γ → Bool} (h : Good i e x o q P c)
     (P z τ).val = (P z 0).val + (emit ((List.ofFn o).take τ) z).length := by
   induction τ using Fin.induction with
   | zero => simp
-  | succ τ ih =>
-    rw [h.step, ih, Fin.val_succ, emit_take_succ, Fin.val_castSucc]
-    omega
+  | succ τ ih => fin_index [h.step, ih, emit_take_succ]
 
 theorem Good.place_last {x : Fin N × Option Γ → Bool} (h : Good i e x o q P c)
     (z : Ch S (Fin n)) :
@@ -190,8 +189,7 @@ theorem exists_good [DecidableEq Γ] (hM : N + t < M) (hN : (wordOf (List.ofFn u
     ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro (⟨s, b⟩ | j) hz <;> simp_all [Ch.start, place0]
   · intro z τ
-    simp only [Fin.val_succ, Fin.val_castSucc, emit_take_succ]
-    omega
+    fin_index [emit_take_succ]
   · intro j j' hj
     simp [place0, List.take_of_length_le, h.2, hj, base_succ]
   · intro s b τ γ ho

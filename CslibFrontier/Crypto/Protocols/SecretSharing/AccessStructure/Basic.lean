@@ -303,6 +303,13 @@ theorem view_apply (scheme : AccessScheme Secret Key Party Share) (s : Finset Pa
     (P : PMF Key) (s : Finset Party) (secret : Secret) : PMF ((i : s) → Share i.val) :=
   AccessStructure.viewDistOf P scheme.share s secret
 
+/-- The view distribution of a coalition `s` is the share distribution restricted to `s`. -/
+theorem viewDist_eq_map_shareDist (scheme : AccessScheme Secret Key Party Share)
+    (P : PMF Key) (s : Finset Party) (secret : Secret) :
+    scheme.viewDist P s secret = (scheme.shareDist P secret).map s.restrict := by
+  rw [viewDist, AccessStructure.viewDistOf, shareDist, PMF.map_comp]
+  rfl
+
 /-- Authorized coalitions reconstruct the secret from their view. -/
 theorem reconstruct_view_eq_secret (scheme : AccessScheme Secret Key Party Share)
     (k : Key) (secret : Secret) {s : Finset Party} (hs : scheme.access.authorized s) :

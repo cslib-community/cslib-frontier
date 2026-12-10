@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Totient
 public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Tactic.Linarith
 
 /-!

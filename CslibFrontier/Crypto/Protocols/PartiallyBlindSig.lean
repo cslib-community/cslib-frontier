@@ -52,7 +52,7 @@ Main properties established:
   `[NeZero q]`, every valid `(e, sig)` occurs with exact probability `((q : ℝ≥0∞) ^ 4)⁻¹` and
   invalid pairs with probability `0` (`sessionDist_apply`), yielding exact sequential adaptive
   two-session unlinkability `twoSessionDist_eq_swapped` against an arbitrary malicious signer whose
-  responses satisfy `ViewValid` on two messages `m₀, m₁` sharing the same info tag `z`.
+  responses satisfy `ViewValid` on two messages `m₀, m₁` sharing a common info tag `z`.
 * **Parallel OR-branch special soundness (`[Fact q.Prime]`):** given two signatures `sig₁, sig₂`
   with identical reconstructed commitments `reconCommit g pk z sig₁ = reconCommit g pk z sig₂` and
   distinct total challenges `sig₁.omega + sig₁.delta ≠ sig₂.omega + sig₂.delta`,
@@ -82,7 +82,7 @@ signatures over `ProbComp`, see
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.SessionOutcome`: pair `(chal, sig)` observed from one
   blind signing session.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.TwoSessionOutcome`: joint view
-  `(chal₀, chal₁, sig₀, sig₁)` from two sessions sharing info tag `z`.
+  `(chal₀, chal₁, sig₀, sig₁)` from two sessions in canonical message order `(m₀, m₁)`.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.ViewValid`: transcript validity predicate on a signer
   view `(cm, e, resp)`.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.signerCommit`: signer first-move commitment.
@@ -101,7 +101,7 @@ signatures over `ProbComp`, see
   blinding coins.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.twoSessionDist`,
   `Cslib.Crypto.Protocols.PartiallyBlindSig.twoSessionDistSwapped`: adaptive two-session partial
-  blindness experiments for `(m₀, m₁)` and `(m₁, m₀)`.
+  blindness experiments for `(z₀, z₁)` and `(m₀, m₁)` vs `(m₁, m₀)`.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.extractDlog`: explicit two-fork discrete-log extractor
   `(c₁ - c₂)⁻¹ * (r₂ - r₁)`.
 
@@ -249,8 +249,8 @@ structure SessionOutcome (q : ℕ) where
   /-- Final unblinded signature obtained by the user. -/
   sig : Signature q
 
-/-- Joint outcome `(chal₀, chal₁, sig₀, sig₁)` of two blind signing sessions sharing info tag `z`,
-with signatures reported in canonical message order `(m₀, m₁)`. -/
+/-- Joint outcome `(chal₀, chal₁, sig₀, sig₁)` of two blind signing sessions, with signatures
+reported in canonical message order `(m₀, m₁)`. -/
 @[ext]
 structure TwoSessionOutcome (q : ℕ) where
   /-- Blinded challenge observed in session `0`. -/
@@ -421,25 +421,25 @@ variable {G M : Type*} {q : ℕ} [NeZero q] [AddCommGroup G] [Module (ZMod q) G]
     (cm : CommitPair G) (S : ZMod q → SignerResp q) : PMF (SessionOutcome q) :=
   (PMF.uniformOfFintype (BlindingCoins q)).map (userOutcome H g pk z m cm S)
 
-/-- Adaptive two-session partial blindness experiment for `(m₀, m₁)` sharing info tag `z`:
-session `0` signs `m₀`, the malicious signer chooses `(cm₁, S₁)` adaptively from `chal₀`, and
-session `1` signs `m₁`. -/
-@[expose] noncomputable def twoSessionDist (H : G → G → G → M → ZMod q) (g pk z : G) (m₀ m₁ : M)
-    (cm₀ : CommitPair G) (S₀ : ZMod q → SignerResp q)
-    (cm₁ : ZMod q → CommitPair G) (S₁ : ZMod q → ZMod q → SignerResp q) :
-    PMF (TwoSessionOutcome q) :=
-  (sessionDist H g pk z m₀ cm₀ S₀).bind fun o₀ =>
-    (sessionDist H g pk z m₁ (cm₁ o₀.chal) (S₁ o₀.chal)).map fun o₁ =>
-      ⟨o₀.chal, o₁.chal, o₀.sig, o₁.sig⟩
-
-/-- Swapped adaptive two-session partial blindness experiment: session `0` signs `m₁`, session `1`
-signs `m₀`, and the final signatures are reported in the same canonical order `(sig₀, sig₁)`. -/
-@[expose] noncomputable def twoSessionDistSwapped (H : G → G → G → M → ZMod q) (g pk z : G)
+/-- Adaptive two-session partial blindness experiment: session `0` signs `(z₀, m₀)`, the
+malicious signer chooses `(cm₁, S₁)` adaptively from `chal₀`, and session `1` signs `(z₁, m₁)`. -/
+@[expose] noncomputable def twoSessionDist (H : G → G → G → M → ZMod q) (g pk z₀ z₁ : G)
     (m₀ m₁ : M) (cm₀ : CommitPair G) (S₀ : ZMod q → SignerResp q)
     (cm₁ : ZMod q → CommitPair G) (S₁ : ZMod q → ZMod q → SignerResp q) :
     PMF (TwoSessionOutcome q) :=
-  (sessionDist H g pk z m₁ cm₀ S₀).bind fun o₀ =>
-    (sessionDist H g pk z m₀ (cm₁ o₀.chal) (S₁ o₀.chal)).map fun o₁ =>
+  (sessionDist H g pk z₀ m₀ cm₀ S₀).bind fun o₀ =>
+    (sessionDist H g pk z₁ m₁ (cm₁ o₀.chal) (S₁ o₀.chal)).map fun o₁ =>
+      ⟨o₀.chal, o₁.chal, o₀.sig, o₁.sig⟩
+
+/-- Swapped adaptive two-session partial blindness experiment: session `0` signs `(z₀, m₁)`,
+session `1` signs `(z₁, m₀)`, and the final signatures are reported in the same canonical order
+`(sig₀, sig₁)`. -/
+@[expose] noncomputable def twoSessionDistSwapped (H : G → G → G → M → ZMod q) (g pk z₀ z₁ : G)
+    (m₀ m₁ : M) (cm₀ : CommitPair G) (S₀ : ZMod q → SignerResp q)
+    (cm₁ : ZMod q → CommitPair G) (S₁ : ZMod q → ZMod q → SignerResp q) :
+    PMF (TwoSessionOutcome q) :=
+  (sessionDist H g pk z₀ m₁ cm₀ S₀).bind fun o₀ =>
+    (sessionDist H g pk z₁ m₀ (cm₁ o₀.chal) (S₁ o₀.chal)).map fun o₁ =>
       ⟨o₀.chal, o₁.chal, o₁.sig, o₀.sig⟩
 
 private theorem card_blindingCoins (q : ℕ) [NeZero q] :
@@ -516,17 +516,17 @@ theorem twoSessionDist_eq_swapped (H : G → G → G → M → ZMod q) (g pk z :
     (cm₁ : ZMod q → CommitPair G) (S₁ : ZMod q → ZMod q → SignerResp q)
     (hS₀ : ∀ e, ViewValid g pk z cm₀ e (S₀ e))
     (hS₁ : ∀ e₀ e₁, ViewValid g pk z (cm₁ e₀) e₁ (S₁ e₀ e₁)) :
-    twoSessionDist H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ =
-      twoSessionDistSwapped H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ := by
+    twoSessionDist H g pk z z m₀ m₁ cm₀ S₀ cm₁ S₁ =
+      twoSessionDistSwapped H g pk z z m₀ m₁ cm₀ S₀ cm₁ S₁ := by
   ext ⟨e₀, e₁, s₀, s₁⟩
   have hL :
-      twoSessionDist H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ ⟨e₀, e₁, s₀, s₁⟩ =
+      twoSessionDist H g pk z z m₀ m₁ cm₀ S₀ cm₁ S₁ ⟨e₀, e₁, s₀, s₁⟩ =
         sessionDist H g pk z m₀ cm₀ S₀ ⟨e₀, s₀⟩ *
           sessionDist H g pk z m₁ (cm₁ e₀) (S₁ e₀) ⟨e₁, s₁⟩ :=
     twoSession_bind_apply (sessionDist H g pk z m₀ cm₀ S₀)
       (fun e => sessionDist H g pk z m₁ (cm₁ e) (S₁ e)) (twoSessionEquiv q) ⟨e₀, e₁, s₀, s₁⟩
   have hR :
-      twoSessionDistSwapped H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ ⟨e₀, e₁, s₀, s₁⟩ =
+      twoSessionDistSwapped H g pk z z m₀ m₁ cm₀ S₀ cm₁ S₁ ⟨e₀, e₁, s₀, s₁⟩ =
         sessionDist H g pk z m₁ cm₀ S₀ ⟨e₀, s₁⟩ *
           sessionDist H g pk z m₀ (cm₁ e₀) (S₁ e₀) ⟨e₁, s₀⟩ :=
     twoSession_bind_apply (sessionDist H g pk z m₁ cm₀ S₀)

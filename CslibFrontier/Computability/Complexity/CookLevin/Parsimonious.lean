@@ -360,8 +360,7 @@ theorem modelCount_reduce {α : Type} {enc : α ↪ List Bool} {p : Polynomial �
         (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
           (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).output = [V (a, w)]) :
     (reduce tm p c d enc a).modelCount = acceptCount V a (p.eval (enc a).length) := by
-  rw [reduce, parameters, CNF.modelCount_relabel Var.index_injective, modelCount_tableau,
-    acceptCount]
+  rw [reduce, CNF.modelCount_relabel Var.index_injective, modelCount_tableau, acceptCount]
   refine congrArg Finset.card (Finset.filter_congr fun w _ => ?_)
   obtain ⟨hhalt, hout⟩ := hrun _ List.length_ofFn
   rw [length_encProd, encBits_apply, List.length_ofFn, encProd_apply, encBits_apply] at hhalt hout

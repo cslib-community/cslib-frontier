@@ -321,21 +321,22 @@ theorem bitsXorSelected : ComputableInPolyTime
     (fun p : ℕ × List Bool × List (List Bool) =>
       Cslib.BitString.listXorSelected p.1 p.2.1 p.2.2)
     (encProd encUnary (encProd encBits (encList encBits))) encBits := by
-  let advance (state : List Bool × List Bool) (row : List Bool) :=
-    (state.1.tail, if state.1.headD false then state.2.zipWith Bool.xor row else state.2)
   have hfold : ComputableInPolyTime
       (fun p : ℕ × List Bool × List (List Bool) =>
-        p.2.2.foldl advance (p.2.1, List.replicate p.1 false))
+        p.2.2.foldl Cslib.BitString.listXorSelectedStep (p.2.1, List.replicate p.1 false))
       (encProd encUnary (encProd encBits (encList encBits))) (encProd encBits encBits) := by
     apply foldl_of_bounded_growth (encA := encBits) (encL := encList encBits) (growth := 0)
     · fun_prop
     · fun_prop
-    · unfold advance; fun_prop
-    · rintro ⟨selector, value⟩ row
-      simp only [advance, length_encProd, encBits_apply, List.length_tail]
-      split
-      · rw [List.length_zipWith]; lia
-      · lia
+    · unfold Cslib.BitString.listXorSelectedStep; fun_prop
+    · intro state row
+      have hvalue := Cslib.BitString.length_listXorSelectedStep_le state row
+      simp only [length_encProd, encBits_apply, Nat.add_zero]
+      have htail : (Cslib.BitString.listXorSelectedStep state row).1.length ≤ state.1.length := by
+        change state.1.tail.length ≤ _
+        rw [List.length_tail]
+        exact Nat.sub_le _ _
+      omega
   exact hfold.snd'
 
 /-- Enumerate words only when their complete encoded size is polynomially bounded.

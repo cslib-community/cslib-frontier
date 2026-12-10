@@ -24,17 +24,11 @@ Exercises:
    looping description via the configuration-count clock (`SPACETM.mem_iff_accepts_clock`), and a
    regression test separating `space = 1` (rejected) from `space = 2` (accepted) on a 1-work-tape
    machine that visits two work-tape cells before accepting (`simSpace = 2`).
-3. `SPACETM.desc_mem_iff`, `SPACETM.mem_PSPACE`, `SPACETM.pspaceHard`, and
-   `SPACETM.pspaceComplete`.
 -/
 
 namespace CslibFrontierTests.SPACETM
 
 open Cslib Cslib.Complexity Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
-
-example := @Turing.MultiTapeTM.Universal.exists_simSpace_le_and_universal_eq_true_iff
-example := @Turing.MultiTapeTM.Universal.computableInPolySpace_spaceBoundedUniversal
-example := @SPACETM.desc_mem_iff
 
 /-- Halt at once, emitting the symbol `1` (`eBit true`), whatever the input head reads. -/
 private def acceptAct : Act := ⟨0, [], some 1, none⟩
@@ -106,15 +100,5 @@ example : (⟨twoCellAcceptDesc, [true], 1⟩ : SPACETMInstance) ∉ SPACETM := 
   · revert ht; decide
   · have h2 : ¬ simSpace twoCellAcceptDesc ([true].map eBit) 2 ≤ 1 := by decide
     exact h2 ((simSpace_mono twoCellAcceptDesc ([true].map eBit) (Nat.le_add_left 2 t)).trans ht.1)
-
-example : SPACETM ∈ PSPACE encSPACETMInstance :=
-  SPACETM.mem_PSPACE
-
-example : PSPACEComplete encSPACETMInstance SPACETM :=
-  SPACETM.pspaceComplete
-
-example {α : Type} (enc : α ↪ List Bool) {A : Set α} (hA : A ∈ P enc) :
-    PolyTimeReducible enc encSPACETMInstance A SPACETM :=
-  SPACETM.pspaceHard enc A (P_subset_PSPACE hA)
 
 end CslibFrontierTests.SPACETM

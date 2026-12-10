@@ -500,7 +500,7 @@ theorem not_singleSecretMultiDDH_const :
   have hneg := h (singleSecretAllZeroTest F) (singleSecretAllZeroTest_isPPT F)
   simp only [Game.advantage, succProbability_singleSecretReal_allZero,
     succProbability_singleSecretRandom_allZero] at hneg
-  exact not_negligible_const (mt nndist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
+  exact not_negligible_const (mt nnDist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
 
 /-- **`MultiDDH` fails for a fixed group**: with one secret and one pair, testing whether the
 sole block is `(0, [(0, 0)])` has the same constant advantage `1 / q² - 1 / q³ > 0`. -/
@@ -530,7 +530,7 @@ theorem not_multiDDH_const :
       and_true, Prod.mk.injEq, Bool.decide_and]
   simp only [hreal, hrand, Game.advantage, succProbability_singleSecretReal_allZero,
     succProbability_singleSecretRandom_allZero] at hneg
-  exact not_negligible_const (mt nndist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
+  exact not_negligible_const (mt nnDist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
 
 /-! ### Boolean PRFs, weak PRFs, and block ciphers (`PRP` / `StrongPRP`) -/
 

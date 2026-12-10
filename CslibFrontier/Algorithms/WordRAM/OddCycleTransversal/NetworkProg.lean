@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
 public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
 public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Split-network capacity, residual BFS, and minimum-separator programs
@@ -42,6 +43,9 @@ open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 attribute [local client_simps] runClient_read runClient_write StateTransitionSpec.clientState_map
+
+attribute [local wram_arith] octWorkspace splitCount keepBase flipBase wBase flowBase distBase
+  parBase sepOutBase GraphStepArgs.n GraphStepArgs.m LoopAccArgs.idx LoopAccArgs.acc
 
 /-! ### Split-network capacity, residual capacity, BFS, and unit augmentation -/
 
@@ -107,17 +111,15 @@ private theorem readSplitCap_realizes :
   realize
   all_goals
     obtain ⟨hw, hx, hy⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, splitCount, keepBase, flipBase, wBase,
-      SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1] at *
+    dsimp -failIfUnchanged only [SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1] at *
     first
     | omega
+    | wram_omega
     | (apply hw.of_le
-       first
-       | omega
-       | (have hu : d.1.2 - (d.1.1.1 + 2) < d.1.1.1 := by omega
-          have hmul : (d.1.2 - (d.1.1.1 + 2)) * d.1.1.1 < d.1.1.1 * d.1.1.1 :=
-            Nat.mul_lt_mul_of_pos_right hu (by omega)
-          omega))
+       have hu : d.1.2 - (d.1.1.1 + 2) < d.1.1.1 := by wram_omega
+       have hmul : (d.1.2 - (d.1.1.1 + 2)) * d.1.1.1 < d.1.1.1 * d.1.1.1 :=
+         Nat.mul_lt_mul_of_pos_right hu (by omega)
+       wram_omega)
 
 theorem clientState_readSplitCap (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readSplitCap d) = s := by
@@ -182,10 +184,8 @@ private theorem bfsInnerStep_realizes :
   all_goals
     obtain ⟨hw, hl, hu, hv⟩ := h
     rcases d with ⟨⟨⟨⟨n, m⟩, layer⟩, u⟩, v⟩
-    dsimp -failIfUnchanged only [octWorkspace, distBase, parBase, flowBase, splitCount,
-      BfsInnerArgs.n, BfsInnerArgs.m, BfsInnerArgs.layer, BfsInnerArgs.u] at *
     have hsq := splitCount_sq n
-    first | omega | (apply hw.of_le; omega)
+    wram_omega
 
 theorem clientResult_bfsInnerStep (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsInnerStep d) = d.2 + 1 := by
@@ -207,21 +207,17 @@ private theorem bfsMidStep_realizes :
   realize [bfsInnerStep_realizes]
   all_goals
     obtain ⟨hw, hl, hu⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, distBase, flowBase, splitCount,
-      SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1] at *
     try
       solve
       | rcases d with ⟨⟨⟨n, m⟩, layer⟩, u⟩
-        dsimp only at *
         have hsq := splitCount_sq n
-        first | omega | (apply hw.of_le; omega)
+        wram_omega
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (v : ℕ) _ => v + rem = splitCount d.1.1.1) ?_ (Nat.zero_add _)
   intro rem v t hsum
-  dsimp -failIfUnchanged only [octWorkspace, splitCount] at *
-  refine ⟨⟨hw, hl, hu, by omega⟩, ?_⟩
+  refine ⟨⟨hw, hl, hu, by wram_omega⟩, ?_⟩
   rw [clientResult_bfsInnerStep]
-  omega
+  wram_omega
 
 theorem clientResult_bfsMidStep (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsMidStep d) = d.2 + 1 := by
@@ -242,16 +238,13 @@ private theorem bfsLayerStep_realizes :
   realize [bfsMidStep_realizes]
   all_goals
     obtain ⟨hw, hl⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, splitCount, GraphStepArgs.n, GraphStepArgs.m] at *
-    try omega
-    try (apply hw.of_le; omega)
+    try wram_omega
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (u : ℕ) _ => u + rem = splitCount d.1.1) ?_ (Nat.zero_add _)
   intro rem u t hsum
-  dsimp -failIfUnchanged only [octWorkspace, splitCount] at *
-  refine ⟨⟨hw, hl, by omega⟩, ?_⟩
+  refine ⟨⟨hw, hl, by wram_omega⟩, ?_⟩
   rw [clientResult_bfsMidStep]
-  omega
+  wram_omega
 
 /-- Layered residual-graph BFS computing shortest distances and parents from source `0`. -/
 @[expose] def bfsProg (d : ℕ × ℕ) : Memory.Prog Unit :=
@@ -265,29 +258,25 @@ private theorem bfsProg_realizes :
   unfold bfsProg ResidualBfs.search
   realize [realizes_fillConstProg_of_fits, bfsLayerStep_realizes]
   all_goals
-    dsimp -failIfUnchanged only [octWorkspace, parBase, distBase, flowBase, splitCount] at *
     have hsq := splitCount_sq d.1
-    try omega
-    try (apply h.of_le; omega)
+    try first | omega | wram_omega
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (layer : ℕ) _ => layer + rem = splitCount d.1 - 1) ?_ (Nat.zero_add _)
   intro rem layer t hsum
-  dsimp -failIfUnchanged only [bfsLayerStep, ResidualBfs.visitLayer, octWorkspace, splitCount] at *
-  refine ⟨⟨h, by omega⟩, ?_⟩
+  dsimp -failIfUnchanged only [bfsLayerStep, ResidualBfs.visitLayer] at *
+  refine ⟨⟨h, by wram_omega⟩, ?_⟩
   simp only [client_simps]
   omega
 
 theorem preservesAt_bfsProg {a : ℕ} {d : ℕ × ℕ}
     (ha : a < distBase d.1 ∨ parBase d.1 + splitCount d.1 ≤ a) :
     PreservesAt a (bfsProg d) := by
-  have h1 : a < distBase d.1 ∨ distBase d.1 + splitCount d.1 ≤ a := by
-    dsimp only [parBase] at ha; omega
+  have h1 : a < distBase d.1 ∨ distBase d.1 + splitCount d.1 ≤ a := by wram_omega
   unfold bfsProg ResidualBfs.search
+  dsimp only
   refine preservesAt_bind (preservesAt_fillConstProg h1) fun _ => ?_
-  refine preservesAt_bind (preservesAt_write _ (by dsimp only [parBase, splitCount] at ha ⊢; omega))
-    fun _ => ?_
-  refine preservesAt_bind (preservesAt_write _ (by dsimp only [parBase, splitCount] at ha ⊢; omega))
-    fun _ => ?_
+  refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => ?_
+  refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => ?_
   refine preservesAt_bind (preservesAt_iterate_nat fun layer _ => ⟨?_, fun s => ?_⟩)
     fun _ => preservesAt_pure _ _
   · unfold bfsLayerStep ResidualBfs.visitLayer
@@ -300,16 +289,13 @@ theorem preservesAt_bfsProg {a : ℕ} {d : ℕ × ℕ}
       refine preservesAt_bind (preservesAt_iterate_nat fun v hv => ⟨?_, fun s => ?_⟩)
         fun _ => preservesAt_pure _ _
       · unfold bfsInnerStep ResidualBfs.visitNeighbor
+        dsimp only at *
         refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
         refine preservesAt_bind (preservesAt_readResCap a _) fun _ => ?_
         refine preservesAt_ite _ ?_ (preservesAt_pure _ _)
-        refine preservesAt_bind (preservesAt_write _
-          (by dsimp only [parBase, distBase, splitCount,
-            BfsInnerArgs.n, SplitNetArgs.n, GraphStepArgs.n] at ha hv ⊢; omega)) fun _ => ?_
-        refine preservesAt_bind (preservesAt_write _
-          (by dsimp only [parBase, distBase, splitCount,
-            BfsInnerArgs.n, SplitNetArgs.n, GraphStepArgs.n] at ha hv ⊢; omega))
-          fun _ => preservesAt_pure _ _
+        refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => ?_
+        refine preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ =>
+          preservesAt_pure _ _
       · exact clientResult_bfsInnerStep _ s
     · exact clientResult_bfsMidStep _ s
   · unfold bfsLayerStep ResidualBfs.visitLayer
@@ -361,15 +347,11 @@ theorem preservesAt_pushUnitStep {a : ℕ} {d : ℕ × ℕ}
       refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
       refine preservesAt_ite _ ?_ ?_
       · refine preservesAt_bind (preservesAt_write _ ?_) fun _ => preservesAt_pure _ _
-        dsimp only [distBase] at ha
-        have : d.2 * splitCount d.1 + u < splitCount d.1 * splitCount d.1 := by nlinarith
-        omega
+        wram_omega [show d.2 * splitCount d.1 + u < splitCount d.1 * splitCount d.1 by nlinarith]
       · refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
         refine preservesAt_ite _ ?_ (preservesAt_pure _ _)
         refine preservesAt_bind (preservesAt_write _ ?_) fun _ => preservesAt_pure _ _
-        dsimp only [distBase] at ha
-        have : u * splitCount d.1 + d.2 < splitCount d.1 * splitCount d.1 := by nlinarith
-        omega
+        wram_omega [show u * splitCount d.1 + d.2 < splitCount d.1 * splitCount d.1 by nlinarith]
     · rw [ite_eq_right hu]; exact preservesAt_pure _ _
   · rw [ite_eq_right hcur]; exact preservesAt_pure _ _
 
@@ -394,12 +376,9 @@ private theorem augRoundStep_realizes :
   realize [bfsProg_realizes, pushUnitStep_realizes]
   all_goals
     obtain ⟨hw, hr⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, distBase, flowBase, splitCount,
-      GraphStepArgs.n, GraphStepArgs.m] at *
     have hsq := splitCount_sq d.1.1
     try exact hw
-    try omega
-    try (apply hw.of_le; omega)
+    try wram_omega
   refine iterationSafe_of_stepInv _ _ w _ (fun _ (_ : ℕ) _ => True) ?_ trivial
   intro _ _ _ _
   exact ⟨hw, trivial⟩
@@ -435,10 +414,8 @@ private theorem extractSepStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hv, hc⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, wBase, distBase, sepOutBase, parBase, flowBase,
-      splitCount, LoopAccArgs.idx, LoopAccArgs.acc] at *
     have hsq := splitCount_sq d.1
-    first | omega | (apply hw.of_le; omega)
+    wram_omega
 
 theorem clientResult_extractSepStep (d : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     let res := (Memory.spec 0).clientResult s (extractSepStep d)
@@ -465,10 +442,9 @@ theorem minSepProg_realizes :
   realize [realizes_fillConstProg_of_fits, augRoundStep_realizes, bfsProg_realizes,
     extractSepStep_realizes]
   all_goals
-    dsimp -failIfUnchanged only [octWorkspace, flowBase, splitCount] at *
     have hsq := splitCount_sq d.1
     try exact h
-    try (apply h.of_le; omega)
+    try (apply h.of_le; wram_omega)
   · refine iterationSafe_of_stepInv _ _ w _
       (fun rem (r : ℕ) _ => r + rem = d.1) ?_ (Nat.zero_add _)
     intro rem r t hsum
@@ -482,8 +458,7 @@ theorem minSepProg_realizes :
     dsimp only
     refine ⟨⟨h, by omega, hc⟩, ?_⟩
     obtain ⟨h1, h2⟩ := clientResult_extractSepStep (d.1, vc) t
-    dsimp only [LoopAccArgs.idx, LoopAccArgs.acc] at h1 h2
-    exact ⟨by omega, by omega⟩
+    exact ⟨by wram_omega, by wram_omega⟩
 
 theorem preservesAt_minSepProg {a : ℕ} {d : ℕ × ℕ} (ha : a < flowBase d.1) :
     PreservesAt a (minSepProg d) := by
@@ -491,25 +466,19 @@ theorem preservesAt_minSepProg {a : ℕ} {d : ℕ × ℕ} (ha : a < flowBase d.1
   refine preservesAt_bind (preservesAt_fillConstProg (Or.inl ha)) fun _ => ?_
   refine preservesAt_bind (preservesAt_iterate (fun r => ?_) _ _) fun _ => ?_
   · unfold augRoundStep
-    refine preservesAt_bind (preservesAt_bfsProg (Or.inl (by
-      dsimp only [distBase, GraphStepArgs.n]; omega)))
-      fun _ => ?_
+    refine preservesAt_bind (preservesAt_bfsProg (Or.inl (by wram_omega))) fun _ => ?_
     refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
     refine preservesAt_ite _ ?_ (preservesAt_pure _ _)
     refine preservesAt_bind
       (preservesAt_iterate (fun cur => preservesAt_pushUnitStep (Or.inl ha)) _ _)
       fun _ => preservesAt_pure _ _
-  · refine preservesAt_bind (preservesAt_bfsProg (Or.inl (by dsimp only [distBase]; omega)))
-      fun _ => ?_
+  · refine preservesAt_bind (preservesAt_bfsProg (Or.inl (by wram_omega))) fun _ => ?_
     refine preservesAt_bind (preservesAt_iterate (fun vc => ?_) _ _) fun _ => preservesAt_pure _ _
     unfold extractSepStep
     refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
     refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
     refine preservesAt_bind (preservesAt_read _ _) fun _ => ?_
     refine preservesAt_ite _ ?_ ?_ <;>
-      exact preservesAt_bind
-        (preservesAt_write _
-          (by dsimp only [sepOutBase, parBase, distBase, flowBase] at ha ⊢; omega))
-        fun _ => preservesAt_pure _ _
+      exact preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => preservesAt_pure _ _
 
 end Cslib.Algorithms.WordRAM.OddCycleTransversal

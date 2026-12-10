@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Certified `Memory.Prog` Implementations of `locState`, `permuteByTarget`, and `fastToCsr`
@@ -57,6 +59,9 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local wram_arith] offPoolOwner offPoolFreeStack offBackAux offQuotWhp offHashFp
+  offHashBkt
 
 /-! ## Section 1: Overflow-Free 2-Bit `offLocState` Accessors -/
 
@@ -177,16 +182,13 @@ private theorem realizes_locStateOffset :
     | (change _ < 2 ^ w; omega)
   )
 
-private theorem locStateOffsetProg_spec {totalLoc w b loc : ℕ} (hw : 0 < w) (s : Memory.State) :
-    let prog := locStateOffsetProg ((totalLoc, w), (b, loc))
-    (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog =
-      (wordOffset 2 w (b * totalLoc + loc), bitOffset 2 w (b * totalLoc + loc)) ∧
-    memoryCost prog s = 0 := by
+private theorem locStateOffsetProg_spec {totalLoc w F b loc : ℕ} (hw : 0 < w) (s : Memory.State) :
+    ExactReadSpec w F s (locStateOffsetProg ((totalLoc, w), (b, loc)))
+      (wordOffset 2 w (b * totalLoc + loc), bitOffset 2 w (b * totalLoc + loc)) 0 := by
   obtain ⟨hwOff, hbOff⟩ := locStateOffset_eq (totalLoc := totalLoc) (b := b) (loc := loc) hw
   unfold locStateOffsetProg
   simp only [pure_bind]
-  refine ⟨rfl, Prod.ext hwOff hbOff, rfl⟩
+  exact ⟨rfl, Prod.ext hwOff hbOff, rfl, validProg_pure _⟩
 
 /-- Precondition for `readLocStateGenProg` (`d = (((base, offLoc), (totalLoc, w)), (b, loc))`). -/
 @[expose] def ReadLocStatePre (w : ℕ) :
@@ -224,25 +226,6 @@ private theorem locStateOffsetProg_spec {totalLoc w b loc : ℕ} (hw : 0 < w) (s
     let highSh ← pure (high <<< k0)
     pure (low ^^^ highSh)
 
-private theorem highSh_fits {w v1 k0 : ℕ} (hw2 : 2 ≤ w) (hk0 : k0 ≤ 2) :
-    Fits w ((v1 &&& ((1 <<< (2 - k0)) - 1)) <<< k0) := by
-  change ((v1 &&& ((1 <<< (2 - k0)) - 1)) <<< k0) < 2 ^ w
-  rw [Nat.shiftLeft_eq, Nat.one_shiftLeft]
-  have hm : v1 &&& (2 ^ (2 - k0) - 1) < 2 ^ (2 - k0) := by
-    rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  calc (v1 &&& (2 ^ (2 - k0) - 1)) * 2 ^ k0
-      < 2 ^ (2 - k0) * 2 ^ k0 := Nat.mul_lt_mul_of_pos_right hm (Nat.two_pow_pos _)
-    _ = 2 ^ 2 := by rw [← Nat.pow_add, Nat.sub_add_cancel hk0]
-    _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw2
-
-private theorem low_xor_highSh_fits {w v0 v1 bOff k0 : ℕ} (hw2 : 2 ≤ w) (hk0 : k0 ≤ 2) :
-    Fits w (((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^
-      ((v1 &&& ((1 <<< (2 - k0)) - 1)) <<< k0)) := by
-  refine Nat.xor_lt_two_pow ?_ (highSh_fits hw2 hk0)
-  rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod]
-  exact (Nat.mod_lt _ (Nat.two_pow_pos _)).trans_le
-    ((Nat.pow_le_pow_right two_pos hk0).trans (Nat.pow_le_pow_right two_pos hw2))
-
 theorem realizes_readLocStateGen :
     Realizes .exact readLocStateGenProg
       (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)))
@@ -258,32 +241,23 @@ theorem realizes_readLocStateGen :
     obtain ⟨M, hw_in, hw3, h2T, hb_lt, hloc_lt, hfit_seg⟩ := h
     subst w_in
     have hw : 0 < w := by omega
-    have hw2 : 2 ≤ w := by omega
-    have hidx : b * totalLoc + loc < M * totalLoc := by
-      calc b * totalLoc + loc < b * totalLoc + totalLoc := Nat.add_lt_add_left hloc_lt _
-        _ = (b + 1) * totalLoc := by ring
-        _ ≤ M * totalLoc := Nat.mul_le_mul_right _ hb_lt
+    have hidx : b * totalLoc + loc < M * totalLoc := mul_add_lt_mul_bound hb_lt hloc_lt
     have hw_off_lt := wordOffset_add_one_lt_packedWords (k := 2) hw hidx
     have hb_off_lt : bitOffset 2 w (b * totalLoc + loc) < w := bitOffset_lt hw
-    obtain ⟨hof_st, hof_res, _⟩ := locStateOffsetProg_spec (totalLoc := totalLoc) (w := w)
-      (b := b) (loc := loc) hw s
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
-    have h1_fit : Fits w 1 := h2_fit.of_le (by decide)
+    obtain ⟨hof_st, hof_res, _, _⟩ := locStateOffsetProg_spec (F := 0) (totalLoc := totalLoc)
+      (w := w) (b := b) (loc := loc) hw s
     dsimp only [LocStateOffsetPre] at *
     simp only [hof_st, hof_res, hcs_r] at *
     first
-    | exact ⟨trivial, hw3, h2T, hloc_lt, hfit_seg.of_le (by omega)⟩
-    | exact h1_fit
-    | exact h2_fit
+    | exact ⟨trivial, hw3, h2T, hloc_lt, by fits⟩
     | omega
-    | exact hfit_seg.of_le (by omega)
+    | fits
     | (rw [Nat.one_shiftLeft]; exact Nat.one_le_two_pow)
-    | (change 1 <<< _ < 2 ^ w; rw [Nat.one_shiftLeft]
-       exact Nat.pow_lt_pow_right (by decide) (by omega))
-    | (refine highSh_fits hw2 ?_; omega)
-    | (refine low_xor_highSh_fits hw2 ?_; omega)
   )
+
+private theorem ite_lowWidth_two (w idx : ℕ) :
+    (if w - bitOffset 2 w idx < 2 then w - bitOffset 2 w idx else 2) = lowWidth 2 w idx := by
+  unfold lowWidth; split_ifs <;> omega
 
 theorem readLocStateGenProg_spec {c U V w n_max base b loc : ℕ} {s : Memory.State}
     (henv : WhpLargeEnv c U V w n_max w base)
@@ -297,58 +271,37 @@ theorem readLocStateGenProg_spec {c U V w n_max base b loc : ℕ} {s : Memory.St
     memoryCost prog s = 2 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hw := henv.2.1
-  have hidx : b * totalLocalCoordsWhp n_max + loc <
-      numBucketsWhp n_max * totalLocalCoordsWhp n_max := by
-    calc b * totalLocalCoordsWhp n_max + loc
-        < b * totalLocalCoordsWhp n_max + totalLocalCoordsWhp n_max := Nat.add_lt_add_left hloc _
-      _ = (b + 1) * totalLocalCoordsWhp n_max := by ring
-      _ ≤ numBucketsWhp n_max * totalLocalCoordsWhp n_max := Nat.mul_le_mul_right _ hb
-  have hw_lt := wordOffset_add_one_lt_packedWords (k := 2) hw hidx
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.1
-  obtain ⟨hof_st, hof_res, hof_mc⟩ :=
-    locStateOffsetProg_spec (totalLoc := totalLocalCoordsWhp n_max) (w := w)
-      (b := b) (loc := loc) hw s
-  let idx := b * totalLocalCoordsWhp n_max + loc
-  have hk0_eq : (if w - bitOffset 2 w idx < 2 then w - bitOffset 2 w idx else 2) =
-      lowWidth 2 w idx := by
-    unfold lowWidth; split_ifs <;> omega
-  have hvp_lo : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-      (locStateOffsetProg ((totalLocalCoordsWhp n_max, w), (b, loc))) := by
-    unfold locStateOffsetProg; simp only [pure_bind]; exact validProg_pure _
-  dsimp only
+  set idx := b * totalLocalCoordsWhp n_max + loc
+  have hidx : idx < numBucketsWhp n_max * totalLocalCoordsWhp n_max := mul_add_lt_mul_bound hb hloc
+  have hseg_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.1
+  have hlo := locStateOffsetProg_spec (F := base + largeSpaceWhp c U V w n_max)
+    (totalLoc := totalLocalCoordsWhp n_max) (w := w) (b := b) (loc := loc) hw s
+  suffices hspec : ExactReadSpec w (base + largeSpaceWhp c U V w n_max) s
+      (readLocStateGenProg
+        (((base, offLocState c U V w n_max), (totalLocalCoordsWhp n_max, w)), (b, loc)))
+      (readPacked (base + offLocState c U V w n_max) 2 w s.mem idx) (0 + 2) from
+    hspec.toAnd rfl rfl
   unfold readLocStateGenProg
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [clientState_bind, hof_st, hof_res]
-    simp only [pure_bind]; split_ifs <;> rfl
-  · rw [clientResult_bind, hof_st, hof_res]
-    simp only [pure_bind]
-    unfold readPacked readBitSlice
-    dsimp only
-    split_ifs with hlt
-    · rw [clientResult_bind, clientState_memRead, clientResult_memRead,
-        clientResult_bind, clientState_memRead, clientResult_memRead]
-      simp only [clientResult_pure_whp]
-      have hl : min 2 (w - bitOffset 2 w (b * totalLocalCoordsWhp n_max + loc)) =
-          w - bitOffset 2 w (b * totalLocalCoordsWhp n_max + loc) := by
-        change lowWidth 2 w idx = w - bitOffset 2 w idx
-        rw [← hk0_eq, ite_eq_left hlt]
-      simp only [hl, Nat.shiftRight_zero, Nat.one_shiftLeft]
-    · rw [clientResult_bind, clientState_memRead, clientResult_memRead,
-        clientResult_bind, clientState_memRead, clientResult_memRead]
-      simp only [clientResult_pure_whp]
-      have hl : min 2 (w - bitOffset 2 w (b * totalLocalCoordsWhp n_max + loc)) = 2 := by
-        change lowWidth 2 w idx = 2
-        rw [← hk0_eq, ite_eq_right hlt]
-      simp only [hl, Nat.shiftRight_zero, Nat.one_shiftLeft]
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hof_st, hof_res, hof_mc]
+  refine hlo.bind ?_
+  simp only [pure_bind]
+  have htail :
+      (if w - bitOffset 2 w idx < 2 then do
+        let word0 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx)
+        let word1 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx + 1)
+        pure (((word0 >>> bitOffset 2 w idx) &&& ((1 <<< (w - bitOffset 2 w idx)) - 1)) ^^^
+          ((word1 &&& ((1 <<< (2 - (w - bitOffset 2 w idx))) - 1)) <<< (w - bitOffset 2 w idx)))
+      else do
+        let word0 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx)
+        let word1 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx + 1)
+        pure (((word0 >>> bitOffset 2 w idx) &&& ((1 <<< 2) - 1)) ^^^
+          ((word1 &&& ((1 <<< (2 - 2)) - 1)) <<< 2))) =
+      readPackedProg base (offLocState c U V w n_max) 2 w idx := by
+    unfold readPackedProg highWidth
+    simp only [Nat.one_shiftLeft, Nat.shiftRight_zero, ← ite_lowWidth_two]
     split_ifs <;> rfl
-  · refine validProg_bind hvp_lo ?_
-    rw [hof_st, hof_res]
-    simp only [pure_bind]
-    split_ifs <;>
-      (refine validProg_bind (validProg_read (by omega)) ?_
-       exact validProg_bind (validProg_read (by omega)) (validProg_pure _))
+  rw [htail]
+  exact ⟨clientState_readPackedProg .., clientResult_readPackedProg ..,
+    memoryCost_readPackedProg .., validProg_readPacked hw hidx hseg_b⟩
 
 /-- Precondition for `writeLocStateGenProg`
 (`d = ((((base, offLoc), (totalLoc, w)), (b, loc)), val)`). -/
@@ -389,25 +342,6 @@ theorem readLocStateGenProg_spec {c U V w n_max base b loc : ℕ} {s : Memory.St
     let diff1 ← pure (old1 ^^^ val1)
     Memory.write addr1 (word1 ^^^ diff1)
 
-private theorem writeLoc_diff0_fits {w v0 val bOff k0 : ℕ} (hbw : bOff + k0 ≤ w) :
-    Fits w ((((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^ (val &&& ((1 <<< k0) - 1))) <<< bOff) := by
-  change ((((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^ (val &&& ((1 <<< k0) - 1))) <<< bOff) < 2 ^ w
-  have hxor : (((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^ (val &&& ((1 <<< k0) - 1))) < 2 ^ k0 := by
-    rw [Nat.one_shiftLeft]
-    refine Nat.xor_lt_two_pow ?_ ?_ <;>
-      (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-  rw [Nat.shiftLeft_eq]
-  calc _ < 2 ^ k0 * 2 ^ bOff := Nat.mul_lt_mul_of_pos_right hxor (Nat.two_pow_pos _)
-    _ = 2 ^ (bOff + k0) := by rw [← Nat.pow_add, Nat.add_comm]
-    _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hbw
-
-private theorem writeLoc_diff1_fits {w v1 val k0 : ℕ} (hk1 : 2 - k0 ≤ w) :
-    Fits w ((v1 &&& ((1 <<< (2 - k0)) - 1)) ^^^ ((val >>> k0) &&& ((1 <<< (2 - k0)) - 1))) := by
-  change ((v1 &&& ((1 <<< (2 - k0)) - 1)) ^^^ ((val >>> k0) &&& ((1 <<< (2 - k0)) - 1))) < 2 ^ w
-  rw [Nat.one_shiftLeft]
-  refine (Nat.xor_lt_two_pow ?_ ?_).trans_le (Nat.pow_le_pow_right two_pos hk1) <;>
-    (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-
 theorem realizes_writeLocStateGen :
     Realizes .exact writeLocStateGenProg
       (WordEncoding.encode (α := (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ))
@@ -423,33 +357,19 @@ theorem realizes_writeLocStateGen :
     obtain ⟨M, hw_in, hw3, h2T, hb_lt, hloc_lt, hfit_seg⟩ := h
     subst w_in
     have hw : 0 < w := by omega
-    have hidx : b * totalLoc + loc < M * totalLoc := by
-      calc b * totalLoc + loc < b * totalLoc + totalLoc := Nat.add_lt_add_left hloc_lt _
-        _ = (b + 1) * totalLoc := by ring
-        _ ≤ M * totalLoc := Nat.mul_le_mul_right _ hb_lt
+    have hidx : b * totalLoc + loc < M * totalLoc := mul_add_lt_mul_bound hb_lt hloc_lt
     have hw_off_lt := wordOffset_add_one_lt_packedWords (k := 2) hw hidx
     have hb_off_lt : bitOffset 2 w (b * totalLoc + loc) < w := bitOffset_lt hw
-    obtain ⟨hof_st, hof_res, _⟩ := locStateOffsetProg_spec (totalLoc := totalLoc) (w := w)
-      (b := b) (loc := loc) hw s
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
-    have h1_fit : Fits w 1 := h2_fit.of_le (by decide)
+    obtain ⟨hof_st, hof_res, _, _⟩ := locStateOffsetProg_spec (F := 0) (totalLoc := totalLoc)
+      (w := w) (b := b) (loc := loc) hw s
     dsimp only [LocStateOffsetPre] at *
     simp only [hof_st, hof_res, hcs_r] at *
     first
-    | exact ⟨trivial, hw3, h2T, hloc_lt, hfit_seg.of_le (by omega)⟩
-    | exact h1_fit
-    | exact h2_fit
+    | exact ⟨trivial, hw3, h2T, hloc_lt, by fits⟩
     | omega
-    | exact hfit_seg.of_le (by omega)
+    | fits
     | (rw [Nat.one_shiftLeft]; exact Nat.one_le_two_pow)
-    | (change 1 <<< _ < 2 ^ w; rw [Nat.one_shiftLeft]
-       exact Nat.pow_lt_pow_right (by decide) (by omega))
-    | (refine writeLoc_diff0_fits ?_; omega)
-    | (refine Nat.xor_lt_two_pow (hmem.mem_fits _) (writeLoc_diff0_fits ?_); omega)
-    | (refine writeLoc_diff1_fits ?_; omega)
-    | (rw [Function.update_of_ne (by omega)]
-       refine Nat.xor_lt_two_pow (hmem.mem_fits _) (writeLoc_diff1_fits ?_); omega)
+    | (rw [Function.update_of_ne (by omega)]; fits)
   )
 
 theorem writeLocStateGenProg_spec {c U V w n_max base b loc val : ℕ} {s : Memory.State}
@@ -464,84 +384,34 @@ theorem writeLocStateGenProg_spec {c U V w n_max base b loc val : ℕ} {s : Memo
     memoryCost prog s = 4 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hw := henv.2.1
-  have hth := henv.2.2.2.1
-  have hw2 : 2 ≤ w := by
-    have := henv.log_lt_w
-    have := log_ge_mul_ell hth
-    have := one_le_logLogFactor n_max
-    omega
+  have hw2 : 2 ≤ w := henv.two_le_w
   set totalLoc := totalLocalCoordsWhp n_max
   set idx := b * totalLoc + loc
-  have hidx : idx < numBucketsWhp n_max * totalLoc := by
-    calc b * totalLoc + loc < b * totalLoc + totalLoc := Nat.add_lt_add_left hloc _
-      _ = (b + 1) * totalLoc := by ring
-      _ ≤ numBucketsWhp n_max * totalLoc := Nat.mul_le_mul_right _ hb
+  have hidx : idx < numBucketsWhp n_max * totalLoc := mul_add_lt_mul_bound hb hloc
   have hseg_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.1
-  obtain ⟨hof_st, hof_res, hof_mc⟩ :=
-    locStateOffsetProg_spec (totalLoc := totalLoc) (w := w) (b := b) (loc := loc) hw s
-  have hk0_eq : (if w - bitOffset 2 w idx < 2 then w - bitOffset 2 w idx else 2) =
-      lowWidth 2 w idx := by
-    unfold lowWidth; split_ifs <;> omega
-  have hvp_lo : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-      (locStateOffsetProg ((totalLoc, w), (b, loc))) := by
-    unfold locStateOffsetProg; simp only [pure_bind]; exact validProg_pure _
-  have hvp_wp : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-      (writePackedProg base (offLocState c U V w n_max) 2 w idx val) :=
-    validProg_writePacked hw hw2 hidx hseg_b
+  have hlo := locStateOffsetProg_spec (F := base + largeSpaceWhp c U V w n_max)
+    (totalLoc := totalLoc) (w := w) (b := b) (loc := loc) hw s
+  have hbody : ∀ {k : ℕ × ℕ → Memory.Prog Unit},
+      k (wordOffset 2 w idx, bitOffset 2 w idx) =
+        writePackedProg base (offLocState c U V w n_max) 2 w idx val →
+      (Memory.spec 0).clientState s (locStateOffsetProg ((totalLoc, w), (b, loc)) >>= k) =
+        { mem := writePacked (base + offLocState c U V w n_max) 2 w s.mem idx val
+          frontier := s.frontier } ∧
+      memoryCost (locStateOffsetProg ((totalLoc, w), (b, loc)) >>= k) s = 4 ∧
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s
+        (locStateOffsetProg ((totalLoc, w), (b, loc)) >>= k) := by
+    intro k hk
+    obtain ⟨hst, _, hmc, hvp⟩ := hlo.bind_eq k
+    rw [hst, hmc, Nat.zero_add, hk]
+    exact ⟨clientState_writePackedProg .., memoryCost_writePackedProg ..,
+      hvp (hk ▸ validProg_writePacked hw hw2 hidx hseg_b)⟩
   dsimp only
   unfold writeLocStateGenProg
-  refine ⟨?_, ?_, ?_⟩
-  · rw [clientState_bind, hof_st, hof_res]
-    simp only [pure_bind]
-    unfold writePacked writeBitSlice
-    dsimp only
-    split_ifs with hlt
-    · have hl : min 2 (w - bitOffset 2 w idx) = w - bitOffset 2 w idx := by
-        change lowWidth 2 w idx = w - bitOffset 2 w idx
-        rw [← hk0_eq, ite_eq_left hlt]
-      simp only [hl, Nat.one_shiftLeft, Nat.shiftRight_zero, Nat.shiftLeft_zero]
-      rfl
-    · have hl : min 2 (w - bitOffset 2 w idx) = 2 := by
-        change lowWidth 2 w idx = 2
-        rw [← hk0_eq, ite_eq_right hlt]
-      simp only [hl, Nat.one_shiftLeft, Nat.shiftRight_zero, Nat.shiftLeft_zero]
-      rfl
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hof_st, hof_res, hof_mc, Nat.zero_add]
-    split_ifs <;> rfl
-  · refine validProg_bind hvp_lo ?_
-    rw [hof_st, hof_res]
-    simp only [pure_bind]
-    split_ifs with hlt
-    · have hl : lowWidth 2 w idx = w - bitOffset 2 w idx := by rw [← hk0_eq, ite_eq_left hlt]
-      set k0 := w - bitOffset 2 w idx
-      have heq_p : (do
-          let word0 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx)
-          Memory.write (base + offLocState c U V w n_max + wordOffset 2 w idx)
-            (word0 ^^^ ((((word0 >>> bitOffset 2 w idx) &&& ((1 <<< k0) - 1)) ^^^
-              (val &&& ((1 <<< k0) - 1))) <<< bitOffset 2 w idx))
-          let word1 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx + 1)
-          Memory.write (base + offLocState c U V w n_max + wordOffset 2 w idx + 1)
-            (word1 ^^^ ((word1 &&& ((1 <<< (2 - k0)) - 1)) ^^^
-              ((val >>> k0) &&& ((1 <<< (2 - k0)) - 1))))) =
-        writePackedProg base (offLocState c U V w n_max) 2 w idx val := by
-        unfold writePackedProg highWidth
-        simp only [hl, Nat.one_shiftLeft, Nat.shiftRight_zero, Nat.shiftLeft_zero]
-      rw [heq_p]; exact hvp_wp
-    · have hl : lowWidth 2 w idx = 2 := by rw [← hk0_eq, ite_eq_right hlt]
-      have heq_p : (do
-          let word0 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx)
-          Memory.write (base + offLocState c U V w n_max + wordOffset 2 w idx)
-            (word0 ^^^ ((((word0 >>> bitOffset 2 w idx) &&& ((1 <<< 2) - 1)) ^^^
-              (val &&& ((1 <<< 2) - 1))) <<< bitOffset 2 w idx))
-          let word1 ← Memory.read (base + offLocState c U V w n_max + wordOffset 2 w idx + 1)
-          Memory.write (base + offLocState c U V w n_max + wordOffset 2 w idx + 1)
-            (word1 ^^^ ((word1 &&& ((1 <<< (2 - 2)) - 1)) ^^^
-              ((val >>> 2) &&& ((1 <<< (2 - 2)) - 1))))) =
-        writePackedProg base (offLocState c U V w n_max) 2 w idx val := by
-        unfold writePackedProg highWidth
-        simp only [hl, Nat.one_shiftLeft, Nat.shiftRight_zero, Nat.shiftLeft_zero]
-      rw [heq_p]; exact hvp_wp
+  refine hbody ?_
+  simp only [pure_bind]
+  unfold writePackedProg highWidth
+  simp only [Nat.one_shiftLeft, Nat.shiftRight_zero, Nat.shiftLeft_zero, ← ite_lowWidth_two]
+  split_ifs <;> rfl
 
 end LocStateHelpers
 
@@ -816,27 +686,32 @@ theorem scanBucketLoop_invariant {c U V w n_max base offArr stride target : ℕ}
     (F := base + largeSpaceWhp c U V w n_max) (body := scanBucketStepProg)
     (safe := ScanBucketStepPre) (d := cfg) (n := numBucketsWhp n_max) (s := s)
     (fun k => (k, csrBucketOfIdx arr target k)) fun k hk => by
-      refine ⟨⟨c, U, V, w, n_max, henv, rfl, rfl, hk, hmode⟩, ?_, ?_, ?_⟩ <;>
-        unfold scanBucketStepProg <;> dsimp only [cfg] <;> simp only [pure_bind]
-      · rcases hmode with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · have hfb_b := seg_add_le (base := base) hseg.2.2.2.2.2.1
-          refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
-          rw [clientState_readPackedGen]
-          refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
-          split_ifs <;> exact validProg_pure _
-        · have hbm_b := seg_add_le (base := base) hseg.2.2.2.2.1
-          refine validProg_bind (validProg_readPacked hw (by omega) hbm_b) ?_
-          rw [clientState_readPackedGen]
-          refine validProg_bind (validProg_readPacked hw (by omega) hbm_b) ?_
-          split_ifs <;> exact validProg_pure _
-      · rw [clientState_bind, clientState_readPackedGen, clientState_bind,
-          clientState_readPackedGen]
-        split_ifs <;> rfl
-      · rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen,
-          clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen]
-        split_ifs with h1 h2 <;>
-          simp [csrBucketOfIdx, arr, StateTransitionSpec.clientResult_pure, h1] <;>
-          omega
+      have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+          (scanBucketStepProg (cfg, (k, csrBucketOfIdx arr target k))) s
+          (k + 1, csrBucketOfIdx arr target (k + 1)) 4 := by
+        unfold scanBucketStepProg; dsimp only [cfg]; simp only [pure_bind]
+        have hr (idx : ℕ) (hidx : idx < if stride = 1 then numBucketsWhp n_max + 1
+            else 16 * numBucketsWhp n_max) :
+            CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+              (readPackedGenProg (((base, offArr), (globalPtrBits n_max, w)), idx)) s
+              (readPacked (base + offArr) (globalPtrBits n_max) w s.mem idx) 2 := by
+          rcases hmode with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+          · exact .readPackedGen hw (by simpa using hidx)
+              (seg_add_le (base := base) hseg.2.2.2.2.2.1) rfl
+          · exact .readPackedGen hw (by simpa using hidx)
+              (seg_add_le (base := base) hseg.2.2.2.2.1) rfl
+        have hlt0 : stride * k < if stride = 1 then numBucketsWhp n_max + 1
+            else 16 * numBucketsWhp n_max := by
+          rcases hmode with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp <;> omega
+        have hlt1 : stride * (k + 1) < if stride = 1 then numBucketsWhp n_max + 1
+            else 16 * numBucketsWhp n_max := by
+          rcases hmode with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp <;> omega
+        refine ((hr _ hlt0).bind ((hr _ hlt1).bind
+          (.ite (.pure s _) (.ite (.pure s _) (.pure s _))))).weaken ?_
+        simp only [csrBucketOfIdx, arr, Bool.and_eq_true, decide_eq_true_eq]
+        split_ifs <;> first | rfl | (congr 1; omega)
+      exact ⟨⟨c, U, V, w, n_max, henv, rfl, rfl, hk, hmode⟩, hstep.validProg,
+        hstep.clientState_eq, hstep.clientResult_eq⟩
   exact ⟨hsf, hst, hres, hvp⟩
 
 /-- Evaluate `(actBit, destVal)` for `permuteByTarget` in mode `1` (`fastToCsr`) or mode `0`
@@ -943,7 +818,7 @@ private def PermEvalPre (w : ℕ) : (PermRt × ℕ) × ℕ → Memory.State → 
 
 private theorem front_add_pool_lt_n_max {n_max bpVal : ℕ} (h : bpVal < poolSizeWhp n_max) :
     numBucketsWhp n_max * capFrontWhp n_max + bpVal < n_max := by
-  unfold poolSizeWhp at h; omega
+  wram_omega
 
 private theorem realizes_permEvalActDest :
     Realizes .exact permEvalActDestProg
@@ -990,17 +865,16 @@ private theorem realizes_permEvalActDest :
     | exact (scanBucketLoop_invariant (target := x) henv (Or.inl ⟨rfl, rfl⟩)).1
   )
 
-/-- Structural invariant of `permEvalActDestProg`: leaves memory unchanged, satisfies
-`ValidProg`, and returns `(actBit, destVal)` with `destVal < n_max`. -/
-private theorem permEvalActDestProg_invariant {c U V w n_max base mode x : ℕ} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base) (_hx : x < n_max) :
-    let prog := permEvalActDestProg ((mkPermRt c U V w n_max base, mode), x)
-    (Memory.spec 0).clientState s prog = s ∧
-    ((Memory.spec 0).clientResult s prog).2 < n_max ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
+/-- Structural `CostBoundedStep` invariant of `permEvalActDestProg`: leaves memory unchanged,
+satisfies `ValidProg`, and returns `(actBit, destVal)` with `destVal < n_max`. -/
+private theorem permEvalActDestProg_step {c U V w n_max base mode x : ℕ} {s : Memory.State}
+    (henv : WhpLargeEnv c U V w n_max w base) :
+    ∃ r C,
+      CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+        (permEvalActDestProg ((mkPermRt c U V w n_max base, mode), x)) s r C ∧
+      r.2 < n_max := by
   have hw := henv.2.1
   have hn_pos : 0 < n_max := (whpThreshold_pos c).trans_le henv.2.2.2.1
-  obtain ⟨hM_lt, hM1_le, h16M, hMcb, _, _, _, _, _⟩ := perm_bounds henv
   have hMcf_le : numBucketsWhp n_max * capFrontWhp n_max ≤ n_max :=
     (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
@@ -1010,7 +884,16 @@ private theorem permEvalActDestProg_invariant {c U V w n_max base mode x : ℕ} 
   have hpo_b := seg_add_le (base := base) hseg.2.2.2.2.2.2.2.2.1
   obtain ⟨_, hsb_st, _, hsb_vp⟩ :=
     scanBucketLoop_invariant (target := x) henv (Or.inl ⟨rfl, rfl⟩) (s := s)
-  dsimp only
+  let F := base + largeSpaceWhp c U V w n_max
+  have hret : ∀ {r : ℕ × ℕ}, r.2 < n_max →
+      ∃ r' C, CostBoundedStep w F s (pure r) s r' C ∧ r'.2 < n_max :=
+    fun hr => ⟨_, 0, .pure s _, hr⟩
+  have hzero : ∃ r' C, CostBoundedStep w F s (pure (0, 0)) s r' C ∧ r'.2 < n_max := hret hn_pos
+  have hbind : ∀ {α} {f : Memory.Prog α} {g : α → Memory.Prog (ℕ × ℕ)} {a C₁},
+      CostBoundedStep w F s f s a C₁ →
+      (∃ r C₂, CostBoundedStep w F s (g a) s r C₂ ∧ r.2 < n_max) →
+      ∃ r C, CostBoundedStep w F s (f >>= g) s r C ∧ r.2 < n_max :=
+    fun hf ⟨r, C₂, hg, hr⟩ => ⟨r, _, hf.bind hg, hr⟩
   unfold permEvalActDestProg
   dsimp only [mkPermRt, prBase, prW, prNMax, prM, prCF, prCB, prFrontTotal, prPoolSize, prGBits,
     prOffBktMeta, prOffFbStart, prOffBackPtr, prOffPoolOwner]
@@ -1023,168 +906,77 @@ private theorem permEvalActDestProg_invariant {c U V w n_max base mode x : ℕ} 
       · simp only [hcf, ↓reduceIte]
         by_cases hb : x / capFrontWhp n_max < numBucketsWhp n_max
         · simp only [hb, ↓reduceIte]
-          refine ⟨?_, ?_, ?_⟩
-          · rw [clientState_bind, clientState_readPackedGen]
-            split_ifs
-            · rw [clientState_bind, clientState_readPackedGen]; split_ifs <;> rfl
-            · rfl
-          · rw [clientResult_bind, clientState_readPackedGen]
-            split_ifs
-            · rw [clientResult_bind, clientState_readPackedGen]
-              split_ifs <;> (simp only [StateTransitionSpec.clientResult_pure]; omega)
-            · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-          · refine validProg_bind (validProg_readPacked hw (by omega) hbm_b) ?_
-            rw [clientState_readPackedGen]
-            split_ifs
-            · refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
-              split_ifs <;> exact validProg_pure _
-            · exact validProg_pure _
-        · simp only [hb, ↓reduceIte]; exact ⟨rfl, hn_pos, validProg_pure _⟩
-      · simp only [hcf, ↓reduceIte]; exact ⟨rfl, hn_pos, validProg_pure _⟩
+          refine hbind (.readPackedGen hw (by omega) hbm_b rfl) ?_
+          split_ifs
+          · refine hbind (.readPackedGen hw (by omega) hfb_b rfl) ?_
+            split_ifs <;> first | exact hzero | exact hret (by omega)
+          · exact hzero
+        · simp only [hb, ↓reduceIte]; exact hzero
+      · simp only [hcf, ↓reduceIte]; exact hzero
     · simp only [hft, ↓reduceIte]
       by_cases hps : x - numBucketsWhp n_max * capFrontWhp n_max < poolSizeWhp n_max
       · simp only [hps, ↓reduceIte]
         by_cases hcb : 0 < capBackWhp n_max
         · simp only [hcb, ↓reduceIte]
-          set pIdx := x - numBucketsWhp n_max * capFrontWhp n_max
-          set enc := readPacked (base + offPoolOwner c U V w n_max) (globalPtrBits n_max) w s.mem
-            pIdx
-          have hk_cb : enc % capBackWhp n_max < capBackWhp n_max := Nat.mod_lt _ hcb
-          refine ⟨?_, ?_, ?_⟩
-          · rw [clientState_bind, clientState_readPackedGen, clientResult_readPackedGen]
-            split_ifs with hb
-            · rw [clientState_bind, clientState_readPackedGen]
+          refine hbind (.readPackedGen hw hps hpo_b rfl) ?_
+          split_ifs with hb
+          · refine hbind (.readPackedGen hw (by omega) hbm_b rfl) ?_
+            split_ifs
+            · exact hzero
+            · refine hbind (.readPackedGen hw
+                (mul_add_lt_mul_bound hb (Nat.mod_lt _ hcb)) hbp_b rfl) ?_
               split_ifs
-              · rfl
-              · rw [clientState_bind, clientState_readPackedGen]
-                split_ifs
-                · rw [clientState_bind, clientState_readPackedGen]
-                  split_ifs <;> rfl
-                · rfl
-              · rfl
-              · rfl
-            · rfl
-          · rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen]
-            split_ifs with hb
-            · rw [clientResult_bind, clientState_readPackedGen]
-              split_ifs
-              · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-              · rw [clientResult_bind, clientState_readPackedGen]
-                split_ifs
-                · rw [clientResult_bind, clientState_readPackedGen]
-                  split_ifs <;> (simp only [StateTransitionSpec.clientResult_pure]; omega)
-                · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-              · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-              · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-            · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-          · refine validProg_bind (validProg_readPacked hw hps hpo_b) ?_
-            rw [clientState_readPackedGen, clientResult_readPackedGen]
-            split_ifs with hb
-            · refine validProg_bind (validProg_readPacked hw (by omega) hbm_b) ?_
-              rw [clientState_readPackedGen]
-              split_ifs
-              · exact validProg_pure _
-              · have hbk_lt : (enc / capBackWhp n_max) * capBackWhp n_max +
-                    enc % capBackWhp n_max < numBucketsWhp n_max * capBackWhp n_max := by
-                  calc _ < (enc / capBackWhp n_max) * capBackWhp n_max + capBackWhp n_max :=
-                        Nat.add_lt_add_left hk_cb _
-                    _ = (enc / capBackWhp n_max + 1) * capBackWhp n_max := by ring
-                    _ ≤ numBucketsWhp n_max * capBackWhp n_max := Nat.mul_le_mul_right _ hb
-                refine validProg_bind (validProg_readPacked hw hbk_lt hbp_b) ?_
-                rw [clientState_readPackedGen]
-                split_ifs
-                · refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
-                  split_ifs <;> exact validProg_pure _
-                · exact validProg_pure _
-              · exact validProg_pure _
-              · exact validProg_pure _
-            · exact validProg_pure _
-        · simp only [hcb, ↓reduceIte]; exact ⟨rfl, hn_pos, validProg_pure _⟩
-      · simp only [hps, ↓reduceIte]; exact ⟨rfl, hn_pos, validProg_pure _⟩
+              · refine hbind (.readPackedGen hw (by omega) hfb_b rfl) ?_
+                split_ifs <;> first | exact hzero | exact hret (by omega)
+              · exact hzero
+            · exact hzero
+            · exact hzero
+          · exact hzero
+        · simp only [hcb, ↓reduceIte]; exact hzero
+      · simp only [hps, ↓reduceIte]; exact hzero
   · simp only [hm, ↓reduceIte]
-    refine ⟨?_, ?_, ?_⟩
-    · rw [clientState_bind, clientState_readPackedGen]
-      split_ifs
-      · rw [clientState_bind, hsb_st]
-        split_ifs with hb
-        · rw [clientState_bind, clientState_readPackedGen]
-          split_ifs
-          · rfl
-          · rfl
-          · rw [clientState_bind, clientState_readPackedGen]; split_ifs <;> rfl
-          · rfl
-        · rfl
-      · rfl
-    · rw [clientResult_bind, clientState_readPackedGen]
-      split_ifs
-      · rw [clientResult_bind, hsb_st]
-        set b_idx := ((Memory.spec 0).clientResult s
-          (scanBucketLoopProg
-            (((((base, offFbStart c U V w n_max), (globalPtrBits n_max, w)), (1, x)), (0, 0)),
-             numBucketsWhp n_max))).2
-        split_ifs with hb
-        · rw [clientResult_bind, clientState_readPackedGen]
-          split_ifs with hxf hloc hk
-          · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-          · simp only [StateTransitionSpec.clientResult_pure]
-            exact (mul_add_lt_mul_bound hb hloc).trans_le hMcf_le
-          · rw [clientResult_bind, clientState_readPackedGen]
-            split_ifs with hbp'
-            · simp only [StateTransitionSpec.clientResult_pure]
-              unfold poolSizeWhp at hbp'
-              omega
-            · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-          · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-        · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-      · simp only [StateTransitionSpec.clientResult_pure]; exact hn_pos
-    · refine validProg_bind (validProg_readPacked hw (Nat.lt_succ_self _) hfb_b) ?_
-      rw [clientState_readPackedGen]
-      split_ifs
-      · refine validProg_bind hsb_vp ?_
-        rw [hsb_st]
-        set b_idx := ((Memory.spec 0).clientResult s
-          (scanBucketLoopProg
-            (((((base, offFbStart c U V w n_max), (globalPtrBits n_max, w)), (1, x)), (0, 0)),
-             numBucketsWhp n_max))).2
-        split_ifs with hb
-        · refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
-          rw [clientState_readPackedGen]
-          split_ifs with hxf hloc hk
-          · exact validProg_pure _
-          · exact validProg_pure _
-          · refine validProg_bind
-              (validProg_readPacked hw (mul_add_lt_mul_bound hb hk) hbp_b) ?_
-            split_ifs <;> exact validProg_pure _
-          · exact validProg_pure _
-        · exact validProg_pure _
-      · exact validProg_pure _
+    refine hbind (.readPackedGen hw (Nat.lt_succ_self _) hfb_b rfl) ?_
+    split_ifs
+    · refine hbind ⟨hsb_st, rfl, le_rfl, hsb_vp⟩ ?_
+      split_ifs with hb
+      · refine hbind (.readPackedGen hw (by omega) hfb_b rfl) ?_
+        split_ifs with hxf hloc hk
+        · exact hzero
+        · exact hret ((mul_add_lt_mul_bound hb hloc).trans_le hMcf_le)
+        · refine hbind (.readPackedGen hw (mul_add_lt_mul_bound hb hk) hbp_b rfl) ?_
+          split_ifs with hbp'
+          · exact hret (front_add_pool_lt_n_max hbp')
+          · exact hzero
+        · exact hzero
+      · exact hzero
+    · exact hzero
 
-/-- Step initializing `offPermAct[i] := act₀ i` (`d = ((prt, mode), i)`). -/
-@[irreducible] private def permInitActStepProg (d : (PermRt × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let prt := d.1.1
-  let i ← pure d.2
-  let ad ← permEvalActDestProg d
+/-- Step initializing `offPermAct[i] := act₀ i` (`d = (((prt, mode), i), ())`). -/
+@[irreducible] private def permInitActBodyProg (d : ((PermRt × ℕ) × ℕ) × Unit) :
+    Memory.Prog Unit := do
+  let prt := d.1.1.1
+  let i ← pure d.1.2
+  let ad ← permEvalActDestProg d.1
   writePackedGenProg
     ((((prBase prt, prOffPermAct prt), (prPermActBits prt, prW prt)), i), ad.1)
-  pure (i + 1)
 
-private theorem memoryCost_permInitActStep_pos (d : (PermRt × ℕ) × ℕ) (s : Memory.State) :
-    0 < memoryCost (permInitActStepProg d) s := by
-  unfold permInitActStepProg
+private theorem memoryCost_permInitActBody_pos (d : ((PermRt × ℕ) × ℕ) × Unit)
+    (s : Memory.State) : 1 ≤ memoryCost (permInitActBodyProg d) s := by
+  unfold permInitActBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < _ + (4 + 0)
+  change 1 ≤ _ + 4
   omega
 
-private theorem realizes_permInitActStep :
-    Realizes .exact permInitActStepProg
-      (WordEncoding.encode (α := (PermRt × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      PermEvalPre
+private theorem realizes_permInitActBody :
+    Realizes .exact permInitActBodyProg
+      (WordEncoding.encode (α := ((PermRt × ℕ) × ℕ) × Unit))
+      (WordEncoding.encode (α := Unit))
+      (fun w d s => PermEvalPre w d.1 s)
       (fun _ _ => 0) := by
-  unfold permInitActStepProg
+  unfold permInitActBodyProg
   realize [realizes_permEvalActDest, realizes_writePackedGen]
   all_goals (
-    rcases d with ⟨⟨prt, mode⟩, i⟩
+    rcases d with ⟨⟨⟨prt, mode⟩, i⟩, ⟨⟩⟩
     clear hwords hmem
     dsimp only [PermEvalPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_prt⟩, hi_lt⟩ := h
@@ -1195,26 +987,8 @@ private theorem realizes_permInitActStep :
     dsimp only [mkPermRt, prBase, prW, prNMax, prPermActBits, prOffPermAct] at *
     first
     | exact ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hi_lt⟩
-    | exact henv.fits_of_le_n_max (by omega)
     | exact pr_act_safe henv i hi_lt
   )
-
-/-- `iterate` wrapper initializing `offPermAct[0 .. rem - 1]`. -/
-@[irreducible] private def permInitActLoopProg (p : ((PermRt × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate permInitActStepProg p.1.1 p.2 p.1.2
-
-private theorem realizes_permInitActLoop :
-    Realizes .exact permInitActLoopProg
-      (WordEncoding.encode (α := ((PermRt × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w p s => iterationSafe permInitActStepProg PermEvalPre w p.1.1 p.2 p.1.2 s)
-      (fun _ _ => 0) := by
-  unfold permInitActLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := PermRt × ℕ))
-    (WordEncoding.encode (α := ℕ))
-    realizes_permInitActStep
-    memoryCost_permInitActStep_pos
 
 /-- Single step of `permuteInnerLoop`: `st = ((running, curDest), (curQ, curV))`
 (`d = ((prt, mode), st)`). -/
@@ -1319,6 +1093,69 @@ private theorem realizes_permInnerLoop :
     realizes_permInnerStep
     memoryCost_permInnerStep_pos
 
+/-- Single-pass `CostBoundedStep` semantics of `permInnerStepProg` from any `curDest < n_max`. -/
+private theorem permInnerStepProg_step {c U V w n_max base mode running curDest curQ curV : ℕ}
+    {s : Memory.State} (henv : WhpLargeEnv c U V w n_max w base) (hcd : curDest < n_max) :
+    let prt := mkPermRt c U V w n_max base
+    let actBit := readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
+      s.mem curDest
+    let ad := (Memory.spec 0).clientResult s (permEvalActDestProg ((prt, mode), curDest))
+    let nxtQ := readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem curDest
+    let nxtV := readPacked (base + offValWhp c U w n_max) (valBits V) w s.mem curDest
+    let writeQV (m : ℕ → ℕ) :=
+      writePacked (base + offValWhp c U w n_max) (valBits V) w
+        (writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w m curDest curQ)
+        curDest curV
+    let m1 := writePacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
+      s.mem curDest 0
+    let s' : Memory.State :=
+      if running = 0 then s
+      else if actBit = 1 then { mem := writeQV m1, frontier := s.frontier }
+      else { mem := writeQV s.mem, frontier := s.frontier }
+    let r : (ℕ × ℕ) × (ℕ × ℕ) :=
+      if running = 0 then ((running, curDest), (curQ, curV))
+      else if actBit = 1 then ((1, ad.2), (nxtQ, nxtV))
+      else ((0, curDest), (curQ, curV))
+    (∃ C, CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+      (permInnerStepProg ((prt, mode), ((running, curDest), (curQ, curV)))) s' r C) ∧
+    r.1.2 < n_max := by
+  have hw := henv.2.1
+  obtain ⟨_, _, _, _, _, hpa_w, hqk_w, hvk_w, _⟩ := perm_bounds henv
+  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
+  have hq_b := seg_add_le (base := base) hseg.1
+  have hv_b := seg_add_le (base := base) hseg.2.1
+  have hpa_b := seg_add_le (base := base) hseg.2.2.1
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
+  dsimp only
+  unfold permInnerStepProg
+  dsimp only [mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
+    prOffQuot, prOffVal, prOffPermAct]
+  simp only [pure_bind]
+  by_cases hr : running = 0
+  · simp only [hr, ↓reduceIte]
+    exact ⟨⟨_, (CostBoundedStep.memRead hbase_lt rfl).bind (.pure s _)⟩, hcd⟩
+  · simp only [hr, ↓reduceIte]
+    by_cases ha : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
+        s.mem curDest = 1
+    · simp only [ha, ↓reduceIte]
+      obtain ⟨r_pe, _, hpe, hpe_lt⟩ := permEvalActDestProg_step (mode := mode) (x := curDest)
+        henv (s := s)
+      have hpe_res := hpe.clientResult_eq
+      dsimp only [mkPermRt] at hpe hpe_res
+      refine ⟨⟨_, (CostBoundedStep.readPackedGen hw hcd hpa_b ha).bind <|
+        .if_pos rfl <| (hpe.weaken hpe_res.symm le_rfl).bind <|
+        (CostBoundedStep.readPackedGen hw hcd hq_b rfl).bind <|
+        (CostBoundedStep.readPackedGen hw hcd hv_b rfl).bind <|
+        (CostBoundedStep.writePackedGen hw hpa_w hcd hpa_b).bind <|
+        (CostBoundedStep.writePackedGen hw hqk_w hcd hq_b).bind <|
+        (CostBoundedStep.writePackedGen hw hvk_w hcd hv_b).bind <|
+        .pure _ _⟩, hpe_res ▸ hpe_lt⟩
+    · simp only [ha, ↓reduceIte]
+      exact ⟨⟨_, (CostBoundedStep.readPackedGen hw hcd hpa_b rfl).bind <|
+        .if_neg ha <|
+        (CostBoundedStep.writePackedGen hw hqk_w hcd hq_b).bind <|
+        (CostBoundedStep.writePackedGen hw hvk_w hcd hv_b).bind <| .pure _ _⟩, hcd⟩
+
 /-- Unconditional `iterationSafe` + `ValidProg` for `permInnerLoopProg` from any
 `curDest < n_max`. -/
 private theorem permInnerLoop_safe_and_valid {c U V w n_max base mode : ℕ}
@@ -1331,78 +1168,22 @@ private theorem permInnerLoop_safe_and_valid {c U V w n_max base mode : ℕ}
       ((Memory.spec 0).clientResult s prog).1.2 < n_max ∧
       ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   intro prt k st s hcd
-  have hw := henv.2.1
-  obtain ⟨_, _, _, _, _, hpa_w, hqk_w, hvk_w, _⟩ := perm_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hq_b := seg_add_le (base := base) hseg.1
-  have hv_b := seg_add_le (base := base) hseg.2.1
-  have hpa_b := seg_add_le (base := base) hseg.2.2.1
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by
-      dsimp only [largeSpaceWhp]; omega
-    omega
   unfold permInnerLoopProg
   obtain ⟨hsafe, hvp, hcd'⟩ := validProg_iterate_of_inv (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (body := permInnerStepProg) (d := (prt, mode))
     (n := k) (safe := PermInnerStepPre) (fun _ (st : (ℕ × ℕ) × (ℕ × ℕ)) _ => st.1.2 < n_max)
-    (fun _ _ st s hcd => by
-      obtain ⟨⟨running, curDest⟩, curQ, curV⟩ := st
-      replace hcd : curDest < n_max := hcd
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hcd⟩, And.symm ?_⟩
-      unfold permInnerStepProg
-      dsimp only [prt, mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
-        prOffQuot, prOffVal, prOffPermAct]
-      simp only [pure_bind]
-      by_cases hr : running = 0
-      · simp only [hr, ↓reduceIte]
-        exact ⟨hcd, validProg_bind (validProg_read hbase_lt) (validProg_pure _)⟩
-      · simp only [hr, ↓reduceIte]
-        have hr_pa := validProg_readPacked (s := s) hw hcd hpa_b
-        by_cases ha : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
-            s.mem curDest = 1
-        · obtain ⟨hpe_st, hpe_lt, hpe_vp⟩ :=
-            permEvalActDestProg_invariant (mode := mode) henv hcd (s := s)
-          dsimp only [mkPermRt] at hpe_st hpe_lt hpe_vp
-          refine ⟨?_, ?_⟩
-          · rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen]
-            simp only [ha, ↓reduceIte]
-            rw [clientResult_bind, hpe_st,
-              clientResult_bind, clientState_readPackedGen,
-              clientResult_bind, clientState_readPackedGen,
-              clientResult_bind, clientResult_bind, clientResult_bind,
-              StateTransitionSpec.clientResult_pure]
-            exact hpe_lt
-          · refine validProg_bind hr_pa ?_
-            rw [clientState_readPackedGen, clientResult_readPackedGen]
-            simp only [ha, ↓reduceIte]
-            refine validProg_bind hpe_vp ?_
-            rw [hpe_st]
-            refine validProg_bind (validProg_readPacked hw hcd hq_b) ?_
-            rw [clientState_readPackedGen]
-            refine validProg_bind (validProg_readPacked hw hcd hv_b) ?_
-            rw [clientState_readPackedGen]
-            refine validProg_bind (validProg_writePacked hw hpa_w hcd hpa_b) ?_
-            refine validProg_bind (validProg_writePacked hw hqk_w hcd hq_b) ?_
-            refine validProg_bind (validProg_writePacked hw hvk_w hcd hv_b) ?_
-            exact validProg_pure _
-        · refine ⟨?_, ?_⟩
-          · rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen]
-            simp only [ha, ↓reduceIte]
-            rw [clientResult_bind, clientResult_bind,
-              StateTransitionSpec.clientResult_pure]
-            exact hcd
-          · refine validProg_bind hr_pa ?_
-            rw [clientState_readPackedGen, clientResult_readPackedGen]
-            simp only [ha, ↓reduceIte]
-            refine validProg_bind (validProg_writePacked hw hqk_w hcd hq_b) ?_
-            refine validProg_bind (validProg_writePacked hw hvk_w hcd hv_b) ?_
-            exact validProg_pure _) hcd
+    (fun _ _ ⟨⟨running, curDest⟩, curQ, curV⟩ s hcd => by
+      obtain ⟨⟨_, hstep⟩, hlt⟩ := permInnerStepProg_step (mode := mode)
+        (running := running) (curQ := curQ) (curV := curV) henv hcd (s := s)
+      exact ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hcd⟩, hstep.validProg, hstep.clientResult_eq ▸ hlt⟩)
+    hcd
   exact ⟨hsafe, hcd', hvp⟩
 
-/-- Outer step of `permuteOuterLoop` at slot `idx` (`d = ((prt, mode), idx)`). -/
-@[irreducible] private def permOuterStepProg (d : (PermRt × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let prt := d.1.1
-  let idx ← pure d.2
+/-- Outer step of `permuteOuterLoop` at slot `idx` (`d = (((prt, mode), idx), ())`). -/
+@[irreducible] private def permOuterBodyProg (d : ((PermRt × ℕ) × ℕ) × Unit) :
+    Memory.Prog Unit := do
+  let prt := d.1.1.1
+  let idx ← pure d.1.2
   let base ← pure (prBase prt)
   let w ← pure (prW prt)
   let nMax ← pure (prNMax prt)
@@ -1416,34 +1197,34 @@ private theorem permInnerLoop_safe_and_valid {c U V w n_max base mode : ℕ}
   let one_v ← pure 1
   let actBit ← readPackedGenProg (((base, offPA), (paBits, w)), idx)
   if actBit = one_v then
-    let ad ← permEvalActDestProg d
+    let ad ← permEvalActDestProg d.1
     let q0 ← readPackedGenProg (((base, offQ), (qBits, w)), idx)
     let v0 ← readPackedGenProg (((base, offV), (vBits, w)), idx)
     writePackedGenProg ((((base, offPA), (paBits, w)), idx), zero_v)
-    let _ ← permInnerLoopProg (((d.1, ((one_v, ad.2), (q0, v0))), nMax))
-    pure (idx + one_v)
+    let _ ← permInnerLoopProg (((d.1.1, ((one_v, ad.2), (q0, v0))), nMax))
+    pure ()
   else
-    pure (idx + one_v)
+    pure ()
 
-private theorem memoryCost_permOuterStep_pos (d : (PermRt × ℕ) × ℕ) (s : Memory.State) :
-    0 < memoryCost (permOuterStepProg d) s := by
-  unfold permOuterStepProg
+private theorem memoryCost_permOuterBody_pos (d : ((PermRt × ℕ) × ℕ) × Unit)
+    (s : Memory.State) : 1 ≤ memoryCost (permOuterBodyProg d) s := by
+  unfold permOuterBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < 2 + _
+  change 1 ≤ 2 + _
   omega
 
-private theorem realizes_permOuterStep :
-    Realizes .exact permOuterStepProg
-      (WordEncoding.encode (α := (PermRt × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      PermEvalPre
+private theorem realizes_permOuterBody :
+    Realizes .exact permOuterBodyProg
+      (WordEncoding.encode (α := ((PermRt × ℕ) × ℕ) × Unit))
+      (WordEncoding.encode (α := Unit))
+      (fun w d s => PermEvalPre w d.1 s)
       (fun _ _ => 0) := by
-  unfold permOuterStepProg
+  unfold permOuterBodyProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize [realizes_readPackedGen, realizes_writePackedGen, realizes_permEvalActDest,
       realizes_permInnerLoop]
   all_goals (
-    rcases d with ⟨⟨prt, mode⟩, idx⟩
+    rcases d with ⟨⟨⟨prt, mode⟩, idx⟩, ⟨⟩⟩
     clear hwords hmem
     dsimp only [PermEvalPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_prt⟩, hidx_lt⟩ := h
@@ -1456,52 +1237,24 @@ private theorem realizes_permOuterStep :
     simp only [hcs] at *
     first
     | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
     | exact ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hidx_lt⟩
     | (apply to_true_exists (w := w); exact pr_act_safe henv idx hidx_lt)
     | (apply to_true_exists (w := w); exact henv.quot_safe hidx_lt)
     | (apply to_true_exists (w := w); exact henv.val_safe hidx_lt)
-    | (have hlt_pe : ((Memory.spec 0).clientResult s
+    | (obtain ⟨r_pe, _, hpe, hlt_pe⟩ :=
+         permEvalActDestProg_step (mode := mode) (x := idx) henv (s := s)
+       have hlt : ((Memory.spec 0).clientResult s
            (permEvalActDestProg ((mkPermRt c U V w n_max base, mode), idx))).2 < n_max :=
-         (permEvalActDestProg_invariant henv hidx_lt).2.1
-       dsimp only [mkPermRt] at hlt_pe
-       exact (permInnerLoop_safe_and_valid henv n_max _ _ hlt_pe).1)
+         hpe.clientResult_eq ▸ hlt_pe
+       dsimp only [mkPermRt] at hlt
+       exact (permInnerLoop_safe_and_valid henv n_max _ _ hlt).1)
   )
-
-/-- `iterate` wrapper for `permOuterStepProg` (`permuteOuterLoop`). -/
-@[irreducible] private def permOuterLoopProg (p : ((PermRt × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate permOuterStepProg p.1.1 p.2 p.1.2
-
-private theorem realizes_permOuterLoop :
-    Realizes .exact permOuterLoopProg
-      (WordEncoding.encode (α := ((PermRt × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w p s => iterationSafe permOuterStepProg PermEvalPre w p.1.1 p.2 p.1.2 s)
-      (fun _ _ => 0) := by
-  unfold permOuterLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := PermRt × ℕ))
-    (WordEncoding.encode (α := ℕ))
-    realizes_permOuterStep
-    memoryCost_permOuterStep_pos
 
 /-- Complete in-place `permuteByTarget` in `Memory.Prog` (`d = (prt, mode)`). -/
 @[irreducible] def permuteByTargetProg (d : PermRt × ℕ) : Memory.Prog Unit := do
   let nMax ← pure (prNMax d.1)
-  let zero_v ← pure 0
-  let _ ← permInitActLoopProg ((d, zero_v), nMax)
-  let _ ← permOuterLoopProg ((d, zero_v), nMax)
-  pure ()
-
-/-- A loop over slots `0 .. n_max - 1` whose step returns the next slot is safe under
-`PermEvalPre`. -/
-private theorem permSlotLoop_safe {c U V w n_max base mode : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) {step : (PermRt × ℕ) × ℕ → Memory.Prog ℕ}
-    (hres : ∀ d s, (Memory.spec 0).clientResult s (step d) = d.2 + 1) (s : Memory.State) :
-    iterationSafe step PermEvalPre w (mkPermRt c U V w n_max base, mode) n_max 0 s :=
-  iterationSafe_of_stateless_step step PermEvalPre
-    (fun _ hi _ => ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hi⟩) (fun _ _ s => hres _ s) n_max 0 s
-    (Nat.zero_add _).le
+  forRangeFoldProg permInitActBodyProg d nMax ()
+  forRangeFoldProg permOuterBodyProg d nMax ()
 
 theorem realizes_permuteByTarget :
     Realizes .exact permuteByTargetProg
@@ -1509,8 +1262,10 @@ theorem realizes_permuteByTarget :
       (WordEncoding.encode (α := Unit))
       (fun w d _ => PermRtEnvGen w d.1)
       (fun _ _ => 0) := by
+  have hInit := realizes_forRangeFoldProg realizes_permInitActBody memoryCost_permInitActBody_pos
+  have hOuter := realizes_forRangeFoldProg realizes_permOuterBody memoryCost_permOuterBody_pos
   unfold permuteByTargetProg
-  realize [realizes_permInitActLoop, realizes_permOuterLoop]
+  realize [hInit, hOuter]
   all_goals (
     rcases d with ⟨prt, mode⟩
     clear hwords hmem
@@ -1520,14 +1275,8 @@ theorem realizes_permuteByTarget :
     have hN_eq : prt.1.2.1 = n_max := congrArg prNMax heq_prt
     dsimp only [prNMax] at *
     rw [heq_prt]
-    first
-    | exact permSlotLoop_safe henv (fun _ _ => by
-        unfold permInitActStepProg
-        simp only [pure_bind, clientResult_bind, StateTransitionSpec.clientResult_pure]) _
-    | exact permSlotLoop_safe henv (fun _ _ => by
-        unfold permOuterStepProg
-        simp only [pure_bind, clientResult_bind]
-        split_ifs <;> simp only [clientResult_bind, StateTransitionSpec.clientResult_pure]) _
+    exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
+      ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk⟩, trivial⟩
   )
 
 section PermuteSpec
@@ -1553,6 +1302,49 @@ private def PermTripleMem (base c U V w n_max : ℕ) (act : ℕ → Bool) (qArr 
   (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offLocState c U V w n_max ≤ a) →
     mem a = mem₀ a)
 
+private theorem PermTripleMem.writeAct {base c U V w n_max idx : ℕ} {act : ℕ → Bool}
+    {qArr vArr mem₀ mem : ℕ → ℕ} (hw : 0 < w) (hidx : idx < n_max) (b : Bool)
+    (htm : PermTripleMem base c U V w n_max act qArr vArr mem₀ mem) :
+    PermTripleMem base c U V w n_max (Function.update act idx b) qArr vArr mem₀
+      (writePacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w mem idx
+        (if b then 1 else 0)) := by
+  have hdisj := perm_seg_disjoint c U V w n_max
+  have hbv : (if b then 1 else 0) < 2 ^ (12 * logLogFactor n_max + 4) := by cases b <;> simp
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun a ha => ?_⟩
+  · rw [readPacked_writePacked_update hw hbv (f := fun j => if act j then 1 else 0) (htm.1 i hi)]
+    rcases eq_or_ne i idx with rfl | hne <;> simp [*]
+  · rw [readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega))]; exact htm.2.1 i hi
+  · rw [readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega))]; exact htm.2.2.1 i hi
+  · rw [writePacked_outside hw _ hidx _ (by omega)]; exact htm.2.2.2 a ha
+
+private theorem PermTripleMem.writeQuot {base c U V w n_max idx qv : ℕ} {act : ℕ → Bool}
+    {qArr vArr mem₀ mem : ℕ → ℕ} (hw : 0 < w) (hidx : idx < n_max)
+    (hqv : qv < 2 ^ quotBitsWhp U n_max)
+    (htm : PermTripleMem base c U V w n_max act qArr vArr mem₀ mem) :
+    PermTripleMem base c U V w n_max act (Function.update qArr idx qv) vArr mem₀
+      (writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w mem idx qv) := by
+  have hdisj := perm_seg_disjoint c U V w n_max
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun a ha => ?_⟩
+  · rw [readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))]; exact htm.1 i hi
+  · refine ⟨readPacked_writePacked_update hw hqv (htm.2.1 i hi).1, ?_⟩
+    rcases eq_or_ne i idx with rfl | hne <;> simp [*, (htm.2.1 i hi).2]
+  · rw [readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))]; exact htm.2.2.1 i hi
+  · rw [writePacked_outside hw _ hidx _ (by omega)]; exact htm.2.2.2 a ha
+
+private theorem PermTripleMem.writeVal {base c U V w n_max idx vv : ℕ} {act : ℕ → Bool}
+    {qArr vArr mem₀ mem : ℕ → ℕ} (hw : 0 < w) (hidx : idx < n_max)
+    (hvv : vv < 2 ^ valBits V)
+    (htm : PermTripleMem base c U V w n_max act qArr vArr mem₀ mem) :
+    PermTripleMem base c U V w n_max act qArr (Function.update vArr idx vv) mem₀
+      (writePacked (base + offValWhp c U w n_max) (valBits V) w mem idx vv) := by
+  have hdisj := perm_seg_disjoint c U V w n_max
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun a ha => ?_⟩
+  · rw [readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))]; exact htm.1 i hi
+  · rw [readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega))]; exact htm.2.1 i hi
+  · refine ⟨readPacked_writePacked_update hw hvv (htm.2.2.1 i hi).1, ?_⟩
+    rcases eq_or_ne i idx with rfl | hne <;> simp [*, (htm.2.2.1 i hi).2]
+  · rw [writePacked_outside hw _ hidx _ (by omega)]; exact htm.2.2.2 a ha
+
 private theorem permInitActLoop_spec {c U V w n_max base mode : ℕ}
     {act₀ : ℕ → Bool} {qArr vArr : ℕ → ℕ} {s₀ : Memory.State}
     (henv : WhpLargeEnv c U V w n_max w base)
@@ -1568,7 +1360,7 @@ private theorem permInitActLoop_spec {c U V w n_max base mode : ℕ}
       ((Memory.spec 0).clientResult s'
         (permEvalActDestProg ((mkPermRt c U V w n_max base, mode), x))).1 =
         (if act₀ x then 1 else 0)) :
-    let prog := permInitActLoopProg (((mkPermRt c U V w n_max base, mode), 0), n_max)
+    let prog := forRangeFoldProg permInitActBodyProg (mkPermRt c U V w n_max base, mode) n_max ()
     let s' := (Memory.spec 0).clientState s₀ prog
     (∀ i < n_max,
       readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w s'.mem i =
@@ -1587,11 +1379,11 @@ private theorem permInitActLoop_spec {c U V w n_max base mode : ℕ}
   have hpa_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.1
   have hbit_lt : ∀ b : Bool, (if b then 1 else 0) < 2 ^ (12 * logLogFactor n_max + 4) := by
     intro b; cases b <;> simp
-  unfold permInitActLoopProg
-  obtain ⟨-, hvp, -, hact, hqr, hvr, hout, hfr⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := permInitActStepProg)
-    (d := (mkPermRt c U V w n_max base, mode)) (n := n_max) (safe := fun _ _ _ => True)
-    (fun k i t => i = k ∧
+  obtain ⟨-, hvp, hact, hqr, hvr, hout, hfr⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True)
+    (F := base + largeSpaceWhp c U V w n_max) (body := permInitActBodyProg)
+    (env := (mkPermRt c U V w n_max base, mode)) (n := n_max) (init := ()) (s := s₀)
+    (fun k _ t =>
       (∀ j < k, readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
         t.mem j = if act₀ j then 1 else 0) ∧
       (∀ j < n_max,
@@ -1600,45 +1392,33 @@ private theorem permInitActLoop_spec {c U V w n_max base mode : ℕ}
       (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offLocState c U V w n_max ≤ a) →
         t.mem a = s₀.mem a) ∧
       t.frontier = s₀.frontier)
-    (fun k hk a t ⟨ha, hact, hqr, hvr, hout, hfr⟩ => by
-      subst a
-      obtain ⟨hpe_st, _, hpe_vp⟩ := permEvalActDestProg_invariant (mode := mode) henv hk (s := t)
-      have had1 := heval k hk t hout
-      have hs1 : (Memory.spec 0).clientState t
-          (permInitActStepProg ((mkPermRt c U V w n_max base, mode), k)) =
+    ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun i hi => (hq i hi).1,
+      fun i hi => (hv i hi).1, fun _ _ => rfl, rfl⟩
+    fun k hk _ t ⟨hact, hqr, hvr, hout, hfr⟩ => by
+      obtain ⟨r_pe, C_pe, hpe, _⟩ := permEvalActDestProg_step (mode := mode) (x := k) henv (s := t)
+      have hr1 : r_pe.1 = if act₀ k then 1 else 0 := hpe.clientResult_eq ▸ heval k hk t hout
+      have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
+          (permInitActBodyProg (((mkPermRt c U V w n_max base, mode), k), ()))
           { mem := writePacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
               t.mem k (if act₀ k then 1 else 0)
-            frontier := t.frontier } := by
-        unfold permInitActStepProg
+            frontier := t.frontier } () (C_pe + 4) := by
+        unfold permInitActBodyProg
         dsimp only [mkPermRt, prBase, prOffPermAct, prPermActBits, prW]
+        dsimp only [mkPermRt] at hpe
         simp only [pure_bind]
-        dsimp only [mkPermRt] at hpe_st had1
-        rw [clientState_bind, hpe_st, had1, clientState_bind]
-        rfl
-      refine ⟨trivial, ?_, ?_⟩
-      · unfold permInitActStepProg
-        simp only [pure_bind]
-        refine validProg_bind hpe_vp ?_
-        rw [hpe_st]
-        exact validProg_bind (validProg_writePacked hw hpa_w hk hpa_b) (validProg_pure _)
-      rw [hs1]
+        refine hpe.bind ?_
+        rw [hr1]
+        exact CostBoundedStep.writePackedGen hw hpa_w hk hpa_b
+      rw [hstep.clientState_eq]
       dsimp only
-      refine ⟨?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun a ha => ?_, hfr⟩
-      · unfold permInitActStepProg
-        simp only [pure_bind, clientResult_bind, StateTransitionSpec.clientResult_pure]
-      · by_cases heq : i = k
-        · subst heq
-          exact readPacked_writePacked_self _ _ _ _ _ (hbit_lt _)
-        · rw [readPacked_writePacked_of_ne hw t.mem heq _]
-          exact hact i (by omega)
-      · rw [readPacked_writePacked_disjoint hw hi hk (Or.inl (by omega))]
-        exact hqr i hi
-      · rw [readPacked_writePacked_disjoint hw hi hk (Or.inl (by omega))]
-        exact hvr i hi
-      · rw [writePacked_outside hw _ hk _ (by omega)]
-        exact hout a ha)
-    ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun i hi => (hq i hi).1,
-      fun i hi => (hv i hi).1, fun _ _ => rfl, rfl⟩
+      refine ⟨trivial, hstep.validProg, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_,
+        fun a ha => ?_, hfr⟩
+      · rcases eq_or_ne i k with rfl | hne
+        · exact readPacked_writePacked_self _ _ _ _ _ (hbit_lt _)
+        · exact (readPacked_writePacked_of_ne hw t.mem hne _).trans (hact i (by omega))
+      · exact (readPacked_writePacked_disjoint hw hi hk (Or.inl (by omega))).trans (hqr i hi)
+      · exact (readPacked_writePacked_disjoint hw hi hk (Or.inl (by omega))).trans (hvr i hi)
+      · exact (writePacked_outside hw _ hk _ (by omega)).trans (hout a ha)
   exact ⟨hact, hqr, hvr, hout, hfr, hvp⟩
 
 /-- The words `((running, curDest), (curQ, curV))` that `permInnerStepProg` carries for a chain
@@ -1677,162 +1457,43 @@ private theorem permInnerStep_spec {c U V w n_max base mode : ℕ}
   obtain ⟨running, curDest, curQ, curV, act, q, v⟩ := st
   obtain ⟨htm, hinv, hcd, hcq, hcv⟩ := hst
   have hw := henv.2.1
-  obtain ⟨_, _, _, _, _, hpa_w, hqk_w, hvk_w, _⟩ := perm_bounds henv
-  have hdisj := perm_seg_disjoint c U V w n_max
-  have h0_lt : 0 < 2 ^ (12 * logLogFactor n_max + 4) := Nat.two_pow_pos _
+  obtain ⟨⟨_, hstep⟩, _⟩ := permInnerStepProg_step (mode := mode)
+    (running := if running then 1 else 0) (curQ := curQ) (curV := curV) henv hcd (s := s)
+  have hst_eq : (Memory.spec 0).clientState s p = _ := hstep.clientState_eq
+  have hres_eq : (Memory.spec 0).clientResult s p = _ := hstep.clientResult_eq
   cases running with
   | false =>
-    have hs1 : (Memory.spec 0).clientState s p = s := by
-      dsimp only [p, permChainWord]; unfold permInnerStepProg
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_pure_comp, pure_bind]; rfl
-    have hr1 : (Memory.spec 0).clientResult s p = ((0, curDest), (curQ, curV)) := by
-      dsimp only [p, permChainWord]; unfold permInnerStepProg
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_pure_comp, pure_bind]; rfl
-    rw [hs1, hr1]
+    simp only [Bool.false_eq_true, ↓reduceIte] at hst_eq hres_eq
+    rw [hst_eq, hres_eq]
     exact ⟨rfl, ⟨htm, hinv, hcd, hcq, hcv⟩, rfl⟩
   | true =>
     have hpa_cd := htm.1 curDest hcd
     by_cases ha : act curDest = true
     · obtain ⟨_, ha0⟩ := hinv curDest ha
       obtain ⟨had2_eq, hdest_lt⟩ := heval curDest hcd s htm.2.2.2 ha0
-      obtain ⟨hpe_st, _, _⟩ := permEvalActDestProg_invariant (mode := mode) henv hcd (s := s)
-      dsimp only [mkPermRt] at hpe_st had2_eq
       have hpa1 : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
           s.mem curDest = 1 := by simpa [ha] using hpa_cd
-      set m1 := writePacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
-        s.mem curDest 0
-      set m2 := writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w m1 curDest curQ
-      set m3 := writePacked (base + offValWhp c U w n_max) (valBits V) w m2 curDest curV
-      have hs1 : (Memory.spec 0).clientState s p = { mem := m3, frontier := s.frontier } := by
-        dsimp only [p, permChainWord]; unfold permInnerStepProg
-        dsimp only [mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
-          prOffQuot, prOffVal, prOffPermAct]
-        simp only [pure_bind, ↓reduceIte, Nat.one_ne_zero]
-        rw [clientState_bind, clientState_readPackedGen, clientResult_readPackedGen]
-        simp only [hpa1, ↓reduceIte]
-        rw [clientState_bind, hpe_st,
-          clientState_bind, clientState_readPackedGen,
-          clientState_bind, clientState_readPackedGen,
-          clientState_bind, clientState_bind, clientState_bind]
-        rfl
-      have hr1 : (Memory.spec 0).clientResult s p =
-          ((1, dest curDest), (q curDest, v curDest)) := by
-        dsimp only [p, permChainWord]; unfold permInnerStepProg
-        dsimp only [mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
-          prOffQuot, prOffVal, prOffPermAct]
-        simp only [pure_bind, ↓reduceIte, Nat.one_ne_zero]
-        rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen]
-        simp only [hpa1, ↓reduceIte]
-        rw [clientResult_bind, hpe_st, had2_eq,
-          clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen,
-          clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen,
-          (htm.2.1 curDest hcd).1, (htm.2.2.1 curDest hcd).1,
-          clientResult_bind, clientResult_bind, clientResult_bind,
-          StateTransitionSpec.clientResult_pure]
-      have htm1 : PermTripleMem base c U V w n_max
-          (Function.update act curDest false)
-          (Function.update q curDest curQ)
-          (Function.update v curDest curV)
-          s₀.mem m3 := by
-        refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun a ha_out => ?_⟩
-        · dsimp only [m3, m2, m1]
-          rw [readPacked_writePacked_disjoint hw hi hcd (Or.inr (by omega)),
-            readPacked_writePacked_disjoint hw hi hcd (Or.inr (by omega))]
-          by_cases heq : i = curDest
-          · subst heq; simp [readPacked_writePacked_self _ _ _ _ _ h0_lt]
-          · rw [readPacked_writePacked_of_ne hw s.mem heq 0, Function.update_of_ne heq,
-              htm.1 i hi]
-        · dsimp only [m3, m2, m1]
-          rw [readPacked_writePacked_disjoint hw hi hcd (Or.inl (by omega))]
-          by_cases heq : i = curDest
-          · subst heq
-            simp [readPacked_writePacked_self _ _ _ _ _ hcq, hcq]
-          · rw [readPacked_writePacked_of_ne hw m1 heq curQ,
-              readPacked_writePacked_disjoint hw hi hcd (Or.inl (by omega)),
-              Function.update_of_ne heq]
-            exact htm.2.1 i hi
-        · dsimp only [m3, m2, m1]
-          by_cases heq : i = curDest
-          · subst heq
-            simp [readPacked_writePacked_self _ _ _ _ _ hcv, hcv]
-          · rw [readPacked_writePacked_of_ne hw m2 heq curV,
-              readPacked_writePacked_disjoint hw hi hcd (Or.inr (by omega)),
-              readPacked_writePacked_disjoint hw hi hcd (Or.inl (by omega)),
-              Function.update_of_ne heq]
-            exact htm.2.2.1 i hi
-        · dsimp only [m3, m2, m1]
-          rw [writePacked_outside hw _ hcd _ (by omega),
-            writePacked_outside hw _ hcd _ (by omega),
-            writePacked_outside hw _ hcd _ (by omega)]
-          exact htm.2.2.2 a ha_out
-      have hinv1 : ∀ i, Function.update act curDest false i = true →
-          i < n_max ∧ act₀ i = true := by
-        intro i hi
-        by_cases heq : i = curDest
-        · subst heq; simp at hi
-        · rw [Function.update_of_ne heq] at hi; exact hinv i hi
+      simp only [↓reduceIte, Nat.one_ne_zero, hpa1] at hst_eq hres_eq
       have hstep_p : permuteInnerStep dest (true, curDest, curQ, curV, act, q, v) =
           (true, dest curDest, q curDest, v curDest, Function.update act curDest false,
             Function.update q curDest curQ, Function.update v curDest curV) := by
         simp [permuteInnerStep, ha]
-      rw [hs1, hr1, hstep_p]
-      exact ⟨rfl, ⟨htm1, hinv1, hdest_lt, (htm.2.1 curDest hcd).2, (htm.2.2.1 curDest hcd).2⟩,
-        rfl⟩
-    · have haf : act curDest = false := by revert ha; cases act curDest <;> simp
+      rw [hst_eq, hres_eq, had2_eq, (htm.2.1 curDest hcd).1, (htm.2.2.1 curDest hcd).1, hstep_p]
+      refine ⟨rfl, ⟨((htm.writeAct hw hcd false).writeQuot hw hcd hcq).writeVal hw hcd hcv,
+        fun i hi => ?_, hdest_lt, (htm.2.1 curDest hcd).2, (htm.2.2.1 curDest hcd).2⟩, rfl⟩
+      rcases eq_or_ne i curDest with rfl | hne
+      · simp at hi
+      · exact hinv i (by rwa [Function.update_of_ne hne] at hi)
+    · have haf : act curDest = false := Bool.eq_false_iff.mpr ha
       have hpa0 : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
           s.mem curDest = 0 := by simpa [haf] using hpa_cd
-      set m2 := writePacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w
-        s.mem curDest curQ
-      set m3 := writePacked (base + offValWhp c U w n_max) (valBits V) w m2 curDest curV
-      have hs1 : (Memory.spec 0).clientState s p = { mem := m3, frontier := s.frontier } := by
-        dsimp only [p, permChainWord]; unfold permInnerStepProg
-        dsimp only [mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
-          prOffQuot, prOffVal, prOffPermAct]
-        simp only [pure_bind, ↓reduceIte, Nat.one_ne_zero]
-        rw [clientState_bind, clientState_readPackedGen, clientResult_readPackedGen]
-        simp only [hpa0, Nat.zero_ne_one, ↓reduceIte]
-        rw [clientState_bind, clientState_bind]
-        rfl
-      have hr1 : (Memory.spec 0).clientResult s p = ((0, curDest), (curQ, curV)) := by
-        dsimp only [p, permChainWord]; unfold permInnerStepProg
-        dsimp only [mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
-          prOffQuot, prOffVal, prOffPermAct]
-        simp only [pure_bind, ↓reduceIte, Nat.one_ne_zero]
-        rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen]
-        simp only [hpa0, Nat.zero_ne_one, ↓reduceIte]
-        rw [clientResult_bind, clientResult_bind, StateTransitionSpec.clientResult_pure]
-      have htm1 : PermTripleMem base c U V w n_max act
-          (Function.update q curDest curQ)
-          (Function.update v curDest curV)
-          s₀.mem m3 := by
-        refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun a ha_out => ?_⟩
-        · dsimp only [m3, m2]
-          rw [readPacked_writePacked_disjoint hw hi hcd (Or.inr (by omega)),
-            readPacked_writePacked_disjoint hw hi hcd (Or.inr (by omega))]
-          exact htm.1 i hi
-        · dsimp only [m3, m2]
-          rw [readPacked_writePacked_disjoint hw hi hcd (Or.inl (by omega))]
-          by_cases heq : i = curDest
-          · subst heq; simp [readPacked_writePacked_self _ _ _ _ _ hcq, hcq]
-          · rw [readPacked_writePacked_of_ne hw s.mem heq curQ, Function.update_of_ne heq]
-            exact htm.2.1 i hi
-        · dsimp only [m3, m2]
-          by_cases heq : i = curDest
-          · subst heq; simp [readPacked_writePacked_self _ _ _ _ _ hcv, hcv]
-          · rw [readPacked_writePacked_of_ne hw m2 heq curV,
-              readPacked_writePacked_disjoint hw hi hcd (Or.inr (by omega)),
-              Function.update_of_ne heq]
-            exact htm.2.2.1 i hi
-        · dsimp only [m3, m2]
-          rw [writePacked_outside hw _ hcd _ (by omega),
-            writePacked_outside hw _ hcd _ (by omega)]
-          exact htm.2.2.2 a ha_out
+      simp only [↓reduceIte, Nat.one_ne_zero, hpa0, Nat.zero_ne_one] at hst_eq hres_eq
       have hstep_p : permuteInnerStep dest (true, curDest, curQ, curV, act, q, v) =
           (false, curDest, curQ, curV, act,
             Function.update q curDest curQ, Function.update v curDest curV) := by
         simp [permuteInnerStep, haf]
-      rw [hs1, hr1, hstep_p]
-      exact ⟨rfl, ⟨htm1, hinv, hcd, hcq, hcv⟩, rfl⟩
+      rw [hst_eq, hres_eq, hstep_p]
+      exact ⟨rfl, ⟨(htm.writeQuot hw hcd hcq).writeVal hw hcd hcv, hinv, hcd, hcq, hcv⟩, rfl⟩
 
 /-- `k` steps of `permInnerLoopProg` perform `permuteInnerLoop dest k` on the packed arrays. -/
 private theorem permInnerLoop_spec {c U V w n_max base mode : ℕ}
@@ -1881,7 +1542,7 @@ private theorem permOuterLoop_spec {c U V w n_max base mode : ℕ}
     ∀ s₁ : Memory.State,
       PermTripleMem base c U V w n_max actInit qArr vArr s₀.mem s₁.mem →
       (∀ i, actInit i = true → i < n_max ∧ act₀ i = true) →
-      let prog := permOuterLoopProg (((prt, mode), 0), n_max)
+      let prog := forRangeFoldProg permOuterBodyProg (prt, mode) n_max ()
       let s' := (Memory.spec 0).clientState s₁ prog
       let fin := permuteOuterLoop n_max dest n_max (actInit, qArr, vArr)
       PermTripleMem base c U V w n_max fin.1 fin.2.1 fin.2.2 s₀.mem s'.mem ∧
@@ -1890,137 +1551,96 @@ private theorem permOuterLoop_spec {c U V w n_max base mode : ℕ}
       ValidProg w (base + largeSpaceWhp c U V w n_max) s₁ prog := by
   intro prt actInit s₁ htm₁ hinv₁
   have hw := henv.2.1
-  obtain ⟨_, _, _, _, _, hpa_w, hqk_w, hvk_w, _⟩ := perm_bounds henv
-  have hdisj := perm_seg_disjoint c U V w n_max
+  obtain ⟨_, _, _, _, _, hpa_w, _, _, _⟩ := perm_bounds henv
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
   have hq_b := seg_add_le (base := base) hseg.1
   have hv_b := seg_add_le (base := base) hseg.2.1
   have hpa_b := seg_add_le (base := base) hseg.2.2.1
-  have h0_lt : 0 < 2 ^ (12 * logLogFactor n_max + 4) := Nat.two_pow_pos _
-  unfold permOuterLoopProg
-  obtain ⟨-, hvp, -, htm', hinv', hfr'⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := permOuterStepProg) (d := (prt, mode))
-    (n := n_max) (safe := fun _ _ _ => True)
-    (fun k i t => i = k ∧
+  obtain ⟨-, hvp, htm', hinv', hfr'⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True)
+    (F := base + largeSpaceWhp c U V w n_max) (body := permOuterBodyProg) (env := (prt, mode))
+    (n := n_max) (init := ()) (s := s₁)
+    (fun k _ t =>
       PermTripleMem base c U V w n_max (permuteOuterLoop n_max dest k (actInit, qArr, vArr)).1
         (permuteOuterLoop n_max dest k (actInit, qArr, vArr)).2.1
         (permuteOuterLoop n_max dest k (actInit, qArr, vArr)).2.2 s₀.mem t.mem ∧
       (∀ i, (permuteOuterLoop n_max dest k (actInit, qArr, vArr)).1 i = true →
         i < n_max ∧ act₀ i = true) ∧
       t.frontier = s₁.frontier)
-    (fun k₀ hk_lt a s ⟨ha, htm, hinv, hfr⟩ => by
-      subst a
+    ⟨htm₁, hinv₁, rfl⟩
+    fun k₀ hk_lt _ s ⟨htm, hinv, hfr⟩ => by
       set cur := permuteOuterLoop n_max dest k₀ (actInit, qArr, vArr)
       rcases hcur : cur with ⟨act, q, v⟩
       rw [hcur] at htm hinv
-      set p1 := permOuterStepProg ((prt, mode), k₀)
-      have hr1 : (Memory.spec 0).clientResult s p1 = k₀ + 1 := by
-        dsimp only [p1]; unfold permOuterStepProg
-        simp only [pure_bind, clientResult_bind]
-        split_ifs <;> simp only [clientResult_bind, StateTransitionSpec.clientResult_pure]
       have hpa_k := htm.1 k₀ hk_lt
       by_cases ha : act k₀ = true
       · obtain ⟨_, ha0⟩ := hinv k₀ ha
         obtain ⟨had2_eq, hdest_lt⟩ := heval k₀ hk_lt s htm.2.2.2 ha0
-        obtain ⟨hpe_st, _, hpe_vp⟩ :=
-          permEvalActDestProg_invariant (mode := mode) henv hk_lt (s := s)
-        dsimp only [mkPermRt] at hpe_st had2_eq
+        obtain ⟨r_pe, C_pe, hpe, _⟩ :=
+          permEvalActDestProg_step (mode := mode) (x := k₀) henv (s := s)
+        have hr2 : r_pe.2 = dest k₀ := hpe.clientResult_eq ▸ had2_eq
         have hpa1 : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
             s.mem k₀ = 1 := by simpa [ha] using hpa_k
-        set m_clr := writePacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
-          s.mem k₀ 0
-        set s_clr : Memory.State := { mem := m_clr, frontier := s.frontier }
-        have htm_clr : PermTripleMem base c U V w n_max (Function.update act k₀ false) q v
-            s₀.mem s_clr.mem := by
-          refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun a ha_out => ?_⟩
-          · dsimp only [s_clr, m_clr]
-            by_cases heq : i = k₀
-            · subst heq; simp [readPacked_writePacked_self _ _ _ _ _ h0_lt]
-            · rw [readPacked_writePacked_of_ne hw s.mem heq, Function.update_of_ne heq,
-                htm.1 i hi]
-          · dsimp only [s_clr, m_clr]
-            rw [readPacked_writePacked_disjoint hw hi hk_lt (Or.inl (by omega))]
-            exact htm.2.1 i hi
-          · dsimp only [s_clr, m_clr]
-            rw [readPacked_writePacked_disjoint hw hi hk_lt (Or.inl (by omega))]
-            exact htm.2.2.1 i hi
-          · dsimp only [s_clr, m_clr]
-            rw [writePacked_outside hw _ hk_lt _ (by omega)]
-            exact htm.2.2.2 a ha_out
+        set s_clr : Memory.State :=
+          { mem := writePacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
+              s.mem k₀ 0
+            frontier := s.frontier }
         have hinv_clr : ∀ i, Function.update act k₀ false i = true →
-            i < n_max ∧ act₀ i = true := by
-          intro i hi
-          by_cases heq : i = k₀
-          · subst heq; simp at hi
-          · rw [Function.update_of_ne heq] at hi; exact hinv i hi
+            i < n_max ∧ act₀ i = true := fun i hi => by
+          rcases eq_or_ne i k₀ with rfl | hne
+          · simp at hi
+          · exact hinv i (by rwa [Function.update_of_ne hne] at hi)
         obtain ⟨⟨htm_in, hinv_in, -⟩, hf_in⟩ := permInnerLoop_spec (mode := mode) henv heval n_max
           (true, dest k₀, q k₀, v k₀, Function.update act k₀ false, q, v) s_clr
-          ⟨htm_clr, hinv_clr, hdest_lt, (htm.2.1 k₀ hk_lt).2, (htm.2.2.1 k₀ hk_lt).2⟩
+          ⟨htm.writeAct hw hk_lt false, hinv_clr, hdest_lt, (htm.2.1 k₀ hk_lt).2,
+            (htm.2.2.1 k₀ hk_lt).2⟩
         have hvp_in := (permInnerLoop_safe_and_valid (mode := mode) henv n_max
           ((1, dest k₀), (q k₀, v k₀)) s_clr hdest_lt).2.2
         set s_in := (Memory.spec 0).clientState s_clr
           (permInnerLoopProg (((prt, mode), ((1, dest k₀), (q k₀, v k₀))), n_max))
-        have hs1 : (Memory.spec 0).clientState s p1 = s_in := by
-          dsimp only [p1]; unfold permOuterStepProg
+        set C_in := memoryCost
+          (permInnerLoopProg (((prt, mode), ((1, dest k₀), (q k₀, v k₀))), n_max)) s_clr
+        have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+            (permOuterBodyProg (((prt, mode), k₀), ())) s_in ()
+            (2 + (C_pe + (2 + (2 + (4 + (C_in + 0)))))) := by
+          unfold permOuterBodyProg
           dsimp only [prt, mkPermRt, prBase, prW, prNMax, prQuotBits, prValBits, prPermActBits,
             prOffQuot, prOffVal, prOffPermAct]
+          dsimp only [mkPermRt] at hpe hvp_in
           simp only [pure_bind]
-          rw [clientState_bind, clientState_readPackedGen, clientResult_readPackedGen]
-          simp only [hpa1, ↓reduceIte]
-          rw [clientState_bind, hpe_st, had2_eq,
-            clientState_bind, clientState_readPackedGen, clientResult_readPackedGen,
-            clientState_bind, clientState_readPackedGen, clientResult_readPackedGen,
-            (htm.2.1 k₀ hk_lt).1, (htm.2.2.1 k₀ hk_lt).1,
-            clientState_bind, clientState_bind]
-          rfl
+          refine (CostBoundedStep.readPackedGen hw hk_lt hpa_b hpa1).bind <|
+            .if_pos rfl <| hpe.bind <|
+            (CostBoundedStep.readPackedGen hw hk_lt hq_b (htm.2.1 k₀ hk_lt).1).bind <|
+            (CostBoundedStep.readPackedGen hw hk_lt hv_b (htm.2.2.1 k₀ hk_lt).1).bind <|
+            (CostBoundedStep.writePackedGen hw hpa_w hk_lt hpa_b).bind ?_
+          rw [hr2]
+          exact (CostBoundedStep.mk (C := C_in) rfl rfl le_rfl hvp_in).bind (.pure _ _)
         have hstep_cur : permuteOuterLoop n_max dest (k₀ + 1) (actInit, qArr, vArr) =
             (let (_, _, _, _, act', q', v') :=
                permuteInnerLoop dest n_max
                  (true, dest k₀, q k₀, v k₀, Function.update act k₀ false, q, v)
              (act', q', v')) := by
           change permuteOuterStep n_max dest k₀ cur = _
-          rw [hcur]
-          simp [permuteOuterStep, ha]
-        refine ⟨trivial, ?_, ?_⟩
-        · dsimp only [p1]; unfold permOuterStepProg
+          rw [hcur]; simp [permuteOuterStep, ha]
+        rw [hstep.clientState_eq, hstep_cur]
+        exact ⟨trivial, hstep.validProg, htm_in, hinv_in, hf_in.trans hfr⟩
+      · have haf : act k₀ = false := Bool.eq_false_iff.mpr ha
+        have hpa0 : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
+            s.mem k₀ = 0 := by simpa [haf] using hpa_k
+        have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+            (permOuterBodyProg (((prt, mode), k₀), ())) s () (2 + 0) := by
+          unfold permOuterBodyProg
           dsimp only [prt, mkPermRt, prBase, prW, prNMax, prQuotBits, prValBits, prPermActBits,
             prOffQuot, prOffVal, prOffPermAct]
           simp only [pure_bind]
-          refine validProg_bind (validProg_readPacked hw hk_lt hpa_b) ?_
-          rw [clientState_readPackedGen, clientResult_readPackedGen]
-          simp only [hpa1, ↓reduceIte]
-          dsimp only [mkPermRt] at hpe_vp hvp_in
-          refine validProg_bind hpe_vp ?_
-          rw [hpe_st, had2_eq]
-          refine validProg_bind (validProg_readPacked hw hk_lt hq_b) ?_
-          rw [clientState_readPackedGen, clientResult_readPackedGen, (htm.2.1 k₀ hk_lt).1]
-          refine validProg_bind (validProg_readPacked hw hk_lt hv_b) ?_
-          rw [clientState_readPackedGen, clientResult_readPackedGen, (htm.2.2.1 k₀ hk_lt).1]
-          refine validProg_bind (validProg_writePacked hw hpa_w hk_lt hpa_b) ?_
-          exact validProg_bind hvp_in (validProg_pure _)
-        rw [hs1, hr1, hstep_cur]
-        exact ⟨rfl, htm_in, hinv_in, hf_in.trans hfr⟩
-      · have haf : act k₀ = false := by revert ha; cases act k₀ <;> simp
-        have hpa0 : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
-            s.mem k₀ = 0 := by simpa [haf] using hpa_k
+          exact (CostBoundedStep.readPackedGen hw hk_lt hpa_b hpa0).bind
+            (.if_neg Nat.zero_ne_one (.pure s ()))
         have hstep_cur : permuteOuterLoop n_max dest (k₀ + 1) (actInit, qArr, vArr) =
             (act, q, v) := by
           change permuteOuterStep n_max dest k₀ cur = _
-          rw [hcur]
-          simp [permuteOuterStep, haf]
-        dsimp only [p1]; unfold permOuterStepProg
-        dsimp only [prt, mkPermRt, prBase, prW, prNMax, prQuotBits, prValBits, prPermActBits,
-          prOffQuot, prOffVal, prOffPermAct]
-        simp only [pure_bind]
-        refine ⟨trivial, validProg_bind (validProg_readPacked hw hk_lt hpa_b) ?_, ?_⟩
-        · rw [clientState_readPackedGen, clientResult_readPackedGen]
-          simp only [hpa0, Nat.zero_ne_one, ↓reduceIte]
-          exact validProg_pure _
-        rw [clientState_bind, clientResult_bind, clientState_readPackedGen,
-          clientResult_readPackedGen, hstep_cur]
-        simp only [hpa0, Nat.zero_ne_one, ↓reduceIte]
-        exact ⟨rfl, htm, hinv, hfr⟩)
-    ⟨rfl, htm₁, hinv₁, rfl⟩
+          rw [hcur]; simp [permuteOuterStep, haf]
+        rw [hstep.clientState_eq, hstep_cur]
+        exact ⟨trivial, hstep.validProg, htm, hinv, hfr⟩
   exact ⟨htm', hinv', hfr', hvp⟩
 
 /-- Exact memory specification of `permuteByTargetProg`: rearranges `offQuotWhp` and `offValWhp`
@@ -2058,7 +1678,8 @@ theorem permuteByTargetProg_spec {c U V w n_max base mode : ℕ}
   set prt := mkPermRt c U V w n_max base
   obtain ⟨hia_a, hia_q, hia_v, hia_o, hia_f, hia_vp⟩ := permInitActLoop_spec (mode := mode) henv
     hq hv (fun x hx s' hout => (heval x hx s' hout).1)
-  set s1 := (Memory.spec 0).clientState s (permInitActLoopProg (((prt, mode), 0), n_max))
+  set s1 := (Memory.spec 0).clientState s
+    (forRangeFoldProg permInitActBodyProg (prt, mode) n_max ())
   let actInit : ℕ → Bool := fun i => decide (i < n_max) && act₀ i
   have htm1 : PermTripleMem base c U V w n_max actInit qArr vArr s.mem s1.mem := by
     refine ⟨fun i hi => ?_, fun i hi => ⟨hia_q i hi, (hq i hi).2⟩,
@@ -2072,33 +1693,28 @@ theorem permuteByTargetProg_spec {c U V w n_max base mode : ℕ}
     simpa only [Bool.and_eq_true, decide_eq_true_eq] using hi
   obtain ⟨hol_tm, _, hol_f, hol_vp⟩ := permOuterLoop_spec (mode := mode) (qArr := qArr)
     (vArr := vArr) henv (fun x hx s' hout ha0 => (heval x hx s' hout).2 ha0) s1 htm1 hinv1
-  set s2 := (Memory.spec 0).clientState s1 (permOuterLoopProg (((prt, mode), 0), n_max))
-  have hst_eq : (Memory.spec 0).clientState s (permuteByTargetProg (prt, mode)) = s2 := by
+  set s2 := (Memory.spec 0).clientState s1 (forRangeFoldProg permOuterBodyProg (prt, mode) n_max ())
+  obtain ⟨_, hrun⟩ : ∃ C, CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+      (permuteByTargetProg (prt, mode)) s2 () C := by
     unfold permuteByTargetProg
     have hN : prNMax prt = n_max := rfl
     simp only [pure_bind, hN]
-    rw [clientState_bind, clientState_bind]
-    rfl
-  refine ⟨fun i hi => ?_, fun a ha => ?_, ?_, ?_⟩
-  · rw [hst_eq]
-    exact ⟨(hol_tm.2.1 i hi).1, (hol_tm.2.2.1 i hi).1⟩
-  · rw [hst_eq]; exact hol_tm.2.2.2 a ha
-  · rw [hst_eq, hol_f, hia_f]
-  · unfold permuteByTargetProg
-    have hN : prNMax prt = n_max := rfl
-    simp only [pure_bind, hN]
-    refine validProg_bind hia_vp ?_
-    exact validProg_bind hol_vp (validProg_pure _)
+    exact ⟨_, (CostBoundedStep.mk rfl rfl le_rfl hia_vp).bind
+      (CostBoundedStep.mk rfl rfl le_rfl hol_vp)⟩
+  dsimp only
+  rw [hrun.clientState_eq]
+  exact ⟨fun i hi => ⟨(hol_tm.2.1 i hi).1, (hol_tm.2.2.1 i hi).1⟩, hol_tm.2.2.2,
+    hol_f.trans hia_f, hrun.validProg⟩
 
 end PermuteSpec
 
 /-! ## Section 3: `fastToCsrGenProg` (`FastMemRep → CsrMemRep`) -/
 
-/-- Step computing `fbStart[b + 1] := acc + bktCount[b]` (`d = (prt, (b, acc))`). -/
-@[irreducible] private def fbPrefixStepProg (d : PermRt × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
-  let prt := d.1
-  let b ← pure d.2.1
-  let acc ← pure d.2.2
+/-- Step computing `fbStart[b + 1] := acc + bktCount[b]` (`d = ((prt, b), acc)`). -/
+@[irreducible] private def fbPrefixBodyProg (d : (PermRt × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let prt := d.1.1
+  let b ← pure d.1.2
+  let acc ← pure d.2
   let base ← pure (prBase prt)
   let w ← pure (prW prt)
   let nMax ← pure (prNMax prt)
@@ -2115,32 +1731,32 @@ end PermuteSpec
     else pure nMax
   let b1 ← pure (b + one_v)
   writePackedGenProg ((((base, offFb), (gBits, w)), b1), acc1)
-  pure (b1, acc1)
+  pure acc1
 
-private theorem memoryCost_fbPrefixStep_pos (d : PermRt × (ℕ × ℕ)) (s : Memory.State) :
-    0 < memoryCost (fbPrefixStepProg d) s := by
-  unfold fbPrefixStepProg
+private theorem memoryCost_fbPrefixBody_pos (d : (PermRt × ℕ) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (fbPrefixBodyProg d) s := by
+  unfold fbPrefixBodyProg
   simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 0 < 2 + _
+  change 1 ≤ 2 + _
   omega
 
-/-- Precondition for `fbPrefixStepProg`. -/
-private def FbPrefixStepPre (w : ℕ) (d : PermRt × (ℕ × ℕ)) (_s : Memory.State) : Prop :=
-  PermRtEnvGen w d.1 ∧ d.2.1 < prM d.1
+/-- Precondition for `fbPrefixBodyProg`. -/
+private def FbPrefixBodyPre (w : ℕ) (d : (PermRt × ℕ) × ℕ) (_s : Memory.State) : Prop :=
+  PermRtEnvGen w d.1.1 ∧ d.1.2 < prM d.1.1
 
-private theorem realizes_fbPrefixStep :
-    Realizes .exact fbPrefixStepProg
-      (WordEncoding.encode (α := PermRt × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      FbPrefixStepPre
+private theorem realizes_fbPrefixBody :
+    Realizes .exact fbPrefixBodyProg
+      (WordEncoding.encode (α := (PermRt × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      FbPrefixBodyPre
       (fun _ _ => 0) := by
-  unfold fbPrefixStepProg
+  unfold fbPrefixBodyProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals (
-    rcases d with ⟨prt, b, acc⟩
+    rcases d with ⟨⟨prt, b⟩, acc⟩
     clear hwords hmem
-    dsimp only [FbPrefixStepPre] at h
+    dsimp only [FbPrefixBodyPre] at h
     obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_prt⟩, hb_lt⟩ := h
     have hw_eq := henv.2.2.1
     subst hw_eq
@@ -2157,39 +1773,6 @@ private theorem realizes_fbPrefixStep :
     | (apply to_true_exists (w := w); refine henv.fbStart_safe ?_; omega)
   )
 
-/-- `iterate` wrapper computing `offFbStart[1 .. M]`. -/
-@[irreducible] private def fbPrefixLoopProg (p : (PermRt × (ℕ × ℕ)) × ℕ) : Memory.Prog (ℕ × ℕ) :=
-  iterate fbPrefixStepProg p.1.1 p.2 p.1.2
-
-private theorem realizes_fbPrefixLoop :
-    Realizes .exact fbPrefixLoopProg
-      (WordEncoding.encode (α := (PermRt × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w p s => iterationSafe fbPrefixStepProg FbPrefixStepPre w p.1.1 p.2 p.1.2 s)
-      (fun _ _ => 0) := by
-  unfold fbPrefixLoopProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := PermRt))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_fbPrefixStep
-    memoryCost_fbPrefixStep_pos
-
-private theorem fbPrefixLoop_safe {c U V w n_max base : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) :
-    let prt := mkPermRt c U V w n_max base
-    ∀ rem b₀ acc (s : Memory.State),
-      b₀ + rem ≤ numBucketsWhp n_max →
-      iterationSafe fbPrefixStepProg FbPrefixStepPre w prt rem (b₀, acc) s := by
-  intro prt rem b₀ acc s hle
-  refine iterationSafe_of_stepInv _ _ _ _ (fun j p _ => p.1 + j ≤ numBucketsWhp n_max)
-    (fun j p t (h : p.1 + (j + 1) ≤ _) => ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩,
-      show p.1 < numBucketsWhp n_max by omega⟩, ?_⟩) hle
-  show _ + j ≤ _
-  obtain ⟨b, acc⟩ := p
-  unfold fbPrefixStepProg
-  simp only [pure_bind, clientResult_bind]
-  split_ifs <;> simp only [clientResult_bind, StateTransitionSpec.clientResult_pure] <;> omega
-
 /-- Convert `FastMemRep` in place to `CsrMemRep` (`d = (cp, base)`). -/
 @[irreducible] def fastToCsrGenProg (d : WhpCoreParams × ℕ) : Memory.Prog Unit := do
   let prt ← mkPermRtGenProg d
@@ -2197,7 +1780,7 @@ private theorem fbPrefixLoop_safe {c U V w n_max base : ℕ}
   let one_v ← pure 1
   let two_v ← pure 2
   writePackedGenProg ((((prBase prt, prOffFbStart prt), (prGBits prt, prW prt)), zero_v), zero_v)
-  let _ ← fbPrefixLoopProg ((prt, (zero_v, zero_v)), prM prt)
+  let _ ← forRangeFoldProg fbPrefixBodyProg prt (prM prt) zero_v
   permuteByTargetProg (prt, one_v)
   Memory.write (prBase prt) two_v
 
@@ -2207,9 +1790,9 @@ theorem realizes_fastToCsrGen :
       (WordEncoding.encode (α := Unit))
       (fun w d _ => WhpLargeEnvGen w d.1 d.2)
       (fun _ _ => 0) := by
+  have hFb := realizes_forRangeFoldProg realizes_fbPrefixBody memoryCost_fbPrefixBody_pos
   unfold fastToCsrGenProg
-  realize [realizes_mkPermRtGen, realizes_writePackedGen, realizes_fbPrefixLoop,
-      realizes_permuteByTarget]
+  realize [realizes_mkPermRtGen, realizes_writePackedGen, hFb, realizes_permuteByTarget]
   all_goals (
     rcases d with ⟨cp, base⟩
     clear hwords hmem
@@ -2225,7 +1808,8 @@ theorem realizes_fastToCsrGen :
     | exact henv.fits_const (by decide)
     | (have := henv.fits_hdr_addr (off := 0) (by decide); simpa using this)
     | exact henv.fbStart_safe (idx := 0) (by positivity)
-    | exact fbPrefixLoop_safe henv (numBucketsWhp n_max) 0 0 _ (by omega)
+    | exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial fun k hk _ _ _ =>
+        ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk⟩, trivial⟩
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
   )
 
@@ -2242,7 +1826,7 @@ private theorem fbPrefixLoop_spec {c U V w n_max base : ℕ} {bktCount : ℕ →
       readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem 0 = fb 0 →
       (∀ a, (a < base + offFbStart c U V w n_max ∨ base + offBackPtr c U V w n_max ≤ a) →
         s.mem a = s₀.mem a) →
-      let prog := fbPrefixLoopProg ((prt, (0, fb 0)), M)
+      let prog := forRangeFoldProg fbPrefixBodyProg prt M (fb 0)
       let s' := (Memory.spec 0).clientState s prog
       (∀ x ≤ M,
         readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s'.mem x = fb x) ∧
@@ -2259,17 +1843,18 @@ private theorem fbPrefixLoop_spec {c U V w n_max base : ℕ} {bktCount : ℕ →
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hfb_end : offFbStart c U V w n_max +
       packedWords (M + 1) (globalPtrBits n_max) w = offBackPtr c U V w n_max := rfl
-  unfold fbPrefixLoopProg
-  obtain ⟨-, hvp, -, hfb', hout', hfr⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := fbPrefixStepProg) (d := prt) (n := M)
+  obtain ⟨-, hvp, -, hfb', hout', hfr⟩ := validProg_forRangeFold_of_inv (w := w)
     (safe := fun _ _ _ => True)
-    (fun k p t => p = (k, fb k) ∧
+    (F := base + largeSpaceWhp c U V w n_max) (body := fbPrefixBodyProg) (env := prt) (n := M)
+    (init := fb 0) (s := s)
+    (fun k acc t => acc = fb k ∧
       (∀ x ≤ k, readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem x =
         fb x) ∧
       (∀ a, (a < base + offFbStart c U V w n_max ∨ base + offBackPtr c U V w n_max ≤ a) →
         t.mem a = s₀.mem a) ∧
       t.frontier = s.frontier)
-    (fun b₀ hb_lt _ t ⟨hp, hfb, hout, hfr⟩ => by
+    ⟨rfl, fun x hx => by rwa [Nat.le_zero.1 hx], hout, rfl⟩
+    fun b₀ hb_lt _ t ⟨hp, hfb, hout, hfr⟩ => by
       subst hp
       have hfb_next_eq : fb (b₀ + 1) = fb b₀ + bktCount b₀ := by
         dsimp only [fb, buildFbStart]
@@ -2281,36 +1866,32 @@ private theorem fbPrefixLoop_spec {c U V w n_max base : ℕ} {bktCount : ℕ →
         rw [readPacked_congr hw (hidx := show 16 * b₀ < 16 * M by omega)
           (fun a ⟨ha1, ha2⟩ => hout a (Or.inl (by omega)))]
         exact hbm b₀ hb_lt
-      have hfb1 : ∀ v, v = fb (b₀ + 1) → ∀ x ≤ b₀ + 1,
-          readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w
-            (writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem
-              (b₀ + 1) v) x = fb x := by
-        rintro v rfl x hx
-        by_cases heq : x = b₀ + 1
-        · subst heq
-          exact readPacked_writePacked_self _ _ _ _ _
-            (lt_two_pow_globalPtrBits_of_le_n_max hfb1_le)
-        · rw [readPacked_writePacked_of_ne hw t.mem heq (fb (b₀ + 1))]
-          exact hfb x (by omega)
-      have hout1 : ∀ v a,
-          (a < base + offFbStart c U V w n_max ∨ base + offBackPtr c U V w n_max ≤ a) →
-          writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem
-            (b₀ + 1) v a = s₀.mem a := fun v a ha => by
-        rw [writePacked_outside hw _ (by omega : b₀ + 1 < M + 1) _ (by omega)]
-        exact hout a ha
-      unfold fbPrefixStepProg
-      dsimp only [prt, mkPermRt, prBase, prW, prNMax, prGBits, prOffBktMeta, prOffFbStart]
-      simp only [pure_bind]
-      refine ⟨trivial, validProg_bind (validProg_readPacked hw (by omega) hbm_b) ?_, ?_⟩
-      · rw [clientState_readPackedGen, clientResult_readPackedGen, hcnt_s]
-        split_ifs <;>
-          exact validProg_bind (validProg_writePacked hw hg_w (by omega) hfb_b) (validProg_pure _)
-      · rw [clientState_bind, clientResult_bind, clientState_readPackedGen,
-          clientResult_readPackedGen, hcnt_s]
-        split_ifs <;>
-          simp only [clientResult_bind, clientResult_pure_whp] <;>
-          refine ⟨Prod.ext rfl ?_, hfb1 _ ?_, hout1 _, hfr⟩ <;> omega)
-    ⟨rfl, fun x hx => by rwa [Nat.le_zero.1 hx], hout, rfl⟩
+      have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
+          (fbPrefixBodyProg ((prt, b₀), fb b₀))
+          { mem := writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem
+              (b₀ + 1) (fb (b₀ + 1))
+            frontier := t.frontier } (fb (b₀ + 1)) (2 + (4 + 0)) := by
+        unfold fbPrefixBodyProg
+        dsimp only [prt, mkPermRt, prBase, prW, prNMax, prGBits, prOffBktMeta, prOffFbStart]
+        simp only [pure_bind]
+        have hwr := (CostBoundedStep.writePackedGen (s := t) (v := fb (b₀ + 1)) hw hg_w
+          (show b₀ + 1 < numBucketsWhp n_max + 1 by omega) hfb_b).bind
+          (g := fun _ => pure (fb (b₀ + 1))) (.pure _ _)
+        refine (CostBoundedStep.readPackedGen hw (by omega) hbm_b hcnt_s).bind ?_
+        split_ifs
+        · omega
+        · rwa [← hfb_next_eq]
+        · have hn : fb (b₀ + 1) = n_max := by omega
+          rw [hn] at hwr ⊢
+          exact hwr
+      rw [hstep.clientState_eq, hstep.clientResult_eq]
+      dsimp only
+      refine ⟨trivial, hstep.validProg, rfl, fun x hx => ?_, fun a ha => ?_, hfr⟩
+      · rcases eq_or_ne x (b₀ + 1) with rfl | hne
+        · exact readPacked_writePacked_self _ _ _ _ _ (lt_two_pow_globalPtrBits_of_le_n_max hfb1_le)
+        · exact (readPacked_writePacked_of_ne hw t.mem hne _).trans (hfb x (by omega))
+      · exact (writePacked_outside hw _ (by omega : b₀ + 1 < M + 1) _ (by omega)).trans
+          (hout a ha)
   exact ⟨hfb', hout', hfr, hvp⟩
 
 /-- In mode `1` (`fastToCsr`), `permEvalActDestProg` returns `(1, fastToCsrDest n_max fs x)` on the
@@ -2332,29 +1913,61 @@ private theorem clientResult_permEvalActDestProg_one {c U V w n_max base x : ℕ
       buildFbStart (numBucketsWhp n_max) fs.bktCount b + fs.bktCount b ≤ n_max) :
     (Memory.spec 0).clientResult s (permEvalActDestProg ((mkPermRt c U V w n_max base, 1), x)) =
       if fastToCsrAct n_max fs x then (1, fastToCsrDest n_max fs x) else (0, 0) := by
-  have hcs : ∀ y t, (Memory.spec 0).clientState t (readPackedGenProg y) = t := fun _ _ => rfl
   unfold permEvalActDestProg
   dsimp only [mkPermRt, prBase, prW, prNMax, prM, prCF, prCB, prFrontTotal, prPoolSize, prGBits,
     prOffBktMeta, prOffFbStart, prOffBackPtr, prOffPoolOwner]
-  simp only [fastToCsrAct, fastToCsrDest, Bool.ite_eq_true_distrib, decide_eq_true_eq,
-    Bool.false_eq_true, pure_bind, ↓reduceIte, prog_clientResult_ite, clientResult_bind, hcs,
-    clientResult_readPackedGen, StateTransitionSpec.clientResult_pure]
+  simp only [pure_bind, ↓reduceIte]
+  unfold fastToCsrAct fastToCsrDest
   by_cases hft : x < numBucketsWhp n_max * capFrontWhp n_max
-  · by_cases hb : 0 < capFrontWhp n_max ∧ x / capFrontWhp n_max < numBucketsWhp n_max
-    · rw [hbm _ hb.2, hfb _ hb.2]
-      have := hcnt _ hb.2
-      split_ifs <;> first | rfl | omega
-    · rcases not_and_or.mp hb with h | h <;> simp [hft, h]
-  · by_cases hps : x - numBucketsWhp n_max * capFrontWhp n_max < poolSizeWhp n_max ∧
-        0 < capBackWhp n_max
-    · rw [hpo _ hps.1]
-      by_cases hb : fs.poolOwner (x - numBucketsWhp n_max * capFrontWhp n_max) /
-          capBackWhp n_max < numBucketsWhp n_max
-      · rw [hbm _ hb, hfb _ hb, hbp _ hb _ (Nat.mod_lt _ hps.2)]
-        have := hcnt _ hb
-        split_ifs <;> first | rfl | omega | (congr 1; omega)
-      · simp [hft, hps, hb]
-    · rcases not_and_or.mp hps with h | h <;> simp [hft, h]
+  · simp only [hft, ↓reduceIte]
+    by_cases hcf : 0 < capFrontWhp n_max
+    · simp only [hcf, ↓reduceIte]
+      by_cases hb : x / capFrontWhp n_max < numBucketsWhp n_max
+      · simp only [hb, ↓reduceIte]
+        rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen, hbm _ hb]
+        by_cases hloc : x % capFrontWhp n_max < fs.bktCount (x / capFrontWhp n_max)
+        · simp only [hloc, ↓reduceIte]
+          rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen, hfb _ hb]
+          have := hcnt _ hb
+          rw [ite_eq_left (by omega), ite_eq_left (by omega)]
+          rfl
+        · simp [clientResult_pure_whp, hloc]
+      · simp [clientResult_pure_whp, hb]
+    · simp [clientResult_pure_whp, hcf]
+  · simp only [hft, ↓reduceIte]
+    set pIdx := x - numBucketsWhp n_max * capFrontWhp n_max
+    by_cases hps : pIdx < poolSizeWhp n_max
+    · simp only [hps, ↓reduceIte]
+      by_cases hcb : 0 < capBackWhp n_max
+      · simp only [hcb, ↓reduceIte]
+        rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen, hpo _ hps]
+        set b := fs.poolOwner pIdx / capBackWhp n_max
+        set k := fs.poolOwner pIdx % capBackWhp n_max
+        by_cases hb : b < numBucketsWhp n_max
+        · simp only [hb, ↓reduceIte]
+          rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen, hbm _ hb]
+          have := hcnt _ hb
+          rw [ite_eq_right (by omega : ¬n_max < fs.bktCount b)]
+          by_cases hcf : capFrontWhp n_max < fs.bktCount b
+          · simp only [hcf, ↓reduceIte]
+            by_cases hk : k < fs.bktCount b - capFrontWhp n_max
+            · simp only [hk, ↓reduceIte]
+              rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen,
+                hbp _ hb k (Nat.mod_lt _ hcb)]
+              by_cases heq : fs.backPtr b k = pIdx
+              · have hlt : capFrontWhp n_max + k < fs.bktCount b := by omega
+                simp only [heq, hlt, ↓reduceIte, and_self, decide_true]
+                rw [clientResult_bind, clientState_readPackedGen, clientResult_readPackedGen,
+                  hfb _ hb, ite_eq_left (by omega), ite_eq_left (by omega)]
+                simp only [clientResult_pure_whp, Nat.add_assoc]
+              · simp [clientResult_pure_whp, heq]
+            · have hk' : ¬(capFrontWhp n_max + k < fs.bktCount b) := by omega
+              simp [clientResult_pure_whp, hk, hk']
+          · have hk' : ¬(capFrontWhp n_max + k < fs.bktCount b) := by omega
+            simp [clientResult_pure_whp, hcf, hk']
+        · simp [clientResult_pure_whp, hb]
+      · simp [clientResult_pure_whp, hcb]
+    · simp [clientResult_pure_whp, hps]
 
 /-- Exact specification of `fastToCsrGenProg`: converts any valid `FastMemRep` into `CsrMemRep` for
 `fastToCsr n_max fs` while preserving `SeedWhpMemRep` and leaving memory outside
@@ -2390,9 +2003,11 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hls_end : offLocState c U V w n_max +
       packedWords (M * totalLocalCoordsWhp n_max) 2 w = offBktMeta c U V w n_max := rfl
-  have hpo_ge : offBackPtr c U V w n_max ≤ offPoolOwner c U V w n_max := by
-    unfold offPoolOwner offPoolFreeStack offBackAux; omega
+  have hpo_ge : offBackPtr c U V w n_max ≤ offPoolOwner c U V w n_max := by wram_omega
   have hdisj := perm_seg_disjoint c U V w n_max
+  have ⟨hrep_qv, hrep_bm, hrep_bp, hrep_pool⟩ :=
+    let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hqv, _, hbm, hbp, hpool, _⟩ := hrep
+    (⟨hqv, hbm, hbp, hpool⟩ : _ ∧ _ ∧ _ ∧ _)
   -- Stage 1: `fbStart[0] := 0`, then the prefix-sum loop fills `fbStart[1 .. M]`.
   set s0 : Memory.State :=
     { mem := writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem 0 0
@@ -2400,22 +2015,22 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   have hbm_rep : ∀ b < M,
       readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem (16 * b) =
         fs.bktCount b := fun b hb => by
-    simpa only [Nat.add_zero] using (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb).1
+    simpa only [Nat.add_zero] using (hrep_bm b hb).1
   obtain ⟨hfb_all, hout_fb, hf_fb, hvp_fb⟩ := fbPrefixLoop_spec henv hbm_rep hfb_le_n s0
     (readPacked_writePacked_self _ _ _ _ _ (Nat.two_pow_pos _))
     (fun a ha => writePacked_outside hw _ (show 0 < M + 1 by omega) _ (by omega))
-  set s_fb := (Memory.spec 0).clientState s0 (fbPrefixLoopProg ((prt, (0, fb 0)), M))
+  set s_fb := (Memory.spec 0).clientState s0 (forRangeFoldProg fbPrefixBodyProg prt M (fb 0))
   -- Stage 2: permute the slots of the untouched `(q, v)` arrays to their CSR positions.
   have hq_sfb : ∀ i < n_max,
       readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s_fb.mem i = fs.quotArr i ∧
       fs.quotArr i < 2 ^ quotBitsWhp U n_max := fun i hi =>
     ⟨(readPacked_congr hw (fun a ⟨_, _⟩ => hout_fb a (Or.inl (by omega))) hi).trans
-      (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1 i hi).1, (hv.qv_global i).1⟩
+      (hrep_qv i hi).1, (hv.qv_global i).1⟩
   have hv_sfb : ∀ i < n_max,
       readPacked (base + offValWhp c U w n_max) (valBits V) w s_fb.mem i = fs.valArr i ∧
       fs.valArr i < 2 ^ valBits V := fun i hi =>
     ⟨(readPacked_congr hw (fun a ⟨_, _⟩ => hout_fb a (Or.inl (by omega))) hi).trans
-      (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1 i hi).2,
+      (hrep_qv i hi).2,
       (hv.qv_global i).2.trans_le (max_le (Nat.le_pow_clog Nat.one_lt_two V) Nat.one_le_two_pow)⟩
   let act₀ := fastToCsrAct n_max fs
   let dest := fastToCsrDest n_max fs
@@ -2443,27 +2058,26 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
         readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s'.mem
           (b * capBackWhp n_max + k) = fs.backPtr b k := fun b hb k hk =>
       (readPacked_congr hw (fun a ⟨h1, _⟩ => hs' a (by omega) (Or.inr h1))
-        (mul_add_lt_mul_bound hb hk)).trans (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb k hk)
+        (mul_add_lt_mul_bound hb hk)).trans (hrep_bp b hb k hk)
     have hpo : ∀ j < poolSizeWhp n_max, readPacked (base + offPoolOwner c U V w n_max)
         (globalPtrBits n_max) w s'.mem j = fs.poolOwner j := fun j hj =>
       (readPacked_congr hw (fun a ⟨_, _⟩ => hs' a (by omega) (Or.inr (by omega))) hj).trans
-        (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j hj).2
+        (hrep_pool j hj).2
     have hcnt : ∀ b < M, fb b + fs.bktCount b ≤ n_max := fun b hb =>
       hfb_adj b hb ▸ hfb_le_n (b + 1) hb
     have hres := clientResult_permEvalActDestProg_one (x := x) hbm hfb hbp hpo hcnt
-    have hlt := (permEvalActDestProg_invariant (mode := 1) henv hx (s := s')).2.1
+    obtain ⟨r_pe, _, hpe, hlt⟩ := permEvalActDestProg_step (mode := 1) (x := x) henv (s := s')
+    rw [hpe.clientResult_eq] at hres ⊢
     rw [hres] at hlt ⊢
-    by_cases ha : act₀ x = true
+    dsimp only [act₀, dest]
+    by_cases ha : fastToCsrAct n_max fs x = true
     · rw [ite_eq_left ha] at hlt ⊢; rw [ite_eq_left ha]; exact ⟨rfl, fun _ => ⟨rfl, hlt⟩⟩
     · rw [ite_eq_right ha, ite_eq_right ha]; exact ⟨rfl, fun h => absurd h ha⟩
   obtain ⟨hp_qv, hp_out, hp_f, hp_vp⟩ :=
     permuteByTargetProg_spec (mode := 1) henv hq_sfb hv_sfb heval
   set s_p := (Memory.spec 0).clientState s_fb (permuteByTargetProg (prt, 1))
   -- Stage 3: the header word `mem[base] := 2` marks the CSR mode.
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by
-      dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   obtain ⟨_, hrun⟩ : ∃ C, CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (fastToCsrGenProg (mkWhpCoreParams c U V w n_max, base))
       { mem := Function.update s_p.mem base 2, frontier := s_p.frontier } () C := by
@@ -2474,8 +2088,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       (CostBoundedStep.mk rfl rfl le_rfl hvp_fb).bind <|
       (CostBoundedStep.mk rfl rfl le_rfl hp_vp).bind <|
       .memWrite hbase_lt (henv.fits_const (by decide))⟩
-  have h32_q : 32 ≤ offQuotWhp c w n_max := by
-    change offHashBkt ≤ _; unfold offQuotWhp offHashFp; omega
+  have h32_q : 32 ≤ offQuotWhp c w n_max := by wram_omega
   -- Every word but the header, outside the permuted `(q, v)` arrays and the written `fbStart`
   -- array, is unchanged.
   have hframe : ∀ a, a ≠ base → (a < base + offQuotWhp c w n_max ∨
@@ -2489,7 +2102,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   rw [hrun.clientState_eq]
   refine ⟨?_, ⟨?_, fun b hb => ?_, fun i hi => ?_⟩, hp_f.trans hf_fb, hrun.validProg, ?_⟩
   · refine SeedWhpMemRep.congr_hash hw (fun a ha1 ha2 => (hframe a ?_ (Or.inl ha2)).symm) hseed
-    dsimp only [offHashBkt] at ha1; omega
+    wram_omega
   · dsimp only [hdrMode]; rw [Nat.add_zero, Function.update_self]
   · rw [readPacked_update_outside hw (Nat.lt_succ_of_le hb) (Or.inl (by omega)),
       readPacked_congr hw (fun a ⟨_, _⟩ => hp_out a (Or.inr (by omega))) (Nat.lt_succ_of_le hb)]
