@@ -31,14 +31,15 @@ and `2 / (r ^ 2 * (1 - cos t))` tail decay) and its degree-`(r - 1)` Chebyshev c
 
 ## Main definitions
 
-* `Polynomial.fejerKernel`: normalized Fejér kernel of order `r`.
+* `Polynomial.fejerKernel`: normalized Fejér kernel of order `r` (with interface expansion
+  `Polynomial.fejerKernel_eq`).
 * `Polynomial.fejerCosPoly`: degree-`(r - 1)` Chebyshev polynomial satisfying
   `(fejerCosPoly r θ₀).eval (cos θ) = (fejerKernel r (θ - θ₀) + fejerKernel r (θ + θ₀)) / 2`.
 
 ## Main results
 
-* `Polynomial.fejerKernel_eq`, `Polynomial.mul_fejerKernel_eq`: normalized and unnormalized cosine
-  expansions of `fejerKernel`.
+* `Polynomial.mul_fejerKernel_eq`: unnormalized cosine expansion `r * fejerKernel r t` for
+  `1 ≤ r`.
 * `Polynomial.fejerKernel_zero`, `Polynomial.fejerKernel_neg`, `Polynomial.fejerKernel_nonneg`,
   `Polynomial.fejerKernel_le_one`, `Polynomial.fejerKernel_le_div`: normalization, symmetry,
   range bounds, and pointwise tail decay.
