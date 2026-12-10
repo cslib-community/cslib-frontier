@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Size-sensitive reductions, summed disjoint-instance lists, and live-workspace accumulation
@@ -1127,17 +1128,14 @@ private theorem stack_exp_absorb {A_ov B_ov R_cnt leafMax Cp : ℝ} {K₀ K₁ M
   have hX1 : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
   have hY1 : 1 ≤ Y := Real.one_le_rpow (by norm_num) (by positivity)
   have hexp : (2 : ℝ) ^ (δ * ((scale * μ + offset : ℕ) : ℝ)) = 2 ^ (δ * offset) * Y := by
-    rw [← Real.rpow_add (by norm_num)]
-    exact congrArg (2 ^ ·) (by push_cast; ring)
+    real_log [Y]
   have hmul : k * 2 ^ (δ * offset) * Y * ((leafLen : ℝ) + 1) ^ e ≤
       k * 2 ^ (δ * offset) * Cp * Y * P :=
     (mul_le_mul_of_nonneg_left hll (by positivity)).trans_eq (by ring)
   have hleaf' : leafMax ≤ k * 2 ^ (δ * offset) * Cp * Y * P + (k + 1) := by
     rw [hexp, ← mul_assoc] at hleaf
     linarith
-  have hXY : (2 : ℝ) ^ ((1 / M + scale * δ) * μ) = X * Y := by
-    rw [← Real.rpow_add (by norm_num)]
-    exact congrArg (2 ^ ·) (by ring)
+  have hXY : (2 : ℝ) ^ ((1 / M + scale * δ) * μ) = X * Y := by real_log [X, Y]
   have hround_sum : B_ov + leafMax ≤ (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1)) * (Y * P) := by
     linarith [mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity : 0 ≤ P) hY1) hCp0,
       le_mul_of_one_le_right (by positivity : (0 : ℝ) ≤ k + 1)

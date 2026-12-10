@@ -239,45 +239,65 @@ noncomputable def controlledGate {k : ℕ} (U : Gate k) : Gate (k + 1) :=
 
 end Gate
 
-/-! ### Placed permutation gates and shared classical input-conjunction prefix -/
+/-! ### Placed controlled and permutation gates and shared classical input-conjunction prefix -/
 
-/-- Lift a `k`-qubit permutation `σ` to the `(k + 1)`-qubit controlled permutation
-`|b, x⟩ ↦ |b, if b then σ x else x⟩`. -/
-private def controlledPerm {k : ℕ} (σ : Equiv.Perm (Fin k → Bool)) :
-    Equiv.Perm (Fin (k + 1) → Bool) where
-  toFun z := Fin.cons (z 0) (if z 0 then σ (Fin.tail z) else Fin.tail z)
-  invFun z := Fin.cons (z 0) (if z 0 then σ.symm (Fin.tail z) else Fin.tail z)
-  left_inv z := by
-    ext i
-    refine Fin.cases (by simp) (fun j => ?_) i
-    cases hz : z 0 <;> simp [Fin.tail, hz]
-  right_inv z := by
-    ext i
-    refine Fin.cases (by simp) (fun j => ?_) i
-    cases hz : z 0 <;> simp [Fin.tail, hz]
-
-private theorem controlledGate_ofPerm {k : ℕ} (σ : Equiv.Perm (Fin k → Bool)) :
-    Gate.controlledGate (Gate.ofPerm σ) = Gate.ofPerm (controlledPerm σ) := by
-  apply Subtype.ext
-  ext y x
-  change (Gate.controlledGate (Gate.ofPerm σ) : Matrix _ _ ℂ) y x =
-    (Gate.ofPerm (controlledPerm σ) : Matrix _ _ ℂ) y x
-  rw [Gate.controlledGate_apply]
-  conv_rhs => rw [Gate.ofPerm_apply]
-  by_cases h0 : y 0 = x 0
-  · rw [ite_eq_right (not_not.mpr h0)]
-    cases hx0 : x 0
-    · simp only [↓reduceIte, controlledPerm, Equiv.coe_fn_mk, hx0, Bool.false_eq_true]
-      rw [← hx0, Fin.cons_self_tail]
-    · simp only [Bool.true_eq_false, ↓reduceIte, Gate.ofPerm_apply, controlledPerm,
-        Equiv.coe_fn_mk, hx0]
-      refine if_congr ⟨fun h => ?_, fun h => ?_⟩ rfl rfl
-      · funext i
-        refine Fin.cases (by simp [h0, hx0]) (fun j => by simpa [Fin.tail] using congrFun h j) i
-      · funext j; simpa [Fin.tail] using congrFun h j.succ
-  · rw [ite_eq_left h0, ite_eq_right]
-    intro heq
-    exact h0 (by simpa [controlledPerm] using congrFun heq 0)
+/-- Exact action of a placed controlled gate `Λ(G)[A']` on an arbitrary state `φ`: when the
+control bit `z c` is `false`, the amplitude is unchanged; when `z c` is `true`, `G` acts on the
+target wires `A`. -/
+theorem eval_place_controlledGate_apply {n m : ℕ}
+    (A : Fin n ↪ Fin m) (c : Fin m)
+    (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c) (hsucc : ∀ i, A' i.succ = A i)
+    (G : Gate n) (φ : Qubits m) (z : Fin m → Bool) :
+    (unitaryEquiv (place A' (Gate.controlledGate G)) φ).ofLp z =
+      if z c = false then φ.ofLp z else (unitaryEquiv (place A G) φ).ofLp z := by
+  have hc : ∀ i : Fin n, A i ≠ c := fun i h =>
+    Fin.succ_ne_zero i (A'.injective ((hsucc i).trans (h.trans h0.symm)))
+  have hz0 : (z ∘ A') 0 = z c := by simp only [Function.comp_apply, h0]
+  have htail (u : Fin m → Bool) : Fin.tail (u ∘ A') = u ∘ A :=
+    funext fun i => by simp only [Fin.tail, Function.comp_apply, hsucc]
+  have hoff_iff (w : Fin m → Bool) :
+      (∀ j, (¬∃ i, A i = j) → z j = w j) ↔
+        z c = w c ∧ ∀ j, (¬∃ i, A' i = j) → z j = w j := by
+    refine ⟨fun h => ⟨h c fun ⟨i, hi⟩ => hc i hi,
+        fun j hj => h j fun ⟨i, hi⟩ => hj ⟨i.succ, (hsucc i).trans hi⟩⟩,
+      fun ⟨hzc, hoff⟩ j hj => ?_⟩
+    by_cases hjc : j = c
+    · exact hjc ▸ hzc
+    · refine hoff j fun ⟨i, hi⟩ => ?_
+      exact Fin.cases (fun h => hjc (h0.symm.trans h).symm)
+        (fun k h => hj ⟨k, (hsucc k).symm.trans h⟩) i hi
+  rw [unitaryEquiv_apply, mulVec, dotProduct]
+  cases hzc : z c
+  · simp only [↓reduceIte]
+    rw [Finset.sum_eq_single z (fun w _ hwz => ?_) fun hm => absurd (mem_univ z) hm]
+    · rw [place_apply, ite_eq_left (fun _ _ => rfl), Gate.controlledGate_apply, hz0, hzc]
+      simp
+    · rw [place_apply]
+      split_ifs with hoff
+      · rw [Gate.controlledGate_apply]
+        by_cases hwc : (z ∘ A') 0 = (w ∘ A') 0
+        · have hw0 : (w ∘ A') 0 = false := by rw [← hwc, hz0, hzc]
+          have hneA' : z ∘ A' ≠ w ∘ A' := fun heq => hwz <| funext fun j =>
+            if hj : ∃ i, A' i = j then
+              let ⟨i, hi⟩ := hj
+              hi ▸ (congrFun heq i).symm
+            else (hoff j hj).symm
+          rw [ite_eq_right (not_not.mpr hwc), ite_eq_left hw0, ite_eq_right hneA', zero_mul]
+        · rw [ite_eq_left hwc, zero_mul]
+      · rw [zero_mul]
+  · simp only [Bool.true_eq_false, ↓reduceIte, unitaryEquiv_apply, mulVec, dotProduct]
+    refine Finset.sum_congr rfl fun w _ => congrArg (· * φ.ofLp w) ?_
+    rw [place_apply, place_apply]
+    split_ifs with hoff' hagree hagree'
+    · have hwc : (w ∘ A') 0 = true := by
+        simp only [Function.comp_apply, h0, ← ((hoff_iff w).mp hagree).1, hzc]
+      rw [Gate.controlledGate_apply, hz0, hzc, hwc, htail, htail]
+      simp only [ne_eq, not_true_eq_false, ↓reduceIte, Bool.true_eq_false]
+    · have hne : (z ∘ A') 0 ≠ (w ∘ A') 0 := fun h =>
+        hagree ((hoff_iff w).mpr ⟨by simpa only [Function.comp_apply, h0] using h, hoff'⟩)
+      rw [Gate.controlledGate_apply, ite_eq_left hne]
+    · exact absurd ((hoff_iff w).mp hagree').2 hoff'
+    · rfl
 
 /-- Exact action of an uncontrolled placed permutation gate `P_σ[A]` on an arbitrary state `ψ`:
 amplitude at `y` equals the amplitude of `ψ` at the unique preimage under `σ` on wires `A`. -/
@@ -316,43 +336,14 @@ theorem eval_place_ofPerm_apply {n m : ℕ} (A : Fin n ↪ Fin m)
 when the control bit `y c` is `false`, the amplitude is unchanged; when `y c` is `true`, `σ`
 permutes the target wires `A`. -/
 theorem eval_place_controlled_ofPerm_apply {n m : ℕ} (A : Fin n ↪ Fin m) (c : Fin m)
-    (hc : ∀ i, A i ≠ c) (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c)
+    (_hc : ∀ i, A i ≠ c) (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c)
     (hsucc : ∀ i, A' i.succ = A i) (σ : Equiv.Perm (Fin n → Bool))
     (ψ : Qubits m) (y : Fin m → Bool) :
     (unitaryEquiv (place A' (Gate.controlledGate (Gate.ofPerm σ))) ψ).ofLp y =
       if y c = false then ψ.ofLp y
       else ψ.ofLp ((splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)) := by
-  rw [controlledGate_ofPerm, eval_place_ofPerm_apply]
-  have hy0 : (y ∘ A') 0 = y c := by simp only [Function.comp_apply, h0]
-  have htail : Fin.tail (y ∘ A') = y ∘ A :=
-    funext fun i => by simp only [Fin.tail, Function.comp_apply, hsucc]
-  cases hyc : y c
-  · simp only [↓reduceIte]
-    refine congrArg ψ.ofLp ?_
-    apply (splitEquiv A').injective
-    apply Prod.ext
-    · simp only [Equiv.apply_symm_apply, splitEquiv_apply_fst, controlledPerm, Equiv.coe_fn_symm_mk,
-        hy0, hyc, Bool.false_eq_true, ↓reduceIte]
-      ext i
-      refine Fin.cases ?_ (fun j => ?_) i
-      · simp only [Fin.cons_zero, hy0, hyc]
-      · simp only [Fin.cons_succ, Fin.tail]
-    · simp only [Equiv.apply_symm_apply]
-  · simp only [Bool.true_eq_false, ↓reduceIte]
-    refine congrArg ψ.ofLp ?_
-    funext j
-    by_cases hj : ∃ i, A' i = j
-    · obtain ⟨i, rfl⟩ := hj
-      rw [splitEquiv_symm_apply_wire]
-      simp only [controlledPerm, Equiv.coe_fn_symm_mk, hy0, hyc, ↓reduceIte, htail]
-      refine Fin.cases ?_ (fun r => ?_) i
-      · have hcnot : ¬∃ r, A r = c := fun ⟨r, hr⟩ => hc r hr
-        rw [Fin.cons_zero, h0, splitEquiv_symm_apply_of_not A _ _ c hcnot]
-        exact hyc.symm
-      · rw [Fin.cons_succ, hsucc, splitEquiv_symm_apply_wire]
-    · have hjA : ¬∃ r, A r = j := fun ⟨r, hr⟩ => hj ⟨r.succ, (hsucc r).trans hr⟩
-      rw [splitEquiv_symm_apply_of_not A' _ _ j hj, splitEquiv_symm_apply_of_not A _ _ j hjA]
-      rfl
+  rw [eval_place_controlledGate_apply A c A' h0 hsucc (Gate.ofPerm σ) ψ y,
+    eval_place_ofPerm_apply]
 
 namespace GateCode
 

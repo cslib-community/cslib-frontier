@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.TreeEval.Basic
-public import Mathlib.Data.Fin.VecNotation
+public import CslibFrontier.Init
+public import Mathlib.Data.Fintype.Pi
 
 /-!
 # Tree Evaluation with fan-in `d`
@@ -16,8 +16,7 @@ public import Mathlib.Data.Fin.VecNotation
 An instance of `d`-ary Tree Evaluation with height `h` and value length `ℓ` is a perfect `d`-ary
 tree with every leaf at depth `h`. Its leaves carry `ℓ`-bit values and its internal nodes carry
 arbitrary gates `({0,1}^ℓ)^d → {0,1}^ℓ`. The value of a node is its gate applied to the values of
-its children; the answer is the value of the root. Fan-in `2` is the binary problem
-`Cslib.TreeEval.Tree`, which embeds by `Cslib.TreeEval.Ary.Tree.ofBinary`.
+its children; the answer is the value of the root.
 
 Fan-in larger than two arises when Tree Evaluation is used to simulate time-bounded multi-tape
 machines, where a block of the computation depends on one earlier block per tape.
@@ -27,11 +26,11 @@ machines, where a block of the computation depends on one earlier block per tape
 * `Cslib.TreeEval.Ary.Tree d ℓ h`: a `d`-ary instance of height `h` and value length `ℓ`.
 * `Cslib.TreeEval.Ary.Tree.eval`: the value of the root.
 * `Cslib.TreeEval.Ary.Tree.nodeAt`: the node at a path from the root.
-* `Cslib.TreeEval.Ary.Tree.ofBinary`: a binary instance as an instance of fan-in `2`.
 
 ## Main results
 
-* `Cslib.TreeEval.Ary.Tree.eval_ofBinary`: the embedding preserves the value.
+* `Cslib.TreeEval.Ary.Tree.length_of_nodeAt_leaf`: leaves are at depth `h`.
+* `Cslib.TreeEval.Ary.Tree.length_lt_of_nodeAt_gate`: gates are at depth below `h`.
 
 ## References
 
@@ -48,9 +47,6 @@ namespace Cslib.TreeEval.Ary
 /-- A gate of fan-in `d` on `ℓ`-bit values: a function of the values of the `d` children. -/
 abbrev Gate (d ℓ : ℕ) : Type := (Fin d → Fin ℓ → Bool) → Fin ℓ → Bool
 
-/-- A binary gate as a gate of fan-in `2`, reading child `0` as the left one. -/
-def Gate.ofBinary {ℓ : ℕ} (f : TreeEval.Gate ℓ) : Gate 2 ℓ := fun v => f (v 0) (v 1)
-
 /-- A `d`-ary Tree Evaluation instance: a perfect `d`-ary tree with all leaves at depth `h`,
 carrying `ℓ`-bit values, and internal nodes carrying gates of fan-in `d`. -/
 inductive Tree (d ℓ : ℕ) : ℕ → Type
@@ -60,6 +56,18 @@ inductive Tree (d ℓ : ℕ) : ℕ → Type
   | node {h : ℕ} (f : Gate d ℓ) (c : Fin d → Tree d ℓ h) : Tree d ℓ (h + 1)
 
 namespace Tree
+
+/-- Computable decidable equality on `d`-ary Tree Evaluation instances. -/
+instance instDecidableEq : {d ℓ h : ℕ} → DecidableEq (Tree d ℓ h)
+  | _, _, 0, .leaf v, .leaf w =>
+    if hv : v = w then isTrue (by subst hv; rfl)
+    else isFalse (by intro heq; cases heq; exact hv rfl)
+  | d, ℓ, h + 1, .node f c, .node g c' =>
+    letI : DecidableEq (Tree d ℓ h) := instDecidableEq
+    if hf : f = g then
+      if hc : c = c' then isTrue (by subst hf; subst hc; rfl)
+      else isFalse (by intro heq; cases heq; exact hc rfl)
+    else isFalse (by intro heq; cases heq; exact hf rfl)
 
 variable {d ℓ h : ℕ}
 
@@ -98,16 +106,23 @@ def nodeAt : {h : ℕ} → Tree d ℓ h → List (Fin d) → Node d ℓ
 @[simp] theorem nodeAt_node_cons (f : Gate d ℓ) (c : Fin d → Tree d ℓ h) (j : Fin d)
     (P : List (Fin d)) : (node f c).nodeAt (j :: P) = (c j).nodeAt P := rfl
 
-/-- A binary instance as an instance of fan-in `2`, with child `0` on the left. -/
-def ofBinary : {h : ℕ} → TreeEval.Tree ℓ h → Tree 2 ℓ h
-  | _, .leaf v => leaf v
-  | _, .node f l r => node (Gate.ofBinary f) ![ofBinary l, ofBinary r]
+/-- Leaves are at depth `h`. -/
+theorem length_of_nodeAt_leaf {U : Tree d ℓ h} {P : List (Fin d)} {v : Fin ℓ → Bool}
+    (hP : U.nodeAt P = .leaf v) : P.length = h := by
+  induction U generalizing P with
+  | leaf _ => cases P <;> simp_all [nodeAt]
+  | node _ _ ih => cases P with
+    | nil => simp at hP
+    | cons j P => simpa using ih j hP
 
-/-- The embedding of binary instances preserves the value. -/
-@[simp] theorem eval_ofBinary (T : TreeEval.Tree ℓ h) : (ofBinary T).eval = T.eval := by
-  induction T with
-  | leaf v => rfl
-  | node f l r ihl ihr => simp [ofBinary, Gate.ofBinary, ihl, ihr]
+/-- Gates are at depth less than `h`. -/
+theorem length_lt_of_nodeAt_gate {U : Tree d ℓ h} {P : List (Fin d)}
+    {f : Gate d ℓ} (hP : U.nodeAt P = .gate f) : P.length < h := by
+  induction U generalizing P with
+  | leaf _ => cases P <;> simp_all [nodeAt]
+  | node _ _ ih => cases P with
+    | nil => simp
+    | cons j P => simpa using ih j hP
 
 end Tree
 

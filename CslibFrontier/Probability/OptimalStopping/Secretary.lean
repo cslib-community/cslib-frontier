@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.OptimalStopping.Basic
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.UniformRelabel
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -605,15 +606,12 @@ private theorem log_sub_log_le_sum_Ico_one_div {a b : ℕ} (ha : 0 < a) (hab : a
 /-- `u log (1/u) ≤ 1/e` for `u = x / y`. -/
 private theorem mul_log_div_le_exp_neg_one {x y : ℝ} (hx : 0 < x) (hy : 0 < y) :
     x / y * (Real.log y - Real.log x) ≤ Real.exp (-1) := by
-  have he : 0 < Real.exp 1 := Real.exp_pos 1
-  have hz : 0 < y / (Real.exp 1 * x) := by positivity
-  have hlog := Real.log_le_sub_one_of_pos hz
-  rw [Real.log_div hy.ne' (by positivity), Real.log_mul he.ne' hx.ne', Real.log_exp] at hlog
-  rw [Real.exp_neg]
+  have hlog : Real.log (y / x) ≤ y / (Real.exp 1 * x) := by
+    real_log [Real.log_le_sub_one_of_pos (show 0 < y / (Real.exp 1 * x) by positivity)]
+  rw [← Real.log_div hy.ne' hx.ne']
   have hxy : 0 < x / y := by positivity
-  calc x / y * (Real.log y - Real.log x) ≤ x / y * (y / (Real.exp 1 * x)) := by
-        gcongr; linarith
-    _ = (Real.exp 1)⁻¹ := by field_simp
+  calc x / y * Real.log (y / x) ≤ x / y * (y / (Real.exp 1 * x)) := by gcongr
+    _ = Real.exp (-1) := by real_log
 
 theorem cutoffValue_le_exp_neg_one_add (n s : ℕ) : cutoffValue n s ≤ Real.exp (-1) + 1 / n := by
   have he := Real.exp_pos (-1)
@@ -677,11 +675,7 @@ theorem exp_neg_one_sub_le_cutoffValue_floor {n : ℕ} (hn : 1 ≤ n) :
       exact_mod_cast hsle.trans_lt this
     unfold cutoffValue
     simp only [hs.ne', ↓reduceIte]
-    have hlog : 1 ≤ Real.log n - Real.log s := by
-      rw [← Real.log_div hnr.ne' hsr.ne', Real.le_log_iff_exp_le (by positivity),
-        le_div_iff₀ hsr]
-      rw [le_div_iff₀ he0] at hsle
-      linarith
+    have hlog : 1 ≤ Real.log n - Real.log s := by real_log [hsle]
     have hsum := log_sub_log_le_sum_Ico_one_div hs hsn.le
     calc Real.exp (-1) - 1 / n = (n / Real.exp 1 - 1) / n := by
           rw [hexp]; field_simp

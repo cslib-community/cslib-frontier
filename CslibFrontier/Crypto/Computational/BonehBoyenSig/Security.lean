@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -813,11 +814,7 @@ theorem QSDHHard.weakCma (P : DecodablePairingGroupFamily) (setup : ℕ → PMF 
   have hlen2 := length_le_encProd_left (encList encNat) A.encState res
   have hlen3 := ha (n, d) res hres
   have hsd := hs n d hd
-  have hpow_le : ((encProd encUnary P.G₀.encDesc (n, d)).length + 1) ^ k_a ≤
-      (2 * n + 1 + c_s * (n + 1) ^ k_s + 1) ^ k_a := by
-    apply Nat.pow_le_pow_left
-    simp only [length_encProd, encUnary_apply, List.length_replicate]
-    omega
-  exact hlen1.trans (hlen2.trans (hlen3.trans (Nat.mul_le_mul_left c_a hpow_le)))
+  exact hlen1.trans (hlen2.trans (hlen3.trans
+    (Nat.mul_le_mul_left c_a (Nat.pow_le_pow_left (by enc_len) k_a))))
 
 end Cslib.Crypto.BonehBoyenSig

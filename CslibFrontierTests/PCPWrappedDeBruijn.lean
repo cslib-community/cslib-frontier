@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
-import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 import Mathlib.Data.Fin.VecNotation
@@ -17,7 +16,7 @@ import Mathlib.Data.Fin.VecNotation
 # Wrapped de Bruijn PCP tests
 
 Boundary checks for wrapped de Bruijn clock selection, vertex packing, affine shifts, coloring
-instances, unique walks, static routing, and vertex-term evaluation.
+instances, unique walks, and vertex-term evaluation.
 -/
 
 set_option linter.privateModule false
@@ -188,37 +187,5 @@ example :
     [false, false, true] (by simp [wrappedDeBruijnAffineInput])
   rw [hword.2, show polyOfBits [false, false, true] = X ^ 2 from
     polyOfBits_replicate_append_true 2, map_pow, AdjoinRoot.mk_X]
-
-/-! ### Routes and wires -/
-
-private abbrev V : Type := WrappedDeBruijnVertex 0 1
-
-private def zeroDir : V → ZMod 2 := fun _ => 0
-
-private def src : Bool → V := fun b => (![if b then 1 else 0], 0)
-
-example : wrappedDeBruijnRoute zeroDir (src true) 2 = (![1], 0) ∧
-    (∃ v u : V, v.2 ≠ u.2 ∧
-      wrappedDeBruijnRoute zeroDir v 1 = wrappedDeBruijnRoute zeroDir u 0) := by
-  decide
-
-example : ∃ color : V → Bool, color (src false) = false ∧ color (src true) = true ∧
-    ∀ v, (wrappedDeBruijnWireInstance Bool 0 1 fun v => if v.2 = 0 then some 0 else none).Valid
-      color v := by
-  obtain ⟨color, hsrc, hvalid⟩ := exists_color_wrappedDeBruijnWireInstance
-    (A := Bool) (wire := fun v => if v.2 = 0 then some 0 else none) (dir := zeroDir)
-    (src := src) (t := 1) le_rfl (by decide) (by decide) (by decide) (by decide) id
-  exact ⟨color, hsrc false, hsrc true, hvalid⟩
-
--- Two wires entering one vertex force equal source colors.
-example (color : V → Bool)
-    (hvalid : ∀ v, (wrappedDeBruijnWireInstance Bool 0 1
-      fun v => if v.2 = 0 then some (if v.1 0 = 0 then 0 else 1) else none).Valid color v) :
-    color (src false) = color (src true) := by
-  have h0 := color_wrappedDeBruijnSuccessor_eq (hvalid (src false)) (d := 0) (by decide)
-  have h1 := color_wrappedDeBruijnSuccessor_eq (hvalid (src true)) (d := 1) (by decide)
-  have hmeet : wrappedDeBruijnSuccessor 0 (src false) = wrappedDeBruijnSuccessor 1 (src true) := by
-    decide
-  rw [← h0, ← h1, hmeet]
 
 end CslibFrontierTests.PCPWrappedDeBruijn

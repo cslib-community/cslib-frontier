@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -342,11 +343,7 @@ private theorem computableInPolyTime_replayCfg_raw {k : ℕ} {Control : Type} [F
         | query ch next => cases ch; exact hinv.receive () next _ (List.length_take_le _ _))
     (size := fun p : ℕ × List Bool × List TraceStep =>
       cCfg * (p.2.1.length + (encList encTraceStep p.2.2).length + p.1 + 1))
-    (PolyBounded.of_forall_le (cCfg + 1) 1 fun ⟨lim, w, trace⟩ => by
-      dsimp only
-      rw [length_encProd, length_encProd]
-      simp only [encUnary_apply, List.length_replicate, encBits_apply, pow_one]
-      exact (Nat.mul_le_mul_right _ (Nat.le_succ _)).trans (Nat.mul_le_mul_left _ (by omega)))
+    (by growth_poly)
     (fun ⟨lim, w, trace⟩ consumed cfg hpre hinv => by
       have hlenPre := hpre.length_le.trans (length_le_length_encList encTraceStep trace)
       exact (hcCfg w.length consumed.length lim cfg hinv).trans
@@ -470,13 +467,10 @@ private theorem isPPTOn_iterate_sampleStep {k : ℕ} {Control α : Type} [Finite
   obtain ⟨csg, dsg, hsgLen⟩ := S.sign_ppt.length_le
   let sigGrowth (a : α) : ℕ := csg * (2 * (otsk a).length + otsParam H (n a) + 2) ^ dsg
   let growth (a : α) : ℕ := 4 * H.keyLen (n a) + 2 * sigGrowth a + 10
-  have hpolySig : PolyBounded (fun a => (input a).length) sigGrowth :=
-    (PolyBounded.const csg).mul
-      (((((PolyBounded.const 2).mul hotsk.polyBounded_length).add
-        ((computableInPolyTime_otsParam H).comp hn).polyBounded).add (.const 2)).pow dsg)
+  have _ := (computableInPolyTime_otsParam H).comp hn
+  have _ := H.keyLen_polyTime.comp hn
   refine IsPPTOn.iterateWith_of_bounded_growth hcount hinit hstep (growth := growth)
-    ((((PolyBounded.const 4).mul (H.keyLen_polyTime.comp hn).polyBounded).add
-      ((PolyBounded.const 2).mul hpolySig)).add (.const 10)) ?_
+    (by growth_poly [growth, sigGrowth]) ?_
   intro a tr next hnext
   supp_cases hnext [sampleStep, BitString.eval_sampleList] with ⟨b, k, hk, hrest⟩
   have hkLen : k.length = H.keyLen (n a) := BitString.length_of_mem_support_uniformList hk
