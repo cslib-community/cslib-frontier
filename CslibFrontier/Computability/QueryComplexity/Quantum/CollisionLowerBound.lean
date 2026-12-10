@@ -75,9 +75,9 @@ satisfies `n ≤ 76800 * T ^ 3` (`Cslib.Quantum.collision_query_lower_bound`), a
 * `Cslib.Quantum.isTwoToOne_card_image`: twice the image size of a `2`-to-`1` function equals `n`.
 * `Cslib.Quantum.IsTwoToOne.card_injective_comp`: exact birthday-paradox count of embeddings
   `e : Fin k ↪ Fin N` making `g ∘ e` injective.
-* `Cslib.Quantum.IsIndPolyMap.{const,smul,add,sum,expect,comp_perm,comp_fun}`: closure of
-  `IsIndPolyMap d` under linear combinations, expectations, permutation actions, and index
-  pre-composition.
+* `Cslib.Quantum.IsIndPolyMap.{const,smul,add,sum,expect,comp}`: closure of `IsIndPolyMap d` under
+  constants, linear combinations, uniform finite expectations, and arbitrary pre- and
+  post-composition.
 * `Cslib.Quantum.collision_isIndPoly_lower_bound`: `n ≤ 9600 * d ^ 3` for any `[0, 1]`-bounded
   degree-`d` indicator-product polynomial separating `1`-to-`1` from `2`-to-`1` functions with
   gap at least `1 / 3` [AaronsonShi2004], [Kutin2005].
@@ -328,41 +328,42 @@ theorem IsIndPolyMap.expect {K N d : ℕ} {ι : Type*} [Fintype ι]
   simpa only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul] using
     (IsIndPolyMap.sum Finset.univ P fun i _ => hP i).smul (Fintype.card ι : ℝ)⁻¹
 
-/-- Pre- and post-composition with permutations `π : Perm (Fin K)` and `σ : Perm (Fin N)` preserves
-`IsIndPolyMap d`. -/
-theorem IsIndPolyMap.comp_perm {K N d : ℕ} {P : (Fin K → Fin N) → ℝ}
-    (hP : IsIndPolyMap d P) (π : Equiv.Perm (Fin K)) (σ : Equiv.Perm (Fin N)) :
-    IsIndPolyMap d (fun f => P (σ ∘ f ∘ π)) := by
-  obtain ⟨c, hc⟩ := hP
-  let e : ((Fin d → Fin K) × (Fin d → Fin N)) ≃ ((Fin d → Fin K) × (Fin d → Fin N)) :=
-    Equiv.prodCongr (Equiv.arrowCongr (Equiv.refl (Fin d)) π)
-      (Equiv.arrowCongr (Equiv.refl (Fin d)) σ.symm)
-  refine ⟨fun u => c (e.symm u), fun f => ?_⟩
-  dsimp only
-  rw [hc (σ ∘ f ∘ π), ← Fintype.sum_equiv e _
-    (fun u => c (e.symm u) * ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0)]
-  intro u
-  rw [e.symm_apply_apply]
-  congr 1
-  exact prod_congr rfl fun j _ => by
-    have he1 : (e u).1 j = π (u.1 j) := rfl
-    have he2 : (e u).2 j = σ.symm (u.2 j) := rfl
-    simp only [Function.comp_apply, he1, he2, (Equiv.eq_symm_apply σ).symm]
-
-/-- Pre-composition with any index map `h : Fin K → Fin M` preserves `IsIndPolyMap d`. -/
-theorem IsIndPolyMap.comp_fun {K M N d : ℕ} {P : (Fin K → Fin N) → ℝ}
-    (hP : IsIndPolyMap d P) (h : Fin K → Fin M) :
-    IsIndPolyMap d (fun g : Fin M → Fin N => P (g ∘ h)) := by
+/-- Pre-composition with `h : Fin K → Fin K'` and post-composition with `r : Fin N' → Fin N`
+preserves `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.comp {K K' N N' d : ℕ} {P : (Fin K → Fin N) → ℝ}
+    (hP : IsIndPolyMap d P) (r : Fin N' → Fin N) (h : Fin K → Fin K') :
+    IsIndPolyMap d (fun g : Fin K' → Fin N' => P (r ∘ g ∘ h)) := by
   classical
   obtain ⟨c, hc⟩ := hP
-  have hsum := IsIndPolyMap.sum (Finset.univ : Finset ((Fin d → Fin K) × (Fin d → Fin N)))
-    (fun u (g : Fin M → Fin N) => c u * ∏ j : Fin d, if g (h (u.1 j)) = u.2 j then (1 : ℝ) else 0)
-    fun u _ => ⟨Pi.single (h ∘ u.1, u.2) (c u), fun g => by
-      simp [Pi.single_apply, Finset.sum_ite_eq']⟩
-  have heq : (fun g : Fin M → Fin N =>
-      ∑ u, c u * ∏ j : Fin d, if g (h (u.1 j)) = u.2 j then (1 : ℝ) else 0) =
-      fun g => P (g ∘ h) := funext fun g => (hc (g ∘ h)).symm
-  rwa [heq] at hsum
+  have hterm : ∀ u : (Fin d → Fin K) × (Fin d → Fin N),
+      IsIndPolyMap d (fun g : Fin K' → Fin N' =>
+        c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0) := fun u => by
+    have hsum := IsIndPolyMap.sum (Finset.univ : Finset (Fin d → Fin N'))
+      (fun zs (g : Fin K' → Fin N') =>
+        (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0) *
+          ∏ j : Fin d, if g (h (u.1 j)) = zs j then (1 : ℝ) else 0)
+      fun zs _ => ⟨Pi.single (h ∘ u.1, zs)
+        (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0),
+        fun g => by simp [Pi.single_apply, ite_mul]⟩
+    have heq : (fun g : Fin K' → Fin N' =>
+        ∑ zs : Fin d → Fin N',
+          (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0) *
+            ∏ j : Fin d, if g (h (u.1 j)) = zs j then (1 : ℝ) else 0) =
+        fun g => c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0 := by
+      funext g
+      simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.prod_mul_distrib]
+      congr 1
+      rw [← Fintype.prod_sum (fun (j : Fin d) (z : Fin N') =>
+        (if r z = u.2 j then (1 : ℝ) else 0) * if g (h (u.1 j)) = z then 1 else 0)]
+      refine Finset.prod_congr rfl fun j _ => ?_
+      simp [mul_ite, mul_one, mul_zero]
+    rwa [heq] at hsum
+  have htot := IsIndPolyMap.sum Finset.univ _ fun u _ => hterm u
+  have heq : (fun g : Fin K' → Fin N' =>
+      ∑ u : (Fin d → Fin K) × (Fin d → Fin N),
+        c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0) =
+      fun g => P (r ∘ g ∘ h) := funext fun g => (hc (r ∘ g ∘ h)).symm
+  rwa [heq] at htot
 
 private noncomputable def indProd {n k : ℕ} (xs ys : Fin k → Fin n) (f : Fin n → Fin n) : ℂ :=
   ∏ j : Fin k, if f (xs j) = ys j then (1 : ℂ) else 0

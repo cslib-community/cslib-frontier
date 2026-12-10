@@ -22,7 +22,10 @@ Non-vacuous strict-`module` checks for
   `collision_isIndPoly_lower_bound` and `d = 0` impossibility;
 * a concrete non-vacuous `n = 2, T = 2` `runValue` collision distinguisher witnessing
   `collision_query_lower_bound` and `collision_query_lower_bound_measureOut`, plus `T = 0`
-  impossibility.
+  impossibility;
+* birthday-paradox embedding counts (`IsTwoToOne.card_injective_comp` at `k = 2` and `k = 3` on
+  `Fin 4`) and `IsIndPolyMap` closure under constants, sums, expectations, and arbitrary
+  pre- and post-composition (`IsIndPolyMap.comp`).
 -/
 
 public section
@@ -268,13 +271,17 @@ theorem witness_card_injective_comp_twoToOne :
   · rw [halfFin4_isTwoToOne.card_injective_comp]
     decide
 
-/-- Closure of `IsIndPolyMap 2` under constants, linear combinations, expectations, permutation
-actions, and index pre-composition. -/
-theorem witness_isIndPolyMap_closure {P : (Fin 2 → Fin 2) → ℝ} (hP : IsIndPolyMap 2 P) :
-    IsIndPolyMap 2 (fun g : Fin 3 → Fin 2 =>
-      (1 : ℝ) + 2 * 𝔼 (π : Equiv.Perm (Fin 2)), P ((g ∘ Fin.castLE (by decide)) ∘ π)) :=
+/-- Closure of `IsIndPolyMap 2` under constants, linear combinations, finite sums, uniform
+expectations, and non-bijective pre- and post-composition (`Fin 3 → Fin 4` into `Fin 2 → Fin 2`). -/
+theorem witness_isIndPolyMap_closure {P : (Fin 2 → Fin 2) → ℝ} (hP : IsIndPolyMap 2 P)
+    (r : Fin 4 → Fin 2) (h : Fin 2 → Fin 3) :
+    IsIndPolyMap 2 (fun g : Fin 3 → Fin 4 =>
+      (1 : ℝ) + ∑ _i ∈ Finset.range 2,
+        2 * 𝔼 (π : Equiv.Perm (Fin 2)), P (r ∘ g ∘ (h ∘ π))) :=
   (IsIndPolyMap.const (by decide) 1).add <|
-    (IsIndPolyMap.expect _ fun π =>
-      (hP.comp_perm π (Equiv.refl (Fin 2))).comp_fun (Fin.castLE (by decide))).smul 2
+    IsIndPolyMap.sum (Finset.range 2)
+      (fun _ g => 2 * 𝔼 (π : Equiv.Perm (Fin 2)), P (r ∘ g ∘ (h ∘ π))) fun _ _ =>
+      (IsIndPolyMap.expect (fun (π : Equiv.Perm (Fin 2)) g => P (r ∘ g ∘ (h ∘ π))) fun π =>
+        hP.comp r (h ∘ π)).smul 2
 
 end CslibFrontierTests.QuantumCollisionLowerBound
