@@ -12,9 +12,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
--- `import all` reads the private tidy adapters `Internal.delimitOutput` and
--- `Internal.undelimitInput`, which public statements may not mention (#862).
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
 import CslibFrontier.Foundations.Data.Fin.Embedding
@@ -343,6 +342,16 @@ public theorem transformsTapesAt_streamLoop_encoded {α : Type u} {σ : Type v}
   simpa using transformsTapesAt_streamLoop_encoded_after r tok htok hread hVN hVF hNF [] s l
     next emit hE hN hcost hspace hstate helem
 
+private theorem exactBounds_framed {α β : Type*} {f : α → β}
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {t s l : α → ℕ} {c₀ : ℕ}
+    (h : ComputableInTimeAndSpace f encIn encOut
+      (fun a => c₀ * (t a + l a + 1)) (fun a => c₀ * (s a + l a + 1))) :
+    ∃ c, ComputableTidilyInTimeAndSpace f encIn encOut
+      (fun a => c * (t a + 1) + c * (l a + 1)) (fun a => c * (s a + 1) + c * (l a + 1)) := by
+  obtain ⟨c₁, _, h'⟩ := Internal.NormalForm.exactBounds h
+  exact ⟨c₁ * (c₀ + 1), ComputableTidilyInTimeAndSpace.mono h'
+    (fun a => by nlinarith) (fun a => by nlinarith)⟩
+
 -- upstream: candidate
 /-- **Streaming folds after an initialization phase.** The input `encIn x` is a prefix `pre x`
 followed by the concatenated non-empty tokens `tok a` of the elements `elems x`, from each of which
@@ -397,9 +406,13 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
         (encIn x).length + (∑ j ∈ Finset.range (elems x).length, roundCost x j) + lMax x + 1))
       (fun x => c * (sI x + sF (streamState (init x) next (elems x) (elems x).length) + sMax x +
         lMax x + 1)) := by
-  obtain ⟨cn, _, hnext⟩ := Internal.NormalForm.exactBounds hnext
-  obtain ⟨ce, _, hemit⟩ := Internal.NormalForm.exactBounds hemit
-  obtain ⟨cf, _, hfinish⟩ := Internal.NormalForm.exactBounds hfinish
+  obtain ⟨_, hnextF⟩ := Internal.delimitOutput hnext
+  obtain ⟨cn, kN, SN, _, tmN, htmN⟩ := exactBounds_framed hnextF
+  let cN := cn
+  obtain ⟨ce, _, kE, SE, _, tmE, htmE⟩ := Internal.NormalForm.exactBounds hemit
+  obtain ⟨_, hfinishF⟩ := Internal.undelimitInput hfinish
+  obtain ⟨cf, kF, SF, _, tmF, htmF⟩ := exactBounds_framed hfinishF
+  let cF := cf
   let C := cn + ce + cf + 1
   have htime (x j) (hj : j < (elems x).length) :
       let p := (streamState (init x) next (elems x) j, (elems x)[j])
@@ -438,9 +451,6 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
   let sMax := fun x => C * (sMax x + 1)
   let tF := fun p => cf * (tF p + 1)
   let sF := fun p => cf * (sF p + 1)
-  obtain ⟨cN, kN, SN, _, tmN, htmN⟩ := Internal.delimitOutput hnext
-  obtain ⟨cF, kF, SF, _, tmF, htmF⟩ := Internal.undelimitInput hfinish
-  obtain ⟨kE, SE, _, tmE, htmE⟩ := hemit
   -- the tapes: those of the machines, then the state `V`, the next state `N` and a flag `F`
   obtain ⟨M, hM⟩ : ∃ M, M = kI + kE + kN + kF + 8 := ⟨_, rfl⟩
   let V : Fin (M + 3) := ⟨M, by omega⟩
@@ -586,8 +596,9 @@ public theorem ComputableInTimeAndSpace.streamFold_sum {α : Type u} {σ : Type 
         (encIn x).length + (∑ j ∈ Finset.range (elems x).length, roundCost x j) + lMax x + 1))
       (fun x => c * (sI x + sF (streamState (init x) next (elems x) (elems x).length) + sMax x +
         lMax x + 1)) := by
-  obtain ⟨ci, _, hinit⟩ := Internal.NormalForm.exactBounds hinit
-  obtain ⟨cI, kI, SI, _, tmI, htmI⟩ := Internal.delimitOutput hinit
+  obtain ⟨_, hinitF⟩ := Internal.delimitOutput hinit
+  obtain ⟨ci, kI, SI, _, tmI, htmI⟩ := exactBounds_framed hinitF
+  let cI := ci
   obtain ⟨C, hC⟩ : ∃ C, C = cI + 6 := ⟨_, rfl⟩
   have hsum := streamFold_sum_after r tok htok hread (fun _ => []) elems hL
     (fun e => tmI.outputToWord.extendTapes e) (tI := fun x => ci * (tI x + 1) + C * (lMax x + 1))
