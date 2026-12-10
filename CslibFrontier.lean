@@ -11954,6 +11954,7 @@ public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProg
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Pad
 public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication.Concrete
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Uniform
+public import CslibFrontier.Computability.PolyTime.FieldOps
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.WronskianPowerLaw
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly.ReductionSize

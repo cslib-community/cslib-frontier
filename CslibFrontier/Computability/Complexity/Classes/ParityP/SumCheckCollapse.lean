@@ -438,9 +438,9 @@ private theorem modVal_extInv {p : ℕ} [Fact p.Prime] {g : List ℕ}
   rw [extInv, hc, Option.elim_some]
   exact mul_left_cancel₀ ha (hprod.trans (mul_inv_cancel₀ ha).symm)
 
-/-- Executable `SumCheck.FieldOps (List ℕ)` for `ModRing p g` parameterized by `(q, g)`, where `q`
+/-- Executable `FieldOps (List ℕ)` for `ModRing p g` parameterized by `(q, g)`, where `q`
 is the unary search bound for `extInv` (callers using only `evalCNF` may pass `q = 0`). -/
-private def extOps (p : ℕ) (qg : ℕ × List ℕ) : SumCheck.FieldOps (List ℕ) where
+private def extOps (p : ℕ) (qg : ℕ × List ℕ) : FieldOps (List ℕ) where
   zero := zero qg.2
   one := extConst p qg.2 1
   norm a := addSmulMod p qg.2 (zero qg.2) 1 a
@@ -450,22 +450,26 @@ private def extOps (p : ℕ) (qg : ℕ × List ℕ) : SumCheck.FieldOps (List �
   mul := mulMod p qg.2
   node := basePDigits p qg.2.length
 
+private theorem extOps_ringLawful {p : ℕ} (hp : 0 < p) {q : ℕ} {g : List ℕ} :
+    (extOps p (q, g)).RingLawful (modVal p g) where
+  toRing_zero := modVal_zero
+  toRing_one := by simp [extOps, modVal_extConst]
+  toRing_norm a := by simp [extOps, modVal_addSmulMod]
+  toRing_add a b := by simp [extOps, modVal_addSmulMod]
+  toRing_sub := modVal_sub hp g
+  toRing_mul := modVal_mulMod hp
+
 private theorem extOps_lawful {p : ℕ} [Fact p.Prime] {g : List ℕ}
     [Fact (Irreducible ((monicOf g).map (Int.castRingHom (ZMod p))))] :
     (extOps p (p ^ g.length, g)).Lawful (modVal p g) (p ^ g.length) := by
   have hp : p.Prime := Fact.out
   exact
-    { toField_zero := modVal_zero
-      toField_one := by simp [extOps, modVal_extConst]
-      toField_norm := fun a => by simp [extOps, modVal_addSmulMod]
+    { toRingLawful := extOps_ringLawful hp.pos
       norm_eq_iff := fun a b =>
         ⟨fun h => by simpa [extOps, modVal_addSmulMod] using congrArg (modVal p g) h,
          fun h => eq_of_modVal_eq (length_addSmulMod ..) (length_addSmulMod ..)
            (fun _ => lt_of_mem_addSmulMod hp.pos) (fun _ => lt_of_mem_addSmulMod hp.pos)
            (by simp [extOps, modVal_addSmulMod, h])⟩
-      toField_add := fun a b => by simp [extOps, modVal_addSmulMod]
-      toField_sub := modVal_sub hp.pos g
-      toField_mul := modVal_mulMod hp.pos
       toField_inv := modVal_extInv
       toField_node_zero := modVal_basePDigits_zero p g
       toField_node_one := modVal_basePDigits_one p g
@@ -596,7 +600,7 @@ private lemma extInv_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0
 
 /-- Polynomial-time certificate for the extension-field operations `extOps p`. -/
 private theorem extOps_isPolyTime (p : ℕ) (hp : 0 < p) :
-    SumCheck.FieldOps.IsPolyTime (extOps p)
+    FieldOps.IsPolyTime (extOps p)
       (encProd encUnary (encList encUnary)) (encList encUnary) := by
   let encP := encProd encUnary (encList encUnary)
   have hlen : ComputableInPolyTime (fun qg : ℕ × List ℕ => qg.2.length) encP encUnary :=
@@ -612,6 +616,8 @@ private theorem extOps_isPolyTime (p : ℕ) (hp : 0 < p) :
       node_pt := basePDigits_pt p hp (by polytime) (by polytime)
       elemBound := ⟨fun qg => qg.2.length * (2 * p + 1), (polyBounded hlen).mul (.const _),
         fun qg a => (length_encList_unary_le_of_lt
+          fun _ => lt_of_mem_addSmulMod hp).trans_eq (by simp),
+        fun qg a b => (length_encList_unary_le_of_lt
           fun _ => lt_of_mem_addSmulMod hp).trans_eq (by simp),
         fun qg a b => (length_encList_unary_le_of_lt
           fun _ => lt_of_mem_addSmulMod hp).trans_eq (by simp),
@@ -716,10 +722,7 @@ private theorem natCast_honestCoordSum {p : ℕ} [Fact p.Prime] {g : List ℕ}
     ((ModSumCheck.extOps p (0, g)).evalCNF φ
       (r ++ (List.ofFn b).map fun bit => if bit then ModSumCheck.extConst p g 1 else [])) j
   rw [ite_eq_left hj] at hcoeff
-  rw [← hcoeff, (ModSumCheck.extOps p (0, g)).toRing_evalCNF (modVal p g)
-      (by simp [ModSumCheck.extOps, ModSumCheck.modVal_extConst])
-      (fun x => by simp [ModSumCheck.extOps, modVal_addSmulMod])
-      (ModSumCheck.modVal_sub hp.pos g) (modVal_mulMod hp.pos)]
+  rw [← hcoeff, (ModSumCheck.extOps_ringLawful hp.pos).toRing_evalCNF]
   refine congrArg (fun x =>
       (AdjoinRoot.modByMonicHom ((monic_monicOf g).map (Int.castRingHom (ZMod p))) x).coeff j)
     (SumCheck.cnfPoly_congr fun v _ => ?_)

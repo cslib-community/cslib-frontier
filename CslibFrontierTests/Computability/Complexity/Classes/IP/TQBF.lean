@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredLanguage
 import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredReduction
 import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Interpolation
 import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 
 /-!
 # IP TQBF Protocol Concrete Witnesses
