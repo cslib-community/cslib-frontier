@@ -39,6 +39,11 @@ its group. Counting the labels through their consumers gives the gate lower boun
   `3 * m - 1` gates of fan-in at most two.
 * `Cslib.Circuits.Boolean.ecomplexity_carryChainAndZero`: this lower bound is attained over
   the monotone basis for every positive chain length.
+
+## References
+
+* [OpenGoat, *Exact circuit size 3m - 1 for the alternating AND/OR chain with its zero cofactor,
+  and a lower bound proof*, Version 2, 1 December 2026][OpenGoat2026CarryChain]
 -/
 
 public section
@@ -531,11 +536,7 @@ private theorem alternatingLabel_card {n : ℕ} (label : Fin (n + 1) → ℕ)
   have hcard : (labels.erase top).card + 1 = labels.card :=
     Finset.card_erase_add_one (Finset.max'_mem labels hne)
   change n + 2 ≤ 2 * labels.card
-  calc
-    _ ≤ (labels.erase top).card * 2 + 2 := Nat.add_le_add_right bound 2
-    _ = _ := by
-      rw [← hcard]
-      lia
+  lia
 
 end Cslib.Circuits.Boolean
 
@@ -550,125 +551,92 @@ theorem carryChainAndZero_le_size {σ : Signature} {I : Interpretation σ Bool} 
     (c : Circuit σ (2 * m + 1) 2) (hfan : c.FanInAtMost 2)
     (hc : c.Computes I (carryChainAndZero m)) : 3 * m - 1 ≤ c.size := by
   classical
-  by_cases hm : m = 0
-  · simp [hm]
-  have hreach (i : Fin (2 * m + 1)) : Reach (mainOutput c) (.input i) := by
-    apply reachableInput_of_mem_support (mainOutput c) ((mainOutput c).outputs 0) (.output 0)
-    refine (essentialAt_carryChain m i).mem_support ?_
-    intro x y hxy
-    have h := c.program.trace_congr I x y (c.outputs 0) hxy
-    change c.eval I x 0 = c.eval I y 0 at h
-    rw [hc x, hc y] at h
-    exact h
-  let root (i : Fin (2 * m)) : Signal c :=
-    firstBranch ⟨.input (switchIndex i), mainReach_to_reach (hreach _)⟩
-  let mask (s : Finset (Fin (2 * m))) (i : Fin (2 * m)) : Bool := decide (i ∈ s)
-  let input (s : Finset (Fin (2 * m))) := inputOfFlips m true (mask s)
-  let value (s : Finset (Fin (2 * m))) (z : Signal c) := c.program.trace I (input s) z.val
-  have agrees {s t : Finset (Fin (2 * m))} {z : Signal c}
-      (h : ∀ j, root j ≠ z → (j ∈ s ↔ j ∈ t)) :
-      ∀ i (hi : Reach c (.input i)), firstBranch ⟨.input i, hi⟩ ≠ z → input s i = input t i := by
-    intro i hi hi'
-    by_contra hne
-    obtain ⟨j, rfl, hj⟩ := inputOfFlips_differences true (mask s) (mask t) hne
-    exact hj (by
-      simpa only [mask, decide_eq_decide] using h j hi')
-  have empty : c.eval I (input ∅) = ![true, false] := by
-    rw [hc]
-    rw [show input ∅ = inputOfFlips m true (fun _ => false) by simp [input, mask],
-      carryChainAndZero_inputOfFlips_empty]
-  have last (s : Finset (Fin (2 * m))) {j : Fin (2 * m)} (hj : j ∈ s)
-      (hmax : ∀ i ∈ s, i ≤ j) : c.eval I (input s) = ![sideColor j, sideColor j] := by
-    rw [hc]
-    have hj' : mask s j = true := decide_eq_true hj
-    have hmax' (k : Fin (2 * m)) (hk : j < k) : mask s k = false :=
-      decide_eq_false (fun hs => not_le_of_gt hk (hmax k hs))
-    exact (carryChainAndZero_inputOfFlips_last true (mask s) j hj' hmax').trans (by
-      funext i
-      fin_cases i <;> rfl)
-  have one (j : Fin (2 * m)) : c.eval I (input {j}) = ![sideColor j, sideColor j] :=
-    last {j} (Finset.mem_singleton_self j) (by simp)
-  have two {i j : Fin (2 * m)} (hij : i < j) :
-      c.eval I (input {i, j}) = ![sideColor j, sideColor j] :=
-    last {i, j} (by simp) (fun k hk => by
-      rcases Finset.mem_insert.mp hk with rfl | hk
-      · exact hij.le
-      · exact (Finset.mem_singleton.mp hk).le)
-  have flip (j : Fin (2 * m)) : value {j} (root j) ≠ value ∅ (root j) := by
-    intro he
-    have hev := eval_eq_of_branch I (input {j}) (input ∅) (root j)
-      (agrees fun k hk => by simp [show k ≠ j from fun e => hk (congrArg root e)]) he
-    rw [one, empty] at hev
-    have h0 := congrFun hev 0
-    have h1 := congrFun hev 1
-    exact Bool.noConfusion (h0.symm.trans h1)
-  have sameValue {i j : Fin (2 * m)} (h : root i = root j) :
-      value {i} (root i) = value {j} (root i) := by
-    have hi := flip i
-    have hj := flip j
-    rw [← h] at hj
-    exact (Bool.eq_not_of_ne hi).trans (Bool.eq_not_of_ne hj).symm
-  have groupColor {i j : Fin (2 * m)} (h : root i = root j) : sideColor i = sideColor j := by
-    have he := eval_eq_of_branch I (input {i}) (input {j}) (root i) (agrees fun k hk => by
-      have hi : k ≠ i := fun e => hk (congrArg root e)
-      have hj : k ≠ j := fun e => hk ((congrArg root e).trans h.symm)
-      simp [hi, hj]) (sameValue h)
-    rw [one, one] at he
-    exact congrFun he 0
-  have ordered {i j k : Fin (2 * m)} (hij : i < j) (hjk : j < k)
-      (h : root i = root k) (hcolor : sideColor i ≠ sideColor j) :
-      (root j).val.toNat < (root i).val.toNat := by
-    by_contra hn
-    have hne : root i ≠ root j := fun he => hcolor (groupColor he)
-    have hlt : (root i).val.toNat < (root j).val.toNat := lt_of_le_of_ne (le_of_not_gt hn)
-      fun e => hne (Subtype.ext (Wire.toNat_injective e))
-    have hterminal := firstBranch_terminal (⟨.input (switchIndex i),
-      mainReach_to_reach (hreach (switchIndex i))⟩ : Signal c)
-    have remove {u : Fin (2 * m)} : value {u, j} (root i) = value {u} (root i) := by
-      refine trace_eq_of_later_branch I (input {u, j}) (input {u}) (root j) (root i)
-        (agrees fun k hk => ?_) hlt hterminal
-      have hj : k ≠ j := fun e => hk (congrArg root e)
-      simp [Finset.mem_insert, hj]
-    have heValue : value {i, j} (root i) = value {k, j} (root i) :=
-      remove.trans ((sameValue h).trans remove.symm)
-    have he := eval_eq_of_branch I (input {i, j}) (input {k, j}) (root i) (agrees fun u hu => by
-      have hi : u ≠ i := fun e => hu (congrArg root e)
-      have hk : u ≠ k := fun e => hu ((congrArg root e).trans h.symm)
-      simp [hi, hk]) heValue
-    rw [two hij, Finset.pair_comm, two hjk] at he
-    exact hcolor ((groupColor h).trans (congrFun he 0).symm)
-  let n := 2 * m - 1
-  have hn : n + 1 = 2 * m := by
-    dsimp [n]
+  cases m with
+  | zero => simp
+  | succ m =>
+    have hreach (i : Fin (2 * (m + 1) + 1)) : Reach (mainOutput c) (.input i) :=
+      reachableInput_of_mem_support (mainOutput c) _ (.output 0) <|
+        (essentialAt_carryChain _ i).mem_support fun x y hxy =>
+          (congrFun (hc x) 0).symm.trans <|
+            (c.program.trace_congr I x y (c.outputs 0) hxy).trans (congrFun (hc y) 0)
+    let root (i : Fin (2 * (m + 1))) : Signal c :=
+      firstBranch ⟨.input (switchIndex i), mainReach_to_reach (hreach _)⟩
+    let mask (s : Finset (Fin (2 * (m + 1)))) (i : Fin (2 * (m + 1))) : Bool := decide (i ∈ s)
+    let input (s : Finset (Fin (2 * (m + 1)))) := inputOfFlips (m + 1) true (mask s)
+    let value (s : Finset (Fin (2 * (m + 1)))) (z : Signal c) := c.program.trace I (input s) z.val
+    have agrees {s t : Finset (Fin (2 * (m + 1)))} {z : Signal c}
+        (h : ∀ j, root j ≠ z → (j ∈ s ↔ j ∈ t)) :
+        ∀ i (hi : Reach c (.input i)), firstBranch ⟨.input i, hi⟩ ≠ z → input s i = input t i := by
+      intro i hi hi'
+      by_contra hne
+      obtain ⟨j, rfl, hj⟩ := inputOfFlips_differences true (mask s) (mask t) hne
+      exact hj (by simpa only [mask, decide_eq_decide] using h j hi')
+    have empty : c.eval I (input ∅) = ![true, false] := by
+      rw [hc]
+      simpa only [input, mask, Finset.notMem_empty, decide_false] using
+        carryChainAndZero_inputOfFlips_empty (m + 1) true
+    have last (s : Finset (Fin (2 * (m + 1)))) {j : Fin (2 * (m + 1))} (hj : j ∈ s)
+        (hmax : ∀ i ∈ s, i ≤ j) : c.eval I (input s) = fun _ => sideColor j :=
+      (hc _).trans <| carryChainAndZero_inputOfFlips_last true (mask s) j (decide_eq_true hj)
+        fun k hk => decide_eq_false fun hs => not_le_of_gt hk (hmax k hs)
+    have one (j : Fin (2 * (m + 1))) : c.eval I (input {j}) = fun _ => sideColor j :=
+      last {j} (Finset.mem_singleton_self j) (by simp)
+    have two {i j : Fin (2 * (m + 1))} (hij : i < j) :
+        c.eval I (input {i, j}) = fun _ => sideColor j :=
+      last {i, j} (by simp) (by simp [hij.le])
+    have flip (j : Fin (2 * (m + 1))) : value {j} (root j) ≠ value ∅ (root j) := fun he => by
+      have hev := eval_eq_of_branch I (input {j}) (input ∅) (root j)
+        (agrees fun k hk => by simp [show k ≠ j from fun e => hk (e ▸ rfl)]) he
+      rw [one, empty] at hev
+      exact Bool.noConfusion ((congrFun hev 0).symm.trans (congrFun hev 1))
+    have sameValue {i j : Fin (2 * (m + 1))} (h : root i = root j) :
+        value {i} (root i) = value {j} (root i) :=
+      (Bool.eq_not_of_ne (flip i)).trans (Bool.eq_not_of_ne (h.symm ▸ flip j)).symm
+    have groupColor {i j : Fin (2 * (m + 1))} (h : root i = root j) :
+        sideColor i = sideColor j := by
+      have he := eval_eq_of_branch I (input {i}) (input {j}) (root i)
+        (agrees fun k hk => by
+          simp [show k ≠ i from fun e => hk (e ▸ rfl),
+            show k ≠ j from fun e => hk (e ▸ h.symm)]) (sameValue h)
+      simpa only [one] using congrFun he 0
+    have ordered {i j k : Fin (2 * (m + 1))} (hij : i < j) (hjk : j < k)
+        (h : root i = root k) (hcolor : sideColor i ≠ sideColor j) :
+        (root j).val.toNat < (root i).val.toNat := by
+      by_contra hn
+      have hlt : (root i).val.toNat < (root j).val.toNat := lt_of_le_of_ne (le_of_not_gt hn)
+        fun e => hcolor (groupColor (Subtype.ext (Wire.toNat_injective e)))
+      have remove {u : Fin (2 * (m + 1))} : value {u, j} (root i) = value {u} (root i) :=
+        trace_eq_of_later_branch I (input {u, j}) (input {u}) (root j) (root i)
+          (agrees fun v hv => by simp [show v ≠ j from fun e => hv (e ▸ rfl)])
+          hlt (firstBranch_terminal _)
+      have he := eval_eq_of_branch I (input {i, j}) (input {k, j}) (root i)
+        (agrees fun u hu => by
+          simp [show u ≠ i from fun e => hu (e ▸ rfl),
+            show u ≠ k from fun e => hu (e ▸ h.symm)])
+        (remove.trans ((sameValue h).trans remove.symm))
+      rw [two hij, Finset.pair_comm, two hjk] at he
+      exact hcolor ((groupColor h).trans (congrFun he 0).symm)
+    let label (i : Fin ((2 * m + 1) + 1)) := (root i).val.toNat
+    have hlabels := alternatingLabel_card label
+      (fun _ _ h => groupColor (Subtype.ext (Wire.toNat_injective h)))
+      (fun _ _ _ hij hjk h => ordered hij hjk (Subtype.ext (Wire.toNat_injective h)))
+    let _ : Fintype (Branch c) := Fintype.ofFinite _
+    have hsub : Finset.univ.image label ⊆
+        insert (outputSignal (c := c) 0).val.toNat
+          (Finset.univ.image fun b : Branch c => b.val.val.toNat) := by
+      intro z hz
+      obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz
+      rcases firstBranch_is_branch_or_output
+          ⟨.input (switchIndex i), mainReach_to_reach (hreach _)⟩ (hreach _) with hb | ho
+      · exact Finset.mem_insert_of_mem
+          (Finset.mem_image_of_mem _ (Finset.mem_univ (⟨root i, hb⟩ : Branch c)))
+      · exact Finset.mem_insert.mpr (Or.inl (congrArg (fun v : Signal c => v.val.toNat) ho))
+    have hcard : (Finset.univ.image label).card ≤ Nat.card (Branch c) + 1 :=
+      (Finset.card_le_card hsub).trans <| (Finset.card_insert_le _ _).trans <|
+        Nat.add_le_add_right (Finset.card_image_le.trans_eq (by
+          rw [Finset.card_univ, Nat.card_eq_fintype_card])) 1
+    have hbound := card_branch_bound hfan fun i => mainReach_to_reach (hreach i)
     lia
-  let label (i : Fin (n + 1)) := (root (Fin.cast hn i)).val.toNat
-  have recover {i j : Fin (n + 1)} (he : label i = label j) :
-      root (Fin.cast hn i) = root (Fin.cast hn j) := Subtype.ext (Wire.toNat_injective he)
-  have hlabels := alternatingLabel_card label
-    (fun i j h => groupColor (recover h))
-    (fun i j k hij hjk h hcolor => ordered hij hjk (recover h) hcolor)
-  let _ : Fintype (Branch c) := Fintype.ofFinite _
-  let branches := Finset.univ.image fun b : Branch c => b.val.val.toNat
-  have hsub :
-      (Finset.univ.image label) ⊆ insert (outputSignal (c := c) 0).val.toNat branches := by
-    intro z hz
-    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz
-    let w : Signal c := ⟨.input (switchIndex (Fin.cast hn i)),
-      mainReach_to_reach (hreach _)⟩
-    rcases firstBranch_is_branch_or_output w (hreach _) with hb | ho
-    · exact Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ
-        (⟨firstBranch w, hb⟩ : Branch c)))
-    · exact Finset.mem_insert.mpr (Or.inl (congrArg (fun v : Signal c => v.val.toNat) ho))
-  have hcard : (Finset.univ.image label).card ≤ Nat.card (Branch c) + 1 := by
-    calc
-      _ ≤ _ := Finset.card_le_card hsub
-      _ ≤ branches.card + 1 := Finset.card_insert_le _ _
-      _ ≤ _ := Nat.add_le_add_right (by
-        simpa only [branches, Finset.card_univ, Nat.card_eq_fintype_card] using
-          (Finset.card_image_le (s := (Finset.univ : Finset (Branch c)))
-            (f := fun b : Branch c => b.val.val.toNat))) 1
-  have hbound := card_branch_bound hfan fun i => mainReach_to_reach (hreach i)
-  lia
 
 /-- The least size of a circuit in the monotone basis jointly computing the carry chain
 and its zero cofactor is `3 * m - 1` for every positive chain length. -/

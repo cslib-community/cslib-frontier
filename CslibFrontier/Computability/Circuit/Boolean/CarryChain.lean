@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.Basic
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
 public import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Computability.Circuit.FanIn
@@ -26,6 +26,12 @@ increasing significance. Each pair acts on the previous carry `z` by `a || (b &&
 circuits have typed wires and may use constants. Inputs and output wiring are free, and every
 gate costs one. The two-output construction needs only conjunction and disjunction.
 
+## Main definitions
+
+* `Cslib.Circuits.Boolean.carryChain`: evaluate an `m`-stage carry chain on an initial carry and
+  `m` generate/propagate pairs.
+* `Cslib.Circuits.Boolean.carryChainAndZero`: pair the final carry with its carry-in-zero cofactor.
+
 ## Main results
 
 * `Cslib.Circuits.Boolean.carryChain_le_size` and
@@ -34,6 +40,11 @@ gate costs one. The two-output construction needs only conjunction and disjuncti
 * `Cslib.Circuits.Boolean.exists_circuit_carryChainAndZero`: the final carry and its cofactor at
   initial carry zero share a monotone circuit of size `3 * m - 1` for `0 < m`. The cofactor's
   output has no wire path from the initial carry.
+
+## References
+
+* [OpenGoat, *Exact circuit size 3m - 1 for the alternating AND/OR chain with its zero cofactor,
+  and a lower bound proof*, Version 2, 1 December 2026][OpenGoat2026CarryChain]
 -/
 
 public section
@@ -48,6 +59,7 @@ of a generate bit and a propagate bit. -/
       x (Fin.natAdd (2 * m + 1) (0 : Fin 2)) ||
         (x (Fin.natAdd (2 * m + 1) (1 : Fin 2)) && carryChain m (x ∘ Fin.castAdd 2))
 
+/-- A zero-stage carry chain returns the initial carry. -/
 @[simp] theorem carryChain_zero (x : BitString (2 * 0 + 1)) : carryChain 0 x = x 0 := rfl
 
 /-- Appending a generate/propagate pair applies its carry transfer to the preceding chain. -/
