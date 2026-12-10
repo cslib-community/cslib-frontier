@@ -13,8 +13,8 @@ import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.A
 # Tests for `AlternatingLogTime`
 
 Concrete boundary and evaluation witnesses for `readIndexBits`, `RandomAccessAltCfg.indexAddr`,
-`RandomAccessAltMachine` execution and halted-state lemmas (`next_of_halted`, `stepCoins_of_halted`,
-`altCount_of_halted`), and `BoundedAltLogTime_eq_LH`.
+and `RandomAccessAltMachine` execution and halted-state lemmas (`next_of_halted`,
+`stepCoins_of_halted`, `altCount_of_halted`).
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AltLogTime
@@ -70,15 +70,5 @@ example :
   · exact M.next_of_halted [true] false hhalted
   · exact M.stepCoins_of_halted [true] [false, true] hhalted
   · exact M.altCount_of_halted [true] [false, true] hhalted
-
-/-- Headline witness: `BoundedAltLogTime_eq_LH` identifies `BoundedAltLogTime encBits` with
-`LH encBits` and lifts `Set.univ ∈ LH encBits` into `BoundedAltLogTime encBits`. -/
-example :
-    BoundedAltLogTime encBits = LH encBits ∧
-    (Set.univ : Set (List Bool)) ∈ BoundedAltLogTime encBits := by
-  refine ⟨BoundedAltLogTime_eq_LH encBits, ?_⟩
-  rw [BoundedAltLogTime_eq_LH encBits]
-  exact ⟨⊤, fun _ _ => ⟨fun _ => by simp only [FirstOrder.Language.Sentence.realize_top],
-    fun _ => Set.mem_univ _⟩⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AltLogTime

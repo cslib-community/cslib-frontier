@@ -23,7 +23,15 @@ register_result "bounded-alt-log-time-eq-lh" where
   theorems := [
     Cslib.Complexity.BoundedAltLogTime_eq_LH
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author automated agent source check (2026-12-10, \
+    https://github.com/cslib-community/cslib-frontier/pull/13706#issuecomment-7594780810) \
+    verified Cslib.Complexity.BoundedAltLogTime_eq_LH and its opened definitions against \
+    Neil Immerman, Descriptive Complexity (Springer, 1999) author-hosted PDFs ch0_1_2.pdf \
+    (SHA-256 f59c173a8b126df3fdae71a1384ddc96a536bf3e1d12f8ccc8a7105a4f1ec4d6; Sections 1.1–1.2 \
+    pp. 6–7, 13–14, Definition 2.24 & Figure 2.26 pp. 44–46, Section 2.5 p. 51) and ch5.pdf \
+    (SHA-256 a694f037034368891e46ef8145f62705525f3cd00e7c08d761feedee5a718e15; Section 5.5 \
+    Theorem 5.30 pp. 112–114 / PDF pp. 24–26). Automated agent check only; 0 human reviews."
   scope := "Binary-word case (wordLanguage Bool) matching Cslib.Complexity.LH and the \
     Barrington–Immerman–Straubing (1990) language-class characterization (historical credit: \
     BarringtonImmermanStraubing1990, not verified at item level here). Proves \
