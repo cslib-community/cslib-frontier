@@ -148,16 +148,6 @@ theorem depth_appendFamily_le {n m k D : ℕ} (cs : Fin k → Circuit σ n m)
     rw [depth_wiring, Nat.zero_add]
     exact (depth_append_le _ _).trans (max_le h1 h2)
 
-private theorem compCode_range_left_eq {Op : Type*} (n L : ℕ)
-    (X : List (Op × List ℕ) × List ℕ) (h : X.2.length = L) :
-    compCode n ([], List.range L) X = X := by
-  subst h
-  obtain ⟨gs, outs⟩ := X
-  simp only [compCode, List.map_nil, List.append_nil, Prod.mk.injEq, true_and]
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.length_map, List.length_range] at hi
-  simp [compCodeWire, hi, List.getD_eq_getElem?_getD]
-
 private theorem code_appendFamily {n m k : ℕ} (cs : Fin k → Circuit σ n m) :
     (appendFamily cs).code = appendCodes n (List.ofFn fun j => (cs j).code) := by
   induction k with
@@ -169,7 +159,7 @@ private theorem code_appendFamily {n m k : ℕ} (cs : Fin k → Circuit σ n m) 
       simpa using code_wiring_eq_map (σ := σ) (f := Fin.cast (Nat.succ_mul k m))
         (g := _root_.id) fun _ => rfl
     rw [appendFamily, code_comp, hw,
-      compCode_range_left_eq n ((k + 1) * m) _ (by simp [Circuit.code, Nat.succ_mul]),
+      compCode_range_left n ((k + 1) * m) _ (by simp [Circuit.code, Nat.succ_mul]),
       code_append, ih (fun j => cs j.castSucc), List.ofFn_succ_last,
       appendCodes_append_singleton]
 
