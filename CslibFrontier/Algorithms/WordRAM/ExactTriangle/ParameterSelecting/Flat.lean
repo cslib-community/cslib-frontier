@@ -31,15 +31,16 @@ open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
 /-- One fixed initialized standard-native program; header, complete body and halt are included. -/
 theorem entryProgram_fixed : (entryProgram.program Reg.result).length ≤ 434015 ∧
     ¬(entryProgram.program Reg.result).ReadsWidth := by
-  refine ⟨?_, Code.not_readsWidth_program (by
-    simpa only [entryProgram, Code.ReadsWidth, not_or] using
-      ⟨entryHeader_fixed.2, program_not_readsWidth⟩) _⟩
-  have h := program_fixed.1
-  simp only [Code.program, List.length_append, Code.length_assemble,
-    List.length_singleton, entryProgram, Program.Code.size] at h ⊢
-  have hheader := entryHeader_fixed.1
-  simp only [Code.size] at h hheader
-  omega
+  have hlen (c : Code .standard 640) : (c.program Reg.result).length = c.size + 1 := by
+    simp only [Code.program, List.length_append, Code.length_assemble, List.length_singleton]
+  have hseq (a b : Code .standard 640) : (Code.seq a b).size = a.size + b.size := rfl
+  have hnrw {a b : Code .standard 640} (ha : ¬a.ReadsWidth) (hb : ¬b.ReadsWidth) :
+      ¬(Code.seq a b).ReadsWidth := not_or.mpr ⟨ha, hb⟩
+  have hentry : entryProgram = .seq entryHeader program := rfl
+  refine ⟨?_, Code.not_readsWidth_program
+    (hentry ▸ hnrw entryHeader_fixed.2 program_not_readsWidth) _⟩
+  rw [hlen, hentry, hseq, entryHeader_fixed.1, Nat.add_assoc]
+  exact Nat.add_le_add_left (hlen program ▸ program_fixed.1) 15
 
 /-- Actual initialized execution at every admitted width, including zero vertices and the
 entire small regime. The returned prime is real selection on the fast branch and zero otherwise. -/
