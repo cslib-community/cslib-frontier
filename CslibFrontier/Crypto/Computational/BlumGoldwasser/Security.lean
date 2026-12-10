@@ -143,7 +143,7 @@ private noncomputable def hybridGame (k i : ℕ) (gen : ℕ → ProbComp BlumDes
         PMF.pure false
 
 /-- Explicit evaluation of `gameOn (validMessages k) (keyGen gen) encrypt`. -/
-private theorem eval_gameOn_blumGoldwasser (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
+theorem eval_gameOn_blumGoldwasser (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
     (adversary : WordAdversary) (bit : Bool) (n : ℕ) :
     ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary bit n) =
       (ProbComp.eval (gen n)).bind fun d =>
@@ -387,6 +387,93 @@ private theorem advantage_hybrid_step_eq {k i : ℕ} (hi : i < k)
   apply NNReal.eq
   rw [Game.coe_advantage, Game.coe_guessingAdvantage, h0, h1, hpar]
   congr 1
+  ring
+
+/-! ### Concrete Blum–Goldwasser ideal-pad and IND-CPA advantage bounds -/
+
+/-- **Ideal one-time-pad game** for `k`-bit Blum–Goldwasser encryption: draws `d ← gen n`, lets
+`adversary.choose` pick a pair `(m₀, m₁)`, and if `validMessages k` holds, feeds `adversary.guess`
+a fresh mask `mask`, fresh uniform quadratic residue `s`, and `k` uniform pad bits independent of
+the challenge bit. -/
+@[expose] noncomputable def bgIdealPadGame (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
+    (adversary : WordAdversary) (n : ℕ) : Game :=
+  (ProbComp.eval (gen n)).bind fun d =>
+    (ProbComp.eval (adversary.choose n (encNat d.modulus))).bind fun choice =>
+      if validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+        (uniformQR d).bind fun s =>
+          (BitString.uniformList d.modulus.bits.length).bind fun mask =>
+            (BitString.uniformList k).bind fun padBits =>
+              ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+                (encProd encBits (encProd encNat encBits)
+                  (mask, (s : ZMod d.modulus).val, padBits)))
+      else
+        PMF.pure false
+
+private theorem hybridGame_top_eq_bgIdealPadGame (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
+    (adversary : WordAdversary) (bit : Bool) (n : ℕ) :
+    hybridGame k k gen adversary bit n = bgIdealPadGame k gen adversary n := by
+  unfold hybridGame bgIdealPadGame
+  peel_binds d choice
+  by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
+      (ChoiceOut.msg₁ choice) = true
+  · simp only [hval, ↓reduceIte]
+    have hmlen : (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).length = k := by
+      simp only [validMessages, decide_eq_true_eq] at hval
+      cases bit <;> simp [hval]
+    simp only [List.drop_eq_nil_iff.mpr hmlen.le, bgStream_nil, List.append_nil]
+  · simp only [hval, Bool.false_eq_true, ↓reduceIte]
+
+/-- **Concrete single-side ideal-pad bound:** for any key generator `gen` with `n`-bit primes and
+any `WordAdversary`, the distance from `gameOn (validMessages k) (keyGen gen) encrypt` (at bit
+`bit`) to `bgIdealPadGame` at parameter `n` is at most `5 / 2 ^ n` plus the sum of the `k` Rabin
+parity-prediction guessing advantages of `bgStepPredictor k i adversary bit`. -/
+theorem advantage_gameOn_bgIdealPadGame_le (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (adversary : WordAdversary) (bit : Bool) (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary bit n))
+      (bgIdealPadGame k gen adversary n) ≤
+      5 / 2 ^ n + ∑ i : Fin k, Game.guessingAdvantage
+        (rabinParityGame (fun m => ProbComp.eval (gen m))
+          (bgStepPredictor k i.val adversary bit) n) := by
+  have hsum : Game.advantage (hybridGame k 0 gen adversary bit n)
+      (bgIdealPadGame k gen adversary n) ≤
+      ∑ i : Fin k, Game.guessingAdvantage (rabinParityGame
+        (fun m => ProbComp.eval (gen m)) (bgStepPredictor k i.val adversary bit) n) := by
+    rw [← hybridGame_top_eq_bgIdealPadGame k gen adversary bit n,
+      Fin.sum_univ_eq_sum_range (fun i => Game.guessingAdvantage (rabinParityGame
+        (fun m => ProbComp.eval (gen m)) (bgStepPredictor k i adversary bit) n))]
+    refine (Game.advantage_hybrid_le_sum (fun i => hybridGame k i gen adversary bit n) k).trans
+      (Finset.sum_le_sum fun i hi => ?_)
+    exact (advantage_hybrid_step_eq (Finset.mem_range.mp hi) gen adversary bit n).le
+  exact (Game.advantage_triangle _ (hybridGame k 0 gen adversary bit n) _).trans
+    (add_le_add (advantage_gameOn_hybridZero_le k gen hsize adversary bit n) hsum)
+
+/-- **Concrete IND-CPA advantage bound:** for any key generator `gen` with `n`-bit primes and any
+`WordAdversary`, the IND-CPA distinguishing advantage of `adversary` against `k`-bit Blum–Goldwasser
+encryption at security parameter `n` is at most `10 / 2 ^ n` plus the sum over
+`(b, i) : Bool × Fin k` of the Rabin parity-prediction advantages of
+`bgStepPredictor k i adversary b`. -/
+theorem advantage_blumGoldwasser_le (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (adversary : WordAdversary) (n : ℕ) :
+    Encryption.advantage (gameOn (validMessages k) (keyGen gen) encrypt adversary) n ≤
+      10 / 2 ^ n + ∑ b : Bool, ∑ i : Fin k, Game.guessingAdvantage
+        (rabinParityGame (fun m => ProbComp.eval (gen m))
+          (bgStepPredictor k i.val adversary b) n) := by
+  have h0 := advantage_gameOn_bgIdealPadGame_le k gen hsize adversary false n
+  have h1 := advantage_gameOn_bgIdealPadGame_le k gen hsize adversary true n
+  have htri : Encryption.advantage (gameOn (validMessages k) (keyGen gen) encrypt adversary) n ≤
+      Game.advantage
+        (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary false n))
+        (bgIdealPadGame k gen adversary n) +
+      Game.advantage
+        (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary true n))
+        (bgIdealPadGame k gen adversary n) := by
+    rw [Encryption.advantage]
+    game_trans [bgIdealPadGame k gen adversary n] using [le_rfl, le_rfl]
+  refine htri.trans ((add_le_add h0 h1).trans_eq ?_)
+  rw [Fintype.sum_bool]
   ring
 
 /-- Negligibility across all `k` hybrids from `hybridGame k 0` to `hybridGame k k`. -/
