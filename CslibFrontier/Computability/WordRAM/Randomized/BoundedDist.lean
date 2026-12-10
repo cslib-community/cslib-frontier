@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Frontier-bounded compositional distributional execution (`ExecCodeDistBounded`)
 
-Instantiates `Cslib.WordRAM.ExecCodeDistBy` with `Cslib.WordRAM.Resizable.ExecRandBounded w L`,
+Instantiates `Cslib.WordRAM.ExecCodeDistBy` with `Cslib.WordRAM.ExecRandBounded w L`,
 requiring every load and store inside its base randomized leaves to address memory strictly below
 `L`.
 -/
@@ -30,15 +30,15 @@ open scoped ENNReal
 stay strictly below address `L`. -/
 abbrev ExecCodeDistBounded {B : Basis} {r : ℕ} (w L : ℕ) :
     Code B r → Data r → PMF (Data r) → ℝ≥0∞ → Prop :=
-  ExecCodeDistBy (Resizable.ExecRandBounded w L)
+  ExecCodeDistBy (ExecRandBounded w L)
 
 namespace ExecCodeDistBounded
 
 variable {B : Basis} {r w L : ℕ} {c c₁ c₂ pos neg body : Code B r} {cond : Cond r} {x y : Data r}
   {μ μ₁ μ' : PMF (Data r)} {T T' T₁ T₂ : ℝ≥0∞}
 
-/-- Alias for `ExecCodeDistBy.of_execRand` specialized to `Resizable.ExecRandBounded w L`. -/
-theorem of_execRandBounded {m : ProbComp (Data r × ℕ)} (h : Resizable.ExecRandBounded w L c x m) :
+/-- Alias for `ExecCodeDistBy.of_execRand` specialized to `ExecRandBounded w L`. -/
+theorem of_execRandBounded {m : ProbComp (Data r × ℕ)} (h : ExecRandBounded w L c x m) :
     ExecCodeDistBounded w L c x (Prod.fst <$> m).eval (ProbComp.expect m fun z => (z.2 : ℝ≥0∞)) :=
   ExecCodeDistBy.of_execRand h
 
@@ -103,13 +103,13 @@ theorem toExecCodeDist (h : ExecCodeDistBounded w L c x μ T) : ExecCodeDist w c
 theorem of_execBoundedExact {n : ℕ} (h : ExecBoundedExact w L c x y n) :
     ExecCodeDistBounded w L c x (PMF.pure y) (n : ℝ≥0∞) := by
   simpa [ProbComp.expect_pure, map_pure, ProbComp.eval_pure] using
-    of_execRandBounded (Resizable.ExecRandBounded.of_execBoundedExact h)
+    of_execRandBounded (ExecRandBounded.of_execBoundedExact h)
 
 private theorem execRandBounded_of_inv (Inv : Data r → Prop)
     (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
     (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
     {m : ProbComp (Data r × ℕ)} (hx : Inv x) (h : ExecRand w c x m) :
-    Resizable.ExecRandBounded w L c x m ∧ ∀ z ∈ m.support, Inv z.1 := by
+    ExecRandBounded w L c x m ∧ ∀ z ∈ m.support, Inv z.1 := by
   have stepPure {a : Data r} {k : ℕ} (ha : Inv a) {z : Data r × ℕ}
       (hz : z ∈ (pure (a, k) : ProbComp (Data r × ℕ)).support) : Inv z.1 := by
     supp_cases hz

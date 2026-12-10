@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.LowDegreeTest
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
+public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
@@ -57,8 +58,8 @@ algebraic encoded-computational-history engine used by the iterative win-win tow
    completeness, Schwartz–Zippel soundness, and **exact polynomial uniqueness**
    (`zeroCheckEval_complete`, `zeroCheckEval_sound_and_unique`).
 4. **Self-corrected polynomial identity testing (`selfCorrect_identity_sound`):**
-   combining `LowDegreeTest.exists_restrictDegree_hammingDist_lt_of_lineOracle`,
-   `Code.card_lagrangeDecode_ne_le`, and `LowDegreeTest.card_eval_eq_zero_le_of_restrictDegree`,
+   combining `Code.exists_restrictDegree_hammingDist_lt_of_lineOracle`,
+   `Code.card_lagrangeDecode_ne_le`, and `Code.card_eval_eq_zero_le_of_restrictDegree`,
    any two near-low-degree oracles whose unique nearby polynomials differ are caught by a random
    self-corrected point comparison with probability at least `1 / 2`.
 
@@ -162,7 +163,8 @@ theorem PNPParallel_subset_PNPRounds_one {α : Type} {enc : α ↪ List Bool} {L
     (hL : L ∈ PNPParallel enc) :
     ∃ s : Polynomial ℕ, L ∈ PNPRounds (fun _ => 1) (fun n => s.eval n) enc := by
   classical
-  obtain ⟨A, ⟨pA, VA, hVA, hA⟩, gen, dec, hgen, hdec, hL_spec⟩ := mem_PNPParallel.mp hL
+  obtain ⟨A, hANP, gen, dec, hgen, hdec, hL_spec⟩ := mem_PNPParallel.mp hL
+  obtain ⟨pA, VA, hVA, hA⟩ := mem_NP.1 hANP
   obtain ⟨c, d, hgen_len⟩ := hgen.polyBounded_length.exists_le
   -- Bound the maximum query length in `gen a` by `Q.eval |enc a|`, then witness length by `pA ∘ Q`.
   let Q : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d

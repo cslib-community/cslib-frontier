@@ -8,21 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-public import CslibFrontier.Computability.WordRAM.Realization.While
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
--- `import all` reads `Program`'s `defillPickChild`, `defillSplice`, `defillFinish`, `defillStep`
--- (and `defill` body), plus `Model`'s `ItemListRep.*`, `TreeMemRep.*`, `SHTree.*` lemmas.
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
+import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Ring
 
 /-!
 # Zipper Invariant and Specification for Soft-Heap `defill`
@@ -323,6 +313,23 @@ private theorem defillPickChild_spec {rt w itemBase nodeBase : ℕ} {s : Memory.
         · exact ⟨rfl, cl, some cr, .inl ⟨rfl, rfl⟩, rfl, h6, h7,
             fun sc hsc => Option.some.inj hsc ▸ by omega⟩
 
+/-- Lift an `ItemListRep` anchored at node `id` (`+4` head, `+5` tail) across node-only writes
+avoiding `(id, 4)`, `(id, 5)` and disjoint from `xs`'s item cells. -/
+private theorem ItemListRep.of_mod_nodes {itemBase nodeBase id : ℕ} {m₁ m₂ : ℕ → ℕ}
+    {xs : List SHItem} {P : ℕ → ℕ → Prop}
+    (hmod : ∀ a, m₂ a ≠ m₁ a → ∃ id' j', P id' j' ∧ j' < 12 ∧ a = nodeBase + 12 * id' + j')
+    (h4 : ¬ P id 4) (h5 : ¬ P id 5)
+    (hdisj : ∀ id' j', P id' j' → j' < 12 → ∀ it ∈ xs, ∀ k < 3,
+      nodeBase + 12 * id' + j' ≠ itemBase + 3 * it.id + k)
+    (hrep : ItemListRep itemBase m₁ (m₁ (nodeBase + 12 * id + 4))
+      (m₁ (nodeBase + 12 * id + 5)) xs) :
+    ItemListRep itemBase m₂ (m₂ (nodeBase + 12 * id + 4))
+      (m₂ (nodeBase + 12 * id + 5)) xs := by
+  rw [node_cell_eq_of_mod hmod (by decide) h4, node_cell_eq_of_mod hmod (by decide) h5]
+  exact ItemListRep.congr (fun it hit k hk => by_contra fun hne => by
+    obtain ⟨id', j', hP, hj', heq⟩ := hmod _ (Ne.symm hne)
+    exact hdisj id' j' hP hj' it hit k hk heq.symm) hrep
+
 private theorem defillSplice_spec {w itemBase nodeBase id₁ id₂ ck₂ : ℕ} {s : Memory.State}
     {items₁ items₂ : List SHItem} (hmem : Memory.WellFormed w s)
     (h45₁ : ItemListRep itemBase s.mem (s.mem (nodeBase + 12 * id₁ + 4))
@@ -356,11 +363,10 @@ private theorem defillSplice_spec {w itemBase nodeBase id₁ id₂ ck₂ : ℕ} 
   have hfit_cTail : Fits w (s.mem (nodeBase + 12 * id₂ + 5)) := hmem.mem_fits _
   obtain ⟨hitem_nodup, -, hitem_disj⟩ :=
     List.nodup_append.mp (by rwa [List.map_append] at hnd12)
-  have hfit_sum : Fits w (items₁.length + items₂.length) := by
-    simpa using subperm_length_fits (ys := (items₁ ++ items₂).map SHItem.id) (fun _ h => h) hnd12
-      (fun y hy => match List.mem_map.mp hy with
-        | ⟨it, hit, heq⟩ => heq ▸ lt_of_le_of_lt (by omega) (hi it hit))
-      hmem.frontier_fits
+  have hfit_sum : Fits w (items₁.length + items₂.length) :=
+    hmem.frontier_fits.of_le <| by
+      simpa using List.length_le_of_nodup_lt hnd12 fun y hy => match List.mem_map.mp hy with
+        | ⟨it, hit, heq⟩ => heq ▸ lt_of_le_of_lt (by omega) (hi it hit)
   have h_app := ItemListRep.append hc_ne hitem_nodup
     (fun x hx y hy => hitem_disj _ (List.mem_map_of_mem hx) _ (List.mem_map_of_mem hy)) h45₁ h45₂
   let tailMem (mem₁ : ℕ → ℕ) : ℕ → ℕ :=
@@ -1279,7 +1285,7 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
   have hft_d : Memory.FramedTriple w s (defill ![itemBase, nodeBase, t₀.rootId, fuel])
       (memoryCost bw s₁ + 1) S
       (fun _ s' => s'.frontier = s.frontier ∧ s' = (Memory.spec 0).clientState s₁ bw) := by
-    unfold defill
+    rw [defill_eq]
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     exact FramedTriple.write_bind_of_mem (by omega) h0_fit
       (.inl ⟨t₀.rootId, t₀.rootId_mem_nodeIds, 8, by decide, rfl⟩)
@@ -1288,8 +1294,8 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
             fun _ s' => s'.frontier = s.frontier ∧ s' = (Memory.spec 0).clientState s₁ bw).call
         (c₂ := 0) subset_rfl fun _ _ h _ => .pure h)
   obtain ⟨hv_defill, hm_defill, hfr_d, hframe_d, hs_defill⟩ := hft_d.realization_of_frontier_eq
-  refine ⟨hv_defill, ⟨h16, hsafe_bw⟩, hfr_d, hframe_d, t', hdone.rootId, hdone.rank, hdone.valid,
-    by
+  refine ⟨hv_defill, (defillSafe_iff ..).mpr ⟨h16, hsafe_bw⟩, hfr_d, hframe_d, t',
+    hdone.rootId, hdone.rank, hdone.valid, by
       unfold popDeficit
       split_ifs with hch
       · simp [Nat.min_eq_right (hdone.pop hch)]
@@ -1300,11 +1306,72 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
       simp only [zipPhi, zipRebuild, List.length_nil, Nat.cast_zero, mul_zero, add_zero] at hphi_bw
       cast_linarith only [hm_defill, hphi_bw]⟩
 
+/-- `SHTree.nodeIds.length = SHTree.nodeCount`. -/
+private theorem SHTree.nodeIds_length (t : SHTree) : t.nodeIds.length = t.nodeCount := by
+  induction t using SHTree.ind with
+  | node id r ck items l r' ihL ihR =>
+    cases l <;> cases r' <;> simp [ihL, ihR] <;> omega
+
+/-- `itemPhiSum ≤ (2 * rt + 3) * allEntries.length`. -/
+private theorem SHTree.itemPhiSum_le (rt : ℕ) (t : SHTree) :
+    t.itemPhiSum rt ≤ (2 * (rt : ℚ) + 3) * (t.allEntries.length : ℚ) := by
+  induction t using SHTree.ind with
+  | node id r ck items l r' ihL ihR =>
+    simp only [SHTree.itemPhiSum_node, SHTree.allEntries_node,
+      List.length_append, List.length_map]
+    have hi : (items.length : ℚ) * itemPhi rt r ≤ (2 * (rt : ℚ) + 3) * (items.length : ℚ) :=
+      (mul_le_mul_of_nonneg_left (itemPhi_le_zero rt r) (Nat.cast_nonneg _)).trans_eq
+        (mul_comm _ _)
+    have hL : l.elim 0 (SHTree.itemPhiSum rt) ≤
+        (2 * (rt : ℚ) + 3) * (l.elim [] SHTree.allEntries).length := by
+      cases l with
+      | none => simp
+      | some c => exact ihL c rfl
+    have hR : r'.elim 0 (SHTree.itemPhiSum rt) ≤
+        (2 * (rt : ℚ) + 3) * (r'.elim [] SHTree.allEntries).length := by
+      cases r' with
+      | none => simp
+      | some c => exact ihR c rfl
+    cast_linarith
+
+private theorem tree_phi_le_fuel {rt ic₀ nc₀ maxItems : ℕ} {t : SHTree}
+    (hid_nd : t.itemIds.Nodup)
+    (hid_rng : ∀ id ∈ t.itemIds, ic₀ < id ∧ id ≤ maxItems)
+    (hnd : t.nodeIds.Nodup)
+    (hnd_rng : ∀ id ∈ t.nodeIds, nc₀ < id ∧ id ≤ nc₀ + 2 * (maxItems - ic₀)) :
+    t.phi rt + 5 ≤ 5 * ((shFuelBound rt maxItems : ℕ) : ℚ) := by
+  have hall_len : t.allItems.length ≤ maxItems := by
+    have := List.length_le_of_nodup_Ioc hid_nd hid_rng
+    rw [SHTree.itemIds, List.length_map] at this
+    omega
+  have hnc_len : t.nodeCount ≤ 2 * maxItems := by
+    have := List.length_le_of_nodup_Ioc hnd hnd_rng
+    rw [t.nodeIds_length] at this
+    omega
+  have hphi_it : t.itemPhiSum rt ≤ (2 * (rt : ℚ) + 3) * (t.allItems.length : ℚ) := by
+    simpa [SHTree.allItems] using t.itemPhiSum_le rt
+  unfold SHTree.phi shFuelBound
+  cast_nlinarith
+
+/-- Replacing the middle tree `x` of a forest by a tree `x'` whose ids are distinct and among
+those of `x` keeps the forest's ids distinct. -/
+private theorem flatMap_replace_mid_nodup {β : Type} {f : SHTree → List β}
+    {pre suf : List SHTree} {x x' : SHTree} (h : ((pre ++ [x] ++ suf).flatMap f).Nodup)
+    (hnd : (f x').Nodup) (hsub : ∀ a ∈ f x', a ∈ f x) :
+    ((pre ++ [x'] ++ suf).flatMap f).Nodup := by
+  simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at h ⊢
+  rw [List.nodup_append, List.nodup_append] at h ⊢
+  obtain ⟨⟨hA, -, hAX⟩, hB, hAXB⟩ := h
+  refine ⟨⟨hA, hnd, fun a ha b hb => hAX a ha b (hsub b hb)⟩, hB, fun a ha b hb => ?_⟩
+  rcases List.mem_append.mp ha with ha | ha
+  exacts [hAXB a (List.mem_append_left _ ha) b hb,
+    hAXB a (List.mem_append_right _ (hsub a ha)) b hb]
+
 /-- `defill_spec` for the middle tree `t₀` of a forest `pre ++ [t₀] ++ suf` whose ids lie in the
 pool slices (`ForestPoolIds`). The tree preconditions of `defill_spec` follow from the pool
 layout, every write stays in the pool, and the forest with `t₀` replaced by the defilled tree `t'`
 keeps `ForestPoolIds`, its items up to non-decreasing keys, the other trees and every root link. -/
-private theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase fuel B I : ℕ}
+theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase fuel B I : ℕ}
     {pre suf : List SHTree} {t₀ : SHTree} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hcap : nc₀ + 2 * (maxItems - ic₀) ≤ maxNodes)
@@ -1322,7 +1389,8 @@ private theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase 
     defillSafe w d s ∧
     let s' := (Memory.spec 0).clientState s (defill d)
     s'.frontier = s.frontier ∧
-    (∀ a, s'.mem a ≠ s.mem a → InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a) ∧
+    (∀ a, s'.mem a ≠ s.mem a →
+      InSHPool ic₀ nc₀ maxItems maxNodes ⟨itemBase, nodeBase, 0, 0, 0, 0⟩ a) ∧
     (∀ id ≤ maxNodes, ∀ j, 9 ≤ j → j < 12 →
       s'.mem (nodeBase + 12 * id + j) = s.mem (nodeBase + 12 * id + j)) ∧
     (∀ t ∈ pre ++ suf, TreeMemRep rt itemBase nodeBase s'.mem t) ∧
@@ -1375,19 +1443,22 @@ private theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase 
       simp only [forestItems_append, forestItems_cons, forestItems_nil, List.append_nil]
       exact (hperm.append_left _).append_right _,
     fun p hp => ?_, hphi⟩
-  · rcases hmem a ha with ⟨id, hid, j, hj, rfl⟩ | ⟨it, hit, rfl⟩
+  · dsimp only [InSHPool]
+    rcases hmem a ha with ⟨id, hid, j, hj, rfl⟩ | ⟨it, hit, rfl⟩
     · have := hnd_rng id hid
       exact .inr ⟨by omega, by omega⟩
     · have := hid_rng it.id (List.mem_map_of_mem hit)
       exact .inl ⟨by omega, by omega⟩
-  · refine TreeMemRep.congr
+  · have ht' : t ∈ pre ++ [t₀] ++ suf :=
+      List.mem_append.mpr ((List.mem_append.mp ht).imp (List.mem_append_left _) id)
+    refine TreeMemRep.congr
       (fun id hid j hj => (hnode ((hids.nodeIds_range id
-        (mem_forestNodeIds (mem_append_mid_of_mem ht) hid)).2.trans (hB.trans hcap)) (by omega)
+        (mem_forestNodeIds ht' hid)).2.trans (hB.trans hcap)) (by omega)
         (.inl (flatMap_mid_disjoint hids.nodeIds_nodup ht hid))).symm)
       (fun it hit k hk => (by_contra fun hne => (hmem _ hne).elim
         (fun ⟨id', hid', _, _, heq⟩ => hdisj_lt ((hnd_rng id' hid').2.trans hcap)
           ((hids.itemIds_range it.id
-            (mem_forestItemIds (mem_append_mid_of_mem ht) hit)).2.trans hI) (by omega) hk heq.symm)
+            (mem_forestItemIds ht' hit)).2.trans hI) (by omega) hk heq.symm)
         fun ⟨it', hit', heq⟩ => flatMap_mid_disjoint hids.itemIds_nodup ht (List.mem_map_of_mem hit)
           ((by omega : it.id = it'.id) ▸ List.mem_map_of_mem hit')).symm) (hother t ht)
   · intro idx h1 h2 hnot

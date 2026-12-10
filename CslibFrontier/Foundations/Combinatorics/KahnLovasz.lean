@@ -13,7 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Combinatorics.Bregman
-import CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import Mathlib.GroupTheory.Perm.Cycle.Basic
 
 /-!

@@ -102,9 +102,9 @@ L_par / 26.2 mΩ ≈ 3.2 ns`.
 it. Each step is `k · 2⁻²⁷ s` with `k ∈ {2, …, 12}` (about `15–89 ns`): the untrusted generator
 takes the longest step whose row still meets the claims below, so the steps are short where the
 certified slope bound is large or the claims are tight. The certificate `droopCert` uses Taylor
-order 10, `expLower` with 16 terms, and a decay certificate with rate `α = 10⁶ /s`. An untrusted
-semidefinite program chose the Lyapunov matrix to reduce the certified slope bound, which sets
-the widths of the rows.
+order 10, `Real.expLower` with 16 terms, and a decay certificate with rate `α = 10⁶ /s`. An
+untrusted semidefinite program chose the Lyapunov matrix to reduce the certified slope bound,
+which sets the widths of the rows.
 The band is for the strictly proper part `droopLTI₀` of the realization (the step-band checker
 requires no feedthrough), and `droop_eq` adds the feedthrough `L_par / τ` back.
 

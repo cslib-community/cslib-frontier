@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingInput
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Admissible
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.ExecuteAt
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 
 /-!
 # Shared quantitative budgets for ordinary native 3SUM

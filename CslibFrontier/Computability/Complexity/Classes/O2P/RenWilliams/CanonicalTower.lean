@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.EncodedHistory
-public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.LowDegreeTest
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen
 public import CslibFrontier.Computability.Complexity.Classes.PNPRounds
+public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Finset.Card
 import Mathlib.LinearAlgebra.Lagrange

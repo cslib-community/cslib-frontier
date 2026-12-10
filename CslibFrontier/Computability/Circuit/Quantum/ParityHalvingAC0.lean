@@ -286,27 +286,6 @@ private def ReadOnce {ι β : Type*} [DecidableEq ι] : DecisionTree ι β → P
   | .leaf _ => True
   | .node i t₀ t₁ => i ∉ treeVars t₀ ∧ i ∉ treeVars t₁ ∧ ReadOnce t₀ ∧ ReadOnce t₁
 
-private theorem depth_prune_le {ι β : Type*} [DecidableEq ι]
-    (t : DecisionTree ι β) (ρ : PartialAssignment ι) : (t.prune ρ).depth ≤ t.depth := by
-  induction t generalizing ρ with
-  | leaf b => simp only [DecisionTree.prune, le_refl]
-  | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [DecisionTree.prune, DecisionTree.depth_node]
-    cases hρ : ρ i with
-    | none =>
-      simp only [DecisionTree.depth_node]
-      have h0 := ih₀ (Function.update ρ i (some false))
-      have h1 := ih₁ (Function.update ρ i (some true))
-      omega
-    | some b =>
-      cases b with
-      | false =>
-        have h0 := ih₀ ρ
-        exact h0.trans (le_trans (le_max_left _ _) (Nat.le_succ _))
-      | true =>
-        have h1 := ih₁ ρ
-        exact h1.trans (le_trans (le_max_right _ _) (Nat.le_succ _))
-
 private theorem mem_treeVars_prune_imp_none {ι β : Type*} [DecidableEq ι]
     (t : DecisionTree ι β) (ρ : PartialAssignment ι) {j : ι}
     (hj : j ∈ treeVars (t.prune ρ)) : ρ j = none := by
@@ -748,8 +727,8 @@ private theorem card_filter_depth_restrict_ge_two_le {m B : ℕ} (hB : 2 ≤ B)
         2 ≤ ((t.prune PartialAssignment.empty).restrict (stageTwoAssign B u)).depth).card ≤
       t.depth * (t.depth - 1) * (2 * B) ^ m :=
   (card_filter_depth_restrict_ge_two_le_of_readOnce hB _ (readOnce_prune t _)).trans
-    (Nat.mul_le_mul_right _ (Nat.mul_le_mul (depth_prune_le t _)
-      (Nat.sub_le_sub_right (depth_prune_le t _) 1)))
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul (DecisionTree.depth_prune_le t _)
+      (Nat.sub_le_sub_right (DecisionTree.depth_prune_le t _) 1)))
 
 /-- Pure-`Finset` Chebyshev tail for `stageTwoFreeCount B u`: at most a `4 * B / m` fraction of
 `u : Fin m → Fin (2 * B)` leave at most `m / (2 * B)` free bits. -/
