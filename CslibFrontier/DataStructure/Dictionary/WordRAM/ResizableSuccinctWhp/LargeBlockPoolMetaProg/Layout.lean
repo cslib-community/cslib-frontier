@@ -1344,17 +1344,6 @@ theorem ft_wrBktMeta {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.Stat
         ∀ idx', idx' ≠ idx → L.rdBktMeta t.mem idx' = L.rdBktMeta s₀.mem idx' :=
   ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.1 hidx hv
 
-/-- Framed triple for writing one entry in `slabOfReg`. -/
-theorem ft_wrSlabOf {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
-    (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
-    (hidx : idx < L.M * L.maxSlabs) (hv : val < 2 ^ L.ptrBits) :
-    Memory.FramedTriple w s₀ (wrSlabOfIdxProg (L, (idx, val))) 4 L.slabOfReg
-      fun r t => r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
-        readPacked L.slabOfBase L.ptrBits L.w t.mem idx = val ∧
-        ∀ idx', idx' ≠ idx → readPacked L.slabOfBase L.ptrBits L.w t.mem idx' =
-          readPacked L.slabOfBase L.ptrBits L.w s₀.mem idx' :=
-  ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.1 hidx hv
-
 /-- Framed triple for writing one entry in `tailRingReg`. -/
 theorem ft_wrTailRing {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
     (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
@@ -1376,17 +1365,6 @@ theorem ft_wrBlk {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
         ∀ idx', idx' ≠ idx → readPacked L.blkBase L.ptrBits L.w t.mem idx' =
           readPacked L.blkBase L.ptrBits L.w s₀.mem idx' :=
   ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.2.1 hidx hv
-
-/-- Framed triple for writing one entry in `tailOwnerReg`. -/
-theorem ft_wrTailOwner {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
-    (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
-    (hidx : idx < 16 * L.M * L.K) (hv : val < 2 ^ L.ptrBits) :
-    Memory.FramedTriple w s₀ (wrTailOwnerProg (L, (idx, val))) 4 L.tailOwnerReg
-      fun r t => r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
-        readPacked L.tailOwnerBase L.ptrBits L.w t.mem idx = val ∧
-        ∀ idx', idx' ≠ idx → readPacked L.tailOwnerBase L.ptrBits L.w t.mem idx' =
-          readPacked L.tailOwnerBase L.ptrBits L.w s₀.mem idx' :=
-  ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.2.2 hidx hv
 
 /-- Framed triple for writing one word in `hdrReg`. -/
 theorem ft_wrHdr {w j v : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
@@ -1433,8 +1411,7 @@ abbrev AbsPost (L : BlockPoolLayout) (hval : L.Valid w) (s₀ : Memory.State)
 /-- Postcondition of a single-cell write updating `(L.packedLayout hval).abs` at `c` to `val`. -/
 abbrev WriteAbsPost (L : BlockPoolLayout) (hval : L.Valid w) (s₀ : Memory.State)
     (c : BlockPoolCell) (val : ℕ) : Unit → Memory.State → Prop :=
-  fun r t => r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
-    (L.packedLayout hval).abs t.mem = Function.update ((L.packedLayout hval).abs s₀.mem) c val
+  AbsPost L hval s₀ (Function.update ((L.packedLayout hval).abs s₀.mem) c val)
 
 /-- Sequentially compose two `AbsPost` framed triples, threading frontier, `WellFormed`, and
 the abstract cell map `packedLayout.abs`. -/
@@ -1468,15 +1445,6 @@ theorem ft_abs_wr {c₁ c₂ v : ℕ} {S₁ S₂ S : Set ℕ} {p₁ p₂ : Memor
       Memory.FramedTriple w s₁ p₂ c₂ S₂ (AbsPost L hval s₁ f₂)) :
     Memory.FramedTriple w s₀ (do p₁; p₂) (c₁ + c₂) S (AbsPost L hval s₀ f₂) :=
   ft_abs_seq (ft_wr_on h₁ g₀) hS₁ hS₂ h₂
-
-/-- Push `Function.update` across an injective `BlockPoolCell` constructor into a `ℕ`-keyed
-update. -/
-theorem BlockPoolCell.update_ctor {k : ℕ → BlockPoolCell} (hk : ∀ {a b}, k a = k b → a = b)
-    (g : BlockPoolCell → ℕ) (a v x : ℕ) :
-    Function.update g (k a) v (k x) = Function.update (fun i => g (k i)) a v x := by
-  by_cases h : x = a
-  · simp [h]
-  · rw [Function.update_of_ne (fun e => h (hk e)), Function.update_of_ne h]
 
 /-- Framed triple for writing header word `j < 8`, updating `packedLayout.abs` at `.hdr j`. -/
 theorem ft_wrHdr_abs {j v : ℕ} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)

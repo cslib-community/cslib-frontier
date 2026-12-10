@@ -113,7 +113,7 @@ theorem bindTailSlotProg_framedTriple {w b rk tIdx : ℕ} {L : BlockPoolLayout}
               (b * (6 * L.K) + rk) tIdx ix := fun hix => by
         rw [← L.abs_tailRing hval hix, habs]
         simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-          BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj]
+          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
       have hto : ∀ {ix}, ix < 16 * L.M * L.K →
           readPacked L.tailOwnerBase L.ptrBits L.w t.mem ix =
             Function.update (Function.update
@@ -121,7 +121,7 @@ theorem bindTailSlotProg_framedTriple {w b rk tIdx : ℕ} {L : BlockPoolLayout}
               (2 * tIdx + 1) rk ix := fun hix => by
         rw [← L.abs_tailOwner hval hix, habs]
         simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-          BlockPoolCell.update_ctor BlockPoolCell.tailOwner.inj]
+          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailOwner.inj)]
       have hto0 := BlockPoolLayout.tailOwner_idx_lt ht
       refine ⟨hr, ft, hwt,
         by
@@ -214,62 +214,6 @@ theorem unresPushProg_framedTriple_abs {w P : ℕ} {L : BlockPoolLayout} {s₀ :
           (hP.trans_le hpb.2.2.2.2.2.2.1)) g₂ Set.subset_union_right Set.subset_union_left
         fun _ f₃ hw₃ g₃ =>
         ft_wr_on (ft_wrHdr_abs hval hw₃ (f₃ ▸ f₂ ▸ f₁ ▸ hfr) (j := 1) (by decide) hu_fit) g₃
-
-/-- `FramedTriple` specification for `unresPushProg` (`cost ≤ 14`). -/
-theorem unresPushProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
-    (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
-    (hP : P < L.maxBlks) (hu : s₀.mem (L.hdrBase + 1) < L.maxBlks) :
-    let u := s₀.mem (L.hdrBase + 1)
-    Memory.FramedTriple w s₀ (unresPushProg (L, P)) 14 (L.hdrReg ∪ L.blkReg) fun r t =>
-      r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
-      t.mem (L.hdrBase + 1) = u + 1 ∧
-      (∀ j < 8, j ≠ 1 → t.mem (L.hdrBase + j) = s₀.mem (L.hdrBase + j)) ∧
-      L.rdBlkTag t.mem P = 0 ∧
-      (∀ Q < L.maxBlks, Q ≠ P → L.rdBlkTag t.mem Q = L.rdBlkTag s₀.mem Q) ∧
-      L.rdBlkMeta1 t.mem P = u ∧
-      (∀ Q < L.maxBlks, Q ≠ P → L.rdBlkMeta1 t.mem Q = L.rdBlkMeta1 s₀.mem Q) ∧
-      (∀ Q < L.maxBlks, L.rdBlkMeta2 t.mem Q = L.rdBlkMeta2 s₀.mem Q) ∧
-      L.rdUnresStack t.mem u = P ∧
-      (∀ i < L.maxBlks, i ≠ u → L.rdUnresStack t.mem i = L.rdUnresStack s₀.mem i) :=
-  (unresPushProg_framedTriple_abs hval hwf hfr hP hu).mono le_rfl
-    fun _ t ⟨hr, ft, hwt, habs⟩ => by
-      have hbk : ∀ {ix}, ix < 4 * L.maxBlks →
-          readPacked L.blkBase L.ptrBits L.w t.mem ix =
-            Function.update (Function.update (Function.update
-              (fun i => (L.packedLayout hval).abs s₀.mem (.blk i)) (4 * P) 0)
-              (4 * P + 1) (s₀.mem (L.hdrBase + 1)))
-              (4 * s₀.mem (L.hdrBase + 1) + 3) P ix := fun hix => by
-        rw [← L.abs_blk hval hix, habs]
-        simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-          BlockPoolCell.update_ctor BlockPoolCell.blk.inj]
-      have hbk_eq : ∀ {ix}, ix < 4 * L.maxBlks → ix ≠ 4 * P → ix ≠ 4 * P + 1 →
-          ix ≠ 4 * s₀.mem (L.hdrBase + 1) + 3 →
-          readPacked L.blkBase L.ptrBits L.w t.mem ix =
-            readPacked L.blkBase L.ptrBits L.w s₀.mem ix := fun hix _ _ _ => by
-        rw [hbk hix]
-        update_simp using L.abs_blk hval hix
-      refine ⟨hr, ft, hwt,
-        L.hdr_eq_of_abs hval hwt (by decide) (by
-          rw [habs]
-          update_simp),
-        fun j hj _ => L.hdr_eq_of_abs hval hwt hj (by
-          rw [habs]
-          simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-            BlockPoolCell.update_ctor BlockPoolCell.hdr.inj]
-          update_simp using L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)),
-        by
-          rw [BlockPoolLayout.rdBlkTag, hbk (by omega)]
-          update_simp,
-        fun Q hQ hQP => hbk_eq (by omega) (by omega) (by omega) (by omega),
-        by
-          rw [BlockPoolLayout.rdBlkMeta1, hbk (by omega)]
-          update_simp,
-        fun Q hQ hQP => hbk_eq (by omega) (by omega) (by omega) (by omega),
-        fun Q hQ => hbk_eq (by omega) (by omega) (by omega) (by omega),
-        by
-          rw [BlockPoolLayout.rdUnresStack, hbk (by omega)]
-          update_simp,
-        fun i hi hiu => hbk_eq (by omega) (by omega) (by omega) (by omega)⟩
 
 /-- Bounded realization for `unresPushProg`. -/
 theorem realizesBounded_unresPush :
@@ -401,15 +345,17 @@ theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Me
           readPacked L.blkBase L.ptrBits L.w t.mem ix =
             readPacked L.blkBase L.ptrBits L.w s₀.mem ix := fun hix _ => by
         rw [← L.abs_blk hval hix, habs]
-        simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-          BlockPoolCell.update_ctor BlockPoolCell.blk.inj, ite_apply, ite_self]
+        simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_apply,
+          ite_self,
+          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj)]
         update_simp using L.abs_blk hval hix
       have htr : ∀ {ix}, ix < L.tailRingCap → ix ≠ 6 * L.M * L.K + 2 * tb + 1 →
           readPacked L.tailRingBase L.ptrBits L.w t.mem ix =
             readPacked L.tailRingBase L.ptrBits L.w s₀.mem ix := fun hix _ => by
         rw [← L.abs_tailRing hval hix, habs]
-        simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-          BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj, ite_apply, ite_self]
+        simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_apply,
+          ite_self,
+          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
         update_simp using L.abs_tailRing hval hix
       have hhh : ∀ j < 8, (L.packedLayout hval).abs s₀.mem (.hdr j) = s₀.mem (L.hdrBase + j) :=
         fun j hj => L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)
@@ -422,7 +368,7 @@ theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Me
         L.hdr_eq_of_abs hval hwt hj (by
           rw [habs]
           simp only [Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_apply,
-            BlockPoolCell.update_ctor BlockPoolCell.hdr.inj])
+            Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)])
       refine ⟨hr, fr, hwt,
         by
           rw [hhdr (by decide)]
@@ -606,7 +552,7 @@ private theorem rawPostAppend_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
     fun b' hb' k hk1 hk2 => ?_⟩
   · simp only [hg, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
       Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-      BlockPoolCell.update_ctor BlockPoolCell.bktMeta.inj]
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
     by_cases hbj : b' = b ∧ j = 1
     · rcases hbj with ⟨rfl, rfl⟩
       rw [BlockPoolState.bktMetaVal, hc.r]
@@ -632,7 +578,7 @@ private theorem rawPostAppend_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
     rw [hc.head, hc.tailRing]
     simp only [hg, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
       Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-      BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj, hne_tb]
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj), hne_tb]
     by_cases he : b' = b
     · subst he
       rw [hc.r, Function.update_self] at hk2
@@ -662,7 +608,7 @@ private theorem rawPostAppend_tailOwner_abs {b : ℕ} {L : BlockPoolLayout}
   rw [hc.tailOwnerBkt, hc.tailOwnerRing]
   simp only [hg, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
     Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-    BlockPoolCell.update_ctor BlockPoolCell.tailOwner.inj]
+    Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailOwner.inj)]
   rcases eq_or_ne u (bp.blkMeta2 bp.bFull * bp.K + bp.rem) with rfl | hne
   · rw [← hK]
     exact ⟨by update_simp, by update_simp⟩
@@ -747,7 +693,8 @@ private theorem rawPostAppend_else_blk_tb_abs {b : ℕ} {L : BlockPoolLayout} {b
         (4 * bp.unresLen + 3) bp.bFull) (4 * (bp.bFull + 1) + 2) tb) (4 * (bp.bFull + 1)) 0 ix :=
     fun _ => by
       simp only [hg, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply, Function.update_of_ne, ne_eq,
-        reduceCtorEq, not_false_eq_true, ite_self, BlockPoolCell.update_ctor BlockPoolCell.blk.inj,
+        reduceCtorEq, not_false_eq_true, ite_self,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj),
         tb]
   have htr : ∀ ix, g (.tailRing ix) =
       Function.update (Function.update (fun i => g₀ (.tailRing i))
@@ -755,7 +702,7 @@ private theorem rawPostAppend_else_blk_tb_abs {b : ℕ} {L : BlockPoolLayout} {b
         (6 * L.M * L.K + 2 * tb + 1) (bp.bFull + 1) ix := fun _ => by
     simp only [hg, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply, Function.update_of_ne, ne_eq,
       reduceCtorEq, not_false_eq_true, ite_self,
-      BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj, tb]
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj), tb]
   refine ⟨fun P hP => ?_, fun i hi => ?_, fun i hi => ?_, fun P hP ht => ?_⟩
   · rw [hbf] at hP
     rw [hbtg, hbm1, hbm2, hbf, hblk, hblk, hblk]
@@ -822,8 +769,8 @@ private theorem rawPostAppend_hdr_blk_abs {b : ℕ} {L : BlockPoolLayout} {bp : 
     have htr : ∀ i, g (.tailRing (6 * L.M * L.K + i)) = g₀ (.tailRing (6 * L.M * L.K + i)) :=
       fun i => by
         simp only [hg, rawPostAppendUpd, ite_eq_left hmid, rawAppendWrite3Upd,
-          Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-          BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj, htr_ne i]
+          Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, htr_ne i,
+          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
     dsimp only
     unfold BlockPoolState.rawPostAppend at hbf ⊢
     rw [ite_eq_left (hK ▸ hmid)] at hbf ⊢
@@ -837,7 +784,8 @@ private theorem rawPostAppend_hdr_blk_abs {b : ℕ} {L : BlockPoolLayout} {bp : 
       fun P hP ht => (Nat.add_assoc .. ▸ htr (2 * bp.blkMeta2 P + 1)).trans
         (a₀.tbPhysBlk P (hbf ▸ hP) ht)⟩
     simp only [hg, rawPostAppendUpd, ite_eq_left hmid, rawAppendWrite3Upd, Function.update_of_ne,
-      ne_eq, reduceCtorEq, not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.hdr.inj]
+      ne_eq, reduceCtorEq, not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
     match j, hj with
     | 0, _ => update_simp
     | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => update_simp using a₀.hdr _ (by decide)
@@ -845,7 +793,7 @@ private theorem rawPostAppend_hdr_blk_abs {b : ℕ} {L : BlockPoolLayout} {bp : 
     obtain ⟨_, _, _, hul, _, hthw, hft, _, _, _⟩ := rawPostAppend_else_fields hv b (hK ▸ hmid)
     simp only [hg, rawPostAppendUpd, ite_eq_right hmid, rawAppendRollUpd, rawAppendWrite3Upd,
       ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-      BlockPoolCell.update_ctor BlockPoolCell.hdr.inj]
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
     match j, hj with
     | 0, _ =>
       rw [BlockPoolState.hdrVal, hc.nSide]
@@ -902,7 +850,7 @@ private theorem rawPostAppend_rep_of_abs {w b : ℕ} {L : BlockPoolLayout}
         (by decide) hs5 hslt
       simp only [habs, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
         Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-        BlockPoolCell.update_ctor BlockPoolCell.bktMeta.inj]
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
       update_simp⟩
 
 private def rawPostAppendReadProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × (ℕ × ℕ)))
@@ -952,7 +900,8 @@ private theorem rawPostAppend_s1_hdr1 {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
     s₁.mem (L.hdrBase + 1) = bp.unresLen :=
   L.hdr_eq_of_abs hval hw1 (by decide) (by
     simp only [g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.hdr.inj]
+      not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
     update_simp using (hrep.to_absRep hval hwf₀ hv).hdr 1 (by decide))
 
 private theorem rawPostAppend_s2_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -978,20 +927,23 @@ private theorem rawPostAppend_s2_facts {w b : ℕ} {L : BlockPoolLayout} {bp : B
   have h2 : s₂.mem (L.hdrBase + 2) = bp.tbHighWater :=
     L.hdr_eq_of_abs hval hw₂ (by decide) (by
       simp only [g₂, g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq,
-        not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.hdr.inj]
+        not_false_eq_true,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
       update_simp using a₀.hdr 2 (by decide))
   have h3 : s₂.mem (L.hdrBase + 3) = bp.freeTbTop :=
     L.hdr_eq_of_abs hval hw₂ (by decide) (by
       simp only [g₂, g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq,
-        not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.hdr.inj]
+        not_false_eq_true,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
       update_simp using a₀.hdr 3 (by decide))
   have hftb : ∀ i < bp.freeTbTop, L.rdFreeTbStack s₂.mem i = bp.freeTbStack i := fun i hi => by
     have hti := (BlockPoolLayout.tb_idx_lt (hrep.M_eq ▸ hi.trans_le hv.freeTbTop_le_max)).1
     have hne := BlockPoolLayout.tailRing_slot_ne_tb (i := 2 * i) hb
       (Nat.mod_lt (bp.head b + bp.r b) (Nat.mul_pos (by decide : 0 < 6) hval.K_pos))
     rw [BlockPoolLayout.rdFreeTbStack, ← L.abs_tailRing hval hti]
-    simp only [g₂, g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj, hne]
+    simp only [g₂, g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq, hne,
+      not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
     exact a₀.freeTbStack i hi
   exact ⟨h2, h3, hftb, fun hp => by
       rw [h3] at hp ⊢

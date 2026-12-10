@@ -259,7 +259,8 @@ private theorem promoteCommit_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp₁ :
     (∀ b' < L.M, ∀ vp < bp'.q b', g₃ (.slabOf (b' * L.maxSlabs + vp)) = bp'.slabOf b' vp) := by
   refine ⟨fun b' hb' j hj h4 => ?_, fun b' hb' vp hvp => ?_⟩
   · simp only [hg, promoteCommitPreFreeUpd, promoteCommitBkt4Upd, Function.update_of_ne, ne_eq,
-      reduceCtorEq, not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.bktMeta.inj]
+      reduceCtorEq, not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
     by_cases he : b' = b
     · subst he
       match j, hj, h4 with
@@ -283,7 +284,8 @@ private theorem promoteCommit_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp₁ :
           simp [BlockPoolState.bktMetaVal, BlockPoolState.promoteCommitState,
             BlockPoolState.freeTb, he])
   · simp only [hg, promoteCommitPreFreeUpd, promoteCommitBkt4Upd, Function.update_of_ne, ne_eq,
-      reduceCtorEq, not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.slabOf.inj]
+      reduceCtorEq, not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.slabOf.inj)]
     by_cases he : b' = b
     · subst he
       simp only [BlockPoolState.promoteCommitState, BlockPoolState.freeTb,
@@ -399,7 +401,8 @@ private theorem promoteCommit_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp�
     rw [L.abs_eq_of_modifies_disj hval hfr₃ hm (c := .blk ix)
       (Disjoint.union_left hd.1.2.2.2.1 hd.2.2.2.1.1)]
     simp only [g₃, promoteCommitPreFreeUpd, promoteCommitBkt4Upd, Function.update_of_ne, ne_eq,
-      reduceCtorEq, not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.blk.inj]
+      reduceCtorEq, not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj)]
   have hto : ∀ ix, (L.packedLayout hval).abs t.mem (.tailOwner ix) =
       (L.packedLayout hval).abs s₀.mem (.tailOwner ix) := fun ix => by
     rw [L.abs_eq_of_modifies_disj hval hfr₃ hm (c := .tailOwner ix)
@@ -441,7 +444,8 @@ private theorem promoteCommit_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp�
     BlockPoolLayout.BktMetaOtherFrame.of_abs hval fun b' _ s hs5 hslt => by
       rw [hdisj_bm]
       simp only [g₃, promoteCommitPreFreeUpd, promoteCommitBkt4Upd, Function.update_of_ne, ne_eq,
-        reduceCtorEq, not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.bktMeta.inj]
+        reduceCtorEq, not_false_eq_true,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
       update_simp⟩
 
 private theorem promoteCommit_preFree_abs {w b : ℕ} {L : BlockPoolLayout} {bp₁ : BlockPoolState}
@@ -824,7 +828,8 @@ private theorem demoteStep_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Block
       exact a₀.bkt_slabOf b' hb' vp (hfb.q ▸ hvp),
     fun b' hb' k hk1 hk2 => ?_⟩
   · simp only [hg, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.bktMeta.inj]
+      not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
     by_cases hbj : b' = b ∧ j = 3
     · rcases hbj with ⟨rfl, rfl⟩
       rw [BlockPoolState.bktMetaVal, hfb.actCode_b, hK]
@@ -847,8 +852,9 @@ private theorem demoteStep_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Block
     have hrk_b := Nat.mod_lt (bp.head b + (bp.actCode b - L.K - 1))
       (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
     rw [hfb.head, hfb.tailRing, hK]
-    simp only [hg, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, ite_self, BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj]
+    simp only [hg, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq, ite_self,
+      not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
     by_cases he : b' = b
     · subst he
       rw [ite_eq_left rfl] at hk1
@@ -892,8 +898,9 @@ private theorem demoteStep_hdr_blk_abs {w b : ℕ} {L : BlockPoolLayout} {bp : B
       have hne := BlockPoolLayout.tailRing_slot_ne_tb (i := i) hb
         (Nat.mod_lt (bp.head b + (bp.actCode b - L.K - 1))
           (Nat.mul_pos (by decide : 0 < 6) hval.K_pos))
-      simp only [hg, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq,
-        not_false_eq_true, ite_self, BlockPoolCell.update_ctor BlockPoolCell.tailRing.inj, hne]
+      simp only [hg, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq, ite_self,
+        not_false_eq_true, hne,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
   dsimp only
   unfold BlockPoolState.actStepOne
   rw [ite_eq_right (hval.K_pos.trans hc_gt).ne', ite_eq_right (hK ▸ hc_gt).not_ge]
@@ -919,10 +926,12 @@ private theorem demoteStep_hdr_blk_abs {w b : ℕ} {L : BlockPoolLayout} {bp : B
           (4 * bp.actBlk b) 0) (4 * bp.actBlk b + 1) bp.unresLen)
           (4 * bp.unresLen + 3) (bp.actBlk b) ix := fun _ => by
       simp only [hg, demoteStepUpd, ite_eq_right h1, Function.update_of_ne, ne_eq, reduceCtorEq,
-        not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.blk.inj]
+        not_false_eq_true,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj)]
     refine ⟨fun j hj => by
         simp only [hg, demoteStepUpd, ite_eq_right h1, Function.update_of_ne, ne_eq, reduceCtorEq,
-          not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.hdr.inj]
+          not_false_eq_true,
+          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
         match j, hj with
         | 1, _ => update_simp
         | 0, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => update_simp using a₀.hdr _ (by decide),
@@ -964,8 +973,9 @@ private theorem demoteStep_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
         (2 * (bp.blkMeta2 (bp.actBlk b) * L.K + (bp.actCode b - L.K - 1))) b)
         (2 * (bp.blkMeta2 (bp.actBlk b) * L.K + (bp.actCode b - L.K - 1)) + 1)
         ((bp.head b + (bp.actCode b - L.K - 1)) % (6 * L.K)) ix := fun _ => by
-    simp only [habs, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true, ite_self, BlockPoolCell.update_ctor BlockPoolCell.tailOwner.inj]
+    simp only [habs, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq, ite_self,
+      not_false_eq_true,
+      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailOwner.inj)]
   refine ⟨BlockPoolRep.of_absRep hval hwt hspec.1 (hfb.M.trans hrep.M_eq)
       (hfb.K.trans hrep.K_eq) (hfb.maxSlabs.trans hrep.maxSlabs_eq) (hspec.2.1 ▸ hrep.nSide_lt)
       (hspec.2.1 ▸ hrep.nSide_fits)
@@ -992,7 +1002,8 @@ private theorem demoteStep_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
       have := BlockPoolLayout.bktMeta_slot_ne_other (b' := b') (b := b) (j := 3)
         (by decide) hs5 hslt
       simp only [habs, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq,
-        not_false_eq_true, BlockPoolCell.update_ctor BlockPoolCell.bktMeta.inj]
+        not_false_eq_true,
+        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
       split_ifs <;> update_simp⟩
 
 private theorem demoteStepProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
