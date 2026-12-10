@@ -190,9 +190,9 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
     apply WP.exists_execWithin
     refine WP.loop_iter (by simp only [Cond.holds_lt]; omega) ?_
     wram_exec * [peelStepBody, hNv, hregs.cone, hi, hordB, hm_ord, hfc]
-    wram_call (visitRootCode_spec hN revAdj (wb + N + 1 + Mc) (wb + 2 * N + 2 + Mc)
-        (wb + 3 * N + 3 + 2 * Mc) (wb + 5 * N + 3 + 2 * Mc) (wb + 6 * N + 3 + 2 * Mc) Mc
-        (hmc := hmc) (r := r) (F₀ := vis.card) (vis := vis)) []
+    wram_call (visitRootCode_spec revAdj (wb + N + 1 + Mc) (wb + 2 * N + 2 + Mc)
+        (wb + 3 * N + 3 + 2 * Mc) (wb + 5 * N + 3 + 2 * Mc) (wb + 6 * N + 3 + 2 * Mc)
+        (r := r) (F₀ := vis.card) (vis := vis)) []
       with y₁ ⟨hregs₁, hcsr₁, hvis₁, hfc₁, hfin₁, hout₁, hfr₁⟩
     set s := visit revAdj N r ⟨vis, []⟩ with hs
     wram_call (indexCompCode_spec (finAddr := wb + 5 * N + 3 + 2 * Mc)
@@ -289,11 +289,8 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
         (.loop (.lt iReg nVerts) peelStepBody)).Preserves r := by
     intro r hr
     refine ⟨?_, ?_, preserves_visitRootCode r (.inl (by omega)), ?_⟩
-    · revert r hr
-      decide +kernel
-    · revert r hr
-      decide +kernel
-    · revert r hr
+    all_goals
+      revert r hr
       decide +kernel
   exact ⟨y, (hx₁_ex.seq hy).mono (by omega), hcomp, hout,
     fun r hr => (hy.regs_eq (hpres r hr)).trans (hx₁_fr r hr)⟩

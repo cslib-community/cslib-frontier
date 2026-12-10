@@ -28,7 +28,6 @@ Explicit-stack single-root traversal on a CSR graph, shared by the forward DFS a
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.DFS.foldEmpty_cons`: single-step unfolding of `foldEmpty`.
-* `Cslib.Algorithms.WordRAM.DFS.dfsRegs_of_frame`: frame transfer for `DfsRegs`.
 * `Cslib.Algorithms.WordRAM.DFS.not_readsWidth_visitRootCode`,
   `Cslib.Algorithms.WordRAM.DFS.isRandFree_visitRootCode`,
   `Cslib.Algorithms.WordRAM.DFS.preserves_visitRootCode`: syntactic properties of `visitRootCode`.
@@ -500,16 +499,15 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
 /-- Visiting the root `r` in `uReg` executes `visit adj N r ⟨vis, []⟩`, writing the newly
 finished vertices in reverse order at `finAddr + F₀` within
 `16 + 60 * |finished| + 36 * outDegreeSum` instructions. -/
-theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N))
-    (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
+theorem visitRootCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
+    (offAddr edgeAddr visAddr finAddr stkAddr : ℕ)
     (hdisj1 : offAddr + N + 1 ≤ visAddr)
-    (hdisj2 : edgeAddr + Mc ≤ visAddr)
+    (hdisj2 : edgeAddr + csrOffset adj N ≤ visAddr)
     (hdisj3 : visAddr + N ≤ finAddr)
     (hdisj4 : finAddr + N ≤ stkAddr)
-    (hmc : csrOffset adj N ≤ Mc)
-    (hfit : Fits w (stkAddr + 3 * N + Mc + 4))
+    (hfit : Fits w (stkAddr + 3 * N + csrOffset adj N + 4))
     (r : Fin N) (F₀ : ℕ) (vis : Finset (Fin N))
-    (hcons : F₀ + (N - vis.card) ≤ N)
+    (hcons : F₀ ≤ vis.card)
     {x : Data 28}
     (hregs : DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x)
     (hcsr : CSRAt adj offAddr edgeAddr x.mem)
@@ -575,7 +573,8 @@ theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N
           r :: (foldEmpty adj k' (adj r) vis₁).finished⟩ :=
       (congrArg (fun fuel => visit adj fuel r ⟨vis, []⟩) hkN).trans (visit_eq_foldEmpty hmem)
     obtain ⟨z, run, hr, hc, hv, hp, hf, hfin, hm, hreg⟩ := dfsLoop_prefix adj offAddr
-      edgeAddr visAddr finAddr stkAddr Mc hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit k' r (adj r)
+      edgeAddr visAddr finAddr stkAddr (csrOffset adj N) hdisj1 hdisj2 hdisj3 hdisj4 le_rfl
+      hfit k' r (adj r)
       0 0 F₀ vis₁ x₁ (by simp) (by simp) hk' hcons_root
       (dfsRegs_of_frame hregs fun reg hreg => by wram_simp [hx₁])
       (hcsr.of_eqOn (fun _ _ => by update_simp [hx₁]) (fun _ _ => by update_simp [hx₁]))
