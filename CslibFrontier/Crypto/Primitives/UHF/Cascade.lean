@@ -143,10 +143,9 @@ namespace UHF
 /-- The concrete cascade bound of [BonehShoup2023], v0.6, Corollary 7.5, equation
 (7.11) (printed p. 260), at a specified security parameter. The hash domain consists of aligned
 bit words and the reduction gives its oracle one extra block. For positive width and block cap,
-the refined delimiter search needs an alphabet larger than the query cap. If either is zero,
-only the empty word can be valid, so collisions are impossible. The one-block PRF witness may
-vary with the security parameter. The birthday term retains the number of unordered pairs,
-`Q.choose 2`. -/
+the refined delimiter search needs an alphabet at least as large as the query cap. If the width
+or cap is zero, only the empty word can be valid. The one-block PRF witness may vary with the
+security parameter. The birthday term counts the unordered pairs `Q.choose 2`. -/
 theorem succProbability_multiQueryGame_cascade_le_pointwise
     {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
     {family : List Bool → List Bool → List Bool}
@@ -160,7 +159,7 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
     (hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch)
     (hAligned : ∀ word, valid n word = true → width n ∣ word.length)
     (hBlocks : ∀ word, valid n word = true → word.length ≤ ℓ * width n)
-    (hAlphabet : 0 < width n → 0 < ℓ → Q < 2 ^ width n)
+    (hAlphabet : 0 < width n → 0 < ℓ → Q ≤ 2 ^ width n)
     (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q) :
     ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
       (reduction n []).IsQueryBounded Q ∧
