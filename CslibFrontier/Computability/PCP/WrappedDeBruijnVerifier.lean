@@ -68,12 +68,8 @@ private theorem eval_rootWords_iff_affineConstraintEval (p : BinaryAffineVerifie
     rw [List.getD_eq_getElem _ _ hj]
     simp only [labels, List.getElem_map, point, scale, offset]
     exact congrArg f (AffineLabelSlot.mk_polyOfBits_address _ _ _)
-  constructor
-  · intro h x hx
-    obtain ⟨word, hword, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hx)
-    exact (heval word).symm.trans (h word hword)
-  · intro h word hword
-    exact (heval word).trans (h _ (List.mem_toFinset.mpr (List.mem_map.mpr ⟨word, hword, rfl⟩)))
+  simp only [List.mem_toFinset, List.forall_mem_map, Function.comp_apply]
+  exact forall₂_congr fun word _ => Iff.of_eq (congrArg (· = 0) (heval word))
 
 /-- A satisfiable wrapped coloring has a fixed oracle that the compiled paired affine
 verifier accepts with probability one. If the coloring instance is unsatisfiable, every
@@ -117,12 +113,10 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
       Nat.finite_of_card_ne_zero (by
         rw [natCard_adjoinRoot_append_true]
         positivity)
-    have hpos := orderOf_pos g
     apply irreducible_of_orderOf_root
-    · rw [natDegree_polyOfBits_append_true]
-      refine Nat.pos_of_ne_zero fun hzero => ?_
-      simp only [hzero, pow_zero] at horder
-      omega
+    · rw [natDegree_polyOfBits_append_true, ← Nat.pow_lt_pow_iff_right (by decide : 1 < 2),
+        pow_zero, ← horder]
+      exact Nat.succ_lt_succ (orderOf_pos g)
     · rw [← hg, orderOf_units, ZMod.card, natDegree_polyOfBits_append_true]
       omega⟩
   let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
@@ -136,20 +130,17 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
       labelingWidth quotientWidth
   have hslots : input.slots = List.ofFn (wrappedDeBruijnAffineSlot clockTail k) := by
     rw [hinput, wrappedDeBruijnAffineInput]
-  have hrootWords : input.roots = BitString.enumList (clockTail.length + k + 2) := by
-    rw [hinput, wrappedDeBruijnAffineInput]
-  have hnodup : (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup := by
-    have h :=
+  have hnodup : (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup :=
+    (congrArg (fun p : BinaryAffineVerifierInput =>
+      (p.roots.map (AdjoinRoot.mk (polyOfBits (p.modulusTail ++ [true])) ∘ polyOfBits)).Nodup)
+      hinput).mpr
       (wrappedDeBruijnAffineInput_domain clockTail (k := k) alphabet.length
         terms labelingWidth quotientWidth g horder).2.2.1
-    exact (congrArg (fun p : BinaryAffineVerifierInput =>
-      (p.roots.map (AdjoinRoot.mk (polyOfBits (p.modulusTail ++ [true])) ∘ polyOfBits)).Nodup)
-      hinput).mpr h
   let H := (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).toFinset
   have hcard : H.card = input.roots.length :=
     (List.toFinset_card_of_nodup hnodup).trans (List.length_map _)
   have hcount : input.roots.length = 2 ^ (clockTail.length + k + 2) := by
-    rw [hrootWords, BitString.length_enumList]
+    rw [hinput, wrappedDeBruijnAffineInput, BitString.length_enumList]
   have hnonempty : H.Nonempty := by
     rw [← Finset.card_pos, hcard, hcount]
     positivity
@@ -175,9 +166,7 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     alphabet accepts labelingWidth quotientWidth hdistinct
   have hpolynomial := exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff g hg horder
     alphabet accepts labelingWidth quotientWidth hdistinct
-  have hlast' : constraint.degreeOf (Fin.last input.slots.length) ≤ H.card - 1 := by
-    rw [hcard]
-    exact hlast
+  rw [← hcard] at hlast
   have hverifier : verifier = binaryAffineCanonicalPairedReedSolomonRandomCheck
       (fun _ : Unit => input) (fun _ => alphabet.length) () :=
     binaryAffineCanonicalPairedReedSolomonRandomCheck_congr hprepare hdegree
@@ -188,12 +177,12 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     exact binaryAffineCanonicalPairedReedSolomonRandomCheck_complete
       (fun _ : Unit => input) (fun _ => alphabet.length) () hmod constraint hrename hnodup p
       hnonempty (natDegree_le_pred_of_degree_lt (hp.trans_le (by exact_mod_cast hclockSize)))
-      hlast' hanswer (hcard.symm ▸ hlabel) (hcard.symm ▸ hquotient)
+      hlast hanswer (hcard.symm ▸ hlabel) (hcard.symm ▸ hquotient)
       ((eval_rootWords_iff_affineConstraintEval input constraint hrename p.eval).mp hzero)
   · intro hs reply
     refine binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
       (fun _ : Unit => input) (fun _ => alphabet.length) () (by omega) hmod constraint hrename
-      hnodup reply hscale hlast' hanswer (hcard.symm ▸ hfield) ?_
+      hnodup reply hscale hlast hanswer (hcard.symm ▸ hfield) ?_
     intro p _
     by_contra! hzero
     obtain ⟨color, hcolor⟩ := (hstrong p.eval).mp
