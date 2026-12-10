@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreePartition.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.Finset.Card
@@ -1087,16 +1088,13 @@ private theorem card_child_rootReq_le [Fintype V] [Fintype I] {G : SimpleGraph V
         rw [hBr_eq, Finset.card_singleton]
       omega
   let NBr : Finset V := Br.filter fun u => ∃ v ∈ Uc, G.Adj u v
-  have hAc_sub : (Uc.filter fun v => ∃ u ∈ Br, G.Adj u v) ⊆
-      NBr.biUnion fun u => G.neighborFinset u := fun v hv => by
-    obtain ⟨hvUc, u, huBr, hadj⟩ := Finset.mem_filter.mp hv
-    exact Finset.mem_biUnion.mpr
-      ⟨u, Finset.mem_filter.mpr ⟨huBr, v, hvUc, hadj⟩, (mem_neighborFinset G u v).mpr hadj⟩
   calc (Uc.filter fun v => ∃ u ∈ Br, G.Adj u v).card
-      ≤ (NBr.biUnion fun u => G.neighborFinset u).card := Finset.card_le_card hAc_sub
-    _ ≤ ∑ u ∈ NBr, (G.neighborFinset u).card := Finset.card_biUnion_le
-    _ ≤ ∑ _u ∈ NBr, Δ := Finset.sum_le_sum fun u _ => hdeg u
-    _ = NBr.card * Δ := by simp
+      ≤ NBr.card * Δ := Finset.card_le_card_mul_of_forall_exists (fun u => G.neighborFinset u)
+        (fun v hv => by
+          obtain ⟨hvUc, u, huBr, hadj⟩ := Finset.mem_filter.mp hv
+          exact ⟨u, Finset.mem_filter.mpr ⟨huBr, v, hvUc, hadj⟩,
+            (mem_neighborFinset G u v).mpr hadj⟩)
+        fun u _ => hdeg u
     _ ≤ 4 * (k + 1) * Δ := Nat.mul_le_mul_right Δ hNBr
     _ = 4 * Δ * (k + 1) := by ring
 

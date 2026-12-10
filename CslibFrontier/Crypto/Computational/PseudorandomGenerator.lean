@@ -12,10 +12,8 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Primitives.PRG.Game
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform computational pseudorandom generators
@@ -157,16 +155,14 @@ noncomputable def prgIdealGame (length : ℕ → ℕ) (adversary : Distinguisher
 theorem isPPTOn_prgRealGame {generator : List Bool → List Bool} {adversary : Distinguisher}
     (hg : ComputableInPolyTime generator encBits encBits) (ha : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (prgRealGame generator adversary) := by
-  unfold prgRealGame
-  ppt
+  realize_ppt [prgRealGame]
 
 /-- The ideal experiment is efficient when its length routine and distinguisher are. -/
 @[program_certificate]
 theorem isPPTOn_prgIdealGame {length : ℕ → ℕ} {adversary : Distinguisher}
     (hl : ComputableInPolyTime length encUnary encUnary) (ha : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (prgIdealGame length adversary) := by
-  unfold prgIdealGame
-  ppt
+  realize_ppt [prgIdealGame]
 
 /-- A plain polynomial-time stretching generator, secure in the existing finite-family API.
 
@@ -225,9 +221,9 @@ theorem PRG.polyTime_length
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ word, (generator word).length = length word.length) :
     ComputableInPolyTime length encUnary encUnary := by
-  have hc : ComputableInPolyTime
-      (fun n => (generator (List.replicate n false)).length) encUnary encUnary := by fun_prop
-  simpa only [hlen, List.length_replicate] using hc
+  simpa only [hlen, List.length_replicate] using
+    (by realize_ppt : ComputableInPolyTime
+      (fun n => (generator (List.replicate n false)).length) encUnary encUnary)
 
 /-- A secure generator has an efficient unary expansion-length routine. -/
 @[fun_prop]

@@ -367,9 +367,7 @@ private theorem hashEnv_of_params {w c U k n_max base idx : ℕ}
     have hmul : (idx + 1) * seedSpace c w n_max ≤ 32 * seedSpace c w n_max :=
       Nat.mul_le_mul_right _ hidx
     linarith
-  have hfit_end := hfit.of_le hsp_end
-  have hfit_base := hfit_end.of_le (Nat.le_add_right _ _)
-  refine ⟨hfit_base.of_le (Nat.le_add_left _ _), hfit_base, ?_⟩
+  refine ⟨by fits [hsp_end], by fits [hsp_end], ?_⟩
   have hb_pos : 0 < SuccinctWhp.bCharWhp n_max := by
     have := g.hm_ge
     wram_omega
@@ -406,7 +404,7 @@ private theorem hashEnv_of_params {w c U k n_max base idx : ℕ}
   exact ⟨SuccinctWhp.w0Whp U, redBitsKick c n_max, cTabKick c, dTabKick c,
     SuccinctWhp.bCharWhp n_max, SuccinctWhp.bCharWhp n_max, hw_pos, SuccinctWhp.w0Whp_pos U,
     hha ▸ g.ha_le_w, hb_lt, hb_lt.le, htop_lt, hbot_lt, hc1_lt, hd_lt,
-    hfit_end, rfl⟩
+    hfit.of_le hsp_end, rfl⟩
 
 private theorem hashEnv_of_witness {w c U k n_max base : ℕ} {qenv : QEnv} {s : Memory.State}
     (hw : QuotientWitness w c U k n_max base qenv s) {idx : ℕ} (hidx : idx < 32) :
@@ -430,7 +428,7 @@ theorem fits_encQEnv {w c U k n_max base : ℕ}
     kickGeom_of_params hth hn hnU hU
   have ⟨_, _, henv0⟩ := hashEnv_of_params (k := k) hth hn hnU hU hfit (idx := 0) (by decide)
   have hhpFits := BitPackedDoubleTabulation.fits_mkHashParams henv0
-  have hbase : Fits w (base + headerWords) := hfit.of_le (Nat.le_add_right _ _)
+  have hbase : Fits w (base + headerWords) := by fits
   have hstride : Fits w (seedSpace c w n_max) :=
     hfit.of_le ((Nat.le_mul_of_pos_left _ (by decide : 0 < 32)).trans (Nat.le_add_left _ _))
   have hpow_lt {e : ℕ} (he : e < w) : Fits w (2 ^ e - 1) :=
@@ -1730,16 +1728,7 @@ private theorem nrIntra_block_framedTriple {c U w k n_max base pfx dir r : ℕ}
     (nrIntraStepGenProg (env, ⟨3 * r, p.1.val, p.2.val⟩) >>= fun st1 =>
       nrIntraStepGenProg (env, st1) >>= fun st2 =>
         nrIntraStepGenProg (env, st2) >>= fun st3 => pure st3) _ _ _
-  have hpure : Memory.FramedTriple w s
-      (pure (⟨3 * r + 2 + 1, p2.1.val, p3.2.val⟩ : NrIntraState)) 0 ∅
-      fun res t => res = ⟨3 * (r + 1), p'.1.val, p'.2.val⟩ ∧ t = s :=
-    Memory.FramedTriple.pure ⟨by
-      change NrIntraState.mk (3 * r + 2 + 1) p2.1.val p3.2.val =
-        NrIntraState.mk (3 * (r + 1)) p3.1.val p3.2.val
-      rw [hp3_1, show 3 * r + 2 + 1 = 3 * (r + 1) by omega], rfl⟩
-  exact (Memory.FramedTriple.call_eq hf0 subset_rfl
-    (Memory.FramedTriple.call_eq hf1 subset_rfl
-      (Memory.FramedTriple.call_eq hf2 subset_rfl hpure))).mono (by omega) fun _ _ h => h
+  framed_triple
 
 private theorem nrIntra_blocks_framedTriple {c U w k n_max base pfx dir : ℕ}
     {θ : KickSeedPrefix c U n_max 32} {s : Memory.State}
@@ -1852,12 +1841,7 @@ private theorem framedTriple_seq4 {α₁ α₂ α₃ α₄ β : Type} {w : ℕ} 
       (p₁ >>= fun x₁ => p₂ x₁ >>= fun x₂ => p₃ x₁ x₂ >>= fun x₃ =>
         p₄ x₁ x₂ x₃ >>= fun x₄ => pure (out x₁ x₂ x₃ x₄))
       cTot ∅ fun r t => r = vOut ∧ t = s := by
-  refine Memory.FramedTriple.mono ?_ hcost fun _ _ h => h
-  refine Memory.FramedTriple.call_eq h₁ subset_rfl ?_
-  refine Memory.FramedTriple.call_eq h₂ subset_rfl ?_
-  refine Memory.FramedTriple.call_eq h₃ subset_rfl ?_
-  refine Memory.FramedTriple.call_eq h₄ subset_rfl ?_
-  exact Memory.FramedTriple.pure ⟨hout, rfl⟩
+  framed_triple
 
 /-- Read-only `Memory.FramedTriple` specification (empty frame `∅`, admissibility, unchanged state,
 memory charge `4 * singleEvalCost c`, and exact pure refinement against `evalAuxKey`) for

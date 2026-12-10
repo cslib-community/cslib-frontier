@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Circuit.Encoding.Layer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -261,11 +260,6 @@ open ComputableInPolyTime
 private theorem computableInPolyTime_readRow :
     ComputableInPolyTime (fun p : ℕ × List Bool => readRow p.1 p.2)
       (encProd encUnary encBits) encGate := by
-  have hc₀ : ComputableInPolyTime (fun p : ℕ × List Bool => ((p.2.drop 3).take p.1).count true)
-      (encProd encUnary encBits) encNat := unary_to_binary.comp (by polytime)
-  have hc₁ : ComputableInPolyTime (fun p : ℕ × List Bool =>
-      ((p.2.drop (3 + p.1)).take p.1).count true) (encProd encUnary encBits) encNat :=
-    unary_to_binary.comp (by polytime)
   unfold readRow
   exact finite_cases (tagEncoding := encOp) (branch := fun op (p : ℕ × List Bool) => (op,
     [((p.2.drop 3).take p.1).count true, ((p.2.drop (3 + p.1)).take p.1).count true].take
@@ -291,8 +285,6 @@ theorem computableInPolyTime_readCertificate {γ : Type} {encIn : γ ↪ List Bo
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => readCertificate (n a) (s a) (w a)) encIn
       (encProd (encList encGate) encNat) := by
-  have : ComputableInPolyTime (fun a => ((w a).drop (s a) |>.take (n a + s a)).count true)
-      encIn encNat := unary_to_binary.comp (by polytime)
   polytime [readCertificate]
 
 end Cslib.Circuits.Boolean

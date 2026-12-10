@@ -23,6 +23,7 @@ public import Mathlib.RingTheory.Localization.Defs
 public import Mathlib.RingTheory.PrincipalIdealDomain
 public import Mathlib.RingTheory.TensorProduct.Basic
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.EuclideanDomain.Int
 import Mathlib.Algebra.Module.ULift
 import Mathlib.RingTheory.Finiteness.Nakayama
@@ -1099,19 +1100,11 @@ private theorem isEquatFlatMod_multiRow {R : Type u} {F : Type v} [CommRing R]
     · refine Fin.lastCases ?_ (fun r' => ?_) r
       · calc
           ∑ i, Rmat (Fin.last q) i * (A₁ * A₂) i j
-              = ∑ i, ∑ p, Rmat (Fin.last q) i * (A₁ i p * A₂ p j) :=
-            Finset.sum_congr rfl fun i _ => by rw [Matrix.mul_apply, Finset.mul_sum]
-          _ = ∑ p, rLast p * A₂ p j := by
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun p _ => by simp only [rLast, Finset.sum_mul, mul_assoc]
+              = ∑ p, rLast p * A₂ p j := by sum_ring [Matrix.mul_apply, rLast]
           _ = 0 := hR₂ j
       · calc
           ∑ i, Rmat r'.castSucc i * (A₁ * A₂) i j
-              = ∑ i, ∑ p, Rmat r'.castSucc i * (A₁ i p * A₂ p j) :=
-            Finset.sum_congr rfl fun i _ => by rw [Matrix.mul_apply, Finset.mul_sum]
-          _ = ∑ p, (∑ i, Rinit r' i * A₁ i p) * A₂ p j := by
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun p _ => by simp only [Rinit, Finset.sum_mul, mul_assoc]
+              = ∑ p, (∑ i, Rinit r' i * A₁ i p) * A₂ p j := by sum_ring [Matrix.mul_apply, Rinit]
           _ = 0 := Finset.sum_eq_zero fun p _ => by rw [hR₁ r' p, zero_mul]
 
 private theorem tensor_eq_zero_finsupp_coords {R : Type u} {F : Type v} {B : Type w₂} [CommRing R]
@@ -1333,8 +1326,7 @@ private theorem isEquatFlatMod_of_isLocalization (R : Type u) [CommRing R] (S : 
       _ = algebraMap R L ((t * s : S) : R) * x i := by
         rw [ha i, Algebra.smul_def, Submonoid.coe_mul, map_mul, mul_assoc]
   · calc
-      ∑ i, r i * ((t : R) * a i) = (t : R) * ∑ i, r i * a i := by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun i _ => by ring
+      ∑ i, r i * ((t : R) * a i) = (t : R) * ∑ i, r i * a i := by sum_ring
       _ = 0 := ht
 
 private def finConsLinearEquiv (R : Type u) [CommRing R] (r : ℕ) :

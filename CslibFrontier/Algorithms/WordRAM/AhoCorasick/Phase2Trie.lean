@@ -243,7 +243,6 @@ theorem exec_buildTrie (inp : Input) (w : ℕ) (hvalid : inp.Valid)
       TrieMem inp inp.trie y.mem := by
   have hlo := layout_order inp
   have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
-  refine WP.exists_execWithin ?_
   unfold buildTrieCode
   wram_exec *
   wram_call (exec_triePatLoop inp w hw inp.patterns PTrie.init _ (by regs_frame) hM

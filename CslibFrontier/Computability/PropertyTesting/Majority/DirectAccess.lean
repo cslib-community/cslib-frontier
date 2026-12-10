@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Direct-access strict-majority tester
@@ -94,12 +95,10 @@ theorem majorityDirectAccess_eq_majorityTester {n k : ℕ} [NeZero n] {δ : ℚ}
       (PMF.uniformOfFintype (Fin k → BitString (Nat.log 2 n + 1))).map
         (fun r => (decide ((majorityTester n k δ).Passes x r), ())) := by
   classical
-  rw [runWith_majorityDirectAccess (NeZero.ne n), ProbComp.eval_replicate_sampleList,
-    PMF.map_comp]
-  congr 1
-  funext r
-  simp only [Function.comp_apply, decideReplies, validRequests, List.countP_map,
-    List.countP_filter, List.map_ofFn, List.countP_ofFn, ofBits_ofFn, List.headD_cons]
+  rw [runWith_majorityDirectAccess (NeZero.ne n), ProbComp.eval_replicate_sampleList]
+  refine Probability.PMF.map_map_eq_map _ fun r => ?_
+  simp only [Function.comp_apply, decideReplies, validRequests, List.countP_map, List.countP_filter,
+    List.map_ofFn, List.countP_ofFn, ofBits_ofFn, List.headD_cons]
   refine congrArg (·, ()) (Bool.eq_iff_iff.mpr ?_)
   rw [decide_eq_true_eq, decide_eq_true_eq, majorityTester_passes_iff_sampleAccepts hk hδ x r]
   apply eq_iff_iff.mp

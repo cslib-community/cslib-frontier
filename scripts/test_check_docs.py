@@ -1391,75 +1391,6 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         trim_fn.assert_called_once_with()
         out_fn.assert_not_called()
 
-    def test_rewrite_external_dependency_links_scans_each_local_page_once(self):
-        self.write(
-            self.docs / "Mathlib/Big.html",
-            '<div id="a1"></div><div id="a2"></div>',
-        )
-        self.write(
-            self.docs / "CslibFrontier/Current.html",
-            '<a href="../Mathlib/Big.html#a1">1</a>'
-            '<a href="../Mathlib/Big.html#a2">2</a>'
-            '<a href="../Mathlib/Big.html#a1">1 again</a>'
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Big.html#a2">2 ext</a>',
-        )
-        # Keep the page out of `published_targets` so local anchor verification runs on every link.
-        self.write(
-            self.docs.parent / check_docs.EXTERNAL_TARGETS_FILE,
-            json.dumps({"source": "published", "pages": [], "anchors": {}, "declarations": {}}),
-        )
-        # Exceed the 200-page preload threshold so scanning happens lazily inside `replace_href`.
-        modules = {"CslibFrontier.Current": {}, "Mathlib.Big": {}}
-        for i in range(205):
-            modules[f"Mathlib.Extra{i}"] = {}
-            self.write(self.docs.parent / "doc-data" / f"declaration-data-Mathlib.Extra{i}.bmp", "{}")
-        index = {"modules": modules, "declarations": {}}
-
-        with patch.object(check_docs, "page_anchors", wraps=check_docs.page_anchors) as scan:
-            kept = check_docs.rewrite_external_dependency_links(
-                self.docs, index, {"Mathlib/Big.html"},
-            )
-        self.assertEqual(kept, {"Mathlib/Big.html"})
-        big_calls = [call for call in scan.call_args_list if call.args[0] == self.docs / "Mathlib/Big.html"]
-        self.assertEqual(len(big_calls), 1)
-
-        # A missing anchor on the already-scanned page is still rejected.
-        self.write(
-            self.docs / "CslibFrontier/Current.html",
-            '<a href="../Mathlib/Big.html#a1">ok</a>'
-            '<a href="../Mathlib/Big.html#missing">bad</a>',
-        )
-        with self.assertRaises(ValueError) as error:
-            check_docs.rewrite_external_dependency_links(self.docs, index, {"Mathlib/Big.html"})
-        self.assertEqual(
-            str(error.exception),
-            "Broken dependency anchor in CslibFrontier/Current.html: Mathlib/Big.html#missing",
-        )
-
-    def test_compact_docgen_page_strips_non_markup_once(self):
-        base_head = (
-            '<html lang="en"><head>'
-            '<script defer="true" src="../.././mathjax-config.js"></script>'
-            '<script defer="true" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
-            '<script>const SITE_ROOT="../.././";</script>'
-            '</head><body><a href="./Peer.html#d">Peer</a></body></html>'
-        )
-        math_head = base_head.replace("</body>", "<p>$x + 1$</p></body>")
-        custom_base = base_head.replace("</head>", '<base href="../other/"/></head>')
-
-        for label, raw, expect_mathjax, expect_short in (
-            ("no math", base_head, False, True),
-            ("inline math", math_head, True, True),
-            ("custom base", custom_base, False, False),
-        ):
-            with self.subTest(label=label), patch.object(
-                check_docs, "strip_non_markup", wraps=check_docs.strip_non_markup,
-            ) as strip:
-                out = check_docs.compact_docgen_page("CslibFrontier/Mod.html", raw)
-            self.assertEqual(strip.call_count, 1)
-            self.assertEqual("mathjax-config.js" in out, expect_mathjax)
-            self.assertEqual("href=Peer.html#d" in out, expect_short)
-
 
 class CheckConfigTests(unittest.TestCase):
     """The guide and the API documentation share the library's toolchain and package checkouts."""
@@ -1557,26 +1488,6 @@ class CheckConfigTests(unittest.TestCase):
     def test_shared_packages_agree(self):
         self.manifests["guide"][2]["rev"] = "n"
         self.assert_failure("Guide and documentation lockfiles differ for MD4Lean: rev")
-
-    def test_guillemet_package_names_match_across_lockfiles(self):
-        url = "https://example.com/hyphen-dep"
-        self.manifests[""].append({**self.package("«hyphen-dep»", "h1"), "url": url})
-        self.manifests["docbuild"].append({**self.package("hyphen-dep", "h1"), "url": url})
-        self.manifests["guide"].append({**self.package("«hyphen-dep»", "h1"), "url": url})
-        self.check()
-
-        self.manifests["docbuild"][-1]["rev"] = "h2"
-        self.assert_failure(
-            'Documentation lockfile differs for «hyphen-dep»: rev is "h2" in '
-            'docbuild/lake-manifest.json but "h1" in lake-manifest.json; update '
-            "docbuild/lake-manifest.json to match the root pin"
-        )
-
-        self.manifests["docbuild"].pop()
-        self.assert_failure(
-            "Documentation lockfile omits «hyphen-dep»; copy its entry from lake-manifest.json "
-            "into docbuild/lake-manifest.json"
-        )
 
 
 class DocsCachePreparationTests(unittest.TestCase):

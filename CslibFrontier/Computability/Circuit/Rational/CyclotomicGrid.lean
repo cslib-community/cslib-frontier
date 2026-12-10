@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
 public import Mathlib.Analysis.Complex.Polynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.SchwartzZippel
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 
 /-!
@@ -157,10 +158,8 @@ theorem simultaneous (P : List (MvPolynomial (Fin k) K))
     (S : Finset K) (hS : P.length * d < S.card) :
     ∃ x : Fin k → K, (∀ i, x i ∈ S) ∧ ∀ p ∈ P, eval x p ≠ 0 := by
   have hprod : P.prod ≠ 0 := List.prod_ne_zero (by intro hz; exact hP 0 hz rfl)
-  have hdeg : P.prod.totalDegree ≤ P.length * d := by
-    refine (totalDegree_list_prod P).trans ?_
-    simpa using List.sum_le_length_nsmul (P.map totalDegree) d (by simpa using hd)
-  obtain ⟨x, hx, hxp⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hprod (hdeg.trans_lt hS)
+  obtain ⟨x, hx, hxp⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hprod
+    (((totalDegree_list_prod P).trans (List.sum_map_le_length_mul hd)).trans_lt hS)
   refine ⟨x, hx, fun p hp hz => hxp ?_⟩
   change eval₂Hom (RingHom.id K) x P.prod = 0
   rw [map_list_prod]

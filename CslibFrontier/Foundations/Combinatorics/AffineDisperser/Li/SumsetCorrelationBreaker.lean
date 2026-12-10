@@ -20,9 +20,9 @@ import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Linarith
@@ -297,24 +297,12 @@ returns the inner product of block `α` with the seed `y`. -/
 @[expose] def blockDotCB (D ℓ : ℕ) (b : BitString (D * ℓ)) (y : BitString ℓ) (α : Fin D) : Bool :=
   BitString.block b α ⬝ᵥ y
 
-/-- Deterministic pairing `(f x, x)` recovers `P` on the second coordinate. -/
-private theorem map_snd_pair {α β : Type*} (P : PMF α) (f : α → β) :
-    (P.map fun x => (f x, x)).map Prod.snd = P := by
-  rw [PMF.map_comp]
-  exact PMF.map_id P
-
 /-- Conditioning `P` on `f x` and mixing back recovers `P`. -/
 theorem bind_conditionalSnd_of_map {α β : Type*} (P : PMF α) (f : α → β) :
     ((P.map fun x => (f x, x)).map Prod.fst).bind
       (conditionalSnd (P.map fun x => (f x, x))) = P := by
   have h := congrArg (PMF.map Prod.snd) (bind_conditionalSnd (P.map fun x => (f x, x)))
-  rw [map_snd_pair, PMF.map_bind] at h
-  have hsimp : ∀ a : β,
-      ((conditionalSnd (P.map fun x => (f x, x)) a).map (a, ·)).map Prod.snd =
-      conditionalSnd (P.map fun x => (f x, x)) a := fun a => by
-    rw [PMF.map_comp]
-    exact PMF.map_id _
-  simpa only [hsimp] using h
+  rwa [map_map_eq_self _ fun _ => rfl, map_snd_bind_pair] at h
 
 /-- Chor–Goldreich distance bound for a conditioned fiber with fixed tampered outputs. -/
 theorem dist_dotProduct_fiber_le {n ℓ r : ℕ} {kSrc kSeed : ℝ}
@@ -376,7 +364,7 @@ theorem isLinearWeakSeedCB_blockDot {D ℓ : ℕ} (hD : 1 ≤ D) (t : ℕ) {kSrc
   let leak : BitString (D * ℓ) → Other := fun b j => BitString.block b j.val
   let JB : PMF (Other × BitString (D * ℓ)) := B.map fun b => (leak b, b)
   let μ : PMF Other := JB.map Prod.fst
-  have hJB_snd : JB.map Prod.snd = B := map_snd_pair B leak
+  have hJB_snd : JB.map Prod.snd = B := map_map_eq_self B fun _ => rfl
   have hrec : μ.bind (fun rest => conditionalSnd JB rest) = B := bind_conditionalSnd_of_map B leak
   have hcard_other : Fintype.card Other = 2 ^ ((D - 1) * ℓ) := by
     simp only [Other, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
@@ -556,7 +544,7 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
     let Bℓ := conditionalSnd JB ℓ
     have hBℓ_min : kSrc ≤ minEntropy Bℓ := by
       have hchain := minEntropy_map_conditionalSnd_ge_of_apply_ge JB id (k := (k₂ : ℝ)) hδB
-        (by rw [map_snd_pair B leakB, PMF.map_id]; exact hB) hℓ
+        (by rw [map_map_eq_self B fun _ => rfl, PMF.map_id]; exact hB) hℓ
       rw [PMF.map_id] at hchain
       linarith
     have hBℓ_fix : ∀ b ∈ Bℓ.support, LExt b s₀ = ℓ.1 ∧ ∀ j, LExt b (s' j) = ℓ.2 j := fun b hb => by
@@ -604,7 +592,7 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
     have hJw_min : kSeed ≤ minEntropy (Jw.map Prod.fst) := by
       have hmarg : (JA.map Prod.snd).map (Prod.fst ∘ seedOf) =
           (A'.map fun a => LExt a s₀).map (· + ℓ.1) := by
-        rw [map_snd_pair A' leakA, PMF.map_comp]
+        rw [map_map_eq_self A' fun _ => rfl, PMF.map_comp]
         rfl
       have hmin_shift : (m : ℝ) + Real.logb 2 (1 - γ) ≤
           minEntropy ((JA.map Prod.snd).map (Prod.fst ∘ seedOf)) := by

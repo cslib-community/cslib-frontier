@@ -119,7 +119,6 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
   have hC := hS.consts
   have htop := fits_top hw le_rfl
   set chosen : Fin L := ((List.finRange L).find? S.cand).getD default
-  apply WP.exists_execWithin
   wram_exec * [settleCode, settlePickInit]
   -- `rTmp3` flags whether a candidate was met among the guesses scanned, and `rChosen` holds it.
   wram_fold (fun rest z => (List.finRange L).drop (z.regs rLabIdx) = rest ∧ z.mem = x.mem ∧

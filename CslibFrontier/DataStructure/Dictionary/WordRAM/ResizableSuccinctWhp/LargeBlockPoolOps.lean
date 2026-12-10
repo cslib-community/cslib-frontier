@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.SuccPred.Nat
 
@@ -1585,8 +1586,7 @@ private theorem Balanced.rawPostAppend_tailInv {bp : BlockPoolState} (hbal : bp.
       · rw [hbe, Function.update_self]
         rw [hbe] at hlt'
         exact Nat.lt_succ_of_lt hlt'
-      · rw [Function.update_of_ne hbe]
-        exact hlt'
+      · update_simp using hlt'
 
 private theorem CoreValid.of_r_update {bp bp' : BlockPoolState} (hv : bp.CoreValid) {b : ℕ}
     (hM : bp'.M = bp.M) (hK : bp'.K = bp.K) (hms : bp'.maxSlabs = bp.maxSlabs)
@@ -2124,8 +2124,7 @@ private theorem pop_tail_k_lt_pred {bp₁ : BlockPoolState} (hv₁ : bp₁.CoreV
         rw [← htr, hrk_eq, hphys_end] at hp_t
         omega
     omega
-  · rw [Function.update_of_ne hbe]
-    exact hlt'
+  · update_simp using hlt'
 
 private theorem commitPopBktBack_unchanged (bp₁ : BlockPoolState) (b : ℕ) :
     let bp' := bp₁.commitPopBktBack b

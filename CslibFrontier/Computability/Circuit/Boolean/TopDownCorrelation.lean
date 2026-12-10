@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.TopDown
 public import CslibFrontier.Computability.Communication.TopDown.Correlation
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -170,22 +171,13 @@ private theorem wire_nonempty {n g : ℕ} (hn : 0 < n) : Nonempty (Wire n g) :=
 private theorem logb_ge_of_two_pow_le {k n : ℕ} (hn : 2 ^ k ≤ n) :
     (k : ℝ) ≤ Real.logb 2 n := by
   have hpow : (2 : ℝ) ^ k ≤ (n : ℝ) := by exact_mod_cast hn
-  have hE : Real.logb 2 ((2 : ℝ) ^ k) = (k : ℝ) := by
-    rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
-  exact hE ▸ Real.logb_le_logb_of_le one_lt_two (by positivity) hpow
+  real_log [Real.logb, hpow]
 
 private theorem logb_two_mul_add_one_le {n : ℕ} (hn : 1 ≤ n) :
     Real.logb 2 (2 * ((n : ℝ) + 1)) ≤ Real.logb 2 n + 2 := by
   have hnpos : (0 : ℝ) < n := by positivity
   have h4n : 2 * ((n : ℝ) + 1) ≤ 4 * (n : ℝ) := by cast_linarith
-  calc Real.logb 2 (2 * ((n : ℝ) + 1))
-      ≤ Real.logb 2 (4 * (n : ℝ)) := Real.logb_le_logb_of_le one_lt_two (by positivity) h4n
-    _ = Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) + Real.logb 2 n := by
-        rw [Real.logb_mul (by norm_num) hnpos.ne']
-        norm_num
-    _ = Real.logb 2 n + 2 := by
-        rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two]
-        ring
+  real_log [Real.logb, h4n]
 
 private theorem add_pow_le_pow_add_two {n k : ℕ} (hn : 2 ≤ n) :
     n + n ^ k ≤ n ^ (k + 2) := by
@@ -201,20 +193,8 @@ private theorem add_pow_le_pow_add_two {n k : ℕ} (hn : 2 ≤ n) :
 private theorem one_le_log_of_four_le {n : ℕ} (hn : 4 ≤ n) : 1 ≤ Real.log n := by
   have hhalf : (1 / 2 : ℝ) ≤ Real.exp (-(1 / 2 : ℝ)) := by
     linarith [Real.add_one_le_exp (-(1 / 2 : ℝ))]
-  have hexp_half : Real.exp (1 / 2 : ℝ) ≤ 2 := by
-    rw [Real.exp_neg] at hhalf
-    have hpos : 0 < Real.exp (1 / 2 : ℝ) := Real.exp_pos _
-    have hmul : (1 / 2 : ℝ) * Real.exp (1 / 2 : ℝ) ≤ 1 :=
-      (mul_le_mul_of_nonneg_right hhalf hpos.le).trans_eq (inv_mul_cancel₀ hpos.ne')
-    linarith
-  have hexp1 : Real.exp 1 ≤ 4 := by
-    have he1 : Real.exp 1 = Real.exp (1 / 2 : ℝ) * Real.exp (1 / 2 : ℝ) := by
-      rw [← Real.exp_add]
-      norm_num
-    rw [he1]
-    nlinarith [Real.exp_pos (1 / 2 : ℝ)]
-  rw [← Real.log_exp 1]
-  exact Real.log_le_log (Real.exp_pos 1) (hexp1.trans (by exact_mod_cast hn))
+  have hn4 : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  real_log [hhalf, hn4]
 
 private theorem div_two_mul_le_natDiv {n r : ℕ} (hr : 0 < r) (h2r : 2 * r ≤ n) :
     (n : ℝ) / (2 * r) ≤ ((n / r : ℕ) : ℝ) := by
@@ -228,27 +208,16 @@ private theorem div_two_mul_le_natDiv {n r : ℕ} (hr : 0 < r) (h2r : 2 * r ≤ 
 private theorem two_pow_add_self_add_le {T : ℕ} {B x : ℝ} (hB : 0 ≤ B)
     (hx : x ≤ (2 : ℝ) ^ B) :
     (2 : ℝ) ^ T + T + x ≤ (2 : ℝ) ^ ((T : ℝ) + B + 2) := by
-  have h1 : (2 : ℝ) ^ T ≤ (2 : ℝ) ^ ((T : ℝ) + B) := by
-    rw [← Real.rpow_natCast (2 : ℝ) T]
-    exact Real.rpow_le_rpow_of_exponent_le one_le_two (le_add_of_nonneg_right hB)
+  have h1 : (2 : ℝ) ^ T ≤ (2 : ℝ) ^ ((T : ℝ) + B) := by real_log
   have h2 : (T : ℝ) ≤ (2 : ℝ) ^ T := by exact_mod_cast Nat.lt_two_pow_self.le
-  have h3 : x ≤ (2 : ℝ) ^ ((T : ℝ) + B) :=
-    hx.trans (Real.rpow_le_rpow_of_exponent_le one_le_two (le_add_of_nonneg_left (by positivity)))
-  have h4 : (2 : ℝ) ^ ((T : ℝ) + B + 2) = 4 * (2 : ℝ) ^ ((T : ℝ) + B) := by
-    rw [Real.rpow_add two_pos]
-    norm_num
-    ring
+  have h3 : (2 : ℝ) ^ B ≤ (2 : ℝ) ^ ((T : ℝ) + B) := by real_log
+  have h4 : (2 : ℝ) ^ ((T : ℝ) + B + 2) = 4 * (2 : ℝ) ^ ((T : ℝ) + B) := by real_log
   linarith
 
 private theorem one_le_hardCore_T_rpow {b e : ℝ} (hb : 0 < b) :
     1 ≤ 3 * (b ^ (-e) / 2) ^ 2 * (1 / 128) ^ 2 * ⌈(65536 : ℝ) * b ^ (2 * e)⌉₊ := by
-  have hrp : (b ^ (-e)) ^ 2 * b ^ (2 * e) = 1 := by
-    rw [← Real.rpow_natCast (b ^ (-e)) 2, ← Real.rpow_mul hb.le, ← Real.rpow_add hb,
-      show -e * (2 : ℕ) + 2 * e = 0 by push_cast; ring, Real.rpow_zero]
   have hprod : 3 * (b ^ (-e) / 2) ^ 2 * (1 / 128) ^ 2 * ((65536 : ℝ) * b ^ (2 * e)) = 3 := by
-    calc 3 * (b ^ (-e) / 2) ^ 2 * (1 / 128) ^ 2 * ((65536 : ℝ) * b ^ (2 * e))
-        = 3 * ((b ^ (-e)) ^ 2 * b ^ (2 * e)) := by ring
-      _ = 3 := by rw [hrp, mul_one]
+    real_log
   have hle := mul_le_mul_of_nonneg_left (Nat.le_ceil ((65536 : ℝ) * b ^ (2 * e)))
     (by positivity : 0 ≤ 3 * (b ^ (-e) / 2) ^ 2 * (1 / 128) ^ 2)
   linarith
@@ -256,33 +225,16 @@ private theorem one_le_hardCore_T_rpow {b e : ℝ} (hb : 0 < b) :
 private theorem pow_127_div_128_le_rpow_div_two {b e : ℝ} {r : ℕ} (hb : 0 < b)
     (hr : 128 * (e * Real.log b + Real.log 2) ≤ r) :
     (127 / 128 : ℝ) ^ r ≤ b ^ (-e) / 2 := by
-  have h1 : (127 / 128 : ℝ) ^ r ≤ Real.exp (-(r : ℝ) / 128) := by
-    have hstep : (127 / 128 : ℝ) ≤ Real.exp (-(1 / 128 : ℝ)) := by
-      linarith [Real.add_one_le_exp (-(1 / 128 : ℝ))]
-    calc (127 / 128 : ℝ) ^ r
-        ≤ (Real.exp (-(1 / 128 : ℝ))) ^ r := pow_le_pow_left₀ (by norm_num) hstep r
-      _ = Real.exp ((r : ℝ) * (-(1 / 128 : ℝ))) := (Real.exp_natCast_mul r _).symm
-      _ = Real.exp (-(r : ℝ) / 128) := by ring_nf
-  have h3 : Real.exp (-(e * Real.log b + Real.log 2)) = b ^ (-e) / 2 := by
-    rw [neg_add, Real.exp_add, Real.exp_neg (Real.log 2), Real.exp_log two_pos,
-      show -(e * Real.log b) = Real.log b * (-e) by ring, ← Real.rpow_def_of_pos hb]
-    ring
-  exact h1.trans ((Real.exp_le_exp.mpr (by linarith)).trans_eq h3)
+  have hstep : (127 / 128 : ℝ) ≤ Real.exp (-(1 / 128 : ℝ)) := by
+    linarith [Real.add_one_le_exp (-(1 / 128 : ℝ))]
+  real_log [hstep]
 
 private theorem pow_194_tri_le_two_rpow (a b : ℕ) :
     (194 : ℝ) ^ (a * b / 2) ≤ (2 : ℝ) ^ (4 * (a : ℝ) * (b : ℝ)) := by
-  have h1 : (194 : ℝ) ^ (a * b / 2) ≤ ((2 : ℝ) ^ (8 : ℕ)) ^ (a * b / 2) :=
-    pow_le_pow_left₀ (by norm_num) (by norm_num) _
-  rw [← pow_mul] at h1
-  have h1' : (194 : ℝ) ^ (a * b / 2) ≤ (2 : ℝ) ^ ((8 * (a * b / 2) : ℕ) : ℝ) := by
-    rwa [Real.rpow_natCast]
-  refine h1'.trans (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
-  have hnat : 8 * (a * b / 2) ≤ 4 * (a * b) := by omega
-  have hcast : ((8 * (a * b / 2) : ℕ) : ℝ) ≤ ((4 * (a * b) : ℕ) : ℝ) := Nat.cast_le.mpr hnat
-  have heq : ((4 * (a * b) : ℕ) : ℝ) = 4 * (a : ℝ) * (b : ℝ) := by
-    push_cast
-    ring
-  linarith
+  have h194 : (194 : ℝ) ≤ (2 : ℝ) ^ (8 : ℕ) := by norm_num
+  have hnat : ((a * b / 2 : ℕ) : ℝ) ≤ (a : ℝ) * (b : ℝ) / 2 := by
+    cast_linarith [Nat.div_mul_le_self (a * b) 2]
+  real_log [h194, hnat]
 
 private theorem two_mul_sq_add_131_le_two_rpow {s : ℝ} (hs : 10 ≤ s) :
     2 * s ^ 2 + 131 ≤ (2 : ℝ) ^ s := by
@@ -300,9 +252,7 @@ private theorem two_mul_sq_add_131_le_two_rpow {s : ℝ} (hs : 10 ≤ s) :
         _ = 2 ^ (k + 1) := by rw [pow_succ']
   have hcast : 2 * ((⌊s⌋₊ : ℝ) + 1) ^ 2 + 131 ≤ (2 : ℝ) ^ (⌊s⌋₊ : ℕ) := by
     exact_mod_cast hnat ⌊s⌋₊ hfl
-  have hpow_le : (2 : ℝ) ^ (⌊s⌋₊ : ℕ) ≤ (2 : ℝ) ^ s := by
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le one_le_two hle
+  have hpow_le : (2 : ℝ) ^ (⌊s⌋₊ : ℕ) ≤ (2 : ℝ) ^ s := by real_log
   nlinarith
 
 /-! ### Section 2: Purely top-down finite-`n` and constant-depth high-agreement bounds -/
@@ -397,10 +347,7 @@ theorem two_rpow_lt_add_size_of_near_parity {d : ℕ} (hd : 2 ≤ d) :
   have hn1 : 0 < n := lt_of_lt_of_le Nat.zero_lt_one (le_of_max_le_left hn)
   have hge : (3 / ε) ^ d' ≤ (n : ℝ) :=
     (Nat.le_ceil _).trans (by exact_mod_cast le_of_max_le_right hn)
-  have h3le : (3 : ℝ) ≤ ε * (n : ℝ) ^ ((d' : ℝ)⁻¹) := by
-    have hr := Real.rpow_le_rpow (by positivity) hge (by positivity : (0 : ℝ) ≤ (d' : ℝ)⁻¹)
-    rw [Real.pow_rpow_inv_natCast (by positivity) hd'.ne'] at hr
-    exact (div_le_iff₀ hε).mp hr |>.trans_eq (mul_comm _ _)
+  have h3le : (3 : ℝ) ≤ ε * (n : ℝ) ^ ((d' : ℝ)⁻¹) := by real_log [hge]
   by_contra hle
   push Not at hle
   have hm : 0 ≤ ε * (n : ℝ) ^ ((d' : ℝ)⁻¹) := by positivity
@@ -585,9 +532,7 @@ theorem abs_agreement_parity_sub_half_le_rpow (d : ℕ) {β : ℝ} (hβ : 0 < β
     hN₀ n (le_of_max_le_left hn)
   have hK_le : K * (n : ℝ) ^ (2 * ((d + 1 : ℕ) : ℝ) * β) * (2 * r) ≤ n := by
     have hsplit : (n : ℝ) ^ (2 * ((d + 1 : ℕ) : ℝ) * β) *
-        (n : ℝ) ^ (1 - 2 * ((d + 1 : ℕ) : ℝ) * β) = n := by
-      rw [← Real.rpow_add hnpos]
-      norm_num
+        (n : ℝ) ^ (1 - 2 * ((d + 1 : ℕ) : ℝ) * β) = n := by real_log
     have hkc : 514 * K * c ≤ 1 := by
       dsimp only [c]
       field_simp
@@ -613,9 +558,7 @@ theorem abs_agreement_parity_sub_half_le_rpow (d : ℕ) {β : ℝ} (hβ : 0 < β
   have hbudget : 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) ≤
       ((n / r : ℕ) : ℝ) := by
     have hpow_eq : ((n : ℝ) ^ (2 * β)) ^ (d + 1) = (n : ℝ) ^ (2 * ((d + 1 : ℕ) : ℝ) * β) := by
-      rw [← Real.rpow_natCast ((n : ℝ) ^ (2 * β)) (d + 1), ← Real.rpow_mul hnpos.le]
-      congr 1
-      ring
+      real_log
     have hlhs : 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) ≤
         K * (n : ℝ) ^ (2 * ((d + 1 : ℕ) : ℝ) * β) :=
       calc 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1)
@@ -670,13 +613,12 @@ theorem abs_agreement_parity_sub_half_le_of_size_le_pow (d k : ℕ) :
     rw [div_mul_eq_mul_div, le_div_iff₀ hD] at h
     linarith
   have hsize : (n : ℝ) + C.size ≤ (2 : ℝ) ^ ((n : ℝ) ^ β) := by
+    have hpow : ((n ^ (k + 2) : ℕ) : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) ^ β) := by
+      push_cast
+      real_log [hlog]
     calc (n : ℝ) + C.size ≤ (n : ℝ) + n ^ k := by gcongr; exact_mod_cast hCsize
       _ ≤ ((n ^ (k + 2) : ℕ) : ℝ) := mod_cast add_pow_le_pow_add_two hn2
-      _ = Real.exp (((k + 2 : ℕ) : ℝ) * Real.log n) := by
-          rw [Real.exp_natCast_mul, Real.exp_log hnpos]
-          norm_cast
-      _ ≤ Real.exp (Real.log 2 * (n : ℝ) ^ β) := Real.exp_le_exp.2 hlog
-      _ = (2 : ℝ) ^ ((n : ℝ) ^ β) := (Real.rpow_def_of_pos two_pos _).symm
+      _ ≤ (2 : ℝ) ^ ((n : ℝ) ^ β) := hpow
   exact hN₁ n (le_of_max_le_left (le_of_max_le_left hn)) C hCd hsize
 
 /-! ### Section 4: Purely top-down super-constant depth lower bounds (`d(n) = Θ(√(log n))`) -/
@@ -735,38 +677,18 @@ private theorem triangular_budget_superConstDepth {n : ℕ} (hn : 2 ^ 100 ≤ n)
     have h1 : 1 ≤ 2 ^ 100 := Nat.one_le_pow _ _ (by decide)
     exact_mod_cast (show 0 < n by omega)
   have hL100 : (100 : ℝ) ≤ L := by simpa using logb_ge_of_two_pow_le hn
-  have hs10 : (10 : ℝ) ≤ s := by
-    rw [show (10 : ℝ) = Real.sqrt (10 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
-    exact Real.sqrt_le_sqrt (by linarith)
+  have hs10 : (10 : ℝ) ≤ s := by real_log [s, hL100]
   have hs2 : s ^ 2 = L := Real.sq_sqrt (by linarith)
   have hd_le : (d : ℝ) ≤ s / 4 := Nat.floor_le (by positivity)
   have h194 : (194 : ℝ) ^ (d * (d - 1) / 2) ≤ (2 : ℝ) ^ (L / 4) := by
-    refine (pow_194_tri_le_two_rpow d (d - 1)).trans
-      (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
     have hsub : ((d - 1 : ℕ) : ℝ) ≤ d := Nat.cast_le.mpr (Nat.sub_le d 1)
-    nlinarith [hs2]
-  have h32768 : (32768 : ℝ) ^ d ≤ (2 : ℝ) ^ (15 * s / 4) := by
-    rw [show (32768 : ℝ) = (2 : ℝ) ^ (15 : ℕ) by norm_num, ← pow_mul, ← Real.rpow_natCast]
-    refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
-    cast_linarith
-  have hMd : M ^ d ≤ (2 : ℝ) ^ (L / 4) := by
-    calc M ^ d ≤ ((2 : ℝ) ^ s) ^ d := pow_le_pow_left₀ hM0 hM d
-      _ = (2 : ℝ) ^ (s * (d : ℝ)) := by
-          rw [← Real.rpow_natCast ((2 : ℝ) ^ s) d, ← Real.rpow_mul zero_le_two]
-      _ ≤ (2 : ℝ) ^ (L / 4) := Real.rpow_le_rpow_of_exponent_le one_le_two (by nlinarith [hs2])
-  have h128 : (128 : ℝ) = (2 : ℝ) ^ (7 : ℝ) := by norm_num
-  have hexp : 7 + L / 4 + 15 * s / 4 + L / 4 ≤ L := by nlinarith [hs2, hs10]
+    have hexp : 4 * (d : ℝ) * ((d - 1 : ℕ) : ℝ) ≤ L / 4 := by nlinarith [hs2]
+    real_log [pow_194_tri_le_two_rpow d (d - 1), hexp]
+  have hexp : 7 + L / 4 + 15 * (d : ℝ) + s * (d : ℝ) ≤ L := by nlinarith [hs2, hs10]
+  have hL : (2 : ℝ) ^ L = (n : ℝ) := Real.rpow_logb two_pos (by norm_num) hnpos
   calc 128 * (194 : ℝ) ^ (d * (d - 1) / 2) * (32768 * M) ^ d
-      = 128 * (194 : ℝ) ^ (d * (d - 1) / 2) * ((32768 : ℝ) ^ d * M ^ d) := by rw [mul_pow]
-    _ ≤ (2 : ℝ) ^ (7 : ℝ) * (2 : ℝ) ^ (L / 4) * ((2 : ℝ) ^ (15 * s / 4) * (2 : ℝ) ^ (L / 4)) := by
-        rw [h128]
-        gcongr
-    _ = (2 : ℝ) ^ (7 + L / 4 + 15 * s / 4 + L / 4) := by
-        rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
-        congr 1
-        ring
-    _ ≤ (2 : ℝ) ^ L := Real.rpow_le_rpow_of_exponent_le one_le_two hexp
-    _ = (n : ℝ) := Real.rpow_logb two_pos (by norm_num) hnpos
+      ≤ 128 * (194 : ℝ) ^ (d * (d - 1) / 2) * (32768 * (2 : ℝ) ^ s) ^ d := by gcongr
+    _ ≤ (n : ℝ) := by real_log [h194, hL]
 
 /-- **Purely top-down re-proof (zero switching lemma) of an explicit finite-`n` super-constant depth
 lower bound for near-parity**: for all `n ≥ 2 ^ 100`, every circuit of AND/OR depth at most
@@ -782,13 +704,9 @@ theorem two_rpow_lt_add_size_of_near_parity_superConstDepth {n : ℕ} (hn : 2 ^ 
     (2 : ℝ) ^ ((2 : ℝ) ^ Real.sqrt (Real.logb 2 n) - 3) < n + C.size := by
   have hn1 : 0 < n := lt_of_lt_of_le (Nat.one_le_pow _ _ (by decide)) hn
   have hL : (100 : ℝ) ≤ Real.logb 2 n := by simpa using logb_ge_of_two_pow_le hn
-  have hs10 : (10 : ℝ) ≤ Real.sqrt (Real.logb 2 n) := by
-    rw [show (10 : ℝ) = Real.sqrt (10 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
-    exact Real.sqrt_le_sqrt (by linarith)
+  have hs10 : (10 : ℝ) ≤ Real.sqrt (Real.logb 2 n) := by real_log [hL]
   have hm0 : 0 ≤ (2 : ℝ) ^ Real.sqrt (Real.logb 2 n) - 3 := by
-    have h2 : (2 : ℝ) ^ (2 : ℝ) ≤ (2 : ℝ) ^ Real.sqrt (Real.logb 2 n) :=
-      Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
-    norm_num at h2
+    have h2 : (4 : ℝ) ≤ (2 : ℝ) ^ Real.sqrt (Real.logb 2 n) := by real_log
     linarith
   by_contra hle
   push Not at hle
@@ -809,9 +727,7 @@ theorem two_rpow_lt_add_size_of_near_majority_superConstDepth {n : ℕ} (hn : 2 
       n + C.size := by
   have hn1 : 0 < n := lt_of_lt_of_le (Nat.one_le_pow _ _ (by decide)) hn
   have hL100 : (100 : ℝ) ≤ Real.logb 2 n := by simpa using logb_ge_of_two_pow_le hn
-  have hs10 : (10 : ℝ) ≤ Real.sqrt (Real.logb 2 n) := by
-    rw [show (10 : ℝ) = Real.sqrt (10 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
-    exact Real.sqrt_le_sqrt (by linarith)
+  have hs10 : (10 : ℝ) ≤ Real.sqrt (Real.logb 2 n) := by real_log [hL100]
   have hdef_le : strictMajorityDeficitBound n + 1 ≤ (2 : ℝ) ^ Real.sqrt (Real.logb 2 n) := by
     have hlog_bd := logb_two_mul_add_one_le hn1
     have hs2 : Real.sqrt (Real.logb 2 n) ^ 2 = Real.logb 2 n := Real.sq_sqrt (by linarith)
@@ -903,16 +819,12 @@ theorem pow_lt_size_of_near_parity_superConstDepth (k : ℕ) :
   have hlog_ge : ((k + 2 : ℕ) : ℝ) ≤ Real.logb 2 n :=
     logb_ge_of_two_pow_le (le_of_max_le_right hn)
   have hbound : (n : ℝ) + n ^ k ≤ (2 : ℝ) ^ ((Real.logb 2 n) ^ 2) := by
-    calc (n : ℝ) + n ^ k ≤ ((n ^ (k + 2) : ℕ) : ℝ) := mod_cast add_pow_le_pow_add_two hn2
-      _ = ((2 : ℝ) ^ Real.logb 2 n) ^ (k + 2) := by
-          rw [Real.rpow_logb two_pos (by norm_num) hnpos]
-          norm_cast
-      _ = (2 : ℝ) ^ (Real.logb 2 n * ((k + 2 : ℕ) : ℝ)) := by
-          rw [← Real.rpow_natCast ((2 : ℝ) ^ Real.logb 2 n) (k + 2), ← Real.rpow_mul zero_le_two]
-      _ ≤ (2 : ℝ) ^ ((Real.logb 2 n) ^ 2) := by
-          refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
-          rw [sq]
-          exact mul_le_mul_of_nonneg_left hlog_ge (by linarith)
+    have hpow : ((n ^ (k + 2) : ℕ) : ℝ) ≤ (2 : ℝ) ^ ((Real.logb 2 n) ^ 2) := by
+      have hsq : Real.logb 2 n * ((k + 2 : ℕ) : ℝ) ≤ (Real.logb 2 n) ^ 2 := by nlinarith
+      have hn2L : (2 : ℝ) ^ Real.logb 2 n = (n : ℝ) := Real.rpow_logb two_pos (by norm_num) hnpos
+      push_cast
+      real_log [hn2L, hsq]
+    exact le_trans (mod_cast add_pow_le_pow_add_two hn2) hpow
   have hlt := hN₀ n (le_of_max_le_left hn) C hCd hagree
   exact_mod_cast show (n : ℝ) ^ k < C.size by linarith
 
@@ -948,13 +860,12 @@ theorem pow_lt_size_of_near_majority_superConstDepth (k : ℕ) :
     linarith
   have hbound : (n : ℝ) + n ^ k ≤
       (2 : ℝ) ^ ((2 : ℝ) ^ Real.sqrt (Real.logb 2 n) - (strictMajorityDeficitBound n + 1)) := by
-    calc (n : ℝ) + n ^ k ≤ ((n ^ (k + 2) : ℕ) : ℝ) := mod_cast add_pow_le_pow_add_two hn2
-      _ = ((2 : ℝ) ^ Real.logb 2 n) ^ (k + 2) := by
-          rw [Real.rpow_logb two_pos (by norm_num) hnpos]
-          norm_cast
-      _ = (2 : ℝ) ^ (Real.logb 2 n * ((k + 2 : ℕ) : ℝ)) := by
-          rw [← Real.rpow_natCast ((2 : ℝ) ^ Real.logb 2 n) (k + 2), ← Real.rpow_mul zero_le_two]
-      _ ≤ _ := Real.rpow_le_rpow_of_exponent_le one_le_two hexp_le
+    have hpow : ((n ^ (k + 2) : ℕ) : ℝ) ≤
+        (2 : ℝ) ^ ((2 : ℝ) ^ Real.sqrt (Real.logb 2 n) - (strictMajorityDeficitBound n + 1)) := by
+      have hn2L : (2 : ℝ) ^ Real.logb 2 n = (n : ℝ) := Real.rpow_logb two_pos (by norm_num) hnpos
+      push_cast
+      real_log [hn2L, hexp_le]
+    exact le_trans (mod_cast add_pow_le_pow_add_two hn2) hpow
   have hlt := two_rpow_lt_add_size_of_near_majority_superConstDepth hn100 hCd hagree
   exact_mod_cast show (n : ℝ) ^ k < C.size by linarith
 
@@ -982,15 +893,11 @@ theorem abs_agreement_parity_sub_half_le_superConstDepth (k : ℕ) :
   set s := Real.sqrt L
   set d := topDownCorrDepthSchedule n
   have hL1600 : (1600 : ℝ) ≤ L := by simpa using logb_ge_of_two_pow_le hn1600
-  have hs40 : (40 : ℝ) ≤ s := by
-    rw [show (40 : ℝ) = Real.sqrt (40 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
-    exact Real.sqrt_le_sqrt (by linarith)
+  have hs40 : (40 : ℝ) ≤ s := by real_log [s, hL1600]
   have hs2 : s ^ 2 = L := Real.sq_sqrt (by linarith)
   have hd_le : (d : ℝ) ≤ s / 8 := Nat.floor_le (by positivity)
   let T : ℕ := ⌈(65536 : ℝ) * (2 : ℝ) ^ (2 * (s / 4))⌉₊
-  have hT_eq : (2 : ℝ) ^ (2 * (s / 4)) = (2 : ℝ) ^ (s / 2) := by
-    congr 1
-    ring
+  have hT_eq : (2 : ℝ) ^ (2 * (s / 4)) = (2 : ℝ) ^ (s / 2) := by real_log
   let r : ℕ := ⌈32 * s + 128⌉₊
   have hr_ge : 32 * s + 128 ≤ r := Nat.le_ceil _
   have hr_pos : 0 < r := Nat.pos_of_ne_zero fun h => by
@@ -1005,54 +912,33 @@ theorem abs_agreement_parity_sub_half_le_superConstDepth (k : ℕ) :
       rw [← hT_eq]
       exact (Nat.ceil_lt_add_one (by positivity)).le
     have hLk : L ^ k ≤ (2 : ℝ) ^ s := by linarith [hN₁ n (le_of_max_le_left hn)]
-    have h2s2 : (2 : ℝ) ^ (s / 2) ≤ (2 : ℝ) ^ s :=
-      Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
-    have h1le : (1 : ℝ) ≤ (2 : ℝ) ^ s := Real.one_le_rpow one_le_two (by linarith)
-    have h217 : (2 : ℝ) ^ (s + 17) = 131072 * (2 : ℝ) ^ s := by
-      rw [Real.rpow_add two_pos]
-      norm_num
-      ring
+    have h2s2 : (2 : ℝ) ^ (s / 2) ≤ (2 : ℝ) ^ s := by real_log
+    have h1le : (1 : ℝ) ≤ (2 : ℝ) ^ s := by real_log
+    have h217 : (2 : ℝ) ^ (s + 17) = 131072 * (2 : ℝ) ^ s := by real_log
     dsimp only [mBits]
     linarith
   have h2r_le : (2 * r : ℝ) ≤ (2 : ℝ) ^ s := by
     nlinarith [two_mul_sq_add_131_le_two_rpow (by linarith : (10 : ℝ) ≤ s)]
+  have h2L : (2 : ℝ) ^ L = (n : ℝ) := Real.rpow_logb two_pos (by norm_num) hnpos
   have h2r : 2 * r ≤ n := by
-    have h2s_le : (2 : ℝ) ^ s ≤ (n : ℝ) :=
-      (Real.rpow_le_rpow_of_exponent_le one_le_two (by nlinarith)).trans_eq
-        (Real.rpow_logb two_pos (by norm_num) hnpos)
+    have h2s_le : (2 : ℝ) ^ s ≤ (n : ℝ) := by
+      have hsL : s ≤ L := by nlinarith
+      real_log [h2L, hsL]
     exact_mod_cast h2r_le.trans h2s_le
   have hbudget : 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) ≤
       ((n / r : ℕ) : ℝ) := by
     have h194 : (194 : ℝ) ^ ((d + 1) * d / 2) ≤ (2 : ℝ) ^ (4 * ((d : ℝ) + 1) * (d : ℝ)) := by
       simpa using pow_194_tri_le_two_rpow (d + 1) d
+    have hmPos : 0 < mBits + 3 := by
+      dsimp only [mBits]
+      positivity
     have h32m : (32768 * (mBits + 3)) ^ (d + 1) ≤ (2 : ℝ) ^ ((s + 32) * ((d : ℝ) + 1)) := by
-      have hbase : 32768 * (mBits + 3) ≤ (2 : ℝ) ^ (s + 32) := by
-        calc 32768 * (mBits + 3) ≤ 32768 * (2 : ℝ) ^ (s + 17) := by gcongr
-          _ = (2 : ℝ) ^ (15 : ℝ) * (2 : ℝ) ^ (s + 17) := by norm_num
-          _ = (2 : ℝ) ^ (s + 32) := by
-              rw [← Real.rpow_add two_pos]
-              congr 1
-              ring
-      calc (32768 * (mBits + 3)) ^ (d + 1)
-          ≤ ((2 : ℝ) ^ (s + 32)) ^ (d + 1) := pow_le_pow_left₀ (by positivity) hbase _
-        _ = (2 : ℝ) ^ ((s + 32) * ((d : ℝ) + 1)) := by
-            rw [← Real.rpow_natCast ((2 : ℝ) ^ (s + 32)) (d + 1), ← Real.rpow_mul zero_le_two]
-            push_cast
-            rfl
-    have h128 : (128 : ℝ) = (2 : ℝ) ^ (7 : ℝ) := by norm_num
+      real_log [hmBits_le]
     have hexp : 7 + 4 * ((d : ℝ) + 1) * (d : ℝ) + (s + 32) * ((d : ℝ) + 1) + s ≤ L := by
       nlinarith [hs2, hs40]
     have hprod_le : 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) *
         (2 * r) ≤ (n : ℝ) := by
-      calc 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) * (2 * r)
-          ≤ (2 : ℝ) ^ (7 : ℝ) * (2 : ℝ) ^ (4 * ((d : ℝ) + 1) * (d : ℝ)) *
-              (2 : ℝ) ^ ((s + 32) * ((d : ℝ) + 1)) * (2 : ℝ) ^ s := by
-              rw [h128]
-              gcongr
-        _ = (2 : ℝ) ^ (7 + 4 * ((d : ℝ) + 1) * (d : ℝ) + (s + 32) * ((d : ℝ) + 1) + s) := by
-            rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
-        _ ≤ (2 : ℝ) ^ L := Real.rpow_le_rpow_of_exponent_le one_le_two hexp
-        _ = (n : ℝ) := Real.rpow_logb two_pos (by norm_num) hnpos
+      real_log [h194, h32m, h2r_le, h2L]
     exact ((le_div_iff₀ (by positivity : (0 : ℝ) < 2 * r)).mpr hprod_le).trans
       (div_two_mul_le_natDiv hr_pos h2r)
   have hlog2 : Real.log 2 ≤ 1 :=
@@ -1062,9 +948,7 @@ theorem abs_agreement_parity_sub_half_le_superConstDepth (k : ℕ) :
   have hres := abs_agreement_parity_sub_half_le_two_mul hn1 hr_pos hCd (by positivity)
     (one_le_hardCore_T_rpow (b := (2 : ℝ)) (e := s / 4) two_pos)
     (two_pow_add_self_add_le (by positivity) hsize) hbudget hpow_le
-  have heq : 2 * ((2 : ℝ) ^ (-(s / 4)) / 2) = (2 : ℝ) ^ (-s / 4) := by
-    rw [show -(s / 4) = -s / 4 by ring]
-    ring
+  have heq : 2 * ((2 : ℝ) ^ (-(s / 4)) / 2) = (2 : ℝ) ^ (-s / 4) := by real_log
   linarith
 
 end Cslib.Circuits.Boolean.Unbounded

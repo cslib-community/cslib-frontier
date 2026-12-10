@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Threshold
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -469,29 +470,26 @@ private theorem realizes_dtScanEdgeStep : Realizes .exact
       StateTransitionSpec.stepFn, Memory.write, Memory.valid] at hv
     first | exact hhi | decide | fits
 
-private def dtFillOrigStep (x : DTFillEnv × ℕ) : Memory.Prog ℕ := do
+private def dtFillOrigBody (x : DTFillEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let j := Prod.snd x
   let p ← Memory.read (env.pairsBase + j)
   let slot ← Memory.read (env.slotMap + p)
   Memory.write (env.origSlot + j) slot
-  pure (j + 1)
 
-private def dtFillOrigStepSafe (w : ℕ) (x : DTFillEnv × ℕ) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (Prod.snd x + 1) ∧
-  (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (dtFillOrigStep x))
-
-private theorem realizes_dtFillOrigStep : Realizes .exact
-    dtFillOrigStep
-    (appendWords (WordEncoding.encode (α := DTFillEnv)) (WordEncoding.encode (α := ℕ)))
-    (WordEncoding.encode (α := ℕ)) dtFillOrigStepSafe (fun _ _ => 0) := by
-  unfold dtFillOrigStep; realize
-  all_goals
-    obtain ⟨h16, hidx, hv⟩ := h
-    dsimp only [dtFillOrigStep, StateTransitionSpec.clientHistory] at hv
-    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
-    fits
+private theorem realizes_dtFillOrigLoop : Realizes .exact
+    (fun (env, n) => forRangeProg dtFillOrigBody env n)
+    WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold dtFillOrigBody
+      realize with hv
+      all_goals
+        rcases hv with ⟨h1, h2, ⟨h3, _⟩, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1 h2 h3
+        fits [hmem.frontier_fits])
+    (fun _ _ => by rw [dtFillOrigBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
 private def dtWalkBranch (d : DTWalkBranchArgs) : Memory.Prog ℕ := do
   let wA ← Memory.read (d.edgeBase + 4 * d.jA + 2)
@@ -604,8 +602,8 @@ private theorem realizes_evalDTSetupWithSlotMap : Realizes .exact
     | exact iterationSafe_imp hit (fun _ => rfl) (fun _ _ hs => hs)
 
 private def evalDTRunTree (d : DTRunArgs) : Memory.Prog ℕ := do
-  let _ ← iterate dtFillOrigStep
-    ⟨d.setup.entryPtr + 2, d.setup.slotMap, d.setup.origSlot⟩ d.setup.edgeCount 0
+  forRangeProg dtFillOrigBody
+    ⟨d.setup.entryPtr + 2, d.setup.slotMap, d.setup.origSlot⟩ d.setup.edgeCount
   let depth ← Memory.read (d.setup.entryPtr + 1)
   let node ← iterate dtWalkStep
     ⟨d.setup.entryPtr + 2 + d.setup.edgeCount, d.setup.origSlot, d.edgeBase⟩ depth 1
@@ -617,7 +615,7 @@ private def evalDTRunTree (d : DTRunArgs) : Memory.Prog ℕ := do
 
 private def evalDTRunTreeSafe (w : ℕ) (d : DTRunArgs) (s : Memory.State) : Prop :=
   let fillEnv : DTFillEnv := ⟨d.setup.entryPtr + 2, d.setup.slotMap, d.setup.origSlot⟩
-  let s1 := (Memory.spec 0).clientState s (iterate dtFillOrigStep fillEnv d.setup.edgeCount 0)
+  let s1 := (Memory.spec 0).clientState s (forRangeProg dtFillOrigBody fillEnv d.setup.edgeCount)
   let depth := s1.mem (d.setup.entryPtr + 1)
   let walkEnv : DTWalkEnv :=
     ⟨d.setup.entryPtr + 2 + d.setup.edgeCount, d.setup.origSlot, d.edgeBase⟩
@@ -630,7 +628,6 @@ private def evalDTRunTreeSafe (w : ℕ) (d : DTRunArgs) (s : Memory.State) : Pro
   Fits w 16 ∧ Fits w pow2d ∧ pow2d ≤ node ∧ Fits w (intBase + 2 * (pow2d - 1)) ∧
   Fits w (d.setup.entryPtr + 2 + d.setup.edgeCount) ∧ Fits w ansMask ∧ Fits w leafAddr ∧
   d.setup.entryPtr + 1 < s1.frontier ∧ leafAddr < s2.frontier ∧
-  iterationSafe dtFillOrigStep dtFillOrigStepSafe w fillEnv d.setup.edgeCount 0 s ∧
   iterationSafe dtWalkStep dtWalkStepSafe w walkEnv depth 1 s1 ∧
   iterationSafe dtEmitStep dtEmitStepSafe w
     ⟨ansMask, d.setup.origSlot, d.edgeBase, d.outBase⟩ d.setup.edgeCount ⟨0, 0⟩ s2
@@ -640,12 +637,11 @@ private theorem realizes_evalDTRunTree : Realizes .exact
     evalDTRunTreeSafe (fun _ _ => 0) := by
   unfold evalDTRunTree
   set_option realize.stageLoopEnv true in
-  realize [realizes_dtFillOrigStep, realizes_dtWalkStep, realizes_dtEmitStep]
+  realize [realizes_dtFillOrigLoop, realizes_dtWalkStep, realizes_dtEmitStep]
   all_goals
-    obtain ⟨h16, hp, hle, hlt, hint, ham, hla, hd1, hl, hf, hw, he⟩ := h
+    obtain ⟨h16, hp, hle, hlt, hint, ham, hla, hd1, hl, hw, he⟩ := h
     first
     | exact hle
-    | exact hf
     | exact hw
     | exact he
     | (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
@@ -922,9 +918,9 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
   exact ⟨hsafe, by rw [hs1_fr, he_s1], ⟨hfit_e, hwf1.mem_fits⟩, rfl, hs1_fr, hep_s1, he_s1,
     fun k hk => hslots_s1 k hk hk⟩
 
-private theorem iterate_dtFillOrigStep_spec {w e pairsBase slotMap origSlot : ℕ}
+private theorem forRange_dtFillOrig_spec {w e pairsBase slotMap origSlot : ℕ}
     {v : ℕ} {C : List (IndexedEdge v)} (σ : Fin C.length ≃ Fin e)
-    {s : Memory.State} (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    {s : Memory.State} (hwf : Memory.WellFormed w s)
     (he_len : e = C.length)
     (hpairs_lt : pairsBase + e ≤ s.frontier)
     (horig_lt : origSlot + e ≤ s.frontier)
@@ -935,39 +931,35 @@ private theorem iterate_dtFillOrigStep_spec {w e pairsBase slotMap origSlot : �
     (horig_val : ∀ j (hj : j < e),
       s.mem (slotMap + s.mem (pairsBase + j)) = (σ.symm ⟨j, hj⟩).val) :
     let env : DTFillEnv := ⟨pairsBase, slotMap, origSlot⟩
-    let prog := iterate dtFillOrigStep env e 0
-    iterationSafe dtFillOrigStep dtFillOrigStepSafe w env e 0 s ∧
+    let prog := forRangeProg dtFillOrigBody env e
     Memory.FramedTriple w s prog (3 * e) (Set.Ico origSlot (origSlot + e)) fun _ s' =>
       s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
       ∀ j (hj : j < e), s'.mem (origSlot + j) = (σ.symm ⟨j, hj⟩).val := by
   let env : DTFillEnv := ⟨pairsBase, slotMap, origSlot⟩
   let S : Set ℕ := Set.Ico origSlot (origSlot + e)
-  let inv (k a : ℕ) (t : Memory.State) : Prop :=
-    (a = k ∧ t.frontier = s.frontier ∧
+  let inv (k : ℕ) (t : Memory.State) : Prop :=
+    (t.frontier = s.frontier ∧
       ∀ j (hj : j < k), ∀ (hje : j < e), t.mem (origSlot + j) = (σ.symm ⟨j, hje⟩).val) ∧
     Memory.WellFormed w t
-  refine Memory.FramedTriple.iterate (S := S) (c := 3) inv
-    ⟨⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
-    (fun k hk a t ⟨⟨ha, htfr, hpref⟩, hwt⟩ hmod => by
-      subst a
+  refine forRangeProg_framed_triple (S := S) (c := 3) inv
+    ⟨⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
+    (fun k hk t ⟨⟨htfr, hpref⟩, hwt⟩ hmod => by
       have hp_eq : t.mem (pairsBase + k) = s.mem (pairsBase + k) :=
         hmod.mem_eq_of_not_mem (by omega) (hdisj_p k hk)
       have hsm_eq : t.mem (slotMap + s.mem (pairsBase + k)) =
           s.mem (slotMap + s.mem (pairsBase + k)) :=
         hmod.mem_eq_of_not_mem (hslot_lt k hk) (hdisj_s k hk)
       have hslot_k : slotMap + s.mem (pairsBase + k) < t.frontier := htfr ▸ hslot_lt k hk
-      have hft : Memory.FramedTriple w t (dtFillOrigStep (env, k)) 3 S (inv (k + 1)) := by
-        refine Memory.FramedTriple.wellFormed hwt ?_
-        dsimp only [dtFillOrigStep, env]
-        framed_walk [hp_eq, hsm_eq]
-        · fits
-        refine ⟨rfl, htfr, fun j hj hje => ?_⟩
-        dsimp only
-        by_cases hjk : j = k
-        · subst j; simp [horig_val k hk]
-        · rw [Function.update_of_ne (by omega)]; exact hpref j (by omega) hje
-      exact hft.safe_and fun hv => ⟨h16, by fits, hv⟩)
-    fun _ _ ⟨⟨_, hfr, hvals⟩, hwf'⟩ _ => ⟨hfr, hwf', fun j hj => hvals j hj hj⟩
+      refine Memory.FramedTriple.wellFormed hwt ?_
+      dsimp only [dtFillOrigBody, env]
+      framed_walk [hp_eq, hsm_eq]
+      · fits
+      refine ⟨htfr, fun j hj hje => ?_⟩
+      rcases eq_or_ne j k with rfl | hjk
+      · simpa only [Function.update_self] using horig_val j hje
+      · simpa only [Function.update_of_ne (show origSlot + j ≠ origSlot + k by omega)] using
+          hpref j (by omega) hje)
+    fun _ ⟨⟨hfr, hvals⟩, hwf'⟩ _ => ⟨hfr, hwf', fun j hj => hvals j hj hj⟩
 
 private theorem iterate_dtWalkStep_spec {w v dInit intBase leafBase edgeBase origSlot : ℕ}
     {C : List (IndexedEdge v)} {mask : ℕ} {T : MSFDT (maskEdgePairs v mask).length}
@@ -1199,9 +1191,9 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
     rw [show (maskEdgePairs v mask)[(σ k).val] = (maskEdgePairs v mask)[j] by
       congr 1; exact congrArg Fin.val (σ.apply_symm_apply ⟨j, hj⟩)] at hpk
     rw [hpj, hpk]; exact hslots k.val k.isLt
-  obtain ⟨hsafe_f, hft_f⟩ := iterate_dtFillOrigStep_spec (w := w)
+  have hft_f := forRange_dtFillOrig_spec (w := w)
     (pairsBase := d.setup.entryPtr + 2)
-    (slotMap := d.setup.slotMap) (origSlot := d.setup.origSlot) σ h16 hwf he_len (by omega)
+    (slotMap := d.setup.slotMap) (origSlot := d.setup.origSlot) σ hwf he_len (by omega)
     (by omega) (fun j hj => by have := hp_lt_v j hj; omega)
     (fun j hj => by have := hp_lt_v j hj; rcases hdisj_os_sm with h | h <;> omega)
     (fun j hj => by have := hdisj_os_tab (d.setup.entryPtr + 2 + j) (by omega); omega)
@@ -1246,7 +1238,7 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
     rw [hec_e, hs1_eq, hdDepth_s1, hnode_eq, hs2_eq, Nat.shiftLeft_eq, one_mul]
     exact ⟨h16, by fits, hbounds.1, by fits,
       by fits, hwf2.mem_fits leafAddr, by fits,
-      by omega, by omega, hsafe_f, hsafe_w, hsafe_e⟩
+      by omega, by omega, hsafe_w, hsafe_e⟩
   have hmsf := dt_eval_msf_correct hT_corr hT_hold_s1 σ hσ_ends
   dsimp only at hmsf; rw [← hnode_walk, ← hs2_s1] at hmsf
   have hopt_eq_dDepth : dDepth = optDepth (edgeEnds (C.map IndexedEdge.toWeighted)) := by

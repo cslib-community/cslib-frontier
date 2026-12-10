@@ -1,0 +1,67 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.PartialOracle
+
+/-!
+# Tests for `CslibFrontier.Computability.Complexity.Classes.Oracle.PartialOracle`
+
+A run against a partial oracle answers an undefined word *no*. That answer is not final: the run
+requesting `[true]` against the nowhere-defined oracle is not definite, and extending the oracle by
+`[true] ↦ true` changes its result. Against the extension the run is definite, and every further
+extension keeps its result.
+-/
+
+@[expose] public section
+
+namespace CslibFrontierTests.PartialOracle
+
+open Cslib Cslib.Complexity
+
+/-- Request the word `[true]` and return the answer. -/
+def ask : WordQueryComp Unit (List Bool) := OracleComp.query ((), [true])
+
+/-- The nowhere-defined partial oracle. -/
+def undefinedOracle : PartialOracle := fun _ => none
+
+/-- The partial oracle defined only on `[true]`, answering *yes*. -/
+def yesOracle : PartialOracle := fun u => if u = [true] then some true else none
+
+example : OracleComp.interpret (m := Id) (languageOracle undefinedOracle.toSet) ask = [false] := by
+  simp [ask, undefinedOracle, languageOracle, PartialOracle.toSet]
+
+example : ¬ undefinedOracle.IsDefinite ask := by
+  intro h
+  simpa [undefinedOracle] using h ((), [true]) (by simp [ask])
+
+example : undefinedOracle.Extends yesOracle := fun _ _ h => by simp [undefinedOracle] at h
+
+example : OracleComp.interpret (m := Id) (languageOracle yesOracle.toSet) ask = [true] := by
+  simp [ask, yesOracle, languageOracle, PartialOracle.toSet]
+
+example : yesOracle.IsDefinite ask := by
+  intro q hq
+  simp only [ask, OracleComp.queriesWith_query, List.mem_singleton] at hq
+  simp [hq, yesOracle]
+
+/-- The total oracle of `{[true]}` extends `yesOracle`, so the definite run keeps its result. -/
+example : OracleComp.interpret (m := Id) (languageOracle (PartialOracle.ofSet {[true]}).toSet) ask =
+    OracleComp.interpret (m := Id) (languageOracle yesOracle.toSet) ask := by
+  refine (PartialOracle.IsDefinite.interpret_eq_of_extends ?_ ?_).1
+  · intro q hq
+    simp only [ask, OracleComp.queriesWith_query, List.mem_singleton] at hq
+    simp [hq, yesOracle]
+  · intro u b h
+    simp only [yesOracle] at h
+    split_ifs at h with hu
+    cases h
+    simp [PartialOracle.ofSet, hu]
+
+end CslibFrontierTests.PartialOracle

@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.Convex.MaxEntropy
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 import CslibFrontier.GameTheory.Graphical.TreeNash
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.LinearAlgebra.StdBasis
@@ -204,11 +205,8 @@ private theorem neighborhoodMarginal_convexCombPair {ι : Type*} {S : ι → Typ
   classical
   have := Fintype.ofFinite ι
   have := fun k => Fintype.ofFinite (S k)
-  simp only [neighborhoodMarginal_eq_sum, Convexity.StdSimplex.weights_convexCombPair,
-    Finsupp.coe_add, Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-    mul_sum, ← sum_add_distrib]
-  refine sum_congr rfl fun s _ => ?_
-  split_ifs <;> ring
+  sum_ring [neighborhoodMarginal_eq_sum, Convexity.StdSimplex.weights_convexCombPair,
+    Finsupp.coe_add, Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, ← sum_filter]
 
 /-! ### 1. Local Markov networks ([Kearns2007], Definition 7.11, p. 172) -/
 

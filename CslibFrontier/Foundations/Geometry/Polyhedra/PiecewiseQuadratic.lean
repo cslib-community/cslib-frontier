@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.Polyhedra.PiecewiseLinear
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.QuadraticForm.Basic
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -156,11 +157,8 @@ private lemma isQuadraticOn_of_quadraticMap [FiniteDimensional ℝ E]
       (IsAffineOn.affineMap (b.coord j).toAffineMap S)).congr fun x _ => ?_
   rw [hQB x]
   conv_lhs => rw [← b.sum_repr x]
-  simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
-    FunLike.coe_smul, LinearMap.coe_toAffineMap, Module.Basis.coord_apply,
-    Pi.smul_apply, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
+    FunLike.coe_smul, LinearMap.coe_toAffineMap, Module.Basis.coord_apply, Pi.smul_apply]
 
 /-- On a finite-dimensional real normed space, `IsQuadraticOn f S` holds if and only if `f` agrees
 on `S` with the sum of a `QuadraticMap` and an `AffineMap`. -/
@@ -175,22 +173,17 @@ theorem isQuadraticOn_iff_quadraticMap_add_affineMap [FiniteDimensional ℝ E]
         (fun _ _ _ => by simp only [map_add, add_mul, Finset.sum_add_distrib])
         (fun _ _ _ => by simp only [map_smul, smul_eq_mul, Finset.mul_sum, mul_assoc])
         (fun _ _ _ => by simp only [map_add, mul_add, Finset.sum_add_distrib])
-        (fun _ _ _ => by
-          simp only [map_smul, smul_eq_mul, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
+        (fun _ _ _ => by sum_ring [map_smul, smul_eq_mul])
     let Llin : E →ₗ[ℝ] ℝ :=
       ∑ i : Fin n, (b i 0 • (a i).linear + a i 0 • (b i).linear)
     let L : E →ᵃ[ℝ] ℝ := Llin.toAffineMap + AffineMap.const ℝ E (∑ i : Fin n, a i 0 * b i 0)
     refine ⟨B.toQuadraticMap, L, fun x hx => ?_⟩
     rw [hf hx]
-    simp only [LinearMap.BilinMap.toQuadraticMap_apply, LinearMap.mk₂_apply,
-      FunLike.coe_add, Pi.add_apply, LinearMap.coe_toAffineMap, LinearMap.sum_apply,
-      LinearMap.add_apply, LinearMap.smul_apply, smul_eq_mul, AffineMap.const_apply, B, L, Llin]
-    rw [← add_assoc, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [congrFun (AffineMap.decomp (a i)) x, congrFun (AffineMap.decomp (b i)) x]
-    simp only [Pi.add_apply]
-    ring
+    have ha (i : Fin n) := congrFun (AffineMap.decomp (a i)) x
+    have hb (i : Fin n) := congrFun (AffineMap.decomp (b i)) x
+    sum_ring [LinearMap.BilinMap.toQuadraticMap_apply, LinearMap.mk₂_apply, FunLike.coe_add,
+      Pi.add_apply, LinearMap.coe_toAffineMap, LinearMap.sum_apply, LinearMap.add_apply,
+      LinearMap.smul_apply, smul_eq_mul, AffineMap.const_apply, B, L, Llin, ha, hb]
   · rintro ⟨Q, L, hQL⟩
     exact ((isQuadraticOn_of_quadraticMap Q S).add (IsQuadraticOn.affineMap L S)).congr hQL
 

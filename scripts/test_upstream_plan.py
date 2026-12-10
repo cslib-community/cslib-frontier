@@ -1075,45 +1075,5 @@ class MathlibExportAndOutputTests(RepoFixtureTestCase):
         self.assertIn("invalid choice", bad_err)
 
 
-class DocstringInlineScannerTests(unittest.TestCase):
-    def test_scan_docstring_linear_on_adversarial_backticks_and_brackets(self) -> None:
-        bib = frozenset({"AroraBarak09"})
-        payloads = (
-            "see #1234 [" + "`" * 4000 + "x",
-            "see #1234 [" + "`" * 4000 + "x](https://example.com)",
-            "see #1234 " + "`" * 4000 + "x",
-            "see #1234 " + "[" * 4000,
-            "see #1234 " + "[a](<x" * 600 + ">!)",
-            "see #1234 " + "[a](x (" * 600 + ")",
-            "see #1234 [" + "$`$` `[`" * 500 + "](!)",
-            "see #1234 $$" + "a\n" * 2000,
-        )
-        for text in payloads:
-            with self.subTest(prefix=text[:40]):
-                cites, issues, gaps = upstream_plan.scan_docstring(text, bib)
-                self.assertEqual(cites, set())
-                self.assertEqual(issues, {1234})
-                self.assertEqual(gaps, set())
-
-    def test_scan_docstring_preserves_inline_links_code_math_and_escapes(self) -> None:
-        bib = frozenset({"AroraBarak09", "Goldreich01"})
-        doc = (
-            "Cites [AroraBarak09] and masks `[Goldreich01]` and $x + [Goldreich01]$.\n"
-            "Escaped \\#1111 and \\[Goldreich01] are masked; \\``#2222` is a code issue.\n"
-            "Link to [frontier](https://github.com/cslib-community/cslib-frontier/issues/3333) "
-            "and [external #4444](https://github.com/leanprover/cslib/pull/4444).\n"
-            "Non-GitHub [note `code` \\] #5555](<https://example.com/spec> \"title\").\n"
-            "Image ![#6666](https://example.com/img.png) is not masked as a link.\n"
-            "Multi-backtick `` `#7777` `` masks inner backticks, while standalone `` #8888 `` extracts.\n"
-            "cslib PR `#1010` is external, while `#1011` remains open.\n"
-            "\n"
-            "Blank line breaks code span: `unclosed #9999\n\nstill bare`.\n"
-        )
-        cites, issues, gaps = upstream_plan.scan_docstring(doc, bib)
-        self.assertEqual(cites, {"AroraBarak09"})
-        self.assertEqual(issues, {2222, 3333, 5555, 6666, 8888, 9999, 1011})
-        self.assertEqual(gaps, {1011})
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.RowBandwidth
-import Mathlib.Data.List.FinRange
-import Mathlib.Order.Prod.Lex.Basic
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Computing a row-sorted vertex order
@@ -58,11 +57,9 @@ private def key (rows : List ℕ) (i : ℕ) : ℕ ×ₗ ℕ := toLex (rows.getD 
 
 private theorem rank_eq_card (rows : List ℕ) (i : ℕ) :
     List.rowRank rows i =
-      ((Finset.range rows.length).filter fun j => key rows j < key rows i).card := by
-  rw [List.rowRank, ← List.toFinset_card_of_nodup ((List.nodup_range).filter _)]
-  congr 1
-  ext j
-  simp [key, Prod.Lex.toLex_lt_toLex]
+      ((Finset.range rows.length).filter fun j => key rows j < key rows i).card :=
+  (List.nodup_range.filter _).length_eq_card_of_mem_iff fun j => by
+    simp [key, Prod.Lex.toLex_lt_toLex]
 
 private theorem rank_lt (rows : List ℕ) {i : ℕ} (hi : i < rows.length) :
     List.rowRank rows i < rows.length := by

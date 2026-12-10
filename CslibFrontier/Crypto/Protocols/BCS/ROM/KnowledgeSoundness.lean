@@ -8,43 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
-import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
-import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.OfFn
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
+import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration
 
 /-!
 # Adaptive straight-line random-oracle knowledge soundness of the BCS transform
 
-Defines the combined BCS execution `bcsExecROM` and the zero-rewinding straight-line knowledge
-soundness experiment `bcsKnowledgeSoundnessGame` (which extracts a candidate witness directly from
-the prover's pre-verifier Merkle query trace `tr_P`), and proves explicit non-asymptotic bounds on
-extraction failure (`bcsROMKnowledgeSoundness_trace_bound`, `bcsROMKnowledgeSoundness_bound`,
-`bcsROMKnowledgeSoundness_bound_of_prover_verifier`) from `IOPRoundByRoundKnowledgeSoundness`
-([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024], Theorem 26.1.1 and Construction 26.1.3,
-printed pp. 288–291, and Chapter 31, Definition 31.1.6 and Theorem 31.3.1).
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.BCS.bcsExecROM`: combined prover-and-verifier execution in the
-  two-channel BCS random-oracle model.
-* `Cslib.Crypto.Protocols.BCS.bcsKnowledgeSoundnessGame`: straight-line ROM knowledge-soundness
-  experiment extracting `bcsExtractWitness` from the prover's Merkle trace `tr_P` before running
-  `bcsVerifyROM`.
-* `Cslib.Crypto.Protocols.BCS.BCSExtractionFails`: trace-level extraction-failure event on an
-  output of `bcsExecROM`.
+Proves explicit non-asymptotic bounds on straight-line extraction failure
+(`bcsROMKnowledgeSoundness_bound`, `bcsROMKnowledgeSoundness_bound_of_prover_verifier`) from
+`IOPRoundByRoundKnowledgeSoundness` for `bcsExecROM` and `bcsKnowledgeSoundnessGame` (defined in
+and re-exported from `ROM.VerifyBounds`), by composing
+`bcsROMKnowledgeSoundness_of_stateRestoration` with
+`stateRestorationKnowledgeSoundness_of_roundByRound` ([BenSassonChiesaSpooner2016]; compare
+[ChiesaYogev2024], Theorem 26.1.1 and Construction 26.1.3, printed pp. 288–291, and Chapter 31,
+Definition 31.1.6 and Theorem 31.3.1).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsFSCost_bcsExecROM`,
-  `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsExecROM`: per-channel query-cost bounds
-  for `bcsExecROM`.
-* `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_trace_bound`,
-  `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound`,
+* `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound`,
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound_of_prover_verifier`: adaptive
   straight-line ROM knowledge-soundness bounds without rewinding.
 
@@ -66,154 +47,6 @@ open scoped ENNReal
 section ROMKnowledgeSoundness
 
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
-
-/-- Combined prover-and-verifier execution in the two-channel BCS random-oracle model: runs `P` to
-obtain `(x, prf)` and then runs `bcsVerifyROM iop encSym x prf`, returning `((x, prf), ok)`. -/
-@[expose] def bcsExecROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
-    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) :
-    OracleComp (BCSROMSpec Stmt Chal) ((Stmt × BCSProof r Sym) × Bool) := do
-  let (x, prf) ← P
-  let ok ← bcsVerifyROM iop encSym x prf
-  return ((x, prf), ok)
-
-theorem isCostBounded_bcsFSCost_bcsExecROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (encSym : Sym → List Bool)
-    {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_FS : ℕ}
-    (hFS : IsCostBounded bcsFSCost P t_FS) :
-    IsCostBounded bcsFSCost (bcsExecROM iop encSym P) (t_FS + r) := by
-  unfold bcsExecROM
-  exact hFS.bind fun (x, prf) =>
-    (isCostBounded_bcsFSCost_bcsVerifyROM iop encSym x prf).bind fun ok =>
-      IsCostBounded.pure ((x, prf), ok) 0
-
-theorem isCostBounded_bcsMTCost_bcsExecROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (encSym : Sym → List Bool)
-    {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_MT q_V : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hV : ∀ x prf, (x, prf) ∈ P.support →
-      IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) q_V) :
-    IsCostBounded bcsMTCost (bcsExecROM iop encSym P) (t_MT + q_V) := by
-  unfold bcsExecROM
-  exact hMT.bind_on_support fun (x, prf) hmem =>
-    (hV x prf hmem).bind fun ok =>
-      IsCostBounded.pure ((x, prf), ok) 0
-
-open Classical in
-/-- **Straight-line BCS ROM knowledge soundness experiment** (`bcsKnowledgeSoundnessGame`), run
-once in the memoized two-channel ROM `bcsMemoize σ` from the empty traces `([], [])`:
-1. the cheating prover `P` outputs `(x, prf)`;
-2. the Merkle trace `tr_P` recorded so far (the prover's own queries) gives the candidate witness
-   `w := bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots`, straight-line from
-   `tr_P` alone, before the verifier runs and with zero rewinding;
-3. `bcsVerifyROM iop encSym x prf` continues in the same oracle to obtain `ok`;
-4. the game outputs `true` iff `ok = true` and `¬ rel x w`. -/
-@[expose] noncomputable def bcsKnowledgeSoundnessGame [BEq Stmt] [BEq Chal]
-    [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (rel : Stmt → Wit → Prop) (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym) (defaultSym : Sym)
-    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) (σ : ℕ) : PMF Bool :=
-  StateT.run' (s := (([], []) : BCSTraceState Stmt Chal)) do
-    let (x, prf) ← OracleComp.interpret (bcsMemoize σ) P
-    let (tr_P, _) ← get
-    let w := bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots
-    let ok ← OracleComp.interpret (bcsMemoize σ) (bcsVerifyROM iop encSym x prf)
-    return ok && decide (¬ rel x w)
-
-open Classical in
-/-- `bcsKnowledgeSoundnessGame` as a bind: run `P` from `([], [])`, then run `bcsVerifyROM` from
-the prover's final traces `(tr_P, tr_FS)`. -/
-private theorem bcsKnowledgeSoundnessGame_eq_bind [BEq Stmt] [BEq Chal]
-    [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (rel : Stmt → Wit → Prop) (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym) (defaultSym : Sym)
-    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) (σ : ℕ) :
-    bcsKnowledgeSoundnessGame iop rel iopExtract encSym decSym defaultSym P σ =
-      ((OracleComp.interpret (bcsMemoize σ) P).run ([], [])).bind fun ((x, prf), (tr_P, tr_FS)) =>
-        let w := bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots
-        ((OracleComp.interpret (bcsMemoize σ) (bcsVerifyROM iop encSym x prf)).run
-          (tr_P, tr_FS)).map fun (ok, _) => ok && decide (¬ rel x w) := by
-  simp only [bcsKnowledgeSoundnessGame, StateT.run'_eq, StateT.run_bind, StateT.run_get,
-    StateT.run_pure, pmf_norm, PMF.monad_map_eq_map, PMF.map]
-
-/-- **Straight-line extraction failure** on an output `(((x, prf), ok), (tr_MT, tr_FS))` of
-`bcsExecROM` under `bcsMemoize σ`: the verifier accepts (`ok = true`), but the witness
-`bcsExtractWitness iopExtract decSym defaultSym tr_MT x prf.roots` extracted from the Merkle trace
-`tr_MT` fails `rel x`. -/
-@[expose] def BCSExtractionFails (rel : Stmt → Wit → Prop)
-    (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit) (decSym : List Bool → Sym)
-    (defaultSym : Sym) : ((Stmt × BCSProof r Sym) × Bool) × BCSTraceState Stmt Chal → Prop
-  | (((x, prf), ok), (tr_MT, _)) =>
-    ok = true ∧ ¬ rel x (bcsExtractWitness iopExtract decSym defaultSym tr_MT x prf.roots)
-
-/-- **Trace-level straight-line BCS ROM knowledge soundness bound**: on a combined execution of
-`bcsExecROM iop encSym P` under `bcsMemoize σ`, the probability of `BCSExtractionFails` (the
-verifier accepts `(x, prf)` while the witness extracted from the final Merkle trace `tr_MT` fails
-`rel x`) is at most
-`(t_FS + r) * (ε_rbr + (t_FS + r) * (1 / Fintype.card Chal)) +`
-`Q_MT * ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))`. -/
-theorem bcsROMKnowledgeSoundness_trace_bound [DecidableEq Stmt] [DecidableEq Chal]
-    [Fintype Chal] [Nonempty Chal]
-    {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
-    {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
-    {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
-    {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
-    {ε_rbr : ℝ≥0∞}
-    (hescape : ∀ x pref π, doomed x pref →
-      (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr)
-    {encSym : Sym → List Bool} {decSym : List Bool → Sym}
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ)
-    {P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {t_FS Q_MT : ℕ}
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hMT : IsCostBounded bcsMTCost (bcsExecROM iop encSym P) Q_MT) :
-    ((OracleComp.interpret (bcsMemoize σ) (bcsExecROM iop encSym P)).run ([], [])).toOuterMeasure
-        {out | BCSExtractionFails rel iopExtract decSym defaultSym out} ≤
-      ((t_FS + r : ℕ) : ℝ≥0∞) *
-          (ε_rbr + ((t_FS + r : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Chal)) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  set run := (OracleComp.interpret (bcsMemoize σ) (bcsExecROM iop encSym P)).run ([], [])
-  refine (run.toOuterMeasure_mono
-    fun ⟨⟨⟨x, prf⟩, ok⟩, st₃⟩ ⟨⟨hok, hnot_rel⟩, hmem⟩ => ?_).trans
-    (toOuterMeasure_run_bcsMemoize_not_goodState_le (S := Set.univ)
-      (fun x _ => hks.init_doomed x) (fun x _ => hks.step_doomed x)
-      (fun x _ => hescape x) decSym defaultSym σ hMT
-      (isCostBounded_bcsFSCost_bcsExecROM iop encSym hFS))
-  subst hok
-  supp_cases hmem [run, bcsExecROM, run_interpret_bind, run_interpret_pure] with
-    ⟨⟨⟨x, prf⟩, st₁⟩, -, ⟨_, _⟩, hV, ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
-  intro hgood
-  obtain ⟨chals, -, hdoomed, hiop_acc⟩ :=
-    exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ hV
-      hgood (Set.mem_univ x)
-  exact hnot_rel (hks.extract_of_doomed x _ chals hdoomed hiop_acc)
-
-/-- Rewriting `bcsKnowledgeSoundnessGame` as an event over the sticky-bad execution of
-`bcsExecROM iop encSym P`: forgetting the sticky flag in both `P` and `bcsVerifyROM` reproduces
-`bcsKnowledgeSoundnessGame`. -/
-private theorem bcsKnowledgeSoundnessGame_eq_sticky [BEq Stmt] [BEq Chal]
-    [Fintype Chal] [Nonempty Chal] (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
-    (rel : Stmt → Wit → Prop) (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym) (defaultSym : Sym)
-    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) (σ : ℕ) :
-    open Classical in
-    bcsKnowledgeSoundnessGame iop rel iopExtract encSym decSym defaultSym P σ =
-      (((OracleComp.interpret (bcsStickyMemoize r d Set.univ doomed decSym defaultSym σ) P).run
-          (([], []), false)).bind fun ((x, prf), p₁) =>
-        let w := bcsExtractWitness iopExtract decSym defaultSym p₁.1.1 x prf.roots
-        ((OracleComp.interpret (bcsStickyMemoize r d Set.univ doomed decSym defaultSym σ)
-          (bcsVerifyROM iop encSym x prf)).run p₁).map
-            fun (ok, _) => ok && decide (¬ rel x w)) := by
-  classical
-  rw [bcsKnowledgeSoundnessGame_eq_bind,
-    ← run_interpret_bcsStickyMemoize_map Set.univ doomed decSym defaultSym σ P ([], []) false,
-    PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun ⟨⟨x, prf⟩, ⟨⟨tr_P, tr_FS⟩, flag₁⟩⟩ => ?_)
-  dsimp only [Function.comp_def]
-  rw [← run_interpret_bcsStickyMemoize_map Set.univ doomed decSym defaultSym σ
-    (bcsVerifyROM iop encSym x prf) (tr_P, tr_FS) flag₁, PMF.map_comp]
-  rfl
 
 /-- **Adaptive straight-line BCS ROM knowledge soundness theorem** (compare state-restoration
 knowledge soundness and direct extraction in [BenSassonChiesaSpooner2016] and [ChiesaYogev2024],
@@ -247,63 +80,9 @@ theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
           (ε_rbr + ((t_FS + r : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Chal)) +
         (Q_MT : ℝ≥0∞) *
           (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  classical
-  set handler := bcsStickyMemoize r d (Set.univ : Set Stmt) doomed decSym defaultSym σ
-  set combined : PMF (Bool × (BCSTraceState Stmt Chal × Bool)) :=
-    ((OracleComp.interpret handler P).run (([], []), false)).bind fun ((x, prf), p₁) =>
-      ((OracleComp.interpret handler (bcsVerifyROM iop encSym x prf)).run p₁).map
-        fun (ok, p₃) =>
-          (ok && decide (¬ rel x
-            (bcsExtractWitness iopExtract decSym defaultSym p₁.1.1 x prf.roots)), p₃)
-  have hgame_eq : bcsKnowledgeSoundnessGame iop rel iopExtract encSym decSym defaultSym P σ =
-      combined.map Prod.fst := by
-    simp only [bcsKnowledgeSoundnessGame_eq_sticky iop rel iopExtract doomed encSym decSym
-      defaultSym P σ, combined, handler, pmf_norm, PMF.map]
-  have hrun_snd : combined.map Prod.snd =
-      ((OracleComp.interpret handler (bcsExecROM iop encSym P)).run (([], []), false)).map
-        Prod.snd := by
-    simp only [combined, bcsExecROM, run_interpret_bind, run_interpret_pure, pmf_norm, PMF.map]
-  rw [hgame_eq, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  refine (PMF.toOuterMeasure_mono combined
-      (t := Prod.snd ⁻¹' {p | BCSStickyBad r d Set.univ doomed decSym defaultSym p})
-      fun ⟨win, p₃⟩ ⟨hwin, hmem⟩ => ?_).trans ?_
-  · rw [← PMF.toOuterMeasure_map_apply, hrun_snd, PMF.toOuterMeasure_map_apply]
-    exact toOuterMeasure_run_bcsStickyMemoize_bad_le
-      (fun x _ => hks.init_doomed x) (fun x _ => hks.step_doomed x)
-      (fun x _ => hescape x) decSym defaultSym σ hMT
-      (isCostBounded_bcsFSCost_bcsExecROM iop encSym hFS)
-  obtain rfl : win = true := by simpa using hwin
-  supp_cases hmem [combined, eq_comm (a := true), Bool.and_eq_true, decide_eq_true_eq] with
-    ⟨⟨⟨x, prf⟩, ⟨⟨tr_P, tr_FS₁⟩, flag₁⟩⟩, -, ⟨_, ⟨⟨tr_MT₃, tr_FS₃⟩, flag₃⟩⟩, hV_sticky,
-      ⟨rfl, hnot_rel_P⟩, rfl⟩
-  by_contra hnot_bad
-  obtain ⟨rfl, hgood₃⟩ :
-      flag₃ = false ∧ BCSGoodState r d Set.univ doomed decSym defaultSym (tr_MT₃, tr_FS₃) := by
-    simpa [BCSStickyBad] using hnot_bad
-  have hV_split := hV_sticky
-  supp_cases hV_split [bcsVerifyROM, run_interpret_bind] with
-    ⟨⟨chals_mid, ⟨⟨tr_MT₂, tr_FS₂⟩, flag₂⟩⟩, hchal_sticky, hopen_sticky⟩
-  have htr_P_eq := fst_eq_of_mem_support_bcsStickyMemoize_liftRight Set.univ doomed decSym
-    defaultSym σ (bcsChallengesProg x prf.roots) hchal_sticky
-  obtain ⟨_, hfs₂_eq, hextract_eq⟩ := extractTable_eq_of_mem_support_bcsStickyMemoize_liftLeft
-    Set.univ doomed decSym defaultSym σ (bcsVerifyOpeningsProg iop encSym x prf chals_mid)
-    hopen_sticky
-  have hV_mem : (true, (tr_MT₃, tr_FS₃)) ∈
-      ((OracleComp.interpret (bcsMemoize σ) (bcsVerifyROM iop encSym x prf)).run
-        (tr_P, tr_FS₁)).support :=
-    run_interpret_bcsStickyMemoize_map Set.univ doomed decSym defaultSym σ
-      (bcsVerifyROM iop encSym x prf) (tr_P, tr_FS₁) flag₁ ▸
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hV_sticky, rfl⟩
-  obtain ⟨chals, hchain, hdoomed, hiop_acc⟩ :=
-    exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ
-      hV_mem hgood₃ (Set.mem_univ x)
-  have horacles_eq :
-      bcsExtractOracles decSym defaultSym tr_P d prf.roots =
-        bcsExtractOracles decSym defaultSym tr_MT₃ d prf.roots := funext fun j =>
-    (htr_P_eq ▸ hextract_eq (prf.roots j)
-      (hfs₂_eq ▸ mem_flatMap_take_of_validFSChain hchain j)).symm
-  exact hnot_rel_P (by simpa only [bcsExtractWitness, horacles_eq] using
-    hks.extract_of_doomed x _ chals hdoomed hiop_acc)
+  rw [mul_add]
+  exact bcsROMKnowledgeSoundness_of_stateRestoration
+    (stateRestorationKnowledgeSoundness_of_roundByRound hks hescape) hdec defaultSym σ hFS hMT
 
 /-- **Adaptive straight-line BCS ROM knowledge soundness (separate prover/verifier Merkle budgets on
 `P.support`)**: if `P` makes at most `t_MT` Merkle hash queries and `t_FS` Fiat–Shamir queries, and

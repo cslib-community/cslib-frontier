@@ -27,6 +27,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
@@ -706,15 +707,6 @@ private theorem sbiHeight_le {M : ℕ} (hM : 1 ≤ M) (k b : ℕ) :
     sbiHeight M k b ≤ b * (k + 1) ^ k * (2 * M) ^ (k * (k + 1) / 2) :=
   (Nat.le_add_left _ _).trans (add_sbiHeight_le M hM k b)
 
-private theorem exp_neg_nat_le_half_pow (b : ℕ) : Real.exp (-(b : ℝ)) ≤ (1 / 2 : ℝ) ^ b := by
-  have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-  have h1 : Real.exp (-1) ≤ (1 / 2 : ℝ) := by
-    rw [Real.exp_neg, one_div]
-    exact inv_anti₀ (by norm_num) he
-  calc Real.exp (-(b : ℝ)) = Real.exp ((b : ℕ) * (-1 : ℝ)) := by ring_nf
-    _ = (Real.exp (-1)) ^ b := Real.exp_natCast_mul b (-1)
-    _ ≤ (1 / 2 : ℝ) ^ b := pow_le_pow_left₀ (Real.exp_pos _).le h1 b
-
 /-- Predicate saying `F ↾ ρ` has a decision tree of depth at most `h`. -/
 @[expose] def HasShallowTree {V : Type*} (F : DNF V) (ρ : PartialAssignment V) (h : ℕ) : Prop :=
   ∃ T : DecisionTree V Bool, T.depth ≤ h ∧ T.Computes (fun x => F.eval (ρ.fill x))
@@ -769,20 +761,14 @@ theorem one_sub_inv_pow_le_half_pow {D : ℝ} (hD : 1 ≤ D) {k b m : ℕ}
   have hq_le1 : (1 / D) ^ k ≤ 1 :=
     pow_le_one₀ (by positivity) ((div_le_one hDpos).mpr hD)
   have hbase : 1 - (1 / D) ^ k ≤ Real.exp (-((1 / D) ^ k)) := by
-    have := Real.add_one_le_exp (-((1 / D) ^ k))
-    linarith
-  have hexp1 : (1 - (1 / D) ^ k) ^ m ≤ Real.exp (-(m : ℝ) * (1 / D) ^ k) := by
-    calc (1 - (1 / D) ^ k) ^ m
-        ≤ (Real.exp (-((1 / D) ^ k))) ^ m := pow_le_pow_left₀ (by linarith) hbase m
-      _ = Real.exp ((m : ℕ) * (-((1 / D) ^ k))) := (Real.exp_natCast_mul _ _).symm
-      _ = Real.exp (-(m : ℝ) * (1 / D) ^ k) := by ring_nf
-  have hexp2 : Real.exp (-(m : ℝ) * (1 / D) ^ k) ≤ Real.exp (-(b : ℝ)) := by
-    apply Real.exp_le_exp.mpr
-    have hdiv : (b : ℝ) ≤ (m : ℝ) * (1 / D) ^ k := by
-      rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-      exact hm
-    linarith
-  exact hexp1.trans (hexp2.trans (exp_neg_nat_le_half_pow b))
+    linarith [Real.add_one_le_exp (-((1 / D) ^ k))]
+  refine (pow_le_pow_left₀ (by linarith) hbase m).trans ?_
+  have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+  have hbm : (b : ℝ) ≤ (m : ℝ) * (1 / D) ^ k := by
+    rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
+    exact hm
+  have hb0 : (0 : ℝ) ≤ b := Nat.cast_nonneg b
+  real_log [he]
 
 /-- Union-bound cancellation `2 ^ a * (1 / 2) ^ (b + C) ≤ (1 / 2) ^ b` when `a ≤ C`. -/
 theorem two_pow_mul_half_pow_add_le {a C b : ℕ} (ha : a ≤ C) :
@@ -1136,27 +1122,13 @@ private lemma card_sat_wcnf_lt_half {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n)
       linarith [Real.add_one_le_exp (-(1 / (2 : ℝ) ^ w))]
     have hnn : 0 ≤ 1 - 1 / (2 : ℝ) ^ w :=
       sub_nonneg.mpr (div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity))
-    calc (1 - 1 / (2 : ℝ) ^ w) ^ m
-        ≤ (Real.exp (-(1 / (2 : ℝ) ^ w))) ^ m := pow_le_pow_left₀ hnn h1 m
-      _ = Real.exp ((m : ℕ) * (-(1 / (2 : ℝ) ^ w))) := (Real.exp_natCast_mul _ _).symm
-      _ = Real.exp (-(n : ℝ)) := by
-          congr 1
-          simp only [m, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-          have h2w : (2 : ℝ) ^ w ≠ 0 := by positivity
-          field_simp [h2w]
+    refine (pow_le_pow_left₀ hnn h1 m).trans ?_
+    dsimp only [m]
+    real_log
   have h2e : (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) < 1 / 2 := by
-    have hq : (2 : ℝ) * Real.exp (-1) < 3 / 4 := by
-      have he : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-      rw [Real.exp_neg, mul_inv_lt_iff₀ (Real.exp_pos 1)]
-      linarith
-    have hrew : (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) = ((2 : ℝ) * Real.exp (-1)) ^ n := by
-      rw [mul_pow, ← Real.exp_natCast_mul]
-      ring_nf
-    rw [hrew]
-    calc ((2 : ℝ) * Real.exp (-1)) ^ n
-        < (3 / 4 : ℝ) ^ n := pow_lt_pow_left₀ hq (by positivity) (by omega)
-      _ ≤ (3 / 4 : ℝ) ^ 3 := pow_le_pow_of_le_one (by positivity) (by norm_num) hn3
-      _ < 1 / 2 := by norm_num
+    have hn3' : (3 : ℝ) ≤ n := Nat.ofNat_le_cast.mpr hn3
+    have hq : (8 : ℝ) < 3 * Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+    real_log [hq, show (27 : ℝ) * 2 < 64 by norm_num]
   calc (BadSat.card : ℝ) / (Fintype.card Ω : ℝ)
       ≤ (((2 ^ n : ℕ) : ℝ) * (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ)) /
           (Fintype.card Ω : ℝ) := div_le_div_of_nonneg_right hle1 htot_pos.le

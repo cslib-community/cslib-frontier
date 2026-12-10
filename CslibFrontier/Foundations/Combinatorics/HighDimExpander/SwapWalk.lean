@@ -17,6 +17,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Swap walks, local spectral expansion, and up-down sampling on weighted HDXs
@@ -393,15 +394,8 @@ private theorem swapWalk_step_recurrence (W : WeightedPureComplex α d) {a b : �
           β * ∑ t ∈ W.complex.linkLevel s' b, W.condWeight a s' b t * g t ^ 2) =
       (1 - β) * wnormSq (W.complex.level a) (W.weight a) (W.swapWalk a b g) +
         β * wnormSq (W.complex.level b) (W.weight b) g := by
-    simp only [mul_add, sum_add_distrib]
-    congr 1
-    · rw [show wnormSq (W.complex.level a) (W.weight a) (W.swapWalk a b g) =
-          ∑ s' ∈ W.complex.level a, W.weight a s' * W.swapWalk a b g s' ^ 2 from rfl, mul_sum]
-      exact sum_congr rfl fun s' _ => by ring
-    · have hm := W.sum_marginal_link (r := a) (t := b) (by omega) (fun t => g t ^ 2)
-      rw [show wnormSq (W.complex.level b) (W.weight b) g =
-          ∑ t ∈ W.complex.level b, W.weight b t * g t ^ 2 from rfl, ← hm, mul_sum]
-      exact sum_congr rfl fun s' _ => by ring
+    have hm := W.sum_marginal_link (r := a) (t := b) (by omega) (fun t => g t ^ 2)
+    sum_ring [wnormSq, ← hm]
   have _ := hβ1
   calc wnormSq (W.complex.level (a + 1)) (W.weight (a + 1)) (W.swapWalk (a + 1) b g)
       = ∑ s' ∈ W.complex.level a, W.weight a s' * ∑ x ∈ W.complex.linkLevel s' 1,
@@ -983,9 +977,6 @@ private theorem upOp_normSq_split (W : WeightedPureComplex α d) {a m : ℕ} (ψ
             (if ¬ Disjoint u v then ψ u * ψ v else 0) := by
   rw [← mul_add, ← sum_add_distrib, mul_sum]
   refine sum_congr rfl fun s hs => ?_
-  have hsq : (∑ u ∈ s.powersetCard a, ψ u) ^ 2 =
-      ∑ u ∈ s.powersetCard a, ∑ v ∈ s.powersetCard a, ψ u * ψ v := by
-    rw [sq, sum_mul_sum]
   have hcomb : (∑ u ∈ s.powersetCard a, ∑ v ∈ s.powersetCard a,
         if Disjoint u v then ψ u * ψ v else 0) +
       (∑ u ∈ s.powersetCard a, ∑ v ∈ s.powersetCard a,
@@ -995,8 +986,9 @@ private theorem upOp_normSq_split (W : WeightedPureComplex α d) {a m : ℕ} (ψ
     rw [← sum_add_distrib]; exact sum_congr rfl fun v _ => by
       by_cases hd : Disjoint u v <;> simp only [hd, ↓reduceIte, not_true_eq_false,
         not_false_eq_true, add_zero, zero_add]
-  simp only [upOp, hs, ↓reduceDIte, mul_pow, hsq]
-  rw [← mul_add, hcomb]; ring
+  simp only [upOp, hs, ↓reduceDIte, mul_pow]
+  rw [← mul_add, hcomb]
+  sum_ring
 
 /-- **Up-operator spectral norm bound:**
 for `1 ≤ a ≤ m ≤ d` with `2 * a ≤ d`, every mean-zero `ψ` on `X(a)` satisfies
