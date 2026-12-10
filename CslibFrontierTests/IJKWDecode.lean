@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Circuit.Boolean.Combinators
+import CslibFrontier.Computability.Circuit.Boolean.CountingBound
+import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Decode
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -90,3 +93,50 @@ example : (Fintype.card (Trial Bool 178) ^ 45 : ℝ) / 2 ≤
     norm_num
 
 end CslibFrontierTests.IJKWDecode
+
+/-! ### Decoder circuit complexity and counting-bound checks -/
+
+namespace CslibFrontierTests.IJKWDecodeComplexity
+
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.DirectProduct Finset
+
+example : complexity interpretation
+    (single fun x : BitString 3 => if x 0 then x 1 else x 2) ≤ 4 := by
+  have h := complexity_ite_le (fun x : BitString 3 => x 0) (fun x => x 1) (fun x => x 2)
+  have h0 : complexity interpretation (single fun x : BitString 3 => x 0) ≤ 0 := by simp
+  have h1 : complexity interpretation (single fun x : BitString 3 => x 1) ≤ 0 := by simp
+  have h2 : complexity interpretation (single fun x : BitString 3 => x 2) ≤ 0 := by simp
+  exact h.trans (by omega)
+
+example : complexity interpretation
+    (single fun x : BitString 3 => decide (∀ i ∈ (univ : Finset (Fin 3)), x i = true)) ≤ 4 := by
+  simpa using complexity_decide_forall_mem_le (univ : Finset (Fin 3)) (fun i x => x i) (c := 0)
+    fun i _ => by simp
+
+example : complexity interpretation
+    (single fun x : BitString 3 => decide (∃ i ∈ (univ : Finset (Fin 3)), x i = true)) ≤ 4 := by
+  simpa using complexity_decide_exists_mem_le (univ : Finset (Fin 3)) (fun i x => x i) (c := 0)
+    fun i _ => by simp
+
+example {k : ℕ} (P : Finset (Fin k)) (b₀ : Fin k → BitString 1) {m : ℕ}
+    (v : Fin m → Trial (BitString 1) k) :
+    complexity interpretation (single (dpDecode (fun z j => z j 0) false P b₀ v)) ≤
+      m * (#P + 1) * 4 + 3 * m + 1 := by
+  simpa using complexity_dpDecode_le (fun z j => z j 0) false P b₀ v (c := 0) fun j => by simp
+
+example (b₀ : Fin 2 → BitString 1) (v : Fin 2 → Trial (BitString 1) 2) :
+    complexity interpretation (single (dpDecode (fun z j => z j 0) false {0} b₀ v)) ≤ 23 :=
+  complexity_dpDecode_le (fun z j => z j 0) false {0} b₀ v (c := 0) fun j => by simp
+
+example {k : ℕ} (P : Finset (Fin k)) (b₀ : Fin k → BitString 1) {m : ℕ}
+    (v : Fin m → Trial (BitString 1) k) :
+    complexity interpretation (single fun wx : BitString (k + 1) =>
+      dpDecode (fun (z : Fin k → BitString 1) j => wx (Fin.castAdd 1 j) && z j 0) false P b₀ v
+        fun i => wx (Fin.natAdd k i)) ≤ m * (#P + 1) * 12 + 1 := by
+  refine (complexity_dpDecode_answers_le (fun w (z : Fin k → BitString 1) j => w j && z j 0) false
+    P b₀ v (c := 1) fun j => (complexity_and_le _ _).trans ?_).trans_eq (by norm_num)
+  simp
+
+example : computableFunctionsLogBound 2 3 = 36 := by decide
+
+end CslibFrontierTests.IJKWDecodeComplexity

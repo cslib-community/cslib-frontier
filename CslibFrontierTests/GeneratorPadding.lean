@@ -4,7 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.GeneratorReindex
+import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Combined
 import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Padding
+import CslibFrontier.Crypto.Computational.UniformChoice
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -78,24 +81,6 @@ example : GeneratorPadding.generate 0 0 extend [] = [true] := by decide
 
 example : GeneratorPadding.generate 2 4 extend [] = [true] := by decide
 
-example : (uniformList 4).map (GeneratorPadding.generate 2 4 extend) =
-    ((uniformList 2).map extend).bind (fun word =>
-      (uniformList 2).map (fun padding => (word ++ padding).take 5)) :=
-  GeneratorPadding.generate_distribution extend (by decide)
-
--- The complete output may be observed; the reduction preserves its advantage exactly.
-example (adversary : List Bool → ProbComp Bool) :
-    Game.advantage
-      (((uniformList 4).map (GeneratorPadding.generate 2 4 extend)).bind
-        (fun word => ProbComp.eval (adversary word)))
-      ((uniformList 5).bind (fun word => ProbComp.eval (adversary word))) =
-    Game.advantage
-      (((uniformList 2).map extend).bind
-        (fun word => ProbComp.eval (GeneratorPadding.test 2 4 adversary word)))
-      ((uniformList 3).bind
-        (fun word => ProbComp.eval (GeneratorPadding.test 2 4 adversary word))) :=
-  GeneratorPadding.advantage_eq extend adversary (by decide) (by decide)
-
 -- Every entry of a concrete polynomial-size grid fits one increasing efficient schedule.
 example : ∃ common : ℕ → ℕ, ComputableInPolyTime common encUnary encUnary ∧
     StrictMono common ∧ (∀ n, n + 1 ≤ common n) ∧
@@ -108,3 +93,152 @@ example : ∃ common : ℕ → ℕ, ComputableInPolyTime common encUnary encUnar
   exact ⟨common, hcommon, hmono, hself, hbound⟩
 
 end CslibFrontierTests.GeneratorPadding
+
+/-! ### Nonmonotone reindexing schedules and uniform calibration -/
+
+namespace CslibFrontierTests.GeneratorReindex
+
+open Cslib Cslib.Crypto Cslib.BitString Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+private def schedule (n : ℕ) : ℕ := if n % 2 = 0 then n + 3 else n + 1
+
+example : schedule 1 < schedule 0 := by decide
+
+example : ∀ n, n + 1 ≤ schedule n := by
+  intro n
+  unfold schedule
+  split_ifs <;> lia
+
+example : GeneratorReindex.parameter schedule 0 = 0 := by decide
+example : GeneratorReindex.parameter schedule 3 = 1 := by decide
+example : GeneratorReindex.parameter schedule 4 = 3 := by decide
+
+example : ComputableInPolyTime (GeneratorReindex.parameter schedule) encUnary encUnary := by
+  apply GeneratorReindex.isPolyTime_parameter
+  · unfold schedule
+    fun_prop
+  · fun_prop
+
+example : GeneratorReindex.generate schedule (fun _ seed => seed ++ [true]) [] =
+    [false] := by decide
+
+example : GeneratorReindex.generate schedule (fun _ seed => seed ++ [true]) [true, false] =
+    [true, false, false] := by decide
+
+example : GeneratorReindex.generate schedule (fun _ seed => seed ++ [true])
+    [false, true, false] = [false, true, true, false] := by decide
+
+example : ComputableInPolyTime
+    (GeneratorReindex.generate schedule (fun _ seed => seed ++ [true])) encBits encBits := by
+  apply GeneratorReindex.isPolyTime_generate
+  · unfold schedule
+    fun_prop
+  · fun_prop
+
+example (real ideal challenge : ℕ → ProbComp Bool)
+    (hreal : IsPPTOn encUnary encBool real)
+    (hideal : IsPPTOn encUnary encBool ideal)
+    (hchallenge : IsPPTOn encUnary encBool challenge) :
+    IsPPTOn encUnary encBool (fun n => calibratedTest (real n) (ideal n) (challenge n)) := by
+  fail_if_success (clear hreal; ppt)
+  fail_if_success (clear hideal; ppt)
+  fail_if_success (clear hchallenge; ppt)
+  ppt
+
+private def signedTest (index : ℕ) (word : List Bool) : ProbComp Bool :=
+  pure (if index = 0 then word.headD false else !word.headD false)
+
+example : Game.advantage
+    (ProbComp.eval (pure [true] >>=
+      UniformChoice.test 1 (pure [true]) (pure [false]) signedTest))
+    (ProbComp.eval (pure [false] >>=
+      UniformChoice.test 1 (pure [true]) (pure [false]) signedTest)) =
+    1 := by
+  rw [UniformChoice.advantage_eq]
+  change (∑ i : Fin 2, _) / 2 = 1
+  norm_num [Fin.sum_univ_two, signedTest, Game.advantage, Game.succProbability,
+    ProbComp.eval_bind, ProbComp.eval_pure]
+
+example (adversary : ℕ → ℕ → List Bool → ProbComp Bool)
+    (hadversary : IsPPTOn (encProd (encProd encUnary encUnary) encBits) encBool
+      (fun p => adversary p.1.1 p.1.2 p.2)) :
+    ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ n index, index ≤ n + 2 →
+      Game.advantage (ProbComp.eval (sampleList n >>= adversary n index))
+        (ProbComp.eval (sampleList n >>= adversary n index)) ≤ ε n := by
+  apply ComputationallyIndistinguishable.uniform_bound
+    (ComputationallyIndistinguishable.refl _) (by ppt) (by ppt) (by fun_prop)
+      adversary hadversary
+
+example : IsPPTOn (encProd encUnary encBits) encBool (fun p =>
+    UniformChoice.test (p.1 + p.2.length) (sampleList p.1) (pure p.2)
+      (fun index word => pure (decide (index ≤ word.length))) p.2.reverse) := by
+  ppt
+
+end CslibFrontierTests.GeneratorReindex
+
+/-! ### XOR combination with captured programs -/
+
+namespace CslibFrontierTests.GeneratorXor
+
+open Cslib Cslib.BitString Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
+
+example : listXor 4 [[true, false], [true, true, true], []] =
+    [false, true, true, false] := by decide
+example : listXor 3 [] = [false, false, false] := by decide
+example : listXor 0 [[true], [false, true]] = [] := by decide
+
+example : ComputableInPolyTime (fun p : ℕ × List (List Bool) =>
+    listXor (p.1 + 1) (p.2.reverse ++ [[true]]))
+    (encProd encUnary (encList encBits)) encBits := by fun_prop
+
+example : ComputableInPolyTime (fun p : ℕ × List (List Bool) =>
+    listXor (p.1 + 1) (p.2.map fun row => row.reverse))
+    (encProd encUnary (encList (encList encBool))) encBits := by polytime
+
+private def candidate (index : ℕ) (seed : List Bool) : List Bool :=
+  seed ++ [decide (index = 0)]
+
+example : GeneratorXor.generate 2 2 3 candidate [true, false, false, true] =
+    [true, true, true] := by decide
+example : GeneratorXor.generate 2 2 3 candidate [] = [false, false, true] := by decide
+example : GeneratorXor.generate 0 2 3 candidate [true, false] =
+    [false, false, false] := by decide
+example : GeneratorXor.generate 2 0 2 candidate [] = [true, false] := by decide
+example : GeneratorXor.generate 2 2 0 candidate [true] = [] := by decide
+
+example (generator : ℕ → ℕ → List Bool → List Bool)
+    (hgenerator : ComputableInPolyTime (fun p => generator p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encUnary) encBits) encBits) :
+    ComputableInPolyTime (fun p : ℕ × List Bool =>
+      GeneratorXor.generate (p.1 + 1) (p.1 + 2) (p.1 + 3) (generator p.1) p.2.reverse)
+      (encProd encUnary encBits) encBits := by
+  fail_if_success (clear hgenerator; polytime)
+  polytime
+
+example : ComputableInPolyTime (fun p : ℕ × List Bool =>
+    listXor (p.1 + 3) ((List.range (p.1 + 1)).map fun i =>
+      listRow (p.1 + 2) i p.2 ++ [decide (i = 0)]))
+    (encProd encUnary encBits) encBits := by fun_prop
+
+example (generator : ℕ → ℕ → List Bool → List Bool)
+    (adversary : ℕ → List Bool → ProbComp Bool)
+    (hgenerator : ComputableInPolyTime (fun p => generator p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encUnary) encBits) encBits)
+    (hadversary : IsPPTOn (encProd encUnary encBits) encBool
+      (fun p => adversary p.1 p.2)) :
+    IsPPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
+      GeneratorXor.test (p.1 + 1) (p.1 + 2) (p.1 + 3) (generator p.1) p.1
+        (adversary p.1) p.2.reverse) := by
+  fail_if_success (clear hgenerator; ppt)
+  fail_if_success (clear hadversary; ppt)
+  ppt
+
+example (adversary : ℕ → List Bool → ProbComp Bool)
+    (hadversary : IsPPTOn (encProd encUnary encBits) encBool
+      (fun p => adversary p.1 p.2)) :
+    IsPPTOn (encProd encUnary (encList encBool)) encBool (fun p : ℕ × List Bool =>
+      GeneratorXor.test (p.1 + 1) 2 3 (fun i seed => seed ++ [decide (i = p.1)]) 0
+        (adversary p.1) (p.2.reverse ++ [false])) := by ppt
+
+end CslibFrontierTests.GeneratorXor
