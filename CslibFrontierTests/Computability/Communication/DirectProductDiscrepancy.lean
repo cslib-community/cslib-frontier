@@ -55,8 +55,7 @@ example : gamma2Norm (tensorPow (1 : Matrix (Fin 1) (Fin 1) ℝ) 3) = 1 := by
         ext i j; fin_cases i; fin_cases j; rfl
       rw [h1]
       simpa using HasFactorNorm.const (X := Fin 1) (Y := Fin 1) (1 : ℝ)
-    · have h := abs_apply_le_gamma2Norm
-        (exists_hasFactorNorm (1 : Matrix (Fin 1) (Fin 1) ℝ)) 0 0
+    · have h := abs_apply_le_gamma2Norm (F := (1 : Matrix (Fin 1) (Fin 1) ℝ)) 0 0
       simpa using h
   rw [gamma2Norm_tensorPow, hI, one_pow]
 

@@ -426,8 +426,10 @@ theorem computableInPolyTime_verifier :
 /-- `booleanVerifier` verifies the library variant over `Boolean.interpretation`, with
 certificates of length `certPolynomial`. -/
 theorem isVerifier_boolean :
-    IsVerifier encInstance certPolynomial booleanVerifier (MultiMCSP interpretation) := by
-  refine IsVerifier.of_padding (fun x w _ hw => ?_) fun x hx => ?_
+    ∀ a, a ∈ MultiMCSP interpretation ↔
+      ∃ w : List Bool, w.length = certPolynomial.eval (encInstance a).length ∧
+      booleanVerifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => ?_) fun x hx => ?_
   · obtain ⟨c, hc, hs, -⟩ := exists_circuit_of_booleanVerifier hw
     exact mem_iff_exists_circuit.2 ⟨c, hc, hs⟩
   · obtain ⟨c, hc, hs⟩ := mem_iff_exists_circuit.1 hx
@@ -437,9 +439,10 @@ theorem isVerifier_boolean :
 /-- `verifier` verifies Multi-output MCSP over the constant-free basis, with certificates of length
 `certPolynomial`. -/
 theorem isVerifier :
-    IsVerifier encInstance certPolynomial verifier
-      (MultiMCSP Boolean.DeMorgan.interpretation) := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_iff_exists_circuit.2
+    ∀ a, a ∈ MultiMCSP Boolean.DeMorgan.interpretation ↔
+      ∃ w : List Bool, w.length = certPolynomial.eval (encInstance a).length ∧
+      verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_iff_exists_circuit.2
     (exists_circuit_of_verifier hw)) fun x hx => ?_
   obtain ⟨d, hd, hs⟩ := mem_iff_exists_circuit.1 hx
   have hcs : (d.mapOp Boolean.DeMorgan.toBoolean).size ≤ x.threshold := by simpa using hs

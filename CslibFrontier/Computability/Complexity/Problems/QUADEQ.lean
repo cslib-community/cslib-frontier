@@ -133,8 +133,9 @@ theorem length_vars_le (F : QuadSystem ℕ) : F.vars.length ≤ (encoding F).len
 /-- `QUADEQ.verifier` verifies `QUADEQ` with certificates as long as the encoded system: a
 satisfying assignment, listed along the occurrences, is a prefix the verifier accepts whatever
 padding follows it. -/
-theorem isVerifier : IsVerifier encoding Polynomial.X verifier QUADEQ := by
-  refine IsVerifier.of_padding (fun F w _ h => ⟨_, (verifier_eq_true_iff F w).1 h⟩)
+theorem isVerifier : ∀ a, a ∈ QUADEQ ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encoding a).length ∧ verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun F w _ h => ⟨_, (verifier_eq_true_iff F w).1 h⟩)
     fun F ⟨a, ha⟩ => ?_
   refine ⟨F.vars.map a, by simpa using length_vars_le F, fun k => (verifier_eq_true_iff ..).2 ?_⟩
   exact (QuadSystem.holds_congr fun _ hv => assignment_vars_map_append F a _ hv).2 ha

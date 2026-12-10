@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Log

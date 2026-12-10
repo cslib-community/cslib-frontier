@@ -10,6 +10,7 @@ module
 import CslibFrontier.Algorithms.Matching.Tutte
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PermMatching
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SkewDeterminant
+import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.GroupTheory.Perm.Fin
 
 /-! The Tutte matrix of small simple graphs, checked as a `module` client: the single edge `K₂`
@@ -50,14 +51,17 @@ example : ∃ r : Sym2 (Fin 2) → ℤ, (∀ e, r e ∈ ({0, 1, 2} : Finset ℤ)
     (tutteEval (⊤ : SimpleGraph (Fin 2)) r).det ≠ 0 :=
   exists_det_tutteEval_ne_zero _ top_two_isPerfectMatching.choose_spec (by decide)
 
-/-- Over `{0, 1, 2}`, the Tutte matrix of `K₂` is singular with probability at most `2 / 3`. -/
+/-- Over `{0, 1, 2}`, the Tutte matrix of `K₂` is singular with probability at most `2 / 3 < 1`. -/
 example : #{r ∈ Fintype.piFinset fun _ : Sym2 (Fin 2) => ({0, 1, 2} : Finset ℤ) |
-      (tutteEval (⊤ : SimpleGraph (Fin 2)) r).det = 0} / (3 ^ 3 : ℚ≥0) ≤ 2 / 3 := by
+      (tutteEval (⊤ : SimpleGraph (Fin 2)) r).det = 0} / (3 ^ 3 : ℚ≥0) ≤ 2 / 3 ∧
+    (2 / 3 : ℚ≥0) < 1 := by
   have h := card_det_tutteEval_eq_zero_div_le _ top_two_isPerfectMatching.choose_spec
-    ({0, 1, 2} : Finset ℤ)
+    ({0, 1, 2} : Finset ℤ) (by decide)
   have h3 : #({0, 1, 2} : Finset ℤ) = 3 := by decide
   have hs : Fintype.card (Sym2 (Fin 2)) = 3 := by decide
-  simpa [h3, hs] using h
+  exact ⟨by simpa [h3, hs] using h, by
+    simpa using (div_lt_one (Nat.cast_pos (α := ℚ≥0).2 (by decide : 0 < 3))).2
+      (Nat.cast_lt (α := ℚ≥0).2 (by decide : 2 < 3))⟩
 
 /-! ### The complete graph on four vertices -/
 
@@ -132,5 +136,14 @@ diagonal hypothesis of `det_eq_zero_of_transpose_eq_neg_of_odd` cannot be droppe
 example : (1 : Matrix (Fin 1) (Fin 1) (ZMod 2))ᵀ = -1 ∧
     (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)).det ≠ 0 := by
   refine ⟨by ext i j; fin_cases i; fin_cases j; decide, by simp⟩
+
+/-- Boundary witness: `S = ∅` is excluded by `hS : S.Nonempty` in
+`card_det_tutteEval_eq_zero_div_le`, avoiding the `0 / 0 = 0 ≤ 0` junk-value degeneration. -/
+example : ¬ (∅ : Finset ℤ).Nonempty ∧
+    (#{r ∈ Fintype.piFinset fun _ : Sym2 (Fin 2) => (∅ : Finset ℤ) |
+      (tutteEval (⊤ : SimpleGraph (Fin 2)) r).det = 0} /
+        (#(∅ : Finset ℤ) ^ Fintype.card (Sym2 (Fin 2)) : ℚ≥0) = 0) ∧
+    ((Fintype.card (Fin 2) : ℚ≥0) / #(∅ : Finset ℤ) = 0) := by
+  simp
 
 end CslibFrontierTests.TutteMatching
