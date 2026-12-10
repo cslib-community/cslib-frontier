@@ -7,8 +7,10 @@ Authors: Johannes Bausch
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.MarkedVerifier
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PhaseConcentration
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflection
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.MarkedVerifier
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PhaseConcentration
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -23,30 +25,30 @@ oracle `U : UnitaryOracle` (`Cslib.Quantum.IsReflectionOracle U`) whose unary ma
 
 ## Proof outline
 
-Let `enum : ℕ → UniformUnitaryOracleVerifierFamily` enumerate all uniform unitary-oracle verifier
-families. Stage `k` selects an arity `n_k` strictly above all previously chosen arities and
-maximum query arities of stages `< k`, and large enough that
-`288 * T_k ^ 2 * (m_k + 1) < 2 ^ n_k`, where
-`T_k = ((enum k).description n_k).instructions.queryCountAt n_k` and
-`m_k = ((enum k).description n_k).witnessLength` (guaranteed to exist by the polynomial
-resource bound `UniformUnitaryOracleVerifierFamily.exists_poly_bound` and
+We apply `Cslib.Complexity.exists_forall_of_blocks` over the countable family of uniform
+unitary-oracle verifier families `UniformUnitaryOracleVerifierFamily`. Given a protected arity
+bound `m`, the stage for `V` selects an arity `n > m` large enough that
+`288 * T ^ 2 * (w + 1) < 2 ^ n`, where `T = (V.description n).instructions.queryCountAt n` and
+`w = (V.description n).witnessLength` (guaranteed to exist by the polynomial resource bound
+`UniformUnitaryOracleVerifierFamily.exists_poly_bound` and
 `Cslib.PolynomiallyBounded.eventually_lt_two_pow`).
 
-Starting from the stage-`k` partial oracle `U_k` (which is `1` at every arity `> bound_k`, and in
-particular at `n_k`):
+Starting from the current partial oracle `U₀` (which is `1` at every arity `> m`, and in
+particular at `n`):
 
-* If some classical witness `y : Fin m_k → Bool` causes `enum k` to accept `1^{n_k}` with
-  probability `> 1 / 3` under `U_k`, we leave arity `n_k` as `1`, defeating soundness of `enum k`
-  on `1^{n_k} ∉ unitaryMarkedLanguage U`.
-* Otherwise every classical witness accepts with probability `≤ 1 / 3` under `U_k`. By
+* If some classical witness `y : Fin w → Bool` causes `V` to accept `1^n` with probability
+  `> 1 / 3` under `U₀`, we leave arity `n` as `1`, defeating soundness of `V` on
+  `1^n ∉ unitaryMarkedLanguage U`.
+* Otherwise every classical witness accepts with probability `≤ 1 / 3` under `U₀`. By
   `Cslib.Quantum.exists_phaseState_forall_witness_acceptProb_close` at `ε = 1 / 3`, there exists a
-  Boolean phase state `phaseState f_k` whose planted reflection shifts the acceptance probability
+  Boolean phase state `phaseState f` whose planted reflection shifts the acceptance probability
   by strictly less than `1 / 3` on every classical witness `y` (so every classical witness accepts
-  with probability `< 2 / 3`), defeating completeness on `1^{n_k} ∈ unitaryMarkedLanguage U`.
+  with probability `< 2 / 3`), defeating completeness on `1^n ∈ unitaryMarkedLanguage U`.
 
-Because `bound_k` exceeds the maximum query arity of stage `k`, no subsequent stage ever alters any
-arity queried by stage `k`. Passing to the limit oracle `U r := (stageState (r + 1)).oracle r`
-preserves `IsReflectionOracle U` and defeats every `QCMA^U` verifier simultaneously.
+Because the new freeze bound `max n maxQueryArity` exceeds the maximum query arity of `V` on `1^n`,
+no subsequent stage ever alters any arity queried by this stage. Assembling the reflection-gate
+blocks via `Cslib.Complexity.exists_forall_of_blocks` preserves `IsReflectionOracle U` and defeats
+every `QCMA^U` verifier simultaneously.
 
 ## Scientific scope
 
@@ -106,176 +108,70 @@ private theorem exists_stageLen (V : UniformUnitaryOracleVerifierFamily) (B : �
 
 /-! ### Stage-by-stage diagonalization construction -/
 
-private structure DiagState where
-  oracle : UnitaryOracle
-  bound : ℕ
-  isRefl : IsReflectionOracle oracle
-  trivAbove : ∀ r, bound < r → oracle r = 1
-
-private theorem exists_diagPhase (V : UniformUnitaryOracleVerifierFamily) (st : DiagState) :
-    let n := Classical.choose (exists_stageLen V st.bound)
-    let x := List.replicate n true
-    ∃ f : (Fin n → Bool) → Bool,
-      ∀ y : Fin (V.description x.length).witnessLength → Bool,
-        |V.acceptProb (plantReflection st.oracle n (phaseState f) (norm_phaseState f)) x (ket y) -
-          V.acceptProb st.oracle x (ket y)| < 1 / 3 := by
-  intro n x
-  have hnspec := Classical.choose_spec (exists_stageLen V st.bound)
-  have hUn : st.oracle n = 1 := st.trivAbove n hnspec.1
-  have hxlen : x.length = n := List.length_replicate
-  have hparam' :
-      32 * (((V.description x.length).instructions.queryCountAt n : ℝ) ^ 2) *
-        (((V.description x.length).witnessLength : ℝ) + 1) < (1 / 3 : ℝ) ^ 2 * (2 : ℝ) ^ n := by
-    rw [hxlen]; linarith [hnspec.2]
-  simpa only [UniformUnitaryOracleVerifierFamily.acceptProb,
-    UniformUnitaryOracleVerifierFamily.run] using
-    exists_phaseState_forall_witness_acceptProb_close hUn
-      (V.description x.length).instructions (V.wellFormed x.length).instructions
-      (fun y => V.initialState x (ket y))
-      (fun y => by rw [LinearIsometry.norm_map, norm_ket])
-      (by norm_num : (0 : ℝ) < 1 / 3) hparam'
-
-private noncomputable def diagStep (V : UniformUnitaryOracleVerifierFamily)
-    (st : DiagState) : ℕ × DiagState :=
-  open Classical in
-  let n : ℕ := Classical.choose (exists_stageLen V st.bound)
-  let hB : st.bound < n := (Classical.choose_spec (exists_stageLen V st.bound)).1
-  let x : List Bool := List.replicate n true
-  let nextBound : ℕ := max n ((V.description n).instructions.maxQueryArity)
-  (n,
-    if _hsound : ∃ y : Fin (V.description x.length).witnessLength → Bool,
-        (1 / 3 : ℝ) < V.acceptProb st.oracle x (ket y) then
-      { oracle := st.oracle
-        bound := nextBound
-        isRefl := st.isRefl
-        trivAbove := fun r hr =>
-          st.trivAbove r (lt_of_lt_of_le hB ((le_max_left n _).trans hr.le)) }
-    else
-      let f := Classical.choose (exists_diagPhase V st)
-      let U' := plantReflection st.oracle n (phaseState f) (norm_phaseState f)
-      { oracle := U'
-        bound := nextBound
-        isRefl := fun k => by
-          by_cases hkn : k = n
-          · subst hkn
-            exact Or.inr ⟨phaseState f, norm_phaseState f, plantReflection_self ..⟩
-          · rw [show U' k = st.oracle k from plantReflection_ne st.oracle _ _ hkn]
-            exact st.isRefl k
-        trivAbove := fun r hr => by
-          have hrn : r ≠ n := by
-            have := (le_max_left n ((V.description n).instructions.maxQueryArity)).trans_lt hr
-            omega
-          rw [show U' r = st.oracle r from plantReflection_ne st.oracle _ _ hrn]
-          exact st.trivAbove r (lt_of_lt_of_le hB ((le_max_left n _).trans hr.le)) })
-
-private noncomputable def diagSeq (enum : ℕ → UniformUnitaryOracleVerifierFamily) :
-    ℕ → DiagState
-  | 0 =>
-    { oracle := fun _ => 1
-      bound := 0
-      isRefl := fun _ => Or.inl rfl
-      trivAbove := fun _ _ => rfl }
-  | k + 1 => (diagStep (enum k) (diagSeq enum k)).2
-
-private noncomputable def diagStageLen (enum : ℕ → UniformUnitaryOracleVerifierFamily) (k : ℕ) :
-    ℕ :=
-  (diagStep (enum k) (diagSeq enum k)).1
-
-private theorem diagStep_spec (V : UniformUnitaryOracleVerifierFamily) (st : DiagState) :
-    let res := diagStep V st
-    let n := res.1
-    let st' := res.2
-    st.bound < n ∧
-    n ≤ st'.bound ∧
-    (V.description n).instructions.maxQueryArity ≤ st'.bound ∧
-    (∀ r ≤ st.bound, st'.oracle r = st.oracle r) ∧
-    ((st'.oracle n = 1 ∧
-        ∃ y : Fin (V.description (List.replicate n true).length).witnessLength → Bool,
-          (1 / 3 : ℝ) < V.acceptProb st'.oracle (List.replicate n true) (ket y)) ∨
-     (st'.oracle n ≠ 1 ∧
-        ∀ y : Fin (V.description (List.replicate n true).length).witnessLength → Bool,
-          V.acceptProb st'.oracle (List.replicate n true) (ket y) < 2 / 3)) := by
-  classical
-  unfold diagStep
-  dsimp only
-  set n : ℕ := Classical.choose (exists_stageLen V st.bound)
-  have hB : st.bound < n := (Classical.choose_spec (exists_stageLen V st.bound)).1
-  split_ifs with hsound
-  · refine ⟨hB, le_max_left n _, le_max_right n _, fun _ _ => rfl,
-      Or.inl ⟨st.trivAbove n hB, hsound⟩⟩
-  · push Not at hsound
-    have hf := Classical.choose_spec (exists_diagPhase V st)
-    refine ⟨hB, le_max_left n _, le_max_right n _, ?_, Or.inr ⟨?_, ?_⟩⟩
-    · intro r hr
-      exact plantReflection_ne st.oracle _ _ (by omega)
-    · dsimp only
-      rw [plantReflection_self]
-      exact reflectGate_ne_one _ _
-    · intro y
-      have hclose := (abs_lt.mp (hf y)).2
-      have hbase := hsound y
-      linarith
-
 /-- **Existence of a reflection oracle defeating every `QCMA^U` verifier**: there exists a
 reflection oracle `U : UnitaryOracle` such that
 `unitaryMarkedLanguage U ∉ QCMAWithUnitaryOracle U encBits`. -/
 theorem exists_isReflectionOracle_unitaryMarkedLanguage_notMem_QCMAWithUnitaryOracle :
     ∃ U : UnitaryOracle,
       IsReflectionOracle U ∧ unitaryMarkedLanguage U ∉ QCMAWithUnitaryOracle U encBits := by
-  have : Nonempty UniformUnitaryOracleVerifierFamily := ⟨markedStateVerifier⟩
-  obtain ⟨enum, henum⟩ := exists_surjective_nat UniformUnitaryOracleVerifierFamily
-  let U : UnitaryOracle := fun r => (diagSeq enum (r + 1)).oracle r
-  have hU_eq (k r : ℕ) (hr : r ≤ (diagSeq enum k).bound) :
-      U r = (diagSeq enum k).oracle r :=
-    diagOracle_eq_of_stable (fun m => (diagSeq enum m).oracle) (fun m => (diagSeq enum m).bound)
-      (fun m => lt_of_lt_of_le (diagStep_spec (enum m) (diagSeq enum m)).1
-        (diagStep_spec (enum m) (diagSeq enum m)).2.1)
-      (fun m => (diagStep_spec (enum m) (diagSeq enum m)).2.2.2.1) k r hr
-  have hU_refl : IsReflectionOracle U := fun r => (diagSeq enum (r + 1)).isRefl r
-  refine ⟨U, hU_refl, ?_⟩
-  rintro ⟨V, hV⟩
-  obtain ⟨k, rfl⟩ := henum V
-  have hsp := diagStep_spec (enum k) (diagSeq enum k)
-  set n := diagStageLen enum k
-  have hn_pos : 1 ≤ n := by
-    have hlt : (diagSeq enum k).bound < n := hsp.1
-    omega
-  have hn_le_bound : n ≤ (diagSeq enum (k + 1)).bound := hsp.2.1
-  have hmax_le_bound :
-      ((enum k).description n).instructions.maxQueryArity ≤ (diagSeq enum (k + 1)).bound :=
-    hsp.2.2.1
-  have hUn : U n = (diagSeq enum (k + 1)).oracle n := hU_eq (k + 1) n hn_le_bound
-  set x : List Bool := List.replicate n true
-  have hxlen : x.length = n := List.length_replicate
-  have hacc_eq (y : Fin ((enum k).description x.length).witnessLength → Bool) :
-      (enum k).acceptProb U x (ket y) =
-        (enum k).acceptProb (diagSeq enum (k + 1)).oracle x (ket y) := by
-    refine (enum k).acceptProb_congr_of_oracle_eq x (ket y) fun r hr => ?_
-    rw [hxlen] at hr
-    exact hU_eq (k + 1) r (hr.trans hmax_le_bound)
-  rcases hsp.2.2.2.2 with ⟨h1, ⟨y, hy⟩⟩ | ⟨hne1, hall⟩
-  · -- Soundness defeated: `x ∉ unitaryMarkedLanguage U`, yet `y` accepts with prob `> 1 / 3`.
-    have hnotmem : x ∉ unitaryMarkedLanguage U := by
-      rintro ⟨n', _, hxeq, hne'⟩
-      have hlen_eq : n = n' := by
-        have := congrArg List.length hxeq
-        simp only [x, List.length_replicate] at this
-        exact this
-      subst hlen_eq
-      exact hne' (hUn.trans h1)
-    have hsound := (hV x).2 hnotmem y
-    change (enum k).acceptProb U x (ket y) ≤ 1 / 3 at hsound
-    rw [hacc_eq y] at hsound
-    have hy' : (1 / 3 : ℝ) < (enum k).acceptProb (diagSeq enum (k + 1)).oracle x (ket y) := hy
-    linarith
-  · -- Completeness defeated: `x ∈ unitaryMarkedLanguage U`, yet every `y` accepts with `< 2 / 3`.
-    have hmem : x ∈ unitaryMarkedLanguage U :=
-      ⟨n, hn_pos, rfl, by rw [hUn]; exact hne1⟩
-    obtain ⟨y, hy⟩ := (hV x).1 hmem
-    change 2 / 3 ≤ (enum k).acceptProb U x (ket y) at hy
-    rw [hacc_eq y] at hy
-    have hy' : (enum k).acceptProb (diagSeq enum (k + 1)).oracle x (ket y) < 2 / 3 := hall y
-    linarith
+  classical
+  let ReflBlock (r : ℕ) : Type :=
+    { G : Gate r // G = 1 ∨ ∃ ψ : Qubits r, ∃ hψ : ‖ψ‖ = 1, G = reflectGate ψ hψ }
+  obtain ⟨b, hb⟩ := exists_forall_of_blocks (ι := UniformUnitaryOracleVerifierFamily)
+    (Block := ReflBlock) (fun _ => ⟨1, .inl rfl⟩)
+    (fun V c => ∃ x : List Bool,
+      ¬((x ∈ unitaryMarkedLanguage (fun r => (c r).val) →
+            ∃ y, 2 / 3 ≤ V.acceptProb (fun r => (c r).val) x (ket y)) ∧
+        (x ∉ unitaryMarkedLanguage (fun r => (c r).val) →
+            ∀ y, V.acceptProb (fun r => (c r).val) x (ket y) ≤ 1 / 3)))
+    fun V b m hbm => by
+      obtain ⟨n, hmn, hparam⟩ := exists_stageLen V m
+      let U₀ : UnitaryOracle := fun r => (b r).val
+      have hUn : U₀ n = 1 := congrArg Subtype.val (hbm n hmn)
+      set x : List Bool := List.replicate n true
+      have hxlen : x.length = n := List.length_replicate
+      set m' : ℕ := max n (V.description n).instructions.maxQueryArity
+      by_cases hsound : ∃ y, (1 / 3 : ℝ) < V.acceptProb U₀ x (ket y)
+      · obtain ⟨y, hy⟩ := hsound
+        refine ⟨m', b, fun r hr => hbm r (by omega), fun _ _ => rfl,
+          fun c hc => ⟨x, fun ⟨_, hno⟩ => ?_⟩⟩
+        have hnotmem : x ∉ unitaryMarkedLanguage (fun r => (c r).val) := fun ⟨n', _, hxeq, hne⟩ =>
+          have hnn : n' = n := by simpa [x] using (congrArg List.length hxeq).symm
+          hne (hnn ▸ (congrArg Subtype.val (hc n (le_max_left _ _))).trans hUn)
+        have hacc : V.acceptProb (fun r => (c r).val) x (ket y) = V.acceptProb U₀ x (ket y) :=
+          V.acceptProb_congr_of_oracle_eq x (ket y) fun r hr =>
+            congrArg Subtype.val (hc r ((hxlen ▸ hr).trans (le_max_right _ _)))
+        linarith [hno hnotmem y]
+      · push Not at hsound
+        obtain ⟨f, hf⟩ := exists_phaseState_forall_witness_acceptProb_close hUn
+          (V.description x.length).instructions (V.wellFormed x.length).instructions
+          (fun y => V.initialState x (ket y))
+          (fun y => by rw [LinearIsometry.norm_map, norm_ket])
+          (by norm_num : (0 : ℝ) < 1 / 3) (hxlen.symm ▸ by linarith)
+        let blk : ReflBlock n :=
+          ⟨reflectGate (phaseState f) (norm_phaseState f), .inr ⟨_, _, rfl⟩⟩
+        refine ⟨m', Function.update b n blk,
+          fun r hr => (Function.update_of_ne (by omega) _ _).trans (hbm r (by omega)),
+          fun r hr => Function.update_of_ne (by omega) _ _,
+          fun c hc => ⟨x, fun ⟨hyes, _⟩ => ?_⟩⟩
+        obtain ⟨y, hy⟩ := hyes ⟨n, by omega, rfl, by
+          dsimp only
+          rw [hc n (le_max_left _ _), Function.update_self]
+          exact reflectGate_ne_one _ _⟩
+        have hacc : V.acceptProb (fun r => (c r).val) x (ket y) =
+            V.acceptProb (plantReflection U₀ n (phaseState f) (norm_phaseState f)) x (ket y) :=
+          V.acceptProb_congr_of_oracle_eq x (ket y) fun r hr => by
+            rw [congrArg Subtype.val (hc r ((hxlen ▸ hr).trans (le_max_right _ _)))]
+            by_cases hrn : r = n
+            · subst hrn
+              simp [blk, Function.update_self]
+            · rw [Function.update_of_ne hrn, plantReflection_ne _ _ _ hrn]
+        have hclose :
+            V.acceptProb (plantReflection U₀ n (phaseState f) (norm_phaseState f)) x (ket y) -
+              V.acceptProb U₀ x (ket y) < 1 / 3 := (abs_lt.mp (hf y)).2
+        linarith [hsound y]
+  exact ⟨fun r => (b r).val, fun r => (b r).property,
+    fun ⟨V, hV⟩ => (hb V).elim fun x hx => hx (hV x)⟩
 
 /-- **Aaronson–Kuperberg Unconditional Quantum-Oracle Separation (`QCMA^U ⊂ QMA^U`)**
 [Aaronson and Kuperberg][AaronsonKuperberg2007]: there exists a unitary oracle `U`

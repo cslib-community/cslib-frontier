@@ -2193,6 +2193,7 @@ theorem blockRank_toSimpleGraph_pow_ge {m t s : ℕ} {D : Type*} [Fintype D] [No
       exact mul_nonneg (pow_nonneg G.spectralExpansion_nonneg _) (sq_nonneg _)
     · set P : ℝ := (#A : ℝ) * #B₁
       have hP_pos : 0 < P := by positivity
+      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.1 (by exact_mod_cast hm_pos)
       have hmix := Gt.abs_card_interedges_sub_le_mul_sqrt A B₁
       rw [hinter, card_empty, Nat.cast_zero, zero_sub, abs_neg, Fintype.card_fin,
         abs_of_nonneg (by positivity)] at hmix
