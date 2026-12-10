@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Protocol
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Crypto.Protocols.UC.DistributedProtocol
 import CslibFrontier.Crypto.Protocols.UC.Functionality.VSSConcrete
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Tactic.PMFSwap
@@ -260,7 +259,7 @@ private theorem queriesSatisfy_commitLeakPredProg (n : ℕ) (F G : Type) [Decida
     ProbOracleComp.QueriesSatisfy (NoHonestOpenReq ∅)
       (Prod.fst <$> (liftAdversary (S κ ∅)).runFrom (commitLeakPredProg n F G t g) sS) := by
   refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (queriesSatisfy_liftAdversary_runFrom (S κ ∅) (Q := EnvNoHonestOpenReq ∅)
+    (queriesSatisfy_liftAdversary_runFrom (S κ ∅) (Q := NoHonestOpenReq ∅)
       (fun ⟨i, x⟩ h => by cases x <;> trivial) (fun _ => trivial)
       (commitLeakPredProg n F G t g) ?_ sS)
   dsimp only [ProbOracleComp.QueriesSatisfy, commitLeakPredProg, queryAdv, ProbOracleComp.query]

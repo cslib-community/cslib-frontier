@@ -52,8 +52,6 @@ fields.
 * `Cslib.Crypto.Protocols.UC.DistributedProtocol.mem_support_init_iff`,
   `.applyInitialCorruptions_parties_of_not_mem`, `.mem_support_closeEval_handle_input`,
   `.mem_support_closeEval_handle_net`: initialization and single-step local-state isolation.
-* `Cslib.Crypto.Protocols.UC.queriesSatisfy_liftAdversary_runFrom`: admissible-query transport
-  through `liftAdversary`.
 * `Cslib.Crypto.Protocols.UC.DistributedProtocol.corruptRouter_runFrom_parties_eq`,
   `.execMachine_runFrom_parties_eq`, `.adaptiveRouter_runFrom_parties_eq`: local-state invariance
   for an initially honest, unactivated (and, in the adaptive case, uncorrupted) party under static
@@ -353,47 +351,6 @@ theorem corruptRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ 
     erw [Machine.mem_support_closeEval_pure] at hy''
     rw [hy'']
     exact congrFun (P.mem_support_closeEval_handle_net κ nq s' hz).symm j
-
-/-- Library infrastructure (no cited result): admissible-query transport through
-`liftAdversary`. If every environment party query of `prog` satisfies `Q` and `Q` implies `P` on
-party queries, while `P` admits every adversary network query, then every routed query of
-`liftAdversary A` run on `prog` satisfies `P`. -/
-theorem _root_.Cslib.Crypto.Protocols.UC.queriesSatisfy_liftAdversary_runFrom
-    {AdvQ AdvR : Type}
-    (A : Machine (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) (netSpec AdvQ AdvR))
-    {Q : (Fin n × In) ⊕ AdvQ → Prop} {P : (Fin n × In) ⊕ RoutedNetQ n In NetQ → Prop}
-    (hparty : ∀ q, Q (.inl q) → P (.inl q)) (hnet : ∀ q, P (.inr q))
-    {α : Type} (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
-    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Q) prog) (sA : A.State) :
-    OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) P)
-      ((liftAdversary (n := n) (In := In) (Out := Out) A).runFrom prog sA) := by
-  induction prog using OracleComp.induction generalizing sA with
-  | pure a =>
-    erw [Machine.runFrom_pure]
-    exact OracleComp.QueriesSatisfy.pure _
-  | query_bind q cont ih =>
-    erw [OracleComp.QueriesSatisfy.liftBind_iff] at hprog
-    rcases hprog with ⟨hq, hcont⟩
-    erw [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind]
-    refine OracleComp.QueriesSatisfy.bind ?_ fun p => ih p.1 (by simpa using hcont p.1) p.2
-    rcases q with k | (⟨i, x⟩ | a)
-    · dsimp only [Machine.runFrom, liftAdversary, Machine.liftRight]
-      change OracleComp.QueriesSatisfy _ ((fun a => (a, sA)) <$> OracleComp.query (Sum.inl k))
-      rw [OracleComp.queriesSatisfy_map_iff]
-      exact OracleComp.QueriesSatisfy.query trivial
-    · erw [Machine.runFrom_query]
-      change OracleComp.QueriesSatisfy _
-        ((fun r => (r, sA)) <$> OracleComp.query (Sum.inr (Sum.inl (i, x))))
-      rw [OracleComp.queriesSatisfy_map_iff]
-      exact OracleComp.QueriesSatisfy.query (hparty (i, x) hq)
-    · erw [Machine.runFrom_query]
-      change OracleComp.QueriesSatisfy _
-        (Machine.liftRightProgram (partySpec n In Out) ((A.handle a).run sA))
-      refine OracleComp.IsCostBounded.interpret (cost := fun _ => 0) (fun q' => ?_)
-        (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) _)
-      rcases q' with k | q'
-      · exact OracleComp.QueriesSatisfy.query trivial
-      · exact OracleComp.QueriesSatisfy.query (hnet q')
 
 /-- Library infrastructure (no cited result): in the full static UC execution machine
 `execMachine P.toProtocol A κ C`, for any honest party `j ∉ C` and any environment program

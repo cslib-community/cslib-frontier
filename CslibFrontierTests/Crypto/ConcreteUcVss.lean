@@ -105,7 +105,7 @@ private theorem fvss_dealPrivacy_eq_23 (κ : ℕ) (z : List Bool) :
     (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
       (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
     {0} envDeal23 κ z (s₁ := (1 : F23)) (s₂ := (2 : F23)) (by decide)
-    (envDeal23_queriesSatisfy (P := EnvNoHonestOpenReq {0})
+    (envDeal23_queriesSatisfy (P := NoHonestOpenReq {0})
       (Finset.mem_singleton_self _) trivial κ z)
 
 private theorem dealPrivacy_advantage_23 (κ : ℕ) :
@@ -131,13 +131,13 @@ private theorem dealPrivacy_advantage_23 (κ : ℕ) :
       (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
         (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
       (s₁ := (1 : F23)) (s₂ := (2 : F23)) (by decide)
-      κ () testDeal23 (envDeal23_queriesSatisfy (P := EnvNoHonestOpenReq {0})
+      κ () testDeal23 (envDeal23_queriesSatisfy (P := NoHonestOpenReq {0})
         (Finset.mem_singleton_self _) trivial κ [true]),
     fvssAfterDeal_indistinguishableWithin (Resource := Unit) 0 (fun _ => ())
       (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
         (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Unit)))
       (s₁ := (3 : F23)) (s₂ := (7 : F23)) rfl
-      κ () testDeal23 (envDeal23_queriesSatisfy (P := EnvNoHonestOpenReq {0})
+      κ () testDeal23 (envDeal23_queriesSatisfy (P := NoHonestOpenReq {0})
         (Finset.mem_singleton_self _) trivial κ [true])⟩
 
 private inductive HidingProbeState : Type

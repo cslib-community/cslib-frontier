@@ -356,9 +356,11 @@ abbrev VSSProg (n : ℕ) (S L α : Type) : Type :=
       (RoutedNetQ n (VSSInput S) (VSSBackQ n S))
       (RoutedNetR (VSSOutput S) (VSSBackR n S L))) α
 
-/-- Reflexive, transitive per-activation invariant of `fvss`: `corrupt` is constant, `submitted`
-and `dealOutcome` are write-once, and with an honest dealer any latched `dealOutcome` equals
-`some m` for the recorded `submitted = some m`. -/
+/-- Reflexive, transitive per-activation relation of `fvss`: preserves dealer honesty
+(`dealer ∉ s.corrupt ↔ dealer ∉ s'.corrupt`, without guaranteeing equality of the full `corrupt`
+sets), keeps `submitted` and `dealOutcome` write-once, and propagates the honest-dealer outcome
+invariant (`∀ v, dealOutcome = some v → ∃ m, submitted = some m ∧ v = some m`) whenever it already
+holds in the source state. -/
 abbrev VSSStepRel {n : ℕ} {S : Type} (dealer : Fin n) :
     VSSState n S → VSSState n S → Prop :=
   SubmitLatchRel (fun s => dealer ∉ s.corrupt) VSSState.submitted VSSState.dealOutcome
@@ -419,8 +421,7 @@ private theorem vssStepRel_runFrom {n : ℕ} {S L α : Type} (dealer : Fin n) (l
   · exact vssStepRel_onInput dealer i x' s'
   · exact vssStepRel_onBackdoor dealer leak bq s'
 
-/-- A party view `.dealt`, `.aborted`, or `.reconstructed v` reflects the latched `dealOutcome`. -/
-theorem outcome_of_partyView_eq_some {n : ℕ} {S : Type} {i : Fin n} {s : VSSState n S}
+private theorem outcome_of_partyView_eq_some {n : ℕ} {S : Type} {i : Fin n} {s : VSSState n S}
     {out : VSSOutput S} (h : s.partyView i = some out) :
     match out with
     | .dealt => ∃ v, s.dealOutcome = some (some v)
@@ -542,10 +543,12 @@ theorem fvss_validity {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S → L
 
 /-! ### Deal-phase privacy (leakage invariance before honest reconstruction) -/
 
-/-- Query predicate excluding honest-party `.openReq` inputs (used to express deal-phase privacy
-of `fvss` before any honest party invokes reconstruction). -/
-@[expose] def NoHonestOpenReq {n : ℕ} {S : Type} (C : Finset (Fin n)) :
-    ((Fin n × VSSInput S) ⊕ RoutedNetQ n (VSSInput S) (VSSBackQ n S)) → Prop
+/-- Syntactic query predicate excluding honest-party `.openReq` inputs (`i ∉ C`); right-hand
+(network or adversary) queries are unconstrained. Because `ProbOracleComp.QueriesSatisfy` walks
+every syntactic continuation in a program tree, this constrains all syntactic branches rather than
+only reachable ones. -/
+@[expose] def NoHonestOpenReq {n : ℕ} {S R : Type} (C : Finset (Fin n)) :
+    ((Fin n × VSSInput S) ⊕ R) → Prop
   | .inl (i, .openReq) => i ∈ C
   | _ => True
 
