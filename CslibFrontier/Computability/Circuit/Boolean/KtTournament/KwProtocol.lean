@@ -9,26 +9,29 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Consistent `t`-NOT polarity-swap Karchmer–Wigderson DAG protocols
 
-This module formalizes consistent `t`-portal polarity-swap Karchmer–Wigderson (KW) DAG
-protocols over an underlying unpolarized topological DAG `UnpolDAG` (building on the
-framework of [KarchmerWigderson1990], §2; [Krajicek1997], §2; Pudlák, FSTTCS 2010, §3; Sokolov,
-ECCC TR16-202 rev. 1, §3). `UnpolDAG` is backed by `KtTournament.Basic`'s `Gate` table and a
-separate injective portal map from its negation gates into `Fin t`. Compared with general dag-like
-protocols, every topological vertex `u` is paired into dual positive/negative copies `(u, pos)` and
-`(u, neg)` with binary dual splits (`or`, `and`), compatible both-polarity constant rules, and
-polarity-swap portals (`not`). No `CslibFrontierResults/` inventory claim is asserted here.
+This module formalizes the **paired-polarity extension** of the Karchmer–Wigderson and dag-like
+communication protocol framework (background: [KarchmerWigderson1988], §2 on formula depth vs. tree
+communication; [Krajicek1997], author preprint §2 on dag-like protocols; [Pudlak2010], §3 on
+restricted PLS protocols; [Sokolov2017ECCC], §3 on fixed-graph dag-like protocols). Those
+background sources use different protocol models and resource conventions; here we define
+consistent `t`-portal polarity-swap Karchmer–Wigderson (KW) DAG protocols over an underlying
+unpolarized topological DAG `UnpolDAG`, backed by `KtTournament.Basic`'s `Gate` table and a
+separate injective portal map from positions in its `NotCircuit.notGate` enumeration into `Fin t`.
+Every topological vertex `u` is paired into dual positive/negative copies `(u, pos)` and `(u, neg)`
+with binary dual splits (`or`, `and`), compatible both-polarity constant rules, and polarity-swap
+portals (`not`) enforcing equality on each rectangle side. No `CslibFrontierResults/` inventory
+claim is asserted here.
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.KtTournament.Polarity`: protocol polarity (`pos` or `neg`) with
   `Polarity.flip`.
 * `Cslib.Circuits.Boolean.KtTournament.UnpolDAG`: underlying unpolarized topological `Gate` DAG with
-  an injective portal embedding from its negation gates into `Fin t`.
+  an injective portal embedding from positions in its `NotCircuit.notGate` enumeration into `Fin t`.
 * `Cslib.Circuits.Boolean.KtTournament.ConsistentKwProtocol`: consistent `t`-portal polarity-swap
   KW DAG protocol with dual Alice/Bob splits, compatible both-polarity constant rules, and
   polarity-swap negation portals.
@@ -40,6 +43,8 @@ polarity-swap portals (`not`). No `CslibFrontierResults/` inventory claim is ass
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.KtTournament.kwToCircuit_evalWire_sound`: simultaneous both-polarity
+  soundness invariant of `kwToCircuit`.
 * `Cslib.Circuits.Boolean.KtTournament.kwToCircuit_computes`: synthesized circuit computes `f`
   identically.
 * `Cslib.Circuits.Boolean.KtTournament.kwToCircuit_notCount_le`: synthesized circuit uses at most
@@ -47,19 +52,28 @@ polarity-swap portals (`not`). No `CslibFrontierResults/` inventory claim is ass
 * `Cslib.Circuits.Boolean.KtTournament.ConsistentKwProtocol.disjoint_A`,
   `Cslib.Circuits.Boolean.KtTournament.ConsistentKwProtocol.disjoint_B`: pairwise disjointness of
   opposite-polarity Alice and Bob rectangles, derived from synthesis soundness.
-* `Cslib.Circuits.Boolean.KtTournament.kwToCircuit_circuitToKw_gates`: one-way gate-level
-  round-trip from `NotCircuit` through `circuitToKw` and back via `kwToCircuit` (not a bijection
-  on `ConsistentKwProtocol`, since `circuitToKw (kwToCircuit P)` need not preserve `P`'s
-  rectangles).
+
+## Interface lemmas
+
+* `Cslib.Circuits.Boolean.KtTournament.circuitToKw_root`,
+  `Cslib.Circuits.Boolean.KtTournament.circuitToKw_portalOf_val`,
+  `Cslib.Circuits.Boolean.KtTournament.circuitToKw_rectA_iff`,
+  `Cslib.Circuits.Boolean.KtTournament.circuitToKw_rectB_iff`,
+  `Cslib.Circuits.Boolean.KtTournament.kwToCircuit_circuitToKw_gates`: specification equations for
+  the opaque forward compiler `circuitToKw`, identifying its designated root, canonical identity
+  portal assignment, rectangle predicates, and one-way gate-table round-trip (not a bijection on
+  `ConsistentKwProtocol`, since `circuitToKw (kwToCircuit P)` need not preserve `P`'s rectangles).
 
 ## References
 
 * [M. Karchmer and A. Wigderson, *Monotone circuits for connectivity require super-logarithmic
-  depth*][KarchmerWigderson1990]
+  depth* (STOC 1988)][KarchmerWigderson1988]
 * [J. Krajíček, *Interpolation theorems, lower bounds for proof systems, and independence results
-  for bounded arithmetic*][Krajicek1997]
-* P. Pudlák, *On extracting computations from propositional proofs (a survey)*, FSTTCS 2010
-* D. Sokolov, *Dag-like communication and its applications*, ECCC TR16-202 rev. 1 (2016)
+  for bounded arithmetic* (author preprint §2)][Krajicek1997]
+* [P. Pudlák, *On extracting computations from propositional proofs (a survey)* (FSTTCS
+  2010)][Pudlak2010]
+* [D. Sokolov, *Dag-like communication and its applications* (ECCC TR16-202 rev. 1, May
+  2017)][Sokolov2017ECCC]
 -/
 
 public section
@@ -88,13 +102,16 @@ theorem Polarity.flip_flip (σ : Polarity) : σ.flip.flip = σ := by
   · rfl
 
 /-- Underlying finite rooted unpolarized topological DAG `U` backed by `Gate`, together with a
-separate injective portal assignment from its negation gates into `Fin t`. -/
+separate injective portal assignment from positions in the topological `NotCircuit.notGate`
+enumeration of its negation gates into `Fin t`. -/
 structure UnpolDAG (n t size : ℕ) where
   /-- Gate specification at each topological index `k : Fin size`. -/
   gates : (k : Fin size) → Gate n k.val
-  /-- Root node index of `U`. -/
+  /-- Designated root wire index of `U` (need not be a sink; may have parents in `gates`). -/
   root : Fin size
-  /-- Injective portal assignment mapping each negation gate into `Fin t`. -/
+  /-- Injective portal assignment taking positions `p : Fin (NotCircuit.notCount ⟨gates, [root]⟩)`
+  in the topological `NotCircuit.notGate` enumeration of negation gates to portal labels in
+  `Fin t`. -/
   portalOf : Fin (NotCircuit.notCount ⟨gates, [root]⟩) ↪ Fin t
 
 /-- Underlying single-output `NotCircuit` carried by an `UnpolDAG`. -/
@@ -153,7 +170,9 @@ structure ConsistentKwProtocol (n t size : ℕ) (f : (Fin n → Bool) → Bool) 
     (∀ y, rectB u .pos y → rectB u₁ .pos y ∨ rectB u₂ .pos y) ∧
     (∀ x, rectA u .neg x → rectA u₁ .neg x ∨ rectA u₂ .neg x) ∧
     (∀ y, rectB u .neg y → rectB u₁ .neg y ∧ rectB u₂ .neg y)
-  /-- Negation portal swap rule: `R_{(u, σ)} = R_{(h, σ.flip)}`. -/
+  /-- Negation portal swap rule: equality on each side of the rectangle, `A^σ_u = A^{σ.flip}_h`
+  and `B^σ_u = B^{σ.flip}_h` (stronger than equality of Cartesian products `A × B`, which would
+  allow unequal sides when the other factor is empty). -/
   not_valid : ∀ (u : Fin size) (h : Fin u.val), dag.gates u = .not h →
     let uh : Fin size := ⟨h.val, Nat.lt_trans h.isLt u.isLt⟩
     ∀ σ, (∀ x, rectA u σ x ↔ rectA uh σ.flip x) ∧ (∀ y, rectB u σ y ↔ rectB uh σ.flip y)
@@ -316,15 +335,6 @@ private theorem circuitToKw_and_valid {n size : ℕ} (C : NotCircuit n size)
     rcases Bool.and_eq_true_iff.mp hy with ⟨h1, h2⟩
     exact ⟨⟨hfy, h1⟩, ⟨hfy, h2⟩⟩
 
-private theorem bool_not_eq_iff (a b : Bool) : ((!a) = b) ↔ (a = !b) := by
-  cases a
-  · cases b
-    · exact iff_of_false Bool.noConfusion Bool.noConfusion
-    · exact iff_of_true rfl rfl
-  · cases b
-    · exact iff_of_true rfl rfl
-    · exact iff_of_false Bool.noConfusion Bool.noConfusion
-
 private theorem circuitToKw_not_valid {n size : ℕ} (C : NotCircuit n size)
     (f : (Fin n → Bool) → Bool) (u : Fin size) (h : Fin u.val) (hg : C.gates u = .not h) :
     ∀ σ : Polarity,
@@ -336,8 +346,8 @@ private theorem circuitToKw_not_valid {n size : ℕ} (C : NotCircuit n size)
           C.evalWire y ⟨h.val, Nat.lt_trans h.isLt u.isLt⟩ = σ.flip.expected false)) := by
   intro σ
   refine ⟨fun x => ?_, fun y => ?_⟩
-  · rw [evalWire_of_not C hg x, Polarity.expected_flip, bool_not_eq_iff]
-  · rw [evalWire_of_not C hg y, Polarity.expected_flip, bool_not_eq_iff]
+  · rw [evalWire_of_not C hg x, Polarity.expected_flip, Bool.not_eq_eq_eq_not]
+  · rw [evalWire_of_not C hg y, Polarity.expected_flip, Bool.not_eq_eq_eq_not]
 
 /-- **Forward KW compiler.** Compiles a `NotCircuit` `C` and selected output wire `out` computing
 `f` (not assuming `C` has only one output) into a consistent `C.notCount`-portal polarity-swap
@@ -360,6 +370,22 @@ def circuitToKw {n size : ℕ} (C : NotCircuit n size) (out : Fin size)
   or_valid u c₁ c₂ hg := circuitToKw_or_valid C f u c₁ c₂ hg
   and_valid u c₁ c₂ hg := circuitToKw_and_valid C f u c₁ c₂ hg
   not_valid u h hg := circuitToKw_not_valid C f u h hg
+
+/-- Designated root wire of `circuitToKw C out f hcomp`. -/
+@[simp]
+theorem circuitToKw_root {n size : ℕ} (C : NotCircuit n size) (out : Fin size)
+    (f : (Fin n → Bool) → Bool) (hcomp : ∀ x, C.evalWire x out = f x) :
+    (circuitToKw C out f hcomp).dag.root = out := by
+  rfl
+
+/-- Canonical identity portal assignment of `circuitToKw C out f hcomp`: each position `p` in the
+topological `NotCircuit.notGate` enumeration receives portal `p.val` in `Fin C.notCount`. -/
+@[simp]
+theorem circuitToKw_portalOf_val {n size : ℕ} (C : NotCircuit n size) (out : Fin size)
+    (f : (Fin n → Bool) → Bool) (hcomp : ∀ x, C.evalWire x out = f x)
+    (p : Fin (circuitToKw C out f hcomp).dag.toCircuit.notCount) :
+    ((circuitToKw C out f hcomp).dag.portalOf p).val = p.val := by
+  rfl
 
 theorem circuitToKw_rectA_iff {n size : ℕ} (C : NotCircuit n size) (out : Fin size)
     (f : (Fin n → Bool) → Bool) (hcomp : ∀ x, C.evalWire x out = f x)
@@ -394,24 +420,6 @@ theorem kwToCircuit_notCount_le {n t size : ℕ} {f : (Fin n → Bool) → Bool}
     _ ≤ Fintype.card (Fin t) := Fintype.card_le_of_embedding P.dag.portalOf
     _ = t := Fintype.card_fin t
 
-private theorem bool_or_of_split {a b c : Bool}
-    (h : match c with | true => a = true ∨ b = true | false => a = false ∧ b = false) :
-    (a || b) = c := by
-  cases c
-  · rw [h.1, h.2, Bool.false_or]
-  · cases h with
-    | inl ha => rw [ha, Bool.true_or]
-    | inr hb => rw [hb, Bool.or_true]
-
-private theorem bool_and_of_split {a b c : Bool}
-    (h : match c with | true => a = true ∧ b = true | false => a = false ∨ b = false) :
-    (a && b) = c := by
-  cases c
-  · cases h with
-    | inl ha => rw [ha, Bool.false_and]
-    | inr hb => rw [hb, Bool.and_false]
-  · rw [h.1, h.2, Bool.true_and]
-
 private theorem sound_or_step {n t size : ℕ} {f : (Fin n → Bool) → Bool}
     (P : ConsistentKwProtocol n t size f) {u : Fin size} {c₁ c₂ : Fin u.val}
     (hg : P.dag.gates u = .or c₁ c₂)
@@ -431,15 +439,15 @@ private theorem sound_or_step {n t size : ℕ} {f : (Fin n → Bool) → Bool}
   rcases P.or_valid u c₁ c₂ hg with ⟨hA_pos, hB_pos, hA_neg, hB_neg⟩
   refine ⟨fun x hx => ?_, fun y hy => ?_⟩
   · rw [evalWire_of_or (kwToCircuit P) hg x]
-    apply bool_or_of_split
     cases σ
-    · exact (hA_pos x hx).imp ((ih₁ .pos).1 x) ((ih₂ .pos).1 x)
-    · exact ⟨(ih₁ .neg).1 x (hA_neg x hx).1, (ih₂ .neg).1 x (hA_neg x hx).2⟩
+    · exact Bool.or_eq_true_iff.mpr ((hA_pos x hx).imp ((ih₁ .pos).1 x) ((ih₂ .pos).1 x))
+    · exact Bool.or_eq_false_iff.mpr
+        ⟨(ih₁ .neg).1 x (hA_neg x hx).1, (ih₂ .neg).1 x (hA_neg x hx).2⟩
   · rw [evalWire_of_or (kwToCircuit P) hg y]
-    apply bool_or_of_split
     cases σ
-    · exact ⟨(ih₁ .pos).2 y (hB_pos y hy).1, (ih₂ .pos).2 y (hB_pos y hy).2⟩
-    · exact (hB_neg y hy).imp ((ih₁ .neg).2 y) ((ih₂ .neg).2 y)
+    · exact Bool.or_eq_false_iff.mpr
+        ⟨(ih₁ .pos).2 y (hB_pos y hy).1, (ih₂ .pos).2 y (hB_pos y hy).2⟩
+    · exact Bool.or_eq_true_iff.mpr ((hB_neg y hy).imp ((ih₁ .neg).2 y) ((ih₂ .neg).2 y))
 
 private theorem sound_and_step {n t size : ℕ} {f : (Fin n → Bool) → Bool}
     (P : ConsistentKwProtocol n t size f) {u : Fin size} {c₁ c₂ : Fin u.val}
@@ -460,15 +468,15 @@ private theorem sound_and_step {n t size : ℕ} {f : (Fin n → Bool) → Bool}
   rcases P.and_valid u c₁ c₂ hg with ⟨hA_pos, hB_pos, hA_neg, hB_neg⟩
   refine ⟨fun x hx => ?_, fun y hy => ?_⟩
   · rw [evalWire_of_and (kwToCircuit P) hg x]
-    apply bool_and_of_split
     cases σ
-    · exact ⟨(ih₁ .pos).1 x (hA_pos x hx).1, (ih₂ .pos).1 x (hA_pos x hx).2⟩
-    · exact (hA_neg x hx).imp ((ih₁ .neg).1 x) ((ih₂ .neg).1 x)
+    · exact Bool.and_eq_true_iff.mpr
+        ⟨(ih₁ .pos).1 x (hA_pos x hx).1, (ih₂ .pos).1 x (hA_pos x hx).2⟩
+    · exact Bool.and_eq_false_iff.mpr ((hA_neg x hx).imp ((ih₁ .neg).1 x) ((ih₂ .neg).1 x))
   · rw [evalWire_of_and (kwToCircuit P) hg y]
-    apply bool_and_of_split
     cases σ
-    · exact (hB_pos y hy).imp ((ih₁ .pos).2 y) ((ih₂ .pos).2 y)
-    · exact ⟨(ih₁ .neg).2 y (hB_neg y hy).1, (ih₂ .neg).2 y (hB_neg y hy).2⟩
+    · exact Bool.and_eq_false_iff.mpr ((hB_pos y hy).imp ((ih₁ .pos).2 y) ((ih₂ .pos).2 y))
+    · exact Bool.and_eq_true_iff.mpr
+        ⟨(ih₁ .neg).2 y (hB_neg y hy).1, (ih₂ .neg).2 y (hB_neg y hy).2⟩
 
 private theorem kwToCircuit_evalWire_sound_aux {n t size : ℕ} {f : (Fin n → Bool) → Bool}
     (P : ConsistentKwProtocol n t size f) (u : Fin size) :

@@ -12,11 +12,15 @@ import CslibFrontier.Computability.Circuit.Boolean.KtTournament.KwProtocol
 /-!
 # Checked tests for `KtTournament.KwProtocol`
 
-Exercises both directions of the paired-polarity circuit/protocol correspondence:
-* `circuitToKw` followed by `kwToCircuit` on a circuit combining `.input`, `.const`, `.or`, and
-  `.not`, verifying gate round-trip, synthesis soundness, `notCount` bound, and disjointness;
-* a custom sparse-portal `ConsistentKwProtocol` with portal ID `2 : Fin 3` for `1` negation gate
-  over `{.input, .and, .not}`, verifying synthesis to `NotCircuit` and concrete outputs.
+Exercises concrete boundary behavior in both directions of the paired-polarity circuit/protocol
+correspondence:
+* `circuitToKw` followed by `kwToCircuit` on a multi-output circuit whose selected wire `out = 3`
+  has a parent computing the same function and differs from `outputs = [0, 4]`, verifying the
+  recovered root/output list, canonical portal label, negation wire, rectangle membership, and
+  concrete evaluation on both input fibers;
+* a custom sparse-portal `ConsistentKwProtocol` with portal label `2 : Fin 3` assigned to its
+  unique negation gate at wire `2` over `{.input, .and, .not}`, verifying concrete negation count,
+  negation wire, portal label, and synthesized circuit outputs on both input fibers.
 -/
 
 set_option linter.privateModule false
@@ -25,21 +29,24 @@ namespace CslibFrontierTests.Computability.Circuit.Boolean.KtTournament.KwProtoc
 
 open Cslib.Circuits.Boolean.KtTournament
 
-/-- Concrete 1-input 1-NOT circuit computing `fun x => !(x 0 || false)`:
-wire 0 is `.input 0`, wire 1 is `.const false`, wire 2 is `.or 0 1`, wire 3 is `.not 2`. -/
-private def negConstCircuit : NotCircuit 1 4 where
+/-- Concrete 1-input 1-NOT circuit with two designated outputs `[0, 4]` and a selected non-output
+wire `3` that has a parent (`wire 4`) computing the same function `!x 0`:
+wire 0 is `.input 0`, wire 1 is `.const false`, wire 2 is `.or 0 1`, wire 3 is `.not 2`, and
+wire 4 is `.or 3 1`. -/
+private def negConstCircuit : NotCircuit 1 5 where
   gates
     | ⟨0, _⟩ => .input 0
     | ⟨1, _⟩ => .const false
     | ⟨2, _⟩ => .or ⟨0, Nat.zero_lt_succ 1⟩ ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 0)⟩
     | ⟨3, _⟩ => .not ⟨2, Nat.lt_succ_self 2⟩
-  outputs := [⟨3, Nat.lt_succ_self 3⟩]
+    | ⟨4, _⟩ => .or ⟨3, Nat.lt_succ_self 3⟩ ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 2)⟩
+  outputs := [⟨0, by decide⟩, ⟨4, by decide⟩]
 
 private def negConstFn (x : Fin 1 → Bool) : Bool :=
   !x 0
 
 private theorem negConstCircuit_computes (x : Fin 1 → Bool) :
-    negConstCircuit.evalWire x ⟨3, Nat.lt_succ_self 3⟩ = negConstFn x := by
+    negConstCircuit.evalWire x ⟨3, by decide⟩ = negConstFn x := by
   rw [NotCircuit.evalWire_eq_match]
   change (!negConstCircuit.evalWire x ⟨2, by decide⟩) = !x 0
   rw [NotCircuit.evalWire_eq_match]
@@ -52,26 +59,83 @@ private theorem negConstCircuit_computes (x : Fin 1 → Bool) :
   rw [h1, Bool.or_false]
   rfl
 
-private noncomputable def negConstProto : ConsistentKwProtocol 1 1 4 negConstFn :=
+private noncomputable def negConstProto : ConsistentKwProtocol 1 1 5 negConstFn :=
   circuitToKw negConstCircuit ⟨3, by decide⟩ negConstFn negConstCircuit_computes
 
-example : (kwToCircuit negConstProto).gates = negConstCircuit.gates :=
+private theorem negConstProto_gates :
+    (kwToCircuit negConstProto).gates = negConstCircuit.gates :=
   funext (kwToCircuit_circuitToKw_gates negConstCircuit ⟨3, by decide⟩ negConstFn
     negConstCircuit_computes)
 
-example : (kwToCircuit negConstProto).notCount ≤ 1 :=
-  kwToCircuit_notCount_le negConstProto
+private theorem negConstProto_notCount :
+    (kwToCircuit negConstProto).notCount = 1 := by
+  have h : (kwToCircuit negConstProto).notCount = negConstCircuit.notCount := by
+    simp only [NotCircuit.notCount, NotCircuit.notList, NotCircuit.isNotGate, negConstProto_gates]
+  exact h.trans rfl
 
-example (x : Fin 1 → Bool) :
-    (kwToCircuit negConstProto).evalWire x negConstProto.dag.root = negConstFn x :=
-  kwToCircuit_computes negConstProto x
+private theorem negConstProto_zero_lt_notCount :
+    0 < (kwToCircuit negConstProto).notCount := by
+  rw [negConstProto_notCount]
+  exact Nat.zero_lt_one
 
-example (u : Fin 4) (y : Fin 1 → Bool) :
-    ¬(negConstProto.rectB u .pos y ∧ negConstProto.rectB u .neg y) :=
-  negConstProto.disjoint_B u y
+/-- Synthesizing from `circuitToKw` recovers the chosen wire `3` as its sole output, distinct from
+the original circuit's designated output list `[0, 4]`. -/
+example :
+    negConstProto.dag.root = ⟨3, by decide⟩ ∧
+    (kwToCircuit negConstProto).outputs = [⟨3, by decide⟩] ∧
+    (kwToCircuit negConstProto).outputs ≠ negConstCircuit.outputs := by
+  have hroot : negConstProto.dag.root = ⟨3, by decide⟩ :=
+    circuitToKw_root negConstCircuit ⟨3, by decide⟩ negConstFn negConstCircuit_computes
+  refine ⟨hroot, ?_, ?_⟩
+  · change [negConstProto.dag.root] = [⟨3, by decide⟩]
+    rw [hroot]
+  · change [negConstProto.dag.root] ≠ [⟨0, by decide⟩, ⟨4, by decide⟩]
+    rw [hroot]
+    decide
+
+/-- Canonical portal assignment of `circuitToKw` maps the unique negation position `0` (wire `3`)
+to portal `0` in `Fin 1`, and the synthesized circuit evaluates to `negConstFn` on both input fibers
+at wire `3`. -/
+example :
+    (kwToCircuit negConstProto).notGate ⟨0, negConstProto_zero_lt_notCount⟩ = ⟨3, by decide⟩ ∧
+    (negConstProto.dag.portalOf ⟨0, negConstProto_zero_lt_notCount⟩).val = 0 ∧
+    (kwToCircuit negConstProto).evalWire (fun _ => false) ⟨3, by decide⟩ = true ∧
+    (kwToCircuit negConstProto).evalWire (fun _ => true) ⟨3, by decide⟩ = false := by
+  have hroot : negConstProto.dag.root = ⟨3, by decide⟩ :=
+    circuitToKw_root negConstCircuit ⟨3, by decide⟩ negConstFn negConstCircuit_computes
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have hlist : (kwToCircuit negConstProto).notList = negConstCircuit.notList := by
+      simp only [NotCircuit.notList, NotCircuit.isNotGate, negConstProto_gates]
+    have hget : (kwToCircuit negConstProto).notGate ⟨0, negConstProto_zero_lt_notCount⟩ =
+        (kwToCircuit negConstProto).notList[0]'negConstProto_zero_lt_notCount :=
+      List.get_eq_getElem
+    rw [hget]
+    simp only [hlist]
+    rfl
+  · exact circuitToKw_portalOf_val negConstCircuit ⟨3, by decide⟩ negConstFn
+      negConstCircuit_computes ⟨0, negConstProto_zero_lt_notCount⟩
+  · rw [← hroot, kwToCircuit_computes]
+    rfl
+  · rw [← hroot, kwToCircuit_computes]
+    rfl
+
+/-- Concrete rectangle boundary check via `circuitToKw_rectA_iff`: `x = false` enters the positive
+rectangle at wire `3` and is excluded from the positive rectangle at the `.const false` wire `1`. -/
+example :
+    negConstProto.rectA ⟨3, by decide⟩ .pos (fun _ => false) ∧
+    ¬negConstProto.rectA ⟨1, by decide⟩ .pos (fun _ => false) := by
+  refine ⟨?_, ?_⟩
+  · exact (circuitToKw_rectA_iff negConstCircuit ⟨3, by decide⟩ negConstFn
+      negConstCircuit_computes ⟨3, by decide⟩ .pos (fun _ => false)).mpr
+      ⟨rfl, negConstCircuit_computes (fun _ => false)⟩
+  · intro h
+    have hval := ((circuitToKw_rectA_iff negConstCircuit ⟨3, by decide⟩ negConstFn
+      negConstCircuit_computes ⟨1, by decide⟩ .pos (fun _ => false)).mp h).2
+    rw [NotCircuit.evalWire_eq_match] at hval
+    exact Bool.noConfusion hval
 
 /-- Target function `x 0 && !x 1` for a sparse-portal custom protocol with `t = 3` portals
-(`portalOf` assigns the single negation gate at wire 2 to portal `2 : Fin 3`). -/
+(`portalOf` assigns the single negation gate at wire `2` to portal `2 : Fin 3`). -/
 private def andNotFn (x : Fin 2 → Bool) : Bool :=
   x 0 && !x 1
 
@@ -180,15 +244,17 @@ private def sparseProto : ConsistentKwProtocol 2 3 4 andNotFn where
       · exact ⟨fun _ => Iff.rfl, fun _ => Iff.rfl⟩
     | n + 4 => omega
 
-example : (kwToCircuit sparseProto).notCount ≤ 3 :=
-  kwToCircuit_notCount_le sparseProto
-
-example (x : Fin 2 → Bool) :
-    (kwToCircuit sparseProto).evalWire x sparseProto.dag.root = andNotFn x :=
-  kwToCircuit_computes sparseProto x
-
-example (u : Fin 4) (x : Fin 2 → Bool) :
-    ¬(sparseProto.rectA u .pos x ∧ sparseProto.rectA u .neg x) :=
-  sparseProto.disjoint_A u x
+/-- Sparse-portal boundary witness: exactly `1` negation gate (strictly below `t = 3`), located at
+concrete wire `2`, mapped to sparse portal label `2 : Fin 3`, and synthesized to compute `andNotFn`
+on both input fibers. -/
+example :
+    (kwToCircuit sparseProto).notCount = 1 ∧
+    (kwToCircuit sparseProto).notGate ⟨0, by decide⟩ = ⟨2, by decide⟩ ∧
+    sparseProto.dag.portalOf ⟨0, by decide⟩ = ⟨2, by decide⟩ ∧
+    (kwToCircuit sparseProto).evalWire (fun i => decide (i.val = 0)) ⟨3, by decide⟩ = true ∧
+    (kwToCircuit sparseProto).evalWire (fun _ => true) ⟨3, by decide⟩ = false := by
+  refine ⟨rfl, rfl, rfl, ?_, ?_⟩
+  · exact (kwToCircuit_computes sparseProto (fun i => decide (i.val = 0))).trans rfl
+  · exact (kwToCircuit_computes sparseProto (fun _ => true)).trans rfl
 
 end CslibFrontierTests.Computability.Circuit.Boolean.KtTournament.KwProtocol
