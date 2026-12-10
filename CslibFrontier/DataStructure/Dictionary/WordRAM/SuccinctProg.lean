@@ -711,7 +711,6 @@ scoped macro "dictSide" : tactic =>
     | with_reducible exact fits_const_of_dictEnv (c := 2) ‹_› (by decide)
     | with_reducible exact fits_const_of_dictEnv (c := 3) ‹_› (by decide)
     | with_reducible exact fits_const_of_dictEnv (c := 4) ‹_› (by decide)
-    | with_reducible exact zero_lt_globalMetaLen n_max
     | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ‹_›)
     | with_reducible exact fits_of_le_max_n_one ‹_› hw hnU hU (le_trans ‹_› (Nat.le_max_left _ 1))
     | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.ReadK
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 public import Mathlib.Analysis.Real.Sqrt
