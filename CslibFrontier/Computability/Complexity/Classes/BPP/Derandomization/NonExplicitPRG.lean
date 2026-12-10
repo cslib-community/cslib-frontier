@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Non-explicit pseudorandom generators
@@ -276,12 +277,8 @@ private theorem exists_forall_complexity_le_abs_sub_lt {ℓ m : ℕ} (hm : 60 �
   have hexp : (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) < 1 := by
     have h2 : (2 : ℝ) ^ (L + 1) ≤ exp (L + 1) := by
       simpa only [Nat.cast_add, Nat.cast_one] using Real.two_pow_le_exp (L + 1)
-    calc (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) = 2 ^ (L + 1) * exp (-(2 ^ ℓ / 50)) := by
-          ring
-      _ ≤ exp (L + 1) * exp (-(2 ^ ℓ / 50)) := by gcongr
-      _ = exp (L + 1 - 2 ^ ℓ / 50) := by rw [← exp_add]; ring_nf
-      _ < exp 0 := exp_lt_exp.mpr (by cast_linarith)
-      _ = 1 := exp_zero
+    have hlt : (L : ℝ) + 1 < (2 : ℝ) ^ ℓ / 50 := by cast_linarith
+    real_log [h2]
   have hfin := (Boolean.computableFunctions m (m ^ 3)).toFinite
   let bad : Finset (BitString ℓ → BitString m) := hfin.toFinset.biUnion
     fun T => {g | 1 / 10 ≤ |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|}
@@ -350,9 +347,7 @@ private theorem exists_good_map (ℓ : ℕ) :
   have hm : m = ⌈(2 : ℝ) ^ ((ℓ : ℝ) / 10)⌉₊ := by
     simp only [hm_def, outputLength, show ¬ ℓ ≤ 1 by omega, ↓reduceIte]
   have hpos : (0 : ℝ) < 2 ^ ((ℓ : ℝ) / 10) := by positivity
-  have hpow : ((2 : ℝ) ^ ((ℓ : ℝ) / 10)) ^ 10 = 2 ^ ℓ := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    norm_num
+  have hpow : ((2 : ℝ) ^ ((ℓ : ℝ) / 10)) ^ 10 = 2 ^ ℓ := by real_log
   have hm1 : 1 ≤ m := by omega
   have hhigh : (m - 1) ^ 10 < 2 ^ ℓ := by
     have hlt : ((m - 1 : ℕ) : ℝ) < 2 ^ ((ℓ : ℝ) / 10) := by
