@@ -39,9 +39,9 @@ independent set in every graph of the family).
 
 Reuses `Cslib.Combinatorics.ChordalAndPerfectGraphs.IsIntervalGraph` (integer interval intersection
 graphs, which coincide with real interval graphs on finite vertex sets via endpoint rank
-compression), Lovász's Berge-perfection product bound
-(`lovasz_isBergePerfect_iff_card_le`), Caro–Wei (`caro_wei_le_maxIndepCard`), and Kőnig's
-bipartite matching–vertex-cover duality (`exists_maxMatching_eq_minVertexCover`).
+compression), Lovász's perfection product bound (`lovasz_isPerfect_iff_card_le`), Caro–Wei
+(`caro_wei_le_maxIndepCard`), and Kőnig's bipartite matching–vertex-cover duality
+(`exists_maxMatching_eq_minVertexCover`).
 
 ## Main definitions
 
@@ -489,7 +489,7 @@ theorem two_mul_card_edgeFinset_le_of_isClusterGraph {V : Type*} [Fintype V]
   omega
 
 /-- Base case `t = 1`: an interval graph with no `M`-clique or `M`-independent set has at most
-`(M - 1) ^ 2` vertices, via Berge perfection (`lovasz_isBergePerfect_iff_card_le`). -/
+`(M - 1) ^ 2` vertices, via perfection (`lovasz_isPerfect_iff_card_le`). -/
 theorem card_le_sq_of_isIntervalGraph_one {V : Type*} [Fintype V] {G : SimpleGraph V}
     (hG : IsIntervalGraph G) {M : ℕ}
     (hH : HasNoHomogeneous (fun _ : Fin 1 => G) M) : Fintype.card V ≤ (M - 1) ^ 2 := by
@@ -504,16 +504,22 @@ theorem card_le_sq_of_isIntervalGraph_one {V : Type*} [Fintype V] {G : SimpleGra
     (Cslib.Combinatorics.ChordalAndPerfectGraphs.intervalGraph_chordal_perfect_atFree_and_separation
       G).left hG |>.right.left
   have hcard :=
-    (Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_isBergePerfect_iff_card_le G).mp hperf
+    (Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_isPerfect_iff_card_le G).mp hperf
       Finset.univ
-  have ⟨hω, hα, _⟩ :=
-    Cslib.Combinatorics.ChordalAndPerfectGraphs.inducedGraphInvariants_univ_eq_mathlib G
+  have hα_le : (G.induce ((Finset.univ : Finset V) : Set V)).indepNum ≤ G.indepNum := by
+    have hcompl : (G.induce ((Finset.univ : Finset V) : Set V))ᶜ =
+        Gᶜ.induce ((Finset.univ : Finset V) : Set V) := by
+      ext ⟨a, _⟩ ⟨b, _⟩
+      simp [SimpleGraph.compl_adj]
+    rw [← SimpleGraph.cliqueNum_compl, hcompl, ← SimpleGraph.cliqueNum_compl]
+    exact Gᶜ.cliqueNum_induce_le _
   obtain ⟨C, hC⟩ := G.exists_isNClique_cliqueNum
   obtain ⟨I, hI⟩ := G.exists_isNIndepSet_indepNum
-  rw [Finset.card_univ, hω, hα, ← hC.card_eq, ← hI.card_eq] at hcard
-  exact hcard.trans
-    ((Nat.mul_le_mul (hsub (Or.inl hC.isClique)) (hsub (Or.inr hI.isIndepSet))).trans_eq
-      (sq _).symm)
+  rw [Finset.card_univ] at hcard
+  exact hcard.trans <| (Nat.mul_le_mul (G.cliqueNum_induce_le _) hα_le).trans <| by
+    rw [← hC.card_eq, ← hI.card_eq]
+    exact (Nat.mul_le_mul (hsub (Or.inl hC.isClique)) (hsub (Or.inr hI.isIndepSet))).trans_eq
+      (sq _).symm
 
 private lemma sq_card_le_of_union_edges {V : Type*} [Fintype V] {t M : ℕ}
     (G : Fin t → SimpleGraph V) [∀ i, DecidableRel (G i).Adj] (hH : HasNoHomogeneous G M) :
