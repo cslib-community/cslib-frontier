@@ -184,7 +184,7 @@ theorem eval_eufCmaExperiment_unhashedRSAExistentialForger (desc : RSADesc)
 it picks `r`, asks for the signature `σ'` on the blinded message `m * r ^ e % N` and outputs
 `σ' / r`: one signing query. A message that is not a unit it signs itself, with
 `rsaNonUnitRoot`; this is the case the book leaves to the reader. -/
-def unhashedRSAUniversalForger (pk : RSAPublicKey) (m : Fin pk.N) (pick : ProbComp ℕ) :
+@[expose] def unhashedRSAUniversalForger (pk : RSAPublicKey) (m : Fin pk.N) (pick : ProbComp ℕ) :
     ProbOracleComp (fun _ : Fin pk.N => ℕ) (Fin pk.N × ℕ) :=
   if Nat.Coprime m pk.N then do
     let r ← ProbOracleComp.sample pick
