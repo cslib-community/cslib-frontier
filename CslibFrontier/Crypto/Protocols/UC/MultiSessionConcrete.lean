@@ -241,15 +241,9 @@ theorem composeFamily_dummy_indistinguishableWithin {m n : ℕ}
         (ucDummyGame (composeFamily ρ π))
         (ucGame (composeFamily ρ φ) (multiHybridSim S))
         ucWithinCalls
-        (fun κ qZ => ∑ j : Fin m, ε j κ (ucSessionHopBound m qZ (qρ κ) (qπ κ) (qφ κ) (qD κ))) := by
-  have ⟨hSD, hInd⟩ := pkgComposeHetFamily_dummy_indistinguishableWithin
+        (fun κ qZ => ∑ j : Fin m, ε j κ (ucSessionHopBound m qZ (qρ κ) (qπ κ) (qφ κ) (qD κ))) :=
+  pkgComposeHetFamily_dummy_indistinguishableWithin
     (multiReplyPkg m SubOut NR₁) (multiReplyPkg m SubOut NR₂) hρ hπ hφ hS h
-  rw [← multiHybridSim_eq_pkg] at hSD hInd
-  refine ⟨hSD, fun κ qZ test hZ => ?_⟩
-  change advantage (composeFamily ρ π) (composeFamily ρ φ) (dummyAdversary n _ _)
-      (multiHybridSim S) test.corrupted test.env κ test.aux ≤ _
-  rw [advantage_composeFamily_eq_pkgCompose]
-  exact hInd κ qZ test hZ
 
 /-- **Concrete untagged-interface multi-session general-adversary composition** (`composeFamily`).
 -/
@@ -664,7 +658,7 @@ private theorem eval_exec_composeMulti_orMultiHybrid (m : ℕ) (coin : ProbComp 
         liftMultiParty (NQ := RoutedNetQ 1 Unit Unit) (NR := RoutedNetR Bool Unit)
           ((List.finRange m).foldlM
             (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := by
-    dsimp only [absorbMultiHybrid, Machine.link, orMultiEnv]
+    dsimp only [absorbMultiHybrid, pkgAbsorbHetMultiHybrid, Machine.link, orMultiEnv]
     change (ProbOracleComp.sample (pure () : ProbComp Unit) >>= fun s : Unit =>
       Prod.fst <$> (routeCorrupt (∅ : Finset (Fin 1))
         (multiHybridWrap (orMultiHybrid m κ ∅))).runFrom
@@ -678,7 +672,7 @@ private theorem eval_exec_composeMulti_orMultiHybrid (m : ℕ) (coin : ProbComp 
         (fun b : Bool => (some b, ())) <$>
           ((List.finRange m).foldlM
             (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := rfl
-    erw [hstep, liftMultiParty_map]
+    erw [hstep, liftMultiParty, liftHetMultiParty_map]
     uc_norm [Option.getD_some]
   rw [habs_prog, Machine.eval_run_eq_bind_closeEval]
   have hinit :
