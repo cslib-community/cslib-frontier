@@ -8687,7 +8687,6 @@ public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint.Tuple
 public import CslibFrontier.Computability.Pebbling.HopcroftPaulValiant
 public import CslibFrontier.Foundations.Combinatorics.Expander.SlotGraph
 public import CslibFrontier.Foundations.MeasureTheory.Constructions.SimpleGraph
-public import CslibFrontier.Computability.Communication.NIH.MultiPartyProtocol
 public import CslibFrontier.MachineLearning.PACLearning.NoFreeLunch
 public import CslibFrontier.Foundations.Data.Rat.Rounding
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.LowerBounds
