@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Foundations.Data.Finset.OrderGlue
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
@@ -55,9 +56,6 @@ wrapper, validity bundle, and realizations here are original formalization infra
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapElemEnv.elemEntry_bounds`:
   places entry `(subIdx, outPos)` inside `[elemOff, elemEndBit)`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.card_filter_lt_orderEmbOfFin`,
-  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.count_true_take_of_iff`:
-  order-embedding prefix count and boolean indicator prefix-count combinatorics.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_initElem`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initElemProg_framedTriple`:
   uniform `Realizes .exact` and `Memory.FramedTriple` certificates establishing `ElemTabRep`.
@@ -166,20 +164,6 @@ theorem MinimapElemEnv.Valid.idBits_pos {env : MinimapElemEnv} {X fr : ℕ}
   have := hv.two_mul_nLeaf_le_uLeaf
   omega
 
-/-- Number of elements of `S` strictly preceding `S.orderEmbOfFin hS r` is `r.val`. -/
-theorem card_filter_lt_orderEmbOfFin {m k : ℕ} (S : Finset (Fin m)) (hS : S.card = k)
-    (r : Fin k) :
-    (S.filter fun x => x < S.orderEmbOfFin hS r).card = r.val := by
-  have h : (S.filter fun x => x < S.orderEmbOfFin hS r) =
-      (Finset.Iio r).map (S.orderEmbOfFin hS).toEmbedding := by
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_map, Finset.mem_Iio, RelEmbedding.coe_toEmbedding]
-    refine ⟨fun ⟨hx, hlt⟩ => ?_, fun ⟨j, hj, hjx⟩ =>
-      hjx ▸ ⟨S.orderEmbOfFin_mem hS j, (S.orderEmbOfFin hS).lt_iff_lt.2 hj⟩⟩
-    obtain ⟨j, rfl⟩ : x ∈ Set.range (S.orderEmbOfFin hS) := by rwa [S.range_orderEmbOfFin hS]
-    exact ⟨j, (S.orderEmbOfFin hS).lt_iff_lt.1 hlt, rfl⟩
-  rw [h, Finset.card_map, Fin.card_Iio]
-
 private theorem orderEmbOfFin_eq_of_card_filter_lt {m k : ℕ} (S : Finset (Fin m)) (hS : S.card = k)
     {x : Fin m} (hx : x ∈ S) {r : Fin k} (hcnt : (S.filter fun y => y < x).card = r.val) :
     S.orderEmbOfFin hS r = x := by
@@ -187,39 +171,17 @@ private theorem orderEmbOfFin_eq_of_card_filter_lt {m k : ℕ} (S : Finset (Fin 
   have hj_val : S.orderEmbOfFin hS j = x := by
     change ((S.orderIsoOfFin hS) j).val = x
     simp [j]
-  have h1 := card_filter_lt_orderEmbOfFin S hS j
+  have h1 := Finset.card_filter_lt_orderEmbOfFin S hS j
   rw [hj_val, hcnt] at h1
   exact (Fin.ext h1.symm) ▸ hj_val
-
-/-- Number of `true` entries in the `u`-prefix of a length-`m` boolean indicator list matching
-`S : Finset (Fin m)`. -/
-theorem count_true_take_of_iff {m u : ℕ} (S : Finset (Fin m)) (bs : List Bool)
-    (hlen : bs.length = m) (hmem : ∀ i : Fin m, bs.getD i.val false = true ↔ i ∈ S)
-    (hu : u ≤ m) :
-    (bs.take u).count true = (S.filter fun x : Fin m => x.val < u).card := by
-  have htake_len : (bs.take u).length = u := List.length_take_of_le (hlen ▸ hu)
-  rw [← Cslib.BitString.card_supportOfList_of_length htake_len,
-    ← Finset.card_map ⟨Fin.castLE hu, Fin.castLE_injective hu⟩]
-  congr 1
-  ext x
-  simp only [Finset.mem_map, Finset.mem_filter, Function.Embedding.coeFn_mk,
-    Cslib.BitString.mem_supportOfList, ← hmem]
-  constructor
-  · rintro ⟨i, hi, rfl⟩
-    refine ⟨?_, i.isLt⟩
-    simpa only [Fin.val_castLE, List.getD_eq_getElem?_getD, List.getElem?_take,
-      ite_eq_left i.isLt] using hi
-  · rintro ⟨hxS, hxu⟩
-    exact ⟨⟨x.val, hxu⟩,
-      by simpa only [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left hxu] using hxS,
-      Fin.ext rfl⟩
 
 private theorem count_true_take_unrank {U' n' subIdx u : ℕ} (hsub : subIdx < U'.choose n')
     (hu : u ≤ U') :
     let bs := Cslib.BitString.unrankCombination U' n' subIdx
     let S := (Cslib.BitString.subsetEquiv U' n').symm ⟨subIdx, hsub⟩
     (bs.take u).count true = (S.val.filter fun x : Fin U' => x.val < u).card :=
-  count_true_take_of_iff _ _ (Cslib.BitString.length_unrankCombination U' n' subIdx)
+  Cslib.BitString.count_true_take_of_iff _ _
+    (Cslib.BitString.length_unrankCombination U' n' subIdx)
     (fun i => by rw [Cslib.BitString.coe_subsetEquiv_symm ⟨subIdx, hsub⟩,
       Cslib.BitString.mem_supportOfList]) hu
 
