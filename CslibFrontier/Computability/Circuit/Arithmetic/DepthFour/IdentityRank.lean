@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Nilpotent
