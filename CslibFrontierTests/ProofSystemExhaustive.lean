@@ -27,35 +27,37 @@ example : Nonempty (ProofSystem encCNF UNSAT) :=
 /-- The pairs of Booleans whose first component is `true`. -/
 abbrev FirstTrue : Set (Bool × Bool) := {q | q.1 = true}
 
-/-- The complement of `FirstTrue` has the verifier that reads the first component and needs no
-certificate. -/
-theorem isVerifier_compl_firstTrue :
-    IsVerifier (encProd encBool encBool) 0 (fun x : (Bool × Bool) × List Bool => !x.1.1)
-      FirstTrueᶜ := by
-  intro q
-  simp [FirstTrue]
+/-- The witness set of the complement of `FirstTrue`: the pairs whose first component is `false`,
+with the empty witness. -/
+abbrev firstFalseWitnesses : Set ((Bool × Bool) × List Bool) := {x | x.1.1 = false ∧ x.2 = []}
 
-theorem polyTime_firstTrue_verifier :
-    ComputableInPolyTime (fun x : (Bool × Bool) × List Bool => !x.1.1)
-      (encProd (encProd encBool encBool) encBits) encBool := by
-  fun_prop
+theorem firstFalseWitnesses_mem_P :
+    firstFalseWitnesses ∈ P (encProd (encProd encBool encBool) encBits) :=
+  ⟨fun x => !x.1.1 && x.2.isEmpty, by fun_prop, fun x => by simp⟩
+
+theorem length_eq_of_mem_firstFalseWitnesses : ∀ x ∈ firstFalseWitnesses,
+    x.2.length = (0 : Polynomial ℕ).eval ((encProd encBool encBool) x.1).length :=
+  fun _ hx => by simp [hx.2]
+
+theorem image_fst_firstFalseWitnesses : Prod.fst '' firstFalseWitnesses = FirstTrueᶜ :=
+  Set.ext fun q => ⟨by rintro ⟨_, ⟨h, -⟩, rfl⟩; simp [h], fun h => ⟨(q, []), by simpa using h, rfl⟩⟩
 
 /-- The exhaustive proof system of `FirstTrue`, with default member `(true, true)`. -/
 noncomputable abbrev firstTrueSystem : ProofSystem (encProd encBool encBool) FirstTrue :=
-  ProofSystem.exhaustive (.pair .bool .bool) polyTime_firstTrue_verifier isVerifier_compl_firstTrue
-    (a₀ := (true, true)) rfl
+  ProofSystem.exhaustive (.pair .bool .bool) firstFalseWitnesses_mem_P
+    length_eq_of_mem_firstFalseWitnesses image_fst_firstFalseWitnesses (a₀ := (true, true)) rfl
 
 /-- Acceptance: the framed member `(true, false)` with `2 ^ 0` padding bits proves itself. -/
 example : firstTrueSystem (delimit (encProd encBool encBool (true, false)) ++ [false]) =
     (true, false) := by
   simpa using ProofSystem.exhaustive_delimit_append_replicate (.pair .bool .bool)
-    polyTime_firstTrue_verifier isVerifier_compl_firstTrue (a₀ := (true, true)) rfl
-    (a := (true, false)) rfl
+    firstFalseWitnesses_mem_P length_eq_of_mem_firstFalseWitnesses image_fst_firstFalseWitnesses
+    (a₀ := (true, true)) rfl (a := (true, false)) rfl
 
 /-- Fallback: the framed non-member `(false, false)` proves the default member `(true, true)`. -/
 example : firstTrueSystem (delimit (encProd encBool encBool (false, false)) ++ [false]) =
     (true, true) :=
-  ProofSystem.exhaustive_eq_of_notMem _ _ _ _ (by
+  ProofSystem.exhaustive_eq_of_notMem _ _ _ _ _ (by
     rw [ProofSystem.verifierInstance, undelimit_delimit_append, Decoder.decode_enc]
     decide)
 

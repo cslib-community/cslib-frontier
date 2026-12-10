@@ -818,7 +818,8 @@ theorem exists_bipartiteGraph_projDim_zmodTwo_ge {N : ℕ} (hN : 8 ≤ N) :
   have hexp_lt : 2 * N * (D * D) < N * N := by
     have hD2 : D * D ≤ (N - 1) / 2 := Nat.sqrt_le ((N - 1) / 2)
     have h2D2_1 : 2 * (D * D) + 1 ≤ N := by omega
-    nlinarith
+    have hmul : 2 * N * (D * D) = N * (2 * (D * D)) := by ring
+    exact hmul ▸ Nat.mul_lt_mul_of_pos_left (by omega) (by omega)
   exact not_lt_of_ge hcard_le (Nat.pow_lt_pow_right (by decide) hexp_lt)
 
 end Cslib
@@ -1755,44 +1756,42 @@ private theorem exists_selfDual_effOrRoot {n m : ℕ}
       (∀ j b, root = Sum.inr (j, b) →
         (C.program.lines j).op ≠ .not ∧ C.program.depthsWith Unbounded.andOrCost j ≤ 3 ∧
         isEffOrOp (C.program.lines j).op b = true) := by
-  let p := C.program
-  have houtD : p.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ 3 :=
+  have houtD : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ 3 :=
     (C.wireDepthsWith_outputs_le_depthWith Unbounded.andOrCost 0).trans hdepth
-  cases hsn : stripNot p (C.outputs 0) true with
-  | inl lit =>
-    refine ⟨false, Sum.inl lit, fun u v => ?_, fun _ _ hc => by cases hc⟩
-    have hev := eval_stripNot p (inp false u v) (C.outputs 0) true
-    rw [hsn] at hev
-    have htr : p.trace Unbounded.interpretation (inp false u v) (C.outputs 0) = A u v := by
+  have hev_false {r} (hr : stripNot C.program (C.outputs 0) true = r) :
+      ∀ u v, evalStripped C.program (inp false u v) r = A u v := fun u v => by
+    have hev := hr ▸ eval_stripNot C.program (inp false u v) (C.outputs 0) true
+    have htr :
+        C.program.trace Unbounded.interpretation (inp false u v) (C.outputs 0) = A u v := by
       simpa only [Circuit.eval, Function.comp_apply, Bool.false_bne] using hcomp false u v
-    simpa [htr] using hev
+    simpa only [htr, beq_true] using hev
+  cases hsn : stripNot C.program (C.outputs 0) true with
+  | inl lit => exact ⟨false, Sum.inl lit, hev_false hsn, fun _ _ hc => nomatch hc⟩
   | inr jb =>
     rcases jb with ⟨j₀, b₀⟩
-    obtain ⟨hne₀, hd₀, _⟩ := stripNot_gate_props p _ _ hsn
-    by_cases hor₀ : isEffOrOp (p.lines j₀).op b₀ = true
-    · refine ⟨false, Sum.inr (j₀, b₀), fun u v => ?_, fun j b hc => ?_⟩
-      · have hev := eval_stripNot p (inp false u v) (C.outputs 0) true
-        rw [hsn] at hev
-        have htr : p.trace Unbounded.interpretation (inp false u v) (C.outputs 0) = A u v := by
-          simpa only [Circuit.eval, Function.comp_apply, Bool.false_bne] using hcomp false u v
-        simpa [htr] using hev
-      · simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
-        rcases hc with ⟨rfl, rfl⟩
-        exact ⟨hne₀, hd₀.trans houtD, hor₀⟩
-    · have hor_flip : isEffOrOp (p.lines j₀).op (!b₀) = true := by
-        cases hop : (p.lines j₀).op <;> simp_all [isEffOrOp]
-      refine ⟨true, Sum.inr (j₀, !b₀), fun u v => ?_, fun j b hc => ?_⟩
-      · have hev := eval_stripNot p (inp true u v) (C.outputs 0) true
-        rw [hsn] at hev
-        have htr : p.trace Unbounded.interpretation (inp true u v) (C.outputs 0) = !A u v := by
+    obtain ⟨hne₀, hd₀, _⟩ := stripNot_gate_props C.program _ _ hsn
+    have hprop_inr (b' : Bool) (hor : isEffOrOp (C.program.lines j₀).op b' = true) :
+        ∀ j b, (Sum.inr (j₀, b') : (Fin n × Bool) ⊕ (Fin C.size × Bool)) = Sum.inr (j, b) →
+          (C.program.lines j).op ≠ .not ∧ C.program.depthsWith Unbounded.andOrCost j ≤ 3 ∧
+          isEffOrOp (C.program.lines j).op b = true := fun j b hc => by
+      simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
+      rcases hc with ⟨rfl, rfl⟩
+      exact ⟨hne₀, hd₀.trans houtD, hor⟩
+    by_cases hor₀ : isEffOrOp (C.program.lines j₀).op b₀ = true
+    · exact ⟨false, Sum.inr (j₀, b₀), hev_false hsn, hprop_inr b₀ hor₀⟩
+    · have hor_flip : isEffOrOp (C.program.lines j₀).op (!b₀) = true := by
+        cases hop : (C.program.lines j₀).op <;> simp_all [isEffOrOp]
+      have hev_true :
+          ∀ u v, evalStripped C.program (inp true u v) (Sum.inr (j₀, !b₀)) = A u v := fun u v => by
+        have hev := hsn ▸ eval_stripNot C.program (inp true u v) (C.outputs 0) true
+        have htr :
+            C.program.trace Unbounded.interpretation (inp true u v) (C.outputs 0) = !A u v := by
           simpa only [Circuit.eval, Function.comp_apply, Bool.true_bne] using hcomp true u v
-        simp only [evalStripped, htr] at hev ⊢
+        simp only [evalStripped, htr, beq_true] at hev ⊢
         revert hev
-        cases p.eval Unbounded.interpretation (inp true u v) j₀ <;>
+        cases C.program.eval Unbounded.interpretation (inp true u v) j₀ <;>
           cases b₀ <;> cases A u v <;> decide
-      · simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
-        rcases hc with ⟨rfl, rfl⟩
-        exact ⟨hne₀, hd₀.trans houtD, hor_flip⟩
+      exact ⟨true, Sum.inr (j₀, !b₀), hev_true, hprop_inr (!b₀) hor_flip⟩
 
 /-- Any depth-`≤ 2` effective `AND` gate in an `S`-gate unbounded circuit evaluates equivalently to
 a conjunction of at most `S + 2` co-biclique clauses on `(u, v)`. -/
@@ -1946,7 +1945,10 @@ private theorem exists_starTerm_of_depthOne_effOr_leaves {n S m : ℕ}
        colSet := {v | ∃ it : {it // it ∈ leaves ∧ isDepthOneEffOrLeaf p it}, v ∈ (clA it).colSet} }]
   refine ⟨if Nonempty {it // it ∈ leaves ∧ isDepthOneEffOrLeaf p it} then [singleA] else [],
     ?_, fun u v => ?_⟩
-  · split_ifs <;> simp [singleA]
+  · split_ifs
+    · simp only [singleA, List.map_cons, List.map_nil, List.length_cons, List.length_nil,
+        List.sum_cons, List.sum_nil, add_zero, le_refl]
+    · simp only [List.map_nil, List.sum_nil, Nat.zero_le]
   · constructor
     · rintro ⟨t, ht, hall⟩
       by_cases hne : Nonempty {it // it ∈ leaves ∧ isDepthOneEffOrLeaf p it}
@@ -1959,7 +1961,7 @@ private theorem exists_starTerm_of_depthOne_effOr_leaves {n S m : ℕ}
         nomatch ht
     · rintro ⟨item, hmem, hA, hev⟩
       have hne : Nonempty {it // it ∈ leaves ∧ isDepthOneEffOrLeaf p it} := ⟨⟨item, hmem, hA⟩⟩
-      refine ⟨singleA, by simp [hne], fun c hc => ?_⟩
+      refine ⟨singleA, by simp only [hne, ↓reduceIte, List.mem_singleton], fun c hc => ?_⟩
       simp only [singleA, List.mem_singleton] at hc
       subst hc
       rcases (hclA ⟨item, hmem, hA⟩ u v).mp hev with hl | hr
@@ -2158,7 +2160,9 @@ private theorem starCoverCost_exp_to_circuitSize_gt {c : ℝ} {n s : ℕ} (hc : 
     linarith
   have h3m_ge_n : (n : ℝ) ≤ 3 * (((n - 1) / 2 : ℕ) : ℝ) := by
     exact_mod_cast (by omega : n ≤ 3 * ((n - 1) / 2))
-  have hcm_ge : (c / 3) * (n : ℝ) ≤ c * (((n - 1) / 2 : ℕ) : ℝ) := by nlinarith
+  have hcm_ge : (c / 3) * (n : ℝ) ≤ c * (((n - 1) / 2 : ℕ) : ℝ) := by
+    have := mul_le_mul_of_nonneg_left h3m_ge_n hc.le
+    linarith
   have hpow_lt : 9 * (2 : ℝ) ^ ((c / 4) * (n : ℝ)) <
       (2 : ℝ) ^ (c * (((n - 1) / 2 : ℕ) : ℝ)) := by
     have hpos : (0 : ℝ) < (2 : ℝ) ^ ((c / 4) * (n : ℝ)) :=
@@ -2718,7 +2722,7 @@ theorem notMem_NC_one_of_bipartiteProjDim (K : Type*) [DivisionRing K]
       hsplit_eq ▸ bipartiteProjDim_le_branchingProgram_size_add_one K bp
     have h2log : 2 ^ (Nat.log 2 (2 * m) + 1) ≤ m ^ 3 := by
       have h1 : 2 ^ Nat.log 2 (2 * m) ≤ 2 * m := Nat.pow_log_le_self 2 (by omega)
-      have hm2 : 4 ≤ m * m := by nlinarith
+      have hm2 : 4 ≤ m * m := Nat.mul_le_mul (by omega : 2 ≤ m) (by omega : 2 ≤ m)
       calc 2 ^ (Nat.log 2 (2 * m) + 1) = 2 * 2 ^ Nat.log 2 (2 * m) := pow_succ' 2 _
         _ ≤ 4 * m := by omega
         _ ≤ (m * m) * m := Nat.mul_le_mul_right m hm2
@@ -2738,7 +2742,8 @@ theorem notMem_NC_one_of_bipartiteProjDim (K : Type*) [DivisionRing K]
             have hm3 : 64 ≤ m ^ 3 :=
               (by decide : 64 ≤ 4 ^ 3).trans (Nat.pow_le_pow_left hm4 3)
             have hmc_pos : 1 ≤ m ^ (3 * c) := Nat.one_le_pow _ _ (by omega)
-            nlinarith
+            have h6 : 6 * m ^ (3 * c) + 1 ≤ 7 * m ^ (3 * c) := by omega
+            exact h6.trans (Nat.mul_le_mul_right _ (by omega))
         _ = m ^ (3 * c + 3) := by rw [← pow_add, add_comm]
     have hfinal : Cslib.bipartiteProjDim K (G m) ≤ m ^ k_exp :=
       hpd_le.trans ((Nat.add_le_add_right hbp_sz 1).trans hpow_le)

@@ -62,8 +62,9 @@ pure-algebraic formalization built directly on Mathlib's `MvPolynomial.zeroLocus
      of all orderings extending a preordering and Artin's total-positivity sum-of-squares theorem.
    * `rat_and_ratFunc_artin_positivity`: unique ordering and Lagrange 4-squares characterization on
      `ℚ`, together with `IsSemireal (RatFunc ℚ)` and separating orderings on `RatFunc ℚ`.
-   * `isRealClosed_unique_isOrdering`: unique ordering `Subsemiring.sumSq R` (all squares) on every
-     real-closed field `R`.
+   * `isRealClosed_unique_isOrdering` & `isRealClosed_exists_linearOrder`: unique ordering
+     `Subsemiring.sumSq R` (all squares) on every real-closed field `R`, and the induced canonical
+     strictly ordered ring structure (`0 ≤ x ↔ IsSquare x`).
    * `isAlgClosed_quadraticAlgebra_neg_one`: Euler–Lagrange–Artin–Schreier theorem that
      `QuadraticAlgebra R (-1) 0` is algebraically closed whenever `IsRealClosed R`.
    * `isRealClosed_polynomial_ivt_and_rolle`: purely algebraic polynomial Intermediate Value and
@@ -841,6 +842,21 @@ theorem isRealClosed_unique_isOrdering (R : Type u) [Field R] [IsRealClosed R] :
     exact ha0 ▸ (Subsemiring.sumSq R).zero_mem
 
 
+/-- Every real-closed field `R` (`IsRealClosed R`) carries a canonical linear order making it a
+strictly ordered ring (`0 ≤ x ↔ IsSquare x`). -/
+theorem isRealClosed_exists_linearOrder (R : Type u) [Field R] [IsRealClosed R] :
+    ∃ (instLO : LinearOrder R),
+      let _ : LinearOrder R := instLO
+      IsStrictOrderedRing R ∧ ∀ x : R, 0 ≤ x ↔ IsSquare x := by
+  have hord : (Subsemiring.sumSq R).IsOrdering := (isRealClosed_unique_isOrdering R).left
+  let _ : DecidablePred (· ∈ (Subsemiring.sumSq R).toAddSubmonoid) := Classical.decPred _
+  let instLO : LinearOrder R :=
+    LinearOrder.ofAddSubmonoid hord.isPreordering.isPointed hord.isSpanning
+  let _ : LinearOrder R := instLO
+  have _ : IsOrderedRing R := IsOrderedRing.ofSubsemiring hord.isPreordering.isPointed
+  have _ : IsStrictOrderedRing R := IsOrderedRing.toIsStrictOrderedRing R
+  exact ⟨instLO, inferInstance, fun _ => IsRealClosed.nonneg_iff_isSquare⟩
+
 /-- Every element of `QuadraticAlgebra R (-1) 0` has a square root when `IsRealClosed R`. -/
 private theorem exists_sq_eq_quadraticAlgebra_neg_one {R : Type u} [Field R] [IsRealClosed R] :
     letI : Fact (¬ IsSquare (-1 : R)) :=
@@ -848,14 +864,11 @@ private theorem exists_sq_eq_quadraticAlgebra_neg_one {R : Type u} [Field R] [Is
     ∀ z : QuadraticAlgebra R (-1) 0, ∃ w : QuadraticAlgebra R (-1) 0, w ^ 2 = z := by
   let _ : Fact (¬ IsSquare (-1 : R)) :=
     ⟨fun h => IsSemireal.not_isSumSq_neg_one R h.isSumSq⟩
-  have hord : (Subsemiring.sumSq R).IsOrdering := (isRealClosed_unique_isOrdering R).left
-  let _ : DecidablePred (· ∈ (Subsemiring.sumSq R).toAddSubmonoid) := Classical.decPred _
-  let _ : LinearOrder R :=
-    LinearOrder.ofAddSubmonoid hord.isPreordering.isPointed hord.isSpanning
-  have _ : IsOrderedRing R := IsOrderedRing.ofSubsemiring hord.isPreordering.isPointed
-  have _ : IsStrictOrderedRing R := IsOrderedRing.toIsStrictOrderedRing R
+  obtain ⟨instLO, instSOR, h0le⟩ := isRealClosed_exists_linearOrder R
+  let _ : LinearOrder R := instLO
+  let _ : IsStrictOrderedRing R := instSOR
   have hsq_pos : ∀ x : R, 0 ≤ x → ∃ t : R, 0 ≤ t ∧ t ^ 2 = x := fun x hx => by
-    obtain ⟨t, ht⟩ := IsRealClosed.nonneg_iff_isSquare.mp hx
+    obtain ⟨t, ht⟩ := (h0le x).mp hx
     rcases le_total 0 t with ht0 | ht0
     · exact ⟨t, ht0, by rw [sq, ht]⟩
     · exact ⟨-t, by linarith, by rw [sq, neg_mul_neg, ht]⟩

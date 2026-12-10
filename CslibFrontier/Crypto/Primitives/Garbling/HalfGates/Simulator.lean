@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -358,12 +359,10 @@ private theorem simFn_eq (k : ℕ) (f : ConventionalCircuit) (coins : List Bool)
           (fun g => (f.gateList.getD g (0, 0, [])).2.1)
           (fun g _ _ i => simRow k f.n coins ((f.gateList.getD g (0, 0, [])).2.2.getD 3 false)
             ((f.gateList.take g).countP fun gate => gate.2.2.getD 3 false) i)) := by
-  have hgate (g : Fin f.q) : f.gateList.getD g (0, 0, []) = (f.A g, f.B g,
-      [f.G g false false, f.G g false true, f.G g true false, f.G g true true]) := by
-    simp [ConventionalCircuit.gateList, List.getD_eq_getElem?_getD]
   rw [ConventionalCircuit.length_gateList, PointPermute.bodyWith_eq_ofFn f.A f.B
-    (fun g i => simRow k f.n coins (f.G g true true) (andRank f g) i) (fun g => by rw [hgate])
-    (fun g => by rw [hgate]) (fun g i => by rw [hgate, ← andRank_eq_gateList]; rfl)]
+    (fun g i => simRow k f.n coins (f.G g true true) (andRank f g) i)
+    (fun g => by rw [gateList_getD]) (fun g => by rw [gateList_getD])
+    (fun g i => by rw [gateList_getD, ← andRank_eq_gateList]; rfl)]
   congr 2
   refine congrArg List.flatten (congrArg List.ofFn (funext fun g => ?_))
   simp only [simGateWord, simRow, List.ofFn_succ, List.ofFn_zero, List.flatten_cons,

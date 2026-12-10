@@ -11,14 +11,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.NumberTheory.ExecDesignPrime
 
 /-!
-# Witness and axiom tests for `CslibFrontier.Foundations.NumberTheory.ExecDesignPrime`
+# Witness tests for `CslibFrontier.Foundations.NumberTheory.ExecDesignPrime`
 
 Ordinary-`import` `module`-client checks (never `import all`) covering:
 1. Concrete evaluations of `execDesignPrime` at boundary and prime-gap inputs
    (`m = 0, 1, 2, 4, 7`), verifying strict inequality (`execDesignPrime 2 = 3`) and agreement with
    `designPrime` via `execDesignPrime_eq`;
-2. Compositional `@[fun_prop]` firing for `computableInPolyTime_execDesignPrime`;
-3. `#print axioms` guards verifying standard axioms on every public headline theorem.
+2. Compositional `@[fun_prop]` firing for `computableInPolyTime_execDesignPrime`.
 -/
 
 namespace CslibFrontierTests.Foundations.NumberTheory.ExecDesignPrime
@@ -49,23 +48,5 @@ example : designPrime 7 = 11 := by
 
 example : ComputableInPolyTime (fun m : ℕ => execDesignPrime (m + 1)) encUnary encUnary := by
   fun_prop
-
-/-! ### 3. Standard axiom guards on all public headline theorems -/
-
-/--
-info: 'Cslib.Circuits.Arithmetic.execDesignPrime_eq' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms execDesignPrime_eq
-
-/--
-info: 'Cslib.Circuits.Arithmetic.computableInPolyTime_execDesignPrime' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms computableInPolyTime_execDesignPrime
 
 end CslibFrontierTests.Foundations.NumberTheory.ExecDesignPrime

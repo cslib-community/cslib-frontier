@@ -61,7 +61,8 @@ evaluator follows every fixed point of the typed evaluation round
 
 * `Cslib.Crypto.Garbling.FreeXOR.isXorGate`, `freeCircuit`: XOR-gate flags on conventional circuits.
 * `Cslib.Crypto.Garbling.FreeXOR.simPropWords`, `simBaseLabels`: topology-and-flag label
-  propagation via `GateGadget.topoFold`, shared with the simulator and reduction.
+  propagation via `GateGadget.topoFold` (`simPropWords` is used by the simulator; `simBaseLabels`
+  is shared with the simulator and reduction).
 * `Cslib.Crypto.Garbling.FreeXOR.gadget`: the Free-XOR `GateGadget.WordGadget`.
 * `Cslib.Crypto.Garbling.FreeXOR.scheme`: Free-XOR garbling as a garbling scheme.
 * `Cslib.Crypto.Garbling.FreeXOR.encodeFn`, `Cslib.Crypto.Garbling.FreeXOR.encodeGarbled`: the

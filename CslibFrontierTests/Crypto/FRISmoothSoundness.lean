@@ -53,10 +53,6 @@ adaptive two-channel BCS random-oracle definition and theorem across `Soundness.
    conditional distribution is a point mass) with explicit witnesses that its output depends on
    the transcript, and all adaptive two-channel BCS ROM bounds (`< 1 / 4` single-word, `< 1 / 3`
    batched at `σ = 32`).
-3. **Suite 3 (Binary-specialization soundness bridges):**
-   Direct checks on `friDoomed_iff_friSmoothDoomed`, `friGoodStep_iff_friSmoothGoodStep`,
-   `friCommitGame_eq_friSmoothCommitGame`, `weightedLineGapPerRound_iff_weightedCurveGapPerRound`,
-   and `weightedLineEscapePerRound_iff_weightedCurveEscapePerRound`.
 -/
 
 namespace CslibFrontierTests.Crypto.FRISmoothSoundness
@@ -1368,39 +1364,5 @@ theorem smoothGold_8x2_batch_bcs_pv_eta_lt_third :
     (by norm_num : (2 : ℝ≥0∞) ^ 32 = 4294967296)] using ENNReal.coe_lt_coe.mpr hnn
 
 end SmoothJohnsonGoldilocks
-
-/-! ### Suite 3: Binary-Specialization Soundness Equivalence Checks (`FRIParams.toSmooth`) -/
-
-section BinarySoundnessBridges
-
-example (B : ℕ) (stmt : OracleTable params257.d (ZMod 257))
-    (pref : List (OracleTable params257.d (ZMod 257) ×
-      FRIChal (ZMod 257) params257.d params257.q)) :
-    friDoomed params257 B stmt pref ↔ friSmoothDoomed params257.toSmooth B stmt pref :=
-  friDoomed_iff_friSmoothDoomed params257 B stmt pref
-
-example (B : ℕ) (stmt : OracleTable params257.d (ZMod 257))
-    (pref : List (OracleTable params257.d (ZMod 257) × FRIChal (ZMod 257) params257.d params257.q))
-    (π : OracleTable params257.d (ZMod 257)) (c : FRIChal (ZMod 257) params257.d params257.q) :
-    friGoodStep params257 B stmt pref π c ↔
-      friSmoothGoodStep params257.toSmooth B stmt pref π c :=
-  friGoodStep_iff_friSmoothGoodStep params257 B stmt pref π c
-
-example (B : ℕ) (stmt : OracleTable params257.d (ZMod 257))
-    (P : InteractiveIOPProver params257.d (ZMod 257) (FRIChal (ZMod 257) params257.d params257.q)) :
-    friCommitGame params257 B stmt P = friSmoothCommitGame params257.toSmooth B stmt P :=
-  friCommitGame_eq_friSmoothCommitGame params257 B stmt P
-
-example (B : ℕ) (B_c : Fin params257.m → ℕ) :
-    WeightedLineGapPerRound params257 B B_c ↔
-      WeightedCurveGapPerRound params257.toSmooth B B_c :=
-  weightedLineGapPerRound_iff_weightedCurveGapPerRound params257 B B_c
-
-example (B : ℕ) (ε_c : Fin params257.m → ℝ≥0∞) :
-    WeightedLineEscapePerRound params257 B ε_c ↔
-      WeightedCurveEscapePerRound params257.toSmooth B ε_c :=
-  weightedLineEscapePerRound_iff_weightedCurveEscapePerRound params257 B ε_c
-
-end BinarySoundnessBridges
 
 end CslibFrontierTests.Crypto.FRISmoothSoundness

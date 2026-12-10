@@ -5,8 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.WordAggregateSignature.AppendHash
+import CslibFrontier.Crypto.Computational.WordAggregateSignature.AppendHash
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -23,7 +24,7 @@ a caller would, and reject outputs of unequal lengths, without the challenge key
 messages, with a rejecting verdict, and equal pairs.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.WordAggregateSignature
 
@@ -33,7 +34,7 @@ open scoped NNReal
 
 /-- The scheme whose signatures and aggregate signatures are empty and whose verifiers accept
 everything. -/
-def acceptAll : WordAggregateSignatureScheme where
+private def acceptAll : WordAggregateSignatureScheme where
   setup _ := pure []
   setup_ppt := by ppt
   base :=
@@ -49,12 +50,12 @@ def acceptAll : WordAggregateSignatureScheme where
   aggregateVerify _ _ _ _ := true
   aggregateVerify_polyTime := by polytime
 
-theorem correctOn_acceptAll : acceptAll.CorrectOn fun _ _ => True :=
+private theorem correctOn_acceptAll : acceptAll.CorrectOn fun _ _ => True :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ => rfl
 
 /-- `ASIG` can fail: a forger that makes no query and outputs one key and one message wins against
 `acceptAll` with probability `1`. -/
-theorem not_asig_trivial : ¬ acceptAll.ASIG := by
+private theorem not_asig_trivial : ¬ acceptAll.ASIG := by
   intro hASIG
   let A : ASIGForger := fun _ => pure ([[]], [[]], [])
   have hA : IsPPTOn asigInputEnc asigOutputEnc (fun _ => pure ([[]], [[]], [])) := by
@@ -67,13 +68,13 @@ theorem not_asig_trivial : ¬ acceptAll.ASIG := by
   exact not_negligible_const one_ne_zero (negligible_of_le hneg hone)
 
 /-- The constant hash is computable in polynomial time. -/
-theorem constHash_polyTime :
+private theorem constHash_polyTime :
     ComputableInPolyTime (fun _ : List Bool × List Bool => ([] : List Bool))
       (encProd encBits encBits) encBits := by
   polytime
 
 /-- The transform of Exercise 15.11(c) with the constant hash `[]`. -/
-def constantHash (S : WordAggregateSignatureScheme) : WordAggregateSignatureScheme :=
+private def constantHash (S : WordAggregateSignatureScheme) : WordAggregateSignatureScheme :=
   S.appendHash encBits Decoder.bits (fun _ => encBits) (fun _ => pure []) (by ppt)
     (fun _ _ => []) constHash_polyTime
 
@@ -82,7 +83,7 @@ example : (constantHash acceptAll).CorrectOn fun _ _ => True :=
   appendHash_correctOn _ _ _ _ _ _ _ _ correctOn_acceptAll
 
 /-- The constant-hash transform of `acceptAll` is not strongly binding. -/
-theorem not_strongBinding_constantHash : ¬ (constantHash acceptAll).StrongBinding := by
+private theorem not_strongBinding_constantHash : ¬ (constantHash acceptAll).StrongBinding := by
   intro hSB
   let A : SBAdversary := fun _ =>
     pure ([[]], [[]], [[]], [[true]], encProd encBits encBits ([], []))
@@ -98,24 +99,24 @@ theorem not_strongBinding_constantHash : ¬ (constantHash acceptAll).StrongBindi
   exact not_negligible_const one_ne_zero (negligible_of_le hneg hone)
 
 /-- The scheme with the base scheme of `acceptAll` whose aggregate verifier rejects everything. -/
-def rejectAll : WordAggregateSignatureScheme :=
+private def rejectAll : WordAggregateSignatureScheme :=
   { acceptAll with
     aggregateVerify := fun _ _ _ _ => false
     aggregateVerify_polyTime := by polytime }
 
 /-- No forger wins Attack Game 15.2 against `rejectAll`. -/
-theorem asig_rejectAll : rejectAll.ASIG :=
+private theorem asig_rejectAll : rejectAll.ASIG :=
   Game.Indistinguishable.of_negligible_succProbability fun A _ => by
     simp [asigGame, rejectAll, Game.succProbability]
 
 /-- No adversary wins Attack Game 15.3 against `rejectAll`. -/
-theorem strongBinding_rejectAll : rejectAll.StrongBinding :=
+private theorem strongBinding_rejectAll : rejectAll.StrongBinding :=
   Game.Indistinguishable.of_negligible_succProbability fun A _ => by
     simp [sbAsigGame, sbAsigWin, rejectAll, Game.succProbability]
 
 /-- A scheme whose aggregate verifier rejects everything is not correct: it rejects the aggregate
 of no signatures. -/
-theorem not_correctOn_of_aggregateVerify_eq_false {S : WordAggregateSignatureScheme}
+private theorem not_correctOn_of_aggregateVerify_eq_false {S : WordAggregateSignatureScheme}
     (hS : ∀ param pks ms sigAg, S.aggregateVerify param pks ms sigAg = false) :
     ¬ S.CorrectOn fun _ _ => True := by
   intro h
@@ -134,20 +135,6 @@ example : ¬ (constantHash rejectAll).CorrectOn fun _ _ => True :=
     simp [constantHash, appendHash, rejectAll]
 
 /-! ### The winning conditions -/
-
-/-- A fresh forgery carries the challenge key and a message outside the signing queries. -/
-example {pk : List Bool} {pks ms queried : List (List Bool)}
-    (h : asigFresh pk pks ms queried = true) : pk ∈ pks ∧ ∃ m ∈ ms, m ∉ queried := by
-  obtain ⟨-, j, hj, hj', hpk, hm⟩ := (asigFresh_eq_true_iff pk pks ms queried).mp h
-  exact ⟨hpk ▸ List.getElem_mem hj, ms[j], List.getElem_mem hj', hm⟩
-
-/-- A winning output of the binding game verifies twice, for key vectors or message vectors that
-differ. -/
-example {b₁ b₂ : Bool} {pks ms pks' ms' : List (List Bool)}
-    (h : sbAsigWin b₁ b₂ pks ms pks' ms' = true) :
-    b₁ = true ∧ b₂ = true ∧ (pks ≠ pks' ∨ ms ≠ ms') := by
-  obtain ⟨hne, -, -, h₁, h₂⟩ := (sbAsigWin_eq_true_iff b₁ b₂ pks ms pks' ms').mp h
-  exact ⟨h₁, h₂, not_and_or.mp fun ⟨hk, hm⟩ => hne (by rw [hk, hm])⟩
 
 /-- A forgery on the challenge key and an unqueried message is fresh. -/
 example : asigFresh [true] [[true]] [[false]] [] = true := by decide

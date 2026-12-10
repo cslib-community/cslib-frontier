@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sum
@@ -562,18 +563,11 @@ private theorem exists_poly_bound_cleanCard (k cardState d : ℕ) (p : Polynomia
   have h3pow (n : ℕ) :
       3 ^ (k * (2 * (d * (Nat.log2 n + 1)) + 1)) ≤
         2 ^ (2 * k * (2 * d + 1)) * (n + 1) ^ (4 * k * d) := by
-    have hlog : 2 ^ Nat.log2 n ≤ n + 1 := by
-      rcases eq_or_ne n 0 with rfl | hn
-      · simp
-      · exact (Nat.log2_self_le hn).trans (Nat.le_succ n)
-    calc 3 ^ (k * (2 * (d * (Nat.log2 n + 1)) + 1))
-        ≤ 4 ^ (k * (2 * (d * (Nat.log2 n + 1)) + 1)) := Nat.pow_le_pow_left (by decide) _
-      _ = 2 ^ (2 * (k * (2 * (d * (Nat.log2 n + 1)) + 1))) := by
-          rw [show (4 : ℕ) = 2 ^ 2 by rfl, ← Nat.pow_mul]
-      _ = 2 ^ (2 * k * (2 * d + 1)) * (2 ^ Nat.log2 n) ^ (4 * k * d) := by
-          rw [← Nat.pow_mul, ← Nat.pow_add]; congr 1; ring
-      _ ≤ 2 ^ (2 * k * (2 * d + 1)) * (n + 1) ^ (4 * k * d) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog _)
+    have : 2 * (k * (2 * (d * (Nat.log 2 n + 1)) + 1)) =
+        2 * k * (2 * d + 1) + Nat.log 2 n * (4 * k * d) := by ring
+    have : Nat.log 2 n * (4 * k * d) ≤ Nat.log 2 (n + 1) * (4 * k * d) :=
+      Nat.mul_le_mul_right _ (by nat_log)
+    nat_log
   have h2s (n : ℕ) : 2 * (d * (Nat.log2 n + 1)) + 1 ≤ (2 * d + 1) * (n + 1) := by
     have : Nat.log2 n ≤ n := Nat.log2_le_self n
     nlinarith

@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.ENat.Lattice
 import CslibFrontier.Foundations.Data.List.Blocks
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
-public import Mathlib.Data.ENat.Lattice
 
 /-!
 # Steiner tree in graphs: the metric completion and the Kou–Markowsky–Berman heuristic
@@ -155,6 +155,7 @@ theorem metricCompletion_symm (u v : V) :
   refine le_antisymm ?_ ?_ <;>
     exact le_iInf fun p => (metricCompletion_le p.reverse).trans_eq (by rw [walkWeight_reverse])
 
+/-- The metric completion is `⊤` iff there is no walk between `u` and `v`. -/
 theorem metricCompletion_eq_top_iff {u v : V} :
     metricCompletion w G u v = ⊤ ↔ ¬ G.Reachable u v := by
   simp [metricCompletion, Reachable, isEmpty_iff]
@@ -231,12 +232,13 @@ theorem le_graphSteinerOpt_iff {R : List V} {c : ℕ∞} :
     c ≤ graphSteinerOpt w G R ↔ ∀ F, IsSteinerSubgraph G R F → c ≤ F.sum w :=
   le_iInf₂_iff
 
+/-- The graph Steiner optimum is `⊤` iff no Steiner subgraph exists. -/
 theorem graphSteinerOpt_eq_top_iff {R : List V} :
     graphSteinerOpt w G R = ⊤ ↔ ¬ ∃ F, IsSteinerSubgraph G R F := by
   simp [graphSteinerOpt]
 
 /-- Whenever a Steiner subgraph exists, the optimum is attained by some Steiner subgraph. -/
-theorem exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w : Sym2 V → ℕ) {R : List V}
+theorem exists_isSteinerSubgraph_sum_eq_graphSteinerOpt {R : List V}
     (h : ∃ F, IsSteinerSubgraph G R F) :
     ∃ F, IsSteinerSubgraph G R F ∧ (↑(F.sum w) : ℕ∞) = graphSteinerOpt w G R := by
   have : Nonempty {F : Finset (Sym2 V) // IsSteinerSubgraph G R F} :=
@@ -371,7 +373,7 @@ theorem sum_kmbEdges_le_two_mul {P : ∀ u v : V, G.Walk u v} (hP : IsShortestWa
 theorem sum_kmbEdges_le_two_mul_graphSteinerOpt {P : ∀ u v : V, G.Walk u v}
     (hP : IsShortestWalkOracle w G P) (R : List V) :
     (↑((kmbEdges w P R).sum w) : ℕ∞) ≤ 2 * graphSteinerOpt w G R := by
-  obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt w
+  obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := w)
     ⟨_, isSteinerSubgraph_kmbEdges (w := w) P R⟩
   rw [← hc]
   exact_mod_cast sum_kmbEdges_le_two_mul hP R hF
