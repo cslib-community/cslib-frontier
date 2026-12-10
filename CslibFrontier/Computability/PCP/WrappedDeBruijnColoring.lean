@@ -212,6 +212,11 @@ def wrappedDeBruijnQueryIndex : (Unit ⊕ (Unit ⊕ (Fin 4 → ZMod 2))) ≃ Fin
   (Equiv.sumCongr finOneEquiv.symm
     ((Equiv.sumCongr finOneEquiv.symm correction).trans finSumFinEquiv)).trans finSumFinEquiv
 
+/-- Slot one translates the second copy of the vertices back to the original copy. -/
+theorem wrappedDeBruijnQueryIndex_translate :
+    wrappedDeBruijnQueryIndex (.inr (.inl ())) = 1 := by
+  decide
+
 /-- The correction's little-endian code is its query index after the two fixed queries. -/
 theorem wrappedDeBruijnQueryIndex_correction (c : Fin 4 → ZMod 2) :
     (wrappedDeBruijnQueryIndex (.inr (.inr c))).val =
