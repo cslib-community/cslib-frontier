@@ -90,7 +90,6 @@ theorem exec_prepare {w : ℕ} (x y : Data 64) (j : Fin 3)
     Layout.total, Layout.gap] at hfit hbd1 hbd2 hbd3 hg hN hl hb hm
   fin_cases j <;> simp only [Fin.mk_zero, Fin.mk_one]
   all_goals
-    refine WP.exists_execWithin ?_
     unfold prepare descriptorCode tagCode distanceCode
     simp +decide only [↓reduceIte]
     wram_exec (disch := first | fits | omega) [hk, hh, hp, hg, h1, h4, hl, hs, hb, hm]

@@ -109,18 +109,15 @@ private theorem simonHasKernel_ofFn_iff {m n : ℕ} (zs : Fin m × Fin n → Boo
 private theorem computableInPolyTime_simonHasKernel :
     ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => simonHasKernel x.1.1 x.1.2 x.2)
       (encProd (encProd encUnary encUnary) encBits) encBool := by
-  have hrows : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool => BitString.listRows x.1.1 x.1.2 x.2)
-      (encProd (encProd encUnary encUnary) encBits) (encList encBits) :=
-    ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
-  have hn : ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => x.1.2)
-      (encProd (encProd encUnary encUnary) encBits) encUnary := by polytime
-  have hvec : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool =>
-        kernelVecBits x.1.2 (BitString.listRows x.1.1 x.1.2 x.2))
-      (encProd (encProd encUnary encUnary) encBits) encBits :=
-    computableInPolyTime_kernelVecBits.comp (hn.prod hrows)
-  exact ComputableInPolyTime.bitsAnyWithInput hvec (by polytime)
+  have _ := ComputableInPolyTime.bitsRowsWithInput
+    (by polytime : ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => x.1.1)
+      (encProd (encProd encUnary encUnary) encBits) encUnary)
+    (by polytime : ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => x.1.2)
+      (encProd (encProd encUnary encUnary) encBits) encUnary)
+    (by polytime : ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => x.2)
+      (encProd (encProd encUnary encUnary) encBits) encBits)
+  have _ := computableInPolyTime_kernelVecBits
+  polytime [simonHasKernel]
 
 /-! ### Uniform Simon oracle circuit construction -/
 
@@ -181,69 +178,35 @@ private theorem computableInPolyTime_simonCircuitDesc
     by polytime
   have hxB : ComputableInPolyTime
       (fun sz : OracleInputSize => simonXBase sz.securityParameter sz.classicalInputLength)
-      encOracleInputSize encUnary := by
-    unfold simonXBase
-    polytime
+      encOracleInputSize encUnary := by polytime [simonXBase]
   have hinW : ComputableInPolyTime (fun sz : OracleInputSize => simonInW sz.classicalInputLength)
-      encOracleInputSize encUnary := by
-    unfold simonInW
-    polytime
-  have hysB : ComputableInPolyTime
-      (fun sz : OracleInputSize =>
-        simonYsBase postGates sz.securityParameter sz.classicalInputLength)
-      encOracleInputSize encUnary := by
-    unfold simonYsBase simonXBase simonInW
-    polytime
-  have htotW : ComputableInPolyTime
-      (fun sz : OracleInputSize =>
-        simonTotalW postGates sz.securityParameter sz.classicalInputLength)
-      encOracleInputSize encUnary := by
-    unfold simonTotalW simonYsBase simonXBase simonInW
-    polytime
+      encOracleInputSize encUnary := by polytime [simonInW]
   have hhad : ComputableInPolyTime
       (fun sz : OracleInputSize =>
         hadamardCodes (simonXBase sz.securityParameter sz.classicalInputLength +
           sz.classicalInputLength) ((sz.classicalInputLength + 2) * sz.classicalInputLength))
       encOracleInputSize (encList encGateCode) :=
-    computableInPolyTime_hadamardCodes (by
-      unfold simonXBase
-      polytime) (by polytime)
-  have hpairs : ComputableInPolyTime
-      (fun sz : OracleInputSize => simonQueryPairs sz.classicalInputLength)
-      encOracleInputSize (encList (encProd encUnary encUnary)) := by
-    unfold simonQueryPairs
-    polytime
+    computableInPolyTime_hadamardCodes (by polytime [simonXBase]) (by polytime)
   have hstepPair : ComputableInPolyTime
       (fun p : OracleInputSize × (ℕ × ℕ) =>
         simonStepCodes p.1.classicalInputLength
           (simonXBase p.1.securityParameter p.1.classicalInputLength + p.1.classicalInputLength)
           (simonYsBase postGates p.1.securityParameter p.1.classicalInputLength) p.2.1 p.2.2)
       (encProd encOracleInputSize (encProd encUnary encUnary)) (encList encOracleGateCode) :=
-    computableInPolyTime_simonStepCodes (by polytime)
-      (by
-        unfold simonXBase
-        polytime)
-      (by
-        unfold simonYsBase simonXBase simonInW
-        polytime)
-      (by polytime) (by polytime)
-  have hpost := computableInPolyTime_compileBoolBitCodes hinW hxB (hpostCode.comp hℓ)
+    computableInPolyTime_simonStepCodes (by polytime) (by polytime [simonXBase])
+      (by polytime [simonYsBase, simonXBase, simonInW]) (by polytime) (by polytime)
   have hpre := computableInPolyTime_toOracleGates
     (ComputableInPolyTime.listAppend' (computableInPolyTime_moveInputCodes hxB hℓ) hhad)
-  have hend := computableInPolyTime_toOracleGates (ComputableInPolyTime.listAppend' hhad hpost)
-  have hinsts := ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.listAppend' hpre
-      (ComputableInPolyTime.flatMapWithInput
-        (f := fun (sz : OracleInputSize) (rj : ℕ × ℕ) =>
-          simonStepCodes sz.classicalInputLength
-            (simonXBase sz.securityParameter sz.classicalInputLength + sz.classicalInputLength)
-            (simonYsBase postGates sz.securityParameter sz.classicalInputLength) rj.1 rj.2)
-        hpairs hstepPair))
-    hend
-  have hqW : ComputableInPolyTime (fun sz : OracleInputSize => 2 * sz.classicalInputLength + 1)
-      encOracleInputSize encUnary := by polytime
-  dsimp only [simonCircuitDesc]
-  fun_prop
+  have hend := computableInPolyTime_toOracleGates
+    (ComputableInPolyTime.listAppend' hhad
+      (computableInPolyTime_compileBoolBitCodes hinW hxB (hpostCode.comp hℓ)))
+  have hq : ComputableInPolyTime
+      (fun sz : OracleInputSize =>
+        simonQueryInsts postGates sz.securityParameter sz.classicalInputLength)
+      encOracleInputSize (encList encOracleGateCode) :=
+    ComputableInPolyTime.flatMapWithInput (by polytime [simonQueryPairs]) hstepPair
+  have _ := ComputableInPolyTime.listAppend' (ComputableInPolyTime.listAppend' hpre hq) hend
+  polytime [simonCircuitDesc, simonTotalW, simonYsBase, simonXBase, simonInW]
 
 private theorem wellFormed_simonCircuitDesc
     (postCircuits : ∀ ℓ, Circuits.Circuit Circuits.Boolean.signature (simonInW ℓ) 1)

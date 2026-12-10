@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStep
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Packed affine representations and the steps that use them
@@ -268,10 +269,8 @@ theorem pFindAffineRep_eq (h : Rep N E P S) (hB : Bounded N S) (hwf : S.WellForm
   simp only [pFindAffineRep, findAffineRep, hev]
   refine Prod.ext rfl ?_
   dsimp only
-  rw [maskOf, ← List.sum_toFinset (fun i => 2 ^ i) (List.nodup_range.filter _)]
-  congr 1
-  ext y
-  simp only [List.mem_toFinset, List.mem_filter, List.mem_range, Finset.mem_filter, h.params,
+  refine (List.nodup_range.filter _).sum_map_eq_sum_of_mem_iff fun y => ?_
+  simp only [List.mem_filter, List.mem_range, Finset.mem_filter, h.params,
     testBit_maskOf, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨fun ⟨_, hy, hne⟩ => ⟨hy, hne⟩, fun ⟨hy, hne⟩ => ⟨hp y hy, hy, hne⟩⟩
 

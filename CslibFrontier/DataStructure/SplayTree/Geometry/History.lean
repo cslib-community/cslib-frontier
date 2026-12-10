@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.Greedy
 public import Mathlib.Data.Finset.Max
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # Finite point histories and the empty-rectangle rule for Greedy BST
@@ -352,15 +353,11 @@ theorem card_positive_accumulatedHistoryFrom_one {n : ℕ} {points : History n}
     {heights : HeightState n} (accesses : List (Fin n)) (below : HistoryBelow points 1) :
     ((accumulatedHistoryFrom points heights 1 accesses).filter (fun p => 0 < p.2)).card =
       positiveRowCostFrom heights accesses := by
-  have htotal := card_accumulatedHistoryFrom (heights := heights) accesses below
-  have hpart := Finset.card_filter_add_card_filter_not
-    (s := accumulatedHistoryFrom points heights 1 accesses) (p := fun p : Point n => 0 < p.2)
   have hnonpos :
       (accumulatedHistoryFrom points heights 1 accesses).filter (fun p => ¬ 0 < p.2) = points := by
     convert filter_nonpositive_accumulatedHistoryFrom_one heights accesses below using 2 with p
     omega
-  rw [hnonpos] at hpart
-  unfold positiveRowCostFrom
-  omega
+  rw [Finset.card_filter_eq_sub, hnonpos, card_accumulatedHistoryFrom accesses below,
+    positiveRowCostFrom, Nat.add_sub_cancel_left]
 
 end Cslib.DataStructure.SplayTree.Geometry

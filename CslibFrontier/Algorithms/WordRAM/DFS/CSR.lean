@@ -308,8 +308,7 @@ theorem incCurCode_spec {N w : ℕ} (curBase maxDeg : ℕ)
   by_cases hu : u = src
   · subst hu
     update_simp
-  · update_simp
-    exact hmem u
+  · update_simp using hmem u
 
 /-- Compute CSR prefix sums `offB[0..N]` from degrees in `curB[0..N)` and set
 `curB[u] := offB[u + 1]` in `9 * N + 5` instructions. -/
@@ -369,8 +368,7 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
     refine ⟨by wram_simp, by wram_simp [hoff_succ], fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩
     · by_cases huk : u = k + 1
       · subst huk
-        update_simp
-        exact hoff_succ.symm
+        update_simp using hoff_succ.symm
       · update_simp
         wram_simp [hy_off u (by omega)]
     · by_cases huk : u.val = k
@@ -435,8 +433,7 @@ private theorem partialCSRAt_step {N : ℕ}
     · subst hu
       update_simp
       rw [List.length_cons, ← Nat.add_assoc, Nat.add_right_comm c _ 1, hc_succ, hp.2.1 u]
-    · update_simp
-      exact hp.2.1 u
+    · update_simp using hp.2.1 u
   · by_cases hu : u = src
     · subst hu
       update_simp at hk ⊢
@@ -455,8 +452,7 @@ private theorem partialCSRAt_step {N : ℕ}
       obtain ⟨hq_low, hq_high⟩ := hp.edge_in_row u hk
       have hne_edge := csrOffset_disjoint targetAdj hu hq_low hq_high hc_low hc_high
       have hq_lt_N := hq_high.trans_le (csrOffset_mono targetAdj u.isLt)
-      update_simp
-      exact hp.2.2 u k hk
+      update_simp using hp.2.2 u k hk
 
 theorem backfillStepCode_spec {N w : ℕ}
     (targetAdj part : Fin N → List (Fin N))

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.WPP.Robustness
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -235,12 +236,9 @@ private theorem poly_le_pow_add_strong (p : Polynomial ℕ) :
     · simp only [one_pow, mul_one] at hsum ⊢
       omega
   · have hK_le : K ≤ n ^ (c - d) := by
-      calc K ≤ c - d := by omega
-        _ ≤ 2 ^ (c - d) := Nat.le_of_lt Nat.lt_two_pow_self
-        _ ≤ n ^ (c - d) := Nat.pow_le_pow_left hn _
-    have hpow : K * n ^ d ≤ n ^ c := by
-      calc K * n ^ d ≤ n ^ (c - d) * n ^ d := Nat.mul_le_mul_right _ hK_le
-        _ = n ^ c := by rw [← pow_add, Nat.sub_add_cancel (by omega)]
+      have : K < 2 ^ (c - d) := (by omega : K ≤ c - d).trans_lt Nat.lt_two_pow_self
+      exact this.le.trans (Nat.pow_le_pow_left hn _)
+    have hpow : K * n ^ d ≤ n ^ c := by nat_log
     omega
 
 private theorem coCeqP_subset_expLWPP (enc : α ↪ List Bool) :
@@ -257,28 +255,21 @@ private theorem coCeqP_subset_expLWPP (enc : α ↪ List Bool) :
         rw [Int.natCast_natAbs, Nat.cast_pow, Nat.cast_ofNat]
         exact hp a
       exact_mod_cast h1
-    have hpow_le : 2 ^ (p.eval (enc a).length + 1) ≤ 2 ^ ((enc a).length ^ c + c) :=
-      Nat.pow_le_pow_right (by norm_num) (hpc (enc a).length)
+    have hpc_a := hpc (enc a).length
+    have hbd : 2 * (g a).natAbs ≤ 2 ^ ((enc a).length ^ c + c) := by nat_log
     by_cases hpos : 0 < g a
-    · refine ⟨2 * (g a).natAbs, by omega, ?_, ?_⟩
-      · calc 2 * (g a).natAbs ≤ 2 * 2 ^ p.eval (enc a).length := Nat.mul_le_mul_left 2 habs
-          _ = 2 ^ (p.eval (enc a).length + 1) := by rw [pow_succ']
-          _ ≤ 2 ^ ((enc a).length ^ c + c) := hpow_le
-      · unfold signedIndex
-        have h0 : 2 * (g a).natAbs ≠ 0 := by omega
-        have hev : (2 * (g a).natAbs) % 2 = 0 := by omega
-        simp only [h0, ↓reduceIte, hev]
-        omega
-    · refine ⟨2 * (g a).natAbs - 1, by omega, ?_, ?_⟩
-      · calc 2 * (g a).natAbs - 1 ≤ 2 * (g a).natAbs := Nat.sub_le _ _
-          _ ≤ 2 * 2 ^ p.eval (enc a).length := Nat.mul_le_mul_left 2 habs
-          _ = 2 ^ (p.eval (enc a).length + 1) := by rw [pow_succ']
-          _ ≤ 2 ^ ((enc a).length ^ c + c) := hpow_le
-      · unfold signedIndex
-        have h0 : 2 * (g a).natAbs - 1 ≠ 0 := by omega
-        have hodd : (2 * (g a).natAbs - 1) % 2 ≠ 0 := by omega
-        simp only [h0, ↓reduceIte, hodd]
-        omega
+    · refine ⟨2 * (g a).natAbs, by omega, hbd, ?_⟩
+      unfold signedIndex
+      have h0 : 2 * (g a).natAbs ≠ 0 := by omega
+      have hev : (2 * (g a).natAbs) % 2 = 0 := by omega
+      simp only [h0, ↓reduceIte, hev]
+      omega
+    · refine ⟨2 * (g a).natAbs - 1, by omega, (Nat.sub_le _ _).trans hbd, ?_⟩
+      unfold signedIndex
+      have h0 : 2 * (g a).natAbs - 1 ≠ 0 := by omega
+      have hodd : (2 * (g a).natAbs - 1) % 2 ≠ 0 := by omega
+      simp only [h0, ↓reduceIte, hodd]
+      omega
   · by_contra hne
     exact hna ((hAg a).mpr hne)
 

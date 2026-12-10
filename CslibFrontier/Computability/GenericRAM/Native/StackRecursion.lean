@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -303,13 +304,9 @@ theorem length_encState_le {Inv : Invariant X A Y} {H F : ℕ} {σ : State X A Y
   obtain ⟨hlen, hfr, hreg⟩ := hσ
   have hstack : (encList (encProd encX encA) σ.1).length ≤ H * (2 * F + 1) := by
     rw [length_encList]
-    calc (σ.1.map fun f => 2 * (encProd encX encA f).length + 1).sum
-        ≤ (σ.1.map fun f => 2 * (encProd encX encA f).length + 1).length • (2 * F + 1) :=
-          List.sum_le_length_nsmul _ _ fun n hn => by
-            obtain ⟨⟨x, a⟩, hf, rfl⟩ := List.mem_map.mp hn
-            have := hframe x a (hfr _ hf)
-            omega
-      _ ≤ H * (2 * F + 1) := by simpa [smul_eq_mul] using Nat.mul_le_mul_right (2 * F + 1) hlen
+    exact (List.sum_map_le_length_mul (c := 2 * F + 1) fun ⟨x, a⟩ hf => by
+      have := hframe x a (hfr _ hf)
+      omega).trans (Nat.mul_le_mul_right (2 * F + 1) hlen)
   rcases σ with ⟨st, r, v⟩
   rcases hreg with ⟨x, hr, hx⟩ | ⟨y, hr, hy⟩ <;> simp only [Prod.mk.injEq] at hr <;>
     obtain ⟨rfl, rfl⟩ := hr <;>

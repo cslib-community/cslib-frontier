@@ -7,30 +7,22 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings match the former
--- `encHandlerCall` / nested-pair tuple encodings bit-for-bit.
+-- Narrow `import all` solely to verify the right-nested `encProd` layout of the purely private
+-- `encRedCall` encoding in `UC.Constructions.UCSymmetricAE.Reduction`.
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction
 
 /-!
-# Encoding-preservation tests for `UC.Constructions.UCSymmetricAE.Reduction`
+# Encoding layout tests for `UC.Constructions.UCSymmetricAE.Reduction`
 
-Checked equalities confirming that `encRedCaller`, `encRedRequest`, and `encRedCall` produce the
-exact same bitstrings as the former nested-pair and `encHandlerCall` tuple encodings.
+Checked equality confirming the right-nested `encProd` layout of the purely private
+`enc_structure` encoding `encRedCall` in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction`.
 -/
 
 open Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
 
-example (secParam : ℕ) (aux : List Bool) :
-    encRedCaller ⟨secParam, aux⟩ = encProd encUnary encBits (secParam, aux) :=
-  rfl
-
-example (ch : aeExecWire.Channel) (payload : List Bool) :
-    encRedRequest ⟨ch, payload⟩ = encProd (encFinite aeExecWire.Channel) encBits (ch, payload) :=
-  rfl
-
-example (secParam : ℕ) (aux : List Bool) (ch : aeExecWire.Channel) (payload : List Bool)
-    (st : AERedState) :
-    encRedCall ⟨⟨secParam, aux⟩, ⟨ch, payload⟩, st⟩ =
-      encHandlerCall (encProd encUnary encBits) (encFinite aeExecWire.Channel) encAERedState
-        ((secParam, aux), ((ch, payload), st)) :=
+example (secParam : ℕ) (ch : aeExecWire.Channel) (payload : List Bool) (st : AERedState) :
+    encRedCall ⟨secParam, ch, payload, st⟩ =
+      encProd encUnary (encProd (encFinite aeExecWire.Channel) (encProd encBits encAERedState))
+        (secParam, ch, payload, st) :=
   rfl

@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.Rewinding
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -202,15 +201,16 @@ theorem isPPTOn_schnorrPoKToDLogSolver {A : MaliciousProver (ℕ × F.Desc)}
 
 private theorem schnorrExtractionGame_le_dlog (A : MaliciousProver (ℕ × F.Desc)) (n : ℕ)
     (d : F.Desc) (α : ZMod (F.order d)) :
-    extractionGame F.schnorrEncoding (fun i => F.encScalar i.2)
+    Game.succProbability (extractionGame F.schnorrEncoding (fun i => F.encScalar i.2)
         (fun i α' u => α' • F.generator i.2 = u) (F.schnorrKnowledgeExtractor A) (n, d)
-        (α • F.generator d) true ≤
-      ((ProbComp.eval (F.schnorrPoKToDLogSolver A n (d, F.encode d (α • F.generator d)))).bind
-        fun guess => PMF.pure (decide ((ofBits guess : ZMod (F.order d)) = α))) true := by
+        (α • F.generator d)) ≤
+      Game.succProbability
+        ((ProbComp.eval (F.schnorrPoKToDLogSolver A n (d, F.encode d (α • F.generator d)))).bind
+          fun guess => PMF.pure (decide ((ofBits guess : ZMod (F.order d)) = α))) := by
   classical
   simp only [extractionGame, schnorrEncoding, encodeEmbedding, schnorrPoKToDLogSolver,
     Function.Embedding.coeFn_mk, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun w _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun w _ => ?_
   by_cases h : ∃ x : ZMod (F.order d), F.encScalar d x = w ∧
       x • F.generator d = α • F.generator d
   · have ⟨x, hx, hsmul⟩ := h
@@ -219,7 +219,7 @@ private theorem schnorrExtractionGame_le_dlog (A : MaliciousProver (ℕ × F.Des
       rw [← hx, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
         ZMod.natCast_zmod_val, hxα]
     simp [h, hguess]
-  · simp [h]
+  · simp [Game.succProbability, h]
 
 /-- **Quantitative average-key reduction from `schnorrPoKGame` to `discreteLogGame`.** When every
 group in the support of `setup n` has order at least `m > 0`, a prover's average acceptance
@@ -261,10 +261,8 @@ theorem succProbability_schnorrPoKGame_le (setup : ℕ → PMF F.Desc)
       ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)) hκ_d
     simp only [PMF.bind_map, Function.comp_def] at hsq
     refine hsq.trans ?_
-    rw [NNReal.coe_le_coe]
-    refine Game.succProbability_mono
-      (Probability.PMF.bind_apply_mono_on_support _ _ fun α _ => ?_)
-    exact F.schnorrExtractionGame_le_dlog A n d α
+    exact NNReal.coe_le_coe.mpr <| Game.succProbability_bind_mono_on_support _ fun α _ =>
+      F.schnorrExtractionGame_le_dlog A n d α
   have hsampled :
       (Game.succProbability ((setup n).bind G) : ℝ) ≤
         κ + √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n)) :=

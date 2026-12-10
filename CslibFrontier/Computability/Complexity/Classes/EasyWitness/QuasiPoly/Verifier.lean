@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLengthVerifier
 public import CslibFrontier.Computability.Complexity.Classes.NQuasiP
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 
 /-!
 # Verifiers with quasi-polynomially long witnesses: membership in `NQuasiP`
@@ -29,6 +30,9 @@ quasi-polynomial analogue of `Cslib.Complexity.EasyWitness.NEVerifier` [MurrayWi
 
 * `Cslib.Complexity.EasyWitness.QuasiPolyVerifier.language_mem_NQuasiP`: the language
   is in `NQuasiP`.
+* `Cslib.Complexity.EasyWitness.mem_NQuasiP_of_polyTime`: a polynomial-time check of witnesses
+  of a polynomial-time computable, quasi-polynomially bounded length defines a language in
+  `NQuasiP`.
 
 ## References
 
@@ -92,5 +96,57 @@ theorem language_mem_NQuasiP : V.language ∈ NQuasiP encBits := by
     _ ≤ _ := Nat.le_add_right _ _
 
 end QuasiPolyVerifier
+
+/-- `d L ^ m ≤ L ^ (m + d) + d` for `L ≥ 1`: a constant factor in an exponent `L ^ m` costs a
+larger exponent and a constant factor in front. -/
+private theorem mul_pow_le_pow_add {L : ℕ} (hL : 1 ≤ L) (d m : ℕ) :
+    d * L ^ m ≤ L ^ (m + d) + d := by
+  rcases hL.eq_or_lt with rfl | hL
+  · simp
+  · have : d ≤ L ^ d := (Nat.lt_two_pow_self).le.trans (Nat.pow_le_pow_left hL d)
+    rw [pow_add]
+    nlinarith [Nat.one_le_pow m L (by omega)]
+
+/-- **Polynomial-time checks of quasi-polynomially long witnesses.** The words `x` with a witness
+of length `witnessLen x` accepted by `verify` form a language in `NQuasiP` when `witnessLen` and
+`verify` are polynomial-time and `witnessLen x < 2 ^ (log₂ |x| + 1) ^ B` for some `B`. -/
+theorem mem_NQuasiP_of_polyTime {witnessLen : List Bool → ℕ}
+    {verify : List Bool × List Bool → Bool} (hℓ : ComputableInPolyTime witnessLen encBits encNat)
+    (hv : ComputableInPolyTime verify (encProd encBits encBits) encBool) {B : ℕ}
+    (hB : ∀ x, witnessLen x + 1 ≤ 2 ^ (Nat.log 2 x.length + 1) ^ B) :
+    {x | ∃ y : List Bool, y.length = witnessLen x ∧ verify (x, y) = true} ∈ NQuasiP encBits := by
+  obtain ⟨T, S, hTp, -, hO⟩ := hv.exists_computableInO
+  obtain ⟨C, d, hT⟩ := hTp.exists_le
+  suffices htime : ∀ x y, y.length = witnessLen x →
+      T (x, y) ≤ C * 6 ^ d * 2 ^ (Nat.log 2 x.length + 1) ^ (B + 1 + d) by
+    let V : QuasiPolyVerifier :=
+      ⟨⟨witnessLen, verify, T, S, hℓ, hO⟩, ⟨B, hB⟩, C * 6 ^ d, B + 1 + d, htime⟩
+    convert V.language_mem_NQuasiP using 1
+    ext x
+    exact (V.mem_language_iff x).symm
+  intro x y hy
+  set L := Nat.log 2 x.length + 1
+  have hL : 1 ≤ L := Nat.le_add_left _ _
+  set M := 2 ^ L ^ (B + 1)
+  have hx : x.length + 1 ≤ M :=
+    (Nat.lt_pow_succ_log_self Nat.one_lt_two _).trans_le
+      (Nat.pow_le_pow_right two_pos (Nat.le_self_pow (by omega) L))
+  have hy' : y.length + 1 ≤ M := by
+    rw [hy]
+    exact (hB x).trans (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_right hL (by omega)))
+  have hlen : (encProd encBits encBits (x, y)).length + 1 ≤ 3 * M := by
+    rw [length_encProd]
+    simp only [encBits_apply]
+    omega
+  have hM : M ^ d ≤ 2 ^ d * 2 ^ L ^ (B + 1 + d) := by
+    rw [← pow_mul, ← pow_add, mul_comm]
+    exact Nat.pow_le_pow_right two_pos ((mul_pow_le_pow_add hL d _).trans (by omega))
+  calc T (x, y) ≤ C * ((encProd encBits encBits (x, y)).length + 1) ^ d := hT _
+    _ ≤ C * (3 * M) ^ d := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlen d)
+    _ = C * 3 ^ d * M ^ d := by rw [mul_pow, mul_assoc]
+    _ ≤ C * 3 ^ d * (2 ^ d * 2 ^ L ^ (B + 1 + d)) := Nat.mul_le_mul_left _ hM
+    _ = C * 6 ^ d * 2 ^ L ^ (B + 1 + d) := by
+        rw [show (6 : ℕ) = 3 * 2 by rfl, mul_pow]
+        ring
 
 end Cslib.Complexity.EasyWitness

@@ -19,7 +19,9 @@ Concrete checks for the padding function `Cslib.Complexity.QBFProtocol.padTo`, t
 * `padUnary` and `padTo` on small inputs, including the case where padding does not truncate;
 * `tqbfToAnchored` sends a formula with a free variable to the fixed word `[false]`;
 * validity of anchored instances is decided by `validB`: a wrong block length is rejected, the
-  right one is accepted.
+  right one is accepted;
+* `exists_smoothGrowth_anchoredLanguage` is usable from an external `module` client and yields the
+  `Finset.range m |>.sup` form over all strictly smaller lengths.
 -/
 
 set_option linter.privateModule false
@@ -27,6 +29,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Computability.Complexity.Classes.IP.TQBF.AnchoredLanguage
 
 open Cslib.Complexity Cslib.Complexity.QBFProtocol Cslib.Logic.PL Turing.MultiTapeTM
+open Cslib.Circuits Cslib.Circuits.Boolean
 
 /-! ### Padding of words -/
 
@@ -58,5 +61,20 @@ example : ¬ (AnchoredInstance.mk .top 0 5 [0] 0).Valid := fun h => by
 
 /-- The block of the right length passes the Boolean validity check. -/
 example : validB (AnchoredInstance.mk .top 0 1 [0] 0) = true := by decide
+
+/-! ### Linear circuit-size growth -/
+
+/-- The single-step linear growth bound implies the `sup`-over-smaller-lengths bound. -/
+example :
+    ∃ c : ℕ, ∀ m ≥ 1,
+      complexity interpretation (single (anchoredLanguage.slice m)) ≤
+        (m + 1) ^ c *
+          ((Finset.range m).sup (fun j =>
+            complexity interpretation (single (anchoredLanguage.slice j))) + 1) := by
+  obtain ⟨c, hc⟩ := exists_smoothGrowth_anchoredLanguage
+  refine ⟨c, fun m hm => (hc m hm).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right ?_ 1))⟩
+  exact Finset.le_sup
+    (f := fun j => complexity interpretation (single (anchoredLanguage.slice j)))
+    (Finset.mem_range.2 (by omega))
 
 end CslibFrontierTests.Computability.Complexity.Classes.IP.TQBF.AnchoredLanguage
