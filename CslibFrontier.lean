@@ -5525,7 +5525,6 @@ public import CslibFrontier.Foundations.Relation.SubDiamond
 public import CslibFrontier.Crypto.Protocols.Cipher.LinearCryptanalysis
 public import CslibFrontier.Probability.HashFamily.UniformOffset
 public import CslibFrontier.Crypto.Primitives.Hash.Sponge
-public import CslibFrontier.Foundations.LinearAlgebra.CpsdRankAndClosure.UnitaryCompiler
 public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchTime
 public import CslibFrontier.Computability.Distributed.ABD.Basic
@@ -7380,7 +7379,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.BitBlastCompiler
 public import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 public import CslibFrontier.Logics.Propositional.CNF.Occurrence
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDSubspace
-public import CslibFrontier.Foundations.LinearAlgebra.CpsdRankAndClosure.Basic
 public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
