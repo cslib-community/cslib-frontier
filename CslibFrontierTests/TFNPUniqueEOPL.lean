@@ -32,9 +32,9 @@ exercising `CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Uniqu
    1-bit De Morgan circuits for `P (b) = 0`, `S (b) = 1`, `V (b) = b` satisfy
    `PromisedPotentialLine`, `UniqueEOPL_iff_promised`, `UniqueEOPL I [false, true]`,
    `¬UniqueEOPL I [false, false]`, and `evalUniqueEOPLPotential_lt_two_pow`.
-5. **Uniform single-line client (`mem_UEOPL_of_singleLine`) and class hierarchy:**
-   a uniform polynomial-time family on `Unit` enters `UEOPL`, hence `EOPL`, `SOPL`, `PLS`,
-   `PPAD`, `PLS ∩ PPAD`, and `TFNP`, and reduces to canonical circuit `UniqueEOPL`.
+5. **Uniform promised client and class hierarchy:**
+   a uniform polynomial-time family on `Unit` enters `UEOPL` via `mem_UEOPL_iff_promised`, hence
+   lies in `EOPL`, `PLS ∩ PPAD`, and `TFNP`, and reduces to canonical circuit `UniqueEOPL`.
 -/
 
 public section
@@ -227,7 +227,7 @@ theorem oneBitInstance_witness :
       decide
     · cases hxy
 
-/-! ### 5. Uniform single-line client and `UEOPL` class inclusions -/
+/-! ### 5. Uniform promised client and `UEOPL` class inclusions -/
 
 private def singleStepRel (_ : Unit) (w : List Bool) : Prop := w = [true]
 
@@ -244,67 +244,50 @@ private theorem singleStepRel_mem_FNP : singleStepRel ∈ FNP encUnit := by
     simp only [List.length_singleton, Polynomial.eval_one, le_refl]
   · polytime
 
-/-- A uniform single-line family enters `UEOPL` via `mem_UEOPL_of_singleLine`, hence lies in
-`EOPL`, `SOPL`, `PLS ∩ PPAD`, and `TFNP`, admits a promised presentation, and reduces to canonical
-Boolean-circuit `UniqueEOPL`. -/
+/-- A uniform promised family enters `UEOPL` via `mem_UEOPL_iff_promised`, hence lies in `EOPL`,
+`PLS ∩ PPAD`, and `TFNP`, and reduces to canonical Boolean-circuit `UniqueEOPL`. -/
 example :
     singleStepRel ∈ UEOPL encUnit ∧
     singleStepRel ∈ EOPL encUnit ∧
-    singleStepRel ∈ SOPL encUnit ∧
     singleStepRel ∈ PLS encUnit ∩ PPAD encUnit ∧
     singleStepRel ∈ TFNP encUnit ∧
     SearchReducible encUnit encUniqueEOPL singleStepRel UniqueEOPL := by
+  have hprom : ∀ a : Unit,
+      PromisedPotentialLine (fun _ => 1) singlePred singleSucc singlePot a :=
+    fun () => ⟨⟨rfl, by decide⟩, rfl⟩
   have hmem : singleStepRel ∈ UEOPL encUnit :=
-    mem_UEOPL_of_singleLine
-      (n := fun _ : Unit => 1) (P := singlePred) (S := singleSucc) (V := singlePot)
-      (g := fun p => p.2)
-      singleStepRel_mem_FNP
-      (by polytime)
-      (by polytime [singlePred])
-      (by polytime [singleSucc])
-      (by polytime [singlePot])
-      (by polytime)
-      (fun _ _ _ => rfl)
-      (fun _ _ _ => rfl)
-      (fun _ => rfl)
-      (fun _ => rfl)
-      (fun _ x hx hne => by
-        rcases x with _ | ⟨b, _ | _⟩
-        · cases hx
-        · cases b
-          · rfl
-          · exact absurd rfl hne
-        · cases hx)
-      (fun _ x hx hne => by
-        rcases x with _ | ⟨b, _ | _⟩
-        · cases hx
-        · cases b
-          · exact absurd rfl hne
-          · rfl
-        · cases hx)
-      (fun _ x y hx hy hxS hyS _ => by
-        rcases x with _ | ⟨bx, _ | _⟩
-        · cases hx
-        · rcases y with _ | ⟨by_, _ | _⟩
-          · cases hy
-          · cases bx <;> cases by_
-            · rfl
-            · exact absurd rfl hyS
-            · exact absurd rfl hxS
-            · rfl
-          · cases hy
-        · cases hx)
-      (fun _ x hx h => by
-        rcases x with _ | ⟨b, _ | _⟩
-        · cases hx
-        · cases b
-          · rcases h with hU1 | ⟨-, hS⟩
-            · exact absurd rfl hU1
-            · cases hS
-          · rfl
-        · cases hx)
-  exact ⟨hmem, UEOPL_subset_EOPL hmem, UEOPL_subset_SOPL hmem,
-    UEOPL_subset_PLS_inter_PPAD hmem, UEOPL_subset_TFNP hmem,
-    (mem_UEOPL_iff_searchReducible_UniqueEOPL.mp hmem).2⟩
+    mem_UEOPL_iff_promised.mpr ⟨singleStepRel_mem_FNP,
+      fun _ => 1, singlePred, singleSucc, singlePot,
+      by polytime, by polytime [singlePred], by polytime [singleSucc], by polytime [singlePot],
+      fun _ _ _ => rfl, fun _ _ _ => rfl, hprom,
+      .of_isTotalSearch
+        (isTotalSearch_uniqueEOPLPromisedRel (fun a => (hprom a).1) fun _ _ _ => rfl)
+        ComputableInPolyTime.id' (by polytime : ComputableInPolyTime (fun p : Unit × List Bool =>
+          p.2.tail) (encProd encUnit encBits) encBits)
+        fun _ w hw => by
+          rcases hw with ⟨x, rfl, hx, hsol⟩ | ⟨x, y, rfl, hx, hy, hne, hxS, hyS, -⟩
+          · rcases x with _ | ⟨b, _ | _⟩
+            · cases hx
+            · cases b
+              · rcases hsol with h | ⟨-, -, h⟩ | ⟨-, h⟩
+                · exact absurd rfl h
+                · cases h
+                · exact absurd rfl h
+              · rfl
+            · cases hx
+          · exfalso
+            rcases x with _ | ⟨bx, _ | _⟩
+            · cases hx
+            · rcases y with _ | ⟨by_, _ | _⟩
+              · cases hy
+              · cases bx <;> cases by_
+                · exact hne rfl
+                · exact hyS rfl
+                · exact hxS rfl
+                · exact hne rfl
+              · cases hy
+            · cases hx⟩
+  exact ⟨hmem, UEOPL_subset_EOPL hmem, UEOPL_subset_PLS_inter_PPAD hmem,
+    UEOPL_subset_TFNP hmem, (mem_UEOPL_iff_searchReducible_UniqueEOPL.mp hmem).2⟩
 
 end CslibFrontierTests.TFNPUniqueEOPL

@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLineNormalization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -48,11 +48,8 @@ satisfying the source promise `P (0 ^ n) = 0 ^ n ≠ S (0 ^ n)` and `V (0 ^ n) =
   (`mem_UEOPL_iff_promised`) and to polynomial-time search reducibility to the canonical
   Boolean-circuit problem `UniqueEOPL` (`UniqueEOPL_searchComplete`,
   `mem_UEOPL_iff_searchReducible_UniqueEOPL`).
-* **Inclusions and single-line criterion**: proves `UEOPL ⊆ EOPL ⊆ SOPL`, `UEOPL ⊆ PLS`,
-  `UEOPL ⊆ PPAD`, `UEOPL ⊆ PLS ∩ PPAD`, and `UEOPL ⊆ TFNP`
-  ([FearnleyGordonMehtaSavani2020]; together with `EOPL = PLS ∩ PPAD` of [GoosEtAl2022]), plus a
-  reusable single-active-line criterion `mem_UEOPL_of_singleLine` eliminating `(UV1)–(UV3)`
-  violations.
+* **Inclusions**: proves `UEOPL ⊆ EOPL`, `UEOPL ⊆ PLS ∩ PPAD`, and `UEOPL ⊆ TFNP`
+  ([FearnleyGordonMehtaSavani2020]; together with `EOPL = PLS ∩ PPAD` of [GoosEtAl2022]).
 
 ## Main definitions
 
@@ -72,16 +69,13 @@ satisfying the source promise `P (0 ^ n) = 0 ^ n ≠ S (0 ^ n)` and `V (0 ^ n) =
 * `Cslib.Complexity.isTotalSearch_uniqueEOPLPromisedRel`,
   `Cslib.Complexity.isTotalSearch_uniqueEOPLViolationRel`: totality of *UniqueEOPL*.
 * `Cslib.Complexity.SearchReducible.mem_UEOPL`: closure of `UEOPL` under `SearchReducible`.
-* `Cslib.Complexity.UEOPL_subset_EOPL`, `Cslib.Complexity.UEOPL_subset_SOPL`,
-  `Cslib.Complexity.UEOPL_subset_PLS`, `Cslib.Complexity.UEOPL_subset_PPAD`,
-  `Cslib.Complexity.UEOPL_subset_PLS_inter_PPAD`, `Cslib.Complexity.UEOPL_subset_TFNP`:
-  inclusions of `UEOPL` into `EOPL`, `SOPL`, `PLS`, `PPAD`, `PLS ∩ PPAD`, and `TFNP`.
+* `Cslib.Complexity.UEOPL_subset_EOPL`, `Cslib.Complexity.UEOPL_subset_PLS_inter_PPAD`,
+  `Cslib.Complexity.UEOPL_subset_TFNP`: inclusions of `UEOPL` into `EOPL`, `PLS ∩ PPAD`, and
+  `TFNP`.
 * `Cslib.Complexity.mem_UEOPL_iff_promised`: equivalence with unconditionally promised families.
 * `Cslib.Complexity.UniqueEOPL_mem_UEOPL`, `Cslib.Complexity.UniqueEOPL_searchComplete`,
   `Cslib.Complexity.mem_UEOPL_iff_searchReducible_UniqueEOPL`: `UEOPL`-completeness of canonical
   Boolean-circuit `UniqueEOPL`.
-* `Cslib.Complexity.mem_UEOPL_of_singleLine`: membership criterion in `UEOPL` for uniform
-  single-line unit-step odometer families.
 
 ## References
 
@@ -279,25 +273,26 @@ private theorem length_le_of_uniqueEOPLViolationRel (h : uniqueEOPLViolationRel 
     omega
   · exact length_le_of_uniqueEOPLPromisedRel h
 
-/-- **Totality of promised *UniqueEOPL*:** any width-preserving family satisfying
+/-- **Totality of promised *UniqueEOPL*:** any successor-width-preserving family satisfying
 `LineSourcePromise` admits at least one solution in `uniqueEOPLPromisedRel`. -/
 theorem isTotalSearch_uniqueEOPLPromisedRel (hprom : ∀ a, LineSourcePromise n P S a)
-    (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
+    (hS_len : PreservesWidth n S) :
     IsTotalSearch (uniqueEOPLPromisedRel n P S V) := fun a => by
-  obtain ⟨x, hx⟩ := isTotalSearch_endOfPotentialLinePromisedRel (V := V) hprom hP_len hS_len a
-  exact ⟨false :: x, uniqueEOPLPromisedRel_of_eoplPromised hx⟩
+  obtain ⟨x, hx⟩ := isTotalSearch_sinkOfPotentialLinePromisedRel (V := V) hprom hS_len a
+  exact ⟨false :: x, uniqueEOPLPromisedRel_of_eoplPromised
+    (endOfPotentialLinePromisedRel_of_sink hx)⟩
 
-/-- **Totality of *UniqueEOPL*:** any width-preserving family admits at least one solution in
-`uniqueEOPLViolationRel`. -/
+/-- **Totality of *UniqueEOPL*:** any successor-width-preserving family admits at least one
+solution in `uniqueEOPLViolationRel`. -/
 theorem isTotalSearch_uniqueEOPLViolationRel
-    (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
+    (hS_len : PreservesWidth n S) :
     IsTotalSearch (uniqueEOPLViolationRel n P S V) := fun a => by
   by_cases hprom : PromisedPotentialLine n P S V a
-  · obtain ⟨u, hu⟩ := isTotalSearch_endOfPotentialLineRel (P := P) (V := V) hS_len a
-    have hv := (endOfPotentialLineViolationRel_iff_promised_of_promise hprom.1).mp
-      (endOfPotentialLineViolationRel_potentialLineBack (hP_len a) hu)
+  · obtain ⟨u, hu⟩ := isTotalSearch_sinkOfPotentialLineRel (P := P) (V := V) hS_len a
+    have hv := (sinkOfPotentialLineViolationRel_iff_promised_of_promise hprom.1).mp
+      (sinkOfPotentialLineViolationRel_potentialLineBack hu)
     exact ⟨false :: potentialLineBack n P S V (a, u),
-      .inr (uniqueEOPLPromisedRel_of_eoplPromised hv)⟩
+      .inr (uniqueEOPLPromisedRel_of_eoplPromised (endOfPotentialLinePromisedRel_of_sink hv))⟩
   · exact ⟨false :: zeroVertex (n a), .inl ⟨rfl, hprom⟩⟩
 
 end SolutionPredicates
@@ -411,7 +406,7 @@ theorem uniqueEOPLPromisedRel_mem_UEOPL {n : α → ℕ} {P S : α × List Bool 
     (hprom : ∀ a, PromisedPotentialLine n P S V a) :
     uniqueEOPLPromisedRel n P S V ∈ UEOPL enc :=
   ⟨uniqueEOPLPromisedRel_mem_FNP hn hP hS hV, n, P, S, V, hn, hP, hS, hV, hP_len, hS_len,
-    .of_isTotalSearch (isTotalSearch_uniqueEOPLViolationRel hP_len hS_len)
+    .of_isTotalSearch (isTotalSearch_uniqueEOPLViolationRel hS_len)
       ComputableInPolyTime.id' (snd enc encBits) fun a _ hw =>
       (uniqueEOPLViolationRel_iff_promised_of_promise (hprom a)).mp hw⟩
 
@@ -426,8 +421,8 @@ theorem SearchReducible.mem_UEOPL (h : SearchReducible enc encB R T) (hR : R ∈
 
 /-- **`UEOPL ⊆ TFNP`:** every search problem in `UEOPL` is total and lies in `FNP`. -/
 theorem UEOPL_subset_TFNP : UEOPL enc ⊆ TFNP enc := by
-  rintro R ⟨hR, n, P, S, V, -, -, -, -, hP_len, hS_len, hred⟩
-  exact ⟨hR, hred.isTotalSearch (isTotalSearch_uniqueEOPLViolationRel hP_len hS_len)⟩
+  rintro R ⟨hR, n, P, S, V, -, -, -, -, -, hS_len, hred⟩
+  exact ⟨hR, hred.isTotalSearch (isTotalSearch_uniqueEOPLViolationRel hS_len)⟩
 
 /-- **`UEOPL ⊆ EOPL`** ([FearnleyGordonMehtaSavani2020]): every `(R1)` or `(R2)` solution of
 *End-of-Potential-Line* is immediately a `(U1)`, `(UV1)`, or `(UV2)` solution of *UniqueEOPL*. -/
@@ -456,25 +451,13 @@ theorem UEOPL_subset_EOPL : UEOPL enc ⊆ EOPL enc := by
   exact mem_EOPL_iff_violation.mpr
     ⟨hR, n, P, S, V, hn, hP, hS, hV, hP_len, hS_len, hred.trans hstep⟩
 
-/-- **`UEOPL ⊆ SOPL`.** -/
-theorem UEOPL_subset_SOPL : UEOPL enc ⊆ SOPL enc :=
-  UEOPL_subset_EOPL.trans EOPL_subset_SOPL
-
-/-- **`UEOPL ⊆ PLS`:** every search problem in `UEOPL` lies in `PLS`. -/
-theorem UEOPL_subset_PLS : UEOPL enc ⊆ PLS enc :=
-  UEOPL_subset_EOPL.trans EOPL_subset_PLS
-
-/-- **`UEOPL ⊆ PPAD`:** every search problem in `UEOPL` lies in `PPAD`. -/
-theorem UEOPL_subset_PPAD : UEOPL enc ⊆ PPAD enc :=
-  UEOPL_subset_EOPL.trans EOPL_subset_PPAD
-
 /-- **`UEOPL ⊆ PLS ∩ PPAD`.** -/
 theorem UEOPL_subset_PLS_inter_PPAD : UEOPL enc ⊆ PLS enc ∩ PPAD enc :=
-  fun _ h => ⟨UEOPL_subset_PLS h, UEOPL_subset_PPAD h⟩
+  UEOPL_subset_EOPL.trans EOPL_subset_PLS_inter_PPAD
 
 end Class
 
-/-! ### Promised `(n + 1)`-bit embedding and single-line criterion -/
+/-! ### Promised `(n + 1)`-bit embedding -/
 
 section PromisedEmbedding
 
@@ -520,21 +503,10 @@ private theorem promisedPotentialLine_ueoplPad (useInner : α → Bool) (n : α 
     (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ) (a : α) :
     PromisedPotentialLine (fun a => n a + 1) (ueoplPadPred useInner n P)
       (ueoplPadSucc useInner n S) (ueoplPadPotential useInner n V) a := by
-  have hz : zeroVertex (n a + 1) = false :: zeroVertex (n a) := List.replicate_succ
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · rw [hz]
-    rfl
-  · rw [hz]
-    have hS0 : ueoplPadSucc useInner n S (a, false :: zeroVertex (n a)) =
-        true :: zeroVertex (n a) := by
-      change (if decide (zeroVertex (n a) = zeroVertex (n a)) then true :: zeroVertex (n a)
-        else false :: zeroVertex (n a)) = _
-      rw [ite_eq_left (decide_eq_true rfl)]
-    rw [hS0]
-    intro h
-    cases h
-  · rw [hz]
-    rfl
+  rw [PromisedPotentialLine, LineSourcePromise,
+    show zeroVertex (n a + 1) = false :: zeroVertex (n a) from List.replicate_succ]
+  refine ⟨⟨rfl, ?_⟩, rfl⟩
+  simp [ueoplPadSucc]
 
 private theorem preservesWidth_ueoplPadPred {useInner : α → Bool} {n : α → ℕ}
     {P : α × List Bool → List Bool} (hP : PreservesWidth n P) :
@@ -568,16 +540,14 @@ private theorem preservesWidth_ueoplPadSucc {useInner : α → Bool} {n : α →
 
 private theorem ueoplPad_single_sound {useInner : α → Bool} {n : α → ℕ}
     {P S : α × List Bool → List Bool} {V : α × List Bool → ℕ} {a : α} {z : List Bool}
-    (hui : useInner a = true) (hP0 : P (a, zeroVertex (n a)) = zeroVertex (n a))
-    (hV0 : V (a, zeroVertex (n a)) = 0) (hz : z.length = n a + 1)
+    (hui : useInner a = true) (hp : PromisedPotentialLine n P S V a) (hz : z.length = n a + 1)
     (hsol : IsUniqueEOPLSolU1 (ueoplPadPred useInner n P) (ueoplPadSucc useInner n S) a z ∨
       IsUniqueEOPLSolUV1 (ueoplPadPred useInner n P) (ueoplPadSucc useInner n S)
         (ueoplPadPotential useInner n V) a z ∨
       IsUniqueEOPLSolUV2 (fun a => n a + 1) (ueoplPadPred useInner n P)
         (ueoplPadSucc useInner n S) a z) :
     ∃ x, z = true :: x ∧ x.length = n a ∧
-      ((x = zeroVertex (n a) ∧ S (a, x) = x) ∨
-        IsUniqueEOPLSolU1 P S a x ∨ IsUniqueEOPLSolUV1 P S V a x ∨
+      (IsUniqueEOPLSolU1 P S a x ∨ IsUniqueEOPLSolUV1 P S V a x ∨
         IsUniqueEOPLSolUV2 n P S a x) := by
   have hz0 : zeroVertex (n a + 1) = false :: zeroVertex (n a) := List.replicate_succ
   rcases z with _ | ⟨b, x⟩
@@ -592,7 +562,7 @@ private theorem ueoplPad_single_sound {useInner : α → Bool} {n : α → ℕ}
         simp only [ueoplPadSucc, ueoplPadPred, List.headD_cons, List.tail_cons,
           Bool.false_eq_true, ↓reduceIte, decide_true]
       · simp only [ueoplPadSucc, ueoplPadPotential, List.headD_cons, List.tail_cons,
-          Bool.false_eq_true, ↓reduceIte, decide_true, hui, hV0] at hV
+          Bool.false_eq_true, ↓reduceIte, decide_true, hui, hp.2] at hV
         omega
       · exact hne hz0.symm
     · have hSf : ueoplPadSucc useInner n S (a, false :: x) = false :: x := by
@@ -608,12 +578,12 @@ private theorem ueoplPad_single_sound {useInner : α → Bool} {n : α → ℕ}
     · dsimp only [IsUniqueEOPLSolU1, ueoplPadSucc, ueoplPadPred] at h1
       simp only [↓reduceIte, hui, List.headD_cons, List.tail_cons] at h1
       by_cases hS0 : S (a, x) = zeroVertex (n a)
-      · by_cases hx0 : x = zeroVertex (n a)
-        · exact .inl ⟨hx0, hS0.trans hx0.symm⟩
-        · exact .inr (.inl fun hPSx => hx0 (by rw [← hPSx, hS0, hP0]))
+      · exact .inl fun hPSx => hp.1.2 (by
+          have hx0 : x = zeroVertex (n a) := by rw [← hPSx, hS0, hp.1.1]
+          exact hx0 ▸ hS0)
       · simp only [decide_eq_false hS0, Bool.false_eq_true, ↓reduceIte, ne_eq, List.cons.injEq,
           true_and] at h1
-        exact .inr (.inl h1)
+        exact .inl h1
     · dsimp only [ueoplPadSucc, ueoplPadPred, ueoplPadPotential] at hne hPS hV
       simp only [↓reduceIte, hui, List.headD_cons, List.tail_cons, ne_eq, List.cons.injEq,
         true_and] at hne hPS hV
@@ -622,7 +592,7 @@ private theorem ueoplPad_single_sound {useInner : α → Bool} {n : α → ℕ}
         cases hPS
       · simp only [decide_eq_false hS0, Bool.false_eq_true, ↓reduceIte, List.cons.injEq,
           true_and] at hPS
-        exact .inr (.inr (.inl ⟨hne, hPS, by omega⟩))
+        exact .inr (.inl ⟨hne, hPS, by omega⟩)
     · by_cases hx0 : x = zeroVertex (n a)
       · exfalso
         apply h2
@@ -637,7 +607,7 @@ private theorem ueoplPad_single_sound {useInner : α → Bool} {n : α → ℕ}
           change (if useInner a then true :: S (a, P (a, x)) else true :: P (a, x)) = _
           exact ite_eq_left hui
         rw [hPt, hSt] at h2
-        exact .inr (.inr (.inr ⟨fun h => h2 (congrArg (true :: ·) h), hx0⟩))
+        exact .inr (.inr ⟨fun h => h2 (congrArg (true :: ·) h), hx0⟩)
 
 private theorem ueoplPad_pair_sound {useInner : α → Bool} {n : α → ℕ}
     {S : α × List Bool → List Bool} {V : α × List Bool → ℕ} {a : α} {z₁ z₂ : List Bool}
@@ -648,17 +618,11 @@ private theorem ueoplPad_pair_sound {useInner : α → Bool} {n : α → ℕ}
     ∃ x y, z₁ = true :: x ∧ z₂ = true :: y ∧ x.length = n a ∧ y.length = n a ∧
       IsUniqueEOPLSolUV3 S V a x y := by
   rcases z₁ with _ | ⟨b₁, x⟩
-  · simp only [List.length_nil] at hz₁
-    omega
+  · cases hz₁
   rcases z₂ with _ | ⟨b₂, y⟩
-  · simp only [List.length_nil] at hz₂
-    omega
-  have hx : x.length = n a := by
-    simp only [List.length_cons] at hz₁
-    omega
-  have hy : y.length = n a := by
-    simp only [List.length_cons] at hz₂
-    omega
+  · cases hz₂
+  have hx : x.length = n a := Nat.succ_injective hz₁
+  have hy : y.length = n a := Nat.succ_injective hz₂
   obtain ⟨hne, hS₁, hS₂, hV⟩ := hsol
   have hfalse_eq {u : List Bool} (h : false :: u ≠ ueoplPadSucc useInner n S (a, false :: u)) :
       u = zeroVertex (n a) := by
@@ -721,7 +685,7 @@ theorem mem_UEOPL_iff_promised {enc : α ↪ List Bool} {R : α → List Bool �
       by polytime [S', ueoplPadSucc], by polytime [V', ueoplPadPotential],
       hP'_len, hS'_len, hprom',
       hred.trans (.of_isTotalSearch
-        (isTotalSearch_uniqueEOPLPromisedRel (fun a => (hprom' a).1) hP'_len hS'_len)
+        (isTotalSearch_uniqueEOPLPromisedRel (fun a => (hprom' a).1) hS'_len)
         ComputableInPolyTime.id'
         (by polytime [ueoplPadBack] : ComputableInPolyTime (ueoplPadBack ui n)
           (encProd enc encBits) encBits)
@@ -734,10 +698,8 @@ theorem mem_UEOPL_iff_promised {enc : α ↪ List Bool} {R : α → List Bool �
       exact Bool.false_ne_true hca.symm
     · have hp : PromisedPotentialLine n P S V a := checkPromisedPotentialLine_eq_true_iff.mp hca
       rcases hw with ⟨z, rfl, hz, hsol⟩ | ⟨z₁, z₂, rfl, hz₁, hz₂, hsol⟩
-      · obtain ⟨x, rfl, hx, ⟨hx0, hSx⟩ | hvalid⟩ :=
-          ueoplPad_single_sound hca hp.1.1 hp.2 hz hsol
-        · exact absurd (hx0 ▸ hSx) hp.1.2
-        · exact .inr (.inl ⟨x, rfl, hx, hvalid⟩)
+      · obtain ⟨x, rfl, hx, hvalid⟩ := ueoplPad_single_sound hca hp hz hsol
+        exact .inr (.inl ⟨x, rfl, hx, hvalid⟩)
       · obtain ⟨x, y, rfl, rfl, hx, hy, hUV3⟩ :=
           ueoplPad_pair_sound hca hp.2 hz₁ hz₂ hsol
         have htk : ((true :: x) ++ (true :: y)).take (n a + 1) = true :: x :=
@@ -750,73 +712,6 @@ theorem mem_UEOPL_iff_promised {enc : α ↪ List Bool} {R : α → List Bool �
   · rintro ⟨hR, n, P, S, V, hn, hP, hS, hV, hP_len, hS_len, hprom, hred⟩
     exact SearchReducible.mem_UEOPL hred hR
       (uniqueEOPLPromisedRel_mem_UEOPL hn hP hS hV hP_len hS_len hprom)
-
-/-- **Single-line criterion for `UEOPL` membership.** Suppose `R ∈ FNP enc` is equipped with a
-uniform polynomial-time width-preserving family `(n, P, S, V)` representing a single active line
-from `0 ^ (n a)` with unit-step odometer:
-
-1. `P (a, 0 ^ (n a)) = 0 ^ (n a)` and `V (a, 0 ^ (n a)) = 0`;
-2. every active vertex strictly increments the odometer by `1`: `x ≠ S (a, x) →
-   V (a, S (a, x)) = V (a, x) + 1`;
-3. every non-zero vertex cancels on the left: `x ≠ 0 ^ (n a) → S (a, P (a, x)) = x`;
-4. active vertices have distinct potentials;
-5. every `(U1)` point `x ∈ {0, 1} ^ (n a)` with `P (a, S (a, x)) ≠ x`, as well as `0 ^ (n a)` if
-   `S (a, 0 ^ (n a)) = 0 ^ (n a)` (immediate finish at the origin), decodes via `g (a, x)` to a
-   valid solution of `R a`.
-
-Then `(UV1)`, `(UV2)`, and `(UV3)` have zero solutions on the `(n a + 1)`-bit promised embedding,
-every *UniqueEOPL* solution corresponds to the unique end of the line, and `R ∈ UEOPL enc`. -/
-theorem mem_UEOPL_of_singleLine {enc : α ↪ List Bool} {R : α → List Bool → Prop}
-    {n : α → ℕ} {P S : α × List Bool → List Bool} {V : α × List Bool → ℕ}
-    {g : α × List Bool → List Bool}
-    (hR : R ∈ FNP enc)
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encProd enc encBits) encNat)
-    (hg : ComputableInPolyTime g (encProd enc encBits) encBits)
-    (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S)
-    (hP0 : ∀ a, P (a, zeroVertex (n a)) = zeroVertex (n a))
-    (hV0 : ∀ a, V (a, zeroVertex (n a)) = 0)
-    (hodom : ∀ a x, x.length = n a → x ≠ S (a, x) → V (a, S (a, x)) = V (a, x) + 1)
-    (hSP : ∀ a x, x.length = n a → x ≠ zeroVertex (n a) → S (a, P (a, x)) = x)
-    (hinj : ∀ a x y, x.length = n a → y.length = n a →
-      x ≠ S (a, x) → y ≠ S (a, y) → V (a, x) = V (a, y) → x = y)
-    (hend : ∀ a x, x.length = n a →
-      (P (a, S (a, x)) ≠ x ∨ (x = zeroVertex (n a) ∧ S (a, x) = x)) → R a (g (a, x))) :
-    R ∈ UEOPL enc := by
-  let ui : α → Bool := fun _ => true
-  let n' (a : α) : ℕ := n a + 1
-  let P' := ueoplPadPred ui n P
-  let S' := ueoplPadSucc ui n S
-  let V' := ueoplPadPotential ui n V
-  have hP'_len : PreservesWidth n' P' := preservesWidth_ueoplPadPred hP_len
-  have hS'_len : PreservesWidth n' S' := preservesWidth_ueoplPadSucc hS_len
-  have hprom' : ∀ a, PromisedPotentialLine n' P' S' V' a :=
-    promisedPotentialLine_ueoplPad ui n P S V
-  refine mem_UEOPL_iff_promised.mpr ⟨hR, n', P', S', V', by polytime [n'],
-    by polytime [P', ui, ueoplPadPred], by polytime [S', ui, ueoplPadSucc],
-    by polytime [V', ui, ueoplPadPotential], hP'_len, hS'_len, hprom',
-    .of_isTotalSearch
-      (isTotalSearch_uniqueEOPLPromisedRel (fun a => (hprom' a).1) hP'_len hS'_len)
-      ComputableInPolyTime.id'
-      (by polytime : ComputableInPolyTime (fun p : α × List Bool => g (p.1, p.2.tail.tail))
-        (encProd enc encBits) encBits)
-      fun a w hw => ?_⟩
-  rcases hw with ⟨z, rfl, hz, hsol⟩ | ⟨z₁, z₂, rfl, hz₁, hz₂, hsol⟩
-  · obtain ⟨x, rfl, hx, h0 | hU1 | ⟨hne, -, hle⟩ | ⟨hne, hx0⟩⟩ :=
-      ueoplPad_single_sound (useInner := ui) rfl (hP0 a) (hV0 a) hz hsol
-    · exact hend a x hx (.inr h0)
-    · exact hend a x hx (.inl hU1)
-    · have := hodom a x hx hne
-      omega
-    · exact absurd (hSP a x hx hx0) hne
-  · exfalso
-    obtain ⟨x, y, -, -, hx, hy, hne, hxS, hyS, hVeq | ⟨hlt₁, hlt₂⟩⟩ :=
-      ueoplPad_pair_sound (useInner := ui) rfl (hV0 a) hz₁ hz₂ hsol
-    · exact hne (hinj a x y hx hy hxS hyS hVeq)
-    · have := hodom a x hx hxS
-      omega
 
 end PromisedEmbedding
 
@@ -889,7 +784,6 @@ theorem UniqueEOPL_iff_promised {I : UniqueEOPLInstance}
 theorem isTotalSearch_UniqueEOPL : IsTotalSearch UniqueEOPL :=
   isTotalSearch_uniqueEOPLViolationRel
     (fun _ _ _ => length_evalCircuitCode _ _ _)
-    (fun _ _ _ => length_evalCircuitCode _ _ _)
 
 /-- Canonical circuit-presented `UniqueEOPL` lies in `UEOPL`. -/
 theorem UniqueEOPL_mem_UEOPL : UniqueEOPL ∈ UEOPL encUniqueEOPL := by
@@ -923,17 +817,13 @@ theorem uniqueEOPLPromisedRel_searchReducible_UniqueEOPL {α : Type} {enc : α �
     SearchReducible enc encUniqueEOPL (uniqueEOPLPromisedRel n P S V) UniqueEOPL := by
   obtain ⟨cP, hcP, hPs⟩ := exists_uniformCircuitCodes hn hn hP hP_len
   obtain ⟨cS, hcS, hSs⟩ := exists_uniformCircuitCodes hn hn hS hS_len
-  obtain ⟨m, hm, hbits⟩ := exists_length_bits_le hn hV
+  obtain ⟨m, hm, hB⟩ := exists_potentialBound hn hV
   have hword : ComputableInPolyTime
-      (fun p : α × List Bool => binaryWord (m p.1) (V p)) (encProd enc encBits) encBits := by
-    have hb := (of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp hV
-    have hpad := unary_sub.comp ((hm.comp (fst enc encBits)).prod (length_bits.comp hb))
-    exact bitsAppend ((bitsReplicate false).comp hpad) (bitsReverse.comp hb)
+      (fun p : α × List Bool => binaryWord (m p.1) (V p)) (encProd enc encBits) encBits :=
+    binaryWord_polyTime (hm.comp (fst enc encBits)) hV
   have hword_len (a : α) (u : List Bool) (hu : u.length = n a) :
-      (binaryWord (m a) (V (a, u))).length = m a := by
-    have := hbits a u hu
-    simp only [binaryWord, List.length_append, List.length_replicate, List.length_reverse]
-    omega
+      (binaryWord (m a) (V (a, u))).length = m a :=
+    length_binaryWord (hB a u hu)
   obtain ⟨cV, hcV, hVs⟩ := exists_uniformCircuitCodes hn hm hword hword_len
   let f (a : α) : UniqueEOPLInstance := ⟨n a, m a, cP a, cS a, cV a⟩
   have hevalP (a : α) (u : List Bool) (hu : u.length = n a) :
