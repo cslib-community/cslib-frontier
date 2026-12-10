@@ -71,11 +71,15 @@ reverse-mode differentiation theorem of Baur and Strassen [BaurStrassen1983] fro
 * `Cslib.Circuits.Circuit.pow_le_two_pow_three_mul_nonscalarMulCost_of_psum` and
   `Circuit.pow_le_two_pow_three_mul_mulCost_of_psum`: Baur–Strassen's `Ω(n log d)` lower bound
   `d ^ n ≤ 2 ^ (3 * cost)` for a single power sum `∑ i, X i ^ (d + 1)`.
-* `Cslib.Circuits.Circuit.factorial_le_two_pow_nonscalarMulCost_of_esymmTuple`,
-  `Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval`, and
-  `Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm`: `Ω(n log n)` lower
-  bounds for `(e_1, …, e_n)`, multipoint evaluation of `∏ i, (a j - X i)`, and any single
-  elementary symmetric polynomial `e_k` (`1 ≤ k < n`).
+* `Cslib.Circuits.Circuit.factorial_le_two_pow_nonscalarMulCost_of_esymmTuple` and
+  `Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval`: `Ω(n log n)` lower bounds
+  (`n! ≤ 2 ^ c.nonscalarMulCost`) for `(e_1, …, e_n)` and multipoint evaluation of
+  `∏ i, (a j - X i)`.
+* `Cslib.Circuits.Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm` and
+  `Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm`: intermediate `Ω(m log m)`
+  lower bounds (`(min k (n - k))! ≤ 2 ^ (3 * c.nonscalarMulCost)`, `m = min k (n - k)`) for a
+  single elementary symmetric polynomial `e_k` (`1 ≤ k < n`), weaker than Corollary 2's full
+  `Ω(n log m)` bound when `m ≪ n`.
 
 ## References
 
@@ -4121,9 +4125,12 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
   · intro hmem
     exact absurd (Finset.mem_univ b) hmem
 
-/-- **Baur–Strassen `Ω(m log m)` lower bound for a single elementary symmetric polynomial**:
-for any integral domain `K` of arbitrary characteristic and any `1 ≤ k < n`, any arithmetic circuit
-computing `esymm (Fin n) K k` satisfies `(min k (n - k))! ≤ 2 ^ (3 * c.nonscalarMulCost)`. -/
+/-- Intermediate `Ω(m log m)` nonscalar multiplication lower bound for a single elementary
+symmetric polynomial, where `m = min k (n - k)`. This is a weaker specialization step rather than
+Corollary 2 of [BaurStrassen1983] (which proves `Ω(n log m)` for arithmetic circuits with division):
+for fixed `k` (such as `k = 2`) the bound is constant rather than linear in `n`. Over any integral
+domain `K` of arbitrary characteristic and any `1 ≤ k < n`, any arithmetic circuit computing
+`esymm (Fin n) K k` satisfies `(min k (n - k))! ≤ 2 ^ (3 * c.nonscalarMulCost)`. -/
 theorem Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm {K : Type*}
     [CommRing K] [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4193,8 +4200,10 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm {K 
   have hbound := c'.smoothFiber_card_le_two_pow_nonscalarMulCost_outputs id pts hpts val hp_val hjac
   exact hbound.trans (Nat.pow_le_pow_right (by omega) hc'_ns)
 
-/-- **Baur–Strassen lower bound on total multiplications (`ArithOp.mulCost`) for a single
-elementary symmetric polynomial** `esymm (Fin n) K k` (`1 ≤ k < n`). -/
+/-- Intermediate `Ω(m log m)` lower bound on total multiplications (`ArithOp.mulCost`) for a single
+elementary symmetric polynomial `esymm (Fin n) K k` (`1 ≤ k < n`), where `m = min k (n - k)`.
+This is a weaker specialization step rather than Corollary 2 of [BaurStrassen1983] (`Ω(n log m)`),
+and is constant for fixed `k`. -/
 theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4203,8 +4212,10 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} 
   (c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc).trans
     (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left 3 c.nonscalarMulCost_le_mulCost))
 
-/-- Asymptotic `Ω(m log m)` nonscalar multiplication lower bound for `esymm (Fin n) K k`:
-`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where `m = min k (n - k)`. -/
+/-- Intermediate `Ω(m log m)` nonscalar multiplication lower bound for `esymm (Fin n) K k`:
+`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where `m = min k (n - k)`. This is a
+weaker specialization step rather than Corollary 2 of [BaurStrassen1983] (`Ω(n log m)`), and
+evaluates to `0` for `m ≤ 3` (such as fixed `k = 2`). -/
 theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4222,8 +4233,10 @@ theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Typ
             c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc
     exact (Nat.le_log_of_pow_le Nat.one_lt_two hpow).trans_eq (Nat.log_pow Nat.one_lt_two _)
 
-/-- Asymptotic `Ω(m log m)` total-multiplication lower bound for `esymm (Fin n) K k`:
-`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.program.cost ArithOp.mulCost`, where `m = min k (n - k)`. -/
+/-- Intermediate `Ω(m log m)` total-multiplication lower bound for `esymm (Fin n) K k`:
+`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.program.cost ArithOp.mulCost`, where `m = min k (n - k)`.
+This is a weaker specialization step rather than Corollary 2 of [BaurStrassen1983] (`Ω(n log m)`),
+and evaluates to `0` for `m ≤ 3`. -/
 theorem Circuit.half_min_mul_log_le_three_mul_mulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
