@@ -575,7 +575,15 @@ private theorem commitStep_eq_flat : commitStep = commitStepFlat := by
   funext ⟨n, v⟩
   unfold commitStep commitStepFlat
   dsimp only
-  congr 1; funext wv; congr 1; funext gv; congr 1; funext xv; congr 1; funext cv; congr 1
+  congr 1
+  funext wv
+  congr 1
+  funext gv
+  congr 1
+  funext xv
+  congr 1
+  funext cv
+  congr 1
   funext dout
   split_ifs <;> rfl
 

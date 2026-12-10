@@ -185,13 +185,15 @@ def auxCircuit : Circuit (fullSignature 2 Bool) 3 1 :=
 
 The result word is `0` when the search finds no point and `2 * pointWord x + 1` otherwise. -/
 
--- no line (the circuit loop runs no iteration), a parameter output; no input, a constant output;
--- one XOR line (`d = 0, 2`); a degenerate line; one AND line (the minimal gate)
+-- no line (the circuit loop runs no iteration), a parameter output; no input, a constant output
+-- (`d = 0, 1`); one XOR line (`d = 0, 2, 3`); a degenerate line; one AND line (the minimal gate)
 #guard refIs 1 (constEvaluator 2 true) projCircuit 7 200 1 &&
   refIs 2 (bitEvaluator 1) projCircuit 7 200 0 &&
   refIs 0 (constEvaluator 0 false) constCircuit 7 200 1 &&
+  refIs 1 (constEvaluator 0 false) constCircuit 7 200 1 &&
   refIs 0 (bitEvaluator 2) xor3Circuit 7 200 0 &&
   refIs 2 (bitEvaluator 2) xor3Circuit 7 200 7 &&
+  refIs 3 (constEvaluator 3 true) xor3Circuit 7 200 1 &&
   refIs 1 (constEvaluator 2 false) degCircuit 7 200 0 &&
   refIs 1 (constEvaluator 3 true) and1Circuit 7 200 1 &&
   refIs 2 (bitEvaluator 2) and1Circuit 7 200 0

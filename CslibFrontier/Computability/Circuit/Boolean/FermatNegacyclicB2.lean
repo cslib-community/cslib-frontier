@@ -2240,15 +2240,15 @@ private theorem garner_crt_signed_reconstruct {k m : ℕ} {c : ℤ}
     rw [hpos_eq, hneg_eq, ← hwc, hwz]
     push_cast
     ring
-  · have hq1 : q = 1 := by
+  · have hloZ' : -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) < c := by
+      linarith only [show -((R : ℤ) - 1) * (M₁ : ℤ) =
+        -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) by ring, hloZ]
+    have hq1 : q = 1 := by
       by_contra hne
       rcases lt_or_gt_of_ne hne with hlt | hgt
       · have hmul := mul_le_mul_of_nonneg_right (by omega : q ≤ 0) h4RM₁_nn
         linarith only [hq, h4RM₁_eq, hw_nnZ, hc, hmul]
       · have hmul := mul_le_mul_of_nonneg_right (by omega : 2 ≤ q) h4RM₁_nn
-        have hloZ' : -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) < c := by
-          linarith only [show -((R : ℤ) - 1) * (M₁ : ℤ) =
-            -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) by ring, hloZ]
         linarith only [hq, h4RM₁_eq, hw_ltZ, hloZ', hM₁Z, hmul]
     have hwc : (w : ℤ) = ((4 * R * M₁ : ℕ) : ℤ) + c := by
       rw [hq1, mul_one] at hq
@@ -2258,9 +2258,6 @@ private theorem garner_crt_signed_reconstruct {k m : ℕ} {c : ℤ}
       have h3 : ((3 * R : ℕ) : ℤ) * (M₁ : ℤ) = 3 * ((R : ℤ) * (M₁ : ℤ)) := by
         push_cast
         ring
-      have hloZ' : -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) < c := by
-        linarith only [show -((R : ℤ) - 1) * (M₁ : ℤ) =
-          -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) by ring, hloZ]
       exact_mod_cast lt_of_mul_lt_mul_right
         (by linarith only [h4RM₁_eq, h3, hyZ, hloZ', hwc, hwz] :
           ((3 * R : ℕ) : ℤ) * (M₁ : ℤ) < (δ.toNat : ℤ) * (M₁ : ℤ)) hM₁Z.le

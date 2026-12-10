@@ -31,6 +31,7 @@ absorption applied. They are the target shapes of the `realize` tactic. Glue tak
 ## Main definitions
 
 * `WordEncoding`: the word encoding `realize` uses for an intermediate answer type.
+* `WordEncoding.Map`: a static word-register projection/tupling map between `WordEncoding` types.
 * `blockWords`: a block as its base address and length.
 
 ## Main results
@@ -39,9 +40,9 @@ absorption applied. They are the target shapes of the `realize` tactic. Glue tak
   plus another grading.
 * `Realizes.congr`: transport a certificate along pointwise equal programs.
 * `Realizes.consequence_valid`: strengthen the domain under the client's valid history.
-* `Realizes.bind₀`, `Realizes.branch₀`: sequencing and branching with absorbed control work.
-  `Realizes.bind₀_of_run` states the continuation's domain at a closed form of the first
-  client's reply and next memory.
+* `Realizes.bind₀`, `Realizes.seq₀`, `Realizes.branch₀`: sequencing and branching with absorbed
+  control work. `Realizes.bind₀_of_run` states the continuation's domain at a closed form of the
+  first client's reply and next memory.
 * `Realizes.pure₀`: finite-result glue from `GlueComputable` coordinates, with a visible domain
   and an explicit word-fit obligation.
 * `Realizes.iterate₀`: loops whose body begins with a query.
@@ -94,6 +95,48 @@ instance : WordEncoding Block := ⟨2, blockWords⟩
 instance {α β : Type} [WordEncoding α] [WordEncoding β] : WordEncoding (α × β) :=
   ⟨_, ((WordEncoding.encode (α := α)).prodMap (WordEncoding.encode (α := β))).trans
     (Fin.appendEquiv _ _).toEmbedding⟩
+
+/-- A static register-index wiring between two `WordEncoding` types, certifying that `f` reads each
+output word directly from a fixed input register without runtime glue. -/
+structure WordEncoding.Map {α β : Type} [WordEncoding α] [WordEncoding β] (f : α → β) where
+  /-- Source register index supplying each encoded word of `f a`. -/
+  ix : Fin (WordEncoding.width β) → Fin (WordEncoding.width α)
+  /-- Each encoded word of `f a` equals the selected input word of `a`. -/
+  hw : ∀ a i, WordEncoding.encode (f a) i = WordEncoding.encode a (ix i)
+
+/-- First projection of a word-encoded pair. -/
+def WordEncoding.Map.fst {α β : Type} [WordEncoding α] [WordEncoding β] :
+    WordEncoding.Map (Prod.fst : α × β → α) :=
+  ⟨Fin.castAdd _, fun _ i => (Fin.append_left _ _ i).symm⟩
+
+/-- Second projection of a word-encoded pair. -/
+def WordEncoding.Map.snd {α β : Type} [WordEncoding α] [WordEncoding β] :
+    WordEncoding.Map (Prod.snd : α × β → β) :=
+  ⟨Fin.natAdd _, fun _ j => (Fin.append_right _ _ j).symm⟩
+
+/-- Composition of static register-index wirings. -/
+def WordEncoding.Map.comp {α β γ : Type} [WordEncoding α] [WordEncoding β] [WordEncoding γ]
+    {g : β → γ} {f : α → β} (wg : WordEncoding.Map g) (wf : WordEncoding.Map f) :
+    WordEncoding.Map (fun a => g (f a)) :=
+  ⟨wf.ix ∘ wg.ix, fun a i => (wg.hw (f a) i).trans (wf.hw a (wg.ix i))⟩
+
+/-- Pairing of two static register-index wirings out of the same source environment. -/
+def WordEncoding.Map.pair {α β γ : Type} [WordEncoding α] [WordEncoding β] [WordEncoding γ]
+    {f : α → β} {g : α → γ} (wf : WordEncoding.Map f) (wg : WordEncoding.Map g) :
+    WordEncoding.Map (fun a => (f a, g a)) :=
+  ⟨Fin.addCases wf.ix wg.ix, fun a =>
+    Fin.addCases
+      (fun i => (Fin.append_left _ _ i).trans ((wf.hw a i).trans (by rw [Fin.addCases_left])))
+      (fun j => (Fin.append_right _ _ j).trans ((wg.hw a j).trans (by rw [Fin.addCases_right])))⟩
+
+/-- Pull a `Realizes` certificate back along a static `WordEncoding.Map`. -/
+theorem WordEncoding.Map.realizes {B : Basis} {α β γ : Type} [WordEncoding α] [WordEncoding β]
+    {m : ℕ} {f : α → β} {p : β → Memory.Prog γ} {output : γ ↪ (Fin m → ℕ)}
+    {safe : ℕ → β → Memory.State → Prop} {work : β → Memory.State → ℕ}
+    (w : WordEncoding.Map f) (h : Realizes B p WordEncoding.encode output safe work) :
+    Realizes B (fun a => p (f a)) WordEncoding.encode output
+      (fun width a s => safe width (f a) s) (fun a s => work (f a) s) :=
+  h.reindex f WordEncoding.encode w.ix w.hw
 
 variable {B : Basis} {δ α β : Type} {k l m : ℕ}
 
@@ -148,6 +191,18 @@ theorem bind₀_of_run (hP : Realizes B p input answer safeP (fun _ _ => 0))
       (fun w d s => safeP w d s ∧ safeQ w (d, reply d s) (next d s)) (fun _ _ => 0) :=
   (bind₀ hP hQ).consequence (fun w d s _ _ h => by rw [hreply, hnext]; exact h)
     (fun _ _ => le_rfl)
+
+/-- Sequencing two clients that share an input environment, discarding the first answer, with
+control work absorbed. -/
+theorem seq₀ {q : δ → Memory.Prog β} {safeQ : ℕ → δ → Memory.State → Prop}
+    (hP : Realizes B p input answer safeP (fun _ _ => 0))
+    (hQ : Realizes B q input output' safeQ (fun _ _ => 0)) :
+    Realizes B (fun d => (p d).bind (fun _ => q d)) input output'
+      (fun w d s => safeP w d s ∧ safeQ w d ((Memory.spec 0).clientState s (p d)))
+      (fun _ _ => 0) :=
+  hP.bind₀ (hQ.reindex Prod.fst _ (Fin.castAdd l) fun ⟨d, _⟩ i => by
+    change input d i = Fin.append (input d) _ (Fin.castAdd l i)
+    exact (Fin.append_left _ _ i).symm)
 
 /-- Branching with the test and jump absorbed. Only the selected alternative's domain is
 required. -/

@@ -7,15 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test file)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.Lean.GomoryHu.Real
-public import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
-public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Init
+import CslibFrontier.Algorithms.Lean.GomoryHu.Real
+import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
+import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
+import Mathlib.Basic.Real.Basic
+import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Algebra.BigOperators.Fin
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GomoryHuRealAndOracles
 

@@ -1688,27 +1688,12 @@ private theorem rawPostAppend_realize_roll_aux {w b : ℕ} {L : BlockPoolLayout}
   have hBf_lt := hv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
   have cr := framedTriple_iff_realization.mp
     (rawPostAppend_write3_ft hval hmem hfr hb hrk ht hn_fit hr_lt)
-  have hs1_eq :
-      (Memory.spec 0).clientState
-        ((Memory.spec 0).clientState
-          ((Memory.spec 0).clientState s
-            (bindTailSlotProg (L, (b, ((bp.head b + bp.r b) % (6 * L.K),
-              bp.blkMeta2 bp.bFull * L.K + bp.nSide % L.K)))))
-          (Memory.write (L.hdrBase + 0) (bp.nSide + 1)))
-        (wrBktMetaProg (L, (L.bktStride * b + 1, bp.r b + 1))) =
-      (Memory.spec 0).clientState s (do
-        bindTailSlotProg (L, (b, ((bp.head b + bp.r b) % (6 * L.K),
-          bp.blkMeta2 bp.bFull * L.K + bp.rem)))
-        Memory.write (L.hdrBase + 0) (bp.nSide + 1)
-        wrBktMetaProg (L, (L.bktStride * b + 1, bp.r b + 1))) := by
-    rw [BlockPoolState.rem, hK, StateTransitionSpec.clientState_bind,
-      StateTransitionSpec.clientState_bind]
-  rw [hs1_eq]
+  rw [BlockPoolState.rem, hK, StateTransitionSpec.clientState_bind,
+    StateTransitionSpec.clientState_bind] at cr
   obtain ⟨_, s1_fr, hw1, hw3⟩ := cr.2.2.2
   have hfr1 : L.inFrontier _ := s1_fr.symm ▸ hfr
   have hu_lt : bp.unresLen < L.maxBlks := hv.unresLen_le_bFull.trans_lt hBf_lt
-  have h1_eq : ((Memory.spec 0).clientState s _).mem (L.hdrBase + 1) = bp.unresLen :=
-    (hw3.hj_ne 1 (by omega) (by omega)).trans hrep.hdr_unresLen
+  have h1_eq := (hw3.hj_ne 1 (by omega) (by omega)).trans hrep.hdr_unresLen
   have c_up := framedTriple_iff_realization.mp (unresPushProg_framedTriple hval hw1 hfr1
     (P := bp.bFull) hBf_lt (h1_eq ▸ hu_lt))
   obtain ⟨_, s2_fr, hw2, _, hs2_ne, _⟩ := c_up.2.2.2

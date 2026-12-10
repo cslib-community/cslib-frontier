@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Erik Demaine, OpenAI. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, OpenAI
 -/
 
 module
@@ -17,8 +17,7 @@ Kernel computations execute the actual compiler. Supplied rotations include long
 repeated arguments/records, disconnected components, nullaries, huge binary names and malformed
 indices. Semantic clients apply the combined theorem to both satisfiable and unsatisfiable inputs.
 
-The concrete language fixtures stay private. Ordinary module clients reuse their checked
-hypotheses with a test-only `import all`, without granting private access to the tested endpoint.
+The concrete language fixtures stay private without granting private access to tested endpoints.
 -/
 
 -- This regression module intentionally exports only private, shared test fixtures.
@@ -80,6 +79,9 @@ example : ¬ ∃ σ : ℕ → Bool, (∀ v < 4, σ v = decide (v = 0)) ∧
 -- Raw invalid guards execute the fixed nonempty even-delta-matroid rejection gadget.
 example : compile fullArity fullSem ([⟨(), [2 ^ 250]⟩], ⟨[0, 1]⟩) = rejectEdge := by
   rw [compile, ite_eq_right (by decide)]
+example : compile fullArity fullSem (longInput, ⟨[0, 3, 2, 5, 4, 7, 6, 9, 8, 2 ^ 250]⟩) =
+    rejectEdge := by
+  rw [compile, ite_eq_right (by decide)]
 example : ¬ (compile fullArity fullSem (longInput, ⟨[]⟩)).Satisfiable Table.sem := by
   rw [compile, ite_eq_right (by decide)]
   exact not_satisfiable_rejectEdge
@@ -138,16 +140,125 @@ example : ¬ (compile naeArity naeSem (naeRepeated, naeRepeatedCert)).Satisfiabl
 -- Mirrored and toroidal certificates reject at the numerical input guard.
 example : compile naeArity naeSem (naeInput, ⟨[0, 5, 2, 1, 4, 3]⟩) = rejectEdge := by
   rw [compile, ite_eq_right (by decide)]
+
+private abbrev naeSameOrder : CSP Unit ℕ := naeInput ++ naeInput
+private abbrev naeOppositeOrder : CSP Unit ℕ := naeInput ++ [⟨(), [0, 2, 1]⟩]
+private abbrev naeOppositeCert : Graph.RotationCertificate :=
+  ⟨[6, 3, 10, 5, 8, 1, 0, 9, 4, 11, 2, 7]⟩
+
+private theorem naeSameOrder_toroidal_false :
+    verifyRotationCertificate naeSameOrder ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩ = false := by
+  rw [verifyRotationCertificate,
+    show incidenceGraph naeSameOrder =
+      ⟨[0, 1, 2, 3, 4], [(0, 3), (1, 3), (2, 3), (0, 4), (1, 4), (2, 4)]⟩ by decide]
+  decide +kernel
+
 example : compile naeArity naeSem
-    ([⟨(), [0, 1, 2]⟩, ⟨(), [0, 1, 2]⟩],
-      ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩) = rejectEdge := by
-  have hcert : verifyRotationCertificate ([⟨(), [0, 1, 2]⟩, ⟨(), [0, 1, 2]⟩] : CSP Unit ℕ)
-      ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩ = false := by
-    rw [verifyRotationCertificate,
-      show incidenceGraph ([⟨(), [0, 1, 2]⟩, ⟨(), [0, 1, 2]⟩] : CSP Unit ℕ) =
-        ⟨[0, 1, 2, 3, 4], [(0, 3), (1, 3), (2, 3), (0, 4), (1, 4), (2, 4)]⟩ by decide]
-    decide +kernel
-  rw [compile, ite_eq_right (by simp only [hcert, Bool.and_false, Bool.false_and]; decide)]
+    (naeSameOrder, ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩) = rejectEdge := by
+  simp only [compile, naeSameOrder_toroidal_false, Bool.and_false, Bool.false_and,
+    Bool.false_eq_true, ↓reduceIte]
+
+private theorem naeSameOrder_not_mem : naeSameOrder ∉ OrderedPolygonalCSPSAT naeArity naeSem := by
+  intro hmem
+  obtain ⟨r, hz, ho⟩ := (CSP.admitsScopeFaceDrawing_iff_ordered_incidence naeSameOrder).mp
+    ((OrderedPolygonalCSPSAT.mem_iff_scopeFaceDrawing naeArity naeSem naeSameOrder).mp hmem).1
+  have hc : verifyRotationCertificate naeSameOrder (Graph.RotationCertificate.ofRotation r) =
+      true :=
+    verifyRotationCertificate_ofRotation r hz ho
+  set c := Graph.RotationCertificate.ofRotation r
+  have hlen : c.successor.length = 12 := Graph.RotationCertificate.length_ofRotation r
+  have harg : verifyArgumentOrder naeSameOrder c = true :=
+    (Bool.and_eq_true _ _).mp hc |>.2
+  simp only [verifyArgumentOrder, List.all_eq_true, decide_eq_true_eq] at harg
+  have harg_at : ∀ a a₁ b idx, ((a, a₁, b), idx) ∈ (CSP.occurrences naeSameOrder).zipIdx →
+      c.successor.getD (2 * idx + 1) 0 =
+        2 * argumentNextIndex naeSameOrder a a₁ + 1 := fun a a₁ b idx h => by
+    simpa only [List.getD_eq_getElem?_getD] using harg _ h
+  have h1 : c.successor.getD 1 0 = 3 := harg_at 0 0 0 0 (by decide)
+  have h3 : c.successor.getD 3 0 = 5 := harg_at 0 1 1 1 (by decide)
+  have h5 : c.successor.getD 5 0 = 1 := harg_at 0 2 2 2 (by decide)
+  have h7 : c.successor.getD 7 0 = 9 := harg_at 1 0 0 3 (by decide)
+  have h9 : c.successor.getD 9 0 = 11 := harg_at 1 1 1 4 (by decide)
+  have h11 : c.successor.getD 11 0 = 7 := harg_at 1 2 2 5 (by decide)
+  have hdeg2 (i j : Fin (2 * (incidenceGraph naeSameOrder).edges.length))
+      (hne : i ≠ j)
+      (hvert : ((Graph.Dart.indexEquiv _).symm i).vertex =
+        ((Graph.Dart.indexEquiv _).symm j).vertex)
+      (honly : ∀ k : Fin (2 * (incidenceGraph naeSameOrder).edges.length),
+        ((Graph.Dart.indexEquiv _).symm k).vertex = ((Graph.Dart.indexEquiv _).symm i).vertex →
+          k = i ∨ k = j) :
+      c.successor.getD i.val 0 = j.val := by
+    let di := (Graph.Dart.indexEquiv _).symm i
+    let dj := (Graph.Dart.indexEquiv _).symm j
+    have hdi_idx : di.index = i.val :=
+      congrArg Fin.val ((Graph.Dart.indexEquiv _).apply_symm_apply i)
+    have hidx : c.successor.getD i.val 0 = (r.rotate di).index := by
+      rw [← hdi_idx]
+      exact Graph.RotationCertificate.getD_ofRotation r di
+    rw [hidx]
+    let k := Graph.Dart.indexEquiv _ (r.rotate di)
+    have hkv : ((Graph.Dart.indexEquiv _).symm k).vertex = di.vertex := by
+      simpa only [k, Equiv.symm_apply_apply] using r.vertex_rotate di
+    rcases honly k hkv with hki | hkj
+    · exfalso
+      have hfix : r.rotate di = di :=
+        (Graph.Dart.indexEquiv _).injective
+          (hki.trans ((Graph.Dart.indexEquiv _).apply_symm_apply i).symm)
+      have hfix' : r.rotate⁻¹ di = di := r.rotate.symm_apply_eq.mpr hfix.symm
+      obtain ⟨m, hm⟩ := (r.sameCycle_iff di dj).mpr hvert
+      have hiter : ∀ z : ℤ, (r.rotate ^ z) di = di := fun z => by
+        induction z with
+        | zero => rfl
+        | succ n ih => rw [zpow_add_one, Equiv.Perm.mul_apply, hfix, ih]
+        | pred n ih => rw [zpow_sub_one, Equiv.Perm.mul_apply, hfix', ih]
+      exact hne ((Graph.Dart.indexEquiv _).symm.injective ((hiter m).symm.trans hm))
+    · exact congrArg Fin.val hkj
+  have h0 := hdeg2 ⟨0, by decide⟩ ⟨6, by decide⟩ (by decide) (by decide) (by decide)
+  have h6 := hdeg2 ⟨6, by decide⟩ ⟨0, by decide⟩ (by decide) (by decide) (by decide)
+  have h2 := hdeg2 ⟨2, by decide⟩ ⟨8, by decide⟩ (by decide) (by decide) (by decide)
+  have h8 := hdeg2 ⟨8, by decide⟩ ⟨2, by decide⟩ (by decide) (by decide) (by decide)
+  have h4 := hdeg2 ⟨4, by decide⟩ ⟨10, by decide⟩ (by decide) (by decide) (by decide)
+  have h10 := hdeg2 ⟨10, by decide⟩ ⟨4, by decide⟩ (by decide) (by decide) (by decide)
+  have hseq : c.successor = [6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7] := by
+    refine List.ext_getElem (by rw [hlen]; rfl) fun idx hidx _ => ?_
+    trans c.successor.getD idx 0
+    · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx, Option.getD_some]
+    · have hlt : idx < 12 := hlen ▸ hidx
+      interval_cases idx
+      · exact h0
+      · exact h1
+      · exact h2
+      · exact h3
+      · exact h4
+      · exact h5
+      · exact h6
+      · exact h7
+      · exact h8
+      · exact h9
+      · exact h10
+      · exact h11
+  have hceq : c = ⟨[6, 3, 8, 5, 10, 1, 0, 9, 2, 11, 4, 7]⟩ :=
+    congrArg Graph.RotationCertificate.mk hseq
+  rw [hceq, naeSameOrder_toroidal_false] at hc
+  exact Bool.false_ne_true hc
+
+-- The three shared variables force opposite cyclic orders at the two constraint sites.
+-- The duplicate rows force equal orders. Erasing one before testing planarity would accept.
+example : (incidenceGraph naeSameOrder).edges.toFinset =
+      (incidenceGraph naeOppositeOrder).edges.toFinset ∧
+    naeSameOrder ∈ CSPSAT naeArity naeSem ∧
+    naeSameOrder ∉ OrderedPolygonalCSPSAT naeArity naeSem ∧
+    (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) ∈
+      OrderedPolygonalCSPSAT naeArity naeSem ∧
+    naeOppositeOrder ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
+  refine ⟨by decide, ⟨by decide, fun n => decide (n ≠ 2), by decide⟩, naeSameOrder_not_mem, ?_, ?_⟩
+  · rw [show (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) = naeInput by decide]
+    apply (OrderedPolygonalCSPSAT.mem_rotationCSPSAT_iff_of_verified
+      ⟨naeInput, naeCert⟩ (by decide)).mp
+    exact ⟨by decide, by decide, fun n => decide (n ≠ 2), by decide⟩
+  · apply (OrderedPolygonalCSPSAT.mem_rotationCSPSAT_iff_of_verified
+      ⟨naeOppositeOrder, naeOppositeCert⟩ (by decide)).mp
+    exact ⟨by decide, by decide, fun n => decide (n ≠ 2), by decide⟩
 
 -- Real native clients under the original encodings, with no machine/runtime premise supplied.
 example : ComputableInPolyTime (compile naeArity naeSem)

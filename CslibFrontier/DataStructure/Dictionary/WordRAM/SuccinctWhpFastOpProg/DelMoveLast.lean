@@ -365,50 +365,6 @@ private theorem delMoveApplyCore_chain {c U V w n_max base b loc_del loc_last : 
     hreb_slo (Bool.of_not_eq_false fun hd => by
       simp only [rebAct, rebActiveB, hd, Bool.false_eq_true, ↓reduceIte] at hra1; cases hra1)⟩
 
-private structure WMap {α β : Type} [WordEncoding α] [WordEncoding β] (f : α → β) where
-  ix : Fin (WordEncoding.width β) → Fin (WordEncoding.width α)
-  hw : ∀ a i, WordEncoding.encode (f a) i = WordEncoding.encode a (ix i)
-
-private def WMap.fst {α β : Type} [WordEncoding α] [WordEncoding β] :
-    WMap (Prod.fst : α × β → α) :=
-  ⟨Fin.castAdd _, fun _ i => (Fin.append_left _ _ i).symm⟩
-
-private def WMap.snd {α β : Type} [WordEncoding α] [WordEncoding β] :
-    WMap (Prod.snd : α × β → β) :=
-  ⟨Fin.natAdd _, fun _ j => (Fin.append_right _ _ j).symm⟩
-
-private def WMap.comp {α β γ : Type} [WordEncoding α] [WordEncoding β] [WordEncoding γ]
-    {g : β → γ} {f : α → β} (wg : WMap g) (wf : WMap f) : WMap (fun a => g (f a)) :=
-  ⟨wf.ix ∘ wg.ix, fun a i => (wg.hw (f a) i).trans (wf.hw a (wg.ix i))⟩
-
-private def WMap.pair {α β γ : Type} [WordEncoding α] [WordEncoding β] [WordEncoding γ]
-    {f : α → β} {g : α → γ} (wf : WMap f) (wg : WMap g) : WMap (fun a => (f a, g a)) :=
-  ⟨Fin.addCases wf.ix wg.ix, fun a =>
-    Fin.addCases
-      (fun i => (Fin.append_left _ _ i).trans ((wf.hw a i).trans (by rw [Fin.addCases_left])))
-      (fun j => (Fin.append_right _ _ j).trans ((wg.hw a j).trans (by rw [Fin.addCases_right])))⟩
-
-private theorem WMap.realizes {α β γ : Type} [WordEncoding α] [WordEncoding β]
-    {m : ℕ} {f : α → β} {p : β → Memory.Prog γ} {output : γ ↪ (Fin m → ℕ)}
-    {safe : ℕ → β → Memory.State → Prop} {work : β → Memory.State → ℕ}
-    (w : WMap f) (h : Realizes .exact p WordEncoding.encode output safe work) :
-    Realizes .exact (fun a => p (f a)) WordEncoding.encode output
-      (fun width a s => safe width (f a) s) (fun a s => work (f a) s) :=
-  h.reindex f WordEncoding.encode w.ix w.hw
-
-private theorem realizes_seq₀ {δ β : Type} {k m : ℕ}
-    {p : δ → Memory.Prog Unit} {q : δ → Memory.Prog β}
-    {input : δ ↪ (Fin k → ℕ)} {output : β ↪ (Fin m → ℕ)}
-    {safeP safeQ : ℕ → δ → Memory.State → Prop}
-    (hP : Realizes .exact p input (WordEncoding.encode (α := Unit)) safeP (fun _ _ => 0))
-    (hQ : Realizes .exact q input output safeQ (fun _ _ => 0)) :
-    Realizes .exact (fun d => do p d; q d) input output
-      (fun w d s => safeP w d s ∧ safeQ w d ((Memory.spec 0).clientState s (p d)))
-      (fun _ _ => 0) :=
-  hP.bind₀ (hQ.reindex Prod.fst _ (Fin.cast (Nat.add_zero k)) fun ⟨d, _⟩ i => by
-    change input d i = Fin.append (input d) _ (Fin.castAdd 0 i)
-    exact (Fin.append_left _ _ i).symm)
-
 private theorem realizes_delMoveApplyCoreGen :
     Realizes .exact delMoveApplyCoreGenProg
       (WordEncoding.encode
@@ -419,21 +375,22 @@ private theorem realizes_delMoveApplyCoreGen :
   let P := (WhpCoreParams × ℕ) × ℕ
   let Q := P × (ℕ × ℕ)
   let R := ℕ × (ℕ × (ℕ × (ℕ × ℕ)))
-  let wQ : WMap (Prod.fst : Q × R → Q) := .fst
-  let wP := WMap.fst.comp wQ
-  let wLd := WMap.fst.comp (WMap.snd.comp wQ)
-  let wRa := WMap.fst.comp (WMap.snd : WMap (Prod.snd : Q × R → R))
-  let wR1 := WMap.snd.comp (WMap.snd : WMap (Prod.snd : Q × R → R))
-  let wSt := WMap.fst.comp wR1
-  let wR2 := WMap.snd.comp wR1
-  let wRk := WMap.fst.comp wR2
-  let wFpl := WMap.fst.comp (WMap.snd.comp wR2)
-  let wFpc := WMap.snd.comp (WMap.snd.comp wR2)
+  let wQ : WordEncoding.Map (Prod.fst : Q × R → Q) := .fst
+  let wR : WordEncoding.Map (Prod.snd : Q × R → R) := .snd
+  let wP := WordEncoding.Map.fst.comp wQ
+  let wLd := WordEncoding.Map.fst.comp (WordEncoding.Map.snd.comp wQ)
+  let wRa := WordEncoding.Map.fst.comp wR
+  let wR1 := WordEncoding.Map.snd.comp wR
+  let wSt := WordEncoding.Map.fst.comp wR1
+  let wR2 := WordEncoding.Map.snd.comp wR1
+  let wRk := WordEncoding.Map.fst.comp wR2
+  let wFpl := WordEncoding.Map.fst.comp (WordEncoding.Map.snd.comp wR2)
+  let wFpc := WordEncoding.Map.snd.comp (WordEncoding.Map.snd.comp wR2)
   have h1 := ((wP.pair wLd).pair (wSt.pair wRk)).realizes realizes_delMoveBufGen
   have h2 := (wQ.pair (wSt.pair wFpl)).realizes realizes_delMoveLiveOmGen
   have h3 := (wQ.pair ((wRa.pair wSt).pair wFpc)).realizes realizes_delMoveRebGen
   have h4 := (wQ.pair wSt).realizes realizes_delCopySlotGen
-  have hseq := realizes_seq₀ h1 (realizes_seq₀ h2 (realizes_seq₀ h3 h4))
+  have hseq := h1.seq₀ (h2.seq₀ (h3.seq₀ h4))
   refine (hseq.congr fun ⟨⟨⟨⟨cp, base⟩, b⟩, ⟨loc_del, loc_last⟩⟩,
       ⟨rebAct, ⟨st_l, ⟨rk_l, ⟨fpl_l, fpc_l⟩⟩⟩⟩⟩ => by
     unfold delMoveApplyCoreGenProg; rfl).consequence_valid ?_
@@ -467,18 +424,19 @@ theorem realizes_fastDeleteMoveLastGen :
   let P := (WhpParams × ℕ) × ℕ
   let δ := (P × (ℕ × ℕ)) × ℕ
   let Info := ℕ × (ℕ × (ℕ × ℕ))
-  let wD0 : WMap (Prod.fst : δ → P × (ℕ × ℕ)) := .fst
-  have h1 := ((WMap.fst.comp wD0).pair (WMap.snd.comp (WMap.snd.comp wD0))).realizes
+  let wD0 : WordEncoding.Map (Prod.fst : δ → P × (ℕ × ℕ)) := .fst
+  have h1 := ((WordEncoding.Map.fst.comp wD0).pair
+      (WordEncoding.Map.snd.comp (WordEncoding.Map.snd.comp wD0))).realizes
     realizes_delMoveReadInfoGen
-  let wD : WMap (Prod.fst : δ × Info → δ) := .fst
-  let wQ := WMap.fst.comp wD
-  let wP := WMap.fst.comp wQ
-  let wCp := WMap.fst.comp (WMap.fst.comp (WMap.fst.comp wP))
-  let wBase := WMap.snd.comp (WMap.fst.comp wP)
-  let wB := WMap.snd.comp wP
-  let wLoc := WMap.snd.comp wQ
-  let wRa := WMap.snd.comp wD
-  have h2 := ((((wCp.pair wBase).pair wB).pair wLoc).pair (wRa.pair WMap.snd)).realizes
+  let wD : WordEncoding.Map (Prod.fst : δ × Info → δ) := .fst
+  let wQ := WordEncoding.Map.fst.comp wD
+  let wP := WordEncoding.Map.fst.comp wQ
+  let wCp := WordEncoding.Map.fst.comp (WordEncoding.Map.fst.comp (WordEncoding.Map.fst.comp wP))
+  let wBase := WordEncoding.Map.snd.comp (WordEncoding.Map.fst.comp wP)
+  let wB := WordEncoding.Map.snd.comp wP
+  let wLoc := WordEncoding.Map.snd.comp wQ
+  let wRa := WordEncoding.Map.snd.comp wD
+  have h2 := ((((wCp.pair wBase).pair wB).pair wLoc).pair (wRa.pair WordEncoding.Map.snd)).realizes
     realizes_delMoveApplyCoreGen
   have hseq := h1.bind₀ h2
   refine (hseq.congr fun ⟨⟨⟨⟨wp, base⟩, b⟩, ⟨loc_del, loc_last⟩⟩, rebAct⟩ => by

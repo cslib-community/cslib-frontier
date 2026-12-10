@@ -7,11 +7,11 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (test file)
 
-public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
-public import CslibFrontier.Probability.KWiseIndependent.Concentration
-public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
+import CslibFrontier.Init
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
+import CslibFrontier.Probability.KWiseIndependent.Concentration
+import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 
 /-!
 # Checked Tests for `VarianceTail`, `BitPackedArrayProg`, and `BitPackedDoubleTabulation`
@@ -24,7 +24,7 @@ Exercises concrete non-vacuous witnesses for:
    `< 1` `GoodTop` failure + conditional `k`-wise independence).
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.BitPackedDoubleTabulation
 
@@ -202,37 +202,150 @@ theorem sample_goodTop_and_kWise :
   rw [ht1, ht2, ← ENNReal.add_div, show (1 : ℝ≥0∞) + 1 = 2 * 1 by ring,
     show (8 : ℝ≥0∞) = 2 * 4 by norm_num, ENNReal.mul_div_mul_left 1 4 (by norm_num) (by norm_num)]
 
-/-- Compact concrete witness (`w = 16, w₀ = 2, R = 2, c_tab = 1, d = 2, b_char = 2, M_out = 2,
-base = 4`) checking `HashEnv`, `EvalGenPre` at `frontier = 0`, `validHistory_evalGenProg`,
-`memoryCost_evalGenProg`, `SeedRep.congr_on`, and non-zero `evalSalted` output `1`. -/
-theorem evalGenProg_concrete_nonzero :
+/-- Compact concrete non-vacuous end-to-end instantiation (`w = 16, w₀ = 2, R = 2, c_tab = 1,
+d = 2, b_char = 2, M_out = 2, base = 4`) of `realizesBounded_evalGen` and `evalProg_spec` on
+`mem` and its extracted seed `θ := extractSeed 4 16 2 1 2 2 2 mem`, witnessing `ExecBounded 16`
+with non-zero output `1` and `y ≠ x` (ruling out vacuous `SeedRep` assumptions and `[.halt]`
+stubs), as well as `EvalGenPre` at `frontier = 0` and `SeedRep.congr_on`. -/
+theorem realizesBounded_evalGen_concrete_nonzero :
     let hp := mkHashParams 16 2 2 1 2 2 2
     let mem : ℕ → ℕ := fun a => if a = 4 then 1 else if a = 4 + offBot 16 1 2 2 then 1 else 0
     let mem' := Function.update mem 0 99
     let θ := extractSeed 4 16 2 1 2 2 2 mem
-    let s : Memory.State := { mem := mem', frontier := 4 + space 16 1 2 2 2 }
+    let W := RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen
+    let k_in := WordEncoding.width (HashParams × ((ℕ × ℕ) × ℕ))
+    let r := (1 + k_in) + (1 + W.scratchSize + 1)
+    let frontier : Fin r := ⟨0, by omega⟩
+    let src : Fin k_in → Fin r := fun i => ⟨1 + i.val, by omega⟩
+    let tmp : Fin (1 + W.scratchSize + 1) → Fin r := fun j => ⟨(1 + k_in) + j.val, by omega⟩
+    let code : Code .exact r := W.code frontier src tmp
+    let d_arg : HashParams × ((ℕ × ℕ) × ℕ) := (hp, ((4, 0), 0))
+    let enc := WordEncoding.encode d_arg
+    let x : Data r :=
+      { regs := fun i =>
+          if i.val = 0 then 4 + space 16 1 2 2 2
+          else if h : i.val - 1 < k_in then enc ⟨i.val - 1, h⟩
+          else 0
+        mem := mem' }
     HashEnv 16 hp 4 ∧
-    EvalGenPre 16 (hp, ((4, 0), 0)) { mem := fun _ => 1, frontier := 0 } ∧
+    EvalGenPre 16 d_arg { mem := fun _ => 1, frontier := 0 } ∧
     SeedRep 4 16 2 1 2 2 2 θ mem' ∧
-    (Memory.spec 16).ValidHistory s
-      ((Memory.spec 16).clientHistory s (evalGenProg (hp, ((4, 0), 0)))) ∧
-    memoryCost (evalGenProg (hp, ((4, 0), 0))) s = 13 ∧
-    (evalSalted 4 2 2 1 2 2 2 2 (0, fun _ _ _ => 0, fun j _ => if j = 0 then 1 else 0) (0, 0)).val =
-      1 := by
-  intro hp mem mem' θ s
+    ¬code.ReadsWidth ∧
+    x.regs (tmp ⟨0, by omega⟩) = 0 ∧
+    (evalSalted 4 2 2 1 2 2 2 2 θ (0, 0)).val = 1 ∧
+    ∃ y, ExecBounded 16 (y.regs frontier) code x y (W.factor * 14) ∧
+      memoryState frontier y = memoryState frontier x ∧
+      y.regs (tmp ⟨0, by omega⟩) = 1 ∧
+      y ≠ x := by
+  intro hp mem mem' θ W k_in r frontier src tmp code d_arg enc x
   have henv : HashEnv 16 hp 4 :=
     ⟨2, 2, 1, 2, 2, 2, by decide, by decide, by decide, by decide, by decide,
       by decide, by decide, by decide, by decide, by decide, rfl⟩
   have hrep : SeedRep 4 16 2 1 2 2 2 θ mem := seedRep_extractSeed (by decide)
   have hrep' : SeedRep 4 16 2 1 2 2 2 θ mem' :=
     hrep.congr_on (by decide) fun a ha _ => Function.update_of_ne (by omega) 99 mem
+  have hspec := W.code_spec frontier src tmp
+    (fun a b hab => Fin.ext (by
+      have := congrArg Fin.val hab
+      dsimp only [tmp] at this
+      omega))
+    (fun i j hab => by
+      have := congrArg Fin.val hab
+      dsimp only [src, tmp] at this
+      omega)
+    (fun j hab => by
+      have := congrArg Fin.val hab
+      dsimp only [tmp, frontier] at this
+      omega)
+    (fun i hab => by
+      have := congrArg Fin.val hab
+      dsimp only [src, frontier] at this
+      omega)
+  have hsrc_eq : x.regs ∘ src = enc := by
+    funext i
+    dsimp only [Function.comp_apply, x, src]
+    rw [ite_eq_right (by omega), dite_eq_left (by omega)]
+    exact congrArg enc (Fin.ext (by
+      dsimp only
+      omega))
+  have fits_encode_nat : ∀ {n : ℕ}, Fits 16 n →
+      ∀ i : Fin (WordEncoding.width ℕ), Fits 16 (WordEncoding.encode n i) := fun hn _ => hn
+  have fits_encode_prod : ∀ {α β : Type} [WordEncoding α] [WordEncoding β] {a : α} {b : β},
+      (∀ i, Fits 16 (WordEncoding.encode a i)) →
+      (∀ j, Fits 16 (WordEncoding.encode b j)) →
+      ∀ k, Fits 16 (WordEncoding.encode (a, b) k) := by
+    intro α β _ _ a b ha hb
+    refine Fin.addCases (fun i => ?_) (fun j => ?_)
+    · change Fits 16 (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.castAdd _ i))
+      rw [Fin.append_left]
+      exact ha i
+    · change Fits 16 (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.natAdd _ j))
+      rw [Fin.append_right]
+      exact hb j
+  have henc_fits : ∀ j : Fin k_in, Fits 16 (enc j) :=
+    fits_encode_prod (fits_mkHashParams henv)
+      (fits_encode_prod
+        (fits_encode_prod (fits_encode_nat (by decide : Fits 16 4))
+          (fits_encode_nat (by decide : Fits 16 0)))
+        (fits_encode_nat (by decide : Fits 16 0)))
+  have hx_bdd : Data.Bounded 16 x := by
+    constructor
+    · intro i
+      dsimp only [x]
+      split_ifs with h0 h1
+      · decide
+      · exact henc_fits ⟨i.val - 1, h1⟩
+      · decide
+    · intro a
+      dsimp only [x, mem']
+      by_cases ha0 : a = 0
+      · subst ha0
+        rw [Function.update_self]
+        decide
+      · rw [Function.update_of_ne ha0]
+        dsimp only [mem]
+        split_ifs <;> decide
+  have hpre : EvalGenPre 16 d_arg (memoryState frontier x) :=
+    ⟨henv, by
+      change mem' 4 ≤ hpMaskM hp
+      rw [hrep'.1]
+      exact Nat.le_of_lt_succ (by
+        have := θ.1.isLt
+        dsimp only [hp, hpMaskM_mk]
+        omega),
+      by decide, by decide⟩
+  have hfr_le : 4 + space 16 1 2 2 2 ≤ (memoryState frontier x).frontier := by
+    change 4 + space 16 1 2 2 2 ≤ x.regs frontier
+    dsimp only [x, frontier]
+    simp
   have hv := validHistory_evalGenProg (w := 16) (w₀ := 2) (R := 2) (c_tab := 1) (d := 2)
-    (b_char := 2) (M_out := 2) (base := 4) (s_val := 0) (u_val := 0) (s := s)
-    rfl (by decide) (by decide) le_rfl
-  have hcost : memoryCost (evalGenProg (hp, ((4, 0), 0))) s = 13 :=
-    memoryCost_evalGenProg (hp, ((4, 0), 0)) s
-  exact ⟨henv, ⟨henv, by decide, by decide, by decide⟩, hrep', hv, hcost, by decide⟩
+    (b_char := 2) (M_out := 2) (base := 4) (s_val := 0) (u_val := 0)
+    (s := memoryState frontier x) rfl (by decide) (by decide) hfr_le
+  obtain ⟨y, hex, hst, hout, -⟩ := hspec.2 16 d_arg x hx_bdd hsrc_eq hpre hv
+  have hcost : memoryCost (evalGenProg d_arg) (memoryState frontier x) = 13 :=
+    memoryCost_evalGenProg d_arg (memoryState frontier x)
+  have heval := evalProg_spec (U := 4) (R := 2) (s_max := 2) (s := memoryState frontier x)
+    (by decide : 0 < 2) (by decide : 2 ≤ 2 ^ 2) hrep' 0 0
+  have hval : (evalSalted 4 2 2 1 2 2 2 2 θ (0, 0)).val = 1 := by
+    rw [← (evalProg_spec (U := 4) (R := 2) (s_max := 2) (s := ⟨mem, 0⟩)
+      (by decide : 0 < 2) (by decide : 2 ≤ 2 ^ 2) hrep 0 0).1]
+    decide
+  have htmp0 : x.regs (tmp ⟨0, by omega⟩) = 0 := by
+    dsimp only [x, tmp]
+    rw [ite_eq_right (by omega), dite_eq_right (by omega)]
+  have hout0 := hout ⟨0, by decide⟩
+  rw [clientResult_width] at hout0
+  have hy1 : y.regs (tmp ⟨0, by omega⟩) = 1 := by
+    change y.regs (tmp ⟨0, _⟩) =
+      (Memory.spec 0).clientResult (memoryState frontier x)
+        (evalProg 16 2 2 1 2 2 2 ((4, 0), 0)) at hout0
+    exact (hout0.trans heval.1).trans hval
+  refine ⟨henv, ⟨henv, by decide, by decide, by decide⟩, hrep', hspec.1, htmp0, hval, y, ?_,
+    ?_, hy1, fun hyx => ?_⟩
+  · rwa [hcost] at hex
+  · rw [hst, clientState_width]
+    exact heval.2
+  · have h01 : (1 : ℕ) = 0 := by rw [← hy1, hyx, htmp0]
+    omega
 
 end CslibFrontierTests.BitPackedDoubleTabulation
-
-end
