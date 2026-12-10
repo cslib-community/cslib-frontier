@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 
 try:
@@ -638,7 +639,15 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
 
 
 def run_check(root: Path, command: list[str], label: str, *, progress: bool = False,
-              env: dict[str, str] | None = None) -> int:
+              env: dict[str, str] | None = None,
+              output_lock: threading.Lock | None = None) -> int:
+    def _emit(message: str, *, stream=sys.stdout) -> None:
+        if output_lock is None:
+            print(message, file=stream, flush=True)
+        else:
+            with output_lock:
+                print(message, file=stream, flush=True)
+
     with tempfile.NamedTemporaryFile(prefix="cslib-frontier-quick-", suffix=".log", delete=False) as log:
         path = Path(log.name)
         try:
@@ -646,14 +655,14 @@ def run_check(root: Path, command: list[str], label: str, *, progress: bool = Fa
             result = run_logged(command, cwd=root, log=log,
                                 progress=sys.stdout if progress else None, **kwargs)
         except OSError as error:
-            print(f"FAIL  {label}: {error}", file=sys.stderr)
+            _emit(f"FAIL  {label}: {error}", stream=sys.stderr)
             path.unlink(missing_ok=True)
             return 1
     if result.returncode:
-        print(f"FAIL  {label}\n" + "\n".join(path.read_text(errors="replace").splitlines()[-60:]), flush=True)
-        print(f"Full log: {path}", flush=True)
+        tail = "\n".join(path.read_text(errors="replace").splitlines()[-60:])
+        _emit(f"FAIL  {label}\n{tail}\nFull log: {path}")
     else:
-        print(f"ok    {label}", flush=True)
+        _emit(f"ok    {label}")
         path.unlink()
     return result.returncode
 
@@ -680,8 +689,10 @@ def run_lint_only(root: Path, base_ref: str, *,
     module_count = sum(map(len, plan.lint.values()))
     if ((max_targets is not None and target_count > max_targets)
             or (max_modules is not None and module_count > max_modules)):
+        targets_cap = "unbounded" if max_targets is None else str(max_targets)
+        modules_cap = "unbounded" if max_modules is None else str(max_modules)
         reason = (f"scope has {target_count} runLinter target(s) / {module_count} affected library "
-                  f"module(s) (thresholds: {max_targets} targets, {max_modules} modules)")
+                  f"module(s) (thresholds: {targets_cap} targets, {modules_cap} modules)")
         if no_full_fallback:
             print(f"Scoped lint exceeds threshold: {reason}.", flush=True)
             return NO_FALLBACK_STATUS
@@ -774,19 +785,41 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
 
 
-def _host_memory_gib() -> int:
-    """Return total physical memory in whole GiB (minimum 1), falling back to 8 GiB."""
+def _host_memory_gib(
+    meminfo_path: Path = Path("/proc/meminfo"),
+    cgroup_paths: tuple[Path, ...] = (
+        Path("/sys/fs/cgroup/memory.max"),
+        Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+    ),
+) -> int:
+    """Return effective container/host RAM in whole GiB (minimum 1), falling back to 8 GiB."""
+    host_bytes: int | None = None
     try:
-        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+        for line in meminfo_path.read_text(encoding="utf-8").splitlines():
             if line.startswith("MemTotal:"):
                 kib = int(line.split()[1])
-                return max(1, kib // (1024 * 1024))
+                if kib > 0:
+                    host_bytes = kib * 1024
+                break
     except (OSError, ValueError, IndexError):
         pass
-    try:
-        return max(1, (os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")) // (1024 ** 3))
-    except (OSError, ValueError, AttributeError):
-        return 8
+    if host_bytes is None:
+        try:
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            phys_pages = os.sysconf("SC_PHYS_PAGES")
+            if page_size > 0 and phys_pages > 0:
+                host_bytes = page_size * phys_pages
+        except (OSError, ValueError, AttributeError):
+            pass
+    effective_bytes = host_bytes if host_bytes is not None else 8 * (1024 ** 3)
+    for cgroup_path in cgroup_paths:
+        try:
+            limit_bytes = int(cgroup_path.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            continue
+        if limit_bytes > 0:
+            effective_bytes = min(effective_bytes, limit_bytes)
+    return max(1, effective_bytes // (1024 ** 3))
 
 
 def _lint_workers(target_count: int) -> int:
@@ -797,22 +830,34 @@ def _lint_workers(target_count: int) -> int:
 
 
 def _resolve_run_linter(root: Path) -> tuple[str, dict[str, str]] | None:
-    """Build `batteries/runLinter` once and return `(binary_path, env)` to bypass `lake` startup."""
+    """Build `batteries/runLinter` once and capture `(binary_path, lake_env)`."""
     if not (root / ".lake/packages/batteries").is_dir():
         return None
-    if subprocess.run(["lake", "build", LINT_DRIVER], cwd=root,
-                      capture_output=True, text=True).returncode:
-        return None
-    which = subprocess.run(["lake", "env", "which", "runLinter"], cwd=root,
-                           capture_output=True, text=True)
-    lean_path = subprocess.run(["lake", "env", "printenv", "LEAN_PATH"], cwd=root,
+    try:
+        build = subprocess.run(["lake", "build", f"@{LINT_DRIVER}"], cwd=root,
                                capture_output=True, text=True)
-    binary = which.stdout.strip()
-    if which.returncode or lean_path.returncode or not binary or not Path(binary).is_file():
+        if build.returncode:
+            return None
+        probe = (
+            "import json, os, shutil; "
+            "print(json.dumps({'binary': shutil.which('runLinter'), 'env': dict(os.environ)}))"
+        )
+        env_probe = subprocess.run(["lake", "env", sys.executable, "-B", "-c", probe],
+                                   cwd=root, capture_output=True, text=True)
+    except OSError:
         return None
-    env = os.environ.copy()
-    env["LEAN_PATH"] = lean_path.stdout.strip()
-    return binary, env
+    if env_probe.returncode:
+        return None
+    try:
+        payload = json.loads(env_probe.stdout.splitlines()[-1])
+        binary = payload["binary"]
+        env = payload["env"]
+    except (IndexError, json.JSONDecodeError, KeyError, TypeError):
+        return None
+    if (not isinstance(binary, str) or not binary or not Path(binary).is_file()
+            or not isinstance(env, dict)):
+        return None
+    return binary, {str(k): str(v) for k, v in env.items()}
 
 
 def run_lint(root: Path, plan: Plan) -> int:
@@ -820,17 +865,23 @@ def run_lint(root: Path, plan: Plan) -> int:
 
     Each target gets its own runLinter process: one process importing several environments retains
     gigabytes per target. When `.lake/packages/batteries` is present, build `runLinter` once and
-    invoke it directly across memory-bounded workers; otherwise invoke `lake lint` sequentially.
+    invoke it directly with `lake env` across memory-bounded workers; otherwise invoke `lake lint`
+    sequentially.
     """
     if not plan.lint:
         return 0
     runner = _resolve_run_linter(root)
     workers = _lint_workers(len(plan.lint)) if runner is not None else 1
     cmd_prefix = [runner[0], "--no-build"] if runner is not None else ["lake", "lint", "--", "--no-build"]
-    lint_env = runner[1] if runner is not None else None
+    lint_env: dict[str, str] | None = None
+    if runner is not None:
+        lint_env = dict(runner[1])
+        if workers > 1 and not lint_env.get("LEAN_NUM_THREADS"):
+            lint_env["LEAN_NUM_THREADS"] = str(max(1, (os.cpu_count() or 1) // workers))
     print(f"Linting {sum(map(len, plan.lint.values()))} affected library modules through "
           f"{len(plan.lint)} modules ({workers} worker(s)).", flush=True)
     failed = 0
+    output_lock = threading.Lock() if workers > 1 else None
     with tempfile.TemporaryDirectory(prefix="cslib-frontier-lint-") as directory:
         tasks = []
         for index, (target, modules) in enumerate(plan.lint.items()):
@@ -839,10 +890,14 @@ def run_lint(root: Path, plan: Plan) -> int:
             tasks.append(([*cmd_prefix, f"--only-modules={listing}", target], f"lint {target}"))
         if workers == 1:
             for cmd, label in tasks:
-                failed = run_check(root, cmd, label, env=lint_env) or failed
+                status = run_check(root, cmd, label, env=lint_env)
+                failed = failed or status
         else:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                for status in pool.map(lambda item: run_check(root, item[0], item[1], env=lint_env), tasks):
+                for status in pool.map(
+                    lambda item: run_check(root, item[0], item[1], env=lint_env, output_lock=output_lock),
+                    tasks,
+                ):
                     failed = failed or status
     return failed
 
