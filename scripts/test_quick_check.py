@@ -776,20 +776,24 @@ class QuickCheckTests(unittest.TestCase):
                         [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                          "--source-only"])
         dead_code = ("dead code (changed files)",
-                     [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base])
-        labels = ["source hygiene (changed files)", source_lints[0], dead_code[0],
+                     [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", base])
+        labels = ["source hygiene (changed files)", source_lints[0],
                   "encoding readability ratchet", "projection chain ratchet"]
         with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")), \
              patch.object(quick, "RATCHET_ROOT", "Demo/"):
             self.write("DemoTests/Client.lean", "import Demo.Middle\nexample : Nat := middle + 0\n")
-            self.assertEqual(self.plan().checks, [
+            plan = self.plan()
+            self.assertEqual(plan.checks, [
                 ("source hygiene (changed files)", [*hygiene, "DemoTests/Client.lean"]),
-                source_lints, dead_code])
+                source_lints])
+            self.assertEqual(plan.post_build_checks, [dead_code])
             self.write("Demo/Base.lean", "def value : Nat := 2\n")
-            self.assertEqual(self.plan().checks, [
+            plan = self.plan()
+            self.assertEqual(plan.checks, [
                 ("source hygiene (changed files)",
-                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints, dead_code,
+                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints,
                 encoding, projection])
+            self.assertEqual(plan.post_build_checks, [dead_code])
             # A changed baseline already selects its ratchet; each ratchet runs once.
             for baseline in ("scripts/encoding_readability_baseline.json",
                              "scripts/projection_chains_baseline.json"):
@@ -800,6 +804,26 @@ class QuickCheckTests(unittest.TestCase):
         # The aggregates sit outside both roots, as `CslibFrontier.lean` does.
         self.assertEqual(quick.HYGIENE_ROOTS,
                          ("CslibFrontier/", "CslibFrontierTests/"))
+
+    def test_post_build_checks_run_after_build_and_lint_and_stop_on_failure(self):
+        dead_cmd = [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", "base"]
+        plan = quick.Plan("base", ["Demo.Base"], [], {}, post_build_checks=[("dead code", dead_cmd)])
+        for dead_status, expected in (
+            (0, [["lake", "build", "--wfail", "--iofail", "Demo.Base"], RESTORES,
+                 dead_cmd, ["lake", "exe", "mk_all", "--check"]]),
+            (1, [["lake", "build", "--wfail", "--iofail", "Demo.Base"], RESTORES, dead_cmd]),
+        ):
+            with self.subTest(dead_status=dead_status):
+                calls = []
+
+                def run(root, command, label, **kwargs):
+                    calls.append(self.record_command(command, plan))
+                    return dead_status if command == dead_cmd else 0
+
+                with patch.object(quick, "make_plan", return_value=plan), \
+                     patch.object(quick, "run_check", side_effect=run):
+                    self.assertEqual(quick.main([], self.root), dead_status)
+                self.assertEqual(calls, expected)
 
     def test_quick_failure_from_importing_client_is_not_dropped(self):
         self.write("Demo/Base.lean", "def value : Bool := true\n")
@@ -1673,11 +1697,12 @@ class QuickCheckTests(unittest.TestCase):
                      "scripts/ci/select_checks.py", "scripts/nolints-style.txt",
                      "guide/CslibFrontierGuide/NPCompleteness.lean", "guide/lakefile.toml",
                      "manual/programs-crypto-and-probability/assumptions.md",
-                     "roadmap/area/plan.md", "docbuild/404.html", "policy/taste.md"):
+                     "roadmap/area/plan.md", "docbuild/404.html", "policy/taste.md",
+                     "review/rubrics/reuse-and-scope.md"):
             self.assertTrue(quick.lint_unaffected_path(path), path)
         for path in ("scripts/nolints.json", "scripts/NoLints.json", "scripts/QuickImports.lean",
                      "scripts/Foo.LEAN", ".github/Foo.lean", "manual/Data.lean",
-                     "CslibFrontierResults/data.txt", "lakefile.toml",
+                     "review/Foo.lean", "CslibFrontierResults/data.txt", "lakefile.toml",
                      "lake-manifest.json", "lean-toolchain", "scripts/../lakefile.toml",
                      "scripts/./nolints.json", "/scripts/tool.py", "scripts//tool.py",
                      "guide/../scripts/nolints.json"):
