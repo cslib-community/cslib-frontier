@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.NthRoot.Defs
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -32,6 +33,9 @@ exponential `2 ^ Nat.nthRoot r n` (`r > 0`).
 ## Main definitions
 
 * `Cslib.QuasipolynomiallyBounded`: quasipolynomial growth `2 ^ (O((log₂(n + 2) + 1) ^ p))`.
+* `Cslib.QuasiPolyBound`: for one number, the bound `a ≤ 2 ^ u ^ e`. With `u ≥ 2` these bounds are
+  closed under sums, products and powers by raising the exponent, so no constants need to be
+  tracked.
 
 ## Main results
 
@@ -188,7 +192,7 @@ theorem QuasipolynomiallyBounded.eventually_le_two_pow_nthRoot {f : ℕ → ℕ}
   exact (ha n).trans hn
 
 /-- `log₂ (n + 2) ≤ log₂ n + 1`. -/
-private theorem log_add_two_le (n : ℕ) : Nat.log 2 (n + 2) ≤ Nat.log 2 n + 1 := by
+theorem log_add_two_le (n : ℕ) : Nat.log 2 (n + 2) ≤ Nat.log 2 n + 1 := by
   have h1 : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
   have h2 : 2 ≤ 2 ^ (Nat.log 2 n + 1) := by
     have := Nat.lt_two_pow_self (n := Nat.log 2 n + 1)
@@ -263,5 +267,76 @@ theorem exists_le_mul_two_pow_nthRoot {f : ℕ → ℕ} (hf : QuasipolynomiallyB
   · exact (hN n h).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
 
 end QuasipolynomiallyBounded
+
+/-- `QuasiPolyBound u a e` says `a ≤ 2 ^ u ^ e`: `a` is quasi-polynomial of degree `e` in `u`. -/
+@[expose] def QuasiPolyBound (u a e : ℕ) : Prop := a ≤ 2 ^ u ^ e
+
+namespace QuasiPolyBound
+
+variable {u a b e e₁ e₂ : ℕ}
+
+/-- Twice the larger of two powers of `u ≥ 2` is below the next power. -/
+private theorem pow_max_facts (hu : 2 ≤ u) (e₁ e₂ : ℕ) :
+    u ^ e₁ ≤ u ^ max e₁ e₂ ∧ u ^ e₂ ≤ u ^ max e₁ e₂ ∧
+      2 * u ^ max e₁ e₂ ≤ u ^ (max e₁ e₂ + 1) := by
+  refine ⟨Nat.pow_le_pow_right (by omega) (le_max_left _ _),
+    Nat.pow_le_pow_right (by omega) (le_max_right _ _), ?_⟩
+  rw [pow_succ, mul_comm (u ^ _)]
+  exact Nat.mul_le_mul_right _ hu
+
+/-- Raising the exponent preserves a bound. -/
+theorem mono (hu : 2 ≤ u) (h : QuasiPolyBound u a e₁) (he : e₁ ≤ e₂) :
+    QuasiPolyBound u a e₂ :=
+  h.trans (Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_right (by omega) he))
+
+/-- A product of bounded numbers is bounded. -/
+theorem mul (hu : 2 ≤ u) (ha : QuasiPolyBound u a e₁) (hb : QuasiPolyBound u b e₂) :
+    QuasiPolyBound u (a * b) (max e₁ e₂ + 1) := by
+  obtain ⟨h1, h2, h3⟩ := pow_max_facts hu e₁ e₂
+  calc a * b ≤ 2 ^ u ^ e₁ * 2 ^ u ^ e₂ := Nat.mul_le_mul ha hb
+    _ = 2 ^ (u ^ e₁ + u ^ e₂) := (pow_add _ _ _).symm
+    _ ≤ 2 ^ u ^ (max e₁ e₂ + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+
+/-- A sum of bounded numbers is bounded. -/
+theorem add (hu : 2 ≤ u) (ha : QuasiPolyBound u a e₁) (hb : QuasiPolyBound u b e₂) :
+    QuasiPolyBound u (a + b) (max e₁ e₂ + 1) := by
+  obtain ⟨h1, h2, h3⟩ := pow_max_facts hu e₁ e₂
+  have h4 : 1 ≤ u ^ max e₁ e₂ := Nat.one_le_pow _ _ (by omega)
+  have h5 : 2 ^ u ^ e₁ ≤ 2 ^ u ^ max e₁ e₂ := Nat.pow_le_pow_right (by norm_num) h1
+  have h6 : 2 ^ u ^ e₂ ≤ 2 ^ u ^ max e₁ e₂ := Nat.pow_le_pow_right (by norm_num) h2
+  calc a + b ≤ 2 ^ u ^ max e₁ e₂ + 2 ^ u ^ max e₁ e₂ :=
+        Nat.add_le_add (ha.trans h5) (hb.trans h6)
+    _ = 2 ^ (u ^ max e₁ e₂ + 1) := by rw [pow_succ]; ring
+    _ ≤ 2 ^ u ^ (max e₁ e₂ + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+
+/-- A power of a bounded number is bounded. -/
+theorem pow (hu : 2 ≤ u) (ha : QuasiPolyBound u a e) (d : ℕ) :
+    QuasiPolyBound u (a ^ d) (e + d) := by
+  calc a ^ d ≤ (2 ^ u ^ e) ^ d := Nat.pow_le_pow_left ha d
+    _ = 2 ^ (d * u ^ e) := by rw [← pow_mul, mul_comm]
+    _ ≤ 2 ^ u ^ (e + d) :=
+        Nat.pow_le_pow_right (by norm_num) (Nat.mul_pow_le_pow_of_add_le hu (by omega))
+
+/-- A constant is bounded. -/
+theorem const (hu : 2 ≤ u) (c : ℕ) : QuasiPolyBound u c c :=
+  ((Nat.lt_two_pow_self (n := c)).le).trans (Nat.pow_le_pow_right (by norm_num)
+    ((Nat.lt_two_pow_self (n := c)).le.trans (Nat.pow_le_pow_left hu c)))
+
+/-- A multiple of a quasi-polynomial bound is bounded. -/
+theorem of_le_mul (hu : 2 ≤ u) {c : ℕ} (h : a ≤ c * 2 ^ u ^ e) :
+    QuasiPolyBound u a (e + c) := by
+  have h1 : c < 2 ^ c := Nat.lt_two_pow_self
+  have h3 : 1 ≤ u ^ e := Nat.one_le_pow _ _ (by omega)
+  have h4 : u ^ e + c ≤ u ^ (e + c) := by
+    have hc1 : c + 1 ≤ u ^ c := h1.trans_le (Nat.pow_le_pow_left hu c)
+    calc u ^ e + c ≤ (c + 1) * u ^ e := by nlinarith [Nat.mul_le_mul_left c h3]
+      _ ≤ u ^ c * u ^ e := Nat.mul_le_mul_right _ hc1
+      _ = u ^ (e + c) := by rw [pow_add, mul_comm]
+  calc a ≤ c * 2 ^ u ^ e := h
+    _ ≤ 2 ^ c * 2 ^ u ^ e := Nat.mul_le_mul_right _ h1.le
+    _ = 2 ^ (u ^ e + c) := by rw [← pow_add, add_comm]
+    _ ≤ 2 ^ u ^ (e + c) := Nat.pow_le_pow_right (by norm_num) h4
+
+end QuasiPolyBound
 
 end Cslib

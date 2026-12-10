@@ -9,10 +9,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
-public import CslibFrontier.Probability.PMF
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
-public import Mathlib.Data.Fintype.Card
-public import Mathlib.Probability.ProbabilityMassFunction.Basic
+public import CslibFrontier.Probability.PMF.Variance
 
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformEval
@@ -21,7 +18,6 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -93,8 +89,8 @@ bounds for distinguishing a family of distributions from a reference distributio
     `2 (N + 1) γ + (N γ)² ≤ 1` and constant `12 q` in place of `6 q`.
 * **Variance convention**: keeps both the true-variance predicate `vstatValid` (using
   `Var_D[f]`) and the standard Bernoulli-variance predicate `vstatBernoulliValid` (defined
-  directly from `pmfExpect` and the shared `vstatTol` in `VStatValid.lean`), together with the
-  explicit comparison `vstatValid.toBernoulli`.
+  directly from `Cslib.Probability.PMF.expect` and the shared `vstatTol` in `VStatValid.lean`),
+  together with the explicit comparison `vstatValid.toBernoulli`.
 * **Oracle quantification**: `DistinguishesVStat` and `DistinguishesVStatBernoulli` quantify
   universally over all valid deterministic answer functions `answer : VStatQuery X → ℝ` for the
   reference distribution `D₀` and every `F i`, requiring randomized adaptive `ProbOracleComp`
@@ -105,7 +101,7 @@ public section
 
 namespace Cslib.MachineLearning.StatisticalQuery
 
-open Finset Cslib
+open Finset Cslib Cslib.Probability
 open scoped BigOperators ENNReal
 
 /-- A `[0, 1]`-valued statistical query on a domain `X`. -/
@@ -137,79 +133,52 @@ section FiniteDomain
 
 variable {X : Type} [Fintype X]
 
-/-- Variance of `f : X → ℝ` under a discrete distribution `D : PMF X`. -/
-noncomputable def varPMF (D : PMF X) (f : X → ℝ) : ℝ :=
-  ∑ x, (D x).toReal * (f x - pmfExpect D f) ^ 2
-
 /-- Expectation of a `[0, 1]`-valued query lies in `[0, 1]`. -/
 theorem pmfExpect_mem_Icc (D : PMF X) (f : VStatQuery X) :
-    0 ≤ pmfExpect D f ∧ pmfExpect D f ≤ 1 :=
+    0 ≤ PMF.expect D f ∧ PMF.expect D f ≤ 1 :=
   ⟨Cslib.Probability.PMF.sum_toReal_mul_nonneg D fun x _ => f.nonneg x,
     Cslib.Probability.PMF.sum_toReal_mul_le_of_support D fun x _ => f.le_one x⟩
 
-/-- Variance is always nonnegative. -/
-theorem varPMF_nonneg (D : PMF X) (f : X → ℝ) : 0 ≤ varPMF D f :=
-  sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
-
 /-- Variance of a `[0, 1]`-valued function is at most `μ (1 - μ)`. -/
-theorem varPMF_le_mul_one_sub (D : PMF X) (f : VStatQuery X) :
-    varPMF D f ≤ pmfExpect D f * (1 - pmfExpect D f) := by
-  set μ := pmfExpect D f
-  have h1 : varPMF D f = pmfExpect D (fun x => (f x) ^ 2) - μ ^ 2 := by
-    have hexp :
-        ∑ x, (D x).toReal * (f x - μ) ^ 2 =
-          ∑ x, (D x).toReal * (f x) ^ 2 - 2 * μ * ∑ x, (D x).toReal * f x +
-            μ ^ 2 * ∑ x, (D x).toReal := by
-      sum_ring
-    rw [varPMF, hexp, Cslib.Probability.PMF.sum_toReal]
-    change pmfExpect D (fun x => (f x) ^ 2) - 2 * μ * μ + μ ^ 2 * 1 = _
-    ring
-  have h2 : pmfExpect D (fun x => (f x) ^ 2) ≤ μ := by
+theorem variance_le_mul_one_sub (D : PMF X) (f : VStatQuery X) :
+    PMF.variance D f ≤ PMF.expect D f * (1 - PMF.expect D f) := by
+  rw [PMF.variance_eq_expect_sq_sub_sq]
+  have h2 : PMF.expect D (fun x => (f x) ^ 2) ≤ PMF.expect D f := by
     refine sum_le_sum fun x _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     nlinarith [f.nonneg x, f.le_one x]
-  rw [h1]
   nlinarith
 
 /-- Parallel-axis identity:
 $\mathbb{E}_D[(f - c)^2] = \mathrm{Var}_D(f) + (\mathbb{E}_D[f] - c)^2$. -/
 theorem pmfExpect_sub_sq (D : PMF X) (f : X → ℝ) (c : ℝ) :
-    pmfExpect D (fun x => (f x - c) ^ 2) = varPMF D f + (pmfExpect D f - c) ^ 2 := by
-  set μ := pmfExpect D f
-  have hcross : ∑ x, (D x).toReal * (f x - μ) = 0 := by
-    change pmfExpect D (fun x => f x - μ) = 0
-    simp only [pmfExpect_sub, pmfExpect_const, μ, sub_self]
-  calc
-    pmfExpect D (fun x => (f x - c) ^ 2)
-        = ∑ x, (D x).toReal * (f x - μ) ^ 2 +
-            2 * (μ - c) * ∑ x, (D x).toReal * (f x - μ) +
-            (μ - c) ^ 2 * ∑ x, (D x).toReal := by
-          sum_ring [pmfExpect]
-    _ = varPMF D f + (μ - c) ^ 2 := by
-          rw [hcross, Cslib.Probability.PMF.sum_toReal, varPMF]
-          ring
+    PMF.expect D (fun x => (f x - c) ^ 2) = PMF.variance D f + (PMF.expect D f - c) ^ 2 := by
+  have h := PMF.variance_eq_expect_sq_sub_sq D (fun x => f x + (-c))
+  rw [PMF.variance_add_const, PMF.expect_add, PMF.expect_const] at h
+  simp only [← sub_eq_add_neg] at h
+  linarith
 
 /-- Validity of an answer `v` from the variance-based oracle `VSTAT(N)` on distribution `D`
 and query `f`. -/
 def vstatValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
-  |v - pmfExpect D f| ≤ max (1 / N) (Real.sqrt (varPMF D f / N))
+  |v - PMF.expect D f| ≤ max (1 / N) (Real.sqrt (PMF.variance D f / N))
 
 /-- Validity of an answer `v` from the standard Bernoulli-variance `VSTAT(N)` oracle using
-$\mu(1 - \mu)$ in place of $\mathrm{Var}_D[f]$, built from `pmfExpect` and the shared `vstatTol`
+$\mu(1 - \mu)$ in place of $\mathrm{Var}_D[f]$, built from `PMF.expect` and the shared `vstatTol`
 in `VStatValid.lean`. -/
 def vstatBernoulliValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
-  |v - pmfExpect D f| ≤ vstatTol (pmfExpect D f) N
+  |v - PMF.expect D f| ≤ vstatTol (PMF.expect D f) N
 
 /-- Every valid answer for the variance-based `VSTAT(N)` oracle is valid for the
 Bernoulli-variance `VSTAT(N)` oracle. -/
 theorem vstatValid.toBernoulli {D : PMF X} {N : ℝ} (hN : 0 ≤ N) {f : VStatQuery X} {v : ℝ}
     (hv : vstatValid D N f v) : vstatBernoulliValid D N f v := by
-  change |v - pmfExpect D f| ≤ vstatTol (pmfExpect D f) N
+  change |v - PMF.expect D f| ≤ vstatTol (PMF.expect D f) N
   refine hv.trans (max_le_max_left _ ?_)
-  exact Real.sqrt_le_sqrt (div_le_div_of_nonneg_right (varPMF_le_mul_one_sub D f) hN)
+  exact Real.sqrt_le_sqrt (div_le_div_of_nonneg_right (variance_le_mul_one_sub D f) hN)
 
-/-- The true expectation `pmfExpect D f` is always a valid `VSTAT(N)` answer when `0 ≤ N`. -/
+/-- The true expectation `PMF.expect D f` is always a valid `VSTAT(N)` answer when `0 ≤ N`. -/
 theorem vstatValid_pmfExpect (D : PMF X) {N : ℝ} (hN : 0 ≤ N) (f : VStatQuery X) :
-    vstatValid D N f (pmfExpect D f) := by
+    vstatValid D N f (PMF.expect D f) := by
   simp only [vstatValid, sub_self, abs_zero]
   exact le_trans (by positivity) (le_max_left _ _)
 
@@ -535,8 +504,8 @@ private theorem innerD0_sq_le (D₀ : PMF X) (f g : X → ℝ) :
 `relDensity D₀ D`, assuming `D.support ⊆ D₀.support`. -/
 private theorem pmfExpect_sub_eq_innerD0 {D₀ D : PMF X} (hsupp : D.support ⊆ D₀.support)
     (g : X → ℝ) :
-    pmfExpect D g - pmfExpect D₀ g = innerD0 D₀ g (relDensity D₀ D) := by
-  simp only [pmfExpect, innerD0, relDensity, ← sum_sub_distrib]
+    PMF.expect D g - PMF.expect D₀ g = innerD0 D₀ g (relDensity D₀ D) := by
+  simp only [PMF.expect, innerD0, relDensity, ← sum_sub_distrib]
   refine sum_congr rfl fun x _ => ?_
   by_cases hx : D₀ x = 0
   · have hDx : D x = 0 :=
@@ -551,15 +520,15 @@ private theorem pmfExpect_sub_eq_innerD0 {D₀ D : PMF X} (hsupp : D.support ⊆
 subfamily `A` supported inside `D₀.support`. -/
 private theorem avg_pmfExpect_sub_sq_le {ι : Type*} {D₀ : PMF X} {F : ι → PMF X}
     {A : Finset ι} (hA : A.Nonempty) (hsupp : ∀ i ∈ A, (F i).support ⊆ D₀.support) (g : X → ℝ) :
-    ((∑ i ∈ A, (pmfExpect (F i) g - pmfExpect D₀ g)) / (A.card : ℝ)) ^ 2 ≤
+    ((∑ i ∈ A, (PMF.expect (F i) g - PMF.expect D₀ g)) / (A.card : ℝ)) ^ 2 ≤
       innerD0 D₀ g g *
         ((∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
           (A.card : ℝ) ^ 2) := by
   have hcard : (A.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hA.card_pos.ne'
   let h : X → ℝ := fun x => (∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)
   have hmean :
-      (∑ i ∈ A, (pmfExpect (F i) g - pmfExpect D₀ g)) / (A.card : ℝ) = innerD0 D₀ g h := by
-    have hsum_eq : ∑ i ∈ A, (pmfExpect (F i) g - pmfExpect D₀ g) =
+      (∑ i ∈ A, (PMF.expect (F i) g - PMF.expect D₀ g)) / (A.card : ℝ) = innerD0 D₀ g h := by
+    have hsum_eq : ∑ i ∈ A, (PMF.expect (F i) g - PMF.expect D₀ g) =
         ∑ i ∈ A, innerD0 D₀ g (relDensity D₀ (F i)) :=
       sum_congr rfl fun i hi => pmfExpect_sub_eq_innerD0 (hsupp i hi) g
     rw [hsum_eq]
@@ -629,19 +598,19 @@ private theorem exists_median_split {ι : Type*} (S : Finset ι) (hS : S.Nonempt
     · exact List.pairwise_iff_getElem.mp hsorted k (k + j) hklt (by omega) (by omega)
 
 /-- Single-query bad-set bound for the variance-based `VSTAT(N)` oracle via median splitting:
-at most `2 m / d` distributions in `F` reject `pmfExpect D₀ f` on the upper side, whenever
+at most `2 m / d` distributions in `F` reject `PMF.expect D₀ f` on the upper side, whenever
 `2 (N + 1) γ + (N γ)² ≤ 1`. -/
 private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
     (((univ : Finset ι).filter fun i =>
-        max (1 / N) (Real.sqrt (varPMF (F i) f / N)) <
-          pmfExpect (F i) f - pmfExpect D₀ f).card : ℝ) * (d : ℝ) ≤
+        max (1 / N) (Real.sqrt (PMF.variance (F i) f / N)) <
+          PMF.expect (F i) f - PMF.expect D₀ f).card : ℝ) * (d : ℝ) ≤
       2 * (Fintype.card ι : ℝ) := by
   classical
   set S : Finset ι := (univ : Finset ι).filter fun i =>
-    max (1 / N) (Real.sqrt (varPMF (F i) f / N)) < pmfExpect (F i) f - pmfExpect D₀ f
+    max (1 / N) (Real.sqrt (PMF.variance (F i) f / N)) < PMF.expect (F i) f - PMF.expect D₀ f
   by_contra hgt
   push Not at hgt
   have hcardpos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
@@ -658,27 +627,28 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     rw [hd0, Nat.cast_zero, mul_zero] at hgt
     linarith
   obtain ⟨M, B, T, hBS, hTS, hBne, hTne, hBcard, hTcard, hBmax, hTmin⟩ :=
-    exists_median_split S (Finset.card_pos.mp hSpos) (fun i => pmfExpect (F i) f - pmfExpect D₀ f)
+    exists_median_split S (Finset.card_pos.mp hSpos) (fun i => PMF.expect (F i) f - PMF.expect D₀ f)
   have hBsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (B.card : ℝ) := by cast_nlinarith
   have hTsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (T.card : ℝ) := by cast_nlinarith
   have ⟨hγ, hBenn⟩ := hsda B hBsize hBne
   have ⟨hBsupp, hcorrB⟩ := signedAvgCorr_le_ofReal_elim hγ hBenn
   have ⟨hTsupp, hcorrT⟩ := signedAvgCorr_le_ofReal_elim hγ (hsda T hTsize hTne).2
   have hmemS : ∀ i ∈ S,
-      1 / N < pmfExpect (F i) f - pmfExpect D₀ f ∧
-        varPMF (F i) f < N * (pmfExpect (F i) f - pmfExpect D₀ f) ^ 2 := by
+      1 / N < PMF.expect (F i) f - PMF.expect D₀ f ∧
+        PMF.variance (F i) f < N * (PMF.expect (F i) f - PMF.expect D₀ f) ^ 2 := by
     intro i hi
     have hlt := (mem_filter.mp hi).2
-    have h1 : 1 / N < pmfExpect (F i) f - pmfExpect D₀ f :=
+    have h1 : 1 / N < PMF.expect (F i) f - PMF.expect D₀ f :=
       lt_of_le_of_lt (le_max_left _ _) hlt
-    have h2 : Real.sqrt (varPMF (F i) f / N) < pmfExpect (F i) f - pmfExpect D₀ f :=
+    have h2 : Real.sqrt (PMF.variance (F i) f / N) < PMF.expect (F i) f - PMF.expect D₀ f :=
       lt_of_le_of_lt (le_max_right _ _) hlt
-    have hsq : varPMF (F i) f / N < (pmfExpect (F i) f - pmfExpect D₀ f) ^ 2 := by
-      have hnn : 0 ≤ varPMF (F i) f / N := div_nonneg (varPMF_nonneg _ _) hN.le
+    have hsq : PMF.variance (F i) f / N < (PMF.expect (F i) f - PMF.expect D₀ f) ^ 2 := by
+      have hnn : 0 ≤ PMF.variance (F i) f / N := div_nonneg (PMF.variance_nonneg _ _) hN.le
       calc
-        varPMF (F i) f / N = (Real.sqrt (varPMF (F i) f / N)) ^ 2 := (Real.sq_sqrt hnn).symm
-        _ < (pmfExpect (F i) f - pmfExpect D₀ f) ^ 2 :=
-          sq_lt_sq' (by linarith [Real.sqrt_nonneg (varPMF (F i) f / N), h1,
+        PMF.variance (F i) f / N = (Real.sqrt (PMF.variance (F i) f / N)) ^ 2 :=
+          (Real.sq_sqrt hnn).symm
+        _ < (PMF.expect (F i) f - PMF.expect D₀ f) ^ 2 :=
+          sq_lt_sq' (by linarith [Real.sqrt_nonneg (PMF.variance (F i) f / N), h1,
             one_div_pos.mpr hN]) h2
     exact ⟨h1, by linarith [(div_lt_iff₀ hN).mp hsq]⟩
   -- `1 / N < M` because `B` is nonempty and every element of `B` is in `S`
@@ -686,21 +656,21 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     obtain ⟨i0, hi0⟩ := hBne
     exact lt_of_lt_of_le (hmemS i0 (hBS hi0)).1 (hBmax i0 hi0)
   have hMpos : 0 < M := lt_trans (one_div_pos.mpr hN) hMgt
-  set μ₀ := pmfExpect D₀ f
-  set σ₀ := varPMF D₀ f
-  have hσ₀_nn : 0 ≤ σ₀ := varPMF_nonneg D₀ f
+  set μ₀ := PMF.expect D₀ f
+  set σ₀ := PMF.variance D₀ f
+  have hσ₀_nn : 0 ≤ σ₀ := PMF.variance_nonneg D₀ f
   have hμ₀_Icc := pmfExpect_mem_Icc D₀ f
   -- Step 1: Bound `U_B := (1/|B|) ∑_{i ∈ B} E_{F i}[(f - μ₀)^2] < (N + 1) M^2`
   set g2 : X → ℝ := fun x => (f x - μ₀) ^ 2
-  have hUB_lt : (∑ i ∈ B, pmfExpect (F i) g2) / (B.card : ℝ) < (N + 1) * M ^ 2 := by
+  have hUB_lt : (∑ i ∈ B, PMF.expect (F i) g2) / (B.card : ℝ) < (N + 1) * M ^ 2 := by
     have hBpos : (0 : ℝ) < (B.card : ℝ) := Nat.cast_pos.mpr hBne.card_pos
     rw [div_lt_iff₀ hBpos]
-    have hsum_lt : ∑ i ∈ B, pmfExpect (F i) g2 < ∑ _i ∈ B, (N + 1) * M ^ 2 := by
+    have hsum_lt : ∑ i ∈ B, PMF.expect (F i) g2 < ∑ _i ∈ B, (N + 1) * M ^ 2 := by
       refine sum_lt_sum_of_nonempty hBne fun i hi => ?_
       have ⟨h1, h2⟩ := hmemS i (hBS hi)
-      have hleM : pmfExpect (F i) f - μ₀ ≤ M := hBmax i hi
-      have hpos_d : 0 < pmfExpect (F i) f - μ₀ := lt_trans (one_div_pos.mpr hN) h1
-      have hsq_le : (pmfExpect (F i) f - μ₀) ^ 2 ≤ M ^ 2 := by nlinarith
+      have hleM : PMF.expect (F i) f - μ₀ ≤ M := hBmax i hi
+      have hpos_d : 0 < PMF.expect (F i) f - μ₀ := lt_trans (one_div_pos.mpr hN) h1
+      have hsq_le : (PMF.expect (F i) f - μ₀) ^ 2 ≤ M ^ 2 := by nlinarith
       rw [pmfExpect_sub_sq]
       nlinarith
     simpa [sum_const, nsmul_eq_mul, mul_comm] using hsum_lt
@@ -714,18 +684,18 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
       nlinarith [abs_nonneg (f x - μ₀)]
     nlinarith [sq_nonneg (f x - μ₀)]
   have hdiff_sq :
-      ((∑ i ∈ B, pmfExpect (F i) g2) / (B.card : ℝ) - σ₀) ^ 2 ≤ σ₀ * γ := by
+      ((∑ i ∈ B, PMF.expect (F i) g2) / (B.card : ℝ) - σ₀) ^ 2 ≤ σ₀ * γ := by
     have hBpos : (0 : ℝ) < (B.card : ℝ) := Nat.cast_pos.mpr hBne.card_pos
     have heq :
-        (∑ i ∈ B, pmfExpect (F i) g2) / (B.card : ℝ) - σ₀ =
-          (∑ i ∈ B, (pmfExpect (F i) g2 - pmfExpect D₀ g2)) / (B.card : ℝ) := by
+        (∑ i ∈ B, PMF.expect (F i) g2) / (B.card : ℝ) - σ₀ =
+          (∑ i ∈ B, (PMF.expect (F i) g2 - PMF.expect D₀ g2)) / (B.card : ℝ) := by
       rw [sum_sub_distrib, sum_const, nsmul_eq_mul, sub_div,
         mul_div_cancel_left₀ _ hBpos.ne']
       rfl
     rw [heq]
     have hcs := avg_pmfExpect_sub_sq_le hBne hBsupp g2
     calc
-      ((∑ i ∈ B, (pmfExpect (F i) g2 - pmfExpect D₀ g2)) / (B.card : ℝ)) ^ 2
+      ((∑ i ∈ B, (PMF.expect (F i) g2 - PMF.expect D₀ g2)) / (B.card : ℝ)) ^ 2
           ≤ innerD0 D₀ g2 g2 *
               ((∑ i ∈ B, ∑ j ∈ B, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
                 (B.card : ℝ) ^ 2) := hcs
@@ -734,7 +704,7 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
               exact sum_nonneg fun _ _ => by positivity)
           hσ₀_nn
   have hσ₀_le : σ₀ < 2 * (N + 1) * M ^ 2 + γ := by
-    set UB := (∑ i ∈ B, pmfExpect (F i) g2) / (B.card : ℝ)
+    set UB := (∑ i ∈ B, PMF.expect (F i) g2) / (B.card : ℝ)
     have hamgm : (σ₀ - UB) ^ 2 ≤ σ₀ * γ := by
       rw [← neg_sub, neg_sq]; exact hdiff_sq
     have hlin : σ₀ - UB ≤ (σ₀ + γ) / 2 := by
@@ -745,20 +715,20 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     linarith
   -- Step 3: Lower bound `σ₀ * γ` using `T`
   set g1 : X → ℝ := fun x => f x - μ₀
-  have hM_le_T : M ≤ (∑ i ∈ T, (pmfExpect (F i) g1 - pmfExpect D₀ g1)) / (T.card : ℝ) := by
+  have hM_le_T : M ≤ (∑ i ∈ T, (PMF.expect (F i) g1 - PMF.expect D₀ g1)) / (T.card : ℝ) := by
     have hTpos : (0 : ℝ) < (T.card : ℝ) := Nat.cast_pos.mpr hTne.card_pos
     rw [le_div_iff₀ hTpos]
-    have hsum : ∑ _i ∈ T, M ≤ ∑ i ∈ T, (pmfExpect (F i) g1 - pmfExpect D₀ g1) := by
+    have hsum : ∑ _i ∈ T, M ≤ ∑ i ∈ T, (PMF.expect (F i) g1 - PMF.expect D₀ g1) := by
       refine sum_le_sum fun i hi => ?_
-      simpa only [g1, pmfExpect_sub, pmfExpect_const, sub_sub_sub_cancel_right] using hTmin i hi
+      simpa only [g1, PMF.expect_sub, PMF.expect_const, sub_sub_sub_cancel_right] using hTmin i hi
     simpa [sum_const, nsmul_eq_mul, mul_comm] using hsum
   have hM_sq_le : M ^ 2 ≤ σ₀ * γ := by
     have hcs := avg_pmfExpect_sub_sq_le hTne hTsupp g1
     have hg1_norm : innerD0 D₀ g1 g1 = σ₀ := by
-      simp only [innerD0, g1, σ₀, μ₀, varPMF, sq]
+      simp only [innerD0, g1, σ₀, μ₀, PMF.variance, sq]
     rw [hg1_norm] at hcs
     calc
-      M ^ 2 ≤ ((∑ i ∈ T, (pmfExpect (F i) g1 - pmfExpect D₀ g1)) / (T.card : ℝ)) ^ 2 :=
+      M ^ 2 ≤ ((∑ i ∈ T, (PMF.expect (F i) g1 - PMF.expect D₀ g1)) / (T.card : ℝ)) ^ 2 :=
         pow_le_pow_left₀ hMpos.le hM_le_T 2
       _ ≤ σ₀ *
             ((∑ i ∈ T, ∑ j ∈ T, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
@@ -785,15 +755,15 @@ private def VStatQuery.flip (f : VStatQuery X) : VStatQuery X where
   mem_Icc' x := ⟨by linarith [f.le_one x], by linarith [f.nonneg x]⟩
 
 private theorem pmfExpect_flip (D : PMF X) (f : VStatQuery X) :
-    pmfExpect D f.flip = 1 - pmfExpect D f := by
-  change pmfExpect D (fun x => 1 - f x) = _
-  rw [pmfExpect_sub, pmfExpect_const]
+    PMF.expect D f.flip = 1 - PMF.expect D f := by
+  change PMF.expect D (fun x => 1 - f x) = _
+  rw [PMF.expect_sub, PMF.expect_const]
 
-private theorem varPMF_flip (D : PMF X) (f : VStatQuery X) :
-    varPMF D f.flip = varPMF D f := by
-  simp only [varPMF, pmfExpect_flip]
+private theorem variance_flip (D : PMF X) (f : VStatQuery X) :
+    PMF.variance D f.flip = PMF.variance D f := by
+  simp only [PMF.variance, pmfExpect_flip]
   refine sum_congr rfl fun x _ => ?_
-  change (D x).toReal * ((1 - f x) - (1 - pmfExpect D f)) ^ 2 = _
+  change (D x).toReal * ((1 - f x) - (1 - PMF.expect D f)) ^ 2 = _
   ring
 
 /-- A flip-invariant tolerance converts a uniform one-sided bound into a two-sided bound. -/
@@ -801,14 +771,14 @@ private theorem card_bad_le_of_one_sided {ι : Type*} [Fintype ι]
     (D₀ : PMF X) (F : ι → PMF X) (tol : ι → VStatQuery X → ℝ)
     (htol : ∀ i g, tol i g.flip = tol i g) (f : VStatQuery X) (d : ℕ) {b : ℝ}
     (hside : ∀ g : VStatQuery X,
-      ((@Finset.filter ι (fun i => tol i g < pmfExpect (F i) g - pmfExpect D₀ g)
+      ((@Finset.filter ι (fun i => tol i g < PMF.expect (F i) g - PMF.expect D₀ g)
         (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ b) :
-    ((@Finset.filter ι (fun i => ¬ |pmfExpect D₀ f - pmfExpect (F i) f| ≤ tol i f)
+    ((@Finset.filter ι (fun i => ¬ |PMF.expect D₀ f - PMF.expect (F i) f| ≤ tol i f)
       (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ 2 * b := by
   classical
   let side (g : VStatQuery X) := @Finset.filter ι
-    (fun i => tol i g < pmfExpect (F i) g - pmfExpect D₀ g) (Classical.decPred _) univ
-  let bad := @Finset.filter ι (fun i => ¬ |pmfExpect D₀ f - pmfExpect (F i) f| ≤ tol i f)
+    (fun i => tol i g < PMF.expect (F i) g - PMF.expect D₀ g) (Classical.decPred _) univ
+  let bad := @Finset.filter ι (fun i => ¬ |PMF.expect D₀ f - PMF.expect (F i) f| ≤ tol i f)
     (Classical.decPred _) univ
   change (bad.card : ℝ) * (d : ℝ) ≤ 2 * b
   have hcover : bad ⊆ side f ∪ side f.flip := by
@@ -833,38 +803,38 @@ private theorem card_bad_le_of_one_sided {ι : Type*} [Fintype ι]
   exact hmul.trans hsum
 
 /-- Single-query two-sided bad-set bound for variance-based `VSTAT(N)`: at most `4 m / d`
-distributions in `F` reject `pmfExpect D₀ f`. -/
+distributions in `F` reject `PMF.expect D₀ f`. -/
 theorem card_vstat_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
-    ((@Finset.filter ι (fun i => ¬ vstatValid (F i) N f (pmfExpect D₀ f))
+    ((@Finset.filter ι (fun i => ¬ vstatValid (F i) N f (PMF.expect D₀ f))
         (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ 4 * (Fintype.card ι : ℝ) := by
-  let tol (i : ι) (g : VStatQuery X) := max (1 / N) (Real.sqrt (varPMF (F i) g / N))
+  let tol (i : ι) (g : VStatQuery X) := max (1 / N) (Real.sqrt (PMF.variance (F i) g / N))
   have htol (i : ι) (g : VStatQuery X) : tol i g.flip = tol i g := by
-    simp only [tol, varPMF_flip]
+    simp only [tol, variance_flip]
   have h := card_bad_le_of_one_sided D₀ F tol htol f d
     (card_vstat_bad_pos_le hN hcond hsda)
   rw [← mul_assoc, show (2 : ℝ) * 2 = 4 by norm_num] at h
   exact h
 
 /-- Single-query bad-set bound for Bernoulli-variance `VSTAT(N)`: at most `2 m / d` distributions
-in `F` reject `pmfExpect D₀ f` whenever `2 N γ ≤ 1`. -/
+in `F` reject `PMF.expect D₀ f` whenever `2 N γ ≤ 1`. -/
 theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
-    ((@Finset.filter ι (fun i => ¬ vstatBernoulliValid (F i) N f (pmfExpect D₀ f))
+    ((@Finset.filter ι (fun i => ¬ vstatBernoulliValid (F i) N f (PMF.expect D₀ f))
         (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ 2 * (Fintype.card ι : ℝ) := by
   classical
   have hside (g : VStatQuery X) :
       (((univ : Finset ι).filter fun i =>
-          max (1 / N) (Real.sqrt (pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N)) <
-            pmfExpect (F i) g - pmfExpect D₀ g).card : ℝ) * (d : ℝ) ≤
+          max (1 / N) (Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N)) <
+            PMF.expect (F i) g - PMF.expect D₀ g).card : ℝ) * (d : ℝ) ≤
         (Fintype.card ι : ℝ) := by
     set S := (univ : Finset ι).filter fun i =>
-      max (1 / N) (Real.sqrt (pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N)) <
-        pmfExpect (F i) g - pmfExpect D₀ g
+      max (1 / N) (Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N)) <
+        PMF.expect (F i) g - PMF.expect D₀ g
     by_contra hgt
     push Not at hgt
     have hcardpos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
@@ -877,82 +847,83 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     have hSsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (S.card : ℝ) := by linarith
     have ⟨hγ, hSenn⟩ := hsda S hSsize hSne
     have ⟨hSsupp, hcorr⟩ := signedAvgCorr_le_ofReal_elim hγ hSenn
-    set μ₀ := pmfExpect D₀ g
+    set μ₀ := PMF.expect D₀ g
     have hμ₀ := pmfExpect_mem_Icc D₀ g
     have hμ₀_prod_nn : 0 ≤ μ₀ * (1 - μ₀) := mul_nonneg hμ₀.1 (sub_nonneg.mpr hμ₀.2)
     have hpt : ∀ i ∈ S,
-        Real.sqrt (μ₀ * (1 - μ₀) / (2 * N)) < pmfExpect (F i) g - μ₀ := by
+        Real.sqrt (μ₀ * (1 - μ₀) / (2 * N)) < PMF.expect (F i) g - μ₀ := by
       intro i hi
       have hlt := (mem_filter.mp hi).2
-      have h1 : 1 / N < pmfExpect (F i) g - μ₀ := lt_of_le_of_lt (le_max_left _ _) hlt
-      have h2 : Real.sqrt (pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N) <
-          pmfExpect (F i) g - μ₀ := lt_of_le_of_lt (le_max_right _ _) hlt
+      have h1 : 1 / N < PMF.expect (F i) g - μ₀ := lt_of_le_of_lt (le_max_left _ _) hlt
+      have h2 : Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N) <
+          PMF.expect (F i) g - μ₀ := lt_of_le_of_lt (le_max_right _ _) hlt
       have hμi := pmfExpect_mem_Icc (F i) g
-      have hdiff_pos : 0 < pmfExpect (F i) g - μ₀ := lt_trans (one_div_pos.mpr hN) h1
-      have hsq : pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N <
-          (pmfExpect (F i) g - μ₀) ^ 2 := by
-        have hnn : 0 ≤ pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N :=
+      have hdiff_pos : 0 < PMF.expect (F i) g - μ₀ := lt_trans (one_div_pos.mpr hN) h1
+      have hsq : PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N <
+          (PMF.expect (F i) g - μ₀) ^ 2 := by
+        have hnn : 0 ≤ PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N :=
           div_nonneg (mul_nonneg hμi.1 (sub_nonneg.mpr hμi.2)) hN.le
-        have hsqrt_nn : 0 ≤ Real.sqrt (pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N) :=
+        have hsqrt_nn : 0 ≤ Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N) :=
           Real.sqrt_nonneg _
         calc
-          pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N
-              = (Real.sqrt (pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N)) ^ 2 :=
+          PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N
+              = (Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N)) ^ 2 :=
                 (Real.sq_sqrt hnn).symm
-          _ < (pmfExpect (F i) g - μ₀) ^ 2 := sq_lt_sq' (by linarith) h2
-      have hvar_diff : μ₀ * (1 - μ₀) - pmfExpect (F i) g * (1 - pmfExpect (F i) g) ≤
-          pmfExpect (F i) g - μ₀ := by
-        have hid : μ₀ * (1 - μ₀) - pmfExpect (F i) g * (1 - pmfExpect (F i) g) =
-            (pmfExpect (F i) g - μ₀) * (pmfExpect (F i) g + μ₀ - 1) := by ring
+          _ < (PMF.expect (F i) g - μ₀) ^ 2 := sq_lt_sq' (by linarith) h2
+      have hvar_diff : μ₀ * (1 - μ₀) - PMF.expect (F i) g * (1 - PMF.expect (F i) g) ≤
+          PMF.expect (F i) g - μ₀ := by
+        have hid : μ₀ * (1 - μ₀) - PMF.expect (F i) g * (1 - PMF.expect (F i) g) =
+            (PMF.expect (F i) g - μ₀) * (PMF.expect (F i) g + μ₀ - 1) := by ring
         rw [hid]
         nlinarith [hμi.2, hμ₀.2]
-      have hdiv_lt : μ₀ * (1 - μ₀) / (2 * N) < (pmfExpect (F i) g - μ₀) ^ 2 := by
-        have hA : μ₀ * (1 - μ₀) / N < 2 * (pmfExpect (F i) g - μ₀) ^ 2 := by
-          have h1' : (pmfExpect (F i) g - μ₀) / N < (pmfExpect (F i) g - μ₀) ^ 2 := by
+      have hdiv_lt : μ₀ * (1 - μ₀) / (2 * N) < (PMF.expect (F i) g - μ₀) ^ 2 := by
+        have hA : μ₀ * (1 - μ₀) / N < 2 * (PMF.expect (F i) g - μ₀) ^ 2 := by
+          have h1' : (PMF.expect (F i) g - μ₀) / N < (PMF.expect (F i) g - μ₀) ^ 2 := by
             rw [div_lt_iff₀ hN]
             have := (div_lt_iff₀ hN).mp h1
             nlinarith
-          have hB : μ₀ * (1 - μ₀) / N - pmfExpect (F i) g * (1 - pmfExpect (F i) g) / N ≤
-              (pmfExpect (F i) g - μ₀) / N := by
+          have hB : μ₀ * (1 - μ₀) / N - PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N ≤
+              (PMF.expect (F i) g - μ₀) / N := by
             rw [← sub_div]
             exact div_le_div_of_nonneg_right hvar_diff hN.le
           linarith
         linarith [show μ₀ * (1 - μ₀) / (2 * N) = (μ₀ * (1 - μ₀) / N) / 2 by ring]
       calc
         Real.sqrt (μ₀ * (1 - μ₀) / (2 * N))
-            < Real.sqrt ((pmfExpect (F i) g - μ₀) ^ 2) := Real.sqrt_lt_sqrt (by positivity) hdiv_lt
-        _ = pmfExpect (F i) g - μ₀ := Real.sqrt_sq hdiff_pos.le
+            < Real.sqrt ((PMF.expect (F i) g - μ₀) ^ 2) :=
+              Real.sqrt_lt_sqrt (by positivity) hdiv_lt
+        _ = PMF.expect (F i) g - μ₀ := Real.sqrt_sq hdiff_pos.le
     have hSpos : (0 : ℝ) < (S.card : ℝ) := Nat.cast_pos.mpr hSne.card_pos
     have havg_gt :
         Real.sqrt (μ₀ * (1 - μ₀) / (2 * N)) <
-          (∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ) := by
+          (∑ i ∈ S, (PMF.expect (F i) g - μ₀)) / (S.card : ℝ) := by
       rw [lt_div_iff₀ hSpos]
       have hsum := sum_lt_sum_of_nonempty hSne hpt
       simpa [sum_const, nsmul_eq_mul, mul_comm] using hsum
     have hcs := avg_pmfExpect_sub_sq_le hSne hSsupp (fun x => g x - μ₀)
     have hnorm : innerD0 D₀ (fun x => g x - μ₀) (fun x => g x - μ₀) ≤ μ₀ * (1 - μ₀) := by
-      have : innerD0 D₀ (fun x => g x - μ₀) (fun x => g x - μ₀) = varPMF D₀ g := by
-        simp only [innerD0, μ₀, varPMF, sq]
+      have : innerD0 D₀ (fun x => g x - μ₀) (fun x => g x - μ₀) = PMF.variance D₀ g := by
+        simp only [innerD0, μ₀, PMF.variance, sq]
       rw [this]
-      exact varPMF_le_mul_one_sub D₀ g
+      exact variance_le_mul_one_sub D₀ g
     have heq_avg :
-        (∑ i ∈ S, (pmfExpect (F i) (fun x => g x - μ₀) - pmfExpect D₀ (fun x => g x - μ₀))) /
+        (∑ i ∈ S, (PMF.expect (F i) (fun x => g x - μ₀) - PMF.expect D₀ (fun x => g x - μ₀))) /
             (S.card : ℝ) =
-          (∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ) := by
+          (∑ i ∈ S, (PMF.expect (F i) g - μ₀)) / (S.card : ℝ) := by
       congr 1
       refine sum_congr rfl fun i _ => ?_
-      simp only [pmfExpect_sub, pmfExpect_const, sub_sub_sub_cancel_right, μ₀]
+      simp only [PMF.expect_sub, PMF.expect_const, sub_sub_sub_cancel_right, μ₀]
     rw [heq_avg] at hcs
     have hsq_lt :
         μ₀ * (1 - μ₀) / (2 * N) <
-          ((∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 := by
+          ((∑ i ∈ S, (PMF.expect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 := by
       calc
         μ₀ * (1 - μ₀) / (2 * N) = (Real.sqrt (μ₀ * (1 - μ₀) / (2 * N))) ^ 2 :=
           (Real.sq_sqrt (by positivity)).symm
-        _ < ((∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 :=
+        _ < ((∑ i ∈ S, (PMF.expect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 :=
           sq_lt_sq' (by linarith [Real.sqrt_nonneg (μ₀ * (1 - μ₀) / (2 * N))]) havg_gt
     have hupper :
-        ((∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 ≤ μ₀ * (1 - μ₀) * γ :=
+        ((∑ i ∈ S, (PMF.expect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 ≤ μ₀ * (1 - μ₀) * γ :=
       hcs.trans (mul_le_mul hnorm hcorr
         (by rw [signedAvgCorr_real_eq_expect_sq D₀ F]
             exact sum_nonneg fun _ _ => by positivity)
@@ -962,7 +933,7 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
       rw [le_div_iff₀ (by positivity)]
       nlinarith
     linarith
-  let tol (i : ι) (g : VStatQuery X) := vstatTol (pmfExpect (F i) g) N
+  let tol (i : ι) (g : VStatQuery X) := vstatTol (PMF.expect (F i) g) N
   have htol (i : ι) (g : VStatQuery X) : tol i g.flip = tol i g := by
     simp only [tol, vstatTol, pmfExpect_flip]
     congr 3
@@ -1091,16 +1062,16 @@ private theorem sum_abs_acceptProbVStat_sub_le {ι : Type*} [Fintype ι]
         _ ≤ B + (n : ℝ) * B := add_le_add (hbad_sum ▸ hbad f) hgood_le
         _ = ((n : ℝ) + 1) * B := by ring
 
-/-- Shared reference-oracle query lower bound: answer each query with `pmfExpect D₀ f` whenever
-that reference mean is valid under `F i`, and otherwise with `pmfExpect (F i) f`. Any `q`-query
+/-- Shared reference-oracle query lower bound: answer each query with `PMF.expect D₀ f` whenever
+that reference mean is valid under `F i`, and otherwise with `PMF.expect (F i) f`. Any `q`-query
 algorithm distinguishing `F` from `D₀` with success probability at least `2 / 3` satisfies
 `(d : ℝ) ≤ 3 * c * (q : ℝ)` whenever the per-query bad set has size at most `c * |ι| / d`. -/
 private theorem sq_lower_bound_of_ref_oracle {ι : Type*} [Fintype ι] [Nonempty ι]
     {D₀ : PMF X} (F : ι → PMF X) {d q : ℕ} {c : ℝ} (hc : 0 ≤ c)
     (valid : PMF X → VStatQuery X → ℝ → Prop)
-    (hexact : ∀ D f, valid D f (pmfExpect D f))
+    (hexact : ∀ D f, valid D f (PMF.expect D f))
     (hbad_card : ∀ f : VStatQuery X,
-      (@Finset.filter ι (fun i => ¬ valid (F i) f (pmfExpect D₀ f))
+      (@Finset.filter ι (fun i => ¬ valid (F i) f (PMF.expect D₀ f))
         (Classical.decPred _) univ).card * (d : ℝ) ≤ c * (Fintype.card ι : ℝ))
     {A : VStatAlgorithm X}
     (hdist : (∀ answer : VStatQuery X → ℝ, (∀ f, valid D₀ f (answer f)) →
@@ -1115,9 +1086,9 @@ private theorem sq_lower_bound_of_ref_oracle {ι : Type*} [Fintype ι] [Nonempty
     positivity
   have hdposR : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr hdpos
   have hmposR : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  let O₀ : VStatQuery X → ℝ := fun f => pmfExpect D₀ f
+  let O₀ : VStatQuery X → ℝ := fun f => PMF.expect D₀ f
   let O : ι → VStatQuery X → ℝ := fun i f =>
-    if valid (F i) f (O₀ f) then O₀ f else pmfExpect (F i) f
+    if valid (F i) f (O₀ f) then O₀ f else PMF.expect (F i) f
   have hO₀_valid : ∀ f, valid D₀ f (O₀ f) := hexact D₀
   have hO_valid : ∀ i f, valid (F i) f (O i f) := by
     intro i f

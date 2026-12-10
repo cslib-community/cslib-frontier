@@ -10,14 +10,11 @@ module
 public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.ZMod.SumOfTwoSquares
 import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Prod
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Zify
 
 /-!
 # Brown's explicit `3`-rectangle-free unit-sphere matrix
@@ -87,67 +84,14 @@ private theorem isSquare_neg_one_of_sq_eq_neg_sq {z w : ZMod p} (hw : w ≠ 0)
     (hzw : z ^ 2 = -w ^ 2) : IsSquare (-1 : ZMod p) :=
   ⟨z * w⁻¹, by linear_combination -(w⁻¹ ^ 2) * hzw + (w * w⁻¹ + 1) * mul_inv_cancel₀ hw⟩
 
-private theorem sq_add_sq_eq_zero_iff (hp : p % 4 = 3) (u v : ZMod p) :
-    u ^ 2 + v ^ 2 = 0 ↔ u = 0 ∧ v = 0 := by
-  refine ⟨fun huv => ?_, fun ⟨hu, hv⟩ => by simp [hu, hv]⟩
-  by_cases hv : v = 0
-  · exact ⟨by simpa [hv] using huv, hv⟩
-  · exact False.elim (not_isSquare_neg_one hp
-      (isSquare_neg_one_of_sq_eq_neg_sq (z := u) hv (by linear_combination huv)))
-
-private def circleSet (p : ℕ) [NeZero p] (c : ZMod p) : Finset (ZMod p × ZMod p) :=
-  univ.filter fun q => q.1 ^ 2 + q.2 ^ 2 = c
-
-private theorem card_circleSet_zero (hp : p % 4 = 3) : #(circleSet p 0) = 1 := by
-  suffices circleSet p 0 = {(0, 0)} by rw [this, card_singleton]
-  ext ⟨u, v⟩
-  simp [circleSet, sq_add_sq_eq_zero_iff hp]
-
-private theorem card_circleSet_eq_of_ne_zero {c : ZMod p} (hc : c ≠ 0) :
-    #(circleSet p c) = #(circleSet p 1) := by
-  -- Multiplication by the Gaussian integer `(a + b i) / c`, where `a ^ 2 + b ^ 2 = c`.
-  obtain ⟨a, b, hab⟩ := ZMod.sq_add_sq p c
-  have hcc := mul_inv_cancel₀ hc
-  refine card_bij (fun q _ => ((a * q.1 + b * q.2) * c⁻¹, (a * q.2 - b * q.1) * c⁻¹)) ?_ ?_ ?_
-  · rintro ⟨x, y⟩ hxy
-    simp only [circleSet, mem_filter, mem_univ, true_and] at hxy ⊢
-    linear_combination (x ^ 2 + y ^ 2) * c⁻¹ ^ 2 * hab + c * c⁻¹ ^ 2 * hxy + (c * c⁻¹ + 1) * hcc
-  · rintro ⟨x₁, y₁⟩ - ⟨x₂, y₂⟩ - h
-    simp only [Prod.mk.injEq] at h
-    have h₁ := mul_right_cancel₀ (inv_ne_zero hc) h.1
-    have h₂ := mul_right_cancel₀ (inv_ne_zero hc) h.2
-    exact Prod.ext (mul_left_cancel₀ hc (by linear_combination a * h₁ - b * h₂ - (x₁ - x₂) * hab))
-      (mul_left_cancel₀ hc (by linear_combination b * h₁ + a * h₂ - (y₁ - y₂) * hab))
-  · rintro ⟨u, v⟩ huv
-    simp only [circleSet, mem_filter, mem_univ, true_and] at huv
-    refine ⟨(a * u - b * v, b * u + a * v), ?_, Prod.ext ?_ ?_⟩
-    · simp only [circleSet, mem_filter, mem_univ, true_and]
-      linear_combination (u ^ 2 + v ^ 2) * hab + c * huv
-    · linear_combination u * c⁻¹ * hab + u * hcc
-    · linear_combination v * c⁻¹ * hab + v * hcc
-
-private theorem card_circleSet_of_ne_zero (hp : p % 4 = 3) {c : ZMod p} (hc : c ≠ 0) :
-    #(circleSet p c) = p + 1 := by
-  have hpart : ∑ d : ZMod p, #(circleSet p d) = p ^ 2 := by
-    simpa only [circleSet, card_univ, Fintype.card_prod, ZMod.card, ← sq] using
-      (card_eq_sum_card_fiberwise (s := univ) (t := univ)
-        (f := fun q : ZMod p × ZMod p => q.1 ^ 2 + q.2 ^ 2) fun _ _ => mem_univ _).symm
-  rw [← add_sum_erase _ _ (mem_univ 0), card_circleSet_zero hp,
-    sum_congr rfl fun d hd => card_circleSet_eq_of_ne_zero (ne_of_mem_erase hd), sum_const,
-    smul_eq_mul, card_erase_of_mem (mem_univ _), card_univ, ZMod.card] at hpart
-  rw [card_circleSet_eq_of_ne_zero hc]
-  obtain ⟨k, rfl⟩ : ∃ k, p = k + 1 + 1 := ⟨p - 2, by omega⟩
-  simp only [Nat.add_sub_cancel] at hpart
-  nlinarith
-
 private theorem card_unitSphere_three (hp : p % 4 = 3) :
     #(univ.filter fun z : Fin 3 → ZMod p => z 0 ^ 2 + z 1 ^ 2 + z 2 ^ 2 = 1) = p * (p - 1) := by
   have hbij : #(univ.filter fun z : Fin 3 → ZMod p => z 0 ^ 2 + z 1 ^ 2 + z 2 ^ 2 = 1) =
-      ∑ z₂ : ZMod p, #(circleSet p (1 - z₂ ^ 2)) := by
+      ∑ z₂ : ZMod p, #(univ.filter fun q : ZMod p × ZMod p => q.1 ^ 2 + q.2 ^ 2 = 1 - z₂ ^ 2) := by
     rw [← card_sigma]
     refine card_bij (fun z _ => ⟨z 2, (z 0, z 1)⟩) ?_ ?_ ?_
     · intro z hz
-      simp only [mem_sigma, mem_univ, circleSet, mem_filter, true_and] at hz ⊢
+      simp only [mem_sigma, mem_univ, mem_filter, true_and] at hz ⊢
       linear_combination hz
     · intro z₁ _ z₂ _ h
       simp only [Sigma.mk.injEq, heq_eq_eq, Prod.mk.injEq] at h
@@ -155,7 +99,7 @@ private theorem card_unitSphere_three (hp : p % 4 = 3) :
       fin_cases i
       exacts [h.2.1, h.2.2, h.1]
     · rintro ⟨z₂, ⟨z₀, z₁⟩⟩ hz
-      simp only [mem_sigma, mem_univ, circleSet, mem_filter, true_and] at hz
+      simp only [mem_sigma, mem_univ, mem_filter, true_and] at hz
       refine ⟨![z₀, z₁, z₂], ?_, rfl⟩
       simp only [mem_filter, mem_univ, true_and, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val]
@@ -168,9 +112,9 @@ private theorem card_unitSphere_three (hp : p % 4 = 3) :
     rcases sq_eq_one_iff.mp (by linear_combination -h) with h1 | h1
     exacts [(mem_erase.mp (mem_erase.mp hz₂).2).1 h1, (mem_erase.mp hz₂).1 h1]
   rw [hbij, ← add_sum_erase _ _ (mem_univ 1), ← add_sum_erase _ _ hmem_neg1,
-    sum_congr rfl fun z₂ hz₂ => card_circleSet_of_ne_zero hp (hne z₂ hz₂), sum_const, smul_eq_mul,
-    card_erase_of_mem hmem_neg1, card_erase_of_mem (mem_univ _), card_univ, ZMod.card,
-    one_pow, neg_one_sq, sub_self, card_circleSet_zero hp]
+    sum_congr rfl fun z₂ hz₂ => ZMod.card_sq_add_sq_eq_of_ne_zero hp (hne z₂ hz₂), sum_const,
+    smul_eq_mul, card_erase_of_mem hmem_neg1, card_erase_of_mem (mem_univ _), card_univ, ZMod.card,
+    one_pow, neg_one_sq, sub_self, ZMod.card_sq_add_sq_eq_zero hp]
   obtain ⟨k, rfl⟩ : ∃ k, p = k + 1 + 1 := ⟨p - 2, by omega⟩
   simp only [Nat.add_sub_cancel]; ring
 

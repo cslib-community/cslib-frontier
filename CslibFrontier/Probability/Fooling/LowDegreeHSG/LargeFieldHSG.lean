@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
-public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
@@ -19,10 +18,8 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -30,7 +27,6 @@ import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.Tactic.FieldSimp
@@ -178,31 +174,13 @@ the vector `i ↦ ∑ j, y_j * τ (v_j * u_j ^ i)`. -/
 
 private theorem card_mul_choose_sub_one (q d : ℕ) (hdq : d ≤ q) :
     q * (q - 1).choose d = (q - d) * q.choose d := by
-  by_cases hd : d = q
-  · by_cases hq : q = 0
-    · simp [hd, hq]
-    · rw [hd, Nat.sub_self, zero_mul, Nat.choose_eq_zero_of_lt (by omega), mul_zero]
-  · have hlt : d < q := lt_of_le_of_ne hdq hd
-    have h1 := Nat.choose_mul_factorial_mul_factorial hdq
-    have h2 := Nat.choose_mul_factorial_mul_factorial (show d ≤ q - 1 by omega)
-    have hfac_q : q * (q - 1).factorial = q.factorial := by
-      conv_rhs => rw [show q = (q - 1) + 1 by omega, Nat.factorial_succ]
-      congr 1; omega
-    have hfac_sub : (q - d) * (q - 1 - d).factorial = (q - d).factorial := by
-      conv_rhs => rw [show q - d = (q - 1 - d) + 1 by omega, Nat.factorial_succ]
-      congr 1; omega
-    have hpos : 0 < d.factorial * (q - 1 - d).factorial :=
-      Nat.mul_pos (Nat.factorial_pos d) (Nat.factorial_pos _)
-    have heq : (q * (q - 1).choose d) * (d.factorial * (q - 1 - d).factorial) =
-        ((q - d) * q.choose d) * (d.factorial * (q - 1 - d).factorial) := by
-      calc (q * (q - 1).choose d) * (d.factorial * (q - 1 - d).factorial)
-          = q * ((q - 1).choose d * d.factorial * (q - 1 - d).factorial) := by ring
-        _ = q * (q - 1).factorial := by rw [h2]
-        _ = q.factorial := hfac_q
-        _ = q.choose d * d.factorial * (q - d).factorial := h1.symm
-        _ = q.choose d * d.factorial * ((q - d) * (q - 1 - d).factorial) := by rw [← hfac_sub]
-        _ = ((q - d) * q.choose d) * (d.factorial * (q - 1 - d).factorial) := by ring
-    exact Nat.eq_of_mul_eq_mul_right hpos heq
+  rcases eq_or_lt_of_le hdq with rfl | hlt
+  · cases d <;> simp
+  · rw [← Nat.choose_symm (show d ≤ q - 1 by omega), ← Nat.choose_symm hdq,
+      show q - 1 - d = q - d - 1 by omega]
+    have h := Nat.add_one_mul_choose_eq (q - 1) (q - d - 1)
+    rwa [Nat.sub_add_cancel (by omega), Nat.sub_add_cancel (by omega),
+      mul_comm _ (q - d)] at h
 
 /-- **Schwartz–Zippel optimality barrier over any finite field `F`**: for every `n ≥ 1`,
 `d ≤ |F|`, and distribution `D : PMF (Fin n → F)`, there exists a nonzero polynomial
@@ -353,22 +331,11 @@ private theorem card_filter_linearForm_mul_ne_zero {F K : Type*} [Field F] [Fint
   have hsplit : #{v : K | φ v = 0} + #{v : K | φ v ≠ 0} = Fintype.card K := by
     simpa only [card_univ] using
       card_filter_add_card_filter_not (s := (univ : Finset K)) (p := fun v => φ v = 0)
-  have hq1 : 1 ≤ Fintype.card F := Fintype.card_pos
-  have hmul : #{v : K | φ v ≠ 0} * Fintype.card F + Fintype.card K =
-      Fintype.card F * Fintype.card K := by
-    calc #{v : K | φ v ≠ 0} * Fintype.card F + Fintype.card K
-        = #{v : K | φ v ≠ 0} * Fintype.card F + Fintype.card F * #{v : K | φ v = 0} := by
-          rw [htotal]
-      _ = Fintype.card F * (#{v : K | φ v = 0} + #{v : K | φ v ≠ 0}) := by ring
-      _ = Fintype.card F * Fintype.card K := by rw [hsplit]
-  have hsub : (Fintype.card F - 1) * Fintype.card K + Fintype.card K =
-      Fintype.card F * Fintype.card K := by
-    calc (Fintype.card F - 1) * Fintype.card K + Fintype.card K
-        = ((Fintype.card F - 1) + 1) * Fintype.card K := by ring
-      _ = Fintype.card F * Fintype.card K := by rw [Nat.sub_add_cancel hq1]
-  have hEq : #{v : K | φ v ≠ 0} * Fintype.card F = (Fintype.card F - 1) * Fintype.card K :=
-    Nat.add_right_cancel (hmul.trans hsub.symm)
-  exact hEq
+  have h1 : #{v : K | φ v ≠ 0} * Fintype.card F + Fintype.card K =
+      (Fintype.card F - 1) * Fintype.card K + Fintype.card K := by
+    rw [← add_one_mul, Nat.sub_add_cancel (show 1 ≤ Fintype.card F from Fintype.card_pos),
+      ← hsplit, mul_add, ← htotal, mul_comm (Fintype.card F), add_comm, hsplit]
+  exact Nat.add_right_cancel h1
 
 /-! ### Section 4: Shift Coefficient Formula and Directional Derivative Degree Drop -/
 
@@ -622,53 +589,23 @@ private theorem choose_pow_char_mul_cast {F : Type*} [CommRing F] (p : ℕ) [Fac
     [CharP F p] (t c : ℕ) :
     (((p ^ t * c).choose (p ^ t) : ℕ) : F) = (c : F) := by
   have hp_pos : 0 < p ^ t := pow_pos (Fact.out : p.Prime).pos t
-  have hpoly : (Polynomial.X + 1 : Polynomial F) ^ (p ^ t * c) =
-      (Polynomial.X ^ (p ^ t) + 1 : Polynomial F) ^ c := by
-    rw [pow_mul, add_pow_char_pow, one_pow]
-  have hlhs : ((Polynomial.X + 1 : Polynomial F) ^ (p ^ t * c)).coeff (p ^ t) =
-      (((p ^ t * c).choose (p ^ t) : ℕ) : F) := by
-    rw [add_pow, Polynomial.finsetSum_coeff]
-    have hterm : ∀ k ∈ Finset.range (p ^ t * c + 1),
-        (Polynomial.X ^ k * 1 ^ (p ^ t * c - k) * (((p ^ t * c).choose k : ℕ) : Polynomial F)).coeff
-            (p ^ t) = if k = p ^ t then (((p ^ t * c).choose k : ℕ) : F) else 0 := by
-      intro k _
-      rw [one_pow, mul_one, mul_comm, ← Polynomial.C_eq_natCast, Polynomial.coeff_C_mul,
-        Polynomial.coeff_X_pow]
-      by_cases hk : k = p ^ t
-      · subst hk; simp
-      · rw [ite_eq_right (Ne.symm hk), ite_eq_right hk, mul_zero]
-    rw [sum_congr rfl hterm, Finset.sum_ite_eq']
-    split_ifs with hmem
-    · rfl
-    · rw [Finset.mem_range] at hmem
-      have hlt : p ^ t * c < p ^ t := by omega
-      rw [Nat.choose_eq_zero_of_lt hlt, Nat.cast_zero]
-  have hrhs : ((Polynomial.X ^ (p ^ t) + 1 : Polynomial F) ^ c).coeff (p ^ t) = (c : F) := by
-    rw [add_pow, Polynomial.finsetSum_coeff]
-    have hterm : ∀ k ∈ Finset.range (c + 1),
-        ((Polynomial.X ^ (p ^ t)) ^ k * 1 ^ (c - k) * ((c.choose k : ℕ) : Polynomial F)).coeff
-            (p ^ t) = if k = 1 then (c.choose k : F) else 0 := by
-      intro k _
-      rw [one_pow, mul_one, ← pow_mul, mul_comm, ← Polynomial.C_eq_natCast, Polynomial.coeff_C_mul,
-        Polynomial.coeff_X_pow]
-      have hiff : p ^ t = p ^ t * k ↔ k = 1 := by
-        constructor
-        · intro h
-          have : p ^ t * 1 = p ^ t * k := by simpa using h
-          exact (Nat.mul_left_cancel hp_pos this).symm
-        · intro h; subst h; simp
-      by_cases hk : k = 1
-      · rw [ite_eq_left (hiff.2 hk), ite_eq_left hk, mul_one]
-      · rw [ite_eq_right (fun h => hk (hiff.1 h)), ite_eq_right hk, mul_zero]
-    rw [sum_congr rfl hterm, Finset.sum_ite_eq']
-    split_ifs with hmem
-    · simp [Nat.choose_one_right]
-    · rw [Finset.mem_range] at hmem
-      have hc0 : c = 0 := by omega
-      subst hc0; simp
-  have hEq := congrArg (fun f : Polynomial F => f.coeff (p ^ t)) hpoly
-  rw [hlhs, hrhs] at hEq
-  exact hEq
+  have hEq := congrArg (fun f : Polynomial F => f.coeff (p ^ t))
+    (show (Polynomial.X + 1 : Polynomial F) ^ (p ^ t * c) =
+      (Polynomial.X ^ (p ^ t) + 1 : Polynomial F) ^ c by rw [pow_mul, add_pow_char_pow, one_pow])
+  have hiff (k : ℕ) : p ^ t = p ^ t * k ↔ k = 1 :=
+    ⟨fun h => (Nat.mul_left_cancel hp_pos (by simpa using h)).symm, fun h => by simp [h]⟩
+  rw [add_pow, add_pow, Polynomial.finsetSum_coeff, Polynomial.finsetSum_coeff] at hEq
+  simp only [one_pow, mul_one, ← pow_mul, ← Polynomial.C_eq_natCast, mul_comm _ (Polynomial.C _),
+    Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, hiff, mul_ite, mul_zero,
+    Finset.sum_ite_eq, Finset.sum_ite_eq', Finset.mem_range] at hEq
+  split_ifs at hEq with h1 h2
+  · simpa [Nat.choose_one_right] using hEq
+  · obtain rfl : c = 0 := by omega
+    simpa using hEq
+  · rw [Nat.choose_eq_zero_of_lt (by omega : p ^ t * c < p ^ t), Nat.cast_zero]
+    simpa [Nat.choose_one_right] using hEq
+  · obtain rfl : c = 0 := by omega
+    simp [Nat.choose_eq_zero_of_lt (by omega : 0 < p ^ t)]
 
 /-- A nonzero univariate polynomial `H ∈ F[X]` vanishing at `0` has at most `H.natDegree - 1`
 roots in `Fˣ`. -/
@@ -684,7 +621,8 @@ private theorem card_filter_eval_eq_zero_units_le {F : Type*} [Field F] [Fintype
       (fun _ _ _ _ h => Units.ext h)
   have hroots_le : H.roots.toFinset.card ≤ H.natDegree :=
     (Multiset.toFinset_card_le H.roots).trans (Polynomial.card_roots' H)
-  finset_card [hzero, hcard_le, hroots_le]
+  have := Finset.card_erase_of_mem hzero
+  omega
 
 /-- Leading-coefficient and root-counting step for `exists_linearForm_for_mvDiffDir`: given
 characteristic `p` (`Fact p.Prime`), an exponent `t` with `p ^ t ∣ α i` for all top-degree
@@ -795,7 +733,10 @@ private theorem card_units_mvDiffDir_ne_zero_of_pPow_dvd {F : Type*} [Field F] [
       #{u : Fˣ | mvDiffDir (fun i => (u : F) * w i) P ≠ 0} :=
     Finset.card_le_card fun u hu => mem_filter.2 ⟨mem_univ _, fun h0 =>
       (mem_filter.1 hu).2 (by rw [eval_coeff_shift_scale_X, h0]; rfl)⟩
-  finset_card [hroots_le, hsub, Fintype.card_units F, hpt_le_r, hd, hdq]
+  have hpart := card_filter_add_card_filter_not (s := (univ : Finset Fˣ))
+    (p := fun u : Fˣ => H.eval (u : F) = 0)
+  simp only [← ne_eq, card_univ, Fintype.card_units] at hpart
+  omega
 
 /-- **Frobenius-root linear-form extraction**: for any nonconstant `P : MvPolynomial (Fin n) F` of
 total degree `r ≤ d < |F|` over a finite field `F` of characteristic `p`, there exist an exponent
@@ -938,7 +879,11 @@ private theorem tracePowering_prob_mvDiffDir_ne_zero {F K : Type*} [Field F] [Fi
       hb'i₀ ((algebraMap F K).injective ((congrFun h0 i₀).trans (map_zero _).symm))
     have hroots_le := card_filter_sum_mul_pow_eq_zero_le (K := K) hα_ne
     have hn1 : 1 ≤ n := Nat.pos_of_ne_zero (Fin.pos i₀).ne'
-    finset_card [hroots_le, hK_ge, hn1]
+    have hpart := card_filter_add_card_filter_not (s := (univ : Finset K))
+      (p := fun u : K => evalSum u = 0)
+    simp only [← ne_eq, card_univ] at hpart
+    change #{u : K | evalSum u = 0} ≤ n - 1 at hroots_le
+    omega
   have hgood_v (u : K) (hu : evalSum u ≠ 0) :
       (q - d) * Fintype.card K ≤
         q * #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0} := by
@@ -978,10 +923,19 @@ private theorem tracePowering_prob_mvDiffDir_ne_zero {F K : Type*} [Field F] [Fi
             rw [sum_const, smul_eq_mul]
         _ ≤ ∑ v ∈ univ.filter (fun v : K => τ (v * evalSum u) ≠ 0),
               #{c : Fˣ | mvDiffDir (fun i : Fin n => (c : F) * τ (v * u ^ i.val)) P ≠ 0} :=
-            sum_le_sum fun v hv => hscale _ (by rw [hlin v]; exact (mem_filter.1 hv).2)
+            sum_le_sum fun v hv => hscale _ (hlin v ▸ (mem_filter.1 hv).2)
         _ ≤ _ := Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
     have hlin_card := card_filter_linearForm_mul_ne_zero hτ hu
-    exact Nat.le_of_mul_le_mul_left (by nlinarith) hq1_pos
+    exact Nat.le_of_mul_le_mul_left (calc
+      (q - 1) * ((q - d) * Fintype.card K)
+          = (q - d) * ((q - 1) * Fintype.card K) := by ring
+      _ = (q - d) * (q * #{v : K | τ (v * evalSum u) ≠ 0}) := by
+            rw [← hlin_card, mul_comm _ (Fintype.card F)]
+      _ = q * (#{v : K | τ (v * evalSum u) ≠ 0} * (q - d)) := by ring
+      _ ≤ q * ((q - 1) * #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0}) :=
+            Nat.mul_le_mul_left q hsum_ge
+      _ = (q - 1) * (q * #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0}) := by
+            ring) hq1_pos
   have hpair_card : #{uv : K × K | mvDiffDir (fun i : Fin n => τ (uv.2 * uv.1 ^ i.val)) P ≠ 0} =
       ∑ u : K, #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0} := by
     rw [Finset.card_filter, Fintype.sum_prod_type]
@@ -1075,7 +1029,8 @@ private theorem bernoulli_inv_le_half {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1)
     rw [← mul_pow]
     have hmul : (1 - x) * (1 + x) = 1 - x ^ 2 := by ring
     rw [hmul]
-    exact pow_le_one₀ (by nlinarith) (by nlinarith)
+    have hx2 : x ^ 2 ≤ 1 := by simpa [sq] using mul_le_mul hx1 hx1 hx0 zero_le_one
+    exact pow_le_one₀ (sub_nonneg.mpr hx2) (sub_le_self 1 (sq_nonneg x))
   have hpos : (0 : ℝ) < (1 + x) ^ b := by linarith
   have hle1 : (1 - x) ^ b ≤ 1 / (1 + x) ^ b := (le_div_iff₀ hpos).2 hprod
   have hle2 : 1 / (1 + x) ^ b ≤ 1 / 2 := by
@@ -1387,72 +1342,62 @@ theorem exists_n_largeField_beats_pow {q d t B : ℕ} (hq : 2 ≤ q) (hB : 2 ≤
   set c := Nat.clog 2 q
   have hq_le_2c : q ≤ 2 ^ c := Nat.le_pow_clog one_lt_two q
   set C := max 1 (k * (c + 1))
-  have hC_pos : 0 < C := lt_of_lt_of_le zero_lt_one (le_max_left 1 _)
-  -- For `s ≥ 4 * C + 8`, linear growth `C * (2 * (s + 2) + 1)` is strictly below `2 ^ s`.
-  have hexp_dom : ∀ s : ℕ, 4 * C + 8 ≤ s → C * (2 * (s + 2) + 1) < 2 ^ s := by
-    intro s hs
-    have hbase : ∀ u : ℕ, C * (2 * (4 * C + 8 + u + 2) + 1) < 2 ^ (4 * C + 8 + u) := by
-      intro u
-      induction u with
-      | zero =>
-        have h2C : C + 1 ≤ 2 ^ C := Nat.lt_pow_self one_lt_two
-        have hpow : 2 ^ (4 * C + 8) = 256 * (2 ^ C) ^ 4 := by
-          rw [pow_add, mul_comm 4 C, pow_mul]; norm_num; ring
-        rw [hpow]
-        have hge : (C + 1) ^ 4 ≤ (2 ^ C) ^ 4 := Nat.pow_le_pow_left h2C 4
-        have hsq : (C + 1) ^ 2 ≤ (C + 1) ^ 4 := by
-          have h1 : 1 ≤ (C + 1) ^ 2 := by nlinarith
-          calc (C + 1) ^ 2 = (C + 1) ^ 2 * 1 := (mul_one _).symm
-            _ ≤ (C + 1) ^ 2 * (C + 1) ^ 2 := Nat.mul_le_mul_left _ h1
-            _ = (C + 1) ^ 4 := by ring
-        have hpoly : C * (2 * (4 * C + 8 + 0 + 2) + 1) < 256 * (C + 1) ^ 4 := by nlinarith
-        exact lt_of_lt_of_le hpoly (Nat.mul_le_mul_left 256 hge)
-      | succ u ih =>
-        have hstep : 2 ^ (4 * C + 8 + (u + 1)) = 2 * 2 ^ (4 * C + 8 + u) := by
-          rw [← add_assoc, pow_succ']
-        rw [hstep]
-        have hlin : C * (2 * (4 * C + 8 + (u + 1) + 2) + 1) ≤
-            2 * (C * (2 * (4 * C + 8 + u + 2) + 1)) := by nlinarith
-        omega
-    have h := hbase (s - (4 * C + 8))
-    rwa [Nat.add_sub_cancel' hs] at h
-  refine ⟨2 ^ (4 * C + 9), fun n hn => ?_⟩
+  have hexp_dom : ∀ u : ℕ, C * (2 * (2 * C + 5 + u + 2) + 1) < 2 ^ (2 * C + 5 + u) := by
+    intro u
+    induction u with
+    | zero =>
+      have h2C : C + 1 ≤ 2 ^ C := Nat.lt_pow_self one_lt_two
+      have hpow : 32 * (C + 1) ^ 2 ≤ 2 ^ (2 * C + 5) := by
+        rw [pow_add, mul_comm 2 C, pow_mul, mul_comm _ (2 ^ 5)]
+        exact Nat.mul_le_mul_left 32 (Nat.pow_le_pow_left h2C 2)
+      have hpoly : C * (2 * (2 * C + 5 + 0 + 2) + 1) ≤ 15 * (C + 1) ^ 2 :=
+        (Nat.mul_le_mul (Nat.le_succ C) (by omega : 2 * (2 * C + 5 + 0 + 2) + 1 ≤ 15 * (C + 1)))
+          |>.trans (by rw [show (C + 1) * (15 * (C + 1)) = 15 * (C + 1) ^ 2 by ring])
+      have hpos : 0 < (C + 1) ^ 2 := pow_pos (Nat.succ_pos C) 2
+      change _ < 2 ^ (2 * C + 5)
+      omega
+    | succ u ih =>
+      have hstep : 2 ^ (2 * C + 5 + (u + 1)) = 2 * 2 ^ (2 * C + 5 + u) := by
+        rw [← add_assoc, pow_succ']
+      have hlin : C * (2 * (2 * C + 5 + (u + 1) + 2) + 1) ≤
+          2 * (C * (2 * (2 * C + 5 + u + 2) + 1)) := by
+        rw [← mul_assoc, mul_comm 2 C, mul_assoc]
+        exact Nat.mul_le_mul_left C (by omega)
+      omega
+  refine ⟨2 ^ (2 * C + 6), fun n hn => ?_⟩
   have hn_pos : 0 < n := lt_of_lt_of_le (pow_pos two_pos _) hn
   set r := Nat.clog 2 (2 * n)
-  have hr_ge : 4 * C + 10 ≤ r := by nat_log
-  have hr_lt : 2 ^ (r - 1) < 2 * n :=
-    Nat.pow_pred_clog_lt_self 2 (by omega : 1 < 2 * n)
+  have hr_ge : 2 * C + 7 ≤ r := by
+    calc 2 * C + 7 = Nat.clog 2 (2 ^ (2 * C + 7)) := (Nat.clog_pow 2 _ one_lt_two).symm
+      _ ≤ Nat.clog 2 (2 * n) := Nat.clog_mono_right 2 (by
+          rw [show 2 * C + 7 = (2 * C + 6) + 1 by omega, pow_succ']
+          exact Nat.mul_le_mul_left 2 hn)
   have hr2_lt : 2 ^ (r - 2) < n := by
-    have : 2 * 2 ^ (r - 2) = 2 ^ (r - 1) := by
+    have h1 : 2 ^ (r - 1) < 2 * n := Nat.pow_pred_clog_lt_self 2 (by omega : 1 < 2 * n)
+    have h2 : 2 * 2 ^ (r - 2) = 2 ^ (r - 1) := by
       rw [← pow_succ', show (r - 2) + 1 = r - 1 by omega]
     omega
-  -- `largeFieldExtDeg q n ≤ r` because `2 * n ≤ 2 ^ r ≤ q ^ r` and `1 ≤ r`.
-  have he_le_r : largeFieldExtDeg q n ≤ r := by
-    dsimp only [largeFieldExtDeg]
-    refine max_le (by omega) ?_
-    refine (Nat.clog_le_iff_le_pow (by omega : 1 < q)).2 ?_
-    exact (Nat.le_pow_clog one_lt_two (2 * n)).trans (Nat.pow_le_pow_left hq r)
-  have hdom : C * (2 * r + 1) < 2 ^ (r - 2) := by
-    have h := hexp_dom (r - 2) (by omega)
-    rwa [show r - 2 + 2 = r by omega] at h
-  have hseed_lt : largeFieldSeedExp q n d t < n := by
-    have hk_le_C : k ≤ C := (Nat.le_mul_of_pos_right k (Nat.succ_pos c)).trans (le_max_right 1 _)
-    calc largeFieldSeedExp q n d t
-        = k * (2 * largeFieldExtDeg q n + 1) := rfl
-      _ ≤ C * (2 * r + 1) := Nat.mul_le_mul hk_le_C (by omega)
-      _ < 2 ^ (r - 2) := hdom
-      _ < n := hr2_lt
-  have hpow_lt : q ^ largeFieldSeedExp q n d t < B ^ n := by
-    have hkc_le_C : k * c ≤ C := (Nat.mul_le_mul_left k (Nat.le_succ c)).trans (le_max_right 1 _)
-    have hexp_lt : c * largeFieldSeedExp q n d t < n := by
-      calc c * largeFieldSeedExp q n d t
-          = (k * c) * (2 * largeFieldExtDeg q n + 1) := by
-            dsimp only [largeFieldSeedExp]; ring
-        _ ≤ C * (2 * r + 1) := Nat.mul_le_mul hkc_le_C (by omega)
-        _ < 2 ^ (r - 2) := hdom
-        _ < n := hr2_lt
-    have hB2 : 2 ^ 1 ≤ B := hB
-    nat_log
-  exact ⟨hseed_lt, hpow_lt⟩
+  have he_le_r : largeFieldExtDeg q n ≤ r :=
+    max_le (by omega) ((Nat.clog_le_iff_le_pow (by omega : 1 < q)).2
+      ((Nat.le_pow_clog one_lt_two (2 * n)).trans (Nat.pow_le_pow_left hq r)))
+  have hdom : C * (2 * r + 1) < n := by
+    have h := hexp_dom (r - 2 - (2 * C + 5))
+    rw [Nat.add_sub_cancel' (by omega : 2 * C + 5 ≤ r - 2), show r - 2 + 2 = r by omega] at h
+    exact h.trans hr2_lt
+  have hseed_lt : largeFieldSeedExp q n d t < n :=
+    (Nat.mul_le_mul ((Nat.le_mul_of_pos_right k (Nat.succ_pos c)).trans (le_max_right 1 _))
+      (by omega : 2 * largeFieldExtDeg q n + 1 ≤ 2 * r + 1)).trans_lt hdom
+  have hexp_lt : c * largeFieldSeedExp q n d t < n := by
+    have hmul : c * largeFieldSeedExp q n d t = (k * c) * (2 * largeFieldExtDeg q n + 1) := by
+      dsimp only [largeFieldSeedExp]; ring
+    rw [hmul]
+    exact (Nat.mul_le_mul ((Nat.mul_le_mul_left k (Nat.le_succ c)).trans (le_max_right 1 _))
+      (by omega)).trans_lt hdom
+  refine ⟨hseed_lt, ?_⟩
+  calc q ^ largeFieldSeedExp q n d t
+      ≤ (2 ^ c) ^ largeFieldSeedExp q n d t := Nat.pow_le_pow_left hq_le_2c _
+    _ = 2 ^ (c * largeFieldSeedExp q n d t) := (pow_mul 2 c _).symm
+    _ < 2 ^ n := Nat.pow_lt_pow_right one_lt_two hexp_lt
+    _ ≤ B ^ n := Nat.pow_le_pow_left hB n
 
 end Cslib.Circuits.Arithmetic

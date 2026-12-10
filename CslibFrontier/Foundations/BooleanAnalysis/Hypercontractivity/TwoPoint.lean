@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.LpNorm
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.OneAddRpow
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -60,9 +61,8 @@ private theorem two_le_one_add_rpow_add_one_sub_rpow {p t : ℝ} (hp : p ≤ 2) 
   have hu : 0 < 1 + t := by linarith
   have hv : 0 < 1 - t := by linarith
   have hprod : 1 ≤ (1 + t) ^ (p - 2) * (1 - t) ^ (p - 2) := by
-    rw [← Real.mul_rpow hu.le hv.le]
-    exact Real.one_le_rpow_of_pos_of_le_one_of_nonpos (mul_pos hu hv) (by nlinarith)
-      (by linarith)
+    have hlt : (1 + t) * (1 - t) ≤ 1 := by nlinarith
+    real_log [hlt]
   have ha := Real.rpow_nonneg hu.le (p - 2)
   have hb := Real.rpow_nonneg hv.le (p - 2)
   nlinarith [sq_nonneg ((1 + t) ^ (p - 2) - (1 - t) ^ (p - 2))]
@@ -140,9 +140,7 @@ private theorem sq_add_sq_mul_sq_rpow_le_of_le {p ρ A B : ℝ} (hp : 1 ≤ p) (
           refine Real.rpow_le_rpow (by positivity) ?_ (by positivity)
           rw [hBt]
           nlinarith [sq_nonneg (A * t)]
-      _ = A ^ p * (1 + (p - 1) * t ^ 2) ^ (p / 2) := by
-          rw [Real.mul_rpow (by positivity) (by linarith), ← Real.rpow_natCast,
-            ← Real.rpow_mul hA0.le, Nat.cast_ofNat, show (2 : ℝ) * (p / 2) = p by ring]
+      _ = A ^ p * (1 + (p - 1) * t ^ 2) ^ (p / 2) := by real_log
       _ ≤ A ^ p * (((1 + t) ^ p + (1 - t) ^ p) / 2) := by
           refine mul_le_mul_of_nonneg_left ?_ (Real.rpow_nonneg hA0.le _)
           have hb := rpow_one_add_le_one_add_mul_self (s := (p - 1) * t ^ 2) (by linarith)

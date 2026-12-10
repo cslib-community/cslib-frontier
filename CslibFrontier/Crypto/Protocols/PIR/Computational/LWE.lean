@@ -19,6 +19,7 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # LWE / SimplePIR Single-Server Computational PIR
@@ -369,7 +370,8 @@ theorem isCorrect_lweBitMatrixCPIR {n w η : ℕ → ℕ} {r c : ℕ}
 
 /-! ### 3. Two-Hop `DecisionLWE` Privacy Reduction -/
 
-private def shiftCol0Matrix {c n w : ℕ} (B j : ℕ)
+/-- Shift entry `(j, 0)` of a `c × (n + 1)` augmented LWE matrix by `lweBlockScale w B`. -/
+@[expose] def shiftCol0Matrix {c n w : ℕ} (B j : ℕ)
     (M : _root_.Matrix (Fin c) (Fin (n + 1)) (ZMod (2 ^ w))) :
     _root_.Matrix (Fin c) (Fin (n + 1)) (ZMod (2 ^ w)) :=
   M + _root_.Matrix.of fun (k : Fin c) (col : Fin (n + 1)) =>
@@ -385,7 +387,9 @@ entry, adds `2 ^ (w - B) mod 2 ^ w` to entry `(j, 0)`, and writes back the canon
       Cslib.BitString.lowBits w
         (if decide (k = j ∧ col = 0) then (entry + 2 ^ (w - B)) % 2 ^ w else entry)
 
-private theorem addScaleToCol0_toBinary {c n w : ℕ} (B j : ℕ)
+/-- Word-level `addScaleToCol0` agrees with matrix-level `shiftCol0Matrix` under
+`Cslib.Matrix.toBinary`. -/
+theorem addScaleToCol0_toBinary {c n w : ℕ} (B j : ℕ)
     (M : _root_.Matrix (Fin c) (Fin (n + 1)) (ZMod (2 ^ w))) :
     addScaleToCol0 n c w B j (Cslib.Matrix.toBinary M) =
       Cslib.Matrix.toBinary (shiftCol0Matrix B j M) := by
@@ -411,13 +415,12 @@ private theorem addScaleToCol0_toBinary {c n w : ℕ} (B j : ℕ)
     congr 2
     exact Cslib.Matrix.binaryEntry_toBinary M k col
 
-private theorem addScaleToCol0_toBinary_augmentedMatrix {c n w : ℕ} (B : ℕ) (j : Fin c)
+/-- Shifting entry `(j, 0)` of `LWE.augmentedMatrix A b` shifts row `j` of the first column `b`
+by `lweBlockScale w B`. -/
+theorem shiftCol0Matrix_augmentedMatrix {c n w : ℕ} (B : ℕ) (j : Fin c)
     (A : _root_.Matrix (Fin c) (Fin n) (ZMod (2 ^ w))) (b : Fin c → ZMod (2 ^ w)) :
-    addScaleToCol0 n c w B j.val (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) =
-      Cslib.Matrix.toBinary
-        (LWE.augmentedMatrix A (b + fun k => if k = j then lweBlockScale w B else 0)) := by
-  rw [addScaleToCol0_toBinary]
-  congr 1
+    shiftCol0Matrix B j.val (LWE.augmentedMatrix A b) =
+      LWE.augmentedMatrix A (b + fun k => if k = j then lweBlockScale w B else 0) := by
   ext k col
   induction col using Fin.cases with
   | zero =>
@@ -426,6 +429,22 @@ private theorem addScaleToCol0_toBinary_augmentedMatrix {c n w : ℕ} (B : ℕ) 
   | succ col' =>
     simp only [shiftCol0Matrix, _root_.Matrix.add_apply, _root_.Matrix.of_apply,
       LWE.augmentedMatrix, Fin.cons_succ, Fin.succ_ne_zero, and_false, ↓reduceIte, add_zero]
+
+private theorem addScaleToCol0_toBinary_augmentedMatrix {c n w : ℕ} (B : ℕ) (j : Fin c)
+    (A : _root_.Matrix (Fin c) (Fin n) (ZMod (2 ^ w))) (b : Fin c → ZMod (2 ^ w)) :
+    addScaleToCol0 n c w B j.val (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) =
+      Cslib.Matrix.toBinary
+        (LWE.augmentedMatrix A (b + fun k => if k = j then lweBlockScale w B else 0)) := by
+  rw [addScaleToCol0_toBinary, shiftCol0Matrix_augmentedMatrix]
+
+/-- Shifting entry `(j, 0)` preserves the uniform distribution on `c × (n + 1)` matrices over
+`ZMod (2 ^ w)`. -/
+theorem map_shiftCol0Matrix_uniform (c n w B j : ℕ) :
+    (PMF.uniformOfFintype (_root_.Matrix (Fin c) (Fin (n + 1)) (ZMod (2 ^ w)))).map
+        (shiftCol0Matrix B j) =
+      PMF.uniformOfFintype (_root_.Matrix (Fin c) (Fin (n + 1)) (ZMod (2 ^ w))) := by
+  relabel_uniform (Equiv.addRight (_root_.Matrix.of fun (k : Fin c) (col : Fin (n + 1)) =>
+    if k.val = j ∧ col = 0 then lweBlockScale w B else 0))
 
 /-- **Translation invariance (zero-advantage middle hop)**: shifting entry `(j, 0)` of a uniform
 encoded matrix preserves `LWE.uniformEnsemble` identically, for every `j : ℕ`. -/
@@ -439,17 +458,7 @@ theorem map_addScaleToCol0_uniformEnsemble (n m w B : ℕ → ℕ) (κ j : ℕ) 
         Cslib.Matrix.toBinary ∘
           (shiftCol0Matrix (c := m κ) (n := n κ) (w := w κ) (B κ) j) :=
     funext fun M => addScaleToCol0_toBinary (B κ) j M
-  rw [hcomp, ← PMF.map_comp]
-  have heq :
-      (PMF.uniformOfFintype
-          (_root_.Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (2 ^ w κ)))).map
-        (shiftCol0Matrix (B κ) j) =
-      PMF.uniformOfFintype
-        (_root_.Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (2 ^ w κ))) :=
-    Probability.PMF.uniformOfFintype_map_equiv
-      (Equiv.addRight (_root_.Matrix.of fun (k : Fin (m κ)) (col : Fin (n κ + 1)) =>
-        if k.val = j ∧ col = 0 then lweBlockScale (w κ) (B κ) else 0))
-  rw [heq]
+  rw [hcomp, ← PMF.map_comp, map_shiftCol0Matrix_uniform]
 
 /-- Executable distributional equivalence for `lweBlockMatrixCPIR.query`: sampling via
 `LWE.keyGenSerialized` and applying `addScaleToCol0` gives the exact same `(state, query)` law. -/

@@ -25,10 +25,10 @@ import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Optimal correlated equilibria in succinct games: compact symmetric LP and `NP`-hardness
@@ -463,13 +463,8 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
         simp only [hw_perm π s, Function.comp_apply, h1, h2, hπj]
       have hsum_R : ∑ j : ι, R j ≤ 0 := by
         have hswap : ∑ j : ι, R j = ∑ h, q h * symRegret G a b h := by
-          dsimp only [R]
-          rw [sum_comm]
-          calc ∑ s : ι → A, ∑ j : ι,
-                w s * (if s j = a then G.cost j s - G.cost j (update s j b) else 0)
-              = ∑ s : ι → A, w s * symRegret G a b (profileSym s) :=
-                sum_congr rfl fun s _ => by rw [← mul_sum, sum_regret_eq_symRegret hG a b s]
-            _ = ∑ h, q h * symRegret G a b h := hw_sum_fiber (symRegret G a b)
+          rw [← hw_sum_fiber]
+          sum_ring [R, ← sum_regret_eq_symRegret hG a b]
         rw [hswap]
         exact hq_ce a b
       have hcard_mul : (Fintype.card ι : ℝ) * R i ≤ 0 := by
@@ -480,12 +475,11 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
       have hR_rew : R i =
           (∑ s : ι → A, σ.weights s * if s i = a then G.cost i s else 0) -
           (∑ s : ι → A, σ.weights s * if s i = a then G.cost i (update s i b) else 0) := by
-        dsimp only [R]
-        rw [← sum_sub_distrib]
-        exact sum_congr rfl fun s _ => by
-          have : σ.weights s = w s := by simp [σ]
-          rw [this]
+        have hσ (s : ι → A) : σ.weights s = w s := by simp [σ]
+        have hite (p : Prop) [Decidable p] (x y : ℝ) :
+            (if p then x - y else 0) = (if p then x else 0) - if p then y else 0 := by
           split_ifs <;> ring
+        sum_ring [R, hσ, hite]
       linarith
     · rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
       have hsum_obj : ∑ s : ι → A, σ.weights s * obj s = ∑ h, q h * obj (repProfile h) := by

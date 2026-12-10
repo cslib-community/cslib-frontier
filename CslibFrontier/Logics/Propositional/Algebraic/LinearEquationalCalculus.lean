@@ -1057,52 +1057,7 @@ theorem IsProof.isSemanticRefutation {X Y Z R : Type*} [DecidableEq X] [Decidabl
     IsSemanticRefutation (initSets ((fun c => {σ | c.eval σ = true}) '' {c | c ∈ φ})
       ((fun c => {σ | c.eval σ = true}) '' {c | c ∈ ψ}))
       fun j : Fin ls.reverse.length => {σ | ls.reverse[j].Holds σ} := by
-  let rules : Set (LineRule (LinClause (X ⊕ (Y ⊕ Z)) R)) :=
-    {r | r.premises.length ≤ 2 ∧ ∀ σ, (∀ p ∈ r.premises, p.Holds σ) → r.concl.Holds σ}
-  have hlp : LineProof rules (cnfToLinClauses (φ.appendShared ψ)) ls := by
-    clear hbot
-    induction h with
-    | nil => exact .nil
-    | hyp _ hC ih => exact ih.hyp hC
-    | boolAx v _ ih =>
-      exact ih.step (r := ⟨[], boolAxiom v⟩) ⟨by simp, fun σ _ => holds_boolAxiom σ v⟩
-        (fun _ h => by cases h)
-    | tautZero _ ih =>
-      exact ih.step (r := ⟨[], {(0 : LinEq _ R)}⟩)
-        ⟨by simp, fun σ _ => ⟨0, Finset.mem_singleton_self 0, LinEq.holds_zero σ⟩⟩
-        (fun _ h => by cases h)
-    | @linComb _ α β C₁ C₂ e₁ e₂ _ h1 h2 ih =>
-      refine ih.step (r := ⟨[insert e₁ C₁, insert e₂ C₂], _⟩) ⟨by simp, fun σ hp => ?_⟩
-        fun p hp => by
-        rcases List.mem_cons.mp hp with rfl | hp'
-        · exact h1
-        · exact List.mem_singleton.mp hp' ▸ h2
-      obtain ⟨a₁, ha₁, hha₁⟩ := hp (insert e₁ C₁) (by simp)
-      obtain ⟨a₂, ha₂, hha₂⟩ := hp (insert e₂ C₂) (by simp)
-      rcases Finset.mem_insert.mp ha₁ with rfl | hC₁
-      · rcases Finset.mem_insert.mp ha₂ with rfl | hC₂
-        · refine ⟨α • a₁ + β • a₂, Finset.mem_insert_self _ _, ?_⟩
-          rw [LinEq.Holds, LinEq.eval_add, LinEq.eval_smul, LinEq.eval_smul, hha₁, hha₂]; ring
-        · exact ⟨a₂, Finset.mem_insert_of_mem (Finset.mem_union_right _ hC₂), hha₂⟩
-      · exact ⟨a₁, Finset.mem_insert_of_mem (Finset.mem_union_left _ hC₁), hha₁⟩
-    | @simplify _ C c hc _ hm ih =>
-      refine ih.step (r := ⟨[insert (LinEq.ofConst c) C], _⟩) ⟨by simp, fun σ hp => ?_⟩
-        (by simpa using hm)
-      obtain ⟨a, ha, hha⟩ := hp (insert (LinEq.ofConst c) C) (by simp)
-      rcases Finset.mem_insert.mp ha with rfl | hC
-      · exact absurd (by simpa [LinEq.Holds, LinEq.eval_ofConst] using hha) hc
-      · exact ⟨a, hC, hha⟩
-    | @weaken _ C D _ hm hsub ih =>
-      refine ih.step (r := ⟨[C], _⟩) ⟨by simp, fun σ hp => ?_⟩ (by simpa using hm)
-      obtain ⟨a, ha, hha⟩ := hp C (by simp)
-      exact ⟨a, hsub ha, hha⟩
-    | @scaleContract _ C e γ hγ _ hm ih =>
-      refine ih.step (r := ⟨[insert (γ • e) C], _⟩) ⟨by simp, fun σ hp => ?_⟩ (by simpa using hm)
-      obtain ⟨a, ha, hha⟩ := hp (insert (γ • e) C) (by simp)
-      rcases Finset.mem_insert.mp ha with rfl | hC
-      · exact ⟨e, Finset.mem_insert_self _ _, hγ _ (by rwa [LinEq.Holds, LinEq.eval_smul] at hha)⟩
-      · exact ⟨a, Finset.mem_insert_of_mem hC, hha⟩
-  refine hlp.toSemanticRefutation (models := fun C => {σ | C.Holds σ}) (fun C hC => ?_)
+  refine h.lineProof.toSemanticRefutation (models := fun C => {σ | C.Holds σ}) (fun C hC => ?_)
     (fun _ hr => hr.1) (fun _ hr σ hp => hr.2 σ hp) hbot
     (by rintro σ ⟨_, he, _⟩; exact Finset.notMem_empty _ he)
   obtain ⟨c, hc, rfl⟩ := hC
