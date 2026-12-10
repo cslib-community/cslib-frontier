@@ -325,7 +325,7 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
         fun q => pure (O (CCR.keyOnlyEmbed _ _ q))))
     fun query state hx _ => by
       rw [eval_run_reduction,
-        ← uniformList_map_labelOfWord_equiv k (wireEquiv query.fn), PMF.bind_map]
+        ← uniformList_map_labelOfWord_equiv (wireEquiv query.fn) k, PMF.bind_map]
       refine congrArg (PMF.bind (BitString.uniformList _)) (funext fun coins => ?_)
       rw [run_buildView_eq hash query.fn hx coins O, ProbComp.eval_pure, PMF.pure_bind]
       rfl
@@ -361,7 +361,7 @@ private theorem eval_prvView (k : ℕ) (query : Query ValidCircuit)
       (k + 1) + (query.fn.val.n + query.fn.val.q) * (k + 2) := rfl
   simp only [Scheme.prvView, garble, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
     Scheme.eval_garble, ProbComp.eval_uniform, hcoins, PMF.map_comp, Function.comp_def,
-    PMF.uniformOfFintype_bind_map, ← uniformList_map_offsetKey_labels k (wireEquiv query.fn)]
+    PMF.uniformOfFintype_bind_map, ← uniformList_map_offsetKey_labels (wireEquiv query.fn) k]
   refine congrArg _ (funext fun coins => ?_)
   dsimp only [Function.comp_apply]
   congr 1

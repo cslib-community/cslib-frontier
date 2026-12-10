@@ -251,7 +251,7 @@ private theorem eval_prvView (k : ℕ) (q : Query XorAndCircuit)
   simp only [Scheme.prvView, garble, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
     Scheme.eval_garble, ProbComp.eval_uniform, hcoins, PMF.map_comp, Function.comp_def,
     PMF.uniformOfFintype_bind_map,
-    ← uniformList_map_offsetKey_labels k (Equiv.refl (Fin q.fn.circuit.n))]
+    ← uniformList_map_offsetKey_labels (Equiv.refl (Fin q.fn.circuit.n)) k]
   refine congrArg _ (funext fun coins => ?_)
   dsimp only [Function.comp_apply]
   congr 1

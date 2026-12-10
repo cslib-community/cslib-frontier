@@ -22,7 +22,6 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Shared CCR reduction compiler for global-offset binary garbling
@@ -46,8 +45,8 @@ and `FreeXOR.prvSimReduction` (`numQuery = 8`) instantiate this compiler.
 
 ## Main results
 
-* `Cslib.Crypto.Garbling.GateGadget.uniformList_map_labelOfWord_equiv`,
-  `uniformList_map_offsetKey_labels`: uniform coin-splitting laws for label blocks and offset keys.
+* `Cslib.Crypto.Garbling.GateGadget.uniformList_map_offsetKey_labels`: uniform coin-splitting law
+  for an offset key and label block.
 * `Cslib.Crypto.Garbling.GateGadget.RedGadget.isTweakUnique_prvSimReduction`: tweak uniqueness at
   every security parameter.
 * `Cslib.Crypto.Garbling.GateGadget.RedGadget.exists_of_mem_support_runWith_prvSimReduction`: exact
@@ -132,28 +131,13 @@ structure RedGadget (G : WordGadget) where
     inp.gateCoin.length ≤ inp.secParam + 2 →
     (outBlock inp rs).length ≤ G.numCt * (inp.secParam + 2)
 
-/-! ### Shared coin-splitting lemmas -/
-
-/-- Uniform `(m * (k + 2))`-bit coins read row-wise along an equivalence `e : α ≃ Fin m` give a
-uniform family of `α`-indexed labels. -/
-theorem uniformList_map_labelOfWord_equiv {α : Type} [Fintype α] [DecidableEq α] {m : ℕ}
-    (k : ℕ) (e : α ≃ Fin m) :
-    (BitString.uniformList (m * (k + 2))).map
-        (fun coins (a : α) => labelOfWord k (BitString.listRow (k + 2) (e a) coins)) =
-      PMF.uniformOfFintype (α → BitString (k + 1) × Bool) := by
-  let E : (α → BitString (k + 2)) ≃ (α → BitString (k + 1) × Bool) :=
-    Equiv.arrowCongr (Equiv.refl α) (labelEquiv k)
-  have hcomp : (fun coins (a : α) => labelOfWord k (BitString.listRow (k + 2) (e a) coins)) =
-      (E : _ → _) ∘ fun coins a =>
-        BitString.ofList (k + 2) (BitString.listRow (k + 2) (e a) coins) := rfl
-  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv e (k + 2)]
-  relabel_uniform E
+/-! ### Shared coin-splitting lemma -/
 
 /-- Uniform `((k + 1) + m * (k + 2))`-bit garbler coins split into an independent uniform offset
 key `offsetKey k` and a uniform `α`-indexed family of labels read via `inputWord` along
 `e : α ≃ Fin m`. -/
-theorem uniformList_map_offsetKey_labels {α : Type} [Fintype α] [DecidableEq α] {m : ℕ}
-    (k : ℕ) (e : α ≃ Fin m) :
+theorem uniformList_map_offsetKey_labels {α : Type*} [Fintype α] [DecidableEq α] {m : ℕ}
+    (e : α ≃ Fin m) (k : ℕ) :
     (BitString.uniformList ((k + 1) + m * (k + 2))).map
         (fun coins => (offsetKey k coins,
           fun a : α => labelOfWord k (inputWord k coins (e a)))) =
@@ -171,7 +155,7 @@ theorem uniformList_map_offsetKey_labels {α : Type} [Fintype α] [DecidableEq �
         refine Prod.ext (BitString.ofList_append_of_le hlen.ge _) (funext fun a => ?_)
         simp only [Function.comp_apply, inputWord, List.drop_left' hlen]
     _ = _ := by
-        rw [uniformList_map_labelOfWord_equiv k e, ← PMF.uniformOfFintype_prod,
+        rw [uniformList_map_labelOfWord_equiv e k, ← PMF.uniformOfFintype_prod,
           ← BitString.uniformList_ofList, PMF.bind_map]
         rfl
 
@@ -234,10 +218,6 @@ private def reductionView (G : WordGadget) (k : ℕ) (f : ConventionalCircuit)
   decInfo := (List.range f.m).map fun o =>
     colourWord k (st.labels.getD (f.n + f.gateList.length - f.m + o) []) ^^
       ws.getD (f.n + f.gateList.length - f.m + o) false
-
-private theorem gateList_getD (f : ConventionalCircuit) (g : Fin f.q) :
-    f.gateList.getD g (0, 0, []) = (f.A g, f.B g, truthTable (f.G g)) := by
-  simp [ConventionalCircuit.gateList, truthTable, List.getD_eq_getElem?_getD]
 
 namespace RedGadget
 
@@ -560,33 +540,33 @@ private def labelsUpTo {k n sz : ℕ} (E : Wire n sz → BitString (k + 1) × Bo
     List (List Bool) :=
   (List.ofFn fun v : Fin (n + sz) => labelBits (E (Wire.ofNat v v.isLt))).take (n + s)
 
-private def blocksUpTo {sz : ℕ} (G : WordGadget) (f : ConventionalCircuit) (hsz : sz = f.q)
-    (blk : Fin sz → List Bool) (s : ℕ) : List (List Bool) :=
-  (List.ofFn fun g : Fin sz =>
-    if G.isFreeTable (truthTable (f.G (g.cast hsz))) then [] else blk g).take s
+private def blocksUpTo (G : WordGadget) (f : ConventionalCircuit)
+    (blk : Fin f.q → List Bool) (s : ℕ) : List (List Bool) :=
+  (List.ofFn fun g : Fin f.q =>
+    if G.isFreeTable (truthTable (f.G g)) then [] else blk g).take s
 
 section Run
 
-variable {k sz : ℕ} (f : ValidCircuit) (hsz : sz = f.val.q) (x coins : List Bool)
+variable {k : ℕ} (f : ValidCircuit) (x coins : List Bool)
   (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool)
-  {leftW rightW : Fin sz → Wire f.val.n sz} {outputs : Fin f.val.m → Wire f.val.n sz}
-  {trace : Wire f.val.n sz → Bool}
-  (E : Wire f.val.n sz → BitString (k + 1) × Bool) (blk : Fin sz → List Bool)
+  {leftW rightW : Fin f.val.q → Wire f.val.n f.val.q} {outputs : Fin f.val.m → Wire f.val.n f.val.q}
+  {trace : Wire f.val.n f.val.q → Bool}
+  (E : Wire f.val.n f.val.q → BitString (k + 1) × Bool) (blk : Fin f.val.q → List Bool)
 
-private def stepGateIn (g : Fin sz) : RedGateIn :=
+private def stepGateIn (g : Fin f.val.q) : RedGateIn :=
   ⟨k, g.val, labelBits (E (leftW g)), labelBits (E (rightW g)),
-    trace (leftW g), trace (rightW g), trace (.gate g), truthTable (f.val.G (g.cast hsz)),
+    trace (leftW g), trace (rightW g), trace (.gate g), truthTable (f.val.G g),
     if G.hasGateCoin then BitString.listRow (k + 2) (f.val.n + g.val) coins else []⟩
 
 private theorem run_reductionStep
-    (hleft : ∀ g, (leftW g).toNat = f.val.A (g.cast hsz) - 1)
-    (hright : ∀ g, (rightW g).toNat = f.val.B (g.cast hsz) - 1)
+    (hleft : ∀ g, (leftW g).toNat = f.val.A g - 1)
+    (hright : ∀ g, (rightW g).toNat = f.val.B g - 1)
     (htrace : ∀ w, (f.val.wires x f.val.q).getD w.toNat false = trace w)
-    (g : Fin sz)
-    (hfree : G.isFreeTable (truthTable (f.val.G (g.cast hsz))) = true →
+    (g : Fin f.val.q)
+    (hfree : G.isFreeTable (truthTable (f.val.G g)) = true →
       E (.gate g) = E (leftW g) + E (rightW g))
-    (hnonfree : G.isFreeTable (truthTable (f.val.G (g.cast hsz))) = false →
-      let inp := stepGateIn (G := G) f hsz coins E (leftW := leftW) (rightW := rightW)
+    (hnonfree : G.isFreeTable (truthTable (f.val.G g)) = false →
+      let inp := stepGateIn (G := G) f coins E (leftW := leftW) (rightW := rightW)
         (trace := trace) g
       ∃ qs : Fin R.numQuery → CCR.Query (BitString (k + 1) × Bool) (BitString k),
         (∀ j : Fin R.numQuery, R.queryLabel inp j = labelBits (qs j).label ∧
@@ -596,58 +576,43 @@ private theorem run_reductionStep
         R.outBlock inp (List.ofFn fun j => labelBits (O (qs j))) = blk g) :
     ProbOracleComp.run (R.reductionStep
         ⟨k, f.val.n, f.val.gateList, f.val.wires x f.val.q, coins⟩
-        ⟨labelsUpTo E g.val, blocksUpTo G f.val hsz blk g.val⟩)
+        ⟨labelsUpTo E g.val, blocksUpTo G f.val blk g.val⟩)
         ((CCR.codec k).wordOracle fun q => pure (O q)) =
-      pure ⟨labelsUpTo E (g.val + 1), blocksUpTo G f.val hsz blk (g.val + 1)⟩ := by
-  have hAB : f.val.A (g.cast hsz) < f.val.B (g.cast hsz) := f.property.A_lt_B (g.cast hsz)
-  have hBg : f.val.B (g.cast hsz) < f.val.n + 1 + g.val := f.property.B_lt_gate (g.cast hsz)
-  have hlen : (labelsUpTo E g.val).length = f.val.n + g.val := by
-    simp only [labelsUpTo, List.length_take, List.length_ofFn]
-    omega
+      pure ⟨labelsUpTo E (g.val + 1), blocksUpTo G f.val blk (g.val + 1)⟩ := by
+  have hAB : f.val.A g < f.val.B g := f.property.A_lt_B g
+  have hBg : f.val.B g < f.val.n + 1 + g.val := f.property.B_lt_gate g
+  have hlg := hleft g
+  have hrg := hright g
+  let ls := labelsUpTo E g.val
   let d : GateLoopData := ⟨k, f.val.n, f.val.gateList, f.val.wires x f.val.q, coins⟩
-  have hnext : nextGate d (labelsUpTo E g.val) =
-      (f.val.A (g.cast hsz), f.val.B (g.cast hsz), truthTable (f.val.G (g.cast hsz))) := by
-    rw [nextGate, hlen, Nat.add_sub_cancel_left]
-    exact gateList_getD f.val (g.cast hsz)
-  have hl : leftArg d (labelsUpTo E g.val) = (leftW g).toNat := by
-    rw [leftArg, hnext, hlen, hleft g]
-    dsimp only
-    omega
-  have hr : rightArg d (labelsUpTo E g.val) = (rightW g).toNat := by
-    rw [rightArg, hnext, hlen, hright g]
-    dsimp only
-    omega
-  have hget (w : Wire f.val.n sz) (hw : w.toNat < f.val.n + g.val) :
-      (labelsUpTo E g.val).getD w.toNat [] = labelBits (E w) := by
-    rw [labelsUpTo, PointPermute.getD_take_labels E hw (by omega), Wire.ofNat_toNat]
-  have hla := hget (leftW g) (by rw [hleft g]; omega)
-  have hlb := hget (rightW g) (by rw [hright g]; omega)
-  have hlabels : labelsUpTo E (g.val + 1) = labelsUpTo E g.val ++ [labelBits (E (.gate g))] := by
-    have hw : (Wire.ofNat (f.val.n + g.val) (by omega) : Wire f.val.n sz) = .gate g :=
-      Wire.toNat_injective (by simp)
-    rw [labelsUpTo, labelsUpTo, ← Nat.add_assoc, List.take_add_one, List.getElem?_ofFn]
-    simp only [show f.val.n + g.val < f.val.n + sz by omega, ↓reduceDIte, Option.toList_some, hw]
-  have hblocks : blocksUpTo G f.val hsz blk (g.val + 1) = blocksUpTo G f.val hsz blk g.val ++
-      [if G.isFreeTable (truthTable (f.val.G (g.cast hsz))) then [] else blk g] := by
-    rw [blocksUpTo, blocksUpTo, List.take_add_one, List.getElem?_ofFn]
-    simp only [g.isLt, ↓reduceDIte, Option.toList_some, Fin.eta]
-  change ProbOracleComp.run (R.reductionStep d _) _ = _
-  rw [hlabels, hblocks]
-  unfold reductionStep
-  simp only [hnext, hl, hr, hla, hlb]
-  cases hfr : G.isFreeTable (truthTable (f.val.G (g.cast hsz)))
+  have hlen : ls.length = f.val.n + g.val := by
+    simp only [ls, labelsUpTo, List.length_take, List.length_ofFn]; omega
+  have hnext : nextGate d ls = (f.val.A g, f.val.B g, truthTable (f.val.G g)) := by
+    rw [nextGate, hlen, Nat.add_sub_cancel_left, gateList_getD]
+  have hl : leftArg d ls = (leftW g).toNat := by simp only [leftArg, hnext, hlen, hlg]; omega
+  have hr : rightArg d ls = (rightW g).toNat := by simp only [rightArg, hnext, hlen, hrg]; omega
+  have hla : ls.getD (leftW g).toNat [] = labelBits (E (leftW g)) :=
+    (PointPermute.getD_take_labels E (by omega) (by omega)).trans (by rw [Wire.ofNat_toNat])
+  have hlb : ls.getD (rightW g).toNat [] = labelBits (E (rightW g)) :=
+    (PointPermute.getD_take_labels E (by omega) (by omega)).trans (by rw [Wire.ofNat_toNat])
+  have hlabels : labelsUpTo E (g.val + 1) = ls ++ [labelBits (E (.gate g))] := by
+    simp [ls, labelsUpTo, ← Nat.add_assoc, List.take_add_one, Nat.add_lt_add_left g.isLt _,
+      show (Wire.ofNat (f.val.n + g.val) (Nat.add_lt_add_left g.isLt _) : Wire f.val.n f.val.q) =
+        .gate g from Wire.toNat_injective (by simp)]
+  have hblocks : blocksUpTo G f.val blk (g.val + 1) = blocksUpTo G f.val blk g.val ++
+      [if G.isFreeTable (truthTable (f.val.G g)) then [] else blk g] := by
+    simp [blocksUpTo, List.take_add_one, g.isLt]
+  change ProbOracleComp.run (R.reductionStep d ⟨ls, _⟩) _ = _
+  simp only [reductionStep, hlabels, hblocks, hnext, hl, hr, hla, hlb]
+  cases hfr : G.isFreeTable (truthTable (f.val.G g))
   · obtain ⟨qs, hqs, hout, hblk⟩ := hnonfree hfr
-    let inp := stepGateIn (G := G) f hsz coins E (leftW := leftW) (rightW := rightW)
-      (trace := trace) g
-    have hvg : (f.val.wires x f.val.q).getD (f.val.n + g.val) false = trace (.gate g) :=
-      htrace (.gate g)
-    have hinp : mkGateIn G d (labelsUpTo E g.val) = inp := by
-      simp only [mkGateIn, inp, stepGateIn, hnext, hlen, hl, hr, hla, hlb, d,
-        Nat.add_sub_cancel_left, htrace, hvg]
+    have hinp : mkGateIn G d ls =
+        stepGateIn (G := G) f coins E (leftW := leftW) (rightW := rightW) (trace := trace) g := by
+      simp only [mkGateIn, stepGateIn, hnext, hlen, hl, hr, hla, hlb, d, Nat.add_sub_cancel_left,
+        htrace, show (f.val.wires x f.val.q).getD (f.val.n + g.val) false = trace (.gate g) from
+          htrace (.gate g)]
     simp only [Bool.false_eq_true, ↓reduceIte, hinp, ProbOracleComp.run_bind]
-    rw [R.run_queryGate (k := k) inp rfl O qs hqs, pure_bind, ProbOracleComp.run_pure]
-    dsimp only [inp]
-    rw [hout, hblk]
+    rw [R.run_queryGate (k := k) _ rfl O qs hqs, pure_bind, ProbOracleComp.run_pure, hout, hblk]
   · simp only [↓reduceIte, ProbOracleComp.run_pure, ← labelBits_add, d,
       List.take_of_length_le (length_labelBits _).le, hfree hfr]
 
@@ -657,50 +622,45 @@ private theorem reductionView_eq_of_labels
     (hinit : ∀ i : Fin f.val.n,
       E (.input i) = labelOfWord k (BitString.listRow (k + 2) i coins)) :
     reductionView G k f.val (f.val.wires x f.val.q) coins
-        ⟨labelsUpTo E f.val.q, blocksUpTo G f.val hsz blk f.val.q⟩ =
-      { fn := PointPermute.encFn ((k, f.val.n, f.val.m, sz),
-          (List.ofFn fun g : Fin sz =>
-            let gc := g.cast hsz
-            let isFree := G.isFreeTable (truthTable (f.val.G gc))
-            BitString.lowBits (PointPermute.wireWidth f.val.n f.val.q) (f.val.A gc) ++
-              BitString.lowBits (PointPermute.wireWidth f.val.n f.val.q) (f.val.B gc) ++
+        ⟨labelsUpTo E f.val.q, blocksUpTo G f.val blk f.val.q⟩ =
+      { fn := PointPermute.encFn ((k, f.val.n, f.val.m, f.val.q),
+          (List.ofFn fun g : Fin f.val.q =>
+            let isFree := G.isFreeTable (truthTable (f.val.G g))
+            BitString.lowBits (PointPermute.wireWidth f.val.n f.val.q) (f.val.A g) ++
+              BitString.lowBits (PointPermute.wireWidth f.val.n f.val.q) (f.val.B g) ++
               [isFree == G.freeTag] ++ if isFree then [] else blk g).flatten)
         input := (List.ofFn fun i : Fin f.val.n => labelBits (E (.input i))).flatten
         decInfo := List.ofFn fun o : Fin f.val.m => (E (outputs o)).2 + trace (outputs o) } := by
   have hm : f.val.m ≤ f.val.q := f.property.m_le_q
-  simp only [reductionView, PrvView.mk.injEq]
+  simp only [reductionView, PrvView.mk.injEq, ConventionalCircuit.length_gateList,
+    List.map_range_eq_ofFn]
   refine ⟨?_, ?_, ?_⟩
-  · rw [ConventionalCircuit.length_gateList, taggedBody_eq_ofFn f.val.A f.val.B
-      (fun g => G.isFreeTable (truthTable (f.val.G g)))
-      (fun g _ => (blocksUpTo G f.val hsz blk f.val.q).getD g.val [])
+  · rw [taggedBody_eq_ofFn f.val.A f.val.B (fun g => G.isFreeTable (truthTable (f.val.G g)))
+      (fun g _ => (blocksUpTo G f.val blk f.val.q).getD g.val [])
       (fun g => by rw [gateList_getD]) (fun g => by rw [gateList_getD])
       (fun g => by rw [gateList_getD]) (fun _ _ => rfl)]
-    congr 2
-    · rw [hsz]
-    · rw [List.ofFn_congr hsz]
-      refine congrArg (List.flatten ∘ List.ofFn) (funext fun g => ?_)
-      have hget : (blocksUpTo G f.val hsz blk f.val.q).getD g.val [] =
-          if G.isFreeTable (truthTable (f.val.G g)) then [] else blk (g.cast hsz.symm) := by
-        rw [blocksUpTo, List.take_of_length_le (by simp [hsz]), List.getD_eq_getElem?_getD,
-          List.getElem?_ofFn, dite_eq_left (show g.val < sz by omega)]
-        simp [Fin.cast]
-      simp only [Fin.cast_cast, Fin.cast_refl, id_eq, List.ofFn_succ, List.ofFn_zero,
-        List.flatten_cons, List.flatten_nil, List.append_nil, hget]
-      cases G.isFreeTable (truthTable (f.val.G g)) <;> rfl
-  · rw [List.map_range_eq_ofFn]
-    refine congrArg (List.flatten ∘ List.ofFn) (funext fun i => ?_)
-    rw [hinit i, labelBits_labelOfWord (BitString.length_listRow _ _ _)]
-  · rw [List.map_range_eq_ofFn, ConventionalCircuit.length_gateList]
-    refine congrArg List.ofFn (funext fun o => ?_)
-    rw [← hout o, labelsUpTo, PointPermute.getD_take_labels E
-        (by rw [hout o]; omega) (by omega),
+    refine congrArg (fun b => PointPermute.encFn (_, b.flatten))
+      (congrArg List.ofFn (funext fun g => ?_))
+    cases hfr : G.isFreeTable (truthTable (f.val.G g)) <;>
+      simp [blocksUpTo, List.take_of_length_le List.length_ofFn.le,
+        List.getD_eq_getElem?_getD, g.isLt, hfr]
+  · simp [hinit, labelBits_labelOfWord (BitString.length_listRow _ _ _)]
+  · refine congrArg List.ofFn (funext fun o => ?_)
+    have ho := hout o
+    rw [← ho, labelsUpTo, PointPermute.getD_take_labels E (by omega) (by omega),
       Wire.ofNat_toNat, colourWord_labelBits, htrace, Bool.add_eq_xor]
+
+end Run
 
 /-- **Fixed-oracle execution of `buildView`.** When a typed wire labelling `E` and per-gate payload
 `blk` match the input coins, add on free gates, and match `R`'s queries and outputs on every
 non-free gate against a fixed CCR oracle `O`, `R.buildView` returns the corresponding encoded
 `PrvView`. -/
-theorem run_buildView
+theorem run_buildView {k sz : ℕ} (f : ValidCircuit) (hsz : sz = f.val.q) (x coins : List Bool)
+    (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool)
+    {leftW rightW : Fin sz → Wire f.val.n sz} {outputs : Fin f.val.m → Wire f.val.n sz}
+    {trace : Wire f.val.n sz → Bool}
+    (E : Wire f.val.n sz → BitString (k + 1) × Bool) (blk : Fin sz → List Bool)
     (hleft : ∀ g, (leftW g).toNat = f.val.A (g.cast hsz) - 1)
     (hright : ∀ g, (rightW g).toNat = f.val.B (g.cast hsz) - 1)
     (hout : ∀ o, (outputs o).toNat = f.val.n + f.val.q - f.val.m + o.val)
@@ -732,33 +692,31 @@ theorem run_buildView
                 [isFree == G.freeTag] ++ if isFree then [] else blk g).flatten)
           input := (List.ofFn fun i : Fin f.val.n => labelBits (E (.input i))).flatten
           decInfo := List.ofFn fun o : Fin f.val.m => (E (outputs o)).2 + trace (outputs o) } := by
+  subst hsz
   have hiter : ∀ s ≤ f.val.q,
       ProbOracleComp.run (OracleComp.iterate s
           (R.reductionStep ⟨k, f.val.n, f.val.gateList, f.val.wires x f.val.q, coins⟩)
           ⟨BitString.listRows f.val.n (k + 2) coins, []⟩)
           ((CCR.codec k).wordOracle fun q => pure (O q)) =
-        pure ⟨labelsUpTo E s, blocksUpTo G f.val hsz blk s⟩ := by
+        pure ⟨labelsUpTo E s, blocksUpTo G f.val blk s⟩ := by
     intro s hs
     induction s with
     | zero =>
       rw [OracleComp.iterate_zero, ProbOracleComp.run_pure]
       congr 2
-      apply List.ext_getElem (by simp [labelsUpTo])
-      intro i h₁ _
+      refine List.ext_getElem (by simp [labelsUpTo]) fun i h₁ _ => ?_
       simp only [BitString.length_listRows] at h₁
-      have hin : (Wire.ofNat i (by omega) : Wire f.val.n sz) = .input ⟨i, h₁⟩ :=
-        Wire.toNat_injective (by simp)
-      simp only [labelsUpTo, BitString.listRows, List.getElem_map, List.getElem_range,
-        List.getElem_take, List.getElem_ofFn, hin, hinit ⟨i, h₁⟩,
-        labelBits_labelOfWord (BitString.length_listRow _ _ _)]
+      simp [labelsUpTo, BitString.listRows,
+        show (Wire.ofNat i (by omega) : Wire f.val.n f.val.q) = .input ⟨i, h₁⟩ from
+          Wire.toNat_injective (by simp),
+        hinit ⟨i, h₁⟩, labelBits_labelOfWord (BitString.length_listRow _ _ _)]
     | succ s ih =>
-      let g : Fin sz := ⟨s, hsz ▸ hs⟩
       rw [OracleComp.iterate_succ, ProbOracleComp.run_bind, ih (by omega), pure_bind]
-      exact R.run_reductionStep f hsz x coins O E blk hleft hright htrace g (hfree g) (hnonfree g)
+      exact R.run_reductionStep f x coins O E blk hleft hright htrace ⟨s, hs⟩
+        (hfree ⟨s, hs⟩) (hnonfree ⟨s, hs⟩)
   simp only [buildView, ProbOracleComp.run_bind, hiter f.val.q le_rfl, pure_bind,
-    ProbOracleComp.run_pure, reductionView_eq_of_labels f hsz x coins E blk hout htrace hinit]
-
-end Run
+    ProbOracleComp.run_pure, reductionView_eq_of_labels f x coins E blk hout htrace hinit,
+    Fin.cast_refl, id_eq]
 
 /-- **Fixed-oracle law of `prvSimReduction`.** Unfolds the choose stage, validity/capacity guard
 and coin sampling of `R.prvSimReduction` against any fixed CCR oracle `O`. -/
