@@ -755,8 +755,17 @@ Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongsi
 
 Albert Atserias and Víctor Dalmau.
 "A Combinatorial Characterization of Resolution Width."
-*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `67608688`, inspected 2026-12-07 UTC: §3 Definition 2 and Lemmas 2–3 and Theorem 2 pp. 5–6, §5 Lemma 6 pp. 7–8).
-Cited in [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for the strategy-to-width implication (§3 Definition 2 and Lemma 3) and the `EPHP` pebble-game lower bound (§5 Lemma 6, with complemented extension bits relative to Lean's encoding).
+*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `676086888f85c8c0f2a8279225e3569b764961a4302d1c9dbd0c5464264b5777`, checked firsthand 2026-12-07 and 2026-12-10 UTC: §3 Definition 2, Lemmas 2–3, and Theorem 2 pp. 5–6; §4 Theorem 3 p. 7; §5 Lemma 6 pp. 7–8).
+Cited in [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for the strategy-to-width implication (§3 Definition 2 and Lemma 3) and the `EPHP` pebble-game lower bound (§5 Lemma 6, with complemented extension bits relative to Lean's encoding), and in [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for the width and clause-space lower bounds on color-restricted GI formulas (§3 Lemma 3 and Theorem 2, §4 Theorem 3).
+
+<a id="atseriasmaneva2013"></a>
+## atseriasmaneva2013
+
+Albert Atserias and Elitza Maneva.
+"Sherali–Adams Relaxations and Indistinguishability in Counting Logics."
+*SIAM Journal on Computing* 42(1), 112–137, 2013 (bibliography key `AtseriasManeva2013`). https://doi.org/10.1137/120867834 ; UPC author copy (29 pp., September 10, 2012) at https://www.cs.upc.edu/~atserias/papers/fractionaliso/fractionaliso.pdf (SHA-256 `9d10e65f69c55d1b29c617d1211a588456f24bfae798e3837c80efc1ff9e3d19`).
+Checked firsthand against `fractionaliso.pdf` on 2026-12-10 UTC: Section 3 Theorem 1 (Transfer Lemma, p. 8: `A ≡^{k+1}_{SA} B ⇒ A ≡^{k+1}_C B ⇒ A ≡^k_{SA} B`), Section 4.1–4.3 Lemmas 1–6 (pp. 10–18, specifically Lemma 6 p. 16 constructing a degree-`k` Sherali–Adams solution from a common `k`-equitable partition); the paywalled SICOMP 2013 pagination was not consulted.
+Cited in [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for the forward `k`-WL / `C^{k+1}` to degree-`k` static Sherali–Adams bridge and linear-degree GI lower bound (`not_refutableInDegree_iso_of_wlHistogram_eq`, `exists_nonisomorphic_linear_degree_not_refutableInDegree_iso`).
 
 <a id="attiyabarnoydolev1995"></a>
 ## attiyabarnoydolev1995
@@ -1728,6 +1737,24 @@ Dan Boneh and Matthew Franklin.
 *SIAM Journal on Computing* 32(3), 586–615, 2003 (bibliography key `BonehFranklin2003`). https://doi.org/10.1137/S0097539701398521 ; author full version https://crypto.stanford.edu/~dabo/papers/bfibe.pdf . Checked firsthand on 2026-12-07 UTC against `bfibe.pdf` (SHA-256 `1e4445a6d7a41253659855f5ec9fef672cf0c4c02e092a2840b40ff187997ee2`): Section 3.1 ("The Bilinear Diffie-Hellman Assumption (BDH)", pp. 8–9) for the computational Bilinear Diffie–Hellman problem and assumption.
 Cited in [CBDH.lean](../CslibFrontier/Crypto/Computational/Pairing/CBDH.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
+<a id="bonehfreemankatzwaters2009"></a>
+## bonehfreemankatzwaters2009
+
+Dan Boneh, David Freeman, Jonathan Katz, and Brent Waters.
+"Signing a Linear Subspace: Signature Schemes for Network Coding."
+*Public Key Cryptography – PKC 2009*, LNCS 5443, 68–87, Springer, 2009 (bibliography key `BonehFreemanKatzWaters2009`). https://doi.org/10.1007/978-3-642-00468-1_5 ; authors' full version (19 pp., October 21, 2008) at https://crypto.stanford.edu/~dabo/pubs/papers/netcode.pdf (SHA-256 `49074d991dda7a29adb365523c3651120394fed40a55f30742ff20f09b6feca6`).
+Checked firsthand against `netcode.pdf` on 2026-12-10 UTC: Section 3.1 Definitions 1–2, Lemma 3, and Definition 4 (pp. 6–8, homomorphic network coding signature scheme interface and Type 1 / Type 2 unforgeability game), Section 3.2 Definition 5 and co-CDH problem (pp. 8–9), and Section 4 Signature Scheme `NCS_1`, Theorem 6, and Lemma 7 (pp. 9–13, ROM security reduction to co-CDH); note `netcode.pdf` numbers theorems and definitions consecutively (`Theorem 6` in §4), whereas the paywalled LNCS 5443 proceedings PDF was not consulted.
+Cited in [LinearHomomorphicSig/Security.lean](../CslibFrontier/Crypto/Computational/LinearHomomorphicSig/Security.lean) (registered in [PairingSignaturesBFKWBGLS.lean](../CslibFrontierResults/Entries/PairingSignaturesBFKWBGLS.lean)) for word-level adaptive ROM unforgeability of `NCS_1` under `PrimeOrderGroupFamily.CoCDH` (`CoCDH.lhsSecure`, `succProbability_lhsUnforgeabilityGame_le`).
+
+<a id="bonehgentrylynnshacham2003"></a>
+## bonehgentrylynnshacham2003
+
+Dan Boneh, Craig Gentry, Ben Lynn, and Hovav Shacham.
+"Aggregate and Verifiably Encrypted Signatures from Bilinear Maps."
+*Advances in Cryptology – EUROCRYPT 2003*, LNCS 2656, 416–432, Springer, 2003 (bibliography key `BonehGentryLynnShacham2003`). https://doi.org/10.1007/3-540-39200-9_26 ; authors' full version (22 pp.) at https://crypto.stanford.edu/~dabo/papers/aggreg.pdf (SHA-256 `64fec88824e65302a18614cb51bc35615037ff2ebd6aff45f8412b28d02f29ce`).
+Checked firsthand against `aggreg.pdf` on 2026-12-10 UTC: Section 2.1–2.2 Definitions 2.1–2.4 (pp. 3–4, co-Diffie–Hellman and bilinear group pairs), Section 4.1 Definitions 4.1–4.2 (pp. 11–12, verifiably encrypted signature unforgeability and opacity games), Section 4.2–4.3 bilinear VES construction and Theorems 4.4–4.5 (pp. 12–16, zero-loss unforgeability reduction to co-GDH signatures and opacity reduction); the paywalled LNCS 2656 proceedings PDF was not consulted.
+Cited in [VerifiablyEncryptedSig/Security.lean](../CslibFrontier/Crypto/Computational/VerifiablyEncryptedSig/Security.lean) (registered in [PairingSignaturesBFKWBGLS.lean](../CslibFrontierResults/Entries/PairingSignaturesBFKWBGLS.lean)) for adaptive ROM EUF-CMA unforgeability of the Type-3 word-level BGLS VES variant (`CoCDH.vesUnforgeable`, `succProbability_vesUnforgeGame_le_bls`, with explicit freshness, schedule, and Type-3 deviations).
+
 <a id="bonehlewimontgomeryraghunathan2013"></a>
 ## bonehlewimontgomeryraghunathan2013
 
@@ -2213,6 +2240,15 @@ Jin-Yi Cai.
 "With probability one, a random oracle separates PSPACE from the polynomial-time hierarchy."
 *Journal of Computer and System Sciences* 38(1), 68–85, February 1989 (preliminary version in STOC 1986). https://doi.org/10.1016/0022-0000(89)90033-0 . Bibliographic metadata was verified against Crossref on 2026-11-30; Section 2 (pp. 69–72, defining alternating-formula size by counting literal occurrences at the bottom and summing through the formula) and Theorem 2.1 (average-case parity error bound quantifying over input width `n` with an exponential size threshold) follow the published JCSS 1989 version checked during independent review of PR #9314 (the full journal PDF was not downloaded locally in the takeover pass).
 [ParityCorrelation.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad/ParityCorrelation.lean) formalizes Theorem 2.1 in the alternating-formula literal-occurrence model (`Cslib.Circuits.Boolean.Hastad.cai_parity_altFormula_error_lower_bound`, registered as `cai-parity-correlation`) over `AltFormula n d` (`d ≤ k`) measured by `(AltFormula.toFormula op f).leafSize`, bridged via zero-leaf constant-subtree pruning and `AltFormula.exists_circuit` to the library's Håstad switching-lemma correlation estimate (`abs_parity_agree_sub_half_le`), together with the DAG-circuit derivation `Cslib.Circuits.Boolean.Hastad.cai_parity_circuit_error_lower_bound` for `Circuit Unbounded.signature n 1` and total gate count `C.size`.
+
+<a id="caifurerimmerman1992"></a>
+## caifurerimmerman1992
+
+Jin-Yi Cai, Martin Fürer, and Neil Immerman.
+"An Optimal Lower Bound on the Number of Variables for Graph Identification."
+*Combinatorica* 12(4), 389–410, 1992 (bibliography key `CaiFurerImmerman1992`). https://doi.org/10.1007/BF01305232 ; authors' copy (22 pp.) at https://people.cs.umass.edu/~immerman/pub/opt.pdf (SHA-256 `8ec3a622cfdfdda54ca8b2d501fb42a569b656ec7fe5404a5c4c23487e0e611f`).
+Checked firsthand against `opt.pdf` on 2026-12-10 UTC: Section 4–5 Theorems 4.5 and 5.2 (pp. 12–13, counting pebble game and `k`-WL equivalence), and Section 6 Lemma 6.2, Definition 6.3, Theorem 6.4, and Corollary 6.5 (pp. 17–18, CFI twist classification, separator-to-`C^s` indistinguishability, and `Ω(n)` linear-width lower bound).
+Cited in [CFI/LinearWidth.lean](../CslibFrontier/Logics/FirstOrder/FiniteVariable/CFI/LinearWidth.lean), [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/GraphIsomorphism.lean), and [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)).
 
 <a id="calderbankshor1996"></a>
 ## calderbankshor1996
@@ -4537,10 +4573,9 @@ It proves the determinant identity through the adjugate rather than through cycl
 
 Dima Grigoriev.
 *Linear lower bound on degrees of Positivstellensatz calculus proofs for the parity*.
-Theoretical Computer Science 259(1–2), 613–622, 2001. https://doi.org/10.1016/S0304-3975(00)00157-2 . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
-The article is behind a publisher paywall, so its text was not consulted, and no theorem or page locator in it is claimed.
-The library attributes the linear degree lower bound for Tseitin parity systems on expanders to this paper.
-The precise statement used is that of [barak-steurer16](#barak-steurer16), lecture "Higher-degree integrality gaps", Lemma 24.
+Theoretical Computer Science 259(1–2), 613–622, 2001 (bibliography key `Grigoriev2001`). https://doi.org/10.1016/S0304-3975(00)00157-2 ; author HAL copy `hal-03047203v1` (15 pp. including cover) at https://hal.science/hal-03047203/document (SHA-256 `b2b1aebdffc3c502a0cf894b21b4b62f7cc2ed7a7052c572a875c4883a3c6d85`).
+Checked firsthand against `hal-03047203v1` on 2026-12-10 UTC: Section 2 Theorem (`PC_>` refutation degree `≥ D/2` for a Boolean binomial ideal, PDF p. 9 / printed p. 8), Section 3 Lemma 8 and Corollary 1 (`Ω(k)` `PC_>` degree lower bound for Tseitin parity systems on expanders, PDF p. 12 / printed p. 11), and Corollary 2 (`Ω(k)` `PC_>` degree lower bound for `MOD_2^k`, PDF p. 13 / printed p. 12); the paywalled publisher TCS copy was not consulted.
+Cited in [Tseitin.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Tseitin.lean) (via [barak-steurer16](#barak-steurer16) Lemma 24) and [ThreeXORSeparation.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/ThreeXORSeparation.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)).
 
 <a id="grigoriev01-knapsack"></a>
 ## grigoriev01-knapsack
@@ -4565,6 +4600,15 @@ Dima Grigoriev, Edward A. Hirsch and Dmitrii V. Pasechnik.
 Moscow Mathematical Journal 2(4), 647–679, 2002; extended abstracts in STACS 2002 and ICALP 2002. https://doi.org/10.17323/1609-4514-2002-2-4-647-679 . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
 On the same date worker w96-sos consulted the author-hosted copy https://edwardahirsch.github.io/edwardahirsch/papers/02mmj.pdf for Section 2.3 (the translation of a CNF into the inequalities (2.4)–(2.6)), Section 2.5 (static `LS₊`) and Example 2.1 (p. 10 of that copy: the degree-`2` static `LS₊` refutation of `PHP^m_{m-1}`).
 The ECCC version (TR01-103) could not be retrieved, and the typeset journal pagination of Example 2.1 was not checked.
+
+<a id="groheotto2015"></a>
+## groheotto2015
+
+Martin Grohe and Martin Otto.
+"Pebble Games and Linear Equations."
+*The Journal of Symbolic Logic* 80(3), 797–844, 2015 (bibliography key `GroheOtto2015`). https://doi.org/10.1017/jsl.2015.28 ; preprint `arXiv:1204.1990v3` (54 pp., March 24, 2015 / dated June 5, 2018) at https://arxiv.org/pdf/1204.1990.pdf (SHA-256 `8dfbf1ac48f09590d7763c27f0cda2f9c75b19dd351a46ddf74e287511a385ec`).
+Checked firsthand against `arXiv:1204.1990v3` on 2026-12-10 UTC: Section 5.1.1 Lemma 5.1 (pp. 22–24, `A ≡^k_C B` implies solvability of `ISO(k - 1/2)` and hence `ISO(k - 1)`), Theorem 5.9 (p. 29, exact equivalence of `ISO(k - 1/2)` and `C^k`), and Theorem 5.16 (p. 35, exact equivalence of `ISO(k - 1)` and `C^{<k}`); the paywalled JSL 2015 pagination was not consulted.
+Cited in [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for the `k`-WL / `C^{k+1}` to degree-`k` static Sherali–Adams bridge and linear-degree GI lower bound.
 
 <a id="grolmusztardos2003"></a>
 ## grolmusztardos2003
@@ -9560,10 +9604,11 @@ Cited by [Scarf.lean](../CslibFrontier/GameTheory/Cooperative/Scarf.lean) for NT
 
 Grant Schoenebeck.
 *Linear Level Lasserre Lower Bounds for Certain k-CSPs*. 49th Annual IEEE Symposium on Foundations of Computer Science (FOCS 2008), 593–602. https://doi.org/10.1109/FOCS.2008.74 . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
-On the same date worker w96-sos consulted the author-hosted copy https://schoeneb.people.si.umich.edu/papers/LasserreNew.pdf (19 pages, TeX output dated 6 December 2008) for Definition 5 (rounds of Lasserre), Definition 10 (width-`w` resolution on XOR formulas), Lemma 13 (the main lemma, p. 8) and Claim 14.
+On the same date worker w96-sos consulted the author-hosted copy https://schoeneb.people.si.umich.edu/papers/LasserreNew.pdf (19 pages, TeX output dated 6 December 2008; SHA-256 `b909449375ade807c55f4992b08ea9c4c57e412605edf947b56a199226c15413`, re-checked firsthand 2026-12-10 UTC) for Definition 5 (rounds of Lasserre, p. 5), Definition 10 (width-`w` resolution on XOR formulas, p. 7), Theorem 11 (p. 7), Theorem 12 (p. 8), Lemma 13 (the main lemma, p. 8), and Claim 14 (p. 10).
 In that copy Lemma 13 grants a feasible solution at the `w/2`-th round of Lasserre.
 An independent review reported `w/4` from a different version, so the constant is version-dependent.
 The library proves the sum-of-squares form of the lemma and does not construct Lasserre vectors.
+Also cited in [ThreeXORSeparation.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/ThreeXORSeparation.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)) for linear-degree `±1` SOS and `0/1` `SOS.Psatz` lower bounds on 3-uniform boundary-expander 3-XOR / 3-CNF formulas separated from degree-3 `NS`/`PC` over characteristic 2.
 The typeset FOCS version was not consulted.
 
 <a id="schoening99"></a>
@@ -10467,6 +10512,23 @@ Author-hosted copy: https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.19
 The survey's numerical values are those of the shifting game, one less than clause space in the library's convention.
 The survey credits the pigeonhole result to its reference [29], J. Torán, “Lower bounds for the space used in resolution”, CSL 1999, LNCS 1683, 362–373; that paper was not inspected.
 Journal pagination was taken from the bibliographic record.
+
+<a id="toranworz2022"></a>
+## toranworz2022
+
+Jacobo Torán and Florian Wörz.
+"Number of Variables for Graph Differentiation and the Resolution of GI Formulas."
+*30th EACSL Annual Conference on Computer Science Logic (CSL 2022)*, LIPIcs vol. 216, Article 36, 36:1–36:18, Schloss Dagstuhl, 2022 (bibliography key `ToranWorz2022`). https://doi.org/10.4230/LIPIcs.CSL.2022.36 ; open-access LIPIcs PDF at https://drops.dagstuhl.de/storage/00lipics/lipics-vol216-csl2022/LIPIcs.CSL.2022.36/LIPIcs.CSL.2022.36.pdf (18 pp., SHA-256 `2ec98f94009c765437cf44e3250ed7472bff5265f7ee04376770bfd6bde52110`).
+Checked firsthand against the LIPIcs CSL 2022 PDF on 2026-12-10 UTC: Section 2.2 Definitions 8–10 (pp. 36:6–36:7, colored graph isomorphism formulas `ISO_{λ,μ}(G, H)`), Section 3 Theorem 17 and Observation 18 (pp. 36:9, 36:11, `L^k` equivalence and narrow-width resolution), Theorem 23 and Corollary 24 (pp. 36:12–36:13, `exp(Ω(k^2 / m))` and `exp(Ω(k^2 / n))` resolution size lower bounds under constant-size color classes including CFI graphs), and Section 5 Corollary 34 and Theorem 35 (p. 36:15, clause-space lower bounds).
+Cited in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean) for the color-restricted GI resolution lower bounds in [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) (see also the journal version [toranworz2023](#toranworz2023)).
+
+<a id="toranworz2023"></a>
+## toranworz2023
+
+Jacobo Torán and Florian Wörz.
+"Number of Variables for Graph Differentiation and the Resolution of Graph Isomorphism Formulas."
+*ACM Transactions on Computational Logic* 24(3), Article 23, 23:1–23:25, 2023 (bibliography key `ToranWorz2023`). https://doi.org/10.1145/3580478 . Bibliographic metadata checked via OpenAlex/Crossref on 2026-12-10 UTC; the ACM TOCL journal PDF was not inspected on disk (the conference version [toranworz2022](#toranworz2022) was inspected directly).
+Cited in [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) for the color-restricted graph isomorphism CNF encoding and pebble-game resolution width, clause-space, and exponential-size lower bounds.
 
 <a id="treiber1986"></a>
 ## treiber1986
