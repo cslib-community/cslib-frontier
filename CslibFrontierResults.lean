@@ -65,6 +65,7 @@ import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.SubsetSumPC
 import CslibFrontierResults.Entries.QuantumLLL
 import CslibFrontierResults.Entries.ChapmanWilliamsNaturalProofs
+import CslibFrontierResults.Entries.PointerFunction
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.MarkovCoverTime
 import CslibFrontierResults.Entries.NashWilliamsAndRadoTransversal

@@ -4330,6 +4330,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Slepian
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.StageParts
 public import CslibFrontier.Tactic.KernelExplain
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Solver
+public import CslibFrontier.Computability.QueryComplexity.PointerFunction
 public import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.PowerProductCoefficients
