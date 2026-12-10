@@ -347,12 +347,14 @@ private theorem buildPrefixEntry_writeInit_execBounded {r_p w L scrBase cMax kMa
   have hs12 : ExecBounded w L (writeAt rAddr rScrBase (Fin.natAdd r_p 13) (Fin.natAdd r_p 10)) s1
       ((s1.set rAddr (scrBase + 1)).write (scrBase + 1) k) 2 :=
     writeAt_step (hinj_add.ne (by decide)) (by wram_simp [s1, rScrBase, hy3, hy13])
-      hy10 (by omega) (by dsimp only [Fits]; omega)
+      hy10 (by omega)
+        ((by omega : scrBase + 1 < scrBase + 2 ^ (cMax * (kMax + 1))).trans_le htop_scr)
   let s2 := (s1.set rAddr (scrBase + 1)).write (scrBase + 1) k
   have hs34 : ExecBounded w L (writeAt rAddr rAddr (Fin.natAdd r_p 13) (Fin.natAdd r_p 11)) s2
       ((s2.set rAddr (scrBase + 2)).write (scrBase + 2) xVal) 2 :=
     writeAt_step (hinj_add.ne (by decide)) (by wram_simp [s2, s1, rAddr, hy13])
-      (by wram_simp [s2, s1, rAddr, hy11]) (by omega) (by dsimp only [Fits]; omega)
+      (by wram_simp [s2, s1, rAddr, hy11]) (by omega)
+        ((by omega : scrBase + 2 < scrBase + 2 ^ (cMax * (kMax + 1))).trans_le htop_scr)
   let s5 := ((s2.set rAddr (scrBase + 2)).write (scrBase + 2) xVal).set rAddr 0
   have hs5_regs : s5.regs = y₁.regs := by
     change (((y₁.set rAddr (scrBase + 1)).set rAddr (scrBase + 2)).set rAddr 0).regs = y₁.regs
@@ -622,13 +624,13 @@ private theorem buildPrefixEntry_storeZeroInc {r_p w L tabBase scrBase kMax cMax
     simp only [Fin.ext_iff, Fin.val_natAdd, rIdx] at h
     omega)]
   by_cases h3 : j.val = 3
-  · rw [show Fin.natAdd (r_p + 5) j = rScrLen from Fin.ext (by simp [rScrLen]; omega),
-      hy0_len, hs3_len, hw_scrLen]
+  · rw [show Fin.natAdd (r_p + 5) j = rScrLen from
+      Fin.ext (show r_p + 5 + j.val = r_p + 8 by omega), hy0_len, hs3_len, hw_scrLen]
   · by_cases h8 : j.val = 8
-    · rw [show Fin.natAdd (r_p + 5) j = rOne from Fin.ext (by simp [rOne]; omega),
-        hy0_one, hw_one]
+    · rw [show Fin.natAdd (r_p + 5) j = rOne from
+        Fin.ext (show r_p + 5 + j.val = r_p + 13 by omega), hy0_one, hw_one]
     · rw [show Fin.natAdd (r_p + 5) j = Fin.natAdd r_p (⟨j.val + 5, by omega⟩ : Fin 16) from
-        Fin.ext (by simp; omega)]
+        Fin.ext (show r_p + 5 + j.val = r_p + (j.val + 5) by omega)]
       exact hy0_keep ⟨j.val + 5, by omega⟩ (by
         simp only [Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff]
         omega)
