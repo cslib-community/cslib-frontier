@@ -43,6 +43,8 @@ the terms from the supplied alphabet and local predicate.
   equations at each vertex: the local rejection bit and the alphabet membership check.
 * `Cslib.PCP.eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff` characterizes
   simultaneous vanishing by a valid coloring agreeing with the supplied labeling.
+* `Cslib.PCP.exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff` characterizes
+  satisfiability by a labeling polynomial below the vertex-count degree bound.
 -/
 
 public section
@@ -494,5 +496,50 @@ theorem eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff {clockTail : L
       apply (hvertex v).1.mpr
       rw [(hcolor v).1]
       exact List.mem_map.mpr ⟨alphabet.getD (color v) [], List.getD_mem [] (color v).isLt, rfl⟩
+
+/-- The compiled affine constraint from [BenSassonSudan2008], §5.2, p. 583, has a labeling
+polynomial of degree below the number of original vertices that makes every root equation
+vanish exactly when the wrapped coloring instance is satisfiable. The clock has full order
+and the decoded alphabet symbols are distinct. -/
+theorem exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff {clockTail : List Bool}
+    [Fact (Irreducible (polyOfBits (clockTail ++ [true])))]
+    (g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ)
+    (hg : (g : AdjoinRoot (polyOfBits (clockTail ++ [true]))) =
+      AdjoinRoot.root (polyOfBits (clockTail ++ [true])))
+    (horder : orderOf g + 1 = 2 ^ clockTail.length) {k : ℕ}
+    (alphabet : List (List Bool)) (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool)
+    (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k (orderOf g) alphabet accepts
+      labelingWidth quotientWidth
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      clockTail k (orderOf g) alphabet accepts labelingWidth quotientWidth⟩
+    let B := modulusBasis input.modulusTail
+    let symbol := fun j : Fin alphabet.length => fieldOfBits B (alphabet.getD j [])
+    let V := WrappedDeBruijnVertex k (orderOf g)
+    let I : WrappedDeBruijnColoringInstance (Fin alphabet.length) :=
+      ⟨k, orderOf g, fun v colors =>
+        accepts v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+          (fun j => (colors j).val) = true⟩
+    let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
+      ∀ word ∈ input.roots,
+        let point := AdjoinRoot.mk q (polyOfBits word)
+        let labels := input.slots.map fun slot =>
+          f (AdjoinRoot.mk q (polyOfBits (slot.address input.modulusTail word)))
+        MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0)
+          (polynomialOfTerms B input.terms) = 0
+    Function.Injective symbol →
+      ((∃ witness : (AdjoinRoot q)[X], witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
+        I.Satisfiable) := by
+  intro input q hq B symbol V I vanishes hdistinct
+  have hwidth : clockTail.length + k + 2 < input.modulusTail.length :=
+    (wrappedDeBruijnAffineInput_field clockTail k alphabet.length [] labelingWidth quotientWidth).2
+  have hdeg : (polyOfBits (clockTail ++ [true])).natDegree + k < q.natDegree := by
+    simpa only [q, natDegree_polyOfBits_append_true] using
+      (Nat.le_add_right (clockTail.length + k) 2).trans_lt hwidth
+  exact I.exists_polynomial_iff_satisfiable (wrappedDeBruijnEmbedding q g)
+    (wrappedDeBruijnEmbedding_injective g hdeg) symbol vanishes
+    (eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff g hg horder alphabet accepts
+      labelingWidth quotientWidth hdistinct)
 
 end Cslib.PCP

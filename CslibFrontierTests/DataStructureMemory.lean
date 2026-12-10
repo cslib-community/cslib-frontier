@@ -7,40 +7,44 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.Memory.Field
+import CslibFrontier.DataStructure.Memory.Field
+import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Memory
+import CslibFrontier.DataStructure.Queue.Memory
 
 /-!
-# Memory-oracle programs: named fields, pointer chasing and block reuse
+# Memory-oracle programs: fields, pointer chasing, binary heap, and two-stack queue
 
-A singly linked list is stored as a struct of arrays with a `key` field and a `next` field;
-pointers are indices, with `0` as null. The tests allocate the layout, build a two-node list,
-chase pointers to sum the keys, and reuse one scratch block across two rounds. They check the
-answers, the operation histories and charges, admissibility at an 8-bit word size, and two
-rejected operations: a read above the frontier and a write of an oversized value.
+Consolidated concrete execution and boundary tests over the memory oracle:
+* Struct-of-arrays linked list with pointer chasing, dirty block reuse, and rejected out-of-bounds
+  reads, oversized writes, and oversized allocations.
+* Indexed binary heap over memory with tie-breaking, exact cost, and word-size boundary.
+* Two-stack queue over memory with FIFO answers, exact cost, glue bound, and room boundary.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.DataStructureMemory
 
 open Cslib.WordRAM Cslib.DataStructure Cslib.DataStructure.Memory
 
+/-! ### Named fields, pointer chasing and block reuse -/
+
 /-- A linked-list node store as a struct of arrays. -/
-structure Nodes where
+private structure Nodes where
   /-- The key of each node. -/
   key : Block
   /-- The successor of each node, as an index; `0` is null. -/
   next : Block
 
 /-- Allocate both fields for `n` nodes. -/
-def Nodes.alloc (n : ℕ) : Prog Nodes := do
+private def Nodes.alloc (n : ℕ) : Prog Nodes := do
   let key ← allocBlock n
   let next ← allocBlock n
   pure ⟨key, next⟩
 
 /-- Follow at most `fuel` successors from node `v`, summing keys. Every address is computed from
 an answer: the next node is read from memory. -/
-def Nodes.sumFrom (L : Nodes) : ℕ → ℕ → Prog ℕ
+private def Nodes.sumFrom (L : Nodes) : ℕ → ℕ → Prog ℕ
   | 0, _ => pure 0
   | fuel + 1, v => do
     let k ← L.key.get v
@@ -50,7 +54,7 @@ def Nodes.sumFrom (L : Nodes) : ℕ → ℕ → Prog ℕ
       pure (k + rest)
 
 /-- Build the list `1 → 2` with keys `5` and `7` (node `0` is reserved as null), then sum it. -/
-def linkedSum : Prog ℕ := do
+private def linkedSum : Prog ℕ := do
   let L ← Nodes.alloc 3
   L.key.set 1 5
   L.key.set 2 7
@@ -58,7 +62,7 @@ def linkedSum : Prog ℕ := do
   L.sumFrom 3 1
 
 /-- The empty memory with nothing allocated. -/
-def empty : State := ⟨fun _ => 0, 0⟩
+private def empty : State := ⟨fun _ => 0, 0⟩
 
 example : (spec 8).clientResult empty linkedSum = 12 := by decide
 
@@ -75,7 +79,7 @@ example : (spec 8).totalCost charge empty ((spec 8).clientHistory empty linkedSu
 example : (spec 8).ValidHistory empty ((spec 8).clientHistory empty linkedSum) := by decide
 
 /-- One scratch block, allocated without clearing, is reused across two rounds. -/
-def reuse : Prog (ℕ × ℕ) := do
+private def reuse : Prog (ℕ × ℕ) := do
   let scratch ← allocBlockDirty 1
   scratch.set 0 3
   let first ← scratch.get 0
@@ -83,11 +87,9 @@ def reuse : Prog (ℕ × ℕ) := do
   let second ← scratch.get 0
   pure (first, second)
 
-example : (spec 8).clientResult empty reuse = (3, 7) := by decide
-
-example : ((spec 8).clientState empty reuse).frontier = 1 := by decide
-
-example : (spec 8).totalCost charge empty ((spec 8).clientHistory empty reuse) = 5 := by decide
+example : (spec 8).clientResult empty reuse = (3, 7) ∧
+    ((spec 8).clientState empty reuse).frontier = 1 ∧
+    (spec 8).totalCost charge empty ((spec 8).clientHistory empty reuse) = 5 := by decide
 
 /-- A read above the frontier is rejected. -/
 example : ¬(spec 8).ValidHistory empty [.read 0] := by decide
@@ -113,5 +115,108 @@ example : (spec 8).clientResult (State.init [4, 9]) (do
 
 /-- The list view reads the live prefix of a field. -/
 example : (Block.mk 1 3).entries 2 (fun a => a * 10) = [10, 20] := by decide
+
+/-! ### Indexed binary heap over memory -/
+
+section BinaryHeap
+
+open Cslib.DataStructure.PriorityQueue Cslib.DataStructure.PriorityQueue.BinaryHeap.Memory
+open Cslib.DataStructure.PriorityQueue.BinaryHeap (space)
+
+/-- The queue on four handles with keys at most `9`. -/
+private abbrev HeapSpec : StateTransitionSpec := indexedMinPQSpec 4 9
+
+/-- Insert `2 ↦ 5`, `0 ↦ 3`, `3 ↦ 3`; lower the key of `2` to `1`; extract four times. -/
+private def heapClient : HeapSpec.Client (List (Option (Fin 4 × ℕ))) := do
+  HeapSpec.call (.insert 2 5)
+  HeapSpec.call (.insert 0 3)
+  HeapSpec.call (.insert 3 3)
+  HeapSpec.call (.decreaseKey 2 1)
+  let a ← HeapSpec.call .extractMin
+  let b ← HeapSpec.call .extractMin
+  let c ← HeapSpec.call .extractMin
+  let d ← HeapSpec.call .extractMin
+  pure [a, b, c, d]
+
+/-- Allocate a heap on four handles, then run the client on it. -/
+private def heapRun : Prog (List (Option (Fin 4 × ℕ))) := do
+  let L ← allocLayout 4
+  link (methods L 8 9) heapClient
+
+/-- Specification answers, memory run answers, admissibility, and exact memory cost (`69 ≤ 274`),
+including tie-breaking handle `0` before handle `3` at key `3`. -/
+example :
+    HeapSpec.clientResult (IndexedMinPQ.empty 4) heapClient =
+      [some (2, 1), some (0, 3), some (3, 3), none] ∧
+    (spec 8).clientResult empty heapRun =
+      [some (2, 1), some (0, 3), some (3, 3), none] ∧
+    (spec 8).ValidHistory empty ((spec 8).clientHistory empty heapRun) ∧
+    (spec 8).totalCost charge empty ((spec 8).clientHistory empty heapRun) = 69 ∧
+    2 + 8 * opCost 4 = 274 := by
+  decide +kernel
+
+/-- The hypotheses of the general binary-heap theorems hold on empty memory. -/
+example : (allocated 4 empty.frontier).Valid 8 9 ∧ ZeroAbove empty ∧
+    Inv (allocated 4 empty.frontier) ⟨empty.mem, empty.frontier + 1 + space 4⟩ :=
+  ⟨valid_allocated (by decide) (by decide), fun _ _ => rfl,
+    (inv_allocated (s := empty) fun _ _ => rfl).1⟩
+
+/-- A word size too small for the keys: `9` does not fit three bits. -/
+example : ¬Fits 3 9 := by decide
+
+end BinaryHeap
+
+/-! ### Two-stack queue over memory -/
+
+section QueueMemory
+
+open Cslib.DataStructure.Queue Cslib.DataStructure.Queue.Memory
+
+/-- Enqueue `1, 2`, dequeue, enqueue `3`, then dequeue three times. -/
+private def queueClient : (Queue.WordRAM.spec 8 3).Client (List (Option ℕ)) := do
+  (Queue.WordRAM.spec 8 3).call (.enqueue 1)
+  (Queue.WordRAM.spec 8 3).call (.enqueue 2)
+  let a ← (Queue.WordRAM.spec 8 3).call .dequeue
+  (Queue.WordRAM.spec 8 3).call (.enqueue 3)
+  let b ← (Queue.WordRAM.spec 8 3).call .dequeue
+  let c ← (Queue.WordRAM.spec 8 3).call .dequeue
+  let d ← (Queue.WordRAM.spec 8 3).call .dequeue
+  pure [a, b, c, d]
+
+/-- FIFO answers, exact memory cost (`49 ≤ 69`), admissibility, and glued cost (`143`). -/
+example :
+    (Queue.WordRAM.spec 8 3).clientResult [] queueClient = [some 1, some 2, some 3, none] ∧
+    (spec 8).clientResult empty (run 8 3 queueClient) = [some 1, some 2, some 3, none] ∧
+    (spec 8).totalCost charge empty ((spec 8).clientHistory empty (run 8 3 queueClient)) = 49 ∧
+    (spec 8).ValidHistory empty ((spec 8).clientHistory empty (run 8 3 queueClient)) ∧
+    (spec 8).totalCost (fun s o => charge s o + 2) empty
+      ((spec 8).clientHistory empty (run 8 3 queueClient)) = 143 := by
+  decide
+
+/-- The client is admissible for the bounded queue and fits empty memory at word size `8`. -/
+private theorem queueClient_valid :
+    (Queue.WordRAM.spec 8 3).ValidHistory []
+      ((Queue.WordRAM.spec 8 3).clientHistory [] queueClient) :=
+  ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩, trivial, ⟨by decide, by decide⟩, trivial,
+    trivial, trivial, trivial⟩
+
+private theorem queueRoom : Fits 8 (empty.frontier + 2 * (3 + 1)) := by decide
+
+example :
+    (spec 8).clientResult empty (run 8 3 queueClient) =
+      (Queue.WordRAM.spec 8 3).clientResult [] queueClient ∧
+    (spec 8).totalCost charge empty ((spec 8).clientHistory empty (run 8 3 queueClient)) ≤ 69 ∧
+    (spec 8).totalCost (fun s o => charge s o + 2) empty
+      ((spec 8).clientHistory empty (run 8 3 queueClient)) ≤ 3 * 69 :=
+  ⟨(run_correct queueClient queueRoom queueClient_valid).2,
+    run_cost queueClient queueRoom queueClient_valid,
+    run_cost_glue queueClient queueRoom queueClient_valid (K := 1) fun s o => by
+      have := one_le_charge s o
+      omega⟩
+
+/-- A memory with too little room: the second stack would end past the 4-bit word range. -/
+example : ¬Fits 4 (empty.frontier + 2 * (7 + 1)) := by decide
+
+end QueueMemory
 
 end CslibFrontierTests.DataStructureMemory

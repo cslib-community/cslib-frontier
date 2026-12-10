@@ -399,21 +399,6 @@ private noncomputable def liftROProve {PK Nullifier Context Commitment IssueHint
       (VOLEITHProof 3 128 2 (Fin (2 ^ 3)) ℕ Unit) :=
   OracleComp.liftRight (spec₁ := unifSpec) (OracleComp.liftRight (proveTriv iv stmt))
 
-private theorem eval_romDraftOracleProg_inr
-    (qRO : LeafQuery 3 (Fin (2 ^ 3)) ℕ ⊕
-      FSQuery 3 128 2 (ROMDraftStmt Unit ℕ ℕ ((Fin 4 → ℤ) × Unit)) ℕ Unit)
-    (roSt : VOLEITHTraceState 3 2 128 2 (ROMDraftStmt Unit ℕ ℕ ((Fin 4 → ℤ) × Unit))
-      (Fin (2 ^ 3)) ℕ Unit (Fin (2 ^ 3)))
-    (srv : ROMDraftServerState ℕ ℕ ((Fin 4 → ℤ) × Unit) Unit) :
-    ProbComp.eval
-        (romDraftOracleProg (id : BitString 2 → BitString 2) id (actTag refundEmbedFin4)
-          actSelfSig actOnePolicy trivCheckRel 16 ((), ()) (.inr qRO) (roSt, srv)) =
-      (voleithMemoize qRO roSt).map fun (ans, roSt') => (ans, (roSt', srv)) := by
-  simp only [romDraftOracleProg, romDraftServerStep, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_pure]
-  erw [eval_voleithMemoizeProg]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-
 private theorem runWith_romDraftOracleProg_liftRight {α : Type}
     (prog : OracleComp (VOLEITHROSpec 3 2 128 2 (ROMDraftStmt Unit ℕ ℕ ((Fin 4 → ℤ) × Unit))
       (Fin (2 ^ 3)) ℕ Unit (Fin (2 ^ 3))) α)
@@ -427,20 +412,13 @@ private theorem runWith_romDraftOracleProg_liftRight {α : Type}
         (OracleComp.liftRight (spec₁ := unifSpec) (OracleComp.liftRight prog)) (roSt, srv) =
       ((OracleComp.interpret voleithMemoize prog).run roSt).map fun (a, roSt') =>
         (a, (roSt', srv)) := by
-  rw [ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
-    OracleComp.runWith_eq_run_interpret]
-  induction prog using OracleComp.induction generalizing roSt with
-  | pure a =>
-    simp [OracleComp.liftRight_pure, PMF.monad_pure_eq_pure, PMF.pure_map]
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, OracleComp.liftRight_bind, OracleComp.liftRight_query,
-      OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-      OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-      eval_romDraftOracleProg_inr]
-    simp only [PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
-    congr 1
-    funext ⟨ans, roSt'⟩
-    exact ih ans roSt'
+  simp only [romDraftOracleProg, verifyGatedHandlerProg_eval]
+  exact runWith_verifyGatedHandler_liftRight (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
+    (Resp := romDraftReply ((Fin 4 → ℤ) × Unit))
+    (id : BitString 2 → BitString 2) id (romDraftGate 16 ()) trivCheckRel
+    (romDraftBypass actOnePolicy) romDraftReject
+    (fun _ req _ _ => romDraftAcceptReal (actTag refundEmbedFin4) actSelfSig actOnePolicy 16
+      ((), ()) req) prog roSt srv
 
 private def honestCom10 := actCom zeroF unitG encodeStateFin4 1 1 10 0
 
@@ -500,9 +478,9 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hagree
-    simp only [romDraftOracleProg, romDraftServerStep, actOnePolicy, StateT.run, Prod.map, id_eq,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.map,
-      Function.comp_def, PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
+      actOnePolicy, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
     obtain ⟨_, rfl, rfl⟩ := hagree
     rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem1
     obtain ⟨⟨prfI, ro1, srv1⟩, hproveI, hmem2⟩ := hmem1
@@ -520,16 +498,14 @@ example :
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hissue
     have hpreI : ((1 : ℕ) ≤ 10 ∧ (10 : ℕ) < 16) := by decide
-    simp only [romDraftOracleProg, romDraftServerStep, List.nil_append, List.getElem?_cons_zero,
-      List.mem_nil_iff, not_false_eq_true, hpreI, true_and] at hissue
-    simp only [↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
+      romDraftAcceptReal, List.nil_append, List.getElem?_cons_zero, List.mem_nil_iff,
+      not_false_eq_true, hpreI, true_and] at hissue
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
       eval_voleithMemoizeProg] at hissue
     erw [hverI] at hissue
-    simp only [actSelfSig, ProbComp.eval_pure, PMF.map, Function.comp_def, Prod.map, id_eq,
-      PMF.pure_bind] at hissue
-    simp only [↓reduceIte] at hissue
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
+    simp only [actSelfSig, PMF.pure_bind, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_freeMMap,
+      ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
     obtain ⟨_, rfl, rfl⟩ := hissue
     rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem3
     obtain ⟨⟨prfS, ro3, srv3⟩, hproveS, hmem4⟩ := hmem3
@@ -556,14 +532,15 @@ example :
       OracleComp.run_interpret_query] at hspend
     have hlt4 : (4 : ℕ) < 16 := by decide
     have hlt1 : (1 : ℕ) < 16 := by decide
-    simp only [romDraftOracleProg, romDraftServerStep, romHasSpentNullifier, List.any_cons,
-      List.any_nil, Bool.or_false, hlt4, decide_true, Bool.not_false, Bool.true_and] at hspend
-    simp only [↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
+      romDraftAcceptReal, romHasSpentNullifier, List.any_cons, List.any_nil, Bool.or_false, hlt4,
+      decide_true, Bool.not_false, Bool.true_and] at hspend
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
       eval_voleithMemoizeProg] at hspend
     erw [hverS] at hspend
-    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind, ↓reduceIte, hlt1, PMF.map, Function.comp_def, Prod.map, id_eq,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
+    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_freeMMap,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, ↓reduceIte, hlt1, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hspend
     obtain ⟨_, rfl, rfl⟩ := hspend
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure
@@ -630,14 +607,15 @@ example :
       OracleComp.run_interpret_query] at hspend
     have hlt5 : (5 : ℕ) < 16 := by decide
     have hlt1 : (1 : ℕ) < 16 := by decide
-    simp only [romDraftOracleProg, romDraftServerStep, romHasSpentNullifier, List.any_nil, hlt5,
-      decide_true, Bool.not_false, Bool.true_and] at hspend
-    simp only [↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
+      romDraftAcceptReal, romHasSpentNullifier, List.any_nil, hlt5, decide_true, Bool.not_false,
+      Bool.true_and] at hspend
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
       eval_voleithMemoizeProg] at hspend
     erw [hver] at hspend
-    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind, ↓reduceIte, hlt1, PMF.map, Function.comp_def, Prod.map, id_eq,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
+    simp only [actOnePolicy, actSelfSig, StateT.run, ProbComp.eval_bind, ProbComp.eval_freeMMap,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, ↓reduceIte, hlt1, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hspend
     obtain ⟨_, rfl, rfl⟩ := hspend
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure
@@ -695,9 +673,9 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hagree
-    simp only [romDraftOracleProg, romDraftServerStep, actOnePolicy, StateT.run, Prod.map, id_eq,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.map,
-      Function.comp_def, PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
+      actOnePolicy, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
     obtain ⟨_, rfl, rfl⟩ := hagree
     rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem1
     obtain ⟨⟨prfI, ro1, srv1⟩, hproveI, hmem2⟩ := hmem1
@@ -710,11 +688,11 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hissue
-    simp only [romDraftOracleProg, romDraftServerStep, List.nil_append, List.getElem?_cons_zero,
-      List.mem_nil_iff, not_false_eq_true, true_and,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
+      List.nil_append, List.getElem?_cons_zero, List.mem_nil_iff, not_false_eq_true, true_and,
       show ¬ ((1 : ℕ) ≤ 16 ∧ (16 : ℕ) < 16) from by decide] at hissue
-    simp only [↓reduceIte, Prod.map, id_eq, ProbComp.eval_map, ProbComp.eval_pure, PMF.map,
-      Function.comp_def, PMF.pure_bind, PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hissue
     obtain ⟨_, rfl, rfl⟩ := hissue
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure
@@ -744,11 +722,11 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hspend
-    simp only [romDraftOracleProg, romDraftServerStep,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
       show ¬ (16 : ℕ) < 16 from by decide, decide_false, Bool.false_and,
       Bool.false_eq_true] at hspend
-    simp only [↓reduceIte, Prod.map, id_eq, ProbComp.eval_map, ProbComp.eval_pure, PMF.map,
-      Function.comp_def, PMF.pure_bind, PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hspend
     obtain ⟨_, rfl, rfl⟩ := hspend
     rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
     obtain ⟨rfl, rfl, rfl⟩ := hpure

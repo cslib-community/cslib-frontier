@@ -10,23 +10,28 @@ module
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Computability.Circuit.Clique
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Negative
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Finset.Max
+import Mathlib.Data.Nat.Find
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Polymorphic Monotone Ordered-Value Circuits and Pudlák's Exponential Lower Bound
+# Polymorphic Monotone Ordered-Value Circuits and Sunflower Clique–Coloring Lower Bounds
 
-Formalizes Pudlák's monotone real/ordered-value circuit model (`MonRealDAG`) parameterized over an
-arbitrary `[Preorder V]` / `[LinearOrder V]` and proves Pudlák's unconditional exponential
-binary-gate lower bound on Clique vs. Coloring [Pudlak1997], [Razborov1985]:
+Formalizes Pudlák's monotone real/ordered-value circuit model (`MonRealDAG`, Section 4 Definition 1
+of [Pudlak1997]) parameterized over an arbitrary `[Preorder V]` / `[LinearOrder V]` and proves
+unconditional exponential binary-gate lower bounds of order `2 ^ Ω((n / log² n) ^ (1 / 8))` on
+Clique vs. Coloring via Erdős–Rado sunflower step-function approximation (after [Pudlak1997],
+[Razborov1985]). This does **not** formalize Pudlák's sharper Alon–Boppana closure bound
+`2 ^ Ω((n / log n) ^ (1 / 3))` ([Pudlak1997], Section 5 Theorem 6; tracked in #12269):
 
 1. **Polymorphic monotone ordered-value circuits (`MonRealDAG`):** acyclic circuits on `n` Boolean
    inputs over any `[Preorder V]` supporting constants, monotone input wires (`v₀ ≤ v₁`), arbitrary
@@ -40,10 +45,15 @@ binary-gate lower bound on Clique vs. Coloring [Pudlak1997], [Razborov1985]:
    removing only a minimum-valued petal `m` and merging `(K, val m)` so positive evaluation never
    drops while negative errors on multipartite graphs are bounded via
    `Cslib.Circuits.Monotone.Negative.card_sunflowerBad_le`.
-3. **Exponential Clique–Coloring lower bound (`monRealDAG_clique_coloring_exp_lb`):** for every
-   `t ≥ 1`, at `rpR t = 2 ^ t`, `rpK t = 4 * (rpR t) ^ 2 + 1`, and `rpN t`, every
+3. **Sunflower Clique–Coloring lower bounds (`monRealDAG_clique_coloring_exp_lb`,
+   `monRealDAG_clique_coloring_exp_lb_of_le`):** for every `t ≥ 1`, at `rpR t = 2 ^ t`,
+   `rpK t = 4 * (rpR t) ^ 2 + 1`, and `rpN t = Θ(t ^ 2 * 2 ^ (8 * t))`, every
    `D : MonRealDAG (edgeCount (rpN t)) V` separating `rpK t`-cliques from `(rpK t - 1)`-colorable
-   graphs satisfies `2 ^ (2 * rpR t) ≤ D.binCount`.
+   graphs satisfies `2 ^ (2 * rpR t) ≤ D.binCount`. For **every** vertex count `n ≥ rpN 1`,
+   choosing the largest index `rpT n` with `rpN (rpT n) ≤ n` extends the `2 ^ (2 * rpR (rpT n))`
+   bound to all sufficiently large `n` with `n < 737280 * (Nat.log 2 n + 2) ^ 2 * rpR (rpT n) ^ 8`,
+   yielding `2 ^ Ω((n / log² n) ^ (1 / 8))` binary gates and ruling out every `PolynomiallyBounded`
+   upper bound for all sufficiently large `n` (`eventually_lt_binCount_monRealDAG_cliqueColoring`).
 
 ## Main definitions
 
@@ -52,7 +62,8 @@ binary-gate lower bound on Clique vs. Coloring [Pudlak1997], [Razborov1985]:
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.evalWire`,
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.eval`: polymorphic monotone ordered-value circuits.
 * `Cslib.Logic.PL.CuttingPlanes.rpR`, `Cslib.Logic.PL.CuttingPlanes.rpK`,
-  `Cslib.Logic.PL.CuttingPlanes.rpN`: explicit Razborov–Pudlák parameter family.
+  `Cslib.Logic.PL.CuttingPlanes.rpN`, `Cslib.Logic.PL.CuttingPlanes.rpT`: explicit sunflower
+  Clique–Coloring parameter family and all-`n` index map.
 
 ## Main results
 
@@ -61,13 +72,18 @@ binary-gate lower bound on Clique vs. Coloring [Pudlak1997], [Razborov1985]:
   `MonRealDAG`.
 * `Cslib.Logic.PL.CuttingPlanes.monRealDAG_stepApprox_dichotomy`: general sunflower step-function
   dichotomy for `MonRealDAG` over any `[LinearOrder Val]` and abstract term lattice.
-* `Cslib.Logic.PL.CuttingPlanes.monRealDAG_clique_coloring_exp_lb`: Pudlák's `2 ^ (2 * rpR t)`
-  binary-gate lower bound over any `[LinearOrder V]` [Pudlak1997].
+* `Cslib.Logic.PL.CuttingPlanes.monRealDAG_clique_coloring_exp_lb`,
+  `Cslib.Logic.PL.CuttingPlanes.monRealDAG_clique_coloring_exp_lb_of_le`: sunflower-approximation
+  `2 ^ Ω((n / log² n) ^ (1 / 8))` binary-gate lower bounds over any `[LinearOrder V]`, along
+  `rpN t` (`t ≥ 1`) and for every vertex count `n ≥ rpN 1` (after [Pudlak1997], [Razborov1985];
+  weaker in exponent than Pudlák's Alon–Boppana Theorem 6, tracked in #12269).
 * `Cslib.Logic.PL.CuttingPlanes.monRealDAG_clique_coloring_log_lb`: logarithmic-clique
   `2 ^ (m ^ 3)` binary-gate lower bound at `k = 4 * m ^ 2 + 1`, `n = 2 ^ k` (`m ≥ 11`), separating
-  `MonRealDAG`s from `poly(n)`-size proofs.
-* `Cslib.Logic.PL.CuttingPlanes.not_exists_polynomiallyBounded_monRealDAG_cliqueColoring`:
-  no polynomially bounded function of `edgeCount (rpN t)` bounds `D.binCount`.
+  `MonRealDAG`s from `poly(n)`-size circuits.
+* `Cslib.Logic.PL.CuttingPlanes.eventually_lt_binCount_monRealDAG_cliqueColoring`,
+  `Cslib.Logic.PL.CuttingPlanes.not_exists_polynomiallyBounded_monRealDAG_cliqueColoring`:
+  every polynomially bounded function of `edgeCount n` is eventually strictly below `D.binCount`
+  for all sufficiently large `n` (and in particular along `rpN t`).
 
 ## References
 
@@ -1015,7 +1031,7 @@ end StepApproximation
 
 /-! ### Explicit Parameter Schedule and Exponential `MonRealDAG` Lower Bound -/
 
-/-- Truncation width `rpR t = 2 ^ t` for Pudlák's Clique–Coloring schedule. -/
+/-- Truncation width `rpR t = 2 ^ t` for the sunflower Clique–Coloring schedule. -/
 @[expose] public def rpR (t : ℕ) : ℕ := 2 ^ t
 
 /-- Internal sunflower petal count `rpP t = 8 * (t + 2) * rpR t`. -/
@@ -1025,8 +1041,154 @@ private def rpP (t : ℕ) : ℕ := 8 * (t + 2) * rpR t
 -/
 @[expose] public def rpK (t : ℕ) : ℕ := 4 * (rpR t) ^ 2 + 1
 
-/-- Vertex count `rpN t = 4 * (rpP t) ^ 2 * (rpR t) ^ 4 * rpK t` for Pudlák's schedule. -/
+/-- Vertex count `rpN t = 4 * (rpP t) ^ 2 * (rpR t) ^ 4 * rpK t` for the sunflower Clique–Coloring
+schedule. -/
 public def rpN (t : ℕ) : ℕ := 4 * (rpP t) ^ 2 * (rpR t) ^ 4 * rpK t
+
+/-- Largest schedule index `t` with `rpN t ≤ n`, used to instantiate the sunflower step-function
+lower bound on every vertex count `n ≥ rpN 1`. -/
+public def rpT (n : ℕ) : ℕ := Nat.findGreatest (fun t => rpN t ≤ n) n
+
+private theorem rpR_succ (t : ℕ) : rpR (t + 1) = 2 * rpR t := by
+  simp only [rpR, pow_succ]
+  ring
+
+private theorem rpP_lt_succ (t : ℕ) : rpP t < rpP (t + 1) := by
+  have hr : 1 ≤ rpR t := Nat.one_le_two_pow
+  dsimp only [rpP]
+  rw [rpR_succ]
+  nlinarith
+
+private theorem rpP_succ_le (t : ℕ) : rpP (t + 1) ≤ 3 * rpP t := by
+  have hr : 1 ≤ rpR t := Nat.one_le_two_pow
+  dsimp only [rpP]
+  rw [rpR_succ]
+  nlinarith
+
+private theorem rpK_lt_succ (t : ℕ) : rpK t < rpK (t + 1) := by
+  have hr : 1 ≤ rpR t := Nat.one_le_two_pow
+  dsimp only [rpK]
+  rw [rpR_succ]
+  nlinarith
+
+private theorem rpK_succ_le (t : ℕ) : rpK (t + 1) ≤ 4 * rpK t := by
+  dsimp only [rpK]
+  rw [rpR_succ]
+  nlinarith
+
+private theorem rpN_strictMono : StrictMono rpN := by
+  refine strictMono_nat_of_lt_succ fun t => ?_
+  have hr_lt : rpR t < rpR (t + 1) := by
+    change 2 ^ t < 2 ^ (t + 1)
+    exact Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self t)
+  have hp_lt : rpP t < rpP (t + 1) := rpP_lt_succ t
+  have hk_lt : rpK t < rpK (t + 1) := rpK_lt_succ t
+  have hp1_pos : 0 < rpP (t + 1) := by omega
+  have hr1_pos : 0 < rpR (t + 1) := by omega
+  have h1 : (rpP t) ^ 2 ≤ (rpP (t + 1)) ^ 2 := Nat.pow_le_pow_left hp_lt.le 2
+  have h2 : (rpR t) ^ 4 ≤ (rpR (t + 1)) ^ 4 := Nat.pow_le_pow_left hr_lt.le 4
+  dsimp only [rpN]
+  calc 4 * (rpP t) ^ 2 * (rpR t) ^ 4 * rpK t
+      ≤ 4 * (rpP (t + 1)) ^ 2 * (rpR (t + 1)) ^ 4 * rpK t :=
+        Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.mul_le_mul_left 4 h1) h2)
+    _ < 4 * (rpP (t + 1)) ^ 2 * (rpR (t + 1)) ^ 4 * rpK (t + 1) :=
+        Nat.mul_lt_mul_of_pos_left hk_lt (by positivity)
+
+private theorem rpN_succ_le (t : ℕ) : rpN (t + 1) ≤ 576 * rpN t := by
+  calc rpN (t + 1) = 4 * (rpP (t + 1)) ^ 2 * (2 * rpR t) ^ 4 * rpK (t + 1) := by
+        dsimp only [rpN]
+        rw [rpR_succ]
+    _ ≤ 4 * (3 * rpP t) ^ 2 * (2 * rpR t) ^ 4 * (4 * rpK t) :=
+        Nat.mul_le_mul
+          (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (rpP_succ_le t) 2)))
+          (rpK_succ_le t)
+    _ = 576 * rpN t := by
+        dsimp only [rpN]
+        ring
+
+private theorem rpR_le_rpN (t : ℕ) : rpR t ≤ rpN t := by
+  have hr : 1 ≤ rpR t := Nat.one_le_two_pow
+  have hp : 1 ≤ rpP t := by dsimp only [rpP]; nlinarith
+  have hk : 1 ≤ rpK t := by dsimp only [rpK]; omega
+  have hp2 : 1 ≤ (rpP t) ^ 2 := one_le_pow₀ hp
+  have hr4 : rpR t ≤ (rpR t) ^ 4 := by
+    calc rpR t = rpR t * 1 := (mul_one _).symm
+      _ ≤ rpR t * (rpR t) ^ 3 := Nat.mul_le_mul_left _ (one_le_pow₀ hr)
+      _ = (rpR t) ^ 4 := by ring
+  dsimp only [rpN]
+  calc rpR t ≤ (rpR t) ^ 4 := hr4
+    _ = 1 * 1 * (rpR t) ^ 4 * 1 := by ring
+    _ ≤ 4 * (rpP t) ^ 2 * (rpR t) ^ 4 * rpK t :=
+        Nat.mul_le_mul (Nat.mul_le_mul_right _ (Nat.mul_le_mul (by omega) hp2)) hk
+
+private theorem succ_le_rpN (t : ℕ) : t + 1 ≤ rpN t :=
+  (Nat.lt_two_pow_self (n := t)).trans_le (rpR_le_rpN t)
+
+/-- `rpT` recovers `t` exactly on the schedule vertex counts `rpN t`. -/
+public theorem rpT_rpN (t : ℕ) : rpT (rpN t) = t := by
+  have hle : t ≤ rpT (rpN t) :=
+    Nat.le_findGreatest (P := fun s => rpN s ≤ rpN t)
+      ((Nat.le_succ t).trans (succ_le_rpN t)) le_rfl
+  have hspec : rpN (rpT (rpN t)) ≤ rpN t :=
+    Nat.findGreatest_spec (P := fun s => rpN s ≤ rpN t) (m := t)
+      ((Nat.le_succ t).trans (succ_le_rpN t)) le_rfl
+  have hge : rpT (rpN t) ≤ t := by
+    by_contra hlt
+    exact not_le.2 (rpN_strictMono (Nat.lt_of_not_ge hlt)) hspec
+  omega
+
+/-- The schedule index map `rpT` is monotone in the vertex count `n`. -/
+public theorem rpT_mono : Monotone rpT := by
+  intro n₁ n₂ h₁₂
+  by_cases h0 : rpN 0 ≤ n₁
+  · have hspec : rpN (rpT n₁) ≤ n₁ :=
+      Nat.findGreatest_spec (P := fun s => rpN s ≤ n₁) (m := 0) (Nat.zero_le n₁) h0
+    exact Nat.le_findGreatest (P := fun s => rpN s ≤ n₂)
+      ((Nat.findGreatest_le _).trans h₁₂) (hspec.trans h₁₂)
+  · have hzero : rpT n₁ = 0 := by
+      by_contra hne
+      have hspec : rpN (rpT n₁) ≤ n₁ :=
+        Nat.findGreatest_of_ne_zero (P := fun s => rpN s ≤ n₁) rfl hne
+      exact h0 ((rpN_strictMono.monotone (Nat.zero_le _)).trans hspec)
+    rw [hzero]
+    exact Nat.zero_le _
+
+private theorem rpN_rpT_le {n : ℕ} (hn : rpN 1 ≤ n) : rpN (rpT n) ≤ n :=
+  Nat.findGreatest_spec (P := fun s => rpN s ≤ n) (m := 1)
+    ((Nat.le_succ 1).trans ((succ_le_rpN 1).trans hn)) hn
+
+private theorem lt_rpN_rpT_succ {n : ℕ} (hn : rpN 1 ≤ n) : n < rpN (rpT n + 1) := by
+  have hle : rpT n + 1 ≤ n := (succ_le_rpN (rpT n)).trans (rpN_rpT_le hn)
+  exact Nat.lt_of_not_ge
+    (Nat.findGreatest_is_greatest (P := fun s => rpN s ≤ n) (Nat.lt_succ_self (rpT n)) hle)
+
+private theorem rpN_le_mul_sq_mul_pow_eight {t : ℕ} (ht : 1 ≤ t) :
+    rpN t ≤ 1280 * (t + 2) ^ 2 * rpR t ^ 8 := by
+  have hr2 : 2 ≤ rpR t := by
+    change 2 ^ 1 ≤ 2 ^ t
+    exact Nat.pow_le_pow_right (by omega) ht
+  have hk_le : rpK t ≤ 5 * (rpR t) ^ 2 := by
+    change 4 * (rpR t) ^ 2 + 1 ≤ 5 * (rpR t) ^ 2
+    nlinarith
+  calc rpN t = 4 * (8 * (t + 2) * rpR t) ^ 2 * (rpR t) ^ 4 * rpK t := rfl
+    _ ≤ 4 * (8 * (t + 2) * rpR t) ^ 2 * (rpR t) ^ 4 * (5 * (rpR t) ^ 2) :=
+        Nat.mul_le_mul_left _ hk_le
+    _ = 1280 * (t + 2) ^ 2 * rpR t ^ 8 := by ring
+
+private theorem lt_mul_log_sq_mul_rpR_rpT_pow_eight {n : ℕ} (hn : rpN 1 ≤ n) :
+    n < 737280 * (Nat.log 2 n + 2) ^ 2 * rpR (rpT n) ^ 8 := by
+  set t := rpT n
+  have ht1 : 1 ≤ t := rpT_rpN 1 ▸ rpT_mono hn
+  have hpow : 2 ^ t ≤ n := (rpR_le_rpN t).trans (rpN_rpT_le hn)
+  have hlog : t ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by omega) hpow
+  calc n < rpN (t + 1) := lt_rpN_rpT_succ hn
+    _ ≤ 576 * rpN t := rpN_succ_le t
+    _ ≤ 576 * (1280 * (t + 2) ^ 2 * rpR t ^ 8) :=
+        Nat.mul_le_mul_left 576 (rpN_le_mul_sq_mul_pow_eight ht1)
+    _ = 737280 * (t + 2) ^ 2 * rpR t ^ 8 := by ring
+    _ ≤ 737280 * (Nat.log 2 n + 2) ^ 2 * rpR t ^ 8 :=
+        Nat.mul_le_mul_right _
+          (Nat.mul_le_mul_left 737280 (Nat.pow_le_pow_left (by omega) 2))
 
 private theorem termCap_sq_le (p w : ℕ) (hw : 1 ≤ w) :
     termCap p w ^ 2 ≤ (p ^ 2 * w ^ 4) ^ w := by
@@ -1121,16 +1283,12 @@ private theorem exp_lb_neg_core_lt {t b : ℕ} (ht : 1 ≤ t) (hb_lt : b < 4 ^ r
         ring
     _ ≤ 4 ^ p := h16w
 
-/-- **Pudlák's unconditional exponential `MonRealDAG` lower bound on Clique vs. Coloring**
-[Pudlak1997], [Razborov1985]. For every `t ≥ 1`, over any `[LinearOrder V]` and threshold
-`tau : V`, every `MonRealDAG` on `edgeCount (rpN t)` inputs separating graphs with an
-`rpK t`-clique from `(rpK t - 1)`-colorable graphs has at least `2 ^ (2 * rpR t)` binary gates. -/
-public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
+private theorem monRealDAG_clique_coloring_exp_lb_aux {t n : ℕ} (ht : 1 ≤ t) (hn : rpN t ≤ n)
     {V : Type*} [LinearOrder V]
-    (D : MonRealDAG (edgeCount (rpN t)) V) (tau : V)
-    (hPos : ∀ x : Fin (edgeCount (rpN t)) → Bool,
-      clique (rpN t) (rpK t) x = true → tau ≤ D.eval x)
-    (hNeg : ∀ x : Fin (edgeCount (rpN t)) → Bool,
+    (D : MonRealDAG (edgeCount n) V) (tau : V)
+    (hPos : ∀ x : Fin (edgeCount n) → Bool,
+      clique n (rpK t) x = true → tau ≤ D.eval x)
+    (hNeg : ∀ x : Fin (edgeCount n) → Bool,
       (graph x).Colorable (rpK t - 1) → ¬ tau ≤ D.eval x) :
     2 ^ (2 * rpR t) ≤ D.binCount := by
   by_contra hlt
@@ -1138,7 +1296,6 @@ public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
   let w := rpR t
   let p := rpP t
   let k := rpK t
-  let n := rpN t
   have hw2 : 2 ≤ w := by
     change 2 ^ 1 ≤ 2 ^ t
     exact Nat.pow_le_pow_right (by omega) ht
@@ -1161,7 +1318,7 @@ public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
     have : 1 ≤ w ^ 4 := one_le_pow₀ (by omega)
     dsimp only [q]
     nlinarith
-  have hqn : q * k ≤ n := le_rfl
+  have hqn : q * k ≤ n := hn
   have hkn : k ≤ n := (Nat.le_mul_of_pos_left k (by omega)).trans hqn
   have hpn : p ≤ n := by
     have hp_le_q : p ≤ q := by
@@ -1190,57 +1347,102 @@ public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
   · exact absurd hneg_case (not_le.2
       (neg_budget_lt_pow (by omega) hpn rfl (exp_lb_neg_core_lt ht hb_lt)))
 
-private theorem edgeCount_rpN_le {t : ℕ} (ht : 1 ≤ t) :
-    edgeCount (rpN t) ≤ (5120 * (2 * rpR t) ^ 10) ^ 2 := by
+/-- **Sunflower-approximation exponential `MonRealDAG` lower bound on Clique vs. Coloring along
+`rpN t`** (after [Pudlak1997], [Razborov1985]; does not formalize the sharper
+`2 ^ Ω((n / log n) ^ (1 / 3))` Alon–Boppana closure bound of Pudlák's Section 5 Theorem 6, tracked
+in #12269). For every `t ≥ 1`, over any `[LinearOrder V]` and threshold `tau : V`, every
+`MonRealDAG` on `edgeCount (rpN t)` inputs separating graphs with an `rpK t`-clique from
+`(rpK t - 1)`-colorable graphs has at least `2 ^ (2 * rpR t)` binary gates (giving
+`2 ^ Ω((n / log² n) ^ (1 / 8))` at `n = rpN t`). -/
+public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
+    {V : Type*} [LinearOrder V]
+    (D : MonRealDAG (edgeCount (rpN t)) V) (tau : V)
+    (hPos : ∀ x : Fin (edgeCount (rpN t)) → Bool,
+      clique (rpN t) (rpK t) x = true → tau ≤ D.eval x)
+    (hNeg : ∀ x : Fin (edgeCount (rpN t)) → Bool,
+      (graph x).Colorable (rpK t - 1) → ¬ tau ≤ D.eval x) :
+    2 ^ (2 * rpR t) ≤ D.binCount :=
+  monRealDAG_clique_coloring_exp_lb_aux ht le_rfl D tau hPos hNeg
+
+/-- **All-`n` sunflower-approximation exponential `MonRealDAG` lower bound on Clique vs. Coloring**
+(after [Pudlak1997], [Razborov1985]; does not formalize the sharper `2 ^ Ω((n / log n) ^ (1 / 3))`
+Alon–Boppana closure bound of Pudlák's Section 5 Theorem 6, tracked in #12269). For **every**
+vertex count `n ≥ rpN 1`, over any `[LinearOrder V]` and threshold `tau : V`, every `MonRealDAG` on
+`edgeCount n` inputs separating `rpK (rpT n)`-cliques from `(rpK (rpT n) - 1)`-colorable graphs
+has at least `2 ^ (2 * rpR (rpT n))` binary gates, where
+`n < 737280 * (Nat.log 2 n + 2) ^ 2 * rpR (rpT n) ^ 8` (explicitly witnessing a
+`2 ^ Ω((n / log² n) ^ (1 / 8))` lower bound for all sufficiently large `n`). -/
+public theorem monRealDAG_clique_coloring_exp_lb_of_le {n : ℕ} (hn : rpN 1 ≤ n)
+    {V : Type*} [LinearOrder V]
+    (D : MonRealDAG (edgeCount n) V) (tau : V)
+    (hPos : ∀ x : Fin (edgeCount n) → Bool,
+      clique n (rpK (rpT n)) x = true → tau ≤ D.eval x)
+    (hNeg : ∀ x : Fin (edgeCount n) → Bool,
+      (graph x).Colorable (rpK (rpT n) - 1) → ¬ tau ≤ D.eval x) :
+    2 ^ (2 * rpR (rpT n)) ≤ D.binCount ∧
+      n < 737280 * (Nat.log 2 n + 2) ^ 2 * rpR (rpT n) ^ 8 :=
+  ⟨monRealDAG_clique_coloring_exp_lb_aux (rpT_rpN 1 ▸ rpT_mono hn) (rpN_rpT_le hn) D tau hPos hNeg,
+    lt_mul_log_sq_mul_rpR_rpT_pow_eight hn⟩
+
+private theorem edgeCount_le_const_mul_rpR_rpT_pow {n : ℕ} (hn : rpN 1 ≤ n) :
+    edgeCount n ≤ (2949120 * (2 * rpR (rpT n)) ^ 10) ^ 2 := by
+  set t := rpT n
+  have ht1 : 1 ≤ t := rpT_rpN 1 ▸ rpT_mono hn
   let r := rpR t
   have hr2 : 2 ≤ r := by
     change 2 ^ 1 ≤ 2 ^ t
-    exact Nat.pow_le_pow_right (by omega) ht
+    exact Nat.pow_le_pow_right (by omega) ht1
   have htr : t ≤ r := Nat.lt_two_pow_self.le
-  have hp_le : rpP t ≤ 16 * r ^ 2 := by
-    change 8 * (t + 2) * r ≤ 16 * r ^ 2
-    nlinarith
-  have hk_le : rpK t ≤ 5 * r ^ 2 := by
-    change 4 * r ^ 2 + 1 ≤ 5 * r ^ 2
-    nlinarith
-  have hn_le : rpN t ≤ 5120 * (2 * r) ^ 10 := by
-    have hrm : r ≤ 2 * r := by omega
-    calc rpN t = 4 * (rpP t) ^ 2 * r ^ 4 * rpK t := rfl
-      _ ≤ 4 * (16 * r ^ 2) ^ 2 * r ^ 4 * (5 * r ^ 2) :=
-          Nat.mul_le_mul
-            (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hp_le 2)))
-            hk_le
+  have ht2 : t + 2 ≤ 2 * r := by omega
+  have hrpN_le : rpN t ≤ 5120 * (2 * r) ^ 10 := by
+    calc rpN t ≤ 1280 * (t + 2) ^ 2 * r ^ 8 := rpN_le_mul_sq_mul_pow_eight ht1
+      _ ≤ 1280 * (2 * r) ^ 2 * r ^ 8 :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 1280 (Nat.pow_le_pow_left ht2 2))
       _ = 5120 * r ^ 10 := by ring
-      _ ≤ 5120 * (2 * r) ^ 10 := Nat.mul_le_mul_left 5120 (Nat.pow_le_pow_left hrm 10)
+      _ ≤ 5120 * (2 * r) ^ 10 := Nat.mul_le_mul_left 5120 (Nat.pow_le_pow_left (by omega) 10)
+  have hn_le : n ≤ 2949120 * (2 * r) ^ 10 := by
+    calc n ≤ rpN (t + 1) := (lt_rpN_rpT_succ hn).le
+      _ ≤ 576 * rpN t := rpN_succ_le t
+      _ ≤ 576 * (5120 * (2 * r) ^ 10) := Nat.mul_le_mul_left 576 hrpN_le
+      _ = 2949120 * (2 * r) ^ 10 := by ring
   rw [edgeCount_eq_choose, Nat.choose_two_right]
-  calc rpN t * (rpN t - 1) / 2
-      ≤ rpN t * rpN t :=
-        (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ 1))
-    _ = (rpN t) ^ 2 := (sq _).symm
-    _ ≤ (5120 * (2 * r) ^ 10) ^ 2 := Nat.pow_le_pow_left hn_le 2
+  calc n * (n - 1) / 2
+      ≤ n * n := (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ 1))
+    _ = n ^ 2 := (sq _).symm
+    _ ≤ (2949120 * (2 * r) ^ 10) ^ 2 := Nat.pow_le_pow_left hn_le 2
 
-private theorem exists_lt_two_pow_two_mul_rpR {f : ℕ → ℕ}
+/-- For every `PolynomiallyBounded` function `f`, eventually for **all** vertex counts `n` (not
+only along `rpN t`), every `MonRealDAG` on `edgeCount n` inputs over any `[LinearOrder V]`
+separating `rpK (rpT n)`-cliques from `(rpK (rpT n) - 1)`-colorable graphs satisfies
+`f (edgeCount n) < D.binCount`. -/
+public theorem eventually_lt_binCount_monRealDAG_cliqueColoring {f : ℕ → ℕ}
     (hf : PolynomiallyBounded f) :
-    ∃ t ≥ 1, f (edgeCount (rpN t)) < 2 ^ (2 * rpR t) := by
+    ∃ N₀ : ℕ, ∀ n ≥ N₀, ∀ {V : Type*} [LinearOrder V]
+      (D : MonRealDAG (edgeCount n) V) (tau : V),
+      (∀ x, clique n (rpK (rpT n)) x = true → tau ≤ D.eval x) →
+      (∀ x, (graph x).Colorable (rpK (rpT n) - 1) → ¬ tau ≤ D.eval x) →
+      f (edgeCount n) < D.binCount := by
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.1 hf
-  let g : ℕ → ℕ := fun m => c * ((5120 * m ^ 10) ^ 2 + 1) ^ d
+  let g : ℕ → ℕ := fun m => c * ((2949120 * m ^ 10) ^ 2 + 1) ^ d
   have hg : PolynomiallyBounded g := by
     dsimp only [g]
     fun_prop
   obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.1 hg.eventually_lt_two_pow
-  let t₀ := m₀ + 1
-  have ht₀ : 1 ≤ t₀ := by omega
-  let r := rpR t₀
-  have htr : t₀ ≤ r := Nat.lt_two_pow_self.le
-  have hec_le := edgeCount_rpN_le ht₀
-  have hm₀_le : m₀ ≤ 2 * r := by
-    have : m₀ + 1 ≤ r := htr
+  refine ⟨rpN (m₀ + 1), fun n hn V _ D tau hPos hNeg => ?_⟩
+  have hn1 : rpN 1 ≤ n :=
+    (rpN_strictMono.monotone (by omega : 1 ≤ m₀ + 1)).trans hn
+  have hm₀1_le_t : m₀ + 1 ≤ rpT n := rpT_rpN (m₀ + 1) ▸ rpT_mono hn
+  have hm₀_le : m₀ ≤ 2 * rpR (rpT n) := by
+    have htr : rpT n ≤ rpR (rpT n) := Nat.lt_two_pow_self.le
     omega
-  refine ⟨t₀, ht₀, ?_⟩
-  calc f (edgeCount (rpN t₀))
-      ≤ c * (edgeCount (rpN t₀) + 1) ^ d := hcd _
-    _ ≤ g (2 * r) := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hec_le 1) d)
-    _ < 2 ^ (2 * r) := hm₀ (2 * r) hm₀_le
+  have hec_le := edgeCount_le_const_mul_rpR_rpT_pow hn1
+  have hlb := (monRealDAG_clique_coloring_exp_lb_of_le hn1 D tau hPos hNeg).1
+  calc f (edgeCount n)
+      ≤ c * (edgeCount n + 1) ^ d := hcd _
+    _ ≤ g (2 * rpR (rpT n)) :=
+        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hec_le 1) d)
+    _ < 2 ^ (2 * rpR (rpT n)) := hm₀ (2 * rpR (rpT n)) hm₀_le
+    _ ≤ D.binCount := hlb
 
 /-- No `PolynomiallyBounded` function of `edgeCount (rpN t)` upper-bounds the binary-gate count of
 `MonRealDAG`s separating `rpK t`-cliques from `(rpK t - 1)`-colorable graphs. -/
@@ -1252,9 +1454,13 @@ public theorem not_exists_polynomiallyBounded_monRealDAG_cliqueColoring :
         (∀ x, clique (rpN t) (rpK t) x = true → tau ≤ D.eval x) ∧
         (∀ x, (graph x).Colorable (rpK t - 1) → ¬ tau ≤ D.eval x) := by
   rintro ⟨f, hf, hfam⟩
-  obtain ⟨t, ht, hlt⟩ := exists_lt_two_pow_two_mul_rpR hf
-  obtain ⟨V, _, D, tau, hbin, hPos, hNeg⟩ := hfam t ht
-  have hlb := monRealDAG_clique_coloring_exp_lb ht D tau hPos hNeg
+  obtain ⟨N₀, hN₀⟩ := eventually_lt_binCount_monRealDAG_cliqueColoring hf
+  let t := max 1 N₀
+  have ht1 : 1 ≤ t := le_max_left 1 N₀
+  have hN₀_le : N₀ ≤ rpN t := (le_max_right 1 N₀).trans ((Nat.le_succ t).trans (succ_le_rpN t))
+  obtain ⟨V, _, D, tau, hbin, hPos, hNeg⟩ := hfam t ht1
+  have hlt := hN₀ (rpN t) hN₀_le D tau (by simpa [rpT_rpN] using hPos)
+    (by simpa [rpT_rpN] using hNeg)
   omega
 
 private theorem four_mul_add_one_le_two_pow_succ {x : ℕ} (hx : 4 ≤ x) :

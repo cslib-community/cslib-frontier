@@ -140,3 +140,9 @@ supportInterpreter = true
 name = "checkInitImports"
 srcDir = "scripts"
 root = "CheckInitImports"
+
+[[lean_exe]]
+name = "frontier_lint"
+srcDir = "scripts"
+root = "FrontierLint"
+allowNonModules = true
