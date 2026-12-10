@@ -729,24 +729,11 @@ private abbrev encNextIn := encProd encScanState encStepEnv
 private abbrev nextBs (p : ScanState × StepEnv) : ℕ := (encNextIn p).length
 
 @[local fun_prop]
-private theorem budget_boolToNat {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {f : α → Bool} (hf : ComputableInSpace f encIn encBool Bs) :
-    ComputableInSpace (fun x => (f x).toNat) encIn encNat Bs :=
-  budget_finite Bool.toNat hf
-
-@[local fun_prop]
 private theorem budget_boolBEq {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {f g : α → Bool} (hf : ComputableInSpace f encIn encBool Bs)
     (hg : ComputableInSpace g encIn encBool Bs) :
     ComputableInSpace (fun x => f x == g x) encIn encBool Bs :=
   (budget_decideEq hf hg).of_enc_eq fun _ => by simp only [Bool.beq_eq_decide_eq]
-
-@[local fun_prop]
-private theorem budget_natBEq {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {f g : α → ℕ} (hf : ComputableInSpace f encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x => f x == g x) encIn encBool Bs :=
-  (budget_natEq hf hg).of_enc_eq fun _ => by simp only [Bool.beq_eq_decide_eq]
 
 private theorem next_inpBit :
     ComputableInSpace (fun p : ScanState × StepEnv => p.2.1.getD false)
@@ -853,7 +840,7 @@ private theorem nextPhase_orCheck2_inSpace (M : AuxPDA k Bool StackSym State)
       encNextIn encScanState nextBs := by
   have _ := next_inpBit
   change ComputableInSpace (fun p => scanNextPhase M cSpace targetAccept .orCheck2 p) _ _ _
-  simp only [scanNextPhase, ScanOrResult.update,
+  simp only [scanNextPhase, ScanOrResult.update, Bool.beq_eq_decide_eq,
     apply_ite ScanOrResult.found, apply_ite ScanOrResult.minW, apply_ite ScanOrResult.tie]
   space
 
@@ -867,6 +854,7 @@ theorem scanNext_inSpace (M : AuxPDA k Bool StackSym State) (cSpace : ℕ) (targ
   have _ := natSize
   have _ := next_inpBit
   have _ := next_br
+  have _ := budget_finite (encC := encNat) Bool.toNat next_br
   have hdisp := ComputableInSpace.dispatch phaseList .haltReject
     (fun ph p => scanNextPhase M cSpace targetAccept ph p) (fun ph => by
       cases ph with
