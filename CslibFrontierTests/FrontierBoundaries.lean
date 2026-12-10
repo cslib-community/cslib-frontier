@@ -9,10 +9,10 @@ module
 
 import CslibFrontier.Computability.Circuit.Frontier.Basis.PairAtlas
 import CslibFrontier.Computability.Circuit.Frontier.BranchingProgram
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.DualCert
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Matching
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertChecker
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching
 import CslibFrontier.Computability.Circuit.Frontier.MultiPass
 import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop
 
@@ -29,6 +29,7 @@ circuit-frontier modules:
   `floorSqrt`, `ceilSqrt`), `PairAtlas` matrix evaluation, and `Hypergraph` rational certificates.
 * Concrete `K₄` and parallel-edge theta-multigraph matching-cost checks.
 * Irrational-weight (`-√2`) `ThresholdTop.eval` passing and failing witnesses.
+* Concrete deterministic 2-pass `SameOrderPassNBP` (`eqSame2Pass`) witness on `Fin 2 → Bool`.
 -/
 
 set_option linter.privateModule false

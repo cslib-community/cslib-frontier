@@ -1,7 +1,8 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner,
+Edward Lockhart, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner, Karn Seth
+Authors: Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner, Edward Lockhart, Karn Seth
 -/
 
 module
@@ -33,6 +34,10 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
 - `Matrix.RectPermanent`: concrete `rectPerm`/`rectPermSurj` and Binet–Minc evaluations.
 - `Matrix.UpperTriangularQuadratic`: canonical upper-triangular quadratic representatives over
   `ZMod 2` and `ℤ`, plus negative witnesses for dropping transpose or lower-triangular zeroing.
+- `Matrix.Compound`: asymmetric `3 × 3` `compoundMatrix 2` minor check distinguishing an entry
+  from its transpose (`-6` vs `-35`).
+- `Matrix.QuadPTFMinimax`: concrete positive (`optQuadRatio = 1`, `minQuadSpecCorr = 1`) and
+  negative (`¬ HasQuadPTF`) `QuadPTFCert` witnesses.
 -/
 
 set_option linter.privateModule false

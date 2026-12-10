@@ -11,7 +11,6 @@ import CslibFrontier.Computability.Circuit.Fusion.Boolean
 import CslibFrontier.Computability.Circuit.Fusion.Consistency
 import CslibFrontier.Computability.Circuit.Fusion.Semifilter
 import CslibFrontier.Computability.Circuit.SumOfTerms.Coverage
-import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.FinCases
 
 /-!

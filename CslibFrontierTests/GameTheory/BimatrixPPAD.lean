@@ -26,8 +26,8 @@ Kernel-checked tests for `CslibFrontier/GameTheory/Bimatrix/PPAD.lean`:
 * Direct kernel check of the `Turing.MultiTapeTM.encRat`, `StrategyPair`, and `encWitness`
   encodings and witness length bounds.
 * `BimatrixNash.isNash`, `extractNash_sound`, `BimatrixNash_mem_PPAD`, `BimatrixNash_mem_TFNP`,
-  `BimatrixNash_isTotalSearch`, `BimatrixNash_searchReducible_endOfLineRel`,
-  `BimatrixNash_searchReducible_EndOfLine`, and strict `module` axiom checks.
+  `BimatrixNash_isTotalSearch`, `BimatrixNash_searchReducible_endOfLineRel`, and
+  `BimatrixNash_searchReducible_EndOfLine`.
 -/
 
 @[expose] public section

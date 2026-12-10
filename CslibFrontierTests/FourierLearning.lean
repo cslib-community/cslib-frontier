@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
+import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
+import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 
 /-!
 # Negative Nonvacuity Witnesses for Fourier Uniform Learning

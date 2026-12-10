@@ -10,8 +10,8 @@ Authors: Erik Demaine
 import CslibFrontier.Computability.WordRAM.Multiword
 import CslibFrontier.Computability.WordRAM.PackedCount
 import CslibFrontier.DataStructure.FusionTree.Capacity
-import CslibFrontier.DataStructure.FusionTree.Compression
 import CslibFrontier.DataStructure.FusionTree.Correction
+import CslibFrontier.DataStructure.FusionTree.Multiplier
 import CslibFrontier.DataStructure.FusionTree.Tree
 import CslibFrontier.DataStructure.FusionTree.WordRAM.Binary
 import CslibFrontier.DataStructure.FusionTree.WordRAM.Boundary

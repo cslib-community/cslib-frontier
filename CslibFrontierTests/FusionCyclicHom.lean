@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Fusion.Composition
-import CslibFrontier.Computability.Circuit.Fusion.Counting
+import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Fusion.Cyclic
 import CslibFrontier.Computability.Circuit.Fusion.Homomorphism
 import CslibFrontier.Computability.Circuit.Fusion.Simulation
