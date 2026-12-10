@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.WordRAM.Multiword.Bitwise
 public import CslibFrontier.Computability.WordRAM.Multiword.Mul
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -176,6 +175,14 @@ private theorem slice_not_mem_slot {s l p : ℕ} {hs : s + l ≤ r} {hp : 4 + p 
   have b := Schoolbook.registers_bounds hi
   dsimp only at b
   omega
+
+private theorem mem_take_slice {s l t : ℕ} {h : s + l ≤ r} {i : Fin (r + 4)}
+    (hi : i ∈ (Schoolbook.registers s l h).take t) : 4 + s ≤ i.val ∧ i.val < 4 + s + l :=
+  Schoolbook.registers_bounds (List.mem_of_mem_take hi)
+
+private theorem mem_drop_slice {s l t : ℕ} {h : s + l ≤ r} {i : Fin (r + 4)}
+    (hi : i ∈ (Schoolbook.registers s l h).drop t) : 4 + s ≤ i.val ∧ i.val < 4 + s + l :=
+  Schoolbook.registers_bounds (List.mem_of_mem_drop hi)
 
 /-! ### Shared private exact-basis building blocks -/
 
@@ -857,13 +864,11 @@ private theorem exec_mulScalarCode {w : ℕ} (s : Fin (r + 4)) (src dstLo : List
 private def mulRows :
     List (Fin (r + 4)) → List (Fin (r + 4)) → List (Fin (r + 4)) → List (Fin (r + 4)) →
       Code .exact (r + 4)
-  | a :: as, bs, ds, hi :: os =>
+  | a :: as, bs, d :: ds', hi :: os =>
     .seq (.op (.const carry 0))
-      (.seq (mulAddRow a bs ds)
+      (.seq (mulAddRow a bs (d :: ds'))
         (.seq (.op (.copy hi carry))
-          (match ds with
-           | [] => mulRows as bs [] os
-           | _ :: ds' => mulRows as bs (ds' ++ [hi]) os)))
+          (mulRows as bs (ds' ++ [hi]) os)))
   | _, _, _, _ => .skip
 
 private theorem isRegOnly_mulRows (as bs ds os : List (Fin (r + 4))) :
@@ -871,27 +876,15 @@ private theorem isRegOnly_mulRows (as bs ds os : List (Fin (r + 4))) :
   induction as generalizing ds os with
   | nil => trivial
   | cons _ _ ih =>
-    cases os with
+    cases ds with
     | nil => trivial
     | cons _ _ =>
-      cases ds <;> exact ⟨trivial, isRegOnly_mulAddRow _ _ _, trivial, ih _ _⟩
-
-private theorem mulRows_cons_nil {w : ℕ} (a hi : Fin (r + 4)) (as os : List (Fin (r + 4)))
-    (hout : ∀ i ∈ hi :: os, IsDigit i) (hnd : (hi :: os).Nodup)
-    (x u y : Data (r + 4)) (hfxu : Frame x u [hi]) (hu_hi : u.regs hi = 0)
-    (hyb : Bounded (radix w) y os) (hyv : value (radix w) y os = 0) (hyf : Frame u y os) :
-    Bounded (radix w) y (hi :: os) ∧
-      value (radix w) y (hi :: os) = value (radix w) x [] + value (radix w) x (a :: as) * 0 ∧
-      Frame x y (hi :: os) := by
-  have hyhi : y.regs hi = 0 :=
-    (hyf.digit_regs (hout hi List.mem_cons_self) (List.nodup_cons.mp hnd).1).trans hu_hi
-  refine ⟨fun i hm => (List.mem_cons.mp hm).elim (fun h => h ▸ hyhi ▸ Nat.two_pow_pos _) (hyb i),
-    by rw [value_cons, hyhi, hyv]; simp [value],
-    frame_trans (frame_mono hfxu (fun _ h => List.mem_singleton.mp h ▸ List.mem_cons_self))
-      (frame_mono hyf fun _ h => List.mem_cons_of_mem hi h)⟩
+      cases os with
+      | nil => trivial
+      | cons _ _ => exact ⟨trivial, isRegOnly_mulAddRow _ _ _, trivial, ih _ _⟩
 
 private theorem exec_mulRows {w : ℕ} (as bs ds os : List (Fin (r + 4)))
-    (hlen : bs.length = ds.length) (hos : os.length = as.length)
+    (hbs_ne : bs ≠ []) (hlen : bs.length = ds.length) (hos : os.length = as.length)
     (has : ∀ i ∈ as, IsDigit i) (hbs : ∀ i ∈ bs, IsDigit i)
     (hout : ∀ i ∈ ds ++ os, IsDigit i) (hnd : (ds ++ os).Nodup)
     (hdis : List.Disjoint (ds ++ os) (as ++ bs))
@@ -906,124 +899,78 @@ private theorem exec_mulRows {w : ℕ} (as bs ds os : List (Fin (r + 4)))
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero hos
     exact ⟨x, by dsimp only [mulRows]; exact Cslib.Program.ExecWithin.skip,
-      by simpa using hd,
-      by simp [value], ⟨rfl, fun _ _ _ _ => rfl⟩⟩
+      by simpa using hd, by simp [value], ⟨rfl, fun _ _ _ _ => rfl⟩⟩
   | cons a as ih =>
+    obtain ⟨d₀, ds', rfl⟩ := List.exists_cons_of_ne_nil (l := ds) fun h =>
+      hbs_ne (List.eq_nil_of_length_eq_zero (by rw [hlen, h]; rfl))
     obtain ⟨hi, os, rfl⟩ := List.exists_cons_of_length_eq_add_one hos
+    set ds := d₀ :: ds'
     have hnd' := List.nodup_append.mp hnd
     have hds_d : ∀ i ∈ ds, IsDigit i := fun i hm => hout i (List.mem_append_left _ hm)
     have hhi_not : hi ∉ ds := fun hm => hnd'.2.2 hi hm hi List.mem_cons_self rfl
-    have ha0_not : a ∉ ds := fun hm => hdis (List.mem_append_left _ hm) List.mem_cons_self
-    have hdis_b : List.Disjoint ds bs := fun i hm hmb =>
-      hdis (List.mem_append_left _ hm) (List.mem_append_right _ hmb)
-    have hxc_d {i : Fin (r + 4)} (hi : IsDigit i) : (x.set carry 0).regs i = x.regs i :=
-      Function.update_of_ne (digit_ne hi).2.1 0 x.regs
-    obtain ⟨z, hz, hzb, hzc, hzeq, hzf⟩ := exec_mulAddRow (w := w) a bs ds hlen
-      (has a List.mem_cons_self) hbs hds_d hnd'.1 ha0_not hdis_b (x.set carry 0)
-      (by rw [Data.set_regs, Function.update_of_ne base_ne_carry]; exact hbase)
-      (by rw [hxc_d (has a List.mem_cons_self)]; exact ha a List.mem_cons_self)
-      (fun i hm => by rw [hxc_d (hbs i hm)]; exact hb i hm)
-      (fun i hm => by rw [hxc_d (hds_d i hm)]; exact hd i hm) (Nat.two_pow_pos _)
-    let u := z.set hi (z.regs carry)
-    have hfz : Frame z u [hi] := frame_set_mem z (z.regs carry) List.mem_cons_self
-    have hfxu : Frame x u (ds ++ [hi]) :=
-      frame_trans
-        (frame_mono (frame_trans (frame_set_carry x 0 ds) hzf) (List.subset_append_left _ _))
-        (frame_mono hfz (List.subset_append_right _ _))
-    have hu_in : ∀ i ∈ as ++ bs, u.regs i = x.regs i := by
-      intro i hm
-      have hid : IsDigit i := by
-        rcases List.mem_append.mp hm with hm | hm
-        · exact has i (List.mem_cons_of_mem a hm)
-        · exact hbs i hm
-      refine hfxu.digit_regs hid fun hmo => @hdis i ?_ ?_
-      · simp only [List.mem_append, List.mem_cons] at hmo ⊢
-        rcases hmo with h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inl (by simpa using h))
-      · simp only [List.mem_append, List.mem_cons] at hm ⊢
-        rcases hm with h | h
-        · exact Or.inl (Or.inr h)
-        · exact Or.inr h
     have hdis_hi : ∀ i ∈ ds, i ∉ [hi] := fun i hm hme => hhi_not (List.mem_singleton.mp hme ▸ hm)
-    have hu_ds_hi_b : Bounded (radix w) u (ds ++ [hi]) := fun i hm => by
-      rcases List.mem_append.mp hm with hm | hm
-      · exact hfz.bounded_of_digits hds_d hdis_hi hzb i hm
-      · rw [List.mem_singleton.mp hm]
-        simpa [u] using hzc
-    have hu_ds_hi_v : value (radix w) u (ds ++ [hi]) =
+    have hreassoc : (ds' ++ [hi]) ++ os = ds' ++ hi :: os := by simp
+    have hnd_tail := List.nodup_cons.mp (show (d₀ :: (ds' ++ hi :: os)).Nodup from hnd)
+    have hx₀ : Frame x (x.set carry 0) [] := frame_set_carry x 0 []
+    refine WP.exists_execWithin ?_
+    wram_exec [mulRows]
+    wram_call (exec_mulAddRow (w := w) a bs ds hlen (has a List.mem_cons_self) hbs hds_d hnd'.1
+      (fun hm => hdis (List.mem_append_left _ hm) List.mem_cons_self)
+      (fun i hm hmb => hdis (List.mem_append_left _ hm) (List.mem_append_right _ hmb)) _
+      (by wram_simp [hbase])
+      (hx₀.digit_regs (has a List.mem_cons_self) (by simp) ▸ ha a List.mem_cons_self)
+      (hx₀.bounded_of_digits hbs (by simp) hb) (hx₀.bounded_of_digits hds_d (by simp) hd)
+      (Nat.two_pow_pos _)) with z ⟨hzb, hzc, hzeq, hzf⟩
+    wram_exec
+    refine WP.name fun u hux => ?_
+    have hfz : Frame z u [hi] := hux ▸ frame_set_mem z _
+    have hfxu : Frame x u (ds ++ [hi]) :=
+      frame_trans (frame_mono (frame_trans (frame_mono hx₀ (by simp)) hzf) (by simp))
+        (frame_mono hfz (by simp))
+    have hu_in : ∀ i ∈ as ++ bs, u.regs i = x.regs i := fun i hm =>
+      hfxu.digit_regs ((List.mem_append.mp hm).elim (fun h => has i (by simp [h])) (hbs i))
+        fun hmo => hdis (by simp only [ds, List.mem_append, List.mem_cons] at hmo ⊢; tauto)
+          ((List.mem_append.mp hm).elim (fun h => List.mem_append_left _ (List.mem_cons_of_mem a h))
+            (List.mem_append_right _))
+    have hu_b : Bounded (radix w) u (ds ++ [hi]) := fun i hm =>
+      (List.mem_append.mp hm).elim (hfz.bounded_of_digits hds_d hdis_hi hzb i) fun h => by
+        rw [List.mem_singleton.mp h, hux]
+        wram_simp [hzc]
+    have hu_v : value (radix w) u (ds ++ [hi]) =
         value (radix w) x ds + x.regs a * value (radix w) x bs := by
-      rw [value_append, value_singleton, hfz.value_eq_of_digits hds_d hdis_hi]
-      simp only [u, Data.set_regs, Function.update_self]
-      rw [hzeq, hxc_d (has a List.mem_cons_self),
-        value_congr fun i hm => hxc_d (hbs i hm),
-        value_congr fun i hm => hxc_d (hds_d i hm)]
-      simp [Nat.add_comm]
-    cases ds with
-    | nil =>
-      obtain rfl := List.eq_nil_of_length_eq_zero hlen
-      have hnd_os : ([] ++ os).Nodup := by
-        simpa using (List.nodup_cons.mp hnd'.2.1).2
-      obtain ⟨y, hy, hyb, hyv, hyf⟩ := ih [] os rfl (by simpa using hos)
-        (fun i hm => has i (List.mem_cons_of_mem a hm))
-        (fun i hm => hout i (List.mem_cons_of_mem hi (by simpa using hm))) hnd_os
-        (fun i hm hmi => hdis (List.mem_cons_of_mem hi (by simpa using hm))
-          (by simp only [List.mem_append, List.mem_cons] at hmi ⊢
-              rcases hmi with h | h <;> simp [h])) u
-        ((hfxu.base_regs (by simpa using hout hi List.mem_cons_self)).trans hbase)
-        (fun i hm => hu_in i (List.mem_append_left _ hm) ▸ ha i (List.mem_cons_of_mem a hm))
-        (by simp [Bounded]) (by simp [Bounded])
-      have hres := mulRows_cons_nil a hi as os (by simpa using hout) (by simpa using hnd)
-        x u y (by simpa using hfxu) (by simpa [value] using hu_ds_hi_v)
-        (by simpa using hyb) (by simpa [value] using hyv) (by simpa using hyf)
-      refine ⟨y, ?_, hres.1, by simpa [value] using hres.2.1, by simpa using hres.2.2⟩
-      dsimp only [mulRows]
-      refine ExecWithin.mono
-        ((ExecWithin.const (fits_zero w)).seq (hz.seq (ExecWithin.copy.seq hy))) ?_
-      simp only [List.length_nil, List.length_cons, Nat.succ_mul]
-      omega
-    | cons d₀ ds' =>
-      have hreassoc : (ds' ++ [hi]) ++ os = ds' ++ hi :: os := by simp
-      have hnd_tail := List.nodup_cons.mp (show (d₀ :: (ds' ++ hi :: os)).Nodup from hnd)
-      obtain ⟨y, hy, hyb, hyv, hyf⟩ := ih (ds' ++ [hi]) os (by simpa using hlen)
-        (by simpa using hos) (fun i hm => has i (List.mem_cons_of_mem a hm))
-        (fun i hm => hout i
-          (List.mem_cons_of_mem d₀ (show i ∈ ds' ++ hi :: os by rwa [← hreassoc])))
-        (hreassoc ▸ hnd_tail.2)
-        (fun i hm hmi => hdis (List.mem_cons_of_mem d₀
-          (show i ∈ ds' ++ hi :: os by rwa [← hreassoc]))
-          (by simp only [List.mem_append, List.mem_cons] at hmi ⊢; tauto)) u
-        ((hfxu.base_regs (fun i hm => hout i (by
-          simp only [List.mem_append, List.mem_cons] at hm ⊢; tauto))).trans hbase)
-        (fun i hm => hu_in i (List.mem_append_left _ hm) ▸ ha i (List.mem_cons_of_mem a hm))
-        (fun i hm => hu_in i (List.mem_append_right _ hm) ▸ hb i hm)
-        (fun i hm => hu_ds_hi_b i (List.mem_cons_of_mem d₀ hm))
-      have hyd0 : y.regs d₀ = u.regs d₀ :=
-        hyf.digit_regs (hout d₀ List.mem_cons_self) (hreassoc ▸ hnd_tail.1)
-      rw [hreassoc] at hyb hyv hyf
-      rw [value_congr fun i hm => hu_in i (List.mem_append_left _ hm),
-        value_congr fun i hm => hu_in i (List.mem_append_right _ hm)] at hyv
-      refine ⟨y, ?_, fun i hm => ?_, ?_,
-        frame_trans (frame_mono hfxu (by
-          intro i hm
-          simp only [List.mem_append, List.mem_cons] at hm ⊢
-          tauto))
-          (frame_mono hyf (fun i hm => List.mem_cons_of_mem d₀ hm))⟩
-      · dsimp only [mulRows]
-        refine ExecWithin.mono
-          ((ExecWithin.const (fits_zero w)).seq (hz.seq (ExecWithin.copy.seq hy))) ?_
-        exact Nat.le_of_eq (by simp only [List.length_cons, hlen]; ring)
-      · rcases List.mem_cons.mp hm with rfl | hm
-        · rw [hyd0]
-          exact hu_ds_hi_b i List.mem_cons_self
-        · exact hyb i hm
-      · change y.regs d₀ + radix w * value (radix w) y (ds' ++ hi :: os) = _
-        rw [hyd0, hyv, value_cons, value_cons]
-        have hu_split : u.regs d₀ + radix w * value (radix w) u (ds' ++ [hi]) =
-            x.regs d₀ + radix w * value (radix w) x ds' + x.regs a * value (radix w) x bs := by
-          simpa [value_cons] using hu_ds_hi_v
-        ring_nf at hu_split ⊢
-        linarith
+      rw [value_append, value_singleton, hfz.value_eq_of_digits hds_d hdis_hi, hux]
+      wram_simp [hzeq, hx₀.digit_regs (has a List.mem_cons_self) (by simp),
+        hx₀.value_eq_of_digits hbs (by simp), hx₀.value_eq_of_digits hds_d (by simp)]
+      ring
+    wram_call (ih (ds' ++ [hi]) os (by simpa [ds] using hlen) (by simpa using hos)
+      (fun i hm => has i (by simp [hm]))
+      (fun i hm => hout i (List.mem_cons_of_mem d₀ (show i ∈ ds' ++ hi :: os by rwa [← hreassoc])))
+      (hreassoc ▸ hnd_tail.2)
+      (fun i hm hmi => hdis (List.mem_cons_of_mem d₀ (show i ∈ ds' ++ hi :: os by rwa [← hreassoc]))
+        (by simp only [List.mem_append, List.mem_cons] at hmi ⊢; tauto)) u
+      ((hfxu.base_regs fun i hm => hout i (by
+        simp only [List.mem_append, List.mem_cons] at hm ⊢; tauto)).trans hbase)
+      (fun i hm => hu_in i (List.mem_append_left _ hm) ▸ ha i (by simp [hm]))
+      (fun i hm => hu_in i (List.mem_append_right _ hm) ▸ hb i hm)
+      (fun i hm => hu_b i (List.mem_cons_of_mem d₀ hm))) with y ⟨hyb, hyv, hyf⟩
+    have hyd0 : y.regs d₀ = u.regs d₀ :=
+      hyf.digit_regs (hout d₀ List.mem_cons_self) (hreassoc ▸ hnd_tail.1)
+    rw [hreassoc] at hyb hyv hyf
+    rw [value_congr fun i hm => hu_in i (List.mem_append_left _ hm),
+      value_congr fun i hm => hu_in i (List.mem_append_right _ hm)] at hyv
+    refine ⟨Nat.le_of_eq (by simp only [List.length_cons, ds, hlen]; ring),
+      fun i hm => (List.mem_cons.mp hm).elim
+        (fun h => h ▸ hyd0 ▸ hu_b d₀ List.mem_cons_self) (hyb i),
+      ?_, frame_trans (frame_mono hfxu fun i hm => by
+          simp only [List.mem_append, List.mem_cons] at hm ⊢; tauto)
+        (frame_mono hyf fun i hm => List.mem_cons_of_mem d₀ hm)⟩
+    have hu_split : u.regs d₀ + radix w * value (radix w) u (ds' ++ [hi]) =
+        x.regs d₀ + radix w * value (radix w) x ds' + x.regs a * value (radix w) x bs := by
+      simpa [ds, value_cons] using hu_v
+    change y.regs d₀ + radix w * value (radix w) y (ds' ++ hi :: os) = _
+    rw [hyd0, hyv, value_cons, value_cons]
+    ring_nf at hu_split ⊢
+    linarith
 
 /-! ### High-to-low scalar division (shared by `shiftRightCode` and `divModCode`) -/
 
@@ -1371,93 +1318,72 @@ private theorem exec_shlFinish {w : ℕ} (inLo zeros outHi : List (Fin (r + 4)))
   have hnd' := List.nodup_append.mp hnd
   have hz_d : ∀ i ∈ zeros, IsDigit i := fun i hi => hout i (List.mem_append_left _ hi)
   have hhi_d : ∀ i ∈ outHi, IsDigit i := fun i hi => hout i (List.mem_append_right _ hi)
-  obtain ⟨u, hu, hu0, hum, huf⟩ := exec_clearCode (w := w) zeros hnd'.1 x
+  have hov_ne := (digit_ne hov_d).2.2.2
+  have h1 : Fits w 1 := fits_one (by omega)
+  refine WP.exists_execWithin ?_
+  dsimp only [shlFinish]
+  wram_call (exec_clearCode (w := w) zeros hnd'.1 x) with u ⟨hu0, hum, huf⟩
   have hfu : Frame x u zeros := ⟨hum, fun i hi _ _ => huf i hi⟩
+  have hut : u.regs total = x.regs total := huf total fun hm => (digit_ne (hz_d total hm)).1 rfl
   have hu_in : ∀ i ∈ inLo, u.regs i = x.regs i := fun i hi =>
-    hfu.digit_regs (hin i hi) (fun hm => hdis (List.mem_append_left _ hm) hi)
-  have huc_d {i : Fin (r + 4)} (hi : IsDigit i) : (u.set carry 0).regs i = u.regs i :=
-    Function.update_of_ne (digit_ne hi).2.1 0 u.regs
-  have hut : u.regs total = x.regs total :=
-    huf total (fun hm => (digit_ne (hz_d total hm)).1 rfl)
-  obtain ⟨z, hz, hzb, _, hzeq, hzm, hzf⟩ := exec_shlDigits (w := w) inLo outHi hlen
-    hin hhi_d hnd'.2.1 (fun i hi hj => hdis (List.mem_append_right _ hi) hj) (u.set carry 0)
-    (by
-      rw [Data.set_regs, Function.update_of_ne base_ne_carry]
-      exact (hfu.base_regs hz_d).trans hbase)
-    (by rw [Data.set_regs, Function.update_of_ne total_ne_carry, hut]; exact hs)
-    (fun i hi => by rw [huc_d (hin i hi), hu_in i hi]; exact ha i hi)
-    (by rw [Data.set_regs, Function.update_self]; exact Nat.two_pow_pos _)
-  rw [value_congr fun i hi => (huc_d (hin i hi)).trans (hu_in i hi),
-    show (u.set carry 0).regs total = x.regs total by
-      rw [Data.set_regs, Function.update_of_ne total_ne_carry, hut],
-    show (u.set carry 0).regs carry = 0 from rfl, add_zero] at hzeq
-  have hzov : z.regs ov = x.regs ov :=
-    (hzf ov hov_d (fun hm => hov_not (List.mem_append_right _ hm))).trans
-      ((huc_d hov_d).trans (huf ov (fun hm => hov_not (List.mem_append_left _ hm))))
-  let z₀ := z.set zero 0
-  let y := if z.regs carry = 0 then z₀ else z₀.set ov 1
-  have htail : ExecWithin (B := .exact) w (.seq (.op (.const zero 0))
-      (.branch (.eq carry zero) .skip (.op (.const ov 1)))) z y 4 := by
-    have hbr : ExecWithin (B := .exact) w
-        (.branch (.eq carry zero) .skip (.op (.const ov 1))) z₀ y 3 := by
-      have hz₀c : z₀.regs carry = z.regs carry := Function.update_of_ne carry_ne_zero 0 z.regs
-      by_cases hc0 : z.regs carry = 0
-      · have hy_eq : y = z₀ := by simp only [y, hc0, ↓reduceIte]
-        rw [hy_eq]
-        exact (ExecWithin.branch_pos (B := .exact)
-          (by change z₀.regs carry = z₀.regs zero; rw [hz₀c, hc0]; rfl)
-          (Cslib.Program.ExecWithin.skip (T := 0))).mono (by omega)
-      · have hy_eq : y = z₀.set ov 1 := by simp only [y, hc0, ↓reduceIte]
-        rw [hy_eq]
-        exact ExecWithin.branch_neg (B := .exact)
-          (by change z₀.regs carry ≠ z₀.regs zero; rw [hz₀c]; exact hc0)
-          (ExecWithin.const (fits_one (by omega)))
-    exact (ExecWithin.const (fits_zero w)).seq hbr
-  have hy_d : ∀ i, IsDigit i → i ≠ ov → y.regs i = z.regs i := fun i hi hne => by
-    dsimp only [y, z₀]
-    split_ifs <;> simp [(digit_ne hi).2.2.2, hne]
-  have hy_out_lt : value (radix w) z outHi < radix w ^ outHi.length :=
-    value_lt_pow (Nat.two_pow_pos (w / 2)) hzb
+    hfu.digit_regs (hin i hi) fun hm => hdis (List.mem_append_left _ hm) hi
+  wram_exec
+  refine WP.name fun uc huc => ?_
+  have hfc : Frame u uc [] := huc ▸ frame_set_carry u 0 []
+  wram_call (exec_shlDigits (w := w) inLo outHi hlen hin hhi_d hnd'.2.1
+    (fun i hi hj => hdis (List.mem_append_right _ hi) hj) uc
+    (by rw [huc]; wram_simp [(hfu.base_regs hz_d).trans hbase])
+    (by rw [huc]; wram_simp [hut, hs])
+    (hfc.bounded_of_digits hin (by simp) fun i hi => hu_in i hi ▸ ha i hi)
+    (by rw [huc]; wram_simp; exact Nat.two_pow_pos _)) with z ⟨hzb, _, hzeq, hzm, hzf⟩
+  have huct : uc.regs total = x.regs total := by
+    rw [huc]
+    wram_simp [hut]
+  have hzeq' : value (radix w) z outHi + z.regs carry * radix w ^ outHi.length =
+      value (radix w) x inLo * 2 ^ x.regs total := by
+    rw [hfc.value_eq_of_digits hin (by simp), value_congr hu_in, huct, huc] at hzeq
+    simpa only [Data.set_regs, Function.update_self, add_zero] using hzeq
+  have hz_keep : ∀ i, IsDigit i → i ∉ outHi → z.regs i = u.regs i := fun i hi hni =>
+    (hzf i hi hni).trans (hfc.digit_regs hi (by simp))
   have hc_iff : z.regs carry = 0 ↔
       value (radix w) x inLo <<< x.regs total < radix w ^ outHi.length := by
+    have hlt_out := value_lt_pow (Nat.two_pow_pos (w / 2)) hzb
     rw [Nat.shiftLeft_eq]
     constructor
     · intro h0
-      rw [h0, zero_mul, add_zero] at hzeq
-      rw [← hzeq]
-      exact hy_out_lt
+      rw [h0, zero_mul, add_zero] at hzeq'
+      rwa [← hzeq']
     · intro hlt
       by_contra hne
       have := Nat.le_mul_of_pos_left (radix w ^ outHi.length) (Nat.pos_of_ne_zero hne)
       omega
-  have hyov_eq : y.regs ov = if z.regs carry = 0 then x.regs ov else 1 := by
-    dsimp only [y, z₀]
-    split_ifs <;> simp [(digit_ne hov_d).2.2.2, hzov]
-  refine ⟨y, (hu.seq ((ExecWithin.const (fits_zero w)).seq (hz.seq htail))).mono (by omega),
-    fun i hi => ?_, by rw [hyov_eq]; split_ifs <;> omega,
-    by rw [hyov_eq, ← hc_iff]; split_ifs <;> simp_all, fun h0 => ?_, ?_, fun i hi hni hne => ?_⟩
-  · rw [hy_d i (hout i hi) (fun h => hov_not (h ▸ hi))]
-    rcases List.mem_append.mp hi with hi | hi
-    · rw [hzf i (hz_d i hi) (fun hm => hnd'.2.2 i hi i hm rfl), huc_d (hz_d i hi), hu0 i hi]
-      exact Nat.two_pow_pos _
-    · exact hzb i hi
-  · have hc0 : z.regs carry = 0 := by
-      rw [hyov_eq] at h0
-      by_cases hc : z.regs carry = 0
-      · exact hc
-      · change (if z.regs carry = 0 then x.regs ov else 1) = 0 at h0
-        simp only [hc, ↓reduceIte, one_ne_zero] at h0
-    have hzeros0 : ∀ i ∈ zeros, y.regs i = 0 := fun i hi => by
-      rw [hy_d i (hz_d i hi) (fun h => hov_not (h ▸ List.mem_append_left _ hi)),
-        hzf i (hz_d i hi) (fun hm => hnd'.2.2 i hi i hm rfl), huc_d (hz_d i hi), hu0 i hi]
-    rw [value_append, value_eq_zero_of_forall hzeros0, zero_add,
-      value_congr fun i hi =>
-        hy_d i (hhi_d i hi) (fun h => hov_not (h ▸ List.mem_append_right _ hi)),
-      Nat.shiftLeft_eq, ← hzeq, hc0, zero_mul, add_zero]
-  · dsimp only [y, z₀]
-    split_ifs <;> exact hzm.trans hum
-  · rw [hy_d i hi hne, hzf i hi (fun hm => hni (List.mem_append_right _ hm)), huc_d hi,
-      huf i (fun hm => hni (List.mem_append_left _ hm))]
+  have hpost (y : Data (r + 4)) (hyov : y.regs ov = if z.regs carry = 0 then x.regs ov else 1)
+      (hym : y.mem = z.mem) (hy_d : ∀ i, IsDigit i → i ≠ ov → y.regs i = z.regs i) :
+      Bounded (radix w) y (zeros ++ outHi) ∧ y.regs ov ≤ 1 ∧
+        (y.regs ov = 0 ↔
+          x.regs ov = 0 ∧ value (radix w) x inLo <<< x.regs total < radix w ^ outHi.length) ∧
+        (y.regs ov = 0 → value (radix w) y (zeros ++ outHi) =
+          radix w ^ zeros.length * (value (radix w) x inLo <<< x.regs total)) ∧
+        y.mem = x.mem ∧ ∀ i, IsDigit i → i ∉ zeros ++ outHi → i ≠ ov → y.regs i = x.regs i := by
+    have hy_z : ∀ i ∈ zeros, y.regs i = 0 := fun i hi => by
+      rw [hy_d i (hz_d i hi) (by grind), hz_keep i (hz_d i hi) (fun hm => hnd'.2.2 i hi i hm rfl),
+        hu0 i hi]
+    refine ⟨fun i hi => (List.mem_append.mp hi).elim (fun h => hy_z i h ▸ Nat.two_pow_pos _)
+        (fun h => hy_d i (hhi_d i h) (by grind) ▸ hzb i h),
+      by grind, by grind, fun h0 => ?_, hym.trans (hzm.trans (hfc.1.trans hum)),
+      fun i hi hni hne => by
+        rw [hy_d i hi hne, hz_keep i hi (by grind), huf i (by grind)]⟩
+    have hc0 : z.regs carry = 0 := by grind
+    rw [value_append, value_eq_zero_of_forall hy_z, zero_add,
+      value_congr fun i hi => hy_d i (hhi_d i hi) (by grind), Nat.shiftLeft_eq, ← hzeq', hc0,
+      zero_mul, add_zero]
+  wram_exec [h1]
+  · refine hpost (z.set zero 0) ?_ rfl fun i hi _ => by wram_simp [(digit_ne hi).2.2.2]
+    have hzov := hz_keep ov hov_d (by grind)
+    have huov := huf ov (by grind)
+    wram_simp [hov_ne, hzov, huov, hc]
+  · refine hpost ((z.set zero 0).set ov 1) (by wram_simp [hc]) rfl fun i hi hne => ?_
+    wram_simp [(digit_ne hi).2.2.2, hne]
 
 private theorem shl_limb_drop_arith {w len lo hi sh ov : ℕ} (hsh : w / 2 ≤ sh) :
     let full := lo + radix w ^ len * hi
@@ -1514,92 +1440,72 @@ private theorem exec_shlDispatch {w : ℕ} (hw : 2 ≤ w) (ov : Fin (r + 4))
       fun i _ hni _ => hyf i (by simpa using hni)⟩
   | cons hi inLoRev ih =>
     obtain ⟨z, outHi, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen.symm
-    by_cases hlt : x.regs total < w / 2
-    · obtain ⟨y, hy, hyb, hyov, hyiff, hyval, hym, hyf⟩ := exec_shlFinish
-        (hi :: inLoRev).reverse zeros.reverse (z :: outHi) ov
-        (by simp only [List.length_reverse]; exact hlen)
-        (fun i hm => hin i (List.mem_reverse.mp hm)) hout hov_d hnd hov_not
-        (fun i hm hmj => hdis hm (List.mem_reverse.mp hmj)) x hbase hlt
-        (fun i hm => ha i (List.mem_reverse.mp hm)) hov
-      have hlen_bound : zeros.reverse.length + 4 * (z :: outHi).length + 5 + 1 ≤
-          zeros.length + 8 * (z :: outHi).length + 6 := by
-        simp only [List.length_reverse, List.length_cons]
-        omega
-      exact ⟨y, (ExecWithin.branch_pos (by simp only [Cond.holds_lt, hz, hlt]) hy).mono hlen_bound,
-        hyb, hyov, hyiff, by simpa only [List.length_reverse] using hyval, hym, hyf⟩
-    · have hsub_fit : Fits w (x.regs total - w / 2) := hfit.of_le (Nat.sub_le _ _)
-      let x₁ := (x.set total (x.regs total - w / 2)).set carry 0
-      let x₂ := if x.regs hi = 0 then x₁ else x₁.set ov 1
-      have hi_d : IsDigit hi := hin hi List.mem_cons_self
-      have h12 : ExecWithin (B := .exact) w
-          (ram_exact[ total ← total - zero; carry ← #0 ]) x x₁ 2 := by
-        wram_exec [hz, show w / 2 ≤ x.regs total by omega, hsub_fit]
-      have hhi : x₁.regs hi = x.regs hi :=
-        (Function.update_of_ne (digit_ne hi_d).2.1 _ _).trans
-          (Function.update_of_ne (digit_ne hi_d).1 _ _)
-      have h3 : ExecWithin (B := .exact) w
-          (.branch (.eq hi carry) .skip (.op (.const ov 1))) x₁ x₂ 3 := by
-        by_cases hhi0 : x.regs hi = 0
-        · simpa [x₂, hhi0] using
-            (ExecWithin.branch_pos (B := .exact) (by simp only [Cond.holds_eq, hhi, hhi0]; rfl)
-              (Cslib.Program.ExecWithin.skip (T := 0))).mono (by omega)
-        · simpa [x₂, hhi0] using
-            ExecWithin.branch_neg (B := .exact)
-              (by simp only [Cond.holds_eq, hhi]; exact hhi0)
-              (ExecWithin.const (fits_one (by omega)))
+    have hsub_fit : Fits w (x.regs total - w / 2) := hfit.of_le (Nat.sub_le _ _)
+    have h1 : Fits w 1 := fits_one (by omega)
+    obtain ⟨hbt, hbc, hbb, hbz⟩ := digit_ne hov_d
+    obtain ⟨hit, hic, _, _⟩ := digit_ne (hin hi List.mem_cons_self)
+    have hcont (x₂ : Data (r + 4)) (hx₂b : x₂.regs base = radix w) (hx₂z : x₂.regs zero = w / 2)
+        (hx₂t : x₂.regs total = x.regs total - w / 2)
+        (hx₂ov : x₂.regs ov = if x.regs hi = 0 then x.regs ov else 1) (hx₂m : x₂.mem = x.mem)
+        (hx₂d : ∀ i, IsDigit i → i ≠ ov → x₂.regs i = x.regs i) (hge : ¬x.regs total < w / 2) :
+        WP w (shlDispatch ov inLoRev (z :: zeros) outHi) x₂ fun y t₂ =>
+          t₂ ≤ zeros.length + 8 * outHi.length + 7 ∧
+          Bounded (radix w) y (zeros.reverse ++ z :: outHi) ∧ y.regs ov ≤ 1 ∧
+          (y.regs ov = 0 ↔ x.regs ov = 0 ∧
+            value (radix w) x (hi :: inLoRev).reverse <<< x.regs total <
+              radix w ^ (z :: outHi).length) ∧
+          (y.regs ov = 0 → value (radix w) y (zeros.reverse ++ z :: outHi) =
+            radix w ^ zeros.length *
+              (value (radix w) x (hi :: inLoRev).reverse <<< x.regs total)) ∧
+          y.mem = x.mem ∧ ∀ i, IsDigit i → i ∉ zeros.reverse ++ z :: outHi → i ≠ ov →
+            y.regs i = x.regs i := by
       have hreassoc : (z :: zeros).reverse ++ outHi = zeros.reverse ++ z :: outHi := by simp
-      have hx₂_d : ∀ i, IsDigit i → i ≠ ov → x₂.regs i = x.regs i := fun i hid hne => by
-        dsimp only [x₂, x₁]
-        split_ifs <;> wram_simp [(digit_ne hid).1, (digit_ne hid).2.1, hne]
       have hx₂_in : ∀ i ∈ inLoRev, x₂.regs i = x.regs i := fun i hm =>
-        hx₂_d i (hin i (List.mem_cons_of_mem hi hm))
-          (fun h => hov_in (List.mem_cons_of_mem hi (h ▸ hm)))
-      have hov_x₂ : x₂.regs ov = if x.regs hi = 0 then x.regs ov else 1 := by
-        dsimp only [x₂, x₁]
-        split_ifs <;> wram_simp [(digit_ne hov_d).1, (digit_ne hov_d).2.1]
-      obtain ⟨hbt, hbc, hbb, hbz⟩ := digit_ne hov_d
-      have hx₂_tot : x₂.regs total = x.regs total - w / 2 := by
-        dsimp only [x₂, x₁]
-        split_ifs <;> wram_simp [hbt.symm]
-      obtain ⟨y, hy, hyb, hyov, hyiff, hyval, hym, hyf⟩ := ih (z :: zeros) outHi
-        (by simpa using hlen) (fun i hm => hin i (List.mem_cons_of_mem hi hm))
+        hx₂d i (hin i (by simp [hm])) fun h => hov_in (List.mem_cons_of_mem hi (h ▸ hm))
+      wram_call (ih (z :: zeros) outHi (by simpa using hlen) (fun i hm => hin i (by simp [hm]))
         (hreassoc.symm ▸ hout) (hreassoc.symm ▸ hnd) (hreassoc.symm ▸ hov_not)
         (List.not_mem_of_not_mem_cons hov_in)
-        (fun i hm hmi => hdis (hreassoc ▸ hm) (List.mem_cons_of_mem hi hmi)) x₂
-        (by dsimp only [x₂, x₁]; split_ifs <;> wram_simp [hbase, hbb.symm])
-        (by dsimp only [x₂, x₁]; split_ifs <;> wram_simp [hz, hbz.symm])
-        (hx₂_tot ▸ hsub_fit)
-        (fun i hm => hx₂_in i hm ▸ ha i (List.mem_cons_of_mem hi hm))
-        (by rw [hov_x₂]; split_ifs <;> omega)
+        (fun i hm hmi => hdis (hreassoc ▸ hm) (by simp [hmi])) x₂ hx₂b hx₂z (hx₂t ▸ hsub_fit)
+        (fun i hm => hx₂_in i hm ▸ ha i (by simp [hm])) (by rw [hx₂ov]; split_ifs <;> omega)) with
+        y ⟨hyb, hyov, hyiff, hyval, hym, hyf⟩
       have hval_rev : value (radix w) x (hi :: inLoRev).reverse =
           value (radix w) x inLoRev.reverse + radix w ^ outHi.length * x.regs hi := by
         have hlen' : inLoRev.length = outHi.length := by simpa using hlen
         rw [List.reverse_cons, value_append, value_singleton, List.length_reverse, hlen']
-      obtain ⟨hshift_split, hshift_iff⟩ := shl_limb_drop_arith (w := w) (len := outHi.length)
+      obtain ⟨hsplit, hiff⟩ := shl_limb_drop_arith (w := w) (len := outHi.length)
         (lo := value (radix w) x inLoRev.reverse) (hi := x.regs hi) (sh := x.regs total)
         (ov := x.regs ov) (by omega)
-      rw [← hval_rev] at hshift_split hshift_iff
+      rw [← hval_rev] at hsplit hiff
       rw [hreassoc] at hyb hyval hyf
-      rw [hov_x₂] at hyiff
-      rw [hx₂_tot] at hyiff hyval
-      rw [value_congr fun i hm => hx₂_in i (List.mem_reverse.mp hm)] at hyiff hyval
-      refine ⟨y, ?_, hyb, hyov, hyiff.trans hshift_iff, fun h0 => ?_, ?_,
-        fun i hid hni hne => (hyf i hid hni hne).trans (hx₂_d i hid hne)⟩
-      · dsimp only [shlDispatch]
-        refine ExecWithin.mono (ExecWithin.branch_neg ?_ (h12.seq (h3.seq hy))) ?_
-        · simp only [Cond.holds_lt, hz]
-          exact hlt
-        · simp only [List.length_cons]
-          omega
-      · have hhi0 : x.regs hi = 0 := by
-          rw [hyiff] at h0
-          by_contra hne
-          simp [hne] at h0
-        rw [hyval h0, hshift_split, hhi0, Nat.zero_shiftLeft, mul_zero, add_zero,
-          List.length_cons, pow_succ]
-        ring
-      · dsimp only [x₂, x₁] at hym
-        split_ifs at hym <;> exact hym
+      rw [hx₂ov, hx₂t, value_congr fun i hm => hx₂_in i (List.mem_reverse.mp hm)] at hyiff
+      rw [hx₂t, value_congr fun i hm => hx₂_in i (List.mem_reverse.mp hm)] at hyval
+      refine ⟨by simp only [List.length_cons]; omega, hyb, hyov, hyiff.trans hiff, fun h0 => ?_,
+        hym.trans hx₂m, fun i hid hni hne => (hyf i hid hni hne).trans (hx₂d i hid hne)⟩
+      have hhi0 : x.regs hi = 0 := by
+        rw [hyiff] at h0
+        by_contra hne
+        simp [hne] at h0
+      rw [hyval h0, hsplit, hhi0, Nat.zero_shiftLeft, mul_zero, add_zero, List.length_cons,
+        pow_succ]
+      ring
+    refine WP.exists_execWithin ?_
+    wram_exec [shlDispatch, hz, hsub_fit, h1, hit, hic]
+    · wram_call (exec_shlFinish (hi :: inLoRev).reverse zeros.reverse (z :: outHi) ov
+        (by simp only [List.length_reverse]; exact hlen)
+        (fun i hm => hin i (List.mem_reverse.mp hm)) hout hov_d hnd hov_not
+        (fun i hm hmj => hdis hm (List.mem_reverse.mp hmj)) x hbase (by assumption)
+        (fun i hm => ha i (List.mem_reverse.mp hm)) hov) with
+        y ⟨hyb, hyov, hyiff, hyval, hym, hyf⟩
+      exact ⟨by simp only [List.length_reverse, List.length_cons]; omega, hyb, hyov, hyiff,
+        by simpa only [List.length_reverse] using hyval, hym, hyf⟩
+    · refine WP.mono (hcont _ (by wram_simp [hbase]) (by wram_simp [hz]) (by wram_simp)
+        (by wram_simp [hbt, hbc]; simp [*]) rfl (fun i hid _ => by
+          wram_simp [(digit_ne hid).1, (digit_ne hid).2.1]) (by assumption))
+        fun y t ⟨ht, hr⟩ => ⟨by simp only [List.length_cons]; omega, hr⟩
+    · refine WP.mono (hcont _ (by wram_simp [hbase, hbb.symm]) (by wram_simp [hz, hbz.symm])
+        (by wram_simp [hbt.symm]) (by wram_simp; simp [*]) rfl (fun i hid hne => by
+          wram_simp [(digit_ne hid).1, (digit_ne hid).2.1, hne]) (by assumption))
+        fun y t ⟨ht, hr⟩ => ⟨by simp only [List.length_cons]; omega, hr⟩
 
 /-! ### Runtime power of two -/
 
@@ -1642,97 +1548,51 @@ private theorem exec_pow2Aux {w : ℕ} (hw : 2 ≤ w) (ds : List (Fin (r + 4)))
     have hd0 := hds dst List.mem_cons_self
     have hds' : ∀ i ∈ ds, IsDigit i := fun i hi => hds i (List.mem_cons_of_mem dst hi)
     obtain ⟨hdt, hdc, hdb, hdz⟩ := digit_ne hd0
-    rcases hb with hb0 | hb1
-    · obtain ⟨hklt, hkfit⟩ := hk hb0
-      by_cases hlt : x.regs total < w / 2
-      · have hsh : 1 <<< x.regs total = 2 ^ x.regs total := by rw [Nat.shiftLeft_eq, one_mul]
-        have hlt_β : 2 ^ x.regs total < radix w := Nat.pow_lt_pow_right (by decide) hlt
-        let x₁ := (x.set dst (2 ^ x.regs total)).set base 1
-        have hstep : ExecWithin w (ram_exact[ dst ← carry <<< total; base ← #1 ]) x x₁ 2 := by
-          wram_exec [hc, hsh, hlt_β.trans (radix_fits hw), fits_one (by omega : w ≠ 0)]
-        have hbr : ExecWithin w
-            (.branch (.eq base carry) (.op (.const dst 0))
-              (.branch (.lt total zero)
-                (ram_exact[ dst ← carry <<< total; base ← #1 ])
-                (ram_exact[ dst ← #0; total ← total - zero ]))) x x₁ 5 :=
-          (ExecWithin.branch_neg (by simp only [Cond.holds_eq, hb0, hc]; decide)
-            (ExecWithin.branch_pos (by simp only [Cond.holds_lt, hz, hlt]) hstep)).mono (by omega)
-        obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := ih hds' hnd' x₁
-          (by wram_simp [x₁, hdc.symm, hc]) (by wram_simp [x₁, hdz.symm, hz])
-          (Or.inr (by wram_simp [x₁])) (by
-            intro h
-            rw [show x₁.regs base = 1 by wram_simp [x₁]] at h
-            cases h)
-        have hyd : y.regs dst = 2 ^ x.regs total :=
-          (hyf dst hd0 hdnot).trans (by wram_simp [x₁, hdb])
-        refine ⟨y, (hbr.seq hy).mono (by simp only [List.length_cons]; omega),
-          fun i hi => by
-            rcases List.mem_cons.mp hi with rfl | hi
-            · exact hyd ▸ hlt_β
-            · exact hyb i hi,
-          (by
-            rw [show x₁.regs base = 1 by wram_simp [x₁]] at hyv
-            have hne1 : x.regs base ≠ 1 := by omega
-            simp only [value_cons, hyd, hyv, ↓reduceIte, hne1, mul_zero, add_zero]),
-          hym, fun i hi hni => (hyf i hi (List.not_mem_of_not_mem_cons hni)).trans
-            ((Function.update_of_ne (digit_ne hi).2.2.1 _ _).trans
-              (Function.update_of_ne (List.ne_of_not_mem_cons hni) _ _))⟩
-      · have hsub_fit : Fits w (x.regs total - w / 2) := hkfit.of_le (Nat.sub_le _ _)
-        let x₁ := (x.set dst 0).set total (x.regs total - w / 2)
-        have hstep : ExecWithin w (ram_exact[ dst ← #0; total ← total - zero ]) x x₁ 2 := by
-          wram_exec [hz, show w / 2 ≤ x.regs total by omega, hsub_fit]
-        have hbr : ExecWithin w
-            (.branch (.eq base carry) (.op (.const dst 0))
-              (.branch (.lt total zero)
-                (ram_exact[ dst ← carry <<< total; base ← #1 ])
-                (ram_exact[ dst ← #0; total ← total - zero ]))) x x₁ 6 :=
-          ExecWithin.branch_neg (by simp only [Cond.holds_eq, hb0, hc]; decide)
-            (ExecWithin.branch_neg (by simp only [Cond.holds_lt, hz]; exact hlt) hstep)
-        have hx₁t : x₁.regs total = x.regs total - w / 2 := by wram_simp [x₁]
-        have hx₁b : x₁.regs base = 0 := by wram_simp [x₁, hdb.symm, hb0]
-        obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := ih hds' hnd' x₁
-          (by wram_simp [x₁, hdc.symm, hc]) (by wram_simp [x₁, hdz.symm, hz]) (Or.inl hx₁b)
-          (fun _ => ⟨by
-            rw [hx₁t]
-            rw [List.length_cons, Nat.add_mul, one_mul] at hklt
-            omega, hx₁t ▸ hsub_fit⟩)
-        have hyd : y.regs dst = 0 := (hyf dst hd0 hdnot).trans (by wram_simp [x₁, hdt])
-        refine ⟨y, (hbr.seq hy).mono (by simp only [List.length_cons]; omega),
-          fun i hi => by
-            rcases List.mem_cons.mp hi with rfl | hi
-            · exact hyd ▸ Nat.two_pow_pos _
-            · exact hyb i hi,
-          ?_, hym, fun i hi hni => (hyf i hi (List.not_mem_of_not_mem_cons hni)).trans
-            ((Function.update_of_ne (digit_ne hi).1 _ _).trans
-              (Function.update_of_ne (List.ne_of_not_mem_cons hni) _ _))⟩
-        have hne1 : x.regs base ≠ 1 := by omega
-        simp only [hx₁b, hx₁t, zero_ne_one, ↓reduceIte] at hyv
-        rw [value_cons, hyd, zero_add, hyv]
-        simp only [hne1, ↓reduceIte, radix]
-        rw [← pow_add, Nat.add_sub_cancel' (by omega)]
-    · let x₁ := x.set dst 0
-      have hbr : ExecWithin w
-          (.branch (.eq base carry) (.op (.const dst 0))
-            (.branch (.lt total zero)
-              (ram_exact[ dst ← carry <<< total; base ← #1 ])
-              (ram_exact[ dst ← #0; total ← total - zero ]))) x x₁ 6 :=
-        (ExecWithin.branch_pos (by simp only [Cond.holds_eq, hb1, hc])
-          (ExecWithin.const (fits_zero w))).mono (by omega)
-      have hx₁b : x₁.regs base = 1 := by wram_simp [x₁, hdb.symm, hb1]
-      obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := ih hds' hnd' x₁
-        (by wram_simp [x₁, hdc.symm, hc]) (by wram_simp [x₁, hdz.symm, hz]) (Or.inr hx₁b)
-        (fun h => absurd (h.symm.trans hx₁b) zero_ne_one)
-      have hyd : y.regs dst = 0 := (hyf dst hd0 hdnot).trans (by wram_simp [x₁])
-      refine ⟨y, (hbr.seq hy).mono (by simp only [List.length_cons]; omega),
-        fun i hi => by
-          rcases List.mem_cons.mp hi with rfl | hi
-          · exact hyd ▸ Nat.two_pow_pos _
-          · exact hyb i hi,
-        by
-          simp only [hx₁b, ↓reduceIte] at hyv
-          simp only [value_cons, hyd, hyv, hb1, ↓reduceIte, mul_zero, add_zero], hym,
+    refine WP.exists_execWithin ?_
+    dsimp only [pow2Aux]
+    refine WP.seq (WP.mono (Q := fun x₁ t => t ≤ 6 ∧ x₁.regs carry = 1 ∧ x₁.regs zero = w / 2 ∧
+        (x₁.regs base = 0 ∨ x₁.regs base = 1) ∧
+        (x₁.regs base = 0 → x₁.regs total < ds.length * (w / 2) ∧ Fits w (x₁.regs total)) ∧
+        x₁.regs dst < radix w ∧
+        x₁.regs dst + radix w * (if x₁.regs base = 1 then 0 else 2 ^ x₁.regs total) =
+          (if x.regs base = 1 then 0 else 2 ^ x.regs total) ∧
+        x₁.mem = x.mem ∧ ∀ i, IsDigit i → i ≠ dst → x₁.regs i = x.regs i) ?_ ?_)
+    · rcases hb with hb0 | hb1
+      · obtain ⟨hklt, hkfit⟩ := hk hb0
+        by_cases hlt : x.regs total < w / 2
+        · have hlt_β : 2 ^ x.regs total < radix w := Nat.pow_lt_pow_right (by decide) hlt
+          have hsh : 1 <<< x.regs total = 2 ^ x.regs total := by
+            rw [Nat.shiftLeft_eq, one_mul]
+          have h1 : Fits w 1 := fits_one (by omega)
+          wram_exec [hb0, hc, hz, hlt, hsh, hlt_β.trans (radix_fits hw), h1]
+          exact ⟨by wram_simp [hdc.symm, hc], by wram_simp [hdz.symm, hz], Or.inr (by wram_simp),
+            fun h => by wram_simp at h, by wram_simp [hdb, hlt_β],
+            by wram_simp [hdb, hb0, mul_zero, add_zero], rfl,
+            fun i hi hne => by wram_simp [(digit_ne hi).2.2.1, hne]⟩
+        · have hsub_fit : Fits w (x.regs total - w / 2) := hkfit.of_le (Nat.sub_le _ _)
+          wram_exec [hb0, hc, hz, hlt, show w / 2 ≤ x.regs total by omega, hsub_fit]
+          refine ⟨by wram_simp [hdc.symm, hc], by wram_simp [hdz.symm, hz],
+            Or.inl (by wram_simp [hdb.symm, hb0]), fun _ => ⟨?_, by wram_simp [hsub_fit]⟩,
+            by wram_simp [hdt, radix, Nat.two_pow_pos], ?_, rfl,
+            fun i hi hne => by wram_simp [(digit_ne hi).1, hne]⟩
+          · rw [List.length_cons, Nat.add_mul, one_mul] at hklt
+            wram_simp
+            omega
+          · wram_simp [hdt, hdb.symm, hb0, radix]
+            rw [← pow_add, Nat.add_sub_cancel' (by omega)]
+      · wram_exec [hb1, hc]
+        exact ⟨by wram_simp [hdc.symm, hc], by wram_simp [hdz.symm, hz],
+          Or.inr (by wram_simp [hdb.symm, hb1]), fun h => by wram_simp [hdb.symm, hb1] at h,
+          by wram_simp [radix, Nat.two_pow_pos], by wram_simp [hdb.symm, hb1, mul_zero], rfl,
+          fun i _ hne => by wram_simp [hne]⟩
+    · intro x₁ t ⟨ht, hc₁, hz₁, hb₁, hk₁, hd₁, hval₁, hm₁, hf₁⟩
+      wram_call (ih hds' hnd' x₁ hc₁ hz₁ hb₁ hk₁) with y ⟨hyb, hyv, hym, hyf⟩
+      have hyd : y.regs dst = x₁.regs dst := hyf dst hd0 hdnot
+      refine ⟨by simp only [List.length_cons]; omega,
+        fun i hi => (List.mem_cons.mp hi).elim (fun h => h ▸ hyd ▸ hd₁) (hyb i),
+        by rw [value_cons, hyd, hyv, hval₁], hym.trans hm₁,
         fun i hi hni => (hyf i hi (List.not_mem_of_not_mem_cons hni)).trans
-          (by simp [x₁, List.ne_of_not_mem_cons hni])⟩
+          (hf₁ i hi (List.ne_of_not_mem_cons hni))⟩
 
 /-! ### Bitwise -/
 
@@ -2063,21 +1923,9 @@ private theorem value_split_top2 {β k : ℕ} (hk : 2 ≤ k) (hβ : 0 < β) {x :
       value β x win < (wHi * β + wMid + 1) * β ^ (k - 1) := by
   intro wHi wMid
   have h1 : win.take (k - 1) ++ [win[k - 1], win[k]] = win := by
-    refine List.ext_getElem (by simp [hlen]; omega) fun i hi1 hi2 => ?_
-    have htlen : (win.take (k - 1)).length = k - 1 := List.length_take_of_le (by omega)
-    by_cases hlt : i < k - 1
-    · rw [List.getElem_append_left (by omega)]
-      exact List.getElem_take
-    · rw [List.getElem_append_right (by omega)]
-      simp only [htlen]
-      have hidx : i - (k - 1) = 0 ∨ i - (k - 1) = 1 := by omega
-      rcases hidx with h0 | h1
-      · simp only [h0, List.getElem_cons_zero]
-        congr 1
-        omega
-      · simp only [h1, List.getElem_cons_succ, List.getElem_cons_zero]
-        congr 1
-        omega
+    rw [← List.singleton_append, ← List.append_assoc,
+      ← List.take_succ_eq_append_getElem (by omega), show k - 1 + 1 = k by omega]
+    exact take_append_getElem_eq_self hlen
   have hlo : value β x (win.take (k - 1)) < β ^ (k - 1) := by
     have := value_lt_pow hβ (bounded_mono hb (List.take_subset (k - 1) win))
     rwa [List.length_take_of_le (by omega)] at this
@@ -2256,98 +2104,82 @@ private theorem exec_divDigitStep {w k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (L :
   have hp_d : ∀ i ∈ prod, IsDigit i := fun i hi =>
     hdig i (List.mem_append_left _ (List.mem_append_right _ hi))
   have hq_d : IsDigit L.qHat := hdig L.qHat (by simp)
-  obtain ⟨s₁, hs₁, hs₁q, hf₁⟩ := exec_trialQuot hw hk L x hbase hone hwin hv_norm
-  have hq0_lt : s₁.regs L.qHat < radix w := by
-    rw [hs₁q]
-    exact (min_le_left _ _).trans_lt (by omega)
+  have adjStep {s : Data (r + 4)} (hfs : Frame x s (L.qHat :: L.flag :: prod))
+      (hsp : Bounded (radix w) s prod) (hsq : s.regs L.qHat < radix w)
+      (hspeq : value (radix w) s prod = s.regs L.qHat * V) :
+      let q' := if U < s.regs L.qHat * V then s.regs L.qHat - 1 else s.regs L.qHat
+      ∃ s', ExecWithin w (divAdjustCode L.win L.v' L.prodLo L.prodHi L.qHat L.flag L.oneR) s s'
+          (10 * k + 9) ∧
+        s'.regs L.qHat = q' ∧ s'.regs L.qHat < radix w ∧ Bounded (radix w) s' prod ∧
+        value (radix w) s' prod = q' * V ∧ Frame x s' (L.qHat :: L.flag :: prod) := by
+    obtain ⟨sb, so, sw, sv, su, svv⟩ := L.frame_keep hfs hbase hone hwin hv
+    obtain ⟨s', hs', hq', hqlt', hp', hpeq', hf'⟩ :=
+      exec_divAdjust hw L s sb so sw sv hsp hsq (by rwa [svv])
+    exact ⟨s', hs', by rwa [su, svv] at hq', hqlt', hp', by rwa [su, svv] at hpeq',
+      frame_trans hfs hf'⟩
+  refine WP.exists_execWithin ?_
+  dsimp only [divDigitStepCode]
+  wram_call (exec_trialQuot hw hk L x hbase hone hwin hv_norm) with s₁ ⟨hs₁q, hf₁⟩
+  have hq0_lt : s₁.regs L.qHat < radix w := hs₁q ▸ (min_le_left _ _).trans_lt (by omega)
   have hs₁_v : ∀ i ∈ L.v', s₁.regs i = x.regs i := fun i hi =>
-    hf₁.digit_regs (hv_d i hi) (fun hm => hd.qHat_not_v (List.mem_singleton.mp hm ▸ hi))
-  obtain ⟨s₂, hs₂, hs₂p, hs₂peq, hf₂⟩ := exec_mulScalarCode (w := w) L.qHat L.v' L.prodLo L.prodHi
+    hf₁.digit_regs (hv_d i hi) (by grind [hd.qHat_not_v])
+  wram_call (exec_mulScalarCode (w := w) L.qHat L.v' L.prodLo L.prodHi
     (L.hv_len.trans L.hp_len.symm) hq_d hv_d hp_d hd.prod_nodup hd.qHat_not_prod hd.disj_pv s₁
-    ((hf₁.base_regs (by simp [hq_d])).trans hbase) hq0_lt (fun i hi => hs₁_v i hi ▸ hv i hi)
+    ((hf₁.base_regs (by simp [hq_d])).trans hbase) hq0_lt
+    (fun i hi => hs₁_v i hi ▸ hv i hi)) with s₂ ⟨hs₂p, hs₂peq, hf₂⟩
   have hf₁₂ : Frame x s₂ (L.qHat :: L.flag :: prod) :=
-    frame_trans (frame_mono hf₁ (fun i hi => by simp only [List.mem_singleton] at hi; simp [hi]))
-      (frame_mono hf₂ (fun i hi => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hi)))
-  obtain ⟨sb2, so2, sw2, sv2, su2, svv2⟩ := L.frame_keep hf₁₂ hbase hone hwin hv
+    frame_trans (frame_mono hf₁ (by simp))
+      (frame_mono hf₂ fun _ h => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h))
   have hs₂q : s₂.regs L.qHat = s₁.regs L.qHat := hf₂.digit_regs hq_d hd.qHat_not_prod
-  rw [value_congr hs₁_v, ← hs₂q, ← svv2] at hs₂peq
-  obtain ⟨s₃, hs₃, hs₃q, hs₃qlt, hs₃p, hs₃peq, hf₃⟩ := exec_divAdjust hw L s₂ sb2 so2 sw2 sv2 hs₂p
-    (hs₂q ▸ hq0_lt) hs₂peq
-  have hf₁₃ := frame_trans hf₁₂ hf₃
-  obtain ⟨sb3, so3, sw3, sv3, su3, svv3⟩ := L.frame_keep hf₁₃ hbase hone hwin hv
-  have hs₃peq' : value (radix w) s₃ (L.prodLo ++ [L.prodHi]) =
-      s₃.regs L.qHat * value (radix w) s₃ L.v' := by
-    rw [svv3, ← svv2, hs₃q]
-    exact hs₃peq
-  obtain ⟨s₄, hs₄, hs₄q, _, hs₄p, hs₄peq, hf₄⟩ := exec_divAdjust hw L s₃ sb3 so3 sw3 sv3 hs₃p
-    hs₃qlt hs₃peq'
-  have hf₁₄ := frame_trans hf₁₃ hf₄
+  wram_call (adjStep hf₁₂ hs₂p (hs₂q ▸ hq0_lt) (by rwa [value_congr hs₁_v, ← hs₂q] at hs₂peq)) with
+    s₃ ⟨hs₃q, hs₃qlt, hs₃p, hs₃peq, hf₁₃⟩
+  wram_call (adjStep hf₁₃ hs₃p hs₃qlt (hs₃q ▸ hs₃peq)) with
+    s₄ ⟨hs₄q, _, hs₄p, hs₄peq, hf₁₄⟩
   obtain ⟨sb4, so4, sw4, _, su4, _⟩ := L.frame_keep hf₁₄ hbase hone hwin hv
   have hs₄_exact : s₄.regs L.qHat = U / V := by
-    rw [hs₄q, hs₃q, hs₂q, hs₁q, su3, svv3, su2, svv2]
+    rw [hs₄q, hs₃q, hs₂q, hs₁q]
     exact two_adjust_eq_div hV_pos hq_le hq_up
-  have hs₄peq' : value (radix w) s₄ prod = U / V * V := by
-    change value (radix w) s₄ prod = _ at hs₄peq
-    rw [hs₄peq, ← hs₄q, svv3, hs₄_exact]
-  let s₅ := (s₄.set zero (s₄.regs L.oneR)).set carry 0
-  have hs₅_d {i : Fin (r + 4)} (hi : IsDigit i) : s₅.regs i = s₄.regs i :=
-    (Function.update_of_ne (digit_ne hi).2.1 _ _).trans
-      (Function.update_of_ne (digit_ne hi).2.2.2 _ _)
+  wram_exec
+  refine WP.name fun s₅ hs₅ => ?_
+  have hf₄₅ : Frame s₄ s₅ [zero] := hs₅ ▸ frame_trans (frame_set_mem s₄ _) (frame_set_carry _ 0 _)
   have hs₅b : s₅.regs base = radix w := by
-    rw [Data.set_regs, Function.update_of_ne base_ne_carry, Data.set_regs,
-      Function.update_of_ne base_ne_zero, sb4]
-  obtain ⟨s₆, hs₆, hs₆w, hs₆c, hs₆eq, hf₆⟩ := exec_subDigits hw L.win prod L.win rfl
-    (by simp [prod, L.hp_len, L.hwin_len]) hw_d hp_d hw_d hd.win_nodup hd.disj_wp (Or.inl rfl) s₅
-    hs₅b
-    (by rw [Data.set_regs, Function.update_of_ne zero_ne_carry, Data.set_regs,
-      Function.update_self, so4])
-    (fun i hi => hs₅_d (hw_d i hi) ▸ sw4 i hi)
-    (fun i hi => hs₅_d (hp_d i hi) ▸ hs₄p i hi) (by simp [s₅])
-  have hs₅_w : value (radix w) s₅ L.win = U := by
-    dsimp only [U]
-    rw [← su4]
-    exact value_congr fun i hi => hs₅_d (hw_d i hi)
-  have hs₅_p : value (radix w) s₅ prod = U / V * V := by
-    rw [← hs₄peq']
-    exact value_congr fun i hi => hs₅_d (hp_d i hi)
-  have hs₅_c : s₅.regs carry = 0 := rfl
-  rw [hs₅_c, add_zero, hs₅_w, hs₅_p] at hs₆eq
+    rw [hs₅]
+    wram_simp [sb4]
+  have hnz {i : Fin (r + 4)} (hi : IsDigit i) : i ∉ ([zero] : List (Fin (r + 4))) := fun hm =>
+    (digit_ne hi).2.2.2 (List.mem_singleton.mp hm)
+  wram_call (exec_subDigits hw L.win prod L.win rfl (by simp [prod, L.hp_len, L.hwin_len])
+    hw_d hp_d hw_d hd.win_nodup hd.disj_wp (Or.inl rfl) s₅ hs₅b (by rw [hs₅]; wram_simp [so4])
+    (hf₄₅.bounded_of_digits hw_d (fun i hi => hnz (hw_d i hi)) sw4)
+    (hf₄₅.bounded_of_digits hp_d (fun i hi => hnz (hp_d i hi)) hs₄p)
+    (by rw [hs₅]; wram_simp)) with s₆ ⟨hs₆w, hs₆c, hs₆eq, hf₆⟩
+  rw [hf₄₅.value_eq_of_digits hw_d (fun i hi => hnz (hw_d i hi)),
+    hf₄₅.value_eq_of_digits hp_d (fun i hi => hnz (hp_d i hi)),
+    su4, hs₄peq, ← hs₄q, hs₄_exact, show s₅.regs carry = 0 by rw [hs₅]; wram_simp,
+    add_zero] at hs₆eq
+  have hb0 : s₆.regs carry = 0 :=
+    (borrow_eq_zero_iff (value_lt_pow (by omega) hs₆w) hs₆c hs₆eq).mpr (Nat.div_mul_le_self U V)
   have hrem_eq : value (radix w) s₆ L.win = U % V := by
-    have hb0 : s₆.regs carry = 0 :=
-      (borrow_eq_zero_iff (value_lt_pow (by omega) hs₆w) hs₆c hs₆eq).mpr (Nat.div_mul_le_self U V)
-    rw [hb0, zero_mul, add_zero] at hs₆eq
     have hmd := Nat.mod_add_div U V
+    rw [hb0, zero_mul, add_zero] at hs₆eq
     linarith
-  have hV_lt : V < radix w ^ k := by
-    simpa [L.hv_len] using value_lt_pow (by omega) hv
+  have hV_lt : V < radix w ^ k := by simpa [L.hv_len] using value_lt_pow (by omega) hv
   have htop_zero : s₆.regs wHi = 0 :=
     top_limb_zero_of_lt (by omega) L.hwin_len hs₆w (hrem_eq ▸ (Nat.mod_lt U hV_pos).trans hV_lt)
-  let y := s₆.set qDst (s₆.regs L.qHat)
-  have hqd_w : qDst ∉ L.win := fun h => hqd_not (by simp [h])
-  have hyq : y.regs qDst = U / V := by
-    simp only [y, Data.set_regs, Function.update_self]
-    rw [hf₆.digit_regs hq_d hd.qHat_not_win, hs₅_d hq_d, hs₄_exact]
-  have hyw : ∀ i ∈ L.win, y.regs i = s₆.regs i := fun i hi => by
-    simp [y, show i ≠ qDst from fun h => hqd_w (h ▸ hi)]
-  have hyb : y.regs base = radix w := by
-    rw [Data.set_regs, Function.update_of_ne (digit_ne hqd_d).2.2.1.symm]
-    exact (hf₆.base_regs hw_d).trans hs₅b
-  refine ⟨y, ?_, fun i hi => hyw i hi ▸ hs₆w i hi, hyq ▸ hq_lt, hyq, ?_, hyb, hf₆.1.trans hf₁₄.1,
-    fun i hid hni => ?_⟩
-  · refine ExecWithin.mono
-      (hs₁.seq (hs₂.seq (hs₃.seq (hs₄.seq (ExecWithin.copy.seq
-        ((ExecWithin.const (fits_zero w)).seq (hs₆.seq ExecWithin.copy))))))) ?_
-    rw [L.hp_len, L.hwin_len]
-    omega
+  wram_exec
+  have hq_s₆ : s₆.regs L.qHat = U / V :=
+    (hf₆.digit_regs hq_d hd.qHat_not_win).trans
+      ((hf₄₅.digit_regs hq_d (by simp [(digit_ne hq_d).2.2.2])).trans hs₄_exact)
+  have hyw : ∀ i ∈ L.win, (s₆.set qDst (s₆.regs L.qHat)).regs i = s₆.regs i := fun i hi =>
+    Function.update_of_ne (by grind) _ _
+  refine ⟨by rw [L.hp_len, L.hwin_len]; omega, fun i hi => hyw i hi ▸ hs₆w i hi,
+    by wram_simp [hq_s₆, hq_lt], by wram_simp [hq_s₆], ?_,
+    by wram_simp [(digit_ne hqd_d).2.2.1.symm, (hf₆.base_regs hw_d).trans hs₅b],
+    hf₆.1.trans (hf₄₅.1.trans hf₁₄.1), fun i hid hni => ?_⟩
   · rw [value_congr fun i hi => hyw i (List.mem_of_mem_take hi),
       value_take_eq_of_getLast_zero L.hwin_len htop_zero, hrem_eq]
-  · simp only [List.mem_cons, List.mem_append, not_or] at hni
-    obtain ⟨hn1, hn2, hn3, hn4, hn5⟩ := hni
-    simp only [y, Data.set_regs, Function.update_of_ne hn1]
-    rw [hf₆.digit_regs hid hn4]
-    simp only [s₅, Data.set_regs, Function.update_of_ne (digit_ne hid).2.1,
-      Function.update_of_ne (digit_ne hid).2.2.2]
-    exact hf₁₄.digit_regs hid (by simp [hn2, hn3, hn5])
+  · exact (Function.update_of_ne (by grind) _ _).trans <|
+      (hf₆.digit_regs hid (by grind)).trans <|
+        (hf₄₅.digit_regs hid (hnz hid)).trans (hf₁₄.digit_regs hid (by grind))
 
 private def divLoopCode (v' prodLo : List (Fin (r + 4)))
     (prodHi vHi qHat flag oneR : Fin (r + 4)) (k : ℕ) :
@@ -2383,61 +2215,6 @@ private theorem divLoop_step_arith {β j lo win V rem qNext : ℕ}
   rw [h1, hrec]
   omega
 
-private theorem divLoop_rest_disj {k j : ℕ} (L : DivStepLayout r k)
-    {uCur qCur : List (Fin (r + 4))}
-    (hq_len : qCur.length = j + 1) (hwin : L.win = uCur.drop j)
-    (hall_d : ∀ i ∈ uCur ++ qCur ++ L.v' ++ (L.prodLo ++ [L.prodHi]) ++ [L.qHat, L.flag, L.oneR],
-      IsDigit i)
-    (hnd_u : (uCur ++ qCur).Nodup ∧
-      List.Disjoint (uCur ++ qCur) (L.v' ++ (L.prodLo ++ [L.prodHi]) ++ [L.qHat, L.flag, L.oneR]))
-    (hqt_not : qCur[j]'(by omega) ∉
-      L.win ++ L.v' ++ (L.prodLo ++ [L.prodHi]) ++ [L.qHat, L.flag, L.oneR]) :
-    ∀ i, i ∈ uCur.take j ∨ i ∈ qCur.take j ∨ i ∈ L.v' ∨ i = L.oneR →
-      IsDigit i ∧
-        i ∉ qCur[j]'(by omega) :: L.qHat :: L.flag :: (L.win ++ (L.prodLo ++ [L.prodHi])) := by
-  set qTop := qCur[j]'(by omega)
-  set prod := L.prodLo ++ [L.prodHi]
-  have hd := L.written_disj
-  have hqt_mem : qTop ∈ qCur := List.getElem_mem _
-  have hsub_u : List.Sublist L.win uCur := hwin ▸ List.drop_sublist j uCur
-  have hq_split : qCur.take j ++ [qTop] = qCur := take_append_getElem_eq_self hq_len
-  intro i hi
-  refine ⟨hall_d i ?_, ?_⟩
-  · rcases hi with h | h | h | rfl
-    · simp [List.mem_of_mem_take h]
-    · simp [List.mem_of_mem_take h]
-    · simp [h]
-    · simp
-  simp only [List.mem_cons, List.mem_append, not_or]
-  have hsplit_u := List.nodup_append.mp
-    ((List.take_append_drop j uCur).symm ▸ (List.nodup_append.mp hnd_u.1).1)
-  have hsplit_q := List.nodup_append.mp (hq_split.symm ▸ (List.nodup_append.mp hnd_u.1).2.1)
-  rcases hi with h | h | h | rfl
-  · have hmu := List.mem_of_mem_take h
-    exact ⟨fun he => (List.nodup_append.mp hnd_u.1).2.2 i hmu qTop hqt_mem he,
-      fun he => hnd_u.2 (List.mem_append_left _ hmu) (by simp [he]),
-      fun he => hnd_u.2 (List.mem_append_left _ hmu) (by simp [he]),
-      fun hw => hsplit_u.2.2 i h i (hwin ▸ hw) rfl,
-      fun hp => hnd_u.2 (List.mem_append_left _ hmu) (by simp [hp])⟩
-  · have hmq := List.mem_of_mem_take h
-    exact ⟨fun he => hsplit_q.2.2 i h qTop List.mem_cons_self he,
-      fun he => hnd_u.2 (List.mem_append_right _ hmq) (by simp [he]),
-      fun he => hnd_u.2 (List.mem_append_right _ hmq) (by simp [he]),
-      fun hw => (List.nodup_append.mp hnd_u.1).2.2 i (hsub_u.subset hw) i hmq rfl,
-      fun hp => hnd_u.2 (List.mem_append_right _ hmq) (by simp [hp])⟩
-  · have hwv := List.nodup_append.mp
-      (List.nodup_append.mp (List.nodup_append.mp L.hall_nodup).1).1
-    exact ⟨fun he => hqt_not (by simp [he ▸ h]),
-      fun he => hd.qHat_not_v (he ▸ h),
-      fun he => hd.flag_not_v (he ▸ h),
-      fun hw => hwv.2.2 i hw i h rfl,
-      fun hp => hd.disj_pv hp h⟩
-  · exact ⟨fun he => hqt_not (by simp [he]),
-      hd.qHat_ne_oneR.symm,
-      hd.flag_ne_oneR.symm,
-      fun hw => hd.oneR_not_wp (List.mem_append_left _ hw),
-      fun hp => hd.oneR_not_wp (List.mem_append_right _ hp)⟩
-
 private theorem exec_divLoop {w k count : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
     (v' prodLo : List (Fin (r + 4))) (prodHi qHat flag oneR : Fin (r + 4))
     (uCur qCur : List (Fin (r + 4)))
@@ -2464,138 +2241,98 @@ private theorem exec_divLoop {w k count : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
   | zero =>
     obtain rfl := List.eq_nil_of_length_eq_zero hq_len
     have hu0_take : uCur.take k = uCur := List.take_of_length_le (by omega)
-    refine ⟨x, by dsimp only [divLoopCode]; exact Cslib.Program.ExecWithin.skip,
-      bounded_mono hu (List.take_subset _ _), by simp [Bounded],
-      by rw [hu0_take]; simpa [List.drop_zero] using htop_lt,
-      by rw [hu0_take]; simp [value], hbase, rfl, fun _ _ _ => rfl⟩
+    exact ⟨x, Cslib.Program.ExecWithin.skip, bounded_mono hu (List.take_subset _ _),
+      by simp [Bounded], by simpa [hu0_take] using htop_lt, by simp [hu0_take, value], hbase, rfl,
+      fun _ _ _ => rfl⟩
   | succ j ih =>
     set win := uCur.drop j
     set prod := prodLo ++ [prodHi]
-    have hwin_len : win.length = k + 1 := by simp [win, hu_len]; omega
+    set uNext := uCur.take (j + k)
+    set qNext := qCur.take j
+    set qTop := qCur[j]
+    have hwin_len : win.length = k + 1 := List.length_drop.trans (by omega)
     have hsub_u : List.Sublist win uCur := List.drop_sublist j uCur
-    have hstep_sub : List.Sublist (win ++ v' ++ prod ++ [qHat, flag, oneR])
-        (uCur ++ qCur ++ v' ++ prod ++ [qHat, flag, oneR]) := by
-      refine List.Sublist.append_right
-        (List.Sublist.append_right (List.Sublist.append_right ?_ _) _) _
-      exact hsub_u.trans (List.sublist_append_left uCur qCur)
+    have hq_split : qNext ++ [qTop] = qCur := take_append_getElem_eq_self hq_len
+    have hunext_eq : uNext = uCur.take j ++ win.take k := List.take_add
+    have hstep_sub := (((hsub_u.trans (List.sublist_append_left uCur qCur)).append_right
+      v').append_right prod).append_right [qHat, flag, oneR]
+    have hsub_next := ((((List.take_sublist (j + k) uCur).append
+      (List.take_sublist j qCur)).append_right v').append_right prod).append_right
+      [qHat, flag, oneR]
+    have hnd_split := hall_nd
+    rw [← List.take_append_drop j uCur, ← hq_split] at hnd_split
+    simp only [List.nodup_append, List.nodup_cons, List.nodup_nil, List.mem_append, List.mem_cons,
+      List.not_mem_nil, or_false, not_or, and_true] at hnd_split
+    obtain ⟨⟨⟨⟨⟨_, _, h12⟩, ⟨_, _, h34⟩, h1234⟩, _, h5⟩, _, h6⟩, hctrl, h7⟩ := hnd_split
+    have hdisj (a : Fin (r + 4)) :
+        (a ∈ uCur.take j ∨ a ∈ qNext ∨ a ∈ v' ∨ a = oneR →
+          a ∈ uCur ++ qCur ++ v' ++ prod ++ [qHat, flag, oneR] ∧
+          a ∉ qTop :: qHat :: flag :: (win ++ prod)) ∧
+        (a = qTop → a ∉ win ++ v' ++ prod ++ [qHat, flag, oneR] ∧
+          a ∉ qHat :: flag :: (uNext ++ qNext ++ prod)) := by
+      have ht₁ := List.mem_of_mem_take (l := uCur) (i := j) (a := a)
+      have ht₂ : a ∈ qNext → a ∈ qCur := List.mem_of_mem_take
+      have hnu : a ∈ uNext → a ∈ uCur.take j ∨ a ∈ win :=
+        fun h => (List.mem_append.mp (hunext_eq ▸ h)).imp_right List.mem_of_mem_take
+      clear ih hu hv hbase hone hall_d hall_nd hstep_sub hsub_next hq_split hunext_eq hsub_u
+        hwin_len hv_norm htop_lt
+      simp only [win, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hnu ⊢
+      grind
+    have hqt_mem : qTop ∈ qCur := List.getElem_mem _
+    have htlen : (uCur.take j).length = j := List.length_take_of_le (by omega)
     let L : DivStepLayout r k :=
       ⟨win, v', prodLo, prodHi, qHat, flag, oneR, hwin_len, hv_len, hp_len,
         fun i hi => hall_d i (hstep_sub.subset hi), hall_nd.sublist hstep_sub⟩
-    set qTop := qCur[j]
-    have hqt_mem : qTop ∈ qCur := List.getElem_mem _
-    have hnd_u : (uCur ++ qCur).Nodup ∧
-        List.Disjoint (uCur ++ qCur) (v' ++ prod ++ [qHat, flag, oneR]) := by
-      have ha1 := List.nodup_append.mp hall_nd
-      have ha2 := List.nodup_append.mp ha1.1
-      have ha3 := List.nodup_append.mp ha2.1
-      refine ⟨ha3.1, fun i hi hj => ?_⟩
-      simp only [List.mem_append] at hj
-      rcases hj with (hj | hj) | hj
-      · exact ha3.2.2 i hi i hj rfl
-      · exact ha2.2.2 i (List.mem_append_left _ hi) i hj rfl
-      · exact ha1.2.2 i (List.mem_append_left _ (List.mem_append_left _ hi)) i hj rfl
-    have hqt_not : qTop ∉ win ++ v' ++ prod ++ [qHat, flag, oneR] := by
-      simp only [List.mem_append, not_or]
-      refine ⟨⟨⟨fun hw =>
-          (List.nodup_append.mp hnd_u.1).2.2 qTop (hsub_u.subset hw) qTop hqt_mem rfl,
-        fun hv => hnd_u.2 (List.mem_append_right _ hqt_mem)
-          (List.mem_append_left _ (List.mem_append_left _ hv))⟩,
-        fun hp => hnd_u.2 (List.mem_append_right _ hqt_mem)
-          (List.mem_append_left _ (List.mem_append_right _ hp))⟩,
-        fun hs => hnd_u.2 (List.mem_append_right _ hqt_mem) (List.mem_append_right _ hs)⟩
-    have hwin_cons : win = uCur[j] :: uCur.drop (j + 1) := List.drop_eq_getElem_cons (by omega)
+    have hβ := one_lt_radix hw
     have hU_lt : value (radix w) x win < radix w * value (radix w) x v' := by
-      rw [hwin_cons, value_cons]
-      have h0 : x.regs uCur[j] < radix w := hu _ (List.getElem_mem _)
-      nlinarith
-    have hq_split : qCur.take j ++ [qTop] = qCur := take_append_getElem_eq_self hq_len
-    obtain ⟨z, hz, hzw, hzq_lt, hzq_eq, hzrem, hzb, hzm, hzf⟩ := exec_divDigitStep hw hk L qTop
-      (hall_d qTop (by simp [hqt_mem])) hqt_not x hbase hone (bounded_mono hu hsub_u.subset) hv
-      hv_norm hU_lt
-    set uNext := uCur.take (j + k)
-    set qNext := qCur.take j
-    have hdis_rest := divLoop_rest_disj L hq_len rfl hall_d hnd_u hqt_not
-    have hz_eq {i : Fin (r + 4)} (hi : i ∈ uCur.take j ∨ i ∈ qNext ∨ i ∈ v' ∨ i = oneR) :
-        z.regs i = x.regs i :=
-      hzf i (hdis_rest i hi).1 (hdis_rest i hi).2
-    have hunext_eq : uNext = uCur.take j ++ win.take k := by
-      have htlen : (uCur.take j).length = j := List.length_take_of_le (by omega)
-      refine List.ext_getElem (by simp [uNext, win, hu_len]; omega) fun i hi1 hi2 => ?_
-      by_cases hlt : i < j
-      · rw [List.getElem_append_left (by omega)]
-        simp [uNext]
-      · rw [List.getElem_append_right (by omega)]
-        simp [uNext, win, htlen, show j + (i - j) = i by omega]
-    have hdrop_next : uNext.drop j = win.take k := by
-      rw [hunext_eq, List.drop_append_of_le_length (by simp [hu_len]; omega)]
-      simp
-    have hsub_next : List.Sublist (uNext ++ qNext ++ v' ++ prod ++ [qHat, flag, oneR])
-        (uCur ++ qCur ++ v' ++ prod ++ [qHat, flag, oneR]) :=
-      List.Sublist.append_right (List.Sublist.append_right (List.Sublist.append_right
-        ((List.take_sublist _ _).append (List.take_sublist _ _)) _) _) _
+      rw [show win = uCur[j] :: uCur.drop (j + 1) from List.drop_eq_getElem_cons (by omega),
+        value_cons]
+      nlinarith [hu uCur[j] (List.getElem_mem _)]
     have hV_pos : 0 < value (radix w) x v' :=
-      lt_of_lt_of_le (Nat.mul_pos (by omega) (Nat.pow_pos (Nat.two_pow_pos _)))
-        (value_split_top1 (by omega) (Nat.two_pow_pos _) hv_len hv).1
+      lt_of_lt_of_le (Nat.mul_pos (by omega) (Nat.pow_pos (by omega)))
+        (value_split_top1 (by omega) (by omega) hv_len hv).1
+    refine WP.exists_execWithin ?_
+    dsimp only [divLoopCode]
+    rw [dite_eq_left_of_eq_true (eq_true ⟨hwin_len ▸ Nat.lt_succ_self k, by omega⟩)]
+    wram_call (exec_divDigitStep hw hk L qTop (hall_d qTop (by simp [hqt_mem]))
+      ((hdisj qTop).2 rfl).1 x hbase hone (bounded_mono hu hsub_u.subset) hv hv_norm hU_lt) with
+      z ⟨hzw, hzq_lt, hzq_eq, hzrem, hzb, hzm, hzf⟩
+    have hz_eq {i} (hi : i ∈ uCur.take j ∨ i ∈ qNext ∨ i ∈ v' ∨ i = oneR) : z.regs i = x.regs i :=
+      hzf i (hall_d i ((hdisj i).1 hi).1) ((hdisj i).1 hi).2
     have hzv_val : value (radix w) z v' = value (radix w) x v' :=
       value_congr fun i hi => hz_eq (Or.inr (Or.inr (Or.inl hi)))
-    obtain ⟨y, hy, hyu, hyq, hyrem_lt, hyeq, hyb, hym, hyf⟩ := ih uNext qNext
-      (List.length_take_of_le (by omega)) (List.length_take_of_le (by omega))
-      (fun i hi => hall_d i (hsub_next.subset hi)) (hall_nd.sublist hsub_next) z
-      hzb ((hz_eq (Or.inr (Or.inr (Or.inr rfl)))).trans hone)
-      (fun i hi => by
-        rw [hunext_eq, List.mem_append] at hi
-        rcases hi with hi | hi
-        · exact (hz_eq (Or.inl hi)).symm ▸ hu i (List.mem_of_mem_take hi)
-        · exact hzw i (List.mem_of_mem_take hi))
-      (fun i hi => (hz_eq (Or.inr (Or.inr (Or.inl hi)))).symm ▸ hv i hi)
-      (by rw [hz_eq (Or.inr (Or.inr (Or.inl (List.getElem_mem _))))]; exact hv_norm)
-      (by rw [hdrop_next, hzrem, hzv_val]; exact Nat.mod_lt _ hV_pos)
-    have ht_take : uNext.take k = uCur.take k := by simp [uNext, List.take_take]
-    have hqt_fresh : qTop ∉ qHat :: flag :: (uNext ++ qNext ++ prod) := by
-      have hsplit_q := List.nodup_append.mp (hq_split.symm ▸ (List.nodup_append.mp hnd_u.1).2.1)
-      simp only [List.mem_cons, List.mem_append, not_or]
-      exact ⟨fun h => hqt_not (by simp [h]), fun h => hqt_not (by simp [h]),
-        ⟨⟨fun h =>
-            (List.nodup_append.mp hnd_u.1).2.2 qTop (List.mem_of_mem_take h) qTop hqt_mem rfl,
-          fun h => hsplit_q.2.2 qTop h qTop List.mem_cons_self rfl⟩,
-          fun h => hqt_not (by simp [h])⟩⟩
+    have hdrop_next : uNext.drop j = win.take k := by simp [hunext_eq, htlen]
+    wram_call (ih uNext qNext (List.length_take_of_le (by omega))
+      (List.length_take_of_le (by omega)) (fun i hi => hall_d i (hsub_next.subset hi))
+      (hall_nd.sublist hsub_next) z hzb ((hz_eq (Or.inr (Or.inr (Or.inr rfl)))).trans hone)
+      (fun i hi => (List.mem_append.mp (by rwa [← hunext_eq])).elim
+        (fun h => hz_eq (Or.inl h) ▸ hu i (List.mem_of_mem_take h))
+        (fun h => hzw i (List.mem_of_mem_take h)))
+      (fun i hi => hz_eq (Or.inr (Or.inr (Or.inl hi))) ▸ hv i hi)
+      ((hz_eq (Or.inr (Or.inr (Or.inl (List.getElem_mem _))))).symm ▸ hv_norm)
+      (by simpa only [hdrop_next, hzrem, hzv_val, L] using Nat.mod_lt _ hV_pos)) with
+      y ⟨hyu, hyq, hyrem_lt, hyeq, hyb, hym, hyf⟩
     have hyqt : y.regs qTop = value (radix w) x win / value (radix w) x v' :=
-      (hyf qTop (hall_d qTop (by simp [hqt_mem])) hqt_fresh).trans hzq_eq
-    rw [ht_take] at hyu hyrem_lt hyeq
-    rw [hzv_val] at hyrem_lt hyeq
-    refine ⟨y, ?_, hyu, fun i hi => ?_, hyrem_lt, ?_, hyb, hym.trans hzm, fun i hid hni => ?_⟩
-    · dsimp only [divLoopCode]
-      split_ifs with hif
-      · refine ExecWithin.mono (hz.seq hy) ?_
-        exact Nat.le_of_eq (by ring)
-      · exact absurd ⟨by simp [hu_len]; omega, by omega⟩ hif
-    · rw [← hq_split, List.mem_append] at hi
-      rcases hi with hi | hi
-      · exact hyq i hi
-      · rw [List.mem_singleton.mp hi, hyqt]
-        exact hzq_eq ▸ hzq_lt
-    · have hu_split_x : value (radix w) x uCur =
-          value (radix w) x (uCur.take j) + radix w ^ j * value (radix w) x win := by
-        conv_lhs => rw [← List.take_append_drop j uCur]
-        rw [value_append, List.length_take_of_le (by omega)]
-      have hu_next_z : value (radix w) z uNext =
-          value (radix w) x (uCur.take j) +
-            radix w ^ j * (value (radix w) x win % value (radix w) x v') := by
-        rw [hunext_eq, value_append, List.length_take_of_le (by omega),
-          value_congr fun i hi => hz_eq (Or.inl hi), hzrem]
+      (hyf qTop (hall_d qTop (by simp [hqt_mem])) ((hdisj qTop).2 rfl).2).trans hzq_eq
+    have ht_take : uNext.take k = uCur.take k := by simp [uNext, List.take_take]
+    rw [ht_take, hzv_val] at hyrem_lt hyeq
+    refine ⟨Nat.le_of_eq (by ring), ht_take ▸ hyu, fun i hi =>
+        (List.mem_append.mp (by rwa [hq_split])).elim (hyq i) fun h =>
+          (List.mem_singleton.mp h).symm ▸ hyqt.symm ▸ hzq_eq ▸ hzq_lt,
+      hyrem_lt, ?_, hyb, hym.trans hzm, fun i hid hni => ?_⟩
+    · have hu_split_x := congrArg (value (radix w) x) (List.take_append_drop j uCur).symm
+      rw [value_append, htlen] at hu_split_x
+      rw [hunext_eq, value_append, htlen, value_congr fun i hi => hz_eq (Or.inl hi), hzrem] at hyeq
       rw [← hq_split, value_append, value_singleton, List.length_take_of_le (by omega), hyqt,
         hu_split_x]
-      exact divLoop_step_arith (hu_next_z ▸ hyeq)
-    · simp only [List.mem_cons, List.mem_append, not_or] at hni
-      obtain ⟨h1, h2, ⟨h3, h4⟩, h5⟩ := hni
-      have hni1 : i ∉ qHat :: flag :: (uNext ++ qNext ++ prod) := by
-        simp only [List.mem_cons, List.mem_append, not_or]
-        exact ⟨h1, h2, ⟨fun h => h3 (List.mem_of_mem_take h),
-          fun h => h4 (List.mem_of_mem_take h)⟩, h5⟩
-      have hni2 : i ∉ qTop :: qHat :: flag :: (win ++ prod) := by
-        simp only [List.mem_cons, List.mem_append, not_or]
-        exact ⟨fun h => h4 (h ▸ hqt_mem), h1, h2, fun h => h3 (hsub_u.subset h), h5⟩
-      exact (hyf i hid hni1).trans (hzf i hid hni2)
+      exact divLoop_step_arith hyeq
+    · simp only [List.mem_append, List.mem_cons, not_or] at hni
+      refine (hyf i hid ?_).trans (hzf i hid ?_) <;>
+        simp only [L, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, not_or]
+      · exact ⟨hni.1, hni.2.1, ⟨⟨mt List.mem_of_mem_take hni.2.2.1.1,
+          mt List.mem_of_mem_take hni.2.2.1.2⟩, hni.2.2.2⟩⟩
+      · exact ⟨fun h => hni.2.2.1.2 (h ▸ hqt_mem), hni.1, hni.2.1,
+          fun h => hni.2.2.1.1 (hsub_u.subset h), by simpa [prod, not_or] using hni.2.2.2⟩
 
 /-! ### Division register layout and dispatch -/
 
@@ -2749,60 +2486,41 @@ private theorem divNorm_loop_nodup {m n k : ℕ} (hkn : k ≤ n) :
       (prodLo ++ [prodHi]) ++ [dmQHat m n, dmFlag m n, dmOne m n]).Nodup := by
   intro prodLo prodHi
   rw [dmProd_take_append m n k hkn]
-  have hnd_u : (dmUBuf m n).Nodup := Schoolbook.nodup_registers _ _ _
-  have hnd_q : ((divModQuot m n).take (m - k + 1)).Nodup :=
-    (Schoolbook.nodup_registers _ _ _).sublist (List.take_sublist _ _)
-  have hnd_v : ((dmVBuf m n).take k).Nodup :=
-    (Schoolbook.nodup_registers _ _ _).sublist (List.take_sublist _ _)
-  have hnd_p : ((dmProd m n).take (k + 1)).Nodup :=
-    (Schoolbook.nodup_registers _ _ _).sublist (List.take_sublist _ _)
-  have hnd_uq : (dmUBuf m n ++ (divModQuot m n).take (m - k + 1)).Nodup :=
-    List.nodup_append.mpr ⟨hnd_u, hnd_q, fun a ha b hb => Fin.ne_of_val_ne <| by
-      have := Schoolbook.registers_bounds ha
-      have := Schoolbook.registers_bounds (List.mem_of_mem_take hb)
-      omega⟩
-  have hnd_uqv : (dmUBuf m n ++ (divModQuot m n).take (m - k + 1) ++ (dmVBuf m n).take k).Nodup :=
-    List.nodup_append.mpr ⟨hnd_uq, hnd_v, fun a ha b hb => Fin.ne_of_val_ne <| by
-      have := Schoolbook.registers_bounds (List.mem_of_mem_take hb)
-      rcases List.mem_append.mp ha with ha | ha
-      · have := Schoolbook.registers_bounds ha
-        omega
-      · have := Schoolbook.registers_bounds (List.mem_of_mem_take ha)
-        omega⟩
-  have hnd_uqvp : (dmUBuf m n ++ (divModQuot m n).take (m - k + 1) ++ (dmVBuf m n).take k ++
-      (dmProd m n).take (k + 1)).Nodup :=
-    List.nodup_append.mpr ⟨hnd_uqv, hnd_p, fun a ha b hb => Fin.ne_of_val_ne <| by
-      have := Schoolbook.registers_bounds (List.mem_of_mem_take hb)
-      rcases List.mem_append.mp ha with ha | ha
-      · rcases List.mem_append.mp ha with ha | ha
-        · have := Schoolbook.registers_bounds ha
-          omega
-        · have := Schoolbook.registers_bounds (List.mem_of_mem_take ha)
-          omega
-      · have := Schoolbook.registers_bounds (List.mem_of_mem_take ha)
-        omega⟩
-  have hnd_ctrl : ([dmQHat m n, dmFlag m n, dmOne m n] : List (Fin (divModRegs m n))).Nodup :=
-    List.nodup_cons.mpr ⟨by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
-        exact ⟨Fin.ne_of_val_ne (by dsimp [dmQHat, dmFlag]; omega),
-          Fin.ne_of_val_ne (by dsimp [dmQHat, dmOne]; omega)⟩,
-      List.nodup_cons.mpr ⟨by
-        simp only [List.mem_singleton]
-        exact Fin.ne_of_val_ne (by dsimp [dmFlag, dmOne]; omega), List.nodup_singleton _⟩⟩
-  refine List.nodup_append.mpr ⟨hnd_uqvp, hnd_ctrl, fun a ha b hb => Fin.ne_of_val_ne <| ?_⟩
-  have hb' : 4 + 3 * m + 4 * n + 3 ≤ b.val := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
-    rcases hb with rfl | rfl | rfl <;> (dsimp [dmQHat, dmFlag, dmOne]; omega)
-  simp only [List.mem_append] at ha
-  rcases ha with ((ha | ha) | ha) | ha
+  have subNd {s l t : ℕ} (h : s + l ≤ 3 * m + 4 * n + 6) :
+      ((Schoolbook.registers s l h).take t).Nodup :=
+    (Schoolbook.nodup_registers s l h).sublist (List.take_sublist t _)
+  simp only [List.nodup_append, List.nodup_cons, List.nodup_nil, List.mem_append, List.mem_cons,
+    List.not_mem_nil, or_false, not_or, and_true, true_and, ne_eq, Fin.ext_iff,
+    Schoolbook.nodup_registers, subNd]
+  refine ⟨⟨⟨fun a ha b hb => ?_, fun a ha b hb => ?_⟩, fun a ha b hb => ?_⟩,
+    by simp, fun a ha b hb => ?_⟩
   · have := Schoolbook.registers_bounds ha
+    have := mem_take_slice hb
     omega
-  · have := Schoolbook.registers_bounds (List.mem_of_mem_take ha)
-    omega
-  · have := Schoolbook.registers_bounds (List.mem_of_mem_take ha)
-    omega
-  · have := Schoolbook.registers_bounds (List.mem_of_mem_take ha)
-    omega
+  · have := mem_take_slice hb
+    rcases ha with ha | ha
+    · have := Schoolbook.registers_bounds ha
+      omega
+    · have := mem_take_slice ha
+      omega
+  · have := mem_take_slice hb
+    rcases ha with (ha | ha) | ha
+    · have := Schoolbook.registers_bounds ha
+      omega
+    · have := mem_take_slice ha
+      omega
+    · have := mem_take_slice ha
+      omega
+  · have hb' : 4 + 3 * m + 4 * n + 3 ≤ b.val := by omega
+    rcases ha with ((ha | ha) | ha) | ha
+    · have := Schoolbook.registers_bounds ha
+      omega
+    · have := mem_take_slice ha
+      omega
+    · have := mem_take_slice ha
+      omega
+    · have := mem_take_slice ha
+      omega
 
 private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (hkn : k ≤ n)
     (x : Data (divModRegs m n)) (hbase : x.regs base = radix w) (hone : x.regs (dmOne m n) = 1)
@@ -2989,38 +2707,40 @@ private theorem exec_divNormUnnorm {w m n k : ℕ} (hkn : k ≤ n)
   intro rem
   set count := m - k + 1
   set q := divModQuot m n
-  have hs₆z_d {i : Fin (divModRegs m n)} (hi : IsDigit i) :
-      (s₆.set zero (s₆.regs (dmS m n))).regs i = s₆.regs i :=
-    Function.update_of_ne (digit_ne hi).2.2.2 _ _
-  obtain ⟨s₇, hs₇, hs₇r, hs₇c, hs₇eq, hf₇⟩ := exec_divScalarDigits (w := w) ((dmUBuf m n).take k)
-    (rem.take k) (by simp [rem, dmUBuf, Schoolbook.registers, hkn])
-    (fun i hi => slice_isDigit _ i (List.mem_of_mem_take hi))
-    (fun i hi => slice_isDigit _ i (List.mem_of_mem_take hi))
-    ((Schoolbook.nodup_registers _ _ _).sublist (List.take_sublist _ _))
-    (fun i hi hj => slice_disjoint (Or.inl (by omega))
-      (List.mem_of_mem_take hi) (List.mem_of_mem_take hj))
-    (s₆.set zero (s₆.regs (dmS m n)))
-    (by rw [Data.set_regs, Function.update_of_ne base_ne_zero, hbase])
-    (by rw [Data.set_regs, Function.update_self, hs]; exact hs_pos)
-    (by rw [Data.set_regs, Function.update_self, hs]; exact hs_lt.le)
-    (fun i hi => by rw [hs₆z_d (slice_isDigit _ i (List.mem_of_mem_take hi))]; exact hu i hi)
   have hrem_split := List.take_append_drop k rem
+  have hq_split := List.take_append_drop count q
   have hrem_nd := List.nodup_append.mp (show (rem.take k ++ rem.drop k).Nodup by
     rw [hrem_split]
     exact Schoolbook.nodup_registers (r := 3 * m + 4 * n + 6) (2 * m + n) n (by omega))
-  obtain ⟨y, hy, hy0, hmy, hf₈⟩ := exec_clearCode (w := w) (rem.drop k) hrem_nd.2.1 s₇
+  refine WP.exists_execWithin ?_
+  wram_exec
+  refine WP.name fun sz hsz => ?_
+  have hfz : Frame s₆ sz [zero] := hsz ▸ frame_set_mem s₆ _
+  have hsz_u : ∀ i ∈ (dmUBuf m n).take k, sz.regs i = s₆.regs i := fun i hi =>
+    hfz.digit_regs (slice_isDigit _ i (List.mem_of_mem_take hi))
+      (by simp [(digit_ne (slice_isDigit _ i (List.mem_of_mem_take hi))).2.2.2])
+  have hsz0 : sz.regs zero = s := by
+    rw [hsz]
+    wram_simp [hs]
+  wram_call (exec_divScalarDigits (w := w) ((dmUBuf m n).take k) (rem.take k)
+    (by simp [rem, dmUBuf, Schoolbook.registers, hkn])
+    (fun i hi => slice_isDigit _ i (List.mem_of_mem_take hi))
+    (fun i hi => slice_isDigit _ i (List.mem_of_mem_take hi)) hrem_nd.1
+    (fun i hi hj => slice_disjoint (Or.inl (by omega))
+      (List.mem_of_mem_take hi) (List.mem_of_mem_take hj))
+    sz (by rw [hsz]; wram_simp [hbase]) (hsz0 ▸ hs_pos) (hsz0 ▸ hs_lt.le)
+    (fun i hi => hsz_u i hi ▸ hu i hi)) with s₇ ⟨hs₇r, hs₇c, hs₇eq, hf₇⟩
+  wram_call (exec_clearCode (w := w) (rem.drop k) hrem_nd.2.1 s₇) with y ⟨hy0, hmy, hf₈⟩
   have hy_keep : ∀ i, IsDigit i → i ∉ rem → y.regs i = s₆.regs i := fun i hid hni => by
     rw [← hrem_split, List.mem_append, not_or] at hni
-    exact (hf₈ i hni.2).trans ((hf₇.digit_regs hid hni.1).trans (hs₆z_d hid))
+    exact (hf₈ i hni.2).trans ((hf₇.digit_regs hid hni.1).trans
+      (hfz.digit_regs hid (by simp [(digit_ne hid).2.2.2])))
   have hy_q : ∀ i ∈ q, y.regs i = s₆.regs i := fun i hi =>
     hy_keep i (slice_isDigit _ i hi) fun h => slice_disjoint (Or.inl (by omega)) hi h
   have hy_rem_lo : ∀ i ∈ rem.take k, y.regs i = s₇.regs i := fun i hi =>
     hf₈ i fun hd => hrem_nd.2.2 i hi i hd rfl
-  rw [value_congr fun i hi => hs₆z_d (slice_isDigit _ i (List.mem_of_mem_take hi))] at hs₇eq
-  have hz_s : (s₆.set zero (s₆.regs (dmS m n))).regs zero = s := by
-    rw [Data.set_regs, Function.update_self, hs]
-  rw [hz_s] at hs₇c hs₇eq
-  have hq_split := List.take_append_drop count q
+  rw [value_congr hsz_u, hsz0] at hs₇eq
+  rw [hsz0] at hs₇c
   have hy_rem_val : value (radix w) y rem = value (radix w) s₇ (rem.take k) := by
     conv_lhs => rw [← hrem_split]
     rw [value_append, value_congr hy_rem_lo, value_eq_zero_of_forall hy0, mul_zero, add_zero]
@@ -3030,39 +2750,29 @@ private theorem exec_divNormUnnorm {w m n k : ℕ} (hkn : k ≤ n)
       value_eq_zero_of_forall fun i hi => (hy_q i (List.mem_of_mem_drop hi)).trans (hq_hi i hi),
       mul_zero, add_zero]
   have hc_zero : s₇.regs carry = 0 := by
-    have hqle : value (radix w) s₆ (q.take count) * vVal ≤ uVal :=
-      Nat.le_of_mul_le_mul_left (by rw [← Nat.mul_left_comm]; omega) hs_pos
     have hdvd : s ∣ value (radix w) s₆ ((dmUBuf m n).take k) :=
       ⟨uVal - value (radix w) s₆ (q.take count) * vVal,
         by rw [Nat.mul_sub, Nat.mul_left_comm]; omega⟩
     have hmod := congrArg (· % s) hs₇eq
-    rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hs₇c,
+    rwa [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hs₇c,
       Nat.dvd_iff_mod_eq_zero.mp hdvd] at hmod
-    exact hmod
   have hrem_scaled : value (radix w) y rem * s = value (radix w) s₆ ((dmUBuf m n).take k) := by
-    rw [hc_zero, add_zero] at hs₇eq
-    rw [hy_rem_val]
-    exact hs₇eq
+    rw [hy_rem_val, ← hs₇eq, hc_zero, add_zero]
   have hrem_lt' : value (radix w) y rem < vVal :=
     Nat.lt_of_mul_lt_mul_right (by rw [hrem_scaled, Nat.mul_comm]; exact hrem_lt)
   have ⟨hq_res, hrem_res⟩ : uVal / vVal = value (radix w) y q ∧
       uVal % vVal = value (radix w) y rem :=
     (Nat.div_mod_unique (Nat.zero_lt_of_lt hrem_lt')).mpr
-    ⟨Nat.eq_of_mul_eq_mul_left hs_pos (by
-      rw [Nat.mul_add, Nat.mul_comm s (value (radix w) y rem), hrem_scaled,
-        Nat.mul_comm vVal, Nat.mul_left_comm, hy_q_val]
-      exact heq), hrem_lt'⟩
-  refine ⟨y, (ExecWithin.copy.seq (hs₇.seq hy)).mono
-      (by simp [rem, dmUBuf, Schoolbook.registers, hkn]; omega),
-    fun i hi => by
-      rw [hy_q i hi]
-      rw [← hq_split, List.mem_append] at hi
-      exact hi.elim (hq_lo i) fun h => by rw [hq_hi i h]; exact Nat.two_pow_pos _,
-    fun i hi => by
-      rw [← hrem_split, List.mem_append] at hi
-      exact hi.elim (fun h => by rw [hy_rem_lo i h]; exact hs₇r i h)
-        fun h => by rw [hy0 i h]; exact Nat.two_pow_pos _,
-    hq_res.symm, hrem_res.symm, hmy.trans hf₇.1, hy_keep⟩
+      ⟨Nat.eq_of_mul_eq_mul_left hs_pos (by
+        rw [Nat.mul_add, Nat.mul_comm s (value (radix w) y rem), hrem_scaled,
+          Nat.mul_comm vVal, Nat.mul_left_comm, hy_q_val]
+        exact heq), hrem_lt'⟩
+  refine ⟨by simp [rem, dmUBuf, Schoolbook.registers, hkn]; omega,
+    fun i hi => (List.mem_append.mp (by rwa [hq_split])).elim
+      (fun h => hy_q i hi ▸ hq_lo i h) (fun h => (hy_q i hi).trans (hq_hi i h) ▸ Nat.two_pow_pos _),
+    fun i hi => (List.mem_append.mp (by rwa [hrem_split])).elim
+      (fun h => hy_rem_lo i h ▸ hs₇r i h) (fun h => hy0 i h ▸ Nat.two_pow_pos _),
+    hq_res.symm, hrem_res.symm, hmy.trans (hf₇.1.trans hfz.1), hy_keep⟩
 
 private theorem divNorm_top_lt {w m n k s : ℕ} (hk : 2 ≤ k) (hkn : k ≤ n) (hkm : k ≤ m)
     (hs_pos : 0 < s) (x s₅ : Data (divModRegs m n))
@@ -3145,85 +2855,86 @@ private theorem exec_divNormCode {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (
   set s := radix w / (x.regs vTop + 1)
   obtain ⟨hs_pos, hs_lt, _, _⟩ :=
     norm_scale_bounds hw (Nat.pos_of_ne_zero htop_ne) (hv vTop (List.getElem_mem _))
-  obtain ⟨s₃, hs₃, hs₃v', hs₃v'_val, hv'_norm, hs₃s, hs₃b, hf₁₃⟩ :=
-    exec_divNormScaleV hw hk hkn x hbase hone hv hv_eq htop_ne
+  refine WP.exists_execWithin ?_
+  dsimp only [divNormCode]
+  wram_call (exec_divNormScaleV hw hk hkn x hbase hone hv hv_eq htop_ne) with
+    s₃ ⟨hs₃v', hs₃v'_val, hv'_norm, hs₃s, hs₃b, hf₁₃⟩
+  have hbn45 {d : Fin (divModRegs m n)} (hd : d ∈ uBuf ++ q.drop count) :
+      4 + m + n ≤ d.val ∧ d.val < 4 + 3 * m + 2 * n + 1 := by
+    rcases List.mem_append.mp hd with h | h
+    · have := Schoolbook.registers_bounds h
+      omega
+    · have := mem_drop_slice h
+      omega
   have hs₃_in : ∀ i ∈ u ++ divModDivisor m n, s₃.regs i = x.regs i := fun i hi =>
-    dm_keep_in hf₁₃ (fun d hd => (List.mem_cons.mp hd).elim
-      (fun h => by rw [h]; dsimp [dmS]; omega)
-      (fun h => by have := Schoolbook.registers_bounds (List.mem_of_mem_take h); omega)) hi
-  obtain ⟨s₅, hs₅, hs₅u, hs₅u_val, hs₅q0, hs₅b, hf₄₅⟩ :=
-    exec_divNormScaleU (k := k) (by omega) s hs_lt s₃
-    hs₃b hs₃s (fun i hi => hs₃_in i (List.mem_append_left _ hi) ▸ hu i hi)
+    dm_keep_in hf₁₃ (fun d hd => by
+      rcases List.mem_cons.mp hd with rfl | h
+      · dsimp [dmS]
+        omega
+      · have := mem_take_slice h
+        omega) hi
+  wram_call (exec_divNormScaleU (k := k) (by omega) s hs_lt s₃ hs₃b hs₃s
+    (fun i hi => hs₃_in i (List.mem_append_left _ hi) ▸ hu i hi)) with
+    s₅ ⟨hs₅u, hs₅u_val, hs₅q0, hs₅b, hf₄₅⟩
   rw [value_congr fun i hi => hs₃_in i (List.mem_append_left _ hi)] at hs₅u_val
-  have hs₅_v' : ∀ i ∈ v', s₅.regs i = s₃.regs i := fun i hi =>
-    hf₄₅.digit_regs (slice_isDigit _ i (List.mem_of_mem_take hi)) fun hm => by
-      have := Schoolbook.registers_bounds (List.mem_of_mem_take hi)
-      rcases List.mem_append.mp hm with hm | hm
-      · have := Schoolbook.registers_bounds hm
-        omega
-      · have := Schoolbook.registers_bounds (List.mem_of_mem_drop hm)
-        omega
-  have hs₅_ctrl {r₀ : Fin (divModRegs m n)} (hr₀ : 4 + 3 * m + 4 * n + 2 ≤ r₀.val) :
-      s₅.regs r₀ = s₃.regs r₀ :=
+  have hkeep45 {i : Fin (divModRegs m n)} (hi : 4 + 3 * m + 2 * n + 1 ≤ i.val) :
+      s₅.regs i = s₃.regs i :=
     hf₄₅.digit_regs (by dsimp [IsDigit]; omega) fun hm => by
-      rcases List.mem_append.mp hm with hm | hm
-      · have := Schoolbook.registers_bounds hm
-        omega
-      · have := Schoolbook.registers_bounds (List.mem_of_mem_drop hm)
-        omega
+      have := hbn45 hm
+      omega
+  have hs₅_v' : ∀ i ∈ v', s₅.regs i = s₃.regs i := fun i hi =>
+    hkeep45 (by have := (mem_take_slice hi).1; omega)
   have hs₅_one : s₅.regs (dmOne m n) = 1 :=
-    (hs₅_ctrl (by dsimp [dmOne]; omega)).trans <|
+    (hkeep45 (by dsimp [dmOne]; omega)).trans <|
       (hf₁₃.digit_regs (by dsimp [IsDigit, dmOne]; omega) fun hm => by
         rcases List.mem_cons.mp hm with h | h
         · exact Fin.ne_of_val_ne (by dsimp [dmOne, dmS]; omega) h
-        · have := Schoolbook.registers_bounds (List.mem_of_mem_take h)
+        · have := mem_take_slice h
           dsimp [dmOne] at this
           omega).trans hone
   have htop_lt : value (radix w) s₅ (uBuf.drop count) < value (radix w) s₅ v' := by
     rw [value_congr hs₅_v', hs₃v'_val]
     exact divNorm_top_lt hk hkn hkm hs_pos x s₅ hu hv hv_eq htop_ne hs₅u_val
-  have hloop_d := divNorm_loop_isDigit (m := m) (n := n) hkn
-  obtain ⟨s₆, hs₆, hs₆u, hs₆q, hs₆rem_lt, hs₆eq, hs₆_b, hm₆, hf₆⟩ := exec_divLoop hw hk v' prodLo
-    prodHi (dmQHat m n) (dmFlag m n) (dmOne m n) uBuf (q.take count)
-    (by simp [uBuf, Schoolbook.registers, count]; omega)
+  wram_call (exec_divLoop hw hk v' prodLo prodHi (dmQHat m n) (dmFlag m n) (dmOne m n) uBuf
+    (q.take count) (by simp [uBuf, Schoolbook.registers, count]; omega)
     (by simp [q, Schoolbook.registers, count]; omega)
     (by simp [v', dmVBuf, Schoolbook.registers, hkn])
-    (by simp [prodLo, dmProd, Schoolbook.registers]; omega) hloop_d (divNorm_loop_nodup hkn) s₅
-    hs₅b hs₅_one hs₅u (fun i hi => hs₅_v' i hi ▸ hs₃v' i hi)
-    (by rw [hs₅_v' _ (List.getElem_mem _)]; exact hv'_norm) htop_lt
+    (by simp [prodLo, dmProd, Schoolbook.registers]; omega) (divNorm_loop_isDigit hkn)
+    (divNorm_loop_nodup hkn) s₅ hs₅b hs₅_one hs₅u (fun i hi => hs₅_v' i hi ▸ hs₃v' i hi)
+    (by rw [hs₅_v' _ (List.getElem_mem _)]; exact hv'_norm) htop_lt) with
+    s₆ ⟨hs₆u, hs₆q, hs₆rem_lt, hs₆eq, hs₆_b, hm₆, hf₆⟩
   have hs₆_s : s₆.regs (dmS m n) = s :=
     (hf₆ _ (by dsimp [IsDigit, dmS]; omega) (divNorm_not_loop hkn (Or.inr rfl))).trans
-      ((hs₅_ctrl (by dsimp [dmS]; omega)).trans hs₃s)
+      ((hkeep45 (by dsimp [dmS]; omega)).trans hs₃s)
   have hs₆_qhi : ∀ i ∈ q.drop count, s₆.regs i = 0 := fun i hi => by
-    have hq_split := List.take_append_drop count q
     have hqnd := List.nodup_append.mp (show (q.take count ++ q.drop count).Nodup by
-      rw [hq_split]
+      rw [List.take_append_drop]
       exact Schoolbook.nodup_registers (r := 3 * m + 4 * n + 6) (m + n) m (by omega))
-    have bq := Schoolbook.registers_bounds (List.mem_of_mem_drop hi)
+    have bq := mem_drop_slice hi
     refine (hf₆ i (slice_isDigit _ i (List.mem_of_mem_drop hi)) ?_).trans (hs₅q0 i hi)
     rw [dmProd_take_append m n k hkn]
     simp only [List.mem_cons, List.mem_append, not_or]
-    exact ⟨Fin.ne_of_val_ne (by dsimp [dmQHat]; omega), Fin.ne_of_val_ne (by dsimp [dmFlag]; omega),
-      ⟨fun h => by have := Schoolbook.registers_bounds h; omega,
-       fun h => hqnd.2.2 i h i hi rfl⟩,
-      fun h => by have := Schoolbook.registers_bounds (List.mem_of_mem_take h); omega⟩
+    refine ⟨Fin.ne_of_val_ne (by dsimp [dmQHat]; omega),
+      Fin.ne_of_val_ne (by dsimp [dmFlag]; omega),
+      ⟨fun h => ?_, fun h => hqnd.2.2 i h i hi rfl⟩, fun h => ?_⟩
+    · have := Schoolbook.registers_bounds h
+      omega
+    · have := mem_take_slice h
+      omega
   rw [value_congr hs₅_v', hs₃v'_val] at hs₆rem_lt hs₆eq
-  rw [hs₅u_val] at hs₆eq
-  obtain ⟨y, hy, hyq, hyr, hqv, hrv, hmy, hy_keep⟩ := exec_divNormUnnorm hkn s
-    (value (radix w) x u) (value (radix w) x (divModDivisor m n)) hs_pos hs_lt s₆ hs₆_b hs₆_s
-    hs₆u hs₆q hs₆_qhi hs₆rem_lt hs₆eq
-  refine ⟨y, (hs₃.seq (hs₅.seq (hs₆.seq hy))).mono ?_,
-    hyq, hyr, hqv, hrv, hmy.trans (hm₆.trans (hf₄₅.1.trans hf₁₃.1)), fun i hi => ?_⟩
-  · have hmul : count * (32 * k + 35) ≤ m * (32 * n + 35) :=
+  wram_call (exec_divNormUnnorm hkn s (value (radix w) x u)
+    (value (radix w) x (divModDivisor m n)) hs_pos hs_lt s₆ hs₆_b hs₆_s hs₆u hs₆q hs₆_qhi
+    hs₆rem_lt (hs₅u_val ▸ hs₆eq)) with y ⟨hyq, hyr, hqv, hrv, hmy, hy_keep⟩
+  refine ⟨?_, hyq, hyr, hqv, hrv, hmy.trans (hm₆.trans (hf₄₅.1.trans hf₁₃.1)), fun i hi => ?_⟩
+  · have hmul : (m - k + 1) * (32 * k + 35) ≤ m * (32 * n + 35) :=
       Nat.mul_le_mul (by omega) (by omega)
     nlinarith
-  have bi := dm_in_bounds hi
-  rw [hy_keep i bi.1 fun h => by have := Schoolbook.registers_bounds h; omega,
-    hf₆ i bi.1 (divNorm_not_loop hkn (Or.inl bi.2))]
-  exact (dm_keep_in hf₄₅ (fun d hd => (List.mem_append.mp hd).elim
-    (fun h => by have := Schoolbook.registers_bounds h; omega)
-    (fun h => by have := Schoolbook.registers_bounds (List.mem_of_mem_drop h); omega)) hi).trans
-    (hs₃_in i hi)
+  · have bi := dm_in_bounds hi
+    rw [hy_keep i bi.1 fun h => by
+        have := Schoolbook.registers_bounds h
+        omega,
+      hf₆ i bi.1 (divNorm_not_loop hkn (Or.inl bi.2))]
+    exact (dm_keep_in hf₄₅ (fun _ hd => (hbn45 hd).1) hi).trans (hs₃_in i hi)
 
 private theorem exec_divByOne {w m n : ℕ} (h1 : 1 ≤ n) (x : Data (divModRegs m n))
     (hbase : x.regs base = radix w) (hu : Bounded (radix w) x (divModDividend m n))
@@ -3792,14 +3503,20 @@ theorem ltCode_exec {w : ℕ} (d : ℕ) (x : Data (2 * d + 5))
 /-- Uniform runtime-width schoolbook multiplication reusing `Schoolbook.leftRegs`,
 `Schoolbook.rightRegs`, and `Schoolbook.outputRegs`. -/
 def mulCode (m n : ℕ) : Code .exact (2 * (m + n) + 4) :=
-  .seq setupCode
-    (.seq (clearCode (Schoolbook.lowRegs m n))
-      (mulRows (Schoolbook.leftRegs m n) (Schoolbook.rightRegs m n)
-        (Schoolbook.lowRegs m n) (Schoolbook.highRegs m n)))
+  if n = 0 then
+    clearCode (Schoolbook.outputRegs m n)
+  else
+    .seq setupCode
+      (.seq (clearCode (Schoolbook.lowRegs m n))
+        (mulRows (Schoolbook.leftRegs m n) (Schoolbook.rightRegs m n)
+          (Schoolbook.lowRegs m n) (Schoolbook.highRegs m n)))
 
 /-- `mulCode m n` uses only register instructions. -/
-theorem mulCode_isRegOnlyCode (m n : ℕ) : IsRegOnlyCode (mulCode m n) :=
-  ⟨isRegOnly_setupCode, isRegOnly_clearCode _, isRegOnly_mulRows _ _ _ _⟩
+theorem mulCode_isRegOnlyCode (m n : ℕ) : IsRegOnlyCode (mulCode m n) := by
+  unfold mulCode
+  split_ifs
+  · exact isRegOnly_clearCode _
+  · exact ⟨isRegOnly_setupCode, isRegOnly_clearCode _, isRegOnly_mulRows _ _ _ _⟩
 
 /-- Execute `m`-by-`n`-limb schoolbook multiplication in at most `m * (5 * n + 2) + n + 5` exact
 instructions for any `2 ≤ w`. -/
@@ -3812,45 +3529,53 @@ theorem mulCode_exec {w : ℕ} (hw : 2 ≤ w) (m n : ℕ) (x : Data (2 * (m + n)
         value (radix w) x (Schoolbook.leftRegs m n) * value (radix w) x (Schoolbook.rightRegs m n) ∧
       y.mem = x.mem ∧ ∀ i ∈ Schoolbook.leftRegs m n ++ Schoolbook.rightRegs m n,
         y.regs i = x.regs i := by
-  have hsplit : Schoolbook.lowRegs m n ++ Schoolbook.highRegs m n = Schoolbook.outputRegs m n :=
-    List.take_append_drop _ _
-  have hnd : (Schoolbook.lowRegs m n ++ Schoolbook.highRegs m n).Nodup :=
-    hsplit ▸ Schoolbook.nodup_registers _ _ _
   have hdis : List.Disjoint (Schoolbook.outputRegs m n)
       (Schoolbook.leftRegs m n ++ Schoolbook.rightRegs m n) :=
     List.disjoint_append_right.mpr
       ⟨slice_disjoint (Or.inr (by omega)), slice_disjoint (Or.inr (by omega))⟩
-  obtain ⟨u, hu, hub, _, _, hum, huf⟩ := exec_setupCode hw x
-  obtain ⟨z, hz, hz0, hzm, hzf⟩ := exec_clearCode (w := w) (Schoolbook.lowRegs m n)
-    (List.nodup_append.mp hnd).1 u
-  have hzin : ∀ i ∈ Schoolbook.leftRegs m n ++ Schoolbook.rightRegs m n, z.regs i = x.regs i := by
-    intro i hi
-    have hd : IsDigit i := by
-      rcases List.mem_append.mp hi with hi | hi <;> exact slice_isDigit _ i hi
-    exact (hzf i fun hm => hdis (hsplit ▸ List.mem_append_left _ hm) hi).trans (huf i hd)
-  obtain ⟨y, hy, hyb, hyv, hyf⟩ := exec_mulRows (w := w)
-    (Schoolbook.leftRegs m n) (Schoolbook.rightRegs m n)
+  unfold mulCode
+  split_ifs with hn0
+  · subst hn0
+    obtain ⟨y, hy, hy0, hym, hyf⟩ :=
+      exec_clearCode (w := w) (Schoolbook.outputRegs m 0) (Schoolbook.nodup_registers _ _ _) x
+    exact ⟨y, hy.mono (by simp [Schoolbook.outputRegs, Schoolbook.registers]; omega),
+      bounded_zero_of_forall (Nat.two_pow_pos _) hy0,
+      by rw [value_eq_zero_of_forall hy0]; simp [Schoolbook.rightRegs, Schoolbook.registers, value],
+      hym, fun i hi => hyf i fun hm => hdis hm hi⟩
+  have hsplit : Schoolbook.lowRegs m n ++ Schoolbook.highRegs m n = Schoolbook.outputRegs m n :=
+    List.take_append_drop _ _
+  have hnd : (Schoolbook.lowRegs m n ++ Schoolbook.highRegs m n).Nodup :=
+    hsplit ▸ Schoolbook.nodup_registers _ _ _
+  refine WP.exists_execWithin ?_
+  wram_call (exec_setupCode hw x) with u ⟨hub, _, _, hum, huf⟩
+  wram_call (exec_clearCode (w := w) (Schoolbook.lowRegs m n) (List.nodup_append.mp hnd).1 u) with
+    z ⟨hz0, hzm, hzf⟩
+  have hzin : ∀ i ∈ Schoolbook.leftRegs m n ++ Schoolbook.rightRegs m n, z.regs i = x.regs i :=
+    fun i hi => (hzf i fun hm => hdis (hsplit ▸ List.mem_append_left _ hm) hi).trans
+      (huf i ((List.mem_append.mp hi).elim (slice_isDigit _ i) (slice_isDigit _ i)))
+  wram_call (exec_mulRows (w := w) (Schoolbook.leftRegs m n) (Schoolbook.rightRegs m n)
     (Schoolbook.lowRegs m n) (Schoolbook.highRegs m n)
-    (by
-      simp [Schoolbook.rightRegs, Schoolbook.lowRegs, Schoolbook.outputRegs, Schoolbook.registers])
-    (by
-      simp [Schoolbook.leftRegs, Schoolbook.highRegs, Schoolbook.outputRegs, Schoolbook.registers])
+    (by simp [Schoolbook.rightRegs, Schoolbook.registers, hn0])
+    (by simp [Schoolbook.rightRegs, Schoolbook.lowRegs, Schoolbook.outputRegs,
+      Schoolbook.registers])
+    (by simp [Schoolbook.leftRegs, Schoolbook.highRegs, Schoolbook.outputRegs,
+      Schoolbook.registers])
     (slice_isDigit _) (slice_isDigit _) (hsplit ▸ slice_isDigit _) hnd (hsplit ▸ hdis) z
     ((hzf base fun hm =>
       (digit_ne (slice_isDigit _ base (hsplit ▸ List.mem_append_left _ hm))).2.2.1 rfl).trans hub)
     (fun i hi => hzin i (List.mem_append_left _ hi) ▸ ha i hi)
     (fun i hi => hzin i (List.mem_append_right _ hi) ▸ hb i hi)
-    (bounded_zero_of_forall (β := radix w) (Nat.two_pow_pos _) hz0)
+    (bounded_zero_of_forall (β := radix w) (Nat.two_pow_pos _) hz0)) with y ⟨hyb, hyv, hyf⟩
   rw [hsplit] at hyb hyv hyf
   rw [value_eq_zero_of_forall hz0, zero_add,
     value_congr fun i hi => hzin i (List.mem_append_left _ hi),
     value_congr fun i hi => hzin i (List.mem_append_right _ hi)] at hyv
-  refine ⟨y, (hu.seq (hz.seq hy)).mono
-      (by simp [Schoolbook.leftRegs, Schoolbook.rightRegs, Schoolbook.lowRegs,
-        Schoolbook.outputRegs, Schoolbook.registers]; omega),
-    hyb, hyv, hyf.1.trans (hzm.trans hum), fun i hi => ?_⟩
-  have hd : IsDigit i := by rcases List.mem_append.mp hi with hi | hi <;> exact slice_isDigit _ i hi
-  exact (hyf.digit_regs hd fun hm => hdis hm hi).trans (hzin i hi)
+  exact ⟨by
+      simp [Schoolbook.leftRegs, Schoolbook.rightRegs, Schoolbook.lowRegs, Schoolbook.outputRegs,
+        Schoolbook.registers],
+    hyb, hyv, hyf.1.trans (hzm.trans hum), fun i hi =>
+      (hyf.digit_regs ((List.mem_append.mp hi).elim (slice_isDigit _ i) (slice_isDigit _ i))
+        fun hm => hdis hm hi).trans (hzin i hi)⟩
 
 /-! ### Limbwise bitwise operations (`3 * d + 4` registers) -/
 

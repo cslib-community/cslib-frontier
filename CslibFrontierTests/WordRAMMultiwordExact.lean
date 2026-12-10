@@ -7,8 +7,8 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.WordRAM.Multiword.Exact
-public import CslibFrontier.Computability.WordRAM.MapOp
+import CslibFrontier.Computability.WordRAM.Multiword.Exact
+import CslibFrontier.Computability.WordRAM.MapOp
 
 /-!
 # Plain-import module client for runtime-width exact multiword arithmetic
@@ -18,6 +18,8 @@ arbitrary memory frontier via `ExecBounded.of_execWithin_regOnly`, and transport
 `Basis.Simulates.exactStandard` all twelve unexposed `*Code` definitions of
 `Cslib.WordRAM.Multiword.Exact` solely through their public layout abbreviations and specs.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.WordRAMMultiwordExact
 
@@ -135,7 +137,7 @@ example {w L d : ℕ} (hw : 2 ≤ w) (x : Data (d + 6))
     Basis.Simulates.exactStandard, hval⟩
 
 /-- Lifting to any frontier `L` and transport along `Basis.Simulates.exactStandard`. -/
-public theorem divMod_exactStandard_transport {w L m n : ℕ} (hw : 2 ≤ w) (x : Data (divModRegs m n))
+example {w L m n : ℕ} (hw : 2 ≤ w) (x : Data (divModRegs m n))
     (hu : Bounded (radix w) x (divModDividend m n))
     (hv : Bounded (radix w) x (divModDivisor m n))
     (hv_pos : 0 < value (radix w) x (divModDivisor m n)) :
