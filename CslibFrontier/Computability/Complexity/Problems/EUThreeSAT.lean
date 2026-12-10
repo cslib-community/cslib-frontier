@@ -79,7 +79,7 @@ theorem isVerifier : IsVerifier encCNF Polynomial.X verifier EUThreeSAT := by
 
 /-- EU3SAT belongs to NP under the ordinary binary formula encoding. -/
 theorem mem_NP : EUThreeSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, by fun_prop [verifier], isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, by fun_prop [verifier], isVerifier⟩
 
 /-- Read a literal position, supplying a fixed value outside the clause. -/
 theorem computableInPolyTime_literalAt (i : ℕ) :

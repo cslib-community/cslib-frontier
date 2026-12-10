@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalLocalEmission
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
 

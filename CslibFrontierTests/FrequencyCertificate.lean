@@ -194,4 +194,11 @@ example : lc.pointOk ⟨0, some 2⟩ 1 = false := by decide +kernel
 example : lc.gainLeVerdict 0 0 ⟨0, some 2⟩ 1000000 = .violated (8585638551 / 8589934592) := by
   decide +kernel
 
+/-! ### Even/odd alternating-sign extraction -/
+
+example : evenOdd [] = ([], []) := by decide +kernel
+example : evenOdd [0] = ([], []) := by decide +kernel
+example : evenOdd [1, 2, 3, 4, 5, 6] = ([1, -3, 5], [2, -4, 6]) := by decide +kernel
+example : evenOdd [1, 0, -2, 0, 0, 0] = ([1, 2], []) := by decide +kernel
+
 end CslibFrontierTests.FrequencyCertificate

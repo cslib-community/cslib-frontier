@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Convex.Segment
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
-import CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection
 import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Order.Interval.Set.Infinite

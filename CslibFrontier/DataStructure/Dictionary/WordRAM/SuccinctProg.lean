@@ -706,12 +706,17 @@ unfolding, so that it never evaluates the programs inside `clientResult`. -/
 scoped macro "dictSide" : tactic =>
   `(tactic| first
     | with_reducible assumption
+    | with_reducible exact fits_const_of_dictEnv (c := 0) ‹_› (Nat.zero_le 24)
+    | with_reducible exact fits_const_of_dictEnv (c := 1) ‹_› (by decide)
+    | with_reducible exact fits_const_of_dictEnv (c := 2) ‹_› (by decide)
+    | with_reducible exact fits_const_of_dictEnv (c := 3) ‹_› (by decide)
+    | with_reducible exact fits_const_of_dictEnv (c := 4) ‹_› (by decide)
     | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ‹_›)
     | with_reducible exact fits_of_le_max_n_one ‹_› hw hnU hU (le_trans ‹_› (Nat.le_max_left _ 1))
-    | exact fits_const_of_dictEnv ‹_› (by omega)
     | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
     | (refine fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ?_)
-       apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption))
+       apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
+    | exact fits_const_of_dictEnv ‹_› (by omega))
 
 theorem slabSize_le_max_n_one (n_max : ℕ) : slabSize n_max ≤ max n_max 1 := by
   rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos

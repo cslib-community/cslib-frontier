@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Width
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Quantitative saving for actual native queried products
@@ -68,18 +69,13 @@ public theorem thin_timeBound_sparse (m N : ℕ) (qs : List (Fin N × Fin N))
   have hW : qs.toFinset.card * 2 ^ m ≤ N ^ 2 :=
     (Nat.mul_le_mul_right _ (List.toFinset_card_le qs)).trans hQ
   have hQ' : (qs.length : ℝ) * (2 : ℝ) ^ m ≤ (N : ℝ) ^ 2 := by exact_mod_cast hQ
-  have hp : (2 : ℝ) ^ ((m : ℝ) / 9) ≤ (2 : ℝ) ^ m := by
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (by have := Nat.cast_nonneg (α := ℝ) m; linarith)
   have hlen : (qs.length : ℝ) ≤ (D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2 := by
-    rw [← saving_eq_D_rpow]
-    calc (qs.length : ℝ) = saving m * (qs.length * (2 : ℝ) ^ ((m : ℝ) / 9)) := by
-          rw [mul_left_comm, saving_mul_two_rpow, mul_one]
-      _ ≤ saving m * (qs.length * (2 : ℝ) ^ m) :=
-        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hp (Nat.cast_nonneg _))
-          (saving_pos m).le
-      _ ≤ saving m * (N : ℝ) ^ 2 := mul_le_mul_of_nonneg_left hQ' (saving_pos m).le
+    rcases Nat.eq_zero_or_pos qs.length with h0 | hq0
+    · rw [h0, Nat.cast_zero]
+      positivity
+    · have hN0 : (0 : ℝ) < N := Nat.cast_pos.2 (lt_of_lt_of_le (by rw [D]; positivity) hN)
+      rw [D]
+      real_log [hQ', (Nat.cast_nonneg m : (0 : ℝ) ≤ m)]
   have h := thin_timeBound m N qs hN hW
   have hfinal : ((timeBound (show m ≤ 19 * m by omega) qs + 1 : ℕ) : ℝ) ≤
       4325376 * ((19 * m + 1 : ℕ) : ℝ) *
