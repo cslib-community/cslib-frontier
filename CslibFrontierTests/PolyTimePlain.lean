@@ -4,13 +4,20 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
+import Mathlib.Basic.NNReal.Basic
 
 /-! Plain polynomial time, `P` and `NP` against upstream plain machines, in both directions:
 upstream
@@ -18,6 +25,8 @@ machines with no tidiness or space guarantees give library certificates, and lib
 including the verifier for SAT, give upstream machines within polynomial time and space. The plain
 predicate `Turing.MultiTapeTM.ComputableInPolyTime` is proved by `fun_prop` and `polytime` from
 plain hypotheses, with the limits of `fun_prop` tested below. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.PolyTimePlain
 
@@ -72,15 +81,6 @@ example :
   obtain ⟨c, h⟩ := exists_decidableInTimeAndSpace_single
   exact mem_P_of_decidableInTimeAndSpace (t := fun _ => c) (s := fun w => 2 ^ w.length)
     (by fun_prop) (h.mono (fun _ => le_rfl) (fun _ => Nat.zero_le _))
-
--- Forget an actual machine's restoration guarantee; only its time clock must be polynomial.
--- The workspace clock remains independent and need not be polynomial.
-example {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {f : α → β} {time : ℕ → ℕ} {space : α → ℕ}
-    (htime : PolynomiallyBounded time)
-    (h : ComputableTidilyInTimeAndSpace f input output
-      (fun a => time (input a).length) space) : ComputableInPolyTime f input output :=
-  h.computableInTimeAndSpace.computableInPolyTime htime
 
 /-! ### Plain polynomial time -/
 
@@ -162,3 +162,76 @@ example {α β γ : Type} {input : α ↪ List Bool} {middle : β ↪ List Bool}
   fun_prop
 
 end CslibFrontierTests.PolyTimePlain
+
+namespace CslibFrontierTests.PolyTimeOrdinaryClosure
+
+open Cslib Turing.MultiTapeTM
+open scoped NNReal
+
+private def tagged (p : List Bool × List Bool) : List Bool :=
+  p.2.foldl (fun state bit => p.1 ++ bit :: state) []
+
+private theorem tagged_growth (p : List Bool × List Bool) (state : List Bool) (bit : Bool) :
+    (p.1 ++ bit :: state).length ≤ state.length + (p.1.length + 1) := by
+  simp [Nat.add_left_comm]
+
+example : ComputableInPolyTime tagged (encProd encBits encBits) encBits := by
+  have hpoly : PolyBounded (fun p : List Bool × List Bool =>
+      (encProd encBits encBits p).length) (fun p => p.1.length + 1) :=
+    ComputableInPolyTime.polyBounded (input := encProd encBits encBits) (by fun_prop)
+  have hgrowth := tagged_growth
+  unfold tagged
+  polytime
+
+example : tagged ([true], [false, true]) = [true, true, true, false] := by decide
+
+-- Output degree seven does not become the runtime degree zero when lifting to plain search.
+example {α : Type} {input : α ↪ List Bool} (f : α → List Bool)
+    (hf : ComputableInDegree f input encBits 0 7) :
+    ComputableInPolyTime (fun x => true :: f x ++ [false]) input encBits := by
+  have hplain := hf.computableInPolyTime
+  fail_if_success (clear hf hplain; polytime)
+  polytime
+
+example (f : ℕ → ℕ) (hf : ComputableInPolyTime f encUnary encUnary)
+    (ε : ℕ → ℝ≥0) (hε : Cslib.Crypto.Negligible ε) :
+    Cslib.Crypto.Negligible (fun n => (f n : ℝ≥0) * ε n) := by
+  negligible
+
+-- Canonical ordinary operations remain exported; only actually removed names are forbidden.
+run_cmd do
+  let env ← Lean.getEnv
+  for name in [`Turing.MultiTapeTM.ComputableTidilyInPolyTime,
+      `Turing.MultiTapeTM.ComputableInPolyTime.of_tidy,
+      `Turing.MultiTapeTM.ComputableInPolyTime.tidy] do
+    if env.contains name then throwError "removed derived calculus survives: {name}"
+  for name in [`Turing.MultiTapeTM.ComputableInPolyTime.finite_cases,
+      `Turing.MultiTapeTM.ComputableInPolyTime.pi_apply,
+      `Turing.MultiTapeTM.ComputableInPolyTime.optionElimWithInput,
+      `Turing.MultiTapeTM.ComputableInPolyTime.iterate_spec,
+      `Turing.MultiTapeTM.ComputableInPolyTime.foldlWith_spec] do
+    unless env.contains name do throwError "ordinary provider missing: {name}"
+
+end CslibFrontierTests.PolyTimeOrdinaryClosure
+
+namespace CslibFrontierTests.PowModPlain
+
+open Turing.MultiTapeTM
+
+example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^ (p.2 + 1) % (2 * p.2 + 3))
+    (encProd encNat encNat) encNat :=
+  ComputableInPolyTime.binary_powMod (by fun_prop)
+    (ComputableInPolyTime.binary_add' (by fun_prop) (.const 1))
+    (ComputableInPolyTime.binary_add'
+      (ComputableInPolyTime.binary_mul' (.const 2) (by fun_prop)) (.const 3))
+    fun _ => Nat.succ_pos _
+
+example : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.2.2 p.1 p.2.1)
+    (encProd encNat (encProd encNat encNat)) encNat :=
+  computableInPolyTime_powMod (by fun_prop) (by fun_prop) (by fun_prop)
+
+example : powMod 0 7 5 = 1 := by decide +kernel
+example : powMod 1 7 0 = 0 := by decide +kernel
+example : powMod 13 7 5 = 11 := by decide +kernel
+
+end CslibFrontierTests.PowModPlain

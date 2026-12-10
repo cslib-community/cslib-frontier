@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (regression tests)
 
+import CslibFrontier.Computability.Circuit.Arithmetic.Permanent
+import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.BooleanSum
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Formula
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
+import CslibFrontier.Foundations.Data.Matrix.Permanent.TwoEntrySelector
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
@@ -175,3 +178,143 @@ example : ((!![2, 3; 5, 7] : Matrix (Fin 2) (Fin 2) ℕ).submatrix
   decide
 
 end CslibFrontierTests.PermanentFormulas
+
+namespace CslibFrontierTests.PermanentBooleanSum
+
+open Cslib Cslib.Circuits Cslib.Circuits.Arithmetic MvPolynomial
+
+private noncomputable def selectorPolynomial (K : Type*) [CommSemiring K] :
+    MvPolynomial (Fin (4 + 1)) K :=
+  projection ![Sum.inl 4, .inl 1, .inl 2, .inl 3] (genericMatrix K 2).permanent
+
+private theorem selector_map (K : Type*) :
+    (fun k : Fin 4 => (Sum.inl
+      (if k = finProdFinEquiv ((0 : Fin 2), (0 : Fin 2)) then Fin.natAdd 4 (0 : Fin 1)
+        else Fin.castAdd 1 k) : Fin 5 ⊕ K)) =
+      ![Sum.inl 4, .inl 1, .inl 2, .inl 3] := by
+  funext k
+  fin_cases k <;> rfl
+
+example : IsProjection (booleanSum 1 (selectorPolynomial ℚ)) (genericMatrix ℚ 3).permanent := by
+  have h := isProjection_booleanSum_entry_permanent (K := ℚ) (d := 2) 0 0 (1 / 2)
+    (by norm_num)
+  rw [selector_map] at h
+  exact h
+
+example : IsProjection (booleanSum 1 (selectorPolynomial (ZMod 3)))
+    (genericMatrix (ZMod 3) 3).permanent := by
+  have h := isProjection_booleanSum_entry_permanent (K := ZMod 3) (d := 2) 0 0 2 (by decide)
+  rw [selector_map] at h
+  exact h
+
+private theorem selectorPolynomial_eq (K : Type*) [CommSemiring K] :
+    selectorPolynomial K = X 4 * X 3 + X 1 * X 2 := by
+  unfold selectorPolynomial
+  rw [Matrix.permanent_succ_row_zero, Fin.sum_univ_two, Matrix.permanent_succ_row_zero,
+    Matrix.permanent_succ_row_zero, Fin.sum_univ_one, Fin.sum_univ_one]
+  simp [Matrix.permanent, genericMatrix, finProdFinEquiv]
+
+private theorem booleanSum_selectorPolynomial : booleanSum 1 (selectorPolynomial ℚ) =
+    2 * X 1 * X 2 + X 3 := by
+  rw [selectorPolynomial_eq, booleanSum,
+    ← (Equiv.funUnique (Fin 1) Bool).symm.sum_comp, Fintype.sum_bool]
+  have h2 (h : (2 : Fin 5) ≠ Fin.last 4) : Fin.castPred (2 : Fin 5) h = (2 : Fin 4) := rfl
+  have h3 (h : (3 : Fin 5) ≠ Fin.last 4) : Fin.castPred (3 : Fin 5) h = (3 : Fin 4) := rfl
+  norm_num [booleanAssignment, Fin.append, Fin.addCases, h2, h3]
+  ring
+
+example : aeval (![99, 3, 5, 7] : Fin 4 → ℚ)
+    (booleanSum 1 (selectorPolynomial ℚ)) = 37 := by
+  rw [booleanSum_selectorPolynomial]
+  norm_num
+
+example : booleanSum 1 (projection (fun _ : Fin 1 => (Sum.inl (1 : Fin 2) : Fin 2 ⊕ ℚ))
+    (genericMatrix ℚ 1).permanent) = 1 := by
+  rw [Matrix.permanent_unique, booleanSum,
+    ← (Equiv.funUnique (Fin 1) Bool).symm.sum_comp, Fintype.sum_bool]
+  norm_num [genericMatrix, booleanAssignment, Fin.append, Fin.addCases]
+
+example : ¬ ∃ half : ZMod 2, 2 * half = 1 := by
+  rintro ⟨half, hhalf⟩
+  have htwo : (2 : ZMod 2) = 0 := by decide
+  rw [htwo, zero_mul] at hhalf
+  exact zero_ne_one hhalf
+
+-- Simultaneous substitution on the diagonal sends b² + xy to 1 + 2xy.
+example : IsProjection (booleanSum 1 (projection
+    (![.inl 4, .inl 1, .inl 2, .inl 4] : Fin 4 → Fin 5 ⊕ ZMod 3)
+    (genericMatrix (ZMod 3) 2).permanent)) (genericMatrix (ZMod 3) 5).permanent := by
+  have h := isProjection_booleanSum_twoEntries_permanent (S := ZMod 3) (d := 2)
+    (0, 0) (1, 1) (by decide) 2 (by decide)
+  convert h using 4
+  funext k
+  fin_cases k <;> rfl
+
+-- Independent zero/one choices would double this answer for two entries in the same row.
+example : (Matrix.twoEntrySelector (!![0, 0; 3, 5] : Matrix (Fin 2) (Fin 2) ℚ)
+    (0, 0) (0, 1) (1 / 2)).permanent = 8 := by
+  rw [Matrix.permanent_twoEntrySelector]
+  have per (M : Matrix (Fin 2) (Fin 2) ℚ) : M.permanent = M 0 0 * M 1 1 + M 0 1 * M 1 0 := by
+    rw [Matrix.permanent_succ_row_zero, Fin.sum_univ_two, Matrix.permanent_unique,
+      Matrix.permanent_unique]
+    rfl
+  rw [per, per]
+  norm_num [Matrix.single_apply]
+
+end CslibFrontierTests.PermanentBooleanSum
+
+namespace CslibFrontierTests.PermanentVNP
+
+open Cslib Cslib.Circuits Cslib.Circuits.Arithmetic MvPolynomial
+
+example : booleanSum 0 (ryserPoly ℤ 0) = 1 := by
+  simp [ryserPoly]
+
+example : aeval (![2, 3, 5, 7, 0, 0] : Fin 6 → ℤ) (ryserPoly ℤ 2) = 0 := by
+  norm_num [ryserPoly, Fin.prod_univ_two, Fin.sum_univ_two, finProdFinEquiv,
+    Fin.natAdd, Fin.castAdd]
+
+example : aeval (![2, 3, 5, 7, 1, 0] : Fin 6 → ℤ) (ryserPoly ℤ 2) = -10 := by
+  norm_num [ryserPoly, Fin.prod_univ_two, Fin.sum_univ_two, finProdFinEquiv,
+    Fin.natAdd, Fin.castAdd]
+
+example : aeval (![2, 3, 5, 7, 0, 1] : Fin 6 → ℤ) (ryserPoly ℤ 2) = -21 := by
+  norm_num [ryserPoly, Fin.prod_univ_two, Fin.sum_univ_two, finProdFinEquiv,
+    Fin.natAdd, Fin.castAdd]
+
+example : aeval (![2, 3, 5, 7, 1, 1] : Fin 6 → ℤ) (ryserPoly ℤ 2) = 60 := by
+  norm_num [ryserPoly, Fin.prod_univ_two, Fin.sum_univ_two, finProdFinEquiv,
+    Fin.natAdd, Fin.castAdd]
+
+example : aeval (![2, 3, 5, 7] : Fin 4 → ℤ) (booleanSum 2 (ryserPoly ℤ 2)) = 29 := by
+  rw [booleanSum_ryserPoly, Matrix.permanent_succ_row_zero,
+    Fin.sum_univ_two, Matrix.permanent_succ_row_zero, Matrix.permanent_succ_row_zero,
+    Fin.sum_univ_one, Fin.sum_univ_one]
+  norm_num [Matrix.permanent, genericMatrix, finProdFinEquiv]
+
+example : ∃ c : Circuit (arithSignature ℤ) 6 1, c.size ≤ 21 ∧
+    c.eval (arithInterpretation ℤ) ![2, 3, 5, 7, 1, 0] 0 = -10 := by
+  obtain ⟨c, hc, hs⟩ := exists_circuit_ryserPoly (R := ℤ) 2
+  refine ⟨c, hs, ?_⟩
+  rw [← c.eval_polynomial, hc]
+  norm_num [ryserPoly, Fin.prod_univ_two, Fin.sum_univ_two, finProdFinEquiv,
+    Fin.natAdd, Fin.castAdd]
+
+-- In characteristic two the sign factor becomes `1`; membership still concerns formal
+-- polynomials, and the Boolean sum has the expected two distinct permutation monomials.
+example : booleanSum 2 (ryserPoly (ZMod 2) 2) =
+    X (0 : Fin 4) * X 3 + X 1 * X 2 := by
+  rw [booleanSum_ryserPoly, Matrix.permanent_succ_row_zero,
+    Fin.sum_univ_two, Matrix.permanent_succ_row_zero, Matrix.permanent_succ_row_zero,
+    Fin.sum_univ_one, Fin.sum_univ_one]
+  simp [Matrix.permanent, genericMatrix, finProdFinEquiv]
+
+example : aeval (![1, 1, 1, 1] : Fin 4 → ZMod 2)
+    (booleanSum 2 (ryserPoly (ZMod 2) 2)) = 0 := by
+  rw [booleanSum_ryserPoly, Matrix.permanent_succ_row_zero,
+    Fin.sum_univ_two, Matrix.permanent_succ_row_zero, Matrix.permanent_succ_row_zero,
+    Fin.sum_univ_one, Fin.sum_univ_one]
+  norm_num [Matrix.permanent, genericMatrix, finProdFinEquiv]
+  decide
+
+end CslibFrontierTests.PermanentVNP
