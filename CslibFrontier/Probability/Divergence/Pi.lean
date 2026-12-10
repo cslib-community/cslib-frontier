@@ -44,10 +44,8 @@ pairwise-KL upper bounds on mutual information used in generalized Fano minimax 
 ## Main results
 
 * `Cslib.Probability.PMF.support_pi_subset_iff`: support inclusion of independent products.
-* `Cslib.Probability.PMF.sum_mul_log_div_pi`,
-  `Cslib.Probability.PMF.sum_mul_log_div_marginals_le_pi`,
-  `Cslib.Probability.PMF.toReal_klDiv_pi`, `Cslib.Probability.PMF.toReal_klDiv_iid`: product and
-  i.i.d. tensorization and marginal superadditivity of KL divergence.
+* `Cslib.Probability.PMF.sum_mul_log_div_pi`, `Cslib.Probability.PMF.toReal_klDiv_pi`,
+  `Cslib.Probability.PMF.toReal_klDiv_iid`: product and i.i.d. tensorization of KL divergence.
 * `Cslib.Probability.PMF.dist_pi_le_sqrt_sum_klDiv_div_two`,
   `Cslib.Probability.PMF.dist_iid_le_sqrt_mul_klDiv_div_two`: product and i.i.d. Pinsker bounds.
 * `Cslib.Probability.PMF.mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub`: exact decomposition of
@@ -116,67 +114,6 @@ theorem sum_mul_log_div_pi [DecidableEq ι] [∀ i, Fintype (α i)] {p q : ∀ i
         (by simp [hi])]
   simp only [hterm]
   exact sum_pi_mul_sum p fun i a => Real.log ((p i a).toReal / (q i a).toReal)
-
-/-- **Product-reference KL superadditivity**: for any joint finite distribution `Q` supported inside
-an independent product `pi P`, the sum of coordinate marginal KL divergences is at most the joint
-KL divergence `D(Q ‖ pi P)` (in nats). -/
-theorem sum_mul_log_div_marginals_le_pi [DecidableEq ι] [∀ i, Fintype (α i)]
-    {Q : PMF (∀ i, α i)} {P : ∀ i, PMF (α i)}
-    (hsupp : Q.support ⊆ (pi P).support) :
-    (∑ j : ι, ∑ a : α j,
-        ((Q.map fun x => x j) a).toReal *
-          Real.log (((Q.map fun x => x j) a).toReal / (P j a).toReal)) ≤
-      ∑ x : (∀ i, α i), (Q x).toReal * Real.log ((Q x).toReal / (pi P x).toReal) := by
-  let Qprod : PMF (∀ i, α i) := pi fun j : ι => Q.map fun x => x j
-  have hsuppQ : Q.support ⊆ Qprod.support := fun x hx =>
-    (mem_support_pi_iff _ x).mpr fun j =>
-      (_root_.PMF.mem_support_map_iff (fun y : ∀ i, α i => y j) Q (x j)).mpr ⟨x, hx, rfl⟩
-  have hgibbs : 0 ≤ ∑ x : (∀ i, α i), (Q x).toReal * Real.log ((Q x).toReal / (Qprod x).toReal) :=
-    sum_mul_log_div_nonneg hsuppQ
-  have hsum_j :
-      (∑ j : ι, ∑ a : α j,
-          ((Q.map fun x => x j) a).toReal *
-            Real.log (((Q.map fun x => x j) a).toReal / (P j a).toReal)) =
-        ∑ x : (∀ i, α i), (Q x).toReal *
-          ∑ j : ι, Real.log (((Q.map fun y => y j) (x j)).toReal / (P j (x j)).toReal) := by
-    simp_rw [Finset.mul_sum]
-    conv_rhs => rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun j _ =>
-      sum_map_mul Q (fun x => x j) fun a =>
-        Real.log (((Q.map fun y => y j) a).toReal / (P j a).toReal)
-  have hdecomp :
-      (∑ x : (∀ i, α i), (Q x).toReal * Real.log ((Q x).toReal / (pi P x).toReal)) =
-      (∑ x : (∀ i, α i), (Q x).toReal * Real.log ((Q x).toReal / (Qprod x).toReal)) +
-      ∑ x : (∀ i, α i), (Q x).toReal *
-        ∑ j : ι, Real.log (((Q.map fun y => y j) (x j)).toReal / (P j (x j)).toReal) := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    by_cases hx : x ∈ Q.support
-    · have hQx : (Q x).toReal ≠ 0 := by ennreal_to_real using (PMF.mem_support_iff _ _).mp hx
-      have hPx : ∀ j : ι, (P j (x j)).toReal ≠ 0 := fun j => by
-        ennreal_to_real using
-          (PMF.mem_support_iff _ _).mp ((mem_support_pi_iff P x).mp (hsupp hx) j)
-      have hQjx : ∀ j : ι, ((Q.map fun y => y j) (x j)).toReal ≠ 0 := fun j => by
-        ennreal_to_real using
-          (PMF.mem_support_iff _ _).mp ((mem_support_pi_iff _ x).mp (hsuppQ hx) j)
-      have hPprod : (pi P x).toReal ≠ 0 := by
-        rw [pi_apply, ENNReal.toReal_prod]
-        exact Finset.prod_ne_zero_iff.mpr fun j _ => hPx j
-      have hQprod : (Qprod x).toReal ≠ 0 := by
-        rw [pi_apply, ENNReal.toReal_prod]
-        exact Finset.prod_ne_zero_iff.mpr fun j _ => hQjx j
-      have hlog : Real.log ((Q x).toReal / (pi P x).toReal) =
-          Real.log ((Q x).toReal / (Qprod x).toReal) +
-          ∑ j : ι, Real.log (((Q.map fun y => y j) (x j)).toReal / (P j (x j)).toReal) := by
-        rw [← Real.log_prod fun j _ => div_ne_zero (hQjx j) (hPx j), Finset.prod_div_distrib,
-          ← ENNReal.toReal_prod, ← ENNReal.toReal_prod, ← pi_apply, ← pi_apply,
-          ← Real.log_mul (div_ne_zero hQx hQprod) (div_ne_zero hQprod hPprod)]
-        congr 1
-        field_simp [hQprod, hPprod]
-      rw [hlog, mul_add]
-    · rw [(PMF.apply_eq_zero_iff Q x).mpr hx, ENNReal.toReal_zero, zero_mul, zero_mul, zero_mul,
-        add_zero]
-  linarith
 
 /-- **Tensorization of Kullback–Leibler divergence** for independent finite products:
 `D(∏ᵢ pᵢ ‖ ∏ᵢ qᵢ) = ∑ᵢ D(pᵢ ‖ qᵢ)`, in nats. -/
