@@ -80,6 +80,10 @@ theorem internalWidth_quinticABP : quinticABP.internalWidth = 1 := by
   rw [HomogeneousABP.internalWidth_eq]
   decide
 
+/-- An `ℕ∞` value bounded by `1` and nonzero equals `1`. -/
+private lemma enat_eq_one_of_le_one_of_ne_zero {x : ℕ∞} (hle : x ≤ 1) (hne0 : x ≠ 0) : x = 1 :=
+  le_antisymm hle (Order.one_le_iff_ne_zero.mpr hne0)
+
 /-- The two-cut coherence complexity `C_{1,3}(X 0 ^ 3 * X 1 ^ 2)` equals `1`. -/
 theorem twoCutComplexity_quintic : twoCutComplexity 1 3 5 quintic = 1 := by
   have hle : twoCutComplexity 1 3 5 quintic ≤ 1 := by
@@ -94,14 +98,7 @@ theorem twoCutComplexity_quintic : twoCutComplexity 1 3 5 quintic = 1 := by
     rw [hasTwoCutWidth_iff] at hw
     obtain ⟨_, _, _, _, _, _, _, _, hfeq⟩ := hw
     exact quintic_ne_zero (by simpa using hfeq)
-  cases h : twoCutComplexity 1 3 5 quintic with
-  | top => simp [h] at hle
-  | coe n =>
-    rw [h] at hle hne0
-    have hle' : n ≤ 1 := ENat.natCast_le_natCast.mp hle
-    have hne0' : n ≠ 0 := fun hn ↦ hne0 (by simp [hn])
-    have hn1 : n = 1 := by omega
-    simp [hn1]
+  exact enat_eq_one_of_le_one_of_ne_zero hle hne0
 
 /-- The one-cut complexity `C_3(X 0 ^ 3 * X 1 ^ 2)` equals `1`. -/
 theorem oneCutComplexity_quintic : oneCutComplexity 3 5 quintic = 1 := by
@@ -114,14 +111,7 @@ theorem oneCutComplexity_quintic : oneCutComplexity 3 5 quintic = 1 := by
     rw [hasOneCutWidth_iff] at hw
     obtain ⟨_, _, _, _, _, hfeq⟩ := hw
     exact quintic_ne_zero (by simpa using hfeq)
-  cases h : oneCutComplexity 3 5 quintic with
-  | top => simp [h] at hle
-  | coe n =>
-    rw [h] at hle hne0
-    have hle' : n ≤ 1 := ENat.natCast_le_natCast.mp hle
-    have hne0' : n ≠ 0 := fun hn ↦ hne0 (by simp [hn])
-    have hn1 : n = 1 := by omega
-    simp [hn1]
+  exact enat_eq_one_of_le_one_of_ne_zero hle hne0
 
 /-- The minimum internal homogeneous ABP width of `X 0 ^ 3 * X 1 ^ 2` equals `1`. -/
 theorem minABPWidth_quintic : minABPWidth 5 quintic = 1 := by
@@ -168,7 +158,8 @@ example :
   ring
 
 /-- `dirDerivSq_apply` unfolds `dirDerivSq` for ordinary `module` clients. -/
-example : dirDerivSq (fun _ : Fin 2 ↦ (1 : ℚ)) (X 0 ^ 2) = C 2 := by
+theorem dirDerivSq_X_zero_sq :
+    dirDerivSq (fun _ : Fin 2 ↦ (1 : ℚ)) (X 0 ^ 2) = C 2 := by
   rw [dirDerivSq_apply, sq, Derivation.leibniz, dirDeriv_X]
   simp only [smul_eq_mul, map_add, dirDeriv_X, map_one, mul_one, map_ofNat]
   ring
@@ -335,16 +326,43 @@ theorem threeFactorProductRank_out_of_order : threeFactorProductRank 3 1 5 quint
   have hkl := (threeFactorProductRank_ne_top_iff.mp h).1
   omega
 
+/-- Two-cut parameters `k = 1, l = 6, d = 5` (`k ≤ l`, `l > d`) fail `HasTwoCutWidth` even for
+`X 0 ^ 6` (guarding `l ≤ d` against `d - l = 0` truncation independently of `k ≤ l`). -/
+theorem not_hasTwoCutWidth_second_cut_gt_deg :
+    ¬ HasTwoCutWidth 1 6 5 (X 0 ^ 6 : MvPolynomial (Fin 2) ℚ) 1 := by
+  intro h
+  rw [hasTwoCutWidth_iff] at h
+  omega
+
+/-- Two-cut parameters `k = 1, l = 6, d = 5` (`k ≤ l`, `l > d`) yield `twoCutComplexity = ⊤`. -/
+theorem twoCutComplexity_second_cut_gt_deg :
+    twoCutComplexity 1 6 5 (X 0 ^ 6 : MvPolynomial (Fin 2) ℚ) = ⊤ := by
+  by_contra h
+  have hld := (twoCutComplexity_ne_top_iff.mp h).2.1
+  omega
+
+/-- Three-factor parameters `k = 1, l = 6, d = 5` (`k ≤ l`, `l > d`) fail `HasThreeFactorWidth`
+even for `X 0 ^ 6` (guarding `l ≤ d` independently of `k ≤ l`). -/
+theorem not_hasThreeFactorWidth_second_cut_gt_deg :
+    ¬ HasThreeFactorWidth 1 6 5 (X 0 ^ 6 : MvPolynomial (Fin 2) ℚ) 1 := by
+  intro h
+  rw [hasThreeFactorWidth_iff] at h
+  omega
+
+/-- Three-factor parameters `k = 1, l = 6, d = 5` (`k ≤ l`, `l > d`) yield
+`threeFactorProductRank = ⊤`. -/
+theorem threeFactorProductRank_second_cut_gt_deg :
+    threeFactorProductRank 1 6 5 (X 0 ^ 6 : MvPolynomial (Fin 2) ℚ) = ⊤ := by
+  by_contra h
+  have hld := (threeFactorProductRank_ne_top_iff.mp h).2.1
+  omega
+
 /-- When `∂_u^2 f` is not homogeneous of degree `3` (e.g. `f = X 0 ^ 2`, where
 `∂_{(1,1)}^2 (X 0 ^ 2) = C 2`), `secondDerivSliceMax f` evaluates to `⊤` rather than `0`. -/
 theorem secondDerivSliceMax_quadric :
     secondDerivSliceMax (X 0 ^ 2 : MvPolynomial (Fin 2) ℚ) = ⊤ := by
-  have hd : dirDerivSq (fun _ : Fin 2 ↦ (1 : ℚ)) (X 0 ^ 2) = C 2 := by
-    rw [dirDerivSq_apply, sq, Derivation.leibniz, dirDeriv_X]
-    simp only [smul_eq_mul, map_add, dirDeriv_X, map_one, mul_one, map_ofNat]
-    ring
   have htop : oneCutComplexity 1 3 (dirDerivSq (fun _ : Fin 2 ↦ (1 : ℚ)) (X 0 ^ 2)) = ⊤ := by
-    rw [hd]
+    rw [dirDerivSq_X_zero_sq]
     by_contra h
     have hdeg3 : (C 2 : MvPolynomial (Fin 2) ℚ).IsHomogeneous 3 :=
       (oneCutComplexity_ne_top_iff.mp h).2

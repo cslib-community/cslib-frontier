@@ -706,6 +706,23 @@ theorem exists_sum_basis_mul_of_mem_oneCutEndpointSpan {ι : Type*} [Fintype ι]
       fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hq i).C_mul a, ?_⟩
     simp [Finset.smul_sum]
 
+/-- Every width-`r` one-cut decomposition of `f` yields a finite-dimensional subspace `P ≤ R_k`
+of dimension at most `r` with `f ∈ P · R_{d - k}` (without assuming `[Finite σ]`). -/
+theorem HasOneCutWidth.exists_subspace {k d r : ℕ} {f : MvPolynomial σ F}
+    (h : HasOneCutWidth k d f r) :
+    ∃ P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k),
+      Module.Finite F P ∧ Module.finrank F P ≤ r ∧ f ∈ oneCutEndpointSpan k d P := by
+  classical
+  obtain ⟨_, p, q, hp, hq, rfl⟩ := h
+  let P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k) :=
+    Submodule.span F (Set.range fun i : Fin r ↦ (⟨p i, hp i⟩ : homogeneousSubmodule σ F k))
+  refine ⟨P, Module.Finite.iff_fg.mpr (Submodule.fg_span (Set.finite_range _)), ?_, ?_⟩
+  · exact (finrank_span_le_card _).trans (by
+      rw [Set.toFinset_range]
+      exact Finset.card_image_le.trans (by simp))
+  · refine Submodule.sum_mem _ fun i _ ↦ Submodule.subset_span ?_
+    exact ⟨⟨p i, hp i⟩, Submodule.subset_span ⟨i, rfl⟩, ⟨q i, hq i⟩, rfl⟩
+
 /-- Existence of a one-cut decomposition of width `r` at a valid cut `k ≤ d` is equivalent to
 membership in `P · R_{d - k}` for some subspace `P ≤ R_k` of dimension at most `r`. -/
 theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPolynomial σ F}
@@ -713,21 +730,12 @@ theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPoly
     HasOneCutWidth k d f r ↔
       ∃ P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k),
         Module.finrank F P ≤ r ∧ f ∈ oneCutEndpointSpan k d P := by
-  have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F k)
   constructor
   · intro h
-    rw [hasOneCutWidth_iff] at h
-    rcases h with ⟨_, p, q, hp, hq, rfl⟩
-    let P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k) :=
-      Submodule.span F (Set.range fun i : Fin r ↦ (⟨p i, hp i⟩ : homogeneousSubmodule σ F k))
-    refine ⟨P, ?_, ?_⟩
-    · classical
-      exact (finrank_span_le_card _).trans (by
-        rw [Set.toFinset_range]
-        exact Finset.card_image_le.trans (by simp))
-    · refine Submodule.sum_mem _ fun i _ ↦ Submodule.subset_span ?_
-      exact ⟨⟨p i, hp i⟩, Submodule.subset_span ⟨i, rfl⟩, ⟨q i, hq i⟩, rfl⟩
+    obtain ⟨P, _, hdim, hf⟩ := h.exists_subspace
+    exact ⟨P, hdim, hf⟩
   · rintro ⟨P, hdim, hf⟩
+    have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F k)
     have := Module.Finite.of_injective P.subtype Subtype.val_injective
     have := Module.Free.of_basis (Module.Basis.ofVectorSpace F P)
     let b := Module.finBasis F P

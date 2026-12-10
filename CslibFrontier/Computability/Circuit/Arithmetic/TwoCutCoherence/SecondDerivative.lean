@@ -19,7 +19,6 @@ import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Data.Finsupp.Weight
 import Mathlib.LinearAlgebra.Dimension.Free
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.FreeModule.Basic
 import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
 import Mathlib.RingTheory.MvPolynomial.EulerIdentity
@@ -323,32 +322,15 @@ theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Field F] [CharZer
   | top =>
     simp [sq]
   | coe t =>
-    have hf : f.IsHomogeneous 5 :=
-      (oneCutComplexity_ne_top_iff.mp (by rw [ht]; exact ENat.natCast_ne_top t)).2
-    have hw2 : HasOneCutWidth 2 5 f t := by
-      refine oneCutComplexity_le_iff.mp ?_
-      rw [oneCutComplexity_symm (by omega : 2 ≤ 5)]
-      exact ht.le
-    rw [hasOneCutWidth_iff] at hw2
-    obtain ⟨_, p, q, hp, hq, hfpq⟩ := hw2
-    let W : Submodule F (MvPolynomial.homogeneousSubmodule σ F 2) :=
-      Submodule.span F (Set.range fun i : Fin t ↦ (⟨p i, hp i⟩ : homogeneousSubmodule σ F 2))
-    have hWfg : W.FG := Submodule.fg_span (Set.finite_range _)
-    have : Module.Finite F W := Module.Finite.iff_fg.mpr hWfg
+    have hw2 : HasOneCutWidth 2 5 f t :=
+      oneCutComplexity_le_iff.mp ((oneCutComplexity_symm (by omega : 2 ≤ 5)).trans ht).le
+    obtain ⟨W, hWfin, hWdim, hfW⟩ := hw2.exists_subspace
     have : Module.Free F W := Module.Free.of_basis (Module.Basis.ofVectorSpace F W)
-    have hWdim : Module.finrank F W ≤ t :=
-      (finrank_span_le_card _).trans (by
-        rw [Set.toFinset_range]
-        exact Finset.card_image_le.trans (by simp))
-    have hfW : f ∈ oneCutEndpointSpan 2 5 W := by
-      rw [hfpq, oneCutEndpointSpan_eq_span]
-      refine Submodule.sum_mem _ fun i _ ↦ Submodule.subset_span ?_
-      exact ⟨⟨p i, hp i⟩, Submodule.subset_span ⟨i, rfl⟩, ⟨q i, hq i⟩, rfl⟩
     set s := Module.finrank F W
-    have hΔ_ne_top : secondDerivSliceMax f ≠ ⊤ := by
-      have h2_ne_top : twoCutComplexity 1 3 5 f ≠ ⊤ :=
-        twoCutComplexity_ne_top_iff.mpr ⟨by omega, by omega, hf⟩
-      exact ne_top_of_le_ne_top (WithTop.mul_ne_top (ENat.natCast_ne_top 3) h2_ne_top)
+    have hΔ_ne_top : secondDerivSliceMax f ≠ ⊤ :=
+      ne_top_of_le_ne_top
+        (WithTop.mul_ne_top (ENat.natCast_ne_top 3)
+          (twoCutComplexity_ne_top_iff.mpr ⟨by omega, by omega, hw2.isHomogeneous⟩))
         (secondDerivSliceMax_le_three_mul_twoCutComplexity f)
     obtain ⟨Δ, hΔ⟩ := ENat.ne_top_iff_exists.mp hΔ_ne_top
     -- Points `u j` whose (doubled) evaluations form a basis of `W^*`, and the dual basis `bQ`
@@ -396,20 +378,15 @@ theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Field F] [CharZer
       have hmul : Δ + s * (1 + 1) = Δ + 2 * s := by omega
       rwa [hmul] at htot
     -- Flatten `f = ∑ j, G j * bQ j` with `G j = ∑ ℓ * A` into a three-factor decomposition.
-    have hf_sum : f = ∑ j, G j * (bQ j).val.val := by
-      rw [hfeq]; exact Finset.sum_congr rfl fun _ _ ↦ mul_comm _ _
-    have hnat : (∑ _j : κ, (Δ + 2 * s)) ≤ t * Δ + 2 * t ^ 2 := by
-      calc ∑ _j : κ, (Δ + 2 * s)
-          = s * (Δ + 2 * s) := by simp [hcard]
-        _ ≤ t * (Δ + 2 * t) := by gcongr
-        _ = t * Δ + 2 * t ^ 2 := by ring
+    have hf_sum : f = ∑ j, G j * (bQ j).val.val :=
+      hfeq.trans (Finset.sum_congr rfl fun _ _ ↦ mul_comm _ _)
     calc twoCutComplexity 1 3 5 f
-        ≤ ((∑ _j : κ, (Δ + 2 * s) : ℕ) : ℕ∞) := by
-          rw [hf_sum]
-          exact twoCutComplexity_le
+        ≤ ((∑ _j : κ, (Δ + 2 * s) : ℕ) : ℕ∞) :=
+          hf_sum ▸ twoCutComplexity_le
             (HasThreeFactorWidth.sum_mul (l := 3) (d := 5) (by omega) (by omega) hG_width
               fun j ↦ (bQ j).val.property).hasTwoCutWidth
-      _ ≤ ((t * Δ + 2 * t ^ 2 : ℕ) : ℕ∞) := by exact_mod_cast hnat
+      _ = ((s * (Δ + 2 * s) : ℕ) : ℕ∞) := by simp [hcard]
+      _ ≤ ((t * (Δ + 2 * t) : ℕ) : ℕ∞) := by exact_mod_cast Nat.mul_le_mul hWdim (by omega)
       _ = (t : ℕ∞) * secondDerivSliceMax f + 2 * (t : ℕ∞) ^ 2 := by
           rw [← hΔ]
           push_cast
