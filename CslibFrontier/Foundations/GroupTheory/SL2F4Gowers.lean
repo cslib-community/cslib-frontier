@@ -383,8 +383,7 @@ theorem gowers_mixing_centered_sq_sl2GF4 (f g h : GF4.SL2 → ℝ) :
       (60 * (∑ y : GF4.SL2, g y ^ 2) - (∑ y : GF4.SL2, g y) ^ 2) *
       (60 * (∑ z : GF4.SL2, h z ^ 2) - (∑ z : GF4.SL2, h z) ^ 2) := by
   have hbound := plancherel_gowers_mixing_centered_sq_of_orthSystem sl2GF4UnitaryFourierSystem 0
-    (fun _ => rfl) (by norm_num [sl2GF4UnitaryFourierSystem, sl2GF4IrrepDim])
-    (by norm_num) sl2GF4_nontrivial_weight_ge_three f g h
+    (fun _ => rfl) sl2GF4_nontrivial_weight_ge_three f g h
   simpa only [card_SL2, Nat.cast_ofNat] using hbound
 
 /-- **Normalized `L²` Gowers (2008) mixing inequality on `SL₂(𝔽₄)` (`d_min = 3`):**
