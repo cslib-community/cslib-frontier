@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
+public import CslibFrontier.Init
 import CslibFrontier.MachineLearning.Kernel.Generalization
 import CslibFrontier.MachineLearning.Kernel.Representer
 import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -199,5 +199,30 @@ theorem gaussian_rbf_margin_nonvacuous (D : PMF (Fin 2 × Bool)) :
     linarith
   rw [hsqrt100]
   linarith
+
+/-- Global existence of Kernel Soft-SVM and Kernel Ridge Regression minimizers in the
+infinite-dimensional Gaussian RBF RKHS on `ℝ²`, chained directly with
+`IsRLM.exists_eq_sum_smul_feature` via dot notation. -/
+theorem gaussian_rbf_rlm_existence (m : ℕ) :
+    have : Fact (gaussianKernel (E := EuclideanSpace ℝ (Fin 2)) 1).PosSemidef :=
+      ⟨posSemidef_gaussianKernel one_ne_zero⟩
+    let H := ScalarRKHS (gaussianKernel (E := EuclideanSpace ℝ (Fin 2)) 1)
+    (∃ A : (Fin m → EuclideanSpace ℝ (Fin 2) × ℝ) → H,
+      IsRLM (fun f : H => fun z => hingeLoss f (feature H z.1) z.2)
+        (fun f : H => (1 : ℝ) * ‖f‖ ^ 2) Set.univ A ∧
+      ∀ S, ∃ α : Fin m → ℝ, A S = ∑ i, α i • feature H (S i).1) ∧
+    (∃ A : (Fin m → EuclideanSpace ℝ (Fin 2) × ℝ) → H,
+      IsRLM (fun f : H => fun z => squaredLoss f (feature H z.1) z.2)
+        (fun f : H => (1 : ℝ) * ‖f‖ ^ 2) Set.univ A ∧
+      ∀ S, ∃ α : Fin m → ℝ, A S = ∑ i, α i • feature H (S i).1) := by
+  have : Fact (gaussianKernel (E := EuclideanSpace ℝ (Fin 2)) 1).PosSemidef :=
+    ⟨posSemidef_gaussianKernel one_ne_zero⟩
+  let H := ScalarRKHS (gaussianKernel (E := EuclideanSpace ℝ (Fin 2)) 1)
+  obtain ⟨A₁, hA₁⟩ := exists_isRLM_kernelSoftSVM H Prod.fst Prod.snd zero_lt_one m
+  obtain ⟨A₂, hA₂⟩ := exists_isRLM_kernelRidge H Prod.fst Prod.snd zero_lt_one m
+  exact ⟨⟨A₁, hA₁, fun S => hA₁.exists_eq_sum_smul_feature Prod.fst
+      (fun f g z hfg => by simp only [hingeLoss_def, inner_feature, hfg]) zero_lt_one S⟩,
+    ⟨A₂, hA₂, fun S => hA₂.exists_eq_sum_smul_feature Prod.fst
+      (fun f g z hfg => by simp only [squaredLoss_def, inner_feature, hfg]) zero_lt_one S⟩⟩
 
 end CslibFrontierTests.MachineLearning.Kernel

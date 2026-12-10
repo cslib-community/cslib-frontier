@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
+-- `import all`: `agree` runs the private compiled run `runTopFast` on the private compiled state
+-- `FState`.
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text

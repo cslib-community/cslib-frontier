@@ -7,6 +7,9 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (tests)
 
+-- `import all`: exercises the private SAT-to-ETR translation (`coordinate`, `cnfFormula`,
+-- `variableWord`, `cnfTokens`, `encList_cnfTokens`) directly without exporting the reduction
+-- from `ExistsReal`.
 import all CslibFrontier.Computability.Complexity.Classes.ExistsReal
 import CslibFrontier.Computability.Complexity.Problems.RealArithmetic
 import CslibFrontier.Logics.RealArithmetic.FormulaEquation

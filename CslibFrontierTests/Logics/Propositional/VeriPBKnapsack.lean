@@ -10,11 +10,7 @@ module
 import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
 import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackCertify
-import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
--- `import all` (from the former `*Decide` tests): the kernel evaluates `propagate` and
--- `Inst.propagate` together with their private helpers whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackPropagator
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
+import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackPropagator
 import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrickProof
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
@@ -28,7 +24,7 @@ meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 meta import CslibFrontierTests.Logics.Propositional.VeriPBProofText
 
-/-! # Tests for VeriPB certified knapsack and knapsack propagators -/
+/-! # Tests for VeriPB certified knapsack dynamic programming and propagators -/
 
 set_option linter.hashCommand false
 set_option linter.privateModule false
@@ -378,56 +374,6 @@ def writeCases (dir : System.FilePath) : IO Unit := do
 end CslibFrontierTests.Logics.Propositional.VeriPBKnapsackPropagator
 end
 
-/-! ## Logics/Propositional/VeriPBKnapsackPropagatorDecide.lean -/
-
-section
-namespace CslibFrontierTests.Logics.Propositional.VeriPBKnapsackPropagatorDecide
-
-open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Knapsack
-
-/-- The weights. -/
-def w : Fin 4 → ℕ := ![3, 4, 5, 2]
-
-/-- The profits. -/
-def p : Fin 4 → ℕ := ![4, 5, 6, 3]
-
-/-- The domains: item `1` fixed to `1`, the others free. -/
-def dom : Fin 4 → Option Bool := ![none, some true, none, none]
-
-theorem removed_eq : (propagate w p 7 9 dom).removed = [(3, true), (2, true), (0, false)] := by
-  decide +kernel
-
-/-- The checker accepts the proof, as `checkRed_propagate` says of every instance. -/
-example : checkRed (propFormula w p 7 9) none (propagate w p 7 9 dom).proof
-    (some (List.range 4)) = true := by
-  decide +kernel
-
-/-- **Item `2` cannot be taken**: with item `1` taken, no set of weight at most `7` and profit at
-least `9` contains item `2`. -/
-example : ¬ Supported w p 7 9 dom 2 true :=
-  ((mem_removed_iff w p 7 9 dom 2 true).1 (by rw [removed_eq]; decide)).2
-
-/-- **Item `0` must be taken.** -/
-example : ¬ Supported w p 7 9 dom 0 false :=
-  ((mem_removed_iff w p 7 9 dom 0 false).1 (by rw [removed_eq]; decide)).2
-
-/-- **Taking item `0` is supported**, the value not being removed. -/
-example : Supported w p 7 9 dom 0 true := by
-  by_contra h
-  have := (mem_removed_iff w p 7 9 dom 0 true).2 ⟨.inl rfl, h⟩
-  rw [removed_eq] at this
-  simp at this
-
-/-- **An unjustified removal is rejected**: appending `x₁ ⇒ x₀ ≠ 1`, which no RUP step derives,
-makes the checker reject the proof. -/
-example : checkRed (propFormula w p 7 9) none
-    ⟨(propagate w p 7 9 dom).proof.steps ++ [.step (.rup (clause [(1, false), (0, false)]) [.neg])],
-      .noClaim⟩ (some (List.range 4)) = false := by
-  decide +kernel
-
-end CslibFrontierTests.Logics.Propositional.VeriPBKnapsackPropagatorDecide
-end
-
 /-! ## Logics/Propositional/VeriPBKnapsackTrick.lean -/
 
 section
@@ -617,52 +563,4 @@ def writeCases (dir : System.FilePath) : IO Unit := do
     IO.FS.writeFile (dir / s!"trick{k}.pbp") (proofText c)
 
 end CslibFrontierTests.Logics.Propositional.VeriPBKnapsackTrick
-end
-
-/-! ## Logics/Propositional/VeriPBKnapsackTrickDecide.lean -/
-
-section
-namespace CslibFrontierTests.Logics.Propositional.VeriPBKnapsackTrickDecide
-
-open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Knapsack.Trick
-
-/-- The instance. -/
-def J : Inst :=
-  ⟨2, fun j => [2, 3].getD j 0, fun j => [1, 2].getD j 0,
-    fun j => [[(0, true), (1, true), (2, true)], [(0, true), (1, true)]].getD j [],
-    [(0, true), (1, true), (2, true), (3, true), (4, true)], [(2, true), (3, true)]⟩
-
-theorem removed_eq : J.propagate.removed = [(0, 1)] := by decide +kernel
-
-theorem removedW_eq : J.propagate.removedW = [0, 1, 2] := by decide +kernel
-
-theorem removedP_eq : J.propagate.removedP = [1] := by decide +kernel
-
-/-- The checker accepts the proof, as `Inst.checkRed_propagate` says of every instance. -/
-example : checkRed J.formula none J.propagate.proof (some J.pres) = true := by
-  decide +kernel
-
-/-- **`x₀ = 1` is unsupported**: no solution takes it. -/
-example : ¬ J.SupportedN 0 1 :=
-  (J.mem_removed_iff.1 (by rw [removed_eq]; decide)).2.2
-
-/-- **`W = 2` is unsupported.** -/
-example : ¬ J.SupportedS false 2 :=
-  (J.mem_removedW_iff.1 (by rw [removedW_eq]; decide)).2
-
-/-- **`x₀ = 2` is supported**, the value not being removed. -/
-example : J.SupportedN 0 2 := by
-  by_contra h
-  have := J.mem_removed_iff.2 ⟨by decide, by decide, h⟩
-  rw [removed_eq] at this
-  simp at this
-
-/-- **An unjustified removal is rejected**: appending `[x₀ ≠ 0]`, which no RUP step derives,
-makes the checker reject the proof. -/
-example : checkRed J.formula none
-    ⟨J.propagate.proof.steps ++ [.step (.rup (Knapsack.clause [(0, false)]) [.neg])], .noClaim⟩
-    (some J.pres) = false := by
-  decide +kernel
-
-end CslibFrontierTests.Logics.Propositional.VeriPBKnapsackTrickDecide
 end

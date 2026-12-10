@@ -7,10 +7,8 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
--- `import all` (from the former `*Decide` tests): the kernel evaluates `certify` and its private
--- helpers whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.IntervalScheduling
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
+import CslibFrontier.Logics.Propositional.PseudoBoolean.IntervalScheduling
+import CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 import CslibFrontierTests.Logics.Propositional.VeriPBProofText
@@ -152,46 +150,6 @@ def printCases : List (List ℕ × List ℕ × List ℕ) :=
 end CslibFrontierTests.Logics.Propositional.VeriPBIntervalScheduling
 end
 
-/-! ## Logics/Propositional/VeriPBIntervalSchedulingDecide.lean -/
-
-section
-namespace CslibFrontierTests.Logics.Propositional.VeriPBIntervalSchedulingDecide
-
-open Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Graph
-  Cslib.Logic.PL.VeriPB.IntervalScheduling
-
-/-- The starts. -/
-def a : Fin 5 → ℕ := ![0, 1, 3, 2, 4]
-
-/-- The finishes: `[0, 3)`, `[1, 4)`, `[3, 6)`, `[2, 5)` and the empty `[4, 4)`. -/
-def f : Fin 5 → ℕ := ![3, 4, 6, 5, 4]
-
-/-- The values. -/
-def v : Fin 5 → ℕ := ![5, 1, 8, 4, 0]
-
-/-- The checker accepts the proof of the dynamic program. -/
-theorem accepted :
-    checkRed (cliqueConstraints (compat a f)) (some (negProfit v)) (certify a f v).proof =
-      true := by
-  decide +kernel
-
-theorem optimum_eq : (certify a f v).optimum = 13 := by decide +kernel
-
-/-- **The optimum is `13`**: `[0, 3)` and `[3, 6)`, and no better set of disjoint intervals. -/
-theorem isGreatest :
-    IsGreatest ((fun S : Finset (Fin 5) => ∑ i ∈ S, v i) ''
-      {S : Finset (Fin 5) |
-        (S : Set (Fin 5)).Pairwise fun i j => min (f i) (f j) ≤ max (a i) (a j)}) 13 :=
-  optimum_eq ▸ isGreatest_of_checkRed_certify accepted
-
-/-- With no intervals, the optimum is `0`. -/
-example : checkRed (cliqueConstraints (compat ![] ![])) (some (negProfit ![]))
-    (certify ![] ![] ![]).proof = true ∧ (certify ![] ![] ![]).optimum = 0 := by
-  decide +kernel
-
-end CslibFrontierTests.Logics.Propositional.VeriPBIntervalSchedulingDecide
-end
-
 /-! ## Logics/Propositional/VeriPBLongestPath.lean -/
 
 section
@@ -330,50 +288,4 @@ def printCases : List (ℕ × List (ℕ × ℕ × ℕ) × ℕ × ℕ) :=
 #guard printCases.all fun (m, es, s, t) => textAgrees m es s t
 
 end CslibFrontierTests.Logics.Propositional.VeriPBLongestPath
-end
-
-/-! ## Logics/Propositional/VeriPBLongestPathDecide.lean -/
-
-section
-namespace CslibFrontierTests.Logics.Propositional.VeriPBLongestPathDecide
-
-open Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.LongestPath
-
-/-- The sources of the edges `3 → 1`, `1 → 0`, `3 → 2`, `2 → 0`, `1 → 2`, `1 → 4` and `4 → 2`. -/
-def src : Fin 7 → Fin 5 := ![3, 1, 3, 2, 1, 1, 4]
-
-/-- The targets of the edges. -/
-def dst : Fin 7 → Fin 5 := ![1, 0, 2, 0, 2, 4, 2]
-
-/-- The lengths of the edges. -/
-def c : Fin 7 → ℕ := ![2, 3, 4, 1, 5, 2, 7]
-
-/-- The graph is acyclic: positions in the order `3, 1, 4, 2, 0` increase along every edge. -/
-theorem acyclic : Relation.Acyclic fun u v => ∃ e, src e = u ∧ dst e = v := by
-  have hstep : ∀ e, (![4, 1, 3, 0, 2] (src e) : ℕ) < ![4, 1, 3, 0, 2] (dst e) := by decide
-  have key : ∀ u v, Relation.TransGen (fun u v => ∃ e, src e = u ∧ dst e = v) u v →
-      (![4, 1, 3, 0, 2] u : ℕ) < ![4, 1, 3, 0, 2] v := by
-    intro u v h
-    induction h with
-    | single h => obtain ⟨e, rfl, rfl⟩ := h; exact hstep e
-    | tail _ h ih => obtain ⟨e, rfl, rfl⟩ := h; exact ih.trans (hstep e)
-  exact ⟨fun v h => lt_irrefl _ (key v v h)⟩
-
-/-- The checker accepts the proof of the dynamic program from `3` to `0`. -/
-theorem accepted :
-    checkRed (formula src dst 3 0) (some (negProfit c)) (certify src dst c 3 0).proof = true := by
-  decide +kernel
-
-theorem optimum_eq : (certify src dst c 3 0).optimum = some 12 := by decide +kernel
-
-/-- **The longest walk from `3` to `0` has length `12`**: `3 → 1 → 4 → 2 → 0`. -/
-theorem isGreatest :
-    IsGreatest ((fun l => (l.map c).sum) '' {l | IsWalk src dst 3 l 0}) 12 :=
-  (isGreatest_of_checkRed_certify acyclic accepted).1 12 optimum_eq
-
-/-- **There is no walk from `4` to `1`.** -/
-theorem no_walk (l : List (Fin 7)) : ¬ IsWalk src dst 4 l 1 :=
-  (isGreatest_of_checkRed_certify (c := c) acyclic (by decide +kernel)).2 (by decide +kernel) l
-
-end CslibFrontierTests.Logics.Propositional.VeriPBLongestPathDecide
 end

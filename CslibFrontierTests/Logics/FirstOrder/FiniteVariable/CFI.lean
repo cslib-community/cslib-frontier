@@ -19,7 +19,7 @@ import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
 
-/-! # Tests for CFI graphs, havens, clique-threshold, and pebble games -/
+/-! # Tests for CFI graphs, WL indistinguishability, and pebble games -/
 
 set_option linter.privateModule false
 
@@ -299,6 +299,54 @@ example :
     subst hx
     decide
 
+/-- Concrete `3 × 3` torus separation (`126` vertices): non-isomorphic yet `0`-WL and
+`C¹`-indistinguishable. -/
+example :
+    ∃ G G' : SimpleGraph (Fin 126),
+      IsEmpty (G ≃g G') ∧
+        (∀ r, G.wlHistogram 0 r = G'.wlHistogram 0 r) ∧
+        ∀ φ : FiniteVariable.CountingFormula Language.graph 1,
+          φ.freeVars = ∅ →
+            ∀ a b : Fin 1 → Fin 126,
+              ((letI := G.structure; φ.Realize a) ↔ (letI := G'.structure; φ.Realize b)) := by
+  obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 3) (d := 0) (by omega)
+  exact ⟨G, G', hnoniso, hwl, hC⟩
+
+/-- Concrete `5 × 5` torus separation (`350` vertices): non-isomorphic yet `1`-WL and
+`C²`-indistinguishable. -/
+example :
+    ∃ G G' : SimpleGraph (Fin 350),
+      IsEmpty (G ≃g G') ∧
+        (∀ r, G.wlHistogram 1 r = G'.wlHistogram 1 r) ∧
+        ∀ φ : FiniteVariable.CountingFormula Language.graph 2,
+          φ.freeVars = ∅ →
+            ∀ a b : Fin 2 → Fin 350,
+              ((letI := G.structure; φ.Realize a) ↔ (letI := G'.structure; φ.Realize b)) := by
+  obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 5) (d := 1) (by omega)
+  exact ⟨G, G', hnoniso, hwl, hC⟩
+
+/-- Concrete `7 × 7` torus separation (`686` vertices): non-isomorphic yet `2`-WL and
+`C³`-indistinguishable. -/
+example :
+    ∃ G G' : SimpleGraph (Fin 686),
+      IsEmpty (G ≃g G') ∧
+        (∀ r, G.wlHistogram 2 r = G'.wlHistogram 2 r) ∧
+        ∀ φ : FiniteVariable.CountingFormula Language.graph 3,
+          φ.freeVars = ∅ →
+            ∀ a b : Fin 3 → Fin 686,
+              ((letI := G.structure; φ.Realize a) ↔ (letI := G'.structure; φ.Realize b)) := by
+  obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 7) (d := 2) (by omega)
+  exact ⟨G, G', hnoniso, hwl, hC⟩
+
+/-- Instantiating the linear-width theorem at `n = 1000`. -/
+example :
+    ∃ c : ℝ, 0 < c ∧ ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
+      1000 ≤ N ∧ IsEmpty (G ≃g H) ∧
+        (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) := by
+  obtain ⟨c, hc, hlin⟩ := exists_nonisomorphic_linear_width
+  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin 1000
+  exact ⟨c, hc, N, G, H, hN, hnoniso, hwl⟩
+
 end CslibFrontierTests.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 end
 
@@ -319,6 +367,44 @@ example :
   rintro ⟨hcol, -⟩
   have h := hcol 0 rfl
   simp at h
+
+/-- On `K₅`, the order-`4` haven forces `1`-WL and `C²` indistinguishability alongside
+non-isomorphism between `0` and `Pi.single 0 1` twists. -/
+example :
+    let B : SimpleGraph (Fin 5) := ⊤
+    IsEmpty (cfiGraphOn B 0 ≃g cfiGraphOn B (Pi.single 0 1)) ∧
+      (∀ n, (cfiGraphOn B 0).wlHistogram 1 n = (cfiGraphOn B (Pi.single 0 1)).wlHistogram 1 n) ∧
+      ∀ φ : FiniteVariable.CountingFormula Language.graph 2,
+        φ.freeVars = ∅ →
+          ∀ (a : Fin 2 → CFIVertexOn B 0) (b : Fin 2 → CFIVertexOn B (Pi.single 0 1)),
+            ((letI := (cfiGraphOn B 0).structure; φ.Realize a) ↔
+              (letI := (cfiGraphOn B (Pi.single 0 1)).structure; φ.Realize b)) := by
+  intro B
+  have hconn : B.Connected := SimpleGraph.connected_top
+  have H : B.Haven 4 := Haven.top 4 (by simp)
+  refine ⟨?_, wlHistogram_cfiGraphOn_eq hconn H le_rfl 0 (Pi.single 0 1), ?_⟩
+  · refine isEmpty_iso_cfiGraphOn_of_sum_ne hconn ?_
+    simp only [Pi.zero_apply, Finset.sum_const_zero, Fintype.sum_pi_single']
+    decide
+  · intro φ hφ a b
+    exact realize_countingFormula_cfiGraphOn_iff hconn H le_rfl hφ a b
+
+/-- On `K₃`, the order-`2` haven produces non-isomorphic graphs indistinguishable by `0`-WL,
+`1`-pebble bijective games, and `C¹`. -/
+example :
+    let B : SimpleGraph (Fin 3) := ⊤
+    ∃ G G' : SimpleGraph (Fin (Fintype.card (CFIVertexOn B 0))),
+      IsEmpty (G ≃g G') ∧
+        (∀ n, G.wlHistogram 0 n = G'.wlHistogram 0 n) ∧
+        ∀ φ : FiniteVariable.CountingFormula Language.graph 1,
+          φ.freeVars = ∅ →
+            ∀ a b : Fin 1 → Fin (Fintype.card (CFIVertexOn B 0)),
+              ((letI := G.structure; φ.Realize a) ↔ (letI := G'.structure; φ.Realize b)) := by
+  intro B
+  obtain ⟨G, G', hne, -, hwl, hC⟩ :=
+    exists_nonisomorphic_cfiGraphOn_of_haven (d := 0) SimpleGraph.connected_top
+      (Haven.top (V := Fin 3) 2 (by simp)) le_rfl
+  exact ⟨G, G', hne, hwl, hC⟩
 
 end CslibFrontierTests.Logics.FirstOrder.FiniteVariable.CFI.Separator
 end

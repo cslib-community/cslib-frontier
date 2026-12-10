@@ -7,6 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings
+-- `encGameFrame`, `encGameStack`, and `encGameReg` (on private structures `GameFrame`,
+-- `GameStack`, and `GameReg`) in `InSpace.BitGame` match their former nested `encProd` layouts
+-- bit-for-bit.
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Checker
 
