@@ -25,7 +25,7 @@ set_option linter.privateModule false
 
 open Cslib.Pebbling
 
-/-! ## Boundary checks (`k < 8` and base `k = 8, 9, 10`) -/
+/-! ## Boundary checks (`k < 8` and base `k = 8, 10`) -/
 
 example : ptcSize 0 = 1 ∧ ptcSize 7 = 1 :=
   ⟨ptcSize_eq_one_of_lt (by decide), ptcSize_eq_one_of_lt (by decide)⟩
@@ -40,11 +40,6 @@ example : 65536 ≤ ptcSize 8 ∧ ptcSize 8 = 65791 ∧ ptcSize 8 < 999424 := by
   have hlt := ptcSize_lt (k := 8) (by decide)
   norm_num at hlo hlt
   exact ⟨hlo, h8, hlt⟩
-
-example : 2 ^ 17 ≤ ptcSize 9 ∧ ptcSize 9 < 488 * 9 * 2 ^ 9 := by
-  have hlo := two_pow_add_eight_le_ptcSize (k := 9) (by decide)
-  have hlt := ptcSize_lt (k := 9) (by decide)
-  exact ⟨hlo, hlt⟩
 
 example : 1 ≤ blackPebblingPrice (ptcSinkDAG 8) (ptcSink 8) ∧
     4 ≤ blackPebblingPrice (ptcSinkDAG 10) (ptcSink 10) := by

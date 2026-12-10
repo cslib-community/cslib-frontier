@@ -7665,7 +7665,7 @@ The paper does not write the sum over `d`, which is eq. (3.6) of [andrews2021](#
 
 Jakob Nordström.
 *New Wine into Old Wineskins: A Survey of Some Pebbling Classics with Supplemental Results*, manuscript version of 25 March 2015. https://www.jakobnordstrom.se/docs/publications/PebblingSurveyTMP.pdf . Definition 1.1 (black pebble game), Proposition 2.5 (sliding), Theorem 4.1 (complete binary trees), Definition 4.5 and Theorem 4.8 (pyramids) were checked.
-Checked firsthand on 2026-12-10 UTC against `PebblingSurveyTMP.pdf` (SHA-256 `9fe79725c1a3222c5276f4014d87ed2ec00e99f5ea113c7bc4c97cde8d561b04`, bibliography key `Nordstrom2015Survey`): Section 7, p. 51 (Theorem 7.1 states the `[GT78]` black-white pebbling lower bound, and the immediately following paragraph credits `[PTC77]` for the corresponding black-pebbling lower bound on the same family), Definition 7.2 and Proposition 7.3 (pp. 51–52), cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
+Checked firsthand on 2026-12-10 UTC against `PebblingSurveyTMP.pdf` (SHA-256 `9fe79725c1a3222c5276f4014d87ed2ec00e99f5ea113c7bc4c97cde8d561b04`, bibliography key `Nordstrom2015Survey`): Section 7, p. 51 (Theorem 7.1 states the `[GT78]` black-white pebbling lower bound, the immediately following paragraph credits `[PTC77]` for the corresponding black-pebbling lower bound on the same family, and Definition 7.2 and Proposition 7.3 appear on p. 51; Figure 15 is on p. 52), cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="np01"></a>
 ## np01
@@ -9205,7 +9205,7 @@ Cited, with [Gibbard](#gibbard73), for the Gibbard–Satterthwaite theorem; no t
 
 John E. Savage.
 *Models of Computation: Exploring the Power of Computing*.
-Addison-Wesley, 1998 (bibliography key `Savage1998`); author-hosted Chapter 10 PDF: https://cs.brown.edu/people/jsavage/book/pdfs/ModelsOfComputation_Chapter10.pdf . Checked firsthand on 2026-12-10 UTC against `ModelsOfComputation_Chapter10.pdf` (SHA-256 `2203ef4b2a5b34f47d38dda762ae26b602b7dcd2334aaba23ae4a45b20811645`): Section 10.8 ("Lower Bound on Space for General Graphs", pp. 484–488), including Definition 10.8.1 (`n`-superconcentrator, pp. 484–485), Lemma 10.8.1 (Valiant linear-size in-degree-2 superconcentrators, p. 485), Lemma 10.8.3 (recursive interval-placement induction on `H(k)` with constants `c₁ = 14/256, c₂ = 3/256, c₃ = 34/256, c₄ = 1/256`, pp. 486–488), and Theorem 10.8.1 (`S_min(G(n)) ≥ c₅ n / log n`, p. 488).
+Addison-Wesley, 1998 (bibliography key `Savage1998`); author-hosted Chapter 10 PDF: https://cs.brown.edu/people/jsavage/book/pdfs/ModelsOfComputation_Chapter10.pdf . Checked firsthand on 2026-12-10 UTC against `ModelsOfComputation_Chapter10.pdf` (SHA-256 `2203ef4b2a5b34f47d38dda762ae26b602b7dcd2334aaba23ae4a45b20811645`): Section 10.7 (p. 482, definition of `G(n, d)`) and Section 10.8 ("Lower Bound on Space for General Graphs", pp. 484–488), including Definition 10.8.1 (`n`-superconcentrator, pp. 484–485), Lemma 10.8.1 (Valiant linear-size in-degree-2 superconcentrators, p. 485), Lemma 10.8.3 (recursive interval-placement induction on `H(k)` with constants `c₁ = 14/256, c₂ = 3/256, c₃ = 34/256, c₄ = 1/256`, pp. 486–488), and Theorem 10.8.1 (`S_min(G(n)) ≥ c₅ n / log n`, p. 488).
 Cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="savage71"></a>

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Pebbling.Map
+import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import Mathlib.Combinatorics.Hall.Finite
@@ -61,22 +62,49 @@ The construction builds:
   of sizes `N_k = ptcSize k` (`k ≥ 8`) at the distinguished target vertex `ptcSink k` (root of the
   binary tree capping `H(k)`'s `2 ^ k` outputs), without padding with isolated vertices to every
   integer `n` or asserting uniqueness of sinks in `ptcSinkDAG k`.
+* `ptcSinkDAG k` bounds maximum in-degree `≤ 2` without bounding out-degree to `2` (matching
+  [Nordstrom2015Survey] and `HopcroftPaulValiant.lean`, whereas [Savage1998] §10.7 p. 482 defines
+  `G(n, d)` with both in-degree and out-degree bounded).
 * The superconcentrator layer is **non-explicit** (probabilistic concentrator choice from
   [Pinsker1973]) and all superconcentrator/binarization helpers are kept strictly `private` here to
   avoid overlapping any standalone explicit superconcentrator library work; `ptcSize 8 = 65791`
   is exact and independent of the choice of superconcentrators.
 
+## Main definitions
+
+* `Cslib.Pebbling.ptcSize`: vertex count of `ptcSinkDAG k` (`1` for `k < 8`;
+  `(ptcData (k - 8)).nV + (2 ^ k - 1)` for `k ≥ 8`).
+* `Cslib.Pebbling.ptcSinkDAG`: finite acyclic directed graph on `Fin (ptcSize k)` of in-degree
+  at most `2`.
+* `Cslib.Pebbling.ptcSink`: distinguished target vertex of `ptcSinkDAG k`.
+
+## Main results
+
+* `Cslib.Pebbling.ptcSize_eq_one_of_lt`, `Cslib.Pebbling.ptcSize_eight_eq`,
+  `Cslib.Pebbling.two_pow_add_eight_le_ptcSize`, `Cslib.Pebbling.ptcSize_lt`: exact boundary
+  values and `Θ(k · 2 ^ k)` size bounds for `ptcSize k`.
+* `Cslib.Pebbling.wellFounded_ptcSinkDAG`, `Cslib.Pebbling.ncard_pred_ptcSinkDAG_le_two`:
+  acyclicity and maximum in-degree `≤ 2` of `ptcSinkDAG k`.
+* `Cslib.Pebbling.ptcSink_blackPebblingPrice_ge`: `2 ^ (k - 8) ≤ blackPebblingPrice (ptcSinkDAG k)
+  (ptcSink k)` for `k ≥ 8`.
+* `Cslib.Pebbling.ptcSink_blackPebblingPrice_gt`:
+  `(ptcSize k : ℝ) / (124928 * Real.logb 2 (ptcSize k)) < blackPebblingPrice (ptcSinkDAG k)
+  (ptcSink k)` for `k ≥ 8`.
+* `Cslib.Pebbling.exists_ptcSink_blackPebblingPrice_gt`: arbitrarily large bounded-in-degree DAGs
+  witnessing the `Ω(N / log₂ N)` black pebbling lower bound.
+
 ## References
 
 * [J. Hopcroft, W. Paul, L. Valiant, *On time versus space*][HopcroftPaulValiant1977].
 * [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey], Definition 1.1,
-  Proposition 2.5, and Section 7 (pp. 51–52, remark on Paul–Tarjan–Celoni, Definition 7.2, and
-  Proposition 7.3).
+  Proposition 2.5, and Section 7 (p. 51: remark on Paul–Tarjan–Celoni, Definition 7.2, and
+  Proposition 7.3; p. 52: Figure 15).
 * [W. J. Paul, R. E. Tarjan, J. R. Celoni,
   *Space bounds for a game on graphs*][PaulTarjanCeloni1977].
 * [M. S. Pinsker, *On the complexity of a concentrator*][Pinsker1973].
 * [J. E. Savage, *Models of Computation: Exploring the Power of Computing*][Savage1998],
-  Section 10.8 (Definition 10.8.1, Lemma 10.8.1, Lemma 10.8.3, and Theorem 10.8.1, pp. 484–488).
+  Section 10.7 (p. 482) and Section 10.8 (Definition 10.8.1, Lemma 10.8.1, Lemma 10.8.3, and
+  Theorem 10.8.1, pp. 484–488).
 * [L. G. Valiant, *Graph-theoretic properties in computational complexity*][Valiant1976].
 -/
 
@@ -199,29 +227,86 @@ private theorem fanInAvoiding {V : Type*} {G : Digraph V} {U : Finset V}
   simp only [hnot, ↓reduceDIte] at haux
   simpa only [Nat.add_sub_cancel_left, Fin.eta] using haux
 
+private lemma acc_fanIn {V : Type*} (adj : V → V → Prop) (n : ℕ)
+    (node : Fin (n - 1) → V) (leaf : Fin n → V)
+    (hstep : ∀ u h, adj u (node h) →
+      ∃ bit : Bool, u = match fanInChild n h bit with | .inl h' => node h' | .inr b' => leaf b')
+    (hleaf : ∀ b, Acc adj (leaf b)) :
+    ∀ k (h : Fin (n - 1)), n - 1 - h.val ≤ k → Acc adj (node h)
+  | 0, h, hk => Acc.intro _ fun u hu => by
+      rcases hstep u h hu with ⟨bit, rfl⟩
+      cases hfc : fanInChild n h bit with
+      | inl h' =>
+        have hlt := fanInChild_inl_lt hfc
+        have hh' := h'.isLt
+        omega
+      | inr b' => exact hleaf b'
+  | k + 1, h, hk => Acc.intro _ fun u hu => by
+      rcases hstep u h hu with ⟨bit, rfl⟩
+      cases hfc : fanInChild n h bit with
+      | inl h' =>
+        have hlt := fanInChild_inl_lt hfc
+        exact acc_fanIn adj n node leaf hstep hleaf k h' (by omega)
+      | inr b' => exact hleaf b'
+
+private theorem ncard_subset_pair_le {V : Type*} {s : Set V} {a b : V}
+    (h : s ⊆ {a, b}) : s.ncard ≤ 2 := by
+  have hfin : ({a, b} : Set V).Finite := Set.Finite.insert a (Set.finite_singleton b)
+  exact (Set.ncard_le_ncard h hfin).trans
+    ((Set.ncard_insert_le a {b}).trans (by rw [Set.ncard_singleton]))
+
+private lemma ncard_fanInChild_eq_le_two {V : Type*} {deg : ℕ} (h : Fin (deg - 1))
+    (f : Fin (deg - 1) ⊕ Fin deg → V) (P : V → Prop)
+    (hsub : ∀ u, P u → ∃ bit : Bool, u = f (fanInChild deg h bit)) :
+    {u | P u}.ncard ≤ 2 :=
+  ncard_subset_pair_le (a := f (fanInChild deg h false)) (b := f (fanInChild deg h true))
+    fun u hu => by
+      rcases hsub u hu with ⟨bit, rfl⟩
+      cases bit <;> [exact Or.inl rfl; exact Or.inr rfl]
+
+private lemma ncard_equiv_preimage_le {V W : Type*} (e : V ≃ W) (r : V → V → Prop)
+    (v : W) {k : ℕ} (h : {u | r u (e.symm v)}.ncard ≤ k) :
+    {u | r (e.symm u) (e.symm v)}.ncard ≤ k := by
+  have himg : {u | r (e.symm u) (e.symm v)} = e '' {u' | r u' (e.symm v)} := by
+    ext u
+    simp only [Set.mem_ofPred_eq, Set.mem_image]
+    exact ⟨fun hu => ⟨e.symm u, hu, e.apply_symm_apply u⟩,
+      fun ⟨u', hu', heq⟩ => heq ▸ by simpa only [e.symm_apply_apply] using hu'⟩
+  rwa [himg, Set.ncard_image_of_injective _ e.injective]
+
+private theorem card_filter_exists_le {α γ : Type*} {β : α → Type*}
+    (S : Finset α) (U : Finset γ) (f : ∀ a, β a → γ)
+    [DecidablePred fun a => ∃ b, f a b ∈ U]
+    (hf : ∀ a₁ a₂ b₁ b₂, f a₁ b₁ = f a₂ b₂ → a₁ = a₂) :
+    (S.filter fun a => ∃ b, f a b ∈ U).card ≤ U.card := by
+  let T := S.filter fun a => ∃ b, f a b ∈ U
+  classical
+  let g : T → γ := fun a => f a.val (Classical.choose (Finset.mem_filter.1 a.property).2)
+  have hinj : Function.Injective g := fun _ _ h => Subtype.ext (hf _ _ _ _ h)
+  have hsub : Finset.univ.image g ⊆ U := by
+    intro y hy
+    obtain ⟨a, _, rfl⟩ := Finset.mem_image.1 hy
+    exact Classical.choose_spec (Finset.mem_filter.1 a.property).2
+  calc T.card = Fintype.card T := (Fintype.card_coe _).symm
+    _ = (Finset.univ.image g).card := (Finset.card_image_of_injective _ hinj).symm
+    _ ≤ U.card := Finset.card_le_card hsub
+
 /-! ### 2. Pinsker `(m, ⌊3 * m / 4⌋)`-concentrators and Valiant superconcentrators -/
 
 private theorem choose_pred_mul_pow_le {r s : ℕ} (hs : 1 ≤ s) (hsr : s ≤ r) :
     r.choose (s - 1) * s ^ s ≤ (3 * r) ^ s := by
-  have h1 : (s - 1).factorial * r.choose (s - 1) = r.descFactorial (s - 1) :=
-    (Nat.descFactorial_eq_factorial_mul_choose r (s - 1)).symm
-  have h2 : r.descFactorial (s - 1) ≤ r ^ (s - 1) := Nat.descFactorial_le_pow r (s - 1)
-  have h3 := Nat.pow_self_le_three_pow_mul_factorial s
+  refine Nat.le_of_mul_le_mul_right ?_ (Nat.factorial_pos (s - 1))
   have hs_fac : s.factorial = s * (s - 1).factorial := by
     conv_lhs => rw [← Nat.sub_add_cancel hs, Nat.factorial_succ, Nat.sub_add_cancel hs]
-  have hmul : (r.choose (s - 1) * s ^ s) * (s - 1).factorial ≤
-      (3 * r) ^ s * (s - 1).factorial := by
-    calc (r.choose (s - 1) * s ^ s) * (s - 1).factorial
-        = ((s - 1).factorial * r.choose (s - 1)) * s ^ s := by ring
-      _ = r.descFactorial (s - 1) * s ^ s := by rw [h1]
-      _ ≤ r ^ (s - 1) * (3 ^ s * s.factorial) := Nat.mul_le_mul h2 h3
-      _ = r ^ (s - 1) * s * 3 ^ s * (s - 1).factorial := by rw [hs_fac]; ring
-      _ ≤ r ^ (s - 1) * r * 3 ^ s * (s - 1).factorial := by gcongr
-      _ = (3 * r) ^ s * (s - 1).factorial := by
-          have hr : r ^ (s - 1) * r = r ^ s := by
-            rw [← pow_succ, Nat.sub_add_cancel hs]
-          rw [mul_pow, mul_comm (3 ^ s) (r ^ s), ← hr]
-  exact Nat.le_of_mul_le_mul_right hmul (Nat.factorial_pos (s - 1))
+  have hr_pow : r ^ (s - 1) * r = r ^ s := by rw [← pow_succ, Nat.sub_add_cancel hs]
+  calc (r.choose (s - 1) * s ^ s) * (s - 1).factorial
+      = ((s - 1).factorial * r.choose (s - 1)) * s ^ s := by ring
+    _ = r.descFactorial (s - 1) * s ^ s := by rw [← Nat.descFactorial_eq_factorial_mul_choose]
+    _ ≤ r ^ (s - 1) * (3 ^ s * s.factorial) :=
+        Nat.mul_le_mul (Nat.descFactorial_le_pow _ _) (Nat.pow_self_le_three_pow_mul_factorial s)
+    _ = r ^ (s - 1) * s * 3 ^ s * (s - 1).factorial := by rw [hs_fac]; ring
+    _ ≤ r ^ (s - 1) * r * 3 ^ s * (s - 1).factorial := by gcongr
+    _ = (3 * r) ^ s * (s - 1).factorial := by rw [hr_pow, mul_pow]; ring
 
 private def pinskerPolyCheck (m : ℕ) : Bool :=
   let r := 3 * m / 4
@@ -294,48 +379,6 @@ private theorem pinsker_term_le {m s : ℕ} (hm : 4 ≤ m) (hs1 : 1 ≤ s) (hsm 
       _ = r ^ (12 * s) * s ^ (2 * s) := by rw [mul_pow, ← pow_mul, ← pow_mul]
   exact Nat.le_of_mul_le_mul_right hmul hs2pos
 
-/-- Exact cardinality of degree-`deg` bipartite maps `Fin L → Fin deg → Fin R` mapping every vertex
-of `S ⊆ Fin L` into `T ⊆ Fin R`: `|T| ^ (deg * |S|) * R ^ (deg * (L - |S|))`. -/
-private theorem card_maps_into_subset {L R deg : ℕ} (S : Finset (Fin L)) (T : Finset (Fin R)) :
-    (open Classical in
-      (Finset.univ.filter fun f : Fin L → Fin deg → Fin R =>
-        ∀ u ∈ S, ∀ t : Fin deg, f u t ∈ T)).card =
-      T.card ^ (deg * S.card) * R ^ (deg * (L - S.card)) := by
-  classical
-  let bad := Finset.univ.filter fun f : Fin L → Fin deg → Fin R => ∀ u ∈ S, ∀ t : Fin deg, f u t ∈ T
-  let eqv : { h // h ∈ bad } ≃
-      ((∀ _ : { u // u ∈ S }, Fin deg → { v // v ∈ T }) ×
-        (∀ _ : { u // u ∉ S }, Fin deg → Fin R)) :=
-    { toFun := fun ⟨h, hh⟩ =>
-        (fun u t => ⟨h u.val t, (Finset.mem_filter.1 hh).2 u.val u.property t⟩,
-          fun u t => h u.val t)
-      invFun := fun p =>
-        ⟨fun u t => if hu : u ∈ S then (p.1 ⟨u, hu⟩ t).val else p.2 ⟨u, hu⟩ t,
-          Finset.mem_filter.2 ⟨Finset.mem_univ _, fun u hu t => by
-            simp only [hu, ↓reduceDIte]
-            exact (p.1 ⟨u, hu⟩ t).property⟩⟩
-      left_inv := fun ⟨h, _⟩ => by
-        ext u t
-        by_cases hu : u ∈ S <;> simp [hu]
-      right_inv := fun ⟨p₁, p₂⟩ => by
-        ext u t <;> simp [u.property] }
-  have hcard := Fintype.card_congr eqv
-  rw [Fintype.card_coe bad] at hcard
-  rw [hcard, Fintype.card_prod, Fintype.card_pi, Fintype.card_pi]
-  simp only [Fintype.card_fun, Fintype.card_fin, Finset.prod_const,
-    Finset.card_univ, Fintype.card_subtype]
-  have hflt : (Finset.univ.filter fun u : Fin L => u ∈ S) = S := by
-    ext u; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  have hTflt : (Finset.univ.filter fun v : Fin R => v ∈ T) = T := by
-    ext v; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  have hcompl : (Finset.univ.filter fun u : Fin L => u ∉ S).card = L - S.card := by
-    have := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-      (p := fun u : Fin L => u ∈ S)
-    simp only [Finset.card_univ, Fintype.card_fin, hflt] at this
-    omega
-  rw [hcompl, hflt, hTflt]
-  simp only [← pow_mul]
-
 private theorem exists_pinsker_concentrator {m : ℕ} (hm : 4 ≤ m) :
     ∃ h : Fin m → Fin 12 → Fin (3 * m / 4),
       ∀ S : Finset (Fin m), S.card ≤ m / 2 →
@@ -344,42 +387,29 @@ private theorem exists_pinsker_concentrator {m : ℕ} (hm : 4 ≤ m) :
   classical
   let r := 3 * m / 4
   let Ω := Fin m → Fin 12 → Fin r
-  let badPair (S : Finset (Fin m)) (T : Finset (Fin r)) : Finset Ω :=
-    Finset.univ.filter fun h => ∀ u ∈ S, ∀ t : Fin 12, h u t ∈ T
-  let badS (s : ℕ) : Finset Ω :=
-    (Finset.univ.powersetCard s ×ˢ Finset.univ.powersetCard (s - 1)).biUnion fun p =>
-      badPair p.1 p.2
-  have hbadS_card : ∀ s : ℕ,
-      (badS s).card ≤ m.choose s * r.choose (s - 1) *
-        ((s - 1) ^ (12 * s) * r ^ (12 * (m - s))) := fun s => by
-    calc (badS s).card
-        ≤ ∑ p ∈ Finset.univ.powersetCard s ×ˢ Finset.univ.powersetCard (s - 1),
-            (badPair p.1 p.2).card := Finset.card_biUnion_le
-      _ = ∑ p ∈ Finset.univ.powersetCard s ×ˢ Finset.univ.powersetCard (s - 1),
-            (s - 1) ^ (12 * s) * r ^ (12 * (m - s)) := by
-          refine Finset.sum_congr rfl fun p hp => ?_
-          obtain ⟨hp1, hp2⟩ := Finset.mem_product.1 hp
-          rw [card_maps_into_subset p.1 p.2, (Finset.mem_powersetCard.1 hp1).2,
-            (Finset.mem_powersetCard.1 hp2).2]
-      _ = m.choose s * r.choose (s - 1) * ((s - 1) ^ (12 * s) * r ^ (12 * (m - s))) := by
-          rw [Finset.sum_const, smul_eq_mul, Finset.card_product, Finset.card_powersetCard,
-            Finset.card_powersetCard, Finset.card_univ, Finset.card_univ,
-            Fintype.card_fin, Fintype.card_fin]
-  let allBad : Finset Ω := (Finset.Ico 1 (m / 2 + 1)).biUnion badS
-  have hM_pos : 0 < r ^ (12 * m) := pow_pos (by dsimp only [r]; omega) (12 * m)
-  have hterm : ∀ s ∈ Finset.Ico 1 (m / 2 + 1), 4 ^ s * (badS s).card ≤ r ^ (12 * m) :=
-    fun s hs => by
+  let allBad : Finset Ω :=
+    (Finset.Ico 1 (m / 2 + 1)).biUnion fun s => Cslib.Bipartite.badMaps m r 12 s (s - 1)
+  have hM_pos : 0 < r ^ (12 * m) := pow_pos (by
+    dsimp only [r]
+    omega) (12 * m)
+  have hterm : ∀ s ∈ Finset.Ico 1 (m / 2 + 1),
+      4 ^ s * (Cslib.Bipartite.badMaps m r 12 s (s - 1)).card ≤ r ^ (12 * m) := fun s hs => by
     have hs1 : 1 ≤ s := (Finset.mem_Ico.1 hs).1
-    have hsm : 2 * s ≤ m := by have := (Finset.mem_Ico.1 hs).2; omega
+    have hsm : 2 * s ≤ m := by
+      have := (Finset.mem_Ico.1 hs).2
+      omega
     have ht := pinsker_term_le hm hs1 hsm
     dsimp only at ht
-    calc 4 ^ s * (badS s).card
+    calc 4 ^ s * (Cslib.Bipartite.badMaps m r 12 s (s - 1)).card
         ≤ 4 ^ s * (m.choose s * r.choose (s - 1) * ((s - 1) ^ (12 * s) * r ^ (12 * (m - s)))) :=
-          Nat.mul_le_mul_left _ (hbadS_card s)
+          Nat.mul_le_mul_left _ (Cslib.Bipartite.card_badMaps_le m r 12 s (s - 1))
       _ = (4 ^ s * (m.choose s * r.choose (s - 1) * (s - 1) ^ (12 * s))) *
             r ^ (12 * (m - s)) := by ring
       _ ≤ r ^ (12 * s) * r ^ (12 * (m - s)) := Nat.mul_le_mul_right _ ht
-      _ = r ^ (12 * m) := by rw [← pow_add]; congr 1; omega
+      _ = r ^ (12 * m) := by
+        rw [← pow_add]
+        congr 1
+        omega
   have hallBad_lt : allBad.card < (Finset.univ : Finset Ω).card := by
     have hcard_univ : (Finset.univ : Finset Ω).card = r ^ (12 * m) := by
       simp only [Ω, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ← pow_mul]
@@ -397,13 +427,13 @@ private theorem exists_pinsker_concentrator {m : ℕ} (hm : 4 ≤ m) :
       have hAm : A.card ≤ m / 2 := (Finset.card_le_card hAS).trans hS
       by_contra hlt
       obtain ⟨T, hsubT, hcardT⟩ :=
-        Finset.exists_superset_card_eq (by omega : (nbr A).card ≤ A.card - 1)
-          (by rw [Fintype.card_fin]; dsimp only [r]; omega)
-      have hh_badPair : h ∈ badPair A T := Finset.mem_filter.2 ⟨Finset.mem_univ _, fun u hu t =>
-        hsubT (Finset.mem_biUnion.2 ⟨u, hu, Finset.mem_image_of_mem _ (Finset.mem_univ t)⟩)⟩
-      have hh_badS : h ∈ badS A.card := Finset.mem_biUnion.2 ⟨(A, T),
-        Finset.mem_product.2 ⟨Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, rfl⟩,
-          Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, hcardT⟩⟩, hh_badPair⟩
+        Finset.exists_superset_card_eq (by omega : (nbr A).card ≤ A.card - 1) (by
+          rw [Fintype.card_fin]
+          dsimp only [r]
+          omega)
+      have hh_badS : h ∈ Cslib.Bipartite.badMaps m r 12 A.card (A.card - 1) :=
+        Cslib.Bipartite.mem_badMaps.2 ⟨A, rfl, T, hcardT, fun u hu t =>
+          hsubT (Finset.mem_biUnion.2 ⟨u, hu, Finset.mem_image_of_mem _ (Finset.mem_univ t)⟩)⟩
       exact hh_not (Finset.mem_biUnion.2 ⟨A.card, Finset.mem_Ico.2 ⟨hA1, by omega⟩, hh_badS⟩)
   have hHall' : ∀ A : Finset ↥S,
       A.card ≤ (A.biUnion fun x => Finset.univ.image (h x.val)).card := fun A => by
@@ -414,13 +444,16 @@ private theorem exists_pinsker_concentrator {m : ℕ} (hm : 4 ≤ m) :
       exact x.property
     have hbi : A.biUnion (fun x : ↥S => Finset.univ.image (h x.val)) =
         nbr (A.image Subtype.val) := by
-      ext y; simp [nbr]
+      ext y
+      simp [nbr]
     rw [hbi, ← hcard]
     exact hHall (A.image Subtype.val) hsub
   obtain ⟨g, hginj, hgmem⟩ :=
     (Finset.all_card_le_biUnion_card_iff_existsInjective'
       (fun x : ↥S => Finset.univ.image (h x.val))).1 hHall'
-  exact ⟨g, hginj, fun x => let ⟨t, _, ht⟩ := Finset.mem_image.1 (hgmem x); ⟨t, ht⟩⟩
+  refine ⟨g, hginj, fun x => ?_⟩
+  obtain ⟨t, _, ht⟩ := Finset.mem_image.1 (hgmem x)
+  exact ⟨t, ht⟩
 
 /-! ### 3. Valiant recursive binarized superconcentrators (`C_SC = 108`) -/
 
@@ -430,12 +463,6 @@ private theorem ncard_pred_le_of_filter_le {V : Type*} [Fintype V] {p : V → Pr
   have hset : (Finset.univ.filter p : Set V) = {u | p u} := by ext u; simp
   rw [← hset, Set.ncard_coe_finset]
   exact h
-
-private theorem ncard_subset_pair_le {V : Type*} {s : Set V} {a b : V}
-    (h : s ⊆ {a, b}) : s.ncard ≤ 2 := by
-  have hfin : ({a, b} : Set V).Finite := Set.Finite.insert a (Set.finite_singleton b)
-  exact (Set.ncard_le_ncard h hfin).trans
-    ((Set.ncard_insert_le a {b}).trans (by rw [Set.ncard_singleton]))
 
 private structure SCData (m : ℕ) where
   nV : ℕ
@@ -450,32 +477,9 @@ private structure SCData (m : ℕ) where
     ∃ x ∈ X, ∃ y ∈ Y,
       AvoidingPath ⟨adj⟩ U ⟨x.val, by have := x.isLt; omega⟩ ⟨m + y.val, by have := y.isLt; omega⟩
 
-private def finTripleEquiv (a b c : ℕ) : Fin a ⊕ Fin b ⊕ Fin c ≃ Fin (a + b + c) where
-  toFun
-    | .inl i => ⟨i.val, by omega⟩
-    | .inr (.inl j) => ⟨a + j.val, by omega⟩
-    | .inr (.inr k) => ⟨a + b + k.val, by omega⟩
-  invFun v :=
-    if h1 : v.val < a then .inl ⟨v.val, h1⟩
-    else if h2 : v.val < a + b then .inr (.inl ⟨v.val - a, by omega⟩)
-    else .inr (.inr ⟨v.val - (a + b), by have := v.isLt; omega⟩)
-  left_inv x := by
-    rcases x with i | j | k
-    · simp [i.isLt]
-    · have h1 : ¬ a + j.val < a := by omega
-      have h2 : a + j.val < a + b := by have := j.isLt; omega
-      simp [h1, h2]
-    · have h1 : ¬ a + b + k.val < a := by omega
-      have h2 : ¬ a + b + k.val < a + b := by omega
-      simp [h1, h2]
-  right_inv v := by
-    by_cases h1 : v.val < a
-    · simp only [h1, ↓reduceDIte]
-    · by_cases h2 : v.val < a + b
-      · simp only [h1, h2, ↓reduceDIte]
-        ext; dsimp only; omega
-      · simp only [h1, h2, ↓reduceDIte]
-        ext; dsimp only; omega
+private def finTripleEquiv (a b c : ℕ) : Fin a ⊕ Fin b ⊕ Fin c ≃ Fin (a + b + c) :=
+  ((Equiv.sumAssoc (Fin a) (Fin b) (Fin c)).symm.trans
+    (Equiv.sumCongr finSumFinEquiv (Equiv.refl _))).trans finSumFinEquiv
 
 /-- Base bipartite `K_{m, m}` binarized superconcentrator for `1 ≤ m < 8`. -/
 private inductive SCBaseV (m : ℕ) : Type
@@ -562,23 +566,6 @@ private theorem card_le_filter_not_mem_add {α β : Type*} [DecidableEq β]
         rw [Nat.add_comm, hsplit]
     _ ≤ (S.filter fun x => f x ∉ U).card + U.card := Nat.add_le_add_left hinj _
 
-private theorem card_filter_exists_le {α γ : Type*} {β : α → Type*}
-    (S : Finset α) (U : Finset γ) (f : ∀ a, β a → γ)
-    [DecidablePred fun a => ∃ b, f a b ∈ U]
-    (hf : ∀ a₁ a₂ b₁ b₂, f a₁ b₁ = f a₂ b₂ → a₁ = a₂) :
-    (S.filter fun a => ∃ b, f a b ∈ U).card ≤ U.card := by
-  let T := S.filter fun a => ∃ b, f a b ∈ U
-  classical
-  let g : T → γ := fun a => f a.val (Classical.choose (Finset.mem_filter.1 a.property).2)
-  have hinj : Function.Injective g := fun _ _ h => Subtype.ext (hf _ _ _ _ h)
-  have hsub : Finset.univ.image g ⊆ U := by
-    intro y hy
-    obtain ⟨a, _, rfl⟩ := Finset.mem_image.1 hy
-    exact Classical.choose_spec (Finset.mem_filter.1 a.property).2
-  calc T.card = Fintype.card T := (Fintype.card_coe _).symm
-    _ = (Finset.univ.image g).card := (Finset.card_image_of_injective _ hinj).symm
-    _ ≤ U.card := Finset.card_le_card hsub
-
 private theorem scBase_indeg_le (m : ℕ) (v : Fin (m + m + m * (m - 1))) :
     {u | scBaseAdj m ((scBaseEquiv m).symm u) ((scBaseEquiv m).symm v)}.ncard ≤ 2 := by
   classical
@@ -629,29 +616,20 @@ private theorem scBase_exists_clean_out {m : ℕ} (U' : Finset (SCBaseV m)) (Y :
     (hUY : U'.card < Y.card) :
     ∃ y ∈ Y, .outV y ∉ U' ∧ ∀ h, .tree y h ∉ U' := by
   classical
-  let badY : Finset (Fin m) := Y.filter fun b => .outV b ∈ U' ∨ ∃ h, .tree b h ∈ U'
-  let pick : Fin m → SCBaseV m := fun b =>
-    if h0 : .outV b ∈ U' then .outV b
-    else if h1 : ∃ h, .tree b h ∈ U' then .tree b (Classical.choose h1)
-    else .outV b
-  have hbadY : badY.card ≤ U'.card := by
-    refine Finset.card_le_card_of_injOn pick (fun b hb => ?_) (fun b₁ _ b₂ _ heq => ?_)
-    · rcases (Finset.mem_filter.1 hb).2 with h0 | h1
-      · simp [pick, h0]
-      · by_cases h0 : .outV b ∈ U'
-        · simp [pick, h0]
-        · simp only [pick, h0, ↓reduceDIte, h1]
-          exact Classical.choose_spec h1
-    · dsimp only [pick] at heq
-      split_ifs at heq <;> cases heq <;> rfl
+  let f : Fin m → Option (Fin (m - 1)) → SCBaseV m
+    | b, none => .outV b
+    | b, some h => .tree b h
+  have hbad := card_filter_exists_le Y U' f fun b₁ b₂ o₁ o₂ h => by
+    cases o₁ <;> cases o₂ <;> cases h <;> rfl
   by_contra hnone
   push Not at hnone
-  have hsub : Y ⊆ badY := fun y hy => by
+  have hsub : Y ⊆ Y.filter fun b => ∃ o, f b o ∈ U' := fun y hy => by
     refine Finset.mem_filter.2 ⟨hy, ?_⟩
     by_cases ho : .outV y ∈ U'
-    · exact .inl ho
-    · exact .inr (hnone y hy ho)
-  have := (Finset.card_le_card hsub).trans hbadY
+    · exact ⟨none, ho⟩
+    · obtain ⟨h, hh⟩ := hnone y hy ho
+      exact ⟨some h, hh⟩
+  have := (Finset.card_le_card hsub).trans hbad
   omega
 
 private theorem scBase_sc_prop {m : ℕ} (U : Finset (Fin (m + m + m * (m - 1))))
@@ -816,18 +794,13 @@ private theorem scStep_partition_card {m r nMid : ℕ} {deg : Fin r → ℕ}
   exact h.symm
 
 private theorem acc_scStepAdj_left {m : ℕ} (sub : SCData (3 * m / 4))
-    (hL hR : Fin m → Fin 12 → Fin (3 * m / 4)) (j : Fin (3 * m / 4)) :
-    ∀ (k : ℕ) (h : Fin (leftDeg hL j - 1)), leftDeg hL j - (h.val + 1) ≤ k →
-      Acc (scStepAdj sub hL hR) (.leftTree ⟨j, h⟩)
-  | 0, h, hk => False.elim (by have := h.isLt; omega)
-  | k + 1, h, hk => ⟨_, fun u hu => by
-      rcases hu with ⟨bit, rfl⟩
-      dsimp only [fanInChild]
-      by_cases hc : 2 * (h.val + 1) + (if bit then 1 else 0) < leftDeg hL j
-      · simp only [hc, ↓reduceDIte]
-        exact acc_scStepAdj_left sub hL hR j k ⟨_, by omega⟩ (by dsimp only; omega)
-      · simp only [hc, ↓reduceDIte]
-        exact ⟨_, fun _ h' => False.elim h'⟩⟩
+    (hL hR : Fin m → Fin 12 → Fin (3 * m / 4)) (j : Fin (3 * m / 4))
+    (h : Fin (leftDeg hL j - 1)) :
+    Acc (scStepAdj sub hL hR) (.leftTree ⟨j, h⟩) :=
+  acc_fanIn (scStepAdj sub hL hR) (leftDeg hL j) (fun h' => .leftTree ⟨j, h'⟩)
+    (fun l => .inV (scStepLeftSrc hL j l))
+    (fun _ h' ⟨bit, hbit⟩ => ⟨bit, hbit.trans (by cases fanInChild (leftDeg hL j) h' bit <;> rfl)⟩)
+    (fun _ => ⟨_, fun _ h' => False.elim h'⟩) (leftDeg hL j - 1 - h.val) h le_rfl
 
 private theorem acc_scStepAdj_mid {m : ℕ} (sub : SCData (3 * m / 4))
     (hL hR : Fin m → Fin 12 → Fin (3 * m / 4)) (w : Fin sub.nV) :
@@ -840,24 +813,17 @@ private theorem acc_scStepAdj_mid {m : ℕ} (sub : SCData (3 * m / 4))
     · dsimp only at hu'
       split_ifs at hu' with hd hd1
       · subst hu'
-        exact acc_scStepAdj_left sub hL hR ⟨w.val, hw⟩ (leftDeg hL ⟨w.val, hw⟩)
-          ⟨0, by omega⟩ (by omega)
+        exact acc_scStepAdj_left sub hL hR ⟨w.val, hw⟩ ⟨0, by omega⟩
       · subst hu'
         exact ⟨_, fun _ h' => False.elim h'⟩
 
 private theorem acc_scStepAdj_right {m : ℕ} (sub : SCData (3 * m / 4))
-    (hL hR : Fin m → Fin 12 → Fin (3 * m / 4)) (b : Fin m) :
-    ∀ (k : ℕ) (h : Fin 11), 11 - h.val ≤ k →
-      Acc (scStepAdj sub hL hR) (.rightTree b h)
-  | 0, h, hk => False.elim (by have := h.isLt; omega)
-  | k + 1, h, hk => ⟨_, fun u hu => by
-      rcases hu with ⟨bit, rfl⟩
-      dsimp only [fanInChild]
-      by_cases hc : 2 * (h.val + 1) + (if bit then 1 else 0) < 12
-      · simp only [hc, ↓reduceDIte]
-        exact acc_scStepAdj_right sub hL hR b k ⟨_, by omega⟩ (by dsimp only; omega)
-      · simp only [hc, ↓reduceDIte]
-        exact acc_scStepAdj_mid sub hL hR _⟩
+    (hL hR : Fin m → Fin 12 → Fin (3 * m / 4)) (b : Fin m) (h : Fin 11) :
+    Acc (scStepAdj sub hL hR) (.rightTree b h) :=
+  acc_fanIn (scStepAdj sub hL hR) 12 (fun h' => .rightTree b h')
+    (fun t => .mid ⟨3 * m / 4 + (hR b t).val, by have := (hR b t).isLt; have := sub.hm2; omega⟩)
+    (fun _ h' ⟨bit, hbit⟩ => ⟨bit, hbit.trans (by cases fanInChild 12 h' bit <;> rfl)⟩)
+    (fun _ => acc_scStepAdj_mid sub hL hR _) (11 - h.val) h le_rfl
 
 private theorem wf_scStepAdj {m : ℕ} (sub : SCData (3 * m / 4))
     (hL hR : Fin m → Fin 12 → Fin (3 * m / 4)) :
@@ -865,14 +831,14 @@ private theorem wf_scStepAdj {m : ℕ} (sub : SCData (3 * m / 4))
   refine ⟨fun v => ?_⟩
   cases v with
   | inV _ => exact ⟨_, fun _ h => False.elim h⟩
-  | leftTree p => exact acc_scStepAdj_left sub hL hR p.1 (leftDeg hL p.1) p.2 (by omega)
+  | leftTree p => exact acc_scStepAdj_left sub hL hR p.1 p.2
   | mid w => exact acc_scStepAdj_mid sub hL hR w
-  | rightTree b h => exact acc_scStepAdj_right sub hL hR b 11 h (by omega)
+  | rightTree b h => exact acc_scStepAdj_right sub hL hR b h
   | outV b =>
     refine ⟨_, fun u hu => ?_⟩
     rcases hu with rfl | rfl
     · exact ⟨_, fun _ h => False.elim h⟩
-    · exact acc_scStepAdj_right sub hL hR b 11 ⟨0, by decide⟩ (by decide)
+    · exact acc_scStepAdj_right sub hL hR b ⟨0, by decide⟩
 
 private theorem indeg_scStepAdj_mid {m : ℕ} (sub : SCData (3 * m / 4))
     (hL hR : Fin m → Fin 12 → Fin (3 * m / 4)) (w : Fin sub.nV) :
@@ -934,14 +900,7 @@ private theorem indeg_scStepAdj {m : ℕ} (sub : SCData (3 * m / 4))
   intro e
   let r := 3 * m / 4
   let V := SCStepV m r sub.nV (leftDeg hL)
-  have himg : e.symm '' {u | scStepAdj sub hL hR (e.symm u) (e.symm v)} =
-      {u | scStepAdj sub hL hR u (e.symm v)} := by
-    ext u
-    refine ⟨fun ⟨x, hx, hxu⟩ => hxu ▸ hx, fun hu => ⟨e u, ?_, e.symm_apply_apply u⟩⟩
-    change scStepAdj sub hL hR (e.symm (e u)) (e.symm v)
-    rw [e.symm_apply_apply]
-    exact hu
-  rw [← Set.ncard_image_of_injective _ e.symm.injective, himg]
+  refine ncard_equiv_preimage_le e (scStepAdj sub hL hR) v ?_
   cases e.symm v with
   | inV i =>
     have hempty : ({u | scStepAdj sub hL hR u (.inV i)} : Set V) = ∅ := by
@@ -950,28 +909,15 @@ private theorem indeg_scStepAdj {m : ℕ} (sub : SCData (3 * m / 4))
     exact Nat.zero_le _
   | leftTree p =>
     rcases p with ⟨j, h⟩
-    let c0 : V := match fanInChild (leftDeg hL j) h false with
-      | .inl h' => .leftTree ⟨j, h'⟩ | .inr l => .inV (scStepLeftSrc hL j l)
-    let c1 : V := match fanInChild (leftDeg hL j) h true with
-      | .inl h' => .leftTree ⟨j, h'⟩ | .inr l => .inV (scStepLeftSrc hL j l)
-    refine ncard_subset_pair_le (a := c0) (b := c1) fun u hu => ?_
-    rcases hu with ⟨bit, rfl⟩
-    cases bit
-    · exact Or.inl rfl
-    · exact Or.inr rfl
+    refine ncard_fanInChild_eq_le_two h
+      (Sum.elim (fun h' => .leftTree ⟨j, h'⟩) fun l => .inV (scStepLeftSrc hL j l)) _
+      fun _ ⟨bit, hbit⟩ => ⟨bit, hbit.trans (by cases fanInChild (leftDeg hL j) h bit <;> rfl)⟩
   | mid w => exact indeg_scStepAdj_mid sub hL hR w
   | rightTree b h =>
-    let c0 : V := match fanInChild 12 h false with
-      | .inl h' => .rightTree b h'
-      | .inr t => .mid ⟨r + (hR b t).val, by have := (hR b t).isLt; have := sub.hm2; omega⟩
-    let c1 : V := match fanInChild 12 h true with
-      | .inl h' => .rightTree b h'
-      | .inr t => .mid ⟨r + (hR b t).val, by have := (hR b t).isLt; have := sub.hm2; omega⟩
-    refine ncard_subset_pair_le (a := c0) (b := c1) fun u hu => ?_
-    rcases hu with ⟨bit, rfl⟩
-    cases bit
-    · exact Or.inl rfl
-    · exact Or.inr rfl
+    refine ncard_fanInChild_eq_le_two (deg := 12) h
+      (Sum.elim (.rightTree b) fun t : Fin 12 =>
+        (.mid ⟨r + (hR b t).val, by have := (hR b t).isLt; have := sub.hm2; omega⟩ : V)) _
+      fun _ ⟨bit, hbit⟩ => ⟨bit, hbit.trans (by cases fanInChild 12 h bit <;> rfl)⟩
   | outV b =>
     refine ncard_subset_pair_le (a := .inV b) (b := .rightTree b ⟨0, by decide⟩) fun _ hu => hu
 
@@ -1250,46 +1196,15 @@ private lemma exists_bipartite_expander (L R deg s t : ℕ) (hs : s ≤ L) (ht :
   classical
   let Ω := Fin L → Fin deg → Fin R
   have hRpos : 0 < R := by omega
-  let badPair (S : Finset (Fin L)) (T : Finset (Fin R)) : Finset Ω :=
-    Finset.univ.filter fun f => ∀ x ∈ S, ∀ b : Fin deg, f x b ∈ T
-  let allBad : Finset Ω :=
-    (Finset.univ.powersetCard s).biUnion fun S =>
-      (Finset.univ.powersetCard (t - 1)).biUnion fun T => badPair S T
-  have hallBad_card : allBad.card < (Finset.univ : Finset Ω).card := by
-    have h1 : allBad.card ≤
-        ∑ S ∈ Finset.univ.powersetCard s,
-          ∑ T ∈ Finset.univ.powersetCard (t - 1), (badPair S T).card :=
-      Finset.card_biUnion_le.trans (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le)
-    have h2 : ∑ S ∈ Finset.univ.powersetCard s,
-          ∑ T ∈ Finset.univ.powersetCard (t - 1), (badPair S T).card ≤
-        Nat.choose L s * Nat.choose R (t - 1) * ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) := by
-      have hterm : ∀ S ∈ Finset.univ.powersetCard s,
-          ∑ T ∈ Finset.univ.powersetCard (t - 1), (badPair S T).card =
-            Nat.choose R (t - 1) * ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) := fun S hS => by
-        have hSc : S.card = s := (Finset.mem_powersetCard.1 hS).2
-        calc ∑ T ∈ Finset.univ.powersetCard (t - 1), (badPair S T).card
-            = ∑ _T ∈ Finset.univ.powersetCard (t - 1),
-                ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) :=
-              Finset.sum_congr rfl fun T hT => by
-                rw [card_maps_into_subset S T, hSc, (Finset.mem_powersetCard.1 hT).2]
-          _ = Nat.choose R (t - 1) * ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) := by
-              simp [Finset.card_powersetCard, Fintype.card_fin]
-      calc ∑ S ∈ Finset.univ.powersetCard s,
-              ∑ T ∈ Finset.univ.powersetCard (t - 1), (badPair S T).card
-          ≤ ∑ _S ∈ Finset.univ.powersetCard s,
-              (Nat.choose R (t - 1) * ((t - 1) ^ (deg * s) * R ^ (deg * (L - s)))) :=
-            Finset.sum_le_sum fun S hS => le_of_eq (hterm S hS)
-        _ = Nat.choose L s * Nat.choose R (t - 1) *
-              ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) := by
-            simp [Finset.card_powersetCard, Fintype.card_fin, mul_assoc]
-    have h3 : Nat.choose L s * Nat.choose R (t - 1) *
-          ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) <
+  have hallBad_card :
+      (Cslib.Bipartite.badMaps L R deg s (t - 1)).card < (Finset.univ : Finset Ω).card := by
+    have h1 := Cslib.Bipartite.card_badMaps_le L R deg s (t - 1)
+    have h2 : L.choose s * R.choose (t - 1) * ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) <
         R ^ (deg * s) * R ^ (deg * (L - s)) := by
       rw [← mul_assoc]
       exact Nat.mul_lt_mul_of_pos_right hineq (pow_pos hRpos _)
-    have h4 : R ^ (deg * s) * R ^ (deg * (L - s)) = (Finset.univ : Finset Ω).card := by
-      have hcardΩ : (Finset.univ : Finset Ω).card = R ^ (deg * L) := by
-        simp [Ω, ← pow_mul]
+    have h3 : R ^ (deg * s) * R ^ (deg * (L - s)) = (Finset.univ : Finset Ω).card := by
+      have hcardΩ : (Finset.univ : Finset Ω).card = R ^ (deg * L) := by simp [Ω, ← pow_mul]
       rw [hcardΩ, ← pow_add, ← mul_add, show s + (L - s) = L by omega]
     omega
   obtain ⟨f, _, hf_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hallBad_card
@@ -1300,11 +1215,8 @@ private lemma exists_bipartite_expander (L R deg s t : ℕ) (hs : s ≤ L) (ht :
     (Finset.card_le_card (Finset.biUnion_subset_biUnion_of_subset_left _ hS'sub)).trans (by omega)
   obtain ⟨T, hTsub, hTcard⟩ :=
     Finset.exists_superset_card_eq hle_S' (by simp [Fintype.card_fin]; omega)
-  apply hf_not
-  refine Finset.mem_biUnion.2 ⟨S', Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, hS'card⟩,
-    Finset.mem_biUnion.2 ⟨T, Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, hTcard⟩,
-      Finset.mem_filter.2 ⟨Finset.mem_univ _, fun x hx b => hTsub ?_⟩⟩⟩
-  exact Finset.mem_biUnion.2 ⟨x, hx, Finset.mem_image.2 ⟨b, Finset.mem_univ _, rfl⟩⟩
+  exact hf_not (Cslib.Bipartite.mem_badMaps.2 ⟨S', hS'card, T, hTcard, fun x hx b =>
+    hTsub (Finset.mem_biUnion.2 ⟨x, hx, Finset.mem_image.2 ⟨b, Finset.mem_univ _, rfl⟩⟩)⟩)
 
 private lemma bipartite_expander_ineq {L0 R0 deg s0 t0 p : ℕ}
     (hp : 1 ≤ p) (hs0 : 1 ≤ s0) (ht0 : 1 ≤ t0) (htR : 2 * t0 ≤ R0)
@@ -1447,18 +1359,20 @@ private lemma exists_out_expander (d : ℕ) :
 private structure PebblingTrace {V : Type*} [DecidableEq V] (G : Digraph V) where
   len : ℕ
   cfg : ℕ → Finset V
-  move : ℕ → Move V
-  step_spec : ∀ t < len, BlackStep G (cfg t) (move t) (cfg (t + 1))
+  move : ℕ → Option (Move V)
+  step_spec : ∀ t < len, match move t with
+    | none => cfg (t + 1) = cfg t
+    | some m => BlackStep G (cfg t) m (cfg (t + 1))
 
-private lemma PebblingTrace.ofMTr {V : Type*} [DecidableEq V] [Nonempty V]
+private lemma PebblingTrace.ofMTr {V : Type*} [DecidableEq V]
     {G : Digraph V} {s : ℕ} {c0 c_end : Finset V} {ms : List (Move V)}
     (hc0 : c0.card ≤ s) (h : (blackPebbleGame G s).MTr c0 ms c_end) :
     ∃ tr : PebblingTrace G, tr.len = ms.length ∧ tr.cfg 0 = c0 ∧ tr.cfg tr.len = c_end ∧
       ∀ t ≤ tr.len, (tr.cfg t).card ≤ s := by
   induction h with
   | @refl c =>
-    refine ⟨⟨0, fun _ => c, fun _ => .remove (Classical.arbitrary V),
-      fun _ h0 => absurd h0 (by omega)⟩, rfl, rfl, rfl, fun t ht => ?_⟩
+    refine ⟨⟨0, fun _ => c, fun _ => none, fun _ h0 => absurd h0 (by omega)⟩,
+      rfl, rfl, rfl, fun t ht => ?_⟩
     dsimp only at ht
     obtain rfl : t = 0 := by omega
     exact hc0
@@ -1467,7 +1381,7 @@ private lemma PebblingTrace.ofMTr {V : Type*} [DecidableEq V] [Nonempty V]
     obtain ⟨tr, hlen, h0, hend, hcard⟩ := ih hc2
     refine ⟨⟨tr.len + 1,
       fun t => match t with | 0 => c1 | t + 1 => tr.cfg t,
-      fun t => match t with | 0 => m | t + 1 => tr.move t,
+      fun t => match t with | 0 => some m | t + 1 => tr.move t,
       fun t ht => ?_⟩, ?_, rfl, ?_, fun t ht => ?_⟩
     · rcases t with _ | t
       · simpa only [h0] using hstep
@@ -1481,7 +1395,7 @@ private lemma PebblingTrace.ofMTr {V : Type*} [DecidableEq V] [Nonempty V]
 
 private def IsPlaced {V : Type*} [DecidableEq V] {G : Digraph V}
     (tr : PebblingTrace G) (a b : ℕ) (v : V) : Prop :=
-  ∃ t, a ≤ t ∧ t < b ∧ tr.move t = .place v
+  ∃ t, a ≤ t ∧ t < b ∧ tr.move t = some (.place v)
 
 private lemma isPlaced_mono {V : Type*} [DecidableEq V] {G : Digraph V}
     (tr : PebblingTrace G) {a' a b b' : ℕ} {v : V}
@@ -1539,25 +1453,32 @@ private lemma mem_cfg_or_isPlaced {V : Type*} [DecidableEq V] {G : Digraph V}
     have hstep := tr.step_spec (a + k) (by omega)
     rw [show a + (k + 1) = a + k + 1 by omega] at hv ⊢
     cases hm : tr.move (a + k) with
-    | place w =>
+    | none =>
       rw [hm] at hstep
-      generalize hcfg : tr.cfg (a + k + 1) = c' at hv hstep
-      cases hstep with
-      | place =>
-        rcases Finset.mem_insert.1 hv with rfl | hv_prev
-        · exact Or.inr ⟨a + k, by omega, by omega, hm⟩
-        · rcases mem_cfg_or_isPlaced tr k a (by omega) hv_prev with h0 | hp
+      rw [hstep] at hv
+      rcases mem_cfg_or_isPlaced tr k a (by omega) hv with h0 | hp
+      · exact Or.inl h0
+      · exact Or.inr (isPlaced_mono tr le_rfl (by omega) hp)
+    | some mv =>
+      rw [hm] at hstep
+      cases mv with
+      | place w =>
+        generalize hcfg : tr.cfg (a + k + 1) = c' at hv hstep
+        cases hstep with
+        | place =>
+          rcases Finset.mem_insert.1 hv with rfl | hv_prev
+          · exact Or.inr ⟨a + k, by omega, by omega, hm⟩
+          · rcases mem_cfg_or_isPlaced tr k a (by omega) hv_prev with h0 | hp
+            · exact Or.inl h0
+            · exact Or.inr (isPlaced_mono tr le_rfl (by omega) hp)
+      | remove w =>
+        generalize hcfg : tr.cfg (a + k + 1) = c' at hv hstep
+        cases hstep with
+        | remove =>
+          have hv_prev : v ∈ tr.cfg (a + k) := (Finset.mem_erase.1 hv).2
+          rcases mem_cfg_or_isPlaced tr k a (by omega) hv_prev with h0 | hp
           · exact Or.inl h0
           · exact Or.inr (isPlaced_mono tr le_rfl (by omega) hp)
-    | remove w =>
-      rw [hm] at hstep
-      generalize hcfg : tr.cfg (a + k + 1) = c' at hv hstep
-      cases hstep with
-      | remove =>
-        have hv_prev : v ∈ tr.cfg (a + k) := (Finset.mem_erase.1 hv).2
-        rcases mem_cfg_or_isPlaced tr k a (by omega) hv_prev with h0 | hp
-        · exact Or.inl h0
-        · exact Or.inr (isPlaced_mono tr le_rfl (by omega) hp)
 
 private lemma mem_cfg_or_isPlaced_le {V : Type*} [DecidableEq V] {G : Digraph V}
     (tr : PebblingTrace G) {v : V} {a b : ℕ}
@@ -1567,39 +1488,32 @@ private lemma mem_cfg_or_isPlaced_le {V : Type*} [DecidableEq V] {G : Digraph V}
   rw [hb] at hv ⊢
   exact mem_cfg_or_isPlaced tr (b - a) a (by omega) hv
 
-private lemma exists_first_lt {f : ℕ → ℕ} {a b K : ℕ} (hab : a ≤ b)
+private lemma exists_first_lt {f : ℕ → ℕ} {a b K : ℕ} (_hab : a ≤ b)
     (hex : ∃ t, a ≤ t ∧ t ≤ b ∧ f t < K) :
     ∃ t_first, a ≤ t_first ∧ t_first ≤ b ∧ f t_first < K ∧
       ∀ t, a ≤ t → t < t_first → K ≤ f t := by
-  induction hlen : b - a using Nat.strong_induction_on generalizing a with
-  | ind n ih =>
-    by_cases ha : f a < K
-    · exact ⟨a, le_rfl, hab, ha, fun t h1 h2 => absurd h2 (by omega)⟩
-    · have haK : K ≤ f a := by omega
-      obtain ⟨t, ht1, ht2, hft⟩ := hex
-      have hne : t ≠ a := fun h => ha (h ▸ hft)
-      have ha1 : a + 1 ≤ b := by omega
-      obtain ⟨t_f, h1, h2, h3, h4⟩ := ih (b - (a + 1)) (by omega) ha1 ⟨t, by omega, ht2, hft⟩ rfl
-      refine ⟨t_f, by omega, h2, h3, fun u hu1 hu2 => ?_⟩
-      by_cases hua : u = a
-      · exact hua ▸ haK
-      · exact h4 u (by omega) hu2
+  let S := (Finset.Icc a b).filter fun t => f t < K
+  have hne : S.Nonempty := by
+    obtain ⟨t, ht1, ht2, hft⟩ := hex
+    exact ⟨t, Finset.mem_filter.2 ⟨Finset.mem_Icc.2 ⟨ht1, ht2⟩, hft⟩⟩
+  have hmem := Finset.mem_filter.1 (Finset.min'_mem S hne)
+  have hIcc := Finset.mem_Icc.1 hmem.1
+  refine ⟨S.min' hne, hIcc.1, hIcc.2, hmem.2, fun t ht1 ht2 => ?_⟩
+  by_contra hlt
+  have htS : t ∈ S := Finset.mem_filter.2 ⟨Finset.mem_Icc.2 ⟨ht1, by omega⟩, by omega⟩
+  exact absurd (Finset.min'_le S t htS) (by omega)
 
 private lemma exists_last_lt {f : ℕ → ℕ} {a b K : ℕ} (hab : a ≤ b) (ha : f a < K) :
     ∃ t_last, a ≤ t_last ∧ t_last ≤ b ∧ f t_last < K ∧
       ∀ t, t_last < t → t ≤ b → K ≤ f t := by
-  induction hlen : b - a using Nat.strong_induction_on generalizing b with
-  | ind n ih =>
-    by_cases hbt : f b < K
-    · exact ⟨b, hab, le_rfl, hbt, fun t ht1 ht2 => absurd ht1 (by omega)⟩
-    · have hK : K ≤ f b := by omega
-      have hba_ne : b ≠ a := fun h => hbt (h ▸ ha)
-      have hba : a ≤ b - 1 := by omega
-      obtain ⟨t_l, h1, h2, h3, h4⟩ := ih (b - 1 - a) (by omega) hba rfl
-      refine ⟨t_l, h1, by omega, h3, fun t ht1 ht2 => ?_⟩
-      by_cases htb : t = b
-      · exact htb ▸ hK
-      · exact h4 t ht1 (by omega)
+  let S := (Finset.Icc a b).filter fun t => f t < K
+  have hne : S.Nonempty := ⟨a, Finset.mem_filter.2 ⟨Finset.mem_Icc.2 ⟨le_rfl, hab⟩, ha⟩⟩
+  have hmem := Finset.mem_filter.1 (Finset.max'_mem S hne)
+  have hIcc := Finset.mem_Icc.1 hmem.1
+  refine ⟨S.max' hne, hIcc.1, hIcc.2, hmem.2, fun t ht1 ht2 => ?_⟩
+  by_contra hlt
+  have htS : t ∈ S := Finset.mem_filter.2 ⟨Finset.mem_Icc.2 ⟨by omega, ht2⟩, by omega⟩
+  exact absurd (Finset.le_max' S t htS) (by omega)
 
 private lemma placedSet_pred_eq_of_card_drop {V : Type*} [DecidableEq V] {G : Digraph V}
     (tr : PebblingTrace G) (S : Finset V) {a t K : ℕ}
@@ -1610,28 +1524,27 @@ private lemma placedSet_pred_eq_of_card_drop {V : Type*} [DecidableEq V] {G : Di
   have hlt : (tr.cfg t ∩ S).card < (tr.cfg (t - 1) ∩ S).card := by omega
   have hstep := tr.step_spec (t - 1) (by omega)
   rw [show t - 1 + 1 = t by omega] at hstep
-  cases hm : tr.move (t - 1) with
-  | place w =>
+  have hnot_place : ∀ v, tr.move (t - 1) ≠ some (.place v) := by
+    intro v hm
     rw [hm] at hstep
     generalize hcfg : tr.cfg t = c' at hlt hstep
     cases hstep with
     | place =>
-      have hsub : tr.cfg (t - 1) ∩ S ⊆ insert w (tr.cfg (t - 1)) ∩ S := fun x hx =>
+      have hsub : tr.cfg (t - 1) ∩ S ⊆ insert v (tr.cfg (t - 1)) ∩ S := fun x hx =>
         Finset.mem_inter.2 ⟨Finset.mem_insert_of_mem (Finset.mem_inter.1 hx).1,
           (Finset.mem_inter.1 hx).2⟩
       have hcard := Finset.card_le_card hsub
       omega
-  | remove w =>
-    ext i
-    rw [mem_placedSet, mem_placedSet]
-    constructor
-    · rintro ⟨s, hs1, hs2, hms⟩
-      refine ⟨s, hs1, ?_, hms⟩
-      by_cases hseq : s = t - 1
-      · rw [hseq] at hms; rw [hm] at hms; cases hms
-      · omega
-    · rintro ⟨s, hs1, hs2, hms⟩
-      exact ⟨s, hs1, by omega, hms⟩
+  ext i
+  rw [mem_placedSet, mem_placedSet]
+  constructor
+  · rintro ⟨s, hs1, hs2, hms⟩
+    refine ⟨s, hs1, ?_, hms⟩
+    by_cases hseq : s = t - 1
+    · exact absurd (hseq ▸ hms) (hnot_place (f i))
+    · omega
+  · rintro ⟨s, hs1, hs2, hms⟩
+    exact ⟨s, hs1, by omega, hms⟩
 
 private lemma avoidingPath_isPlaced {V : Type*} [DecidableEq V] {G : Digraph V}
     (tr : PebblingTrace G) {a b : ℕ} (hblen : b ≤ tr.len)
@@ -1766,29 +1679,17 @@ private lemma bipartite_fanIn_target_placed {V : Type*} [DecidableEq V] {G : Dig
   refine ⟨S', hS'_sub, ?_, ?_⟩
   · have hdiff_le : (T \ S').card ≤ (tr.cfg a ∩ Finset.univ.image
         (fun p : Fin L × Fin (deg - 1) => embedInt p.1 p.2)).card := by
-      have hex : ∀ x ∈ T \ S', ∃ h : Fin (deg - 1), embedInt x h ∈ tr.cfg a := by
+      let U := tr.cfg a ∩ Finset.univ.image (fun p : Fin L × Fin (deg - 1) => embedInt p.1 p.2)
+      have hsub : T \ S' ⊆ T.filter fun x => ∃ h : Fin (deg - 1), embedInt x h ∈ U := by
         intro x hx
-        have hnot := (Finset.mem_sdiff.1 hx).2
-        simp only [S', Finset.mem_filter, not_and, not_forall, not_not] at hnot
-        exact hnot (Finset.mem_sdiff.1 hx).1
-      choose witness hwit using fun x : {x // x ∈ T \ S'} => hex x.val x.property
-      have hinj : Function.Injective (fun x : {x // x ∈ T \ S'} =>
-          embedInt x.val (witness x)) := by
-        intro x1 x2 h12
-        have h12' : (fun p : Fin L × Fin (deg - 1) => embedInt p.1 p.2) (x1.val, witness x1) =
-            (fun p : Fin L × Fin (deg - 1) => embedInt p.1 p.2) (x2.val, witness x2) := h12
-        exact Subtype.ext (congrArg Prod.fst (h_int_inj h12'))
-      have hsub : (Finset.univ.image fun x : {x // x ∈ T \ S'} => embedInt x.val (witness x)) ⊆
-          tr.cfg a ∩ Finset.univ.image
-            (fun p : Fin L × Fin (deg - 1) => embedInt p.1 p.2) := by
-        intro v hv
-        obtain ⟨x, _, rfl⟩ := Finset.mem_image.1 hv
-        exact Finset.mem_inter.2 ⟨hwit x,
-          Finset.mem_image.2 ⟨(x.val, witness x), Finset.mem_univ _, rfl⟩⟩
-      calc (T \ S').card = Fintype.card {x // x ∈ T \ S'} := (Fintype.card_coe _).symm
-        _ = (Finset.univ.image fun x : {x // x ∈ T \ S'} => embedInt x.val (witness x)).card :=
-            (Finset.card_image_of_injective _ hinj).symm
-        _ ≤ _ := Finset.card_le_card hsub
+        obtain ⟨hxT, hxnot⟩ := Finset.mem_sdiff.1 hx
+        simp only [S', Finset.mem_filter, not_and, not_forall, not_not] at hxnot
+        obtain ⟨h, hh⟩ := hxnot hxT
+        exact Finset.mem_filter.2 ⟨hxT, h, Finset.mem_inter.2
+          ⟨hh, Finset.mem_image.2 ⟨(x, h), Finset.mem_univ _, rfl⟩⟩⟩
+      exact (Finset.card_le_card hsub).trans
+        (card_filter_exists_le T U embedInt fun x₁ x₂ h₁ h₂ heq =>
+          congrArg Prod.fst (h_int_inj (a₁ := (x₁, h₁)) (a₂ := (x₂, h₂)) heq))
     exact finset_card_sub_le_of_sdiff_le hdiff_le
   · let N := S'.biUnion fun x => Finset.univ.image (nbr x)
     let P := placedSet tr a b embedLeaf
@@ -1819,381 +1720,130 @@ private lemma placedSet_succ_card_le_one {V : Type*} [DecidableEq V] {G : Digrap
   obtain ⟨t2, ht2a, ht2b, hm2⟩ := (mem_placedSet tr a (a + 1) f j).1 hj
   have ht1 : t1 = a := by omega
   have ht2 : t2 = a := by omega
-  rw [ht1] at hm1; rw [ht2] at hm2
+  rw [ht1] at hm1
+  rw [ht2] at hm2
   rw [hm1] at hm2
-  injection hm2 with hfv
+  injection hm2 with hmv
+  injection hmv with hfv
   exact hf hfv
 
-private structure TraceSlice {V W : Type*} [DecidableEq V] [DecidableEq W] [Fintype W]
-    (G : Digraph V) (H : Digraph W) (tr : PebblingTrace G) (a b : ℕ) (embed : W → V) where
-  sub : PebblingTrace H
-  count : ℕ → ℕ
-  stepTime : Fin sub.len → ℕ
-  count_a : count a = 0
-  count_b : count b = sub.len
-  count_mono : ∀ ⦃t₁ t₂⦄, a ≤ t₁ → t₁ ≤ t₂ → t₂ ≤ b → count t₁ ≤ count t₂
-  stepTime_range : ∀ r : Fin sub.len, a ≤ stepTime r ∧ stepTime r < b
-  count_stepTime : ∀ r : Fin sub.len, count (stepTime r) = r.val
-  count_stepTime_succ : ∀ r : Fin sub.len, count (stepTime r + 1) = r.val + 1
-  cfg_eq : ∀ t, a ≤ t → t ≤ b →
-    sub.cfg (count t) = Finset.univ.filter fun w => embed w ∈ tr.cfg t
-  placed_total : ∀ {L : ℕ} (f : Fin L → W),
-    placedSet sub 0 sub.len f = placedSet tr a b (embed ∘ f)
-  placed_sub : ∀ {L : ℕ} (f : Fin L → W) (t₁ t₂ : ℕ) (ht1 : t₁ < t₂) (ht2 : t₂ ≤ sub.len),
-    placedSet sub t₁ t₂ f ⊆
-      placedSet tr (stepTime ⟨t₁, by omega⟩) (stepTime ⟨t₂ - 1, by omega⟩ + 1) (embed ∘ f)
+private noncomputable def restrictMove {V W : Type*} (embed : W → V) :
+    Option (Move V) → Option (Move W)
+  | none => none
+  | some (.place v) => Function.extend embed (fun w => some (.place w)) (fun _ => none) v
+  | some (.remove v) => Function.extend embed (fun w => some (.remove w)) (fun _ => none) v
 
-private lemma traceSlice_extend_placed_total {V W : Type*} [DecidableEq V] [DecidableEq W]
-    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G) {a s : ℕ}
-    {embed : W → V} (s0 : TraceSlice G H tr a s embed) (has : a ≤ s)
-    (mv : Move W) (sub' : PebblingTrace H) (hlen : sub'.len = s0.sub.len + 1)
-    (hmv : ∀ t, sub'.move t = if t < s0.sub.len then s0.sub.move t else mv)
-    (hpl_iff : ∀ u : W, mv = .place u ↔ tr.move s = .place (embed u))
-    {L : ℕ} (f : Fin L → W) :
-    placedSet sub' 0 sub'.len f = placedSet tr a (s + 1) (embed ∘ f) := by
+private lemma PebblingTrace.restrict_step_spec {V W : Type*} [DecidableEq V] [DecidableEq W]
+    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G)
+    (embed : W → V) (hinj : Function.Injective embed)
+    (hadj : ∀ u v, H.Adj u v → G.Adj (embed u) (embed v)) (t : ℕ) (ht : t < tr.len) :
+    let cfg : ℕ → Finset W := fun s => Finset.univ.filter fun u => embed u ∈ tr.cfg s
+    match restrictMove embed (tr.move t) with
+    | none => cfg (t + 1) = cfg t
+    | some mv => BlackStep H (cfg t) mv (cfg (t + 1)) := by
+  have hs := tr.step_spec t ht
+  cases hm : tr.move t with
+  | none =>
+    rw [hm] at hs
+    dsimp only [restrictMove]
+    rw [hs]
+  | some mv =>
+    rw [hm] at hs
+    cases mv with
+    | place v =>
+      dsimp only [restrictMove]
+      generalize hc' : tr.cfg (t + 1) = c' at hs
+      cases hs with
+      | place hpre =>
+        by_cases hv : ∃ w, embed w = v
+        · obtain ⟨w, rfl⟩ := hv
+          rw [hinj.extend_apply]
+          have hnext : (Finset.univ.filter fun u => embed u ∈ insert (embed w) (tr.cfg t)) =
+              insert w (Finset.univ.filter fun u => embed u ∈ tr.cfg t) := by
+            ext u
+            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+              hinj.eq_iff]
+          rw [hnext]
+          exact BlackStep.place fun u hu =>
+            Finset.mem_filter.2 ⟨Finset.mem_univ _, hpre (embed u) (hadj u w hu)⟩
+        · rw [Function.extend_apply' _ _ _ hv]
+          ext u
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+            or_iff_right (fun heq => hv ⟨u, heq⟩)]
+    | remove v =>
+      dsimp only [restrictMove]
+      generalize hc' : tr.cfg (t + 1) = c' at hs
+      cases hs with
+      | remove =>
+        by_cases hv : ∃ w, embed w = v
+        · obtain ⟨w, rfl⟩ := hv
+          rw [hinj.extend_apply]
+          have hnext : (Finset.univ.filter fun u => embed u ∈ (tr.cfg t).erase (embed w)) =
+              (Finset.univ.filter fun u => embed u ∈ tr.cfg t).erase w := by
+            ext u
+            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase,
+              hinj.ne_iff]
+          rw [hnext]
+          exact BlackStep.remove
+        · rw [Function.extend_apply' _ _ _ hv]
+          ext u
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase]
+          exact ⟨fun h => h.2, fun h => ⟨fun heq => hv ⟨u, heq⟩, h⟩⟩
+
+private noncomputable def PebblingTrace.restrict {V W : Type*} [DecidableEq V] [DecidableEq W]
+    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G)
+    (embed : W → V) (hinj : Function.Injective embed)
+    (hadj : ∀ u v, H.Adj u v → G.Adj (embed u) (embed v)) : PebblingTrace H where
+  len := tr.len
+  cfg t := Finset.univ.filter fun u => embed u ∈ tr.cfg t
+  move t := restrictMove embed (tr.move t)
+  step_spec t ht := PebblingTrace.restrict_step_spec tr embed hinj hadj t ht
+
+private lemma PebblingTrace.restrict_cfg_card {V W : Type*} [DecidableEq V] [DecidableEq W]
+    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G)
+    (embed : W → V) (hinj : Function.Injective embed)
+    (hadj : ∀ u v, H.Adj u v → G.Adj (embed u) (embed v)) (t : ℕ) :
+    ((tr.restrict embed hinj hadj).cfg t).card = (tr.cfg t ∩ Finset.univ.image embed).card := by
+  refine Finset.card_bij (fun u _ => embed u) (fun u hu => ?_) (fun _ _ _ _ h => hinj h)
+    (fun v hv => ?_)
+  · exact Finset.mem_inter.2
+      ⟨(Finset.mem_filter.1 hu).2, Finset.mem_image.2 ⟨u, Finset.mem_univ _, rfl⟩⟩
+  · obtain ⟨hcfg, himg⟩ := Finset.mem_inter.1 hv
+    obtain ⟨u, _, rfl⟩ := Finset.mem_image.1 himg
+    exact ⟨u, Finset.mem_filter.2 ⟨Finset.mem_univ _, hcfg⟩, rfl⟩
+
+private lemma PebblingTrace.restrict_placedSet {V W : Type*} [DecidableEq V] [DecidableEq W]
+    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G)
+    (embed : W → V) (hinj : Function.Injective embed)
+    (hadj : ∀ u v, H.Adj u v → G.Adj (embed u) (embed v))
+    (a b : ℕ) {L : ℕ} (f : Fin L → W) :
+    placedSet (tr.restrict embed hinj hadj) a b f = placedSet tr a b (embed ∘ f) := by
   ext i
   rw [mem_placedSet, mem_placedSet]
-  constructor
-  · rintro ⟨t, _, ht2, hm⟩
-    rw [hlen] at ht2
-    rw [hmv t] at hm
-    by_cases hlt : t < s0.sub.len
-    · simp only [hlt, ↓reduceIte] at hm
-      have hi0 : i ∈ placedSet s0.sub 0 s0.sub.len f :=
-        (mem_placedSet s0.sub 0 s0.sub.len f i).2 ⟨t, Nat.zero_le _, hlt, hm⟩
-      rw [s0.placed_total, mem_placedSet] at hi0
-      exact isPlaced_mono tr le_rfl (by omega) hi0
-    · obtain rfl : t = s0.sub.len := by omega
-      simp only [hlt, ↓reduceIte] at hm
-      exact ⟨s, has, by omega, (hpl_iff (f i)).1 hm⟩
-  · rintro ⟨t, ht1, ht2, hm⟩
-    by_cases hlt : t < s
-    · have hi0 : i ∈ placedSet tr a s (embed ∘ f) :=
-        (mem_placedSet tr a s (embed ∘ f) i).2 ⟨t, ht1, hlt, hm⟩
-      rw [← s0.placed_total, mem_placedSet] at hi0
-      obtain ⟨r, hr1, hr2, hrm⟩ := hi0
-      refine ⟨r, hr1, by omega, ?_⟩
-      rw [hmv r]
-      simp [hr2, hrm]
-    · obtain rfl : t = s := by omega
-      refine ⟨s0.sub.len, Nat.zero_le _, by omega, ?_⟩
-      rw [hmv s0.sub.len]
-      simp [(hpl_iff (f i)).2 hm]
-
-private lemma traceSlice_extend_placed_sub {V W : Type*} [DecidableEq V] [DecidableEq W]
-    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G) {a s : ℕ}
-    {embed : W → V} (s0 : TraceSlice G H tr a s embed)
-    (mv : Move W) (sub' : PebblingTrace H) (hlen : sub'.len = s0.sub.len + 1)
-    (hmv : ∀ t, sub'.move t = if t < s0.sub.len then s0.sub.move t else mv)
-    (hpl_iff : ∀ u : W, mv = .place u ↔ tr.move s = .place (embed u))
-    (st' : Fin sub'.len → ℕ)
-    (hst' : ∀ r : Fin sub'.len,
-      st' r = if hr : r.val < s0.sub.len then s0.stepTime ⟨r.val, hr⟩ else s)
-    {L : ℕ} (f : Fin L → W) (t1 t2 : ℕ) (ht1 : t1 < t2) (ht2 : t2 ≤ sub'.len) :
-    placedSet sub' t1 t2 f ⊆
-      placedSet tr (st' ⟨t1, by omega⟩) (st' ⟨t2 - 1, by omega⟩ + 1) (embed ∘ f) := by
-  by_cases ht2' : t2 ≤ s0.sub.len
-  · intro i hi
-    have hst1 : st' ⟨t1, by omega⟩ = s0.stepTime ⟨t1, by omega⟩ := by
-      rw [hst']
-      simp [show t1 < s0.sub.len by omega]
-    have hst2 : st' ⟨t2 - 1, by omega⟩ = s0.stepTime ⟨t2 - 1, by omega⟩ := by
-      rw [hst']
-      simp [show t2 - 1 < s0.sub.len by omega]
-    rw [hst1, hst2]
-    refine s0.placed_sub f t1 t2 ht1 ht2' ?_
-    rw [mem_placedSet] at hi ⊢
-    obtain ⟨r, hr1, hr2, hrm⟩ := hi
-    rw [hmv r] at hrm
-    exact ⟨r, hr1, hr2, by simpa only [show r < s0.sub.len by omega, ↓reduceIte] using hrm⟩
-  · obtain rfl : t2 = s0.sub.len + 1 := by omega
-    have hst2 : st' ⟨s0.sub.len + 1 - 1, by omega⟩ = s := by
-      rw [hst']
-      simp
-    rw [hst2]
-    intro i hi
-    rw [mem_placedSet] at hi ⊢
-    obtain ⟨r, hr1, hr2, hrm⟩ := hi
-    rw [hmv r] at hrm
-    by_cases hr_lt : r < s0.sub.len
-    · have hst1 : st' ⟨t1, by omega⟩ = s0.stepTime ⟨t1, by omega⟩ := by
-        rw [hst']
-        simp [show t1 < s0.sub.len by omega]
-      rw [hst1]
-      have hi0 : i ∈ placedSet s0.sub t1 s0.sub.len f :=
-        (mem_placedSet s0.sub t1 s0.sub.len f i).2
-          ⟨r, hr1, hr_lt, by simpa only [hr_lt, ↓reduceIte] using hrm⟩
-      have hi1 := s0.placed_sub f t1 s0.sub.len (by omega) le_rfl hi0
-      rw [mem_placedSet] at hi1
-      have hrg := (s0.stepTime_range ⟨s0.sub.len - 1, by omega⟩).2
-      exact isPlaced_mono tr le_rfl (by omega) hi1
-    · obtain rfl : r = s0.sub.len := by omega
-      simp only [hr_lt, ↓reduceIte] at hrm
-      have hle_st1 : st' ⟨t1, by omega⟩ ≤ s := by
-        rw [hst']
-        split_ifs with ht1'
-        · exact (s0.stepTime_range ⟨t1, ht1'⟩).2.le
-        · exact le_rfl
-      exact ⟨s, hle_st1, by omega, (hpl_iff (f i)).1 hrm⟩
-
-private lemma traceSlice_extend_step {V W : Type*} [DecidableEq V] [DecidableEq W]
-    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G) {a s : ℕ}
-    {embed : W → V} (s0 : TraceSlice G H tr a s embed)
-    (has : a ≤ s) (mv : Move W) (cNext : Finset W)
-    (hstep_new : BlackStep H (s0.sub.cfg s0.sub.len) mv cNext)
-    (hcNext : cNext = Finset.univ.filter fun u => embed u ∈ tr.cfg (s + 1))
-    (hpl_iff : ∀ u : W, mv = .place u ↔ tr.move s = .place (embed u)) :
-    Nonempty (TraceSlice G H tr a (s + 1) embed) := by
-  let cfg' : ℕ → Finset W := fun t' =>
-    if t' ≤ s0.sub.len then s0.sub.cfg t' else cNext
-  let mv' : ℕ → Move W := fun t' =>
-    if t' < s0.sub.len then s0.sub.move t' else mv
-  let cnt' : ℕ → ℕ := fun t => if t ≤ s then s0.count t else s0.sub.len + 1
-  let st' : Fin (s0.sub.len + 1) → ℕ := fun r =>
-    if hr : r.val < s0.sub.len then s0.stepTime ⟨r.val, hr⟩ else s
-  have hstep' : ∀ t < s0.sub.len + 1, BlackStep H (cfg' t) (mv' t) (cfg' (t + 1)) := by
-    intro t ht
-    by_cases hlt : t < s0.sub.len
-    · simp only [cfg', mv', hlt, ↓reduceIte, show t ≤ s0.sub.len by omega,
-        show t + 1 ≤ s0.sub.len by omega]
-      exact s0.sub.step_spec t hlt
-    · obtain rfl : t = s0.sub.len := by omega
-      simp only [cfg', mv', show s0.sub.len ≤ s0.sub.len by omega,
-        show ¬ s0.sub.len + 1 ≤ s0.sub.len by omega,
-        show ¬ s0.sub.len < s0.sub.len by omega, ↓reduceIte]
-      exact hstep_new
-  have hcfg_eq : ∀ t, a ≤ t → t ≤ s + 1 →
-      cfg' (cnt' t) = Finset.univ.filter fun u => embed u ∈ tr.cfg t := by
-    intro t ht1 ht2
-    by_cases hts : t ≤ s
-    · have hle : s0.count t ≤ s0.sub.len := by
-        rw [← s0.count_b]
-        exact s0.count_mono ht1 hts le_rfl
-      simp only [cnt', hts, ↓reduceIte, cfg', hle]
-      exact s0.cfg_eq t ht1 hts
-    · obtain rfl : t = s + 1 := by omega
-      simp only [cnt', show ¬ s + 1 ≤ s by omega, ↓reduceIte, cfg',
-        show ¬ s0.sub.len + 1 ≤ s0.sub.len by omega]
-      exact hcNext
-  have hst_range : ∀ r : Fin (s0.sub.len + 1), a ≤ st' r ∧ st' r < s + 1 := fun r => by
-    dsimp only [st']
-    split_ifs with hr
-    · have := s0.stepTime_range ⟨r.val, hr⟩
-      omega
-    · omega
-  let sub' : PebblingTrace H := ⟨s0.sub.len + 1, cfg', mv', hstep'⟩
-  refine ⟨{
-    sub := sub'
-    count := cnt'
-    stepTime := st'
-    count_a := by
-      simp only [cnt', has, ↓reduceIte]
-      exact s0.count_a
-    count_b := by
-      dsimp only [cnt']
-      split_ifs with h
-      · omega
-      · rfl
-    count_mono := fun t1 t2 ht1 h12 ht2 => by
-      dsimp only [cnt']
-      by_cases h1 : t1 ≤ s <;> by_cases h2 : t2 ≤ s <;> simp only [h1, h2, ↓reduceIte]
-      · exact s0.count_mono ht1 h12 h2
-      · have := s0.count_mono ht1 h1 le_rfl
-        rw [s0.count_b] at this
-        omega
-      · omega
-      · exact le_rfl
-    stepTime_range := hst_range
-    count_stepTime := fun r => by
-      dsimp only [st', cnt']
-      by_cases hr : r.val < s0.sub.len
-      · have hrg := s0.stepTime_range ⟨r.val, hr⟩
-        simp only [hr, ↓reduceDIte]
-        split_ifs with h
-        · exact s0.count_stepTime ⟨r.val, hr⟩
-        · omega
-      · have hrlt : r.val < s0.sub.len + 1 := r.isLt
-        have hr_eq : r.val = s0.sub.len := by omega
-        simp only [hr, ↓reduceDIte]
-        split_ifs with h
-        · rw [s0.count_b, hr_eq]
-        · omega
-    count_stepTime_succ := fun r => by
-      dsimp only [st', cnt']
-      by_cases hr : r.val < s0.sub.len
-      · have hrg := s0.stepTime_range ⟨r.val, hr⟩
-        simp only [hr, ↓reduceDIte]
-        split_ifs with h
-        · exact s0.count_stepTime_succ ⟨r.val, hr⟩
-        · omega
-      · have hrlt : r.val < s0.sub.len + 1 := r.isLt
-        have hr_eq : r.val = s0.sub.len := by omega
-        simp only [hr, ↓reduceDIte]
-        split_ifs <;> omega
-    cfg_eq := hcfg_eq
-    placed_total := fun f =>
-      traceSlice_extend_placed_total tr s0 has mv sub' rfl (fun _ => rfl) hpl_iff f
-    placed_sub := fun f t1 t2 ht1 ht2 =>
-      traceSlice_extend_placed_sub tr s0 mv sub' rfl (fun _ => rfl) hpl_iff st' (fun _ => rfl)
-        f t1 t2 ht1 ht2
-  }⟩
-
-private lemma traceSlice_skip_step {V W : Type*} [DecidableEq V] [DecidableEq W]
-    [Fintype W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G) {a s : ℕ}
-    {embed : W → V} (s0 : TraceSlice G H tr a s embed)
-    (has : a ≤ s) (hs : s < tr.len)
-    (hc_eq : s0.sub.cfg s0.sub.len = Finset.univ.filter fun u => embed u ∈ tr.cfg (s + 1))
-    (hnot_pl : ∀ u : W, tr.move s ≠ .place (embed u)) :
-    Nonempty (TraceSlice G H tr a (s + 1) embed) := by
-  have hcfg_eq : ∀ t, a ≤ t → t ≤ s + 1 →
-      s0.sub.cfg (if t ≤ s then s0.count t else s0.sub.len) =
-        Finset.univ.filter fun u => embed u ∈ tr.cfg t := by
-    intro t ht1 ht2
-    by_cases hts : t ≤ s
-    · simp only [hts, ↓reduceIte]; exact s0.cfg_eq t ht1 hts
-    · obtain rfl : t = s + 1 := by omega
-      simp only [show ¬ s + 1 ≤ s by omega, ↓reduceIte]
-      exact hc_eq
-  refine ⟨{
-    sub := s0.sub
-    count := fun t => if t ≤ s then s0.count t else s0.sub.len
-    stepTime := s0.stepTime
-    count_a := by
-      simp only [has, ↓reduceIte]
-      exact s0.count_a
-    count_b := by
-      split_ifs with h
-      · omega
-      · rfl
-    count_mono := fun t1 t2 ht1 h12 ht2 => by
-      by_cases h1 : t1 ≤ s <;> by_cases h2 : t2 ≤ s <;> simp only [h1, h2, ↓reduceIte]
-      · exact s0.count_mono ht1 h12 h2
-      · have := s0.count_mono ht1 h1 le_rfl
-        rw [s0.count_b] at this; exact this
-      · omega
-      · exact le_rfl
-    stepTime_range := fun r => by
-      have := s0.stepTime_range r; exact ⟨this.1, by omega⟩
-    count_stepTime := fun r => by
-      have hrg := s0.stepTime_range r
-      split_ifs with h
-      · exact s0.count_stepTime r
-      · omega
-    count_stepTime_succ := fun r => by
-      have hrg := s0.stepTime_range r
-      split_ifs with h
-      · exact s0.count_stepTime_succ r
-      · omega
-    cfg_eq := hcfg_eq
-    placed_total := fun f => by
-      rw [s0.placed_total]
-      ext i
-      rw [mem_placedSet, mem_placedSet]
-      constructor
-      · exact isPlaced_mono tr le_rfl (by omega)
-      · rintro ⟨t, ht1, ht2, hm⟩
-        by_cases hlt : t < s
-        · exact ⟨t, ht1, hlt, hm⟩
-        · obtain rfl : t = s := by omega
-          exact absurd hm (hnot_pl (f i))
-    placed_sub := fun f t1 t2 ht1 ht2 i hi => by
-      rw [mem_placedSet]
-      exact isPlaced_mono tr le_rfl (by omega)
-        ((mem_placedSet _ _ _ _ _).1 (s0.placed_sub f t1 t2 ht1 ht2 hi))
-  }⟩
-
-private lemma exists_traceSlice {V W : Type*} [DecidableEq V] [DecidableEq W]
-    [Fintype W] [Nonempty W] {G : Digraph V} {H : Digraph W} (tr : PebblingTrace G)
-    (a : ℕ) (embed : W → V) (hinj : Function.Injective embed)
-    (hadj : ∀ u v, H.Adj u v → G.Adj (embed u) (embed v)) :
-    ∀ k : ℕ, a + k ≤ tr.len → Nonempty (TraceSlice G H tr a (a + k) embed)
-  | 0, hlen => by
-    refine ⟨{
-      sub := {
-        len := 0
-        cfg := fun _ => Finset.univ.filter fun w => embed w ∈ tr.cfg a
-        move := fun _ => .remove (Classical.arbitrary W)
-        step_spec := fun t ht => absurd ht (by omega)
-      }
-      count := fun _ => 0
-      stepTime := fun r => Fin.elim0 r
-      count_a := rfl
-      count_b := rfl
-      count_mono := fun _ _ _ _ _ => le_rfl
-      stepTime_range := fun r => Fin.elim0 r
-      count_stepTime := fun r => Fin.elim0 r
-      count_stepTime_succ := fun r => Fin.elim0 r
-      cfg_eq := fun t ht1 ht2 => by
-        have hta : t = a := by omega
-        subst hta; rfl
-      placed_total := fun f => by
-        simp only [Nat.add_zero, placedSet_self]
-      placed_sub := fun _ _ _ ht1 ht2 => by simp at ht1 ht2; omega
-    }⟩
-  | k + 1, hlen => by
-    obtain ⟨s0⟩ := exists_traceSlice tr a embed hinj hadj k (by omega)
-    set s := a + k
-    have hgoal : a + (k + 1) = s + 1 := by omega
-    rw [hgoal]
-    have hs_step := tr.step_spec s (by omega)
-    have hcfg_s : s0.sub.cfg s0.sub.len = Finset.univ.filter fun u => embed u ∈ tr.cfg s := by
-      rw [← s0.count_b]; exact s0.cfg_eq s (by omega) le_rfl
-    cases hms : tr.move s with
+  refine exists_congr fun t => and_congr_right fun _ => and_congr_right fun _ => ?_
+  dsimp only [PebblingTrace.restrict, Function.comp_def]
+  cases tr.move t with
+  | none => simp [restrictMove]
+  | some mv =>
+    cases mv with
     | place v =>
-      rw [hms] at hs_step
-      generalize hc' : tr.cfg (s + 1) = c' at hs_step
-      cases hs_step with
-      | place hpre =>
-        by_cases hv : ∃ w : W, embed w = v
-        · obtain ⟨w, rfl⟩ := hv
-          refine traceSlice_extend_step tr s0 (by omega)
-            (.place w) (insert w (s0.sub.cfg s0.sub.len)) ?_ ?_ ?_
-          · refine BlackStep.place fun u hu => ?_
-            rw [hcfg_s]
-            exact Finset.mem_filter.2 ⟨Finset.mem_univ _, hpre (embed u) (hadj u w hu)⟩
-          · ext u
-            rw [hcfg_s, hc']
-            simp only [Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and,
-              hinj.eq_iff, eq_comm]
-          · intro u
-            rw [hms]
-            simp only [Move.place.injEq, hinj.eq_iff]
-        · have hv' : ∀ u : W, embed u ≠ v := fun u hu => hv ⟨u, hu⟩
-          refine traceSlice_skip_step tr s0 (by omega) (by omega) ?_ ?_
-          · rw [hcfg_s]
-            ext u
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-            rw [hc', Finset.mem_insert, or_iff_right (hv' u)]
-          · intro u hm
-            rw [hms] at hm
-            have hveq : v = embed u := by injection hm
-            exact absurd hveq.symm (hv' u)
+      dsimp only [restrictMove]
+      by_cases hv : ∃ w, embed w = v
+      · obtain ⟨w, rfl⟩ := hv
+        rw [hinj.extend_apply]
+        simp only [Option.some.injEq, Move.place.injEq, hinj.eq_iff]
+      · rw [Function.extend_apply' _ _ _ hv]
+        simp only [Option.some.injEq, Move.place.injEq, reduceCtorEq, false_iff]
+        intro h
+        exact hv ⟨f i, h.symm⟩
     | remove v =>
-      rw [hms] at hs_step
-      generalize hc' : tr.cfg (s + 1) = c' at hs_step
-      cases hs_step with
-      | remove =>
-        by_cases hv : ∃ w : W, embed w = v
-        · obtain ⟨w, rfl⟩ := hv
-          refine traceSlice_extend_step tr s0 (by omega)
-            (.remove w) ((s0.sub.cfg s0.sub.len).erase w) BlackStep.remove ?_ ?_
-          · ext u
-            rw [hcfg_s, hc']
-            simp only [Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and, hinj.ne_iff]
-          · intro u
-            rw [hms]
-            exact ⟨fun h => by simp only [reduceCtorEq] at h,
-              fun h => by simp only [reduceCtorEq] at h⟩
-        · have hv' : ∀ u : W, embed u ≠ v := fun u hu => hv ⟨u, hu⟩
-          refine traceSlice_skip_step tr s0 (by omega) (by omega) ?_ ?_
-          · rw [hcfg_s]
-            ext u
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-            rw [hc', Finset.mem_erase]
-            exact ⟨fun h => ⟨fun heq => hv' u heq, h⟩, fun h => h.2⟩
-          · intro u hm
-            rw [hms] at hm
-            cases hm
+      dsimp only [restrictMove]
+      by_cases hv : ∃ w, embed w = v
+      · obtain ⟨w, rfl⟩ := hv
+        rw [hinj.extend_apply]
+        simp
+      · rw [Function.extend_apply' _ _ _ hv]
+        simp
 
 /-! ### 5. Recursive Paul–Tarjan–Celoni DAG family `PTCData` and interval induction -/
 
@@ -2222,22 +1872,6 @@ private structure PTCData (d : ℕ) where
       (∀ t, t₁ < t → t ≤ t₂ → 2 ^ d ≤ (tr.cfg t).card) ∧
       42 * 2 ^ d ≤ (placedSet tr t₁ t₂ inV).card
 
-private def finAddEquiv (a b : ℕ) : Fin a ⊕ Fin b ≃ Fin (a + b) where
-  toFun
-    | .inl i => ⟨i.val, by omega⟩
-    | .inr j => ⟨a + j.val, by omega⟩
-  invFun v := if h : v.val < a then .inl ⟨v.val, h⟩ else .inr ⟨v.val - a, by have := v.isLt; omega⟩
-  left_inv x := by
-    rcases x with i | j
-    · simp [i.isLt]
-    · have : ¬ a + j.val < a := by omega
-      simp [this]
-  right_inv v := by
-    by_cases h : v.val < a
-    · simp [h]
-    · simp only [h, ↓reduceDIte]
-      ext; dsimp only; omega
-
 private inductive PTCZeroV : Type
   | inV (i : Fin 256)
   | tree (b : Fin 256) (h : Fin 255)
@@ -2253,7 +1887,7 @@ private def ptcZeroEquiv : PTCZeroV ≃ Fin 65536 :=
         | .inr bh => .tree bh.1 bh.2
       left_inv := fun x => by cases x <;> rfl
       right_inv := fun x => by rcases x with _ | ⟨_, _⟩ <;> rfl }
-  e1.trans ((Equiv.sumCongr (Equiv.refl _) finProdFinEquiv).trans (finAddEquiv 256 (256 * 255)))
+  e1.trans ((Equiv.sumCongr (Equiv.refl _) finProdFinEquiv).trans finSumFinEquiv)
 
 private def ptcZeroAdj : PTCZeroV → PTCZeroV → Prop
   | _, .inV _ => False
@@ -2489,14 +2123,14 @@ private def ptcStepEquiv (m nSub nSC : ℕ) :
           finProdFinEquiv)
         finProdFinEquiv)
       (Equiv.refl _)
-  let s1 := finAddEquiv (2 * m) (m * 15)
-  let s2 := (Equiv.sumCongr s1 (Equiv.refl _)).trans (finAddEquiv _ (m * 15))
-  let s3 := (Equiv.sumCongr s2 (Equiv.refl _)).trans (finAddEquiv _ nSub)
-  let s4 := (Equiv.sumCongr s3 (Equiv.refl _)).trans (finAddEquiv _ nSC)
-  let s5 := (Equiv.sumCongr s4 (Equiv.refl _)).trans (finAddEquiv _ nSub)
-  let s6 := (Equiv.sumCongr s5 (Equiv.refl _)).trans (finAddEquiv _ (2 * m * 7))
-  let s7 := (Equiv.sumCongr s6 (Equiv.refl _)).trans (finAddEquiv _ (2 * m * 7))
-  let s8 := (Equiv.sumCongr s7 (Equiv.refl _)).trans (finAddEquiv _ (2 * m))
+  let s1 := finSumFinEquiv (m := 2 * m) (n := m * 15)
+  let s2 := (Equiv.sumCongr s1 (Equiv.refl _)).trans (finSumFinEquiv (n := m * 15))
+  let s3 := (Equiv.sumCongr s2 (Equiv.refl _)).trans (finSumFinEquiv (n := nSub))
+  let s4 := (Equiv.sumCongr s3 (Equiv.refl _)).trans (finSumFinEquiv (n := nSC))
+  let s5 := (Equiv.sumCongr s4 (Equiv.refl _)).trans (finSumFinEquiv (n := nSub))
+  let s6 := (Equiv.sumCongr s5 (Equiv.refl _)).trans (finSumFinEquiv (n := 2 * m * 7))
+  let s7 := (Equiv.sumCongr s6 (Equiv.refl _)).trans (finSumFinEquiv (n := 2 * m * 7))
+  let s8 := (Equiv.sumCongr s7 (Equiv.refl _)).trans (finSumFinEquiv (n := 2 * m))
   (e1.trans eProd).trans s8
 
 private instance (m nSub nSC : ℕ) : Fintype (PTCStepV m nSub nSC) :=
@@ -2530,28 +2164,6 @@ private def ptcStepAdj {d : ℕ} (sub : PTCData d) (sc12 : SCData (256 * 2 ^ d))
       | .inl h' => .eOut2 j h'
       | .inr b' => .g2 (sub.outV (fOut j b'))
   | u, .outV j => u = .eOut1 j ⟨0, by decide⟩ ∨ u = .eOut2 j ⟨0, by decide⟩
-
-private lemma acc_fanIn {V : Type*} (adj : V → V → Prop) (n : ℕ)
-    (node : Fin (n - 1) → V) (leaf : Fin n → V)
-    (hstep : ∀ u h, adj u (node h) →
-      ∃ bit : Bool, u = match fanInChild n h bit with | .inl h' => node h' | .inr b' => leaf b')
-    (hleaf : ∀ b, Acc adj (leaf b)) :
-    ∀ k (h : Fin (n - 1)), n - 1 - h.val ≤ k → Acc adj (node h)
-  | 0, h, hk => Acc.intro _ fun u hu => by
-      rcases hstep u h hu with ⟨bit, rfl⟩
-      cases hfc : fanInChild n h bit with
-      | inl h' =>
-        have hlt := fanInChild_inl_lt hfc
-        have hh' := h'.isLt
-        exfalso; omega
-      | inr b' => exact hleaf b'
-  | k + 1, h, hk => Acc.intro _ fun u hu => by
-      rcases hstep u h hu with ⟨bit, rfl⟩
-      cases hfc : fanInChild n h bit with
-      | inl h' =>
-        have hlt := fanInChild_inl_lt hfc
-        exact acc_fanIn adj n node leaf hstep hleaf k h' (by omega)
-      | inr b' => exact hleaf b'
 
 private lemma wf_ptcStepAdj {d : ℕ} (sub : PTCData d) (sc12 : SCData (256 * 2 ^ d))
     (fIn : Fin (256 * 2 ^ d) → Fin 16 → Fin (2 * (256 * 2 ^ d)))
@@ -2613,15 +2225,6 @@ private lemma wf_ptcStepAdj {d : ℕ} (sub : PTCData d) (sc12 : SCData (256 * 2 
     | eOut1 j h => exact h_eOut true j h
     | eOut2 j h => exact h_eOut false j h
     | outV j => exact h_outV j⟩
-
-private lemma ncard_fanInChild_eq_le_two {V : Type*} {deg : ℕ} (h : Fin (deg - 1))
-    (f : Fin (deg - 1) ⊕ Fin deg → V) (P : V → Prop)
-    (hsub : ∀ u, P u → ∃ bit : Bool, u = f (fanInChild deg h bit)) :
-    {u | P u}.ncard ≤ 2 :=
-  ncard_subset_pair_le (a := f (fanInChild deg h false)) (b := f (fanInChild deg h true))
-    fun u hu => by
-      rcases hsub u hu with ⟨bit, rfl⟩
-      cases bit <;> [exact Or.inl rfl; exact Or.inr rfl]
 
 private lemma ncard_image_subset_le {V W : Type*} [Finite W]
     (f : W → V) (hf : Function.Injective f) (S : Set V) (T : Set W)
@@ -2798,30 +2401,6 @@ private lemma ptcStepSub_adj {d nV : ℕ} {sub : PTCData d} {sc12 : SCData (256 
     ptcMappedAdj sub sc12 fIn fOut e (e (ptcStepSub side u)) (e (ptcStepSub side v)) := by
   cases side <;> exact ptcMappedAdj_of_step (Or.inl ⟨u, rfl, h⟩)
 
-private lemma ptcSub_traceSlice {d nV : ℕ} (sub : PTCData d) {G : Digraph (Fin nV)}
-    (tr : PebblingTrace G) {a0 b0 B : ℕ} (hab : a0 ≤ b0) (hb0 : b0 ≤ tr.len)
-    (eSub : Fin sub.nV → Fin nV) (heSub_inj : Function.Injective eSub)
-    (heSub_adj : ∀ u v, sub.adj u v → G.Adj (eSub u) (eSub v))
-    (hcfg : (tr.cfg a0 ∩ Finset.univ.image eSub).card ≤ B)
-    (hout : 14 * 2 ^ d ≤ (placedSet tr a0 b0 fun j => eSub (sub.outV j)).card) :
-    ∃ s0 : TraceSlice G ⟨sub.adj⟩ tr a0 (a0 + (b0 - a0)) eSub,
-      (s0.sub.cfg 0).card ≤ B ∧
-      14 * 2 ^ d ≤ (placedSet s0.sub 0 s0.sub.len sub.outV).card := by
-  have : Nonempty (Fin sub.nV) := ⟨⟨0, lt_of_lt_of_le (by positivity) sub.nV_ge⟩⟩
-  obtain ⟨s0⟩ := exists_traceSlice (G := G) (H := ⟨sub.adj⟩)
-    tr a0 eSub heSub_inj heSub_adj (b0 - a0) (by omega)
-  have hba : a0 + (b0 - a0) = b0 := by omega
-  have hcfg0 : (s0.sub.cfg 0).card ≤ B := by
-    rw [← s0.count_a, s0.cfg_eq a0 le_rfl (by omega)]
-    refine le_trans (Finset.card_le_card_of_injOn eSub (fun u hu => ?_)
-      (fun _ _ _ _ h => heSub_inj h)) hcfg
-    exact Finset.mem_inter.2
-      ⟨(Finset.mem_filter.1 hu).2, Finset.mem_image.2 ⟨u, Finset.mem_univ _, rfl⟩⟩
-  have hout0 : 14 * 2 ^ d ≤ (placedSet s0.sub 0 s0.sub.len sub.outV).card := by
-    rw [s0.placed_total sub.outV, hba]
-    exact hout
-  exact ⟨s0, hcfg0, hout0⟩
-
 private lemma ptcSub_conc {d nV : ℕ} (sub : PTCData d) {G : Digraph (Fin nV)}
     (tr : PebblingTrace G) {a0 b0 : ℕ} (hab : a0 ≤ b0) (hb0 : b0 ≤ tr.len)
     (eSub : Fin sub.nV → Fin nV) (heSub_inj : Function.Injective eSub)
@@ -2829,12 +2408,13 @@ private lemma ptcSub_conc {d nV : ℕ} (sub : PTCData d) {G : Digraph (Fin nV)}
     (hcfg : (tr.cfg a0 ∩ Finset.univ.image eSub).card ≤ 6 * 2 ^ d)
     (hout : 14 * 2 ^ d ≤ (placedSet tr a0 b0 fun j => eSub (sub.outV j)).card) :
     42 * 2 ^ d ≤ (placedSet tr a0 b0 fun i => eSub (sub.inV i)).card := by
-  obtain ⟨s0, hcfg0, hout0⟩ :=
-    ptcSub_traceSlice sub tr hab hb0 eSub heSub_inj heSub_adj hcfg hout
-  have hba : a0 + (b0 - a0) = b0 := by omega
-  have hconc := sub.conc_prop s0.sub (Nat.zero_le _) le_rfl hcfg0 hout0
-  rw [s0.placed_total sub.inV, hba] at hconc
-  exact hconc
+  let subTr := tr.restrict (H := ⟨sub.adj⟩) eSub heSub_inj heSub_adj
+  have hcfg0 : (subTr.cfg a0).card ≤ 6 * 2 ^ d := by
+    rwa [PebblingTrace.restrict_cfg_card]
+  have hout0 : 14 * 2 ^ d ≤ (placedSet subTr a0 b0 sub.outV).card := by
+    rwa [PebblingTrace.restrict_placedSet]
+  have hconc := sub.conc_prop subTr hab hb0 hcfg0 hout0
+  rwa [PebblingTrace.restrict_placedSet] at hconc
 
 private lemma ptcSub_interval {d nV : ℕ} (sub : PTCData d) {G : Digraph (Fin nV)}
     (tr : PebblingTrace G) {a0 b0 : ℕ} (hab : a0 ≤ b0) (hb0 : b0 ≤ tr.len)
@@ -2845,38 +2425,16 @@ private lemma ptcSub_interval {d nV : ℕ} (sub : PTCData d) {G : Digraph (Fin n
     ∃ w1 w2, a0 ≤ w1 ∧ w1 < w2 ∧ w2 ≤ b0 ∧
       (∀ t, w1 < t → t ≤ w2 → 2 ^ d ≤ (tr.cfg t ∩ Finset.univ.image eSub).card) ∧
       42 * 2 ^ d ≤ (placedSet tr w1 w2 fun i => eSub (sub.inV i)).card := by
-  obtain ⟨s0, hcfg0, hout0⟩ :=
-    ptcSub_traceSlice sub tr hab hb0 eSub heSub_inj heSub_adj hcfg hout
-  have hba : a0 + (b0 - a0) = b0 := by omega
-  obtain ⟨r1, r2, hr1, hr12, hr2, hcard_sub, hin_sub⟩ :=
-    sub.interval_prop s0.sub (Nat.zero_le _) le_rfl hcfg0 hout0
-  let w1 := s0.stepTime ⟨r1, by omega⟩
-  let w2 := s0.stepTime ⟨r2 - 1, by omega⟩ + 1
-  have hw1_rng := s0.stepTime_range ⟨r1, by omega⟩
-  have hw2_rng := s0.stepTime_range ⟨r2 - 1, by omega⟩
-  have hw12 : w1 < w2 := by
-    by_contra hle
-    push Not at hle
-    have hc := s0.count_mono (by omega) hle (by omega)
-    rw [s0.count_stepTime ⟨r1, by omega⟩, s0.count_stepTime_succ ⟨r2 - 1, by omega⟩] at hc
-    dsimp only at hc
-    omega
-  refine ⟨w1, w2, hw1_rng.1, hw12, by omega, fun t ht1 ht2 => ?_, ?_⟩
-  · have hc1 : r1 + 1 ≤ s0.count t := by
-      have h := s0.count_mono (by omega) ht1 (by omega)
-      rwa [s0.count_stepTime_succ ⟨r1, by omega⟩] at h
-    have hc2 : s0.count t ≤ r2 := by
-      have h := s0.count_mono (by omega) ht2 (by omega)
-      rw [s0.count_stepTime_succ ⟨r2 - 1, by omega⟩] at h
-      dsimp only at h
-      omega
-    have hc_card := hcard_sub (s0.count t) (by omega) hc2
-    rw [s0.cfg_eq t (by omega) (by omega)] at hc_card
-    refine hc_card.trans (Finset.card_le_card_of_injOn eSub (fun u hu => ?_)
-      (fun _ _ _ _ h => heSub_inj h))
-    exact Finset.mem_inter.2
-      ⟨(Finset.mem_filter.1 hu).2, Finset.mem_image.2 ⟨u, Finset.mem_univ _, rfl⟩⟩
-  · exact hin_sub.trans (Finset.card_le_card (s0.placed_sub sub.inV r1 r2 hr12 hr2))
+  let subTr := tr.restrict (H := ⟨sub.adj⟩) eSub heSub_inj heSub_adj
+  have hcfg0 : (subTr.cfg a0).card ≤ 3 * 2 ^ d := by
+    rwa [PebblingTrace.restrict_cfg_card]
+  have hout0 : 14 * 2 ^ d ≤ (placedSet subTr a0 b0 sub.outV).card := by
+    rwa [PebblingTrace.restrict_placedSet]
+  obtain ⟨w1, w2, hw1, hw12, hw2, hcard_sub, hin_sub⟩ :=
+    sub.interval_prop subTr hab hb0 hcfg0 hout0
+  refine ⟨w1, w2, hw1, hw12, hw2, fun t ht1 ht2 => ?_, ?_⟩
+  · simpa only [subTr, PebblingTrace.restrict_cfg_card] using hcard_sub t ht1 ht2
+  · simpa only [subTr, PebblingTrace.restrict_placedSet, Function.comp_def] using hin_sub
 
 private lemma expander_fanIn_placed {V : Type*} [DecidableEq V] {G : Digraph V}
     (tr : PebblingTrace G) {a b L R deg k1 k2 c1 c2 : ℕ} (hb : b ≤ tr.len) (hdeg : 2 ≤ deg)
@@ -3105,6 +2663,23 @@ private lemma ptcStep_interval_drop_right {d nV : ℕ} (sub : PTCData d) (sc12 :
     have hle := card_inter_add_card_inter_le_of_disjoint (tr.cfg t) _ _ hd12_sub
     omega
 
+private lemma placedSet_pred_ge_of_first_drop {V : Type*} [DecidableEq V]
+    {G : Digraph V} (tr : PebblingTrace G) {a t0 K M L : ℕ} (f : Fin L → V)
+    (hf : Function.Injective f) (ht0a : a + 1 ≤ t0) (ht0len : t0 ≤ tr.len)
+    (ht0c : (tr.cfg t0).card < K) (ht0ge : ∀ t, a + 1 ≤ t → t < t0 → K ≤ (tr.cfg t).card)
+    (hM : 2 ≤ M) (hpl : M ≤ (placedSet tr a t0 f).card) :
+    a + 1 < t0 ∧ M ≤ (placedSet tr a (t0 - 1) f).card := by
+  have hgt : a + 1 < t0 := by
+    by_contra hle
+    have heq : t0 = a + 1 := by omega
+    have hc1 := placedSet_succ_card_le_one tr a f hf
+    rw [← heq] at hc1
+    omega
+  have hpeq := placedSet_pred_eq_of_card_drop tr (tr.cfg (t0 - 1)) (K := K) (by omega : a < t0)
+    ht0len (by rw [Finset.inter_self]; exact ht0ge (t0 - 1) (by omega) (by omega))
+    (lt_of_le_of_lt (Finset.card_le_card Finset.inter_subset_left) ht0c) f
+  exact ⟨hgt, hpeq ▸ hpl⟩
+
 private lemma ptcStep_interval_of_drop {d nV : ℕ} (sub : PTCData d) (sc12 : SCData (256 * 2 ^ d))
     (fIn : Fin (256 * 2 ^ d) → Fin 16 → Fin (2 * (256 * 2 ^ d)))
     (fOut : Fin (2 * (256 * 2 ^ d)) → Fin 8 → Fin (256 * 2 ^ d))
@@ -3123,18 +2698,9 @@ private lemma ptcStep_interval_of_drop {d nV : ℕ} (sub : PTCData d) (sc12 : SC
   have hp_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
   obtain ⟨t0, ht0a, ht0b, ht0c, ht0ge⟩ := exists_first_lt (by omega : a + 1 ≤ b) hdrop
   by_cases hleft : 14 * 2 ^ d ≤ (placedSet tr a t0 fun j => e (.outV j)).card
-  · have ht0_gt : a + 1 < t0 := by
-      by_contra hle
-      have heq : t0 = a + 1 := by omega
-      have hc1 := placedSet_succ_card_le_one tr a (fun j => e (.outV j))
-        (e.injective.comp fun _ _ h => PTCStepV.outV.inj h)
-      rw [← heq] at hc1
-      omega
-    have hpeq := placedSet_pred_eq_of_card_drop tr Finset.univ (K := 2 * 2 ^ d)
-      (by omega : a < t0) (by omega)
-      (by rw [Finset.inter_univ]; exact ht0ge (t0 - 1) (by omega) (by omega))
-      (by rw [Finset.inter_univ]; exact ht0c) (fun j => e (.outV j))
-    rw [hpeq] at hleft
+  · obtain ⟨ht0_gt, hleft'⟩ := placedSet_pred_ge_of_first_drop tr (fun j => e (.outV j))
+      (e.injective.comp fun _ _ h => PTCStepV.outV.inj h) ht0a (by omega) ht0c ht0ge
+      (by omega) hleft
     exact ⟨a, t0 - 1, le_rfl, by omega, by omega, fun t ht1 ht2 => ht0ge t (by omega) (by omega),
       ptcStep_branch_conc sub sc12 fIn fOut hfIn hfOut e tr (by omega) (by omega) (B := 3 * 2 ^ d)
         (by omega) (by omega) (by omega)⟩
@@ -3164,20 +2730,10 @@ private lemma ptcStep_interval_of_drop {d nV : ℕ} (sub : PTCData d) (sc12 : SC
             (by omega) htf_c hv_card htf_right
         exact ⟨t₁, t₂, by omega, ht12, by omega, hhold, hin⟩
       · have hsplit2 := placedSet_card_split tr v1 t_f v2 fun i => e (ptcStepSub false (sub.inV i))
-        have htf_left : 22 * 2 ^ d ≤
-            (placedSet tr v1 t_f fun i => e (ptcStepSub false (sub.inV i))).card := by omega
-        have htf_gt : v1 + 1 < t_f := by
-          by_contra hle
-          have heq : t_f = v1 + 1 := by omega
-          have hc1 := placedSet_succ_card_le_one tr v1 (fun i => e (ptcStepSub false (sub.inV i)))
-            ((e.injective.comp (ptcStepSub_inj false)).comp sub.inV_inj)
-          rw [← heq] at hc1
-          omega
-        have hpeq2 := placedSet_pred_eq_of_card_drop tr Finset.univ (K := 2 * 2 ^ d)
-          (by omega : v1 < t_f) (by omega)
-          (by rw [Finset.inter_univ]; exact htf_ge (t_f - 1) (by omega) (by omega))
-          (by rw [Finset.inter_univ]; exact htf_c) (fun i => e (ptcStepSub false (sub.inV i)))
-        rw [hpeq2] at htf_left
+        obtain ⟨htf_gt, htf_left⟩ := placedSet_pred_ge_of_first_drop tr
+          (fun i => e (ptcStepSub false (sub.inV i)))
+          ((e.injective.comp (ptcStepSub_inj false)).comp sub.inV_inj) htf_lo (by omega)
+          htf_c htf_ge (by omega) (by omega : 22 * 2 ^ d ≤ _)
         refine ⟨t_low, t_f - 1, by omega, by omega, by omega, fun t ht1 ht2 => ?_,
           ptcStep_eIn_placed_of_low_cfg sub sc12 fIn fOut hfIn e false tr (by omega) htl_c
             (le_trans htf_left (placedSet_card_mono tr _ htl_hi le_rfl))⟩
@@ -3307,15 +2863,9 @@ private theorem ptcStep_mapped_indeg_le {d : ℕ} (sub : PTCData d) (sc12 : SCDa
     (e : PTCStepV (256 * 2 ^ d) sub.nV sc12.nV ≃
       Fin (ptcStepSize (256 * 2 ^ d) sub.nV sc12.nV))
     (v : Fin (ptcStepSize (256 * 2 ^ d) sub.nV sc12.nV)) :
-    {u | ptcMappedAdj sub sc12 fIn fOut e u v}.ncard ≤ 2 := by
-  have himg : {u | ptcMappedAdj sub sc12 fIn fOut e u v} =
-      e '' {u' | ptcStepAdj sub sc12 fIn fOut u' (e.symm v)} := by
-    ext u
-    simp only [Set.mem_ofPred_eq, Set.mem_image, ptcMappedAdj]
-    exact ⟨fun h => ⟨e.symm u, h, e.apply_symm_apply u⟩,
-      fun ⟨u', hu', heq⟩ => heq ▸ by simpa only [e.symm_apply_apply] using hu'⟩
-  rw [himg, Set.ncard_image_of_injective _ e.injective]
-  exact indeg_ptcStepAdj sub sc12 fIn fOut (e.symm v)
+    {u | ptcMappedAdj sub sc12 fIn fOut e u v}.ncard ≤ 2 :=
+  ncard_equiv_preimage_le e (ptcStepAdj sub sc12 fIn fOut) v
+    (indeg_ptcStepAdj sub sc12 fIn fOut (e.symm v))
 
 private noncomputable def ptcDataStep (d : ℕ) (sub : PTCData d) : PTCData (d + 1) :=
   let m := 256 * 2 ^ d
@@ -3440,7 +2990,7 @@ private noncomputable def ptcSinkEquiv (k : ℕ) (hk : 8 ≤ k) :
     Fin (ptcData (k - 8)).nV ⊕ Fin (2 ^ k - 1) ≃ Fin (ptcSize k) :=
   let hsz : (ptcData (k - 8)).nV + (2 ^ k - 1) = ptcSize k := by
     simp only [ptcSize, show ¬ k < 8 by omega, ↓reduceIte]
-  (finAddEquiv _ _).trans (finCongr hsz)
+  finSumFinEquiv.trans (finCongr hsz)
 
 private noncomputable def ptcSinkChild {k : ℕ} (hk : 8 ≤ k)
     (h : Fin (2 ^ k - 1)) (bit : Bool) :
@@ -3495,17 +3045,8 @@ private lemma indeg_ptcSinkSumAdj (k : ℕ) (hk : 8 ≤ k) :
     rw [himg, Set.ncard_image_of_injective _ Sum.inl_injective]
     exact D.indeg_le v
   | inr h =>
-    have hsub : {u | ptcSinkSumAdj k hk u (.inr h)} ⊆
-        ({ptcSinkChild hk h true, ptcSinkChild hk h false} : Set _) := by
-      intro u ⟨bit, hbit⟩
-      cases bit
-      · exact Set.mem_insert_of_mem _ (Set.mem_singleton_iff.2 hbit)
-      · exact Set.mem_insert_iff.2 (Or.inl hbit)
-    have hpair : ({ptcSinkChild hk h true, ptcSinkChild hk h false} : Set _).ncard ≤ 2 := by
-      calc ({ptcSinkChild hk h true, ptcSinkChild hk h false} : Set _).ncard
-          ≤ ({ptcSinkChild hk h false} : Set _).ncard + 1 := Set.ncard_insert_le _ _
-        _ = 2 := by rw [Set.ncard_singleton]
-    exact le_trans (Set.ncard_le_ncard hsub ((Set.finite_singleton _).insert _)) hpair
+    refine ncard_subset_pair_le (a := ptcSinkChild hk h true) (b := ptcSinkChild hk h false)
+      fun u ⟨bit, hbit⟩ => by cases bit <;> [exact Or.inr hbit; exact Or.inl hbit]
 
 /-- Distinguished-target Paul–Tarjan–Celoni DAG `ptcSinkDAG k` on `Fin (ptcSize k)`.
 For `k ≥ 8`, it caps `(ptcData (k - 8)).adj` with a binary target tree over its `2 ^ k` outputs;
@@ -3547,14 +3088,9 @@ theorem wellFounded_ptcSinkDAG (k : ℕ) : WellFounded (ptcSinkDAG k).Adj := by
 theorem ncard_pred_ptcSinkDAG_le_two (k : ℕ) (v : Fin (ptcSize k)) :
     {u | (ptcSinkDAG k).Adj u v}.ncard ≤ 2 := by
   by_cases hk : 8 ≤ k
-  · have himg : {u | (ptcSinkDAG k).Adj u v} =
-        ptcSinkEquiv k hk '' {u' | ptcSinkSumAdj k hk u' ((ptcSinkEquiv k hk).symm v)} := by
-      ext u
-      simp only [Set.mem_ofPred_eq, Set.mem_image, ptcSinkDAG, hk, ↓reduceDIte]
-      exact ⟨fun h => ⟨(ptcSinkEquiv k hk).symm u, h, (ptcSinkEquiv k hk).apply_symm_apply u⟩,
-        fun ⟨u', hu', heq⟩ => heq ▸ by simpa only [Equiv.symm_apply_apply] using hu'⟩
-    rw [himg, Set.ncard_image_of_injective _ (ptcSinkEquiv k hk).injective]
-    exact indeg_ptcSinkSumAdj k hk ((ptcSinkEquiv k hk).symm v)
+  · simpa only [ptcSinkDAG, hk, ↓reduceDIte] using
+      ncard_equiv_preimage_le (ptcSinkEquiv k hk) (ptcSinkSumAdj k hk) v
+        (indeg_ptcSinkSumAdj k hk ((ptcSinkEquiv k hk).symm v))
   · have hemp : {u | (ptcSinkDAG k).Adj u v} = ∅ := by
       ext u
       simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, ptcSinkDAG, hk, ↓reduceDIte]
@@ -3573,7 +3109,6 @@ private lemma ptcSink_blackPebbling_ge_of_blackPebblable {k s : ℕ} (hk : 8 ≤
       _ ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) hk
   let iso := ptcSinkRelIso k hk
   let sinkSum : Fin D.nV ⊕ Fin (2 ^ k - 1) := .inr ⟨0, by omega⟩
-  have : Nonempty (Fin D.nV ⊕ Fin (2 ^ k - 1)) := ⟨sinkSum⟩
   have hsink_eq : iso sinkSum = ptcSink k := by
     simp only [iso, ptcSinkRelIso, RelIso.coe_fn_mk, ptcSink, hk, ↓reduceDIte, sinkSum, d, D]
   rw [← hsink_eq, blackPebblable_relIso_iff iso] at hpb
@@ -3601,39 +3136,31 @@ private lemma ptcSink_blackPebbling_ge_of_blackPebblable {k s : ℕ} (hk : 8 ≤
     have hcast : Fin.cast h256 l = i := Fin.ext rfl
     rw [hcast] at hpath
     exact avoidingPath_isPlaced tr le_rfl hpath hsink_pl
-  have : Nonempty (Fin D.nV) :=
-    ⟨⟨0, lt_of_lt_of_le (by positivity) D.nV_ge⟩⟩
-  obtain ⟨sl⟩ := exists_traceSlice (G := ⟨ptcSinkSumAdj k hk⟩) (H := ⟨D.adj⟩)
-    tr 0 Sum.inl Sum.inl_injective (fun u v huv => huv) tr.len (by omega)
-  have hsl_cfg0 : (sl.sub.cfg 0).card ≤ 3 * 2 ^ d := by
-    have h0 := sl.cfg_eq 0 (Nat.zero_le _) (Nat.zero_le _)
-    rw [sl.count_a] at h0
+  have hadj_inl : ∀ u v, D.adj u v → ptcSinkSumAdj k hk (.inl u) (.inl v) := fun _ _ huv => huv
+  let subTr := tr.restrict (H := ⟨D.adj⟩) Sum.inl Sum.inl_injective hadj_inl
+  have hsl_cfg0 : (subTr.cfg 0).card ≤ 3 * 2 ^ d := by
+    have h0 := PebblingTrace.restrict_cfg_card (H := ⟨D.adj⟩) tr Sum.inl Sum.inl_injective
+      hadj_inl 0
+    change (subTr.cfg 0).card = _ at h0
     rw [h0, hcfg0]
     simp
-  have hsl_out : 14 * 2 ^ d ≤ (placedSet sl.sub 0 sl.sub.len D.outV).card := by
-    have hpt : placedSet sl.sub 0 sl.sub.len D.outV =
-        placedSet tr 0 tr.len (fun i => .inl (D.outV i)) := by
-      simpa only [Nat.zero_add, Function.comp_def] using sl.placed_total D.outV
-    rw [hpt, h_all_out, Finset.card_univ, Fintype.card_fin]
+  have hsl_out : 14 * 2 ^ d ≤ (placedSet subTr 0 subTr.len D.outV).card := by
+    have hpl := PebblingTrace.restrict_placedSet (H := ⟨D.adj⟩) tr Sum.inl Sum.inl_injective
+      hadj_inl 0 tr.len D.outV
+    change placedSet subTr 0 subTr.len D.outV = placedSet tr 0 tr.len (fun i => .inl (D.outV i))
+      at hpl
+    rw [hpl, h_all_out, Finset.card_univ, Fintype.card_fin]
     omega
-  obtain ⟨t1, t2, ht1, ht12, ht2, hhold, _⟩ :=
-    D.interval_prop sl.sub (Nat.zero_le _) le_rfl hsl_cfg0 hsl_out
-  have ht2_pos : 0 < t2 := by omega
-  let r : Fin sl.sub.len := ⟨t2 - 1, by omega⟩
-  have hr_range := sl.stepTime_range r
-  let tau := sl.stepTime r + 1
-  have hcnt : sl.count tau = t2 := by
-    have hsuc := sl.count_stepTime_succ r
-    dsimp only [tau, r] at hsuc ⊢
-    omega
-  have hcfg_tau := sl.cfg_eq tau (by omega) (by omega)
-  rw [hcnt] at hcfg_tau
-  have hle_tau : (sl.sub.cfg t2).card ≤ (tr.cfg tau).card := by
-    rw [hcfg_tau]
-    exact Finset.card_le_card_of_injOn Sum.inl
-      (fun w hw => (Finset.mem_filter.1 hw).2) (fun _ _ _ _ h => Sum.inl.inj h)
+  obtain ⟨t1, t2, _, ht12, ht2, hhold, _⟩ :=
+    D.interval_prop subTr (Nat.zero_le _) le_rfl hsl_cfg0 hsl_out
   have hge_t2 := hhold t2 ht12 le_rfl
-  have hcard_tau := hcard tau (by omega)
+  have ht2_eq := PebblingTrace.restrict_cfg_card (H := ⟨D.adj⟩) tr Sum.inl Sum.inl_injective
+    hadj_inl t2
+  change (subTr.cfg t2).card = _ at ht2_eq
+  rw [ht2_eq] at hge_t2
+  have hle_t2 : (tr.cfg t2 ∩ Finset.univ.image Sum.inl).card ≤ (tr.cfg t2).card :=
+    Finset.card_le_card Finset.inter_subset_left
+  have hcard_t2 := hcard t2 ht2
   dsimp only [d] at hge_t2
   omega
 
