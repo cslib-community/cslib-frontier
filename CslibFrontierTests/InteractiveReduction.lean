@@ -6,6 +6,9 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Interactive.AuxZK
 import CslibFrontier.Computability.Interactive.Sumcheck
+import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.EfficientSimulators
 import CslibFrontierTests.InteractiveKnowledgeSound
 import CslibFrontierTests.UnboundedSimulators
@@ -153,6 +156,95 @@ theorem exists_computationalAuxHVZK_sendWitness_eqRel
       (fun _ => eqRel) wordEncoding encAux program := by
   obtain ⟨program, hcomp⟩ := exists_computationalHVZK_sendWitness_eqRel
   exact ⟨_, hcomp.computationalAuxHVZK encAux⟩
+
+/-- Noisy strict-PPT simulator that perturbs the honest transcript `(x, ())` to `(false :: x, ())`
+with probability `1 / 2 ^ i` (whenever `i` fair bits are all `true`). -/
+private noncomputable def noisyEqSim (i : ℕ) (x : List Bool) : ProbComp (List Bool × Unit) :=
+  (fun bs => (if bs == List.replicate i true then false :: x else x, ())) <$> BitString.sampleList i
+
+private noncomputable def noisyEqSimWord (p : ℕ × List Bool) : ProbComp (List Bool) :=
+  (fun bs => if bs == List.replicate p.1 true then false :: p.2 else p.2) <$>
+    BitString.sampleList p.1
+
+private theorem isPPTOn_noisyEqSimWord :
+    IsPPTOn (encProd encUnary encBits) encBits noisyEqSimWord := by
+  have hbits : IsPPTOn (encProd encUnary encBits) encBits
+      (fun p : ℕ × List Bool => BitString.sampleList p.1) :=
+    isPPTOn_sampleList.preprocess (prepare := Prod.fst) (by fun_prop)
+  exact hbits.map_with (by realize_ppt)
+
+private theorem efficientHVZK_noisyEqSim :
+    Reduction.EfficientHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
+      wordEncoding noisyEqSim (fun i => (1 : ℝ≥0∞) / 2 ^ i) (fun _ => 0) where
+  hvzk i x w hxw := by
+    rw [sendWitness_transcript, hxw]
+    refine CloseTo.symm (closeTo_pure_iff.mpr ?_)
+    rw [noisyEqSim, ProbComp.eval_map, BitString.eval_sampleList, PMF.toOuterMeasure_map_apply]
+    refine ((BitString.uniformList i).toOuterMeasure.mono
+      (s₂ := {List.replicate i true}) fun bs hbs => ?_).trans ?_
+    · rw [Set.mem_preimage, Set.mem_compl_singleton_iff] at hbs
+      rw [Set.mem_singleton_iff]
+      by_contra hne
+      exact hbs (by simp [beq_false_of_ne hne])
+    · exact (PMF.toOuterMeasure_apply_singleton _ _).trans_le
+        (BitString.uniformList_apply_le i (List.replicate i true))
+  realized := ⟨noisyEqSimWord, isPPTOn_noisyEqSimWord, fun i x => by
+    rw [noisyEqSim, noisyEqSimWord, ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp]
+    exact CloseTo.refl _⟩
+
+/-- Non-collapse witness for `ComputationalHVZK` and `ComputationalAuxHVZK` (#12583):
+`noisyEqSimWord` satisfies both notions (via `exists_computationalAuxHVZK` /
+`AuxSimulatorRealizedBy.computationalAuxHVZK` with strictly positive negligible error
+`η i = 1 / 2 ^ i`) while its transcript distribution differs from the honest transcript at every
+`(i, x)`. -/
+theorem exists_computationalAuxHVZK_nonzero_error {AuxI : ℕ → Type}
+    (encAux : ∀ n, AuxI n ↪ List Bool) :
+    Reduction.ComputationalHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
+      wordEncoding noisyEqSimWord ∧
+    (∃ program, Reduction.ComputationalAuxHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
+      wordEncoding encAux program ∧
+      ∀ i x z, ProbComp.eval (program (i, x, encAux i z)) ≠
+        ((sendWitness eqRel).honestTranscript x x).map (wordEncoding.transcript i)) := by
+  have hnegl : ∀ idx : ℕ → ℕ, (∀ n, n ≤ (wordEncoding.index (idx n)).length) →
+      PolynomiallyBounded (fun n => (wordEncoding.index (idx n)).length) →
+      Negligible (fun n => (1 : ℝ≥0) / 2 ^ idx n) := fun idx hlb _ =>
+    negligible_inv_two_pow_of_le fun n => by
+      simpa [wordEncoding, encUnary_apply] using hlb n
+  have hη : ∀ i, (1 : ℝ≥0∞) / 2 ^ i + 0 ≤ (((1 : ℝ≥0) / 2 ^ i : ℝ≥0) : ℝ≥0∞) := fun i => by
+    simp
+  have hreal : SimulatorRealizedBy wordEncoding noisyEqSim noisyEqSimWord (fun _ => 0) := fun i x =>
+    by
+      rw [noisyEqSim, noisyEqSimWord, ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp]
+      exact CloseTo.refl _
+  have hchvzk : Reduction.ComputationalHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
+      wordEncoding noisyEqSimWord :=
+    ⟨isPPTOn_noisyEqSimWord, fun idx x w _ hlb hidx _ _ hrel _ _ =>
+      negligible_of_le (hnegl idx hlb hidx) fun n => Game.advantage_bind_le_of_closeTo
+        ((hreal.closeTo_run efficientHVZK_noisyEqSim.hvzk (hrel n)).mono (hη (idx n))) _⟩
+  have haux : Reduction.ComputationalAuxHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
+      wordEncoding encAux (fun p => noisyEqSimWord (p.1, p.2.1)) :=
+    (hreal.auxSimulatorRealizedBy encAux).computationalAuxHVZK
+      (efficientHVZK_noisyEqSim.efficientAuxHVZK encAux).auxHVZK
+      (isPPTOn_noisyEqSimWord.preprocess (prepare := fun p : ℕ × List Bool × List Bool =>
+        (p.1, p.2.1)) (by fun_prop))
+      hη hnegl
+  refine ⟨hchvzk, _, haux, fun i x _ heq => ?_⟩
+  have hmem : false :: x ∈ (ProbComp.eval (noisyEqSimWord (i, x))).support := by
+    rw [noisyEqSimWord, ProbComp.eval_map, BitString.eval_sampleList, PMF.mem_support_map_iff]
+    exact ⟨List.replicate i true, BitString.mem_support_uniformList_iff.mpr (by simp), by simp⟩
+  rw [heq, Reduction.honestTranscript, sendWitness_transcript, PMF.pure_map,
+    PMF.support_pure, Set.mem_singleton_iff] at hmem
+  exact Nat.succ_ne_self x.length (congrArg List.length hmem)
+
+/-- `Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK` instantiates with strictly positive
+negligible error `η i = 1 / 2 ^ i`. -/
+example {AuxI : ℕ → Type} (encAux : ∀ n, AuxI n ↪ List Bool) :
+    ∃ program, Reduction.ComputationalAuxHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
+      wordEncoding encAux program :=
+  (efficientHVZK_noisyEqSim.efficientAuxHVZK encAux).exists_computationalAuxHVZK
+    (η := fun i => (1 : ℝ≥0) / 2 ^ i) (fun i => by simp)
+    fun idx hlb _ => negligible_inv_two_pow_of_le fun n => by
+      simpa [wordEncoding, encUnary_apply] using hlb n
 
 /-- **Unbounded malicious-verifier ZK holds even when sending the discrete-logarithm witness**:
 because `Reduction.UnboundedAuxZK` places no efficiency constraint on `Sim`, `sendWitnessDL` is

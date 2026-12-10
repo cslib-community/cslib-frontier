@@ -499,9 +499,12 @@ theorem Reduction.EfficientHVZK.efficientAuxHVZK
 
 /-- **Computational honest-verifier zero knowledge** over an indexed family of reductions: one
 uniform strict PPT simulator `program` on `(i, enc.statement i x)` produces encoded transcripts
-that are computationally indistinguishable from honest encoded transcripts across all polynomially
-bounded valid families `(i n, x n, w n)` and distinguisher auxiliary inputs `z n`, against every
-uniform strict PPT distinguisher clocked on `((1^n, i n, enc.statement (i n) (x n), z n), τ)`. -/
+that are computationally indistinguishable from honest encoded transcripts across all valid
+families `(i n, x n, w n)` whose encoded index length grows at least linearly
+(`∀ n, n ≤ (enc.index (idx n)).length`, tying the index to the security parameter `n` so constant
+index sequences cannot collapse the notion to zero-error HVZK) and remains polynomially bounded
+together with `x n` and distinguisher auxiliary inputs `z n`, against every uniform strict PPT
+distinguisher clocked on `((1^n, i n, enc.statement (i n) (x n), z n), τ)`. -/
 structure Reduction.ComputationalHVZK
     (R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
       (WitOutI i))
@@ -510,9 +513,11 @@ structure Reduction.ComputationalHVZK
   /-- The simulator program is uniform strict PPT in `(i, enc.statement i x)`. -/
   ppt : IsPPTOn (encProd enc.index encBits) encBits program
   /-- Honest and simulated encoded transcripts have negligible distinguishing advantage across all
-  polynomially bounded valid families and auxiliary inputs. -/
+  polynomially bounded valid families (with `n ≤ (enc.index (idx n)).length`) and auxiliary
+  inputs. -/
   indistinguishable :
     ∀ (idx : ℕ → I) (x : ∀ n, StmtI (idx n)) (w : ∀ n, WitI (idx n)) (z : ℕ → List Bool),
+      (∀ n, n ≤ (enc.index (idx n)).length) →
       PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
       PolynomiallyBounded (fun n => (enc.statement (idx n) (x n)).length) →
       PolynomiallyBounded (fun n => (z n).length) →
@@ -530,9 +535,10 @@ structure Reduction.ComputationalHVZK
 /-- **Computational auxiliary-input honest-verifier zero knowledge** ([Goldreich2001], §4.3.3,
 Definition 4.3.10 for an honest verifier) over an indexed family of reductions: one uniform strict
 PPT simulator `program` on `(i, enc.statement i x, encAux i z)` produces encoded transcripts that
-are computationally indistinguishable from honest encoded transcripts across all polynomially
-bounded valid families `(i n, x n, w n, z n)`, against every uniform strict PPT distinguisher
-clocked on `((1^n, i n, enc.statement (i n) (x n), encAux (i n) (z n)), τ)`. -/
+are computationally indistinguishable from honest encoded transcripts across all valid families
+`(i n, x n, w n, z n)` with `∀ n, n ≤ (enc.index (idx n)).length` and polynomially bounded
+encodings, against every uniform strict PPT distinguisher clocked on
+`((1^n, i n, enc.statement (i n) (x n), encAux (i n) (z n)), τ)`. -/
 structure Reduction.ComputationalAuxHVZK
     (R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
       (WitOutI i))
@@ -542,9 +548,11 @@ structure Reduction.ComputationalAuxHVZK
   /-- The simulator program is uniform strict PPT in `(i, enc.statement i x, encAux i z)`. -/
   ppt : IsPPTOn enc.encStatementAux encBits program
   /-- Honest and simulated encoded transcripts have negligible distinguishing advantage across all
-  polynomially bounded valid families and auxiliary inputs. -/
+  polynomially bounded valid families (with `n ≤ (enc.index (idx n)).length`) and auxiliary
+  inputs. -/
   indistinguishable :
     ∀ (idx : ℕ → I) (x : ∀ n, StmtI (idx n)) (w : ∀ n, WitI (idx n)) (z : ∀ n, AuxI (idx n)),
+      (∀ n, n ≤ (enc.index (idx n)).length) →
       PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
       PolynomiallyBounded (fun n => (enc.statement (idx n) (x n)).length) →
       PolynomiallyBounded (fun n => (encAux (idx n) (z n)).length) →
@@ -573,8 +581,8 @@ theorem Reduction.ComputationalHVZK.computationalAuxHVZK
     Reduction.ComputationalAuxHVZK R rel enc encAux (fun (i, xw, _) => program (i, xw)) where
   ppt := h.ppt.preprocess (prepare := fun p : I × List Bool × List Bool => (p.1, p.2.1))
     (by fun_prop)
-  indistinguishable idx x w z hidx hx hz hrel D hD :=
-    h.indistinguishable idx x w (fun n => encAux (idx n) (z n)) hidx hx hz hrel D hD
+  indistinguishable idx x w z hidx_lb hidx hx hz hrel D hD :=
+    h.indistinguishable idx x w (fun n => encAux (idx n) (z n)) hidx_lb hidx hx hz hrel D hD
 
 /-- Statistical `AuxSimulatorRealizedBy` with negligible total error `ε i + δ i` implies
 `Reduction.ComputationalAuxHVZK` (in fact against arbitrary, even unbounded distinguishers). -/
@@ -589,17 +597,18 @@ theorem AuxSimulatorRealizedBy.computationalAuxHVZK
     (hppt : IsPPTOn enc.encStatementAux encBits program)
     (hreal : AuxSimulatorRealizedBy enc encAux Sim program δ)
     {η : I → ℝ≥0} (hη : ∀ i, ε i + δ i ≤ η i)
-    (hnegl : ∀ idx : ℕ → I, PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
+    (hnegl : ∀ idx : ℕ → I, (∀ n, n ≤ (enc.index (idx n)).length) →
+      PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
       Negligible (fun n => η (idx n))) :
     Reduction.ComputationalAuxHVZK R rel enc encAux program where
   ppt := hppt
-  indistinguishable idx _ _ z hidx _ _ hrel _ _ :=
-    negligible_of_le (hnegl idx hidx) fun n =>
+  indistinguishable idx _ _ z hidx_lb hidx _ _ hrel _ _ :=
+    negligible_of_le (hnegl idx hidx_lb hidx) fun n =>
       Game.advantage_bind_le_of_closeTo
         ((hreal.closeTo_run hzk (z n) (hrel n)).mono (hη (idx n))) _
 
 /-- **Efficient statistical `EfficientAuxHVZK` implies `ComputationalAuxHVZK`** whenever `ε + δ` is
-negligible along polynomially bounded index families (for instance when `ε = 0` and `δ = 0`). -/
+negligible along polynomially bounded index families with `n ≤ (enc.index (idx n)).length`. -/
 theorem Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK
     {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
       (WitOutI i)}
@@ -608,7 +617,8 @@ theorem Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK
     {Sim : ∀ i, StmtI i → AuxI i → ProbComp (Transcript (sI i))} {ε δ : I → ℝ≥0∞}
     (h : Reduction.EfficientAuxHVZK R rel enc encAux Sim ε δ)
     {η : I → ℝ≥0} (hη : ∀ i, ε i + δ i ≤ η i)
-    (hnegl : ∀ idx : ℕ → I, PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
+    (hnegl : ∀ idx : ℕ → I, (∀ n, n ≤ (enc.index (idx n)).length) →
+      PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
       Negligible (fun n => η (idx n))) :
     ∃ program, Reduction.ComputationalAuxHVZK R rel enc encAux program := by
   obtain ⟨program, hppt, hreal⟩ := h.realized
@@ -624,7 +634,7 @@ theorem Reduction.EfficientHVZK.exists_computationalHVZK_zero
     (h : Reduction.EfficientHVZK R rel enc Sim (fun _ => 0) (fun _ => 0)) :
     ∃ program, Reduction.ComputationalHVZK R rel enc program := by
   obtain ⟨program, hppt, hreal⟩ := h.realized
-  refine ⟨program, hppt, fun idx x w _ _ _ _ hrel _ _ =>
+  refine ⟨program, hppt, fun idx x w _ _ _ _ _ hrel _ _ =>
     negligible_of_le negligible_zero fun n => Game.advantage_bind_le_of_closeTo ?_ _⟩
   simpa using hreal.closeTo_run h.hvzk (hrel n)
 
