@@ -314,7 +314,8 @@ theorem unsatVal_preprocess (labels : List D) :
   rw [preprocess, unsatVal_addLoops _ _ _ htrue, unsatVal_addTrivial _ _ _ htrue]
   simp only [length_edges_addTrivial, length_rotationEdges, length_edges_degreeReduce]
   rcases g.edges.length.eq_zero_or_pos with hzero | hpos
-  · simp [ConstraintGraph.unsatVal, ConstraintGraph.unsatFrac, length_edges_degreeReduce, hzero]
+  · simp [ConstraintGraph.unsatVal_eq_iInf, ConstraintGraph.unsatFrac, length_edges_degreeReduce,
+      hzero]
   · have : (0 : ℝ) < g.edges.length := by exact_mod_cast hpos
     dsimp only [addTrivial, degreeReduce]
     push_cast

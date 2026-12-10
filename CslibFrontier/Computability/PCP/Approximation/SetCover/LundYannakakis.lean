@@ -589,7 +589,7 @@ private theorem BipartiteCoverModel.idxR_inj {g : Graph (β → γ)} {G : Partit
     (M : BipartiteCoverModel g G) : Function.Injective M.idxR :=
   fun _ _ h => Fin.ext (by have := congrArg Fin.val h; dsimp only [idxR] at this; omega)
 
-private theorem BipartiteCoverModel.complete [DecidableEq γ] [Nonempty β] [Nonempty γ]
+private theorem BipartiteCoverModel.complete [DecidableEq γ]
     {g : Graph (β → γ)} {G : PartitionGadget γ} (M : BipartiteCoverModel g G)
     (hL : M.left.HasAll) (hR : M.right.HasAll)
     (hsat : 1 ≤ 1 - (g.toGraph projectionEval).unsatVal) :
@@ -828,7 +828,7 @@ theorem weightedSetSystemOf_coverable [Nonempty β] {bs : List β} {gs : List γ
   (weightedModel bs gs fallback G g).coverable
     (weightedSideInfo_hasAll hbs_all _) (weightedSideInfo_hasAll hgs_all _)
 
-theorem weightedSetSystemOf_complete [DecidableEq γ] [Nonempty β] [Nonempty γ]
+theorem weightedSetSystemOf_complete [DecidableEq γ]
     {bs : List β} {gs : List γ} {fallback : γ}
     (hbs_all : ∀ a, a ∈ bs) (hgs_all : ∀ b, b ∈ gs)
     (G : PartitionGadget γ) (g : Graph (β → γ))
@@ -1051,7 +1051,7 @@ theorem setSystemOf_coverable [Nonempty β] {bs : List β} {gs : List γ} {fallb
     (unweightedSideInfo_hasAll hbs_all (degL g) (fun _ => degL_pos_of_mem))
     (unweightedSideInfo_hasAll hgs_all (degR g) (fun _ => degR_pos_of_mem))
 
-theorem setSystemOf_complete [DecidableEq γ] [Nonempty β] [Nonempty γ]
+theorem setSystemOf_complete [DecidableEq γ]
     {bs : List β} {gs : List γ} {fallback : γ}
     (hbs_all : ∀ a, a ∈ bs) (hgs_all : ∀ b, b ∈ gs)
     (G : PartitionGadget γ) (g : Graph (β → γ))

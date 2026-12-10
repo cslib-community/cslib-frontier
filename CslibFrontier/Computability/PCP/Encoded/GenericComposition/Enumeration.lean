@@ -101,7 +101,7 @@ theorem unsatVal_composeEnumerated_eq (g : Graph (α → α → Bool)) :
 
 omit [Fintype Q] in
 /-- Completeness and positive decoder soundness transfer satisfiability through the compiler. -/
-theorem satisfiable_composeEnumerated_iff [Nonempty α] [Nonempty Q]
+theorem satisfiable_composeEnumerated_iff [Nonempty Q]
     (hcomplete : T.IsComplete) {decode : (I → Γ) → α} {δ : ℝ}
     (hsound : T.Sound decode δ) (hδ : 0 < δ) (g : Graph (α → α → Bool)) :
     ((impl.composeEnumerated g).toGraph id).Satisfiable ↔ (g.toGraph id).Satisfiable :=
