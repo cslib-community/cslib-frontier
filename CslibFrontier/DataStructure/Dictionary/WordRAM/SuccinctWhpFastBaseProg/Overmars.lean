@@ -1255,10 +1255,10 @@ private theorem realizes_overmarsActivateStage :
 /-- Complete `overmarsStep` `Memory.Prog` subroutine (`d = ((wp, base), b)`). -/
 @[irreducible] def overmarsStepGenProg : (WhpParams × ℕ) × ℕ → Memory.Prog Unit
   | ((wp, base), b) => do
-    let st ← overmarsActivateStageProg ((wp.1, base), b)
-    if st.1 = 1 then do
-      overmarsScanLoopGenProg (((((wp, base), st.2), b), ()), 16)
-      overmarsFinishSwapRtProg (st.2.1, b)
+    let (active, rest) ← overmarsActivateStageProg ((wp.1, base), b)
+    if active = 1 then do
+      overmarsScanLoopGenProg (((((wp, base), rest), b), ()), 16)
+      overmarsFinishSwapRtProg (rest.1, b)
     else
       pure ()
 
