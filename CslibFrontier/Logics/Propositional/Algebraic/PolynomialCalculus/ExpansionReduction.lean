@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.StandardMonomials
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The expansion pseudo-reduction operator
@@ -333,8 +334,7 @@ theorem support_spec (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A : Finset 
     ⟨by simpa using hs, by simp⟩ (fun J₁ h₁ J₂ h₂ => ⟨?_, ?_⟩) fun J hJ => (mem_filter.1 hJ).2
   · have := (card_le_half hexp hc hA h₁.1 h₁.2).2
     have := (card_le_half hexp hc hA h₂.1 h₂.2).2
-    have : (#(J₁ ∪ J₂) : ℝ) ≤ #J₁ + #J₂ := by exact_mod_cast card_union_le J₁ J₂
-    linarith
+    cast_linarith [card_union_le J₁ J₂]
   · exact (boundary_union_subset J₁ J₂).trans (union_subset h₁.2 h₂.2)
 
 /-- **Proposition 5.1**: the boundary of the support of a small set lies in the set. -/
@@ -368,9 +368,7 @@ theorem support_subset_support (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A
   have h₁ := (card_support_le hexp hc hA).2
   have h₂ := (card_support_le hexp hc hB).2
   have hcard : (#(C.support s A ∪ C.support s B) : ℝ) ≤ s := by
-    have : (#(C.support s A ∪ C.support s B) : ℝ) ≤ #(C.support s A) + #(C.support s B) := by
-      exact_mod_cast card_union_le _ _
-    linarith
+    cast_linarith [card_union_le (C.support s A) (C.support s B)]
   refine subset_union_left.trans (subset_support hcard fun v hv => ?_)
   obtain ⟨w, hw, hadj, huniq⟩ := mem_boundary.1 hv
   by_cases hw₂ : w ∈ C.support s B
@@ -577,8 +575,8 @@ omit [Field 𝕜] [Fintype V] [DecidableEq V] [DecidableEq L] in
 /-- Monomials of degree at most `K + 1` touch at most `c s / 2` clusters. -/
 private theorem card_touched_le_of_card_le (hK : (K : ℝ) + 1 ≤ c * s / 2) {S : Finset V}
     (hS : #S ≤ K + 1) : (#(C.touched S) : ℝ) ≤ c * s / 2 := by
-  have : (#(C.touched S) : ℝ) ≤ K + 1 := by exact_mod_cast (card_touched_le S).trans hS
-  linarith
+  have h : #(C.touched S) ≤ K + 1 := (card_touched_le S).trans hS
+  cast_linarith
 
 /-- **The operator as one normal form**: if each monomial of `g` touches at most `c s / 2`
 clusters and its support lies in a set `U₀` of at most `s` left vertices, the operator reduces `g`
@@ -642,13 +640,11 @@ theorem reduction_axiom (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) (hs : 1 �
   have hA := card_touched_le_of_card_le (C := C) hK (hT.trans K.le_succ)
   have hJ₀ : (#(C.support s (C.touched T)) : ℝ) ≤ s / 2 := (card_support_le hexp hc hA).2
   have hU : (#(insert u (C.support s (C.touched T))) : ℝ) ≤ s := by
-    have h₁ : (#(insert u (C.support s (C.touched T))) : ℝ) ≤
-        #(C.support s (C.touched T)) + 1 := by exact_mod_cast card_insert_le _ _
+    have h₁ := card_insert_le u (C.support s (C.touched T))
     rcases Nat.eq_zero_or_pos #(C.support s (C.touched T)) with h₀ | h₀
-    · rw [h₀, Nat.cast_zero] at h₁
-      linarith
-    · have : (1 : ℝ) ≤ #(C.support s (C.touched T)) := by exact_mod_cast h₀
-      linarith
+    · rw [h₀] at h₁
+      cast_linarith
+    · cast_linarith
   have hsub : ∀ T', (monomialBasis 𝕜 V).repr f T' ≠ 0 → (#(C.touched T') : ℝ) ≤ c * s / 2 ∧
       C.support s (C.touched T') ⊆ insert u (C.support s (C.touched T)) := by
     intro T' hT'
