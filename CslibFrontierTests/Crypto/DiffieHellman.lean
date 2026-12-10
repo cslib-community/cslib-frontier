@@ -9,7 +9,6 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.ElGamal
-import CslibFrontier.Crypto.Computational.ElGamal.GeneralCipher
 import CslibFrontier.Crypto.Computational.ElGamal.KDF
 import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
 import CslibFrontier.Crypto.Negligible.Basic
@@ -102,15 +101,6 @@ example :
       (d23, schnorrGroups.encodeElGamalPublicKey (d23, 3), Nat.bits 2, 5) =
       (Nat.bits 9, Nat.bits 9) := by decide
 
-/-- Word-level Hashed ElGamal encryption and decryption on `d23` with `(a = 3, b = 5)` and 5-bit
-message `[true, false, true, false, true]` under `Prod.snd` round-trip to
-`[true, false, true, false, true]`. -/
-example :
-    let pk := schnorrGroups.encodeElGamalPublicKey (d23, 3)
-    let m := [true, false, true, false, true]
-    let ct := schnorrGroups.encodeHashedElGamalEncrypt Prod.snd (d23, pk, m, 5)
-    schnorrGroups.decodeHashedElGamal Prod.snd (d23, 3, ct.1, ct.2) = m := by decide
-
 /-- DDH re-randomization on `d23` of the triple `(3 • g, 5 • g, 4 • g) = (8, 9, 16)` with
 `(r, s₁, s₂) = (2, 1, 4)` gives `(13, 6, 3)`. -/
 example :
@@ -120,17 +110,6 @@ example :
     (schnorrGroups.encode d23 u', schnorrGroups.encode d23 v', schnorrGroups.encode d23 w') =
       (Nat.bits 13, Nat.bits 6, Nat.bits 3) := by
   decide
-
-/-- A trivial IND-CPA adversary that chooses `(false, true)` with empty saved state and outputs
-`false`. -/
-noncomputable def trivialAdversary : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
-  guess _ _ _ := pure false
-
-/-- `trivialAdversary` is uniform strict PPT. -/
-theorem trivialAdversary_isPPT : trivialAdversary.IsPPT where
-  choose := (ComputableInPolyTime.const _).isPPTOn
-  guess := (ComputableInPolyTime.const _).isPPTOn
 
 /-- For every Schnorr group description `d`, the identity `0 : schnorrGroups.Carrier d` (residue `1`
 modulo `p`) is encoded by `(1 : ℕ).bits`. -/
@@ -189,63 +168,10 @@ theorem computableInPolyTime_twoElements :
   unfold twoElements
   polytime
 
-/-- A word-message IND-CPA adversary that extracts the encoded generator `g` from the group
-description in the public key `pk`, chooses `(encode d 0, encode d g)`, and tests whether the second
-component of the ciphertext equals `encode d 0 = (1 : ℕ).bits`. -/
-noncomputable def groupWordAdversary : Encryption.WordAdversary where
-  choose _ pk := pure (((1 : ℕ).bits, dropDelimited (dropDelimited (undelimit pk))), [])
-  guess _ _ ct := pure (decide (dropDelimited ct = (1 : ℕ).bits))
-
-/-- `groupWordAdversary` is uniform strict PPT. -/
-theorem groupWordAdversary_isPPT : groupWordAdversary.IsPPT where
-  choose := by
-    have hunf : ComputableInPolyTime undelimit encBits encBits :=
-      ComputableInPolyTime.undelimit
-    have hdrop : ComputableInPolyTime dropDelimited encBits encBits :=
-      ComputableInPolyTime.dropDelimited
-    have hg : ComputableInPolyTime
-        (fun p : ℕ × List Bool => dropDelimited (dropDelimited (undelimit p.2)))
-        (encProd encUnary encBits) encBits :=
-      hdrop.comp (hdrop.comp (hunf.comp (ComputableInPolyTime.snd _ _)))
-    exact (((ComputableInPolyTime.const (1 : ℕ).bits).prod hg).prod
-      (ComputableInPolyTime.const ([] : List Bool))).isPPTOn
-  guess := by
-    have hdrop : ComputableInPolyTime dropDelimited encBits encBits :=
-      ComputableInPolyTime.dropDelimited
-    have hct : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => dropDelimited p.2.2)
-        (encProd encUnary (encProd encBits encBits)) encBits :=
-      hdrop.comp ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-    exact (ComputableInPolyTime.decide_eq' (encB := encBits) hct
-      (ComputableInPolyTime.const (1 : ℕ).bits)).isPPTOn
-
-/-- Under DDH for any setup law `setup`, `groupWordAdversary` has negligible advantage in the
-group-element ElGamal IND-CPA game with admissibility predicate `twoElements`. The adversary's pair
-`((1 : ℕ).bits, dropDelimited (dropDelimited (undelimit pk)))` is admissible, so the game does not
-reduce to the constant `false`. -/
-example (setup : ℕ → PMF schnorrGroups.Desc) (hDDH : schnorrGroups.DDH setup) :
-    Negligible fun n =>
-      Game.advantage
-        (schnorrGroups.elGamalGroupCPAGameOn twoElements setup groupWordAdversary false n)
-        (schnorrGroups.elGamalGroupCPAGameOn twoElements setup groupWordAdversary true n) :=
-  hDDH.negligible_elGamalGroupCPAGameOn_ideal computableInPolyTime_twoElements
-    admitsGroupElements_twoElements groupWordAdversary_isPPT
-
-/-- `groupWordAdversary`'s challenge pair is admissible under `twoElements` at every public key. -/
+/-- `twoElements` admits `(encode 0, encode g)` at every public key. -/
 example (n : ℕ) (pk : List Bool) :
     twoElements n pk (1 : ℕ).bits (dropDelimited (dropDelimited (undelimit pk))) = true := by
   simp [twoElements]
-
-/-- A word-message IND-CPA adversary that chooses 2-bit message words
-`([false, false], [true, true])` with empty saved state and uses `groupWordAdversary.guess`. -/
-noncomputable def hashedWordAdversary : Encryption.WordAdversary where
-  choose _ _ := pure (([false, false], [true, true]), [])
-  guess := groupWordAdversary.guess
-
-/-- `hashedWordAdversary` is uniform strict PPT. -/
-theorem hashedWordAdversary_isPPT : hashedWordAdversary.IsPPT where
-  choose := (ComputableInPolyTime.const _).isPPTOn
-  guess := groupWordAdversary_isPPT.guess
 
 /-- Degenerate `msgLen = 0` smoke test for `SecureKDF`: the 0-bit constant KDF `fun _ => []` has
 identical real and ideal KDF games (`kdfRealGame = kdfIdealGame`) and therefore advantage `0`. -/
@@ -258,16 +184,6 @@ theorem secureKDF_nil (setup : ℕ → PMF schnorrGroups.Desc) :
     simp only [PrimeOrderGroupFamily.kdfRealGame, PrimeOrderGroupFamily.kdfIdealGame,
       BitString.uniformList_zero, PMF.monad_bind_eq_bind, PMF.pure_bind, PMF.bind_const]
   simpa only [heq, Game.advantage_self] using negligible_zero
-
-/-- Degenerate `msgLen = 0` smoke-test instantiation of `DDH.negligible_hashedElGamalCPAGame_ideal`
-using `secureKDF_nil`. -/
-example (setup : ℕ → PMF schnorrGroups.Desc) (hDDH : schnorrGroups.DDH setup) :
-    Negligible fun n =>
-      Game.advantage
-        (schnorrGroups.hashedElGamalCPAGame setup (fun _ => []) hashedWordAdversary false n)
-        (schnorrGroups.hashedElGamalCPAGame setup (fun _ => []) hashedWordAdversary true n) :=
-  hDDH.negligible_hashedElGamalCPAGame_ideal (secureKDF_nil setup) (by fun_prop)
-    hashedWordAdversary_isPPT
 
 /-- Concrete quantitative single-invocation bound `advantage_ddhRealGame_le_ddhWorstCaseGame` on
 `d23` at `n = 4` with non-zero exponents `(α, β) = (3, 5)` and `(α', β', γ') = (3, 5, 7)` in
@@ -321,14 +237,6 @@ example (setup : ℕ → PMF schnorrGroups.Desc) (hDDH : schnorrGroups.DDH setup
     schnorrGroups.CDH setup ∧ schnorrGroups.DiscreteLog setup :=
   ⟨hDDH.cdh Nat.two_pow_pos hsize negligible_inv_two_pow,
     hDDH.discreteLog Nat.two_pow_pos hsize negligible_inv_two_pow⟩
-
-/-- Under DDH for Schnorr groups, ElGamal bit encryption is IND-CPA secure, and in particular
-`trivialAdversary` has negligible advantage. -/
-example (setup : ℕ → PMF schnorrGroups.Desc) (hDDH : schnorrGroups.DDH setup) :
-    Negligible fun n =>
-      Game.advantage (schnorrGroups.elGamalCPAGame setup trivialAdversary false n)
-        (schnorrGroups.elGamalCPAGame setup trivialAdversary true n) :=
-  hDDH.elGamalIdealINDCPA trivialAdversary trivialAdversary_isPPT
 
 /-- Under DDH random self-reducibility on the concrete group `d23`, re-randomizing any real DDH
 tuple with secret exponents `(α, β) = (3, 5)` yields the uniform real DDH tuple distribution. -/
@@ -692,198 +600,12 @@ example (d : ℕ → schnorrGroups.Desc)
       admitsGroupElements_twoElements (by fun_prop),
     hDDH.indcpa_elGamalBitEncryptProb⟩
 
-/-! ### Theorem 11.5: General-cipher Hashed ElGamal tests -/
+/-! ### Standalone DEM refutation test -/
 
-/-- Equal-length challenge-pair admissibility predicate on bit words (`Attack Game 11.1`,
-[BonehShoup2023], p. 436). -/
-def equalLengthWords (_ : ℕ) (_ : List Bool) (m₀ m₁ : List Bool) : Bool :=
-  m₀.length == m₁.length
-
-/-- `equalLengthWords` is computable in polynomial time. -/
-theorem computableInPolyTime_equalLengthWords :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool =>
-        equalLengthWords p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by
-  unfold equalLengthWords
-  have h1 : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool => (p.2.2.1).length)
-      (encProd encUnary (encProd encBits (encProd encBits encBits))) encUnary :=
-    (ComputableInPolyTime.encoding_length encBits).comp (by fun_prop)
-  have h2 : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool => (p.2.2.2).length)
-      (encProd encUnary (encProd encBits (encProd encBits encBits))) encUnary :=
-    (ComputableInPolyTime.encoding_length encBits).comp (by fun_prop)
-  have hbeq : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 == q.2)
-      (encProd encUnary encUnary) encBool := by fun_prop
-  exact hbeq.comp (h1.prod h2)
-
-/-- Every encoded element of `schnorrGroups.Carrier d` has bit-length bounded by the description
-length `(schnorrGroups.encDesc d).length`. -/
-theorem schnorrGroups_encode_length_le (d : schnorrGroups.Desc) (x : schnorrGroups.Carrier d) :
-    (schnorrGroups.encode d x).length ≤ (schnorrGroups.encDesc d).length := by
-  have hbits (a b : ℕ) (h : a ≤ b) : a.bits.length ≤ b.bits.length := by
-    rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-    exact Nat.size_le_size h
-  have : NeZero d.val.1 := ⟨d.property.prime_modulus.ne_zero⟩
-  have hsize : (schnorrGroups.encode d x).length ≤ (encNat d.val.1).length :=
-    hbits _ _ (le_of_lt (ZMod.val_lt _))
-  have hdesc : (encNat d.val.1).length ≤ (schnorrGroups.encDesc d).length := by
-    change (encNat d.val.1).length ≤ (encProd encNat (encProd encNat encNat) d.val).length
-    simp only [encProd_apply, List.length_append, length_delimit]
-    omega
-  exact hsize.trans hdesc
-
-/-- Concrete word-level round-trip check for `encodeHashedElGamalCipherEncrypt` and
-`decodeHashedElGamalCipher` on `d23` with `(a = 3, b = 5)` using `linearHashKDF (fun _ => 4)
-(fun _ => 6)` and a 4-bit bitwise-XOR cipher. -/
-example :
-    let dSeed : schnorrGroups.withSeed.Desc := (d23, List.replicate 52 true)
-    let H := schnorrGroups.linearHashKDF (fun _ => 4) (fun _ => 6)
-    let xorCipher (p : List Bool × List Bool) : List Bool := List.zipWith bne p.1 p.2
-    let pk := schnorrGroups.withSeed.encodeElGamalPublicKey (dSeed, 3)
-    let m := [true, false, true, false]
-    let ct := schnorrGroups.withSeed.encodeHashedElGamalCipherEncrypt H xorCipher (dSeed, pk, m, 5)
-    schnorrGroups.withSeed.decodeHashedElGamalCipher H xorCipher (dSeed, 3, ct.1, ct.2) = m := by
-  decide
-
-/-- Positive-side instantiation of the ideal-sampling step
-`DDH.negligible_hashedElGamalCipherCPAGameOn_ideal_linearHashKDF` with a consistent polynomial
-description-dependent encoding bound `bound d := (schnorrGroups.encDesc d).length`,
-super-polynomial group order `2 ^ (2 * n) ≤ order d`, and the one-time pad symmetric word cipher
-`Encryption.otpWordEncrypt` (`Encryption.demOneTimeWordINDCPA_otpWordEncrypt`): IND-CPA security
-of the ideal-sampling game holds under `schnorrGroups.DDH` alone with no separate KDF or Game 2
-assumption. -/
-example (setupProb : ℕ → ProbComp schnorrGroups.Desc)
-    (hsetup : IsPPTOn encUnary schnorrGroups.encDesc setupProb)
-    (hDDH : schnorrGroups.DDH (fun n => ProbComp.eval (setupProb n)))
-    (keyLen : schnorrGroups.Desc → ℕ)
-    (hkey_poly : ComputableInPolyTime keyLen schnorrGroups.encDesc encUnary)
-    (hkey : ∀ n, ∀ d ∈ (ProbComp.eval (setupProb n)).support, keyLen d = n)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (setupProb n)).support,
-      2 ^ (2 * n) ≤ schnorrGroups.order d) :
-    Negligible fun n =>
-      Game.advantage
-        (schnorrGroups.withSeed.hashedElGamalCipherCPAGameOn equalLengthWords
-          (schnorrGroups.seededSetup (fun m => ProbComp.eval (setupProb m))
-            (schnorrGroups.linearHashSeedLen (fun n => n)
-              (fun d => (schnorrGroups.encDesc d).length)))
-          (schnorrGroups.linearHashKDF keyLen (fun d => (schnorrGroups.encDesc d).length))
-          Encryption.otpWordEncrypt hashedWordAdversary false n)
-        (schnorrGroups.withSeed.hashedElGamalCipherCPAGameOn equalLengthWords
-          (schnorrGroups.seededSetup (fun m => ProbComp.eval (setupProb m))
-            (schnorrGroups.linearHashSeedLen (fun n => n)
-              (fun d => (schnorrGroups.encDesc d).length)))
-          (schnorrGroups.linearHashKDF keyLen (fun d => (schnorrGroups.encDesc d).length))
-          Encryption.otpWordEncrypt hashedWordAdversary true n) := by
-  refine hDDH.negligible_hashedElGamalCipherCPAGameOn_ideal_linearHashKDF
-    Encryption.demOneTimeWordINDCPA_otpWordEncrypt hsetup
-    ⟨fun _ => Nat.two_pow_pos _, hkey, fun _ d _ x => schnorrGroups_encode_length_le d x, hsize, ?_⟩
-    hkey_poly (ComputableInPolyTime.encoding_length schnorrGroups.encDesc)
-    computableInPolyTime_equalLengthWords (fun _ _ _ _ _ h => h)
-    Encryption.isPPTOn_otpWordEncrypt hashedWordAdversary_isPPT
-  have h : (fun n => (2 : ℝ≥0) ^ n / ((2 ^ (2 * n) : ℕ) : ℝ≥0)) =
-      fun n => (1 / (2 ^ n : ℕ) : ℝ≥0) := by
-    funext n
-    push_cast
-    rw [two_mul, pow_add, div_mul_eq_div_div, div_self (by positivity)]
-  rw [h]
-  exact negligible_inv_two_pow
-
-/-- Negative-side symmetric cipher for Theorem 11.5: `identitySym` ignores the derived symmetric
-key `k` and outputs the message `m` in the clear. -/
+/-- Negative-side symmetric cipher: `identitySym` ignores the derived symmetric key `k` and outputs
+the message `m` in the clear. -/
 noncomputable def identitySym (_ : ℕ) (_ m : List Bool) : ProbComp (List Bool) :=
   pure m
-
-/-- A uniform strict-PPT IND-CPA adversary that submits `([false], [true])` (equal length `1`) and
-returns the first bit of the symmetric ciphertext `dropDelimited ct`. -/
-noncomputable def firstBitCipherAdversary : Encryption.WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
-  guess _ _ ct := pure ((dropDelimited ct).headD false)
-
-/-- `firstBitCipherAdversary` is uniform strict PPT. -/
-theorem firstBitCipherAdversary_isPPT : firstBitCipherAdversary.IsPPT where
-  choose := (ComputableInPolyTime.const _).isPPTOn
-  guess := by
-    have hdrop : ComputableInPolyTime dropDelimited encBits encBits :=
-      ComputableInPolyTime.dropDelimited
-    have hhead : ComputableInPolyTime (fun s : List Bool => s.headD false) encBits encBool :=
-      by fun_prop
-    have hct : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => (dropDelimited p.2.2).headD false)
-        (encProd encUnary (encProd encBits encBits)) encBool :=
-      hhead.comp (hdrop.comp (by fun_prop))
-    exact hct.isPPTOn
-
-/-- Negative-side test for Theorem 11.5: when the symmetric cipher `identitySym` is not
-semantically secure, `firstBitCipherAdversary` wins `hashedElGamalCipherCPAGameOn
-equalLengthWords` with advantage `1` at every security parameter `n` regardless of the KDF `H`. -/
-theorem advantage_hashedElGamalCipherCPAGameOn_identitySym
-    (H : schnorrGroups.Desc × List Bool → List Bool) (n : ℕ) :
-    Game.advantage
-      (schnorrGroups.hashedElGamalCipherCPAGameOn equalLengthWords
-        (fun _ => PMF.pure d23) H identitySym firstBitCipherAdversary false n)
-      (schnorrGroups.hashedElGamalCipherCPAGameOn equalLengthWords
-        (fun _ => PMF.pure d23) H identitySym firstBitCipherAdversary true n) = 1 := by
-  have hval : ∀ pk, equalLengthWords n pk [false] [true] = true := fun _ => rfl
-  have h0 :
-      schnorrGroups.hashedElGamalCipherCPAGameOn equalLengthWords
-        (fun _ => PMF.pure d23) H identitySym firstBitCipherAdversary false n =
-        PMF.pure false := by
-    simp [PrimeOrderGroupFamily.hashedElGamalCipherCPAGameOn, identitySym,
-      firstBitCipherAdversary, hval]
-  have h1 :
-      schnorrGroups.hashedElGamalCipherCPAGameOn equalLengthWords
-        (fun _ => PMF.pure d23) H identitySym firstBitCipherAdversary true n =
-        PMF.pure true := by
-    simp [PrimeOrderGroupFamily.hashedElGamalCipherCPAGameOn, identitySym,
-      firstBitCipherAdversary, hval]
-  rw [h0, h1, Game.advantage, Game.succProbability, Game.succProbability]
-  simp
-
-/-- Positive-side non-`n` key-length instantiation (`outLen := fun _ => 4`) of the ideal-sampling
-step `DDH.negligible_hashedElGamalCipherCPAGameOn_ideal_linearHashKDF_of_demOneTimeKeyINDCPAOn`
-with a 4-bit one-time pad symmetric cipher `Encryption.otpKeyWordEncrypt (fun _ => 4)`
-(`Encryption.demOneTimeKeyWordINDCPA_otpKeyWordEncrypt (fun _ => 4)`): IND-CPA security of the
-ideal-sampling game holds under `schnorrGroups.DDH` and `2 ^ n ≤ schnorrGroups.order d` at
-constant 4-bit symmetric key length. -/
-example (setupProb : ℕ → ProbComp schnorrGroups.Desc)
-    (hsetup : IsPPTOn encUnary schnorrGroups.encDesc setupProb)
-    (hDDH : schnorrGroups.DDH (fun n => ProbComp.eval (setupProb n)))
-    (keyLen : schnorrGroups.Desc → ℕ)
-    (hkey_poly : ComputableInPolyTime keyLen schnorrGroups.encDesc encUnary)
-    (hkey : ∀ n, ∀ d ∈ (ProbComp.eval (setupProb n)).support, keyLen d = 4)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (setupProb n)).support,
-      2 ^ n ≤ schnorrGroups.order d) :
-    Negligible fun n =>
-      Game.advantage
-        (schnorrGroups.withSeed.hashedElGamalCipherCPAGameOn equalLengthWords
-          (schnorrGroups.seededSetup (fun m => ProbComp.eval (setupProb m))
-            (schnorrGroups.linearHashSeedLen (fun _ => 4)
-              (fun d => (schnorrGroups.encDesc d).length)))
-          (schnorrGroups.linearHashKDF keyLen (fun d => (schnorrGroups.encDesc d).length))
-          (Encryption.otpKeyWordEncrypt (fun _ => 4)) hashedWordAdversary false n)
-        (schnorrGroups.withSeed.hashedElGamalCipherCPAGameOn equalLengthWords
-          (schnorrGroups.seededSetup (fun m => ProbComp.eval (setupProb m))
-            (schnorrGroups.linearHashSeedLen (fun _ => 4)
-              (fun d => (schnorrGroups.encDesc d).length)))
-          (schnorrGroups.linearHashKDF keyLen (fun d => (schnorrGroups.encDesc d).length))
-          (Encryption.otpKeyWordEncrypt (fun _ => 4)) hashedWordAdversary true n) := by
-  have hout_poly : ComputableInPolyTime (fun _ : ℕ => 4) encUnary encUnary :=
-    ComputableInPolyTime.const 4
-  refine hDDH.negligible_hashedElGamalCipherCPAGameOn_ideal_linearHashKDF_of_demOneTimeKeyINDCPAOn
-    (Encryption.demOneTimeKeyWordINDCPA_otpKeyWordEncrypt (fun _ => 4)) hsetup
-    ⟨fun _ => Nat.two_pow_pos _, hkey, fun _ d _ x => schnorrGroups_encode_length_le d x, hsize, ?_⟩
-    hout_poly hkey_poly (ComputableInPolyTime.encoding_length schnorrGroups.encDesc)
-    computableInPolyTime_equalLengthWords (fun _ _ _ _ _ h => h)
-    (Encryption.isPPTOn_otpKeyWordEncrypt hout_poly) hashedWordAdversary_isPPT
-  have h : (fun n => (2 : ℝ≥0) ^ 4 / ((2 ^ n : ℕ) : ℝ≥0)) =
-      fun n => (16 : ℝ≥0) * (1 / (2 ^ n : ℕ) : ℝ≥0) := by
-    funext n
-    push_cast
-    ring
-  rw [h]
-  exact negligible_inv_two_pow.const_mul 16
 
 /-- A uniform strict-PPT standalone symmetric word adversary that submits `([false], [true])` and
 returns the first bit of the symmetric ciphertext `ct`. -/

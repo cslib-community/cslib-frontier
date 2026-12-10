@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Packing lower bounds for differential privacy
@@ -82,9 +83,7 @@ theorem sub_one_mul_log_two_le_of_two_pow_mul_inv_two_le_ofReal_exp {n : ℕ} {x
     rw [ENNReal.ofReal_div_of_pos two_pos, ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat,
       div_eq_mul_inv]
   rw [hlhs, ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le] at h
-  have hlog := Real.log_le_log (by positivity) h
-  rw [Real.log_exp, Real.log_div (by positivity) two_ne_zero, Real.log_pow] at hlog
-  linarith
+  real_log [h]
 
 namespace DifferentiallyPrivate
 

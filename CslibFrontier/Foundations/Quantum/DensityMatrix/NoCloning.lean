@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Mixed-state no-cloning under Kraus channels
@@ -252,11 +253,9 @@ theorem rootFidelity_le_of_kraus {ι ι' α : Type*} [Fintype ι] [DecidableEq �
       have hsum : (∑ p : ι', ∑ j : ↥s, ∑ k : ι,
           star (if k = k₁ then K j.val p i₁ else 0) * (if k = k₁ then K j.val p i₂ else 0)) =
           ∑ j ∈ s, ((K j)ᴴ * K j) i₁ i₂ := by
-        simp only [apply_ite star, star_zero, ite_mul, zero_mul, Finset.sum_ite_eq',
-          Finset.mem_univ, ↓reduceIte]
-        rw [Finset.sum_comm, ← Finset.sum_coe_sort s]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [Matrix.mul_apply, conjTranspose_apply]
+        sum_ring [apply_ite star, star_zero, ite_mul, zero_mul, Finset.sum_ite_eq',
+          Finset.mem_univ, ↓reduceIte, ← Finset.sum_coe_sort s, Matrix.mul_apply,
+          conjTranspose_apply]
       rw [hsum, ← Matrix.sum_apply, hK, Matrix.one_apply]
       simp
     · rw [ite_eq_right_iff.mpr fun h' => absurd (Prod.mk.inj h').2 hk]
@@ -276,10 +275,7 @@ theorem rootFidelity_le_of_kraus {ι ι' α : Type*} [Fintype ι] [DecidableEq �
     simp only [hW_mulVec, star_sum, star_mul', Matrix.mul_apply, conjTranspose_apply,
       partialTraceRight_apply, pureState_apply, Finset.sum_mul, Finset.mul_sum]
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i₁ _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i₂ _ => ?_
-    exact Finset.sum_congr rfl fun k _ => by ring
+    sum_ring
   have hW_inner : inner ℂ (W.toEuclideanLin ψ') (W.toEuclideanLin φ) = inner ℂ ψ' φ := by
     rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
       dotProduct_comm _ (star _), dotProduct_comm _ (star _)]

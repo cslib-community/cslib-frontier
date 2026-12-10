@@ -1,0 +1,935 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Phillipp Schoppmann
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Protocols.MPC.CDM
+import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloom
+import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
+import CslibFrontier.Crypto.Protocols.SecretSharing.Blakley
+import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
+import CslibFrontier.Crypto.Protocols.SecretSharing.Compartment
+import CslibFrontier.Init
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.Data.Fin.VecNotation
+
+/-!
+# Concrete secret-sharing and multiplicative LSSS tests
+
+Consolidated concrete `decide` checks, parameter witnesses, and negative boundaries for
+Asmuth–Bloom / Mignotte, Benaloh–Leichter, Blakley, Blundo KPS, CDM, and compartment secret sharing.
+-/
+
+set_option linter.privateModule false
+
+/-! ## AsmuthBloom -/
+
+section AsmuthBloomSection
+
+namespace CslibFrontierTests.Crypto.AsmuthBloom
+
+open Finset
+open Cslib.Probability
+open Cslib.Crypto.Protocols.SecretSharing
+open scoped Cslib.Probability.PMF
+
+/-! ### `(2, 3)` Mignotte (`m = [5, 7, 11]`) -/
+
+/-- `(2, 3)` Mignotte parameters with moduli `5 < 7 < 11` (`topProd = 11 < 35 = botProd`). -/
+def mignotte23 : MignotteParams 3 where
+  threshold := 2
+  one_le_threshold := by decide
+  threshold_le := by decide
+  modulus := ![5, 7, 11]
+  modulus_pos := by decide
+  modulus_strictMono := by decide
+  modulus_coprime := by
+    intro i j hij
+    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+  mignotte_gap := by decide
+
+theorem mignotte23_bounds : mignotte23.topProd = 11 ∧ mignotte23.botProd = 35 := by decide
+
+/-! ### `(2, 3)` Asmuth–Bloom (`p = 3`, `m = [5, 7, 11]`) -/
+
+/-- `(2, 3)` Asmuth–Bloom parameters with `p = 3` and moduli `5 < 7 < 11` (`A = 11`). -/
+def ab23 : AsmuthBloomParams 3 where
+  threshold := 2
+  one_le_threshold := by decide
+  threshold_le := by decide
+  secretMod := 3
+  secretMod_pos := by decide
+  modulus := ![5, 7, 11]
+  modulus_pos := by decide
+  modulus_strictMono := by decide
+  modulus_coprime := by
+    intro i j hij
+    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+  secretMod_coprime := by decide
+  asmuth_bloom_cond := by decide
+
+theorem ab23_params : ab23.topProd = 11 ∧ ab23.botProd = 35 ∧ ab23.liftBound = 11 := by
+  decide
+
+theorem ab23_additive_hom :
+    let α₁ : Fin ab23.liftBound := ⟨3, by decide⟩
+    let α₂ : Fin ab23.liftBound := ⟨4, by decide⟩
+    asmuthBloomReconstruct ab23 {0, 1}
+        (fun i => asmuthBloomShare ab23 1 α₁ i.val + asmuthBloomShare ab23 2 α₂ i.val) =
+      (0 : ZMod ab23.secretMod) := by
+  have hsum :
+      asmuthBloomLift ab23 1 ⟨3, by decide⟩ + asmuthBloomLift ab23 2 ⟨4, by decide⟩ <
+        ab23.botProd := by
+    decide
+  have h := asmuthBloomReconstruct_add ab23 {0, 1} (by decide) 1 2 ⟨3, by decide⟩ ⟨4, by decide⟩
+    hsum
+  exact h.trans (by decide)
+
+theorem ab23_privacy_party2_exact (s₁ s₂ : ZMod ab23.secretMod) :
+    asmuthBloomShareDist ab23 {2} s₁ = asmuthBloomShareDist ab23 {2} s₂ :=
+  asmuthBloomShareDist_eq_of_dvd ab23 {2} (by decide) s₁ s₂
+
+/-! ### `(3, 4)` Asmuth–Bloom (`p = 3`, `m = [11, 13, 17, 19]`) -/
+
+/-- `(3, 4)` Asmuth–Bloom parameters with `p = 3` and moduli `11 < 13 < 17 < 19` (`A = 810`). -/
+def ab34 : AsmuthBloomParams 4 where
+  threshold := 3
+  one_le_threshold := by decide
+  threshold_le := by decide
+  secretMod := 3
+  secretMod_pos := by decide
+  modulus := ![11, 13, 17, 19]
+  modulus_pos := by decide
+  modulus_strictMono := by decide
+  modulus_coprime := by
+    intro i j hij
+    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+  secretMod_coprime := by decide
+  asmuth_bloom_cond := by decide
+
+theorem ab34_params : ab34.topProd = 323 ∧ ab34.botProd = 2431 ∧ ab34.liftBound = 810 := by
+  decide
+
+theorem ab34_privacy_pair23_le (s₁ s₂ : ZMod ab34.secretMod) :
+    dist (asmuthBloomShareDist ab34 {2, 3} s₁) (asmuthBloomShareDist ab34 {2, 3} s₂) ≤
+      159 / (810 : ℝ) ∧
+      dist (asmuthBloomShareDist ab34 {2, 3} s₁) (asmuthBloomShareDist ab34 {2, 3} s₂) ≤
+        161 / (810 : ℝ) := by
+  have h1 := asmuthBloom_dist_le_min ab34 {2, 3} s₁ s₂
+  dsimp only at h1
+  have hmin :
+      min (ab34.liftBound % ∏ i ∈ ({2, 3} : Finset (Fin 4)), ab34.modulus i)
+        ((∏ i ∈ ({2, 3} : Finset (Fin 4)), ab34.modulus i) -
+          ab34.liftBound % ∏ i ∈ ({2, 3} : Finset (Fin 4)), ab34.modulus i) = 159 := by
+    decide
+  have hA : ab34.liftBound = 810 := by decide
+  rw [hmin, hA] at h1
+  have h2 := asmuthBloom_dist_le_topProd_div_two_of_lt ab34 {2, 3} (by decide) s₁ s₂
+  have htop : ab34.topProd / 2 = 161 := by decide
+  rw [htop, hA] at h2
+  exact ⟨by exact_mod_cast h1, by exact_mod_cast h2⟩
+
+/-! ### Negative witnesses -/
+
+/-- Mignotte sharing deterministically leaks `s % m_0` from party `0`'s single share
+(`12 % 5 ≠ 13 % 5`). -/
+theorem mignotte23_single_share_leaks :
+    mignotteShare mignotte23 12 0 ≠ mignotteShare mignotte23 13 0 := by
+  decide
+
+/-- Under-threshold `t - 1 = 1` shares in `mignotte23` cannot distinguish valid secrets `12` and
+`17`. -/
+theorem mignotte23_under_threshold_ambiguous :
+    (11 < 12 ∧ 12 < mignotte23.botProd) ∧
+      (11 < 17 ∧ 17 < mignotte23.botProd) ∧
+      (fun i : ({0} : Finset (Fin 3)) => mignotteShare mignotte23 12 i.val) =
+        fun i : ({0} : Finset (Fin 3)) => mignotteShare mignotte23 17 i.val := by
+  refine ⟨by decide, by decide, ?_⟩
+  ext ⟨i, hi⟩
+  have hi0 : i = 0 := by simpa using hi
+  subst hi0
+  change mignotteShare mignotte23 12 0 = mignotteShare mignotte23 17 0
+  decide
+
+/-- Under-threshold `t - 1 = 1` shares in `ab23` cannot distinguish `s = 0` (`α = 0`) from `s = 2`
+(`α = 1`). -/
+theorem ab23_under_threshold_ambiguous :
+    (fun i : ({0} : Finset (Fin 3)) =>
+        asmuthBloomShare ab23 0 ⟨0, by decide⟩ i.val) =
+      fun i : ({0} : Finset (Fin 3)) =>
+        asmuthBloomShare ab23 2 ⟨1, by decide⟩ i.val := by
+  ext ⟨i, hi⟩
+  have hi0 : i = 0 := by simpa using hi
+  subst hi0
+  change asmuthBloomShare ab23 0 ⟨0, by decide⟩ 0 = asmuthBloomShare ab23 2 ⟨1, by decide⟩ 0
+  decide
+
+end CslibFrontierTests.Crypto.AsmuthBloom
+
+end AsmuthBloomSection
+
+/-! ## BenalohLeichter -/
+
+section BenalohLeichterSection
+
+namespace CslibFrontierTests.BenalohLeichter
+
+open Cslib.Circuits.Boolean Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter
+open Cslib.Probability.PMF
+
+/-- 2-of-3 threshold monotone formula `(P0 ∧ P1) ∨ (P0 ∧ P2) ∨ (P1 ∧ P2)`. -/
+def maj3Formula : PosFormula 3 :=
+  ((PosFormula.var 0).and (.var 1)).or
+    (((PosFormula.var 0).and (.var 2)).or ((PosFormula.var 1).and (.var 2)))
+
+/-- Size, non-read-once, randomness, and access-structure threshold checks for `maj3Formula` over
+`ZMod 7`. -/
+theorem maj3_sizes_and_threshold :
+    ¬ maj3Formula.IsReadOnce ∧
+    maj3Formula.leafSize = 6 ∧
+    maj3Formula.numAnd = 3 ∧
+    (∀ p : Fin 3, maj3Formula.partyLeafCount p = 2) ∧
+    Fintype.card (Randomness (ZMod 7) maj3Formula) = 7 ^ 3 ∧
+    (∀ p : Fin 3, Fintype.card (Share (ZMod 7) p maj3Formula) = 7 ^ 2) ∧
+    Fintype.card ((p : Fin 3) → Share (ZMod 7) p maj3Formula) = 7 ^ 6 ∧
+    maj3Formula.accessStructure = AccessStructure.threshold (Fin 3) 2 := by
+  refine ⟨?_, rfl, rfl, fun p => by fin_cases p <;> rfl, ?_, fun p => ?_, ?_, ?_⟩
+  · simp only [maj3Formula, PosFormula.isReadOnce_or, PosFormula.isReadOnce_and,
+      PosFormula.isReadOnce_var, PosFormula.leafSupport_and, PosFormula.leafSupport_or,
+      PosFormula.leafSupport_var]
+    decide
+  · rw [card_randomness]
+    rfl
+  · rw [card_share]
+    fin_cases p <;> rfl
+  · rw [card_pi_share]
+    rfl
+  · ext S
+    rw [PosFormula.authorized_accessStructure_iff, AccessStructure.threshold_authorized_iff]
+    decide +revert
+
+/-- Concrete sharing/reconstruction on `{0, 2}`, `{0, 1}`, and `{1, 2}`, unauthorized `{1}`
+default-`0` rejection, and `PMF.pure 0` privacy failure for `maj3Formula` over `ZMod 7`. -/
+theorem maj3_zmod7_witness :
+    let rConcrete : Randomness (ZMod 7) maj3Formula :=
+      ((2, PUnit.unit, PUnit.unit), ((3, PUnit.unit, PUnit.unit), (4, PUnit.unit, PUnit.unit)))
+    reconstruct? maj3Formula {0, 2} (fun p => share rConcrete 5 p.val) = some 5 ∧
+    reconstruct? maj3Formula {0, 1} (fun p => share rConcrete 5 p.val) = some 5 ∧
+    reconstruct? maj3Formula {1, 2} (fun p => share rConcrete 5 p.val) = some 5 ∧
+    (uniformScheme maj3Formula (ZMod 7)).reconstruct {0, 2}
+        (fun p => (uniformScheme maj3Formula (ZMod 7)).share rConcrete 5 p.val) = 5 ∧
+    reconstruct? maj3Formula {1} (fun p => share rConcrete 5 p.val) = none ∧
+    reconstruct maj3Formula {1} (fun p => share rConcrete 5 p.val) = 0 ∧
+    AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 7) maj3Formula))
+        (share (F := maj3Formula)) {1} 2 ≠
+      AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 7) maj3Formula))
+        (share (F := maj3Formula)) {1} 5 := by
+  dsimp only
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  intro h
+  have hv :
+      (fun p : ({1} : Finset (Fin 3)) =>
+          share (0 : Randomness (ZMod 7) maj3Formula) 2 p.val) ≠
+        fun p : ({1} : Finset (Fin 3)) =>
+          share (0 : Randomness (ZMod 7) maj3Formula) 5 p.val := by
+    intro heq
+    have hc := congrArg (fun f => (f ⟨1, by decide⟩).fst.snd ⟨rfl⟩) heq
+    exact absurd hc (by decide)
+  have h1 := congrArg
+    (fun d : PMF ((p : ({1} : Finset (Fin 3))) → Share (ZMod 7) p.val maj3Formula) =>
+      d (fun p => share (0 : Randomness (ZMod 7) maj3Formula) 2 p.val)) h
+  simp only [AccessStructure.viewDistOf, PMF.pure_map, PMF.pure_apply_self,
+    PMF.pure_apply_of_ne _ _ hv] at h1
+  exact one_ne_zero h1
+
+/-- Read-once monotone formula `(P0 ∧ (P1 ∨ P2)) ∨ (P3 ∧ P4)`. -/
+def tree5Formula : PosFormula 5 :=
+  ((PosFormula.var 0).and ((PosFormula.var 1).or (.var 2))).or
+    ((PosFormula.var 3).and (.var 4))
+
+/-- Read-once property, leaf counts (`5`), `and`-gate count (`2`), and finite share-space sizes
+for `tree5Formula` over `ZMod 2`. -/
+theorem tree5_readOnce_sizes :
+    tree5Formula.IsReadOnce ∧
+    tree5Formula.leafSize = 5 ∧
+    tree5Formula.numAnd = 2 ∧
+    (∀ p : Fin 5, tree5Formula.partyLeafCount p = 1) ∧
+    Fintype.card (Randomness (ZMod 2) tree5Formula) = 2 ^ 2 ∧
+    (∀ p : Fin 5, Fintype.card (Share (ZMod 2) p tree5Formula) = 2) ∧
+    Fintype.card ((p : Fin 5) → Share (ZMod 2) p tree5Formula) = 2 ^ 5 := by
+  have hro : tree5Formula.IsReadOnce := by
+    simp only [tree5Formula, PosFormula.isReadOnce_or, PosFormula.isReadOnce_and,
+      PosFormula.isReadOnce_var, PosFormula.leafSupport_and, PosFormula.leafSupport_or,
+      PosFormula.leafSupport_var]
+    decide
+  refine ⟨hro, rfl, rfl, fun p => by fin_cases p <;> rfl, ?_, fun p => ?_, ?_⟩
+  · rw [card_randomness]
+    rfl
+  · rw [card_share]
+    have heq : tree5Formula.partyLeafCount p = 1 := by fin_cases p <;> rfl
+    rw [heq, ZMod.card, pow_one]
+  · rw [card_pi_share]
+    rfl
+
+/-- Concrete reconstruction (`{0, 2}` and `{3, 4}`), additive share reconstruction (`{0, 1}`),
+empty-coalition rejection, cross-branch unauthorized `{0, 3}` default-`0` rejection, and
+`PMF.pure 0` privacy failure on `{1, 4}` for `tree5Formula` over `ZMod 2`. -/
+theorem tree5_zmod2_witness :
+    let r₁ : Randomness (ZMod 2) tree5Formula :=
+      ((1, PUnit.unit, (PUnit.unit, PUnit.unit)), (1, PUnit.unit, PUnit.unit))
+    let r₂ : Randomness (ZMod 2) tree5Formula :=
+      ((0, PUnit.unit, (PUnit.unit, PUnit.unit)), (1, PUnit.unit, PUnit.unit))
+    ¬ tree5Formula.accessStructure.authorized ∅ ∧
+    reconstruct? tree5Formula {0, 2} (fun p => share r₁ 1 p.val) = some 1 ∧
+    reconstruct? tree5Formula {3, 4} (fun p => share r₁ 1 p.val) = some 1 ∧
+    reconstruct tree5Formula {0, 1} (fun p => share r₁ 1 p.val + share r₂ 0 p.val) = 1 + 0 ∧
+    reconstruct? tree5Formula {0, 3} (fun p => share r₁ 1 p.val) = none ∧
+    reconstruct tree5Formula {0, 3} (fun p => share r₁ 1 p.val) = 0 ∧
+    ¬ tree5Formula.accessStructure.authorized {1, 4} ∧
+    AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 2) tree5Formula))
+        (share (F := tree5Formula)) {1, 4} 0 ≠
+      AccessStructure.viewDistOf (PMF.pure (0 : Randomness (ZMod 2) tree5Formula))
+        (share (F := tree5Formula)) {1, 4} 1 := by
+  dsimp only
+  refine ⟨?_, by decide, by decide, by decide, by decide, by decide, ?_, ?_⟩
+  · rw [PosFormula.authorized_accessStructure_iff]
+    decide
+  · rw [PosFormula.authorized_accessStructure_iff]
+    decide
+  intro h
+  have hv :
+      (fun p : ({1, 4} : Finset (Fin 5)) =>
+          share (0 : Randomness (ZMod 2) tree5Formula) 0 p.val) ≠
+        fun p : ({1, 4} : Finset (Fin 5)) =>
+          share (0 : Randomness (ZMod 2) tree5Formula) 1 p.val := by
+    intro heq
+    have hc := congrArg (fun f => (f ⟨1, by decide⟩).fst.snd.fst ⟨rfl⟩) heq
+    exact absurd hc (by decide)
+  have h1 := congrArg
+    (fun d : PMF ((p : ({1, 4} : Finset (Fin 5))) → Share (ZMod 2) p.val tree5Formula) =>
+      d (fun p => share (0 : Randomness (ZMod 2) tree5Formula) 0 p.val)) h
+  simp only [AccessStructure.viewDistOf, PMF.pure_map, PMF.pure_apply_self,
+    PMF.pure_apply_of_ne _ _ hv] at h1
+  exact one_ne_zero h1
+
+end CslibFrontierTests.BenalohLeichter
+
+end BenalohLeichterSection
+
+/-! ## Blakley -/
+
+section BlakleySection
+
+namespace CslibFrontierTests.Crypto.Blakley
+
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Probability
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+/-! ### `(2, 3)` and `(3, 4)` concrete `BlakleyParams` witnesses -/
+
+/-- Normal vectors for a `(2, 3)` Blakley scheme over `ZMod 7`: `(1, 1), (1, 2), (1, 3)`. -/
+def normal23 : Fin 3 → Fin 2 → ZMod 7
+  | 0 => ![1, 1]
+  | 1 => ![1, 2]
+  | 2 => ![1, 3]
+
+/-- Bundled `(2, 3)` Blakley parameters over `ZMod 7`. -/
+noncomputable def params23 : BlakleyParams (ZMod 7) 1 3 where
+  normal := normal23
+  det_isUnit S hS := by
+    refine IsUnit.mk0 _ ?_
+    have hpair : ∀ a b : Fin 3, a < b → (Matrix.of ![normal23 a, normal23 b]).det ≠ 0 := by
+      decide
+    have hmat :
+        blakleySubmatrix normal23 S hS =
+          Matrix.of ![normal23 (S.orderIsoOfFin hS 0).val,
+            normal23 (S.orderIsoOfFin hS 1).val] := by
+      ext i j
+      fin_cases i <;> rfl
+    rw [hmat]
+    exact hpair _ _ ((S.orderIsoOfFin hS).strictMono (by decide))
+  tail_linearIndependent :=
+    blakleyTailLinearIndependent_of_card_eq (by omega) fun T hT => by
+      refine IsUnit.mk0 _ ?_
+      have hsingle : ∀ a : Fin 3, (Matrix.of ![Fin.tail (normal23 a)]).det ≠ 0 := by decide
+      have hmat :
+          blakleyTailSubmatrix normal23 T hT =
+            Matrix.of ![Fin.tail (normal23 (T.orderIsoOfFin hT 0).val)] := by
+        ext i j
+        fin_cases i
+        rfl
+      rw [hmat]
+      exact hsingle _
+
+/-- Vandermonde normal vectors for a `(3, 4)` Blakley scheme over `ZMod 11`: `(1, x, x^2)` for
+`x ∈ {1, 2, 3, 4}`. -/
+def normal34 : Fin 4 → Fin 3 → ZMod 11
+  | 0 => ![1, 1, 1]
+  | 1 => ![1, 2, 4]
+  | 2 => ![1, 3, 9]
+  | 3 => ![1, 4, 5]
+
+/-- Bundled `(3, 4)` Blakley parameters over `ZMod 11`. -/
+noncomputable def params34 : BlakleyParams (ZMod 11) 2 4 where
+  normal := normal34
+  det_isUnit S hS := by
+    refine IsUnit.mk0 _ ?_
+    have htriple :
+        ∀ a b c : Fin 4, a < b → b < c →
+          (Matrix.of ![normal34 a, normal34 b, normal34 c]).det ≠ 0 := by
+      decide
+    have hmat :
+        blakleySubmatrix normal34 S hS =
+          Matrix.of ![normal34 (S.orderIsoOfFin hS 0).val,
+            normal34 (S.orderIsoOfFin hS 1).val,
+            normal34 (S.orderIsoOfFin hS 2).val] := by
+      ext i j
+      fin_cases i <;> rfl
+    rw [hmat]
+    exact htriple _ _ _ ((S.orderIsoOfFin hS).strictMono (by decide))
+      ((S.orderIsoOfFin hS).strictMono (by decide))
+  tail_linearIndependent :=
+    blakleyTailLinearIndependent_of_card_eq (by omega) fun T hT => by
+      refine IsUnit.mk0 _ ?_
+      have hpair :
+          ∀ a b : Fin 4, a < b →
+            (Matrix.of ![Fin.tail (normal34 a), Fin.tail (normal34 b)]).det ≠ 0 := by
+        decide
+      have hmat :
+          blakleyTailSubmatrix normal34 T hT =
+            Matrix.of ![Fin.tail (normal34 (T.orderIsoOfFin hT 0).val),
+              Fin.tail (normal34 (T.orderIsoOfFin hT 1).val)] := by
+        ext i j
+        fin_cases i <;> rfl
+      rw [hmat]
+      exact hpair _ _ ((T.orderIsoOfFin hT).strictMono (by decide))
+
+/-! ### Negative witnesses -/
+
+/-- Negative witness 1: linearly dependent normals `![1, 1]` and `![2, 2]` over `ZMod 7` allow two
+points with distinct secrets (`1 ≠ 0`) to have identical hyperplane inner products. -/
+theorem dependent_normals_ambiguous_secret :
+    let depNormal : Fin 2 → Fin 2 → ZMod 7 := fun
+      | 0 => ![1, 1]
+      | 1 => ![2, 2]
+    let p₀ := Fin.cons (1 : ZMod 7) (fun _ : Fin 1 => 0)
+    let p₁ := Fin.cons (0 : ZMod 7) (fun _ : Fin 1 => 1)
+    p₀ 0 ≠ p₁ 0 ∧ ∀ i : Fin 2, dotProduct (depNormal i) p₀ = dotProduct (depNormal i) p₁ := by
+  decide
+
+/-- Negative witness 2: when a party's normal vector equals `e₀ = ![1, 0]` (violating
+`tail_linearIndependent`), that single party's share leaks the secret deterministically under
+uniform randomness. -/
+theorem e0_normal_leaks_secret :
+    let badShare : (Fin 1 → ZMod 7) → ZMod 7 → Fin 1 → ZMod 7 :=
+      fun r s _ => dotProduct ![1, 0] (Fin.cons s r)
+    AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 0 ≠
+      AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 1 := by
+  intro badShare h
+  have hval := congrArg (fun d => d (fun _ => (0 : ZMod 7))) h
+  have h0 :
+      (AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 0)
+          (fun _ => 0) = 1 := by
+    have hconst : (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) =>
+        badShare r 0 i.val) =
+        Function.const (Fin 1 → ZMod 7) (fun _ : ↥({0} : Finset (Fin 1)) => (0 : ZMod 7)) := by
+      ext r i
+      simp [badShare, dotProduct, Fin.sum_univ_two]
+    change ((PMF.uniformOfFintype (Fin 1 → ZMod 7)).map
+        (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 0 i.val))
+        (fun _ => 0) = 1
+    rw [hconst, PMF.map_const, PMF.pure_apply]
+    split_ifs with heq
+    · rfl
+    · exact absurd rfl heq
+  have h1 :
+      (AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 1)
+          (fun _ => 0) = 0 := by
+    have hconst : (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) =>
+        badShare r 1 i.val) =
+        Function.const (Fin 1 → ZMod 7) (fun _ : ↥({0} : Finset (Fin 1)) => (1 : ZMod 7)) := by
+      ext r i
+      simp [badShare, dotProduct, Fin.sum_univ_two]
+    change ((PMF.uniformOfFintype (Fin 1 → ZMod 7)).map
+        (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 1 i.val))
+        (fun _ => 0) = 0
+    rw [hconst, PMF.map_const, PMF.pure_apply]
+    have hne : (fun _ : ↥({0} : Finset (Fin 1)) => (0 : ZMod 7)) ≠ fun _ => 1 := by
+      intro heq
+      have hc := congrFun heq ⟨0, by decide⟩
+      revert hc; decide
+    split_ifs with heq
+    · exact absurd heq hne
+    · rfl
+  rw [h0, h1] at hval
+  exact one_ne_zero hval
+
+end CslibFrontierTests.Crypto.Blakley
+
+end BlakleySection
+
+/-! ## BlundoKPS -/
+
+section BlundoKPSSection
+
+namespace CslibFrontierTests.Crypto.BlundoKPS
+
+open Cslib.Crypto.Protocols.SecretSharing.BlundoKPS
+open Cslib.Crypto.Protocols.SecretSharing.Shamir (SymBivarPoly)
+open Cslib.Probability
+open scoped ENNReal
+
+/-- Primes `7` and `11` for concrete finite-field tests. -/
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+/-- Sample symmetric degree-`≤ 1` matrix `1 + 2(X + Y) + 3 X Y` over `ZMod 7`. -/
+def sampleSym7 : SymBivarPoly (ZMod 7) 1 where
+  coeff := ![ ![1, 2], ![2, 3] ]
+  symm i j := by fin_cases i <;> fin_cases j <;> decide
+
+/-- Sample symmetric degree-`≤ 2` matrix over `ZMod 11`. -/
+def sampleSym11 : SymBivarPoly (ZMod 11) 2 where
+  coeff := ![ ![4, 2, 5], ![2, 6, 1], ![5, 1, 3] ]
+  symm i j := by fin_cases i <;> fin_cases j <;> decide
+
+/-- Distinct party identifiers over `ZMod 7`. -/
+def ids7 : Fin 4 → ZMod 7 := ![1, 2, 3, 5]
+
+/-- Distinct party identifiers over `ZMod 11`. -/
+def ids11 : Fin 5 → ZMod 11 := ![1, 2, 4, 6, 9]
+
+/-- Size-`1` unauthorized coalition over `ZMod 7` (`t = 1`). -/
+def coalition7 : Finset (Fin 4) := {0}
+
+/-- Size-`2` colluding set over `ZMod 7` (`t + 1 = 2`), excluding targets `2` and `3`. -/
+def collusion7 : Finset (Fin 4) := {0, 1}
+
+/-- Size-`3` colluding set over `ZMod 11` (`t + 1 = 3`), excluding targets `3` and `4`. -/
+def collusion11 : Finset (Fin 5) := {0, 1, 2}
+
+/-- Non-injective party identifiers colliding party `1` with coalition member `0`. -/
+def dupIds7 : Fin 3 → ZMod 7 := ![2, 2, 5]
+
+/-- Size-`0` coalition (`t = 0` constant-key boundary). -/
+def coalition0 : Finset (Fin 4) := ∅
+
+/-- Size-`1` colluding set for `t = 0` (`t + 1 = 1`), recovering every pairwise key. -/
+def collusion0 : Finset (Fin 4) := {0}
+
+/-- Sample symmetric degree-`0` (constant) matrix over `ZMod 7`. -/
+def sampleSym0 : SymBivarPoly (ZMod 7) 0 where
+  coeff := ![ ![5] ]
+  symm i j := by
+    fin_cases i
+    fin_cases j
+    rfl
+
+/-- Injective proof helper for `ids7` via `decide`. -/
+theorem ids7_injective : Function.Injective ids7 := by
+  intro a b
+  revert a b
+  decide
+
+/-! ### 1. Master-polynomial vs. per-party storage dimension and exact key agreement (`decide`) -/
+
+/-- The number of upper-triangular dealer master-polynomial coefficients at `t = 1` and `t = 2`
+(contrasted with the `t + 1` coefficients stored per party in `coeff_keyPoly_zmod7`). -/
+theorem card_upperIdx_small :
+    Fintype.card (UpperIdx 1) = 3 ∧ Fintype.card (UpperIdx 2) = 6 := by
+  decide
+
+theorem upperIdx_and_symBivar_decidableEq :
+    (⟨0, 1, by decide⟩ : UpperIdx 1) ≠ ⟨1, 1, by decide⟩ ∧
+      sampleSym7 + 0 = sampleSym7 := by
+  decide
+
+theorem key_agreement_zmod7 :
+    sampleSym7.eval (ids7 1) (ids7 2) = sampleSym7.eval (ids7 2) (ids7 1) ∧
+      sampleSym7.eval (ids7 1) (ids7 2) = (1 : ZMod 7) := by
+  decide
+
+theorem key_agreement_zmod11 :
+    sampleSym11.eval (ids11 3) (ids11 4) = sampleSym11.eval (ids11 4) (ids11 3) ∧
+      sampleSym11.eval (ids11 3) (ids11 4) = (7 : ZMod 11) := by
+  decide
+
+/-- The share stored by the party with identifier `2` under `sampleSym7` is the polynomial
+`5 + Y`: its coefficients are `5` and `1`, and the coefficient above the degree bound is `0`. -/
+theorem coeff_keyPoly_zmod7 :
+    (sampleSym7.rowPoly (ids7 1)).coeff 0 = (5 : ZMod 7) ∧
+      (sampleSym7.rowPoly (ids7 1)).coeff 1 = (1 : ZMod 7) ∧
+      (sampleSym7.rowPoly (ids7 1)).coeff 2 = (0 : ZMod 7) := by
+  simp only [SymBivarPoly.coeff_rowPoly]
+  decide
+
+/-! ### 2. Exact `PMF` `t`-coalition secrecy and `t = 0` guessing bound (`ZMod 7`) -/
+
+theorem secrecy_uniform_zmod7 (k : ZMod 7) :
+    ((PMF.uniformOfFintype (SymBivarPoly (ZMod 7) 1)).map
+        (fun A => A.eval (ids7 1) (ids7 2))) k = (7 : ℝ≥0∞)⁻¹ := by
+  have hind := coalition_indepUniform (F := ZMod 7) (t := 1) coalition7 (by decide) ids7
+    ids7_injective (u := 1) (v := 2) (by decide) (by decide)
+  rw [hind.map_snd, PMF.uniformOfFintype_apply, ZMod.card]
+  norm_num
+
+theorem guess_bound_t0_empty (guess : (coalition0 → Polynomial (ZMod 7)) → ZMod 7) :
+    (PMF.uniformOfFintype (SymBivarPoly (ZMod 7) 0)).toOuterMeasure
+        {A | guess (fun w : coalition0 => A.rowPoly (ids7 w.val)) =
+          A.eval (ids7 0) (ids7 1)} = (7 : ℝ≥0∞)⁻¹ := by
+  simpa [ZMod.card] using toOuterMeasure_coalition_guess (F := ZMod 7) coalition0 (by decide)
+    ids7 ids7_injective (u := 0) (v := 1) (by decide) (by decide) guess
+
+/-! ### 3. Tightness: `(t + 1)`-collusion Lagrange recovery (`decide`) -/
+
+theorem collusion_attack_zmod7 :
+    collusionRecover collusion7 ids7 (ids7 2)
+        (fun w => sampleSym7.eval (ids7 w.val) (ids7 3)) =
+      sampleSym7.eval (ids7 2) (ids7 3) := by
+  decide +kernel
+
+theorem collusion_attack_zmod11 :
+    collusionRecover collusion11 ids11 (ids11 3)
+        (fun w => sampleSym11.eval (ids11 w.val) (ids11 4)) =
+      sampleSym11.eval (ids11 3) (ids11 4) := by
+  decide +kernel
+
+theorem collusion_attack_t0 :
+    collusionRecover collusion0 ids7 (ids7 2)
+        (fun w => sampleSym0.eval (ids7 w.val) (ids7 3)) =
+      sampleSym0.eval (ids7 2) (ids7 3) := by
+  decide
+
+/-! ### 4. Negative boundary witnesses -/
+
+theorem neg_duplicate_id_leaks_key (A : SymBivarPoly (ZMod 7) 1) :
+    (A.rowPoly (dupIds7 0)).eval (dupIds7 2) = A.eval (dupIds7 1) (dupIds7 2) := by
+  have hid : dupIds7 0 = dupIds7 1 := by decide
+  rw [A.eval_rowPoly, hid]
+
+theorem neg_subthreshold_recovery_fails :
+    collusionRecover coalition7 ids7 (ids7 2)
+        (fun w => sampleSym7.eval (ids7 w.val) (ids7 3)) ≠
+      sampleSym7.eval (ids7 2) (ids7 3) := by
+  decide
+
+end CslibFrontierTests.Crypto.BlundoKPS
+
+end BlundoKPSSection
+
+/-! ## CDM -/
+
+section CDMSection
+
+namespace CslibFrontierTests.Crypto.CDM
+
+open Cslib.Circuits Cslib.Probability
+open Cslib.Crypto.Protocols.SecretSharing Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.CDM
+
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/-! ### Replicated 2-out-of-3 sharing -/
+
+/-- Replicated 2-out-of-3 sharing over `ZMod 5`. On the vector `(s, r₁, r₂)` the summands are
+`x₁ = r₁`, `x₂ = r₂` and `x₃ = s - r₁ - r₂`; party `0` holds `(x₂, x₃)`, party `1` holds
+`(x₃, x₁)` and party `2` holds `(x₁, x₂)`. -/
+def replicated3 : MonotoneSpanProgram (ZMod 5) (Fin 3) where
+  tailDim := 2
+  rowDim := fun _ => 2
+  matrix
+    | 0 => !![0, 0, 1; 1, -1, -1]
+    | 1 => !![1, -1, -1; 0, 1, 0]
+    | 2 => !![0, 1, 0; 0, 0, 1]
+
+/-- The recombination of `replicated3`: a party holding `(y, z)` and `(y', z')` computes
+`y * y' + y * z' + z * y'`, so that every product `xᵢ * xⱼ'` is counted by exactly one party. -/
+def replicated3Rho : ProductRecombination replicated3 := fun _ => !![1, 1; 1, 0]
+
+/-- The entrywise recombination `y * y' + z * z'`, which misses the cross terms. -/
+def entrywiseRho : ProductRecombination replicated3 := fun _ => !![1, 0; 0, 1]
+
+theorem replicated3_isMultiplicative : IsMultiplicative replicated3 replicated3Rho :=
+  (isMultiplicative_iff_sum_transpose_mul _ _).mpr (by decide)
+
+/-- The matrix form detects a wrong recombination. -/
+theorem entrywiseRho_not_isMultiplicative : ¬ IsMultiplicative replicated3 entrywiseRho := by
+  rw [isMultiplicative_iff_sum_transpose_mul]
+  decide
+
+theorem replicated3_not_accepts_singleton (i : Fin 3) : ¬ replicated3.Accepts {i} := by
+  fin_cases i
+  · refine MonotoneSpanProgram.not_accepts_of_exists_nullVector replicated3 ![1, 1, 0] rfl ?_
+    intro j hj
+    fin_cases j <;> first | exact absurd hj (by decide) | decide
+  · refine MonotoneSpanProgram.not_accepts_of_exists_nullVector replicated3 ![1, 0, 1] rfl ?_
+    intro j hj
+    fin_cases j <;> first | exact absurd hj (by decide) | decide
+  · refine MonotoneSpanProgram.not_accepts_of_exists_nullVector replicated3 ![1, 0, 0] rfl ?_
+    intro j hj
+    fin_cases j <;> first | exact absurd hj (by decide) | decide
+
+theorem replicated3_accepts_01 : replicated3.Accepts {0, 1} := by
+  rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
+  let w : (i : ({0, 1} : Finset (Fin 3))) → Fin (replicated3.rowDim i.val) → ZMod 5 :=
+    fun i => match i with
+      | ⟨0, _⟩ => ![1, 1]
+      | ⟨1, _⟩ => ![0, 1]
+  refine ⟨w, ?_⟩
+  ext j
+  fin_cases j <;> decide
+
+/-- `replicated3` is multiplicative but not strongly multiplicative: the three singletons are
+rejected and cover the parties, so the access structure is not `Q3`. -/
+theorem replicated3_not_isStronglyMultiplicative : ¬ IsStronglyMultiplicative replicated3 := by
+  intro h
+  obtain ⟨i, h0, h1, h2⟩ := h.isQ3 {0} {1} {2} (replicated3_not_accepts_singleton 0)
+    (replicated3_not_accepts_singleton 1) (replicated3_not_accepts_singleton 2)
+  fin_cases i
+  · exact h0 (by decide)
+  · exact h1 (by decide)
+  · exact h2 (by decide)
+
+/-! ### A concrete gate evaluation: `2 * 4 = 3` in `ZMod 5` -/
+
+/-- The local products of the shares of `2` under key `(1, 3)` and of `4` under key `(2, 2)`
+sum to `3`. -/
+example :
+    ∑ i, localProduct replicated3 replicated3Rho i
+      (linearShare replicated3 ![1, 3] 2 i) (linearShare replicated3 ![2, 2] 4 i) = 3 := by
+  decide
+
+/-- On the same shares the entrywise recombination gives `1`, which is not the product. -/
+example :
+    ∑ i, localProduct replicated3 entrywiseRho i
+      (linearShare replicated3 ![1, 3] 2 i) (linearShare replicated3 ![2, 2] 4 i) = 1 := by
+  decide
+
+/-- Fresh resharing keys of the three parties for the concrete evaluation. -/
+def freshKeys : Fin 3 → LinearKey replicated3 := ![![1, 1], ![0, 2], ![4, 3]]
+
+/-- After resharing under `freshKeys` and adding the sub-shares, every party holds its share of
+`3` under the key `(0, 1)`, the sum of the fresh keys. -/
+example (j : Fin 3) :
+    ∑ s, subShare replicated3 replicated3Rho s
+        (linearShare replicated3 ![1, 3] 2 s, linearShare replicated3 ![2, 2] 4 s)
+        (freshKeys s) j =
+      linearShare replicated3 ![0, 1] 3 j := by
+  fin_cases j <;> decide
+
+/-! ### Correctness needs multiplicativity -/
+
+/-- With the zero recombination, every execution of the gate on shares of `1` and `1` outputs
+shares from which `{0, 1}` reconstructs `0`, not `1 * 1`. -/
+theorem zeroRecombination_reconstructs_zero (k₁ k₂ : LinearKey replicated3)
+    {res : ((i : Fin 3) → PartyView (MulInput replicated3) (fun _ => LinearKey replicated3)
+        (allToAllSchedule 3 (spec := noOracleSpec) (SubShares replicated3)) i) ×
+      ((i : Fin 3) → LinearShare replicated3 i)}
+    (hres : res ∈ ((mulProtocol replicated3 0).evalWith noOracleWorld
+        (fun i => (linearShare replicated3 k₁ 1 i, linearShare replicated3 k₂ 1 i))).support) :
+    linearReconstruct replicated3 {0, 1} (fun i => res.snd i.val) = 0 ∧ (0 : ZMod 5) ≠ 1 * 1 := by
+  refine ⟨?_, by decide⟩
+  rw [output_mulProtocol replicated3 0 _ hres,
+    Finset.sum_eq_zero fun s _ => localProduct_eq_zero_of_eq_zero replicated3 rfl _ _]
+  exact linearReconstruct_linearShare replicated3 _ 0 replicated3_accepts_01
+
+/-! ### Privacy needs a rejected coalition -/
+
+/-- Inputs in which every party holds zero shares. -/
+def zeroInputs : (i : Fin 3) → MulInput replicated3 i := fun _ => (0, 0)
+
+/-- Inputs that differ from `zeroInputs` only at party `2`, whose local product becomes `1`. -/
+def oneAtTwo : (i : Fin 3) → MulInput replicated3 i
+  | 0 => (0, 0)
+  | 1 => (0, 0)
+  | 2 => (![1, 0], ![1, 0])
+
+/-- What the coalition `{0, 1}` reconstructs from the outputs it computes from its views. -/
+noncomputable def coalitionProduct
+    (views : (i : ({0, 1} : Finset (Fin 3))) →
+      PartyView (MulInput replicated3) (fun _ => LinearKey replicated3)
+        (allToAllSchedule 3 (spec := noOracleSpec) (SubShares replicated3)) i) : ZMod 5 :=
+  linearReconstruct replicated3 {0, 1} fun i =>
+    (mulProtocol replicated3 replicated3Rho).outputOfView i.val (views i)
+
+/-- From its views, the accepted coalition `{0, 1}` always reconstructs the sum of all local
+products. -/
+theorem map_coalitionProduct (uv : (i : Fin 3) → MulInput replicated3 i) :
+    (((mulProtocol replicated3 replicated3Rho).evalWith noOracleWorld uv).map
+        (fun r => Finset.restrict {0, 1} r.fst)).map coalitionProduct =
+      PMF.pure (∑ s, localProduct replicated3 replicated3Rho s (uv s).fst (uv s).snd) := by
+  rw [evalWith_mulProtocol, PMF.map_comp, PMF.map_comp]
+  refine (congrArg (PMF.map · _) (funext fun κ => ?_)).trans (PMF.map_const _ _)
+  simp only [Function.comp_def, coalitionProduct, Finset.restrict, outputOfView_mulViewOf,
+    subShare, sum_linearShare]
+  exact linearReconstruct_linearShare replicated3 _ _ replicated3_accepts_01
+
+/-- Honest-input dependence fails for the accepted coalition `{0, 1}`: `zeroInputs` and
+`oneAtTwo` agree on `{0, 1}`, yet the coalition's views differ in distribution, because it
+reconstructs `0` in one case and `1` in the other. -/
+theorem accepted_coalition_views_depend_on_honest_input :
+    Finset.restrict ({0, 1} : Finset (Fin 3)) zeroInputs = Finset.restrict {0, 1} oneAtTwo ∧
+      ((mulProtocol replicated3 replicated3Rho).evalWith noOracleWorld zeroInputs).map
+          (fun r => Finset.restrict {0, 1} r.fst) ≠
+        ((mulProtocol replicated3 replicated3Rho).evalWith noOracleWorld oneAtTwo).map
+          (fun r => Finset.restrict {0, 1} r.fst) := by
+  refine ⟨?_, fun h => ?_⟩
+  · funext ⟨i, hi⟩
+    fin_cases i
+    · rfl
+    · rfl
+    · exact absurd hi (by decide)
+  · have hmap := congrArg (PMF.map coalitionProduct) h
+    rw [map_coalitionProduct, map_coalitionProduct] at hmap
+    have hne :
+        (∑ s, localProduct replicated3 replicated3Rho s (zeroInputs s).fst (zeroInputs s).snd) ≠
+          ∑ s, localProduct replicated3 replicated3Rho s (oneAtTwo s).fst (oneAtTwo s).snd := by
+      decide
+    have hsupp := congrArg PMF.support hmap
+    rw [PMF.support_pure, PMF.support_pure] at hsupp
+    exact hne (Set.singleton_eq_singleton_iff.mp hsupp)
+
+/-! ### Additive 2-out-of-2 sharing is not multiplicative -/
+
+/-- Additive 2-out-of-2 sharing over `ZMod 5`: party `0` holds `r` and party `1` holds `s - r`. -/
+def additive2 : MonotoneSpanProgram (ZMod 5) (Fin 2) where
+  tailDim := 1
+  rowDim := fun _ => 1
+  matrix
+    | 0 => !![0, 1]
+    | 1 => !![1, -1]
+
+theorem additive2_not_accepts_zero : ¬ additive2.Accepts {0} := by
+  refine MonotoneSpanProgram.not_accepts_of_exists_nullVector additive2 ![1, 0] rfl ?_
+  intro j hj
+  fin_cases j <;> first | exact absurd hj (by decide) | decide
+
+theorem additive2_not_accepts_one : ¬ additive2.Accepts {1} := by
+  refine MonotoneSpanProgram.not_accepts_of_exists_nullVector additive2 ![1, 1] rfl ?_
+  intro j hj
+  fin_cases j <;> first | exact absurd hj (by decide) | decide
+
+/-- No recombination makes `additive2` multiplicative: `{0}` and `{1}` are rejected and cover the
+parties. -/
+theorem additive2_not_isMultiplicative (ρ : ProductRecombination additive2) :
+    ¬ IsMultiplicative additive2 ρ := by
+  intro h
+  obtain ⟨i, h0, h1⟩ := h.isQ2 {0} {1} additive2_not_accepts_zero additive2_not_accepts_one
+  fin_cases i
+  · exact h0 (by decide)
+  · exact h1 (by decide)
+
+end CslibFrontierTests.Crypto.CDM
+
+end CDMSection
+
+/-! ## CompartmentSecretSharing -/
+
+section CompartmentSecretSharingSection
+
+namespace CslibFrontierTests.Crypto.CompartmentSecretSharing
+
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.SecretSharing.Compartment
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-- Asymmetric two-compartment sizes `(n₀ = 3, n₁ = 4)`. -/
+abbrev asymSizes : Fin 2 → ℕ
+  | 0 => 3
+  | 1 => 4
+
+/-- Shamir parameters for `(t₀ = 1, n₀ = 3)` and `(t₁ = 2, n₁ = 4)` over `ZMod 7`. -/
+def compParams7 : ∀ j : Fin 2, Shamir.Params (ZMod 7) (Fin (asymSizes j))
+  | 0 =>
+    { threshold := 1
+      threshold_lt_card := by decide
+      point i := (i.val + 1 : ZMod 7)
+      point_injective := by decide
+      point_nonzero := by decide }
+  | 1 =>
+    { threshold := 2
+      threshold_lt_card := by decide
+      point i := (i.val + 1 : ZMod 7)
+      point_injective := by decide
+      point_nonzero := by decide }
+
+/-- Empty compartment configuration (`m = 0`) for degenerate boundary checks. -/
+def emptySizes : Fin 0 → ℕ := Fin.elim0
+
+/-- Empty compartment Shamir parameters over `ZMod 7`. -/
+def emptyComp7 : ∀ j : Fin 0, Shamir.Params (ZMod 7) (Fin (emptySizes j)) :=
+  fun j => j.elim0
+
+/-- Conjunctive-authorized coalition: `2` members from comp `0` and `3` members from comp `1`. -/
+def coalitionConjAuth : Finset (Member asymSizes) :=
+  {⟨0, 0⟩, ⟨0, 1⟩, ⟨1, 0⟩, ⟨1, 1⟩, ⟨1, 2⟩}
+
+/-- Coalition holding **all `3/3` members** of compartment `0` and `2/4 ≤ t₁` of compartment `1`. -/
+def coalitionLeakComp0 : Finset (Member asymSizes) :=
+  {⟨0, 0⟩, ⟨0, 1⟩, ⟨0, 2⟩, ⟨1, 0⟩, ⟨1, 2⟩}
+
+/-- Coalition authorized in `disjAccess` via compartment `0` alone (`2/3` in comp `0`, `0/4` in
+comp `1`). -/
+def coalitionDisjAuth0 : Finset (Member asymSizes) :=
+  {⟨0, 0⟩, ⟨0, 2⟩}
+
+/-- Coalition unauthorized in both schemes: `1/3 ≤ t₀` in comp `0` and `2/4 ≤ t₁` in comp `1`. -/
+def coalitionDisjUnauth : Finset (Member asymSizes) :=
+  {⟨0, 1⟩, ⟨1, 0⟩, ⟨1, 3⟩}
+
+/-- Fixed disjunctive key over `ZMod 7`. -/
+def disjKey7 : DisjKey (ZMod 7) asymSizes compParams7
+  | 0 => ![5]
+  | 1 => ![1, 6]
+
+/-- Decision checks on compartment sizes, slices, `conjAccess`, `disjAccess`, and `m = 0`. -/
+theorem access_structure_boundaries_decide :
+    Fintype.card (Member asymSizes) = 7 ∧
+      (compSlice coalitionLeakComp0 0).card = 3 ∧
+      (compSlice coalitionLeakComp0 1).card = 2 ∧
+      (conjAccess asymSizes compParams7).authorized coalitionConjAuth ∧
+      ¬ (conjAccess asymSizes compParams7).authorized coalitionLeakComp0 ∧
+      ¬ (conjAccess asymSizes compParams7).authorized coalitionDisjAuth0 ∧
+      (disjAccess asymSizes compParams7).authorized coalitionDisjAuth0 ∧
+      (disjAccess asymSizes compParams7).authorized coalitionLeakComp0 ∧
+      ¬ (disjAccess asymSizes compParams7).authorized coalitionDisjUnauth ∧
+      (conjAccess emptySizes emptyComp7).authorized ∅ ∧
+      ¬ (disjAccess emptySizes emptyComp7).authorized ∅ := by
+  decide
+
+/-- Negative boundary: a fixed key distribution `PMF.pure disjKey7` violates view
+indistinguishability on `coalitionDisjUnauth`. -/
+theorem negative_boundary_witnesses :
+    AccessStructure.viewDistOf (PMF.pure disjKey7) (disjShare compParams7)
+        coalitionDisjUnauth 0 ≠
+      AccessStructure.viewDistOf (PMF.pure disjKey7) (disjShare compParams7)
+        coalitionDisjUnauth 1 := by
+  intro heq
+  have hmem : (⟨0, 1⟩ : Member asymSizes) ∈ coalitionDisjUnauth := by decide
+  have hview :
+      (fun p : coalitionDisjUnauth => disjShare compParams7 disjKey7 0 p.val) =
+        (fun p : coalitionDisjUnauth => disjShare compParams7 disjKey7 1 p.val) := by
+    have hmap := congrArg (· (fun p : coalitionDisjUnauth =>
+        disjShare compParams7 disjKey7 0 p.val)) heq
+    by_contra hne
+    simp [AccessStructure.viewDistOf, hne] at hmap
+  have hpt := congrFun hview ⟨⟨0, 1⟩, hmem⟩
+  have hd :
+      Shamir.share (compParams7 0) (disjKey7 0) 0 1 ≠
+        Shamir.share (compParams7 0) (disjKey7 0) 1 1 := by
+    simp only [Shamir.share, Shamir.Polynomial.sharingPolynomial_eval]
+    intro h
+    exact (by decide : (0 : ZMod 7) ≠ 1) (add_right_cancel h)
+  exact hd hpt
+
+end CslibFrontierTests.Crypto.CompartmentSecretSharing
+
+end CompartmentSecretSharingSection

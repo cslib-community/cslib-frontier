@@ -36,8 +36,8 @@ this scheme live in `CslibFrontier.Computability.GenericRAM.Native.StackRecursio
 
 * `Cslib.Algorithms.StackRecursion.Scheme`: an explicit-stack recursion scheme.
 * `Cslib.Algorithms.StackRecursion.Invariant`: predicates on the nodes, frames and values met.
-* `Cslib.Algorithms.StackRecursion.State`, `Cslib.Algorithms.StackRecursion.State.returned`:
-  the explicit-stack state and its returned-value register.
+* `Cslib.Algorithms.StackRecursion.State`: the explicit-stack state (open calls, pending call,
+  and returned-value register).
 * `Cslib.Algorithms.StackRecursion.Scheme.Loop`, `Cslib.Algorithms.StackRecursion.Scheme.Eval`,
   `Cslib.Algorithms.StackRecursion.Scheme.Good`: derivations of the loop of a call and of the value
   of a node, with their node counts and stack depths, and the state invariant.
@@ -93,12 +93,15 @@ structure Invariant (X A Y : Type) where
   /-- Every returned value satisfies `value`. -/
   value : Y → Prop
 
-/-- A state of the stack machine: the open calls with their accumulators, innermost first, a
-pending call and a returned value. -/
-abbrev State (X A Y : Type) := List (X × A) × Option X × Option Y
-
-/-- The returned-value register of an explicit-stack state. -/
-abbrev State.returned {X A Y : Type} (σ : State X A Y) : Option Y := σ.2.2
+/-- A state of the stack machine: the open calls with their accumulators, innermost first,
+an optional pending call, and an optional returned value. -/
+structure State (X A Y : Type) where
+  /-- Open calls with their accumulators, innermost first. -/
+  stack : List (X × A)
+  /-- Pending call to evaluate, if any. -/
+  pending : Option X
+  /-- Returned value waiting to be absorbed or returned, if any. -/
+  returned : Option Y
 
 namespace Scheme
 
@@ -108,38 +111,39 @@ variable {X A Y : Type} (R : Scheme X A Y)
 next child, or return its value when it has none. -/
 @[expose] def resume (x : X) (a : A) (st : List (X × A)) : State X A Y :=
   match R.next x a with
-  | none => (st, none, some (R.finish x a))
-  | some c => ((x, a) :: st, some c, none)
+  | none => ⟨st, none, some (R.finish x a)⟩
+  | some c => ⟨(x, a) :: st, some c, none⟩
 
 /-- **One step of the stack machine.** A pending leaf is evaluated; a pending call is started; a
 returned value is absorbed by the innermost open call, which then continues. A value returned
 with no open call is final. -/
 @[expose] def step : State X A Y → State X A Y
-  | (st, some x, _) => if R.isLeaf x then (st, none, some (R.leaf x)) else R.resume x (R.start x) st
-  | ((x, a) :: st, none, some y) => R.resume x (R.absorb x a y) st
+  | ⟨st, some x, _⟩ =>
+    if R.isLeaf x then ⟨st, none, some (R.leaf x)⟩ else R.resume x (R.start x) st
+  | ⟨(x, a) :: st, none, some y⟩ => R.resume x (R.absorb x a y) st
   | σ => σ
 
 theorem resume_of_next_none {x : X} {a : A} (st : List (X × A)) (h : R.next x a = none) :
-    R.resume x a st = (st, none, some (R.finish x a)) := by
+    R.resume x a st = ⟨st, none, some (R.finish x a)⟩ := by
   simp [resume, h]
 
 theorem resume_of_next_some {x c : X} {a : A} (st : List (X × A)) (h : R.next x a = some c) :
-    R.resume x a st = ((x, a) :: st, some c, none) := by
+    R.resume x a st = ⟨(x, a) :: st, some c, none⟩ := by
   simp [resume, h]
 
 theorem step_leaf {x : X} (st : List (X × A)) (r : Option Y) (h : R.isLeaf x = true) :
-    R.step (st, some x, r) = (st, none, some (R.leaf x)) := by
+    R.step ⟨st, some x, r⟩ = ⟨st, none, some (R.leaf x)⟩ := by
   simp [step, h]
 
 theorem step_call {x : X} (st : List (X × A)) (r : Option Y) (h : R.isLeaf x = false) :
-    R.step (st, some x, r) = R.resume x (R.start x) st := by
+    R.step ⟨st, some x, r⟩ = R.resume x (R.start x) st := by
   simp [step, h]
 
 theorem step_return (x : X) (a : A) (st : List (X × A)) (y : Y) :
-    R.step ((x, a) :: st, none, some y) = R.resume x (R.absorb x a y) st := rfl
+    R.step ⟨(x, a) :: st, none, some y⟩ = R.resume x (R.absorb x a y) st := rfl
 
 /-- A value returned with no open call is final. -/
-@[simp] theorem step_final (y : Y) : R.step ([], none, some y) = ([], none, some y) := rfl
+@[simp] theorem step_final (y : Y) : R.step ⟨[], none, some y⟩ = ⟨[], none, some y⟩ := rfl
 
 /-- **The loop of a call.** `R.Loop I x a a' n h`: the call `x`, from accumulator `a`, evaluates
 its remaining children with `n` nodes in total and ends with accumulator `a'`, using at most `h`
@@ -199,7 +203,7 @@ theorem Eval.one_le {x : X} {y : Y} {n h : ℕ} (he : R.Eval I x y n h) : 1 ≤ 
 /-- **A loop is run in two steps per node**, ending with the value of the call returned to the
 stack below it. -/
 theorem Loop.run {x : X} {a a' : A} {n h : ℕ} (hl : R.Loop I x a a' n h) (st : List (X × A)) :
-    R.step^[2 * n] (R.resume x a st) = (st, none, some (R.finish x a')) := by
+    R.step^[2 * n] (R.resume x a st) = ⟨st, none, some (R.finish x a')⟩ := by
   induction hl generalizing st with
   | done hn => exact R.resume_of_next_none st hn
   | @leaf x c a a' n h _ hn _ hl _ _ ih =>
@@ -212,7 +216,7 @@ theorem Loop.run {x : X} {a a' : A} {n h : ℕ} (hl : R.Loop I x a a' n h) (st :
 
 /-- **A node with `n` nodes is evaluated in `2 * n - 1` steps**, above any stack. -/
 theorem Eval.run {x : X} {y : Y} {n h : ℕ} (he : R.Eval I x y n h) (st : List (X × A)) :
-    R.step^[2 * n - 1] (st, some x, none) = (st, none, some y) := by
+    R.step^[2 * n - 1] ⟨st, some x, none⟩ = ⟨st, none, some y⟩ := by
   obtain ⟨-, -, ⟨hl, rfl, rfl, rfl⟩ | ⟨hl, b, n', h', hloop, rfl, rfl, rfl⟩⟩ := he
   · exact R.step_leaf st none hl
   · rw [show 2 * (n' + 1) - 1 = 2 * n' + 1 by omega, Function.iterate_succ_apply,
@@ -224,16 +228,17 @@ theorem Eval.run {x : X} {y : Y} {n h : ℕ} (he : R.Eval I x y n h) (st : List 
 satisfies `I`, and the register holds either a pending node or a returned value satisfying
 `I`. -/
 @[expose] def Good (I : Invariant X A Y) (H : ℕ) (σ : State X A Y) : Prop :=
-  σ.1.length ≤ H ∧ (∀ f ∈ σ.1, I.frame f.1 f.2) ∧
-    ((∃ x, σ.2 = (some x, none) ∧ I.node x) ∨ (∃ y, σ.2 = (none, some y) ∧ I.value y))
+  σ.stack.length ≤ H ∧ (∀ f ∈ σ.stack, I.frame f.1 f.2) ∧
+    ((∃ x, σ.pending = some x ∧ σ.returned = none ∧ I.node x) ∨
+      (∃ y, σ.pending = none ∧ σ.returned = some y ∧ I.value y))
 
 theorem Good.mono {H H' : ℕ} {σ : State X A Y} (hσ : Good I H σ) (h : H ≤ H') : Good I H' σ :=
   ⟨hσ.1.trans h, hσ.2⟩
 
-private theorem good_push {x : X} {a : A} {st : List (X × A)} {H : ℕ} {r : Option X × Option Y}
+private theorem good_push {x : X} {a : A} {st : List (X × A)} {H : ℕ} {p : Option X} {r : Option Y}
     (hst : ∀ f ∈ st, I.frame f.1 f.2) (hf : I.frame x a) (hH : st.length + 1 ≤ H)
-    (hr : (∃ x, r = (some x, none) ∧ I.node x) ∨ (∃ y, r = (none, some y) ∧ I.value y)) :
-    Good I H ((x, a) :: st, r) :=
+    (hr : (∃ x, p = some x ∧ r = none ∧ I.node x) ∨ (∃ y, p = none ∧ r = some y ∧ I.value y)) :
+    Good I H ⟨(x, a) :: st, p, r⟩ :=
   ⟨by simpa using hH, List.forall_mem_cons.mpr ⟨hf, hst⟩, hr⟩
 
 /-- **The states of a loop are good**, strictly before it returns. -/
@@ -246,9 +251,9 @@ theorem Loop.good {x : X} {a a' : A} {n h : ℕ} (hl : R.Loop I x a a' n h) {st 
     intro j hj
     rw [R.resume_of_next_some st hn]
     rcases j with _ | _ | j
-    · exact good_push hst hf (by omega) (.inl ⟨c, rfl, hc⟩)
+    · exact good_push hst hf (by omega) (.inl ⟨c, rfl, rfl, hc⟩)
     · rw [Function.iterate_one, R.step_leaf _ _ hl]
-      exact good_push hst hf (by omega) (.inr ⟨_, rfl, hv⟩)
+      exact good_push hst hf (by omega) (.inr ⟨_, rfl, rfl, hv⟩)
     · rw [Function.iterate_succ_apply, Function.iterate_succ_apply, R.step_leaf _ _ hl,
         R.step_return]
       exact ih hst j (by omega)
@@ -256,7 +261,7 @@ theorem Loop.good {x : X} {a a' : A} {n h : ℕ} (hl : R.Loop I x a a' n h) {st 
     intro j hj
     rw [R.resume_of_next_some st hn]
     rcases j with _ | j
-    · exact good_push hst hf (by omega) (.inl ⟨c, rfl, hc⟩)
+    · exact good_push hst hf (by omega) (.inl ⟨c, rfl, rfl, hc⟩)
     rw [Function.iterate_succ_apply, R.step_call _ _ hl]
     rcases Nat.lt_or_ge j (2 * n₁) with hj₁ | hj₁
     · exact (ih₁ (List.forall_mem_cons.mpr ⟨hf, hst⟩) j hj₁).mono
@@ -264,42 +269,42 @@ theorem Loop.good {x : X} {a a' : A} {n h : ℕ} (hl : R.Loop I x a a' n h) {st 
     obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hj₁
     rw [Nat.add_comm (2 * n₁) k, Function.iterate_add_apply, hloop₁.run]
     rcases k with _ | k
-    · exact good_push hst hf (by omega) (.inr ⟨_, rfl, hv⟩)
+    · exact good_push hst hf (by omega) (.inr ⟨_, rfl, rfl, hv⟩)
     · rw [Function.iterate_succ_apply, R.step_return]
       exact (ih₂ hst k (by omega)).mono (by omega)
 
 /-- **The states of an evaluation are good**, up to and including its returned value. -/
 theorem Eval.good {x : X} {y : Y} {n h : ℕ} (he : R.Eval I x y n h) {st : List (X × A)}
     (hst : ∀ f ∈ st, I.frame f.1 f.2) :
-    ∀ j ≤ 2 * n - 1, Good I (st.length + h) (R.step^[j] (st, some x, none)) := by
+    ∀ j ≤ 2 * n - 1, Good I (st.length + h) (R.step^[j] ⟨st, some x, none⟩) := by
   obtain ⟨hx, hy, ⟨hl, rfl, rfl, rfl⟩ | ⟨hl, b, n', h', hloop, rfl, rfl, rfl⟩⟩ := he <;>
     rintro (_ | j) hj
-  · exact ⟨by simp, hst, .inl ⟨x, rfl, hx⟩⟩
+  · exact ⟨by simp, hst, .inl ⟨x, rfl, rfl, hx⟩⟩
   · rw [show j = 0 by omega, Function.iterate_one, R.step_leaf _ _ hl]
-    exact ⟨by simp, hst, .inr ⟨_, rfl, hy⟩⟩
-  · exact ⟨by simp, hst, .inl ⟨x, rfl, hx⟩⟩
+    exact ⟨by simp, hst, .inr ⟨_, rfl, rfl, hy⟩⟩
+  · exact ⟨by simp, hst, .inl ⟨x, rfl, rfl, hx⟩⟩
   · rw [Function.iterate_succ_apply, R.step_call _ _ hl]
     rcases Nat.lt_or_ge j (2 * n') with hj' | hj'
     · exact (hloop.good hst j hj').mono (by omega)
     · rw [show j = 2 * n' by omega, hloop.run]
-      exact ⟨by simp, hst, .inr ⟨_, rfl, hy⟩⟩
+      exact ⟨by simp, hst, .inr ⟨_, rfl, rfl, hy⟩⟩
 
 /-- **Every state of a run from an empty stack is good**, including the final state, which no
 step changes. -/
 theorem Eval.good_iterate {x : X} {y : Y} {n h : ℕ} (he : R.Eval I x y n h) (j : ℕ) :
-    Good I h (R.step^[j] ([], some x, none)) := by
+    Good I h (R.step^[j] ⟨[], some x, none⟩) := by
   by_cases hj : j ≤ 2 * n - 1
   · simpa using he.good (st := []) (by simp) j hj
   · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_lt (show 2 * n - 1 < j by omega)
     rw [show 2 * n - 1 + k + 1 = (k + 1) + (2 * n - 1) by omega, Function.iterate_add_apply,
       he.run, Function.iterate_fixed (R.step_final y)]
-    exact ⟨by simp, by simp, .inr ⟨y, rfl, he.2.1⟩⟩
+    exact ⟨by simp, by simp, .inr ⟨y, rfl, rfl, he.2.1⟩⟩
 
 variable (R) in
 /-- **The clocked run**: the register after `fuel a` steps from the root `root a` on an empty
 stack. -/
 @[expose] def run {I : Type} (fuel : I → ℕ) (root : I → X) (a : I) : Option Y :=
-  State.returned (R.step^[fuel a] ([], some (root a), none))
+  (R.step^[fuel a] ⟨[], some (root a), none⟩).returned
 
 /-- **Enough fuel gives the value.** -/
 theorem run_eq_some {I : Type} {fuel : I → ℕ} {root : I → X} {Inv : Invariant X A Y} {a : I}

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Controller
-import CslibFrontier.Tactic.LRATTauto
 
 /-!
 # One-slot fixed-prime ExactTriangle program
@@ -75,22 +74,33 @@ theorem program_not_readsWidth : ¬program.ReadsWidth := by
     false_or, or_false]
   have hp := Instances.program_fixed.2
   simp only [Instances.program, Code.ReadsWidth] at hp
-  lrat_tauto [RecordBoxProduct.program_fixed.2, RecordWitness.consume_fixed.2]
+  exact fun h => h.elim (fun h => h.elim (hp ∘ .inl) (hp ∘ .inr ∘ .inl)) fun h =>
+    h.elim (hp ∘ .inr ∘ .inr) fun h =>
+      h.elim RecordBoxProduct.program_fixed.2 RecordWitness.consume_fixed.2
+
+private theorem size_seq {r : ℕ} (a b : Code .standard r) : (Code.seq a b).size = a.size + b.size :=
+  rfl
+
+private theorem size_loop {r : ℕ} (c : Cond r) (b : Code .standard r) :
+    (Code.loop c b).size = b.size + 3 := rfl
 
 /-- The one-slot solver fits the retained fixed finite code envelope. -/
 theorem program_fixed : (program.program FixedPrime.Reg.found).length ≤ 133152 ∧
     ¬(program.program FixedPrime.Reg.found).ReadsWidth := by
-  constructor
-  · simp only [Code.program, List.length_append, Code.length_assemble,
-      List.length_singleton, program, prepare, traverse, setup, step, construct, select,
-      reset, FixedPrime.record, FixedPrime.receive, BoxRecordWitness.program,
-      Program.Code.size, Code.size_rename]
-    have hp := Instances.program_fixed.1
-    have hr := RecordBoxProduct.program_fixed.1
-    have hc := RecordWitness.consume_fixed.1
-    simp only [Instances.program, Program.Code.size] at hp
-    simp only [Code.size] at hr hc ⊢
-    omega
-  · exact Code.not_readsWidth_program program_not_readsWidth _
+  refine ⟨?_, Code.not_readsWidth_program program_not_readsWidth _⟩
+  have hp := Instances.program_fixed.1
+  have hr := RecordBoxProduct.program_fixed.1
+  have hc := RecordWitness.consume_fixed.1
+  have hsetup : setup.size = 5 := rfl
+  have hrecv : FixedPrime.receive.size = 7 := rfl
+  have h1 : select.size = 1 := rfl
+  have h2 : reset.size = 1 := rfl
+  rw [Instances.program, size_seq, size_seq, size_loop] at hp
+  rw [Code.program, List.length_append, Code.length_assemble, List.length_singleton,
+    program, size_seq, prepare, Code.size_rename, size_seq,
+    traverse, size_seq, hsetup, size_loop, step, size_seq, construct, Code.size_rename,
+    size_seq, h1, size_seq, FixedPrime.record, Code.size_rename, BoxRecordWitness.program,
+    size_seq, Code.size_rename, size_seq, h2, hrecv]
+  omega
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
