@@ -96,13 +96,10 @@ noncomputable def talagrandConvexDist (x : ∀ i, α i) (A : Set (∀ i, α i)) 
   ⨆ w : {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1},
     ⨅ y ∈ A, ENNReal.ofReal (weightedHammingDist w.val x y)
 
-private theorem unitWeight_nonempty :
-    Nonempty {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} :=
-  ⟨⟨fun _ => 0, fun _ => le_rfl, by simp⟩⟩
-
 @[simp] theorem talagrandConvexDist_empty (x : ∀ i, α i) :
     talagrandConvexDist x ∅ = ⊤ := by
-  have : Nonempty {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} := unitWeight_nonempty
+  have : Nonempty {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} :=
+    ⟨⟨fun _ => 0, fun _ => le_rfl, by simp⟩⟩
   simp [talagrandConvexDist]
 
 theorem talagrandConvexDist_eq_top_iff (x : ∀ i, α i) (A : Set (∀ i, α i)) :
@@ -540,7 +537,7 @@ theorem mul_toOuterMeasure_le_exp_neg_sq_div_dembo [∀ i, Finite (α i)]
   rcases (ENNReal.toReal_nonneg : 0 ≤ pA).eq_or_lt with hA0 | hApos
   · linarith [mul_eq_zero_of_left hA0.symm pB, Real.exp_pos (-t ^ 2 / (4 * (1 - θ)))]
   have hA := (toOuterMeasure_toReal_pos_iff (pi p) A).mp hApos
-  have hAne : A ≠ ∅ := by rintro rfl; exact hA.choose_spec.1
+  have hAne : A ≠ ∅ := Set.Nonempty.ne_empty ⟨hA.choose, hA.choose_spec.1⟩
   have hcpos : 0 < 4 * (1 - θ) := by linarith
   have hmgf := sum_toReal_mul_exp_talagrandConvexDist_sq_div_le p hA hθ1 hθ
   have hmarkov : pB * Real.exp (t ^ 2 / (4 * (1 - θ))) ≤

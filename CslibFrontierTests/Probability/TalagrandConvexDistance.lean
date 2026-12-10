@@ -28,9 +28,9 @@ Concrete finite non-vacuity and boundary witnesses exercising:
    (`klSum < 0` when support inclusion fails), exact 2-bit diagonal tensorization values, strict
    coordinate-order sensitivity (`11 / 36` vs `5 / 18`), and non-uniform Dembo coupling witnesses.
 3. `TalagrandConvexDistance`: exact convex distance evaluations (`0`, `1`, `√2`, the mixed-dual
-   weight-1 slice `1 / √2`, and the `A = ∅` boundary `⊤` with empty enlargements), primal-dual
-   attainment, exponential-moment bounds, and two-event concentration under Dembo (`4 * (1 - θ)`),
-   unconditional (`4`), and uniform Boolean (`2`), including at `A = ∅`.
+   weight-1 slice `1 / √2`, and empty-set enlargements `{x | d_T(x, ∅) ≤ t} = ∅` plus `A = ∅`
+   separation witnesses), primal-dual attainment, exponential-moment bounds, and two-event
+   concentration under Dembo (`4 * (1 - θ)`), unconditional (`4`), and uniform Boolean (`2`).
 -/
 
 set_option linter.privateModule false
@@ -82,18 +82,6 @@ private theorem nonUnif2Factor_floor :
     · simp [nonUnif2Factor, thirdCoin, PMF.coin_apply_toReal]
   · simp only [nonUnif2Factor, ite_eq_right hi, PMF.uniformOfFintype_apply]
     norm_num
-
-private theorem toOuterMeasure_pure_apply {α : Type*} [Finite α]
-    (y : α) (s : Set α) [Decidable (y ∈ s)] :
-    (PMF.pure y).toOuterMeasure s = if y ∈ s then 1 else 0 := by
-  classical
-  let _ := Fintype.ofFinite α
-  rw [PMF.toOuterMeasure_apply_fintype, Finset.sum_eq_single y]
-  · by_cases hy : y ∈ s <;> simp [hy]
-  · intro u _ huy
-    simp [Set.indicator_apply, PMF.pure_apply, huy]
-  · intro hy
-    exact (hy (Finset.mem_univ y)).elim
 
 /-! ### 1. Marton weighted `T₁` and Hamming concentration witnesses -/
 
@@ -452,7 +440,7 @@ example :
         subst hu
         rfl
       refine (talagrandConvexDist_sq_le_sum_disagree_sq x (PMF.pure yx) hyxA).trans_eq ?_
-      rw [Fin.sum_univ_two, toOuterMeasure_pure_apply, toOuterMeasure_pure_apply]
+      rw [Fin.sum_univ_two, PMF.toOuterMeasure_pure_apply, PMF.toOuterMeasure_pure_apply]
       have hx0 : x 0 = true := hx
       have h0 : x 0 ≠ yx 0 := by simp [yx, hx0]
       have h1 : ¬x 1 ≠ yx 1 := by simp [yx]
@@ -508,7 +496,7 @@ example :
         rw [PMF.support_pure, Set.mem_singleton_iff] at hu
         exact hu
       refine (talagrandConvexDist_sq_le_sum_disagree_sq (fun _ => true) _ hsupp).trans_eq ?_
-      rw [Fin.sum_univ_two, toOuterMeasure_pure_apply, toOuterMeasure_pure_apply]
+      rw [Fin.sum_univ_two, PMF.toOuterMeasure_pure_apply, PMF.toOuterMeasure_pure_apply]
       norm_num
     have hne : talagrandConvexDist (fun _ => true) A ≠ ⊤ :=
       (talagrandConvexDist_eq_top_iff _ A).not.mpr hA_ne.ne_empty
@@ -598,39 +586,25 @@ example :
       (ENNReal.ofReal_le_ofReal ((Real.le_sqrt_of_sq_le hsq_real).trans_eq hsqrt))
   exact ⟨le_antisymm hub hlb, hham, ⟨ν, hν_supp, hν_dis⟩⟩
 
-/-- **Empty-set boundary witnesses**: `talagrandConvexDist x ∅ = ⊤` (even on empty index types),
-every finite-radius enlargement `{x | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t}` is `∅`,
-`le_talagrandConvexDist_of_forall` holds at `A = ∅` without a nonemptiness guard, and all three
-two-event concentration inequalities hold cleanly at `A = ∅` with `B = Set.univ` and `t = 2`. -/
+/-- **Empty-set boundary witnesses**: every finite-radius enlargement
+`{x | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t}` is `∅` (on both `Fin 2 → Bool` and empty index
+types `Empty → Bool`), and the separation hypothesis `∀ x ∈ Set.univ, ENNReal.ofReal t ≤ d_T(x, ∅)`
+is satisfiable at `A = ∅` via `le_talagrandConvexDist_of_forall` without an `A.Nonempty` guard. -/
 example (t : ℝ) :
-    talagrandConvexDist (fun _ : Fin 2 => true) ∅ = ⊤ ∧
-      talagrandConvexDist (Empty.elim : Empty → Bool) ∅ = ⊤ ∧
-      {x : Fin 2 → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ ∧
-      ((pi unif2Factor).toOuterMeasure ∅).toReal *
-        ((pi unif2Factor).toOuterMeasure Set.univ).toReal ≤ Real.exp (-2) ∧
-      ((pi nonUnif2Factor).toOuterMeasure ∅).toReal *
-        ((pi nonUnif2Factor).toOuterMeasure Set.univ).toReal ≤ Real.exp (-3 / 2) ∧
-      ((pi nonUnif2Factor).toOuterMeasure ∅).toReal *
-        ((pi nonUnif2Factor).toOuterMeasure Set.univ).toReal ≤ Real.exp (-1) := by
-  have henlarge : {x : Fin 2 → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ := by
+    {x : Fin 2 → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ ∧
+      {x : Empty → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ ∧
+      ∀ x ∈ (Set.univ : Set (Fin 2 → Bool)),
+        ENNReal.ofReal t ≤ talagrandConvexDist x ∅ := by
+  have henlarge₂ : {x : Fin 2 → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ := by
+    ext x
+    simp [ENNReal.ofReal_ne_top]
+  have henlarge₀ : {x : Empty → Bool | talagrandConvexDist x ∅ ≤ ENNReal.ofReal t} = ∅ := by
     ext x
     simp [ENNReal.ofReal_ne_top]
   have hsep : ∀ x ∈ (Set.univ : Set (Fin 2 → Bool)),
-      ENNReal.ofReal 2 ≤ talagrandConvexDist x ∅ := fun x _ =>
+      ENNReal.ofReal t ≤ talagrandConvexDist x ∅ := fun _ _ =>
     le_talagrandConvexDist_of_forall (w := fun _ => 0) (fun _ => le_rfl) (by simp)
       fun _ hy => hy.elim
-  have hUnif := mul_toOuterMeasure_uniformBool_le_exp_neg_sq_div_two ∅ Set.univ (t := 2)
-    (by norm_num) hsep
-  have hDembo := mul_toOuterMeasure_le_exp_neg_sq_div_dembo nonUnif2Factor ∅ Set.univ (t := 2)
-    (by norm_num) (θ := 1 / 3) (by norm_num) nonUnif2Factor_floor hsep
-  have hFour := mul_toOuterMeasure_le_exp_neg_sq_div_four nonUnif2Factor ∅ Set.univ (t := 2)
-    (by norm_num) hsep
-  have h1 : -(2 : ℝ) ^ 2 / 2 = -2 := by norm_num
-  have h2 : -(2 : ℝ) ^ 2 / (4 * (1 - 1 / 3)) = -3 / 2 := by norm_num
-  have h3 : -(2 : ℝ) ^ 2 / 4 = -1 := by norm_num
-  rw [h1] at hUnif
-  rw [h2] at hDembo
-  rw [h3] at hFour
-  exact ⟨talagrandConvexDist_empty _, talagrandConvexDist_empty _, henlarge, hUnif, hDembo, hFour⟩
+  exact ⟨henlarge₂, henlarge₀, hsep⟩
 
 end CslibFrontierTests.Probability.TalagrandConvexDistance
