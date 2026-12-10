@@ -1338,10 +1338,11 @@ Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Mat
 ## beullenscamposcelihesskannwischer26
 
 Ward Beullens, Fabio Campos, Sofía Celi, Basil Hess and Matthias J. Kannwischer.
-*MAYO: Round 3 Version*, August 31, 2026 (bibliography key `BeullensCamposCeliHessKannwischer2026`). https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/mayo_specification.pdf . Checked against that PDF on 2026-11-14 (SHA-256 `1fc7561dc8ffdbe36c101b985266e4d3c8aa88fa580e18ead215a80ac7bb371f`): Section 2.1.2, Algorithm 2, printed pp. 8–9 specifies `SampleSolution` by shifting with explicit randomness, rejecting a matrix without full row rank even when the shifted system is consistent, and shifting the solution back.
+*MAYO: Round 3 Version*, August 31, 2026 (bibliography key `BeullensCamposCeliHessKannwischer2026`). https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/mayo_specification.pdf . Checked against that PDF on 2026-11-14 (SHA-256 `1fc7561dc8ffdbe36c101b985266e4d3c8aa88fa580e18ead215a80ac7bb371f`): Chapter 1, printed pp. 1–2 defines the whipped quadratic map `P*(x₀, …, x_{k-1}) = ∑ i, E_{ii} P(x_i) + ∑_{i < j} E_{ij} P'(x_i, x_j)`, notes that `P*` vanishes on `O^k`, and states that adding a message/salt-dependent linear map `L` leaves preimage sampling affine in `o ∈ O^k`; `CslibFrontier.Crypto.Protocols.MAYO.WhippedMap` formalizes this algebraic core over arbitrary commutative rings.
+Section 2.1.2, Algorithm 2, printed pp. 8–9 specifies `SampleSolution` by shifting with explicit randomness, rejecting a matrix without full row rank even when the shifted system is consistent, and shifting the solution back.
 Section 2.1.5, Algorithm 7, printed p. 14 tries at most 256 separately derived randomness records and keeps the first successful call; the remark on printed p. 3 says a failed signing attempt retains the salt and derives fresh randomness for another preimage-sampling attempt.
-The formalization records only the deterministic abstract solver contract, shift correctness and ordered bounded-retry behavior.
-It does not formalize the source's uniform-sampling statement, rank probability, signing algorithm, correctness or security reductions.
+The formalization records only the algebraic whipped-map/linearization core and the deterministic abstract solver contract, shift correctness and ordered bounded-retry behavior.
+It does not formalize `GF(16)` encoding, concrete MDS matrices `Z`/`E_{ij}`, key expansion, the source's uniform-sampling statement, rank probability, signing or verification algorithms, correctness or security reductions.
 
 <a id="beverlandcampbellhowardkliuchnikov2020"></a>
 ## beverlandcampbellhowardkliuchnikov2020
