@@ -16,8 +16,6 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Logic.Equiv.Fin.Basic
 public import Mathlib.RingTheory.Finiteness.Defs
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.LinearAlgebra.Dual.Lemmas
 
 /-!
 # Finite tensors, restrictions and rank
