@@ -30,6 +30,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLo
 import CslibFrontier.Crypto.Computational.Factoring
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!
@@ -582,27 +583,27 @@ private theorem orderHalving_spec {N g e : ℕ} (hN : 1 < N) (he : 0 < e) (hpow 
     omega
   exact ⟨hval, hpos, hle, hsq1, fun h1 => hone h1 ▸ oddPart_odd he⟩
 
+/-- Parameters `(modulus, base, exp)` for the dyadic order-halving iteration. -/
+private structure OrderHalvingPar where
+  /-- Modulus `N` (binary `encNat`). -/
+  modulus : ℕ
+  /-- Base element `g` (binary `encNat`). -/
+  base : ℕ
+  /-- Order multiple `e` being halved (binary `encNat`). -/
+  exp : ℕ
+
+/-- Purely private flat right-nested encoding of `OrderHalvingPar`: framed binary `modulus`, framed
+binary `base`, then binary `exp`. -/
+private enc_structure encOrderHalvingPar : OrderHalvingPar where
+  modulus : encNat,
+  base : encNat,
+  exp : encNat
+
 private theorem computableInPolyTime_orderHalvingStep :
     ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) => orderHalvingStep q.1.1.1 q.1.2 q.2)
-      (encProd (encProd encNatPair encNat) encNatPair) encNatPair := by
-  unfold orderHalvingStep
-  have hpar := fst (encProd encNatPair encNat) encNatPair
-  have hst := snd (encProd encNatPair encNat) encNatPair
-  have hN' := hpar.fst'.fst'
-  have he' := hpar.snd'
-  have hy' := hst.fst'
-  have hd' := hst.snd'
-  have hy2 := binary_mod' (binary_mul' hy' hy') hN'
-  have h2d := binary_mul' (const 2) hd'
-  have hcond : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) =>
-        decide (q.2.1 * q.2.1 % q.1.1.1 = 1 ∨ q.1.2 < 2 * q.2.2))
-      (encProd (encProd encNatPair encNat) encNatPair) encBool :=
-    (bool_or' (decide_eq' hy2 (const 1)) (binary_lt' he' h2d)).of_enc_eq fun q => by
-      by_cases h1 : q.2.1 * q.2.1 % q.1.1.1 = 1 <;> by_cases h2 : q.1.2 < 2 * q.2.2 <;>
-        simp [h1, h2]
-  exact hcond.ite_decide hst (hy2.prod h2d)
+      (fun q : OrderHalvingPar × (ℕ × ℕ) => orderHalvingStep q.1.modulus q.1.exp q.2)
+      (encProd encOrderHalvingPar encNatPair) encNatPair := by
+  polytime [orderHalvingStep, encNatPair]
 
 private theorem iterate_orderHalvingStep_bounds (N g e i : ℕ) :
     let st := (orderHalvingStep N e)^[i] (powMod N g (oddPart e), oddPart e)
@@ -625,44 +626,32 @@ private theorem computableInPolyTime_orderHalving {α : Type} {encIn : α ↪ Li
     (he : ComputableInPolyTime e encIn encNat) :
     ComputableInPolyTime (fun a => orderHalving (N a) (g a) (e a)) encIn encNatPair := by
   have htriple : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × ℕ => orderHalving x.1.1 x.1.2 x.2)
-      (encProd encNatPair encNat) encNatPair := by
-    have hcount : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => x.2.size)
-        (encProd encNatPair encNat) encUnary :=
-      binary_size.comp (snd encNatPair encNat)
-    have hodd : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => oddPart x.2)
-        (encProd encNatPair encNat) encNat :=
-      computableInPolyTime_oddPart (snd encNatPair encNat)
-    have hinit : ComputableInPolyTime
-        (fun x : (ℕ × ℕ) × ℕ => (powMod x.1.1 x.1.2 (oddPart x.2), oddPart x.2))
-        (encProd encNatPair encNat) encNatPair :=
-      (computableInPolyTime_powMod (fst encNatPair encNat).fst'
-        (fst encNatPair encNat).snd' hodd).prod hodd
-    unfold orderHalving
-    refine iterateWith (par := fun x : (ℕ × ℕ) × ℕ => x)
-      (count := fun x => x.2.size)
-      (init := fun x => (powMod x.1.1 x.1.2 (oddPart x.2), oddPart x.2))
-      (step := fun x => orderHalvingStep x.1.1 x.2)
-      id' hcount hinit computableInPolyTime_orderHalvingStep
-      (bound := fun x => 4 * (encProd encNatPair encNat x).length + 4)
+      (fun x : OrderHalvingPar => orderHalving x.modulus x.base x.exp)
+      encOrderHalvingPar encNatPair := by
+    have _ := computableInPolyTime_oddPart (encOrderHalvingPar_exp_polyTime id')
+    have _ := computableInPolyTime_powMod (encOrderHalvingPar_modulus_polyTime id')
+      (encOrderHalvingPar_base_polyTime id')
+      (computableInPolyTime_oddPart (encOrderHalvingPar_exp_polyTime id'))
+    refine iterateWith (par := fun x : OrderHalvingPar => x) (count := fun x => x.exp.size)
+      (init := fun x => (powMod x.modulus x.base (oddPart x.exp), oddPart x.exp))
+      (step := fun x => orderHalvingStep x.modulus x.exp) id'
+      (by polytime) (by polytime [encNatPair]) computableInPolyTime_orderHalvingStep
+      (bound := fun x => 4 * (encOrderHalvingPar x).length + 4)
       (PolyBounded.of_forall_le 4 1 fun x => by simp only [pow_one]; omega) ?_
-    rintro ⟨⟨N, g⟩, e⟩ i _
+    rintro ⟨N, g, e⟩ i _
     obtain ⟨hy, hd⟩ := iterate_orderHalvingStep_bounds N g e i
     have h1 : (encNat ((orderHalvingStep N e)^[i] (powMod N g (oddPart e), oddPart e)).1).length ≤
         (encNat N).length + 1 := by
       rcases Nat.eq_zero_or_pos N with rfl | hpos
       · have hy1 : ((orderHalvingStep 0 e)^[i] (powMod 0 g (oddPart e), oddPart e)).1 ≤ 1 := by
           simpa using hy
-        have h10 : (encNat 1).length = 1 := rfl
-        exact (length_encNat_mono hy1).trans (by omega)
+        exact (length_encNat_mono hy1).trans (Nat.succ_le_succ (Nat.zero_le _))
       · have hyN : ((orderHalvingStep N e)^[i] (powMod N g (oddPart e), oddPart e)).1 ≤ N := by
-          have : max N 1 = N := max_eq_left hpos
-          rwa [this] at hy
+          rwa [max_eq_left hpos] at hy
         exact (length_encNat_mono hyN).trans (Nat.le_succ _)
     have h2 := length_encNat_mono hd
-    simp only [encNatPair, length_encProd] at h1 h2 ⊢
-    omega
-  exact htriple.comp ((hN.prod hg).prod he)
+    enc_len [encNatPair, encOrderHalvingPar_apply, encOrderHalvingParFields] at h1 h2 ⊢
+  exact htriple.comp (g := fun a => (⟨N a, g a, e a⟩ : OrderHalvingPar)) (by polytime)
 
 /-- Total search problem `FactorOrOrderWitness`: given `⟨N, g⟩ : FactoringInstance` with `1 < N`
 and `0 < g < N`, find a `FactorOrderWitness` `wit` (encoded by `encFactorOrderWitness`) such that:

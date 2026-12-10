@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Estimating acceptance probabilities by repeated trials
@@ -97,13 +98,8 @@ theorem countTrue_average_deviation_pow (confidence inverseTolerance : ℕ)
     field_simp
   rw [hexponent] at h
   refine h.trans ?_
-  have hexp : Real.exp (-2) ≤ (1 : ℝ) / 2 := by
-    rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos 2)]
-    linarith [Real.add_one_le_exp 2]
-  rw [mul_comm (-2), ← Nat.cast_add_one, Real.exp_natCast_mul]
-  calc
-    _ ≤ 2 * (1 / 2 : ℝ) ^ (confidence + 1) := by gcongr
-    _ = _ := by rw [pow_succ]; ring
+  have h2 : (2 : ℝ) ≤ Real.exp 2 := by linarith [Real.add_one_le_exp (2 : ℝ)]
+  real_log [h2]
 
 /-- Polynomially many independent draws find a good value except with exponentially small
 probability whenever one draw succeeds with inverse-polynomial probability. The predicate is
