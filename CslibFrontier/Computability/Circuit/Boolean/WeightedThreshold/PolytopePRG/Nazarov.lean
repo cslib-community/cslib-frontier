@@ -7,26 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import CslibFrontier.Init
 import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import Mathlib.Analysis.Convex.Integral
-import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.MeasureTheory.Integral.Bochner.Basic
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Elementary Proof of Nazarov's Gaussian Anticoncentration Inequality

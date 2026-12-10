@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBoundAsymptotics
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBound
 import CslibFrontier.Computability.Circuit.Frontier.TwoSidedWitness
 
 /-! Quantitative regressions separating the direct-support bounds from the balanced-cut bound.

@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.InnerProduct
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ActivityBounds
 
 /-! Concrete and boundary clients for the inner-product pattern and activity inequalities. -/
 

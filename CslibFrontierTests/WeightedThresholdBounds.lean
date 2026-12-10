@@ -4,16 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Activation
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ActivityBounds
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Components
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.InnerProduct
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Menus
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.PendingBias
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Potential
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ScalarActivity
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBound
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Data.BitString.CoverCoding
 
 /-! Tests for mixed-activation, cut, component, block-excess, direction-menu,
 pending-bias, shifted-baseline activity, scalar query-activity, Cover enumerative coding,

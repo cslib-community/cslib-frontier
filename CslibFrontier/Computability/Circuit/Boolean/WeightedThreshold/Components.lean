@@ -7,18 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Cut
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.CapacityCircuit
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Finset.SubsetSum
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
 # Input-support components, fan-in-two splits, and block-excess bounds
 
 This module proves two structural lower bounds for weighted threshold programs from the
-coordinate-split and median-cut rectangle lemmas in `Cut.lean`:
+coordinate-split and median-cut rectangle lemmas in `CapacityCircuit.lean`:
 
 * **C5 (`lt_of_inputSupport_card_le_two`, `circuit_lt_of_inputSupport_card_le_two`)**: when every
   gate has aggregated input support of size at most `2`, the input-support graph on `Fin n` has at

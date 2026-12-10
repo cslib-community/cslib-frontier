@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Activity
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TranscriptTree
 
 /-! Exact Hamming-ball counts and gate-activity bounds, including empty gate sets. -/
 

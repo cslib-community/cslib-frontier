@@ -4,17 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevApproxMajority
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevAverage
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevLowerBound
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ThresholdCounting
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.Parity
-import CslibFrontier.Foundations.Combinatorics.ApproximateMajority
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevLowerBound
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTruncatedCircuit
 
 /-!
 Weighted threshold clients: repeated coefficients, nullary gates, native circuit translation,

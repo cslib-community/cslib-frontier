@@ -7,9 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SharedBottom
-public import CslibFrontier.Foundations.Data.BitString.Parity
-public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ThresholdCounting
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.Data.BitString.Discriminator
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators

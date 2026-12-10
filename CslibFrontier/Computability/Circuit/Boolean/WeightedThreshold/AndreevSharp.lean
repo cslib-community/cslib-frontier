@@ -7,74 +7,386 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharpScore
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
+public import CslibFrontier.Foundations.BooleanAnalysis.OddForm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.LinearCombination
 
 /-!
-# Depth-two threshold circuits for Andreev's function with `(5/16 + o(1)) n ^ 2` gates
+# Sharp `(5/16 + o(1)) n^2` and two-blocks depth-two threshold circuits for Andreev's function
 
-For all `b, m`, `andreevSharpCircuit b m` is an explicit depth-two weighted threshold circuit
-computing Andreev's function `andreev b m` on all `n = 2 ^ b + b m` inputs, in the model of
-`depthTwoInputs`: a top gate reading the bottom gates and the inputs. With `N = 2 ^ b` and
-`α = ⌊(m - 1) / 2⌋` it has exactly
-`N (N - 1) / 2 + b N (m + α) / 2 + 2 (N - 1) + 2 α b + 3 b m + ⌈b m / 2⌉`
-bottom gates and one top gate, improving the `(3/4) n ^ 2` circuit of `WeightedThreshold.Andreev`.
-The mathematics is original. Statement numbers and labels ("preprint, Theorem 5", proof in
-Appendix A) refer to C. Reitwiessner, *Depth-Two Threshold Circuits for Andreev's Function*
-(unpublished draft, not publicly accessible; the correspondence with it is not verifiable by third
-parties).
+This module proves the score identity and constructs explicit depth-two weighted threshold circuits
+in the `depthTwoInputs` model computing Andreev's function `andreev b m` [Andreev1987] exactly:
 
-The top gate tests the sign of the score `P` of `AndreevSharpScore`. Its non-affine terms are
-realized by six families of bottom gates (`AndreevSharpIndex`):
-* the ridge `r_S(2 W_S + t_S)`, by the odd thresholds `[2 W_S + t_S ≥ 2 j + 1]` only, for every
-  nonempty `S` (`sum_ridge_steps`);
-* `(N / 2) w²` and `(N / 2) ∑ s_i²`, by unit staircases;
-* `x_{e_i} s_i`, by the gates `[s_i + B x_{e_i} ≥ B + ℓ]` with `B = n + 2`;
-* `x_0 [p = 0] = x_0 - x_0 σ + (4 / N) ∑_S x_0 ⌊t_S / 2⌋` (`four_mul_sum_half`), by the gates
-  `[t_S + B x_0 ≥ B + 2 j]` and the odd-level gates `[σ + B x_0 ≥ B + 2 j + 1]`; the even levels
-  of `x_0 σ` are the gates of `S = univ`, as in the preprint.
+1. **Sharper score identity**: `andreevSharpScore` and its closed form `andreevSharpScore_eq` and
+   sign margin `andreevSharpScore_margin`, proved via character sums over odd-parity forms in
+   `Foundations.BooleanAnalysis.OddForm`.
+2. **Exact `(5/16 + o(1)) n^2` circuit**: `andreevSharpCircuit b m` computes `andreev b m`
+   (`computes_andreevSharpCircuit`) with `N (N - 1) / 2 + b N (m + α) / 2 + 2 (N - 1) + 2 α b +
+   3 b m + ⌈b m / 2⌉` sign-coherent integer-weight bottom gates (`size_andreevSharpCircuit`,
+   `size_andreevSharpCircuit_of_balanced`, `isSignCoherent_andreevSharpBottomOp`) and explicit
+   polynomial weight bounds (`abs_weight_andreevSharpCircuit_le`).
+3. **Two address blocks**: `andreevTwoBlocksCircuit m` computes `andreev 2 m`
+   (`computes_andreevTwoBlocksCircuit`) with `4 ⌈m / 2⌉ + m` sign-coherent integer-weight bottom
+   gates (`size_andreevTwoBlocksCircuit`, `isSignCoherent_andreevTwoBlocksBottomOp`).
 
-Every bottom gate has integer weights and thresholds and gives each address bit weight `0` or
-`1`, constant on each block, so it is sign-coherent (`isSignCoherent_andreevSharpBottomOp`). The
-top weights and threshold are integers. With `n = 2 ^ b + b m`, the bottom weights and thresholds
-have absolute value at most `2 n`, the top weights on bottom gates at most `2 (n + 1) (n + 4)`,
-and the top weights on inputs at most `(2 n ^ 3 + 54 n (n + 1)) / 27`; only the weights
-`2 N (α ^ 2 - 1)` on the weight-one table addresses are of cubic order, and they are at most
-`O(n ^ 3 / b ^ 2)`.
+The mathematics is original, AI-assisted work under #4640, following C. Reitwiessner's unpublished
+draft *Depth-Two Threshold Circuits for Andreev's Function* (Theorem 5, Appendix A, and Remark
+"Two address blocks", not publicly accessible; correspondence is not verifiable by third parties).
 
-## Correspondence with the unpublished draft (not publicly verifiable)
+## Main definitions
 
-* Theorem 5, gate count `eq:bestcount`: `card_andreevSharpIndex`, `size_andreevSharpCircuit`.
-* Theorem 5, exact computation: `computes_andreevSharpCircuit`.
-* Theorem 5, size at exact balance: `size_andreevSharpCircuit_of_balanced`, the exact identity
-  `16 · size = 5 n² - 4 n log₂(n/2) + 48 n - 32 log₂(n/2) - 16`.
-* Theorem 5, `m = ⌊N / b⌋`: `size_andreevSharpCircuit_floor_le`,
-  `16 · size ≤ 5 (n + b)² + 52 (n + b) + 24` with `b ≤ log₂ n` (`le_log_two_andreev_length`).
-* Theorem 5, integer weights and sign coherence (Section 5): `andreevSharpCircuit_int_weights`,
-  `weight_andreevSharpBottomOp_blockVar`, `isSignCoherent_andreevSharpBottomOp`, and for the
-  circuit's program gates `isSignCoherent_inputWeight_andreevSharpCircuit`.
-* Theorem 5, weights polynomial in `n`, and the end of the proof in Appendix A (bottom
-  coefficients and thresholds `O(n)`, top coefficients `O(n ^ 3)`), with `n = 2 ^ b + b m`:
-  `abs_weight_andreevSharpBottomOp_le` and `abs_threshold_andreevSharpBottomOp_le` (`≤ 2 n`, also
-  as `abs_inputWeight_andreevSharpCircuit_le`); `abs_andreevSharpTopWeight_le`
-  (`≤ 2 (n + 1) (n + 4)` on bottom gates); `abs_andreevSharpTopInput_le`
-  (`27 |v| ≤ 2 n ^ 3 + 54 n (n + 1)` on inputs) and its sharper form
-  `sq_mul_abs_andreevSharpTopInput_le` (`27 b ^ 2 |v| ≤ 2 n ^ 3 + 54 b ^ 2 n (n + 1)`); and for
-  every weight and threshold of every gate of the circuit `abs_weight_andreevSharpCircuit_le` and
-  `abs_threshold_andreevSharpCircuit_le` (`27 |w| ≤ 2 n ^ 3 + 54 (n + 1) (n + 4)`). The constants
-  are derived here; the preprint gives only the orders.
+* `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpScore`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpAmp`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpMult`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpW`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpLoad`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpRange`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpKappa`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevRidge`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.blockParities`: sharper score ingredients.
+* `Cslib.Circuits.Boolean.WeightedThreshold.AndreevSharpIndex`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpCircuit`: `(5/16 + o(1)) n^2` circuit.
+* `Cslib.Circuits.Boolean.WeightedThreshold.AndreevTwoBlocksIndex`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevTwoBlocksCircuit`: two-blocks circuit.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpScore_eq`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.andreevSharpScore_margin`: closed form and margin.
+* `Cslib.Circuits.Boolean.WeightedThreshold.computes_andreevSharpCircuit`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.size_andreevSharpCircuit`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.size_andreevSharpCircuit_of_balanced`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.size_andreevSharpCircuit_floor_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.isSignCoherent_andreevSharpBottomOp`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.abs_weight_andreevSharpCircuit_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.abs_threshold_andreevSharpCircuit_le`:
+  exactness, gate count, sign coherence, and weight bounds for `andreevSharpCircuit`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.computes_andreevTwoBlocksCircuit`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.size_andreevTwoBlocksCircuit`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.isSignCoherent_andreevTwoBlocksBottomOp`:
+  exactness, gate count, and sign coherence for `andreevTwoBlocksCircuit`.
 
 ## References
 
 * [A. E. Andreev, *On a method for obtaining more than quadratic effective lower bounds for the
   complexity of π-schemes*][Andreev1987]
-* C. Reitwiessner, *Depth-Two Threshold Circuits for Andreev's Function* (unpublished draft, not
-  publicly accessible), Theorem 5 and Appendix A.
+* [cslib-frontier#4640](https://github.com/cslib-community/cslib-frontier/issues/4640):
+  original AI-assisted work, following C. Reitwiessner, *Depth-Two Threshold Circuits for
+  Andreev's Function* (unpublished draft, not publicly accessible), Theorem 5, Appendix A, and
+  Remark "Two address blocks".
 -/
+
+/-! ## The sharper score for Andreev's function -/
+
+@[expose] public section
+
+namespace Cslib.Circuits.Boolean.WeightedThreshold
+
+open BitString Finset
+
+/-! ### The sharper score -/
+
+section Score
+
+variable (b m : ℕ)
+
+/-- The amplification `α = ⌊(m - 1) / 2⌋` (with `α = 0` for `m = 0`). -/
+def andreevSharpAmp (m : ℕ) : ℕ :=
+  (m - 1) / 2
+
+/-- The table multiplier `μ_c`: `0` at the zero address, `1 + α` at weight-one addresses and `1`
+elsewhere. -/
+def andreevSharpMult (c : BitString b) : ℕ :=
+  if c = 0 then 0 else if IsSingle c then 1 + andreevSharpAmp m else 1
+
+/-- `W_S = ∑_{c : S · c odd} μ_c x_c`, the amplified count of table ones at odd addresses. -/
+def andreevSharpW (x : BitString b → Bool) (S : Finset (Fin b)) : ℕ :=
+  ∑ c, andreevSharpMult b m c * (x c).toNat * (parityOn S c).toNat
+
+/-- The global load `w = 2 ∑_c μ_c x_c + ∑_i s_i`, which equals `2 z + 2 α E + σ`. -/
+def andreevSharpLoad (x : BitString b → Bool) (s : Fin b → ℕ) : ℕ :=
+  2 * (∑ c, andreevSharpMult b m c * (x c).toNat) + ∑ i, s i
+
+/-- The range `R = 2 (2 ^ b - 1) + 2 α b + b m` of the load. -/
+def andreevSharpRange : ℕ :=
+  2 * (2 ^ b - 1) + 2 * andreevSharpAmp m * b + b * m
+
+/-- The coefficient shift `κ_S = -4 (2 α + 1) (b - 2 |S|)`. -/
+def andreevSharpKappa (S : Finset (Fin b)) : ℤ :=
+  -4 * (2 * andreevSharpAmp m + 1) * (b - 2 * #S)
+
+/-- The ridge function `r_κ(u) = -8 ⌈u / 2⌉ ^ 2 + κ ⌈u / 2⌉`. -/
+def andreevRidge (κ u : ℤ) : ℤ :=
+  -8 * ((u + 1) / 2) ^ 2 + κ * ((u + 1) / 2)
+
+/-- The parity vector of block counts. -/
+def blockParities (s : Fin b → ℕ) : BitString b :=
+  fun i => decide (s i % 2 = 1)
+
+variable {b} in
+/-- A truth-table bit as a real number. -/
+abbrev tableVal (x : BitString b → Bool) (c : BitString b) : ℝ :=
+  (x c).toNat
+
+/-- **The sharper score** (preprint, Appendix A, equation `eq:bestscore`): for table bits `x` and
+block counts `s`,
+`P = 2N + ∑_S r_S(2 W_S + t_S) + (N / 2)(w² + ∑ s_i²) + 4 N z - 2 N (α² + 1) E - 2 α N σ
+  + 2 N (1 + α) ∑_i x_{e_i} s_i - N (R + 4) x_0 [b = 0]`.
+The sum runs over all `S`; the empty set contributes `r(0) = 0`. -/
+noncomputable def andreevSharpScore (x : BitString b → Bool) (s : Fin b → ℕ) : ℝ :=
+  let N : ℝ := 2 ^ b
+  let α : ℝ := andreevSharpAmp m
+  2 * N + (∑ S, (andreevRidge (andreevSharpKappa b m S)
+      (2 * andreevSharpW b m x S + ∑ i ∈ S, s i) : ℝ)) +
+    N / 2 * ((andreevSharpLoad b m x s : ℝ) ^ 2 + ∑ i, (s i : ℝ) ^ 2) +
+    4 * N * (∑ c, if c = 0 then 0 else tableVal x c) -
+    2 * N * (α ^ 2 + 1) * (∑ i, tableVal x (Pi.single i true)) - 2 * α * N * (∑ i, (s i : ℝ)) +
+    2 * N * (1 + α) * (∑ i, tableVal x (Pi.single i true) * s i) -
+    N * (andreevSharpRange b m + 4) * tableVal x 0 *
+      (if blockParities b s = 0 then 1 else 0)
+
+end Score
+
+/-! ### Closed form of the score -/
+
+section ClosedForm
+
+variable {b m : ℕ}
+
+/-- `4 r_κ(u) = -8 G ^ 2 + 2 κ G` with `G = u + (u mod 2) = 2 ⌈u / 2⌉`. -/
+theorem four_mul_andreevRidge (κ : ℤ) (u : ℕ) :
+    4 * andreevRidge κ u = -8 * ((u + u % 2 : ℕ) : ℤ) ^ 2 + 2 * κ * (u + u % 2 : ℕ) := by
+  have h : ((u + u % 2 : ℕ) : ℤ) = 2 * (((u : ℤ) + 1) / 2) := by push_cast; omega
+  rw [h, andreevRidge]; ring
+
+/-- The parity of a block sum is the parity of the block parities. -/
+theorem sum_mod_two_eq_toNat_parityOn (s : Fin b → ℕ) (S : Finset (Fin b)) :
+    (∑ i ∈ S, s i) % 2 = (parityOn S (blockParities b s)).toNat := by
+  induction S using Finset.induction_on with
+  | empty => simp [parityOn]
+  | insert i S hi ih =>
+    rw [sum_insert hi, parityOn_insert hi, Nat.add_mod, ih]
+    simp only [blockParities]
+    rcases Nat.mod_two_eq_zero_or_one (s i) with h | h <;>
+      cases parityOn S (blockParities b s) <;> simp [h]
+
+/-- The real multiplier: `μ_c = [c ≠ 0] + α [c has weight one]`. -/
+theorem cast_andreevSharpMult (c : BitString b) :
+    (andreevSharpMult b m c : ℝ) =
+      (if c = 0 then 0 else 1) + andreevSharpAmp m * onSingles 1 c := by
+  rw [← ite_isSingle_eq_onSingles, andreevSharpMult]
+  rcases eq_or_ne c 0 with rfl | h0
+  · simp [not_isSingle_zero]
+  · by_cases hu : IsSingle c <;> simp [h0, hu]
+
+/-- The squared multiplier: `μ_c ^ 2 = [c ≠ 0] + (2 α + α ^ 2) [c has weight one]`, from
+`cast_andreevSharpMult` since both indicators are idempotent and the second implies the first. -/
+theorem cast_andreevSharpMult_sq (c : BitString b) :
+    (andreevSharpMult b m c : ℝ) ^ 2 =
+      (if c = 0 then 0 else 1) +
+        (2 * andreevSharpAmp m + andreevSharpAmp m ^ 2) * onSingles 1 c := by
+  rw [cast_andreevSharpMult, ← ite_isSingle_eq_onSingles]
+  rcases eq_or_ne c 0 with rfl | hz
+  · simp [not_isSingle_zero]
+  · by_cases hs : IsSingle c <;>
+      simp only [hz, hs, ↓reduceIte, mul_one, mul_zero, add_zero, one_pow]
+    ring
+
+@[simp]
+private theorem andreevSharpMult_single (i : Fin b) :
+    andreevSharpMult b m (Pi.single i true) = 1 + andreevSharpAmp m := by
+  have : IsSingle (Pi.single i true) := ⟨i, rfl⟩
+  simp [andreevSharpMult, this]
+
+private theorem tableVal_sq (x : BitString b → Bool) (c : BitString b) :
+    tableVal x c ^ 2 = tableVal x c := by
+  cases h : x c <;> simp [tableVal, h]
+
+/-- **Closed form of the sharper score** (preprint, Appendix A, equation `eq:bestclosed`, in a
+uniform shape): with `p` the block parities, `I₀ = [p = 0]` and `μ_p` the multiplier,
+`P = 2N + N w I₀ - N (1 - I₀) - 2 N μ_p x_p - N s̃_p + (2α + 1) N [p has weight one]
+  - N (R + 4) x_0 I₀`,
+where `s̃_p` is `s_i` if `p = e_i` and `0` otherwise. -/
+theorem andreevSharpScore_eq (x : BitString b → Bool) (s : Fin b → ℕ) :
+    andreevSharpScore b m x s =
+      2 * 2 ^ b + 2 ^ b * andreevSharpLoad b m x s *
+          (if blockParities b s = 0 then 1 else 0) -
+        2 ^ b * (1 - if blockParities b s = 0 then 1 else 0) -
+        2 * 2 ^ b * andreevSharpMult b m (blockParities b s) * tableVal x (blockParities b s) -
+        2 ^ b * onSingles (fun i => (s i : ℝ)) (blockParities b s) +
+        (2 * andreevSharpAmp m + 1) * 2 ^ b * onSingles 1 (blockParities b s) -
+        2 ^ b * (andreevSharpRange b m + 4) * tableVal x 0 *
+          (if blockParities b s = 0 then 1 else 0) := by
+  set p := blockParities b s with hp
+  set N : ℝ := 2 ^ b with hN
+  set α : ℝ := (andreevSharpAmp m : ℝ) with hα
+  set X := tableVal x with hX
+  set a : BitString b → ℝ := fun c => (andreevSharpMult b m c : ℝ) * X c with ha
+  set st : BitString b → ℝ := onSingles fun i => (s i : ℝ) with hst
+  set ε : BitString b → ℝ := onSingles 1 with hε
+  set δ : BitString b → ℝ := fun c => if c = p then 1 else 0 with hδ
+  set g : BitString b → ℝ := fun c => 2 * a c + st c + δ c with hg
+  set z : ℝ := ∑ c, if c = 0 then 0 else X c with hz
+  set E : ℝ := ∑ i, X (Pi.single i true) with hE
+  set σ : ℝ := ∑ i, (s i : ℝ) with hσ
+  set I0 : ℝ := if p = 0 then 1 else 0 with hI0
+  -- the per-set ridge terms as odd-parity forms
+  have hG (S : Finset (Fin b)) :
+      ((2 * andreevSharpW b m x S + ∑ i ∈ S, s i +
+        (2 * andreevSharpW b m x S + ∑ i ∈ S, s i) % 2 : ℕ) : ℝ) = oddForm g S := by
+    rw [Nat.mul_add_mod_self_left, sum_mod_two_eq_toNat_parityOn, ← hp]
+    have hW : (andreevSharpW b m x S : ℝ) = ∑ c, a c * (parityOn S c).toNat := by
+      simp only [andreevSharpW, ha, hX, tableVal, Nat.cast_sum, Nat.cast_mul]
+    have ht : ((∑ i ∈ S, s i : ℕ) : ℝ) = ∑ c, st c * (parityOn S c).toNat := by
+      simpa [hst, oddForm] using (oddForm_onSingles (fun i => (s i : ℝ)) S).symm
+    simp only [oddForm, hg, add_mul, sum_add_distrib, hδ, ite_mul, one_mul, zero_mul,
+      sum_ite_eq', mem_univ, ite_true]
+    push_cast
+    rw [hW, ← ht]
+    push_cast
+    simp only [mul_sum, mul_assoc]
+  have hcard (S : Finset (Fin b)) : (#S : ℝ) = oddForm ε S := by
+    simp [hε, oddForm_onSingles]
+  have hkappa (S : Finset (Fin b)) : (andreevSharpKappa b m S : ℝ) =
+      -4 * (2 * α + 1) * b + 8 * (2 * α + 1) * oddForm ε S := by
+    push_cast [andreevSharpKappa, ← hcard]; ring
+  have hridge : 4 * ∑ S, (andreevRidge (andreevSharpKappa b m S)
+      (2 * andreevSharpW b m x S + ∑ i ∈ S, s i) : ℝ) =
+      -2 * (4 * ∑ S, oddForm g S * oddForm g S) - 4 * (2 * α + 1) * b * (2 * ∑ S, oddForm g S) +
+        4 * (2 * α + 1) * (4 * ∑ S, oddForm ε S * oddForm g S) := by
+    simp only [mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
+    refine sum_congr rfl fun S _ => ?_
+    set u := 2 * andreevSharpW b m x S + ∑ i ∈ S, s i with hu'
+    have hu : (2 * (andreevSharpW b m x S : ℤ) + ((∑ i ∈ S, s i : ℕ) : ℤ)) = (u : ℤ) := by
+      push_cast [hu']; ring
+    have h4 := congrArg (Int.cast (R := ℝ)) (four_mul_andreevRidge (andreevSharpKappa b m S) u)
+    simp only [Int.cast_mul, Int.cast_add, Int.cast_pow, Int.cast_neg, Int.cast_ofNat,
+      Int.cast_natCast] at h4
+    rw [hu, h4, hG S, hkappa]; ring
+  rw [two_mul_sum_oddForm, four_mul_sum_oddForm_mul_oddForm,
+    four_mul_sum_oddForm_mul_oddForm] at hridge
+  simp only [Fintype.card_fin] at hridge
+  -- basic inner products
+  have ha0 : a 0 = 0 := by simp [ha, andreevSharpMult]
+  have hst0 : st 0 = 0 := onSingles_zero _
+  have hε0 : ε 0 = 0 := onSingles_zero _
+  have hδ0 : δ 0 = I0 := by simp only [hδ, hI0, eq_comm]
+  have weighted_sum (κ : ℝ) :
+      (∑ c, ((if c = 0 then 0 else 1) + κ * ε c) * X c) = z + κ * E := by
+    simp only [hε, add_mul, sum_add_distrib, ite_mul, zero_mul, one_mul,
+      mul_assoc, ← mul_sum, sum_onSingles_mul, Pi.one_apply, hz, hE]
+  have hsa : ∑ c, a c = z + α * E := by
+    simpa only [ha, cast_andreevSharpMult, hα, hε] using weighted_sum α
+  have hsaa : ∑ c, a c * a c = z + (2 * α + α ^ 2) * E := by
+    simpa only [ha, ← sq, mul_pow, hX, tableVal_sq, cast_andreevSharpMult_sq, hα, hε]
+      using weighted_sum (2 * α + α ^ 2)
+  have hsast : ∑ c, a c * st c = (1 + α) * ∑ i, X (Pi.single i true) * s i := by
+    simp_rw [hst, mul_comm (a _), sum_onSingles_mul, ha, andreevSharpMult_single]
+    sum_ring [Nat.cast_add, Nat.cast_one]
+  have hsum_δ (F : BitString b → ℝ) : ∑ c, F c * δ c = F p := by
+    simp [hδ]
+  have hsst : ∑ c, st c = σ := by
+    simpa [hst, hσ] using sum_onSingles_mul (fun i => (s i : ℝ)) fun _ => 1
+  have hsstst : ∑ c, st c * st c = ∑ i, (s i : ℝ) ^ 2 := by
+    simp [hst, sum_onSingles_mul, sq]
+  have hsδ : ∑ c, δ c = 1 := by simp [hδ]
+  have hsε : ∑ c, ε c = b := by
+    simpa [hε] using sum_onSingles_mul (1 : Fin b → ℝ) fun _ => 1
+  have hsεa : ∑ c, ε c * a c = (1 + α) * E := by
+    simp [hε, sum_onSingles_mul, ha, hE, mul_sum, hα]
+  have hsεst : ∑ c, ε c * st c = σ := by simp [hε, sum_onSingles_mul, hst, hσ]
+  have hsg : ∑ c, g c = 2 * (z + α * E) + σ + 1 := by
+    simp only [hg, sum_add_distrib, ← mul_sum, hsa, hsst, hsδ]
+  have hg0 : g 0 = I0 := by simp only [hg, ha0, hst0, hδ0]; ring
+  have hsgg : ∑ c, g c * g c = 4 * (z + (2 * α + α ^ 2) * E) + ∑ i, (s i : ℝ) ^ 2 + 1 +
+      4 * ((1 + α) * ∑ i, X (Pi.single i true) * s i) + 4 * a p + 2 * st p := by
+    have hδδ : ∑ c, δ c * δ c = 1 := by rw [hsum_δ]; simp [hδ]
+    rw [← hsaa, ← hsstst, ← hsast, ← hδδ, ← hsum_δ a, ← hsum_δ st]
+    sum_ring [hg, mul_add, add_mul]
+  have hsεg : ∑ c, ε c * g c = 2 * ((1 + α) * E) + σ + ε p := by
+    rw [← hsεa, ← hsεst, ← hsum_δ ε]
+    sum_ring [hg, mul_add]
+  rw [hsg, hg0, hsgg, hsε, hε0, hsεg] at hridge
+  -- the load
+  have hload : (andreevSharpLoad b m x s : ℝ) = 2 * (z + α * E) + σ := by
+    simp [andreevSharpLoad, ← hsa, ha, hX, hσ]
+  -- assemble
+  rw [mul_comm] at hridge
+  rw [andreevSharpScore, eq_div_of_mul_eq four_ne_zero hridge, hload]
+  simp only [← hN, ← hα, ← hσ, ← hp, ha, hI0]
+  split_ifs <;> ring
+
+/-- The load is at most the range: `w ≤ R`. -/
+theorem andreevSharpLoad_le (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
+    andreevSharpLoad b m x s ≤ andreevSharpRange b m := by
+  have hμ : ∑ c, andreevSharpMult b m c * (x c).toNat ≤ ∑ c, andreevSharpMult b m c :=
+    sum_le_sum fun c _ => by cases x c <;> simp
+  have hμN : ∑ c, andreevSharpMult b m c = (2 ^ b - 1) + andreevSharpAmp m * b := by
+    suffices ((∑ c, andreevSharpMult b m c : ℕ) : ℝ) =
+        (((2 ^ b - 1) + andreevSharpAmp m * b : ℕ) : ℝ) from mod_cast this
+    have h1 : (∑ c : BitString b, onSingles (1 : Fin b → ℝ) c) = b := by
+      simpa using sum_onSingles_mul (1 : Fin b → ℝ) fun _ => 1
+    have h0 (c : BitString b) : (if c = 0 then (0 : ℝ) else 1) = 1 - if c = 0 then 1 else 0 := by
+      split_ifs <;> norm_num
+    push_cast [Nat.cast_sub Nat.one_le_two_pow]
+    simp [cast_andreevSharpMult, sum_add_distrib, ← mul_sum, h1, h0, sum_sub_distrib]
+  have hσ : ∑ i, s i ≤ b * m := (sum_le_sum fun i _ => hs i).trans (by simp)
+  rw [andreevSharpLoad, andreevSharpRange]
+  linarith [hμ.trans hμN.le]
+
+/-- The real load is `2 (z + α E) + σ`. -/
+theorem cast_andreevSharpLoad (x : BitString b → Bool) (s : Fin b → ℕ) :
+    (andreevSharpLoad b m x s : ℝ) = 2 * ((∑ c, if c = 0 then 0 else tableVal x c) +
+      andreevSharpAmp m * ∑ i, tableVal x (Pi.single i true)) + ∑ i, (s i : ℝ) := by
+  push_cast [andreevSharpLoad]
+  simp only [cast_andreevSharpMult, add_mul, sum_add_distrib, ite_mul, zero_mul, one_mul,
+    mul_assoc, ← mul_sum, sum_onSingles_mul, Pi.one_apply]
+
+/-- **The score has margin `N`** (preprint, Appendix A): if every block count is at most `m`,
+the score is at least `2 ^ b` when the selected table bit is `false` and at most `-2 ^ b` when it
+is `true`. -/
+theorem andreevSharpScore_margin (x : BitString b → Bool) (s : Fin b → ℕ)
+    (hs : ∀ i, s i ≤ m) :
+    (x (blockParities b s) = false → (2 : ℝ) ^ b ≤ andreevSharpScore b m x s) ∧
+      (x (blockParities b s) = true → andreevSharpScore b m x s ≤ -(2 : ℝ) ^ b) := by
+  rw [andreevSharpScore_eq]
+  set p := blockParities b s with hp
+  have hN : (0 : ℝ) < 2 ^ b := by positivity
+  by_cases hp0 : p = 0
+  · have hw := andreevSharpLoad_le x s hs
+    have hw0 : (0 : ℝ) ≤ andreevSharpLoad b m x s := Nat.cast_nonneg _
+    simp only [hp0, ↓reduceIte, onSingles_zero, andreevSharpMult, mul_one, sub_self, mul_zero,
+      Nat.cast_zero, sub_zero, add_zero]
+    constructor <;> intro hx <;> simp only [tableVal, hx, Bool.toNat_false, Bool.toNat_true,
+      Nat.cast_zero, Nat.cast_one, mul_zero, mul_one, sub_zero] <;> cast_nlinarith [hw]
+  · simp only [hp0, ↓reduceIte, mul_zero, sub_zero, add_zero]
+    by_cases hu : IsSingle p
+    · obtain ⟨i, hi⟩ := hu
+      have hsi : s i % 2 = 1 := by simpa [hp, blockParities] using congrFun hi i
+      have hsim := hs i
+      have hα : s i ≤ 2 * andreevSharpAmp m + 1 := by simp only [andreevSharpAmp]; omega
+      rw [hi, onSingles_single, onSingles_single, andreevSharpMult_single]
+      push_cast
+      have h1 := mul_le_mul_of_nonneg_left
+        (mod_cast hα : (s i : ℝ) ≤ 2 * andreevSharpAmp m + 1) hN.le
+      have h2 := mul_le_mul_of_nonneg_left (mod_cast (show 1 ≤ s i by omega) : (1 : ℝ) ≤ s i) hN.le
+      constructor <;> intro hx <;> simp only [tableVal, hx, Bool.toNat_false,
+        Bool.toNat_true, Nat.cast_zero, Nat.cast_one, mul_zero, mul_one, sub_zero,
+        Pi.one_apply] <;> nlinarith
+    · simp only [onSingles_of_not_isSingle _ hu, andreevSharpMult, hp0, hu, ↓reduceIte,
+        Nat.cast_one]
+      constructor <;> intro hx <;> simp only [tableVal, hx, Bool.toNat_false, Bool.toNat_true,
+        Nat.cast_zero, Nat.cast_one, mul_zero, mul_one, sub_zero] <;> nlinarith
+
+end ClosedForm
+
+end Cslib.Circuits.Boolean.WeightedThreshold
+
+end
+
+/-! ## Exact `(5/16 + o(1)) n^2` depth-two threshold circuits -/
 
 @[expose] public section
 
@@ -1225,3 +1537,236 @@ theorem size_andreevSharpCircuit_floor_le {b : ℕ} (hb : 1 ≤ b) :
 end Corollaries
 
 end Cslib.Circuits.Boolean.WeightedThreshold
+
+end
+
+/-! ## Exact depth-two threshold circuit for two address blocks -/
+
+@[expose] public section
+
+namespace Cslib.Circuits.Boolean.WeightedThreshold
+
+open BitString Finset
+
+/-! ### Staircases with even thresholds -/
+
+/-- **Even staircase**: `∑_{j < L} [2 (j + 1) ≤ t] = ⌊t / 2⌋` for `0 ≤ t` and `⌊t / 2⌋ ≤ L`. -/
+theorem sum_decide_two_mul_succ_le {t : ℤ} {L : ℕ} (h0 : 0 ≤ t) (h : t / 2 ≤ L) :
+    ∑ j : Fin L, ((decide (2 * ((j : ℤ) + 1) ≤ t)).toNat : ℤ) = t / 2 := by
+  obtain ⟨t, rfl⟩ := Int.eq_ofNat_of_zero_le h0
+  have hq : t / 2 ≤ L := by omega
+  rw [show (t : ℤ) / 2 = ((t / 2 : ℕ) : ℤ) by omega, ← sum_decide_succ_le hq]
+  exact sum_congr rfl fun j _ =>
+    congrArg Nat.cast (congrArg Bool.toNat (decide_eq_decide.mpr (by omega)))
+
+/-! ### The bottom gates -/
+
+section Gates
+
+variable (m : ℕ)
+
+/-- Index type of the bottom gates: `(i, r, j)` for the block staircases
+`[s_i + x_{andreevTwoBlocksAddr i r} ≥ 2 (j + 1)]`, `j < ⌈m / 2⌉`, and `j < m` for the sum
+staircase `[s₀ + s₁ + x_0 ≥ 2 (j + 1)]`. -/
+abbrev AndreevTwoBlocksIndex : Type :=
+  (Fin 2 × Bool × Fin ((m + 1) / 2)) ⊕ Fin m
+
+/-- The table address read by the block staircase `(i, r)`: the zero address for `r = false`, the
+unit address of the other block for `r = true`. -/
+def andreevTwoBlocksAddr (i : Fin 2) (r : Bool) : BitString 2 :=
+  if r then Pi.single i.rev true else 0
+
+variable {m}
+
+/-- Table coefficients of the bottom gates. -/
+def andreevTwoBlocksTable : AndreevTwoBlocksIndex m → BitString 2 → ℤ
+  | .inl (i, r, _) => fun c => if c = andreevTwoBlocksAddr i r then 1 else 0
+  | .inr _ => fun c => if c = 0 then 1 else 0
+
+/-- Block coefficients of the bottom gates; all lie in `{0, 1}`. -/
+def andreevTwoBlocksBlock : AndreevTwoBlocksIndex m → Fin 2 → ℤ
+  | .inl (i, _, _) => fun l => if l = i then 1 else 0
+  | .inr _ => 1
+
+/-- Thresholds of the bottom gates. -/
+def andreevTwoBlocksThreshold : AndreevTwoBlocksIndex m → ℤ
+  | .inl (_, _, j) => 2 * ((j : ℤ) + 1)
+  | .inr j => 2 * ((j : ℤ) + 1)
+
+/-- Top weights on the bottom gates. -/
+def andreevTwoBlocksTopWeight : AndreevTwoBlocksIndex m → ℤ
+  | .inl (_, r, _) => if r then -4 else -8
+  | .inr _ => -8
+
+/-- Top table coefficients: `16 x_0 + 4 x_{e₀} + 3 x_{e₁} + 2 x_𝟙`. -/
+def andreevTwoBlocksTopTable (c : BitString 2) : ℤ :=
+  (if c = 0 then 16 else 0) + (if c = Pi.single 0 true then 4 else 0) +
+    (if c = Pi.single 1 true then 3 else 0) + if c = (fun _ => true) then 2 else 0
+
+variable (m) in
+/-- The weighted sum read by the top gate, for table bits `x` and block counts `s`. -/
+def andreevTwoBlocksTopSum (x : BitString 2 → Bool) (s : Fin 2 → ℕ) : ℤ :=
+  ∑ idx : AndreevTwoBlocksIndex m, andreevTwoBlocksTopWeight idx *
+      (decide (andreevTwoBlocksThreshold idx ≤ ∑ c, andreevTwoBlocksTable idx c * (x c).toNat +
+        ∑ l, andreevTwoBlocksBlock idx l * s l)).toNat +
+    (∑ c, andreevTwoBlocksTopTable c * (x c).toNat + ∑ l, 10 * (s l : ℤ))
+
+end Gates
+
+/-! ### The top sum depends on the counts only through their parities -/
+
+section TopSum
+
+variable {m : ℕ}
+
+/-- **Closed form of the top sum**: on counts at most `m`, every staircase contributes
+`⌊(s + y) / 2⌋`. -/
+theorem andreevTwoBlocksTopSum_eq (x : BitString 2 → Bool) (s : Fin 2 → ℕ)
+    (hs : ∀ i, s i ≤ m) :
+    andreevTwoBlocksTopSum m x s =
+      -8 * ((((x 0).toNat : ℤ) + s 0) / 2) - 4 * ((((x (Pi.single 1 true)).toNat : ℤ) + s 0) / 2)
+        - 8 * ((((x 0).toNat : ℤ) + s 1) / 2) -
+        4 * ((((x (Pi.single 0 true)).toNat : ℤ) + s 1) / 2) -
+        8 * ((((x 0).toNat : ℤ) + (s 0 + s 1)) / 2) + 16 * (x 0).toNat +
+        4 * (x (Pi.single 0 true)).toNat + 3 * (x (Pi.single 1 true)).toNat +
+        2 * (x fun _ => true).toNat + 10 * s 0 + 10 * s 1 := by
+  have hblock (c : BitString 2) (i : Fin 2) :
+      ∑ j : Fin ((m + 1) / 2), ((decide (2 * ((j : ℤ) + 1) ≤ ((x c).toNat : ℤ) + s i)).toNat : ℤ) =
+        (((x c).toNat : ℤ) + s i) / 2 :=
+    sum_decide_two_mul_succ_le (by positivity)
+      (by have := hs i; have := Bool.toNat_le (x c); omega)
+  have hsum : ∑ j : Fin m,
+      ((decide (2 * ((j : ℤ) + 1) ≤ ((x 0).toNat : ℤ) + (s 0 + s 1))).toNat : ℤ) =
+        (((x 0).toNat : ℤ) + (s 0 + s 1)) / 2 :=
+    sum_decide_two_mul_succ_le (by positivity)
+      (by have := hs 0; have := hs 1; have := Bool.toNat_le (x 0); omega)
+  simp only [andreevTwoBlocksTopSum, Fintype.sum_sum_type, Fintype.sum_prod_type, Fin.sum_univ_two,
+    Fintype.sum_bool, andreevTwoBlocksTopWeight, andreevTwoBlocksThreshold, andreevTwoBlocksTable,
+    andreevTwoBlocksBlock, andreevTwoBlocksTopTable, andreevTwoBlocksAddr, ite_mul, one_mul,
+    zero_mul, sum_ite_eq', mem_univ, ite_true, Fin.isValue,
+    ← mul_sum, add_mul, sum_add_distrib, Pi.one_apply]
+  simp only [show (Fin.rev 0 : Fin 2) = 1 from rfl, show (Fin.rev 1 : Fin 2) = 0 from rfl,
+    Bool.false_eq_true, ite_false, one_ne_zero, zero_ne_one, add_zero, zero_add, ← mul_sum,
+    hblock, hsum]
+  ring
+
+/-- **The finite check**: on counts at most `m`, the top sum is at least `13` exactly when the table
+bit at the parities of the counts is `1`. -/
+theorem thirteen_le_andreevTwoBlocksTopSum_iff (x : BitString 2 → Bool) (s : Fin 2 → ℕ)
+    (hs : ∀ i, s i ≤ m) :
+    13 ≤ andreevTwoBlocksTopSum m x s ↔ x (blockParities 2 s) = true := by
+  rw [andreevTwoBlocksTopSum_eq x s hs]
+  have h0 := Bool.toNat_le (x 0)
+  have h1 := Bool.toNat_le (x (Pi.single 0 true))
+  have h2 := Bool.toNat_le (x (Pi.single 1 true))
+  have h3 := Bool.toNat_le (x fun _ => true)
+  rcases Nat.mod_two_eq_zero_or_one (s 0) with p0 | p0 <;>
+    rcases Nat.mod_two_eq_zero_or_one (s 1) with p1 | p1
+  · rw [show blockParities 2 s = 0 by
+      funext l; fin_cases l <;> simp [blockParities, p0, p1, Bool.zero_eq_false]]
+    cases x 0 <;> simp <;> omega
+  · rw [show blockParities 2 s = Pi.single 1 true by
+      funext l; fin_cases l <;> simp [blockParities, p0, p1, Bool.zero_eq_false]]
+    cases x (Pi.single 1 true) <;> simp <;> omega
+  · rw [show blockParities 2 s = Pi.single 0 true by
+      funext l; fin_cases l <;> simp [blockParities, p0, p1, Bool.zero_eq_false]]
+    cases x (Pi.single 0 true) <;> simp <;> omega
+  · rw [show blockParities 2 s = fun _ => true by
+      funext l; fin_cases l <;> simp [blockParities, p0, p1]]
+    cases x (fun _ => true) <;> simp <;> omega
+
+end TopSum
+
+/-! ### The explicit circuit -/
+
+section Circuit
+
+variable (m : ℕ)
+
+/-- The bottom gate with index `idx`: integer weights `andreevFormWeight` on all inputs and an
+integer threshold. -/
+noncomputable abbrev andreevTwoBlocksBottomOp (idx : AndreevTwoBlocksIndex m) : Op :=
+  ⟨2 ^ 2 + 2 * m,
+    fun i => (andreevFormWeight 2 m (andreevTwoBlocksTable idx) (andreevTwoBlocksBlock idx) i : ℝ),
+    (andreevTwoBlocksThreshold idx : ℝ)⟩
+
+/-- **The depth-two circuit for two address blocks** (draft remark "Two address blocks", part
+(b)): the bottom gates `AndreevTwoBlocksIndex m` and a top gate reading them and the inputs, with
+threshold `13`. -/
+noncomputable def andreevTwoBlocksCircuit : Circuit signature (2 ^ 2 + 2 * m) 1 :=
+  depthTwoInputs (fun j => andreevTwoBlocksBottomOp m ((Fintype.equivFin _).symm j)) (fun _ => id)
+    (fun j => (andreevTwoBlocksTopWeight ((Fintype.equivFin _).symm j) : ℝ))
+    (fun i => (andreevFormWeight 2 m andreevTwoBlocksTopTable (fun _ => 10) i : ℝ)) 13
+
+variable {m}
+
+/-- The circuit compares `13` with the top sum on the table bits and block counts. -/
+theorem eval_andreevTwoBlocksCircuit (w : BitString (2 ^ 2 + 2 * m)) (o : Fin 1) :
+    (andreevTwoBlocksCircuit m).eval interpretation w o =
+      decide (13 ≤ andreevTwoBlocksTopSum m (andreevTable 2 m w) (andreevBlockCount 2 m w)) := by
+  rw [andreevTwoBlocksCircuit, eval_depthTwoInputs]
+  simp only [interpretation_andreevFormWeight]
+  have h := sum_andreevFormWeight_mul andreevTwoBlocksTopTable (fun _ => 10) w
+  have h' := congrArg (fun z : ℤ => (z : ℝ)) h
+  refine decide_eq_decide.mpr ?_
+  rw [← @Int.cast_le ℝ, andreevTwoBlocksTopSum,
+    ← (Fintype.equivFin (AndreevTwoBlocksIndex m)).symm.sum_comp]
+  push_cast at h' ⊢
+  rw [← h']
+
+/-- **`andreevTwoBlocksCircuit m` computes Andreev's function** with two address blocks on every
+input. -/
+theorem computes_andreevTwoBlocksCircuit (m : ℕ) :
+    (andreevTwoBlocksCircuit m).Computes interpretation (single (andreev 2 m)) := by
+  intro w
+  funext o
+  rw [eval_andreevTwoBlocksCircuit, single_apply, andreev_eq_andreevTable, Bool.eq_iff_iff,
+    decide_eq_true_iff]
+  exact thirteen_le_andreevTwoBlocksTopSum_iff _ _ (andreevBlockCount_le w)
+
+/-- The circuit has depth at most `2`. -/
+theorem depth_andreevTwoBlocksCircuit_le (m : ℕ) : (andreevTwoBlocksCircuit m).depth ≤ 2 :=
+  depth_depthTwoInputs_le ..
+
+/-- **Exact gate count**: `4 ⌈m / 2⌉ + m` bottom gates. -/
+theorem card_andreevTwoBlocksIndex (m : ℕ) :
+    Fintype.card (AndreevTwoBlocksIndex m) = 4 * ((m + 1) / 2) + m := by
+  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]; ring
+
+/-- **Size of the circuit**: `4 ⌈m / 2⌉ + m` bottom gates and one top gate. -/
+theorem size_andreevTwoBlocksCircuit (m : ℕ) :
+    (andreevTwoBlocksCircuit m).size = 4 * ((m + 1) / 2) + m + 1 := by
+  rw [andreevTwoBlocksCircuit, size_depthTwoInputs, card_andreevTwoBlocksIndex]
+
+end Circuit
+
+/-! ### Weights -/
+
+section Weights
+
+variable {m : ℕ}
+
+/-- Every block coefficient of a bottom gate is `0` or `1`. -/
+theorem andreevTwoBlocksBlock_eq_zero_or_one (idx : AndreevTwoBlocksIndex m) (l : Fin 2) :
+    andreevTwoBlocksBlock idx l = 0 ∨ andreevTwoBlocksBlock idx l = 1 := by
+  rcases idx with ⟨i, _, _⟩ | _ <;> simp only [andreevTwoBlocksBlock] <;> (try split_ifs) <;> simp
+
+/-- **Block-symmetric bottom gates**: a bottom gate gives every bit of block `l` the same weight
+`andreevTwoBlocksBlock idx l ∈ {0, 1}`, so it sees the block only through its count. -/
+theorem weight_andreevTwoBlocksBottomOp_blockVar (idx : AndreevTwoBlocksIndex m) (l : Fin 2)
+    (t : Fin m) :
+    (andreevTwoBlocksBottomOp m idx).weight (andreevBlockVar 2 m l t) =
+      andreevTwoBlocksBlock idx l := by
+  simp only [andreevFormWeight_blockVar]
+
+/-- **Every bottom gate is sign-coherent** for Andreev's blocks. -/
+theorem isSignCoherent_andreevTwoBlocksBottomOp (idx : AndreevTwoBlocksIndex m) :
+    IsSignCoherent (andreevBlockVar 2 m) (argWeight (andreevTwoBlocksBottomOp m idx) id) := by
+  rw [argWeight_id]
+  exact isSignCoherent_andreevFormWeight _ _ (andreevTwoBlocksBlock_eq_zero_or_one idx)
+
+end Weights
+
+end Cslib.Circuits.Boolean.WeightedThreshold
+
+end

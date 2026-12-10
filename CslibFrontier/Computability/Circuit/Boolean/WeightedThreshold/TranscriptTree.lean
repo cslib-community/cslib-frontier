@@ -8,75 +8,236 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
-import CslibFrontier.Computability.DecisionTree.Observations
 public import CslibFrontier.Computability.DecisionTree.Separable
+import CslibFrontier.Computability.DecisionTree.Observations
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Finset.Max
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
-# Threshold transcript trees and native scalar stages
+# Gate activity, attainable threshold transcripts, transcript trees, and native scalar stages
 
-A native weighted threshold program has a decision tree whose queries are native threshold
-lines reading only original inputs. It computes any output determined by the restricted
-transcript, has depth at most the number of input-reading gates, and has at most as many leaves
-as attained transcripts. Only nonempty answer branches are constructed.
+The number of attainable input-reading transcripts is bounded by a Hamming ball at the worst-case
+input-reading activity (or worst-case Hamming distance from any fixed baseline activation pattern),
+with matching bounds across all gates.
 
-The same tree gives a separable comparison tree for every split of the input coordinates by
-relabeling its queries. This preserves its exact structural depth and leaf count. All threshold
-comparisons retain the convention that equality returns `true`.
-
-The circuit-to-tree construction is semantic and noncomputable; no efficient compiler is asserted.
-
-In the other direction, `ScalarStage.append` emits a native adaptive scalar stage: one input-free
-indicator per supplied history pattern followed by one scalar query. A unique matching pattern
-selects its threshold; no match selects a baseline that can pad a terminated path with `false`.
-Earlier gate values and input coefficients are preserved. The helpers add no input-reading gates,
-and the query adds exactly one when its direct input vector is nonzero. With zero direct vector,
-zero selected thresholds and baseline one, the same stage recognizes whether any supplied pattern
-matches. These are stage-local results, not yet a whole-tree compiler or its global size/activity
-bound.
+In addition, every native weighted threshold program admits a decision tree of native input-only
+threshold queries (and, across any coordinate split, a separable comparison tree) of depth at most
+`|inputGates p|` and leaf count at most `#(attainableTranscripts p)`. Conversely,
+`ScalarStage.append` emits a native adaptive scalar stage with indicator helpers and one scalar
+query.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.WeightedThreshold.gateQuery`: a native input-only threshold line,
-  with fixed earlier gate contributions absorbed into its threshold.
-* `Cslib.Circuits.Boolean.WeightedThreshold.inputOfSplit`: assemble the two sides of an input.
-* `Cslib.Circuits.Boolean.WeightedThreshold.lineComparison`: express an input-only threshold
-  line as a separable comparison across a coordinate split.
-* `Cslib.Circuits.Boolean.WeightedThreshold.gateComparison`: express a gate query with fixed earlier
-  gate values as a separable comparison across a coordinate split.
+* `Cslib.Circuits.Boolean.WeightedThreshold.attainableTranscripts`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.inputActivity`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.gateActivity`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.inputActivityFrom`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.gateActivityFrom`: realized transcripts and activities.
+* `Cslib.Circuits.Boolean.WeightedThreshold.gateQuery`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.inputOfSplit`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.lineComparison`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.gateComparison`: native queries and separable
+  comparisons.
 * `Cslib.Circuits.Boolean.WeightedThreshold.ScalarStage.prefixLine`, `.prefixBank`, `.queryLine`,
-  `.append`: native prefix indicators, their bank, a scalar query, and an adaptive stage.
+  `.append`: native prefix indicators, their bank, scalar query, and adaptive stage.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.WeightedThreshold.card_attainableTranscripts_le_sum_choose`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.card_attainableTranscripts_le_sum_choose_gateActivity`,
+  `WeightedThreshold.card_attainableTranscripts_le_sum_choose_inputActivityFrom`,
+  `WeightedThreshold.card_attainableTranscripts_le_sum_choose_gateActivityFrom`:
+  exact Hamming-ball bounds for attainable transcripts.
 * `Cslib.Circuits.Boolean.WeightedThreshold.gateComparison_eval_eq`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.gateQuery_eval_eq`: earlier gate values suffice to
-  evaluate comparisons and queries.
-* `Cslib.Circuits.Boolean.WeightedThreshold.exists_linear_transcript_tree`: a transcript
-  determines a tree of native linear threshold queries, independent of any coordinate split.
-* `Cslib.Circuits.Boolean.WeightedThreshold.exists_transcript_tree`: the corresponding
-  separable comparison tree for any split.
-* `Cslib.Circuits.Boolean.WeightedThreshold.exists_gate_readout_tree`: every fixed readout of
-  the complete gate valuation is covered.
-* `Cslib.Circuits.Boolean.WeightedThreshold.exists_circuit_tree`: designated gate outputs are
-  computed simultaneously.
+  `Cslib.Circuits.Boolean.WeightedThreshold.gateQuery_eval_eq`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.exists_linear_transcript_tree`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.exists_transcript_tree`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.exists_gate_readout_tree`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.exists_circuit_tree`: transcript decision trees.
 * `Cslib.Circuits.Boolean.WeightedThreshold.ScalarStage.prefixLine_eval`, `.eval_append_last`,
-  `.eval_append_of_match`, `.eval_append_of_no_match`: indicator, selection and padding semantics.
-* `Cslib.Circuits.Boolean.WeightedThreshold.ScalarStage.eval_append_readout`: the same constructor
-  realizes the OR of its supplied pattern indicators without reading original inputs.
-* `Cslib.Circuits.Boolean.WeightedThreshold.ScalarStage.eval_append_castSucc`,
-  `.inputWeight_append_castSucc`, `.inputWeight_append_flag`, `.inputWeight_append_last`,
-  `.card_inputGates_append`: preservation and exact direct-input cost of an emitted stage.
+  `.eval_append_of_match`, `.eval_append_of_no_match`, `.eval_append_readout`,
+  `.eval_append_castSucc`, `.inputWeight_append_castSucc`, `.inputWeight_append_flag`,
+  `.inputWeight_append_last`, `.card_inputGates_append`: native scalar-stage semantics and cost.
 
 ## References
 
-* [*Threshold Circuits as Decision Trees and Finite-State Programs*, Lemma 3.1 and the
-  stage construction in the proof of Theorem 4.1][ThresholdCircuitRepresentations2026]
+* [*Threshold Circuits as Decision Trees and Finite-State Programs*, Lemma 3.1, Theorem 3.2,
+  Section 3.1, and the stage construction in Theorem 4.1][ThresholdCircuitRepresentations2026]
 -/
+
+/-! ## Activity and attainable threshold transcripts -/
+
+@[expose] public section
+
+namespace Cslib.Circuits.Boolean.WeightedThreshold
+
+open Finset BitString
+
+variable {n g : ℕ}
+
+/-- The restricted activation transcripts realized by Boolean inputs. -/
+noncomputable def attainableTranscripts (p : Program signature n g) :
+    Finset (inputGates p → Bool) :=
+  univ.image (transcript p)
+
+/-- The maximum number of active input-reading gates on one input. -/
+noncomputable def inputActivity (p : Program signature n g) : ℕ :=
+  univ.sup fun x => weight (transcript p x)
+
+/-- The maximum number of active gates on one input, including gates without direct inputs. -/
+noncomputable def gateActivity (p : Program signature n g) : ℕ :=
+  univ.sup fun x => weight (p.eval interpretation x)
+
+/-- The maximum Hamming distance of the restricted activation transcript from a fixed baseline
+pattern `v`. -/
+noncomputable def inputActivityFrom (p : Program signature n g)
+    (v : inputGates p → Bool) : ℕ :=
+  univ.sup fun x => hammingDist (transcript p x) v
+
+/-- The maximum Hamming distance of the full gate valuation from a fixed baseline pattern `v`. -/
+noncomputable def gateActivityFrom (p : Program signature n g) (v : Fin g → Bool) : ℕ :=
+  univ.sup fun x => hammingDist (p.eval interpretation x) v
+
+/-- A pattern belongs to `attainableTranscripts p` if and only if it is the restricted transcript
+of some input `x`. -/
+@[simp]
+theorem mem_attainableTranscripts (p : Program signature n g) (z : inputGates p → Bool) :
+    z ∈ attainableTranscripts p ↔ ∃ x, transcript p x = z := by
+  classical
+  simp [attainableTranscripts]
+
+/-- An activity bound is exactly a uniform bound on the weight of the restricted transcripts. -/
+theorem inputActivity_le_iff (p : Program signature n g) {e : ℕ} :
+    inputActivity p ≤ e ↔ ∀ x, weight (transcript p x) ≤ e := by
+  simp [inputActivity, Finset.sup_le_iff]
+
+/-- A bound on total activity is exactly a uniform bound on complete gate valuations. -/
+theorem gateActivity_le_iff (p : Program signature n g) {e : ℕ} :
+    gateActivity p ≤ e ↔ ∀ x, weight (p.eval interpretation x) ≤ e := by
+  simp [gateActivity, Finset.sup_le_iff]
+
+/-- A shifted-baseline input-reading activity bound is a uniform Hamming-distance bound on
+restricted transcripts. -/
+theorem inputActivityFrom_le_iff (p : Program signature n g) (v : inputGates p → Bool) {e : ℕ} :
+    inputActivityFrom p v ≤ e ↔ ∀ x, hammingDist (transcript p x) v ≤ e := by
+  simp [inputActivityFrom, Finset.sup_le_iff]
+
+/-- A shifted-baseline total activity bound is a uniform Hamming-distance bound on complete gate
+valuations. -/
+theorem gateActivityFrom_le_iff (p : Program signature n g) (v : Fin g → Bool) {e : ℕ} :
+    gateActivityFrom p v ≤ e ↔ ∀ x, hammingDist (p.eval interpretation x) v ≤ e := by
+  simp [gateActivityFrom, Finset.sup_le_iff]
+
+/-- At the all-false baseline, shifted-baseline input-reading activity equals `inputActivity`. -/
+@[simp]
+theorem inputActivityFrom_zero (p : Program signature n g) :
+    inputActivityFrom p 0 = inputActivity p := by
+  simp only [inputActivityFrom, inputActivity, hammingDist_eq_weight_add, add_zero]
+
+/-- At the all-false baseline, shifted-baseline total activity equals `gateActivity`. -/
+@[simp]
+theorem gateActivityFrom_zero (p : Program signature n g) :
+    gateActivityFrom p 0 = gateActivity p := by
+  simp only [gateActivityFrom, gateActivity, hammingDist_eq_weight_add, add_zero]
+
+/-- Total gate activity never exceeds the number of gates. -/
+theorem gateActivity_le (p : Program signature n g) : gateActivity p ≤ g :=
+  (gateActivity_le_iff p).mpr fun x => weight_le_length (p.eval interpretation x)
+
+/-- Restricting to the input-reading gates cannot increase activity. -/
+theorem inputActivity_le_gateActivity (p : Program signature n g) :
+    inputActivity p ≤ gateActivity p :=
+  (inputActivity_le_iff p).mpr fun x =>
+    (weight_comp_le (p.eval interpretation x)
+      (f := fun i : inputGates p => i.val) Subtype.val_injective).trans
+      ((gateActivity_le_iff p).mp le_rfl x)
+
+/-- Input-reading activity never exceeds the number of input-reading gates. -/
+theorem inputActivity_le_card (p : Program signature n g) :
+    inputActivity p ≤ (inputGates p).card :=
+  (inputActivity_le_iff p).mpr fun x => by
+    simpa only [Fintype.card_coe] using weight_le (transcript p x)
+
+/-- Shared Hamming-ball bound: if `transcript p` factors through `x ↦ f x + v` and `f x` stays
+within Hamming distance `e` of `v`, then `attainableTranscripts p` has at most `∑_{j ≤ e} C(|ι|, j)`
+elements. -/
+private theorem card_attainableTranscripts_le_of_hammingDist {ι : Type*} [Fintype ι]
+    (p : Program signature n g) (f : BitString n → ι → Bool) (v : ι → Bool)
+    (π : (ι → Bool) → inputGates p → Bool) (hπ : ∀ x, π (f x + v) = transcript p x)
+    {e : ℕ} (he : ∀ x, hammingDist (f x) v ≤ e) :
+    (attainableTranscripts p).card ≤ ∑ j ∈ range (e + 1), (Fintype.card ι).choose j := by
+  classical
+  have hshift : attainableTranscripts p = (univ.image fun x => f x + v).image π := by
+    rw [attainableTranscripts, image_image]
+    exact image_congr fun x _ => (hπ x).symm
+  calc (attainableTranscripts p).card
+      = ((univ.image fun x => f x + v).image π).card := congrArg card hshift
+    _ ≤ (univ.image fun x => f x + v).card := card_image_le
+    _ ≤ ∑ j ∈ range (e + 1), (Fintype.card ι).choose j :=
+        card_image_le_sum_choose univ (fun x => f x + v) fun x _ => by
+          rw [← hammingDist_eq_weight_add]; exact he x
+
+/-- Every realized transcript lies in the Hamming ball of radius `e` around any fixed baseline `v`
+whenever `inputActivityFrom p v ≤ e`. -/
+theorem card_attainableTranscripts_le_sum_choose_of_inputActivityFrom_le
+    (p : Program signature n g) (v : inputGates p → Bool) {e : ℕ}
+    (he : inputActivityFrom p v ≤ e) :
+    (attainableTranscripts p).card ≤
+      ∑ j ∈ range (e + 1), (inputGates p).card.choose j := by
+  simpa only [Fintype.card_coe] using
+    card_attainableTranscripts_le_of_hammingDist p (transcript p) v (· + v)
+      (fun x => funext fun i => by
+        simp only [Pi.add_apply]; cases transcript p x i <;> cases v i <;> rfl)
+      ((inputActivityFrom_le_iff p v).mp he)
+
+/-- Every realized transcript lies in the Hamming ball specified by any uniform activity bound.
+The bound also permits a radius larger than the number of input-reading gates. -/
+theorem card_attainableTranscripts_le_sum_choose_of_le (p : Program signature n g) {e : ℕ}
+    (he : inputActivity p ≤ e) :
+    (attainableTranscripts p).card ≤
+      ∑ j ∈ range (e + 1), (inputGates p).card.choose j :=
+  card_attainableTranscripts_le_sum_choose_of_inputActivityFrom_le p 0
+    (by simpa only [inputActivityFrom_zero] using he)
+
+/-- Attainable patterns are bounded by the exact binomial sum at worst-case activity. -/
+theorem card_attainableTranscripts_le_sum_choose (p : Program signature n g) :
+    (attainableTranscripts p).card ≤
+      ∑ j ∈ range (inputActivity p + 1), (inputGates p).card.choose j :=
+  card_attainableTranscripts_le_sum_choose_of_le p le_rfl
+
+/-- Attainable patterns are bounded by the exact binomial sum at the worst-case distance from any
+fixed baseline on input-reading gates. -/
+theorem card_attainableTranscripts_le_sum_choose_inputActivityFrom
+    (p : Program signature n g) (v : inputGates p → Bool) :
+    (attainableTranscripts p).card ≤
+      ∑ j ∈ range (inputActivityFrom p v + 1), (inputGates p).card.choose j :=
+  card_attainableTranscripts_le_sum_choose_of_inputActivityFrom_le p v le_rfl
+
+/-- Projecting shifted gate valuations bounds attainable patterns by the binomial sum at the
+worst-case distance from any fixed baseline across all gates. -/
+theorem card_attainableTranscripts_le_sum_choose_gateActivityFrom
+    (p : Program signature n g) (v : Fin g → Bool) :
+    (attainableTranscripts p).card ≤
+      ∑ j ∈ range (gateActivityFrom p v + 1), g.choose j := by
+  simpa only [Fintype.card_fin] using
+    card_attainableTranscripts_le_of_hammingDist p (p.eval interpretation) v
+      (fun z (i : inputGates p) => z i + v i)
+      (fun x => funext fun i => by
+        change (p.eval interpretation x i.val + v i.val) + v i.val = p.eval interpretation x i.val
+        cases p.eval interpretation x i.val <;> cases v i.val <;> rfl)
+      ((gateActivityFrom_le_iff p v).mp le_rfl)
+
+/-- Projecting full gate valuations cannot create additional restricted transcripts, so total
+gate activity gives a Hamming-ball bound using the total number of gates. -/
+theorem card_attainableTranscripts_le_sum_choose_gateActivity (p : Program signature n g) :
+    (attainableTranscripts p).card ≤ ∑ j ∈ range (gateActivity p + 1), g.choose j := by
+  simpa only [gateActivityFrom_zero] using
+    card_attainableTranscripts_le_sum_choose_gateActivityFrom p 0
+
+end Cslib.Circuits.Boolean.WeightedThreshold
+
+end
+
+/-! ## Threshold transcript trees and native scalar stages -/
 
 @[expose] public section
 
@@ -497,3 +658,5 @@ theorem card_inputGates_append (p : Program signature n g) (reads : Fin d → Fi
 end ScalarStage
 
 end Cslib.Circuits.Boolean.WeightedThreshold
+
+end

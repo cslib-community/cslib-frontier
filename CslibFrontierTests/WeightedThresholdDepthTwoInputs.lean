@@ -4,9 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 
 /-!
 Depth-two circuits whose top gate reads inputs, and sign-coherent bottom weights.

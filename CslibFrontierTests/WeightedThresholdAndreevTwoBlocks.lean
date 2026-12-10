@@ -4,8 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocks
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocksLowerBound
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharp
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevLowerBound
 
 /-!
 Clients of the two-address-block bounds for Andreev's function: corner cutting and the ring lemma,

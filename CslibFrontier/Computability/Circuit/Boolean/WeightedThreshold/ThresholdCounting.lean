@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
@@ -8,47 +8,515 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
+public import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Counting depth-two threshold functions and restricting depth-two threshold circuits
+# Random restriction lemmas and counting for depth-two threshold circuits
 
-This module formalizes the threshold-function counting bound and the depth-two circuit
-random-restriction collapse used in the Kane–Williams gate and wire lower bounds for depth-two
-weighted threshold circuits ([KaneWilliams2016], `arXiv:1511.07860v1`, Theorem 2.3 and Section 4):
+This module formalizes the random-restriction lemmas and restricted-circuit counting infrastructure
+underlying depth-two and depth-three weighted threshold lower bounds:
 
-1. **Chow moment injectivity and threshold counting (`IsThresholdOver`, `featureMoment`,
-   `eq_of_isThresholdOver_of_featureMoment_eq`, `card_isThresholdOver_le`):**
-   Every threshold function `f : X → Bool` over `g : ι → X → Bool` is uniquely determined among
-   all Boolean functions on `X` by `#{x | f x}` and `fun j => #{x | f x ∧ g j x}`, giving at most
-   `(|X| + 1) ^ (|ι| + 1)` threshold functions over `g`.
-2. **Counting LTFs and depth-two threshold functions (`IsLTF`, `card_isLTF_le`,
-   `IsDepthTwoWithGates`, `card_isDepthTwoWithGates_le`):**
-   On `κ → Bool`, there are at most `(2 ^ |κ| + 1) ^ (|κ| + 1)` LTFs and at most
-   `(2 ^ |κ| + 1) ^ ((|κ| + 2) * q + |κ| + 1)` functions in `IsDepthTwoWithGates q`.
-   A fixed real function `φ : X → ℝ` has at most `|X| + 1` upper level sets, at most `|X| - 1` of
-   them nonconstant (`IsUpperLevelSet`, `card_isUpperLevelSet_le`,
-   `card_isUpperLevelSet_nonconst_le`); threshold shifts `IsThresholdShift` of a fixed weight vector
-   are the case of a linear form (`card_isThresholdShift_le`,
-   `card_isThresholdShift_nonconst_le`).
-   The original fixed-weight refinement `IsDepthTwoOverWeights` counts threshold shifts from a
-   fixed finite family `W`: `card_isThresholdShift_le`, `card_isWeightShift_le`, and
-   `card_isDepthTwoOverWeights_le`; it is monotone in `q` and `W`
-   (`IsDepthTwoOverWeights.mono`, `IsDepthTwoOverWeights.mono_weights`) and contains the
-   constants (`isDepthTwoOverWeights_const`). Its per-survivor
-   description costs `O(|κ| + log (#W + 1))` bits. This refinement is not attributed to
-   Kane–Williams.
-3. **Depth-two circuit collapse under subcube restrictions (`embedUpdate`,
-   `sum_card_filter_embedUpdate`, `isDepthTwoWithGates_eval_embedUpdate`,
-   `isDepthTwoWithGates_eval_embedUpdate_const`,
-   `sum_card_filter_not_forcedToConst_blockLiveSet_le`,
-   `sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le`,
-   `sum_circuitUnforcedConstCount_blockLiveSet_le`,
-   `sum_circuitUnforcedAtMostOneCount_blockLiveSet_le`):**
-   Under any restriction fixing all inputs outside `univ.image emb` (`emb : κ → Fin n` injective),
-   every depth-1 gate satisfying `ForcedToAtMostOne` collapses to an affine-linear form on `κ` and
-   is absorbed into the top threshold gate.
+1. **Random restriction lemmas for LTFs** ([KaneWilliams2016], `arXiv:1511.07860v1`, Lemmas 1.1
+   and 3.1): `ForcedToConst`, `ForcedToAtMostOne`, `sum_card_not_forcedToConst_ltfEval_le`,
+   `sum_card_not_forcedToAtMostOne_ltfEval_le`, and block-partition specializations.
+2. **Chow moment injectivity, threshold counting, and depth-two collapse** ([KaneWilliams2016],
+   Theorem 2.3 and Section 4, plus the original fixed-weight refinement `IsDepthTwoOverWeights`):
+   `card_isThresholdOver_le`, `card_isLTF_le`, `card_isDepthTwoWithGates_le`,
+   `card_isUpperLevelSet_le`, `card_isThresholdShift_le`, `card_isDepthTwoOverWeights_le`, and
+   `isDepthTwoWithGates_eval_embedUpdate`.
+3. **Multi-output shared-bottom restriction** ([KaneWilliams2016], Section 6): `outputBottomGates`,
+   `circuitBottomGates`, `circuitBottomWeights`,
+   `isDepthTwoOverWeights_eval_embedUpdate_circuitBottom`, and expected survivor bounds.
+4. **Fixed-top-weight split-gate counting**: `circuitSplitGates`, `circuitLiveForm`,
+   `isUpperLevelSet_eval_embedUpdate`, `card_image_eval_embedUpdate_le`, and
+   `circuitLiveForm_mixed_eq`.
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.ForcedToConst`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.ForcedToAtMostOne`: random restriction predicates.
+* `Cslib.Circuits.Boolean.WeightedThreshold.IsThresholdOver`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.IsLTF`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.IsDepthTwoWithGates`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.IsUpperLevelSet`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.IsThresholdShift`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.IsDepthTwoOverWeights`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.embedUpdate`: threshold classes and subcube updates.
+* `Cslib.Circuits.Boolean.WeightedThreshold.outputBottomGates`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.circuitBottomGates`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.circuitBottomWeights`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.circuitBottomUnforcedConstCount`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.circuitBottomUnforcedAtMostOneCount`: shared bottom
+  gates and survivor counts.
+* `Cslib.Circuits.Boolean.WeightedThreshold.circuitSplitGates`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.circuitLiveForm`: splitting bottom gates and live form.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.card_not_forcedToConst_ltfEval_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.sum_card_not_forcedToConst_ltfEval_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.sum_card_not_forcedToAtMostOne_ltfEval_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.sum_card_not_forcedToConst_blockLiveSet_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.sum_card_not_forcedToAtMostOne_blockLiveSet_le`:
+  repaired Kane–Williams gate and wire random restriction lemmas.
+* `Cslib.Circuits.Boolean.WeightedThreshold.card_isThresholdOver_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.card_isLTF_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.card_isDepthTwoWithGates_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.card_isDepthTwoOverWeights_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.isDepthTwoWithGates_eval_embedUpdate`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.isDepthTwoWithGates_eval_embedUpdate_const`:
+  threshold-function counting and depth-two collapse.
+* `Cslib.Circuits.Boolean.WeightedThreshold.card_outputBottomGates_lt_size`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.card_circuitBottomGates_le_size`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.card_circuitBottomGates_le_wireCount`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.isDepthTwoOverWeights_eval_embedUpdate_circuitBottom`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.sum_circuitBottomUnforcedConstCount_blockLiveSet_le`,
+  `WeightedThreshold.sum_circuitBottomUnforcedAtMostOneCount_blockLiveSet_le`:
+  shared-bottom multi-output restriction bounds.
+* `Cslib.Circuits.Boolean.WeightedThreshold.isUpperLevelSet_eval_embedUpdate`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.card_image_eval_embedUpdate_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.circuitLiveForm_mixed_eq`: fixed-top split counting.
+
+## References
+
+* [D. M. Kane and R. Williams, *Super-Linear Gate and Super-Quadratic Wire Lower Bounds for
+  Depth-Two and Depth-Three Threshold Circuits*][KaneWilliams2016], `arXiv:1511.07860v1`,
+  Lemmas 1.1 and 3.1, Theorem 2.3, and Sections 4 and 6
 -/
+
+/-! ## Random restriction lemmas for linear threshold functions -/
+
+@[expose] public section
+
+namespace Cslib.Circuits.Boolean.WeightedThreshold
+
+open Finset Real Cslib.Combinatorics.LittlewoodOfford
+
+/-! ### Partial-assignment completions and forcing predicates -/
+
+/-- Replace the coordinates of `w` inside the live set `B` with `u`, keeping `w` outside `B`. -/
+def restrictUpdate {ι : Type*} [DecidableEq ι] (B : Finset ι) (w u : ι → Bool) : ι → Bool :=
+  fun i => if i ∈ B then u i else w i
+
+@[simp] theorem restrictUpdate_of_mem {ι : Type*} [DecidableEq ι] {B : Finset ι} (w u : ι → Bool)
+    {i : ι} (hi : i ∈ B) : restrictUpdate B w u i = u i := by simp [restrictUpdate, hi]
+
+@[simp] theorem restrictUpdate_of_notMem {ι : Type*} [DecidableEq ι] {B : Finset ι}
+    (w u : ι → Bool) {i : ι} (hi : i ∉ B) : restrictUpdate B w u i = w i := by
+  simp [restrictUpdate, hi]
+
+@[simp] theorem restrictUpdate_self {ι : Type*} [DecidableEq ι] (B : Finset ι) (w : ι → Bool) :
+    restrictUpdate B w w = w := by funext i; by_cases hi : i ∈ B <;> simp [restrictUpdate, hi]
+
+@[simp] theorem restrictUpdate_restrictUpdate_right {ι : Type*} [DecidableEq ι] (B : Finset ι)
+    (w v u : ι → Bool) : restrictUpdate B w (restrictUpdate B v u) = restrictUpdate B w u := by
+  funext i; by_cases hi : i ∈ B <;> simp [restrictUpdate, hi]
+
+/-- A Boolean function `f : (ι → Bool) → Bool` is **forced to a constant** outside `B` by `w` if
+all completions `restrictUpdate B w u` take the same Boolean value `c`. -/
+def ForcedToConst {ι : Type*} [DecidableEq ι] (f : (ι → Bool) → Bool)
+    (B : Finset ι) (w : ι → Bool) : Prop :=
+  ∃ c : Bool, ∀ u : ι → Bool, f (restrictUpdate B w u) = c
+
+/-- A Boolean function `f : (ι → Bool) → Bool` is **forced to a function of at most one input**
+outside `B` by `w` if it is forced to a constant or depends on at most one coordinate `i₀ ∈ B`. -/
+def ForcedToAtMostOne {ι : Type*} [DecidableEq ι] (f : (ι → Bool) → Bool)
+    (B : Finset ι) (w : ι → Bool) : Prop :=
+  ForcedToConst f B w ∨ ∃ i₀ ∈ B, ∀ u₁ u₂ : ι → Bool,
+    u₁ i₀ = u₂ i₀ → f (restrictUpdate B w u₁) = f (restrictUpdate B w u₂)
+
+noncomputable instance {ι : Type*} [DecidableEq ι] (f : (ι → Bool) → Bool) (B : Finset ι)
+    (w : ι → Bool) : Decidable (ForcedToConst f B w) := Classical.propDecidable _
+
+noncomputable instance {ι : Type*} [DecidableEq ι] (f : (ι → Bool) → Bool) (B : Finset ι)
+    (w : ι → Bool) : Decidable (ForcedToAtMostOne f B w) := Classical.propDecidable _
+
+/-- Being forced to a constant implies being forced to a function of at most one input. -/
+theorem ForcedToConst.forcedToAtMostOne {ι : Type*} [DecidableEq ι] {f : (ι → Bool) → Bool}
+    {B : Finset ι} {w : ι → Bool} (h : ForcedToConst f B w) : ForcedToAtMostOne f B w :=
+  Or.inl h
+
+/-- A restricted Boolean function depends on at most one coordinate in `B` if and only if it is
+constant or equals a literal `u i₀` or `!(u i₀)` for some `i₀ ∈ B`. -/
+theorem forcedToAtMostOne_iff_const_or_literal {ι : Type*} [DecidableEq ι]
+    (f : (ι → Bool) → Bool) (B : Finset ι) (w : ι → Bool) :
+    ForcedToAtMostOne f B w ↔
+      ForcedToConst f B w ∨
+        ∃ i₀ ∈ B,
+          (∀ u : ι → Bool, f (restrictUpdate B w u) = u i₀) ∨
+            (∀ u : ι → Bool, f (restrictUpdate B w u) = !(u i₀)) := by
+  constructor
+  · rintro (hconst | ⟨i₀, hi₀, hdep⟩)
+    · exact Or.inl hconst
+    · have hval (u : ι → Bool) :
+          f (restrictUpdate B w u) =
+            cond (u i₀) (f (restrictUpdate B w fun _ => true))
+              (f (restrictUpdate B w fun _ => false)) := by
+        cases hu : u i₀ <;> exact hdep u _ hu
+      cases hb₀ : f (restrictUpdate B w fun _ => false) <;>
+        cases hb₁ : f (restrictUpdate B w fun _ => true)
+      · exact Or.inl ⟨false, fun u => by simp [hval u, hb₀, hb₁]⟩
+      · exact Or.inr ⟨i₀, hi₀, Or.inl fun u => by simp [hval u, hb₀, hb₁]⟩
+      · exact Or.inr ⟨i₀, hi₀, Or.inr fun u => by simp [hval u, hb₀, hb₁]⟩
+      · exact Or.inl ⟨true, fun u => by simp [hval u, hb₀, hb₁]⟩
+  · rintro (hconst | ⟨i₀, hi₀, hlit | hneg⟩)
+    · exact Or.inl hconst
+    · exact Or.inr ⟨i₀, hi₀, fun u₁ u₂ hu => by rw [hlit u₁, hlit u₂, hu]⟩
+    · exact Or.inr ⟨i₀, hi₀, fun u₁ u₂ hu => by rw [hneg u₁, hneg u₂, hu]⟩
+
+/-! ### Extremal completions and forcing characterizations for linear threshold functions -/
+
+/-- Completion on `B` minimizing `∑ i, a i * (u i).toNat` by setting `u i = decide (a i < 0)`. -/
+noncomputable def ltfMinAssign {ι : Type*} [DecidableEq ι] (a : ι → ℝ) (B : Finset ι)
+    (w : ι → Bool) : ι → Bool :=
+  restrictUpdate B w (fun i => decide (a i < 0))
+
+/-- Completion on `B` maximizing `∑ i, a i * (u i).toNat` by setting `u i = decide (0 ≤ a i)`. -/
+noncomputable def ltfMaxAssign {ι : Type*} [DecidableEq ι] (a : ι → ℝ) (B : Finset ι)
+    (w : ι → Bool) : ι → Bool :=
+  restrictUpdate B w (fun i => decide (0 ≤ a i))
+
+/-- On any completion `restrictUpdate B w u`, the linear form is bounded below by `ltfMinAssign`
+and above by `ltfMaxAssign`. -/
+theorem sum_ltfMinAssign_le_and_le_sum_ltfMaxAssign {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (a : ι → ℝ) (B : Finset ι) (w u : ι → Bool) :
+    (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) ≤
+      (∑ i : ι, a i * (restrictUpdate B w u i).toNat) ∧
+    (∑ i : ι, a i * (restrictUpdate B w u i).toNat) ≤
+      (∑ i : ι, a i * (ltfMaxAssign a B w i).toNat) := by
+  refine ⟨sum_le_sum fun i _ => ?_, sum_le_sum fun i _ => ?_⟩
+  · by_cases hi : i ∈ B
+    · simp only [ltfMinAssign, restrictUpdate, hi, ↓reduceIte]
+      by_cases ha : a i < 0 <;> cases u i <;> simp [ha, not_lt.mp, le_of_lt]
+    · simp [ltfMinAssign, restrictUpdate, hi]
+  · by_cases hi : i ∈ B
+    · simp only [ltfMaxAssign, restrictUpdate, hi, ↓reduceIte]
+      by_cases ha : 0 ≤ a i <;> cases u i <;> simp [ha, le_of_lt, not_le.mp]
+    · simp [ltfMaxAssign, restrictUpdate, hi]
+
+/-- The maximum completion sum minus the minimum completion sum on `B` equals
+`∑ i ∈ B ∩ ltfSupport a, |a i|`. -/
+theorem sum_ltfMaxAssign_eq_sum_ltfMinAssign_add {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (a : ι → ℝ) (B : Finset ι) (w : ι → Bool) :
+    (∑ i : ι, a i * (ltfMaxAssign a B w i).toNat) =
+      (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) + ∑ i ∈ B ∩ ltfSupport a, |a i| := by
+  have hsupp : (∑ i ∈ B ∩ ltfSupport a, |a i|) = ∑ i : ι, if i ∈ B then |a i| else 0 := by
+    rw [← sum_filter, filter_mem_eq_inter, univ_inter]
+    refine sum_subset inter_subset_left fun i hiB hi => ?_
+    simp only [mem_inter, mem_ltfSupport, not_and, not_ne_iff] at hi; simp [hi hiB]
+  rw [hsupp, ← sum_add_distrib]
+  refine sum_congr rfl fun i _ => ?_
+  by_cases hi : i ∈ B
+  · by_cases ha : 0 ≤ a i
+    · simp [ltfMaxAssign, ltfMinAssign, restrictUpdate, hi, ha, not_lt.mpr ha, abs_of_nonneg ha]
+    · simp [ltfMaxAssign, ltfMinAssign, restrictUpdate, hi, ha, not_le.mp ha,
+        abs_of_neg (not_le.mp ha)]
+  · simp [ltfMaxAssign, ltfMinAssign, restrictUpdate, hi]
+
+/-- `ltfEval a θ` is not forced to a constant outside `B` at `w` if and only if its minimum
+completion sum on `B` lies in the half-open interval `[θ - ∑ i ∈ B ∩ ltfSupport a, |a i|, θ)`. -/
+theorem not_forcedToConst_ltfEval_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (a : ι → ℝ) (θ : ℝ) (B : Finset ι) (w : ι → Bool) :
+    ¬ ForcedToConst (ltfEval a θ) B w ↔
+      θ - (∑ i ∈ B ∩ ltfSupport a, |a i|) ≤ ∑ i : ι, a i * (ltfMinAssign a B w i).toNat ∧
+        (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) < θ := by
+  have hmax_eq := sum_ltfMaxAssign_eq_sum_ltfMinAssign_add a B w
+  constructor
+  · intro hnot
+    have hlt : (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) < θ := by_contra fun hge =>
+      hnot ⟨true, fun u => decide_eq_true ((not_lt.mp hge).trans
+        (sum_ltfMinAssign_le_and_le_sum_ltfMaxAssign a B w u).1)⟩
+    have hge : θ ≤ ∑ i : ι, a i * (ltfMaxAssign a B w i).toNat := by_contra fun hlt' =>
+      hnot ⟨false, fun u => decide_eq_false (not_le.mpr
+        ((sum_ltfMinAssign_le_and_le_sum_ltfMaxAssign a B w u).2.trans_lt (not_le.mp hlt')))⟩
+    exact ⟨by linarith, hlt⟩
+  · rintro ⟨hlow, hhigh⟩ ⟨_, hc⟩
+    have h12 : ltfEval a θ (ltfMinAssign a B w) = ltfEval a θ (ltfMaxAssign a B w) :=
+      (hc _).trans (hc _).symm
+    simp only [ltfEval, decide_eq_decide] at h12
+    exact not_le.mpr hhigh (h12.mpr (by linarith))
+
+/-- If `B` contains at most one coordinate of `ltfSupport a`, then `ltfEval a θ` is forced to a
+function of at most one input outside `B` at every `w`. -/
+theorem forcedToAtMostOne_ltfEval_of_card_inter_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (a : ι → ℝ) (θ : ℝ) (B : Finset ι) (hcard : #(B ∩ ltfSupport a) ≤ 1) (w : ι → Bool) :
+    ForcedToAtMostOne (ltfEval a θ) B w := by
+  rcases (B ∩ ltfSupport a).eq_empty_or_nonempty with hempty | ⟨i₀, hi₀⟩
+  · refine Or.inl ⟨ltfEval a θ w, fun u => ?_⟩
+    simp only [ltfEval]; congr 2; refine sum_congr rfl fun i _ => ?_
+    by_cases hiB : i ∈ B
+    · have hi0 : a i = 0 := by_contra fun hne =>
+        notMem_empty i (hempty ▸ mem_inter.mpr ⟨hiB, (mem_ltfSupport a i).mpr hne⟩)
+      simp [hi0]
+    · simp [restrictUpdate, hiB]
+  · refine Or.inr ⟨i₀, (mem_inter.mp hi₀).1, fun u₁ u₂ hu => ?_⟩
+    simp only [ltfEval]; congr 2; refine sum_congr rfl fun i _ => ?_
+    by_cases hiB : i ∈ B
+    · by_cases hii₀ : i = i₀
+      · subst hii₀; simp [restrictUpdate, hiB, hu]
+      · have hi0 : a i = 0 := by_contra fun hne => (not_lt.mpr hcard)
+          (one_lt_card.mpr ⟨i, mem_inter.mpr ⟨hiB, (mem_ltfSupport a i).mpr hne⟩, i₀, hi₀, hii₀⟩)
+        simp [hi0]
+    · simp [restrictUpdate, hiB]
+
+/-- If `ltfEval a θ` is not forced to a function of at most one input outside `B` at `w`, then
+`2 ≤ #(B ∩ ltfSupport a)` and `ltfEval a θ` is not forced to a constant outside `B` at `w`. -/
+theorem not_forcedToAtMostOne_ltfEval_imp {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {a : ι → ℝ} {θ : ℝ} {B : Finset ι} {w : ι → Bool}
+    (h : ¬ ForcedToAtMostOne (ltfEval a θ) B w) :
+    2 ≤ #(B ∩ ltfSupport a) ∧ ¬ ForcedToConst (ltfEval a θ) B w :=
+  ⟨by_contra fun _ => h (forcedToAtMostOne_ltfEval_of_card_inter_le_one a θ B (by omega) w),
+    fun hconst => h (Or.inl hconst)⟩
+
+/-! ### Fixed-`B` LTF restriction bound (repaired Kane–Williams Equation `RestrictToBEqn`) -/
+
+/-- **Fixed-`B` LTF non-forcing bound** (repaired Equation `(RestrictToBEqn)` of Kane–Williams,
+`arXiv:1511.07860v1`): for any linear threshold function `ltfEval a θ` and any live set
+`B : Finset ι`,
+`(#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) B w} : ℝ) ≤
+  (2 : ℝ) ^ Fintype.card ι * (2 * ∑ i ∈ B ∩ ltfSupport a, 1 / Real.sqrt (ltfWeightRank a i))`. -/
+theorem card_not_forcedToConst_ltfEval_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (a : ι → ℝ) (θ : ℝ) (B : Finset ι) :
+    (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) B w} : ℝ) ≤
+      (2 : ℝ) ^ Fintype.card ι *
+        (2 * ∑ i ∈ B ∩ ltfSupport a, (1 : ℝ) / Real.sqrt (ltfWeightRank a i)) := by
+  classical
+  let S := ltfSupport a
+  let k' (i : ι) : ℕ := #{j ∈ S \ B | |a i| ≤ |a j|}
+  let kB (i : ι) : ℕ := #{j ∈ B ∩ S | |a i| ≤ |a j|}
+  let minSum (w : ι → Bool) : ℝ := ∑ j : ι, a j * (ltfMinAssign a B w j).toNat
+  have hk_split (i : ι) : ltfWeightRank a i = kB i + k' i := by
+    rw [ltfWeightRank, ← card_filter_add_card_filter_not (· ∈ B)]
+    exact congrArg₂ (· + ·) (congrArg card (ext fun _ => by simp [S, and_left_comm, and_comm]))
+      (congrArg card (ext fun _ => by simp [S, and_left_comm, and_comm]))
+  by_cases hcase : ∀ i ∈ B ∩ S, ltfWeightRank a i ≤ 2 * (k' i + 1)
+  · let aOut : ι → ℝ := fun j => if j ∈ B then 0 else a j
+    let cB : ℝ := ∑ j : ι, if j ∈ B then a j * (decide (a j < 0)).toNat else 0
+    have hmin_decomp (w : ι → Bool) : minSum w = cB + ∑ j : ι, aOut j * (w j).toNat := by
+      dsimp only [minSum, cB, aOut, ltfMinAssign, restrictUpdate]
+      rw [← sum_add_distrib]; refine sum_congr rfl fun j _ => ?_
+      by_cases hj : j ∈ B <;> simp [hj]
+    have hLO (i : ι) (_hi : i ∈ B ∩ S) (c : ℝ) :
+        (#{w : ι → Bool | c ≤ minSum w ∧ minSum w < c + |a i|} : ℝ) ≤
+          (2 : ℝ) ^ Fintype.card ι / Real.sqrt (k' i + 1) := by
+      have hrewrite := filter_congr (s := univ) fun w _ =>
+        show (c ≤ minSum w ∧ minSum w < c + |a i|) ↔
+          c - cB ≤ ∑ j : ι, aOut j * (w j).toNat ∧
+            (∑ j : ι, aOut j * (w j).toNat) < (c - cB) + |a i| by
+          simp only [hmin_decomp]
+          constructor <;> intro h <;> constructor <;> linarith
+      rw [hrewrite]
+      refine card_filter_sum_bool_Ico_le_two_pow_div_sqrt aOut
+        ({j ∈ S \ B | |a i| ≤ |a j|}) (c - cB) fun j hj => ?_
+      simp only [mem_filter, mem_sdiff] at hj; dsimp only [aOut]; simpa [hj.1.2] using hj.2
+    have hunion :
+        (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) B w} : ℝ) ≤
+          ∑ i ∈ B ∩ S, (2 : ℝ) ^ Fintype.card ι / Real.sqrt (k' i + 1) := by
+      rw [filter_congr fun w _ => not_forcedToConst_ltfEval_iff a θ B w]
+      exact card_filter_Ico_sum_le minSum (B ∩ S) (fun i => |a i|) _ hLO θ
+    refine hunion.trans ?_
+    rw [mul_sum, mul_sum]; refine sum_le_sum fun i hi => ?_
+    have hki_pos : (0 : ℝ) < (ltfWeightRank a i : ℝ) :=
+      Nat.cast_pos.mpr (one_le_ltfWeightRank (mem_inter.mp hi).2)
+    have hsqrt_le : Real.sqrt (ltfWeightRank a i) ≤ 2 * Real.sqrt (k' i + 1) := by
+      have hle : (ltfWeightRank a i : ℝ) ≤ (2 : ℝ) ^ 2 * ((k' i : ℝ) + 1) := by
+        cast_linarith [hcase i hi]
+      simpa [Real.sqrt_mul] using Real.sqrt_le_sqrt hle
+    rw [div_eq_mul_one_div]; refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+    rwa [div_le_iff₀ (by positivity), mul_assoc, one_div_mul_eq_div, ← mul_div_assoc,
+      le_div_iff₀ (Real.sqrt_pos.mpr hki_pos), one_mul]
+  · push Not at hcase
+    rcases hcase with ⟨i₀, hi₀, hgt⟩
+    have hki₀_pos : 1 ≤ ltfWeightRank a i₀ := one_le_ltfWeightRank (mem_inter.mp hi₀).2
+    have hkB_ge : ltfWeightRank a i₀ ≤ 2 * kB i₀ := by have := hk_split i₀; omega
+    have hsum_ge : 1 ≤ 2 * ∑ j ∈ B ∩ S, (1 : ℝ) / Real.sqrt (ltfWeightRank a j) := by
+      let T₀ := (B ∩ S).filter fun j => |a i₀| ≤ |a j|
+      have hterm_ge : (kB i₀ : ℝ) / Real.sqrt (ltfWeightRank a i₀) ≤
+          ∑ j ∈ B ∩ S, (1 : ℝ) / Real.sqrt (ltfWeightRank a j) := calc
+        _ = ∑ _j ∈ T₀, (1 : ℝ) / Real.sqrt (ltfWeightRank a i₀) := by
+          rw [sum_const, nsmul_eq_mul, div_eq_mul_one_div]
+        _ ≤ ∑ j ∈ T₀, (1 : ℝ) / Real.sqrt (ltfWeightRank a j) := sum_le_sum fun j hj =>
+          one_div_le_one_div_of_le (Real.sqrt_pos.mpr (Nat.cast_pos.mpr
+            (one_le_ltfWeightRank (mem_inter.mp (mem_filter.mp hj).1).2)))
+            (Real.sqrt_le_sqrt
+              (Nat.cast_le.mpr (ltfWeightRank_le_of_abs_le a (mem_filter.mp hj).2)))
+        _ ≤ _ := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
+      have h1 : (1 : ℝ) ≤ Real.sqrt (ltfWeightRank a i₀) :=
+        Real.one_le_sqrt.2 (by exact_mod_cast hki₀_pos)
+      have h2 : Real.sqrt (ltfWeightRank a i₀) ≤
+          2 * ((kB i₀ : ℝ) / Real.sqrt (ltfWeightRank a i₀)) := by
+        rw [← mul_div_assoc, le_div_iff₀ (by positivity), Real.mul_self_sqrt (by positivity)]
+        exact_mod_cast hkB_ge
+      linarith
+    have htriv : (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) B w} : ℝ) ≤
+        (2 : ℝ) ^ Fintype.card ι := mod_cast (card_filter_le univ _).trans_eq (by simp)
+    exact htriv.trans (le_mul_of_one_le_right (by positivity) hsum_ge)
+
+/-- **Fixed-`B` LTF single-input non-forcing bound**: if `#(B ∩ ltfSupport a) < 2`, no input fails
+`ForcedToAtMostOne (ltfEval a θ) B`; otherwise the non-forcing count satisfies the same bound as
+`ForcedToConst`. -/
+theorem card_not_forcedToAtMostOne_ltfEval_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (a : ι → ℝ) (θ : ℝ) (B : Finset ι) :
+    (#{w : ι → Bool | ¬ ForcedToAtMostOne (ltfEval a θ) B w} : ℝ) ≤
+      if 2 ≤ #(B ∩ ltfSupport a) then
+        (2 : ℝ) ^ Fintype.card ι *
+          (2 * ∑ i ∈ B ∩ ltfSupport a, (1 : ℝ) / Real.sqrt (ltfWeightRank a i))
+      else 0 := by
+  classical
+  split_ifs with h2
+  · exact (Nat.cast_le.mpr (card_le_card fun _ hw => mem_filter.mpr
+      ⟨mem_univ _, (not_forcedToAtMostOne_ltfEval_imp (mem_filter.mp hw).2).2⟩)).trans
+      (card_not_forcedToConst_ltfEval_le a θ B)
+  · rw [filter_false_of_mem (fun w _ =>
+      not_not.mpr (forcedToAtMostOne_ltfEval_of_card_inter_le_one a θ B (by omega) w)),
+      card_empty, Nat.cast_zero]
+
+/-! ### Kane–Williams Gate and Wire Random Restriction Lemmas (Lemma 1.1 and Lemma 3.1) -/
+
+/-- Shared averaging step of the gate and wire restriction lemmas. If each `ω` contributes at most
+`2 ^ |ι| * 2 * ∑ i ∈ ltfSupport a, if P ω i then 1 / √(ltfWeightRank a i) else 0` and every
+`i ∈ ltfSupport a` satisfies `P ω i` for at most `F` choices of `ω`, then exchanging the sums and
+`sum_one_div_sqrt_card_ge_le` bound the total by `2 ^ |ι| * 2 * (F * (2 * √#(ltfSupport a)))`. -/
+private theorem sum_le_of_card_filter_le {Ω ι : Type*} [Fintype Ω] [Fintype ι]
+    (a : ι → ℝ) (N : Ω → ℝ) (P : Ω → ι → Prop) [∀ ω i, Decidable (P ω i)] {F : ℝ}
+    (hN : ∀ ω, N ω ≤ (2 : ℝ) ^ Fintype.card ι * 2 *
+      ∑ i ∈ ltfSupport a, if P ω i then (1 : ℝ) / Real.sqrt (ltfWeightRank a i) else 0)
+    (hF : ∀ i ∈ ltfSupport a, (#{ω : Ω | P ω i} : ℝ) ≤ F) :
+    ∑ ω, N ω ≤ (2 : ℝ) ^ Fintype.card ι * 2 * (F * (2 * Real.sqrt #(ltfSupport a))) := by
+  have hfreq : (∑ i ∈ ltfSupport a, (#{ω : Ω | P ω i} : ℝ) *
+      ((1 : ℝ) / Real.sqrt (ltfWeightRank a i))) ≤ F * (2 * Real.sqrt #(ltfSupport a)) := by
+    rcases (ltfSupport a).eq_empty_or_nonempty with hempty | ⟨i₀, hi₀⟩
+    · simp [hempty]
+    refine (sum_le_sum fun i hi => mul_le_mul_of_nonneg_right (hF i hi) (by positivity)).trans ?_
+    rw [← mul_sum]
+    exact mul_le_mul_of_nonneg_left (sum_one_div_sqrt_card_ge_le _ a)
+      ((Nat.cast_nonneg _).trans (hF i₀ hi₀))
+  calc ∑ ω, N ω
+      ≤ (2 : ℝ) ^ Fintype.card ι * 2 * ∑ ω : Ω, ∑ i ∈ ltfSupport a,
+          if P ω i then (1 : ℝ) / Real.sqrt (ltfWeightRank a i) else 0 := by
+        rw [mul_sum]; exact sum_le_sum fun ω _ => hN ω
+    _ = (2 : ℝ) ^ Fintype.card ι * 2 * ∑ i ∈ ltfSupport a,
+          (#{ω : Ω | P ω i} : ℝ) * ((1 : ℝ) / Real.sqrt (ltfWeightRank a i)) := by
+        rw [sum_comm]; congr 1
+        refine sum_congr rfl fun i _ => ?_
+        rw [← sum_filter, sum_const, nsmul_eq_mul]
+    _ ≤ _ := mul_le_mul_of_nonneg_left hfreq (by positivity)
+
+/-- **Gate Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 1.1):
+for any family of live sets `B : Ω → Finset ι` such that every active coordinate
+`i ∈ ltfSupport a` belongs to `B ω` for at most `p * |Ω|` choices of `ω : Ω`,
+the total number of pairs `(ω, w)` where `ltfEval a θ` is not forced to a constant outside `B ω`
+at `w` is at most `|Ω| * 2 ^ |ι| * (4 * p * √(#(ltfSupport a)))`. -/
+theorem sum_card_not_forcedToConst_ltfEval_le {Ω ι : Type*} [Fintype Ω] [Fintype ι] [DecidableEq ι]
+    (a : ι → ℝ) (θ : ℝ) (B : Ω → Finset ι) {p : ℝ}
+    (hp : ∀ i ∈ ltfSupport a, (#{ω : Ω | i ∈ B ω} : ℝ) ≤ p * (Fintype.card Ω : ℝ)) :
+    (∑ ω : Ω, (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) (B ω) w} : ℝ)) ≤
+      (Fintype.card Ω : ℝ) * (2 : ℝ) ^ Fintype.card ι *
+        (4 * p * Real.sqrt #(ltfSupport a)) := by
+  classical
+  refine (sum_le_of_card_filter_le a _ (fun ω i => i ∈ B ω) (fun ω => ?_) hp).trans_eq (by ring)
+  refine (card_not_forcedToConst_ltfEval_le a θ (B ω)).trans_eq ?_
+  rw [mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
+
+/-- **Wire Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 3.1):
+for any family of live sets `B : Ω → Finset ι` with `0 ≤ p` such that every active coordinate
+`i ∈ ltfSupport a` is live for at most `p * |Ω|` choices of `ω : Ω` and every distinct pair
+`i, j ∈ ltfSupport a` (`j ≠ i`) is jointly live for at most `p ^ 2 * |Ω|` choices of `ω : Ω`,
+the total number of pairs `(ω, w)` where `ltfEval a θ` is not forced to a function of at most one
+input outside `B ω` at `w` is at most `|Ω| * 2 ^ |ι| * (4 * #(ltfSupport a) * p * √p)`. -/
+theorem sum_card_not_forcedToAtMostOne_ltfEval_le {Ω ι : Type*} [Fintype Ω] [Fintype ι]
+    [DecidableEq ι] (a : ι → ℝ) (θ : ℝ) (B : Ω → Finset ι) {p : ℝ} (hp0 : 0 ≤ p)
+    (hp1 : ∀ i ∈ ltfSupport a, (#{ω : Ω | i ∈ B ω} : ℝ) ≤ p * (Fintype.card Ω : ℝ))
+    (hp2 : ∀ i ∈ ltfSupport a, ∀ j ∈ (ltfSupport a).erase i,
+      (#{ω : Ω | i ∈ B ω ∧ j ∈ B ω} : ℝ) ≤ p ^ 2 * (Fintype.card Ω : ℝ)) :
+    (∑ ω : Ω, (#{w : ι → Bool | ¬ ForcedToAtMostOne (ltfEval a θ) (B ω) w} : ℝ)) ≤
+      (Fintype.card Ω : ℝ) * (2 : ℝ) ^ Fintype.card ι *
+        (4 * (#(ltfSupport a) : ℝ) * p * Real.sqrt p) := by
+  classical
+  have hpair_bound (i : ι) (hi : i ∈ ltfSupport a) :
+      (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ ltfSupport a)} : ℝ) ≤
+        Real.sqrt #(ltfSupport a) * p * Real.sqrt p * (Fintype.card Ω : ℝ) := by
+    set S := ltfSupport a
+    have hb1 : (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ≤ p * (Fintype.card Ω : ℝ) :=
+      (Nat.cast_le.mpr (card_le_card fun _ h =>
+        mem_filter.mpr ⟨mem_univ _, (mem_filter.mp h).2.1⟩)).trans (hp1 i hi)
+    have hb2 :
+        (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ≤
+          (#S : ℝ) * p ^ 2 * (Fintype.card Ω : ℝ) := by
+      have hsub :
+          (univ.filter fun ω : Ω => i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)) ⊆
+            (S.erase i).biUnion fun j => univ.filter fun ω : Ω => i ∈ B ω ∧ j ∈ B ω := by
+        intro ω hω
+        simp only [mem_filter, mem_univ, true_and, mem_biUnion] at hω ⊢
+        obtain ⟨j, hj⟩ := card_pos.mp
+          (by rw [card_erase_of_mem (mem_inter.mpr ⟨hω.1, hi⟩)]; omega)
+        rw [mem_erase, mem_inter] at hj
+        exact ⟨j, mem_erase.mpr ⟨hj.1, hj.2.2⟩, hω.1, hj.2.1⟩
+      refine ((Nat.cast_le.mpr ((card_le_card hsub).trans card_biUnion_le)).trans_eq
+        (Nat.cast_sum _ _)).trans ((sum_le_sum fun j hj => hp2 i hi j hj).trans ?_)
+      rw [sum_const, nsmul_eq_mul, mul_assoc]
+      exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr card_erase_le) (by positivity)
+    refine le_of_sq_le_sq ?_ (by positivity)
+    calc (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ^ 2
+        ≤ (p * (Fintype.card Ω : ℝ)) * ((#S : ℝ) * p ^ 2 * (Fintype.card Ω : ℝ)) := by
+          rw [sq]
+          gcongr
+      _ = (Real.sqrt #S * p * Real.sqrt p * (Fintype.card Ω : ℝ)) ^ 2 := by
+          rw [mul_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt hp0]
+          ring
+  refine (sum_le_of_card_filter_le a _ (fun ω i => i ∈ B ω ∧ 2 ≤ #(B ω ∩ ltfSupport a))
+    (fun ω => ?_) hpair_bound).trans_eq ?_
+  · refine (card_not_forcedToAtMostOne_ltfEval_le a θ (B ω)).trans_eq ?_
+    by_cases h2 : 2 ≤ #(B ω ∩ ltfSupport a)
+    · simp only [h2, and_true, ↓reduceIte]
+      rw [mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
+    · simp [h2]
+  · have hS := Real.mul_self_sqrt (Nat.cast_nonneg (α := ℝ) #(ltfSupport a))
+    linear_combination (4 * (2 : ℝ) ^ Fintype.card ι * p * Real.sqrt p * (Fintype.card Ω : ℝ)) * hS
+
+/-! ### Block-partition random restriction corollaries -/
+
+/-- **Block-partition Gate Random Restriction Lemma**: when `blockVar : κ → τ → ι` is jointly
+injective across blocks and slots, averaging
+`¬ ForcedToConst (ltfEval a θ) (blockLiveSet blockVar σ) w` over all choices of one live variable
+per block `σ : κ → τ` and `w : ι → Bool` gives at most
+`|κ → τ| * 2 ^ |ι| * (4 * (1 / |τ|) * √(#(ltfSupport a)))`. -/
+theorem sum_card_not_forcedToConst_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
+    [Fintype τ] [Fintype ι] [DecidableEq ι] (blockVar : κ → τ → ι)
+    (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂)
+    (a : ι → ℝ) (θ : ℝ) :
+    (∑ σ : κ → τ,
+      (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) (blockLiveSet blockVar σ) w} : ℝ)) ≤
+      (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ Fintype.card ι *
+        (4 * (1 / (Fintype.card τ : ℝ)) * Real.sqrt #(ltfSupport a)) :=
+  sum_card_not_forcedToConst_ltfEval_le a θ (blockLiveSet blockVar) fun i _ =>
+    card_mem_blockLiveSet_le blockVar hinj i
+
+/-- **Block-partition Wire Random Restriction Lemma**: when `blockVar : κ → τ → ι` is jointly
+injective across blocks and slots, averaging
+`¬ ForcedToAtMostOne (ltfEval a θ) (blockLiveSet blockVar σ) w` over all `σ : κ → τ` and
+`w : ι → Bool` gives at most
+`|κ → τ| * 2 ^ |ι| * (4 * #(ltfSupport a) * (1 / |τ|) * √(1 / |τ|))`. -/
+theorem sum_card_not_forcedToAtMostOne_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
+    [Fintype τ] [Fintype ι] [DecidableEq ι] (blockVar : κ → τ → ι)
+    (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂)
+    (a : ι → ℝ) (θ : ℝ) :
+    (∑ σ : κ → τ,
+      (#{w : ι → Bool | ¬ ForcedToAtMostOne (ltfEval a θ) (blockLiveSet blockVar σ) w} : ℝ)) ≤
+      (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ Fintype.card ι *
+        (4 * (#(ltfSupport a) : ℝ) * (1 / (Fintype.card τ : ℝ)) *
+          Real.sqrt (1 / (Fintype.card τ : ℝ))) :=
+  sum_card_not_forcedToAtMostOne_ltfEval_le a θ (blockLiveSet blockVar) (by positivity)
+    (fun i _ => card_mem_blockLiveSet_le blockVar hinj i)
+    (fun i _ j hj => card_mem_and_mem_blockLiveSet_le blockVar hinj (ne_of_mem_erase hj).symm)
+
+end Cslib.Circuits.Boolean.WeightedThreshold
+
+end
+
+/-! ## Counting depth-two threshold functions and circuit collapse -/
 
 @[expose] public section
 
@@ -863,3 +1331,466 @@ theorem sum_circuitUnforcedAtMostOneCount_blockLiveSet_le {κ τ : Type*}
   | gate top => exact sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le c _ blockVar hinj
 
 end Cslib.Circuits.Boolean.WeightedThreshold
+
+end
+
+/-! ## Restricting depth-two threshold circuits with several outputs -/
+
+public section
+
+namespace Cslib.Circuits.Boolean.WeightedThreshold
+
+open Finset Cslib.Combinatorics.LittlewoodOfford
+
+variable {n t : ℕ}
+
+/-! ### Bottom gates and their live weight vectors -/
+
+/-- The **bottom gates of one output** `o`: the gates with nonzero weight in the gate of `o`, or
+none if `o` is an input wire. -/
+noncomputable def outputBottomGates (c : Circuit signature n t) (o : Fin t) :
+    Finset (Fin c.size) :=
+  (c.outputs o).elim (fun _ => ∅) (gateSupport c.program)
+
+/-- An output that is the gate `top` has the gates read by `top` as its bottom gates. -/
+theorem outputBottomGates_of_gate {c : Circuit signature n t} {o : Fin t} {top : Fin c.size}
+    (h : c.outputs o = .gate top) : outputBottomGates c o = gateSupport c.program top := by
+  rw [outputBottomGates, h]; rfl
+
+/-- An output that is an input wire has no bottom gates. -/
+theorem outputBottomGates_of_input {c : Circuit signature n t} {o : Fin t} {i : Fin n}
+    (h : c.outputs o = .input i) : outputBottomGates c o = ∅ := by
+  rw [outputBottomGates, h]; rfl
+
+/-- The output gate is not among its own bottom gates, so an output gate has fewer bottom gates
+than the circuit has gates. -/
+theorem card_outputBottomGates_lt_size {c : Circuit signature n t} {o : Fin t} {top : Fin c.size}
+    (h : c.outputs o = .gate top) : #(outputBottomGates c o) < c.size := by
+  classical
+  rw [outputBottomGates_of_gate h]
+  have htop : top ∉ gateSupport c.program top := by
+    rw [mem_gateSupport, not_not]; exact gateWeight_eq_zero_of_le _ _ _ le_rfl
+  calc #(gateSupport c.program top) < #(univ : Finset (Fin c.size)) :=
+        card_lt_card ⟨subset_univ _, fun hsub => htop (hsub (mem_univ top))⟩
+    _ = c.size := by rw [card_univ, Fintype.card_fin]
+
+/-- The **bottom gates** of a weighted threshold circuit: the gates with nonzero weight in the gate
+of some designated output, i.e. the union of `outputBottomGates c o` over the outputs `o`. -/
+noncomputable def circuitBottomGates (c : Circuit signature n t) : Finset (Fin c.size) :=
+  univ.biUnion (outputBottomGates c)
+
+/-- The bottom gates of the circuit are the union of the bottom gates of its outputs. -/
+theorem circuitBottomGates_eq_biUnion (c : Circuit signature n t) :
+    circuitBottomGates c = univ.biUnion (outputBottomGates c) := by
+  unfold circuitBottomGates; rfl
+
+/-- The bottom gates of an output are bottom gates of the circuit. -/
+theorem outputBottomGates_subset_circuitBottomGates (c : Circuit signature n t) (o : Fin t) :
+    outputBottomGates c o ⊆ circuitBottomGates c := fun _ hk =>
+  mem_biUnion.mpr ⟨o, mem_univ o, hk⟩
+
+/-- The gates read by the gate of an output are bottom gates. -/
+theorem gateSupport_subset_circuitBottomGates (c : Circuit signature n t) {o : Fin t}
+    {top : Fin c.size} (h : c.outputs o = .gate top) :
+    gateSupport c.program top ⊆ circuitBottomGates c :=
+  outputBottomGates_of_gate h ▸ outputBottomGates_subset_circuitBottomGates c o
+
+/-- A bottom gate is read by the gate of some designated output. -/
+theorem exists_mem_gateSupport_of_mem_circuitBottomGates (c : Circuit signature n t)
+    {k : Fin c.size} (hk : k ∈ circuitBottomGates c) :
+    ∃ o top, c.outputs o = .gate top ∧ k ∈ gateSupport c.program top := by
+  obtain ⟨o, -, ho⟩ := mem_biUnion.mp hk
+  cases h : c.outputs o with
+  | input _ => rw [outputBottomGates_of_input h] at ho; exact absurd ho (notMem_empty k)
+  | gate top => rw [outputBottomGates_of_gate h] at ho; exact ⟨o, top, h, ho⟩
+
+/-- A single-output circuit has the bottom gates of its output. -/
+theorem circuitBottomGates_eq_outputBottomGates (c : Circuit signature n 1) (o : Fin 1) :
+    circuitBottomGates c = outputBottomGates c o := by
+  rw [circuitBottomGates_eq_biUnion, univ_unique, singleton_biUnion, Subsingleton.elim default o]
+
+/-- A circuit has at most `c.size` bottom gates. -/
+theorem card_circuitBottomGates_le_size (c : Circuit signature n t) :
+    #(circuitBottomGates c) ≤ c.size :=
+  (card_le_univ _).trans_eq (Fintype.card_fin _)
+
+/-- A circuit has at most `c.wireCount` bottom gates: every bottom gate has an active wire into a
+gate. -/
+theorem card_circuitBottomGates_le_wireCount (c : Circuit signature n t) :
+    #(circuitBottomGates c) ≤ c.wireCount := by
+  calc #(circuitBottomGates c) ≤ ∑ gate, #(gateSupport c.program gate) :=
+        card_le_sum_card fun k hk =>
+          let ⟨_, top, _, hk⟩ := exists_mem_gateSupport_of_mem_circuitBottomGates c hk
+          ⟨top, mem_univ top, hk⟩
+    _ ≤ c.wireCount := by
+        rw [Circuit.wireCount, wireCount_eq_inputWireCount_add]
+        exact Nat.le_add_left _ _
+
+/-- The **live weight vectors** of the bottom gates along `emb : κ → Fin n`: the restrictions
+`fun j => inputWeight c.program k (emb j)` of their input weight vectors. They depend on `emb` but
+not on the values of the fixed inputs. -/
+noncomputable def circuitBottomWeights {κ : Type*} [Fintype κ] (c : Circuit signature n t)
+    (emb : κ → Fin n) : Finset (κ → ℝ) :=
+  (circuitBottomGates c).image fun k j => inputWeight c.program k (emb j)
+
+/-- There are at most as many live weight vectors as bottom gates. -/
+theorem card_circuitBottomWeights_le {κ : Type*} [Fintype κ] (c : Circuit signature n t)
+    (emb : κ → Fin n) : #(circuitBottomWeights c emb) ≤ #(circuitBottomGates c) :=
+  card_image_le
+
+/-! ### Surviving bottom gates -/
+
+/-- The number of bottom gates whose linear threshold function is not forced to a constant outside
+`B` by `w`. -/
+noncomputable def circuitBottomUnforcedConstCount (c : Circuit signature n t)
+    (B : Finset (Fin n)) (w : Fin n → Bool) : ℕ :=
+  #{k ∈ circuitBottomGates c |
+    ¬ ForcedToConst (ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold) B w}
+
+/-- The number of bottom gates whose linear threshold function is not forced to a function of at
+most one input outside `B` by `w`. -/
+noncomputable def circuitBottomUnforcedAtMostOneCount (c : Circuit signature n t)
+    (B : Finset (Fin n)) (w : Fin n → Bool) : ℕ :=
+  #{k ∈ circuitBottomGates c |
+    ¬ ForcedToAtMostOne (ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold) B w}
+
+/-- Fewer bottom gates survive as functions of two or more inputs than as nonconstant functions. -/
+theorem circuitBottomUnforcedAtMostOneCount_le_circuitBottomUnforcedConstCount
+    (c : Circuit signature n t) (B : Finset (Fin n)) (w : Fin n → Bool) :
+    circuitBottomUnforcedAtMostOneCount c B w ≤ circuitBottomUnforcedConstCount c B w :=
+  card_filter_le_card_filter fun _ _ hk h => hk h.forcedToAtMostOne
+
+/-! ### Collapse of every output over the shared bottom weights -/
+
+/-- The single-output circuit with the program of `c` and output `o`. -/
+private def outputCircuit (c : Circuit signature n t) (o : Fin t) : Circuit signature n 1 :=
+  ⟨c.program, fun _ => c.outputs o⟩
+
+private theorem depth_outputCircuit_le (c : Circuit signature n t) (o : Fin t) :
+    (outputCircuit c o).depth ≤ c.depth :=
+  (Circuit.depth_le_iff _).mpr fun _ => c.outputDepths_le_depth o
+
+private theorem circuitLiveWeights_outputCircuit_subset {κ : Type*} [Fintype κ]
+    (c : Circuit signature n t) (o : Fin t) (emb : κ → Fin n) :
+    circuitLiveWeights (outputCircuit c o) 0 emb ⊆ circuitBottomWeights c emb := by
+  classical
+  unfold circuitLiveWeights circuitBottomWeights outputCircuit
+  dsimp only
+  cases h : c.outputs o with
+  | input _ => exact empty_subset _
+  | gate top => exact image_subset_image (gateSupport_subset_circuitBottomGates c h)
+
+private theorem circuitUnforcedAtMostOneCount_outputCircuit_le (c : Circuit signature n t)
+    (o : Fin t) (B : Finset (Fin n)) (w : Fin n → Bool) :
+    circuitUnforcedAtMostOneCount (outputCircuit c o) 0 B w ≤
+      circuitBottomUnforcedAtMostOneCount c B w := by
+  classical
+  unfold circuitUnforcedAtMostOneCount outputCircuit
+  dsimp only
+  cases h : c.outputs o with
+  | input _ => exact Nat.zero_le _
+  | gate top =>
+    exact card_le_card (filter_subset_filter _ (gateSupport_subset_circuitBottomGates c h))
+
+/-- **Depth-two collapse over shared bottom weights**: for a weighted threshold circuit `c` of
+depth at most `2` with any number of outputs and an injective `emb : κ → Fin n`, restricting
+outside `univ.image emb` to `w` turns every output into a function in
+`IsDepthTwoOverWeights (circuitBottomWeights c emb) q` with
+`q = circuitBottomUnforcedAtMostOneCount c (univ.image emb) w`, the same for all outputs. -/
+theorem isDepthTwoOverWeights_eval_embedUpdate_circuitBottom {κ : Type*} [Fintype κ]
+    (c : Circuit signature n t) (hd : c.depth ≤ 2) {emb : κ → Fin n}
+    (hinj : Function.Injective emb) (w : Fin n → Bool) (o : Fin t) :
+    IsDepthTwoOverWeights (circuitBottomWeights c emb)
+      (circuitBottomUnforcedAtMostOneCount c (univ.image emb) w)
+      (fun u : κ → Bool => c.eval interpretation (embedUpdate emb w u) o) :=
+  ((isDepthTwoOverWeights_eval_embedUpdate (outputCircuit c o)
+    ((depth_outputCircuit_le c o).trans hd) 0 hinj w).mono_weights
+      (circuitLiveWeights_outputCircuit_subset c o emb)).mono
+    (circuitUnforcedAtMostOneCount_outputCircuit_le c o _ w)
+
+/-- Variant of `isDepthTwoOverWeights_eval_embedUpdate_circuitBottom` counting the bottom gates
+not forced to a constant. -/
+theorem isDepthTwoOverWeights_eval_embedUpdate_circuitBottom_const {κ : Type*} [Fintype κ]
+    (c : Circuit signature n t) (hd : c.depth ≤ 2) {emb : κ → Fin n}
+    (hinj : Function.Injective emb) (w : Fin n → Bool) (o : Fin t) :
+    IsDepthTwoOverWeights (circuitBottomWeights c emb)
+      (circuitBottomUnforcedConstCount c (univ.image emb) w)
+      (fun u : κ → Bool => c.eval interpretation (embedUpdate emb w u) o) :=
+  (isDepthTwoOverWeights_eval_embedUpdate_circuitBottom c hd hinj w o).mono
+    (circuitBottomUnforcedAtMostOneCount_le_circuitBottomUnforcedConstCount c _ w)
+
+/-! ### Expected survivors under block-partition restrictions -/
+
+/-- Averaging `circuitBottomUnforcedConstCount c (blockLiveSet blockVar σ) w` over all block
+selections `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
+`|κ → τ| * 2 ^ n * (4 * (1 / |τ|) * c.size * √n)`. -/
+theorem sum_circuitBottomUnforcedConstCount_blockLiveSet_le {κ τ : Type*}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] (c : Circuit signature n t)
+    (blockVar : κ → τ → Fin n)
+    (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
+    (∑ σ : κ → τ, ∑ w : Fin n → Bool,
+      (circuitBottomUnforcedConstCount c (blockLiveSet blockVar σ) w : ℝ)) ≤
+      (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ n *
+        (4 * (1 / (Fintype.card τ : ℝ)) * (c.size : ℝ) * Real.sqrt (n : ℝ)) :=
+  sum_card_filter_not_forcedToConst_blockLiveSet_le c (circuitBottomGates c) blockVar hinj
+
+/-- Averaging `circuitBottomUnforcedAtMostOneCount c (blockLiveSet blockVar σ) w` over all block
+selections `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
+`|κ → τ| * 2 ^ n * (4 * c.wireCount * (1 / |τ|) * √(1 / |τ|))`. -/
+theorem sum_circuitBottomUnforcedAtMostOneCount_blockLiveSet_le {κ τ : Type*}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] (c : Circuit signature n t)
+    (blockVar : κ → τ → Fin n)
+    (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
+    (∑ σ : κ → τ, ∑ w : Fin n → Bool,
+      (circuitBottomUnforcedAtMostOneCount c (blockLiveSet blockVar σ) w : ℝ)) ≤
+      (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ n * (4 * (c.wireCount : ℝ) *
+        (1 / (Fintype.card τ : ℝ)) * Real.sqrt (1 / (Fintype.card τ : ℝ))) :=
+  sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le c (circuitBottomGates c) blockVar hinj
+
+end Cslib.Circuits.Boolean.WeightedThreshold
+
+end
+
+/-! ## Counting subcube restrictions of depth-two circuits by splitting gates -/
+
+public section
+
+namespace Cslib.Circuits.Boolean.WeightedThreshold
+
+open Finset
+
+/-- A restriction to the image of an injective `emb` is an embedded update. -/
+theorem restrictUpdate_image_eq_embedUpdate {κ ι : Type*} [Fintype κ] [DecidableEq ι]
+    {emb : κ → ι} (hinj : Function.Injective emb) (w u : ι → Bool) :
+    restrictUpdate (univ.image emb) w u = embedUpdate emb w fun j => u (emb j) := by
+  funext i
+  by_cases hi : i ∈ univ.image emb
+  · obtain ⟨j, -, rfl⟩ := mem_image.mp hi
+    rw [restrictUpdate_of_mem _ _ hi, embedUpdate_emb hinj]
+  · rw [restrictUpdate_of_notMem _ _ hi, embedUpdate_of_notMem _ _ hi]
+
+/-- A function is forced to a constant outside the image of an injective `emb` exactly when it is
+constant along the embedded updates. -/
+theorem forcedToConst_image_iff {κ ι : Type*} [Fintype κ] [DecidableEq ι] {emb : κ → ι}
+    (hinj : Function.Injective emb) (f : (ι → Bool) → Bool) (w : ι → Bool) :
+    ForcedToConst f (univ.image emb) w ↔ ∀ u v : κ → Bool,
+      f (embedUpdate emb w u) = f (embedUpdate emb w v) :=
+  ⟨fun ⟨_, hb⟩ u v => (hb (liftAssign emb u)).trans (hb (liftAssign emb v)).symm,
+    fun h => ⟨f (embedUpdate emb w fun _ => false), fun _ => by
+      rw [restrictUpdate_image_eq_embedUpdate hinj, h]⟩⟩
+
+variable {κ : Type*} [Fintype κ] {n : ℕ}
+
+/-- The bottom gates of output `o` that are not forced to a constant outside `B` by `w`, i.e. the
+bottom gates that **split** the subcube. -/
+noncomputable def circuitSplitGates (c : Circuit signature n 1) (o : Fin 1) (B : Finset (Fin n))
+    (w : Fin n → Bool) : Finset (Fin c.size) :=
+  match c.outputs o with | .input _ => ∅ | .gate top => unforcedConstGates c.program top B w
+
+@[simp] theorem card_circuitSplitGates (c : Circuit signature n 1) (o : Fin 1)
+    (B : Finset (Fin n)) (w : Fin n → Bool) :
+    #(circuitSplitGates c o B w) = circuitUnforcedConstCount c o B w := by
+  unfold circuitSplitGates circuitUnforcedConstCount
+  cases c.outputs o <;> rfl
+
+theorem circuitSplitGates_subset (c : Circuit signature n 1) (o : Fin 1) (B : Finset (Fin n))
+    (w : Fin n → Bool) : circuitSplitGates c o B w ⊆ outputBottomGates c o := by
+  unfold circuitSplitGates
+  cases h : c.outputs o
+  · exact empty_subset _
+  · rw [outputBottomGates_of_gate h]; exact filter_subset _ _
+
+/-- A splitting gate is not forced to a constant. -/
+theorem not_forcedToConst_of_mem_circuitSplitGates {c : Circuit signature n 1} {o : Fin 1}
+    {B : Finset (Fin n)} {w : Fin n → Bool} {k : Fin c.size} (hk : k ∈ circuitSplitGates c o B w) :
+    ¬ ForcedToConst (ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold) B w := by
+  unfold circuitSplitGates at hk
+  split at hk
+  exacts [absurd hk (notMem_empty k), (mem_filter.mp hk).2]
+
+/-- The output gate's linear form on the live coordinates `emb`, keeping only the bottom gates in
+`U`, whose values on `u` are `g k u`. For an output reading an input wire this is that wire's
+indicator. -/
+noncomputable def circuitLiveForm (c : Circuit signature n 1) (o : Fin 1) (emb : κ → Fin n)
+    (U : Finset (Fin c.size)) (g : Fin c.size → (κ → Bool) → Bool) (u : κ → Bool) : ℝ :=
+  match c.outputs o with
+  | .input i => ∑ j, (if emb j = i then 1 else 0) * (u j).toNat
+  | .gate top => (∑ k ∈ U, gateWeight c.program top k * (g k u).toNat) +
+      ∑ j, inputWeight c.program top (emb j) * (u j).toNat
+
+/-- The live form uses `g` only on `U`. -/
+theorem circuitLiveForm_congr (c : Circuit signature n 1) (o : Fin 1) (emb : κ → Fin n)
+    (U : Finset (Fin c.size)) {g g' : Fin c.size → (κ → Bool) → Bool}
+    (h : ∀ k ∈ U, g k = g' k) : circuitLiveForm c o emb U g = circuitLiveForm c o emb U g' := by
+  funext u
+  unfold circuitLiveForm
+  cases c.outputs o
+  · rfl
+  · dsimp only; rw [sum_congr rfl fun k hk => by rw [h k hk]]
+
+/-- **Separable live forms on a square**: if every selected gate has zero mixed difference on
+`Fin 2 → Bool`, so does the live form. Restricted to two live coordinates, a circuit whose
+splitting gates are all constant or literals is thus an upper level set of a separable form. -/
+theorem circuitLiveForm_mixed_eq (c : Circuit signature n 1) (o : Fin 1) (emb : Fin 2 → Fin n)
+    (U : Finset (Fin c.size)) (g : Fin c.size → (Fin 2 → Bool) → Bool)
+    (hg : ∀ k ∈ U, (g k ![false, false]).toNat + (g k ![true, true]).toNat =
+      (g k ![true, false]).toNat + (g k ![false, true]).toNat) :
+    circuitLiveForm c o emb U g ![false, false] + circuitLiveForm c o emb U g ![true, true] =
+      circuitLiveForm c o emb U g ![true, false] + circuitLiveForm c o emb U g ![false, true] := by
+  unfold circuitLiveForm
+  cases c.outputs o with
+  | input i =>
+    simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Bool.toNat_false,
+      Bool.toNat_true, Nat.cast_zero, Nat.cast_one]
+    ring
+  | gate top =>
+    dsimp only
+    have h : ∑ k ∈ U, (gateWeight c.program top k * (g k ![false, false]).toNat +
+          gateWeight c.program top k * (g k ![true, true]).toNat) =
+        ∑ k ∈ U, (gateWeight c.program top k * (g k ![true, false]).toNat +
+          gateWeight c.program top k * (g k ![false, true]).toNat) :=
+      sum_congr rfl fun k hk => by
+        rw [← mul_add, ← mul_add, ← Nat.cast_add, ← Nat.cast_add, hg k hk]
+    rw [sum_add_distrib, sum_add_distrib] at h
+    simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Bool.toNat_false,
+      Bool.toNat_true, Nat.cast_zero, Nat.cast_one]
+    linarith
+
+/-- **Restriction to an upper level set**: restricting a weighted threshold circuit of depth at most
+two outside the image of an injective `emb` to `w` gives an upper level set of its live form with
+the splitting gates. The form depends on `w` only through the splitting gates and their restricted
+functions; constant bottom gates are absorbed into the threshold. -/
+theorem isUpperLevelSet_eval_embedUpdate (c : Circuit signature n 1) (hd : c.depth ≤ 2)
+    (o : Fin 1) {emb : κ → Fin n} (hinj : Function.Injective emb) (w : Fin n → Bool) :
+    IsUpperLevelSet
+      (circuitLiveForm c o emb (circuitSplitGates c o (univ.image emb) w) fun k u =>
+        ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold (embedUpdate emb w u))
+      fun u => c.eval interpretation (embedUpdate emb w u) o := by
+  classical
+  have hout_le : c.outputDepths o ≤ 2 := (c.outputDepths_le_depth o).trans hd
+  unfold circuitLiveForm circuitSplitGates
+  cases hout : c.outputs o with
+  | input i₀ =>
+    have hval (x : Fin n → Bool) :
+        c.eval interpretation x o = ltfEval (fun i : Fin n => if i = i₀ then 1 else 0) 1 x := by
+      simp only [Circuit.eval, Function.comp_apply, hout, Program.trace, Wire.elim_input, ltfEval,
+        ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte]
+      cases x i₀ <;> simp
+    refine ⟨1 - ∑ i ∈ (univ.image emb)ᶜ, (if i = i₀ then (1 : ℝ) else 0) * (w i).toNat,
+      fun u => ?_⟩
+    dsimp only
+    rw [hval, ltfEval_embedUpdate hinj]; rfl
+  | gate top =>
+    dsimp only
+    have htop : c.program.depths top ≤ 2 := by simpa [Circuit.outputDepths, hout] using hout_le
+    set S := gateSupport c.program top
+    set U := unforcedConstGates c.program top (univ.image emb) w
+    let R : Fin c.size → (κ → Bool) → Bool := fun k u =>
+      ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold (embedUpdate emb w u)
+    have hR (k : Fin c.size) (hk : k ∈ S) (u : κ → Bool) :
+        c.program.eval interpretation (embedUpdate emb w u) k = R k u :=
+      eval_eq_ltfEval_inputWeight_of_depths_le_one _ _
+        (by have := depths_lt_of_mem_gateSupport c.program hk; omega)
+    have hconst (k : Fin c.size) : ∃ b : Bool, k ∈ S → k ∉ U → ∀ u, R k u = b := by
+      by_cases hk : k ∈ S ∧ k ∉ U
+      · obtain ⟨b, hb⟩ := Classical.byContradiction fun hnf => hk.2 (mem_filter.mpr ⟨hk.1, hnf⟩)
+        exact ⟨b, fun _ _ u => hb (liftAssign emb u)⟩
+      · exact ⟨false, fun h₁ h₂ => absurd ⟨h₁, h₂⟩ hk⟩
+    choose b hb using hconst
+    have hUS : U ⊆ S := filter_subset _ _
+    refine ⟨(c.program.lines top).op.threshold -
+      (∑ i ∈ (univ.image emb)ᶜ, inputWeight c.program top i * (w i).toNat) -
+      ∑ k ∈ S \ U, gateWeight c.program top k * (b k).toNat, fun u => ?_⟩
+    dsimp only
+    rw [Circuit.eval_of_output_eq_gate hout, eval_gate_eq, sum_mul_embedUpdate hinj]
+    have hgate : (∑ k, gateWeight c.program top k *
+        (c.program.eval interpretation (embedUpdate emb w u) k).toNat) =
+        (∑ k ∈ U, gateWeight c.program top k * (ltfEval (inputWeight c.program k)
+          (c.program.lines k).op.threshold (embedUpdate emb w u)).toNat) +
+          ∑ k ∈ S \ U, gateWeight c.program top k * (b k).toNat := by
+      rw [← sum_subset (subset_univ S) fun k _ hk => by
+        rw [mem_gateSupport, not_not] at hk; simp [hk], ← sum_sdiff hUS, add_comm]
+      congr 1
+      · exact sum_congr rfl fun k hk => by rw [hR k (hUS hk)]
+      · exact sum_congr rfl fun k hk => by
+          rw [mem_sdiff] at hk; rw [hR k hk.1, hb k hk.1 hk.2 u]
+    rw [hgate]
+    exact decide_eq_decide.mpr ⟨fun h => by linarith, fun h => by linarith⟩
+
+/-- **Counting restrictions by splitting gates**: over any set `s` of restrictions `w` with exactly
+`D` splitting gates, a weighted threshold circuit of depth at most two with `G` bottom gates
+realizes at most `C(G, D) (2 ^ |κ| - 1) ^ D (2 ^ |κ| + 1)` restricted functions. -/
+theorem card_image_eval_embedUpdate_le [DecidableEq κ] (c : Circuit signature n 1)
+    (hd : c.depth ≤ 2) (o : Fin 1) {emb : κ → Fin n} (hinj : Function.Injective emb)
+    (s : Finset (Fin n → Bool)) (D : ℕ)
+    (hs : ∀ w ∈ s, circuitUnforcedConstCount c o (univ.image emb) w = D) :
+    #(s.image fun w u => c.eval interpretation (embedUpdate emb w u) o) ≤
+      (#(outputBottomGates c o)).choose D * (2 ^ Fintype.card κ - 1) ^ D *
+        (2 ^ Fintype.card κ + 1) := by
+  classical
+  set B := outputBottomGates c o
+  let f : (Fin n → Bool) → (κ → Bool) → Bool := fun w u =>
+    c.eval interpretation (embedUpdate emb w u) o
+  let R : (Fin n → Bool) → Fin c.size → (κ → Bool) → Bool := fun w k u =>
+    ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold (embedUpdate emb w u)
+  let S : (Fin n → Bool) → Finset (Fin c.size) := fun w => circuitSplitGates c o (univ.image emb) w
+  let gs : (Fin n → Bool) → Fin c.size → (κ → Bool) → Bool := fun w k =>
+    if k ∈ S w then R w k else fun _ => false
+  let E : (Fin n → Bool) → (Finset (Fin c.size) × (Fin c.size → (κ → Bool) → Bool)) × ℕ :=
+    fun w => ((S w, gs w), #{u : κ → Bool | f w u = true})
+  have hlevel (w : Fin n → Bool) :
+      IsUpperLevelSet (circuitLiveForm c o emb (S w) (gs w)) (f w) := by
+    rw [circuitLiveForm_congr c o emb (S w) (g' := R w) fun k hk => by simp [gs, hk]]
+    exact isUpperLevelSet_eval_embedUpdate c hd o hinj w
+  have hfac (w w' : Fin n → Bool) (h : E w = E w') : f w = f w' := by
+    simp only [E, Prod.mk.injEq] at h
+    obtain ⟨⟨hS, hg⟩, hcard⟩ := h
+    refine eq_of_isUpperLevelSet_of_card_eq (hlevel w) ?_ hcard
+    rw [hS, hg]
+    exact hlevel w'
+  -- `f` factors through `E` on `s`.
+  have hle₁ : #(s.image f) ≤ #(s.image E) := by
+    refine card_le_card_of_surjOn (fun e => f (Function.invFunOn E ↑s e)) fun y hy => ?_
+    obtain ⟨w, hw, rfl⟩ := mem_image.mp (mem_coe.mp hy)
+    have hinv := Function.invFunOn_pos (f := E) (s := ↑s) ⟨w, mem_coe.mpr hw, rfl⟩
+    exact ⟨E w, mem_coe.mpr (mem_image_of_mem E hw), hfac _ _ hinv.2⟩
+  -- The possible descriptions.
+  let NC : Fin c.size → Finset ((κ → Bool) → Bool) := fun k => univ.filter fun g =>
+    IsThresholdShift (fun j => inputWeight c.program k (emb j)) g ∧ ∃ u v, g u ≠ g v
+  let P : Finset (Finset (Fin c.size) × (Fin c.size → (κ → Bool) → Bool)) :=
+    (powersetCard D B).biUnion fun I =>
+      (Fintype.piFinset fun k => if k ∈ I then NC k else {fun _ => false}).image fun g => (I, g)
+  have hmem (w : Fin n → Bool) (hw : w ∈ s) : E w ∈ P ×ˢ range (2 ^ Fintype.card κ + 1) := by
+    refine mem_product.mpr ⟨mem_biUnion.mpr ⟨S w, mem_powersetCard.mpr
+      ⟨circuitSplitGates_subset c o _ w, by rw [card_circuitSplitGates, hs w hw]⟩, ?_⟩, ?_⟩
+    · refine mem_image.mpr ⟨gs w, Fintype.mem_piFinset.mpr fun k => ?_, rfl⟩
+      by_cases hk : k ∈ S w
+      · simp only [gs, hk, ↓reduceIte, NC, mem_filter, mem_univ, true_and]
+        refine ⟨⟨_, ltfEval_embedUpdate hinj _ _ w⟩, ?_⟩
+        by_contra! hconst
+        exact not_forcedToConst_of_mem_circuitSplitGates hk
+          ((forcedToConst_image_iff hinj _ w).mpr hconst)
+      · simp [gs, hk]
+    · exact mem_range.mpr (Nat.lt_succ_of_le ((card_filter_le _ _).trans_eq (by simp)))
+  have hle₂ : #(s.image E) ≤ #(P ×ˢ range (2 ^ Fintype.card κ + 1)) :=
+    card_le_card (image_subset_iff.mpr hmem)
+  have hP : #P ≤ B.card.choose D * (2 ^ Fintype.card κ - 1) ^ D := by
+    refine card_biUnion_le.trans ?_
+    rw [← card_powersetCard, ← smul_eq_mul, ← sum_const]
+    refine sum_le_sum fun I hI => card_image_le.trans ?_
+    rw [Fintype.card_piFinset]
+    have hI' := (mem_powersetCard.mp hI).2
+    calc ∏ k, #(if k ∈ I then NC k else {fun _ => false})
+        = ∏ k, (if k ∈ I then #(NC k) else 1) := prod_congr rfl fun k _ => by split_ifs <;> simp
+      _ = ∏ k ∈ I, #(NC k) := by rw [prod_ite_mem, univ_inter]
+      _ ≤ (2 ^ Fintype.card κ - 1) ^ #I :=
+          prod_le_pow_card _ _ _ fun k _ => card_isThresholdShift_nonconst_le _
+      _ = (2 ^ Fintype.card κ - 1) ^ D := by rw [hI']
+  calc #(s.image f) ≤ #(s.image E) := hle₁
+    _ ≤ #(P ×ˢ range (2 ^ Fintype.card κ + 1)) := hle₂
+    _ = #P * (2 ^ Fintype.card κ + 1) := by rw [card_product, card_range]
+    _ ≤ B.card.choose D * (2 ^ Fintype.card κ - 1) ^ D * (2 ^ Fintype.card κ + 1) := by gcongr
+
+end Cslib.Circuits.Boolean.WeightedThreshold
+
+end

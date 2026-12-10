@@ -42,7 +42,7 @@ on the `b`-bit cube, yields `2 ^ b * signVal (andreev b m w)` as a single linear
 with bottom weights in `{-2, -1, 0, 1, 2}` and odd integer top weights bounded by
 `2 * (2 ^ b + b * m) - 1`.
 
-The windowed circuits of `AndreevWindowed` reuse the same two staircase forms
+The windowed circuits of `AndreevTruncatedCircuit` reuse the same two staircase forms
 (`andreevStairForm`), weight vectors (`andreevStairWeightInt`) and top-gate signs
 (`andreevStairSign`), telescoping them only over shorter windows.
 

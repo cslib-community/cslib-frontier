@@ -25,7 +25,7 @@ have
 `oddForm (onSingles a) S = ∑_{i ∈ S} a i`.
 
 These are used for the sharper score of Andreev's function
-(`WeightedThreshold.AndreevSharpScore`).
+(`WeightedThreshold.AndreevSharp`).
 
 ## Main definitions
 

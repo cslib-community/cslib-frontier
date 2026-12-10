@@ -7,21 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Calculus.LipschitzSmoothing
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import CslibFrontier.Init
 import CslibFrontier.Foundations.Analysis.Calculus.Taylor
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Inv
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # CCK13 Smooth-Max, Dimension-Free Third-Derivative Tensor, and `C³` Step Smoothing

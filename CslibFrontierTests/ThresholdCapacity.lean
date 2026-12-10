@@ -4,9 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Capacity
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.CapacityCircuit
 
 /-! Boundary and non-vacuity clients for scalar-block capacity. -/
 

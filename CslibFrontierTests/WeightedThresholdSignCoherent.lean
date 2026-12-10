@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSignCoherent
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.FiberCount
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevLowerBound
 
 /-!
 Clients of the sign-coherent lower bound for Andreev's function: level-set counting, split cubes

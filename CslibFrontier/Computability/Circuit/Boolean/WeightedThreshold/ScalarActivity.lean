@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Activity
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.CapacityCircuit
-public import CslibFrontier.Computability.DecisionTree.Leaves
-public import CslibFrontier.Foundations.Data.BitString.CoverCoding
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TranscriptTree
 
 /-!
 # Scalar query-activity run capacity
