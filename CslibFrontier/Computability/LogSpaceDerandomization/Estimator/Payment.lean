@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineError
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -95,11 +96,9 @@ theorem one_le_allowance {A M r a u : ℕ} (h : ¬Open A M r a u) : 1 ≤ allowa
 
 /-- The cost of a smaller source exponent, as the fourth power of its cost in norms. -/
 theorem rate_div_eq_pow (u u' : ℕ) : rate u' / rate u = ((2 : ℝ) ^ ((u : ℝ) - u')) ^ 4 := by
-  rw [rate_div_eq, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-  congr 1
+  rw [rate_div_eq]
   simp only [lineOffset]
-  push_cast
-  ring
+  real_log
 
 /-- **The payment by a child.** The child has a smaller rank, a source that is not narrower and a
 terminal that is narrower than the scale by at most `pad`. Its error includes the cost of the change
@@ -120,21 +119,11 @@ theorem pays_allowance {A M r r' a a' k u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu 
   rw [hoff, scaleMargin_four, logb_rate] at h
   have hcost : (2 : ℝ) ^ (Real.logb 2 (rate u' / rate u) / 4) = (2 : ℝ) ^ ((u : ℝ) - u') := by
     rw [Real.logb_div (rate_pos _).ne' hu0.ne', logb_rate, logb_rate]
-    congr 1
-    ring
-  have h4 : (4 : ℝ) ^ pad = (2 : ℝ) ^ (-(-(4 * (pad : ℝ))) / 2) := by
-    rw [show -(-(4 * (pad : ℝ))) / 2 = 2 * (pad : ℝ) by ring, Real.rpow_mul (by norm_num),
-      Real.rpow_natCast]
-    norm_num
-  have hAinv : ((2 : ℝ) ^ A)⁻¹ = (2 : ℝ) ^ (-(A : ℝ)) := by
-    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast]
+    real_log
   rw [hcost] at h
   dsimp only
-  rw [← mul_assoc, allowance, allowance, h4, hAinv]
-  refine h.trans_eq ?_
-  simp only [← Real.rpow_add two_pos]
-  congr 1
-  ring
+  rw [← mul_assoc, allowance, allowance]
+  exact h.trans_eq (by real_log)
 
 /-- The scaled payment by a child. -/
 theorem pays_child {A M r r' a a' k u u' pad : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb)
@@ -163,17 +152,9 @@ theorem pays_child_zero {A M r r' a a' u u' : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb)
 theorem allowance_le {A M r r' a a' u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu : u' ≤ u)
     (ha : a' ≤ a + pad) (m : ℕ) (hm : M ≤ m + 16) : (2 : ℝ) ^ ((u : ℝ) - u') *
       allowance A m r' a' u' ≤ 2 * (4 ^ pad * (2 ^ A)⁻¹ * allowance A M r a u) := by
-  have h4 : (4 : ℝ) ^ pad = (2 : ℝ) ^ (2 * (pad : ℝ)) := by
-    rw [Real.rpow_mul (by norm_num), Real.rpow_natCast]
-    norm_num
-  have hAinv : ((2 : ℝ) ^ A)⁻¹ = (2 : ℝ) ^ (-(A : ℝ)) := by
-    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast]
-  rw [allowance_eq, allowance_eq, h4, hAinv, ← Real.rpow_add (by norm_num),
-    ← Real.rpow_add (by norm_num), ← Real.rpow_add (by norm_num)]
-  have h2 (x : ℝ) : 2 * (2 : ℝ) ^ x = (2 : ℝ) ^ (1 + x) := by
-    rw [Real.rpow_add (by norm_num), Real.rpow_one]
-  rw [h2]
-  refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-  cast_nlinarith
+  have hcast : ((r' : ℝ) + 1 ≤ r) ∧ ((u' : ℝ) ≤ u) ∧ ((a' : ℝ) ≤ a + pad) ∧ ((M : ℝ) ≤ m + 16) :=
+    ⟨by exact_mod_cast hr, by exact_mod_cast hu, by exact_mod_cast ha, by exact_mod_cast hm⟩
+  rw [allowance_eq, allowance_eq]
+  real_log
 
 end Matrix.HierarchyParams.H4RankEnvironment

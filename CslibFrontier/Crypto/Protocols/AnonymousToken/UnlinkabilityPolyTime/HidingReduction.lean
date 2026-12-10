@@ -49,52 +49,6 @@ section HidingReduction
 
 /-! ##### 4c. Pause simulators and hiding reduction -/
 
-private abbrev encWordSimContSum : WordSimContSum ↪ List Bool :=
-  encSum encWordContIssue0 (encSum encWordContIssue1
-    (encSum encWordContPre (encSum encWordContChal encBool)))
-
-@[local fun_prop]
-private theorem encWordSimContinuation_issue0_polyTime {γ : Type} {eg : γ ↪ List Bool}
-    {f : γ → WordContIssue0} (hf : ComputableInPolyTime f eg encWordContIssue0) :
-    ComputableInPolyTime (fun x => WordSimContinuation.issue0 (f x))
-      eg encWordSimContinuation :=
-  (by fun_prop : ComputableInPolyTime (fun x => (Sum.inl (f x) : WordSimContSum))
-    eg encWordSimContSum).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem encWordSimContinuation_issue1_polyTime {γ : Type} {eg : γ ↪ List Bool}
-    {f : γ → WordContIssue1} (hf : ComputableInPolyTime f eg encWordContIssue1) :
-    ComputableInPolyTime (fun x => WordSimContinuation.issue1 (f x))
-      eg encWordSimContinuation :=
-  (by fun_prop : ComputableInPolyTime (fun x => (Sum.inr (.inl (f x)) : WordSimContSum))
-    eg encWordSimContSum).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem encWordSimContinuation_pre_polyTime {γ : Type} {eg : γ ↪ List Bool}
-    {f : γ → WordContPre} (hf : ComputableInPolyTime f eg encWordContPre) :
-    ComputableInPolyTime (fun x => WordSimContinuation.pre (f x))
-      eg encWordSimContinuation :=
-  (by fun_prop : ComputableInPolyTime (fun x => (Sum.inr (.inr (.inl (f x))) : WordSimContSum))
-    eg encWordSimContSum).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem encWordSimContinuation_chal_polyTime {γ : Type} {eg : γ ↪ List Bool}
-    {f : γ → WordContChal} (hf : ComputableInPolyTime f eg encWordContChal) :
-    ComputableInPolyTime (fun x => WordSimContinuation.chal (f x))
-      eg encWordSimContinuation :=
-  (by fun_prop :
-    ComputableInPolyTime (fun x => (Sum.inr (.inr (.inr (.inl (f x)))) : WordSimContSum))
-      eg encWordSimContSum).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem encWordSimContinuation_done_polyTime {γ : Type} {eg : γ ↪ List Bool}
-    {g : γ → Bool} (hg : ComputableInPolyTime g eg encBool) :
-    ComputableInPolyTime (fun x => WordSimContinuation.done (g x))
-      eg encWordSimContinuation :=
-  (by fun_prop :
-    ComputableInPolyTime (fun x => (Sum.inr (.inr (.inr (.inr (g x)))) : WordSimContSum))
-      eg encWordSimContSum).of_enc_eq fun _ => rfl
-
 private theorem length_encWordPauseResult_le
     (mReal mDummy : CommitMsg (List Bool) (List Bool)) (cont : WordSimContinuation) :
     (encWordPauseResult ⟨mReal, mDummy, cont⟩).length =
@@ -104,7 +58,7 @@ private theorem length_encWordPauseResult_le
 
 private theorem length_encWordSimContinuation_done_le (g : Bool) :
     (encWordSimContinuation (.done g)).length = 5 := by
-  enc_len [encWordSimContinuation, encOfEquiv_apply, wordSimContEquiv, Equiv.coe_fn_mk]
+  enc_len [encWordSimContinuation_apply, encWordSimContinuation_toSum]
 
 private theorem length_encWordSimContinuation_chal_le
     (pk ctx : List Bool) (noteAct : SimNote (List Bool)) (balOther refOther : ℕ)
@@ -114,8 +68,7 @@ private theorem length_encWordSimContinuation_chal_le
       2 * pk.length + 2 * ctx.length + 2 * (encSimNote noteAct).length +
         2 * (encNat balOther).length + 2 * (encNat refOther).length + 2 * st.length +
         2 * (encNat d).length + 2 * nfPrime.length + 2 * (encNat tPrime).length + j + 15 := by
-  enc_len [encWordSimContinuation, encOfEquiv_apply, wordSimContEquiv, Equiv.coe_fn_mk,
-    encWordContChal_apply]
+  enc_len [encWordSimContinuation_apply, encWordSimContinuation_toSum, encWordContChal_apply]
 
 private theorem length_encWordSimContinuation_pre_le
     (b : Bool) (pk ctx : List Bool) (note0 note1 : SimNote (List Bool))
@@ -125,8 +78,7 @@ private theorem length_encWordSimContinuation_pre_le
       2 * pk.length + 2 * ctx.length + 2 * (encSimNote note0).length +
         2 * (encSimNote note1).length + 2 * (encNat d).length + 2 * st.length +
         2 * nfPrime.length + 2 * (encNat tPrime).length + i + 20 := by
-  enc_len [encWordSimContinuation, encOfEquiv_apply, wordSimContEquiv, Equiv.coe_fn_mk,
-    encWordContPre_apply]
+  enc_len [encWordSimContinuation_apply, encWordSimContinuation_toSum, encWordContPre_apply]
 
 /-- Step body of `chalPauseStepWord` for pausing before challenge commitment slot `a.cutoff`. -/
 noncomputable def chalPauseStepBody (preRounds : ℕ → ℕ)

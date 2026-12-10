@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Rewa
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Induction
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Conditioning
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The estimate of the reward at one vertex
@@ -197,37 +198,27 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) :
     linarith
   have hallow : (P : ℝ) * (Cb * allowance A M ((startTask P L).rank HP.k) L L) ^ 4 ≤
       1 / 4 * (1 / 64) ^ 4 := by
-    have hPr : (P : ℝ) ≤ 2 ^ (((2 + D + r) * L + 1 : ℕ) : ℝ) := by
-      rw [Real.rpow_natCast]; exact_mod_cast hP'
+    have hPr : (P : ℝ) ≤ (2 : ℝ) ^ ((2 + D + r) * L + 1) := by exact_mod_cast hP'
     have hCb0 : 0 ≤ Cb := by linarith
-    have hb' : Cb ≤ (2 : ℝ) ^ (b : ℝ) := by rw [Real.rpow_natCast]; exact hb.le
-    have hrank : (startTask P L).rank HP.k = 1 + stageLag HP.k * L := rfl
-    have ha := allowance_pos A M ((startTask P L).rank HP.k) L L
-    calc (P : ℝ) * (Cb * allowance A M ((startTask P L).rank HP.k) L L) ^ 4
-        ≤ 2 ^ (((2 + D + r) * L + 1 : ℕ) : ℝ) *
-            (2 ^ (b : ℝ) * allowance A M ((startTask P L).rank HP.k) L L) ^ 4 := by gcongr
-      _ = 2 ^ ((((2 + D + r) * L + 1 : ℕ) : ℝ) + 4 * (b + (2 * (L : ℝ) + 2 * L +
-            A * ((startTask P L).rank HP.k : ℕ) - M / 16))) := by
-          rw [allowance_eq, ← Real.rpow_add (by norm_num), ← Real.rpow_natCast,
-            ← Real.rpow_mul (by norm_num), ← Real.rpow_add (by norm_num)]
-          congr 1
-          push_cast
-          ring
-      _ ≤ 2 ^ (-26 : ℝ) := by
-          refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-          have hM : (M : ℝ) = 8 * D * L := by simp only [M]; push_cast; ring
-          have hD : (D : ℝ) = 100 + r + 4 * b + 4 * A + 4 * A * stageLag HP.k := by
-            simp only [D]; push_cast; ring
-          rw [hrank, hM]
-          push_cast
-          rw [show (2 + (D : ℝ) + r) * L + 1 + 4 * (b + (2 * L + 2 * L +
-            A * (1 + stageLag HP.k * L) - 8 * D * L / 16)) = (2 + r - D) * L + 1 + 4 * b + 16 * L +
-            4 * A + 4 * A * stageLag HP.k * L by ring, hD]
-          cast_nlinarith
-      _ ≤ _ := by
-          rw [show (-26 : ℝ) = -((26 : ℕ) : ℝ) by norm_num, Real.rpow_neg (by norm_num),
-            Real.rpow_natCast]
-          norm_num
+    rcases hCb0.eq_or_lt with rfl | hCbp
+    · simp only [zero_mul, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero]
+      positivity
+    · have hrank : (startTask P L).rank HP.k = 1 + stageLag HP.k * L := rfl
+      have hM : (M : ℝ) = 8 * D * L := by simp only [M]; push_cast; ring
+      have hD : (D : ℝ) = 100 + r + 4 * b + 4 * A + 4 * A * stageLag HP.k := by
+        simp only [D]; push_cast; ring
+      have hexp : (((2 + D + r) * L + 1 : ℕ) : ℝ) + 4 * (b + (2 * (L : ℝ) + 2 * L +
+          A * ((startTask P L).rank HP.k : ℕ) - M / 16)) ≤ -26 := by
+        rw [hrank, hM]
+        push_cast
+        rw [show (2 + (D : ℝ) + r) * L + 1 + 4 * (b + (2 * L + 2 * L +
+          A * (1 + stageLag HP.k * L) - 8 * D * L / 16)) = (2 + r - D) * L + 1 + 4 * b + 16 * L +
+          4 * A + 4 * A * stageLag HP.k * L by ring, hD]
+        cast_nlinarith
+      rw [allowance_eq]
+      generalize ((2 + D + r) * L + 1 : ℕ) = k₁ at hPr hexp
+      generalize 2 * (L : ℝ) + 2 * L + A * ((startTask P L).rank HP.k : ℕ) - M / 16 = e at hexp ⊢
+      real_log [hPr, hb.le]
   have hratio : (P : ℝ) * rate L / R.dens ≤ P := by
     rw [div_le_iff₀ hpos, hdens]
     exact mul_le_mul_of_nonneg_left (rate_le_gridMass L) hP0.le

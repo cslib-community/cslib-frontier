@@ -1059,11 +1059,9 @@ theorem computableInLogSpace_encCircuit_of_chunks {σ' : Signature}
   have htrailer : ComputableInSpace
       (fun p : (ℕ × ℕ × ℕ) × Bool => (chunkCircuitWriterSpec numC chunkFn outW).trailer p.1.2.1)
       WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    have hfr := budget_comp_linear (ComputableInSpace.delimit encNat) houtW
-    exact (((budget_const (encB := encBits) [false]).append hfr
-      (g := fun p : (ℕ × ℕ × ℕ) × Bool =>
-        [false] ++ Cslib.Encoding.delimit (encNat (outW p.1.2.1)))
-      (encD := encBits) fun _ => rfl).weaken (.add (.refl _) (.refl _)))
+    have _ := budget_comp_linear (ComputableInSpace.delimit encNat) houtW
+    dsimp only [chunkCircuitWriterSpec]
+    space
   have hwriter : ComputableInLogSpace
       (fun w : List Bool => (⟨w.length, C w.length⟩ : Σ n, Circuit σ' n 1))
       (encDelimited encBits) (Circuit.encCircuit encOp' 1) :=

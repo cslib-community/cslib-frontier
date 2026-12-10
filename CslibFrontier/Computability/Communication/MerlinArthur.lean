@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.NumberTheory.Bertrand
@@ -1405,10 +1406,7 @@ private theorem exists_awInnerCountMA_tradeoff {n a b : ℕ} (ha : 1 ≤ a)
   have : Fact p.Prime := ⟨hp⟩
   have hnp : n < p := by omega
   have hap : 6 * a ≤ p := by omega
-  have hclog : Nat.clog 2 p ≤ Nat.clog 2 N + 1 := by
-    refine Nat.clog_le_of_le_pow ?_
-    rw [pow_succ']
-    exact hp2N.trans (Nat.mul_le_mul_left 2 (Nat.le_pow_clog one_lt_two N))
+  have hclog : Nat.clog 2 p ≤ Nat.clog 2 N + 1 := by nat_log
   refine ⟨awInnerCountMA (n := n) (a := a) (b := b) (p := p) pred,
     solvesOneSided_awInnerCountMA ha hnab hnp hap pred, ?_, ?_⟩
   · change (2 * a - 1) * Nat.clog 2 p ≤ 2 * a * (Nat.clog 2 N + 1)
@@ -1428,18 +1426,11 @@ private theorem ecomplexityOneSided_innerCount_le (n : ℕ) (pred : ℕ → Bool
   have hmax_le : max (n + 1) (6 * a) ≤ 8 * (n + 1) := by
     have hsq : Nat.sqrt n ≤ n := Nat.sqrt_le_self n
     omega
-  have hclog_le : Nat.clog 2 (max (n + 1) (6 * a)) + 1 ≤ Nat.clog 2 (n + 1) + 4 := by
-    have h1 : Nat.clog 2 (max (n + 1) (6 * a)) ≤ Nat.clog 2 (n + 1) + 3 := by
-      refine Nat.clog_le_of_le_pow ?_
-      calc max (n + 1) (6 * a) ≤ 8 * (n + 1) := hmax_le
-        _ ≤ 2 ^ 3 * 2 ^ Nat.clog 2 (n + 1) :=
-            Nat.mul_le_mul (by norm_num) (Nat.le_pow_clog one_lt_two (n + 1))
-        _ = 2 ^ (Nat.clog 2 (n + 1) + 3) := by rw [← pow_add, add_comm]
-    omega
+  have hclog_le : Nat.clog 2 (max (n + 1) (6 * a)) ≤ Nat.clog 2 (n + 1) + 3 := by nat_log
   have hm' : M.proofBits ≤ 2 * a * (Nat.clog 2 (n + 1) + 4) :=
-    hm.trans (Nat.mul_le_mul_left (2 * a) hclog_le)
+    hm.trans (Nat.mul_le_mul_left (2 * a) (by omega))
   have hc' : M.commCost ≤ ((a * (Nat.clog 2 (n + 1) + 4) + 1 : ℕ) : ℕ∞) :=
-    hc.trans (Nat.cast_le.mpr (Nat.add_le_add_right (Nat.mul_le_mul_left a hclog_le) 1))
+    hc.trans (Nat.cast_le.mpr (Nat.add_le_add_right (Nat.mul_le_mul_left a (by omega)) 1))
   refine (MAProtocol.ecomplexityOneSided_le_totalCost hsol).trans ?_
   calc M.totalCost
       ≤ ((2 * a * (Nat.clog 2 (n + 1) + 4) : ℕ) : ℕ∞) +
@@ -1580,9 +1571,7 @@ private theorem log_cube_le_self {n : ℕ} (hn : 2 ^ 10 ≤ n) : (Nat.log 2 n) ^
             _ = k ^ 3 := by ring
         have hstep : (k + 1) ^ 3 ≤ 2 * k ^ 3 := by nlinarith
         exact hstep.trans (Nat.mul_le_mul_left 2 ih)
-  have hlog : 10 ≤ Nat.log 2 n := by
-    have h1 := Nat.log_mono_right (b := 2) hn
-    rwa [Nat.log_pow one_lt_two] at h1
+  have hlog : 10 ≤ Nat.log 2 n := by nat_log
   exact (hcube (Nat.log 2 n) hlog).trans (Nat.pow_log_le_self 2 (by omega))
 
 /-- Shared asymptotic arithmetic helper: if `n ≥ 2 ^ (4 * D ^ 2 + 100)`, then
@@ -1590,10 +1579,8 @@ private theorem log_cube_le_self {n : ℕ} (hn : 2 ^ 10 ≤ n) : (Nat.log 2 n) ^
 private theorem mul_sqrt_log_lt {D n : ℕ} (hn : 2 ^ (4 * D ^ 2 + 100) ≤ n) :
     D * (Nat.sqrt n + 1) * Nat.log 2 n < n := by
   set m := Nat.log 2 n
-  have hm_ge : 4 * D ^ 2 + 100 ≤ m := by
-    have h1 := Nat.log_mono_right (b := 2) hn
-    rwa [Nat.log_pow one_lt_two] at h1
-  have hn10 : 2 ^ 10 ≤ n := (Nat.pow_le_pow_right two_pos (by omega)).trans hn
+  have hm_ge : 4 * D ^ 2 + 100 ≤ m := by nat_log
+  have hn10 : 2 ^ 10 ≤ n := by nat_log
   have hm_cube : m ^ 3 ≤ n := log_cube_le_self hn10
   have hsqrt_le : (Nat.sqrt n + 1) ^ 2 ≤ 4 * n := by
     have h1 : Nat.sqrt n * Nat.sqrt n ≤ n := Nat.sqrt_le n
@@ -1626,14 +1613,8 @@ private theorem linear_mul_aw_bound_lt {A B C n : ℕ}
   set K := max (C + 1) 1
   set D := (8 * A + B + 1) * K
   set m := Nat.log 2 n
-  have hm_ge : 4 * D ^ 2 + 100 ≤ m := by
-    have h1 := Nat.log_mono_right (b := 2) hn
-    rwa [Nat.log_pow one_lt_two] at h1
-  have hclog_le : Nat.clog 2 (n + 1) ≤ m + 2 := by
-    refine Nat.clog_le_of_le_pow ?_
-    have hlt : n < 2 ^ (m + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-    rw [pow_succ']
-    omega
+  have hm_ge : 4 * D ^ 2 + 100 ≤ m := by nat_log
+  have hclog_le : Nat.clog 2 (n + 1) ≤ m + 2 := by nat_log
   set U := 3 * (Nat.sqrt n + 1) * (Nat.clog 2 (n + 1) + 4) + 1
   have hD_lt : D * (Nat.sqrt n + 1) * m < n := mul_sqrt_log_lt hn
   have hU_le : U ≤ 8 * (Nat.sqrt n + 1) * m := by
@@ -1672,11 +1653,7 @@ private theorem mul_coEcomplexity_lt_ecomplexity_disjointness {C n : ℕ}
   set m := Nat.log 2 n
   set K := max (C + 1) 1
   have hm_cube : m ^ 3 ≤ n := log_cube_le_self hn10
-  have hclog_n_le : Nat.clog 2 n ≤ m + 2 := by
-    refine Nat.clog_le_of_le_pow ?_
-    have hlt : n < 2 ^ (m + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-    rw [pow_succ']
-    omega
+  have hclog_n_le : Nat.clog 2 n ≤ m + 2 := by nat_log
   have hco : MAProtocol.coEcomplexity (1 / 3) (disjointness : BitString n → BitString n → Bool) ≤
       ((m + 4 : ℕ) : ℕ∞) :=
     (MAProtocol.coEcomplexity_disjointness_le (by norm_num) n).trans (Nat.cast_le.mpr (by omega))
@@ -1736,10 +1713,8 @@ theorem exists_mul_fourWay_disjointness_separation (C : ℕ) :
   let D : ℕ := (8 * 2 ^ 16 + 2 ^ 12 + 1) * K
   let M : ℕ := 4 * D ^ 2 + 100
   refine ⟨2 ^ M, fun n hn => ?_⟩
-  have hm_ge : M ≤ Nat.log 2 n := by
-    have h1 := Nat.log_mono_right (b := 2) hn
-    rwa [Nat.log_pow one_lt_two] at h1
-  have hn10 : 2 ^ 10 ≤ n := (Nat.pow_le_pow_right two_pos (by omega)).trans hn
+  have hm_ge : M ≤ Nat.log 2 n := by nat_log
+  have hn10 : 2 ^ 10 ≤ n := by nat_log
   have hlog_big : 161280 * K ^ 2 + 2400 < Nat.log 2 n := by
     have hD : 4 * D ^ 2 = 4 * (8 * 2 ^ 16 + 2 ^ 12 + 1) ^ 2 * K ^ 2 := by dsimp only [D]; ring
     have hM : M = 4 * (8 * 2 ^ 16 + 2 ^ 12 + 1) ^ 2 * K ^ 2 + 100 := by dsimp only [M]; rw [hD]

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Int.Residue
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.DeriveFintype
 
 /-!
@@ -319,18 +320,6 @@ theorem IsSelectedPrime.falsePositiveCount_mul_card_le_sum {n D p : ℕ} {wAB wB
   rw [mul_comm, ← smul_eq_mul]
   exact Finset.card_nsmul_le_sum _ _ _ hp.falsePositiveCount_le
 
-/-- For `D ≥ 16`, compare `log D` with four times `log (sqrt D / 2)`.
--/
-private theorem log_le_four_mul_log_sqrt_div_two (D : ℕ) (hD : 16 ≤ D) :
-    Real.log D ≤ 4 * Real.log (Real.sqrt D / 2) := by
-  have hD16 : (16 : ℝ) ≤ D := by exact_mod_cast hD
-  -- `log(√D/2) = (log D)/2 - log 2`, and `4 log 2 = log 16 ≤ log D`.
-  have hlog16 : 4 * Real.log 2 ≤ Real.log D := by
-    simpa [Real.log_pow] using Real.log_le_log (by norm_num) (show (2 : ℝ) ^ 4 ≤ D by linarith)
-  rw [Real.log_div (Real.sqrt_pos.mpr (by linarith)).ne' (by norm_num),
-    Real.log_sqrt (by linarith)]
-  linarith [hlog16]
-
 /-- For `16 ≤ D ≤ n`, `κ ≥ 1` and edge weights bounded by `n^κ`, a positive pointwise prime-count
 lower bound `c * sqrt D / log D` gives every selected prime at most `(4/c) * n^3 * log (3*n^κ) /
 sqrt D` false positives.
@@ -360,8 +349,11 @@ theorem falsePositiveCount_le_of_le_card_sqrtPrimeWindow {n D p : ℕ} {κ c : �
         ((sum_falsePositiveCount_le wAB wBC wAC) hD hκ hT)
   -- The base of the logarithm changes: `log_{r/2} Y ≤ 4 log Y / log D`.
   have changeBase : Real.logb (r / 2) Y ≤ 4 * Real.log Y / Real.log D := by
-    rw [Real.logb, div_le_div_iff₀ (Real.log_pos (by linarith)) hlogD_pos]
-    linarith [mul_le_mul_of_nonneg_left (log_le_four_mul_log_sqrt_div_two D hD) hlogY_nonneg]
+    have hr_log : 0 < Real.log (r / 2) := Real.log_pos (by linarith)
+    have hbase : Real.log D ≤ 4 * Real.log (r / 2) := by
+      real_log [r, show (16 : ℝ) ≤ D by exact_mod_cast hD]
+    rw [Real.logb, div_le_div_iff₀ hr_log hlogD_pos]
+    nlinarith
   rw [div_mul_div_comm, ← mul_assoc 4, le_div_iff₀ (mul_pos hc (zero_lt_four.trans_le hr))]
   calc ((falsePositiveCount wAB wBC wAC) p : ℝ) * (c * r) = (falsePositiveCount wAB wBC wAC) p *
       (c * (r / Real.log D)) * Real.log D := by field_simp
@@ -385,10 +377,7 @@ theorem exists_falsePositiveCount_le :
   have hlogn : 0 ≤ Real.log n := Real.log_nonneg (by linarith)
   -- `log(3n^κ) = log 3 + κ log n ≤ 2κ log n`, because `3 ≤ n` and `κ ≥ 1`.
   have hlog : Real.log (3 * (n : ℝ) ^ κ) ≤ 2 * κ * Real.log n := by
-    have hlog3 : Real.log 3 ≤ κ * Real.log n :=
-      (Real.log_le_log (by norm_num) (by linarith)).trans (le_mul_of_one_le_left hlogn hκ)
-    rw [Real.log_mul (by norm_num) (by positivity), Real.log_rpow (by linarith)]
-    linarith [hlog3]
+    real_log [show (3 : ℝ) ≤ n by linarith]
   calc ((falsePositiveCount wAB wBC wAC) p : ℝ) ≤ 4 / c * ((n : ℝ) ^ 3 * Real.log (3 * (n : ℝ) ^
       κ) / Real.sqrt D) :=
         (falsePositiveCount_le_of_le_card_sqrtPrimeWindow wAB wBC wAC)

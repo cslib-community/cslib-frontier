@@ -132,7 +132,7 @@ private theorem nonXorRank_mono (free : List Bool) {g g' : ℕ} (h : g ≤ g') :
   (List.take_sublist_take_left h).count_le _
 
 /-- A non-XOR gate strictly increases `nonXorRank`. -/
-theorem nonXorRank_lt (free : List Bool) {g g' : ℕ} (hg : g < free.length)
+private theorem nonXorRank_lt (free : List Bool) {g g' : ℕ} (hg : g < free.length)
     (hf : free[g] = false) (h : g < g') : nonXorRank free g < nonXorRank free g' := by
   have hsucc := nonXorRank_succ free hg
   rw [hf] at hsucc
@@ -243,7 +243,7 @@ private theorem uniformList_map_simCoins (k : ℕ) (f : ValidCircuit) :
 /-! ### The simulated view is the typed simulator's -/
 
 /-- The simulated propagated words after all `q` gates match the typed propagated base labels. -/
-theorem simPropWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
+private theorem simPropWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
     simPropWords k (phiXor.phi f).topo.val (phiXor.phi f).free coins f.val.q =
       List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
         labelBits (propagate (toCircuit f).topology (freeCircuit f)
@@ -475,7 +475,7 @@ attribute [local fun_prop] PointPermute.simLabel_polyTime keyHashWord_polyTime
 
 /-- `simPropWords` is computed in polynomial time from polynomial-time topology data, XOR flags
 and coins. -/
-theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
+private theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {t : γ → Topo} {free coins : γ → List Bool}
     (hk : ComputableInPolyTime k encIn encUnary)
     (hd : ComputableInPolyTime (fun x => ((t x).n, (t x).m, (t x).gateList)) encIn encTopoData)
@@ -512,15 +512,13 @@ theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
   simPropWords_polyTime_of hk (topoData_polyTime.comp ht) hfree hcoins
 
 /-- The number of non-XOR gates in the first `g` gates is computed in polynomial time. -/
-theorem nonXorCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop] private theorem nonXorCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {free : γ → List Bool} {g : γ → ℕ}
     (hfree : ComputableInPolyTime free encIn encBits)
     (hg : ComputableInPolyTime g encIn encUnary) :
     ComputableInPolyTime (fun x => nonXorRank (free x) (g x)) encIn encUnary := by
   simp only [nonXorRank_eq_countP]
   realize_ppt
-
-attribute [local fun_prop] nonXorCount_polyTime
 
 @[local fun_prop] private theorem simCoinLen_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {t : γ → XorTopology}
@@ -533,19 +531,6 @@ variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
     (encProd encBits encBits) encBits)
 
-/-- Library infrastructure (no cited result): polynomial-time gate-row prefixing shared between
-the Free-XOR simulator and CCR reduction. -/
-theorem rowData_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {g i : γ → ℕ} {free body : γ → List Bool}
-    (hfree : ComputableInPolyTime free encIn encBits)
-    (hg : ComputableInPolyTime g encIn encUnary)
-    (hi : ComputableInPolyTime i encIn encUnary)
-    (hbody : ComputableInPolyTime body encIn encBits) :
-    ComputableInPolyTime (fun x =>
-      (if i x = 0 then [(free x).getD (g x) false] else []) ++
-        if (free x).getD (g x) false then [] else body x) encIn encBits := by
-  realize_ppt
-
 include hf in
 @[local fun_prop] private theorem simRowData_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k n q g a b i : γ → ℕ} {free coins : γ → List Bool} {labels : γ → List (List Bool)}
@@ -556,8 +541,8 @@ include hf in
     (hg : ComputableInPolyTime g encIn encUnary) (ha : ComputableInPolyTime a encIn encUnary)
     (hb : ComputableInPolyTime b encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => simRowData hash (k x) (n x) (q x) (free x) (labels x)
-      (coins x) (g x) (a x) (b x) (i x)) encIn encBits :=
-  rowData_polyTime hfree hg hi (by realize_ppt [GateGadget.colourWord])
+      (coins x) (g x) (a x) (b x) (i x)) encIn encBits := by
+  realize_ppt [simRowData, GateGadget.colourWord]
 
 include hf in
 private theorem simViewWord_polyTime :

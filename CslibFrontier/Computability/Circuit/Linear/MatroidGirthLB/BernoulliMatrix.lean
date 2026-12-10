@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.DiscreteProb
+public import CslibFrontier.Foundations.Probability.FinDist
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -36,6 +36,8 @@ public section
 open scoped BigOperators
 
 namespace Cslib.Circuits.Linear.MatroidGirthLB
+
+open Cslib.Probability (FinDist)
 
 /-- Elementary bias decay bound `(1 - 2 p)^w ≤ exp(-2 p w)` for `p ≤ 1 / 2`. -/
 theorem one_sub_two_mul_pow_le_exp {p : ℝ} (hp1 : p ≤ 1 / 2) (w : ℕ) :
@@ -65,7 +67,7 @@ theorem zmodSign_sum {ι : Type*} (s : Finset ι) (f : ι → ZMod 2) :
     rw [Finset.sum_insert ha, Finset.prod_insert ha, zmodSign_add, ih]
 
 /-- Bernoulli(`p`) distribution on `ZMod 2`. -/
-@[expose] def bernoulliDist (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : FinDist (ZMod 2) where
+@[expose] def bernoulliDist (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : FinDist ℝ (ZMod 2) where
   pmf := fun x => if x = 0 then 1 - p else p
   nonneg := fun x => by
     rcases ZMod.eq_zero_or_one x with rfl | rfl
@@ -105,12 +107,12 @@ theorem bernoulliDist_expect_zmodSign (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) 
 
 /-- i.i.d. Bernoulli(`p`) row vector on `Fin k → ZMod 2`. -/
 @[expose] def bernoulliVecDist (k : ℕ) (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    FinDist (Fin k → ZMod 2) :=
+    FinDist ℝ (Fin k → ZMod 2) :=
   FinDist.pi (fun _ : Fin k => bernoulliDist p hp0 hp1)
 
 /-- i.i.d. Bernoulli(`p`) matrix on `Matrix (Fin m) (Fin k) (ZMod 2)`. -/
 @[expose] def bernoulliMatrixDist (m k : ℕ) (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    FinDist (Matrix (Fin m) (Fin k) (ZMod 2)) :=
+    FinDist ℝ (Matrix (Fin m) (Fin k) (ZMod 2)) :=
   FinDist.pi (fun _ : Fin m => bernoulliVecDist k p hp0 hp1)
 
 theorem dotProduct_eq_sum_filter {k : ℕ} (r b : Fin k → ZMod 2) :
@@ -145,7 +147,7 @@ theorem bernoulliVecDist_expect_zmodSign_dotProduct {k : ℕ} {p : ℝ} (hp0 : 0
     simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
   rw [hEq]
   unfold bernoulliVecDist
-  rw [FinDist.pi_expect_prod (fun _ : Fin k => bernoulliDist p hp0 hp1) g]
+  rw [FinDist.expect_pi_prod (fun _ : Fin k => bernoulliDist p hp0 hp1) g]
   have hterm : ∀ j : Fin k,
       (bernoulliDist p hp0 hp1).expect (g j) = if j ∈ S then 1 - 2 * p else 1 := by
     intro j
@@ -182,19 +184,6 @@ theorem bernoulliVecDist_prob_dotProduct_ne_zero {k : ℕ} {p : ℝ} (hp0 : 0 �
     ring
   rw [hlin, bernoulliVecDist_expect_zmodSign_dotProduct]
 
-private lemma prob_add_prob_eq_one_of_iff_not {Ω : Type*} [Fintype Ω] (μ : FinDist Ω)
-    {P Q : Ω → Prop} (h : ∀ ω, P ω ↔ ¬ Q ω) :
-    μ.prob P + μ.prob Q = 1 := by
-  classical
-  unfold FinDist.prob
-  rw [← Finset.sum_add_distrib, ← μ.sum_eq_one]
-  refine Finset.sum_congr rfl fun ω _ => ?_
-  by_cases hq : Q ω
-  · have hp : ¬ P ω := fun hp => (h ω).mp hp hq
-    simp only [hp, hq, ↓reduceIte, zero_add]
-  · have hp : P ω := (h ω).mpr hq
-    simp only [hp, hq, ↓reduceIte, add_zero]
-
 theorem bernoulliVecDist_prob_dotProduct_eq {k : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1 / 2)
     (b : Fin k → ZMod 2) (c y : ZMod 2) :
     (bernoulliVecDist k p hp0 (by linarith)).prob (fun r => dotProduct r b + c = y) ≤
@@ -208,9 +197,10 @@ theorem bernoulliVecDist_prob_dotProduct_eq {k : ℕ} {p : ℝ} (hp0 : 0 ≤ p) 
   · have hcy : c = y := (sub_eq_zero.mp hyc).symm
     have hsum : μ.prob (fun r => dotProduct r b + c = y) +
         μ.prob (fun r => dotProduct r b ≠ 0) = 1 := by
-      refine prob_add_prob_eq_one_of_iff_not μ fun r => ?_
-      subst hcy
-      simp only [add_eq_right, ne_eq, not_not]
+      rw [μ.prob_congr (Q := fun r => ¬ dotProduct r b ≠ 0) (fun r => by
+        subst hcy
+        simp only [add_eq_right, ne_eq, not_not]), add_comm]
+      exact μ.prob_add_prob_not _
     linarith
   · have hyc1 : y - c = 1 := ZMod.eq_one_of_ne_zero hyc
     have hprob : μ.prob (fun r => dotProduct r b + c = y) =
@@ -233,21 +223,21 @@ theorem bernoulliMatrixDist_expect_nnz {m k : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp
     rw [matrixNNZ_eq_card_filter, Finset.card_filter, Nat.cast_sum, Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     split_ifs <;> simp only [Nat.cast_one, Nat.cast_zero]
-  rw [FinDist.expect_congr _ hnnz, FinDist.expect_finset_sum]
+  rw [FinDist.expect_congr _ hnnz, FinDist.expect_sum]
   have hrow : ∀ i : Fin m,
       (bernoulliMatrixDist m k p hp0 hp1).expect
           (fun A => ∑ j : Fin k, if A i j ≠ 0 then (1 : ℝ) else 0) = (k : ℝ) * p := by
     intro i
     change (FinDist.pi (fun _ : Fin m => bernoulliVecDist k p hp0 hp1)).expect
         (fun A : Fin m → Fin k → ZMod 2 => ∑ j : Fin k, if A i j ≠ 0 then (1 : ℝ) else 0) = _
-    rw [FinDist.pi_expect_eval (fun _ : Fin m => bernoulliVecDist k p hp0 hp1) i
+    rw [FinDist.expect_pi_eval (fun _ : Fin m => bernoulliVecDist k p hp0 hp1) i
       (fun r : Fin k → ZMod 2 => ∑ j : Fin k, if r j ≠ 0 then (1 : ℝ) else 0),
-      FinDist.expect_finset_sum]
+      FinDist.expect_sum]
     have hcol : ∀ j : Fin k,
         (bernoulliVecDist k p hp0 hp1).expect (fun r => if r j ≠ 0 then (1 : ℝ) else 0) = p := by
       intro j
       unfold bernoulliVecDist
-      rw [FinDist.pi_expect_eval (fun _ : Fin k => bernoulliDist p hp0 hp1) j
+      rw [FinDist.expect_pi_eval (fun _ : Fin k => bernoulliDist p hp0 hp1) j
         (fun x => if x ≠ 0 then (1 : ℝ) else 0)]
       exact bernoulliDist_expect_ne_zero p hp0 hp1
     simp_rw [hcol]
@@ -293,7 +283,7 @@ theorem bernoulliMatrixDist_prob_weight_le {m k : ℕ} {p : ℝ} (hp0 : 0 ≤ p)
   have hexpect : μM.expect f ≤ Real.exp (-(m : ℝ) * q / 2) := by
     have hprod : μM.expect f =
         ∏ i : Fin m, μV.expect (fun r => if dotProduct r b + v₀ i ≠ 0 then (1 / 2 : ℝ) else 1) :=
-      FinDist.pi_expect_prod (fun _ : Fin m => μV)
+      FinDist.expect_pi_prod (fun _ : Fin m => μV)
         (fun i r => if dotProduct r b + v₀ i ≠ 0 then (1 / 2 : ℝ) else 1)
     rw [hprod]
     have hfactor : ∀ i : Fin m,
@@ -313,12 +303,14 @@ theorem bernoulliMatrixDist_prob_weight_le {m k : ℕ} {p : ℝ} (hp0 : 0 ≤ p)
         · simp only [hv, add_zero, hqeq, le_refl]
         · have hsum1 : μV.prob (fun r => dotProduct r b + v₀ i ≠ 0) +
               μV.prob (fun r => dotProduct r b ≠ 0) = 1 := by
-            refine prob_add_prob_eq_one_of_iff_not μV fun r => ?_
-            rw [hv]
-            have h10 : (1 : ZMod 2) ≠ 0 := by decide
-            have h11 : (1 : ZMod 2) + 1 = 0 := by decide
-            rcases ZMod.eq_zero_or_one (dotProduct r b) with hr | hr <;>
-              simp only [hr, zero_add, h11, h10, ne_eq, not_false_eq_true, not_true_eq_false]
+            rw [μV.prob_congr (Q := fun r => ¬ dotProduct r b ≠ 0) (fun r => by
+              rw [hv]
+              have h10 : (1 : ZMod 2) ≠ 0 := by decide
+              have h11 : (1 : ZMod 2) + 1 = 0 := by decide
+              rcases ZMod.eq_zero_or_one (dotProduct r b) with hr | hr <;>
+                simp only [hr, zero_add, h11, h10, ne_eq, not_false_eq_true, not_true_eq_false]),
+              add_comm]
+            exact μV.prob_add_prob_not _
           linarith
       calc 1 + -(1 / 2) * μV.prob (fun r => dotProduct r b + v₀ i ≠ 0)
           ≤ 1 - q / 2 := by linarith
@@ -372,7 +364,7 @@ theorem bernoulliMatrixDist_prob_eq_vec {m k : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (h
   have hprod : μM.expect
       (fun A => ∏ i : Fin m, if dotProduct (A i) b + v₀ i = y i then (1 : ℝ) else 0) =
       ∏ i : Fin m, μV.expect (fun r => if dotProduct r b + v₀ i = y i then (1 : ℝ) else 0) :=
-    FinDist.pi_expect_prod (fun _ : Fin m => μV)
+    FinDist.expect_pi_prod (fun _ : Fin m => μV)
       (fun i r => if dotProduct r b + v₀ i = y i then (1 : ℝ) else 0)
   rw [hprod]
   have hfactor : ∀ i : Fin m,

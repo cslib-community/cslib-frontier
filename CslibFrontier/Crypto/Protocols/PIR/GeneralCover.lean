@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
-public import CslibFrontier.Crypto.Protocols.PIR.Indexed
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Ring
@@ -306,7 +305,8 @@ variable {K ι}
 theorem eval_serverQuery_indexedScheme (s : S) (i : D → ι) :
     ProbComp.eval ((K.indexedScheme ι).serverQuery s i) =
       ProbComp.eval ((cube D ι).serverQuery (K.code s) i) := by
-  rw [IndexedScheme.eval_serverQuery, Scheme.eval_serverQuery, indexedScheme, ProbComp.eval_map,
+  rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery, indexedScheme,
+    ProbComp.eval_map,
     PMF.map_comp]
   rfl
 
@@ -511,7 +511,8 @@ theorem eval_serverQuery_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
     (s : S) (i : D → ι) :
     ProbComp.eval ((radiusCoverScheme r c hc ι).serverQuery s i) =
       ProbComp.eval ((cube D ι).serverQuery (c s) i) := by
-  rw [Scheme.eval_serverQuery, Scheme.eval_serverQuery, radiusCoverScheme, ProbComp.eval_map,
+  rw [IndexedScheme.eval_serverQuery, IndexedScheme.eval_serverQuery, radiusCoverScheme,
+    ProbComp.eval_map,
     PMF.map_comp]
   rfl
 
@@ -525,7 +526,7 @@ theorem isPrivate_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
 theorem isCorrect_radiusCoverScheme (r : ℕ) (c : S → D → Bool)
     (hc : ∀ w, ∃ s, hammingDist (c s) w ≤ r) (ι : Type) [Fintype ι] [DecidableEq ι] :
     (radiusCoverScheme r c hc ι).IsCorrect := by
-  rw [Scheme.isCorrect_iff]
+  rw [IndexedScheme.isCorrect_iff]
   intro x i r_u q hrq
   simp only [radiusCoverScheme, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hrq
   obtain ⟨⟨r₀, q₀⟩, h₀, -, rfl⟩ := hrq

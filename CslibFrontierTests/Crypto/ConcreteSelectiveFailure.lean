@@ -113,8 +113,8 @@ theorem rowsFlip_guess_succProbability_eq_one (x : Fin 2 × Fin 2 → Bool) :
   intro base P dev
   have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev
       (fun ji => decide (ji.1 = 0)) :=
-    Scheme.isDeterministicAttack_rows isCorrect_twoServer
-      (Scheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
+    IndexedScheme.isDeterministicAttack_rows isCorrect_twoServer
+      (IndexedScheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
   rw [Model.coe_succProbability_selectiveFailureGuessGame_not,
     hdet.failureProb_eq_one rfl, hdet.failureProb_eq_zero (by decide)]
   norm_num
@@ -130,8 +130,8 @@ theorem rowsFlip_not_indistinguishableWithin (x : Fin 2 × Fin 2 → Bool) :
   intro base P dev
   have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev
       (fun ji => decide (ji.1 = 0)) :=
-    Scheme.isDeterministicAttack_rows isCorrect_twoServer
-      (Scheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
+    IndexedScheme.isDeterministicAttack_rows isCorrect_twoServer
+      (IndexedScheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
   exact hdet.not_selectiveFailureDist_indistinguishableWithin_lt
     (w₀ := (0, 0)) (w₁ := (1, 0)) (by decide) (n := 0) (r := ()) trivial (by norm_num)
 
@@ -145,8 +145,8 @@ theorem rowsFlip_not_guess_succWithin (x : Fin 2 × Fin 2 → Bool) :
   intro base P dev
   have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev
       (fun ji => decide (ji.1 = 0)) :=
-    Scheme.isDeterministicAttack_rows isCorrect_twoServer
-      (Scheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
+    IndexedScheme.isDeterministicAttack_rows isCorrect_twoServer
+      (IndexedScheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
   exact hdet.not_selectiveFailureGuess_succWithin_lt
     (w₀ := (0, 0)) (w₁ := (1, 0)) (by decide) (n := 0) (r := ()) trivial (by norm_num)
 

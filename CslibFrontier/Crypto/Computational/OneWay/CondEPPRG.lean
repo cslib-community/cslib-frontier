@@ -29,6 +29,7 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Conditional Entropy-Preserving Pseudorandom Generators from One-Way Functions
@@ -1963,13 +1964,9 @@ private theorem bind_fiberHybridAcceptDist_top_eq (g : List Bool → List Bool) 
 
 private theorem pow_le_two_pow_two_mul_log (B : ℕ) {k : ℕ} (hk : 2 ≤ k) :
     k ^ B ≤ 2 ^ (2 * B * Nat.log 2 k) := by
-  have hlog : 1 ≤ Nat.log 2 k := Nat.le_log_of_pow_le Nat.one_lt_two hk
-  have hk_le : k ≤ 2 ^ (2 * Nat.log 2 k) :=
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two k).le.trans
-      (Nat.pow_le_pow_right Nat.zero_lt_two (by omega))
-  calc
-    k ^ B ≤ (2 ^ (2 * Nat.log 2 k)) ^ B := Nat.pow_le_pow_left hk_le B
-    _ = 2 ^ (2 * B * Nat.log 2 k) := by rw [← pow_mul]; ring_nf
+  have hlog : 1 ≤ Nat.log 2 k := by nat_log
+  have : (Nat.log 2 k + 1) * B ≤ 2 * B * Nat.log 2 k := by nlinarith
+  nat_log
 
 private theorem log_le_two_mul_log_of_le_pow {E k n : ℕ} (hk : 2 ≤ k) (hn : n ≤ k ^ E) :
     Nat.log 2 n ≤ 2 * E * Nat.log 2 k := by
@@ -2153,12 +2150,11 @@ private theorem sqrt_lhl_err_le {E δ k n : ℕ} (hk : 8 ≤ k) (hn_pos : 1 ≤ 
       1 / (4 * (n : ℝ) ^ (δ + 2)) := by
   intro d
   have hk_sq : 8 * k ≤ k ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right k hk
-  have hnat : 2 * (k + 1) * (16 * n ^ (2 * δ + 4)) ≤ 2 ^ (d * Nat.log 2 k) := calc
-    2 * (k + 1) * (16 * n ^ (2 * δ + 4))
-      ≤ k ^ 2 * (k ^ 2 * (k ^ E) ^ (2 * δ + 4)) := by gcongr <;> omega
-    _ = k ^ (E * (2 * δ + 4) + 4) := by rw [← pow_mul]; simp only [pow_add]; ring
-    _ ≤ 2 ^ (d * Nat.log 2 k) := by
-        simpa only [d, mul_assoc] using pow_le_two_pow_two_mul_log _ (by omega : 2 ≤ k)
+  have hnat : 2 * (k + 1) * (16 * n ^ (2 * δ + 4)) ≤ 2 ^ (d * Nat.log 2 k) := by
+    have : 2 * (k + 1) ≤ k ^ 2 := by omega
+    have : 16 ≤ k ^ 2 := by omega
+    have : 2 * (k + 1) * (16 * n ^ (2 * δ + 4)) ≤ k ^ (E * (2 * δ + 4) + 4) := by nat_log
+    exact this.trans (by simpa only [d, mul_assoc] using pow_le_two_pow_two_mul_log _ (by omega))
   have hn_rpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn_pos
   refine (Real.sqrt_le_sqrt ?_).trans_eq (Real.sqrt_sq (by positivity))
   rw [div_pow, one_pow, div_le_div_iff₀ (by positivity) (by positivity), one_mul,
@@ -2170,14 +2166,13 @@ private theorem gl_err_le {E δ k n m : ℕ} (hk : 8 ≤ k) (hn_pos : 1 ≤ n) (
     let deg := E * (δ + 2) + 2
     (m : ℝ) / (2 * (GoldreichLevin.precision deg k : ℝ)) ≤ 1 / (4 * (n : ℝ) ^ δ) := by
   intro deg
-  have hnat : 4 * n ^ δ * m ≤ 2 * GoldreichLevin.precision deg k := calc
-    4 * n ^ δ * m ≤ 4 * n ^ δ * n ^ 2 := by gcongr
-    _ = 4 * n ^ (δ + 2) := by rw [pow_add]; ring
-    _ ≤ k ^ 2 * (k ^ E) ^ (δ + 2) := by
-        gcongr; exact (by omega : 4 ≤ k).trans (Nat.le_self_pow two_ne_zero k)
-    _ = k ^ deg := by rw [← pow_mul]; dsimp [deg]; rw [pow_add]; ring
-    _ ≤ 2 * (k + 1) ^ deg :=
-        (Nat.pow_le_pow_left (by omega) _).trans (Nat.le_mul_of_pos_left _ two_pos)
+  have hnat : 4 * n ^ δ * m ≤ 2 * GoldreichLevin.precision deg k := by
+    have : 4 ≤ k ^ 2 := (by omega : 4 ≤ k).trans (Nat.le_self_pow two_ne_zero k)
+    have : E * (δ + 2) = E * δ + E * 2 := Nat.mul_add E δ 2
+    have : 4 * n ^ δ * m ≤ k ^ deg := by
+      dsimp only [deg]
+      nat_log
+    exact this.trans ((Nat.pow_le_pow_left (by omega) _).trans (Nat.le_mul_of_pos_left _ two_pos))
   have hn_rpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn_pos
   have := GoldreichLevin.precision_pos deg k
   rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm]
@@ -2198,36 +2193,31 @@ private theorem inv_term_le {E δ d γ_core k n m cs_succ : ℕ} {succProb : ℝ
       2 * (d * Nat.log 2 k) + γ_core * Nat.log 2 k + Nat.log 2 k by ring]
     unfold mMax at hm
     omega
-  have h1 : 2 ^ (m + 1) ≤ k ^ (2 * d + γ_core + 2) := calc
-    2 ^ (m + 1) ≤ 2 ^ ((2 * d + γ_core + 1) * Nat.log 2 k + 2) :=
-      Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
-    _ = 4 * 2 ^ ((2 * d + γ_core + 1) * Nat.log 2 k) := by rw [pow_add]; ring
-    _ ≤ k * k ^ (2 * d + γ_core + 1) :=
-      Nat.mul_le_mul (by omega) (two_pow_mul_log_le_pow _ (by omega))
-    _ = k ^ (2 * d + γ_core + 2) := (pow_succ' k _).symm
-  have h2 : dyadicSize m ≤ k ^ 3 := calc
-    dyadicSize m ≤ 2 * (m + 1) := dyadicSize_le m
-    _ ≤ 2 * ((2 * d + γ_core + 2) * k) := by
-        have := Nat.mul_le_mul_left (2 * d + γ_core + 1) (Nat.log_le_self 2 k)
-        have : (2 * d + γ_core + 2) * k = (2 * d + γ_core + 1) * k + k := by ring
-        omega
-    _ ≤ k * (k * k) := by gcongr <;> omega
-    _ = k ^ 3 := by ring
-  have h3 : dyadicSize cs_succ ≤ k ^ (E + 1) := calc
-    dyadicSize cs_succ ≤ 2 * (cs_succ + 1) := dyadicSize_le cs_succ
-    _ ≤ 4 * k ^ E := by have := Nat.one_le_pow E k (by omega); omega
-    _ ≤ k * k ^ E := Nat.mul_le_mul_right _ (by omega)
-    _ = k ^ (E + 1) := (pow_succ' k E).symm
+  have h1 : 2 ^ (m + 1) ≤ k ^ (2 * d + γ_core + 2) := by
+    have : 2 ^ (m + 1) ≤ 4 * 2 ^ ((2 * d + γ_core + 1) * Nat.log 2 k) := by nat_log
+    have := two_pow_mul_log_le_pow (2 * d + γ_core + 1) (by omega : 0 < k)
+    nat_log
+  have h2 : dyadicSize m ≤ k ^ 3 := by
+    have := dyadicSize_le m
+    have := Nat.mul_le_mul_left (2 * d + γ_core + 1) (Nat.log_le_self 2 k)
+    have : dyadicSize m ≤ k * k * k := by nlinarith
+    nat_log
+  have h3 : dyadicSize cs_succ ≤ k ^ (E + 1) := by
+    have := dyadicSize_le cs_succ
+    have := Nat.one_le_pow E k (by omega)
+    have : dyadicSize cs_succ ≤ 4 * k ^ E := by omega
+    nat_log
   have h4 : dyadicSize (k + 1) ≤ k ^ 2 := (dyadicSize_le _).trans (by omega)
   let P_nat := 2 ^ (m + 1) * dyadicSize m * dyadicSize cs_succ * dyadicSize (k + 1) * (k + 1)
-  have hprod_nat : P_nat * (4 * n ^ δ) ≤ (k + 1) ^ D_inv := calc
-    P_nat * (4 * n ^ δ)
-      = 2 ^ (m + 1) * dyadicSize m * dyadicSize cs_succ * dyadicSize (k + 1) *
-          (4 * (k + 1)) * n ^ δ := by dsimp [P_nat]; ring
-    _ ≤ k ^ (2 * d + γ_core + 2) * k ^ 3 * k ^ (E + 1) * k ^ 2 * k ^ 2 * (k ^ E) ^ δ := by
-        gcongr; omega
-    _ = k ^ D_inv := by rw [← pow_mul]; simp only [D_inv, pow_add]
-    _ ≤ (k + 1) ^ D_inv := Nat.pow_le_pow_left (by omega) D_inv
+  have hprod_nat : P_nat * (4 * n ^ δ) ≤ (k + 1) ^ D_inv := by
+    have : 4 * (k + 1) ≤ k ^ 2 := by omega
+    have hP : P_nat * (4 * n ^ δ) ≤ k ^ D_inv := by
+      rw [show P_nat * (4 * n ^ δ) =
+        2 ^ (m + 1) * dyadicSize m * dyadicSize cs_succ * dyadicSize (k + 1) *
+          (4 * (k + 1)) * n ^ δ by dsimp [P_nat]; ring]
+      dsimp only [D_inv]
+      nat_log
+    exact hP.trans (Nat.pow_le_pow_left (by omega) D_inv)
   calc (1 / 2) * (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) * (dyadicSize cs_succ : ℝ) *
         (dyadicSize (k + 1) : ℝ) * (k + 1 : ℝ) * succProb
       = (1 / 2) * (P_nat : ℝ) * succProb := by dsimp [P_nat]; push_cast; ring

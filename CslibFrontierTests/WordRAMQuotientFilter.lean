@@ -41,6 +41,7 @@ open Cslib Cslib.WordRAM Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.ApproximateMembership
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.WordRAM Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.ApproximateMembership.QuotientFilter
 open scoped NNReal ENNReal Finset
 
@@ -263,9 +264,9 @@ satisfies `(spec (2 ^ 32) 16 (1 / 16)).Contract sampleFilterOps` (zero false neg
 false-positive probability `≤ 1 / 16`) with total expected operation time at most
 `6 * charge`. -/
 theorem nonvacuous_sampleQFImplOfEps_steps
-    (ν₀ : PMF (LatentState (FilterSeed 32 16) rQF))
+    (ν₀ : PMF (LatentState (FilterSeed 32 16) (Data rQF)))
     (hinv : sampleQFImplOfEps.initInv ν₀) :
-    ∃ (ν_final : PMF (SeqOutcome (FilterSeed 32 16) (@Result (2 ^ 32)) rQF)) (T_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (SeqOutcome (FilterSeed 32 16) (@Result (2 ^ 32)) (Data rQF))) (T_ops : ℝ≥0∞),
       ExecSteps (subroutineCode 64 32 16 (epsLog (1 / 16 : ℝ≥0∞)))
         (spec (2 ^ 32) 16 (1 / 16 : ℝ≥0∞))
         (FilterSeed 32 16) 64 100 sampleQFImplOfEps.space encode decode

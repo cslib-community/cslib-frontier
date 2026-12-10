@@ -119,6 +119,7 @@ cells of width `wideSubroutineWidth P w`, additive overhead at most `2` regardle
 public section
 
 open Cslib.WordRAM Cslib.CellProbe Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (LatentState StepOutcome SeqOutcome)
 open scoped ENNReal
 
 namespace Cslib.DataStructure.CellProbe
@@ -1441,14 +1442,15 @@ inductive ExecStepsRand {B : Basis} {r_ds k_init : ℕ}
     (Latent : Type z) (w base space : ℕ)
     (encode : S.Op → Fin r_ds → ℕ)
     (decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)) :
-    List S.Op → PMF (SeqOutcome Latent S.Result r_ds) →
-      PMF (SeqOutcome Latent S.Result r_ds) → ℝ≥0∞ → Prop where
-  | nil (ν : PMF (SeqOutcome Latent S.Result r_ds)) :
+    List S.Op → PMF (SeqOutcome Latent S.Result (Data r_ds)) →
+      PMF (SeqOutcome Latent S.Result (Data r_ds)) → ℝ≥0∞ → Prop where
+  | nil (ν : PMF (SeqOutcome Latent S.Result (Data r_ds))) :
       ExecStepsRand P S Latent w base space encode decode [] ν ν 0
   | cons {o : S.Op} {ops : List S.Op}
-      {ν ν_final : PMF (SeqOutcome Latent S.Result r_ds)}
-      {mc : SeqOutcome Latent S.Result r_ds → ProbComp (Data r_ds × ℕ)}
-      {μ_step : SeqOutcome Latent S.Result r_ds → PMF (StepOutcome Latent (S.Result o) r_ds)}
+      {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))}
+      {mc : SeqOutcome Latent S.Result (Data r_ds) → ProbComp (Data r_ds × ℕ)}
+      {μ_step : SeqOutcome Latent S.Result (Data r_ds) →
+        PMF (StepOutcome Latent (S.Result o) (Data r_ds))}
       {T_rest : ℝ≥0∞} :
       (∀ t ∈ ν.support,
         t.data.Bounded w ∧
@@ -1472,7 +1474,7 @@ theorem ExecStepsRand.toExecSteps {B : Basis} {r_ds k_init : ℕ}
     {Latent : Type z} {w base space : ℕ}
     {encode : S.Op → Fin r_ds → ℕ}
     {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
-    {ops : List S.Op} {ν ν_final : PMF (SeqOutcome Latent S.Result r_ds)} {T_ops : ℝ≥0∞}
+    {ops : List S.Op} {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))} {T_ops : ℝ≥0∞}
     (h : ExecStepsRand P S Latent w base space encode decode ops ν ν_final T_ops) :
     ExecSteps P S Latent w base space encode decode ops ν ν_final T_ops := by
   induction h with
@@ -1495,9 +1497,9 @@ finite `ExecRand` computation trees (`ExecStepsRand`). -/
     {S : DataStructure.ObliviousSequenceSpec.{u, 0}}
     {params : Fin k_init → ℕ}
     (C : ObliviousSequenceImpl.{u, 0, z} P S w base params) : Prop :=
-  ∀ (ops : List S.Op) (ν₀ : PMF (LatentState C.Latent r_ds)),
+  ∀ (ops : List S.Op) (ν₀ : PMF (LatentState C.Latent (Data r_ds))),
     S.ValidOpSeq ops → C.initInv ν₀ →
-    ∃ (ν_final : PMF (SeqOutcome C.Latent S.Result r_ds)) (T_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (SeqOutcome C.Latent S.Result (Data r_ds))) (T_ops : ℝ≥0∞),
       ExecStepsRand P S C.Latent w base C.space C.encode C.decode ops
         (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
@@ -1512,7 +1514,7 @@ private theorem ObliviousSequenceImpl.initFresh_seqOutcome
     {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
     (hfr : d₀.regs P.frontierReg = base)
     (hpar : ∀ j, d₀.regs (P.initParams j) = params j) :
-    ∃ ν₀ : PMF (LatentState C.Latent r_ds),
+    ∃ ν₀ : PMF (LatentState C.Latent (Data r_ds)),
       C.initInv ν₀ ∧
       ∀ t ∈ (ν₀.map (SeqOutcome.ofLatentState (Result := S.Result))).support,
         t.data.Bounded w ∧ ∀ a ∉ (Block.mk base C.space).footprint, t.data.mem a = 0 := by
@@ -1531,7 +1533,7 @@ private theorem simExecStepsRand_induction {B : Basis} {r_ds k_init regCells wCe
     {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
     (L : RegLayout r_ds P.input base space w regCells wCell)
     (initMem : PMF (Mem (space + regCells) wCell))
-    {ops : List S.Op} {ν ν_final : PMF (SeqOutcome Latent S.Result r_ds)} {T_ops : ℝ≥0∞}
+    {ops : List S.Op} {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))} {T_ops : ℝ≥0∞}
     (hex : ExecStepsRand P S Latent w base space encode decode ops ν ν_final T_ops)
     (hsupp : ∀ t ∈ ν.support,
       t.data.Bounded w ∧ ∀ a ∉ (Block.mk base space).footprint, t.data.mem a = 0) :
@@ -1670,7 +1672,7 @@ private theorem simExecStepsLasVegas_induction
           (RandCfg.runningSet r_ds) *
         ((((2 * space + regCells) + M_corr * (2 * space + regCells + L.overhead) : ℕ) : ℝ≥0∞) +
           (M_corr : ℝ≥0∞) * (K : ℝ≥0∞)) ≤ η)
-    {ops : List S.Op} {ν ν_final : PMF (SeqOutcome Latent S.Result r_ds)} {T_ops : ℝ≥0∞}
+    {ops : List S.Op} {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))} {T_ops : ℝ≥0∞}
     (hex : ExecSteps P S Latent w base space encode decode ops ν ν_final T_ops)
     (hlen : ops.length ≤ M_corr)
     (halph : ∀ o ∈ ops, o ∈ opsAlphabet)

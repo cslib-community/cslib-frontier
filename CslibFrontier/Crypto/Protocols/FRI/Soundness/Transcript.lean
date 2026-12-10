@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.Protocol
 # Smooth FRI Transcript Accessors, Target Words, Fiber Weights, and Acceptance Predicates
 
 Defines smooth parameter scaling identities, shared transcript prefix accessors (`prefOracle`,
-`prefFoldScalar`, `prefQueryIdxs`, `prefFinalQueryIdxs`), smooth per-round target words and
+`prefFoldScalar`, `prefQueryIdxs`), smooth per-round target words and
 pushed-forward integer fiber weights (`friSmoothTargetWord`, `friSmoothPreWeight`,
 `friSmoothOracleFilterWeight`, `friSmoothNextWeight`), and smooth starting-point acceptance
 predicates (`friSmoothPrefixPasses`, `friSmoothTranscriptSingleAccepts`, `friSmoothFinalPasses`).
@@ -115,12 +115,6 @@ if `k ≥ pref.length`. -/
   | some (_, c) => c.queryIdxs
   | none => fun _ => ⟨0, Nat.pow_pos (by omega)⟩
 
-/-- Read the final round's `q` query starting indices from a transcript, defaulting to `0`. -/
-abbrev prefFinalQueryIdxs (params : FRIParams F)
-    (pref : List (OracleTable params.d F × FRIChal F params.d params.q)) :
-    Fin params.q → Fin (2 ^ params.d) :=
-  prefQueryIdxs pref params.m
-
 /-- Reading oracle `k < pref.length` from `pref ++ extra` matches reading it from `pref`. -/
 theorem prefOracle_append_left {d q : ℕ}
     (pref extra : List (OracleTable d F × FRIChal F d q)) {k : ℕ} (hk : k < pref.length) :
@@ -148,17 +142,6 @@ theorem prefFoldScalar_append_self {d q : ℕ}
   simp only [prefFoldScalar, List.getElem?_append_right le_rfl, Nat.sub_self,
     List.getElem?_cons_zero]
 
-
-/-- Reading the final round's query starting indices after appending `(π, c)` at index `m` returns
-`c.queryIdxs`. -/
-theorem prefFinalQueryIdxs_append_self (params : FRIParams F)
-    (pref : List (OracleTable params.d F × FRIChal F params.d params.q))
-    (hlen : pref.length = params.m) (π : OracleTable params.d F)
-    (c : FRIChal F params.d params.q) :
-    prefFinalQueryIdxs params (pref ++ [(π, c)]) = c.queryIdxs := by
-  simp only [prefFinalQueryIdxs, prefQueryIdxs, ← hlen, List.getElem?_append_right le_rfl,
-    Nat.sub_self, List.getElem?_cons_zero]
-
 /-- Reading oracle `k < m + 1` from a transcript built with `List.ofFn` yields `oracles ⟨k, hk⟩`.
 -/
 theorem prefOracle_ofFn {m d q : ℕ}
@@ -175,30 +158,6 @@ theorem prefFoldScalar_ofFn {m d q : ℕ}
     prefFoldScalar (List.ofFn fun j : Fin (m + 1) => (oracles j, chals j)) k =
       (chals ⟨k, hk⟩).foldScalar := by
   simp only [prefFoldScalar, List.getElem?_ofFn, hk, ↓reduceDIte]
-
-
-/-- Reading the final round's query starting indices from a full `List.ofFn` transcript yields
-`(chals (Fin.last params.m)).queryIdxs`. -/
-theorem prefFinalQueryIdxs_ofFn (params : FRIParams F)
-    (oracles : Fin (params.m + 1) → OracleTable params.d F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    prefFinalQueryIdxs params
-        (List.ofFn fun j : Fin (params.m + 1) => (oracles j, chals j)) =
-      (chals (Fin.last params.m)).queryIdxs := by
-  simp only [prefFinalQueryIdxs, prefQueryIdxs, List.getElem?_ofFn, Nat.lt_succ_self,
-    ↓reduceDIte, Fin.last]
-
-/-- Equivalence between `Fin (2 * 2 ^ (d - (j + 1)))` and `Fin (2 ^ (d - j))` for `j < d`. -/
-@[expose] def reindexDoubleEquiv {d j : ℕ} (hj : j < d) :
-    Fin (2 * 2 ^ (d - (j + 1))) ≃ Fin (2 ^ (d - j)) where
-  toFun := reindexDouble hj
-  invFun idx := ⟨idx.val, by
-    have hsplit : 2 ^ (d - j) = 2 * 2 ^ (d - (j + 1)) := by
-      have hsub : d - j = (d - (j + 1)) + 1 := by omega
-      rw [hsub, pow_succ']
-    omega⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
 
 end SharedTranscriptAccessors
 

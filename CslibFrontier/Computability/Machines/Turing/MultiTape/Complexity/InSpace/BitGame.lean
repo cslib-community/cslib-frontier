@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Evaluating a game of single-bit moves within linear space
@@ -188,21 +188,12 @@ private theorem gameBodyStruct_inSpace {L V P : α × List Bool → Bool} {SL SV
   have hLx := htest hL fun q => by omega
   have hVx := htest hV fun q => by omega
   have hPx := htest hP fun q => by omega
-  have hframe := encGameStack_frame_budget (encGameReg_stack_budget hr)
-  have hmove := encGameFrame_move_budget hframe
-  have hret := encGameFrame_ret_budget hframe
-  have hget := budget_optionGetD false hret
-  have hc := budget_finite (encC := encBool)
+  have _ := budget_finite (encC := encBool)
     (fun (move, ret, player) => (move == false) && (ret != player))
-    (budget_prod hmove (budget_prod hget hPx))
-  have hunit : ComputableInSpace (fun _ => ()) (encProd encGameReg encIn) encUnit Bs :=
-    budget_const ()
-  have hcall (b : Bool) : ComputableInSpace (fun _ => (.inl (b, false) : (Bool × Bool) ⊕ Bool))
-      (encProd encGameReg encIn) (encSum (encProd encBool encBool) encBool) Bs := budget_const _
-  exact (budget_ite (budget_optionIsSome hret)
-    (budget_ite hc (budget_prod (hcall true) hunit) (budget_prod (budget_sumInr hget) hunit))
-    (budget_ite hLx (budget_prod (budget_sumInr hVx) hunit)
-      (budget_prod (hcall false) hunit))).of_enc_eq fun p => rfl
+    (by space : ComputableInSpace (fun p : GameReg × α =>
+      (p.1.stack.frame.move, p.1.stack.frame.ret.getD false, P (p.2, p.1.stack.moves)))
+      (encProd encGameReg encIn) (encProd encBool (encProd encBool encBool)) Bs)
+  space [gameBodyStruct]
 
 private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
     (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)

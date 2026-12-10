@@ -299,7 +299,7 @@ private theorem closeEval_active_outer (C : Finset (Fin 2)) (κ : ℕ) (gq : GMW
         (liftMultiParty (((gmwHybrid andCircuit κ C).handle (.inr gq)).run sG)) sOT)).map
         (fun x => (Sum.inr (Sum.inl x.1.1), (x.1.2, x.2))) := by
   erw [closeEval_corruptRouter_inr_inr]
-  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily, pkgComposeHetFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_outer]
   uc_norm
 
@@ -382,9 +382,9 @@ private theorem closeEval_active_sub_send (κ : ℕ) (sP : GMWState 1 andCircuit
       PMF.pure (.inr (.inr (.inl none)),
         (sP, Function.update ot j { ot j with senderMsgs := some msg })) := by
   erw [closeEval_corruptRouter_inr_inr]
-  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily, pkgComposeHetFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_sub, Machine.runFrom_map,
-    Machine.runFrom_query, SSP.parFin_handle,
+    Machine.runFrom_query, SSP.parFinDep_handle,
     corruptRouter_handle_inr_inl_of_mem _ _ (by decide : (0 : Fin 2) ∈ ({0} : Finset (Fin 2))),
     StateT.run_map]
   uc_norm [IdealFunctionality.toProtocol, fot, StateT.run, hnone, Option.isNone_none, ↓reduceIte]
@@ -398,9 +398,9 @@ private theorem closeEval_active_sub_deliver (κ : ℕ) (sP : GMWState 1 andCirc
       PMF.pure (.inr (.inr (.inr .ack)),
         (sP, Function.update ot j { ot j with delivered := true })) := by
   erw [closeEval_corruptRouter_inr_inr]
-  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily, pkgComposeHetFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inr_sub, Machine.runFrom_map,
-    Machine.runFrom_query, SSP.parFin_handle, corruptRouter_handle_inr_inr, StateT.run_map]
+    Machine.runFrom_query, SSP.parFinDep_handle, corruptRouter_handle_inr_inr, StateT.run_map]
   uc_norm [IdealFunctionality.toProtocol, fot, StateT.run, hs, hr, hab, Bool.not_false,
     Bool.and_self, ↓reduceIte]
 
@@ -448,7 +448,7 @@ private theorem closeEval_active_partyInput1_and (κ : ℕ) (ot0 : activeAndOTSt
       PMF.pure (none, ({ inputs := Function.update (fun _ => none) 1 (some fun _ => false) },
         ot0)) := by
   rw [corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
-  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily, pkgComposeHetFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
   uc_norm [gmwHybrid, StateT.run, Option.isNone_none, ↓reduceIte, liftMultiParty_pure]
 
@@ -462,7 +462,7 @@ private theorem closeEval_active_advInput0_and (κ : ℕ) (ot0 : activeAndOTStat
   intro s1
   have hmem0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   erw [closeEval_corruptRouter_inr_inl_mem _ _ hmem0]
-  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily, pkgComposeHetFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
   uc_norm [gmwHybrid, StateT.run, s1, Cslib.Tactic.UpdateSimp.reduceUpdate, Option.isNone_none,
     ↓reduceIte, liftMultiParty_pure]
@@ -514,7 +514,7 @@ private theorem closeEval_active_partyQuery1_and (κ : ℕ) (m₀ m₁ : BitStri
         ({ sDone with ctrl := { sDone.ctrl with
             delivered := Function.update sDone.ctrl.delivered 1 true } }, otD)) := by
   rw [corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
-  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily, pkgComposeHetFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
   dsimp only [gmwHybrid, StateT.run, GMWState.partyOutput]
   simp only [Function.update_self, ↓reduceIte]
@@ -561,7 +561,7 @@ private theorem eval_init_activeAndMachine (κ : ℕ) :
     (activeAndMachine {0} κ).init.eval =
       PMF.pure (({} : GMWState 1 andCircuit.size), (fun _ => {} : activeAndOTState {0} κ)) := by
   dsimp only [activeAndMachine, corruptRouter, gmwFotProtocol, composeMulti, composeFamily,
-    Machine.comp, multiHybridWrap, gmwHybrid, sessionRouter, SSP.parFin, SSP.prodOfDep,
+    pkgComposeHetFamily, Machine.comp, pkgMultiHybridWrap, gmwHybrid, hetSessionRouter,
     SSP.parFinDep, IdealFunctionality.toProtocol, fot]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]
 

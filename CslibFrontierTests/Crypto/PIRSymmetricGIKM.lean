@@ -81,7 +81,7 @@ example : (SPIRScheme.ofPIR (PIR.twoServer (Fin 2))).IsCorrect ∧
     (SPIRScheme.ofPIR (PIR.twoServer (Fin 2))).IsUserPrivate ∧
     ¬ (SPIRScheme.ofPIR (PIR.twoServer (Fin 2))).IsHonestDataPrivate :=
   ⟨SPIRScheme.isCorrect_ofPIR PIR.isCorrect_twoServer,
-    SPIRScheme.isTPrivate_ofPIR (PIR.Scheme.isTPrivate_one_iff.mpr PIR.isPrivate_twoServer),
+    SPIRScheme.isTPrivate_ofPIR (PIR.IndexedScheme.isTPrivate_one_iff.mpr PIR.isPrivate_twoServer),
     SPIRScheme.not_isHonestDataPrivate_ofPIR PIR.isCorrect_twoServer PIR.isPrivate_twoServer⟩
 
 /-- Shared randomness suffices against honest users but not against malicious ones: the masked
