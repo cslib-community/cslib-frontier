@@ -31,7 +31,9 @@ when `i ∈ S`; on words of length `n` the two conversions are inverse.
 * `Cslib.BitString.mem_supportOfList`, `Cslib.BitString.supportOfList_ofFn_decide`,
   `Cslib.BitString.ofFn_decide_mem_supportOfList`,
   `Cslib.BitString.supportOfList_injective_of_length`,
-  `Cslib.BitString.card_supportOfList_of_length`: membership, round-trips, injectivity, and card.
+  `Cslib.BitString.card_supportOfList_of_length`,
+  `Cslib.BitString.count_true_take_of_iff`: membership, round-trips, injectivity, card, and prefix
+  counts.
 * `Cslib.BitString.supportOfList_indicatorList`, `Cslib.BitString.indicatorList_supportOfList`,
   `Cslib.BitString.indicatorList_injective`, `Cslib.BitString.count_true_indicatorList`: the same
   facts for the indicator word.
@@ -78,6 +80,29 @@ theorem card_supportOfList_of_length {n : ℕ} {word : List Bool} (hw : word.len
 theorem count_true_ofFn_decide_mem {m k : ℕ} {S : Finset (Fin m)} (hS : S.card = k) :
     (List.ofFn fun u : Fin m => decide (u ∈ S)).count true = k := by
   rw [← card_supportOfList_of_length List.length_ofFn, supportOfList_ofFn_decide, hS]
+
+/-- Number of `true` entries in the `u`-prefix of a length-`m` Boolean indicator list matching
+`S : Finset (Fin m)`. -/
+theorem count_true_take_of_iff {m u : ℕ} (S : Finset (Fin m)) (bs : List Bool)
+    (hlen : bs.length = m) (hmem : ∀ i : Fin m, bs.getD i.val false = true ↔ i ∈ S)
+    (hu : u ≤ m) :
+    (bs.take u).count true = (S.filter fun x : Fin m => x.val < u).card := by
+  have htake_len : (bs.take u).length = u := List.length_take_of_le (hlen ▸ hu)
+  rw [← card_supportOfList_of_length htake_len,
+    ← Finset.card_map ⟨Fin.castLE hu, Fin.castLE_injective hu⟩]
+  congr 1
+  ext x
+  simp only [Finset.mem_map, Finset.mem_filter, Function.Embedding.coeFn_mk,
+    mem_supportOfList, ← hmem]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    refine ⟨?_, i.isLt⟩
+    simpa only [Fin.val_castLE, List.getD_eq_getElem?_getD, List.getElem?_take,
+      ite_eq_left i.isLt] using hi
+  · rintro ⟨hxS, hxu⟩
+    exact ⟨⟨x.val, hxu⟩,
+      by simpa only [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left hxu] using hxS,
+      Fin.ext rfl⟩
 
 /-! ### Indicator words -/
 

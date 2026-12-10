@@ -342,8 +342,7 @@ private theorem fsfe_single_step_monotone {n : ℕ} {In Out : Type}
           rw [hj] at hi
           cases hi
         · dsimp only
-          rw [Function.update_of_ne hji]
-          exact hj
+          update_simp using hj
       · exact SFEState.Monotone.refl s
     | query => exact SFEState.Monotone.refl s
   · rw [fsfe_handle_inr_run] at hr
@@ -358,8 +357,7 @@ private theorem fsfe_single_step_monotone {n : ℕ} {In Out : Type}
         · subst hji
           simp [Function.update_self]
         · dsimp only
-          rw [Function.update_of_ne hji]
-          exact hj
+          update_simp using hj
       · exact SFEState.Monotone.refl s
     | abort => exact ⟨fun _ _ h => h, fun _ h => h, fun _ => rfl⟩
 
@@ -734,14 +732,12 @@ private theorem sfeCorrupt_input_branch {n : ℕ} {In Out : Type} {C : Finset (F
       · subst hji
         simp [Function.update_self]
       · dsimp only
-        rw [Function.update_of_ne hji, Function.update_of_ne hji]
-        exact h_corrupt j hj
+        update_simp using h_corrupt j hj
     · by_cases hji : j = i
       · subst hji
         simp [Function.update_self]
       · dsimp only
-        rw [Function.update_of_ne hji, Function.update_of_ne hji]
-        exact h_sub j
+        update_simp using h_sub j
   · exact h_refl
 
 private theorem sfeCorruptEquiv_step {n : ℕ} {In Out : Type}
@@ -909,8 +905,7 @@ private theorem sfePreOutputEquiv_step {n : ℕ} {In Out : Type}
           · subst hkj
             simp [Function.update_self]
           · dsimp only
-            rw [Function.update_of_ne hkj, Function.update_of_ne hkj]
-            exact h.honest_delivered_eq k hk
+            update_simp using h.honest_delivered_eq k hk
       · exact ⟨h, fun _ _ => rfl⟩
     | abort =>
       exact ⟨rfl, ⟨h.inputs_corrupt, h.submitted_eq, h.corrupt_undelivered₁,
