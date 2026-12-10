@@ -4748,7 +4748,6 @@ public import CslibFrontier.DataStructure.AVLTree.Impl
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeCentroid
 public import CslibFrontier.GameTheory.Graphical.Basic
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.Berlekamp
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificatePredecessor
 public import CslibFrontier.Crypto.Computational.HQC.DQCSD
 public import CslibFrontier.Foundations.Geometry.Polygonal.SampledRoute
 public import CslibFrontier.GameTheory.Bimatrix.NashHardness
