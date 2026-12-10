@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Filter.AtTopBot.Archimedean
@@ -384,25 +385,14 @@ theorem exists_pos_forall_exists_code_decodingError_le_exp (p : I) (hp : (p : �
     have h2 : (⌈R * n⌉₊ : ℝ) ≤ R' * n + 1 :=
       (Nat.cast_le.2 (Nat.ceil_mono (by nlinarith [le_max_left R 0]))).trans
         (Nat.ceil_lt_add_one (mul_nonneg (le_max_right R 0) hn)).le
-    have h4 : (2 : ℝ) ^ ⌈R * n⌉₊ ≤ 2 * Real.exp (R' * n * Real.log 2) := by
-      rw [← Real.exp_log (by positivity : (0 : ℝ) < 2 ^ ⌈R * n⌉₊), Real.log_pow]
-      calc _ ≤ Real.exp ((R' * n + 1) * Real.log 2) :=
-            Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_right h2 hL.le)
-        _ = _ := by rw [add_mul, one_mul, Real.exp_add, Real.exp_log two_pos, mul_comm]
+    have h4 : (2 : ℝ) ^ ⌈R * n⌉₊ ≤ 2 * Real.exp (R' * n * Real.log 2) := by real_log
     linarith
-  have h2n : (2 : ℝ) ^ n = Real.exp (n * Real.log 2) := by
-    rw [← Real.log_pow, Real.exp_log (by positivity)]
   have hsecond : ((2 * 2 ^ ⌈R * n⌉₊ - 1 : ℕ) : ℝ) *
       (∑ j ∈ range (⌊ρ * n⌋₊ + 1), (n.choose j : ℝ)) / 2 ^ n ≤
         4 * Real.exp (-(((1 - R') * Real.log 2 - Real.binEntropy ρ) * n)) := by
-    rw [div_le_iff₀ (by positivity), h2n]
-    calc _ ≤ 4 * Real.exp (R' * n * Real.log 2) * Real.exp (n * Real.binEntropy ρ) :=
-          mul_le_mul hK hV (sum_nonneg fun _ _ => by positivity) (by positivity)
-      _ = 4 * Real.exp (-(((1 - R') * Real.log 2 - Real.binEntropy ρ) * n)) *
-            Real.exp (n * Real.log 2) := by
-          simp only [mul_assoc, ← Real.exp_add]
-          congr 2
-          ring
+    rw [div_le_iff₀ (by positivity)]
+    exact (mul_le_mul hK hV (sum_nonneg fun _ _ => by positivity) (by positivity)).trans_eq
+      (by real_log)
   have hd1 : Real.exp (-(2 * (ρ - p) ^ 2 * n)) ≤ Real.exp (-(min (2 * (ρ - p) ^ 2)
       ((1 - R') * Real.log 2 - Real.binEntropy ρ) * n)) :=
     Real.exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_left _ _) hn))

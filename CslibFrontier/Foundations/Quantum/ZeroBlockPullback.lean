@@ -12,12 +12,12 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairin
 public import CslibFrontier.Foundations.Quantum.Pauli
 public import CslibFrontier.Foundations.Quantum.PerturbationProjection
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Zero-Block Extremal Loewner Bounds and Local Schrieffer–Wolff Pullback
@@ -456,15 +456,11 @@ private lemma sum_ancPenalty_eq_weighted {m : ℕ} {K : Type*} [Fintype K]
     ∑ k : K, c k * rayleigh (ancPenalty ι (S k)) φ =
       ∑ a : Fin m, (∑ k ∈ univ.filter (fun k => a ∈ S k), c k) *
         (∑ p : ι × (Fin m → Bool), if p.2 a = true then ‖φ.ofLp p‖ ^ 2 else 0) := by
-  let w a : ℝ := ∑ p : ι × (Fin m → Bool), if p.2 a = true then ‖φ.ofLp p‖ ^ 2 else 0
-  have hw T : rayleigh (ancPenalty ι T) φ = ∑ a ∈ T, w a := by
-    rw [rayleigh_ancPenalty, sum_comm]
-  change ∑ k : K, c k * rayleigh (ancPenalty ι (S k)) φ =
-      ∑ a : Fin m, (∑ k ∈ univ.filter (fun k => a ∈ S k), c k) * w a
-  simp only [hw, mul_sum, sum_mul, sum_filter, ite_mul, zero_mul]
-  rw [sum_comm]
-  refine sum_congr rfl fun k _ => ?_
-  rw [← sum_filter, filter_mem_eq_inter, univ_inter]
+  have hS (k : K) (g : Fin m → ℝ) :
+      ∑ a ∈ S k, g a = ∑ a : Fin m, (if a ∈ S k then (1 : ℝ) else 0) * g a := by
+    simp only [ite_mul, one_mul, zero_mul, ← sum_filter, filter_mem_eq_inter, univ_inter]
+  sum_ring [rayleigh_ancPenalty, hS, sum_filter, mul_ite, ite_mul, one_mul, mul_one, zero_mul,
+    mul_zero]
 
 /-- **Unconditional Two-Family Local Schrieffer–Wolff Ground-Energy & Mixed-State Pullback:**
 handles both strict excited-sector zero-block couplings `N l` (`Π_{S_l} N_l = N_l Π_{S_l} = 0`,

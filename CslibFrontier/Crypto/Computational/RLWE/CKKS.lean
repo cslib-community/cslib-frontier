@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Eval
+public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrapping
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Security
 
 /-!
@@ -25,6 +26,9 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 â
 * `CslibFrontier.Crypto.Computational.RLWE.CKKS.Eval`: centered lift, symmetric encryption and
   approximate decryption, addition, tensor multiplication + relinearization, modulus rescaling
   via `ZMod.modulusSwitch`, cyclic rotation, and end-to-end leveled circuit approximate evaluation.
+* `CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrapping`: diagonal homomorphic linear
+  transforms (`diagMatVec`, `diagLinear`), scaled-sine modular reduction, double-angle cosine
+  recurrence, and CKKS `EvalMod` bootstrapping modular-reduction error bounds.
 * `CslibFrontier.Crypto.Computational.RLWE.CKKS.Security`: concrete and asymptotic
   single-ciphertext, fixed-two-message symmetric eavesdropping indistinguishability from rank-1
   `ModuleLWE` / `DecisionModuleLWEWith` / `DecisionModuleLWE`.

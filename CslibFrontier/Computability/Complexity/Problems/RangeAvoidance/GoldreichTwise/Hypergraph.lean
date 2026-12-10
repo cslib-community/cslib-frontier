@@ -19,7 +19,7 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Foundations.Data.Nat.Choose.RealBounds
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -454,7 +454,7 @@ private lemma binomial_subset_product_le {N v d s : ℕ} (hd : 1 ≤ d) (hdv : d
     (hN : 1 ≤ N) :
     (N.choose v : ℝ) * (((v.choose d : ℝ) / (N.choose d : ℝ)) ^ s) ≤
       Real.exp v * ((v : ℝ) / N) ^ ((d : ℝ) * s - v) := by
-  have hch := Cslib.Choose.RealBounds.choose_le_exp_mul_div_pow N v
+  have hch := Nat.choose_le_exp_mul_div_pow N v
   have hrat := Nat.choose_div_choose_le_pow hvN (by omega) d (hdv.trans hvN)
   have hv_pos : (0 : ℝ) < v := by exact_mod_cast (by omega : 0 < v)
   have hpow : ((v.choose d : ℝ) / (N.choose d : ℝ)) ^ s ≤ (((v : ℝ) / N) ^ d) ^ s :=
@@ -511,7 +511,7 @@ theorem single_tuple_expectation_le {n₁ n₂ k r m n s v₁ v₂ : ℕ} {ε : 
       nlinarith
     omega
   have hchoose_m : (m.choose s : ℝ) ≤ (Real.exp 1 * (m : ℝ) / s) ^ s :=
-    Cslib.Choose.RealBounds.choose_le_exp_mul_div_pow m s
+    Nat.choose_le_exp_mul_div_pow m s
   have hfac1 :
       (n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s) ≤
         Real.exp ((k : ℝ) * s / 2) * (5 * (k : ℝ) * s / (4 * n)) ^ ((k : ℝ) * s / 2) := by
