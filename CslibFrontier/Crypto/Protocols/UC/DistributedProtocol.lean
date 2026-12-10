@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Vector
 
 /-!
 # Distributed protocols with per-party state isolation

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
@@ -357,17 +357,14 @@ abbrev VSSProg (n : ℕ) (S L α : Type) : Type :=
       (RoutedNetQ n (VSSInput S) (VSSBackQ n S))
       (RoutedNetR (VSSOutput S) (VSSBackR n S L))) α
 
-/-- Reflexive, transitive per-activation relation of `fvss`: preserves dealer honesty
-(`dealer ∉ s.corrupt ↔ dealer ∉ s'.corrupt`, without guaranteeing equality of the full `corrupt`
-sets), keeps `submitted` and `dealOutcome` write-once, and propagates the honest-dealer outcome
-invariant (`∀ v, dealOutcome = some v → ∃ m, submitted = some m ∧ v = some m`) whenever it already
-holds in the source state. -/
-abbrev VSSStepRel {n : ℕ} {S : Type} (dealer : Fin n) :
+/-- Reflexive, transitive per-activation invariant of `fvss`: `corrupt` is constant, `submitted`
+and `dealOutcome` are write-once, and with an honest dealer any latched `dealOutcome` equals
+`some m` for the recorded `submitted = some m`. -/
+private abbrev VSSStepRel {n : ℕ} {S : Type} (dealer : Fin n) :
     VSSState n S → VSSState n S → Prop :=
   SubmitLatchRel (fun s => dealer ∉ s.corrupt) VSSState.submitted VSSState.dealOutcome
 
-/-- Every party input of `fvss` is a `VSSStepRel` step. -/
-theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : VSSInput S)
+private theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : VSSInput S)
     (s : VSSState n S) : VSSStepRel dealer s (s.onInput dealer i x).2 := by
   rcases s with ⟨cor, sub, out, ho, reqs, ddel, odel⟩
   cases x with
@@ -382,8 +379,7 @@ theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : VSSInput
     dsimp only; split_ifs <;> exact SubmitLatchRel.of_eq Iff.rfl rfl rfl
   | poll => exact SubmitLatchRel.refl _ _ _ _
 
-/-- Every backdoor query of `fvss` is a `VSSStepRel` step. -/
-theorem vssStepRel_onBackdoor {n : ℕ} {S L : Type} (dealer : Fin n) (leak : S → L)
+private theorem vssStepRel_onBackdoor {n : ℕ} {S L : Type} (dealer : Fin n) (leak : S → L)
     (q : VSSBackQ n S) (s : VSSState n S) : VSSStepRel dealer s (s.onBackdoor dealer leak q).2 := by
   rcases s with ⟨cor, sub, out, ho, reqs, ddel, odel⟩
   cases q with
