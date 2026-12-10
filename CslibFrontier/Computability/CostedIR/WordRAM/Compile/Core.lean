@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.ListOps
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 
@@ -50,8 +51,7 @@ the top-level induction and flat `WordRAM.Program` endpoints live in
 
 - `compileExpr_preserves_zero`, `compileExpr_preserves_one`, `compileExpr_preserves_slot`,
   `compileExpr_not_readsWidth`, `compileExpr_isRandFree`: static invariants of `compileExpr`.
-- `eval_two_seq_cont`, `compile_add`: shared two-argument sequencing combinator and addition
-  execution lemma.
+- `eval_two_seq_cont`: shared two-argument sequencing combinator.
 -/
 
 public section
@@ -125,40 +125,31 @@ theorem nodup_scratch8 :
       rTmp0, rTmp2, rTmp3, rTmp4, rTmp5, rZero, rOne] :=
   nodup_scratch9.sublist (by simp)
 
-/-- Helper lemma: distinct fixed scratch registers (`i < 10`) have distinct indices. -/
-theorem fin_ne_of_val_ne {n : ℕ} {a b : Fin n} (h : a.val ≠ b.val) : a ≠ b :=
-  fun hEq => h (congrArg Fin.val hEq)
-
 /-- Every fixed register `< 10` is distinct from every slot register `slotReg k hk`. -/
 theorem lt_ten_ne_slot {i : Fin (totalRegs rOp rMap totalSlots)} (hi : i.val < 10)
     (k : ℕ) (hk : k < totalSlots) : i ≠ slotReg k hk :=
-  fin_ne_of_val_ne (by simp only [slotReg]; omega)
+  Fin.ne_of_val_ne (by simp only [slotReg]; omega)
 
 /-- Every fixed register `< 10` is distinct from every `opBank` register. -/
 theorem lt_ten_ne_opBank {i : Fin (totalRegs rOp rMap totalSlots)} (hi : i.val < 10)
     (j : Fin rOp) : i ≠ opBank j :=
-  fin_ne_of_val_ne (by simp only [opBank]; omega)
+  Fin.ne_of_val_ne (by simp only [opBank]; omega)
 
 /-- Every fixed register `< 10` is distinct from every `mapBank` register. -/
 theorem lt_ten_ne_mapBank {i : Fin (totalRegs rOp rMap totalSlots)} (hi : i.val < 10)
     (j : Fin rMap) : i ≠ mapBank j :=
-  fin_ne_of_val_ne (by simp only [mapBank]; omega)
-
-/-- Every `opBank` register is distinct from every `slotReg`. -/
-theorem opBank_ne_slot (i : Fin rOp) (k : ℕ) (hk : k < totalSlots) :
-    opBank (rMap := rMap) (totalSlots := totalSlots) i ≠ slotReg k hk :=
-  fin_ne_of_val_ne (by simp only [opBank, slotReg]; have := i.isLt; omega)
+  Fin.ne_of_val_ne (by simp only [mapBank]; omega)
 
 /-- Every `mapBank` register is distinct from every `slotReg`. -/
 theorem mapBank_ne_slot (i : Fin rMap) (k : ℕ) (hk : k < totalSlots) :
     mapBank (rOp := rOp) (totalSlots := totalSlots) i ≠ slotReg k hk :=
-  fin_ne_of_val_ne (by simp only [mapBank, slotReg]; have := i.isLt; omega)
+  Fin.ne_of_val_ne (by simp only [mapBank, slotReg]; have := i.isLt; omega)
 
 /-- Distinct slot indices denote distinct slot registers. -/
 theorem slotReg_ne_of_ne {k₁ k₂ : ℕ} (hk₁ : k₁ < totalSlots) (hk₂ : k₂ < totalSlots)
     (h : k₁ ≠ k₂) :
     slotReg (rOp := rOp) (rMap := rMap) k₁ hk₁ ≠ slotReg k₂ hk₂ :=
-  fin_ne_of_val_ne (by simp only [slotReg]; omega)
+  Fin.ne_of_val_ne (by simp only [slotReg]; omega)
 
 end Layout
 
@@ -185,18 +176,16 @@ structure RegEnv {B : Type} (Γ : List (Ty B)) (r : ℕ) where
     (env : RegEnv Γ (totalRegs rOp rMap totalSlots)) (next : ℕ) : Prop :=
   ∀ {t} (v : Var Γ t), ∃ k, ∃ hk : k < totalSlots, k < next ∧ env.get v = slotReg k hk
 
-/-- Extending a `Below next` environment with `slotReg next` yields a `Below (next + 1)`
+/-- Extending a `Below m` environment with `slotReg k hk` for `k < m` yields a `Below m`
 environment. -/
-theorem RegEnv.Below.cons {B : Type} {Γ : List (Ty B)} {t : Ty B} {rOp rMap totalSlots next : ℕ}
-    {env : RegEnv Γ (totalRegs rOp rMap totalSlots)} (h : env.Below next)
-    (hnext : next < totalSlots) :
-    (RegEnv.cons (t := t) (slotReg next hnext) env).Below (next + 1) := by
+theorem RegEnv.Below.cons {B : Type} {Γ : List (Ty B)} {t : Ty B} {rOp rMap totalSlots m k : ℕ}
+    {env : RegEnv Γ (totalRegs rOp rMap totalSlots)} (h : env.Below m)
+    (hk : k < totalSlots) (hlt : k < m) :
+    (RegEnv.cons (t := t) (slotReg k hk) env).Below m := by
   intro _ v
   cases v with
-  | zero => exact ⟨next, hnext, Nat.lt_succ_self next, rfl⟩
-  | succ v =>
-    obtain ⟨k, hk, hlt, heq⟩ := h v
-    exact ⟨k, hk, Nat.lt_succ_of_lt hlt, heq⟩
+  | zero => exact ⟨k, hk, hlt, rfl⟩
+  | succ v => exact h v
 
 /-- Weakening `RegEnv.Below` to a larger free-slot cursor. -/
 theorem RegEnv.Below.mono {B : Type} {Γ : List (Ty B)} {rOp rMap totalSlots n₁ n₂ : ℕ}
@@ -633,166 +622,49 @@ private theorem SafeReg.ne_mapBank {next : ℕ} {j : Fin (totalRegs rOp rMap tot
   intro hEq; subst hEq; have := i.isLt
   simp only [SafeReg, mapBank, rZero, rOne, Fin.ext_iff] at hj; omega
 
-private theorem preserves_copy {r : ℕ} {d s j : Fin r} (h : j ≠ d) :
-    (Code.op (B := .standard) (.copy d s)).Preserves j := by
-  simp [Code.Preserves, Op.dest, h.symm]
-
-private theorem preserves_const {r : ℕ} {d j : Fin r} {c : ℕ} (h : j ≠ d) :
-    (Code.op (B := .standard) (.const d c)).Preserves j := by
-  simp [Code.Preserves, Op.dest, h.symm]
-
-private theorem preserves_load {r : ℕ} {d a j : Fin r} (h : j ≠ d) :
-    (Code.op (B := .standard) (.load d a)).Preserves j := by
-  simp [Code.Preserves, Op.dest, h.symm]
-
-private theorem preserves_bin {r : ℕ} {f : BinOp} {d a b j : Fin r} (h : j ≠ d) :
-    (Code.op (B := .standard) (.bin f d a b)).Preserves j := by
-  simp [Code.Preserves, Op.dest, Op.bin, h.symm]
-
-private theorem preserves_readAt {r : ℕ} {cur dst ptr one j : Fin r}
-    (h1 : j ≠ cur) (h2 : j ≠ dst) : (readAt cur dst ptr one).Preserves j :=
-  ⟨preserves_bin h1, preserves_load h2⟩
-
 private theorem compileExpr_preserves_aux {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ t)
     (hu : UsesKeyOrd keyOrd e) (env : RegEnv Γ (totalRegs rOp rMap totalSlots))
     (next : ℕ) (h : next + e.regSlots ≤ totalSlots) (j : Fin (totalRegs rOp rMap totalSlots))
     (hj : SafeReg next j) :
     (compileExpr R M e hu env next h).Preserves j := by
-  have hHp : ∀ {n}, SafeReg n j → j ≠ rHp := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  have hRes : ∀ {n}, SafeReg n j → j ≠ rRes := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  have hT0 : ∀ {n}, SafeReg n j → j ≠ rTmp0 := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  have hT1 : ∀ {n}, SafeReg n j → j ≠ rTmp1 := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  have hT2 : ∀ {n}, SafeReg n j → j ≠ rTmp2 := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  have hT3 : ∀ {n}, SafeReg n j → j ≠ rTmp3 := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  have hT4 : ∀ {n}, SafeReg n j → j ≠ rTmp4 := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  have hT5 : ∀ {n}, SafeReg n j → j ≠ rTmp5 := fun h' => h'.ne_lt10 (by simp) (by simp) (by simp)
-  induction e generalizing next with
-  | var => exact preserves_copy (hRes hj)
-  | unit | bool | nat | none | nil | mEmpty => exact preserves_const (hRes hj)
-  | mulK _ _ ih | divK _ _ ih | modK _ _ ih =>
-    exact ⟨ih hu env next _ hj, preserves_const (hT0 hj), preserves_bin (hRes hj)⟩
-  | not _ ih => exact ⟨ih hu env next _ hj, preserves_const (hRes hj), preserves_const (hRes hj)⟩
-  | fst _ ih => exact ⟨ih hu env next _ hj, preserves_load (hRes hj)⟩
-  | snd _ ih => exact ⟨ih hu env next _ hj, preserves_readAt (hT0 hj) (hRes hj)⟩
-  | inl _ ih | inr _ ih =>
-    exact ⟨ih hu env next _ hj,
-      allocSum_preserves _ _ _ _ _ _ _ (hHp hj) (hRes hj) (hT0 hj) (hT1 hj)⟩
-  | some _ ih =>
-    exact ⟨ih hu env next _ hj, allocWords_preserves _ _ _ _ _ (hHp hj) (hRes hj) (hT0 hj)⟩
-  | len _ ih =>
-    exact ⟨ih hu env next _ hj, readNullableField_preserves _ _ _ _ _ (hRes hj) (hT0 hj)⟩
-  | and _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _ hj, preserves_const (hRes hj), ihb hu.2 env next _ hj⟩
-  | ite _ _ _ ihc iha ihb =>
-    exact ⟨ihc hu.1 env next _ hj, ihb hu.2.2 env next _ hj, iha hu.2.1 env next _ hj⟩
-  | add _ _ iha ihb | sub _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihb hu.2 env (next + 1) _ (hj.mono (by omega)), preserves_bin (hRes hj)⟩
-  | lt _ _ iha ihb | eqN _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihb hu.2 env (next + 1) _ (hj.mono (by omega)), preserves_const (hRes hj),
-      preserves_const (hRes hj)⟩
-  | pair _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihb hu.2 env (next + 1) _ (hj.mono (by omega)),
-      allocWords_preserves _ _ _ _ _ (hHp hj) (hRes hj) (hT0 hj)⟩
-  | cons _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihb hu.2 env (next + 1) _ (hj.mono (by omega)),
-      allocCons_preserves _ _ _ _ _ _ _ _ (hHp hj) (hRes hj) (hT0 hj) (hT1 hj)⟩
-  | caseOpt _ _ _ ihe ihn ihs =>
-    exact ⟨ihe hu.1 env next _ hj, ihn hu.2.1 env next _ hj,
-      preserves_load (hj.ne_slot _ le_rfl), ihs hu.2.2 _ (next + 1) _ (hj.mono (by omega))⟩
-  | caseSum _ _ _ ihe ihl ihr =>
-    exact ⟨ihe hu.1 env next _ hj, preserves_load (hT0 hj),
-      preserves_readAt (hT1 hj) (hj.ne_slot _ le_rfl),
-      ihl hu.2.1 _ (next + 1) _ (hj.mono (by omega)),
-      ihr hu.2.2 _ (next + 1) _ (hj.mono (by omega))⟩
-  | caseList _ _ _ ihe ihn ihc =>
-    exact ⟨ihe hu.1 env next _ hj, ihn hu.2.1 env next _ hj,
-      preserves_load (hj.ne_slot _ le_rfl), preserves_readAt (hT0 hj) (hj.ne_slot _ (by omega)),
-      ihc hu.2.2 _ (next + 2) _ (hj.mono (by omega))⟩
-  | letE _ _ ihe ihb =>
-    exact ⟨ihe hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihb hu.2 _ (next + 1) _ (hj.mono (by omega))⟩
-  | op o _ ih =>
-    exact ⟨ih hu env next _ hj, preserves_copy (hj.ne_opBank _).symm,
-      preserves_copy (hj.ne_opBank _).symm, preserves_copy (hj.ne_opBank _).symm,
-      Code.preserves_rename_of_forall_ne _ _ _ hj.ne_opBank,
-      preserves_copy (hHp hj), preserves_copy (hRes hj)⟩
-  | take _ _ ihn ihl =>
-    exact ⟨ihn hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihl hu.2 env (next + 1) _ (hj.mono (by omega)), preserves_copy (hT0 hj),
-      preserves_copy (hT1 hj), preserves_const (hT2 hj),
-      revTakeIntoCode_preserves _ _ _ _ _ _ _ _ _ (hHp hj) (hT0 hj) (hT1 hj) (hT2 hj)
-        (hT3 hj) (hT4 hj) (hT5 hj),
-      preserves_copy (hT0 hj),
-      revCode_preserves _ _ _ _ _ _ _ _ (hHp hj) (hT0 hj) (hT2 hj) (hT3 hj) (hT4 hj) (hT5 hj),
-      preserves_copy (hRes hj)⟩
-  | appendL _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihb hu.2 env (next + 1) _ (hj.mono (by omega)), preserves_copy (hj.ne_slot _ (by omega)),
-      preserves_copy (hT0 hj),
-      revCode_preserves _ _ _ _ _ _ _ _ (hHp hj) (hT0 hj) (hT2 hj) (hT3 hj) (hT4 hj) (hT5 hj),
-      preserves_copy (hT0 hj),
-      readNullableField_preserves _ _ _ _ _ (hT1 hj) (hT3 hj),
-      preserves_copy (hT2 hj),
-      revTakeIntoCode_preserves _ _ _ _ _ _ _ _ _ (hHp hj) (hT0 hj) (hT1 hj) (hT2 hj)
-        (hT3 hj) (hT4 hj) (hT5 hj),
-      preserves_copy (hRes hj)⟩
-  | findB _ _ ihl ihp =>
-    exact ⟨ihl hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl), preserves_const (hRes hj),
-      preserves_load (hj.ne_slot _ (by omega)), preserves_readAt (hT0 hj) (hj.ne_slot _ le_rfl),
-      ihp hu.2 _ (next + 2) _ (hj.mono (by omega)), trivial,
-      allocWords_preserves _ _ _ _ _ (hHp hj) (hRes hj) (hT0 hj),
-      preserves_const (hj.ne_slot _ le_rfl)⟩
-  | anyB _ _ ihl ihp =>
-    exact ⟨ihl hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl), preserves_const (hRes hj),
-      preserves_load (hj.ne_slot _ (by omega)), preserves_readAt (hT0 hj) (hj.ne_slot _ le_rfl),
-      ihp hu.2 _ (next + 2) _ (hj.mono (by omega)), trivial, preserves_const (hj.ne_slot _ le_rfl)⟩
-  | mapB _ _ ihl ihf =>
-    exact ⟨ihl hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      preserves_const (hj.ne_slot _ (by omega)),
-      ⟨preserves_load (hj.ne_slot _ (by omega)), preserves_readAt (hT0 hj) (hj.ne_slot _ le_rfl),
-       ihf hu.2 _ (next + 3) _ (hj.mono (by omega)),
-       allocCons_preserves _ _ _ _ _ _ _ _ (hHp hj) (hj.ne_slot _ (by omega)) (hT0 hj) (hT1 hj)⟩,
-      preserves_copy (hT0 hj),
-      revCode_preserves _ _ _ _ _ _ _ _ (hHp hj) (hT0 hj) (hT2 hj) (hT3 hj) (hT4 hj) (hT5 hj),
-      preserves_copy (hRes hj)⟩
-  | foldrB _ _ _ ihl ihz ihf =>
-    exact ⟨ihl hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihz hu.2.1 env (next + 1) _ (hj.mono (by omega)), preserves_copy (hj.ne_slot _ (by omega)),
-      preserves_copy (hT0 hj),
-      revCode_preserves _ _ _ _ _ _ _ _ (hHp hj) (hT0 hj) (hT2 hj) (hT3 hj) (hT4 hj) (hT5 hj),
-      preserves_copy (hj.ne_slot _ le_rfl),
-      ⟨preserves_load (hj.ne_slot _ (by omega)), preserves_readAt (hT0 hj) (hj.ne_slot _ le_rfl),
-       ihf hu.2.2 _ (next + 3) _ (hj.mono (by omega)), preserves_copy (hj.ne_slot _ (by omega))⟩,
-      preserves_copy (hRes hj)⟩
-  | whileB _ _ _ ihb ihi ihs =>
-    exact ⟨ihb hu.1 env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihi hu.2.1 env (next + 1) _ (hj.mono (by omega)), preserves_copy (hj.ne_slot _ (by omega)),
-      ⟨preserves_bin (hj.ne_slot _ le_rfl), ihs hu.2.2 _ (next + 2) _ (hj.mono (by omega)),
-       preserves_const (hj.ne_slot _ le_rfl), preserves_load (hj.ne_slot _ (by omega))⟩,
-      preserves_copy (hRes hj)⟩
-  | mGet _ _ _ _ _ _ ihm ihk =>
-    rcases hu with ⟨_, _, _, hum, huk⟩
-    exact ⟨ihm hum env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihk huk env (next + 1) _ (hj.mono (by omega)),
-      preserves_copy (hj.ne_mapBank _).symm, preserves_copy (hj.ne_mapBank _).symm,
-      preserves_copy (hj.ne_mapBank _).symm, preserves_copy (hj.ne_mapBank _).symm,
-      preserves_copy (hj.ne_mapBank _).symm,
-      Code.preserves_rename_of_forall_ne _ _ _ hj.ne_mapBank,
-      preserves_copy (hHp hj), preserves_copy (hRes hj)⟩
-  | mSet _ _ _ _ _ _ _ ihm ihk ihv =>
-    rcases hu with ⟨_, _, _, hum, huk, huv⟩
-    exact ⟨ihm hum env next _ hj, preserves_copy (hj.ne_slot _ le_rfl),
-      ihk huk env (next + 1) _ (hj.mono (by omega)), preserves_copy (hj.ne_slot _ (by omega)),
-      ihv huv env (next + 2) _ (hj.mono (by omega)),
-      preserves_copy (hj.ne_mapBank _).symm, preserves_copy (hj.ne_mapBank _).symm,
-      preserves_copy (hj.ne_mapBank _).symm, preserves_copy (hj.ne_mapBank _).symm,
-      preserves_copy (hj.ne_mapBank _).symm, preserves_copy (hj.ne_mapBank _).symm,
-      Code.preserves_rename_of_forall_ne _ _ _ hj.ne_mapBank,
-      preserves_copy (hHp hj), preserves_copy (hRes hj)⟩
+  have hHp : j ≠ rHp := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hRes : j ≠ rRes := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hT0 : j ≠ rTmp0 := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hT1 : j ≠ rTmp1 := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hT2 : j ≠ rTmp2 := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hT3 : j ≠ rTmp3 := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hT4 : j ≠ rTmp4 := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hT5 : j ≠ rTmp5 := hj.ne_lt10 (by simp) (by simp) (by simp)
+  have hOp : ∀ i : Fin rOp, opBank i ≠ j := hj.ne_opBank
+  have hMap : ∀ i : Fin rMap, mapBank i ≠ j := hj.ne_mapBank
+  have hOpRen : ∀ c : Code .standard rOp, (c.rename opBank).Preserves j :=
+    fun c => Code.preserves_rename_of_forall_ne c opBank j hOp
+  have hMapRen : ∀ c : Code .standard rMap, (c.rename mapBank).Preserves j :=
+    fun c => Code.preserves_rename_of_forall_ne c mapBank j hMap
+  have hRev := revCode_preserves (r := totalRegs rOp rMap totalSlots)
+    rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne hHp hT0 hT2 hT3 hT4 hT5
+  have hTake := revTakeIntoCode_preserves (r := totalRegs rOp rMap totalSlots)
+    rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne hHp hT0 hT1 hT2 hT3 hT4 hT5
+  have hSum : ∀ f s, (allocSum f rHp rRes rTmp0 rTmp1 rOne s).Preserves j :=
+    fun f s => allocSum_preserves f rHp rRes rTmp0 rTmp1 rOne s hHp hRes hT0 hT1
+  have hAW : ∀ {m} [NeZero m] (ws : Fin m → Fin (totalRegs rOp rMap totalSlots)),
+      (allocWords rHp rRes rTmp0 rOne ws).Preserves j :=
+    fun ws => allocWords_preserves rHp rRes rTmp0 rOne ws hHp hRes hT0
+  have hLen : ∀ d p c (hd : j ≠ d) (hc : j ≠ c), (listLen d p c rZero).Preserves j :=
+    fun d p c hd hc => readNullableField_preserves d p c rZero 2 hd hc
+  have hCons : ∀ d a b (hd : j ≠ d), (allocCons rHp d rTmp0 rTmp1 rZero rOne a b).Preserves j :=
+    fun d a b hd => allocCons_preserves rHp d rTmp0 rTmp1 rZero rOne a b hHp hd hT0 hT1
+  induction e generalizing next <;>
+    simp only [compileExpr, readAt, Code.Preserves, Op.dest, Op.bin, ne_eq, Option.some.injEq,
+      hHp.symm, hRes.symm, hT0.symm, hT1.symm, hT2.symm, hOp, hMap, hOpRen, hMapRen, hRev, hTake,
+      hSum, hAW, hLen _ _ _ hRes hT0, hLen _ _ _ hT1 hT3, hCons _ _ _ hRes,
+      fun hk => (hj.ne_slot hk (Nat.le_refl _)).symm,
+      fun d hk => (hj.ne_slot hk (Nat.le_add_right next d)).symm,
+      fun d hk a b => hCons _ a b (hj.ne_slot hk (Nat.le_add_right next d)),
+      not_false_eq_true, true_and, and_true] <;>
+    (repeat (any_goals apply And.intro)) <;>
+    (clear hHp hRes hT0 hT1 hT2 hT3 hT4 hT5 hOp hMap hOpRen hMapRen hRev hTake hSum hAW hLen hCons;
+      apply_assumption; refine hj.mono ?_; omega)
 
 /-- Compiled expressions preserve the constant-`0` register `rZero`. -/
 theorem compileExpr_preserves_zero {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ t)
@@ -821,150 +693,28 @@ theorem compileExpr_not_readsWidth {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ 
     (hu : UsesKeyOrd keyOrd e) (env : RegEnv Γ (totalRegs rOp rMap totalSlots))
     (next : ℕ) (h : next + e.regSlots ≤ totalSlots) :
     ¬(compileExpr R M e hu env next h).ReadsWidth := by
-  induction e generalizing next with
-  | var | unit | bool | nat | none | nil | mEmpty =>
-    simp [compileExpr, Code.ReadsWidth, Op.ReadsWidth]
-  | mulK _ _ ih | divK _ _ ih | modK _ _ ih | not _ ih | fst _ ih | snd _ ih
-  | inl _ ih | inr _ ih | some _ ih | len _ ih =>
+  induction e generalizing next <;>
     simp only [compileExpr, readAt, listLen, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
-      allocSum_not_readsWidth, allocWords_not_readsWidth, readNullableField_not_readsWidth,
-      reduceCtorEq, or_false]
-    exact ih _ _ _ _
-  | add _ _ iha ihb | sub _ _ iha ihb | lt _ _ iha ihb | eqN _ _ iha ihb
-  | pair _ _ iha ihb | cons _ _ iha ihb =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, Op.bin, allocWords_not_readsWidth,
-      allocCons_not_readsWidth, reduceCtorEq, or_false, false_or, not_or]
-    exact ⟨iha _ _ _ _, ihb _ _ _ _⟩
-  | and _ _ iha ihb =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, false_or, not_or]
-    exact ⟨iha _ _ _ _, ihb _ _ _ _⟩
-  | ite _ _ _ ihc iha ihb =>
-    simp only [compileExpr, Code.ReadsWidth, not_or]
-    exact ⟨ihc _ _ _ _, ihb _ _ _ _, iha _ _ _ _⟩
-  | caseOpt _ _ _ ihe ihn ihs =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, false_or, not_or]
-    exact ⟨ihe _ _ _ _, ihn _ _ _ _, ihs _ _ _ _⟩
-  | caseSum _ _ _ ihe ihl ihr =>
-    simp only [compileExpr, readAt, Code.ReadsWidth, Op.ReadsWidth, Op.bin, reduceCtorEq,
-      or_false, false_or, not_or]
-    exact ⟨ihe _ _ _ _, ihl _ _ _ _, ihr _ _ _ _⟩
-  | caseList _ _ _ ihe ihn ihc =>
-    simp only [compileExpr, readAt, Code.ReadsWidth, Op.ReadsWidth, Op.bin, reduceCtorEq,
-      or_false, false_or, not_or]
-    exact ⟨ihe _ _ _ _, ihn _ _ _ _, ihc _ _ _ _⟩
-  | letE _ _ ihe ihb =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, false_or, not_or]
-    exact ⟨ihe _ _ _ _, ihb _ _ _ _⟩
-  | op _ _ ih =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename,
-      R.not_readsWidth, or_false]
-    exact ih _ _ _ _
-  | take _ _ ihn ihl =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, revTakeIntoCode_not_readsWidth,
-      revCode_not_readsWidth, or_false, false_or, not_or]
-    exact ⟨ihn _ _ _ _, ihl _ _ _ _⟩
-  | appendL _ _ iha ihb =>
-    simp only [compileExpr, listLen, Code.ReadsWidth, Op.ReadsWidth, revTakeIntoCode_not_readsWidth,
-      revCode_not_readsWidth, readNullableField_not_readsWidth, or_false, false_or, not_or]
-    exact ⟨iha _ _ _ _, ihb _ _ _ _⟩
-  | findB _ _ ihl ihp | anyB _ _ ihl ihp =>
-    simp only [compileExpr, readAt, Code.ReadsWidth, Op.ReadsWidth, Op.bin, reduceCtorEq,
-      allocWords_not_readsWidth, or_false, false_or, not_or]
-    exact ⟨ihl _ _ _ _, ihp _ _ _ _⟩
-  | mapB _ _ ihl ihf =>
-    simp only [compileExpr, readAt, Code.ReadsWidth, Op.ReadsWidth, Op.bin, reduceCtorEq,
-      allocCons_not_readsWidth, revCode_not_readsWidth, or_false, false_or, not_or]
-    exact ⟨ihl _ _ _ _, ihf _ _ _ _⟩
-  | foldrB _ _ _ ihl ihz ihf =>
-    simp only [compileExpr, readAt, Code.ReadsWidth, Op.ReadsWidth, Op.bin, reduceCtorEq,
-      revCode_not_readsWidth, or_false, false_or, not_or]
-    exact ⟨ihl _ _ _ _, ihz _ _ _ _, ihf _ _ _ _⟩
-  | whileB _ _ _ ihb ihi ihs =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, Op.bin, reduceCtorEq,
-      or_false, false_or, not_or]
-    exact ⟨ihb _ _ _ _, ihi _ _ _ _, ihs _ _ _ _⟩
-  | mGet _ _ _ _ _ _ ihm ihk =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename,
-      M.get_not_readsWidth, or_false, false_or, not_or]
-    exact ⟨ihm _ _ _ _, ihk _ _ _ _⟩
-  | mSet _ _ _ _ _ _ _ ihm ihk ihv =>
-    simp only [compileExpr, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename,
-      M.set_not_readsWidth, or_false, false_or, not_or]
-    exact ⟨ihm _ _ _ _, ihk _ _ _ _, ihv _ _ _ _⟩
+      Code.readsWidth_rename, R.not_readsWidth, M.get_not_readsWidth, M.set_not_readsWidth,
+      allocSum_not_readsWidth, allocWords_not_readsWidth, allocCons_not_readsWidth,
+      readNullableField_not_readsWidth, revTakeIntoCode_not_readsWidth, revCode_not_readsWidth,
+      reduceCtorEq, or_false, false_or, not_or, not_false_eq_true] <;>
+    (repeat (any_goals apply And.intro)) <;>
+    apply_assumption
 
 /-- Compiled expressions are deterministic (`rand`-free). -/
 theorem compileExpr_isRandFree {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ t)
     (hu : UsesKeyOrd keyOrd e) (env : RegEnv Γ (totalRegs rOp rMap totalSlots))
     (next : ℕ) (h : next + e.regSlots ≤ totalSlots) :
     (compileExpr R M e hu env next h).IsRandFree := by
-  induction e generalizing next with
-  | var | unit | bool | nat | none | nil | mEmpty => trivial
-  | mulK _ _ ih | divK _ _ ih | modK _ _ ih | not _ ih =>
-    exact ⟨ih hu env next _, trivial, trivial⟩
-  | fst _ ih => exact ⟨ih hu env next _, trivial⟩
-  | snd _ ih => exact ⟨ih hu env next _, trivial, trivial⟩
-  | inl _ ih | inr _ ih => exact ⟨ih hu env next _, allocSum_isRandFree ..⟩
-  | some _ ih => exact ⟨ih hu env next _, allocWords_isRandFree ..⟩
-  | len _ ih => exact ⟨ih hu env next _, readNullableField_isRandFree ..⟩
-  | and _ _ iha ihb => exact ⟨iha hu.1 env next _, trivial, ihb hu.2 env next _⟩
-  | ite _ _ _ ihc iha ihb =>
-    exact ⟨ihc hu.1 env next _, ihb hu.2.2 env next _, iha hu.2.1 env next _⟩
-  | add _ _ iha ihb | sub _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _, trivial, ihb hu.2 env (next + 1) _, trivial⟩
-  | lt _ _ iha ihb | eqN _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _, trivial, ihb hu.2 env (next + 1) _, trivial, trivial⟩
-  | pair _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _, trivial, ihb hu.2 env (next + 1) _, allocWords_isRandFree ..⟩
-  | cons _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _, trivial, ihb hu.2 env (next + 1) _, allocCons_isRandFree ..⟩
-  | caseOpt _ _ _ ihe ihn ihs =>
-    exact ⟨ihe hu.1 env next _, ihn hu.2.1 env next _, trivial, ihs hu.2.2 _ (next + 1) _⟩
-  | caseSum _ _ _ ihe ihl ihr =>
-    exact ⟨ihe hu.1 env next _, trivial, ⟨trivial, trivial⟩, ihl hu.2.1 _ (next + 1) _,
-      ihr hu.2.2 _ (next + 1) _⟩
-  | caseList _ _ _ ihe ihn ihc =>
-    exact ⟨ihe hu.1 env next _, ihn hu.2.1 env next _, trivial, ⟨trivial, trivial⟩,
-      ihc hu.2.2 _ (next + 2) _⟩
-  | letE _ _ ihe ihb => exact ⟨ihe hu.1 env next _, trivial, ihb hu.2 _ (next + 1) _⟩
-  | op o _ ih =>
-    exact ⟨ih hu env next _, trivial, trivial, trivial,
-      Code.isRandFree_rename opBank (R.isRandFree o), trivial, trivial⟩
-  | take _ _ ihn ihl =>
-    exact ⟨ihn hu.1 env next _, trivial, ihl hu.2 env (next + 1) _, trivial, trivial, trivial,
-      revTakeIntoCode_isRandFree .., trivial, revCode_isRandFree .., trivial⟩
-  | appendL _ _ iha ihb =>
-    exact ⟨iha hu.1 env next _, trivial, ihb hu.2 env (next + 1) _, trivial, trivial,
-      revCode_isRandFree .., trivial, readNullableField_isRandFree .., trivial,
-      revTakeIntoCode_isRandFree .., trivial⟩
-  | findB _ _ ihl ihp =>
-    exact ⟨ihl hu.1 env next _, trivial, trivial, trivial, ⟨trivial, trivial⟩,
-      ihp hu.2 _ (next + 2) _, trivial, allocWords_isRandFree .., trivial⟩
-  | anyB _ _ ihl ihp =>
-    exact ⟨ihl hu.1 env next _, trivial, trivial, trivial, ⟨trivial, trivial⟩,
-      ihp hu.2 _ (next + 2) _, trivial, trivial⟩
-  | mapB _ _ ihl ihf =>
-    exact ⟨ihl hu.1 env next _, trivial, trivial,
-      ⟨trivial, ⟨trivial, trivial⟩, ihf hu.2 _ (next + 3) _, allocCons_isRandFree ..⟩,
-      trivial, revCode_isRandFree .., trivial⟩
-  | foldrB _ _ _ ihl ihz ihf =>
-    exact ⟨ihl hu.1 env next _, trivial, ihz hu.2.1 env (next + 1) _, trivial, trivial,
-      revCode_isRandFree .., trivial,
-      ⟨trivial, ⟨trivial, trivial⟩, ihf hu.2.2 _ (next + 3) _, trivial⟩, trivial⟩
-  | whileB _ _ _ ihb ihi ihs =>
-    exact ⟨ihb hu.1 env next _, trivial, ihi hu.2.1 env (next + 1) _, trivial,
-      ⟨trivial, ihs hu.2.2 _ (next + 2) _, trivial, trivial⟩, trivial⟩
-  | mGet _ _ _ _ _ _ ihm ihk =>
-    rcases hu with ⟨hko, _, _, hum, huk⟩
-    exact ⟨ihm hum env next _, trivial, ihk huk env (next + 1) _, trivial, trivial,
-      trivial, trivial, trivial,
-      Code.isRandFree_rename mapBank (M.get_isRandFree _ _ _ _ (keyOrd_eq_some_of_uses hko)),
-      trivial, trivial⟩
-  | mSet _ _ _ _ _ _ _ ihm ihk ihv =>
-    rcases hu with ⟨hko, _, _, hum, huk, huv⟩
-    exact ⟨ihm hum env next _, trivial, ihk huk env (next + 1) _, trivial,
-      ihv huv env (next + 2) _, trivial, trivial, trivial, trivial, trivial, trivial,
-      Code.isRandFree_rename mapBank (M.set_isRandFree _ _ _ _ (keyOrd_eq_some_of_uses hko)),
-      trivial, trivial⟩
+  induction e generalizing next <;>
+    simp only [compileExpr, readAt, listLen, Code.IsRandFree,
+      Code.isRandFree_rename, R.isRandFree, M.get_isRandFree, M.set_isRandFree,
+      allocSum_isRandFree, allocWords_isRandFree, allocCons_isRandFree,
+      readNullableField_isRandFree, revTakeIntoCode_isRandFree, revCode_isRandFree,
+      true_and, and_true] <;>
+    (repeat (any_goals apply And.intro)) <;>
+    apply_assumption
 
 end StaticProps
 
@@ -1001,10 +751,6 @@ under `SemEquiv`, fitting at `e.widthAt OI W ρ`.
       t.Fits S (e.widthAt OI W ρ) v' ∧
       ValRep (BRep w) (y.regs rHp) y.mem t v' (y.regs rRes) ∧
       ValMapValid OI keyOrd (BRep w) (y.regs rHp) y.mem t v' (y.regs rRes)
-
-/-- Helper: `k ≤ w` implies `Fits w k`. -/
-theorem fits_of_le_width {w k : ℕ} (h : k ≤ w) : Fits w k :=
-  lt_of_lt_of_le Nat.lt_two_pow_self (Nat.pow_le_pow_right (by omega) h)
 
 /-- Helper: extract post-execution preservation (`rZero`, `rOne`, `EnvRep`, `Bounded`) from
 `compileExpr`. -/
@@ -1050,20 +796,61 @@ theorem save_res_slot {B : Type} {S : SortInterp B} {O : OpSig B}
       ValMapValid OI keyOrd BRep (x'.regs rHp) x'.mem t a (x'.regs s) ∧
       EnvRep OI keyOrd BRep (x'.regs rHp) x'.mem env x'.regs ρ := by
   intro s x'
-  have hsHp : rHp (rOp := rOp) (rMap := rMap) (totalSlots := totalSlots) ≠ s :=
-    lt_ten_ne_slot (by simp) next hnext
-  have hsZ : rZero (rOp := rOp) (rMap := rMap) (totalSlots := totalSlots) ≠ s :=
-    lt_ten_ne_slot (by simp) next hnext
-  have hsO : rOne (rOp := rOp) (rMap := rMap) (totalSlots := totalSlots) ≠ s :=
-    lt_ten_ne_slot (by simp) next hnext
-  have hhp : x'.regs rHp = x.regs rHp := Function.update_of_ne hsHp _ _
+  have hhp : x'.regs rHp = x.regs rHp := Data.set_regs_of_ne (lt_ten_ne_slot (by simp) next hnext) _
   refine ⟨ExecWithin.copy, hbdd.set (hbdd.1 rRes), hhp,
-    (Function.update_of_ne hsZ _ _).trans hz,
-    (Function.update_of_ne hsO _ _).trans ho, rfl,
-    Function.update_self _ _ _,
-    by rw [hhp]; simpa only [x', Data.set_regs, Data.set_mem, Function.update_self] using ha,
-    by rw [hhp]; simpa only [x', Data.set_regs, Data.set_mem, Function.update_self] using hva,
+    (Data.set_regs_of_ne (lt_ten_ne_slot (by simp) next hnext) _).trans hz,
+    (Data.set_regs_of_ne (lt_ten_ne_slot (by simp) next hnext) _).trans ho, rfl,
+    Data.set_regs_self x s _,
+    by rw [hhp, Data.set_regs_self]; exact ha,
+    by rw [hhp, Data.set_regs_self]; exact hva,
     hhp ▸ hrep.set_slot hbelow hnext le_rfl (x.regs rRes)⟩
+
+/-- Execute `dstHd ← *src; readAt rTmp0 dstTl src rOne` on a nonempty `ValRep` cons cell,
+loading the head into `dstHd` and the tail pointer into `dstTl` while preserving memory and
+all registers outside `{dstHd, dstTl, rTmp0}`, and composing with any right-associated
+continuation. -/
+theorem load_cons_exec {B : Type} {S : SortInterp B} {O : OpSig B} {OI : OpsInterp S O}
+    {BRep : ∀ w, BaseRepr S w} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {rOp rMap totalSlots w : ℕ} {t : Ty B}
+    (src dstHd dstTl : Fin (totalRegs rOp rMap totalSlots))
+    (hsrcHd : src ≠ dstHd) (hdTl : dstHd ≠ dstTl)
+    (hHdO : rOne ≠ dstHd) (hHdT0 : dstHd ≠ rTmp0)
+    (x : Data (totalRegs rOp rMap totalSlots)) {a : t.denote S} {tl : List (t.denote S)}
+    (hbdd : x.Bounded w) (ho : x.regs rOne = 1) (hfitHp : Fits w (x.regs rHp))
+    (hrep : ValRep (BRep w) (x.regs rHp) x.mem (.list t) (a :: tl) (x.regs src))
+    (hval : ValMapValid OI keyOrd (BRep w) (x.regs rHp) x.mem (.list t) (a :: tl) (x.regs src)) :
+    ∃ y, (∀ {post T z}, ExecWithin w post y z T →
+        ExecWithin w (ram[ dstHd ← *src; ⟪readAt rTmp0 dstTl src rOne⟫; ⟪post⟫ ]) x z (3 + T)) ∧
+      y.Bounded w ∧ y.mem = x.mem ∧
+      (∀ j, j ≠ dstHd → j ≠ dstTl → j ≠ rTmp0 → y.regs j = x.regs j) ∧
+      ValRep (BRep w) (x.regs rHp) x.mem t a (y.regs dstHd) ∧
+      ValMapValid OI keyOrd (BRep w) (x.regs rHp) x.mem t a (y.regs dstHd) ∧
+      ValRep (BRep w) (x.regs rHp) x.mem (.list t) tl (y.regs dstTl) ∧
+      ValMapValid OI keyOrd (BRep w) (x.regs rHp) x.mem (.list t) tl (y.regs dstTl) := by
+  obtain ⟨hbound, hrepHd, hrepTl⟩ :
+      x.regs src + 1 ≤ x.regs rHp ∧
+      ValRep (BRep w) (x.regs rHp) x.mem t a (x.mem (x.regs src)) ∧
+      ValRep (BRep w) (x.regs rHp) x.mem (.list t) tl (x.mem (x.regs src + 1)) :=
+    match hrep with
+    | .cons (hdW := hdW) (tlPtr := tlPtr) _ hb _ _ hcell hhd htl => by
+      have h0 : x.mem (x.regs src) = hdW := by
+        simpa [Block.Realizes, Block.read] using hcell 0
+      have h1 : x.mem (x.regs src + 1) = tlPtr := by
+        simpa [Block.Realizes, Block.read] using hcell 1
+      exact ⟨by omega, h0 ▸ hhd, h1 ▸ htl⟩
+  set y₁ := x.set dstHd (x.mem (x.regs src))
+  have hy₁ : ∀ j, j ≠ dstHd → y₁.regs j = x.regs j := fun _ h => Data.set_regs_of_ne h _
+  have hy₁src : y₁.regs src = x.regs src := hy₁ src hsrcHd
+  obtain ⟨y₂, heTl, hy₂Mem, hy₂Tl, hy₂Regs⟩ := readAt_offset1_exec dstTl src rTmp0 rOne y₁
+    ((hy₁ rOne hHdO).trans ho) (hfitHp.of_le (by rw [hy₁src]; omega))
+  have hy₂Hd : y₂.regs dstHd = x.mem (x.regs src) :=
+    (hy₂Regs dstHd hdTl hHdT0).trans (Data.set_regs_self x dstHd _)
+  have hy₂Tl' : y₂.regs dstTl = x.mem (x.regs src + 1) := by
+    simpa only [y₁, Data.set_mem, hy₁src] using hy₂Tl
+  exact ⟨y₂, fun h => (ExecWithin.load.seq (heTl.within.seq h)).mono (by omega),
+    heTl.within.bounded ((ExecWithin.load (B := .standard)).bounded hbdd), hy₂Mem,
+    fun j h1 h2 h3 => (hy₂Regs j h2 h3).trans (hy₁ j h1),
+    hy₂Hd.symm ▸ hrepHd, hy₂Hd.symm ▸ hval.1, hy₂Tl'.symm ▸ hrepTl, hy₂Tl'.symm ▸ hval.2⟩
 
 section NonLoopLemmas
 
@@ -1137,46 +924,6 @@ theorem eval_two_seq_cont {Γ : List (Ty B)} {ta tb : Ty B}
       compileTimeFactor R M * (a.costAt OI ρ + b.costAt OI ρ) + 1 + Tpost := by
     rw [Nat.mul_add]; omega
   exact ⟨z, (he1.seq (heS.seq (he3.seq hePost))).mono ht, hPz⟩
-
-/-- Compiled `.add` satisfies `CompileSpec`. -/
-theorem compile_add {Γ : List (Ty B)} (a b : Expr O Γ .nat) (hu : UsesKeyOrd keyOrd (.add a b))
-    (env : RegEnv Γ (totalRegs rOp rMap totalSlots)) (next : ℕ)
-    (h : next + (Expr.add a b).regSlots ≤ totalSlots)
-    (specA : CompileSpec R M a hu.1 env next (by simp only [Expr.regSlots] at h; omega))
-    (specB : CompileSpec R M b hu.2 env (next + 1) (by simp only [Expr.regSlots] at h; omega)) :
-    CompileSpec R M (.add a b) hu env next h := by
-  intro w W x ρ hbelow hbdd hpos hz ho hwf hfit hrep hW hSp
-  have hnext : next < totalSlots := by simp only [Expr.regSlots] at h; omega
-  have hT : 64 ≤ compileTimeFactor R M := le_max_left ..
-  let s0 : Fin (totalRegs rOp rMap totalSlots) := slotReg next hnext
-  obtain ⟨z, he, hzP⟩ := eval_two_seq_cont R M (Tpost := 1) hnext hbelow specA specB
-    (ram[ rRes ← s0 + rRes ])
-    (P := fun z => PrefixFrame (x.regs rHp) (x.regs rHp) (z.regs rHp) x.mem z.mem ∧
-      z.regs rHp ≤ x.regs rHp + compileSpaceFactor R M * (Expr.add a b).costAt OI ρ ∧
-      (Ty.nat).Fits S ((Expr.add a b).widthAt OI W ρ) ((Expr.add a b).eval OI ρ) ∧
-      ValRep (BRep w) (z.regs rHp) z.mem .nat ((Expr.add a b).eval OI ρ) (z.regs rRes))
-    hbdd hpos hz ho hwf hfit hrep
-    (by simp only [Expr.widthAt] at hW; omega) (by simp only [Expr.widthAt] at hW; omega)
-    (hSp.of_le (by simp only [Expr.costAt, Nat.mul_add]; omega))
-    (fun y va vb _ _ _ _ hext hsp _ _ heqa heqb _ _ hrepa _ hrepb _ _ => by
-      dsimp only [SemEquiv] at heqa heqb
-      subst heqa; subst heqb
-      have hsumFit : (Ty.nat).Fits S ((Expr.add a b).widthAt OI W ρ) (a.eval OI ρ + b.eval OI ρ) :=
-        le_max_right ..
-      have hbin : Fits w (BinOp.add.eval (y.regs (slotReg next hnext)) (y.regs rRes)) := by
-        rw [BinOp.eval, hrepa.1, hrepb.1]; exact fits_of_bitLength_le (hsumFit.trans hW)
-      set z := y.set rRes (BinOp.add.eval (y.regs (slotReg next hnext)) (y.regs rRes))
-      have hzHp : z.regs rHp = y.regs rHp := by
-        simp only [z, Data.set_regs]
-        exact Function.update_of_ne (fin_ne_of_val_ne (by simp)) _ _
-      refine ⟨z, (Exec.bin (f := .add) (d := rRes) hbin).within, hzHp ▸ hext,
-        by rw [hzHp]; simp only [Expr.costAt, Nat.mul_add] at hsp ⊢; omega,
-        by simpa only [Expr.eval] using hsumFit,
-        ⟨by simp [z, BinOp.eval, hrepa.1, hrepb.1, Expr.eval],
-          by simpa [BinOp.eval, hrepa.1, hrepb.1, Expr.eval] using hbin⟩⟩)
-  exact ⟨z, (Expr.add a b).eval OI ρ,
-    he.mono (by simp only [Expr.costAt, Nat.mul_add]; omega),
-    hzP.1, hzP.2.1, trivial, rfl, hzP.2.2.1, hzP.2.2.2, trivial⟩
 
 end NonLoopLemmas
 

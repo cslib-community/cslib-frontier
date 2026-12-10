@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Core
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.List.Forall2
 
 /-!
@@ -48,13 +49,6 @@ private theorem forall₂_refl_wf {t : Ty B} :
     .cons ⟨ha, ha, SemEquiv.refl ha⟩
       (forall₂_refl_wf fun b hb => hw b (List.mem_cons_of_mem _ hb))
 
-private theorem forall₂_trans {α : Type} {R : α → α → Prop}
-    (ht : ∀ a b c, R a b → R b c → R a c) :
-    ∀ {l₁ l₂ l₃ : List α}, List.Forall₂ R l₁ l₂ → List.Forall₂ R l₂ l₃ → List.Forall₂ R l₁ l₃
-  | [], [], [], .nil, .nil => .nil
-  | _ :: _, _ :: _, _ :: _, .cons h₁ r₁, .cons h₂ r₂ =>
-      .cons (ht _ _ _ h₁ h₂) (forall₂_trans ht r₁ r₂)
-
 private theorem foldrCostAt_append_singleton {α β : Type} {fVal : α → β → β}
     {fCost : α → β → ℕ} (z : β) (a : α) :
     ∀ ys : List α,
@@ -90,18 +84,6 @@ private theorem find?_elim_bool {α : Type} (l : List α) (p : α → Bool) :
 
 private theorem option_elim_some {α : Type} (o : Option α) : o.elim none some = o := by
   cases o <;> rfl
-
-private theorem execWithin_skip {r w : ℕ} {x : Data r} :
-    ExecWithin (B := .standard) w .skip x x 0 :=
-  ⟨0, le_rfl, .skip⟩
-
-private theorem set_regs_ne {r : ℕ} {x : Data r} {a b : Fin r} {v : ℕ} (h : a ≠ b) :
-    (x.set b v).regs a = x.regs a := by
-  simp [Data.set_regs, Function.update_of_ne h]
-
-private theorem set_regs_self {r : ℕ} {x : Data r} {a : Fin r} {v : ℕ} :
-    (x.set a v).regs a = v := by
-  simp [Data.set_regs]
 
 private theorem valRep_list_nil_eq_zero {w hp : ℕ} {BRep : BaseRepr S w} {mem : ℕ → ℕ}
     {t : Ty B} {ptr : ℕ} (h : ValRep BRep hp mem (.list t) [] ptr) : ptr = 0 := by
@@ -252,74 +234,54 @@ private theorem take_post {t : Ty B} {w vn' : ℕ} {vl' : List (t.denote S)}
         (vl'.take vn') (z.regs rRes) := by
   intro s0
   let d := min vl'.length vn'
-  set y₁ := y.set rTmp0 (y.regs rRes)
-  set y₂ := y₁.set rTmp1 (y₁.regs s0)
-  set y₃ := y₂.set rTmp2 0
-  have hy₃hp : y₃.regs rHp = y.regs rHp :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans (set_regs_ne (fin_ne_of_val_ne (by simp))))
-  have hy₃z : y₃.regs rZero = 0 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-        ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans hz))
-  have hy₃o : y₃.regs rOne = 1 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-        ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans ho))
-  have hy₃t0 : y₃.regs rTmp0 = y.regs rRes :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans set_regs_self)
-  have hy₃t1 : y₃.regs rTmp1 = vn' :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      (set_regs_self.trans ((set_regs_ne (tmp0_ne_slot next hnext).symm).trans hrepa.1))
-  have hy₃mem : y₃.mem = y.mem := rfl
   have hfitD : Fits w d := hrepa.2.of_le (Nat.min_le_right ..)
+  have hrevLen : (vl'.take vn').reverse.length = d := by simp [d, Nat.min_comm]
+  have hs0_t0 : s0 ≠ rTmp0 := (tmp0_ne_slot next hnext).symm
+  apply WP.exists_execWithin
+  wram_exec [hs0_t0, hrepa.1]
+  refine WP.name fun y₃ hy₃ => ?_
+  have hfitTake : Fits w (y.regs rHp + 3 * min vl'.length vn') := hfitHp.of_le (by omega)
   obtain ⟨y₄, heTake, hy₄hp, -, hy₄z, hy₄o, hext4, hy₄acc, hy₄accV⟩ :=
     revTakeIntoCode_execWithin (BRep := BRep w)
       (P := fun hp mem => ValMapValid OI keyOrd (BRep w) hp mem t)
-      (fun hext => ValMapValid.frame hext) (ys := [])
-      rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne
-      nodup_scratch9 y₃ (hy₃hp ▸ hpos) hy₃z hy₃o hy₃t1 hrepa.2
-      (by rw [hy₃hp, hy₃mem, hy₃t0]; exact hrepb)
-      (by rw [show y₃.regs rTmp2 = 0 from set_regs_self]; exact .nil)
-      (by rw [hy₃hp, hy₃mem, hy₃t0]; exact hvalb) trivial
-      (by rw [hy₃hp]; exact hfitHp.of_le (by omega)) (by simpa [d] using hfitD)
-  have hy₄acc' : ValRep (BRep w) (y₄.regs rHp) y₄.mem (.list t)
-      (vl'.take vn').reverse (y₄.regs rTmp2) := by simpa using hy₄acc
-  have hy₄accV' : ListMapValid y₄.mem (ValMapValid OI keyOrd (BRep w) (y₄.regs rHp) y₄.mem t)
-      (vl'.take vn').reverse (y₄.regs rTmp2) := by simpa using hy₄accV
-  set y₅ := y₄.set rTmp0 (y₄.regs rTmp2)
-  have hy₅hp4 : y₅.regs rHp = y₄.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
-  have hy₅hp : y₅.regs rHp = y.regs rHp + 3 * d := hy₅hp4.trans (hy₄hp.trans (by rw [hy₃hp]))
-  have hrevLen : (vl'.take vn').reverse.length = d := by simp [d, Nat.min_comm]
+      (fun hext => ValMapValid.frame hext) (xs := vl') (ys := [])
+      rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne nodup_scratch9 y₃
+      (by wram_simp [hy₃, hpos]) (by wram_simp [hy₃, hz]) (by wram_simp [hy₃, ho])
+      (by wram_simp [hy₃, hs0_t0, s0, hrepa.1]) hrepa.2
+      (by wram_simp [hy₃, hrepb]) (by wram_simp [hy₃, ValRep, ListRep.nil])
+      (by
+        wram_simp [hy₃]
+        exact hvalb) trivial
+      (by wram_simp [hy₃, hfitTake]) (by simpa [d] using hfitD)
+  rw [hy₃] at hy₄hp hext4
+  wram_simp at hy₄hp hext4
+  simp only [List.append_nil] at hy₄acc hy₄accV
+  refine WP.of_execWithin heTake ?_
+  wram_exec
+  refine WP.name fun y₅ hy₅ => ?_
+  have hpos4 : 1 ≤ y₄.regs rHp := by omega
+  have hfitRev : Fits w (y₄.regs rHp + 3 * (vl'.take vn').reverse.length) :=
+    hfitHp.of_le (by rw [hy₄hp, hrevLen]; dsimp only [d]; omega)
   obtain ⟨y₆, heRev, hy₆hp, -, -, hext6, hy₆acc, hy₆accV⟩ :=
     revCode_execWithin (BRep := BRep w)
       (P := fun hp mem => ValMapValid OI keyOrd (BRep w) hp mem t)
-      (fun hext => ValMapValid.frame hext)
-      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne
-      nodup_scratch8 y₅ (by omega)
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans hy₄z)
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans hy₄o)
-      (by rw [hy₅hp4, show y₅.regs rTmp0 = y₄.regs rTmp2 from set_regs_self]; exact hy₄acc')
-      (by rw [hy₅hp4, show y₅.regs rTmp0 = y₄.regs rTmp2 from set_regs_self]; exact hy₄accV')
-      (by rw [hy₅hp, hrevLen]; exact hfitHp.of_le (by simp [d]; omega))
-      (by rw [hrevLen]; exact hfitD)
-  set y₇ := y₆.set rRes (y₆.regs rTmp2)
-  have hy₇hp6 : y₇.regs rHp = y₆.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
-  have hy₇hp : y₇.regs rHp = y.regs rHp + 6 * d := by
-    rw [hy₇hp6, hy₆hp, hy₅hp, hrevLen]; omega
-  refine ⟨y₇, (ExecWithin.copy.seq (ExecWithin.copy.seq ((ExecWithin.const (fits_zero w)).seq
-      (heTake.seq (ExecWithin.copy.seq (heRev.seq ExecWithin.copy)))))).mono
-      (by rw [hrevLen]; simp only [d]; omega), ?_, by omega, ?_, ?_⟩
-  · have hext4' : PrefixFrame (y.regs rHp) (y.regs rHp) (y₄.regs rHp) y.mem y₄.mem := by
-      rw [← hy₃hp, ← hy₃mem]; exact hext4
-    have hext6' : PrefixFrame (y₄.regs rHp) (y₄.regs rHp) (y₇.regs rHp) y₄.mem y₇.mem := by
-      rw [← hy₅hp4, hy₇hp6]; exact hext6
-    exact hext4'.trans_frontier hext6'
-  · rw [hy₇hp6, show y₇.regs rRes = y₆.regs rTmp2 from set_regs_self]
-    simpa only [y₇, Data.set_mem, List.reverse_reverse] using hy₆acc
-  · rw [hy₇hp6, show y₇.regs rRes = y₆.regs rTmp2 from set_regs_self]
-    simpa only [y₇, Data.set_mem, ValMapValid, List.reverse_reverse] using hy₆accV
+      (fun hext => ValMapValid.frame hext) (xs := (vl'.take vn').reverse)
+      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne nodup_scratch8 y₅
+      (by wram_simp [hy₅, hpos4]) (by wram_simp [hy₅, hy₄z]) (by wram_simp [hy₅, hy₄o])
+      (by wram_simp [hy₅, hy₄acc])
+      (by wram_simp [hy₅, hy₄accV])
+      (by wram_simp [hy₅, hfitRev]) (hrevLen ▸ hfitD)
+  rw [hy₅] at hy₆hp hext6
+  wram_simp at hy₆hp hext6
+  refine WP.of_execWithin heRev ?_
+  wram_exec
+  wram_simp
+  refine ⟨hext4.trans_frontier hext6, ?_,
+    by simpa only [List.reverse_reverse] using hy₆acc,
+    by simpa only [ValMapValid, List.reverse_reverse] using hy₆accV⟩
+  rw [hy₆hp, hy₄hp, hrevLen]
+  dsimp only [d]
+  omega
 
 /-- Compiled `.take` satisfies `CompileSpec`. -/
 theorem compile_take {Γ : List (Ty B)} {t : Ty B} (n : Expr O Γ .nat)
@@ -403,100 +365,91 @@ private theorem appendL_post {t : Ty B} {w : ℕ} {va' vb' : List (t.denote S)}
         (va' ++ vb') (z.regs rRes) := by
   intro s0 s1
   have hfitA : Fits w va'.length := hfitSum.of_le (by omega)
-  set y₁ := y.set s1 (y.regs rRes)
-  set y₂ := y₁.set rTmp0 (y₁.regs s0)
-  have hy₂hp : y₂.regs rHp = y.regs rHp :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans (set_regs_ne (hp_ne_slot _ hnext1))
-  have hy₂z : y₂.regs rZero = 0 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (zero_ne_slot _ hnext1)).trans hz)
-  have hy₂o : y₂.regs rOne = 1 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (one_ne_slot _ hnext1)).trans ho)
-  have hy₂s0 : y₂.regs s0 = y.regs s0 :=
-    (set_regs_ne (tmp0_ne_slot next hnext).symm).trans
-      (set_regs_ne (slotReg_ne_of_ne hnext hnext1 (by omega)))
-  have hy₂s1 : y₂.regs s1 = y.regs rRes :=
-    (set_regs_ne (tmp0_ne_slot _ hnext1).symm).trans set_regs_self
-  have hy₂t0 : y₂.regs rTmp0 = y.regs s0 :=
-    set_regs_self.trans (set_regs_ne (slotReg_ne_of_ne hnext hnext1 (by omega)))
-  have hy₂mem : y₂.mem = y.mem := rfl
+  have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 →
+      ∀ (k : ℕ) (hk : k < totalSlots), i ≠ slotReg k hk := fun _ hi k hk => lt_ten_ne_slot hi k hk
+  have hs01 : s0 ≠ s1 := slotReg_ne_of_ne hnext hnext1 (by omega)
+  have hrevEq : (va'.reverse.take va'.length).reverse ++ vb' = va' ++ vb' := by
+    rw [List.take_of_length_le (by simp), List.reverse_reverse]
+  apply WP.exists_execWithin
+  wram_exec [hten, hs01]
+  refine WP.name fun y₂ hy₂ => ?_
+  have hfitRev : Fits w (y.regs rHp + 3 * va'.length) := hfitHp.of_le (by omega)
   obtain ⟨y₃, heRev, hy₃hp, hy₃z, hy₃o, hext3, hy₃acc, hy₃accV⟩ :=
     revCode_execWithin (BRep := BRep w)
       (P := fun hp mem => ValMapValid OI keyOrd (BRep w) hp mem t)
-      (fun hext => ValMapValid.frame hext)
-      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne
-      nodup_scratch8 y₂ (hy₂hp ▸ hpos) hy₂z hy₂o
-      (by rw [hy₂hp, hy₂mem, hy₂t0]; exact hrepa)
-      (by rw [hy₂hp, hy₂mem, hy₂t0]; exact hvala)
-      (by rw [hy₂hp]; exact hfitHp.of_le (by omega)) hfitA
-  have hext3' : PrefixFrame (y.regs rHp) (y.regs rHp) (y₃.regs rHp) y.mem y₃.mem := by
-    rw [← hy₂hp, ← hy₂mem]; exact hext3
-  have hy₃s0 : y₃.regs s0 = y.regs s0 :=
-    (heRev.regs_eq (revCode_preserves_slot next hnext)).trans hy₂s0
-  have hy₃s1 : y₃.regs s1 = y.regs rRes :=
-    (heRev.regs_eq (revCode_preserves_slot (next + 1) hnext1)).trans hy₂s1
-  set y₄ := y₃.set rTmp0 (y₃.regs rTmp2)
-  have hy₄hp3 : y₄.regs rHp = y₃.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
-  have hy₄z : y₄.regs rZero = 0 := (set_regs_ne (fin_ne_of_val_ne (by simp))).trans hy₃z
-  have hy₄o : y₄.regs rOne = 1 := (set_regs_ne (fin_ne_of_val_ne (by simp))).trans hy₃o
-  have hy₄s0 : y₄.regs s0 = y.regs s0 :=
-    (set_regs_ne (tmp0_ne_slot next hnext).symm).trans hy₃s0
-  have hy₄s1 : y₄.regs s1 = y.regs rRes :=
-    (set_regs_ne (tmp0_ne_slot _ hnext1).symm).trans hy₃s1
+      (fun hext => ValMapValid.frame hext) (xs := va')
+      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne nodup_scratch8 y₂
+      (by wram_simp [hy₂, hten, hpos]) (by wram_simp [hy₂, hten, hz])
+      (by wram_simp [hy₂, hten, ho]) (by wram_simp [hy₂, hten, hs01, s0, hrepa])
+      (by
+        wram_simp [hy₂, hten, hs01, s0]
+        exact hvala) (by wram_simp [hy₂, hten, hfitRev])
+      hfitA
+  rw [hy₂] at hy₃hp hext3
+  wram_simp [hten] at hy₃hp hext3
+  have hy₃s0 : y₃.regs s0 = y.regs s0 := by
+    have := heRev.regs_eq (revCode_preserves_slot next hnext)
+    wram_simp [hy₂, hten, hs01] at this
+    exact this
+  have hy₃s1 : y₃.regs s1 = y.regs rRes := by
+    have := heRev.regs_eq (revCode_preserves_slot (next + 1) hnext1)
+    wram_simp [hy₂, hten, hs01] at this
+    exact this
+  refine WP.of_execWithin heRev ?_
+  wram_exec [hten]
+  refine WP.name fun y₄ hy₄ => ?_
+  have hrepa3 := ValRep.frame hext3 hrepa
   obtain ⟨y₅, heLen, hy₅len, hy₅mem, hy₅regs⟩ :=
-    ValRep.listLen_execWithin (BRep := BRep w) (hp := y₄.regs rHp) rTmp1 s0 rTmp3 rZero y₄
-      (tmp3_ne_slot next hnext).symm hy₄z
-      (hfitHp.of_le (by rw [hy₄hp3, hy₃hp, hy₂hp]; omega))
-      (by rw [hy₄hp3, hy₄s0]; exact ValRep.frame hext3' hrepa)
-  set y₆ := y₅.set rTmp2 (y₅.regs s1)
-  have hy₆hp3 : y₆.regs rHp = y₃.regs rHp :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((hy₅regs rHp (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))).trans hy₄hp3)
-  have hy₆hp : y₆.regs rHp = y.regs rHp + 3 * va'.length :=
-    hy₆hp3.trans (hy₃hp.trans (by rw [hy₂hp]))
-  have hy₆mem : y₆.mem = y₃.mem := hy₅mem
-  have hy₆z : y₆.regs rZero = 0 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((hy₅regs rZero (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))).trans hy₄z)
-  have hy₆o : y₆.regs rOne = 1 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((hy₅regs rOne (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))).trans hy₄o)
-  have hy₆t0 : y₆.regs rTmp0 = y₃.regs rTmp2 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((hy₅regs rTmp0 (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))).trans
-        set_regs_self)
-  have hy₆t1 : y₆.regs rTmp1 = va'.length :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans hy₅len
-  have hy₆t2 : y₆.regs rTmp2 = y.regs rRes :=
-    set_regs_self.trans
-      ((hy₅regs s1 (tmp1_ne_slot _ hnext1).symm (tmp3_ne_slot _ hnext1).symm).trans hy₄s1)
+    ValRep.listLen_execWithin (BRep := BRep w) (hp := y₃.regs rHp) (t := t) (xs := va')
+      rTmp1 s0 rTmp3 rZero y₄
+      (tmp3_ne_slot next hnext).symm (by wram_simp [hy₄, hy₃z])
+      (hfitHp.of_le (by omega)) (by wram_simp [hy₄, hten, hy₃s0, s0, hrepa3])
+  rw [hy₄] at hy₅mem
+  have hy₅r : ∀ (j : Fin _), j ≠ rTmp1 → j ≠ rTmp3 → j ≠ rTmp0 → y₅.regs j = y₃.regs j :=
+    fun j h1 h3 h0 => (hy₅regs j h1 h3).trans (hy₄.symm ▸ Data.set_regs_of_ne h0 _)
+  have hy₅hp : y₅.regs rHp = y₃.regs rHp :=
+    hy₅r rHp (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
+  have hy₅z : y₅.regs rZero = 0 :=
+    (hy₅r rZero (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
+      (Fin.ne_of_val_ne (by simp))).trans hy₃z
+  have hy₅o : y₅.regs rOne = 1 :=
+    (hy₅r rOne (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
+      (Fin.ne_of_val_ne (by simp))).trans hy₃o
+  have hy₅t0 : y₅.regs rTmp0 = y₃.regs rTmp2 :=
+    (hy₅regs rTmp0 (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))).trans
+      (hy₄.symm ▸ Data.set_regs_self y₃ _ _)
+  have hy₅s1 : y₅.regs s1 = y.regs rRes :=
+    (hy₅r s1 (tmp1_ne_slot _ hnext1).symm (tmp3_ne_slot _ hnext1).symm
+      (tmp0_ne_slot _ hnext1).symm).trans hy₃s1
+  refine WP.of_execWithin heLen ?_
+  wram_exec [hy₅s1]
+  refine WP.name fun y₆ hy₆ => ?_
+  have hpos5 : 1 ≤ y₅.regs rHp := by omega
+  have hrepb3 := ValRep.frame hext3 hrepb
+  have hvalb3 := ValMapValid.frame hext3 hrepb hvalb
+  have hfitTake : Fits w (y₅.regs rHp + 3 * min va'.reverse.length va'.length) := by
+    rw [hy₅hp, hy₃hp, List.length_reverse, min_self]
+    exact hfitHp.of_le (by omega)
   obtain ⟨y₇, heTake, hy₇hp, -, -, -, hext7, hy₇acc, hy₇accV⟩ :=
     revTakeIntoCode_execWithin (BRep := BRep w)
       (P := fun hp mem => ValMapValid OI keyOrd (BRep w) hp mem t)
-      (fun hext => ValMapValid.frame hext) (ys := vb')
-      rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne
-      nodup_scratch9 y₆ (by omega) hy₆z hy₆o hy₆t1 hfitA
-      (by rw [hy₆hp3, hy₆mem, hy₆t0]; exact hy₃acc)
-      (by rw [hy₆hp3, hy₆mem, hy₆t2]; exact ValRep.frame hext3' hrepb)
-      (by rw [hy₆hp3, hy₆mem, hy₆t0]; exact hy₃accV)
-      (by rw [hy₆hp3, hy₆mem, hy₆t2]; exact ValMapValid.frame hext3' hrepb hvalb)
-      (by rw [hy₆hp]; exact hfitHp.of_le (by simp only [List.length_reverse, min_self]; omega))
-      (by simpa [List.length_reverse, Nat.add_comm] using hfitSum)
-  set y₈ := y₇.set rRes (y₇.regs rTmp2)
-  have hy₈hp7 : y₈.regs rHp = y₇.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
-  have hy₈hp : y₈.regs rHp = y.regs rHp + 6 * va'.length := by
-    rw [hy₈hp7, hy₇hp, hy₆hp]; simp only [List.length_reverse, min_self]; omega
-  have hrevEq : (va'.reverse.take va'.length).reverse ++ vb' = va' ++ vb' := by
-    rw [List.take_of_length_le (by simp), List.reverse_reverse]
-  refine ⟨y₈, (ExecWithin.copy.seq (ExecWithin.copy.seq (heRev.seq (ExecWithin.copy.seq
-      (heLen.seq (ExecWithin.copy.seq (heTake.seq ExecWithin.copy))))))).mono
-      (by simp only [List.length_reverse, min_self]; omega), ?_, by omega, ?_, ?_⟩
-  · have hext7' : PrefixFrame (y₃.regs rHp) (y₃.regs rHp) (y₈.regs rHp) y₃.mem y₈.mem := by
-      rw [← hy₆hp3, ← hy₆mem, hy₈hp7]; exact hext7
-    exact hext3'.trans_frontier hext7'
-  · rw [← hrevEq, hy₈hp7, show y₈.regs rRes = y₇.regs rTmp2 from set_regs_self]; exact hy₇acc
-  · rw [← hrevEq, hy₈hp7, show y₈.regs rRes = y₇.regs rTmp2 from set_regs_self]; exact hy₇accV
+      (fun hext => ValMapValid.frame hext) (xs := va'.reverse) (ys := vb')
+      rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne nodup_scratch9 y₆
+      (by wram_simp [hy₆, hpos5]) (by wram_simp [hy₆, hy₅z]) (by wram_simp [hy₆, hy₅o])
+      (by wram_simp [hy₆, hy₅len]) hfitA
+      (by wram_simp [hy₆, hy₅hp, hy₅mem, hy₅t0, hy₃acc])
+      (by wram_simp [hy₆, hy₅hp, hy₅mem, hy₅s1, hrepb3])
+      (by wram_simp [hy₆, hy₅hp, hy₅mem, hy₅t0, hy₃accV])
+      (by
+        wram_simp [hy₆, hy₅hp, hy₅mem, hy₅s1]
+        exact hvalb3)
+      (by wram_simp [hy₆, hfitTake]) (by simpa [List.length_reverse, Nat.add_comm] using hfitSum)
+  rw [hy₆] at hy₇hp hext7
+  wram_simp [hy₅hp, hy₅mem, List.length_reverse, min_self] at hy₇hp hext7
+  refine WP.of_execWithin heTake ?_
+  wram_exec
+  wram_simp
+  exact ⟨hext3.trans_frontier hext7, by omega, hrevEq ▸ hy₇acc, hrevEq ▸ hy₇accV⟩
 
 /-- Compiled `.appendL` satisfies `CompileSpec`. -/
 theorem compile_appendL {Γ : List (Ty B)} {t : Ty B} (a b : Expr O Γ (.list t))
@@ -583,19 +536,17 @@ private theorem init_cur_zero_cont {Γ : List (Ty B)} {t : Ty B} {w Tpost : ℕ}
       (ram[ sCur ← rRes; dst ← #0; ⟪post⟫ ]) x₁ z (2 + Tpost) ∧ P z := by
   dsimp only
   set x₂ := (x₁.set (slotReg next hnext) (x₁.regs rRes)).set dst 0
-  have hhp : x₂.regs rHp = x₁.regs rHp :=
-    (set_regs_ne hdstHp).trans (set_regs_ne (hp_ne_slot _ hnext))
-  have hz : x₂.regs rZero = 0 :=
-    (set_regs_ne hdstZ).trans ((set_regs_ne (zero_ne_slot _ hnext)).trans hz1)
-  have ho : x₂.regs rOne = 1 :=
-    (set_regs_ne hdstO).trans ((set_regs_ne (one_ne_slot _ hnext)).trans ho1)
+  have hx₂ : ∀ j, j ≠ dst → j ≠ slotReg next hnext → x₂.regs j = x₁.regs j :=
+    fun _ h1 h2 => (Data.set_regs_of_ne h1 0).trans (Data.set_regs_of_ne h2 _)
+  have hhp : x₂.regs rHp = x₁.regs rHp := hx₂ rHp hdstHp (hp_ne_slot _ hnext)
   have hcur : x₂.regs (slotReg next hnext) = x₁.regs rRes :=
-    (set_regs_ne hdstCur).trans set_regs_self
+    (Data.set_regs_of_ne hdstCur 0).trans (Data.set_regs_self x₁ _ _)
   obtain ⟨z, heP, hPz⟩ := hpost x₂ ((hbdd1.set (hbdd1.1 rRes)).set (fits_zero w))
-    hhp hz ho rfl set_regs_self (by rw [hhp, hcur]; exact hrepl)
-    (by rw [hhp, hcur]; exact hvall)
+    hhp ((hx₂ rZero hdstZ (zero_ne_slot _ hnext)).trans hz1)
+    ((hx₂ rOne hdstO (one_ne_slot _ hnext)).trans ho1) rfl (Data.set_regs_self _ dst 0)
+    (hhp ▸ hcur ▸ hrepl) (hhp ▸ hcur ▸ hvall)
     (hrep1.frame_regs hbelow (hhp ▸ PrefixFrame.refl le_rfl) fun k hk hlt =>
-      (set_regs_ne (hdstEnv k hk hlt)).trans (set_regs_ne (slotReg_ne_of_ne hk hnext (by omega))))
+      hx₂ _ (hdstEnv k hk hlt) (slotReg_ne_of_ne hk hnext (by omega)))
   exact ⟨z, (ExecWithin.copy.seq ((ExecWithin.const (fits_zero w)).seq heP)).mono (by omega), hPz⟩
 
 private theorem pop_head_tail_cont {t : Ty B} {w Tpost : ℕ} {next elemIdx : ℕ}
@@ -628,44 +579,23 @@ private theorem pop_head_tail_cont {t : Ty B} {w Tpost : ℕ} {next elemIdx : �
   dsimp only
   have hcurEl : slotReg (rOp := rOp) (rMap := rMap) next hnext ≠ slotReg elemIdx helem :=
     slotReg_ne_of_ne hnext helem hne
-  obtain ⟨he1, haRep⟩ := ValRep.load_head (BRep := BRep w) (slotReg elemIdx helem)
-    (slotReg next hnext) st hcur
-  have htlInfo : st.regs (slotReg next hnext) + 1 ≤ st.regs rHp ∧
-      ValRep (BRep w) (st.regs rHp) st.mem (.list t) xs''
-        (st.mem (st.regs (slotReg next hnext) + 1)) :=
-    match hcur with
-    | .cons (tlPtr := tlPtr) _ hb _ _ hcell _ htl => by
-      have h1 : st.mem (st.regs (slotReg next hnext) + 1) = tlPtr := by
-        simpa [Block.Realizes, Block.read] using hcell 1
-      exact ⟨by omega, h1 ▸ htl⟩
-  set st₁ := st.set (slotReg elemIdx helem) (st.mem (st.regs (slotReg next hnext)))
-  have hst₁hp : st₁.regs rHp = st.regs rHp := set_regs_ne (hp_ne_slot _ helem)
-  have hst₁z : st₁.regs rZero = 0 := (set_regs_ne (zero_ne_slot _ helem)).trans hz
-  have hst₁o : st₁.regs rOne = 1 := (set_regs_ne (one_ne_slot _ helem)).trans ho
-  have hst₁cur : st₁.regs (slotReg next hnext) = st.regs (slotReg next hnext) := set_regs_ne hcurEl
-  obtain ⟨st₂, he2, hst₂mem, hst₂cur, hst₂regs⟩ := ValMapValid.load_offset1 (slotReg next hnext)
-    (slotReg next hnext) rTmp0 rOne st₁ hst₁o (hfitHp.of_le (by rw [hst₁cur]; omega))
-  have hst₂cur' : st₂.regs (slotReg next hnext) = st.mem (st.regs (slotReg next hnext) + 1) := by
-    simpa [st₁, hst₁cur] using hst₂cur
+  obtain ⟨st₂, hePop, hbdd2, hst₂mem, hst₂, haRep, haVal, htlRep, htlVal⟩ :=
+    load_cons_exec (slotReg next hnext) (slotReg elemIdx helem) (slotReg next hnext)
+      hcurEl hcurEl.symm (one_ne_slot _ helem) (tmp0_ne_slot _ helem).symm st hbdd ho hfitHp
+      hcur hcurVal
   have hst₂hp : st₂.regs rHp = st.regs rHp :=
-    (hst₂regs rHp (hp_ne_slot _ hnext) (fin_ne_of_val_ne (by simp))).trans hst₁hp
-  have hst₂z : st₂.regs rZero = 0 :=
-    (hst₂regs rZero (zero_ne_slot _ hnext) (fin_ne_of_val_ne (by simp))).trans hst₁z
-  have hst₂o : st₂.regs rOne = 1 :=
-    (hst₂regs rOne (one_ne_slot _ hnext) (fin_ne_of_val_ne (by simp))).trans hst₁o
-  have hst₂el : st₂.regs (slotReg elemIdx helem) = st.mem (st.regs (slotReg next hnext)) :=
-    (hst₂regs _ hcurEl.symm (tmp0_ne_slot _ helem).symm).trans set_regs_self
-  have hst₂mem' : st₂.mem = st.mem := hst₂mem
-  obtain ⟨z, heP, hPz⟩ := hpost st₂ (he2.within.bounded (he1.within.bounded hbdd))
-    hst₂hp hst₂z hst₂o hst₂mem'
-    (by rw [hst₂hp, hst₂mem', hst₂el]; exact haRep)
-    (by rw [hst₂hp, hst₂mem', hst₂el]; exact hcurVal.1)
-    (by rw [hst₂hp, hst₂mem', hst₂cur']; exact htlInfo.2)
-    (by rw [hst₂hp, hst₂mem', hst₂cur']; exact hcurVal.2)
+    hst₂ rHp (hp_ne_slot _ helem) (hp_ne_slot _ hnext) (Fin.ne_of_val_ne (by simp))
+  obtain ⟨z, heP, hPz⟩ := hpost st₂ hbdd2
+    hst₂hp ((hst₂ rZero (zero_ne_slot _ helem) (zero_ne_slot _ hnext)
+      (Fin.ne_of_val_ne (by simp))).trans hz)
+    ((hst₂ rOne (one_ne_slot _ helem) (one_ne_slot _ hnext)
+      (Fin.ne_of_val_ne (by simp))).trans ho) hst₂mem
+    (hst₂hp ▸ hst₂mem ▸ haRep) (hst₂hp ▸ hst₂mem ▸ haVal)
+    (hst₂hp ▸ hst₂mem ▸ htlRep) (hst₂hp ▸ hst₂mem ▸ htlVal)
     fun k hk h1 h2 =>
-      (hst₂regs _ (slotReg_ne_of_ne hk hnext h1) (tmp0_ne_slot k hk).symm).trans
-        (set_regs_ne (slotReg_ne_of_ne hk helem h2))
-  exact ⟨z, (he1.within.seq (he2.within.seq heP)).mono (by omega), hPz⟩
+      hst₂ _ (slotReg_ne_of_ne hk helem h2) (slotReg_ne_of_ne hk hnext h1)
+        (tmp0_ne_slot k hk).symm
+  exact ⟨z, hePop heP, hPz⟩
 
 private theorem pop_and_eval_cont {Γ : List (Ty B)} {t u : Ty B}
     {body : Expr O (t :: Γ) u} {hub : UsesKeyOrd keyOrd body}
@@ -723,13 +653,8 @@ private theorem pop_and_eval_cont {Γ : List (Ty B)} {t u : Ty B}
     (ram[ ⟪compileExpr R M body hub (RegEnv.cons sElem env) nextBody hBody⟫; ⟪post⟫ ])
     (P := P) hbdd hz ho (hSp.of_le (Nat.le_add_right ..)) hcur hcurVal
     (fun st₂ hbdd2 hst₂hp hst₂z hst₂o hst₂mem haRep haVal htlRep htlVal hst₂slots => by
-      have hbelowB : (RegEnv.cons (t := t) sElem env).Below nextBody := by
-        intro _ v
-        cases v with
-        | zero => exact ⟨elemIdx, helem, hlt2, rfl⟩
-        | succ v =>
-          obtain ⟨k, hk, hlt, heq⟩ := hbelow v
-          exact ⟨k, hk, by omega, heq⟩
+      have hbelowB : (RegEnv.cons (t := t) sElem env).Below nextBody :=
+        RegEnv.Below.cons (hbelow.mono (by omega)) helem hlt2
       have hrep₂ : EnvRep OI keyOrd (BRep w) (st₂.regs rHp) st₂.mem
           (RegEnv.cons sElem env) st₂.regs (.cons a ρ) :=
         EnvRep.cons haRep haVal
@@ -864,8 +789,8 @@ private theorem scan_loop_ind {Γ : List (Ty B)} {t retTy : Ty B}
             obtain ⟨y, heLoop, hextL, hspL, hrepL, hvalL⟩ := ih st₄ hbdd4 hpos4 hz4 ho4 hres0
               hcur4 hcurVal4 henv4 (fun b hb => hxs b (List.mem_cons_of_mem _ hb)) hW' hSp'
             refine ⟨st₄,
-              (ExecWithin.branch_pos (by simp [Cond.Holds, hres0, hz4]) execWithin_skip).mono
-                (by omega),
+              (ExecWithin.branch_pos (by simp [Cond.Holds, hres0, hz4])
+                (Cslib.Program.ExecWithin.skip (T := 0))).mono (by omega),
               y, by simp only [hpa, Bool.false_eq_true, ↓reduceIte]; exact heLoop,
               hext4.trans_frontier hextL, ?_,
               by simpa only [List.find?_cons, hpa] using hrepL,
@@ -994,7 +919,7 @@ private theorem scan_loop_exec (hord : LawfulMapEqFamily OI keyOrd)
   obtain ⟨y, heRest, hextY, hspY, hrepY, hvalY⟩ := init_cur_zero_cont (Tpost :=
       compileTimeFactor R M * findCostAt (fun a => p.eval OI (.cons a ρ))
         (fun a => p.costAt OI (.cons a ρ)) vl' + 2) hnext hbelow rRes
-      (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))
+      (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
       (res_ne_slot _ hnext).symm (fun k hk _ => (res_ne_slot k hk).symm) x₁ loopCode
       (P := fun y => PrefixFrame (x.regs rHp) (x.regs rHp) (y.regs rHp) x.mem y.mem ∧
         y.regs rHp ≤ x.regs rHp + compileSpaceFactor R M * (l.costAt OI ρ +
@@ -1044,24 +969,22 @@ theorem compile_findB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapComp
         obtain ⟨st₅, heAlloc, hhp5, hext5, hopt5, hoptVal5, hregs5⟩ :=
           ValMapValid.allocWords_some (OI := OI) (keyOrd := keyOrd) (BRep := BRep w)
             rHp rRes rTmp0 rOne sElem st₄ hpos4
-            (fin_ne_of_val_ne (by simp)) (tmp0_ne_slot _ hnext1).symm
-            (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))
-            (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp)) ho4 hfitAlloc ha4 haVal4
+            (Fin.ne_of_val_ne (by simp)) (tmp0_ne_slot _ hnext1).symm
+            (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
+            (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp)) ho4 hfitAlloc ha4 haVal4
         set st₆ := st₅.set sCur 0
-        have hhp6 : st₆.regs rHp = st₄.regs rHp + 1 :=
-          (set_regs_ne (hp_ne_slot _ hnext)).trans hhp5
+        have hst₆ : ∀ j, j ≠ sCur → st₆.regs j = st₅.regs j := fun _ h => Data.set_regs_of_ne h 0
+        have hhp6 : st₆.regs rHp = st₄.regs rHp + 1 := (hst₆ rHp (hp_ne_slot _ hnext)).trans hhp5
         have hz6 : st₆.regs rZero = 0 :=
-          (set_regs_ne (zero_ne_slot _ hnext)).trans
-            ((hregs5 rZero (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))
-              (fin_ne_of_val_ne (by simp))).trans hz4)
+          (hst₆ rZero (zero_ne_slot _ hnext)).trans
+            ((hregs5 rZero (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
+              (Fin.ne_of_val_ne (by simp))).trans hz4)
         have hext6 : PrefixFrame (st₄.regs rHp) (st₄.regs rHp) (st₆.regs rHp)
             st₄.mem st₆.mem := by rw [hhp6, ← hhp5]; exact hext5
         refine ⟨st₆, heAlloc.within.seq (ExecWithin.const (fits_zero w)),
-          by omega, hz6, set_regs_self, hext6,
-          by rw [hhp6, ← hhp5, show st₆.regs rRes = st₅.regs rRes from
-            set_regs_ne (res_ne_slot _ hnext)]; exact hopt5,
-          by rw [hhp6, ← hhp5, show st₆.regs rRes = st₅.regs rRes from
-            set_regs_ne (res_ne_slot _ hnext)]; exact hoptVal5⟩)
+          by omega, hz6, Data.set_regs_self st₅ sCur 0, hext6,
+          hst₆ rRes (res_ne_slot _ hnext) ▸ hst₆ rHp (hp_ne_slot _ hnext) ▸ hopt5,
+          hst₆ rRes (res_ne_slot _ hnext) ▸ hst₆ rHp (hp_ne_slot _ hnext) ▸ hoptVal5⟩)
   let target := vl'.find? fun a => p.eval OI (.cons a ρ)
   have hwft : WellFormedVal OI keyOrd (.opt t) target :=
     fun a ha => hwfl a (List.mem_of_find?_eq_some ha)
@@ -1102,11 +1025,11 @@ theorem compile_anyB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
       (Nat.zero_le _)
       (fun st₄ _ _ _ hz4 _ hres1 _ _ _ => by
         set st₅ := st₄.set sCur 0
-        have hhp5 : st₅.regs rHp = st₄.regs rHp := set_regs_ne (hp_ne_slot _ hnext)
+        have hst₅ : ∀ j, j ≠ sCur → st₅.regs j = st₄.regs j := fun _ h => Data.set_regs_of_ne h 0
+        have hhp5 : st₅.regs rHp = st₄.regs rHp := hst₅ rHp (hp_ne_slot _ hnext)
         exact ⟨st₅, (ExecWithin.const (fits_zero w)).mono (by omega), by omega,
-          (set_regs_ne (zero_ne_slot _ hnext)).trans hz4, set_regs_self,
-          hhp5 ▸ PrefixFrame.refl le_rfl,
-          (set_regs_ne (res_ne_slot _ hnext)).trans hres1, trivial⟩)
+          (hst₅ rZero (zero_ne_slot _ hnext)).trans hz4, Data.set_regs_self st₄ sCur 0,
+          hhp5 ▸ PrefixFrame.refl le_rfl, (hst₅ rRes (res_ne_slot _ hnext)).trans hres1, trivial⟩)
   let target := vl'.any fun a => p.eval OI (.cons a ρ)
   have heqt : SemEquiv OI keyOrd .bool target ((Expr.anyB l p).eval OI ρ) := by
     have hwfP := WellFormedVal.forall₂ hwfl (Expr.eval_wellFormed hord hcompat l hu.left hwf) heql
@@ -1215,29 +1138,28 @@ private theorem mapB_loop_ind {Γ : List (Ty B)} {t u : Ty B}
             exact ValMapValid.frame hext4 hacc haccVal
           have hfitConsHp : Fits w (st₄.regs rHp + 3) :=
             hSp.of_le (by simp only [mapCostAt, Nat.mul_add, Nat.mul_one]; omega)
-          obtain ⟨st₅, heCons, hhp5, hext5, hacc5, hst₅m0, hst₅m1, hregs5⟩ :=
-            ValMapValid.allocCons (BRep := BRep w) rHp sAcc rTmp0 rTmp1 rZero rOne rRes sAcc
-              st₄ hpos4 (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))
-              (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))
+          obtain ⟨st₅, heCons, hhp5, hext5, hacc5, haccVal5, hregs5⟩ :=
+            ValMapValid.allocCons (OI := OI) (keyOrd := keyOrd) (BRep := BRep w) rHp sAcc rTmp0
+              rTmp1 rZero rOne rRes sAcc st₄ hpos4
+              (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
+              (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
               (tmp1_ne_slot _ hnext1).symm (one_ne_slot _ hnext1).symm (hp_ne_slot _ hnext1).symm
-              (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))
+              (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))
               (tmp1_ne_slot _ hnext1).symm (tmp0_ne_slot _ hnext1).symm
-              (fin_ne_of_val_ne (by simp)) hz4 ho4 hfitConsHp
-              (hfitLen.of_le (by simp only [List.length_cons]; omega)) hrepy' hacc4
+              (Fin.ne_of_val_ne (by simp)) hz4 ho4 hfitConsHp
+              (hfitLen.of_le (by simp only [List.length_cons]; omega)) hrepy' hacc4 hvaly' haccVal4
           have hcur5 : st₅.regs sCur = st₄.regs sCur :=
             hregs5 _ (hp_ne_slot _ hnext).symm (slotReg_ne_of_ne hnext hnext1 (by omega))
               (tmp0_ne_slot _ hnext).symm (tmp1_ne_slot _ hnext).symm
           refine ⟨st₅, heCons, y', hext4.trans_frontier hext5, by omega, heCons.bounded hbdd4,
             by omega,
-            (hregs5 rZero (fin_ne_of_val_ne (by simp)) (zero_ne_slot _ hnext1)
-              (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))).trans hz4,
-            (hregs5 rOne (fin_ne_of_val_ne (by simp)) (one_ne_slot _ hnext1)
-              (fin_ne_of_val_ne (by simp)) (fin_ne_of_val_ne (by simp))).trans ho4,
-            by rw [hcur5]; exact ValRep.frame hext5 hcur4,
-            by rw [hcur5]; exact ValMapValid.frame hext5 hcur4 hcurVal4,
-            hacc5,
-            ⟨by rw [hst₅m0]; exact ValMapValid.frame hext5 hrepy' hvaly',
-             by rw [hst₅m1]; exact ValMapValid.frame hext5 hacc4 haccVal4⟩,
+            (hregs5 rZero (Fin.ne_of_val_ne (by simp)) (zero_ne_slot _ hnext1)
+              (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))).trans hz4,
+            (hregs5 rOne (Fin.ne_of_val_ne (by simp)) (one_ne_slot _ hnext1)
+              (Fin.ne_of_val_ne (by simp)) (Fin.ne_of_val_ne (by simp))).trans ho4,
+            hcur5 ▸ ValRep.frame hext5 hcur4,
+            hcur5 ▸ ValMapValid.frame hext5 hcur4 hcurVal4,
+            hacc5, haccVal5,
             henv4.frame_regs hbelow hext5 (fun k hk hlt =>
               hregs5 _ (hp_ne_slot k hk).symm (slotReg_ne_of_ne hk hnext1 (by omega))
                 (tmp0_ne_slot k hk).symm (tmp1_ne_slot k hk).symm),
@@ -1280,30 +1202,24 @@ private theorem mapB_finish {u : Ty B} {w : ℕ} {next : ℕ} (hnext1 : next + 1
       ValRep (BRep w) (y₃.regs rHp) y₃.mem (.list u) ys'.reverse (y₃.regs rRes) ∧
       ValMapValid OI keyOrd (BRep w) (y₃.regs rHp) y₃.mem (.list u) ys'.reverse (y₃.regs rRes) := by
   dsimp only
-  set y₁ := y.set rTmp0 (y.regs (slotReg (next + 1) hnext1))
-  have hy₁hp : y₁.regs rHp = y.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
+  apply WP.exists_execWithin
+  wram_exec
+  refine WP.name fun y₁ hy₁ => ?_
   obtain ⟨y₂, heRev, hy₂hp, -, -, hextRev, hy₂acc, hy₂accV⟩ :=
     revCode_execWithin (BRep := BRep w)
       (P := fun hp mem a p => ValMapValid OI keyOrd (BRep w) hp mem u a p)
       (fun hext => ValMapValid.frame hext)
-      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne
-      nodup_scratch8 y₁ (by omega)
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans hz)
-      ((set_regs_ne (fin_ne_of_val_ne (by simp))).trans ho)
-      (by
-        rw [hy₁hp, show y₁.regs rTmp0 = y.regs (slotReg (next + 1) hnext1) from set_regs_self]
-        exact hyAcc)
-      (by
-        rw [hy₁hp, show y₁.regs rTmp0 = y.regs (slotReg (next + 1) hnext1) from set_regs_self]
-        exact hyAccVal)
-      (hSp.of_le (by rw [hy₁hp]; omega)) hfitLen
-  set y₃ := y₂.set rRes (y₂.regs rTmp2)
-  have hy₃hp2 : y₃.regs rHp = y₂.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
-  refine ⟨y₃, (ExecWithin.copy.seq (heRev.seq ExecWithin.copy)).mono (by omega),
-    hextY.trans_frontier (by rw [← hy₁hp, hy₃hp2]; exact hextRev),
-    by rw [hy₃hp2, hy₂hp, hy₁hp]; omega,
-    by rw [hy₃hp2, show y₃.regs rRes = y₂.regs rTmp2 from set_regs_self]; exact hy₂acc,
-    by rw [hy₃hp2, show y₃.regs rRes = y₂.regs rTmp2 from set_regs_self]; exact hy₂accV⟩
+      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne nodup_scratch8 y₁
+      (by rw [hy₁]; wram_simp; exact hpos) (by rw [hy₁]; wram_simp [hz])
+      (by rw [hy₁]; wram_simp [ho])
+      (by rw [hy₁]; wram_simp; exact hyAcc) (by rw [hy₁]; wram_simp; exact hyAccVal)
+      (hSp.of_le (by rw [hy₁]; wram_simp; omega)) hfitLen
+  rw [hy₁] at hy₂hp hextRev
+  wram_simp at hy₂hp hextRev
+  refine WP.of_execWithin heRev ?_
+  wram_exec
+  wram_simp
+  exact ⟨hextY.trans_frontier hextRev, by rw [hy₂hp]; omega, hy₂acc, hy₂accV⟩
 
 /-- Compiled `.mapB` satisfies `CompileSpec`. -/
 theorem compile_mapB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
@@ -1317,15 +1233,17 @@ theorem compile_mapB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
       (by simp only [Expr.regSlots] at h; omega)) :
     CompileSpec R M (.mapB l f) hu env next h := by
   intro w W x ρ hbelow hbdd hpos hz ho hwf hfit hrep hW hSp
-  have hnext : next < totalSlots := by simp only [Expr.regSlots] at h; omega
-  have hnext1 : next + 1 < totalSlots := by simp only [Expr.regSlots] at h; omega
-  have hnext2 : next + 2 < totalSlots := by simp only [Expr.regSlots] at h; omega
+  have h3 : 3 ≤ (Expr.mapB l f).regSlots := le_max_of_le_right (Nat.le_add_right 3 _)
+  have hnext : next < totalSlots := by omega
+  have hnext1 : next + 1 < totalSlots := by omega
+  have hnext2 : next + 2 < totalSlots := by omega
   have hT : 64 ≤ compileTimeFactor R M := le_max_left ..
   have hWl : l.widthAt OI W ρ ≤ w :=
     (le_mapWidthAt (fun W' a => f.le_widthAt OI W' (.cons a ρ)) _ _).trans hW
   obtain ⟨x₁, vl', heL, hext1, hsp1, hwfl, heql, hfitl, hrepl, hvall⟩ :=
     specL w W x ρ hbelow hbdd hpos hz ho hwf hfit hrep hWl
-      (hSp.of_le (by simp only [Expr.costAt, Nat.mul_add]; omega))
+      (hSp.of_le (Nat.add_le_add_left (Nat.mul_le_mul_left _
+        ((Nat.le_add_right ..).trans (Nat.le_add_right ..))) _))
   obtain ⟨hbdd1, hz1, ho1, hrep1, -⟩ :=
     compileExpr_post R M hbelow hbdd hz ho heL hext1 hrep
   have hwfP := WellFormedVal.forall₂ hwfl (Expr.eval_wellFormed hord hcompat l hu.left hwf) heql
@@ -1339,6 +1257,12 @@ theorem compile_mapB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
     mapWidthAt_congr _ hwfP fun _ _ ⟨ha, hb, hab⟩ =>
       Expr.widthAt_congr_envEquiv hord hcompat f hu.right _ ⟨ha, hwf⟩ ⟨hb, hwf⟩
         ⟨hab, EnvEquiv.refl hwf⟩
+  have hcostM : ∀ k : ℕ, k * (Expr.mapB l f).costAt OI ρ =
+      k * l.costAt OI ρ + k * mapCostAt (fun a => f.costAt OI (.cons a ρ)) vl' + k := fun k => by
+    rw [hmcEq]
+    simp only [Expr.costAt, Nat.mul_add, Nat.mul_one]
+  have hSc := hcostM (compileSpaceFactor R M)
+  have hTc := hcostM (compileTimeFactor R M)
   let sCur := slotReg (rOp := rOp) (rMap := rMap) next hnext
   let sAcc := slotReg (rOp := rOp) (rMap := rMap) (next + 1) hnext1
   let sElem := slotReg (rOp := rOp) (rMap := rMap) (next + 2) hnext2
@@ -1368,39 +1292,40 @@ theorem compile_mapB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
       hbdd1 hz1 ho1 hrep1 hrepl hvall
       (fun x₂ hbdd2 hhp2 hz2 ho2 hmem2 hacc2 hcur2 hcurVal2 hrep2 => by
         have hfitLen : Fits w vl'.length := fits_of_bitLength_le (hfitl.1.trans hWl)
+        have hpos1 : 1 ≤ x₁.regs rHp := hpos.trans hext1.le
         obtain ⟨y, Tloop, ys', heLoop, hTloop, hyPos, hyz, hyo, hextL, hyHp, hwfys, hysEq,
             hfitys, hyAcc, hyAccVal⟩ :=
           mapB_loop_ind R M f hu.right env hnext hnext1 hnext2
             (by simp only [Expr.regSlots] at h; omega) hbelow specF
             (Wtot := (Expr.mapB l f).widthAt OI W ρ) hwf
             (Env.fits_mono (l.le_widthAt OI W ρ) ρ hfit) vl' [] [] x₂ hbdd2
-            (by have := hext1.le; omega) hz2 ho2 hcur2 hcurVal2 (by rw [hacc2]; exact .nil)
+            (hhp2 ▸ hpos1) hz2 ho2 hcur2 hcurVal2 (hacc2.symm ▸ .nil)
             trivial hrep2 (fun a ha => ⟨hwfl a ha, hfitl.2 a ha⟩) nofun .nil nofun
-            (le_of_eq hmwEq) hW (by simpa using hfitLen)
-            (hSp.of_le (by rw [hhp2, hmcEq]; simp only [Expr.costAt, Nat.mul_add]; omega))
+            (le_of_eq hmwEq) hW (by simpa using hfitLen) (hSp.of_le (by omega))
         have hysLen : ys'.length = vl'.length := by simpa using hysEq.length_eq
         obtain ⟨y₃, heFin, hextFin, hspFin, hrepFin, hvalFin⟩ := mapB_finish R M hnext1 hyPos hyz
-          hyo (hext1.trans_frontier (by rw [← hhp2, ← hmem2]; exact hextL))
-          (by rw [hysLen]; rw [hhp2, hmcEq] at hyHp; simp only [Expr.costAt, Nat.mul_add]; omega)
-          (by rw [hysLen]; exact hfitLen) hSp hyAcc hyAccVal
+          hyo (hext1.trans_frontier (hhp2 ▸ hmem2 ▸ hextL))
+          (by omega) (hysLen.symm ▸ hfitLen) hSp hyAcc hyAccVal
         have heqMap : SemEquiv OI keyOrd (.list u) ys'.reverse ((Expr.mapB l f).eval OI ρ) := by
           have h1 : List.Forall₂ (SemEquiv OI keyOrd u) ys'.reverse
               (vl'.map fun a => f.eval OI (.cons a ρ)) := by
             simpa only [List.append_nil, List.reverse_reverse] using List.rel_reverse hysEq
-          refine forall₂_trans (fun _ _ _ => SemEquiv.trans) h1 ?_
-          exact List.rel_map (fun {a b} ⟨ha, hb, hab⟩ =>
-            Expr.eval_congr_envEquiv hord hcompat f hu.right (ρ₁ := .cons a ρ)
-              (ρ₂ := .cons b ρ) ⟨ha, hwf⟩ ⟨hb, hwf⟩ ⟨hab, EnvEquiv.refl hwf⟩) hwfP
+          have h2 : List.Forall₂ (SemEquiv OI keyOrd u)
+              (vl'.map fun a => f.eval OI (.cons a ρ)) ((Expr.mapB l f).eval OI ρ) :=
+            List.rel_map (fun {a b} ⟨ha, hb, hab⟩ =>
+              Expr.eval_congr_envEquiv hord hcompat f hu.right (ρ₁ := .cons a ρ)
+                (ρ₂ := .cons b ρ) ⟨ha, hwf⟩ ⟨hb, hwf⟩ ⟨hab, EnvEquiv.refl hwf⟩) hwfP
+          let _ : Trans (SemEquiv OI keyOrd u) (SemEquiv OI keyOrd u) (SemEquiv OI keyOrd u) :=
+            ⟨SemEquiv.trans⟩
+          exact List.Forall₂.trans h1 h2
         have hfitMap : (Ty.list u).Fits S ((Expr.mapB l f).widthAt OI W ρ) ys'.reverse :=
           ⟨by
             rw [List.length_reverse, hysLen]
             exact hfitl.1.trans (le_mapWidthAt (fun W' a => f.le_widthAt OI W' (.cons a ρ)) _ _),
            fun b hb => hfitys b (List.mem_reverse.1 hb)⟩
-        exact ⟨y₃, (heLoop.seq heFin).mono (by rw [hysLen]; omega), ys'.reverse, hextFin, hspFin,
+        exact ⟨y₃, (heLoop.seq heFin).mono (by omega), ys'.reverse, hextFin, hspFin,
           fun b hb => hwfys b (List.mem_reverse.1 hb), heqMap, hfitMap, hrepFin, hvalFin⟩)
-  exact ⟨z, v',
-    (heL.seq heRest).mono (by rw [hmcEq]; simp only [Expr.costAt, Nat.mul_add, Nat.mul_one]; omega),
-    hextZ, hspZ, hwfv, heqv, hfitv, hrepv, hvalv⟩
+  exact ⟨z, v', (heL.seq heRest).mono (by omega), hextZ, hspZ, hwfv, heqv, hfitv, hrepv, hvalv⟩
 
 /-! ## 5. Right Fold (`compile_foldrB`) -/
 
@@ -1439,70 +1364,55 @@ private theorem foldrB_rev_init {Γ : List (Ty B)} {t u : Ty B} {w : ℕ}
           sCur ← rTmp2;
           ⟪post⟫ ]) y z (20 * vl'.length + 6 + Tpost) ∧ P z := by
   dsimp only
-  set y₁ := y.set (slotReg (next + 1) hnext1) (y.regs rRes)
-  set y₂ := y₁.set rTmp0 (y₁.regs (slotReg next hnext))
-  have hy₂hp : y₂.regs rHp = y.regs rHp :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans (set_regs_ne (hp_ne_slot _ hnext1))
-  have hy₂z : y₂.regs rZero = 0 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (zero_ne_slot _ hnext1)).trans hzY)
-  have hy₂o : y₂.regs rOne = 1 :=
-    (set_regs_ne (fin_ne_of_val_ne (by simp))).trans
-      ((set_regs_ne (one_ne_slot _ hnext1)).trans hoY)
-  have hy₂t0 : y₂.regs rTmp0 = y.regs (slotReg next hnext) :=
-    set_regs_self.trans (set_regs_ne (slotReg_ne_of_ne hnext hnext1 (by omega)))
-  have hy₂acc : y₂.regs (slotReg (next + 1) hnext1) = y.regs rRes :=
-    (set_regs_ne (tmp0_ne_slot _ hnext1).symm).trans set_regs_self
-  have hy₂slot : ∀ (k : ℕ) (hk : k < totalSlots), k < next →
-      y₂.regs (slotReg k hk) = y.regs (slotReg k hk) := fun k hk hlt =>
-    (set_regs_ne (tmp0_ne_slot k hk).symm).trans
-      (set_regs_ne (slotReg_ne_of_ne hk hnext1 (by omega)))
-  have hy₂mem : y₂.mem = y.mem := rfl
+  have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 →
+      ∀ (k : ℕ) (hk : k < totalSlots), i ≠ slotReg k hk := fun _ hi k hk => lt_ten_ne_slot hi k hk
+  have hs01 : slotReg (rOp := rOp) (rMap := rMap) next hnext ≠ slotReg (next + 1) hnext1 :=
+    slotReg_ne_of_ne hnext hnext1 (by omega)
+  apply WP.exists_execWithin
+  wram_exec [hten, hs01]
+  refine WP.name fun y₂ hy₂ => ?_
   obtain ⟨y₃, heRev, hy₃hp, hy₃z, hy₃o, hext3, hy₃acc, hy₃accV⟩ :=
     revCode_execWithin (BRep := BRep w)
       (P := fun hp mem => ValMapValid OI keyOrd (BRep w) hp mem t)
-      (fun hext => ValMapValid.frame hext)
-      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne
-      nodup_scratch8 y₂ (hy₂hp ▸ hposY) hy₂z hy₂o
-      (by rw [hy₂hp, hy₂mem, hy₂t0]; exact hrepl)
-      (by rw [hy₂hp, hy₂mem, hy₂t0]; exact hvall)
-      (by rw [hy₂hp]; exact hfitHp) hfitLen
-  have hext3' : PrefixFrame (y.regs rHp) (y.regs rHp) (y₃.regs rHp) y.mem y₃.mem := by
-    rw [← hy₂hp, ← hy₂mem]; exact hext3
-  have hy₁bdd : y₁.Bounded w := hbddY.set (hbddY.1 rRes)
-  have hy₂bdd : y₂.Bounded w := hy₁bdd.set (hy₁bdd.1 (slotReg next hnext))
-  set y₄ := y₃.set (slotReg next hnext) (y₃.regs rTmp2)
-  have hy₄hp3 : y₄.regs rHp = y₃.regs rHp := set_regs_ne (hp_ne_slot _ hnext)
-  have hy₄hp : y₄.regs rHp = y.regs rHp + 3 * vl'.length :=
-    hy₄hp3.trans (hy₃hp.trans (by rw [hy₂hp]))
-  have hy₄cur : ValRep (BRep w) (y₄.regs rHp) y₄.mem (.list t) vl'.reverse
-      (y₄.regs (slotReg next hnext)) := by
-    rw [hy₄hp3, show y₄.regs (slotReg next hnext) = y₃.regs rTmp2 from set_regs_self]; exact hy₃acc
-  have hy₄curVal : ValMapValid OI keyOrd (BRep w) (y₄.regs rHp) y₄.mem (.list t) vl'.reverse
-      (y₄.regs (slotReg next hnext)) := by
-    rw [hy₄hp3, show y₄.regs (slotReg next hnext) = y₃.regs rTmp2 from set_regs_self]; exact hy₃accV
-  have hy₄acc : ValRep (BRep w) (y₄.regs rHp) y₄.mem u vz' (y₄.regs (slotReg (next + 1) hnext1)) :=
-    by
-      rw [hy₄hp3, show y₄.regs (slotReg (next + 1) hnext1) = y₃.regs (slotReg (next + 1) hnext1)
-          from set_regs_ne (slotReg_ne_of_ne hnext1 hnext (by omega)),
-        heRev.regs_eq (revCode_preserves_slot (next + 1) hnext1), hy₂acc]
-      exact ValRep.frame hext3' hrepz
-  have hy₄accVal : ValMapValid OI keyOrd (BRep w) (y₄.regs rHp) y₄.mem u vz'
-      (y₄.regs (slotReg (next + 1) hnext1)) := by
-    rw [hy₄hp3, show y₄.regs (slotReg (next + 1) hnext1) = y₃.regs (slotReg (next + 1) hnext1)
-        from set_regs_ne (slotReg_ne_of_ne hnext1 hnext (by omega)),
-      heRev.regs_eq (revCode_preserves_slot (next + 1) hnext1), hy₂acc]
-    exact ValMapValid.frame hext3' hrepz hvalz
-  have hy₄env : EnvRep OI keyOrd (BRep w) (y₄.regs rHp) y₄.mem env y₄.regs ρ :=
-    hrepY.frame_regs hbelow (hy₄hp3 ▸ hext3') fun k hk hlt =>
-      (set_regs_ne (slotReg_ne_of_ne hk hnext (by omega))).trans
-        ((heRev.regs_eq (revCode_preserves_slot k hk)).trans (hy₂slot k hk hlt))
-  obtain ⟨z, heP, hPz⟩ := hpost y₄ ((heRev.bounded hy₂bdd).set ((heRev.bounded hy₂bdd).1 rTmp2))
-    hy₄hp ((set_regs_ne (zero_ne_slot _ hnext)).trans hy₃z)
-    ((set_regs_ne (one_ne_slot _ hnext)).trans hy₃o) (hy₄hp3 ▸ hext3') hy₄cur hy₄curVal
-    hy₄acc hy₄accVal hy₄env
-  exact ⟨z, (ExecWithin.copy.seq (ExecWithin.copy.seq (heRev.seq (ExecWithin.copy.seq heP)))).mono
-    (by omega), hPz⟩
+      (fun hext => ValMapValid.frame hext) (xs := vl')
+      rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne nodup_scratch8 y₂
+      (by wram_simp [hy₂, hten, hposY]) (by wram_simp [hy₂, hten, hzY])
+      (by wram_simp [hy₂, hten, hoY]) (by wram_simp [hy₂, hten, hs01, hrepl])
+      (by
+        wram_simp [hy₂, hten, hs01]
+        exact hvall) (by wram_simp [hy₂, hten, hfitHp])
+      hfitLen
+  have hbdd3 : y₃.Bounded w := heRev.bounded (hy₂.symm ▸ by wram_bounded)
+  rw [hy₂] at hy₃hp hext3
+  wram_simp [hten] at hy₃hp hext3
+  have hy₃accEq : y₃.regs (slotReg (next + 1) hnext1) = y.regs rRes := by
+    have := heRev.regs_eq (revCode_preserves_slot (next + 1) hnext1)
+    wram_simp [hy₂, hten, hs01] at this
+    exact this
+  have hy₃slot : ∀ (k : ℕ) (hk : k < totalSlots), k < next →
+      y₃.regs (slotReg k hk) = y.regs (slotReg k hk) := fun k hk hlt => by
+    have hkn : slotReg (rOp := rOp) (rMap := rMap) k hk ≠ slotReg (next + 1) hnext1 :=
+      slotReg_ne_of_ne hk hnext1 (by omega)
+    have := heRev.regs_eq (revCode_preserves_slot k hk)
+    wram_simp [hy₂, hten, hkn] at this
+    exact this
+  refine WP.of_execWithin heRev ?_
+  wram_exec [hten]
+  refine WP.name fun y₄ hy₄ => ?_
+  have hrepz3 := ValRep.frame hext3 hrepz
+  have hvalz3 := ValMapValid.frame hext3 hrepz hvalz
+  obtain ⟨z, heP, hPz⟩ := hpost y₄ (hy₄.symm ▸ by wram_bounded)
+    (by wram_simp [hy₄, hten, hy₃hp])
+    (by wram_simp [hy₄, hten, hy₃z]) (by wram_simp [hy₄, hten, hy₃o])
+    (by wram_simp [hy₄, hten, hext3]) (by wram_simp [hy₄, hten, hy₃acc])
+    (by wram_simp [hy₄, hten, ValMapValid, hy₃accV])
+    (by wram_simp [hy₄, hten, hs01.symm, hy₃accEq, hrepz3])
+    (by wram_simp [hy₄, hten, hs01.symm, hy₃accEq, hvalz3])
+    (hrepY.frame_regs hbelow (by wram_simp [hy₄, hten, hext3]) fun k hk hlt => by
+      have hkn : slotReg (rOp := rOp) (rMap := rMap) k hk ≠ slotReg next hnext :=
+        slotReg_ne_of_ne hk hnext (by omega)
+      wram_simp [hy₄, hkn, hy₃slot k hk hlt])
+  exact WP.of_execWithin heP ⟨by omega, hPz⟩
 
 private theorem foldrB_step {Γ : List (Ty B)} {t u : Ty B}
     (f : Expr O (t :: u :: Γ) u) (huf : UsesKeyOrd keyOrd f)
@@ -1569,52 +1479,38 @@ private theorem foldrB_step {Γ : List (Ty B)} {t u : Ty B}
     hbdd hz ho (hSpF.of_le (Nat.le_add_right ..)) hcur hcurVal
     (fun st₂ hst₂bdd hst₂hp hst₂z hst₂o hst₂mem haRep haVal htlRep htlVal hst₂slots => by
       have hbelowF : (RegEnv.cons (t := t) sElem (RegEnv.cons (t := u) sAcc env)).Below
-          (next + 3) := by
-        intro _ v
-        cases v with
-        | zero => exact ⟨next + 2, hnext2, by omega, rfl⟩
-        | succ v =>
-          cases v with
-          | zero => exact ⟨next + 1, hnext1, by omega, rfl⟩
-          | succ v =>
-            obtain ⟨k, hk, hlt, heq⟩ := hbelow v
-            exact ⟨k, hk, by omega, heq⟩
+          (next + 3) :=
+        RegEnv.Below.cons
+          (RegEnv.Below.cons (hbelow.mono (by omega)) hnext1 (by omega)) hnext2 (by omega)
+      have hacc₂ := hst₂slots (next + 1) hnext1 (by omega) (by omega)
       have hrep₂ : EnvRep OI keyOrd (BRep w) (st₂.regs rHp) st₂.mem
           (RegEnv.cons sElem (RegEnv.cons sAcc env)) st₂.regs (.cons a (.cons acc' ρ)) :=
         EnvRep.cons haRep haVal
-          (EnvRep.cons (by
-              rw [hst₂hp, hst₂mem, hst₂slots (next + 1) hnext1 (by omega) (by omega)]; exact hacc)
-            (by
-              rw [hst₂hp, hst₂mem, hst₂slots (next + 1) hnext1 (by omega) (by omega)]
-              exact haccVal)
-            (hrepEnv.frame_regs hbelow (by rw [hst₂hp, hst₂mem]; exact PrefixFrame.refl le_rfl)
+          (EnvRep.cons (hst₂hp ▸ hst₂mem ▸ hacc₂ ▸ hacc) (hst₂hp ▸ hst₂mem ▸ hacc₂ ▸ haccVal)
+            (hrepEnv.frame_regs hbelow (hst₂hp ▸ hst₂mem ▸ PrefixFrame.refl le_rfl)
               fun k hk hlt => hst₂slots k hk (by omega) (by omega)))
       obtain ⟨st₃, acc'', he3, hext3, hsp3, hwfAcc'', heqAcc'', hfitAcc'', hrepAcc'', hvalAcc''⟩ :=
         specF w W' st₂ (.cons a (.cons acc' ρ)) hbelowF hst₂bdd (by omega) hst₂z hst₂o
           ⟨hawf, hwfAcc, hwf⟩ ⟨hafit, hfitAcc, hfitEnv⟩ hrep₂ hWf (hst₂hp ▸ hSpF)
       obtain ⟨hbdd3, hz3, ho3, hrep3, hslots3⟩ :=
         compileExpr_post R M hbelowF hst₂bdd hst₂z hst₂o he3 hext3 hrep₂
-      have hext3' : PrefixFrame (st.regs rHp) (st.regs rHp) (st₃.regs rHp) st.mem st₃.mem := by
-        rw [← hst₂hp, ← hst₂mem]; exact hext3
+      have hext3' : PrefixFrame (st.regs rHp) (st.regs rHp) (st₃.regs rHp) st.mem st₃.mem :=
+        hst₂hp ▸ hst₂mem ▸ hext3
       set st₄ := st₃.set sAcc (st₃.regs rRes)
-      have hhp4 : st₄.regs rHp = st₃.regs rHp := set_regs_ne (hp_ne_slot _ hnext1)
+      have hst₄ : ∀ j, j ≠ sAcc → st₄.regs j = st₃.regs j := fun _ h => Data.set_regs_of_ne h _
+      have hhp4 : st₄.regs rHp = st₃.regs rHp := hst₄ rHp (hp_ne_slot _ hnext1)
       have hcur4Eq : st₄.regs sCur = st₂.regs sCur :=
-        (set_regs_ne (slotReg_ne_of_ne hnext hnext1 (by omega))).trans
-          (hslots3 next hnext (by omega))
+        (hst₄ sCur (slotReg_ne_of_ne hnext hnext1 (by omega))).trans (hslots3 next hnext (by omega))
       have henv3 : EnvRep OI keyOrd (BRep w) (st₃.regs rHp) st₃.mem env st₃.regs ρ :=
         fun v => hrep3 (.succ (.succ v))
       refine ⟨st₄, he3.seq ExecWithin.copy, acc'', hbdd3.set (hbdd3.1 rRes),
-        by have := hext3'.le; omega, (set_regs_ne (zero_ne_slot _ hnext1)).trans hz3,
-        (set_regs_ne (one_ne_slot _ hnext1)).trans ho3, hhp4 ▸ hext3', by omega,
-        by
-          rw [hhp4, hcur4Eq]
-          exact ValRep.frame hext3' (by rw [← hst₂hp, ← hst₂mem]; exact htlRep),
-        by
-          rw [hhp4, hcur4Eq]
-          exact ValMapValid.frame hext3' (by rw [← hst₂hp, ← hst₂mem]; exact htlRep)
-            (by rw [← hst₂hp, ← hst₂mem]; exact htlVal),
-        by rw [hhp4, show st₄.regs sAcc = st₃.regs rRes from set_regs_self]; exact hrepAcc'',
-        by rw [hhp4, show st₄.regs sAcc = st₃.regs rRes from set_regs_self]; exact hvalAcc'',
+        by have := hext3'.le; omega, (hst₄ rZero (zero_ne_slot _ hnext1)).trans hz3,
+        (hst₄ rOne (one_ne_slot _ hnext1)).trans ho3, hhp4 ▸ hext3', by omega,
+        hhp4 ▸ hcur4Eq ▸ ValRep.frame hext3' (hst₂hp ▸ hst₂mem ▸ htlRep),
+        hhp4 ▸ hcur4Eq ▸ ValMapValid.frame hext3' (hst₂hp ▸ hst₂mem ▸ htlRep)
+          (hst₂hp ▸ hst₂mem ▸ htlVal),
+        hhp4 ▸ (Data.set_regs_self st₃ sAcc _).symm ▸ hrepAcc'',
+        hhp4 ▸ (Data.set_regs_self st₃ sAcc _).symm ▸ hvalAcc'',
         hhp4 ▸ henv3.set_slot hbelow hnext1 (by omega) (st₃.regs rRes),
         hwfAcc'', heqAcc'', hfitAcc''⟩)
   exact ⟨st₄, acc'', heBody, hP⟩
@@ -1822,24 +1718,144 @@ theorem compile_foldrB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCom
                   rw [List.reverse_reverse, List.length_reverse, hy₄hpEq, hCeq]
                   simp only [Expr.costAt, Nat.mul_add] at hspY ⊢; omega)
             set y₆ := y₅.set rRes (y₅.regs sAcc)
-            have hy₆hp5 : y₆.regs rHp = y₅.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
+            have hy₆hp5 : y₆.regs rHp = y₅.regs rHp :=
+              Data.set_regs_of_ne (Fin.ne_of_val_ne (by simp)) _
             refine ⟨y₆, (heLoop.seq ExecWithin.copy).mono (by
                 dsimp only [fVal, fCost]
-                rw [List.reverse_reverse, List.length_reverse] at hTloop; omega),
+                rw [List.reverse_reverse, List.length_reverse] at hTloop
+                omega),
               final, (hextY.trans_frontier hext4).trans_frontier (hy₆hp5 ▸ hext5),
-              by rw [hy₆hp5]; exact hhp5, hwfFin,
+              hy₆hp5 ▸ hhp5, hwfFin,
               SemEquiv.trans (by simpa only [List.reverse_reverse] using heqFin) hfoldEq,
               by simpa only [List.reverse_reverse, Expr.widthAt, hWeq] using hfitFin,
-              by rw [hy₆hp5, show y₆.regs rRes = y₅.regs sAcc from set_regs_self]; exact hy₅acc,
-              by rw [hy₆hp5, show y₆.regs rRes = y₅.regs sAcc from set_regs_self]; exact hy₅accVal⟩)
+              hy₆hp5 ▸ (Data.set_regs_self y₅ rRes _).symm ▸ hy₅acc,
+              hy₆hp5 ▸ (Data.set_regs_self y₅ rRes _).symm ▸ hy₅accVal⟩)
         have hT20 : 20 * vl'.length ≤ compileTimeFactor R M * foldrCostAt fVal fCost vz' vl' :=
           Nat.mul_le_mul (by omega) hlenLe
-        exact ⟨y₆, hePost.mono (by dsimp only [fVal, fCost] at hT20 ⊢; rw [← hCeq]; omega), hP⟩)
+        exact ⟨y₆, hePost.mono (by
+          dsimp only [fVal, fCost] at hT20 ⊢
+          rw [← hCeq]
+          omega), hP⟩)
   exact ⟨zEnd, v',
     heAll.mono (by simp only [fVal, fCost, Expr.costAt, Nat.mul_add, Nat.mul_one]; omega),
     hextZ, hspZ, hwfv, heqv, hfitv, hrepv, hvalv⟩
 
 /-! ## 6. Runtime-Bounded State-Machine Iteration (`compile_whileB`) -/
+
+private theorem whileB_step {Γ : List (Ty B)} {s : Ty B}
+    (step : Expr O (s :: Γ) (.opt s)) (hus : UsesKeyOrd keyOrd step)
+    (env : RegEnv Γ (totalRegs rOp rMap totalSlots)) {next : ℕ}
+    (hnext : next < totalSlots) (hnext1 : next + 1 < totalSlots)
+    (hs : next + 2 + step.regSlots ≤ totalSlots) (hbelow : env.Below next)
+    (specStep : CompileSpec R M step hus
+      (RegEnv.cons (slotReg (next + 1) hnext1) env) (next + 2) hs)
+    {w W' m : ℕ} {ρ : Env S Γ} {cur : s.denote S} {st : Data (totalRegs rOp rMap totalSlots)}
+    (hbdd : st.Bounded w) (hpos : 1 ≤ st.regs rHp) (hz : st.regs rZero = 0) (ho : st.regs rOne = 1)
+    (hcnt : st.regs (slotReg next hnext) = m + 1) (hfitM : Fits w m)
+    (hwf : EnvWellFormed OI keyOrd ρ) (hfitEnv : Env.Fits S W' ρ)
+    (hcurWf : WellFormedVal OI keyOrd s cur) (hcurFit : s.Fits S W' cur)
+    (hcurRep : ValRep (BRep w) (st.regs rHp) st.mem s cur (st.regs (slotReg (next + 1) hnext1)))
+    (hcurVal : ValMapValid OI keyOrd (BRep w) (st.regs rHp) st.mem s cur
+      (st.regs (slotReg (next + 1) hnext1)))
+    (hrepEnv : EnvRep OI keyOrd (BRep w) (st.regs rHp) st.mem env st.regs ρ)
+    (hWstep : step.widthAt OI W' (.cons cur ρ) ≤ w)
+    (hSpStep : Fits w (st.regs rHp + compileSpaceFactor R M * step.costAt OI (.cons cur ρ))) :
+    let sCount := slotReg next hnext
+    let sState := slotReg (next + 1) hnext1
+    let bodyCode : Code .standard (totalRegs rOp rMap totalSlots) :=
+      ram[ sCount ← sCount - rOne;
+           ⟪compileExpr R M step hus (RegEnv.cons sState env) (next + 2) hs⟫;
+           if rRes = rZero then [ sCount ← #0 ] else [ sState ← *rRes ] ]
+    ∃ st₃,
+      (step.eval OI (.cons cur ρ) = none ∧
+        ExecWithin w bodyCode st st₃
+          (1 + (compileTimeFactor R M * step.costAt OI (.cons cur ρ) + 2)) ∧
+        st₃.regs rZero = 0 ∧ st₃.regs sCount = 0 ∧
+        PrefixFrame (st.regs rHp) (st.regs rHp) (st₃.regs rHp) st.mem st₃.mem ∧
+        st₃.regs rHp ≤ st.regs rHp + compileSpaceFactor R M * step.costAt OI (.cons cur ρ) ∧
+        ValRep (BRep w) (st₃.regs rHp) st₃.mem s cur (st₃.regs sState) ∧
+        ValMapValid OI keyOrd (BRep w) (st₃.regs rHp) st₃.mem s cur (st₃.regs sState)) ∨
+      (∃ cur' nextSpec, step.eval OI (.cons cur ρ) = some nextSpec ∧
+        SemEquiv OI keyOrd s cur' nextSpec ∧
+        ExecWithin w bodyCode st st₃
+          (1 + (compileTimeFactor R M * step.costAt OI (.cons cur ρ) + 3)) ∧
+        st₃.Bounded w ∧ 1 ≤ st₃.regs rHp ∧ st₃.regs rZero = 0 ∧ st₃.regs rOne = 1 ∧
+        st₃.regs sCount = m ∧
+        PrefixFrame (st.regs rHp) (st.regs rHp) (st₃.regs rHp) st.mem st₃.mem ∧
+        st₃.regs rHp ≤ st.regs rHp + compileSpaceFactor R M * step.costAt OI (.cons cur ρ) ∧
+        WellFormedVal OI keyOrd s cur' ∧ s.Fits S (step.widthAt OI W' (.cons cur ρ)) cur' ∧
+        ValRep (BRep w) (st₃.regs rHp) st₃.mem s cur' (st₃.regs sState) ∧
+        ValMapValid OI keyOrd (BRep w) (st₃.regs rHp) st₃.mem s cur' (st₃.regs sState) ∧
+        EnvRep OI keyOrd (BRep w) (st₃.regs rHp) st₃.mem env st₃.regs ρ) := by
+  intro sCount sState bodyCode
+  have hsub : Fits w (BinOp.sub.eval (st.regs sCount) (st.regs rOne)) := by
+    rw [BinOp.eval, hcnt, ho, Nat.add_sub_cancel]
+    exact hfitM
+  set st₁ := st.set sCount (BinOp.sub.eval (st.regs sCount) (st.regs rOne))
+  have he1 : ExecWithin w (.op (.bin .sub sCount sCount rOne)) st st₁ 1 := (Exec.bin hsub).within
+  have hst₁ : ∀ j, j ≠ sCount → st₁.regs j = st.regs j := fun _ h => Data.set_regs_of_ne h _
+  have hst₁hp : st₁.regs rHp = st.regs rHp := hst₁ rHp (hp_ne_slot _ hnext)
+  have hst₁z : st₁.regs rZero = 0 := (hst₁ rZero (zero_ne_slot _ hnext)).trans hz
+  have hst₁o : st₁.regs rOne = 1 := (hst₁ rOne (one_ne_slot _ hnext)).trans ho
+  have hst₁st : st₁.regs sState = st.regs sState :=
+    hst₁ sState (slotReg_ne_of_ne hnext1 hnext (by omega))
+  have hbelowS : (RegEnv.cons (t := s) sState env).Below (next + 2) :=
+    RegEnv.Below.cons (hbelow.mono (by omega)) hnext1 (by omega)
+  have hrep₁ : EnvRep OI keyOrd (BRep w) (st₁.regs rHp) st₁.mem (RegEnv.cons sState env)
+      st₁.regs (.cons cur ρ) :=
+    EnvRep.cons (hst₁hp ▸ hst₁st ▸ hcurRep) (hst₁hp ▸ hst₁st ▸ hcurVal)
+      (hst₁hp ▸ hrepEnv.set_slot hbelow hnext le_rfl _)
+  obtain ⟨st₂, optNext, he2, hext2, hsp2, hwfOpt, heqOpt, hfitOpt, hrepOpt, hvalOpt⟩ :=
+    specStep w W' st₁ (.cons cur ρ) hbelowS (he1.bounded hbdd) (by omega) hst₁z hst₁o
+      ⟨hcurWf, hwf⟩ ⟨hcurFit, hfitEnv⟩ hrep₁ hWstep (hst₁hp ▸ hSpStep)
+  obtain ⟨hbdd2, hz2, ho2, hrep2, hslots2⟩ :=
+    compileExpr_post R M hbelowS (he1.bounded hbdd) hst₁z hst₁o he2 hext2 hrep₁
+  have hext2' : PrefixFrame (st.regs rHp) (st.regs rHp) (st₂.regs rHp) st.mem st₂.mem :=
+    hst₁hp ▸ hext2
+  have hst₂cnt : st₂.regs sCount = m := by
+    rw [hslots2 next hnext (by omega), Data.set_regs_self, BinOp.eval, hcnt, ho]
+    omega
+  cases optNext with
+  | none =>
+    have hnone : step.eval OI (.cons cur ρ) = none := by
+      rcases heqOpt with ⟨_, h2⟩ | ⟨_, _, h1, _, _⟩
+      · exact h2
+      · exact nomatch h1
+    set st₃ := st₂.set sCount 0
+    have hst₃ : ∀ j, j ≠ sCount → st₃.regs j = st₂.regs j := fun _ h => Data.set_regs_of_ne h 0
+    have hhp3 : st₃.regs rHp = st₂.regs rHp := hst₃ rHp (hp_ne_slot _ hnext)
+    have hst3 : st₃.regs sState = st₂.regs sState :=
+      hst₃ sState (slotReg_ne_of_ne hnext1 hnext (by omega))
+    refine ⟨st₃, Or.inl ⟨hnone,
+      he1.seq (he2.seq (ExecWithin.branch_pos
+        (by simp [Cond.Holds, show st₂.regs rRes = 0 from hrepOpt, hz2])
+        (ExecWithin.const (d := sCount) (fits_zero w)))),
+      (hst₃ rZero (zero_ne_slot _ hnext)).trans hz2, Data.set_regs_self st₂ sCount 0,
+      hhp3 ▸ hext2', by rw [hhp3]; omega, hhp3 ▸ hst3 ▸ (hrep2 .zero).1,
+      hhp3 ▸ hst3 ▸ (hrep2 .zero).2⟩⟩
+  | some cur' =>
+    obtain ⟨nextSpec, hsome, heqNext⟩ : ∃ nextSpec, step.eval OI (.cons cur ρ) = some nextSpec ∧
+        SemEquiv OI keyOrd s cur' nextSpec := by
+      rcases heqOpt with ⟨h1, _⟩ | ⟨_, b, h1, h2, hab⟩
+      · exact nomatch h1
+      · cases h1
+        exact ⟨b, h2, hab⟩
+    have hresNe : st₂.regs rRes ≠ 0 := by obtain ⟨hposR, _⟩ := hrepOpt; omega
+    obtain ⟨heLoad, hcur'Rep⟩ := ValRep.load_some (BRep := BRep w) sState rRes st₂ hrepOpt
+    set st₃ := st₂.set sState (st₂.mem (st₂.regs rRes))
+    have hst₃ : ∀ j, j ≠ sState → st₃.regs j = st₂.regs j := fun _ h => Data.set_regs_of_ne h _
+    have hhp3 : st₃.regs rHp = st₂.regs rHp := hst₃ rHp (hp_ne_slot _ hnext1)
+    have henv2 : EnvRep OI keyOrd (BRep w) (st₂.regs rHp) st₂.mem env st₂.regs ρ :=
+      fun v => hrep2 (.succ v)
+    refine ⟨st₃, Or.inr ⟨cur', nextSpec, hsome, heqNext,
+      he1.seq (he2.seq (ExecWithin.branch_neg (by simp [Cond.Holds, hresNe, hz2]) heLoad.within)),
+      heLoad.within.bounded hbdd2, by have := hext2'.le; omega,
+      (hst₃ rZero (zero_ne_slot _ hnext1)).trans hz2, (hst₃ rOne (one_ne_slot _ hnext1)).trans ho2,
+      (hst₃ sCount (slotReg_ne_of_ne hnext hnext1 (by omega))).trans hst₂cnt,
+      hhp3 ▸ hext2', by rw [hhp3]; omega, hwfOpt cur' rfl, hfitOpt,
+      hhp3 ▸ (Data.set_regs_self st₂ sState _).symm ▸ hcur'Rep,
+      hhp3 ▸ (Data.set_regs_self st₂ sState _).symm ▸ hvalOpt,
+      hhp3 ▸ henv2.set_slot hbelow hnext1 (by omega) _⟩⟩
 
 private theorem whileB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
     (hcompat : OpsMapCompatible OI keyOrd) {Γ : List (Ty B)} {s : Ty B}
@@ -1891,128 +1907,66 @@ private theorem whileB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
       hrepEnv hW hSp
     have hcond : (Cond.lt rZero sCount).Holds st := by simp [Cond.Holds, hz, hcnt]
     have hfitM : Fits w m := hfitN.of_le (by omega)
-    have hsub : Fits w (BinOp.sub.eval (st.regs sCount) (st.regs rOne)) := by
-      simpa [BinOp.eval, hcnt, ho] using hfitM
-    set st₁ := st.set sCount (BinOp.sub.eval (st.regs sCount) (st.regs rOne))
-    have he1 : ExecWithin w (.op (.bin .sub sCount sCount rOne)) st st₁ 1 := (Exec.bin hsub).within
-    have hst₁hp : st₁.regs rHp = st.regs rHp := set_regs_ne (hp_ne_slot _ hnext)
-    have hst₁z : st₁.regs rZero = 0 := (set_regs_ne (zero_ne_slot _ hnext)).trans hz
-    have hst₁o : st₁.regs rOne = 1 := (set_regs_ne (one_ne_slot _ hnext)).trans ho
-    have hst₁cnt : st₁.regs sCount = m := by simp [st₁, BinOp.eval, hcnt, ho]
-    have hst₁st : st₁.regs sState = st.regs sState :=
-      set_regs_ne (slotReg_ne_of_ne hnext1 hnext (by omega))
-    have hbelowS : (RegEnv.cons (t := s) sState env).Below (next + 2) := by
-      intro _ v
-      cases v with
-      | zero => exact ⟨next + 1, hnext1, by omega, rfl⟩
-      | succ v =>
-        obtain ⟨k, hk, hlt, heq⟩ := hbelow v
-        exact ⟨k, hk, by omega, heq⟩
-    have hrep₁ : EnvRep OI keyOrd (BRep w) (st₁.regs rHp) st₁.mem (RegEnv.cons sState env)
-        st₁.regs (.cons cur ρ) :=
-      EnvRep.cons (by rw [hst₁hp, hst₁st]; exact hcurRep) (by rw [hst₁hp, hst₁st]; exact hcurVal)
-        (hst₁hp ▸ hrepEnv.set_slot hbelow hnext le_rfl _)
     have hWstep : sW W' cur ≤ w := by
       simp only [whileWidthAt] at hW
       cases hval : sVal cur with
       | none => rw [hval] at hW; exact hW
-      | some nextSpec =>
+      | some _ =>
         rw [hval] at hW
         exact (le_whileWidthAt (fun W'' a => step.le_widthAt OI W'' (.cons a ρ)) m _ _).trans hW
-    have hSpStep : Fits w (st₁.regs rHp + compileSpaceFactor R M * sCost cur) :=
-      hSp.of_le (by rw [hst₁hp]; simp only [whileCostAt, Nat.mul_add]; omega)
-    obtain ⟨st₂, optNext, he2, hext2, hsp2, hwfOpt, heqOpt, hfitOpt, hrepOpt, hvalOpt⟩ :=
-      specStep w W' st₁ (.cons cur ρ) hbelowS (he1.bounded hbdd) (by omega) hst₁z hst₁o
-        ⟨hcurWf, hwf⟩ ⟨hcurFit, hfitEnv⟩ hrep₁ hWstep hSpStep
-    obtain ⟨hbdd2, hz2, ho2, hrep2, hslots2⟩ :=
-      compileExpr_post R M hbelowS (he1.bounded hbdd) hst₁z hst₁o he2 hext2 hrep₁
-    have hext2' : PrefixFrame (st.regs rHp) (st.regs rHp) (st₂.regs rHp) st.mem st₂.mem := by
-      rw [← hst₁hp]; exact hext2
-    have hst₂cnt : st₂.regs sCount = m := (hslots2 next hnext (by omega)).trans hst₁cnt
-    cases optNext with
-    | none =>
-      have hnone : sVal cur = none := by
-        rcases heqOpt with ⟨_, h2⟩ | ⟨_, _, h1, _, _⟩
-        · exact h2
-        · exact nomatch h1
-      have hres0 : st₂.regs rRes = 0 := hrepOpt
-      set st₃ := st₂.set sCount 0
-      have hhp3 : st₃.regs rHp = st₂.regs rHp := set_regs_ne (hp_ne_slot _ hnext)
-      have hz3 : st₃.regs rZero = 0 := (set_regs_ne (zero_ne_slot _ hnext)).trans hz2
-      have hst3 : st₃.regs sState = st₂.regs sState :=
-        set_regs_ne (slotReg_ne_of_ne hnext1 hnext (by omega))
-      have heBody : ExecWithin w (ram[
-          sCount ← sCount - rOne;
-          ⟪compileExpr R M step hus (RegEnv.cons sState env) (next + 2) hs⟫;
-          if rRes = rZero then [ sCount ← #0 ] else [ sState ← *rRes ] ])
-          st st₃ (1 + (compileTimeFactor R M * sCost cur + 2)) :=
-        he1.seq (he2.seq (ExecWithin.branch_pos
-          (by simp [Cond.Holds, hres0, hz2]) (ExecWithin.const (d := sCount) (fits_zero w))))
-      have heLoop := ExecWithin.loop_once hcond heBody (by simp [Cond.Holds, hz3, st₃])
+    have hSpStep : Fits w (st.regs rHp + compileSpaceFactor R M * sCost cur) :=
+      hSp.of_le (by simp only [whileCostAt, Nat.mul_add]; omega)
+    obtain ⟨st₃, hstep⟩ := whileB_step R M step hus env hnext hnext1 hs hbelow specStep
+      hbdd hpos hz ho hcnt hfitM hwf hfitEnv hcurWf hcurFit hcurRep hcurVal hrepEnv hWstep hSpStep
+    rcases hstep with ⟨hnone, heBody, hz3, hcnt3, hext3, hsp3, hrep3, hval3⟩ |
+      ⟨cur', nextSpec, hsome, heqNext, heBody, hbdd3, hpos3, hz3, ho3, hcnt3, hext3, hsp3,
+        hwfCur', hfitOpt, hrep3, hval3, henv3⟩
+    · have heLoop := ExecWithin.loop_once hcond heBody (by simp [Cond.Holds, sCount, hz3, hcnt3])
       refine ⟨st₃, cur, heLoop.mono (by
-          simp only [whileCostAt, hnone, Nat.add_zero, Nat.mul_add, Nat.mul_one]; omega),
-        hhp3 ▸ hext2',
+          simp only [sVal, sCost, whileCostAt, hnone, Nat.add_zero, Nat.mul_add, Nat.mul_one]
+          omega),
+        hext3,
         by
-          rw [hhp3]
           simp only [sVal, sCost, whileCostAt, hnone, Nat.add_zero, Nat.mul_add, Nat.mul_one] at *
           omega,
-        hcurWf, by simp only [whileEval, hnone]; exact SemEquiv.refl hcurWf,
+        hcurWf, by simp only [sVal, whileEval, hnone]; exact SemEquiv.refl hcurWf,
         by
-          simp only [whileWidthAt, hnone]
+          simp only [sVal, sW, whileWidthAt, hnone]
           exact Ty.fits_mono (step.le_widthAt OI W' (.cons cur ρ)) _ _ hcurFit,
-        by rw [hhp3, hst3]; exact (hrep2 .zero).1,
-        by rw [hhp3, hst3]; exact (hrep2 .zero).2⟩
-    | some cur' =>
-      obtain ⟨nextSpec, hsome, heqNext⟩ : ∃ nextSpec, step.eval OI (.cons cur ρ) = some nextSpec ∧
-          SemEquiv OI keyOrd s cur' nextSpec := by
-        rcases heqOpt with ⟨h1, _⟩ | ⟨a, b, h1, h2, hab⟩
-        · exact nomatch h1
-        · cases h1; exact ⟨b, h2, hab⟩
-      have hresNe : st₂.regs rRes ≠ 0 := by obtain ⟨hposR, _⟩ := hrepOpt; omega
-      obtain ⟨heLoad, hcur'Rep⟩ := ValRep.load_some (BRep := BRep w) sState rRes st₂ hrepOpt
-      set st₃ := st₂.set sState (st₂.mem (st₂.regs rRes))
-      have hhp3 : st₃.regs rHp = st₂.regs rHp := set_regs_ne (hp_ne_slot _ hnext1)
-      have hz3 : st₃.regs rZero = 0 := (set_regs_ne (zero_ne_slot _ hnext1)).trans hz2
-      have ho3 : st₃.regs rOne = 1 := (set_regs_ne (one_ne_slot _ hnext1)).trans ho2
-      have hcnt3 : st₃.regs sCount = m :=
-        (set_regs_ne (slotReg_ne_of_ne hnext hnext1 (by omega))).trans hst₂cnt
-      have hwfCur' : WellFormedVal OI keyOrd s cur' := hwfOpt cur' rfl
-      have hwfSpec : WellFormedVal OI keyOrd s nextSpec :=
+        hrep3, hval3⟩
+    · have hwfSpec : WellFormedVal OI keyOrd s nextSpec :=
         Expr.eval_wellFormed hord hcompat step hus (ρ := .cons cur ρ) ⟨hcurWf, hwf⟩ nextSpec hsome
       obtain ⟨hWcong, hCcong, hEcong⟩ :=
         whileB_congr hord hcompat step hus hwf m (sW W' cur) hwfCur' hwfSpec heqNext
-      have henv2 : EnvRep OI keyOrd (BRep w) (st₂.regs rHp) st₂.mem env st₂.regs ρ :=
-        fun v => hrep2 (.succ v)
       obtain ⟨y, final, heTail, hextT, hspT, hwfFin, heqFin, hfitFin, hyRep, hyVal⟩ :=
-        ih (sW W' cur) cur' st₃ (heLoad.within.bounded hbdd2) (by have := hext2'.le; omega)
-          hz3 ho3 hcnt3 hfitM (Env.fits_mono (step.le_widthAt OI W' (.cons cur ρ)) ρ hfitEnv)
-          hwfCur' hfitOpt (by rw [hhp3, set_regs_self]; exact hcur'Rep)
-          (by rw [hhp3, set_regs_self]; exact hvalOpt)
-          (hhp3 ▸ henv2.set_slot hbelow hnext1 (by omega) _)
+        ih (sW W' cur) cur' st₃ hbdd3 hpos3 hz3 ho3 hcnt3 hfitM
+          (Env.fits_mono (step.le_widthAt OI W' (.cons cur ρ)) ρ hfitEnv)
+          hwfCur' hfitOpt hrep3 hval3 henv3
           (by
             dsimp only [sVal, sW] at hW hWcong ⊢
-            rw [hWcong]; simpa only [whileWidthAt, hsome] using hW)
+            rw [hWcong]
+            simpa only [whileWidthAt, hsome] using hW)
           (hSp.of_le (by
-            dsimp only [sVal, sCost] at hsp2 hCcong ⊢
-            rw [hhp3, hCcong]; simp only [whileCostAt, hsome, Nat.mul_add, Nat.mul_one]; omega))
-      have heBody : ExecWithin w (ram[
-          sCount ← sCount - rOne;
-          ⟪compileExpr R M step hus (RegEnv.cons sState env) (next + 2) hs⟫;
-          if rRes = rZero then [ sCount ← #0 ] else [ sState ← *rRes ] ])
-          st st₃ (1 + (compileTimeFactor R M * sCost cur + 3)) :=
-        he1.seq (he2.seq (ExecWithin.branch_neg
-          (by simp [Cond.Holds, hresNe, hz2]) heLoad.within))
+            dsimp only [sVal, sCost] at hCcong ⊢
+            rw [hCcong]
+            simp only [whileCostAt, hsome, Nat.mul_add, Nat.mul_one]
+            omega))
       refine ⟨y, final, (ExecWithin.loop_iter hcond heBody heTail).mono (by
-          dsimp only [sVal, sCost] at hCcong ⊢; rw [hCcong]
-          simp only [whileCostAt, hsome, Nat.mul_add, Nat.mul_one]; omega),
-        (hhp3 ▸ hext2').trans_frontier hextT,
+          dsimp only [sVal, sCost] at hCcong ⊢
+          rw [hCcong]
+          simp only [whileCostAt, hsome, Nat.mul_add, Nat.mul_one]
+          omega),
+        hext3.trans_frontier hextT,
         by
-          dsimp only [sVal, sCost] at hspT hsp2 hCcong ⊢
-          rw [hhp3, hCcong] at hspT; simp only [whileCostAt, hsome, Nat.mul_add]; omega,
+          dsimp only [sVal, sCost] at hspT hCcong ⊢
+          rw [hCcong] at hspT
+          simp only [whileCostAt, hsome, Nat.mul_add]
+          omega,
         hwfFin, by dsimp only [sVal]; simp only [whileEval, hsome]; exact heqFin.trans hEcong,
         by
           dsimp only [sVal, sW] at hWcong hfitFin ⊢
-          simp only [whileWidthAt, hsome, ← hWcong]; exact hfitFin,
+          simp only [whileWidthAt, hsome, ← hWcong]
+          exact hfitFin,
         hyRep, hyVal⟩
 
 /-- Compiled `.whileB` satisfies `CompileSpec`. -/
@@ -2065,11 +2019,8 @@ theorem compile_whileB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCom
           hrepB _ hrepInit hvalInit hrepY => by
         dsimp only [SemEquiv] at heqB
         set y₁ := y.set sState (y.regs rRes)
-        have hy₁hp : y₁.regs rHp = y.regs rHp := set_regs_ne (hp_ne_slot _ hnext1)
-        have hy₁z : y₁.regs rZero = 0 := (set_regs_ne (zero_ne_slot _ hnext1)).trans hzY
-        have hy₁o : y₁.regs rOne = 1 := (set_regs_ne (one_ne_slot _ hnext1)).trans hoY
-        have hy₁cnt : y₁.regs sCount = vn' :=
-          (set_regs_ne (slotReg_ne_of_ne hnext hnext1 (by omega))).trans hrepB.1
+        have hy₁ : ∀ j, j ≠ sState → y₁.regs j = y.regs j := fun _ h => Data.set_regs_of_ne h _
+        have hy₁hp : y₁.regs rHp = y.regs rHp := hy₁ rHp (hp_ne_slot _ hnext1)
         have hwfSpec : WellFormedVal OI keyOrd s (init.eval OI ρ) :=
           Expr.eval_wellFormed hord hcompat init hu.right.left hwf
         obtain ⟨hWcong, hCcong, hEcong⟩ :=
@@ -2079,27 +2030,37 @@ theorem compile_whileB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCom
           whileB_loop_ind R M hord hcompat step hu.right.right env hnext hnext1
             (by simp only [Expr.regSlots] at h; omega) hbelow specStep hwf vn'
             (max (b.widthAt OI W ρ) (init.widthAt OI W ρ)) vinit' y₁
-            (hbddY.set (hbddY.1 rRes)) (hy₁hp ▸ hposY) hy₁z hy₁o hy₁cnt hrepB.2
+            (hbddY.set (hbddY.1 rRes)) (hy₁hp ▸ hposY)
+            ((hy₁ rZero (zero_ne_slot _ hnext1)).trans hzY)
+            ((hy₁ rOne (one_ne_slot _ hnext1)).trans hoY)
+            ((hy₁ sCount (slotReg_ne_of_ne hnext hnext1 (by omega))).trans hrepB.1) hrepB.2
             (Env.fits_mono ((b.le_widthAt OI W ρ).trans (le_max_left ..)) ρ hfit)
             hwfInit (Ty.fits_mono (le_max_right ..) _ _ hfitInit)
-            (by rw [hy₁hp, set_regs_self]; exact hrepInit)
-            (by rw [hy₁hp, set_regs_self]; exact hvalInit)
+            (hy₁hp ▸ (Data.set_regs_self y sState _).symm ▸ hrepInit)
+            (hy₁hp ▸ (Data.set_regs_self y sState _).symm ▸ hvalInit)
             (hy₁hp ▸ hrepY.set_slot hbelow hnext1 (by omega) _)
             (by rw [heqB, hWcong]; exact hW)
             (hSp.of_le (by
-              rw [hy₁hp, heqB, hCcong]; simp only [Expr.costAt, Nat.mul_add] at hspY ⊢; omega))
+              rw [hy₁hp, heqB, hCcong]
+              simp only [Expr.costAt, Nat.mul_add] at hspY ⊢
+              omega))
         set y₃ := y₂.set rRes (y₂.regs sState)
-        have hy₃hp2 : y₃.regs rHp = y₂.regs rHp := set_regs_ne (fin_ne_of_val_ne (by simp))
+        have hy₃hp2 : y₃.regs rHp = y₂.regs rHp :=
+          Data.set_regs_of_ne (Fin.ne_of_val_ne (by simp)) _
         refine ⟨y₃, (ExecWithin.copy.seq (heLoop.seq ExecWithin.copy)).mono (by
-            dsimp only [sVal, sCost]; rw [heqB, hCcong]; omega),
-          final, hextY.trans_frontier (by rw [← hy₁hp, hy₃hp2]; exact hextL),
+            dsimp only [sVal, sCost]
+            rw [heqB, hCcong]
+            omega),
+          final, hextY.trans_frontier (hy₁hp ▸ hy₃hp2 ▸ hextL),
           by
-            rw [hy₃hp2]; rw [hy₁hp, heqB, hCcong] at hspL
-            simp only [Expr.costAt, Nat.mul_add] at hspY ⊢; omega,
+            rw [hy₃hp2]
+            rw [hy₁hp, heqB, hCcong] at hspL
+            simp only [Expr.costAt, Nat.mul_add] at hspY ⊢
+            omega,
           hwfFin, SemEquiv.trans (by simpa only [heqB] using heqFin) hEcong,
           by simpa only [heqB, Expr.widthAt, hWcong] using hfitFin,
-          by rw [hy₃hp2, show y₃.regs rRes = y₂.regs sState from set_regs_self]; exact hy₂Rep,
-          by rw [hy₃hp2, show y₃.regs rRes = y₂.regs sState from set_regs_self]; exact hy₂Val⟩)
+          hy₃hp2 ▸ (Data.set_regs_self y₂ rRes _).symm ▸ hy₂Rep,
+          hy₃hp2 ▸ (Data.set_regs_self y₂ rRes _).symm ▸ hy₂Val⟩)
   exact ⟨z, v',
     heAll.mono (by simp only [sVal, sCost, Expr.costAt, Nat.mul_add, Nat.mul_one]; omega),
     hextZ, hspZ, hwfv, heqv, hfitv, hrepv, hvalv⟩

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Realize
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Certified Word-RAM list subroutines for `CostedIR` compilation
@@ -32,12 +33,10 @@ Provides deterministic, width-blind Word-RAM list routines over the 3-word `List
 - `popConsCode`: pop head of `src` and cons onto `acc`.
 - `revTakeIntoCode`: bounded reverse-take onto an accumulator list.
 - `revCode`: linear-time list reversal.
-- `loadInputListInit`, `loadInputListCode`: linear-time `Data.init xs` loader into `ListRep`.
+- `loadInputListCode`: linear-time `Data.init xs` loader into `ListRep`.
 
 ## Main results
 
-- `popConsCode_preserves`, `popConsCode_not_readsWidth`, `popConsCode_isRandFree`: frame,
-  width-blindness, and determinism of `popConsCode`.
 - `revTakeIntoCode_preserves`, `revTakeIntoCode_not_readsWidth`, `revTakeIntoCode_isRandFree`,
   `revTakeIntoCode_execWithin`: frame, width-blindness, determinism, and execution certificate for
   `revTakeIntoCode`.
@@ -63,21 +62,18 @@ element onto `acc` (`≤ 18` instructions, `3` arena words). -/
 @[expose] def popConsCode (hp src acc hd len cur zero one : Fin r) : Code .standard r :=
   ram[ hd ← *src; ⟪readAt cur src src one⟫; ⟪allocCons hp acc len cur zero one hd acc⟫ ]
 
-/-- `popConsCode` preserves every register outside `{hp, src, acc, hd, len, cur}`. -/
-theorem popConsCode_preserves (hp src acc hd len cur zero one : Fin r) {j : Fin r}
+private theorem popConsCode_preserves (hp src acc hd len cur zero one : Fin r) {j : Fin r}
     (h1 : j ≠ hp) (h2 : j ≠ src) (h3 : j ≠ acc) (h4 : j ≠ hd) (h5 : j ≠ len) (h6 : j ≠ cur) :
     (popConsCode hp src acc hd len cur zero one).Preserves j :=
   ⟨by simp [Code.Preserves, Op.dest, h4.symm],
    ⟨by simp [Code.Preserves, Op.dest, Op.bin, h6.symm], by simp [Code.Preserves, Op.dest, h2.symm]⟩,
    allocCons_preserves hp acc len cur zero one hd acc h1 h3 h5 h6⟩
 
-/-- `popConsCode` never reads the physical word width `w`. -/
-theorem popConsCode_not_readsWidth (hp src acc hd len cur zero one : Fin r) :
+private theorem popConsCode_not_readsWidth (hp src acc hd len cur zero one : Fin r) :
     ¬(popConsCode hp src acc hd len cur zero one).ReadsWidth := by
   simp [popConsCode, readAt, Code.ReadsWidth, Op.ReadsWidth, Op.bin, allocCons_not_readsWidth]
 
-/-- `popConsCode` is deterministic (`rand`-free). -/
-theorem popConsCode_isRandFree (hp src acc hd len cur zero one : Fin r) :
+private theorem popConsCode_isRandFree (hp src acc hd len cur zero one : Fin r) :
     (popConsCode hp src acc hd len cur zero one).IsRandFree :=
   ⟨trivial, ⟨trivial, trivial⟩, allocCons_isRandFree hp acc len cur zero one hd acc⟩
 
@@ -118,34 +114,31 @@ private theorem popCons_step {B : Type} {S : SortInterp B} {w : ℕ} {BRep : Bas
         simpa [Block.Realizes, Block.read] using hcell 1
       exact ⟨by omega, h1 ▸ htl⟩
   set x₁ := x.set hd (x.mem (x.regs src))
-  have hx₁hp : x₁.regs hp = x.regs hp := by simp [x₁, Function.update_of_ne hhp_hd]
-  have hx₁src : x₁.regs src = x.regs src := by simp [x₁, Function.update_of_ne hsrc_hd]
-  have hx₁one : x₁.regs one = 1 := by simp [x₁, Function.update_of_ne hhd_o.symm, hone]
-  obtain ⟨x₂, he2, hx₂mem, hx₂src, hx₂regs⟩ := ValMapValid.load_offset1 src src cur one x₁ hx₁one
-    (hfitHp.of_le (by rw [hx₁src]; omega))
-  have hx₂src' : x₂.regs src = x.mem (x.regs src + 1) := by simpa [x₁, hx₁src] using hx₂src
-  have hx₂hp : x₂.regs hp = x.regs hp := by rw [hx₂regs hp hhp_src hhp_cur, hx₁hp]
-  have hx₂z : x₂.regs zero = 0 := by
-    rw [hx₂regs zero hsrc_z.symm hcur_z.symm]; simp [x₁, Function.update_of_ne hhd_z.symm, hzero]
-  have hx₂o : x₂.regs one = 1 := by rw [hx₂regs one hsrc_o.symm hcur_o.symm, hx₁one]
-  have hx₂hd : x₂.regs hd = x.mem (x.regs src) := by
-    rw [hx₂regs hd hsrc_hd.symm hhd_cur]; simp [x₁]
-  have hx₂acc : x₂.regs acc = x.regs acc := by
-    rw [hx₂regs acc hsrc_acc.symm hacc_cur]; simp [x₁, Function.update_of_ne hacc_hd]
-  have hx₂mem' : x₂.mem = x.mem := hx₂mem
+  have hx₁ : ∀ j, j ≠ hd → x₁.regs j = x.regs j := fun _ h => Data.set_regs_of_ne h _
+  obtain ⟨x₂, he2, hx₂mem, hx₂src, hx₂regs⟩ := readAt_offset1_exec src src cur one x₁
+    ((hx₁ one hhd_o.symm).trans hone) (hfitHp.of_le (by rw [hx₁ src hsrc_hd]; omega))
+  have hx₂src' : x₂.regs src = x.mem (x.regs src + 1) := by rw [hx₂src, hx₁ src hsrc_hd]; rfl
+  have hx₂hp : x₂.regs hp = x.regs hp := (hx₂regs hp hhp_src hhp_cur).trans (hx₁ hp hhp_hd)
+  have hx₂hd : x₂.regs hd = x.mem (x.regs src) :=
+    (hx₂regs hd hsrc_hd.symm hhd_cur).trans (Data.set_regs_self x hd _)
+  have hx₂acc : x₂.regs acc = x.regs acc :=
+    (hx₂regs acc hsrc_acc.symm hacc_cur).trans (hx₁ acc hacc_hd)
   obtain ⟨x₃, he3, hx₃hp, hext, haccRep, hx₃m0, hx₃m1, hx₃regs⟩ :=
-    ValMapValid.allocCons (BRep := BRep) hp acc len cur zero one hd acc x₂ (by omega) hcur_o.symm
-      hlen_o.symm hhp_cur hhp_len hacc_cur hacc_o hhp_acc.symm hhd_cur hhd_len hacc_cur hacc_len
-      hlen_cur hx₂z hx₂o (hx₂hp ▸ hfitHp) hfitLen (by simpa [hx₂hp, hx₂mem', hx₂hd] using hhdRep)
-      (by simpa [hx₂hp, hx₂mem', hx₂acc] using hacc)
+    ValRep.allocCons_execWithin (BRep := BRep) hp acc len cur zero one hd acc x₂ (by omega)
+      hcur_o.symm hlen_o.symm hhp_cur hhp_len hacc_cur hacc_o hhp_acc.symm hhd_cur hhd_len hacc_cur
+      hacc_len hlen_cur
+      ((hx₂regs zero hsrc_z.symm hcur_z.symm).trans ((hx₁ zero hhd_z.symm).trans hzero))
+      ((hx₂regs one hsrc_o.symm hcur_o.symm).trans ((hx₁ one hhd_o.symm).trans hone))
+      (hx₂hp ▸ hfitHp) hfitLen (by rw [hx₂hp, hx₂mem, hx₂hd]; exact hhdRep)
+      (by rw [hx₂hp, hx₂mem, hx₂acc]; exact hacc)
   have hframe : ∀ j, j ≠ hp → j ≠ src → j ≠ acc → j ≠ hd → j ≠ len → j ≠ cur →
-      x₃.regs j = x.regs j := fun j h1 h2 h3 h4 h5 h6 => by
-    rw [hx₃regs j h1 h3 h5 h6, hx₂regs j h2 h6]; simp [x₁, Function.update_of_ne h4]
+      x₃.regs j = x.regs j := fun j h1 h2 h3 h4 h5 h6 =>
+    (hx₃regs j h1 h3 h5 h6).trans ((hx₂regs j h2 h6).trans (hx₁ j h4))
   have hext' : PrefixFrame (x.regs hp) (x.regs hp) (x₃.regs hp) x.mem x₃.mem := by
-    simpa [hx₂hp, hx₂mem'] using hext
+    simpa only [x₁, Data.set_mem, hx₂hp, hx₂mem] using hext
   have hx₃src : x₃.regs src = x.mem (x.regs src + 1) :=
     (hx₃regs src hhp_src.symm hsrc_acc hsrc_len hsrc_cur).trans hx₂src'
-  refine ⟨x₃, he1.within.seq (he2.within.seq he3), hx₃hp.trans (by rw [hx₂hp]),
+  refine ⟨x₃, he1.within.seq (he2.within.seq he3), by rw [hx₃hp, hx₂hp],
     (hframe zero hhp_z.symm hsrc_z.symm hacc_z.symm hhd_z.symm hlen_z.symm
       hcur_z.symm).trans hzero,
     (hframe one hhp_o.symm hsrc_o.symm hacc_o.symm hhd_o.symm hlen_o.symm
@@ -225,19 +218,14 @@ private theorem revTakeInto_step {B : Type} {S : SortInterp B} {w : ℕ} {BRep :
   have hsub : Fits w (BinOp.sub.eval (x₃.regs rem) (x₃.regs one)) := by
     simpa [BinOp.eval, hx₃rem, hx₃o] using hfitRem
   set x₄ := x₃.set rem (BinOp.sub.eval (x₃.regs rem) (x₃.regs one))
-  have hx₄hp : x₄.regs hp = x.regs hp + 3 := by simp [x₄, Function.update_of_ne hhp_rem, hx₃hp]
-  refine ⟨x₄, he.seq (Exec.bin (f := .sub) (d := rem) hsub).within,
-    hx₄hp, by simp [x₄, BinOp.eval, hx₃rem, hx₃o],
-    by simp [x₄, Function.update_of_ne hrem_z.symm, hx₃z],
-    by simp [x₄, Function.update_of_ne hrem_o.symm, hx₃o],
-    by simpa [x₄, Function.update_of_ne hhp_rem, hx₃hp] using hext,
-    by simpa [x₄, Function.update_of_ne hhp_rem, hx₃hp, Function.update_of_ne hsrc_rem] using hsrc',
-    by simpa [x₄, Function.update_of_ne hhp_rem, hx₃hp, Function.update_of_ne hrem_acc.symm]
-      using hacc',
-    by simpa [x₄, Function.update_of_ne hhp_rem, hx₃hp, Function.update_of_ne hsrc_rem]
-      using hsrcP',
-    by simpa [x₄, Function.update_of_ne hhp_rem, hx₃hp, Function.update_of_ne hrem_acc.symm]
-      using haccP'⟩
+  have hx₄ : ∀ j, j ≠ rem → x₄.regs j = x₃.regs j := fun _ h => Data.set_regs_of_ne h _
+  have hx₄hp : x₄.regs hp = x.regs hp + 3 := (hx₄ hp hhp_rem).trans hx₃hp
+  refine ⟨x₄, he.seq (Exec.bin (f := .sub) (d := rem) hsub).within, hx₄hp,
+    by rw [Data.set_regs_self, BinOp.eval, hx₃rem, hx₃o]; omega,
+    (hx₄ zero hrem_z.symm).trans hx₃z, (hx₄ one hrem_o.symm).trans hx₃o,
+    hx₄ hp hhp_rem ▸ hext, hx₄ hp hhp_rem ▸ hx₄ src hsrc_rem ▸ hsrc',
+    hx₄ hp hhp_rem ▸ hx₄ acc hrem_acc.symm ▸ hacc',
+    hx₄ hp hhp_rem ▸ hx₄ src hsrc_rem ▸ hsrcP', hx₄ hp hhp_rem ▸ hx₄ acc hrem_acc.symm ▸ haccP'⟩
 
 /-- Execute `revTakeIntoCode` in `≤ 23 * min xs.length k + 6` instructions, reversing the first
 `min xs.length k` elements of `xs` onto `ys`, leaving `k - xs.length` in `rem`, advancing `hp`
@@ -291,46 +279,45 @@ theorem revTakeIntoCode_execWithin {B : Type} {S : SortInterp B} {w : ℕ} {BRep
         I st' ∧ T + 2 + Φ st' ≤ Φ st := by
     intro st ⟨xs', ys', hpos', hz', ho', hremLe, hext', hhp', hlen', hrem', hrev',
       hsrc', hacc', hsrcP', haccP'⟩ hcond
-    have hsrcNe : st.regs src ≠ 0 := by simp [Cond.Holds, hz'] at hcond; omega
+    have hsrcNe : st.regs src ≠ 0 := by
+      simp only [Cond.Holds, hz'] at hcond
+      omega
     by_cases hr0 : st.regs rem = 0
-    · refine ⟨st.set src 0, 2,
+    · have hst : ∀ j, j ≠ src → (st.set src 0).regs j = st.regs j :=
+        fun _ h => Data.set_regs_of_ne h 0
+      refine ⟨st.set src 0, 2,
         ExecWithin.branch_pos (by simp [Cond.Holds, hr0, hz']) (ExecWithin.const (fits_zero w)),
-        ⟨[], ys', by simp [Function.update_of_ne hhp_src, hpos'],
-          by simp [Function.update_of_ne hsrc_z.symm, hz'],
-          by simp [Function.update_of_ne hsrc_o.symm, ho'],
-          by simp [Function.update_of_ne hsrc_rem.symm, hremLe],
-          by simpa [Function.update_of_ne hhp_src] using hext',
-          by simpa [Function.update_of_ne hhp_src, Function.update_of_ne hsrc_rem.symm, hr0]
-              using hhp',
-          by simpa [Function.update_of_ne hsrc_rem.symm, hr0] using hlen',
-          by simpa [Function.update_of_ne hsrc_rem.symm, hr0] using hrem',
-          by simpa [Function.update_of_ne hsrc_rem.symm, hr0] using hrev',
-          by simp only [Data.set_regs, Data.set_mem, Function.update_self, ValRep]; exact .nil,
-          by simpa [Function.update_of_ne hhp_src, Function.update_of_ne hsrc_acc.symm]
-              using hacc',
-          trivial,
-          by simpa [Function.update_of_ne hhp_src, Function.update_of_ne hsrc_acc.symm]
-              using haccP'⟩,
+        ⟨[], ys', hst hp hhp_src ▸ hpos', hst zero hsrc_z.symm ▸ hz', hst one hsrc_o.symm ▸ ho',
+          hst rem hsrc_rem.symm ▸ hremLe, hst hp hhp_src ▸ hext',
+          by simpa [hst hp hhp_src, hst rem hsrc_rem.symm, hr0] using hhp',
+          by simpa [hst rem hsrc_rem.symm, hr0] using hlen',
+          by simpa [hst rem hsrc_rem.symm, hr0] using hrem',
+          by simpa [hst rem hsrc_rem.symm, hr0] using hrev',
+          (Data.set_regs_self st src 0).symm ▸ .nil,
+          hst hp hhp_src ▸ hst acc hsrc_acc.symm ▸ hacc', trivial,
+          hst hp hhp_src ▸ hst acc hsrc_acc.symm ▸ haccP'⟩,
         by simp [Φ, hsrcNe]⟩
     · cases xs' with
       | nil =>
         generalize hpEq : st.regs src = p at hsrc' hsrcNe
-        cases hsrc'; exact absurd rfl hsrcNe
+        cases hsrc'
+        exact absurd rfl hsrcNe
       | cons a xs'' =>
         obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero hr0
         have hstep1 : st.regs hp + 3 * (min xs''.length m + 1) = targetHp := by
-          simp [hm] at hhp'; omega
+          simp only [hm, List.length_cons, Nat.succ_min_succ] at hhp'
+          exact hhp'
+        have hlen1 : ys'.length + (min xs''.length m + 1) = ys.length + min xs.length k := by
+          simpa only [hm, List.length_cons, Nat.succ_min_succ] using hlen'
         obtain ⟨y, hy, hyhp, hyrem, hyz, hyo, hext'', hsrc'', hacc'', hsrcP'', haccP''⟩ :=
           revTakeInto_step (BRep := BRep) (P := P) hPframe hp src rem acc hd len cur zero one
             hdist st hpos' hz' ho' hm (hfitK.of_le (by omega)) hsrc' hacc' hsrcP' haccP'
-            (hfitHp.of_le (by simp [targetHp] at hstep1; omega))
-            (hfitLen.of_le (by simp [hm] at hlen'; omega))
+            (hfitHp.of_le (by omega)) (hfitLen.of_le (by omega))
         refine ⟨y, 21, ExecWithin.branch_neg (by simp [Cond.Holds, hr0, hz']) hy,
           ⟨xs'', a :: ys', by omega, hyz, hyo, by omega, hext'.trans_frontier hext'',
-            by rw [hyhp, hyrem]; omega,
-            by rw [hyrem]; simp [hm] at hlen' ⊢; omega,
-            by rw [hyrem]; simp [hm] at hrem' ⊢; omega,
-            by rw [hyrem]; simpa [hm, List.take_succ_cons, List.reverse_cons, List.append_assoc]
+            by omega, by simp only [List.length_cons, hyrem]; omega,
+            by simpa only [hm, List.length_cons, Nat.succ_sub_succ_eq_sub, hyrem] using hrem',
+            by simpa [hyrem, hm, List.take_succ_cons, List.reverse_cons, List.append_assoc]
               using hrev',
             hsrc'', hacc'', hsrcP'', haccP''⟩, ?_⟩
         have hq1 : (targetHp - st.regs hp) / 3 = min xs''.length m + 1 := by omega
@@ -343,13 +330,16 @@ theorem revTakeIntoCode_execWithin {B : Type} {S : SortInterp B} {w : ℕ} {BRep
   obtain ⟨y, hy, ⟨xs', ys', -, hyz, hyo, -, hext, hhp, -, hrem', hrev, hsrc', hacc', -, haccP'⟩,
       hstop⟩ :=
     ExecWithin.loop_potential I Φ hbody hI0
-  have hsrc0 : y.regs src = 0 := by simp [Cond.Holds, hyz] at hstop; omega
+  have hsrc0 : y.regs src = 0 := by
+    simp only [Cond.Holds, hyz] at hstop
+    omega
   have hxs0 : xs' = [] := by
     generalize hpEq : y.regs src = p at hsrc' hsrc0
     cases hsrc' with | nil => rfl | cons hpos' _ _ _ _ _ _ => omega
   subst hxs0
   have hphi : Φ x + 2 ≤ 23 * min xs.length k + 6 := by
-    simp only [Φ, targetHp]; split_ifs <;> omega
+    simp only [Φ, targetHp]
+    split_ifs <;> omega
   simp only [List.take_nil, List.reverse_nil, List.nil_append] at hrev
   exact ⟨y, hy.mono hphi, by simpa [targetHp] using hhp, by simpa using hrem', hyz, hyo, hext,
     hrev ▸ hacc', hrev ▸ haccP'⟩
@@ -427,55 +417,53 @@ theorem revCode_execWithin {B : Type} {S : SortInterp B} {w : ℕ} {BRep : BaseR
         I st' ∧ μ st' < μ st := by
     intro st ⟨xs', ys', hpos', hz', ho', hext', hhp', hlen', hrev',
       hsrc', hacc', hsrcP', haccP'⟩ hcond
-    have hsrcNe : st.regs src ≠ 0 := by simp [Cond.Holds, hz'] at hcond; omega
+    have hsrcNe : st.regs src ≠ 0 := by
+      simp only [Cond.Holds, hz'] at hcond
+      omega
     cases xs' with
     | nil =>
       generalize hpEq : st.regs src = p at hsrc' hsrcNe
-      cases hsrc'; exact absurd rfl hsrcNe
+      cases hsrc'
+      exact absurd rfl hsrcNe
     | cons a xs'' =>
+      have hlenC : (a :: xs'').length = xs''.length + 1 := rfl
       obtain ⟨y, hy, hyhp, hyz, hyo, hext'', hsrc'', hacc'', hsrcP'', haccP'', -⟩ :=
         popCons_step (P := P) hPframe hp src acc hd len cur zero one hdist st hpos' hz' ho'
-          hsrc' hacc' hsrcP' haccP'
-          (hfitHp.of_le (by simp [targetHp] at hhp'; omega))
-          (hfitLen.of_le (by simp at hlen'; omega))
-      refine ⟨y, hy, ⟨xs'', a :: ys', by omega, hyz, hyo, hext'.trans_frontier hext'',
-        by rw [hyhp]; simp at hhp' ⊢; omega, by simp at hlen' ⊢; omega,
+          hsrc' hacc' hsrcP' haccP' (hfitHp.of_le (by omega)) (hfitLen.of_le (by omega))
+      exact ⟨y, hy, ⟨xs'', a :: ys', by omega, hyz, hyo, hext'.trans_frontier hext'',
+        by omega, by simp only [List.length_cons] at hlen' ⊢; omega,
         by simpa [List.reverse_cons, List.append_assoc] using hrev',
-        hsrc'', hacc'', hsrcP'', haccP''⟩, ?_⟩
-      simp only [μ, hyhp]; simp at hhp'; omega
-  have hx₀hp : x₀.regs hp = x.regs hp := by simp [x₀, Function.update_of_ne hhp_acc]
-  have hI0 : I x₀ := ⟨xs, [], by rw [hx₀hp]; exact hpos,
-    by simp [x₀, Function.update_of_ne hacc_z.symm, hzero],
-    by simp [x₀, Function.update_of_ne hacc_o.symm, hone],
-    by simpa [x₀, hx₀hp] using (PrefixFrame.refl (F := x.regs hp) (hp := x.regs hp)
-      (mem := x.mem) le_rfl),
-    by simp [targetHp, hx₀hp], by simp, by simp,
-    by simpa [x₀, hx₀hp, Function.update_of_ne hsrc_acc] using hsrc,
-    by simp only [x₀, Data.set_regs, Data.set_mem, Function.update_self, ValRep]; exact .nil,
-    by simpa [x₀, hx₀hp, Function.update_of_ne hsrc_acc] using hsrcP, trivial⟩
+        hsrc'', hacc'', hsrcP'', haccP''⟩, by dsimp only [μ]; omega⟩
+  have hx₀ : ∀ j, j ≠ acc → x₀.regs j = x.regs j := fun _ h => Data.set_regs_of_ne h 0
+  have hx₀hp : x₀.regs hp = x.regs hp := hx₀ hp hhp_acc
+  have hI0 : I x₀ := ⟨xs, [], hx₀hp ▸ hpos, hx₀ zero hacc_z.symm ▸ hzero,
+    hx₀ one hacc_o.symm ▸ hone, hx₀hp ▸ PrefixFrame.refl le_rfl, by simp [targetHp, hx₀hp],
+    by simp, by simp, hx₀hp ▸ hx₀ src hsrc_acc ▸ hsrc, (Data.set_regs_self x acc 0).symm ▸ .nil,
+    hx₀hp ▸ hx₀ src hsrc_acc ▸ hsrcP, trivial⟩
   obtain ⟨y, hy, ⟨xs', ys', -, hyz, hyo, hext, hhp, -, hrev, hsrc', hacc', -, haccP'⟩, hstop⟩ :=
     ExecWithin.loop_invariant I μ hbody hI0
-  have hsrc0 : y.regs src = 0 := by simp [Cond.Holds, hyz] at hstop; omega
+  have hsrc0 : y.regs src = 0 := by
+    simp only [Cond.Holds, hyz] at hstop
+    omega
   have hxs0 : xs' = [] := by
     generalize hpEq : y.regs src = p at hsrc' hsrc0
     cases hsrc' with | nil => rfl | cons hpos' _ _ _ _ _ _ => omega
   subst hxs0
   have hmu : 1 + (μ x₀ * (18 + 2) + 2) ≤ 20 * xs.length + 3 := by
-    simp only [μ, targetHp, hx₀hp]; omega
+    dsimp only [μ, targetHp]
+    omega
   simp only [List.reverse_nil, List.nil_append] at hrev
   exact ⟨y, (he0.seq hy).mono hmu, by simpa [targetHp] using hhp, hyz, hyo, hext,
     hrev ▸ hacc', hrev ▸ haccP'⟩
 
 /-! ## 3. Loading `Data.init xs` into a `ListRep` (`loadInputListCode`) -/
 
-/-- Preamble of `loadInputListCode`: initialize `zero ← 0`, `one ← 1`, `idx ← *zero`,
-`hp ← idx + 1`, and `dst ← 0`. -/
-@[expose] def loadInputListInit (hp dst idx zero one : Fin r) : Code .standard r :=
+private def loadInputListInit (hp dst idx zero one : Fin r) : Code .standard r :=
   ram[ zero ← #0; one ← #1; idx ← *zero; hp ← idx + one; dst ← #0 ]
 
 /-- Initialize `zero ← 0`, `one ← 1`, `hp ← xs.length + 1`, and construct `ListRep` of `xs` in
 `dst` by reading `Data.init xs` backwards from `mem[xs.length]` down to `mem[1]`. -/
-@[expose] def loadInputListCode (hp dst idx hd len cur zero one : Fin r) : Code .standard r :=
+def loadInputListCode (hp dst idx hd len cur zero one : Fin r) : Code .standard r :=
   ram[
     ⟪loadInputListInit hp dst idx zero one⟫;
     while zero < idx do [
@@ -507,27 +495,11 @@ private theorem loadInputList_init {w : ℕ} (hp dst idx hd len cur zero one : F
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, ← ne_eq] at hdist
   obtain ⟨⟨hhp_dst, hhp_idx, -, -, -, hhp_z, hhp_o⟩, ⟨hdst_idx, -, -, -, hdst_z, hdst_o⟩,
     ⟨-, -, -, hidx_z, hidx_o⟩, _, _, _, hz_o, _⟩ := hdist
-  set x₁ := (Data.init xs : Data r).set zero 0
-  set x₂ := x₁.set one 1
-  set x₃ := x₂.set idx (x₂.mem (x₂.regs zero))
-  set x₄ := x₃.set hp (BinOp.add.eval (x₃.regs idx) (x₃.regs one))
-  set x₅ := x₄.set dst 0
-  have hx₂z : x₂.regs zero = 0 := by simp [x₂, x₁, Function.update_of_ne hz_o]
-  have hx₃idx : x₃.regs idx = xs.length := by simp [x₃, hx₂z, x₂, x₁]
-  have hx₃o : x₃.regs one = 1 := by simp [x₃, x₂, Function.update_of_ne hidx_o.symm]
-  have hadd : Fits w (BinOp.add.eval (x₃.regs idx) (x₃.regs one)) := by
-    simpa [BinOp.eval, hx₃idx, hx₃o] using hfit
-  have he := (ExecWithin.const (d := zero) (fits_zero w)).seq
-    ((ExecWithin.const (d := one) (hfit.of_le (by omega))).seq
-    ((ExecWithin.load (d := idx) (a := zero)).seq
-    ((Exec.bin (f := .add) (d := hp) hadd).within.seq
-      (ExecWithin.const (d := dst) (fits_zero w)))))
-  refine ⟨x₅, he, ?_, ?_, ?_, ?_, by simp [x₅], rfl⟩
-  · simp [x₅, x₄, x₃, Function.update_of_ne hdst_z.symm, Function.update_of_ne hhp_z.symm,
-      Function.update_of_ne hidx_z.symm, hx₂z]
-  · simp [x₅, x₄, Function.update_of_ne hdst_o.symm, Function.update_of_ne hhp_o.symm, hx₃o]
-  · simp [x₅, x₄, Function.update_of_ne hdst_idx.symm, Function.update_of_ne hhp_idx.symm, hx₃idx]
-  · simp [x₅, x₄, Function.update_of_ne hhp_dst, BinOp.eval, hx₃idx, hx₃o]
+  apply WP.exists_execWithin
+  dsimp only [loadInputListInit]
+  have hfit1 : Fits w 1 := hfit.of_le (by omega)
+  wram_exec [hfit1, hfit, Data.init_mem_zero]
+  wram_simp [Data.init_mem_zero]
 
 /-- Execute `loadInputListCode` from `Data.init xs` in `≤ 19 * xs.length + 7` instructions,
 building `ValRep (BRep w) (y.regs hp) y.mem (.list .nat) xs (y.regs dst)` at frontier
@@ -566,45 +538,52 @@ theorem loadInputListCode_execWithin {B : Type} {S : SortInterp B} {w : ℕ} {BR
       rw [hext.read_eq (by omega), hm, Data.init_mem_succ, List.getD_eq_getElem?_getD,
         List.getElem?_eq_getElem hmLt, Option.getD_some]
     set s₁ := st.set hd (st.mem (st.regs idx))
-    have hs₁hp : s₁.regs hp = st.regs hp := by simp [s₁, Function.update_of_ne hhp_hd]
-    have hs₁z : s₁.regs zero = 0 := by simp [s₁, Function.update_of_ne hhd_z.symm, hz]
-    have hs₁o : s₁.regs one = 1 := by simp [s₁, Function.update_of_ne hhd_o.symm, ho]
+    have hs₁ : ∀ j, j ≠ hd → s₁.regs j = st.regs j := fun _ h => Data.set_regs_of_ne h _
     have hs₁hd : ValRep BRep (s₁.regs hp) s₁.mem .nat xs[m] (s₁.regs hd) :=
-      ⟨by simp [s₁, hmemIdx], hin.2 xs[m] (List.getElem_mem hmLt)⟩
+      ⟨(Data.set_regs_self st hd _).trans hmemIdx, hin.2 xs[m] (List.getElem_mem hmLt)⟩
     have hlenDrop : (xs.drop (st.regs idx)).length + 1 ≤ xs.length := by
-      rw [List.length_drop]; omega
-    obtain ⟨s₂, heCons, hs₂hp, hext2, hrep2, hs₂regs⟩ := ValRep.allocCons_execWithin (BRep := BRep)
-      (t := .nat) (xs := xs.drop (st.regs idx)) hp dst len cur zero one hd dst s₁ (by omega)
-      hcur_o.symm hlen_o.symm hhp_cur hhp_len hdst_cur hdst_o hhp_dst.symm hhd_cur hhd_len
-      hdst_cur hdst_len hlen_cur hs₁z hs₁o (hfitHp.of_le (by omega)) (hin.1.of_le hlenDrop) hs₁hd
-      (by simpa [s₁, hs₁hp, Function.update_of_ne hdst_hd] using hrep)
-    have hs₂idx : s₂.regs idx = m + 1 := by
-      rw [hs₂regs idx hhp_idx.symm hdst_idx.symm hidx_len hidx_cur]
-      simp [s₁, Function.update_of_ne hidx_hd, hm]
-    have hs₂o : s₂.regs one = 1 := by
-      rw [hs₂regs one hhp_o.symm hdst_o.symm hlen_o.symm hcur_o.symm, hs₁o]
+      rw [List.length_drop]
+      omega
+    have hs₁hp : s₁.regs hp = st.regs hp := hs₁ hp hhp_hd
+    obtain ⟨s₂, heCons, hs₂hp, hext2, hrep2, -, -, hs₂regs⟩ := ValRep.allocCons_execWithin
+      (BRep := BRep) (t := .nat) (xs := xs.drop (st.regs idx)) hp dst len cur zero one hd dst s₁
+      (by omega) hcur_o.symm hlen_o.symm hhp_cur hhp_len hdst_cur hdst_o
+      hhp_dst.symm hhd_cur hhd_len hdst_cur hdst_len hlen_cur
+      ((hs₁ zero hhd_z.symm).trans hz) ((hs₁ one hhd_o.symm).trans ho)
+      (hfitHp.of_le (by omega)) (hin.1.of_le hlenDrop) hs₁hd
+      (hs₁hp ▸ hs₁ dst hdst_hd ▸ hrep)
+    have hs₂idx : s₂.regs idx = m + 1 :=
+      (hs₂regs idx hhp_idx.symm hdst_idx.symm hidx_len hidx_cur).trans
+        ((hs₁ idx hidx_hd).trans hm)
+    have hs₂o : s₂.regs one = 1 :=
+      (hs₂regs one hhp_o.symm hdst_o.symm hlen_o.symm hcur_o.symm).trans
+        ((hs₁ one hhd_o.symm).trans ho)
     have hsub : Fits w (BinOp.sub.eval (s₂.regs idx) (s₂.regs one)) := by
       simpa [BinOp.eval, hs₂idx, hs₂o] using hin.1.of_le (by omega)
     set s₃ := s₂.set idx (BinOp.sub.eval (s₂.regs idx) (s₂.regs one))
-    have hs₃idx : s₃.regs idx = m := by simp [s₃, BinOp.eval, hs₂idx, hs₂o]
-    have hs₃hp : s₃.regs hp = st.regs hp + 3 := by
-      simp [s₃, Function.update_of_ne hhp_idx, hs₂hp, hs₁hp]
-    refine ⟨s₃, (ExecWithin.load.seq (heCons.seq (Exec.bin (f := .sub) (d := idx) hsub).within)),
-      ⟨by omega, by simp [s₃, Function.update_of_ne hidx_z.symm,
-          hs₂regs zero hhp_z.symm hdst_z.symm hlen_z.symm hcur_z.symm, hs₁z],
-        by simp [s₃, Function.update_of_ne hidx_o.symm, hs₂o], by omega,
-        hext.trans_frontier
-          (by simpa [s₃, Function.update_of_ne hhp_idx, hs₁hp, s₁] using hext2), ?_⟩, by omega⟩
-    have hdrop : xs[m] :: xs.drop (m + 1) = xs.drop m := List.cons_getElem_drop_succ (h := hmLt)
-    rw [hs₃idx, hs₃hp]
-    simpa [s₃, hs₂hp, hs₁hp, Function.update_of_ne hdst_idx, hm, hdrop] using hrep2
+    have hs₃ : ∀ j, j ≠ idx → s₃.regs j = s₂.regs j := fun _ h => Data.set_regs_of_ne h _
+    have hs₃idx : s₃.regs idx = m := by
+      rw [Data.set_regs_self, BinOp.eval, hs₂idx, hs₂o]
+      omega
+    have hs₃hp : s₃.regs hp = st.regs hp + 3 :=
+      (hs₃ hp hhp_idx).trans (hs₂hp.trans (hs₁hp ▸ rfl))
+    refine ⟨s₃, ExecWithin.load.seq (heCons.seq (Exec.bin (f := .sub) (d := idx) hsub).within),
+      ⟨by omega, (hs₃ zero hidx_z.symm).trans
+          ((hs₂regs zero hhp_z.symm hdst_z.symm hlen_z.symm hcur_z.symm).trans
+            ((hs₁ zero hhd_z.symm).trans hz)),
+        (hs₃ one hidx_o.symm).trans hs₂o, by omega,
+        hext.trans_frontier (hs₃ hp hhp_idx ▸ hs₁hp ▸ hext2), ?_⟩, by omega⟩
+    rw [hs₃idx, ← List.cons_getElem_drop_succ (h := hmLt), hs₃ hp hhp_idx, hs₃ dst hdst_idx]
+    simpa only [s₃, Data.set_mem, hm] using hrep2
   have hI5 : I x₅ := ⟨by omega, hx₅z, hx₅o, by omega,
-    by rw [hx₅hp, hx₅mem]; exact PrefixFrame.refl le_rfl,
-    by rw [hx₅idx, List.drop_length, hx₅dst]; simp only [ValRep]; exact .nil⟩
+    hx₅hp ▸ hx₅mem ▸ PrefixFrame.refl le_rfl,
+    by simpa only [hx₅idx, List.drop_length, hx₅dst, ValRep] using ListRep.nil⟩
   obtain ⟨y, hy, ⟨-, hyz, hyo, hyhp, -, hyrep⟩, hstop⟩ :=
     ExecWithin.loop_invariant I (fun st => st.regs idx) hbody hI5
-  have hidx0 : y.regs idx = 0 := by simp [Cond.Holds, hyz] at hstop; omega
-  have htime : 5 + (x₅.regs idx * (17 + 2) + 2) ≤ 19 * xs.length + 7 := by rw [hx₅idx]; omega
+  have hidx0 : y.regs idx = 0 := by
+    simp only [Cond.Holds, hyz] at hstop
+    omega
+  have htime : 5 + (x₅.regs idx * (17 + 2) + 2) ≤ 19 * xs.length + 7 := by omega
   refine ⟨y, (heInit.seq hy).mono htime, by omega, hyz, hyo, by simpa [hidx0] using hyrep⟩
 
 end ListRoutines

@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile
-public import CslibFrontier.Computability.WordRAM.Turing
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -161,7 +161,8 @@ theorem compileNatProgram_turingComputableInPolyTime (R : UniformOpsRealization 
     (fun n => ?_) (fun n => ?_) henc htime
   · have hn := hge n
     have hw := e.widthAt_le_add_costAt hO (RAM.bitLength n) (.cons n .nil) ⟨le_rfl, trivial⟩
-    exact ⟨by simp only [u] at hn; omega, fits_of_le_width (by simp only [u] at hn; omega)⟩
+    exact ⟨by simp only [u] at hn; omega,
+      (WordRAM.fits_self _).mono (by simp only [u] at hn; omega)⟩
   · exact WordRAM.inputFits_of_length_encList_le
       (by have hn := hge n; simp only [u] at hn; omega)
 
@@ -188,7 +189,7 @@ theorem compileListProgram_turingComputableInPolyTime_of_encode {α : Type} {enc
   · have ha := hge a
     have hw := e.widthAt_le_add_costAt hO (listInputBitWidth (encode a)) (.cons (encode a) .nil)
       ⟨listInputBitWidth_fits (encode a), trivial⟩
-    exact ⟨by omega, fits_of_le_width (by omega)⟩
+    exact ⟨by omega, (WordRAM.fits_self _).mono (by omega)⟩
   · exact WordRAM.inputFits_of_length_encList_le (by have ha := hge a; omega)
 
 /-- **Word-list `CostedIR` expressions give Turing-machine polynomial time.**
@@ -233,7 +234,7 @@ theorem compileListProgram_turingDecider_polyTime (R : UniformOpsRealization OI 
         dsimp only [id] at hx
         have hw := e.widthAt_le_add_costAt hO (listInputBitWidth xs) (.cons xs .nil)
           ⟨listInputBitWidth_fits xs, trivial⟩
-        exact ⟨by omega, fits_of_le_width (by omega)⟩)
+        exact ⟨by omega, (WordRAM.fits_self _).mono (by omega)⟩)
       (fun xs => WordRAM.inputFits_of_length_encList_le
         (by have hx := hge xs; dsimp only [id] at hx; omega))
       hid htime
