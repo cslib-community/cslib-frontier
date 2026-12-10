@@ -213,38 +213,21 @@ private def restrictLeft (I : SplitCNFInstance) (a : ℕ → Bool) : CNF ℕ :=
 
 /-- `I.toCNF` is satisfiable iff `I.left.appendShared I.right` is satisfiable. -/
 theorem toCNF_mem_SAT_iff (I : SplitCNFInstance) :
-    I.toCNF ∈ SAT ↔ (I.left.appendShared I.right).Satisfiable := by
-  constructor
-  · rintro ⟨σ, hσ⟩
-    exact ⟨σ ∘ splitVarToNat, by simpa only [toCNF, CNF.eval_relabel] using hσ⟩
-  · rintro ⟨τ, hτ⟩
-    refine ⟨τ ∘ natToSplitVar, ?_⟩
-    have hcomp : (τ ∘ natToSplitVar) ∘ splitVarToNat = τ :=
-      funext fun v => congrArg τ (natToSplitVar_splitVarToNat v)
-    simpa only [toCNF, CNF.eval_relabel, hcomp] using hτ
+    I.toCNF ∈ SAT ↔ (I.left.appendShared I.right).Satisfiable :=
+  CNF.satisfiable_relabel splitVarToNat_injective _
 
 /-- `I.restrictLeft a` is satisfiable iff `a` extends to a satisfying assignment `Sum.elim a y` of
 `I.left`. -/
 private theorem restrictLeft_mem_SAT_iff (I : SplitCNFInstance) (a : ℕ → Bool) :
     I.restrictLeft a ∈ SAT ↔ ∃ y : ℕ → Bool, I.left.eval (Sum.elim a y) = true := by
-  let invLeft : ℕ → ℕ ⊕ ℕ := fun m => (natToSplitVar m).elim Sum.inl (Sum.elim Sum.inr Sum.inr)
-  have hrel : I.restrictLeft a ∈ SAT ↔
-      (I.left.restrictBy (Sum.elim (some ∘ a) fun _ => none)).Satisfiable :=
-    ⟨fun ⟨σ, hσ⟩ => ⟨σ ∘ leftVarToNat, by simpa only [restrictLeft, CNF.eval_relabel] using hσ⟩,
-     fun ⟨τ, hτ⟩ => ⟨τ ∘ invLeft, by
-       have hcomp : (τ ∘ invLeft) ∘ leftVarToNat = τ :=
-         funext fun v => by rcases v with i | j <;> simp [invLeft, leftVarToNat]
-       simpa only [restrictLeft, CNF.eval_relabel, hcomp] using hτ⟩⟩
-  rw [hrel, CNF.satisfiable_restrictBy_iff]
-  refine ⟨fun ⟨σ, hσ_ext, hσ_eval⟩ => ⟨σ ∘ Sum.inr, ?_⟩, fun ⟨y, hy⟩ => ⟨Sum.elim a y, ?_, hy⟩⟩
-  · have heq : Sum.elim a (σ ∘ Sum.inr) = σ :=
-      funext fun
-        | .inl i => (hσ_ext (.inl i) (a i) rfl).symm
-        | .inr _ => rfl
-    rwa [heq]
-  · rintro (i | j) b hb
-    · exact Option.some.inj hb
-    · cases hb
+  have hinj : Function.Injective leftVarToNat :=
+    splitVarToNat_injective.comp (Sum.map_injective.2 ⟨Function.injective_id, Sum.inl_injective⟩)
+  change (I.restrictLeft a).Satisfiable ↔ _
+  rw [restrictLeft, CNF.satisfiable_relabel hinj, CNF.satisfiable_restrictBy_iff]
+  refine ⟨fun ⟨σ, hσ, hev⟩ => ⟨σ ∘ Sum.inr, ?_⟩,
+    fun ⟨y, hy⟩ => ⟨Sum.elim a y, fun | .inl i, b, h => Option.some.inj h, hy⟩⟩
+  rwa [show Sum.elim a (σ ∘ Sum.inr) = σ from
+    funext fun | .inl i => (hσ (.inl i) (a i) rfl).symm | .inr _ => rfl]
 
 /-- Applying `CNF.restrictBy` under a polynomial-time partial-assignment oracle runs in polynomial
 time. -/
@@ -276,25 +259,20 @@ private theorem computableInPolyTime_restrictLeft_bits :
       (fun q : (SplitCNFInstance × List Bool) × (ℕ ⊕ ℕ) =>
         Sum.elim (some ∘ fun i => q.1.2.getD i false) (fun _ => none) q.2)
       (encProd (encProd encSplitCNF encBits) (encSum encNat encNat)) (encOption encBool) := by
-    have heq : (fun q : (SplitCNFInstance × List Bool) × (ℕ ⊕ ℕ) =>
-        Sum.elim (some ∘ fun i => q.1.2.getD i false) (fun _ => none) q.2) =
-        fun q => q.2.elim (fun i => some (q.1.2.getD (min q.1.2.length i) false))
-          (fun _ => none) := by
-      funext ⟨⟨_, w⟩, v⟩
-      rcases v with i | j
-      · simp only [Sum.elim_inl, Function.comp_apply, Option.some.injEq, List.getD_eq_getElem?_getD]
-        by_cases hi : i < w.length
-        · rw [Nat.min_eq_right (Nat.le_of_lt hi)]
-        · have hge : w.length ≤ i := Nat.le_of_not_lt hi
-          rw [Nat.min_eq_left hge, List.getElem?_eq_none hge, List.getElem?_eq_none le_rfl]
-      · rfl
-    rw [heq]
-    realize_ppt
-  have hrel : ComputableInPolyTime leftVarToNat (encSum encNat encNat) encNat := by
-    have heq : leftVarToNat = fun v : ℕ ⊕ ℕ => v.elim (fun i => 2 * i) (fun j => 4 * j + 1) :=
-      funext fun v => by rcases v with i | j <;> rfl
-    rw [heq]
-    realize_ppt
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun q : (SplitCNFInstance × List Bool) × (ℕ ⊕ ℕ) =>
+        q.2.elim (fun i => some (q.1.2.getD (min q.1.2.length i) false)) (fun _ => none))
+      _ _).of_enc_eq fun ⟨⟨_, w⟩, v⟩ => ?_
+    rcases v with i | j
+    · simp only [Sum.elim_inl, Function.comp_apply, List.getD_eq_getElem?_getD]
+      rcases lt_or_ge i w.length with hi | hge
+      · rw [Nat.min_eq_right hi.le]
+      · rw [Nat.min_eq_left hge, List.getElem?_eq_none hge, List.getElem?_eq_none le_rfl]
+    · rfl
+  have hrel : ComputableInPolyTime leftVarToNat (encSum encNat encNat) encNat :=
+    (by realize_ppt : ComputableInPolyTime
+      (fun v : ℕ ⊕ ℕ => v.elim (fun i => 2 * i) (fun j => 4 * j + 1)) _ _).of_enc_eq fun
+        | .inl _ | .inr _ => rfl
   exact (CNF.computableInPolyTime_relabel hrel).comp
     (computableInPolyTime_restrictBy (by realize_ppt) hρ)
 
@@ -307,18 +285,11 @@ private def splitAssignMap (a z : ℕ → Bool) (m : ℕ) : Option Bool :=
 private theorem toCNF_restrictBy_splitAssignMap {I : SplitCNFInstance} {a z : ℕ → Bool}
     (hz : I.right.eval (Sum.elim a z) = true) :
     I.toCNF.restrictBy (splitAssignMap a z) = I.restrictLeft a := by
-  have hto : I.toCNF =
-      I.left.relabel leftVarToNat ++ I.right.relabel (splitVarToNat ∘ Sum.map id Sum.inr) := by
-    unfold toCNF CNF.appendShared CNF.relabel Clause.relabel leftVarToNat
-    rw [List.map_append, List.map_map, List.map_map]
-    congr 1 <;> refine List.map_congr_left fun c _ => ?_ <;>
-      · dsimp only [Function.comp_apply]
-        rw [List.map_map]
-        exact List.map_congr_left fun ⟨v, _⟩ _ => by rcases v with _ | _ <;> rfl
-  have hleft_map : splitAssignMap a z ∘ leftVarToNat = Sum.elim (some ∘ a) (fun _ => none) :=
-    funext fun v => by rcases v with i | j <;> simp [leftVarToNat, splitAssignMap]
-  have hright_nil : I.right.restrictBy
-      (splitAssignMap a z ∘ (splitVarToNat ∘ Sum.map id Sum.inr)) = [] := by
+  have hleft : (splitAssignMap a z ∘ splitVarToNat) ∘ Sum.map id Sum.inl =
+      Sum.elim (some ∘ a) (fun _ => none) :=
+    funext fun v => by rcases v with i | j <;> simp [splitAssignMap]
+  have hright : I.right.restrictBy ((splitAssignMap a z ∘ splitVarToNat) ∘ Sum.map id Sum.inr) =
+      [] := by
     rw [CNF.restrictBy, List.map_eq_nil_iff, List.filter_eq_nil_iff]
     intro d hd
     rw [decide_eq_true_eq]
@@ -326,10 +297,10 @@ private theorem toCNF_restrictBy_splitAssignMap {I : SplitCNFInstance} {a z : �
     obtain ⟨⟨v, pol⟩, hl, heval⟩ :=
       (Clause.eval_eq_true_iff _ d).1 ((CNF.eval_eq_true_iff _ _).1 hz d hd)
     rcases v with i | k <;> exact hall _ hl (by simpa [splitAssignMap] using heval)
-  rw [hto, CNF.restrictBy_append, CNF.restrictBy_relabel, CNF.restrictBy_relabel,
-    hleft_map, hright_nil]
-  simp only [CNF.relabel, List.map_nil, List.append_nil]
-  rfl
+  rw [toCNF, CNF.restrictBy_relabel, CNF.appendShared, CNF.restrictBy_append,
+    CNF.restrictBy_relabel, CNF.restrictBy_relabel, hleft, hright]
+  simp only [restrictLeft, leftVarToNat, CNF.relabel, List.map_nil, List.append_nil, List.map_map]
+  exact List.map_congr_left fun c _ => by simp [Clause.relabel, Function.comp_def]
 
 end SplitCNFInstance
 
@@ -427,15 +398,11 @@ private theorem eval_truncShared_eq_true {n : ℕ} {φ : CNF (ℕ ⊕ ℕ)} {a y
     (hbd : ∀ d ∈ φ, ∀ i b, (Sum.inl i, b) ∈ d → i < n)
     (hφ : φ.eval (Sum.elim a y) = true) :
     φ.eval (Sum.elim (fun i => (List.ofFn (fun k : Fin n => a k)).getD i false) y) = true := by
-  rw [CNF.eval_eq_true_iff] at hφ ⊢
-  intro d hd
-  obtain ⟨l, hl, hev⟩ := (Clause.eval_eq_true_iff _ d).1 (hφ d hd)
-  refine (Clause.eval_eq_true_iff _ d).2 ⟨l, hl, ?_⟩
-  rcases l with ⟨i | j, pol⟩
-  · have hi : i < n := hbd d hd i pol hl
-    simpa only [Literal.eval, Sum.elim_inl, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi,
-      ↓reduceDIte, Option.getD_some] using hev
-  · exact hev
+  refine (CNF.eval_congr fun v hv => ?_).trans hφ
+  rcases v with i | j
+  · obtain ⟨d, hd, b, hb⟩ := CNF.mem_vars.1 hv
+    simp [List.getD_eq_getElem?_getD, hbd d hd i b hb]
+  · rfl
 
 /-- **Weak automatability plus closure under restrictions implies polynomial-time interpolation**
 (extending the automatizable case of

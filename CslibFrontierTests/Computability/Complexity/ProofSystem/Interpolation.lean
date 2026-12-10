@@ -24,19 +24,7 @@ example :
     ({ shared := 1
        left := [[(.inl 0, true), (.inr 0, true)], [(.inr 0, false)]]
        right := [[(.inl 0, false)]] } : SplitCNFInstance).SharedBounded := by
-  refine ⟨fun d hd i b hl => ?_, fun d hd i b hl => ?_⟩ <;>
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
-  · rcases hd with rfl | rfl
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-      rcases hl with h | h
-      · cases h; exact Nat.zero_lt_one
-      · cases h
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-      cases hl
-  · subst hd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-    cases hl
-    exact Nat.zero_lt_one
+  simp [SplitCNFInstance.SharedBounded]
 
 example :
     ¬ ({ shared := 0

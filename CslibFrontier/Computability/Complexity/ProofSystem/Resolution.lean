@@ -411,33 +411,6 @@ theorem proofSystem_hasFeasibleInterpolation : proofSystem.HasFeasibleInterpolat
 
 /-! ### Closure under restrictions for `Resolution.proofSystem` -/
 
-private theorem length_encList_le_of_forall₂ {α β : Type} (encA : α ↪ List Bool)
-    (encB : β ↪ List Bool) {xs : List α} {ys : List β}
-    (h : List.Forall₂ (fun x y => (encA x).length ≤ (encB y).length) xs ys) :
-    (encList encA xs).length ≤ (encList encB ys).length := by
-  induction h with
-  | nil => exact le_rfl
-  | cons hxy _ ih => enc_len [encList_cons]
-
-private theorem length_encList_le_of_forall {α : Type} (encA : α ↪ List Bool)
-    {xs : List α} {B : ℕ} (hB : ∀ x ∈ xs, (encA x).length ≤ B) :
-    (encList encA xs).length ≤ xs.length * (2 * B + 2) := by
-  induction xs with
-  | nil => simp only [encList_nil, List.length_nil, Nat.zero_le]
-  | cons x xs ih =>
-    have hx := hB x List.mem_cons_self
-    have hxs := ih fun y hy => hB y (List.mem_cons_of_mem x hy)
-    simp only [List.length_cons, Nat.add_mul, Nat.one_mul]
-    enc_len [encList_cons]
-
-private theorem length_enc_le_of_mem_encList {α : Type} (encA : α ↪ List Bool)
-    {x : α} {xs : List α} (hx : x ∈ xs) :
-    (encA x).length ≤ (encList encA xs).length := by
-  have hsub : [x].Sublist xs := List.singleton_sublist.2 hx
-  have hlen := length_encList_sublist encA hsub
-  have hx_le : (encA x).length ≤ (encList encA [x]).length := by enc_len [encList_cons, encList_nil]
-  exact hx_le.trans hlen
-
 /-- **Unconditional closure under restrictions for `Resolution.proofSystem`**: restricting a
 certified resolution refutation by any partial assignment `ρ : ℕ → Option Bool` yields a valid
 `ProofCert` of `(proofSystem π).restrictBy ρ` of length bounded by a fixed polynomial in `|π|`. -/
@@ -465,8 +438,8 @@ theorem proofSystem_closedUnderRestrictions : proofSystem.ClosedUnderRestriction
         dsimp only [M]; enc_len [encProofCert_apply]
       have hflt : (encCNF (cert.formula.restrictBy ρ)).length ≤ (encCNF cert.formula).length := by
         unfold CNF.restrictBy encCNF
-        exact (length_encList_le_of_forall₂ _ _ (List.forall₂_map_left_iff.2
-          (List.forall₂_same.2 fun _ _ => length_encList_sublist _ List.filter_sublist))).trans
+        exact (length_encList_map_le _ _ fun _ _ =>
+          length_encList_sublist _ List.filter_sublist).trans
           (length_encList_sublist _ List.filter_sublist)
       exact hflt.trans hcert_f
     have hlen_lines' : lines'.length ≤ M := by
@@ -490,7 +463,8 @@ theorem proofSystem_closedUnderRestrictions : proofSystem.ClosedUnderRestriction
         length_encList_sublist _ (heq' ▸ heq ▸ hF.get hi hik)
       have h2 : (encClause encNat e.clause).length ≤ (encResLine e).length := by
         enc_len [encResLine_apply]
-      exact h1.trans (h2.trans ((length_enc_le_of_mem_encList encResLine he).trans hlines_M))
+      exact h1.trans (h2.trans ((SizedListEncoding.length_elem_le (encA := encResLine)
+        (encL := encList encResLine) cert.lines e he).trans hlines_M))
     have hall_valid := List.all_eq_true.1 (Bool.and_eq_true_iff.1 hck').1
     have hline_bound : ∀ e' ∈ lines', (encResLine e').length ≤ 14 * M + 28 := by
       intro e' he'
@@ -515,11 +489,12 @@ theorem proofSystem_closedUnderRestrictions : proofSystem.ClosedUnderRestriction
           have h1 :
               (encNat r.pivot).length ≤ (encProd encNat encBool (r.pivot, true)).length := by
             enc_len
-          exact h1.trans ((length_enc_le_of_mem_encList (encProd encNat encBool) hpiv_in).trans
+          exact h1.trans ((SizedListEncoding.length_elem_le (encA := encProd encNat encBool)
+            (encL := encList (encProd encNat encBool)) _ _ hpiv_in).trans
             (hclause_M _ (List.getElem_mem hl_lt)))
         enc_len [encResLine_apply, hrule, encOption_some, encResRule_apply]
-    have hlist_le := (length_encList_le_of_forall encResLine hline_bound).trans
-      (Nat.mul_le_mul_right (2 * (14 * M + 28) + 2) hlen_lines')
+    have hlist_le := (length_encList_le encResLine lines' hline_bound).trans
+      (Nat.mul_le_mul_right (2 * (14 * M + 28) + 1) hlen_lines')
     have h0 : (encProofCert cert').length ≤
         2 * (encCNF cert'.formula).length + 2 + (encList encResLine lines').length := by
       dsimp only [cert']; enc_len [encProofCert_apply]

@@ -646,24 +646,13 @@ omit [DecidableEq V] in
 /-- Restricting a relabelled CNF by `ρ` equals relabelling the CNF restricted by `ρ ∘ f`. -/
 theorem restrictBy_relabel {W : Type*} (φ : CNF V) (f : V → W) (ρ : W → Option Bool) :
     (φ.relabel f).restrictBy ρ = (φ.restrictBy (ρ ∘ f)).relabel f := by
-  have hcl (c : Clause V) :
-      (c.relabel f).filter (fun l => decide (ρ l.1 = none)) =
-        Clause.relabel f (c.filter fun l => decide ((ρ ∘ f) l.1 = none)) := by
-    simp only [Clause.relabel, List.filter_map]
-    rfl
-  induction φ with
-  | nil => rfl
-  | cons c φ ih =>
-    have hc : decide (∀ l ∈ c.relabel f, ρ l.1 ≠ some l.2) =
-        decide (∀ l ∈ c, (ρ ∘ f) l.1 ≠ some l.2) := by
-      rw [Clause.relabel, Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq,
-        List.forall_mem_map]
-      rfl
-    simp only [CNF.relabel, CNF.restrictBy, List.map_cons, List.filter_cons, hc]
-    split_ifs
-    · simp only [List.map_cons, hcl]
-      exact congrArg _ ih
-    · exact ih
+  simp only [CNF.relabel, CNF.restrictBy, List.filter_map, List.map_map]
+  congr 1
+  · funext c
+    simp [Clause.relabel, List.filter_map, Function.comp_def]
+  · exact List.filter_congr fun c _ => decide_eq_decide.mpr
+      (by simp only [Function.comp_apply, Clause.relabel, List.forall_mem_map, Prod.map_fst,
+        Prod.map_snd, id_eq])
 
 end CNF
 
