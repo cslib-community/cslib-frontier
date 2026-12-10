@@ -11,10 +11,10 @@ public import CslibFrontier.Foundations.Data.Code.OddCircuitFourier
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -194,11 +194,9 @@ theorem strictAntiOn_ksGamma : StrictAntiOn ksGamma (Icc (3 / 20) (1 / 2)) := by
     have h0 : 0 < x := by linarith [hx.1]
     have hp1 : 0 < 1 - x := by linarith [hx.2]
     have hp2 : 0 < 2 - 3 * x := by linarith [hx.2]
-    have hlog := log_lt_log (pow_pos hp1 4) (pow_four_lt hx.1 hx.2)
-    rw [log_pow, log_mul h0.ne' (pow_pos hp2 3).ne', log_pow] at hlog
-    push_cast at hlog
-    rw [(hasDerivAt_ksGamma h0 hx.2).deriv, div_lt_iff₀ two_pos, zero_mul]
-    linarith only [hlog]
+    have hpow := pow_four_lt hx.1 hx.2
+    rw [(hasDerivAt_ksGamma h0 hx.2).deriv]
+    real_log [hpow]
 
 /-- For `0 < ρ ≤ 3 / 20`, `ρ / 20 ≤ γ(ρ)`. -/
 private theorem div_le_ksGamma_of_le {ρ : ℝ} (h0 : 0 < ρ) (h1 : ρ ≤ 3 / 20) :
@@ -216,16 +214,10 @@ private theorem div_le_ksGamma_of_le {ρ : ℝ} (h0 : 0 < ρ) (h1 : ρ ≤ 3 / 2
     rw [← log_mul two_ne_zero ha.ne']; ring_nf
   -- `-log ρ ≥ log (20 / 3) ≥ 3 log 2 - 1 / 5`
   have l3 : 3 * log 2 - 1 / 5 ≤ -log ρ := by
-    have hl : log (20 / 3) ≤ -log ρ := by
-      rw [← log_inv]
-      exact log_le_log (by norm_num) (by rw [le_inv_comm₀ (by norm_num) h0]; linarith only [h1])
     have h56 : -(1 / 5 : ℝ) ≤ log (5 / 6) :=
       (by norm_num : -(1 / 5 : ℝ) ≤ 1 - (5 / 6 : ℝ)⁻¹).trans
         (one_sub_inv_le_log_of_pos (by norm_num))
-    have h20 : log (20 / 3) = 3 * log 2 + log (5 / 6) := by
-      rw [show (20 / 3 : ℝ) = 2 ^ 3 * (5 / 6) by norm_num, log_mul (by norm_num) (by norm_num),
-        log_pow]; norm_num
-    linarith only [hl, h56, h20]
+    real_log [h1, h56]
   have hm1 : 2 * (1 - ρ) * log (1 - ρ) ≤ 2 * (1 - ρ) * (-ρ) :=
     mul_le_mul_of_nonneg_left l1 (mul_nonneg zero_le_two hρ1.le)
   have hm3 : ρ / 2 * (3 * log 2 - 1 / 5) ≤ ρ / 2 * (-log ρ) :=
@@ -396,22 +388,16 @@ theorem moment_le_of_ksThirdMomentBound (hKS : KSThirdMomentBound n w) (hw0 : 0 
   have hn : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
   have hnpos : (0 : ℝ) < n := zero_lt_one.trans_le hn
   -- `(1 / V) ^ (3 / 2) = (1 / V) √(1 / V)`
-  have hr : ((#B : ℝ)⁻¹) ^ (3 / 2 : ℝ) = (#B : ℝ)⁻¹ * √((#B : ℝ)⁻¹) := by
-    rw [show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num, rpow_add (inv_pos.2 hV), rpow_one,
-      sqrt_eq_rpow]
+  have hr : ((#B : ℝ)⁻¹) ^ (3 / 2 : ℝ) = (#B : ℝ)⁻¹ * √((#B : ℝ)⁻¹) := by real_log
   -- `n γ(ρ) ≥ 4 log n`
   have hγ : 4 * log n ≤ n * ksGamma (w / n) := by
     rw [← mul_div_assoc, div_le_iff₀ hnpos] at hc
     have hlog := log_le_logb_two hn
     linarith only [hlog, hc, mul_le_mul_of_nonneg_right hcK ((log_nonneg hn).trans hlog),
       mul_le_mul_of_nonneg_left hK hc0.le]
-  have hexp : exp (-(n * ksGamma (w / n))) ≤ ((n : ℝ) ^ 4)⁻¹ := by
-    rw [← Real.exp_neg_natCast_mul_log 4 hnpos]
-    push_cast
-    exact exp_le_exp.2 (neg_le_neg hγ)
+  have hexp : exp (-(n * ksGamma (w / n))) ≤ ((n : ℝ) ^ 4)⁻¹ := by real_log [hγ]
   have hsplit : exp (n * (binEntropy (w / n) / 2 - ksGamma (w / n))) =
-      √(exp (n * binEntropy (w / n))) * exp (-(n * ksGamma (w / n))) := by
-    rw [← exp_half, ← exp_add]; ring_nf
+      √(exp (n * binEntropy (w / n))) * exp (-(n * ksGamma (w / n))) := by real_log
   rw [hr, hsplit] at h
   have hsqn : √((n : ℝ) + 1) ≤ 2 * n := by
     rw [sqrt_le_left (mul_nonneg zero_le_two hnpos.le), sq, mul_mul_mul_comm]
@@ -447,19 +433,11 @@ private theorem threshold_le {n w y V : ℝ} (hn : 2 ≤ n) (hρ0 : 0 ≤ w / n)
   have hnpos : 0 < n := two_pos.trans_le hn
   have hT := ksTailExponent_le hρ0 hρ hy0 hy
   have hexp : exp (n * (ksTailExponent (w / n) y - binEntropy (w / n) / 2)) ≤
-      √(exp (n * binEntropy (w / n))) * exp (-(2 * log n)) := by
-    rw [← exp_half, ← exp_add]
-    refine exp_le_exp.2 ?_
-    have hwy' : n * (2 * (w / n) * y) = 2 * (w * y) := by field_simp
-    have hm := mul_le_mul_of_nonneg_left hT hnpos.le
-    rw [mul_sub, hwy'] at hm
-    linarith only [hm, hwy]
-  have hn2 : exp (-(2 * log n)) = (n ^ 2)⁻¹ := by
-    rw [← Nat.cast_two]; exact Real.exp_neg_natCast_mul_log 2 hnpos
+      √(exp (n * binEntropy (w / n))) * (n ^ 2)⁻¹ := by real_log [hT, hwy]
   have hsqn : √(n + 1) ≤ n := (sqrt_le_left hnpos.le).2 (by nlinarith only [hn])
   calc √V⁻¹ * exp (n * (ksTailExponent (w / n) y - binEntropy (w / n) / 2))
-      ≤ √V⁻¹ * (√(exp (n * binEntropy (w / n))) * (n ^ 2)⁻¹) := by
-        rw [← hn2]; exact mul_le_mul_of_nonneg_left hexp (sqrt_nonneg _)
+      ≤ √V⁻¹ * (√(exp (n * binEntropy (w / n))) * (n ^ 2)⁻¹) :=
+        mul_le_mul_of_nonneg_left hexp (sqrt_nonneg _)
     _ = √V⁻¹ * √(exp (n * binEntropy (w / n))) * (n ^ 2)⁻¹ := by ring
     _ ≤ n * (n ^ 2)⁻¹ := mul_le_mul_of_nonneg_right (hsq.trans hsqn) (inv_nonneg.2 (sq_nonneg n))
     _ = 1 / n := by field_simp

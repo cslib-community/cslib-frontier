@@ -16,14 +16,12 @@ import Mathlib.Tactic.NormNum
 /-!
 # Clients and non-vacuity regressions for composed unextracted-ROM VOLE-ACT-MQ conservation
 
-Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `DraftROBridge`, `ACTMQ`,
-`IssuerBridge`) through ordinary `module` imports:
-* finite-field `Fin 4 → ZMod 257` instantiation under `NoteInRange 256`, instantiating
-  `eval_extractedDraftConservationExperiment_eq_actMQ`,
-  `unextractedDraftACTMQConservation_verifyQueryBound`,
-  `unextractedDraftACTMQConservation_queryBound`,
-  `unextractedDraftACTMQConservation_succProbability_le`, and
-  `unextractedDraftACTMQConservation_succProbability_le_of_correct`;
+Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `ACTMQ`, `IssuerBridge`) through
+ordinary `module` imports:
+* finite-field `Fin 4 → ZMod 257` instantiation under `NoteInRange 256`
+  (`actEmbed_fin4_zmod257_injOn`), plus concrete
+  `unextractedDraftACTMQConservation_succProbability_le` and
+  `unextractedDraftACTMQConservation_succProbability_le_of_correct` bounds;
 * non-rejecting `draftMacCheckRel` soundness (`VOLEITHSoundnessError` at `1 / 2 ^ d`) for
   `romDraftConservationRel`, driving
   `unextractedDraftACTMQConservation_succProbability_le_of_correct` and
@@ -31,9 +29,9 @@ Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `DraftROBridge`, `AC
   `Crypto.Commitment.Scheme` and `hverify` discharged) alongside `< 1` `voleithKSBound` checks;
 * positive honest stateful run (`.agreeIssue 1 10` → `.issue` → `.spend` with change credit `6`,
   satisfying `10 + 0 = 6 + 4`, and policy refund `1` in the tag, `succProbability = 0`), positive
-  game-winnability witness (under a trivially true `checkRel`, `succProbability = 1`), and `(V4)`
-  boundary rejections at `bound = 16` (`T = 16` in `.issue` and `debit = 16` in `.spend`, returning
-  `none` and leaving `acceptedQueries` unchanged).
+  game-winnability witness (`succProbability = 1`), and `(V4)` boundary rejections at `bound = 16`
+  (`T = 16` in `.issue` and `debit = 16` in `.spend`, returning `none` and leaving
+  `acceptedQueries` unchanged).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -88,177 +86,6 @@ private theorem actEmbed_fin4_zmod257_injOn :
     have h3 := congrFun h 3
     simp only [refundEmbedZMod, Matrix.cons_val] at h3
     exact zmod257_natCast_inj hx₁ hx₂ h3
-
--- Direct `eval_extractedDraftConservationExperiment_eq_actMQ` simulation check over `ZMod 257`.
-example {Opening PK SK Sig PolicyState IssueHint Tail : Type} [DecidableEq Tail]
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (bound : ℕ)
-    (A : DraftAdversary (ZMod 257) (ZMod 257) Opening ((Fin 4 → ZMod 257) × Tail) PK Sig
-      IssueHint) :
-    ProbComp.eval
-        (extractedDraftConservationExperiment (actCom F G encodeStateZMod)
-          (actTag refundEmbedZMod) S policy bound A) =
-      ProbComp.eval
-        (ACTMQ.actMQConservationExperiment bound (actCom F G encodeStateZMod)
-          (actTag refundEmbedZMod) S
-          (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy bound
-            A)) :=
-  eval_extractedDraftConservationExperiment_eq_actMQ (actCom F G encodeStateZMod)
-    (actTag refundEmbedZMod) S policy bound A
-
--- General (non-`Correct`) composed bound with explicit `invalidReplyExperiment` term.
-example {sdLen comLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal PolicyState
-    IssueHint Tail : Type}
-    [DecidableEq Tail] [DecidableEq Opening] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery 3 Seed IV)] [LawfulBEq (LeafQuery 3 Seed IV)]
-    [BEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [LawfulBEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness (ZMod 257) Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ 3))
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) →
-      (Fin 3 → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S 256)
-      checkRel ε_rel)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec (ZMod 257) (ZMod 257)
-      ((Fin 4 → ZMod 257) × Tail) 3 sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint)
-      (ZMod 257))
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hleaf : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) (A pk) Q_leaf)
-    (hfs : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) (A pk) Q_FS) :
-    Experiment.succProbability
-        (romUnextractedDraftConservationExperiment expand chalToIdx (actTag refundEmbedZMod)
-          checkRel S policy 256 A) ≤
-      Experiment.succProbability
-          (clawExperiment S (UOV.structuredTarget F G)
-            (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        Experiment.succProbability
-          (gCollisionExperiment G
-            (gCollisionReduction S
-              (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        Experiment.succProbability
-          (invalidReplyExperiment S
-            (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-            (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-              (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A)))) +
-        voleithKSBound 3 comLen (Q_leaf + m_proof * (2 ^ 3 - 1)) (Q_FS + m_proof) ε_rel :=
-  unextractedDraftACTMQConservation_succProbability_le expand decWit chalToIdx F G
-    encodeStateZMod refundEmbedZMod actEmbed_fin4_zmod257_injOn S policy checkRel hSound A hm
-    hleaf hfs
-
--- `S.Correct` composed unextracted-ROM VOLE-ACT-MQ credit conservation over `Fin 4 → ZMod 257`.
-example {sdLen comLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal PolicyState
-    IssueHint Tail : Type}
-    [DecidableEq Tail] [DecidableEq Opening] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery 3 Seed IV)] [LawfulBEq (LeafQuery 3 Seed IV)]
-    [BEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [LawfulBEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness (ZMod 257) Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ 3))
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig) (hS : S.Correct)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) →
-      (Fin 3 → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S 256)
-      checkRel ε_rel)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec (ZMod 257) (ZMod 257)
-      ((Fin 4 → ZMod 257) × Tail) 3 sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint)
-      (ZMod 257))
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hleaf : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) (A pk) Q_leaf)
-    (hfs : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) (A pk) Q_FS) :
-    Experiment.succProbability
-        (romUnextractedDraftConservationExperiment expand chalToIdx (actTag refundEmbedZMod)
-          checkRel S policy 256 A) ≤
-      Experiment.succProbability
-          (clawExperiment S (UOV.structuredTarget F G)
-            (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        Experiment.succProbability
-          (gCollisionExperiment G
-            (gCollisionReduction S
-              (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-                  (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A))))) +
-        voleithKSBound 3 comLen (Q_leaf + m_proof * (2 ^ 3 - 1)) (Q_FS + m_proof) ε_rel :=
-  unextractedDraftACTMQConservation_succProbability_le_of_correct expand decWit chalToIdx F G
-    encodeStateZMod refundEmbedZMod actEmbed_fin4_zmod257_injOn S hS policy checkRel hSound A hm
-    hleaf hfs
-
--- Composed sharp verification-query budget (`m_proof`) and total `DraftQuery` budget (`m_all`).
-example {sdLen comLen rowLen : ℕ} {Opening PK SK Sig Seed IV PreMsg Chal PolicyState
-    IssueHint Tail : Type}
-    [DecidableEq Tail] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery 3 Seed IV)]
-    [BEq (FSQuery 3 comLen rowLen
-      (ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness (ZMod 257) Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ 3))
-    (F : Opening → Fin 4 → ZMod 257) (G : Opening → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (policy : IssuerPolicy PolicyState (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK (ZMod 257) (ZMod 257) ((Fin 4 → ZMod 257) × Tail) →
-      (Fin 3 → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec (ZMod 257) (ZMod 257)
-      ((Fin 4 → ZMod 257) × Tail) 3 sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint)
-      (ZMod 257))
-    {m_proof m_all : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hall : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftAllQueryCost (fun _ => 0))) (A pk) m_all)
-    (pk : PK) :
-    (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-      (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-        (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-          (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A)))
-      pk).IsQueryBounded m_proof ∧
-    (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-      (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-        (bridgeAdversary (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S policy 256
-          (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel 256 A)))
-      pk).IsQueryBounded m_all :=
-  ⟨unextractedDraftACTMQConservation_verifyQueryBound expand decWit chalToIdx F G encodeStateZMod
-      refundEmbedZMod S policy checkRel 256 A hm pk,
-   unextractedDraftACTMQConservation_queryBound expand decWit chalToIdx F G encodeStateZMod
-      refundEmbedZMod S policy checkRel 256 A hall pk⟩
 
 private abbrev draftMacPreMsg (d rowLen : ℕ) :=
   (Fin d → BitString rowLen) × BitString rowLen

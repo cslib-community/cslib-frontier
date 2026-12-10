@@ -175,8 +175,8 @@ private theorem firstKskBodyZero_encode (κ : ℕ) (ksks : ExpandKey 1 1 2 1)
     (sampleWord : List Bool) :
     firstKskBodyZero κ (encodeExpandAndSample ksks sampleWord) =
       pure ((((ksks.keys 0).entries 0).body.coeffs 0).val == 0) := by
-  simp only [firstKskBodyZero, encodeExpandAndSample, encodeExpandKey, BFV.encodeKSK,
-    BFV.encodeCiphertext, ModuleLWE.encodeSample, Decoder.decode_enc,
+  simp only [firstKskBodyZero, encodeExpandAndSample, encodeExpandKey, encodeKSK,
+    encodeCiphertext, ModuleLWE.encodeSample, Decoder.decode_enc,
     List.ofFn_succ, List.ofFn_zero, List.headD_cons]
   rfl
 
@@ -205,11 +205,11 @@ theorem not_circularSecure_zeroNoise :
           (PMF.pi q).bind (fun a => f (a 0)) = (q 0).bind f := by
         rw [← PMF.pi_map_eval q 0, PMF.bind_map]
         rfl
-      simp only [distinguishingGame_eq_bind, circularRealEnsemble, expandKSKLaw, BFV.polyLaw,
+      simp only [distinguishingGame_eq_bind, circularRealEnsemble, expandKSKLaw, polyLaw,
         zeroLaw, pmf_norm, firstKskBodyZero_encode, ProbComp.eval_pure, PMF.bind_const]
       rw [hbind_pi _ (fun k : KeySwitchKey (2 ^ 1) 2 1 =>
         PMF.pure ((((k.entries 0).body.coeffs 0).val == 0)))]
-      simp only [BFV.kskLaw, pmf_norm]
+      simp only [kskLaw, pmf_norm]
       rw [hbind_pi _ (fun p : Negacyclic (ZMod 2) (2 ^ 1) × Negacyclic (ZMod 2) (2 ^ 1) =>
         PMF.pure (((p.2.coeffs 0).val == 0)))]
       have hz : (Negacyclic.ofCoeffs ((0 : Fin 1 → Fin (2 ^ 1) → ZMod 2) 0) :

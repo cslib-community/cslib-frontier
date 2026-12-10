@@ -31,14 +31,13 @@ public import Mathlib.Data.Int.Basic
 public import Mathlib.Logic.Relation
 public import Mathlib.Order.Defs.LinearOrder
 public import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Multigraph Tutte polynomial, Crapo activity, Whitney NBC, Tutte flows, and Stanley reciprocity
@@ -1297,35 +1296,18 @@ theorem eq_tutteRecipeEval {R : Type*} [CommRing R] (α β x₀ y₀ : R)
       have hnuniv :=
         (edgeNullity_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
       rw [hLoop G e hloop, ih hcard' (deleteEdge G e), tutteRecipeEval, tutteRecipeEval,
-        tuttePoly_of_isLoop G hloop, hruniv, hnuniv, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-      conv_rhs => rw [Finset.sum_range_succ']
-      simp only [coeff_X_one_mul_single, ↓reduceIte, Int.cast_zero, zero_mul,
-        add_zero, Nat.succ_ne_zero, Nat.succ_sub_succ_eq_sub, Nat.sub_zero]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [pow_succ]; ring
+        tuttePoly_of_isLoop G hloop, hruniv, hnuniv]
+      conv_rhs => enter [2, i]; rw [Finset.sum_range_succ']
+      sum_ring [coeff_X_one_mul_single, ↓reduceIte, Int.cast_zero, zero_mul, Nat.succ_ne_zero,
+        Nat.succ_sub_succ_eq_sub, Nat.sub_zero, pow_succ]
     · by_cases hbr : IsBridge G e
       · have hruniv := edgeRank_deleteEdge_univ_of_isBridge G hbr
         have hnuniv := edgeNullity_deleteEdge_univ_of_isBridge G hbr
         rw [hBridge G e hbr, ih hcard' (deleteEdge G e), tutteRecipeEval, tutteRecipeEval,
-          tuttePoly_of_isBridge G hbr, hruniv, hnuniv, Finset.mul_sum]
+          tuttePoly_of_isBridge G hbr, hruniv, hnuniv]
         conv_rhs => rw [Finset.sum_range_succ']
-        have h0 : ∑ j ∈ range (edgeNullity (deleteEdge G e) univ + 1),
-            (((MvPolynomial.X 0 * tuttePoly (deleteEdge G e)).coeff
-                (Finsupp.single 0 0 + Finsupp.single 1 j) : ℤ) : R) *
-              x₀ ^ 0 * y₀ ^ j * α ^ (edgeNullity (deleteEdge G e) univ - j) *
-              β ^ (edgeRank (deleteEdge G e) univ + 1 - 0) = 0 := by
-          refine Finset.sum_eq_zero fun j _ => ?_
-          rw [coeff_X_zero_mul_single]
-          simp
-        rw [h0, add_zero]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [coeff_X_zero_mul_single, Nat.succ_ne_zero, ↓reduceIte,
-          Nat.succ_sub_succ_eq_sub, Nat.sub_zero]
-        rw [pow_succ]; ring
+        sum_ring [coeff_X_zero_mul_single, ↓reduceIte, Int.cast_zero, zero_mul, Nat.succ_ne_zero,
+          Nat.succ_sub_succ_eq_sub, Nat.sub_zero, pow_succ]
       · have hord : IsOrdinary G e := ⟨hloop, hbr⟩
         have hr_del := edgeRank_deleteEdge_univ_of_edgeConn G (by_contra hbr)
         have hn_del := edgeNullity_deleteEdge_univ_of_edgeConn G (by_contra hbr)
@@ -1402,12 +1384,7 @@ theorem eq_tutteRecipeEval {R : Type*} [CommRing R] (α β x₀ y₀ : R)
           have hsub : edgeRank (contractEdge G e) univ + 1 - i =
               (edgeRank (contractEdge G e) univ - i) + 1 := by omega
           rw [hsub, pow_succ]; ring
-        rw [hdel_eq, hcon_eq, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, Int.cast_add]
-        ring
+        sum_ring [hdel_eq, hcon_eq, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, Int.cast_add]
 
 /-- An edge subset `A` is an acyclic forest when its rank equals its cardinality. -/
 @[expose] def IsEdgeForest [Fintype V] [DecidableEq V]

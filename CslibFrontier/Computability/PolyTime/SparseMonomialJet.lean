@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 public import Mathlib.Algebra.Polynomial.Taylor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
@@ -24,7 +25,6 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -187,12 +187,9 @@ theorem polyNorm1_taylorShiftZJet_le (J : ℕ) (t : ℤ) (coeffs : List ℤ) :
 theorem length_encIntBin_mem_taylorShiftZJet_le {J : ℕ} {t : ℤ} {coeffs : List ℤ} {z : ℤ}
     (hz : z ∈ taylorShiftZJet J t coeffs) :
     (encIntBin z).length ≤ (polyNorm1 coeffs).size + coeffs.length * (t.natAbs + 1).size + 2 := by
-  have h1 : polyNorm1 coeffs ≤ 2 ^ (polyNorm1 coeffs).size := (Nat.lt_size_self _).le
-  have h2 : (t.natAbs + 1) ^ coeffs.length ≤ 2 ^ (coeffs.length * (t.natAbs + 1).size) :=
-    (Nat.pow_le_pow_left (Nat.lt_size_self _).le _).trans_eq (by rw [← pow_mul, mul_comm])
-  exact length_encIntBin_le_of_natAbs_le
-    (((natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_taylorShiftZJet_le J t coeffs)).trans
-      ((Nat.mul_le_mul h1 h2).trans_eq (pow_add _ _ _).symm))
+  refine length_encIntBin_le_of_natAbs_le ?_
+  have := (natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_taylorShiftZJet_le J t coeffs)
+  nat_log
 
 /-! ### 2. Affine-Taylor variable $z$-jet evaluation (`evalAffineInputZJet`) -/
 
@@ -791,12 +788,9 @@ theorem length_encIntBin_mem_evalClearedEquationJet_le {J k B₀ : ℕ} {dDen : 
     {eq : List (List ℕ)} (hdeg : ∀ mon ∈ eq, mon.length ≤ k)
     {z : ℤ} (hz : z ∈ evalClearedEquationJet J k dDen varJets eq) :
     (encIntBin z).length ≤ eq.length.size + k * B₀.size + 2 := by
-  have h1 : eq.length ≤ 2 ^ eq.length.size := (Nat.lt_size_self _).le
-  have h2 : B₀ ^ k ≤ 2 ^ (k * B₀.size) :=
-    (Nat.pow_le_pow_left (Nat.lt_size_self _).le k).trans_eq (by rw [← pow_mul, mul_comm])
-  exact length_encIntBin_le_of_natAbs_le
-    (((natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_evalClearedEquationJet_le hd hjets hdeg)).trans
-      ((Nat.mul_le_mul h1 h2).trans_eq (pow_add _ _ _).symm))
+  refine length_encIntBin_le_of_natAbs_le ?_
+  have := (natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_evalClearedEquationJet_le hd hjets hdeg)
+  nat_log
 
 /-! ### 4. Composite Stage-1 $\to$ Stage-2 parity-factor $z$-jet (`evalEquationParityFactorJet`) -/
 
@@ -929,8 +923,7 @@ variable {α : Type} {encIn : α ↪ List Bool}
 private lemma natAbs_succ_le_two_pow_encIntBin (t : ℤ) :
     t.natAbs + 1 ≤ 2 ^ (encIntBin t).length := by
   rw [length_encIntBin]
-  exact (Nat.succ_le_of_lt (Nat.lt_size_self t.natAbs)).trans
-    (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _))
+  nat_log
 
 private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (List ℤ)) (v : ℕ) :
     polyNorm1 (truncZJet J (varJets.getD v [])) ≤
