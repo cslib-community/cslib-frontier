@@ -6470,6 +6470,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
 public import CslibFrontier.Computability.Probabilistic.Vector
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ParameterExclusion
 public import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.LastBlockMask
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Cut
 public import CslibFrontier.Computability.PCP.Encoded.Power
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.FOTransform
