@@ -148,10 +148,6 @@ private theorem foldl_bitsOfNat (n : ℕ) :
 private def pushEncodedNat (r : ℕ) (stk : List BitStackSym) : List BitStackSym :=
   (bitsOfNat r).map some ++ (none :: stk)
 
-private theorem finRange_map_sum {N : ℕ} (f : Fin N → ℕ) :
-    ((List.finRange N).map f).sum = ∑ u : Fin N, f u := by
-  rw [← List.sum_toFinset f (List.nodup_finRange N), List.toFinset_finRange]
-
 end BitStack
 
 /-! ### Correctness, `HaltsIn`, and exact `countAccept` on fixed input `w` -/
@@ -565,12 +561,6 @@ private def dfsTime (bits : ℕ) : ℕ → ℕ
   | 0 => 0
   | L + 1 => (bits + 5) + 2 * dfsTime bits L + (bits + 5)
 
-private theorem dfsTime_mono (bits : ℕ) {a b : ℕ} (hab : a ≤ b) :
-    dfsTime bits a ≤ dfsTime bits b := by
-  induction hab with
-  | refl => exact le_rfl
-  | step _ ih => exact ih.trans (by simp only [dfsTime]; omega)
-
 private theorem dfsTime_le (bits L : ℕ) : dfsTime bits L ≤ 2 ^ (L + 1) * (2 * bits + 10) := by
   have haux : ∀ n, dfsTime bits n + (2 * bits + 10) ≤ 2 ^ n * (2 * bits + 10) := by
     intro n
@@ -627,14 +617,10 @@ private theorem dfs_lift {seed : ℕ} (hseed : seed < 2 ^ ℓ_w M cSpace At Dt w
       have hL0 : L = 0 := hL.symm.trans ((C_w_inNormalForm M cSpace At Dt w).layer_zero_of_leaf hk)
       subst hL0
       have hcur0 : cur.val = 0 := by
-        have hl0 : C.layer cur = 0 := hL
-        rw [← (balancedGateEquivFin _ _).apply_symm_apply cur] at hl0 ⊢
-        generalize (balancedGateEquivFin _ _).symm cur = bg at hl0 ⊢
-        simp only [C, balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex_layer,
-          balancedCircuit] at hl0
-        cases bg <;> simp only [BalancedGate.layer] at hl0
-        · exact balancedGateEquivFin_leafTrue _ _
-        all_goals omega
+        rw [hk] at hgk
+        dsimp only [gateKindTag] at hgk
+        split_ifs at hgk
+        assumption
       have huniq : (Finset.univ : Finset (ProofTree C cur)) = {ProofTree.leaf hk} := by
         ext t
         simp only [Finset.mem_univ, Finset.mem_singleton, true_iff]
@@ -845,12 +831,6 @@ private theorem dfs_lift {seed : ℕ} (hseed : seed < 2 ^ ℓ_w M cSpace At Dt w
 
 /-! ### Double-counting OR-gate scan correctness (`scanOr_exact`) -/
 
-theorem list_drop_finRange_eq {N k : ℕ} (hk : k < N) :
-    (List.finRange N).drop k = ⟨k, hk⟩ :: (List.finRange N).drop (k + 1) := by
-  have hlen : k < (List.finRange N).length := by simpa using hk
-  rw [List.drop_eq_getElem_cons hlen]
-  simp
-
 private noncomputable abbrev scanOneCandTime (M : AuxPDA k Bool StackSym State)
     (cSpace At Dt : ℕ) (w : List Bool) : ℕ :=
   dfsTime (cfg_w M cSpace At Dt w).gateBits (2 * R_w At Dt w + 3) + 6
@@ -916,10 +896,10 @@ private theorem scanGate_lift {seed m : ℕ} (hseed : seed < 2 ^ ℓ_w M cSpace 
     have htake : (List.finRange (N_w M cSpace At Dt w)).take (N_w M cSpace At Dt w) =
         List.finRange (N_w M cSpace At Dt w) := List.take_of_length_le (by simp)
     have hτCount : st.scan.seenCount = (τ.summary C wt).count := by
-      rw [hSC, htake, finRange_map_sum]
+      rw [hSC, htake, ← Fin.sum_univ_def]
       simp only [ScanLayerTranscript.summary, Finset.card_filter, τ]
     have hτSum : st.scan.seenSum = (τ.summary C wt).sum := by
-      rw [hSS, htake, finRange_map_sum]
+      rw [hSS, htake, ← Fin.sum_univ_def]
       unfold ScanLayerTranscript.summary
       dsimp only [τ]
       refine Finset.sum_congr rfl fun u _ => ?_
@@ -1186,7 +1166,9 @@ private theorem scanGate_lift {seed m : ℕ} (hseed : seed < 2 ^ ℓ_w M cSpace 
         (by simp [CountingStackMachine.stepState, mach, scanMachine, scanNextPhase, stBr, stDfs,
           hU]) rfl
         (hdfs.mono (Nat.add_le_add_right
-          (dfsTime_mono _ (b := 2 * R_w At Dt w + 3) (by omega)) T_afterDfs))
+          (monotone_nat_of_le_succ (fun _ => by simp only [dfsTime]; omega)
+            (b := 2 * R_w At Dt w + 3) (by omega))
+          T_afterDfs))
       have hstepAll := scan_det_le M cSpace targetAccept w hnd (st' := stBr)
         (t' := (d + 1) * scanOneCandTime M cSpace At Dt w + 2 + T_ret)
         (by simp [CountingStackMachine.stepState, mach, scanMachine, scanNextPhase, hph,
@@ -1574,11 +1556,11 @@ private theorem buildNextSweep_lift {seed m : ℕ} (hseed : seed < 2 ^ ℓ_w M c
         List.finRange (N_w M cSpace At Dt w) := List.take_of_length_le (by simp)
     have h2m : 2 * (m + 1) + 1 = 2 * m + 3 := by omega
     have hNC_eq : st.outer.nextCount = (C.layerSummary wt (m + 1)).count := by
-      rw [hNC, htake, finRange_map_sum]
+      rw [hNC, htake, ← Fin.sum_univ_def]
       unfold LayeredSemiUnboundedCircuit.layerSummary LayeredSemiUnboundedCircuit.trueAndGatesAt
       simp only [Finset.card_filter, h2m, C]
     have hNS_eq : st.outer.nextSum = (C.layerSummary wt (m + 1)).sum := by
-      rw [hNS, htake, finRange_map_sum]
+      rw [hNS, htake, ← Fin.sum_univ_def]
       unfold LayeredSemiUnboundedCircuit.layerSummary
       simp only [h2m, C, wt]
     have hnd : st.phase ≠ .haltReject ∧ st.phase ≠ .haltDone ∧ st.phase ≠ .scanBranch ∧

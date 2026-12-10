@@ -99,28 +99,22 @@ theorem balancedGateCount_eq_bOffOutput_succ (S R : ℕ) :
 /-- Gate index of `.orQ r u v x y`. -/
 @[expose] def encOrQ (S R r u v x y : ℕ) : ℕ := bOffOrQ S R + bS4 S * r + pack4 S u v x y
 
-private lemma mul_add_lt_mul {m r n p : ℕ} (hr : r < n) (hp : p < m) :
-    m * r + p < n * m := by
-  calc m * r + p < m * r + m := Nat.add_lt_add_left hp _
-    _ = (r + 1) * m := by ring
-    _ ≤ n * m := Nat.mul_le_mul_right m hr
-
 private lemma pack2_lt {S u v : ℕ} (hu : u < S) (hv : v < S) : pack2 S u v < bS2 S :=
-  mul_add_lt_mul hu hv
+  Nat.mul_add_lt_mul_of_lt_of_lt hu hv
 
 private lemma pack4_lt {S u v x y : ℕ} (hu : u < S) (hv : v < S) (hx : x < S) (hy : y < S) :
     pack4 S u v x y < bS4 S :=
-  mul_add_lt_mul (pack2_lt hu hv) (pack2_lt hx hy)
+  Nat.mul_add_lt_mul_of_lt_of_lt (pack2_lt hu hv) (pack2_lt hx hy)
 
 private lemma pack5_lt {S u w v x y : ℕ}
     (hu : u < S) (hw : w < S) (hv : v < S) (hx : x < S) (hy : y < S) :
     pack5 S u w v x y < bS5 S :=
-  mul_add_lt_mul (pack4_lt hu hw hv hx) hy
+  Nat.mul_add_lt_mul_of_lt_of_lt (pack4_lt hu hw hv hx) hy
 
 private lemma pack6_lt {S u v a b x y : ℕ}
     (hu : u < S) (hv : v < S) (ha : a < S) (hb : b < S) (hx : x < S) (hy : y < S) :
     pack6 S u v a b x y < bS6 S :=
-  mul_add_lt_mul (pack4_lt hu hv ha hb) (pack2_lt hx hy)
+  Nat.mul_add_lt_mul_of_lt_of_lt (pack4_lt hu hv ha hb) (pack2_lt hx hy)
 
 private lemma div_pack_eq {m r p : ℕ} (hp : p < m) : (m * r + p) / m = r := by
   rw [Nat.mul_add_div (Nat.zero_lt_of_lt hp), Nat.div_eq_of_lt hp, add_zero]
@@ -434,12 +428,8 @@ private lemma unpack6_mod {S u v a b x y : ℕ} (hx : x < S) (hy : y < S) :
 
 private lemma pack2_eq_iff {S : ℕ} {u₁ v₁ u₂ v₂ : Fin S} :
     pack2 S u₁.val v₁.val = pack2 S u₂.val v₂.val ↔ u₁ = u₂ ∧ v₁ = v₂ := by
-  constructor
-  · intro h
-    refine ⟨Fin.ext ?_, Fin.ext ?_⟩
-    · have := congrArg (· / S) h; rwa [unpack2_div v₁.isLt, unpack2_div v₂.isLt] at this
-    · have := congrArg (· % S) h; rwa [unpack2_mod v₁.isLt, unpack2_mod v₂.isLt] at this
-  · rintro ⟨rfl, rfl⟩; rfl
+  simpa [pack2, Fin.ext_iff, finProdFinEquiv, Nat.add_comm] using
+    finProdFinEquiv.apply_eq_iff_eq (x := (u₁, v₁)) (y := (u₂, v₂))
 
 theorem balancedGateEquivFin_bounds (S R : ℕ) (g : BalancedGate (Fin S) R) :
     match g with
@@ -470,22 +460,23 @@ theorem balancedGateEquivFin_bounds (S R : ℕ) (g : BalancedGate (Fin S) R) :
   cases g with
   | leafTrue | andTrue | output => exact balancedGateEquivFin_val S R _
   | orP r u v =>
-    have h := mul_add_lt_mul r.isLt (pack2_lt u.isLt v.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack2_lt u.isLt v.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold encOrP bOffOrQ bOffOrP; omega
   | orQ r u v x y =>
-    have h := mul_add_lt_mul r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold encOrQ bOffAndPPlug; omega
   | andPPlug r u v x y =>
-    have h := mul_add_lt_mul r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndQComp; omega
   | andQComp r u v a b x y =>
-    have h := mul_add_lt_mul r.isLt (pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt
+      (pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndQLeft; omega
   | andQLeft r u w v x y =>
-    have h := mul_add_lt_mul r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndQRight; omega
   | andQRight r u w v x y =>
-    have h := mul_add_lt_mul r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndAccept; omega
   | andAccept v =>
     have h := v.isLt
