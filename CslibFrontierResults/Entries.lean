@@ -12530,16 +12530,15 @@ register_result "micciancio-regev-smoothing-parameter-dual-minimum" where
       locator := "December 27, 2005 author's copy, Section 3, pp. 10–11; Definition 3.1, p. 10" }
   ]
   theorems := [ZLattice.smoothingParameter_le_sqrt_div_minimum_dual]
-  scope := "For any full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E, η_{2^{-n}}(L) ≤ √n / λ₁(L*), where \
-    ZLattice.smoothingParameter L ε is the infimum of s > 0 with nonzero reciprocal-width dual \
-    Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is ZLattice.minimum of the dual lattice \
-    LinearMap.BilinForm.dualSubmodule (innerₗ E) L. Holds uniformly in all dimensions including \
-    n = 0 (where both sides are 0) and requires no MeasurableSpace instance on E; the proof \
-    applies the doubled-width centered discrete-Gaussian tail bound on L* rather than \
-    Banaszczyk's Lemma 1.5(i) directly. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #6844 against the December 27, 2005 author's copy, \
-    pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
+  scope := "For any full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1), \
+    η_{2^{-n}}(L) ≤ √n / λ₁(L*), where ZLattice.smoothingParameter L ε is the infimum of s > 0 \
+    with nonzero reciprocal-width dual Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is \
+    ZLattice.minimum of the dual lattice LinearMap.BilinForm.dualSubmodule (innerₗ E) L. \
+    Requires no MeasurableSpace instance on E; the proof applies the doubled-width centered \
+    discrete-Gaussian tail bound on L* rather than Banaszczyk's Lemma 1.5(i) directly. Source \
+    check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6844 against the December \
+    27, 2005 author's copy, pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
 
 register_result "micciancio-regev-shifted-gaussian-mass-le-zero" where
   title := "Shifted lattice Gaussian mass is maximized at the origin"
@@ -12565,8 +12564,8 @@ register_result "micciancio-regev-smoothing-parameter-lambda-n" where
   theorems := [
     ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
   ]
-  scope := "For every full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E (including n = 0) and every ε > 0, \
+  scope := "For every full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1) and every ε > 0, \
     ZLattice.smoothingParameter L ε ≤ √(ln(2n(1 + 1/ε)) / π) · λ_n(L). Requires no \
     MeasurableSpace E hypothesis. The asymptotic ω(log n) / negligible-ε remark of Lemma 3.3 is \
     not formalized here."

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorForestInvariant
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorSetup
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingSetup
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Frame
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
 
 /-!

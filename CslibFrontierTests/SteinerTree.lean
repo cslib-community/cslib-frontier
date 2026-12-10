@@ -293,15 +293,55 @@ example {R : List (VCVertex (⊤ : SimpleGraph (Fin 3)))}
     obtain ⟨E, hE, hcard⟩ := hyes
     have h1 := graphSteinerOpt_le (w := fun _ => 1) hE
     rw [Finset.sum_const, smul_eq_mul, mul_one] at h1
-    exact h1.trans hcard
-  have hgt4 :
-      ¬ graphSteinerOpt (fun _ => 1) (vcReductionGraph (⊤ : SimpleGraph (Fin 3))) R ≤ 4 := by
-    intro h4
-    obtain ⟨E, hE, hsum⟩ :=
-      exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
-        (fun u v => (vcReductionGraph_preconnected (⊤ : SimpleGraph (Fin 3)) u v).some) R
-    have : E.card = ∑ _e ∈ E, 1 := by simp
-    exact hno ⟨E, hE, by omega⟩
-  omega
+    exact h1.trans (by exact_mod_cast hcard)
+  obtain ⟨E, hE, hsum⟩ :=
+    exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
+      (let ⟨E₀, hE₀, _⟩ := hyes; ⟨E₀, hE₀⟩)
+  have hge5 : 5 ≤ E.sum (fun _ => 1) := by
+    by_contra hlt
+    have hcard : E.card ≤ 4 := by
+      have : E.card = ∑ _e ∈ E, 1 := by simp
+      omega
+    exact hno ⟨E, hE, hcard⟩
+  exact le_antisymm hle5 (hsum ▸ by exact_mod_cast hge5)
+
+/-- Disconnected-graph boundary witnesses (#12393): on an isolated vertex `2` in a 3-vertex graph
+with a single weight-`5` edge `0 - 1`, `metricCompletion` evaluates to `⊤` for unreachable pairs
+(preserving the triangle inequality `5 ≤ ⊤ + ⊤`) and `graphSteinerOpt` evaluates to `⊤` on an
+infeasible disconnected terminal pair rather than returning `0`. -/
+example :
+    let G : SimpleGraph (Fin 3) := fromEdgeSet {s((0 : Fin 3), (1 : Fin 3))}
+    metricCompletion (fun _ => 5) G 0 2 = ⊤ ∧
+    metricCompletion (fun _ => 5) G 2 1 = ⊤ ∧
+    graphSteinerOpt (fun _ => 1) (⊥ : SimpleGraph (Fin 2)) [0, 1] = ⊤ := by
+  intro G
+  have hisol : ∀ {u v : Fin 3}, G.Walk u v → (u = 2 ↔ v = 2) := by
+    intro u v p
+    induction p with
+    | nil => rfl
+    | @cons a b _ hadj _ ih =>
+      rw [fromEdgeSet_adj, Set.mem_singleton_iff, Sym2.eq_iff] at hadj
+      rcases hadj.1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simpa using ih
+  have hno02 : ¬ G.Reachable 0 2 := fun ⟨p⟩ => by
+    have := (hisol p).mpr rfl
+    omega
+  have hno21 : ¬ G.Reachable 2 1 := fun ⟨p⟩ => by
+    have := (hisol p).mp rfl
+    omega
+  have hnoSteiner : ¬ ∃ F : Finset (Sym2 (Fin 2)),
+      IsSteinerSubgraph (⊥ : SimpleGraph (Fin 2)) [0, 1] F := by
+    rintro ⟨F, hsub, hconn⟩
+    have hFempty : F = ∅ := by
+      ext e
+      simp only [Finset.notMem_empty, iff_false]
+      intro he
+      exact absurd (hsub (Finset.mem_coe.mpr he)) (by simp)
+    obtain ⟨p⟩ := hconn 0 (by simp) 1 (by simp)
+    cases p with
+    | cons hadj _ =>
+      rw [hFempty, Finset.coe_empty, fromEdgeSet_adj] at hadj
+      exact hadj.1
+  exact ⟨metricCompletion_eq_top_iff.mpr hno02, metricCompletion_eq_top_iff.mpr hno21,
+    graphSteinerOpt_eq_top_iff.mpr hnoSteiner⟩
 
 end CslibFrontierTests.SteinerTree

@@ -9,12 +9,8 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Cell
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Count
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Fill
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.ExecuteAt
-meta import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.ExecuteAt
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 meta import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Weight
 import Mathlib.Tactic.IntervalCases
 
 /-!

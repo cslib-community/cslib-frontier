@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -43,8 +42,7 @@ namespace CslibFrontierTests.Crypto.ComputationalCBCMAC
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
-  nonemptyBlockWordValid_spec
-  computableInPolyTime_boundedBlockWordValid)
+  nonemptyBlockWordValid_spec)
 open scoped NNReal
 
 /-! ### 1. Concrete Word-Level Evaluations and Model Boundaries -/
@@ -514,41 +512,23 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   have hsuf := hF.macSufCmaOn_lengthPrependedCbcMac hL
   exact ⟨hF.prfOn_lengthPrependedCbcMac hL, hsuf, (macSufCmaOn_iff_macEufCmaOn _ _).mp hsuf⟩
 
--- The generic prefix-free composition accepts an empty input at positive block width.
-private def positivePrependValid (n : ℕ) (word : List Bool) : Bool :=
-  decide (0 < n) && boundedBlockWordValid id id n word
-
-example : positivePrependValid 2 [] = true ∧ positivePrependValid 0 [] = false := by decide
+-- The length prefix handles empty messages at positive width, including cap zero.
+example :
+    PRF.positiveBlockDomain id (boundedBlockWordValid id id) 0 [] = false ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 0)) 2 [] = true ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 0)) 2 [false, false] = false ∧
+    PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 2)) 1 [false, false] = true := by
+  decide
 
 example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
-    PseudorandomFunctionOn positivePrependValid id (lengthPrependedCbcMacFamily F) ∧
+    PseudorandomFunctionOn (PRF.positiveBlockDomain id (boundedBlockWordValid id (fun _ => 2))) id
+      (lengthPrependedCbcMacFamily F) ∧
     (lengthPrependedCbcMacFamily F [false, true] []).length = 2 := by
-  have hBlock := hF.prefixFreePRF_cbcMac (ℓ := fun n => n + 1) (by polytime)
-  have hDomain : ComputableInPolyTime (fun p => positivePrependValid p.1 p.2)
-      (encProd encUnary encBits) encBool := by
-    have hBounded := computableInPolyTime_boundedBlockWordValid
-      ComputableInPolyTime.id' ComputableInPolyTime.id'
-    polytime [positivePrependValid]
-  have hEncode : ComputableInPolyTime (fun p : ℕ × List Bool => prependLengthWord p.1 p.2)
-      (encProd encUnary encBits) encBits := by polytime [prependLengthWord]
-  have hTarget n word (hw : positivePrependValid n word = true) :
-      nonemptyBlockWordValid id (fun n => n + 1) n (prependLengthWord n word) = true := by
-    obtain ⟨hn, hv⟩ := Bool.and_eq_true_iff.mp hw
-    exact (nonemptyBlockWordValid_prependLengthWord_eq (width := id) (cap := id) (n := n)
-      (of_decide_eq_true hn) word).trans hv
-  have hPrefix n : PRF.IsPrefixFreeEncoding
-      (fun word : {w // positivePrependValid n w = true} => prependLengthWord n word.val) := by
-    refine PRF.IsPrefixFreeEncoding.iff_forall_prefix.mpr ⟨?_, ?_⟩
-    · intro word hnil
-      have hlen := congrArg List.length hnil
-      simp only [prependLengthWord, List.length_append, BitString.length_lowBits,
-        List.length_nil] at hlen
-      have hn : 0 < n := of_decide_eq_true (Bool.and_eq_true_iff.mp word.property).1
-      omega
-    · intro x y hpre
-      exact Subtype.ext (eq_of_prependLengthWord_prefix (width := id) (n := n) Nat.lt_two_pow_self
-        (Bool.and_eq_true_iff.mp y.property).2 hpre)
-  have hPRF := hBlock.precompose_prefixFreeEncoding hDomain hEncode hTarget hPrefix
+  have hBlock := hF.prefixFreePRF_cbcMac (ℓ := fun _ => 2 + 1) (by polytime)
+  have hcap : ∀ᶠ n in Filter.atTop, 0 < id n → 2 < 2 ^ id n :=
+    (Filter.eventually_ge_atTop 2).mono fun n hn _ =>
+      hn.trans_lt Nat.lt_two_pow_self
+  have hPRF := hBlock.precompose_prependLengthWord .id' hcap
   exact ⟨hPRF, hPRF.length_eq [false, true] [] (by decide)⟩
 
 -- A bitwise client specializes the generalized block guard to the CBC-MAC guard and
