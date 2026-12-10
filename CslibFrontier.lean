@@ -2078,7 +2078,6 @@ public import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Circuit.Rational.CyclotomicGrid
 public import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
-public import CslibFrontier.Foundations.Data.Nat.Choose.RealBounds
 public import CslibFrontier.Probability.LocalitySensitiveHash.LowerBound
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Initial
 public import CslibFrontier.Algorithms.WordRAM.SuffixArray
