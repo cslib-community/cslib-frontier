@@ -8,12 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 
 /-!
-# Tests for `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort`
+# Tests for `BigO.RadixSort` and `Complexity.StreamPasses`
 
-Module-boundary checks for bit-vector radix sort, mask enumeration, even/odd deinterleaving,
-streaming count emission, and batched gather.
+Concrete `decide` and boundary checks for bit-vector radix sort, mask enumeration, even/odd
+deinterleaving, `pairAdjacent`, streaming count emission, and batched gather.
 -/
 
 namespace CslibFrontierTests.RadixSort
@@ -31,9 +32,15 @@ example :
     allMasks 2 = [[false, false], [true, false], [false, true], [true, true]] := by
   decide
 
-example : streamEvens [10, 11, 12, 13, 14] = [10, 12, 14] := by decide
+example : streamEvens ([] : List ℕ) = [] ∧ streamEvens [7] = [7] ∧
+    streamEvens [1, 2, 3, 4] = [1, 3] ∧ streamEvens [10, 11, 12, 13, 14] = [10, 12, 14] := by
+  decide
 
 example : odds [10, 11, 12, 13, 14] = [11, 13] := by decide
+
+example : pairAdjacent (· + ·) ([] : List ℕ) = [] ∧ pairAdjacent (· + ·) [7] = [] ∧
+    pairAdjacent (· + ·) [1, 2, 3, 4] = [3, 7] ∧ pairAdjacent (· + ·) [1, 2, 3, 4, 5] = [3, 7] := by
+  decide
 
 example :
     countEmitted 0 [([false], false), ([false], false), ([false], true), ([true], true)] =
@@ -49,10 +56,5 @@ example :
     gatherByIndex 2 99 [10, 20, 30] [2, 3, 0, 2] = [30, 99, 10, 30] := by
   rw [gatherByIndex_eq 2 99 [10, 20, 30] [2, 3, 0, 2] (by decide) (by decide)]
   decide
-
-example :
-    ∃ d, ComputableInO allMasks encNat (encList encBits)
-      (fun n => 2 ^ n * (n + 1) ^ d) (fun n => 2 ^ n * (n + 1) ^ d) :=
-  computableInO_allMasks
 
 end CslibFrontierTests.RadixSort

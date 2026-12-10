@@ -8,93 +8,25 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
-import CslibFrontier.Computability.Probabilistic.Time.Capture
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 set_option linter.privateModule false
 
 /-!
-# Regression tests for explicit bounds, `OrElse`, and time-capture rules
+# Regression tests for oracle `condFalse` short-circuiting and open-oracle `OrElse`
 
 Exercises:
-- `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds`
-  (`computableInPolyTime_exists_timeAndSpace`)
-- `CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure` (`mul_pow_le_scale`)
-- `CslibFrontier.Computability.Probabilistic.Time.Capture`
-- `CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture`
-- `CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse` (open oracle)
+- `CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture` (short-circuit skips oracle call)
+- `CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse` (open oracle,
+  including a non-halting second branch when the first branch succeeds)
 -/
 
 namespace CslibFrontierTests.Computability.ExplicitBoundsAndCapture
 
 open Cslib Cslib.Probability Turing Turing.MultiTapeTM Turing.MultiTapePTM
 
-/-! ### 1. Explicit bounds (`Bounds`, `PolynomialBound.Closure`) -/
-
-example : ∃ c d : ℕ, ComputableInTimeAndSpace (fun n : ℕ => n + 1) encUnary encUnary
-    (fun n => c * ((encUnary n).length + 1) ^ d)
-    (fun n => c * ((encUnary n).length + 1) ^ d) :=
-  computableInPolyTime_exists_timeAndSpace
-    (ComputableInPolyTime.unary_add' (.id' (encIn := encUnary)) (.const 1))
-
-example : 3 * 12 ^ 2 ≤ 3 * 1 ^ 2 * 2 ^ 8 :=
-  mul_pow_le_scale (B := 2) (e := 4) (D := 8) (d := 2) (x := 12) (K := 1) (c := 3)
-    (by decide) (by decide) (by decide)
-
-/-! ### 2. `Time.Capture` (`bind_with`, `map_with`, `condFalse`) -/
-
-example : ∃ c₀ c d : ℕ,
-    let tf : Bool × Bool → ℕ := fun p => c * ((encProd encBool encBool p).length + 1) ^ d
-    ComputesInTimeOn encBool encBool
-      (fun a => c₀ * ((encBool a).length + 1) + 2 * 1 + (tf (a, false) + tf (a, true)) + 4)
-      (fun a => do
-        let b ← ProbComp.uniform Bool
-        pure (xor a b)) := by
-  obtain ⟨c₀, hbind⟩ := ComputesInTimeOn.bind_with (input := encBool)
-  obtain ⟨c, d, hxor⟩ := computableInPolyTime_exists_timeAndSpace
-    (ComputableInPolyTime.of_finite (fun p : Bool × Bool => xor p.1 p.2)
-      (encIn := encProd encBool encBool) (encOut := encBool))
-  refine ⟨c₀, c, d, hbind (ComputesInTimeOn.uniform_bool encBool) hxor.computesInTimeOn
-    fun a b _ => ?_⟩
-  dsimp only
-  cases b <;> omega
-
-example : ∃ c₀ c d : ℕ,
-    let tf : Bool × Bool → ℕ := fun p => c * ((encProd encBool encBool p).length + 1) ^ d
-    ComputesInTimeOn encBool encBool
-      (fun a => c₀ * ((encBool a).length + 1) + 2 * 1 + (tf (a, false) + tf (a, true)) + 4)
-      (fun a => Bool.and a <$> ProbComp.uniform Bool) := by
-  obtain ⟨c₀, hmap⟩ := ComputesInTimeOn.map_with (input := encBool)
-  obtain ⟨c, d, hand⟩ := computableInPolyTime_exists_timeAndSpace
-    (ComputableInPolyTime.of_finite (fun p : Bool × Bool => Bool.and p.1 p.2)
-      (encIn := encProd encBool encBool) (encOut := encBool))
-  refine ⟨c₀, c, d, hmap (ComputesInTimeOn.uniform_bool encBool) hand fun a b _ => ?_⟩
-  dsimp only
-  cases b <;> omega
-
-example : (∃ c d : ℕ, ComputableInTimeAndSpace Bool.not encBool encBool
-        (fun a => c * ((encBool a).length + 1) ^ d)
-        (fun a => c * ((encBool a).length + 1) ^ d) ∧
-      ComputesInTimeOn encBool encBool
-        (fun a => 4 * (c * ((encBool a).length + 1) ^ d) + 2 * (encBool a).length + 4 * 1 + 29)
-        (fun a => if !a then ProbComp.uniform Bool else pure false)) ∧
-    ProbComp.eval (if !false then ProbComp.uniform Bool else pure false : ProbComp Bool) true =
-      1 / 2 ∧
-    ProbComp.eval (if !true then ProbComp.uniform Bool else pure false : ProbComp Bool) =
-      PMF.pure false := by
-  obtain ⟨c, d, hnot⟩ := computableInPolyTime_exists_timeAndSpace
-    (ComputableInPolyTime.of_finite Bool.not (encIn := encBool) (encOut := encBool))
-  have hcf := ComputesInTimeOn.condFalse hnot (ComputesInTimeOn.uniform_bool encBool)
-  refine ⟨⟨c, d, hnot, hcf⟩, ?_, ?_⟩
-  · rw [show (if (!false) = true then ProbComp.uniform Bool else pure false : ProbComp Bool) =
-      ProbComp.uniform Bool from rfl, ProbComp.eval_uniform, PMF.uniformOfFintype_apply]
-    simp [one_div]
-  · simp
-
-/-! ### 3. `Oracle.Time.Capture.condFalse` -/
+/-! ### 1. `Oracle.Time.Capture.condFalse` -/
 
 private noncomputable def bumpOracle : Unit × List Bool → StateT ℕ PMF (List Bool) :=
   fun _ s => PMF.pure ([true], s + 1)

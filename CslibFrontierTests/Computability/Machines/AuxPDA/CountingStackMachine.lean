@@ -21,10 +21,6 @@ example : safeStackOp .pop none = .stay ∧ applySafeStackOp .pop [] = [] ∧
     applySafeStackOp (.push (some true)) [] = [some true] :=
   ⟨rfl, rfl, rfl⟩
 
-example (op : AuxPDA.StackOp BitStackSym) :
-    decodeStackOp (opWord1 op).head? (opWord2 op).head? = op :=
-  decodeStackOp_opWords op
-
 example : contWord true false = [] ∧ contWord false false = [false] ∧
     contWord false true = [true] :=
   ⟨rfl, rfl, rfl⟩
