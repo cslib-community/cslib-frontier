@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Bucket-Level Dictionary Lookup and Insertion (`query`, `insert`) in `Memory.Prog`
@@ -614,9 +615,7 @@ private theorem insertNewProg_bucket_spec
   simp only [← hgm_pr, ← hq_pr,
     ← hv_pr] at hslot₁ htot₁ hbc_b₁ hbc_o₁ hq_new₁ hv_new₁ hold₁ hcost_pb
   exact ⟨hf_pr.trans hf_pb,
-    fun a ha => (hout_pr a fun ⟨h1, h2⟩ => ha
-      ⟨(Nat.add_le_add_left ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)) base).trans h1,
-        h2.trans_le (Nat.add_le_add_left (Nat.le_add_right _ _) base)⟩).trans (hout_pb a ha),
+    fun a ha => (hout_pr a (by wram_omega [ha])).trans (hout_pb a ha),
     ⟨L', bucketStateInv_pushBack hinv hb hm_eq habs hslot₁ hchains' hbc_b₁ hbc_o₁
       hq_new₁ hv_new₁ hold₁ hmem'⟩,
     htot₁, by dsimp only [gm', gm₀] at hcost_in hcost_pb ⊢; omega⟩
@@ -653,7 +652,7 @@ theorem insertBodyProg_bucket_spec {U V w₀ n_max h_space w base b q_target v_n
     searchBucketProg_bucket_spec hinv henv hb hm_eq hm_lt (q_target := q_target)
   dsimp only [s', gm', gm₀, d] at *
   simp only [insertBodyProg, insertBodyGenProg, searchBucketGenProg_mk, writeValGenProg_mk,
-    insertNewGenProg_mk, nestedCallBase, insertArgQuery, insertArgVal, insertArgMicro, pure_bind]
+    insertNewGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, memoryCost_bind_of_clientState_eq hsb_st, hsb_st]
   by_cases hex : ∃ j < bCount n_max (gmAt base U V w₀ n_max h_space s.mem) b,
       quotAt base U w₀ n_max h_space s.mem
@@ -665,17 +664,14 @@ theorem insertBodyProg_bucket_spec {U V w₀ n_max h_space w base b q_target v_n
     obtain ⟨hf_w, hout_w, hq_w, hv_w, hlm_w, hgm_w⟩ := writeValProg_effect
       (U := U) (base := base) (h_space := h_space) hw hphys_lt hv_lt s
     rw [ite_eq_left hf1, ite_eq_left hsome, memoryCost_writeValProg, hgm_w]
-    exact ⟨hf_w, fun a ha => hout_w a fun ⟨h1, h2⟩ => ha
-      ⟨(Nat.add_le_add_left (Nat.le_add_right _ _) base).trans h1,
-        h2.trans_le (Nat.add_le_add_left ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-          base)⟩,
+    exact ⟨hf_w, fun a ha => hout_w a (by wram_omega [ha]),
       ⟨L, bucketStateInv_updateVal hinv hb hj_lt hq_match hgm_w hlm_w hq_w (hphys_eq ▸ hv_w)⟩,
-      rfl, by linarith [hsb_cost]⟩
+      rfl, by omega⟩
   · rw [ite_eq_right hex] at hres
     have hnot_some : ¬(B b q_target).isSome := mt (hinv.hmap_dom b hb q_target).mp hex
     obtain ⟨hf_n, hout_n, hinv_n, htot_n, hcost_n⟩ := insertNewProg_bucket_spec hw hinv hb hm_eq
       hm_lt hq_lt hv_lt (hcap.resolve_left hnot_some) hex
-    simp only [hres, Nat.zero_ne_one, ↓reduceIte, hnot_some]
-    exact ⟨hf_n, hout_n, hinv_n, htot_n, by linarith [hsb_cost, hcost_n]⟩
+    simp only [insertArgQuery, insertArgMicro, hres, Nat.zero_ne_one, ↓reduceIte, hnot_some]
+    exact ⟨hf_n, hout_n, hinv_n, htot_n, by omega⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct
