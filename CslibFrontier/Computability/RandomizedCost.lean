@@ -43,9 +43,9 @@ This module provides that model-independent library infrastructure once (backgro
   `ε ≤ 1 / 2` to `(4 ε (1 - ε)) ^ r` at `2 r` times the cost (`Solves.amplify`,
   `ecomplexity_le_two_mul_mul`).
 * **Finitely supported mixtures (`StdSimplex`):** `C.simplexComplexity` and
-  `C.simplexDistributionalComplexity` package `ℕ`-valued worst-case complexity over
-  `Convexity.StdSimplex` together with attainment and minimax equality
-  (`simplexComplexity_eq_iSup_simplexDistributionalComplexity`,
+  `C.simplexDistributionalComplexity` package `ℕ∞`-valued worst-case complexity over
+  `Convexity.StdSimplex` (returning `⊤` on infeasible instances) together with attainment and
+  minimax equality (`simplexComplexity_eq_iSup_simplexDistributionalComplexity`,
   `exists_simplexDistributionalComplexity_eq_simplexComplexity`).
 * **Zero-error coin-fixing expectation:** when a randomized execution on input `x` decomposes as
   `μ.bind fun m => PMF.pure (evalOut m x, costAt m x)`, expected cost equals the `μ`-average of
@@ -66,7 +66,7 @@ This module provides that model-independent library infrastructure once (backgro
   promise correctness, and complexity in `ℕ∞`.
 * `Cslib.RandomizedCost.amplify`: strict majority of `2 r` independent draws combined by `runAll`.
 * `Cslib.RandomizedCost.simplexComplexity`, `Cslib.RandomizedCost.simplexDistributionalComplexity`:
-  `ℕ`-valued randomized and distributional complexity over `Convexity.StdSimplex`.
+  `ℕ∞`-valued randomized and distributional complexity over `Convexity.StdSimplex`.
 
 ## Main results
 
@@ -406,98 +406,127 @@ theorem ecomplexityFun_le_two_mul_mul_one_third
 
 end Amplification
 
-/-! ### Finitely supported mixtures (`StdSimplex`) and `ℕ`-valued Yao minimax -/
+/-! ### Finitely supported mixtures (`StdSimplex`) and `ℕ∞`-valued Yao minimax -/
 
 section StdSimplex
 
 variable {M : Type u} {X : Type v} {Z : Type w}
 
-/-- Least worst-case support cost in `ℕ` of a finitely supported mixture (`StdSimplex ℝ M`)
-solving `R` on all inputs with nonnegative error budget `ε`. -/
+/-- Least worst-case support cost in `ℕ∞` of a finitely supported mixture (`StdSimplex ℝ M`)
+solving `R` on all inputs with nonnegative error budget `ε`, or `⊤` if none exists. -/
 @[expose] noncomputable def simplexComplexity (C : RandomizedCost M X Z) (ε : ℝ≥0)
-    (R : X → Z → Prop) : ℕ :=
-  sInf {d | ∃ μ : StdSimplex ℝ M,
-    (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) ∧ μ.maxCost C.cost ≤ d}
+    (R : X → Z → Prop) : ℕ∞ :=
+  ⨅ μ : {μ : StdSimplex ℝ M // ∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε},
+    (μ.val.maxCost C.cost : ℕ∞)
 
-/-- Least cost in `ℕ` of a deterministic strategy erring with probability at most `ε` under a
-finitely supported input distribution `ν : StdSimplex ℝ X`. -/
+/-- Least cost in `ℕ∞` of a deterministic strategy erring with probability at most `ε` under a
+finitely supported input distribution `ν : StdSimplex ℝ X`, or `⊤` if none exists. -/
 @[expose] noncomputable def simplexDistributionalComplexity (C : RandomizedCost M X Z) (ε : ℝ≥0)
-    (ν : StdSimplex ℝ X) (R : X → Z → Prop) : ℕ :=
-  sInf {d | ∃ m : M, ν.errorProb (fun x => R x (C.eval m x)) ≤ ε ∧ C.cost m ≤ d}
+    (ν : StdSimplex ℝ X) (R : X → Z → Prop) : ℕ∞ :=
+  ⨅ m : {m : M // ν.errorProb (fun x => R x (C.eval m x)) ≤ ε}, (C.cost m.val : ℕ∞)
 
 variable {C : RandomizedCost M X Z} {R : X → Z → Prop} {ν : StdSimplex ℝ X} {ε : ℝ≥0} {d : ℕ}
 
 theorem simplexComplexity_le_maxCost {μ : StdSimplex ℝ M}
     (h : ∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) :
     C.simplexComplexity ε R ≤ μ.maxCost C.cost :=
-  Nat.sInf_le_of_le h
+  ENat.iInf_subtype_natCast_le h
+
+theorem le_simplexComplexity_iff {k : ℕ∞} :
+    k ≤ C.simplexComplexity ε R ↔
+      ∀ μ : StdSimplex ℝ M, (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) →
+        k ≤ μ.maxCost C.cost :=
+  ENat.le_iInf_subtype_natCast_iff
+
+theorem simplexComplexity_le_iff :
+    C.simplexComplexity ε R ≤ d ↔
+      ∃ μ : StdSimplex ℝ M,
+        (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) ∧ μ.maxCost C.cost ≤ d :=
+  ENat.iInf_subtype_natCast_le_natCast_iff
 
 theorem simplexDistributionalComplexity_le_cost {m : M}
     (h : ν.errorProb (fun x => R x (C.eval m x)) ≤ ε) :
     C.simplexDistributionalComplexity ε ν R ≤ C.cost m :=
-  Nat.sInf_le_of_le h
+  ENat.iInf_subtype_natCast_le h
 
-/-- When some deterministic strategy solves `R` everywhere, `simplexComplexity` is attained. -/
+theorem simplexDistributionalComplexity_le_iff :
+    C.simplexDistributionalComplexity ε ν R ≤ d ↔
+      ∃ m : M, ν.errorProb (fun x => R x (C.eval m x)) ≤ ε ∧ C.cost m ≤ d :=
+  ENat.iInf_subtype_natCast_le_natCast_iff
+
+/-- When some deterministic strategy solves `R` everywhere, `simplexComplexity` is finite and
+attained. -/
 theorem exists_simplexComplexity_eq (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
     ∃ μ : StdSimplex ℝ M,
       (∀ x, μ.errorProb (fun m => R x (C.eval m x)) ≤ ε) ∧
-        μ.maxCost C.cost = C.simplexComplexity ε R := by
+        (μ.maxCost C.cost : ℕ∞) = C.simplexComplexity ε R := by
   obtain ⟨m₀, hm₀⟩ := hex
-  exact Nat.exists_eq_sInf_of_exists (StdSimplex.maxCost C.cost)
+  exact ENat.exists_eq_iInf_subtype_natCast
     ⟨StdSimplex.single m₀, fun x =>
       (StdSimplex.errorProb_single_of_pos (Acc := fun m => R x (C.eval m x)) (hm₀ x)).trans_le
         ε.coe_nonneg⟩
 
 /-- When some deterministic strategy solves `R` everywhere, `simplexDistributionalComplexity` is
-attained. -/
+finite and attained. -/
 theorem exists_simplexDistributionalComplexity_eq (ν : StdSimplex ℝ X)
     (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
     ∃ m : M, ν.errorProb (fun x => R x (C.eval m x)) ≤ ε ∧
-      C.cost m = C.simplexDistributionalComplexity ε ν R := by
+      (C.cost m : ℕ∞) = C.simplexDistributionalComplexity ε ν R := by
   obtain ⟨m₀, hm₀⟩ := hex
-  exact Nat.exists_eq_sInf_of_exists C.cost
+  exact ENat.exists_eq_iInf_subtype_natCast
     ⟨m₀, (StdSimplex.errorProb_eq_zero_iff.mpr fun x _ => hm₀ x).trans_le ε.coe_nonneg⟩
 
 /-- Averaging lower bound on `StdSimplex`: distributional complexity under any `ν` is at most
 randomized complexity. -/
-theorem simplexDistributionalComplexity_le_simplexComplexity (ν : StdSimplex ℝ X)
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
-    C.simplexDistributionalComplexity ε ν R ≤ C.simplexComplexity ε R := by
-  obtain ⟨μ, hμ, hd⟩ := exists_simplexComplexity_eq (C := C) (ε := ε) hex
-  obtain ⟨m, hm, herr⟩ := StdSimplex.exists_errorProb_le (fun m x => R x (C.eval m x)) μ ν hμ
-  exact (simplexDistributionalComplexity_le_cost herr).trans
-    ((StdSimplex.le_maxCost hm).trans_eq hd)
+theorem simplexDistributionalComplexity_le_simplexComplexity (ν : StdSimplex ℝ X) :
+    C.simplexDistributionalComplexity ε ν R ≤ C.simplexComplexity ε R :=
+  le_simplexComplexity_iff.mpr fun μ hμ => by
+    obtain ⟨m, hm, herr⟩ := StdSimplex.exists_errorProb_le (fun m x => R x (C.eval m x)) μ ν hμ
+    exact (simplexDistributionalComplexity_le_cost herr).trans
+      (ENat.natCast_le_natCast.mpr (StdSimplex.le_maxCost hm))
 
 /-- Budget-`d` minimax equivalence on `StdSimplex` over a finite nonempty input space. -/
-theorem simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le [Finite X] [Nonempty X]
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+theorem simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le [Finite X] [Nonempty X] :
     C.simplexComplexity ε R ≤ d ↔
       ∀ ν : StdSimplex ℝ X, C.simplexDistributionalComplexity ε ν R ≤ d := by
-  refine ⟨fun h ν => (simplexDistributionalComplexity_le_simplexComplexity ν hex).trans h,
+  refine ⟨fun h ν => (simplexDistributionalComplexity_le_simplexComplexity ν).trans h,
     fun h => ?_⟩
   obtain ⟨μ, hμ, hd⟩ := StdSimplex.exists_maxCost_le_and_forall_errorProb_le C.cost
     (fun m x => R x (C.eval m x)) (d := d) (ε := ε) fun ν =>
-      let ⟨m, herr, hm⟩ :=
-        exists_simplexDistributionalComplexity_eq (C := C) (ε := ε) ν hex
-      ⟨m, hm.trans_le (h ν), herr⟩
-  exact (simplexComplexity_le_maxCost hμ).trans hd
+      let ⟨m, herr, hm⟩ := simplexDistributionalComplexity_le_iff.mp (h ν)
+      ⟨m, hm, herr⟩
+  exact (simplexComplexity_le_maxCost hμ).trans (ENat.natCast_le_natCast.mpr hd)
 
 /-- Minimax supremum characterization on `StdSimplex`: randomized complexity equals the supremum of
 distributional complexities over input distributions. -/
-theorem simplexComplexity_eq_iSup_simplexDistributionalComplexity [Finite X] [Nonempty X]
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+theorem simplexComplexity_eq_iSup_simplexDistributionalComplexity [Finite X] [Nonempty X] :
     C.simplexComplexity ε R =
-      ⨆ ν : StdSimplex ℝ X, C.simplexDistributionalComplexity ε ν R :=
-  Nat.eq_ciSup_of_le_iff fun _ =>
-    simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le hex
+      ⨆ ν : StdSimplex ℝ X, C.simplexDistributionalComplexity ε ν R := by
+  have h := ENat.eq_iSup₂_of_le_natCast_iff (P := fun _ : StdSimplex ℝ X => True)
+    (x := C.simplexComplexity ε R) (f := fun ν => C.simplexDistributionalComplexity ε ν R)
+    fun d => by
+      simpa only [true_implies] using
+        simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le (C := C) (R := R)
+          (ε := ε) (d := d)
+  simpa only [iSup_pos] using h
 
-/-- Attainment of a hardest input distribution on `StdSimplex`. -/
+/-- Attainment of a hardest input distribution on `StdSimplex` whenever `simplexComplexity` is
+finite. -/
 theorem exists_simplexDistributionalComplexity_eq_simplexComplexity [Finite X] [Nonempty X]
-    (hex : ∃ m : M, ∀ x, R x (C.eval m x)) :
+    (hfin : C.simplexComplexity ε R ≠ ⊤) :
     ∃ ν : StdSimplex ℝ X,
-      C.simplexDistributionalComplexity ε ν R = C.simplexComplexity ε R :=
-  Nat.exists_eq_of_le_iff fun _ =>
-    simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le hex
+      C.simplexDistributionalComplexity ε ν R = C.simplexComplexity ε R := by
+  have hcoe (ν : StdSimplex ℝ X) :
+      ((C.simplexDistributionalComplexity ε ν R).toNat : ℕ∞) =
+        C.simplexDistributionalComplexity ε ν R :=
+    ENat.natCast_toNat <|
+      ne_top_of_le_ne_top hfin (simplexDistributionalComplexity_le_simplexComplexity ν)
+  obtain ⟨ν, hν⟩ := Nat.exists_eq_of_le_iff
+    (x := (C.simplexComplexity ε R).toNat)
+    (f := fun ν => (C.simplexDistributionalComplexity ε ν R).toNat) fun d => by
+      simp_rw [← ENat.natCast_le_natCast, ENat.natCast_toNat hfin, hcoe]
+      exact simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le
+  exact ⟨ν, (hcoe ν).symm.trans ((congrArg Nat.cast hν).trans (ENat.natCast_toNat hfin))⟩
 
 end StdSimplex
 

@@ -156,7 +156,7 @@ example :
     exact NNReal.coe_nonneg _
   let hard : StdSimplex ℝ Bool := StdSimplex.single true
   have hlb : 1 ≤ toyModel.simplexComplexity (1 / 4) (fun x z => z = x) := by
-    refine le_trans ?_ (toyModel.simplexDistributionalComplexity_le_simplexComplexity hard hex)
+    refine le_trans ?_ (toyModel.simplexDistributionalComplexity_le_simplexComplexity hard)
     obtain ⟨m, herr, hm⟩ :=
       toyModel.exists_simplexDistributionalComplexity_eq
         (R := fun x z => z = x) (ε := 1 / 4) hard hex
@@ -170,8 +170,33 @@ example :
       norm_num [NNReal.coe_div] at herr
   have heq : toyModel.simplexComplexity (1 / 4) (fun x z => z = x) = 1 :=
     le_antisymm hub hlb
-  exact ⟨heq, (toyModel.simplexComplexity_eq_iSup_simplexDistributionalComplexity hex).symm.trans
-    heq⟩
+  exact ⟨heq, toyModel.simplexComplexity_eq_iSup_simplexDistributionalComplexity.symm.trans heq⟩
+
+/-- Infeasible model on `Unit → Bool → Bool`: the sole strategy always outputs `false` at cost
+`5`, so no strategy solves `z = x` with error `0`. -/
+private def constFalseModel : RandomizedCost Unit Bool Bool where
+  eval _ _ := false
+  cost _ := 5
+
+-- Infeasible instances evaluate to `⊤` (not `0`) for both `simplexComplexity` and
+-- `simplexDistributionalComplexity`, and Yao's minimax equality holds unconditionally at `⊤`.
+example :
+    constFalseModel.simplexComplexity 0 (fun x z => z = x) = ⊤ ∧
+      constFalseModel.simplexDistributionalComplexity 0 (StdSimplex.single true)
+        (fun x z => z = x) = ⊤ ∧
+      (⨆ ν : StdSimplex ℝ Bool,
+        constFalseModel.simplexDistributionalComplexity 0 ν (fun x z => z = x)) = ⊤ := by
+  have hdist : constFalseModel.simplexDistributionalComplexity 0 (StdSimplex.single true)
+      (fun x z => z = x) = ⊤ := by
+    rw [eq_top_iff, RandomizedCost.simplexDistributionalComplexity, le_iInf_iff]
+    rintro ⟨u, hu⟩
+    rw [StdSimplex.errorProb_single_of_neg (Acc := fun x => constFalseModel.eval u x = x)
+      (by simp [constFalseModel])] at hu
+    norm_num at hu
+  have hcomp : constFalseModel.simplexComplexity 0 (fun x z => z = x) = ⊤ :=
+    top_unique (hdist ▸ constFalseModel.simplexDistributionalComplexity_le_simplexComplexity _)
+  exact ⟨hcomp, hdist,
+    constFalseModel.simplexComplexity_eq_iSup_simplexDistributionalComplexity.symm.trans hcomp⟩
 
 -- Zero-error expected-cost coin fixing extracts a concrete deterministic solver from `μ.support`
 -- meeting the worst-case expected cost bound against any input distribution `ν`.

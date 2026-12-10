@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.Minimax
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Basic.NNReal.Basic
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
-import CslibFrontier.Foundations.Data.ENat.IInf
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -285,41 +284,57 @@ variable {ι β : Type*} {f : (ι → Bool) → β} {μ : RandomizedDecisionTree
   {ε ε' : ℝ≥0} {d : ℕ}
 
 /-- The randomized decision tree complexity `R_ε(f)`: the least depth of a randomized decision tree
-computing `f` with nonnegative error budget `ε` over finitely many variables. These restrictions
-ensure that a feasible tree exists. -/
--- Finiteness restricts the public domain; `sInf` itself does not require it.
+computing `f` with nonnegative error budget `ε` over finitely many variables. Finiteness ensures
+that the underlying `ℕ∞` complexity is finite, so `ENat.toNat` is lossless. -/
+-- Finiteness restricts the public domain to finite-complexity instances; `toNat` itself does not
+-- require it.
 @[nolint unusedArguments]
 noncomputable def randomizedComplexity [Finite ι] (ε : ℝ≥0) (f : (ι → Bool) → β) : ℕ :=
-  (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x)
+  ((DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x)).toNat
 
 variable [Finite ι]
 
+private theorem coe_randomizedComplexity (ε : ℝ≥0) (f : (ι → Bool) → β) :
+    (randomizedComplexity ε f : ℕ∞) =
+      (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x) := by
+  obtain ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
+  obtain ⟨μ, -, hμ⟩ := RandomizedCost.exists_simplexComplexity_eq
+    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε) ⟨t, ht⟩
+  exact ENat.natCast_toNat (hμ ▸ ENat.natCast_ne_top _)
+
 theorem randomizedComplexity_le_depth (h : μ.Computes ε f) : randomizedComplexity ε f ≤ μ.depth :=
-  RandomizedCost.simplexComplexity_le_maxCost h
+  ENat.natCast_le_natCast.mp <|
+    (coe_randomizedComplexity ε f).trans_le (RandomizedCost.simplexComplexity_le_maxCost h)
 
 /-- For `ε ≥ 0` the randomized complexity is attained: some randomized decision tree of depth
 `R_ε(f)` computes `f` with error `ε`. -/
 theorem exists_computes_depth_eq_randomizedComplexity (f : (ι → Bool) → β) :
-    ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth = randomizedComplexity ε f :=
-  RandomizedCost.exists_simplexComplexity_eq (C := DecisionTree.randomizedCost ι β)
-    (R := fun x z => z = f x) (ε := ε)
-    (let ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f; ⟨t, ht⟩)
+    ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth = randomizedComplexity ε f := by
+  obtain ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
+  obtain ⟨μ, hμ, hd⟩ := RandomizedCost.exists_simplexComplexity_eq
+    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε) ⟨t, ht⟩
+  exact ⟨μ, hμ, ENat.natCast_inj.mp (hd.trans (coe_randomizedComplexity ε f).symm)⟩
 
 theorem randomizedComplexity_le_iff :
-    randomizedComplexity ε f ≤ d ↔ ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth ≤ d :=
-  Nat.sInf_le_iff_of_exists (exists_computes_depth_eq_randomizedComplexity (ε := ε) f)
+    randomizedComplexity ε f ≤ d ↔
+      ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth ≤ d := by
+  rw [← ENat.natCast_le_natCast, coe_randomizedComplexity]
+  exact RandomizedCost.simplexComplexity_le_iff
 
 /-- Lower bounds on `R_ε(f)` are lower bounds on the depth of every randomized decision tree
 computing `f` with error `ε`. -/
 theorem le_randomizedComplexity_iff :
-    d ≤ randomizedComplexity ε f ↔ ∀ μ : RandomizedDecisionTree ι β, μ.Computes ε f → d ≤ μ.depth :=
-  Nat.le_sInf_iff_of_exists (exists_computes_depth_eq_randomizedComplexity (ε := ε) f)
+    d ≤ randomizedComplexity ε f ↔
+      ∀ μ : RandomizedDecisionTree ι β, μ.Computes ε f → d ≤ μ.depth := by
+  rw [← ENat.natCast_le_natCast, coe_randomizedComplexity, RandomizedCost.le_simplexComplexity_iff]
+  simp only [ENat.natCast_le_natCast]
+  rfl
 
 /-- `R_ε(f)` decreases as `ε` grows. -/
 theorem randomizedComplexity_antitone (hεε' : ε ≤ ε') :
-    randomizedComplexity ε' f ≤ randomizedComplexity ε f :=
-  Nat.sInf_mono_of_exists (exists_computes_depth_eq_randomizedComplexity (ε := ε) f)
-    fun _ hμ => Computes.mono hμ hεε'
+    randomizedComplexity ε' f ≤ randomizedComplexity ε f := by
+  obtain ⟨μ, hμ, hd⟩ := exists_computes_depth_eq_randomizedComplexity (ε := ε) f
+  exact hd ▸ randomizedComplexity_le_depth (Computes.mono hμ hεε')
 
 /-- With error `0` randomness does not help: `R_0(f) = D(f)`. The cost here is the worst case over
 the coins, unlike the expected number of queries of zero-error (Las Vegas) complexity. -/
