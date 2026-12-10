@@ -311,3 +311,8 @@ end CslibFrontierTests.NatLog
     let a12 := a11 + a11; let a13 := a12 + a12; let a14 := a13 + a13; let a15 := a14 + a14
     let a16 := a15 + a15; let a17 := a16 + a16; let a18 := a17 + a17; let a19 := a18 + a18
     let a20 := a19 + a19; a20 ≤ y := by intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a20; nat_log
+
+-- Regression: proof-bearing `let`, dependent hyps, and symbolic `let` power stay fast.
+example (a n r E : ℕ) (_ha : 2 ≤ a) (hn : 3 ≤ n) (_hr : 1 ≤ r) (_hE : 3 ≤ E) :
+    let P : ℕ := (⟨n, by omega⟩ : { k : ℕ // k ≠ 0 ∧ 3 ≤ k }).val; let A := a ^ P ^ (r - 1)
+    3 ≤ P → 2 ^ 1 ≤ A → P ≠ 0 → 3 ≤ A ^ E := by intro P A _ _ _; nat_log
