@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandThin
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCatalogue
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandFlat
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandRoot
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
 -- Compiled `Code.eval` runs below use the fast interpreter.
@@ -42,10 +41,6 @@ private def observe (w L m N : ℕ)
       decide ((∀ a < inputEnd m N, y.mem a = initial.mem a) ∧
         y.mem (memoryEnd L m N) = 91)),
       (List.range (2 ^ L)).map fun i => y.mem (inverseBase L m N + i))
-
--- Distinct tiles share the existing row/column band blocks, with no per-tile duplication.
-#guard tileInputBases 1 0 4 (0, 1) == (57, 87)
-#guard tileInputBases 1 0 4 (1, 1) == (67, 87)
 
 -- A zero-dimensional matrix computes its tables and has no bands. Its input is restored.
 #guard observe 8 0 0 0 (fun _ _ => 0) (fun _ _ => 0) == some (([], true), [1])
@@ -203,23 +198,5 @@ example : ∃ y : Data 96, ∃ n, n ≤ timeBound 0 0 0 ∧
     decide +kernel
   · rw [hf (memoryEnd 0 0 0) (by omega)]
     rfl
-
-/-- Symbolic positive-depth thin parameters and nonzero signed matrices simultaneously
-satisfy all width premises and the genuine charged native saving, without enumerating them. -/
-example (m : ℕ) : let M := m + 1
-    ∃ w n, 0 < w ∧ 0 < M ∧ Fits (w + 2) (wordBudget (19 * M) M (D M ^ 18)) ∧
-      (7 ^ (19 * M) : ℕ) * (1 : ℤ) < (2 : ℤ) ^ (w - 1) ∧
-      Executes (w + 2) (program.program catalogue)
-        (State.init (input (19 * M) M (D M ^ 18) (fun _ _ => 1) (fun _ _ => -1)))
-        (catalogueBase (19 * M) M (D M ^ 18)) n ∧
-      (n : ℝ) ≤ 81920 * ((19 * M + 1 : ℕ) : ℝ) * (D M ^ 18 : ℕ) ^ (2 : ℕ) /
-        (D M : ℝ) ^ (1 / 18 : ℝ) := by
-  dsimp only
-  obtain ⟨w, hw, hmag, hfit⟩ := width_exists (19 * (m + 1)) (m + 1)
-    (D (m + 1) ^ 18) 1 (by decide)
-  obtain ⟨n, he, ht⟩ := runs_thin (m := m + 1) (N := D (m + 1) ^ 18) hw (Nat.le_refl _)
-    (fun _ _ => 1) (fun _ _ => -1) 1 (by decide)
-    (by intro i k; decide) (by intro k j; decide) hmag hfit
-  exact ⟨w, n, hw, Nat.succ_pos _, hfit, hmag, he, ht⟩
 
 end CslibFrontierTests.SchonhageBandPreparation

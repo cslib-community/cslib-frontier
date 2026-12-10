@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -381,8 +382,7 @@ theorem eventually_lt_innerSize_u2_nondeterministic {p B_pair : ℝ} (hp : 0 < p
     (show ((S n).ncard : ℝ) ≤ _ by exact_mod_cast hrect_bp).trans hmul_bp
   have hlogS : Real.logb 2 (S n).ncard ≤
       max 0 B_sup + 15 + 3 * Real.logb 2 (K n) + 7 * Real.logb 2 (Nat.card (Vertex c)) := by
-    have := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hS_pos hS_le_rpow
-    rwa [Real.logb_rpow (by norm_num) (by norm_num)] at this
+    real_log [Real.logb, hS_le_rpow]
   have hpos_margin : 0 < A * ε' * n := by
     have : (1 : ℝ) ≤ n := by exact_mod_cast hn1
     positivity
@@ -581,9 +581,7 @@ theorem eventually_abs_correlation_quadForm_le_u2 {p B_pair c γ : ℝ} (hp : 0 
   have he_le : e n ≤ ‖e n‖ := Real.le_norm_self (e n)
   have hΔn : 0 ≤ Δ * n := by positivity
   apply abs_le_of_sq_le_sq _ (by positivity)
-  have hsq_rhs : ((2 : ℝ) ^ (-γ * n)) ^ 2 = (2 : ℝ) ^ (-(2 * γ) * n) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    push_cast; ring_nf
+  have hsq_rhs : ((2 : ℝ) ^ (-γ * n)) ^ 2 = (2 : ℝ) ^ (-(2 * γ) * n) := by real_log
   rw [hsq_rhs]
   set N₁ := network C I fun _ => Acc
   have hcompl : (N₁.readᶜ.ncard : ℝ) + N₁.read.ncard = n := by

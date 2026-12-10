@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.DDHOT
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PRF
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSI
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.NRUnitCollision
+public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIAsymptotic
+public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIOraclePPT
 
 /-!
 # Freedman–Ishai–Pinkas–Reingold (2005) Standard-Model Oblivious PRF
@@ -43,6 +45,16 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
   asymptotic `F.DDH`-only correctness and plain-model non-receiver PSI security
   (`negligible_nrUnitPSI_error_of_DDH`,
   `negligible_advantage_oprfPSIDDHOTProb_of_ne_receiver_of_DDH`).
+* `CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIAsymptotic`: ideal-sampling,
+  unrestricted-simulator non-receiver and receiver OPRF-hybrid PSI bounds in `batchOPRFWorld`
+  from `F.DDH setup` and an `OraclePSITestMatch` word oracle (`#5293`, not
+  `ProtocolFamily.SemiHonestSecure`; `advantage_oprfPSI_setup_ne_receiver_le`,
+  `advantage_oprfPSI_setup_receiver_le`, `negligible_oprfPSI_hybrid_ideal_of_DDH_of_oracle`).
+* `CslibFrontier.Crypto.Protocols.OPRF.FIPR.PSIOraclePPT`: structured `PSIWords` encoding
+  (`encPSIWords`), lossless view encoding (`psiReceiverWords`), and uniform oracle PPT word
+  adversary (`psiWordAdversary`) giving the ideal-sampling, unrestricted-simulator
+  `batchOPRFWorld` corrupted-receiver (`I = {1}`) bound from `F.DDH setup` alone for word-level PPT
+  tests (`negligible_oprfPSI_hybrid_ideal_of_DDH`, tracked under `#5293`).
 
 ## Main definitions
 
@@ -64,6 +76,12 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
   `Cslib.Crypto.Protocols.OPRF.FIPR.oprfPSIDDHOTProtocol`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.oprfPSIDDHOTProbProtocol`: ideal PSI functionality and
   OPRF-hybrid / plain-model DDH-OT PSI protocols.
+* `Cslib.Crypto.Protocols.OPRF.FIPR.PSIReceiverView`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.OraclePSITestMatch`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.PSIWords`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.psiReceiverWords`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.psiWordAdversary`: word-oracle test matching and `PSIWords`
+  receiver-view encoding.
 
 ## Main results
 
@@ -83,9 +101,12 @@ formalization motivated by [FreedmanIshaiPinkasReingold2005], combining the Naor
   `Cslib.Crypto.Protocols.OPRF.FIPR.advantage_oprfPSIDDHOTProb_receiver_le`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.nrUnitEval_collision_prob_eq`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_nrUnitPSI_error_of_DDH`,
-  `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_advantage_oprfPSIDDHOTProb_of_ne_receiver_of_DDH`:
-  OPRF-PSI privacy, exact `2 / q` unit-key collisions, and `F.DDH`-only asymptotic correctness and
-  non-receiver plain-model security.
+  `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_advantage_oprfPSIDDHOTProb_of_ne_receiver_of_DDH`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_oprfPSI_hybrid_ideal_of_DDH_of_oracle`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_oprfPSI_hybrid_ideal_of_DDH`:
+  OPRF-PSI privacy, exact `2 / q` unit-key collisions, and `F.DDH`-only asymptotic correctness,
+  non-receiver plain-model bounds, and ideal-sampling, unrestricted-simulator `batchOPRFWorld`
+  receiver bounds (`#5293`).
 
 ## References
 

@@ -11,12 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Order.Filter.AtTopBot.Defs
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazAsymptotics
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazLowerBound
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
+import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -61,6 +62,8 @@ eventually [HarnikRaz2000], [HrubesPudlak2017], [HrubesPudlak2018].
 public section
 
 namespace Cslib.Circuits.Monotone.RealWPluck
+
+open Cslib.Combinatorics.BernoulliSubset
 
 /-! ### Harnik–Raz YES and NO Set Families -/
 
@@ -397,7 +400,7 @@ theorem harnikRaz_triangleDAG_size_lb {N S : ℕ} (hN : hrN 2 10 ≤ N)
       exact Finset.inf'_le C.eval (Finset.mem_image.mpr ⟨P, Finset.mem_univ P, rfl⟩)
     rw [hev, hrPolyProb_true]
   have hY_le :
-      bernoulliProb ((1 : ℝ) / 4)
+      bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol 2 ℓ) × Fin (hrQ 2 ℓ)) =>
           τ ≤ C.eval (padToN (hrN 2 ℓ) Y)) ≤
       ((hrQ 2 ℓ : ℝ) ^ (hrD 2 ℓ))⁻¹ := by
@@ -418,7 +421,7 @@ theorem harnikRaz_triangleDAG_size_lb {N S : ℕ} (hN : hrN 2 10 ≤ N)
         refine ⟨Finset.mem_univ _, fun P hsub => hall ⟨P, hsub⟩⟩
       rcases hex with ⟨P, hsub⟩
       exact ⟨P, (padToN_subset_iff (hrQ_pos 2 ℓ) le_rfl _ _).mp hsub⟩
-    exact (bernoulliProb_mono_event (by norm_num) (by norm_num) himp).trans
+    exact (bernProb_mono (by norm_num) (by norm_num) fun Y _ => himp Y).trans
       (hrP2_no_sound le_rfl (by omega : 10 ≤ ℓ)).left
   have hadv := harnikRaz_pointwise_advantage_kary (k := 2) (N := hrN 2 ℓ) le_rfl hN_ℓ C τ
   rw [hEll_eq] at hadv

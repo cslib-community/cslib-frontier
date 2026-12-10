@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 
@@ -434,11 +435,9 @@ private theorem uniform_pair_entropy_of_bool_balanced {β : Type} [Finite β]
     norm_num [Fintype.card_prod]
   rw [hcomp, entropy_map_of_injective _ hg, entropy_bool, htrue,
     Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
-  have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos (by norm_num)).ne'
   rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num]
-  simp only [Real.negMulLog, one_div, Real.log_inv]
-  field_simp [hlog2]
-  ring
+  simp only [Real.negMulLog]
+  real_log
 
 private theorem uniform_tuple_entropy_one {α : Type} [Finite α] (enc : Bool × Bool → Fin 4 → α)
     (c0 : α) (hconst : ∀ xy, enc xy 2 = c0) {S : Finset (Fin 4)} (k : Fin 4)
@@ -1017,9 +1016,8 @@ private theorem tendsto_rD_div_scale :
     (Real.log_pos ((one_lt_div hpk).mpr (pSeq_lt_one k))).ne'
   have hlog_prod : Real.log (2 * pSeq k - pSeq k ^ 2) =
       Real.log (pSeq k) + Real.log 2 + Real.log (1 - pSeq k / 2) := by
-    have hfac : 2 * pSeq k - pSeq k ^ 2 = pSeq k * (2 * (1 - pSeq k / 2)) := by ring
-    rw [hfac, Real.log_mul hpk.ne' (by positivity), Real.log_mul (by norm_num) h1mhalf.ne']
-    ring
+    rw [show 2 * pSeq k - pSeq k ^ 2 = pSeq k * (2 * (1 - pSeq k / 2)) by ring]
+    real_log
   have hlog_sq : Real.log (1 - (2 * pSeq k - pSeq k ^ 2)) = 2 * Real.log (1 - pSeq k) := by
     have hfac : 1 - (2 * pSeq k - pSeq k ^ 2) = (1 - pSeq k) ^ 2 := by ring
     rw [hfac, Real.log_pow]

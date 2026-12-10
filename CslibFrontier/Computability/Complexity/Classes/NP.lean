@@ -7,10 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.PolyBalanced
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import Mathlib.Algebra.Polynomial.Eval.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
 # The class NP
@@ -35,6 +39,11 @@ Verifiers are usually built from short certificates padded with `false` to the p
 `CslibFrontier.Computability.Complexity.Classes.NP.Witness`
 builds them from polynomial-time witness relations.
 
+Equivalently, `NP` is the class of projections `Prod.fst '' W` of the polynomially balanced
+witness sets `W` in `P` (`Cslib.Complexity.mem_NP_iff_polyBalanced`): witnesses need only be
+polynomially short, and the exact-length normal form above is recovered by self-delimiting padding
+(`Cslib.Complexity.PolyBalanced.exists_exact_length`).
+
 The verifier's efficiency can equally be stated in upstream terms: some machine computes it, in the
 sense of `Turing.MultiTapeTM.ComputableInTimeAndSpaceOfLength`, within time and space bounded by
 polynomially bounded functions of the length of its encoded input, which pairs the instance with
@@ -47,6 +56,8 @@ the certificate (`Cslib.Complexity.mem_NP_iff_exists_computableInTimeAndSpaceOfL
 
 ## Main results
 
+* `Cslib.Complexity.mem_NP_iff_polyBalanced`: `NP` as the projections of polynomially balanced
+  witness sets in `P`.
 * `Cslib.Complexity.mem_NP_iff_exists_computableInTimeAndSpaceOfLength`: `NP` with verifiers
   computed in the sense of upstream `Turing.MultiTapeTM.ComputableInTimeAndSpaceOfLength`.
 * `Cslib.Complexity.IsVerifier.of_padding`: a verifier that accepts certificates of exactly the
@@ -59,6 +70,7 @@ the certificate (`Cslib.Complexity.mem_NP_iff_exists_computableInTimeAndSpaceOfL
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [C. H. Papadimitriou, *Computational Complexity*][Papadimitriou94]
 -/
 
 @[expose] public section
@@ -97,6 +109,44 @@ theorem mem_NP_iff_exists_computableInTimeAndSpaceOfLength {enc : α ↪ List Bo
           IsVerifier enc p V A :=
   ⟨fun ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩ => ⟨p, V, t, s, ht, hs, hV, hA⟩,
     fun ⟨p, V, t, s, ht, hs, hV, hA⟩ => ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩⟩
+
+/-- A verifier verifies exactly the projection of the certificates of the prescribed length that it
+accepts. -/
+theorem isVerifier_iff_image_fst {enc : α ↪ List Bool} {p : Polynomial ℕ}
+    {V : α × List Bool → Bool} {A : Set α} :
+    IsVerifier enc p V A ↔
+      Prod.fst '' {x | x.2.length = p.eval (enc x.1).length ∧ V x = true} = A := by
+  simp only [IsVerifier, Set.ext_iff, Set.mem_image, Set.mem_ofPred_eq, Prod.exists,
+    exists_and_right, exists_eq_right]
+  exact forall_congr' fun _ => Iff.comm
+
+/-- A decider `f` of a witness set `W` whose witnesses have length exactly `p (enc a).length`
+verifies the projection of `W`. -/
+theorem IsVerifier.of_exact_length {enc : α ↪ List Bool} {p : Polynomial ℕ}
+    {f : α × List Bool → Bool} {W : Set (α × List Bool)}
+    (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length) (hf : ∀ x, x ∈ W ↔ f x = true) :
+    IsVerifier enc p f (Prod.fst '' W) :=
+  isVerifier_iff_image_fst.2 <| congrArg _ <| Set.ext fun x =>
+    ⟨fun h => (hf x).2 h.2, fun h => ⟨hlen x h, (hf x).1 h⟩⟩
+
+/-- **`NP` as projections of polynomially balanced witness sets in `P`**
+[Papadimitriou, Proposition 9.1][Papadimitriou94]: `A ∈ NP enc` exactly when `A` is the set of
+instances having a witness in a polynomially balanced set `W` of instance–witness pairs decided in
+polynomial time. Witnesses need not have a prescribed length; padding them to one is
+`PolyBalanced.exists_exact_length`. -/
+theorem mem_NP_iff_polyBalanced {enc : α ↪ List Bool} {A : Set α} :
+    A ∈ NP enc ↔ ∃ W : Set (α × List Bool), PolyBalanced enc W ∧ W ∈ P (encProd enc encBits) ∧
+      Prod.fst '' W = A := by
+  constructor
+  · rintro ⟨p, V, hV, hA⟩
+    exact ⟨{x | x.2.length = p.eval (enc x.1).length ∧ V x = true},
+      ⟨_, .polynomial_eval p, fun x hx => hx.1.le⟩,
+      ⟨fun x => decide (x.2.length = p.eval (enc x.1).length) && V x, by fun_prop,
+        fun x => by simp⟩, isVerifier_iff_image_fst.1 hA⟩
+  · rintro ⟨W, hW, hWP, rfl⟩
+    obtain ⟨p, W', ⟨f, hf, hfW⟩, hlen, hW', -⟩ :=
+      hW.exists_exact_length (padWitnesses_mem_P hWP)
+    exact ⟨p, f, hf, hW' ▸ IsVerifier.of_exact_length hlen hfW⟩
 
 /-! ### Padded certificates -/
 

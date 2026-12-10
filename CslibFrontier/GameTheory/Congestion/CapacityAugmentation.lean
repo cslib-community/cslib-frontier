@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
 public import CslibFrontier.GameTheory.Congestion.MarginalCostPricing
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -290,13 +291,7 @@ private theorem tendsto_polynomialPigouBound_mul_log_div :
     have hp1 : 0 < p + 1 := by linarith
     have hlogp : 0 < Real.log p := Real.log_pos (by linarith)
     have hlogp1 : 0 < Real.log (p + 1) := Real.log_pos (by linarith)
-    have hrpow : (p + 1) ^ (-(p + 1) / p) = (p + 1)⁻¹ * Real.exp (-u p) := by
-      rw [Real.rpow_def_of_pos hp1]
-      have hexp_eq : Real.log (p + 1) * (-(p + 1) / p) = -Real.log (p + 1) + -u p := by
-        dsimp only [u]
-        field_simp [hp0.ne']
-        ring
-      rw [hexp_eq, Real.exp_add, Real.exp_neg, Real.exp_log hp1]
+    have hrpow : (p + 1) ^ (-(p + 1) / p) = (p + 1)⁻¹ * Real.exp (-u p) := by real_log [u]
     rw [hrpow]
     dsimp only [u]
     have h1pinv : 1 + p⁻¹ ≠ 0 := by positivity
