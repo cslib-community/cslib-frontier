@@ -3948,6 +3948,14 @@ R. G. Gallager, P. A. Humblet, and P. M. Spira.
 Scope note: `Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree` formalizes Section 2 Properties 1 and 2 unconditionally on Mathlib's `SimpleGraph V` (`SimpleGraph.IsMST.exists_sup_edge_of_isMOE`, `SimpleGraph.IsMOE.mem_edgeSet_of_isMST_of_injOn`, `SimpleGraph.IsMST.eq_of_injOn`, `SimpleGraph.existsUnique_isMST_of_injOn`, bridged to sequential Kruskal in `Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST`).
 `Computability.Distributed.MinimumSpanningTree.GHS` formalizes an event-driven fragment-phase execution and seven-type message-accounting model (`fragLTS`, `FragReachable`) as a milestone step toward `#7508`, proving MST-subtree and per-fragment tree invariants, internal-chord rejection, fragment size `2^L` and `Nat.log 2 (Fintype.card V)` level bounds, minimum-level smallest-MOE deadlock-freedom, termination at the exact unique MST in `Fintype.card V - 1` combine steps, and `s.msgs.total <= 5 * Fintype.card V * Nat.log 2 (Fintype.card V) + 2 * G.edgeFinset.card`; refining the Appendix per-node FIFO message-queue automaton onto `fragLTS`, the nondistinct-weight tie-breaking modification (§3, p. 73), and the `5 N log_2 N` synchronous-awakening time bound (§5, pp. 73–74) remains open in `#7508`.
 
+<a id="galperinwigderson1983"></a>
+## galperinwigderson1983
+
+Hana Galperin and Avi Wigderson.
+"Succinct Representations of Graphs."
+*Information and Control* 56(3), 183–198, 1983 (bibliography key `GalperinWigderson1983`). https://doi.org/10.1016/S0019-9958(83)80004-7 . Bibliographic metadata only was checked; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
+Cited in [SuccinctNFA/Basic.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Basic.lean) and [SuccinctNFA/Complexity.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Complexity.lean).
+
 <a id="garsiawachs1977"></a>
 ## garsiawachs1977
 

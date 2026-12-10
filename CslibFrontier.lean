@@ -5244,6 +5244,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ApproximationScheme
 public import CslibFrontier.Crypto.Computational.UndeniableSig
 public import CslibFrontier.Computability.Circuit.Arithmetic.Parameterized.VFPT
 public import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+public import CslibFrontier.Computability.Automata.SuccinctNFA.Basic
 public import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT.Hardness
 public import CslibFrontier.Computability.Streaming.Distinctness
 public import CslibFrontier.Foundations.Data.List.SortBy
@@ -5656,6 +5657,7 @@ public import CslibFrontier.GameTheory.Strategic.Universality.Binary
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationWord
 public import CslibFrontier.Foundations.Data.Code.BinaryJohnson
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingProgram
+public import CslibFrontier.Computability.Automata.SuccinctNFA.Complexity
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Exec
 public import CslibFrontier.Languages.SQL.Value
 public import CslibFrontier.Algorithms.WordRAM.BurrowsWheeler
