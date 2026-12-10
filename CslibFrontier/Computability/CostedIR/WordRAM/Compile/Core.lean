@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.ListOps
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 /-!
 # Core compiler from `CostedIR.Expr` to structured `Cslib.WordRAM.Code`
@@ -19,10 +18,11 @@ Defines the fixed register-bank layout, static slot count `Expr.regSlots`, recur
 `compileExpr` covering every constructor of `CostedIR.Expr`, syntactic frame/width/determinism
 theorems (`compileExpr_preserves_zero`, `compileExpr_preserves_one`,
 `compileExpr_preserves_slot`, `compileExpr_not_readsWidth`, `compileExpr_isRandFree`), and the
-uniform `CompileSpec` contract with shared sequencing helpers. Per-constructor execution lemmas
-live in `CslibFrontier/Computability/CostedIR/WordRAM/Compile/Ops.lean` (non-loop constructors) and
-`CslibFrontier/Computability/CostedIR/WordRAM/Compile/Loops.lean` (bounded list loops);
-the top-level induction and flat `WordRAM.Program` endpoints live in
+uniform `CompilePost` / `CompileSpec` contract with shared sequencing and scratch-register
+helpers. Per-constructor execution lemmas live in
+`CslibFrontier/Computability/CostedIR/WordRAM/Compile/Ops.lean` (non-loop constructors) and
+`CslibFrontier/Computability/CostedIR/WordRAM/Compile/Loops.lean` (bounded list loops); the
+top-level induction and flat `WordRAM.Program` endpoints live in
 `CslibFrontier/Computability/CostedIR/WordRAM/Compile.lean`.
 
 ## Register layout (`r = 10 + rOp + rMap + totalSlots`)
@@ -31,7 +31,7 @@ the top-level induction and flat `WordRAM.Program` endpoints live in
 * `1 = rZero`: constant `0` (preserved by every compiled expression).
 * `2 = rOne`: constant `1` (preserved by every compiled expression).
 * `3 = rRes`: expression result word.
-* `4..9 = rTmp0..rTmp5`: six scratch registers (`revTakeIntoCode` / `revCode` / `allocWords`).
+* `4..9 = rTmp0..rTmp5`: six scratch registers (`revTakeIntoCode` / `revIntoCode` / `allocWords`).
 * `10 .. 10 + rOp - 1`: private register bank for `UniformOpsRealization`.
 * `10 + rOp .. 10 + rOp + rMap - 1`: private register bank for `MapOpsRealization`.
 * `10 + rOp + rMap + k`: variable and intermediate-save slots `slot k`.
@@ -44,8 +44,8 @@ the top-level induction and flat `WordRAM.Program` endpoints live in
   representation (combining `ValRep` and `ValMapValid`), and atomic-op map-validity preservation.
 - `Expr.regSlots`, `compileSpaceFactor`, `compileTimeFactor`, `compileExpr`: static slot count,
   linear cost/space multipliers, and structured Word-RAM compiler.
-- `CompileSpec`: uniform correctness, time, space, `WellFormedVal`, `SemEquiv`, and `ValMapValid`
-  contract.
+- `CompilePost`, `CompileSpec`: uniform correctness, time, space, `WellFormedVal`, `SemEquiv`, and
+  `ValMapValid` postcondition and contract.
 
 ## Main results
 
@@ -275,11 +275,10 @@ theorem OpsMapValid.of_mapFree {B : Type} {S : SortInterp B} {O : OpSig B}
   | _, _, .ite c a b => max c.regSlots (max a.regSlots b.regSlots)
   | _, _, .add a b | _, _, .sub a b | _, _, .lt a b | _, _, .eqN a b
   | _, _, .pair a b | _, _, .letE a b | _, _, .cons a b | _, _, .take a b
-  | _, _, .mGet _ _ a b => max a.regSlots (1 + b.regSlots)
+  | _, _, .appendL a b | _, _, .mGet _ _ a b => max a.regSlots (1 + b.regSlots)
   | _, _, .caseOpt e n s => max e.regSlots (max n.regSlots (1 + s.regSlots))
   | _, _, .caseSum e l r => max e.regSlots (1 + max l.regSlots r.regSlots)
   | _, _, .caseList e n c => max e.regSlots (max n.regSlots (2 + c.regSlots))
-  | _, _, .appendL a b => max a.regSlots (max (1 + b.regSlots) 2)
   | _, _, .findB l p | _, _, .anyB l p => max l.regSlots (2 + p.regSlots)
   | _, _, .mapB l f => max l.regSlots (3 + f.regSlots)
   | _, _, .foldrB l z f => max l.regSlots (max (1 + z.regSlots) (3 + f.regSlots))
@@ -456,22 +455,18 @@ advances `rHp` monotonically, and preserves `rZero`, `rOne`, and every slot `< n
            ⟪compileExpr R M l hu.2 env (next + 1) (by simp only [Expr.regSlots] at h; omega)⟫;
            rTmp0 ← rRes; rTmp1 ← s0; rTmp2 ← #0;
            ⟪revTakeIntoCode rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
-           rTmp0 ← rTmp2;
-           ⟪revCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
+           rTmp0 ← rTmp2; rTmp2 ← #0;
+           ⟪revIntoCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
            rRes ← rTmp2 ]
   | _, _, .appendL a b, hu, env, next, h =>
       let s0 := slotReg next (by simp only [Expr.regSlots] at h; omega)
-      let s1 := slotReg (next + 1) (by simp only [Expr.regSlots] at h; omega)
       ram[ ⟪compileExpr R M a hu.1 env next (by simp only [Expr.regSlots] at h; omega)⟫;
            s0 ← rRes;
            ⟪compileExpr R M b hu.2 env (next + 1) (by simp only [Expr.regSlots] at h; omega)⟫;
-           s1 ← rRes;
-           rTmp0 ← s0;
-           ⟪revCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
-           rTmp0 ← rTmp2;
-           ⟪listLen rTmp1 s0 rTmp3 rZero⟫;
-           rTmp2 ← s1;
-           ⟪revTakeIntoCode rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
+           rTmp1 ← rRes; rTmp0 ← s0; rTmp2 ← #0;
+           ⟪revIntoCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
+           rTmp0 ← rTmp2; rTmp2 ← rTmp1;
+           ⟪revIntoCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
            rRes ← rTmp2 ]
   | _, _, .findB l p, hu, env, next, h =>
       let sCur := slotReg next (by simp only [Expr.regSlots] at h; omega)
@@ -508,8 +503,8 @@ advances `rHp` monotonically, and preserves `rZero`, `rOne`, and every slot `< n
              ⟪compileExpr R M f hu.2 (RegEnv.cons sElem env) (next + 3)
                (by simp only [Expr.regSlots] at h; omega)⟫;
              ⟪allocCons rHp sAcc rTmp0 rTmp1 rZero rOne rRes sAcc⟫ ];
-           rTmp0 ← sAcc;
-           ⟪revCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
+           rTmp0 ← sAcc; rTmp2 ← #0;
+           ⟪revIntoCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
            rRes ← rTmp2 ]
   | _, _, .foldrB l z f, hu, env, next, h =>
       let sCur := slotReg next (by simp only [Expr.regSlots] at h; omega)
@@ -520,8 +515,8 @@ advances `rHp` monotonically, and preserves `rZero`, `rOne`, and every slot `< n
            ⟪compileExpr R M z hu.right.left env (next + 1)
              (by simp only [Expr.regSlots] at h; omega)⟫;
            sAcc ← rRes;
-           rTmp0 ← sCur;
-           ⟪revCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
+           rTmp0 ← sCur; rTmp2 ← #0;
+           ⟪revIntoCode rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne⟫;
            sCur ← rTmp2;
            while rZero < sCur do [
              sElem ← *sCur;
@@ -641,7 +636,7 @@ private theorem compileExpr_preserves_aux {Γ : List (Ty B)} {t : Ty B} (e : Exp
     fun c => Code.preserves_rename_of_forall_ne c opBank j hOp
   have hMapRen : ∀ c : Code .standard rMap, (c.rename mapBank).Preserves j :=
     fun c => Code.preserves_rename_of_forall_ne c mapBank j hMap
-  have hRev := revCode_preserves (r := totalRegs rOp rMap totalSlots)
+  have hRev := revIntoCode_preserves (r := totalRegs rOp rMap totalSlots)
     rHp rTmp0 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne hHp hT0 hT2 hT3 hT4 hT5
   have hTake := revTakeIntoCode_preserves (r := totalRegs rOp rMap totalSlots)
     rHp rTmp0 rTmp1 rTmp2 rTmp3 rTmp4 rTmp5 rZero rOne hHp hT0 hT1 hT2 hT3 hT4 hT5
@@ -657,7 +652,7 @@ private theorem compileExpr_preserves_aux {Γ : List (Ty B)} {t : Ty B} (e : Exp
   induction e generalizing next <;>
     simp only [compileExpr, readAt, Code.Preserves, Op.dest, Op.bin, ne_eq, Option.some.injEq,
       hHp.symm, hRes.symm, hT0.symm, hT1.symm, hT2.symm, hOp, hMap, hOpRen, hMapRen, hRev, hTake,
-      hSum, hAW, hLen _ _ _ hRes hT0, hLen _ _ _ hT1 hT3, hCons _ _ _ hRes,
+      hSum, hAW, hLen _ _ _ hRes hT0, hCons _ _ _ hRes,
       fun hk => (hj.ne_slot hk (Nat.le_refl _)).symm,
       fun d hk => (hj.ne_slot hk (Nat.le_add_right next d)).symm,
       fun d hk a b => hCons _ a b (hj.ne_slot hk (Nat.le_add_right next d)),
@@ -697,7 +692,7 @@ theorem compileExpr_not_readsWidth {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ 
     simp only [compileExpr, readAt, listLen, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
       Code.readsWidth_rename, R.not_readsWidth, M.get_not_readsWidth, M.set_not_readsWidth,
       allocSum_not_readsWidth, allocWords_not_readsWidth, allocCons_not_readsWidth,
-      readNullableField_not_readsWidth, revTakeIntoCode_not_readsWidth, revCode_not_readsWidth,
+      readNullableField_not_readsWidth, revTakeIntoCode_not_readsWidth, revIntoCode_not_readsWidth,
       reduceCtorEq, or_false, false_or, not_or, not_false_eq_true] <;>
     (repeat (any_goals apply And.intro)) <;>
     apply_assumption
@@ -711,22 +706,37 @@ theorem compileExpr_isRandFree {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ t)
     simp only [compileExpr, readAt, listLen, Code.IsRandFree,
       Code.isRandFree_rename, R.isRandFree, M.get_isRandFree, M.set_isRandFree,
       allocSum_isRandFree, allocWords_isRandFree, allocCons_isRandFree,
-      readNullableField_isRandFree, revTakeIntoCode_isRandFree, revCode_isRandFree,
+      readNullableField_isRandFree, revTakeIntoCode_isRandFree, revIntoCode_isRandFree,
       true_and, and_true] <;>
     (repeat (any_goals apply And.intro)) <;>
     apply_assumption
 
 end StaticProps
 
-/-! ## 5. Compiler Specification (`CompileSpec`) and Non-Loop Execution Lemmas -/
+/-! ## 5. Compiler Specification (`CompilePost`, `CompileSpec`) and Shared Helpers -/
+
+/-- Result-state postcondition of `CompileSpec`: `y` extends `x`'s arena by at most
+`compileSpaceFactor R M * e.costAt OI ρ` words and holds in `rRes` a well-formed, fitting,
+`ValMapValid` representation of a value equivalent to `e.eval OI ρ` under `SemEquiv`. -/
+@[expose] def CompilePost {B : Type} {S : SortInterp B} {O : OpSig B} {OI : OpsInterp S O}
+    {BRep : ∀ w, BaseRepr S w} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {rOp rMap totalSlots : ℕ}
+    (R : UniformOpsRealization OI BRep rOp) (M : MapOpsRealization OI BRep keyOrd rMap)
+    {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ t) (w W : ℕ)
+    (x y : Data (totalRegs rOp rMap totalSlots)) (ρ : Env S Γ) : Prop :=
+  ∃ v',
+    PrefixFrame (x.regs rHp) (x.regs rHp) (y.regs rHp) x.mem y.mem ∧
+    y.regs rHp ≤ x.regs rHp + compileSpaceFactor R M * e.costAt OI ρ ∧
+    WellFormedVal OI keyOrd t v' ∧
+    SemEquiv OI keyOrd t v' (e.eval OI ρ) ∧
+    t.Fits S (e.widthAt OI W ρ) v' ∧
+    ValRep (BRep w) (y.regs rHp) y.mem t v' (y.regs rRes) ∧
+    ValMapValid OI keyOrd (BRep w) (y.regs rHp) y.mem t v' (y.regs rRes)
 
 /-- Execution specification of a compiled expression `e`: from any well-formed, fitting,
 represented environment with physical word width `w` satisfying `e.widthAt OI W ρ ≤ w` and
 sufficient arena headroom, `compileExpr` halts in at most `compileTimeFactor R M * e.costAt OI ρ`
-instructions and allocates at most `compileSpaceFactor R M * e.costAt OI ρ` arena words. The result
-in `rRes` is a well-formed, `ValMapValid` representation of a value equivalent to `e.eval OI ρ`
-under `SemEquiv`, fitting at `e.widthAt OI W ρ`.
--/
+instructions and establishes `CompilePost R M e w W x y ρ`. -/
 @[expose] def CompileSpec {B : Type} {S : SortInterp B} {O : OpSig B} {OI : OpsInterp S O}
     {BRep : ∀ w, BaseRepr S w} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     {rOp rMap totalSlots : ℕ}
@@ -742,15 +752,9 @@ under `SemEquiv`, fitting at `e.widthAt OI W ρ`.
     EnvRep OI keyOrd (BRep w) (x.regs rHp) x.mem env x.regs ρ →
     e.widthAt OI W ρ ≤ w →
     Fits w (x.regs rHp + compileSpaceFactor R M * e.costAt OI ρ) →
-    ∃ y v',
+    ∃ y,
       ExecWithin w (compileExpr R M e hu env next h) x y (compileTimeFactor R M * e.costAt OI ρ) ∧
-      PrefixFrame (x.regs rHp) (x.regs rHp) (y.regs rHp) x.mem y.mem ∧
-      y.regs rHp ≤ x.regs rHp + compileSpaceFactor R M * e.costAt OI ρ ∧
-      WellFormedVal OI keyOrd t v' ∧
-      SemEquiv OI keyOrd t v' (e.eval OI ρ) ∧
-      t.Fits S (e.widthAt OI W ρ) v' ∧
-      ValRep (BRep w) (y.regs rHp) y.mem t v' (y.regs rRes) ∧
-      ValMapValid OI keyOrd (BRep w) (y.regs rHp) y.mem t v' (y.regs rRes)
+      CompilePost R M e w W x y ρ
 
 /-- Helper: extract post-execution preservation (`rZero`, `rOne`, `EnvRep`, `Bounded`) from
 `compileExpr`. -/
@@ -775,8 +779,17 @@ theorem compileExpr_post {B : Type} {S : SortInterp B} {O : OpSig B} {OI : OpsIn
      he.regs_eq (compileExpr_preserves_slot R M e hu env next h hk hlt),
    fun _ hk hlt => he.regs_eq (compileExpr_preserves_slot R M e hu env next h hk hlt)⟩
 
+/-- Helper: copying any register `src` into `rRes` takes 1 instruction and preserves `rHp` and
+memory. -/
+theorem copy_to_res {rOp rMap totalSlots w : ℕ}
+    (x : Data (totalRegs rOp rMap totalSlots)) (src : Fin (totalRegs rOp rMap totalSlots)) :
+    let y := x.set rRes (x.regs src)
+    ExecWithin (B := .standard) w (ram[ rRes ← src ]) x y 1 ∧
+      y.regs rHp = x.regs rHp ∧ y.regs rRes = x.regs src ∧ y.mem = x.mem :=
+  ⟨ExecWithin.copy, by wram_simp, by wram_simp, rfl⟩
+
 /-- Helper: saving `rRes` into `slotReg next` takes 1 instruction and preserves `rHp`, `rZero`,
-`rOne`, `EnvRep`, `Bounded`, `ValRep`, `ValMapValid`, and every earlier slot. -/
+`rOne`, `EnvRep`, `Bounded`, `ValRep`, `ValMapValid`, and every other slot. -/
 theorem save_res_slot {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     {w rOp rMap totalSlots next : ℕ}
@@ -794,16 +807,81 @@ theorem save_res_slot {B : Type} {S : SortInterp B} {O : OpSig B}
       x'.mem = x.mem ∧ x'.regs s = x.regs rRes ∧
       ValRep BRep (x'.regs rHp) x'.mem t a (x'.regs s) ∧
       ValMapValid OI keyOrd BRep (x'.regs rHp) x'.mem t a (x'.regs s) ∧
-      EnvRep OI keyOrd BRep (x'.regs rHp) x'.mem env x'.regs ρ := by
+      EnvRep OI keyOrd BRep (x'.regs rHp) x'.mem env x'.regs ρ ∧
+      ∀ (k : ℕ) (hk : k < totalSlots), k ≠ next →
+        x'.regs (slotReg k hk) = x.regs (slotReg k hk) := by
   intro s x'
-  have hhp : x'.regs rHp = x.regs rHp := Data.set_regs_of_ne (lt_ten_ne_slot (by simp) next hnext) _
-  refine ⟨ExecWithin.copy, hbdd.set (hbdd.1 rRes), hhp,
-    (Data.set_regs_of_ne (lt_ten_ne_slot (by simp) next hnext) _).trans hz,
-    (Data.set_regs_of_ne (lt_ten_ne_slot (by simp) next hnext) _).trans ho, rfl,
-    Data.set_regs_self x s _,
-    by rw [hhp, Data.set_regs_self]; exact ha,
-    by rw [hhp, Data.set_regs_self]; exact hva,
-    hhp ▸ hrep.set_slot hbelow hnext le_rfl (x.regs rRes)⟩
+  have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 → i ≠ s :=
+    fun _ hi => lt_ten_ne_slot hi next hnext
+  have hhp : x'.regs rHp = x.regs rHp := by wram_simp [x', hten]
+  refine ⟨ExecWithin.copy, hbdd.set (hbdd.1 rRes), hhp, by wram_simp [x', hten, hz],
+    by wram_simp [x', hten, ho], rfl, by wram_simp [x'], by wram_simp [x', hhp, ha],
+    by wram_simp [x', hhp, hva], hhp ▸ hrep.set_slot hbelow hnext le_rfl (x.regs rRes),
+    fun k hk hne => Data.set_regs_of_ne (slotReg_ne_of_ne hk hnext hne) _⟩
+
+/-- Fixed-register wrapper for `ValMapValid.allocWords_some` on `(rHp, rRes, rTmp0, rOne, src)`. -/
+theorem allocSome_scratch {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {w rOp rMap totalSlots : ℕ} {BRep : BaseRepr S w} {t : Ty B} {a : t.denote S}
+    (src : Fin (totalRegs rOp rMap totalSlots)) (hsrc : src ≠ rTmp0)
+    (x : Data (totalRegs rOp rMap totalSlots))
+    (hpos : 1 ≤ x.regs rHp) (hz : x.regs rZero = 0) (ho : x.regs rOne = 1)
+    (hfit : Fits w (x.regs rHp + 1))
+    (ha : ValRep BRep (x.regs rHp) x.mem t a (x.regs src))
+    (hva : ValMapValid OI keyOrd BRep (x.regs rHp) x.mem t a (x.regs src)) :
+    ∃ y, Exec w (allocWords rHp rRes rTmp0 rOne ![src]) x y 5 ∧
+      y.regs rHp = x.regs rHp + 1 ∧ y.regs rZero = 0 ∧
+      PrefixFrame (x.regs rHp) (x.regs rHp) (y.regs rHp) x.mem y.mem ∧
+      ValRep BRep (y.regs rHp) y.mem (.opt t) (some a) (y.regs rRes) ∧
+      ValMapValid OI keyOrd BRep (y.regs rHp) y.mem (.opt t) (some a) (y.regs rRes) := by
+  obtain ⟨y, he, hhp, hext, hrep, hval, hregs⟩ :=
+    ValMapValid.allocWords_some (OI := OI) (keyOrd := keyOrd) rHp rRes rTmp0 rOne src x hpos
+      (by simp [Fin.ext_iff]) hsrc (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])
+      (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) ho hfit ha hva
+  exact ⟨y, he, hhp,
+    (hregs rZero (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])).trans hz,
+    hext, hrep, hval⟩
+
+/-- Fixed-register wrapper for `ValMapValid.allocCons` on
+`(rHp, dst, rTmp0, rTmp1, rZero, rOne, hd, dst)`. -/
+theorem allocCons_scratch {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {w rOp rMap totalSlots : ℕ} {BRep : BaseRepr S w} {t : Ty B}
+    {a : t.denote S} {xs : List (t.denote S)}
+    (dst hd : Fin (totalRegs rOp rMap totalSlots))
+    (hdst : dst = rRes ∨ 10 ≤ dst.val) (hhd : hd = rRes ∨ 10 ≤ hd.val)
+    (x : Data (totalRegs rOp rMap totalSlots))
+    (hpos : 1 ≤ x.regs rHp) (hz : x.regs rZero = 0) (ho : x.regs rOne = 1)
+    (hfitHp : Fits w (x.regs rHp + 3)) (hfitLen : Fits w (xs.length + 1))
+    (ha : ValRep BRep (x.regs rHp) x.mem t a (x.regs hd))
+    (hxs : ValRep BRep (x.regs rHp) x.mem (.list t) xs (x.regs dst))
+    (hva : ValMapValid OI keyOrd BRep (x.regs rHp) x.mem t a (x.regs hd))
+    (hvxs : ValMapValid OI keyOrd BRep (x.regs rHp) x.mem (.list t) xs (x.regs dst)) :
+    ∃ y, ExecWithin w (allocCons rHp dst rTmp0 rTmp1 rZero rOne hd dst) x y 15 ∧
+      y.regs rHp = x.regs rHp + 3 ∧ y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
+      PrefixFrame (x.regs rHp) (x.regs rHp) (y.regs rHp) x.mem y.mem ∧
+      ValRep BRep (y.regs rHp) y.mem (.list t) (a :: xs) (y.regs dst) ∧
+      ValMapValid OI keyOrd BRep (y.regs rHp) y.mem (.list t) (a :: xs) (y.regs dst) ∧
+      ∀ (k : ℕ) (hk : k < totalSlots), slotReg k hk ≠ dst →
+        y.regs (slotReg k hk) = x.regs (slotReg k hk) := by
+  have hne : ∀ (i j : Fin (totalRegs rOp rMap totalSlots)),
+      (i = rRes ∨ 10 ≤ i.val) → j.val < 10 → j.val ≠ 3 → i ≠ j := by
+    rintro i j (rfl | hi) hj h3 hEq <;> [exact h3 (congrArg Fin.val hEq).symm; omega]
+  obtain ⟨y, he, hhp, hext, hrep, hval, hregs⟩ :=
+    ValMapValid.allocCons (OI := OI) (keyOrd := keyOrd) rHp dst rTmp0 rTmp1 rZero rOne hd dst x hpos
+      (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])
+      (by simp [Fin.ext_iff]) (hne _ _ hdst (by simp) (by simp))
+      (hne _ _ hdst (by simp) (by simp)) (hne _ _ hdst (by simp) (by simp))
+      (hne _ _ hhd (by simp) (by simp)) (hne _ _ hhd (by simp) (by simp))
+      (hne _ _ hdst (by simp) (by simp)) (hne _ _ hdst (by simp) (by simp))
+      (by simp [Fin.ext_iff]) hz ho hfitHp hfitLen ha hxs hva hvxs
+  refine ⟨y, he, hhp,
+    (hregs rZero (by simp [Fin.ext_iff]) (hne _ _ hdst (by simp) (by simp)).symm
+      (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])).trans hz,
+    (hregs rOne (by simp [Fin.ext_iff]) (hne _ _ hdst (by simp) (by simp)).symm
+      (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])).trans ho,
+    hext, hrep, hval, fun k hk hkd => hregs _ (lt_ten_ne_slot (by simp) k hk).symm hkd
+      (lt_ten_ne_slot (by simp) k hk).symm (lt_ten_ne_slot (by simp) k hk).symm⟩
 
 /-- Execute `dstHd ← *src; readAt rTmp0 dstTl src rOne` on a nonempty `ValRep` cons cell,
 loading the head into `dstHd` and the tail pointer into `dstTl` while preserving memory and
@@ -833,23 +911,21 @@ theorem load_cons_exec {B : Type} {S : SortInterp B} {O : OpSig B} {OI : OpsInte
       ValRep (BRep w) (x.regs rHp) x.mem (.list t) tl (x.mem (x.regs src + 1)) :=
     match hrep with
     | .cons (hdW := hdW) (tlPtr := tlPtr) _ hb _ _ hcell hhd htl => by
-      have h0 : x.mem (x.regs src) = hdW := by
-        simpa [Block.Realizes, Block.read] using hcell 0
+      have h0 : x.mem (x.regs src) = hdW := by simpa [Block.Realizes, Block.read] using hcell 0
       have h1 : x.mem (x.regs src + 1) = tlPtr := by
         simpa [Block.Realizes, Block.read] using hcell 1
       exact ⟨by omega, h0 ▸ hhd, h1 ▸ htl⟩
   set y₁ := x.set dstHd (x.mem (x.regs src))
-  have hy₁ : ∀ j, j ≠ dstHd → y₁.regs j = x.regs j := fun _ h => Data.set_regs_of_ne h _
-  have hy₁src : y₁.regs src = x.regs src := hy₁ src hsrcHd
-  obtain ⟨y₂, heTl, hy₂Mem, hy₂Tl, hy₂Regs⟩ := readAt_offset1_exec dstTl src rTmp0 rOne y₁
-    ((hy₁ rOne hHdO).trans ho) (hfitHp.of_le (by rw [hy₁src]; omega))
-  have hy₂Hd : y₂.regs dstHd = x.mem (x.regs src) :=
-    (hy₂Regs dstHd hdTl hHdT0).trans (Data.set_regs_self x dstHd _)
+  have hy₁src : y₁.regs src = x.regs src := by wram_simp [y₁, hsrcHd]
+  obtain ⟨y₂, heTl, hy₂Mem, hy₂Tl, hy₂Regs⟩ := readAt_offset1_exec (w := w) dstTl src rTmp0 rOne y₁
+    (by wram_simp [y₁, hHdO, ho]) (by rw [hy₁src]; fits)
+  have hy₂Hd : y₂.regs dstHd = x.mem (x.regs src) := by
+    rw [hy₂Regs dstHd hdTl hHdT0]; wram_simp [y₁]
   have hy₂Tl' : y₂.regs dstTl = x.mem (x.regs src + 1) := by
     simpa only [y₁, Data.set_mem, hy₁src] using hy₂Tl
   exact ⟨y₂, fun h => (ExecWithin.load.seq (heTl.within.seq h)).mono (by omega),
     heTl.within.bounded ((ExecWithin.load (B := .standard)).bounded hbdd), hy₂Mem,
-    fun j h1 h2 h3 => (hy₂Regs j h2 h3).trans (hy₁ j h1),
+    fun j h1 h2 h3 => (hy₂Regs j h2 h3).trans (Data.set_regs_of_ne h1 _),
     hy₂Hd.symm ▸ hrepHd, hy₂Hd.symm ▸ hval.1, hy₂Tl'.symm ▸ hrepTl, hy₂Tl'.symm ▸ hval.2⟩
 
 section NonLoopLemmas
@@ -894,35 +970,42 @@ theorem eval_two_seq_cont {Γ : List (Ty B)} {ta tb : Ty B}
           ⟪compileExpr R M b hub env (next + 1) hb⟫; ⟪post⟫ ])
         x z (compileTimeFactor R M * (a.costAt OI ρ + b.costAt OI ρ) + 1 + Tpost) ∧ P z := by
   intro s0
-  obtain ⟨x₁, va, he1, hext1, hsp1, hwfa, heqa, hfita, hrepa, hvala⟩ :=
-    specA w W x ρ hbelow hbdd hpos hz ho hwf hfit hrep hWa
-      (hSp.of_le (by rw [Nat.mul_add]; omega))
+  have hmulS : compileSpaceFactor R M * (a.costAt OI ρ + b.costAt OI ρ) =
+      compileSpaceFactor R M * a.costAt OI ρ + compileSpaceFactor R M * b.costAt OI ρ :=
+    Nat.mul_add ..
+  have hSp' : Fits w (x.regs rHp + (compileSpaceFactor R M * a.costAt OI ρ +
+      compileSpaceFactor R M * b.costAt OI ρ)) := hmulS ▸ hSp
+  obtain ⟨x₁, he1, va, hext1, hsp1, hwfa, heqa, hfita, hrepa, hvala⟩ :=
+    specA w W x ρ hbelow hbdd hpos hz ho hwf hfit hrep hWa (by fits)
   obtain ⟨hbdd1, hz1, ho1, hrep1, -⟩ :=
     compileExpr_post R M hbelow hbdd hz ho he1 hext1 hrep
-  obtain ⟨heS, hbdd2, hhp2, hz2, ho2, hmem2, -, hs0Rep, hs0Val, hrep2⟩ :=
+  obtain ⟨heS, hbdd2, hhp2, hz2, ho2, hmem2, -, hs0Rep, hs0Val, hrep2, -⟩ :=
     save_res_slot hbelow hnext hbdd1 hz1 ho1 hrep1 hrepa hvala
   set x₂ := x₁.set s0 (x₁.regs rRes)
-  have hSp2 : Fits w (x₂.regs rHp + compileSpaceFactor R M * b.costAt OI ρ) :=
-    hSp.of_le (by rw [hhp2, Nat.mul_add]; omega)
-  obtain ⟨y, vb, he3, hext3, hsp3, hwfb, heqb, hfitb, hrepb, hvalb⟩ :=
-    specB w W x₂ ρ (hbelow.mono (Nat.le_succ _)) hbdd2 (by have := hext1.le; omega) hz2 ho2
-      hwf hfit hrep2 hWb hSp2
+  obtain ⟨y, he3, vb, hext3, hsp3, hwfb, heqb, hfitb, hrepb, hvalb⟩ :=
+    specB w W x₂ ρ (hbelow.mono (Nat.le_succ _)) hbdd2 (hhp2 ▸ hpos.trans hext1.le) hz2 ho2
+      hwf hfit hrep2 hWb (by fits)
   obtain ⟨hbddy, hzy, hoy, hrepy, hslots⟩ :=
     compileExpr_post R M (hbelow.mono (Nat.le_succ _)) hbdd2 hz2 ho2 he3 hext3 hrep2
   have hextAll : PrefixFrame (x.regs rHp) (x.regs rHp) (y.regs rHp) x.mem y.mem :=
-    hext1.trans_frontier (by rw [← hhp2, ← hmem2]; exact hext3)
+    hext1.trans_frontier (hhp2 ▸ hmem2 ▸ hext3)
   have hs0y : ValRep (BRep w) (y.regs rHp) y.mem ta va (y.regs s0) := by
     rw [hslots next hnext (Nat.lt_succ_self next)]
     exact ValRep.frame hext3 hs0Rep
   have hs0vy : ValMapValid OI keyOrd (BRep w) (y.regs rHp) y.mem ta va (y.regs s0) := by
     rw [hslots next hnext (Nat.lt_succ_self next)]
     exact ValMapValid.frame hext3 hs0Rep hs0Val
-  obtain ⟨z, hePost, hPz⟩ := hpost y va vb hbddy (by have := hextAll.le; omega) hzy hoy hextAll
-    (by rw [Nat.mul_add]; omega) hwfa hwfb heqa heqb hfita hfitb hs0y hs0vy hrepb hvalb hrepy
+  have hspAll :
+      y.regs rHp ≤ x.regs rHp + compileSpaceFactor R M * (a.costAt OI ρ + b.costAt OI ρ) := by
+    rw [hmulS]
+    omega
+  obtain ⟨z, hePost, hPz⟩ := hpost y va vb hbddy (hpos.trans hextAll.le) hzy hoy hextAll hspAll
+    hwfa hwfb heqa heqb hfita hfitb hs0y hs0vy hrepb hvalb hrepy
   have ht : compileTimeFactor R M * a.costAt OI ρ +
       (1 + (compileTimeFactor R M * b.costAt OI ρ + Tpost)) ≤
       compileTimeFactor R M * (a.costAt OI ρ + b.costAt OI ρ) + 1 + Tpost := by
-    rw [Nat.mul_add]; omega
+    rw [Nat.mul_add]
+    omega
   exact ⟨z, (he1.seq (heS.seq (he3.seq hePost))).mono ht, hPz⟩
 
 end NonLoopLemmas

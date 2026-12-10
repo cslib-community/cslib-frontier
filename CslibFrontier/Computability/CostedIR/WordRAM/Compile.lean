@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Ops
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Loops
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.Turing.Overhead
 
 /-!
 # End-to-end compilation of `CostedIR.Expr` to flat `Cslib.WordRAM.Program`
@@ -38,11 +39,8 @@ width-blind `Cslib.WordRAM.Program .standard` programs:
 ## Main definitions
 
 - `listInputBitWidth`: maximum bit length of `xs.length` and every element of `xs : List ℕ`.
-- `compileNatCode`, `compileNatProgram`: structured and flat Word-RAM programs for
-  `Expr O [.nat] .nat`.
-- `compileListCode`, `compileListProgram`: structured and flat Word-RAM programs for
-  `Expr O [.list .nat] t`.
-- `bitsToWords`: encodes a bitstring `List Bool` as `0`/`1` machine words.
+- `compileNatProgram`: flat Word-RAM program for `Expr O [.nat] .nat`.
+- `compileListProgram`: flat Word-RAM program for `Expr O [.list .nat] t`.
 
 ## Main results
 
@@ -208,8 +206,7 @@ private def compileNatInit {rOp rMap totalSlots : ℕ} (h0 : 0 < totalSlots) :
   let sIn := slotReg (rOp := rOp) (rMap := rMap) (totalSlots := totalSlots) 0 h0
   ram[ rZero ← #0; rOne ← #1; rHp ← #2; sIn ← *rOne ]
 
-/-- Structured Word-RAM code loading `n` from `Data.init [n]` into slot `0` and executing `e`. -/
-def compileNatCode (R : UniformOpsRealization OI BRep rOp)
+private def compileNatCode (R : UniformOpsRealization OI BRep rOp)
     (M : MapOpsRealization OI BRep keyOrd rMap) (e : Expr O [.nat] .nat)
     (hu : UsesKeyOrd keyOrd e) :
     Code .standard (totalRegs rOp rMap (1 + e.regSlots)) :=
@@ -218,7 +215,7 @@ def compileNatCode (R : UniformOpsRealization OI BRep rOp)
        ⟪compileExpr R M e hu (RegEnv.cons sIn RegEnv.nil) 1 (by omega)⟫ ]
 
 /-- Flat `Cslib.WordRAM.Program .standard` compiled from `e : Expr O [.nat] .nat`. -/
-@[expose] def compileNatProgram (R : UniformOpsRealization OI BRep rOp)
+def compileNatProgram (R : UniformOpsRealization OI BRep rOp)
     (M : MapOpsRealization OI BRep keyOrd rMap) (e : Expr O [.nat] .nat)
     (hu : UsesKeyOrd keyOrd e) :
     Program .standard (totalRegs rOp rMap (1 + e.regSlots)) :=
@@ -253,7 +250,7 @@ private theorem compileNatInit_exec {rOp rMap totalSlots w : ℕ} (h0 : 0 < tota
   apply WP.exists_execWithin
   apply WP.bounded (Data.Bounded.init hin)
   dsimp only [compileNatInit]
-  have hfit1 : Fits w 1 := hfit2.of_le (by omega)
+  have hfit1 : Fits w 1 := by fits
   have hmem1 : (Data.init [n] : Data (totalRegs rOp rMap totalSlots)).mem 1 = n := rfl
   wram_exec [hfit1, hfit2, hmem1]
   intro hbdd
@@ -277,7 +274,7 @@ theorem compileNatProgram_computesInTime (R : UniformOpsRealization OI BRep rOp)
   let sIn := slotReg (rOp := rOp) (rMap := rMap) (totalSlots := 1 + e.regSlots) 0 (by omega)
   obtain ⟨x₄, he4, hbdd4, hz4, ho4, hhp4, hsIn4⟩ :=
     compileNatInit_exec (rOp := rOp) (rMap := rMap) (totalSlots := 1 + e.regSlots) (by omega)
-      n hin (hSp.of_le (by omega))
+      n hin (by fits)
   have hbelow : (RegEnv.cons (B := B) (t := .nat) sIn RegEnv.nil).Below 1 :=
     RegEnv.Below.cons (env := RegEnv.nil (B := B)) (fun {_} v => nomatch v) (by omega)
       Nat.zero_lt_one
@@ -285,7 +282,7 @@ theorem compileNatProgram_computesInTime (R : UniformOpsRealization OI BRep rOp)
       (RegEnv.cons (t := .nat) sIn RegEnv.nil) x₄.regs (.cons n .nil) :=
     EnvRep.cons (t := .nat) (env := RegEnv.nil) (ρ := .nil)
       ⟨hsIn4, hin.2 n List.mem_cons_self⟩ trivial (fun {_} v => nomatch v)
-  obtain ⟨y, v', heE, -, -, -, hvEq, -, hrepY, -⟩ :=
+  obtain ⟨y, heE, v', -, -, -, hvEq, -, hrepY, -⟩ :=
     compileExpr_spec R M hO hord hresp hOpValid e hu (RegEnv.cons sIn RegEnv.nil) 1 (by omega)
       w (RAM.bitLength n) x₄ (.cons n .nil) hbelow hbdd4 (by omega) hz4 ho4
       ⟨trivial, trivial⟩ ⟨le_rfl, trivial⟩ hrep4 hW (by rw [hhp4]; exact hSp)
@@ -320,9 +317,7 @@ section ListProgram
 variable {B : Type} {S : SortInterp B} {O : OpSig B} {OI : OpsInterp S O}
   {BRep : ∀ w, BaseRepr S w} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} {rOp rMap : ℕ}
 
-/-- Structured Word-RAM code loading `Data.init xs` into a `ListRep` in slot `0` and executing
-`e : Expr O [.list .nat] t`. -/
-@[expose] def compileListCode (R : UniformOpsRealization OI BRep rOp)
+private def compileListCode (R : UniformOpsRealization OI BRep rOp)
     (M : MapOpsRealization OI BRep keyOrd rMap) {t : Ty B} (e : Expr O [.list .nat] t)
     (hu : UsesKeyOrd keyOrd e) :
     Code .standard (totalRegs rOp rMap (1 + e.regSlots)) :=
@@ -331,7 +326,7 @@ variable {B : Type} {S : SortInterp B} {O : OpSig B} {OI : OpsInterp S O}
        ⟪compileExpr R M e hu (RegEnv.cons sIn RegEnv.nil) 1 (by omega)⟫ ]
 
 /-- Flat `Cslib.WordRAM.Program .standard` compiled from `e : Expr O [.list .nat] t`. -/
-@[expose] def compileListProgram (R : UniformOpsRealization OI BRep rOp)
+def compileListProgram (R : UniformOpsRealization OI BRep rOp)
     (M : MapOpsRealization OI BRep keyOrd rMap) {t : Ty B} (e : Expr O [.list .nat] t)
     (hu : UsesKeyOrd keyOrd e) :
     Program .standard (totalRegs rOp rMap (1 + e.regSlots)) :=
@@ -377,7 +372,7 @@ private theorem compileListCode_execWithin (R : UniformOpsRealization OI BRep rO
   let sIn := slotReg (rOp := rOp) (rMap := rMap) (totalSlots := 1 + e.regSlots) 0 (by omega)
   obtain ⟨x₁, heLoad, hx₁hp, hx₁z, hx₁o, hx₁rep⟩ :=
     loadInputListCode_execWithin (BRep := BRep w) rHp sIn rTmp0 rTmp1 rTmp2 rTmp3 rZero rOne
-      (nodup_loadInput (by omega)) xs hin (hSp.of_le (by omega))
+      (nodup_loadInput (by omega)) xs hin (by fits)
   have hbdd1 : x₁.Bounded w := heLoad.bounded (Data.Bounded.init hin)
   have hbelow : (RegEnv.cons (B := B) (t := .list .nat) sIn RegEnv.nil).Below 1 :=
     RegEnv.Below.cons (env := RegEnv.nil (B := B)) (fun {_} v => nomatch v) (by omega)
@@ -386,7 +381,7 @@ private theorem compileListCode_execWithin (R : UniformOpsRealization OI BRep rO
       (RegEnv.cons (t := .list .nat) sIn RegEnv.nil) x₁.regs (.cons xs .nil) :=
     EnvRep.cons (t := .list .nat) (env := RegEnv.nil) (ρ := .nil) hx₁rep
       (ValMapValid.of_mapFree (t := .list .nat) rfl xs (x₁.regs sIn)) (fun {_} v => nomatch v)
-  obtain ⟨y, v', heE, -, -, -, hvEq, -, hrepY, -⟩ :=
+  obtain ⟨y, heE, v', -, -, -, hvEq, -, hrepY, -⟩ :=
     compileExpr_spec R M hO hord hresp hOpValid e hu (RegEnv.cons sIn RegEnv.nil) 1 (by omega)
       w (listInputBitWidth xs) x₁ (.cons xs .nil) hbelow hbdd1 (by omega) hx₁z hx₁o
       ⟨fun _ _ => trivial, trivial⟩ ⟨listInputBitWidth_fits xs, trivial⟩ hrep1 hW
@@ -476,22 +471,17 @@ theorem compileListProgram_uniformDecidableInTime (R : UniformOpsRealization OI 
 
 /-! ## 5. Transdichotomous Logarithmic-Width Compilation on Bitstring Inputs -/
 
-/-- Encode a bitstring `bs : List Bool` as `0`/`1` machine words. -/
-@[expose] def bitsToWords (bs : List Bool) : List ℕ :=
-  bs.map fun b => if b then 1 else 0
-
-/-- Bit width of `bitsToWords bs` is `Nat.log 2 bs.length + 1`. -/
-theorem listInputBitWidth_bitsToWords (bs : List Bool) :
-    listInputBitWidth (bitsToWords bs) = Nat.log 2 bs.length + 1 := by
-  have hfold : (bitsToWords bs).foldr (fun x m => max (RAM.bitLength x) m) 1 = 1 := by
+/-- Bit width of `bs.map Bool.toNat` is `Nat.log 2 bs.length + 1`. -/
+theorem listInputBitWidth_map_toNat (bs : List Bool) :
+    listInputBitWidth (bs.map Bool.toNat) = Nat.log 2 bs.length + 1 := by
+  have hfold : (bs.map Bool.toNat).foldr (fun x m => max (RAM.bitLength x) m) 1 = 1 := by
     induction bs with
     | nil => rfl
     | cons b tl ih =>
-      have hmap : bitsToWords (b :: tl) = (if b then 1 else 0) :: bitsToWords tl := rfl
-      rw [hmap, List.foldr_cons, ih]
+      rw [List.map_cons, List.foldr_cons, ih]
       cases b <;> decide
-  have hlen : RAM.bitLength (bitsToWords bs).length = Nat.log 2 bs.length + 1 := by
-    simp only [bitsToWords, List.length_map, RAM.bitLength]
+  have hlen : RAM.bitLength (bs.map Bool.toNat).length = Nat.log 2 bs.length + 1 := by
+    simp only [List.length_map, RAM.bitLength]
   simp only [listInputBitWidth, hfold, hlen]
   omega
 
@@ -505,47 +495,42 @@ theorem compileBitListProgram_uniformComputableInPolyTime (R : UniformOpsRealiza
     (hOpValid : OpsMapValid OI keyOrd BRep)
     (e : Expr O [.list .nat] .nat) (hu : UsesKeyOrd keyOrd e)
     {C : ℕ → ℕ} (hCPoly : PolynomiallyBounded C)
-    (hC : ∀ bs : List Bool, e.costAt OI (.cons (bitsToWords bs) .nil) ≤ C bs.length)
+    (hC : ∀ bs : List Bool, e.costAt OI (.cons (bs.map Bool.toNat) .nil) ≤ C bs.length)
     (kW : ℕ)
     (hW : ∀ bs : List Bool,
-      e.widthAt OI (listInputBitWidth (bitsToWords bs)) (.cons (bitsToWords bs) .nil) ≤
+      e.widthAt OI (listInputBitWidth (bs.map Bool.toNat)) (.cons (bs.map Bool.toNat) .nil) ≤
         kW * (Nat.log 2 bs.length + 1)) :
     UniformComputableInPolyTime .standard
-      (fun bs : List Bool => e.eval OI (.cons (bitsToWords bs) .nil))
-      (fun _ => bitsToWords) List.length := by
+      (fun bs : List Bool => e.eval OI (.cons (bs.map Bool.toNat) .nil))
+      (fun _ => List.map Bool.toNat) List.length := by
   obtain ⟨c, d, hcPoly⟩ := Cslib.polynomiallyBounded_iff_le.mp hCPoly
   let S := compileSpaceFactor R M
   let D := max 1 d
   let Mconst := 5 + S * c
   let k := max 1 (max kW (Mconst + D))
-  have hT : PolynomiallyBounded (fun n => 19 * n + 7 + compileTimeFactor R M * C n + 1) := by
-    have hlin : PolynomiallyBounded (fun n => 19 * n) :=
-      (PolynomiallyBounded.const 19).mul PolynomiallyBounded.id
-    have hcostP : PolynomiallyBounded (fun n => compileTimeFactor R M * C n) :=
-      (PolynomiallyBounded.const (compileTimeFactor R M)).mul hCPoly
-    exact ((hlin.add (.const 7)).add hcostP).add (.const 1)
+  have hT : PolynomiallyBounded (fun n => 19 * n + 7 + compileTimeFactor R M * C n + 1) :=
+    ((((PolynomiallyBounded.const 19).mul .id).add (.const 7)).add
+      ((PolynomiallyBounded.const (compileTimeFactor R M)).mul hCPoly)).add (.const 1)
   have hallow : ∀ (bs : List Bool) (w : ℕ), logWidth k bs.length ≤ w →
-      e.widthAt OI (listInputBitWidth (bitsToWords bs)) (.cons (bitsToWords bs) .nil) ≤ w ∧
-      Fits w (4 * (bitsToWords bs).length + 1 +
-        S * e.costAt OI (.cons (bitsToWords bs) .nil)) := by
+      e.widthAt OI (listInputBitWidth (bs.map Bool.toNat)) (.cons (bs.map Bool.toNat) .nil) ≤ w ∧
+      Fits w (4 * (bs.map Bool.toNat).length + 1 +
+        S * e.costAt OI (.cons (bs.map Bool.toNat) .nil)) := by
     intro bs w hw
-    have hw' : k * (Nat.log 2 bs.length + 1) ≤ w := hw
-    refine ⟨(hW bs).trans ((Nat.mul_le_mul_right _ (by omega : kW ≤ k)).trans hw'), ?_⟩
-    have hlen : (bitsToWords bs).length = bs.length := List.length_map ..
-    have hcost : e.costAt OI (.cons (bitsToWords bs) .nil) ≤ c * (bs.length + 1) ^ d :=
-      (hC bs).trans (hcPoly bs.length)
+    refine ⟨(hW bs).trans ((Nat.mul_le_mul_right _ (by omega : kW ≤ k)).trans hw), ?_⟩
     have hpow_d : (bs.length + 1) ^ d ≤ (bs.length + 1) ^ D :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right 1 d)
     have hpow_1 : bs.length + 1 ≤ (bs.length + 1) ^ D := by
       simpa only [pow_one] using Nat.pow_le_pow_right (Nat.succ_pos bs.length) (le_max_left 1 d)
-    have hSc : S * e.costAt OI (.cons (bitsToWords bs) .nil) ≤ S * c * (bs.length + 1) ^ D := by
-      calc S * e.costAt OI (.cons (bitsToWords bs) .nil)
+    have hSc : S * e.costAt OI (.cons (bs.map Bool.toNat) .nil) ≤
+        S * c * (bs.length + 1) ^ D := by
+      have hcost := (hC bs).trans (hcPoly bs.length)
+      calc S * e.costAt OI (.cons (bs.map Bool.toNat) .nil)
           ≤ S * (c * (bs.length + 1) ^ d) := Nat.mul_le_mul_left S hcost
         _ = S * c * (bs.length + 1) ^ d := (Nat.mul_assoc S c _).symm
         _ ≤ S * c * (bs.length + 1) ^ D := Nat.mul_le_mul_left (S * c) hpow_d
-    have hlt1 : 4 * (bitsToWords bs).length + 1 + S * e.costAt OI (.cons (bitsToWords bs) .nil) ≤
-        Mconst * (bs.length + 1) ^ D := by
-      rw [hlen]
+    have hlt1 : 4 * (bs.map Bool.toNat).length + 1 +
+        S * e.costAt OI (.cons (bs.map Bool.toNat) .nil) ≤ Mconst * (bs.length + 1) ^ D := by
+      rw [List.length_map]
       have h1 : 1 ≤ (bs.length + 1) ^ D := Nat.one_le_pow D (bs.length + 1) (Nat.succ_pos _)
       dsimp only [Mconst]
       nlinarith
@@ -563,29 +548,15 @@ theorem compileBitListProgram_uniformComputableInPolyTime (R : UniformOpsRealiza
           _ = (bs.length + 1) ^ (Mconst + D) := (pow_add ..).symm
           _ ≤ (bs.length + 1) ^ k := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
       exact (fits_of_lt_pow (lt_of_le_of_lt hlt1 hltPow)).mono hw
-  have hadmit : InputAdmissible (fun _ => bitsToWords) (fun bs w => logWidth k bs.length ≤ w) := by
-    intro bs
-    refine ⟨logWidth k bs.length, le_rfl,
-      fits_of_lt_pow (by
-        dsimp only [bitsToWords]
-        rw [List.length_map]
-        exact lt_of_lt_of_le (Nat.lt_succ_self _)
-          (by simpa only [pow_one] using Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : 1 ≤ k))),
-      fun x hx => ?_⟩
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hx
-    have hpos : 0 < bs.length := List.length_pos_of_mem hb
-    refine fits_of_lt_pow (lt_of_lt_of_le (by cases b <;> decide : (if b then 1 else 0) < 2) ?_)
-    calc 2 ≤ bs.length + 1 := by omega
-      _ = (bs.length + 1) ^ 1 := (pow_one _).symm
-      _ ≤ (bs.length + 1) ^ k := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+  have hadmit : InputAdmissible (fun _ => List.map Bool.toNat)
+      (fun bs w => logWidth k bs.length ≤ w) := fun bs =>
+    ⟨_, logWidth_le_mul_size_succ k bs.length, inputFits_map_toNat (by omega) bs⟩
   refine UniformComputableInPolyTime.of_program (compileListProgram R M e hu) hT k (by omega)
     hadmit ?_
-  refine (compileListProgram_computesInTime R M hO hord hresp hOpValid e hu).recode bitsToWords
-    (fun _ _ => rfl) (fun _ => rfl) (fun bs _ => ?_) hallow
-  have hc := hC bs
-  have hm := Nat.mul_le_mul_left (compileTimeFactor R M) hc
-  have hlen : (bitsToWords bs).length = bs.length := List.length_map ..
-  rw [hlen]
+  refine (compileListProgram_computesInTime R M hO hord hresp hOpValid e hu).recode
+    (List.map Bool.toNat) (fun _ _ => rfl) (fun _ => rfl) (fun bs _ => ?_) hallow
+  have hm := Nat.mul_le_mul_left (compileTimeFactor R M) (hC bs)
+  rw [List.length_map]
   omega
 
 end ListProgram

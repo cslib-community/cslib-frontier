@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.WordRAM.Turing
+import CslibFrontier.Computability.WordRAM.Invariance
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -80,13 +79,6 @@ private theorem listInputBitWidth_le_length_encList_add_one (xs : List ℕ) :
     have h3 := length_le_length_encList encNat xs
     omega
   exact max_le hlen hfold
-
-private theorem bitsToWords_polyTime :
-    ComputableInPolyTime bitsToWords encBits (encList encNat) := by
-  have hbit : ComputableInPolyTime (fun b : Bool => if b then 1 else 0) encBool encNat :=
-    (ComputableInPolyTime.of_eq (fun _ => rfl)).ite
-      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
-  exact (ComputableInPolyTime.map hbit).comp (bits_encList_polyTime encBool).1
 
 private theorem exists_encoded_list_width_schedule {α : Type} {encIn : α ↪ List Bool}
     {encode : α → List ℕ} {cost : α → ℕ} (S : ℕ)
@@ -252,11 +244,11 @@ theorem compileBitListProgram_turingComputableInPolyTime (R : UniformOpsRealizat
     (hOpValid : OpsMapValid OI keyOrd BRep)
     (e : Expr O [.list .nat] .nat) (hu : UsesKeyOrd keyOrd e)
     (hcost : PolyBounded List.length
-      (fun bs : List Bool => e.costAt OI (.cons (bitsToWords bs) .nil))) :
+      (fun bs : List Bool => e.costAt OI (.cons (bs.map Bool.toNat) .nil))) :
     ComputableInPolyTime
-      (fun bs : List Bool => e.eval OI (.cons (bitsToWords bs) .nil)) encBits encNat :=
+      (fun bs : List Bool => e.eval OI (.cons (bs.map Bool.toNat) .nil)) encBits encNat :=
   compileListProgram_turingComputableInPolyTime_of_encode R M hO hord hresp hOpValid e hu
-    bitsToWords_polyTime (by simpa [encBits] using hcost)
+    (WordRAM.computableInPolyTime_map_toNat encBits) (by simpa [encBits] using hcost)
 
 end TuringBridge
 

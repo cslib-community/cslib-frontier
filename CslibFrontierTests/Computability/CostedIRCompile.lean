@@ -91,23 +91,22 @@ private theorem findCostAt_const_le (c : ℕ) (pVal : ℕ → Bool) (tl : List �
 private def ePop : Expr O₀ [.list .nat] .nat := .foldrB .v0 (.nat 0) (.add .v0 .v1)
 
 private theorem ePop_fold_eval (ys : List Bool) (acc : ℕ) :
-    (bitsToWords ys).foldr (fun x a => x + a) acc = ys.count true + acc := by
+    (ys.map Bool.toNat).foldr (fun x a => x + a) acc = ys.count true + acc := by
   induction ys generalizing acc with
-  | nil => simp [bitsToWords]
+  | nil => simp
   | cons b tl ih =>
-    have hmap : bitsToWords (b :: tl) = (if b then 1 else 0) :: bitsToWords tl := rfl
-    rw [hmap, List.foldr_cons, ih]
+    rw [List.map_cons, List.foldr_cons, ih]
     cases b
     · simp
     · simp; omega
 
 private theorem ePop_eval (bs : List Bool) :
-    ePop.eval OI₀ (.cons (bitsToWords bs) .nil) = bs.count true := by
+    ePop.eval OI₀ (.cons (bs.map Bool.toNat) .nil) = bs.count true := by
   simpa only [ePop, Expr.eval, Expr.v0, Expr.v1, Env.get, Nat.add_zero] using ePop_fold_eval bs 0
 
 private theorem ePop_cost (bs : List Bool) :
-    ePop.costAt OI₀ (.cons (bitsToWords bs) .nil) ≤ 4 * bs.length + 3 := by
-  have hlen : (bitsToWords bs).length = bs.length := List.length_map ..
+    ePop.costAt OI₀ (.cons (bs.map Bool.toNat) .nil) ≤ 4 * bs.length + 3 := by
+  have hlen : (bs.map Bool.toNat).length = bs.length := List.length_map ..
   have h0 : RAM.bitLength 0 = 1 := rfl
   simp only [ePop, Expr.costAt, Expr.eval, Expr.v0, Expr.v1, Env.get, h0, foldrAdd_costAt, hlen]
   omega
@@ -115,24 +114,23 @@ private theorem ePop_cost (bs : List Bool) :
 private theorem ePop_width_fold (W : ℕ) (ys : List Bool) (acc : ℕ)
     (hW : RAM.bitLength (ys.count true + acc) ≤ W) :
     foldrWidthAt (fun x a => x + a) (fun W' x a => max W' (RAM.bitLength (x + a)))
-      W acc (bitsToWords ys) ≤ W := by
+      W acc (ys.map Bool.toNat) ≤ W := by
   induction ys generalizing acc with
   | nil => exact le_rfl
   | cons b tl ih =>
     have hsub : tl.count true + acc ≤ (b :: tl).count true + acc := by cases b <;> simp
-    have hsumEq : (if b then 1 else 0) + (tl.count true + acc) = (b :: tl).count true + acc := by
+    have hsumEq : b.toNat + (tl.count true + acc) = (b :: tl).count true + acc := by
       cases b
       · simp
       · simp; omega
-    have hmap : bitsToWords (b :: tl) = (if b then 1 else 0) :: bitsToWords tl := rfl
-    rw [hmap, foldrWidthAt]
+    rw [List.map_cons, foldrWidthAt]
     simp only [ePop_fold_eval, hsumEq]
     exact max_le (ih acc ((RAM.bitLength_mono hsub).trans hW)) hW
 
 private theorem ePop_width (bs : List Bool) :
-    ePop.widthAt OI₀ (listInputBitWidth (bitsToWords bs)) (.cons (bitsToWords bs) .nil) ≤
+    ePop.widthAt OI₀ (listInputBitWidth (bs.map Bool.toNat)) (.cons (bs.map Bool.toNat) .nil) ≤
       1 * (Nat.log 2 bs.length + 1) := by
-  rw [listInputBitWidth_bitsToWords, Nat.one_mul]
+  rw [listInputBitWidth_map_toNat, Nat.one_mul]
   have h0 : RAM.bitLength 0 = 1 := rfl
   have hbl : RAM.bitLength (bs.count true + 0) ≤ Nat.log 2 bs.length + 1 := by
     simpa only [Nat.add_zero, RAM.bitLength] using RAM.bitLength_mono (List.count_le_length)
@@ -149,7 +147,7 @@ logarithmic-width `WordRAM.UniformComputableInPolyTime .standard` and transfers 
 `Turing.MultiTapeTM.ComputableInPolyTime`. -/
 example :
     WordRAM.UniformComputableInPolyTime .standard
-      (fun bs : List Bool => bs.count true) (fun _ => bitsToWords) List.length ∧
+      (fun bs : List Bool => bs.count true) (fun _ => List.map Bool.toNat) List.length ∧
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun bs : List Bool => bs.count true)
       Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encNat := by
@@ -161,7 +159,7 @@ example :
   have htm := compileBitListProgram_turingComputableInPolyTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀
     ePop hu ((Turing.MultiTapeTM.PolyBounded.of_polynomiallyBounded List.length hCPoly).mono
       ePop_cost)
-  have hfun : (fun bs : List Bool => ePop.eval OI₀ (.cons (bitsToWords bs) .nil)) =
+  have hfun : (fun bs : List Bool => ePop.eval OI₀ (.cons (bs.map Bool.toNat) .nil)) =
       (fun bs : List Bool => bs.count true) := funext ePop_eval
   rw [hfun] at hram htm
   exact ⟨hram, htm⟩
@@ -311,14 +309,20 @@ example :
   have heval : ∀ xs : List ℕ, eDistinct.eval OI₀ (.cons xs .nil) = decide xs.Nodup := fun xs =>
     whileDistinct_nodup xs xs xs.length le_rfl
   let c := 22 * max (compileTimeFactor R₀ M₀) (compileSpaceFactor R₀ M₀) + 27
-  have hdec0 := compileListProgram_decidesInTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀ eDistinct hu
+  have hdec0 := compileListProgram_uniformDecidableInTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀
+    eDistinct hu
   have hset : {xs : List ℕ | eDistinct.eval OI₀ (.cons xs .nil) = true} =
       {xs : List ℕ | xs.Nodup} := by
     ext xs
     simp [heval]
   rw [hset] at hdec0
-  have hdec : (compileListProgram R₀ M₀ eDistinct hu).DecidesInTime (fun _ xs => xs)
-      {xs : List ℕ | xs.Nodup} (fun xs _ => c * (xs.length + 1) ^ 2)
+  have hadmit : InputAdmissible (fun _ (xs : List ℕ) => xs)
+      (fun xs w => listInputBitWidth xs ≤ w ∧ Fits w (c * (xs.length + 1) ^ 2)) := fun xs => by
+    obtain ⟨w, hle, hfit⟩ := InputFits.exists_width xs
+      (listInputBitWidth xs + c * (xs.length + 1) ^ 2)
+    exact ⟨w, ⟨by omega, (fits_self _).mono (by omega)⟩, hfit⟩
+  have hdec : WordRAM.UniformDecidableInTime .standard {xs : List ℕ | xs.Nodup} (fun _ xs => xs)
+      (fun xs _ => c * (xs.length + 1) ^ 2)
       (fun xs w => listInputBitWidth xs ≤ w ∧ Fits w (c * (xs.length + 1) ^ 2)) :=
     hdec0.mono
       (fun xs _ => by
@@ -333,11 +337,7 @@ example :
             (compileSpaceFactor R₀ M₀) := le_max_right ..
         dsimp only [c]
         nlinarith)⟩)
-  have hadmit : InputAdmissible (fun _ (xs : List ℕ) => xs)
-      (fun xs w => listInputBitWidth xs ≤ w ∧ Fits w (c * (xs.length + 1) ^ 2)) := fun xs => by
-    obtain ⟨w, hle, hfit⟩ := InputFits.exists_width xs
-      (listInputBitWidth xs + c * (xs.length + 1) ^ 2)
-    exact ⟨w, ⟨by omega, (fits_self _).mono (by omega)⟩, hfit⟩
+      hadmit
   have hcost : Turing.MultiTapeTM.PolyBounded
       (fun xs : List ℕ => (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat xs).length)
       (fun xs => eDistinct.costAt OI₀ (.cons xs .nil)) :=
@@ -348,7 +348,7 @@ example :
     eDistinct hu hcost
   rw [show (fun xs : List ℕ => eDistinct.eval OI₀ (.cons xs .nil)) =
     (fun xs : List ℕ => decide xs.Nodup) from funext heval] at htm
-  exact ⟨⟨c, _, compileListProgram R₀ M₀ eDistinct hu, hdec, hadmit⟩, htm⟩
+  exact ⟨⟨c, hdec⟩, htm⟩
 
 /-! ## 3. Pilot 3: `by realize` `Memory.Prog` Inside Runtime `whileB` and Scalar Composite -/
 
