@@ -475,18 +475,12 @@ theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
   refine ⟨⟨U, V, N, hw, hN, hNU, hU, hV, rfl, rfl, hfr, hfit⟩, ?_, ?_,
     by rw [hs'_eq, hfr_zw', hfr_tab], hrep_hash, htot₀, hpot₀', ⟨s_fix₀, hinv₀, hcpl₀⟩,
     fun a ha => ?_⟩
-  · dsimp only [prog, d, initNewEpochMetaProg]
-    simp only [cpHashSpace_mk, cpOffItems_mk, pure_bind]
-    rw [validHistory_bind']
-    refine ⟨hv_tab, ?_⟩
-    rw [validHistory_bind', StateTransitionSpec.clientHistory_pure]
-    dsimp only [s₁, offLM, metaWords, offCompLM, epochHdrWords] at hv_zw
-    exact ⟨hv_zw, trivial⟩
-  · dsimp only [prog, d, initNewEpochMetaProg]
-    simp only [cpHashSpace_mk, cpOffItems_mk, pure_bind]
+  · simp only [prog, d, initNewEpochMetaProg, cpHashSpace_mk, cpOffItems_mk, pure_bind]
+    rw [validHistory_bind', validHistory_bind', StateTransitionSpec.clientHistory_pure]
+    exact ⟨hv_tab, hv_zw, trivial⟩
+  · simp only [prog, d, initNewEpochMetaProg, cpHashSpace_mk, cpOffItems_mk, pure_bind]
     rw [memoryCost_bind', memoryCost_bind', memoryCost_pure]
-    change memoryCost _ s₀ + (memoryCost _ s₁ + 0) ≤ _
-    dsimp only [offLM, metaWords, offCompLM, epochHdrWords] at hc_zw ⊢
+    dsimp only [s₁, offLM, metaWords, offCompLM, epochHdrWords] at hc_zw ⊢
     omega
   · rw [hs'_eq, hframe_zw a (by wram_omega)]
     rcases lt_or_ge a (newMetaBase + 225) with hlt | hge

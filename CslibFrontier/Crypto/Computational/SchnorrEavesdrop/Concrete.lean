@@ -382,13 +382,13 @@ private theorem isPPTOn_schnorrNonceReuseEavesdropCommit :
   let hviews := h2.snd'.snd'
   let hcond := ComputableInPolyTime.unary_le' (ComputableInPolyTime.const 2)
     (ComputableInPolyTime.length_list' hviews)
-  let htr1 : ComputableInPolyTime (fun x => x.2.2.2.getD 0 ([], [], []))
+  let htr1 : ComputableInPolyTime (fun ⟨_, _, _, vs⟩ => vs.getD 0 ([], [], []))
       (encProd encUnary (encProd F.encDesc (encProd encBits (encList encTranscript))))
       encTranscript :=
     (ComputableInPolyTime.listHeadDWithInput hviews
-      (ComputableInPolyTime.const ([], [], []))).of_enc_eq fun x => by
-        cases x.2.2.2 <;> rfl
-  let htr2 : ComputableInPolyTime (fun x => x.2.2.2.getD 1 ([], [], []))
+      (ComputableInPolyTime.const ([], [], []))).of_enc_eq fun ⟨_, _, _, vs⟩ => by
+        cases vs <;> rfl
+  let htr2 : ComputableInPolyTime (fun ⟨_, _, _, vs⟩ => vs.getD 1 ([], [], []))
       (encProd encUnary (encProd F.encDesc (encProd encBits (encList encTranscript))))
       encTranscript :=
     (ComputableInPolyTime.listHeadDWithInput

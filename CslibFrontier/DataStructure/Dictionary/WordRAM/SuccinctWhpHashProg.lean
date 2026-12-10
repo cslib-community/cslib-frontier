@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
+import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Map
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
@@ -152,56 +153,25 @@ private def hrOffFp (hrt : HashRt) : ℕ := hrt.2.2.2.2
     let offFp ← pure (wpOffHashFp cp)
     pure (hps, ((base, uLim), ((bBits, maskBkt), (sMax, offFp))))
 
-private theorem encode_fst {ε α β : Type} [WordEncoding α] [WordEncoding β] {m : ℕ}
-    {env : ε ↪ (Fin m → ℕ)} {f : ε → α × β} {ix : Fin (WordEncoding.width (α × β)) → Fin m}
-    (h : ∀ e i, WordEncoding.encode (f e) i = env e (ix i)) (e : ε)
-    (i : Fin (WordEncoding.width α)) :
-    WordEncoding.encode (f e).1 i = env e (ix (Fin.castAdd (WordEncoding.width β) i)) :=
-  (appendWords_castAdd WordEncoding.encode WordEncoding.encode (f e) i).symm.trans (h e _)
-
-private theorem encode_snd {ε α β : Type} [WordEncoding α] [WordEncoding β] {m : ℕ}
-    {env : ε ↪ (Fin m → ℕ)} {f : ε → α × β} {ix : Fin (WordEncoding.width (α × β)) → Fin m}
-    (h : ∀ e i, WordEncoding.encode (f e) i = env e (ix i)) (e : ε)
-    (i : Fin (WordEncoding.width β)) :
-    WordEncoding.encode (f e).2 i = env e (ix (Fin.natAdd (WordEncoding.width α) i)) :=
-  (appendWords_natAdd WordEncoding.encode WordEncoding.encode (f e) i).symm.trans (h e _)
-
-private theorem encode_pair {ε α β : Type} [WordEncoding α] [WordEncoding β] {m : ℕ}
-    {env : ε ↪ (Fin m → ℕ)} {f : ε → α} {g : ε → β}
-    {ix₁ : Fin (WordEncoding.width α) → Fin m} {ix₂ : Fin (WordEncoding.width β) → Fin m}
-    (h₁ : ∀ e i, WordEncoding.encode (f e) i = env e (ix₁ i))
-    (h₂ : ∀ e i, WordEncoding.encode (g e) i = env e (ix₂ i)) (e : ε) :
-    ∀ i, WordEncoding.encode (f e, g e) i = env e (Fin.addCases ix₁ ix₂ i) :=
-  Fin.addCases
-    (fun j => by
-      rw [Fin.addCases_left]
-      exact (appendWords_castAdd _ _ (f e, g e) j).trans (h₁ e j))
-    (fun j => by
-      rw [Fin.addCases_right]
-      exact (appendWords_natAdd _ _ (f e, g e) j).trans (h₂ e j))
-
 theorem realizes_mkHashRtGen :
     Realizes .exact mkHashRtGenProg
       (WordEncoding.encode (α := WhpParams × ℕ)) (WordEncoding.encode (α := HashRt))
       (fun _ _ _ => True) (fun _ _ => 0) := by
-  let f : WhpParams × ℕ → HashRt := fun d =>
-    (d.1.2, ((d.2, wpU d.1.1),
-      ((wpBWhp d.1.1, wpMaskBkt d.1.1), (wpSMax d.1.1, wpOffHashFp d.1.1))))
+  let f : WhpParams × ℕ → HashRt := fun ((cp, hps), base) =>
+    (hps, ((base, wpU cp), ((wpBWhp cp, wpMaskBkt cp), (wpSMax cp, wpOffHashFp cp))))
   refine Realizes.congr (p := fun d => pure (f d)) ?_
     (fun ⟨⟨_, _⟩, _⟩ => by simp only [mkHashRtGenProg, pure_bind, f])
-  have hId : ∀ (d : WhpParams × ℕ) i,
-      WordEncoding.encode d i = WordEncoding.encode d i := fun _ _ => rfl
-  have hWp := encode_fst hId
-  have hCp := encode_fst hWp
-  have hF (k : Fin 68) (d : WhpParams × ℕ) (i : Fin (WordEncoding.width ℕ)) :
-      WordEncoding.encode (d.1.1 k) i =
-        WordEncoding.encode d (Fin.castAdd 1 (Fin.castAdd _ k)) := hCp d k
-  have hEnc := encode_pair (encode_snd hWp)
-    (encode_pair (encode_pair (encode_snd hId) (hF ⟨3, by decide⟩))
-      (encode_pair (encode_pair (hF ⟨10, by decide⟩) (hF ⟨12, by decide⟩))
-        (encode_pair (hF ⟨20, by decide⟩) (hF ⟨48, by decide⟩))))
+  let wCp : WordEncoding.Map (fun (((cp, _), _) : WhpParams × ℕ) => cp) :=
+    WordEncoding.Map.fst.comp .fst
+  let wF (k : Fin 68) : WordEncoding.Map (fun (((cp, _), _) : WhpParams × ℕ) => cp k) :=
+    ⟨fun _ => wCp.ix k, fun d _ => wCp.hw d k⟩
+  let wEnc : WordEncoding.Map f :=
+    (WordEncoding.Map.snd.comp .fst).pair
+      ((WordEncoding.Map.snd.pair (wF ⟨3, by decide⟩)).pair
+        (((wF ⟨10, by decide⟩).pair (wF ⟨12, by decide⟩)).pair
+          ((wF ⟨20, by decide⟩).pair (wF ⟨48, by decide⟩))))
   exact ((Realizes.glueVector (P := fun _ => True) WordEncoding.encode WordEncoding.encode f
-    (fun i v => v _) (fun i v => v _) (fun _ => 1) hEnc
+    (fun i v => v (wEnc.ix i)) (fun i v => v (wEnc.ix i)) (fun _ => 1) wEnc.hw
     (fun i => GlueComputes.proj _ (fun _ _ => le_rfl))).consequence
       (fun _ _ _ hw _ _ => ⟨trivial, fun i => hw _⟩) (fun _ _ => le_rfl)).mono_mul
     ((∑ _ : Fin (WordEncoding.width HashRt), 1) + WordEncoding.width HashRt)
@@ -607,13 +577,11 @@ theorem realizes_rKeyOfQuotRt :
     Realizes .exact rKeyOfQuotRtProg
       (WordEncoding.encode (α := (HashRt × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((hrt, _), q) s => QuotHashRtEnv w hrt q s) (fun _ _ => 0) := by
-  have hId : ∀ (x : ((HashRt × ℕ) × ℕ) × ℕ) i, WordEncoding.encode x i = WordEncoding.encode x i :=
-    fun _ _ => rfl
+  let w2 : WordEncoding.Map (fun ((((hrt, _), _), k) : ((HashRt × ℕ) × ℕ) × ℕ) => (hrt, k)) :=
+    (WordEncoding.Map.fst.comp (WordEncoding.Map.fst.comp .fst)).pair .snd
   refine ((Realizes.bind₀ realizes_feistelReconstructRt
-    (realizes_fpReducedKeyOptRt.reindex (f := fun x : ((HashRt × ℕ) × ℕ) × ℕ => (x.1.1.1, x.2))
-      WordEncoding.encode _
-      (encode_pair (encode_fst (encode_fst (encode_fst hId))) (encode_snd hId)))).consequence ?_
-    (fun _ _ => le_rfl)).congr (fun ((_, _), _) => by
+    (w2.realizes realizes_fpReducedKeyOptRt)).consequence ?_ (fun _ _ => le_rfl)).congr
+    (fun ((_, _), _) => by
       unfold rKeyOfQuotRtProg
       rfl)
   rintro w ⟨⟨hrt, b⟩, q⟩ s _ _ ⟨c, U, V, _, n_max, θ, henv, heq_hrt, hseed, hq_lt⟩
@@ -660,18 +628,15 @@ theorem realizes_fpOfQuotRt :
     Realizes .exact fpOfQuotRtProg
       (WordEncoding.encode (α := ((HashRt × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w (((hrt, _), _), q) s => QuotHashRtEnv w hrt q s) (fun _ _ => 0) := by
-  have hId1 : ∀ (x : ((HashRt × ℕ) × ℕ) × ℕ) i, WordEncoding.encode x i = WordEncoding.encode x i :=
-    fun _ _ => rfl
-  have hId2 : ∀ (x : (((HashRt × ℕ) × ℕ) × ℕ) × ℕ) i,
-      WordEncoding.encode x i = WordEncoding.encode x i := fun _ _ => rfl
-  refine ((Realizes.bind₀
-    (realizes_feistelReconstructRt.reindex
-      (f := fun x : ((HashRt × ℕ) × ℕ) × ℕ => ((x.1.1.1, x.1.2), x.2))
-      WordEncoding.encode _ (encode_pair (encode_pair (encode_fst (encode_fst (encode_fst hId1)))
-        (encode_snd (encode_fst hId1))) (encode_snd hId1)))
-    (realizes_fpOfSaltOptRt.reindex (f := fun x : (((HashRt × ℕ) × ℕ) × ℕ) × ℕ => (x.1.1.1, x.2))
-      WordEncoding.encode _ (encode_pair (encode_fst (encode_fst (encode_fst hId2)))
-        (encode_snd hId2)))).consequence ?_ (fun _ _ => le_rfl)).congr
+  let w1 : WordEncoding.Map
+      (fun ((((hrt, _), b), q) : ((HashRt × ℕ) × ℕ) × ℕ) => ((hrt, b), q)) :=
+    ((WordEncoding.Map.fst.comp (WordEncoding.Map.fst.comp .fst)).pair
+      (WordEncoding.Map.snd.comp .fst)).pair .snd
+  let w2 : WordEncoding.Map
+      (fun (((((hrt, salt), _), _), k) : (((HashRt × ℕ) × ℕ) × ℕ) × ℕ) => ((hrt, salt), k)) :=
+    (WordEncoding.Map.fst.comp (WordEncoding.Map.fst.comp .fst)).pair .snd
+  refine ((Realizes.bind₀ (w1.realizes realizes_feistelReconstructRt)
+    (w2.realizes realizes_fpOfSaltOptRt)).consequence ?_ (fun _ _ => le_rfl)).congr
     (fun (((_, _), _), _) => by
       unfold fpOfQuotRtProg
       rfl)
