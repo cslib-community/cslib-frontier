@@ -234,11 +234,12 @@ source floor is nonnegative, every gain floor is accepted by `ParamTF.gainGeBox`
     decide (level ≤ (List.ofFn fun k => (T k).psd * (T k).gainSq).sum)
 
 /-- One source of an accepted floor check: `psd · gainSq ≤ S ‖H‖²` at the frequency `f` of the
-band, for a transfer function `H` that agrees with `tf` wherever `tf` is nonzero. -/
+band, for a transfer function `H` that agrees with `tf` at `2 π i f` if `tf` is nonzero there. -/
 private theorem term_le {t : NoiseTerm} {B : FreqBand} {k₁ k₂ : ℚ} (h₀ : 0 ≤ t.psd)
     (hg : t.tf.gainGeBox B.ofHertz k₁ k₂ t.gainSq t.tD t.tP = true) {κ : ℝ}
     (hκ : κ ∈ Icc (k₁ : ℝ) k₂) {f Sf : ℝ} (hf : B.Mem f) (hS : (t.psd : ℝ) ≤ Sf) {H : ℂ → ℂ}
-    (hH : ∀ s, t.tf.eval κ s ≠ 0 → H s = t.tf.eval κ s) :
+    (hH : t.tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I) ≠ 0 →
+      H (((2 * Real.pi * f : ℝ) : ℂ) * I) = t.tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) :
     ((t.psd * t.gainSq : ℚ) : ℝ) ≤ Sf * ‖H (((2 * Real.pi * f : ℝ) : ℂ) * I)‖ ^ 2 := by
   have hγ := ParamTF.le_sq_norm_of_gainGeBox hg hκ (FreqBand.mem_ofHertz hf)
   have hp : (0 : ℝ) ≤ t.psd := by exact_mod_cast h₀
@@ -250,17 +251,21 @@ private theorem term_le {t : NoiseTerm} {B : FreqBand} {k₁ k₂ : ℚ} (h₀ :
     have hne : t.tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I) ≠ 0 := fun h0 => by
       rw [h0, norm_zero] at hγ
       linarith [hγ]
-    rw [hH _ hne]
+    rw [hH hne]
     exact mul_le_mul hS hγ h'.le (hp.trans hS)
 
 /-- **The floor of the port density.** If `floorCheck` accepts, then for every parameter value
 `κ ∈ [k₁, k₂]`, every family of densities `S k` at least `psd_k` on the band, and every family of
-transfer functions `H k` that agree with the checked `tf_k` at `κ` wherever `tf_k` is nonzero,
-the port density `Σ_k S k f ‖H k (2 π i f)‖²` is at least `level` on the band. -/
+transfer functions `H k` that agree with the checked `tf_k` at `κ` at the points `2 π i f` of the
+band where `tf_k` is nonzero, the port density `Σ_k S k f ‖H k (2 π i f)‖²` is at least `level`
+on the band. -/
 theorem PsdFloor.holds_of_floorCheck {m : ℕ} {T : Fin m → NoiseTerm} {B : FreqBand}
     {k₁ k₂ level : ℚ} (h : floorCheck T B k₁ k₂ level = true) {S : Fin m → ℝ → ℝ}
     (hS : ∀ k f, B.Mem f → ((T k).psd : ℝ) ≤ S k f) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
-    {H : Fin m → ℂ → ℂ} (hH : ∀ k s, (T k).tf.eval κ s ≠ 0 → H k s = (T k).tf.eval κ s) :
+    {H : Fin m → ℂ → ℂ} (hH : ∀ k f, B.Mem f →
+      (T k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I) ≠ 0 →
+        H k (((2 * Real.pi * f : ℝ) : ℂ) * I) =
+          (T k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * I)) :
     (⟨B, level⟩ : PsdFloor).Holds (portPSD H S) := by
   simp only [floorCheck, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies,
     decide_eq_true_eq] at h
@@ -271,7 +276,7 @@ theorem PsdFloor.holds_of_floorCheck {m : ℕ} {T : Fin m → NoiseTerm} {B : Fr
     _ ≤ portPSD H S f := by
       rw [Rat.cast_sum]
       exact Finset.sum_le_sum fun k _ =>
-        term_le (hk k).1 (hk k).2 hκ hf (hS k f hf) (hH k)
+        term_le (hk k).1 (hk k).2 hκ hf (hS k f hf) (hH k f hf)
 
 /-! ### From netlist text -/
 
@@ -297,22 +302,19 @@ parameter (variable `1`), by the sound zero check `SymPoly.isZero`. -/
     SymPoly.isZero (SymPoly.ofBi H.den ++ SymPoly.scale (-1) cert.den)
 
 /-- **The AC response is the matched transfer function.** If the adjugate check accepts and `H`
-matches the certificate for input `k` and probe `o`, then at every `s` and every real value `κ`
-of the first parameter where `H` is nonzero, the AC response of the netlist is `H`. -/
+matches the certificate for input `k` and probe `o`, then at every point `v` with `s` in variable
+`0` and a real value `κ` of the first parameter in variable `1` where the denominator of `H` is
+nonzero, the AC response of the netlist is `H`. -/
 theorem acResponse_eq_eval (hc : cert.check c = true) {probes : List Probe}
     {o : Fin probes.length} {k : Fin c.netlist.inputs} {H : ParamTF}
-    (hm : cert.tfMatch c probes o k H = true) {κ : ℝ} {s : ℂ} (h : H.eval κ s ≠ 0) :
-    c.acResponse probes (ParamNetlist.pt s fun _ => (κ : ℂ)) o k = H.eval κ s := by
+    (hm : cert.tfMatch c probes o k H = true) {κ : ℝ} {s : ℂ} {v : ℕ → ℂ} (h₀ : v 0 = s)
+    (h₁ : v 1 = κ) (h : sEval H.den κ s ≠ 0) : c.acResponse probes v o k = H.eval κ s := by
   simp only [tfMatch, Bool.and_eq_true] at hm
-  have hpt := SymPoly.eval_ofBi (v := ParamNetlist.pt s fun _ => (κ : ℂ))
-  have hnum := SymPoly.eval_eq_of_isZero_sub (ParamNetlist.pt s fun _ => (κ : ℂ)) hm.1
-  have hden := SymPoly.eval_eq_of_isZero_sub (ParamNetlist.pt s fun _ => (κ : ℂ)) hm.2
-  rw [hpt _ κ s rfl rfl] at hnum hden
-  have hd : SymPoly.eval (ParamNetlist.pt s fun _ => (κ : ℂ)) cert.den ≠ 0 := by
-    rw [← hden]
-    exact fun h0 => h (by rw [ParamTF.eval, h0, div_zero])
-  rw [ParamNetlist.acResponse, (transferFunction_pencil hc hd probes o k).2, ParamTF.eval, hnum,
-    hden]
+  have hnum := SymPoly.eval_eq_of_isZero_sub v hm.1
+  have hden := SymPoly.eval_eq_of_isZero_sub v hm.2
+  rw [SymPoly.eval_ofBi _ κ s h₀ h₁] at hnum hden
+  rw [ParamNetlist.acResponse, (transferFunction_pencil hc (hden ▸ h) probes o k).2, ParamTF.eval,
+    hnum, hden]
 
 /-- **The floor of the port density of a netlist.** If the adjugate certificate of a netlist with
 one symbolic value is accepted, every source term's transfer function matches the certificate
@@ -327,7 +329,8 @@ theorem holds_portPSD_of_floorCheck (hc : cert.check c = true) {probes : List Pr
     (hS : ∀ k f, B.Mem f → ((T k).psd : ℝ) ≤ S k f) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂) :
     (⟨B, level⟩ : PsdFloor).Holds
       (portPSD (fun k s => c.acResponse probes (ParamNetlist.pt s fun _ => (κ : ℂ)) o k) S) :=
-  PsdFloor.holds_of_floorCheck h hS hκ fun k _ hs => acResponse_eq_eval hc (hm k) hs
+  PsdFloor.holds_of_floorCheck h hS hκ fun k _ _ hs =>
+    acResponse_eq_eval hc (hm k) rfl rfl fun h0 => hs (by rw [ParamTF.eval, h0, div_zero])
 
 end ParamCert
 
