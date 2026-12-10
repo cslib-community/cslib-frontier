@@ -15,7 +15,7 @@ public import CslibFrontier.DataStructure.Memory.PackedRecord
 
 Concrete `w = 8` mixed `PackedRecord.Layout` combining a 2-word header (`bitOff = 0`, `width = 8`)
 and a straddling `5`-bit packed array of `4` entries, exercising `abs_writeWord`, `abs_writePacked`,
-readback equations, out-of-range zeroing, and `abs_eq_of_modifies`.
+readback equations, out-of-range zeroing, and `abs_apply_congr`.
 -/
 
 namespace CslibFrontierTests.DataStructure.Memory.PackedRecord
@@ -94,19 +94,22 @@ public theorem mixLayout_write_noninterference :
     (mixLayout.readPacked_eq_abs (i := .arr 1) (by decide) rfl rfl).trans (by simp [h3, h2]),
     (mixLayout.readPacked_eq_abs (i := .arr 3) (by decide) rfl rfl).trans (by simp [h3])⟩
 
-/-- `abs_eq_of_modifies` preserves `mixLayout.abs` outside `[0, 2 + packedWords 4 5 8)`. -/
-public theorem mixLayout_modifies_frame (s t : Memory.State)
-    (hfr : 2 + packedWords 4 5 8 ≤ s.frontier)
-    (hm : Memory.Modifies {a | 2 + packedWords 4 5 8 ≤ a} s t) :
-    mixLayout.abs t.mem = mixLayout.abs s.mem := by
-  have hcell : ∀ i, mixOk i → ∀ a ∈ mixLayout.cellWords i, a < 2 + packedWords 4 5 8 := by
-    rintro (j | idx) hi a ha
-    · dsimp only [mixOk, Layout.cellWords, mixLayout, mixWidth] at hi ha
+/-- `abs_apply_congr` preserves `mixLayout.abs` when memory agrees on
+`[0, 2 + packedWords 4 5 8)`. -/
+public theorem mixLayout_congr_outside (mem₁ mem₂ : ℕ → ℕ)
+    (h : ∀ a < 2 + packedWords 4 5 8, mem₁ a = mem₂ a) :
+    mixLayout.abs mem₁ = mixLayout.abs mem₂ := by
+  funext i
+  by_cases hi : mixOk i
+  · refine mixLayout.abs_apply_congr fun a ha => h a ?_
+    cases i with
+    | hdr j =>
+      dsimp only [mixOk, Layout.cellWords, mixLayout, mixWidth] at hi ha
       rcases ha with rfl | ⟨_, _⟩ <;> omega
-    · dsimp only [mixOk, Layout.cellWords, mixLayout, mixWidth] at hi ha
+    | arr idx =>
+      dsimp only [mixOk, Layout.cellWords, mixLayout, mixWidth] at hi ha
       have := wordOffset_add_one_lt_packedWords (N := 4) (k := 5) (w := 8) (by decide) hi
       rcases ha with rfl | ⟨_, rfl⟩ <;> omega
-  exact mixLayout.abs_eq_of_modifies hm (fun i hi a ha => (hcell i hi a ha).trans_le hfr)
-    fun i hi => Set.disjoint_left.mpr fun a haS haC => not_lt_of_ge haS (hcell i hi a haC)
+  · rw [mixLayout.abs_of_not_ok mem₁ hi, mixLayout.abs_of_not_ok mem₂ hi]
 
 end CslibFrontierTests.DataStructure.Memory.PackedRecord

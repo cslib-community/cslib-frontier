@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Memory.BitSlice
-public import CslibFrontier.DataStructure.Memory.TripleFrame
 
 /-!
 # Bit-packed records of named cells over word memory
@@ -28,8 +27,7 @@ bit-slice, packed-array, and full-word writes act as single-cell `Function.updat
 
 * `disjoint_bits_of_word_disjoint`, `disjoint_bits_of_packed_ne`, `Layout.readBitSlice_eq_abs`,
   `Layout.readPacked_eq_abs`, `Layout.mem_eq_abs`, `Layout.abs_writeBitSlice`,
-  `Layout.abs_writePacked`, `Layout.abs_writeWord`, `Layout.abs_apply_congr`,
-  `Layout.abs_apply_eq_of_modifies`, `Layout.abs_eq_of_modifies`.
+  `Layout.abs_writePacked`, `Layout.abs_writeWord`, `Layout.abs_apply_congr`.
 -/
 
 public section
@@ -194,22 +192,6 @@ theorem abs_writeWord [DecidableEq ι] [DecidablePred ok] {mem : ℕ → ℕ} {i
           rw [← heq, Nat.succ_mul] at hdj
           omega
   · simp only [abs, hj, ↓reduceIte, Function.update_of_ne (show j ≠ i from fun h => hj (h ▸ hi))]
-
-/-- Cell `i`'s abstract value is preserved across `Memory.Modifies S s t` disjoint from
-`L.cellWords i`. -/
-theorem abs_apply_eq_of_modifies [DecidablePred ok] {S : Set ℕ} {s t : Memory.State} {i : ι}
-    (hm : Memory.Modifies S s t) (hfr : ∀ a ∈ L.cellWords i, a < s.frontier)
-    (hdisj : Disjoint S (L.cellWords i)) : L.abs t.mem i = L.abs s.mem i :=
-  L.abs_apply_congr fun a ha => hm.mem_eq_of_disjoint hdisj (hfr a ha) ha
-
-/-- The abstract record is preserved across `Memory.Modifies S s t` disjoint from all cells. -/
-theorem abs_eq_of_modifies [DecidablePred ok] {S : Set ℕ} {s t : Memory.State}
-    (hm : Memory.Modifies S s t) (hfr : ∀ i, ok i → ∀ a ∈ L.cellWords i, a < s.frontier)
-    (hdisj : ∀ i, ok i → Disjoint S (L.cellWords i)) : L.abs t.mem = L.abs s.mem := by
-  funext i
-  by_cases hi : ok i
-  · exact L.abs_apply_eq_of_modifies hm (hfr i hi) (hdisj i hi)
-  · simp only [abs, hi, ↓reduceIte]
 
 end Layout
 

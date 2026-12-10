@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.ExactLog
 public import CslibFrontier.DataStructure.Memory.BitSlice
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
-public import Mathlib.Data.Nat.Bitwise
-public import Mathlib.Order.Interval.Set.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!

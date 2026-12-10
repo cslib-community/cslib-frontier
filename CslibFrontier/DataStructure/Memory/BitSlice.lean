@@ -35,9 +35,7 @@ Each `k`-bit entry at `(wOff, bOff)` splits into `lowWidth = min k (w - bOff)` l
 `bOff` of word `base + wOff` and `highWidth = k - lowWidth` high bits at offset `0` of word
 `base + wOff + 1`, updated in place via bitwise XOR.
 
-The declarations temporarily remain in `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray` so
-downstream clients are unaffected; hoisting the namespace out of `Dictionary.WordRAM.BitPackedArray`
-is deferred to a dedicated follow-up.
+All declarations live in the `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray` namespace.
 
 ## Main definitions
 
