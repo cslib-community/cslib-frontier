@@ -373,9 +373,9 @@ theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero
   unfold wrappedDeBruijnAffineSlot
   rcases wrappedDeBruijnQueryIndex.symm i with u | (u | c)
   · cases u
-    simpa only [BitString.bitEquiv_symm_true] using hone
+    exact hone
   · cases u
-    simpa only [BitString.bitEquiv_symm_true] using hone
+    exact hone
   · have heq : polyOfBits [false, true] = Polynomial.X := by
       simpa only [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append,
         pow_one] using polyOfBits_replicate_append_true 1
