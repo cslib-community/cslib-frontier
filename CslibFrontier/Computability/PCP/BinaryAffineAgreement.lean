@@ -105,27 +105,22 @@ theorem eval_run_binaryAffineRandomCheck_of_subcheck_agreement
       ← slot.mk_polyOfBits_address,
       ← fieldOfBits_modulusBasis_of_length_le _ _ (slot.length_address _ _).le]
     exact fieldBits_fieldOfBits_of_length B (slot.length_address _ _)
-  simp only [Bool.and_assoc, hconstraint, MvPolynomial.eval_rename]
+  simp only [Bool.and_assoc, hconstraint]
   simp only [e, point] at haddress
   simp only [haddress]
   apply congrArg PMF.pure
   congr 2
   apply congrArg (fun rhs : F =>
     decide (fieldOfBits B (reply (comparisonChannel, e.address)) = rhs))
-  unfold affineConstraintEval
-  apply congrArg (fun values => MvPolynomial.eval values constraint)
-  funext i
-  rw [Function.comp_apply]
   let labels := (P).slots.map fun slot =>
     fieldOfBits B (reply (labelChannel, slot.address (P).modulusTail e.address))
-  change (labels ++ [point]).getD i.val 0 = _
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp [labels, point]
-  · have hj : j.val < labels.length := by simpa only [labels, List.length_map] using j.isLt
-    rw [Fin.snoc_castSucc, Fin.val_castSucc, List.getD_append _ _ _ _ hj,
-      List.getD_eq_getElem _ _ hj]
-    simp only [labels, List.getElem_map]
-    rw [hslot]
+  have hlen : labels.length = (P).slots.length := List.length_map _
+  apply eval_rename_affineConstraint_eq constraint _ _ _ point labels hlen
+  intro j
+  have hj : j.val < labels.length := by simpa only [hlen] using j.isLt
+  rw [List.getD_eq_getElem _ _ hj]
+  simp only [labels, List.getElem_map]
+  rw [hslot]
 
 /-- Transfer the semantic affine rejection bound to the executable verifier with fixed
 raw replies. The constraint and outcomes of the two supplied subchecks must agree with

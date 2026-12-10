@@ -7,18 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.XORCircuitToolkit
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ExpanderTwelveMaps
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ExpanderTwelveMaps
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -358,7 +356,7 @@ private lemma exists_transpose_expander_circuit {h : ℕ}
         ≤ ∑ _v : Fin (2 * h), 12 := Finset.sum_le_sum fun v _ => hcol v
       _ = 12 * (2 * h) := by simp [mul_comm]
   obtain ⟨C, hcomp, hsize, hdep⟩ :=
-    exists_ofSparseMatrix_nnz M.transpose 4 fun v => le_trans (hcol v) (by norm_num)
+    exists_ofSparseMatrix_nnz M.transpose 4 fun v => le_trans (hcol v) (by decide)
   exact ⟨C, hcomp, le_trans hsize hnnz, hdep⟩
 
 /-! ## Recursive Spielman Construction and Headline Theorem 7.1 -/
@@ -462,15 +460,16 @@ private lemma exists_recursive_spielman_code (k : ℕ) :
             have hz_real : (hammingWeight z : ℝ) < (spielmanAlpha / 2) * ((2 * h : ℕ) : ℝ) := by
               have h1 : (hammingWeight z : ℝ) ≤ 12 * (hammingWeight x : ℝ) := by
                 exact_mod_cast hz_ub
-              have h2 : 12 * spielmanDelta0 = spielmanAlpha / 2 := by unfold spielmanDelta0; ring
-              nlinarith
+              have h2 : 12 * (spielmanDelta0 * ((2 * h : ℕ) : ℝ)) =
+                  (spielmanAlpha / 2) * ((2 * h : ℕ) : ℝ) := by unfold spielmanDelta0; ring
+              linarith
             have hp_real : (hammingWeight p : ℝ) < (spielmanAlpha / 24) * ((2 * h : ℕ) : ℝ) := by
-              simpa [spielmanDelta0] using hp_big
+              simpa only [spielmanDelta0] using hp_big
             have hadd : (hammingWeight zp : ℝ) = (hammingWeight z : ℝ) + (hammingWeight p : ℝ) := by
               exact_mod_cast hzp_wt
-            have hαpos := spielmanAlpha_pos
-            have h2hpos : (0 : ℝ) < ((2 * h : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
-            nlinarith
+            have hpos := mul_pos spielmanAlpha_pos
+              (Nat.cast_pos (α := ℝ).mpr (by omega : 0 < 2 * h))
+            linarith
           have hq_gt : 6 * hammingWeight zp < hammingWeight (B.mulVec zp) := hB_exp zp hzp1 hzpα
           have hq_eq : (B * vpair A (Pk * A)).mulVec x = B.mulVec zp :=
             (Matrix.mulVec_mulVec x B (vpair A (Pk * A))).symm
@@ -482,15 +481,14 @@ private lemma exists_recursive_spielman_code (k : ℕ) :
                 hammingWeight (B.mulVec zp))
             have h2 : ((2 * h : ℕ) : ℝ) = 2 * (h : ℝ) := by push_cast; ring
             rw [h2]
-            have hdpos := spielmanDelta0_pos
-            have hhpos : (0 : ℝ) < (h : ℝ) := Nat.cast_pos.mpr (by omega)
-            nlinarith
+            have hpos := mul_pos spielmanDelta0_pos (Nat.cast_pos (α := ℝ).mpr (by omega : 0 < h))
+            linarith
           have hle : hammingWeight (B.mulVec zp) ≤ hammingWeight (E.mulVec x) := by
             rw [hE_wt, hq_eq]; omega
           exact le_trans hq_real (Nat.cast_le.mpr hle)
     · -- Circuit for E = vpair 1 P (size < 48 * (2*h), depth ≤ 10 * (k + 1))
       obtain ⟨CA, hCA_comp, hCA_size, hCA_dep⟩ :=
-        exists_ofSparseMatrix_nnz A 5 fun r => le_trans (hA_row r) (by norm_num)
+        exists_ofSparseMatrix_nnz A 5 fun r => le_trans (hA_row r) (by decide)
       let M₁ := stackPrefixId (r := 2 * h + h) (p := 2 * h) rfl A
       have hCA_M1 : CA.Computes M₁ := stackPrefixId_computes rfl le_rfl hCA_comp
       have hM1_mv : ∀ x : Fin (2 * h) → ZMod 2, M₁.mulVec x = vecAppend x (A.mulVec x) := by
@@ -527,7 +525,7 @@ private lemma exists_recursive_spielman_code (k : ℕ) :
               ⟨i.val - 2 * h - h, by omega⟩ := Fin.ext (by dsimp; omega)
           simp only [vecAppend, vecPair, hi, hsub_not, ↓reduceDIte, hidx]
       obtain ⟨CB, hCB_comp, hCB_size, hCB_dep⟩ :=
-        exists_ofSparseMatrix_nnz B 5 fun r => le_trans (hB_row r) (by norm_num)
+        exists_ofSparseMatrix_nnz B 5 fun r => le_trans (hB_row r) (by decide)
       obtain ⟨Cpzp, hCpzp_comp, hCpzp_size, hCpzp_dep⟩ :=
         exists_projSlice_circuit (a := 2 * h) (b := 2 * h) (c := 2 * h + 2 * h) le_rfl
       obtain ⟨C3, hC3_comp, hC3_size, hC3_dep⟩ := exists_wireFoldingCompose hCpzp_comp hCB_comp
@@ -622,7 +620,7 @@ private lemma exists_recursive_spielman_code (k : ℕ) :
           · exact absurd rfl hne
       obtain ⟨CT2, hCT2_comp, hCT2_size_raw, hCT2_dep⟩ :=
         exists_ofSparseMatrix T₂ 1 fun i =>
-          le_trans (hT2_row i) (by split_ifs <;> norm_num)
+          le_trans (hT2_row i) (by split_ifs <;> decide)
       have hCT2_size : CT2.size ≤ h := by
         calc CT2.size ≤ ∑ i : Fin (2 * h), (hammingWeight (T₂ i) - 1) := hCT2_size_raw
           _ ≤ ∑ i : Fin (2 * h), (if i.val < h then 0 else 1) :=
