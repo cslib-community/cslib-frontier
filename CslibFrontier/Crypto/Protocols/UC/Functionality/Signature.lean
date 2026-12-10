@@ -548,7 +548,9 @@ private theorem lookupVerify_cons_eq_some {t : List (Bool × List Bool × List B
     exact Or.inl ⟨hc.1, hc.2.1, hc.2.2, Option.some.inj h⟩
   · exact Or.inr h
 
-private theorem SigState.vk_none_of_acceptsKey {s : SigState} {pk : List Bool}
+/-- Library infrastructure (no cited result): a signature state accepting a key generation
+delivery has no verification key yet. -/
+theorem SigState.vk_none_of_acceptsKey {s : SigState} {pk : List Bool}
     (h : s.acceptsKey pk = true) : s.vk = none :=
   Option.isNone_iff_eq_none.1 (Bool.and_eq_true_iff.1 h).1
 

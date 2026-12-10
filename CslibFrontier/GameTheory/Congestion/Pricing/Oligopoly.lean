@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Shift

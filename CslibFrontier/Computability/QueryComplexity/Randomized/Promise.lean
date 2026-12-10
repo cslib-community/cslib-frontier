@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 public import CslibFrontier.Computability.QueryComplexity.Yao
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.Roots
@@ -222,18 +223,21 @@ variable {ι β : Type*} {ε δ : ℝ≥0} {P Q : Set (ι → Bool)} {f g : (ι 
   {ν : StdSimplex ℝ (ι → Bool)} {d : ℕ}
 
 /-- The randomized decision tree complexity `R_ε(f|_P)` on a promise domain `P`: the least
-depth of a randomized decision tree that errs with probability at most `ε` on every `x ∈ P`. -/
+depth of a randomized decision tree that errs with probability at most `ε` on every `x ∈ P`.
+Finiteness of `ι` ensures the underlying `ℕ∞` complexity is finite, so `ENat.toNat` is lossless.
+-/
 @[expose, nolint unusedArguments]
 noncomputable def randomizedComplexityOn [Finite ι] (ε : ℝ≥0) (P : Set (ι → Bool))
     (f : (ι → Bool) → β) : ℕ :=
-  (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => x ∈ P → z = f x)
+  ((DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => x ∈ P → z = f x)).toNat
 
-/-- The distributional complexity `D^ν_ε(f|_P)` on a promise domain `P`. -/
+/-- The distributional complexity `D^ν_ε(f|_P)` on a promise domain `P`. Finiteness of `ι`
+ensures the underlying `ℕ∞` complexity is finite, so `ENat.toNat` is lossless. -/
 @[expose, nolint unusedArguments]
 noncomputable def distributionalComplexityOn [Finite ι] (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
     (P : Set (ι → Bool)) (f : (ι → Bool) → β) : ℕ :=
-  (DecisionTree.randomizedCost ι β).simplexDistributionalComplexity ε ν
-    (fun x z => x ∈ P → z = f x)
+  ((DecisionTree.randomizedCost ι β).simplexDistributionalComplexity ε ν
+    (fun x z => x ∈ P → z = f x)).toNat
 
 /-- Expected error of a deterministic tree on distribution `ν`, restricted to promise inputs `P`. -/
 @[expose] noncomputable def distributionalErrorOn (t : DecisionTree ι β)
@@ -260,11 +264,6 @@ section FinitePromise
 
 variable [Finite ι]
 
-private theorem exists_exact_rel_tree (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
-    ∃ t : DecisionTree ι β, ∀ x, x ∈ P → (DecisionTree.randomizedCost ι β).eval t x = f x :=
-  let ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
-  ⟨t, fun x _ => congrFun (DecisionTree.computes_iff.1 ht) x⟩
-
 theorem randomizedComplexityOn_univ (ε : ℝ≥0) (f : (ι → Bool) → β) :
     randomizedComplexityOn ε Set.univ f = randomizedComplexity ε f := by
   simp only [randomizedComplexityOn, randomizedComplexity, Set.mem_univ, forall_const]
@@ -274,10 +273,32 @@ theorem distributionalComplexityOn_univ (ε : ℝ≥0) (ν : StdSimplex ℝ (ι 
     distributionalComplexityOn ε ν Set.univ f = distributionalComplexity ε ν f := by
   simp only [distributionalComplexityOn, distributionalComplexity, Set.mem_univ, forall_const]
 
+private theorem coe_randomizedComplexityOn (ε : ℝ≥0) (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
+    (randomizedComplexityOn ε P f : ℕ∞) =
+      (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => x ∈ P → z = f x) := by
+  obtain ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
+  exact ENat.natCast_toNat <| ne_top_of_le_ne_top (ENat.natCast_ne_top _) <|
+    RandomizedCost.simplexComplexity_le_maxCost (C := DecisionTree.randomizedCost ι β)
+      (μ := StdSimplex.single t) fun x =>
+      (StdSimplex.errorProb_single_of_pos
+        (Acc := fun t : DecisionTree ι β => x ∈ P → t.eval x = f x)
+        fun _ => ht x).trans_le ε.coe_nonneg
+
+private theorem coe_distributionalComplexityOn (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
+    (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
+    (distributionalComplexityOn ε ν P f : ℕ∞) =
+      (DecisionTree.randomizedCost ι β).simplexDistributionalComplexity ε ν
+        (fun x z => x ∈ P → z = f x) :=
+  ENat.natCast_toNat <|
+    ne_top_of_le_ne_top (coe_randomizedComplexityOn ε P f ▸ ENat.natCast_ne_top _)
+      (RandomizedCost.simplexDistributionalComplexity_le_simplexComplexity ν)
+
 theorem randomizedComplexityOn_le_depth {μ : RandomizedDecisionTree ι β}
     (h : μ.ComputesOn (ε : ℝ) P f) :
     randomizedComplexityOn ε P f ≤ μ.depth :=
-  RandomizedCost.simplexComplexity_le_maxCost ((computesOn_iff_solves μ ε P f).1 h)
+  ENat.natCast_le_natCast.mp <|
+    (coe_randomizedComplexityOn ε P f).trans_le
+      (RandomizedCost.simplexComplexity_le_maxCost ((computesOn_iff_solves μ ε P f).1 h))
 
 theorem exists_computesOn_depth_eq_randomizedComplexityOn (ε : ℝ≥0) (P : Set (ι → Bool))
     (f : (ι → Bool) → β) :
@@ -285,8 +306,9 @@ theorem exists_computesOn_depth_eq_randomizedComplexityOn (ε : ℝ≥0) (P : Se
       μ.ComputesOn (ε : ℝ) P f ∧ μ.depth = randomizedComplexityOn ε P f := by
   obtain ⟨μ, hsol, hd⟩ := RandomizedCost.exists_simplexComplexity_eq
     (C := DecisionTree.randomizedCost ι β) (R := fun x z => x ∈ P → z = f x) (ε := ε)
-    (exists_exact_rel_tree P f)
-  exact ⟨μ, (computesOn_iff_solves μ ε P f).2 hsol, hd⟩
+    (coe_randomizedComplexityOn ε P f ▸ ENat.natCast_ne_top _)
+  exact ⟨μ, (computesOn_iff_solves μ ε P f).2 hsol,
+    ENat.natCast_inj.mp (hd.trans (coe_randomizedComplexityOn ε P f).symm)⟩
 
 theorem randomizedComplexityOn_mono_domain (hPQ : P ⊆ Q) :
     randomizedComplexityOn ε P f ≤ randomizedComplexityOn ε Q f := by
@@ -326,47 +348,49 @@ theorem promiseRandomizedComplexity_eq_of_solvedBy (ε : ℝ≥0)
 theorem distributionalComplexityOn_le_depth {t : DecisionTree ι β}
     (h : distributionalErrorOn t ν P f ≤ ε) :
     distributionalComplexityOn ε ν P f ≤ t.depth :=
-  RandomizedCost.simplexDistributionalComplexity_le_cost h
+  ENat.natCast_le_natCast.mp <|
+    (coe_distributionalComplexityOn ε ν P f).trans_le
+      (RandomizedCost.simplexDistributionalComplexity_le_cost h)
 
 theorem exists_distributionalErrorOn_le_depth_eq_distributionalComplexityOn
     (ν : StdSimplex ℝ (ι → Bool)) (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
     ∃ t : DecisionTree ι β,
-      distributionalErrorOn t ν P f ≤ ε ∧ t.depth = distributionalComplexityOn ε ν P f :=
-  RandomizedCost.exists_simplexDistributionalComplexity_eq
+      distributionalErrorOn t ν P f ≤ ε ∧ t.depth = distributionalComplexityOn ε ν P f := by
+  obtain ⟨t, ht, hd⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq
     (C := DecisionTree.randomizedCost ι β) (R := fun x z => x ∈ P → z = f x) (ε := ε) ν
-    (exists_exact_rel_tree P f)
+    (coe_distributionalComplexityOn ε ν P f ▸ ENat.natCast_ne_top _)
+  exact ⟨t, ht, ENat.natCast_inj.mp (hd.trans (coe_distributionalComplexityOn ε ν P f).symm)⟩
 
 /-- **Easy direction of Yao's principle on a promise**: `D^ν_ε(f|_P) ≤ R_ε(f|_P)`. -/
 theorem distributionalComplexityOn_le_randomizedComplexityOn (ε : ℝ≥0)
     (ν : StdSimplex ℝ (ι → Bool)) (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
     distributionalComplexityOn ε ν P f ≤ randomizedComplexityOn ε P f :=
-  RandomizedCost.simplexDistributionalComplexity_le_simplexComplexity
-    (C := DecisionTree.randomizedCost ι β) (R := fun x z => x ∈ P → z = f x) (ε := ε) ν
-    (exists_exact_rel_tree P f)
+  ENat.natCast_le_natCast.mp <| by
+    rw [coe_distributionalComplexityOn, coe_randomizedComplexityOn]
+    exact RandomizedCost.simplexDistributionalComplexity_le_simplexComplexity ν
 
 theorem randomizedComplexityOn_le_iff_forall_distributionalComplexityOn_le :
     randomizedComplexityOn ε P f ≤ d ↔
-      ∀ ν : StdSimplex ℝ (ι → Bool), distributionalComplexityOn ε ν P f ≤ d :=
-  RandomizedCost.simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le
-    (C := DecisionTree.randomizedCost ι β) (R := fun x z => x ∈ P → z = f x) (ε := ε) (d := d)
-    (exists_exact_rel_tree P f)
+      ∀ ν : StdSimplex ℝ (ι → Bool), distributionalComplexityOn ε ν P f ≤ d := by
+  simp_rw [← ENat.natCast_le_natCast, coe_randomizedComplexityOn, coe_distributionalComplexityOn]
+  exact RandomizedCost.simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le
 
 /-- **Yao's minimax principle on a promise**: `R_ε(f|_P) = ⨆ ν, D^ν_ε(f|_P)`. -/
 theorem randomizedComplexityOn_eq_iSup_distributionalComplexityOn (ε : ℝ≥0)
     (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
     randomizedComplexityOn ε P f =
       ⨆ ν : StdSimplex ℝ (ι → Bool), distributionalComplexityOn ε ν P f :=
-  RandomizedCost.simplexComplexity_eq_iSup_simplexDistributionalComplexity
-    (C := DecisionTree.randomizedCost ι β) (R := fun x z => x ∈ P → z = f x) (ε := ε)
-    (exists_exact_rel_tree P f)
+  Nat.eq_ciSup_of_le_iff fun _ => randomizedComplexityOn_le_iff_forall_distributionalComplexityOn_le
 
 theorem exists_distributionalComplexityOn_eq_randomizedComplexityOn (ε : ℝ≥0)
     (P : Set (ι → Bool)) (f : (ι → Bool) → β) :
     ∃ ν : StdSimplex ℝ (ι → Bool),
-      distributionalComplexityOn ε ν P f = randomizedComplexityOn ε P f :=
-  RandomizedCost.exists_simplexDistributionalComplexity_eq_simplexComplexity
+      distributionalComplexityOn ε ν P f = randomizedComplexityOn ε P f := by
+  obtain ⟨ν, hν⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq_simplexComplexity
     (C := DecisionTree.randomizedCost ι β) (R := fun x z => x ∈ P → z = f x) (ε := ε)
-    (exists_exact_rel_tree P f)
+  exact ⟨ν, ENat.natCast_inj.mp
+    ((coe_distributionalComplexityOn ε ν P f).trans
+      (hν.trans (coe_randomizedComplexityOn ε P f).symm))⟩
 
 /-- Lower bound for `randomizedComplexityOn` from a `StdSimplex` supported on `P`. -/
 theorem lt_randomizedComplexityOn_of_simplex (ν : StdSimplex ℝ (ι → Bool))

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounting
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Exec
 import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection
