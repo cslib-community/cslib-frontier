@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Analysis.ENNRealTsum
 /-!
 # Uniform Rejection-Sampling Loop Exit Law on the Randomized Word RAM
 
-This module proves `Cslib.WordRAM.Randomized.loopExitPMF_map_eq_uniformOfFinset`: when a Word-RAM
+This module proves `Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset`: when a Word-RAM
 loop `Code.loop cond body` repeatedly resamples a projection `f : Data r → α` uniformly over a
 finite type `α` and exits iff `f y ∈ E` for a nonempty target subset `E : Finset α`, the exit
 state distribution `Cslib.Probability.PMF.loopExit cond.Holds μ_body x` mapped under `f` is the
@@ -23,7 +23,7 @@ exact conditional uniform distribution `PMF.uniformOfFinset E`.
 
 ## Main results
 
-* `Cslib.WordRAM.Randomized.loopExitPMF_map_eq_uniformOfFinset`: exact conditional-uniform exit law
+* `Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset`: exact conditional-uniform exit law
   under `f` for a uniform rejection-sampling Word-RAM loop.
 -/
 
@@ -150,10 +150,10 @@ private theorem exitMass_eq_ite_exitWeightSeq {r : ℕ} {α : Type*} [Fintype α
 type `α` and exits iff `f y ∈ E` for a nonempty target subset `E : Finset α`, then the loop exit
 distribution `Cslib.Probability.PMF.loopExit cond.Holds μ_body x` mapped under `f` equals
 `PMF.uniformOfFinset E hE`. -/
-theorem loopExitPMF_map_eq_uniformOfFinset {r : ℕ} {α : Type*} [Fintype α]
+theorem loopExit_map_eq_uniformOfFinset {r : ℕ} {α : Type*} [Fintype α]
     [Nonempty α] {cond : Cond r} {I Q : Data r → Prop} {μ_body : Data r → PMF (Data r)}
     {p_exit : ℝ≥0∞} {f : Data r → α} {E : Finset α} (hE : E.Nonempty)
-    (hp_pos : 0 < p_exit) (_hp_top : p_exit ≠ ⊤)
+    (hp_pos : 0 < p_exit)
     (hinv : ∀ z, I z → cond.Holds z →
       ∀ y ∈ (μ_body z).support, LoopStateInv cond.Holds I Q y ∧ (¬cond.Holds y ↔ f y ∈ E))
     (hp_exit : ∀ z, I z → cond.Holds z →

@@ -1244,7 +1244,7 @@ theorem loop_geometric_map {r' : ℕ}
       subst hzu
       simpa only [T', hg.extend_apply] using hB' u hIu ((hcond u).mp hc))
     hinv' hp_exit' (liftInv ha)).congr_dist ?_ le_rfl
-  exact Probability.PMF.loopExit_map hcond (fun u => hg.extend_apply _ _ u) a
+  exact Probability.PMF.loopExit_map hcond (fun u _ => hg.extend_apply _ _ u) a
 
 private theorem rename_loop_geometric {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
     {cond : Cond r} {body : Code B r} {I Q : Data r → Prop}

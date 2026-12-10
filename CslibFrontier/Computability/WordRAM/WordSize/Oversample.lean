@@ -1549,10 +1549,9 @@ private theorem oversample_loopExit_map_eq {d a w₂ : ℕ} {x z : Data (oversam
   set b := value (radix w₂) x (oversampleIn d a)
   obtain ⟨-, hle, hE⟩ := loop_data_setup hin
   have hp0 : (0 : ℝ≥0∞) < 1 / 2 := by norm_num
-  have hpt : (1 : ℝ≥0∞) / 2 ≠ ⊤ := by norm_num
   have : NeZero (radix w₂ ^ oversampleDigits d a) := ⟨(pow_pos (Nat.two_pow_pos _) _).ne'⟩
   have : NeZero (b + 1) := ⟨Nat.succ_ne_zero b⟩
-  have hmap := Cslib.WordRAM.Randomized.loopExitPMF_map_eq_uniformOfFinset hE hp0 hpt hlinv
+  have hmap := Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset hE hp0 hlinv
     hpexit hlaw hinv hcz
   have hunif : (Cslib.Probability.PMF.uniformOfFinset
       (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)) hE).map
@@ -1686,7 +1685,7 @@ theorem oversampleCode_execRCodeDist {d a w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂
   have heq := Probability.PMF.loopExit_map (α := Data (oversampleRegs d a))
     (β := RData (oversampleRegs d a)) (cond := (Cond.eq (oversampleDone d a) (osZero d a)).Holds)
     (cond' := condR) (g := lift) (μ_body := μ_b) (μ_body' := fun u => (μ_b u.toData).map lift)
-    (fun _ => Iff.rfl) (fun _ => rfl) z
+    (fun _ => Iff.rfl) (fun _ _ => rfl) z
   refine ⟨(Probability.PMF.loopExit _ μ_b z).map lift, (hsetup.seq_pure (heq ▸ hloop)).mono
       (expectedSteps_le d a), fun y hy => ?_, by rwa [PMF.map_comp]⟩
   supp_cases hy with ⟨u, hu, rfl⟩

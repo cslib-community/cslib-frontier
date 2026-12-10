@@ -40,8 +40,7 @@ guard-preserving state maps (`loopIter_map`, `loopExit_map`).
 
 ## Main results
 
-* `Cslib.Probability.PMF.loopIter_support_of_preserves`,
-  `Cslib.Probability.PMF.loopIter_support_inv`: support preservation across loop iterates.
+* `Cslib.Probability.PMF.loopIter_support_of_preserves`: support preservation across loop iterates.
 * `Cslib.Probability.PMF.loopStep_drift_bound`: one-step geometric drift inequality under a uniform
   exit-probability lower bound `p_exit`.
 * `Cslib.Probability.PMF.hasSum_loopExitDensity`: total exit probability equals `1` when each
@@ -84,17 +83,17 @@ theorem loopStep_of_not_holds {x : α} (hc : ¬cond x) : loopStep cond μ_body x
   simp [loopStep, hc]
 
 /-- `K`-step iterate of `loopStep`. -/
-@[expose] noncomputable def loopIter (cond : α → Prop) (μ_body : α → PMF α) : ℕ → α → PMF α
+noncomputable def loopIter (cond : α → Prop) (μ_body : α → PMF α) : ℕ → α → PMF α
   | 0, x => PMF.pure x
   | K + 1, x => (loopStep cond μ_body x).bind (loopIter cond μ_body K)
 
 @[simp]
 theorem loopIter_zero (cond : α → Prop) (μ_body : α → PMF α) (x : α) :
-    loopIter cond μ_body 0 x = PMF.pure x :=
+    loopIter cond μ_body 0 x = PMF.pure x := by
   rfl
 
 theorem loopIter_succ (cond : α → Prop) (μ_body : α → PMF α) (K : ℕ) (x : α) :
-    loopIter cond μ_body (K + 1) x = (loopStep cond μ_body x).bind (loopIter cond μ_body K) :=
+    loopIter cond μ_body (K + 1) x = (loopStep cond μ_body x).bind (loopIter cond μ_body K) := by
   rfl
 
 theorem loopIter_of_not_holds {x : α} (hc : ¬cond x) (K : ℕ) :
@@ -293,26 +292,26 @@ theorem mem_support_loopExit {p_exit : ℝ≥0∞} (hp_pos : 0 < p_exit)
 end
 
 /-- Pushing `loopIter` forward along a state map `g` that preserves the loop guard and commutes
-with the body transition kernel. -/
+with the body transition kernel on active states. -/
 theorem loopIter_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop} {g : α → β}
-    (hcond : ∀ u, cond' (g u) ↔ cond u) (μ_body : α → PMF α) (μ_body' : β → PMF β)
-    (hμ : ∀ u, μ_body' (g u) = (μ_body u).map g) (K : ℕ) (u : α) :
+    (hcond : ∀ u, cond' (g u) ↔ cond u) {μ_body : α → PMF α} {μ_body' : β → PMF β}
+    (hμ : ∀ u, cond u → μ_body' (g u) = (μ_body u).map g) (K : ℕ) (u : α) :
     loopIter cond' μ_body' K (g u) = (loopIter cond μ_body K u).map g := by
   induction K generalizing u with
   | zero => simp [loopIter, PMF.pure_map]
   | succ K ih =>
     by_cases hc : cond u
-    · rw [loopIter_succ, loopStep_of_holds ((hcond u).mpr hc), hμ u,
+    · rw [loopIter_succ, loopStep_of_holds ((hcond u).mpr hc), hμ u hc,
         loopIter_succ, loopStep_of_holds hc, PMF.bind_map, PMF.map_bind]
       exact congrArg ((μ_body u).bind ·) (funext ih)
     · rw [loopIter_succ, loopStep_of_not_holds (mt (hcond u).mp hc),
         loopIter_succ, loopStep_of_not_holds hc, PMF.pure_bind, PMF.pure_bind, ih]
 
 /-- Pushing `loopExit` forward along a state map `g` that preserves the loop guard and commutes
-with the body transition kernel. -/
+with the body transition kernel on active states. -/
 theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop} {g : α → β}
     (hcond : ∀ u, cond' (g u) ↔ cond u) {μ_body : α → PMF α} {μ_body' : β → PMF β}
-    (hμ : ∀ u, μ_body' (g u) = (μ_body u).map g) (a : α) :
+    (hμ : ∀ u, cond u → μ_body' (g u) = (μ_body u).map g) (a : α) :
     loopExit cond' μ_body' (g a) = (loopExit cond μ_body a).map g := by
   classical
   let d : α → ℝ≥0∞ := fun y => ⨆ K : ℕ, Set.indicator {z | ¬cond z} (loopIter cond μ_body K a) y
@@ -330,7 +329,7 @@ theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : �
         · exact loopIter_indicator_mono cond μ_body a y hK
         · exact le_rfl)]
     refine iSup_congr fun K => ?_
-    rw [loopIter_map hcond μ_body μ_body' hμ K a]
+    rw [loopIter_map hcond hμ K a]
     by_cases hy' : ¬cond' y'
     · rw [Set.indicator_of_mem hy', PMF.map_apply]
       refine tsum_congr fun y => ?_

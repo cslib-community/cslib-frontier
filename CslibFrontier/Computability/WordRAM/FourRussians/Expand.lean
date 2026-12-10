@@ -815,7 +815,7 @@ private theorem loopExit_geom_lift {α β : Type} (hA : α → Prop) (hB' : β �
     hx.imp (fun ⟨hc, hI⟩ => ⟨(hcond x).mpr hc, x, rfl, hI, hinv_x⟩)
       (fun ⟨hc, hQ⟩ => ⟨mt (hcond x).mp hc, x, rfl, hQ, hinv_x⟩)
   refine ⟨fun z' ⟨z, hzeq, hI, hIz⟩ hc => ?_, fun z' ⟨z, hzeq, hI, _⟩ hc => ?_, hinv', hpx',
-    hst', PMF.loopExit_map (cond := hA) (cond' := hB') hcond hμ x, fun y hy => ?_⟩
+    hst', PMF.loopExit_map (cond := hA) (cond' := hB') hcond (fun z _ => hμ z) x, fun y hy => ?_⟩
   · subst hzeq
     dsimp only [T']
     rw [emb_inj.extend_apply _ _ z, hμ]

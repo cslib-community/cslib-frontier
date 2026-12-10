@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 public import CslibFrontier.Probability.PMF.LoopExit
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
@@ -220,7 +219,7 @@ theorem loop_bounded (I Q : RData r → Prop) {μ_body : RData r → PMF (RData 
   | zero =>
     rcases hx_inv with ⟨hcx, _⟩ | ⟨hcx, hQx⟩
     · exact absurd (hrank hcx) (Nat.not_lt_zero _)
-    · simpa [Probability.PMF.loopIter] using loop_exit (hfr x hcx hQx) hcx
+    · simpa using loop_exit (hfr x hcx hQx) hcx
   | succ K ih =>
     rcases hx_inv with ⟨hcx, hIx⟩ | ⟨hcx, hQx⟩
     · refine (loop_iter hcx (hbody x hIx hcx) fun z hz =>
@@ -617,7 +616,7 @@ private theorem le_haltedReach_loop_geometric {cond : Cond r} {body : RCode B r}
   have hiter_le : ∀ K z, Probability.PMF.LoopStateInv g I Q z →
       (∑' y, Probability.PMF.loopIter g μ_body K z y * H_loop y) ≤ H_loop z := fun K => by
     induction K with
-    | zero => simp [Probability.PMF.loopIter]
+    | zero => simp
     | succ K ihK =>
       intro z hz_inv
       rcases hz_inv with ⟨hcz, hIz⟩ | ⟨hcz, _⟩
@@ -910,7 +909,7 @@ theorem ExecRCodeDist.loop_geometric_map {r' w L_p : ℕ}
     simpa only [μ', he.extend_apply, PMF.toOuterMeasure_map_apply, hpre] using
       hp z hIz ((hc z).mp hcz)
   have heq := Probability.PMF.loopExit_map (cond := g₁) (cond' := g₂) (μ_body := μ₁) (μ_body' := μ')
-    hc (fun z => he.extend_apply _ _ z) x
+    hc (fun z _ => he.extend_apply _ _ z) x
   refine ⟨heq ▸ ExecRCodeDist.loop_geometric (μ_body := μ') (T_body := T') I' Q' hp_pos hp_top
     (fun _ ⟨z, hz, hIz, hiz⟩ hcz => by
       subst hz

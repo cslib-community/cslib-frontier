@@ -28,7 +28,7 @@ Word RAM, building on the layout, lookup, and bounded displacement primitives in
 When `evictLoopCode` reaches the displacement cap `maxEvictions n_max` during a new-key insertion,
 `rehashLoopCode` repeatedly resamples both hash blocks via `resampleAtBaseCode`, clears `T₁` and
 `T₂`, and replays `insKeys` in insertion order until all stored keys settle. By
-`loopExitPMF_map_eq_uniformOfFinset`, the resulting exit seed is distributed uniformly over
+`loopExit_map_eq_uniformOfFinset`, the resulting exit seed is distributed uniformly over
 `survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks`.
 
 ## Main definitions
@@ -761,7 +761,7 @@ theorem rehashLoopCode_execCodeDist {w base c_exp n_max U V : ℕ}
       two_mul, add_mul, ← mul_add, ENNReal.add_halves 1, mul_one]
   refine ⟨loopExit (Cond.lt 18 17 : Cond 19).Holds μ_body s1, hE,
     ((ExecCodeDist.of_exec he_sync).seq_pure hloop).mono ?_,
-    loopExitPMF_map_eq_uniformOfFinset hE hp_pos hp_top
+    loopExit_map_eq_uniformOfFinset hE hp_pos
       (fun z hz _ => h_supp z hz) (fun z hz _ => h_half z hz) (fun z hz _ => h_law z hz)
       hs1_inv hs1_cond,
     fun y hy => (mem_support_loopExit hp_pos
