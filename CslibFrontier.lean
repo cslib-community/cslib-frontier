@@ -7572,6 +7572,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Teleportation
 public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGaloisSolvabilityKummerAndArtinSchreier
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
+public import CslibFrontier.Probability.PMF.Variance
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Morphism
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Program
