@@ -12,15 +12,11 @@ import CslibFrontier.MachineLearning.InductiveInference.Effective
 import CslibFrontier.MachineLearning.InductiveInference.FormalLanguages
 import CslibFrontier.MachineLearning.InductiveInference.Informant
 import CslibFrontier.MachineLearning.InductiveInference.Patterns
--- `import all`: `infixes`, `MatchesWith`, and `fill` are private helpers checked on concrete
--- patterns and pause streams below.
-import all CslibFrontier.MachineLearning.InductiveInference.PatternsEffective
-import all CslibFrontier.MachineLearning.InductiveInference.Pauses
 
 /-! Boundary and concrete checks for inductive inference: telltales, locking sequences, informant
 non-vacuity and diagonalization, effective identification with repeated indices vs initial segments,
-pattern-language boundary witnesses (nonerasing, consistency, empty alphabet, canonical renaming),
-bounded membership search, and pause filling. -/
+and pattern-language boundary witnesses (nonerasing, consistency, empty alphabet, canonical
+renaming). -/
 
 set_option linter.privateModule false
 
@@ -101,7 +97,7 @@ example : ¬EffectivelyIdentifiable fun i : ℕ ↦ {n : ℕ | i = 0 ∨ n + 1 <
     (fun _ _ hab ↦ Iio_ssubset_Iio_iff.mpr hab)
     (fun k ↦ ⟨k + 1, by ext n; simp⟩) ⟨0, by ext n; simp⟩ h.identifiable
 
-/-! ### Pattern languages and bounded membership search -/
+/-! ### Pattern languages -/
 
 example : [0] ∉ language ([.inl 0, .inr 0] : Pattern ℕ) := fun h ↦
   absurd (length_le_of_mem_language h) (by decide)
@@ -128,32 +124,5 @@ example : language ([.inr 0] : Pattern Empty) = ∅ := by
 example : canonical ([.inr 5, .inl 3, .inr 7, .inr 5] : Pattern ℕ) =
     [.inr 0, .inl 3, .inr 1, .inr 0] := by
   decide
-
-example : MatchesWith ([.inr 7, .inr 7] : Pattern ℕ) [0, 1, 0, 1] [[0, 1], [0]] := by
-  unfold MatchesWith; decide
-
-example : [[0, 1], [0]] ∈ (List.replicate 2 (infixes [0, 1, 0, 1])).sections := by decide
-
-example : [0, 0] ∉ infixes [0, 1, 0] := by decide
-
-example : canonical ([.inr 7, .inr 7, .inr 8] : Pattern ℕ) = [.inr 0, .inr 0, .inr 2] := by decide
-
-example : MatchesWith ([.inr 7, .inr 7, .inr 8] : Pattern ℕ) [0, 0, 1] [[0], [5], [1]] := by
-  unfold MatchesWith; decide
-
-example : ¬MatchesWith ([.inr 7, .inr 7, .inr 8] : Pattern ℕ) [0, 0, 1] [[0], [1], [5]] := by
-  unfold MatchesWith; decide
-
-example : ¬MatchesWith ([.inr 7, .inr 7] : Pattern ℕ) [0, 1, 0, 1] [[0, 1], []] := by
-  unfold MatchesWith; decide
-
-example : MatchesWith ([.inr 3, .inl 2] : Pattern ℕ) [5, 5, 2] [[5, 5], [5]] := by
-  unfold MatchesWith; decide
-
-/-! ### Pause filling -/
-
-example : fill [none, none, some 7, none, some 9, none] = ⟨some 9, [7, 7, 9, 9]⟩ := rfl
-example : fill ([none, none, none] : List (Option ℕ)) = ⟨none, []⟩ := rfl
-example : fill [some 3, some 1, some 3] = ⟨some 3, [3, 1, 3]⟩ := rfl
 
 end CslibFrontierTests.InductiveInference

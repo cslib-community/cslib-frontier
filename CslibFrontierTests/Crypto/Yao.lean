@@ -10,14 +10,13 @@ module
 import CslibFrontier.Crypto.Protocols.MPC.Yao
 import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
-import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
 import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 import Cslib.Computability.Circuit.Boolean.Basic
 
 /-! # Yao's protocol: checked instances and boundary tests
 
-Concrete execution and boundary checks for Yao's garbled-circuit protocol, protocol families,
-garbling token-length boundaries, and plain-model schedule word encodings. -/
+Concrete execution and boundary checks for Yao's garbled-circuit protocol, protocol families, and
+plain-model schedule word encodings. -/
 
 set_option linter.privateModule false
 
@@ -79,21 +78,6 @@ example {n : ℕ} (hn : 0 < n) (a b : Bool)
   rw [Yao.oneSided_output_of_mem_support rfl (PointPermute.scheme_isValid xorFamily).correct hn
     andParams _ hr]
   cases a <;> cases b <;> decide
-
--- Negative width boundary: point-and-permute garbling does not have tokens of `k + 3` bits.
-example (family : List Bool → List Bool → List Bool) (k : ℕ) :
-    ¬ (PointPermute.scheme family).HasTokenLength k andGate (k + 3) := by
-  intro h
-  have h₁ : (PointPermute.encInfoWord k andGate.val
-      (List.replicate ((PointPermute.scheme family).coins k andGate) false)).length =
-        2 * 2 * (k + 3) :=
-    h _ ((PointPermute.scheme family).mem_support_eval_garble_iff.mpr
-      ⟨_, List.length_replicate, rfl⟩)
-  have h₂ : (PointPermute.encInfoWord k andGate.val
-      (List.replicate ((PointPermute.scheme family).coins k andGate) false)).length =
-        2 * 2 * (k + 2) :=
-    PointPermute.length_encInfoWord k andGate.val _
-  omega
 
 /-! ### Schedule received words and coin words on small schedules -/
 

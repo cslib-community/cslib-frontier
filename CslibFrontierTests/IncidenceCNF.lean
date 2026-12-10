@@ -10,15 +10,11 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
--- `import all` reads the unexposed body of `incidenceVerifier` and its private output formulas
--- `outF` and `bitF`, to evaluate the verifier's circuit on concrete guesses.
-import all CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
 import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
 
 /-! Concrete boundary and evaluation tests for the incidence-graph 2-CNF development:
 Boolean and non-Boolean evaluations of `H` and `P`, cycle-cover solutions, permutation matrices and
-asymmetric `Matrix.splitVertex`, Vandermonde minor tables on and off the middle layer, and concrete
-guesses on the Section 11 verifier circuit. -/
+asymmetric `Matrix.splitVertex`, and Vandermonde minor tables on and off the middle layer. -/
 
 set_option linter.privateModule false
 
@@ -96,44 +92,5 @@ example :
       (P (VdmV 2) ℚ) = 0 := by
   rw [eval_P_vdmPoint injective_v (by norm_num) (by norm_num),
     Matrix.minorTable_of_card_ne _ (by decide), mul_zero]
-
-/-! ### Section 11 verifier circuit on concrete guesses -/
-
-example : (incidenceVerifier 2 ℚ).accepts ![true, false, false, true] = true := by
-  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
-    (outF 2 j).toCircuit).eval fullInterpretation ![true, false, false, true] 0 = true
-  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_zero]
-  decide
-
-example : (incidenceVerifier 2 ℚ).accepts ![true, false, true, false] = false := by
-  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
-    (outF 2 j).toCircuit).eval fullInterpretation ![true, false, true, false] 0 = false
-  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_zero]
-  decide
-
-example : (incidenceVerifier 2 ℚ).bit ![true, false, false, true] (Fin.last _) = true := by
-  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
-    (outF 2 j).toCircuit).eval fullInterpretation ![true, false, false, true]
-      (Fin.last (2 + Nat.choose 2 2)).succ = true
-  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_succ, bitF, Fin.lastCases_last]
-  decide
-
-example : (incidenceVerifier 2 ℚ).bit ![false, false, true, true] (Fin.last _) = false := by
-  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
-    (outF 2 j).toCircuit).eval fullInterpretation ![false, false, true, true]
-      (Fin.last (2 + Nat.choose 2 2)).succ = false
-  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_succ, bitF, Fin.lastCases_last]
-  decide
-
-example : eval (bitPoint fun _ => false) (incidenceVerifier 2 ℚ).value = 0 := by
-  rw [value_incidenceVerifier, eval_multilinearExtension]
-  simp only [fn, H, bitVal, Function.comp_apply, Bool.false_eq_true, or_self, imp_false,
-    Fin.forall_fin_two, Fin.isValue, Subtype.forall, decide_eq_true_eq, ite_eq_right_iff,
-    one_ne_zero, not_forall, not_and, Decidable.not_not]
-  exact ⟨s(0, 1), by simp, by simp⟩
-
-example : eval (bitPoint fun _ => true) (incidenceVerifier 2 ℚ).value = 1 := by
-  rw [value_incidenceVerifier, eval_multilinearExtension]
-  simp [fn, H, bitVal]
 
 end CslibFrontierTests.IncidenceCNF

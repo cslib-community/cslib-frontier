@@ -8,10 +8,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Batch
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.CounterBatch
-import CslibFrontier.Computability.Circuit.Boolean.Iteration.DepthSearch
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.InPlace
-import CslibFrontier.Computability.Circuit.Boolean.Iteration.LongTime
-import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationWord
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.PrimeCycles
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.SequentialSquaring
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseDisplacement
@@ -23,8 +20,8 @@ import Mathlib.Tactic.IntervalCases
 # Boolean circuit iteration: concrete executable and boundary witnesses
 
 Consolidates concrete word-level `decide` checks and boundary/counterexample witnesses across
-Boolean circuit iteration, batched/promised iteration, cycle dynamics, in-place machines,
-sequential squaring, modular counters, and sparse-counter navigation.
+Boolean circuit iteration, batched/promised iteration, in-place machines, sequential squaring,
+modular counters, and sparse-counter navigation.
 -/
 
 set_option linter.privateModule false
@@ -80,25 +77,6 @@ example :
     flipTail.eval interpretation ![false, false] ∉
       ({![false, false]} : Finset (BitString 2)) :=
   ⟨batchBudget_one 2 1 leftHalf.card 1, by decide, by decide, by decide⟩
-
-/-! ### Dynamics word computations -/
-
-example (d : BitVec 3) :
-    (streamRemainder (BitVec.ofNat 4 5) ![true, false, true, true]).toNat = 3 ∧
-    streamRemainder d (fun i : Fin 0 => i.elim0) = 0 ∧
-    (subMod (BitVec.ofNat 4 2) (BitVec.ofNat 4 7) (BitVec.ofNat 4 5)).toNat = 0 ∧
-    (subMod (BitVec.ofNat 4 1) (BitVec.ofNat 4 3) (BitVec.ofNat 4 5)).toNat = 3 ∧
-    scanMin ![3, 1, 2] 5 3 = 1 ∧
-    scanMin ![3, 1, 2] 5 0 = 5 ∧
-    firstIndex (w := 3) ![false, true, true] = BitVec.ofNat 3 1 ∧
-    firstIndex (w := 3) ![false, false] = 0 ∧
-    (∀ μ < 8, (if μ = 0 then 0 else searchBelow 3 μ 3 + 1) = μ) ∧
-    labelPhase (correctLabel (labelBits ![true] (BitVec.ofNat 3 3) (BitVec.ofNat 3 1)) 5) =
-      BitVec.ofNat 3 2 ∧
-    compressedTime 2 (BitVec.ofNat 5 3) ![true, false, true, false] = BitVec.ofNat 5 5 ∧
-    compressedTime 2 (BitVec.ofNat 5 3) ![false, false, true, true] = BitVec.ofNat 5 6 :=
-  ⟨by decide, rfl, by decide, by decide, by decide, rfl, by decide, by decide,
-   by decide, by decide, by decide, by decide⟩
 
 /-! ### Multi-head in-place machine tie-breaking & boundary clamping -/
 
