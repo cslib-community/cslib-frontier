@@ -204,40 +204,6 @@ private theorem readBit_finishCheckCodes_zero (n : ℕ) (z : Fin (3 * n + 3) →
   rw [readBit_of_lt _ (by omega : 0 < 3 * n + 3)] at hswap
   exact hswap.trans hy
 
-/-! ### Phase-kickback calculation on the embedded witness -/
-
-/-- Action of a single Hadamard gate on qubit `k` on an embedded state whose `k`-th wire is
-disjoint from `e`. -/
-theorem eval_hadamard_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
-    (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (hsk : s k = false) (ψ : Qubits n) :
-    (Circuit.ofCodes W [(true, k.val, [])]).eval (embedState e s ψ) =
-      (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e s ψ +
-      (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e (Function.update s k true) ψ := by
-  rw [eval_hadamard_embedState_update e k hk s ψ, hsk, Function.update_eq_self_iff.mpr hsk.symm]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-
-/-- Applying a Hadamard gate on qubit `k` to the `|−⟩`-superposition over `k` recovers
-`embedState e (Function.update s k true) ψ`. -/
-theorem eval_hadamard_minus_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
-    (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (hsk : s k = false) (ψ : Qubits n) :
-    (Circuit.ofCodes W [(true, k.val, [])]).eval
-        ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e s ψ -
-          (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e (Function.update s k true) ψ) =
-      embedState e (Function.update s k true) ψ := by
-  have hsf : Function.update s k false = s := Function.update_eq_self_iff.mpr hsk.symm
-  have hminus :
-      (Circuit.ofCodes W [(true, k.val, [])]).eval (embedState e (Function.update s k true) ψ) =
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e s ψ -
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e (Function.update s k true) ψ := by
-    rw [eval_hadamard_embedState_update e k hk (Function.update s k true) ψ,
-      Function.update_self, Function.update_idem, Function.update_idem, hsf]
-    simp only [↓reduceIte, neg_smul, sub_eq_add_neg]
-  rw [← hminus]
-  simpa [List.reverse_singleton] using
-    Circuit.eval_ofCodes_reverse (m := W) (gs := [(true, k.val, [])])
-      (fun g hg => (List.mem_singleton.mp hg) ▸ ⟨k.isLt, rfl⟩)
-      (embedState e (Function.update s k true) ψ)
-
 /-! ### Exact completeness `1` and soundness `0` of `markedStateVerifier` -/
 
 private theorem eval_markedVerifierInstructions (U : UnitaryOracle) (n : ℕ) (x : List Bool)

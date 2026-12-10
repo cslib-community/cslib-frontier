@@ -65,9 +65,6 @@ slice-reflection bound `‖(G - I) φ‖² ≤ 4 queryWeight A ψ φ`
   inverse queries).
 * `Cslib.Quantum.exists_querySteps_sq_acceptProb_plantReflection_sub_le`: unitary BBBV hybrid
   bound specialized to planted Householder reflections.
-* `Cslib.Quantum.eval_place_embedState`: placing a gate on `e` commutes with `embedState e s`.
-* `Cslib.Quantum.eval_hadamard_embedState_update`: action of a single Hadamard gate on an
-  embedded state for an arbitrary control bit value.
 * `Cslib.Quantum.eval_hadamardTestCodes_embedState`: exact phase-kickback evaluation of
   `hadamardTestCodes` on an embedded state.
 
@@ -624,19 +621,6 @@ theorem wellFormed_hadamardTestCodes {W ctrl : ℕ} {wires : List ℕ}
   · exact hq
   · exact ⟨(hq.2.2 ctrl rfl).1, rfl⟩
 
-/-- Placing a gate `G : Gate n` on wires `e : Fin n ↪ Fin W` commutes with `embedState e s`. -/
-theorem eval_place_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (G : Gate n)
-    (s : Fin W → Bool) (ψ : Qubits n) :
-    unitaryEquiv (place e G) (embedState e s ψ) = embedState e s (unitaryEquiv G ψ) := by
-  have h := Circuit.eval_mapWires_embedState [⟨n, G, Function.Embedding.refl _⟩] e s ψ
-  have hG : place (Function.Embedding.refl (Fin n)) G = G := Subtype.ext <| by
-    ext y x
-    rw [place_apply, ite_eq_left (fun j hj => (hj ⟨j, rfl⟩).elim)]
-    rfl
-  simpa only [Circuit.mapWires_cons, Circuit.mapWires_nil, PlacedGate.mapWires,
-    Function.Embedding.refl_trans, Circuit.eval_cons, Circuit.eval_nil, PlacedGate.eval,
-    PlacedGate.matrix, hG] using h
-
 private theorem update_glue_of_disjoint {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (z : Fin n → Bool) (b : Bool) :
     Function.update (glue e z s) k b = glue e z (Function.update s k b) := by
@@ -651,9 +635,7 @@ private theorem update_glue_of_disjoint {n W : ℕ} (e : Fin n ↪ Fin W) (k : F
     · push Not at hj
       rw [glue_of_not _ _ _ hj, glue_of_not _ _ _ hj, Function.update_of_ne hjk]
 
-/-- Action of a single Hadamard gate on qubit `k` (disjoint from `e`) on `embedState e s ψ` for
-an arbitrary initial bit `s k`. -/
-theorem eval_hadamard_embedState_update {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
+private theorem eval_hadamard_embedState_update {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (ψ : Qubits n) :
     (Circuit.ofCodes W [(true, k.val, [])]).eval (embedState e s ψ) =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e (Function.update s k false) ψ +
