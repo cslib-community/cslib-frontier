@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
 public import CslibFrontier.Languages.Probabilistic.Vector
+public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
@@ -25,32 +26,53 @@ privacy statements apply `DifferentiallyPrivate` to its output law
 `ProbComp.eval (randomizedResponse truth)`: the protocol is a finite program, and only its
 semantics is a `PMF`.
 
-The answer agrees with the truth with probability `3/4` (`eval_randomizedResponse_apply`), so
-randomized response is `(ln 3, 0)`-differentially private for a single respondent
-(`differentiallyPrivate_randomizedResponse`) [DworkRoth2014, Claim 3.5], and `ln 3` is optimal
-(`differentiallyPrivate_randomizedResponse_iff`).
+For a general truthful probability `p ∈ [0, 1]`, `randomizedResponseLaw p truth` is the discrete
+output distribution that outputs `truth` with probability `p` and `!truth` with probability `1 - p`
+[Mironov2017, §VI-A]. For `p = 3 / 4` it coincides with `ProbComp.eval (randomizedResponse truth)`
+(`eval_randomizedResponse_eq_randomizedResponseLaw`). For every `p ∈ (0, 1)` and every finite
+order `1 < α`, `randomizedResponseLaw p` satisfies
+`(α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))`-Rényi differential
+privacy (`renyiDifferentiallyPrivate_randomizedResponseLaw`, tight by
+`renyiDifferentiallyPrivate_randomizedResponseLaw_iff`, and for any binary predicate `f : D → Bool`
+by `renyiDifferentiallyPrivate_randomizedResponseLaw_comp`) [Mironov2017, Proposition 5].
+
+The fair-coin protocol agrees with the truth with probability `3/4`
+(`eval_randomizedResponse_apply`), so it is `(ln 3, 0)`-differentially private for a single
+respondent (`differentiallyPrivate_randomizedResponse`) [DworkRoth2014, Claim 3.5], and `ln 3` is
+optimal (`differentiallyPrivate_randomizedResponse_iff`). Specializing `p = 3 / 4` gives the
+order-`α` Rényi differential privacy bound `renyiDifferentiallyPrivate_randomizedResponse`.
 
 `randomizedResponseSurvey x` lets each of `n` respondents answer independently. It is
-`(ln 3, 0)`-private for Hamming adjacency (`differentiallyPrivate_randomizedResponseSurvey`). The
-expected number of "Yes" answers is `n / 4 + (number of true "Yes") / 2`
-(`sum_eval_randomizedResponseSurvey_mul_card`), so twice the fraction of "Yes" answers minus
-`1/2` is an unbiased estimator of the true fraction
+`(ln 3, 0)`-private for Hamming adjacency (`differentiallyPrivate_randomizedResponseSurvey`), and
+satisfies the same order-`α` Rényi differential privacy bound
+(`renyiDifferentiallyPrivate_randomizedResponseSurvey`). The expected number of "Yes" answers is
+`n / 4 + (number of true "Yes") / 2` (`sum_eval_randomizedResponseSurvey_mul_card`), so twice the
+fraction of "Yes" answers minus `1/2` is an unbiased estimator of the true fraction
 (`sum_eval_randomizedResponseSurvey_mul_estimator`) [DworkRoth2014, §2.3].
 
 ## Main definitions
 
-* `Cslib.Privacy.randomizedResponse`: one respondent's randomized response.
+* `Cslib.Privacy.randomizedResponseLaw`: output distribution of binary randomized response with
+  truthful probability `p ∈ [0, 1]` [Mironov2017, §VI-A].
+* `Cslib.Privacy.randomizedResponse`: one respondent's two-fair-coin randomized response
+  (`p = 3 / 4`).
 * `Cslib.Privacy.randomizedResponseSurvey`: `n` independent respondents.
 
 ## Main results
 
+* `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw`,
+  `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_iff`,
+  `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_comp`: exact order-`α` (`1 < α`)
+  Rényi differential privacy for arbitrary truthful probability `p ∈ (0, 1)`
+  [Mironov2017, Proposition 5].
 * `Cslib.Privacy.differentiallyPrivate_randomizedResponse`,
-  `Cslib.Privacy.differentiallyPrivate_randomizedResponse_iff`: exactly `(ln 3, 0)`-private.
+  `Cslib.Privacy.differentiallyPrivate_randomizedResponse_iff`: the two-fair-coin protocol is
+  exactly `(ln 3, 0)`-private [DworkRoth2014, Claim 3.5].
 * `Cslib.Privacy.differentiallyPrivate_randomizedResponseSurvey`: the survey is
   `(ln 3, 0)`-private for Hamming adjacency.
 * `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse`,
-  `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey`: order-`α` Rényi
-  differential privacy [Mironov2017, Proposition 5].
+  `Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey`: `p = 3 / 4` specialization of
+  order-`α` Rényi differential privacy [Mironov2017, Proposition 5].
 * `Cslib.Privacy.sum_eval_randomizedResponseSurvey_mul_estimator`: the unbiased estimator.
 
 ## References
@@ -59,11 +81,25 @@ expected number of "Yes" answers is `n / 4 + (number of true "Yes") / 2`
 * [Mironov2017]
 -/
 
-open scoped ENNReal
+open scoped ENNReal unitInterval
 
 public section
 
 namespace Cslib.Privacy
+
+/-- Binary randomized response with truthful probability `p ∈ [0, 1]` [Mironov2017, §VI-A]:
+outputs `truth` with probability `p` and `!truth` with probability `1 - p`. -/
+noncomputable def randomizedResponseLaw (p : I) (truth : Bool) : PMF Bool :=
+  (Probability.PMF.coin p).map fun truthful => if truthful then truth else !truth
+
+/-- Binary randomized response with truthful probability `p` agrees with `truth` with probability
+`p` and flips it with probability `1 - p`. -/
+theorem randomizedResponseLaw_apply (p : I) (truth answer : Bool) :
+    randomizedResponseLaw p truth answer =
+      if answer = truth then ENNReal.ofReal p else ENNReal.ofReal (1 - p) := by
+  simp only [randomizedResponseLaw, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+    Probability.PMF.coin_apply, ite_true, Bool.false_eq_true, ite_false]
+  cases truth <;> cases answer <;> simp
 
 /-- Randomized response [DworkRoth2014, §3.2]: flip a coin; on tails (`truthful = true`) answer
 truthfully, and on heads answer with a second fair coin. -/
@@ -83,6 +119,16 @@ theorem eval_randomizedResponse_apply (truth answer : Bool) :
     ennreal_to_real
     norm_num
   cases truth <;> cases answer <;> simp [h1, h3]
+
+/-- The two-fair-coin protocol `randomizedResponse` has output law
+`randomizedResponseLaw (3 / 4)`. -/
+theorem eval_randomizedResponse_eq_randomizedResponseLaw (truth : Bool) :
+    ProbComp.eval (randomizedResponse truth) =
+      randomizedResponseLaw ⟨3 / 4, by norm_num, by norm_num⟩ truth := by
+  ext answer
+  rw [eval_randomizedResponse_apply, randomizedResponseLaw_apply]
+  split_ifs <;> ennreal_to_real
+  norm_num
 
 /-- Randomized response is `(ln 3, 0)`-differentially private for a single respondent, whose
 datum may change arbitrarily [DworkRoth2014, Claim 3.5]. -/
@@ -125,54 +171,121 @@ theorem differentiallyPrivate_randomizedResponseSurvey (n : ℕ) :
   exact DifferentiallyPrivate.pi (M := fun _ truth => ProbComp.eval (randomizedResponse truth))
     (Real.log_nonneg (by norm_num)) fun _ => differentiallyPrivate_randomizedResponse
 
-private theorem renyiMoment_randomizedResponse_ne {α : ℝ} {x y : Bool} (hxy : x ≠ y) :
-    Probability.renyiMoment α (ProbComp.eval (randomizedResponse x))
-      (ProbComp.eval (randomizedResponse y)) =
-      ENNReal.ofReal ((3 / 4) * (3 : ℝ) ^ (α - 1) + (1 / 4) * (3 : ℝ) ^ (1 - α)) := by
-  have hc34 : (3 : ℝ≥0∞) / 4 = ENNReal.ofReal (3 / 4) := by ennreal_to_real
-  have hc14 : (1 : ℝ≥0∞) / 4 = ENNReal.ofReal (1 / 4) := by ennreal_to_real
-  have h1 : ((3 : ℝ≥0∞) / 4) * (((3 : ℝ≥0∞) / 4) / (1 / 4)) ^ (α - 1) =
-      ENNReal.ofReal ((3 / 4) * (3 : ℝ) ^ (α - 1)) := by
-    rw [hc34, hc14, ← ENNReal.ofReal_div_of_pos (by norm_num),
-      show (3 / 4 : ℝ) / (1 / 4) = 3 by norm_num, ENNReal.ofReal_rpow_of_pos (by norm_num),
-      ← ENNReal.ofReal_mul (by norm_num)]
-  have h2 : ((1 : ℝ≥0∞) / 4) * (((1 : ℝ≥0∞) / 4) / (3 / 4)) ^ (α - 1) =
-      ENNReal.ofReal ((1 / 4) * (3 : ℝ) ^ (1 - α)) := by
-    rw [hc14, hc34, ← ENNReal.ofReal_div_of_pos (by norm_num),
-      ENNReal.ofReal_rpow_of_pos (by norm_num),
-      show ((1 / 4 : ℝ) / (3 / 4)) = 3⁻¹ by norm_num, Real.inv_rpow (by norm_num),
-      ← Real.rpow_neg (by norm_num), show -(α - 1) = 1 - α by ring,
-      ← ENNReal.ofReal_mul (by norm_num)]
+private lemma ofReal_mul_div_rpow_sub_one {a b α : ℝ} (ha : 0 < a) (hb : 0 < b) :
+    ENNReal.ofReal a * (ENNReal.ofReal a / ENNReal.ofReal b) ^ (α - 1) =
+      ENNReal.ofReal (a ^ α * b ^ (1 - α)) := by
+  rw [← ENNReal.ofReal_div_of_pos hb, ENNReal.ofReal_rpow_of_pos (div_pos ha hb),
+    ← ENNReal.ofReal_mul ha.le]
+  congr 1
+  have hpow : a * a ^ (α - 1) = a ^ α := by
+    simpa only [Real.rpow_one, add_sub_cancel] using (Real.rpow_add ha 1 (α - 1)).symm
+  rw [Real.div_rpow ha.le hb.le, div_eq_mul_inv, ← Real.rpow_neg hb.le,
+    show -(α - 1) = 1 - α by ring, ← mul_assoc, hpow]
+
+private theorem renyiMoment_randomizedResponseLaw_ne {p : I} (hp0 : 0 < (p : ℝ))
+    (hp1 : (p : ℝ) < 1) {α : ℝ} {x y : Bool} (hxy : x ≠ y) :
+    Probability.renyiMoment α (randomizedResponseLaw p x) (randomizedResponseLaw p y) =
+      ENNReal.ofReal ((p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)) := by
+  have hq0 : 0 < (1 : ℝ) - p := sub_pos.mpr hp1
+  have h1 := ofReal_mul_div_rpow_sub_one (α := α) hp0 hq0
+  have h2 := ofReal_mul_div_rpow_sub_one (α := α) hq0 hp0
+  have hnn1 : 0 ≤ (p : ℝ) ^ α * (1 - p) ^ (1 - α) := by positivity
+  have hnn2 : 0 ≤ (1 - p : ℝ) ^ α * (p : ℝ) ^ (1 - α) := by positivity
   rw [Probability.renyiMoment, tsum_fintype, Fintype.sum_bool]
   cases x <;> cases y <;> try exact absurd rfl hxy
-  · simp only [eval_randomizedResponse_apply, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
+  · simp only [randomizedResponseLaw_apply, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
       h1, h2]
-    rw [← ENNReal.ofReal_add (mul_nonneg (by norm_num) (Real.rpow_nonneg (by norm_num) _))
-      (mul_nonneg (by norm_num) (Real.rpow_nonneg (by norm_num) _))]
+    rw [← ENNReal.ofReal_add hnn2 hnn1]
     exact congrArg ENNReal.ofReal (add_comm _ _)
-  · simp only [eval_randomizedResponse_apply, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
+  · simp only [randomizedResponseLaw_apply, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
       h1, h2]
-    rw [← ENNReal.ofReal_add (mul_nonneg (by norm_num) (Real.rpow_nonneg (by norm_num) _))
-      (mul_nonneg (by norm_num) (Real.rpow_nonneg (by norm_num) _))]
+    rw [← ENNReal.ofReal_add hnn1 hnn2]
 
-/-- Randomized response satisfies
-`(α, log ((3 / 4) · 3 ^ (α - 1) + (1 / 4) · 3 ^ (1 - α)) / (α - 1))`-Rényi differential privacy
-for every `1 < α` [Mironov2017, Proposition 5]. -/
-theorem renyiDifferentiallyPrivate_randomizedResponse {α : ℝ} (hα : 1 < α) :
-    RenyiDifferentiallyPrivate (fun _ _ => True)
-      (fun truth => ProbComp.eval (randomizedResponse truth)) α
-      (Real.log ((3 / 4) * (3 : ℝ) ^ (α - 1) + (1 / 4) * (3 : ℝ) ^ (1 - α)) / (α - 1)) := by
-  set M : ℝ := (3 / 4) * (3 : ℝ) ^ (α - 1) + (1 / 4) * (3 : ℝ) ^ (1 - α)
+/-- Binary randomized response with truthful probability `p ∈ (0, 1)` satisfies
+`(α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))`-Rényi differential
+privacy for every finite order `1 < α` [Mironov2017, Proposition 5]. -/
+theorem renyiDifferentiallyPrivate_randomizedResponseLaw {p : I} (hp0 : 0 < (p : ℝ))
+    (hp1 : (p : ℝ) < 1) {α : ℝ} (hα : 1 < α) :
+    RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw p) α
+      (Real.log ((p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)) /
+        (α - 1)) := by
+  set M : ℝ := (p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)
   have hM1 : 1 ≤ M := ENNReal.one_le_ofReal.mp <| by
-    simpa only [renyiMoment_randomizedResponse_ne (by decide : true ≠ false)] using
+    simpa only [renyiMoment_randomizedResponseLaw_ne hp0 hp1 (by decide : true ≠ false)] using
       Probability.PMF.one_le_renyiMoment hα
-        (ProbComp.eval (randomizedResponse true)) (ProbComp.eval (randomizedResponse false))
+        (randomizedResponseLaw p true) (randomizedResponseLaw p false)
   have hε_nn : 0 ≤ Real.log M / (α - 1) := div_nonneg (Real.log_nonneg hM1) (sub_pos.mpr hα).le
   refine ⟨hα, hε_nn, fun x y _ => ?_⟩
   rcases eq_or_ne x y with rfl | hxy
   · simp
-  · rw [Probability.PMF.renyiDiv_le_ofReal_iff hα _ _ hε_nn, renyiMoment_randomizedResponse_ne hxy,
-      mul_div_cancel₀ _ (sub_pos.mpr hα).ne', Real.exp_log (by positivity)]
+  · rw [Probability.PMF.renyiDiv_le_ofReal_iff hα _ _ hε_nn,
+      renyiMoment_randomizedResponseLaw_ne hp0 hp1 hxy,
+      mul_div_cancel₀ _ (sub_pos.mpr hα).ne', Real.exp_log (zero_lt_one.trans_le hM1)]
+
+/-- Exactness of Mironov's binary randomized response RDP bound [Mironov2017, Proposition 5]:
+for `p ∈ (0, 1)`, `randomizedResponseLaw p` is `(α, ε)`-Rényi differentially private against
+arbitrary bit changes if and only if `1 < α` and
+`log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1) ≤ ε`. -/
+theorem renyiDifferentiallyPrivate_randomizedResponseLaw_iff {p : I} (hp0 : 0 < (p : ℝ))
+    (hp1 : (p : ℝ) < 1) {α ε : ℝ} :
+    RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw p) α ε ↔
+      1 < α ∧
+        Real.log ((p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)) /
+          (α - 1) ≤ ε := by
+  refine ⟨fun h => ⟨h.1, ?_⟩, fun ⟨hα, hε⟩ =>
+    (renyiDifferentiallyPrivate_randomizedResponseLaw hp0 hp1 hα).mono hε⟩
+  set M : ℝ := (p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)
+  have hq0 : 0 < (1 : ℝ) - p := sub_pos.mpr hp1
+  have hM0 : 0 < M := by positivity
+  have hmom := (Probability.PMF.renyiDiv_le_ofReal_iff h.1 _ _ h.2.1).mp
+    (h.2.2 (x := true) (y := false) trivial)
+  rw [renyiMoment_randomizedResponseLaw_ne hp0 hp1 (by decide : true ≠ false),
+    ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le] at hmom
+  rw [div_le_iff₀ (sub_pos.mpr h.1), mul_comm ε (α - 1)]
+  exact (Real.log_le_iff_le_exp hM0).mpr hmom
+
+/-- **Mironov's binary randomized response RDP bound** [Mironov2017, Proposition 5]: for any
+binary predicate `f : D → Bool`, any adjacency relation `Adj`, any truthful probability
+`p ∈ (0, 1)`, and every finite order `1 < α`, applying `randomizedResponseLaw p` to `f` satisfies
+`(α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))`-Rényi differential
+privacy. -/
+theorem renyiDifferentiallyPrivate_randomizedResponseLaw_comp {D : Type*} (Adj : D → D → Prop)
+    (f : D → Bool) {p : I} (hp0 : 0 < (p : ℝ)) (hp1 : (p : ℝ) < 1) {α : ℝ} (hα : 1 < α) :
+    RenyiDifferentiallyPrivate Adj (fun x => randomizedResponseLaw p (f x)) α
+      (Real.log ((p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)) /
+        (α - 1)) :=
+  let h := renyiDifferentiallyPrivate_randomizedResponseLaw hp0 hp1 hα
+  ⟨h.1, h.2.1, fun _ _ _ => h.2.2 trivial⟩
+
+/-- The two-fair-coin protocol `randomizedResponse` satisfies
+`(α, log ((3 / 4) · 3 ^ (α - 1) + (1 / 4) · 3 ^ (1 - α)) / (α - 1))`-Rényi differential privacy
+for every finite order `1 < α` (the `p = 3 / 4` specialization of [Mironov2017, Proposition 5]). -/
+theorem renyiDifferentiallyPrivate_randomizedResponse {α : ℝ} (hα : 1 < α) :
+    RenyiDifferentiallyPrivate (fun _ _ => True)
+      (fun truth => ProbComp.eval (randomizedResponse truth)) α
+      (Real.log ((3 / 4) * (3 : ℝ) ^ (α - 1) + (1 / 4) * (3 : ℝ) ^ (1 - α)) / (α - 1)) := by
+  have h := renyiDifferentiallyPrivate_randomizedResponseLaw
+    (p := ⟨3 / 4, by norm_num, by norm_num⟩) (by norm_num) (by norm_num) hα
+  have hfun : (fun truth => ProbComp.eval (randomizedResponse truth)) =
+      randomizedResponseLaw ⟨3 / 4, by norm_num, by norm_num⟩ :=
+    funext eval_randomizedResponse_eq_randomizedResponseLaw
+  have hterm1 : ((3 / 4 : ℝ) ^ α) * (1 - 3 / 4 : ℝ) ^ (1 - α) = (3 / 4) * (3 : ℝ) ^ (α - 1) := by
+    rw [show (1 - 3 / 4 : ℝ) = 1 / 4 by norm_num,
+      show (3 / 4 : ℝ) = 3 * (1 / 4) by norm_num,
+      Real.mul_rpow (by norm_num) (by norm_num), mul_assoc,
+      ← Real.rpow_add (by norm_num : (0 : ℝ) < 1 / 4), add_sub_cancel, Real.rpow_one,
+      show (3 : ℝ) ^ α = 3 * (3 : ℝ) ^ (α - 1) by
+        simpa only [Real.rpow_one, add_sub_cancel] using
+          (Real.rpow_add (by norm_num : (0 : ℝ) < 3) 1 (α - 1))]
+    ring
+  have hterm2 : (1 - 3 / 4 : ℝ) ^ α * (3 / 4 : ℝ) ^ (1 - α) = (1 / 4) * (3 : ℝ) ^ (1 - α) := by
+    rw [show (1 - 3 / 4 : ℝ) = 1 / 4 by norm_num,
+      show (3 / 4 : ℝ) = 3 * (1 / 4) by norm_num,
+      Real.mul_rpow (by norm_num) (by norm_num), mul_left_comm,
+      ← Real.rpow_add (by norm_num : (0 : ℝ) < 1 / 4), add_sub_cancel, Real.rpow_one]
+    ring
+  rw [hfun]
+  simpa only [Subtype.coe_mk, hterm1, hterm2] using h
 
 /-- The `n`-respondent randomized-response survey satisfies the same order-`α` Rényi differential
 privacy bound under `HammingAdjacent` for every `1 < α`. -/

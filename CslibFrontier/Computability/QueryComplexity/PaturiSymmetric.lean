@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.FejerKernel
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.LinarithCast
@@ -36,10 +37,11 @@ every symmetric Boolean function `f : BitString n → Bool` [Paturi1992], showin
 Hamming-weight transition of `f`'s profile `a` to the boundary `{0, n}`.
 
 The underlying pure `ℝ[X]` analysis—Coppersmith–Rivlin global bounds, generalized interior
-Ehlich–Zeller boundedness, the interior derivative-degree inequality
-`Polynomial.mul_mul_sq_le_of_deriv_at_interior`, and the Fejér cosine kernel
-`Polynomial.fejerKernel` / `Polynomial.fejerCosPoly`—lives in
-`CslibFrontier.Foundations.Analysis.CoppersmithRivlin`.
+Ehlich–Zeller boundedness, and the interior derivative-degree inequality
+`Polynomial.mul_mul_sq_le_of_deriv_at_interior`—lives in
+`CslibFrontier.Foundations.Analysis.CoppersmithRivlin`, while the normalized Fejér cosine kernel
+`Polynomial.fejerKernel` / `Polynomial.fejerCosPoly` lives in
+`CslibFrontier.Foundations.Analysis.SpecialFunctions.FejerKernel`.
 
 ## Main definitions
 
@@ -267,18 +269,34 @@ private theorem fejerKernel_le_ten_div {r : ℕ} (hr : 1 ≤ r) {t : ℝ}
     have h := Real.cos_two_mul (t / 2)
     rw [show 2 * (t / 2) = t by ring] at h
     nlinarith only [h, Real.sin_sq_add_cos_sq (t / 2)]
-  have hpi2 : Real.pi ^ 2 ≤ 10 := by nlinarith only [Real.pi_pos, Real.pi_lt_d2]
   have hsq : t ^ 2 / 5 ≤ 1 - Real.cos t := by
-    have hnn : 0 ≤ t / Real.pi := div_nonneg (le_of_lt ht0) (le_of_lt Real.pi_pos)
+    have hpi2 : Real.pi ^ 2 ≤ 10 := by nlinarith only [Real.pi_pos, Real.pi_lt_d2]
     have h2 : t ^ 2 / 5 ≤ 2 * (t / Real.pi) ^ 2 := by
       rw [div_pow, mul_div_assoc', div_le_div_iff₀ (by norm_num) (sq_pos_of_pos Real.pi_pos)]
       nlinarith only [hpi2, sq_nonneg t]
-    nlinarith only [hsin, hcos, hnn, h2]
+    nlinarith only [hsin, hcos, div_nonneg ht0.le Real.pi_pos.le, h2]
   have hpos : 0 < 1 - Real.cos t := lt_of_lt_of_le (by positivity) hsq
-  refine le_trans (fejerKernel_le_div hr hpos) ?_
   have hrpos : (0 : ℝ) < (r : ℝ) ^ 2 := by positivity
+  refine le_trans (fejerKernel_le_div hr hpos) ?_
   rw [div_le_div_iff₀ (mul_pos hrpos hpos) (mul_pos hrpos (sq_pos_of_pos ht0))]
   nlinarith only [hsq, hrpos]
+
+private theorem fejerKernel_le_grid_decay {n Γ r d : ℕ} (hn : 0 < n) (hΓ : 1 ≤ Γ)
+    (hr : 1 ≤ r) (hd : 1 ≤ d) {t : ℝ}
+    (hlow : (d : ℝ) / Real.sqrt ((n : ℝ) * (Γ : ℝ)) ≤ t) (htpi : t ≤ Real.pi) :
+    fejerKernel r t ≤ 10 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 * (1 / ((d : ℝ) ^ 2)) := by
+  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
+  have hΓpos : (0 : ℝ) < (Γ : ℝ) := by exact_mod_cast hΓ
+  have hrpos : (0 : ℝ) < (r : ℝ) ^ 2 := by positivity
+  have hdpos : (0 : ℝ) < (d : ℝ) := by exact_mod_cast hd
+  have hsq : (d : ℝ) ^ 2 / ((n : ℝ) * (Γ : ℝ)) ≤ t ^ 2 := by
+    have h1 := pow_le_pow_left₀ (by positivity) hlow 2
+    rwa [div_pow, Real.sq_sqrt (by positivity)] at h1
+  refine le_trans (fejerKernel_le_ten_div hr (lt_of_lt_of_le (by positivity) hlow) htpi) ?_
+  rw [show 10 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 * (1 / ((d : ℝ) ^ 2)) =
+      10 / ((r : ℝ) ^ 2 * ((d : ℝ) ^ 2 / ((n : ℝ) * (Γ : ℝ)))) by
+    field_simp [hrpos.ne', hnpos.ne', hΓpos.ne', hdpos.ne']]
+  exact div_le_div_of_nonneg_left (by norm_num) (by positivity) (by nlinarith only [hsq, hrpos])
 
 private theorem gridAngle_le_pi_div_two {n m : ℕ} (hn : 0 < n) (hm : 2 * m ≤ n) :
     gridAngle n m ≤ Real.pi / 2 := by
@@ -309,55 +327,41 @@ private theorem arccos_grid_sep {n Γ a b : ℕ} (hΓ : 1 ≤ Γ) (hΓn : 16 * �
   have hsinb : Real.sin (gridAngle n b) ≤ 2 * Real.sqrt ((Γ : ℝ) / (n : ℝ)) := by
     rw [gridAngle, Real.sin_arccos]
     have hbr : (b : ℝ) / (n : ℝ) ≤ (Γ : ℝ) / (n : ℝ) :=
-      div_le_div_of_nonneg_right (by exact_mod_cast hbΓ) (le_of_lt hnpos)
+      div_le_div_of_nonneg_right (by exact_mod_cast hbΓ) hnpos.le
     have h1 : 1 - (1 - 2 * (b : ℝ) / (n : ℝ)) ^ 2 ≤ 4 * ((Γ : ℝ) / (n : ℝ)) := by
       have hrew : 2 * (b : ℝ) / (n : ℝ) = 2 * ((b : ℝ) / (n : ℝ)) := by ring
       nlinarith only [hbr, hrew, sq_nonneg ((b : ℝ) / (n : ℝ))]
-    refine le_trans (Real.sqrt_le_sqrt h1) ?_
+    refine (Real.sqrt_le_sqrt h1).trans ?_
     rw [Real.sqrt_mul (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   have hbound : 2 * ((b : ℝ) - (a : ℝ)) / (n : ℝ) ≤
       2 * Real.sqrt ((Γ : ℝ) / (n : ℝ)) * (gridAngle n b - gridAngle n a) := by
-    have hmul := mul_le_mul (le_trans hsin1 hsinb)
+    have hmul := mul_le_mul (hsin1.trans hsinb)
       (Real.sin_le (by linarith only [hθab] : 0 ≤ (gridAngle n b - gridAngle n a) / 2))
       (Real.sin_nonneg_of_nonneg_of_le_pi (by linarith only [hθab])
         (by linarith only [gridAngle_nonneg n a, gridAngle_le_pi n b, Real.pi_pos]))
       (by positivity)
-    have h2 : 2 * Real.sqrt ((Γ : ℝ) / (n : ℝ)) * ((gridAngle n b - gridAngle n a) / 2) =
-        Real.sqrt ((Γ : ℝ) / (n : ℝ)) * (gridAngle n b - gridAngle n a) := by ring
     rw [hcos_diff, mul_assoc (2 : ℝ), mul_assoc (2 : ℝ)]
-    linarith only [hmul, h2]
+    linarith only [hmul, show 2 * Real.sqrt ((Γ : ℝ) / (n : ℝ)) *
+      ((gridAngle n b - gridAngle n a) / 2) =
+      Real.sqrt ((Γ : ℝ) / (n : ℝ)) * (gridAngle n b - gridAngle n a) by ring]
   have hsq_id : Real.sqrt ((Γ : ℝ) / (n : ℝ)) * (n : ℝ) = Real.sqrt ((n : ℝ) * (Γ : ℝ)) := by
-    rw [Real.sqrt_div (le_of_lt hΓpos), Real.sqrt_mul (le_of_lt hnpos)]
-    field_simp [ne_of_gt (Real.sqrt_pos.mpr hnpos)]
-    rw [Real.sq_sqrt (le_of_lt hnpos)]
+    rw [Real.sqrt_div hΓpos.le, Real.sqrt_mul hnpos.le]
+    field_simp [(Real.sqrt_pos.mpr hnpos).ne']
+    rw [Real.sq_sqrt hnpos.le]
   rw [div_le_iff₀ (Real.sqrt_pos.mpr (mul_pos hnpos hΓpos)), ← hsq_id]
-  have hmul := mul_le_mul_of_nonneg_right hbound (le_of_lt hnpos)
-  rw [div_mul_cancel₀ _ (ne_of_gt hnpos)] at hmul
+  have hmul := mul_le_mul_of_nonneg_right hbound hnpos.le
+  rw [div_mul_cancel₀ _ hnpos.ne'] at hmul
   linarith only [hmul]
 
 private theorem fejerKernel_grid_diff_le {n Γ r a b j : ℕ} (hΓ : 1 ≤ Γ) (hΓn : 16 * Γ ≤ n)
     (hr : 1 ≤ r) (hab : a < b) (hbΓ : b ≤ Γ) (hbj : b ≤ j) :
     fejerKernel r (gridAngle n j - gridAngle n a) ≤
-      10 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 * (1 / (((b - a : ℕ) : ℝ) ^ 2)) := by
-  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-  have hΓpos : (0 : ℝ) < (Γ : ℝ) := by exact_mod_cast hΓ
-  have hsep := arccos_grid_sep hΓ hΓn hab hbΓ
-  have hmono : gridAngle n b ≤ gridAngle n j := gridAngle_mono hbj
-  set t := gridAngle n j - gridAngle n a
-  have hba_pos : (0 : ℝ) < ((b - a : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < b - a)
-  have hlow : ((b - a : ℕ) : ℝ) / Real.sqrt ((n : ℝ) * (Γ : ℝ)) ≤ t := by
-    rw [Nat.cast_sub (le_of_lt hab)]
-    linarith only [hsep, hmono]
-  refine le_trans (fejerKernel_le_ten_div hr (lt_of_lt_of_le (by positivity) hlow)
-    (by linarith only [gridAngle_le_pi n j, gridAngle_nonneg n a])) ?_
-  have hrpos : (0 : ℝ) < (r : ℝ) ^ 2 := by positivity
-  have hsq : (((b - a : ℕ) : ℝ) ^ 2) / ((n : ℝ) * (Γ : ℝ)) ≤ t ^ 2 := by
-    have h1 := pow_le_pow_left₀ (by positivity) hlow 2
-    rwa [div_pow, Real.sq_sqrt (by positivity)] at h1
-  rw [show 10 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 * (1 / (((b - a : ℕ) : ℝ) ^ 2)) =
-      10 / ((r : ℝ) ^ 2 * ((((b - a : ℕ) : ℝ) ^ 2) / ((n : ℝ) * (Γ : ℝ)))) by
-    field_simp [ne_of_gt hrpos, ne_of_gt hnpos, ne_of_gt hΓpos, ne_of_gt hba_pos]]
-  exact div_le_div_of_nonneg_left (by norm_num) (by positivity) (by nlinarith only [hsq, hrpos])
+      10 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 * (1 / (((b - a : ℕ) : ℝ) ^ 2)) :=
+  fejerKernel_le_grid_decay (by omega) hΓ hr (by omega)
+    (by
+      rw [Nat.cast_sub (le_of_lt hab)]
+      linarith only [arccos_grid_sep hΓ hΓn hab hbΓ, gridAngle_mono (n := n) hbj])
+    (by linarith only [gridAngle_le_pi n j, gridAngle_nonneg n a])
 
 private theorem sum_inv_sq_reindexed_le {s : Finset ℕ} {g : ℕ → ℕ}
     (hinj : ∀ a ∈ s, ∀ b ∈ s, g a = g b → a = b) (hpos : ∀ a ∈ s, 1 ≤ g a) {C : ℝ} (hC : 0 ≤ C) :
@@ -375,47 +379,46 @@ private theorem fejer_leakage_diff_sum_le {n Γ r j : ℕ} (hΓ : 1 ≤ Γ) (hΓ
   have h4C : 4 * C = 40 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 := by
     dsimp only [C]
     ring
+  have hsub_le : ∀ {s : Finset ℕ} {k : ℕ}, (∀ m ∈ s, m < k) →
+      ∑ m ∈ s, C * (1 / (((k - m : ℕ) : ℝ) ^ 2)) ≤ 2 * C := fun {s k} hlt =>
+    sum_inv_sq_reindexed_le (g := fun m => k - m)
+      (fun a ha b hb h => by
+        have := hlt a ha
+        have := hlt b hb
+        omega)
+      (fun a ha => by
+        have := hlt a ha
+        omega) hCnn
   by_cases hjΓ : j ≤ Γ
   · rw [← sum_filter_add_sum_filter_not ((range Γ).erase j) (· < j)]
-    set sLo := ((range Γ).erase j).filter (· < j)
-    set sHi := ((range Γ).erase j).filter (fun m => ¬m < j)
-    have hLo : ∑ m ∈ sLo, fejerKernel r (gridAngle n j - gridAngle n m) ≤ 2 * C :=
-      le_trans (sum_le_sum fun m hm =>
-        fejerKernel_grid_diff_le hΓ hΓn hr (mem_filter.mp hm).right hjΓ (le_refl j))
-        (sum_inv_sq_reindexed_le (g := fun m => j - m) (fun a ha b hb h => by
-          have := (mem_filter.mp ha).right
-          have := (mem_filter.mp hb).right
-          omega)
-          (fun a ha => by
-            have := (mem_filter.mp ha).right
-            omega) hCnn)
-    have hHi : ∑ m ∈ sHi, fejerKernel r (gridAngle n j - gridAngle n m) ≤ 2 * C :=
-      le_trans (sum_le_sum fun m hm => by
+    have hLo : ∑ m ∈ ((range Γ).erase j).filter (· < j),
+        fejerKernel r (gridAngle n j - gridAngle n m) ≤ 2 * C :=
+      (sum_le_sum fun m hm =>
+        fejerKernel_grid_diff_le hΓ hΓn hr (mem_filter.mp hm).2 hjΓ le_rfl).trans
+        (hsub_le fun m hm => (mem_filter.mp hm).2)
+    have hHi : ∑ m ∈ ((range Γ).erase j).filter (fun m => ¬m < j),
+        fejerKernel r (gridAngle n j - gridAngle n m) ≤ 2 * C :=
+      (sum_le_sum fun m hm => by
         have hmem := mem_filter.mp hm
-        have her := mem_erase.mp hmem.left
+        have her := mem_erase.mp hmem.1
         rw [← fejerKernel_neg, neg_sub]
         exact fejerKernel_grid_diff_le hΓ hΓn hr (by omega)
-          (le_of_lt (mem_range.mp her.right)) (le_refl m))
-        (sum_inv_sq_reindexed_le (g := fun m => m - j) (fun a ha b hb h => by
-          have := (mem_filter.mp ha).right
-          have := (mem_filter.mp hb).right
-          omega)
+          (le_of_lt (mem_range.mp her.2)) le_rfl).trans
+        (sum_inv_sq_reindexed_le (g := fun m => m - j)
+          (fun a ha b hb h => by
+            have := (mem_filter.mp ha).2
+            have := (mem_filter.mp hb).2
+            omega)
           (fun a ha => by
             have hmem := mem_filter.mp ha
-            have := (mem_erase.mp hmem.left).left
+            have := (mem_erase.mp hmem.1).1
             omega) hCnn)
     linarith only [hLo, hHi, h4C]
   · have hsum : ∑ m ∈ (range Γ).erase j, fejerKernel r (gridAngle n j - gridAngle n m) ≤ 2 * C :=
-      le_trans (sum_le_sum fun m hm =>
-        fejerKernel_grid_diff_le hΓ hΓn hr (mem_range.mp (mem_erase.mp hm).right)
-          (le_refl Γ) (by omega))
-        (sum_inv_sq_reindexed_le (g := fun m => Γ - m) (fun a ha b hb h => by
-          have := mem_range.mp (mem_erase.mp ha).right
-          have := mem_range.mp (mem_erase.mp hb).right
-          omega)
-          (fun a ha => by
-            have := mem_range.mp (mem_erase.mp ha).right
-            omega) hCnn)
+      (sum_le_sum fun m hm =>
+        fejerKernel_grid_diff_le hΓ hΓn hr (mem_range.mp (mem_erase.mp hm).2) le_rfl
+          (by omega)).trans
+        (hsub_le fun m hm => mem_range.mp (mem_erase.mp hm).2)
     linarith only [hsum, hCnn, h4C]
 
 private theorem fejer_leakage_add_sum_le {n Γ r j : ℕ} (hΓ : 1 ≤ Γ) (hΓn : 16 * Γ ≤ n)
@@ -424,33 +427,21 @@ private theorem fejer_leakage_add_sum_le {n Γ r j : ℕ} (hΓ : 1 ≤ Γ) (hΓn
       20 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 := by
   have hn : 0 < n := by omega
   have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hΓpos : (0 : ℝ) < (Γ : ℝ) := by exact_mod_cast hΓ
   have hrpos : (0 : ℝ) < (r : ℝ) ^ 2 := by positivity
   by_cases hj : 2 * j ≤ n
-  · have hθj_pi2 := gridAngle_le_pi_div_two hn hj
-    set C : ℝ := 10 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2
+  · set C : ℝ := 10 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2
     have hsum := sum_inv_sq_reindexed_le (s := Ico 1 Γ) (g := fun m => m) (fun _ _ _ _ h => h)
-      (fun d hd => (mem_Ico.mp hd).left) (C := C) (by positivity)
+      (fun _ hd => (mem_Ico.mp hd).1) (C := C) (by positivity)
     have hterm : ∑ m ∈ Ico 1 Γ, fejerKernel r (gridAngle n j + gridAngle n m) ≤
         ∑ m ∈ Ico 1 Γ, C * (1 / ((m : ℝ) ^ 2)) := sum_le_sum fun m hm => by
-      have hm1 : 1 ≤ m := (mem_Ico.mp hm).left
-      have hmΓ : m < Γ := (mem_Ico.mp hm).right
-      have hsep := arccos_grid_sep hΓ hΓn (a := 0) (b := m) (by omega) (le_of_lt hmΓ)
+      have hm1 := (mem_Ico.mp hm).1
+      have hmΓ := (mem_Ico.mp hm).2
+      have hsep := arccos_grid_sep hΓ hΓn (a := 0) (b := m) (by omega) hmΓ.le
       rw [gridAngle_zero, Nat.cast_zero, sub_zero, sub_zero] at hsep
-      have hθm_pi2 := gridAngle_le_pi_div_two hn (by omega : 2 * m ≤ n)
-      set t := gridAngle n j + gridAngle n m
-      have hmpos : (0 : ℝ) < (m : ℝ) := by positivity
-      have hlow : (m : ℝ) / Real.sqrt ((n : ℝ) * (Γ : ℝ)) ≤ t := by
-        linarith only [hsep, gridAngle_nonneg n j]
-      refine le_trans (fejerKernel_le_ten_div hr (lt_of_lt_of_le (by positivity) hlow)
-        (by linarith only [hθj_pi2, hθm_pi2])) ?_
-      have hsq : (m : ℝ) ^ 2 / ((n : ℝ) * (Γ : ℝ)) ≤ t ^ 2 := by
-        have h1 := pow_le_pow_left₀ (by positivity) hlow 2
-        rwa [div_pow, Real.sq_sqrt (by positivity)] at h1
-      rw [show C * (1 / ((m : ℝ) ^ 2)) =
-          10 / ((r : ℝ) ^ 2 * ((m : ℝ) ^ 2 / ((n : ℝ) * (Γ : ℝ)))) by
-        dsimp only [C]; field_simp [ne_of_gt hrpos, ne_of_gt hnpos, ne_of_gt hΓpos, ne_of_gt hmpos]]
-      exact div_le_div_of_nonneg_left (by norm_num) (by positivity) (by nlinarith only [hsq, hrpos])
+      exact fejerKernel_le_grid_decay hn hΓ hr hm1
+        (by linarith only [hsep, gridAngle_nonneg n j])
+        (by linarith only [gridAngle_le_pi_div_two hn hj,
+          gridAngle_le_pi_div_two hn (by omega : 2 * m ≤ n)])
     linarith only [hterm, hsum,
       show 2 * C = 20 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 by dsimp only [C]; ring]
   · have hcj_le : Real.cos (gridAngle n j) ≤ 0 := by
@@ -458,24 +449,24 @@ private theorem fejer_leakage_add_sum_le {n Γ r j : ℕ} (hΓ : 1 ≤ Γ) (hΓn
       exact_mod_cast (by omega : n ≤ 2 * j)
     have hterm : ∀ m ∈ Ico 1 Γ, fejerKernel r (gridAngle n j + gridAngle n m) ≤ 2 / (r : ℝ) ^ 2 :=
       fun m hm => by
-        have hmΓ : m < Γ := (mem_Ico.mp hm).right
+        have hmΓ := (mem_Ico.mp hm).2
         have hcm_ge : 0 ≤ Real.cos (gridAngle n m) := by
           rw [cos_gridAngle hn (by omega), sub_nonneg, div_le_one hnpos]
           exact_mod_cast (by omega : 2 * m ≤ n)
-        have hsj := Real.sin_nonneg_of_nonneg_of_le_pi (gridAngle_nonneg n j) (gridAngle_le_pi n j)
-        have hsm := Real.sin_nonneg_of_nonneg_of_le_pi (gridAngle_nonneg n m) (gridAngle_le_pi n m)
         have hcos_le : Real.cos (gridAngle n j + gridAngle n m) ≤ 0 := by
           rw [Real.cos_add]
-          nlinarith only [hcj_le, hcm_ge, hsj, hsm]
-        refine le_trans (fejerKernel_le_div hr (by linarith only [hcos_le])) ?_
+          nlinarith only [hcj_le, hcm_ge,
+            Real.sin_nonneg_of_nonneg_of_le_pi (gridAngle_nonneg n j) (gridAngle_le_pi n j),
+            Real.sin_nonneg_of_nonneg_of_le_pi (gridAngle_nonneg n m) (gridAngle_le_pi n m)]
+        refine (fejerKernel_le_div hr (by linarith only [hcos_le])).trans ?_
         rw [div_le_div_iff₀ (by nlinarith only [hrpos, hcos_le]) hrpos]
         nlinarith only [hrpos, hcos_le]
     have hcard : (#(Ico 1 Γ) : ℝ) ≤ (Γ : ℝ) := by
       rw [Nat.card_Ico]
       exact_mod_cast (by omega : Γ - 1 ≤ Γ)
-    refine le_trans (sum_le_sum hterm) ?_
+    refine (sum_le_sum hterm).trans ?_
     rw [sum_const, nsmul_eq_mul, mul_div_assoc']
-    exact div_le_div_of_nonneg_right (by cast_nlinarith only [hΓ, hΓn, hcard]) (le_of_lt hrpos)
+    exact div_le_div_of_nonneg_right (by cast_nlinarith only [hΓ, hΓn, hcard]) hrpos.le
 
 private noncomputable def bumpAt (r n m : ℕ) : ℝ[X] :=
   if m = 0 then fejerCosPoly r 0 else C (2 : ℝ) * fejerCosPoly r (gridAngle n m)
