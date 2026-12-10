@@ -32,6 +32,16 @@ open scoped ENNReal NNReal
 
 namespace Cslib.Probability.LogConcaveFloorTest
 
+/-- A pair more than `w = 1` apart passes the spread test with `k = 1`. -/
+example : ![((2 : ℝ), 0), (0, 0)] ∈ spreadAccept 2 1 1 := by
+  rw [mem_spreadAccept]
+  exact Finset.card_pos.2 ⟨0, by norm_num⟩
+
+/-- Pairs exactly `w = 1` apart do not count: the test asks for a strict excess. -/
+example : ![((1 : ℝ), 0), (0, 1)] ∉ spreadAccept 2 1 1 := by
+  rw [mem_spreadAccept, Finset.card_filter]
+  norm_num [Fin.sum_univ_succ]
+
 /-- The uniform density on `[0, 1]`. -/
 private noncomputable def u01 : ℝ → ℝ≥0 := (Icc (0 : ℝ) 1).indicator 1
 
@@ -58,7 +68,7 @@ private theorem lintegral_u01 : ∫⁻ x, (u01 x : ℝ≥0∞) = 1 := by
 
 /-- `200` noise-only pairs gate `10` attack traces of `2` samples: advantage at most `1/10`. -/
 example {s₀ s₁ : Fin 10 → Fin 2 → ℝ} (hs : ∀ j, ∑ l, |s₀ j l - s₁ j l| ≤ 1 / 2000)
-    {B : Set ((Fin 200 → ℝ × ℝ) × (Fin 10 → Fin 2 → ℝ))} (hB : MeasurableSet B) :
+    (B : Set ((Fin 200 → ℝ × ℝ) × (Fin 10 → Fin 2 → ℝ))) :
     |((Measure.pi fun _ : Fin 200 => (volume.withDensity fun x => (u01 x : ℝ≥0∞)).prod
             (volume.withDensity fun x => (u01 x : ℝ≥0∞))).prod
           (Measure.pi fun j => Measure.pi fun l =>
@@ -72,7 +82,7 @@ example {s₀ s₁ : Fin 10 → Fin 2 → ℝ} (hs : ∀ j, ∑ l, |s₀ j l - s
   refine (abs_measureReal_spreadAccept_prod_sub_le (n := 6) (M := 20) (t := 1 / 40) (r := 2)
     isLogConcave_u01 lintegral_u01 (fun _ _ => isLogConcave_u01.quasiconcaveOn)
     (fun _ _ => lintegral_u01) (fun _ _ x => le_iSup (fun y => (u01 y : ℝ≥0∞)) x)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) hs hB).trans (max_le ?_ ?_)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) hs B).trans (max_le ?_ ?_)
   · norm_num
   · norm_num
 
