@@ -75,72 +75,36 @@ private theorem unambiguous_or2_ge_two :
   by_contra hlt
   push Not at hlt
   obtain ⟨𝒞, hcov, huniq⟩ := exists_isUnambiguousCertificateCover_eq or2 true
-  let x10 : BitString 2 := ![true, false]
-  let x01 : BitString 2 := ![false, true]
-  let x11 : BitString 2 := ![true, true]
-  let x00 : BitString 2 := ![false, false]
-  obtain ⟨C₁, ⟨hC₁, hA₁⟩, -⟩ := huniq x10 (by decide)
-  obtain ⟨C₂, ⟨hC₂, hA₂⟩, -⟩ := huniq x01 (by decide)
-  have hsz₁ : size C₁ ≤ 1 := Nat.le_of_lt_succ ((hcov C₁ hC₁).1.trans_lt hlt)
-  have hsz₂ : size C₂ ≤ 1 := Nat.le_of_lt_succ ((hcov C₂ hC₂).1.trans_lt hlt)
-  -- Neither `C₁` nor `C₂` can fix coordinate `1` to `false` or coordinate `0` to `false` alone,
-  -- because `C₁` must exclude `x00` while agreeing with `x10`, forcing `C₁` to fix only `0 ↦ true`.
-  have hC₁_none1 : C₁ 1 = none := by
-    by_contra hne
-    have h1 : (1 : Fin 2) ∈ support C₁ := by simp [Option.isSome_iff_ne_none, hne]
-    have h0 : (0 : Fin 2) ∉ support C₁ := by
-      intro h0
-      have hcard : ({0, 1} : Finset (Fin 2)).card ≤ (support C₁).card :=
-        Finset.card_le_card fun i hi => by
-          rcases Finset.mem_insert.1 hi with rfl | hi
-          · exact h0
-          · rw [Finset.mem_singleton.1 hi]; exact h1
-      have : ({0, 1} : Finset (Fin 2)).card = 2 := by decide
-      have : (support C₁).card ≤ 1 := hsz₁
-      omega
-    have hA00 : Agrees C₁ x00 := fun i b hb => by
-      fin_cases i
-      · change C₁ 0 = some b at hb
-        exact absurd (by simp [hb] : (0 : Fin 2) ∈ support C₁) h0
-      · have := hA₁ 1 b hb; simpa [x10, x00] using this
-    exact Bool.noConfusion (((hcov C₁ hC₁).2 x00 hA00).symm.trans (by decide : or2 x00 = false))
-  have hC₂_none0 : C₂ 0 = none := by
-    by_contra hne
-    have h0 : (0 : Fin 2) ∈ support C₂ := by simp [Option.isSome_iff_ne_none, hne]
-    have h1 : (1 : Fin 2) ∉ support C₂ := by
-      intro h1
-      have hcard : ({0, 1} : Finset (Fin 2)).card ≤ (support C₂).card :=
-        Finset.card_le_card fun i hi => by
-          rcases Finset.mem_insert.1 hi with rfl | hi
-          · exact h0
-          · rw [Finset.mem_singleton.1 hi]; exact h1
-      have : ({0, 1} : Finset (Fin 2)).card = 2 := by decide
-      have : (support C₂).card ≤ 1 := hsz₂
-      omega
-    have hA00 : Agrees C₂ x00 := fun i b hb => by
-      fin_cases i
-      · have := hA₂ 0 b hb; simpa [x01, x00] using this
-      · change C₂ 1 = some b at hb
-        exact absurd (by simp [hb] : (1 : Fin 2) ∈ support C₂) h1
-    exact Bool.noConfusion (((hcov C₂ hC₂).2 x00 hA00).symm.trans (by decide : or2 x00 = false))
-  -- Both `C₁` and `C₂` then agree with `x11`, contradicting uniqueness since `C₁ ≠ C₂`.
-  have hA₁11 : Agrees C₁ x11 := fun i b hb => by
+  -- Any partial assignment of size `≤ 1` forcing `or2 = true` can only fix a bit to `true`,
+  -- hence agrees with `![true, true]`.
+  have hagrees11 : ∀ C ∈ 𝒞, Agrees C ![true, true] := fun C hC i b hb => by
+    cases b
+    · have hsz : (support C).card ≤ 1 := Nat.le_of_lt_succ ((hcov C hC).1.trans_lt hlt)
+      have hA00 : Agrees C ![false, false] := fun j b' hb' => by
+        by_cases hji : j = i
+        · subst hji; simp [hb] at hb'; fin_cases j <;> simp [hb']
+        · have hsub : ({i, j} : Finset (Fin 2)) ⊆ support C := fun k hk => by
+            rcases Finset.mem_insert.1 hk with rfl | hk
+            · simp [hb]
+            · rw [Finset.mem_singleton.1 hk]; simp [hb']
+          have hcard := Finset.card_le_card hsub
+          rw [Finset.card_pair (Ne.symm hji)] at hcard
+          omega
+      exact Bool.noConfusion
+        (((hcov C hC).2 _ hA00).symm.trans (by decide : or2 ![false, false] = false))
+    · fin_cases i <;> rfl
+  obtain ⟨C₁, ⟨hC₁, hA₁⟩, -⟩ := huniq ![true, false] (by decide)
+  obtain ⟨C₂, ⟨hC₂, hA₂⟩, -⟩ := huniq ![false, true] (by decide)
+  obtain ⟨_, -, huniq11⟩ := huniq ![true, true] (by decide)
+  have hCeq : C₁ = C₂ := (huniq11 C₁ ⟨hC₁, hagrees11 C₁ hC₁⟩).trans
+    (huniq11 C₂ ⟨hC₂, hagrees11 C₂ hC₂⟩).symm
+  subst hCeq
+  have hA00 : Agrees C₁ ![false, false] := fun i b hb => by
     fin_cases i
-    · have := hA₁ 0 b hb; simpa [x10, x11] using this
-    · simp [hC₁_none1] at hb
-  have hA₂11 : Agrees C₂ x11 := fun i b hb => by
-    fin_cases i
-    · simp [hC₂_none0] at hb
-    · have := hA₂ 1 b hb; simpa [x01, x11] using this
-  obtain ⟨Cstar, -, huniq11⟩ := huniq x11 (by decide)
-  have hCeq : C₁ = C₂ := (huniq11 C₁ ⟨hC₁, hA₁11⟩).trans (huniq11 C₂ ⟨hC₂, hA₂11⟩).symm
-  have hA₁01 : Agrees C₁ x01 := hCeq ▸ hA₂
-  have hC₁_none0 : C₁ 0 = none := hCeq ▸ hC₂_none0
-  have hA00 : Agrees C₁ x00 := fun i b hb => by
-    fin_cases i
-    · simp [hC₁_none0] at hb
-    · simp [hC₁_none1] at hb
-  exact Bool.noConfusion (((hcov C₁ hC₁).2 x00 hA00).symm.trans (by decide : or2 x00 = false))
+    · simpa using hA₂ 0 b hb
+    · simpa using hA₁ 1 b hb
+  exact Bool.noConfusion
+    (((hcov C₁ hC₁).2 _ hA00).symm.trans (by decide : or2 ![false, false] = false))
 
 /-- Concrete strict separations `UP₁(pointerFn 64) < D(pointerFn 64)` and
 `C(pointerFn 64) < D(pointerFn 64)`: `UP₁ ≤ 960`, `C ≤ 1820`, while `D ≥ 2144`. -/

@@ -17,17 +17,19 @@ register_result "gpw-pointer-function-unambiguous-certificate-separation" where
   sources := [
     { paper := GoosPitassiWatson2018,
       theorem := "Theorem 5 and Section 2.1",
-      locator := "ECCC TR15-050, Theorem 5 (p. 3) and Section 2.1 (pp. 4–5)" },
+      locator := "ECCC TR15-050, Section 1.1 Theorem 5 (p. 3) and Section 2.1 (pp. 4–5)" },
     { paper := AmbainisBalodisBelovsLeeSanthaSmotrovs2017,
       theorem := "Section 1.2 (Göös–Pitassi–Watson pointer function)",
-      locator := "arXiv:1506.04719v3, Section 1.2 (pp. 4–5)" }
+      locator := "arXiv:1506.04719v3, Section 1.2 (pp. 3–5, footnote 3 on p. 3)" }
   ]
   theorems := [
     Cslib.QueryComplexity.le_complexity_pointerFn,
     Cslib.QueryComplexity.unambiguousCertificateComplexityFor_pointerFn_true_le,
     Cslib.QueryComplexity.certificateComplexity_pointerFn_le,
-    Cslib.QueryComplexity.exists_unambiguousCertificateComplexityFor_lt_complexity_rpow,
-    Cslib.QueryComplexity.exists_certificateComplexity_lt_complexity_rpow
+    Cslib.QueryComplexity.unambiguousCertificateComplexityFor_pointerFn_sq_le,
+    Cslib.QueryComplexity.certificateComplexity_pointerFn_sq_le,
+    Cslib.QueryComplexity.eventually_unambiguousCertificateComplexityFor_lt_complexity_rpow,
+    Cslib.QueryComplexity.eventually_certificateComplexity_lt_complexity_rpow
   ]
   review := .recorded
   reviewNote := "Awaiting independent non-author source verification against ECCC TR15-050 and \
@@ -37,8 +39,10 @@ register_result "gpw-pointer-function-unambiguous-certificate-separation" where
     column-pointer bits (little-endian BitString.equivFin reduced modulo m and m + 1). Proves \
     m * (m + 3) / 2 ≤ DecisionTree.complexity (pointerFn m), \
     unambiguousCertificateComplexityFor (pointerFn m) true ≤ m * cellBits m + m, \
-    certificateComplexity (pointerFn m) ≤ 2 * (m + 1) * cellBits m, and for every α > 1 / 2 \
-    there exists m with both UP₁(pointerFn m) < D(pointerFn m)^α and C(pointerFn m) < \
-    D(pointerFn m)^α. Uses a direct-pointer (fan-out) grid variant rather than the sequential \
-    pointer-chain variant of ECCC TR15-050 §2.1; communication-complexity lifting and the \
-    two-sided 2UPdt separation (Theorem 4) are not included."
+    certificateComplexity (pointerFn m) ≤ 2 * (m + 1) * cellBits m, explicit polylogarithmic \
+    quadratic bounds UP₁² ≤ 32 * D * (Nat.log 2 D + 1)² and C² ≤ 288 * D * (Nat.log 2 D + 1)² \
+    for all m : ℕ, and eventually (∀ᶠ m in Filter.atTop) UP₁(pointerFn m) < D(pointerFn m)^α \
+    and C(pointerFn m) < D(pointerFn m)^α for every α > 1 / 2. Uses a direct-pointer (fan-out) \
+    grid variant rather than the sequential pointer-chain variant of ECCC TR15-050 §2.1; \
+    communication-complexity lifting and the two-sided 2UPdt separation (Theorem 4) are not \
+    included."
