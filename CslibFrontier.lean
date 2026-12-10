@@ -1937,7 +1937,6 @@ public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.In
 public import CslibFrontier.Computability.Communication.MultiPartition
 public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Structure
-public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.GateMismatch
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
 public import CslibFrontier.Computability.Communication.Operations
