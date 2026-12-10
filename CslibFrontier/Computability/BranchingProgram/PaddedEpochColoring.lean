@@ -12,13 +12,6 @@ public import CslibFrontier.Computability.BranchingProgram.ReadK
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
--- `import all`: reuses internal DAG greedy-cut (`exists_greedyCut`, `greedyCut_length_and_freq`,
--- `exists_active_walk_of_segments`, `accepts_iff_exists_active_walk`, `card_edge`) and
--- epoch-rectangle (`epochRect`, `epochRect_subset_eval_true`,
--- `Nodes.evalTime_eq_of_stepOf_branch`) helpers from `ReadK` and `TimeSpace` without re-exporting
--- them or modifying those modules.
-import all CslibFrontier.Computability.BranchingProgram.ReadK
-import all CslibFrontier.Computability.BranchingProgram.TimeSpace
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
@@ -28,9 +21,6 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.SumRing
 
@@ -427,7 +417,10 @@ theorem exists_balanced_disjoint_sets_of_bounded_freq_two_pow {m k q : ℕ}
       rw [hemp] at hmem
       exact notMem_empty a hmem
     have hhalf_ge : m / (16 * 2 ^ k) ≤ Z'.card / 2 := by
-      have h1 : 16 * k ^ 2 + 4 ≤ m := by nlinarith
+      have hk2 : 1 ≤ k ^ 2 := Nat.one_le_pow 2 k hk
+      have h1 : 16 * k ^ 2 + 4 ≤ m :=
+        (by omega : 16 * k ^ 2 + 4 ≤ 64 * k ^ 2 * 2).trans
+          ((Nat.mul_le_mul_left _ (by omega : 2 ≤ 2 ^ k)).trans hm)
       have h2 : m / 2 ≤ 2 * Z'.card := by omega
       have h3 : m / 8 ≤ Z'.card / 2 := by omega
       exact (Nat.div_le_div_left (by omega : 8 ≤ 16 * 2 ^ k) (by omega)).trans h3
@@ -499,13 +492,16 @@ theorem exists_balanced_disjoint_sets_of_bounded_freq_two_pow {m k q : ℕ}
         m / (16 * 2 ^ k) ≤ (C \ W).card := by
       intro C hC
       have hdiff : C.card - W.card ≤ (C \ W).card := le_card_sdiff W C
-      have h1 : 16 * 2 ^ k * C.card ≤ 16 * 2 ^ k * ((C \ W).card + W.card) :=
-        Nat.mul_le_mul_left _ (by omega)
+      have h1 : 16 * 2 ^ k * C.card ≤ 16 * 2 ^ k * (C \ W).card + 16 * 2 ^ k * W.card := by
+        rw [← Nat.mul_add]
+        exact Nat.mul_le_mul_left _ (by omega)
       have h2 : 16 * 2 ^ k * W.card ≤ m := by
         calc 16 * 2 ^ k * W.card ≤ 16 * 2 ^ k * (4 * k ^ 2) := Nat.mul_le_mul_left _ hW
           _ = 64 * k ^ 2 * 2 ^ k := by ring
           _ ≤ m := hm
-      have h3 : m ≤ 16 * 2 ^ k * (C \ W).card := by linarith
+      have h3 : m ≤ 16 * 2 ^ k * (C \ W).card := by
+        have : 16 * 2 ^ k * C.card = 2 * (8 * 2 ^ k * C.card) := by ring
+        omega
       exact Nat.div_le_of_le_mul h3
     let A : Finset (Fin m) := A₀ \ W
     let B : Finset (Fin m) := B₀ \ W
@@ -741,7 +737,9 @@ theorem completeHypergraph_min_le_two_pow (L k : ℕ) (U : Finset (Fin L)) :
     rw [Nat.descFactorial_eq_factorial_mul_choose,
       Nat.descFactorial_eq_factorial_mul_choose] at hfac
     have hprod : k.factorial * (2 ^ k * (L / 2).choose k) ≤ k.factorial * L.choose k := by
-      linarith
+      have : k.factorial * (2 ^ k * (L / 2).choose k) = 2 ^ k * (k.factorial * (L / 2).choose k) :=
+        by ring
+      omega
     exact Nat.le_of_mul_le_mul_left hprod (Nat.factorial_pos k)
   exact ⟨hmin, (Nat.mul_le_mul_left (2 ^ k) hmin).trans hchoose⟩
 
@@ -761,7 +759,9 @@ theorem completeHypergraph_min_lt_two_pow {L k : ℕ} (hk : 2 ≤ k) (hkL : k �
     rw [Nat.descFactorial_eq_factorial_mul_choose,
       Nat.descFactorial_eq_factorial_mul_choose] at hfac
     have hprod : k.factorial * (2 ^ k * (L / 2).choose k) < k.factorial * L.choose k := by
-      linarith
+      have : k.factorial * (2 ^ k * (L / 2).choose k) = 2 ^ k * (k.factorial * (L / 2).choose k) :=
+        by ring
+      omega
     exact Nat.lt_of_mul_lt_mul_left hprod
   exact lt_of_le_of_lt (Nat.mul_le_mul_left (2 ^ k) hmin) hlt
 
@@ -799,8 +799,9 @@ theorem completeHypergraph_deg_le {L k : ℕ} (hk : 1 ≤ k) (hL : 4 * k ^ 2 ≤
         omega
     rw [hbij, card_powersetCard, card_erase_of_mem (mem_univ a), card_univ, Fintype.card_fin]
   rw [hdeg]
+  have hL_pos : 0 < L := lt_of_lt_of_le (Nat.mul_pos (by decide) (Nat.pow_pos (by omega))) hL
   have hident : L * (L - 1).choose (k - 1) = k * L.choose k := by
-    obtain ⟨L', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by nlinarith : L ≠ 0)
+    obtain ⟨L', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : L ≠ 0)
     obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
     rw [Nat.succ_sub_one, Nat.succ_sub_one, Nat.succ_eq_add_one, Nat.succ_eq_add_one,
       Nat.add_one_mul_choose_eq, mul_comm]
@@ -810,8 +811,8 @@ theorem completeHypergraph_deg_le {L k : ℕ} (hk : 1 ≤ k) (hL : 4 * k ^ 2 ≤
       _ = 4 * k ^ 2 * L.choose k := by rw [hident]; ring
       _ ≤ L * L.choose k := Nat.mul_le_mul_right _ hL
   have hle : 4 * k * (L - 1).choose (k - 1) ≤ L.choose k :=
-    Nat.le_of_mul_le_mul_left hmul (by nlinarith)
-  exact Nat.le_div_iff_mul_le (by omega) |>.mpr (by linarith)
+    Nat.le_of_mul_le_mul_left hmul hL_pos
+  exact Nat.le_div_iff_mul_le (by omega) |>.mpr (Nat.mul_comm (4 * k) _ ▸ hle)
 
 /-! ### Section 3: Two-tier (`256 ^ k → 4 ^ k → 2 ^ k`) general `RunsInTime` decompositions -/
 
@@ -1180,7 +1181,8 @@ theorem exists_epoch_coloring_four_pow {T k : ℕ} (hk : 1 ≤ k) (hm : 64 * k �
   have h4k_ge : 4 ≤ 4 ^ k := by
     have := Nat.pow_le_pow_right (by omega : 1 ≤ 4) hk
     simpa using this
-  obtain ⟨hLstep, hstep1⟩ := ceilDiv_epoch_bounds (T := T) (L := L) (by positivity)
+  obtain ⟨hLstep, hstep1⟩ := ceilDiv_epoch_bounds (T := T) (L := L)
+    (Nat.mul_pos (by decide) (Nat.pow_pos (by omega)))
   change T ≤ L * stepLen at hLstep
   change stepLen ≤ T / L + 1 at hstep1
   have hstep_le : 64 * k * stepLen ≤ 3 * m := by
@@ -1190,15 +1192,19 @@ theorem exists_epoch_coloring_four_pow {T k : ℕ} (hk : 1 ≤ k) (hm : 64 * k �
           _ ≤ T := Nat.mul_div_le T L
           _ ≤ k * m := hT
       exact Nat.le_of_mul_le_mul_left h1 (by omega)
-    nlinarith
+    calc 64 * k * stepLen ≤ 64 * k * (T / L + 1) := Nat.mul_le_mul_left _ hstep1
+      _ = 2 * (32 * k * (T / L)) + 64 * k := by ring
+      _ ≤ 2 * m + m := Nat.add_le_add (Nat.mul_le_mul_left 2 h32) hm
+      _ = 3 * m := by ring
   have hpair : 128 * (L * stepLen ^ 2) ≤ 9 * m ^ 2 := by
     have hsq : (64 * k * stepLen) ^ 2 ≤ (3 * m) ^ 2 := Nat.pow_le_pow_left hstep_le 2
     have heq : (64 * k * stepLen) ^ 2 = 128 * (L * stepLen ^ 2) := by simp only [L]; ring
     have heq2 : (3 * m) ^ 2 = 9 * m ^ 2 := by ring
-    nlinarith
+    omega
   have hcs' : 2 * 16 * s' ≤ m := by
     have hmul : (10 * 4 ^ k) * s' ≤ m := Nat.mul_div_le m (10 * 4 ^ k)
-    nlinarith
+    have h32 : 32 ≤ 10 * 4 ^ k := by omega
+    exact (Nat.mul_le_mul_right s' h32).trans hmul
   refine ⟨hLstep, fun Q hsumQ hstepQ => ?_⟩
   refine exists_coloring_of_epochLight (c := 16) (d := 2 * k) Q (hsumQ.trans hT) hstepQ
     (by omega) hcs' fun E hZ hHmarkov hColl_le U hmul => ?_
@@ -1206,7 +1212,9 @@ theorem exists_epoch_coloring_four_pow {T k : ℕ} (hk : 1 ≤ k) (hm : 64 * k �
   set H : Finset (Fin m) := univ.filter fun i => 2 * k < (E i).card
   set Light : Finset (Fin m) := univ.filter fun i => 1 ≤ (E i).card ∧ (E i).card ≤ 2 * k
   have hHcard : 2 * H.card ≤ m := by
-    have : k * (2 * H.card) ≤ k * m := by nlinarith
+    have : k * (2 * H.card) ≤ k * m :=
+      (by ring : k * (2 * H.card) = (2 * k) * H.card) ▸
+        (Nat.mul_le_mul_right H.card (by omega : 2 * k ≤ 2 * k + 1)).trans hHmarkov
     exact Nat.le_of_mul_le_mul_left this (by omega)
   have hLight_card : 7 * m ≤ 16 * Light.card := by
     have hcard_le : m ≤ Light.card + Z.card + H.card :=
@@ -1222,13 +1230,16 @@ theorem exists_epoch_coloring_four_pow {T k : ℕ} (hk : 1 ≤ k) (hm : 64 * k �
       rw [← card_product]
       exact Finset.card_filter_add_card_filter_not _
     have hL2 : 49 * m ^ 2 ≤ 256 * (Light.card * Light.card) := by
-      nlinarith [hLight_card]
+      have hsq := Nat.pow_le_pow_left hLight_card 2
+      have h1 : (7 * m) ^ 2 = 49 * m ^ 2 := by ring
+      have h2 : (16 * Light.card) ^ 2 = 256 * (Light.card * Light.card) := by ring
+      omega
     have hC : 128 * ((Light ×ˢ Light).filter fun p => ¬ Disjoint (E p.fst) (E p.snd)).card ≤
         9 * m ^ 2 := (Nat.mul_le_mul_left 128 hColl_le).trans hpair
-    nlinarith [hpart, hL2, hC]
+    omega
   set AU : Finset (Fin m) := Light.filter fun i => E i ⊆ U
   set BU : Finset (Fin m) := Light.filter fun i => Disjoint (E i) U
-  have h2pow : 2 ^ (2 * k) = 4 ^ k := by rw [pow_mul]; norm_num
+  have h2pow : 2 ^ (2 * k) = 4 ^ k := pow_mul 2 2 k
   rw [h2pow] at hmul
   have hmin_ge : Light.card ≤ 4 * 4 ^ k * min AU.card BU.card := by
     have hprod : Light.card * Light.card ≤ Light.card * (4 * 4 ^ k * min AU.card BU.card) := by
@@ -1266,36 +1277,30 @@ theorem exists_epoch_coloring_two_pow {T k : ℕ} (hk : 1 ≤ k)
   set L : ℕ := 8 * k ^ 2 * (k + 3) ^ 2
   set stepLen : ℕ := (T + L - 1) / L
   set s' : ℕ := m / (5 * (k + 3) * 2 ^ k)
-  have h2k_ge : 2 ≤ 2 ^ k := by
-    have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) hk
-    simpa using this
-  obtain ⟨hLstep, hstep1⟩ := ceilDiv_epoch_bounds (T := T) (L := L) (by positivity)
+  have h2k_ge : 2 ≤ 2 ^ k := by simpa using Nat.pow_le_pow_right (by omega : 1 ≤ 2) hk
+  obtain ⟨hLstep, hstep1⟩ := ceilDiv_epoch_bounds (T := T) (L := L)
+    (Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos (by omega))) (Nat.pow_pos (by omega)))
   change T ≤ L * stepLen at hLstep
+  change stepLen ≤ T / L + 1 at hstep1
   have hstep_le : 4 * k * (k + 3) ^ 2 * stepLen ≤ m := by
-    have h8 : 8 * k * (k + 3) ^ 2 * (T / L) ≤ m := by
-      have h1 : k * (8 * k * (k + 3) ^ 2 * (T / L)) ≤ k * m := by
-        calc k * (8 * k * (k + 3) ^ 2 * (T / L)) = L * (T / L) := by simp only [L]; ring
-          _ ≤ T := Nat.mul_div_le T L
-          _ ≤ k * m := hT
-      exact Nat.le_of_mul_le_mul_left h1 (by omega)
-    have hsum : 8 * k * (k + 3) ^ 2 * stepLen ≤ 2 * m := by
-      calc 8 * k * (k + 3) ^ 2 * stepLen
-          ≤ 8 * k * (k + 3) ^ 2 * (T / L + 1) := Nat.mul_le_mul_left _ hstep1
-        _ = 8 * k * (k + 3) ^ 2 * (T / L) + 8 * k * (k + 3) ^ 2 := by ring
-        _ ≤ m + m := Nat.add_le_add h8 hm
-        _ = 2 * m := by ring
+    have h8 : 8 * k * (k + 3) ^ 2 * (T / L) ≤ m :=
+      Nat.le_of_mul_le_mul_left
+        ((by simp only [L]; ring : k * (8 * k * (k + 3) ^ 2 * (T / L)) = L * (T / L)) ▸
+          (Nat.mul_div_le T L).trans hT) (by omega)
+    have hsum : 8 * k * (k + 3) ^ 2 * stepLen ≤ 2 * m :=
+      (Nat.mul_le_mul_left (8 * k * (k + 3) ^ 2) hstep1).trans
+        ((by ring : 8 * k * (k + 3) ^ 2 * (T / L + 1) =
+          8 * k * (k + 3) ^ 2 * (T / L) + 8 * k * (k + 3) ^ 2) ▸
+          (Nat.add_le_add h8 hm).trans_eq (by ring))
     have htwice : 2 * (4 * k * (k + 3) ^ 2 * stepLen) = 8 * k * (k + 3) ^ 2 * stepLen := by ring
     omega
-  have hpair : 2 * (k + 3) ^ 2 * (L * stepLen ^ 2) ≤ m ^ 2 := by
-    have hsq : (4 * k * (k + 3) ^ 2 * stepLen) ^ 2 ≤ m ^ 2 := Nat.pow_le_pow_left hstep_le 2
-    have heq : (4 * k * (k + 3) ^ 2 * stepLen) ^ 2 = 2 * (k + 3) ^ 2 * (L * stepLen ^ 2) := by
-      simp only [L]; ring
-    linarith
-  have hcs' : 2 * (k + 3) * s' ≤ m := by
-    have hmul : (5 * (k + 3) * 2 ^ k) * s' ≤ m := Nat.mul_div_le m (5 * (k + 3) * 2 ^ k)
-    calc 2 * (k + 3) * s' ≤ (5 * (k + 3) * 2 ^ k) * s' :=
-          Nat.mul_le_mul_right s' (by nlinarith)
-      _ ≤ m := hmul
+  have hpair : 2 * (k + 3) ^ 2 * (L * stepLen ^ 2) ≤ m ^ 2 :=
+    (by simp only [L]; ring : 2 * (k + 3) ^ 2 * (L * stepLen ^ 2) =
+      (4 * k * (k + 3) ^ 2 * stepLen) ^ 2) ▸ Nat.pow_le_pow_left hstep_le 2
+  have hcs' : 2 * (k + 3) * s' ≤ m :=
+    (Nat.mul_le_mul_right s'
+      ((Nat.mul_le_mul_right (k + 3) (by decide : 2 ≤ 5)).trans
+        (Nat.le_mul_of_pos_right _ (by omega)))).trans (Nat.mul_div_le m _)
   refine ⟨hLstep, fun Q hsumQ hstepQ => ?_⟩
   refine exists_coloring_of_epochLight (c := k + 3) (d := k + 2) Q (hsumQ.trans hT) hstepQ
     (by omega) hcs' fun E hZ hHcard hColl_le U hmul => ?_
@@ -1303,14 +1308,17 @@ theorem exists_epoch_coloring_two_pow {T k : ℕ} (hk : 1 ≤ k)
   set H : Finset (Fin m) := univ.filter fun i => k + 2 < (E i).card
   set Light : Finset (Fin m) := univ.filter fun i => 1 ≤ (E i).card ∧ (E i).card ≤ k + 2
   have hLight_card : 2 * m ≤ (k + 3) * Light.card := by
-    have hcard_le : m ≤ Light.card + Z.card + H.card :=
-      card_univ_le_light_add_unqueried_add_heavy (d := k + 2) E
-    have hmul_cov : (k + 3) * m ≤ (k + 3) * Light.card + (k + 3) * Z.card + (k + 3) * H.card := by
-      have := Nat.mul_le_mul_left (k + 3) hcard_le
-      linarith
-    nlinarith
-  have hm_pos : 0 < m := by nlinarith
-  have hLight_pos : 0 < Light.card := by nlinarith
+    have hmul_cov := Nat.mul_le_mul_left (k + 3)
+      (card_univ_le_light_add_unqueried_add_heavy (d := k + 2) E)
+    rw [show (k + 3) * (Light.card + Z.card + H.card) =
+        (k + 3) * Light.card + (k + 3) * Z.card + (k + 2 + 1) * H.card by ring] at hmul_cov
+    have hsplit : (k + 3) * m = 2 * m + m + k * m := by ring
+    omega
+  have hm_pos : 0 < m := lt_of_lt_of_le
+    (Nat.mul_pos (Nat.mul_pos (by decide) hk) (Nat.pow_pos (by omega))) hm
+  have hLight_pos : 0 < Light.card := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, mul_zero] at hLight_card
+    omega
   set DisjPairs : Finset (Fin m × Fin m) :=
     (Light ×ˢ Light).filter fun p => Disjoint (E p.fst) (E p.snd)
   have hDisj_ge : 7 * (Light.card * Light.card) ≤ 8 * DisjPairs.card := by
@@ -1320,8 +1328,10 @@ theorem exists_epoch_coloring_two_pow {T k : ℕ} (hk : 1 ≤ k)
       rw [← card_product]
       exact Finset.card_filter_add_card_filter_not _
     have hL2 : 4 * m ^ 2 ≤ (k + 3) ^ 2 * (Light.card * Light.card) := by
-      have hsq : (2 * m) ^ 2 ≤ ((k + 3) * Light.card) ^ 2 := Nat.pow_le_pow_left hLight_card 2
-      linarith
+      have hsq := Nat.pow_le_pow_left hLight_card 2
+      have h1 : (2 * m) ^ 2 = 4 * m ^ 2 := by ring
+      have h2 : ((k + 3) * Light.card) ^ 2 = (k + 3) ^ 2 * (Light.card * Light.card) := by ring
+      omega
     have hC_scaled :
         (k + 3) ^ 2 *
           (8 * ((Light ×ˢ Light).filter fun p => ¬ Disjoint (E p.fst) (E p.snd)).card) ≤
@@ -1336,7 +1346,7 @@ theorem exists_epoch_coloring_two_pow {T k : ℕ} (hk : 1 ≤ k)
         _ ≤ (k + 3) ^ 2 * (Light.card * Light.card) := hL2
     have hC : 8 * ((Light ×ˢ Light).filter fun p => ¬ Disjoint (E p.fst) (E p.snd)).card ≤
         Light.card * Light.card :=
-      Nat.le_of_mul_le_mul_left hC_scaled (by positivity)
+      Nat.le_of_mul_le_mul_left hC_scaled (Nat.pow_pos (by omega))
     omega
   set AU : Finset (Fin m) := Light.filter fun i => E i ⊆ U
   set BU : Finset (Fin m) := Light.filter fun i => Disjoint (E i) U
@@ -1418,7 +1428,8 @@ theorem exists_balancedRectangle_of_runsInTime_two_pow [Finite α] {T k : ℕ}
     have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) hk
     simpa using this
   have h2s' : 2 * (m / (5 * (k + 3) * 2 ^ k)) ≤ m := by
-    have hden : 40 ≤ 5 * (k + 3) * 2 ^ k := by nlinarith
+    have hden : 40 ≤ 5 * (k + 3) * 2 ^ k :=
+      Nat.mul_le_mul (Nat.mul_le_mul_left 5 (by omega : 4 ≤ k + 3)) h2k_ge
     have : m / (5 * (k + 3) * 2 ^ k) ≤ m / 40 := Nat.div_le_div_left hden (by omega)
     omega
   refine P.exists_balancedRectangle_of_epochFeet hrun hLstep h2s' W hW fun x => ?_
@@ -1555,12 +1566,21 @@ theorem cauchyQuadForm_timeSpace_space_lower_bound_two_pow {p m T k S : ℕ} [Fa
     have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) hk
     simpa using this
   have hs'_ge2 : 2 ≤ s' :=
-    (Nat.le_div_iff_mul_le (by positivity)).mpr (by linarith)
+    (Nat.le_div_iff_mul_le
+      (Nat.mul_pos (Nat.mul_pos (by decide) (by omega)) (Nat.pow_pos (by decide)))).mpr
+      ((by ring : 2 * (5 * (k + 3) * 2 ^ k) = 10 * (k + 3) * 2 ^ k) ▸ hm_s)
   have h2s' : 2 * s' ≤ m := by
-    have hden : 40 ≤ 5 * (k + 3) * 2 ^ k := by nlinarith
+    have hden : 40 ≤ 5 * (k + 3) * 2 ^ k :=
+      Nat.mul_le_mul (Nat.mul_le_mul_left 5 (by omega : 4 ≤ k + 3)) h2k_ge
     have : s' ≤ m / 40 := Nat.div_le_div_left hden (by omega)
     omega
-  have hm8 : 8 ≤ m := by nlinarith
+  have hm8 : 8 ≤ m := by
+    have h1 : 8 ≤ 8 * k * (k + 3) ^ 2 := by
+      have : 1 ≤ k * (k + 3) ^ 2 := Nat.mul_pos hk (Nat.pow_pos (by omega))
+      calc 8 = 8 * 1 := by ring
+        _ ≤ 8 * (k * (k + 3) ^ 2) := Nat.mul_le_mul_left 8 this
+        _ = 8 * k * (k + 3) ^ 2 := by ring
+    exact h1.trans hm_k
   have hmp2 : 2 * m ≤ p := by
     have hm4 : m ≤ m ^ 4 := le_self_pow₀ (by omega) (by omega : 4 ≠ 0)
     omega
@@ -1573,17 +1593,13 @@ theorem cauchyQuadForm_timeSpace_space_lower_bound_two_pow {p m T k S : ℕ} [Fa
   have hB_pos : 0 < B :=
     Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos (by omega))
   have hB_le : B ≤ m ^ (2 * s') := by
-    have h1 : m.choose s' ≤ m ^ s' := by
-      have hfac := Nat.descFactorial_eq_factorial_mul_choose m s'
-      have hle : m.descFactorial s' ≤ m ^ s' := Nat.descFactorial_le_pow m s'
-      have hpos : 1 ≤ s'.factorial := Nat.factorial_pos s'
-      nlinarith
-    have h2 : (m - s').choose s' ≤ m ^ s' := by
-      have hfac := Nat.descFactorial_eq_factorial_mul_choose (m - s') s'
-      have hle : (m - s').descFactorial s' ≤ (m - s') ^ s' := Nat.descFactorial_le_pow (m - s') s'
-      have hpow : (m - s') ^ s' ≤ m ^ s' := Nat.pow_le_pow_left (Nat.sub_le m s') s'
-      have hpos : 1 ≤ s'.factorial := Nat.factorial_pos s'
-      nlinarith
+    have h1 : m.choose s' ≤ m ^ s' :=
+      (Nat.le_mul_of_pos_left _ (Nat.factorial_pos s')).trans
+        (Nat.descFactorial_eq_factorial_mul_choose m s' ▸ Nat.descFactorial_le_pow m s')
+    have h2 : (m - s').choose s' ≤ m ^ s' :=
+      (Nat.le_mul_of_pos_left _ (Nat.factorial_pos s')).trans
+        ((Nat.descFactorial_eq_factorial_mul_choose (m - s') s' ▸
+          Nat.descFactorial_le_pow (m - s') s').trans (Nat.pow_le_pow_left (Nat.sub_le m s') s'))
     calc B = m.choose s' * (m - s').choose s' := rfl
       _ ≤ m ^ s' * m ^ s' := Nat.mul_le_mul h1 h2
       _ = m ^ (2 * s') := by rw [← pow_add, two_mul]
@@ -1596,7 +1612,7 @@ theorem cauchyQuadForm_timeSpace_space_lower_bound_two_pow {p m T k S : ℕ} [Fa
           Nat.mul_le_mul (Nat.pow_le_pow_right (by omega) h2exp)
             (Nat.pow_le_pow_right (by omega) h4exp)
       _ = (2 ^ 2) ^ (s' - 1) * (m ^ 4) ^ (s' - 1) := by rw [← pow_mul, ← pow_mul]
-      _ = (4 * m ^ 4) ^ (s' - 1) := by rw [← mul_pow]; norm_num
+      _ = (4 * m ^ 4) ^ (s' - 1) := (mul_pow 4 (m ^ 4) (s' - 1)).symm
       _ ≤ p ^ (s' - 1) := Nat.pow_le_pow_left hmp (s' - 1)
   have hexp : 2 ^ s' ≤ 8 * (P.size ^ (L + 1) * 2 ^ L) := by
     have hprod : B * 2 ^ s' ≤ B * (8 * (P.size ^ (L + 1) * 2 ^ L)) := by
@@ -1653,7 +1669,8 @@ theorem cauchyQuadForm_timeSpace_sharp_log_lower_bound {p m T S : ℕ} [Fact p.P
       dsimp only at hsp
       have hdiv_le : m ≤ 5 * (k + 3) * 2 ^ k * ((L + 1) * S + L + 4) := by
         have hdiv := Nat.div_add_mod m (5 * (k + 3) * 2 ^ k)
-        have hmod : m % (5 * (k + 3) * 2 ^ k) < 5 * (k + 3) * 2 ^ k := Nat.mod_lt _ (by positivity)
+        have hmod : m % (5 * (k + 3) * 2 ^ k) < 5 * (k + 3) * 2 ^ k :=
+          Nat.mod_lt _ (Nat.mul_pos (Nat.mul_pos (by decide) (by omega)) (Nat.pow_pos (by decide)))
         have hmul : 5 * (k + 3) * 2 ^ k * (m / (5 * (k + 3) * 2 ^ k)) ≤
             5 * (k + 3) * 2 ^ k * ((L + 1) * S + L + 3) :=
           Nat.mul_le_mul_left (5 * (k + 3) * 2 ^ k) hsp
@@ -1661,8 +1678,12 @@ theorem cauchyQuadForm_timeSpace_sharp_log_lower_bound {p m T S : ℕ} [Fact p.P
             5 * (k + 3) * 2 ^ k * ((L + 1) * S + L + 4) := by ring
         omega
       have hL4 : L + 4 ≤ 8 * (k + 3) ^ 4 := by
-        have h1 : k ^ 2 + 1 ≤ (k + 3) ^ 2 := by nlinarith
-        have h2 : 4 ≤ 8 * (k + 3) ^ 2 := by nlinarith
+        have h1 : k ^ 2 + 1 ≤ (k + 3) ^ 2 := by
+          have : (k + 3) ^ 2 = k ^ 2 + 6 * k + 9 := by ring
+          omega
+        have h2 : 4 ≤ 8 * (k + 3) ^ 2 := by
+          have : 1 ≤ (k + 3) ^ 2 := Nat.pow_pos (by omega)
+          omega
         have h3 : L + 4 ≤ 8 * k ^ 2 * (k + 3) ^ 2 + 8 * (k + 3) ^ 2 := by omega
         have h4 : 8 * k ^ 2 * (k + 3) ^ 2 + 8 * (k + 3) ^ 2 = 8 * (k ^ 2 + 1) * (k + 3) ^ 2 := by
           ring
@@ -1670,7 +1691,9 @@ theorem cauchyQuadForm_timeSpace_sharp_log_lower_bound {p m T S : ℕ} [Fact p.P
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8 h1)
         have h6 : 8 * (k + 3) ^ 2 * (k + 3) ^ 2 = 8 * (k + 3) ^ 4 := by ring
         omega
-      have hlin : (L + 1) * S + L + 4 ≤ (L + 4) * (S + 1) := by nlinarith
+      have hlin : (L + 1) * S + L + 4 ≤ (L + 4) * (S + 1) := by
+        have : (L + 4) * (S + 1) = (L + 1) * S + L + 4 + 3 * S := by ring
+        omega
       have hm_le : m ≤ (S + 1) * (64 * (k + 3) ^ 5 * 2 ^ k) := by
         calc m ≤ 5 * (k + 3) * 2 ^ k * ((L + 1) * S + L + 4) := hdiv_le
           _ ≤ 5 * (k + 3) * 2 ^ k * ((L + 4) * (S + 1)) := Nat.mul_le_mul_left _ hlin
@@ -1683,11 +1706,12 @@ theorem cauchyQuadForm_timeSpace_sharp_log_lower_bound {p m T S : ℕ} [Fact p.P
       exact (Nat.div_le_of_le_mul hm_le).trans hpoly_pow
     · have hm_lt : m ≤ 64 * (k + 3) ^ 5 * 2 ^ k := by
         have h2k_pos : 1 ≤ 2 ^ k := Nat.one_le_pow k 2 (by omega)
-        have hk3_pos : 1 ≤ (k + 3) ^ 2 := by nlinarith
         have hnot : m < 8 * k * (k + 3) ^ 2 ∨ m < 10 * (k + 3) * 2 ^ k := by omega
         rcases hnot with h1 | h2
         · have hbound : 8 * k * (k + 3) ^ 2 ≤ 64 * (k + 3) ^ 5 * 2 ^ k := by
-            have ha : 8 * k ≤ 64 * (k + 3) ^ 3 := by nlinarith
+            have ha : 8 * k ≤ 64 * (k + 3) ^ 3 :=
+              calc 8 * k ≤ 64 * (k + 3) := by omega
+                _ ≤ 64 * (k + 3) ^ 3 := Nat.mul_le_mul_left 64 (le_self_pow₀ (by omega) (by omega))
             have hb : 8 * k * (k + 3) ^ 2 ≤ 64 * (k + 3) ^ 5 := by
               calc 8 * k * (k + 3) ^ 2 ≤ 64 * (k + 3) ^ 3 * (k + 3) ^ 2 :=
                     Nat.mul_le_mul_right _ ha

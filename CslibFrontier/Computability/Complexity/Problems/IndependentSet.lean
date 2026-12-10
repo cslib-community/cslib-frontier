@@ -315,7 +315,9 @@ def verifier : IndependentSetInstance × List Bool → Bool :=
 /-- `IndependentSet.verifier` verifies `IndependentSet` with certificates as long as the encoded
 instance. -/
 theorem isVerifier :
-    IsVerifier encIndependentSetInstance Polynomial.X verifier IndependentSet := fun x => by
+    ∀ a, a ∈ IndependentSet ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encIndependentSetInstance a).length ∧
+      verifier (a, w) = true := fun x => by
   simpa only [IndependentSet, Set.mem_ofPred_eq, SimpleGraph.isNIndepSet_iff,
     SimpleGraph.IsIndepSet, Graph.induced_adj, verifier, encIndependentSetInstance_apply] using
     Graph.isVerifier_verifySubset (P := fun G u v => ¬G.toSimpleGraph.Adj u v)

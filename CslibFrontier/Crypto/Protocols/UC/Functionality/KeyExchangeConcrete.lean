@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -241,16 +241,11 @@ theorem keAgreeGame_eq_pure_false (keyGen : ℕ → ProbComp (List Bool))
     · simp only [hC, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hke
       subst hke
       exact ⟨rfl, rfl, by simp, by simp⟩
-  dsimp only [keAgreeGame]
-  rw [ProbComp.eval_bind]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun sP₀ hsP₀ => ?_
-  rw [ProbComp.eval_bind]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun sA₀ _ => ?_
-  simp only [ProbComp.eval_bind]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
-  have hbad := hrun sP₀ (hinit sP₀ hsP₀) sA₀ res hres
-  rcases res with ⟨_, _, sP⟩
-  exact congrArg PMF.pure hbad
+  uc_norm [keAgreeGame]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun sP₀ hsP₀ =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun sA₀ _ =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres =>
+      congrArg PMF.pure (hrun sP₀ (hinit sP₀ hsP₀) sA₀ res hres)
 
 /-- **Concrete `0`-error key agreement and corrupted-mode domain validity (`fkeAgree`).** Holds for
 every corruption set `C ⊆ Fin 2` and every `{Resource : Type*}` / `Within` predicate. -/
@@ -353,14 +348,6 @@ private theorem corruptRouter_keHidden_runFrom_intertwine {α β : Type}
         ∅)).runFrom prog s₁ >>= f) =
       ((corruptRouter ∅ ((keHiddenFunctionality keyGen (KeState.backdoor dom)).toProtocol κ
           ∅)).runFrom prog s₂ >>= g) := by
-  have hl := (keHiddenFunctionality keyGen (KeState.backdoor dom)).corruptRouter_handle_inl_run_pure
-    κ ∅ (onIn := fun i (_ : Unit) (s : KeState) =>
-      let p := KeState.input i s; (p.1.map fun _ => (), p.2))
-    (fun _ _ _ => rfl)
-  have hr := (keHiddenFunctionality keyGen (KeState.backdoor dom)).corruptRouter_handle_inr_run_pure
-    κ ∅ (onIn := fun i (_ : Unit) (s : KeState) =>
-      let p := KeState.input i s; (p.1.map fun _ => (), p.2))
-    (onBack := KeState.backdoor dom) (fun _ _ _ => rfl) (fun _ _ => rfl)
   refine Machine.runFrom_intertwine
     (corruptRouter ∅ ((keHiddenFunctionality keyGen (KeState.backdoor dom)).toProtocol κ ∅))
     (corruptRouter ∅ ((keHiddenFunctionality keyGen (KeState.backdoor dom)).toProtocol κ ∅))
@@ -369,14 +356,15 @@ private theorem corruptRouter_keHidden_runFrom_intertwine {α β : Type}
     s₁ s₂ h f g hfg fun q a₁ a₂ k₁ k₂ _ ha hk => ?_
   rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | bq⟩
   · have hr₁ := keKeyIndep_input i ha
-    erw [hl i () a₁, hl i () a₂, pure_bind, pure_bind]
-    simp only [Finset.notMem_empty, ↓reduceIte]
+    rw [corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
+    uc_norm [keHiddenFunctionality, IdealFunctionality.toProtocol, StateT.run]
     exact hr₁.1 ▸ hk _ _ _ hr₁.2
-  · erw [hr (.inl (i, ())) a₁, hr (.inl (i, ())) a₂, pure_bind, pure_bind]
-    simp only [routedPure]
+  · rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
+    uc_norm
     exact hk (Sum.inl none) a₁ a₂ ha
   · have hb := keKeyIndep_backdoor dom bq ha
-    erw [hr (.inr bq) a₁, hr (.inr bq) a₂, pure_bind, pure_bind, routedPure_inr, routedPure_inr]
+    uc_norm [corruptRouter_handle_inr_inr]
+    uc_norm [keHiddenFunctionality, IdealFunctionality.toProtocol, StateT.run]
     exact hb.1 ▸ hk _ _ _ hb.2
 
 private theorem execMachine_keHidden_runFrom_eq {AdvQ AdvR α : Type}
@@ -425,16 +413,11 @@ theorem keChallengeGame_eq (keyGen : ℕ → ProbComp (List Bool)) (dom : ℕ �
       (execMachine_keHidden_runFrom_eq keyGen dom A κ (Z κ z kChal) sA₀ kReal [])
   have hreal : keChallengeGame keyGen (KeState.backdoor dom) true A z Z κ =
       (keyGen κ).eval.bind fixed := by
-    dsimp only [keChallengeGame]
-    simp only [↓reduceIte, ProbComp.eval_bind, hstep]
-    congr 1
-    funext kReal
-    exact PMF.bind_const _ _
+    simp only [keChallengeGame, ↓reduceIte, ProbComp.eval_bind, hstep, PMF.bind_const]
   have hfresh : keChallengeGame keyGen (KeState.backdoor dom) false A z Z κ =
       (keyGen κ).eval.bind fixed := by
-    dsimp only [keChallengeGame]
-    simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, hstep]
-    exact PMF.bind_const _ _
+    simp only [keChallengeGame, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, hstep,
+      PMF.bind_const]
   exact hfresh.trans hreal.symm
 
 /-- **Concrete `0`-error honest-key challenge secrecy (`keChallengeGame`).** Holds at `C = ∅` for
@@ -503,22 +486,18 @@ private theorem keGuessGame_eq_bind {AdvQ AdvR : Type}
             (execMachine (keHiddenFunctionality keyGen (KeState.backdoor dom)).toProtocol A
               κ ∅).runFrom (Z κ z) (sA₀, { secParam := κ, external := false, key := some [] }))).map
           fun g => decide (some kReal = some g) := by
-  dsimp only [keGuessGame]
-  simp only [ProbComp.eval_bind]
-  congr 1
-  funext kReal
+  simp only [keGuessGame, ProbComp.eval_bind]
+  refine congrArg _ (funext fun kReal => ?_)
   rw [PMF.map_bind]
-  congr 1
-  funext sA₀
-  rw [← execMachine_keHidden_runFrom_eq keyGen dom A κ (Z κ z) sA₀ kReal [], Machine.closeEval_map]
-  dsimp only [PMF.map]
-  rw [PMF.bind_bind]
+  refine congrArg _ (funext fun sA₀ => ?_)
+  rw [← execMachine_keHidden_runFrom_eq keyGen dom A κ (Z κ z) sA₀ kReal []]
+  uc_norm [PMF.map]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun res hres => ?_
   have hk := execMachine_keHidden_key_preserved keyGen (KeState.backdoor dom) A
     (keState_backdoor_honest_preserves dom) κ (Z κ z) sA₀ kReal hres
   rcases res with ⟨g, _, sP⟩
   dsimp only at hk
-  simp [Function.comp_apply, PMF.pure_bind, ProbComp.eval_pure, hk]
+  uc_norm [hk]
 
 /-- Guessing probability upper bound in `keGuessGame`: whenever `∀ k, (keyGen κ).eval k ≤ ε`,
 no adversary `A` and environment `Z` succeeds with probability above `ε`. -/
@@ -597,32 +576,15 @@ theorem keConstGuessAttack_isQueryBounded (k₀ : List Bool) (κ : ℕ) (z : Lis
     (keConstGuessAttack k₀ κ z).IsQueryBounded 1 :=
   (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
 
-private theorem closeEval_execMachine_dummy_status {BackR : Type}
+private theorem execMachine_dummy_status_handle {BackR : Type}
     (keyGen : ℕ → ProbComp (List Bool)) (onBack : KeBackdoor → KeState → BackR × KeState)
-    (κ : ℕ) (s : KeState) {α : Type}
-    (cont : RoutedNetR Unit BackR →
-      ProbOracleComp (execSpec 2 Unit Unit (RoutedNetQ 2 Unit KeBackdoor)
-        (RoutedNetR Unit BackR)) α) :
-    Machine.closeEval ((execMachine (keHiddenFunctionality keyGen onBack).toProtocol
-        (dummyAdversary 2 _ _) κ ∅).runFrom (queryAdv (.inr .status) >>= cont) (PUnit.unit, s)) =
-      Machine.closeEval ((execMachine (keHiddenFunctionality keyGen onBack).toProtocol
-        (dummyAdversary 2 _ _) κ ∅).runFrom
-        (cont (.inr (onBack .status s).1)) (PUnit.unit, (onBack .status s).2)) := by
-  let M := execMachine (keHiddenFunctionality keyGen onBack).toProtocol (dummyAdversary 2 _ _) κ ∅
-  change Machine.closeEval (M.runFrom (ProbOracleComp.query (.inr (.inr .status)) >>= cont)
-    (PUnit.unit, s)) = _
-  refine Machine.closeEval_runFrom_query_pure M (.inr (.inr .status)) (PUnit.unit, s)
-    (.inr (onBack .status s).1) (PUnit.unit, (onBack .status s).2) cont ?_
+    (κ : ℕ) (s : KeState) :
+    ((execMachine (keHiddenFunctionality keyGen onBack).toProtocol
+        (dummyAdversary 2 _ _) κ ∅).handle (.inr (.inr .status))).run (PUnit.unit, s) =
+      pure (.inr (onBack .status s).1, (PUnit.unit, (onBack .status s).2)) := by
   erw [execMachine_handle_inr]
-  change Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter ∅ ((keHiddenFunctionality keyGen onBack).toProtocol κ ∅)).runFrom
-      (liftNet (do let r ← queryNet (.inr .status); pure (r, PUnit.unit))) s) = _
-  rw [Machine.closeEval_map]
-  erw [runFrom_liftNet_bind_of_pure _ _
-    (by erw [Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]; rfl)]
-  simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-    PMF.pure_map]
-  rfl
+  dsimp only [dummyAdversary, Machine.id, StateT.run]
+  uc_norm [liftNet, queryNet, corruptRouter_handle_inr_inr]
 
 /-- Against `keLeakyBackdoor`, `keLeakyGuessAttack` recovers `kReal` with probability `1` (combine
 with `Game.SuccWithin.not_of_lt` to refute any bound `< 1`). -/
@@ -632,24 +594,11 @@ theorem succProbability_keLeakyGuessAttack_eq_one (keyGen : ℕ → ProbComp (Li
       (dummyAdversary 2 _ _) z keLeakyGuessAttack κ) = 1 := by
   have hgame : keGuessGame keyGen (keLeakyBackdoor dom) (dummyAdversary 2 _ _) z
       keLeakyGuessAttack κ = PMF.pure true := by
-    dsimp only [keGuessGame]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, liftAdversary, Machine.liftRight,
-      dummyAdversary, Machine.id, PMF.pure_bind]
+    uc_norm [keGuessGame, liftAdversary, Machine.liftRight, dummyAdversary, Machine.id]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kReal _ => ?_
-    have hce : Machine.closeEval ((execMachine (keHiddenFunctionality keyGen
-        (keLeakyBackdoor dom)).toProtocol (dummyAdversary 2 _ _) κ ∅).runFrom
-        (keLeakyGuessAttack κ z)
-        (PUnit.unit, { secParam := κ, external := false, key := some kReal })) =
-        PMF.pure
-          (kReal, (PUnit.unit, { secParam := κ, external := false, key := some kReal })) := by
-      dsimp only [keLeakyGuessAttack]
-      rw [closeEval_execMachine_dummy_status]
-      dsimp only [keLeakyBackdoor, KeState.backdoor]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure]
-      rfl
-    change (Machine.closeEval _).bind _ = PMF.pure true
-    erw [hce, PMF.pure_bind]
-    simp
+    uc_norm [keLeakyGuessAttack, queryAdv]
+    erw [execMachine_dummy_status_handle]
+    uc_norm [keLeakyBackdoor, KeState.backdoor, decide_true]
   rw [hgame, Game.succProbability]
   simp
 
@@ -667,18 +616,12 @@ theorem advantage_keLeakyChallengeAttack_eq (keyGen : ℕ → ProbComp (List Boo
   have heval : ∀ b : Bool, keChallengeGame keyGen (keLeakyBackdoor dom) b
       (dummyAdversary 2 _ _) z keLeakyChallengeAttack κ =
       (keyGen κ).eval.bind fun kReal => (keyGen κ).eval.map fun kFresh =>
-        decide (kReal = if b then kReal else kFresh) := by
-    intro b
-    dsimp only [keChallengeGame]
-    simp only [ProbComp.eval_bind, liftAdversary, Machine.liftRight, dummyAdversary, Machine.id,
-      ProbComp.eval_pure, PMF.pure_bind]
-    congr 1; funext kReal; congr 1; funext kFresh
-    dsimp only [keLeakyChallengeAttack]
-    change Machine.closeEval (Prod.fst <$> _) = _
-    rw [Machine.closeEval_map]
-    erw [closeEval_execMachine_dummy_status]
-    dsimp only [keLeakyBackdoor, KeState.backdoor]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+        decide (kReal = if b then kReal else kFresh) := fun b => by
+    uc_norm [keChallengeGame, liftAdversary, Machine.liftRight, dummyAdversary, Machine.id]
+    refine congrArg _ (funext fun kReal => congrArg _ (funext fun kFresh => ?_))
+    uc_norm [keLeakyChallengeAttack, queryAdv]
+    erw [execMachine_dummy_status_handle]
+    uc_norm [keLeakyBackdoor, KeState.backdoor]
     cases b <;> simp
   have htrue : keChallengeGame keyGen (keLeakyBackdoor dom) true
       (dummyAdversary 2 _ _) z keLeakyChallengeAttack κ = PMF.pure true := by
@@ -709,16 +652,11 @@ theorem succProbability_keConstGuessAttack_eq (keyGen : ℕ → ProbComp (List B
       ((keyGen κ).eval k₀).toNNReal := by
   have hgame : keGuessGame keyGen (KeState.backdoor dom) (dummyAdversary 2 _ _) z
       (keConstGuessAttack k₀) κ = (keyGen κ).eval.map fun kReal => decide (kReal = k₀) := by
-    dsimp only [keGuessGame]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, liftAdversary, Machine.liftRight,
-      dummyAdversary, Machine.id, PMF.pure_bind]
-    congr 1; funext kReal
-    dsimp only [keConstGuessAttack]
-    change (Machine.closeEval _).bind _ = PMF.pure (decide (kReal = k₀))
-    erw [closeEval_execMachine_dummy_status]
-    dsimp only [KeState.backdoor]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
-    simp
+    uc_norm [keGuessGame, liftAdversary, Machine.liftRight, dummyAdversary, Machine.id]
+    refine congrArg _ (funext fun kReal => ?_)
+    uc_norm [keConstGuessAttack, queryAdv]
+    erw [execMachine_dummy_status_handle]
+    uc_norm [KeState.backdoor, Option.some.injEq, Function.comp_apply]
   rw [Game.succProbability, hgame, Probability.PMF.map_decide_eq_apply_true]
 
 end Cslib.Crypto.Protocols.UC

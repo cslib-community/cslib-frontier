@@ -87,7 +87,6 @@ import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.STConnectivity
 import CslibFrontierResults.Entries.SubquadraticEditDistance
 import CslibFrontierResults.Entries.AdlerPLL
-import CslibFrontierResults.Entries.QIPFiniteDimensional
 import CslibFrontierResults.Entries.SpanningForestAndPRAM
 import CslibFrontierResults.Entries.BravermanPolyHash
 import CslibFrontierResults.Entries.SubspaceRankEntropy
@@ -427,6 +426,7 @@ import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
 import CslibFrontierResults.Entries.MillerRabin
 import CslibFrontierResults.Entries.VinodchandranPP
+import CslibFrontierResults.Entries.PaulTarjanCeloni
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.CircuitBounds
 import CslibFrontierResults.Entries.SetFamily

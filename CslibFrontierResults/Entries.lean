@@ -733,11 +733,19 @@ register_result "goldreich-pcp-effective-length" where
     { paper := Goldreich2007DraftR5, theorem := "Exercise 9.15 (adaptive bound)",
       locator := "r5.pdf; PDF pp. 66–67 / printed pp. 448–449" }
   ]
-  theorems := [Cslib.DecisionTree.card_biUnion_allQueries_le]
-  scope := "Bound 2^(q+r) for a fixed input, with the verifier given as its family of decision \
-    trees of depth at most q indexed by the r-bit coin sequences (all answer sequences \
-    counted; no compiler from adaptive machines to trees is asserted). Outside-fleet six-point \
-    source check: review 5953164508 on PR #6392."
+  theorems := [Cslib.Complexity.exists_proofLocations_adaptive]
+  review := .recorded
+  reviewNote := "Replaced decision-tree stand-in with adaptive WordOracleComp proof-oracle bound; \
+    awaiting independent non-author source check against Goldreich (2007 Draft R5), Exercise 9.15 \
+    (r5.pdf pp. 66–67 / printed pp. 448–449); not human review."
+  scope := "Sharp bound (2^q(n) - 1) · 2^r(n) ≤ 2^(q(n) + r(n)) on the finite set S of proof \
+    locations for an adaptive verifier V : α → WordOracleComp Unit Bool against bit-valued proof \
+    oracles Prover.ofProof π, where n = (enc a).length and V a has structural budgets of at most \
+    r(n) fair-bit draws (unifSpec 1) and q(n) adaptively interleaved external queries; proves both \
+    logged-transcript containment (every supported run against every π queries only S) and \
+    acceptance-probability locality (proofs agreeing on S give equal acceptProb). Randomness and \
+    query budgets are structural hypotheses on V a rather than extracted from an unbudgeted \
+    IsOraclePPTOn clock."
 
 register_result "goldreich-pcp-effective-length-nonadaptive" where
   title := "Effective length of non-adaptive PCP proofs"
@@ -5424,8 +5432,8 @@ register_result "unique-games-perfect-completeness" where
     under Graph.encoding (encPi (encFinEnum (Fin L))), the encoding of UniqueGamesConjecture. \
     For 0 < L, label propagation over List.finRange L is certified by reading the final \
     table directly without constructing ℕ → Fin L closures at runtime. For L = 0, Fin 0 is \
-    empty so every unique game vacuously has unsatVal = 0 and GapUniqueGames (Fin 0) 1 s \
-    has no no-instances, while no graph is satisfiable. This fixes L rather than taking it \
+    empty so every graph has unsatVal = 1 (satisfaction value 0), GapUniqueGames (Fin 0) 1 s \
+    has no yes-instances, and no graph is satisfiable. This fixes L rather than taking it \
     as part of the input."
 
 register_result "gap-two-csp-boolean-promise-p" where
@@ -12522,16 +12530,15 @@ register_result "micciancio-regev-smoothing-parameter-dual-minimum" where
       locator := "December 27, 2005 author's copy, Section 3, pp. 10–11; Definition 3.1, p. 10" }
   ]
   theorems := [ZLattice.smoothingParameter_le_sqrt_div_minimum_dual]
-  scope := "For any full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E, η_{2^{-n}}(L) ≤ √n / λ₁(L*), where \
-    ZLattice.smoothingParameter L ε is the infimum of s > 0 with nonzero reciprocal-width dual \
-    Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is ZLattice.minimum of the dual lattice \
-    LinearMap.BilinForm.dualSubmodule (innerₗ E) L. Holds uniformly in all dimensions including \
-    n = 0 (where both sides are 0) and requires no MeasurableSpace instance on E; the proof \
-    applies the doubled-width centered discrete-Gaussian tail bound on L* rather than \
-    Banaszczyk's Lemma 1.5(i) directly. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #6844 against the December 27, 2005 author's copy, \
-    pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
+  scope := "For any full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1), \
+    η_{2^{-n}}(L) ≤ √n / λ₁(L*), where ZLattice.smoothingParameter L ε is the infimum of s > 0 \
+    with nonzero reciprocal-width dual Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is \
+    ZLattice.minimum of the dual lattice LinearMap.BilinForm.dualSubmodule (innerₗ E) L. \
+    Requires no MeasurableSpace instance on E; the proof applies the doubled-width centered \
+    discrete-Gaussian tail bound on L* rather than Banaszczyk's Lemma 1.5(i) directly. Source \
+    check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6844 against the December \
+    27, 2005 author's copy, pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
 
 register_result "micciancio-regev-shifted-gaussian-mass-le-zero" where
   title := "Shifted lattice Gaussian mass is maximized at the origin"
@@ -12557,8 +12564,8 @@ register_result "micciancio-regev-smoothing-parameter-lambda-n" where
   theorems := [
     ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
   ]
-  scope := "For every full-rank discrete lattice L in a finite-dimensional real inner product \
-    space E of dimension n = finrank ℝ E (including n = 0) and every ε > 0, \
+  scope := "For every full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
+    product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1) and every ε > 0, \
     ZLattice.smoothingParameter L ε ≤ √(ln(2n(1 + 1/ε)) / π) · λ_n(L). Requires no \
     MeasurableSpace E hypothesis. The asymptotic ω(log n) / negligible-ε remark of Lemma 3.3 is \
     not formalized here."
@@ -13067,7 +13074,7 @@ register_result "azuma-hoeffding-seq-process" where
     c k : ℝ), the library's one-step centered Hoeffding bound supplies Azuma's conditional [G] \
     factor with parameter c k / 2, and nonpositive supermartingale drift yields the s ≥ 0 moment \
     bound (with submartingale and martingale fixed-time tails derived from it). Covers all ε ≥ 0 \
-    (including ∑ k < n, c k ^ 2 = 0, where division by zero in ℝ gives exp 0 = 1); general \
+    with positive total squared step width 0 < ∑ k ∈ Finset.range n, c k ^ 2; general \
     measure-theoretic filtrations and predictable random step widths without a deterministic \
     envelope c k are not covered. Source check: outside-fleet agent scan check \
     (reviewer-codex-edemaine) of Azuma (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF \
@@ -13167,20 +13174,31 @@ register_result "mironov-randomized-response-rdp" where
   topic := "differential privacy"
   sources := [
     { paper := Mironov2017,
-      theorem := "Proposition 5",
+      theorem := "Proposition 5 (finite orders 1 < α)",
       locator := "arXiv:1702.07476v3, §VI-A (Proposition 5)" }
   ]
   theorems := [
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_iff,
+    Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw_comp
+  ]
+  corollaries := [
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse,
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey
   ]
-  scope := "Specializes Mironov's binary randomized response (parameter p ∈ (0, 1)) to the \
-    fair-coin protocol randomizedResponse : Bool → ProbComp Bool (truthful answer probability \
-    p = 3 / 4 under ProbComp.eval, adjacency True on Bool), establishing \
-    (α, log ((3/4) · 3^(α - 1) + (1/4) · 3^(1 - α)) / (α - 1))-RDP for every 1 < α, together \
-    with the n-respondent product survey randomizedResponseSurvey under HammingAdjacent. \
-    Source check: arXiv:1702.07476v3 and outside-fleet agent check (reviewer-codex-edemaine) on \
-    PR #7481 at 94e42f6e1a9d."
+  review := .recorded
+  scope := "For any truthful probability p ∈ (0, 1) (given as p : unitInterval with 0 < p < 1) \
+    and every finite order 1 < α, binary randomized response randomizedResponseLaw p : Bool → \
+    PMF Bool (which outputs truth with probability p and !truth with probability 1 - p) satisfies \
+    (α, log (p ^ α · (1 - p) ^ (1 - α) + (1 - p) ^ α · p ^ (1 - α)) / (α - 1))-Rényi differential \
+    privacy under arbitrary bit changes (renyiDifferentiallyPrivate_randomizedResponseLaw), and \
+    this bound is tight (renyiDifferentiallyPrivate_randomizedResponseLaw_iff); precomposing with \
+    any binary predicate f : D → Bool gives the same bound under any adjacency relation Adj \
+    (renyiDifferentiallyPrivate_randomizedResponseLaw_comp). Covers finite orders 1 < α matching \
+    RenyiDifferentiallyPrivate (the α → 1 KL-divergence limit and α = ∞ max-divergence endpoint \
+    are outside RenyiDifferentiallyPrivate). Corollaries specialize p = 3 / 4 to the two-fair-coin \
+    ProbComp protocol randomizedResponse and its n-respondent product survey \
+    randomizedResponseSurvey under HammingAdjacent."
 
 register_result "odonnell-subcube-density" where
   title := "A subcube of codimension k has density 2^(-k)"

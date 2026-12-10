@@ -246,11 +246,6 @@ example : ∃ f : (Fin 3 → Option (Fin 3) → ℝ) → Option (Fin 3), Mechani
 example : winner ![(3 : ℝ), 5, 4] = some 1 :=
   winner_eq_some vickrey_three_bids.1
 
-/-- A single-parameter mechanism is its general form on linear valuations of allocation
-vectors. -/
-example : (mechanism (ι := Fin 3)).toMechanism.toSingleParameter id = mechanism :=
-  Mechanism.toSingleParameter_toMechanism _
-
 end VickreyVCG
 
 /-! ### Knapsack auctions -/

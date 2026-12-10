@@ -128,7 +128,9 @@ def verifier (k : ℕ) (x : Graph × List Bool) : Bool :=
 /-- `KColoring.verifier k` verifies `KColoring k` with certificates of `k` bits per symbol of the
 encoded graph. -/
 theorem isVerifier (k : ℕ) :
-    IsVerifier encGraph (Polynomial.C k * Polynomial.X) (verifier k) (KColoring k) := by
+    ∀ a, a ∈ KColoring k ↔
+      ∃ w : List Bool, w.length = (Polynomial.C k * Polynomial.X).eval (encGraph a).length ∧
+      (verifier k) (a, w) = true := by
   intro G
   simp only [mem_KColoring_iff, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
     verifier, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true',

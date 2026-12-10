@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Pairs
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProd
+public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinear
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 

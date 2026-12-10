@@ -129,8 +129,10 @@ def verifier (x : MaxTwoSATInstance × List Bool) : Bool :=
 
 /-- `MaxTwoSAT.verifier` verifies `MaxTwoSAT` with certificates as long as the encoded instance:
 the certificate lists the values of the variables in order of first occurrence. -/
-theorem isVerifier : IsVerifier encMaxTwoSAT Polynomial.X verifier MaxTwoSAT := by
-  refine IsVerifier.of_padding (fun x w _ h => ?_) fun x ⟨hlen, σ, hσ⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ MaxTwoSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encMaxTwoSAT a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ h => ?_) fun x ⟨hlen, σ, hσ⟩ => ?_
   · simp only [verifier, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
     exact ⟨h.1, _, h.2⟩
   · refine ⟨x.formula.vars.map σ, ?_, fun k => ?_⟩

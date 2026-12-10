@@ -67,7 +67,7 @@ private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     (hA.on.simulate_guardedQueries (hvalid.comp hInput) hEncoded).isOraclePPT
 
 private theorem precompose {Admissible : OracleDistinguisher → Prop}
-    {valid targetValid : ℕ → List Bool → Bool}
+    {valid guard targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
     (hpolyTime : ComputableInPolyTime (fun pair => F pair.1 pair.2)
       (encProd encBits encBits) encBits)
@@ -78,22 +78,25 @@ private theorem precompose {Admissible : OracleDistinguisher → Prop}
       (fun adversary n => ProbComp.eval (prfIdealGameOn targetValid outLen adversary n))
       Admissible)
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
-    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
+    (haccept : ∀ n query, valid n query = true → guard n query = true)
+    (hreflect : ∀ n query, guard n query = true → targetValid n (encode n query) = valid n query)
     (hi : ∀ n, Set.InjOn (encode n) {q | valid n q = true})
-    (hB : ∀ A, IsOraclePPT encBool A → Admissible (reduction valid encode A)) :
+    (hB : ∀ A, IsOraclePPT encBool A → Admissible (reduction guard encode A)) :
     PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) where
   polyTime := by realize_ppt
-  length_eq key query hquery := hlen key _ (ht key.length query hquery)
+  length_eq key query hquery :=
+    hlen key _ ((hreflect _ _ (haccept _ _ hquery)).trans hquery)
   secure := by
     intro A hA
     refine negligible_of_le (hsecure _ (hB A hA)) fun n => ?_
     have hideal : ProbComp.eval (prfIdealGameOn valid outLen A n) =
-        ProbComp.eval (prfIdealGameOn targetValid outLen (reduction valid encode A) n) :=
-      eval_prfIdealGameOn_injective_precomposition (read := fun _ => id)
-        (hi n) (ht n) (fun _ _ => rfl) A
+        ProbComp.eval (prfIdealGameOn targetValid outLen (reduction guard encode A) n) :=
+      eval_prfIdealGameOn_injective_precomposition_of_guard
+        (hi n) (haccept n) (hreflect n) A
     have hreal : ProbComp.eval (prfRealGameOn valid (fun key word => F key (encode key.length word))
-        A n) = ProbComp.eval (prfRealGameOn targetValid F (reduction valid encode A) n) :=
-      eval_prfRealGameOn_precomposition (read := fun _ => id) (ht n) (fun _ _ _ _ => rfl) A
+        A n) = ProbComp.eval (prfRealGameOn targetValid F (reduction guard encode A) n) :=
+      eval_prfRealGameOn_precomposition_of_guard (read := fun _ => id) (haccept n) (hreflect n)
+        (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) A
     simp only [hreal, hideal, le_refl]
 
 /-- An efficient injection from a recognized word domain to the valid query domain of a PRF
@@ -108,8 +111,43 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
     (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
     (hi : ∀ n, Set.InjOn (encode n) {query | valid n query = true}) :
     PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) :=
-  precompose hF.polyTime hF.length_eq hF.secure hencode ht hi
+  precompose (guard := valid) hF.polyTime hF.length_eq hF.secure hencode (fun _ _ h => h)
+    (fun n query h => (ht n query h).trans h.symm) hi
     (fun _ => isOraclePPT_reduction hvalid hencode)
+
+/-- Prefix-free precomposition with an efficiently recognized forwarding domain. The guard
+allows all valid source queries. The target domain decides final validity for forwarded queries,
+so rejection at the target returns the same empty reply as rejection at the source. Only valid
+source words must have prefix-free encodings. -/
+theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding_of_guard
+    {valid guard targetValid : ℕ → List Bool → Bool}
+    {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
+    (hF : PrefixFreePseudorandomFunctionOn targetValid outLen F)
+    (hguard : ComputableInPolyTime (fun p => guard p.1 p.2) (encProd encUnary encBits) encBool)
+    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
+    (haccept : ∀ n query, valid n query = true → guard n query = true)
+    (hreflect : ∀ n query, guard n query = true → targetValid n (encode n query) = valid n query)
+    (hprefix : ∀ n, IsPrefixFreeEncoding (fun q : {q // valid n q = true} => encode n q.val)) :
+    PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) := by
+  refine precompose hF.polyTime hF.length_eq hF.secure hencode haccept hreflect ?_ ?_
+  · intro n x hx y hy heq
+    have hxy : (⟨x, hx⟩ : {q // valid n q = true}) = ⟨y, hy⟩ :=
+      (hprefix n).injective heq
+    exact congrArg Subtype.val hxy
+  · intro A hA
+    refine ⟨isOraclePPT_reduction hguard hencode hA, ?_⟩
+    intro n oracle _ _ result hr x hx hxValid y hy hyValid hne hpre
+    have hQueries := ProbOracleComp.queriesSatisfy_simulate
+      (fun request => queriesSatisfy_precomposeWordOracleQuery
+        (valid := guard n) (encode := encode n) (read := id)
+        (P := fun word => ∃ input, guard n input = true ∧ encode n input = word)
+        (fun h => ⟨request.2, h, rfl⟩)) (A n [])
+    obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
+    obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
+    have haValid := (hreflect n a ha).symm.trans hxValid
+    have hbValid := (hreflect n b hb).symm.trans hyValid
+    exact hne ((hprefix n).isPrefixFree_range _
+      ⟨⟨a, haValid⟩, rfl⟩ _ ⟨⟨b, hbValid⟩, rfl⟩ hpre)
 
 /-- Word-model composition lemma toward [BonehShoup2023], v0.6, §6.6, Theorem 6.8
 (printed p. 235). The independent source check and registration of the cited result are tracked
@@ -128,23 +166,9 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
     (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
     (hprefix : ∀ n, IsPrefixFreeEncoding (fun q : {q // valid n q = true} => encode n q.val)) :
-    PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) := by
-  refine precompose hF.polyTime hF.length_eq hF.secure hencode ht ?_ ?_
-  · intro n x hx y hy heq
-    have hxy : (⟨x, hx⟩ : {q // valid n q = true}) = ⟨y, hy⟩ :=
-      (hprefix n).injective heq
-    exact congrArg Subtype.val hxy
-  · intro A hA
-    refine ⟨isOraclePPT_reduction hvalid hencode hA, ?_⟩
-    intro n oracle _ _ result hr x hx _ y hy _ hne hpre
-    have hQueries := ProbOracleComp.queriesSatisfy_simulate
-      (fun request => queriesSatisfy_precomposeWordOracleQuery
-        (valid := valid n) (encode := encode n) (read := id)
-        (P := fun word => ∃ input, valid n input = true ∧ encode n input = word)
-        (fun h => ⟨request.2, h, rfl⟩)) (A n [])
-    obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
-    obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
-    exact hne ((hprefix n).isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)
+    PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) :=
+  hF.precompose_prefixFreeEncoding_of_guard (guard := valid) hvalid hencode
+    (fun _ _ h => h) (fun n query h => (ht n query h).trans h.symm) hprefix
 
 /-- The collision reductions require positive width on every admitted word. -/
 @[expose] def positiveBlockDomain (width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)

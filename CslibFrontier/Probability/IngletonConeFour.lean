@@ -10,7 +10,6 @@ public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import CslibFrontier.Probability.EntropicConeNonClosure
-import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -57,10 +56,11 @@ $I$-measure (Möbius-inversion) coordinates `IMeas4` (15 nonempty atoms: 4 singl
 2. We construct 8 canonical non-rank-1 extreme rays of $\mathrm{Ingleton}_4$ over $\mathbb{F}_2$
    and $\mathbb{F}_3$ ($U_{3,4}$, $U_{2,4}$, $U_{2,3}$, spanned $U_{2,3}$, the 4-dimensional star,
    the 3-dimensional plane, the duplicated-element ray, and the 5-dimensional pairwise-4 ray) and
-   close them under `Equiv.Perm (Fin 4)` via `subspaceRankCone_pullback_map` to obtain 25 explicit
-   rays in `SubspaceRankCone 4`.
-3. **Stage 1** peels $U_{3,4}$ and at most two $U_{2,3}$ rays to reduce any Ingleton polymatroid to
-   one with all four triple atoms nonnegative (`Stage2Valid`).
+   close them under `Equiv.Perm (Fin 4)` via `subspaceRankCone_pullback_map` to obtain the explicit
+   non-rank-1 rays in `SubspaceRankCone 4` used in Stages 1 and 2.
+3. **Stage 1** permutes a minimum pair atom to `{0, 1}` via `subspaceRankCone_pullback_map`, then
+   peels $U_{3,4}$ and at most two $U_{2,3}$ rays to reduce any Ingleton polymatroid to one with all
+   four triple atoms nonnegative (`Stage2Valid`).
 4. **Stage 2** greedily peels the remaining 20 rays (one $U_{2,4}$, four stars, four planes, one
    quad-5, six duplicated rays, and four spanned $U_{2,3}$ rays) in sequence while maintaining
    `Stage2Valid`; an exhaustive sign analysis on the four triple atoms forces the quadruple atom
@@ -108,35 +108,37 @@ private lemma fin4_iSup_eq_of_mem {R M : Type*} [Semiring R] [AddCommMonoid M] [
         · exact le_biSup W h
         · exact bot_le
 
-private lemma finrank_iSup_of_spanList {p m : ℕ} [Fact (Nat.Prime p)]
+private lemma evalBool4_mem_of_spanList {p m : ℕ} [Fact (Nat.Prime p)]
     (gens : Fin 4 → List (Fin m → ZMod p))
     (f : Bool → Bool → Bool → Bool → ℕ)
     (hcheck : ∀ b0 b1 b2 b3 : Bool,
       let vs := (if b0 then gens 0 else []) ++ (if b1 then gens 1 else []) ++
         (if b2 then gens 2 else []) ++ (if b3 then gens 3 else [])
       (spanList vs).length = p ^ f b0 b1 b2 b3) :
-    let W : Fin 4 → Submodule (ZMod p) (Fin m → ZMod p) :=
-      fun i => Submodule.span (ZMod p) ((gens i).toFinset : Set (Fin m → ZMod p))
-    subspaceRankVec W = evalBool4 f := by
-  intro W
-  funext S
-  let b0 := decide ((0 : Fin 4) ∈ S)
-  let b1 := decide ((1 : Fin 4) ∈ S)
-  let b2 := decide ((2 : Fin 4) ∈ S)
-  let b3 := decide ((3 : Fin 4) ∈ S)
-  let vs := (if b0 then gens 0 else []) ++ (if b1 then gens 1 else []) ++
-    (if b2 then gens 2 else []) ++ (if b3 then gens 3 else [])
-  have hif : ∀ i : Fin 4,
-      Submodule.span (ZMod p)
-        (((if decide (i ∈ S) then gens i else []).toFinset : Set (Fin m → ZMod p))) =
-      if i ∈ S then W i else ⊥ := fun i => by
-    by_cases hi : i ∈ S <;> simp [W, hi]
-  have hU_eq : (⨆ i ∈ S, W i) = Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p)) := by
-    rw [fin4_iSup_eq_of_mem]
-    simp only [vs, b0, b1, b2, b3, List.toFinset_append, Finset.coe_union, Submodule.span_union,
-      hif]
-  unfold subspaceRankVec evalBool4
-  rw [hU_eq, finrank_span_eq_of_spanList_length vs (hcheck b0 b1 b2 b3)]
+    evalBool4 f ∈ SubspaceRankCone 4 := by
+  let W : Fin 4 → Submodule (ZMod p) (Fin m → ZMod p) :=
+    fun i => Submodule.span (ZMod p) ((gens i).toFinset : Set (Fin m → ZMod p))
+  have heq : subspaceRankVec W = evalBool4 f := by
+    funext S
+    let b0 := decide ((0 : Fin 4) ∈ S)
+    let b1 := decide ((1 : Fin 4) ∈ S)
+    let b2 := decide ((2 : Fin 4) ∈ S)
+    let b3 := decide ((3 : Fin 4) ∈ S)
+    let vs := (if b0 then gens 0 else []) ++ (if b1 then gens 1 else []) ++
+      (if b2 then gens 2 else []) ++ (if b3 then gens 3 else [])
+    have hif : ∀ i : Fin 4,
+        Submodule.span (ZMod p)
+          (((if decide (i ∈ S) then gens i else []).toFinset : Set (Fin m → ZMod p))) =
+        if i ∈ S then W i else ⊥ := fun i => by
+      by_cases hi : i ∈ S <;> simp [W, hi]
+    have hU_eq : (⨆ i ∈ S, W i) = Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p)) := by
+      rw [fin4_iSup_eq_of_mem]
+      simp only [vs, b0, b1, b2, b3, List.toFinset_append, Finset.coe_union, Submodule.span_union,
+        hif]
+    unfold subspaceRankVec evalBool4
+    rw [hU_eq, finrank_span_eq_of_spanList_length vs (hcheck b0 b1 b2 b3)]
+  rw [← heq]
+  exact IsSubspaceRankCone.of_subspace ⟨ZMod p, inferInstance, inferInstance, m, W, rfl⟩
 
 private def rayRank1 (M : Finset (Fin 4)) : Finset (Fin 4) → ℝ :=
   fun S => if (M ∩ S).Nonempty then 1 else 0
@@ -213,334 +215,152 @@ private def rayQuad5B (b0 b1 b2 b3 : Bool) : ℕ :=
   let c := bcount b0 b1 b2 b3
   if c = 0 then 0 else if c = 1 then 2 else if c = 2 then 4 else 5
 
-private lemma rayU34_mem : evalBool4 rayU34B ∈ SubspaceRankCone 4 := by
-  let gens : Fin 4 → List (Fin 3 → ZMod 2) := fun i =>
-    match i.val with
-    | 0 => [![1, 0, 0]]
-    | 1 => [![0, 1, 0]]
-    | 2 => [![0, 0, 1]]
-    | _ => [![1, 1, 1]]
-  have heq := finrank_iSup_of_spanList gens rayU34B (by decide)
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 3, _, rfl⟩
+private lemma rayU34_mem : evalBool4 rayU34B ∈ SubspaceRankCone 4 :=
+  evalBool4_mem_of_spanList (p := 2) (m := 3)
+    ![[![1, 0, 0]], [![0, 1, 0]], [![0, 0, 1]], [![1, 1, 1]]] rayU34B (by decide)
 
-private lemma rayU24_mem : evalBool4 rayU24B ∈ SubspaceRankCone 4 := by
-  let gens : Fin 4 → List (Fin 2 → ZMod 3) := fun i =>
-    match i.val with
-    | 0 => [![1, 0]]
-    | 1 => [![0, 1]]
-    | 2 => [![1, 1]]
-    | _ => [![1, 2]]
-  have heq := @finrank_iSup_of_spanList 3 2 ⟨Nat.prime_three⟩ gens rayU24B (by decide)
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 3, inferInstance, inferInstance, 2, _, rfl⟩
+private lemma rayU24_mem : evalBool4 rayU24B ∈ SubspaceRankCone 4 :=
+  @evalBool4_mem_of_spanList 3 2 ⟨Nat.prime_three⟩
+    ![[![1, 0]], [![0, 1]], [![1, 1]], [![1, 2]]] rayU24B (by decide)
 
-private lemma rayU23_mem : evalBool4 rayU23B ∈ SubspaceRankCone 4 := by
-  let gens : Fin 4 → List (Fin 2 → ZMod 2) := fun i =>
-    match i.val with
-    | 0 => []
-    | 1 => [![1, 0]]
-    | 2 => [![0, 1]]
-    | _ => [![1, 1]]
-  have heq := finrank_iSup_of_spanList gens rayU23B (by decide)
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 2, _, rfl⟩
+private lemma rayU23_mem : evalBool4 rayU23B ∈ SubspaceRankCone 4 :=
+  evalBool4_mem_of_spanList (p := 2) (m := 2)
+    ![[], [![1, 0]], [![0, 1]], [![1, 1]]] rayU23B (by decide)
 
-private lemma rayU23Span_mem : evalBool4 rayU23SpanB ∈ SubspaceRankCone 4 := by
-  let gens : Fin 4 → List (Fin 2 → ZMod 2) := fun i =>
-    match i.val with
-    | 0 => [![1, 0], ![0, 1]]
-    | 1 => [![1, 0]]
-    | 2 => [![0, 1]]
-    | _ => [![1, 1]]
-  have heq := finrank_iSup_of_spanList gens rayU23SpanB (by decide)
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 2, _, rfl⟩
+private lemma rayU23Span_mem : evalBool4 rayU23SpanB ∈ SubspaceRankCone 4 :=
+  evalBool4_mem_of_spanList (p := 2) (m := 2)
+    ![[![1, 0], ![0, 1]], [![1, 0]], [![0, 1]], [![1, 1]]] rayU23SpanB (by decide)
 
-private lemma rayPlane_mem : evalBool4 rayPlaneB ∈ SubspaceRankCone 4 := by
-  let gens : Fin 4 → List (Fin 3 → ZMod 2) := fun i =>
-    match i.val with
-    | 0 => [![1, 1, 0], ![0, 1, 1]]
-    | 1 => [![1, 0, 0]]
-    | 2 => [![0, 1, 0]]
-    | _ => [![0, 0, 1]]
-  have heq := finrank_iSup_of_spanList gens rayPlaneB (by decide)
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 3, _, rfl⟩
+private lemma rayPlane_mem : evalBool4 rayPlaneB ∈ SubspaceRankCone 4 :=
+  evalBool4_mem_of_spanList (p := 2) (m := 3)
+    ![[![1, 1, 0], ![0, 1, 1]], [![1, 0, 0]], [![0, 1, 0]], [![0, 0, 1]]] rayPlaneB (by decide)
 
-private lemma rayDup_mem : evalBool4 rayDupB ∈ SubspaceRankCone 4 := by
-  let gens : Fin 4 → List (Fin 2 → ZMod 2) := fun i =>
-    match i.val with
-    | 0 => [![1, 0]]
-    | 1 => [![1, 0]]
-    | 2 => [![0, 1]]
-    | _ => [![1, 1]]
-  have heq := finrank_iSup_of_spanList gens rayDupB (by decide)
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 2, _, rfl⟩
+private lemma rayDup_mem : evalBool4 rayDupB ∈ SubspaceRankCone 4 :=
+  evalBool4_mem_of_spanList (p := 2) (m := 2)
+    ![[![1, 0]], [![1, 0]], [![0, 1]], [![1, 1]]] rayDupB (by decide)
 
-private lemma finrank_iSup_of_table {m : ℕ} (W : Fin 4 → Submodule (ZMod 2) (Fin m → ZMod 2))
+private lemma evalBool4_mem_of_gens {m : ℕ} (G : Fin 4 → Fin 2 → Fin m → ZMod 2)
     (f : Bool → Bool → Bool → Bool → ℕ)
-    (h0000 : f false false false false = 0)
-    (h1000 : Module.finrank (ZMod 2) ↥(W 0) = f true false false false)
-    (h0100 : Module.finrank (ZMod 2) ↥(W 1) = f false true false false)
-    (h0010 : Module.finrank (ZMod 2) ↥(W 2) = f false false true false)
-    (h0001 : Module.finrank (ZMod 2) ↥(W 3) = f false false false true)
-    (h1100 : Module.finrank (ZMod 2) ↥(W 0 ⊔ W 1) = f true true false false)
-    (h1010 : Module.finrank (ZMod 2) ↥(W 0 ⊔ W 2) = f true false true false)
-    (h1001 : Module.finrank (ZMod 2) ↥(W 0 ⊔ W 3) = f true false false true)
-    (h0110 : Module.finrank (ZMod 2) ↥(W 1 ⊔ W 2) = f false true true false)
-    (h0101 : Module.finrank (ZMod 2) ↥(W 1 ⊔ W 3) = f false true false true)
-    (h0011 : Module.finrank (ZMod 2) ↥(W 2 ⊔ W 3) = f false false true true)
-    (h0111 : Module.finrank (ZMod 2) ↥(W 1 ⊔ W 2 ⊔ W 3) = f false true true true)
-    (h1011 : Module.finrank (ZMod 2) ↥(W 0 ⊔ W 2 ⊔ W 3) = f true false true true)
-    (h1101 : Module.finrank (ZMod 2) ↥(W 0 ⊔ W 1 ⊔ W 3) = f true true false true)
-    (h1110 : Module.finrank (ZMod 2) ↥(W 0 ⊔ W 1 ⊔ W 2) = f true true true false)
-    (h1111 : Module.finrank (ZMod 2) ↥(W 0 ⊔ W 1 ⊔ W 2 ⊔ W 3) = f true true true true) :
-    subspaceRankVec W = evalBool4 f := by
+    (h : ∀ S : Finset (Fin 4),
+      Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) =
+        f (decide ((0 : Fin 4) ∈ S)) (decide ((1 : Fin 4) ∈ S))
+          (decide ((2 : Fin 4) ∈ S)) (decide ((3 : Fin 4) ∈ S))) :
+    evalBool4 f ∈ SubspaceRankCone 4 := by
+  refine IsSubspaceRankCone.of_subspace
+    ⟨ZMod 2, inferInstance, inferInstance, m,
+      fun i => Submodule.span (ZMod 2) (Set.range (G i)), ?_⟩
   funext S
-  unfold subspaceRankVec evalBool4
-  congr 1
-  have mk : ∀ {U V : Submodule (ZMod 2) (Fin m → ZMod 2)} {k : ℕ},
-      U = V → Module.finrank (ZMod 2) ↥V = k → Module.finrank (ZMod 2) ↥U = k := by
-    rintro U V k rfl h
-    exact h
-  have eqU : ∀ (T : Finset (Fin 4)) (V : Submodule (ZMod 2) (Fin m → ZMod 2)),
-      ((if (0 : Fin 4) ∈ T then W 0 else ⊥) ⊔ (if (1 : Fin 4) ∈ T then W 1 else ⊥) ⊔
-       (if (2 : Fin 4) ∈ T then W 2 else ⊥) ⊔ (if (3 : Fin 4) ∈ T then W 3 else ⊥)) = V →
-      (⨆ i ∈ T, W i) = V := fun T V h => (fin4_iSup_eq_of_mem W T).trans h
-  rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [Finset.notMem_empty, Finset.mem_singleton, Finset.mem_insert, Finset.mem_univ,
-      Fin.reduceEq, or_false, or_true, decide_true, decide_false]
-  · exact mk (V := ⊥) (eqU _ _ (by simp)) (by rw [finrank_bot, h0000])
-  · exact mk (eqU _ _ (by simp)) h1000
-  · exact mk (eqU _ _ (by simp)) h0100
-  · exact mk (eqU _ _ (by simp)) h0010
-  · exact mk (eqU _ _ (by simp)) h0001
-  · exact mk (eqU _ _ (by simp)) h1100
-  · exact mk (eqU _ _ (by simp)) h1010
-  · exact mk (eqU _ _ (by simp)) h1001
-  · exact mk (eqU _ _ (by simp)) h0110
-  · exact mk (eqU _ _ (by simp)) h0101
-  · exact mk (eqU _ _ (by simp)) h0011
-  · exact mk (eqU _ _ (by simp [sup_assoc])) h0111
-  · exact mk (eqU _ _ (by simp [sup_assoc])) h1011
-  · exact mk (eqU _ _ (by simp [sup_assoc])) h1101
-  · exact mk (eqU _ _ (by simp)) h1110
-  · exact mk (eqU _ _ (by simp)) h1111
+  simp only [subspaceRankVec, evalBool4, h S]
 
-private def star4W : Fin 4 → Submodule (ZMod 2) (Fin 4 → ZMod 2)
-  | ⟨0, _⟩ => Submodule.span (ZMod 2) {![1, 0, 1, 1]}
-  | ⟨1, _⟩ => Submodule.span (ZMod 2) {![1, 0, 0, 0], ![0, 1, 0, 0]}
-  | ⟨2, _⟩ => Submodule.span (ZMod 2) {![0, 0, 1, 0], ![0, 0, 0, 1]}
-  | ⟨3, _⟩ => Submodule.span (ZMod 2) {![1, 0, 1, 0], ![0, 1, 0, 1]}
+private lemma finrank_iSup_eq_of_pivot {m d : ℕ} (G : Fin 4 → Fin 2 → Fin m → ZMod 2)
+    (S : Finset (Fin 4)) (π : Fin d → Fin 4 × Fin 2) (j : Fin d → Fin m)
+    (hchk : (∀ r, (π r).1 ∈ S) ∧
+      (∀ k : Fin 4, k ∈ S → ∀ t : Fin 2, ∃ r, G (π r).1 (π r).2 = G k t) ∧
+      (∀ r, G (π r).1 (π r).2 (j r) ≠ 0) ∧
+      (∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0)) :
+    Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) = d :=
+  let ⟨hS, hcov, hd, ht⟩ := hchk
+  finrank_eq_of_pivot (b := fun r => G (π r).1 (π r).2)
+    (fun r => le_biSup (fun k => Submodule.span (ZMod 2) (Set.range (G k))) (hS r)
+      (Submodule.subset_span ⟨(π r).2, rfl⟩))
+    (iSup₂_le fun k hk => Submodule.span_le.mpr (Set.range_subset_iff.mpr fun t => by
+      obtain ⟨r, hr⟩ := hcov k hk t
+      exact Submodule.subset_span ⟨r, hr⟩))
+    j hd ht
 
-private lemma z2_add4_mem {m : ℕ} {a b c d : Fin m → ZMod 2}
-    {U : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (ha : a ∈ U) (hb : b ∈ U) (hc : c ∈ U) (hd : d ∈ U) (x y z w : ZMod 2) :
-    x • a + y • b + z • c + w • d ∈ U :=
-  Submodule.add_mem _ (Submodule.add_mem _ (Submodule.add_mem _
-    (Submodule.smul_mem _ x ha) (Submodule.smul_mem _ y hb))
-    (Submodule.smul_mem _ z hc)) (Submodule.smul_mem _ w hd)
+private lemma finrank_iSup_full_of_pivot {m : ℕ} (G : Fin 4 → Fin 2 → Fin m → ZMod 2)
+    (S : Finset (Fin 4)) (π : Fin m → Fin 4 × Fin 2) (j : Fin m → Fin m)
+    (hchk : (∀ r, (π r).1 ∈ S) ∧
+      (∀ r, G (π r).1 (π r).2 (j r) ≠ 0) ∧
+      (∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0)) :
+    Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) = m := by
+  rcases hchk with ⟨hS, hd, ht⟩
+  let v : Fin m → Fin m → ZMod 2 := fun r => G (π r).1 (π r).2
+  refine le_antisymm
+    (by simpa using Submodule.finrank_le (⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k)))) ?_
+  calc m = Module.finrank (ZMod 2) ↥(Submodule.span (ZMod 2) (Set.range v)) := by
+        simpa using (finrank_span_eq_card (linearIndependent_of_pivot v j hd ht)).symm
+    _ ≤ Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) :=
+        Submodule.finrank_mono (Submodule.span_le.mpr (Set.range_subset_iff.mpr fun r =>
+          le_biSup (fun k => Submodule.span (ZMod 2) (Set.range (G k))) (hS r)
+            (Submodule.subset_span ⟨(π r).2, rfl⟩)))
 
-private lemma z2_add5_mem {m : ℕ} {a b c d e : Fin m → ZMod 2}
-    {U : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (ha : a ∈ U) (hb : b ∈ U) (hc : c ∈ U) (hd : d ∈ U) (he : e ∈ U) (x y z w u : ZMod 2) :
-    x • a + y • b + z • c + w • d + u • e ∈ U :=
-  Submodule.add_mem _ (z2_add4_mem ha hb hc hd x y z w) (Submodule.smul_mem _ u he)
-
-private lemma star4W_tops :
-    star4W 1 ⊔ star4W 2 = ⊤ ∧ star4W 1 ⊔ star4W 3 = ⊤ ∧ star4W 2 ⊔ star4W 3 = ⊤ := by
-  have hv1a : (![1, 0, 0, 0] : Fin 4 → ZMod 2) ∈ star4W 1 := Submodule.subset_span (by simp)
-  have hv1b : (![0, 1, 0, 0] : Fin 4 → ZMod 2) ∈ star4W 1 := Submodule.subset_span (by simp)
-  have hv2a : (![0, 0, 1, 0] : Fin 4 → ZMod 2) ∈ star4W 2 := Submodule.subset_span (by simp)
-  have hv2b : (![0, 0, 0, 1] : Fin 4 → ZMod 2) ∈ star4W 2 := Submodule.subset_span (by simp)
-  have hv3a : (![1, 0, 1, 0] : Fin 4 → ZMod 2) ∈ star4W 3 := Submodule.subset_span (by simp)
-  have hv3b : (![0, 1, 0, 1] : Fin 4 → ZMod 2) ∈ star4W 3 := Submodule.subset_span (by simp)
-  refine ⟨top_unique fun v _ => ?_, top_unique fun v _ => ?_, top_unique fun v _ => ?_⟩
-  · rw [show v = v 0 • ![1, 0, 0, 0] + v 1 • ![0, 1, 0, 0] +
-        v 2 • ![0, 0, 1, 0] + v 3 • ![0, 0, 0, 1] by ext j; fin_cases j <;> simp]
-    exact z2_add4_mem (Submodule.mem_sup_left hv1a) (Submodule.mem_sup_left hv1b)
-      (Submodule.mem_sup_right hv2a) (Submodule.mem_sup_right hv2b) _ _ _ _
-  · rw [show v = (v 0 + v 2) • ![1, 0, 0, 0] + (v 1 + v 3) • ![0, 1, 0, 0] +
-        v 2 • ![1, 0, 1, 0] + v 3 • ![0, 1, 0, 1] by
-      ext j; fin_cases j <;> simp [add_assoc, CharTwo.add_self_eq_zero]]
-    exact z2_add4_mem (Submodule.mem_sup_left hv1a) (Submodule.mem_sup_left hv1b)
-      (Submodule.mem_sup_right hv3a) (Submodule.mem_sup_right hv3b) _ _ _ _
-  · rw [show v = (v 2 + v 0) • ![0, 0, 1, 0] + (v 3 + v 1) • ![0, 0, 0, 1] +
-        v 0 • ![1, 0, 1, 0] + v 1 • ![0, 1, 0, 1] by
-      ext j; fin_cases j <;> simp [add_assoc, CharTwo.add_self_eq_zero]]
-    exact z2_add4_mem (Submodule.mem_sup_left hv2a) (Submodule.mem_sup_left hv2b)
-      (Submodule.mem_sup_right hv3a) (Submodule.mem_sup_right hv3b) _ _ _ _
+private def star4G : Fin 4 → Fin 2 → Fin 4 → ZMod 2
+  | 0 => ![![1, 0, 1, 1], ![1, 0, 1, 1]]
+  | 1 => ![![1, 0, 0, 0], ![0, 1, 0, 0]]
+  | 2 => ![![0, 0, 1, 0], ![0, 0, 0, 1]]
+  | 3 => ![![1, 0, 1, 0], ![0, 1, 0, 1]]
 
 private lemma rayStar4_mem : evalBool4 rayStar4B ∈ SubspaceRankCone 4 := by
-  have hv0 : (![1, 0, 1, 1] : Fin 4 → ZMod 2) ∈ star4W 0 := Submodule.subset_span rfl
-  have hv1a : (![1, 0, 0, 0] : Fin 4 → ZMod 2) ∈ star4W 1 := Submodule.subset_span (by simp)
-  have hv1b : (![0, 1, 0, 0] : Fin 4 → ZMod 2) ∈ star4W 1 := Submodule.subset_span (by simp)
-  have hv2a : (![0, 0, 1, 0] : Fin 4 → ZMod 2) ∈ star4W 2 := Submodule.subset_span (by simp)
-  have hv2b : (![0, 0, 0, 1] : Fin 4 → ZMod 2) ∈ star4W 2 := Submodule.subset_span (by simp)
-  have hv3a : (![1, 0, 1, 0] : Fin 4 → ZMod 2) ∈ star4W 3 := Submodule.subset_span (by simp)
-  have hv3b : (![0, 1, 0, 1] : Fin 4 → ZMod 2) ∈ star4W 3 := Submodule.subset_span (by simp)
-  obtain ⟨htop12, htop13, htop23⟩ := star4W_tops
-  let sp : ∀ {n} {f : Fin n → Fin 4 → ZMod 2} (i : Fin n),
-      f i ∈ Submodule.span (ZMod 2) (Set.range f) := fun i => Submodule.subset_span ⟨i, rfl⟩
-  let sp1 : ∀ {a : Fin 4 → ZMod 2} {U : Submodule (ZMod 2) (Fin 4 → ZMod 2)},
-      a ∈ U → Submodule.span (ZMod 2) {a} ≤ U :=
-    fun ha => Submodule.span_le.mpr (Set.singleton_subset_iff.mpr ha)
-  let sp2 : ∀ {a b : Fin 4 → ZMod 2} {U : Submodule (ZMod 2) (Fin 4 → ZMod 2)},
-      a ∈ U → b ∈ U → Submodule.span (ZMod 2) {a, b} ≤ U :=
-    fun ha hb => Submodule.span_le.mpr (Set.pair_subset ha hb)
-  let r3 {U : Submodule (ZMod 2) (Fin 4 → ZMod 2)} {a b c : Fin 4 → ZMod 2}
-      (ha : a ∈ U) (hb : b ∈ U) (hc : c ∈ U) : ∀ i : Fin 3, ![a, b, c] i ∈ U :=
-    fun i => by fin_cases i <;> assumption
-  have heq := finrank_iSup_of_table star4W rayStar4B rfl
-    (finrank_eq_of_pivot (b := ![(![1, 0, 1, 1] : Fin 4 → ZMod 2)])
-      (fun i => by fin_cases i; exact hv0) (sp1 (sp 0)) ![0] (by decide) (by decide))
-    (finrank_eq_of_pivot (b := ![(![1, 0, 0, 0] : Fin 4 → ZMod 2), ![0, 1, 0, 0]])
-      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![0, 1] (by decide) (by decide))
-    (finrank_eq_of_pivot (b := ![(![0, 0, 1, 0] : Fin 4 → ZMod 2), ![0, 0, 0, 1]])
-      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![2, 3] (by decide) (by decide))
-    (finrank_eq_of_pivot (b := ![(![1, 0, 1, 0] : Fin 4 → ZMod 2), ![0, 1, 0, 1]])
-      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![0, 1] (by decide) (by decide))
-    (finrank_eq_of_pivot
-      (b := ![(![1, 0, 1, 1] : Fin 4 → ZMod 2), ![1, 0, 0, 0], ![0, 1, 0, 0]])
-      (r3 (Submodule.mem_sup_left hv0) (Submodule.mem_sup_right hv1a)
-        (Submodule.mem_sup_right hv1b))
-      (sup_le (sp1 (sp 0)) (sp2 (sp 1) (sp 2))) ![2, 0, 1] (by decide) (by decide))
-    (finrank_eq_of_pivot
-      (b := ![(![1, 0, 1, 1] : Fin 4 → ZMod 2), ![0, 0, 1, 0], ![0, 0, 0, 1]])
-      (r3 (Submodule.mem_sup_left hv0) (Submodule.mem_sup_right hv2a)
-        (Submodule.mem_sup_right hv2b))
-      (sup_le (sp1 (sp 0)) (sp2 (sp 1) (sp 2))) ![0, 2, 3] (by decide) (by decide))
-    (finrank_eq_of_pivot
-      (b := ![(![0, 1, 0, 1] : Fin 4 → ZMod 2), ![1, 0, 1, 1], ![1, 0, 1, 0]])
-      (r3 (Submodule.mem_sup_right hv3b) (Submodule.mem_sup_left hv0)
-        (Submodule.mem_sup_right hv3a))
-      (sup_le (sp1 (sp 1)) (sp2 (sp 2) (sp 0))) ![1, 3, 0] (by decide) (by decide))
-    (finrank_eq_of_top_le htop12 le_rfl)
-    (finrank_eq_of_top_le htop13 le_rfl)
-    (finrank_eq_of_top_le htop23 le_rfl)
-    (finrank_eq_of_top_le htop12
-      (sup_le (le_sup_of_le_left le_sup_left) (le_sup_of_le_left le_sup_right)))
-    (finrank_eq_of_top_le htop23 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
-    (finrank_eq_of_top_le htop13 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
-    (finrank_eq_of_top_le htop12 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
-    (finrank_eq_of_top_le htop12 (sup_le (le_sup_of_le_left (le_sup_of_le_left le_sup_right))
-      (le_sup_of_le_left le_sup_right)))
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 4, star4W, rfl⟩
+  refine evalBool4_mem_of_gens star4G rayStar4B fun S => ?_
+  rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · simp [rayStar4B, bcount]
+  · exact finrank_iSup_eq_of_pivot star4G {0} ![(0, 0)] ![0] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {1} ![(1, 0), (1, 1)] ![0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {2} ![(2, 0), (2, 1)] ![2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {3} ![(3, 0), (3, 1)] ![0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {0, 1} ![(0, 0), (1, 0), (1, 1)] ![2, 0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {0, 2} ![(0, 0), (2, 0), (2, 1)] ![0, 2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {0, 3} ![(3, 1), (0, 0), (3, 0)] ![1, 3, 0] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {1, 2}
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {1, 3}
+      ![(3, 0), (3, 1), (1, 0), (1, 1)] ![2, 3, 0, 1] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {2, 3}
+      ![(3, 0), (3, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {1, 2, 3}
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {0, 2, 3}
+      ![(3, 0), (3, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {0, 1, 3}
+      ![(3, 0), (3, 1), (1, 0), (1, 1)] ![2, 3, 0, 1] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {0, 1, 2}
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G Finset.univ
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
 
-private def quad5W : Fin 4 → Submodule (ZMod 2) (Fin 5 → ZMod 2)
-  | ⟨0, _⟩ => Submodule.span (ZMod 2) {![1, 0, 0, 0, 0], ![0, 1, 0, 0, 0]}
-  | ⟨1, _⟩ => Submodule.span (ZMod 2) {![0, 0, 1, 0, 0], ![0, 0, 0, 1, 0]}
-  | ⟨2, _⟩ => Submodule.span (ZMod 2) {![0, 0, 0, 0, 1], ![1, 0, 1, 0, 0]}
-  | ⟨3, _⟩ => Submodule.span (ZMod 2) {![0, 1, 1, 0, 0], ![0, 0, 0, 1, 1]}
-
-private lemma quad5W_tops :
-    quad5W 0 ⊔ quad5W 1 ⊔ quad5W 2 = ⊤ ∧ quad5W 0 ⊔ quad5W 1 ⊔ quad5W 3 = ⊤ ∧
-    quad5W 0 ⊔ quad5W 2 ⊔ quad5W 3 = ⊤ ∧ quad5W 1 ⊔ quad5W 2 ⊔ quad5W 3 = ⊤ := by
-  have hv0a : (![1, 0, 0, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 0 := Submodule.subset_span (by simp)
-  have hv0b : (![0, 1, 0, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 0 := Submodule.subset_span (by simp)
-  have hv1a : (![0, 0, 1, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 1 := Submodule.subset_span (by simp)
-  have hv1b : (![0, 0, 0, 1, 0] : Fin 5 → ZMod 2) ∈ quad5W 1 := Submodule.subset_span (by simp)
-  have hv2a : (![0, 0, 0, 0, 1] : Fin 5 → ZMod 2) ∈ quad5W 2 := Submodule.subset_span (by simp)
-  have hv2b : (![1, 0, 1, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 2 := Submodule.subset_span (by simp)
-  have hv3a : (![0, 1, 1, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 3 := Submodule.subset_span (by simp)
-  have hv3b : (![0, 0, 0, 1, 1] : Fin 5 → ZMod 2) ∈ quad5W 3 := Submodule.subset_span (by simp)
-  refine ⟨top_unique fun v _ => ?_, top_unique fun v _ => ?_,
-    top_unique fun v _ => ?_, top_unique fun v _ => ?_⟩
-  · rw [show v = v 0 • ![1, 0, 0, 0, 0] + v 1 • ![0, 1, 0, 0, 0] + v 2 • ![0, 0, 1, 0, 0] +
-        v 3 • ![0, 0, 0, 1, 0] + v 4 • ![0, 0, 0, 0, 1] by ext j; fin_cases j <;> simp]
-    exact z2_add5_mem (Submodule.mem_sup_left (Submodule.mem_sup_left hv0a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_left hv0b))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv1a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv1b))
-      (Submodule.mem_sup_right hv2a) _ _ _ _ _
-  · rw [show v = v 0 • ![1, 0, 0, 0, 0] + v 1 • ![0, 1, 0, 0, 0] + v 2 • ![0, 0, 1, 0, 0] +
-        (v 3 + v 4) • ![0, 0, 0, 1, 0] + v 4 • ![0, 0, 0, 1, 1] by
-      ext j; fin_cases j <;> simp [add_assoc, CharTwo.add_self_eq_zero]]
-    exact z2_add5_mem (Submodule.mem_sup_left (Submodule.mem_sup_left hv0a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_left hv0b))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv1a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv1b))
-      (Submodule.mem_sup_right hv3b) _ _ _ _ _
-  · rw [show v = (v 0 + v 2) • ![1, 0, 0, 0, 0] + v 1 • ![0, 1, 0, 0, 0] +
-        (v 4 + v 3) • ![0, 0, 0, 0, 1] + v 2 • ![1, 0, 1, 0, 0] + v 3 • ![0, 0, 0, 1, 1] by
-      ext j; fin_cases j <;> simp [add_assoc, CharTwo.add_self_eq_zero]]
-    exact z2_add5_mem (Submodule.mem_sup_left (Submodule.mem_sup_left hv0a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_left hv0b))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv2a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv2b))
-      (Submodule.mem_sup_right hv3b) _ _ _ _ _
-  · rw [show v = (v 2 + v 1 + v 0) • ![0, 0, 1, 0, 0] + v 3 • ![0, 0, 0, 1, 0] +
-        v 4 • ![0, 0, 0, 0, 1] + v 0 • ![1, 0, 1, 0, 0] + v 1 • ![0, 1, 1, 0, 0] by
-      ext j; fin_cases j <;> simp [add_assoc, CharTwo.add_self_eq_zero]]
-    exact z2_add5_mem (Submodule.mem_sup_left (Submodule.mem_sup_left hv1a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_left hv1b))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv2a))
-      (Submodule.mem_sup_left (Submodule.mem_sup_right hv2b))
-      (Submodule.mem_sup_right hv3a) _ _ _ _ _
+private def quad5G : Fin 4 → Fin 2 → Fin 5 → ZMod 2
+  | 0 => ![![1, 0, 0, 0, 0], ![0, 1, 0, 0, 0]]
+  | 1 => ![![0, 0, 1, 0, 0], ![0, 0, 0, 1, 0]]
+  | 2 => ![![0, 0, 0, 0, 1], ![1, 0, 1, 0, 0]]
+  | 3 => ![![0, 1, 1, 0, 0], ![0, 0, 0, 1, 1]]
 
 private lemma rayQuad5_mem : evalBool4 rayQuad5B ∈ SubspaceRankCone 4 := by
-  have hv0a : (![1, 0, 0, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 0 := Submodule.subset_span (by simp)
-  have hv0b : (![0, 1, 0, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 0 := Submodule.subset_span (by simp)
-  have hv1a : (![0, 0, 1, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 1 := Submodule.subset_span (by simp)
-  have hv1b : (![0, 0, 0, 1, 0] : Fin 5 → ZMod 2) ∈ quad5W 1 := Submodule.subset_span (by simp)
-  have hv2a : (![0, 0, 0, 0, 1] : Fin 5 → ZMod 2) ∈ quad5W 2 := Submodule.subset_span (by simp)
-  have hv2b : (![1, 0, 1, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 2 := Submodule.subset_span (by simp)
-  have hv3a : (![0, 1, 1, 0, 0] : Fin 5 → ZMod 2) ∈ quad5W 3 := Submodule.subset_span (by simp)
-  have hv3b : (![0, 0, 0, 1, 1] : Fin 5 → ZMod 2) ∈ quad5W 3 := Submodule.subset_span (by simp)
-  obtain ⟨htop012, htop013, htop023, htop123⟩ := quad5W_tops
-  let sp : ∀ {n} {f : Fin n → Fin 5 → ZMod 2} (i : Fin n),
-      f i ∈ Submodule.span (ZMod 2) (Set.range f) := fun i => Submodule.subset_span ⟨i, rfl⟩
-  let sp2 : ∀ {a b : Fin 5 → ZMod 2} {U : Submodule (ZMod 2) (Fin 5 → ZMod 2)},
-      a ∈ U → b ∈ U → Submodule.span (ZMod 2) {a, b} ≤ U :=
-    fun ha hb => Submodule.span_le.mpr (Set.pair_subset ha hb)
-  have rk4 : ∀ {a b c d : Fin 5 → ZMod 2} {U V : Submodule (ZMod 2) (Fin 5 → ZMod 2)}
-      (j : Fin 4 → Fin 5),
-      a ∈ U ⊔ V → b ∈ U ⊔ V → c ∈ U ⊔ V → d ∈ U ⊔ V →
-      U ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c, d]) →
-      V ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c, d]) →
-      (∀ r, ![a, b, c, d] r (j r) ≠ 0) → (∀ r s, r < s → ![a, b, c, d] s (j r) = 0) →
-      Module.finrank (ZMod 2) ↥(U ⊔ V) = 4 := fun j ha hb hc hd hU hV hd' ht' =>
-    finrank_eq_of_pivot (fun i => by fin_cases i <;> assumption) (sup_le hU hV) j hd' ht'
-  have heq := finrank_iSup_of_table quad5W rayQuad5B rfl
-    (finrank_eq_of_pivot (b := ![(![1, 0, 0, 0, 0] : Fin 5 → ZMod 2), ![0, 1, 0, 0, 0]])
-      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![0, 1] (by decide) (by decide))
-    (finrank_eq_of_pivot (b := ![(![0, 0, 1, 0, 0] : Fin 5 → ZMod 2), ![0, 0, 0, 1, 0]])
-      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![2, 3] (by decide) (by decide))
-    (finrank_eq_of_pivot (b := ![(![0, 0, 0, 0, 1] : Fin 5 → ZMod 2), ![1, 0, 1, 0, 0]])
-      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![4, 0] (by decide) (by decide))
-    (finrank_eq_of_pivot (b := ![(![0, 1, 1, 0, 0] : Fin 5 → ZMod 2), ![0, 0, 0, 1, 1]])
-      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![1, 3] (by decide) (by decide))
-    (rk4 ![0, 1, 2, 3] (Submodule.mem_sup_left hv0a) (Submodule.mem_sup_left hv0b)
-      (Submodule.mem_sup_right hv1a) (Submodule.mem_sup_right hv1b)
-      (sp2 (sp 0) (sp 1)) (sp2 (sp 2) (sp 3)) (by decide) (by decide))
-    (rk4 ![1, 4, 2, 0] (Submodule.mem_sup_left hv0b) (Submodule.mem_sup_right hv2a)
-      (Submodule.mem_sup_right hv2b) (Submodule.mem_sup_left hv0a)
-      (sp2 (sp 3) (sp 0)) (sp2 (sp 1) (sp 2)) (by decide) (by decide))
-    (rk4 ![0, 3, 2, 1] (Submodule.mem_sup_left hv0a) (Submodule.mem_sup_right hv3b)
-      (Submodule.mem_sup_right hv3a) (Submodule.mem_sup_left hv0b)
-      (sp2 (sp 0) (sp 3)) (sp2 (sp 2) (sp 1)) (by decide) (by decide))
-    (rk4 ![3, 4, 0, 2] (Submodule.mem_sup_left hv1b) (Submodule.mem_sup_right hv2a)
-      (Submodule.mem_sup_right hv2b) (Submodule.mem_sup_left hv1a)
-      (sp2 (sp 3) (sp 0)) (sp2 (sp 1) (sp 2)) (by decide) (by decide))
-    (rk4 ![1, 2, 4, 3] (Submodule.mem_sup_right hv3a) (Submodule.mem_sup_left hv1a)
-      (Submodule.mem_sup_right hv3b) (Submodule.mem_sup_left hv1b)
-      (sp2 (sp 1) (sp 3)) (sp2 (sp 0) (sp 2)) (by decide) (by decide))
-    (rk4 ![0, 1, 3, 4] (Submodule.mem_sup_left hv2b) (Submodule.mem_sup_right hv3a)
-      (Submodule.mem_sup_right hv3b) (Submodule.mem_sup_left hv2a)
-      (sp2 (sp 3) (sp 0)) (sp2 (sp 1) (sp 2)) (by decide) (by decide))
-    (finrank_eq_of_top_le htop123 le_rfl) (finrank_eq_of_top_le htop023 le_rfl)
-    (finrank_eq_of_top_le htop013 le_rfl) (finrank_eq_of_top_le htop012 le_rfl)
-    (finrank_eq_of_top_le htop012 le_sup_left)
-  rw [← heq]
-  exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 5, quad5W, rfl⟩
+  refine evalBool4_mem_of_gens quad5G rayQuad5B fun S => ?_
+  rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · simp [rayQuad5B, bcount]
+  · exact finrank_iSup_eq_of_pivot quad5G {0} ![(0, 0), (0, 1)] ![0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {1} ![(1, 0), (1, 1)] ![2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {2} ![(2, 0), (2, 1)] ![4, 0] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {3} ![(3, 0), (3, 1)] ![1, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {0, 1}
+      ![(0, 0), (0, 1), (1, 0), (1, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {0, 2}
+      ![(0, 1), (2, 0), (2, 1), (0, 0)] ![1, 4, 2, 0] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {0, 3}
+      ![(0, 0), (3, 1), (3, 0), (0, 1)] ![0, 3, 2, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {1, 2}
+      ![(1, 1), (2, 0), (2, 1), (1, 0)] ![3, 4, 0, 2] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {1, 3}
+      ![(3, 0), (1, 0), (3, 1), (1, 1)] ![1, 2, 4, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {2, 3}
+      ![(2, 1), (3, 0), (3, 1), (2, 0)] ![0, 1, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {1, 2, 3}
+      ![(2, 1), (3, 0), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {0, 2, 3}
+      ![(0, 1), (2, 1), (0, 0), (3, 1), (2, 0)] ![1, 2, 0, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {0, 1, 3}
+      ![(0, 0), (0, 1), (1, 0), (3, 1), (1, 1)] ![0, 1, 2, 4, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {0, 1, 2}
+      ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G Finset.univ
+      ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
 
 end ExtremeRays
 
-/-! ### Section 2: Four-Variable $I$-Measure Coordinates and the 25 Extreme Rays -/
+/-! ### Section 2: Four-Variable $I$-Measure Coordinates and Explicit Extreme Rays -/
 
 section IMeasure4
 
@@ -584,6 +404,29 @@ private lemma muToVec_iAtom (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) :
   simp only [g, hss, huf, h0, sub_zero] at hsplit
   unfold muToVec
   linarith
+
+private lemma iAtom_perm (h : Finset (Fin 4) → ℝ) (σ : Equiv.Perm (Fin 4)) (A : Finset (Fin 4)) :
+    iAtom (fun S => h (S.image σ)) A = iAtom h (A.image σ) := by
+  unfold iAtom Cslib.BitString.subsetMobius
+  have himg_univ : (Finset.univ : Finset (Fin 4)).image σ = Finset.univ := by ext x; simp
+  have himg_sdiff (T : Finset (Fin 4)) :
+      (Finset.univ \ T).image σ = Finset.univ \ T.image σ := by
+    ext x
+    simp only [Finset.mem_image, Finset.mem_sdiff, Finset.mem_univ, true_and]
+    exact ⟨fun ⟨y, hy, hxy⟩ => fun ⟨z, hz, hxz⟩ => hy (σ.injective (hxy.trans hxz.symm) ▸ hz),
+      fun hx => ⟨σ.symm x, fun hy => hx ⟨σ.symm x, hy, by simp⟩, by simp⟩⟩
+  refine Finset.sum_nbij' (fun B => B.image σ) (fun B => B.image σ.symm)
+    (fun B hB => Finset.mem_powerset.mpr (Finset.image_subset_image (Finset.mem_powerset.mp hB)))
+    (fun B hB => Finset.mem_powerset.mpr fun x hx => ?_)
+    (fun B _ => by simp [Finset.image_image])
+    (fun B _ => by simp [Finset.image_image])
+    (fun B _ => by
+      dsimp only
+      rw [Finset.card_image_of_injective _ σ.injective,
+        Finset.card_image_of_injective _ σ.injective, himg_univ, himg_sdiff])
+  obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hx
+  obtain ⟨z, hz, hyz⟩ := Finset.mem_image.mp (Finset.mem_powerset.mp hB hy)
+  simpa [← hyz] using hz
 
 private structure IMeas4 where
   s0 : ℝ
@@ -655,43 +498,20 @@ private lemma IMeas4.ofVec_toVec (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) :
   · simp [IMeas4.toAtom, fin4Mask, iAtom, Cslib.BitString.subsetMobius]
   all_goals simp [IMeas4.toAtom, IMeas4.ofVec, fin4Mask]
 
-private lemma IMeas4.toVec_sub (a b : IMeas4) :
-    (⟨a.s0 - b.s0, a.s1 - b.s1, a.s2 - b.s2, a.s3 - b.s3,
-      a.p01 - b.p01, a.p02 - b.p02, a.p03 - b.p03, a.p12 - b.p12, a.p13 - b.p13, a.p23 - b.p23,
-      a.t0 - b.t0, a.t1 - b.t1, a.t2 - b.t2, a.t3 - b.t3, a.q - b.q⟩ : IMeas4).toVec =
-    fun S => a.toVec S - b.toVec S := by
-  funext S
-  unfold IMeas4.toVec muToVec
-  rw [← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun A _ => ?_
-  unfold IMeas4.toAtom
-  split <;> simp only [sub_zero]
+private def IMeas4.tAt (m : IMeas4) : Fin 4 → ℝ
+  | 0 => m.t0 | 1 => m.t1 | 2 => m.t2 | 3 => m.t3
 
-private lemma IMeas4.toVec_add_of_sub {a b : IMeas4} (hb : b.toVec ∈ SubspaceRankCone 4)
-    (hrem :
-      (⟨a.s0 - b.s0, a.s1 - b.s1, a.s2 - b.s2, a.s3 - b.s3,
-        a.p01 - b.p01, a.p02 - b.p02, a.p03 - b.p03, a.p12 - b.p12, a.p13 - b.p13, a.p23 - b.p23,
-        a.t0 - b.t0, a.t1 - b.t1, a.t2 - b.t2, a.t3 - b.t3, a.q - b.q⟩ : IMeas4).toVec ∈
-        SubspaceRankCone 4) :
-    a.toVec ∈ SubspaceRankCone 4 := by
-  have heq : a.toVec = b.toVec + (fun S => a.toVec S - b.toVec S) := by
-    funext S
-    simp
-  rw [heq]
-  rw [IMeas4.toVec_sub] at hrem
-  exact IsSubspaceRankCone.add hb hrem
+private def IMeas4.pAt (m : IMeas4) (i j : Fin 4) : ℝ := m.toAtom {i, j}
 
-private lemma IMeas4.toVec_smul (c : ℝ) (a : IMeas4) :
-    (⟨c * a.s0, c * a.s1, c * a.s2, c * a.s3,
-      c * a.p01, c * a.p02, c * a.p03, c * a.p12, c * a.p13, c * a.p23,
-      c * a.t0, c * a.t1, c * a.t2, c * a.t3, c * a.q⟩ : IMeas4).toVec =
-    c • a.toVec := by
-  funext S
-  unfold IMeas4.toVec muToVec
-  simp only [Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun A _ => ?_
-  unfold IMeas4.toAtom
-  split <;> simp only [mul_zero]
+private lemma IMeas4.pAt_symm (m : IMeas4) (i j : Fin 4) : m.pAt i j = m.pAt j i := by
+  simp only [IMeas4.pAt, Finset.pair_comm]
+
+private lemma IMeas4.ofVec_pAt (h : Finset (Fin 4) → ℝ) {i j : Fin 4} (hij : i ≠ j) :
+    (IMeas4.ofVec h).pAt i j = iAtom h {i, j} := by
+  wlog hlt : i < j generalizing i j
+  · rw [IMeas4.pAt_symm, Finset.pair_comm]
+    exact this hij.symm (lt_of_le_of_ne (not_lt.mp hlt) hij.symm)
+  fin_cases i <;> fin_cases j <;> simp_all [IMeas4.pAt, IMeas4.toAtom, IMeas4.ofVec, fin4Mask]
 
 private lemma imeas_toVec_expand (r : IMeas4) (S : Finset (Fin 4)) :
     r.toVec S =
@@ -971,6 +791,7 @@ private structure IMeas4Int where
   t2 : ℤ
   t3 : ℤ
   q : ℤ
+  deriving DecidableEq
 
 private def IMeas4Int.toR (a : IMeas4Int) : IMeas4 :=
   ⟨a.s0, a.s1, a.s2, a.s3, a.p01, a.p02, a.p03, a.p12, a.p13, a.p23, a.t0, a.t1, a.t2, a.t3, a.q⟩
@@ -1041,8 +862,6 @@ private def iuU24 : IMeas4Int := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, -2
 private def iuQuad5 : IMeas4Int := ⟨0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, -1⟩
 private def iuU23_0 : IMeas4Int := ⟨0, 0, 0, 0, 0, 0, 0, 1, 1, 1, -1, 0, 0, 0, 0⟩
 private def iuU23_1 : IMeas4Int := ⟨0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, -1, 0, 0, 0⟩
-private def iuU23_2 : IMeas4Int := ⟨0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, -1, 0, 0⟩
-private def iuU23_3 : IMeas4Int := ⟨0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, -1, 0⟩
 private def iuStar_0 : IMeas4Int := ⟨0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, -2⟩
 private def iuStar_1 : IMeas4Int := ⟨0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, -2⟩
 private def iuStar_2 : IMeas4Int := ⟨0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, -2⟩
@@ -1062,60 +881,47 @@ private def iuDup_12 : IMeas4Int := ⟨0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1,
 private def iuDup_13 : IMeas4Int := ⟨0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, -1⟩
 private def iuDup_23 : IMeas4Int := ⟨0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, -1⟩
 
-private structure ImRaysMem : Prop where
-  u34 : iuU34.toR.toVec ∈ SubspaceRankCone 4
-  u24 : iuU24.toR.toVec ∈ SubspaceRankCone 4
-  quad5 : iuQuad5.toR.toVec ∈ SubspaceRankCone 4
-  u23_0 : iuU23_0.toR.toVec ∈ SubspaceRankCone 4
-  u23_1 : iuU23_1.toR.toVec ∈ SubspaceRankCone 4
-  u23_2 : iuU23_2.toR.toVec ∈ SubspaceRankCone 4
-  u23_3 : iuU23_3.toR.toVec ∈ SubspaceRankCone 4
-  star0 : iuStar_0.toR.toVec ∈ SubspaceRankCone 4
-  star1 : iuStar_1.toR.toVec ∈ SubspaceRankCone 4
-  star2 : iuStar_2.toR.toVec ∈ SubspaceRankCone 4
-  star3 : iuStar_3.toR.toVec ∈ SubspaceRankCone 4
-  plane0 : iuPlane_0.toR.toVec ∈ SubspaceRankCone 4
-  plane1 : iuPlane_1.toR.toVec ∈ SubspaceRankCone 4
-  plane2 : iuPlane_2.toR.toVec ∈ SubspaceRankCone 4
-  plane3 : iuPlane_3.toR.toVec ∈ SubspaceRankCone 4
-  span0 : iuSpan_0.toR.toVec ∈ SubspaceRankCone 4
-  span1 : iuSpan_1.toR.toVec ∈ SubspaceRankCone 4
-  span2 : iuSpan_2.toR.toVec ∈ SubspaceRankCone 4
-  span3 : iuSpan_3.toR.toVec ∈ SubspaceRankCone 4
-  dup01 : iuDup_01.toR.toVec ∈ SubspaceRankCone 4
-  dup02 : iuDup_02.toR.toVec ∈ SubspaceRankCone 4
-  dup03 : iuDup_03.toR.toVec ∈ SubspaceRankCone 4
-  dup12 : iuDup_12.toR.toVec ∈ SubspaceRankCone 4
-  dup13 : iuDup_13.toR.toVec ∈ SubspaceRankCone 4
-  dup23 : iuDup_23.toR.toVec ∈ SubspaceRankCone 4
+private def stage2Rays : List IMeas4Int :=
+  [iuU24, iuStar_0, iuStar_1, iuStar_2, iuStar_3,
+   iuPlane_0, iuPlane_1, iuPlane_2, iuPlane_3, iuQuad5,
+   iuDup_01, iuDup_02, iuDup_03, iuDup_12, iuDup_13, iuDup_23,
+   iuSpan_0, iuSpan_1, iuSpan_2, iuSpan_3]
 
-private lemma imRays_mem : ImRaysMem where
-  u34 := rayIMeas_mem_bool iuU34 rayU34B rayU34_mem
-  u24 := rayIMeas_mem_bool iuU24 rayU24B rayU24_mem
-  quad5 := rayIMeas_mem_bool iuQuad5 rayQuad5B rayQuad5_mem
-  u23_0 := rayIMeas_mem_bool iuU23_0 rayU23B rayU23_mem
-  u23_1 := rayIMeas_perm_bool iuU23_1 (Equiv.swap 0 1) 1 0 2 3 rayU23B rayU23_mem
-  u23_2 := rayIMeas_perm_bool iuU23_2 (Equiv.swap 0 2) 2 1 0 3 rayU23B rayU23_mem
-  u23_3 := rayIMeas_perm_bool iuU23_3 (Equiv.swap 0 3) 3 1 2 0 rayU23B rayU23_mem
-  star0 := rayIMeas_mem_bool iuStar_0 rayStar4B rayStar4_mem
-  star1 := rayIMeas_perm_bool iuStar_1 (Equiv.swap 0 1) 1 0 2 3 rayStar4B rayStar4_mem
-  star2 := rayIMeas_perm_bool iuStar_2 (Equiv.swap 0 2) 2 1 0 3 rayStar4B rayStar4_mem
-  star3 := rayIMeas_perm_bool iuStar_3 (Equiv.swap 0 3) 3 1 2 0 rayStar4B rayStar4_mem
-  plane0 := rayIMeas_mem_bool iuPlane_0 rayPlaneB rayPlane_mem
-  plane1 := rayIMeas_perm_bool iuPlane_1 (Equiv.swap 0 1) 1 0 2 3 rayPlaneB rayPlane_mem
-  plane2 := rayIMeas_perm_bool iuPlane_2 (Equiv.swap 0 2) 2 1 0 3 rayPlaneB rayPlane_mem
-  plane3 := rayIMeas_perm_bool iuPlane_3 (Equiv.swap 0 3) 3 1 2 0 rayPlaneB rayPlane_mem
-  span0 := rayIMeas_mem_bool iuSpan_0 rayU23SpanB rayU23Span_mem
-  span1 := rayIMeas_perm_bool iuSpan_1 (Equiv.swap 0 1) 1 0 2 3 rayU23SpanB rayU23Span_mem
-  span2 := rayIMeas_perm_bool iuSpan_2 (Equiv.swap 0 2) 2 1 0 3 rayU23SpanB rayU23Span_mem
-  span3 := rayIMeas_perm_bool iuSpan_3 (Equiv.swap 0 3) 3 1 2 0 rayU23SpanB rayU23Span_mem
-  dup01 := rayIMeas_mem_bool iuDup_01 rayDupB rayDup_mem
-  dup02 := rayIMeas_perm_bool iuDup_02 (Equiv.swap 1 2) 0 2 1 3 rayDupB rayDup_mem
-  dup03 := rayIMeas_perm_bool iuDup_03 (Equiv.swap 1 3) 0 3 2 1 rayDupB rayDup_mem
-  dup12 := rayIMeas_perm_bool iuDup_12 (Equiv.swap 0 2) 2 1 0 3 rayDupB rayDup_mem
-  dup13 := rayIMeas_perm_bool iuDup_13 (Equiv.swap 0 3) 3 1 2 0 rayDupB rayDup_mem
-  dup23 :=
-    rayIMeas_perm_bool iuDup_23 ((Equiv.swap 0 2).trans (Equiv.swap 1 3)) 2 3 0 1 rayDupB rayDup_mem
+private lemma iuU34_mem : iuU34.toR.toVec ∈ SubspaceRankCone 4 :=
+  rayIMeas_mem_bool iuU34 rayU34B rayU34_mem
+
+private lemma iuU23_0_mem : iuU23_0.toR.toVec ∈ SubspaceRankCone 4 :=
+  rayIMeas_mem_bool iuU23_0 rayU23B rayU23_mem
+
+private lemma iuU23_1_mem : iuU23_1.toR.toVec ∈ SubspaceRankCone 4 :=
+  rayIMeas_perm_bool iuU23_1 (Equiv.swap 0 1) 1 0 2 3 rayU23B rayU23_mem
+
+private lemma stage2Rays_mem : ∀ a ∈ stage2Rays, a.toR.toVec ∈ SubspaceRankCone 4 := by
+  intro a ha
+  simp only [stage2Rays, List.mem_cons, List.not_mem_nil, or_false] at ha
+  rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact rayIMeas_mem_bool iuU24 rayU24B rayU24_mem
+  · exact rayIMeas_mem_bool iuStar_0 rayStar4B rayStar4_mem
+  · exact rayIMeas_perm_bool iuStar_1 (Equiv.swap 0 1) 1 0 2 3 rayStar4B rayStar4_mem
+  · exact rayIMeas_perm_bool iuStar_2 (Equiv.swap 0 2) 2 1 0 3 rayStar4B rayStar4_mem
+  · exact rayIMeas_perm_bool iuStar_3 (Equiv.swap 0 3) 3 1 2 0 rayStar4B rayStar4_mem
+  · exact rayIMeas_mem_bool iuPlane_0 rayPlaneB rayPlane_mem
+  · exact rayIMeas_perm_bool iuPlane_1 (Equiv.swap 0 1) 1 0 2 3 rayPlaneB rayPlane_mem
+  · exact rayIMeas_perm_bool iuPlane_2 (Equiv.swap 0 2) 2 1 0 3 rayPlaneB rayPlane_mem
+  · exact rayIMeas_perm_bool iuPlane_3 (Equiv.swap 0 3) 3 1 2 0 rayPlaneB rayPlane_mem
+  · exact rayIMeas_mem_bool iuQuad5 rayQuad5B rayQuad5_mem
+  · exact rayIMeas_mem_bool iuDup_01 rayDupB rayDup_mem
+  · exact rayIMeas_perm_bool iuDup_02 (Equiv.swap 1 2) 0 2 1 3 rayDupB rayDup_mem
+  · exact rayIMeas_perm_bool iuDup_03 (Equiv.swap 1 3) 0 3 2 1 rayDupB rayDup_mem
+  · exact rayIMeas_perm_bool iuDup_12 (Equiv.swap 0 2) 2 1 0 3 rayDupB rayDup_mem
+  · exact rayIMeas_perm_bool iuDup_13 (Equiv.swap 0 3) 3 1 2 0 rayDupB rayDup_mem
+  · exact rayIMeas_perm_bool iuDup_23 ((Equiv.swap 0 2).trans (Equiv.swap 1 3)) 2 3 0 1
+      rayDupB rayDup_mem
+  · exact rayIMeas_mem_bool iuSpan_0 rayU23SpanB rayU23Span_mem
+  · exact rayIMeas_perm_bool iuSpan_1 (Equiv.swap 0 1) 1 0 2 3 rayU23SpanB rayU23Span_mem
+  · exact rayIMeas_perm_bool iuSpan_2 (Equiv.swap 0 2) 2 1 0 3 rayU23SpanB rayU23Span_mem
+  · exact rayIMeas_perm_bool iuSpan_3 (Equiv.swap 0 3) 3 1 2 0 rayU23SpanB rayU23Span_mem
 
 private def peelStep (m r : IMeas4) (c : ℝ) : IMeas4 where
   s0 := m.s0 - c * r.s0
@@ -1134,15 +940,23 @@ private def peelStep (m r : IMeas4) (c : ℝ) : IMeas4 where
   t3 := m.t3 - c * r.t3
   q := m.q - c * r.q
 
+private lemma peelStep_toVec (m r : IMeas4) (c : ℝ) :
+    (peelStep m r c).toVec = fun S => m.toVec S - c * r.toVec S := by
+  funext S
+  unfold IMeas4.toVec muToVec
+  rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun A _ => ?_
+  unfold IMeas4.toAtom peelStep
+  split <;> ring
+
 private lemma peelStep_mem {m r : IMeas4} {c : ℝ} (hc : 0 ≤ c) (hr : r.toVec ∈ SubspaceRankCone 4)
     (hrem : (peelStep m r c).toVec ∈ SubspaceRankCone 4) : m.toVec ∈ SubspaceRankCone 4 := by
-  have hcr :
-      (⟨c * r.s0, c * r.s1, c * r.s2, c * r.s3, c * r.p01, c * r.p02, c * r.p03, c * r.p12,
-        c * r.p13, c * r.p23, c * r.t0, c * r.t1, c * r.t2, c * r.t3, c * r.q⟩ : IMeas4).toVec ∈
-        SubspaceRankCone 4 := by
-    rw [IMeas4.toVec_smul]
-    exact IsSubspaceRankCone.smul hc hr
-  exact IMeas4.toVec_add_of_sub hcr hrem
+  have heq : m.toVec = c • r.toVec + (peelStep m r c).toVec := by
+    funext S
+    rw [Pi.add_apply, Pi.smul_apply, smul_eq_mul, peelStep_toVec]
+    ring
+  rw [heq]
+  exact IsSubspaceRankCone.add (IsSubspaceRankCone.smul hc hr) hrem
 
 end IMeasure4
 
@@ -1150,621 +964,321 @@ end IMeasure4
 
 section Stage2
 
+private def stage2Coords (m : IMeas4) (k : Fin 17) : ℝ :=
+  match k.val with
+  | 0 => -m.q
+  | 1 => m.p01 | 2 => m.p02 | 3 => m.p03 | 4 => m.p12 | 5 => m.p13 | 6 => m.p23
+  | 7 => m.t0  | 8 => m.t1  | 9 => m.t2  | 10 => m.t3
+  | 11 => m.p01 + m.t2 + m.t3 + m.q
+  | 12 => m.p02 + m.t1 + m.t3 + m.q
+  | 13 => m.p03 + m.t1 + m.t2 + m.q
+  | 14 => m.p12 + m.t0 + m.t3 + m.q
+  | 15 => m.p13 + m.t0 + m.t2 + m.q
+  | _ => m.p23 + m.t0 + m.t1 + m.q
+
+private def stage2Coeffs (a : IMeas4Int) (k : Fin 17) : ℤ :=
+  match k.val with
+  | 0 => -a.q
+  | 1 => a.p01 | 2 => a.p02 | 3 => a.p03 | 4 => a.p12 | 5 => a.p13 | 6 => a.p23
+  | 7 => a.t0  | 8 => a.t1  | 9 => a.t2  | 10 => a.t3
+  | 11 => a.p01 + a.t2 + a.t3 + a.q
+  | 12 => a.p02 + a.t1 + a.t3 + a.q
+  | 13 => a.p03 + a.t1 + a.t2 + a.q
+  | 14 => a.p12 + a.t0 + a.t3 + a.q
+  | 15 => a.p13 + a.t0 + a.t2 + a.q
+  | _ => a.p23 + a.t0 + a.t1 + a.q
+
+private lemma stage2Coords_peelStep (m : IMeas4) (a : IMeas4Int) (c : ℝ) (k : Fin 17) :
+    stage2Coords (peelStep m a.toR c) k = stage2Coords m k - c * (stage2Coeffs a k : ℝ) := by
+  fin_cases k <;> dsimp [stage2Coords, stage2Coeffs, peelStep, IMeas4Int.toR] <;> push_cast <;> ring
+
 private structure Stage2Valid (m : IMeas4) : Prop where
   s0 : 0 ≤ m.s0
   s1 : 0 ≤ m.s1
   s2 : 0 ≤ m.s2
   s3 : 0 ≤ m.s3
-  p01 : 0 ≤ m.p01
-  p02 : 0 ≤ m.p02
-  p03 : 0 ≤ m.p03
-  p12 : 0 ≤ m.p12
-  p13 : 0 ≤ m.p13
-  p23 : 0 ≤ m.p23
-  t0 : 0 ≤ m.t0
-  t1 : 0 ≤ m.t1
-  t2 : 0 ≤ m.t2
-  t3 : 0 ≤ m.t3
-  q : m.q ≤ 0
-  i01 : 0 ≤ m.p01 + m.t2 + m.t3 + m.q
-  i02 : 0 ≤ m.p02 + m.t1 + m.t3 + m.q
-  i03 : 0 ≤ m.p03 + m.t1 + m.t2 + m.q
-  i12 : 0 ≤ m.p12 + m.t0 + m.t3 + m.q
-  i13 : 0 ≤ m.p13 + m.t0 + m.t2 + m.q
-  i23 : 0 ≤ m.p23 + m.t0 + m.t1 + m.q
+  coords : ∀ k : Fin 17, 0 ≤ stage2Coords m k
 
-private structure Stage2ZeroBounds (m : IMeas4) : Prop where
-  u24 : min (-m.q / 2) (min (min m.t0 m.t1) (min m.t2 m.t3)) = 0
-  s0 : min (-m.q / 2) (min (min m.t1 (min m.t2 m.t3)) (min m.p12 (min m.p13 m.p23))) = 0
-  s1 : min (-m.q / 2) (min (min m.t0 (min m.t2 m.t3)) (min m.p02 (min m.p03 m.p23))) = 0
-  s2 : min (-m.q / 2) (min (min m.t0 (min m.t1 m.t3)) (min m.p01 (min m.p03 m.p13))) = 0
-  s3 : min (-m.q / 2) (min (min m.t0 (min m.t1 m.t2)) (min m.p01 (min m.p02 m.p12))) = 0
-  p0 : min (-m.q) (min m.t0 (min m.p01 (min m.p02 m.p03))) = 0
-  p1 : min (-m.q) (min m.t1 (min m.p01 (min m.p12 m.p13))) = 0
-  p2 : min (-m.q) (min m.t2 (min m.p02 (min m.p12 m.p23))) = 0
-  p3 : min (-m.q) (min m.t3 (min m.p03 (min m.p13 m.p23))) = 0
-  q5 : min (-m.q) (min (min m.p01 (min m.p02 m.p03)) (min m.p12 (min m.p13 m.p23))) = 0
-  d01 : min (-m.q) (min m.p23 (min m.t2 (min m.t3 (m.p01 + m.t2 + m.t3 + m.q)))) = 0
-  d02 : min (-m.q) (min m.p13 (min m.t1 (min m.t3 (m.p02 + m.t1 + m.t3 + m.q)))) = 0
-  d03 : min (-m.q) (min m.p12 (min m.t1 (min m.t2 (m.p03 + m.t1 + m.t2 + m.q)))) = 0
-  d12 : min (-m.q) (min m.p03 (min m.t0 (min m.t3 (m.p12 + m.t0 + m.t3 + m.q)))) = 0
-  d13 : min (-m.q) (min m.p02 (min m.t0 (min m.t2 (m.p13 + m.t0 + m.t2 + m.q)))) = 0
-  d23 : min (-m.q) (min m.p01 (min m.t0 (min m.t1 (m.p23 + m.t0 + m.t1 + m.q)))) = 0
-  sp0 : min (-m.q) (min (min m.t1 (min m.t2 m.t3))
-    (min (m.p01 + m.t2 + m.t3 + m.q) (min (m.p02 + m.t1 + m.t3 + m.q)
-      (m.p03 + m.t1 + m.t2 + m.q)))) = 0
-  sp1 : min (-m.q) (min (min m.t0 (min m.t2 m.t3))
-    (min (m.p01 + m.t2 + m.t3 + m.q) (min (m.p12 + m.t0 + m.t3 + m.q)
-      (m.p13 + m.t0 + m.t2 + m.q)))) = 0
-  sp2 : min (-m.q) (min (min m.t0 (min m.t1 m.t3))
-    (min (m.p02 + m.t1 + m.t3 + m.q) (min (m.p12 + m.t0 + m.t3 + m.q)
-      (m.p23 + m.t0 + m.t1 + m.q)))) = 0
-  sp3 : min (-m.q) (min (min m.t0 (min m.t1 m.t2))
-    (min (m.p03 + m.t1 + m.t2 + m.q) (min (m.p13 + m.t0 + m.t2 + m.q)
-      (m.p23 + m.t0 + m.t1 + m.q)))) = 0
-
-private lemma stage2_h1zero_case (tb tc td : ℝ) {pa pb pc pd D : ℝ}
-    (htb : 0 < tb) (htc : 0 < tc) (hpa : 0 ≤ pa) (hpb : 0 ≤ pb) (hpc : 0 ≤ pc)
-    (h4 : D ≤ td) (h5 : D ≤ pd + tc)
-    (hSp : pa + tb + tc = D ∨ pb + tb + td = D ∨ pc + tc + td = D)
-    (hD1 : pd = 0 ∨ pb + tb + td = D) : False := by
-  have hb : D < pb + tb + td := by linarith
-  have hc : D < pc + tc + td := by linarith
-  have hpd : pd = 0 := by rcases hD1 with h | h <;> linarith
-  rcases hSp with h | h | h <;> linarith
-
-private lemma stage2_h1zero (tb tc td pab pac pad pbc pbd pcd D : ℝ)
-    (htb : 0 < tb) (htc : 0 < tc) (htd : 0 < td)
-    (hpab : 0 ≤ pab) (hpac : 0 ≤ pac) (hpad : 0 ≤ pad)
-    (h4 : D ≤ pbc + td) (h5 : D ≤ pbd + tc) (h6 : D ≤ pcd + tb)
-    (hS : pbc = 0 ∨ pbd = 0 ∨ pcd = 0)
-    (hSp : pab + tc + td = D ∨ pac + tb + td = D ∨ pad + tb + tc = D)
-    (hDac : pbd = 0 ∨ pac + tb + td = D)
-    (hDad : pbc = 0 ∨ pad + tb + tc = D) : False := by
-  rcases hS with rfl | rfl | rfl
-  · exact stage2_h1zero_case tb tc td htb htc hpad hpac hpab (by linarith) h5
-      (by
-        rcases hSp with h | h | h
-        · exact Or.inr (Or.inr h)
-        · exact Or.inr (Or.inl h)
-        · exact Or.inl h) hDac
-  · exact stage2_h1zero_case tb td tc htb htd hpac hpad hpab (by linarith) h4
-      (by
-        rcases hSp with h | h | h
-        · exact Or.inr (Or.inr (by linarith))
-        · exact Or.inl h
-        · exact Or.inr (Or.inl h)) hDad
-  · exact stage2_h1zero_case tc td tb htc htd hpab hpad hpac (by linarith) h4
-      (by
-        rcases hSp with h | h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inr (by linarith))
-        · exact Or.inr (Or.inl (by linarith)))
-      (by
-        rcases hDad with h | h
-        · exact Or.inl h
-        · exact Or.inr (by linarith))
-
-private lemma stage2_h2zero (tc td pab pac pad pbc pbd pcd D : ℝ)
-    (hDpos : 0 < D) (htc : 0 < tc) (hpab : 0 ≤ pab)
-    (h1 : D ≤ pcd) (h2 : D ≤ pac + td) (h3 : D ≤ pbc + td)
-    (h4 : D ≤ pad + tc) (h5 : D ≤ pbd + tc)
-    (hPc : pac = 0 ∨ pbc = 0 ∨ pcd = 0)
-    (hPd : pad = 0 ∨ pbd = 0 ∨ pcd = 0)
-    (hDab : pcd = 0 ∨ pab + tc + td = D) : False := by
-  have htdD : D ≤ td := by rcases hPc with h | h | h <;> linarith
-  have htcD : D ≤ tc := by rcases hPd with h | h | h <;> linarith
-  rcases hDab with h | h <;> linarith
-
-private lemma stage2_mzero {a b : ℝ} (h : min a b = 0) : a = 0 ∨ b = 0 := by
-  rcases le_total a b with hab | hba
-  · left
-    rwa [min_eq_left hab] at h
-  · right
-    rwa [min_eq_right hba] at h
-
-private lemma stage2_zP {q t a b c : ℝ} (hq : q < 0) (ht : 0 < t)
-    (h : min (-q) (min t (min a (min b c))) = 0) : a = 0 ∨ b = 0 ∨ c = 0 := by
-  rcases stage2_mzero h with h | h
-  · exact absurd h (neg_pos.mpr hq).ne'
-  · rcases stage2_mzero h with h | h
-    · exact absurd h ht.ne'
-    · rcases stage2_mzero h with h | h
-      · exact Or.inl h
-      · exact Or.inr (stage2_mzero h)
-
-private lemma stage2_zS {q t1 t2 t3 a b c : ℝ} (hq : q < 0)
-    (h : min (-q / 2) (min (min t1 (min t2 t3)) (min a (min b c))) = 0)
-    (h1 : 0 < t1) (h2 : 0 < t2) (h3 : 0 < t3) : a = 0 ∨ b = 0 ∨ c = 0 := by
-  rcases stage2_mzero h with h | h
-  · exact absurd h (half_pos (neg_pos.mpr hq)).ne'
-  · rcases stage2_mzero h with h | h
-    · rcases stage2_mzero h with h | h
-      · exact absurd h h1.ne'
-      · rcases stage2_mzero h with h | h
-        · exact absurd h h2.ne'
-        · exact absurd h h3.ne'
-    · rcases stage2_mzero h with h | h
-      · exact Or.inl h
-      · exact Or.inr (stage2_mzero h)
-
-private lemma stage2_zD' {q p p' t1 t2 : ℝ} (hq : q < 0)
-    (h : min (-q) (min p (min t1 (min t2 (p' + t1 + t2 + q)))) = 0)
-    (h1 : 0 < t1) (h2 : 0 < t2) : p = 0 ∨ p' + t1 + t2 = -q := by
-  rcases stage2_mzero h with h | h
-  · exact absurd h (neg_pos.mpr hq).ne'
-  · rcases stage2_mzero h with h | h
-    · exact Or.inl h
-    · rcases stage2_mzero h with h | h
-      · exact absurd h h1.ne'
-      · rcases stage2_mzero h with h | h
-        · exact absurd h h2.ne'
-        · exact Or.inr (eq_neg_of_add_eq_zero_left h)
-
-private lemma stage2_zSp' {q t1 t2 t3 i1 i2 i3 : ℝ} (hq : q < 0)
-    (h : min (-q) (min (min t1 (min t2 t3)) (min (i1 + q) (min (i2 + q) (i3 + q)))) = 0)
-    (h1 : 0 < t1) (h2 : 0 < t2) (h3 : 0 < t3) : i1 = -q ∨ i2 = -q ∨ i3 = -q := by
-  rcases stage2_mzero h with h | h
-  · exact absurd h (neg_pos.mpr hq).ne'
-  · rcases stage2_mzero h with h | h
-    · rcases stage2_mzero h with h | h
-      · exact absurd h h1.ne'
-      · rcases stage2_mzero h with h | h
-        · exact absurd h h2.ne'
-        · exact absurd h h3.ne'
-    · rcases stage2_mzero h with h | h
-      · exact Or.inl (eq_neg_of_add_eq_zero_left h)
-      · rcases stage2_mzero h with h | h
-        · exact Or.inr (Or.inl (eq_neg_of_add_eq_zero_left h))
-        · exact Or.inr (Or.inr (eq_neg_of_add_eq_zero_left h))
-
-private lemma neg_le_of_i3 {p ta tb q : ℝ} (hta : ta = 0) (h : 0 ≤ p + ta + tb + q) :
-    -q ≤ p + tb := by
-  rw [hta, add_zero] at h
-  exact neg_le_iff_add_nonneg.mpr h
-
-private lemma neg_le_of_i3' {p ta tb q : ℝ} (htb : tb = 0) (h : 0 ≤ p + ta + tb + q) :
-    -q ≤ p + ta := by
-  rw [htb, add_zero] at h
-  exact neg_le_iff_add_nonneg.mpr h
-
-private lemma neg_le_of_i2 {p ta tb q : ℝ} (hta : ta = 0) (htb : tb = 0)
-    (h : 0 ≤ p + ta + tb + q) : -q ≤ p := by
-  rw [hta, htb, add_zero, add_zero] at h
-  exact neg_le_iff_add_nonneg.mpr h
-
-private lemma swap3_zero {a b c : ℝ} (h : a = 0 ∨ b = 0 ∨ c = 0) : a = 0 ∨ c = 0 ∨ b = 0 := by
-  rcases h with h | h | h
-  · exact Or.inl h
-  · exact Or.inr (Or.inr h)
-  · exact Or.inr (Or.inl h)
-
-private lemma rot3_zero {a b c : ℝ} (h : a = 0 ∨ b = 0 ∨ c = 0) : b = 0 ∨ c = 0 ∨ a = 0 := by
-  rcases h with h | h | h
-  · exact Or.inr (Or.inr h)
-  · exact Or.inl h
-  · exact Or.inr (Or.inl h)
-
-private lemma stage2_zU24 {m : IMeas4} (hD : m.q < 0) (hz : Stage2ZeroBounds m) :
-    m.t0 = 0 ∨ m.t1 = 0 ∨ m.t2 = 0 ∨ m.t3 = 0 := by
-  rcases stage2_mzero hz.u24 with h | h
-  · exact absurd h (half_pos (neg_pos.mpr hD)).ne'
-  · rcases stage2_mzero h with h | h <;> rcases stage2_mzero h with h | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inl h))
-    · exact Or.inr (Or.inr (Or.inr h))
-
-private lemma min6_eq_zero {a b c d e f : ℝ}
-    (h : min (min a (min b c)) (min d (min e f)) = 0) :
-    a = 0 ∨ b = 0 ∨ c = 0 ∨ d = 0 ∨ e = 0 ∨ f = 0 := by
-  rcases stage2_mzero h with h | h <;> rcases stage2_mzero h with h | h
-  · exact Or.inl h
-  · rcases stage2_mzero h with h | h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inl h))
-  · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-  · rcases stage2_mzero h with h | h
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
-
-private lemma stage2_zQ5 {m : IMeas4} (hD : m.q < 0) (hz : Stage2ZeroBounds m) :
-    m.p01 = 0 ∨ m.p02 = 0 ∨ m.p03 = 0 ∨ m.p12 = 0 ∨ m.p13 = 0 ∨ m.p23 = 0 := by
-  rcases stage2_mzero hz.q5 with h | h
-  · exact absurd h (neg_pos.mpr hD).ne'
-  · exact min6_eq_zero h
-
-private lemma stage2_fail2 {q p ta tb : ℝ} (hD : q < 0) (hp : p = 0) (hta : ta = 0) (htb : tb = 0)
-    (hi : 0 ≤ p + ta + tb + q) : False :=
-  (neg_pos.mpr hD).not_ge (hp ▸ neg_le_of_i2 hta htb hi)
-
-private lemma stage2_contra_t0_zero {m : IMeas4} (hv : Stage2Valid m) (hD : m.q < 0)
-    (hz : Stage2ZeroBounds m) (e0 : m.t0 = 0) : False := by
-  have hDpos : 0 < -m.q := neg_pos.mpr hD
-  rcases eq_or_lt_of_le hv.t1 with e1 | g1 <;>
-    rcases eq_or_lt_of_le hv.t2 with e2 | g2 <;>
-    rcases eq_or_lt_of_le hv.t3 with e3 | g3
-  · rcases stage2_zQ5 hD hz with h | h | h | h | h | h
-    · exact stage2_fail2 hD h e2.symm e3.symm hv.i01
-    · exact stage2_fail2 hD h e1.symm e3.symm hv.i02
-    · exact stage2_fail2 hD h e1.symm e2.symm hv.i03
-    · exact stage2_fail2 hD h e0 e3.symm hv.i12
-    · exact stage2_fail2 hD h e0 e2.symm hv.i13
-    · exact stage2_fail2 hD h e0 e1.symm hv.i23
-  · rcases stage2_zP hD g3 hz.p3 with h | h | h
-    · exact stage2_fail2 hD h e1.symm e2.symm hv.i03
-    · exact stage2_fail2 hD h e0 e2.symm hv.i13
-    · exact stage2_fail2 hD h e0 e1.symm hv.i23
-  · rcases stage2_zP hD g2 hz.p2 with h | h | h
-    · exact stage2_fail2 hD h e1.symm e3.symm hv.i02
-    · exact stage2_fail2 hD h e0 e3.symm hv.i12
-    · exact stage2_fail2 hD h e0 e1.symm hv.i23
-  · exact stage2_h2zero m.t2 m.t3 m.p01 m.p02 m.p03 m.p12 m.p13 m.p23 (-m.q) hDpos g2 hv.p01
-      (neg_le_of_i2 e0 e1.symm hv.i23) (neg_le_of_i3 e1.symm hv.i02) (neg_le_of_i3 e0 hv.i12)
-      (neg_le_of_i3 e1.symm hv.i03) (neg_le_of_i3 e0 hv.i13) (stage2_zP hD g2 hz.p2)
-      (stage2_zP hD g3 hz.p3) (stage2_zD' hD hz.d01 g2 g3)
-  · rcases stage2_zP hD g1 hz.p1 with h | h | h
-    · exact stage2_fail2 hD h e2.symm e3.symm hv.i01
-    · exact stage2_fail2 hD h e0 e3.symm hv.i12
-    · exact stage2_fail2 hD h e0 e2.symm hv.i13
-  · exact stage2_h2zero m.t1 m.t3 m.p02 m.p01 m.p03 m.p12 m.p23 m.p13 (-m.q) hDpos g1 hv.p02
-      (neg_le_of_i2 e0 e2.symm hv.i13) (neg_le_of_i3 e2.symm hv.i01) (neg_le_of_i3 e0 hv.i12)
-      (neg_le_of_i3' e2.symm hv.i03) (neg_le_of_i3 e0 hv.i23) (stage2_zP hD g1 hz.p1)
-      (swap3_zero (stage2_zP hD g3 hz.p3)) (stage2_zD' hD hz.d02 g1 g3)
-  · exact stage2_h2zero m.t1 m.t2 m.p03 m.p01 m.p02 m.p13 m.p23 m.p12 (-m.q) hDpos g1 hv.p03
-      (neg_le_of_i2 e0 e3.symm hv.i12) (neg_le_of_i3' e3.symm hv.i01) (neg_le_of_i3 e0 hv.i13)
-      (neg_le_of_i3' e3.symm hv.i02) (neg_le_of_i3 e0 hv.i23) (swap3_zero (stage2_zP hD g1 hz.p1))
-      (swap3_zero (stage2_zP hD g2 hz.p2)) (stage2_zD' hD hz.d03 g1 g2)
-  · exact stage2_h1zero m.t1 m.t2 m.t3 m.p01 m.p02 m.p03 m.p12 m.p13 m.p23 (-m.q) g1 g2 g3
-      hv.p01 hv.p02 hv.p03 (neg_le_of_i3 e0 hv.i12) (neg_le_of_i3 e0 hv.i13)
-      (neg_le_of_i3 e0 hv.i23) (stage2_zS hD hz.s0 g1 g2 g3) (stage2_zSp' hD hz.sp0 g1 g2 g3)
-      (stage2_zD' hD hz.d02 g1 g3) (stage2_zD' hD hz.d03 g1 g2)
-
-private lemma stage2_contra_t0_pos {m : IMeas4} (hv : Stage2Valid m) (hD : m.q < 0)
-    (hz : Stage2ZeroBounds m) (g0 : 0 < m.t0) : False := by
-  have hDpos : 0 < -m.q := neg_pos.mpr hD
-  rcases eq_or_lt_of_le hv.t1 with e1 | g1 <;>
-    rcases eq_or_lt_of_le hv.t2 with e2 | g2 <;>
-    rcases eq_or_lt_of_le hv.t3 with e3 | g3
-  · rcases stage2_zP hD g0 hz.p0 with h | h | h
-    · exact stage2_fail2 hD h e2.symm e3.symm hv.i01
-    · exact stage2_fail2 hD h e1.symm e3.symm hv.i02
-    · exact stage2_fail2 hD h e1.symm e2.symm hv.i03
-  · exact stage2_h2zero m.t0 m.t3 m.p12 m.p01 m.p13 m.p02 m.p23 m.p03 (-m.q) hDpos g0 hv.p12
-      (neg_le_of_i2 e1.symm e2.symm hv.i03) (neg_le_of_i3 e2.symm hv.i01)
-      (neg_le_of_i3 e1.symm hv.i02) (neg_le_of_i3' e2.symm hv.i13)
-      (neg_le_of_i3' e1.symm hv.i23) (stage2_zP hD g0 hz.p0)
-      (rot3_zero (stage2_zP hD g3 hz.p3)) (stage2_zD' hD hz.d12 g0 g3)
-  · exact stage2_h2zero m.t0 m.t2 m.p13 m.p01 m.p12 m.p03 m.p23 m.p02 (-m.q) hDpos g0 hv.p13
-      (neg_le_of_i2 e1.symm e3.symm hv.i02) (neg_le_of_i3' e3.symm hv.i01)
-      (neg_le_of_i3 e1.symm hv.i03) (neg_le_of_i3' e3.symm hv.i12)
-      (neg_le_of_i3' e1.symm hv.i23) (swap3_zero (stage2_zP hD g0 hz.p0))
-      (rot3_zero (stage2_zP hD g2 hz.p2)) (stage2_zD' hD hz.d13 g0 g2)
-  · exact stage2_h1zero m.t0 m.t2 m.t3 m.p01 m.p12 m.p13 m.p02 m.p03 m.p23 (-m.q) g0 g2 g3
-      hv.p01 hv.p12 hv.p13 (neg_le_of_i3 e1.symm hv.i02) (neg_le_of_i3 e1.symm hv.i03)
-      (neg_le_of_i3' e1.symm hv.i23) (stage2_zS hD hz.s1 g0 g2 g3) (stage2_zSp' hD hz.sp1 g0 g2 g3)
-      (stage2_zD' hD hz.d12 g0 g3) (stage2_zD' hD hz.d13 g0 g2)
-  · exact stage2_h2zero m.t0 m.t1 m.p23 m.p02 m.p12 m.p03 m.p13 m.p01 (-m.q) hDpos g0 hv.p23
-      (neg_le_of_i2 e2.symm e3.symm hv.i01) (neg_le_of_i3' e3.symm hv.i02)
-      (neg_le_of_i3' e2.symm hv.i03) (neg_le_of_i3' e3.symm hv.i12)
-      (neg_le_of_i3' e2.symm hv.i13) (rot3_zero (stage2_zP hD g0 hz.p0))
-      (rot3_zero (stage2_zP hD g1 hz.p1)) (stage2_zD' hD hz.d23 g0 g1)
-  · exact stage2_h1zero m.t0 m.t1 m.t3 m.p02 m.p12 m.p23 m.p01 m.p03 m.p13 (-m.q) g0 g1 g3
-      hv.p02 hv.p12 hv.p23 (neg_le_of_i3 e2.symm hv.i01) (neg_le_of_i3' e2.symm hv.i03)
-      (neg_le_of_i3' e2.symm hv.i13) (stage2_zS hD hz.s2 g0 g1 g3) (stage2_zSp' hD hz.sp2 g0 g1 g3)
-      (stage2_zD' hD hz.d12 g0 g3) (stage2_zD' hD hz.d23 g0 g1)
-  · exact stage2_h1zero m.t0 m.t1 m.t2 m.p03 m.p13 m.p23 m.p01 m.p02 m.p12 (-m.q) g0 g1 g2
-      hv.p03 hv.p13 hv.p23 (neg_le_of_i3' e3.symm hv.i01) (neg_le_of_i3' e3.symm hv.i02)
-      (neg_le_of_i3' e3.symm hv.i12) (stage2_zS hD hz.s3 g0 g1 g2) (stage2_zSp' hD hz.sp3 g0 g1 g2)
-      (stage2_zD' hD hz.d13 g0 g2) (stage2_zD' hD hz.d23 g0 g1)
-  · rcases stage2_zU24 hD hz with h | h | h | h
-    · exact absurd h g0.ne'
-    · exact absurd h g1.ne'
-    · exact absurd h g2.ne'
-    · exact absurd h g3.ne'
-
-private lemma stage2_contradiction_of_all_zero {m : IMeas4} (hv : Stage2Valid m) (hD : m.q < 0)
-    (hz : Stage2ZeroBounds m) : False := by
-  rcases eq_or_lt_of_le hv.t0 with e0 | g0
-  · exact stage2_contra_t0_zero hv hD hz e0.symm
-  · exact stage2_contra_t0_pos hv hD hz g0
-
-private structure Stage2Le (m' m : IMeas4) : Prop where
-  q : -m'.q ≤ -m.q
-  p01 : m'.p01 ≤ m.p01
-  p02 : m'.p02 ≤ m.p02
-  p03 : m'.p03 ≤ m.p03
-  p12 : m'.p12 ≤ m.p12
-  p13 : m'.p13 ≤ m.p13
-  p23 : m'.p23 ≤ m.p23
-  t0 : m'.t0 ≤ m.t0
-  t1 : m'.t1 ≤ m.t1
-  t2 : m'.t2 ≤ m.t2
-  t3 : m'.t3 ≤ m.t3
-  i01 : m'.p01 + m'.t2 + m'.t3 + m'.q ≤ m.p01 + m.t2 + m.t3 + m.q
-  i02 : m'.p02 + m'.t1 + m'.t3 + m'.q ≤ m.p02 + m.t1 + m.t3 + m.q
-  i03 : m'.p03 + m'.t1 + m'.t2 + m'.q ≤ m.p03 + m.t1 + m.t2 + m.q
-  i12 : m'.p12 + m'.t0 + m'.t3 + m'.q ≤ m.p12 + m.t0 + m.t3 + m.q
-  i13 : m'.p13 + m'.t0 + m'.t2 + m'.q ≤ m.p13 + m.t0 + m.t2 + m.q
-  i23 : m'.p23 + m'.t0 + m'.t1 + m'.q ≤ m.p23 + m.t0 + m.t1 + m.q
-
-private lemma Stage2Le.trans {a b c : IMeas4} (h1 : Stage2Le a b) (h2 : Stage2Le b c) :
-    Stage2Le a c where
-  q := h1.q.trans h2.q
-  p01 := h1.p01.trans h2.p01
-  p02 := h1.p02.trans h2.p02
-  p03 := h1.p03.trans h2.p03
-  p12 := h1.p12.trans h2.p12
-  p13 := h1.p13.trans h2.p13
-  p23 := h1.p23.trans h2.p23
-  t0 := h1.t0.trans h2.t0
-  t1 := h1.t1.trans h2.t1
-  t2 := h1.t2.trans h2.t2
-  t3 := h1.t3.trans h2.t3
-  i01 := h1.i01.trans h2.i01
-  i02 := h1.i02.trans h2.i02
-  i03 := h1.i03.trans h2.i03
-  i12 := h1.i12.trans h2.i12
-  i13 := h1.i13.trans h2.i13
-  i23 := h1.i23.trans h2.i23
-
-private lemma sub_add4_mul (x1 x2 x3 x4 y1 y2 y3 y4 c : ℝ) :
-    (x1 - c * y1) + (x2 - c * y2) + (x3 - c * y3) + (x4 - c * y4) =
-      (x1 + x2 + x3 + x4) - c * (y1 + y2 + y3 + y4) := by ring
-
-private def IMeas4Int.isRaySpec (a : IMeas4Int) : Bool :=
+private def IMeas4Int.isStage2Ray (a : IMeas4Int) : Bool :=
   a.s0 == 0 && a.s1 == 0 && a.s2 == 0 && a.s3 == 0 &&
-  (0 ≤ a.p01 && a.p01 ≤ 1) && (0 ≤ a.p02 && a.p02 ≤ 1) && (0 ≤ a.p03 && a.p03 ≤ 1) &&
-  (0 ≤ a.p12 && a.p12 ≤ 1) && (0 ≤ a.p13 && a.p13 ≤ 1) && (0 ≤ a.p23 && a.p23 ≤ 1) &&
-  (0 ≤ a.t0 && a.t0 ≤ 1) && (0 ≤ a.t1 && a.t1 ≤ 1) && (0 ≤ a.t2 && a.t2 ≤ 1) &&
-  (0 ≤ a.t3 && a.t3 ≤ 1) && a.q ≤ 0 &&
-  (0 ≤ a.p01 + a.t2 + a.t3 + a.q && a.p01 + a.t2 + a.t3 + a.q ≤ 1) &&
-  (0 ≤ a.p02 + a.t1 + a.t3 + a.q && a.p02 + a.t1 + a.t3 + a.q ≤ 1) &&
-  (0 ≤ a.p03 + a.t1 + a.t2 + a.q && a.p03 + a.t1 + a.t2 + a.q ≤ 1) &&
-  (0 ≤ a.p12 + a.t0 + a.t3 + a.q && a.p12 + a.t0 + a.t3 + a.q ≤ 1) &&
-  (0 ≤ a.p13 + a.t0 + a.t2 + a.q && a.p13 + a.t0 + a.t2 + a.q ≤ 1) &&
-  (0 ≤ a.p23 + a.t0 + a.t1 + a.q && a.p23 + a.t0 + a.t1 + a.q ≤ 1)
+  decide (0 < stage2Coeffs a 0) && (List.finRange 17).all (fun k => decide (0 ≤ stage2Coeffs a k))
 
-private structure Stage2RayBound (x : IMeas4) (a : IMeas4Int) (c : ℝ) : Prop where
-  q : c * (-(a.q : ℝ)) ≤ -x.q
-  p01 : (if a.p01 ≤ 0 then True else c ≤ x.p01) := by trivial
-  p02 : (if a.p02 ≤ 0 then True else c ≤ x.p02) := by trivial
-  p03 : (if a.p03 ≤ 0 then True else c ≤ x.p03) := by trivial
-  p12 : (if a.p12 ≤ 0 then True else c ≤ x.p12) := by trivial
-  p13 : (if a.p13 ≤ 0 then True else c ≤ x.p13) := by trivial
-  p23 : (if a.p23 ≤ 0 then True else c ≤ x.p23) := by trivial
-  t0 : (if a.t0 ≤ 0 then True else c ≤ x.t0) := by trivial
-  t1 : (if a.t1 ≤ 0 then True else c ≤ x.t1) := by trivial
-  t2 : (if a.t2 ≤ 0 then True else c ≤ x.t2) := by trivial
-  t3 : (if a.t3 ≤ 0 then True else c ≤ x.t3) := by trivial
-  i01 : (if a.p01 + a.t2 + a.t3 + a.q ≤ 0 then True else c ≤ x.p01 + x.t2 + x.t3 + x.q) := by
-    trivial
-  i02 : (if a.p02 + a.t1 + a.t3 + a.q ≤ 0 then True else c ≤ x.p02 + x.t1 + x.t3 + x.q) := by
-    trivial
-  i03 : (if a.p03 + a.t1 + a.t2 + a.q ≤ 0 then True else c ≤ x.p03 + x.t1 + x.t2 + x.q) := by
-    trivial
-  i12 : (if a.p12 + a.t0 + a.t3 + a.q ≤ 0 then True else c ≤ x.p12 + x.t0 + x.t3 + x.q) := by
-    trivial
-  i13 : (if a.p13 + a.t0 + a.t2 + a.q ≤ 0 then True else c ≤ x.p13 + x.t0 + x.t2 + x.q) := by
-    trivial
-  i23 : (if a.p23 + a.t0 + a.t1 + a.q ≤ 0 then True else c ≤ x.p23 + x.t0 + x.t1 + x.q) := by
-    trivial
+private lemma stage2_greedy_step {m : IMeas4} (hm : Stage2Valid m) {a : IMeas4Int}
+    (hr : a.toR.toVec ∈ SubspaceRankCone 4) (hspec : a.isStage2Ray = true) :
+    ∃ m' : IMeas4, Stage2Valid m' ∧ (∀ k, stage2Coords m' k ≤ stage2Coords m k) ∧
+      (∃ k : Fin 17, 0 < stage2Coeffs a k ∧ stage2Coords m' k = 0) ∧
+      (m'.toVec ∈ SubspaceRankCone 4 → m.toVec ∈ SubspaceRankCone 4) := by
+  simp only [IMeas4Int.isStage2Ray, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
+    List.all_eq_true, List.mem_finRange, forall_true_left] at hspec
+  obtain ⟨⟨⟨⟨⟨hs0, hs1⟩, hs2⟩, hs3⟩, h0⟩, hnn⟩ := hspec
+  let supp : Finset (Fin 17) := Finset.univ.filter fun k => 0 < stage2Coeffs a k
+  have hne : supp.Nonempty := ⟨0, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0⟩⟩
+  let f : Fin 17 → ℝ := fun k => stage2Coords m k / (stage2Coeffs a k : ℝ)
+  let c : ℝ := supp.inf' hne f
+  have hc : 0 ≤ c := (Finset.le_inf'_iff _ _).mpr fun k hk =>
+    div_nonneg (hm.coords k) (by exact_mod_cast (Finset.mem_filter.mp hk).2.le)
+  refine ⟨peelStep m a.toR c, ⟨by simp [peelStep, IMeas4Int.toR, hs0, hm.s0],
+      by simp [peelStep, IMeas4Int.toR, hs1, hm.s1],
+      by simp [peelStep, IMeas4Int.toR, hs2, hm.s2],
+      by simp [peelStep, IMeas4Int.toR, hs3, hm.s3], fun k => ?_⟩,
+    fun k => by
+      rw [stage2Coords_peelStep]
+      exact sub_le_self _ (mul_nonneg hc (by exact_mod_cast hnn k)),
+    ?_, peelStep_mem hc hr⟩
+  · rw [stage2Coords_peelStep]
+    rcases eq_or_lt_of_le (hnn k) with hk0 | hkpos
+    · rw [← hk0]
+      simp [hm.coords k]
+    · have hle : c ≤ f k := Finset.inf'_le f (Finset.mem_filter.mpr ⟨Finset.mem_univ k, hkpos⟩)
+      exact sub_nonneg.mpr ((le_div_iff₀ (by exact_mod_cast hkpos)).mp hle)
+  · obtain ⟨k, hk, hck⟩ := Finset.exists_mem_eq_inf' hne f
+    have hkpos : 0 < stage2Coeffs a k := (Finset.mem_filter.mp hk).2
+    refine ⟨k, hkpos, ?_⟩
+    rw [stage2Coords_peelStep]
+    dsimp only [c]
+    rw [hck, div_mul_cancel₀ _ (by exact_mod_cast hkpos.ne'), sub_self]
 
-private lemma bnd_need {k : ℤ} {c x : ℝ} (hc : 0 ≤ c) (hx : 0 ≤ x)
-    (hk1 : k ≤ 1) (h : if k ≤ 0 then True else c ≤ x) : c * (k : ℝ) ≤ x := by
-  by_cases h0 : k ≤ 0
-  · exact (mul_nonpos_of_nonneg_of_nonpos hc (Int.cast_nonpos.mpr h0)).trans hx
-  · simp only [h0, ↓reduceIte] at h
-    exact (mul_le_of_le_one_right hc (by exact_mod_cast hk1)).trans h
+private lemma stage2_peel_list (rs : List IMeas4Int)
+    (hmem : ∀ a ∈ rs, a.toR.toVec ∈ SubspaceRankCone 4)
+    (hspec : ∀ a ∈ rs, a.isStage2Ray = true)
+    {m : IMeas4} (hm : Stage2Valid m) :
+    ∃ m' : IMeas4, Stage2Valid m' ∧ (∀ k, stage2Coords m' k ≤ stage2Coords m k) ∧
+      (∀ a ∈ rs, ∃ k : Fin 17, 0 < stage2Coeffs a k ∧ stage2Coords m' k = 0) ∧
+      (m'.toVec ∈ SubspaceRankCone 4 → m.toVec ∈ SubspaceRankCone 4) := by
+  induction rs generalizing m with
+  | nil => exact ⟨m, hm, fun _ => le_rfl, fun _ h => (List.not_mem_nil h).elim, id⟩
+  | cons a rest ih =>
+    obtain ⟨m1, hm1, hle1, ⟨k0, hk0, hzk0⟩, hw1⟩ := stage2_greedy_step hm
+      (hmem a (by simp)) (hspec a (by simp))
+    obtain ⟨m', hm', hle', hzero', hw'⟩ := ih
+      (fun b hb => hmem b (by simp [hb])) (fun b hb => hspec b (by simp [hb])) hm1
+    refine ⟨m', hm', fun k => (hle' k).trans (hle1 k), fun b hb => ?_, fun h => hw1 (hw' h)⟩
+    rcases List.mem_cons.mp hb with rfl | hb'
+    · exact ⟨k0, hk0, le_antisymm ((hle' k0).trans_eq hzk0) (hm'.coords k0)⟩
+    · exact hzero' b hb'
 
-private lemma q1_bnd {a : IMeas4Int} {c x : ℝ} (ha : a.q = -1) (h : c ≤ x) :
-    c * (-(a.q : ℝ)) ≤ x := by
-  rw [ha, Int.cast_neg, Int.cast_one, neg_neg, mul_one]
-  exact h
+private def triIdx : Fin 4 → Fin 17
+  | 0 => 7 | 1 => 8 | 2 => 9 | 3 => 10
 
-private lemma q2_bnd {a : IMeas4Int} {c x : ℝ} (ha : a.q = -2) (h : c ≤ x / 2) :
-    c * (-(a.q : ℝ)) ≤ x := by
-  rw [ha, Int.cast_neg, Int.cast_ofNat, neg_neg]
-  exact (le_div_iff₀ zero_lt_two).mp h
+private def pairIdx (i j : Fin 4) : Fin 17 :=
+  match fin4Mask {i, j} with
+  | 3 => 1 | 5 => 2 | 9 => 3 | 6 => 4 | 10 => 5 | _ => 6
 
-private lemma q1b {a : IMeas4Int} {x y : ℝ} (ha : a.q = -1 := by rfl) :
-    min x y * (-(a.q : ℝ)) ≤ x := q1_bnd ha (min_le_left _ _)
+private def ingIdx (i j : Fin 4) : Fin 17 :=
+  match fin4Mask {i, j} with
+  | 3 => 11 | 5 => 12 | 9 => 13 | 6 => 14 | 10 => 15 | _ => 16
 
-private lemma q2b {a : IMeas4Int} {x y : ℝ} (ha : a.q = -2 := by rfl) :
-    min (x / 2) y * (-(a.q : ℝ)) ≤ x := q2_bnd ha (min_le_left _ _)
+private def planeRay : Fin 4 → IMeas4Int
+  | 0 => iuPlane_0 | 1 => iuPlane_1 | 2 => iuPlane_2 | 3 => iuPlane_3
 
-private lemma div2_le {a b : ℝ} (h : a ≤ b) : a / 2 ≤ b / 2 :=
-  div_le_div_of_nonneg_right h zero_le_two
+private def starRay : Fin 4 → IMeas4Int
+  | 0 => iuStar_0 | 1 => iuStar_1 | 2 => iuStar_2 | 3 => iuStar_3
 
-private lemma stage2_step_valid {x : IMeas4} (hx : Stage2Valid x) {a : IMeas4Int} {c : ℝ}
-    (hc : 0 ≤ c) (hb : Stage2RayBound x a c) (hspec : a.isRaySpec = true) :
-    Stage2Valid (peelStep x a.toR c) := by
-  simp only [IMeas4Int.isRaySpec, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hspec
-  rcases hspec with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hs0, hs1⟩, hs2⟩, hs3⟩, hp01⟩, hp02⟩, hp03⟩, hp12⟩,
-    hp13⟩, hp23⟩, ht0⟩, ht1⟩, ht2⟩, ht3⟩, _⟩, hi01⟩, hi02⟩, hi03⟩, hi12⟩, hi13⟩, hi23⟩
-  have hq' : -(x.q - c * a.toR.q) = -x.q - c * (-a.toR.q) := by ring
-  exact
-    { s0 := by simp [peelStep, IMeas4Int.toR, hs0, hx.s0]
-      s1 := by simp [peelStep, IMeas4Int.toR, hs1, hx.s1]
-      s2 := by simp [peelStep, IMeas4Int.toR, hs2, hx.s2]
-      s3 := by simp [peelStep, IMeas4Int.toR, hs3, hx.s3]
-      p01 := sub_nonneg.mpr (bnd_need hc hx.p01 hp01.2 hb.p01)
-      p02 := sub_nonneg.mpr (bnd_need hc hx.p02 hp02.2 hb.p02)
-      p03 := sub_nonneg.mpr (bnd_need hc hx.p03 hp03.2 hb.p03)
-      p12 := sub_nonneg.mpr (bnd_need hc hx.p12 hp12.2 hb.p12)
-      p13 := sub_nonneg.mpr (bnd_need hc hx.p13 hp13.2 hb.p13)
-      p23 := sub_nonneg.mpr (bnd_need hc hx.p23 hp23.2 hb.p23)
-      t0 := sub_nonneg.mpr (bnd_need hc hx.t0 ht0.2 hb.t0)
-      t1 := sub_nonneg.mpr (bnd_need hc hx.t1 ht1.2 hb.t1)
-      t2 := sub_nonneg.mpr (bnd_need hc hx.t2 ht2.2 hb.t2)
-      t3 := sub_nonneg.mpr (bnd_need hc hx.t3 ht3.2 hb.t3)
-      q := neg_nonneg.mp (hq' ▸ sub_nonneg.mpr hb.q)
-      i01 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_nonneg.mpr (by exact_mod_cast bnd_need hc hx.i01 hi01.2 hb.i01)
-      i02 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_nonneg.mpr (by exact_mod_cast bnd_need hc hx.i02 hi02.2 hb.i02)
-      i03 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_nonneg.mpr (by exact_mod_cast bnd_need hc hx.i03 hi03.2 hb.i03)
-      i12 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_nonneg.mpr (by exact_mod_cast bnd_need hc hx.i12 hi12.2 hb.i12)
-      i13 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_nonneg.mpr (by exact_mod_cast bnd_need hc hx.i13 hi13.2 hb.i13)
-      i23 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_nonneg.mpr (by exact_mod_cast bnd_need hc hx.i23 hi23.2 hb.i23) }
+private def spanRay : Fin 4 → IMeas4Int
+  | 0 => iuSpan_0 | 1 => iuSpan_1 | 2 => iuSpan_2 | 3 => iuSpan_3
 
-private lemma stage2_step_le {x : IMeas4} {a : IMeas4Int} {c : ℝ}
-    (hc : 0 ≤ c) (hspec : a.isRaySpec = true) :
-    Stage2Le (peelStep x a.toR c) x := by
-  simp only [IMeas4Int.isRaySpec, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hspec
-  rcases hspec with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, hp01⟩, hp02⟩, hp03⟩, hp12⟩,
-    hp13⟩, hp23⟩, ht0⟩, ht1⟩, ht2⟩, ht3⟩, hq⟩, hi01⟩, hi02⟩, hi03⟩, hi12⟩, hi13⟩, hi23⟩
-  have hcast : ∀ n : ℤ, 0 ≤ n → (0 : ℝ) ≤ (n : ℝ) := fun _ hn => by exact_mod_cast hn
-  have hmq : 0 ≤ c * (-a.toR.q) := mul_nonneg hc (neg_nonneg.mpr (Int.cast_nonpos.mpr hq))
-  have hq' : -(x.q - c * a.toR.q) = -x.q - c * (-a.toR.q) := by ring
-  exact
-    { q := by
-        dsimp [peelStep]
-        rw [hq']
-        exact sub_le_self _ hmq
-      p01 := sub_le_self _ (mul_nonneg hc (hcast _ hp01.1))
-      p02 := sub_le_self _ (mul_nonneg hc (hcast _ hp02.1))
-      p03 := sub_le_self _ (mul_nonneg hc (hcast _ hp03.1))
-      p12 := sub_le_self _ (mul_nonneg hc (hcast _ hp12.1))
-      p13 := sub_le_self _ (mul_nonneg hc (hcast _ hp13.1))
-      p23 := sub_le_self _ (mul_nonneg hc (hcast _ hp23.1))
-      t0 := sub_le_self _ (mul_nonneg hc (hcast _ ht0.1))
-      t1 := sub_le_self _ (mul_nonneg hc (hcast _ ht1.1))
-      t2 := sub_le_self _ (mul_nonneg hc (hcast _ ht2.1))
-      t3 := sub_le_self _ (mul_nonneg hc (hcast _ ht3.1))
-      i01 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_le_self _ (mul_nonneg hc (by exact_mod_cast hi01.1))
-      i02 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_le_self _ (mul_nonneg hc (by exact_mod_cast hi02.1))
-      i03 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_le_self _ (mul_nonneg hc (by exact_mod_cast hi03.1))
-      i12 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_le_self _ (mul_nonneg hc (by exact_mod_cast hi12.1))
-      i13 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_le_self _ (mul_nonneg hc (by exact_mod_cast hi13.1))
-      i23 := by
-        dsimp [peelStep, IMeas4Int.toR]
-        rw [sub_add4_mul]
-        exact sub_le_self _ (mul_nonneg hc (by exact_mod_cast hi23.1)) }
+private def dupRay (i j : Fin 4) : IMeas4Int :=
+  match fin4Mask {i, j} with
+  | 3 => iuDup_01 | 5 => iuDup_02 | 9 => iuDup_03
+  | 6 => iuDup_12 | 10 => iuDup_13 | _ => iuDup_23
 
-private lemma stage2_step {x : IMeas4} (hx : Stage2Valid x) {a : IMeas4Int} {c : ℝ}
-    (hc : 0 ≤ c) (hr : a.toR.toVec ∈ SubspaceRankCone 4) (hb : Stage2RayBound x a c)
-    (hspec : a.isRaySpec = true := by decide) :
-    ∃ m' : IMeas4, m' = peelStep x a.toR c ∧ Stage2Valid m' ∧ Stage2Le m' x ∧
-      (m'.toVec ∈ SubspaceRankCone 4 → x.toVec ∈ SubspaceRankCone 4) :=
-  ⟨peelStep x a.toR c, rfl, stage2_step_valid hx hc hb hspec, stage2_step_le hc hspec,
-    peelStep_mem hc hr⟩
+private lemma stage2Coords_triIdx (m : IMeas4) (i : Fin 4) :
+    stage2Coords m (triIdx i) = m.tAt i := by
+  fin_cases i <;> rfl
 
-private lemma min_sub_const (a b c : ℝ) : min (a - c) (b - c) = min a b - c := by
-  rcases le_total a b with h | h
-  · rw [min_eq_left h, min_eq_left (sub_le_sub_right h c)]
-  · rw [min_eq_right h, min_eq_right (sub_le_sub_right h c)]
+private lemma stage2Coords_pairIdx (m : IMeas4) {i j : Fin 4} (hij : i ≠ j) :
+    stage2Coords m (pairIdx i j) = m.pAt i j := by
+  fin_cases i <;> fin_cases j <;>
+    simp_all [pairIdx, stage2Coords, IMeas4.pAt, IMeas4.toAtom, fin4Mask]
 
-private lemma min_u24_self (q t0 t1 t2 t3 : ℝ) :
-    let c := min (-q / 2) (min (min t0 t1) (min t2 t3))
-    min (-(q - c * ((-2 : ℤ) : ℝ)) / 2)
-      (min (min (t0 - c * ((1 : ℤ) : ℝ)) (t1 - c * ((1 : ℤ) : ℝ)))
-      (min (t2 - c * ((1 : ℤ) : ℝ)) (t3 - c * ((1 : ℤ) : ℝ)))) = 0 := by
-  intro c
-  simp only [Int.cast_neg, Int.cast_ofNat, Int.cast_one, mul_one]
-  rw [show -(q - c * -2) / 2 = -q / 2 - c by ring]
-  simp only [min_sub_const]
-  exact sub_self c
+private abbrev Quad4 (a b c d : Fin 4) : Prop :=
+  a ≠ b ∧ a ≠ c ∧ a ≠ d ∧ b ≠ c ∧ b ≠ d ∧ c ≠ d
 
-private lemma min_star_self (q t1 t2 t3 p1 p2 p3 : ℝ) :
-    let c := min (-q / 2) (min (min t1 (min t2 t3)) (min p1 (min p2 p3)))
-    min (-(q - c * ((-2 : ℤ) : ℝ)) / 2)
-      (min (min (t1 - c * ((1 : ℤ) : ℝ)) (min (t2 - c * ((1 : ℤ) : ℝ)) (t3 - c * ((1 : ℤ) : ℝ))))
-      (min (p1 - c * ((1 : ℤ) : ℝ))
-        (min (p2 - c * ((1 : ℤ) : ℝ)) (p3 - c * ((1 : ℤ) : ℝ))))) = 0 := by
-  intro c
-  simp only [Int.cast_neg, Int.cast_ofNat, Int.cast_one, mul_one]
-  rw [show -(q - c * -2) / 2 = -q / 2 - c by ring]
-  simp only [min_sub_const]
-  exact sub_self c
+private lemma quad4_swap_ab {a b c d : Fin 4} (h : Quad4 a b c d) : Quad4 b a c d :=
+  ⟨h.1.symm, h.2.2.2.1, h.2.2.2.2.1, h.2.1, h.2.2.1, h.2.2.2.2.2⟩
 
-private lemma min_plane_self (q t p1 p2 p3 : ℝ) :
-    let c := min (-q) (min t (min p1 (min p2 p3)))
-    min (-(q - c * ((-1 : ℤ) : ℝ))) (min (t - c * ((1 : ℤ) : ℝ))
-      (min (p1 - c * ((1 : ℤ) : ℝ))
-        (min (p2 - c * ((1 : ℤ) : ℝ)) (p3 - c * ((1 : ℤ) : ℝ))))) = 0 := by
-  intro c
-  simp only [Int.cast_neg, Int.cast_one, mul_one]
-  rw [show -(q - c * -1) = -q - c by ring]
-  simp only [min_sub_const]
-  exact sub_self c
+private lemma quad4_swap_cd {a b c d : Fin 4} (h : Quad4 a b c d) : Quad4 a b d c :=
+  ⟨h.1, h.2.2.1, h.2.1, h.2.2.2.2.1, h.2.2.2.1, h.2.2.2.2.2.symm⟩
 
-private lemma min_quad5_self (q p01 p02 p03 p12 p13 p23 : ℝ) :
-    let c := min (-q) (min (min p01 (min p02 p03)) (min p12 (min p13 p23)))
-    min (-(q - c * ((-1 : ℤ) : ℝ)))
-      (min (min (p01 - c * ((1 : ℤ) : ℝ))
-          (min (p02 - c * ((1 : ℤ) : ℝ)) (p03 - c * ((1 : ℤ) : ℝ))))
-      (min (p12 - c * ((1 : ℤ) : ℝ))
-        (min (p13 - c * ((1 : ℤ) : ℝ)) (p23 - c * ((1 : ℤ) : ℝ))))) = 0 := by
-  intro c
-  simp only [Int.cast_neg, Int.cast_one, mul_one]
-  rw [show -(q - c * -1) = -q - c by ring]
-  simp only [min_sub_const]
-  exact sub_self c
+private lemma quad4_swap_bc {a b c d : Fin 4} (h : Quad4 a b c d) : Quad4 a c b d :=
+  ⟨h.2.1, h.1, h.2.2.1, h.2.2.2.1.symm, h.2.2.2.2.2, h.2.2.2.2.1⟩
 
-private lemma min_dup_self (q p p' t1 t2 : ℝ) :
-    let c := min (-q) (min p (min t1 (min t2 (p' + t1 + t2 + q))))
-    min (-(q - c * ((-1 : ℤ) : ℝ)))
-      (min (p - c * ((1 : ℤ) : ℝ)) (min (t1 - c * ((1 : ℤ) : ℝ)) (min (t2 - c * ((1 : ℤ) : ℝ))
-      ((p' - c * ((0 : ℤ) : ℝ)) + (t1 - c * ((1 : ℤ) : ℝ)) +
-        (t2 - c * ((1 : ℤ) : ℝ)) + (q - c * ((-1 : ℤ) : ℝ)))))) = 0 := by
-  intro c
-  simp only [Int.cast_neg, Int.cast_one, Int.cast_zero, mul_one, mul_zero, sub_zero]
-  rw [show -(q - c * -1) = -q - c by ring,
-    show p' + (t1 - c) + (t2 - c) + (q - c * -1) = (p' + t1 + t2 + q) - c by ring]
-  simp only [min_sub_const]
-  exact sub_self c
+private lemma quad4_swap_pairs {a b c d : Fin 4} (h : Quad4 a b c d) : Quad4 c d a b :=
+  ⟨h.2.2.2.2.2, h.2.1.symm, h.2.2.2.1.symm, h.2.2.1.symm, h.2.2.2.2.1.symm, h.1⟩
 
-private lemma min_span_self (q t1 t2 t3 p1 p2 p3 : ℝ) :
-    let c := min (-q) (min (min t1 (min t2 t3))
-      (min (p1 + t2 + t3 + q) (min (p2 + t1 + t3 + q) (p3 + t1 + t2 + q))))
-    min (-(q - c * ((-1 : ℤ) : ℝ)))
-      (min (min (t1 - c * ((1 : ℤ) : ℝ)) (min (t2 - c * ((1 : ℤ) : ℝ)) (t3 - c * ((1 : ℤ) : ℝ))))
-      (min ((p1 - c * ((0 : ℤ) : ℝ)) + (t2 - c * ((1 : ℤ) : ℝ)) +
-          (t3 - c * ((1 : ℤ) : ℝ)) + (q - c * ((-1 : ℤ) : ℝ)))
-        (min ((p2 - c * ((0 : ℤ) : ℝ)) + (t1 - c * ((1 : ℤ) : ℝ)) +
-            (t3 - c * ((1 : ℤ) : ℝ)) + (q - c * ((-1 : ℤ) : ℝ)))
-          ((p3 - c * ((0 : ℤ) : ℝ)) + (t1 - c * ((1 : ℤ) : ℝ)) +
-            (t2 - c * ((1 : ℤ) : ℝ)) + (q - c * ((-1 : ℤ) : ℝ)))))) = 0 := by
-  intro c
-  simp only [Int.cast_neg, Int.cast_one, Int.cast_zero, mul_one, mul_zero, sub_zero]
-  rw [show -(q - c * -1) = -q - c by ring,
-    show p1 + (t2 - c) + (t3 - c) + (q - c * -1) = (p1 + t2 + t3 + q) - c by ring,
-    show p2 + (t1 - c) + (t3 - c) + (q - c * -1) = (p2 + t1 + t3 + q) - c by ring,
-    show p3 + (t1 - c) + (t2 - c) + (q - c * -1) = (p3 + t1 + t2 + q) - c by ring]
-  simp only [min_sub_const]
-  exact sub_self c
+private lemma stage2Coords_ingIdx (m : IMeas4) {a b c d : Fin 4} (h : Quad4 a b c d) :
+    stage2Coords m (ingIdx a b) = m.pAt a b + m.tAt c + m.tAt d + m.q := by
+  wlog hab : a < b generalizing a b
+  · rw [ingIdx, Finset.pair_comm, m.pAt_symm]
+    exact this (quad4_swap_ab h) (lt_of_le_of_ne (not_lt.mp hab) h.1.symm)
+  wlog hcd : c < d generalizing c d
+  · rw [add_right_comm (m.pAt a b) (m.tAt c) (m.tAt d)]
+    exact this (quad4_swap_cd h) (lt_of_le_of_ne (not_lt.mp hcd) h.2.2.2.2.2.symm)
+  fin_cases a <;> fin_cases b <;> (try exact absurd hab (by decide)) <;>
+    fin_cases c <;> fin_cases d <;> (try exact absurd hcd (by decide)) <;>
+    (try exact absurd h (by decide)) <;>
+    simp [ingIdx, stage2Coords, IMeas4.pAt, IMeas4.tAt, IMeas4.toAtom, fin4Mask]
+
+private lemma stage2_i_le {m : IMeas4} (hv : Stage2Valid m) {a b c d : Fin 4} (h : Quad4 a b c d) :
+    -m.q ≤ m.pAt a b + m.tAt c + m.tAt d := by
+  have h0 := hv.coords (ingIdx a b)
+  rw [stage2Coords_ingIdx m h] at h0
+  linarith
+
+private lemma exists_quad4_of_ne {a b : Fin 4} (hab : a ≠ b) :
+    ∃ c d : Fin 4, Quad4 a b c d :=
+  (by decide : ∀ a b : Fin 4, a ≠ b → ∃ c d : Fin 4, Quad4 a b c d) a b hab
+
+private lemma exists_fourth {a b c : Fin 4} (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    ∃ d : Fin 4, Quad4 a b c d :=
+  (by decide : ∀ a b c : Fin 4, a ≠ b → a ≠ c → b ≠ c → ∃ d : Fin 4, Quad4 a b c d) a b c hab hac
+    hbc
+
+private lemma fin4_bool_cases (f : Fin 4 → Bool) :
+    (∀ i, f i = false) ∨ (∀ i, f i = true) ∨
+    (∃ a b c d : Fin 4, Quad4 a b c d ∧
+      f a = false ∧ f b = true ∧ f c = true ∧ f d = true) ∨
+    (∃ a b c d : Fin 4, Quad4 a b c d ∧
+      f a = true ∧ f b = true ∧ f c = false ∧ f d = false) ∨
+    (∃ a b c d : Fin 4, Quad4 a b c d ∧
+      f a = true ∧ f b = false ∧ f c = false ∧ f d = false) := by
+  have hall (c : Bool) (h0 : f 0 = c) (h1 : f 1 = c) (h2 : f 2 = c) (h3 : f 3 = c) :
+      ∀ i, f i = c := fun i => by fin_cases i <;> assumption
+  rcases h0 : f 0 <;> rcases h1 : f 1 <;> rcases h2 : f 2 <;> rcases h3 : f 3
+  · exact Or.inl (hall false h0 h1 h2 h3)
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inr ⟨3, 0, 1, 2, by decide, h3, h0, h1, h2⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inr ⟨2, 0, 1, 3, by decide, h2, h0, h1, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨2, 3, 0, 1, by decide, h2, h3, h0, h1⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inr ⟨1, 0, 2, 3, by decide, h1, h0, h2, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨1, 3, 0, 2, by decide, h1, h3, h0, h2⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨1, 2, 0, 3, by decide, h1, h2, h0, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inl ⟨0, 1, 2, 3, by decide, h0, h1, h2, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inr ⟨0, 1, 2, 3, by decide, h0, h1, h2, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨0, 3, 1, 2, by decide, h0, h3, h1, h2⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨0, 2, 1, 3, by decide, h0, h2, h1, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inl ⟨1, 0, 2, 3, by decide, h1, h0, h2, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨0, 1, 2, 3, by decide, h0, h1, h2, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inl ⟨2, 0, 1, 3, by decide, h2, h0, h1, h3⟩
+  · exact Or.inr <| Or.inr <| Or.inl ⟨3, 0, 1, 2, by decide, h3, h0, h1, h2⟩
+  · exact Or.inr <| Or.inl (hall true h0 h1 h2 h3)
+
+private lemma stage2_plane_zero {m : IMeas4} (hD : 0 < -m.q)
+    (hz : ∀ a ∈ stage2Rays, ∃ k : Fin 17, 0 < stage2Coeffs a k ∧ stage2Coords m k = 0)
+    (i : Fin 4) (ht : 0 < m.tAt i) : ∃ j : Fin 4, j ≠ i ∧ m.pAt i j = 0 := by
+  obtain ⟨k, hk, hzk⟩ := hz (planeRay i) ((by decide : ∀ x, planeRay x ∈ stage2Rays) i)
+  have hcases := (by decide : ∀ x k, 0 < stage2Coeffs (planeRay x) k →
+    k = 0 ∨ k = triIdx x ∨ ∃ j : Fin 4, j ≠ x ∧ k = pairIdx x j) i k hk
+  rcases hcases with rfl | rfl | ⟨j, hji, rfl⟩
+  · exact absurd hzk hD.ne'
+  · exact absurd (by rwa [stage2Coords_triIdx] at hzk) ht.ne'
+  · exact ⟨j, hji, by rwa [stage2Coords_pairIdx m hji.symm] at hzk⟩
+
+private lemma stage2_star_zero {m : IMeas4} (hD : 0 < -m.q)
+    (hz : ∀ a ∈ stage2Rays, ∃ k : Fin 17, 0 < stage2Coeffs a k ∧ stage2Coords m k = 0)
+    (i : Fin 4) (ht : ∀ j ≠ i, 0 < m.tAt j) :
+    ∃ u v : Fin 4, u ≠ i ∧ v ≠ i ∧ u ≠ v ∧ m.pAt u v = 0 := by
+  obtain ⟨k, hk, hzk⟩ := hz (starRay i) ((by decide : ∀ x, starRay x ∈ stage2Rays) i)
+  have hcases := (by decide : ∀ x k, 0 < stage2Coeffs (starRay x) k →
+    k = 0 ∨ (∃ j : Fin 4, j ≠ x ∧ k = triIdx j) ∨
+      ∃ u v : Fin 4, u ≠ x ∧ v ≠ x ∧ u ≠ v ∧ k = pairIdx u v) i k hk
+  rcases hcases with rfl | ⟨j, hji, rfl⟩ | ⟨u, v, hui, hvi, huv, rfl⟩
+  · exact absurd hzk hD.ne'
+  · exact absurd (by rwa [stage2Coords_triIdx] at hzk) (ht j hji).ne'
+  · exact ⟨u, v, hui, hvi, huv, by rwa [stage2Coords_pairIdx m huv] at hzk⟩
+
+private lemma stage2_dup_zero {m : IMeas4} (hD : 0 < -m.q)
+    (hz : ∀ a ∈ stage2Rays, ∃ k : Fin 17, 0 < stage2Coeffs a k ∧ stage2Coords m k = 0)
+    {a b c d : Fin 4} (h : Quad4 a b c d)
+    (hc : 0 < m.tAt c) (hd : 0 < m.tAt d) :
+    m.pAt c d = 0 ∨ m.pAt a b + m.tAt c + m.tAt d = -m.q := by
+  have hmem := (by decide : ∀ a b : Fin 4, a ≠ b → dupRay a b ∈ stage2Rays) a b h.1
+  obtain ⟨k, hk, hzk⟩ := hz (dupRay a b) hmem
+  have hcases := (by decide : ∀ a b c d : Fin 4, Quad4 a b c d →
+    ∀ k, 0 < stage2Coeffs (dupRay a b) k →
+      k = 0 ∨ k = pairIdx c d ∨ k = triIdx c ∨ k = triIdx d ∨ k = ingIdx a b) a b c d h k hk
+  rcases hcases with rfl | rfl | rfl | rfl | rfl
+  · exact absurd hzk hD.ne'
+  · exact Or.inl (by rwa [stage2Coords_pairIdx m h.2.2.2.2.2] at hzk)
+  · exact absurd (by rwa [stage2Coords_triIdx] at hzk) hc.ne'
+  · exact absurd (by rwa [stage2Coords_triIdx] at hzk) hd.ne'
+  · exact Or.inr (by rw [stage2Coords_ingIdx m h] at hzk; linarith)
+
+private lemma stage2_span_zero {m : IMeas4} (hD : 0 < -m.q)
+    (hz : ∀ a ∈ stage2Rays, ∃ k : Fin 17, 0 < stage2Coeffs a k ∧ stage2Coords m k = 0)
+    (a : Fin 4) (ht : ∀ j ≠ a, 0 < m.tAt j) :
+    ∃ x y z : Fin 4, Quad4 a x y z ∧ m.pAt a x + m.tAt y + m.tAt z = -m.q := by
+  obtain ⟨k, hk, hzk⟩ := hz (spanRay a) ((by decide : ∀ x, spanRay x ∈ stage2Rays) a)
+  have hcases := (by decide : ∀ x k, 0 < stage2Coeffs (spanRay x) k →
+    k = 0 ∨ (∃ j : Fin 4, j ≠ x ∧ k = triIdx j) ∨
+      ∃ u y z : Fin 4, Quad4 x u y z ∧ k = ingIdx x u) a k hk
+  rcases hcases with rfl | ⟨j, hja, rfl⟩ | ⟨x, y, z, hq, rfl⟩
+  · exact absurd hzk hD.ne'
+  · exact absurd (by rwa [stage2Coords_triIdx] at hzk) (ht j hja).ne'
+  · exact ⟨x, y, z, hq, by rw [stage2Coords_ingIdx m hq] at hzk; linarith⟩
+
+private lemma quad4_mem_of_ne {a b c d x : Fin 4} (h : Quad4 a b c d) (hx : x ≠ a) :
+    x = b ∨ x = c ∨ x = d :=
+  (by decide : ∀ a b c d x : Fin 4, Quad4 a b c d → x ≠ a → x = b ∨ x = c ∨ x = d) a b c d x h hx
+
+private lemma stage2_contradiction_of_rays {m : IMeas4} (hv : Stage2Valid m) (hD : 0 < -m.q)
+    (hz : ∀ a ∈ stage2Rays, ∃ k : Fin 17, 0 < stage2Coeffs a k ∧ stage2Coords m k = 0) : False := by
+  have hp_nn {i j : Fin 4} (hij : i ≠ j) : 0 ≤ m.pAt i j :=
+    stage2Coords_pairIdx m hij ▸ hv.coords (pairIdx i j)
+  have ht_pos {i : Fin 4} (h : decide (m.tAt i = 0) = false) : 0 < m.tAt i :=
+    lt_of_le_of_ne (stage2Coords_triIdx m i ▸ hv.coords (triIdx i)) (Ne.symm (of_decide_eq_false h))
+  have ht_zero {i : Fin 4} (h : decide (m.tAt i = 0) = true) : m.tAt i = 0 := of_decide_eq_true h
+  rcases fin4_bool_cases (fun i => decide (m.tAt i = 0)) with h0 | h4 |
+      ⟨a, b, c, d, hq, ha, hb, hc, hd⟩ | ⟨a, b, c, d, hq, ha, hb, hc, hd⟩ |
+      ⟨a, b, c, d, hq, ha, hb, hc, hd⟩
+  · obtain ⟨k, hk, hzk⟩ := hz iuU24 (by decide)
+    rcases (by decide : ∀ k, 0 < stage2Coeffs iuU24 k → k = 0 ∨ ∃ i, k = triIdx i) k hk with
+      rfl | ⟨i, rfl⟩
+    · exact hD.ne' hzk
+    · exact (ht_pos (h0 i)).ne' (stage2Coords_triIdx m i ▸ hzk)
+  · obtain ⟨k, hk, hzk⟩ := hz iuQuad5 (by decide)
+    rcases (by decide : ∀ k, 0 < stage2Coeffs iuQuad5 k →
+        k = 0 ∨ ∃ i j, i ≠ j ∧ k = pairIdx i j) k hk with rfl | ⟨i, j, hij, rfl⟩
+    · exact hD.ne' hzk
+    · obtain ⟨u, v, hquv⟩ := exists_quad4_of_ne hij
+      linarith [stage2_i_le hv hquv, stage2Coords_pairIdx m hij ▸ hzk,
+        ht_zero (h4 u), ht_zero (h4 v)]
+  · obtain ⟨j, hja, hp⟩ := stage2_plane_zero hD hz a (ht_pos ha)
+    obtain ⟨u, v, hquv⟩ := exists_quad4_of_ne hja.symm
+    have hzero_ne (x : Fin 4) (hx : x ≠ a) : m.tAt x = 0 := by
+      rcases quad4_mem_of_ne hq hx with rfl | rfl | rfl <;> exact ht_zero ‹_›
+    linarith [stage2_i_le hv hquv, hzero_ne u hquv.2.1.symm, hzero_ne v hquv.2.2.1.symm]
+  · have hstep2 : ∀ {x y : Fin 4}, Quad4 a b x y → 0 < m.tAt x → -m.q ≤ m.tAt y :=
+      fun {x y} hxy htx => by
+        obtain ⟨j, hjx, hp⟩ := stage2_plane_zero hD hz x htx
+        rcases quad4_mem_of_ne (quad4_swap_pairs hxy) hjx with rfl | rfl | rfl
+        · linarith [stage2_i_le hv (quad4_swap_pairs hxy), ht_zero ha, ht_zero hb]
+        · linarith [stage2_i_le hv (quad4_swap_bc (quad4_swap_pairs hxy)), ht_zero hb]
+        · linarith [stage2_i_le hv (quad4_swap_bc (quad4_swap_cd (quad4_swap_pairs hxy))),
+            ht_zero ha]
+    have htd : -m.q ≤ m.tAt d := hstep2 hq (ht_pos hc)
+    have htc : -m.q ≤ m.tAt c := hstep2 (quad4_swap_cd hq) (ht_pos hd)
+    rcases stage2_dup_zero hD hz hq (ht_pos hc) (ht_pos hd) with hpcd | hsum
+    · linarith [stage2_i_le hv (quad4_swap_pairs hq), ht_zero ha, ht_zero hb]
+    · linarith [hp_nn hq.1]
+  · have hpos_ne (x : Fin 4) (hx : x ≠ a) : 0 < m.tAt x := by
+      rcases quad4_mem_of_ne hq hx with rfl | rfl | rfl <;> exact ht_pos ‹_›
+    obtain ⟨u, v, hua, hva, huv, hpuv⟩ := stage2_star_zero hD hz a hpos_ne
+    obtain ⟨w, hqw⟩ := exists_fourth hua.symm hva.symm huv
+    have htw : -m.q ≤ m.tAt w := by
+      linarith [stage2_i_le hv (quad4_swap_pairs (quad4_swap_bc (quad4_swap_cd hqw))), ht_zero ha]
+    have htu : -m.q ≤ m.tAt u := by
+      rcases stage2_dup_zero hD hz hqw (hpos_ne v hva) (hpos_ne w hqw.2.2.1.symm) with hpvw | hsum
+      · linarith [stage2_i_le hv (quad4_swap_pairs hqw), ht_zero ha]
+      · linarith [hp_nn hua.symm, hpos_ne v hva]
+    have htv : -m.q ≤ m.tAt v := by
+      rcases stage2_dup_zero hD hz (quad4_swap_bc hqw) (hpos_ne u hua)
+          (hpos_ne w hqw.2.2.1.symm) with hpuw | hsum
+      · linarith [stage2_i_le hv (quad4_swap_pairs (quad4_swap_bc hqw)), ht_zero ha]
+      · linarith [hp_nn hva.symm, hpos_ne u hua]
+    obtain ⟨x, y, z, hqxyz, hsum⟩ := stage2_span_zero hD hz a hpos_ne
+    have hge (t : Fin 4) (ht : t ≠ a) : -m.q ≤ m.tAt t := by
+      rcases quad4_mem_of_ne hqw ht with rfl | rfl | rfl <;> assumption
+    linarith [hp_nn hqxyz.1, hge y hqxyz.2.1.symm, hge z hqxyz.2.2.1.symm]
 
 private lemma imeas_toVec_mem_of_nonneg (m : IMeas4)
     (hs0 : 0 ≤ m.s0) (hs1 : 0 ≤ m.s1) (hs2 : 0 ≤ m.s2) (hs3 : 0 ≤ m.s3)
@@ -1776,322 +1290,17 @@ private lemma imeas_toVec_mem_of_nonneg (m : IMeas4)
   unfold IMeas4.toAtom
   split <;> first | assumption | exact le_rfl
 
-private lemma mz2 {a₁ a₂ b₁ b₂ : ℝ} (h1 : 0 ≤ a₁) (h2 : 0 ≤ a₂) (l1 : a₁ ≤ b₁) (l2 : a₂ ≤ b₂)
-    (hz : min b₁ b₂ = 0) : min a₁ a₂ = 0 :=
-  le_antisymm (hz ▸ min_le_min l1 l2) (le_min h1 h2)
-
-private lemma mz5 {a₁ a₂ a₃ a₄ a₅ b₁ b₂ b₃ b₄ b₅ : ℝ}
-    (h1 : 0 ≤ a₁) (h2 : 0 ≤ a₂) (h3 : 0 ≤ a₃) (h4 : 0 ≤ a₄) (h5 : 0 ≤ a₅)
-    (l1 : a₁ ≤ b₁) (l2 : a₂ ≤ b₂) (l3 : a₃ ≤ b₃) (l4 : a₄ ≤ b₄) (l5 : a₅ ≤ b₅)
-    (hz : min b₁ (min b₂ (min b₃ (min b₄ b₅))) = 0) :
-    min a₁ (min a₂ (min a₃ (min a₄ a₅))) = 0 :=
-  mz2 h1 (le_min h2 (le_min h3 (le_min h4 h5))) l1
-    (min_le_min l2 (min_le_min l3 (min_le_min l4 l5))) hz
-
-private lemma mz7 {a₁ a₂ a₃ a₄ a₅ a₆ a₇ b₁ b₂ b₃ b₄ b₅ b₆ b₇ : ℝ}
-    (h1 : 0 ≤ a₁) (h2 : 0 ≤ a₂) (h3 : 0 ≤ a₃) (h4 : 0 ≤ a₄) (h5 : 0 ≤ a₅) (h6 : 0 ≤ a₆)
-    (h7 : 0 ≤ a₇) (l1 : a₁ ≤ b₁) (l2 : a₂ ≤ b₂) (l3 : a₃ ≤ b₃) (l4 : a₄ ≤ b₄) (l5 : a₅ ≤ b₅)
-    (l6 : a₆ ≤ b₆) (l7 : a₇ ≤ b₇)
-    (hz : min b₁ (min (min b₂ (min b₃ b₄)) (min b₅ (min b₆ b₇))) = 0) :
-    min a₁ (min (min a₂ (min a₃ a₄)) (min a₅ (min a₆ a₇))) = 0 :=
-  mz2 h1 (le_min (le_min h2 (le_min h3 h4)) (le_min h5 (le_min h6 h7))) l1
-    (min_le_min (min_le_min l2 (min_le_min l3 l4)) (min_le_min l5 (min_le_min l6 l7))) hz
-
-private lemma half_neg_nonneg {q : ℝ} (hq : q ≤ 0) : 0 ≤ -q / 2 :=
-  div_nonneg (neg_nonneg.mpr hq) zero_le_two
-
-private lemma nn5 {a b c d e : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) (hd : 0 ≤ d)
-    (he : 0 ≤ e) : 0 ≤ min a (min b (min c (min d e))) :=
-  le_min ha (le_min hb (le_min hc (le_min hd he)))
-
-private lemma nn7 {a b c d e f g : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) (hd : 0 ≤ d)
-    (he : 0 ≤ e) (hf : 0 ≤ f) (hg : 0 ≤ g) :
-    0 ≤ min a (min (min b (min c d)) (min e (min f g))) :=
-  le_min ha (le_min (le_min hb (le_min hc hd)) (le_min he (le_min hf hg)))
-
-private lemma u24_b1 {a b c d e : ℝ} : min a (min (min b c) (min d e)) ≤ b :=
-  le_trans (min_le_right _ _) (le_trans (min_le_left _ _) (min_le_left _ _))
-private lemma u24_b2 {a b c d e : ℝ} : min a (min (min b c) (min d e)) ≤ c :=
-  le_trans (min_le_right _ _) (le_trans (min_le_left _ _) (min_le_right _ _))
-private lemma u24_b3 {a b c d e : ℝ} : min a (min (min b c) (min d e)) ≤ d :=
-  le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_left _ _))
-private lemma u24_b4 {a b c d e : ℝ} : min a (min (min b c) (min d e)) ≤ e :=
-  le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_right _ _))
-
-private lemma m5_2 {a b c d e : ℝ} : min a (min b (min c (min d e))) ≤ b :=
-  le_trans (min_le_right _ _) (min_le_left _ _)
-private lemma m5_3 {a b c d e : ℝ} : min a (min b (min c (min d e))) ≤ c :=
-  le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_left _ _))
-private lemma m5_4 {a b c d e : ℝ} : min a (min b (min c (min d e))) ≤ d :=
-  le_trans (min_le_right _ _)
-    (le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_left _ _)))
-private lemma m5_5 {a b c d e : ℝ} : min a (min b (min c (min d e))) ≤ e :=
-  le_trans (min_le_right _ _)
-    (le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_right _ _)))
-
-private lemma m7_2 {a b c d e f g : ℝ} :
-    min a (min (min b (min c d)) (min e (min f g))) ≤ b :=
-  le_trans (min_le_right _ _) (le_trans (min_le_left _ _) (min_le_left _ _))
-private lemma m7_3 {a b c d e f g : ℝ} :
-    min a (min (min b (min c d)) (min e (min f g))) ≤ c :=
-  le_trans (min_le_right _ _)
-    (le_trans (min_le_left _ _) (le_trans (min_le_right _ _) (min_le_left _ _)))
-private lemma m7_4 {a b c d e f g : ℝ} :
-    min a (min (min b (min c d)) (min e (min f g))) ≤ d :=
-  le_trans (min_le_right _ _)
-    (le_trans (min_le_left _ _) (le_trans (min_le_right _ _) (min_le_right _ _)))
-private lemma m7_5 {a b c d e f g : ℝ} :
-    min a (min (min b (min c d)) (min e (min f g))) ≤ e :=
-  le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_left _ _))
-private lemma m7_6 {a b c d e f g : ℝ} :
-    min a (min (min b (min c d)) (min e (min f g))) ≤ f :=
-  le_trans (min_le_right _ _)
-    (le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_left _ _)))
-private lemma m7_7 {a b c d e f g : ℝ} :
-    min a (min (min b (min c d)) (min e (min f g))) ≤ g :=
-  le_trans (min_le_right _ _)
-    (le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_right _ _)))
-
-private lemma stage2_peel_first5 {m : IMeas4} (hv : Stage2Valid m) :
-    ∃ m5 : IMeas4, Stage2Valid m5 ∧
-      min (-m5.q / 2) (min (min m5.t0 m5.t1) (min m5.t2 m5.t3)) = 0 ∧
-      min (-m5.q / 2) (min (min m5.t1 (min m5.t2 m5.t3)) (min m5.p12 (min m5.p13 m5.p23))) = 0 ∧
-      min (-m5.q / 2) (min (min m5.t0 (min m5.t2 m5.t3)) (min m5.p02 (min m5.p03 m5.p23))) = 0 ∧
-      min (-m5.q / 2) (min (min m5.t0 (min m5.t1 m5.t3)) (min m5.p01 (min m5.p03 m5.p13))) = 0 ∧
-      min (-m5.q / 2) (min (min m5.t0 (min m5.t1 m5.t2)) (min m5.p01 (min m5.p02 m5.p12))) = 0 ∧
-      (m5.toVec ∈ SubspaceRankCone 4 → m.toVec ∈ SubspaceRankCone 4) := by
-  have hm := imRays_mem
-  obtain ⟨m1, hm1, hv1, _, hw1⟩ := stage2_step hv
-    (le_min (half_neg_nonneg hv.q) (le_min (le_min hv.t0 hv.t1) (le_min hv.t2 hv.t3))) hm.u24
-    { q := q2b, t0 := u24_b1, t1 := u24_b2, t2 := u24_b3, t3 := u24_b4 }
-  obtain ⟨m2, hm2, hv2, hl2, hw2⟩ := stage2_step hv1
-    (nn7 (half_neg_nonneg hv1.q) hv1.t1 hv1.t2 hv1.t3 hv1.p12 hv1.p13 hv1.p23) hm.star0
-    { q := q2b, t1 := m7_2, t2 := m7_3, t3 := m7_4, p12 := m7_5, p13 := m7_6, p23 := m7_7 }
-  obtain ⟨m3, hm3, hv3, hl3, hw3⟩ := stage2_step hv2
-    (nn7 (half_neg_nonneg hv2.q) hv2.t0 hv2.t2 hv2.t3 hv2.p02 hv2.p03 hv2.p23) hm.star1
-    { q := q2b, t0 := m7_2, t2 := m7_3, t3 := m7_4, p02 := m7_5, p03 := m7_6, p23 := m7_7 }
-  obtain ⟨m4, hm4, hv4, hl4, hw4⟩ := stage2_step hv3
-    (nn7 (half_neg_nonneg hv3.q) hv3.t0 hv3.t1 hv3.t3 hv3.p01 hv3.p03 hv3.p13) hm.star2
-    { q := q2b, t0 := m7_2, t1 := m7_3, t3 := m7_4, p01 := m7_5, p03 := m7_6, p13 := m7_7 }
-  obtain ⟨m5, hm5, hv5, hl5, hw5⟩ := stage2_step hv4
-    (nn7 (half_neg_nonneg hv4.q) hv4.t0 hv4.t1 hv4.t2 hv4.p01 hv4.p02 hv4.p12) hm.star3
-    { q := q2b, t0 := m7_2, t1 := m7_3, t2 := m7_4, p01 := m7_5, p02 := m7_6, p12 := m7_7 }
-  have l4 := hl5
-  have l3 := l4.trans hl4
-  have l2 := l3.trans hl3
-  have l1 := l2.trans hl2
-  have hq2 : 0 ≤ -m5.q / 2 := half_neg_nonneg hv5.q
-  refine ⟨m5, hv5,
-    mz2 hq2 (le_min (le_min hv5.t0 hv5.t1) (le_min hv5.t2 hv5.t3))
-      (div2_le l1.q) (min_le_min (min_le_min l1.t0 l1.t1) (min_le_min l1.t2 l1.t3))
-      (by rw [hm1]; exact min_u24_self m.q m.t0 m.t1 m.t2 m.t3),
-    mz7 hq2 hv5.t1 hv5.t2 hv5.t3 hv5.p12 hv5.p13 hv5.p23
-      (div2_le l2.q) l2.t1 l2.t2 l2.t3 l2.p12 l2.p13 l2.p23
-      (by rw [hm2]; exact min_star_self m1.q m1.t1 m1.t2 m1.t3 m1.p12 m1.p13 m1.p23),
-    mz7 hq2 hv5.t0 hv5.t2 hv5.t3 hv5.p02 hv5.p03 hv5.p23
-      (div2_le l3.q) l3.t0 l3.t2 l3.t3 l3.p02 l3.p03 l3.p23
-      (by rw [hm3]; exact min_star_self m2.q m2.t0 m2.t2 m2.t3 m2.p02 m2.p03 m2.p23),
-    mz7 hq2 hv5.t0 hv5.t1 hv5.t3 hv5.p01 hv5.p03 hv5.p13
-      (div2_le l4.q) l4.t0 l4.t1 l4.t3 l4.p01 l4.p03 l4.p13
-      (by rw [hm4]; exact min_star_self m3.q m3.t0 m3.t1 m3.t3 m3.p01 m3.p03 m3.p13),
-    by rw [hm5]; exact min_star_self m4.q m4.t0 m4.t1 m4.t2 m4.p01 m4.p02 m4.p12,
-    fun hm5 => hw1 (hw2 (hw3 (hw4 (hw5 hm5))))⟩
-
-private lemma stage2_peel_next5 {m5 : IMeas4} (hv5 : Stage2Valid m5) :
-    ∃ m10 : IMeas4, Stage2Valid m10 ∧ Stage2Le m10 m5 ∧
-      min (-m10.q) (min m10.t0 (min m10.p01 (min m10.p02 m10.p03))) = 0 ∧
-      min (-m10.q) (min m10.t1 (min m10.p01 (min m10.p12 m10.p13))) = 0 ∧
-      min (-m10.q) (min m10.t2 (min m10.p02 (min m10.p12 m10.p23))) = 0 ∧
-      min (-m10.q) (min m10.t3 (min m10.p03 (min m10.p13 m10.p23))) = 0 ∧
-      min (-m10.q) (min (min m10.p01 (min m10.p02 m10.p03))
-        (min m10.p12 (min m10.p13 m10.p23))) = 0 ∧
-      (m10.toVec ∈ SubspaceRankCone 4 → m5.toVec ∈ SubspaceRankCone 4) := by
-  have hm := imRays_mem
-  obtain ⟨m6, hm6, hv6, hl6, hw6⟩ := stage2_step hv5
-    (nn5 (neg_nonneg.mpr hv5.q) hv5.t0 hv5.p01 hv5.p02 hv5.p03) hm.plane0
-    { q := q1b, t0 := m5_2, p01 := m5_3, p02 := m5_4, p03 := m5_5 }
-  obtain ⟨m7, hm7, hv7, hl7, hw7⟩ := stage2_step hv6
-    (nn5 (neg_nonneg.mpr hv6.q) hv6.t1 hv6.p01 hv6.p12 hv6.p13) hm.plane1
-    { q := q1b, t1 := m5_2, p01 := m5_3, p12 := m5_4, p13 := m5_5 }
-  obtain ⟨m8, hm8, hv8, hl8, hw8⟩ := stage2_step hv7
-    (nn5 (neg_nonneg.mpr hv7.q) hv7.t2 hv7.p02 hv7.p12 hv7.p23) hm.plane2
-    { q := q1b, t2 := m5_2, p02 := m5_3, p12 := m5_4, p23 := m5_5 }
-  obtain ⟨m9, hm9, hv9, hl9, hw9⟩ := stage2_step hv8
-    (nn5 (neg_nonneg.mpr hv8.q) hv8.t3 hv8.p03 hv8.p13 hv8.p23) hm.plane3
-    { q := q1b, t3 := m5_2, p03 := m5_3, p13 := m5_4, p23 := m5_5 }
-  obtain ⟨m10, hm10, hv10, hl10, hw10⟩ := stage2_step hv9
-    (nn7 (neg_nonneg.mpr hv9.q) hv9.p01 hv9.p02 hv9.p03 hv9.p12 hv9.p13 hv9.p23) hm.quad5
-    { q := q1b, p01 := m7_2, p02 := m7_3, p03 := m7_4, p12 := m7_5, p13 := m7_6, p23 := m7_7 }
-  have l9 := hl10
-  have l8 := l9.trans hl9
-  have l7 := l8.trans hl8
-  have l6 := l7.trans hl7
-  have l5 := l6.trans hl6
-  have hq1 : 0 ≤ -m10.q := neg_nonneg.mpr hv10.q
-  refine ⟨m10, hv10, l5,
-    mz5 hq1 hv10.t0 hv10.p01 hv10.p02 hv10.p03 l6.q l6.t0 l6.p01 l6.p02 l6.p03
-      (by rw [hm6]; exact min_plane_self m5.q m5.t0 m5.p01 m5.p02 m5.p03),
-    mz5 hq1 hv10.t1 hv10.p01 hv10.p12 hv10.p13 l7.q l7.t1 l7.p01 l7.p12 l7.p13
-      (by rw [hm7]; exact min_plane_self m6.q m6.t1 m6.p01 m6.p12 m6.p13),
-    mz5 hq1 hv10.t2 hv10.p02 hv10.p12 hv10.p23 l8.q l8.t2 l8.p02 l8.p12 l8.p23
-      (by rw [hm8]; exact min_plane_self m7.q m7.t2 m7.p02 m7.p12 m7.p23),
-    mz5 hq1 hv10.t3 hv10.p03 hv10.p13 hv10.p23 l9.q l9.t3 l9.p03 l9.p13 l9.p23
-      (by rw [hm9]; exact min_plane_self m8.q m8.t3 m8.p03 m8.p13 m8.p23),
-    by rw [hm10]; exact min_quad5_self m9.q m9.p01 m9.p02 m9.p03 m9.p12 m9.p13 m9.p23,
-    fun hm10 => hw6 (hw7 (hw8 (hw9 (hw10 hm10))))⟩
-
-private lemma stage2_peel_dup6 {m10 : IMeas4} (hv10 : Stage2Valid m10) :
-    ∃ m16 : IMeas4, Stage2Valid m16 ∧ Stage2Le m16 m10 ∧
-      min (-m16.q) (min m16.p23 (min m16.t2 (min m16.t3 (m16.p01 + m16.t2 + m16.t3 + m16.q)))) =
-        0 ∧
-      min (-m16.q) (min m16.p13 (min m16.t1 (min m16.t3 (m16.p02 + m16.t1 + m16.t3 + m16.q)))) =
-        0 ∧
-      min (-m16.q) (min m16.p12 (min m16.t1 (min m16.t2 (m16.p03 + m16.t1 + m16.t2 + m16.q)))) =
-        0 ∧
-      min (-m16.q) (min m16.p03 (min m16.t0 (min m16.t3 (m16.p12 + m16.t0 + m16.t3 + m16.q)))) =
-        0 ∧
-      min (-m16.q) (min m16.p02 (min m16.t0 (min m16.t2 (m16.p13 + m16.t0 + m16.t2 + m16.q)))) =
-        0 ∧
-      min (-m16.q) (min m16.p01 (min m16.t0 (min m16.t1 (m16.p23 + m16.t0 + m16.t1 + m16.q)))) =
-        0 ∧
-      (m16.toVec ∈ SubspaceRankCone 4 → m10.toVec ∈ SubspaceRankCone 4) := by
-  have hm := imRays_mem
-  obtain ⟨m11, hm11, hv11, hl11, hw11⟩ := stage2_step hv10
-    (nn5 (neg_nonneg.mpr hv10.q) hv10.p23 hv10.t2 hv10.t3 hv10.i01) hm.dup01
-    { q := q1b, p23 := m5_2, t2 := m5_3, t3 := m5_4, i01 := m5_5 }
-  obtain ⟨m12, hm12, hv12, hl12, hw12⟩ := stage2_step hv11
-    (nn5 (neg_nonneg.mpr hv11.q) hv11.p13 hv11.t1 hv11.t3 hv11.i02) hm.dup02
-    { q := q1b, p13 := m5_2, t1 := m5_3, t3 := m5_4, i02 := m5_5 }
-  obtain ⟨m13, hm13, hv13, hl13, hw13⟩ := stage2_step hv12
-    (nn5 (neg_nonneg.mpr hv12.q) hv12.p12 hv12.t1 hv12.t2 hv12.i03) hm.dup03
-    { q := q1b, p12 := m5_2, t1 := m5_3, t2 := m5_4, i03 := m5_5 }
-  obtain ⟨m14, hm14, hv14, hl14, hw14⟩ := stage2_step hv13
-    (nn5 (neg_nonneg.mpr hv13.q) hv13.p03 hv13.t0 hv13.t3 hv13.i12) hm.dup12
-    { q := q1b, p03 := m5_2, t0 := m5_3, t3 := m5_4, i12 := m5_5 }
-  obtain ⟨m15, hm15, hv15, hl15, hw15⟩ := stage2_step hv14
-    (nn5 (neg_nonneg.mpr hv14.q) hv14.p02 hv14.t0 hv14.t2 hv14.i13) hm.dup13
-    { q := q1b, p02 := m5_2, t0 := m5_3, t2 := m5_4, i13 := m5_5 }
-  obtain ⟨m16, hm16, hv16, hl16, hw16⟩ := stage2_step hv15
-    (nn5 (neg_nonneg.mpr hv15.q) hv15.p01 hv15.t0 hv15.t1 hv15.i23) hm.dup23
-    { q := q1b, p01 := m5_2, t0 := m5_3, t1 := m5_4, i23 := m5_5 }
-  have l15 := hl16
-  have l14 := l15.trans hl15
-  have l13 := l14.trans hl14
-  have l12 := l13.trans hl13
-  have l11 := l12.trans hl12
-  have l10 := l11.trans hl11
-  have hq1 : 0 ≤ -m16.q := neg_nonneg.mpr hv16.q
-  refine ⟨m16, hv16, l10,
-    mz5 hq1 hv16.p23 hv16.t2 hv16.t3 hv16.i01 l11.q l11.p23 l11.t2 l11.t3 l11.i01
-      (by rw [hm11]; exact min_dup_self m10.q m10.p23 m10.p01 m10.t2 m10.t3),
-    mz5 hq1 hv16.p13 hv16.t1 hv16.t3 hv16.i02 l12.q l12.p13 l12.t1 l12.t3 l12.i02
-      (by rw [hm12]; exact min_dup_self m11.q m11.p13 m11.p02 m11.t1 m11.t3),
-    mz5 hq1 hv16.p12 hv16.t1 hv16.t2 hv16.i03 l13.q l13.p12 l13.t1 l13.t2 l13.i03
-      (by rw [hm13]; exact min_dup_self m12.q m12.p12 m12.p03 m12.t1 m12.t2),
-    mz5 hq1 hv16.p03 hv16.t0 hv16.t3 hv16.i12 l14.q l14.p03 l14.t0 l14.t3 l14.i12
-      (by rw [hm14]; exact min_dup_self m13.q m13.p03 m13.p12 m13.t0 m13.t3),
-    mz5 hq1 hv16.p02 hv16.t0 hv16.t2 hv16.i13 l15.q l15.p02 l15.t0 l15.t2 l15.i13
-      (by rw [hm15]; exact min_dup_self m14.q m14.p02 m14.p13 m14.t0 m14.t2),
-    by rw [hm16]; exact min_dup_self m15.q m15.p01 m15.p23 m15.t0 m15.t1,
-    fun hm16 => hw11 (hw12 (hw13 (hw14 (hw15 (hw16 hm16)))))⟩
-
-private lemma stage2_peel_span4 {m16 : IMeas4} (hv16 : Stage2Valid m16) :
-    ∃ m20 : IMeas4, Stage2Valid m20 ∧ Stage2Le m20 m16 ∧
-      min (-m20.q) (min (min m20.t1 (min m20.t2 m20.t3))
-        (min (m20.p01 + m20.t2 + m20.t3 + m20.q) (min (m20.p02 + m20.t1 + m20.t3 + m20.q)
-          (m20.p03 + m20.t1 + m20.t2 + m20.q)))) = 0 ∧
-      min (-m20.q) (min (min m20.t0 (min m20.t2 m20.t3))
-        (min (m20.p01 + m20.t2 + m20.t3 + m20.q) (min (m20.p12 + m20.t0 + m20.t3 + m20.q)
-          (m20.p13 + m20.t0 + m20.t2 + m20.q)))) = 0 ∧
-      min (-m20.q) (min (min m20.t0 (min m20.t1 m20.t3))
-        (min (m20.p02 + m20.t1 + m20.t3 + m20.q) (min (m20.p12 + m20.t0 + m20.t3 + m20.q)
-          (m20.p23 + m20.t0 + m20.t1 + m20.q)))) = 0 ∧
-      min (-m20.q) (min (min m20.t0 (min m20.t1 m20.t2))
-        (min (m20.p03 + m20.t1 + m20.t2 + m20.q) (min (m20.p13 + m20.t0 + m20.t2 + m20.q)
-          (m20.p23 + m20.t0 + m20.t1 + m20.q)))) = 0 ∧
-      (m20.toVec ∈ SubspaceRankCone 4 → m16.toVec ∈ SubspaceRankCone 4) := by
-  have hm := imRays_mem
-  obtain ⟨m17, hm17, hv17, hl17, hw17⟩ := stage2_step hv16
-    (nn7 (neg_nonneg.mpr hv16.q) hv16.t1 hv16.t2 hv16.t3 hv16.i01 hv16.i02 hv16.i03) hm.span0
-    { q := q1b, t1 := m7_2, t2 := m7_3, t3 := m7_4, i01 := m7_5, i02 := m7_6, i03 := m7_7 }
-  obtain ⟨m18, hm18, hv18, hl18, hw18⟩ := stage2_step hv17
-    (nn7 (neg_nonneg.mpr hv17.q) hv17.t0 hv17.t2 hv17.t3 hv17.i01 hv17.i12 hv17.i13) hm.span1
-    { q := q1b, t0 := m7_2, t2 := m7_3, t3 := m7_4, i01 := m7_5, i12 := m7_6, i13 := m7_7 }
-  obtain ⟨m19, hm19, hv19, hl19, hw19⟩ := stage2_step hv18
-    (nn7 (neg_nonneg.mpr hv18.q) hv18.t0 hv18.t1 hv18.t3 hv18.i02 hv18.i12 hv18.i23) hm.span2
-    { q := q1b, t0 := m7_2, t1 := m7_3, t3 := m7_4, i02 := m7_5, i12 := m7_6, i23 := m7_7 }
-  obtain ⟨m20, hm20, hv20, hl20, hw20⟩ := stage2_step hv19
-    (nn7 (neg_nonneg.mpr hv19.q) hv19.t0 hv19.t1 hv19.t2 hv19.i03 hv19.i13 hv19.i23) hm.span3
-    { q := q1b, t0 := m7_2, t1 := m7_3, t2 := m7_4, i03 := m7_5, i13 := m7_6, i23 := m7_7 }
-  have l19 := hl20
-  have l18 := l19.trans hl19
-  have l17 := l18.trans hl18
-  have l16 := l17.trans hl17
-  have hq1 : 0 ≤ -m20.q := neg_nonneg.mpr hv20.q
-  refine ⟨m20, hv20, l16,
-    mz7 hq1 hv20.t1 hv20.t2 hv20.t3 hv20.i01 hv20.i02 hv20.i03
-      l17.q l17.t1 l17.t2 l17.t3 l17.i01 l17.i02 l17.i03
-      (by rw [hm17]; exact min_span_self m16.q m16.t1 m16.t2 m16.t3 m16.p01 m16.p02 m16.p03),
-    mz7 hq1 hv20.t0 hv20.t2 hv20.t3 hv20.i01 hv20.i12 hv20.i13
-      l18.q l18.t0 l18.t2 l18.t3 l18.i01 l18.i12 l18.i13
-      (by rw [hm18]; exact min_span_self m17.q m17.t0 m17.t2 m17.t3 m17.p01 m17.p12 m17.p13),
-    mz7 hq1 hv20.t0 hv20.t1 hv20.t3 hv20.i02 hv20.i12 hv20.i23
-      l19.q l19.t0 l19.t1 l19.t3 l19.i02 l19.i12 l19.i23
-      (by rw [hm19]; exact min_span_self m18.q m18.t0 m18.t1 m18.t3 m18.p02 m18.p12 m18.p23),
-    by rw [hm20]; exact min_span_self m19.q m19.t0 m19.t1 m19.t2 m19.p03 m19.p13 m19.p23,
-    fun hm20 => hw17 (hw18 (hw19 (hw20 hm20)))⟩
-
 private lemma stage2_peel_complete {m : IMeas4} (hv : Stage2Valid m) :
     m.toVec ∈ SubspaceRankCone 4 := by
-  obtain ⟨m5, hv5, hzU24, hzS0, hzS1, hzS2, hzS3, hw5⟩ := stage2_peel_first5 hv
-  obtain ⟨m10, hv10, l5_10, hzP0, hzP1, hzP2, hzP3, hzQ5, hw10⟩ := stage2_peel_next5 hv5
-  obtain ⟨m16, hv16, l10_16, hzD01, hzD02, hzD03, hzD12, hzD13, hzD23, hw16⟩ :=
-    stage2_peel_dup6 hv10
-  obtain ⟨m20, hv20, l16_20, hzSp0, hzSp1, hzSp2, hzSp3, hw20⟩ := stage2_peel_span4 hv16
-  have l10 := l16_20.trans l10_16
-  have l5 := l10.trans l5_10
-  have hq20 : m20.q = 0 := by
+  have hspec : ∀ a ∈ stage2Rays, a.isStage2Ray = true := List.all_eq_true.mp (by decide)
+  obtain ⟨m', hv', _, hzero', hw⟩ := stage2_peel_list stage2Rays stage2Rays_mem hspec hv
+  have hq0 : m'.q = 0 := by
     by_contra hne
-    have hq2 : 0 ≤ -m20.q / 2 := half_neg_nonneg hv20.q
-    have hq1 : 0 ≤ -m20.q := neg_nonneg.mpr hv20.q
-    exact stage2_contradiction_of_all_zero hv20 (lt_of_le_of_ne hv20.q hne)
-      { u24 := mz2 hq2 (le_min (le_min hv20.t0 hv20.t1) (le_min hv20.t2 hv20.t3))
-          (div2_le l5.q) (min_le_min (min_le_min l5.t0 l5.t1) (min_le_min l5.t2 l5.t3)) hzU24
-        s0 := mz7 hq2 hv20.t1 hv20.t2 hv20.t3 hv20.p12 hv20.p13 hv20.p23
-          (div2_le l5.q) l5.t1 l5.t2 l5.t3 l5.p12 l5.p13 l5.p23 hzS0
-        s1 := mz7 hq2 hv20.t0 hv20.t2 hv20.t3 hv20.p02 hv20.p03 hv20.p23
-          (div2_le l5.q) l5.t0 l5.t2 l5.t3 l5.p02 l5.p03 l5.p23 hzS1
-        s2 := mz7 hq2 hv20.t0 hv20.t1 hv20.t3 hv20.p01 hv20.p03 hv20.p13
-          (div2_le l5.q) l5.t0 l5.t1 l5.t3 l5.p01 l5.p03 l5.p13 hzS2
-        s3 := mz7 hq2 hv20.t0 hv20.t1 hv20.t2 hv20.p01 hv20.p02 hv20.p12
-          (div2_le l5.q) l5.t0 l5.t1 l5.t2 l5.p01 l5.p02 l5.p12 hzS3
-        p0 := mz5 hq1 hv20.t0 hv20.p01 hv20.p02 hv20.p03 l10.q l10.t0 l10.p01 l10.p02 l10.p03 hzP0
-        p1 := mz5 hq1 hv20.t1 hv20.p01 hv20.p12 hv20.p13 l10.q l10.t1 l10.p01 l10.p12 l10.p13 hzP1
-        p2 := mz5 hq1 hv20.t2 hv20.p02 hv20.p12 hv20.p23 l10.q l10.t2 l10.p02 l10.p12 l10.p23 hzP2
-        p3 := mz5 hq1 hv20.t3 hv20.p03 hv20.p13 hv20.p23 l10.q l10.t3 l10.p03 l10.p13 l10.p23 hzP3
-        q5 := mz7 hq1 hv20.p01 hv20.p02 hv20.p03 hv20.p12 hv20.p13 hv20.p23
-          l10.q l10.p01 l10.p02 l10.p03 l10.p12 l10.p13 l10.p23 hzQ5
-        d01 := mz5 hq1 hv20.p23 hv20.t2 hv20.t3 hv20.i01
-          l16_20.q l16_20.p23 l16_20.t2 l16_20.t3 l16_20.i01 hzD01
-        d02 := mz5 hq1 hv20.p13 hv20.t1 hv20.t3 hv20.i02
-          l16_20.q l16_20.p13 l16_20.t1 l16_20.t3 l16_20.i02 hzD02
-        d03 := mz5 hq1 hv20.p12 hv20.t1 hv20.t2 hv20.i03
-          l16_20.q l16_20.p12 l16_20.t1 l16_20.t2 l16_20.i03 hzD03
-        d12 := mz5 hq1 hv20.p03 hv20.t0 hv20.t3 hv20.i12
-          l16_20.q l16_20.p03 l16_20.t0 l16_20.t3 l16_20.i12 hzD12
-        d13 := mz5 hq1 hv20.p02 hv20.t0 hv20.t2 hv20.i13
-          l16_20.q l16_20.p02 l16_20.t0 l16_20.t2 l16_20.i13 hzD13
-        d23 := mz5 hq1 hv20.p01 hv20.t0 hv20.t1 hv20.i23
-          l16_20.q l16_20.p01 l16_20.t0 l16_20.t1 l16_20.i23 hzD23
-        sp0 := hzSp0
-        sp1 := hzSp1
-        sp2 := hzSp2
-        sp3 := hzSp3 }
-  have hm20 : m20.toVec ∈ SubspaceRankCone 4 :=
-    imeas_toVec_mem_of_nonneg m20 hv20.s0 hv20.s1 hv20.s2 hv20.s3
-      hv20.p01 hv20.p02 hv20.p03 hv20.p12 hv20.p13 hv20.p23
-      hv20.t0 hv20.t1 hv20.t2 hv20.t3 hq20.ge
-  exact hw5 (hw10 (hw16 (hw20 hm20)))
+    have hqle : m'.q ≤ 0 := neg_nonneg.mp (hv'.coords 0)
+    exact stage2_contradiction_of_rays hv' (neg_pos.mpr (lt_of_le_of_ne hqle hne)) hzero'
+  exact hw (imeas_toVec_mem_of_nonneg m' hv'.s0 hv'.s1 hv'.s2 hv'.s3
+    (hv'.coords 1) (hv'.coords 2) (hv'.coords 3) (hv'.coords 4) (hv'.coords 5) (hv'.coords 6)
+    (hv'.coords 7) (hv'.coords 8) (hv'.coords 9) (hv'.coords 10) hq0.ge)
 
 end Stage2
 
@@ -2099,64 +1308,7 @@ end Stage2
 
 section Stage1AndMain
 
-private lemma stage1_finish_t_nonneg (x : IMeas4) (hx : x.IsIng4)
-    (ht0 : 0 ≤ x.t0) (ht1 : 0 ≤ x.t1) (ht2 : 0 ≤ x.t2) (ht3 : 0 ≤ x.t3) :
-    x.toVec ∈ SubspaceRankCone 4 := by
-  rcases le_or_gt 0 x.q with hq | hq
-  · exact imeas_toVec_mem_of_nonneg x hx.s0 hx.s1 hx.s2 hx.s3
-      hx.p01 hx.p02 hx.p03 hx.p12 hx.p13 hx.p23 ht0 ht1 ht2 ht3 hq
-  · exact stage2_peel_complete
-      { s0 := hx.s0, s1 := hx.s1, s2 := hx.s2, s3 := hx.s3
-        p01 := hx.p01, p02 := hx.p02, p03 := hx.p03, p12 := hx.p12, p13 := hx.p13, p23 := hx.p23
-        t0 := ht0, t1 := ht1, t2 := ht2, t3 := ht3, q := hq.le
-        i01 := hx.i01, i02 := hx.i02, i03 := hx.i03, i12 := hx.i12, i13 := hx.i13, i23 := hx.i23 }
-
-private lemma max_zero_neg_add_le {a b c : ℝ} (hc : 0 ≤ c)
-    (ha : 0 ≤ c + a) (hb : 0 ≤ c + b) (hab : 0 ≤ a + b + c) :
-    max 0 (-a) + max 0 (-b) ≤ c := by
-  rcases le_total 0 (-a) with h0 | h0 <;> rcases le_total 0 (-b) with h1 | h1
-  · rw [max_eq_right h0, max_eq_right h1]
-    linarith
-  · rw [max_eq_right h0, max_eq_left h1]
-    linarith
-  · rw [max_eq_left h0, max_eq_right h1]
-    linarith
-  · rw [max_eq_left h0, max_eq_left h1, add_zero]
-    exact hc
-
-private lemma b_sub {a c : ℝ} (h : c ≤ a) : 0 ≤ a - c := sub_nonneg.mpr h
-private lemma b_sub2 {a c d : ℝ} (h : c + d ≤ a) : 0 ≤ a - c - d := by
-  rw [sub_sub]
-  exact sub_nonneg.mpr h
-private lemma b_add {a c : ℝ} (h : -a ≤ c) : 0 ≤ a + c := neg_le_iff_add_nonneg'.mp h
-private lemma b_neg_le {a b : ℝ} (h : 0 ≤ a + b) : -b ≤ a :=
-  neg_le_iff_add_nonneg.mpr (add_comm a b ▸ h)
-private lemma b_smax {a b : ℝ} (ha : 0 ≤ a) (hab : 0 ≤ a + b) : 0 ≤ a - max 0 (-b) :=
-  b_sub (max_le ha (b_neg_le hab))
-private lemma b_sa {a b c : ℝ} (h : 0 ≤ a + b) : 0 ≤ (a - c) + (b + c) := by
-  rwa [sub_add_add_cancel]
-private lemma b_i1 {p t1 t2 q c : ℝ} (h : 0 ≤ p + t1 + t2 + q) :
-    0 ≤ (p - c) + (t1 + c) + t2 + q := by
-  have : (p - c) + (t1 + c) + t2 + q = p + t1 + t2 + q := by ring
-  rwa [this]
-private lemma b_i1' {p t1 t2 q c : ℝ} (h : 0 ≤ p + t1 + t2 + q) :
-    0 ≤ (p - c) + t1 + (t2 + c) + q := by
-  have : (p - c) + t1 + (t2 + c) + q = p + t1 + t2 + q := by ring
-  rwa [this]
-private lemma b_i2 {p t1 t2 q c1 c2 : ℝ} (h : 0 ≤ p + t1 + t2 + q) :
-    0 ≤ (p - c1 - c2) + (t1 + c1) + (t2 + c2) + q := by
-  have : (p - c1 - c2) + (t1 + c1) + (t2 + c2) + q = p + t1 + t2 + q := by ring
-  rwa [this]
-private lemma b_iu34 {p t1 t2 q c : ℝ} (h : 0 ≤ p + t1 + t2 + q) :
-    0 ≤ (p - c) + (t1 + c) + (t2 + c) + (q - c) := by
-  have : (p - c) + (t1 + c) + (t2 + c) + (q - c) = p + t1 + t2 + q := by ring
-  rwa [this]
-private lemma b_gu34 {p1 p2 t1 t2 c : ℝ} (h : 0 ≤ p1 + p2 + t1 + t2) :
-    0 ≤ (p1 - c) + (p2 - c) + (t1 + c) + (t2 + c) := by
-  have : (p1 - c) + (p2 - c) + (t1 + c) + (t2 + c) = p1 + p2 + t1 + t2 := by ring
-  rwa [this]
-
-private lemma stage1_finish_after_peel (y : IMeas4)
+private lemma stage1_finish (y : IMeas4)
     (hs0 : 0 ≤ y.s0) (hs1 : 0 ≤ y.s1) (hs2 : 0 ≤ y.s2) (hs3 : 0 ≤ y.s3)
     (hp01 : 0 ≤ y.p01) (hp02 : 0 ≤ y.p02) (hp03 : 0 ≤ y.p03)
     (hp12 : 0 ≤ y.p12) (hp13 : 0 ≤ y.p13) (hp23 : 0 ≤ y.p23)
@@ -2168,181 +1320,134 @@ private lemma stage1_finish_after_peel (y : IMeas4)
   rcases le_or_gt 0 y.q with hq | hq
   · exact imeas_toVec_mem_of_nonneg y hs0 hs1 hs2 hs3 hp01 hp02 hp03 hp12 hp13 hp23
       ht0 ht1 ht2 ht3 hq
-  · exact stage2_peel_complete
-      { s0 := hs0, s1 := hs1, s2 := hs2, s3 := hs3
-        p01 := hp01, p02 := hp02, p03 := hp03, p12 := hp12, p13 := hp13, p23 := hp23
-        t0 := ht0, t1 := ht1, t2 := ht2, t3 := ht3, q := hq.le
-        i01 := hi01, i02 := hi02, i03 := hi03, i12 := hi12, i13 := hi13, i23 := hi23 }
-
-private lemma peel_u23_pair {x : IMeas4} {r₁ r₂ : IMeas4Int} (a b : ℝ)
-    (hr₁ : r₁.toR.toVec ∈ SubspaceRankCone 4) (hr₂ : r₂.toR.toVec ∈ SubspaceRankCone 4)
-    (hrem : (peelStep (peelStep x r₁.toR (max 0 (-a))) r₂.toR (max 0 (-b))).toVec ∈
-      SubspaceRankCone 4) : x.toVec ∈ SubspaceRankCone 4 :=
-  peelStep_mem (le_max_left 0 (-a)) hr₁ (peelStep_mem (le_max_left 0 (-b)) hr₂ hrem)
+  · refine stage2_peel_complete ⟨hs0, hs1, hs2, hs3, fun k => ?_⟩
+    fin_cases k <;> simp [stage2Coords] <;> linarith
 
 private lemma stage1_peel_p01 (x : IMeas4) (hx : x.IsIng4)
-    (hp : x.p01 = 0) (ht2 : 0 ≤ x.t2) (ht3 : 0 ≤ x.t3) : x.toVec ∈ SubspaceRankCone 4 := by
-  refine peel_u23_pair x.t0 x.t1 imRays_mem.u23_0 imRays_mem.u23_1 ?_
-  have hc01 : max 0 (-x.t0) + max 0 (-x.t1) ≤ x.p23 :=
-    max_zero_neg_add_le hx.p23 hx.a23_0 hx.a23_1 (by linarith [hx.g01])
+    (hp : x.p01 = 0) : x.toVec ∈ SubspaceRankCone 4 := by
+  have ht2 : 0 ≤ x.t2 := by linarith [hx.a01_2]
+  have ht3 : 0 ≤ x.t3 := by linarith [hx.a01_3]
+  refine peelStep_mem (le_max_left 0 (-x.t0)) iuU23_0_mem
+    (peelStep_mem (le_max_left 0 (-x.t1)) iuU23_1_mem ?_)
+  have hc01 : max 0 (-x.t0) + max 0 (-x.t1) ≤ x.p23 := by
+    rcases le_total 0 (-x.t0) with h0 | h0 <;> rcases le_total 0 (-x.t1) with h1 | h1
+    · rw [max_eq_right h0, max_eq_right h1]
+      linarith [hx.g01]
+    · rw [max_eq_right h0, max_eq_left h1]
+      linarith [hx.a23_0]
+    · rw [max_eq_left h0, max_eq_right h1]
+      linarith [hx.a23_1]
+    · rw [max_eq_left h0, max_eq_left h1]
+      linarith [hx.p23]
   dsimp [peelStep, IMeas4Int.toR, iuU23_0, iuU23_1]
   simp only [Int.cast_zero, Int.cast_one, Int.cast_neg, mul_zero, mul_one, mul_neg, sub_zero,
     sub_neg_eq_add]
-  exact stage1_finish_after_peel _ hx.s0 hx.s1 hx.s2 hx.s3
-    hx.p01 (b_smax hx.p02 hx.a02_1) (b_smax hx.p03 hx.a03_1)
-    (b_smax hx.p12 hx.a12_0) (b_smax hx.p13 hx.a13_0) (b_sub2 hc01)
-    (b_add (le_max_right _ _)) (b_add (le_max_right _ _)) ht2 ht3
-    hx.i01 (b_i1 hx.i02) (b_i1 hx.i03) (b_i1 hx.i12) (b_i1 hx.i13) (b_i2 hx.i23)
-
-private lemma stage1_peel_p02 (x : IMeas4) (hx : x.IsIng4)
-    (hp : x.p02 = 0) (ht1 : 0 ≤ x.t1) (ht3 : 0 ≤ x.t3) : x.toVec ∈ SubspaceRankCone 4 := by
-  refine peel_u23_pair x.t0 x.t2 imRays_mem.u23_0 imRays_mem.u23_2 ?_
-  have hc02 : max 0 (-x.t0) + max 0 (-x.t2) ≤ x.p13 :=
-    max_zero_neg_add_le hx.p13 hx.a13_0 hx.a13_2 (by linarith [hx.g02])
-  dsimp [peelStep, IMeas4Int.toR, iuU23_0, iuU23_2]
-  simp only [Int.cast_zero, Int.cast_one, Int.cast_neg, mul_zero, mul_one, mul_neg, sub_zero,
-    sub_neg_eq_add]
-  exact stage1_finish_after_peel _ hx.s0 hx.s1 hx.s2 hx.s3
-    (b_smax hx.p01 hx.a01_2) hx.p02 (b_smax hx.p03 hx.a03_2)
-    (b_smax hx.p12 hx.a12_0) (b_sub2 hc02) (b_smax hx.p23 hx.a23_0)
-    (b_add (le_max_right _ _)) ht1 (b_add (le_max_right _ _)) ht3
-    (b_i1 hx.i01) hx.i02 (b_i1' hx.i03) (b_i1 hx.i12) (b_i2 hx.i13) (b_i1 hx.i23)
-
-private lemma stage1_peel_p03 (x : IMeas4) (hx : x.IsIng4)
-    (hp : x.p03 = 0) (ht1 : 0 ≤ x.t1) (ht2 : 0 ≤ x.t2) : x.toVec ∈ SubspaceRankCone 4 := by
-  refine peel_u23_pair x.t0 x.t3 imRays_mem.u23_0 imRays_mem.u23_3 ?_
-  have hc03 : max 0 (-x.t0) + max 0 (-x.t3) ≤ x.p12 :=
-    max_zero_neg_add_le hx.p12 hx.a12_0 hx.a12_3 (by linarith [hx.g03])
-  dsimp [peelStep, IMeas4Int.toR, iuU23_0, iuU23_3]
-  simp only [Int.cast_zero, Int.cast_one, Int.cast_neg, mul_zero, mul_one, mul_neg, sub_zero,
-    sub_neg_eq_add]
-  exact stage1_finish_after_peel _ hx.s0 hx.s1 hx.s2 hx.s3
-    (b_smax hx.p01 hx.a01_3) (b_smax hx.p02 hx.a02_3)
-    hx.p03 (b_sub2 hc03) (b_smax hx.p13 hx.a13_0) (b_smax hx.p23 hx.a23_0)
-    (b_add (le_max_right _ _)) ht1 ht2 (b_add (le_max_right _ _))
-    (b_i1' hx.i01) (b_i1' hx.i02) hx.i03 (b_i2 hx.i12) (b_i1 hx.i13) (b_i1 hx.i23)
-
-private lemma stage1_peel_p12 (x : IMeas4) (hx : x.IsIng4)
-    (hp : x.p12 = 0) (ht0 : 0 ≤ x.t0) (ht3 : 0 ≤ x.t3) : x.toVec ∈ SubspaceRankCone 4 := by
-  refine peel_u23_pair x.t1 x.t2 imRays_mem.u23_1 imRays_mem.u23_2 ?_
-  have hc12 : max 0 (-x.t1) + max 0 (-x.t2) ≤ x.p03 :=
-    max_zero_neg_add_le hx.p03 hx.a03_1 hx.a03_2 (by linarith [hx.g03b])
-  dsimp [peelStep, IMeas4Int.toR, iuU23_1, iuU23_2]
-  simp only [Int.cast_zero, Int.cast_one, Int.cast_neg, mul_zero, mul_one, mul_neg, sub_zero,
-    sub_neg_eq_add]
-  exact stage1_finish_after_peel _ hx.s0 hx.s1 hx.s2 hx.s3
-    (b_smax hx.p01 hx.a01_2) (b_smax hx.p02 hx.a02_1)
-    (b_sub2 hc12) hx.p12 (b_smax hx.p13 hx.a13_2) (b_smax hx.p23 hx.a23_1)
-    ht0 (b_add (le_max_right _ _)) (b_add (le_max_right _ _)) ht3
-    (b_i1 hx.i01) (b_i1 hx.i02) (b_i2 hx.i03) hx.i12 (b_i1' hx.i13) (b_i1' hx.i23)
-
-private lemma stage1_peel_p13 (x : IMeas4) (hx : x.IsIng4)
-    (hp : x.p13 = 0) (ht0 : 0 ≤ x.t0) (ht2 : 0 ≤ x.t2) : x.toVec ∈ SubspaceRankCone 4 := by
-  refine peel_u23_pair x.t1 x.t3 imRays_mem.u23_1 imRays_mem.u23_3 ?_
-  have hc13 : max 0 (-x.t1) + max 0 (-x.t3) ≤ x.p02 :=
-    max_zero_neg_add_le hx.p02 hx.a02_1 hx.a02_3 (by linarith [hx.g02b])
-  dsimp [peelStep, IMeas4Int.toR, iuU23_1, iuU23_3]
-  simp only [Int.cast_zero, Int.cast_one, Int.cast_neg, mul_zero, mul_one, mul_neg, sub_zero,
-    sub_neg_eq_add]
-  exact stage1_finish_after_peel _ hx.s0 hx.s1 hx.s2 hx.s3
-    (b_smax hx.p01 hx.a01_3) (b_sub2 hc13) (b_smax hx.p03 hx.a03_1)
-    (b_smax hx.p12 hx.a12_3) hx.p13 (b_smax hx.p23 hx.a23_1)
-    ht0 (b_add (le_max_right _ _)) ht2 (b_add (le_max_right _ _))
-    (b_i1' hx.i01) (b_i2 hx.i02) (b_i1 hx.i03) (b_i1' hx.i12) hx.i13 (b_i1' hx.i23)
-
-private lemma stage1_peel_p23 (x : IMeas4) (hx : x.IsIng4)
-    (hp : x.p23 = 0) (ht0 : 0 ≤ x.t0) (ht1 : 0 ≤ x.t1) : x.toVec ∈ SubspaceRankCone 4 := by
-  refine peel_u23_pair x.t2 x.t3 imRays_mem.u23_2 imRays_mem.u23_3 ?_
-  have hc23 : max 0 (-x.t2) + max 0 (-x.t3) ≤ x.p01 :=
-    max_zero_neg_add_le hx.p01 hx.a01_2 hx.a01_3 (by linarith [hx.g01b])
-  dsimp [peelStep, IMeas4Int.toR, iuU23_2, iuU23_3]
-  simp only [Int.cast_zero, Int.cast_one, Int.cast_neg, mul_zero, mul_one, mul_neg, sub_zero,
-    sub_neg_eq_add]
-  exact stage1_finish_after_peel _ hx.s0 hx.s1 hx.s2 hx.s3 (b_sub2 hc23)
-    (b_smax hx.p02 hx.a02_3) (b_smax hx.p03 hx.a03_2)
-    (b_smax hx.p12 hx.a12_3) (b_smax hx.p13 hx.a13_2) hx.p23
-    ht0 ht1 (b_add (le_max_right _ _)) (b_add (le_max_right _ _))
-    (b_i2 hx.i01) (b_i1' hx.i02) (b_i1' hx.i03) (b_i1' hx.i12) (b_i1' hx.i13) hx.i23
+  refine stage1_finish _ hx.s0 hx.s1 hx.s2 hx.s3
+    hx.p01 (sub_nonneg.mpr (max_le hx.p02 (by linarith [hx.a02_1])))
+    (sub_nonneg.mpr (max_le hx.p03 (by linarith [hx.a03_1])))
+    (sub_nonneg.mpr (max_le hx.p12 (by linarith [hx.a12_0])))
+    (sub_nonneg.mpr (max_le hx.p13 (by linarith [hx.a13_0])))
+    (by linarith) (by linarith [le_max_right 0 (-x.t0)])
+    (by linarith [le_max_right 0 (-x.t1)]) ht2 ht3
+    hx.i01 (by linarith [hx.i02]) (by linarith [hx.i03])
+    (by linarith [hx.i12]) (by linarith [hx.i13]) (by linarith [hx.i23])
 
 private lemma stage1_u34_valid {m : IMeas4} (hi : m.IsIng4) {cU : ℝ}
-    (hcU_leP : cU ≤ min (min m.p01 (min m.p02 m.p03)) (min m.p12 (min m.p13 m.p23))) :
+    (h01 : cU ≤ m.p01) (h02 : cU ≤ m.p02) (h03 : cU ≤ m.p03)
+    (h12 : cU ≤ m.p12) (h13 : cU ≤ m.p13) (h23 : cU ≤ m.p23) :
     (peelStep m iuU34.toR cU).IsIng4 := by
-  have hcU_L := le_trans hcU_leP (min_le_left _ _)
-  have hcU_R := le_trans hcU_leP (min_le_right _ _)
-  have h01 : cU ≤ m.p01 := le_trans hcU_L (min_le_left _ _)
-  have h02 : cU ≤ m.p02 := le_trans hcU_L (le_trans (min_le_right _ _) (min_le_left _ _))
-  have h03 : cU ≤ m.p03 := le_trans hcU_L (le_trans (min_le_right _ _) (min_le_right _ _))
-  have h12 : cU ≤ m.p12 := le_trans hcU_R (min_le_left _ _)
-  have h13 : cU ≤ m.p13 := le_trans hcU_R (le_trans (min_le_right _ _) (min_le_left _ _))
-  have h23 : cU ≤ m.p23 := le_trans hcU_R (le_trans (min_le_right _ _) (min_le_right _ _))
   dsimp [peelStep, IMeas4Int.toR, iuU34]
   simp only [Int.cast_zero, Int.cast_one, Int.cast_neg, mul_zero, mul_one, mul_neg, sub_zero,
     sub_neg_eq_add]
   exact
     { s0 := hi.s0, s1 := hi.s1, s2 := hi.s2, s3 := hi.s3
-      p01 := b_sub h01, p02 := b_sub h02, p03 := b_sub h03
-      p12 := b_sub h12, p13 := b_sub h13, p23 := b_sub h23
-      a01_2 := b_sa hi.a01_2, a01_3 := b_sa hi.a01_3
-      a02_1 := b_sa hi.a02_1, a02_3 := b_sa hi.a02_3
-      a03_1 := b_sa hi.a03_1, a03_2 := b_sa hi.a03_2
-      a12_0 := b_sa hi.a12_0, a12_3 := b_sa hi.a12_3
-      a13_0 := b_sa hi.a13_0, a13_2 := b_sa hi.a13_2
-      a23_0 := b_sa hi.a23_0, a23_1 := b_sa hi.a23_1
-      i01 := b_iu34 hi.i01, i02 := b_iu34 hi.i02, i03 := b_iu34 hi.i03
-      i12 := b_iu34 hi.i12, i13 := b_iu34 hi.i13, i23 := b_iu34 hi.i23
-      g01 := b_gu34 hi.g01, g01b := b_gu34 hi.g01b, g02 := b_gu34 hi.g02
-      g02b := b_gu34 hi.g02b, g03 := b_gu34 hi.g03, g03b := b_gu34 hi.g03b }
+      p01 := by linarith, p02 := by linarith, p03 := by linarith
+      p12 := by linarith, p13 := by linarith, p23 := by linarith
+      a01_2 := by linarith [hi.a01_2], a01_3 := by linarith [hi.a01_3]
+      a02_1 := by linarith [hi.a02_1], a02_3 := by linarith [hi.a02_3]
+      a03_1 := by linarith [hi.a03_1], a03_2 := by linarith [hi.a03_2]
+      a12_0 := by linarith [hi.a12_0], a12_3 := by linarith [hi.a12_3]
+      a13_0 := by linarith [hi.a13_0], a13_2 := by linarith [hi.a13_2]
+      a23_0 := by linarith [hi.a23_0], a23_1 := by linarith [hi.a23_1]
+      i01 := by linarith [hi.i01], i02 := by linarith [hi.i02], i03 := by linarith [hi.i03]
+      i12 := by linarith [hi.i12], i13 := by linarith [hi.i13], i23 := by linarith [hi.i23]
+      g01 := by linarith [hi.g01], g01b := by linarith [hi.g01b], g02 := by linarith [hi.g02]
+      g02b := by linarith [hi.g02b], g03 := by linarith [hi.g03], g03b := by linarith [hi.g03b] }
 
-private lemma stage1_u34_dichotomy (m : IMeas4) :
-    let minT := min (min m.t0 m.t1) (min m.t2 m.t3)
-    let minP := min (min m.p01 (min m.p02 m.p03)) (min m.p12 (min m.p13 m.p23))
-    let m1 := peelStep m iuU34.toR (min (max 0 (-minT)) minP)
-    (0 ≤ m1.t0 ∧ 0 ≤ m1.t1 ∧ 0 ≤ m1.t2 ∧ 0 ≤ m1.t3) ∨
-      m1.p01 = 0 ∨ m1.p02 = 0 ∨ m1.p03 = 0 ∨ m1.p12 = 0 ∨ m1.p13 = 0 ∨ m1.p23 = 0 := by
-  intro minT minP m1
-  let cU := min (max 0 (-minT)) minP
-  rcases le_total (max 0 (-minT)) minP with hle | hge
-  · left
-    have hc : cU = max 0 (-minT) := min_eq_left hle
-    have hge0 : -minT ≤ cU := hc ▸ le_max_right _ _
-    have ht0 : -m.t0 ≤ cU :=
-      le_trans (neg_le_neg (le_trans (min_le_left _ _) (min_le_left _ _))) hge0
-    have ht1 : -m.t1 ≤ cU :=
-      le_trans (neg_le_neg (le_trans (min_le_left _ _) (min_le_right _ _))) hge0
-    have ht2 : -m.t2 ≤ cU :=
-      le_trans (neg_le_neg (le_trans (min_le_right _ _) (min_le_left _ _))) hge0
-    have ht3 : -m.t3 ≤ cU :=
-      le_trans (neg_le_neg (le_trans (min_le_right _ _) (min_le_right _ _))) hge0
-    dsimp [m1, peelStep, IMeas4Int.toR, iuU34]
-    simp only [Int.cast_neg, Int.cast_one, mul_neg, mul_one, sub_neg_eq_add]
-    exact ⟨b_add ht0, b_add ht1, b_add ht2, b_add ht3⟩
-  · right
-    have hsub : min (min m1.p01 (min m1.p02 m1.p03)) (min m1.p12 (min m1.p13 m1.p23)) = 0 := by
-      dsimp [m1, peelStep, IMeas4Int.toR, iuU34]
-      simp only [Int.cast_one, mul_one, min_sub_const]
-      rw [min_eq_right hge]
-      exact sub_self minP
-    exact min6_eq_zero hsub
+private lemma stage1_peel_min_p01 {m : IMeas4} (hi : m.IsIng4)
+    (hp_le : ∀ i j : Fin 4, i ≠ j → m.p01 ≤ m.pAt i j) : m.toVec ∈ SubspaceRankCone 4 := by
+  have h02 : m.p01 ≤ m.p02 := hp_le 0 2 (by decide)
+  have h03 : m.p01 ≤ m.p03 := hp_le 0 3 (by decide)
+  have h12 : m.p01 ≤ m.p12 := hp_le 1 2 (by decide)
+  have h13 : m.p01 ≤ m.p13 := hp_le 1 3 (by decide)
+  have h23 : m.p01 ≤ m.p23 := hp_le 2 3 (by decide)
+  let cT : ℝ := max 0 (-(min (min m.t0 m.t1) (min m.t2 m.t3)))
+  rcases le_total cT m.p01 with hle | _
+  · refine peelStep_mem (c := cT) (le_max_left _ _) iuU34_mem ?_
+    have hi1 := stage1_u34_valid hi hle (hle.trans h02) (hle.trans h03)
+      (hle.trans h12) (hle.trans h13) (hle.trans h23)
+    have hgeT : -(min (min m.t0 m.t1) (min m.t2 m.t3)) ≤ cT := le_max_right _ _
+    refine stage1_finish _ hi1.s0 hi1.s1 hi1.s2 hi1.s3
+      hi1.p01 hi1.p02 hi1.p03 hi1.p12 hi1.p13 hi1.p23 ?_ ?_ ?_ ?_
+      hi1.i01 hi1.i02 hi1.i03 hi1.i12 hi1.i13 hi1.i23
+    all_goals
+      dsimp [peelStep, IMeas4Int.toR, iuU34]
+      simp only [Int.cast_neg, Int.cast_one, mul_neg, mul_one, sub_neg_eq_add]
+      linarith [min_le_left (min m.t0 m.t1) (min m.t2 m.t3),
+        min_le_right (min m.t0 m.t1) (min m.t2 m.t3),
+        min_le_left m.t0 m.t1, min_le_right m.t0 m.t1,
+        min_le_left m.t2 m.t3, min_le_right m.t2 m.t3]
+  · refine peelStep_mem hi.p01 iuU34_mem ?_
+    exact stage1_peel_p01 _ (stage1_u34_valid hi le_rfl h02 h03 h12 h13 h23)
+      (by simp [peelStep, IMeas4Int.toR, iuU34])
 
-private lemma stage1_to_stage2 {m : IMeas4} (hi : m.IsIng4) : m.toVec ∈ SubspaceRankCone 4 := by
-  have hm := imRays_mem
-  let minT := min (min m.t0 m.t1) (min m.t2 m.t3)
-  let minP := min (min m.p01 (min m.p02 m.p03)) (min m.p12 (min m.p13 m.p23))
-  let cU := min (max 0 (-minT)) minP
-  let m1 := peelStep m iuU34.toR cU
-  have hcU_nn : 0 ≤ cU := le_min (le_max_left _ _)
-    (le_min (le_min hi.p01 (le_min hi.p02 hi.p03)) (le_min hi.p12 (le_min hi.p13 hi.p23)))
-  have hi1 : m1.IsIng4 := stage1_u34_valid hi (min_le_right _ _)
-  refine peelStep_mem hcU_nn hm.u34 ?_
-  have zadd : ∀ {p t : ℝ}, p = 0 → 0 ≤ p + t → 0 ≤ t := fun hp h => by rwa [hp, zero_add] at h
-  rcases stage1_u34_dichotomy m with ⟨ht0, ht1, ht2, ht3⟩ | h | h | h | h | h | h
-  · exact stage1_finish_t_nonneg m1 hi1 ht0 ht1 ht2 ht3
-  · exact stage1_peel_p01 m1 hi1 h (zadd h hi1.a01_2) (zadd h hi1.a01_3)
-  · exact stage1_peel_p02 m1 hi1 h (zadd h hi1.a02_1) (zadd h hi1.a02_3)
-  · exact stage1_peel_p03 m1 hi1 h (zadd h hi1.a03_1) (zadd h hi1.a03_2)
-  · exact stage1_peel_p12 m1 hi1 h (zadd h hi1.a12_0) (zadd h hi1.a12_3)
-  · exact stage1_peel_p13 m1 hi1 h (zadd h hi1.a13_0) (zadd h hi1.a13_2)
-  · exact stage1_peel_p23 m1 hi1 h (zadd h hi1.a23_0) (zadd h hi1.a23_1)
+private lemma stage1_from_poly {h : Finset (Fin 4) → ℝ} (hpm : IsPolymatroid h)
+    (hing : ∀ i j k l : Fin 4, i ≠ j → i ≠ k → i ≠ l → j ≠ k → j ≠ l → k ≠ l →
+      0 ≤ ingletonExpr h {i} {j} {k} {l}) : h ∈ SubspaceRankCone 4 := by
+  let pairs : Finset (Fin 4 × Fin 4) := Finset.univ.filter fun p => p.1 ≠ p.2
+  have hne : pairs.Nonempty := ⟨(0, 1), Finset.mem_filter.mpr ⟨Finset.mem_univ _, by decide⟩⟩
+  obtain ⟨⟨a, b⟩, hab_mem, hmin⟩ :=
+    Finset.exists_min_image pairs (fun p => (IMeas4.ofVec h).pAt p.1 p.2) hne
+  have hab : a ≠ b := (Finset.mem_filter.mp hab_mem).2
+  have hminP (i j : Fin 4) (hij : i ≠ j) :
+      (IMeas4.ofVec h).pAt a b ≤ (IMeas4.ofVec h).pAt i j :=
+    hmin (i, j) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hij⟩)
+  let σ₁ : Equiv.Perm (Fin 4) := Equiv.swap 0 a
+  let b' : Fin 4 := σ₁.symm b
+  have hb' : b' ≠ 0 := fun hb0 => hab (by simpa [b', σ₁] using (congrArg σ₁ hb0).symm)
+  let σ : Equiv.Perm (Fin 4) := (Equiv.swap 1 b').trans σ₁
+  have hσ0 : σ 0 = a := by
+    simp [σ, σ₁, Equiv.swap_apply_of_ne_of_ne (by decide : (0 : Fin 4) ≠ 1) hb'.symm]
+  have hσ1 : σ 1 = b := by simp [σ, b']
+  let h' : Finset (Fin 4) → ℝ := fun S => h (S.image σ)
+  have hpm' : IsPolymatroid h' :=
+    { empty_eq := by simpa [h'] using hpm.empty_eq
+      mono := fun hST => hpm.mono (Finset.image_subset_image hST)
+      submod := fun S T => by
+        simp only [h', Finset.image_union, Finset.image_inter _ _ σ.injective]
+        exact hpm.submod (S.image σ) (T.image σ) }
+  have hing' : ∀ i j k l : Fin 4, i ≠ j → i ≠ k → i ≠ l → j ≠ k → j ≠ l → k ≠ l →
+      0 ≤ ingletonExpr h' {i} {j} {k} {l} := fun i j k l h1 h2 h3 h4 h5 h6 => by
+    simpa only [h', ingletonExpr, vecCondMutualInfo, vecMutualInfo, Finset.image_union,
+      Finset.image_singleton] using
+      hing (σ i) (σ j) (σ k) (σ l) (σ.injective.ne h1) (σ.injective.ne h2)
+        (σ.injective.ne h3) (σ.injective.ne h4) (σ.injective.ne h5) (σ.injective.ne h6)
+  suffices hmem' : h' ∈ SubspaceRankCone 4 by
+    have heq : h = fun S => h' (S.image σ.symm) := funext fun S => by
+      simp [h', Finset.image_image]
+    rw [heq]
+    exact subspaceRankCone_pullback_map σ.symm hmem'
+  rw [← IMeas4.ofVec_toVec h' hpm'.empty_eq]
+  have hp_le (i j : Fin 4) (hij : i ≠ j) : (IMeas4.ofVec h').p01 ≤ (IMeas4.ofVec h').pAt i j := by
+    have h1 : (IMeas4.ofVec h').p01 = (IMeas4.ofVec h).pAt a b := by
+      rw [show (IMeas4.ofVec h').p01 = iAtom h' {0, 1} from rfl,
+        iAtom_perm, Finset.image_insert, Finset.image_singleton, hσ0, hσ1, IMeas4.ofVec_pAt h hab]
+    have h2 : (IMeas4.ofVec h').pAt i j = (IMeas4.ofVec h).pAt (σ i) (σ j) := by
+      rw [IMeas4.ofVec_pAt h' hij, iAtom_perm, Finset.image_insert, Finset.image_singleton,
+        IMeas4.ofVec_pAt h (σ.injective.ne hij)]
+    rw [h1, h2]
+    exact hminP (σ i) (σ j) (σ.injective.ne hij)
+  exact stage1_peel_min_p01 (ofVec_isIng4 hpm' hing') hp_le
 
 /-- **Four-variable Ingleton characterization (`L_4 = Ingleton_4`)**
 ([HammerRomashchenkoShenVereshchagin2000], consulted via [Kinser2011], `arXiv:0905.1519v3`, §1.2,
@@ -2358,8 +1463,7 @@ theorem mem_subspaceRankCone_four_iff (h : Finset (Fin 4) → ℝ) :
     have hing := subspaceRankCone_subset_ingletonCone 4 hL
     exact ⟨hing.1, fun i j k l _ _ _ _ _ _ => hing.2 {k} {l} {i} {j}⟩
   · rintro ⟨hpm, hing⟩
-    rw [← IMeas4.ofVec_toVec h hpm.empty_eq]
-    exact stage1_to_stage2 (ofVec_isIng4 hpm hing)
+    exact stage1_from_poly hpm hing
 
 /-- **Exact cone equality `SubspaceRankCone 4 = IngletonCone 4`**
 ([HammerRomashchenkoShenVereshchagin2000], consulted via [Kinser2011], `arXiv:0905.1519v3`, §1.2,
