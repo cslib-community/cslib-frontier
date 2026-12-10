@@ -11218,6 +11218,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SequentialBinomial
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.IntegerMatrixPowering
 public import CslibFrontier.Logics.Propositional.Frege.MatchingTree
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.OfLRAT
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.LengthPrepending
 public import CslibFrontier.Foundations.RingTheory.RootsOfUnity.SeparatedSums
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Header
