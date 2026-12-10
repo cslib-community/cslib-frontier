@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.Divergence.FisherMixture
+public import CslibFrontier.Probability.Divergence.FisherHellinger
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
+import CslibFrontier.Probability.Divergence.FisherMixture
 
 /-!
 # Brown's identity for a finite dither on a Gaussian floor
@@ -41,15 +42,15 @@ information is `f′² / f = B² / (v² A)`. Lagrange's identity gives `A C - B�
 `f′² / f = (C - R) / v²`, and `∫ C = ∑ t, w t v = v`.
 
 **Sources.** For `Y = √snr X + N` with `N` standard Gaussian independent of `X`,
-[Guo, Shamai and Verdú][GuoShamaiVerdu2005], Eq. (58), states `J (Y) = 1 - snr · mmse (snr)`
-(checked in the arXiv version, cs/0412108). With `snr = 1 / v` and `X + Z = √v Y` this is
-`J (X + Z) = (1 - mmse / v) / v`, the identity above. The name "Brown's identity" is from memory
-(unchecked). The finite-dither statement and the proof here, through Lagrange's identity, are
-ours.
+[Guo, Shamai and Verdú][GuoShamaiVerdu2005], Eq. (58), states `J (Y) = 1 - snr · mmse (snr)`.
+With `snr = 1 / v` and `X + Z = √v Y` this is `J (X + Z) = (1 - mmse / v) / v`, the identity
+above. The name "Brown's identity" is from memory. The finite-dither statement and the proof here,
+through Lagrange's identity, are ours.
 
 ## Main definitions
 
-* `Cslib.Probability.ditherResidual`: the MMSE density `R` above.
+* `Cslib.Probability.ditherResidual`: the MMSE density `R` above, with its defining equation
+  `Cslib.Probability.ditherResidual_def` and `Cslib.Probability.ditherResidual_nonneg`.
 
 ## Main results
 
@@ -89,6 +90,15 @@ noncomputable def ditherResidual (x : ℝ) : ℝ :=
 
 variable {w D v}
 
+/-- The defining equation of `Cslib.Probability.ditherResidual`, for clients that bound it at a
+point. -/
+theorem ditherResidual_def (x : ℝ) :
+    ditherResidual w D v x =
+      (∑ s, ∑ t, w s * w t * (D s - D t) ^ 2 *
+          (gaussianPDFReal (D s) v x * gaussianPDFReal (D t) v x)) /
+        (2 * ∑ t, w t * gaussianPDFReal (D t) v x) := by
+  unfold ditherResidual; rfl
+
 /-- **Lagrange's identity**:
 `∑ s, ∑ t, a s a t (y s - y t)² = 2 ((∑ a) (∑ a y²) - (∑ a y)²)`. -/
 private theorem sum_sum_mul_sub_sq (a y : T → ℝ) :
@@ -109,15 +119,45 @@ theorem sum_gaussianPDFReal_pos (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t = 1) (
     ⟨t, Finset.mem_univ t, mul_pos ((hw t).lt_of_ne' ht) (gaussianPDFReal_pos _ _ _ hv)⟩
 
 /-- The MMSE density is nonnegative. -/
-private theorem ditherResidual_nonneg (hw : ∀ t, 0 ≤ w t) (x : ℝ) :
-    0 ≤ ditherResidual w D v x :=
-  div_nonneg (Finset.sum_nonneg fun s _ => Finset.sum_nonneg fun t _ => by
+theorem ditherResidual_nonneg (hw : ∀ t, 0 ≤ w t) (x : ℝ) :
+    0 ≤ ditherResidual w D v x := by
+  rw [ditherResidual_def]
+  exact div_nonneg (Finset.sum_nonneg fun s _ => Finset.sum_nonneg fun t _ => by
       have := gaussianPDFReal_nonneg (D s) v x
       have := gaussianPDFReal_nonneg (D t) v x
       have := hw s; have := hw t
       positivity)
     (mul_nonneg zero_le_two
       (Finset.sum_nonneg fun t _ => mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _)))
+
+/-- Lagrange's identity for the MMSE density: with `A = f x`, `B = ∑ t, w t (x - D t) φₜ` and
+`C = ∑ t, w t (x - D t)² φₜ`, `R x = (A C - B²) / A`. -/
+private theorem ditherResidual_eq_div (x : ℝ) :
+    ditherResidual w D v x =
+      ((∑ t, w t * gaussianPDFReal (D t) v x) *
+          (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) -
+        (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t)) ^ 2) /
+        ∑ t, w t * gaussianPDFReal (D t) v x := by
+  have e : ∑ s, ∑ t, w s * w t * (D s - D t) ^ 2 *
+      (gaussianPDFReal (D s) v x * gaussianPDFReal (D t) v x) =
+      ∑ s, ∑ t, w s * gaussianPDFReal (D s) v x * (w t * gaussianPDFReal (D t) v x) *
+        ((x - D s) - (x - D t)) ^ 2 :=
+    Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun t _ => by ring
+  rw [ditherResidual_def, e, sum_sum_mul_sub_sq, mul_div_mul_left _ _ two_ne_zero]
+
+/-- The MMSE density is at most `∑ t, w t (x - D t)² φₜ`, by `R = (A C - B²) / A`. -/
+private theorem ditherResidual_le (hw : ∀ t, 0 ≤ w t) (x : ℝ) :
+    ditherResidual w D v x ≤ ∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2 := by
+  have hA : 0 ≤ ∑ t, w t * gaussianPDFReal (D t) v x :=
+    Finset.sum_nonneg fun t _ => mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _)
+  have hC : 0 ≤ ∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2 :=
+    Finset.sum_nonneg fun t _ =>
+      mul_nonneg (mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _)) (sq_nonneg _)
+  rw [ditherResidual_eq_div]
+  generalize (∑ t, w t * gaussianPDFReal (D t) v x) = A at hA ⊢
+  generalize (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t)) = B
+  generalize (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) = C at hC ⊢
+  exact div_le_of_le_mul₀ hA hC (by nlinarith [sq_nonneg B])
 
 /-- **A pointwise lower bound on the MMSE density from bounds on the Gaussian terms.** If
 `c mₜ ≤ φₜ(x) ≤ c uₜ` with `c > 0` and `mₜ ≥ 0`, then
@@ -154,7 +194,7 @@ theorem le_ditherResidual (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t = 1) (hv : v
       have := gaussianPDFReal_nonneg (D t) v x
       have := hw s; have := hw t
       positivity
-  rw [ditherResidual]
+  rw [ditherResidual_def]
   calc c * ((∑ t, w t * m t) * (∑ t, w t * m t * D t ^ 2) - (∑ t, w t * m t * D t) ^ 2) /
         ∑ t, w t * u t
       = c ^ 2 * (2 * ((∑ t, w t * m t) * (∑ t, w t * m t * D t ^ 2) -
@@ -173,41 +213,27 @@ private theorem four_mul_deriv_sqrt_sq (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t
   have hd : HasDerivAt (fun y => ∑ t, w t * gaussianPDFReal (D t) v y)
       (∑ t, w t * (-((x - D t) / v) * gaussianPDFReal (D t) v x)) x :=
     HasDerivAt.fun_sum fun t _ => (hasDerivAt_gaussianPDFReal (D t) v x).const_mul (w t)
-  have hR : ditherResidual w D v x =
-      ((∑ t, w t * gaussianPDFReal (D t) v x) *
-          (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) -
-        (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t)) ^ 2) /
-        ∑ t, w t * gaussianPDFReal (D t) v x := by
-    rw [ditherResidual]
-    have e : ∑ s, ∑ t, w s * w t * (D s - D t) ^ 2 *
-        (gaussianPDFReal (D s) v x * gaussianPDFReal (D t) v x) =
-        ∑ s, ∑ t, w s * gaussianPDFReal (D s) v x * (w t * gaussianPDFReal (D t) v x) *
-          ((x - D s) - (x - D t)) ^ 2 :=
-      Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun t _ => by ring
-    rw [e, sum_sum_mul_sub_sq, mul_div_mul_left _ _ two_ne_zero]
   have hB : ∑ t, w t * (-((x - D t) / v) * gaussianPDFReal (D t) v x) =
       -(∑ t, w t * gaussianPDFReal (D t) v x * (x - D t)) / v := by
     rw [neg_div, Finset.sum_div, ← Finset.sum_neg_distrib]
     exact Finset.sum_congr rfl fun t _ => by field_simp
   rw [deriv_sqrt_sq hd.differentiableAt (fun y => Finset.sum_nonneg fun t _ =>
-    mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _)), hd.deriv, hR, hB]
+    mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _)), hd.deriv, ditherResidual_eq_div, hB]
   generalize (∑ t, w t * gaussianPDFReal (D t) v x) = A at hA ⊢
   generalize (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t)) = B
   generalize (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) = C
   field_simp
   ring
 
-/-- The MMSE density is continuous. -/
-private theorem continuous_ditherResidual (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t = 1)
-    (hv : v ≠ 0) : Continuous (ditherResidual w D v) := by
-  unfold ditherResidual
-  exact Continuous.div (by fun_prop) (by fun_prop) fun x =>
-    (mul_pos two_pos (sum_gaussianPDFReal_pos hw hw1 hv x)).ne'
+/-- The MMSE density is measurable, as a quotient of continuous functions. -/
+private theorem measurable_ditherResidual : Measurable (ditherResidual w D v) := by
+  simp only [funext ditherResidual_def]
+  exact (Continuous.measurable (by fun_prop)).div (Continuous.measurable (by fun_prop))
 
-/-- `∑ t, w t (x - D t)² φₜ` is integrable, with integral `v`. -/
-private theorem integrable_and_integral_sum_mul_sq (hw1 : ∑ t, w t = 1) (hv : v ≠ 0) :
+/-- `∑ t, w t (x - D t)² φₜ` is integrable, with integral `v ∑ t, w t`. -/
+private theorem integrable_and_integral_sum_mul_sq (hv : v ≠ 0) :
     Integrable (fun x => ∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) ∧
-      ∫ x, ∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2 = v := by
+      ∫ x, ∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2 = (∑ t, w t) * v := by
   have hi (t : T) : Integrable fun x => gaussianPDFReal (D t) v x * (x - D t) ^ 2 :=
     Integrable.of_integral_ne_zero (by
       rw [integral_gaussianPDFReal_mul_sq _ hv]; exact_mod_cast hv)
@@ -217,19 +243,15 @@ private theorem integrable_and_integral_sum_mul_sq (hw1 : ∑ t, w t = 1) (hv : 
   simp only [e]
   refine ⟨integrable_finsetSum _ fun t _ => (hi t).const_mul _, ?_⟩
   rw [integral_finsetSum _ fun t _ => (hi t).const_mul _]
-  simp [integral_const_mul, integral_gaussianPDFReal_mul_sq _ hv, ← Finset.sum_mul, hw1]
+  simp [integral_const_mul, integral_gaussianPDFReal_mul_sq _ hv, ← Finset.sum_mul]
 
 /-- The MMSE density is integrable: it lies between `0` and `∑ t, w t (x - D t)² φₜ`. -/
-theorem integrable_ditherResidual (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t = 1) (hv : v ≠ 0) :
-    Integrable (ditherResidual w D v) := by
-  refine (integrable_and_integral_sum_mul_sq (D := D) hw1 hv).1.mono'
-    (continuous_ditherResidual hw hw1 hv).aestronglyMeasurable (ae_of_all _ fun x => ?_)
-  rw [Real.norm_eq_abs, abs_of_nonneg (ditherResidual_nonneg hw x)]
-  have h := four_mul_deriv_sqrt_sq (D := D) hw hw1 hv x
-  have hv2 : (0 : ℝ) < (v : ℝ) ^ 2 := by positivity
-  have : 0 ≤ ((∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) -
-      ditherResidual w D v x) / (v : ℝ) ^ 2 := h ▸ by positivity
-  linarith [(div_nonneg_iff.1 this).resolve_right (by intro h'; linarith [h'.2])]
+theorem integrable_ditherResidual (hw : ∀ t, 0 ≤ w t) (hv : v ≠ 0) :
+    Integrable (ditherResidual w D v) :=
+  (integrable_and_integral_sum_mul_sq (w := w) (D := D) hv).1.mono'
+    measurable_ditherResidual.aestronglyMeasurable (ae_of_all _ fun x => by
+      rw [Real.norm_eq_abs, abs_of_nonneg (ditherResidual_nonneg hw x)]
+      exact ditherResidual_le hw x)
 
 /-- **Brown's identity for a finite dither.** For weights `w t ≥ 0` summing to `1`, offsets `D` and
 a Gaussian floor of variance `v ≠ 0`, the dithered density `f = ∑ t, w t φ(· - D t)` has
@@ -238,11 +260,11 @@ theorem fisherInformation_sum_gaussianPDFReal_eq (hw : ∀ t, 0 ≤ w t) (hw1 : 
     (hv : v ≠ 0) :
     fisherInformation (fun x => ∑ t, w t * gaussianPDFReal (D t) v x) =
       (v : ℝ)⁻¹ - (∫ x, ditherResidual w D v x) / (v : ℝ) ^ 2 := by
-  obtain ⟨hC, hCv⟩ := integrable_and_integral_sum_mul_sq (D := D) hw1 hv
+  obtain ⟨hC, hCv⟩ := integrable_and_integral_sum_mul_sq (w := w) (D := D) hv
   have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
   rw [fisherInformation_def, ← integral_const_mul]
   simp only [four_mul_deriv_sqrt_sq hw hw1 hv, integral_div,
-    integral_sub hC (integrable_ditherResidual hw hw1 hv), hCv]
+    integral_sub hC (integrable_ditherResidual hw hv), hCv, hw1, one_mul]
   field_simp
 
 /-- **A lower bound on the MMSE bounds the Fisher information.** If `M ≤ ∫_S R` for some set `S`,
@@ -254,7 +276,7 @@ theorem fisherInformation_sum_gaussianPDFReal_le_sub (hw : ∀ t, 0 ≤ w t) (hw
       (v : ℝ)⁻¹ - M / (v : ℝ) ^ 2 := by
   rw [fisherInformation_sum_gaussianPDFReal_eq hw hw1 hv]
   have hS : ∫ x in S, ditherResidual w D v x ≤ ∫ x, ditherResidual w D v x :=
-    setIntegral_le_integral (integrable_ditherResidual hw hw1 hv)
+    setIntegral_le_integral (integrable_ditherResidual hw hv)
       (ae_of_all _ (ditherResidual_nonneg hw))
   have hv2 : (0 : ℝ) < (v : ℝ) ^ 2 := by positivity
   gcongr
@@ -283,7 +305,7 @@ theorem fisherInformation_sum_gaussianPDFReal_lt (hw : ∀ t, 0 ≤ w t) (hw1 : 
     positivity
   have hI : 0 < ∫ x, ditherResidual w D v x := by
     rw [integral_pos_iff_support_of_nonneg (ditherResidual_nonneg hw)
-      (integrable_ditherResidual hw hw1 hv), Function.support_eq_univ fun x => (hpos x).ne']
+      (integrable_ditherResidual hw hv), Function.support_eq_univ fun x => (hpos x).ne']
     simp
   have hv2 : (0 : ℝ) < (v : ℝ) ^ 2 := by positivity
   linarith [div_pos hI hv2]

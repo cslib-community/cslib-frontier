@@ -10,49 +10,55 @@ module
 import CslibFrontier.Probability.Divergence.FisherBrown
 
 /-!
-# Brown's identity for a two-point dither
+# The MMSE density from a `module` client
 
-The dither takes the levels `0` and `1` with weight `1/2` each, on a Gaussian floor of variance
-`1`. Brown's identity (`Cslib.Probability.fisherInformation_sum_gaussianPDFReal_eq`) writes the
-Fisher information as `1 - ∫ R`, so it is strictly below `1`
-(`Cslib.Probability.fisherInformation_sum_gaussianPDFReal_lt`), and any lower bound on `∫_S R`
-gives a bound below `1` (`Cslib.Probability.fisherInformation_sum_gaussianPDFReal_le_sub`).
+`Cslib.Probability.ditherResidual` has no library caller that evaluates it yet, so this client,
+with an ordinary import, evaluates it through its public defining equation
+`Cslib.Probability.ditherResidual_def`:
+
+* a dither with a single level has `R = 0`, and Brown's identity
+  (`Cslib.Probability.fisherInformation_sum_gaussianPDFReal_eq`) gives back the floor's `J = 1`;
+* the dither with levels `0` and `1`, weight `1/2` each, on a floor of variance `1` has
+  `R (1/2) = φ₀(1/2) / 4 > 0`, which is `f (1/2)` times the conditional variance `1/4`.
 -/
-
-set_option linter.privateModule false
 
 namespace Cslib.Probability.FisherBrownTests
 
 open MeasureTheory ProbabilityTheory
 open scoped NNReal
 
-/-- The two dither levels. -/
-private def levels : Fin 2 → ℝ := ![0, 1]
+/-- A single dither level: the MMSE density vanishes. -/
+example (x : ℝ) : ditherResidual (fun _ : Fin 1 => 1) (fun _ => 0) 1 x = 0 := by
+  simp [ditherResidual_def]
 
-/-- The weights `1/2, 1/2` are nonnegative. -/
-private theorem half_nonneg' (_ : Fin 2) : (0 : ℝ) ≤ 1 / 2 := by norm_num
+/-- A single dither level: Brown's identity recovers the floor's Fisher information `1`. -/
+example : fisherInformation (fun x => ∑ _ : Fin 1, 1 * gaussianPDFReal 0 1 x) = 1 := by
+  have h := fisherInformation_sum_gaussianPDFReal_eq (w := fun _ : Fin 1 => (1 : ℝ))
+    (D := fun _ => 0) (v := 1) (fun _ => zero_le_one) (by simp) one_ne_zero
+  simpa [ditherResidual_def] using h
 
-/-- The weights `1/2, 1/2` sum to `1`. -/
-private theorem sum_half : ∑ _ : Fin 2, (1 / 2 : ℝ) = 1 := by norm_num
+/-- Two levels `0, 1` with weight `1/2` each on a floor of variance `1`: at the midpoint,
+`R (1/2) = φ₀(1/2) / 4`. -/
+example : ditherResidual (fun _ : Fin 2 => (1 / 2 : ℝ)) ![0, 1] 1 (1 / 2) =
+    gaussianPDFReal 0 1 (1 / 2) / 4 := by
+  have h1 : gaussianPDFReal 1 1 (1 / 2) = gaussianPDFReal 0 1 (1 / 2) := by
+    simp only [gaussianPDFReal]
+    norm_num
+  have hg := gaussianPDFReal_pos 0 1 (1 / 2 : ℝ) one_ne_zero
+  rw [ditherResidual_def]
+  simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, h1]
+  field_simp
+  ring
 
-/-- Brown's identity for the two-point dither: `J = 1 - ∫ R`. -/
-example : fisherInformation (fun x => ∑ t : Fin 2, 1 / 2 * gaussianPDFReal (levels t) 1 x) =
-    1 - ∫ x, ditherResidual (fun _ => 1 / 2) levels 1 x := by
-  simpa using fisherInformation_sum_gaussianPDFReal_eq (w := fun _ : Fin 2 => (1 / 2 : ℝ))
-    (D := levels) half_nonneg' sum_half one_ne_zero
-
-/-- The two-point dither has Fisher information strictly below the floor's `1`. -/
-example :
-    fisherInformation (fun x => ∑ t : Fin 2, 1 / 2 * gaussianPDFReal (levels t) 1 x) < 1 := by
-  simpa using fisherInformation_sum_gaussianPDFReal_lt (w := fun _ : Fin 2 => (1 / 2 : ℝ))
-    (D := levels) (s := 0) (t := 1) half_nonneg' sum_half one_ne_zero (by norm_num)
-    (by norm_num) (by simp [levels])
-
-/-- A lower bound `M ≤ ∫_S R` gives `J ≤ 1 - M`. -/
-example {S : Set ℝ} {M : ℝ} (hM : M ≤ ∫ x in S, ditherResidual (fun _ => 1 / 2) levels 1 x) :
-    fisherInformation (fun x => ∑ t : Fin 2, 1 / 2 * gaussianPDFReal (levels t) 1 x) ≤
-      1 - M := by
-  simpa using fisherInformation_sum_gaussianPDFReal_le_sub (w := fun _ : Fin 2 => (1 / 2 : ℝ))
-    (D := levels) half_nonneg' sum_half one_ne_zero hM
+/-- The MMSE density is nonnegative, so `M = 0` is a lower bound on `∫_S R` for every `S`, and
+the bound through `Cslib.Probability.fisherInformation_sum_gaussianPDFReal_le_sub` is the floor's
+`1`. -/
+example (S : Set ℝ) :
+    fisherInformation (fun x => ∑ t : Fin 2, 1 / 2 * gaussianPDFReal (![0, 1] t) 1 x) ≤ 1 := by
+  have hw (_ : Fin 2) : (0 : ℝ) ≤ 1 / 2 := by norm_num
+  have h := fisherInformation_sum_gaussianPDFReal_le_sub (w := fun _ : Fin 2 => (1 / 2 : ℝ))
+    (D := ![0, 1]) (v := 1) (S := S) hw (by norm_num) one_ne_zero
+    (setIntegral_nonneg_of_ae (ae_of_all _ (ditherResidual_nonneg hw)))
+  simpa using h
 
 end Cslib.Probability.FisherBrownTests
