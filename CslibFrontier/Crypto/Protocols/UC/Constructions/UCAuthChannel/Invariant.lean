@@ -174,6 +174,19 @@ variable {D : AuthChanDomains} {κ : ℕ} {C : Finset (Fin 2)}
 
 /-! ### Slots, routing and the steps of the functionalities -/
 
+/-- A protocol state whose words are in their domains, and whose key registration stores the
+security parameter, is its own normal form. -/
+private theorem AuthChanState.IsClean.clean_eq {p : AuthChanState} (h : p.IsClean D κ) :
+    p.clean D κ = p := by
+  obtain ⟨⟨κr, ⟨key, released⟩⟩, pending, keyed, wire, candidate, latched⟩ := p
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+  have e0 : κ = κr := h1.symm
+  have e1 : (if Option.all (D.key κ) key = true then
+      ({ msg := key, released := released } : AuthSlot) else {}) =
+      { msg := key, released := released } := by
+    cases key with
+    | none => rfl
+    | some pk => simp [h2 pk rfl]
   have e2 : pending.filter (D.msg κ) = pending := by
     cases pending with
     | none => rfl
