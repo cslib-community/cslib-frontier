@@ -5688,6 +5688,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeRe
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSupport
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceEnumeration
+public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime
 public import CslibFrontier.Computability.CellProbe.Chronogram
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
@@ -11179,6 +11180,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Identity
 public import CslibFrontier.Computability.DecisionTree.Certificate
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingCompleteness
+public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.Pow2SipserMachine
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Basic
