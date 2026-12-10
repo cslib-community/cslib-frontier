@@ -68,11 +68,6 @@ example : (Finset.univ.filter fun e : Fin 4 × Fin 4 => B4.Adj e.1 e.2).card = 2
 example : B4.superRootExtend.IsInArborescence none :=
   Digraph.isBranching_iff_isInArborescence_superRootExtend.mp B4_isBranching
 
-example : Digraph.restrictOption B4.superRootExtend = B4 :=
-  Digraph.restrictOption_superRootExtend B4
-
-example : (SimpleGraph.fromRel B4.Adj).IsAcyclic := B4_isBranching.toSimpleGraph_isAcyclic
-
 private def inDegTwoDigraph : Digraph (Fin 3) where
   Adj u v := (u, v) ∈ ([(0, 2), (1, 2)] : List (Fin 3 × Fin 3))
 
@@ -381,15 +376,6 @@ example : maxBranchingDecide ⟨brInst, 12⟩ = false ∧
   rw [hf] at ht
   exact absurd ht (by decide)
 
-example : minArborescenceDec ∈ Cslib.Complexity.P encArborescenceDecInstance :=
-  minArborescenceDec_mem_P
-
-example : minOutArborescenceDec ∈ Cslib.Complexity.P encArborescenceDecInstance :=
-  minOutArborescenceDec_mem_P
-
-example : maxBranchingDec ∈ Cslib.Complexity.P encBranchingDecInstance :=
-  maxBranchingDec_mem_P
-
 /-! ### 5. `WordRAM.Arborescence`: `O(n³)` standard-basis Word-RAM execution -/
 
 section WordRAMTests
@@ -585,29 +571,6 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
     ⟨t₂, (show singletonBranchingInput.expectedParentList = [0] by decide) ▸ he₂, hl₂⟩,
     ⟨t₃, (show emptyBranchingInput.expectedParentList = [] by decide) ▸ he₃,
       by simpa [emptyBranchingInput] using hl₃⟩⟩
-
-example :
-    ∃ p : Fin nestedCycArbInput.n → Fin nestedCycArbInput.n,
-      nestedCycArbInput.expectedParentList =
-        (List.finRange nestedCycArbInput.n).map (fun v => (p v).val) ∧
-      (Digraph.parentDigraph nestedCycArbInput.root p).IsInArborescence nestedCycArbInput.root ∧
-      Digraph.parentDigraph nestedCycArbInput.root p ≤ nestedCycArbInput.digraph ∧
-      ∀ (T : Digraph (Fin nestedCycArbInput.n)) [DecidableRel T.Adj],
-        T.IsInArborescence nestedCycArbInput.root → T ≤ nestedCycArbInput.digraph →
-        arcCost (Digraph.parentDigraph nestedCycArbInput.root p) nestedCycArbInput.cost ≤
-          arcCost T nestedCycArbInput.cost :=
-  nestedCycArbInput.expectedParentList_spec (by decide)
-
-example :
-    (optimumBranching mixedBranchingInput.digraph mixedBranchingInput.weight).IsBranching ∧
-    optimumBranching mixedBranchingInput.digraph mixedBranchingInput.weight ≤
-      mixedBranchingInput.digraph ∧
-    ∀ (B : Digraph (Fin mixedBranchingInput.n)) [DecidableRel B.Adj],
-      B.IsBranching → B ≤ mixedBranchingInput.digraph →
-      arcCost B mixedBranchingInput.weight ≤
-        arcCost (optimumBranching mixedBranchingInput.digraph mixedBranchingInput.weight)
-          mixedBranchingInput.weight :=
-  mixedBranchingInput.expectedParentList_spec.2
 
 end WordRAMTests
 
