@@ -220,12 +220,15 @@ theorem starEdges_subset {F : Finset (Sym2 (Fin 4))}
   · exact mem_of_isSteinerSubgraph_star hF (j := 1) (by decide) (by decide) (by decide)
 
 theorem graphSteinerOpt_star : graphSteinerOpt unitWeight starGraph [1, 2, 3] = 3 := by
-  refine le_antisymm ((graphSteinerOpt_le isSteinerSubgraph_star).trans_eq (by decide)) ?_
+  refine le_antisymm ((graphSteinerOpt_le isSteinerSubgraph_star).trans_eq (by
+    norm_cast)) ?_
   obtain ⟨F, hF, hc⟩ := exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := unitWeight)
     (fun u v => (starGraph_preconnected u v).some) [1, 2, 3]
   rw [← hc]
-  calc 3 = starEdges.sum unitWeight := by decide
-    _ ≤ F.sum unitWeight := Finset.sum_le_sum_of_subset (starEdges_subset hF)
+  have hle : 3 ≤ F.sum unitWeight :=
+    calc 3 = starEdges.sum unitWeight := by decide
+      _ ≤ F.sum unitWeight := Finset.sum_le_sum_of_subset (starEdges_subset hF)
+  exact_mod_cast hle
 
 /-- On the star the heuristic returns exactly the star, for any choice of walks. -/
 theorem kmbEdges_star (P : ∀ u v : Fin 4, starGraph.Walk u v) :
@@ -239,8 +242,9 @@ theorem kmbEdges_star (P : ∀ u v : Fin 4, starGraph.Walk u v) :
 example (P : ∀ u v : Fin 4, starGraph.Walk u v)
     (hP : IsShortestWalkOracle unitWeight starGraph P) :
     (kmbEdges unitWeight P [1, 2, 3]).sum unitWeight ≤ 2 * 3 := by
-  have := sum_kmbEdges_le_two_mul_graphSteinerOpt hP [1, 2, 3]
-  rwa [graphSteinerOpt_star] at this
+  have h := sum_kmbEdges_le_two_mul_graphSteinerOpt hP [1, 2, 3]
+  rw [graphSteinerOpt_star] at h
+  exact_mod_cast h
 
 /-- Repeated terminals on a graph: with `R = [1, 1, 2, 3]`, the bound holds without `Nodup`. -/
 example (P : ∀ u v : Fin 4, starGraph.Walk u v)
@@ -257,7 +261,7 @@ example (P : ∀ u v : Fin 4, starGraph.Walk u v)
 /-- A single repeated terminal on a graph gives zero cost: `kmbEdges` pays nothing. -/
 example (P : ∀ u v : Fin 4, starGraph.Walk u v)
     (hP : IsShortestWalkOracle unitWeight starGraph P) :
-    (kmbEdges unitWeight P [1, 1]).sum unitWeight ≤
+    (((kmbEdges unitWeight P [1, 1]).sum unitWeight : ℕ) : ℕ∞) ≤
       2 * graphSteinerOpt unitWeight starGraph [1, 1] :=
   sum_kmbEdges_le_two_mul_graphSteinerOpt hP [1, 1]
 
@@ -286,7 +290,9 @@ theorem isSteinerSubgraph_tri :
     · exact .refl _
 
 example : graphSteinerOpt triWeight (⊤ : SimpleGraph (Fin 3)) [0, 1] ≤ 2 :=
-  (graphSteinerOpt_le isSteinerSubgraph_tri).trans_eq (by decide)
+  (graphSteinerOpt_le isSteinerSubgraph_tri).trans_eq (by
+    have h2 : ({s(0, 2), s(2, 1)} : Finset (Sym2 (Fin 3))).sum triWeight = 2 := by decide
+    exact_mod_cast h2)
 
 /-- Whatever shortest walks it is given, the heuristic does not use the heavy edge: its cost is at
 most `2 · 2 = 4 < 10`. -/
@@ -299,5 +305,44 @@ example (P : ∀ u v : Fin 3, (⊤ : SimpleGraph (Fin 3)).Walk u v)
   have h10 : triWeight s(0, 1) = 10 := by decide
   have h2 : ({s(0, 2), s(2, 1)} : Finset (Sym2 (Fin 3))).sum triWeight = 2 := by decide
   omega
+
+/-- Disconnected-graph boundary witnesses (#12393): on an isolated vertex `2` in a 3-vertex graph
+with a single weight-`5` edge `0 - 1`, `metricCompletion` evaluates to `⊤` for unreachable pairs
+(preserving the triangle inequality `5 ≤ ⊤ + ⊤`) and `graphSteinerOpt` evaluates to `⊤` on an
+infeasible disconnected terminal pair rather than returning `0`. -/
+example :
+    let G : SimpleGraph (Fin 3) := fromEdgeSet {s((0 : Fin 3), (1 : Fin 3))}
+    metricCompletion (fun _ => 5) G 0 2 = ⊤ ∧
+    metricCompletion (fun _ => 5) G 2 1 = ⊤ ∧
+    graphSteinerOpt (fun _ => 1) (⊥ : SimpleGraph (Fin 2)) [0, 1] = ⊤ := by
+  intro G
+  have hisol : ∀ {u v : Fin 3}, G.Walk u v → (u = 2 ↔ v = 2) := by
+    intro u v p
+    induction p with
+    | nil => rfl
+    | @cons a b _ hadj _ ih =>
+      rw [fromEdgeSet_adj, Set.mem_singleton_iff, Sym2.eq_iff] at hadj
+      rcases hadj.1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simpa using ih
+  have hno02 : ¬ G.Reachable 0 2 := fun ⟨p⟩ => by
+    have := (hisol p).mpr rfl
+    omega
+  have hno21 : ¬ G.Reachable 2 1 := fun ⟨p⟩ => by
+    have := (hisol p).mp rfl
+    omega
+  have hnoSteiner : ¬ ∃ F : Finset (Sym2 (Fin 2)),
+      IsSteinerSubgraph (⊥ : SimpleGraph (Fin 2)) [0, 1] F := by
+    rintro ⟨F, hsub, hconn⟩
+    have hFempty : F = ∅ := by
+      ext e
+      simp only [Finset.notMem_empty, iff_false]
+      intro he
+      exact absurd (hsub (Finset.mem_coe.mpr he)) (by simp)
+    obtain ⟨p⟩ := hconn 0 (by simp) 1 (by simp)
+    cases p with
+    | cons hadj _ =>
+      rw [hFempty, Finset.coe_empty, fromEdgeSet_adj] at hadj
+      exact hadj.1
+  exact ⟨metricCompletion_eq_top_iff.mpr hno02, metricCompletion_eq_top_iff.mpr hno21,
+    graphSteinerOpt_eq_top_iff.mpr hnoSteiner⟩
 
 end CslibFrontierTests.SteinerTree

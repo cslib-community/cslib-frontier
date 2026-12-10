@@ -300,16 +300,16 @@ theorem graphSteinerOpt_vcReduction_K3 {R : List (VCVertex (⊤ : SimpleGraph (F
     obtain ⟨E, hE, hcard⟩ := vcReduction_K3_yes hR
     have h1 := graphSteinerOpt_le (w := fun _ => 1) hE
     rw [Finset.sum_const, smul_eq_mul, mul_one] at h1
-    exact h1.trans hcard
-  have hgt : ¬ graphSteinerOpt (fun _ => 1) (vcReductionGraph (⊤ : SimpleGraph (Fin 3))) R ≤ 4 := by
-    intro h4
-    obtain ⟨E, hE, hsum⟩ :=
-      exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
-        (fun u v => (vcReductionGraph_preconnected (⊤ : SimpleGraph (Fin 3)) u v).some) R
+    exact h1.trans (by exact_mod_cast hcard)
+  obtain ⟨E, hE, hsum⟩ :=
+    exists_isSteinerSubgraph_sum_eq_graphSteinerOpt (w := fun _ => 1)
+      (fun u v => (vcReductionGraph_preconnected (⊤ : SimpleGraph (Fin 3)) u v).some) R
+  have hge : 5 ≤ E.sum (fun _ => 1) := by
+    by_contra hlt
     have hcard : E.card ≤ 4 := by
       have : E.card = ∑ _e ∈ E, 1 := by simp
       omega
     exact vcReduction_K3_no hR ⟨E, hE, hcard⟩
-  omega
+  exact le_antisymm hle (hsum ▸ by exact_mod_cast hge)
 
 end CslibFrontierTests.SteinerTreeZelikovsky
