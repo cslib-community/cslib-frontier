@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountPlace
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Padding
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.FromNumbers
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Disjoint memory layout for complete native Chan–He node construction
@@ -50,23 +51,23 @@ structure Layout where
 def Layout.total (L : Layout) : ℕ := L.n 0 + L.n 1 + L.n 2
 
 /-- Count cell immediately preceding a compact heavy array. -/
-def Layout.descriptor (L : Layout) (j : Fin 3) : ℕ :=
+@[local wram_arith] def Layout.descriptor (L : Layout) (j : Fin 3) : ℕ :=
   L.base + j.val + if j = 0 then 0 else if j = 1 then L.n 0 else L.n 0 + L.n 1
 
 /-- Compact heavy output data starts one cell after its count. -/
-def Layout.heavy (L : Layout) (j : Fin 3) : ℕ := L.descriptor j + 1
+@[local wram_arith] def Layout.heavy (L : Layout) (j : Fin 3) : ℕ := L.descriptor j + 1
 
 /-- All three compact output capacities precede the packed array. -/
-def Layout.packed (L : Layout) : ℕ := L.base + 3 + L.total
+@[local wram_arith] def Layout.packed (L : Layout) : ℕ := L.base + 3 + L.total
 
 /-- A reusable residue array, after every permanent output. -/
-def Layout.scratch (L : Layout) : ℕ := L.packed + 4 * L.N
+@[local wram_arith] def Layout.scratch (L : Layout) : ℕ := L.packed + 4 * L.N
 
 /-- A reusable histogram, after the full residue capacity. -/
-def Layout.hist (L : Layout) : ℕ := L.scratch + L.total
+@[local wram_arith] def Layout.hist (L : Layout) : ℕ := L.scratch + L.total
 
 /-- One-past-end address of the complete allocated block. -/
-def Layout.endpoint (L : Layout) : ℕ := L.hist + L.M
+@[local wram_arith] def Layout.endpoint (L : Layout) : ℕ := L.hist + L.M
 
 /-- The ordinary one-array tag, `3(2U+1)+1`. -/
 def Layout.gap (L : Layout) : ℕ := 6 * L.U + 4
@@ -92,20 +93,17 @@ theorem Layout.heavy_end_le_packed (L : Layout) (j : Fin 3) :
 
 /-- Every descriptor is inside its allocated output prefix. -/
 theorem Layout.base_le_descriptor (L : Layout) (j : Fin 3) : L.base ≤ L.descriptor j := by
-  dsimp only [Layout.descriptor]
-  omega
+  wram_omega
 
 /-- Every descriptor precedes the packed array, including for empty inputs. -/
 theorem Layout.descriptor_lt_packed (L : Layout) (j : Fin 3) : L.descriptor j < L.packed := by
   have := L.heavy_end_le_packed j
-  dsimp only [Layout.heavy] at this
-  omega
+  wram_omega
 
 /-- The allocated endpoint has a linear size formula. -/
 theorem Layout.endpoint_eq (L : Layout) :
     L.endpoint = L.base + 3 + 2 * L.total + 4 * L.N + L.M := by
-  dsimp only [Layout.endpoint, Layout.hist, Layout.scratch, Layout.packed]
-  omega
+  wram_omega
 
 /-- Descriptor/capacity blocks end where the next one begins. -/
 theorem Layout.next_descriptor (L : Layout) :

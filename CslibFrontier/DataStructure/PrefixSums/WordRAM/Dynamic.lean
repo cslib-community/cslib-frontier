@@ -26,8 +26,7 @@ increments must fit the chosen word width. This is a segment tree, not a Fenwick
 
 ## Main definitions
 
-* `Operation`, `spec`: array operations and mathematical answers, with word-fit admissibility
-  conditions.
+* `spec`: `PrefixSums.spec ℕ` restricted to valid indices and word-fitting updates.
 * `setup`, `setupData`, `dispatch`, `program`: the register-setup fragment, fixed dispatcher, and
   register-only calling convention.
 * `Rep`, `zeroData`, `certificate`: the bounded-tree representation relation, initial zero state,
@@ -52,21 +51,11 @@ namespace Cslib.DataStructure.PrefixSums.WordRAM
 
 open Cslib.WordRAM Reg
 
-/-- Array operations. Updates use a zero-based position; queries use a prefix length. -/
-inductive Operation where
-  /-- Add a nonnegative increment to one array entry. -/
-  | add (position increment : ℕ)
-  /-- Return the sum of the given number of initial entries. -/
-  | sum (length : ℕ)
-  deriving DecidableEq, Repr
-
-/-- Abstract list specification. The admissibility of an update includes the word bound on
-its new total; a query does not modify the array. -/
+/-- Abstract list specification: `PrefixSums.spec ℕ` restricted to valid indices `< 2 ^ h` and
+updates whose new total fits in a `w`-bit word. -/
 abbrev spec (h w : ℕ) : DataStructure.StateTransitionSpec :=
-  DataStructure.StateTransitionSpec.ofFn (State := List ℕ) (Op := Operation) (Result := fun _ => ℕ)
-    (fun s => fun
-      | .add i δ => (increment s i δ, 0)
-      | .sum i => (s, (s.take i).sum))
+  DataStructure.StateTransitionSpec.ofFn (State := List ℕ) (Op := PrefixSums.Op ℕ)
+    (Result := PrefixSums.Op.Result ℕ) PrefixSums.step
     (fun s => fun
       | .add i δ => i < 2 ^ h ∧ Fits w (s.sum + δ)
       | .sum i => i ≤ 2 ^ h)
@@ -80,7 +69,8 @@ def setup : Code .standard 14 := ram[
 def dispatch : Code .standard 14 := ram[
   ⟪setup⟫; if tag = zero then [⟪updateLoop⟫] else [⟪queryLoop⟫] ]
 
-/-- Fixed code and external argument registers. Decoding reads only the answer register. -/
+/-- Fixed code and external argument registers. Decoding reads only the answer register for
+queries and returns `()` for updates. -/
 def program (h w : ℕ) : DynamicProgram (spec h w) 14 where
   code := dispatch
   output := ans
@@ -89,11 +79,16 @@ def program (h w : ℕ) : DynamicProgram (spec h w) 14 where
     | .add i δ => if j = tag then 0 else if j = delta then δ else i
     | .sum i => if j = tag then 1 else if j = delta then 0 else i
   resultBank _ := ans
-  resultType _ := .nat
-  resultType_eq _ := rfl
+  resultType
+    | .add _ _ => .unit
+    | .sum _ => .nat
+  resultType_eq o := by cases o <;> rfl
 
-@[simp] theorem decode_program (h w : ℕ) (o : (spec h w).Op) (regs : Fin 14 → ℕ) :
-    (program h w).decode o regs = some (regs ans) := rfl
+@[simp] theorem decode_program_add (h w i δ : ℕ) (regs : Fin 14 → ℕ) :
+    (program h w).decode (.add i δ) regs = some () := rfl
+
+@[simp] theorem decode_program_sum (h w i : ℕ) (regs : Fin 14 → ℕ) :
+    (program h w).decode (.sum i) regs = some (regs ans) := rfl
 
 /-- Mathematical description of charged register setup. -/
 def setupData (x : Data 14) : Data 14 :=
@@ -115,7 +110,7 @@ theorem Rep.length {s : List ℕ} (hx : Rep h b w s x) : s.length = 2 ^ h := by
   exact t.length_leaves
 
 /-- Every encoded argument of a valid operation fits in a `w`-bit word. -/
-theorem arguments_fit (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} (o : Operation)
+theorem arguments_fit (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} (o : PrefixSums.Op ℕ)
     (ho : (spec h w).valid s o) (j : Fin 14) : Fits w ((program h w).encode o j) := by
   have hp := Nat.two_pow_pos h
   have h1 : Fits w 1 := ha.of_le (by omega)
@@ -132,10 +127,11 @@ theorem arguments_fit (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} (o : Operatio
 /-- Every operation uses the same dispatcher, restores the list representation and returns
 the specified result within `13 (h + 1) + 11` structured instructions. All memory outside the
 `2 * 2 ^ h - 1` words of the tree is preserved. -/
-theorem dispatch_spec (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} (o : Operation)
+theorem dispatch_spec (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} (o : PrefixSums.Op ℕ)
     (hx : Rep h b w s x) (ho : (spec h w).valid s o) :
     ∃ y, ExecWithin w dispatch ((program h w).prepare o x) y (13 * (h + 1) + 11) ∧
-      y.regs ans = ((spec h w).stepFn s o).2 ∧ Rep h b w ((spec h w).stepFn s o).1 y ∧
+      (program h w).decode o y.regs = some ((spec h w).stepFn s o).2 ∧
+      Rep h b w ((spec h w).stepFn s o).1 y ∧
       (∀ a, a < b ∨ b + Tree.words h ≤ a → y.mem a = x.mem a) := by
   have hp := Nat.two_pow_pos h
   have h2 : Fits w 2 := ha.of_le (by omega)
@@ -162,9 +158,8 @@ theorem dispatch_spec (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} (o : Operatio
       (by simpa [x', Data.set_mem, DynamicProgram.prepare] using hrep) ha
       (by simpa [← ht] using hv)) with y ⟨hyr, hyframe⟩
     intro hyb
-    refine ⟨by omega, ?_, ⟨hyb, by regs_frame, by regs_frame, t.add i δ, ?_, hyr⟩, ?_⟩
-    · regs_frame
-    · simpa [spec, ht] using Tree.leaves_add t i δ hi
+    refine ⟨by omega, rfl, ⟨hyb, by regs_frame, by regs_frame, t.add i δ, ?_, hyr⟩, ?_⟩
+    · simpa [spec, PrefixSums.step, ht] using Tree.leaves_add t i δ hi
     · simpa [x', Data.set_mem, DynamicProgram.prepare] using hyframe
   | sum i =>
     obtain ⟨htag, hpos, hdel⟩ : x'.regs tag = 1 ∧ x'.regs position = i ∧ x'.regs delta = 0 := by
@@ -177,7 +172,7 @@ theorem dispatch_spec (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} (o : Operatio
     intro hyb
     refine ⟨by omega, ?_, ⟨hyb, by regs_frame, by regs_frame, t, ht, ?_⟩,
       fun a _ => by simp [x', hym, Data.set_mem, DynamicProgram.prepare]⟩
-    · simpa [spec, t.prefixSum_eq_sum_take, ht] using hya
+    · simpa [spec, PrefixSums.step, t.prefixSum_eq_sum_take, ht] using congrArg some hya
     · simpa [x', hym, Data.set_mem, DynamicProgram.prepare] using hrep
 
 /-- Semantic correctness and totality of the fixed bounded-word implementation. -/
@@ -188,7 +183,7 @@ def certificate (ha : Fits w (b + 2 * 2 ^ h)) : DynamicCertificate (program h w)
     (arguments_fit := fun o ho j _ => arguments_fit ha o ho j)
     (execute := fun o hx ho => by
       obtain ⟨y, ⟨n, _, he⟩, hans, hy, _⟩ := dispatch_spec ha o hx ho
-      exact ⟨y, n, he, congrArg some hans, hy⟩)
+      exact ⟨y, n, he, hans, hy⟩)
 
 /-- Separate worst-case instruction certificate, counting the final halt. -/
 theorem instruction_bound (ha : Fits w (b + 2 * 2 ^ h)) :
@@ -209,8 +204,8 @@ theorem instruction_bound_log (ha : Fits w (b + 2 * 2 ^ h)) :
 
 /-- Every actual call preserves the complement of the fixed tree region. In particular,
 updates do not allocate storage depending on the number of previous operations. -/
-theorem execOp_frame (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} {o : Operation}
-    {y : Data 14} {a : ℕ} {trace : DynamicProgram.OperationTrace}
+theorem execOp_frame (ha : Fits w (b + 2 * 2 ^ h)) {s : List ℕ} {o : PrefixSums.Op ℕ}
+    {y : Data 14} {a : o.Result ℕ} {trace : DynamicProgram.OperationTrace}
     (hx : Rep h b w s x) (ho : (spec h w).valid s o)
     (he : (program h w).ExecOp w x o a y trace) {j : ℕ}
     (hj : j < b ∨ b + Tree.words h ≤ j) : y.mem j = x.mem j := by

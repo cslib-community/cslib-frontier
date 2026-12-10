@@ -146,10 +146,15 @@ abbrev biDecodablePrimePairing : BiDecodablePairingGroupFamily :=
   BiDecodablePairingGroupFamily.ofDecodable primeDecodablePairing primeDecode primeDecode_encode
     primeEncode_eq_of_decode_eq_some computableInPolyTime_primeIsElem
 
--- `bilinearOfSmulGenerator_apply` reduces `primePairing.pair` to field multiplication across
--- `module` boundaries: in `ZMod 7`, `3 * 5 = 1`.
+/-- Pairing evaluation on `primePairing` reduces to field multiplication in `ZMod p.val`. -/
+theorem primePairing_pair_eq (p : PrimeDesc) (a b : ZMod p.val) :
+    primePairing.pair p a b = a * b := by
+  simp only [primePairing, bilinearOfSmulGenerator_apply]
+
+-- `primePairing_pair_eq` reduces `primePairing.pair` to field multiplication across `module`
+-- boundaries: in `ZMod 7`, `3 * 5 = 1`.
 example : primePairing.pair d7 3 5 = 1 := by
-  simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
+  rw [primePairing_pair_eq]
   decide
 
 -- Concrete encoded pairing evaluation: in `ZMod 7`, `3 * 5 = 15 ≡ 1 (mod 7)`, encoded as `[true]`.

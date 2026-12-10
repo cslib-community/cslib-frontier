@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 -- `ValidEpochStage.fastInsertFresh`).
 import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Backyard-Pool Allocation and Shared Fresh-Insertion Invariants
@@ -137,9 +138,9 @@ private theorem pool_alloc_new {c U V n_max b q v rk fp lIdx : ℕ} {col : Bool}
     · have := hc.poolFreeTop_le; omega
     · intro b' hb' k hk
       rcases (hback_iff b' k).mp hk with hk0 | ⟨rfl, rfl⟩
-      · rw [hbp_pres b' k hk0, hown',
-          Function.update_of_ne (hc.back_free_disj b' hb' k hk0 _ (by omega))]
-        exact hc.backPtr_valid b' hb' k hk0
+      · rw [hbp_pres b' k hk0]
+        update_simp [hown', hc.back_free_disj b' hb' k hk0 (fs.poolFreeTop - 1) (by omega)]
+          using hc.backPtr_valid b' hb' k hk0
       · rw [hbp_new, hown', Function.update_self]
         exact ⟨hc.freeStack_lt _ (by omega), rfl⟩
     · exact fun j hj => hc.freeStack_lt j (by omega)
@@ -412,9 +413,8 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
       fsIns.valArr (fsIns.physSlot n_max b' loc) = fs.valArr (fs.physSlot n_max b' loc) :=
     fun b' hb' loc hloc => by
       obtain ⟨hp_eq, hp_ne⟩ := hphys_pair b' hb' loc hloc
-      rw [hfsIns_q, hfsIns_v, Function.update_of_ne (hp_new_eq ▸ hp_ne),
-        Function.update_of_ne (hp_new_eq ▸ hp_ne), hp_eq]
-      exact ⟨rfl, rfl⟩
+      rw [hp_eq]
+      update_simp [hfsIns_q, hfsIns_v, hp_new_eq ▸ hp_ne] using ⟨rfl, rfl⟩
   have hq_new : fsIns.quotArr (fsIns.physSlot n_max b X) = q_val := by simp [hp_new_eq, hfsIns_q]
   have hv_new : fsIns.valArr (fsIns.physSlot n_max b X) = v := by simp [hp_new_eq, hfsIns_v]
   have hkv_pres : ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
@@ -471,8 +471,7 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
         · omega
         · exact hv.bktCount_le b' hb'
       hbkt_ge0' := fun b' hb' => by
-        rw [hfsIns_bkt, Function.update_of_ne (by omega)]
-        exact hv.bktCount_ge_zero b' hb'
+        update_simp [hfsIns_bkt] using hv.bktCount_ge_zero b' hb'
       hact_item' := fun b' hb' l' hl' => by
         dsimp only
         rcases (hlt_new b' l').mp hl' with hlt | ⟨rfl, rfl⟩

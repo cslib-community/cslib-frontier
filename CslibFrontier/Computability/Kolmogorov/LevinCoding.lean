@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.List.FoldMax
-import CslibFrontier.Foundations.Data.List.Primrec
 import Mathlib.Computability.Primrec.List
 
 /-!
@@ -906,11 +906,8 @@ theorem MinorizesPrefixPartrec.exists_le_two_pow_mul_complexity_of_isLowerSemico
   obtain ⟨c, hc⟩ := exists_le_complexity_of_isLowerSemicomputable hnonneg hsummable hle hμ hU
   refine ⟨c, fun x hx => ?_⟩
   have hex : ∃ k : ℕ, (2 : ℝ)⁻¹ ^ (k + 1) < μ x := by
-    have htend : Tendsto (fun k : ℕ => (2 : ℝ)⁻¹ ^ (k + 1)) atTop (𝓝 0) := by
-      have h0 : Tendsto (fun n : ℕ => (2 : ℝ)⁻¹ ^ n) atTop (𝓝 0) :=
-        tendsto_pow_atTop_nhds_zero_of_lt_one (by positivity) (by norm_num)
-      exact h0.comp (tendsto_add_atTop_nat 1)
-    exact (htend.eventually (Iio_mem_nhds hx)).exists
+    simpa only [one_mul] using ((tendsto_add_atTop_nat 1).eventually
+      (Real.eventually_mul_pow_lt 1 2⁻¹ (by norm_num) hx)).exists
   classical
   let k₀ := Nat.find hex
   have hk₀ : (2 : ℝ)⁻¹ ^ (k₀ + 1) < μ x := Nat.find_spec hex

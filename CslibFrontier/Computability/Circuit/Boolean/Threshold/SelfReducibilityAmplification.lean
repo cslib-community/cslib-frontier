@@ -1596,29 +1596,8 @@ private theorem depth_blockTreeCircuit_le {k : ℕ} (mulStep : Circuit signature
     (pad : BitString k) (h : ℕ) :
     (blockTreeCircuit mulStep pad h).depth ≤ (h + 2) * max mulStep.depth 1 := by
   induction h with
-  | zero =>
-    dsimp only [blockTreeCircuit]
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    have hone : (Circuit.pi fun t : Fin k =>
-        Circuit.oneGate (σ := signature) (n := 2 ^ 0 * k) (Op.const (pad t)) Fin.elim0).depth ≤ 1 :=
-      Circuit.depth_pi_le _ fun _ =>
-        (Circuit.depth_oneGate (σ := signature) (Op.const _) Fin.elim0).le
-    have happ := (Circuit.depth_append_le
-      (Circuit.wiring signature fun j : Fin k => ⟨j.val, by rw [pow_zero, one_mul]; exact j.isLt⟩)
-      _).trans (max_le (by simp only [Circuit.depth_wiring, zero_le_one]) hone)
-    have h1 : 1 ≤ max mulStep.depth 1 := le_max_right _ 1
-    have h2 : mulStep.depth ≤ max mulStep.depth 1 := le_max_left _ 1
-    omega
-  | succ h ih =>
-    dsimp only [blockTreeCircuit]
-    have hsub : ∀ sel : Fin (2 ^ h * k) → Fin (2 ^ (h + 1) * k),
-        ((blockTreeCircuit mulStep pad h).comp (Circuit.wiring signature sel)).depth ≤
-          (h + 2) * max mulStep.depth 1 := fun sel =>
-      (Circuit.depth_comp_le _ _).trans (by simp only [Circuit.depth_wiring, add_zero]; exact ih)
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    refine (Nat.add_le_add (le_max_left _ 1)
-      ((Circuit.depth_append_le _ _).trans (max_le (hsub _) (hsub _)))).trans_eq ?_
-    ring
+  | zero => circuit_bound [blockTreeCircuit]
+  | succ h ih => circuit_bound [blockTreeCircuit]
 
 private theorem size_blockTreeCircuit_le {k : ℕ} (mulStep : Circuit signature (k + k) k)
     (pad : BitString k) (h : ℕ) :
@@ -1681,11 +1660,8 @@ private theorem eval_padBlocksCircuit {G : Type*} [Group G] {k : ℕ} (hk : 1 �
     rw [henc, decodeGroupBlock_enc]
 
 private theorem depth_padBlocksCircuit_le {k : ℕ} (hk : 1 ≤ k) (pad : BitString k) (n M : ℕ) :
-    (padBlocksCircuit hk pad n M).depth ≤ 1 :=
-  Circuit.depth_pi_le _ fun _ => by
-    split_ifs
-    · simp only [Circuit.depth_wiring, zero_le_one]
-    · exact (Circuit.depth_oneGate _ _).le
+    (padBlocksCircuit hk pad n M).depth ≤ 1 := by
+  circuit_bound [padBlocksCircuit]
 
 private theorem size_padBlocksCircuit_le {k : ℕ} (hk : 1 ≤ k) (pad : BitString k) (n M : ℕ) :
     (padBlocksCircuit hk pad n M).size ≤ M * k := by
@@ -1765,17 +1741,17 @@ theorem groupWordLanguage_mem_NC_one {G : Type*} [Group G] {k : ℕ}
       have hh_le : h ≤ Nat.log 2 n + 1 :=
         (Nat.clog_le_iff_le_pow one_lt_two).2
           ((Nat.div_le_self n k).trans (Nat.lt_pow_succ_log_self one_lt_two n).le)
-      have hd1 := Circuit.depth_comp_le eq1C ((blockTreeCircuit mulStep (enc 1) h).comp padIn)
-      have hd2 := Circuit.depth_comp_le (blockTreeCircuit mulStep (enc 1) h) padIn
       have hd3 : (blockTreeCircuit mulStep (enc 1) h).depth ≤ (h + 2) * dMul :=
         depth_blockTreeCircuit_le mulStep (enc 1) h
-      change fullC.depth ≤ (3 * dMul + eq1C.depth + 2) * (Nat.log 2 n + 1) ^ 1
-      rw [pow_one]
       have hmul_d : (h + 2) * dMul ≤ 3 * dMul * (Nat.log 2 n + 1) := by nlinarith
       have heq_d : eq1C.depth ≤ eq1C.depth * (Nat.log 2 n + 1) :=
         Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-      dsimp only [fullC]
-      linarith
+      have hsum : (3 * dMul + eq1C.depth + 2) * (Nat.log 2 n + 1) ^ 1 =
+          3 * dMul * (Nat.log 2 n + 1) + eq1C.depth * (Nat.log 2 n + 1) +
+            2 * (Nat.log 2 n + 1) := by
+        ring
+      rw [hsum]
+      circuit_bound [fullC]
     · have h2h : 2 ^ h ≤ 2 * n := by
         rcases eq_or_ne h 0 with hh0 | hh_ne
         · rw [hh0, pow_zero]
@@ -1839,30 +1815,14 @@ private theorem totalFanIn_orAllOracle (r : ℕ) : (orAllOracle r).totalFanIn = 
 private theorem depth_orAllOracle_le (r : ℕ) : (orAllOracle r).depth ≤ r + 1 := by
   induction r with
   | zero => simp only [orAllOracle, Circuit.depth_oneGate, le_rfl]
-  | succ r ih =>
-    dsimp only [orAllOracle]
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_oneGate]
-    have htail : ((orAllOracle r).comp
-        (Circuit.wiring oracleSignature fun i : Fin r => i.succ)).depth ≤ r + 1 :=
-      (Circuit.depth_comp_le _ _).trans (by simp only [Circuit.depth_wiring, add_zero]; exact ih)
-    have happ := (Circuit.depth_append_le
-      (Circuit.wiring oracleSignature fun _ : Fin 1 => (0 : Fin (r + 1))) _).trans
-      (max_le (by simp only [Circuit.depth_wiring]; omega) htail)
-    omega
+  | succ r ih => circuit_bound [orAllOracle]
 
 private theorem queryWeight_orAllOracle (r : ℕ) :
     (orAllOracle r).depthWith OracleOp.queryWeight = 0 := by
   induction r with
   | zero => exact Circuit.depthWith_oneGate _ _ _
   | succ r ih =>
-    dsimp only [orAllOracle]
-    refine Nat.eq_zero_of_le_zero ((Circuit.depthWith_comp_le _ _ _).trans ?_)
-    rw [Circuit.depthWith_oneGate, OracleOp.queryWeight_base, zero_add]
-    refine (Circuit.depthWith_append_le _ _ _).trans (max_le
-      (by simp only [Circuit.depthWith_wiring, le_rfl]) ?_)
-    exact (Circuit.depthWith_comp_le _ _ _).trans
-      (by simp only [Circuit.depthWith_wiring, add_zero, ih, le_rfl])
+    exact Nat.eq_zero_of_le_zero (by circuit_bound [orAllOracle, OracleOp.queryWeight_base])
 
 private theorem queryArityAtMost_orAllOracle (r ℓ : ℕ) :
     (orAllOracle r).QueryArityAtMost ℓ := by
@@ -2108,74 +2068,18 @@ private theorem eval_groupSqrtStep (hsq : n / k ≤ B * B) :
 
 private theorem depth_groupSqrtStep_le :
     (groupSqrtStep hk enc eG n B).depth ≤ cG + 5 := by
-  have hw_d : (groupSqrtWithConsts n).depth ≤ 1 :=
-    (Circuit.depth_append_le _ _).trans
-      (max_le (by simp only [Circuit.depth_wiring, zero_le_one])
-        ((Circuit.depth_append_le _ _).trans
-          (max_le (Circuit.depth_oneGate _ _).le (Circuit.depth_oneGate _ _).le)))
-  have hind_d : (groupSqrtAllInd hk enc eG n B).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => (Circuit.depth_oneGate _ _).le
-  have hcodes_d : (groupSqrtAllCodes hk enc eG B).depth ≤ cG + 1 :=
-    Circuit.depth_pi_le _ fun _ => by
-      dsimp only [groupSqrtDecodeBit]
-      refine (Circuit.depth_comp_le _ _).trans ?_
-      simp only [Circuit.depth_wiring, add_zero]
-      refine (Circuit.depth_comp_le _ _).trans ?_
-      simp only [Circuit.depth_wiring, add_zero]
-      exact (depth_orAllOracle_le _).trans (Nat.add_le_add_right
-        ((List.length_filter_le _ _).trans_eq List.length_finRange) 1)
-  have htop_d : (Circuit.oneGate (σ := oracleSignature) (n := B * k) (.query (B * k)) id).depth ≤
-      1 := (Circuit.depth_oneGate _ _).le
-  dsimp only [groupSqrtStep]
-  have h1 := Circuit.depth_comp_le
-    (((Circuit.oneGate (σ := oracleSignature) (.query (B * k)) id).comp
-      (groupSqrtAllCodes hk enc eG B)).comp (groupSqrtAllInd hk enc eG n B))
-    (groupSqrtWithConsts n)
-  have h2 := Circuit.depth_comp_le
-    ((Circuit.oneGate (σ := oracleSignature) (.query (B * k)) id).comp
-      (groupSqrtAllCodes hk enc eG B))
-    (groupSqrtAllInd hk enc eG n B)
-  have h3 := Circuit.depth_comp_le
-    (Circuit.oneGate (σ := oracleSignature) (.query (B * k)) id)
-    (groupSqrtAllCodes hk enc eG B)
-  omega
+  have hcodes : ∀ j : Fin k, (groupSqrtDecodeBit enc eG j).depth ≤ cG + 1 := fun j => by
+    have := depth_orAllOracle_le ((List.finRange cG).filter fun idx => enc (eG idx) j).length
+    have := (List.length_filter_le (fun idx : Fin cG => enc (eG idx) j)
+      (List.finRange cG)).trans_eq List.length_finRange
+    circuit_bound [groupSqrtDecodeBit]
+  circuit_bound [groupSqrtStep, groupSqrtWithConsts, groupSqrtAllInd, groupSqrtAllCodes]
 
 private theorem adaptivity_groupSqrtStep_le :
     (groupSqrtStep hk enc eG n B).depthWith OracleOp.queryWeight ≤ 2 := by
-  have hw_q : (groupSqrtWithConsts n).depthWith OracleOp.queryWeight ≤ 0 := by
-    dsimp only [groupSqrtWithConsts]
-    exact (Circuit.depthWith_append_le _ _ _).trans (max_le
-      (by simp only [Circuit.depthWith_wiring, le_rfl])
-      ((Circuit.depthWith_append_le _ _ _).trans (max_le
-        (by simp only [Circuit.depthWith_oneGate, OracleOp.queryWeight_base, le_rfl])
-        (by simp only [Circuit.depthWith_oneGate, OracleOp.queryWeight_base, le_rfl]))))
-  have hind_q : (groupSqrtAllInd hk enc eG n B).depthWith OracleOp.queryWeight ≤ 1 := by
-    dsimp only [groupSqrtAllInd]
-    exact Circuit.depthWith_pi_le (σ := oracleSignature) OracleOp.queryWeight _
-      fun _ => (Circuit.depthWith_oneGate _ _ _).le
-  have hcodes_q : (groupSqrtAllCodes hk enc eG B).depthWith OracleOp.queryWeight ≤ 0 := by
-    dsimp only [groupSqrtAllCodes]
-    exact Circuit.depthWith_pi_le (σ := oracleSignature) OracleOp.queryWeight _ fun _ => by
-      dsimp only [groupSqrtDecodeBit]
-      refine (Circuit.depthWith_comp_le _ _ _).trans ?_
-      simp only [Circuit.depthWith_wiring, add_zero]
-      exact (Circuit.depthWith_comp_le _ _ _).trans
-        (by simp only [Circuit.depthWith_wiring, add_zero, queryWeight_orAllOracle, le_rfl])
-  have htop_q : (Circuit.oneGate (σ := oracleSignature) (n := B * k) (.query (B * k)) id).depthWith
-      OracleOp.queryWeight = 1 := Circuit.depthWith_oneGate _ _ _
-  dsimp only [groupSqrtStep]
-  have h1 := Circuit.depthWith_comp_le OracleOp.queryWeight
-    (((Circuit.oneGate (σ := oracleSignature) (.query (B * k)) id).comp
-      (groupSqrtAllCodes hk enc eG B)).comp (groupSqrtAllInd hk enc eG n B))
-    (groupSqrtWithConsts n)
-  have h2 := Circuit.depthWith_comp_le OracleOp.queryWeight
-    ((Circuit.oneGate (σ := oracleSignature) (.query (B * k)) id).comp
-      (groupSqrtAllCodes hk enc eG B))
-    (groupSqrtAllInd hk enc eG n B)
-  have h3 := Circuit.depthWith_comp_le OracleOp.queryWeight
-    (Circuit.oneGate (σ := oracleSignature) (.query (B * k)) id)
-    (groupSqrtAllCodes hk enc eG B)
-  omega
+  circuit_bound [groupSqrtStep, groupSqrtWithConsts, groupSqrtAllInd, groupSqrtAllCodes,
+    groupSqrtDecodeBit, OracleOp.queryWeight_base, OracleOp.queryWeight_query,
+    queryWeight_orAllOracle]
 
 private theorem size_groupSqrtStep_le :
     (groupSqrtStep hk enc eG n B).size ≤ 3 + B * cG + B * k * (cG + 1) := by
@@ -2377,11 +2281,7 @@ private theorem complOracleCircuit_spec {A : Language Bool} {n ℓ : ℕ}
         | query _ =>
           dsimp only [complOracleImpl]
           circuit_bound)
-    have hc_d := Circuit.depth_comp_le
-      (Circuit.oneGate (σ := oracleSignature) (.base .not) id) (C.simulate complOracleImpl)
-    rw [Circuit.depth_oneGate] at hc_d
-    dsimp only [complOracleCircuit]
-    omega
+    circuit_bound [complOracleCircuit]
   · dsimp only [complOracleCircuit]
     rw [Circuit.size_comp, Circuit.size_oneGate, Circuit.size_simulate]
     have hle : C.program.cost (fun op => (complOracleImpl op).size) ≤ 2 * C.size :=
@@ -2714,16 +2614,13 @@ private theorem exists_barrington_projection {τ : Signature} {I : Interpretatio
     cases f x
     · simp only [Bool.false_eq_true, ↓reduceIte, mul_one, hσ_inv]
     · simp only [↓reduceIte, inv_mul_cancel]
-  · refine Circuit.depth_pi_le redBit fun idx => ?_
-    dsimp only [redBit]
-    split_ifs
-    · exact Unbounded.depth_constCircuit_le _
-    · dsimp only [projBitCircuit]
-      split
-      · exact Unbounded.depth_constCircuit_le false
-      · exact Unbounded.depth_constCircuit_le true
-      · simp only [Circuit.depth_wiring, zero_le_one]
-      · exact (Unbounded.depth_notCircuit_le _).trans (by simp only [Circuit.depth_wiring, le_rfl])
+  · have hcc : ∀ b : Bool, (Unbounded.constCircuit (n := n) φ b).depth ≤ 1 :=
+      Unbounded.depth_constCircuit_le (φ := φ)
+    have hnc : ∀ C : Circuit τ n 1, (Unbounded.notCircuit φ C).depth ≤ C.depth + 1 :=
+      Unbounded.depth_notCircuit_le (φ := φ)
+    have hproj : ∀ v a b, (projBitCircuit (n := n) φ v a b).depth ≤ 1 := fun v a b => by
+      cases a <;> cases b <;> circuit_bound [projBitCircuit]
+    circuit_bound [red, redBit]
   · rw [Circuit.size_pi]
     refine (sum_le_sum (g := fun _ => 1) fun idx _ => ?_).trans_eq
       (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one])

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Basic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Existence of Gomory–Hu trees
@@ -150,17 +151,15 @@ private theorem Inv.isTree [Fintype V] [Nonempty V] {E : Set (CEdge V)}
     exact Relation.ReflTransGen.mono
       (fun a b ⟨e, he, _, hends⟩ => I.treeOf_adj.mpr ⟨e, he, hends⟩) _ _
       (I.chain x (Finset.mem_univ x) y (Finset.mem_univ y))
-  · rw [SimpleGraph.isAcyclic_iff_forall_adj_isBridge]
+  · simp only [SimpleGraph.isAcyclic_iff_forall_adj_isBridge, SimpleGraph.isBridge_iff]
     intro p q hpq
     obtain ⟨e, he, hends⟩ := I.treeOf_adj.mp hpq
-    rw [SimpleGraph.isBridge_iff]
-    have hS := I.edge e he
+    have hnot : ¬((treeOf E).deleteEdges {s(e.u, e.v)}).Reachable e.u e.v := fun h =>
+      (I.edge e he).right_notMem <| (h.iff_of_adj fun _ _ hxy =>
+        let ⟨h1, h2⟩ := SimpleGraph.deleteEdges_adj.mp hxy
+        I.mem_iff_of_adj he h1 h2).mp (I.edge e he).left_mem
     rcases hends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact fun h => hS.right_notMem
-        ((h.mem_iff_of_forall_adj (I.mem_iff_of_adj he)).mp hS.left_mem)
-    · rw [Sym2.eq_swap]
-      exact fun h => hS.right_notMem
-        ((h.mem_iff_of_forall_adj (I.mem_iff_of_adj he)).mpr hS.left_mem)
+    exacts [hnot, Sym2.eq_swap.symm ▸ fun h => hnot h.symm]
 
 end Tree
 

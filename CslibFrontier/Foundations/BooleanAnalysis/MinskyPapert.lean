@@ -16,14 +16,16 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Tribes
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -112,20 +114,11 @@ private theorem le_natDegree_of_alt_sign {r : ℕ} {q : ℝ[X]} {pts : Fin (r + 
   have hex : ∀ i : Fin r, ∃ z ∈ Set.Ioo (pts i.castSucc) (pts i.succ), q.eval z = 0 :=
     fun i => exists_root_Ioo_of_mul_neg (hmono Fin.castSucc_lt_succ) (halt i)
   choose z hzIoo hzroot using hex
-  have hzmono : StrictMono z := fun i j hij => by
-    have hle_fin : i.succ ≤ j.castSucc := by
-      simp only [Fin.le_def, Fin.val_succ, Fin.val_castSucc]
-      omega
-    exact ((hzIoo i).2.trans_le (hmono.monotone hle_fin)).trans (hzIoo j).1
-  have hsub : univ.image z ⊆ q.roots.toFinset := fun x hx => by
-    obtain ⟨i, -, rfl⟩ := mem_image.1 hx
-    rw [Multiset.mem_toFinset, mem_roots hq0]
-    exact hzroot i
-  calc r = #(univ : Finset (Fin r)) := (Fintype.card_fin r).symm
-    _ = #(univ.image z) := (card_image_of_injective _ hzmono.injective).symm
-    _ ≤ #q.roots.toFinset := card_le_card hsub
-    _ ≤ q.roots.card := Multiset.toFinset_card_le q.roots
-    _ ≤ q.natDegree := Polynomial.card_roots' q
+  have hzmono : StrictMono z := fun i j hij =>
+    ((hzIoo i).2.trans_le (hmono.monotone (by fin_index))).trans (hzIoo j).1
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := (univ : Finset (Fin r))) hq0
+      hzmono.injective.injOn fun i _ => hzroot i
 
 /-! ### Multi-block Minsky–Papert symmetrization -/
 
@@ -263,10 +256,7 @@ private theorem totalDegree_aeval_X_le {s : ℕ} (j : Fin s) (p : ℝ[X]) :
     (Polynomial.aeval (MvPolynomial.X j : MvPolynomial (Fin s) ℝ) p).totalDegree ≤
       p.natDegree := by
   rw [Polynomial.aeval_eq_sum_range]
-  refine MvPolynomial.totalDegree_finsetSum_le fun i hi => ?_
-  rw [Algebra.smul_def, MvPolynomial.algebraMap_eq]
-  exact (MvPolynomial.totalDegree_C_mul_le _ _).trans
-    ((MvPolynomial.totalDegree_X_pow_le j i).trans (Nat.lt_succ_iff.1 (mem_range.1 hi)))
+  total_degree
 
 /-- Evaluating a univariate polynomial lifted to `MvPolynomial.X j` at a point `v`. -/
 private theorem eval_aeval_X {s : ℕ} (j : Fin s) (v : Fin s → ℝ) (p : ℝ[X]) :
@@ -313,11 +303,11 @@ theorem exists_mvPoly_totalDegree_le_eval_eq_multiLayerAverage {w s D : ℕ}
   | add f g _ _ hf hg =>
     obtain ⟨P, hP, hPf⟩ := hf
     obtain ⟨Q, hQ, hQg⟩ := hg
-    exact ⟨P + Q, (MvPolynomial.totalDegree_add P Q).trans (max_le hP hQ), fun k hk => by
+    exact ⟨P + Q, by total_degree, fun k hk => by
       simp [hPf k hk, hQg k hk, multiLayerAverage, expect_add_distrib]⟩
   | smul a f _ hf =>
     obtain ⟨P, hP, hPf⟩ := hf
-    exact ⟨a • P, (MvPolynomial.totalDegree_smul_le a P).trans hP, fun k hk => by
+    exact ⟨a • P, by total_degree, fun k hk => by
       simp [hPf k hk, multiLayerAverage, mul_expect]⟩
 
 /-! ### Exact Minsky–Papert threshold degree bounds for `tribes` -/
@@ -437,16 +427,7 @@ private noncomputable def mpParabola (w s m : ℕ) (j : Fin s) : ℝ[X] :=
 private theorem natDegree_mpParabola_le (w s m : ℕ) (j : Fin s) :
     (mpParabola w s m j).natDegree ≤ 2 := by
   dsimp only [mpParabola]
-  split_ifs
-  · refine (natDegree_sub_le _ _).trans (max_le (by simp only [natDegree_C, Nat.zero_le]) ?_)
-    calc ((Polynomial.X - Polynomial.C ((2 * j.val + 1 : ℕ) : ℝ)) ^ 2).natDegree
-        ≤ 2 * (Polynomial.X - Polynomial.C ((2 * j.val + 1 : ℕ) : ℝ)).natDegree :=
-          Polynomial.natDegree_pow_le
-      _ ≤ 2 * 1 := Nat.mul_le_mul_left 2
-          ((natDegree_sub_le _ _).trans (max_le natDegree_X_le (by simp only [natDegree_C,
-            Nat.zero_le])))
-      _ = 2 := mul_one 2
-  · simp only [natDegree_zero, Nat.zero_le]
+  split_ifs <;> compute_degree!
 
 private theorem eval_mpParabola_natCast {w s m t : ℕ} (hmw : (2 * m - 1) ^ 2 ≤ w)
     (ht : t ≤ 2 * m) (j : Fin s) :
@@ -665,17 +646,11 @@ theorem not_forall_isPTF_minskyPapertLang_of_littleO {D : ℕ → ℕ}
     exact (le_max_left N 1).trans (Nat.le_mul_of_pos_right m h4)
   have hlt_real := hN (m * (4 * m ^ 2)) hcube_ge
   have hrpow : ((m * (4 * m ^ 2) : ℕ) : ℝ) ^ ((1 : ℝ) / 3) ≤ 2 * (m : ℝ) := by
-    have hnonneg : (0 : ℝ) ≤ (m * (4 * m ^ 2) : ℕ) := Nat.cast_nonneg _
-    have h8 : ((m * (4 * m ^ 2) : ℕ) : ℝ) ≤ ((2 * (m : ℝ)) ^ (3 : ℕ)) := by
+    have hm0 : 0 < m := lt_of_lt_of_le Nat.zero_lt_one (le_max_right N 1)
+    have h8 : ((m * (4 * m ^ 2) : ℕ) : ℝ) ≤ (2 * (m : ℝ)) ^ (3 : ℕ) := by
       push_cast
-      have hm0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
       nlinarith [sq_nonneg (m : ℝ)]
-    calc ((m * (4 * m ^ 2) : ℕ) : ℝ) ^ ((1 : ℝ) / 3)
-        ≤ ((2 * (m : ℝ)) ^ (3 : ℕ)) ^ ((1 : ℝ) / 3) :=
-          Real.rpow_le_rpow hnonneg h8 (by norm_num)
-      _ = 2 * (m : ℝ) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-          norm_num
+    real_log [h8]
   have hDm_real : (D (m * (4 * m ^ 2)) : ℝ) < (m : ℝ) := by linarith
   have hDm : D (m * (4 * m ^ 2)) < m := by exact_mod_cast hDm_real
   exact not_forall_isPTF_minskyPapertLang ⟨m, hDm⟩

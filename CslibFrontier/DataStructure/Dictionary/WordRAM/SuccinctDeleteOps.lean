@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctBucketOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -263,9 +264,6 @@ theorem deleteSwapGenProg_mk (U V w n_max h_space : ℕ) (d : DeleteSwapArgs) :
 theorem memoryCost_deleteSwapProg_le (U V w n_max h_space : ℕ)
     (d : DeleteSwapArgs) (s : Memory.State) :
     memoryCost (deleteSwapProg U V w n_max h_space d) s ≤ 50 := by
-  simp only [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
-    copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk,
-    ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
   let s₁ := (Memory.spec 0).clientState s
     (unlinkIfIndexedProg U V w n_max h_space (((d.base, d.bucket), d.microLast), d.lastIdx))
   have h1 := memoryCost_unlinkIfIndexedProg_le U V w n_max h_space
@@ -276,7 +274,8 @@ theorem memoryCost_deleteSwapProg_le (U V w n_max h_space : ℕ)
     ((Memory.spec 0).clientState s₁
       (copyLastPayloadProg U V w n_max h_space ((d.base, d.bucket), d.phys)))
   dsimp only [s₁] at h2 h3
-  omega
+  prog_cost [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
+    copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk]
 
 /-- Precondition for `deleteSwapProg` in `Realizes`. -/
 @[expose]
@@ -742,8 +741,8 @@ private theorem deleteFoundProg_prePop_spec
           j < j_last ∧ j < effBucketCap n_max ∧
           mOf (quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm₀ b (idxMap j))) = m') := by
   intro gm₀ phys_del j_last idxMap prog
-  have hj_last_lt : j_last < bCount n_max gm₀ b := by dsimp only [j_last, gm₀]; omega
-  have hbc_pos : 1 ≤ bCount n_max gm₀ b := by dsimp only [gm₀]; omega
+  have hj_last_lt : j_last < bCount n_max gm₀ b := by wram_omega
+  have hbc_pos : 1 ≤ bCount n_max gm₀ b := by omega
   have hphys_del_lt : phys_del < n_max := (slotOf_lt_and_injective hinv.hslot).1 b hb _ hj_del_lt
   have hj_del_n : j_del < n_max := lt_of_lt_of_le hj_del_lt (bCount_le_n_max hinv.hslot b)
   have hj_last_n : j_last < n_max := lt_of_lt_of_le hj_last_lt (bCount_le_n_max hinv.hslot b)
@@ -769,13 +768,10 @@ private theorem deleteFoundProg_prePop_spec
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
       clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s₁ hb, hgm_u1]
   have hcost_base : memoryCost prog s ≤ 16 + memoryCost tail s₁ := by
-    simp only [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
-      readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk,
-      pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-    rw [memoryCost_bind, memoryCost_bind, clientState_readBucketCountProg,
-      clientResult_readBucketCountProg (base, b) s₁ hb, hgm_u1]
     dsimp only [s₁, j_last, phys_del, gm₀] at hc_u1 hc_bc ⊢
-    exact Nat.le_trans (Nat.add_le_add hc_u1 (Nat.add_le_add_right hc_bc _)) (by omega)
+    prog_cost [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
+      readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, s₁, j_last, gm₀,
+      clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s₁ hb, hgm_u1]
   by_cases hlt : j_del < j_last
   · have hmem_last : j_last < effBucketCap n_max → j_last ∈ L₁ b m_last := fun hcap =>
       (hmem₁ b hb m_last hm_last_lt j_last).mpr
@@ -798,7 +794,7 @@ private theorem deleteFoundProg_prePop_spec
     refine ⟨s_mid, L_mid, by rw [hst_base, StateTransitionSpec.clientState_bind],
       by
         rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind] at hcost_base
-        dsimp only [s_mid, s₁, d_swap, phys_del, j_last, gm₀] at hc_sw hcost_base ⊢; omega,
+        wram_omega,
       hf_sw.trans hf_u1, fun a ha => (hout_sw a ha).trans (hout_u1 a (by wram_omega [ha])),
       hgm_sw.trans hgm_u1, fun b' hb' hne j hj => ?_, fun j hj => ?_, hval_mid,
       fun b' hb' hne m' hm' j => by simp [hmem_mid b' hb' m' hm' j, hmem₁ b' hb' m' hm' j, hne],
@@ -821,8 +817,7 @@ private theorem deleteFoundProg_prePop_spec
         refine ⟨?_, fun ⟨hj_lt, hcap, hm_j⟩ => .inl ⟨⟨⟨hj_lt.trans hj_last_lt, hcap, hm_j⟩,
           fun ⟨_, h⟩ => hjeq h⟩, fun ⟨_, h⟩ => hj_lt.ne h⟩⟩
         rintro (⟨⟨⟨hj_bc, hcap, hm_j⟩, _⟩, hne_last⟩ | ⟨_, _, rfl, _⟩)
-        · have : j ≠ j_last := fun h => hne_last ⟨trivial, h⟩
-          exact ⟨by dsimp only [j_last, gm₀] at *; omega, hcap, hm_j⟩
+        · exact ⟨by wram_omega [show j ≠ j_last from fun h => hne_last ⟨trivial, h⟩], hcap, hm_j⟩
         · exact (hjeq rfl).elim
   · dsimp only [tail] at hst_base hcost_base
     rw [ite_eq_right hlt] at hst_base hcost_base
@@ -836,9 +831,7 @@ private theorem deleteFoundProg_prePop_spec
     rw [hmem₁ b hb m' hm' j, hinv.hchain_mem b hb m' hm' j]
     refine ⟨fun ⟨⟨hj_bc, hcap, hm_j⟩, hne⟩ => ?_, fun ⟨hj_lt, hcap, hm_j⟩ =>
       ⟨⟨hj_lt.trans hj_last_lt, hcap, hidx j hj_lt ▸ hm_j⟩, fun ⟨_, heq⟩ => by omega⟩⟩
-    have hlt_last : j < j_last := by
-      have : j ≠ j_del := fun h => hne ⟨rfl, h⟩
-      dsimp only [j_last, gm₀] at *; omega
+    have hlt_last : j < j_last := by wram_omega [show j ≠ j_del from fun h => hne ⟨rfl, h⟩]
     exact ⟨hlt_last, hcap, (hidx j hlt_last).symm ▸ hm_j⟩
 
 /-- Transport `BucketStateInv` across removing slot `j_del` (quotient `q_target`) from bucket `b`,
@@ -938,9 +931,9 @@ private theorem bucketStateInv_deleteAt
           fun ⟨j, hj, hq_j⟩ => ⟨idxMap j, (hidx_lt j hj).1, (hold_b' j hj).1 ▸ hq_j⟩⟩
         have hk_ne : k ≠ j_del := fun heq => hqeq (hq_k.symm.trans (heq ▸ hq_del))
         rcases eq_or_ne k j_last with rfl | hk_last
-        · have hdl : j_del < j_last := by dsimp only [j_last, gm₀] at *; omega
+        · have hdl : j_del < j_last := by wram_omega
           exact ⟨j_del, hdl, by rw [(hold_b' j_del hdl).1, ite_eq_left rfl]; exact hq_k⟩
-        · have hkl : k < j_last := by dsimp only [j_last, gm₀] at *; omega
+        · have hkl : k < j_last := by wram_omega
           exact ⟨k, hkl, by rw [(hold_b' k hkl).1, ite_eq_right hk_ne]; exact hq_k⟩
     · rw [Function.update_of_ne hbeq, hbc_other' b' hb' hbeq, hinv.hmap_dom b' hb' q]
       exact exists_congr fun j => and_congr_right fun hj => by
@@ -1027,8 +1020,8 @@ theorem deleteFinishProg_bucket_spec {U V w₀ n_max h_space w base b q_target m
           let hm := hold_b_mid j hj
           ⟨hp.1.trans hm.1, hp.2.trans hm.2⟩)
         hmem_other_mid hmem_b_mid⟩,
-      by rw [ite_eq_left hsome]; dsimp only [gm₀, gm'] at htot' ⊢; omega,
-      by dsimp only [gm₀, gm'] at hcost_pop ⊢; omega⟩
+      by rw [ite_eq_left hsome]; wram_omega,
+      by wram_omega⟩
   · rw [ite_eq_right hex] at hprep
     have hnot_some : ¬(B b q_target).isSome := mt (hinv.hmap_dom b hb q_target).mp hex
     have hB_eq : B' = B := by

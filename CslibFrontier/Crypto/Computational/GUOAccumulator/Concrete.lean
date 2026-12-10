@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -103,28 +104,8 @@ theorem isPPT_guoKnownOrderForger {H : List Bool → ℕ} {u : ℕ → GUOParams
     (hx : ComputableInPolyTime (fun p : ℕ × GUOParams => x p.1 p.2)
       (encProd encUnary encGUOParams) encBits) :
     (guoKnownOrderForger H u x).IsPPT := by
-  have hMod : ComputableInPolyTime (fun p : ℕ × GUOParams => p.2.modulus)
-      (encProd encUnary encGUOParams) encNat := by fun_prop
-  have hBase : ComputableInPolyTime (fun p : ℕ × GUOParams => p.2.base)
-      (encProd encUnary encGUOParams) encNat := by fun_prop
-  have hHx : ComputableInPolyTime (fun p : ℕ × GUOParams => H (x p.1 p.2))
-      (encProd encUnary encGUOParams) encNat := hH.comp hx
-  have hRoot : ComputableInPolyTime
-      (fun p : ℕ × GUOParams => knownOrderRoot p.2.modulus (u p.1 p.2) (H (x p.1 p.2)) p.2.base)
-      (encProd encUnary encGUOParams) encNat := by
-    unfold knownOrderRoot
-    exact computableInPolyTime_powMod hMod hBase (ComputableInPolyTime.binary_modInv' hHx hu)
-  have hOut : ComputableInPolyTime
-      (fun p : ℕ × GUOParams =>
-        (⟨1, x p.1 p.2, 1,
-          knownOrderRoot p.2.modulus (u p.1 p.2) (H (x p.1 p.2)) p.2.base, 0⟩ : GUOForgery))
-      (encProd encUnary encGUOParams) encGUOForgery := by
-    have he : ComputableInPolyTime (fun _ : ℕ × GUOParams => (1 : ℕ))
-        (encProd encUnary encGUOParams) encNat := ComputableInPolyTime.const _
-    have h0 : ComputableInPolyTime (fun _ : ℕ × GUOParams => (0 : ℤ))
-        (encProd encUnary encGUOParams) encIntBin := ComputableInPolyTime.const _
-    fun_prop [GUOForgery.mk]
-  exact hOut.isPPTOn
+  have _ := @computableInPolyTime_powMod
+  realize_ppt [GUOForger.IsPPT, guoKnownOrderForger, knownOrderRoot]
 
 /-- **Exact winning probability `1` of `guoKnownOrderForger`** at any security parameter `n` where
 every supported `(N, g)` satisfies `1 < N`, `0 < u`, `g ^ u ≡ 1 [MOD N]`, and

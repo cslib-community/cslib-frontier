@@ -20,6 +20,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Replaying a fair-coin machine on computed coins, in space
@@ -219,25 +221,17 @@ private theorem replayStep_inSpace [Fintype State] (machine : MultiTapePTM k Boo
       (encProd encReplayRegs encB) (encSilentOption encBool)
       fun q => (encReplayRegs q.1).length + S q.2 :=
     hbit.comp_logSpace_context (f := fun q : ReplayRegs × β => (q.1.query, q.2)) (by fun_prop)
-      (.of_le fun q => by
-        simp only [encReplayRegs_apply, encReplayRegsFields, length_encProd]; omega)
+      (.of_le fun q => by enc_len [encReplayRegs_apply, encReplayRegsFields])
       hlog
   have hc : ComputableInSpace (fun q : ReplayRegs × β => coin (q.1.idx, q.2))
       (encProd encReplayRegs encB) encBool fun q => (encReplayRegs q.1).length + S q.2 :=
     hcoin.comp_logSpace_context (f := fun q : ReplayRegs × β => (q.1.idx, q.2)) (by fun_prop)
-      (.of_le fun q => by
-        simp only [encReplayRegs_apply, encReplayRegsFields, length_encProd]; omega)
+      (.of_le fun q => by enc_len [encReplayRegs_apply, encReplayRegsFields])
       hlog
-  have hbound := encReplayRegs_bound_budget hreg
-  have hlen := encReplayRegs_len_budget hreg
-  have hradix := encReplayRegs_radix_budget hreg
-  have hidx := encReplayRegs_idx_budget hreg
-  have hu := coinSuccID_budget machine hradix hlen (encReplayRegs_id_budget hreg) hsym hc
-  exact (budget_ite (budget_natLt hidx hbound)
-    (budget_optionSome (encReplayRegs_mk_budget hbound hlen hradix (budget_natSucc hidx) hu
-      (queryIndex_budget (k := k) hradix hu)))
-    (budget_const none)).of_enc_eq fun q => by
-      by_cases h : q.1.idx < q.1.bound <;> simp [replayStep, h]
+  have hu := coinSuccID_budget machine (B := fun q : ReplayRegs × β => q.1.radix)
+    (n := fun q => q.1.len) (u := fun q => q.1.id) (by space) (by space) (by space) hsym hc
+  have := queryIndex_budget (k := k) (B := fun q : ReplayRegs × β => q.1.radix) (by space) hu
+  space [replayStep]
 
 /-- The view after the first `j` coins. -/
 private noncomputable def replayView (machine : MultiTapePTM k Bool State) (w : β → List Bool)
@@ -332,7 +326,7 @@ theorem replayCoins_inSpace [Finite State] (machine : MultiTapePTM k Bool State)
       simp only [queryIndex, readRegisters_vertexID (hfit b j), registers, pow_one]; omega
     have h₆ : _ ≤ K * (S b + 2) := (length_encNat_le_of_le_pow_add_two hq).trans
       (Nat.mul_le_mul (by omega) (Nat.add_le_add_right hℓ 2))
-    simp only [replayRegsAt, encReplayRegs_apply, encReplayRegsFields, length_encProd]; omega
+    enc_len [replayRegsAt, encReplayRegs_apply, encReplayRegsFields]
   have hloop := ComputableInSpace.loopWith (step := replayStep machine w coin)
     (T := fun q => (encReplayRegs q.1).length + S q.2)
     (B := fun b => 11 * (K * (S b + 2)) + 5 + S b)
@@ -396,9 +390,7 @@ theorem replayCoins_inSpace_context [Finite State] (machine : MultiTapePTM k Boo
       fun q => (encNat q.1).length + (2 * (encNat q.2.1).length + S q.2.2 + 2) :=
     ((ComputableInSpace.inputBit enc).comp_logSpace_context
       (f := fun q : ℕ × (ℕ × α) => (q.1, q.2.2))
-      (S := fun q : ℕ × α => 2 * (encNat q.1).length + S q.2 + 2)
-      (ComputableInLogSpace.pair (ComputableInLogSpace.fst _ _)
-        ((ComputableInLogSpace.snd encNat enc).comp' (ComputableInLogSpace.snd _ _)))
+      (S := fun q : ℕ × α => 2 * (encNat q.1).length + S q.2 + 2) (by fun_prop)
       (.of_le fun q => by dsimp only; linarith [hlogS q.2.2])
       fun q => (hlogP q).trans (by linarith [hlogS q.2]))
   refine (replayCoins_inSpace machine c (w := fun q => enc q.2) (fun q => hs q.2) hlen hbit

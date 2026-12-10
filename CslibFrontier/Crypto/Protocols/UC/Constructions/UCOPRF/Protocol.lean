@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRF
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
@@ -284,8 +285,7 @@ element `F.encode d (u • F.generator d)` (nonzero since `F.generator d` has pr
 /-- `sampleUnitElem F d` makes one private sample call. -/
 theorem sampleUnitElem_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     (sampleUnitElem F d).IsQueryBounded 1 :=
-  ((ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  (ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ).bind_pure
 
 /-- Fresh-answer sampler for `oprfRO`. -/
 @[expose] noncomputable def oprfROSample (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -307,12 +307,8 @@ theorem oprfRO_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ �
     (oprfRO F outBits).toProtocol.PolyBounded 1 := by
   have hb : ∀ κ q, (oprfROSample F outBits κ q).IsQueryBounded 1 := by
     intro κ q; cases q with
-    | hashGroup d _ =>
-      exact ((sampleUnitElem_isQueryBounded F d).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | hashOut _ _ =>
-      exact ((dyadicSample_isQueryBounded outBits κ).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    | hashGroup d _ => exact (sampleUnitElem_isQueryBounded F d).bind_pure
+    | hashOut _ _ => exact (dyadicSample_isQueryBounded outBits κ).bind_pure
   simpa only [Polynomial.C_1] using fro_polyBounded 2 hb
 
 /-- Extract the encoded group word from an `oprfRO` reply to `hashGroup`. -/
@@ -588,8 +584,9 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
     (hgen : ∀ κ, (gen κ).IsQueryBounded (pGen.eval κ)) :
     (oprfHybrid F gen).PolyBounded (pGen + Polynomial.C 2) := fun κ C => by
   rw [Polynomial.eval_add, Polynomial.eval_C]
-  refine ⟨((hgen κ).bind fun d => (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega), fun q s => ?_⟩
+  refine ⟨((hgen κ).bind fun d =>
+      (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure).mono (by omega),
+    fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | netQ
   · by_cases hi : i = 0
     · by_cases h0 : (0 : Fin 2) ∈ C
@@ -599,8 +596,7 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
         | serverEval inp =>
           simp only [oprfHybrid, StateT.run, oprfHybridHandle, hi, h0, ↓reduceIte, callRO]
           exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-            (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+            (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure).mono (by omega)
         | params | allow | eval _ | poll =>
           simp only [oprfHybrid, StateT.run, oprfHybridHandle, hi, h0, ↓reduceIte]
           exact OracleComp.IsCostBounded.pure _ _
@@ -614,8 +610,8 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
           | none =>
             exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
               (Machine.isQueryBounded_sample
-                (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+                (ProbComp.isQueryBounded_uniform (ZMod (F.order s.desc))ˣ)).bind_pure).mono
+              (by omega)
           | some _ => exact OracleComp.IsCostBounded.pure _ _
         | params | poll | serverEval _ | allow =>
           simp only [oprfHybrid, StateT.run, oprfHybridHandle, hi, h1, ↓reduceIte]
@@ -632,9 +628,8 @@ theorem oprfHybrid_polyBounded (F : DecodablePrimeOrderGroupFamily)
       | some sess =>
         dsimp only [callRO]; split_ifs
         all_goals first
-          | exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          | exact OracleComp.IsCostBounded.pure _ _
+          | exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure.mono (by omega)
+          | exact .pure _ _
 
 /-- `oprfReal F gen outBits` has polynomial call budget whenever `gen` does. -/
 theorem oprfReal_polyBounded (F : DecodablePrimeOrderGroupFamily)

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Complexity.Classes.WPP.Lowness
+import CslibFrontier.Probability.AdaptiveWeights
 
 /-! # Concrete SPP, LWPP, and WPP oracles and axiom guards for oracle lowness -/
 
@@ -94,8 +95,8 @@ example : ∃ S : ℕ → ℤ, ComputableInPolyTime S encUnary encIntBin ∧
   exists_mul_mem_GapP_of_mem_LWPP univ_mem_LWPP
     (GapP_subset_GapPWithOracle Set.univ encBits GapP.one_mem)
 
-/-- info: 'Cslib.Complexity.acceptWeight_exact' depends on axioms: [propext] -/
+/-- info: 'Cslib.Probability.AdaptiveWeights.map_acceptWeight_exact' depends on axioms: [propext] -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.acceptWeight_exact
+#print axioms Cslib.Probability.AdaptiveWeights.map_acceptWeight_exact
 
 end CslibFrontierTests.WPPLowness

@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Basic
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.CallIndex
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Data.List.Dedup
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Perm.Basic
-import Mathlib.Data.List.Sort
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Set.Finite.Basic
-import Mathlib.Order.Extension.Linear
 
 /-!
 # Interval-order cycle collapse and Herlihy–Wing Theorem 1 (Locality)
@@ -137,28 +136,6 @@ theorem acyclic_sup_of_isIntervalOrder {α Obj : Type*} (obj : α → Obj)
   · cases hrefl_trans hvx hxu with
     | refl => exact hrt.1.irrefl u huv
     | single hvu => exact hloc_irrefl v (hloc_trans hvu (hrt_sub_loc (hloc_obj hvu).symm huv))
-
-/-- Finite topological sort: a finite type admits a duplicate-free enumeration along which no edge
-of an acyclic relation `R` points backwards (via the Szpilrajn extension `extend_partialOrder`). -/
-private theorem exists_topoSort_of_acyclic {α : Type*} [Finite α] {R : α → α → Prop}
-    (hacyc : Acyclic R) :
-    ∃ order : List α, (∀ a, a ∈ order) ∧ order.Pairwise fun a b => a ≠ b ∧ ¬ R b a := by
-  classical
-  have : Fintype α := Fintype.ofFinite α
-  have : IsPartialOrder α (ReflTransGen R) :=
-    { refl := fun _ => .refl
-      trans := fun _ _ _ => ReflTransGen.trans
-      antisymm := fun a b hab hba => by
-        rcases reflTransGen_iff_eq_or_transGen.mp hab with rfl | hab
-        · rfl
-        rcases reflTransGen_iff_eq_or_transGen.mp hba with rfl | hba
-        · rfl
-        exact (hacyc.irrefl a (hab.trans hba)).elim }
-  obtain ⟨s, _, hRs⟩ := extend_partialOrder (ReflTransGen R)
-  have hperm := List.perm_insertionSort s (Finset.univ : Finset α).toList
-  exact ⟨_, fun a => hperm.mem_iff.mpr (Finset.mem_toList.mpr (Finset.mem_univ a)),
-    ((List.pairwise_insertionSort s _).and (hperm.nodup_iff.mpr (Finset.nodup_toList _))).imp
-      fun ⟨hab, hne⟩ => ⟨hne, fun hba => hne (antisymm hab (hRs _ _ (.single hba)))⟩⟩
 
 /-! ### Per-object operation lifting -/
 
@@ -853,7 +830,11 @@ theorem isLinearizable_iff_forall_obj {P Obj : Type*} {Op Resp : Obj → Type*}
     simp only [Set.mem_ofPred_eq, List.mem_flatMap, List.mem_map, List.mem_range]
     exact ⟨e.proc, ⟨_, List.getElem_mem hr_lt, hr_proc⟩, e.idx,
       by dsimp only [History.procSubhistory] at hlen; omega, rfl⟩
-  obtain ⟨order, hord_mem, hpw⟩ := exists_topoSort_of_acyclic hacyc
+  have : Fintype α := Fintype.ofFinite α
+  obtain ⟨order, hnd, hmem, hpw_tg⟩ := hacyc.exists_topological_list Finset.univ
+  have hord_mem : ∀ a, a ∈ order := fun a => (hmem a).mpr (Finset.mem_univ a)
+  have hpw : order.Pairwise fun a b => a ≠ b ∧ ¬ (loc ⊔ rt) b a :=
+    (hnd.and hpw_tg).imp fun ⟨hne, h⟩ => ⟨hne, fun hba => h (.single hba)⟩
   let calls := order.map callOf
   let S := calls.flatMap OpCall.toEvents
   have hord_proc : ∀ p : P,

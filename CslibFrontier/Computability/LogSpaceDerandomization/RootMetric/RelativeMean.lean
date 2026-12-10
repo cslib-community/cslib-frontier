@@ -11,10 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMea
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.DyadicEnvelope
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The relative error of a conditional mean at a scale
@@ -189,11 +186,8 @@ namespace LogSpaceEstimation
 /-- The fourth power of the cost of a scale, for the two cases of `binNormCost`. -/
 theorem binNormCost_four_pow (h : ℝ) :
     binNormCost 4 h ^ 4 = if 0 ≤ h then (2 : ℝ) ^ h else ((2 : ℝ) ^ h) ^ 3 := by
-  rw [binNormCost, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-  split_ifs
-  · congr 1; push_cast; ring
-  · rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    congr 1; push_cast; ring
+  rw [binNormCost]
+  split_ifs <;> real_log
 
 /-- **The mean error of a prefix.** Each of finitely many lines has a scale `h i`, and no scale
 occurs more than `R` times. If the relative error of line `i` is at most `δ * scaleMajorant (h i)`,

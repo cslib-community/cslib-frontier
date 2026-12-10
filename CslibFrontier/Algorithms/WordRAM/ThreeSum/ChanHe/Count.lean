@@ -133,7 +133,6 @@ theorem exec {w M : ℕ} (x : Data 28) (values : ℕ → ℤ) (hM : 0 < M)
       ExecWithin (w + 2) program x y (34 * x.regs len + 5 * M + 18) ∧
       y.mem = memory x.mem values (x.regs len) M (x.regs scratch) (x.regs dst) ∧
       y.regs total = Histogram.pairs (fun i => (values i % (M : ℤ)).toNat) (x.regs len) := by
-    refine WP.exists_execWithin ?_
     unfold program prepare
     wram_exec
     wram_call (Residues.exec _ values hM hmod hmodreg hfit hs hk hsk hinput)

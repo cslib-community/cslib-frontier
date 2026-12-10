@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -409,29 +410,16 @@ private theorem evalTwo_update {n : ℕ} (I : Ineq (Fin n)) (h : Fin n → Fin 3
     (i₀ : Fin n) (v : Fin 3) :
     evalTwo I (Function.update h i₀ v) =
       evalTwo I h + I.coeff i₀ * ((v : ℕ) - (h i₀ : ℕ) : ℤ) := by
-  unfold evalTwo
-  rw [← add_sum_erase univ _ (mem_univ i₀),
-      ← add_sum_erase univ (fun i => I.coeff i * ((h i : ℕ) : ℤ)) (mem_univ i₀)]
-  have hrest : ∑ i ∈ univ.erase i₀, I.coeff i * ((Function.update h i₀ v i : ℕ) : ℤ) =
-      ∑ i ∈ univ.erase i₀, I.coeff i * ((h i : ℕ) : ℤ) :=
-    Finset.sum_congr rfl fun i hi => by rw [Function.update_of_ne (mem_erase.1 hi).1]
-  rw [hrest, Function.update_self]
+  rw [evalTwo, evalTwo,
+    Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ i₀)
+      (fun i (x : Fin 3) => I.coeff i * ((x : ℕ) : ℤ))]
   ring
 
 private theorem halfCount_update_from_one {n : ℕ} (h : Fin n → Fin 3) (i₀ : Fin n) (v : Fin 3)
     (hi₀ : (h i₀ : ℕ) = 1) (hv : (v : ℕ) ≠ 1) :
-    halfCount (Function.update h i₀ v) + 1 = halfCount h := by
-  have heq : (univ.filter fun i : Fin n => (Function.update h i₀ v i : ℕ) = 1) =
-      (univ.filter fun i : Fin n => (h i : ℕ) = 1).erase i₀ := by
-    ext i
-    simp only [mem_filter, mem_univ, true_and, mem_erase]
-    by_cases hi : i = i₀
-    · subst hi
-      simp [hv]
-    · rw [Function.update_of_ne hi]
-      simp [hi]
-  unfold halfCount
-  rw [heq, card_erase_add_one (mem_filter.2 ⟨mem_univ i₀, hi₀⟩)]
+    halfCount (Function.update h i₀ v) + 1 = halfCount h :=
+  Finset.card_filter_apply_update_of_neg_of_pos (mem_univ i₀) (fun _ (x : Fin 3) => (x : ℕ) = 1)
+    h v hv hi₀
 
 private theorem satHalf_nonneg {n : ℕ} (v : Fin n) (h : Fin n → Fin 3) :
     satHalf (Ineq.nonneg v) h := by

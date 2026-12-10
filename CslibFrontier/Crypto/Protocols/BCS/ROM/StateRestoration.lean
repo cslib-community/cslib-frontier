@@ -8,25 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
--- `import all` only to reuse the private list-membership elimination
--- (`mem_bcsForbiddenDigests_not_elim`), `bcsChallengesProg` chain invariant
--- (`validFSChain_of_mem_support_bcsChallengesProg`), and `bcsVerifyROM` trace-consistency lemma
--- (`exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM`) without expanding the public
--- API of those internal modules.
-import all CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
-import all CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.OfFn
@@ -320,12 +311,12 @@ theorem stateRestorationSoundness_of_roundByRound [Fintype Chal] [Nonempty Chal]
     IOPStateRestorationSoundness iop lang (fun b => (b : ℝ≥0∞) * ε_rbr) := by
   classical
   intro b P_SR hb
-  rw [sriopSoundnessGame, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  refine (PMF.toOuterMeasure_mono _ fun ⟨⟨x, tr⟩, unlocked⟩ ⟨hwin, _⟩ => ?_).trans
+  rw [sriopSoundnessGame]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ _ _
+      fun ⟨⟨x, tr⟩, unlocked⟩ _ hwin => ?_).trans
     (toOuterMeasure_run_sriopHandler_srBad_le langᶜ hrbr.init_doomed
       (fun x _ => hrbr.step_doomed x) hescape P_SR hb)
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hwin
-  rcases hwin with ⟨hx, hunl, hacc⟩
+  rcases decide_eq_true_eq.mp hwin with ⟨hx, hunl, hacc⟩
   by_contra hnot
   have hdoomed : doomed x tr.toList := by
     rcases hunl with hnil | hmem
@@ -352,12 +343,12 @@ theorem stateRestorationKnowledgeSoundness_of_roundByRound [Fintype Chal] [Nonem
     IOPStateRestorationKnowledgeSoundness iop rel iopExtract (fun b => (b : ℝ≥0∞) * ε_rbr) := by
   classical
   intro b P_SR hb
-  rw [sriopKnowledgeGame, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  refine (PMF.toOuterMeasure_mono _ fun ⟨⟨x, tr⟩, unlocked⟩ ⟨hwin, _⟩ => ?_).trans
+  rw [sriopKnowledgeGame]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ _ _
+      fun ⟨⟨x, tr⟩, unlocked⟩ _ hwin => ?_).trans
     (toOuterMeasure_run_sriopHandler_srBad_le Set.univ (fun x _ => hks.init_doomed x)
       (fun x _ => hks.step_doomed x) (fun x _ => hescape x) P_SR hb)
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hwin
-  rcases hwin with ⟨hunl, hacc, hnot_rel⟩
+  rcases decide_eq_true_eq.mp hwin with ⟨hunl, hacc, hnot_rel⟩
   by_contra hnot
   have hdoomed : doomed x tr.toList := by
     rcases hunl with hnil | hmem
@@ -1159,42 +1150,6 @@ private theorem bcsSRMemHandler_goodFlagInv [DecidableEq Stmt] [DecidableEq Chal
         obtain ⟨_, _, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
         exact bcsCoupledInv_of_mem_support_step_fs hinv hlookup hnot_ooo (by simp [hwf])
 
-private theorem fst_eq_of_mem_support_bcsSRMem_liftRight {γ : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
-    (prog : OracleComp (BCSFSSpec Stmt Chal) γ)
-    {p p' : BCSSRState Stmt Sym Chal d × Bool} {res : γ}
-    (hmem : (res, p') ∈
-      ((OracleComp.interpret (bcsSRMemHandler r d decSym defaultSym σ)
-        (OracleComp.liftRight (spec₁ := MerkleHashSpec) prog)).run p).support) :
-    p'.1.1.1 = p.1.1.1 := by
-  induction prog using OracleComp.induction generalizing p with
-  | pure a =>
-    supp_cases hmem [liftRight_pure, run_interpret_pure]
-    rfl
-  | query_bind q cont ih =>
-    rcases p with ⟨⟨⟨tr_MT, tr_FS⟩, unl⟩, flag⟩
-    rw [← OracleComp.runWith_eq_run_interpret] at hmem
-    supp_cases hmem [liftRight_freeMBind, liftRight_query, OracleComp.runWith_freeMBind,
-      OracleComp.runWith_query] with ⟨⟨c, p₁⟩, hq, hcont⟩
-    rcases q with ⟨x₀, rts₀, prev₀⟩
-    dsimp only [bcsSRMemHandler, withBadFlag, bcsSRStepWith] at hq
-    obtain ⟨⟨c', ⟨⟨⟨tr_MT₁, tr_FS₁⟩, unl₁⟩, b₁⟩⟩, hstep, heq⟩ :=
-      (PMF.mem_support_map_iff _ _ _).mp hq
-    have htr : p₁.1.1.1 = tr_MT := by
-      have hp₁ : p₁.1.1.1 = tr_MT₁ := congrArg (fun z => z.2.1.1.1) heq.symm
-      rw [hp₁]
-      cases hlookup : tr_FS.lookup (x₀, rts₀, prev₀) with
-      | some _ =>
-        rw [hlookup, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-        exact congrArg (fun z => z.1.1.1) hstep.2
-      | none =>
-        rw [hlookup, PMF.mem_support_map_iff] at hstep
-        obtain ⟨⟨_, _⟩, _, heq'⟩ := hstep
-        exact congrArg (fun z => z.2.1.1.1) heq'.symm
-    rw [OracleComp.runWith_eq_run_interpret] at hcont
-    exact (ih c hcont).trans htr
-
 private theorem extractTable_eq_of_mem_support_bcsSRMem_liftLeft {γ : Type}
     [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
     (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
@@ -1343,30 +1298,17 @@ private theorem bcsJointExec_apply_eq_of_not_flagBad [DecidableEq Stmt] [Decidab
             (bcsChallengesProg xp.1 xp.2.roots))).run s₁) (ch, s₂) *
           ((OracleComp.interpret h (OracleComp.liftLeft (spec₂ := BCSFSSpec Stmt Chal)
             (bcsVerifyOpeningsProg iop encSym xp.1 xp.2 ch))).run s₂) (ok, s₃) := by
-    simp only [bcsJointExec, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.bind_apply, PMF.pure_apply]
-    rw [tsum_eq_single (xp, s₁)]
-    · rw [tsum_eq_single (ch, s₂)]
-      · rw [tsum_eq_single (ok, s₃)]
-        · simp [mul_assoc]
-        · rintro y hy
-          split_ifs with heq
-          · exact False.elim (hy (Prod.ext (congrArg (fun t => t.2.2.1) heq.symm)
-              (congrArg (fun t => t.2.2.2) heq.symm)))
-          · simp
-      · rintro y hy
-        refine mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun a => ?_)
-        split_ifs with heq
-        · exact False.elim (hy (Prod.ext (congrArg (fun t => t.2.1.1) heq.symm)
-            (congrArg (fun t => t.2.1.2) heq.symm)))
-        · simp
-    · rintro y hy
-      refine mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun a =>
-        mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun b => ?_))
-      split_ifs with heq
-      · exact False.elim (hy (Prod.ext (congrArg (fun t => t.1.1) heq.symm)
-          (congrArg (fun t => t.1.2) heq.symm)))
-      · simp
+    simp only [bcsJointExec, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+    rw [Probability.PMF.bind_apply_eq_of_unique _ (a₀ := (xp, s₁)) fun y _ hy =>
+        Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ =>
+          Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ =>
+            PMF.pure_apply_of_ne _ _ fun h => hy (congrArg Prod.fst h).symm,
+      Probability.PMF.bind_apply_eq_of_unique _ (a₀ := (ch, s₂)) fun y _ hy =>
+        Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ =>
+          PMF.pure_apply_of_ne _ _ fun h => hy (congrArg (·.2.1) h).symm,
+      Probability.PMF.bind_apply_eq_of_unique _ (a₀ := (ok, s₃)) fun y _ hy =>
+        PMF.pure_apply_of_ne _ _ fun h => hy (congrArg (·.2.2) h).symm]
+    simp [mul_assoc]
   rw [hval _, hval _]
   by_cases hs₁ : FlagBad s₁
   · have h0 (h : (q : List Bool ⊕ BCSFSQuery Stmt Chal) →
@@ -1467,7 +1409,6 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
       (res, p'.1.1) ∈ ((OracleComp.interpret (bcsMemoize σ) prog).run p.1.1).support :=
     run_interpret_bcsSRMemHandler_map_proj decSym defaultSym σ prog p.1.1 p.1.2 p.2 ▸
       (PMF.mem_support_map_iff _ _ _).mpr ⟨(res, p'), h, rfl⟩
-  have hP_mem := hproj P hP
   have hch_mem := hproj _ hch
   have hopen_mem := hproj _ hopen
   have hV_mem :
@@ -1477,30 +1418,21 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
     rw [bcsVerifyROM, OracleComp.run_interpret_bind, Probability.PMF.monad_bind_eq_bind,
       PMF.mem_support_bind_iff]
     exact ⟨(chals, s₂.1.1), hch_mem, hopen_mem⟩
-  obtain ⟨⟨hnodup_MT₁, hsupp_MT₁⟩, hnodup_FS₁, hsupp_FS₁⟩ :=
-    RandomOracle.mem_support_run_interpret_memoizeSum _ _
-      (fun tr => (tr.map Prod.fst).Nodup ∧ ∀ e ∈ tr, e.2 ∈ (BitString.uniformList σ).support)
-      (fun tr => (tr.map Prod.fst).Nodup ∧ ∀ e ∈ tr, e.2 ∈ (PMF.uniformOfFintype Chal).support)
-      (fun q _ _ _ h hm => (mem_support_memoize_nodup _ q h.1 h.2 hm).2.2)
-      (fun q _ _ _ h hm => (mem_support_memoize_nodup _ q h.1 h.2 hm).2.2) P
-      (st := ([], [])) (by simp) hP_mem
   obtain ⟨chals', hchain', hiop_acc'⟩ :=
     exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ x prf
-      hnodup_MT₁ hsupp_MT₁ hnodup_FS₁ hsupp_FS₁ hV_mem hinv₃.1
-  have hch_mem' : (chals, s₂.1.1.2) ∈
-      ((OracleComp.interpret (memoize (fun _ : BCSFSQuery Stmt Chal => PMF.uniformOfFintype Chal))
-        (bcsChallengesProg x prf.roots)).run s₁.1.1.2).support := by
+      hV_mem hinv₃.1
+  obtain ⟨htr₁₂, hch_mem'⟩ : s₂.1.1.1 = s₁.1.1.1 ∧
+      (chals, s₂.1.1.2) ∈
+        ((OracleComp.interpret (memoize (fun _ : BCSFSQuery Stmt Chal => PMF.uniformOfFintype Chal))
+          (bcsChallengesProg x prf.roots)).run s₁.1.1.2).support := by
     rw [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftRight,
       PMF.mem_support_map_iff] at hch_mem
     obtain ⟨⟨c, tr_FS'⟩, hc, heq'⟩ := hch_mem
-    simp only [Prod.mk.injEq] at heq'
-    obtain ⟨rfl, hst⟩ := heq'
+    obtain ⟨rfl, hst⟩ := Prod.mk.inj heq'
     rw [← hst]
-    exact hc
+    exact ⟨rfl, hc⟩
   have hchain₂ : ValidFSChain s₂.1.1.2 x (List.ofFn prf.roots) (List.ofFn chals) :=
-    validFSChain_of_mem_support_bcsChallengesProg x prf.roots hnodup_FS₁ hsupp_FS₁ hch_mem'
-  have htr₁₂ : s₂.1.1.1 = s₁.1.1.1 :=
-    fst_eq_of_mem_support_bcsSRMem_liftRight decSym defaultSym σ (bcsChallengesProg x prf.roots) hch
+    validFSChain_of_mem_support_bcsChallengesProg x prf.roots hch_mem'
   obtain ⟨_, hfs₂₃, hextract₂₃⟩ :=
     extractTable_eq_of_mem_support_bcsSRMem_liftLeft decSym defaultSym σ
       (bcsVerifyOpeningsProg iop encSym x prf chals) hopen hflag₃
@@ -1510,14 +1442,8 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
     eq_of_validFSChain_ofFn hinv₃.2.2.1 hchain' hchain₃
   have horacles_eq :
       bcsExtractOracles decSym defaultSym s₁.1.1.1 d prf.roots =
-        bcsExtractOracles decSym defaultSym s₃.1.1.1 d prf.roots := funext fun j => by
-    have hmem_forb : prf.roots j ∈ s₂.1.1.2.flatMap (fun ((_, rts, _), _) => rts.take r) := by
-      rw [List.mem_flatMap]
-      refine ⟨_, hchain₂.2 j.val (by simp [j.isLt]), ?_⟩
-      dsimp only
-      rw [List.take_of_length_le (by simp [Nat.succ_le_of_lt j.isLt]), ← rootPrefix_eq_take_ofFn]
-      exact List.mem_ofFn.mpr ⟨Fin.last j.val, by simp⟩
-    exact (htr₁₂ ▸ hextract₂₃ (prf.roots j) hmem_forb).symm
+        bcsExtractOracles decSym defaultSym s₃.1.1.1 d prf.roots := funext fun j =>
+    (htr₁₂ ▸ hextract₂₃ (prf.roots j) (mem_flatMap_take_of_validFSChain hchain₂ j)).symm
   have hiop_acc :
       iopVerify iop x chals (bcsExtractOracles decSym defaultSym s₁.1.1.1 d prf.roots) = true := by
     simpa only [horacles_eq, hch_eq] using hiop_acc'
@@ -1755,14 +1681,8 @@ theorem bcsROMSoundness_of_stateRestoration
   refine (bcsJointExec_pred_le iop hdec defaultSym σ hFS hMT_exec (fun x _ => x ∉ lang)
     fun Q hQ => ?_)
   have hsr' := hsr (t_FS + r) Q hQ
-  simp only [sriopSoundnessGame, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply] at hsr'
-  refine le_trans (le_of_eq ?_) hsr'
-  congr 1
-  apply Set.ext
-  rintro ⟨⟨x, tr⟩, unlocked⟩
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, decide_eq_true_eq]
-  tauto
+  rw [sriopSoundnessGame, Probability.PMF.map_decide_apply_true] at hsr'
+  exact hsr'.trans_eq' (congrArg _ (Set.ext fun ⟨⟨_, _⟩, _⟩ => by simp; tauto))
 
 /-- **Adaptive BCS ROM soundness from state-restoration soundness (separate prover/verifier
 Merkle budgets on `P.support`)** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024], Theorem 25.2.1,
@@ -1869,13 +1789,8 @@ theorem bcsROMKnowledgeSoundness_of_stateRestoration
   refine (bcsJointExec_pred_le iop hdec defaultSym σ hFS hMT
     (fun x tr => ¬ rel x (iopExtract x tr.oracles)) fun Q hQ => ?_)
   have hks' := hks (t_FS + r) Q hQ
-  simp only [sriopKnowledgeGame, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply] at hks'
-  refine le_trans (le_of_eq ?_) hks'
-  congr 1
-  apply Set.ext
-  rintro ⟨⟨x, tr⟩, unlocked⟩
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, decide_eq_true_eq]
+  rw [sriopKnowledgeGame, Probability.PMF.map_decide_apply_true] at hks'
+  exact hks'.trans_eq' (congrArg _ (Set.ext fun ⟨⟨_, _⟩, _⟩ => by simp))
 
 /-- **Adaptive straight-line BCS ROM knowledge soundness from state-restoration knowledge soundness
 (separate prover/verifier Merkle budgets on `P.support`)** ([BenSassonChiesaSpooner2016];

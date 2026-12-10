@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Combinatorics.Matroid.Minor.Restrict
 
 /-!
@@ -148,9 +148,7 @@ theorem isPSystem_iInter_matroid {ι : Type*} [Fintype ι] [Nonempty ι]
       ((hT i).subset (Finset.coe_subset.mpr (Finset.filter_subset _ T))) fun t ht htS => by
         obtain ⟨htT, hgi⟩ := Finset.mem_filter.mp ht
         exact hgi.resolve_left htS ▸ hg t htT htS
-  have hcover : T ⊆ Finset.univ.biUnion Ti := fun t ht => by simp [Ti, ht]
-  exact (Finset.card_le_card hcover).trans (by
-    simpa only [Finset.card_univ] using
-      Finset.card_biUnion_le_card_mul Finset.univ Ti S.card fun i _ => hTi i)
+  exact (Finset.card_le_card_mul_of_forall_exists (t := Finset.univ) Ti
+    (fun t ht => by simp [Ti, ht]) fun i _ => hTi i).trans_eq (by rw [Finset.card_univ])
 
 end Cslib.Algorithms.Lean.Matroid

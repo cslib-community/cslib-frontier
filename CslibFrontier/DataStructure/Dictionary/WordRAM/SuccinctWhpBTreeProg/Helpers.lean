@@ -9,12 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
 
-Internal bit-width bounds (`validSubtree_root_bounds_gen`, `validSubtree_root_bounds`,
-`descendToLeaf_leaf`) and tail-node preservation (`btreeInsert_nodes_eq_of_ge_alloc`).
+Internal bit-width bounds (`validSubtree_root_bounds_gen`, `descendToLeaf_leaf`), split-child
+preservation (`splitFullChild_next_valid`), leaf-hit helper (`checkLeafHitGenProg`), shared
+value-update bound (`btreeUpdate_nd_vals_lt`), and tail-node preservation
+(`btreeInsert_nodes_eq_of_ge_alloc`).
 -/
 
 public section
@@ -22,21 +27,10 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.Succinct
-
-theorem validWhpProg_splitFullNodeGenProg {w F : ℕ} {s : Memory.State}
-    (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) : ValidProg w F s (splitFullNodeGenProg d) := by
-  unfold splitFullNodeGenProg splitFullNodeScalarProg
-  simp only [pure_bind, laneGetGenProg_eq_pure]
-  split_ifs <;> exact validProg_pure _
 
 theorem descendToLeaf_leaf {isRoot : Bool}
     {fpBits W_val tMin alloc lo hi q fuel : ℕ}
@@ -109,25 +103,6 @@ theorem validSubtree_root_bounds_gen {isRoot : Bool}
     · exact hhi_last.trans hhi
     · exact ((hmono j (c0 - 1) hlt (by omega)).trans hhi_last).trans hhi
 
-/-- Packed bit-width and SWAR preconditions at the root of any `ValidSubtree` in the large
-regime. -/
-theorem validSubtree_root_bounds {isRoot : Bool} {c n_max alloc lo hi : ℕ}
-    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
-    (hth : whpThreshold c ≤ n_max) (hhi : hi < 2 ^ fpBitsWhp n_max)
-    (hv : ValidSubtree isRoot (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-      alloc nodes lo hi mapFn T) :
-    let nd := nodes T.rootIdx
-    let cnt := metaCount nd.metaWord
-    T.rootIdx < alloc ∧
-    cnt ≤ 2 * tMinWhp n_max - 1 ∧
-    nd.metaWord < 2 ^ nodeMetaBitsWhp n_max ∧
-    nd.keysWord < 2 ^ (cnt * keyLaneBitsWhp n_max) ∧
-    nd.keysWord < 2 ^ keysWordBitsWhp n_max ∧
-    nd.valsWord < 2 ^ valsWordBitsWhp n_max ∧
-    (∀ j < cnt, laneGet (keyLaneBitsWhp n_max) nd.keysWord j < 2 ^ fpBitsWhp n_max) :=
-  let ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
-  validSubtree_root_bounds_gen (by omega) hmeta_cap hhi hv
-
 private theorem validSubtree_root_lt_full {isRoot : Bool} {fp wV t alloc lo hi : ℕ}
     {nodes : ℕ → BTreeNode} {mf : ℕ → Option ℕ} {T : BTreeTree}
     (hv : ValidSubtree isRoot fp wV t alloc nodes lo hi mf T)
@@ -145,7 +120,71 @@ private theorem validSubtree_root_lt_full {isRoot : Bool} {fp wV t alloc lo hi :
     rw [BTreeTree.rootIdx, h1, metaCount_mkNodeMeta] at hne ⊢
     omega
 
-private theorem splitFullChild_next_valid {isRoot : Bool}
+private def checkLeafHitBody : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
+  | (((wKey, kw), (rk, cnt)), q) => do
+    let z0 ← pure 0
+    if rk < cnt then do
+      let z1 ← pure 1
+      let k_r ← laneGetGenProg ((wKey, kw), rk)
+      if k_r = q then pure z1 else pure z0
+    else pure z0
+
+private theorem realizesBounded_checkLeafHitBody :
+    RealizesBounded .exact checkLeafHitBody
+      (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
+      (fun w (((wKey, _), (rk, cnt)), _) _ => rk < cnt → wKey < w ∧ Fits w (rk * wKey))
+      (fun _ _ => 0) := by
+  have hlg := realizesBounded_laneGetGen
+  realize
+  all_goals
+    rcases d with ⟨⟨⟨wKey, kw⟩, rk, cnt⟩, q⟩
+    first
+    | exact Nat.one_lt_two_pow (by omega)
+    | exact (h ‹_›).1
+    | exact (h ‹_›).2
+
+/-- Opaque helper checking `r < cnt ∧ laneGet wKey keysWord r = q`
+(`d = (((wKey, keysWord), (r, cnt)), q)`), returning `1` on hit and `0` on miss without putting an
+`if` on the LHS of `>>=`. -/
+@[irreducible] def checkLeafHitGenProg (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ :=
+  checkLeafHitBody d
+
+/-- `checkLeafHitGenProg` is pure with result `1` on exact key hit and `0` on miss. -/
+theorem checkLeafHitGenProg_eq_pure (W kw r cnt q : ℕ) :
+    checkLeafHitGenProg (((W, kw), (r, cnt)), q) =
+      pure (if r < cnt ∧ laneGet W kw r = q then 1 else 0) := by
+  by_cases hrc : r < cnt <;> by_cases hk : laneGet W kw r = q <;>
+    simp [checkLeafHitGenProg, checkLeafHitBody, hrc, hk, laneGetGenProg_eq_pure]
+
+/-- `checkLeafHitGenProg` is confined to any read/write sets `R W` on any state. -/
+theorem rwConfined_checkLeafHitGenProg (R W : Set ℕ) (s : Memory.State)
+    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) :
+    Memory.RWConfined R W s (checkLeafHitGenProg d) := by
+  rcases d with ⟨⟨⟨W', kw⟩, r, cnt⟩, q⟩
+  rw [checkLeafHitGenProg_eq_pure]
+  exact Memory.RWConfined.pure _
+
+/-- Bounded `.exact` Word-RAM realization certificate for `checkLeafHitGenProg`. -/
+theorem realizesBounded_checkLeafHitGen :
+    RealizesBounded .exact checkLeafHitGenProg
+      (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
+      (fun w (((wKey, _), (rk, cnt)), _) _ => rk < cnt → wKey < w ∧ Fits w (rk * wKey))
+      (fun _ _ => 0) := by
+  unfold checkLeafHitGenProg
+  exact realizesBounded_checkLeafHitBody
+
+/-- Updated leaf value word fits in `r.wVals` when replacing an existing lane below `cnt`. -/
+theorem btreeUpdate_nd_vals_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w rank newVal cnt : ℕ} {nd : BTreeNode} (hv : r.Valid B w) (hrc : rank < cnt)
+    (hcnt_le : cnt ≤ 2 * r.tMin - 1) (hval : newVal < 2 ^ r.wValLane)
+    (hvw_cnt : nd.valsWord < 2 ^ (cnt * r.wValLane)) :
+    wordUpdateAt r.wValLane rank newVal nd.valsWord < 2 ^ r.wVals := by
+  rw [hv.hwVals]
+  exact (wordUpdateAt_lt hrc hval hvw_cnt).trans_le
+    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
+
+/-- Validity of both child subtrees after splitting a full child of a valid branch. -/
+theorem splitFullChild_next_valid {isRoot : Bool}
     {fp wV t idx c0 lo hi : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}
     {cs : Fin (c0 + 1) → BTreeTree} {r_fin : Fin (c0 + 1)}
     (ht2 : 2 ≤ t)
@@ -184,18 +223,17 @@ private theorem splitFullChild_next_valid {isRoot : Bool}
     splitFullNode_spec (alloc' := sl.alloc + 1) (nodes' := nodes3)
       (leftIdx := (cs r_fin).rootIdx) (rightIdx := sl.alloc) ht2 (hcs r_fin).2 hfull
       (Nat.le_succ _) (Nat.lt_succ_of_lt hchild_lt) (Nat.lt_succ_self _) hchild_lt.ne
-      (by simp [nodes3, sp, Function.update_of_ne hne_ci, Function.update_of_ne hchild_lt.ne])
-      (by simp [nodes3, sp, Function.update_of_ne hidx.ne'])
+      (by update_simp [nodes3, sp])
+      (by update_simp [nodes3, sp])
       fun v hv_er => by
         obtain ⟨hne, hm⟩ := mem_erase.mp hv_er
         have hv_lt := hlt v hm
-        exact ⟨by simp [nodes3, Function.update_of_ne hv_lt.ne, Function.update_of_ne hne,
-          Function.update_of_ne fun h : v = idx => hnot r_fin (h ▸ hm)], hne, hv_lt.ne⟩
+        have hv_idx : v ≠ idx := fun h => hnot r_fin (h ▸ hm)
+        exact ⟨by update_simp [nodes3], hne, hv_lt.ne⟩
   dsimp only [nodes3] at hcntL hcntR
   refine ⟨fun u hu => ?_, leftT, rightT, hrtL, hrtR, by omega, by omega, hhtL, hhtR,
     hsep_chi, hvL, hvR⟩
-  simp [Function.update_of_ne (by omega : u ≠ (cs r_fin).rootIdx),
-    Function.update_of_ne (by omega : u ≠ sl.alloc), Function.update_of_ne (by omega : u ≠ idx)]
+  update_simp
 
 private theorem descendSplitToLeaf_nodes_ge_branch {isRoot : Bool}
     {fp wV t lo hi q f idx c0 : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}
@@ -302,8 +340,7 @@ private theorem btreeInsert_nodes_eq_nonempty {fp wV t : ℕ} {sl : BTreeSlice} 
     split_ifs with hfull_rt
     · simp only [sl1, splitRootIfFull, hfull_rt, ↓reduceIte] at hv_ge
       dsimp only
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega)]
+      update_simp
     · rfl
   have hhi : 2 ^ fp - 1 < 2 ^ fp := Nat.sub_lt (Nat.two_pow_pos _) one_pos
   obtain ⟨ha_desc, hleaf_lt, hdesc_ge⟩ := descendSplitToLeaf_nodes_ge (fuel := hMaxBTree)
@@ -346,7 +383,7 @@ theorem btreeInsert_nodes_eq_of_ge_alloc {fp wV t : ℕ} {sl : BTreeSlice} {mf :
     have h1u : 1 ≤ u := hfin_eq ▸ hu
     simp only [btreeInsert, hsl1, hMaxBTree_eq, descendSplitToLeaf, metaIsLeaf,
       Function.update_self, Nat.one_mod, beq_self_eq_true, ↓reduceIte, finishLeafInsert]
-    split_ifs <;> simp [Function.update_of_ne (by omega : u ≠ 0)]
+    split_ifs <;> update_simp
   · exact btreeInsert_nodes_eq_nonempty ht hcap ha halloc_val hq hrt hht hT hu
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

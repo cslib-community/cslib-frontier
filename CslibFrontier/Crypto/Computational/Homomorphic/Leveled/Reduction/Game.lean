@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -369,12 +370,9 @@ theorem advantage_game_eq_leveledAdversary (E : Scheme) (budget capacity : ℕ �
     4 * (dyadicSize (2 * budget n) : ℝ≥0) * dyadicSize (capacity n) *
       Encryption.advantage (Encryption.game E.keyGen E.encrypt
         (leveledAdversary E (fun n => 2 * budget n) capacity adversary)) n := by
-  apply NNReal.eq
-  have hpos : 0 ≤ 4 * (dyadicSize (2 * budget n) : ℝ) * dyadicSize (capacity n) := by positivity
-  rw [NNReal.coe_mul, NNReal.coe_mul, NNReal.coe_mul, NNReal.coe_ofNat,
-    NNReal.coe_natCast, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage,
-    gap_leveledAdversary E budget capacity adversary n width hwidth hcapacity,
-    abs_mul, abs_of_nonneg hpos]
+  exact Game.advantage_eq_mul_of_sub_eq <| by
+    simpa only [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast] using
+      gap_leveledAdversary E budget capacity adversary n width hwidth hcapacity
 
 /-- Polynomial concrete-security bound for the actual serialized leveled scheme in terms of
 the chain length `2 * budget n` and secret-width bound `capacity n`: rounding both dyadic

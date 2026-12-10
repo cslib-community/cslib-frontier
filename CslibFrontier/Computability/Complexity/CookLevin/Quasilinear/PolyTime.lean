@@ -12,14 +12,11 @@ import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GateEncoding
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The clauses of the quasilinear formula in polynomial time
@@ -97,14 +94,12 @@ private theorem schedule_eq (τ : ℕ) : schedule τ = (List.range τ).flatMap f
 /-- **The layers of the sorting network** are polynomial-time from their number in unary. -/
 private theorem poly_schedule : ComputableInPolyTime schedule encUnary
     (encList (encProd encUnary encUnary)) := by
-  have h2 : ComputableInPolyTime (fun p : ℕ × ℕ => (List.range (p.2 + 1)).reverse.map
-      fun e => (p.2 + 1, e)) (encProd encUnary encUnary) (encList (encProd encUnary encUnary)) :=
-    mapWithInput ((listReverse encUnary).comp (range.comp (unary_succ.comp (snd _ _))))
-      ((unary_succ.comp ((snd _ _).comp (fst _ _))).prod (snd _ _))
-  have := flatMapWithInput (f := fun _ d => (List.range (d + 1)).reverse.map fun e => (d + 1, e))
-    range h2
-  simp only [← schedule_eq] at this
-  exact this
+  have h : ComputableInPolyTime
+      (fun τ => (List.range τ).flatMap fun d =>
+        (List.range (d + 1)).reverse.map fun e => (d + 1, e))
+      encUnary (encList (encProd encUnary encUnary)) := by
+    polytime
+  simpa only [← schedule_eq] using h
 
 /-- A bit of a binary number at a binary position is polynomial-time. -/
 private theorem poly_testBit {t b : γ → ℕ}
@@ -186,9 +181,7 @@ attribute [local fun_prop] poly_A poly_G
 private theorem poly_expo {Λ : γ → Layout} {ℓ : γ → ℕ}
     (hΛ : ComputableInPolyTime Λ encIn encLayout) (hℓ : ComputableInPolyTime ℓ encIn encNat) :
     ComputableInPolyTime (fun a => (Λ a).expo (ℓ a)) encIn encUnary := by
-  unfold Layout.expo
-  exact (snd encUnary encUnary).comp
-    (listGetD_binary (0, 0) (poly_schedule.comp (by fun_prop)) hℓ)
+  polytime [Layout.expo]
 
 attribute [local fun_prop] poly_expo
 
@@ -437,45 +430,31 @@ private theorem poly_clause {g : γ → Gate} {s : γ → ℕ}
     (hg : ComputableInPolyTime g encIn encGate)
     (hs : ComputableInPolyTime s encIn encNat) :
     ComputableInPolyTime (fun a => (g a).clause (s a)) encIn (encList encLit) := by
-  have h1 : ComputableInPolyTime (fun a => (g a).op) encIn encGateOp := encGate_op_polyTime hg
   have hi : ComputableInPolyTime (fun a => (g a).op.index) encIn encUnary :=
-    h1.of_enc_eq fun a => rfl
+    (encGate_op_polyTime hg).of_enc_eq fun a => rfl
   have hop : ∀ o : Gate.Op, ComputableInPolyTime (fun a => decide ((g a).op = o)) encIn encBool :=
-    fun o => by
-      have := hi.decide_eq' (const o.index)
-      simpa only [Gate.Op.index_injective.eq_iff] using this
-  have c0 := hop .and
-  have c1 := hop .or
-  have c2 := hop .xor
-  have c3 := hop .xnor
-  have c4 := hop .not
-  have c5 := hop .mux
-  have c6 := hop .assert
-  have s0 : ComputableInPolyTime (fun a => decide (s a = 0)) encIn encBool :=
-    hs.decide_eq' (const 0)
-  have s1 : ComputableInPolyTime (fun a => decide (s a = 1)) encIn encBool :=
-    hs.decide_eq' (const 1)
-  have s2 : ComputableInPolyTime (fun a => decide (s a = 2)) encIn encBool :=
-    hs.decide_eq' (const 2)
-  have h2 := encGate_out_polyTime hg
-  have h3 := encGate_a_polyTime hg
-  have h4 := encGate_b_polyTime hg
-  have h5 := encGate_c_polyTime hg
-  unfold Gate.clause
-  dsimp only
-  fun_prop
+    fun o => by simpa only [Gate.Op.index_injective.eq_iff] using hi.decide_eq' (const o.index)
+  have := hop .and
+  have := hop .or
+  have := hop .xor
+  have := hop .xnor
+  have := hop .not
+  have := hop .mux
+  have := hop .assert
+  have := hs.decide_eq' (const 0)
+  have := hs.decide_eq' (const 1)
+  have := hs.decide_eq' (const 2)
+  polytime [Gate.clause]
 
 /-- **The number of constraints of a family number** is polynomial-time. -/
 private theorem poly_countAt (hΛ : ComputableInPolyTime Λ encIn encLayout) {n : γ → ℕ}
     (hn : ComputableInPolyTime n encIn encNat) :
     ComputableInPolyTime (fun a => (Λ a).countAt (n a)) encIn encNat := by
-  have e : (fun a => (Λ a).countAt (n a)) = fun a => [1, 1, 1, (Λ a).N - 1, (Λ a).N,
+  rw [show (fun a => (Λ a).countAt (n a)) = fun a => [1, 1, 1, (Λ a).N - 1, (Λ a).N,
       ((Λ a).N - 1) * (Λ a).k, (Λ a).k * (Λ a).N,
-      (Λ a).k * (Λ a).L * (Λ a).N * (Λ a).P].getD (n a) 0 :=
-    funext fun a => Layout.countAt_eq_getD _ _
-  rw [e]
-  refine listGetD_binary (encL := encList encNat) 0 ?_ hn
-  fun_prop
+      (Λ a).k * (Λ a).L * (Λ a).N * (Λ a).P].getD (n a) 0 from
+    funext fun a => Layout.countAt_eq_getD _ _]
+  polytime
 
 /-- **A clause of the stretch of blocks** is polynomial-time. -/
 private theorem poly_blockClause (D : MachineData) (hΛ : ComputableInPolyTime Λ encIn encLayout)
@@ -483,19 +462,14 @@ private theorem poly_blockClause (D : MachineData) (hΛ : ComputableInPolyTime �
       (encProd encIn encNat) encBool)
     {i : γ → ℕ} (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime (fun a => (Λ a).blockClause D (X a) (i a)) encIn (encList encLit) := by
-  have hF : ComputableInPolyTime (fun a => (Λ a).famGatesAt D (X a)
-      (i a / 4 / (Λ a).G D.pairs.length / (Λ a).MAXI)
-      (i a / 4 / (Λ a).G D.pairs.length % (Λ a).MAXI)) encIn (encList encGate) :=
-    poly_famGates D hΛ hX (by fun_prop) (by fun_prop)
-  have hC : ComputableInPolyTime (fun a => (Λ a).countAt
-      (i a / 4 / (Λ a).G D.pairs.length / (Λ a).MAXI)) encIn encNat :=
-    poly_countAt hΛ (by fun_prop)
+  have hF := poly_famGates D hΛ hX (fam := fun a => i a / 4 / (Λ a).G D.pairs.length / (Λ a).MAXI)
+    (inst := fun a => i a / 4 / (Λ a).G D.pairs.length % (Λ a).MAXI) (by polytime) (by polytime)
+  have := poly_countAt hΛ
+    (n := fun a => i a / 4 / (Λ a).G D.pairs.length / (Λ a).MAXI) (by polytime)
   unfold Layout.blockClause
-  refine ite_decide ?_ ?_ ?_
-  · fun_prop
-  · exact poly_clause (listGetD_binary (encL := encList encGate) _ hF (by fun_prop))
-      (by fun_prop)
-  · exact const _
+  exact ite_decide (by fun_prop)
+    (poly_clause (listGetD_binary (encL := encList encGate) _ hF (by fun_prop)) (by fun_prop))
+    (const _)
 
 /-- **The clause of the formula** is polynomial-time, for a layout computed from the input. -/
 private theorem poly_clauseAt (D : MachineData) (hΛ : ComputableInPolyTime Λ encIn encLayout)
@@ -504,17 +478,13 @@ private theorem poly_clauseAt (D : MachineData) (hΛ : ComputableInPolyTime Λ e
     {i : γ → ℕ} (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime (fun a => (Λ a).clauseAt D (X a) (i a)) encIn (encList encLit) := by
   have hsw : ComputableInPolyTime (fun _ : γ => Family.switch.index) encIn encNat := const _
-  have hC := poly_countAt hΛ hsw
-  have hF : ComputableInPolyTime (fun a => (Λ a).famGatesAt D (X a) Family.switch.index (i a / 4))
-      encIn (encList encGate) :=
-    poly_famGates D hΛ hX hsw (by fun_prop)
-  have hB : ComputableInPolyTime (fun a => (Λ a).blockClause D (X a)
-      (i a - 4 * (Λ a).countAt Family.switch.index)) encIn (encList encLit) :=
-    poly_blockClause D hΛ hX (by fun_prop)
+  have := poly_countAt hΛ hsw
+  have hF := poly_famGates D hΛ hX hsw (inst := fun a => i a / 4) (by polytime)
+  have hB := poly_blockClause D hΛ hX (i := fun a => i a - 4 * (Λ a).countAt Family.switch.index)
+    (by polytime)
   unfold Layout.clauseAt
-  refine ite_decide ?_ ?_ hB
-  · fun_prop
-  · exact poly_clause (listGetD_binary (encL := encList encGate) _ hF (const 0)) (by fun_prop)
+  exact ite_decide (by polytime)
+    (poly_clause (listGetD_binary (encL := encList encGate) _ hF (const 0)) (by polytime)) hB
 
 /-- **The time of the input symbol of a clause** is polynomial-time. -/
 private theorem poly_inputIndex (D : MachineData) (hΛ : ComputableInPolyTime Λ encIn encLayout)
@@ -530,17 +500,14 @@ private theorem poly_addressBits (hΛ : ComputableInPolyTime Λ encIn encLayout)
     ComputableInPolyTime (fun a => (Λ a).addressBits R) encIn encUnary := by
   have hC := poly_countAt hΛ (n := fun _ => Family.switch.index) (const _)
   simp only [Layout.countAt_index] at hC
-  unfold Layout.addressBits
-  refine comp' binary_clog_two ?_
-  fun_prop
+  exact binary_clog_two.comp' (by polytime)
 
 /-- **The number of bits of a variable** is polynomial-time, for a layout computed from the
 input. -/
 private theorem poly_variableBits (hΛ : ComputableInPolyTime Λ encIn encLayout) (R : ℕ) :
     ComputableInPolyTime (fun a => (Λ a).variableBits R) encIn encUnary := by
   unfold Layout.variableBits
-  refine comp' binary_clog_two ?_
-  fun_prop
+  exact binary_clog_two.comp' (by fun_prop)
 
 /-- The layout of an input is polynomial-time if its number of bits of a time is. -/
 private theorem poly_layout (k S : ℕ) {κ : γ → ℕ} (hκ : ComputableInPolyTime κ encIn encUnary) :
@@ -558,9 +525,9 @@ theorem computableInPolyTime_clauseAt (k S : ℕ) (D : MachineData) {κ : List B
       (fun p : List Bool × ℕ => (Layout.mk k S (κ p.1)).clauseAt D (p.1[·]?) p.2)
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encNat)
       (Cslib.Logic.PL.encClause Turing.MultiTapeTM.encNat) :=
-  poly_clauseAt D (poly_layout k S (hκ.comp (fst _ _))) (X := fun p : List Bool × ℕ => (p.1[·]?))
+  poly_clauseAt D (poly_layout k S (by polytime)) (X := fun p : List Bool × ℕ => (p.1[·]?))
     (fun b => poly_symBit ((listGetElem?_binary encBool).comp
-      ((bitsToList.comp ((fst _ _).comp (fst _ _))).prod (snd _ _))) b) (snd _ _)
+      (g := fun q : (List Bool × ℕ) × ℕ => (q.1.1, q.2)) (by polytime)) b) (snd _ _)
 
 /-- **A clause is polynomial-time in the number of bits of a time, its index and one symbol.** The
 symbol is the one under the input head at the time `Layout.inputIndex D i`
@@ -574,9 +541,9 @@ theorem computableInPolyTime_clauseAt_symbol (k S : ℕ) (D : MachineData) :
         (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat)
         (Turing.MultiTapeTM.encSilentOption Turing.MultiTapeTM.encBool))
       (Cslib.Logic.PL.encClause Turing.MultiTapeTM.encNat) :=
-  poly_clauseAt D (poly_layout k S ((fst _ _).comp (fst _ _)))
+  poly_clauseAt D (poly_layout k S (by polytime))
     (X := fun p : (ℕ × ℕ) × Option Bool => fun _ => p.2)
-    (fun b => poly_symBit ((snd _ _).comp (fst _ _)) b) ((snd _ _).comp (fst _ _))
+    (fun b => poly_symBit (by polytime) b) (by polytime)
 
 /-- **The time of the input symbol of a clause is polynomial-time** in the number of bits of a time
 and the binary index of the clause. -/
@@ -603,11 +570,8 @@ theorem computableInPolyTime_inSymStart (k S R : ℕ) :
   have hΛ := poly_layout k S (γ := ℕ) id'
   have hC := poly_countAt hΛ (n := fun _ => Family.switch.index) (const _)
   simp only [Layout.countAt_index] at hC
-  have hG : Turing.MultiTapeTM.ComputableInPolyTime (fun κ => (Layout.mk k S κ).G R)
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat := poly_G hΛ (const R)
-  have hM := poly_MAXI.comp hΛ
-  unfold Layout.inSymStart
-  fun_prop
+  have := poly_G hΛ (const R)
+  polytime [Layout.inSymStart]
 
 /-- **The number of bits of a clause index is polynomial-time in the input**, in unary. -/
 theorem computableInPolyTime_addressBits (k S R : ℕ) {κ : γ → ℕ}

@@ -13,11 +13,12 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Finset.Powerset
 
 /-!
@@ -785,8 +786,7 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
       · intro k P_k p_k hHk
         have hne1 : k ≠ j' := by rintro rfl; simp at hHk
         have hne2 : k ≠ j := by rintro rfl; simp [hne1] at hHk
-        simp only [Function.update_of_ne hne1, Function.update_of_ne hne2] at hHk
-        exact hvalid.valid_regular k P_k p_k hHk
+        exact hvalid.valid_regular k P_k p_k (by update_simp using hHk)
       · intro k P_k y p_k hHk
         by_cases hkj' : k = j'
         · subst hkj'
@@ -805,8 +805,7 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
         simp only [Function.update_of_ne hkj'] at hTk
         obtain ⟨hin, hout, hHk_none, hck⟩ := hvalid.valid_backup k bk_k hTk
         have hkj : k ≠ j := fun heq => hHj_ne (heq ▸ hHk_none)
-        refine ⟨hin, hout,
-          by simp [Function.update_of_ne hkj', Function.update_of_ne hkj, hHk_none], fun y => ?_⟩
+        refine ⟨hin, hout, by update_simp using hHk_none, fun y => ?_⟩
         by_cases hyx : y = x
         · subst hyx; simp [Function.update_self, Ne.symm hkj']
         · simp [Function.update_of_ne hyx, hck y]
@@ -823,8 +822,7 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
           have hkj' : k ≠ j' := fun heq => hcache_j' y (by simp [heq, hcy])
           refine ⟨rfl, fun h hh => ?_⟩
           have hkj : k ≠ j := by rintro rfl; simp [hkj'] at hh
-          simp only [Function.update_of_ne hkj', Function.update_of_ne hkj] at hh
-          exact hprom h hh
+          exact hprom h (by update_simp using hh)
 
 end PlinkoState
 
@@ -1081,26 +1079,11 @@ private theorem uniformOfFintype_bind_buildQuery {c w : ℕ} [Fact (Even c)] [Ne
           (PMF.uniformOfFintype (Fin w)).bind fun r =>
             k (buildQuery x P.val o.val b r)) =
       (ProbComp.eval (plinkoSim c w)).bind k := by
-  have hcomm (P : RegBlocksContaining c x.1) :
-      ((PMF.uniformOfFintype (OffsetsContaining c w x)).bind fun o =>
-        (PMF.uniformOfFintype Bool).bind fun b =>
-          (PMF.uniformOfFintype (Fin w)).bind fun r =>
-            k (buildQuery x P.val o.val b r)) =
-      (PMF.uniformOfFintype Bool).bind fun b =>
-        (PMF.uniformOfFintype (Fin c → Fin w)).bind fun o' =>
-          k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩ := by
-    rw [PMF.bind_comm]
-    congr 1; funext b
-    exact Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv (queryOffsetsEquiv x)
-      (fun o' => k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩)
   simp only [plinkoSim, ProbComp.eval_uniform, pmf_norm]
-  trans ((PMF.uniformOfFintype (RegBlocksContaining c x.1)).bind fun P =>
-    (PMF.uniformOfFintype Bool).bind fun b =>
-      (PMF.uniformOfFintype (Fin c → Fin w)).bind fun o' =>
-        k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩)
-  · congr 1; funext P; exact hcomm P
-  · exact Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv (queryBlocksEquiv Fact.out x.1)
-      (fun S => (PMF.uniformOfFintype (Fin c → Fin w)).bind fun o' => k ⟨S.val, o'⟩)
+  pmf_hoist (PMF.uniformOfFintype Bool)
+  rw [PMF.bind_comm]
+  relabel_uniform (queryBlocksEquiv Fact.out x.1) with S
+  relabel_uniform (queryOffsetsEquiv x)
 
 /-- Single-query distribution step for `buildQuery` under an assumed conditioned-uniform hint law
 (after [Hoover, Patel, Persiano and Yeo, Section 5.2, p. 22][HooverPatelPersianoYeo2025]; not
@@ -1170,8 +1153,7 @@ theorem isPerfectlyPrivateWith_plinkoHybridScheme :
     exact uniformOfFintype_bind_buildQuery i
       (fun q => (ProbComp.eval (adv.onQuery st₁ q)).bind fun sa => PMF.pure ((), sa.1))
   · intro St adv st kCont
-    simp only [idealAdaptiveStep, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [idealAdaptiveStep, pmf_norm]
 
 /-- Existential perfect privacy for the idealized stand-in `plinkoHybridScheme` (which has no iPRF,
 keys or hint table; not privacy of `plinkoScheme`, #5736). -/

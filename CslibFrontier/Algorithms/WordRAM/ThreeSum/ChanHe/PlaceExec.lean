@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Place
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Charged execution of the native Chan–He placement scan
@@ -140,61 +139,39 @@ theorem exec {w M N U t : ℕ} (x : Data 32) (values : ℕ → ℤ) (neg : Bool)
         (x.regs column) (x.regs distance) t neg (x.regs len) ∧
       y.regs count = (heavyList values (x.regs len) M (x.regs len)).length ∧
       ∀ i, 9 ≤ i.val ∧ i.val ≤ 19 → y.regs i = x.regs i := by
-  let P (i : Fin 32) : Prop := 9 ≤ i.val ∧ i.val ≤ 19
   let Inv (j : ℕ) (y : Data 32) : Prop :=
-    (∀ i, P i → y.regs i = x.regs i) ∧ y.regs one = 1 ∧ y.regs two = 2 ∧
-      y.regs four = 4 ∧ y.regs zero = 0 ∧
-      y.regs count = (heavyList values (x.regs len) M j).length ∧
-      y.mem = memory x.mem values (x.regs len) M (x.regs heavy) (x.regs packed)
-        (x.regs column) (x.regs distance) t neg j
-  have hbody (y : Data 32) (hy : Inv (y.regs idx) y) (hlt : y.regs idx < x.regs len) :
-      ∃ z, ExecWithin w body y z 30 ∧ Inv (y.regs idx + 1) z ∧ z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, h1, h2, h4, h0, hcount, hm⟩ := hy
-    have hs := hr src (by decide)
-    have hk := hr keys (by decide)
-    have hl := hr len (by decide)
-    have hh := hr hist (by decide)
-    have ho := hr heavy (by decide)
-    have hp := hr packed (by decide)
-    have hcol := hr column (by decide)
-    have hdist := hr distance (by decide)
-    have hmod' := (hr modulus (by decide)).trans hmod
-    have htag' := (hr tag (by decide)).trans htag
-    have hneg' := (hr negative (by decide)).trans hneg
-    have hbefore (a : ℕ) (ha : a < x.regs heavy) : y.mem a = x.mem a := by
-      rw [hm]
-      apply memory_outside _ _ _ _ _ _ _ _ _ N neg hM hN hc hd hlt.le <;> omega
-    have hafter (a : ℕ) (ha : x.regs keys ≤ a) : y.mem a = x.mem a := by
-      rw [hm]
-      apply memory_outside _ _ _ _ _ _ _ _ _ N neg hM hN hc hd hlt.le <;> omega
-    obtain ⟨z, he, hzm, hzc, hzi, hzr⟩ := exec_body y values neg hM hN
-      (by simpa only [hcol] using hc) (by simpa only [hdist] using hd) ht hmod' htag' hneg'
-      h1 h2 h4 h0 (by simpa only [hl] using hlt) (by simpa only [hl] using hcount)
-      (hbdd _ hlt)
-      (by simpa only [budget, hs, hk, hh, ho, hp, hl] using hfit)
-      (by rw [hs, hbefore _ (by omega)]; exact hinput _ hlt)
-      (by rw [hk, hafter _ (by omega)]; exact hkey _ hlt)
-      (by rw [hh, hl, hafter _ (by omega)]; exact hhist _ (residueKey_lt hM _))
-    refine ⟨z, he, ?_, hzi⟩
-    refine ⟨fun i hi => (hzr i (Or.inl hi)).trans (hr i hi),
-      (hzr one (by simp)).trans h1,
-      (hzr two (by simp)).trans h2, (hzr four (by simp)).trans h4,
-      (hzr zero (by simp)).trans h0,
-      by simpa only [hl] using hzc, ?_⟩
-    rw [hzm, hl, ho, hp, hcol, hdist, hm]
-    rfl
+    y.regs count = (heavyList values (x.regs len) M j).length ∧
+    y.mem = memory x.mem values (x.regs len) M (x.regs heavy) (x.regs packed)
+      (x.regs column) (x.regs distance) t neg j
   have f4 : Fits w 4 := hfit.of_le (by dsimp only [budget]; omega)
-  refine WP.exists_execWithin ?_
   wram_exec [program]
-  wram_call (ExecWithin.loop_count Inv (fun _ hy => hy.1 len (by decide)) hbody
-    (by wram_simp; omega) ⟨fun i hi => by
-      dsimp only [P] at hi
-      simp only [Data.set_regs, Function.update_apply, Fin.ext_iff,
-        idx, count, one, two, four, zero]
-      split_ifs <;> omega,
-      by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp [heavyList, List.length_nil], by wram_simp [memory]⟩)
-    with y ⟨⟨hr, _, _, _, _, hcount, hm⟩, _⟩
-  exact ⟨by wram_simp; omega, hm, hcount, hr⟩
+  wram_loop_count Inv limit (x.regs len) cost 30
+  · simp [heavyList, memory]
+  · intro j hlt v m hj ⟨hcount, hm⟩
+    have hbefore (a : ℕ) (ha : a < x.regs heavy) : m a = x.mem a := by
+      rw [hm]
+      apply memory_outside _ _ _ _ _ _ _ _ _ N neg hM hN hc hd hlt.le <;> omega
+    have hafter (a : ℕ) (ha : x.regs keys ≤ a) : m a = x.mem a := by
+      rw [hm]
+      apply memory_outside _ _ _ _ _ _ _ _ _ N neg hM hN hc hd hlt.le <;> omega
+    have hsrc_v : m (x.regs src + j) = encode (values j) :=
+      (hbefore _ (by omega)).trans (hinput _ hlt)
+    have hkey_v : m (x.regs keys + j) = residueKey M (values j) :=
+      (hafter _ (by omega)).trans (hkey _ hlt)
+    have hhist_v : m (x.regs hist + residueKey M (values j)) =
+        Histogram.count (fun j => residueKey M (values j)) (x.regs len) (residueKey M (values j)) :=
+      (hafter _ (by have := residueKey_lt hM (values j); omega)).trans
+        (hhist _ (residueKey_lt hM _))
+    wram_call (exec_body (M := M) (N := N) (U := U) (t := t) (values := values) (neg := neg))
+      [hM, hN, hc, hd, ht, hmod, htag, hneg, hj, hlt, hcount, hbdd _ hlt, hfit, budget,
+        hsrc_v, hkey_v, hhist_v] with z ⟨hzm, hzc, hzi, -⟩
+    exact ⟨le_rfl, by wram_simp [hzi, hj], by wram_simp [hzc, hj],
+      by wram_simp at hzm; rw [hzm, hj, hm]; rfl⟩
+  · rintro v m - ⟨hcount, hm⟩
+    refine ⟨by omega, hm, hcount, fun i hi => ?_⟩
+    rw [Data.havoc_regs_of_preserves (by decide +kernel +revert)]
+    have hne : i ≠ idx ∧ i ≠ count ∧ i ≠ one ∧ i ≠ two ∧ i ≠ four ∧ i ≠ zero := by
+      revert i hi; decide +kernel
+    wram_simp [hne.1, hne.2.1, hne.2.2.1, hne.2.2.2.1, hne.2.2.2.2.1, hne.2.2.2.2.2]
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Place
