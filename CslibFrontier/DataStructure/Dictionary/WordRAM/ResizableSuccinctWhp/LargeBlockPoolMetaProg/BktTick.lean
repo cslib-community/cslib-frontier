@@ -475,7 +475,6 @@ private theorem maybeStartPromote_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {
   have hlive_old : ∀ u, (BlockPoolState.maybeStartPromoteState bp b).LiveTail u → bp.LiveTail u :=
     fun _ ⟨b', hb', k, hge, hlt, htr⟩ => ⟨b', hb', k, hcv_m b' ▸ hge, hlt, htr⟩
   refine ⟨BlockPoolRep.of_absRep hval hwt hcv' hrep.M_eq hrep.K_eq hrep.maxSlabs_eq hrep.nSide_lt
-      hrep.nSide_fits
       { hdr := hupd.1
         bktMeta := hupd.2.1
         bkt_slabOf := fun b' hb' vp hvp =>
@@ -946,7 +945,7 @@ private theorem maybeStartDemote_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {b
           startJobWrBlk2Upd, startJobWrBkt2Upd, ite_apply, Function.update_of_ne, ne_eq,
           reduceCtorEq, not_false_eq_true, ite_self]
   refine ⟨BlockPoolRep.of_absRep hval hwt hcv' (hf.M.trans hrep.M_eq) (hf.K.trans hrep.K_eq)
-      (hf.maxSlabs.trans hrep.maxSlabs_eq) (hf.nSide ▸ hrep.nSide_lt) (hf.nSide ▸ hrep.nSide_fits)
+      (hf.maxSlabs.trans hrep.maxSlabs_eq) (hf.nSide ▸ hrep.nSide_lt)
       { hdr := hhb.1
         bktMeta := hbt.1
         bkt_slabOf := fun b' hb' vp hvp =>

@@ -667,7 +667,6 @@ private theorem rawPostAppend_rep_of_abs {w b : ℕ} {L : BlockPoolLayout}
     (hwf₀ : Memory.WellFormed w s₀) (hwt : Memory.WellFormed w t)
     (hrep : BlockPoolRep L bp s₀.mem) (hbal : bp.Balanced) (hb : b < L.M)
     (hcap : bp.bktCount b < L.maxSlabs * L.K) (hn_max : bp.nSide + 1 < L.maxBlks * L.K)
-    (hn_fit : Fits w (bp.nSide + 1))
     (habs : (L.packedLayout hval).abs t.mem =
       rawPostAppendUpd L ((L.packedLayout hval).abs s₀.mem) bp b) :
     BlockPoolRep L (bp.rawPostAppend b) t.mem ∧ L.BktMetaOtherFrame s₀.mem t.mem := by
@@ -679,7 +678,6 @@ private theorem rawPostAppend_rep_of_abs {w b : ℕ} {L : BlockPoolLayout}
   have hhb := rawPostAppend_hdr_blk_abs hbal.core hrep.K_eq hval.K_pos hb a₀ habs
   refine ⟨BlockPoolRep.of_absRep hval hwt hstep.1.core (hc.M.trans hrep.M_eq)
       (hc.K.trans hrep.K_eq) (hc.maxSlabs.trans hrep.maxSlabs_eq) (hc.nSide ▸ hn_max)
-      (hval.hwEq ▸ hc.nSide ▸ hn_fit)
       { hdr := hhb.1
         bktMeta := hbkt.1
         bkt_slabOf := hbkt.2.1
@@ -897,7 +895,7 @@ theorem rawPostAppendMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {bp
   refine Memory.FramedTriple.call (c₂ := 30) c12 Set.Subset.rfl fun _ s₁ ⟨_, f₁, hw₁, g₁⟩ _ => ?_
   by_cases hmid : bp.rem + 1 < L.K
   · rw [ite_eq_left hmid]
-    have ⟨hrep', hbmo⟩ := rawPostAppend_rep_of_abs hval hwf hw₁ hrep hbal hb hcap hn_max hn_fit
+    have ⟨hrep', hbmo⟩ := rawPostAppend_rep_of_abs hval hwf hw₁ hrep hbal hb hcap hn_max
       (by
         rw [rawPostAppendUpd, ite_eq_left hmid]
         exact g₁)
@@ -906,7 +904,7 @@ theorem rawPostAppendMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {bp
     have hbf1 := bFull_succ_lt_of_not_mid hbal.core hrep.K_eq hmid hn_max
     exact (rawPostAppend_roll_abs hval hwf hw₁ (f₁ ▸ hfr) hrep hbal.core hb hbf1 g₁).mono le_rfl
       fun _ t ⟨_, f₂, hwt, g₂⟩ =>
-        let ⟨hrep', hbmo⟩ := rawPostAppend_rep_of_abs hval hwf hwt hrep hbal hb hcap hn_max hn_fit
+        let ⟨hrep', hbmo⟩ := rawPostAppend_rep_of_abs hval hwf hwt hrep hbal hb hcap hn_max
           (by
             rw [rawPostAppendUpd, ite_eq_right hmid]
             exact g₂.trans (congrArg (rawAppendRollUpd L · bp _) g₁))

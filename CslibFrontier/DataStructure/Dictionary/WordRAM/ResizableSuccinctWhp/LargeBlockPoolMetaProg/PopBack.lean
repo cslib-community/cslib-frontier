@@ -263,7 +263,7 @@ private theorem swapTail_rep_of_abs {w t₁ t₂ : ℕ} {L : BlockPoolLayout} {b
       (L.packedLayout hval).abs t.mem c = (L.packedLayout hval).abs s₀.mem c := fun h1 h2 => by
     simp only [habs, swapTailUpd, Function.update_of_ne (h2 _), Function.update_of_ne (h1 _)]
   exact BlockPoolRep.of_absRep hval hwt hcv' (huf.M.trans hrep.M_eq) (huf.K.trans hrep.K_eq)
-    (huf.maxSlabs.trans hrep.maxSlabs_eq) (huf.nSide ▸ hrep.nSide_lt) (huf.nSide ▸ hrep.nSide_fits)
+    (huf.maxSlabs.trans hrep.maxSlabs_eq) (huf.nSide ▸ hrep.nSide_lt)
     { hdr := fun j hj => (hsame (by simp) (by simp)).trans ((a₀.hdr j hj).trans (match j, hj with
         | 0, _ => huf.nSide.symm | 1, _ => huf.unresLen.symm | 2, _ => huf.tbHighWater.symm
         | 3, _ => huf.freeTbTop.symm | 4, _ => huf.topSwapAct.symm | 5, _ => huf.topSwapSrc.symm
@@ -1217,7 +1217,6 @@ private theorem commitPop_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Blo
       exact ⟨hrep.M_eq, hrep.K_eq, hrep.maxSlabs_eq, rfl, rfl, Nat.sub_le _ _, by omega, rfl, rfl⟩
   refine ⟨BlockPoolRep.of_absRep_bounds hval hwt hstatic.1 hstatic.2.1 hstatic.2.2.1
       (hstatic.2.2.2.1 ▸ (Nat.sub_le _ _).trans_lt hrep.nSide_lt)
-      (hstatic.2.2.2.1 ▸ (Nat.sub_le _ _).trans_lt hrep.nSide_fits)
       (fun b' hb' => hstatic.2.2.2.2.1 ▸ hrep.maxSlabs_eq ▸
         (hbal.core.bkt_bounds b' (hrep.M_eq ▸ hb')).1)
       (hstatic.2.2.2.2.2.1.trans (hbal.core.unresLen_le_bFull.trans hbf_lt.le))

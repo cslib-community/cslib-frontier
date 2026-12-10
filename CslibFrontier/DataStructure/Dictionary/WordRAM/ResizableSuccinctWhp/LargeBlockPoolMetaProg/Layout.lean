@@ -852,7 +852,7 @@ theorem BlockPoolRep.to_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolSt
 theorem BlockPoolRep.of_absRep_bounds {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {t : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w t)
     (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs)
-    (hns_lt : bp.nSide < L.maxBlks * L.K) (hns_fit : Fits L.w bp.nSide)
+    (hns_lt : bp.nSide < L.maxBlks * L.K)
     (hq : ∀ b < L.M, bp.q b ≤ L.maxSlabs)
     (hu : bp.unresLen ≤ L.maxBlks)
     (hft : bp.freeTbTop ≤ 8 * L.M)
@@ -864,9 +864,11 @@ theorem BlockPoolRep.of_absRep_bounds {w : ℕ} {L : BlockPoolLayout} {bp : Bloc
     (Nat.div_lt_iff_lt_mul (hK.symm ▸ hval.K_pos)).mpr (hK.symm ▸ hns_lt)
   let B := absBridges_of_bounds (m := t.mem) hval hq hft htb hlive
   let hd j hj := (L.abs_hdr hval hj (hval.hwEq ▸ hwf.mem_fits _)).symm.trans (a.hdr j hj)
+  let h0 : t.mem (L.hdrBase + 0) = bp.nSide := hd 0 (by decide)
   let bm b hb j hj h4 := (B.bkt b hb j hj).symm.trans (a.bktMeta b hb j hj h4)
-  { M_eq := hM, K_eq := hK, maxSlabs_eq := hms, nSide_lt := hns_lt, nSide_fits := hns_fit
-    hdr_nSide := hd 0 (by decide), hdr_unresLen := hd 1 (by decide)
+  { M_eq := hM, K_eq := hK, maxSlabs_eq := hms, nSide_lt := hns_lt
+    nSide_fits := h0 ▸ hval.hwEq ▸ hwf.mem_fits _
+    hdr_nSide := h0, hdr_unresLen := hd 1 (by decide)
     hdr_tbHighWater := hd 2 (by decide), hdr_freeTbTop := hd 3 (by decide)
     hdr_topSwapAct := hd 4 (by decide), hdr_topSwapSrc := hd 5 (by decide)
     hdr_topSwapDst := hd 6 (by decide), hdr_topSwapCur := hd 7 (by decide)
@@ -894,10 +896,10 @@ theorem BlockPoolRep.of_absRep_bounds {w : ℕ} {L : BlockPoolLayout} {bp : Bloc
 theorem BlockPoolRep.of_absRep {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {t : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w t) (hcv : bp.CoreValid)
     (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs)
-    (hns_lt : bp.nSide < L.maxBlks * L.K) (hns_fit : Fits L.w bp.nSide)
+    (hns_lt : bp.nSide < L.maxBlks * L.K)
     (a : BlockPoolAbsRep L bp ((L.packedLayout hval).abs t.mem)) :
     BlockPoolRep L bp t.mem :=
-  BlockPoolRep.of_absRep_bounds hval hwf hM hK hms hns_lt hns_fit
+  BlockPoolRep.of_absRep_bounds hval hwf hM hK hms hns_lt
     (fun b hb => hms ▸ (hcv.bkt_bounds b (hM.symm ▸ hb)).1)
     (hcv.unresLen_le_bFull.trans (hcv.bFull_lt_maxBlks (hK ▸ hns_lt)).le)
     (hM ▸ hcv.freeTbTop_le_max)
