@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
 public import CslibFrontier.Probability.HashFamily.IntegerBox
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Option.Bind
@@ -83,15 +83,13 @@ private theorem intBox_shift_lookup_le {Ω M D : Type} [DecidableEq M]
       let h ← H A
       let y ← uniformOfFinset (intBox (Fin m) r) (intBox_nonempty r)
       return (cache h).lookup (msg h, A *ᵥ (Int.cast ∘ y) - shift A h) |>.isSome) := by
-    simp only [pmf_norm, real, test, PMF.map]
-    exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
+    pmf_swap
   have hideal : ideal.bind test = (do
       let A ← PMF.uniformOfFintype (Matrix (Fin n) (Fin m) (ZMod q))
       let h ← H A
       let w ← PMF.uniformOfFintype (Fin n → ZMod q)
       return (cache h).lookup (msg h, w - shift A h) |>.isSome) := by
-    simp only [pmf_norm, ideal, test, PMF.map]
-    exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
+    pmf_swap
   have hi : (ideal.bind test) true ≤ Q / (q : ℝ≥0∞) ^ n := by
     rw [hideal]
     apply bind_apply_le_on_support

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Vote
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Languages.Probabilistic.Concentration
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -75,8 +76,7 @@ theorem weightNumerator_div (denominator rateNumerator threshold : ℕ)
   unfold listVoteMargin
   have hd : (0 : ℝ) < denominator := by exact_mod_cast hdenominator
   by_cases hlow : 2 * votes.count truth ≤ votes.length + threshold
-  · have hm : 2 * (votes.count truth : ℝ) - votes.length - threshold ≤ 0 := by
-      linarith [show 2 * (votes.count truth : ℝ) ≤ votes.length + threshold by exact_mod_cast hlow]
+  · have hm : 2 * (votes.count truth : ℝ) - votes.length - threshold ≤ 0 := by cast_linarith
     rw [weight_of_nonpos (by positivity) hm]
     simp [weightNumerator, Nat.sub_eq_zero_of_le hlow, hdenominator.ne']
   · let excess := 2 * votes.count truth - (votes.length + threshold)
@@ -91,15 +91,15 @@ theorem weightNumerator_div (denominator rateNumerator threshold : ℕ)
     have hnonneg : 0 ≤ (rateNumerator : ℝ) / denominator * excess := by positivity
     rw [min_eq_right (max_le (by norm_num) (by linarith))]
     by_cases hcap : rateNumerator * excess ≤ denominator
-    · have hratio : (rateNumerator : ℝ) / denominator * excess ≤ 1 := by
-        rw [div_mul_eq_mul_div, div_le_one hd]
-        exact_mod_cast hcap
-      rw [max_eq_right (by linarith), Nat.cast_sub hcap, Nat.cast_mul]
+    · have hratio : 0 ≤ 1 - (rateNumerator : ℝ) / denominator * excess := by
+        rw [sub_nonneg, div_mul_eq_mul_div, div_le_one hd]
+        cast_linarith
+      rw [max_eq_right hratio, Nat.cast_sub hcap, Nat.cast_mul]
       field_simp
-    · have hratio : 1 ≤ (rateNumerator : ℝ) / denominator * excess := by
-        rw [div_mul_eq_mul_div, one_le_div hd]
-        exact_mod_cast (show denominator ≤ rateNumerator * excess by lia)
-      rw [max_eq_left (by linarith), Nat.sub_eq_zero_of_le (by lia)]
+    · have hratio : 1 - (rateNumerator : ℝ) / denominator * excess ≤ 0 := by
+        rw [sub_nonpos, div_mul_eq_mul_div, one_le_div hd]
+        cast_linarith [show denominator ≤ rateNumerator * excess by lia]
+      rw [max_eq_left hratio, Nat.sub_eq_zero_of_le (by lia)]
       simp
 
 /-- The weight's natural numerator is polynomial time in its complete encoded input. -/

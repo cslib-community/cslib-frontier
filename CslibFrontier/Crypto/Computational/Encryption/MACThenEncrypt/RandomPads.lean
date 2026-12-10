@@ -9,15 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # MAC-then-encrypt over the one-block PRF cipher: random pads
@@ -469,40 +471,6 @@ theorem eval_ciGame_macThenEncrypt_prfCipher_le_freshPads
 
 /-! ## Efficiency of `B_prf` -/
 
-private theorem computableInPolyTime_mtePlaintextValid (M : MACScheme) :
-    ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool => mtePlaintextValid M a.1 a.2.1 a.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBool := by
-  polytime [mtePlaintextValid]
-
-private theorem isOraclePPTOn_mteCIToPrfHandler (M : MACScheme) (ptLen : ℕ → ℕ)
-    (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
-    IsOraclePPTOn
-      (encProd (encProd (encProd encUnary encBits) encBits)
-        (encProd (encProd (encFinEnum Unit) encBits) (encList encBits)))
-      (encProd encBits (encList encBits))
-      (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × List (List Bool)) =>
-        mteCIToPrfHandler M (GeneratorReindex.parameter ptLen p.1.1.1) p.1.1.1 p.1.2 p.2.1
-          p.2.2) := by
-  have hparam := GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  ppt [mteCIToPrfHandler]
-
-private theorem isOraclePPTOn_mteCIToPrfPost (M : MACScheme) (ptLen : ℕ → ℕ)
-    (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
-    IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd (encProd encUnary encBits) encBits) (encProd encBits (encList encBits)))
-      encBool
-      (fun q : ((ℕ × List Bool) × List Bool) × (List Bool × List (List Bool)) =>
-        if !q.2.2.contains q.2.1 && q.2.1.length == 2 * q.1.1.1 then do
-          let pad ← List.take q.1.1.1 <$> ProbOracleComp.query ((), q.2.1.take q.1.1.1)
-          pure (mtePlaintextValid M (GeneratorReindex.parameter ptLen q.1.1.1) q.1.2
-            (List.zipWith xor pad (q.2.1.drop q.1.1.1)))
-        else
-          pure false) := by
-  have hparam := GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  have hvalid := computableInPolyTime_mtePlaintextValid M
-  ppt
-
 /-- An efficiency certificate for the reduction of step (9.13) of the proof of [BonehShoup2023],
 Theorem 9.3 (one PRF block, messages of exactly `n` bits; #640), not a security statement:
 `mteCIToPrfDistinguisher` is `IsOraclePPT` when the ciphertext-integrity adversary is. -/
@@ -521,35 +489,24 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
           (adversary (GeneratorReindex.parameter ptLen p.1.1) [])).run []) := by
     apply hadversary.run_interpret_preprocess_open
       (input := encProd (encProd encUnary encBits) encBits)
+      (operationEncoding := encFinEnum Unit)
       (handler := fun p => mteCIToPrfHandler M (GeneratorReindex.parameter ptLen p.1.1) p.1.1 p.2)
       (prepare := fun p => (GeneratorReindex.parameter ptLen p.1.1, []))
-      (initial := fun _ => []) (resources := fun p _ => 4 * p.1.1 + 2) (by fun_prop)
-      (isOraclePPTOn_mteCIToPrfHandler M ptLen hptLenPoly) (.const [])
-      (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+      (initial := fun _ => []) (resources := fun p _ => 4 * p.1.1 + 2) (by realize_ppt)
+      (by realize_ppt [mteCIToPrfHandler]) (.const [])
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro p request log _ result hresult
-    unfold mteCIToPrfHandler at hresult
-    dsimp only at hresult
-    split_ifs at hresult with hlenEq
-    · obtain ⟨tag, _, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨r, hr, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      have hrLen : r.length = p.1.1 := BitString.length_of_mem_support_uniformList <| by
+    supp_cases hresult [mteCIToPrfHandler] with
+      ⟨_, _, _, r, hr, _, ⟨rawPad, _, rfl⟩, rfl⟩ | ⟨_, rfl⟩
+    · have hrLen : r.length = p.1.1 := BitString.length_of_mem_support_uniformList <| by
         rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
-      obtain ⟨pad, hpad, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨rawPad, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hpad
-      cases OracleComp.eq_of_mem_supportWith_pure hresult
       refine ⟨trivial, ?_, ?_⟩
       · simp only [List.length_append, List.length_zipWith, List.length_take, hrLen]; omega
-      · simp only [encList_cons, List.length_append, length_delimit, encBits_apply,
-          List.length_zipWith, List.length_take, hrLen]
-        lia
-    · cases OracleComp.eq_of_mem_supportWith_pure hresult
-      exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
-  unfold mteCIToPrfDistinguisher
-  exact (IsOraclePPTOn.cond (by polytime)
-    ((M.keyGen_ppt.preprocess
-        (hparam.comp (ComputableInPolyTime.fst encUnary encBits))).isOraclePPTOn.bind_with
-      (hrun.bind_with (isOraclePPTOn_mteCIToPrfPost M ptLen hptLenPoly)))
-    (ComputableInPolyTime.const false).isOraclePPTOn).isOraclePPT
+      · enc_len [List.length_zipWith, List.length_take, hrLen]
+    · exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
+  have hprod : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
+      (encProd encBits encBits) encBits := ComputableInPolyTime.id'.encoding_comp
+  realize_ppt [mteCIToPrfDistinguisher, mtePlaintextValid]
 
 /-- **`mteCIToPrfDistinguisher` shifts query budgets by at most `1` (`q → q + 1`):** each oracle
 query inside `adv` triggers at most one PRF query via `mteCIToPrfHandler`, plus at most one
@@ -563,50 +520,19 @@ theorem isQueryBounded_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → 
   dsimp only
   split_ifs with hmatch
   · let k := GeneratorReindex.parameter ptLen m
-    have hkm : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-        (ProbOracleComp.sample (M.keyGen k)) 0 :=
-      ProbOracleComp.IsQueryBounded.sample _
-    have hhandler : ∀ km (req : Unit × List Bool) (log : List (List Bool)),
-        ProbOracleComp.IsQueryBounded ((mteCIToPrfHandler M k m km req).run log) 1 :=
-      fun km req log => by
-        unfold mteCIToPrfHandler
-        dsimp only [StateT.run]
-        split_ifs
-        · have hs0 : ProbOracleComp.IsQueryBounded
-              (spec := fun _ : Unit × List Bool => List Bool)
-              (ProbOracleComp.sample (M.sign km req.2)) 0 :=
-            ProbOracleComp.IsQueryBounded.sample _
-          have hs1 : ProbOracleComp.IsQueryBounded
-              (spec := fun _ : Unit × List Bool => List Bool)
-              (ProbOracleComp.sample (BitString.sampleList m)) 0 :=
-            ProbOracleComp.IsQueryBounded.sample _
-          have hpad : ∀ r : List Bool, ProbOracleComp.IsQueryBounded
-              (spec := fun _ : Unit × List Bool => List Bool)
-              (List.take m <$> ProbOracleComp.query ((), r)) 1 := fun _ =>
-            (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-          simpa [Nat.zero_add, Nat.add_zero] using hs0.bind fun tag => hs1.bind fun r =>
-            (hpad r).bind fun pad =>
-              OracleComp.IsCostBounded.pure
-                (let ct := r ++ List.zipWith xor pad (encProd encBits encBits (req.2, tag))
-                 (ct, ct :: log)) 0
-        · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
-    have hfinal : ∀ km (out : List Bool × List (List Bool)),
-        ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-          (if (!out.2.contains out.1 && out.1.length == 2 * m) = true then do
-            let pad ← List.take m <$> ProbOracleComp.query ((), List.take m out.1)
-            pure (mtePlaintextValid M k km (List.zipWith xor pad (List.drop m out.1)))
-          else pure false) 1 := fun km out => by
+    refine ProbOracleComp.isCostBounded_sample_bind fun km =>
+      (ProbOracleComp.IsCostBounded.run_interpret (fun req log => ?_)
+        (hq (beq_iff_eq.mp hmatch)) []).bind fun out => ?_
+    · unfold mteCIToPrfHandler
+      dsimp only [StateT.run]
       split_ifs
-      · have hpad : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-            (List.take m <$> ProbOracleComp.query ((), List.take m out.1)) 1 :=
-          (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-        simpa [Nat.add_zero] using hpad.bind fun pad =>
-          OracleComp.IsCostBounded.pure
-            (mtePlaintextValid M k km (List.zipWith xor pad (List.drop m out.1))) 0
-      · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
-    simpa [Nat.zero_add] using hkm.bind fun km =>
-      (ProbOracleComp.IsCostBounded.run_interpret (hhandler km) (hq (beq_iff_eq.mp hmatch))
-        []).bind (hfinal km)
-  · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le (q + 1))
+      · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          ProbOracleComp.isCostBounded_sample_bind fun _ =>
+            ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+      · exact .pure _ 1
+    · split_ifs
+      · exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+      · exact .pure _ 1
+  · exact .pure _ (q + 1)
 
 end Cslib.Crypto

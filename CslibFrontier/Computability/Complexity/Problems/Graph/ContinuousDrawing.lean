@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Topology.Path
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.Geometry.Polygonal.SampledRoute
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Analysis.Convex.Between

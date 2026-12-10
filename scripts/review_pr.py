@@ -53,11 +53,11 @@ MAX_ADVISORY_CHARS, MAX_AUDIT_PACKET_CHARS, MAX_TACTICS_CHARS = 12_000, 18_000, 
 _MANAGED_MCP_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "win32": r"C:\Program Files\ClaudeCode"}
 _FORBIDDEN_SYMLINK_PREFIXES: tuple[str, ...] = (
     "CslibFrontier/", "CslibFrontierResults/", "CslibFrontierTests/",
-    "CslibFrontierKiCadTests/", "scripts/", "policy/", "manual/", "results/",
+    "scripts/", "policy/", "manual/", "results/",
 )
 _FORBIDDEN_SYMLINK_EXACT: frozenset[str] = frozenset({
     "references.bib", "AGENTS.md", "CslibFrontier", "CslibFrontierResults",
-    "CslibFrontierTests", "CslibFrontierKiCadTests", "scripts", "policy",
+    "CslibFrontierTests", "scripts", "policy",
     "manual", "results",
 })
 _SYSTEM_NO_TMPFS: frozenset[Path] = frozenset({
@@ -323,6 +323,75 @@ def make_verdict_marker() -> str:
     return f"CSLIB-VERDICT-{secrets.token_hex(12)}"
 
 
+_ASCII_LINE_RE = re.compile(r"[0-9]{1,18}")
+_JSON_OBJ_START_RE = re.compile(r'\{[ \t\r\n]*(?:"|\})')
+_MODULE_TOKEN_RE = re.compile(r"(?<![\w'.])CslibFrontier(?:\.[\w']+)+(?![\w']|\.\w)")
+_WS_RE = re.compile(r"\s*")
+_REPO_RE = re.compile(r"\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+\Z")
+
+
+def _validate_repo(repo: str) -> str:
+    """Validate GitHub `owner/name`, rejecting path traversal, extra slashes, or leading `-`."""
+    if not isinstance(repo, str) or not _REPO_RE.fullmatch(repo):
+        raise ValueError(f"invalid --repo {repo!r}: expected 'owner/name'")
+    owner, name = repo.split("/", 1)
+    if name in (".", "..") or owner in (".", "..") or ".." in owner or ".." in name or name.startswith("-"):
+        raise ValueError(f"invalid --repo {repo!r}: expected 'owner/name'")
+    return repo
+
+
+def _validate_pr_number(pr_number: int) -> int:
+    if not isinstance(pr_number, int) or isinstance(pr_number, bool) or pr_number <= 0:
+        raise ValueError(f"PR number must be positive (got {pr_number!r})")
+    return pr_number
+
+
+def _parse_line_number(raw: Any) -> int:
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return max(0, raw)
+    if isinstance(raw, str):
+        s = raw.strip()
+        if _ASCII_LINE_RE.fullmatch(s):
+            return int(s)
+    return 0
+
+
+def _extract_verdict_json(tail: str) -> dict[str, Any] | None:
+    """Extract the verdict JSON object after the marker in O(n) worst-case time."""
+    dec = json.JSONDecoder()
+    n = len(tail)
+    pos = 0
+    fallback: dict[str, Any] | None = None
+    work_budget = max(2 * n, 4096)
+    failed_attempts = 0
+    while pos < n and work_budget > 0 and failed_attempts < 64:
+        m = _JSON_OBJ_START_RE.search(tail, pos)
+        if m is None:
+            break
+        idx = m.start()
+        try:
+            obj, end = dec.raw_decode(tail, idx)
+        except json.JSONDecodeError as exc:
+            failed_attempts += 1
+            # Charge both raw_decode scanning and JSONDecodeError's O(exc.pos) line counting.
+            consumed = (n - idx) if "Unterminated string" in exc.msg else max(1, exc.pos - idx)
+            work_budget -= consumed + exc.pos
+            pos = idx + 1
+            continue
+        except (ValueError, RecursionError):
+            failed_attempts += 1
+            work_budget -= n
+            pos = idx + 1
+            continue
+        if isinstance(obj, dict):
+            if "verdict" in obj:
+                return obj
+            if fallback is None:
+                fallback = obj
+        pos = end
+    return fallback
+
+
 def _parse_verdict_with_reason(
     text: str | None, marker: str, *, allow_block: bool = True
 ) -> tuple[dict[str, Any] | None, str | None]:
@@ -330,13 +399,8 @@ def _parse_verdict_with_reason(
         return None, "empty_output"
     if not marker or marker not in text:
         return None, "missing_marker"
-    if not (m := re.search(r"\{.*\}", text.rsplit(marker, 1)[1].strip(), flags=re.S)):
-        return None, "malformed_json"
-    try:
-        obj = json.loads(m.group(0))
-    except ValueError:
-        return None, "malformed_json"
-    if not isinstance(obj, dict):
+    obj = _extract_verdict_json(text.rsplit(marker, 1)[1].strip())
+    if obj is None:
         return None, "malformed_json"
     verdict = obj.get("verdict")
     if verdict not in ("approve", "request_changes", "block"):
@@ -350,8 +414,7 @@ def _parse_verdict_with_reason(
         return None, "invalid_verdict"
     findings = [{
         "file": str(x.get("file") or ""),
-        "line": (max(0, rl) if isinstance(rl := x.get("line", 0), int) and not isinstance(rl, bool)
-                 else (int(rl.strip()) if isinstance(rl, str) and rl.strip().isdigit() else 0)),
+        "line": _parse_line_number(x.get("line", 0)),
         "issue": str(x.get("issue") or ""), "fix": str(x.get("fix") or ""), "evidence": str(x.get("evidence") or ""),
     } for x in raw_findings]
     raw_rr = obj.get("review_record")
@@ -378,15 +441,26 @@ def _gh_paginated_list(endpoint: str, *, runner: Callable = subprocess.run, time
     r = _run_cmd(["gh", "api", "--paginate", endpoint], runner=runner, timeout=timeout)
     if r.returncode != 0:
         raise RuntimeError(f"gh api {endpoint} failed: {(r.stderr or r.stdout).strip()[:300]}")
-    dec, text, idx, out = json.JSONDecoder(), r.stdout, 0, []
-    while (idx := len(text) - len(text[idx:].lstrip())) < len(text):
-        page, idx = dec.raw_decode(text, idx)
+    dec, text, idx, out = json.JSONDecoder(), r.stdout or "", 0, []
+    n = len(text)
+    while True:
+        m = _WS_RE.match(text, idx)
+        assert m is not None
+        idx = m.end()
+        if idx >= n:
+            break
+        try:
+            page, idx = dec.raw_decode(text, idx)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"gh api {endpoint} returned invalid JSON: {exc}") from exc
         out.extend(x for x in (page if isinstance(page, list) else [page]) if isinstance(x, dict))
     return out
 
 
 def fetch_pr_metadata(repo: str, pr_number: int, *, runner: Callable = subprocess.run) -> dict[str, Any]:
     """Fetch PR metadata and exact 3-dot merge-base SHA via `gh api`."""
+    repo = _validate_repo(repo)
+    pr_number = _validate_pr_number(pr_number)
     pr = _gh_json(["api", f"repos/{repo}/pulls/{pr_number}"], runner=runner)
     if not isinstance(pr, dict):
         raise RuntimeError(f"could not fetch PR #{pr_number} from {repo}")
@@ -409,6 +483,7 @@ def fetch_ci_status(
     repo: str, head_sha: str, *, trusted_root: Path = ROOT, runner: Callable = subprocess.run
 ) -> dict[str, Any]:
     """Fetch check-run status for exact `head_sha` via trusted `scripts/queue_pr.py` helpers."""
+    repo = _validate_repo(repo)
     if not head_sha:
         return {"state": "unknown", "failed_required": [], "failed_other": []}
     try:
@@ -448,15 +523,18 @@ def ci_status_block(ci_info: dict[str, Any] | None, head_sha: str) -> str:
 
 
 def compute_three_dot_diff(git_dir: Path | str, merge_base: str, head_sha: str, *, runner: Callable = subprocess.run) -> tuple[str, list[str]]:
-    names = _git_out(git_dir, "diff", "--name-only", "-z", "--no-renames", merge_base, head_sha, "--", runner=runner)
+    names = _git_out(git_dir, "diff", "--name-only", "-z", "--no-renames", "--end-of-options", merge_base, head_sha, "--", runner=runner)
     diff = _git_out(git_dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M",
-                    "--src-prefix=a/", "--dst-prefix=b/", merge_base, head_sha, "--", runner=runner)
+                    "--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", merge_base, head_sha, "--", runner=runner)
     return diff, [p for p in names.split("\0") if p]
 
 
 def resolve_local_shas(git_dir: Path | str, base_ref: str, head_ref: str, *, runner: Callable = subprocess.run) -> tuple[str, str]:
-    head = _git_out(git_dir, "rev-parse", head_ref, runner=runner).strip()
-    mb = _git_out(git_dir, "merge-base", base_ref, head_ref, runner=runner).strip()
+    for label, ref in (("base", base_ref), ("head", head_ref)):
+        if not ref or ref.startswith("-") or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in ref):
+            raise RuntimeError(f"invalid {label} git ref: {ref!r}")
+    head = _git_out(git_dir, "rev-parse", "--verify", "--end-of-options", head_ref, runner=runner).strip()
+    mb = _git_out(git_dir, "merge-base", "--end-of-options", base_ref, head_ref, runner=runner).strip()
     if not head or not mb:
         raise RuntimeError(f"cannot resolve refs {base_ref!r}..{head_ref!r}")
     return head, mb
@@ -467,13 +545,15 @@ def prepare_pr_checkout(
     checkout_base: Path = DEFAULT_CHECKOUT_DIR, remote: str = "origin", runner: Callable = subprocess.run,
 ) -> Path:
     """Materialize an isolated checkout of `head_sha` without mutating `trusted_root`."""
+    pr_number = _validate_pr_number(pr_number)
     checkout_base.mkdir(parents=True, exist_ok=True)
     target, env = checkout_base / f"pr-{pr_number}-{head_sha[:12]}", _clean_git_env()
-    if target.is_dir() and (target / ".git").exists():
+    if target.is_dir() and not target.is_symlink() and (target / ".git").exists():
         chk = _run_cmd(["git", "rev-parse", "HEAD"], cwd=target, env=env, runner=runner)
         if chk.returncode == 0 and chk.stdout.strip() == head_sha:
-            return target
-        shutil.rmtree(target, ignore_errors=True)
+            dirty = _run_cmd(["git", "status", "--porcelain"], cwd=target, env=env, runner=runner)
+            if dirty.returncode == 0 and not dirty.stdout.strip():
+                return target
     url_p = _run_cmd(["git", "remote", "get-url", remote], cwd=trusted_root, env=env, runner=runner)
     remote_url = url_p.stdout.strip() if url_p.returncode == 0 and url_p.stdout.strip() else str(trusted_root)
     tmp = Path(tempfile.mkdtemp(prefix=f"pr-{pr_number}-", dir=str(checkout_base)))
@@ -491,8 +571,10 @@ def prepare_pr_checkout(
             raise RuntimeError(f"could not fetch PR #{pr_number} ({head_sha[:12]}): {r.stderr.strip()[:300]}")
         if (r := git("-C", str(tmp), "checkout", "-q", "--detach", head_sha)).returncode != 0:
             raise RuntimeError(f"git checkout {head_sha[:12]} failed: {r.stderr.strip()[:300]}")
-        if target.exists():
-            shutil.rmtree(target, ignore_errors=True)
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        elif target.is_dir():
+            shutil.rmtree(target)
         os.replace(tmp, target)
         return target
     except BaseException:
@@ -561,9 +643,10 @@ def collect_audit_packets(
     if not (tscripts / "audit_packet.py").is_file() or not rdir.is_dir() or not candidates:
         return ""
     corpus = "\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in sorted(rdir.rglob("*.lean")))
+    referenced = set(_MODULE_TOKEN_RE.findall(corpus))
     blocks = [
         f"### Audit packet: `{mod}`\n{out}"
-        for mod in [m for m in candidates if m in corpus][:4]
+        for mod in [m for m in candidates if m in referenced][:4]
         for ok, out in [_run_trusted_python(["-c", _AUDIT_PACKET_BRIDGE, str(tscripts), str(ctree), "--from-source", "--module", mod],
                                             trusted_root=troot, timeout=60, runner=runner)]
         if ok and out
@@ -1226,7 +1309,15 @@ def _resolve_target(args: argparse.Namespace, pr_number: int | None) -> tuple[Pa
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+    if args.pr is not None and args.pr_flag is not None and args.pr != args.pr_flag:
+        parser.error(f"conflicting PR numbers: {args.pr} and --pr {args.pr_flag}")
     pr_number = args.pr_flag if args.pr_flag is not None else args.pr
+    if pr_number is not None and pr_number <= 0:
+        parser.error(f"PR number must be positive (got {pr_number})")
+    try:
+        _validate_repo(args.repo)
+    except ValueError as exc:
+        parser.error(str(exc))
     if pr_number is None and not (args.base and args.head and args.checkout):
         parser.error("provide a PR number, or --base, --head, and --checkout for a local dry run")
     sweep_rev_homes()

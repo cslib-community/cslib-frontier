@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Ghost `DictEnvGen`, `CompEpochEnv`, `FixedCoupled` Bridges, and `CompGmFrame`
@@ -56,12 +57,10 @@ open Cslib.DataStructure.HashFamily.WordRAM
 private theorem packedWords_le_len_add_two {len k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) :
     packedWords len k w ≤ len + 2 := by
   unfold packedWords
-  have hle : len * k + w - 1 ≤ (w - 1) + len * w := by
-    have := Nat.mul_le_mul_left len hkw; omega
-  calc (len * k + w - 1) / w + 2
-      ≤ ((w - 1) + len * w) / w + 2 := Nat.add_le_add_right (Nat.div_le_div_right hle) 2
-    _ = (w - 1) / w + len + 2 := by rw [Nat.add_mul_div_right _ _ hw]
-    _ = len + 2 := by rw [Nat.div_eq_of_lt (by omega : w - 1 < w), Nat.zero_add]
+  have : len * k ≤ len * w := by stride_omega
+  have : len * k + w - 1 < (len + 1) * w := by stride_omega
+  have : (len * k + w - 1) / w < len + 1 := by stride_omega
+  omega
 
 /-- At ghost word width `ghostW w = w + 16`, `DictParamsWf U V (ghostW w) N` holds for all
 `N ≤ U < 2 ^ w` and `V ≤ 2 ^ w`. -/
@@ -104,8 +103,7 @@ theorem ghostDictEnvGen {U V w N : ℕ} (hw : 0 < w) (hnU : N ≤ U) (hU : U < 2
   have hpow16 : 2 ^ ghostW w = 2 ^ w * 65536 := by rw [ghostW, Nat.pow_add]
   change totalSpace U V wg N (hashSpace U wg N) < 2 ^ ghostW w
   rw [hpow16]
-  unfold totalSpace offGM offLM offVal offQuot
-  omega
+  stride_omega
 
 /-- Extract `TailDenseInv` from `FixedCoupled`. -/
 theorem FixedCoupled.tailDenseInv {metaBase itemBase U V w N : ℕ} {s_fix s : Memory.State}
@@ -172,16 +170,14 @@ theorem FixedCoupled.slotOf_tail_bounds {metaBase itemBase U V w N b j : ℕ}
   have hM_le : gm 1 ≤ maxTailItems N := htail.ntails_eq.trans_le htail.ntails_le
   have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
   have hj_ge : ¬(j < gm (gmQIdx b) * slabSize N) := fun hj_slab => hg_ge <| by
-    have hs_lt : j / slabSize N < gm (gmQIdx b) :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
+    have hs_lt : j / slabSize N < gm (gmQIdx b) := by stride_omega
     have hp_lt : slabPtrOf N gm b (j / slabSize N) < gm 0 := by
       rw [(hslot.multi_slab hb_pos).nslabs_eq]
       exact (hslot.multi_slab hb_pos).ptr_lt b hb _ hs_lt
-    have hmod_lt : j % slabSize N < slabSize N := Nat.mod_lt j (slabSize_pos N)
+    have := slabSize_pos N
     change g < gm 0 * slabSize N
     unfold g slotOf; rw [ite_eq_right hb_ne, ite_eq_left hj_slab]
-    have h1 := Nat.mul_le_mul_right (slabSize N) hp_lt
-    rw [Nat.add_one_mul] at h1; omega
+    stride_omega
   have ht_lt : gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) < gm 1 := by
     rw [htail.ntails_eq]; exact htail.ptr_lt b hb _ (hslot.tailOffset_lt hb_pos hb hj hj_ge).1
   have hg_eq : g = N - 1 - gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) := by

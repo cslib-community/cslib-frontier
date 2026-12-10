@@ -39,7 +39,7 @@ def snapshot (d : Desc) (x : List ℕ) (j : ℕ) : Cache :=
 
 /-- The transition request at a checkpoint, with the first unmatchable symbol as a cutoff. -/
 def request (d : Desc) (x : List ℕ) (j : ℕ) : Request :=
-  (snapshot d x j, observation x (run d x j).inputPos (descLen d + 1))
+  ⟨snapshot d x j, observation x (run d x j).inputPos (descLen d + 1)⟩
 
 private theorem ctx_request (d : Desc) (x : List ℕ) (j : ℕ) :
     requestCtx (request d x j) =
@@ -80,7 +80,7 @@ theorem encode_request (d : Desc) (x : List ℕ) (j : ℕ) :
     eRequest (request d x j) = eStored (snapshot d x j) ++
       [decide ((run d x j).inputPos = 0)] ++
       eSym (((0 :: x)[(run d x j).inputPos]?).map (min (descLen d + 1))) := by
-  simp [request, eRequest, eStored, eObservation_observation, encProd_apply]
+  simp [request, eRequest_apply, eStored, eObservation_observation, encProd_apply]
 
 /-- The complete live request, including the description, cache and bounded sample, fits
 linearly in the description length times the number of visited simulated work cells. -/
@@ -93,7 +93,7 @@ theorem length_request_le (d : Desc) (x : List ℕ) (j : ℕ) :
   have ho : (eSym (((0 :: x)[(run d x j).inputPos]?).map (min (descLen d + 1)))).length ≤
       descLen d + 2 := by
     cases (0 :: x)[(run d x j).inputPos]? <;> simp
-  simp only [request, eRequest, length_encProd, eCache_apply, snapshot,
+  simp only [request, eRequest_apply, length_encProd, eCache_apply, snapshot,
     eObservation_observation, List.length_append, List.length_singleton]
   simp only [cfgSpaceBound, show (encNat (0 + 1)).length = 1 from rfl] at hc
   nlinarith [tapes_le d, show (eDesc d).length = descLen d from rfl]

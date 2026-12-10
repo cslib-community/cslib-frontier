@@ -36,6 +36,8 @@ path-traversal corollary `Abstract.splay_path_linear`).
 
 * `Cslib.DataStructure.SplayTree.splay_map`: exact commutation of `splay` with
   `OrderEmbedding`s.
+* `Cslib.DataStructure.SplayTree.pullback_ordered_tree_list`: order-embedding pullback of an
+  `Ordered` tree and key list onto `Fin (elements t).card`.
 * `Cslib.DataStructure.SplayTree.exists_splaySeqRotations_le_of_avoidsPattern`:
   uniform `O_s(n)` bounds on rotations, search visits (`rotations + xs.length`),
   and `splaySeqCost` over general `[LinearOrder α]`.
@@ -247,6 +249,22 @@ private theorem elements_eq_univ_of_map_orderEmbOfFin {α : Type*} [LinearOrder 
   obtain ⟨j, hj, hji⟩ := Finset.mem_image.mp hei
   rwa [e.injective hji] at hj
 
+/-- Pull back an `Ordered` tree `t` and list `xs` of keys in `t` along the canonical
+order embedding `(elements t).orderEmbOfFin rfl` onto `Fin (elements t).card`. -/
+theorem pullback_ordered_tree_list {α : Type*} [LinearOrder α] (t : BinaryTree α) (xs : List α)
+    (ht : Ordered t) (hxs : ∀ x ∈ xs, x ∈ elements t) :
+    ∃ (e : Fin (elements t).card ↪o α)
+      (t₀ : BinaryTree (Fin (elements t).card)) (xs₀ : List (Fin (elements t).card)),
+      t₀.map e = t ∧ xs₀.map e = xs ∧ Ordered t₀ ∧ elements t₀ = Finset.univ := by
+  let e : Fin (elements t).card ↪o α := (elements t).orderEmbOfFin rfl
+  have hrange : Set.range e = (elements t : Set α) := Finset.range_orderEmbOfFin (elements t) rfl
+  have hmem : ∀ y ∈ elements t, ∃ i : Fin (elements t).card, e i = y := fun y hy =>
+    Set.mem_range.mp (hrange.symm ▸ hy)
+  obtain ⟨t₀, ht₀_map⟩ := exists_tree_map_eq e t hmem
+  obtain ⟨xs₀, hxs₀_map⟩ := exists_list_map_eq e xs fun y hy => hmem y (hxs y hy)
+  exact ⟨e, t₀, xs₀, ht₀_map, hxs₀_map, ordered_of_map_orderEmbedding e (ht₀_map.symm ▸ ht),
+    elements_eq_univ_of_map_orderEmbOfFin e (elements t) hrange (ht₀_map.symm ▸ rfl)⟩
+
 private theorem pullback_splaySeq {α : Type*} [LinearOrder α] {s : ℕ}
     (π : Equiv.Perm (Fin s)) (t : BinaryTree α) (xs : List α)
     (ht : Ordered t) (hxs : ∀ x ∈ xs, x ∈ elements t)
@@ -257,15 +275,7 @@ private theorem pullback_splaySeq {α : Type*} [LinearOrder α] {s : ℕ}
       AvoidsPermutation π (Geometry.initialGrid xs₀) ∧
       splaySeqRotations xs t = splaySeqRotations xs₀ t₀ ∧
       splaySeqCost xs t = splaySeqCost xs₀ t₀ := by
-  let e : Fin (elements t).card ↪o α := (elements t).orderEmbOfFin rfl
-  have hrange : Set.range e = (elements t : Set α) := Finset.range_orderEmbOfFin (elements t) rfl
-  have hmem_range : ∀ y ∈ elements t, ∃ i : Fin (elements t).card, e i = y := fun y hy =>
-    Set.mem_range.mp (hrange.symm ▸ hy)
-  obtain ⟨t₀, ht₀_map⟩ := exists_tree_map_eq e t hmem_range
-  obtain ⟨xs₀, hxs₀_map⟩ := exists_list_map_eq e xs fun y hy => hmem_range y (hxs y hy)
-  have ht₀ : Ordered t₀ := ordered_of_map_orderEmbedding e (ht₀_map.symm ▸ ht)
-  have hfull : elements t₀ = Finset.univ :=
-    elements_eq_univ_of_map_orderEmbOfFin e (elements t) hrange (ht₀_map.symm ▸ rfl)
+  obtain ⟨e, t₀, xs₀, ht₀_map, hxs₀_map, ht₀, hfull⟩ := pullback_ordered_tree_list t xs ht hxs
   have hav₀ : AvoidsPermutation π (Geometry.initialGrid xs₀) := by
     rw [Geometry.avoidsPermutation_initialGrid_iff, ← avoidsListPattern_map_iff e, hxs₀_map]
     exact havoid

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Positions
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -332,16 +333,10 @@ private theorem optimal_players_bounds {n k : ℕ} (hk : 3 ≤ k) (hn : 4 ≤ n)
       have h3n_gt1 : (1 : ℝ) < (3 * n : ℝ) := by cast_linarith
       simpa only [Nat.cast_one] using Real.one_lt_rpow h3n_gt1 (by positivity)
     exact Nat.lt_ceil.2 hgt1
+  have ht_pos : (0 : ℝ) < t := by cast_linarith
   have h3n_le_tk : 3 * n ≤ t ^ k := by
     have hle : (3 * n : ℝ) ^ (1 / (k : ℝ)) ≤ (t : ℝ) := Nat.le_ceil _
-    have hpow : ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ k ≤ (t : ℝ) ^ k :=
-      pow_le_pow_left₀ (by positivity) hle k
-    have hlhs : ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ k = (3 * n : ℝ) := by
-      rw [← Real.rpow_natCast ((3 * n : ℝ) ^ (1 / (k : ℝ))) k, ← Real.rpow_mul h3n_pos.le]
-      have : (1 / (k : ℝ)) * (k : ℝ) = 1 := one_div_mul_cancel hk_pos.ne'
-      rw [this, Real.rpow_one]
-    rw [hlhs] at hpow
-    exact_mod_cast hpow
+    exact_mod_cast (show (3 * n : ℝ) ≤ (t : ℝ) ^ k by real_log [hle])
   have ht_le_n : t ≤ n := by
     refine Nat.ceil_le.2 ?_
     have h3n_le_nk : (3 * n : ℝ) ≤ (n : ℝ) ^ k := by
@@ -350,41 +345,11 @@ private theorem optimal_players_bounds {n k : ℕ} (hk : 3 ≤ k) (hn : 4 ≤ n)
         nlinarith
       have hn3_le_nk : n ^ 3 ≤ n ^ k := Nat.pow_le_pow_right (by omega) hk
       exact_mod_cast h3n_le_n3.trans hn3_le_nk
-    calc (3 * n : ℝ) ^ (1 / (k : ℝ))
-        ≤ ((n : ℝ) ^ k) ^ (1 / (k : ℝ)) :=
-          Real.rpow_le_rpow h3n_pos.le h3n_le_nk (by positivity)
-      _ = (n : ℝ) := by
-          rw [← Real.rpow_natCast (n : ℝ) k, ← Real.rpow_mul hn_pos.le,
-            mul_one_div_cancel hk_pos.ne', Real.rpow_one]
+    real_log [h3n_le_nk]
   have ht_sq : (t : ℝ) ^ 2 ≤ 12 * (n : ℝ) ^ (2 / (k : ℝ)) := by
     have ht_lt : (t : ℝ) < (3 * n : ℝ) ^ (1 / (k : ℝ)) + 1 := Nat.ceil_lt_add_one (by positivity)
     have ht_le2 : (t : ℝ) ≤ 2 * (3 * n : ℝ) ^ (1 / (k : ℝ)) := by linarith
-    have hsq1 : (t : ℝ) ^ 2 ≤ 4 * (3 * n : ℝ) ^ (2 / (k : ℝ)) := by
-      have h1 : (t : ℝ) ^ 2 ≤ (2 * (3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 :=
-        pow_le_pow_left₀ (Nat.cast_nonneg t) ht_le2 2
-      have h2 : (2 * (3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 =
-          4 * ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 := by ring
-      have h3 : ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 = (3 * n : ℝ) ^ (2 / (k : ℝ)) := by
-        rw [← Real.rpow_natCast ((3 * n : ℝ) ^ (1 / (k : ℝ))) 2, ← Real.rpow_mul h3n_pos.le]
-        congr 1
-        push_cast
-        ring
-      linarith
-    have hsplit : (3 * n : ℝ) ^ (2 / (k : ℝ)) =
-        (3 : ℝ) ^ (2 / (k : ℝ)) * (n : ℝ) ^ (2 / (k : ℝ)) :=
-      Real.mul_rpow (by norm_num) hn_pos.le
-    have h3pow : (3 : ℝ) ^ (2 / (k : ℝ)) ≤ 3 := by
-      have hexp : 2 / (k : ℝ) ≤ 1 := by
-        rw [div_le_one hk_pos]
-        cast_linarith
-      calc (3 : ℝ) ^ (2 / (k : ℝ)) ≤ (3 : ℝ) ^ (1 : ℝ) :=
-            Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp
-        _ = 3 := Real.rpow_one 3
-    have hmul : 4 * (3 * n : ℝ) ^ (2 / (k : ℝ)) ≤ 12 * (n : ℝ) ^ (2 / (k : ℝ)) := by
-      rw [hsplit]
-      have hnp : (0 : ℝ) ≤ (n : ℝ) ^ (2 / (k : ℝ)) := by positivity
-      nlinarith
-    exact hsq1.trans hmul
+    real_log [ht_le2, show (2 : ℝ) ≤ k by cast_linarith]
   exact ⟨ht_ge2, h3n_le_tk, ht_le_n, ht_sq⟩
 
 /-- **Optimal `Ω(n ^ (1 - 2 / k) / p)` `p`-pass streaming space lower bound for `F_k` (`k ≥ 3`)**
@@ -434,9 +399,7 @@ theorem freqMoment_multiPass_rpow_lower_bound {σ : Type*} {n k p b : ℕ}
           exact mul_le_mul_of_nonneg_right htsq (Nat.cast_nonneg _)
       _ = 864 * (n : ℝ) ^ (2 / (k : ℝ)) * ((p * b + 1 : ℕ) : ℝ) := by ring
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-  have hrpow_split : (n : ℝ) = (n : ℝ) ^ (2 / (k : ℝ)) * (n : ℝ) ^ (1 - 2 / (k : ℝ)) := by
-    rw [← Real.rpow_add hn_pos]
-    simp
+  have hrpow_split : (n : ℝ) = (n : ℝ) ^ (2 / (k : ℝ)) * (n : ℝ) ^ (1 - 2 / (k : ℝ)) := by real_log
   rw [hrpow_split] at hn_le
   have hpow_pos : (0 : ℝ) < (n : ℝ) ^ (2 / (k : ℝ)) := Real.rpow_pos_of_pos hn_pos _
   nlinarith

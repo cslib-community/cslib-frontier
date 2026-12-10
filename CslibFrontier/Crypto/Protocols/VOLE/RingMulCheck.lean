@@ -118,8 +118,7 @@ theorem ringMulCheckView_eq_simulate [Fintype R] [Nonempty R] {x y z : R}
     (PMF.uniformOfFintype (R × R)).map (ringMulCheckView x m_x y m_y m_z delta) =
       (PMF.uniformOfFintype (R × R)).map
         (ringMulCheckSimulate (x * delta + m_x) (y * delta + m_y) (z * delta + m_z) delta) := by
-  relabel_uniform
-    (fun rm : R × R => (rm.1 * delta + rm.2, voleMulCrossTerm x m_x y m_y m_z + rm.1)) with rm
+  relabel_uniform (fun rm => (rm.1 * delta + rm.2, voleMulCrossTerm x m_x y m_y m_z + rm.1)) with rm
   have h := ringMulCheck_complete m_x m_y m_z rm.1 rm.2 delta hxyz
   unfold RingMulCheckAccepts at h
   simp only [ringMulCheckView, ringMulCheckSimulate, ringMulCheckReply,

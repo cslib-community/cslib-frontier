@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -19,6 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Unitary-oracle quantum circuits and relativized `QMA`, `QCMA`, and `BQP`
@@ -238,6 +239,225 @@ noncomputable def controlledGate {k : ℕ} (U : Gate k) : Gate (k + 1) :=
 
 end Gate
 
+/-! ### Placed controlled and permutation gates and shared classical input-conjunction prefix -/
+
+/-- Exact action of a placed controlled gate `Λ(G)[A']` on an arbitrary state `φ`: when the
+control bit `z c` is `false`, the amplitude is unchanged; when `z c` is `true`, `G` acts on the
+target wires `A`. -/
+theorem eval_place_controlledGate_apply {n m : ℕ}
+    (A : Fin n ↪ Fin m) (c : Fin m)
+    (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c) (hsucc : ∀ i, A' i.succ = A i)
+    (G : Gate n) (φ : Qubits m) (z : Fin m → Bool) :
+    (unitaryEquiv (place A' (Gate.controlledGate G)) φ).ofLp z =
+      if z c = false then φ.ofLp z else (unitaryEquiv (place A G) φ).ofLp z := by
+  have hc : ∀ i : Fin n, A i ≠ c := fun i h =>
+    Fin.succ_ne_zero i (A'.injective ((hsucc i).trans (h.trans h0.symm)))
+  have hz0 : (z ∘ A') 0 = z c := by simp only [Function.comp_apply, h0]
+  have htail (u : Fin m → Bool) : Fin.tail (u ∘ A') = u ∘ A :=
+    funext fun i => by simp only [Fin.tail, Function.comp_apply, hsucc]
+  have hoff_iff (w : Fin m → Bool) :
+      (∀ j, (¬∃ i, A i = j) → z j = w j) ↔
+        z c = w c ∧ ∀ j, (¬∃ i, A' i = j) → z j = w j := by
+    refine ⟨fun h => ⟨h c fun ⟨i, hi⟩ => hc i hi,
+        fun j hj => h j fun ⟨i, hi⟩ => hj ⟨i.succ, (hsucc i).trans hi⟩⟩,
+      fun ⟨hzc, hoff⟩ j hj => ?_⟩
+    by_cases hjc : j = c
+    · exact hjc ▸ hzc
+    · refine hoff j fun ⟨i, hi⟩ => ?_
+      exact Fin.cases (fun h => hjc (h0.symm.trans h).symm)
+        (fun k h => hj ⟨k, (hsucc k).symm.trans h⟩) i hi
+  rw [unitaryEquiv_apply, mulVec, dotProduct]
+  cases hzc : z c
+  · simp only [↓reduceIte]
+    rw [Finset.sum_eq_single z (fun w _ hwz => ?_) fun hm => absurd (mem_univ z) hm]
+    · rw [place_apply, ite_eq_left (fun _ _ => rfl), Gate.controlledGate_apply, hz0, hzc]
+      simp
+    · rw [place_apply]
+      split_ifs with hoff
+      · rw [Gate.controlledGate_apply]
+        by_cases hwc : (z ∘ A') 0 = (w ∘ A') 0
+        · have hw0 : (w ∘ A') 0 = false := by rw [← hwc, hz0, hzc]
+          have hneA' : z ∘ A' ≠ w ∘ A' := fun heq => hwz <| funext fun j =>
+            if hj : ∃ i, A' i = j then
+              let ⟨i, hi⟩ := hj
+              hi ▸ (congrFun heq i).symm
+            else (hoff j hj).symm
+          rw [ite_eq_right (not_not.mpr hwc), ite_eq_left hw0, ite_eq_right hneA', zero_mul]
+        · rw [ite_eq_left hwc, zero_mul]
+      · rw [zero_mul]
+  · simp only [Bool.true_eq_false, ↓reduceIte, unitaryEquiv_apply, mulVec, dotProduct]
+    refine Finset.sum_congr rfl fun w _ => congrArg (· * φ.ofLp w) ?_
+    rw [place_apply, place_apply]
+    split_ifs with hoff' hagree hagree'
+    · have hwc : (w ∘ A') 0 = true := by
+        simp only [Function.comp_apply, h0, ← ((hoff_iff w).mp hagree).1, hzc]
+      rw [Gate.controlledGate_apply, hz0, hzc, hwc, htail, htail]
+      simp only [ne_eq, not_true_eq_false, ↓reduceIte, Bool.true_eq_false]
+    · have hne : (z ∘ A') 0 ≠ (w ∘ A') 0 := fun h =>
+        hagree ((hoff_iff w).mpr ⟨by simpa only [Function.comp_apply, h0] using h, hoff'⟩)
+      rw [Gate.controlledGate_apply, ite_eq_left hne]
+    · exact absurd ((hoff_iff w).mp hagree').2 hoff'
+    · rfl
+
+/-- Exact action of an uncontrolled placed permutation gate `P_σ[A]` on an arbitrary state `ψ`:
+amplitude at `y` equals the amplitude of `ψ` at the unique preimage under `σ` on wires `A`. -/
+theorem eval_place_ofPerm_apply {n m : ℕ} (A : Fin n ↪ Fin m)
+    (σ : Equiv.Perm (Fin n → Bool)) (ψ : Qubits m) (y : Fin m → Bool) :
+    (unitaryEquiv (place A (Gate.ofPerm σ)) ψ).ofLp y =
+      ψ.ofLp ((splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)) := by
+  rw [unitaryEquiv_apply, mulVec, dotProduct]
+  set x₀ : Fin m → Bool := (splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)
+  rw [Finset.sum_eq_single x₀]
+  · have hagree : ∀ j, (¬∃ i, A i = j) → y j = x₀ j := fun j hj => by
+      rw [show x₀ j = (splitEquiv A y).2 ⟨j, hj⟩ from splitEquiv_symm_apply_of_not A _ _ j hj]
+      rfl
+    have hcomp : x₀ ∘ A = σ.symm (y ∘ A) := funext fun i => splitEquiv_symm_apply_wire A _ _ i
+    rw [place_apply, ite_eq_left hagree, Gate.ofPerm_apply, hcomp, Equiv.apply_symm_apply,
+      ite_eq_left rfl, one_mul]
+  · intro x _ hx
+    rw [place_apply]
+    split_ifs with hagree
+    · rw [Gate.ofPerm_apply]
+      have hne : y ∘ A ≠ σ (x ∘ A) := by
+        intro heq
+        apply hx
+        apply (splitEquiv A).injective
+        apply Prod.ext
+        · simp only [x₀, Equiv.apply_symm_apply, splitEquiv_apply_fst]
+          exact (Equiv.eq_symm_apply σ).mpr heq.symm
+        · funext j
+          simp only [x₀, Equiv.apply_symm_apply, splitEquiv_apply_snd]
+          exact (hagree j.val j.property).symm
+      rw [ite_eq_right hne, zero_mul]
+    · rw [zero_mul]
+  · intro hm; exact absurd (mem_univ x₀) hm
+
+/-- Exact action of a controlled placed permutation gate `Λ(P_σ)[A']` on an arbitrary state `ψ`:
+when the control bit `y c` is `false`, the amplitude is unchanged; when `y c` is `true`, `σ`
+permutes the target wires `A`. -/
+theorem eval_place_controlled_ofPerm_apply {n m : ℕ} (A : Fin n ↪ Fin m) (c : Fin m)
+    (_hc : ∀ i, A i ≠ c) (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c)
+    (hsucc : ∀ i, A' i.succ = A i) (σ : Equiv.Perm (Fin n → Bool))
+    (ψ : Qubits m) (y : Fin m → Bool) :
+    (unitaryEquiv (place A' (Gate.controlledGate (Gate.ofPerm σ))) ψ).ofLp y =
+      if y c = false then ψ.ofLp y
+      else ψ.ofLp ((splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)) := by
+  rw [eval_place_controlledGate_apply A c A' h0 hsucc (Gate.ofPerm σ) ψ y,
+    eval_place_ofPerm_apply]
+
+namespace GateCode
+
+/-- Classical gate codes computing `AND_{i < n} x_i` into scratch wire `offset + n` using
+zero-initialized scratch wires `offset, …, offset + n`. -/
+@[expose] def checkAllTrueCodes (offset n : ℕ) : List GateCode :=
+  (false, offset, []) ::
+    (List.range n).map fun i => (false, offset + i + 1, [i, offset + i])
+
+/-- `checkAllTrueCodes offset n` is a well-formed classical circuit on `W` wires whenever
+`n ≤ offset` and `offset + n < W`. -/
+theorem isClassical_checkAllTrueCodes {W offset n : ℕ} (hoff : n ≤ offset)
+    (hW : offset + n < W) : IsClassical W (checkAllTrueCodes offset n) := by
+  intro g hg
+  rcases List.mem_cons.mp hg with rfl | hg
+  · refine ⟨rfl, by simp, by simp, fun q hq => ?_⟩
+    simp only [List.mem_singleton] at hq
+    omega
+  · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    rw [List.mem_range] at hi
+    refine ⟨rfl, by simp, by simp; omega, fun q hq => ?_⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+    omega
+
+/-- Exact action of `checkAllTrueCodes offset n` on `inputState W x` (`x.length = n`): wire
+`offset + n` receives `x.all id`, wires `< offset` retain their initial values, and wires
+`> offset + n` remain `false`. -/
+theorem classicalRun_checkAllTrueCodes {W offset n : ℕ} (hoff : n ≤ offset)
+    (hW : offset + n < W) (x : List Bool) (hx : x.length = n) :
+    let s := classicalRun (checkAllTrueCodes offset n) (inputState W x)
+    readBit s (offset + n) = x.all id ∧
+    (∀ q, q < offset → readBit s q = readBit (inputState W x) q) ∧
+    (∀ q, offset + n < q → readBit s q = false) := by
+  set s₀ := inputState W x
+  have hs₀_high (q : ℕ) (hq : n ≤ q) : readBit s₀ q = false :=
+    readBit_inputState_of_le (hx ▸ hq)
+  set s1 := classicalStep (false, offset, []) s₀
+  have hs1_off : readBit s1 offset = true := by
+    rw [readBit_classicalStep]
+    simp [show offset < W by omega, hs₀_high offset hoff]
+  have hs1_ne (q : ℕ) (hq : q ≠ offset) : readBit s1 q = readBit s₀ q := by
+    rw [readBit_classicalStep]
+    simp [hq]
+  suffices hchain : ∀ k ≤ n,
+      let sk := classicalRun
+        ((List.range k).map fun i => (false, offset + i + 1, [i, offset + i])) s1
+      readBit sk (offset + k) = (x.take k).all id ∧
+      (∀ q, q < offset → readBit sk q = readBit s₀ q) ∧
+      (∀ q, offset + k < q → readBit sk q = false) by
+    obtain ⟨hall, hlow, hhigh⟩ := hchain n le_rfl
+    have htake : x.take n = x := List.take_of_length_le (le_of_eq hx)
+    rw [checkAllTrueCodes, classicalRun_cons]
+    exact ⟨htake ▸ hall, hlow, hhigh⟩
+  intro k hk
+  induction k with
+  | zero =>
+    refine ⟨?_, fun q hq => hs1_ne q (by omega),
+      fun q hq => (hs1_ne q (by omega)).trans (hs₀_high q (by omega))⟩
+    simpa only [List.range_zero, List.map_nil, classicalRun_nil, Nat.add_zero,
+      List.take_zero, List.all_nil] using hs1_off
+  | succ k ih =>
+    obtain ⟨hprev, hlow, hhigh⟩ := ih (Nat.le_of_succ_le hk)
+    set sk := classicalRun
+      ((List.range k).map fun i => (false, offset + i + 1, [i, offset + i])) s1
+    have hsplit : ((List.range (k + 1)).map fun i => (false, offset + i + 1, [i, offset + i])) =
+        ((List.range k).map fun i => (false, offset + i + 1, [i, offset + i])) ++
+          [(false, offset + k + 1, [k, offset + k])] := by
+      simp [List.range_succ]
+    rw [hsplit, classicalRun_append, classicalRun_cons, classicalRun_nil]
+    have hstep (q : ℕ) :
+        readBit (classicalStep (false, offset + k + 1, [k, offset + k]) sk) q =
+          if q = offset + k + 1 ∧ offset + k + 1 < W then
+            readBit sk q ^^ (readBit sk k && readBit sk (offset + k))
+          else readBit sk q := by
+      rw [readBit_classicalStep]
+      simp only [target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true]
+      by_cases hcond : q = offset + k + 1 ∧ offset + k + 1 < W
+      · rw [decide_eq_true hcond, ite_eq_left hcond, Bool.true_and]
+      · rw [decide_eq_false hcond, ite_eq_right hcond, Bool.false_and, Bool.xor_false]
+    refine ⟨?_, fun q hq => by rw [hstep, ite_eq_right (by omega), hlow q hq],
+      fun q hq => by rw [hstep, ite_eq_right (by omega), hhigh q (by omega)]⟩
+    rw [← Nat.add_assoc, hstep, ite_eq_left ⟨rfl, by omega⟩, hhigh (offset + k + 1) (by omega),
+      Bool.false_xor, hlow k (by omega), hprev, readBit_inputState (by omega) k]
+    have hklt : k < x.length := by omega
+    rw [List.take_succ_eq_append_getElem hklt, List.all_append, List.all_cons, List.all_nil,
+      Bool.and_true, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hklt, Option.getD_some,
+      id_eq, Bool.and_comm]
+
+end GateCode
+
+/-- Running `checkAllTrueCodes offset n` commutes with embedding a state on wires `e` lying
+strictly inside `[n, offset)`. -/
+theorem eval_checkAllTrueCodes_embedState {W offset n m : ℕ} (hoff : n ≤ offset)
+    (hW : offset + n < W) (e : Fin m ↪ Fin W) (he_lo : ∀ i, n ≤ (e i : ℕ))
+    (he_hi : ∀ i, (e i : ℕ) < offset) (s₀ : Fin W → Bool) (ψ : Qubits m) :
+    (Circuit.ofCodes W (GateCode.checkAllTrueCodes offset n)).eval (embedState e s₀ ψ) =
+      embedState e (GateCode.classicalRun (GateCode.checkAllTrueCodes offset n) s₀) ψ := by
+  have hht : ∀ g ∈ GateCode.checkAllTrueCodes offset n, ∀ i : Fin m, (e i : ℕ) ≠ g.2.1 := by
+    intro g hg i
+    have hhi := he_hi i
+    rcases List.mem_cons.mp hg with rfl | hg
+    · dsimp only; omega
+    · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg; rw [List.mem_range] at hj; dsimp only; omega
+  have hhc : ∀ g ∈ GateCode.checkAllTrueCodes offset n, ∀ i : Fin m, (e i : ℕ) ∉ g.2.2 := by
+    intro g hg i
+    have hlo := he_lo i
+    have hhi := he_hi i
+    rcases List.mem_cons.mp hg with rfl | hg
+    · simp
+    · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg; rw [List.mem_range] at hj
+      simp only [List.mem_cons, List.not_mem_nil, or_false]; omega
+  exact Circuit.eval_ofCodes_embedState (GateCode.isClassical_checkAllTrueCodes hoff hW) e e
+    s₀ _ (fun z => GateCode.classicalRun_glue e hht hhc z _) ψ
+
 /-! ### Finite unitary-oracle circuit descriptions -/
 
 /-- A coherent unitary-oracle call instruction: apply `U wires.length` (or its inverse when `inv`
@@ -454,7 +674,8 @@ private theorem queryArity_le_foldl_max {codes : UnitaryOracleCircuit} {g : Unit
     · exact (le_max_right init g.queryArity).trans (le_foldl_max gs _)
     · exact ih hg' _
 
-private theorem queryArity_le_maxQueryArity {codes : UnitaryOracleCircuit}
+/-- Every instruction's query arity is bounded by `maxQueryArity codes`. -/
+theorem queryArity_le_maxQueryArity {codes : UnitaryOracleCircuit}
     {g : UnitaryOracleGateCode} (hg : g ∈ codes) : g.queryArity ≤ maxQueryArity codes :=
   queryArity_le_foldl_max hg 0
 
@@ -507,9 +728,7 @@ private theorem width_add_witness_add_length_le_encoding_length
     D.width + D.witnessLength + D.instructions.length ≤
       (encUnitaryOracleCircuitDescription D).length := by
   have h := length_le_length_encList encUnitaryOracleGateCode D.instructions
-  simp only [encUnitaryOracleCircuitDescription_apply, encUnitaryOracleCircuitDescriptionFields,
-    length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encUnitaryOracleCircuitDescription_apply, encUnitaryOracleCircuitDescriptionFields]
 
 end UnitaryOracleCircuitDescription
 
@@ -592,6 +811,57 @@ theorem acceptProb_congr_of_oracle_eq {U₁ U₂ : UnitaryOracle} (x : List Bool
     (h : ∀ k ≤ (V.description x.length).instructions.maxQueryArity, U₁ k = U₂ k) :
     V.acceptProb U₁ x ψ = V.acceptProb U₂ x ψ := by
   rw [acceptProb, acceptProb, V.run_congr_of_oracle_eq x ψ h]
+
+/-- Unfolding `V.acceptProb U x w` along an explicit description equality
+`V.description x.length = { width := W, witnessLength := n, instructions := ins }`. -/
+theorem acceptProb_eq_of_description_eq (U : UnitaryOracle) (x : List Bool) {W n : ℕ}
+    (ins : UnitaryOracleCircuit)
+    (hD : V.description x.length = { width := W, witnessLength := n, instructions := ins })
+    (w : Qubits (V.description x.length).witnessLength) :
+    V.acceptProb U x w =
+      measureProb
+        ((UnitaryOracleCircuit.toCircuit W U ins).eval
+          (embedState
+            (blockEmb x.length (by simpa only [hD] using (V.wellFormed x.length).input_le))
+            (inputState W x)
+            (WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (congrArg (·.witnessLength) hD)))))
+        (accepting W) := by
+  unfold acceptProb run initialState witnessQubits
+  have haux :
+      ∀ (D : UnitaryOracleCircuitDescription)
+        (hD' : D = { width := W, witnessLength := n, instructions := ins })
+        (hwf : D.WellFormed x.length) (w' : Qubits D.witnessLength),
+        measureProb
+          ((UnitaryOracleCircuit.toCircuit D.width U D.instructions).eval
+            (embedState (blockEmb x.length hwf.input_le) (inputState D.width x) w'))
+          (accepting D.width) =
+        measureProb
+          ((UnitaryOracleCircuit.toCircuit W U ins).eval
+            (embedState (blockEmb x.length (by simpa only [hD'] using hwf.input_le))
+              (inputState W x)
+              (WithLp.toLp 2 fun z => w'.ofLp (z ∘ Fin.cast (congrArg (·.witnessLength) hD')))))
+          (accepting W) := by
+    rintro D rfl hwf w'
+    congr 3
+  exact haux (V.description x.length) hD (V.wellFormed x.length) w
+
+/-- A verifier whose empty-input description is the 1-qubit trivial circuit rejects `[]` with
+probability `0` for every oracle and witness. -/
+theorem acceptProb_nil_of_description_eq (U : UnitaryOracle)
+    (hD : V.description 0 = { width := 1, witnessLength := 0, instructions := [] })
+    (w : Qubits (V.description 0).witnessLength) :
+    V.acceptProb U [] w = 0 := by
+  rw [V.acceptProb_eq_of_description_eq U [] [] hD w]
+  simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil]
+  refine Finset.sum_eq_zero fun y hy => ?_
+  rw [mem_accepting Nat.one_pos] at hy
+  have hnot : ¬AgreeOff (blockEmb ([] : List Bool).length (by omega : 0 + 0 ≤ 1)) y
+      (inputState 1 []) := by
+    intro hagree
+    have h0 := hagree ⟨0, Nat.one_pos⟩ fun i => Fin.elim0 i
+    rw [hy] at h0
+    simp [inputState] at h0
+  rw [embedState_apply, ite_eq_right hnot, norm_zero, zero_pow two_ne_zero]
 
 /-- Polynomial resource bound: a single polynomial bounds register width, witness length, and
 instruction count simultaneously. -/
@@ -738,41 +1008,51 @@ private theorem toCircuit_embed_larger {m N : ℕ} (h : m ≤ N) (U : UnitaryOra
         simp only [UnitaryOracleQueryCode.toPlacedGate, PlacedGate.mapWires]
         congr 1
 
-private def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
-    UniformUnitaryOracleVerifierFamily where
-  description ℓ :=
-    { width := (V.description ℓ).width + (V.description ℓ).witnessLength
-      witnessLength := (V.description ℓ).witnessLength
-      instructions :=
-        copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
-          (V.description ℓ).instructions }
-  computableInPolyTime_description := by
-    open scoped UnitaryOracleCircuitDescription in
-    have hd := V.computableInPolyTime_description
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by
-      fun_prop
-    have hcopy_gc : ComputableInPolyTime
-        (fun ℓ => copyWitnessGateCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength)
-        encUnary (encList encGateCode) := by
-      unfold copyWitnessGateCodes
-      fun_prop
-    have hcopy : ComputableInPolyTime
-        (fun ℓ => copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength)
-        encUnary (encList encUnitaryOracleGateCode) := by
-      unfold copyWitnessCodes
-      fun_prop
+private abbrev decohereWitnessDesc (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    UnitaryOracleCircuitDescription :=
+  { width := (V.description ℓ).width + (V.description ℓ).witnessLength
+    witnessLength := (V.description ℓ).witnessLength
+    instructions :=
+      copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
+        (V.description ℓ).instructions }
+
+private theorem computableInPolyTime_unphasedGate :
+    ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
+      encGateCode encUnitaryOracleGateCode := by
+  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
+      encGateCode encPhaseGateCode := by
+    unfold encPhaseGateCode
     fun_prop
-  wellFormed ℓ := by
-    have hwf := V.wellFormed ℓ
-    have hpos := hwf.width_pos
-    have hinp := hwf.input_le
-    refine ⟨by dsimp only; omega, by dsimp only; omega, fun g hg => ?_⟩
-    dsimp only at hg ⊢
+  fun_prop
+
+private theorem decohereWitness_computableInPolyTime (V : UniformUnitaryOracleVerifierFamily) :
+    ComputableInPolyTime (decohereWitnessDesc V) encUnary encUnitaryOracleCircuitDescription := by
+  open scoped UnitaryOracleCircuitDescription in
+  have hd := V.computableInPolyTime_description
+  have hgate := computableInPolyTime_unphasedGate
+  have hcopy_gc : ComputableInPolyTime
+      (fun ℓ => copyWitnessGateCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength)
+      encUnary (encList encGateCode) := by
+    unfold copyWitnessGateCodes
+    fun_prop
+  have hcopy : ComputableInPolyTime
+      (fun ℓ => copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength)
+      encUnary (encList encUnitaryOracleGateCode) := by
+    unfold copyWitnessCodes
+    fun_prop
+  fun_prop
+
+private theorem decohereWitness_wellFormed (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (decohereWitnessDesc V ℓ).WellFormed ℓ := by
+  have hwf := V.wellFormed ℓ
+  have hpos := hwf.width_pos
+  have hinp := hwf.input_le
+  refine ⟨?_, ?_, fun g hg => ?_⟩
+  · dsimp only [decohereWitnessDesc]
+    omega
+  · dsimp only [decohereWitnessDesc]
+    omega
+  · dsimp only [decohereWitnessDesc] at hg ⊢
     rcases List.mem_append.mp hg with hg | hg
     · unfold copyWitnessCodes at hg
       obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
@@ -791,8 +1071,45 @@ private def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
           fun c hc => ⟨Nat.lt_of_lt_of_le (hgm.2.2 c hc).1 (Nat.le_add_right _ _),
             (hgm.2.2 c hc).2⟩⟩
 
-private theorem witnessLength_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
-    (V.decohereWitness.description ℓ).witnessLength = (V.description ℓ).witnessLength :=
+/-- Decoherence wrapper around a uniform unitary-oracle verifier family `V`: prepends CNOT gates
+copying each of the `m` witness qubits to fresh ancillas before running `V`, effectively measuring
+the witness in the computational basis without adding any oracle queries. -/
+def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
+    UniformUnitaryOracleVerifierFamily where
+  description := decohereWitnessDesc V
+  computableInPolyTime_description := decohereWitness_computableInPolyTime V
+  wellFormed := decohereWitness_wellFormed V
+
+@[simp] theorem witnessLength_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).witnessLength = (V.description ℓ).witnessLength := by
+  unfold decohereWitness
+  rfl
+
+/-- Every oracle query instruction in `V.decohereWitness` already occurs in `V`. -/
+theorem mem_instructions_decohereWitness_query {V : UniformUnitaryOracleVerifierFamily} {ℓ : ℕ}
+    {q : UnitaryOracleQueryCode}
+    (hq : UnitaryOracleGateCode.query q ∈ (V.decohereWitness.description ℓ).instructions) :
+    UnitaryOracleGateCode.query q ∈ (V.description ℓ).instructions := by
+  rcases List.mem_append.mp hq with h | h
+  · obtain ⟨_, _, hc⟩ := List.mem_map.mp h
+    cases hc
+  · exact h
+
+/-- `V.decohereWitness` has the same maximum query arity as `V`. -/
+@[simp] theorem maxQueryArity_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).instructions.maxQueryArity =
+      (V.description ℓ).instructions.maxQueryArity := by
+  change (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
+      (V.description ℓ).instructions).maxQueryArity = _
+  rw [UnitaryOracleCircuit.maxQueryArity, List.foldl_append]
+  have hcopy : (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength).foldl
+      (fun acc g => max acc g.queryArity) 0 = 0 := by
+    unfold copyWitnessCodes
+    rw [List.foldl_map]
+    induction copyWitnessGateCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength with
+    | nil => rfl
+    | cons _ _ ih => exact ih
+  rw [hcopy]
   rfl
 
 private theorem eval_decohereWitness_ket (V : UniformUnitaryOracleVerifierFamily)
@@ -930,7 +1247,9 @@ private theorem norm_sq_decohereWitness_apply {w m : ℕ} (ψ' : Qubits m)
   · intro hmem
     exact absurd (mem_univ yz) hmem
 
-private theorem acceptProb_decohereWitness (V : UniformUnitaryOracleVerifierFamily)
+/-- Exact acceptance probability of `V.decohereWitness`: a classical mixture over
+computational-basis witnesses weighted by `|ψ_y|²`. -/
+theorem acceptProb_decohereWitness (V : UniformUnitaryOracleVerifierFamily)
     (U : UnitaryOracle)
     (x : List Bool) (ψ : Qubits (V.decohereWitness.description x.length).witnessLength) :
     V.decohereWitness.acceptProb U x ψ =
@@ -1040,27 +1359,14 @@ noncomputable def languageUnitaryOracle (A : Set (List Bool)) : UnitaryOracle :=
 
 theorem languageUnitaryOracle_inv (A : Set (List Bool)) (k : ℕ) :
     (languageUnitaryOracle A k)⁻¹ = languageUnitaryOracle A k := by
-  have hinv : Function.Involutive (languageUnitaryPerm A k) := by
-    cases k with
-    | zero => intro z; rfl
-    | succ k' =>
-      cases k' with
-      | zero => intro z; rfl
-      | succ a => exact (languageUnitaryPerm A (a + 2)).left_inv
-  have hmul : languageUnitaryOracle A k * languageUnitaryOracle A k = 1 := by
-    apply Subtype.ext
-    ext y x
-    rw [Submonoid.coe_mul, Submonoid.coe_one, Matrix.mul_apply, Matrix.one_apply]
-    simp only [languageUnitaryOracle, Gate.ofPerm_apply]
-    rw [Finset.sum_eq_single (languageUnitaryPerm A k x)]
-    · rw [hinv x]
-      by_cases hyx : y = x
-      · subst hyx; simp
-      · simp [hyx]
-    · intro z _ hz
-      simp [hz]
-    · intro hm; exact absurd (mem_univ _) hm
-  exact inv_eq_of_mul_eq_one_right hmul
+  rw [languageUnitaryOracle_apply, Gate.ofPerm_inv]
+  congr 1
+  cases k with
+  | zero => rfl
+  | succ k' =>
+    cases k' with
+    | zero => rfl
+    | succ a => rfl
 
 private def translateOracleInstructions (a b : ℕ) (codes : OracleCircuit) :
     UnitaryOracleCircuit :=
@@ -1211,101 +1517,94 @@ private theorem translateOracleInstructions_eval {a b m : ℕ} (A : Set (List Bo
         rw [hid]
         exact ih ψ
 
-private def UniformUnitaryOracleVerifierFamily.ofOracleCircuitFamily
-    (F : UniformOracleCircuitFamily) : UniformUnitaryOracleVerifierFamily where
-  description ℓ :=
-    { width := (F.description 0 ℓ).width
-      witnessLength := 0
-      instructions :=
-        (shiftInputRightCodes ℓ).map (fun g => .gate (false, g)) ++
-          translateOracleInstructions (F.description 0 ℓ).queryWidth
-            (F.description 0 ℓ).responseWidth (F.description 0 ℓ).instructions }
-  computableInPolyTime_description := by
-    open scoped OracleInputSize OracleCircuitDescription UnitaryOracleCircuitDescription in
-    have hd := F.computableInPolyTime_description
-    have hin : ComputableInPolyTime (fun ℓ : ℕ => OracleInputSize.mk 0 ℓ)
-        encUnary encOracleInputSize := by fun_prop
-    have hD : ComputableInPolyTime (fun ℓ => F.description 0 ℓ)
-        encUnary encOracleCircuitDescription := hd.comp hin
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by
-      fun_prop
-    have hopt : ComputableInPolyTime
-        (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
-        encOracleGateCode (encOption encPhaseGateCode) :=
-      ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
-    have hstep : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × OracleGateCode =>
-          (match p.2 with | .gate c => some c | .query => none).elim
-            (if 0 < p.1.1 ∧ 0 < p.1.2 then
-              [UnitaryOracleGateCode.query ⟨false, none, List.range (p.1.1 + 1)⟩]
-            else [])
-            (fun c => [UnitaryOracleGateCode.gate c]))
-        (encProd (encProd encUnary encUnary) encOracleGateCode)
-        (encList encUnitaryOracleGateCode) := by
-      have hc1 : ComputableInPolyTime (fun p : (ℕ × ℕ) × OracleGateCode => decide (0 < p.1.1))
-          (encProd (encProd encUnary encUnary) encOracleGateCode) encBool :=
-        ComputableInPolyTime.unary_lt.comp ((ComputableInPolyTime.const 0).prod (by fun_prop))
-      have hc2 : ComputableInPolyTime (fun p : (ℕ × ℕ) × OracleGateCode => decide (0 < p.1.2))
-          (encProd (encProd encUnary encUnary) encOracleGateCode) encBool :=
-        ComputableInPolyTime.unary_lt.comp ((ComputableInPolyTime.const 0).prod (by fun_prop))
-      have hcond : ComputableInPolyTime
-          (fun p : (ℕ × ℕ) × OracleGateCode => decide (0 < p.1.1 ∧ 0 < p.1.2))
-          (encProd (encProd encUnary encUnary) encOracleGateCode) encBool :=
-        (hc1.ite hc2 (.const false)).of_enc_eq fun p => congrArg encBool (by
-          by_cases h1 : 0 < p.1.1 <;> by_cases h2 : 0 < p.1.2 <;> simp [h1, h2])
-      have hqcode : ComputableInPolyTime
-          (fun p : (ℕ × ℕ) × OracleGateCode =>
-            [UnitaryOracleGateCode.query ⟨false, none, List.range (p.1.1 + 1)⟩])
-          (encProd (encProd encUnary encUnary) encOracleGateCode)
-          (encList encUnitaryOracleGateCode) := by
-        open scoped UnitaryOracleQueryCode in
-        fun_prop
-      exact ComputableInPolyTime.optionElimWithInput
-        (hopt.comp (ComputableInPolyTime.snd _ _))
-        (ComputableInPolyTime.ite_decide hcond hqcode (.const []))
-        (by fun_prop)
-    have htrans : ComputableInPolyTime
-        (fun ℓ => translateOracleInstructions (F.description 0 ℓ).queryWidth
-          (F.description 0 ℓ).responseWidth (F.description 0 ℓ).instructions)
-        encUnary (encList encUnitaryOracleGateCode) := by
-      have hfm : ComputableInPolyTime
-          (fun ℓ => (F.description 0 ℓ).instructions.flatMap fun g =>
-            (match g with | .gate c => some c | .query => none).elim
-              (if 0 < (F.description 0 ℓ).queryWidth ∧ 0 < (F.description 0 ℓ).responseWidth then
-                [UnitaryOracleGateCode.query ⟨false, none,
-                  List.range ((F.description 0 ℓ).queryWidth + 1)⟩]
-              else [])
-              (fun c => [UnitaryOracleGateCode.gate c]))
-          encUnary (encList encUnitaryOracleGateCode) :=
-        ComputableInPolyTime.flatMapWith
-          (f := fun p : (ℕ × ℕ) × OracleGateCode =>
-            (match p.2 with | .gate c => some c | .query => none).elim
-              (if 0 < p.1.1 ∧ 0 < p.1.2 then
-                [UnitaryOracleGateCode.query ⟨false, none, List.range (p.1.1 + 1)⟩]
-              else [])
-              (fun c => [UnitaryOracleGateCode.gate c]))
-          (par := fun ℓ => ((F.description 0 ℓ).queryWidth, (F.description 0 ℓ).responseWidth))
-          (list := fun ℓ => (F.description 0 ℓ).instructions)
-          hstep (by fun_prop) (by fun_prop)
-      exact hfm.of_enc_eq fun ℓ => congrArg (encList encUnitaryOracleGateCode) (by
-        unfold translateOracleInstructions
-        congr 1
-        funext g
-        cases g <;> rfl)
+private abbrev translateOracleStep (p : (ℕ × ℕ) × OracleGateCode) :
+    List UnitaryOracleGateCode :=
+  (match p.2 with | .gate c => some c | .query => none).elim
+    (if 0 < p.1.1 ∧ 0 < p.1.2 then
+      [UnitaryOracleGateCode.query ⟨false, none, List.range (p.1.1 + 1)⟩]
+    else [])
+    (fun c => [UnitaryOracleGateCode.gate c])
+
+private abbrev ofOracleCircuitFamilyDesc (F : UniformOracleCircuitFamily) (ℓ : ℕ) :
+    UnitaryOracleCircuitDescription :=
+  { width := (F.description 0 ℓ).width
+    witnessLength := 0
+    instructions :=
+      (shiftInputRightCodes ℓ).map (fun g => .gate (false, g)) ++
+        translateOracleInstructions (F.description 0 ℓ).queryWidth
+          (F.description 0 ℓ).responseWidth (F.description 0 ℓ).instructions }
+
+private theorem computableInPolyTime_translateOracleStep :
+    ComputableInPolyTime translateOracleStep
+      (encProd (encProd encUnary encUnary) encOracleGateCode)
+      (encList encUnitaryOracleGateCode) := by
+  have hopt : ComputableInPolyTime
+      (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
+      encOracleGateCode (encOption encPhaseGateCode) :=
+    ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
+  have hc1 : ComputableInPolyTime (fun p : (ℕ × ℕ) × OracleGateCode => decide (0 < p.1.1))
+      (encProd (encProd encUnary encUnary) encOracleGateCode) encBool := by polytime
+  have hc2 : ComputableInPolyTime (fun p : (ℕ × ℕ) × OracleGateCode => decide (0 < p.1.2))
+      (encProd (encProd encUnary encUnary) encOracleGateCode) encBool := by polytime
+  have hcond : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × OracleGateCode => decide (0 < p.1.1 ∧ 0 < p.1.2))
+      (encProd (encProd encUnary encUnary) encOracleGateCode) encBool :=
+    (hc1.ite hc2 (.const false)).of_enc_eq fun p => congrArg encBool (by
+      by_cases h1 : 0 < p.1.1 <;> by_cases h2 : 0 < p.1.2 <;> simp [h1, h2])
+  have hqcode : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × OracleGateCode =>
+        [UnitaryOracleGateCode.query ⟨false, none, List.range (p.1.1 + 1)⟩])
+      (encProd (encProd encUnary encUnary) encOracleGateCode)
+      (encList encUnitaryOracleGateCode) := by
+    open scoped UnitaryOracleQueryCode in
     fun_prop
-  wellFormed ℓ := by
-    have hwf := F.wellFormed 0 ℓ
-    have hle : ℓ + 1 ≤ (F.description 0 ℓ).width := by
-      have h := hwf.input_le
-      change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤ (F.description 0 ℓ).width at h
-      omega
-    refine ⟨F.width_zero_pos ℓ, by dsimp only; omega, fun g hg => ?_⟩
-    dsimp only at hg ⊢
+  exact ComputableInPolyTime.optionElimWithInput
+    (hopt.comp (by polytime))
+    (ComputableInPolyTime.ite_decide hcond hqcode (.const []))
+    (by fun_prop)
+
+private theorem ofOracleCircuitFamily_computableInPolyTime (F : UniformOracleCircuitFamily) :
+    ComputableInPolyTime (ofOracleCircuitFamilyDesc F) encUnary
+      encUnitaryOracleCircuitDescription := by
+  open scoped OracleInputSize OracleCircuitDescription UnitaryOracleCircuitDescription in
+  have hd := F.computableInPolyTime_description
+  have hin : ComputableInPolyTime (fun ℓ : ℕ => OracleInputSize.mk 0 ℓ)
+      encUnary encOracleInputSize := by fun_prop
+  have hD : ComputableInPolyTime (fun ℓ => F.description 0 ℓ)
+      encUnary encOracleCircuitDescription := hd.comp hin
+  have hgate := UniformUnitaryOracleVerifierFamily.computableInPolyTime_unphasedGate
+  have htrans : ComputableInPolyTime
+      (fun ℓ => translateOracleInstructions (F.description 0 ℓ).queryWidth
+        (F.description 0 ℓ).responseWidth (F.description 0 ℓ).instructions)
+      encUnary (encList encUnitaryOracleGateCode) := by
+    have hfm : ComputableInPolyTime
+        (fun ℓ => (F.description 0 ℓ).instructions.flatMap fun g =>
+          translateOracleStep
+            (((F.description 0 ℓ).queryWidth, (F.description 0 ℓ).responseWidth), g))
+        encUnary (encList encUnitaryOracleGateCode) :=
+      ComputableInPolyTime.flatMapWith
+        (f := translateOracleStep)
+        (par := fun ℓ => ((F.description 0 ℓ).queryWidth, (F.description 0 ℓ).responseWidth))
+        (list := fun ℓ => (F.description 0 ℓ).instructions)
+        computableInPolyTime_translateOracleStep (by fun_prop) (by fun_prop)
+    exact hfm.of_enc_eq fun ℓ => congrArg (encList encUnitaryOracleGateCode) (by
+      unfold translateOracleInstructions
+      congr 1
+      funext g
+      cases g <;> rfl)
+  fun_prop
+
+private theorem ofOracleCircuitFamily_wellFormed (F : UniformOracleCircuitFamily) (ℓ : ℕ) :
+    (ofOracleCircuitFamilyDesc F ℓ).WellFormed ℓ := by
+  have hwf := F.wellFormed 0 ℓ
+  have hle : ℓ + 1 ≤ (F.description 0 ℓ).width := by
+    have h := hwf.input_le
+    change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤ (F.description 0 ℓ).width at h
+    omega
+  refine ⟨F.width_zero_pos ℓ, ?_, fun g hg => ?_⟩
+  · dsimp only [ofOracleCircuitFamilyDesc]
+    omega
+  · dsimp only [ofOracleCircuitFamilyDesc] at hg ⊢
     rcases List.mem_append.mp hg with hg | hg
     · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
       exact (isClassical_shiftInputRightCodes hle gc hgc).2
@@ -1324,6 +1623,12 @@ private def UniformUnitaryOracleVerifierFamily.ofOracleCircuitFamily
           have hq := hwf.query_le
           omega
         · simp at hmem
+
+private def UniformUnitaryOracleVerifierFamily.ofOracleCircuitFamily
+    (F : UniformOracleCircuitFamily) : UniformUnitaryOracleVerifierFamily where
+  description := ofOracleCircuitFamilyDesc F
+  computableInPolyTime_description := ofOracleCircuitFamily_computableInPolyTime F
+  wellFormed := ofOracleCircuitFamily_wellFormed F
 
 private theorem UniformUnitaryOracleVerifierFamily.witnessLength_ofOracleCircuitFamily
     (F : UniformOracleCircuitFamily) (ℓ : ℕ) :
@@ -1483,5 +1788,24 @@ theorem BQPWithOracle_subset_BQPWithUnitaryOracle (A : Set (List Bool)) (enc : �
     fun ℓ => UniformUnitaryOracleVerifierFamily.witnessLength_ofOracleCircuitFamily F ℓ,
     fun a => ?_⟩
   simpa only [UniformUnitaryOracleVerifierFamily.acceptProb_ofOracleCircuitFamily] using hF a
+
+/-- **Diagonalization limit stability**: if a sequence of arity-indexed oracle families `oracle`
+with strictly increasing freeze bounds `bound` preserves every arity `r ≤ bound m` across step
+`m → m + 1`, then the diagonal limit `fun r => oracle (r + 1) r` agrees with `oracle k` on every
+arity `r ≤ bound k`. -/
+theorem diagOracle_eq_of_stable {α : ℕ → Type*} (oracle : ℕ → (r : ℕ) → α r) (bound : ℕ → ℕ)
+    (hmono : ∀ m, bound m < bound (m + 1))
+    (hstep : ∀ m r, r ≤ bound m → oracle (m + 1) r = oracle m r)
+    (k r : ℕ) (hr : r ≤ bound k) :
+    oracle (r + 1) r = oracle k r := by
+  have hsm : StrictMono bound := strictMono_nat_of_lt_succ hmono
+  have hstable : ∀ {i j : ℕ}, i ≤ j → r ≤ bound i → oracle j r = oracle i r := by
+    intro i j hij hri
+    induction j, hij using Nat.le_induction with
+    | base => rfl
+    | succ m him ih => exact (hstep m r (hri.trans (hsm.monotone him))).trans ih
+  by_cases hk : k ≤ r + 1
+  · exact hstable hk hr
+  · exact (hstable (by omega) ((Nat.le_succ r).trans (hsm.id_le (r + 1)))).symm
 
 end Cslib.Complexity

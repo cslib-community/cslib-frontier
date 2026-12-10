@@ -14,8 +14,10 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
@@ -261,7 +263,7 @@ variable [DecidableEq C]
 
 /-- Simulated multi-instance ZK oracle returning `none` when `validStatement = false` and running
 `sys.simulate` on the statement alone otherwise. -/
-def simProofOracle
+@[expose] def simProofOracle
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
     (sys : ProverSystem CommitKey PK C Context Nullifier O Sig Proof) (ck : CommitKey)
@@ -427,7 +429,7 @@ inductive SimContinuation
   | done (res : Bool)
 
 /-- Output of running the simulator hybrid until pause slot `pauseSlot`. -/
-private structure PauseResult
+structure PauseResult
     (PK Context C Nullifier Proof State : Type) (preRounds challengeSpends : ℕ) where
   /-- Real note message submitted as left hiding challenge. -/
   msgReal : CommitMsg Nullifier Context
@@ -847,12 +849,9 @@ theorem balancePartitionInit_unguarded_advantage_eq_one
       1 0 ⟨by dsimp; omega, by dsimp; omega⟩ (by intro h; cases h) rfl (by dsimp; omega)
       (by dsimp; omega) (hmksig _)).trans ?_
     simp only [PMF.bind_const]
-  have htrue :
-      unguardedUnlinkabilityExperiment Com nfGen tag S bound sys adv true = PMF.pure false :=
-    eval_balancePartitionInit_abort Com nfGen tag S bound sys hbound pk ctx mkSig hmksig
-      false true trivial
-  rw [hfalse, htrue]
-  exact NNReal.eq_iff.mpr (by simp [Game.coe_succProbability])
+  rw [hfalse, unguardedUnlinkabilityExperiment, eval_balancePartitionInit_abort Com nfGen tag S
+    bound sys hbound pk ctx mkSig hmksig false true trivial,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- With the cross-branch non-abort guard enabled, `balancePartitionInitAdversary` aborts
 identically in both worlds and achieves unlinkability advantage `0`. -/
@@ -1101,21 +1100,19 @@ private lemma challengeLoopOracle_isQueryBounded
     simp only [challengeLoopOracle]
     exact ProbOracleComp.IsQueryBounded.sample _
   | succ rem' ih =>
-    have hcost : rem' + 1 = 0 + (0 + (0 + (1 + (0 + rem')))) := by omega
     simp only [challengeLoopOracle]
-    conv_rhs => rw [hcost]
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+    refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
     split_ifs
-    · exact OracleComp.IsCostBounded.pure _ _
-    · refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-          (ProbOracleComp.IsQueryBounded.query _).bind fun pi? => ?_
+    · exact .pure _ _
+    · refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          ProbOracleComp.isCostBounded_query_bind fun pi? => ?_
       cases pi? with
-      | none => exact OracleComp.IsCostBounded.pure _ _
+      | none => exact .pure _ _
       | some pi =>
-        refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+        refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
         split_ifs
-        · exact OracleComp.IsCostBounded.pure _ _
+        · exact .pure _ _
         · exact ih (by omega) _ _ _ _
 
 /-- Query bound for `preLoopOracle`: at most `rem + challengeSpends` queries. -/
@@ -1139,22 +1136,19 @@ private lemma preLoopOracle_isQueryBounded
       exact challengeLoopOracle_isQueryBounded Com nfGen tag S bound adv ck pk ctx guardBoth
         challengeSpends (le_refl _) _ _ _ _
   | succ rem' ih =>
-    have hcost : rem' + 1 + challengeSpends =
-        0 + (0 + (0 + (1 + (0 + (rem' + challengeSpends))))) := by omega
-    simp only [preLoopOracle]
-    conv_rhs => rw [hcost]
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+    simp only [preLoopOracle, Nat.succ_add]
+    refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
     split_ifs <;> first
-      | exact OracleComp.IsCostBounded.pure _ _
-      | (refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-           (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-             (ProbOracleComp.IsQueryBounded.query _).bind fun pi? => ?_
+      | exact .pure _ _
+      | (refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+           ProbOracleComp.isCostBounded_sample_bind fun _ =>
+             ProbOracleComp.isCostBounded_query_bind fun pi? => ?_
          cases pi? with
-         | none => exact OracleComp.IsCostBounded.pure _ _
+         | none => exact .pure _ _
          | some pi =>
-           refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+           refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
            split_ifs <;> first
-             | exact OracleComp.IsCostBounded.pure _ _
+             | exact .pure _ _
              | exact ih (by omega) _ _ _)
 
 private lemma issueStep_isQueryBounded
@@ -1171,14 +1165,12 @@ private lemma issueStep_isQueryBounded
       k nf r pi? :
         ProbOracleComp (ProofSpec PK C Context Nullifier O Sig Proof) Bool)).IsQueryBounded
       (1 + n) := by
-  conv_rhs => rw [← Nat.zero_add (1 + n)]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun nf => ?_
-  conv_rhs => rw [← Nat.zero_add (1 + n)]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun r => ?_
-  refine (ProbOracleComp.IsQueryBounded.query _).bind fun pi? => ?_
-  cases pi? with
-  | none => exact hkNone nf r
-  | some pi => exact hkSome nf r pi
+  rw [Nat.add_comm]
+  exact ProbOracleComp.isCostBounded_sample_bind fun nf =>
+    ProbOracleComp.isCostBounded_sample_bind fun r =>
+      ProbOracleComp.isCostBounded_query_bind fun
+        | none => hkNone nf r
+        | some pi => hkSome nf r pi
 
 /-- `zkDistinguisher` makes at most `2 + preRounds + challengeSpends` calls to `ProofOracle`. -/
 theorem zkDistinguisher_isQueryBounded
@@ -1191,20 +1183,18 @@ theorem zkDistinguisher_isQueryBounded
     ProbOracleComp.IsQueryBounded (zkDistinguisher Com nfGen tag S bound adv ck)
       (2 + preRounds + challengeSpends) := by
   simp only [zkDistinguisher, unlinkOracleProgram]
-  refine (?_ : ProbOracleComp.IsQueryBounded _
-    (0 + ((0 + (1 + (1 + (0 + (preRounds + challengeSpends))))) + 0))).mono (by omega)
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-    ((ProbOracleComp.IsQueryBounded.sample _).bind fun initOut => ?_).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0
+  rw [show 2 + preRounds + challengeSpends = 1 + (1 + (preRounds + challengeSpends)) by omega]
+  refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+    (ProbOracleComp.isCostBounded_sample_bind fun initOut => ?_).bind_pure
   split_ifs
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+  · exact .pure _ _
   · refine issueStep_isQueryBounded nfGen Com.openSample _ _
-      (fun _ _ => (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)) fun _ _ _ => ?_
-    refine issueStep_isQueryBounded nfGen Com.openSample _ _
-      (fun _ _ => (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)) fun _ _ _ => ?_
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => ?_
+      (fun _ _ => .pure _ _) fun _ _ _ =>
+      issueStep_isQueryBounded nfGen Com.openSample _ _
+        (fun _ _ => .pure _ _) fun _ _ _ =>
+        ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
     split_ifs
-    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+    · exact .pure _ _
     · exact preLoopOracle_isQueryBounded Com nfGen tag S bound adv ck _ _ true _
         _ (le_refl _) _ _ _
 
@@ -1217,7 +1207,7 @@ section UnlinkabilityReductionContinuation
 variable {CommitKey PK C Context Nullifier O Sig Target SK Proof State : Type}
 
 /-- Environment bundling fixed protocol parameters across simulator hybrid loops. -/
-private structure SimEnv
+structure SimEnv
     (CommitKey PK C Context Nullifier O Sig Target SK Proof : Type) where
   /-- Deterministic-evaluation opening commitment scheme. -/
   Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O
@@ -1238,7 +1228,7 @@ private structure SimEnv
 
 /-- Challenge-spend simulator loop parameterized by commitment hybrid cutoff `hop` (`idx < hop`
 uses `dummy`, `hop ≤ idx` uses the real note message). -/
-private def challengeLoopSim {preRounds challengeSpends : ℕ}
+@[expose] def challengeLoopSim {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1275,7 +1265,7 @@ private def challengeLoopSim {preRounds challengeSpends : ℕ}
             noteNext balOtherNext resp.refund resp.st
 
 /-- Pre-challenge simulator loop parameterized by commitment hybrid cutoff `hop`. -/
-private def preLoopSim {preRounds challengeSpends : ℕ}
+@[expose] def preLoopSim {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1627,7 +1617,7 @@ private lemma unlinkOracleProgram_sim_eq [DecidableEq C] {preRounds challengeSpe
         ⟨rfl, ht0ub, Nat.zero_lt_of_lt ht0ub, hs0⟩ ⟨rfl, ht1ub, Nat.zero_lt_of_lt ht1ub, hs1⟩
 
 /-- Challenge pause step: stops right before commitment slot `idx` equals `pauseSlot`. -/
-private def challengeLoopPause {preRounds challengeSpends : ℕ}
+@[expose] def challengeLoopPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1672,7 +1662,7 @@ private def challengeLoopPause {preRounds challengeSpends : ℕ}
               noteNext (balOther + refOther - choice.debit) resp.refund resp.st
 
 /-- Pre-challenge pause step: stops right before commitment slot `idx` equals `pauseSlot`. -/
-private def preLoopPause {preRounds challengeSpends : ℕ}
+@[expose] def preLoopPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1721,7 +1711,7 @@ private def preLoopPause {preRounds challengeSpends : ℕ}
             preLoopPause env adv pk ctx b pauseSlot rem' (by omega) note0' note1' resp.st
 
 /-- Full hybrid prefix up to pause slot `pauseSlot`. -/
-private def runPause {preRounds challengeSpends : ℕ}
+@[expose] def runPause {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -1758,7 +1748,7 @@ private def runPause {preRounds challengeSpends : ℕ}
             ⟨nf0, initOut.t0, 0⟩ ⟨nf1, initOut.t1, 0⟩ issResp.st
 
 /-- Resume simulator hybrid after receiving challenge commitment `cStar` at slot `pauseSlot`. -/
-private def resumeAfterCom {preRounds challengeSpends : ℕ}
+@[expose] def resumeAfterCom {preRounds challengeSpends : ℕ}
     (env : SimEnv CommitKey PK C Context Nullifier O Sig Target SK Proof)
     (adv : UnlinkAdversary CommitKey PK Context C Nullifier Proof Sig State
       preRounds challengeSpends)
@@ -2068,7 +2058,7 @@ in `UnlinkabilityPolyTime`): samples `dummyNf ← nfGen`, uniform challenge bit 
 random commitment hybrid slot `hop ← Fin (2 + preRounds + challengeSpends)`, runs the simulator
 up to `hop`, submits `(msgReal, msgDummy)` to `Com.toScheme`, and tests whether the resumed
 adversary guesses `b`. -/
-noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
+@[expose] noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)

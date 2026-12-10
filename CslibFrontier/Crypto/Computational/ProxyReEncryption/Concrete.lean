@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption
 public import CslibFrontier.Crypto.Game.Experiment
 import CslibFrontier.Crypto.Computational.UnitSampling
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Concrete single-ciphertext hiding bound for `BBS` proxy re-encryption
@@ -151,15 +152,8 @@ theorem advantage_bbsSingleMsgExperiment_le_ddh {q : ℕ} [NeZero q] {G : Type}
           ((PMF.uniformOfFintype (ZMod q)).bind (unifBody m₁)) =
         ddhAdvantage q g (ddhToBbsSingleMsg m₁ D) := by
     rw [Game.advantage_comm, ← hunif m₁]; rfl
-  have hhalf0 := (Game.advantage_triangle _ _ _).trans (add_le_add hu0 hd0.le)
-  have hhalf1 :
-      Game.advantage (ProbComp.eval (ddhRandomExperiment q g (ddhToBbsSingleMsg m₀ D)))
-          (ProbComp.eval (bbsSingleMsgExperiment q g m₀ m₁ true D)) ≤
-        ddhAdvantage q g (ddhToBbsSingleMsg m₁ D) + ((q - q.totient : ℕ) : ℝ≥0) / q := by
-    rw [ddhRandomExperiment_ddhToBbsSingleMsg_eq hg m₀ m₁ D]
-    exact (Game.advantage_triangle _ _ _).trans (add_le_add hd1.le hu1)
-  have hfull := (Game.advantage_triangle _ _ _).trans (add_le_add hhalf0 hhalf1)
-  simpa only [Experiment.advantage, two_mul, add_assoc, add_left_comm, add_comm] using hfull
+  rw [ddhRandomExperiment_ddhToBbsSingleMsg_eq hg m₀ m₁ D] at hd0
+  game_trans using [hu0, hd0.le, hd1.le, hu1]
 
 end BBSConcrete
 

@@ -17,8 +17,8 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
@@ -266,9 +266,7 @@ private theorem specialSoundOn (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ} {n
       (wordExtract F (k n)) := by
   rintro ⟨x, d, u⟩ hkey t c z c' z' hc hz hz'
   have hd : d ∈ (setup n).support := by
-    simp only [wordKeyGen, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-      Prod.mk.injEq, Sigma.mk.injEq] at hkey
-    obtain ⟨_, hd', -, -, -, rfl, -⟩ := hkey
+    supp_cases hkey [wordKeyGen, Sigma.mk.injEq] with ⟨_, hd', _, -, rfl, -⟩
     exact hd'
   simp only [SigmaProtocol.Accepts, wordProtocol, decide_eq_true_eq] at hz hz'
   have hcne : (ofBits (List.ofFn c) : ZMod (F.order d)) ≠ ofBits (List.ofFn c') :=
@@ -320,15 +318,7 @@ theorem isPPTOn_rewind {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary e
     {A : F.SchnorrImpersonator} (hA : A.IsPPT) :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => A.rewind k input.1 input.2) := by
-  unfold SchnorrImpersonator.rewind
-  refine hA.1.bind_with ((ComputableInPolyTime.sampleList (by fun_prop)).bind_with
-    ((ComputableInPolyTime.sampleList (by fun_prop)).bind_with ?_))
-  refine (hA.2.preprocess
-    (prepare := fun p : (((ℕ × F.Desc × List Bool) × List Bool × List Bool) × List Bool) ×
-      List Bool => (p.1.1.1.1, (p.1.1.2.2, p.1.2))) (by fun_prop)).bind_with ?_
-  refine (hA.2.preprocess
-    (prepare := fun p : ((((ℕ × F.Desc × List Bool) × List Bool × List Bool) × List Bool) ×
-      List Bool) × List Bool => (p.1.1.1.1.1, (p.1.1.1.2.2, p.1.2))) (by fun_prop)).bind_with ?_
-  exact ComputableInPolyTime.isPPTOn (by fun_prop)
+  have ⟨_, _⟩ := hA
+  realize_ppt [SchnorrImpersonator.rewind]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

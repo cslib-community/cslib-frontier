@@ -71,12 +71,12 @@ variable {ι Ω : Type*}
 `⟨f, p⟩` dominant-strategy incentive compatible on the valuation domains `V`. -/
 @[expose] def IsImplementableOn [DecidableEq ι] (f : (ι → Ω → ℝ) → Ω)
     (V : ι → Set (Ω → ℝ)) : Prop :=
-  ∃ p : (ι → Ω → ℝ) → ι → ℝ, (⟨f, p⟩ : Mechanism ι Ω).IsDSICOn V
+  ∃ p : (ι → Ω → ℝ) → ι → ℝ, IsDSICOn (⟨f, p⟩ : Mechanism ι Ω) V
 
 /-- An outcome rule `f` is **DSIC-implementable** (on the unrestricted domain `ℝ^Ω`) if there is a
 payment rule `p` making `⟨f, p⟩` DSIC. -/
 @[expose] def IsImplementable [DecidableEq ι] (f : (ι → Ω → ℝ) → Ω) : Prop :=
-  ∃ p : (ι → Ω → ℝ) → ι → ℝ, (⟨f, p⟩ : Mechanism ι Ω).IsDSIC
+  ∃ p : (ι → Ω → ℝ) → ι → ℝ, IsDSIC (⟨f, p⟩ : Mechanism ι Ω)
 
 /-- A universally implementable rule is implementable on every domain. -/
 theorem IsImplementable.isImplementableOn [DecidableEq ι] {f : (ι → Ω → ℝ) → Ω}

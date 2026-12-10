@@ -19,15 +19,12 @@ import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Complexity.Classes.Padding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -89,25 +86,11 @@ private theorem computableInPolyTime_wire (l : Tableau.Loc k State) {n T t c : �
     (hn : ComputableInPolyTime n encIn encNat) (hT : ComputableInPolyTime T encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) (hc : ComputableInPolyTime c encIn encNat) :
     ComputableInPolyTime (fun b => Tableau.wire (n b) (T b) (t b) l (c b)) encIn encNat := by
-  have hcols : ComputableInPolyTime (fun b => Tableau.numCols (T b)) encIn encNat :=
-    binary_add' (binary_mul' (const 2) hT) (const 1)
-  have hglob : ComputableInPolyTime (fun b => Tableau.globStart k (T b)) encIn encNat :=
-    binary_mul' hcols (const (Tableau.scanWidth k))
-  have hgf : ComputableInPolyTime (fun b => Tableau.gfStart k State (T b)) encIn encNat :=
-    binary_add' hglob (const (Tableau.globWidth k State))
-  have hcol : ComputableInPolyTime (fun b => Tableau.colStart k State (T b)) encIn encNat :=
-    binary_add' hgf (const (Tableau.gfWidth State))
-  have hblock : ComputableInPolyTime (fun b => Tableau.blockSize k State (T b)) encIn encNat :=
-    binary_add' hcol (binary_mul' hcols (const (Tableau.colWidth k)))
-  have hoff : ComputableInPolyTime (fun b => l.offset (T b) (c b)) encIn encNat := by
-    cases l with
-    | scan l => exact binary_add' (binary_mul' hc (const (Tableau.scanWidth k))) (const l.idx)
-    | glob l => exact binary_add' hglob (const l.idx)
-    | gf f b j => exact binary_add' hgf (const (Tableau.gadgetIdx f.idx b j))
-    | col f b j =>
-      exact binary_add' (binary_add' hcol (binary_mul' hc (const (Tableau.colWidth k))))
-        (const (Tableau.gadgetIdx f.idx b j))
-  exact binary_add' (binary_add' (binary_add' hn (const 2)) (binary_mul' ht hblock)) hoff
+  cases l with
+  | scan _ | glob _ | gf _ _ _ | col _ _ _ =>
+    dsimp only [Tableau.wire, Tableau.Loc.offset]
+    polytime [Tableau.blockSize, Tableau.colStart, Tableau.gfStart,
+      Tableau.globStart, Tableau.numCols]
 
 omit [DecidableEq State] in
 /-- The wire of a label (`Cslib.Circuits.Boolean.Tableau.wireOf`) is computable in polynomial time
@@ -119,14 +102,8 @@ private theorem computableInPolyTime_wireOf {n T lab : β → ℕ}
     ComputableInPolyTime (fun b => Tableau.wireOf (k := k) (State := State) (n b) (T b) (lab b))
       encIn encNat := by
   classical
-  have hq : ComputableInPolyTime (fun b => lab b / 4) encIn encNat := binary_div' hlab (const 4)
-  have htag : ComputableInPolyTime (fun b => lab b % 4) encIn encNat := binary_mod' hlab (const 4)
-  have hhi : ComputableInPolyTime (fun b => lab b / 4 / 2 ^ Tableau.slotBits k State)
-      encIn encNat := binary_div' hq (const _)
-  have hslot : ComputableInPolyTime (fun b => lab b / 4 % 2 ^ Tableau.slotBits k State)
-      encIn encNat := binary_mod' hq (const _)
   have hcb : ComputableInPolyTime (fun b => 2 ^ Tableau.colBits (T b)) encIn encNat :=
-    binary_two_pow.comp (binary_size.comp (binary_mul' (const 2) hT))
+    binary_two_pow.comp (binary_size.comp (by polytime))
   -- the position with the slot of the label, from the table of the slots
   have hloc : ComputableInPolyTime (fun b => Tableau.Loc.ofSlot (k := k) (State := State)
       (lab b / 4 % 2 ^ Tableau.slotBits k State)) encIn
@@ -134,7 +111,9 @@ private theorem computableInPolyTime_wireOf {n T lab : β → ℕ}
     refine (listGetD_binary (encA := encFinite (Option (Tableau.Loc k State)))
       (encL := encList (encFinite (Option (Tableau.Loc k State)))) none
       (const ((List.range (2 ^ Tableau.slotBits k State)).map
-        (Tableau.Loc.ofSlot (k := k) (State := State)))) hslot).of_enc_eq
+        (Tableau.Loc.ofSlot (k := k) (State := State))))
+      (by polytime : ComputableInPolyTime (fun b => lab b / 4 % 2 ^ Tableau.slotBits k State)
+        encIn encNat)).of_enc_eq
       fun b => congrArg _ ?_
     rw [List.getD_eq_getElem _ _ (by simpa using Nat.mod_lt _ (Nat.two_pow_pos _)),
       List.getElem_map, List.getElem_range]
@@ -145,11 +124,12 @@ private theorem computableInPolyTime_wireOf {n T lab : β → ℕ}
         (lab b / 4 / 2 ^ Tableau.slotBits k State % 2 ^ Tableau.colBits (T b))) hloc fun o => by
     cases o with
     | none => exact hn
-    | some l => exact computableInPolyTime_wire l hn hT (binary_div' hhi hcb) (binary_mod' hhi hcb)
-  refine (ComputableInPolyTime.ite (htag.decide_eq' (const 0)) (binary_add' hn hq)
-    (ComputableInPolyTime.ite (htag.decide_eq' (const 1)) hq hwire)).of_enc_eq
-      fun b => congrArg _ ?_
-  simp only [Tableau.wireOf, decide_eq_true_eq]
+    | some l => exact computableInPolyTime_wire l hn hT (by polytime) (by polytime)
+  refine (ite_decide (condition := fun b => lab b % 4 = 0) (yes := fun b => n b + lab b / 4)
+      (by polytime) (by polytime)
+    (ite_decide (condition := fun b => lab b % 4 = 1) (yes := fun b => lab b / 4)
+      (by polytime) (by polytime) hwire)).of_enc_eq fun b => congrArg _ ?_
+  simp only [Tableau.wireOf]
   split_ifs <;> try rfl
   cases Tableau.Loc.ofSlot (k := k) (State := State) (lab b / 4 % 2 ^ Tableau.slotBits k State) <;>
     rfl
@@ -163,23 +143,20 @@ private theorem setOf_val_wireOf_mem_P (tm : MultiTapeTM k Bool State) (C d : �
       (Tableau.wireOf (k := k) (State := State) p.1.length
         (CircuitValue.timeBound C d p.1.length) (ofBits p.2)) = true} ∈
       P (encProd encBits encBits) := by
-  have hlen : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.length)
-      (encProd encBits encBits) encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.length)
-      (encProd encBits encBits) encNat := unary_to_binary.comp hlen
-  have hT : ComputableInPolyTime
-      (fun p : List Bool × List Bool => CircuitValue.timeBound C d p.1.length)
-      (encProd encBits encBits) encNat :=
-    binary_add' (binary_add' (binary_mul' (const C) (binary_pow' (binary_add' hn (const 1))
-      (const d))) hn) (const 1)
-  have hwire := computableInPolyTime_wireOf (k := k) (State := State) hn hT
-    (ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd encBits encBits))
+  have hwire := computableInPolyTime_wireOf (k := k) (State := State)
+    (encIn := encProd encBits encBits)
+    (n := fun p : List Bool × List Bool => p.1.length)
+    (T := fun p : List Bool × List Bool => CircuitValue.timeBound C d p.1.length)
+    (lab := fun p : List Bool × List Bool => ofBits p.2)
+    (by polytime) (by polytime [CircuitValue.timeBound]) (by polytime)
   -- the gate list of the tableau on inputs of length `|y|`
   have hgates : ComputableInPolyTime (fun p : List Bool × List Bool =>
       Tableau.gates tm p.1.length (CircuitValue.timeBound C d p.1.length))
       (encProd encBits encBits) (encList encGate) :=
-    ((CircuitValue.computableInPolyTime_tableauCode tm C d).comp hlen).fst'.of_enc_eq fun p =>
-      congrArg (encList encGate) (congrArg Prod.fst (Tableau.code_circuit tm p.1.length _)).symm
+    ((CircuitValue.computableInPolyTime_tableauCode tm C d).comp
+      (g := fun p : List Bool × List Bool => p.1.length) (by polytime)).fst'.of_enc_eq fun p =>
+        congrArg (encList encGate)
+          (congrArg Prod.fst (Tableau.code_circuit tm p.1.length _)).symm
   exact ⟨_, computableInPolyTime_evalOutput (ComputableInPolyTime.fst encBits encBits) hgates
     hwire, fun _ => Iff.rfl⟩
 

@@ -32,6 +32,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.QueriedProduct
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] offsetBase groupedBase originalBase codeBase scratchBase outputBase
+  stampBase memoryEnd
+
 /-- One charged native tile, with the actual query set and a reusable timestamp directory.
 The final memory witness contains every reported pruned value and is the same state whose
 epoch is passed to the next tile. Its answers are the original signed matrix product. -/
@@ -92,13 +95,11 @@ public theorem exec_tileStep {w L m N A t E : ℕ} (hw : 0 < w) (hm : m ≤ L)
   have hlow : BandPreparation.memoryEnd L m N ≤ snapshotBase L m N qs.length ∧
       snapshotBase L m N qs.length ≤ offsetBase L m N qs.length ∧
       offsetBase L m N qs.length ≤ groupedBase L m N qs.length :=
-    ⟨(producers_le_snapshot L m N qs.length).1, by unfold offsetBase; omega,
-      by unfold groupedBase originalBase codeBase; omega⟩
+    ⟨(producers_le_snapshot L m N qs.length).1, by wram_omega, by wram_omega⟩
   have hout : groupedBase L m N qs.length + qs.length = outputBase L m N qs.length := rfl
   have hqueries : codeBase L m N qs.length + qs.length ≤ groupedBase L m N qs.length := by
-    unfold groupedBase originalBase; omega
-  have hfree : outputBase L m N qs.length ≤ scratchBase L m N qs.length := by
-    unfold scratchBase; omega
+    wram_omega
+  have hfree : outputBase L m N qs.length ≤ scratchBase L m N qs.length := by wram_omega
   have hbefore : BandPreparation.memoryEnd L m N ≤ scratchBase L m N qs.length := by omega
   have habsL (τ : Leaf L) : |encodingL (bandArrayL (MaskTable.layout hm) X β) τ| ≤
       ((7 ^ L * A : ℕ) : ℤ) := by
@@ -113,10 +114,7 @@ public theorem exec_tileStep {w L m N A t E : ℕ} (hw : 0 < w) (hm : m ≤ L)
     (show codeBase L m N qs.length + a ≤ codeBase L m N qs.length + qs.length by omega)
     (show groupedBase L m N qs.length + a ≤ outputBase L m N qs.length by omega)
     (show b - a ≤ qs.length by omega) hEbound
-  have hnext : Fits (w + 2) (t + 1) := allocated_fits hfit (by
-    unfold memoryEnd stampBase scratchBase outputBase groupedBase originalBase codeBase offsetBase
-    have h10 := Nat.zero_le (10 ^ L)
-    omega)
+  have hnext : Fits (w + 2) (t + 1) := allocated_fits hfit (by wram_omega [Nat.zero_le (10 ^ L)])
   refine WP.exists_execWithin ?_
   unfold tileStep
   wram_call (exec_tileArguments x hp hx ht (rfl : x.mem (offsetBase L m N qs.length + t) = a)
@@ -149,8 +147,7 @@ public theorem exec_tileStep {w L m N A t E : ℕ} (hw : 0 < w) (hm : m ≤ L)
     rw [kf p (by omega) (by simpa only [memoryEnd, stampBase] using hf), arm]
   refine ⟨?_, by regs_frame, by wram_simp, by wram_simp; exact kel, by wram_simp; exact keu,
     ?_, ?_, ?_, ?_, frame⟩
-  · dsimp only [β, γ, B, a, b]
-    omega
+  · wram_omega
   · exact hg.reframe (fun p hp hbefore => frame p (by omega) (by omega))
   · exact he.reframe (fun p hp => frame p (by omega) (by omega))
   · intro j hj

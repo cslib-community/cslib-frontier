@@ -17,6 +17,9 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -26,7 +29,6 @@ import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Order.IntermediateValue
@@ -334,9 +336,7 @@ theorem not_exists_isGFPEquilibrium_noOverbid [Fintype ι] [DecidableEq ι]
               exact (hby_gt.trans_le (hσ.unassigned_le t y hyr)).trans_le (hnoOver (σ t))
           have hynot : y ∉ Finset.univ.map σ := fun hmem =>
             let ⟨t, _, ht⟩ := Finset.mem_map.1 hmem; hyr ⟨t, ht⟩
-          have hcard_gt := Finset.card_le_card hsub_v
-          rw [Finset.card_insert_of_notMem hynot, Finset.card_map, Finset.card_fin] at hcard_gt
-          omega
+          clear hhi hy hne_r; finset_card
       simpa only [Finset.card_map, Fin.card_Iio] using Finset.card_le_card hsub
     obtain ⟨s, hsr, hs⟩ := exists_slot_le_of_card_gt_le (halloc b' hb'_nn) hcard_le
     have hdev := heq.noDeviation (σ r) z hz_nn
@@ -873,12 +873,10 @@ private theorem br0_unique (b₁ : ℕ) (hb₁ : b₁ ≤ 5) (m : ℕ) (hm : m �
       gfpUtility sawtoothCtr sawtoothVal ![(b₁ : ℝ), (b₁ : ℝ)]
         (gfpAssign (by decide) ![(b₁ : ℝ), (b₁ : ℝ)]) 0 := by
   rw [(gfpUtil_fin2 _ _).1, (gfpUtil_fin2 _ _).1, ite_eq_left (c := (b₁ : ℝ) ≤ (b₁ : ℝ)) le_rfl]
-  have hb₁' : (b₁ : ℝ) ≤ 5 := by exact_mod_cast hb₁
   split_ifs with hle
   · have hlt : (b₁ : ℝ) < (m : ℝ) := lt_of_le_of_ne hle (Nat.cast_injective.ne hm.symm)
-    linarith
-  · have hm0 : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
-    linarith
+    cast_linarith
+  · cast_linarith
 
 private theorem br1_unique_climb (b₀ : ℕ) (hb₀ : b₀ ≤ 3) (m : ℕ) (hm : m ≠ b₀ + 1) :
     gfpUtility sawtoothCtr sawtoothVal ![(b₀ : ℝ), (m : ℝ)]
@@ -887,13 +885,9 @@ private theorem br1_unique_climb (b₀ : ℕ) (hb₀ : b₀ ≤ 3) (m : ℕ) (hm
         (gfpAssign (by decide) ![(b₀ : ℝ), ((b₀ + 1 : ℕ) : ℝ)]) 1 := by
   rw [(gfpUtil_fin2 _ _).2, (gfpUtil_fin2 _ _).2,
     ite_eq_left (c := (b₀ : ℝ) < ((b₀ + 1 : ℕ) : ℝ)) (by exact_mod_cast Nat.lt_succ_self b₀)]
-  have hb₀' : (b₀ : ℝ) ≤ 3 := by exact_mod_cast hb₀
   split_ifs with hlt
-  · have hnat : b₀ + 1 < m := lt_of_le_of_ne (Nat.cast_lt.mp hlt) hm.symm
-    have hcast : ((b₀ + 1 : ℕ) : ℝ) < (m : ℝ) := by exact_mod_cast hnat
-    linarith
-  · have hm0 : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
-    push_cast; linarith
+  · cast_linarith [lt_of_le_of_ne (Nat.cast_lt.mp hlt) hm.symm]
+  · cast_linarith
 
 private theorem br1_unique_drop (b₀ : ℕ) (hb₀ : 4 ≤ b₀) (m : ℕ) (hm : m ≠ 0) :
     gfpUtility sawtoothCtr sawtoothVal ![(b₀ : ℝ), (m : ℝ)]
@@ -902,13 +896,9 @@ private theorem br1_unique_drop (b₀ : ℕ) (hb₀ : 4 ≤ b₀) (m : ℕ) (hm 
         (gfpAssign (by decide) ![(b₀ : ℝ), (0 : ℝ)]) 1 := by
   have hnot0 : ¬ ((b₀ : ℝ) < (0 : ℝ)) := not_lt.2 (Nat.cast_nonneg b₀)
   rw [(gfpUtil_fin2 _ _).2, (gfpUtil_fin2 _ _).2, ite_eq_right hnot0]
-  have hb₀' : (4 : ℝ) ≤ (b₀ : ℝ) := by exact_mod_cast hb₀
-  have hm1 : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hm
   split_ifs with hlt
-  · have hnat : 5 ≤ m := by have := Nat.cast_lt.mp hlt; omega
-    have hcast : (5 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hnat
-    linarith
-  · linarith
+  · cast_linarith [Nat.cast_lt.mp hlt]
+  · cast_linarith [Nat.pos_of_ne_zero hm]
 
 private theorem sawtoothBid_step (r : Fin 10) :
     if r.val % 2 = 0 then
@@ -1116,14 +1106,11 @@ private theorem interimCtrPoly_eq_abel {n : ℕ} (hn : 1 ≤ n) (μ : Fin k → 
     linarith
   rw [hpoly]
   calc ∑ r ∈ Finset.range n, slotCtr μ r * a r
-      = ∑ r ∈ Finset.range n, (slotCtr μ (n - 1) * a r +
-          ∑ m ∈ Finset.Ico r (n - 1), (slotCtr μ m - slotCtr μ (m + 1)) * a r) := by
-        refine Finset.sum_congr rfl fun r hr => ?_
-        rw [htele r (Finset.mem_range.mp hr), add_mul, Finset.sum_mul]
-    _ = slotCtr μ (n - 1) * (∑ r ∈ Finset.range n, a r) +
+      = slotCtr μ (n - 1) * (∑ r ∈ Finset.range n, a r) +
           ∑ r ∈ Finset.range n, ∑ m ∈ Finset.Ico r (n - 1),
             (slotCtr μ m - slotCtr μ (m + 1)) * a r := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum]
+        rw [Finset.sum_congr rfl fun r hr => congrArg (· * a r) (htele r (Finset.mem_range.mp hr))]
+        sum_ring
     _ = slotCtr μ (n - 1) +
           ∑ m ∈ Finset.range (n - 1), (slotCtr μ m - slotCtr μ (m + 1)) * bernsteinTail n m p := by
         have hsum_a : ∑ r ∈ Finset.range n, a r = 1 := by
@@ -1153,9 +1140,7 @@ private theorem interimCtrPoly_eq_abel {n : ℕ} (hn : 1 ≤ n) (μ : Fin k → 
             ext r; simp only [Finset.mem_filter, Finset.mem_range]; omega
           rw [Finset.sum_congr rfl hL, Finset.sum_comm]
           exact Finset.sum_congr rfl fun m hm => (hR m hm).symm
-        rw [hswap]
-        refine Finset.sum_congr rfl fun m _ => by
-          rw [← Finset.mul_sum]; rfl
+        sum_ring [hswap, bernsteinTail]
 
 theorem continuous_interimCtrPoly (μ : Fin k → ℝ) (n : ℕ) : Continuous (interimCtrPoly μ n) := by
   unfold interimCtrPoly
@@ -1376,10 +1361,8 @@ theorem interimAllocation_gfp_of_strictMonoOn {ι : Type*} [Fintype ι] [LinearO
       rw [integral_indicator_const _ (hE_meas S), smul_eq_mul, hmeas_E S hS, mul_assoc]]
   -- Group the powerset sum by cardinality `r : Fin (Fintype.card ι)`.
   have hmaps (S : Finset ι) (hS : S ∈ (Finset.univ.erase i).powerset) :
-      S.card ∈ Finset.range (Fintype.card ι) := by
-    have hle := Finset.card_le_card (Finset.mem_powerset.1 hS)
-    rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ] at hle
-    exact Finset.mem_range.2 (by have := Fintype.card_pos_iff.2 ⟨i⟩; omega)
+      S.card ∈ Finset.range (Fintype.card ι) :=
+    Finset.mem_range.2 (by finset_card [Finset.mem_powerset.1 hS])
   rw [← Finset.sum_fiberwise_of_maps_to hmaps, interimCtrPoly,
     Fin.sum_univ_eq_sum_range (f := fun r : ℕ =>
       slotCtr μ r * ((Fintype.card ι - 1).choose r : ℝ) * (1 - ν.real (Set.Iic v)) ^ r *

@@ -25,7 +25,7 @@ two-key variant $E_{k_1, k_2}(x) = P(x \oplus k_1) \oplus k_2$ ([EvenMansour1997
 [BonehShoup2023], Theorem 4.14) achieve concrete advantage at most `2 * q * p / 2 ^ n`
 independently of the distinguisher's running time. Zero-query boundaries and a `(1, 1)`-query
 `n = 1` separation witness (`advantage = 1 / 2`) are exercised in
-`CslibFrontierTests.Crypto.ConcreteEvenMansour`.
+`CslibFrontierTests.Crypto.BlockCipherAndModesTests`.
 
 ## Main definitions
 

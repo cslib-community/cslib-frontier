@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Compacted Deletion Phase 1: Bucket Search and Last-Quotient Read (`Memory.Prog`)
@@ -42,6 +43,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-! ## Section 4: Compacted Two-Phase Deletion (`compDeletePrepWithHashGenProg`,
 `compDeleteFinishWithHashGenProg`) -/
@@ -228,22 +231,18 @@ private theorem validProg_compDeletePrepBodyGen {w : ℕ}
     {d : ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
     (h : CompSearchBucketPre w d s) : ValidProg w 0 s (compDeletePrepBodyGenProg d) := by
   obtain ⟨hst_sb, hfnd⟩ := h.found_slotOf
-  dsimp only [compDeletePrepBodyGenProg, compDeletePrepFoundProg]; simp only [pure_bind]
-  refine validProg_bind (validProg_compSearchBucketGen h) ?_
-  rw [hst_sb]
-  refine validProg_ite (fun hc => ?_) (fun _ => validProg_pure _)
-  obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ := hfnd rfl hc
-  have hbc : 1 ≤ bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 := Nat.one_le_of_lt hj_bc
-  refine validProg_bind
-    (validProg_compLastSlotOfGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        hcp, henv.meta_le_frontier, hslot, hb, hbc⟩) ?_
-  rw [hcp, clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
-  refine validProg_bind
-    (validProg_compReadPhysQuotGen
-      ⟨U, V, N, m_items, s_fix, d.1.2.1, bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 - 1,
-        rfl, henv, hcpl, hslot, hm_items, hb, Nat.sub_lt hbc Nat.one_pos, rfl⟩) ?_
-  exact validProg_pure _
+  dsimp only [compDeletePrepBodyGenProg, compDeletePrepFoundProg]
+  valid_prog [validProg_compSearchBucketGen h] with [hst_sb]
+  · obtain ⟨U, V, N, _, _, hcp, henv, _, hslot, _, hb, hj_bc, _⟩ := hfnd rfl ‹_›
+    exact validProg_compLastSlotOfGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U,
+      henv.le_pow_V, hcp, henv.meta_le_frontier, hslot, hb, Nat.one_le_of_lt hj_bc⟩
+  · obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ :=
+      hfnd rfl ‹_›
+    have hbc : 1 ≤ bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 := Nat.one_le_of_lt hj_bc
+    rw [hcp, clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
+    exact validProg_compReadPhysQuotGen ⟨U, V, N, m_items, s_fix, d.1.2.1,
+      bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 - 1, rfl, henv, hcpl, hslot, hm_items,
+      hb, Nat.sub_lt hbc Nat.one_pos, rfl⟩
 
 /-- Feistel-dispatched Phase 1 of compacted `delete` (`¬ReadsWidth`):
 `d = ((cp, (metaBase, itemBase)), (u, h_q))`, returning `(((found, j_del), phys_del), q_last)`. -/
@@ -273,11 +272,9 @@ theorem validProg_compDeletePrepWithHashGen {w : ℕ}
     (h : CompQueryWithHashPre w d s) :
     ValidProg w 0 s (compDeletePrepWithHashGenProg d) := by
   rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨u, h_q⟩⟩
-  obtain ⟨_, hsb_pre⟩ := h
   dsimp only [compDeletePrepWithHashGenProg]
-  refine validProg_bind (validProg_compFeistelCoords _ s) ?_
-  rw [clientState_compFeistelCoordsProg]
-  exact validProg_compDeletePrepBodyGen hsb_pre
+  valid_prog [validProg_compFeistelCoords _ s, validProg_compDeletePrepBodyGen h.2]
+    with [clientState_compFeistelCoordsProg]
 
 /-- Execution specification of `compDeletePrepWithHashGenProg` coupled to `deletePrepProg` at the
 extracted Feistel coordinates `(b, q, m)`. -/
@@ -318,8 +315,7 @@ theorem compDeletePrepWithHashGenProg_spec
     exact hst_dp
   · rw [StateTransitionSpec.clientResult_bind, clientState_compFeistelCoordsProg, hc_res]
     exact hres_dp
-  · rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
-      memoryCost_compFeistelCoordsProg, hc_res, zero_add]
-    exact hcost_dp
+  · prog_cost [clientState_compFeistelCoordsProg, memoryCost_compFeistelCoordsProg, hc_res]
+    simpa only [zero_add] using hcost_dp
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

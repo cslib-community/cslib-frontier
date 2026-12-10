@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Duplicated pairs in the Pauli braiding linearity branch
@@ -72,10 +73,8 @@ theorem rejection_pauliBraidingDiagonalGame_le
   let fixedBasis := game.pullbackSeed seedLaw (PauliBraidingSeed.linearity basis)
   have hbasis := game.weighted_rejection_le_of_bind_seed (Probability.PMF.uniformOfFintype Bool)
     (fun basis => seedLaw.map (PauliBraidingSeed.linearity basis)) answer basis
-  rw [Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
-    ENNReal.toReal_inv, ENNReal.toReal_ofNat,
-    ← game.answersWinProb_pullbackSeed seedLaw (PauliBraidingSeed.linearity basis) answer]
-    at hbasis
+  rw [Probability.PMF.uniformOfFintype_bool_apply_toReal, one_div,
+    ← game.answersWinProb_pullbackSeed seedLaw (PauliBraidingSeed.linearity basis) answer] at hbasis
   have hdiag := fixedBasis.weighted_rejection_pullback_uniform_le
     (SymmetricLinearitySeed.diagonal n roles) answer
   let size : ℝ := Fintype.card (Fin n → Bool)

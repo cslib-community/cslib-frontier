@@ -22,29 +22,38 @@ open Cslib.TreeEval
 instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-- Bitwise exclusive or of two two-bit values. -/
-def xorGate (x y : Fin 2 → Bool) : Fin 2 → Bool := fun i => x i ^^ y i
+def xorGate : Ary.Gate 2 2 := fun v i => v 0 i ^^ v 1 i
 
 /-- Bitwise conjunction of two two-bit values. -/
-def andGate (x y : Fin 2 → Bool) : Fin 2 → Bool := fun i => x i && y i
+def andGate : Ary.Gate 2 2 := fun v i => v 0 i && v 1 i
 
 /-- A height-two instance: `(10 ⊕ 11) ∧ (01 ⊕ 00) = 01 ∧ 01`. -/
-def sample : Tree 2 2 :=
-  .node andGate (.node xorGate (.leaf ![true, false]) (.leaf ![true, true]))
-    (.node xorGate (.leaf ![false, true]) (.leaf ![false, false]))
+def sample : Ary.Tree 2 2 2 :=
+  .node andGate ![
+    .node xorGate ![.leaf ![true, false], .leaf ![true, true]],
+    .node xorGate ![.leaf ![false, true], .leaf ![false, false]]]
 
 example : sample.eval = ![false, true] := by decide
 
+/-- Computable equality on `Ary.Tree` distinguishes distinct instances. -/
+example : decide (sample = sample) = true := by decide
+
+example :
+    decide (sample = .node xorGate ![
+      .node xorGate ![.leaf ![true, false], .leaf ![true, true]],
+      .node xorGate ![.leaf ![false, true], .leaf ![false, false]]]) = false := by decide
+
 /-- The Cook–Mertz procedure over `ZMod 7` computes the value of the sample instance. -/
-example : proc (Finset.univ : Finset (ZMod 7)ˣ).toList sample 1 2 0 2 =
+example : Ary.proc (Finset.univ : Finset (ZMod 7)ˣ).toList sample 1 2 0 2 =
     embed ![false, true] := by
-  rw [← embed_eval_eq_proc (by simp) sample 2]
+  rw [← Ary.embed_eval_eq_proc (by simp) sample 2]
   congr 1
   decide
 
 /-- Any two-bit instance over `ZMod 7` is computed by the procedure, for every target register. -/
-example {h : ℕ} (T : Tree 2 h) (t : Fin 3) :
-    embed T.eval = proc (Finset.univ : Finset (ZMod 7)ˣ).toList T 1 t 0 t :=
-  embed_eval_eq_proc (by simp) T t
+example {h : ℕ} (T : Ary.Tree 2 2 h) (t : Fin 3) :
+    embed T.eval = Ary.proc (Finset.univ : Finset (ZMod 7)ˣ).toList T 1 t 0 t :=
+  Ary.embed_eval_eq_proc (by simp) T t
 
 /-- The encoding of the sample instance starts with the header `11 0 11 0`. -/
 example : sample.encode.take 6 = [true, true, false, true, true, false] := by decide
@@ -87,14 +96,11 @@ example : ∃ (t c k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM 
     tm.ComputesInTimeAndSpace (encInstance ⟨2, 2, sample⟩) [false, true]
       (c * (t + 1)) (c * 23) := by
   obtain ⟨t, c, k, State, hfinite, tm, htm⟩ := computableInSpace_eval
-  have h : tm.ComputesInTimeAndSpace (encInstance ⟨2, 2, sample⟩)
-      (List.ofFn sample.eval) (c * (t ⟨2, 2, sample⟩ + 1))
-      (c * (spaceBound 2 2 + (encNat ((encInstance ⟨2, 2, sample⟩).length + 1)).length + 1)) :=
-    htm ⟨2, 2, sample⟩
+  have h := htm ⟨2, 2, sample⟩
   have hval : List.ofFn sample.eval = [false, true] := by decide
   have hspace : spaceBound 2 2 + (encNat ((encInstance ⟨2, 2, sample⟩).length + 1)).length + 1 =
       23 := by decide
-  rw [hval, hspace] at h
+  simp only [encBits_apply, hval, hspace] at h
   exact ⟨t ⟨2, 2, sample⟩, c, k, State, hfinite, tm, h⟩
 
 /-- The sample instance packaged as a nontrivial instance (`1 ≤ ℓ` and `1 ≤ H`). -/

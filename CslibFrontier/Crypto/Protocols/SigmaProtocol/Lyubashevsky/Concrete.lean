@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficien
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete guessing lower bounds and ROM signing simulation for Lyubashevsky's protocol
@@ -113,46 +115,16 @@ private theorem response_zero_eq_replicate (p : LyubashevskyParams) :
 theorem isPPT_lyubashevskyGuessingProver :
     lyubashevskyGuessingProver.IsPPT encLyubashevskyParams := by
   refine ⟨?_, ?_⟩
-  · have hfn : (fun inp : LyubashevskyParams × List Bool =>
-        (pure (lyubashevskyEncoding.commitment inp.1 0, ([] : List Bool)) :
-          ProbComp (List Bool × List Bool))) =
-        fun inp => pure (encList encIntBin (List.replicate inp.1.n (0 : ℤ)), ([] : List Bool)) :=
-      funext fun inp => congrArg pure (Prod.ext (commitment_zero_eq_replicate inp.1) rfl)
-    have hcomp : ComputableInPolyTime
-        (fun inp : LyubashevskyParams × List Bool =>
-          (encList encIntBin (List.replicate inp.1.n (0 : ℤ)), ([] : List Bool)))
-        (encProd encLyubashevskyParams encBits) (encProd encBits encBits) := by
-      have hn : ComputableInPolyTime (fun inp : LyubashevskyParams × List Bool => inp.1.n)
-          (encProd encLyubashevskyParams encBits) encUnary := by fun_prop
-      have h0 : ComputableInPolyTime (fun _ : LyubashevskyParams × List Bool => (0 : ℤ))
-          (encProd encLyubashevskyParams encBits) encIntBin := ComputableInPolyTime.const _
-      exact (ComputableInPolyTime.encoding_comp (ComputableInPolyTime.replicate hn h0)).prod
-        (ComputableInPolyTime.const [])
-    dsimp only [lyubashevskyGuessingProver]
-    rw [hfn]
-    exact hcomp.isPPTOn
-  · have hfn : (fun inp : LyubashevskyParams × List Bool × List Bool =>
-        (pure (lyubashevskyEncoding.response inp.1 (some 0)) : ProbComp (List Bool))) =
-        fun inp => pure (encSilentOption (encList encIntBin)
-          (some (List.replicate inp.1.m (0 : ℤ)))) :=
-      funext fun inp => congrArg pure (response_zero_eq_replicate inp.1)
-    have hcomp : ComputableInPolyTime
-        (fun inp : LyubashevskyParams × List Bool × List Bool =>
-          encSilentOption (encList encIntBin) (some (List.replicate inp.1.m (0 : ℤ))))
-        (encProd encLyubashevskyParams (encProd encBits encBits)) encBits := by
-      have hm :
-          ComputableInPolyTime (fun inp : LyubashevskyParams × List Bool × List Bool => inp.1.m)
-            (encProd encLyubashevskyParams (encProd encBits encBits)) encUnary := by fun_prop
-      have h0 : ComputableInPolyTime
-          (fun _ : LyubashevskyParams × List Bool × List Bool => (0 : ℤ))
-          (encProd encLyubashevskyParams (encProd encBits encBits)) encIntBin :=
-        ComputableInPolyTime.const _
-      exact ComputableInPolyTime.encoding_comp
-        ((ComputableInPolyTime.optionSome (encList encIntBin)).comp
-          (ComputableInPolyTime.replicate hm h0))
-    dsimp only [lyubashevskyGuessingProver]
-    rw [hfn]
-    exact hcomp.isPPTOn
+  · refine (by realize_ppt : IsPPTOn (encProd encLyubashevskyParams encBits)
+        (encProd encBits encBits) fun inp =>
+        pure (encList encIntBin (List.replicate inp.1.n (0 : ℤ)), ([] : List Bool))).congr
+      fun inp => congrArg (ProbComp.eval ∘ pure)
+        (Prod.ext (commitment_zero_eq_replicate inp.1).symm rfl)
+  · refine (by realize_ppt : IsPPTOn (encProd encLyubashevskyParams (encProd encBits encBits))
+        encBits fun inp =>
+        pure (encSilentOption (encList encIntBin)
+          (some (List.replicate inp.1.m (0 : ℤ))))).congr
+      fun inp => congrArg (ProbComp.eval ∘ pure) (response_zero_eq_replicate inp.1).symm
 
 private theorem accepts_zero_false (n m k q γ β : ℕ) (hβ : β ≤ γ)
     (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)) :
@@ -183,7 +155,7 @@ theorem inv_two_pow_le_succProbability_lyubashevskyAcceptance_guessing (p : Lyub
       (lyubashevskyEncoding.commitment p 0) (fun _ => false)
       (lyubashevskyEncoding.response p (some 0)) :=
     ⟨0, some 0, rfl, rfl, accepts_zero_false p.n p.m p.k p.q p.γ p.β hβ y⟩
-  have hle : ((Fintype.card (BitString p.k) : ℝ≥0∞)⁻¹) ≤
+  have hle : ((2 ^ p.k : ℝ≥0∞)⁻¹) ≤
       (wordAcceptanceGame lyubashevskyFamily lyubashevskyEncoding p y
         lyubashevskyGuessingProver n) true := by
     rw [wordAcceptanceGame, acceptanceGame, lyubashevskyGuessingProver]
@@ -191,8 +163,7 @@ theorem inv_two_pow_le_succProbability_lyubashevskyAcceptance_guessing (p : Lyub
       PMF.bind_apply]
     refine le_trans ?_ (le_tsum _ (fun _ : Fin p.k => false))
     simp [hacc, Probability.PMF.uniformOfFintype_apply]
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
-  simpa [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **Tightness of the `1 / 2 ^ p.k` extraction error**: whenever `p.β ≤ p.γ`,
 `lyubashevskyGuessingProver` refutes any `Game.SuccWithin` bound strictly below `(2 ^ p.k : ℝ≥0)⁻¹`
@@ -269,8 +240,7 @@ theorem inv_two_pow_le_succProbability_lyubashevskyDirectAttack (n m k q γ β :
     have hver : (lyubashevsky n m k q γ β).verify key.2 0 (fun _ => false) (some 0) = true := by
       simpa [SigmaProtocol.Accepts] using accepts_zero_false n m k q γ β hβ key.2
     simp [hver, Probability.PMF.uniformOfFintype_apply]
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
-  simpa using hbind
+  ennreal_to_nnreal [Game.succProbability] using hbind
 
 /-- **Concrete `Game.SuccWithin` refutation for direct impersonation**: whenever `β ≤ γ`,
 `lyubashevskyDirectGuessingImpersonator` refutes any `< (2 ^ k : ℝ≥0)⁻¹` bound over any
@@ -352,14 +322,8 @@ theorem indistinguishableWithin_lyubashevskySignAttempts_le_one {Ω M : Type} [D
   have hclose := closeTo_lyubashevskySignAttempts_simulate_le_one n m k q η γ β K R hγ hβ hη hK
     H S T hvalid msg cache cont hcont
   have hadv := Game.coe_advantage_map_le_of_closeTo hclose (fun (_, _, b) => b)
-  have hne : ∑ j ∈ Finset.range K, ((R + K - 1 - j : ℝ≥0∞) / (q : ℝ≥0∞) ^ n +
-      ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2)) ≠ ⊤ := by
-    refine ne_of_lt (ENNReal.sum_lt_top.mpr fun j _ => ENNReal.add_lt_top.mpr ⟨?_, ?_⟩)
-    · exact ENNReal.div_lt_top (by simp)
-        (pow_ne_zero _ (Nat.cast_ne_zero.mpr (Nat.Prime.ne_zero Fact.out)))
-    · simp
-  refine ENNReal.coe_le_coe.mp (hadv.trans_eq ?_)
-  exact (ENNReal.coe_toNNReal hne).symm
+  have : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.Prime.ne_zero Fact.out)
+  ennreal_to_nnreal using hadv
 
 end ROMSimulation
 

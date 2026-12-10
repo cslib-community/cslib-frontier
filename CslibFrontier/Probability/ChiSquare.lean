@@ -21,6 +21,8 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -167,15 +169,10 @@ theorem echiSquare_eq_ofReal [Finite α] {p q : PMF α} (h : p.support ⊆ q.sup
 
 theorem chiSquare_eq_sum [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     chiSquare p q = ∑ a, ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal := by
-  rw [chiSquare, echiSquare, tsum_fintype, ENNReal.toReal_sum]
-  · refine Finset.sum_congr rfl fun a _ => ?_
-    by_cases ha : q a = 0
-    · simp [ha, apply_eq_zero_of_support h ha]
-    · rw [ENNReal.toReal_div, ENNReal.toReal_ofReal (sq_nonneg _)]
-  · intro a _
-    by_cases ha : q a = 0
-    · simp [ha, apply_eq_zero_of_support h ha]
-    · exact ENNReal.div_ne_top ENNReal.ofReal_ne_top ha
+  have hne := echiSquare_ne_top_iff.mpr h
+  rw [echiSquare, tsum_fintype] at hne
+  rw [chiSquare, echiSquare, tsum_fintype, ENNReal.toReal_sum (ENNReal.sum_ne_top.mp hne)]
+  ennreal_to_real
 
 theorem chiSquare_eq_sum_div_sub_one [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     chiSquare p q = (∑ a, (p a).toReal ^ 2 / (q a).toReal) - 1 := by
@@ -287,16 +284,9 @@ theorem one_add_chiSquare_pi [Fintype ι] {α : ι → Type*} [∀ i, Finite (α
     simp only [mem_support_pi_iff]
     exact fun hu i => h i (hu i)
   have hE := one_add_echiSquare_pi p q
-  have hR : ∏ i, (1 + echiSquare (p i) (q i)) =
-      ENNReal.ofReal (∏ i, (1 + chiSquare (p i) (q i))) := by
-    rw [ENNReal.ofReal_prod_of_nonneg fun _ _ => add_nonneg zero_le_one (chiSquare_nonneg _ _)]
-    exact Finset.prod_congr rfl fun i _ => by
-      rw [echiSquare_eq_ofReal (h i), ← ENNReal.ofReal_one,
-        ← ENNReal.ofReal_add zero_le_one (chiSquare_nonneg _ _)]
-  rw [hR, echiSquare_eq_ofReal hpi, ← ENNReal.ofReal_one,
-    ← ENNReal.ofReal_add zero_le_one (chiSquare_nonneg _ _)] at hE
-  exact (ENNReal.ofReal_eq_ofReal_iff (add_nonneg zero_le_one (chiSquare_nonneg _ _))
-    (Finset.prod_nonneg fun _ _ => add_nonneg zero_le_one (chiSquare_nonneg _ _))).mp hE
+  have : echiSquare (pi p) (pi q) ≠ ∞ := echiSquare_ne_top_iff.mpr hpi
+  have : ∀ i, echiSquare (p i) (q i) ≠ ∞ := fun i => echiSquare_ne_top_iff.mpr (h i)
+  ennreal_to_real using hE
 
 /-- Multiplicative tensorization of `1 + echiSquare` for `n` i.i.d. draws, valid even when `n = 0`
 or supports are not contained. -/
@@ -391,10 +381,7 @@ theorem one_add_chiSquare_bind_eq [Fintype θ] [Fintype α] (μ : PMF θ) (K : �
       ∑ t, ∑ t', (μ t).toReal * (μ t').toReal *
         ∑ a, (K t a).toReal * (K t' a).toReal / (q a).toReal := by
   rw [one_add_chiSquare_eq_sum ((forall_mem_support_bind (P := (· ∈ q.support))).mpr h)]
-  simp_rw [sq, bind_apply_toReal, Finset.sum_mul_sum, Finset.sum_div, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun t _ => Finset.sum_comm.trans (Finset.sum_congr rfl fun t' _ => ?_)
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [bind_apply_toReal]
 
 /-- Product mixture second-moment identity:
 `1 + χ²(μ.bind (fun t => pi (K t)) ‖ pi q)` expressed via products of coordinate second moments. -/
@@ -444,22 +431,14 @@ theorem exp_neg_half_sum_mul_log_div_le_bhattacharyya [Fintype α] {p q : PMF α
   simp only [smul_eq_mul] at hj
   have hexp : (∑ a, (p a).toReal * (-Real.log ((p a).toReal / (q a).toReal) / 2)) =
       -(∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)) / 2 := by
-    rw [← Finset.sum_neg_distrib, Finset.sum_div]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring
   rw [hexp] at hj
   rw [bhattacharyya_eq_sum]
   refine hj.trans_eq (Finset.sum_congr rfl fun a _ => ?_)
   by_cases hpa : p a = 0
   · simp [hpa]
   · obtain ⟨hp, hq⟩ := support_toReal_pos h hpa
-    rw [Real.exp_half, Real.exp_neg, Real.exp_log (div_pos hp hq), inv_div]
-    calc
-      (p a).toReal * Real.sqrt ((q a).toReal / (p a).toReal)
-          = Real.sqrt ((p a).toReal ^ 2) * Real.sqrt ((q a).toReal / (p a).toReal) := by
-            rw [Real.sqrt_sq hp.le]
-      _ = Real.sqrt ((p a).toReal * (q a).toReal) := by
-            rw [← Real.sqrt_mul (sq_nonneg _)]
-            exact congrArg Real.sqrt (by field_simp)
+    real_log
 
 private lemma ofReal_two_mul_hellingerSq_le_efDiv {g : ℝ → ℝ}
     (hg : ∀ t, 0 ≤ t → 2 * hellingerSqGen t ≤ g t) (p q : PMF α) :

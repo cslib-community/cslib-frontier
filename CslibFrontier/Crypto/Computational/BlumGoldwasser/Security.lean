@@ -12,11 +12,12 @@ public import CslibFrontier.Crypto.Computational.Encryption.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # IND-CPA security of Blum–Goldwasser encryption
@@ -320,15 +321,12 @@ private theorem hybridGame_succ_eq_uniform_stepMaskGame (k i : ℕ)
     rw [PMF.bind_comm (BitString.uniformList i)]
     let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
     let p := listDot mask (s : ZMod d.modulus).val.bits
-    let e : Bool ≃ Bool :=
-      { toFun := fun flipped => m.getD i false ^^ (if flipped then !p else p)
-        invFun := fun b => (b ^^ m.getD i false) != p
-        left_inv := fun fl => by cases fl <;> cases m.getD i false <;> cases p <;> rfl
-        right_inv := fun b => by cases b <;> cases m.getD i false <;> cases p <;> rfl }
-    conv_lhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-    congr 1 with flipped : 1
-    simp only [Function.comp_def, List.append_assoc, List.singleton_append, e, Equiv.coe_fn_mk]
-    rfl
+    symm
+    relabel_uniform (fun flipped => m.getD i false ^^ (if flipped then !p else p)) with flipped
+    · intro x y h
+      cases x <;> cases y <;> cases m.getD i false <;> cases p <;> simp_all
+    · simp only [Function.comp_def, List.append_assoc, List.singleton_append]
+      rfl
   · simp only [hval, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
 
 /-- `rabinParityGame` on `bgStepPredictor` equals the hidden-bit game on `stepMaskGame`. -/
@@ -341,14 +339,7 @@ private theorem rabinParityGame_bgStepPredictor_eq (k i : ℕ)
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map_bind]
   peel_binds d s mask choice
   let p := listDot mask (s : ZMod d.modulus).val.bits
-  let e : Bool ≃ Bool :=
-    { toFun := fun eq => if !eq then !p else p
-      invFun := fun trial => trial == p
-      left_inv := fun eq => by cases eq <;> cases p <;> rfl
-      right_inv := fun tr => by cases tr <;> cases p <;> rfl }
-  conv_lhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-  congr 1 with eq : 1
-  simp only [Function.comp_def, e, Equiv.coe_fn_mk]
+  relabel_uniform ← (fun eq => if !eq then !p else p) with eq
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
@@ -404,18 +395,9 @@ private theorem negligible_hybrid_zero_to_top (k : ℕ) (gen : ℕ → ProbComp 
     have hneg := RabinOneWay.negligible_rabinParityGame hsize hRabin
       (isPPTOn_bgStepPredictor k i hA bit)
     exact negligible_of_le hneg fun n => (advantage_hybrid_step_eq hlt gen adversary bit n).le
-  have hsum : ∀ m ≤ k, Negligible fun n => ∑ i ∈ Finset.range m,
-      Game.advantage (hybridGame k i gen adversary bit n)
-        (hybridGame k (i + 1) gen adversary bit n) := by
-    intro m
-    induction m with
-    | zero => intro _; simp [negligible_zero]
-    | succ m ih =>
-      intro hm
-      simp_rw [Finset.sum_range_succ]
-      exact (ih (Nat.le_of_succ_le hm)).add (hstep m (Finset.mem_range.mpr hm))
-  exact negligible_of_le (hsum k le_rfl) fun n =>
-    Game.advantage_hybrid_le_sum (fun i => hybridGame k i gen adversary bit n) k
+  exact negligible_of_le (Negligible.sum (Finset.range k) hstep) fun n => by
+    simpa only [Finset.sum_apply] using
+      Game.advantage_hybrid_le_sum (fun i => hybridGame k i gen adversary bit n) k
 
 /-! ### Main IND-CPA security theorems -/
 
@@ -434,20 +416,12 @@ theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp Bl
     (hRabin : RabinOneWay fun n => ProbComp.eval (gen n)) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt := by
   intro adversary hA
-  refine negligible_of_le
-    (((negligible_const_div_two_pow 5).add
-        (negligible_hybrid_zero_to_top k gen hsize hRabin hA false)).add
-      ((negligible_hybrid_zero_to_top k gen hsize hRabin hA true).add
-        (negligible_const_div_two_pow 5))) fun n => ?_
-  simp only [Pi.add_apply, Nat.cast_ofNat]
-  game_trans
-    [hybridGame k 0 gen adversary false n,
-      hybridGame k k gen adversary false n,
-      hybridGame k k gen adversary true n,
-      hybridGame k 0 gen adversary true n]
-    using [advantage_gameOn_hybridZero_le k gen hsize adversary false n, le_rfl,
-      hybridGame_top_false_eq_true k gen adversary n, le_rfl,
+  have _ := negligible_hybrid_zero_to_top k gen hsize hRabin hA
+  negligible using fun n => by
+    game_trans using [advantage_gameOn_hybridZero_le k gen hsize adversary false n, le_rfl,
+      hybridGame_top_false_eq_true k gen adversary n, (Game.advantage_comm _ _).le,
       advantage_gameOn_hybridZero_le k gen hsize adversary true n]
+    exact le_rfl
 
 /-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
 variant** of Blum–Goldwasser encryption under `FactoringHard` (a step toward #5293, not the

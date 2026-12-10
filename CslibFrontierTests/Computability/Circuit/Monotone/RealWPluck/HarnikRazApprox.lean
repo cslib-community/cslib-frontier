@@ -22,7 +22,7 @@ public section
 
 namespace CslibFrontierTests.RealWPluckHarnikRazApprox
 
-open Cslib.Circuits.Monotone.RealWPluck
+open Cslib.Circuits.Monotone.RealWPluck Cslib.Combinatorics.BernoulliSubset
 
 /-- `approxWire` evaluates constants, active input coordinates (`< hrN 2 1`), dummy input
 coordinates (`≥ hrN 2 1`), and preserves `r`-unspreadness (at `r = 3 / 2 > 1`) and `IsValid`. -/
@@ -83,7 +83,7 @@ example :
       (E_no : Finset (Fin (hrCol 2 ℓ) × Fin (hrQ 2 ℓ)) → Prop),
       IsUnspread (hrR 2 ℓ : ℝ) ℓ (F 0).dom ∧
       hrPolyProb 2 ℓ E_yes ≤ (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ ∧
-      bernoulliProb ((1 : ℝ) / 4) E_no ≤ (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ ∧
+      bernProb Finset.univ ((1 : ℝ) / 4) E_no ≤ (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ ∧
       (∀ P, ¬ E_yes P →
         C.evalPrefix (padToN N (hrGraph 2 ℓ P)) 1 le_rfl 0 ≤ (F 0).eval (hrGraph 2 ℓ P)) ∧
       (∀ Y, ¬ E_no Y →

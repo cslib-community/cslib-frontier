@@ -18,6 +18,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.WelchBound
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Coeff
@@ -364,18 +365,10 @@ private lemma colInner_devoreMatrix (p r : ℕ) [NeZero p]
       ((Finset.univ.filter fun x : ZMod p =>
         (devorePoly p r j₁).eval x = (devorePoly p r j₂).eval x).card : ℝ) / (p : ℝ) := by
   have hscale : colInner (devoreMatrix p r) j₁ j₂ =
-      (1 / (p : ℝ)) * colInner (devoreBinaryMatrix p r) j₁ j₂ := by
-    simp only [colInner, devoreMatrix, Matrix.smul_apply, smul_eq_mul, Finset.mul_sum]
-    have hsq : (1 / Real.sqrt p) * (1 / Real.sqrt p) = 1 / (p : ℝ) := by
-      rw [one_div_mul_one_div, Real.mul_self_sqrt (Nat.cast_nonneg p)]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    calc (1 / Real.sqrt p * devoreBinaryMatrix p r i j₁) *
-          (1 / Real.sqrt p * devoreBinaryMatrix p r i j₂)
-        = ((1 / Real.sqrt p) * (1 / Real.sqrt p)) *
-            (devoreBinaryMatrix p r i j₁ * devoreBinaryMatrix p r i j₂) := by ring
-      _ = (1 / (p : ℝ)) * (devoreBinaryMatrix p r i j₁ * devoreBinaryMatrix p r i j₂) := by
-          rw [hsq]
-  rw [hscale, colInner_devoreBinaryMatrix p r j₁ j₂]
+      (1 / Real.sqrt p) ^ 2 * colInner (devoreBinaryMatrix p r) j₁ j₂ := by
+    sum_ring [colInner, devoreMatrix, Matrix.smul_apply, smul_eq_mul]
+  rw [hscale, div_pow, one_pow, Real.sq_sqrt (Nat.cast_nonneg p),
+    colInner_devoreBinaryMatrix p r j₁ j₂]
   ring
 
 /-- Every column of `devoreMatrix p r` has unit Euclidean norm for all `0 < p`. -/
@@ -436,9 +429,7 @@ private lemma base_digits_extract {p : ℕ} (hp : 0 < p) :
     have hsplit : ∑ t : Fin (k + 1), c t.val * p ^ t.val =
         c 0 + p * ∑ t : Fin k, c (t.val + 1) * p ^ t.val := by
       rw [Fin.sum_univ_succ]
-      simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ', Finset.mul_sum]
-      congr 1
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      sum_ring [Fin.val_zero, pow_zero, Fin.val_succ, pow_succ']
     rcases Nat.eq_zero_or_pos d with rfl | hdpos
     · rw [pow_zero, Nat.div_one, hsplit, Nat.add_mul_mod_self_left,
         Nat.mod_eq_of_lt (hc 0 (Nat.succ_pos k))]

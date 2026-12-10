@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.BitString.Sum
 import CslibFrontier.Foundations.Data.Nat.SummationByParts
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Powerset
@@ -667,10 +668,7 @@ private theorem gamma_succ_sub_le {c d b : ℕ} (T₁ : DoubleTabTopSeed c d b)
         ⟨(mem_gammaSet.mp (Finset.mem_sdiff.mp hp₁D).1).1, p₂.1,
           (mem_gammaSet.mp (Finset.mem_sdiff.mp hp₂D).1).1, Ne.symm hne, hsub,
           (hj ▸ htab₂).symm.trans htab₁⟩)
-  have hsplit := Finset.card_filter_add_card_filter_not (s := D) (p := fun p => α_r ∈ posSet p.1)
-  rw [gamma, gamma, ← Finset.card_sdiff_of_subset (gammaSet_mono T₁ X (Nat.le_succ r)), ← hP]
-  change #D ≤ _
-  omega
+  finset_card [gamma, gammaSet_mono T₁ X (Nat.le_succ r)]
 
 /-- If every prefix `1 ≤ ℓ ≤ ℓ*` has `< q * ℓ` derivable outputs, summation by parts yields
 `∑_{i < ℓ*} ϕ_i * n_i < q * ∑_{i < ℓ*} n_i` ([Thorup2013], Section 3, Eqs. (9)–(11),

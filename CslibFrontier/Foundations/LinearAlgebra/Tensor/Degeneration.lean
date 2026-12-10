@@ -15,6 +15,7 @@ import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Algebra.Polynomial.Inductions
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Degenerations of tensors and Bini's conversion
@@ -95,10 +96,7 @@ private theorem restrict_smul_decoder {R : Type*} [CommSemiring R] [Fintype X'] 
     [Fintype Z'] (α : Matrix X' X R) (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (c : R)
     (S : Tensor R X' Y' Z') : restrict α β (c • γ) S = c • restrict α β γ S := by
   funext x y z
-  simp only [restrict, Pi.smul_apply, Matrix.smul_apply, smul_eq_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => ?_
-  ring
+  sum_ring [restrict, Pi.smul_apply, Matrix.smul_apply, smul_eq_mul]
 
 /-- Mapping entries commutes with tensor products. -/
 private theorem tprod_map {R R' : Type*} [CommSemiring R] [CommSemiring R'] (f : R →+* R')

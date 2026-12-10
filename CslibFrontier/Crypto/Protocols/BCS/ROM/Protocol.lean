@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.Crypto.Computational.MerkleTree.Prog
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -141,22 +139,32 @@ private theorem rootPrefix_eq_take_append {r : ℕ} (roots : Fin r → List Bool
   have hlt : m < (List.ofFn roots).length := by simpa using hm
   simpa only [List.getElem_ofFn] using List.take_succ_eq_append_getElem hlt
 
-/-- Structural round loop for `bcsChallengesProg`. -/
-private def bcsChallengesAuxProg {r : ℕ} {Stmt Chal : Type} (x : Stmt)
-    (roots : Fin r → List Bool) :
-    (m : ℕ) → m ≤ r → OracleComp (BCSFSSpec Stmt Chal) (Fin m → Chal)
-  | 0, _ => return Fin.elim0
-  | m + 1, hm => do
-    let prev ← bcsChallengesAuxProg x roots m (Nat.le_of_succ_le hm)
-    let c ← OracleComp.query (spec := BCSFSSpec Stmt Chal)
-      (x, rootPrefix roots ⟨m, hm⟩, List.ofFn prev)
-    return Fin.snoc prev c
-
 /-- Sequentially query the transcript-chained Fiat–Shamir oracle to derive all `r` round challenges
 `(c_0, ..., c_{r-1})` from `(x, roots)`. -/
 def bcsChallengesProg {r : ℕ} {Stmt Chal : Type} (x : Stmt)
     (roots : Fin r → List Bool) : OracleComp (BCSFSSpec Stmt Chal) (Fin r → Chal) :=
-  bcsChallengesAuxProg x roots r le_rfl
+  match r, roots with
+  | 0, _ => return Fin.elim0
+  | _ + 1, roots => do
+    let prev ← bcsChallengesProg x (Fin.init roots)
+    let c ← OracleComp.query (spec := BCSFSSpec Stmt Chal)
+      (x, List.ofFn roots, List.ofFn prev)
+    return Fin.snoc prev c
+
+/-- Zero-round defining equation for `bcsChallengesProg`. -/
+theorem bcsChallengesProg_zero {Stmt Chal : Type} (x : Stmt) (roots : Fin 0 → List Bool) :
+    bcsChallengesProg (Chal := Chal) x roots = return Fin.elim0 := by
+  rw [bcsChallengesProg]
+
+/-- Successor-round defining equation for `bcsChallengesProg`. -/
+theorem bcsChallengesProg_succ {r : ℕ} {Stmt Chal : Type} (x : Stmt)
+    (roots : Fin (r + 1) → List Bool) :
+    bcsChallengesProg (Chal := Chal) x roots = do
+      let prev ← bcsChallengesProg x (Fin.init roots)
+      let c ← OracleComp.query (spec := BCSFSSpec Stmt Chal)
+        (x, List.ofFn roots, List.ofFn prev)
+      return Fin.snoc prev c := by
+  rw [bcsChallengesProg]
 
 private theorem snoc_eq_restrict {r m : ℕ} {α : Type} {f : Fin m → α} {a : α} {g : Fin r → α}
     (hm : m + 1 ≤ r)
@@ -175,31 +183,41 @@ private theorem ofFn_snoc_chainedFS {r m : ℕ} {Stmt Chal : Type} (hm : m + 1 �
   rw [rootPrefix_eq_take_append roots hm, ← chainedFSChallenges_concat,
     ← rootPrefix_eq_take_append roots hm, rootPrefix_eq_take_ofFn]
 
-private theorem evalPure_bcsChallengesAuxProg {r : ℕ} {Stmt Chal : Type}
-    (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) (roots : Fin r → List Bool) :
-    ∀ (m : ℕ) (hm : m ≤ r),
-      List.ofFn (OracleComp.evalPure f (bcsChallengesAuxProg x roots m hm)) =
-        chainedFSChallenges f x ((List.ofFn roots).take m) ∧
-      ∀ i : Fin m,
-        OracleComp.evalPure f (bcsChallengesAuxProg x roots m hm) i =
-          bcsChallenge (chainedFS f) x roots ⟨i.val, Nat.lt_of_lt_of_le i.isLt hm⟩
-  | 0, _ => ⟨by simp [bcsChallengesAuxProg], fun i => i.elim0⟩
-  | m + 1, hm => by
-    obtain ⟨hlist, hidx⟩ := evalPure_bcsChallengesAuxProg f x roots m (Nat.le_of_succ_le hm)
-    simp only [bcsChallengesAuxProg, OracleComp.evalPure_bind, OracleComp.evalPure_query,
+private theorem evalPure_bcsChallengesProg_aux {Stmt Chal : Type}
+    (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) :
+    ∀ {r : ℕ} (roots : Fin r → List Bool),
+      List.ofFn (OracleComp.evalPure f (bcsChallengesProg x roots)) =
+        chainedFSChallenges f x (List.ofFn roots) ∧
+      OracleComp.evalPure f (bcsChallengesProg x roots) =
+        bcsChallenge (chainedFS f) x roots
+  | 0, _ => ⟨by simp [bcsChallengesProg], funext fun i => i.elim0⟩
+  | r + 1, roots => by
+    obtain ⟨hlist, hfn⟩ := evalPure_bcsChallengesProg_aux f x (Fin.init roots)
+    have hroots : List.ofFn roots = List.ofFn (Fin.init roots) ++ [roots (Fin.last r)] :=
+      List.ofFn_succ_last
+    have htake : (List.ofFn roots).take (r + 1) = List.ofFn roots :=
+      List.take_of_length_le (by simp)
+    have hlast : f (x, List.ofFn roots,
+        List.ofFn (OracleComp.evalPure f (bcsChallengesProg x (Fin.init roots)))) =
+        bcsChallenge (chainedFS f) x roots (Fin.last r) := by
+      rw [hlist, bcsChallenge, chainedFS, rootPrefix_eq_take_ofFn, Fin.val_last, htake, hroots,
+        List.dropLast_concat]
+    simp only [bcsChallengesProg, OracleComp.evalPure_bind, OracleComp.evalPure_query,
       OracleComp.evalPure_pure]
-    have hc : f (x, rootPrefix roots ⟨m, hm⟩,
-        List.ofFn (OracleComp.evalPure f (bcsChallengesAuxProg x roots m (Nat.le_of_succ_le hm)))) =
-        bcsChallenge (chainedFS f) x roots ⟨m, hm⟩ := by
-      rw [hlist, bcsChallenge, chainedFS, rootPrefix_eq_take_append roots hm, List.dropLast_concat]
-    exact ⟨ofFn_snoc_chainedFS hm f x roots hlist hc, snoc_eq_restrict hm hidx hc⟩
+    refine ⟨?_, funext (Fin.lastCases (by simpa using hlast) fun j => by
+      simp only [Fin.snoc_castSucc, hfn, bcsChallenge, rootPrefix_eq_take_ofFn, Fin.val_castSucc,
+        hroots, List.take_append_of_le_length (by simp [Nat.succ_le_of_lt j.isLt] :
+          j.val + 1 ≤ (List.ofFn (Fin.init roots)).length)])⟩
+    rw [List.ofFn_succ_last, Fin.snoc_last, hlast, hroots, chainedFSChallenges_concat]
+    simp only [Fin.snoc_castSucc, hlist, bcsChallenge, rootPrefix_eq_take_ofFn, ← hroots,
+      Fin.val_last, htake]
 
 @[simp]
 theorem evalPure_bcsChallengesProg {r : ℕ} {Stmt Chal : Type}
     (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) (roots : Fin r → List Bool) :
     OracleComp.evalPure f (bcsChallengesProg x roots) =
       bcsChallenge (chainedFS f) x roots :=
-  funext (evalPure_bcsChallengesAuxProg f x roots r le_rfl).2
+  (evalPure_bcsChallengesProg_aux f x roots).2
 
 section ROMProtocol
 

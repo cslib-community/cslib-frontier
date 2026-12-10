@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Program
 public import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Disjoint ordinary-host register banks
@@ -43,22 +44,16 @@ theorem controller_injective (r : ℕ) : (controllerRegisters r).Injective :=
 /-- No live traversal register aliases a host or solver register. -/
 theorem preprocessing_ne_host {r : ℕ} (i : Fin 128) (j : Fin (64 + (r + 7))) :
     preprocessingRegisters r i ≠ hostRegisters r j := by
-  simp only [ne_eq, preprocessingRegisters, hostRegisters, Fin.ext_iff, Fin.val_natAdd,
-    Fin.val_castAdd]
-  omega
+  fin_index [preprocessingRegisters, hostRegisters]
 
 /-- No outer control aliases a host or solver register. -/
 theorem controller_ne_host {r : ℕ} (i : Fin 16) (j : Fin (64 + (r + 7))) :
     controllerRegisters r i ≠ hostRegisters r j := by
-  simp only [ne_eq, controllerRegisters, hostRegisters, Fin.ext_iff, Fin.val_natAdd,
-    Fin.val_castAdd]
-  omega
+  fin_index [controllerRegisters, hostRegisters]
 
 /-- No outer control aliases a preprocessing register. -/
 theorem controller_ne_preprocessing {r : ℕ} (i : Fin 16) (j : Fin 128) :
     controllerRegisters r i ≠ preprocessingRegisters r j := by
-  simp only [ne_eq, controllerRegisters, preprocessingRegisters, Fin.ext_iff, Fin.val_natAdd,
-    Fin.val_castAdd]
-  omega
+  fin_index [controllerRegisters, preprocessingRegisters]
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Decision

@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Finite lattice basis shortening step for `GIVP` from `IncGDD`
@@ -363,10 +364,9 @@ theorem norm_maxSqNormIndex_eq_pi_norm {m : ℕ} (S : Fin (m + 1) → Fin (m + 1
   · exact norm_le_pi_norm (fun j => toEuclidean (S j)) (maxSqNormIndex S)
   · rw [pi_norm_le_iff_of_nonneg (norm_nonneg _)]
     intro j
-    have hsq : ‖toEuclidean (S j)‖ ^ 2 ≤ ‖toEuclidean (S (maxSqNormIndex S))‖ ^ 2 := by
-      rw [← sqNormRat_cast_eq_norm_sq, ← sqNormRat_cast_eq_norm_sq]
-      exact_mod_cast sqNormRat_le_maxSqNormIndex S j
-    nlinarith [norm_nonneg (toEuclidean (S j)), norm_nonneg (toEuclidean (S (maxSqNormIndex S)))]
+    cast_nlinarith [sqNormRat_le_maxSqNormIndex S j, sqNormRat_cast_eq_norm_sq (S j),
+      sqNormRat_cast_eq_norm_sq (S (maxSqNormIndex S)), norm_nonneg (toEuclidean (S j)),
+      norm_nonneg (toEuclidean (S (maxSqNormIndex S)))]
 
 /-- Irrational-free rational scaling factor `ρ = (Nat.sqrt (64 * p * d) + 1) / (16 * d)` where
 `p / d = sqS / sqV`, unconditionally satisfying
@@ -499,31 +499,28 @@ theorem ratOrthoTarget_spec {m : ℕ} (S : Fin (m + 1) → Fin (m + 1) → ℚ)
     sqNormRat_pos_of_ne_zero fun h0 => hS.ne_zero iStar (by ext k; simp [toEuclidean, h0])
   have hv_pos : 0 < sqNormRat v := sqNormRat_pos_of_ne_zero hv_ne
   obtain ⟨hlo_q, hhi_q⟩ := ratOrthoScale_sq_bounds hS_pos hv_pos
-  have hnorm_t_sq : ‖toEuclidean (ratOrthoTarget S)‖ ^ 2 =
-      (ρ : ℝ) ^ 2 * ‖toEuclidean v‖ ^ 2 := by
-    rw [← sqNormRat_cast_eq_norm_sq, ← sqNormRat_cast_eq_norm_sq, ht_eq, sqNormRat, sqNormRat,
-      ← Rat.cast_pow, ← Rat.cast_mul, Finset.mul_sum]
+  have hnorm_t_sq : ‖toEuclidean (ratOrthoTarget S)‖ ^ 2 = (ρ : ℝ) ^ 2 * (sqNormRat v : ℝ) := by
+    rw [← sqNormRat_cast_eq_norm_sq, ht_eq, sqNormRat, sqNormRat, ← Rat.cast_pow, ← Rat.cast_mul,
+      Finset.mul_sum]
     exact congrArg (Rat.cast (K := ℝ)) (Finset.sum_congr rfl fun _ _ => by ring)
   have hpi_eq : ‖fun j => toEuclidean (S j)‖ = ‖toEuclidean (S iStar)‖ :=
     (norm_maxSqNormIndex_eq_pi_norm S).symm
-  have ht_sq_lo : (1 / 4 : ℝ) * ‖fun j => toEuclidean (S j)‖ ^ 2 <
-      ‖toEuclidean (ratOrthoTarget S)‖ ^ 2 := by
-    have hq' : (1 / 4 : ℚ) * sqNormRat (S iStar) < ρ ^ 2 * sqNormRat v := by
-      rwa [← mul_div_assoc, div_lt_iff₀ hv_pos] at hlo_q
-    simpa [hpi_eq, hnorm_t_sq, ← sqNormRat_cast_eq_norm_sq] using (Rat.cast_lt (K := ℝ)).mpr hq'
-  have ht_sq_hi : ‖toEuclidean (ratOrthoTarget S)‖ ^ 2 ≤
-      (9 / 16 : ℝ) ^ 2 * ‖fun j => toEuclidean (S j)‖ ^ 2 := by
-    have hq' : ρ ^ 2 * sqNormRat v ≤ (9 / 16 : ℚ) ^ 2 * sqNormRat (S iStar) := by
-      rwa [← mul_div_assoc, le_div_iff₀ hv_pos] at hhi_q
-    simpa [hpi_eq, hnorm_t_sq, ← sqNormRat_cast_eq_norm_sq] using (Rat.cast_le (K := ℝ)).mpr hq'
+  have hlo' : (1 / 4 : ℚ) * sqNormRat (S iStar) < ρ ^ 2 * sqNormRat v := by
+    rwa [← mul_div_assoc, div_lt_iff₀ hv_pos] at hlo_q
+  have hhi' : ρ ^ 2 * sqNormRat v ≤ (9 / 16 : ℚ) ^ 2 * sqNormRat (S iStar) := by
+    rwa [← mul_div_assoc, le_div_iff₀ hv_pos] at hhi_q
   have hnn_t := norm_nonneg (toEuclidean (ratOrthoTarget S))
   have hnn_S := norm_nonneg (fun j => toEuclidean (S j))
-  refine ⟨fun j hj => ?_, by nlinarith, by nlinarith⟩
-  rw [toEuclidean, toEuclidean, EuclideanSpace.inner_eq_star_dotProduct]
-  simp only [star_trivial, dotProduct, ht_eq, ← Rat.cast_mul, ← Rat.cast_sum]
-  suffices ∑ k, S j k * (ρ * v k) = 0 from mod_cast this
-  rw [← mul_zero ρ, ← hv_orth j hj, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  refine ⟨fun j hj => ?_, ?_, ?_⟩
+  · rw [toEuclidean, toEuclidean, EuclideanSpace.inner_eq_star_dotProduct]
+    simp only [star_trivial, dotProduct, ht_eq, ← Rat.cast_mul, ← Rat.cast_sum]
+    suffices ∑ k, S j k * (ρ * v k) = 0 from mod_cast this
+    rw [← mul_zero ρ, ← hv_orth j hj, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun _ _ => by ring
+  · rw [hpi_eq] at hnn_S ⊢
+    cast_nlinarith [hlo', hnorm_t_sq, sqNormRat_cast_eq_norm_sq (S iStar)]
+  · rw [hpi_eq] at hnn_S ⊢
+    cast_nlinarith [hhi', hnorm_t_sq, sqNormRat_cast_eq_norm_sq (S iStar)]
 
 end RationalTarget
 

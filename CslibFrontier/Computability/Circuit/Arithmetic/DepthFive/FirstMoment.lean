@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SliceSum
 import CslibFrontier.Foundations.Combinatorics.CompositionMomentLinear
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # The first trace moment of iterated matrix multiplication
@@ -171,9 +172,7 @@ theorem first_trace_ge (hp : p.Good)
       ((pathMatrix p)ᵀ * pathMatrix p).trace := by
   have hkm := p.hkm
   have hm : (Finset.univ.filter fun t => ¬ p.isV t).card = p.m := by
-    have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin p.n)))
-      (fun t => p.isV t)
-    rw [hcard, Finset.card_univ, Fintype.card_fin] at h
+    rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hcard]
     omega
   have hSV : p.varV.Nonempty := Finset.card_pos.1 (card_varV hcard ▸ hp.v_pos)
   have hSU : p.varU.Nonempty := Finset.card_pos.1 (card_varU hcard ▸ hp.u_pos)

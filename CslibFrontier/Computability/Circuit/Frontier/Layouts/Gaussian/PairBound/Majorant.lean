@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.C
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -256,7 +255,7 @@ private theorem memI_add {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : Mem
   rcases ha with ⟨ha0, ha1⟩; rcases hb with ⟨hb0, hb1⟩
   simp only [Cert.ivAdd, MemI, valI] at ha0 ha1 hb0 hb1 ⊢
   change ((_ + _ : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((_ + _ : Int) : ℝ) / _
-  push_cast; constructor <;> linarith
+  constructor <;> cast_linarith
 
 private theorem memI_sub {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (x - y) (Cert.ivSub a b) := by
@@ -264,7 +263,7 @@ private theorem memI_sub {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : Mem
   rcases ha with ⟨ha0, ha1⟩; rcases hb with ⟨hb0, hb1⟩
   simp only [Cert.ivSub, MemI, valI] at ha0 ha1 hb0 hb1 ⊢
   change ((_ - _ : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((_ - _ : Int) : ℝ) / _
-  push_cast; constructor <;> linarith
+  constructor <;> cast_linarith
 
 private theorem memI_neg {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI (-x) (Cert.ivNeg a) := by
@@ -272,7 +271,7 @@ private theorem memI_neg {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
   rcases ha with ⟨ha0, ha1⟩
   simp only [Cert.ivNeg, MemI, valI] at ha0 ha1 ⊢
   change ((-_ : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((-_ : Int) : ℝ) / _
-  push_cast; constructor <;> linarith
+  constructor <;> cast_linarith
 
 private theorem memI_max {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (max x y) (Cert.ivMax a b) := by
@@ -570,7 +569,7 @@ private theorem bound1dPt_sound {sl curvLo dmaxHi : Int} {δ A : ℝ}
       change 0 < 4 * curvLo; omega
     have hdiv_le : (valI absSl) ^ 2 / (4 * A) ≤ (valI absSl) ^ 2 / ((4 : Int) * valI curvLo) :=
       div_le_div_of_nonneg_left (sq_nonneg _) (by push_cast; positivity)
-        (by push_cast; linarith)
+        (by cast_linarith)
     have hmem_div := memI_divPos (memI_sq (memI_const absSl))
       (memI_scaleInt 4 (memI_const curvLo)) hden_pos
     linarith [hmem_div.2]
@@ -930,10 +929,10 @@ private theorem clampStep2_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2}
   rcases hm1 with ⟨ha, hb, hr, ho1, ho2, ht⟩
   have hsp_le : (pairSab u + pairScd u) / 2 ≤ valI (Cert.cdiv (b1.a1 + b1.b1) 2) :=
     (show (pairSab u + pairScd u) / 2 ≤ valI (b1.a1 + b1.b1) / (2 : Int) by
-      rw [valI_add]; push_cast; linarith [ha.2, hb.2]).trans (valI_le_cdiv _ 2 (by norm_num))
+      rw [valI_add]; cast_linarith [ha.2, hb.2]).trans (valI_le_cdiv _ 2 (by norm_num))
   have hr_le : 3 / 7 * pairRb u ≤ valI (Cert.cdiv (3 * b1.r1) 7) :=
     (show 3 / 7 * pairRb u ≤ valI (3 * b1.r1) / (7 : Int) by
-      rw [valI_int_mul]; push_cast; linarith [hr.2]).trans (valI_le_cdiv _ 7 (by norm_num))
+      rw [valI_int_mul]; cast_linarith [hr.2]).trans (valI_le_cdiv _ 7 (by norm_num))
   have htau_schur {sig : Int} (hsig : sig = 1 ∨ sig = -1)
       (hok : 0 ≤ Cert.calcSchurRhsHi b1 sig) :
       -(sig : ℝ) * pairTau u ≤ valI (Cert.cdiv (35 * (Cert.cdiv (b1.a1 + b1.b1) 2 +
@@ -942,20 +941,18 @@ private theorem clampStep2_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2}
     refine (show -(sig : ℝ) * pairTau u ≤ valI (35 * (Cert.cdiv (b1.a1 + b1.b1) 2 +
         Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + Cert.calcSchurRhsHi b1 sig)) / (16 : Int) by
       simp only [valI_int_mul, valI_add, valI_sub, valI_c2I]
-      push_cast; linarith).trans (valI_le_cdiv _ 16 (by norm_num))
+      cast_linarith).trans (valI_le_cdiv _ 16 (by norm_num))
   refine ⟨⟨ha, hb, hr, ho1, ho2, ?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl⟩
   · dsimp only [MemI]; split_ifs with hp
     · rw [ible_iff] at hp
       rw [valI_max, valI_neg_int]
-      have h := htau_schur (Or.inl rfl) hp
-      push_cast at h; exact max_le ht.1 (by linarith)
+      exact max_le ht.1 (by cast_linarith [htau_schur (Or.inl rfl) hp])
     · exact ht.1
   · dsimp only [MemI]; split_ifs with hm
     · rw [ible_iff] at hm
       rw [valI_min]
-      have h := htau_schur (Or.inr rfl) hm
-      push_cast at h; exact le_min ht.2 (by linarith)
+      exact le_min ht.2 (by cast_linarith [htau_schur (Or.inr rfl) hm])
     · exact ht.2
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
@@ -1766,7 +1763,7 @@ private theorem boxMid_mem_and_rad {lo hi : Int} {x : ℝ} (h : MemI x ⟨lo, hi
     unfold boxMid; memI_auto
   have habs : |x - boxMid lo hi| ≤ valI (hi - lo) / (2 : Int) := by
     rw [abs_le]; unfold MemI valI at h; unfold boxMid valI
-    push_cast; constructor <;> linarith [h.1, h.2]
+    constructor <;> cast_linarith [h.1, h.2]
   have hrad := habs.trans (valI_le_cdiv (hi - lo) 2 (by norm_num))
   refine ⟨hm, hrad, valI_strictMono.le_iff_le.mp ?_⟩
   rw [valI_zero]
@@ -2450,9 +2447,8 @@ private theorem four_pi_mul_const_lo_pos {k : Int} (hk : 0 < k) :
 
 private theorem half_one_add_boxMid_nonneg {lo hi : Int} (hlo : 0 ≤ lo) (hle : lo ≤ hi) :
     0 ≤ (1 + boxMid lo hi) / 2 := by
-  unfold boxMid valI; push_cast
-  have hsum : (0 : ℝ) ≤ (lo : ℝ) + hi := by exact_mod_cast (by omega : 0 ≤ lo + hi)
-  linarith only [hsum]
+  unfold boxMid valI
+  cast_linarith
 
 private theorem planarStage4_rect_expand
     {ck0 ck1 a_m b_m r_m o1_m o2_m sab scd rb o1 o2 invM_r cInv_r gM_r gSl_r

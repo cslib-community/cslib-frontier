@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Flat
-import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -36,12 +36,9 @@ fits this native seven-to-depth budget. -/
 theorem cost_le_seven_pow (n p : ℕ) :
     cost n p + 10 ≤ (42 * p * p + 254 * p + 463) * 7 ^ Nat.clog 2 n := by
   let k := Nat.clog 2 n
-  have hn2 : n * n ≤ 4 ^ k := calc
-    n * n ≤ 2 ^ k * 2 ^ k := Nat.mul_le_mul (Nat.le_pow_clog (by decide) n)
-      (Nat.le_pow_clog (by decide) n)
-    _ = 4 ^ k := by rw [← mul_pow]; rfl
-  have h4 : 4 ^ k ≤ 7 ^ k := Nat.pow_le_pow_left (by decide) _
-  have h2 : 2 ^ k ≤ 7 ^ k := Nat.pow_le_pow_left (by decide) _
+  have hn2 : n * n ≤ 4 ^ k := by nat_log
+  have h4 : 4 ^ k ≤ 7 ^ k := by nat_log
+  have h2 : 2 ^ k ≤ 7 ^ k := by nat_log
   have ht := Strassen.traceBudget_potential_le p k
   have htrace : Strassen.traceBudget p k ≤ (42 * p * p + 240 * p + 178) * 7 ^ k := by omega
   change Strassen.traceBudget p k + (14 * p + 48) * 4 ^ k + 11 * (2 ^ k - 1) +
@@ -70,9 +67,7 @@ private theorem seven_pow_clog_le (n : ℕ) :
     (7 : ℝ) ^ Nat.clog 2 n ≤ 8 * (n + 1 : ℝ) ^ (281 / 100 : ℝ) := by
   let k := Nat.clog 2 n
   have padR : (2 : ℝ) ^ k ≤ 2 * (n + 1 : ℝ) := by
-    exact_mod_cast (Nat.pow_le_pow_right (by decide : 1 ≤ (2 : ℕ))
-      (Nat.clog_mono_right 2 (Nat.le_succ n))).trans
-        (Nat.pow_clog_le_mul (by decide) (Nat.succ_ne_zero n))
+    exact_mod_cast (by nat_log : 2 ^ k ≤ 2 * (n + 1))
   calc (7 : ℝ) ^ k ≤ ((2 : ℝ) ^ (281 / 100 : ℝ)) ^ k :=
         pow_le_pow_left₀ (by norm_num) seven_le_two_rpow k
     _ = ((2 : ℝ) ^ k) ^ (281 / 100 : ℝ) := by

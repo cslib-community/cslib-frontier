@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Lyubashevsky Fiat–Shamir-with-aborts signatures and SIS reductions
@@ -302,9 +303,7 @@ theorem mem_support_lyubashevskyKeyGen [NeZero q] {η : ℕ}
       (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))}
     (h : key ∈ (lyubashevskyKeyGen n m k q η).support) :
     lyubashevskyRelation η key.1 key.2 := by
-  simp only [lyubashevskyKeyGen, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨A, -, cols, hcols, rfl⟩ := h
+  supp_cases h [lyubashevskyKeyGen] with ⟨A, cols, hcols, rfl⟩
   refine ⟨rfl, fun i j => ?_⟩
   have hj := (PMF.mem_support_iid_iff _ _).mp hcols j
   rw [mem_support_uniformOfFinset_iff, mem_intBox] at hj

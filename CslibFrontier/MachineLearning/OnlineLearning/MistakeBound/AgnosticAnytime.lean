@@ -12,6 +12,8 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
 import CslibFrontier.MachineLearning.OnlineLearning.DoublingTrick
 import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -157,16 +159,13 @@ private theorem hedge_regret_le_hoeffding {ι : Type*} [Fintype ι] [Nonempty ι
       congr 2
       ring
     have hrhs : Real.exp (-(η * μ)) * Real.exp ((-η) ^ 2 * (1 - 0) ^ 2 / 8) =
-        Real.exp (-(η * μ) + η ^ 2 / 8) := by
-      rw [← Real.exp_add]
-      congr 1
-      ring
+        Real.exp (-(η * μ) + η ^ 2 / 8) := by real_log
     rw [hlhs, hrhs] at hmul
     have hpos : 0 < ∑ j, p j * Real.exp (-(η * ℓ t j)) := by
       have hsum := Experts.sum_prob_mul_pos (φ := Experts.hedgeFactor η) (t := t)
         (fun s hs => hφ s (by omega))
       simpa only [Experts.hedgeFactor_apply] using hsum
-    exact (Real.log_le_log hpos hmul).trans_eq (Real.log_exp _)
+    real_log [hmul]
   have hsum_step := sum_le_sum hstep
   rw [sum_add_distrib, sum_neg_distrib, ← mul_sum, sum_const, card_range, nsmul_eq_mul] at hsum_step
   rw [sum_neg_distrib, ← mul_sum] at hmaster
@@ -176,19 +175,9 @@ private theorem hedge_regret_le_hoeffding {ι : Type*} [Fintype ι] [Nonempty ι
 
 private theorem sqrt_eight_div_mul_add_div {L T : ℝ} (hL : 0 < L) (hT : 0 < T) :
     √(8 * L / T) * T / 8 + L / √(8 * L / T) = √(T * L / 2) := by
-  have h8LT : 0 < 8 * L / T := by positivity
-  have hs : 0 < √(8 * L / T) := Real.sqrt_pos.mpr h8LT
-  have hsq1 : √(8 * L / T) ^ 2 = 8 * L / T := Real.sq_sqrt h8LT.le
-  have hsq2 : √(T * L / 2) ^ 2 = T * L / 2 := Real.sq_sqrt (by positivity)
-  have hnonneg : 0 ≤ √(8 * L / T) * T / 8 + L / √(8 * L / T) := by positivity
-  have hEq : (√(8 * L / T) * T / 8 + L / √(8 * L / T)) ^ 2 = √(T * L / 2) ^ 2 := by
-    rw [hsq2]
-    field_simp [hs.ne', hT.ne']
-    rw [hsq1]
-    field_simp [hT.ne']
-    ring
-  have h := congrArg Real.sqrt hEq
-  rwa [Real.sqrt_sq hnonneg, Real.sqrt_sq (Real.sqrt_nonneg _)] at h
+  have h1 : √(8 * L / T) * T / 8 = √(T * L / 2) / 2 := by real_log
+  have h2 : L / √(8 * L / T) = √(T * L / 2) / 2 := by real_log
+  linarith
 
 /-- **Hoeffding-sharpened regret of Hedge over deterministic experts**
 [BenDavidPalShalevShwartz2009, §3.1, Algorithm 2 and Theorem 11][FreundSchapire1997][Hoeffding1963]:
@@ -608,27 +597,11 @@ private theorem play_succ_apply_append (Adv : AdaptiveAdversary α) (A : Randomi
     (T : ℕ) (τ : List (α × Bool × Bool)) (b : Bool) :
     Adv.play A (T + 1) (τ ++ [(Adv.next τ, b, Adv.label τ)]) =
       Adv.play A T τ * A (transcriptExamples τ) (Adv.next τ) b := by
-  rw [AdaptiveAdversary.play, PMF.bind_apply, tsum_eq_single τ]
-  · rw [PMF.map_apply, tsum_eq_single b]
-    · simp
-    · intro b' hb'
-      have hne : τ ++ [(Adv.next τ, b, Adv.label τ)] ≠ τ ++ [(Adv.next τ, b', Adv.label τ)] := by
-        intro heq
-        have htail := List.append_inj_right' heq rfl
-        simp only [List.cons.injEq, Prod.mk.injEq, and_true, true_and] at htail
-        exact hb' htail.symm
-      simp [hne]
-  · intro τ₁ hτ₁
-    suffices hzero :
-        ((A (transcriptExamples τ₁) (Adv.next τ₁)).map
-          fun b' => τ₁ ++ [(Adv.next τ₁, b', Adv.label τ₁)])
-            (τ ++ [(Adv.next τ, b, Adv.label τ)]) = 0 by
-      rw [hzero, mul_zero]
-    rw [PMF.map_apply, tsum_eq_zero_iff]
-    intro b'
-    have hne : τ ++ [(Adv.next τ, b, Adv.label τ)] ≠ τ₁ ++ [(Adv.next τ₁, b', Adv.label τ₁)] :=
-      fun heq => hτ₁ (List.append_inj_left' heq rfl).symm
-    simp [hne]
+  exact Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun τ₁ _ b' _ h =>
+    ⟨List.append_inj_left' h rfl, by
+      have htail := List.append_inj_right' h rfl
+      simp only [List.cons.injEq, Prod.mk.injEq, and_true] at htail
+      exact htail.2.1⟩
 
 private theorem tsum_play_eq_sum_finset (Adv : AdaptiveAdversary α) (A : RandomizedLearner α)
     (T : ℕ) (F : List (α × Bool × Bool) → ℝ) :

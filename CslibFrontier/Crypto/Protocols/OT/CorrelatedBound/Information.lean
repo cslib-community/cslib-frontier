@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.Product
 
 /-!
@@ -170,10 +171,7 @@ theorem condMutualInfo_rot_eq [Finite τ] {k : ℕ} (ν : PMF Ω)
       ν.map fun ω => ((S ω, T ω), C ω) := by
     rw [hAlicePriv.map_pair_eq, PMF.map_bind]
     congr 1 with st : 1
-    rw [PMF.map_comp]
-    have hcomp : Prod.map id (⇑(bitFlip (k := k))) ∘ (fun c => (st, c)) =
-        (fun c => (st, c)) ∘ bitFlip := rfl
-    rw [hcomp, ← PMF.map_comp, uniformOfFintype_map_equiv bitFlip]
+    relabel_uniform bitFlip
   have hTC_flip : (ν.map fun ω => (T ω, C ω)).map (Prod.map id (bitFlip (k := k))) =
       ν.map fun ω => (T ω, C ω) := by
     have h := congrArg

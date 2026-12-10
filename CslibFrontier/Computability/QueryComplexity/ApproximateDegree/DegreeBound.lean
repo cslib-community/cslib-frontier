@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 public import CslibFrontier.Computability.QueryComplexity.SpectralSensitivity
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
@@ -140,10 +141,7 @@ private theorem rieszWeight_eq_double_sum {D : ℕ} (hD : 1 ≤ D) (m : Fin (2 *
     ring
   have hsum : ∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D, z ^ (a + b + 1) =
       z * (∑ a ∈ Finset.range D, z ^ a) ^ 2 := by
-    rw [sq, Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.mul_sum, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun b _ => by rw [pow_add, pow_add, pow_one]; ring
+    sum_ring [pow_add, pow_one]
   rw [hsum, geom_sum_eq hz1, div_pow, hsq_num, hsq_den]
   have hz0 : z ≠ 0 := Complex.exp_ne_zero _
   simp only [rieszWeight, Complex.ofReal_div, Complex.ofReal_pow, Complex.ofReal_neg,
@@ -203,17 +201,12 @@ private theorem sum_rieszWeight_mul_exp {D : ℕ} (hD : 1 ≤ D) {k : ℤ}
   have hDne : (D : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hnat (j : ℕ) (hj : j ≤ D) :
       ∑ m : Fin (2 * D), (rieszWeight D m : ℂ) * rieszRoot D m ^ j = Complex.I * (j : ℂ) := by
-    have hterm (m : Fin (2 * D)) :
-        (rieszWeight D m : ℂ) * rieszRoot D m ^ j =
-          (-Complex.I / (2 * (D : ℂ))) *
-            ∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D, rieszRoot D m ^ (a + b + 1 + j) := by
-      rw [rieszWeight_eq_double_sum hD m, mul_assoc, Finset.sum_mul]
-      congr 1
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun b _ => (pow_add _ _ _).symm
-    simp_rw [hterm, ← Finset.mul_sum]
-    rw [Finset.sum_comm, Finset.sum_congr rfl fun _ _ => Finset.sum_comm]
+    rw [show (∑ m : Fin (2 * D), (rieszWeight D m : ℂ) * rieszRoot D m ^ j) =
+        (-Complex.I / (2 * (D : ℂ))) *
+          ∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D,
+            ∑ m : Fin (2 * D), rieszRoot D m ^ (a + b + 1 + j) by
+      simp_rw [rieszWeight_eq_double_sum hD]
+      sum_ring [pow_add]]
     have heval :
         (∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D,
             ∑ m : Fin (2 * D), rieszRoot D m ^ (a + b + 1 + j)) = -(2 * (D : ℂ)) * (j : ℂ) := by

@@ -11,7 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Dictatorship
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Median
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Probability.PMF.ToMeasure
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -256,8 +256,7 @@ theorem optMaxECost_eq_ofReal_optMaxCost [Nonempty G] (x : ι → G) :
     optMaxECost x = ENNReal.ofReal (optMaxCost x) := by
   refine le_antisymm ?_ (le_iInf fun y => maxECost_eq_ofReal_maxCost x y ▸
     ENNReal.ofReal_le_ofReal (optMaxCost_le_maxCost x y))
-  rw [← ENNReal.toReal_le_toReal (optMaxECost_lt_top x).ne ENNReal.ofReal_ne_top,
-    ENNReal.toReal_ofReal (optMaxCost_nonneg x)]
+  refine (ENNReal.le_ofReal_iff_toReal_le (optMaxECost_lt_top x).ne (optMaxCost_nonneg x)).mpr ?_
   exact le_ciInf fun y => ENNReal.toReal_le_of_le_ofReal (maxCost_nonneg x y)
     (maxECost_eq_ofReal_maxCost x y ▸ optMaxECost_le_maxECost x y)
 
@@ -368,17 +367,14 @@ theorem expectedMaxCost_ofPMF_map_fintype {α : Type*} [Fintype α] (q : PMF α)
     (x : ι → G) :
     expectedMaxCost ((q.map g).toMeasure.toProbabilityMeasure) x =
       ∑ a : α, (q a).toReal * maxCost x (g a) := by
-  have hfin : HasFiniteCost ((q.map g).toMeasure.toProbabilityMeasure) :=
-    hasFiniteCost_ofPMF_map_finite q g
-  have h1 := congrArg ENNReal.toReal
-    (expectedMaxECost_eq_ofReal_expectedMaxCost (hfin.integrable_maxCost x))
-  rw [ENNReal.toReal_ofReal (expectedMaxCost_nonneg _ x), expectedMaxECost_ofPMF_map_fintype,
-    ENNReal.toReal_sum fun a _ =>
-      (ENNReal.mul_lt_top (q.apply_lt_top a)
-        (by rw [maxECost_eq_ofReal_maxCost]; exact ENNReal.ofReal_lt_top)).ne] at h1
-  rw [← h1]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [ENNReal.toReal_mul, maxECost_eq_ofReal_maxCost, ENNReal.toReal_ofReal (maxCost_nonneg x _)]
+  have h1 := expectedMaxECost_eq_ofReal_expectedMaxCost
+    ((hasFiniteCost_ofPMF_map_finite q g).integrable_maxCost x)
+  rw [expectedMaxECost_ofPMF_map_fintype] at h1
+  simp_rw [maxECost_eq_ofReal_maxCost] at h1
+  have := expectedMaxCost_nonneg ((q.map g).toMeasure.toProbabilityMeasure) x
+  have := maxCost_nonneg x
+  ennreal_to_real at h1
+  exact h1.symm
 
 omit [OpensMeasurableSpace G] in
 /-- **Lemma 3.6** of [ProcacciaTennenholtz2013] (§3.2, p. 18:10), generalized to arbitrary

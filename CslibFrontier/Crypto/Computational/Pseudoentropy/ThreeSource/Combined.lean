@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.GeneratorXor
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Amplification
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Combining the entropy-grid candidates
@@ -64,14 +65,10 @@ theorem isPolyTime_combinedGenerate {pair : SamplablePair} (saved : pair.SeedRea
       combinedGenerate input.1 (saved.length input.1) (observationBound input.1)
         (densityBound input.1) (common input.1) (saved.evaluate input.1) input.2)
       (encProd encUnary encBits) encBits := by
-  have hsize := isPolyTime_size saved.length_isPolyTime hdensity
-  have houtput := (hsize.unary_mul' hcommon).unary_add' (.const 1)
-  have h1 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary) encBits
-  have hgen := ((h1.fst'.fst'.prod h1.snd').prod (.snd _ encBits)).trans
-    (isPolyTime_amplifiedGenerate saved hobservation hdensity hcommon)
-  exact GeneratorXor.isPolyTime_generate (hsize.comp (.fst encUnary encBits))
-    (hcommon.comp (.fst encUnary encBits)) (houtput.comp (.fst encUnary encBits))
-    hgen (.snd encUnary encBits)
+  have _ := isPolyTime_size saved.length_isPolyTime hdensity
+  have _ := isPolyTime_amplifiedGenerate saved hobservation hdensity hcommon
+  exact GeneratorXor.isPolyTime_generate (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- The output is one bit longer than the total cost of all the independent seed blocks. -/
 theorem length_combinedGenerate (n sourceBits observationBound densityBound commonBits : ℕ)
@@ -102,7 +99,7 @@ theorem combinedGenerate_indistinguishableWithAdvice {pair : SamplablePair} {gap
     (outputBits := fun n => size (saved.length n) (densityBound n) * common n + 1)
     (generator := fun n index => amplifiedGenerate n (saved.length n) (observationBound n)
       (densityBound n) (common n) index (saved.evaluate n))
-    hsize hcommon ((hsize.unary_mul' hcommon).unary_add' (.const 1))
+    hsize hcommon (by realize_ppt)
     (isPolyTime_amplifiedGenerate saved hobservation hdensity hcommon) hchoose hsecure
 
 end Cslib.Crypto.Pseudoentropy.EntropyGrid

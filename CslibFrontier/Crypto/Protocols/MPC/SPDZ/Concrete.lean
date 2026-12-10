@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -85,12 +86,7 @@ theorem succProbability_macCheckSoundnessAdvGame_le {p T : ℕ} [Fact (Nat.Prime
     (deltaShift : S → (Fin T → ZMod p) → ZMod p) :
     Game.succProbability (ProbComp.eval (macCheckSoundnessAdvGame p T adv err deltaShift)) ≤
       (2 : ℝ≥0) / p := by
-  have hne : (2 : ℝ≥0∞) / (p : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top ENNReal.ofNat_ne_top
-      (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime p).ne_zero)
-  have hnn := ENNReal.toNNReal_mono hne (eval_macCheckSoundnessAdvGame_le adv err deltaShift)
-  simpa only [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat,
-    ENNReal.toNNReal_natCast] using hnn
+  ennreal_to_nnreal [Game.succProbability] using eval_macCheckSoundnessAdvGame_le adv err deltaShift
 
 /-- **Concrete `2 / p` `Game.SuccWithin` soundness of standalone `MACCheck`:** for any prime family
 `p : ℕ → ℕ`, batch length family `T : ℕ → ℕ`, and arbitrary admissibility predicate `Within`, every
@@ -191,9 +187,7 @@ theorem succProbability_macCheckSoundnessAdvGame_const {p T : ℕ} [Fact (Nat.Pr
     simp only [constSPDZMacAdv, eval_macCheckSoundnessAdvGame_eq_bind, ProbComp.eval_pure,
       PMF.pure_bind, herr, ↓reduceIte]
     exact eval_macCheckSoundnessGame_zeroShift_eq herr
-  have hnn := congrArg ENNReal.toNNReal heval
-  simpa only [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_mul,
-    ENNReal.toNNReal_natCast, Nat.cast_mul] using hnn
+  ennreal_to_nnreal [Game.succProbability, Nat.cast_mul] using heval
 
 /-- **Sharpness / non-vacuity refutation directly on `macCheckSoundnessAdvGame`:** for arbitrary
 `{Adversary Resource}`, strategy mapping `strategy`, admissibility predicate `Within`, and concrete

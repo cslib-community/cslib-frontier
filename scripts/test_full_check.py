@@ -16,11 +16,14 @@ of drift is reported. Separate aggregator tests require both jobs to succeed and
 publication output is forwarded from `lean-checks`.
 """
 
+import ast
+from dataclasses import dataclass
 import importlib.util
 import io
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -58,7 +61,6 @@ SOURCE_CHECK_NAMES = frozenset({
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
     "Long-proof notice (advisory)",
-    "Tactic adoption and hygiene notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
@@ -611,7 +613,8 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(step["if"], self.ENABLED)
-        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}\n"
+                         "lookup-only: ${{ steps.lake-volume.outputs.hit == 'true' }}")
 
     def test_merge_group_handoff_staging_requires_restored_packages_cache(self):
         stage = self.step("Stage merge-group build outputs")
@@ -693,9 +696,15 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
     def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
         save = self.step("Save .lake/packages to the Actions cache")
+        self.assertEqual(save.get("id"), "save-packages")
         self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && " + self.ENABLED
                          + " && steps.packages-cache.outputs.cache-primary-key != ''"
                          " && steps.packages-cache.outputs.cache-hit != 'true'"
+                         # Later jobs skip the Mathlib download after a hit, so they never repair
+                         # an entry saved after a failed download (#12389).
+                         # A hit on the cache volume has the same guarantee (#12122).
+                         " && (steps.mathlib-cache.outputs.restored == 'true' ||"
+                         " steps.lake-volume.outputs.hit == 'true')"
                          " && steps.build.outcome == 'success' }}")
         self.assertEqual(save["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
@@ -707,7 +716,9 @@ class SplitLakeRestoreTests(unittest.TestCase):
     def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
         name = "Delete superseded .lake entries from the Actions cache"
         self.assertNotIn(name, self.names)
-        self.assertEqual(self.step("Save .lake/build to the Actions cache").get("id"), "save-build")
+        save_build = self.step("Save .lake/build to the Actions cache")
+        self.assertEqual(save_build.get("id"), "save-build")
+        self.assertIn("vars.ENABLE_ACTIONS_BUILD_SNAPSHOT == 'true'", save_build["if"])
         # The job that builds pull requests and merge groups cannot write to Actions.
         build = job_lines(self.text, "lean-checks")
         build = build[:build.index("    steps:")]
@@ -715,13 +726,18 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertNotIn("      actions: write", build)
         self.assertIn("      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}",
                       build)
+        self.assertIn(
+            "      packages-ready: ${{ (steps.packages-cache.outputs.cache-hit == 'true' || "
+            "steps.save-packages.outcome == 'success') && 'true' || '' }}", build)
         self.assertIn("      snapshot-key: ${{ steps.save-build.outcome == 'success' && "
                       "steps.lake-cache.outputs.cache-primary-key || '' }}", build)
         job = job_lines(self.text, "prune-lake-caches")
         job = [line.strip() for line in job[:job.index("    steps:")]]
         for line in ("needs: lean-checks", "continue-on-error: true", "actions: write",
                      "${{ !cancelled() && " + self.MAIN + " &&",
-                     "needs.lean-checks.outputs.snapshot-key != '' }}"):
+                     "needs.lean-checks.outputs.packages-key != '' &&",
+                     "(needs.lean-checks.outputs.snapshot-key != '' ||",
+                     "needs.lean-checks.outputs.packages-ready == 'true') }}"):
             self.assertIn(line, job)
         checkout, prune = job_steps(self.text, "prune-lake-caches")
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
@@ -736,6 +752,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
         gate = job_steps(self.text, "cold-cache-gate")
         env = next(step["env"] for step in gate if "env" in step)
         self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", env)
+        select = job_steps(self.text, "select-checks")
+        probe = next(step for step in select if step.get("id") == "cold-cache")
+        self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", probe["env"])
+        self.assertEqual(probe.get("continue-on-error"), "true")
+        self.assertIn("timeout-minutes", probe)
 
     def test_other_workflows_read_both_entries_with_the_same_keys(self):
         for name in ("guide.yml", "daily-lint.yml"):
@@ -896,18 +917,23 @@ class AdvisoryNoticeTests(unittest.TestCase):
         lean_steps = job_steps(self.text, "lean-checks")
         names = [s.get("name") for s in lean_steps]
         parallel_idx = names.index("Parallel-definition and duplicate-statement notices (advisory)")
+        tactic_idx = names.index("Tactic adoption and hygiene notice (advisory)")
         upload_idx = names.index("Upload early Lean advisory notices")
         self.assertGreater(parallel_idx, names.index("lake lint"))
-        self.assertEqual(upload_idx, parallel_idx + 1)
+        self.assertEqual(tactic_idx, parallel_idx + 1)
+        self.assertEqual(upload_idx, tactic_idx + 1)
         self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
         self.assertLess(upload_idx, names.index("Changed-file lints"))
         parallel_step = lean_steps[parallel_idx]
+        tactic_step = lean_steps[tactic_idx]
         upload_step = lean_steps[upload_idx]
-        self.assertEqual(parallel_step.get("if"), "github.event_name == 'pull_request'")
-        self.assertEqual(parallel_step.get("continue-on-error"), "true")
-        self.assertIn("lean-advisory-notices.md", parallel_step["run"])
-        self.assertIn("--summary-file", parallel_step["run"])
-        self.assertNotIn("| tee", parallel_step["run"])
+        for step in (parallel_step, tactic_step):
+            self.assertEqual(step.get("if"), "github.event_name == 'pull_request'")
+            self.assertEqual(step.get("continue-on-error"), "true")
+            self.assertIn("lean-advisory-notices.md", step["run"])
+            self.assertIn("--summary-file", step["run"])
+            self.assertNotIn("| tee", step["run"])
+        self.assertIn("scripts/frontier_lint.py tactics", tactic_step["run"])
         self.assertEqual(upload_step.get("if"), "github.event_name == 'pull_request'")
         self.assertEqual(upload_step.get("continue-on-error"), "true")
 
@@ -1001,6 +1027,347 @@ class AdvisoryNoticeTests(unittest.TestCase):
             self.assertIn("**Incomplete advisory check:** `git fetch` of comparison base",
                           artifact_md)
             self.assertIn("neither duplication scan ran", summary_md)
+
+
+# Lean/Lake-dependent Python test modules under `scripts/` that are intentionally NOT separately
+# wired into `full_check.STEPS` / `full_check.LOCAL_STEPS`, with a brief justification for each.
+LEAN_TEST_ALLOWLIST = {
+    "scripts/test_cache_mirrors.py":
+        "RealLakeMirrorTests uses a self-contained loopback HTTP + Lake fixture without "
+        "`.lake/packages` and already runs under 'Test Python tooling' when lake, curl and git "
+        "are installed.",
+    "scripts/test_diff_test_sat.py":
+        "LiveSatLratDifferentialTests requires optional SAT executables (`.lake/build/bin/cdcl` "
+        "and `lrat_check`) that default `lake build` does not build.",
+    "scripts/test_diff_test_sql.py":
+        "LiveSqlEvalDifferentialTests requires optional SQL executable "
+        "(`.lake/build/bin/sql_eval`) that default `lake build` does not build.",
+    "scripts/test_quick_check.py":
+        "NativeLeanTests uses a self-contained dependency-free Lake fixture and already runs under "
+        "'Test Python tooling' whenever the repository toolchain is installed via elan.",
+}
+
+_LEAN_GUARD_RE = re.compile(
+    r"(?:\b(?:lake|lean|elan|Mathlib)\b|\.lake/"
+    r"|TIDY_USAGE_NATIVE|COMPLEXITYLIB_TEST_LAKE_HANDOFF"
+    r"|(?:LAKE|LEAN)_[A-Z0-9_]+|[A-Z0-9_]+_(?:LAKE|LEAN)(?:_[A-Z0-9_]+)?"
+    r"|DEFAULT_(?:CDCL|LRAT_CHECK|SQL_EVAL)|Lean toolchain)",
+    re.IGNORECASE,
+)
+_LEAN_ENV_VAR_RE = re.compile(
+    r"""os\.environ(?:\.get\(\s*|\[\s*)["']([A-Z0-9_]+)["']"""
+)
+_LEAN_ENV_NAME_RE = re.compile(r"(?:TIDY_USAGE_NATIVE|LAKE|LEAN)")
+_INLINE_ENV_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+
+
+@dataclass(frozen=True)
+class LeanTestRequirement:
+    guards: tuple[str, ...]
+    needs_packages: bool
+    required_env_vars: frozenset[str]
+
+
+def _base_name(expr: ast.expr) -> str:
+    if isinstance(expr, ast.Name):
+        return expr.id
+    if isinstance(expr, ast.Attribute):
+        return expr.attr
+    return ""
+
+
+def _lean_test_requirement(path: Path) -> LeanTestRequirement | None:
+    """Detect whether a Python test file contains Lean/Lake/compiled-artifact skip guards."""
+    src = path.read_text(encoding="utf-8")
+    tree = ast.parse(src, filename=str(path))
+    lean_path_vars: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            rhs = ast.get_source_segment(src, node.value) or ""
+            if ".lake/" in rhs or "mk_all" in rhs:
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        lean_path_vars.add(target.id)
+
+    guards: list[str] = []
+    needs_packages = False
+    required_env_vars: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            for base in node.bases:
+                if _base_name(base) == "IsolatedLakeFixture":
+                    guards.append(f"L{node.lineno}: class {node.name} inherits IsolatedLakeFixture")
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                if not isinstance(dec, ast.Call):
+                    continue
+                fn = dec.func
+                name = fn.attr if isinstance(fn, ast.Attribute) else (
+                    fn.id if isinstance(fn, ast.Name) else ""
+                )
+                if name not in ("skipUnless", "skipIf"):
+                    continue
+                seg = ast.get_source_segment(src, dec) or ""
+                if _LEAN_GUARD_RE.search(seg) or any(
+                    re.search(rf"\b{re.escape(var)}\b", seg) for var in lean_path_vars
+                ):
+                    guards.append(f"L{dec.lineno}: {seg.splitlines()[0]}")
+                    if ".lake/packages" in seg:
+                        needs_packages = True
+                    for env_var in _LEAN_ENV_VAR_RE.findall(seg):
+                        if _LEAN_ENV_NAME_RE.search(env_var):
+                            required_env_vars.add(env_var)
+        elif isinstance(node, ast.Call):
+            fn = node.func
+            if isinstance(fn, ast.Attribute) and fn.attr == "skipTest":
+                seg = ast.get_source_segment(src, node) or ""
+                if _LEAN_GUARD_RE.search(seg):
+                    guards.append(f"L{node.lineno}: {seg.splitlines()[0]}")
+                    if ".lake/packages" in seg:
+                        needs_packages = True
+    if not guards:
+        return None
+    return LeanTestRequirement(
+        guards=tuple(guards),
+        needs_packages=needs_packages,
+        required_env_vars=frozenset(required_env_vars),
+    )
+
+
+def lean_dependent_test_modules(
+    scripts_dir: Path, repo_root: Path
+) -> dict[str, LeanTestRequirement]:
+    """Map every Lean/Lake-gated `test_*.py` under `scripts_dir` to its detected requirements."""
+    found: dict[str, LeanTestRequirement] = {}
+    for path in sorted(scripts_dir.rglob("test_*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        req = _lean_test_requirement(path)
+        if req is not None:
+            found[path.relative_to(repo_root).as_posix()] = req
+    return found
+
+
+def wired_test_modules(
+    steps: tuple[full.Step, ...],
+) -> dict[str, list[tuple[int, str, dict[str, str]]]]:
+    """Map every `test_*.py` explicitly invoked by `python3 ... -m unittest` in `steps`."""
+    wired: dict[str, list[tuple[int, str, dict[str, str]]]] = {}
+    for index, step in enumerate(steps):
+        for command in step.commands:
+            try:
+                argv = shlex.split(command)
+            except ValueError:
+                continue
+            env = dict(step.env)
+            pos = 0
+            while pos < len(argv):
+                matched = _INLINE_ENV_RE.match(argv[pos])
+                if not matched:
+                    break
+                env[matched.group(1)] = matched.group(2)
+                pos += 1
+            argv = argv[pos:]
+            if not argv or not Path(argv[0]).name.startswith("python"):
+                continue
+            try:
+                m_idx = argv.index("-m")
+            except ValueError:
+                continue
+            if m_idx + 1 >= len(argv) or argv[m_idx + 1] != "unittest":
+                continue
+            args = argv[m_idx + 2:]
+            targets: list[str] = []
+            if args and args[0] == "discover":
+                start_dir = step.cwd or "."
+                pattern = "test*.py"
+                i = 1
+                while i < len(args):
+                    if args[i] in ("-s", "--start-directory") and i + 1 < len(args):
+                        start_dir = args[i + 1]
+                        i += 2
+                    elif args[i] in ("-p", "--pattern") and i + 1 < len(args):
+                        pattern = args[i + 1]
+                        i += 2
+                    else:
+                        i += 1
+                if pattern.endswith(".py") and not any(ch in pattern for ch in "*?["):
+                    targets.append((Path(start_dir) / pattern).as_posix().lstrip("./"))
+            else:
+                for token in args:
+                    if token.startswith("-"):
+                        continue
+                    if token.endswith(".py"):
+                        rel = Path(step.cwd, token) if step.cwd else Path(token)
+                        targets.append(rel.as_posix().lstrip("./"))
+                    else:
+                        parts = token.split(".")
+                        test_idx = next(
+                            (i for i, part in enumerate(parts) if part.startswith("test_")),
+                            None,
+                        )
+                        if test_idx is None:
+                            continue
+                        prefix = list(Path(step.cwd).parts) if step.cwd else []
+                        mod_path = Path(*prefix, *parts[:test_idx + 1]).with_suffix(".py")
+                        targets.append(mod_path.as_posix())
+            for target in targets:
+                wired.setdefault(target, []).append((index, step.name, env))
+    return wired
+
+
+def lean_test_coverage_problems(
+    scripts_dir: Path,
+    repo_root: Path,
+    steps: tuple[full.Step, ...],
+    allowlist: dict[str, str],
+) -> list[str]:
+    """Report Lean/Lake-gated test modules missing from `steps` and `allowlist`, or misconfigured."""
+    problems: list[str] = []
+    lean_modules = lean_dependent_test_modules(scripts_dir, repo_root)
+    wired = wired_test_modules(steps)
+    build_index = next((i for i, step in enumerate(steps) if step.name == "lake build"), -1)
+
+    for rel_path, req in sorted(lean_modules.items()):
+        in_wired = rel_path in wired
+        in_allow = rel_path in allowlist
+        if not in_wired and not in_allow:
+            problems.append(
+                f"{rel_path}: Lean/Lake-dependent test module is neither wired into full_check "
+                f"nor listed in LEAN_TEST_ALLOWLIST ({req.guards[0]})"
+            )
+        if in_wired and in_allow:
+            problems.append(
+                f"{rel_path}: already wired into full_check; remove redundant entry from "
+                "LEAN_TEST_ALLOWLIST"
+            )
+        if in_wired:
+            entries = wired[rel_path]
+            for env_var in sorted(req.required_env_vars):
+                if not any(env.get(env_var) == "1" for _, _, env in entries):
+                    problems.append(
+                        f"{rel_path}: requires {env_var}=1, but no full_check step wiring it "
+                        f"sets {env_var}=1"
+                    )
+            if req.needs_packages and build_index >= 0:
+                if not any(step_index > build_index for step_index, _, _ in entries):
+                    problems.append(
+                        f"{rel_path}: requires `.lake/packages`, so it must be wired after "
+                        "'lake build'"
+                    )
+
+    for rel_path, reason in sorted(allowlist.items()):
+        if not reason.strip():
+            problems.append(f"{rel_path}: LEAN_TEST_ALLOWLIST entry needs a non-empty justification")
+        if rel_path not in lean_modules:
+            problems.append(
+                f"{rel_path}: stale LEAN_TEST_ALLOWLIST entry (not a Lean/Lake-dependent test module)"
+            )
+    return problems
+
+
+class LeanTestCoverageParityTests(unittest.TestCase):
+    """Every Lean/Lake-gated `scripts/test_*.py` module must be wired into `full_check` or allowlisted."""
+
+    def test_repository_lean_test_modules_are_wired_or_allowlisted(self):
+        steps = full.STEPS + full.LOCAL_STEPS
+        problems = lean_test_coverage_problems(
+            REPO / "scripts", REPO, steps, LEAN_TEST_ALLOWLIST
+        )
+        self.assertEqual(problems, [], "\n".join(problems))
+        wired = wired_test_modules(steps)
+        # Confirm newly wired suites are present post-build with required environment.
+        build_idx = next(i for i, step in enumerate(steps) if step.name == "lake build")
+        self.assertIn("scripts/test_lean_outputs.py", wired)
+        self.assertTrue(any(idx > build_idx for idx, _, _ in wired["scripts/test_lean_outputs.py"]))
+        self.assertIn("scripts/test_tidy_usage.py", wired)
+        self.assertTrue(
+            any(
+                idx > build_idx and env.get("TIDY_USAGE_NATIVE") == "1"
+                for idx, _, env in wired["scripts/test_tidy_usage.py"]
+            )
+        )
+
+    def test_unwired_missing_env_prebuild_and_stale_allowlist_are_reported(self):
+        with tempfile.TemporaryDirectory(prefix="lean-test-parity-") as tmp:
+            root = Path(tmp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            # 1. Unwired `.lake/packages` suite -> flagged.
+            (scripts / "test_unwired_pkg.py").write_text(
+                'import shutil, unittest\n'
+                '@unittest.skipUnless(shutil.which("lake") and (ROOT / ".lake/packages").is_dir(), "needs lake")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 2. Wired env-gated suite missing its env var -> flagged.
+            (scripts / "test_missing_env.py").write_text(
+                'import os, unittest\n'
+                '@unittest.skipUnless(os.environ.get("FOO_LEAN_NATIVE") == "1", "opt in")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 3. `.lake/packages` suite wired BEFORE `lake build` -> flagged.
+            (scripts / "test_prebuild_pkg.py").write_text(
+                'import shutil, unittest\n'
+                '@unittest.skipUnless(shutil.which("lake") and (ROOT / ".lake/packages").is_dir(), "needs lake")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 4. Unwired `skipTest` Lean toolchain guard -> flagged.
+            (scripts / "test_unwired_skiptest.py").write_text(
+                'import unittest\n'
+                'class T(unittest.TestCase):\n'
+                '    def setUp(self):\n'
+                '        self.skipTest("installed Lean toolchain unavailable")\n',
+                encoding="utf-8",
+            )
+            # 5. Unwired `IsolatedLakeFixture` subclass -> flagged.
+            (scripts / "test_unwired_fixture.py").write_text(
+                'class T(cache_tests.IsolatedLakeFixture): pass\n',
+                encoding="utf-8",
+            )
+            # 6. Wired AND allowlisted -> redundant allowlist entry flagged.
+            (scripts / "test_both.py").write_text(
+                'import shutil, unittest\n'
+                '@unittest.skipUnless(shutil.which("lean"), "needs Lean")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            # 7. Non-Lean skip guards -> NOT flagged.
+            (scripts / "test_non_lean.py").write_text(
+                'import os, shutil, sys, unittest\n'
+                '@unittest.skipUnless(shutil.which("git") and sys.platform == "linux", "needs git")\n'
+                '@unittest.skipUnless(os.environ.get("CACHE_ORIGIN_NGINX_TEST") == "1", "nginx")\n'
+                'class T(unittest.TestCase): pass\n',
+                encoding="utf-8",
+            )
+            fake_steps = (
+                full.Step("Pre-build check", ("python3 -B -m unittest scripts/test_prebuild_pkg.py",)),
+                full.Step("lake build", ("lake build",)),
+                full.Step("Post-build check", (
+                    "python3 -B -m unittest scripts/test_missing_env.py",
+                    "python3 -B -m unittest scripts/test_both.py",
+                )),
+            )
+            allowlist = {
+                "scripts/test_both.py": "redundant justification",
+                "scripts/test_non_lean.py": "stale non-Lean entry",
+                "scripts/test_missing_file.py": "stale missing file",
+            }
+            problems = lean_test_coverage_problems(scripts, root, fake_steps, allowlist)
+            joined = "\n".join(problems)
+            self.assertIn("scripts/test_unwired_pkg.py: Lean/Lake-dependent", joined)
+            self.assertIn("scripts/test_missing_env.py: requires FOO_LEAN_NATIVE=1", joined)
+            self.assertIn("scripts/test_prebuild_pkg.py: requires `.lake/packages`", joined)
+            self.assertIn("scripts/test_unwired_skiptest.py: Lean/Lake-dependent", joined)
+            self.assertIn("scripts/test_unwired_fixture.py: Lean/Lake-dependent", joined)
+            self.assertIn("scripts/test_both.py: already wired into full_check", joined)
+            self.assertIn("scripts/test_non_lean.py: stale LEAN_TEST_ALLOWLIST", joined)
+            self.assertIn("scripts/test_missing_file.py: stale LEAN_TEST_ALLOWLIST", joined)
+            # Confirm non-Lean module itself is not detected as Lean-dependent.
+            detected = lean_dependent_test_modules(scripts, root)
+            self.assertNotIn("scripts/test_non_lean.py", detected)
 
 
 if __name__ == "__main__":

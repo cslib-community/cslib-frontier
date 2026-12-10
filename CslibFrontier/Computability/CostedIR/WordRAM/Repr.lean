@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.CostedIR.Widths
 public import CslibFrontier.Computability.CostedIR.WordRAM.Arena
 public import CslibFrontier.DataStructure.AVLTree.Basic
 import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Single-word arena representations and `O(1)` Word-RAM value operations for `CostedIR`
@@ -475,7 +476,7 @@ theorem ValRep.allocWords_some {t : Ty B} {a : t.denote S} (hp dst cursor one sr
       hdst_cur hdst_one hdst_hp hhp_cur hone hfit
   have hcell' : (Block.mk (y.regs dst) 1).Realizes y.mem ![x.regs src] := by
     intro i; fin_cases i; exact hcell 0
-  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs src, hcell', ValRep.frame hext ha⟩, hyregs⟩
 
 /-- Unpack `Option.some a` from its 1-word cell in `1` exact instruction (`dst ← *ptr`). -/
@@ -505,7 +506,7 @@ theorem ValRep.allocWords_pair {t u : Ty B} {a : t.denote S} {b : u.denote S}
       (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfit
   have hcell' : (Block.mk (y.regs dst) 2).Realizes y.mem ![x.regs fst, x.regs snd] := by
     intro i; fin_cases i <;> [exact hcell 0; exact hcell 1]
-  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+  refine ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs fst, x.regs snd, hcell', ValRep.frame hext ha, ValRep.frame hext hb⟩, hyregs⟩
 
 /-- Project the first component of a represented pair in `1` exact instruction (`dst ← *ptr`). -/
@@ -554,7 +555,7 @@ theorem ValRep.load_snd {t u : Ty B} {a : t.denote S} {b : u.denote S} {hp : ℕ
       ValRep BRep hp y.mem u b (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨-, hb, -, _, bW, hcell, _, hbv⟩ := h
-  exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega))
+  exact load_cell_offset1 dst ptr cursor one x hone (by fits)
     (by simpa [Block.Realizes, Block.read] using hcell 1) hbv
 
 /-- Allocate a disjoint sum injection as a 2-word cell `[tag, src]` (`tag = 0` for `inl`, `1` for
@@ -597,9 +598,10 @@ theorem allocSum_exec (isRight : Bool) (hp dst tag cursor one src : Fin r)
   set tval := if isRight then 1 else 0
   set x₁ := x.set tag tval
   have he1 : Exec (B := .standard) w (.op (.const tag tval)) x x₁ 1 := Exec.const htag_fit
-  have hx₁hp : x₁.regs hp = x.regs hp := by simp [x₁, Function.update_of_ne htag_hp.symm]
-  have hx₁one : x₁.regs one = 1 := by simp [x₁, Function.update_of_ne htag_one.symm, hone]
-  have hx₁src : x₁.regs src = x.regs src := by simp [x₁, Function.update_of_ne htag_src.symm]
+  have hx₁hp : x₁.regs hp = x.regs hp := by update_simp [x₁, Data.set_regs]
+  have hx₁one : x₁.regs one = 1 :=
+    (by update_simp [x₁, Data.set_regs] : x₁.regs one = _).trans hone
+  have hx₁src : x₁.regs src = x.regs src := by update_simp [x₁, Data.set_regs]
   obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
     allocWords_exec hp dst cursor one ![tag, src] x₁ hone_ne
       (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hx₁one
@@ -628,7 +630,7 @@ theorem ValRep.allocSum_inl {t u : Ty B} {a : t.denote S} (hp dst tag cursor one
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
     allocSum_exec false hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
       htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (fits_zero w) hfit
-  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs src, hcell, ValRep.frame hext ha⟩, hyregs⟩
 
 /-- Allocate `Sum.inr b` as a 2-word cell `[1, bW]` in `8` exact instructions. -/
@@ -645,8 +647,8 @@ theorem ValRep.allocSum_inr {t u : Ty B} {b : u.denote S} (hp dst tag cursor one
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
     allocSum_exec true hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
-      htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (by simpa using hfit.of_le (by omega)) hfit
-  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
+      htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (show Fits w 1 by fits) hfit
+  exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ by fits,
     x.regs src, hcell, ValRep.frame hext hb⟩, hyregs⟩
 
 /-- Read the discriminant tag (`0` for `inl`, `1` for `inr`) of a represented sum in `1` exact
@@ -677,7 +679,7 @@ theorem ValRep.load_sum_inl {t u : Ty B} {a : t.denote S} {hp : ℕ}
       ValRep BRep hp y.mem t a (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨-, hb, -, aW, hcell, ha⟩ := h
-  exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega))
+  exact load_cell_offset1 dst ptr cursor one x hone (by fits)
     (by simpa [Block.Realizes, Block.read] using hcell 1) ha
 
 /-- Load the payload of `Sum.inr b` in `2` exact instructions
@@ -691,7 +693,7 @@ theorem ValRep.load_sum_inr {t u : Ty B} {b : u.denote S} {hp : ℕ}
       ValRep BRep hp y.mem u b (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨-, hb, -, bW, hcell, hbv⟩ := h
-  exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega))
+  exact load_cell_offset1 dst ptr cursor one x hone (by fits)
     (by simpa [Block.Realizes, Block.read] using hcell 1) hbv
 
 private theorem readNullable_of_pos_spec (dst ptr cursor zero : Fin r) (offset val : ℕ) (x : Data r)
@@ -731,7 +733,7 @@ theorem ValRep.listLen_execWithin {t : Ty B} {xs : List (t.denote S)} {hp : ℕ}
       generalize x.regs ptr = p at h hne ⊢
       cases h with
       | nil => exact absurd rfl hne
-      | cons _ hb _ _ hcell _ _ => exact ⟨(hcell 2 : x.mem (p + 2) = _ + 1), hfit.of_le (by omega)⟩)
+      | cons _ hb _ _ hcell _ _ => exact ⟨(hcell 2 : x.mem (p + 2) = _ + 1), by fits⟩)
 
 /-- **`O(1)` list cons.** Reads the cached tail length via `listLen`, adds `1`, and bump-allocates
 the 3-word cell `[hd, tl, len]` via `allocWords` (at most `15` instructions). -/
@@ -780,21 +782,17 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
       y.mem (y.regs dst + 1) = x.regs tl ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ len → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y₁, hy₁, hy₁len, hy₁mem, hy₁regs⟩ :=
-    ValRep.listLen_execWithin len tl cursor zero x htl_cur hzero (hfitHp.of_le (by omega)) hxs
+    ValRep.listLen_execWithin len tl cursor zero x htl_cur hzero (by fits) hxs
   have hy₁one : y₁.regs one = 1 := by rw [hy₁regs one hone_len hone_ne, hone]
   have hadd : Fits w (BinOp.add.eval (y₁.regs len) (y₁.regs one)) := by
     simpa only [BinOp.eval, hy₁len, hy₁one] using hfitLen
   set y₂ := y₁.set len (BinOp.add.eval (y₁.regs len) (y₁.regs one))
-  have hy₂hp : y₂.regs hp = x.regs hp := by
-    simp [y₂, Function.update_of_ne hhp_len, hy₁regs hp hhp_len hhp_cur]
-  have hy₂one : y₂.regs one = 1 := by
-    simp [y₂, Function.update_of_ne hone_len, hy₁one]
-  have hy₂hd : y₂.regs hd = x.regs hd := by
-    simp [y₂, Function.update_of_ne hhd_len, hy₁regs hd hhd_len hhd_cur]
-  have hy₂tl : y₂.regs tl = x.regs tl := by
-    simp [y₂, Function.update_of_ne htl_len, hy₁regs tl htl_len htl_cur]
-  have hy₂len : y₂.regs len = xs.length + 1 := by
-    simp [y₂, BinOp.eval, hy₁len, hy₁one]
+  have hy₂r : ∀ j, j ≠ len → y₂.regs j = y₁.regs j := fun j hj => by update_simp [y₂, Data.set_regs]
+  have hy₂hp : y₂.regs hp = x.regs hp := (hy₂r hp hhp_len).trans (hy₁regs hp hhp_len hhp_cur)
+  have hy₂one : y₂.regs one = 1 := (hy₂r one hone_len).trans hy₁one
+  have hy₂hd : y₂.regs hd = x.regs hd := (hy₂r hd hhd_len).trans (hy₁regs hd hhd_len hhd_cur)
+  have hy₂tl : y₂.regs tl = x.regs tl := (hy₂r tl htl_len).trans (hy₁regs tl htl_len htl_cur)
+  have hy₂len : y₂.regs len = xs.length + 1 := by simp [y₂, BinOp.eval, hy₁len, hy₁one]
   obtain ⟨y₃, hy₃, hy₃dst, hy₃hp, -, hext, hcell, hy₃regs⟩ :=
     allocWords_exec hp dst cursor one ![hd, tl, len] y₂ hone_ne
       (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hy₂one
@@ -809,7 +807,7 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
     simpa only [hy₂hp, y₂, Data.set_mem, hy₁mem] using hext
   refine ⟨y₃, hy₁.seq ((Exec.bin (f := .add) (d := len) hadd).within.seq hy₃.within),
     hy₃hp.trans (by rw [hy₂hp]), hext',
-    .cons (by omega) (by omega) (by rw [hy₃dst, hy₂hp]; exact hfitHp.of_le (by omega)) hfitLen
+    .cons (by omega) (by omega) (by rw [hy₃dst, hy₂hp]; fits) hfitLen
       hcell' (ValRep.frame hext' ha) (ValRep.frame hext' hxs),
     by simpa [Block.Realizes, Block.read] using hcell' 0,
     by simpa [Block.Realizes, Block.read] using hcell' 1,
@@ -843,7 +841,7 @@ theorem ValRep.load_tail {t : Ty B} {a : t.denote S} {xs : List (t.denote S)} {h
   | cons _ hb _ _ hcell _ htl =>
     have h1 := hcell 1
     simp only [Block.read, Fin.val_one, Matrix.cons_val_one, Matrix.cons_val_zero] at h1
-    exact load_cell_offset1 dst ptr cursor one x hone (hfit.of_le (by omega)) h1 htl
+    exact load_cell_offset1 dst ptr cursor one x hone (by fits) h1 htl
 
 /-! ## 4. Certified `O(1)` 6-Word Map-Tree Node Operations -/
 
@@ -888,9 +886,9 @@ theorem MapAVL.Rep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.de
     · simpa [hszReg, Block.Realizes, Block.read] using hcell 5
   have hlN := AVLTree.height_le_numNodes hl.heightConsistent
   have hrN := AVLTree.height_le_numNodes hr.heightConsistent
-  have hfitH : Fits w (max l.cachedHeight rT.cachedHeight + 1) := hfitSz.of_le (by omega)
+  have hfitH : Fits w (max l.cachedHeight rT.cachedHeight + 1) := by fits
   exact ⟨y, hy, hyhp, hext,
-    .node (hydst ▸ hpos) (by omega) (hydst ▸ hfitHp.of_le (by omega)) hfitH hfitSz rfl hcell'
+    .node (hydst ▸ hpos) (by omega) (hydst ▸ by fits) hfitH hfitSz rfl hcell'
       (ValRep.frame hext hk) (ValRep.frame hext hv)
       (hl.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext))
       (hr.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)),
@@ -956,7 +954,7 @@ private theorem MapTreeRep.read_cached_field {α β : Type} {Rk : α → ℕ →
       | nil => exact absurd rfl hne
       | node _ hb _ _ _ hhh hcell _ _ _ _ =>
         exact ⟨hnode rfl hhh (by simpa only [hhh, MapAVL.numNodes_eq_length_toList] using hcell),
-          hfit.of_le (by omega)⟩)
+          by fits⟩)
 
 /-- **`O(1)` cached map-tree height routine.** Reads the height field (offset `4`) of a
 `MapTreeRep` node, returning `0` on `nil`, in at most `5` instructions. -/
