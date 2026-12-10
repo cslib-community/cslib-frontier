@@ -144,19 +144,20 @@ theorem SigmaTwoTIME_mono {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ 
 /-- The projection forgetting one certificate block, within linear time and space. -/
 private theorem computableInO_dropBlock (second : Bool) :
     ComputableInO (fun x : α × (List Bool × List Bool) => (x.1, if second then x.2.2 else x.2.1))
-      (encProd enc (encProd encBits encBits)) (encProd enc encBits)
-      (fun x => (encProd enc (encProd encBits encBits) x).length)
-      (fun x => (encProd enc (encProd encBits encBits) x).length) := by
+      (encCertTriple enc) (encProd enc encBits)
+      (fun x => (encCertTriple enc x).length)
+      (fun x => (encCertTriple enc x).length) := by
   have hpair := ComputableInO.snd enc (encProd encBits encBits)
   have hblock : ComputableInO (fun x : α × (List Bool × List Bool) =>
-      if second then x.2.2 else x.2.1) (encProd enc (encProd encBits encBits)) encBits
-      (fun x => (encProd enc (encProd encBits encBits) x).length)
-      (fun x => (encProd enc (encProd encBits encBits) x).length) := by
+      if second then x.2.2 else x.2.1) (encCertTriple enc) encBits
+      (fun x => (encCertTriple enc x).length)
+      (fun x => (encCertTriple enc x).length) := by
     cases second
     · exact (ComputableInO.fst encBits encBits).comp_linear hpair
     · exact (ComputableInO.snd encBits encBits).comp_linear hpair
   exact ((ComputableInO.fst enc (encProd encBits encBits)).prod hblock).mono 2
-    (fun _ => by omega) fun _ => by omega
+    (fun _ => by dsimp only [encCertTriple]; omega)
+    fun _ => by dsimp only [encCertTriple]; omega
 
 /-- **Nondeterministic time is in `Σ₂TIME`**, with a universal block that the verifier ignores. -/
 theorem NTIME_subset_SigmaTwoTIME {t : ℕ → ℕ} : NTIME enc t ⊆ SigmaTwoTIME enc t := by
@@ -207,8 +208,8 @@ space polynomial in that length plus the input length. -/
 private theorem exists_computableInO_eval (p : Polynomial ℕ) :
     ∃ c d : ℕ, ∃ S : α × (List Bool × List Bool) → ℕ,
       ComputableInO (fun x : α × (List Bool × List Bool) => p.eval (enc x.1).length)
-        (encProd enc (encProd encBits encBits)) encUnary
-        (fun x => (encProd enc (encProd encBits encBits) x).length +
+        (encCertTriple enc) encUnary
+        (fun x => (encCertTriple enc x).length +
           c * ((enc x.1).length + 1) ^ d) S := by
   obtain ⟨T, _, hT, -, h⟩ := (ComputableInPolyTime.unary_eval p).exists_computableInO
   obtain ⟨c, d, hc⟩ := hT.exists_le
@@ -216,7 +217,7 @@ private theorem exists_computableInO_eval (p : Polynomial ℕ) :
     (ComputableInO.fst enc _))).mono_time 1 fun x => ?_⟩
   dsimp only [Function.comp_apply]
   have := hc (enc x.1).length
-  enc_len at this
+  enc_len [encCertTriple] at this ⊢
 
 /-- Lift a polynomial-time verifier on `encProd enc encBits` with polynomial witness lengths
 `p₁, p₂` to a `ComputableInO` verifier on `encCertTriple enc` that cuts each block to its

@@ -39,16 +39,14 @@ example (hSAT : SAT ∈ PPolyOn encCNF) :
     rw [← PH_eq_O2P_of_SAT hSAT]
     exact PiP_subset_PH 2
 
-/-- Both directions of `NP_subset_PPolyOn_iff_PH_eq_O2P` and `SAT_mem_PPolyOn_iff_SAT_mem_O2P`
-tested on `encCNF '' SAT` with concrete satisfiable and unsatisfiable CNF formulas. -/
+/-- Both directions of `NP_subset_PPolyOn_iff_PH_eq_O2P` and a concrete client of
+`SAT_mem_PPolyOn_iff_SAT_mem_O2P` tested on `encCNF '' SAT` and `Kannan.language 2`. -/
 example :
     (([[(0, true)]] : CNF ℕ) ∈ SAT ∧ ([[(0, true)], [(0, false)]] : CNF ℕ) ∉ SAT) ∧
     (NP encBits ⊆ PPolyOn encBits → (Kannan.language 2 : Set (List Bool)) ∈ O2P encBits) ∧
     (PH encBits = O2P encBits → (encCNF '' SAT : Set (List Bool)) ∈ PPolyOn encBits) ∧
-    (SAT ∈ PPolyOn encCNF → SAT ∈ O2P encCNF) ∧
-    (SAT ∈ O2P encCNF → SAT ∈ PPolyOn encCNF) := by
-  refine ⟨⟨⟨fun _ => true, by decide⟩, ?_⟩, ?_, ?_, SAT_mem_PPolyOn_iff_SAT_mem_O2P.1,
-    SAT_mem_PPolyOn_iff_SAT_mem_O2P.2⟩
+    (SAT ∈ O2P encCNF → (Kannan.language 2 : Set (List Bool)) ∈ O2P encBits) := by
+  refine ⟨⟨⟨fun _ => true, by decide⟩, ?_⟩, ?_, ?_, ?_⟩
   · rintro ⟨τ, hτ⟩
     cases h0 : τ 0 <;> simp [CNF.eval, Clause.eval, Literal.eval, h0] at hτ
   · intro hNP
@@ -56,5 +54,8 @@ example :
     exact SigmaP_subset_PH 3 (Kannan.language_mem_SigmaP_three 2)
   · intro hPH
     exact (NP_subset_PPolyOn_iff_PH_eq_O2P.2 hPH) image_SAT_mem_NP
+  · intro hSAT_O2P
+    rw [← PH_eq_O2P_of_SAT (SAT_mem_PPolyOn_iff_SAT_mem_O2P.2 hSAT_O2P)]
+    exact SigmaP_subset_PH 3 (Kannan.language_mem_SigmaP_three 2)
 
 end CslibFrontierTests.Computability.Complexity.Classes.O2P.ChakaravarthyRoy

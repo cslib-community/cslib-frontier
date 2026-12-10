@@ -3821,7 +3821,7 @@ The primary text was not inspected.
 
 Karthik Gajulapalli, Zeyong Li, and Ilya Volkovich.
 "Oblivious Complexity Classes Revisited: Lower Bounds and Hierarchies."
-*44th IARCS Annual Conference on Foundations of Software Technology and Theoretical Computer Science (FSTTCS 2024)*, LIPIcs 323, 23:1–23:19, 2024. https://doi.org/10.4230/LIPIcs.FSTTCS.2024.23 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*44th IARCS Annual Conference on Foundations of Software Technology and Theoretical Computer Science (FSTTCS 2024)*, LIPIcs 323, 23:1–23:19, 2024. https://doi.org/10.4230/LIPIcs.FSTTCS.2024.23 . Locators checked against the open-access LIPIcs PDF on 2026-12-10 UTC: Definitions 8 & 10 (p. 23:9, `S₂TIME`/`S₂E` and `O₂TIME`/`O₂E`), Lemma 31 (p. 23:13, `O₂TIME(t) ⊆ SIZE(O(t log t))`), Lemma 35 (pp. 23:14–23:15), and Corollary 37 (p. 23:15, `S₂E = O₂E`).
 
 <a id="gal2001"></a>
 ## gal2001
