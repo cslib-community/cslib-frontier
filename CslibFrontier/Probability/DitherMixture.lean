@@ -117,20 +117,29 @@ variable {T : Type*} [Fintype T] [MeasurableSpace T] [MeasurableSingletonClass T
 /-! ### Densities -/
 
 /-- The density of `𝓝(c, v • 1)` on `Fin d → ℝ`: a product of Gaussian densities. -/
-private noncomputable def gaussProd (c : Fin d → ℝ) (v : ℝ≥0) (x : Fin d → ℝ) : ℝ :=
+@[expose] noncomputable def gaussProd (c : Fin d → ℝ) (v : ℝ≥0) (x : Fin d → ℝ) : ℝ :=
   ∏ k, gaussianPDFReal (c k) v (x k)
 
-private theorem gaussProd_nonneg (c : Fin d → ℝ) (v : ℝ≥0) (x : Fin d → ℝ) :
+/-- The density `gaussProd` is nonnegative. -/
+theorem gaussProd_nonneg (c : Fin d → ℝ) (v : ℝ≥0) (x : Fin d → ℝ) :
     0 ≤ gaussProd c v x :=
   Finset.prod_nonneg fun _ _ => gaussianPDFReal_nonneg _ _ _
 
-private theorem measurable_gaussProd (c : Fin d → ℝ) (v : ℝ≥0) : Measurable (gaussProd c v) :=
+/-- The density `gaussProd` is measurable. -/
+theorem measurable_gaussProd (c : Fin d → ℝ) (v : ℝ≥0) : Measurable (gaussProd c v) :=
   Finset.measurable_prod _ fun k _ => (measurable_gaussianPDFReal _ _).comp (measurable_pi_apply k)
 
-private theorem integrable_gaussProd (c : Fin d → ℝ) (v : ℝ≥0) : Integrable (gaussProd c v) := by
+/-- The density `gaussProd` is integrable. -/
+theorem integrable_gaussProd (c : Fin d → ℝ) (v : ℝ≥0) : Integrable (gaussProd c v) := by
   rw [volume_pi]
   exact Integrable.fintype_prod (f := fun k => gaussianPDFReal (c k) v)
     fun _ => integrable_gaussianPDFReal _ _
+
+/-- The density `gaussProd` integrates to `1` when `v ≠ 0`. -/
+theorem integral_gaussProd (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    ∫ x, gaussProd c v x = 1 := by
+  simp only [gaussProd, integral_fintype_prod_volume_eq_prod,
+    integral_gaussianPDFReal_eq_one _ hv, Finset.prod_const_one]
 
 /-- The density of `gaussianMixture μ c v` with respect to Lebesgue measure. -/
 private noncomputable def mixtureDensity (μ : Measure T) (c : T → Fin d → ℝ) (v : ℝ≥0)
@@ -160,8 +169,8 @@ private theorem integral_mixtureDensity (μ : Measure T) [IsProbabilityMeasure �
     integral_gaussianPDFReal_eq_one _ hv, Finset.prod_const_one, mul_one,
     sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
 
-/-- A product of Gaussians has the product density. -/
-private theorem pi_gaussianReal_eq_withDensity (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+/-- A product of Gaussians has the product density `gaussProd`. -/
+theorem pi_gaussianReal_eq_withDensity (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     Measure.pi (fun k => gaussianReal (c k) v) =
       volume.withDensity fun x => ENNReal.ofReal (gaussProd c v x) := by
   have : ∀ k, SigmaFinite (volume.withDensity (gaussianPDF (c k) v)) := fun k => by
