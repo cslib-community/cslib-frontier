@@ -91,6 +91,8 @@ The word-level experiment deviates from FIPS 203 byte strings in the following d
   saved-coin replay machine.
 * `Cslib.Crypto.MLKEM.eval_mlkemRomIndCcaGameWord_eq`: the word game is the typed game played by
   the saved-coin replay.
+* `Cslib.Crypto.MLKEM.represents_mlkemRo_G`, `Cslib.Crypto.MLKEM.represents_mlkemRo_J`: one call of
+  the typed lazy oracles `G`, `J` represents the word oracle `mlkemWordRO` at the canonical word.
 
 ## References
 
@@ -705,7 +707,9 @@ local notation "TCache" =>
   MLKEMROCache (BitString (P.msgLen n)) (BitString (P.coinLen n)) (BitString (hkLen n))
     (BitString (seedLen n)) (P.Ciphertext n) (BitString (keyLen n))
 
-private theorem represents_mlkemRo_G
+/-- One `G` call: the typed lazy oracle at `(m, h)` represents the word oracle `mlkemWordRO` at the
+canonical word `encMLKEMPair (m, h)`, replies read as `encMLKEMPair (K, r)`. -/
+theorem represents_mlkemRo_G
     (dk' : MLKEMTransform.DecapsKey (List Bool) (List Bool) (BitString (hkLen n))
       (BitString (seedLen n)))
     (cStar : P.Ciphertext n) (m : BitString (P.msgLen n)) (h : BitString (hkLen n)) :
@@ -732,7 +736,9 @@ private theorem represents_mlkemRo_G
     (fun kr => (List.ofFn kr.1, List.ofFn kr.2)) (fun _ => rfl) (fun _ _ => rfl) _ _ hd
     (m, h)).map_right (g := encMLKEMPair)
 
-private theorem represents_mlkemRo_J
+/-- One `J` call: the typed lazy oracle at `(z, c)` represents the word oracle `mlkemWordRO` at the
+canonical word `encMLKEMPair (z, c)`, replies read by `List.ofFn`. -/
+theorem represents_mlkemRo_J
     (dk' : MLKEMTransform.DecapsKey (List Bool) (List Bool) (BitString (hkLen n))
       (BitString (seedLen n)))
     (cStar : P.Ciphertext n) (z' : BitString (seedLen n)) (c : P.Ciphertext n) :

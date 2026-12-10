@@ -118,6 +118,14 @@ noncomputable def truncHom (P ℓ : ℕ) :
     ℕ[X] →+* (ZMod (2 ^ P))[X] ⧸ Ideal.span {(X ^ ℓ : (ZMod (2 ^ P))[X])} :=
   (Ideal.Quotient.mk _).comp (mapRingHom (Nat.castRingHom (ZMod (2 ^ P))))
 
+/-- `truncHom P ℓ` maps a natural polynomial by reducing coefficients modulo `2 ^ P` and taking
+the quotient class modulo `V ^ ℓ`. -/
+theorem truncHom_apply {P ℓ : ℕ} (p : ℕ[X]) :
+    truncHom P ℓ p =
+      Ideal.Quotient.mk (Ideal.span {(X ^ ℓ : (ZMod (2 ^ P))[X])})
+        (p.map (Nat.castRingHom (ZMod (2 ^ P)))) := by
+  rw [truncHom, RingHom.comp_apply, coe_mapRingHom]
+
 /-- **Two polynomials have the same image in `B_{P,ℓ}`** exactly when their coefficients below
 `ℓ` agree modulo `2 ^ P`. -/
 theorem truncHom_eq_iff {P ℓ : ℕ} {p q : ℕ[X]} :
