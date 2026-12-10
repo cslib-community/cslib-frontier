@@ -19,8 +19,9 @@ import Mathlib.Tactic.NormNum
 Exercises `Cslib.Crypto.AnonymousToken` (`ComposedVOLEACT`, `ACTMQ`, `IssuerBridge`) through
 ordinary `module` imports:
 * finite-field `Fin 4 → ZMod 257` instantiation under `NoteInRange 256`
-  (`actEmbed_fin4_zmod257_injOn`) and concrete `unextractedDraftACTMQConservation_succProbability_le`
-  and `unextractedDraftACTMQConservation_succProbability_le_of_correct` bounds;
+  (`actEmbed_fin4_zmod257_injOn`), plus concrete
+  `unextractedDraftACTMQConservation_succProbability_le` and
+  `unextractedDraftACTMQConservation_succProbability_le_of_correct` bounds;
 * non-rejecting `draftMacCheckRel` soundness (`VOLEITHSoundnessError` at `1 / 2 ^ d`) for
   `romDraftConservationRel`, driving
   `unextractedDraftACTMQConservation_succProbability_le_of_correct` and
