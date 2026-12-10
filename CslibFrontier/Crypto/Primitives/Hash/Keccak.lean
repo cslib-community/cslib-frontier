@@ -393,17 +393,8 @@ theorem ofFn_fixedBytesEquivBitsLE {d : ℕ} (D : FixedBytes d) :
 
 /-- The first `n` bytes expand to the first `8 * n` bits, including truncated inputs. -/
 theorem bytesToBitsLE_take (xs : List (Fin 256)) (n : ℕ) :
-    bytesToBitsLE (xs.take n) = (bytesToBitsLE xs).take (8 * n) := by
-  induction n generalizing xs with
-  | zero => simp [bytesToBitsLE]
-  | succ n ih =>
-    cases xs with
-    | nil => simp [bytesToBitsLE]
-    | cons a xs =>
-      change byteBitsLE a ++ bytesToBitsLE (xs.take n) = (byteBitsLE a ++ bytesToBitsLE xs).take _
-      have enough : (byteBitsLE a).length ≤ 8 * (n + 1) := by simp [byteBitsLE]
-      rw [ih, List.take_append, List.take_of_length_le enough]
-      simp [byteBitsLE, Nat.mul_succ]
+    bytesToBitsLE (xs.take n) = (bytesToBitsLE xs).take (8 * n) :=
+  (List.take_flatMap_of_forall_length_eq n (fun _ _ => BitString.length_lowBits 8 _)).symm
 
 /-- Read the rate selected by `layout` as consecutive little-endian bytes. -/
 @[expose] def rateBytesFor (layout : SpongeLayout) (rate : BitString (64 * layout.rateLanes)) :
@@ -430,26 +421,13 @@ theorem bytesToBitsLE_take (xs : List (Fin 256)) (n : ℕ) :
   rw [squeezeBytesFor, List.length_flatMap_of_forall_length_eq (fun b _ =>
     length_rateBytesFor layout b), Sponge.hashBlocks, Sponge.length_squeeze, Nat.mul_comm]
 
-private theorem take_flatMap_rateBytesFor (layout : SpongeLayout)
-    (states : List (BitString (64 * layout.rateLanes))) (count : ℕ) :
-    (states.flatMap (rateBytesFor layout)).take ((8 * layout.rateLanes) * count) =
-      (states.take count).flatMap (rateBytesFor layout) := by
-  induction states generalizing count with
-  | nil => simp
-  | cons state states ih =>
-    cases count with
-    | zero => rfl
-    | succ count =>
-      simp only [List.flatMap_cons, List.take_succ_cons]
-      rw [Nat.mul_succ, Nat.add_comm, ← length_rateBytesFor layout state,
-        List.take_length_add_append, length_rateBytesFor, ih]
-
 /-- Requesting more squeezing blocks preserves every byte of the earlier blocks. -/
 theorem take_squeezeBytesFor (layout : SpongeLayout)
     (blocks : List (BitString (64 * layout.rateLanes))) {m n : ℕ} (h : m ≤ n) :
     (squeezeBytesFor layout blocks n).take ((8 * layout.rateLanes) * m) =
       squeezeBytesFor layout blocks m := by
-  rw [squeezeBytesFor, take_flatMap_rateBytesFor,
+  rw [squeezeBytesFor,
+    List.take_flatMap_of_forall_length_eq m (fun state _ => length_rateBytesFor layout state),
     Sponge.take_hashBlocks _ _ h, squeezeBytesFor]
 
 /-- Absorb an arbitrary bit string with a distinguished suffix and FIPS 202 padding, then
