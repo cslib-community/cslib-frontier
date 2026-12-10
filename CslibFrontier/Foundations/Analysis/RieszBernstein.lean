@@ -17,6 +17,7 @@ public import Mathlib.Data.Int.Interval
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -600,9 +601,7 @@ lemma riesz_mode_identity {m : ℕ} (hm : 0 < m) {n : ℤ} (hn : |n| ≤ (m : �
                 Complex.exp (Complex.I * ((j + n - m : ℤ) : ℂ) * (fejerRieszNode m k : ℂ))) := by
           rw [hexp1, hexp2]
     simp_rw [h_inner]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [← mul_sub, ← Finset.sum_sub_distrib, Finset.mul_sum]
+    sum_ring
   rw [h_step2]
   have h_single (s j₀ q : ℤ) (hj₀ : j₀ ∈ Finset.Icc (-(m : ℤ) + 1) ((m : ℤ) - 1))
       (heq : j₀ + n + s = 2 * (m : ℤ) * q) :
@@ -681,9 +680,7 @@ theorem riesz_interpolation_zero {m : ℕ} (hm : 0 < m) (c : ℤ → ℂ) :
     _ = ∑ k : Fin (2 * m),
           (m : ℂ) * ((((-1 : ℝ) ^ (k : ℕ) * fejerRieszWeight m k : ℝ) : ℂ) *
             (c n * Complex.exp (Complex.I * (n : ℂ) * (fejerRieszNode m k : ℂ)))) := by
-          rw [Finset.mul_sum, Finset.sum_mul]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          ring
+          sum_ring
 
 /-- Exact Riesz interpolation formula for $P'(0)$ in explicit $\sin^{-2}$ form:
 $P'(0) = \frac{1}{4m} \sum_{k=0}^{2m-1} \frac{(-1)^k}{\sin^2(t_k / 2)} P(t_k)$. -/
@@ -979,9 +976,7 @@ theorem mv_riesz_interpolation {d : ℕ} {deg : Fin d → ℕ} (hdeg : ∀ r, 0 
             (((mvFejerRieszSign deg k * mvFejerRieszWeight deg k : ℝ) : ℂ) *
               (c α * Complex.exp (Complex.I * ∑ r : Fin d, (α r : ℂ) * ((θ r
                   + mvFejerRieszNode deg k r : ℝ) : ℂ)))) := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Finset.mul_sum, Finset.mul_sum]
+    sum_ring
   rw [hswap]
   refine Finset.sum_congr rfl fun α hα => ?_
   have hα' : ∀ r, |α r| ≤ (deg r : ℤ) := fun r =>
@@ -995,21 +990,15 @@ theorem mv_riesz_interpolation {d : ℕ} {deg : Fin d → ℕ} (hdeg : ∀ r, 0 
     intro k
     rw [← Complex.exp_add]
     congr 1
-    rw [← mul_add, ← Finset.sum_add_distrib]
-    congr 1
-    refine Finset.sum_congr rfl fun r _ => ?_
     push_cast
-    ring
+    sum_ring
   trans ((∏ r : Fin d, (deg r : ℂ)) *
       ∑ k : (∀ r : Fin d, Fin (2 * deg r)),
         ((mvFejerRieszSign deg k * mvFejerRieszWeight deg k : ℝ) : ℂ) *
           Complex.exp (Complex.I * ∑ r : Fin d, (α r : ℂ) * (mvFejerRieszNode deg k r : ℂ))) *
       c α * Complex.exp (Complex.I * ∑ r : Fin d, (α r : ℂ) * (θ r : ℂ))
   · rw [hmode]
-  · rw [Finset.mul_sum, Finset.sum_mul, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [hexp k]
-    ring
+  · sum_ring [hexp]
 
 /-- Multivariate $d$-variate Riesz–Bernstein inequality:
 $\|\partial_1 \cdots \partial_d P(\theta)\| \le \left(\prod_{r=1}^d m_r\right) M$ whenever
@@ -1361,10 +1350,7 @@ theorem block_riesz_interpolation {d n : ℕ} (B : Fin d → Finset (Fin n))
       ((mvFejerRieszSign deg k * mvFejerRieszWeight deg k : ℝ) : ℂ) *
         (c α * Complex.exp (Complex.I * ∑ j : Fin n, (α j : ℂ) *
           ((x j + ∑ r : Fin d, mvFejerRieszNode deg k r * blockIndicatorReal (B r) j : ℝ) : ℂ)))
-  · rw [← Finset.mul_sum, Finset.sum_comm]
-    congr 1
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Finset.mul_sum]
+  · sum_ring
   · refine Finset.sum_congr rfl fun α hα => ?_
     have hexp : ∀ k : (∀ r : Fin d, Fin (2 * deg r)),
         Complex.exp (Complex.I * ∑ j : Fin n, (α j : ℂ) *
@@ -1382,10 +1368,8 @@ theorem block_riesz_interpolation {d n : ℕ} (B : Fin d → Finset (Fin n))
           (∑ j : Fin n, (α j : ℂ) * (x j : ℂ)) +
           ∑ j : Fin n, ∑ r : Fin d,
             (α j : ℂ) * ((mvFejerRieszNode deg k r : ℂ) * (blockIndicatorReal (B r) j : ℂ)) := by
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
         push_cast
-        rw [mul_add, Finset.mul_sum]
+        sum_ring
       rw [h1, Finset.sum_comm]
       congr 1
       refine Finset.sum_congr rfl fun r _ => ?_
@@ -1411,11 +1395,7 @@ theorem block_riesz_interpolation {d n : ℕ} (B : Fin d → Finset (Fin n))
                 Complex.exp (Complex.I * ∑ r : Fin d,
                   ((∑ j ∈ B r, α j : ℤ) : ℂ) * (mvFejerRieszNode deg k r : ℂ))) *
             (c α * Complex.exp (Complex.I * ∑ j : Fin n, (α j : ℂ) * (x j : ℂ))) := by
-          rw [mul_assoc, Finset.sum_mul]
-          congr 1
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rw [hexp k]
-          ring
+          sum_ring [hexp]
       _ = (∏ r : Fin d, Complex.I * ((∑ j ∈ B r, α j : ℤ) : ℂ)) *
             (c α * Complex.exp (Complex.I * ∑ j : Fin n, (α j : ℂ) * (x j : ℂ))) := by
           rw [hmode]

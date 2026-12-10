@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.SumRing
@@ -195,12 +196,8 @@ private theorem sum_pi_resample_step {ι : Type u} {X : ι → Type v} [Fintype 
     refine (sq_sum_pmf_mul_le (PMF.pi ν) (g j) _).trans ?_
     refine mul_le_of_le_one_left
       (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)) ?_
-    calc ∑ x, (PMF.pi ν x).toReal * g j x ^ 2
-        ≤ ∑ x, (PMF.pi ν x).toReal * 1 := sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_left
-            ((sq_abs _).symm.trans_le (pow_le_one₀ (abs_nonneg _) (hg1j x)))
-            ENNReal.toReal_nonneg
-      _ = 1 := by simp only [mul_one, PMF.sum_toReal]
+    exact Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi ν) fun x _ =>
+      (sq_abs _).symm.trans_le (pow_le_one₀ (abs_nonneg _) (hg1j x))
   refine hcs.trans_eq ?_
   sum_ring [prod_mul_distrib]
 
@@ -428,23 +425,10 @@ theorem anchorCubeExpectationPMF_nonneg (i₀ : ι) (ν : ∀ i, PMF (X i))
 
 theorem anchorCubeExpectationPMF_le_one (i₀ : ι) (ν : ∀ i, PMF (X i))
     (f : (∀ i, X i) → Bool) : anchorCubeExpectationPMF i₀ ν f ≤ 1 := by
-  have hinner : ∀ a b : ∀ i, X i,
-      |∑ c : X i₀, (ν i₀ c).toReal *
-        ∏ S ∈ (univ.erase i₀).powerset, signVal (f (update (S.piecewise b a) i₀ c))| ≤ 1 := by
-    intro a b
-    calc _ ≤ ∑ c : X i₀, |(ν i₀ c).toReal *
-              ∏ S ∈ (univ.erase i₀).powerset, signVal (f (update (S.piecewise b a) i₀ c))| :=
-            abs_sum_le_sum_abs _ _
-      _ = ∑ c : X i₀, (ν i₀ c).toReal := sum_congr rfl fun c _ => by
-            rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_prod,
-              prod_eq_one fun _ _ => abs_signVal _, mul_one]
-      _ = 1 := PMF.sum_toReal (ν i₀)
-  calc anchorCubeExpectationPMF i₀ ν f
-      ≤ ∑ a, (PMF.pi ν a).toReal * ∑ b, (PMF.pi ν b).toReal * 1 :=
-        sum_le_sum fun a _ => mul_le_mul_of_nonneg_left
-          (sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (hinner a b) ENNReal.toReal_nonneg)
-          ENNReal.toReal_nonneg
-    _ = 1 := by simp only [mul_one, PMF.sum_toReal]
+  refine Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi ν) fun a _ =>
+    Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi ν) fun b _ =>
+      Probability.PMF.abs_sum_toReal_mul_le_of_support (ν i₀) fun c _ => ?_
+  rw [abs_prod, prod_eq_one fun _ _ => abs_signVal _]
 
 theorem anchorCubeExpectation_nonneg (i₀ : ι) (f : (∀ i, X i) → Bool) :
     0 ≤ anchorCubeExpectation i₀ f :=

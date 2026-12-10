@@ -108,7 +108,7 @@ example : (dolevStrong (Fin 3) Bool 0 false 2).SolvesAuthenticatedBroadcast 2 3 
   dolevStrong_solvesAuthenticatedBroadcast 0 false 2 le_rfl
 
 example {S M : Type} (π : Protocol (Fin 3) S M) (R : ℕ) : ¬ π.SolvesByzantineAgreement 1 R :=
-  Protocol.not_solvesByzantineAgreement_three π R
+  SyncProtocol.not_solvesByzantineAgreement_three π R
 
 /-- Coalition attack 1 on `Fin 3, t = 2` (`F = {0, 1}`, loyal `2`): faulty dealer `0` stays silent
 in round 1, then `0` and accomplice `1` conspire to inject a 2-signer chain `⟨true, [1, 0]⟩` in
@@ -303,13 +303,11 @@ theorem directIC_solves_fin2 (V : Type*) :
     rcases Fin.exists_fin_two.1 ⟨i, rfl⟩ with rfl | rfl <;>
       rcases Fin.exists_fin_two.1 ⟨j, rfl⟩ with rfl | rfl <;>
       rcases Fin.exists_fin_two.1 ⟨r, rfl⟩ with rfl | rfl <;>
-      simp [InteractiveProtocol.decision, InteractiveProtocol.state, Protocol.state,
-        directIC, hi, hj]
+      simp [SyncProtocol.decision, SyncProtocol.state, directIC, hi, hj]
   validity F _ adv inp i _ r hr := by
     rcases Fin.exists_fin_two.1 ⟨i, rfl⟩ with rfl | rfl <;>
       rcases Fin.exists_fin_two.1 ⟨r, rfl⟩ with rfl | rfl <;>
-      simp [InteractiveProtocol.decision, InteractiveProtocol.state, Protocol.state,
-        directIC, hr]
+      simp [SyncProtocol.decision, SyncProtocol.state, directIC, hr]
 
 -- Same-round adapter running an `InteractiveProtocol` over `Bool` to produce a Boolean `Protocol`.
 example {S M : Type} (π : InteractiveProtocol (Fin 7) Bool S M) (R : ℕ)

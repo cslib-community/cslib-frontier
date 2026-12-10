@@ -99,7 +99,6 @@ theorem exec {w : ℕ} (x : Data 14) (hcap : 0 < x.regs capacity)
   set d := x.regs dst
   set b := x.regs queries
   have hceil_le : N ⌈/⌉ Q ≤ N := (Nat.ceilDiv_le_iff hcap).mpr (Nat.le_mul_of_pos_right N hcap)
-  refine WP.exists_execWithin ?_
   wram_exec [program]
   wram_fold (fun rest y =>
       y.regs count + rest.length = N ⌈/⌉ Q ∧

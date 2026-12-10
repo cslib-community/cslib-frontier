@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Algebra.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
@@ -647,14 +648,10 @@ theorem sum_sliceCfg_eq_homog {W : Type*} [Fintype W] [DecidableEq W] [Nonempty 
           algebraMap K P (β w (b - a + 1) (m₀ - a + 1) u v) * H u (m₀ - a + 1) * H v (b - m₀) := by
         refine Finset.sum_congr rfl fun m₀ hm₀ => ?_
         obtain ⟨h1, h2⟩ := mem_Ico.1 hm₀
-        rw [SliceCfg.sum_rootAt_eq H β w hm₀, Finset.sum_comm]
-        refine Finset.sum_congr rfl fun u _ => ?_
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun v _ => ?_
-        rw [Fintype.sum_prod_type]
-        simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul,
-          ih (m₀ - a) (by omega) h1 u rfl, ih (b - (m₀ + 1)) (by omega) h2 v rfl,
-          show b - (m₀ + 1) + 1 = b - m₀ by omega]
+        rw [SliceCfg.sum_rootAt_eq H β w hm₀, show b - m₀ = b - (m₀ + 1) + 1 by omega]
+        have hL (u : W) := (ih (m₀ - a) (by omega) h1 u rfl).symm
+        have hR (v : W) := (ih (b - (m₀ + 1)) (by omega) h2 v rfl).symm
+        sum_ring [Fintype.sum_prod_type, hL, hR]
     _ = H w (b - a + 1) := by
         rw [hrec w (by omega)]
         refine Finset.sum_nbij' (· - a + 1) (· + a - 1) ?_ ?_ ?_ ?_ ?_ <;>

@@ -67,7 +67,6 @@ public theorem exec_tileArguments {w L m N Q t a b : ℕ} (x : Data 160)
   have htiles : offsetBase L m N Q + B ^ 2 + 1 ≤ memoryEnd L m N Q := by wram_omega
   have hmem : Fits w (memoryEnd L m N Q) := allocated_fits hfit (Nat.le_add_right _ _)
   dsimp only [B, H, C] at hB hH hr hc hcH horder htiles
-  refine WP.exists_execWithin ?_
   wram_exec * [tileArguments, ha, hb]
   refine ⟨by regs_frame, rfl, ?_⟩
   simp only [Data.comap_regs]

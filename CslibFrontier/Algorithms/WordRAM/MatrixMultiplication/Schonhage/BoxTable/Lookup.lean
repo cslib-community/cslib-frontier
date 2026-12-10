@@ -64,7 +64,6 @@ theorem exec_lookup {w L m t C D V : ℕ} (x : Data registers) (π : Cube L)
   have hr : r ≤ s := Nat.count_le _
   have hslot : π.starLevels.card * 10 ^ L + (Encoding.leafIndex π.starsToP0).val = s := rfl
   have hnH := hπ.1
-  refine WP.exists_execWithin ?_
   unfold lookup lookupSetup constants lookupFinish
   wram_exec [*]
   wram_call (exec_lookupLoop (C := C) _ π hπ (by constructor <;> wram_simp [*])

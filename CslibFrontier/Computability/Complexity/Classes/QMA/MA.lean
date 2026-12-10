@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.HadamardLayer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # `MA ⊆ QMA` and `BPP ⊆ BQP`
@@ -184,9 +185,7 @@ theorem acceptProb_ofMA (F : UniformCircuitFamily) (q p : Polynomial ℕ) (x : L
     (fun yr h => by rw [hyr, ite_eq_left_iff.mpr fun h' => absurd h h'])
     (fun yr h => by rw [hyr, ite_eq_right_iff.mpr fun h' => absurd h' h])).trans ?_
   rw [sum_filter, Fintype.sum_prod_type]
-  refine sum_congr rfl fun y _ => ?_
-  simp only [norm_mul, mul_pow, hs, ← sum_filter, sum_const, nsmul_eq_mul]
-  ring
+  sum_ring [norm_mul, mul_pow, hs, ← sum_filter]
 
 /-- **A basis proof** `y` is accepted with probability `#{r | f (y ++ r)} / 2^{p(|x|)}`. -/
 theorem acceptProb_ofMA_ket (F : UniformCircuitFamily) (q p : Polynomial ℕ) (x : List Bool)

@@ -10,10 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.PMFSwap
@@ -301,13 +297,12 @@ theorem computableInPolyTime_naorReingoldProdNat :
     ComputableInPolyTime
       (fun input : ℕ × List (ℕ × Bool) => naorReingoldProdNat input.1 input.2)
       (encProd encNat (encList (encProd encNat encBool))) encNat := by
-  unfold naorReingoldProdNat
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encProd encNat encBool) (encL := encList (encProd encNat encBool))
     (encB := encNat) (encP := encBool)
     (par := fun _ => false) (list := Prod.snd) (init := Prod.fst)
     (step := fun _ e p => if p.2 then e * p.1 else e)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (growth := fun input => (encList (encProd encNat encBool) input.2).length)
     (ComputableInPolyTime.snd _ _).polyBounded_length ?_
   intro input state value hmem
@@ -319,13 +314,14 @@ theorem computableInPolyTime_naorReingoldProdNat :
     exact (by enc_len : (encNat v).length ≤ (encProd encNat encBool (v, true)).length).trans
       (length_le_encList_of_mem (encProd encNat encBool) hmem)
 
+attribute [local fun_prop] ComputableInPolyTime.bitsToList
+
 /-- `naorReingoldWordSuffix` is computable in polynomial time. -/
 theorem computableInPolyTime_naorReingoldWordSuffix :
     ComputableInPolyTime
       (fun input : F.Desc × List Bool × List ℕ × List Bool =>
         F.naorReingoldWordSuffix input.1 input.2.1 input.2.2.1 input.2.2.2)
       (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) encBits := by
-  have := ComputableInPolyTime.bitsToList
   realize_ppt [naorReingoldWordSuffix]
 
 /-- `naorReingoldWordEval` is computable in polynomial time. -/
@@ -334,7 +330,6 @@ theorem computableInPolyTime_naorReingoldWordEval :
       (fun input : F.Desc × ℕ × List ℕ × List Bool =>
         F.naorReingoldWordEval input.1 input.2.1 input.2.2.1 input.2.2.2)
       (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) encBits := by
-  have := ComputableInPolyTime.bitsToList
   realize_ppt [naorReingoldWordEval]
 
 /-! ### Naor–Reingold PRF prefix hybrids and security reduction (Exercise 10.4(b)) -/

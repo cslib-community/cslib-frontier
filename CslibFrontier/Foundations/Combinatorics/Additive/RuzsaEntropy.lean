@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Group.Subgroup.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.Additive.Energy
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.PMF.Marginal
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
@@ -851,9 +852,9 @@ theorem entropy_le_entropy_convSub_left [AddGroup G] [Finite G] (μ ν : PMF G) 
     rw [entropy_map_of_injective joint hinj, hprod]
   have hsubadd := entropy_le_entropy_map_fst_add_entropy_map_snd
     (joint.map fun p => (p.2, p.1 - p.2))
-  have hfst : (joint.map fun p => (p.2, p.1 - p.2)).map Prod.fst = ν := by
-    simp only [joint, PMF.map_comp, PMF.map_bind, Function.comp_def, PMF.bind_const]
-    exact PMF.map_id ν
+  have hfst : (joint.map fun p => (p.2, p.1 - p.2)).map Prod.fst = ν :=
+    (Probability.PMF.map_map_eq_map joint fun _ => rfl).trans
+      (Probability.PMF.map_snd_bind_pair_const μ ν)
   have hsnd : (joint.map fun p => (p.2, p.1 - p.2)).map Prod.snd = convSub μ ν := by
     rw [convSub_eq_map_prod, PMF.map_comp]
     rfl
@@ -916,12 +917,7 @@ private lemma indepTriple_marginals [Sub G] (μ ν ρ : PMF G) :
   intro τ
   refine ⟨?_, ?_, ?_⟩
   · simp only [τ, convSub, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg μ.bind (funext fun x => ?_)
-    have hconst : ∀ y : G, ρ.map (Function.const G (x - y)) = PMF.pure (x - y) := fun y =>
-      PMF.map_const ρ (x - y)
-    simp_rw [show (fun y => ρ.map fun _ => x - y) = fun y => PMF.pure (x - y) from
-      funext hconst]
-    rfl
+    exact congrArg μ.bind (funext fun x => Probability.PMF.bind_map_const ν (fun _ => ρ) (x - ·))
   · simp only [τ, convSub, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
   · simp only [τ, convSub, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
 
@@ -974,12 +970,10 @@ theorem entropy_convSub_add_entropy_le [AddGroup G] [Finite G] (μ ν ρ : PMF G
     rw [hAB_eq, entropy_map_of_injective _ he_inj]
     have hpair := entropy_le_entropy_map_fst_add_entropy_map_snd
       (τ.map fun ⟨x, y, z⟩ => (x - y, y - z))
-    have hfst_eq : (τ.map fun ⟨x, y, z⟩ => (x - y, y - z)).map Prod.fst = convSub μ ν := by
-      rw [PMF.map_comp, ← hμν]
-      exact congrArg (PMF.map · τ) (funext fun ⟨_, _, _⟩ => rfl)
-    have hsnd_eq : (τ.map fun ⟨x, y, z⟩ => (x - y, y - z)).map Prod.snd = convSub ν ρ := by
-      rw [PMF.map_comp, ← hνρ]
-      exact congrArg (PMF.map · τ) (funext fun ⟨_, _, _⟩ => rfl)
+    have hfst_eq : (τ.map fun ⟨x, y, z⟩ => (x - y, y - z)).map Prod.fst = convSub μ ν :=
+      (Probability.PMF.map_map_eq_map τ fun ⟨_, _, _⟩ => rfl).trans hμν
+    have hsnd_eq : (τ.map fun ⟨x, y, z⟩ => (x - y, y - z)).map Prod.snd = convSub ν ρ :=
+      (Probability.PMF.map_map_eq_map τ fun ⟨_, _, _⟩ => rfl).trans hνρ
     rwa [hfst_eq, hsnd_eq] at hpair
   rw [hτ_ent, hmid, hBC] at hsub
   linarith

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Data.Rat.Floor
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # First Fit uses at most `17/10 * OPT + 4/5` bins
@@ -371,12 +372,10 @@ private theorem core_split {C : ℕ} {G D : List (List ℕ)}
       left
       have hchain := chain_to' c0 hc0 A hAc hA hA2
       have hb1 := after_bad (hcB b1 List.mem_cons_self) hs0 (hG2 b1 (by simp))
-      have hB' : B'.length * (10 * C) ≤ (B'.map (W C)).sum := by
-        simpa using List.length_nsmul_le_sum (B'.map (W C)) (10 * C) (by
-          intro w hw
-          obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hw
+      have hB' : B'.length * (10 * C) ≤ (B'.map (W C)).sum :=
+        List.length_mul_le_sum_map fun b hb => by
           have := after_bad (hcB b (List.mem_cons_of_mem _ hb)) hs0 (hG2 b (by simp [hb]))
-          omega)
+          omega
       simp only [List.length_append, List.length_cons, List.map_append, List.map_cons,
         List.sum_append, List.sum_cons]
       rcases hD with ⟨hD, -⟩ | ⟨d, k, hd, hd2, hk, hD, -⟩

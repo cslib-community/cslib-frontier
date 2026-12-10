@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Step 5: Universal Power-Series-Free Taylor Recurrence (`recPoly`)
@@ -146,19 +147,12 @@ private theorem eval_map_shifted_eq_sum {A : Type*} [CommRing A]
     rw [Polynomial.as_sum_range' _ (D + 1) hdegX]
     exact Finset.sum_congr rfl fun a _ => by
       rw [coeff_map, ← C_mul_X_pow_eq_monomial, coeff_shiftedCoeff, hSc]
-  calc ∑ b ∈ range (S.natDegree + 1), (Sshift.map (Polynomial.mapRingHom ψ)).coeff b * W ^ b
-      = ∑ b ∈ range (S.natDegree + 1),
-          ∑ a ∈ range (D + 1), (C (ψ ((shiftedCoeff S x₀ a).coeff b)) * W ^ b) * X ^ a :=
-        Finset.sum_congr rfl fun b _ => by
-          rw [hinner b, Finset.sum_mul]; exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = ∑ a ∈ range (D + 1),
-          ∑ b ∈ range (S.natDegree + 1), (C (ψ ((shiftedCoeff S x₀ a).coeff b)) * W ^ b) * X ^ a :=
-        Finset.sum_comm
-    _ = ∑ a ∈ range (D + 1), (shiftedCoeff S x₀ a).eval₂ (C.comp ψ) W * X ^ a :=
-        Finset.sum_congr rfl fun a _ => by
-          rw [← Finset.sum_mul,
-            eval₂_eq_sum_range' (C.comp ψ) (Nat.lt_succ_of_le (natDegree_shiftedCoeff_le S x₀ a)) W]
-          rfl
+  have heval (a : ℕ) : (shiftedCoeff S x₀ a).eval₂ (C.comp ψ) W =
+      ∑ b ∈ range (S.natDegree + 1), C (ψ ((shiftedCoeff S x₀ a).coeff b)) * W ^ b :=
+    eval₂_eq_sum_range' (C.comp ψ) (Nat.lt_succ_of_le (natDegree_shiftedCoeff_le S x₀ a)) W
+  change ∑ b ∈ range (S.natDegree + 1),
+      (Sshift.map (Polynomial.mapRingHom ψ)).coeff b * W ^ b = _
+  sum_ring [hinner, heval]
 
 /-- Shifting `S(Z, X, P(X))` by `x₀` after mapping `F[Z] →+* A` matches evaluating `Sshift` at
 `taylor (ψ (C x₀)) P`. -/

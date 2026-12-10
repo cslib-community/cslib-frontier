@@ -178,7 +178,6 @@ theorem exec_at {w : ℕ} (header n p : ℕ) (values : ℕ → ℤ) (initial : D
     have h := (Signed.encode_fits hmod).mono (show w + 1 ≤ w + 2 by omega)
     simpa [Signed.encode, two_mul, show ¬(p : ℤ) < 0 by omega] using h
   have hsizeFit : Fits (w + 2) n := haddress.of_le (by have : n ≤ N := Nat.le_mul_self n; omega)
-  refine WP.exists_execWithin ?_
   unfold programAt setupAt reduce deliver classify
   wram_exec [hnHeader, hpHeader]
   wram_call (Residues.exec _ (fun q => values q) hp hmod

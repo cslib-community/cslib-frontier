@@ -14,12 +14,12 @@ public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Topology.Compactness.Compact
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Probability.PMF.Simplex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Lavi–Swamy LP-Based Randomized Truthful-in-Expectation Mechanisms
@@ -130,10 +130,7 @@ vector `∑ ω, (p ω).toReal • embed ω`. -/
 theorem expectedVal_dotProduct [Fintype κ] (p : PMF Ω) (embed : Ω → κ → ℝ) (v : κ → ℝ) :
     expectedVal p (fun ω => v ⬝ᵥ embed ω) =
       v ⬝ᵥ (∑ ω : Ω, (p ω).toReal • embed ω) := by
-  simp only [expectedVal, dotProduct, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-    Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [expectedVal, dotProduct, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
 
 end ExpectedVal
 
@@ -528,9 +525,7 @@ theorem exists_laviSwamyExPost_of_isCompact {P : Set (κ → ℝ)} {embed : Ω �
       (∀ b : ι → κ → ℝ, ∀ ω : Ω,
         (1 / α) * (∑ i : ι, b i ⬝ᵥ embed ω) ≤ M.expectedWelfare embed b) := by
   have hsum_dot (s : Finset ι) (f : ι → κ → ℝ) (y : κ → ℝ) :
-      (∑ i ∈ s, f i) ⬝ᵥ y = ∑ i ∈ s, f i ⬝ᵥ y := by
-    simp only [dotProduct, Finset.sum_apply, Finset.sum_mul]
-    exact Finset.sum_comm
+      (∑ i ∈ s, f i) ⬝ᵥ y = ∑ i ∈ s, f i ⬝ᵥ y := by sum_ring [dotProduct, Finset.sum_apply]
   choose opt hoptP hoptMax using fun w : κ → ℝ =>
     hP_compact.exists_isMaxOn (f := fun x => w ⬝ᵥ x) hP_ne
       (continuous_finsetSum _ fun k _ => continuous_const.mul (continuous_apply k)).continuousOn

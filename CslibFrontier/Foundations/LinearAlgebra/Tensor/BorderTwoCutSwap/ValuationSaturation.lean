@@ -14,6 +14,7 @@ public import Mathlib.RingTheory.LaurentSeries
 public import Mathlib.RingTheory.Valuation.ValuationSubring
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.RankNullity
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
@@ -378,9 +379,7 @@ theorem residue_range_eq_of_colSpan_eq {M r : ℕ} (B₁ B₂ : Matrix (Fin M) (
         rw [Matrix.map_mul, Matrix.mul_apply]
         rfl
       have hrhs : ((c₀ • B₂) i j : F) = (C p₀.1 p₀.2)⁻¹ * (B₂ i j : F) := rfl
-      rw [hlhs, hrhs, hB₂ij, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      ring
+      sum_ring [hlhs, hrhs, hB₂ij, div_eq_mul_inv]
     have hres_zero : (B₁.map res) * (D.map res) = 0 := by
       rw [← Matrix.map_mul, hprod_A]
       have hc0 : res c₀ = 0 := (IsLocalRing.residue_eq_zero_iff c₀).mpr hinv_max

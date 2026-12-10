@@ -19,11 +19,10 @@ import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.ArthurMerlin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -145,8 +144,7 @@ resulting sampler with the constant-`false` 1-bit circuit. -/
 theorem PromiseBPP_subset_PromiseReducibleToSD {α : Type} (enc : α ↪ List Bool) :
     PromiseBPP enc ⊆ PromiseReducibleToSD enc := by
   rintro X ⟨p, V, hV, hX⟩
-  have hp_u : ComputableInPolyTime (fun a => p.eval (enc a).length) enc encUnary :=
-    (ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc)
+  have hp_u : ComputableInPolyTime (fun a => p.eval (enc a).length) enc encUnary := by polytime
   have hF : ComputableInPolyTime (fun x : α × List Bool => [V x]) (encProd enc encBits) encBits :=
     hV.of_enc_eq fun _ => rfl
   obtain ⟨bppCirc, hleft, hbppEval⟩ := CircuitValue.exists_uniformCircuitFamily
@@ -160,15 +158,14 @@ theorem PromiseBPP_subset_PromiseReducibleToSD {α : Type} (enc : α ↪ List Bo
     congr 2
     exact congrArg card (filter_congr fun r _ => by rw [hbppEval a r 0]; rfl)
   have hf_poly : ComputableInPolyTime f enc encSDInstance := by
-    have hp_b : ComputableInPolyTime (fun a => p.eval (enc a).length) enc encNat :=
-      ComputableInPolyTime.unary_to_binary.comp hp_u
-    have hright : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun a => (constFalseCircuit (p.eval (enc a).length)).code) enc encCode :=
       Circuit.computableInPolyTime_code_oneGate (σ := signature) (encOp := encOp)
-        (Op.const false) (args := fun _ => Fin.elim0) hp_b (fun j => j.elim0)
-    have hraw := (hp_u.prod (ComputableInPolyTime.const (encOut := encUnary) 1)).prod
-      (hleft.prod hright)
-    exact hraw.of_enc_eq fun a => encSDInstance_apply (f a)
+        (Op.const false) (args := fun _ => Fin.elim0) (by polytime) (fun j => j.elim0)
+    exact (by polytime : ComputableInPolyTime (fun a => ((p.eval (enc a).length, 1),
+        (bppCirc a).code, (constFalseCircuit (p.eval (enc a).length)).code)) enc
+      (encProd (encProd encUnary encUnary) (encProd encCode encCode))).of_enc_eq
+      fun a => encSDInstance_apply (f a)
   refine ⟨f, hf_poly, fun a ha => ?_, fun a ha => ?_⟩
   · rw [mem_yes_statisticalDifference, hdist]
     have hpos : (0 : ℝ) < 2 ^ p.eval (enc a).length := by positivity
