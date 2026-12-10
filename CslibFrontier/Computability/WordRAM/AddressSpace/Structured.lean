@@ -34,35 +34,46 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
 
 ## Main definitions
 
-* `Cslib.WordRAM.AddressSpace.Atom`, `Cslib.WordRAM.AddressSpace.Atom.toInstr`,
-  `Cslib.WordRAM.AddressSpace.Atom.weaken`, `Cslib.WordRAM.AddressSpace.Atom.mapOp`: primitive
-  non-control address space instructions and translations.
-* `Cslib.WordRAM.AddressSpace.Code`: structured address space programs as an abbreviation for
-  `Cslib.Program.Code`.
+* `Cslib.WordRAM.AddressSpace.Atom`, `Cslib.WordRAM.AddressSpace.Atom.ReadsWidth`,
+  `Cslib.WordRAM.AddressSpace.Atom.toInstr`, `Cslib.WordRAM.AddressSpace.Atom.weaken`,
+  `Cslib.WordRAM.AddressSpace.Atom.mapSimulates`, `Cslib.WordRAM.AddressSpace.Atom.mapOp`:
+  primitive non-control address space instructions, width-read predicate, and translations.
+* `Cslib.WordRAM.AddressSpace.Code`, `Cslib.WordRAM.AddressSpace.Code.ReadsWidth`: structured
+  address space programs as an abbreviation for `Cslib.Program.Code` and their width-read predicate.
 * `Cslib.WordRAM.AddressSpace.instructionSet`, `Cslib.WordRAM.AddressSpace.flatMachine`:
   deterministic adapters into `Cslib.Program.InstructionSet` and `Cslib.Program.FlatMachine`.
 * `Cslib.WordRAM.AddressSpace.Code.assemble`, `Cslib.WordRAM.AddressSpace.Code.program`: assembly
   via `Cslib.Program.Code.assemble` on a syntax-only `Cslib.Program.FlatMachine` and complete
   program emission ending with `Instr.halt`.
-* `Cslib.WordRAM.AddressSpace.Code.weaken`, `Cslib.WordRAM.AddressSpace.Code.mapOp`: capability
-  weakening and basis translation defined through `Cslib.Program.Code.map`.
+* `Cslib.WordRAM.AddressSpace.Code.weaken`, `Cslib.WordRAM.AddressSpace.Code.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.Code.mapOp`: capability weakening and basis translation defined
+  through `Cslib.Program.Code.map`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak`, `Cslib.WordRAM.AddressSpace.CodeExec`: compositional
   big-step demonic structured execution tracking step bounds and per-address-space peak frontiers.
 
 ## Main results
 
 * `Cslib.WordRAM.AddressSpace.Code.length_assemble`,
-  `Cslib.WordRAM.AddressSpace.Code.assemble_eq_flatMachine`: assembled length equality and agreement
-  with `Cslib.Program.Code.assemble` on `flatMachine w fill σ B r` at every CPU width and growth
-  fill selector.
+  `Cslib.WordRAM.AddressSpace.Code.assemble_eq_flatMachine`,
+  `Cslib.WordRAM.AddressSpace.Code.assemble_mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.Code.program_mapSimulates`: assembled length equality, agreement with
+  `Cslib.Program.Code.assemble` on `flatMachine w fill σ B r`, and commutation with basis
+  simulation.
+* `Cslib.WordRAM.AddressSpace.Program.readsWidth_assemble`,
+  `Cslib.WordRAM.AddressSpace.Program.readsWidth_program`,
+  `Cslib.WordRAM.AddressSpace.Atom.readsWidth_of_mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.Code.readsWidth_of_mapSimulates`: preservation of CPU-register-width
+  reads across assembly and reflection along `Basis.Simulates`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.assemble_sound`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.program_halts`: sound embedding into any containing flat
   program with continuation composition and specialization to `Code.program`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.loop_invariant`: decreasing-measure `while`-loop rule
   with a per-address-space peak frontier bound checked when exiting immediately from the initial
   state.
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.weaken`, `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapOp`:
-  zero-overhead transport along pointwise `≤` on `AddressSpaceSig` and `Basis.Hom`.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.weaken`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapOp`: zero-overhead transport along pointwise `≤` on
+  `AddressSpaceSig`, `Basis.Simulates`, and `Basis.Hom`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_program_exec`: lifting deterministic, grow-free and
   `rand`-free `Cslib.Program.Exec` derivations into `CodeExecPeak` with exact initial peak
   frontiers.
@@ -88,6 +99,17 @@ inductive Atom {ι : Type*} (σ : AddressSpaceSig ι) (B : Basis) (r : ℕ) wher
 
 namespace Atom
 
+/-- The primitive atom reads the CPU register width `w`. -/
+@[expose] def ReadsWidth : Atom σ B r → Prop
+  | .op o => o.ReadsWidth
+  | _ => False
+
+/-- Decidability of `Atom.ReadsWidth`. -/
+instance : DecidablePred (ReadsWidth (σ := σ) (B := B) (r := r)) := fun a =>
+  match a with
+  | .op o => inferInstanceAs (Decidable o.ReadsWidth)
+  | .grow .. | .rand .. => isFalse id
+
 /-- Lower a primitive atom to its flat `Instr`. -/
 @[expose] def toInstr : Atom σ B r → Instr σ B r
   | .op o => .op o
@@ -102,11 +124,23 @@ namespace Atom
     .grow d t (hgrow ht)
   | .rand dst src => .rand dst src
 
-/-- Translate basis operations inside a primitive atom along basis homomorphism `φ`. -/
-@[expose] def mapOp (φ : B.Hom B') : Atom σ B r → Atom σ B' r
-  | .op o => .op (o.mapOp φ)
+/-- Translate basis operations inside a primitive atom along basis simulation `φ`. -/
+@[expose] def mapSimulates (φ : B.Simulates B') : Atom σ B r → Atom σ B' r
+  | .op o => .op (o.mapSimulates φ)
   | .grow d t ht => .grow d t ht
   | .rand dst src => .rand dst src
+
+/-- Translate basis operations inside a primitive atom along basis homomorphism `φ`. -/
+abbrev mapOp (φ : B.Hom B') : Atom σ B r → Atom σ B' r :=
+  mapSimulates (.ofHom φ)
+
+/-- An atom translated along a simulation reads the CPU word width only if the original atom
+does. -/
+theorem readsWidth_of_mapSimulates (φ : B.Simulates B') {a : Atom σ B r}
+    (h : (a.mapSimulates φ).ReadsWidth) : a.ReadsWidth := by
+  cases a with
+  | op o => exact Op.readsWidth_of_mapSimulates φ h
+  | grow | rand => exact h
 
 end Atom
 
@@ -146,14 +180,57 @@ namespace Code
 @[match_pattern] abbrev loopUntil (c : Cond r) (body : Code σ B r) : Code σ B r :=
   Cslib.Program.Code.loopUntil c body
 
+/-- A structured program reads the CPU register width `w` if one of its atoms does. -/
+@[expose] def ReadsWidth : Code σ B r → Prop
+  | .skip => False
+  | Cslib.Program.Code.op a => a.ReadsWidth
+  | .seq c₁ c₂ => ReadsWidth c₁ ∨ ReadsWidth c₂
+  | .branch _ pos neg => ReadsWidth pos ∨ ReadsWidth neg
+  | .loop _ body | .loopUntil _ body => ReadsWidth body
+
+/-- Decidability of `Code.ReadsWidth`. -/
+instance decidableReadsWidth : (c : Code σ B r) → Decidable (ReadsWidth c)
+  | .skip => isFalse id
+  | Cslib.Program.Code.op a => inferInstanceAs (Decidable a.ReadsWidth)
+  | .seq c₁ c₂ =>
+    have := decidableReadsWidth c₁
+    have := decidableReadsWidth c₂
+    inferInstanceAs (Decidable (_ ∨ _))
+  | .branch _ pos neg =>
+    have := decidableReadsWidth pos
+    have := decidableReadsWidth neg
+    inferInstanceAs (Decidable (_ ∨ _))
+  | .loop _ body | .loopUntil _ body => decidableReadsWidth body
+
 /-- Weaken the address space capability signature of a structured program via
 `Cslib.Program.Code.map`. -/
 @[expose] def weaken (hσ : σ₁ ≤ σ₂) (c : Code σ₁ B r) : Code σ₂ B r :=
   c.map (Atom.weaken hσ) id
 
+/-- Translate basis operations in a structured program along basis simulation `φ` via
+`Cslib.Program.Code.map`. -/
+@[expose] def mapSimulates (φ : B.Simulates B') (c : Code σ B r) : Code σ B' r :=
+  c.map (Atom.mapSimulates φ) id
+
 /-- Translate basis operations in a structured program along `φ` via `Cslib.Program.Code.map`. -/
-@[expose] def mapOp (φ : B.Hom B') (c : Code σ B r) : Code σ B' r :=
-  c.map (Atom.mapOp φ) id
+abbrev mapOp (φ : B.Hom B') (c : Code σ B r) : Code σ B' r :=
+  mapSimulates (.ofHom φ) c
+
+/-- Translating a structured program along a basis simulation preserves its assembled size. -/
+@[simp] theorem size_mapSimulates (φ : B.Simulates B') (c : Code σ B r) :
+    (c.mapSimulates φ).size = c.size :=
+  Cslib.Program.Code.size_map _ _ _
+
+/-- A structured program translated along a simulation reads the CPU word width only if the
+original program does. -/
+theorem readsWidth_of_mapSimulates (φ : B.Simulates B') {c : Code σ B r}
+    (h : (c.mapSimulates φ).ReadsWidth) : c.ReadsWidth := by
+  induction c with
+  | skip => exact h
+  | op a => exact Atom.readsWidth_of_mapSimulates φ h
+  | seq _ _ ih₁ ih₂ => exact h.imp ih₁ ih₂
+  | branch _ _ _ ihp ihn => exact h.imp ihp ihn
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
 
 end Code
 
@@ -236,7 +313,59 @@ theorem assemble_eq_flatMachine [DecidableEq ι] (w : ℕ) (fill : ι → ℕ)
     rw [ih]
     rfl
 
+/-- Translating a structured program along a basis simulation commutes with assembly. -/
+theorem assemble_mapSimulates (φ : B.Simulates B') (c : Code σ B r) (pc : ℕ) :
+    (c.mapSimulates φ).assemble pc = (c.assemble pc).mapSimulates φ := by
+  induction c generalizing pc with
+  | skip => rfl
+  | op a => cases a <;> rfl
+  | _ =>
+    simp_all [mapSimulates, Cslib.Program.Code.map, assemble, Cslib.Program.Code.assemble,
+      Program.mapSimulates, Instr.mapSimulates]
+
+/-- Translating a structured program along a basis simulation commutes with `Code.program`. -/
+theorem program_mapSimulates (φ : B.Simulates B') (c : Code σ B r) :
+    (c.mapSimulates φ).program = c.program.mapSimulates φ := by
+  simp [program, assemble_mapSimulates, Program.mapSimulates, Instr.mapSimulates]
+
 end Code
+
+/-- An assembled structured program reads the CPU word width iff the structured program does. -/
+theorem Program.readsWidth_assemble (c : Code σ B r) (pc : ℕ) :
+    (c.assemble pc).ReadsWidth ↔ c.ReadsWidth := by
+  induction c generalizing pc with
+  | skip => simp [Code.assemble, Cslib.Program.Code.assemble, Program.ReadsWidth, Code.ReadsWidth]
+  | op a =>
+    cases a <;> simp [Code.assemble, Cslib.Program.Code.assemble, Atom.toInstr,
+      Program.ReadsWidth, Instr.ReadsWidth, Code.ReadsWidth, Atom.ReadsWidth]
+  | seq c₁ c₂ ih₁ ih₂ =>
+    change (∃ i ∈ Code.assemble c₁ pc ++ Code.assemble c₂ (pc + c₁.size), i.ReadsWidth) ↔
+      Code.ReadsWidth c₁ ∨ Code.ReadsWidth c₂
+    rw [← ih₁ pc, ← ih₂ (pc + c₁.size)]
+    simp [Program.ReadsWidth, or_and_right, exists_or]
+  | branch cond pos neg ihp ihn =>
+    change (∃ i ∈ Instr.branch cond (pc + neg.size + 2) :: Code.assemble neg (pc + 1) ++
+      Instr.jump (pc + neg.size + pos.size + 2) :: Code.assemble pos (pc + neg.size + 2),
+      i.ReadsWidth) ↔ Code.ReadsWidth pos ∨ Code.ReadsWidth neg
+    rw [← ihp (pc + neg.size + 2), ← ihn (pc + 1)]
+    simp [Program.ReadsWidth, Instr.ReadsWidth, or_and_right, exists_or, or_comm]
+  | loop cond body ih =>
+    change (∃ i ∈ Instr.branch cond (pc + 2) :: Instr.jump (pc + body.size + 3) ::
+      Code.assemble body (pc + 2) ++ [Instr.jump pc], i.ReadsWidth) ↔ Code.ReadsWidth body
+    rw [← ih (pc + 2)]
+    simp [Program.ReadsWidth, Instr.ReadsWidth]
+  | loopUntil cond body ih =>
+    change (∃ i ∈ Instr.branch cond (pc + body.size + 2) ::
+      Code.assemble body (pc + 1) ++ [Instr.jump pc], i.ReadsWidth) ↔ Code.ReadsWidth body
+    rw [← ih (pc + 1)]
+    simp [Program.ReadsWidth, Instr.ReadsWidth]
+
+/-- A compiled halting structured program reads the CPU word width iff the structured program does.
+-/
+theorem Program.readsWidth_program (c : Code σ B r) :
+    c.program.ReadsWidth ↔ c.ReadsWidth := by
+  simpa [Code.program, Program.ReadsWidth, Instr.ReadsWidth] using
+    Program.readsWidth_assemble c 0
 
 /-! ## Compositional demonic execution with peak frontiers -/
 
@@ -561,15 +690,23 @@ theorem CodeExecPeak.weaken [DecidableEq ι] {w bound : ℕ} {c : Code σ₁ B r
       let ⟨_, hgrow, _⟩ := hσ t
       ⟨hgrow ht, rfl⟩)
 
+/-- Translating a structured program along a basis simulation preserves `CodeExecPeak` with zero
+step overhead. -/
+theorem CodeExecPeak.mapSimulates [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+    {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
+    (φ : B.Simulates B') (h : CodeExecPeak w c x post bound) :
+    CodeExecPeak w (c.mapSimulates φ) x post bound :=
+  h.mapAtoms (Atom.mapSimulates φ)
+    (fun o _ _ he => ⟨o.mapSimulates φ, rfl, Op.eval_mapSimulates_of_some φ he⟩)
+    (fun _ _ ht => ⟨ht, rfl⟩)
+
 /-- Translating a structured program along a basis homomorphism preserves `CodeExecPeak` with zero
 step overhead. -/
 theorem CodeExecPeak.mapOp [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (φ : B.Hom B') (h : CodeExecPeak w c x post bound) :
     CodeExecPeak w (c.mapOp φ) x post bound :=
-  h.mapAtoms (Atom.mapOp φ)
-    (fun o _ _ he => ⟨o.mapOp φ, rfl, by simpa using he⟩)
-    (fun _ _ ht => ⟨ht, rfl⟩)
+  h.mapSimulates (.ofHom φ)
 
 /-- Lift a deterministic, grow-free and `rand`-free `Cslib.Program.Exec` derivation into
 `CodeExecPeak`, preserving the initial per-address-space frontiers as exact peaks. -/

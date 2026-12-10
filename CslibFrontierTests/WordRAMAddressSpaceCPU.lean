@@ -280,4 +280,57 @@ example :
   cases h with
   | halt hpc | op hpc | grow hpc | jump hpc | branch hpc => cases hpc
 
+private def exactSubProg : Program fullSig .exact 2 :=
+  [ .op (.const 0 3)
+  , .op (.const 1 1)
+  , .op (.alu (.bin .sub) 0 ![0, 1])
+  , .op (.const 1 0)
+  , .op (.store () rfl 1 0)
+  , .halt
+  ]
+
+private def exactSubSpec : ProblemSpec fullSig where
+  pre s := 1 ≤ (s ()).frontier ∧ 2 ≤ (s ()).width
+  post _ fin := (fin ()).read? 0 = some 2
+
+example : (exactSubProg.mapSimulates Basis.Simulates.exactStandard).SolvesAt 4 exactSubSpec
+    (fun _ => 6) := by
+  have hex : exactSubProg.SolvesAt 4 exactSubSpec (fun _ => 6) := by
+    rintro s _ ⟨hf, hw⟩
+    have h2 : Fits (s ()).width 2 :=
+      lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right Nat.two_pos hw)
+    let x1 : Data Unit 2 := (Data.init s).set 0 3
+    let x2 : Data Unit 2 := x1.set 1 1
+    let x3 : Data Unit 2 := x2.set 0 2
+    let x4 : Data Unit 2 := x3.set 1 0
+    let outBank : AddressSpace :=
+      ⟨(s ()).width, (s ()).frontier, Function.update (s ()).mem 0 2⟩
+    have hwrite : (s ()).write? 0 2 = some outBank :=
+      AddressSpace.write?_eq_some.mpr ⟨hf, h2, rfl⟩
+    refine .op (x := x1) rfl (by simp [Op.eval, State.init, Data.init, x1, Data.put, Fits]) ?_
+    refine .op (x := x2) rfl (by simp [Op.eval, x1, x2, Data.put, Fits]) ?_
+    refine .op (x := x3) rfl
+      (by simp [Op.eval, Cslib.WordRAM.StandardOp.evalExact, x1, x2, x3, Data.set, Data.put,
+        Fits]) ?_
+    refine .op (x := x4) rfl (by simp [Op.eval, x3, x4, Data.put, Fits]) ?_
+    refine .op (x := x4.setAddressSpace () outBank) rfl
+      (by simp [Op.eval, x1, x2, x3, x4, Data.init, Data.set, hwrite]) ?_
+    exact .halt rfl
+      (by simpa [exactSubSpec, Data.setAddressSpace] using AddressSpace.read?_write?_self hwrite)
+  exact hex.mapSimulates Basis.Simulates.exactStandard
+
+example : ¬ (Op.addressSpaceWidth (σ := fullSig) (B := .exact) (r := 1) 0 ()).ReadsWidth := by
+  decide
+
+example : ¬ exactSubProg.ReadsWidth ∧
+    ¬ (exactSubProg.mapSimulates Basis.Simulates.exactStandard).ReadsWidth :=
+  ⟨by decide, fun h => absurd (Program.readsWidth_of_mapSimulates .exactStandard h) (by decide)⟩
+
+example : (Op.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0).ReadsWidth ∧
+    Program.ReadsWidth [.op (.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0)] ∧
+    (((Op.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0).mapSimulates
+      .exactStandard).ReadsWidth →
+      (Op.alu (σ := fullSig) (B := .exact) (r := 1) .width 0 Fin.elim0).ReadsWidth) :=
+  ⟨by decide, by decide, Op.readsWidth_of_mapSimulates .exactStandard⟩
+
 end CslibFrontierTests.WordRAMAddressSpaceCPU

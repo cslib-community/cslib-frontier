@@ -38,10 +38,13 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.Program.SolvesAt.mapOp`,
+* `Cslib.WordRAM.AddressSpace.Program.SolvesAt.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.CPUModel.Solves.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.UniformSolves.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.Program.SolvesAt.mapOp`,
   `Cslib.WordRAM.AddressSpace.CPUModel.Solves.mapOp`,
-  `Cslib.WordRAM.AddressSpace.UniformSolves.mapOp`: transport of solutions along `Basis.Hom` keeping
-  the specification and time bound unchanged.
+  `Cslib.WordRAM.AddressSpace.UniformSolves.mapOp`: transport of solutions along `Basis.Simulates`
+  and `Basis.Hom` keeping the specification and time bound unchanged.
 * `Cslib.WordRAM.AddressSpace.Program.SolvesAt.weaken`,
   `Cslib.WordRAM.AddressSpace.CPUModel.Solves.weaken`,
   `Cslib.WordRAM.AddressSpace.UniformSolves.weaken`: transport of solutions along
@@ -88,28 +91,50 @@ and a single program over basis `B` and `r` registers uniformly solves `spec` on
       ∀ w s, allowed w s → s.Bounded → spec.pre s →
         DemonicHalts w p (.init s) (spec.post s) (time w s)
 
+/-- Transport `Program.SolvesAt` along a basis simulation with the same spec and time bound. -/
+theorem Program.SolvesAt.mapSimulates [DecidableEq ι] {w : ℕ} {p : Program σ B r}
+    {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℕ}
+    (h : p.SolvesAt w spec time) (φ : B.Simulates B') :
+    (p.mapSimulates φ).SolvesAt w spec time :=
+  fun s hb hpre => (h s hb hpre).mapSimulates φ
+
+/-- Transport `CPUModel.Solves` along a basis simulation with the same spec and time bound. -/
+theorem CPUModel.Solves.mapSimulates [DecidableEq ι] {M : CPUModel}
+    {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℕ}
+    (h : M.Solves spec time) (φ : M.basis.Simulates B') :
+    (⟨B', M.wordWidth, M.regs⟩ : CPUModel).Solves spec time :=
+  match h with
+  | ⟨p, hp⟩ => ⟨p.mapSimulates φ, hp.mapSimulates φ⟩
+
+/-- Transport `UniformSolves` along a basis simulation with the same spec and time bound. -/
+theorem UniformSolves.mapSimulates [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
+    {spec : ProblemSpec σ} {time : ℕ → AddressSpaceStore ι → ℕ}
+    (h : UniformSolves B r allowed spec time) (φ : B.Simulates B') :
+    UniformSolves B' r allowed spec time :=
+  match h with
+  | ⟨hadm, p, hp⟩ =>
+    ⟨hadm, p.mapSimulates φ, fun w s ha hb hpre => (hp w s ha hb hpre).mapSimulates φ⟩
+
 /-- Transport `Program.SolvesAt` along a basis homomorphism with the same spec and time bound. -/
 theorem Program.SolvesAt.mapOp [DecidableEq ι] {w : ℕ} {p : Program σ B r}
     {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℕ}
     (h : p.SolvesAt w spec time) (φ : B.Hom B') :
     (p.mapOp φ).SolvesAt w spec time :=
-  fun s hb hpre => (h s hb hpre).mapOp φ
+  h.mapSimulates (.ofHom φ)
 
 /-- Transport `CPUModel.Solves` along a basis homomorphism with the same spec and time bound. -/
 theorem CPUModel.Solves.mapOp [DecidableEq ι] {M : CPUModel}
     {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℕ}
     (h : M.Solves spec time) (φ : M.basis.Hom B') :
     (⟨B', M.wordWidth, M.regs⟩ : CPUModel).Solves spec time :=
-  match h with
-  | ⟨p, hp⟩ => ⟨p.mapOp φ, hp.mapOp φ⟩
+  h.mapSimulates (.ofHom φ)
 
 /-- Transport `UniformSolves` along a basis homomorphism with the same spec and time bound. -/
 theorem UniformSolves.mapOp [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
     {spec : ProblemSpec σ} {time : ℕ → AddressSpaceStore ι → ℕ}
     (h : UniformSolves B r allowed spec time) (φ : B.Hom B') :
     UniformSolves B' r allowed spec time :=
-  match h with
-  | ⟨hadm, p, hp⟩ => ⟨hadm, p.mapOp φ, fun w s ha hb hpre => (hp w s ha hb hpre).mapOp φ⟩
+  h.mapSimulates (.ofHom φ)
 
 /-- Transport `Program.SolvesAt` along address-space-capability weakening without altering `pre` or
 `post`. -/
