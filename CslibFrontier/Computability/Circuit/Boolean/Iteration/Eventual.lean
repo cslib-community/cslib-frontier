@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
+public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
+import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
 import CslibFrontier.Tactic.LinarithCast
 
 /-!

@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
-public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Ranked
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.EndpointCheckpoints
 import CslibFrontier.Computability.Circuit.Boolean.BinaryField
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Label
+import CslibFrontier.Computability.Circuit.Boolean.Iteration.Ranked
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.ResidueAdd
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseLookup
 import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire

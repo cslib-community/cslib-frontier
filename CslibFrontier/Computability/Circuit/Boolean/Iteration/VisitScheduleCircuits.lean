@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
-public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
-public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationWord
+public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestNavigation
+import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
+import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
+import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Permutation
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Synthesis
