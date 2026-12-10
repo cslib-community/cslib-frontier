@@ -357,11 +357,7 @@ private theorem clearScratchSlice_exec {r d w₂ L start len : ℕ} (h : start +
       ∀ j : Fin (multiRegs r d),
         j.val < r * d + 4 + start ∨ r * d + 4 + start + len ≤ j.val → y.regs j = x.regs j := by
   let ds := List.ofFn (scratchSlice r d start len h)
-  have hnd : ds.Nodup := List.nodup_ofFn.mpr fun i j hij => by
-    have := congrArg Fin.val hij
-    dsimp [scratchSlice, multiScratch] at this
-    exact Fin.ext (by omega)
-  obtain ⟨y, hy, hy0, hym, hyf⟩ := Cslib.WordRAM.Multiword.Exact.exec_clearCode (w := w₂) ds hnd x
+  obtain ⟨y, hy, hy0, hym, hyf⟩ := Cslib.WordRAM.Multiword.Exact.exec_clearCode (w := w₂) ds x
   refine ⟨y, ?_, hym, fun j h1 h2 =>
     hy0 j (List.mem_ofFn.mpr ⟨⟨j.val - (r * d + 4 + start), by omega⟩, Fin.ext (by
       dsimp [scratchSlice, multiScratch]; omega)⟩), fun j hj => hyf j fun hmem => by
@@ -1601,7 +1597,7 @@ private theorem oversampleCode_rename_firstTry_halted_le {d a w₂ n pc t_rem : 
             rintro ⟨_, _, ⟨⟩, hp_u, hv_u⟩
             exact hex ⟨k, hp_u, hv_u⟩), zero_mul])).trans zero_le
   have hg1 (k : Fin (b + 1)) : g k ≤ 1 := by
-    obtain ⟨u, hu⟩ := exists_oversamplePost_with_val hw₂ (Data.Bounded.comap hxb f) hin k
+    obtain ⟨u, hu⟩ := exists_oversamplePost_with_val (Data.Bounded.comap hxb f) hin k
     exact (iInf₂_le u hu).trans (Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
   dsimp only [β, b]
   rw [tsum_fintype]
@@ -3889,7 +3885,7 @@ private noncomputable def maxRejectProb (C a w₁ w₂ : ℕ) : ℝ≥0∞ :=
 private theorem maxRejectProb_lt_two_pow {C a w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :
     maxRejectProb C a w₁ w₂ < 1 / ((2 ^ (a * w₂) : ℕ) : ℝ≥0∞) := by
   refine (Finset.sup'_lt_iff _).mpr fun b _ =>
-    oversampleRejectProb_lt_two_pow hw₂ (lt_of_lt_of_le b.isLt (width_le_radix_three_mul hw₂ hC))
+    oversampleRejectProb_lt_two_pow (lt_of_lt_of_le b.isLt (width_le_radix_three_mul hw₂ hC))
 
 private theorem evalRand_le_of_step {B : Basis} {n w t : ℕ} {p : Program B n} {s s' : State n}
     (hstep : stepRand w p (.running s) = pure (.running s')) {E : Set (RandCfg n)} :
@@ -4929,7 +4925,7 @@ theorem compileCodeRand_firstTry_halted_lt {isExact : Bool} {C a r base S w₁ w
     fun b => oversampleRejectProb (radix w₂) (oversampleDigits (3 * C) a) (b.val + 1)
   have hlt : (R : ℝ≥0∞) * maxRejectProb C a w₁ w₂ < (R : ℝ≥0∞) / (M : ℝ≥0∞) ^ a := by
     have hsum := sum_oversampleRejectProb_lt (w₂ := w₂) (d := 3 * C) (a := a) (k := R) (M := M)
-      hw₂ hRpos hMpos hM (bs := fun _ : Fin R => bmax.val)
+      hRpos hMpos hM (bs := fun _ : Fin R => bmax.val)
       fun _ => lt_of_lt_of_le bmax.isLt (width_le_radix_three_mul hw₂ hC)
     simpa [maxRejectProb, hbmax] using hsum
   exact lt_of_le_of_lt hle (ENNReal.add_lt_add_left
