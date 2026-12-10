@@ -41,8 +41,8 @@ and `CslibFrontier.Probability.LocalitySensitiveHash.Measure`):
    and hypercontractive `ρ₂ = 0` bound (`avgCorrelatedCollisionProb_le_zero_rpow`) with binomial
    Hoeffding concentration (`Cslib.sum_filter_le_sub_choose_mul_pow_le`,
    `Cslib.sum_filter_le_mul_sub_choose_mul_pow_le`) yields explicit finite-`d` bounds for every
-   `(r₁, r₂, p₁, p₂)`-locality-sensitive hash family on `ι → Bool` (over arbitrary seed `PMF κ`
-   and codomain `Y`).
+   `(r₁, r₂, p₁, p₂)`-locality-sensitive hash family on `ι → Bool` over a nonempty finite index
+   type `ι` (with arbitrary seed `PMF κ` and codomain `Y`).
 2. **O'Donnell–Wu–Zhou Hamming / `ℓ₁` lower bound (`lshExponent_hamming_ge`,
    `lshExponent_hamming_ge_inv_sub`):**
    Internally applying `k`-fold `AND`-amplification (`IsLocalitySensitive.and`) eliminates any
@@ -187,7 +187,7 @@ private theorem bernoulliAverage_weight_lt_le_exp {ι : Type*} [Fintype ι] [Dec
 /-- Lower bound on `avgCorrelatedCollisionProb seed hash ρ₁` from the near-pair guarantee of
 `IsLocalitySensitive` and Hoeffding's upper tail. -/
 private theorem le_avgCorrelatedCollisionProb_of_isLocalitySensitive
-    {κ ι Y : Type*} [Fintype ι] [DecidableEq ι]
+    {κ ι Y : Type*} [Fintype ι] [Nonempty ι] [DecidableEq ι]
     {seed : PMF κ} {hash : κ → (ι → Bool) → Y} {r₁ r₂ p₁ p₂ ρ₁ : ℝ}
     (hLSH : IsLocalitySensitive (collisionProb seed hash)
       (fun x y => (hammingDist x y : ℝ) ≤ r₁) (fun x y => r₂ ≤ (hammingDist x y : ℝ)) p₁ p₂)
@@ -198,8 +198,9 @@ private theorem le_avgCorrelatedCollisionProb_of_isLocalitySensitive
   set q₁ : ℝ := (1 - ρ₁) / 2 with hq₁_def
   set t₁ : ℝ := r₁ - (Fintype.card ι : ℝ) * q₁ with ht₁_def
   rcases le_or_gt p₁ 0 with hp₁_le | hp₁_pos
-  · have hexp : Real.exp (-2 * t₁ ^ 2 / Fintype.card ι) ≤ 1 :=
-      Real.exp_le_one_iff.mpr (div_nonpos_of_nonpos_of_nonneg (by nlinarith) (Nat.cast_nonneg _))
+  · have hcard : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+    have hexp : Real.exp (-2 * t₁ ^ 2 / Fintype.card ι) ≤ 1 :=
+      Real.exp_le_one_iff.mpr (div_nonpos_of_nonpos_of_nonneg (by nlinarith) hcard.le)
     exact (mul_nonpos_of_nonpos_of_nonneg hp₁_le (sub_nonneg.mpr hexp)).trans
       (avgCorrelatedCollisionProb_nonneg seed hash hρ₁0)
   have hq₁0 : 0 ≤ q₁ := by linarith
@@ -229,7 +230,7 @@ private theorem le_avgCorrelatedCollisionProb_of_isLocalitySensitive
 /-- Upper bound on `avgCorrelatedCollisionProb seed hash ρ₂` from the far-pair guarantee of
 `IsLocalitySensitive` and Hoeffding's lower tail. -/
 private theorem avgCorrelatedCollisionProb_le_of_isLocalitySensitive
-    {κ ι Y : Type*} [Fintype ι] [DecidableEq ι]
+    {κ ι Y : Type*} [Fintype ι] [Nonempty ι] [DecidableEq ι]
     {seed : PMF κ} {hash : κ → (ι → Bool) → Y} {r₁ r₂ p₁ p₂ ρ₂ : ℝ}
     (hLSH : IsLocalitySensitive (collisionProb seed hash)
       (fun x y => (hammingDist x y : ℝ) ≤ r₁) (fun x y => r₂ ≤ (hammingDist x y : ℝ)) p₁ p₂)
@@ -239,11 +240,12 @@ private theorem avgCorrelatedCollisionProb_le_of_isLocalitySensitive
       p₂ + Real.exp (-2 * ((Fintype.card ι : ℝ) * ((1 - ρ₂) / 2) - r₂) ^ 2 /
         Fintype.card ι) := by
   have hp₂ : 0 ≤ p₂ := by
+    have hcard : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
     have hhd : hammingDist (fun _ : ι => false) (fun _ : ι => true) = Fintype.card ι := by
       simp [hammingDist]
     have hfar : r₂ ≤ (hammingDist (fun _ : ι => false) (fun _ : ι => true) : ℝ) := by
       rw [hhd]
-      exact hr₂.trans (mul_le_of_le_one_right (Nat.cast_nonneg _) (by linarith))
+      exact hr₂.trans (mul_le_of_le_one_right hcard.le (by linarith))
     exact (collisionProb_nonneg seed hash _ _).trans (hLSH.le_of_far _ _ hfar)
   set q₂ : ℝ := (1 - ρ₂) / 2 with hq₂_def
   set t₂ : ℝ := (Fintype.card ι : ℝ) * q₂ - r₂ with ht₂_def
@@ -276,11 +278,12 @@ private theorem avgCorrelatedCollisionProb_le_of_isLocalitySensitive
 /-! ### Section 3: Exact finite-`d` collision-probability lower bounds -/
 
 /-- **O'Donnell–Wu–Zhou finite-dimension LSH collision-probability inequality**
-[ODonnellWuZhou2014]: for any `(r₁, r₂, p₁, p₂)`-locality-sensitive hash family on `ι → Bool`,
-any `0 < ρ₂ < 1` and `ρ₂ ≤ ρ₁ ≤ 1` with `|ι| (1 - ρ₁) / 2 ≤ r₁` and `r₂ ≤ |ι| (1 - ρ₂) / 2`,
+[ODonnellWuZhou2014]: for any nonempty finite index type `ι`, any `(r₁, r₂, p₁, p₂)`-LSH family on
+`ι → Bool`, and any `0 < ρ₂ < 1` and `ρ₂ ≤ ρ₁ ≤ 1` with `|ι| (1 - ρ₁) / 2 ≤ r₁` and
+`r₂ ≤ |ι| (1 - ρ₂) / 2`,
 `p₁ (1 - exp (-2 t₁² / |ι|)) ≤ (p₂ + exp (-2 t₂² / |ι|)) ^ (log ρ₁ / log ρ₂)`. -/
 theorem isLocalitySensitive_hamming_rpow_le
-    {κ ι Y : Type*} [Fintype ι]
+    {κ ι Y : Type*} [Fintype ι] [Nonempty ι]
     {seed : PMF κ} {hash : κ → (ι → Bool) → Y} {r₁ r₂ p₁ p₂ ρ₁ ρ₂ : ℝ}
     (hLSH : IsLocalitySensitive (collisionProb seed hash)
       (fun x y => (hammingDist x y : ℝ) ≤ r₁) (fun x y => r₂ ≤ (hammingDist x y : ℝ)) p₁ p₂)
@@ -302,11 +305,11 @@ theorem isLocalitySensitive_hamming_rpow_le
   exact hlb.trans (hlc.trans (Real.rpow_le_rpow hnn hub hθ0))
 
 /-- **Hypercontractive finite-dimension LSH collision-probability bound at `ρ₂ = 0`**
-[MotwaniNaorPanigrahy2007] [ODonnellWuZhou2014]: for any `(r₁, r₂, p₁, p₂)`-LSH on `ι → Bool`,
-`0 ≤ ρ₁ ≤ 1`, `|ι| (1 - ρ₁) / 2 ≤ r₁`, and `r₂ ≤ |ι| / 2`,
+[MotwaniNaorPanigrahy2007] [ODonnellWuZhou2014]: for any nonempty finite index type `ι`, any
+`(r₁, r₂, p₁, p₂)`-LSH on `ι → Bool`, `0 ≤ ρ₁ ≤ 1`, `|ι| (1 - ρ₁) / 2 ≤ r₁`, and `r₂ ≤ |ι| / 2`,
 `p₁ (1 - exp (-2 t₁² / |ι|)) ≤ (p₂ + exp (-2 (|ι| / 2 - r₂)² / |ι|)) ^ ((1 - ρ₁) / (1 + ρ₁))`. -/
 theorem isLocalitySensitive_hamming_zero_rpow_le
-    {κ ι Y : Type*} [Fintype ι]
+    {κ ι Y : Type*} [Fintype ι] [Nonempty ι]
     {seed : PMF κ} {hash : κ → (ι → Bool) → Y} {r₁ r₂ p₁ p₂ ρ₁ : ℝ}
     (hLSH : IsLocalitySensitive (collisionProb seed hash)
       (fun x y => (hammingDist x y : ℝ) ≤ r₁) (fun x y => r₂ ≤ (hammingDist x y : ℝ)) p₁ p₂)
@@ -352,11 +355,12 @@ private theorem lshExponent_ge_of_rpow_bound {p₁ p₂ e₁ e₂ θ : ℝ}
   rw [le_div_iff₀ hlog_inv₂_pos, sub_mul, div_mul_cancel₀ _ hlog_inv₂_pos.ne']
   exact hineq
 
-/-- **Explicit finite-dimension LSH exponent lower bound** [ODonnellWuZhou2014]: under the
-Hoeffding tail thresholds `exp (-2 t₁² / |ι|) ≤ 1 / 2` and `exp (-2 t₂² / |ι|) ≤ p₂`,
+/-- **Explicit finite-dimension LSH exponent lower bound** [ODonnellWuZhou2014]: for any nonempty
+finite index type `ι`, under the Hoeffding tail thresholds `exp (-2 t₁² / |ι|) ≤ 1 / 2` and
+`exp (-2 t₂² / |ι|) ≤ p₂`,
 `log ρ₁ / log ρ₂ - 2 log 2 / log (1 / p₂) ≤ log (1 / p₁) / log (1 / p₂)`. -/
 theorem lshExponent_hamming_ge
-    {κ ι Y : Type*} [Fintype ι]
+    {κ ι Y : Type*} [Fintype ι] [Nonempty ι]
     {seed : PMF κ} {hash : κ → (ι → Bool) → Y} {r₁ r₂ p₁ p₂ ρ₁ ρ₂ : ℝ}
     (hLSH : IsLocalitySensitive (collisionProb seed hash)
       (fun x y => (hammingDist x y : ℝ) ≤ r₁) (fun x y => r₂ ≤ (hammingDist x y : ℝ)) p₁ p₂)
@@ -562,14 +566,28 @@ private theorem mul_exp_neg_four_log_two_div_le_half {p₂ η : ℝ}
 private theorem pos_of_exp_le_mul_exp {a b p₂ : ℝ} (h : Real.exp a ≤ p₂ * Real.exp b) : 0 < p₂ :=
   pos_of_mul_pos_left ((Real.exp_pos a).trans_le h) (Real.exp_pos b).le
 
-/-- Algebraic simplification `-2 * (δ * d) ^ 2 / d = -2 * d * δ ^ 2` for all `d : ℕ` (including
-`d = 0`). -/
-private theorem neg_two_mul_sq_div_nat_eq (d : ℕ) (δ : ℝ) :
+/-- The non-tiny threshold `exp (-2 * d * δ ^ 2) ≤ p₂ * exp (-(4 * log 2 / η))` with `p₂ < 1`
+and `0 < η` forces `0 < d`. -/
+private theorem pos_of_notTiny {d : ℕ} {δ p₂ η : ℝ} (hp₂1 : p₂ < 1) (hη : 0 < η)
+    (hnotTiny : Real.exp (-2 * (d : ℝ) * δ ^ 2) ≤ p₂ * Real.exp (-(4 * Real.log 2 / η))) :
+    0 < d := by
+  by_contra hd0
+  have hd0' : d = 0 := Nat.eq_zero_of_not_pos hd0
+  subst hd0'
+  simp only [Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero] at hnotTiny
+  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have hexp_lt : Real.exp (-(4 * Real.log 2 / η)) < 1 := by
+    rw [Real.exp_lt_one_iff, neg_lt_zero]
+    positivity
+  have hmul_lt : p₂ * Real.exp (-(4 * Real.log 2 / η)) < 1 := by
+    nlinarith [Real.exp_pos (-(4 * Real.log 2 / η))]
+  linarith
+
+/-- Algebraic simplification `-2 * (δ * d) ^ 2 / d = -2 * d * δ ^ 2` for `0 < d`. -/
+private theorem neg_two_mul_sq_div_nat_eq {d : ℕ} (hd : 0 < d) (δ : ℝ) :
     -2 * (δ * (d : ℝ)) ^ 2 / (d : ℝ) = -2 * (d : ℝ) * δ ^ 2 := by
-  rcases Nat.eq_zero_or_pos d with rfl | hd
-  · simp
-  · have hd0 : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hd.ne'
-    field_simp
+  have hd0 : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hd.ne'
+  field_simp
 
 /-- Common `AND`-amplification driver: given a Hamming `(r₁, r₂, p₁, p₂)`-LSH on `Fin d → Bool`
 whose `k`-fold `AND`-amplification satisfies a power bound at exponent `θ ∈ [0, 1]` with
@@ -644,14 +662,16 @@ theorem lshExponent_hamming_ge_inv_sub
   have hr₂ : c * (α * (d : ℝ)) ≤ (Fintype.card (Fin d) : ℝ) * ((1 - ρ₂) / 2) := by
     rw [Fintype.card_fin]
     nlinarith [Nat.cast_nonneg (α := ℝ) d]
+  have hd_pos : 0 < d := pos_of_notTiny hp₂1 hη hnotTiny
+  have : Nonempty (Fin d) := ⟨⟨0, hd_pos⟩⟩
   have hexp_eq₁ : -2 * (α * (d : ℝ) - (Fintype.card (Fin d) : ℝ) * ((1 - ρ₁) / 2)) ^ 2 /
       Fintype.card (Fin d) = -2 * (d : ℝ) * δ ^ 2 := by
     rw [Fintype.card_fin, show α * (d : ℝ) - (d : ℝ) * ((1 - ρ₁) / 2) = δ * (d : ℝ) by ring]
-    exact neg_two_mul_sq_div_nat_eq d δ
+    exact neg_two_mul_sq_div_nat_eq hd_pos δ
   have hexp_eq₂ : -2 * ((Fintype.card (Fin d) : ℝ) * ((1 - ρ₂) / 2) - c * (α * (d : ℝ))) ^ 2 /
       Fintype.card (Fin d) = -2 * (d : ℝ) * δ ^ 2 := by
     rw [Fintype.card_fin, show (d : ℝ) * ((1 - ρ₂) / 2) - c * (α * (d : ℝ)) = δ * (d : ℝ) by ring]
-    exact neg_two_mul_sq_div_nat_eq d δ
+    exact neg_two_mul_sq_div_nat_eq hd_pos δ
   refine lshExponent_hamming_of_and_rpow hη hp₁ hp₂1 (mul_nonneg hα_pos.le (Nat.cast_nonneg d))
     hθ0 hθ1 ((div_lt_one (by linarith)).mpr hc).le (inv_sub_half_le_log_div_log hc hη) hLSH
     hnotTiny fun k _ => ?_
@@ -738,6 +758,8 @@ theorem lshExponent_hamming_ge_hypercontractive
   have hr₂ : c * ((1 / 2 - δ) / c * (d : ℝ)) ≤ (Fintype.card (Fin d) : ℝ) / 2 := by
     rw [Fintype.card_fin, hr₂_eq]
     nlinarith [Nat.cast_nonneg (α := ℝ) d]
+  have hd_pos : 0 < d := pos_of_notTiny hp₂1 hη hnotTiny
+  have : Nonempty (Fin d) := ⟨⟨0, hd_pos⟩⟩
   have hexp_eq₁ : -2 * ((1 / 2 - δ) / c * (d : ℝ) -
       (Fintype.card (Fin d) : ℝ) * ((1 - ρ₁) / 2)) ^ 2 / Fintype.card (Fin d) =
       -2 * (d : ℝ) * δ ^ 2 := by
@@ -745,12 +767,12 @@ theorem lshExponent_hamming_ge_hypercontractive
       dsimp only [ρ₁, q₁]
       ring
     rw [Fintype.card_fin, hdiff]
-    exact neg_two_mul_sq_div_nat_eq d δ
+    exact neg_two_mul_sq_div_nat_eq hd_pos δ
   have hexp_eq₂ : -2 * ((Fintype.card (Fin d) : ℝ) / 2 -
       c * ((1 / 2 - δ) / c * (d : ℝ))) ^ 2 / Fintype.card (Fin d) =
       -2 * (d : ℝ) * δ ^ 2 := by
     rw [Fintype.card_fin, hr₂_eq, show (d : ℝ) / 2 - (1 / 2 - δ) * (d : ℝ) = δ * (d : ℝ) by ring]
-    exact neg_two_mul_sq_div_nat_eq d δ
+    exact neg_two_mul_sq_div_nat_eq hd_pos δ
   have hinv1 : 1 / (2 * c - 1) ≤ 1 := ((div_lt_one (by linarith)).mpr (by linarith)).le
   refine lshExponent_hamming_of_and_rpow hη hp₁ hp₂1
     (mul_nonneg (div_nonneg (by linarith) (by linarith)) (Nat.cast_nonneg d))
@@ -821,23 +843,6 @@ private theorem isLocalitySensitive_hamming_of_euclidean_radius
         = (R / Real.sqrt r) * (c * Real.sqrt r) := by field_simp [hR₀.ne']
       _ ≤ (R / Real.sqrt r) * Real.sqrt (hammingDist x y : ℝ) :=
           mul_le_mul_of_nonneg_left hsqrt (div_nonneg hR.le hR₀.le)
-
-/-- The non-tiny threshold `exp (-2 * d * δ ^ 2) ≤ p₂ * exp (-(4 * log 2 / η))` with `p₂ < 1`
-and `0 < η` forces `0 < d`. -/
-private theorem pos_of_notTiny {d : ℕ} {δ p₂ η : ℝ} (hp₂1 : p₂ < 1) (hη : 0 < η)
-    (hnotTiny : Real.exp (-2 * (d : ℝ) * δ ^ 2) ≤ p₂ * Real.exp (-(4 * Real.log 2 / η))) :
-    0 < d := by
-  by_contra hd0
-  have hd0' : d = 0 := Nat.eq_zero_of_not_pos hd0
-  subst hd0'
-  simp only [Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero] at hnotTiny
-  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hexp_lt : Real.exp (-(4 * Real.log 2 / η)) < 1 := by
-    rw [Real.exp_lt_one_iff, neg_lt_zero]
-    positivity
-  have hmul_lt : p₂ * Real.exp (-(4 * Real.log 2 / η)) < 1 := by
-    nlinarith [Real.exp_pos (-(4 * Real.log 2 / η))]
-  linarith
 
 /-- Each equivalence-class partition fiber `{k | bucket k = f}` is measurable on a finite domain
 `X` whenever all pairwise collision events `{k | hash k x = hash k y}` are measurable. -/
