@@ -16,10 +16,6 @@ import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.GameTheory.Mechanism.PriorityOrder
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -1891,7 +1887,8 @@ private theorem expectedWelfare_ge_quad {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 : 1 �
           rw [div_le_one hN1_pos]
           exact_mod_cast (show N - k ≤ N - 1 by omega)
       _ = (k : ℝ) / (N : ℝ) := mul_one _
-  · rw [← successProb_cutoffRule_succ k N, successProb_cutoffRule (by omega : 2 ≤ k + 1)]
+  · rw [← successProb_cutoffRule_succ k N,
+      successProb_cutoffRule (by omega : 2 ≤ k + 1) (by omega : k + 1 ≤ N)]
     push_cast
     rw [add_sub_cancel_right, mul_div_mul_comm]
     refine mul_le_mul_of_nonneg_left ?_ (by positivity)

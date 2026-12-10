@@ -15,14 +15,8 @@ public import Mathlib.Combinatorics.Matroid.Rank.ENat
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Combinatorics.Matroid.Rank.Finite
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Nat.Log
-import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -256,12 +250,14 @@ open Cslib.Probability.OptimalStopping.Secretary
 
 private theorem cutoffValue_eq_of_pos {n s : ℕ} (hs : 0 < s) :
     cutoffValue n s = (s : ℝ) / n * ∑ i ∈ Finset.Ico s n, (1 : ℝ) / i := by
-  have h := (successProb_cutoffRule_succ s n).symm.trans
-    (successProb_cutoffRule (r := s + 1) (n := n) (by omega))
-  rw [h, ← Finset.Ico_add_one_right_eq_Icc, ← Finset.sum_Ico_add']
-  push_cast
-  rw [add_sub_cancel_right]
-  exact congrArg _ (Finset.sum_congr rfl fun i _ => by ring)
+  by_cases hsn : n ≤ s
+  · rw [cutoffValue_of_le hsn, Finset.Ico_eq_empty_of_le hsn, Finset.sum_empty, mul_zero]
+  · have h := (successProb_cutoffRule_succ s n).symm.trans
+      (successProb_cutoffRule (r := s + 1) (n := n) (by omega) (by omega))
+    rw [h, ← Finset.Ico_add_one_right_eq_Icc, ← Finset.sum_Ico_add']
+    push_cast
+    rw [add_sub_cancel_right]
+    exact congrArg _ (Finset.sum_congr rfl fun i _ => by ring)
 
 private theorem successProb_optimalCutoff_antitone_step {n : ℕ} (hn : 1 ≤ n) :
     successProb (cutoffRule (optimalCutoff (n + 1))) (n + 1) ≤
@@ -277,7 +273,7 @@ private theorem successProb_optimalCutoff_antitone_step {n : ℕ} (hn : 1 ≤ n)
   rcases Nat.eq_zero_or_pos c with hc0 | hcpos
   · refine le_trans ?_ (hbound 0)
     rw [hc0, ← successProb_cutoffRule_succ 0 (n + 1), ← successProb_cutoffRule_succ 0 n, zero_add,
-      successProb_cutoffRule_one, successProb_cutoffRule_one]
+      successProb_cutoffRule_one (by omega), successProb_cutoffRule_one hn]
     gcongr
     exact_mod_cast Nat.le_succ n
   · have hnr : (0 : ℝ) < n := by exact_mod_cast hn
