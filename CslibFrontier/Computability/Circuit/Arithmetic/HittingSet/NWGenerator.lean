@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 public import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
 public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -216,10 +217,8 @@ theorem exists_hybrid_of_generator_vanishing [Field K] [Infinite K] [DecidableEq
     have hn : hybridInput f S n = fun j => rename Sum.inl (nwGenerator f S j) :=
       funext fun j => by simp [hybridInput]
     simp only [hH, hn, ← comp_aeval_apply, hvan, map_zero]
-  obtain ⟨i, hi, hHi, hHi1⟩ : ∃ i < n, H i ≠ 0 ∧ H (i + 1) = 0 := by
-    by_contra! h
-    exact Nat.rec (motive := fun k => k ≤ n → H k ≠ 0) (fun _ => H0)
-      (fun k ih hk => h k (by omega) (ih (by omega))) n le_rfl Hn
+  obtain ⟨i, -, hi, hHi, hHi1⟩ :=
+    Nat.exists_and_not_succ (P := fun k => H k ≠ 0) (Nat.zero_le n) H0 (not_not.mpr Hn)
   set i' : Fin n := ⟨i, hi⟩ with hi'
   obtain ⟨v, hv⟩ := exists_aeval_sumElim_ne_zero
     ((map_ne_zero_iff _ (rename_injective _ (injective_freeVar S i'))).2 hHi)
@@ -242,7 +241,7 @@ theorem exists_hybrid_of_generator_vanishing [Field K] [Infinite K] [DecidableEq
   have hsub (k : ℕ) : aeval (Fin.lastCases f X) (aeval ψ (H k)) = aeval
       (fun j => aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S k j))) P := by
     simp only [hH, comp_aeval_apply]
-  rw [hQ, hsub, funext key, ← hsub, hHi1, map_zero, map_zero]
+  rw [hQ, hsub, funext key, ← hsub, not_not.mp hHi1, map_zero, map_zero]
 
 /-- The root-producing step of the hybrid argument in the proof of
 [ChouKumarSolomon2019, Lemma 7.1], using [KabanetsImpagliazzo2004]. If

@@ -21,10 +21,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -553,19 +550,12 @@ private theorem signedExpectMat_hadamard_core {q t : ℕ} (ht : t < q) (μ : PMF
       simp_rw [ha]
       cases (x ⟨t, ht⟩ && y ⟨t, ht⟩) <;> cases (x' ⟨t, ht⟩ && y' ⟨t, ht⟩) <;> simp <;> ring
     · rw [ite_eq_right hxy]
-      have h1 : ¬((∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-          ((false ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = false)) :=
+      have hno (σ τ : Bool) : ¬((∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧
+          (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
+          ((σ ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = τ)) :=
         fun h => hxy ⟨h.1, h.2.1⟩
-      have h2 : ¬((∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-          ((false ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = true)) :=
-        fun h => hxy ⟨h.1, h.2.1⟩
-      have h3 : ¬((∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-          ((true ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = false)) :=
-        fun h => hxy ⟨h.1, h.2.1⟩
-      have h4 : ¬((∀ j, j ≠ ⟨t, ht⟩ → y j = x j) ∧ (∀ j, j ≠ ⟨t, ht⟩ → y' j = x' j) ∧
-          ((true ^^ (x ⟨t, ht⟩ && y ⟨t, ht⟩) ^^ (x' ⟨t, ht⟩ && y' ⟨t, ht⟩)) = true)) :=
-        fun h => hxy ⟨h.1, h.2.1⟩
-      rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4]
+      rw [ite_eq_right (hno _ _), ite_eq_right (hno _ _), ite_eq_right (hno _ _),
+        ite_eq_right (hno _ _)]
       ring
   simp_rw [hterm]
   rw [ChannelOp.applyDM, ChannelOp.toRealChannelStep, RealChannelStep.applyDM,
@@ -1096,7 +1086,7 @@ private theorem pairReadoutPMF_true_toReal {q : ℕ} (hq : 0 < q) (μ : PMF (Pai
     simp_rw [hinner]
     rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.mul_sum]
   rw [mul_comm (1 / 2 : ℝ), Finset.sum_mul, Cslib.Probability.PMF.sum_toReal_mul_const] at hdiff
-  linarith
+  exact sub_eq_iff_eq_add'.mp hdiff
 
 /-- **Exact van Melkebeek–Watson acceptance probability identity:** for every well-formed channel
 sequence `ops` on `q > 0` qubits, the two-branch pair-of-paths simulator accepts with probability
@@ -1122,11 +1112,10 @@ theorem vmwAcceptProb_eq {q : ℕ} (hq : 0 < q) {ops : List ChannelOp}
       push_cast; rfl
     rw [hinv, Complex.re_ofReal_mul, div_eq_inv_mul]
   rw [hsum]
-  have hpow : (2 : ℝ) ^ (ChannelOp.branchCount ops + 2) = 4 * 2 ^ ChannelOp.branchCount ops := by
+  have hpow : (2 : ℝ) ^ (ChannelOp.branchCount ops + 2) =
+      2 * 2 * 2 ^ ChannelOp.branchCount ops := by
     rw [pow_add]; ring
-  rw [hpow]
-  have hpos : (2 : ℝ) ^ ChannelOp.branchCount ops ≠ 0 := by positivity
-  field_simp [hpos]
+  simp only [hpow, div_eq_mul_inv, mul_inv]
   ring
 
 /-- **Strict-majority threshold preservation:** the pair-of-paths simulator accepts with
@@ -1136,16 +1125,8 @@ theorem half_lt_vmwAcceptProb_iff {q : ℕ} (hq : 0 < q) {ops : List ChannelOp}
     (hwf : ∀ op ∈ ops, op.WellFormed q) :
     (1 / 2 : ℝ) < ((vmwAcceptPMF q ops) true).toReal ↔
       (1 / 2 : ℝ) < ChannelOp.acceptProb q ops := by
-  rw [vmwAcceptProb_eq hq hwf]
-  have hpos : (0 : ℝ) < 2 ^ (ChannelOp.branchCount ops + 2) := by positivity
-  constructor <;> intro h
-  · have h1 : 0 < (ChannelOp.acceptProb q ops - 1 / 2) / 2 ^ (ChannelOp.branchCount ops + 2) := by
-      linarith
-    have h2 : 0 < ChannelOp.acceptProb q ops - 1 / 2 := (div_pos_iff_of_pos_right hpos).mp h1
-    linarith
-  · have h1 : 0 < (ChannelOp.acceptProb q ops - 1 / 2) / 2 ^ (ChannelOp.branchCount ops + 2) :=
-      div_pos (by linarith) hpos
-    linarith
+  rw [vmwAcceptProb_eq hq hwf, lt_add_iff_pos_right,
+    div_pos_iff_of_pos_right (pow_pos two_pos _), sub_pos]
 
 end Cslib.Quantum
 
@@ -1455,8 +1436,8 @@ private theorem set_regs_of_val_ne {d : Data (r + 12)} {dst src : Fin (r + 12)} 
 
 private theorem set_regs_ne (src dst : Fin (r + 12)) {d : Data (r + 12)} {v : ℕ}
     (h : src.val ≠ dst.val := by
-      simp only [regOrig, rOne, rBase1, rBase2, rSign, rAlive, rDiff,
-        rTmp0, rTmp1, rTmp2, rTmp3, rTmp4, rTmp5, Fin.val_castAdd]; omega) :
+      dsimp only [regOrig, rOne, rBase1, rBase2, rSign, rAlive, rDiff,
+        rTmp0, rTmp1, rTmp2, rTmp3, rTmp4, rTmp5, Fin.castAdd, Fin.castLE]; omega) :
     (d.set dst v).regs src = d.regs src :=
   set_regs_of_val_ne h
 
@@ -1773,6 +1754,7 @@ private def vmwFin0 (r L : ℕ) : Program .standard (r + 12) :=
 private def vmwFin1 (r L : ℕ) : Program .standard (r + 12) :=
   (final1Code r).assemble (b1Final L) ++ [Instr.halt (rTmp2 r)]
 
+@[irreducible]
 private def compileVMW (Q : QuantumProgram .standard r) : Program .standard (r + 12) :=
   let L := Q.length
   vmwSetup r L ++ compileIndexed (compileBlock0 b0Start (b0Final L)) 0 Q ++
@@ -2809,8 +2791,8 @@ private theorem exec_toffoliBody {w q : ℕ} (hw : 3 ≤ w) {W : Finset ℕ}
     (hinv8.set_tmp (t := rTmp2 r) (by simp [rTmp2]) _).set_tmp (t := rTmp3 r) (by simp [rTmp3]) _
   obtain ⟨df, hupd, hinvf⟩ := exec_xorUpdateTarget hw hinv10 t (idxT := ⟨d_cl.regs t, ht⟩)
     rfl (hb.1 t) (x idx1 && x idx2) (x' idx1 && x' idx2)
-    (by simp [set_regs_ne (rTmp2 r) (rTmp3 r), Data.set_regs])
-    (by simp [Data.set])
+    (by rw [set_regs_ne (rTmp2 r) (rTmp3 r), Data.set_regs, Function.update_self])
+    (by rw [Data.set_regs, Function.update_self])
   have hbin := exec_set23_bin hw .and (rTmp2 r) (rTmp0 r) (rTmp3 r) (rTmp1 r)
     (reg_ne (by simp [rTmp3, rTmp2])) (reg_ne (by simp [rTmp1, rTmp2]))
     (by simp [h1a8, h2a, Bool.toNat_and_toNat]) (by simp [h1b8, h2b, Bool.toNat_and_toNat]) hupd
@@ -3039,7 +3021,7 @@ private theorem exec_final_halt {w pc T : ℕ} {p : Program .standard (r + 12)} 
 
 private theorem contains_padTo_code_jump {pc nextPC stride : ℕ}
     {p : Program .standard (r + 12)} {code : Code .standard (r + 12)}
-    (hblk : p.Contains pc (padTo stride (code.assemble pc ++ [.jump nextPC]))) :
+    (hblk : p.Contains pc (padTo stride (code.assemble pc ++ [Instr.jump nextPC]))) :
     p.Contains pc (code.assemble pc) ∧ p[pc + code.size]? = some (.jump nextPC) := by
   unfold padTo at hblk
   refine ⟨hblk.append_left.append_left, ?_⟩
@@ -3500,13 +3482,16 @@ private theorem sim_branch1_branching {w q T : ℕ} (hw : 3 ≤ w)
   have hrun_eq := hexec.runRand_jump (T := T) hcode hjmp fun z hz =>
     (hsz z hz).trans (by simp only [stride1] at hT ⊢; omega)
   have hinv_k : ∀ k : Fin 2, SimInv1 w s₀.data (decide (k.val = 0)) (nextPair k.val).1 := by
-    intro k
-    fin_cases k
-    · simpa [nextPair] using hinv.set_tmp (t := rTmp0 r) (by simp [rTmp0]) 0
-    · simpa [nextPair] using (hinv.set_tmp (t := rTmp0 r) (by simp [rTmp0]) 1).set_dead
+    rintro ⟨_ | _ | k, hk⟩
+    · simpa only [nextPair, zero_ne_one, ↓reduceIte, decide_true] using
+        hinv.set_tmp (t := rTmp0 r) (by simp [rTmp0]) 0
+    · simpa only [nextPair, Nat.zero_add, ↓reduceIte, one_ne_zero, decide_false] using
+        (hinv.set_tmp (t := rTmp0 r) (by simp [rTmp0]) 1).set_dead
+    · omega
   have hcont (k : Fin 2) :=
     hnext (decide (k.val = 0)) (hinv_k k) (T' := T - ((nextPair k.val).2 + 1 + 1))
-      (by fin_cases k <;> simp only [nextPair, stride1, zero_ne_one, ↓reduceIte] at hT ⊢ <;> omega)
+      (by rcases k with ⟨_ | _ | k, hk⟩ <;>
+        simp only [nextPair, stride1, zero_ne_one, ↓reduceIte] at hT ⊢ <;> omega)
   refine ⟨fun cfg hcfg => by
       rw [hrun_eq] at hcfg
       simp only [map_bind, map_pure, bind_assoc, pure_bind] at hcfg
@@ -3515,7 +3500,8 @@ private theorem sim_branch1_branching {w q T : ℕ} (hw : 3 ≤ w)
     hexec.randRunsInWriteSet_jump hcode hjmp fun z hz => by
       simp only [map_bind, map_pure] at hz
       supp_cases hz with ⟨k, rfl⟩
-      exact ⟨by fin_cases k <;> simp only [stride1, zero_ne_one, ↓reduceIte] at hT ⊢ <;> omega,
+      exact ⟨by rcases k with ⟨_ | _ | k, hk⟩ <;>
+        simp only [stride1, zero_ne_one, ↓reduceIte] at hT ⊢ <;> omega,
         (hcont k).2.1⟩, ?_⟩
   rw [evalRand, hrun_eq]
   simp only [map_bind, map_pure, bind_assoc, pure_bind]
@@ -3630,11 +3616,11 @@ private theorem exec_setupCode {w q : ℕ} (hw : 3 ≤ w) {W : Finset ℕ} {inpu
   let d9 := d8.set (rAlive r) 1
   let d10 := d9.set (rDiff r) 0
   have hd10_one : d10.regs (rOne r) = 1 := by
-    simp [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, set_regs_ne (rOne r) (rDiff r),
+    simp only [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, set_regs_ne (rOne r) (rDiff r),
       set_regs_ne (rOne r) (rAlive r), set_regs_ne (rOne r) (rSign r),
       set_regs_ne (rOne r) (rBase2 r), set_regs_ne (rOne r) (rTmp2 r),
       set_regs_ne (rOne r) (rTmp1 r), set_regs_ne (rOne r) (rBase1 r),
-      set_regs_ne (rOne r) (rTmp0 r), Data.set_regs]
+      set_regs_ne (rOne r) (rTmp0 r), Data.set_regs, Function.update_self]
   have h1 : ExecRandInW w (vmwWriteSet w q W) (.op (.const (rOne r) 1)) d0 (pure (d1, 1)) :=
     .op (by simp [Op.eval, Data.put_of_fits (fits_one hw), d1]) (by simp [Op.probes, Probe.writes])
   have h2 : ExecRandInW w (vmwWriteSet w q W) (.op (.width (rTmp0 r))) d1 (pure (d2, 1)) :=
@@ -3684,27 +3670,33 @@ private theorem exec_setupCode {w q : ℕ} (hw : 3 ≤ w) {W : Finset ℕ} {inpu
   have hinv0 : SimInv0 w q (Data.init input)
       (.alive (inputState q []) (inputState q []) false) d10 :=
     ⟨fun i => by
-        simp [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, d0,
+        simp only [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, d0,
           set_regs_ne (regOrig i) (rDiff r), set_regs_ne (regOrig i) (rAlive r),
           set_regs_ne (regOrig i) (rSign r), set_regs_ne (regOrig i) (rBase2 r),
           set_regs_ne (regOrig i) (rTmp2 r), set_regs_ne (regOrig i) (rTmp1 r),
           set_regs_ne (regOrig i) (rBase1 r), set_regs_ne (regOrig i) (rTmp0 r),
           set_regs_ne (regOrig i) (rOne r), Data.init],
       fun _ _ => rfl, hd10_one,
-      by simp [d10, d9, d8, d7, d6, d5, d4, set_regs_ne (rBase1 r) (rDiff r),
+      by simp only [d10, d9, d8, d7, d6, d5, d4, set_regs_ne (rBase1 r) (rDiff r),
           set_regs_ne (rBase1 r) (rAlive r), set_regs_ne (rBase1 r) (rSign r),
           set_regs_ne (rBase1 r) (rBase2 r), set_regs_ne (rBase1 r) (rTmp2 r),
-          set_regs_ne (rBase1 r) (rTmp1 r), Data.set_regs],
-      by simp [d10, d9, d8, d7, set_regs_ne (rBase2 r) (rDiff r),
-          set_regs_ne (rBase2 r) (rAlive r), set_regs_ne (rBase2 r) (rSign r), Data.set_regs],
-      ⟨by simp [d10, d9, set_regs_ne (rAlive r) (rDiff r), Data.set_regs],
-       by simp [d10, d9, d8, set_regs_ne (rSign r) (rDiff r), set_regs_ne (rSign r) (rAlive r),
-           Data.set_regs],
-       fun j _ => ⟨by simpa [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, inputState] using
+          set_regs_ne (rBase1 r) (rTmp1 r), Data.set_regs, Function.update_self],
+      by simp only [d10, d9, d8, d7, set_regs_ne (rBase2 r) (rDiff r),
+          set_regs_ne (rBase2 r) (rAlive r), set_regs_ne (rBase2 r) (rSign r), Data.set_regs,
+          Function.update_self],
+      ⟨by simp only [d10, d9, set_regs_ne (rAlive r) (rDiff r), Data.set_regs,
+            Function.update_self],
+       by simp only [d10, d9, d8, set_regs_ne (rSign r) (rDiff r),
+           set_regs_ne (rSign r) (rAlive r), Data.set_regs, Function.update_self, Bool.toNat_false],
+       fun j _ => ⟨by simpa only [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, Data.set_mem,
+             inputState, List.getD_nil, Bool.toNat_false] using
              hmem_zero (2 ^ (w - 1) + j.val) (by omega),
-           by simpa [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, inputState] using
+           by simpa only [d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, Data.set_mem,
+             inputState, List.getD_nil, Bool.toNat_false] using
              hmem_zero (2 ^ (w - 1) + 2 ^ (w - 2) + j.val) (by omega)⟩,
-       fun _ _ => by simp [inputState], by simp [d10, Data.set]⟩⟩
+       fun _ _ => by simp only [inputState, List.getD_nil, and_self],
+       by simp only [d10, Data.set_regs, Function.update_self, ne_eq, not_true_eq_false,
+           Finset.filter_false, Finset.card_empty]⟩⟩
   exact ⟨d10, by simpa only [setupCode, seqCodes, Functor.map_map, map_bind, map_pure] using
       h1.seq_pure (h2.seq_pure (h3.seq_pure (h4.seq_pure (h5.seq_pure
         (h6.seq_pure (h7.seq_pure (h8.seq_pure (h9.seq_pure (h10.seq_pure h11))))))))),
@@ -3745,12 +3737,8 @@ private theorem sim_compileVMW {w q n T : ℕ} (hw : 3 ≤ w) (hq : 0 < q)
     decide
   have hc : (Cond.eq (rTmp0 r) (rOne r)).Holds (d10.set (rTmp0 r) 1) := by
     simp only [Cond.Holds, hinv1.reg_one, Data.set_regs, Function.update_self]
-  have hrem0 : T - 11 = (T - 13 + 1) + 1 := by
-    simp only [stride0] at hT
-    omega
-  have hrem1 : T - 11 = (T - 12) + 1 := by
-    simp only [stride0] at hT
-    omega
+  have hrem0 : T - 11 = (T - 13 + 1) + 1 := by simp only [stride0] at hT; omega
+  have hrem1 : T - 11 = (T - 12) + 1 := by simp only [stride0] at hT; omega
   have hrun_top : runRand w (compileVMW Q) T (.running (.init input)) =
       (ProbComp.unifFin 1 >>= fun k =>
         if k.val = 1 then
@@ -3765,30 +3753,33 @@ private theorem sim_compileVMW {w q n T : ℕ} (hw : 3 ≤ w) (hq : 0 < q)
     rw [ha, bind_assoc]
     refine OracleComp.bind_congr_on_support fun k _ => ?_
     simp only [pure_bind, Nat.zero_add, setupCode_size]
-    fin_cases k
-    · rw [hrem0, runRand_succ, stepRand_branch hbr, pure_bind, ite_eq_right hnc,
-        runRand_succ, stepRand_jump hjmp, pure_bind]
-      simp
-    · rw [hrem1, runRand_succ, stepRand_branch hbr, pure_bind, ite_eq_left hc]
-      simp
+    rcases k with ⟨_ | _ | k, hk⟩
+    · rw [hrem0, runRand_succ, stepRand_branch (s := ⟨11, _⟩) hbr, pure_bind, ite_eq_right hnc,
+        runRand_succ, stepRand_jump (s := ⟨12, _⟩) hjmp, pure_bind]
+      simp only [zero_ne_one, ↓reduceIte]
+    · rw [hrem1, runRand_succ, stepRand_branch (s := ⟨11, _⟩) hbr, pure_bind, ite_eq_left hc]
+      simp only [↓reduceIte]
+    · omega
   refine ⟨fun cfg hcfg => by
       rw [hrun_top] at hcfg
-      obtain ⟨k, _, hrc⟩ := OracleComp.mem_supportWith_bind_iff.mp hcfg
-      fin_cases k
+      obtain ⟨⟨_ | _ | k, hk⟩, _, hrc⟩ := OracleComp.mem_supportWith_bind_iff.mp hcfg
       · simp only [zero_ne_one, ↓reduceIte] at hrc
         exact hb0.1 cfg hrc
       · simp only [↓reduceIte] at hrc
-        exact hb1.1 cfg hrc,
+        exact hb1.1 cfg hrc
+      · omega,
     hsetup_det.randRunsInWriteSet_assemble hcode fun z hz => by
       supp_cases hz with ⟨k, rfl⟩
       refine ⟨by simp only [stride0] at hT; omega, ?_⟩
       simp only [Nat.zero_add, setupCode_size]
-      fin_cases k
+      rcases k with ⟨_ | _ | k, hk⟩
       · rw [hrem0]
         exact randInWAndFair_branch hbr
-          (by simpa only [hnc, ↓reduceIte] using randInWAndFair_jump hjmp hb0.2.1)
+          (by simpa only [hnc, ↓reduceIte] using
+            randInWAndFair_jump (s := ⟨11 + 1, d10.set (rTmp0 r) 0⟩) hjmp hb0.2.1)
       · rw [hrem1]
-        exact randInWAndFair_branch hbr (by simpa only [hc, ↓reduceIte] using hb1.2.1), ?_⟩
+        exact randInWAndFair_branch hbr (by simpa only [hc, ↓reduceIte] using hb1.2.1)
+      · omega, ?_⟩
   unfold randAcceptProb
   have hlaw_all : (evalRand w (compileVMW Q) T (.init input)).map RandCfg.isAccept =
       vmwAcceptPMF q ops := by
@@ -3846,7 +3837,9 @@ theorem BQTISP_RAM_subset_FairPrTISP_RAM {t s : ℕ → ℕ} :
         k * (Nat.log 2 (enc a).length + 1) + 2 * (Nat.log 2 (enc a).length + 1) := by ring
     omega
   have hw3 : 3 ≤ w := by
-    unfold logWidth at hw; have hpos : 1 ≤ Nat.log 2 (enc a).length + 1 := Nat.succ_pos _; nlinarith
+    unfold logWidth at hw
+    have := Nat.mul_le_mul_left (k + 2) (show 1 ≤ Nat.log 2 (enc a).length + 1 from Nat.succ_pos _)
+    omega
   have hfit_sim : InputFits (w - 2) ((enc a).map Bool.toNat) :=
     inputFits_bits_of_logWidth hk (enc a) hw_sim
   obtain ⟨q, n, W, ops, hq, hex, hn, hcard, hyes, hno⟩ := hQ a (w - 2) hw_sim hfit_sim
@@ -3866,8 +3859,8 @@ theorem BQTISP_RAM_subset_FairPrTISP_RAM {t s : ℕ → ℕ} :
       ring
     omega
   · rw [hprob, half_lt_vmwAcceptProb_iff hq hex.wellFormed]
-    exact ⟨fun ha => by have := hyes ha; linarith,
-      fun hgt => by by_contra ha; have := hno ha; linarith⟩
+    exact ⟨fun ha => lt_of_lt_of_le (by norm_num) (hyes ha),
+      fun hgt => by by_contra ha; exact not_lt_of_ge (hno ha) (lt_trans (by norm_num) hgt)⟩
 
 /-- **Tight word-RAM van Melkebeek–Watson simulation (`BQTISP_RAM ⊆ PrTISP_RAM`):** immediate
 corollary of `BQTISP_RAM_subset_FairPrTISP_RAM` (following [vanMelkebeekWatson2012]). -/

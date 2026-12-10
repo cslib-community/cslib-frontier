@@ -20,7 +20,7 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
 
 /-!
@@ -480,15 +480,9 @@ theorem singleLaw_uniformFinRejectionSpec_some (n : ℕ) [NeZero n] (i : Fin n) 
   singleLaw_finCutoffSpec_eq_mul (Nat.le_pow_clog Nat.one_lt_two n) i
 
 theorem one_half_le_acceptProb_uniformFinRejectionSpec (n : ℕ) [NeZero n] :
-    (1 / 2 : ℝ≥0∞) ≤ (uniformFinRejectionSpec n).acceptProb := by
-  refine one_half_le_acceptProb_finCutoffSpec (Nat.le_pow_clog Nat.one_lt_two n) ?_
-  rcases le_or_gt n 1 with hn1 | hn1
-  · obtain rfl : n = 1 := le_antisymm hn1 (NeZero.pos n)
-    simp
-  · exact (Nat.pow_le_pow_right (by decide) ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-      (by have := Nat.lt_pow_succ_log_self Nat.one_lt_two (n - 1); omega))).trans
-      ((pow_succ' 2 _).le.trans (Nat.mul_le_mul_left 2
-        ((Nat.pow_log_le_self 2 (by omega)).trans (Nat.sub_le n 1))))
+    (1 / 2 : ℝ≥0∞) ≤ (uniformFinRejectionSpec n).acceptProb :=
+  one_half_le_acceptProb_finCutoffSpec (Nat.le_pow_clog Nat.one_lt_two n)
+    (by have := NeZero.pos n; nat_log)
 
 /-- After `t` trials of `uniformFinRejectionSpec n` (`n ≥ 1`), rejection probability is at most
 `(1 / 2) ^ t`. -/

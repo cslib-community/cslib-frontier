@@ -113,7 +113,7 @@ noise bounded by `B_ksk` in `ℓ_∞` norm. -/
 @[expose] def IsExpandKey {m m' Q ℓ : ℕ} (hm : m ≤ m') (b : ℕ)
     (z : Negacyclic (ZMod Q) (2 ^ m')) (ksks : ExpandKey m m' Q ℓ) (B_ksk : ℕ) : Prop :=
   ∀ r : Fin m, ∃ e_int : Fin ℓ → Negacyclic ℤ (2 ^ m'),
-    BFV.IsKSK b z (stepAutomorph hm r z) (ksks.keys r) e_int ∧
+    IsKSK b z (stepAutomorph hm r z) (ksks.keys r) e_int ∧
     ∀ (j : Fin ℓ) (i : Fin (2 ^ m')), |(e_int j).coeffs i| ≤ B_ksk
 
 /-- Pre-scaling factor `(2^m : ZMod Q)⁻¹ * Δ_q` compensating the `2^m` blowup of `m`-level
@@ -280,7 +280,7 @@ theorem expandStep_phase_and_noise_le {m m' Q ℓ B_ksk B_in : ℕ}
     (hm : m ≤ m') [NeZero Q] (b : ℕ) (hQ : Q ≤ 2 ^ (ℓ * b)) (r : Fin m)
     (z : Negacyclic (ZMod Q) (2 ^ m')) (ksk_r : KeySwitchKey (2 ^ m') Q ℓ)
     (e_ksk : Fin ℓ → Negacyclic ℤ (2 ^ m'))
-    (hksk : BFV.IsKSK b z (stepAutomorph hm r z) ksk_r e_ksk)
+    (hksk : IsKSK b z (stepAutomorph hm r z) ksk_r e_ksk)
     (he_ksk : ∀ j i, |(e_ksk j).coeffs i| ≤ B_ksk)
     (ct : Ciphertext (2 ^ m') Q) (p : Negacyclic (ZMod Q) (2 ^ m')) (e_in : Negacyclic ℤ (2 ^ m'))
     (hph : ct.phase z = p + castPoly e_in)
@@ -460,7 +460,7 @@ private theorem expandStep_branch_phase_and_noise_le {m m' Q ℓ B_ksk B_in : �
     (hm : m ≤ m') [NeZero Q] (b : ℕ) (hQ : Q ≤ 2 ^ (ℓ * b)) (r : Fin m)
     (z : Negacyclic (ZMod Q) (2 ^ m')) (ksk_r : KeySwitchKey (2 ^ m') Q ℓ)
     (e_ksk : Fin ℓ → Negacyclic ℤ (2 ^ m'))
-    (hksk : BFV.IsKSK b z (stepAutomorph hm r z) ksk_r e_ksk)
+    (hksk : IsKSK b z (stepAutomorph hm r z) ksk_r e_ksk)
     (he_ksk : ∀ j i, |(e_ksk j).coeffs i| ≤ B_ksk)
     (ct : Ciphertext (2 ^ m') Q) (p : Negacyclic (ZMod Q) (2 ^ m')) (e_in : Negacyclic ℤ (2 ^ m'))
     (hph : ct.phase z = p + castPoly e_in)
