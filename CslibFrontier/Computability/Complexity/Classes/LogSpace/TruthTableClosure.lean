@@ -145,18 +145,6 @@ private theorem parallelOr_mem_STCON_of_exists {r M : ℕ} {g : ℕ → STCONIns
     exact ⟨⟨⟨⟨⟨hge x, hge y⟩, rfl⟩, x.isLt⟩, y.isLt⟩, hxy⟩
   exact (hmid.head hsrc).tail htgt
 
-private theorem parallelOr_matrix_eq (r M : ℕ) (g : ℕ → STCONInstance) :
-    (parallelOr r M g).matrix =
-      (List.range ((2 + r * M) * (2 + r * M))).map fun k =>
-        parallelOrEdge M g (k / (2 + r * M)) (k % (2 + r * M)) := by
-  refine List.ext_getElem (by simp [parallelOr]) fun k hk₁ _ => ?_
-  have hk : k < (2 + r * M) * (2 + r * M) := by simpa [parallelOr] using hk₁
-  have hdiv : k / (2 + r * M) < 2 + r * M := Nat.div_lt_of_lt_mul hk
-  have hmod : k % (2 + r * M) < 2 + r * M := Nat.mod_lt k (by omega)
-  rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ false hk₁]
-  have hget := (parallelOr r M g).getD_matrix ⟨_, hdiv⟩ ⟨_, hmod⟩
-  simpa only [parallelOr, Nat.div_add_mod'] using hget
-
 private theorem computableInLogSpace_parallelOr {α : Type} {encA : α ↪ List Bool}
     {r M : α → ℕ} {g : α × ℕ → STCONInstance}
     (hr : ComputableInLogSpace r encA encUnary)
@@ -180,7 +168,9 @@ private theorem computableInLogSpace_parallelOr {α : Type} {encA : α ↪ List 
     List.replicate_zero, List.replicate_one, List.nil_append,
     List.append_assoc, List.cons_append, N]
   exact congrArg (fun m => List.replicate (2 + r a * M a) true ++
-    false :: false :: true :: false :: m) (parallelOr_matrix_eq (r a) (M a) fun i => g (a, i))
+    false :: false :: true :: false :: m)
+    ((parallelOr (r a) (M a) fun i => g (a, i)).matrix_eq_map_range
+      (parallelOrEdge (M a) fun i => g (a, i)) fun _ _ => rfl)
 
 variable {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
 

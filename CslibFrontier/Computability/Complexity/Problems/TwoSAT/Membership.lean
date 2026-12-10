@@ -318,18 +318,6 @@ private def query (φ : CNF ℕ) (k : ℕ) : STCONInstance :=
   else
     noSTCON
 
-private theorem contradictionSTCON_matrix_eq (φ : CNF ℕ) (i : ℕ) (hi : i < φ.flatten.length) :
-    (contradictionSTCON φ i hi).matrix = twoLayerMatrix φ i := by
-  unfold twoLayerMatrix
-  set N := 4 * φ.flatten.length
-  refine List.ext_getElem (by simp [contradictionSTCON, N]) fun p hp₁ _ => ?_
-  have hp : p < N * N := by simpa [contradictionSTCON, N] using hp₁
-  have hdiv : p / N < N := Nat.div_lt_of_lt_mul hp
-  have hmod : p % N < N := Nat.mod_lt p (by omega)
-  rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ false hp₁]
-  have hget := (contradictionSTCON φ i hi).getD_matrix ⟨_, hdiv⟩ ⟨_, hmod⟩
-  simpa only [contradictionSTCON, N, Nat.div_add_mod'] using hget
-
 /-! ### Logspace computability of the query family -/
 
 private abbrev encLit : Literal ℕ ↪ List Bool := encProd encNat encBool
@@ -379,14 +367,12 @@ private theorem computableInLogSpace_litNegate {α : Type} {encIn : α ↪ List 
     logspace
   exact hneg.comp' hf
 
-@[local fun_prop]
 private theorem computableInLogSpace_litOf {α : Type} {encIn : α ↪ List Bool}
     {f : α → CNF ℕ} {u : α → ℕ}
     (hf : ComputableInLogSpace f encIn encCNF) (hu : ComputableInLogSpace u encIn encUnary) :
     ComputableInLogSpace (fun a => litOf (f a) (u a)) encIn encLit := by
   logspace [litOf]
 
-@[local fun_prop]
 private theorem computableInLogSpace_clauseImplies {α : Type} {encIn : α ↪ List Bool}
     {c : α → Clause ℕ} {ℓ₁ ℓ₂ : α → Literal ℕ}
     (hc : ComputableInLogSpace c encIn (encList encLit))
@@ -416,7 +402,6 @@ private theorem computableInLogSpace_hasBadClause {α : Type} {encIn : α ↪ Li
     exact (ComputableInLogSpace.bitsAny id).comp' (hlen.mapToBits_range hrow)
   exact hbase.comp' hf
 
-@[local fun_prop]
 private theorem computableInLogSpace_impEdgeAt {α : Type} {encIn : α ↪ List Bool}
     {f : α → CNF ℕ} {u w : α → ℕ}
     (hf : ComputableInLogSpace f encIn encCNF)
@@ -505,7 +490,8 @@ private theorem computableInLogSpace_query :
   · by_cases hlt : k - 1 < φ.flatten.length
     · simp only [query, hk0, hlt, ↓reduceIte, ↓reduceDIte, encSTCON_apply, STCONInstance.encode,
         encBits_apply, List.singleton_append]
-      rw [contradictionSTCON_matrix_eq]
+      rw [(contradictionSTCON φ (k - 1) hlt).matrix_eq_map_range (twoLayerEdge φ (k - 1))
+        fun _ _ => rfl]
       rfl
     · simp only [query, hk0, hlt, ↓reduceIte, ↓reduceDIte, encSTCON_apply, encBits_apply]
 
