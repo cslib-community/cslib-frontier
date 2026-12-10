@@ -3128,6 +3128,7 @@ public import CslibFrontier.Computability.DecisionTree.Observations
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Family
 public import CslibFrontier.Algorithms.Lean.Knapsack.ApproximationSchemes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Encode
+public import CslibFrontier.Languages.Digital.DualRailDeclared
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Satisfiability
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
 public import CslibFrontier.Crypto.Computational.TreeSignature.IdealToLazy
