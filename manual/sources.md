@@ -9331,6 +9331,12 @@ Checked firsthand against that PDF on 2026-11-13 for Section 10.2 (AdaBoost, The
 [Boosting/AdaBoost](../CslibFrontier/MachineLearning/Boosting/AdaBoost.lean) records its differences from Theorem 10.2: early stopping at `ε_t = 0` and ties predicting `false`.
 The primary-source audit also records two source corrections (Corollary 13.11 on p. 180, whose stated parameters require the sharper `5 β / (r m)` stability factor of [LossMinimization/Smooth](../CslibFrontier/MachineLearning/LossMinimization/Smooth.lean) in place of the printed `48 β / (λ m)`, and Corollary 15.7 on p. 208, which prints `X × {0, 1}` in place of `X × {-1, +1}` for the hinge loss) and notes that Conjecture 29.10 (p. 408) was refuted by Brukhim–Carmon–Dinur–Moran–Yehudayoff (2022).
 
+<a id="shalunov2025"></a>
+## shalunov2025
+
+Yakov Shalunov.
+"Improved Bounds on the Space Complexity of Circuit Evaluation." arXiv:2504.20950 [cs.CC], 2025. https://arxiv.org/abs/2504.20950 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+
 <a id="shamir1979"></a>
 ## shamir1979
 
@@ -9455,6 +9461,13 @@ Amir Shpilka and Avi Wigderson.
 "Depth-3 Arithmetic Circuits over Fields of Characteristic Zero."
 *Computational Complexity* 10(1), 1–27, 2001 (bibliography key `ShpilkaWigderson2001`). https://doi.org/10.1007/PL00001609 . The paywalled journal article was not inspected directly; the Newton-identity construction of homogeneous `ΣΠΣΠ` formulas for elementary symmetric polynomials and its application to homogenizing depth-3 `ΣΠΣ` circuits into homogeneous depth-5 `ΣΠΣΠΣ` circuits over characteristic-zero fields are verified in [limayesrinivasantavenas2021](#limayesrinivasantavenas2021) (Section 3, Lemma 10, p. 26:10, citing Shpilka and Wigderson Theorem 5.3).
 Cited in [NewtonHomogenize.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DepthThree/NewtonHomogenize.lean).
+
+<a id="sibgatullinwilliams2026"></a>
+## sibgatullinwilliams2026
+
+Danil Sibgatullin and Ryan Williams.
+"Space-Efficient Simulations Beyond Multitape Turing Machines."
+Electronic Colloquium on Computational Complexity, Report TR26-223, posted 2 October 2026. https://eccc.weizmann.ac.il/report/2026/223/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 
 <a id="siegenthaler84"></a>
 ## siegenthaler84

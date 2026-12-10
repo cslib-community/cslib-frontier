@@ -63,7 +63,8 @@ private theorem affine_max_product_le (c₁ c₂ : ℕ) : ∃ K, ∀ N x : ℕ, 
   dsimp only [y] at hmul ⊢
   nlinarith
 
-private theorem le_affine_sqrt_of_sq_le {x y C : ℕ} (h : x ^ 2 ≤ C * (y + 1)) :
+/-- An `x ^ 2 ≤ C * (y + 1)` bound implies `x ≤ (C + 1) * Nat.sqrt y + (C + 1)`. -/
+theorem le_affine_sqrt_of_sq_le {x y C : ℕ} (h : x ^ 2 ≤ C * (y + 1)) :
     x ≤ (C + 1) * Nat.sqrt y + (C + 1) := by
   have hsq : x ^ 2 ≤ ((C + 1) * (Nat.sqrt y + 1)) ^ 2 :=
     calc _ ≤ C * (y + 1) := h
