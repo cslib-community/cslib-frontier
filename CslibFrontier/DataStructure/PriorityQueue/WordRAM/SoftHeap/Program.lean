@@ -648,7 +648,8 @@ theorem shInsert_eq (h : SHHandle) (val origKey fuel : ℕ) :
       shInsertLinkRoot ![h.nodeBase, st.1, combineStateFirstRoot st]
       pure ⟨h.itemBase, h.nodeBase, st.1, h.itemCount + 1, combineStateNodeCount st,
         h.rankThreshold⟩) := by
-  simp only [shInsert, shInsertRaw, bind_assoc, pure_bind]
+  unfold shInsert shInsertRaw
+  simp only [bind_assoc, pure_bind]
   rfl
 
 /-- Native safety domain for `shInsert`. -/
