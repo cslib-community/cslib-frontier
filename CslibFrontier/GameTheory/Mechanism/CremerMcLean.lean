@@ -34,9 +34,8 @@ For a finite set of agents `ι`, finite type spaces `T : ι → Type*`, an outco
 quasilinear valuations `val : ∀ i, T i → Ω → ℝ`, and a common prior `P : CorrelatedPrior ι T` with
 strictly positive marginals (`P.marginal_pos`), each agent `i` has conditional belief matrix
 `P.condBelief i : Matrix (T i) (OppProfile T i) ℝ`. Direct-revelation mechanisms on `∀ i, T i` are
-represented by `IndirectMechanism ι T Ω` (`CslibFrontier.GameTheory.Mechanism.Indirect`), bridged
-to valuation-profile mechanisms `Mechanism ι Ω` (`CslibFrontier.GameTheory.Mechanism.VCG`) via
-`Mechanism.toDirectMechanism`.
+represented by `IndirectMechanism ι T Ω` (`CslibFrontier.GameTheory.Mechanism.VCG`), using
+`IndirectMechanism.groves` as the ex-post efficient truthful baseline.
 
 We establish both full-surplus-extraction characterizations of [CremerMcLean1988] together with
 their converses and the independent-prior impossibility corollary (internal page, equation, and
@@ -75,8 +74,8 @@ not claimed):
 
 * `OppProfile`, `oppProj`, `extendProfile`, `profileEquiv`: opponent type profiles `t₋ᵢ` and
   recombination `(tᵢ, t₋ᵢ) ≃ ∀ j, T j`.
-* `Mechanism.toDirectMechanism`, `IndirectMechanism.withOpponentTransfer`: pullback of a
-  valuation-domain `Mechanism ι Ω` to `IndirectMechanism ι T Ω` and opponent-only payment shifts.
+* `IndirectMechanism.withOpponentTransfer`: opponent-only payment shifts on
+  `IndirectMechanism ι T Ω`.
 * `IndirectMechanism.IsExPostEfficient`: ex-post welfare maximization on `∀ i, T i`.
 * `CorrelatedPrior`, `CorrelatedPrior.marginal`, `CorrelatedPrior.condBelief`,
   `CorrelatedPrior.product`: correlated common priors with positive marginals, conditional belief
@@ -224,30 +223,7 @@ theorem sum_profile_eq {ι : Type*} {T : ι → Type*} [Fintype ι] [DecidableEq
   rw [← Fintype.sum_equiv (profileEquiv T i) (fun p => g (extendProfile i p.1 p.2)) g
     (fun _ => rfl), Fintype.sum_prod_type]
 
-/-! ### Direct mechanisms, VCG pullback, and opponent-only transfers -/
-
-namespace Mechanism
-
-/-- Pull a valuation-domain direct mechanism `M : Mechanism ι Ω` back along agent valuations
-`val : ∀ i, T i → Ω → ℝ` to a type-indexed direct mechanism `IndirectMechanism ι T Ω`. -/
-def toDirectMechanism {ι Ω : Type*} {T : ι → Type*} (M : Mechanism ι Ω)
-    (val : ∀ i, T i → Ω → ℝ) : IndirectMechanism ι T Ω where
-  outcome t := M.outcome fun j => val j (t j)
-  payment t := M.payment fun j => val j (t j)
-
-@[simp]
-theorem toDirectMechanism_outcome {ι Ω : Type*} {T : ι → Type*} (M : Mechanism ι Ω)
-    (val : ∀ i, T i → Ω → ℝ) (t : ∀ i, T i) :
-    (M.toDirectMechanism val).outcome t = M.outcome fun j => val j (t j) := by
-  rfl
-
-@[simp]
-theorem toDirectMechanism_payment {ι Ω : Type*} {T : ι → Type*} (M : Mechanism ι Ω)
-    (val : ∀ i, T i → Ω → ℝ) (t : ∀ i, T i) :
-    (M.toDirectMechanism val).payment t = M.payment fun j => val j (t j) := by
-  rfl
-
-end Mechanism
+/-! ### Direct mechanisms and opponent-only transfers -/
 
 namespace IndirectMechanism
 
@@ -340,30 +316,6 @@ private theorem exists_singleAgentVal [Fintype ι] [DecidableEq Ω] (i₀ : ι)
     linarith [hv₀ (t i₀)]
 
 end IndirectMechanism
-
-namespace Mechanism
-
-/-- Pulling back a welfare-maximizing `Mechanism ι Ω` gives an `IsExPostEfficient` direct
-mechanism. -/
-theorem isExPostEfficient_toDirectMechanism {ι Ω : Type*} {T : ι → Type*} [Fintype ι]
-    {M : Mechanism ι Ω} (hM : IsWelfareMaximizing M.outcome) (val : ∀ i, T i → Ω → ℝ) :
-    (M.toDirectMechanism val).IsExPostEfficient val :=
-  fun t ω => hM (fun j => val j (t j)) ω
-
-/-- Pulling back a DSIC `Mechanism ι Ω` gives an `IsTruthful` direct mechanism. -/
-theorem IsDSIC.isTruthful_toDirectMechanism {ι Ω : Type*} {T : ι → Type*} [DecidableEq ι]
-    {M : Mechanism ι Ω} (hM : M.IsDSIC) (val : ∀ i, T i → Ω → ℝ) :
-    (M.toDirectMechanism val).IsTruthful val := by
-  rw [IndirectMechanism.isTruthful_iff]
-  intro t i ti'
-  have hupd : (fun j => val j (Function.update t i ti' j)) =
-      Function.update (fun j => val j (t j)) i (val i ti') :=
-    funext (Function.apply_update val t i ti')
-  simpa only [utility, toDirectMechanism_outcome, toDirectMechanism_payment, hupd,
-    Function.update_idem, Function.update_eq_self] using
-    hM i (Function.update (fun j => val j (t j)) i (val i ti')) (val i (t i))
-
-end Mechanism
 
 /-! ### Correlated common priors and conditional belief matrices -/
 
@@ -632,9 +584,9 @@ theorem exists_withOpponentTransfer_extractsFullSurplus {P : CorrelatedPrior ι 
 
 /-- **Crémer–McLean dominant-strategy full surplus extraction** ([CremerMcLean1988]): under
 `P.HasFullBeliefRank`, for any nonempty finite outcome space `Ω` and arbitrary valuations `val`,
-adding opponent-only transfers to a VCG baseline yields a direct mechanism that is simultaneously
-ex-post efficient, dominant-strategy truthful (`IsTruthful`), interim individually rational, and
-extracts the full surplus. -/
+adding opponent-only transfers to a type-indexed Groves baseline yields a direct mechanism that is
+simultaneously ex-post efficient, dominant-strategy truthful (`IsTruthful`), interim individually
+rational, and extracts the full surplus. -/
 theorem exists_isTruthful_interimIR_extractsFullSurplus {P : CorrelatedPrior ι T}
     (hP : P.HasFullBeliefRank) {Ω : Type*} [Finite Ω] [Nonempty Ω]
     (val : ∀ i, T i → Ω → ℝ) :
@@ -644,15 +596,15 @@ theorem exists_isTruthful_interimIR_extractsFullSurplus {P : CorrelatedPrior ι 
       P.IsInterimIR val D ∧
       P.ExtractsFullSurplus val D ∧
       ∀ i (ti : T i), P.interimUtility val D i ti ti = 0 := by
-  have := Fintype.ofFinite Ω
-  obtain ⟨f, hf⟩ := Mechanism.exists_isWelfareMaximizing (ι := ι) (Ω := Ω)
-  let D₀ : IndirectMechanism ι T Ω := (Mechanism.vcg f).toDirectMechanism val
+  choose f hf using fun t : ∀ i, T i => Finite.exists_max fun ω => ∑ i, val i (t i) ω
+  let D₀ : IndirectMechanism ι T Ω := IndirectMechanism.groves val f fun _ _ => 0
   obtain ⟨g, hzero, hIR, hExt⟩ := hP.exists_withOpponentTransfer_extractsFullSurplus val D₀
   exact ⟨D₀.withOpponentTransfer g,
-    (IndirectMechanism.isExPostEfficient_withOpponentTransfer D₀ g val).2
-      (Mechanism.isExPostEfficient_toDirectMechanism hf val),
+    (IndirectMechanism.isExPostEfficient_withOpponentTransfer D₀ g val).2 hf,
     (IndirectMechanism.isTruthful_withOpponentTransfer D₀ g val).2
-      ((Mechanism.vcg_isDSIC hf).isTruthful_toDirectMechanism val), hIR, hExt, hzero⟩
+      (IndirectMechanism.isTruthful_iff_isDSICOn_univ.2 <|
+        IndirectMechanism.groves_isDSICOn (fun t _ ω => hf t ω) fun _ _ _ _ _ => rfl),
+    hIR, hExt, hzero⟩
 
 end HasFullBeliefRank
 

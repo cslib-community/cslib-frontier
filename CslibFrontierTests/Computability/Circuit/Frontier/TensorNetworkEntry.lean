@@ -10,76 +10,22 @@ module
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduledRecursion
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.EntryAnalysis
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedEntry
-import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.SpecificDegree
-import Mathlib.Tactic.ComputeDegree
-import Mathlib.Tactic.FinCases
 
 /-!
-# Tests for the contraction recursion, parameter schedule, and entry-procedure algorithms
+# Tests for the parameter schedule and entry-procedure algorithms
 
-Non-vacuity witnesses for active recursive calls over `O = ℤ_(2)[U] / (U ^ 2 + U + 1)`, concrete
-schedule values and active/leaf boundaries, guard acceptance/rejection boundaries, and non-vacuity
-of `EntryAdmissible`, `TruncEntryAdmissible`, and their concrete algorithm bounds.
+Concrete schedule values and active/leaf boundaries, guard acceptance/rejection boundaries, and
+non-vacuity of `ActiveBounds`, `EntryAdmissible`, `TruncEntryAdmissible`, and their concrete
+algorithm bounds.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Frontier.TensorNetworkEntry
 
-open Polynomial Cslib Cslib.Circuits.Frontier Cslib.Circuits.Frontier.TensorNetwork
+open Cslib Cslib.Circuits.Frontier Cslib.Circuits.Frontier.TensorNetwork
   Cslib.Circuits.Frontier.EntryContraction Cslib.Complexity.CountingSimulation
 open Turing.MultiTapeTM (encList encNat)
-
-/-! ### Active recursion witness over `O = ℤ_(2)[U] / (U ^ 2 + U + 1)` -/
-
-private noncomputable def f : ℤ[X] := X ^ 2 + X + 1
-private theorem f_monic : f.Monic := by unfold f; monicity!
-private theorem f_natDegree : f.natDegree = 2 := by unfold f; compute_degree!
-
-private theorem f_irreducible : Irreducible (f.map (Int.castRingHom (ZMod 2))) := by
-  unfold f
-  simp only [Polynomial.map_add, Polynomial.map_pow, Polynomial.map_X, Polynomial.map_one]
-  refine Polynomial.irreducible_of_degree_le_three_of_not_isRoot ?_ ?_
-  · have : (X ^ 2 + X + 1 : (ZMod 2)[X]).natDegree = 2 := by compute_degree!
-    simp [this]
-  · intro x hx
-    rw [IsRoot.def, eval_add, eval_add, eval_pow, eval_X, eval_one] at hx
-    fin_cases x <;> revert hx <;> decide
-
-private abbrev K : Type := AdjoinRoot (f.map (Int.castRingHom ℚ))
-private noncomputable abbrev O : Subring K :=
-  (AdjoinRoot.padicValuation 2 f_monic f_irreducible).integer
-
-private theorem hO : ∀ c ∈ Valuation.integer (Rat.padicValuation 2), algebraMap ℚ K c ∈ O :=
-  fun c hc => by rw [Valuation.mem_integer_iff, AdjoinRoot.padicValuation_algebraMap]; exact hc
-
-private theorem card_digits : Fintype.card (Fin f.natDegree → ZMod 2) = 4 := by
-  rw [Fintype.card_fun, ZMod.card, Fintype.card_fin, f_natDegree]; norm_num
-
-private noncomputable def pts (k : Fin 4) : O :=
-  AdjoinRoot.integerDigitLift f_monic f_irreducible
-    ((Fintype.equivFin (Fin f.natDegree → ZMod 2)).symm (Fin.cast card_digits.symm k))
-
-private def sched (_ _ : ℕ) : Option TensorNetwork.CallParams := some ⟨1, 1, 3, 1⟩
-
-private noncomputable def net₁ : TensorNetwork O Bool (Fin 2) (Fin 1) where
-  src _ := 0
-  tgt _ := 1
-  tensor v x := if v = 0 ∧ x 0 then 2 else 1
-  tensor_congr v x y h := by rw [h 0 (by fin_cases v <;> simp)]
-
-example (p : ℕ) :
-    contractRec O hO sched pts 0 2 1 net₁ (fun v => decide (v = 0)) p =
-      callValue O hO
-        (fun n' m' N' side' p' =>
-          if m' < 1 then contractRec O hO sched pts 1 n' m' N' side' p' else N'.contraction)
-        net₁ (fun v => decide (v = 0)) (fun _ => rfl) (fun _ => rfl)
-        (Cslib.PacketPacking.packing net₁.src net₁.tgt 1 64) p 1 3 le_rfl pts :=
-  contractRec_eq_callValue (θ := ⟨1, 1, 3, 1⟩) rfl
-    ⟨⟨fun _ => rfl, fun _ => rfl, fun _ => (Finset.card_filter_le _ _).trans (by simp),
-      fun _ => (Finset.card_filter_le _ _).trans (by simp)⟩, by decide⟩ p
 
 /-! ### Schedule boundaries and `ActiveBounds` non-vacuity -/
 

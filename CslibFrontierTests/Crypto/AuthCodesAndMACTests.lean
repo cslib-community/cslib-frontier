@@ -15,10 +15,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.MAC.Concrete
 import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.FiniteChildTable
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 import CslibFrontier.Crypto.Primitives.AuthCodes
 import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds

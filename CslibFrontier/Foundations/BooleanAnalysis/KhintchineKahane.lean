@@ -76,10 +76,8 @@ is `one_half_le_sum_fourierCoeff_sq_of_nonneg_mul` in
 `k = 1` of the Gotsman–Linial bound `e⁻²` (`IsPTF.exp_neg_two_mul_le_sum_fourierCoeff_sq`), and
 both go through the Cauchy–Schwarz step `sq_expect_abs_le_sum_fourierCoeff_sq_mul`. The checked
 clients in
-[CslibFrontierTests/BooleanAnalysisKhintchineKahane.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisKhintchineKahane.lean)
-show that `2` is the least constant for two real weights, apply the inequality in the sup norm of
-`ℝ²` and to the affine form `1 + x₀ + x₁`, check that `|x₀ + x₁|` has no weight on `{0}`, and
-prove Theorem 5.2 for a dictator and for the AND of two bits.
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+show that `2` is the least constant for two real weights.
 
 ## References
 
