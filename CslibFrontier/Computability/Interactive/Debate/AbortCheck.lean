@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
@@ -118,26 +119,32 @@ only the first bit of a longer reply is read. -/
 private def abortUpdate (p : AbortLoopState × List Bool) : AbortLoopState :=
   ⟨p.1.bits, p.1.inc, if p.2.headD false then p.1.acc + p.1.inc else p.1.acc, p.1.remaining - 1⟩
 
-/-- The abort check: `r` rounds of `countdownStep` (query the step after `bits`, keep the first bit
-of the reply, update), then `X < acc + Z ∧ acc < X + Z` with `X = 4 d claim r` and `Z = N r`. The
-products are computed by the machine. -/
-def abortCheck (v : AbortCheckInput) : FunctionOracleComp Unit Bool := do
-  let final ← OracleComp.iterate v.samples
-    (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate)
-    ⟨v.bits, 4 * v.d * v.grid, 0, v.samples⟩
-  pure (decide (4 * v.d * v.claim * v.samples < final.acc + v.grid * v.samples ∧
-    final.acc < 4 * v.d * v.claim * v.samples + v.grid * v.samples))
+/-- The loop's initial state: the prefix, the increment `4 d N`, an empty sum and `r` samples. -/
+private def abortPrepare (v : AbortCheckInput) : AbortLoopState :=
+  ⟨v.bits, 4 * v.d * v.grid, 0, v.samples⟩
+
+/-- The two numbers the final comparison needs, `X = 4 d claim r` and `Z = N r`. -/
+private def abortKeep (v : AbortCheckInput) : ℕ × ℕ :=
+  (4 * v.d * v.claim * v.samples, v.grid * v.samples)
+
+/-- The final comparison `X < acc + Z ∧ acc < X + Z`, from the kept pair and the final state. -/
+private def abortPost : (ℕ × ℕ) × AbortLoopState → Bool
+  | ((X, Z), z) => decide (X < z.acc + Z ∧ z.acc < X + Z)
+
+/-- The abort check: from the initial state `abortPrepare v` (the prefix, the increment `4 d N`, an
+empty sum and `r` samples left), `r` rounds of `countdownStep` (query the step after `bits`, keep
+the first bit of the reply, update), then `abortPost`, the comparison `X < acc + Z ∧ acc < X + Z`
+with the pair `(X, Z) = (4 d claim r, N r)` of `abortKeep v`. The products are computed by the
+machine. -/
+def abortCheck (v : AbortCheckInput) : FunctionOracleComp Unit Bool :=
+  (fun s => abortPost (abortKeep v, s)) <$>
+    OracleComp.iterate (abortPrepare v).remaining
+      (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate) (abortPrepare v)
 
 /-- The law of a reply's first bit, `false` for an empty reply. -/
 private noncomputable def firstBitLaw (O : Unit × List Bool → PMF (List Bool)) (bits : List Bool) :
     PMF Bool :=
   (O ((), bits)).map (·.headD false)
-
-private theorem evalWith_query_word (O : Unit × List Bool → PMF (List Bool)) (bits : List Bool) :
-    OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
-        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), bits)) =
-      O ((), bits) :=
-  OracleComp.evalWith_query _ _
 
 /-- One sample against a stateless function oracle: the reply's first bit, `false` for an empty
 reply, decides whether the increment is added. -/
@@ -146,15 +153,8 @@ private theorem evalWith_abortStep (O : Unit × List Bool → PMF (List Bool)) (
         (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate s) =
       (firstBitLaw O s.bits).map fun b =>
         ⟨s.bits, s.inc, if b then s.acc + s.inc else s.acc, s.remaining - 1⟩ := by
-  simp [countdownStep, abortUpdate, firstBitLaw, evalWith_query_word, PMF.map_comp,
-    Function.comp_def, List.head?_take]
-
-/-- One query of the step law, through its handler: `OracleComp.evalWith_query` at the step law's
-specification. -/
-private theorem evalWith_query_law (law : List Bool → PMF Bool) (bits : List Bool) :
-    OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-        (ProbOracleComp.query (spec := StepSpec) bits) = law bits :=
-  OracleComp.evalWith_query _ _
+  simp [countdownStep, abortUpdate, firstBitLaw, ProbOracleComp.evalWith_sumHandler_query,
+    PMF.map_comp, Function.comp_def, List.head?_take]
 
 /-- `n` samples add `B` times the number of `true` first bits, whose law is that of `countTrue`
 under the law of the first bit. -/
@@ -170,7 +170,8 @@ private theorem evalWith_iterate_abortStep (O : Unit × List Bool → PMF (List 
   | n + 1 => by
     rw [OracleComp.iterate, OracleComp.evalWith_bind,
       evalWith_iterate_abortStep O bits B a m n]
-    simp only [countTrue, OracleComp.evalWith_bind, evalWith_query_law, OracleComp.evalWith_pure,
+    simp only [countTrue, OracleComp.evalWith_bind, ProbOracleComp.evalWith_sumHandler_query,
+      OracleComp.evalWith_pure,
       PMF.bind_map, PMF.map_bind, evalWith_abortStep]
     congr 1
     funext c
@@ -263,10 +264,6 @@ private theorem cube_le_of_le {x n : ℕ} (h : x ≤ 8 * (n + 1)) : x ^ 3 ≤ 51
 private theorem length_encNat_four_le : (encNat 4).length ≤ 3 :=
   Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (by norm_num : 4 < 2 ^ 3)
 
-/-- The loop's initial state: the prefix, the increment `4 d N`, an empty sum and `r` samples. -/
-private def abortPrepare (v : AbortCheckInput) : AbortLoopState :=
-  ⟨v.bits, 4 * v.d * v.grid, 0, v.samples⟩
-
 open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
 /-- The initial state within the input's length plus the cube of the numbers' length. -/
 private theorem abortPrepare_inO :
@@ -292,10 +289,6 @@ private theorem abortPrepare_inO :
     have k2 : (2 * (encNat (4 * d)).length + 1 + (encNat g).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
       cube_le_of_le (by omega)
     omega
-
-/-- The two numbers the final comparison needs, `X = 4 d claim r` and `Z = N r`. -/
-private def abortKeep (v : AbortCheckInput) : ℕ × ℕ :=
-  (4 * v.d * v.claim * v.samples, v.grid * v.samples)
 
 open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
 /-- The framed pair `(X, Z)` within the input's length plus the cube of the numbers' length. -/
@@ -336,10 +329,6 @@ private theorem abortKeep_inO :
     have k4 : (2 * (encNat g).length + 1 + (encNat r).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
       cube_le_of_le (by omega)
     omega
-
-/-- The final comparison `X < acc + Z ∧ acc < X + Z`, from the kept pair and the final state. -/
-private def abortPost : (ℕ × ℕ) × AbortLoopState → Bool
-  | ((X, Z), z) => decide (X < z.acc + Z ∧ z.acc < X + Z)
 
 open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
 /-- The final comparison is linear in the framed pair of the kept numbers and the final state. -/
@@ -383,9 +372,8 @@ theorem evalWith_abortCheck (O : Unit × List Bool → PMF (List Bool)) (v : Abo
         decide (4 * v.d * v.claim * v.samples < 4 * v.d * v.grid * (c : ℕ) + v.grid * v.samples ∧
           4 * v.d * v.grid * (c : ℕ) < 4 * v.d * v.claim * v.samples + v.grid * v.samples) := by
   change _ = PMF.map _ (OracleComp.evalWith (sumHandler ProbComp.unifOracle (firstBitLaw O)) _)
-  simp only [abortCheck, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-    evalWith_iterate_abortStep, PMF.bind_map, zero_add]
-  rw [← PMF.bind_pure_comp]
+  simp only [abortCheck, abortPrepare, abortKeep, abortPost, OracleComp.evalWith_map,
+    evalWith_iterate_abortStep, PMF.map_comp, zero_add]
   rfl
 
 /-- **The abort check computes `verdict`.** Read through `stepCodec` as a program over the step
@@ -472,13 +460,6 @@ theorem exists_computesOracleInTimeAndQueriesOn_abortCheck : ∃ c,
       have hx' := hinvL _ _ x le_rfl hx
       simp only [encProd_apply, List.length_append, length_delimit]
       omega)
-  have hprog : abortCheck = fun v => (fun s => abortPost (abortKeep v, s)) <$>
-      OracleComp.iterate (abortPrepare v).remaining
-        (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate) (abortPrepare v) := by
-    funext v
-    simp only [abortCheck, abortPost, abortKeep, abortPrepare, bind_pure_comp]
-    rfl
-  rw [hprog]
   refine ⟨c * 400, h.mono (fun v => ?_) (fun v => le_rfl)⟩
   have h4 := length_encNat_four_le
   have h0 : (encNat 0).length = 0 := rfl
