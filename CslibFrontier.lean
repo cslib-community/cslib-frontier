@@ -2074,6 +2074,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisa
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Computability.Automata.SeparatingWords.Horner
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Computability.Circuit.Boolean.Tableau.UniformMultiOutput
 public import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
 public import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -5167,6 +5168,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeEdgeL
 public import CslibFrontier.Computability.Languages.StarFree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.WorkWord
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Digits
+public import CslibFrontier.Computability.Complexity.ProofSystem.Interpolation
 public import CslibFrontier.DataStructure.StateTransition.Composition
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.EdgeSideAccess
 public import CslibFrontier.Foundations.Data.BitString.Balanced
@@ -10780,6 +10782,7 @@ public import CslibFrontier.Computability.LocallyDecodable.AdaptiveRelaxed.Subsp
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.ConstForgeExtension
+public import CslibFrontier.Computability.Complexity.ProofSystem.Resolution
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliFamily
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.GrowthBounds
