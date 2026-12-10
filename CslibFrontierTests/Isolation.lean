@@ -21,7 +21,8 @@ example : ([[(0, true)]] : CNF ℕ) ∈ USAT := by
   refine ⟨fun _ => true, rfl, fun τ hτ v hv => ?_⟩
   simp only [CNF.vars, List.flatten_cons, List.flatten_nil, List.append_nil, List.map_cons,
     List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hv
-  subst hv; simpa using hτ
+  subst hv
+  simpa using hτ
 
 example : ([] : CNF ℕ) ∈ USAT := ⟨fun _ => false, rfl, fun _ _ _ hv => by simp [CNF.vars] at hv⟩
 

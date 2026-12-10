@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.Memory.Field
-public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Memory
-public import CslibFrontier.DataStructure.Queue.Memory
+import CslibFrontier.DataStructure.Memory.Field
+import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Memory
+import CslibFrontier.DataStructure.Queue.Memory
 
 /-!
 # Memory-oracle programs: fields, pointer chasing, binary heap, and two-stack queue
@@ -21,7 +21,7 @@ Consolidated concrete execution and boundary tests over the memory oracle:
 * Two-stack queue over memory with FIFO answers, exact cost, glue bound, and room boundary.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.DataStructureMemory
 
@@ -30,21 +30,21 @@ open Cslib.WordRAM Cslib.DataStructure Cslib.DataStructure.Memory
 /-! ### Named fields, pointer chasing and block reuse -/
 
 /-- A linked-list node store as a struct of arrays. -/
-structure Nodes where
+private structure Nodes where
   /-- The key of each node. -/
   key : Block
   /-- The successor of each node, as an index; `0` is null. -/
   next : Block
 
 /-- Allocate both fields for `n` nodes. -/
-def Nodes.alloc (n : ℕ) : Prog Nodes := do
+private def Nodes.alloc (n : ℕ) : Prog Nodes := do
   let key ← allocBlock n
   let next ← allocBlock n
   pure ⟨key, next⟩
 
 /-- Follow at most `fuel` successors from node `v`, summing keys. Every address is computed from
 an answer: the next node is read from memory. -/
-def Nodes.sumFrom (L : Nodes) : ℕ → ℕ → Prog ℕ
+private def Nodes.sumFrom (L : Nodes) : ℕ → ℕ → Prog ℕ
   | 0, _ => pure 0
   | fuel + 1, v => do
     let k ← L.key.get v
@@ -54,7 +54,7 @@ def Nodes.sumFrom (L : Nodes) : ℕ → ℕ → Prog ℕ
       pure (k + rest)
 
 /-- Build the list `1 → 2` with keys `5` and `7` (node `0` is reserved as null), then sum it. -/
-def linkedSum : Prog ℕ := do
+private def linkedSum : Prog ℕ := do
   let L ← Nodes.alloc 3
   L.key.set 1 5
   L.key.set 2 7
@@ -62,7 +62,7 @@ def linkedSum : Prog ℕ := do
   L.sumFrom 3 1
 
 /-- The empty memory with nothing allocated. -/
-def empty : State := ⟨fun _ => 0, 0⟩
+private def empty : State := ⟨fun _ => 0, 0⟩
 
 example : (spec 8).clientResult empty linkedSum = 12 := by decide
 
@@ -79,7 +79,7 @@ example : (spec 8).totalCost charge empty ((spec 8).clientHistory empty linkedSu
 example : (spec 8).ValidHistory empty ((spec 8).clientHistory empty linkedSum) := by decide
 
 /-- One scratch block, allocated without clearing, is reused across two rounds. -/
-def reuse : Prog (ℕ × ℕ) := do
+private def reuse : Prog (ℕ × ℕ) := do
   let scratch ← allocBlockDirty 1
   scratch.set 0 3
   let first ← scratch.get 0
@@ -124,10 +124,10 @@ open Cslib.DataStructure.PriorityQueue Cslib.DataStructure.PriorityQueue.BinaryH
 open Cslib.DataStructure.PriorityQueue.BinaryHeap (space)
 
 /-- The queue on four handles with keys at most `9`. -/
-abbrev HeapSpec : StateTransitionSpec := indexedMinPQSpec 4 9
+private abbrev HeapSpec : StateTransitionSpec := indexedMinPQSpec 4 9
 
 /-- Insert `2 ↦ 5`, `0 ↦ 3`, `3 ↦ 3`; lower the key of `2` to `1`; extract four times. -/
-def heapClient : HeapSpec.Client (List (Option (Fin 4 × ℕ))) := do
+private def heapClient : HeapSpec.Client (List (Option (Fin 4 × ℕ))) := do
   HeapSpec.call (.insert 2 5)
   HeapSpec.call (.insert 0 3)
   HeapSpec.call (.insert 3 3)
@@ -139,7 +139,7 @@ def heapClient : HeapSpec.Client (List (Option (Fin 4 × ℕ))) := do
   pure [a, b, c, d]
 
 /-- Allocate a heap on four handles, then run the client on it. -/
-def heapRun : Prog (List (Option (Fin 4 × ℕ))) := do
+private def heapRun : Prog (List (Option (Fin 4 × ℕ))) := do
   let L ← allocLayout 4
   link (methods L 8 9) heapClient
 
@@ -173,7 +173,7 @@ section QueueMemory
 open Cslib.DataStructure.Queue Cslib.DataStructure.Queue.Memory
 
 /-- Enqueue `1, 2`, dequeue, enqueue `3`, then dequeue three times. -/
-def queueClient : (Queue.WordRAM.spec 8 3).Client (List (Option ℕ)) := do
+private def queueClient : (Queue.WordRAM.spec 8 3).Client (List (Option ℕ)) := do
   (Queue.WordRAM.spec 8 3).call (.enqueue 1)
   (Queue.WordRAM.spec 8 3).call (.enqueue 2)
   let a ← (Queue.WordRAM.spec 8 3).call .dequeue
@@ -194,13 +194,13 @@ example :
   decide
 
 /-- The client is admissible for the bounded queue and fits empty memory at word size `8`. -/
-theorem queueClient_valid :
+private theorem queueClient_valid :
     (Queue.WordRAM.spec 8 3).ValidHistory []
       ((Queue.WordRAM.spec 8 3).clientHistory [] queueClient) :=
   ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩, trivial, ⟨by decide, by decide⟩, trivial,
     trivial, trivial, trivial⟩
 
-theorem queueRoom : Fits 8 (empty.frontier + 2 * (3 + 1)) := by decide
+private theorem queueRoom : Fits 8 (empty.frontier + 2 * (3 + 1)) := by decide
 
 example :
     (spec 8).clientResult empty (run 8 3 queueClient) =
