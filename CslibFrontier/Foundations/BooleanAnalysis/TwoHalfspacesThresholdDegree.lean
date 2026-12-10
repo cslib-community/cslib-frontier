@@ -29,6 +29,7 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Convex.Basic
@@ -453,40 +454,26 @@ private theorem exists_dual_of_not_hasRationalApprox_four_fifths
         ∑ x, (if f x then (1 : ℝ) else -1) * (a x - b x) * p x = 0) ∧
       (∀ q ∈ lowDegree ℝ ι d, ∑ x, (9 * b x - a x) * q x = 0) := by
   classical
-  let E := ((ι → Bool) → ℝ) × ((ι → Bool) → ℝ)
+  let E := Bool × (ι → Bool) → ℝ
   let sf : (ι → Bool) → ℝ := fun x => if f x then 1 else -1
   let T : (lowDegree ℝ ι d × lowDegree ℝ ι d) →ₗ[ℝ] E :=
-    { toFun := fun pq =>
-        (fun x => sf x * pq.1.val x - (1 / 5 : ℝ) * pq.2.val x,
-         fun x => -sf x * pq.1.val x + (9 / 5 : ℝ) * pq.2.val x)
-      map_add' := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ ⟨⟨_, _⟩, ⟨_, _⟩⟩ => Prod.ext
-        (funext fun _ => by
-          simp only [E, Prod.mk_add_mk, Submodule.coe_add, Pi.add_apply]; ring)
-        (funext fun _ => by
-          simp only [E, Prod.mk_add_mk, Submodule.coe_add, Pi.add_apply]; ring)
-      map_smul' := fun _ ⟨⟨_, _⟩, ⟨_, _⟩⟩ => Prod.ext
-        (funext fun _ => by
-          simp only [E, Prod.smul_mk, Submodule.coe_smul, Pi.smul_apply,
-            RingHom.id_apply, smul_eq_mul]; ring)
-        (funext fun _ => by
-          simp only [E, Prod.smul_mk, Submodule.coe_smul, Pi.smul_apply,
-            RingHom.id_apply, smul_eq_mul]; ring) }
-  let Ppos : Set ((ι → Bool) → ℝ) := Set.pi Set.univ fun _ => Set.Ioi (0 : ℝ)
-  let U : Set E := Ppos ×ˢ Ppos
-  have hU_conv : Convex ℝ U :=
-    (convex_pi fun _ _ => convex_Ioi (0 : ℝ)).prod (convex_pi fun _ _ => convex_Ioi (0 : ℝ))
-  have hU_open : IsOpen U :=
-    (isOpen_set_pi Set.finite_univ fun _ _ => isOpen_Ioi).prod
-      (isOpen_set_pi Set.finite_univ fun _ _ => isOpen_Ioi)
+    { toFun := fun pq cx =>
+        if cx.1 then sf cx.2 * pq.1.val cx.2 - (1 / 5 : ℝ) * pq.2.val cx.2
+        else -sf cx.2 * pq.1.val cx.2 + (9 / 5 : ℝ) * pq.2.val cx.2
+      map_add' := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ ⟨⟨_, _⟩, ⟨_, _⟩⟩ => funext fun ⟨c, _⟩ => by
+        cases c <;> simp only [E, Prod.mk_add_mk, Submodule.coe_add, Pi.add_apply,
+          ↓reduceIte, Bool.false_eq_true] <;> ring
+      map_smul' := fun _ ⟨⟨_, _⟩, ⟨_, _⟩⟩ => funext fun ⟨c, _⟩ => by
+        cases c <;> simp only [E, Prod.smul_mk, Submodule.coe_smul, Pi.smul_apply,
+          RingHom.id_apply, smul_eq_mul, ↓reduceIte, Bool.false_eq_true] <;> ring }
+  let U : Set E := Set.pi Set.univ fun _ => Set.Ioi (0 : ℝ)
   have hdisj : Disjoint (LinearMap.range T : Set E) U := by
     rw [Set.disjoint_left]
-    rintro z ⟨⟨⟨p, hp⟩, ⟨q, hq⟩⟩, rfl⟩ ⟨hz1, hz2⟩
+    rintro z ⟨⟨⟨p, hp⟩, ⟨q, hq⟩⟩, rfl⟩ hz
     have h12 (x : ι → Bool) :
         0 < sf x * p x - (1 / 5 : ℝ) * q x ∧ 0 < -sf x * p x + (9 / 5 : ℝ) * q x :=
-      ⟨hz1 x (Set.mem_univ x), hz2 x (Set.mem_univ x)⟩
-    have hq_pos (x : ι → Bool) : 0 < q x := by
-      obtain ⟨h1, h2⟩ := h12 x
-      linarith
+      ⟨hz (true, x) (Set.mem_univ _), hz (false, x) (Set.mem_univ _)⟩
+    have hq_pos (x : ι → Bool) : 0 < q x := by linarith [(h12 x).1, (h12 x).2]
     refine hnot ⟨-p, q, Submodule.neg_mem _ hp, hq, hq_pos, fun x => ?_⟩
     obtain ⟨h1, h2⟩ := h12 x
     rw [Pi.neg_apply, abs_lt]
@@ -494,68 +481,63 @@ private theorem exists_dual_of_not_hasRationalApprox_four_fifths
       simp only [sf, hx, ↓reduceIte, Bool.false_eq_true, signVal_true, signVal_false] at h1 h2 ⊢ <;>
       exact ⟨lt_sub_iff_add_lt.mpr ((lt_div_iff₀ (hq_pos x)).mpr (by linarith)),
         sub_lt_iff_lt_add.mpr ((div_lt_iff₀ (hq_pos x)).mpr (by linarith))⟩
-  obtain ⟨L, c, hU_lt, hW_ge⟩ :=
-    geometric_hahn_banach_open hU_conv hU_open (LinearMap.range T).convex hdisj.symm
+  obtain ⟨L, c, hU_lt, hW_ge⟩ := geometric_hahn_banach_open
+    (convex_pi fun _ _ => convex_Ioi (0 : ℝ))
+    (isOpen_set_pi Set.finite_univ fun _ _ => isOpen_Ioi) (LinearMap.range T).convex hdisj.symm
   have hc_nonpos : c ≤ 0 := by simpa using hW_ge 0 (LinearMap.range T).zero_mem
-  have hL_W : ∀ w ∈ LinearMap.range T, L w = 0 := fun w hw => by
+  have hL_W (w : E) (hw : w ∈ LinearMap.range T) : L w = 0 := by
     by_contra hne
     have hge := hW_ge ((-(|c| + 1) / L w) • w) ((LinearMap.range T).smul_mem _ hw)
     rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hne] at hge
     linarith [neg_abs_le c]
-  let a : (ι → Bool) → ℝ := fun x => -L (Pi.single x 1, 0)
-  let b : (ι → Bool) → ℝ := fun x => -L (0, Pi.single x 1)
-  have hL_eq (z : E) : -L z = ∑ x, a x * z.1 x + ∑ x, b x * z.2 x := by
-    have hz : z = ∑ x, z.1 x • (Pi.single x (1 : ℝ), (0 : (ι → Bool) → ℝ)) +
-        ∑ x, z.2 x • ((0 : (ι → Bool) → ℝ), Pi.single x (1 : ℝ)) :=
-      Prod.ext
-        (funext fun y => by simp [Prod.fst_add, Prod.fst_sum, Pi.single_apply])
-        (funext fun y => by simp [Prod.snd_add, Prod.snd_sum, Pi.single_apply])
+  let w : Bool × (ι → Bool) → ℝ := fun p => -L (Pi.single p 1)
+  have hL_eq (z : E) : -L z = ∑ p, w p * z p := by
+    have hz : z = ∑ p, z p • Pi.single p (1 : ℝ) :=
+      funext fun q => by simp [Finset.sum_apply, Pi.single_apply]
     conv_lhs => rw [hz]
-    rw [map_add, map_sum, map_sum, neg_add, ← Finset.sum_neg_distrib, ← Finset.sum_neg_distrib]
-    congr 1 <;> exact Finset.sum_congr rfl fun x _ => by simp only [map_smul, smul_eq_mul]; ring
-  let ones : E := (fun _ => 1, fun _ => 1)
-  have hones_pos : 0 < -L ones := by
-    linarith [hU_lt ones ⟨fun _ _ => one_pos, fun _ _ => one_pos⟩]
-  have hnonneg (z : E) (hz1 : ∀ x, 0 ≤ z.1 x) (hz2 : ∀ x, 0 ≤ z.2 x) : 0 ≤ -L z := by
+    rw [map_sum, ← Finset.sum_neg_distrib]
+    exact Finset.sum_congr rfl fun p _ => by simp only [w, map_smul, smul_eq_mul]; ring
+  have hones_pos : 0 < -L (fun _ => 1) := by linarith [hU_lt (fun _ => 1) fun _ _ => one_pos]
+  have hnonneg (p : Bool × (ι → Bool)) : 0 ≤ w p := by
     by_contra hlt
     push Not at hlt
-    let ε : ℝ := L z / (-2 * L ones)
+    let ε : ℝ := L (Pi.single p 1) / (-2 * L (fun _ => 1))
     have hε : 0 < ε := div_pos (by linarith) (by linarith)
-    have hmem : z + ε • ones ∈ U :=
-      ⟨fun x _ => show 0 < z.1 x + ε * 1 by linarith [hz1 x],
-       fun x _ => show 0 < z.2 x + ε * 1 by linarith [hz2 x]⟩
-    have hlt' := hU_lt (z + ε • ones) hmem
+    have hmem : (Pi.single p (1 : ℝ) : E) + ε • (fun _ => (1 : ℝ)) ∈ U := fun q _ => by
+      have h0 : (0 : ℝ) ≤ (Pi.single p (1 : ℝ) : E) q := by
+        simp [Pi.single_apply]; split_ifs <;> norm_num
+      change 0 < (Pi.single p (1 : ℝ) : E) q + ε * 1
+      linarith
+    have hlt' := hU_lt _ hmem
     rw [map_add, map_smul, smul_eq_mul] at hlt'
-    have hL_ne : L ones ≠ 0 := by linarith
-    have hmul : ε * (-L ones) = L z / 2 := by
+    have hmul : ε * (-L (fun _ => 1)) = L (Pi.single p 1) / 2 := by
       dsimp only [ε]
-      field_simp [hL_ne]
+      field_simp [(by linarith : L (fun _ => 1) ≠ 0)]
     linarith
-  refine ⟨a, b,
-    fun x => hnonneg (Pi.single x 1, 0) (fun y => by simp [Pi.single_apply]; split_ifs <;> norm_num)
-      (fun _ => le_rfl),
-    fun x => hnonneg (0, Pi.single x 1) (fun _ => le_rfl)
-      (fun y => by simp [Pi.single_apply]; split_ifs <;> norm_num),
-    by
-      have h1 := hL_eq ones
-      simp only [ones, mul_one, ← Finset.sum_add_distrib] at h1
-      linarith,
+  have hL_split (z : E) :
+      -L z = ∑ x, (w (true, x) * z (true, x) + w (false, x) * z (false, x)) := by
+    rw [hL_eq, Fintype.sum_prod_type, Fintype.sum_bool, ← Finset.sum_add_distrib]
+  refine ⟨fun x => w (true, x), fun x => w (false, x), fun x => hnonneg (true, x),
+    fun x => hnonneg (false, x),
+    by have h1 := hL_split (fun _ => 1); simp only [mul_one] at h1; linarith,
     fun p hp => ?_, fun q hq => ?_⟩
-  · have h0 : -L (T (⟨p, hp⟩, ⟨0, Submodule.zero_mem _⟩)) = 0 := by
-      rw [hL_W _ ⟨_, rfl⟩, neg_zero]
-    rw [hL_eq, ← Finset.sum_add_distrib] at h0
+  · have h0 : -L (T (⟨p, hp⟩, ⟨0, Submodule.zero_mem _⟩)) = 0 := by rw [hL_W _ ⟨_, rfl⟩, neg_zero]
+    rw [hL_split] at h0
     convert h0 using 1
     exact Finset.sum_congr rfl fun x _ => by
-      dsimp only [T, LinearMap.coe_mk, AddHom.coe_mk, sf, Pi.zero_apply]
+      simp only [T, LinearMap.coe_mk, AddHom.coe_mk, sf, Pi.zero_apply, ↓reduceIte,
+        Bool.false_eq_true]
       ring
-  · have h0 : -L (T (⟨0, Submodule.zero_mem _⟩, ⟨q, hq⟩)) = 0 := by
-      rw [hL_W _ ⟨_, rfl⟩, neg_zero]
-    rw [hL_eq, ← Finset.sum_add_distrib] at h0
-    dsimp only [T, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply] at h0
-    have h5 : ∑ x, (9 * b x - a x) * q x =
-        5 * ∑ x, (a x * (sf x * 0 - 1 / 5 * q x) + b x * (-sf x * 0 + 9 / 5 * q x)) := by
+  · have h0 : -L (T (⟨0, Submodule.zero_mem _⟩, ⟨q, hq⟩)) = 0 := by rw [hL_W _ ⟨_, rfl⟩, neg_zero]
+    rw [hL_split] at h0
+    have h5 : ∑ x, (9 * w (false, x) - w (true, x)) * q x =
+        5 * ∑ x, (w (true, x) * (T (⟨0, Submodule.zero_mem _⟩, ⟨q, hq⟩)) (true, x) +
+          w (false, x) * (T (⟨0, Submodule.zero_mem _⟩, ⟨q, hq⟩)) (false, x)) := by
       rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun x _ => by ring
+      exact Finset.sum_congr rfl fun x _ => by
+        simp only [T, LinearMap.coe_mk, AddHom.coe_mk, Pi.zero_apply, ↓reduceIte,
+          Bool.false_eq_true]
+        ring
     rw [h5, h0, mul_zero]
 
 /-- Helper for `hasRationalApprox_or_of_isPTF_and`: orthogonality of the two dual functions to `1`
@@ -739,21 +721,6 @@ private theorem one_sub_two_mul_le_norm_sub_div_add {t x : ℝ} {r : ℂ}
   have hsqrt := Real.sqrt_le_sqrt hsq
   rwa [Real.sqrt_sq hnn_lhs, Real.sqrt_sq (norm_nonneg _)] at hsqrt
 
-/-- Finite geometric sum bound: for `B ≥ 2` and any `m`,
-`∑ j ∈ range m, (1 / B) ^ j ≤ B / (B - 1)`. -/
-private theorem sum_inv_pow_le {B : ℝ} (hB : 2 ≤ B) (m : ℕ) :
-    ∑ j ∈ range m, (1 / B) ^ j ≤ B / (B - 1) := by
-  have hne : (1 / B : ℝ) ≠ 1 := fun h => by linarith [(div_eq_one_iff_eq (by linarith)).mp h]
-  rw [geom_sum_eq hne]
-  have h1 : ((1 / B) ^ m - 1) / (1 / B - 1) = (1 - (1 / B) ^ m) * B / (B - 1) := by
-    have hden : (1 / B : ℝ) - 1 = -(B - 1) / B := by field_simp; ring
-    rw [hden]
-    field_simp [(by linarith : B ≠ 0), (by linarith : B - 1 ≠ 0)]
-    ring
-  rw [h1]
-  refine div_le_div_of_nonneg_right ?_ (by linarith)
-  nlinarith [pow_nonneg (by positivity : (0 : ℝ) ≤ 1 / B) m]
-
 /-- For a single complex root `r` and geometric grid `t i = (R ^ 2) ^ i` (`17 ≤ R`), excluding at
 most one index gives `(3 / 4) * ∏ i ∈ S, ‖t i + r‖ ≤ ∏ i ∈ S, ‖t i - r‖`. -/
 private theorem exists_bad_idx_three_fourths_prod_le {k : ℕ} {R : ℝ} (hR : 17 ≤ R) (r : ℂ) :
@@ -763,158 +730,107 @@ private theorem exists_bad_idx_three_fourths_prod_le {k : ℕ} {R : ℝ} (hR : 1
           ∏ i ∈ S, ‖(((R ^ 2) ^ (i : ℕ) : ℝ) : ℂ) - r‖ := by
   let B : ℝ := R ^ 2
   have hR_pos : 0 < R := by linarith
-  have hB_ge : 256 ≤ B := by simp only [B]; nlinarith
-  have hB_pos : 0 < B := by linarith
+  have hB_pos : 0 < B := by positivity
+  have hBm1 : 0 < B - 1 := by nlinarith [show B = R ^ 2 from rfl]
   by_cases hre : r.re ≤ 0
-  · refine ⟨∅, by simp, fun S _ => ?_⟩
-    have hprod_le : ∏ i ∈ S, ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖ ≤
-        ∏ i ∈ S, ‖((B ^ (i : ℕ) : ℝ) : ℂ) - r‖ :=
-      Finset.prod_le_prod₀ (fun _ _ => norm_nonneg _) fun i _ => by
-        have hsq : ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖ ^ 2 ≤ ‖((B ^ (i : ℕ) : ℝ) : ℂ) - r‖ ^ 2 := by
-          rw [← Complex.normSq_eq_norm_sq, ← Complex.normSq_eq_norm_sq,
-            Complex.normSq_apply, Complex.normSq_apply]
-          simp only [Complex.add_re, Complex.ofReal_re, Complex.add_im, Complex.ofReal_im,
-            zero_add, Complex.sub_re, Complex.sub_im, zero_sub]
-          nlinarith [pow_pos hB_pos (i : ℕ)]
-        have hsqrt := Real.sqrt_le_sqrt hsq
-        rwa [Real.sqrt_sq (norm_nonneg _), Real.sqrt_sq (norm_nonneg _)] at hsqrt
-    linarith [Finset.prod_nonneg (s := S) fun i _ => norm_nonneg (((B ^ (i : ℕ) : ℝ) : ℂ) + r)]
+  · refine ⟨∅, by simp, fun S _ => le_trans
+      (mul_le_of_le_one_left (Finset.prod_nonneg fun _ _ => norm_nonneg _) (by norm_num))
+      (Finset.prod_le_prod₀ (fun _ _ => norm_nonneg _) fun i _ =>
+        (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp <| by
+          rw [← Complex.normSq_eq_norm_sq, ← Complex.normSq_eq_norm_sq]
+          simp only [Complex.normSq_apply, Complex.add_re, Complex.ofReal_re, Complex.add_im,
+            Complex.ofReal_im, zero_add, Complex.sub_re, Complex.sub_im, zero_sub]
+          nlinarith [pow_pos hB_pos (i : ℕ)])⟩
   · push Not at hre
     let bad : Finset (Fin k) := univ.filter fun i : Fin k =>
       r.re / R ≤ B ^ (i : ℕ) ∧ B ^ (i : ℕ) < R * r.re
     refine ⟨bad, Finset.card_le_one.mpr fun a ha b hb => ?_, fun S hdisj => ?_⟩
-    · by_contra hne
-      have hstep {u v : Fin k} (hu : u ∈ bad) (hv : v ∈ bad) (hlt : u < v) : False := by
-        have hu' := (mem_filter.mp hu).2
-        have hv' := (mem_filter.mp hv).2
-        have hpow : B * B ^ (u : ℕ) ≤ B ^ (v : ℕ) := by
-          rw [← pow_succ']
-          exact pow_le_pow_right₀ (by linarith) hlt
-        have hRB : B * (r.re / R) = R * r.re := by simp only [B]; field_simp
-        nlinarith [mul_le_mul_of_nonneg_left hu'.1 hB_pos.le]
-      rcases lt_or_gt_of_ne hne with h | h
-      · exact hstep ha hb h
-      · exact hstep hb ha h
-    · let x : Fin k → ℝ := fun i =>
-        if B ^ (i : ℕ) < r.re / R then B ^ (i : ℕ) / r.re else r.re / B ^ (i : ℕ)
-      let y : Fin k → ℝ := fun i => 2 * x i
-      have hS_out (i : Fin k) (hi : i ∈ S) : B ^ (i : ℕ) < r.re / R ∨ R * r.re ≤ B ^ (i : ℕ) := by
-        by_contra hnot
-        push Not at hnot
-        exact Finset.disjoint_left.mp hdisj hi (mem_filter.mpr ⟨mem_univ i, hnot.1, hnot.2⟩)
-      have hx_le (i : Fin k) (hi : i ∈ S) : 0 ≤ x i ∧ x i ≤ 1 / R := by
-        rcases hS_out i hi with hlt | hge
-        · simp only [x, hlt, ↓reduceIte]
-          exact ⟨by positivity, (div_le_div_iff₀ hre hR_pos).mpr
-            (by linarith [(lt_div_iff₀ hR_pos).mp hlt])⟩
-        · have hnot : ¬ B ^ (i : ℕ) < r.re / R := by
-            have : r.re / R ≤ R * r.re := by
-              rw [div_le_iff₀ hR_pos]
-              nlinarith
-            linarith
-          simp only [x, hnot, ↓reduceIte]
-          exact ⟨by positivity, (div_le_div_iff₀ (pow_pos hB_pos _) hR_pos).mpr (by linarith)⟩
-      have hy_bounds (i : Fin k) (hi : i ∈ S) : 0 ≤ y i ∧ y i ≤ 1 := by
-        obtain ⟨h0, h1⟩ := hx_le i hi
-        exact ⟨by linarith, by
-          calc 2 * x i ≤ 2 * (1 / R) := by linarith
-            _ = 2 / R := by ring
-            _ ≤ 1 := (div_le_one hR_pos).mpr (by linarith)⟩
-      have hfac (i : Fin k) (hi : i ∈ S) :
-          (1 - y i) * ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖ ≤ ‖((B ^ (i : ℕ) : ℝ) : ℂ) - r‖ := by
-        refine one_sub_two_mul_le_norm_sub_div_add (pow_pos hB_pos _) hre (hx_le i hi).1
-          (hy_bounds i hi).2 ?_
-        rcases hS_out i hi with hlt | hge
-        · left
-          simp only [x, hlt, ↓reduceIte, div_mul_cancel₀ _ hre.ne', le_rfl]
-        · right
-          have hnot : ¬ B ^ (i : ℕ) < r.re / R := by
-            have : r.re / R ≤ R * r.re := (div_le_iff₀ hR_pos).mpr (by nlinarith)
-            linarith
-          simp only [x, hnot, ↓reduceIte, div_mul_cancel₀ _ (pow_ne_zero _ hB_pos.ne'), le_rfl]
-      have htail (T : Finset (Fin k)) (g : Fin k → ℕ) (hsub : T.image g ⊆ range k)
-          (hinj : ∀ a ∈ T, ∀ b ∈ T, g a = g b → a = b)
-          (hle : ∀ i ∈ T, x i ≤ (1 / R) * (1 / B) ^ (g i)) :
-          ∑ i ∈ T, x i ≤ (1 / R) * (B / (B - 1)) := by
-        calc ∑ i ∈ T, x i ≤ ∑ i ∈ T, (1 / R) * (1 / B) ^ (g i) := Finset.sum_le_sum hle
-          _ = (1 / R) * ∑ j ∈ T.image g, (1 / B) ^ j := by
-              rw [← Finset.mul_sum, Finset.sum_image fun a ha b hb h => hinj a ha b hb h]
-          _ ≤ (1 / R) * ∑ j ∈ range k, (1 / B) ^ j :=
-              mul_le_mul_of_nonneg_left
-                (Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity)
-                (by positivity)
-          _ ≤ (1 / R) * (B / (B - 1)) :=
-              mul_le_mul_of_nonneg_left (sum_inv_pow_le (by linarith) k) (by positivity)
-      have hsum_y : ∑ i ∈ S, y i ≤ 1 / 4 := by
-        rw [show ∑ i ∈ S, y i = 2 * ∑ i ∈ S, x i by simp only [y, Finset.mul_sum],
+    · have hstep {u v : Fin k} (hu : u ∈ bad) (hv : v ∈ bad) (hlt : u < v) : False := by
+        have hpow : B * B ^ (u : ℕ) ≤ B ^ (v : ℕ) :=
+          pow_succ' B (u : ℕ) ▸ pow_le_pow_right₀ (by linarith) hlt
+        nlinarith [mul_le_mul_of_nonneg_left (mem_filter.mp hu).2.1 hB_pos.le,
+          (mem_filter.mp hv).2.2, mul_div_cancel₀ r.re hR_pos.ne', show B = R ^ 2 from rfl]
+      exact by_contra fun hne => (lt_or_gt_of_ne hne).elim (hstep ha hb) (hstep hb ha)
+    · let x : Fin k → ℝ := fun i => min (B ^ (i : ℕ) / r.re) (r.re / B ^ (i : ℕ))
+      have hx_nn (i : Fin k) : 0 ≤ x i := le_min (by positivity) (by positivity)
+      have hsub_sum (T : Finset (Fin k)) (I : Finset ℕ) (f : ℕ → ℝ) (hf : ∀ j, 0 ≤ f j)
+          (hTI : ∀ i ∈ T, (i : ℕ) ∈ I) : ∑ i ∈ T, f i ≤ ∑ j ∈ I, f j := by
+        rw [← Finset.sum_image (f := f) (g := Fin.val) fun _ _ _ _ h => Fin.ext h]
+        exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.image_subset_iff.mpr hTI)
+          fun j _ _ => hf j
+      have hsum_y : ∑ i ∈ S, (2 * x i) ≤ 1 / 4 := by
+        rw [← Finset.mul_sum,
           ← Finset.sum_filter_add_sum_filter_not S (fun i : Fin k => B ^ (i : ℕ) < r.re / R) x]
         set S₁ := S.filter (fun i : Fin k => B ^ (i : ℕ) < r.re / R)
         set S₂ := S.filter (fun i : Fin k => ¬ B ^ (i : ℕ) < r.re / R)
         have hS₁ : ∑ i ∈ S₁, x i ≤ (1 / R) * (B / (B - 1)) := by
           rcases S₁.eq_empty_or_nonempty with h | hne
-          · rw [h, Finset.sum_empty]
-            exact mul_nonneg (by positivity) (div_nonneg hB_pos.le (by linarith))
+          · exact (h ▸ Finset.sum_empty : ∑ i ∈ S₁, x i = 0).trans_le (by positivity)
           · set m := S₁.max' hne
-            have hm_lt : B ^ (m : ℕ) < r.re / R := (mem_filter.mp (S₁.max'_mem hne)).2
-            refine htail S₁ (fun i => (m : ℕ) - (i : ℕ))
-              (fun j hj => by obtain ⟨i, _, rfl⟩ := mem_image.mp hj; exact mem_range.mpr (by omega))
-              (fun a ha b hb h => Fin.ext (by
-                have := S₁.le_max' a ha; have := S₁.le_max' b hb; omega))
-              fun i hi => ?_
-            have hi' : B ^ (i : ℕ) < r.re / R := (mem_filter.mp hi).2
-            have him : (i : ℕ) ≤ (m : ℕ) := S₁.le_max' i hi
-            have hpow : B ^ (i : ℕ) = B ^ (m : ℕ) * (1 / B) ^ ((m : ℕ) - (i : ℕ)) := by
-              rw [one_div, inv_pow, eq_mul_inv_iff_mul_eq₀ (pow_ne_zero _ hB_pos.ne'),
-                ← pow_add, Nat.add_sub_cancel' him]
-            simp only [x, hi', ↓reduceIte]
-            rw [hpow, mul_div_right_comm]
-            have hbm : B ^ (m : ℕ) / r.re ≤ 1 / R :=
-              (div_le_div_iff₀ hre hR_pos).mpr (by linarith [(lt_div_iff₀ hR_pos).mp hm_lt])
-            exact mul_le_mul_of_nonneg_right hbm (by positivity)
+            have hm_le : B ^ (m : ℕ) / r.re ≤ 1 / R := (div_le_div_iff₀ hre hR_pos).mpr
+              (by linarith [(lt_div_iff₀ hR_pos).mp (mem_filter.mp (S₁.max'_mem hne)).2])
+            calc ∑ i ∈ S₁, x i
+                ≤ (∑ i ∈ S₁, B ^ (i : ℕ)) / r.re :=
+                  (Finset.sum_le_sum fun _ _ => min_le_left _ _).trans_eq (Finset.sum_div ..).symm
+              _ ≤ (∑ j ∈ range ((m : ℕ) + 1), B ^ j) / r.re := div_le_div_of_nonneg_right
+                  (hsub_sum S₁ _ _ (fun _ => by positivity) fun i hi =>
+                    mem_range.mpr (Nat.lt_succ_of_le (S₁.le_max' i hi))) hre.le
+              _ ≤ (B ^ (m : ℕ) * B / (B - 1)) / r.re := div_le_div_of_nonneg_right
+                  (by rw [geom_sum_eq (by linarith : B ≠ 1), pow_succ]
+                      exact div_le_div_of_nonneg_right (by linarith) hBm1.le) hre.le
+              _ = (B ^ (m : ℕ) / r.re) * (B / (B - 1)) := by ring
+              _ ≤ (1 / R) * (B / (B - 1)) := mul_le_mul_of_nonneg_right hm_le (by positivity)
         have hS₂ : ∑ i ∈ S₂, x i ≤ (1 / R) * (B / (B - 1)) := by
           rcases S₂.eq_empty_or_nonempty with h | hne
-          · rw [h, Finset.sum_empty]
-            exact mul_nonneg (by positivity) (div_nonneg hB_pos.le (by linarith))
+          · exact (h ▸ Finset.sum_empty : ∑ i ∈ S₂, x i = 0).trans_le (by positivity)
           · set m := S₂.min' hne
-            have hm_ge : R * r.re ≤ B ^ (m : ℕ) :=
-              (hS_out m (mem_filter.mp (S₂.min'_mem hne)).1).resolve_left
-                (mem_filter.mp (S₂.min'_mem hne)).2
-            refine htail S₂ (fun i => (i : ℕ) - (m : ℕ))
-              (fun j hj => by obtain ⟨i, _, rfl⟩ := mem_image.mp hj; exact mem_range.mpr (by omega))
-              (fun a ha b hb h => Fin.ext (by
-                have := S₂.min'_le a ha; have := S₂.min'_le b hb; omega))
-              fun i hi => ?_
-            have hi' : ¬ B ^ (i : ℕ) < r.re / R := (mem_filter.mp hi).2
-            have hmi : (m : ℕ) ≤ (i : ℕ) := S₂.min'_le i hi
-            have hpow : B ^ (i : ℕ) = B ^ (m : ℕ) * B ^ ((i : ℕ) - (m : ℕ)) := by
-              rw [← pow_add, Nat.add_sub_cancel' hmi]
-            simp only [x, hi', ↓reduceIte]
-            rw [hpow, div_mul_eq_div_div, div_eq_mul_inv (r.re / B ^ (m : ℕ)),
-              ← one_div, ← one_div_pow]
-            have hbm : r.re / B ^ (m : ℕ) ≤ 1 / R :=
+            have hm_ge : R * r.re ≤ B ^ (m : ℕ) := by_contra fun hlt =>
+              Finset.disjoint_left.mp hdisj (mem_filter.mp (S₂.min'_mem hne)).1
+                (mem_filter.mpr ⟨mem_univ m, not_lt.mp (mem_filter.mp (S₂.min'_mem hne)).2,
+                  not_le.mp hlt⟩)
+            have hm_le : r.re / B ^ (m : ℕ) ≤ 1 / R :=
               (div_le_div_iff₀ (pow_pos hB_pos _) hR_pos).mpr (by linarith)
-            exact mul_le_mul_of_nonneg_right hbm (by positivity)
-        have h4R : 4 * (1 / R) * (B / (B - 1)) ≤ 1 / 4 := by
-          have h1 : 4 * (1 / R) * (B / (B - 1)) = 4 * R / (R ^ 2 - 1) := by
-            simp only [B]
-            field_simp [hR_pos.ne', (by nlinarith : R ^ 2 - 1 ≠ 0)]
-          rw [h1, div_le_div_iff₀ (by nlinarith) (by norm_num)]
-          nlinarith
+            calc ∑ i ∈ S₂, x i
+                ≤ r.re * ∑ i ∈ S₂, (1 / B) ^ (i : ℕ) :=
+                  (Finset.sum_le_sum fun _ _ =>
+                    (min_le_right _ _).trans_eq (by rw [one_div_pow, mul_one_div])).trans_eq
+                    (Finset.mul_sum ..).symm
+              _ ≤ r.re * ∑ j ∈ Finset.Ico (m : ℕ) k, (1 / B) ^ j := mul_le_mul_of_nonneg_left
+                  (hsub_sum S₂ _ _ (fun _ => by positivity) fun i hi =>
+                    Finset.mem_Ico.mpr ⟨S₂.min'_le i hi, i.isLt⟩) hre.le
+              _ ≤ r.re * ((1 / B) ^ (m : ℕ) / (1 - 1 / B)) := mul_le_mul_of_nonneg_left
+                  (geom_sum_Ico_le_of_lt_one (by positivity)
+                    ((div_lt_one hB_pos).mpr (by linarith))) hre.le
+              _ = (r.re / B ^ (m : ℕ)) * (B / (B - 1)) := by
+                  rw [one_div_pow]
+                  field_simp [hB_pos.ne', hBm1.ne']
+              _ ≤ (1 / R) * (B / (B - 1)) := mul_le_mul_of_nonneg_right hm_le (by positivity)
+        have hRB_le : (1 / R) * (B / (B - 1)) ≤ 1 / 16 := by
+          rw [div_mul_div_comm, one_mul, div_le_div_iff₀ (mul_pos hR_pos hBm1) (by norm_num)]
+          nlinarith [show B = R ^ 2 from rfl]
         linarith
-      have hber := MvPolynomial.one_sub_sum_le_prod_one_sub (R := ℝ) S y
-        (fun i hi => (hy_bounds i hi).1) (fun i hi => (hy_bounds i hi).2)
+      have hy_le (i : Fin k) (hi : i ∈ S) : 2 * x i ≤ 1 :=
+        ((Finset.single_le_sum (fun j _ => mul_nonneg (by norm_num) (hx_nn j)) hi).trans
+          hsum_y).trans (by norm_num)
+      have hber := MvPolynomial.one_sub_sum_le_prod_one_sub (R := ℝ) S (fun i => 2 * x i)
+        (fun i _ => by linarith [hx_nn i]) hy_le
       calc (3 / 4 : ℝ) * ∏ i ∈ S, ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖
-          ≤ (∏ i ∈ S, (1 - y i)) * ∏ i ∈ S, ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖ :=
+          ≤ (∏ i ∈ S, (1 - 2 * x i)) * ∏ i ∈ S, ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖ :=
             mul_le_mul_of_nonneg_right (by linarith) (Finset.prod_nonneg fun _ _ => norm_nonneg _)
-        _ = ∏ i ∈ S, ((1 - y i) * ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖) := Finset.prod_mul_distrib.symm
+        _ = ∏ i ∈ S, ((1 - 2 * x i) * ‖((B ^ (i : ℕ) : ℝ) : ℂ) + r‖) :=
+            Finset.prod_mul_distrib.symm
         _ ≤ ∏ i ∈ S, ‖((B ^ (i : ℕ) : ℝ) : ℂ) - r‖ :=
-            Finset.prod_le_prod₀ (fun i hi => mul_nonneg (by linarith [(hy_bounds i hi).2])
-              (norm_nonneg _)) hfac
+            Finset.prod_le_prod₀ (fun i hi => mul_nonneg (by linarith [hy_le i hi]) (norm_nonneg _))
+              fun i hi => one_sub_two_mul_le_norm_sub_div_add (pow_pos hB_pos _) hre (hx_nn i)
+                (hy_le i hi) <| (le_total (B ^ (i : ℕ) / r.re) (r.re / B ^ (i : ℕ))).imp
+                  (fun h => by simp only [x, min_eq_left h, div_mul_cancel₀ _ hre.ne', le_rfl])
+                  (fun h => by
+                    simp only [x, min_eq_right h, div_mul_cancel₀ _ (pow_ne_zero _ hB_pos.ne'),
+                      le_rfl])
 
-/-- **Root-exclusion geometric product lower bound for a real polynomial**: for any nonzero
-`F : ℝ[X]` and `17 ≤ R`, there exists `S : Finset (Fin k)` of size at least `k - F.natDegree` on
-which `(3 / 4) ^ F.natDegree * ∏ i ∈ S, |F.eval (-(R ^ 2) ^ i)| ≤ ∏ i ∈ S, |F.eval ((R ^ 2) ^ i)|`.
--/
+/-- **Root-exclusion geometric product lower bound for a real polynomial**: for any `F : ℝ[X]` and
+`17 ≤ R`, there exists `S : Finset (Fin k)` of size at least `k - F.natDegree` on which
+`(3 / 4) ^ F.natDegree * ∏ i ∈ S, |F.eval (-(R ^ 2) ^ i)| ≤ ∏ i ∈ S, |F.eval ((R ^ 2) ^ i)|`. -/
 private theorem exists_subset_three_fourths_pow_mul_prod_eval_le {k : ℕ} {R : ℝ} (hR : 17 ≤ R)
     {F : ℝ[X]} :
     ∃ S : Finset (Fin k), k - F.natDegree ≤ #S ∧

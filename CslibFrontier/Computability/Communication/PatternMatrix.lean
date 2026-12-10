@@ -117,8 +117,9 @@ Paturi–Simon theorem (`PaturiSimon.lean`) lifts to sign-rank and unbounded-err
 
 * `Cslib.Communication.abs_sum_mul_patternMatrix_le`,
   `Cslib.Communication.abs_sum_rect_patternMatrix_le_of_pure_high_degree`,
-  `Cslib.Communication.exists_discrepancy_patternFun_le_of_signed_dual`: exact bilinear spectral
-  bound, rectangle bound for pure-high-degree duals, and discrepancy lifting from signed duals.
+  `Cslib.Communication.exists_discrepancy_patternFun_le_of_signed_dual`,
+  `Cslib.Communication.exists_discrepancy_patternFun_le_of_not_isPTF`: exact bilinear spectral
+  bound, rectangle bound for pure-high-degree duals, and PTF discrepancy lifting.
 * `Cslib.Communication.l2_opNorm_patternMatrix_eq`: exact Euclidean operator norm of
   `patternMatrix n k φ` [Sherstov, Theorem 4.3][Sherstov2011PatternMatrix].
 * `Cslib.Communication.Protocol.generalized_discrepancy_bound`,
@@ -1117,25 +1118,17 @@ private theorem exists_signed_ptf_dual_of_not_isPTF {N d : ℕ} {f : (Fin N → 
       (∑ z, |ψ z| = 1) ∧
       (∀ z, 0 ≤ signVal (f z) * ψ z) := by
   obtain ⟨w, hw⟩ := Cslib.BooleanAnalysis.exists_hasSignDual_of_not_isPTF hnot
-  obtain ⟨hdeg, hw_sign, hw_pos⟩ := Cslib.BooleanAnalysis.hasSignDual_iff.1 hw
   set Z := ∑ z, |w z|
-  have hZ_eq : Z = ∑ z, signVal (f z) * w z :=
-    Finset.sum_congr rfl fun z _ => (signVal_mul_eq_abs hw_sign z).symm
-  have hZ_pos : 0 < Z := hZ_eq ▸ hw_pos
-  refine ⟨fun z => w z / Z, fun S hS => ?_, ?_, fun z => ?_⟩
-  · have hzero : fourierCoeff w S = 0 := Cslib.BooleanAnalysis.hasPureHighDegree_iff.1 hdeg S hS
-    rw [fourierCoeff, Fintype.expect_eq_sum_div_card] at hzero ⊢
-    have hsum : ∑ z, w z / Z * chi ℝ S z = (∑ z, w z * chi ℝ S z) / Z := by
-      rw [Finset.sum_div]
-      exact Finset.sum_congr rfl fun z _ => by ring
-    have hc : (Fintype.card (Fin N → Bool) : ℝ) ≠ 0 := by positivity
-    rw [hsum, (div_eq_zero_iff.mp hzero).resolve_right hc, zero_div, zero_div]
-  · have hsum : ∑ z, |w z / Z| = Z / Z := by
-      rw [Finset.sum_div]
-      exact Finset.sum_congr rfl fun z _ => by rw [abs_div, abs_of_pos hZ_pos]
-    rw [hsum, div_self hZ_pos.ne']
-  · rw [← mul_div_assoc]
-    exact div_nonneg (hw_sign z) hZ_pos.le
+  have hZ_pos : 0 < Z := by
+    dsimp only [Z]
+    rw [hw.sum_abs_eq]
+    exact hw.sum_pos
+  refine ⟨fun z => Z⁻¹ * w z,
+    Cslib.BooleanAnalysis.hasPureHighDegree_iff.1 (hw.pureHighDegree.smul Z⁻¹), ?_, fun z => ?_⟩
+  · simp_rw [abs_mul, abs_of_pos (inv_pos.mpr hZ_pos), ← Finset.mul_sum]
+    exact inv_mul_cancel₀ hZ_pos.ne'
+  · rw [← mul_left_comm]
+    exact mul_nonneg (inv_nonneg.mpr hZ_pos.le) (hw.nonneg z)
 
 /-- **Exponential pattern-matrix discrepancy bound from threshold degree**
 [Sherstov2011PatternMatrix]: if `¬ IsPTF d f`, then there exists a distribution `ν` on the
