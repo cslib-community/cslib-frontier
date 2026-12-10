@@ -8713,6 +8713,7 @@ public import CslibFrontier.Algorithms.Lean.Arborescence.Table
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingEntries
 public import CslibFrontier.MachineLearning.PACLearning.Compression.MistakeBound
 public import CslibFrontier.Computability.Complexity.Classes.PostBQP
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
 public import CslibFrontier.Foundations.Data.List.Splits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Append
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT

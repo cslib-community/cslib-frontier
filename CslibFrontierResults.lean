@@ -35,6 +35,7 @@ import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
 import CslibFrontierResults.Entries.QueryDegreeSeparation
 import CslibFrontierResults.Entries.PermanentXorGadget
+import CslibFrontierResults.Entries.SemanticResXor
 import CslibFrontierResults.Entries.AbiteboulVianuUnordered
 import CslibFrontierResults.Entries.ODonnellCorrelationImmunity
 import CslibFrontierResults.Entries.LinearRecurringSequences
