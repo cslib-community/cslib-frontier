@@ -16,8 +16,7 @@ register_result "hornsat-logspace-p-complete" where
   title := "HornSAT and DualHornSAT are P-complete under logspace reductions"
   topic := "structural complexity"
   sources := [
-    { paper := Papadimitriou94, theorem := unverified, locator := unverified },
-    { paper := Goldschlager1977, theorem := unverified, locator := unverified }
+    { paper := Papadimitriou94, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Complexity.HornSAT.logSpaceComplete,
@@ -32,7 +31,8 @@ register_result "hornsat-logspace-p-complete" where
   ]
   scope := "Unconditional logspace many-one P-completeness of HornSAT and DualHornSAT over binary \
     CNF encodings (encCNF) via direct streaming logspace reduction mcvToHornCNF from \
-    MonotoneCircuitValueᶜ and a 14-state zero-workspace polarity-flipping transducer for CNF.flip."
+    MonotoneCircuitValueᶜ (using MonotoneCircuitValue.logSpaceHard) and a 14-state zero-workspace \
+    polarity-flipping transducer for CNF.flip."
   review := .recorded
-  reviewNote := "Primary printed pages of Papadimitriou94 (Chapter 8) and Goldschlager1977 were \
-    not opened locally; exact theorem/page locators remain unverified before raising review status."
+  reviewNote := "Primary printed pages of Papadimitriou94 (Chapter 8) were not opened locally; \
+    exact theorem/page locators remain unverified before raising review status."

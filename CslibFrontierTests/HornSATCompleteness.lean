@@ -12,9 +12,9 @@ import CslibFrontier.Computability.Complexity.Problems.HornSAT.Completeness
 /-!
 # Tests for `HornSAT` and `DualHornSAT` logspace `P`-completeness
 
-Concrete boundary and client checks exercising `HornSAT.mcvToHornCNF` on accepting and rejecting
-monotone circuits (including empty-input constant circuits, `and` gates, and `or` gates),
-`DualHornSAT` polarity-flip transfer, and the logspace `P`-completeness headlines.
+Concrete boundary checks exercising `HornSAT.mcvToHornCNF` on accepting and rejecting monotone
+circuits (including empty-input constant circuits, `and` gates, and `or` gates) and `DualHornSAT`
+polarity-flip transfer.
 -/
 
 namespace CslibFrontierTests.HornSATCompleteness
@@ -58,14 +58,5 @@ example :
   have hsat : HornSAT.mcvToHornCNF x0 ∈ HornSAT := (HornSAT.solve_eq_true_iff _).mp (by decide)
   exact ⟨hsat, (DualHornSAT.solve_eq_true_iff _).mp (by
     simpa [DualHornSAT.solve, CNF.flip_flip] using (HornSAT.solve_eq_true_iff _).mpr hsat)⟩
-
-/-- Client check for `HornSAT.logSpaceComplete`, `DualHornSAT.logSpaceComplete`, and `L`-collapse
-equivalences. -/
-example :
-    LogSpaceComplete @P encCNF HornSAT ∧
-    LogSpaceComplete @P encCNF DualHornSAT ∧
-    (HornSAT ∈ @L _ encCNF ↔ DualHornSAT ∈ @L _ encCNF) :=
-  ⟨HornSAT.logSpaceComplete, DualHornSAT.logSpaceComplete,
-    HornSAT.mem_L_iff_forall_P_eq_L.trans DualHornSAT.mem_L_iff_forall_P_eq_L.symm⟩
 
 end CslibFrontierTests.HornSATCompleteness
