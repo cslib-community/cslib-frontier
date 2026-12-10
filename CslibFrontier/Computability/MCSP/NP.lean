@@ -325,8 +325,11 @@ theorem exists_verifier_append {x : Instance} (hx : x ∈ MCSP) :
     rw [Circuit.computes_single_iff.1 hc y, tableValue_ofFn, beq_self_eq_true]
 
 /-- `MCSP.verifier` verifies MCSP, with certificates of length `certPolynomial`. -/
-theorem isVerifier : IsVerifier encInstance certPolynomial verifier MCSP := by
-  refine IsVerifier.of_padding (fun x w _ hw => mem_of_verifier_eq_true hw) fun x hx => ?_
+theorem isVerifier : ∀ a, a ∈ MCSP ↔
+    ∃ w : List Bool, w.length = certPolynomial.eval (encInstance a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
+    fun x hx => ?_
   obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
   exact ⟨u, hu ▸ certLength_le x, fun k => hV _⟩
 

@@ -98,7 +98,8 @@ encoded length `n`: a path on `k` vertices extends to an ordering of the declare
 first `k` entries of such an ordering form a path when there are `k` of them and consecutive ones
 are adjacent. -/
 theorem isVerifier :
-    IsVerifier encLongPath (Polynomial.X ^ 2) verifier LongPath := by
+    ∀ a, a ∈ LongPath ↔ ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encLongPath a).length ∧
+      verifier (a, w) = true := by
   have h := Graph.isVerifier_verifyOrdering (enc := encLongPath)
     (V := fun x : LongPathInstance => x.graph.vertices)
     (check := fun x p =>

@@ -13,6 +13,8 @@ import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.LastBlockMask
+import CslibFrontier.Crypto.Negligible.Dyadic
 
 /-!
 # Ordinary-Import Client Tests for Computational CBC-MAC and Length-Prepended CBC-MAC
@@ -68,6 +70,21 @@ example :
     cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true, false]) =
       cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true, false]) :=
   cbcMacFamily_append_congr xnorFamily (by decide) (by decide) (by decide)
+
+-- Only the final block is masked. Extra mask bits are ignored.
+example : PRF.xorLastBlockWord 2 [true, false, true] [true, true, false, true] =
+    [true, true, true, true] := by decide
+
+-- The same-cap construction is secure on nonempty aligned CBC-MAC inputs.
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
+        (nonemptyBlockWordValid id (fun _ => 2)) PRF.xorLastBlockWord (cbcMacFamily F) A n))
+      (fun A n => ProbComp.eval
+        (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 2)) id A n))
+      (IsOraclePPT (Operation := Unit) encBool) :=
+  (hF.prefixFreePRF_cbcMac (.const 2)).xorLastBlockWord_indistinguishable
+    .id' (.const 2) .id' negligible_inv_two_pow
 
 -- Empty-message (`0`-block) and 1-block evaluations of `prependLengthWord` and
 -- `lengthPrependedCbcMacFamily` at `n = 2`: `[]` prepends `0^2 = [false, false]`, while a 1-block

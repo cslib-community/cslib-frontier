@@ -5424,8 +5424,8 @@ register_result "unique-games-perfect-completeness" where
     under Graph.encoding (encPi (encFinEnum (Fin L))), the encoding of UniqueGamesConjecture. \
     For 0 < L, label propagation over List.finRange L is certified by reading the final \
     table directly without constructing ℕ → Fin L closures at runtime. For L = 0, Fin 0 is \
-    empty so every unique game vacuously has unsatVal = 0 and GapUniqueGames (Fin 0) 1 s \
-    has no no-instances, while no graph is satisfiable. This fixes L rather than taking it \
+    empty so every graph has unsatVal = 1 (satisfaction value 0), GapUniqueGames (Fin 0) 1 s \
+    has no yes-instances, and no graph is satisfiable. This fixes L rather than taking it \
     as part of the input."
 
 register_result "gap-two-csp-boolean-promise-p" where
@@ -13067,7 +13067,7 @@ register_result "azuma-hoeffding-seq-process" where
     c k : ℝ), the library's one-step centered Hoeffding bound supplies Azuma's conditional [G] \
     factor with parameter c k / 2, and nonpositive supermartingale drift yields the s ≥ 0 moment \
     bound (with submartingale and martingale fixed-time tails derived from it). Covers all ε ≥ 0 \
-    (including ∑ k < n, c k ^ 2 = 0, where division by zero in ℝ gives exp 0 = 1); general \
+    with positive total squared step width 0 < ∑ k ∈ Finset.range n, c k ^ 2; general \
     measure-theoretic filtrations and predictable random step widths without a deterministic \
     envelope c k are not covered. Source check: outside-fleet agent scan check \
     (reviewer-codex-edemaine) of Azuma (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF \

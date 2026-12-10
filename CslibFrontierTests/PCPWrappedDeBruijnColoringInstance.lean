@@ -193,4 +193,42 @@ private theorem compiled_affine_vanishing_iff_constant_predicate (accept : Bool)
   · intro haccept
     exact ⟨fun _ => 0, fun _ => ⟨by simp, haccept⟩⟩
 
+-- The two-layer, one-bit graph with a single nonzero color admits a witness below degree four.
+private theorem compiled_affine_nonzero_color_witness :
+    let clockTail := [true]
+    let _ : Fact (Irreducible (polyOfBits (clockTail ++ [true]))) := ⟨clockIrreducible⟩
+    let g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ := 1
+    let alphabet := [[true]]
+    let input := wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet
+      (fun _ _ _ => true) 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      clockTail 0 (orderOf g) alphabet (fun _ _ _ => true) 8 9⟩
+    let terms := BinaryField.polynomialOfTerms (BinaryField.modulusBasis input.modulusTail)
+      input.terms
+    ∃ witness : (AdjoinRoot q)[X], witness.degree < 4 ∧ ∀ word ∈ input.roots,
+      let point := AdjoinRoot.mk q (polyOfBits word)
+      let labels := input.slots.map fun slot =>
+        witness.eval (AdjoinRoot.mk q (polyOfBits (slot.address input.modulusTail word)))
+      MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0) terms = 0 := by
+  intro clockTail clockIrred g alphabet input q hq terms
+  have horder : orderOf g = 1 := orderOf_one
+  have hclock : orderOf g + 1 = 2 ^ clockTail.length := by
+    rw [horder]
+    decide
+  have hinj : Function.Injective (fun j : Fin alphabet.length =>
+      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) (alphabet.getD j [])) :=
+    fun a b _ => @Subsingleton.elim (Fin 1) _ a b
+  have h := exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff g clockRoot_eq_one.symm
+    hclock (k := 0) alphabet (fun _ _ _ => true) 8 9 hinj
+  obtain ⟨witness, hdegree, hvanishes⟩ := h.mpr ⟨fun _ => 0, fun _ => rfl⟩
+  refine ⟨witness, ?_, hvanishes⟩
+  have hcard : Fintype.card (WrappedDeBruijnVertex 0 (orderOf g)) = 4 := by
+    rw [horder]
+    simp only [WrappedDeBruijnVertex, Fintype.card_prod, Fintype.card_fun,
+      Fintype.card_fin, ZMod.card]
+    decide
+  rw [hcard] at hdegree
+  exact hdegree
+
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

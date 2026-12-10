@@ -117,6 +117,10 @@ theorem boundedMean_concentrates {X : Type*} (D : PMF X) (f : X → ℝ) {a b : 
           obtain ⟨hlo, hhi⟩ := hf x hx
           rw [hsnoc]
           exact ⟨by linarith, by linarith⟩⟩)
+    (by
+      have hbound : 0 < bound := lt_of_lt_of_le zero_lt_one (le_max_right _ _)
+      simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+      exact mul_pos hm (sq_pos_of_pos hbound))
     (mul_nonneg hm.le hδ)
   have hsub : {S : Fin m → X | δ < |empiricalMean f S - distExpectation D f|} ⊆
       {S : Fin m → X | (m : ℝ) * δ ≤ |Xproc m S - Xproc 0 Fin.elim0|} := by
