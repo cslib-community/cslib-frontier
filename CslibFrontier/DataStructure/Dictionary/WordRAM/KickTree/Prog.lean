@@ -386,9 +386,14 @@ structure KickQueryInput where
   /-- Target quotient `q`. -/
   q : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 15-word encoding of `KickQueryInput`. -/
 word_enc_structure encKickQueryInput : KickQueryInput where
   rp : encKickRuntimeParams, base : wordWords, slot : wordWords, q : wordWords
+
+end
 
 instance : WordEncoding KickQueryInput := ⟨15, encKickQueryInput⟩
 
@@ -512,9 +517,14 @@ structure KickMetaReadInput where
   /-- Metadata index `idx < rp.metaLen`. -/
   idx : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 14-word encoding of `KickMetaReadInput`. -/
 word_enc_structure encKickMetaReadInput : KickMetaReadInput where
   rp : encKickRuntimeParams, base : wordWords, idx : wordWords
+
+end
 
 instance : WordEncoding KickMetaReadInput := ⟨14, encKickMetaReadInput⟩
 
@@ -576,9 +586,14 @@ structure KickMetaWriteInput where
   /-- Metadata entry value `val < 2 ^ rp.metaBits`. -/
   val : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 15-word encoding of `KickMetaWriteInput`. -/
 word_enc_structure encKickMetaWriteInput : KickMetaWriteInput where
   rp : encKickRuntimeParams, base : wordWords, idx : wordWords, val : wordWords
+
+end
 
 instance : WordEncoding KickMetaWriteInput := ⟨15, encKickMetaWriteInput⟩
 
@@ -654,9 +669,14 @@ structure KickStepEnv where
   /-- Base word address of the switching-path buffer `[pathBase, pathBase + fuel)`. -/
   pathBase : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 14-word encoding of `KickStepEnv`. -/
 word_enc_structure encKickStepEnv : KickStepEnv where
   rp : encKickRuntimeParams, base : wordWords, pathBase : wordWords
+
+end
 
 instance : WordEncoding KickStepEnv := ⟨14, encKickStepEnv⟩
 
@@ -1142,9 +1162,14 @@ structure KickClearInput where
   /-- Primary slot index `slot < rp.nMax` being vacated. -/
   slot : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 14-word encoding of `KickClearInput`. -/
 word_enc_structure encKickClearInput : KickClearInput where
   rp : encKickRuntimeParams, base : wordWords, slot : wordWords
+
+end
 
 instance : WordEncoding KickClearInput := ⟨14, encKickClearInput⟩
 
@@ -1249,9 +1274,14 @@ structure KickPopInput where
   /-- Last active index `lastSlot < rp.nMax` compacted into `slot`. -/
   lastSlot : ℕ
 
+section
+attribute [local irreducible] encKickRuntimeParams
+
 /-- Faithful 15-word encoding of `KickPopInput`. -/
 word_enc_structure encKickPopInput : KickPopInput where
   rp : encKickRuntimeParams, base : wordWords, slot : wordWords, lastSlot : wordWords
+
+end
 
 instance : WordEncoding KickPopInput := ⟨15, encKickPopInput⟩
 
@@ -1322,7 +1352,8 @@ theorem validHistory_popUnindexedSlotProg {w base slot lastSlot : ℕ} (p : Kick
   valid_prog [validHistory_readPackedProg hw hslot, validHistory_readPackedProg hw hlast,
     validHistory_readPackedProg hw hocc_l, validHistory_writePackedProg hw hq hslot,
     validHistory_writePackedProg hw hv hslot, validHistory_writePackedProg hw h1w hslot,
-    validHistory_writePackedProg hw h1w hocc_s] with [clientState_readPackedProg]
+    validHistory_writePackedProg hw h1w hocc_s] with [clientState_readPackedProg,
+    clientState_writePackedProg]
   exact validHistory_clearSlotProg p henv' hlast ‹_› ‹_›
 
 /-- Exact memory charge of `popUnindexedSlotProg` (`7` bit-packed reads + `8` bit-packed writes =
@@ -1391,7 +1422,7 @@ theorem popUnindexedSlotProg_spec (p : KickTreeParams) (hw : 0 < p.w)
       clientState_readPackedProg, clientResult_readPackedProg]
     dsimp only [mkKickRuntimeParams]
     iterate 4 rw [StateTransitionSpec.clientState_bind, clientState_writePackedProg]
-    rw [StateTransitionSpec.clientState_bind]
+    rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
     simp only [m4, quotAt, valAt, elevAt, occAt, hlast, hlO, ↓reduceIte]
     rfl
   obtain ⟨hQ, hV, hO, hE, hM, hOut⟩ := writeFourSlotFields_effects p hw s.mem hslot

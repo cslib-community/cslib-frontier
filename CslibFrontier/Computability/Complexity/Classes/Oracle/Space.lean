@@ -130,7 +130,8 @@ theorem PWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBi
 3.7][AroraBarak09]: the verifier runs within polynomial space, and its certificates are searched
 within polynomial space. -/
 theorem NPWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits) :
-    NPWithOracle A enc ⊆ PSPACE enc := fun _ ⟨_, _, hV, hL⟩ =>
+    NPWithOracle A enc ⊆ PSPACE enc := fun _ hL =>
+  let ⟨_, _, hV, hL⟩ := mem_NPWithOracle.1 hL
   let ⟨_, _, hS, h⟩ := hV.exists_computableInO hA
   mem_PSPACE_of_isVerifier h hS hL
 

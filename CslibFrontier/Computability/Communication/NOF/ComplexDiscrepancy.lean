@@ -564,6 +564,16 @@ private theorem sum_cons_bool_pair_eq {R : Type*} [CommRing R] {m : ℕ}
     ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
   exact sum_congr rfl fun y _ => hpt x y
 
+private theorem two_term_cs {a b c d U V : ℝ}
+    (hU : 0 ≤ U) (hV : 0 ≤ V)
+    (ha : a ^ 2 + c ^ 2 = 2 * U ^ 2) (hb : b ^ 2 + d ^ 2 = 2 * V ^ 2) :
+    a * b + c * d ≤ 2 * U * V := by
+  refine le_of_sq_le_sq ?_ (by positivity)
+  have hid : (a * b + c * d) ^ 2 + (a * d - c * b) ^ 2 = (a ^ 2 + c ^ 2) * (b ^ 2 + d ^ 2) := by
+    ring
+  rw [ha, hb] at hid
+  linarith [sq_nonneg (a * d - c * b), show 2 * U ^ 2 * (2 * V ^ 2) = (2 * U * V) ^ 2 by ring]
+
 /-- Explicit 2×2 Hadamard/phase-rotation bilinear bound for `k = 2` on `BitString m`. -/
 private theorem norm_sum_phaseProductTensor_two_le (m : ℕ) (θ : Fin m → ℝ)
     (hθ : ∀ t, |θ t| ≤ Real.pi) (u v : BitString m → ℂ) :
@@ -642,8 +652,8 @@ private theorem norm_sum_phaseProductTensor_two_le (m : ℕ) (θ : Fin m → ℝ
         simp only [Complex.add_re, Complex.one_re, Complex.mul_re, Complex.ofReal_re,
           Complex.ofReal_im, hre, him, zero_mul, sub_zero, Complex.add_im, Complex.one_im,
           Complex.mul_im, zero_add]
-        have hs2 : s * s = 1 := by rcases hs with rfl | rfl <;> norm_num
-        nlinarith [Real.sin_sq_add_cos_sq (φ / 2)]
+        rcases hs with rfl | rfl <;>
+          linear_combination (1 / 4 : ℝ) * Real.sin_sq_add_cos_sq (φ / 2)
       refine ⟨le_of_sq_le_sq ?_ hcos0_nn, le_of_sq_le_sq ?_ hcos0_nn⟩
       · have h1 := hsq 1 (Or.inl rfl); simp only [Complex.ofReal_one, one_mul] at h1
         rw [h1, hcos_dbl]; linarith
@@ -667,13 +677,11 @@ private theorem norm_sum_phaseProductTensor_two_le (m : ℕ) (θ : Fin m → ℝ
     have hcs2 : Real.sqrt (∑ x, ‖up x‖ ^ 2) * Real.sqrt (∑ y, ‖vp y‖ ^ 2) +
           Real.sqrt (∑ x, ‖um x‖ ^ 2) * Real.sqrt (∑ y, ‖vm y‖ ^ 2) ≤
         2 * Real.sqrt (∑ x, ‖u x‖ ^ 2) * Real.sqrt (∑ y, ‖v y‖ ^ 2) := by
-      refine le_of_sq_le_sq ?_ (by positivity)
       have hsq : ∀ {α : Type} [Fintype α] (f : α → ℂ),
           Real.sqrt (∑ x, ‖f x‖ ^ 2) ^ 2 = ∑ x, ‖f x‖ ^ 2 :=
         fun f => Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)
-      nlinarith [hpar_sum u, hpar_sum v, hsq up, hsq um, hsq vp, hsq vm, hsq u, hsq v,
-        sq_nonneg (Real.sqrt (∑ x, ‖up x‖ ^ 2) * Real.sqrt (∑ y, ‖vm y‖ ^ 2) -
-          Real.sqrt (∑ x, ‖um x‖ ^ 2) * Real.sqrt (∑ y, ‖vp y‖ ^ 2))]
+      exact two_term_cs (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
+        (by simpa only [hsq] using hpar_sum u) (by simpa only [hsq] using hpar_sum v)
     rw [hdecomp, Fin.prod_univ_succ]
     calc ‖((1 + wInv) / 2) * Sp + ((1 - wInv) / 2) * Sm‖
         ≤ ‖(1 + wInv) / 2‖ * ‖Sp‖ + ‖(1 - wInv) / 2‖ * ‖Sm‖ := by

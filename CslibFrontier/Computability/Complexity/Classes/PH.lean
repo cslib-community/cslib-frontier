@@ -242,6 +242,7 @@ theorem SigmaP_zero_eq_PiP_zero : SigmaP 0 enc = PiP 0 enc := by
 /-- **`Σ₁ = NP`.** -/
 theorem SigmaP_one : SigmaP 1 enc = NP enc := by
   ext A
+  rw [mem_NP]
   constructor
   · rintro ⟨ps, V, hk, hV, h⟩
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.1 hk

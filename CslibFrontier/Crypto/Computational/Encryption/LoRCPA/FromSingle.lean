@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.BindCompare
@@ -88,16 +88,9 @@ private structure LoRToSingleState where
   transcript : List (List Bool)
 
 /-- Framing encoding of `LoRToSingleState`. -/
-private enc_structure encLoRToSingleState : LoRToSingleState where
-  active : encBool, pk : encBits, split : encUnary, stateA : encBits,
-  transcript : (encList encBits)
-
-/-- Total polynomial-time decoder for `encLoRToSingleState`. -/
-private def lorToSingleStateDecoder : Decoder encLoRToSingleState :=
-  (Decoder.bool.pair (Decoder.bits.pair (Decoder.unary.pair (Decoder.bits.pair
-    (Decoder.list Decoder.bits))))).map
-    (fun (active, pk, split, stateA, transcript) => ⟨active, pk, split, stateA, transcript⟩)
-    (fun s => (s.active, s.pk, s.split, s.stateA, s.transcript)) (fun _ => rfl) (fun _ => rfl)
+private dec_structure encLoRToSingleState lorToSingleStateDecoder : LoRToSingleState where
+  active : Decoder.bool, pk : Decoder.bits, split : Decoder.unary, stateA : Decoder.bits,
+  transcript : (Decoder.list Decoder.bits)
 
 /-- Encoded inactive state returned when `split ≥ Q n`. -/
 private def rejectLoRToSingleState : List Bool :=

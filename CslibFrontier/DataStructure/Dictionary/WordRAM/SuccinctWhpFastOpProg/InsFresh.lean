@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
+import CslibFrontier.Computability.WordRAM.Realization.Wire
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Overmars
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsAllocWrite
-import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.ValidProg
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Fast Insertion Fresh Commit & Overmars Step (`insCommitFreshGenProg`)
@@ -34,19 +34,12 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.WordRAM
-open Cslib.DataStructure.Dictionary
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
-open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.FeistelQuotient
+open Cslib.DataStructure.Dictionary.SuccinctBucket Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-attribute [local wram_arith] FastState.overmarsSliceIdx FastState.liveSliceIdx
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
 /-- Allocate slot, write `(q_val, v_val)`, and insert into `buf curEp` or `slices lIdx`
@@ -100,42 +93,51 @@ private theorem realizes_fastInsertFreshGen :
             fs.liveInsCount b ≤ 8 * (slabScale n_max) ^ 12 ∧
             ∃ lm, ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices lIdx) lm))
       (fun _ _ => 0) := by
-  unfold fastInsertFreshGenProg
-  have hal := realizes_fastInsertAllocGen
-  have hwq := realizes_insWriteQVAtGen
-  have hfc := realizes_insFinishCollisionGen
-  have hfd := realizes_insFinishDirectGen
-  realize
-  all_goals (
+  let D := (((WhpCoreParams × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × (ℕ × (ℕ × ℕ)))
+  let wAlloc {ε : Type} [WordEncoding ε] {f : ε → D} (w : Wire f) :=
+    (w.projFst.projFst.projFst.prod w.projFst.projFst.projSnd.projFst).prod
+      w.projFst.projFst.projSnd.projSnd
+  let wD1 : Wire (Prod.fst : D × ℕ → D) := Wire.fst
+  let wD2 := wD1.liftFst (β := Unit)
+  let wD3 := wD2.liftFst (β := Unit)
+  let wZ1 := (Wire.snd (α := D) (β := ℕ)).liftFst (β := Unit) |>.liftFst (β := Unit)
+  have hStep1 := Wire.bindConst 1
+    (((wAlloc wD1).realizes realizes_fastInsertAllocGen).bind₀
+      ((((wAlloc wD2).prod wD2.projFst.projSnd).realizes realizes_insWriteQVAtGen).bind₀
+        (Wire.branchEq wD3.projSnd.projFst wZ1
+          (((wAlloc wD3).prod wD3.projSnd.projSnd.projFst).realizes realizes_insFinishCollisionGen)
+          (((wAlloc wD3).prod wD3.projSnd.projSnd.projSnd).realizes realizes_insFinishDirectGen))))
+  refine (hStep1.congr fun d => by
     rcases d with ⟨⟨⟨⟨cp, base⟩, ⟨b, X⟩⟩, ⟨q_val, v_val⟩⟩, ⟨hasCol, ⟨rKey, ⟨fp, lIdx⟩⟩⟩⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep, hce, hb, hX_tl, hcf_fn,
-      hq_lt, hv_lt, hcol1, hcol0⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hbp_alloc : capFrontWhp n_max ≤ X →
-        (fastInsertAlloc n_max b X fs).backPtr b (X - capFrontWhp n_max) < poolSizeWhp n_max :=
-      fun hcf => by
-        rw [fastInsertAlloc_backPtr_self hcf, Function.update_self]; exact (hcf_fn hcf).2.2
-    obtain ⟨_, _, hal_step⟩ :=
-      fastInsertAllocGenProg_fastStep henv hb hX_tl hcf_fn hseed hrep (s := s)
-    set fsAlloc := fastInsertAlloc n_max b X fs
-    set s1 := (Memory.spec 0).clientState s
-      (fastInsertAllocGenProg (((mkWhpCoreParams c U V w n_max, base), b), X))
-    obtain ⟨_, _, hwq_step⟩ :=
-      insWriteQVAtGenProg_fastStep (fs := fsAlloc) henv hb hX_tl hbp_alloc hq_lt hv_lt
-        hal_step.2.1 hal_step.2.2.1 (s := s1)
-    first
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hX_tl, hcf_fn⟩
-    | exact ⟨c, U, V, w, n_max, θ, fsAlloc, henv, rfl,
-        hal_step.2.1, hal_step.2.2.1, hb, hX_tl, hbp_alloc, hq_lt⟩
-    | (obtain ⟨hna_cap, hia_cap, curMap, hv_cur⟩ := hcol1 (by assumption)
-       exact ⟨c, U, V, w, n_max, θ, _, curMap, henv, rfl, hwq_step.2.1, hwq_step.2.2.1,
-         hce, hb, hX_tl, hna_cap, hia_cap, hv_cur⟩)
-    | (obtain ⟨hlIdx_eq, hlIdx, hfp_lt, hlic, lm, hv_l⟩ := hcol0 (by assumption)
-       exact ⟨c, U, V, w, n_max, θ, _, lm, henv, rfl, hwq_step.2.1, hwq_step.2.2.1,
-         hb, hX_tl, hlIdx_eq, hlIdx, hfp_lt, hlic, hv_l⟩)
-  )
+    rw [fastInsertFreshGenProg.eq_1]
+    rfl).consequence (fun w d s _ _ h => ?_) (fun _ _ => le_rfl)
+  rcases d with ⟨⟨⟨⟨cp, base⟩, ⟨b, X⟩⟩, ⟨q_val, v_val⟩⟩, ⟨hasCol, ⟨rKey, ⟨fp, lIdx⟩⟩⟩⟩
+  dsimp only at *
+  obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep, hce, hb, hX_tl, hcf_fn,
+    hq_lt, hv_lt, hcol1, hcol0⟩ := h
+  rcases henv.2.2.1 with rfl
+  have hbp_alloc : capFrontWhp n_max ≤ X →
+      (fastInsertAlloc n_max b X fs).backPtr b (X - capFrontWhp n_max) < poolSizeWhp n_max :=
+    fun hcf => by
+      rw [fastInsertAlloc_backPtr_self hcf, Function.update_self]
+      exact (hcf_fn hcf).2.2
+  obtain ⟨_, _, hal_step⟩ :=
+    fastInsertAllocGenProg_fastStep henv hb hX_tl hcf_fn hseed hrep (s := s)
+  obtain ⟨_, _, hwq_step⟩ := insWriteQVAtGenProg_fastStep (fs := fastInsertAlloc n_max b X fs)
+    henv hb hX_tl hbp_alloc hq_lt hv_lt hal_step.2.1 hal_step.2.2.1
+    (s := (Memory.spec 0).clientState s
+      (fastInsertAllocGenProg (((mkWhpCoreParams c U V w n_max, base), b), X)))
+  refine ⟨henv.fits_const (by decide),
+    ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hX_tl, hcf_fn⟩,
+    ⟨c, U, V, w, n_max, θ, _, henv, rfl, hal_step.2.1, hal_step.2.2.1, hb, hX_tl, hbp_alloc, hq_lt⟩,
+    ?_⟩
+  split_ifs with hif
+  · obtain ⟨hna, hia, cm, hv_c⟩ := hcol1 hif
+    exact ⟨c, U, V, w, n_max, θ, _, cm, henv, rfl, hwq_step.2.1, hwq_step.2.2.1,
+      hce, hb, hX_tl, hna, hia, hv_c⟩
+  · obtain ⟨hlEq, hl, hfp, hlic, lm, hv_l⟩ := hcol0 hif
+    exact ⟨c, U, V, w, n_max, θ, _, lm, henv, rfl, hwq_step.2.1, hwq_step.2.2.1,
+      hb, hX_tl, hlEq, hl, hfp, hlic, hv_l⟩
 
 private theorem fastInsertFreshGenProg_fastStep
     {c U V w n_max base b X q_val v_val rKey fp lIdx : ℕ}
@@ -189,28 +191,37 @@ private theorem fastInsertFreshGenProg_fastStep
       valArr := Function.update fsAlloc.valArr (fsAlloc.physSlot n_max b X) v_val }
   set s2 := (Memory.spec 0).clientState s1
     (insWriteQVAtGenProg ((((cp, base), b), X), (q_val, v_val)))
+  have hfin : ∀ {p3 : Memory.Prog Unit} {fs3 : FastState},
+      memoryCost p3 s2 ≤ 20 * cTabWhp c + 2440 →
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s2 p3 →
+      FastStateStep base c U V w n_max θ fs3 s2 ((Memory.spec 0).clientState s2 p3) →
+      memoryCost (fastInsertAllocGenProg (((cp, base), b), X) >>= fun _ =>
+        insWriteQVAtGenProg ((((cp, base), b), X), (q_val, v_val)) >>= fun _ => p3) s ≤
+          20 * cTabWhp c + 2462 ∧
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s
+        (fastInsertAllocGenProg (((cp, base), b), X) >>= fun _ =>
+          insWriteQVAtGenProg ((((cp, base), b), X), (q_val, v_val)) >>= fun _ => p3) ∧
+      FastStateStep base c U V w n_max θ fs3 s ((Memory.spec 0).clientState s2 p3) :=
+    fun h3_mc h3_vp h3_st =>
+      ⟨by simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
+          dsimp only [s1, s2, cp] at hwq_mc h3_mc ⊢; omega,
+       validProg_bind hal_vp (validProg_bind hwq_vp h3_vp), (hal_step.trans hwq_step).trans h3_st⟩
   dsimp only
   simp only [fastInsertFreshGenProg.eq_1, fastInsertFresh, pure_bind]
   rw [clientState_bind, clientState_bind]
   cases hasFpCollision with
   | true =>
     simp only [↓reduceIte]
-    obtain ⟨hna_cap, hia_cap, curMap, hv_cur⟩ := hcol_t rfl
-    obtain ⟨hfc_mc, hfc_vp, hfc_step⟩ :=
-      insFinishCollisionGenProg_fastStep (fs := fsQV) henv hce hb hX_tl hna_cap hia_cap hv_cur
-        hwq_step.2.1 hwq_step.2.2.1 (rKey := rKey) (s := s2)
-    exact ⟨by dsimp only [s1, s2, cp] at hwq_mc hfc_mc ⊢; prog_cost,
-      validProg_bind hal_vp (validProg_bind hwq_vp hfc_vp),
-      (hal_step.trans hwq_step).trans hfc_step⟩
+    obtain ⟨hna, hia, cm, hv_c⟩ := hcol_t rfl
+    obtain ⟨hmc, hvp, hst⟩ := insFinishCollisionGenProg_fastStep (fs := fsQV) henv hce hb hX_tl
+      hna hia hv_c hwq_step.2.1 hwq_step.2.2.1 (rKey := rKey) (s := s2)
+    exact hfin (Nat.le_trans hmc (by omega)) hvp hst
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, zero_ne_one]
-    obtain ⟨hlIdx_eq, hlIdx, hfp_lt, hlic, lm, hv_l⟩ := hcol_f rfl
-    obtain ⟨hfd_mc, hfd_vp, hfd_step⟩ :=
-      insFinishDirectGenProg_fastStep (fs := fsQV) henv hb hX_tl hlIdx_eq hlIdx hfp_lt hlic hv_l
-        hwq_step.2.1 hwq_step.2.2.1 (s := s2)
-    exact ⟨by dsimp only [s1, s2, cp] at hwq_mc hfd_mc ⊢; prog_cost,
-      validProg_bind hal_vp (validProg_bind hwq_vp hfd_vp),
-      (hal_step.trans hwq_step).trans hfd_step⟩
+    obtain ⟨hlEq, hl, hfp, hlic, lm, hv_l⟩ := hcol_f rfl
+    obtain ⟨hmc, hvp, hst⟩ := insFinishDirectGenProg_fastStep (fs := fsQV) henv hb hX_tl
+      hlEq hl hfp hlic hv_l hwq_step.2.1 hwq_step.2.2.1 (s := s2)
+    exact hfin (Nat.le_trans hmc (by omega)) hvp hst
 
 private theorem overmarsBucketStepBounds_insFresh {c U V n_max b q_val v_val rKey fp : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} (hasFpCollision : Bool)
@@ -262,7 +273,9 @@ private theorem overmarsBucketStepBounds_insFresh {c U V n_max b q_val v_val rKe
     | true => rfl
     | false =>
       have hne_idx : fs.overmarsSliceIdx b ≠ fs.liveSliceIdx b := by
-        wram_omega [(hv.roles_valid b hb).2.2]
+        have := (hv.roles_valid b hb).2.2
+        dsimp only [FastState.overmarsSliceIdx, FastState.liveSliceIdx]
+        omega
       dsimp only [fsIns, fastInsertFresh, fastInsertAlloc]
       exact Function.update_of_ne hne_idx _ _
   refine ⟨hb, hce_ins ▸ hv.curEp_or, hlr_ins ▸ (hv.roles_valid b hb).1,
@@ -327,7 +340,9 @@ private theorem insFresh_step_bundle {c U V w n_max base b q_val v_val rKey fp :
   obtain ⟨liveMap, hv_live, _⟩ := hv.live_valid b hb
   have hlic := liveInsCount_le_eight hv.toCore hb (hv.overmars_valid b hb)
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
-    wram_omega [(hv.roles_valid b hb).1]
+    have := (hv.roles_valid b hb).1
+    dsimp only [FastState.liveSliceIdx]
+    omega
   exact ⟨hwp1, hcf_fn, ⟨hna_cap, hia_cap, curMap, hv_cur⟩, ⟨hlIdx, hlic, liveMap, hv_live⟩,
     fastInsertFreshGenProg_fastStep hasFpCollision henv hv.curEp_or hb hX_tl hcf_fn hq_lt
       (val_lt_two_pow_valBits hv_v) (fun _ => ⟨hna_cap, hia_cap, curMap, hv_cur⟩)
@@ -358,28 +373,33 @@ theorem realizes_insCommitFreshGen :
           lIdx = fs.liveSliceIdx b ∧
           fp < 2 ^ fpBitsWhp n_max)
       (fun _ _ => 0) := by
-  unfold insCommitFreshGenProg
-  have hfr := realizes_fastInsertFreshGen
-  have hom := realizes_overmarsStepGen
-  realize
-  all_goals (
+  let D := (((WhpParams × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × (ℕ × (ℕ × ℕ)))
+  let wD : Wire (fun e : D => e) := Wire.id
+  let wD1 : Wire (Prod.fst : D × Unit → D) := Wire.fst
+  have hStep :=
+    (((((wD.projFst.projFst.projFst.projFst.projFst.prod wD.projFst.projFst.projFst.projSnd).prod
+        wD.projFst.projFst.projSnd).prod wD.projFst.projSnd).prod wD.projSnd).realizes
+        realizes_fastInsertFreshGen).bind₀
+      (((wD1.projFst.projFst.projFst.prod wD1.projFst.projFst.projSnd.projFst).realizes
+        realizes_overmarsStepGen).bind₀ (Wire.pureConst (ε := (D × Unit) × Unit) 1))
+  refine (hStep.congr fun d => by
     rcases d with ⟨⟨⟨⟨wp, base⟩, ⟨b, X⟩⟩, ⟨q_val, v_val⟩⟩, ⟨hasCol, ⟨rKey, ⟨fp, lIdx⟩⟩⟩⟩
-    dsimp only at *
-    try simp only [Prod.mk.eta] at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, hasFpCollision, henv, rfl, hseed, hrep, hv,
-      hb, rfl, hX_tl, hpos_fn, hq_lt, hv_v, rfl, rfl, hfp_lt⟩ := h
-    rcases henv.2.2.1 with rfl
-    obtain ⟨hcp_eq, hcf_fn, hc_buf, hc_sl, ⟨_, _, hfr_step⟩, hbnds_ins⟩ :=
-      insFresh_step_bundle hasFpCollision henv hseed hrep hv hb hX_tl hpos_fn hq_lt hv_v hfp_lt
-        (rKey := rKey) (s := s)
-    rw [hcp_eq] at *
-    first
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, hv.curEp_or, hb, hX_tl, hcf_fn,
-        hq_lt, val_lt_two_pow_valBits hv_v, fun _ => hc_buf,
-        fun _ => ⟨rfl, hc_sl.1, hfp_lt, hc_sl.2⟩⟩
-    | exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hfr_step.2.1, hfr_step.2.2.1, hbnds_ins⟩
-  )
+    rw [insCommitFreshGenProg.eq_1]
+    rfl).consequence (fun w d s _ _ h => ?_) (fun _ _ => le_rfl)
+  rcases d with ⟨⟨⟨⟨wp, base⟩, ⟨b, X⟩⟩, ⟨q_val, v_val⟩⟩, ⟨hasCol, ⟨rKey, ⟨fp, lIdx⟩⟩⟩⟩
+  dsimp only at *
+  obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, hasFpCollision, henv, rfl, hseed, hrep, hv,
+    hb, rfl, hX_tl, hpos_fn, hq_lt, hv_v, rfl, rfl, hfp_lt⟩ := h
+  rcases henv.2.2.1 with rfl
+  obtain ⟨hcp_eq, hcf_fn, hc_buf, hc_sl, ⟨_, _, hfr_step⟩, hbnds_ins⟩ :=
+    insFresh_step_bundle hasFpCollision henv hseed hrep hv hb hX_tl hpos_fn hq_lt hv_v hfp_lt
+      (rKey := rKey) (s := s)
+  rw [hcp_eq]
+  exact ⟨⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, hv.curEp_or, hb, hX_tl, hcf_fn,
+      hq_lt, val_lt_two_pow_valBits hv_v, fun _ => hc_buf,
+      fun _ => ⟨rfl, hc_sl.1, hfp_lt, hc_sl.2⟩⟩,
+    ⟨c, U, V, w, n_max, θ, _, henv, rfl, hfr_step.2.1, hfr_step.2.2.1, hbnds_ins⟩,
+    henv.fits_const (by decide)⟩
 
 theorem insCommitFreshGenProg_spec {c U V w n_max base b q_val v_val rKey fp : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} {s : Memory.State}
@@ -415,7 +435,9 @@ theorem insCommitFreshGenProg_spec {c U V w n_max base b q_val v_val rKey fp : �
   dsimp only
   rw [insCommitFreshGenProg.eq_1, hwp1, clientResult_bind, clientResult_bind,
     clientResult_pure_whp, clientState_bind, clientState_bind, clientState_pure_whp]
-  exact ⟨rfl, by prog_cost,
+  exact ⟨rfl, by
+      simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]
+      omega,
     validProg_bind hfr_vp (validProg_bind hom_vp (validProg_pure _)), hfr_step.trans hom_step⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

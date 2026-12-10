@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Ve
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReferencePaths
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceMovePerturbation
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import Mathlib.Topology.MetricSpace.Bounded
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
