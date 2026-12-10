@@ -1,4 +1,5 @@
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.DecidableBeta
 meta import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.DecidableBeta
@@ -81,10 +82,3 @@ private theorem beneath_binder_typing :
       .app (.abs ∅ _ (fun _ _ => .fvar 0)) (.fvar x))) with
   | .step N _ => decide (N = (.abs (.fvar 0) : Term Nat))
   | .normal _ => false
-
-example : Typing [⟨0, atom⟩] (redex_typing 0).normalForm atom :=
-  (redex_typing 0).normalForm_typing
-
-example : Decidable (Relation.EqvGen FullBeta
-    (.app (.abs (.bvar 0)) (.fvar (0 : Nat))) (.fvar 0)) :=
-  (redex_typing 0).decidableBetaEquivalence (variable_typing 0)

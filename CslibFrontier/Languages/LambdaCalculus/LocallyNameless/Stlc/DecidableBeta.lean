@@ -26,10 +26,18 @@ guarantee.
 This module proves decidability of beta equivalence for already typed terms. It does not
 claim decidability for arbitrary untyped terms or implement type inference.
 
-## Main results
+## Main definitions
 
 * `Typing.normalForm`: compute a normal form from a typing derivation.
+* `Typing.betaEquivalent`: decide beta equivalence of two typed terms as a Boolean.
+* `Typing.decidableBetaEquivalence`: construct a `Decidable` proof for beta equivalence of two
+  typed terms.
+
+## Main results
+
 * `Typing.normalForm_typing`: normalization preserves the input type.
+* `Typing.eqvGen_iff_normalForm_eq`: two typed terms are beta equivalent iff their computed normal
+  forms agree.
 * `Typing.betaEquivalent_iff`: the computed Boolean decides beta equivalence.
 -/
 
