@@ -16,9 +16,9 @@ import CslibFrontier.Probability.PMF.Bind
 # Shifted-Key Dual-Mode DDH 1-out-of-2 OT Core: Fixed-CRS Execution Plumbing
 
 Publicly re-exports `DualMode` and `Protocol` for the shifted-key variant of the dual-mode DDH
-cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5), confines the internal step
-evaluators and machine plumbing (`evalFotSimProg`, `pvwIdealFromInit`, `pvwFixedStep`,
-`pvwIdealStep`, `paramInitMachine`, `otState_receiverOutput_exists`) to
+cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5; locator not verified), confines
+the internal step evaluators and machine plumbing (`evalFotSimProg`, `pvwIdealFromInit`,
+`pvwFixedStep`, `pvwIdealStep`, `paramInitMachine`, `otState_receiverOutput_exists`) to
 `Cslib.Crypto.Protocols.UC.PVWOTInternal`, and supplies the fixed-CRS reduction
 `eval_exec_pvwOTProtocolIdeal_eq_fixedCRS` in the single-session local
 $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
@@ -43,8 +43,8 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
-  OT protocol, and DDH instantiation).
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified; dual-mode
+  cryptosystems, generic UC OT protocol, and DDH instantiation).
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: local CRS
   functionality $\mathcal{F}_{\mathrm{crs}}$.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
