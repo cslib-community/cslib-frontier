@@ -82,7 +82,7 @@ open Finset
 /-- **The capacitive charge model** (declared): the charge drawn from the supply at voltage `V`
 when the first `n` wires go from the values `before` to the values `after`, with load capacitance
 `C w` on wire `w`: `C w * V` for every rising wire. -/
-def switchingCharge {K : Type*} [CommRing K] [LinearOrder K] (C : ℕ → K) (V : K) (n : ℕ)
+def switchingCharge {K : Type*} [CommRing K] (C : ℕ → K) (V : K) (n : ℕ)
     (before after : List Bool) : K :=
   ∑ w ∈ risingWires n before after, C w * V
 
