@@ -56,7 +56,7 @@ Lemma 3.6.
 
 * [Y. Alekseev, S. Gryaznov, D. Itsykson, T. Pitassi, R. Robere, I. Tzameret, *Hard Instances for
   Strong Semantic Proof Systems*][AlekseevGryaznovItsyksonPitassiRobereTzameret2026],
-  proof of Lemma 3.6 (pp. 21–22) and Lemma 4.7.
+  proof of Lemma 3.6 (pp. 21–22), Lemma 4.7 and Lemma 4.8.
 -/
 
 @[expose] public section

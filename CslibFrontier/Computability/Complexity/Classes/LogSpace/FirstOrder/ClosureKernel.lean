@@ -14,13 +14,13 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.FinIndex
 
 /-!
-# Register-machine kernel of the closure loops
+# Register-machine kernel of the closure loop
 
-The counter code compiled from transitive-closure (FO(TC)) and deterministic-transitive-closure
-(FO(DTC)) formulas over the canonical ordered language shares one kernel. It evaluates a term
-whose free variables sit in registers, tests whether the current tuple of a closure loop differs
-from the target tuple, decodes a base-`n` code into a tuple of registers, and loads the source
-tuple of a closure.
+The counter code compiled from deterministic-transitive-closure (FO(DTC)) formulas over the
+canonical ordered language uses a small register-machine kernel. It evaluates a term whose free
+variables sit in registers, tests whether the current tuple of a closure loop differs from the
+target tuple, decodes a base-`n` code into a tuple of registers, and loads the source tuple of a
+closure.
 
 ## Main definitions
 
@@ -38,7 +38,7 @@ tuple of a closure.
 
 ## References
 
-* [N. Immerman, *Languages That Capture Complexity Classes*, Theorems 3.1 and 4.2][Immerman1987]
+* [N. Immerman, *Languages That Capture Complexity Classes*, Theorem 4.2][Immerman1987]
 -/
 
 public section
