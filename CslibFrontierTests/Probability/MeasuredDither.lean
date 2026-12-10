@@ -41,7 +41,7 @@ private theorem fisherInformation_le_one :
 example {m N d : ℕ} {K : Matrix (Fin d) (Fin d) ℝ} (hK : K.PosSemidef)
     {K' : Fin N → Matrix (Fin d) (Fin d) ℝ} (hstat : ∀ j, (K' j - K).PosSemidef) {q a : ℝ}
     (hq : 1 ≤ q) {s₀ s₁ : Fin N → Fin d → ℝ} (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ a ^ 2)
-    {B : Set ((Fin m → Fin d → ℝ) × (Fin N → Fin d → ℝ))} (hB : MeasurableSet B) :
+    (B : Set ((Fin m → Fin d → ℝ) × (Fin N → Fin d → ℝ))) :
     |((Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp).prod
           (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₀ j)) (K' j)).map ofLp ∗
             Measure.pi fun _ : Fin d => ditherLaw (fun _ => 1 / 2) levels)).real
@@ -52,6 +52,6 @@ example {m N d : ℕ} {K : Matrix (Fin d) (Fin d) ℝ} (hK : K.PosSemidef)
             (B ∩ floorAccept q ((1 : ℝ≥0) : ℝ) ×ˢ univ)| ≤
       max (√(N * a ^ 2 * 1) / 2) (√(q * Real.exp (1 - q)) ^ m) :=
   abs_measureReal_floorAccept_prod_conv_ditherLaw_sub_le hK hstat (fun _ => by norm_num)
-    (by norm_num) one_ne_zero fisherInformation_le_one hq hs hB
+    (by norm_num) one_ne_zero fisherInformation_le_one hq hs B
 
 end Cslib.Probability.MeasuredDitherTests

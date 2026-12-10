@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.Distinguishing.CovarianceFloor
 import CslibFrontier.Probability.Distinguishing.IndependentNoise
+import CslibFrontier.Probability.Divergence.FisherMixture
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Probability.ProductMeasure
 
@@ -258,7 +259,7 @@ theorem abs_measureReal_floorAccept_prod_conv_ditherLaw_sub_le {m N d : ℕ}
     (hv : v ≠ 0) {J : ℝ}
     (hJ : fisherInformation (fun x => ∑ t, w t * gaussianPDFReal (D t) v x) ≤ J) {q a : ℝ}
     (hq : 1 ≤ q) {s₀ s₁ : Fin N → Fin d → ℝ} (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ a ^ 2)
-    {B : Set ((Fin m → Fin d → ℝ) × (Fin N → Fin d → ℝ))} (hB : MeasurableSet B) :
+    (B : Set ((Fin m → Fin d → ℝ) × (Fin N → Fin d → ℝ))) :
     |((Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp).prod
           (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₀ j)) (K' j)).map ofLp ∗
             Measure.pi fun _ : Fin d => ditherLaw w D)).real (B ∩ floorAccept q v ×ˢ univ) -
@@ -273,6 +274,6 @@ theorem abs_measureReal_floorAccept_prod_conv_ditherLaw_sub_le {m N d : ℕ}
   have hv0 : (0 : ℝ) < v := by positivity
   exact abs_measureReal_floorAccept_prod_sub_le_of_posSemidef hK hq hv0 _ _
     (fun hgood A _ => abs_measureReal_pi_conv_ditherLaw_sub_le hw hw1 hv hJ
-      (fun j => by simpa using (hstat j).add hgood) hs A) hB
+      (fun j => by simpa using (hstat j).add hgood) hs A) B
 
 end Cslib.Probability
