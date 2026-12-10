@@ -6387,6 +6387,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColor
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.BoundedDepth
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindow
 public import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+public import CslibFrontier.Probability.Divergence.FisherDitherCert
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Program
 public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
