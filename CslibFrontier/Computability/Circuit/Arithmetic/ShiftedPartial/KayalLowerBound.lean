@@ -14,42 +14,64 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Dept
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Data.Nat.Log
+import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Kayal sum-of-powers and characteristic-free depth-four lower bounds
+# Sum-of-powers and characteristic-free depth-four lower bounds via shifted partials
 
 This module proves characteristic-free lower bounds on the shifted partial derivative dimension
-`shiftedPartialDim` for multilinear Nisan–Wigderson design polynomials `nwDesignPoly` and
-instantiates them with the Reed–Solomon design `Cslib.rsDesign` over `ZMod q`
-(`CslibFrontier/Foundations/Combinatorics/Design/ReedSolomon.lean`) to obtain
-[KayalSaptharishi2014], [Saptharishi2026Survey]:
+`shiftedPartialDim` (using Hasse derivatives `mvHasseDeriv` rather than ordinary iterated partial
+derivatives) for multilinear Nisan–Wigderson design polynomials `nwDesignPoly` and instantiates
+them with the Reed–Solomon design `Cslib.rsDesign` over `ZMod q`
+(`CslibFrontier/Foundations/Combinatorics/Design/ReedSolomon.lean`), following
+[KayalSaptharishi2014, §9.2–9.3.2, pp. 27–33] and
+[Saptharishi2026Survey, `chap_d4botfanin.tex`]:
 
-1. **Kayal's exponential sum-of-powers lower bound** over any field `F` of arbitrary characteristic
-   (`kayal_sum_pow_lower_bound`).
-2. **Explicit depth-four `ΣΠΣΠ^{[t]}` lower bounds** for sums of bounded-fan-in products,
-   unbounded-fan-in `SPFormula`s of `productDepth ≤ 2`, and `LaurentSeries` border approximations
-   (`nwDesignPoly_sigmaPiSigmaPi_lower_bound`, `nwDesignPoly_spFormula_depth4_lower_bound`,
+1. **Shifted-partial lower bound for design polynomials (`nwDesignPoly_shiftedPartialDim_ge`):**
+   isolates design blocks via divided-power Hasse derivatives
+   (`mvHasseDeriv_indicator_nwDesignPoly`, analogous to [KayalSaptharishi2014, §9.3.2 Obs. 54,
+   p. 32]) and applies second-order inclusion–exclusion on shifted monomial sets
+   ([KayalSaptharishi2014, §9.3.2 Lemma 55, p. 32];
+   [Saptharishi2026Survey, `chap_d4botfanin.tex`, Lemma `lem:cm-inc-exc`]).
+2. **Sum-of-powers lower bound for `rsDesignPoly` (`kayal_sum_pow_lower_bound`):**
+   combines Kayal's sum-of-powers upper bound (`shiftedPartialDim_sum_pow_le`, generalizing
+   [KayalSaptharishi2014, §9.2 Lemma 44, p. 28]) with the lower bound for `rsDesignPoly F q d k`
+   over any field `F` of arbitrary characteristic (whereas Kayal 2012 proved a sum-of-powers lower
+   bound for `∏ X_i` in characteristic `0`).
+3. **Explicit depth-four `ΣΠΣΠ^{[t]}` lower bounds** for sums of bounded-fan-in products,
+   unbounded-fan-in `SPFormula`s of `productDepth ≤ 2` with syntactic `formalDegree ≤ D` and
+   `HasBottomProdFanInLe t` (constraining `productDepth = 1` product gates), and `LaurentSeries`
+   border approximations (`nwDesignPoly_sigmaPiSigmaPi_lower_bound`,
+   `nwDesignPoly_spFormula_depth4_lower_bound`,
    `nwDesignPoly_border_spFormula_depth4_lower_bound`).
-3. **Asymptotic superpolynomial and subexponential depth-four lower bounds** valid over every field
-   `F` and for every prime `q ∈ [100 * d, 200 * d]` (which exists for every `d ≥ 1` by Bertrand's
-   postulate), for both exact and border depth-four formulas
-   (`eventually_pow_lt_border_spFormula_depth4_nwDesignPoly`,
-   `eventually_pow_lt_spFormula_depth4_nwDesignPoly`,
-   `eventually_two_pow_le_border_spFormula_depth4_nwDesignPoly`,
+4. **Asymptotic subexponential exact and border depth-four lower bounds** over every field `F` and
+   every prime `q ∈ [100 * d, 200 * d]` (which exists for every `d ≥ 1` by Bertrand's postulate)
+   (`eventually_two_pow_le_border_spFormula_depth4_nwDesignPoly`,
    `eventually_two_pow_le_spFormula_depth4_nwDesignPoly`).
 
-The polynomial `rsDesignPoly F q d k` (`NW_{q, d, k}`) is the canonical degree-`d` multilinear
-Nisan–Wigderson polynomial in `d * q` variables, independent of the bottom fan-in parameter `t`.
+### Source-to-Lean notes
+
+* `rsDesignPoly F q d k` (`NW_{q, d, k}`) is a degree-`d` multilinear polynomial in `d * q`
+  variables indexed over `ZMod q` (prime `q ≥ d`), adapting the `n^2`-variate `𝔽_n` construction
+  of [KayalSaptharishi2014, §9.3.2 Def. 53, pp. 31–32].
+* In the asymptotic theorems, the design degree parameter
+  `k := d / (4 * t d * (Nat.log 2 (6 * d) + 3))` depends on the bottom product fan-in schedule
+  `t d`, so the target polynomial `rsDesignPoly F q d k` depends on `t`.
+* Choosing the uniform shift parameter `ℓ = t * (d * q)` yields a subexponential lower bound of
+  `2 ^ (n ^ δ)` for every `δ < 1 / 2 - ε` whenever `t(d) ≤ C₀ * d ^ (2 * ε)` (i.e.,
+  `2 ^ (Ω(d / (t log d)))`, giving `2 ^ (n ^ (1 / 4 - o(1)))` at `t = √d`). This is strictly
+  weaker than the `exp(Ω(√d log n))` bound of [KayalSaptharishi2014, §9.3.2 Thms 56–57, pp. 32–33]
+  and [Saptharishi2026Survey, `chap_d4botfanin.tex`], which uses the sharper shift parameter
+  `ℓ = Θ(n √d / log n)`.
 
 ## Main definitions
 
@@ -62,23 +84,23 @@ Nisan–Wigderson polynomial in `d * q` variables, independent of the bottom fan
 ## Main results
 
 * `Cslib.Circuits.Arithmetic.isHomogeneous_nwDesignPoly`,
-  `Cslib.Circuits.Arithmetic.totalDegree_nwDesignPoly_le`: homogeneity and degree of design
+  `Cslib.Circuits.Arithmetic.totalDegree_nwDesignPoly_le`,
+  `Cslib.Circuits.Arithmetic.isHomogeneous_rsDesignPoly`,
+  `Cslib.Circuits.Arithmetic.totalDegree_rsDesignPoly_le`: homogeneity and degree of design
   polynomials.
 * `Cslib.Circuits.Arithmetic.mvHasseDeriv_indicator_nwDesignPoly`: characteristic-free block
   isolation via divided-power Hasse derivatives.
 * `Cslib.Circuits.Arithmetic.nwDesignPoly_shiftedPartialDim_ge`: monomial-distance lower bound
   `m * choose (n + ℓ) n ≤ 2 * Γ_{k, ℓ}(nwDesignPoly S U c)`.
 * `Cslib.Circuits.Arithmetic.kayal_sum_pow_lower_bound`: exponential lower bound for sums of powers
-  of degree-`≤ t` polynomials over any field `F`.
+  of degree-`≤ t` polynomials computing `rsDesignPoly` over any field `F`.
 * `Cslib.Circuits.Arithmetic.nwDesignPoly_sigmaPiSigmaPi_lower_bound`,
   `Cslib.Circuits.Arithmetic.nwDesignPoly_spFormula_depth4_lower_bound`,
   `Cslib.Circuits.Arithmetic.nwDesignPoly_border_spFormula_depth4_lower_bound`: explicit depth-four
   `ΣΠΣΠ^{[t]}` and border lower bounds over any field `F`.
-* `Cslib.Circuits.Arithmetic.eventually_pow_lt_border_spFormula_depth4_nwDesignPoly`,
-  `Cslib.Circuits.Arithmetic.eventually_pow_lt_spFormula_depth4_nwDesignPoly`,
-  `Cslib.Circuits.Arithmetic.eventually_two_pow_le_border_spFormula_depth4_nwDesignPoly`,
+* `Cslib.Circuits.Arithmetic.eventually_two_pow_le_border_spFormula_depth4_nwDesignPoly`,
   `Cslib.Circuits.Arithmetic.eventually_two_pow_le_spFormula_depth4_nwDesignPoly`: asymptotic
-  superpolynomial and subexponential depth-four lower bounds over any field `F`.
+  subexponential depth-four lower bounds over any field `F`.
 
 ## References
 
@@ -115,15 +137,6 @@ private theorem sum_single_one_apply {σ : Type*} [DecidableEq σ] (A : Finset �
     · subst hxa; simp [ha]
     · simp [hxa, Ne.symm hxa]
 
-private theorem sum_single_one_degree {σ : Type*} (A : Finset σ) :
-    (∑ i ∈ A, Finsupp.single i (1 : ℕ)).degree = A.card := by
-  classical
-  induction A using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [Finset.sum_insert ha, map_add, Finsupp.degree_single, Finset.card_insert_of_notMem ha, ih]
-    omega
-
 private theorem prod_X_eq_monomial {R : Type*} [CommSemiring R] {σ : Type*} (B : Finset σ) :
     (∏ i ∈ B, (MvPolynomial.X i : MvPolynomial σ R)) =
       MvPolynomial.monomial (∑ i ∈ B, Finsupp.single i 1) 1 := by
@@ -143,7 +156,7 @@ theorem isHomogeneous_nwDesignPoly {R : Type*} [CommSemiring R] {σ ι : Type*}
   refine Finset.sum_induction _ (fun p : MvPolynomial σ R => p.IsHomogeneous d)
     (fun _ _ hp hq => hp.add hq) (MvPolynomial.isHomogeneous_zero _ _ _) fun u hu => ?_
   rw [prod_X_eq_monomial, MvPolynomial.C_mul_monomial, mul_one]
-  exact MvPolynomial.isHomogeneous_monomial (c u) (by rw [sum_single_one_degree, hS u hu])
+  exact MvPolynomial.isHomogeneous_monomial (c u) (by simp [map_sum, hS u hu])
 
 /-- When every block `S u` (`u ∈ U`) has cardinality at most `d`, `nwDesignPoly S U c` has total
 degree at most `d`. -/
@@ -156,8 +169,7 @@ theorem totalDegree_nwDesignPoly_le {R : Type*} [CommSemiring R] {σ ι : Type*}
   rw [prod_X_eq_monomial, MvPolynomial.C_mul_monomial, mul_one]
   refine (MvPolynomial.totalDegree_monomial_le _ (c u)).trans ?_
   change (∑ i ∈ S u, Finsupp.single i (1 : ℕ)).degree ≤ d
-  rw [sum_single_one_degree]
-  exact hS u hu
+  simpa [map_sum] using hS u hu
 
 private theorem mvHasseDeriv_sum {R : Type*} [CommSemiring R] {σ ι : Type*}
     (α : σ →₀ ℕ) (s : Finset ι) (f : ι → MvPolynomial σ R) :
@@ -200,9 +212,11 @@ private theorem mvHasseDeriv_indicator_prod_X {R : Type*} [CommSemiring R] {σ :
       Finset.prod_eq_zero ha_supp (by simp [sum_single_one_apply, haA, haB])
     rw [hcoeff0, Nat.cast_zero, zero_mul, MvPolynomial.monomial_zero]
 
-/-- **Block-isolation identity**: for a `(d, s)`-design `S` (`Cslib.IsDesign S d s`), if `A ⊆ S u`
-has cardinality `> s`, then `mvHasseDeriv (∑ i ∈ A, single i 1) (nwDesignPoly S U c)` annihilates
-every other block `v ≠ u` and equals `C (c u) * ∏ j ∈ S u \ A, X j` in every characteristic. -/
+/-- **Block-isolation identity** (characteristic-free version of
+[KayalSaptharishi2014, §9.3.2 Obs. 54, p. 32]): for a `(d, s)`-design `S`
+(`Cslib.IsDesign S d s`), if `A ⊆ S u` has cardinality `> s`, then
+`mvHasseDeriv (∑ i ∈ A, single i 1) (nwDesignPoly S U c)` annihilates every other block `v ≠ u`
+and equals `C (c u) * ∏ j ∈ S u \ A, X j` in every characteristic. -/
 theorem mvHasseDeriv_indicator_nwDesignPoly {R : Type*} [CommSemiring R] {σ ι : Type*}
     [DecidableEq σ] {S : ι → Finset σ} {U : Finset ι} {c : ι → R} {d s : ℕ}
     (hS : IsDesign S d s) {u : ι} (hu : u ∈ U) {A : Finset σ}
@@ -234,95 +248,68 @@ private theorem biUnion_card_lower_bound {ι α : Type*} [DecidableEq α] (s : F
       (fun u hu v hv huv => hB u (Finset.mem_insert_of_mem hu) v (Finset.mem_insert_of_mem hv) huv)
     have hinter : (M a ∩ s.biUnion M).card ≤ s.card * B := by
       rw [Finset.inter_biUnion]
-      calc
-        (s.biUnion fun v => M a ∩ M v).card ≤ ∑ v ∈ s, (M a ∩ M v).card := Finset.card_biUnion_le
+      calc (s.biUnion fun v => M a ∩ M v).card ≤ ∑ v ∈ s, (M a ∩ M v).card := Finset.card_biUnion_le
         _ ≤ ∑ _v ∈ s, B := Finset.sum_le_sum fun v hv =>
             hB a (Finset.mem_insert_self a s) v (Finset.mem_insert_of_mem hv) fun h => ha (h ▸ hv)
         _ = s.card * B := by simp [Finset.sum_const]
     have hunion : (M a).card + (s.biUnion M).card ≤
         ((insert a s).biUnion M).card + (M a ∩ s.biUnion M).card := by
-      rw [Finset.biUnion_insert]
-      exact (Finset.card_union_add_card_inter (M a) (s.biUnion M)).symm.le
+      rw [Finset.biUnion_insert]; exact (Finset.card_union_add_card_inter (M a) _).symm.le
     have hMa : (M a).card = C := hC a (Finset.mem_insert_self a s)
     rw [Finset.card_insert_of_notMem ha, Nat.add_sub_cancel]
     have hcalc : s.card * (s.card - 1) + 2 * s.card = (s.card + 1) * s.card := by
-      rcases Nat.eq_zero_or_pos s.card with h0 | hpos
-      · simp [h0]
-      · zify [hpos]; ring
+      cases hc : s.card with
+      | zero => simp
+      | succ m => simp only [Nat.add_sub_cancel]; ring
     nlinarith
 
 private theorem card_shift_inter_le {σ : Type*} [Fintype σ] [DecidableEq σ]
     {Tu Tv : Finset σ} {ℓ r Δ : ℕ}
     (hTu : Tu.card = r) (hunion : r + Δ ≤ (Tu ∪ Tv).card) :
-    let Bset : Finset (σ →₀ ℕ) :=
-      (Finset.range (ℓ + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)
     let ind : Finset σ → (σ →₀ ℕ) := fun T => ∑ j ∈ T, Finsupp.single j 1
-    ((Bset.image (· + ind Tu)) ∩ (Bset.image (· + ind Tv))).card ≤
+    (((monomialExponentsLe σ ℓ).image (· + ind Tu)) ∩
+        ((monomialExponentsLe σ ℓ).image (· + ind Tv))).card ≤
       if Δ ≤ ℓ then Nat.choose (Fintype.card σ + ℓ - Δ) (Fintype.card σ) else 0 := by
-  intro Bset ind
-  let I := (Bset.image (· + ind Tu)) ∩ (Bset.image (· + ind Tv))
-  have hle_ind : ∀ δ ∈ I, ∀ x : σ, ind (Tu ∪ Tv) x ≤ δ x := fun δ hδ x => by
+  intro ind
+  let I := ((monomialExponentsLe σ ℓ).image (· + ind Tu)) ∩
+    ((monomialExponentsLe σ ℓ).image (· + ind Tv))
+  have hle_ind : ∀ δ ∈ I, ind (Tu ∪ Tv) ≤ δ := fun δ hδ x => by
     obtain ⟨βu, _, hδu⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).1
     obtain ⟨βv, _, hδv⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).2
     dsimp only [ind]
     rw [sum_single_one_apply]
     split_ifs with hx
     · rcases Finset.mem_union.mp hx with hxu | hxv
-      · rw [← hδu, Finsupp.coe_add, Pi.add_apply]
-        have : ind Tu x = 1 := by simp [ind, sum_single_one_apply, hxu]
-        omega
-      · rw [← hδv, Finsupp.coe_add, Pi.add_apply]
-        have : ind Tv x = 1 := by simp [ind, sum_single_one_apply, hxv]
-        omega
+      · rw [← hδu, Finsupp.add_apply]; simp [ind, sum_single_one_apply, hxu]
+      · rw [← hδv, Finsupp.add_apply]; simp [ind, sum_single_one_apply, hxv]
     · exact Nat.zero_le _
   have hdeg_le : ∀ δ ∈ I, δ.degree ≤ ℓ + r := fun δ hδ => by
-    obtain ⟨βu, hβu, hδu⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).1
-    obtain ⟨e, he, heq⟩ := Finset.mem_biUnion.mp hβu
-    have hβu_le : βu.degree ≤ ℓ := by
-      rw [Finsupp.degree_eq_sum, (Finset.mem_finsuppAntidiag.mp heq).1]
-      exact Nat.lt_succ_iff.mp (Finset.mem_range.mp he)
-    rw [← hδu, map_add, sum_single_one_degree, hTu]
-    exact Nat.add_le_add_right hβu_le r
-  by_cases hΔ : Δ ≤ ℓ
-  · simp only [hΔ, ↓reduceIte]
-    let Rset : Finset (σ →₀ ℕ) :=
-      (Finset.range (ℓ - Δ + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)
-    have hsub_R : I.image (fun δ => δ - ind (Tu ∪ Tv)) ⊆ Rset := fun γ hγ => by
+    obtain ⟨βu, hβu, rfl⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hδ).1
+    rw [map_add, show (ind Tu).degree = r by simp [ind, map_sum, hTu]]
+    exact Nat.add_le_add_right (mem_monomialExponentsLe.mp hβu) r
+  have hadd_deg : ∀ δ ∈ I, (δ - ind (Tu ∪ Tv)).degree + (Tu ∪ Tv).card = δ.degree := fun δ hδ => by
+    simpa [ind, map_sum] using congrArg Finsupp.degree (tsub_add_cancel_of_le (hle_ind δ hδ))
+  split_ifs with hΔ
+  · have hsub : I.image (· - ind (Tu ∪ Tv)) ⊆ monomialExponentsLe σ (ℓ - Δ) := fun γ hγ => by
       obtain ⟨δ, hδ, rfl⟩ := Finset.mem_image.mp hγ
-      have hsub_deg : (δ - ind (Tu ∪ Tv)).degree + (ind (Tu ∪ Tv)).degree = δ.degree := by
-        rw [← map_add]
-        exact congrArg Finsupp.degree (Finsupp.ext fun x => Nat.sub_add_cancel (hle_ind δ hδ x))
-      have hle_R : (δ - ind (Tu ∪ Tv)).degree ≤ ℓ - Δ := by
-        have := hdeg_le δ hδ
-        rw [sum_single_one_degree] at hsub_deg
-        omega
-      exact Finset.mem_biUnion.mpr ⟨(δ - ind (Tu ∪ Tv)).degree,
-        Finset.mem_range.mpr (Nat.lt_succ_of_le hle_R),
-        Finset.mem_finsuppAntidiag.mpr ⟨by rw [← Finsupp.degree_eq_sum], Finset.subset_univ _⟩⟩
-    have hinj : Set.InjOn (fun δ => δ - ind (Tu ∪ Tv)) (I : Set (σ →₀ ℕ)) := fun δ₁ h₁ δ₂ h₂ heq =>
-      Finsupp.ext fun x => by
-        have hx := congrArg (fun f : σ →₀ ℕ => f x) heq
-        simp only [Finsupp.tsub_apply] at hx
-        have := hle_ind δ₁ (Finset.mem_coe.mp h₁) x
-        have := hle_ind δ₂ (Finset.mem_coe.mp h₂) x
-        omega
-    calc
-      I.card = (I.image (fun δ => δ - ind (Tu ∪ Tv))).card := (Finset.card_image_of_injOn hinj).symm
-      _ ≤ Rset.card := Finset.card_le_card hsub_R
+      have := hadd_deg δ hδ; have := hdeg_le δ hδ
+      exact mem_monomialExponentsLe.mpr (by omega)
+    have hinj : Set.InjOn (· - ind (Tu ∪ Tv)) (I : Set (σ →₀ ℕ)) := fun δ₁ h₁ δ₂ h₂ heq => by
+      dsimp only at heq
+      rw [← tsub_add_cancel_of_le (hle_ind δ₁ h₁), ← tsub_add_cancel_of_le (hle_ind δ₂ h₂), heq]
+    calc I.card = (I.image (· - ind (Tu ∪ Tv))).card := (Finset.card_image_of_injOn hinj).symm
+      _ ≤ (monomialExponentsLe σ (ℓ - Δ)).card := Finset.card_le_card hsub
       _ = Nat.choose (Fintype.card σ + ℓ - Δ) (Fintype.card σ) := by
-          rw [card_biUnion_finsuppAntidiag, show Fintype.card σ + (ℓ - Δ) =
+          rw [card_monomialExponentsLe, show Fintype.card σ + (ℓ - Δ) =
             Fintype.card σ + ℓ - Δ by omega]
-  · simp only [hΔ, ↓reduceIte]
-    have hemp : I = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun δ hδ => by
-      have hind_le : (ind (Tu ∪ Tv)).degree ≤ δ.degree := by
-        rw [Finsupp.degree_eq_sum, Finsupp.degree_eq_sum]
-        exact Finset.sum_le_sum fun x _ => hle_ind δ hδ x
-      have := hdeg_le δ hδ
-      rw [sum_single_one_degree] at hind_le
-      omega
-    simp [I, hemp]
+  · change I.card ≤ 0
+    suffices I = ∅ by simp [this]
+    refine Finset.eq_empty_iff_forall_notMem.mpr fun δ hδ => ?_
+    have := hadd_deg δ hδ; have := hdeg_le δ hδ; omega
 
-/-- **Nisan–Wigderson monomial-distance lower bound on `Γ_{k, ℓ}`**: for any field `F`, finite
+/-- **Nisan–Wigderson monomial-distance lower bound on `Γ_{k, ℓ}`**
+([KayalSaptharishi2014, §9.3.2 Lemma 55, p. 32];
+[Saptharishi2026Survey, `chap_d4botfanin.tex`, Lemma `lem:cm-inc-exc`]): for any field `F`, finite
 variable type `σ` of cardinality `n`, `(d, s)`-design `S` (`Cslib.IsDesign S d s`), index subset
 `U` with `c u ≠ 0` on `U`, `s < k`, `k + s ≤ d`, `Δ = d - k - s`, and `m ≤ U.card` satisfying
 `m * choose (n + ℓ - Δ) n ≤ choose (n + ℓ) n` (when `Δ ≤ ℓ`), we have
@@ -347,43 +334,28 @@ theorem nwDesignPoly_shiftedPartialDim_ge {F : Type*} [Field F] {σ ι : Type*} 
     · exact ⟨∅, fun h => (hu h).elim⟩
   choose A hA using hA_ex
   let T : ι → Finset σ := fun u => S u \ A u
-  let Bset : Finset (σ →₀ ℕ) :=
-    (Finset.range (ℓ + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)
   let indT : ι → (σ →₀ ℕ) := fun u => ∑ j ∈ T u, Finsupp.single j 1
-  let M : ι → Finset (σ →₀ ℕ) := fun u => Bset.image (· + indT u)
+  let M : ι → Finset (σ →₀ ℕ) := fun u => (monomialExponentsLe σ ℓ).image (· + indT u)
   have hM_mem : ∀ u ∈ U', ∀ δ ∈ M u,
       MvPolynomial.monomial δ (1 : F) ∈ shiftedPartialSpace F k ℓ (nwDesignPoly S U c) := by
     intro u hu δ hδ
     obtain ⟨β, hβB, rfl⟩ := Finset.mem_image.mp hδ
-    obtain ⟨e, he, heq⟩ := Finset.mem_biUnion.mp hβB
-    have hβ_deg : β.degree ≤ ℓ := by
-      rw [Finsupp.degree_eq_sum, (Finset.mem_finsuppAntidiag.mp heq).1]
-      exact Nat.lt_succ_iff.mp (Finset.mem_range.mp he)
     have hderiv := mvHasseDeriv_indicator_nwDesignPoly (R := F) (c := c) hS
       (hU'U hu) (hA u hu).1 (by rw [(hA u hu).2]; exact hsk)
     have hsp := monomial_mul_mvHasseDeriv_mem_shiftedPartialSpace (nwDesignPoly S U c)
-      (by rw [sum_single_one_degree, (hA u hu).2]) hβ_deg
+      (k := k) (α := ∑ i ∈ A u, Finsupp.single i 1)
+      (by simp [map_sum, (hA u hu).2]) (mem_monomialExponentsLe.mp hβB)
     rw [hderiv] at hsp
     have heq_mon : MvPolynomial.monomial (β + indT u) (1 : F) =
         (c u)⁻¹ • (MvPolynomial.monomial β (1 : F) *
           (MvPolynomial.C (c u) * ∏ j ∈ T u, MvPolynomial.X j)) := by
       rw [prod_X_eq_monomial (T u), ← MvPolynomial.smul_eq_C_mul, mul_smul_comm, smul_smul,
         inv_mul_cancel₀ (hc u (hU'U hu)), one_smul, MvPolynomial.monomial_mul_monomial, mul_one]
-    rw [heq_mon]
-    exact Submodule.smul_mem _ _ hsp
+    exact heq_mon ▸ Submodule.smul_mem _ _ hsp
   let M_all : Finset (σ →₀ ℕ) := U'.biUnion M
   have hdim_ge : M_all.card ≤ shiftedPartialDim F k ℓ (nwDesignPoly S U c) := by
-    have hind : LinearIndependent F (fun δ : M_all => MvPolynomial.monomial δ.val (1 : F)) := by
-      rw [Fintype.linearIndependent_iff]
-      intro coeff hsum δ
-      have hcoeff := congrArg (fun p : MvPolynomial σ F => p.coeff δ.val) hsum
-      simp only [MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply,
-        smul_eq_mul, MvPolynomial.coeff_monomial,
-        show (0 : MvPolynomial σ F).coeff δ.val = 0 from rfl] at hcoeff
-      rw [Finset.sum_eq_single δ
-        (fun x _ hxne => by simp [show x.val ≠ δ.val from fun h => hxne (Subtype.ext h)])
-        (fun h => (h (Finset.mem_univ δ)).elim)] at hcoeff
-      simpa using hcoeff
+    have hind : LinearIndependent F (fun δ : M_all => MvPolynomial.monomial δ.val (1 : F)) :=
+      (MvPolynomial.basisMonomials σ F).linearIndependent.comp Subtype.val Subtype.val_injective
     let b_sub : M_all → shiftedPartialSpace F k ℓ (nwDesignPoly S U c) := fun δ =>
       ⟨MvPolynomial.monomial δ.val (1 : F), by
         obtain ⟨u, hu, hδu⟩ := Finset.mem_biUnion.mp δ.property
@@ -391,23 +363,19 @@ theorem nwDesignPoly_shiftedPartialDim_ge {F : Type*} [Field F] {σ ι : Type*} 
     exact (Fintype.card_coe M_all).symm.trans_le
       (LinearIndependent.of_comp (shiftedPartialSpace F k ℓ (nwDesignPoly S U c)).subtype
         hind : LinearIndependent F b_sub).fintype_card_le_finrank
+  have hTcard : ∀ u ∈ U', (T u).card = d - k := fun u hu => by
+    have := hS.1 u
+    have := (hA u hu).1
+    have := (hA u hu).2
+    dsimp only [T]
+    finset_card
   let B := if Δ ≤ ℓ then Nat.choose (n + ℓ - Δ) n else 0
   have hbi := biUnion_card_lower_bound U' M (Nat.choose (n + ℓ) n) B
     (fun u _ => by rw [Finset.card_image_of_injective _ (add_left_injective _),
-      card_biUnion_finsuppAntidiag])
+      card_monomialExponentsLe])
     (fun u hu v hv huv => by
-      have hTu : (T u).card = d - k := by
-        have := hS.1 u
-        have := (hA u hu).1
-        have := (hA u hu).2
-        dsimp only [T]
-        finset_card
-      have hTv : (T v).card = d - k := by
-        have := hS.1 v
-        have := (hA v hv).1
-        have := (hA v hv).2
-        dsimp only [T]
-        finset_card
+      have hTu := hTcard u hu
+      have hTv := hTcard v hv
       have hcap : (T u ∩ T v).card ≤ s := by
         have := hS.2 u v huv
         dsimp only [T]
@@ -419,10 +387,10 @@ theorem nwDesignPoly_shiftedPartialDim_ge {F : Type*} [Field F] {σ ι : Type*} 
     split_ifs with hΔ
     · exact hcond hΔ
     · simp
-  have hm1B : m * (m - 1) * B ≤ m * Nat.choose (n + ℓ) n := by
-    calc m * (m - 1) * B = (m - 1) * (m * B) := by ring
-      _ ≤ (m - 1) * Nat.choose (n + ℓ) n := Nat.mul_le_mul_left _ hmB
-      _ ≤ m * Nat.choose (n + ℓ) n := Nat.mul_le_mul_right _ (Nat.sub_le m 1)
+  have hm1B : m * (m - 1) * B ≤ m * Nat.choose (n + ℓ) n := calc
+    m * (m - 1) * B = (m - 1) * (m * B) := by ring
+    _ ≤ (m - 1) * Nat.choose (n + ℓ) n := Nat.mul_le_mul_left _ hmB
+    _ ≤ m * Nat.choose (n + ℓ) n := Nat.mul_le_mul_right _ (Nat.sub_le m 1)
   exact (show m * Nat.choose (n + ℓ) n ≤ 2 * M_all.card by linarith).trans
     (Nat.mul_le_mul_left 2 hdim_ge)
 
@@ -432,21 +400,12 @@ end NWDesignPoly
 
 section RSDesignPoly
 
-private def zmodFinEquiv (q : ℕ) [NeZero q] : ZMod q ≃ Fin q where
-  toFun x := ⟨x.val, x.val_lt⟩
-  invFun i := (i.val : ZMod q)
-  left_inv x := ZMod.natCast_zmod_val x
-  right_inv i := Fin.ext (ZMod.val_natCast_of_lt i.isLt)
-
-/-- Canonical bijection `Fin d × ZMod q ≃ Fin (d * q)` indexing the `d * q` variables of the
-Reed–Solomon design polynomial. -/
-private def rsVarEquiv (q d : ℕ) [NeZero q] : Fin d × ZMod q ≃ Fin (d * q) :=
-  (Equiv.prodCongr (Equiv.refl (Fin d)) (zmodFinEquiv q)).trans finProdFinEquiv
-
 /-- The Reed–Solomon design `Cslib.rsDesign q d k` transported to `Fin (d * q)`. -/
-noncomputable def rsDesignFin (q d k : ℕ) [NeZero q] (c : Fin k → ZMod q) :
+@[expose] noncomputable def rsDesignFin (q d k : ℕ) [NeZero q] (c : Fin k → ZMod q) :
     Finset (Fin (d * q)) :=
-  (rsDesign q d k c).map (rsVarEquiv q d).toEmbedding
+  (rsDesign q d k c).map
+    ((Equiv.prodCongr (Equiv.refl (Fin d)) (ZMod.finEquiv q).symm.toEquiv).trans
+      finProdFinEquiv).toEmbedding
 
 theorem isDesign_rsDesignFin {q d k : ℕ} [Fact q.Prime] (hd : d ≤ q) :
     IsDesign (rsDesignFin q d k) d (k - 1) := by
@@ -457,10 +416,20 @@ theorem isDesign_rsDesignFin {q d k : ℕ} [Fact q.Prime] (hd : d ≤ q) :
 
 /-- The canonical multilinear Nisan–Wigderson polynomial `NW_{q, d, k}` over any commutative
 semiring `R` in `d * q` variables, summing the `q ^ k` degree-`d` monomials of
-`rsDesignFin q d k`. -/
-noncomputable def rsDesignPoly (R : Type*) [CommSemiring R] (q d k : ℕ) [NeZero q] :
+`rsDesignFin q d k` (adapting [KayalSaptharishi2014, §9.3.2 Def. 53, pp. 31–32] to `ZMod q`). -/
+@[expose] noncomputable def rsDesignPoly (R : Type*) [CommSemiring R] (q d k : ℕ) [NeZero q] :
     MvPolynomial (Fin (d * q)) R :=
   nwDesignPoly (rsDesignFin q d k) Finset.univ (fun _ => (1 : R))
+
+/-- `rsDesignPoly R q d k` is homogeneous of degree `d` whenever `q` is prime and `d ≤ q`. -/
+theorem isHomogeneous_rsDesignPoly {R : Type*} [CommSemiring R] {q d k : ℕ} [Fact q.Prime]
+    (hd : d ≤ q) : (rsDesignPoly R q d k).IsHomogeneous d :=
+  isHomogeneous_nwDesignPoly fun c _ => (isDesign_rsDesignFin (k := k) hd).1 c
+
+/-- `rsDesignPoly R q d k` has total degree at most `d` whenever `q` is prime and `d ≤ q`. -/
+theorem totalDegree_rsDesignPoly_le {R : Type*} [CommSemiring R] {q d k : ℕ} [Fact q.Prime]
+    (hd : d ≤ q) : (rsDesignPoly R q d k).totalDegree ≤ d :=
+  totalDegree_nwDesignPoly_le fun c _ => ((isDesign_rsDesignFin (k := k) hd).1 c).le
 
 end RSDesignPoly
 
@@ -468,47 +437,10 @@ end RSDesignPoly
 
 section KayalBounds
 
-private theorem succ_mul_choose_add_eq (b n : ℕ) :
-    (b + 1) * Nat.choose (b + n + 1) n = (b + n + 1) * Nat.choose (b + n) n := by
-  have h1 : (b + n + 1).choose n = (b + n + 1).choose (b + 1) := by
-    rw [← Nat.choose_symm (by omega : b + 1 ≤ b + n + 1), show b + n + 1 - (b + 1) = n by omega]
-  have h2 : (b + n).choose n = (b + n).choose b := by
-    rw [← Nat.choose_symm (by omega : b ≤ b + n), show b + n - b = n by omega]
-  have hrec := Nat.choose_succ_right_eq (b + n) b
-  rw [show b + n - b = n by omega] at hrec
-  rw [h1, h2, Nat.choose_succ_succ (b + n) b]
-  simp only [Nat.succ_eq_add_one] at hrec ⊢
-  linarith
-
-private theorem choose_add_sub_mul_pow_le {n ℓ Δ : ℕ} (hΔ : Δ ≤ ℓ) :
-    Nat.choose (n + ℓ - Δ) n * (n + ℓ) ^ Δ ≤ Nat.choose (n + ℓ) n * ℓ ^ Δ := by
-  induction Δ with
-  | zero => simp
-  | succ Δ ih =>
-    have hΔ' : Δ ≤ ℓ := Nat.le_of_succ_le hΔ
-    have hchoose_id : (n + ℓ - Δ) * Nat.choose (n + ℓ - (Δ + 1)) n =
-        (ℓ - Δ) * Nat.choose (n + ℓ - Δ) n := by
-      have hid := succ_mul_choose_add_eq (ℓ - (Δ + 1)) n
-      rw [show ℓ - (Δ + 1) + 1 = ℓ - Δ by omega,
-        show ℓ - (Δ + 1) + n + 1 = n + ℓ - Δ by omega,
-        show ℓ - (Δ + 1) + n = n + ℓ - (Δ + 1) by omega] at hid
-      exact hid.symm
-    have hcross : (n + ℓ) * (ℓ - Δ) ≤ (n + ℓ - Δ) * ℓ := by
-      have hΔnl : Δ ≤ n + ℓ := by omega
-      zify [hΔ', hΔnl]; nlinarith
-    have hmul : (n + ℓ - Δ) * (Nat.choose (n + ℓ - (Δ + 1)) n * (n + ℓ) ^ (Δ + 1)) ≤
-        (n + ℓ - Δ) * (Nat.choose (n + ℓ) n * ℓ ^ (Δ + 1)) := by
-      calc
-        _ = ((n + ℓ - Δ) * Nat.choose (n + ℓ - (Δ + 1)) n) * (n + ℓ) ^ Δ * (n + ℓ) := by
-              rw [pow_succ]; ring
-        _ = (ℓ - Δ) * (Nat.choose (n + ℓ - Δ) n * (n + ℓ) ^ Δ) * (n + ℓ) := by
-              rw [hchoose_id]; ring
-        _ ≤ (ℓ - Δ) * (Nat.choose (n + ℓ) n * ℓ ^ Δ) * (n + ℓ) :=
-              Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (ih hΔ'))
-        _ = Nat.choose (n + ℓ) n * ℓ ^ Δ * ((n + ℓ) * (ℓ - Δ)) := by ring
-        _ ≤ Nat.choose (n + ℓ) n * ℓ ^ Δ * ((n + ℓ - Δ) * ℓ) := Nat.mul_le_mul_left _ hcross
-        _ = (n + ℓ - Δ) * (Nat.choose (n + ℓ) n * ℓ ^ (Δ + 1)) := by rw [pow_succ]; ring
-    exact Nat.le_of_mul_le_mul_left hmul (by omega)
+private theorem multichoose_succ_eq_choose (n a : ℕ) :
+    (n + 1).multichoose a = Nat.choose (n + a) n := by
+  rw [Nat.multichoose_eq, show n + 1 + a - 1 = n + a by omega,
+    ← Nat.choose_symm (Nat.le_add_right n a), Nat.add_sub_cancel_left]
 
 private theorem choose_add_add_mul_pow_le (n ℓ M : ℕ) :
     Nat.choose (n + ℓ + M) n * ℓ ^ M ≤ Nat.choose (n + ℓ) n * (n + ℓ) ^ M := by
@@ -517,21 +449,23 @@ private theorem choose_add_add_mul_pow_le (n ℓ M : ℕ) :
   | succ M ih =>
     have hchoose_id : (ℓ + M + 1) * Nat.choose (n + ℓ + M + 1) n =
         (n + ℓ + M + 1) * Nat.choose (n + ℓ + M) n := by
-      have hid := succ_mul_choose_add_eq (ℓ + M) n
-      rwa [show ℓ + M + n + 1 = n + ℓ + M + 1 by omega,
-        show ℓ + M + n = n + ℓ + M by omega] at hid
+      have hid := Nat.multichoose_succ_mul (n + 1) (ℓ + M)
+      rw [multichoose_succ_eq_choose, multichoose_succ_eq_choose] at hid
+      have h1 : n + (ℓ + M + 1) = n + ℓ + M + 1 := by omega
+      have h2 : n + (ℓ + M) = n + ℓ + M := by omega
+      rw [h1, h2] at hid
+      linarith
     have hmul : (ℓ + M + 1) * (Nat.choose (n + ℓ + (M + 1)) n * ℓ ^ (M + 1)) ≤
-        (ℓ + M + 1) * (Nat.choose (n + ℓ) n * (n + ℓ) ^ (M + 1)) := by
-      calc
-        _ = ((ℓ + M + 1) * Nat.choose (n + ℓ + M + 1) n) * ℓ ^ M * ℓ := by
-              rw [show n + ℓ + (M + 1) = n + ℓ + M + 1 by omega, pow_succ]; ring
-        _ = (n + ℓ + M + 1) * (Nat.choose (n + ℓ + M) n * ℓ ^ M) * ℓ := by rw [hchoose_id]; ring
-        _ ≤ (n + ℓ + M + 1) * (Nat.choose (n + ℓ) n * (n + ℓ) ^ M) * ℓ :=
-              Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ ih)
-        _ = Nat.choose (n + ℓ) n * (n + ℓ) ^ M * ((n + ℓ + M + 1) * ℓ) := by ring
-        _ ≤ Nat.choose (n + ℓ) n * (n + ℓ) ^ M * ((n + ℓ) * (ℓ + M + 1)) :=
-              Nat.mul_le_mul_left _ (by nlinarith)
-        _ = (ℓ + M + 1) * (Nat.choose (n + ℓ) n * (n + ℓ) ^ (M + 1)) := by rw [pow_succ]; ring
+        (ℓ + M + 1) * (Nat.choose (n + ℓ) n * (n + ℓ) ^ (M + 1)) := calc
+      _ = ((ℓ + M + 1) * Nat.choose (n + ℓ + M + 1) n) * ℓ ^ M * ℓ := by
+            rw [show n + ℓ + (M + 1) = n + ℓ + M + 1 by omega, pow_succ]; ring
+      _ = (n + ℓ + M + 1) * (Nat.choose (n + ℓ + M) n * ℓ ^ M) * ℓ := by rw [hchoose_id]; ring
+      _ ≤ (n + ℓ + M + 1) * (Nat.choose (n + ℓ) n * (n + ℓ) ^ M) * ℓ :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ ih)
+      _ = Nat.choose (n + ℓ) n * (n + ℓ) ^ M * ((n + ℓ + M + 1) * ℓ) := by ring
+      _ ≤ Nat.choose (n + ℓ) n * (n + ℓ) ^ M * ((n + ℓ) * (ℓ + M + 1)) :=
+            Nat.mul_le_mul_left _ (by nlinarith)
+      _ = (ℓ + M + 1) * (Nat.choose (n + ℓ) n * (n + ℓ) ^ (M + 1)) := by rw [pow_succ]; ring
     exact Nat.le_of_mul_le_mul_left hmul (by omega)
 
 private theorem pow_succ_ge_two_mul {t : ℕ} (ht : 1 ≤ t) : 2 * t ^ t ≤ (t + 1) ^ t := by
@@ -593,12 +527,18 @@ private theorem rsDesignPoly_gamma_ge_at_tn {F : Type*} [Field F]
     have hpow_ge : 2 ^ (Δ / t) * (t * n) ^ Δ ≤ (n + t * n) ^ Δ := by
       rw [show n + t * n = (t + 1) * n by ring, mul_pow (t + 1) n Δ, mul_pow t n Δ, ← mul_assoc]
       exact Nat.mul_le_mul_right _ hpow_t
+    have hchoose_ratio : Nat.choose (n + t * n - Δ) n * (n + t * n) ^ Δ ≤
+        Nat.choose (n + t * n) n * (t * n) ^ Δ := by
+      have hmc := Nat.multichoose_succ_sub_mul_pow_le n hΔle
+      rw [multichoose_succ_eq_choose, multichoose_succ_eq_choose,
+        show n + (t * n - Δ) = n + t * n - Δ by omega, add_comm (t * n) n] at hmc
+      exact hmc
     have hn_pos : 1 ≤ n := Nat.mul_pos (by omega) (Fact.out : q.Prime).pos
     have hmain : (n + t * n) ^ Δ * (m * Nat.choose (n + t * n - Δ) n) ≤
         (n + t * n) ^ Δ * Nat.choose (n + t * n) n := calc
       _ = m * (Nat.choose (n + t * n - Δ) n * (n + t * n) ^ Δ) := by ring
       _ ≤ 2 ^ (Δ / t) * (Nat.choose (n + t * n) n * (t * n) ^ Δ) :=
-          Nat.mul_le_mul (min_le_right _ _) (choose_add_sub_mul_pow_le hΔle)
+          Nat.mul_le_mul (min_le_right _ _) hchoose_ratio
       _ = Nat.choose (n + t * n) n * (2 ^ (Δ / t) * (t * n) ^ Δ) := by ring
       _ ≤ Nat.choose (n + t * n) n * (n + t * n) ^ Δ := Nat.mul_le_mul_left _ hpow_ge
       _ = (n + t * n) ^ Δ * Nat.choose (n + t * n) n := by ring
@@ -643,9 +583,12 @@ private theorem design_lower_bound_of_shiftedPartialDim_le {F : Type*} [Field F]
     _ = Nat.choose (n + t * n) n * (2 * 3 ^ k * M) := by ring
   exact Nat.le_of_mul_le_mul_left hmain (Nat.choose_pos (Nat.le_add_right n (t * n)))
 
-/-- **Kayal's exponential lower bound for sums of powers**: over any field `F` of arbitrary
-characteristic, for any prime `q ≥ d`, `t ≥ 1`, `k ≥ 1`, and `2 * k ≤ d + 1`, any representation of
-`rsDesignPoly F q d k` as `∑ i ∈ s, c i • Q i ^ m i` with `(Q i).totalDegree ≤ t` requires
+/-- **Sum-of-powers lower bound for `rsDesignPoly`**: applying Kayal's shifted-partial
+sum-of-powers upper bound (`shiftedPartialDim_sum_pow_le`, generalizing
+[KayalSaptharishi2014, §9.2 Lemma 44, p. 28]) to `rsDesignPoly F q d k` over any field `F` of
+arbitrary characteristic (unlike Kayal 2012, which studied `∏ X_i` in characteristic `0`), for any
+prime `q ≥ d`, `t ≥ 1`, `k ≥ 1`, and `2 * k ≤ d + 1`, any representation
+`rsDesignPoly F q d k = ∑ i ∈ s, c i • Q i ^ m i` with `(Q i).totalDegree ≤ t` requires
 `min (q ^ k) (2 ^ ((d + 1 - 2 * k) / t)) ≤ 2 * 3 ^ k * s.card`. -/
 theorem kayal_sum_pow_lower_bound {F : Type*} [Field F] {ι : Type*}
     {q d k t : ℕ} [Fact q.Prime] (hd : d ≤ q) (ht : 1 ≤ t) (hk : 1 ≤ k) (h2k : 2 * k ≤ d + 1)
@@ -658,8 +601,9 @@ theorem kayal_sum_pow_lower_bound {F : Type*} [Field F] {ι : Type*}
   exact design_lower_bound_of_shiftedPartialDim_le hd ht hk h2k hub
 
 /-- **Explicit depth-four `ΣΠΣΠ^{[t]}` lower bound** for sums of bounded-fan-in products over any
-field `F`: if `rsDesignPoly F q d k = ∑ i ∈ s, c i • (L i).prod` with at most `a` factors of
-degree `≤ t`, then `min (q ^ k) (2 ^ ((d + 1 - 2 * k) / t)) ≤ 2 * 3 ^ k * choose a k * s.card`. -/
+field `F` ([KayalSaptharishi2014, §9.2 Cor. 46 & §9.3.2]): if
+`rsDesignPoly F q d k = ∑ i ∈ s, c i • (L i).prod` with at most `a` factors of degree `≤ t`, then
+`min (q ^ k) (2 ^ ((d + 1 - 2 * k) / t)) ≤ 2 * 3 ^ k * choose a k * s.card`. -/
 theorem nwDesignPoly_sigmaPiSigmaPi_lower_bound {F : Type*} [Field F] {ι : Type*}
     {q d a k t : ℕ} [Fact q.Prime] (hd : d ≤ q) (ht : 1 ≤ t) (hk : 1 ≤ k) (hka : k ≤ a)
     (h2k : 2 * k ≤ d + 1) (s : Finset ι) (c : ι → F) (L : ι → List (MvPolynomial (Fin (d * q)) F))
@@ -671,7 +615,8 @@ theorem nwDesignPoly_sigmaPiSigmaPi_lower_bound {F : Type*} [Field F] {ι : Type
   exact (design_lower_bound_of_shiftedPartialDim_le hd ht hk h2k hub).trans_eq (by ring)
 
 /-- **Explicit border depth-four `ΣΠΣΠ^{[t]}` formula lower bound** over any field `F`: if an
-`SPFormula` `C` over `F⸨X⸩` of `productDepth ≤ 2`, bottom product fan-in `≤ t`, and
+`SPFormula` `C` over `F⸨X⸩` of `productDepth ≤ 2`, bottom product fan-in `≤ t`
+(`HasBottomProdFanInLe t`, constraining `productDepth = 1` product gates), and syntactic
 `formalDegree ≤ D` border-approximates `rsDesignPoly F q d k`, then
 `min (q ^ k) (2 ^ ((d + 1 - 2 * k) / t))` is bounded by
 `2 * 3 ^ k * choose (2 * D / (t + 1) + 1) k * C.nodeCount`. -/
@@ -703,7 +648,7 @@ theorem nwDesignPoly_spFormula_depth4_lower_bound {F : Type*} [Field F]
 
 end KayalBounds
 
-/-! ### 4. Asymptotic superpolynomial and subexponential depth-four lower bounds -/
+/-! ### 4. Asymptotic subexponential depth-four lower bounds -/
 
 section Asymptotics
 
@@ -821,123 +766,6 @@ private theorem log_two_add_three_le_rpow {d : ℕ} {η : ℝ} (hd : 1 ≤ d) (h
     _ ≤ 2 * (6 * (d : ℝ) ^ η / η) + 3 * (d : ℝ) ^ η := by gcongr
     _ = (12 / η + 3) * (d : ℝ) ^ η := by ring
 
-private theorem eventually_mul_log_pow_four_lt_self (A : ℕ) :
-    ∀ᶠ d in Filter.atTop, A * (Nat.log 2 d + 10) ^ 4 < d := by
-  have hpow := ((tendsto_rpow_atTop (show (0 : ℝ) < 1 / 2 by norm_num)).comp
-    tendsto_natCast_atTop_atTop).eventually (Filter.eventually_gt_atTop ((A : ℝ) * 106 ^ 4))
-  filter_upwards [hpow, Filter.eventually_ge_atTop 1] with d hMd hd1
-  have hd_pos : (0 : ℝ) < (d : ℝ) := by positivity
-  have h1 : (Nat.log 2 d + 10 : ℝ) ≤ 106 * (d : ℝ) ^ (1 / 8 : ℝ) := by
-    have hlog := log_two_add_three_le_rpow (d := d) hd1 (η := 1 / 8) (by norm_num) (by norm_num)
-    have hmono : Nat.log 2 d ≤ Nat.log 2 (6 * d) := Nat.log_mono_right (by omega)
-    have hd18 : (1 : ℝ) ≤ (d : ℝ) ^ (1 / 8 : ℝ) :=
-      Real.one_le_rpow (by exact_mod_cast hd1) (by norm_num)
-    cast_linarith
-  have hreal : ((A * (Nat.log 2 d + 10) ^ 4 : ℕ) : ℝ) < (d : ℝ) := by
-    dsimp only [Function.comp_apply] at hMd
-    push_cast
-    calc
-      (A : ℝ) * ((Nat.log 2 d : ℝ) + 10) ^ 4
-        ≤ (A : ℝ) * (106 * (d : ℝ) ^ (1 / 8 : ℝ)) ^ 4 := by gcongr
-      _ = (A : ℝ) * 106 ^ 4 * ((d : ℝ) ^ (1 / 8 : ℝ)) ^ (4 : ℕ) := by rw [mul_pow]; ring
-      _ = (A : ℝ) * 106 ^ 4 * (d : ℝ) ^ (1 / 2 : ℝ) := by
-          rw [← Real.rpow_natCast ((d : ℝ) ^ (1 / 8 : ℝ)) 4, ← Real.rpow_mul hd_pos.le]; norm_num
-      _ < (d : ℝ) ^ (1 / 2 : ℝ) * (d : ℝ) ^ (1 / 2 : ℝ) := by gcongr
-      _ = (d : ℝ) := by rw [← Real.rpow_add hd_pos]; norm_num
-  exact_mod_cast hreal
-
-private theorem eventually_pow_lt_two_pow_k (c : ℕ) (t : ℕ → ℕ) (ht1 : ∀ d, 1 ≤ t d)
-    (ht_sqrt : ∀ᶠ d in Filter.atTop, t d ≤ Nat.sqrt d) :
-    ∀ᶠ d in Filter.atTop,
-      let k := d / (4 * t d * (Nat.log 2 (6 * d) + 3))
-      1 ≤ d ∧ 1 ≤ k ∧ ∀ q, q ≤ 200 * d → (d * q) ^ c < 2 ^ k := by
-  have hbig := eventually_mul_log_pow_four_lt_self ((16 * c + 32) ^ 2)
-  filter_upwards [ht_sqrt, hbig, Filter.eventually_ge_atTop 10] with d hts hlog hd10
-  let k := d / (4 * t d * (Nat.log 2 (6 * d) + 3))
-  have hL_le : Nat.log 2 (6 * d) + 3 ≤ Nat.log 2 d + 10 := by
-    have hlt : 6 * d < 2 ^ (Nat.log 2 d + 4) := calc
-      6 * d < 8 * d := by omega
-      _ < 8 * 2 ^ (Nat.log 2 d + 1) :=
-          Nat.mul_lt_mul_of_pos_left (Nat.lt_pow_succ_log_self (by decide) d) (by decide)
-      _ = 2 ^ (Nat.log 2 d + 4) := by rw [show (8 : ℕ) = 2 ^ 3 by decide, ← pow_add]; ring_nf
-    have := (Nat.log_lt_iff_lt_pow (by decide) (by omega)).mpr hlt
-    omega
-  have hk_bound : 2 * c * (Nat.log 2 (200 * d ^ 2) + 2) + 1 ≤ k := by
-    have hn_log : Nat.log 2 (200 * d ^ 2) + 2 ≤ 2 * (Nat.log 2 d + 10) := by
-      have hlt : 200 * d ^ 2 < 2 ^ (2 * Nat.log 2 d + 10) := calc
-        200 * d ^ 2 < 256 * d ^ 2 := by nlinarith
-        _ < 256 * (2 ^ (Nat.log 2 d + 1)) ^ 2 :=
-            Nat.mul_lt_mul_of_pos_left
-              (Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self (by decide) d) (by decide)) (by decide)
-        _ = 2 ^ (2 * Nat.log 2 d + 10) := by
-            rw [show (256 : ℕ) = 2 ^ 8 by decide, ← pow_mul, ← pow_add]; congr 1; omega
-      have := (Nat.log_lt_iff_lt_pow (by decide) (by positivity)).mpr hlt
-      omega
-    have hmul_lt_sqrt : (16 * c + 32) * (Nat.log 2 d + 10) ^ 2 ≤ Nat.sqrt d :=
-      Nat.le_sqrt.mpr (by calc _ = (16 * c + 32) ^ 2 * (Nat.log 2 d + 10) ^ 4 := by ring
-          _ ≤ d := hlog.le)
-    have hprod_le_d :
-        (4 * t d * (Nat.log 2 (6 * d) + 3)) * (2 * c * (Nat.log 2 (200 * d ^ 2) + 2) + 1) ≤ d := by
-      have hA : 2 * c * (Nat.log 2 (200 * d ^ 2) + 2) + 1 ≤ (4 * c + 8) * (Nat.log 2 d + 10) := by
-        nlinarith [hn_log]
-      calc
-        _ ≤ (4 * Nat.sqrt d * (Nat.log 2 d + 10)) * ((4 * c + 8) * (Nat.log 2 d + 10)) :=
-            Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hts) hL_le) hA
-        _ = Nat.sqrt d * ((16 * c + 32) * (Nat.log 2 d + 10) ^ 2) := by ring
-        _ ≤ Nat.sqrt d * Nat.sqrt d := Nat.mul_le_mul_left _ hmul_lt_sqrt
-        _ ≤ d := Nat.sqrt_le d
-    have hden_pos : 0 < 4 * t d * (Nat.log 2 (6 * d) + 3) := by have := ht1 d; positivity
-    exact (Nat.le_div_iff_mul_le hden_pos).mpr (by rw [mul_comm]; exact hprod_le_d)
-  refine ⟨by omega, le_trans (Nat.le_add_left 1 _) hk_bound, fun q hq_hi => ?_⟩
-  have hn_le : d * q ≤ 2 ^ (Nat.log 2 (200 * d ^ 2) + 1) :=
-    ((Nat.mul_le_mul_left d hq_hi).trans_eq (by ring)).trans
-      (Nat.lt_pow_succ_log_self (by decide) (200 * d ^ 2)).le
-  calc
-    (d * q) ^ c ≤ (2 ^ (Nat.log 2 (200 * d ^ 2) + 1)) ^ c := Nat.pow_le_pow_left hn_le c
-    _ = 2 ^ ((Nat.log 2 (200 * d ^ 2) + 1) * c) := by rw [← pow_mul]
-    _ < 2 ^ k := Nat.pow_lt_pow_right (by decide) (by nlinarith [hk_bound])
-
-/-- **Asymptotic superpolynomial border depth-four `ΣΠΣΠ^{[t]}` lower bound** over any field `F`:
-for any exponent `c : ℕ` and bottom product fan-in schedule `1 ≤ t(d) ≤ √d`, for all sufficiently
-large `d` and every prime `q ∈ [100 * d, 200 * d]` (existing for every `d ≥ 1` by Bertrand's
-postulate), every `SPFormula` over `F⸨X⸩` in `n = d * q` variables of `productDepth ≤ 2`, bottom
-product fan-in `≤ t(d)`, and `formalDegree ≤ d` border-approximating `rsDesignPoly F q d k`
-(with `k = d / (4 * t d * (Nat.log 2 (6 * d) + 3))`) has `(d * q) ^ c < C.nodeCount`. -/
-theorem eventually_pow_lt_border_spFormula_depth4_nwDesignPoly {F : Type*} [Field F]
-    (c : ℕ) (t : ℕ → ℕ) (ht1 : ∀ d, 1 ≤ t d)
-    (ht_sqrt : ∀ᶠ d in Filter.atTop, t d ≤ Nat.sqrt d) :
-    ∀ᶠ d in Filter.atTop,
-      let k := d / (4 * t d * (Nat.log 2 (6 * d) + 3))
-      1 ≤ k ∧
-      ∀ (q : ℕ) [Fact q.Prime], 100 * d ≤ q → q ≤ 200 * d →
-        ∀ (C : SPFormula F⸨X⸩ (d * q)),
-          SPFormula.productDepth C ≤ 2 → SPFormula.HasBottomProdFanInLe (t d) C →
-          SPFormula.formalDegree C ≤ d →
-          Approximates (SPFormula.polynomial C) (rsDesignPoly F q d k) →
-          (d * q) ^ c < C.nodeCount := by
-  filter_upwards [eventually_pow_lt_two_pow_k c t ht1 ht_sqrt] with d ⟨hd1, hk1, hlt⟩
-  exact ⟨hk1, fun q _ hq_lo hq_hi C hdepth hbot hdeg happrox =>
-    (hlt q hq_hi).trans_le
-      (border_spFormula_nodeCount_ge_two_pow hd1 hq_lo (ht1 d) rfl hk1 hdepth hbot hdeg happrox)⟩
-
-/-- **Asymptotic superpolynomial exact depth-four `ΣΠΣΠ^{[t]}` lower bound** over any field `F`. -/
-theorem eventually_pow_lt_spFormula_depth4_nwDesignPoly {F : Type*} [Field F]
-    (c : ℕ) (t : ℕ → ℕ) (ht1 : ∀ d, 1 ≤ t d)
-    (ht_sqrt : ∀ᶠ d in Filter.atTop, t d ≤ Nat.sqrt d) :
-    ∀ᶠ d in Filter.atTop,
-      let k := d / (4 * t d * (Nat.log 2 (6 * d) + 3))
-      1 ≤ k ∧
-      ∀ (q : ℕ) [Fact q.Prime], 100 * d ≤ q → q ≤ 200 * d →
-        ∀ (C : SPFormula F (d * q)),
-          SPFormula.productDepth C ≤ 2 → SPFormula.HasBottomProdFanInLe (t d) C →
-          SPFormula.formalDegree C ≤ d →
-          SPFormula.polynomial C = rsDesignPoly F q d k →
-          (d * q) ^ c < C.nodeCount := by
-  filter_upwards [eventually_pow_lt_two_pow_k c t ht1 ht_sqrt] with d ⟨hd1, hk1, hlt⟩
-  exact ⟨hk1, fun q _ hq_lo hq_hi C hdepth hbot hdeg hpoly =>
-    (hlt q hq_hi).trans_le
-      (spFormula_nodeCount_ge_two_pow hd1 hq_lo (ht1 d) rfl hk1 hdepth hbot hdeg hpoly)⟩
-
 private theorem eventually_rpow_le_two_pow_k
     {ε δ C₀ : ℝ} (hε0 : 0 ≤ ε) (hC₀ : 0 < C₀) (hδ0 : 0 < δ) (hδε : δ < 1 / 2 - ε)
     (t : ℕ → ℕ) (ht1 : ∀ d, 1 ≤ t d)
@@ -1011,10 +839,16 @@ private theorem eventually_rpow_le_two_pow_k
 
 /-- **Asymptotic subexponential border depth-four `ΣΠΣΠ^{[t]}` lower bound** over every field `F`:
 for any `0 ≤ ε < 1 / 2`, `0 < δ < 1 / 2 - ε`, and bottom product fan-in schedule
-`1 ≤ t(d) ≤ C₀ * d ^ (2 * ε)` (covering fixed constant `t` at `ε = 0`), for all sufficiently large
-`d` and every prime `q ∈ [100 * d, 200 * d]`, every depth-four `SPFormula` over `F⸨X⸩` in
-`n = d * q` variables of bottom fan-in `≤ t(d)` and `formalDegree ≤ d` border-approximating
-`rsDesignPoly F q d k` satisfies `(2 : ℝ) ^ ((n : ℝ) ^ δ) ≤ (C.nodeCount : ℝ)`. -/
+`1 ≤ t(d) ≤ C₀ * d ^ (2 * ε)` (covering fixed constant `t` at `ε = 0` and `t(d) ≤ √d` at
+`ε = 1 / 4`, `C₀ = 1`), for all sufficiently large `d` and every prime `q ∈ [100 * d, 200 * d]`,
+every depth-four `SPFormula` over `F⸨X⸩` in `n = d * q` variables with `HasBottomProdFanInLe (t d)`
+and syntactic `formalDegree ≤ d` border-approximating `rsDesignPoly F q d k` (with
+`k = d / (4 * t d * (Nat.log 2 (6 * d) + 3))`) satisfies
+`(2 : ℝ) ^ ((n : ℝ) ^ δ) ≤ (C.nodeCount : ℝ)`.
+
+Note: this gives `2 ^ (Ω(d / (t log d)))` (`2 ^ (n ^ (1 / 4 - o(1)))` at `t = √d`), which is
+strictly weaker than the `exp(Ω(√d log n))` bound of [KayalSaptharishi2014, §9.3.2 Thm. 57, p. 33]
+and [Saptharishi2026Survey, `chap_d4botfanin.tex`]. -/
 theorem eventually_two_pow_le_border_spFormula_depth4_nwDesignPoly {F : Type*} [Field F]
     {ε δ C₀ : ℝ} (hε0 : 0 ≤ ε) (hC₀ : 0 < C₀) (hδ0 : 0 < δ) (hδε : δ < 1 / 2 - ε)
     (t : ℕ → ℕ) (ht1 : ∀ d, 1 ≤ t d)
@@ -1034,7 +868,9 @@ theorem eventually_two_pow_le_border_spFormula_depth4_nwDesignPoly {F : Type*} [
     (hle q hq_hi).trans (by exact_mod_cast
       border_spFormula_nodeCount_ge_two_pow hd1 hq_lo (ht1 d) rfl hk1 hdepth hbot hdeg happrox)⟩
 
-/-- **Asymptotic subexponential exact depth-four `ΣΠΣΠ^{[t]}` lower bound** over every field `F`. -/
+/-- **Asymptotic subexponential exact depth-four `ΣΠΣΠ^{[t]}` lower bound** over every field `F`
+(see `eventually_two_pow_le_border_spFormula_depth4_nwDesignPoly` for parameter conventions and
+comparison with [KayalSaptharishi2014, §9.3.2 Thm. 57, p. 33]). -/
 theorem eventually_two_pow_le_spFormula_depth4_nwDesignPoly {F : Type*} [Field F]
     {ε δ C₀ : ℝ} (hε0 : 0 ≤ ε) (hC₀ : 0 < C₀) (hδ0 : 0 < δ) (hδε : δ < 1 / 2 - ε)
     (t : ℕ → ℕ) (ht1 : ∀ d, 1 ≤ t d)

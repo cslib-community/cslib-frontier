@@ -13,17 +13,22 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
 public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Basic
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Order.Antidiag.Finsupp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Shifted partial derivative upper bounds for sums of powers and depth-four formulas
 
 This module proves characteristic-free upper bounds on the shifted partial derivative dimension
-`shiftedPartialDim` for products and powers of bounded-degree polynomials, greedy factor grouping
+`shiftedPartialDim` (defined via Hasse derivatives `mvHasseDeriv` rather than ordinary iterated
+partial derivatives) for products and powers of bounded-degree polynomials, greedy factor grouping
 at a fixed degree sum `D`, and unbounded-fan-in depth-four `ΣΠΣΠ^{[t]}` arithmetic formulas
-(`SPFormula`) and their Laurent-series border approximations (`Approximates`)
-[KayalSaptharishi2014], [Saptharishi2026Survey].
+(`SPFormula`) and their Laurent-series border approximations (`Approximates`), following
+[KayalSaptharishi2014, §9.2 Lemmas 44–45 & Cor. 46, p. 28] and
+[Saptharishi2026Survey, `chap_d4botfanin.tex`, Cor. `cor:dimSPD-upper-bound`].
+
+For `SPFormula`, `SPFormula.formalDegree` is a syntactic formal-degree bound (not semantic
+homogeneity), and `SPFormula.HasBottomProdFanInLe t` constrains every `productDepth = 1` product
+gate to have fan-in at most `t` (so a bare `ΣΠΣ` summand without unary `mul 1` wrappers has
+`productDepth = 1`).
 
 ## Main definitions
 
@@ -35,19 +40,20 @@ at a fixed degree sum `D`, and unbounded-fan-in depth-four `ΣΠΣΠ^{[t]}` arit
 
 * `Cslib.Circuits.Arithmetic.mvHasseDeriv_prod_mem_span`: generalized Hasse–Leibniz rule over a
   `Finset`.
-* `Cslib.Circuits.Arithmetic.shiftedPartialDim_prod_le_min`,
-  `Cslib.Circuits.Arithmetic.shiftedPartialDim_prod_le`: product-of-low-degree upper bound on
-  `Γ_{k, ℓ}`.
+* `Cslib.Circuits.Arithmetic.shiftedPartialDim_prod_le_min`: product-of-low-degree upper bound on
+  `Γ_{k, ℓ}` ([KayalSaptharishi2014, §9.2 Lemma 45, p. 28]).
 * `Cslib.Circuits.Arithmetic.shiftedPartialDim_pow_le`,
   `Cslib.Circuits.Arithmetic.shiftedPartialDim_sum_pow_le`: Kayal's upper bound for powers and
-  sums of powers of degree-`≤ t` polynomials.
+  sums of powers of degree-`≤ t` polynomials (generalizing [KayalSaptharishi2014, §9.2 Lemma 44,
+  p. 28]).
 * `Cslib.Circuits.Arithmetic.exists_grouped_prod_le_deg`: greedy factor grouping reducing factor
   count to at most `2 * D / (t + 1) + 1`.
 * `Cslib.Circuits.Arithmetic.shiftedPartialDim_sum_prod_le`,
   `Cslib.Circuits.Arithmetic.shiftedPartialDim_sum_prod_deg_le`,
   `Cslib.Circuits.Arithmetic.SPFormula.border_shiftedPartialDim_le`, and
   `Cslib.Circuits.Arithmetic.SPFormula.shiftedPartialDim_le_depth4`:
-  depth-four `ΣΠΣΠ^{[t]}` upper bounds for explicit formulas and border approximations.
+  depth-four `ΣΠΣΠ^{[t]}` upper bounds for explicit formulas and border approximations
+  ([KayalSaptharishi2014, §9.2 Cor. 46, p. 28]).
 
 ## References
 
@@ -68,32 +74,6 @@ open scoped LaurentSeries
 
 section ProductBounds
 
-private theorem finset_sum_degree_eq {σ ι : Type*} (s : Finset ι) (β : ι → (σ →₀ ℕ)) :
-    (∑ j ∈ s, β j).degree = ∑ j ∈ s, (β j).degree := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, map_add, ih]
-
-private theorem finsupp_eq_zero_of_degree_eq_zero {σ : Type*} {α : σ →₀ ℕ}
-    (h : α.degree = 0) : α = 0 := by
-  ext x
-  rw [Finsupp.coe_zero, Pi.zero_apply]
-  by_cases hx : x ∈ α.support
-  · have hle : α x ≤ α.degree := Finset.single_le_sum (fun _ _ => Nat.zero_le _) hx
-    omega
-  · exact Finsupp.notMem_support_iff.mp hx
-
-private theorem totalDegree_finset_prod_le {R : Type*} [CommSemiring R] {σ ι : Type*}
-    (s : Finset ι) (g : ι → MvPolynomial σ R) :
-    (∏ j ∈ s, g j).totalDegree ≤ ∑ j ∈ s, (g j).totalDegree := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.sum_insert ha]
-    exact (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add_left ih _)
-
 /-- **Generalized Hasse–Leibniz product rule**: `mvHasseDeriv α (∏ j ∈ s, Q j)` lies in the
 `R`-span of `∏ j ∈ s, mvHasseDeriv (β j) (Q j)` over tuples `β` supported on `s` summing to `α`. -/
 theorem mvHasseDeriv_prod_mem_span {R : Type*} [CommSemiring R] {σ ι : Type*}
@@ -111,8 +91,7 @@ theorem mvHasseDeriv_prod_mem_span {R : Type*} [CommSemiring R] {σ ι : Type*}
       exact Submodule.subset_span ⟨fun _ => 0, ⟨fun _ _ => rfl, by simp⟩, by simp⟩
     · have hdeg : (1 : MvPolynomial σ R).totalDegree < α.sum (fun _ k => k) := by
         rw [MvPolynomial.totalDegree_one]
-        by_contra h0
-        exact hα (finsupp_eq_zero_of_degree_eq_zero (Nat.eq_zero_of_not_pos h0))
+        exact Nat.pos_of_ne_zero (mt (Finsupp.degree_eq_zero_iff α).mp hα)
       rw [Finset.prod_empty, mvHasseDeriv_eq_zero_of_totalDegree_lt hdeg]
       exact Submodule.zero_mem _
   | @insert a s ha ih =>
@@ -155,22 +134,19 @@ private theorem product_generator_span {F : Type*} [Field F] {σ : Type*} [Finty
       Submodule.span F
         (Set.range fun p :
             ((Finset.univ : Finset (Fin a)).powersetCard (min a k) ×
-              ((Finset.range (ℓ + k * (t - 1) + 1)).biUnion
-                ((Finset.univ : Finset σ).finsuppAntidiag ·))) =>
+              monomialExponentsLe σ (ℓ + k * (t - 1))) =>
           MvPolynomial.monomial p.2.val (1 : F) *
             ∏ j ∈ (Finset.univ : Finset (Fin a)) \ p.1.val, Q j) := by
   classical
   let r := min a k
   let M := ℓ + k * (t - 1)
   let S₀ : Finset (Fin a) := Finset.univ.filter fun j => β j ≠ 0
-  have hS₀_k : S₀.card ≤ k := by
-    calc
-      S₀.card = ∑ _j ∈ S₀, 1 := by simp
-      _ ≤ ∑ j ∈ S₀, (β j).degree := Finset.sum_le_sum fun j hj => by
-          by_contra h0
-          exact (Finset.mem_filter.mp hj).2 (finsupp_eq_zero_of_degree_eq_zero (by omega))
-      _ ≤ ∑ j : Fin a, (β j).degree := Finset.sum_le_sum_of_subset (Finset.subset_univ S₀)
-      _ = k := by rw [← finset_sum_degree_eq Finset.univ β, hβsum, hα]
+  have hS₀_k : S₀.card ≤ k := calc
+    S₀.card = ∑ _j ∈ S₀, 1 := by simp
+    _ ≤ ∑ j ∈ S₀, (β j).degree := Finset.sum_le_sum fun j hj =>
+        Nat.pos_of_ne_zero (mt (Finsupp.degree_eq_zero_iff (β j)).mp (Finset.mem_filter.mp hj).2)
+    _ ≤ ∑ j : Fin a, (β j).degree := Finset.sum_le_sum_of_subset (Finset.subset_univ S₀)
+    _ = k := by rw [← map_sum Finsupp.degree, hβsum, hα]
   obtain ⟨S, hS₀S, hScard⟩ := Finset.exists_superset_card_eq
     (le_min ((Finset.card_le_univ S₀).trans_eq (Fintype.card_fin a)) hS₀_k)
     (by rw [Fintype.card_fin a]; exact min_le_left a k)
@@ -198,20 +174,19 @@ private theorem product_generator_span {F : Type*} [Field F] {σ : Type*} [Finty
       have hrest : ∑ j ∈ (Finset.univ : Finset (Fin a)) \ S, (β j).degree = 0 :=
         Finset.sum_eq_zero fun j hj => by rw [hβ_out j hj, map_zero]
       rw [hrest, zero_add] at htot
-      rw [htot, ← finset_sum_degree_eq Finset.univ β, hβsum, hα]
-    have hsum_add : ∑ j ∈ S, (t - (β j).degree) + k = r * t := by
-      calc
-        ∑ j ∈ S, (t - (β j).degree) + k = ∑ j ∈ S, ((t - (β j).degree) + (β j).degree) := by
-            rw [← hβ_sum_S, ← Finset.sum_add_distrib]
-        _ = ∑ _j ∈ S, t :=
-            Finset.sum_congr rfl fun j hj => Nat.sub_add_cancel ((hkill j hj).trans (hQ j))
-        _ = r * t := by rw [Finset.sum_const, smul_eq_mul, hScard]
+      rw [htot, ← map_sum Finsupp.degree, hβsum, hα]
+    have hsum_add : ∑ j ∈ S, (t - (β j).degree) + k = r * t := calc
+      ∑ j ∈ S, (t - (β j).degree) + k = ∑ j ∈ S, ((t - (β j).degree) + (β j).degree) := by
+          rw [← hβ_sum_S, ← Finset.sum_add_distrib]
+      _ = ∑ _j ∈ S, t :=
+          Finset.sum_congr rfl fun j hj => Nat.sub_add_cancel ((hkill j hj).trans (hQ j))
+      _ = r * t := by rw [Finset.sum_const, smul_eq_mul, hScard]
     have hHdeg : H.totalDegree ≤ M := by
       have hγdeg : (MvPolynomial.monomial γ (1 : F)).totalDegree ≤ ℓ := by
         rw [MvPolynomial.totalDegree_monomial _ one_ne_zero]; exact hγ
       have hPdeg : (∏ j ∈ S, mvHasseDeriv (β j) (Q j)).totalDegree ≤
           ∑ j ∈ S, (t - (β j).degree) :=
-        (totalDegree_finset_prod_le S _).trans (Finset.sum_le_sum fun j _ =>
+        (MvPolynomial.totalDegree_finsetProd S _).trans (Finset.sum_le_sum fun j _ =>
           (totalDegree_mvHasseDeriv_le (β j) (Q j)).trans (Nat.sub_le_sub_right (hQ j) _))
       have hrt : r * t ≤ k * t := Nat.mul_le_mul_right t (min_le_right a k)
       have hkt : k * t - k = k * (t - 1) := by rw [Nat.mul_sub_left_distrib, mul_one]
@@ -225,14 +200,12 @@ private theorem product_generator_span {F : Type*} [Field F] {σ : Type*} [Finty
     refine Submodule.sum_mem _ fun δ hδ => ?_
     rw [smul_mul_assoc]
     refine Submodule.smul_mem _ _ (Submodule.subset_span ?_)
-    have hδdeg : δ.degree ≤ M := (MvPolynomial.le_totalDegree hδ).trans hHdeg
     exact ⟨(⟨S, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ S, hScard⟩⟩,
-      ⟨δ, Finset.mem_biUnion.mpr ⟨δ.degree, Finset.mem_range.mpr (Nat.lt_succ_of_le hδdeg),
-        Finset.mem_finsuppAntidiag.mpr ⟨by rw [← Finsupp.degree_eq_sum], Finset.subset_univ _⟩⟩⟩),
-      rfl⟩
+      ⟨δ, mem_monomialExponentsLe.mpr ((MvPolynomial.le_totalDegree hδ).trans hHdeg)⟩), rfl⟩
 
-/-- **Product-of-low-degree upper bound on `Γ_{k, ℓ}`**: if `Q₀, …, Q_{a-1} ∈ F[σ]` each have
-total degree at most `t`, then
+/-- **Product-of-low-degree upper bound on `Γ_{k, ℓ}`**
+([KayalSaptharishi2014, §9.2 Lemma 45, p. 28]): if `Q₀, …, Q_{a-1} ∈ F[σ]` each have total degree
+at most `t`, then
 `Γ_{k, ℓ}(∏ j, Q j) ≤ choose a (min a k) * choose (|σ| + ℓ + k * (t - 1)) |σ|`. -/
 theorem shiftedPartialDim_prod_le_min {F : Type*} [Field F] {σ : Type*} [Fintype σ]
     {a t : ℕ} {Q : Fin a → MvPolynomial σ F} (hQ : ∀ j : Fin a, (Q j).totalDegree ≤ t)
@@ -243,7 +216,7 @@ theorem shiftedPartialDim_prod_le_min {F : Type*} [Field F] {σ : Type*} [Fintyp
   classical
   rcases Nat.eq_zero_or_pos t with rfl | _
   · have hdeg0 : (∏ j : Fin a, Q j).totalDegree = 0 := by
-      have hle := (totalDegree_finset_prod_le Finset.univ Q).trans
+      have hle := (MvPolynomial.totalDegree_finsetProd Finset.univ Q).trans
         (Finset.sum_le_sum fun j _ => hQ j)
       simpa using hle
     rcases Nat.eq_zero_or_pos k with rfl | hk
@@ -253,7 +226,7 @@ theorem shiftedPartialDim_prod_le_min {F : Type*} [Field F] {σ : Type*} [Fintyp
   · let r := min a k
     let M := ℓ + k * (t - 1)
     let Sset := (Finset.univ : Finset (Fin a)).powersetCard r
-    let Dset := (Finset.range (M + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)
+    let Dset := monomialExponentsLe σ M
     let g : Sset × Dset → MvPolynomial σ F := fun p =>
       MvPolynomial.monomial p.2.val (1 : F) * ∏ j ∈ (Finset.univ : Finset (Fin a)) \ p.1.val, Q j
     let G : Finset (MvPolynomial σ F) := Finset.univ.image g
@@ -280,16 +253,7 @@ theorem shiftedPartialDim_prod_le_min {F : Type*} [Field F] {σ : Type*} [Fintyp
       _ = Nat.choose a r * Nat.choose (Fintype.card σ + M) (Fintype.card σ) := by
           rw [Fintype.card_prod, Fintype.card_coe, Fintype.card_coe,
             Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin,
-            card_biUnion_finsuppAntidiag]
-
-/-- Product-of-low-degree upper bound on `Γ_{k, ℓ}` when `k ≤ a`. -/
-theorem shiftedPartialDim_prod_le {F : Type*} [Field F] {σ : Type*} [Fintype σ]
-    {a t : ℕ} {Q : Fin a → MvPolynomial σ F} (hQ : ∀ j : Fin a, (Q j).totalDegree ≤ t)
-    {k : ℕ} (hk : k ≤ a) (ℓ : ℕ) :
-    shiftedPartialDim F k ℓ (∏ j : Fin a, Q j) ≤
-      Nat.choose a k *
-        Nat.choose (Fintype.card σ + (ℓ + k * (t - 1))) (Fintype.card σ) := by
-  simpa [min_eq_right hk] using shiftedPartialDim_prod_le_min hQ k ℓ
+            card_monomialExponentsLe]
 
 end ProductBounds
 
@@ -297,8 +261,9 @@ end ProductBounds
 
 section PowerBounds
 
-/-- **Kayal's power upper bound**: for any `Q ∈ F[σ]` of total degree at most `t` and any
-`m, k, ℓ ∈ ℕ`, `Γ_{k, ℓ}(Q^m) ≤ choose (|σ| + ℓ + k * (t - 1)) |σ|`. -/
+/-- **Kayal's power upper bound** (generalizing [KayalSaptharishi2014, §9.2 Lemma 44, p. 28]):
+for any `Q ∈ F[σ]` of total degree at most `t` and any `m, k, ℓ ∈ ℕ`,
+`Γ_{k, ℓ}(Q^m) ≤ choose (|σ| + ℓ + k * (t - 1)) |σ|`. -/
 theorem shiftedPartialDim_pow_le {F : Type*} [Field F] {σ : Type*} [Fintype σ]
     {t : ℕ} {Q : MvPolynomial σ F} (hQ : Q.totalDegree ≤ t) (m k ℓ : ℕ) :
     shiftedPartialDim F k ℓ (Q ^ m) ≤
@@ -314,7 +279,7 @@ theorem shiftedPartialDim_pow_le {F : Type*} [Field F] {σ : Type*} [Fintype σ]
       exact Nat.zero_le _
   · let r := min m k
     let M := ℓ + k * (t - 1)
-    let Dset := (Finset.range (M + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)
+    let Dset := monomialExponentsLe σ M
     let g : Dset → MvPolynomial σ F := fun δ => MvPolynomial.monomial δ.val (1 : F) * Q ^ (m - r)
     let G : Finset (MvPolynomial σ F) := Finset.univ.image g
     have hQm : Q ^ m = ∏ _j : Fin m, Q := by simp
@@ -347,7 +312,7 @@ theorem shiftedPartialDim_pow_le {F : Type*} [Field F] {σ : Type*} [Fintype σ]
       _ ≤ Fintype.card Dset := by
           simpa [G, Fintype.card_coe] using Finset.card_image_le (s := Finset.univ) (f := g)
       _ = Nat.choose (Fintype.card σ + M) (Fintype.card σ) := by
-          rw [Fintype.card_coe, card_biUnion_finsuppAntidiag]
+          rw [Fintype.card_coe, card_monomialExponentsLe]
 
 /-- **Kayal's sum-of-powers upper bound**:
 `Γ_{k, ℓ}(∑ i ∈ s, c i • Q i ^ m i) ≤ s.card * choose (|σ| + ℓ + k * (t - 1)) |σ|`. -/
@@ -372,112 +337,89 @@ end PowerBounds
 
 section GreedyGrouping
 
-private theorem list_split_two {α : Type*} (L : List α) {i j : ℕ}
-    (hj : j < L.length) (hij : i < j) :
-    L = L.take i ++ L[i] :: ((L.drop (i + 1)).take (j - i - 1)) ++ L[j] :: L.drop (j + 1) := by
-  have hi_take : i < (L.take j).length := by rw [List.length_take, min_eq_left hj.le]; exact hij
-  have htake_j : L.take j = L.take i ++ L[i] :: (L.drop (i + 1)).take (j - i - 1) := by
-    conv_lhs => rw [← List.take_append_drop i (L.take j)]
-    rw [List.take_take, min_eq_left hij.le, ← List.cons_getElem_drop_succ (h := hi_take),
-      List.getElem_take, List.drop_take, show j - (i + 1) = j - i - 1 by omega]
-  rw [← htake_j, List.cons_getElem_drop_succ, List.take_append_drop]
+private theorem card_mul_le_two_mul_sum {α : Type*} (f : α → ℕ) {c : ℕ}
+    (M : Multiset α) (h : ∀ a ∈ M, c ≤ 2 * f a) :
+    M.card * c ≤ 2 * (M.map f).sum := by
+  induction M using Multiset.induction_on with
+  | empty => simp
+  | cons a s ih =>
+    simp only [Multiset.card_cons, Multiset.map_cons, Multiset.sum_cons, Nat.succ_mul]
+    have ha := h a (Multiset.mem_cons_self a s)
+    have hs := ih fun b hb => h b (Multiset.mem_cons_of_mem hb)
+    omega
 
-/-- **Greedy factor grouping**: given `t ≥ 1` and a list `L` of polynomials of degree `≤ t`
-with degree sum `≤ D`, greedily merging pairs whose degree sum is `≤ t` yields `L'` with
-`L'.prod = L.prod`, every element of degree `≤ t`, and `L'.length ≤ 2 * D / (t + 1) + 1`. -/
+private theorem exists_grouped_multiset_prod_le_deg {R : Type*} [CommSemiring R] {σ : Type*}
+    {t D : ℕ} (M : Multiset (MvPolynomial σ R))
+    (hM : ∀ Q ∈ M, Q.totalDegree ≤ t)
+    (hD : (M.map MvPolynomial.totalDegree).sum ≤ D) :
+    ∃ M' : Multiset (MvPolynomial σ R),
+      M'.prod = M.prod ∧
+      (∀ Q ∈ M', Q.totalDegree ≤ t) ∧
+      M'.card ≤ 2 * D / (t + 1) + 1 := by
+  classical
+  by_cases hex : ∃ a ∈ M, ∃ b ∈ M.erase a, a.totalDegree + b.totalDegree ≤ t
+  · obtain ⟨a, ha, b, hb, hab⟩ := hex
+    let rest := (M.erase a).erase b
+    have hM_eq : a ::ₘ b ::ₘ rest = M := by
+      rw [Multiset.cons_erase hb, Multiset.cons_erase ha]
+    let M₁ : Multiset (MvPolynomial σ R) := (a * b) ::ₘ rest
+    have hcard : M₁.card < M.card := by
+      rw [← hM_eq]; simp [M₁]
+    have hM₁_deg : ∀ Q ∈ M₁, Q.totalDegree ≤ t := fun Q hQ => by
+      rcases Multiset.mem_cons.mp hQ with rfl | hQrest
+      · exact (MvPolynomial.totalDegree_mul a b).trans hab
+      · exact hM Q (hM_eq ▸ Multiset.mem_cons_of_mem (Multiset.mem_cons_of_mem hQrest))
+    have hM₁_sum : (M₁.map MvPolynomial.totalDegree).sum ≤ D := by
+      rw [← hM_eq] at hD
+      simp only [M₁, Multiset.map_cons, Multiset.sum_cons] at hD ⊢
+      have := MvPolynomial.totalDegree_mul a b
+      omega
+    obtain ⟨M', hprod, hdeg, hlen⟩ := exists_grouped_multiset_prod_le_deg M₁ hM₁_deg hM₁_sum
+    refine ⟨M', ?_, hdeg, hlen⟩
+    rw [hprod, ← hM_eq]; simp [M₁, mul_assoc]
+  · push Not at hex
+    by_cases hlen : M.card ≤ 1
+    · exact ⟨M, rfl, hM, hlen.trans (Nat.le_add_left 1 _)⟩
+    · have hmul : (M.card - 1) * (t + 1) ≤ 2 * D := by
+        by_cases hsmall : ∃ a ∈ M, a.totalDegree ≤ t / 2
+        · obtain ⟨a, ha, ha_le⟩ := hsmall
+          have hsum_le := card_mul_le_two_mul_sum MvPolynomial.totalDegree (M.erase a)
+            (c := t + 1) fun b hb => by have := hex a ha b hb; omega
+          have hsub : ((M.erase a).map MvPolynomial.totalDegree).sum ≤
+              (M.map MvPolynomial.totalDegree).sum := by
+            rw [← Multiset.cons_erase ha]; simp
+          rw [Multiset.card_erase_of_mem ha, Nat.pred_eq_sub_one] at hsum_le
+          omega
+        · push Not at hsmall
+          have hsum_le := card_mul_le_two_mul_sum MvPolynomial.totalDegree M (c := t + 1)
+            fun b hb => by have := hsmall b hb; omega
+          have h1 : (M.card - 1) * (t + 1) ≤ M.card * (t + 1) :=
+            Nat.mul_le_mul_right _ (Nat.sub_le _ _)
+          omega
+      have hdiv : M.card - 1 ≤ 2 * D / (t + 1) :=
+        (Nat.le_div_iff_mul_le (by omega)).mpr hmul
+      exact ⟨M, rfl, hM, by omega⟩
+termination_by M.card
+decreasing_by exact hcard
+
+/-- **Greedy factor grouping**: given a list `L` of polynomials of degree `≤ t` with degree sum
+`≤ D`, greedily merging pairs whose degree sum is `≤ t` yields `L'` with `L'.prod = L.prod`,
+every element of degree `≤ t`, and `L'.length ≤ 2 * D / (t + 1) + 1`. -/
 theorem exists_grouped_prod_le_deg {R : Type*} [CommSemiring R] {σ : Type*}
-    {t D : ℕ} (ht : 1 ≤ t) (L : List (MvPolynomial σ R))
+    {t D : ℕ} (L : List (MvPolynomial σ R))
     (hL : ∀ Q ∈ L, Q.totalDegree ≤ t)
     (hD : (L.map MvPolynomial.totalDegree).sum ≤ D) :
     ∃ L' : List (MvPolynomial σ R),
       L'.prod = L.prod ∧
       (∀ Q ∈ L', Q.totalDegree ≤ t) ∧
       L'.length ≤ 2 * D / (t + 1) + 1 := by
-  classical
-  by_cases hpair : L.Pairwise fun a b => t < a.totalDegree + b.totalDegree
-  · by_cases hlen : L.length ≤ 1
-    · exact ⟨L, rfl, hL, hlen.trans (Nat.le_add_left 1 _)⟩
-    · have hne : ∀ (i j : Fin L.length), i ≠ j →
-          t + 1 ≤ L[i.val].totalDegree + L[j.val].totalDegree := fun i j hij => by
-        rcases lt_or_gt_of_ne hij with hlt | hlt
-        · exact List.pairwise_iff_getElem.mp hpair i j i.isLt j.isLt hlt
-        · rw [add_comm L[i.val].totalDegree]
-          exact List.pairwise_iff_getElem.mp hpair j i j.isLt i.isLt hlt
-      obtain ⟨i₀, hi₀⟩ : ∃ i₀ : Fin L.length,
-          ∀ j ∈ (Finset.univ : Finset (Fin L.length)).erase i₀,
-            t + 1 ≤ 2 * L[j.val].totalDegree := by
-        by_cases hex : ∃ i₀ : Fin L.length, L[i₀.val].totalDegree ≤ t / 2
-        · obtain ⟨i₀, hi₀⟩ := hex
-          refine ⟨i₀, fun j hj => ?_⟩
-          have := hne j i₀ (Finset.ne_of_mem_erase hj)
-          omega
-        · push Not at hex
-          refine ⟨⟨0, by omega⟩, fun j _ => ?_⟩
-          have := hex j
-          omega
-      have hsum_fin : ∑ j : Fin L.length, L[j.val].totalDegree =
-          (L.map MvPolynomial.totalDegree).sum := by
-        rw [← List.sum_ofFn]
-        congr 1
-        exact List.ext_getElem (by simp) (by simp)
-      have hmul : (L.length - 1) * (t + 1) ≤ 2 * D := by
-        calc
-          (L.length - 1) * (t + 1)
-            = ∑ _j ∈ (Finset.univ : Finset (Fin L.length)).erase i₀, (t + 1) := by
-              rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ _),
-                Finset.card_univ, Fintype.card_fin]
-          _ ≤ ∑ j ∈ (Finset.univ : Finset (Fin L.length)).erase i₀, 2 * L[j.val].totalDegree :=
-              Finset.sum_le_sum hi₀
-          _ ≤ ∑ j : Fin L.length, 2 * L[j.val].totalDegree :=
-              Finset.sum_le_sum_of_subset (Finset.erase_subset _ _)
-          _ = 2 * (L.map MvPolynomial.totalDegree).sum := by rw [← Finset.mul_sum, hsum_fin]
-          _ ≤ 2 * D := Nat.mul_le_mul_left 2 hD
-      have hdiv : L.length - 1 ≤ 2 * D / (t + 1) :=
-        (Nat.le_div_iff_mul_le (by omega)).mpr hmul
-      exact ⟨L, rfl, hL, by omega⟩
-  · rw [List.pairwise_iff_getElem] at hpair
-    push Not at hpair
-    obtain ⟨i, j, _, hj, hij, hdeg_ij⟩ := hpair
-    let a := L[i]
-    let b := L[j]
-    let pre := L.take i
-    let mid := (L.drop (i + 1)).take (j - i - 1)
-    let post := L.drop (j + 1)
-    have hsplit : L = pre ++ a :: mid ++ b :: post := list_split_two L hj hij
-    let L₁ : List (MvPolynomial σ R) := (a * b) :: (pre ++ mid ++ post)
-    have hlen₁ : L₁.length < L.length := by
-      have hlenL : L.length = pre.length + mid.length + post.length + 2 := by
-        conv_lhs => rw [hsplit]
-        simp only [List.length_append, List.length_cons]
-        omega
-      simp only [L₁, List.length_cons, List.length_append]
-      omega
-    have hL₁_deg : ∀ Q ∈ L₁, Q.totalDegree ≤ t := fun Q hQ => by
-      simp only [L₁, List.mem_cons, List.mem_append] at hQ
-      rcases hQ with rfl | hrest
-      · exact (MvPolynomial.totalDegree_mul a b).trans hdeg_ij
-      · refine hL Q (hsplit ▸ ?_)
-        simp only [List.mem_append, List.mem_cons]
-        tauto
-    have hL₁_sum : (L₁.map MvPolynomial.totalDegree).sum ≤ D := by
-      have hsum_split : (L.map MvPolynomial.totalDegree).sum =
-          (pre.map MvPolynomial.totalDegree).sum + a.totalDegree +
-          (mid.map MvPolynomial.totalDegree).sum + b.totalDegree +
-          (post.map MvPolynomial.totalDegree).sum := by
-        conv_lhs => rw [hsplit]
-        simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons]
-        omega
-      have hab := MvPolynomial.totalDegree_mul a b
-      simp only [L₁, List.map_cons, List.map_append, List.sum_cons, List.sum_append]
-      omega
-    obtain ⟨L', hL'prod, hL'deg, hL'len⟩ := exists_grouped_prod_le_deg ht L₁ hL₁_deg hL₁_sum
-    refine ⟨L', ?_, hL'deg, hL'len⟩
-    rw [hL'prod, hsplit]
-    simp only [L₁, List.prod_cons, List.prod_append]
-    ac_rfl
-termination_by L.length
+  obtain ⟨M', hprod, hdeg, hcard⟩ := exists_grouped_multiset_prod_le_deg (L : Multiset _)
+    (fun Q hQ => hL Q (Multiset.mem_coe.mp hQ)) (by simpa using hD)
+  refine ⟨M'.toList, ?_, fun Q hQ => hdeg Q (Multiset.mem_toList.mp hQ), by simpa using hcard⟩
+  simpa using hprod
 
-/-- **Sum-of-products shifted partial derivative bound** with uniform factor-count bound `a`. -/
+/-- **Sum-of-products shifted partial derivative bound** with uniform factor-count bound `a`
+([KayalSaptharishi2014, §9.2 Cor. 46, p. 28]). -/
 theorem shiftedPartialDim_sum_prod_le {F : Type*} [Field F] {σ : Type*} [Fintype σ]
     {ι : Type*} (s : Finset ι) (c : ι → F) (L : ι → List (MvPolynomial σ F))
     {a t k : ℕ} (ha : ∀ i ∈ s, (L i).length ≤ a)
@@ -509,7 +451,7 @@ theorem shiftedPartialDim_sum_prod_le {F : Type*} [Field F] {σ : Type*} [Fintyp
           · exact hdeg i hi _ hmem
           · rw [heq]; simp
         rw [hprod]
-        exact shiftedPartialDim_prod_le hdeg' hk ℓ
+        simpa [min_eq_right hk] using shiftedPartialDim_prod_le_min hdeg' k ℓ
     _ = s.card * Nat.choose a k *
           Nat.choose (Fintype.card σ + (ℓ + k * (t - 1))) (Fintype.card σ) := by
         simp [Finset.sum_const, mul_assoc]
@@ -517,7 +459,7 @@ theorem shiftedPartialDim_sum_prod_le {F : Type*} [Field F] {σ : Type*} [Fintyp
 /-- **Sum-of-products shifted partial derivative bound** via greedy grouping at degree sum `D`. -/
 theorem shiftedPartialDim_sum_prod_deg_le {F : Type*} [Field F] {σ : Type*} [Fintype σ]
     {ι : Type*} (s : Finset ι) (c : ι → F) (L : ι → List (MvPolynomial σ F))
-    {D t k : ℕ} (ht : 1 ≤ t) (hdeg : ∀ i ∈ s, ∀ Q ∈ L i, Q.totalDegree ≤ t)
+    {D t k : ℕ} (hdeg : ∀ i ∈ s, ∀ Q ∈ L i, Q.totalDegree ≤ t)
     (hD : ∀ i ∈ s, ((L i).map MvPolynomial.totalDegree).sum ≤ D)
     (hk : k ≤ 2 * D / (t + 1) + 1) (ℓ : ℕ) :
     shiftedPartialDim F k ℓ (∑ i ∈ s, c i • (L i).prod) ≤
@@ -529,7 +471,7 @@ theorem shiftedPartialDim_sum_prod_deg_le {F : Type*} [Field F] {σ : Type*} [Fi
         L'.length ≤ 2 * D / (t + 1) + 1) := by
     intro i
     by_cases hi : i ∈ s
-    · obtain ⟨L', h1, h2, h3⟩ := exists_grouped_prod_le_deg ht (L i) (hdeg i hi) (hD i hi)
+    · obtain ⟨L', h1, h2, h3⟩ := exists_grouped_prod_le_deg (L i) (hdeg i hi) (hD i hi)
       exact ⟨L', fun _ => ⟨h1, h2, h3⟩⟩
     · exact ⟨[], fun h => False.elim (hi h)⟩
   choose L' hL' using hgrp
@@ -547,16 +489,22 @@ namespace SPFormula
 
 open Cslib.Circuits
 
+private theorem gate_const_eq {K : Type*} {n : ℕ} (x : K)
+    (G : Fin (SigmaPiOp.const x).arity → SPFormula K n) :
+    Formula.gate (SigmaPiOp.const x) G = SPFormula.const x := by
+  congr 1; funext j; exact Fin.elim0 j
+
 /-- Syntactic formal degree of an unbounded-fan-in `SPFormula`: `1` at input variables, `0` at
-constants, maximum over children at sum gates, and sum over children at product gates. -/
+constants, maximum over children at sum gates, and sum over children at product gates. This is a
+syntactic upper bound on `totalDegree` rather than semantic homogeneity. -/
 @[expose] def formalDegree {K : Type*} {n : ℕ} : SPFormula K n → ℕ
   | .input _ => 1
   | .gate (.const _) _ => 0
   | .gate (.add m _) G => (Finset.univ : Finset (Fin m)).sup fun j => formalDegree (G j)
   | .gate (.mul m) G => ∑ j : Fin m, formalDegree (G j)
 
-/-- Predicate asserting that every product-depth-`1` product gate inside `F` has arity at most
-`t`. -/
+/-- Predicate asserting that every product-depth-`1` product gate inside `F` has arity at most `t`.
+Note that a bare `ΣΠΣ` summand without unary `mul 1` wrappers has `productDepth = 1`. -/
 @[expose] def HasBottomProdFanInLe {K : Type*} {n : ℕ} (t : ℕ) : SPFormula K n → Prop
   | .input _ => True
   | .gate (.const _) _ => True
@@ -573,9 +521,7 @@ theorem totalDegree_polynomial_le_formalDegree {K : Type*} [CommSemiring K]
   | gate op G ih =>
     cases op with
     | const a =>
-      have hEq : Formula.gate (SigmaPiOp.const a) G = SPFormula.const a := by
-        congr 1; funext j; exact Fin.elim0 j
-      rw [hEq]
+      rw [gate_const_eq]
       simp [formalDegree]
     | add m c =>
       change (SPFormula.add c G).polynomial.totalDegree ≤ formalDegree (SPFormula.add c G)
@@ -648,10 +594,8 @@ theorem exists_sum_prod_of_productDepth_le_two {K : Type*} [CommSemiring K]
     · intro _
       simpa [formalDegree] using MvPolynomial.totalDegree_X_le (R := K) idx
   | .gate (.const x) G, _, _ => by
-    have hEq : Formula.gate (SigmaPiOp.const x) G = SPFormula.const x := by
-      congr 1; funext j; exact Fin.elim0 j
-    refine ⟨1, fun _ => x, fun _ => [], by rw [hEq]; simp, ?_, by simp, by simp⟩
-    rw [hEq]
+    rw [gate_const_eq]
+    refine ⟨1, fun _ => x, fun _ => [], by simp, ?_, by simp, by simp⟩
     simp [MvPolynomial.smul_eq_C_mul]
   | .gate (.add m c) G, hd, hf => by
     have hchild : ∀ j : Fin m, ∃ (N : ℕ) (cj : Fin N → K)
@@ -704,7 +648,8 @@ theorem exists_sum_prod_of_productDepth_le_two {K : Type*} [CommSemiring K]
       exact Finset.sum_le_sum fun j _ => totalDegree_polynomial_le_formalDegree (G j)
 
 /-- **Depth-four `ΣΠΣΠ^{[t]}` shifted partial derivative upper bound** for formulas of formal
-degree at most `D`, using greedy grouping to reduce top fan-in to `2 * D / (t + 1) + 1`. -/
+degree at most `D`, using greedy grouping to reduce top fan-in to `2 * D / (t + 1) + 1`
+([KayalSaptharishi2014, §9.2 Cor. 46, p. 28]). -/
 theorem shiftedPartialDim_le_depth4
     {K : Type*} [Field K] {n t D k ℓ : ℕ}
     (ht : 1 ≤ t) {F : SPFormula K n}
@@ -715,7 +660,7 @@ theorem shiftedPartialDim_le_depth4
         Nat.choose (n + (ℓ + k * (t - 1))) n := by
   obtain ⟨N, c, L, hN, hpoly, hdeg, hsum⟩ := exists_sum_prod_of_productDepth_le_two ht F hd hf
   rw [hpoly]
-  have hbound := shiftedPartialDim_sum_prod_deg_le (Finset.univ : Finset (Fin N)) c L ht
+  have hbound := shiftedPartialDim_sum_prod_deg_le (Finset.univ : Finset (Fin N)) c L
     (fun i _ => hdeg i) (fun i _ => (hsum i).trans hD) hk ℓ
   simp only [Finset.card_univ, Fintype.card_fin] at hbound
   exact hbound.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hN))

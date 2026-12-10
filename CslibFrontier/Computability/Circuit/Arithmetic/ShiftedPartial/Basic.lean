@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import Mathlib.Algebra.Order.Antidiag.FinsuppEquiv
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-import CslibFrontier.Foundations.LinearAlgebra.Rank
+import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Data.Fintype.Card
 
@@ -22,21 +22,27 @@ import Mathlib.Data.Fintype.Card
 This module defines the `(k, ℓ)`-shifted partial derivative subspace `shiftedPartialSpace R k ℓ f`
 (`span_R { x^β · D^α(f) : |α| = k, |β| ≤ ℓ }`) and its dimension measure
 `shiftedPartialDim F k ℓ f` over any field `F` of arbitrary characteristic (`0` or prime `p`),
-built directly atop the characteristic-free multivariate Hasse derivative
-`Cslib.Combinatorics.Kakeya.mvHasseDeriv` [KayalSaptharishi2014], [Saptharishi2026Survey].
+following [KayalSaptharishi2014, §9.2 Def. 43, p. 28] and
+[Saptharishi2026Survey, `chap_d4botfanin.tex`, Def. `defn:shifted-partials`].
+
+Rather than ordinary iterated partial derivatives (which vanish on `p`-th powers in characteristic
+`p`), the definition uses the characteristic-free multivariate Hasse derivative
+`Cslib.Combinatorics.Kakeya.mvHasseDeriv`.
 
 1. **Shifted partial derivative dimension (`shiftedPartialSpace`, `shiftedPartialDim`):**
    subadditivity (`shiftedPartialDim_add_le`, `shiftedPartialDim_sum_le`), scalar monotonicity,
-   vanishing above total degree, and the monomial-space upper bound via
-   `card_biUnion_finsuppAntidiag`.
+   vanishing above total degree, and the monomial-space upper bound via `monomialExponentsLe` and
+   `card_monomialExponentsLe`.
 2. **Laurent-series border semicontinuity (`Approximates.shiftedPartialDim_le`):**
-   `mvHasseDeriv` preserves `Approximates` (`mvHasseDeriv_approximates`), and clearing minimum
-   pole orders lifts any `K`-linearly independent subset of `shiftedPartialSpace K k ℓ P` to
-   `K⸨X⸩`-linearly independent elements of `shiftedPartialSpace K⸨X⸩ k ℓ Q`, giving
-   `Γ_{k, ℓ}^K(P) ≤ Γ_{k, ℓ}^{K⸨X⸩}(Q)`.
+   `mvHasseDeriv` preserves `Approximates` (`mvHasseDeriv_approximates`), and expressing
+   `shiftedPartialDim` as the rank of the finite shifted-partial coefficient matrix reduces
+   `Γ_{k, ℓ}^K(P) ≤ Γ_{k, ℓ}^{K⸨X⸩}(Q)` to `Approximates.exists_powerSeries_eq` and
+   `Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`.
 
 ## Main definitions
 
+* `Cslib.Circuits.Arithmetic.monomialExponentsLe`: finite set of `σ`-indexed multi-indices of
+  total degree at most `d`.
 * `Cslib.Circuits.Arithmetic.shiftedPartialSpace`: the `(k, ℓ)`-shifted partial derivative
   subspace of `f`.
 * `Cslib.Circuits.Arithmetic.shiftedPartialDim`: `Module.finrank F (shiftedPartialSpace F k ℓ f)`.
@@ -64,7 +70,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial Cslib.Combinatorics.Kakeya
-open scoped LaurentSeries
+open scoped PowerSeries LaurentSeries
 
 /-! ### 1. Shifted partial derivative spaces and dimension bounds -/
 
@@ -72,16 +78,43 @@ section ShiftedPartial
 
 variable {R F : Type*} [CommSemiring R] [Field F] {σ : Type*}
 
+/-- The finite set of `σ`-indexed multi-indices of total degree at most `d`. -/
+@[expose] def monomialExponentsLe (σ : Type*) [Fintype σ] [DecidableEq σ] (d : ℕ) :
+    Finset (σ →₀ ℕ) :=
+  (Finset.range (d + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)
+
+@[simp]
+theorem mem_monomialExponentsLe [Fintype σ] [DecidableEq σ] {d : ℕ} {β : σ →₀ ℕ} :
+    β ∈ monomialExponentsLe σ d ↔ β.degree ≤ d := by
+  simp only [monomialExponentsLe, Finset.mem_biUnion, Finset.mem_range, Finset.mem_finsuppAntidiag,
+    Finset.subset_univ, and_true, ← Finsupp.degree_eq_sum]
+  constructor
+  · rintro ⟨e, he, rfl⟩; omega
+  · intro h; exact ⟨β.degree, Nat.lt_succ_of_le h, rfl⟩
+
+/-- The number of `σ`-indexed multi-indices of total degree at most `d` equals
+`choose (|σ| + d) |σ|`. -/
+theorem card_monomialExponentsLe [Fintype σ] [DecidableEq σ] (d : ℕ) :
+    (monomialExponentsLe σ d).card = Nat.choose (Fintype.card σ + d) (Fintype.card σ) := by
+  rw [monomialExponentsLe, Finset.card_biUnion]
+  · simp only [Finset.card_finsuppAntidiag_nat_eq_multichoose, Finset.card_univ]
+    rw [Nat.sum_range_multichoose, add_comm d (Fintype.card σ)]
+  · intro a _ b _ hab
+    refine Finset.disjoint_left.mpr fun s ha hb => hab ?_
+    rw [Finset.mem_finsuppAntidiag] at ha hb
+    exact ha.1.symm.trans hb.1
+
 /-- The `(k, ℓ)`-shifted partial derivative subspace
 `span_R { x^β · D^α(f) : |α| = k, |β| ≤ ℓ }`, using characteristic-free Hasse derivatives
-`mvHasseDeriv`. -/
+`mvHasseDeriv` ([KayalSaptharishi2014, §9.2 Def. 43, p. 28]). -/
 @[expose] noncomputable def shiftedPartialSpace (R : Type*) [CommSemiring R] {σ : Type*}
     (k ℓ : ℕ) (f : MvPolynomial σ R) : Submodule R (MvPolynomial σ R) :=
   Submodule.span R
     { p | ∃ (α β : σ →₀ ℕ), α.degree = k ∧ β.degree ≤ ℓ ∧
       p = MvPolynomial.monomial β 1 * mvHasseDeriv α f }
 
-/-- The shifted partial derivative dimension measure `Γ_{k, ℓ}(f) = finrank_F ⟨∂^{=k} f⟩_{≤ ℓ}`. -/
+/-- The shifted partial derivative dimension measure `Γ_{k, ℓ}(f) = finrank_F ⟨∂^{=k} f⟩_{≤ ℓ}`
+([KayalSaptharishi2014, §9.2 Def. 43, p. 28]). -/
 @[expose] noncomputable def shiftedPartialDim (F : Type*) [Field F] {σ : Type*}
     (k ℓ : ℕ) (f : MvPolynomial σ F) : ℕ :=
   Module.finrank F (shiftedPartialSpace F k ℓ f)
@@ -118,38 +151,22 @@ theorem shiftedPartialDim_eq_zero_of_totalDegree_lt {k ℓ : ℕ} {f : MvPolynom
     exact Submodule.zero_mem _
   rw [shiftedPartialDim, hbot, finrank_bot]
 
-/-- The number of `σ`-indexed multi-indices of total degree at most `d` equals
-`choose (|σ| + d) |σ|`. -/
-theorem card_biUnion_finsuppAntidiag [Fintype σ] [DecidableEq σ] (d : ℕ) :
-    ((Finset.range (d + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)).card =
-      Nat.choose (Fintype.card σ + d) (Fintype.card σ) := by
-  rw [Finset.card_biUnion]
-  · simp only [Finset.card_finsuppAntidiag_nat_eq_multichoose, Finset.card_univ]
-    rw [Nat.sum_range_multichoose, add_comm d (Fintype.card σ)]
-  · intro a _ b _ hab
-    refine Finset.disjoint_left.mpr fun s ha hb => hab ?_
-    rw [Finset.mem_finsuppAntidiag] at ha hb
-    exact ha.1.symm.trans hb.1
-
 private theorem shiftedPartialSpace_eq_span_finset [Fintype σ] [DecidableEq σ]
     (k ℓ : ℕ) (f : MvPolynomial σ R) :
     shiftedPartialSpace R k ℓ f =
       Submodule.span R
         ((fun p : (σ →₀ ℕ) × (σ →₀ ℕ) => MvPolynomial.monomial p.2 1 * mvHasseDeriv p.1 f) ''
-          (((Finset.univ : Finset σ).finsuppAntidiag k ×ˢ
-            ((Finset.range (ℓ + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)) :
-              Finset _) : Set _)) := by
+          (((Finset.univ : Finset σ).finsuppAntidiag k ×ˢ monomialExponentsLe σ ℓ : Finset _) :
+            Set _)) := by
   rw [shiftedPartialSpace]
   congr 1
   ext p
   simp only [Set.mem_ofPred_eq, Set.mem_image, Finset.mem_coe, Finset.mem_product,
-    Finset.mem_finsuppAntidiag, Finset.mem_biUnion, Finset.mem_range, Finsupp.degree_eq_sum]
+    Finset.mem_finsuppAntidiag, Finset.subset_univ, and_true, mem_monomialExponentsLe,
+    ← Finsupp.degree_eq_sum]
   constructor
-  · rintro ⟨α, β, hα, hβ, rfl⟩
-    exact ⟨(α, β), ⟨⟨hα, Finset.subset_univ _⟩,
-      ⟨∑ i : σ, β i, Nat.lt_succ_of_le hβ, rfl, Finset.subset_univ _⟩⟩, rfl⟩
-  · rintro ⟨⟨α, β⟩, ⟨⟨hα, _⟩, ⟨d, hd, hβeq, _⟩⟩, rfl⟩
-    exact ⟨α, β, hα, hβeq.symm ▸ Nat.lt_succ_iff.mp hd, rfl⟩
+  · rintro ⟨α, β, hα, hβ, rfl⟩; exact ⟨(α, β), ⟨hα, hβ⟩, rfl⟩
+  · rintro ⟨⟨α, β⟩, ⟨hα, hβ⟩, rfl⟩; exact ⟨α, β, hα, hβ, rfl⟩
 
 /-- `shiftedPartialSpace F k ℓ f` is finite-dimensional whenever the variable index type `σ`
 is finite. -/
@@ -199,9 +216,8 @@ theorem shiftedPartialDim_le_card_monomials [Fintype σ] (k ℓ : ℕ) (f : MvPo
       Nat.choose (Fintype.card σ + (ℓ + (f.totalDegree - k))) (Fintype.card σ) := by
   classical
   let M := ℓ + (f.totalDegree - k)
-  let B : Finset (σ →₀ ℕ) :=
-    (Finset.range (M + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·)
-  let G : Finset (MvPolynomial σ F) := B.image fun d => MvPolynomial.monomial d (1 : F)
+  let G : Finset (MvPolynomial σ F) :=
+    (monomialExponentsLe σ M).image fun d => MvPolynomial.monomial d (1 : F)
   have hsub : shiftedPartialSpace F k ℓ f ≤ Submodule.span F (G : Set (MvPolynomial σ F)) := by
     rw [shiftedPartialSpace, Submodule.span_le]
     rintro _ ⟨α, β, hα, hβ, rfl⟩
@@ -209,31 +225,26 @@ theorem shiftedPartialDim_le_card_monomials [Fintype σ] (k ℓ : ℕ) (f : MvPo
     have hdeg : g.totalDegree ≤ M := by
       refine (MvPolynomial.totalDegree_mul _ _).trans ?_
       have h1 : (MvPolynomial.monomial β (1 : F)).totalDegree ≤ ℓ := by
-        rw [MvPolynomial.totalDegree_monomial _ one_ne_zero]
-        exact hβ
+        rw [MvPolynomial.totalDegree_monomial _ one_ne_zero]; exact hβ
       have h2 : (mvHasseDeriv α f).totalDegree ≤ f.totalDegree - k := by
-        have := totalDegree_mvHasseDeriv_le (R := F) α f
-        change _ ≤ f.totalDegree - α.degree at this
-        rwa [hα] at this
+        have h := totalDegree_mvHasseDeriv_le (R := F) α f
+        change _ ≤ f.totalDegree - α.degree at h
+        rwa [hα] at h
       omega
     have hsum : g = ∑ d ∈ g.support, g.coeff d • MvPolynomial.monomial d (1 : F) := by
       conv_lhs => rw [g.as_sum]
-      refine Finset.sum_congr rfl fun d _ => ?_
-      rw [MvPolynomial.smul_monomial, smul_eq_mul, mul_one]
+      exact Finset.sum_congr rfl fun d _ => by rw [MvPolynomial.smul_monomial, smul_eq_mul, mul_one]
     rw [hsum]
     refine Submodule.sum_mem _ fun d hd => Submodule.smul_mem _ _ (Submodule.subset_span ?_)
-    have hd_deg : d.degree ≤ M := (MvPolynomial.le_totalDegree hd).trans hdeg
-    exact Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨d, Finset.mem_biUnion.mpr
-      ⟨d.degree, Finset.mem_range.mpr (Nat.lt_succ_of_le hd_deg),
-        Finset.mem_finsuppAntidiag.mpr ⟨by rw [← Finsupp.degree_eq_sum], Finset.subset_univ _⟩⟩,
-      rfl⟩)
+    exact Finset.mem_coe.mpr (Finset.mem_image.mpr
+      ⟨d, mem_monomialExponentsLe.mpr ((MvPolynomial.le_totalDegree hd).trans hdeg), rfl⟩)
   calc
     shiftedPartialDim F k ℓ f
       ≤ Module.finrank F (Submodule.span F (G : Set (MvPolynomial σ F))) :=
         Submodule.finrank_mono hsub
     _ ≤ G.card := by simpa using finrank_span_le_card (R := F) (G : Set (MvPolynomial σ F))
-    _ ≤ B.card := Finset.card_image_le
-    _ = Nat.choose (Fintype.card σ + M) (Fintype.card σ) := card_biUnion_finsuppAntidiag M
+    _ ≤ (monomialExponentsLe σ M).card := Finset.card_image_le
+    _ = Nat.choose (Fintype.card σ + M) (Fintype.card σ) := card_monomialExponentsLe M
 
 end ShiftedPartial
 
@@ -241,30 +252,11 @@ end ShiftedPartial
 
 section BorderSemicontinuity
 
-private theorem coeff_mul_zero_of_nonneg {K : Type*} [CommRing K] {a b : K⸨X⸩}
-    (ha : ∀ i : ℤ, i < 0 → a.coeff i = 0) (hb : ∀ i : ℤ, i < 0 → b.coeff i = 0) :
-    (a * b).coeff 0 = a.coeff 0 * b.coeff 0 := by
-  classical
-  rw [HahnSeries.coeff_mul]
-  have hother : ∀ p ∈ Finset.antidiagonal a.isPWO_support b.isPWO_support 0, p ≠ (0, 0) →
-      a.coeff p.1 * b.coeff p.2 = 0 := by
-    rintro ⟨x, y⟩ hxy hne
-    have hsum : x + y = 0 := (Finset.mem_antidiagonal.mp hxy).2.2
-    rcases lt_or_ge x 0 with hx | hx
-    · rw [ha x hx, zero_mul]
-    · rcases lt_or_ge y 0 with hy | hy
-      · rw [hb y hy, mul_zero]
-      · exact (hne (Prod.ext (by omega) (by omega))).elim
-  by_cases h0 : ((0 : ℤ), (0 : ℤ)) ∈ Finset.antidiagonal a.isPWO_support b.isPWO_support 0
-  · exact Finset.sum_eq_single (0, 0) hother fun h => (h h0).elim
-  · have hprod0 : a.coeff 0 * b.coeff 0 = 0 := by
-      by_contra hne
-      exact h0 (Finset.mem_antidiagonal.mpr
-        ⟨(HahnSeries.mem_support a 0).mpr (left_ne_zero_of_mul hne),
-          (HahnSeries.mem_support b 0).mpr (right_ne_zero_of_mul hne), add_zero 0⟩)
-    rw [hprod0]
-    exact Finset.sum_eq_zero fun p hp =>
-      if hp0 : p = (0, 0) then hp0 ▸ hprod0 else hother p hp hp0
+private theorem mvHasseDeriv_map {R S : Type*} [CommSemiring R] [CommSemiring S] {σ : Type*}
+    (φ : R →+* S) (α : σ →₀ ℕ) (P : MvPolynomial σ R) :
+    mvHasseDeriv α (MvPolynomial.map φ P) = MvPolynomial.map φ (mvHasseDeriv α P) := by
+  ext d
+  simp only [coeff_mvHasseDeriv, MvPolynomial.coeff_map, map_mul, map_natCast]
 
 /-- `mvHasseDeriv α` preserves Laurent-series border approximation (`Approximates`). -/
 theorem mvHasseDeriv_approximates {K : Type*} [CommRing K] {σ : Type*}
@@ -276,64 +268,77 @@ theorem mvHasseDeriv_approximates {K : Type*} [CommRing K] {σ : Type*}
     Pi.smul_apply, nsmul_eq_mul, h (d + α) i hi]
   split_ifs <;> simp
 
-private theorem monomial_mul_approximates {K : Type*} [CommRing K] {σ : Type*}
-    (β : σ →₀ ℕ) {Q : MvPolynomial σ K⸨X⸩} {P : MvPolynomial σ K}
-    (h : Approximates Q P) :
-    Approximates (MvPolynomial.monomial β 1 * Q) (MvPolynomial.monomial β 1 * P) := by
-  classical
-  intro d i hi
-  simp only [MvPolynomial.coeff_monomial_mul', one_mul]
-  by_cases hβ : β ≤ d
-  · simp only [hβ, ↓reduceIte]
-    exact h (d - β) i hi
-  · simp [hβ]
+private noncomputable def shiftedPartialCoeffMatrix {R : Type*} [CommSemiring R] {σ : Type*}
+    [Fintype σ] [DecidableEq σ] (k ℓ D : ℕ) (f : MvPolynomial σ R) :
+    Matrix (monomialExponentsLe σ (ℓ + D))
+      ((Finset.univ : Finset σ).finsuppAntidiag k ×ˢ monomialExponentsLe σ ℓ) R :=
+  fun d p => (MvPolynomial.monomial p.val.2 (1 : R) * mvHasseDeriv p.val.1 f).coeff d.val
 
-private theorem linearIndependent_of_approximates {K : Type*} [Field K] {σ : Type*} {r : ℕ}
-    {wQ : Fin r → MvPolynomial σ K⸨X⸩} {uP : Fin r → MvPolynomial σ K}
-    (happrox : ∀ j : Fin r, Approximates (wQ j) (uP j))
-    (hind : LinearIndependent K uP) :
-    LinearIndependent K⸨X⸩ wQ := by
-  classical
-  rw [Fintype.linearIndependent_iff]
-  intro c hc
-  by_contra hne
-  push Not at hne
-  obtain ⟨j₀, hj₀⟩ := hne
-  let S : Finset (Fin r) := Finset.univ.filter fun j => c j ≠ 0
-  have hS : S.Nonempty := ⟨j₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj₀⟩⟩
-  let S_ord : Finset ℤ := S.image fun j => (c j).order
-  let m : ℤ := S_ord.min' (hS.image _)
-  obtain ⟨j₁, hj₁S, hj₁m⟩ : ∃ j₁ ∈ S, (c j₁).order = m :=
-    Finset.mem_image.mp (Finset.min'_mem S_ord (hS.image _))
-  let t : K⸨X⸩ := HahnSeries.single (-m) (1 : K)
-  let μ : Fin r → K⸨X⸩ := fun j => t * c j
-  have hμ_nn : ∀ j (i : ℤ), i < 0 → (μ j).coeff i = 0 := fun j i hi => by
-    by_cases hcj : c j = 0
-    · simp [μ, hcj]
-    · have hm : m ≤ (c j).order :=
-        Finset.min'_le S_ord _ (Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨mem_univ j, hcj⟩))
-      rw [show μ j = t * c j from rfl, show i = (i + m) + (-m) by omega,
-        HahnSeries.coeff_single_mul_add, one_mul]
-      exact HahnSeries.coeff_eq_zero_of_lt_order (by omega)
-  have hμ_j1 : (μ j₁).coeff 0 ≠ 0 := by
-    rw [show μ j₁ = t * c j₁ from rfl, show (0 : ℤ) = m + (-m) by omega,
-      HahnSeries.coeff_single_mul_add, one_mul, ← hj₁m, ← HahnSeries.leadingCoeff_eq]
-    exact HahnSeries.leadingCoeff_ne_zero.mpr (Finset.mem_filter.mp hj₁S).2
-  have hrel_t : ∑ j : Fin r, μ j • wQ j = 0 := by
-    calc ∑ j : Fin r, μ j • wQ j = t • ∑ j : Fin r, c j • wQ j := by
-          rw [Finset.smul_sum]; exact Finset.sum_congr rfl fun j _ => (smul_smul ..).symm
-      _ = 0 := by rw [hc, smul_zero]
-  have hrel_P : ∑ j : Fin r, (μ j).coeff 0 • uP j = 0 := by
+private theorem map_shiftedPartialCoeffMatrix {R S : Type*} [CommSemiring R] [CommSemiring S]
+    {σ : Type*} [Fintype σ] [DecidableEq σ] (φ : R →+* S) (k ℓ D : ℕ) (f : MvPolynomial σ R) :
+    (shiftedPartialCoeffMatrix k ℓ D f).map φ =
+      shiftedPartialCoeffMatrix k ℓ D (MvPolynomial.map φ f) := by
+  ext d p
+  rw [Matrix.map_apply, shiftedPartialCoeffMatrix, shiftedPartialCoeffMatrix,
+    ← MvPolynomial.coeff_map, map_mul, MvPolynomial.map_monomial, map_one, mvHasseDeriv_map]
+
+private theorem shiftedPartialDim_eq_rank_coeffMatrix {F : Type*} [Field F] {σ : Type*}
+    [Fintype σ] [DecidableEq σ] {k ℓ D : ℕ} {f : MvPolynomial σ F} (hf : f.totalDegree ≤ D) :
+    shiftedPartialDim F k ℓ f = (shiftedPartialCoeffMatrix k ℓ D f).rank := by
+  let genIdx := (Finset.univ : Finset σ).finsuppAntidiag k ×ˢ monomialExponentsLe σ ℓ
+  let monIdx := monomialExponentsLe σ (ℓ + D)
+  let v : genIdx → MvPolynomial σ F := fun p =>
+    MvPolynomial.monomial p.val.2 (1 : F) * mvHasseDeriv p.val.1 f
+  let M : Matrix monIdx genIdx F := shiftedPartialCoeffMatrix k ℓ D f
+  let φ : MvPolynomial σ F →ₗ[F] (monIdx → F) :=
+    { toFun := fun g d => g.coeff d.val
+      map_add' := fun g₁ g₂ => funext fun d => by simp
+      map_smul' := fun c g => funext fun d => by simp }
+  have hspan : shiftedPartialSpace F k ℓ f = Submodule.span F (Set.range v) := by
+    rw [shiftedPartialSpace_eq_span_finset]; congr 1; ext x; simp [v, genIdx]
+  have hmulVec : ∀ c : genIdx → F, M.mulVecLin c = φ (∑ p, c p • v p) := fun c => funext fun d => by
+    rw [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct]
+    simp [M, shiftedPartialCoeffMatrix, v, φ, mul_comm]
+  have hrange : LinearMap.range M.mulVecLin = (shiftedPartialSpace F k ℓ f).map φ := by
+    ext y
+    simp only [LinearMap.mem_range, Submodule.mem_map, hspan,
+      Submodule.mem_span_range_iff_exists_fun, hmulVec]
+    exact ⟨fun ⟨c, hc⟩ => ⟨_, ⟨c, rfl⟩, hc⟩, fun ⟨_, ⟨c, rfl⟩, hc⟩ => ⟨c, hc⟩⟩
+  have hker : ∀ g ∈ shiftedPartialSpace F k ℓ f, φ g = 0 → g = 0 := by
+    let suppSub : Submodule F (MvPolynomial σ F) :=
+      { carrier := { g | ∀ d, d ∉ monIdx → g.coeff d = 0 }
+        add_mem' := fun ha hb d hd => by simp [ha d hd, hb d hd]
+        zero_mem' := fun _ _ => by simp
+        smul_mem' := fun c _ ha d hd => by simp [ha d hd] }
+    have hle : shiftedPartialSpace F k ℓ f ≤ suppSub := by
+      rw [shiftedPartialSpace, Submodule.span_le]
+      rintro _ ⟨α, β, hα, hβ, rfl⟩ d hd
+      by_contra hne
+      have hdeg : (MvPolynomial.monomial β (1 : F) * mvHasseDeriv α f).totalDegree ≤ ℓ + D := by
+        refine (MvPolynomial.totalDegree_mul _ _).trans ?_
+        have h1 : (MvPolynomial.monomial β (1 : F)).totalDegree ≤ ℓ := by
+          rw [MvPolynomial.totalDegree_monomial _ one_ne_zero]; exact hβ
+        have h2 : (mvHasseDeriv α f).totalDegree ≤ D :=
+          (totalDegree_mvHasseDeriv_le α f).trans ((Nat.sub_le _ _).trans hf)
+        omega
+      exact hd (mem_monomialExponentsLe.mpr
+        ((MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hne)).trans hdeg))
+    intro g hg hφ
     ext d
-    have h0 : ((∑ j : Fin r, μ j • wQ j).coeff d).coeff 0 = 0 := by rw [hrel_t]; simp
-    rw [MvPolynomial.coeff_sum, HahnSeries.coeff_sum] at h0
-    rw [MvPolynomial.coeff_sum, show (0 : MvPolynomial σ K).coeff d = 0 from rfl, ← h0]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, smul_eq_mul]
-    rw [coeff_mul_zero_of_nonneg (hμ_nn j) (fun i hi => by
-      simpa [show i ≠ 0 by omega] using happrox j d i hi.le)]
-    simpa using congrArg ((μ j).coeff 0 * ·) (happrox j d 0 le_rfl).symm
-  exact hμ_j1 (Fintype.linearIndependent_iff.mp hind (fun j => (μ j).coeff 0) hrel_P j₁)
+    by_cases hd : d ∈ monIdx
+    · exact congrFun hφ ⟨d, hd⟩
+    · exact hle hg d hd
+  have hfin : shiftedPartialDim F k ℓ f =
+      Module.finrank F ((shiftedPartialSpace F k ℓ f).map φ) := by
+    rw [shiftedPartialDim]
+    have hdom : LinearMap.range (φ.domRestrict (shiftedPartialSpace F k ℓ f)) =
+        (shiftedPartialSpace F k ℓ f).map φ := by
+      ext y; simp
+    rw [← hdom]
+    exact (LinearEquiv.ofInjective (φ.domRestrict (shiftedPartialSpace F k ℓ f))
+      (LinearMap.ker_eq_bot.mp (eq_bot_iff.mpr fun ⟨g, hg⟩ h =>
+        Subtype.ext (hker g hg h)))).finrank_eq
+  rw [hfin, ← hrange, Matrix.finrank_range_mulVecLin]
 
 /-- **`ε`-adic border semicontinuity of `Γ_{k, ℓ}`**: if `Q ∈ K⸨X⸩[σ]` approximates `P ∈ K[σ]`
 in the Laurent-series border sense (`Approximates Q P`), then
@@ -344,42 +349,13 @@ theorem Approximates.shiftedPartialDim_le {K : Type*} [Field K] {σ : Type*} [Fi
     shiftedPartialDim K k ℓ P ≤ shiftedPartialDim K⸨X⸩ k ℓ Q := by
   classical
   cases nonempty_fintype σ
-  have := finiteDimensional_shiftedPartialSpace k ℓ Q
-  let genIdx :=
-    (Finset.univ : Finset σ).finsuppAntidiag k ×ˢ
-      ((Finset.range (ℓ + 1)).biUnion ((Finset.univ : Finset σ).finsuppAntidiag ·))
-  let vP : genIdx → MvPolynomial σ K := fun p =>
-    MvPolynomial.monomial p.val.2 1 * mvHasseDeriv p.val.1 P
-  let vQ : genIdx → MvPolynomial σ K⸨X⸩ := fun p =>
-    MvPolynomial.monomial p.val.2 1 * mvHasseDeriv p.val.1 Q
-  have hvP_span : Submodule.span K (Set.range vP) = shiftedPartialSpace K k ℓ P := by
-    rw [shiftedPartialSpace_eq_span_finset]
-    congr 1
-    ext x
-    simp [vP, genIdx]
-  let eIdx := Fintype.equivFin genIdx
-  obtain ⟨r, a, _, hspan_sub, hind_sub⟩ :=
-    Submodule.exists_linearIndependent_fin_comp K (vP ∘ eIdx.symm)
-  have hfin_eq : shiftedPartialDim K k ℓ P = r := by
-    rw [shiftedPartialDim, ← hvP_span, ← Set.image_univ, ← eIdx.symm.range_eq_univ,
-      ← Set.range_comp, ← hspan_sub]
-    exact (Module.finrank_eq_card_basis (Module.Basis.span hind_sub)).trans (Fintype.card_fin r)
-  let wQ : Fin r → MvPolynomial σ K⸨X⸩ := (vQ ∘ eIdx.symm) ∘ a
-  have hwQ_mem : ∀ j : Fin r, wQ j ∈ shiftedPartialSpace K⸨X⸩ k ℓ Q := fun j => by
-    have hp := (eIdx.symm (a j)).property
-    simp only [genIdx, Finset.mem_product, Finset.mem_finsuppAntidiag, Finset.mem_biUnion,
-      Finset.mem_range] at hp
-    obtain ⟨d, hd, hβeq, _⟩ := hp.2
-    exact monomial_mul_mvHasseDeriv_mem_shiftedPartialSpace Q
-      (by rw [Finsupp.degree_eq_sum]; exact hp.1.1)
-      (by rw [Finsupp.degree_eq_sum, hβeq]; exact Nat.lt_succ_iff.mp hd)
-  have hind_Q : LinearIndependent K⸨X⸩ wQ := linearIndependent_of_approximates
-    (fun j => monomial_mul_approximates _ (mvHasseDeriv_approximates _ hQP)) hind_sub
-  rw [hfin_eq, shiftedPartialDim]
-  exact (Fintype.card_fin r).symm ▸
-    (LinearIndependent.of_comp (shiftedPartialSpace K⸨X⸩ k ℓ Q).subtype hind_Q :
-      LinearIndependent K⸨X⸩ fun j : Fin r =>
-        (⟨wQ j, hwQ_mem j⟩ : shiftedPartialSpace K⸨X⸩ k ℓ Q)).fintype_card_le_finrank
+  obtain ⟨Qps, hQ, hP⟩ := hQP.exists_powerSeries_eq
+  let D := max P.totalDegree Q.totalDegree
+  rw [shiftedPartialDim_eq_rank_coeffMatrix (D := D) (le_max_left _ _),
+      shiftedPartialDim_eq_rank_coeffMatrix (D := D) (le_max_right _ _),
+      ← hP, ← hQ, ← map_shiftedPartialCoeffMatrix, ← map_shiftedPartialCoeffMatrix]
+  exact Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries
+    (shiftedPartialCoeffMatrix k ℓ D Qps)
 
 end BorderSemicontinuity
 
