@@ -14,17 +14,13 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.While
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -146,30 +142,7 @@ theorem SSGInstance.encode_injective : Function.Injective SSGInstance.encode := 
           have hs : sa = sb := Fin.ext (by simpa [SSGInstance.encode] using hget 2)
           -- Peel off the 4-element header, then match each fixed-length block.
           simp only [SSGInstance.encode, List.append_assoc] at hab
-          have hrest :
-              (List.finRange na).map (fun u => (vta u).tag) ++
-                ((List.range (na + 1)).map (ssgOffset Ga') ++
-                ((List.finRange na).flatMap (fun u => (adja u).map Fin.val) ++
-                ((List.finRange na).map (fun u => (la u).val) ++
-                  (List.finRange na).map (fun u => (ra u).val)))) =
-              (List.finRange na).map (fun u => (vtb u).tag) ++
-                ((List.range (na + 1)).map (ssgOffset Gb') ++
-                ((List.finRange na).flatMap (fun u => (adjb u).map Fin.val) ++
-                ((List.finRange na).map (fun u => (lb u).val) ++
-                  (List.finRange na).map (fun u => (rb u).val)))) := by
-            have hcons : [Ga'.n, Ga'.m, sa.val, Ga'.r] ++
-                ((List.finRange na).map (fun u => (vta u).tag) ++
-                ((List.range (na + 1)).map (ssgOffset Ga') ++
-                ((List.finRange na).flatMap (fun u => (adja u).map Fin.val) ++
-                ((List.finRange na).map (fun u => (la u).val) ++
-                  (List.finRange na).map (fun u => (ra u).val))))) =
-              [Gb'.n, Gb'.m, sb.val, Gb'.r] ++
-                ((List.finRange na).map (fun u => (vtb u).tag) ++
-                ((List.range (na + 1)).map (ssgOffset Gb') ++
-                ((List.finRange na).flatMap (fun u => (adjb u).map Fin.val) ++
-                ((List.finRange na).map (fun u => (lb u).val) ++
-                  (List.finRange na).map (fun u => (rb u).val))))) := hab
-            exact (List.append_inj hcons (by simp)).2
+          have hrest := (List.append_inj hab (by simp)).2
           obtain ⟨hvt_l, hrest1⟩ := List.append_inj hrest (by simp)
           obtain ⟨hoff_l, hrest2⟩ := List.append_inj hrest1 (by simp)
           have hadj_len : ((List.finRange na).flatMap (fun u => (adja u).map Fin.val)).length =
@@ -185,14 +158,15 @@ theorem SSGInstance.encode_injective : Function.Injective SSGInstance.encode := 
           obtain ⟨hl_l, hr_l⟩ := List.append_inj hrest3 (by simp)
           have hget_finRange : ∀ (u : Fin na), (List.finRange na)[u.val]? = some u := fun u => by
             rw [List.getElem?_eq_getElem (by simp [u.isLt]), List.getElem_finRange]; rfl
-          have hvt : vta = vtb := by
-            funext u
-            have hu := congrArg (fun l => l[u.val]?) hvt_l
-            simp only [List.getElem?_map, hget_finRange u, Option.map_some, Option.some.injEq] at hu
-            have := congrArg SSGVertexType.ofTag hu
-            simpa [SSGVertexType.ofTag_tag] using this
-          have hoff_eq : ∀ u : Fin na, (adja u).length = (adjb u).length := by
-            intro u
+          have hmap_eq : ∀ {α : Type} {f g : Fin na → α},
+              (List.finRange na).map f = (List.finRange na).map g → ∀ u, f u = g u :=
+            fun h u => by
+              have hu := congrArg (fun l => l[u.val]?) h
+              simpa only [List.getElem?_map, hget_finRange u, Option.map_some,
+                Option.some.injEq] using hu
+          have hvt : vta = vtb := funext fun u => by
+            simpa [SSGVertexType.ofTag_tag] using congrArg SSGVertexType.ofTag (hmap_eq hvt_l u)
+          have hoff_eq : ∀ u : Fin na, (adja u).length = (adjb u).length := fun u => by
             have h1 := congrArg (fun l => l[u.val]?) hoff_l
             have h2 := congrArg (fun l => l[u.val + 1]?) hoff_l
             simp only [List.getElem?_map, List.getElem?_range (Nat.lt_succ_of_lt u.isLt),
@@ -206,16 +180,8 @@ theorem SSGInstance.encode_injective : Function.Injective SSGInstance.encode := 
             change ssgOffset Gb' (u.val + 1) = ssgOffset Gb' u.val + (adjb u).length at hs2
             omega
           have hadj : adja = adjb := flatMap_adj_eq_of_eq hoff_eq hflat_l
-          have hl : la = lb := by
-            funext u
-            have hu := congrArg (fun l => l[u.val]?) hl_l
-            simp only [List.getElem?_map, hget_finRange u, Option.map_some, Option.some.injEq] at hu
-            exact Fin.ext hu
-          have hr : ra = rb := by
-            funext u
-            have hu := congrArg (fun l => l[u.val]?) hr_l
-            simp only [List.getElem?_map, hget_finRange u, Option.map_some, Option.some.injEq] at hu
-            exact Fin.ext hu
+          have hl : la = lb := funext fun u => Fin.ext (hmap_eq hl_l u)
+          have hr : ra = rb := funext fun u => Fin.ext (hmap_eq hr_l u)
           subst hvt hadj hl hr hs
           rfl
 
@@ -248,27 +214,12 @@ theorem decodeSM_signedBareissCell {piv det sa ma sb mb sc mc : ℕ}
     decodeSM res.1 res.2 =
       ((piv : ℤ) * decodeSM sa ma - decodeSM sb mb * decodeSM sc mc) / (det : ℤ) ∧
     (res.1 = 0 ∨ res.1 = 1) ∧ (res.2 = 0 → res.1 = 0) := by
-  have hdiv_nat : ∀ x : ℕ, (det : ℤ) ∣ (x : ℤ) → ((x / det : ℕ) : ℤ) = (x : ℤ) / (det : ℤ) := by
-    intro x hx
-    obtain ⟨k, hk⟩ := hx
-    have hkn : 0 ≤ k := by nlinarith
-    lift k to ℕ using hkn
-    have hxn : x = det * k := by exact_mod_cast hk
-    rw [hxn, Nat.mul_div_cancel_left k hdet]
-    push_cast
-    rw [Int.mul_ediv_cancel_left (k : ℤ) (by omega)]
+  have _ := hdet
+  have hdiv_nat : ∀ x : ℕ, (det : ℤ) ∣ (x : ℤ) → ((x / det : ℕ) : ℤ) = (x : ℤ) / (det : ℤ) :=
+    fun x _ => Int.natCast_ediv x det
   have hdiv_neg : ∀ x : ℕ, (det : ℤ) ∣ -(x : ℤ) →
-      -((x / det : ℕ) : ℤ) = (-(x : ℤ)) / (det : ℤ) := by
-    intro x hx
-    have hx' : (det : ℤ) ∣ (x : ℤ) := Int.dvd_neg.mp hx
-    obtain ⟨k, hk⟩ := hx'
-    have hkn : 0 ≤ k := by nlinarith
-    lift k to ℕ using hkn
-    have hxn : x = det * k := by exact_mod_cast hk
-    rw [hxn, Nat.mul_div_cancel_left k hdet]
-    push_cast
-    have hneg : -((det : ℤ) * (k : ℤ)) = (det : ℤ) * (-(k : ℤ)) := by ring
-    rw [hneg, Int.mul_ediv_cancel_left (-(k : ℤ)) (by omega)]
+      -((x / det : ℕ) : ℤ) = (-(x : ℤ)) / (det : ℤ) := fun x hx => by
+    rw [Int.natCast_ediv, Int.neg_ediv_of_dvd (Int.dvd_neg.mp hx)]
   -- Express `piv * decodeSM sa ma - decodeSM sb mb * decodeSM sc mc` as a signed sum.
   set p1 := piv * ma
   set p2 := mb * mc
@@ -660,6 +611,18 @@ theorem nextPermList_lex_lt {l l' : List ℕ} (h : nextPermList l = some l') :
         List.getElem?_eq_getElem hj_lt] using hlj
     exact lex_of_diff l l₂ i (by omega) (by omega) hpref hat_i
 
+private theorem find?_revRange_false {n idx t : ℕ} {P : ℕ → Bool}
+    (hf : (List.range n).reverse.find? P = some idx) (hgt : idx < t) (ht : t < n) :
+    P t = false := by
+  obtain ⟨_, pre, suf, hrev, hpre⟩ := List.find?_eq_some_iff_append.mp hf
+  have hmem : t ∈ pre ++ idx :: suf := hrev ▸ List.mem_reverse.mpr (List.mem_range.mpr ht)
+  rcases List.mem_append.mp hmem with hp | hs
+  · simpa using hpre t hp
+  · have hpw : (pre ++ idx :: suf).Pairwise (· > ·) := hrev ▸ pairwise_gt_reverse_range n
+    rcases List.mem_cons.mp hs with rfl | hsuf
+    · omega
+    · have := (List.pairwise_cons.mp (List.pairwise_append.mp hpw).2.1).1 t hsuf; omega
+
 private theorem nextPermList_minimal {l l' q : List ℕ} (h : nextPermList l = some l')
     (hnd : l.Nodup) (hq : q.Perm l) (hlt : List.Lex (· < ·) l q) :
     l' = q ∨ List.Lex (· < ·) l' q := by
@@ -678,24 +641,9 @@ private theorem nextPermList_minimal {l l' q : List ℕ} (h : nextPermList l = s
     have hsuf_dec : ∀ a b (ha : i + 1 ≤ a) (hab : a < b) (hb : b < l.length),
         l[b]'hb < l[a]'(Nat.lt_trans hab hb) := by
       have hadj : ∀ t (ht1 : i + 1 ≤ t) (ht2 : t + 1 < l.length),
-          l[t + 1]'ht2 < l[t]'(Nat.lt_trans (Nat.lt_succ_self t) ht2) := by
-        intro t ht1 ht2
-        have happ := List.find?_eq_some_iff_append.mp hf
-        obtain ⟨_, pre, suf, hrev, hpre⟩ := happ
-        have ht_in : t ∈ pre ++ i :: suf :=
-          hrev ▸ List.mem_reverse.mpr (List.mem_range.mpr (by omega))
-        have ht_pre : t ∈ pre := by
-          rcases List.mem_append.mp ht_in with hp | his
-          · exact hp
-          · exfalso
-            have hpw : (pre ++ i :: suf).Pairwise (· > ·) :=
-              hrev ▸ pairwise_gt_reverse_range (l.length - 1)
-            rcases List.mem_cons.mp his with heq | hsuf
-            · omega
-            · have hgt := (List.pairwise_cons.mp (List.pairwise_append.mp hpw).2.1).1 t hsuf
-              omega
+          l[t + 1]'ht2 < l[t]'(Nat.lt_trans (Nat.lt_succ_self t) ht2) := fun t ht1 ht2 => by
         have hnotlt : ¬(l.getD t 0 < l.getD (t + 1) 0) := by
-          have := hpre t ht_pre; simpa using this
+          simpa using find?_revRange_false hf (by omega) (by omega)
         have hne : l[t]'(by omega) ≠ l[t + 1]'ht2 := fun heq => by
           have := (List.Nodup.getElem_inj_iff hnd).mp heq; omega
         simp only [List.getD_eq_getElem?_getD,
@@ -706,17 +654,13 @@ private theorem nextPermList_minimal {l l' q : List ℕ} (h : nextPermList l = s
       obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_lt hab
       induction d with
       | zero => exact hadj a ha hb
-      | succ d ih =>
-        have h1 := ih (by omega) (by omega)
-        have h2 := hadj (a + d + 1) (by omega) hb
-        exact lt_trans h2 h1
+      | succ d ih => exact lt_trans (hadj (a + d + 1) (by omega) hb) (ih (by omega) (by omega))
     have hki : k ≤ i := by
       by_contra hgt; push Not at hgt
       obtain ⟨t, ht, hget⟩ := exists_drop_index_of_perm_prefix hq hkq hkl hpre_k
       by_cases ht0 : t = 0
       · subst ht0; simp at hget; omega
-      · have := hsuf_dec k (k + t) (by omega) (by omega) (by omega)
-        omega
+      · have := hsuf_dec k (k + t) (by omega) (by omega) (by omega); omega
     obtain ⟨j, hfj, hj_eq, hj_lt, hij, hlj_d⟩ := findLastGt_spec_of_findLastAsc hf
     have hlj : l[i]'(by omega) < l[j]'hj_lt := by
       simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < l.length by omega),
@@ -755,20 +699,11 @@ private theorem nextPermList_minimal {l l' q : List ℕ} (h : nextPermList l = s
         subst this; simp at hget; omega
       have hle_j : k + t ≤ j := by
         by_contra hgt_j; push Not at hgt_j
-        have happ := List.find?_eq_some_iff_append.mp hfj
-        obtain ⟨_, pre, suf, hrev, hpre⟩ := happ
-        have hkt_in : k + t ∈ pre ++ j :: suf :=
-          hrev ▸ List.mem_reverse.mpr (List.mem_range.mpr (by omega))
-        rcases List.mem_append.mp hkt_in with hp | hjs
-        · have hf0 : ¬(l.getD k 0 < l.getD (k + t) 0) := by simpa using hpre (k + t) hp
-          simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkl,
-            List.getElem?_eq_getElem (show k + t < l.length by omega), Option.getD_some] at hf0
-          omega
-        · have hpw : (pre ++ j :: suf).Pairwise (· > ·) := hrev ▸ pairwise_gt_reverse_range l.length
-          rcases List.mem_cons.mp hjs with heq | hsuf
-          · omega
-          · have hgt := (List.pairwise_cons.mp (List.pairwise_append.mp hpw).2.1).1 (k + t) hsuf
-            omega
+        have hf0 : ¬(l.getD k 0 < l.getD (k + t) 0) := by
+          simpa using find?_revRange_false hfj hgt_j (by omega)
+        simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkl,
+          List.getElem?_eq_getElem (show k + t < l.length by omega), Option.getD_some] at hf0
+        omega
       have hl₂_le_qk : l₂[k]'(by omega) ≤ q[k]'hkq := by
         rw [hl₂_i, ← hget]
         by_cases heq : k + t = j
@@ -800,8 +735,7 @@ private theorem nextPermList_minimal {l l' q : List ℕ} (h : nextPermList l = s
           intro a b ha hab hb
           have hsw_at : ∀ x (hx : x < l.length), k + 1 ≤ x →
               (swapList l k j)[x]'(by rw [hsw_len]; exact hx) =
-                if x = j then l[k]'hkl else l[x]'hx := by
-            intro x hx hxk
+                if x = j then l[k]'hkl else l[x]'hx := fun x hx hxk => by
             by_cases hxj : x = j
             · subst hxj
               simp [swapList, List.getElem_set_self, List.getD_eq_getElem?_getD,
@@ -811,26 +745,14 @@ private theorem nextPermList_minimal {l l' q : List ℕ} (h : nextPermList l = s
           rw [hsw_at a (by omega) ha, hsw_at b hb (by omega)]
           by_cases haj : a = j
           · subst haj
-            have hbj : b ≠ a := by omega
-            rw [ite_eq_left rfl, ite_eq_right hbj]
-            have happ := List.find?_eq_some_iff_append.mp hfj
-            obtain ⟨_, pre, suf, hrev, hpre⟩ := happ
-            have hb_in : b ∈ pre ++ a :: suf :=
-              hrev ▸ List.mem_reverse.mpr (List.mem_range.mpr hb)
-            rcases List.mem_append.mp hb_in with hp | has
-            · have hf0 : ¬(l.getD k 0 < l.getD b 0) := by simpa using hpre b hp
-              simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkl,
-                List.getElem?_eq_getElem hb, Option.getD_some] at hf0
-              have hne : l[b]'hb ≠ l[k]'hkl := fun h => by
-                have := (List.Nodup.getElem_inj_iff hnd).mp h; omega
-              omega
-            · exfalso
-              have hpw : (pre ++ a :: suf).Pairwise (· > ·) :=
-                hrev ▸ pairwise_gt_reverse_range l.length
-              rcases List.mem_cons.mp has with heq | hsuf
-              · omega
-              · have hgt := (List.pairwise_cons.mp (List.pairwise_append.mp hpw).2.1).1 b hsuf
-                omega
+            rw [ite_eq_left rfl, ite_eq_right (by omega : b ≠ a)]
+            have hf0 : ¬(l.getD k 0 < l.getD b 0) := by
+              simpa using find?_revRange_false hfj hab hb
+            simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkl,
+              List.getElem?_eq_getElem hb, Option.getD_some] at hf0
+            have hne : l[b]'hb ≠ l[k]'hkl := fun h => by
+              have := (List.Nodup.getElem_inj_iff hnd).mp h; omega
+            omega
           · by_cases hbj : b = j
             · subst hbj
               rw [ite_eq_right haj, ite_eq_left rfl]
@@ -1144,57 +1066,6 @@ abbrev ssgScratch (p : SSGParams) : ℕ :=
 @[expose] def ssgAllowed (inst : SSGInstance) (w : ℕ) : Prop :=
   max (2 * inst.game.r + 5) (Cslib.WordRAM.logWidth 5 (inst.game.n + inst.game.m + 4)) ≤ w
 
-theorem memEnd_eq_inEnd_add_scratch (p : SSGParams) :
-    memEnd p = inEnd p + ssgScratch p := by
-  dsimp only [memEnd, metaBase, nextMagBase, nextSignBase, matMagBase, matSignBase, escBase,
-    reachBase, queueBase, degBase, stratBase, rankBase, permBase, revEdgeBase, revCurBase,
-    revOffBase, randBase, inEnd, ssgScratch]
-  ring
-
-theorem fits_ssgBase_of_allowed (inst : SSGInstance) {w : ℕ}
-    (hw : ssgAllowed inst w) :
-    Fits w (memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8) ∧
-      Fits w (2 ^ (2 * inst.game.r + 3)) := by
-  have hr : inst.game.r ≤ inst.game.n := inst.game.r_le_n
-  have hw1 : 2 * inst.game.r + 5 ≤ w := le_trans (le_max_left _ _) hw
-  have hw2 : logWidth 5 (inst.game.n + inst.game.m + 4) ≤ w := le_trans (le_max_right _ _) hw
-  have hpow1 : 2 ^ (2 * inst.game.r + 4) ≤ 2 ^ (w - 1) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
-  have hpow2 : (inst.game.n + inst.game.m + 5) ^ 5 ≤
-      2 ^ (logWidth 5 (inst.game.n + inst.game.m + 4)) := by
-    have hlt := Nat.lt_pow_succ_log_self Nat.one_lt_two (inst.game.n + inst.game.m + 4)
-    calc (inst.game.n + inst.game.m + 5) ^ 5
-        ≤ (2 ^ (Nat.log 2 (inst.game.n + inst.game.m + 4) + 1)) ^ 5 := Nat.pow_le_pow_left hlt 5
-      _ = 2 ^ (logWidth 5 (inst.game.n + inst.game.m + 4)) := by
-          rw [← pow_mul, logWidth, Nat.mul_comm]
-  have hpow2' : (inst.game.n + inst.game.m + 5) ^ 5 ≤ 2 ^ w :=
-    hpow2.trans (Nat.pow_le_pow_right (by decide) hw2)
-  have hmem_le : memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8 <
-      2 ^ (w - 1) := by
-    set s := inst.game.n + inst.game.m + 5
-    have hs5 : 5 ≤ s := by omega
-    have hpoly : 2 * (memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8) <
-        s ^ 5 := by
-      have hsq : memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8 ≤
-          20 * s ^ 2 := by
-        dsimp only [memEnd]
-        nlinarith [show s = inst.game.n + inst.game.m + 5 from rfl]
-      have h40 : 40 * s ^ 2 < s ^ 5 := by
-        have h1 : 125 ≤ s ^ 3 := by
-          calc 125 = 5 ^ 3 := by norm_num
-            _ ≤ s ^ 3 := Nat.pow_le_pow_left hs5 3
-        have h2 : s ^ 5 = s ^ 3 * s ^ 2 := by ring
-        nlinarith
-      omega
-    have h2w : 2 * 2 ^ (w - 1) = 2 ^ w := by
-      have : 1 ≤ w := by omega
-      conv_rhs => rw [show w = (w - 1) + 1 by omega, pow_succ, mul_comm]
-    omega
-  have hpow_lt : 2 ^ (w - 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have h2r : 2 ^ (2 * inst.game.r + 3) < 2 ^ (2 * inst.game.r + 4) :=
-    Nat.pow_lt_pow_right (by decide) (by omega)
-  exact ⟨lt_of_lt_of_le hmem_le hpow_lt, lt_of_lt_of_le (lt_of_lt_of_le h2r hpow1) hpow_lt⟩
-
 /-- Functional memory update writing `v` at address `a` in `Memory.State`. -/
 private abbrev writeMem (s : Memory.State) (a v : ℕ) : Memory.State :=
   { s with mem := Function.update s.mem a v }
@@ -1215,20 +1086,54 @@ local macro "ssg_omega" : tactic => `(tactic| (
   dsimp -failIfUnchanged only [pInst, writeMem, runRes, runState, ssgScratch, memEnd,
     metaBase, nextMagBase, nextSignBase, matMagBase, matSignBase, escBase, reachBase, queueBase,
     degBase, stratBase, rankBase, permBase, revEdgeBase, revCurBase, revOffBase, randBase, inEnd,
+    avgRAddr, avgLAddr, edgeAddr, offAddr, vtypeAddr]
+  omega))
+
+local macro "ssg_omega_all" : tactic => `(tactic| (
+  dsimp -failIfUnchanged only [pInst, writeMem, runRes, runState, ssgScratch, memEnd,
+    metaBase, nextMagBase, nextSignBase, matMagBase, matSignBase, escBase, reachBase, queueBase,
+    degBase, stratBase, rankBase, permBase, revEdgeBase, revCurBase, revOffBase, randBase, inEnd,
     avgRAddr, avgLAddr, edgeAddr, offAddr, vtypeAddr] at *
   omega))
 
-private theorem fits_of_memEnd {w : ℕ} {p : SSGParams} {v : ℕ}
-    (hw : Fits w (memEnd p + 8)) (hle : v ≤ memEnd p + 8) : Fits w v :=
-  hw.of_le hle
+private theorem mem_eq_of_modifies_Ico_lt {p : SSGParams} {s t : Memory.State} {lo hi a : ℕ}
+    (hfr : memEnd p ≤ s.frontier) (hm : Memory.Modifies (Set.Ico lo hi) s t)
+    (ha : a < memEnd p) (hlo : a < lo) : t.mem a = s.mem a :=
+  hm.2 a (lt_of_lt_of_le ha hfr) fun h => Nat.not_le_of_lt hlo (Set.mem_Ico.mp h).1
 
-local macro "ssg_ft" : tactic => `(tactic| (
-  framed_triple
-  all_goals try first
-    | exact Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩
-    | (apply fits_of_memEnd <;> first | assumption | ssg_omega)
-    | ssg_omega
-    | rfl))
+private theorem mem_eq_of_modifies_Ico_ge {p : SSGParams} {s t : Memory.State} {lo hi a : ℕ}
+    (hfr : memEnd p ≤ s.frontier) (hm : Memory.Modifies (Set.Ico lo hi) s t)
+    (ha : a < memEnd p) (hhi : hi ≤ a) : t.mem a = s.mem a :=
+  hm.2 a (lt_of_lt_of_le ha hfr) fun h => Nat.not_lt_of_ge hhi (Set.mem_Ico.mp h).2
+
+private theorem ssg_read0_ft {w : ℕ} {p : SSGParams} {s : Memory.State} {S : Set ℕ}
+    (hfr : memEnd p ≤ s.frontier) :
+    Memory.FramedTriple w s (Memory.read 0) 1 S fun _ t => t = s :=
+  Memory.FramedTriple.read (lt_of_lt_of_le (by dsimp only [memEnd]; omega) hfr) rfl
+
+private theorem ssg_read_ft {w : ℕ} {p : SSGParams} {s : Memory.State} {S : Set ℕ} {a v : ℕ}
+    (hfr : memEnd p ≤ s.frontier) (ha : a < memEnd p) (hv : s.mem a = v) :
+    Memory.FramedTriple w s (Memory.read a) 1 S fun r t => r = v ∧ t = s :=
+  Memory.FramedTriple.read (lt_of_lt_of_le ha hfr) ⟨hv, rfl⟩
+
+private theorem ssg_write_ft {w : ℕ} {p : SSGParams} {s : Memory.State} {S : Set ℕ} {a v : ℕ}
+    (hw : Fits w (memEnd p + 8)) (hfr : memEnd p ≤ s.frontier) (ha : a < memEnd p)
+    (hv : v ≤ memEnd p + 8) (hS : a ∈ S) :
+    Memory.FramedTriple w s (Memory.write a v) 1 S fun _ t => t = writeMem s a v :=
+  Memory.FramedTriple.write (lt_of_lt_of_le ha hfr) (hw.of_le hv) hS rfl
+
+private theorem rank_ne_strat {p : SSGParams} {u v : ℕ} (hu : u < p.n) :
+    rankBase p + u ≠ stratBase p + v := by ssg_omega
+private theorem rank_ne_deg {p : SSGParams} {u v : ℕ} (hu : u < p.n) :
+    rankBase p + u ≠ degBase p + v := by ssg_omega
+private theorem rank_ne_queue {p : SSGParams} {u v : ℕ} (hu : u < p.n) :
+    rankBase p + u ≠ queueBase p + v := by ssg_omega
+private theorem strat_ne_deg {p : SSGParams} {u v : ℕ} (hu : u < p.n) :
+    stratBase p + u ≠ degBase p + v := by ssg_omega
+private theorem strat_ne_queue {p : SSGParams} {u v : ℕ} (hu : u < p.n) :
+    stratBase p + u ≠ queueBase p + v := by ssg_omega
+private theorem deg_ne_queue {p : SSGParams} {u v : ℕ} (hu : u < p.n) :
+    degBase p + u ≠ queueBase p + v := by ssg_omega
 
 /-- Global safety envelope for every `Memory.Prog` step after scratch allocation. -/
 @[expose] def ssgBaseSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
@@ -1440,6 +1345,387 @@ def nextPermProg (p : SSGParams) : Memory.Prog ℕ := do
       let _ ← iterate revSufStep (p, lo) ((p.r - lo) / 2) 0
       pure 1
 
+private abbrev CollectRandSafe (w : ℕ) (d : SSGParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2.1 < d.1.n ∧ d.2.2 ≤ d.1.r
+
+private abbrev CountInDegSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2 < d.1.m ∧
+    s.mem (edgeAddr d.1 d.2) < d.1.n ∧
+    s.mem (revOffBase d.1 + s.mem (edgeAddr d.1 d.2) + 1) ≤ d.1.m
+
+private abbrev PrefixRevSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2 < d.1.n ∧
+    s.mem (revOffBase d.1 + d.2) + s.mem (revOffBase d.1 + d.2 + 1) ≤ d.1.m
+
+private abbrev ScatterRevInnerSafe (w : ℕ) (d : (SSGParams × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1.1 s ∧ d.1.2 < d.1.1.n ∧ d.2 < d.1.1.m ∧
+    s.mem (edgeAddr d.1.1 d.2) < d.1.1.n ∧
+    s.mem (revCurBase d.1.1 + s.mem (edgeAddr d.1.1 d.2)) < d.1.1.m
+
+private abbrev ScatterRevOuterSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2 < d.1.n ∧
+    s.mem (offAddr d.1 d.2) ≤ s.mem (offAddr d.1 (d.2 + 1)) ∧
+    s.mem (offAddr d.1 (d.2 + 1)) ≤ d.1.m ∧
+    iterationSafe scatterRevInner ScatterRevInnerSafe w (d.1, d.2)
+      (s.mem (offAddr d.1 (d.2 + 1)) - s.mem (offAddr d.1 d.2)) (s.mem (offAddr d.1 d.2)) s
+
+private abbrev InitPermSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2 < d.1.r
+
+/-- Word-width and address safety precondition for `initRandAndRevCSR`. -/
+def InitRandSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
+  let s1 := runState s (iterate collectRandStep p p.n (0, 0))
+  let s2 := runState s1 (iterate countInDegStep p p.m 0)
+  let s3 := runState s2 (iterate prefixRevStep p p.n 0)
+  let s4 := runState s3 (iterate scatterRevOuter p p.n 0)
+  ssgBaseSafe w p s ∧
+    iterationSafe collectRandStep CollectRandSafe w p p.n (0, 0) s ∧
+    iterationSafe countInDegStep CountInDegSafe w p p.m 0 s1 ∧
+    iterationSafe prefixRevStep PrefixRevSafe w p p.n 0 s2 ∧
+    iterationSafe scatterRevOuter ScatterRevOuterSafe w p p.n 0 s3 ∧
+    iterationSafe initPermStep InitPermSafe w p p.r 0 s4
+
+private abbrev AttrResetSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2 < d.1.n ∧
+    s.mem (offAddr d.1 d.2) ≤ s.mem (offAddr d.1 (d.2 + 1))
+
+private abbrev SeedSink1Safe (w : ℕ) (d : SSGParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2.1 < d.1.n ∧ d.2.2 ≤ d.1.n
+
+private abbrev AttrEdgeSafe (w : ℕ) (d : (SSGParams × ℕ × ℕ) × (ℕ × ℕ))
+    (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1.1 s ∧ d.2.1 < d.1.1.m ∧ d.2.2 ≤ d.1.1.n ∧
+    s.mem (revEdgeBase d.1.1 + d.2.1) < d.1.1.n ∧
+    (s.mem (rankBase d.1.1 + s.mem (revEdgeBase d.1.1 + d.2.1)) = 0 →
+      s.mem (vtypeAddr (s.mem (revEdgeBase d.1.1 + d.2.1))) = 3 →
+      1 ≤ s.mem (degBase d.1.1 + s.mem (revEdgeBase d.1.1 + d.2.1)))
+
+private abbrev AttrPopSafe (w : ℕ) (d : (SSGParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1.1 s ∧ d.2.1 < d.1.1.n ∧ d.2.2 ≤ d.1.1.n ∧
+    s.mem (queueBase d.1.1 + d.2.1) < d.1.1.n ∧
+    let cur := s.mem (queueBase d.1.1 + d.2.1)
+    s.mem (revOffBase d.1.1 + cur) ≤ s.mem (revOffBase d.1.1 + cur + 1) ∧
+    s.mem (revOffBase d.1.1 + cur + 1) ≤ d.1.1.m ∧
+    iterationSafe attrEdgeStep AttrEdgeSafe w (d.1.1, cur, d.1.2)
+      (s.mem (revOffBase d.1.1 + cur + 1) - s.mem (revOffBase d.1.1 + cur))
+      (s.mem (revOffBase d.1.1 + cur), d.2.2) s
+
+private def AttrLevelSafe (w : ℕ) (d : SSGParams × (ℕ × ℕ × ℕ)) (s : Memory.State) : Prop :=
+  let p := d.1
+  let t := d.2.1
+  let qh := d.2.2.1
+  let qt := d.2.2.2
+  let lvl := p.r + 1 - t
+  ssgBaseSafe w p s ∧ t ≤ p.r ∧ qh ≤ p.n ∧ qt ≤ p.n ∧
+    if t = 0 then
+      let seeded := runRes s (iterate seedSink1Step p p.n (0, qt))
+      let s1 := runState s (iterate seedSink1Step p p.n (0, qt))
+      iterationSafe seedSink1Step SeedSink1Safe w p p.n (0, qt) s ∧
+        whileSafe (fun _ st => st.1 < st.2) attrPopBody AttrPopSafe
+          w (p, lvl) p.n (qh, seeded.2) s1
+    else
+      let pi := s.mem (permBase p + (p.r - t))
+      let a := s.mem (randBase p + pi)
+      pi < p.r ∧ a < p.n ∧ qt < p.n ∧
+        let s1 := writeMem (writeMem s (rankBase p + a) lvl) (queueBase p + qt) a
+        whileSafe (fun _ st => st.1 < st.2) attrPopBody AttrPopSafe
+          w (p, lvl) p.n (qh, qt + 1) s1
+
+/-- Word-width and address safety precondition for `runNestedAttrBFS`. -/
+def RunAttrBFSSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
+  let s1 := runState s (iterate attrResetStep p p.n 0)
+  ssgBaseSafe w p s ∧
+    iterationSafe attrResetStep AttrResetSafe w p p.n 0 s ∧
+    iterationSafe attrLevelStep AttrLevelSafe w p (p.r + 1) (0, 0, 0) s1
+
+private abbrev FindAscSafe (w : ℕ) (d : SSGParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1 s ∧ d.2.1 + 1 < d.1.r
+
+private abbrev FindGtSafe (w : ℕ) (d : (SSGParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1.1 s ∧ d.2.1 < d.1.1.r
+
+private abbrev RevSufSafe (w : ℕ) (d : (SSGParams × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  ssgBaseSafe w d.1.1 s ∧ d.1.2 ≤ d.1.1.r ∧ d.2 < (d.1.1.r - d.1.2) / 2
+
+/-- Word-width and address safety precondition for `nextPermProg`. -/
+def NextPermSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
+  ssgBaseSafe w p s ∧
+    (2 ≤ p.r →
+      let asc := runRes s (iterate findAscStep p (p.r - 1) (0, p.r))
+      let s1 := runState s (iterate findAscStep p (p.r - 1) (0, p.r))
+      iterationSafe findAscStep FindAscSafe w p (p.r - 1) (0, p.r) s ∧
+      (asc.2 ≠ p.r →
+        let piv := asc.2
+        let pivVal := s1.mem (permBase p + piv)
+        let gt := runRes s1 (iterate findGtStep (p, pivVal) p.r (0, piv))
+        let s2 := runState s1 (iterate findGtStep (p, pivVal) p.r (0, piv))
+        let swp := gt.2
+        let swpVal := s2.mem (permBase p + swp)
+        let s3 := writeMem (writeMem s2 (permBase p + piv) swpVal) (permBase p + swp) pivVal
+        piv < p.r ∧ swp < p.r ∧
+        iterationSafe findGtStep FindGtSafe w (p, pivVal) p.r (0, piv) s1 ∧
+        iterationSafe revSufStep RevSufSafe w (p, piv + 1) ((p.r - (piv + 1)) / 2) 0 s3))
+
+/-- The CSR input prefix `[0, inEnd p)` in memory faithfully holds `inst`. -/
+structure InputIntact (inst : SSGInstance) (s : Memory.State) : Prop where
+  mem1 : s.mem 1 = inst.game.n
+  mem2 : s.mem 2 = inst.game.m
+  mem3 : s.mem 3 = inst.start.val
+  mem4 : s.mem 4 = inst.game.r
+  vtype : ∀ u : Fin inst.game.n, s.mem (vtypeAddr u.val) = (inst.game.vtype u).tag
+  off : ∀ u : Fin (inst.game.n + 1), s.mem (offAddr (pInst inst) u.val) = ssgOffset inst.game u.val
+  edge : ∀ (u : Fin inst.game.n) (k : ℕ) (hk : k < (inst.game.adj u).length),
+    s.mem (edgeAddr (pInst inst) (ssgOffset inst.game u.val + k)) = ((inst.game.adj u)[k]'hk).val
+  avgL : ∀ u : Fin inst.game.n, s.mem (avgLAddr (pInst inst) u.val) = (inst.game.avgLeft u).val
+  avgR : ∀ u : Fin inst.game.n, s.mem (avgRAddr (pInst inst) u.val) = (inst.game.avgRight u).val
+
+/-- Random-vertex lookup table `randBase[k] = (G.randomVertex k).val`. -/
+@[expose] def RandListIntact (inst : SSGInstance) (s : Memory.State) : Prop :=
+  ∀ k : Fin inst.game.r, s.mem (randBase (pInst inst) + k.val) = (inst.game.randomVertex k).val
+
+/-- Reverse adjacency CSR in `[revOffBase, permBase)` faithfully represents `revAdj G` as a
+multiset per vertex (exact same predecessor counts as `revAdj G v`, which is all BFS uses). -/
+structure RevCSRIntact (inst : SSGInstance) (s : Memory.State) : Prop where
+  off_zero : s.mem (revOffBase (pInst inst)) = 0
+  off_succ : ∀ v : Fin inst.game.n,
+    s.mem (revOffBase (pInst inst) + (v.val + 1)) =
+      s.mem (revOffBase (pInst inst) + v.val) + (revAdj inst.game v).length
+  off_n : s.mem (revOffBase (pInst inst) + inst.game.n) = inst.game.m
+  edge_lt : ∀ e < inst.game.m, s.mem (revEdgeBase (pInst inst) + e) < inst.game.n
+  edge_count : ∀ (v u : Fin inst.game.n),
+    let e0 := s.mem (revOffBase (pInst inst) + v.val)
+    let e1 := s.mem (revOffBase (pInst inst) + (v.val + 1))
+    ((List.range (e1 - e0)).map fun d => s.mem (revEdgeBase (pInst inst) + (e0 + d))).count u.val =
+      (inst.game.adj u).count v
+
+/-- The permutation buffer `permBase[0..r-1]` holds `l` (a permutation of `List.range r`). -/
+@[expose] def PermIntact (inst : SSGInstance) (l : List ℕ) (s : Memory.State) : Prop :=
+  l.Perm (List.range inst.game.r) ∧
+    ∀ i < inst.game.r, s.mem (permBase (pInst inst) + i) = l.getD i 0
+
+/-- Convert a permutation list `l` of `List.range r` into an `Equiv.Perm (Fin r)`. -/
+@[expose] noncomputable def permOfList {r : ℕ} {l : List ℕ} (hl : l.Perm (List.range r)) :
+    Equiv.Perm (Fin r) :=
+  Equiv.ofBijective
+    (fun i : Fin r => ⟨l.getD i.val 0, by
+      have hlen : l.length = r := by simpa using hl.length_eq
+      have hmem : l[i.val]'(by omega) ∈ List.range r := hl.subset (List.getElem_mem _)
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+      exact List.mem_range.mp hmem⟩)
+    ((Fintype.bijective_iff_injective_and_card _).mpr ⟨by
+      intro i j hij
+      have hlen : l.length = r := by simpa using hl.length_eq
+      have hnd : l.Nodup := hl.nodup_iff.mpr List.nodup_range
+      have hv : l[i.val]'(by omega) = l[j.val]'(by omega) := by
+        have hval : l.getD i.val 0 = l.getD j.val 0 := congrArg Fin.val hij
+        rwa [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega),
+          Option.getD_some, Option.getD_some] at hval
+      exact Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp hv), rfl⟩)
+
+/-- Postcondition of `runNestedAttrBFS`: `rankBase` holds `G.permRank π` and `stratBase` induces an
+exact `IsAttrWitness G π σ ord`. -/
+structure AttrResultIntact (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
+    (s : Memory.State) : Prop where
+  rank_eq : ∀ u : Fin inst.game.n,
+    s.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
+  witness : ∃ (σ : Fin inst.game.n → Fin inst.game.n) (ord : Fin inst.game.n → ℕ),
+    inst.game.IsAttrWitness π σ ord ∧
+    ∀ u : Fin inst.game.n, inst.game.vtype u = .max → 0 < inst.game.permRank π u →
+      s.mem (stratBase (pInst inst) + u.val) = (σ u).val
+
+/-- Auxiliary BFS queue invariant for `runNestedAttrBFS` at level `tLvl` (`lvl = r + 1 - tLvl`),
+with queue head `qh` and queue tail `qt`. -/
+private structure AttrQueueInv (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
+    (tLvl qh qt : ℕ) (s : Memory.State) : Prop where
+  qh_le : qh ≤ qt
+  qt_le : qt ≤ inst.game.n
+  q_lt : ∀ i < qt, s.mem (queueBase (pInst inst) + i) < inst.game.n
+  q_inj : ∀ i < qt, ∀ j < qt,
+    s.mem (queueBase (pInst inst) + i) = s.mem (queueBase (pInst inst) + j) → i = j
+  rk_le : ∀ u : Fin inst.game.n, s.mem (rankBase (pInst inst) + u.val) ≤ inst.game.r + 1
+  rk_pos_iff : ∀ u : Fin inst.game.n,
+    0 < s.mem (rankBase (pInst inst) + u.val) ↔
+      ∃ i < qt, s.mem (queueBase (pInst inst) + i) = u.val
+  rk_ge_lvl : ∀ u : Fin inst.game.n,
+    0 < s.mem (rankBase (pInst inst) + u.val) →
+      inst.game.r + 1 - tLvl ≤ s.mem (rankBase (pInst inst) + u.val)
+  rk_gt_iff : ∀ u : Fin inst.game.n,
+    inst.game.r + 1 - tLvl < s.mem (rankBase (pInst inst) + u.val) ↔
+      inst.game.r + 1 - tLvl < inst.game.permRank π u
+  rk_gt_popped : ∀ u : Fin inst.game.n,
+    inst.game.r + 1 - tLvl < s.mem (rankBase (pInst inst) + u.val) →
+      ∃ i < qh, s.mem (queueBase (pInst inst) + i) = u.val
+  rk_sound : ∀ u : Fin inst.game.n,
+    0 < s.mem (rankBase (pInst inst) + u.val) →
+      s.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
+  deg_eq : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
+    s.mem (rankBase (pInst inst) + u.val) = 0 →
+      s.mem (degBase (pInst inst) + u.val) =
+        ((inst.game.adj u).filter fun w =>
+          decide (¬∃ i < qh, s.mem (queueBase (pInst inst) + i) = w.val)).length
+  deg_pos : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
+    s.mem (rankBase (pInst inst) + u.val) = 0 →
+      0 < s.mem (degBase (pInst inst) + u.val)
+  max_witness : ∀ i < qt, ∀ u : Fin inst.game.n,
+    s.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .max →
+      ∃ w : Fin inst.game.n, s.mem (stratBase (pInst inst) + u.val) = w.val ∧
+        w ∈ inst.game.adj u ∧
+        s.mem (rankBase (pInst inst) + w.val) = s.mem (rankBase (pInst inst) + u.val) ∧
+        ∃ j < i, s.mem (queueBase (pInst inst) + j) = w.val
+  min_witness : ∀ i < qt, ∀ u : Fin inst.game.n,
+    s.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .min →
+      ∀ w ∈ inst.game.adj u, ∃ j < i, s.mem (queueBase (pInst inst) + j) = w.val
+  max_popped_closed : ∀ i < qh, ∀ c u : Fin inst.game.n,
+    s.mem (queueBase (pInst inst) + i) = c.val → inst.game.vtype u = .max →
+      c ∈ inst.game.adj u → 0 < s.mem (rankBase (pInst inst) + u.val)
+
+/-- Inner edge-scan invariant for `attrEdgeStep` scanning the first `d` reverse edges of `cur`
+starting at `e0 = s.mem (revOffBase p + cur.val)`. -/
+private structure AttrEdgeInv (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
+    (tLvl qh : ℕ) (cur : Fin inst.game.n) (e0 : ℕ) (s : Memory.State)
+    (d : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop where
+  st1_eq : st.1 = e0 + d
+  qh_lt : qh < st.2
+  st2_le : st.2 ≤ inst.game.n
+  q_pref : ∀ i < qh + 1, t.mem (queueBase (pInst inst) + i) = s.mem (queueBase (pInst inst) + i)
+  q_lt : ∀ i < st.2, t.mem (queueBase (pInst inst) + i) < inst.game.n
+  q_inj : ∀ i < st.2, ∀ j < st.2,
+    t.mem (queueBase (pInst inst) + i) = t.mem (queueBase (pInst inst) + j) → i = j
+  rk_le : ∀ u : Fin inst.game.n, t.mem (rankBase (pInst inst) + u.val) ≤ inst.game.r + 1
+  rk_pos_iff : ∀ u : Fin inst.game.n,
+    0 < t.mem (rankBase (pInst inst) + u.val) ↔
+      ∃ i < st.2, t.mem (queueBase (pInst inst) + i) = u.val
+  rk_ge_lvl : ∀ u : Fin inst.game.n,
+    0 < t.mem (rankBase (pInst inst) + u.val) →
+      inst.game.r + 1 - tLvl ≤ t.mem (rankBase (pInst inst) + u.val)
+  rk_gt_iff : ∀ u : Fin inst.game.n,
+    inst.game.r + 1 - tLvl < t.mem (rankBase (pInst inst) + u.val) ↔
+      inst.game.r + 1 - tLvl < inst.game.permRank π u
+  rk_gt_popped : ∀ u : Fin inst.game.n,
+    inst.game.r + 1 - tLvl < t.mem (rankBase (pInst inst) + u.val) →
+      ∃ i < qh, t.mem (queueBase (pInst inst) + i) = u.val
+  rk_sound : ∀ u : Fin inst.game.n,
+    0 < t.mem (rankBase (pInst inst) + u.val) →
+      t.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
+  deg_eq : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
+    t.mem (rankBase (pInst inst) + u.val) = 0 →
+      t.mem (degBase (pInst inst) + u.val) +
+        ((List.range d).map fun j => s.mem (revEdgeBase (pInst inst) + (e0 + j))).count u.val =
+        ((inst.game.adj u).filter fun w =>
+          decide (¬∃ i < qh, s.mem (queueBase (pInst inst) + i) = w.val)).length
+  deg_pos : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
+    t.mem (rankBase (pInst inst) + u.val) = 0 →
+      0 < t.mem (degBase (pInst inst) + u.val)
+  max_witness : ∀ i < st.2, ∀ u : Fin inst.game.n,
+    t.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .max →
+      ∃ w : Fin inst.game.n, t.mem (stratBase (pInst inst) + u.val) = w.val ∧
+        w ∈ inst.game.adj u ∧
+        t.mem (rankBase (pInst inst) + w.val) = t.mem (rankBase (pInst inst) + u.val) ∧
+        ∃ j < i, t.mem (queueBase (pInst inst) + j) = w.val
+  min_witness : ∀ i < st.2, ∀ u : Fin inst.game.n,
+    t.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .min →
+      ∀ w ∈ inst.game.adj u, ∃ j < i, t.mem (queueBase (pInst inst) + j) = w.val
+  max_popped_closed : ∀ i < qh, ∀ c u : Fin inst.game.n,
+    t.mem (queueBase (pInst inst) + i) = c.val → inst.game.vtype u = .max →
+      c ∈ inst.game.adj u → 0 < t.mem (rankBase (pInst inst) + u.val)
+  pref_closed : ∀ u : Fin inst.game.n, inst.game.vtype u = .max →
+    u.val ∈ ((List.range d).map fun j => s.mem (revEdgeBase (pInst inst) + (e0 + j))) →
+      0 < t.mem (rankBase (pInst inst) + u.val)
+  rk_keep : ∀ u : Fin inst.game.n, 0 < s.mem (rankBase (pInst inst) + u.val) →
+    t.mem (rankBase (pInst inst) + u.val) = s.mem (rankBase (pInst inst) + u.val)
+
+private structure AttrEnqueueCore (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
+    (tLvl qh qt : ℕ) (t' : Memory.State) : Prop where
+  q_lt : ∀ i < qt + 1, t'.mem (queueBase (pInst inst) + i) < inst.game.n
+  q_inj : ∀ i < qt + 1, ∀ j < qt + 1,
+    t'.mem (queueBase (pInst inst) + i) = t'.mem (queueBase (pInst inst) + j) → i = j
+  rk_le : ∀ u : Fin inst.game.n, t'.mem (rankBase (pInst inst) + u.val) ≤ inst.game.r + 1
+  rk_pos_iff : ∀ u : Fin inst.game.n,
+    0 < t'.mem (rankBase (pInst inst) + u.val) ↔
+      ∃ i < qt + 1, t'.mem (queueBase (pInst inst) + i) = u.val
+  rk_ge_lvl : ∀ u : Fin inst.game.n,
+    0 < t'.mem (rankBase (pInst inst) + u.val) →
+      inst.game.r + 1 - tLvl ≤ t'.mem (rankBase (pInst inst) + u.val)
+  rk_gt_iff : ∀ u : Fin inst.game.n,
+    inst.game.r + 1 - tLvl < t'.mem (rankBase (pInst inst) + u.val) ↔
+      inst.game.r + 1 - tLvl < inst.game.permRank π u
+  rk_gt_popped : ∀ u : Fin inst.game.n,
+    inst.game.r + 1 - tLvl < t'.mem (rankBase (pInst inst) + u.val) →
+      ∃ i < qh, t'.mem (queueBase (pInst inst) + i) = u.val
+  rk_sound : ∀ u : Fin inst.game.n,
+    0 < t'.mem (rankBase (pInst inst) + u.val) →
+      t'.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
+  deg_pos : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
+    t'.mem (rankBase (pInst inst) + u.val) = 0 →
+      0 < t'.mem (degBase (pInst inst) + u.val)
+  max_witness : ∀ i < qt + 1, ∀ u : Fin inst.game.n,
+    t'.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .max →
+      ∃ w : Fin inst.game.n, t'.mem (stratBase (pInst inst) + u.val) = w.val ∧
+        w ∈ inst.game.adj u ∧
+        t'.mem (rankBase (pInst inst) + w.val) = t'.mem (rankBase (pInst inst) + u.val) ∧
+        ∃ j < i, t'.mem (queueBase (pInst inst) + j) = w.val
+  min_witness : ∀ i < qt + 1, ∀ u : Fin inst.game.n,
+    t'.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .min →
+      ∀ w ∈ inst.game.adj u, ∃ j < i, t'.mem (queueBase (pInst inst) + j) = w.val
+  max_popped_closed : ∀ i < qh, ∀ c u : Fin inst.game.n,
+    t'.mem (queueBase (pInst inst) + i) = c.val → inst.game.vtype u = .max →
+      c ∈ inst.game.adj u → 0 < t'.mem (rankBase (pInst inst) + u.val)
+
+theorem memEnd_eq_inEnd_add_scratch (p : SSGParams) :
+    memEnd p = inEnd p + ssgScratch p := by
+  dsimp only [memEnd, metaBase, nextMagBase, nextSignBase, matMagBase, matSignBase, escBase,
+    reachBase, queueBase, degBase, stratBase, rankBase, permBase, revEdgeBase, revCurBase,
+    revOffBase, randBase, inEnd, ssgScratch]
+  ring
+
+theorem fits_ssgBase_of_allowed (inst : SSGInstance) {w : ℕ}
+    (hw : ssgAllowed inst w) :
+    Fits w (memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8) ∧
+      Fits w (2 ^ (2 * inst.game.r + 3)) := by
+  have hr : inst.game.r ≤ inst.game.n := inst.game.r_le_n
+  have hw1 : 2 * inst.game.r + 5 ≤ w := le_trans (le_max_left _ _) hw
+  have hw2 : logWidth 5 (inst.game.n + inst.game.m + 4) ≤ w := le_trans (le_max_right _ _) hw
+  have hpow1 : 2 ^ (2 * inst.game.r + 4) ≤ 2 ^ (w - 1) :=
+    Nat.pow_le_pow_right (by decide) (by omega)
+  have hpow2 : (inst.game.n + inst.game.m + 5) ^ 5 ≤
+      2 ^ (logWidth 5 (inst.game.n + inst.game.m + 4)) := by
+    have hlt := Nat.lt_pow_succ_log_self Nat.one_lt_two (inst.game.n + inst.game.m + 4)
+    calc (inst.game.n + inst.game.m + 5) ^ 5
+        ≤ (2 ^ (Nat.log 2 (inst.game.n + inst.game.m + 4) + 1)) ^ 5 := Nat.pow_le_pow_left hlt 5
+      _ = 2 ^ (logWidth 5 (inst.game.n + inst.game.m + 4)) := by
+          rw [← pow_mul, logWidth, Nat.mul_comm]
+  have hpow2' : (inst.game.n + inst.game.m + 5) ^ 5 ≤ 2 ^ w :=
+    hpow2.trans (Nat.pow_le_pow_right (by decide) hw2)
+  have hmem_le : memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8 <
+      2 ^ (w - 1) := by
+    set s := inst.game.n + inst.game.m + 5
+    have hs5 : 5 ≤ s := by omega
+    have hpoly : 2 * (memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8) <
+        s ^ 5 := by
+      have hrr : inst.game.r * (inst.game.r + 1) ≤ s * s := Nat.mul_le_mul (by omega) (by omega)
+      have hs1 : s ≤ s * s := Nat.le_mul_of_pos_left s (by omega)
+      have hs2 : s * s = s ^ 2 := (sq s).symm
+      have hsq : memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8 ≤
+          20 * s ^ 2 := by
+        dsimp only [memEnd]; omega
+      have h1 : 125 ≤ s ^ 3 := le_trans (by decide : 125 ≤ 5 ^ 3) (Nat.pow_le_pow_left hs5 3)
+      have h40 : 40 * s ^ 2 < s ^ 5 := by
+        have h2 : s ^ 5 = s ^ 3 * s ^ 2 := by rw [← pow_add]
+        have hs2_pos : 0 < s ^ 2 := hs2 ▸ Nat.mul_pos (by omega) (by omega)
+        rw [h2]
+        exact Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right (by omega : 40 < 125) hs2_pos)
+          (Nat.mul_le_mul_right _ h1)
+      omega
+    have h2w : 2 * 2 ^ (w - 1) = 2 ^ w := by
+      have : 1 ≤ w := by omega
+      conv_rhs => rw [show w = (w - 1) + 1 by omega, pow_succ, mul_comm]
+    omega
+  have hpow_lt : 2 ^ (w - 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
+  have h2r : 2 ^ (2 * inst.game.r + 3) < 2 ^ (2 * inst.game.r + 4) :=
+    Nat.pow_lt_pow_right (by decide) (by omega)
+  exact ⟨lt_of_lt_of_le hmem_le hpow_lt, lt_of_lt_of_le (lt_of_lt_of_le h2r hpow1) hpow_lt⟩
+
 /-! #### `Realizes .exact` certificates via `realize` (zero local work) -/
 
 private theorem realizes_collectRandStep :
@@ -1462,7 +1748,7 @@ private theorem realizes_countInDegStep :
   realize
   all_goals
     obtain ⟨⟨hw, hwpow, hrn, hsn, hfr⟩, he, hv, hc⟩ := h
-    exact hw.of_le (by ssg_omega)
+    exact hw.of_le (by ssg_omega_all)
 
 private theorem realizes_prefixRevStep :
     Realizes .exact prefixRevStep WordEncoding.encode WordEncoding.encode
@@ -1473,7 +1759,7 @@ private theorem realizes_prefixRevStep :
   realize
   all_goals
     obtain ⟨⟨hw, hwpow, hrn, hsn, hfr⟩, hu, hsum⟩ := h
-    exact hw.of_le (by ssg_omega)
+    exact hw.of_le (by ssg_omega_all)
 
 private theorem realizes_scatterRevInner :
     Realizes .exact scatterRevInner WordEncoding.encode WordEncoding.encode
@@ -1485,7 +1771,7 @@ private theorem realizes_scatterRevInner :
   realize
   all_goals
     obtain ⟨⟨hw, hwpow, hrn, hsn, hfr⟩, hu, he, hv, hpos⟩ := h
-    exact hw.of_le (by ssg_omega)
+    exact hw.of_le (by ssg_omega_all)
 
 private theorem realizes_scatterRevOuter :
     Realizes .exact scatterRevOuter WordEncoding.encode WordEncoding.encode
@@ -1506,7 +1792,7 @@ private theorem realizes_scatterRevOuter :
     first
     | exact hle
     | exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hx => hx)
-    | exact hw.of_le (by ssg_omega)
+    | exact hw.of_le (by ssg_omega_all)
 
 private theorem realizes_initPermStep :
     Realizes .exact initPermStep WordEncoding.encode WordEncoding.encode
@@ -1555,7 +1841,7 @@ private theorem realizes_attrEdgeStep :
     obtain ⟨⟨hw, hwpow, hrn, hsn, hfr⟩, he, hqt, hpred, hdg⟩ := h
     first
     | exact hdg ‹_› ‹_›
-    | exact hw.of_le (by ssg_omega)
+    | exact hw.of_le (by ssg_omega_all)
 
 private theorem realizes_attrPopBody :
     Realizes .exact attrPopBody WordEncoding.encode WordEncoding.encode
@@ -1581,7 +1867,7 @@ private theorem realizes_attrPopBody :
     first
     | exact hle
     | exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hx => hx)
-    | exact hw.of_le (by ssg_omega)
+    | exact hw.of_le (by ssg_omega_all)
 
 private theorem realizes_findAscStep :
     Realizes .exact findAscStep WordEncoding.encode WordEncoding.encode
@@ -1616,46 +1902,6 @@ private theorem realizes_revSufStep :
     | omega
     | exact hw.of_le (by ssg_omega)
 
-private abbrev CollectRandSafe (w : ℕ) (d : SSGParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2.1 < d.1.n ∧ d.2.2 ≤ d.1.r
-
-private abbrev CountInDegSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2 < d.1.m ∧
-    s.mem (edgeAddr d.1 d.2) < d.1.n ∧
-    s.mem (revOffBase d.1 + s.mem (edgeAddr d.1 d.2) + 1) ≤ d.1.m
-
-private abbrev PrefixRevSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2 < d.1.n ∧
-    s.mem (revOffBase d.1 + d.2) + s.mem (revOffBase d.1 + d.2 + 1) ≤ d.1.m
-
-private abbrev ScatterRevInnerSafe (w : ℕ) (d : (SSGParams × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1.1 s ∧ d.1.2 < d.1.1.n ∧ d.2 < d.1.1.m ∧
-    s.mem (edgeAddr d.1.1 d.2) < d.1.1.n ∧
-    s.mem (revCurBase d.1.1 + s.mem (edgeAddr d.1.1 d.2)) < d.1.1.m
-
-private abbrev ScatterRevOuterSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2 < d.1.n ∧
-    s.mem (offAddr d.1 d.2) ≤ s.mem (offAddr d.1 (d.2 + 1)) ∧
-    s.mem (offAddr d.1 (d.2 + 1)) ≤ d.1.m ∧
-    iterationSafe scatterRevInner ScatterRevInnerSafe w (d.1, d.2)
-      (s.mem (offAddr d.1 (d.2 + 1)) - s.mem (offAddr d.1 d.2)) (s.mem (offAddr d.1 d.2)) s
-
-private abbrev InitPermSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2 < d.1.r
-
-/-- Word-width and address safety precondition for `initRandAndRevCSR`. -/
-def InitRandSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
-  let s1 := runState s (iterate collectRandStep p p.n (0, 0))
-  let s2 := runState s1 (iterate countInDegStep p p.m 0)
-  let s3 := runState s2 (iterate prefixRevStep p p.n 0)
-  let s4 := runState s3 (iterate scatterRevOuter p p.n 0)
-  ssgBaseSafe w p s ∧
-    iterationSafe collectRandStep CollectRandSafe w p p.n (0, 0) s ∧
-    iterationSafe countInDegStep CountInDegSafe w p p.m 0 s1 ∧
-    iterationSafe prefixRevStep PrefixRevSafe w p p.n 0 s2 ∧
-    iterationSafe scatterRevOuter ScatterRevOuterSafe w p p.n 0 s3 ∧
-    iterationSafe initPermStep InitPermSafe w p p.r 0 s4
-
 theorem realizes_initRandAndRevCSR :
     Realizes .exact initRandAndRevCSR WordEncoding.encode WordEncoding.encode
       InitRandSafe (fun _ _ => 0) := by
@@ -1670,52 +1916,6 @@ theorem realizes_initRandAndRevCSR :
     | exact iterationSafe_imp h3 (fun _ => rfl) (fun _ _ hx => hx)
     | exact iterationSafe_imp h4 (fun _ => rfl) (fun _ _ hx => hx)
     | exact iterationSafe_imp h5 (fun _ => rfl) (fun _ _ hx => hx)
-
-private abbrev AttrResetSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2 < d.1.n ∧
-    s.mem (offAddr d.1 d.2) ≤ s.mem (offAddr d.1 (d.2 + 1))
-
-private abbrev SeedSink1Safe (w : ℕ) (d : SSGParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2.1 < d.1.n ∧ d.2.2 ≤ d.1.n
-
-private abbrev AttrEdgeSafe (w : ℕ) (d : (SSGParams × ℕ × ℕ) × (ℕ × ℕ))
-    (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1.1 s ∧ d.2.1 < d.1.1.m ∧ d.2.2 ≤ d.1.1.n ∧
-    s.mem (revEdgeBase d.1.1 + d.2.1) < d.1.1.n ∧
-    (s.mem (rankBase d.1.1 + s.mem (revEdgeBase d.1.1 + d.2.1)) = 0 →
-      s.mem (vtypeAddr (s.mem (revEdgeBase d.1.1 + d.2.1))) = 3 →
-      1 ≤ s.mem (degBase d.1.1 + s.mem (revEdgeBase d.1.1 + d.2.1)))
-
-private abbrev AttrPopSafe (w : ℕ) (d : (SSGParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1.1 s ∧ d.2.1 < d.1.1.n ∧ d.2.2 ≤ d.1.1.n ∧
-    s.mem (queueBase d.1.1 + d.2.1) < d.1.1.n ∧
-    let cur := s.mem (queueBase d.1.1 + d.2.1)
-    s.mem (revOffBase d.1.1 + cur) ≤ s.mem (revOffBase d.1.1 + cur + 1) ∧
-    s.mem (revOffBase d.1.1 + cur + 1) ≤ d.1.1.m ∧
-    iterationSafe attrEdgeStep AttrEdgeSafe w (d.1.1, cur, d.1.2)
-      (s.mem (revOffBase d.1.1 + cur + 1) - s.mem (revOffBase d.1.1 + cur))
-      (s.mem (revOffBase d.1.1 + cur), d.2.2) s
-
-private def AttrLevelSafe (w : ℕ) (d : SSGParams × (ℕ × ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let p := d.1
-  let t := d.2.1
-  let qh := d.2.2.1
-  let qt := d.2.2.2
-  let lvl := p.r + 1 - t
-  ssgBaseSafe w p s ∧ t ≤ p.r ∧ qh ≤ p.n ∧ qt ≤ p.n ∧
-    if t = 0 then
-      let seeded := runRes s (iterate seedSink1Step p p.n (0, qt))
-      let s1 := runState s (iterate seedSink1Step p p.n (0, qt))
-      iterationSafe seedSink1Step SeedSink1Safe w p p.n (0, qt) s ∧
-        whileSafe (fun _ st => st.1 < st.2) attrPopBody AttrPopSafe
-          w (p, lvl) p.n (qh, seeded.2) s1
-    else
-      let pi := s.mem (permBase p + (p.r - t))
-      let a := s.mem (randBase p + pi)
-      pi < p.r ∧ a < p.n ∧ qt < p.n ∧
-        let s1 := writeMem (writeMem s (rankBase p + a) lvl) (queueBase p + qt) a
-        whileSafe (fun _ st => st.1 < st.2) attrPopBody AttrPopSafe
-          w (p, lvl) p.n (qh, qt + 1) s1
 
 private theorem realizes_attrLevelStep :
     Realizes .exact attrLevelStep WordEncoding.encode WordEncoding.encode
@@ -1738,16 +1938,9 @@ private theorem realizes_attrLevelStep :
          obtain ⟨hpi, ha, hqt', hwh⟩ := hbr
          first
          | omega
-         | exact hw.of_le (by ssg_omega)
+         | exact hw.of_le (by ssg_omega_all)
          | exact fun _ => whileSafe_imp _ _ (fun _ => Iff.rfl) (fun _ => rfl)
              (fun _ _ _ hx => ⟨⟨by omega, hw.of_le (by ssg_omega)⟩, hx⟩) hwh)
-
-/-- Word-width and address safety precondition for `runNestedAttrBFS`. -/
-def RunAttrBFSSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
-  let s1 := runState s (iterate attrResetStep p p.n 0)
-  ssgBaseSafe w p s ∧
-    iterationSafe attrResetStep AttrResetSafe w p p.n 0 s ∧
-    iterationSafe attrLevelStep AttrLevelSafe w p (p.r + 1) (0, 0, 0) s1
 
 theorem realizes_runNestedAttrBFS :
     Realizes .exact runNestedAttrBFS WordEncoding.encode WordEncoding.encode
@@ -1760,34 +1953,6 @@ theorem realizes_runNestedAttrBFS :
     | exact h1
     | exact iterationSafe_imp h2 (fun _ => rfl) (fun _ _ hx => hx)
     | exact hw.of_le (by ssg_omega)
-
-private abbrev FindAscSafe (w : ℕ) (d : SSGParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1 s ∧ d.2.1 + 1 < d.1.r
-
-private abbrev FindGtSafe (w : ℕ) (d : (SSGParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1.1 s ∧ d.2.1 < d.1.1.r
-
-private abbrev RevSufSafe (w : ℕ) (d : (SSGParams × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  ssgBaseSafe w d.1.1 s ∧ d.1.2 ≤ d.1.1.r ∧ d.2 < (d.1.1.r - d.1.2) / 2
-
-/-- Word-width and address safety precondition for `nextPermProg`. -/
-def NextPermSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
-  ssgBaseSafe w p s ∧
-    (2 ≤ p.r →
-      let asc := runRes s (iterate findAscStep p (p.r - 1) (0, p.r))
-      let s1 := runState s (iterate findAscStep p (p.r - 1) (0, p.r))
-      iterationSafe findAscStep FindAscSafe w p (p.r - 1) (0, p.r) s ∧
-      (asc.2 ≠ p.r →
-        let piv := asc.2
-        let pivVal := s1.mem (permBase p + piv)
-        let gt := runRes s1 (iterate findGtStep (p, pivVal) p.r (0, piv))
-        let s2 := runState s1 (iterate findGtStep (p, pivVal) p.r (0, piv))
-        let swp := gt.2
-        let swpVal := s2.mem (permBase p + swp)
-        let s3 := writeMem (writeMem s2 (permBase p + piv) swpVal) (permBase p + swp) pivVal
-        piv < p.r ∧ swp < p.r ∧
-        iterationSafe findGtStep FindGtSafe w (p, pivVal) p.r (0, piv) s1 ∧
-        iterationSafe revSufStep RevSufSafe w (p, piv + 1) ((p.r - (piv + 1)) / 2) 0 s3))
 
 theorem realizes_nextPermProg :
     Realizes .exact nextPermProg WordEncoding.encode WordEncoding.encode
@@ -1804,10 +1969,11 @@ theorem realizes_nextPermProg :
        | exact iterationSafe_imp hasc (fun _ => rfl) (fun _ _ hx => hx)
        | (obtain ⟨hpiv, hswp, hgt, hrev⟩ := hne ‹_›
           first
-          | ssg_omega
+          | ssg_omega_all
+          | exact hw.of_le (by ssg_omega_all)
           | exact iterationSafe_imp hgt (fun _ => rfl) (fun _ _ hx => hx)
           | exact iterationSafe_imp hrev (fun _ => rfl)
-              (fun _ _ hx => ⟨hw.of_le (by ssg_omega), hx⟩)))
+              (fun _ _ hx => ⟨hw.of_le (by ssg_omega_all), hx⟩)))
 
 /-! #### Functional correctness, `ValidHistory`, and `memoryCost` specifications -/
 
@@ -1836,19 +2002,6 @@ private theorem framedTriple_boundedWhile_potential {δ σ : Type}
         exact ⟨hs, hv', by omega, hm', hinv', hr'⟩)
       N a₀ s₀ h₀ hr₀
   exact ⟨hws, framedTriple_iff_realization.mpr ⟨hv, by omega, hmod, hinv, hng⟩⟩
-
-/-- The CSR input prefix `[0, inEnd p)` in memory faithfully holds `inst`. -/
-structure InputIntact (inst : SSGInstance) (s : Memory.State) : Prop where
-  mem1 : s.mem 1 = inst.game.n
-  mem2 : s.mem 2 = inst.game.m
-  mem3 : s.mem 3 = inst.start.val
-  mem4 : s.mem 4 = inst.game.r
-  vtype : ∀ u : Fin inst.game.n, s.mem (vtypeAddr u.val) = (inst.game.vtype u).tag
-  off : ∀ u : Fin (inst.game.n + 1), s.mem (offAddr (pInst inst) u.val) = ssgOffset inst.game u.val
-  edge : ∀ (u : Fin inst.game.n) (k : ℕ) (hk : k < (inst.game.adj u).length),
-    s.mem (edgeAddr (pInst inst) (ssgOffset inst.game u.val + k)) = ((inst.game.adj u)[k]'hk).val
-  avgL : ∀ u : Fin inst.game.n, s.mem (avgLAddr (pInst inst) u.val) = (inst.game.avgLeft u).val
-  avgR : ∀ u : Fin inst.game.n, s.mem (avgRAddr (pInst inst) u.val) = (inst.game.avgRight u).val
 
 theorem ssgOffset_mono {G : SimpleStochasticGame} {a b : ℕ} (hab : a ≤ b) :
     ssgOffset G a ≤ ssgOffset G b :=
@@ -1912,25 +2065,6 @@ theorem ssgBaseSafe_of_modifies {w : ℕ} {p : SSGParams} {s t : Memory.State} {
     ssgBaseSafe w p t :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.trans hm.1⟩
 
-/-- Random-vertex lookup table `randBase[k] = (G.randomVertex k).val`. -/
-@[expose] def RandListIntact (inst : SSGInstance) (s : Memory.State) : Prop :=
-  ∀ k : Fin inst.game.r, s.mem (randBase (pInst inst) + k.val) = (inst.game.randomVertex k).val
-
-/-- Reverse adjacency CSR in `[revOffBase, permBase)` faithfully represents `revAdj G` as a
-multiset per vertex (exact same predecessor counts as `revAdj G v`, which is all BFS uses). -/
-structure RevCSRIntact (inst : SSGInstance) (s : Memory.State) : Prop where
-  off_zero : s.mem (revOffBase (pInst inst)) = 0
-  off_succ : ∀ v : Fin inst.game.n,
-    s.mem (revOffBase (pInst inst) + (v.val + 1)) =
-      s.mem (revOffBase (pInst inst) + v.val) + (revAdj inst.game v).length
-  off_n : s.mem (revOffBase (pInst inst) + inst.game.n) = inst.game.m
-  edge_lt : ∀ e < inst.game.m, s.mem (revEdgeBase (pInst inst) + e) < inst.game.n
-  edge_count : ∀ (v u : Fin inst.game.n),
-    let e0 := s.mem (revOffBase (pInst inst) + v.val)
-    let e1 := s.mem (revOffBase (pInst inst) + (v.val + 1))
-    ((List.range (e1 - e0)).map fun d => s.mem (revEdgeBase (pInst inst) + (e0 + d))).count u.val =
-      (inst.game.adj u).count v
-
 private theorem RevCSRIntact.off_mono {inst : SSGInstance} {s : Memory.State}
     (hr : RevCSRIntact inst s) {a b : ℕ} (hab : a ≤ b) (hb : b ≤ inst.game.n) :
     s.mem (revOffBase (pInst inst) + a) ≤ s.mem (revOffBase (pInst inst) + b) := by
@@ -1948,11 +2082,6 @@ theorem RevCSRIntact.off_le_m {inst : SSGInstance} {s : Memory.State}
     s.mem (revOffBase (pInst inst) + v) ≤ inst.game.m :=
   (hr.off_mono hv le_rfl).trans_eq hr.off_n
 
-/-- The permutation buffer `permBase[0..r-1]` holds `l` (a permutation of `List.range r`). -/
-@[expose] def PermIntact (inst : SSGInstance) (l : List ℕ) (s : Memory.State) : Prop :=
-  l.Perm (List.range inst.game.r) ∧
-    ∀ i < inst.game.r, s.mem (permBase (pInst inst) + i) = l.getD i 0
-
 theorem RandListIntact.of_modifies {inst : SSGInstance} {s t : Memory.State} {S : Set ℕ}
     (h : RandListIntact inst s) (hfr : memEnd (pInst inst) ≤ s.frontier)
     (hm : Memory.Modifies S s t)
@@ -1960,7 +2089,8 @@ theorem RandListIntact.of_modifies {inst : SSGInstance} {s t : Memory.State} {S 
     RandListIntact inst t := by
   intro k
   have hk := k.isLt
-  rw [hm.2 _ (by ssg_omega) fun hmem => by rcases hS _ hmem with h1 | h2 <;> ssg_omega]
+  rw [hm.2 _ (lt_of_lt_of_le (by ssg_omega) hfr) fun hmem => by
+    rcases hS _ hmem with h1 | h2 <;> ssg_omega_all]
   exact h k
 
 theorem RevCSRIntact.of_modifies {inst : SSGInstance} {s t : Memory.State} {S : Set ℕ}
@@ -1969,7 +2099,7 @@ theorem RevCSRIntact.of_modifies {inst : SSGInstance} {s t : Memory.State} {S : 
     (hS : ∀ a ∈ S, a < revOffBase (pInst inst) ∨ permBase (pInst inst) ≤ a) :
     RevCSRIntact inst t := by
   have heq : ∀ a, revOffBase (pInst inst) ≤ a → a < permBase (pInst inst) → t.mem a = s.mem a :=
-    fun a h1 h2 => hm.2 a (by ssg_omega) fun hmem => by
+    fun a h1 h2 => hm.2 a (lt_of_lt_of_le (lt_of_lt_of_le h2 (by ssg_omega)) hfr) fun hmem => by
       rcases hS _ hmem with h3 | h4 <;> omega
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [heq _ (by ssg_omega) (by ssg_omega), h.off_zero]
@@ -1999,7 +2129,7 @@ theorem RevCSRIntact.of_modifies {inst : SSGInstance} {s t : Memory.State} {S : 
           s.mem (revEdgeBase (pInst inst) + (s.mem (revOffBase (pInst inst) + v.val) + d))) := by
       refine List.map_congr_left fun d hd => ?_
       have hdlt := List.mem_range.mp hd
-      exact heq _ (by ssg_omega) (by ssg_omega)
+      exact heq _ (by ssg_omega) (by ssg_omega_all)
     rw [hmap]
     exact h.edge_count v u
 
@@ -2009,28 +2139,33 @@ theorem PermIntact.of_modifies {inst : SSGInstance} {l : List ℕ} {s t : Memory
     (hS : ∀ a ∈ S, a < permBase (pInst inst) ∨ rankBase (pInst inst) ≤ a) :
     PermIntact inst l t := by
   refine ⟨h.1, fun i hi => ?_⟩
-  rw [hm.2 _ (by ssg_omega) fun hmem => by rcases hS _ hmem with h1 | h2 <;> ssg_omega]
+  rw [hm.2 _ (lt_of_lt_of_le (by ssg_omega) hfr) fun hmem => by
+    rcases hS _ hmem with h1 | h2 <;> ssg_omega_all]
   exact h.2 i hi
 
-/-- Convert a permutation list `l` of `List.range r` into an `Equiv.Perm (Fin r)`. -/
-@[expose] noncomputable def permOfList {r : ℕ} {l : List ℕ} (hl : l.Perm (List.range r)) :
-    Equiv.Perm (Fin r) :=
-  Equiv.ofBijective
-    (fun i : Fin r => ⟨l.getD i.val 0, by
-      have hlen : l.length = r := by simpa using hl.length_eq
-      have hmem : l[i.val]'(by omega) ∈ List.range r := hl.subset (List.getElem_mem _)
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-      exact List.mem_range.mp hmem⟩)
-    ((Fintype.bijective_iff_injective_and_card _).mpr ⟨by
-      intro i j hij
-      have hlen : l.length = r := by simpa using hl.length_eq
-      have hnd : l.Nodup := hl.nodup_iff.mpr List.nodup_range
-      have hv : l[i.val]'(by omega) = l[j.val]'(by omega) := by
-        have hval : l.getD i.val 0 = l.getD j.val 0 := congrArg Fin.val hij
-        rwa [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega),
-          Option.getD_some, Option.getD_some] at hval
-      exact Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp hv), rfl⟩)
+private theorem InputIntact.of_modifies_Ico {inst : SSGInstance} {s t : Memory.State}
+    {lo hi : ℕ} (h : InputIntact inst s) (hfr : memEnd (pInst inst) ≤ s.frontier)
+    (hm : Memory.Modifies (Set.Ico lo hi) s t) (hlo : inEnd (pInst inst) ≤ lo) :
+    InputIntact inst t :=
+  h.of_modifies (le_trans (by ssg_omega) hfr) hm fun _ ha => hlo.trans (Set.mem_Ico.mp ha).1
+
+private theorem RandListIntact.of_modifies_Ico {inst : SSGInstance} {s t : Memory.State}
+    {lo hi : ℕ} (h : RandListIntact inst s) (hfr : memEnd (pInst inst) ≤ s.frontier)
+    (hm : Memory.Modifies (Set.Ico lo hi) s t) (hlo : revOffBase (pInst inst) ≤ lo) :
+    RandListIntact inst t :=
+  h.of_modifies hfr hm fun _ ha => Or.inr (hlo.trans (Set.mem_Ico.mp ha).1)
+
+private theorem RevCSRIntact.of_modifies_Ico {inst : SSGInstance} {s t : Memory.State}
+    {lo hi : ℕ} (h : RevCSRIntact inst s) (hfr : memEnd (pInst inst) ≤ s.frontier)
+    (hm : Memory.Modifies (Set.Ico lo hi) s t) (hlo : permBase (pInst inst) ≤ lo) :
+    RevCSRIntact inst t :=
+  h.of_modifies hfr hm fun _ ha => Or.inr (hlo.trans (Set.mem_Ico.mp ha).1)
+
+private theorem PermIntact.of_modifies_Ico {inst : SSGInstance} {l : List ℕ} {s t : Memory.State}
+    {lo hi : ℕ} (h : PermIntact inst l s) (hfr : memEnd (pInst inst) ≤ s.frontier)
+    (hm : Memory.Modifies (Set.Ico lo hi) s t) (hlo : rankBase (pInst inst) ≤ lo) :
+    PermIntact inst l t :=
+  h.of_modifies hfr hm fun _ ha => Or.inr (hlo.trans (Set.mem_Ico.mp ha).1)
 
 theorem permOfList_apply_val {r : ℕ} {l : List ℕ} (hl : l.Perm (List.range r))
     (i : Fin r) : (permOfList hl i).val = l.getD i.val 0 := rfl
@@ -2082,11 +2217,8 @@ theorem nextPermProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
       simp [h0]
     refine ⟨⟨hbase, fun h => by omega⟩, ?_⟩
     unfold nextPermProg
-    have hread : Memory.FramedTriple w s (Memory.read 0) 1
-        (Set.Ico (permBase p) (rankBase p)) fun _ t => t = s := by
-      ssg_ft
-    refine (Memory.FramedTriple.call (c₂ := 0) hread Set.Subset.rfl fun _ t ht _ => ?_).mono
-      (by omega) fun _ _ h => h
+    refine (Memory.FramedTriple.call (c₂ := 0) (ssg_read0_ft hfr) Set.Subset.rfl
+      fun _ t ht _ => ?_).mono (by omega) fun _ _ h => h
     subst t
     rw [ite_eq_left (by omega : p.r < 2)]
     exact Memory.FramedTriple.pure (S := Set.Ico (permBase p) (rankBase p))
@@ -2116,13 +2248,14 @@ theorem nextPermProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         have ha : s.mem (permBase p + k) = l.getD k 0 := hperm.2 k (by omega)
         have hb : s.mem (permBase p + k + 1) = l.getD (k + 1) 0 := by
           simpa [Nat.add_assoc] using hperm.2 (k + 1) (by omega)
-        ssg_ft
-        · refine ⟨rfl, ?_⟩
-          have hlt : l.getD k 0 < l.getD (k + 1) 0 := by rwa [← ha, ← hb]
-          rw [hbestAsc_succ k (by omega), ite_eq_left hlt]
-        · refine ⟨rfl, ?_⟩
-          have hnlt : ¬(l.getD k 0 < l.getD (k + 1) 0) := by rwa [← ha, ← hb]
-          rw [hbestAsc_succ k (by omega), ite_eq_right hnlt])
+        refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr) ?_
+        refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr) ?_
+        rw [ha, hb]
+        by_cases hlt : l.getD k 0 < l.getD (k + 1) 0
+        · rw [ite_eq_left hlt, hbestAsc_succ k (by omega), ite_eq_left hlt]
+          exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+        · rw [ite_eq_right hlt, hbestAsc_succ k (by omega), ite_eq_right hlt]
+          exact Memory.FramedTriple.pure ⟨rfl, rfl⟩)
       (fun st t h _ => h)
     have hasc_res : runRes s (iterate findAscStep p (p.r - 1) (0, p.r)) =
         (p.r - 1, bestAsc (p.r - 1)) := (framedTriple_iff_realization.mp hasc.2).2.2.2.2
@@ -2141,10 +2274,7 @@ theorem nextPermProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         rw [hasc_res, hbest_eq, hoptI]; rfl
       refine ⟨⟨hbase, fun _ => ⟨hasc.1, fun hne => absurd hpiv_eq hne⟩⟩, ?_⟩
       unfold nextPermProg
-      have hread : Memory.FramedTriple w s (Memory.read 0) 1
-          (Set.Ico (permBase p) (rankBase p)) fun _ t => t = s := by
-        ssg_ft
-      refine (Memory.FramedTriple.call (c₂ := 2 * (p.r - 1)) hread Set.Subset.rfl
+      refine (Memory.FramedTriple.call (c₂ := 2 * (p.r - 1)) (ssg_read0_ft hfr) Set.Subset.rfl
         fun _ t ht _ => ?_).mono (by omega) fun _ _ h => h
       subst t
       rw [ite_eq_right (by omega)]
@@ -2186,13 +2316,13 @@ theorem nextPermProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
           refine ⟨⟨hbase, hk⟩, ?_⟩
           unfold findGtStep
           have hv : s.mem (permBase p + k) = l.getD k 0 := hperm.2 k hk
-          ssg_ft
-          · refine ⟨rfl, ?_⟩
-            have hlt : pivVal < l.getD k 0 := by rwa [← hv]
-            rw [hbestGt_succ k hk, ite_eq_left hlt]
-          · refine ⟨rfl, ?_⟩
-            have hnlt : ¬(pivVal < l.getD k 0) := by rwa [← hv]
-            rw [hbestGt_succ k hk, ite_eq_right hnlt])
+          refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr) ?_
+          rw [hv]
+          by_cases hlt : pivVal < l.getD k 0
+          · rw [ite_eq_left hlt, hbestGt_succ k hk, ite_eq_left hlt]
+            exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+          · rw [ite_eq_right hlt, hbestGt_succ k hk, ite_eq_right hlt]
+            exact Memory.FramedTriple.pure ⟨rfl, rfl⟩)
         (fun st t h _ => h)
       have hgt_res : runRes s (iterate findGtStep (p, pivVal) p.r (0, piv)) =
           (p.r, bestGt p.r) := (framedTriple_iff_realization.mp hgt.2).2.2.2.2
@@ -2317,8 +2447,13 @@ theorem nextPermProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
             rw [hval_a]; have := hlt_sw _ hlo_lt; exact hw.of_le (by ssg_omega)
           have hfit_b : Fits w (t.mem (permBase p + (p.r - 1 - k))) := by
             rw [hval_b]; have := hlt_sw _ hhi_lt; exact hw.of_le (by ssg_omega)
-          ssg_ft
-          refine ⟨rfl, hfr_t, fun i hi => ?_⟩
+          refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t') ?_
+          refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t') ?_
+          refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t')
+            hfit_b (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+          refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t')
+            hfit_a (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+          refine Memory.FramedTriple.pure ⟨rfl, hfr_t, fun i hi => ?_⟩
           dsimp only
           by_cases hhi : i = p.r - 1 - k
           · subst hhi
@@ -2359,12 +2494,9 @@ theorem nextPermProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         exact ⟨by omega, hswp_lt, hgt.1, hrev.1⟩
       refine ⟨hsafe_np, ?_⟩
       unfold nextPermProg
-      have hread : Memory.FramedTriple w s (Memory.read 0) 1
-          (Set.Ico (permBase p) (rankBase p)) fun _ t => t = s := by
-        ssg_ft
       refine (Memory.FramedTriple.call
         (c₂ := 2 * (p.r - 1) + (1 + (1 * p.r + (1 + (1 + (1 + 4 * ((p.r - (piv + 1)) / 2)))))))
-        hread Set.Subset.rfl fun _ t ht _ => ?_).mono (by omega) fun _ _ h => h
+        (ssg_read0_ft hfr) Set.Subset.rfl fun _ t ht _ => ?_).mono (by omega) fun _ _ h => h
       subst t
       rw [ite_eq_right (by omega)]
       refine Memory.FramedTriple.call (hasc.2.frame_mono (Set.empty_subset _)) Set.Subset.rfl
@@ -2372,36 +2504,26 @@ theorem nextPermProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
       subst t; subst hasc_eq
       dsimp only
       rw [hbest_eq, hoptI, Option.getD_some, ite_eq_right (by omega)]
-      have hread_piv : Memory.FramedTriple w s (Memory.read (permBase p + piv)) 1
-          (Set.Ico (permBase p) (rankBase p)) fun v t => v = pivVal ∧ t = s := by
-        ssg_ft
-        exact ⟨hperm.2 piv (by omega), rfl⟩
-      refine Memory.FramedTriple.call hread_piv Set.Subset.rfl fun pv t ⟨hpv, ht⟩ _ => ?_
+      refine Memory.FramedTriple.call (ssg_read_ft hfr (by ssg_omega) (hperm.2 piv (by omega)))
+        Set.Subset.rfl fun pv t ⟨hpv, ht⟩ _ => ?_
       subst pv; subst t
       refine Memory.FramedTriple.call (hgt.2.frame_mono (Set.empty_subset _)) Set.Subset.rfl
         fun gt t ⟨ht, hgt_eq⟩ _ => ?_
       subst t; subst hgt_eq
       dsimp only
       rw [hbestGt_eq]
-      have hread_swp : Memory.FramedTriple w s (Memory.read (permBase p + swp)) 1
-          (Set.Ico (permBase p) (rankBase p)) fun v t => v = swpVal ∧ t = s := by
-        ssg_ft
-        exact ⟨hperm.2 swp hswp_lt, rfl⟩
-      refine Memory.FramedTriple.call hread_swp Set.Subset.rfl fun sv t ⟨hsv, ht⟩ _ => ?_
+      refine Memory.FramedTriple.call (ssg_read_ft hfr (by ssg_omega) (hperm.2 swp hswp_lt))
+        Set.Subset.rfl fun sv t ⟨hsv, ht⟩ _ => ?_
       subst sv; subst t
-      have hwr1 : Memory.FramedTriple w s (Memory.write (permBase p + piv) swpVal) 1
-          (Set.Ico (permBase p) (rankBase p)) fun _ t =>
-            t = writeMem s (permBase p + piv) swpVal := by
-        have hlt_swp := hlt_r swp hswp_lt
-        ssg_ft
-      refine Memory.FramedTriple.call hwr1 Set.Subset.rfl fun _ t ht _ => ?_
+      refine Memory.FramedTriple.call
+        (ssg_write_ft hw hfr (by ssg_omega) (by have := hlt_r swp hswp_lt; ssg_omega)
+          (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩))
+        Set.Subset.rfl fun _ t ht _ => ?_
       subst t
-      have hwr2 : Memory.FramedTriple w (writeMem s (permBase p + piv) swpVal)
-          (Memory.write (permBase p + swp) pivVal) 1
-          (Set.Ico (permBase p) (rankBase p)) fun _ t => t = s3 := by
-        have hlt_piv := hlt_r piv (by omega)
-        ssg_ft
-      refine Memory.FramedTriple.call hwr2 Set.Subset.rfl fun _ t ht _ => ?_
+      refine Memory.FramedTriple.call
+        (ssg_write_ft hw hfr (by ssg_omega) (by have := hlt_r piv (by omega); ssg_omega)
+          (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩))
+        Set.Subset.rfl fun _ t ht _ => ?_
       subst t
       refine (Memory.FramedTriple.call (c₂ := 0) hrev.2 Set.Subset.rfl
         fun _ t hfin _ => ?_).mono (by omega) fun _ _ h => h
@@ -2497,8 +2619,7 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
       subst hst
       have ht_base := ssgBaseSafe_of_modifies hbase hmod
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
-      have ht_in := hin.of_modifies (by ssg_omega) hmod fun a ha => by
-        have := (Set.mem_Ico.mp ha).1; ssg_omega
+      have ht_in := hin.of_modifies_Ico hfr hmod (by ssg_omega)
       have hcnt_le := hpref_len k (Nat.le_of_lt hk)
       refine ⟨⟨ht_base, hk, hcnt_le⟩, ?_⟩
       unfold collectRandStep
@@ -2512,16 +2633,16 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
         rw [ite_eq_left havg] at hs
         have hle := hpref_len (k + 1) hk
         rw [hs, List.length_append] at hle; simp at hle; omega
-      framed_triple
-      all_goals try first
-        | exact Set.mem_Ico.mpr ⟨by ssg_omega, by
-            have := hlt_r_if (by rwa [← hvt]); ssg_omega⟩
-        | exact hw.of_le (by ssg_omega)
-        | ssg_omega
-      · have havg : (inst.game.vtype ⟨k, hk⟩ == .avg) = true := by
-          simp [hvt_iff.mp (by rwa [← hvt])]
+      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
+      by_cases h4 : t.mem (vtypeAddr k) = 4
+      · rw [ite_eq_left h4]
+        have hlt_r := hlt_r_if (hvt.symm.trans h4)
+        refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+          (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+        have havg : (inst.game.vtype ⟨k, hk⟩ == .avg) = true := by
+          simp [hvt_iff.mp (hvt.symm.trans h4)]
         have hs := hpref_succ k hk; rw [ite_eq_left havg] at hs
-        refine ⟨by rw [hs, List.length_append]; simp, fun j hj => ?_⟩
+        refine Memory.FramedTriple.pure ⟨by rw [hs, List.length_append]; simp, fun j hj => ?_⟩
         dsimp only
         by_cases hlast : j = (prefRand k).length
         · subst hlast
@@ -2536,10 +2657,11 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
           have hget : (prefRand (k + 1))[j]'hj = (prefRand k)[j]'hj' := by
             simp [hs, List.getElem_append_left hj']
           rw [hget]
-      · have hnavg : ¬((inst.game.vtype ⟨k, hk⟩ == .avg) = true) := by
-          simp [beq_iff_eq, ← hvt_iff, ← hvt, ‹_›]
+      · rw [ite_eq_right h4]
+        have hnavg : ¬((inst.game.vtype ⟨k, hk⟩ == .avg) = true) := by
+          simp [beq_iff_eq, ← hvt_iff, ← hvt, h4]
         have hs := hpref_succ k hk; rw [ite_eq_right hnavg] at hs
-        refine ⟨by rw [hs], fun j hj => ?_⟩
+        refine Memory.FramedTriple.pure ⟨by rw [hs], fun j hj => ?_⟩
         have hj' : j < (prefRand k).length := by rwa [hs] at hj
         rw [hrand j hj']
         have hget : (prefRand (k + 1))[j]'hj = (prefRand k)[j]'hj' := by simp [hs]
@@ -2561,12 +2683,10 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
     ssgBaseSafe_of_modifies hbase (framedTriple_iff_realization.mp hL1.2).2.2.1
   have hfr1 : memEnd p ≤ s1.frontier := hs1_base.2.2.2.2
   have hs1_in : InputIntact inst s1 :=
-    hin.of_modifies (by ssg_omega) (framedTriple_iff_realization.mp hL1.2).2.2.1
-      fun a ha => by have := (Set.mem_Ico.mp ha).1; ssg_omega
+    hin.of_modifies_Ico hfr (framedTriple_iff_realization.mp hL1.2).2.2.1 (by ssg_omega)
   have hs1_z : ∀ a, revOffBase p ≤ a → a < memEnd p → s1.mem a = 0 := fun a h1 h2 => by
-    have hmod := (framedTriple_iff_realization.mp hL1.2).2.2.1
-    rw [hmod.2 a (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).2; omega]
-    exact hzero a (by ssg_omega) h2
+    rw [mem_eq_of_modifies_Ico_ge hfr (framedTriple_iff_realization.mp hL1.2).2.2.1 h2 h1]
+    exact hzero a (le_trans (by ssg_omega) h1) h2
   have hL2 := Memory.FramedTriple.iterate (w := w) (s := s1) (d := p) (n := p.m)
     (a₀ := 0) (body := countInDegStep) (safe := CountInDegSafe) (c := 3)
     (S := Set.Ico (revOffBase p) (revCurBase p))
@@ -2583,8 +2703,7 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
       subst idx
       have ht_base := ssgBaseSafe_of_modifies hs1_base hmod
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
-      have ht_in := hs1_in.of_modifies (by ssg_omega) hmod fun a ha => by
-        have := (Set.mem_Ico.mp ha).1; ssg_omega
+      have ht_in := hs1_in.of_modifies_Ico hfr1 hmod (by ssg_omega)
       have hv_lt : t.mem (edgeAddr p k) < p.n := ht_in.edge_lt_n hk
       have hcnt_le : t.mem (revOffBase p + t.mem (edgeAddr p k) + 1) ≤ p.m := by
         have hcv := hcnt ⟨t.mem (edgeAddr p k), hv_lt⟩
@@ -2596,9 +2715,19 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
       refine ⟨⟨ht_base, hk, hv_lt, hcnt_le⟩, ?_⟩
       unfold countInDegStep
       have he_eq : t.mem (edgeAddr p k) = s1.mem (edgeAddr p k) :=
-        hmod.2 _ (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).1; ssg_omega
-      ssg_ft
-      refine ⟨rfl, ?_, fun v => ?_⟩
+        mem_eq_of_modifies_Ico_lt hfr1 hmod (by ssg_omega) (by ssg_omega)
+      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
+      refine Memory.FramedTriple.read_bind
+        (lt_of_lt_of_le (Nat.lt_of_lt_of_le (Nat.add_lt_add_right (Nat.add_lt_add_left hv_lt _) 1)
+          (by ssg_omega)) hfr_t) ?_
+      refine Memory.FramedTriple.write_bind_of_mem
+        (lt_of_lt_of_le (Nat.lt_of_lt_of_le (Nat.add_lt_add_right (Nat.add_lt_add_left hv_lt _) 1)
+          (by ssg_omega)) hfr_t)
+        (hw.of_le ((Nat.add_le_add_right hcnt_le 1).trans (by ssg_omega)))
+        (Set.mem_Ico.mpr ⟨by ssg_omega,
+          Nat.lt_of_lt_of_le (Nat.add_lt_add_right (Nat.add_lt_add_left hv_lt _) 1)
+            (by ssg_omega)⟩) ?_
+      refine Memory.FramedTriple.pure ⟨rfl, ?_, fun v => ?_⟩
       · dsimp only; rw [Function.update_of_ne (by omega)]; exact hz0
       · dsimp only
         rw [List.range_succ, List.map_append, List.count_append]
@@ -2665,21 +2794,31 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
         rw [h1, h2, ← hrevPref_succ k hk]; exact hsum_rev (k + 1) hk
       refine ⟨⟨ht_base, hk, hsum_le⟩, ?_⟩
       unfold prefixRevStep
-      ssg_ft
-      refine ⟨rfl, fun u hu => ?_, fun v hv => ?_, fun u hu => ?_⟩
+      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
+      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+        (hw.of_le ((Nat.le_add_right _ _).trans (hsum_le.trans (by ssg_omega))))
+        (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+        (hw.of_le (hsum_le.trans (by ssg_omega)))
+        (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.pure ⟨rfl, fun u hu => ?_, fun v hv => ?_, fun u hu => ?_⟩
       · dsimp only
         by_cases huk : u = k + 1
         · subst huk
           have heq_addr : revOffBase p + (k + 1) = revOffBase p + k + 1 := by omega
           rw [heq_addr, Function.update_self, h1, h2, hrevPref_succ k hk]
-        · update_simp [revCurBase, revOffBase] using hoff u (by omega)
+        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega)]
+          exact hoff u (by omega)
       · have := v.isLt
-        update_simp [revCurBase, revOffBase] using hrem v (by omega)
+        dsimp only
+        rw [Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega)]
+        exact hrem v (by omega)
       · dsimp only
         rw [Function.update_of_ne (by ssg_omega)]
         by_cases huk : u = k
         · subst huk; simp [h1]
-        · update_simp using hcur u (by omega))
+        · rw [Function.update_of_ne (by omega)]; exact hcur u (by omega))
     (fun _ t ⟨_, hoff, _, hcur⟩ _ => ⟨hoff, hcur⟩)
   -- Loop 4: `scatterRevOuter`
   let s3 := runState s2 (iterate prefixRevStep p p.n 0)
@@ -2687,11 +2826,9 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
     ssgBaseSafe_of_modifies hs2_base (framedTriple_iff_realization.mp hL3.2).2.2.1
   have hfr3 : memEnd p ≤ s3.frontier := hs3_base.2.2.2.2
   have hs2_in : InputIntact inst s2 :=
-    hs1_in.of_modifies (by ssg_omega) (framedTriple_iff_realization.mp hL2.2).2.2.1
-      fun a ha => by have := (Set.mem_Ico.mp ha).1; ssg_omega
+    hs1_in.of_modifies_Ico hfr1 (framedTriple_iff_realization.mp hL2.2).2.2.1 (by ssg_omega)
   have hs3_in : InputIntact inst s3 :=
-    hs2_in.of_modifies (by ssg_omega) (framedTriple_iff_realization.mp hL3.2).2.2.1
-      fun a ha => by have := (Set.mem_Ico.mp ha).1; ssg_omega
+    hs2_in.of_modifies_Ico hfr2 (framedTriple_iff_realization.mp hL3.2).2.2.1 (by ssg_omega)
   have hs3_post := (framedTriple_iff_realization.mp hL3.2).2.2.2
   let writtenBefore : ℕ → ℕ → Fin inst.game.n → ℕ := fun u k v =>
     (∑ w ∈ Finset.univ.filter (fun w : Fin inst.game.n => w.val < u), (inst.game.adj w).count v) +
@@ -2743,8 +2880,7 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
       subst idx
       have ht_base := ssgBaseSafe_of_modifies hs3_base hmod
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
-      have ht_in := hs3_in.of_modifies (by ssg_omega) hmod fun a ha => by
-        have := (Set.mem_Ico.mp ha).1; ssg_omega
+      have ht_in := hs3_in.of_modifies_Ico hfr3 hmod (by ssg_omega)
       have hs0_eq : t.mem (offAddr p u) = ssgOffset inst.game u := ht_in.off ⟨u, by omega⟩
       have hs1_eq : t.mem (offAddr p (u + 1)) = ssgOffset inst.game (u + 1) :=
         ht_in.off ⟨u + 1, by omega⟩
@@ -2761,8 +2897,7 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
           subst e
           have ht'_base := ssgBaseSafe_of_modifies ht_base hmod'
           have hfr_t' : memEnd p ≤ t'.frontier := ht'_base.2.2.2.2
-          have ht'_in := ht_in.of_modifies (by ssg_omega) hmod' fun a ha => by
-            have := (Set.mem_Ico.mp ha).1; ssg_omega
+          have ht'_in := ht_in.of_modifies_Ico hfr_t hmod' (by ssg_omega)
           have he_lt_m : ssgOffset inst.game u + k < p.m := by
             have h1 := ssgOffset_succ inst.game hu
             have h2 := ssgOffset_le_m (G := inst.game) (u := u + 1) hu
@@ -2792,14 +2927,42 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
           refine ⟨⟨ht'_base, hu, he_lt_m, by rw [hv_eq]; exact v.isLt,
             by rw [hv_eq]; exact hpos_lt_m⟩, ?_⟩
           unfold scatterRevInner
-          framed_triple
-          all_goals try first
-            | exact Set.mem_Ico.mpr ⟨by ssg_omega, by
-                rw [hv_eq]; have := v.isLt; ssg_omega⟩
-            | exact hw.of_le (by rw [hv_eq]; have := v.isLt; ssg_omega)
-            | exact hw.of_le (by ssg_omega)
-            | (rw [hv_eq]; ssg_omega)
-            | ssg_omega
+          have hrevPref_mono : ∀ {a b : ℕ}, a ≤ b → revPref a ≤ revPref b := fun hab =>
+            Finset.sum_le_sum_of_subset_of_nonneg (fun x hx => by
+              simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢; omega)
+              (fun _ _ _ => Nat.zero_le _)
+          have hdisj_slot : ∀ {v' : Fin inst.game.n} {d : ℕ},
+              v' ≠ v → d < writtenBefore u k v' →
+              revEdgeBase p + (revPref v'.val + d) ≠
+                revEdgeBase p + (revPref v.val + writtenBefore u k v) := by
+            intro v' d hvv hd
+            have hd' : d < (revAdj inst.game v').length :=
+              lt_of_lt_of_le hd (hwritten_le u (Nat.le_of_lt hu) k v')
+            have hne_val : v'.val ≠ v.val := fun h => hvv (Fin.ext h)
+            rcases lt_or_gt_of_ne hne_val with hlt | hlt
+            · have h1 := hrevPref_succ v'.val v'.isLt; rw [Fin.eta v' v'.isLt] at h1
+              have h2 := hrevPref_mono (Nat.succ_le_of_lt hlt)
+              exact Nat.ne_of_lt (Nat.add_lt_add_left
+                (lt_of_lt_of_le (h1 ▸ Nat.add_lt_add_left hd' _)
+                  (h2.trans (Nat.le_add_right _ _))) _)
+            · have h1 := hrevPref_succ v.val v.isLt; rw [Fin.eta v v.isLt] at h1
+              have h2 := hrevPref_mono (Nat.succ_le_of_lt hlt)
+              exact (Nat.ne_of_lt (Nat.add_lt_add_left
+                (lt_of_lt_of_le (h1 ▸ Nat.add_lt_add_left hwb_lt _)
+                  (h2.trans (Nat.le_add_right _ _))) _)).symm
+          refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t') ?_
+          rw [hv_eq]
+          have hv_isLt := v.isLt
+          refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t') ?_
+          refine Memory.FramedTriple.write_bind_of_mem
+            (lt_of_lt_of_le (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hpos_lt_m _) (by ssg_omega))
+              hfr_t')
+            (hw.of_le (by ssg_omega))
+            (Set.mem_Ico.mpr ⟨by ssg_omega,
+              Nat.lt_of_lt_of_le (Nat.add_lt_add_left hpos_lt_m _) (by ssg_omega)⟩) ?_
+          refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t')
+            (hw.of_le ((Nat.succ_le_of_lt hpos_lt_m).trans (by ssg_omega)))
+            (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
           have hwb_step : ∀ v' : Fin inst.game.n,
               writtenBefore u (k + 1) v' =
                 writtenBefore u k v' + if v' = v then 1 else 0 := fun v' => by
@@ -2810,15 +2973,16 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
             · subst hvv; simp [v]; omega
             · have : (v == v') = false := by simp [Ne.symm hvv]
               simp [v, hvv, this]
-          refine ⟨by omega, fun v' => ?_, fun v' d hd => ?_, fun v' w' => ?_⟩
-          · dsimp only; rw [hv_eq, hwb_step v']
+          refine Memory.FramedTriple.pure
+            ⟨by omega, fun v' => ?_, fun v' d hd => ?_, fun v' w' => ?_⟩
+          · dsimp only; rw [hwb_step v']
             by_cases hvv : v' = v
             · subst hvv; simp [hpos_eq]; omega
             · rw [Function.update_of_ne (by intro h; apply hvv; exact Fin.ext (by omega)),
                 Function.update_of_ne (by ssg_omega), hcur' v']
               simp [hvv]
           · dsimp only
-            rw [hv_eq, Function.update_of_ne (by ssg_omega)]
+            rw [Function.update_of_ne (by ssg_omega)]
             rw [hwb_step v'] at hd
             by_cases hvv : v' = v
             · subst hvv
@@ -2826,34 +2990,11 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
               · subst hlast; rw [hpos_eq, Function.update_self]; exact hu
               · rw [Function.update_of_ne (by rw [hpos_eq]; omega)]
                 exact hed_lt' v d (by simp at hd; omega)
-            · have hne : revEdgeBase p + (revPref v'.val + d) ≠
-                  revEdgeBase p + t'.mem (revCurBase p + v.val) := by
-                rw [hpos_eq]
-                have hd' : d < (revAdj inst.game v').length := by
-                  simp only [hvv, ite_false, Nat.add_zero] at hd
-                  exact lt_of_lt_of_le hd (hwritten_le u (Nat.le_of_lt hu) k v')
-                have hlt_or : v'.val < v.val ∨ v.val < v'.val := by
-                  have : v'.val ≠ v.val := fun h => hvv (Fin.ext h)
-                  omega
-                rcases hlt_or with hlt | hlt
-                · have h1 := hrevPref_succ v'.val v'.isLt
-                  rw [Fin.eta v' v'.isLt] at h1
-                  have h2 : revPref (v'.val + 1) ≤ revPref v.val := by
-                    refine Finset.sum_le_sum_of_subset_of_nonneg (fun x hx => ?_)
-                      (fun _ _ _ => Nat.zero_le _)
-                    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢; omega
-                  omega
-                · have h1 := hrevPref_succ v.val v.isLt
-                  rw [Fin.eta v v.isLt] at h1
-                  have h2 : revPref (v.val + 1) ≤ revPref v'.val := by
-                    refine Finset.sum_le_sum_of_subset_of_nonneg (fun x hx => ?_)
-                      (fun _ _ _ => Nat.zero_le _)
-                    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢; omega
-                  omega
-              rw [Function.update_of_ne hne]
-              exact hed_lt' v' d (by simp only [hvv, ite_false, Nat.add_zero] at hd; exact hd)
+            · simp only [hvv, ite_false, Nat.add_zero] at hd
+              rw [Function.update_of_ne (hpos_eq ▸ hdisj_slot hvv hd)]
+              exact hed_lt' v' d hd
           · dsimp only
-            rw [hv_eq, hwb_step v']
+            rw [hwb_step v']
             have hupd_eq : ∀ d < writtenBefore u k v',
                 Function.update
                   (Function.update t'.mem (revEdgeBase p + t'.mem (revCurBase p + v.val)) u)
@@ -2861,30 +3002,9 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
                   (revEdgeBase p + (revPref v'.val + d)) =
                 t'.mem (revEdgeBase p + (revPref v'.val + d)) := fun d hd => by
               rw [Function.update_of_ne (by ssg_omega)]
-              rw [Function.update_of_ne]
-              rw [hpos_eq]
               by_cases hvv : v' = v
-              · subst hvv; omega
-              · have hd' : d < (revAdj inst.game v').length :=
-                  lt_of_lt_of_le hd (hwritten_le u (Nat.le_of_lt hu) k v')
-                have hlt_or : v'.val < v.val ∨ v.val < v'.val := by
-                  have : v'.val ≠ v.val := fun h => hvv (Fin.ext h)
-                  omega
-                rcases hlt_or with hlt | hlt
-                · have h1 := hrevPref_succ v'.val v'.isLt
-                  rw [Fin.eta v' v'.isLt] at h1
-                  have h2 : revPref (v'.val + 1) ≤ revPref v.val :=
-                    Finset.sum_le_sum_of_subset_of_nonneg (fun x hx => by
-                      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢; omega)
-                      (fun _ _ _ => Nat.zero_le _)
-                  omega
-                · have h1 := hrevPref_succ v.val v.isLt
-                  rw [Fin.eta v v.isLt] at h1
-                  have h2 : revPref (v.val + 1) ≤ revPref v'.val :=
-                    Finset.sum_le_sum_of_subset_of_nonneg (fun x hx => by
-                      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢; omega)
-                      (fun _ _ _ => Nat.zero_le _)
-                  omega
+              · subst hvv; rw [Function.update_of_ne (by rw [hpos_eq]; omega)]
+              · rw [Function.update_of_ne (hpos_eq ▸ hdisj_slot hvv hd)]
             by_cases hvv : v' = v
             · subst hvv
               simp only [ite_true, List.range_succ, List.map_append, List.count_append,
@@ -2965,19 +3085,12 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
         by rw [hs1_eq]; exact ssgOffset_le_m hu,
         by rw [hs0_eq, hs1_eq, hdiff]; exact hinner.1⟩, ?_⟩
       unfold scatterRevOuter
-      have hr0 : Memory.FramedTriple w t (Memory.read (offAddr p u)) 1
-          (Set.Ico (revCurBase p) (permBase p)) fun v t' =>
-            v = ssgOffset inst.game u ∧ t' = t := by
-        ssg_ft
       refine (Memory.FramedTriple.call (c₂ := 1 + 4 * (inst.game.adj ⟨u, hu⟩).length)
-        hr0 Set.Subset.rfl fun v0 t' ⟨hv0, ht'⟩ _ => ?_).mono
+        (ssg_read_ft hfr_t (by ssg_omega) hs0_eq) Set.Subset.rfl fun v0 t' ⟨hv0, ht'⟩ _ => ?_).mono
         (by rw [dite_eq_left hu]; omega) fun _ _ h => h
       subst v0; subst t'
-      have hr1 : Memory.FramedTriple w t (Memory.read (offAddr p (u + 1))) 1
-          (Set.Ico (revCurBase p) (permBase p)) fun v t' =>
-            v = ssgOffset inst.game (u + 1) ∧ t' = t := by
-        ssg_ft
-      refine Memory.FramedTriple.call hr1 Set.Subset.rfl fun v1 t' ⟨hv1, ht'⟩ _ => ?_
+      refine Memory.FramedTriple.call (ssg_read_ft hfr_t (by ssg_omega) hs1_eq)
+        Set.Subset.rfl fun v1 t' ⟨hv1, ht'⟩ _ => ?_
       subst v1; subst t'
       rw [hdiff]
       refine (Memory.FramedTriple.call (c₂ := 0) hinner.2 Set.Subset.rfl
@@ -2986,7 +3099,7 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
         ⟨rfl, hsc_shift t' hsc⟩)
     (fun _ t ⟨_, _, hed_lt, hcnt⟩ hmod => by
       have hoff : ∀ u ≤ p.n, t.mem (revOffBase p + u) = revPref u := fun u hu => by
-        rw [hmod.2 _ (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).1; ssg_omega]
+        rw [mem_eq_of_modifies_Ico_lt hfr3 hmod (by ssg_omega) (by ssg_omega)]
         exact hs3_post.1 u hu
       have hwb_full : ∀ v : Fin inst.game.n,
           writtenBefore p.n 0 v = (revAdj inst.game v).length := by
@@ -3049,8 +3162,9 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
       refine ⟨⟨ht_base, hk⟩, ?_⟩
       unfold initPermStep
-      ssg_ft
-      refine ⟨rfl, fun i hi => ?_⟩
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+        (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.pure ⟨rfl, fun i hi => ?_⟩
       dsimp only
       by_cases hik : i = k
       · subst hik; simp
@@ -3091,23 +3205,16 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
   have hpost4 := (framedTriple_iff_realization.mp hL4.2).2.2.2
   have hmod5 := (framedTriple_iff_realization.mp hL5.2).2.2.1
   have hpost5 := (framedTriple_iff_realization.mp hL5.2).2.2.2
-  have h_in4 : InputIntact inst s4 :=
-    hs3_in.of_modifies (by ssg_omega) hmod4 fun a ha => by
-      have := (Set.mem_Ico.mp ha).1; ssg_omega
+  have h_in4 : InputIntact inst s4 := hs3_in.of_modifies_Ico hfr3 hmod4 (by ssg_omega)
   have h_in5 : InputIntact inst (runState s4 (iterate initPermStep p p.r 0)) :=
-    h_in4.of_modifies (by ssg_omega) hmod5 fun a ha => by
-      have := (Set.mem_Ico.mp ha).1; ssg_omega
-  have h_rl2 : RandListIntact inst s2 := hpost1.of_modifies (by ssg_omega) hmod2 fun a ha =>
-    Or.inr (Set.mem_Ico.mp ha).1
-  have h_rl3 : RandListIntact inst s3 := h_rl2.of_modifies (by ssg_omega) hmod3 fun a ha =>
-    Or.inr (Set.mem_Ico.mp ha).1
-  have h_rl4 : RandListIntact inst s4 := h_rl3.of_modifies (by ssg_omega) hmod4 fun a ha =>
-    Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+    h_in4.of_modifies_Ico hfr4 hmod5 (by ssg_omega)
+  have h_rl2 : RandListIntact inst s2 := hpost1.of_modifies_Ico hfr1 hmod2 le_rfl
+  have h_rl3 : RandListIntact inst s3 := h_rl2.of_modifies_Ico hfr2 hmod3 le_rfl
+  have h_rl4 : RandListIntact inst s4 := h_rl3.of_modifies_Ico hfr3 hmod4 (by ssg_omega)
   have h_rl5 : RandListIntact inst (runState s4 (iterate initPermStep p p.r 0)) :=
-    h_rl4.of_modifies (by ssg_omega) hmod5 fun a ha =>
-      Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+    h_rl4.of_modifies_Ico hfr4 hmod5 (by ssg_omega)
   have h_rev5 : RevCSRIntact inst (runState s4 (iterate initPermStep p p.r 0)) :=
-    hpost4.of_modifies (by ssg_omega) hmod5 fun a ha => Or.inr (Set.mem_Ico.mp ha).1
+    hpost4.of_modifies_Ico hfr4 hmod5 le_rfl
   have hseq5 := Memory.FramedTriple.seq (c₂ := 0) (k := fun _ => pure ()) hL5.2 hsub5
     (Memory.FramedTriple.pure (S := Set.Ico (inEnd p) (rankBase p))
       (Q := fun _ t => InputIntact inst t ∧ RandListIntact inst t ∧ RevCSRIntact inst t ∧
@@ -3135,17 +3242,6 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
 
 /-! ##### Phase 2 (`runNestedAttrBFS`) specification -/
 
-/-- Postcondition of `runNestedAttrBFS`: `rankBase` holds `G.permRank π` and `stratBase` induces an
-exact `IsAttrWitness G π σ ord`. -/
-structure AttrResultIntact (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
-    (s : Memory.State) : Prop where
-  rank_eq : ∀ u : Fin inst.game.n,
-    s.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
-  witness : ∃ (σ : Fin inst.game.n → Fin inst.game.n) (ord : Fin inst.game.n → ℕ),
-    inst.game.IsAttrWitness π σ ord ∧
-    ∀ u : Fin inst.game.n, inst.game.vtype u = .max → 0 < inst.game.permRank π u →
-      s.mem (stratBase (pInst inst) + u.val) = (σ u).val
-
 theorem AttrResultIntact.of_modifies {inst : SSGInstance}
     {π : Equiv.Perm (Fin inst.game.r)} {s t : Memory.State} {S : Set ℕ}
     (h : AttrResultIntact inst π s) (hfr : memEnd (pInst inst) ≤ s.frontier)
@@ -3153,7 +3249,8 @@ theorem AttrResultIntact.of_modifies {inst : SSGInstance}
     (hS : ∀ a ∈ S, a < rankBase (pInst inst) ∨ degBase (pInst inst) ≤ a) :
     AttrResultIntact inst π t := by
   have heq : ∀ a, rankBase (pInst inst) ≤ a → a < degBase (pInst inst) → t.mem a = s.mem a :=
-    fun a h1 h2 => hm.2 a (by ssg_omega) fun hmem => by rcases hS _ hmem with h3 | h4 <;> omega
+    fun a h1 h2 => hm.2 a (lt_of_lt_of_le (lt_of_lt_of_le h2 (by ssg_omega)) hfr) fun hmem => by
+      rcases hS _ hmem with h3 | h4 <;> omega
   refine ⟨fun u => ?_, ?_⟩
   · have hu := u.isLt
     rw [heq _ (by ssg_omega) (by ssg_omega), h.rank_eq u]
@@ -3173,52 +3270,6 @@ private theorem framedTriple_and_modifies {α : Type} {w c : ℕ} {s : Memory.St
     Memory.FramedTriple w s p c S fun a t => Memory.Modifies S s t ∧ Q a t := by
   obtain ⟨hv, hc, hm, hq⟩ := framedTriple_iff_realization.mp h
   exact framedTriple_iff_realization.mpr ⟨hv, hc, hm, hm, hq⟩
-
-/-- Auxiliary BFS queue invariant for `runNestedAttrBFS` at level `tLvl` (`lvl = r + 1 - tLvl`),
-with queue head `qh` and queue tail `qt`. -/
-private structure AttrQueueInv (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
-    (tLvl qh qt : ℕ) (s : Memory.State) : Prop where
-  qh_le : qh ≤ qt
-  qt_le : qt ≤ inst.game.n
-  q_lt : ∀ i < qt, s.mem (queueBase (pInst inst) + i) < inst.game.n
-  q_inj : ∀ i < qt, ∀ j < qt,
-    s.mem (queueBase (pInst inst) + i) = s.mem (queueBase (pInst inst) + j) → i = j
-  rk_le : ∀ u : Fin inst.game.n, s.mem (rankBase (pInst inst) + u.val) ≤ inst.game.r + 1
-  rk_pos_iff : ∀ u : Fin inst.game.n,
-    0 < s.mem (rankBase (pInst inst) + u.val) ↔
-      ∃ i < qt, s.mem (queueBase (pInst inst) + i) = u.val
-  rk_ge_lvl : ∀ u : Fin inst.game.n,
-    0 < s.mem (rankBase (pInst inst) + u.val) →
-      inst.game.r + 1 - tLvl ≤ s.mem (rankBase (pInst inst) + u.val)
-  rk_gt_iff : ∀ u : Fin inst.game.n,
-    inst.game.r + 1 - tLvl < s.mem (rankBase (pInst inst) + u.val) ↔
-      inst.game.r + 1 - tLvl < inst.game.permRank π u
-  rk_gt_popped : ∀ u : Fin inst.game.n,
-    inst.game.r + 1 - tLvl < s.mem (rankBase (pInst inst) + u.val) →
-      ∃ i < qh, s.mem (queueBase (pInst inst) + i) = u.val
-  rk_sound : ∀ u : Fin inst.game.n,
-    0 < s.mem (rankBase (pInst inst) + u.val) →
-      s.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
-  deg_eq : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
-    s.mem (rankBase (pInst inst) + u.val) = 0 →
-      s.mem (degBase (pInst inst) + u.val) =
-        ((inst.game.adj u).filter fun w =>
-          decide (¬∃ i < qh, s.mem (queueBase (pInst inst) + i) = w.val)).length
-  deg_pos : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
-    s.mem (rankBase (pInst inst) + u.val) = 0 →
-      0 < s.mem (degBase (pInst inst) + u.val)
-  max_witness : ∀ i < qt, ∀ u : Fin inst.game.n,
-    s.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .max →
-      ∃ w : Fin inst.game.n, s.mem (stratBase (pInst inst) + u.val) = w.val ∧
-        w ∈ inst.game.adj u ∧
-        s.mem (rankBase (pInst inst) + w.val) = s.mem (rankBase (pInst inst) + u.val) ∧
-        ∃ j < i, s.mem (queueBase (pInst inst) + j) = w.val
-  min_witness : ∀ i < qt, ∀ u : Fin inst.game.n,
-    s.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .min →
-      ∀ w ∈ inst.game.adj u, ∃ j < i, s.mem (queueBase (pInst inst) + j) = w.val
-  max_popped_closed : ∀ i < qh, ∀ c u : Fin inst.game.n,
-    s.mem (queueBase (pInst inst) + i) = c.val → inst.game.vtype u = .max →
-      c ∈ inst.game.adj u → 0 < s.mem (rankBase (pInst inst) + u.val)
 
 private theorem mem_permAttr_of_max_step {G : SimpleStochasticGame} {π : Equiv.Perm (Fin G.r)}
     {k : ℕ} {u w : Fin G.n} (hvt : G.vtype u = .max) (hw : w ∈ G.adj u)
@@ -3242,98 +3293,6 @@ private theorem permRank_eq_of_mem_permAttr {G : SimpleStochasticGame} {π : Equ
   have hgt : G.r - tLvl < G.permRank π u :=
     (G.lt_permRank_iff_mem_permAttr π u (Nat.sub_le G.r tLvl)).mpr hmem
   omega
-
-/-- Inner edge-scan invariant for `attrEdgeStep` scanning the first `d` reverse edges of `cur`
-starting at `e0 = s.mem (revOffBase p + cur.val)`. -/
-private structure AttrEdgeInv (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
-    (tLvl qh : ℕ) (cur : Fin inst.game.n) (e0 : ℕ) (s : Memory.State)
-    (d : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop where
-  st1_eq : st.1 = e0 + d
-  qh_lt : qh < st.2
-  st2_le : st.2 ≤ inst.game.n
-  q_pref : ∀ i < qh + 1, t.mem (queueBase (pInst inst) + i) = s.mem (queueBase (pInst inst) + i)
-  q_lt : ∀ i < st.2, t.mem (queueBase (pInst inst) + i) < inst.game.n
-  q_inj : ∀ i < st.2, ∀ j < st.2,
-    t.mem (queueBase (pInst inst) + i) = t.mem (queueBase (pInst inst) + j) → i = j
-  rk_le : ∀ u : Fin inst.game.n, t.mem (rankBase (pInst inst) + u.val) ≤ inst.game.r + 1
-  rk_pos_iff : ∀ u : Fin inst.game.n,
-    0 < t.mem (rankBase (pInst inst) + u.val) ↔
-      ∃ i < st.2, t.mem (queueBase (pInst inst) + i) = u.val
-  rk_ge_lvl : ∀ u : Fin inst.game.n,
-    0 < t.mem (rankBase (pInst inst) + u.val) →
-      inst.game.r + 1 - tLvl ≤ t.mem (rankBase (pInst inst) + u.val)
-  rk_gt_iff : ∀ u : Fin inst.game.n,
-    inst.game.r + 1 - tLvl < t.mem (rankBase (pInst inst) + u.val) ↔
-      inst.game.r + 1 - tLvl < inst.game.permRank π u
-  rk_gt_popped : ∀ u : Fin inst.game.n,
-    inst.game.r + 1 - tLvl < t.mem (rankBase (pInst inst) + u.val) →
-      ∃ i < qh, t.mem (queueBase (pInst inst) + i) = u.val
-  rk_sound : ∀ u : Fin inst.game.n,
-    0 < t.mem (rankBase (pInst inst) + u.val) →
-      t.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
-  deg_eq : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
-    t.mem (rankBase (pInst inst) + u.val) = 0 →
-      t.mem (degBase (pInst inst) + u.val) +
-        ((List.range d).map fun j => s.mem (revEdgeBase (pInst inst) + (e0 + j))).count u.val =
-        ((inst.game.adj u).filter fun w =>
-          decide (¬∃ i < qh, s.mem (queueBase (pInst inst) + i) = w.val)).length
-  deg_pos : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
-    t.mem (rankBase (pInst inst) + u.val) = 0 →
-      0 < t.mem (degBase (pInst inst) + u.val)
-  max_witness : ∀ i < st.2, ∀ u : Fin inst.game.n,
-    t.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .max →
-      ∃ w : Fin inst.game.n, t.mem (stratBase (pInst inst) + u.val) = w.val ∧
-        w ∈ inst.game.adj u ∧
-        t.mem (rankBase (pInst inst) + w.val) = t.mem (rankBase (pInst inst) + u.val) ∧
-        ∃ j < i, t.mem (queueBase (pInst inst) + j) = w.val
-  min_witness : ∀ i < st.2, ∀ u : Fin inst.game.n,
-    t.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .min →
-      ∀ w ∈ inst.game.adj u, ∃ j < i, t.mem (queueBase (pInst inst) + j) = w.val
-  max_popped_closed : ∀ i < qh, ∀ c u : Fin inst.game.n,
-    t.mem (queueBase (pInst inst) + i) = c.val → inst.game.vtype u = .max →
-      c ∈ inst.game.adj u → 0 < t.mem (rankBase (pInst inst) + u.val)
-  pref_closed : ∀ u : Fin inst.game.n, inst.game.vtype u = .max →
-    u.val ∈ ((List.range d).map fun j => s.mem (revEdgeBase (pInst inst) + (e0 + j))) →
-      0 < t.mem (rankBase (pInst inst) + u.val)
-  rk_keep : ∀ u : Fin inst.game.n, 0 < s.mem (rankBase (pInst inst) + u.val) →
-    t.mem (rankBase (pInst inst) + u.val) = s.mem (rankBase (pInst inst) + u.val)
-
-private structure AttrEnqueueCore (inst : SSGInstance) (π : Equiv.Perm (Fin inst.game.r))
-    (tLvl qh qt : ℕ) (t' : Memory.State) : Prop where
-  q_lt : ∀ i < qt + 1, t'.mem (queueBase (pInst inst) + i) < inst.game.n
-  q_inj : ∀ i < qt + 1, ∀ j < qt + 1,
-    t'.mem (queueBase (pInst inst) + i) = t'.mem (queueBase (pInst inst) + j) → i = j
-  rk_le : ∀ u : Fin inst.game.n, t'.mem (rankBase (pInst inst) + u.val) ≤ inst.game.r + 1
-  rk_pos_iff : ∀ u : Fin inst.game.n,
-    0 < t'.mem (rankBase (pInst inst) + u.val) ↔
-      ∃ i < qt + 1, t'.mem (queueBase (pInst inst) + i) = u.val
-  rk_ge_lvl : ∀ u : Fin inst.game.n,
-    0 < t'.mem (rankBase (pInst inst) + u.val) →
-      inst.game.r + 1 - tLvl ≤ t'.mem (rankBase (pInst inst) + u.val)
-  rk_gt_iff : ∀ u : Fin inst.game.n,
-    inst.game.r + 1 - tLvl < t'.mem (rankBase (pInst inst) + u.val) ↔
-      inst.game.r + 1 - tLvl < inst.game.permRank π u
-  rk_gt_popped : ∀ u : Fin inst.game.n,
-    inst.game.r + 1 - tLvl < t'.mem (rankBase (pInst inst) + u.val) →
-      ∃ i < qh, t'.mem (queueBase (pInst inst) + i) = u.val
-  rk_sound : ∀ u : Fin inst.game.n,
-    0 < t'.mem (rankBase (pInst inst) + u.val) →
-      t'.mem (rankBase (pInst inst) + u.val) = inst.game.permRank π u
-  deg_pos : ∀ u : Fin inst.game.n, inst.game.vtype u = .min →
-    t'.mem (rankBase (pInst inst) + u.val) = 0 →
-      0 < t'.mem (degBase (pInst inst) + u.val)
-  max_witness : ∀ i < qt + 1, ∀ u : Fin inst.game.n,
-    t'.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .max →
-      ∃ w : Fin inst.game.n, t'.mem (stratBase (pInst inst) + u.val) = w.val ∧
-        w ∈ inst.game.adj u ∧
-        t'.mem (rankBase (pInst inst) + w.val) = t'.mem (rankBase (pInst inst) + u.val) ∧
-        ∃ j < i, t'.mem (queueBase (pInst inst) + j) = w.val
-  min_witness : ∀ i < qt + 1, ∀ u : Fin inst.game.n,
-    t'.mem (queueBase (pInst inst) + i) = u.val → inst.game.vtype u = .min →
-      ∀ w ∈ inst.game.adj u, ∃ j < i, t'.mem (queueBase (pInst inst) + j) = w.val
-  max_popped_closed : ∀ i < qh, ∀ c u : Fin inst.game.n,
-    t'.mem (queueBase (pInst inst) + i) = c.val → inst.game.vtype u = .max →
-      c ∈ inst.game.adj u → 0 < t'.mem (rankBase (pInst inst) + u.val)
 
 private theorem enqueue_attr_core
     {inst : SSGInstance} {π : Equiv.Perm (Fin inst.game.r)}
@@ -3585,86 +3544,69 @@ private theorem attrEdgeStep_branch3 {inst : SSGInstance} {π : Equiv.Perm (Fin 
   have hpr : p.r = inst.game.r := rfl
   let m' := Function.update t.mem (degBase p + pred.val) (t.mem (degBase p + pred.val) - 1)
   have hpred_isLt := pred.isLt
-  have hm'_out : ∀ a, a < degBase p ∨ queueBase p ≤ a → m' a = t.mem a := fun a ha =>
-    Function.update_of_ne (by dsimp only [p] at *; rcases ha with h1 | h2 <;> ssg_omega) _ _
+  have hm'_q : ∀ i, m' (queueBase p + i) = t.mem (queueBase p + i) := fun i =>
+    Function.update_of_ne (by dsimp only [p]; ssg_omega) _ _
+  have hm'_rk : ∀ u : Fin inst.game.n, m' (rankBase p + u.val) = t.mem (rankBase p + u.val) :=
+    fun u => Function.update_of_ne (by have := u.isLt; dsimp only [p]; ssg_omega) _ _
+  have hm'_st : ∀ u : Fin inst.game.n, m' (stratBase p + u.val) = t.mem (stratBase p + u.val) :=
+    fun u => Function.update_of_ne (by have := u.isLt; dsimp only [p]; ssg_omega) _ _
   have hpref_succ : ((List.range (d + 1)).map fun j => s.mem (revEdgeBase p + (e0 + j))) =
       ((List.range d).map fun j => s.mem (revEdgeBase p + (e0 + j))) ++ [pred.val] := by
     simp only [List.range_succ, List.map_append, List.map_cons, List.map_nil, hpred_s]
   change AttrEdgeInv inst π tLvl qh cur e0 s (d + 1) (st.1 + 1, st.2) ⟨m', t.frontier⟩
   refine ⟨by have := hE.st1_eq; omega, hE.qh_lt, hE.st2_le,
-    fun i hi => by dsimp only; rw [hm'_out _ (Or.inr (by ssg_omega))]; exact hE.q_pref i hi,
-    fun i hi => by dsimp only; rw [hm'_out _ (Or.inr (by ssg_omega))]; exact hE.q_lt i hi,
+    fun i hi => by dsimp only; rw [hm'_q]; exact hE.q_pref i hi,
+    fun i hi => by dsimp only; rw [hm'_q]; exact hE.q_lt i hi,
     fun i hi j hj heq => by
-      dsimp only at heq
-      rw [hm'_out _ (Or.inr (by ssg_omega)), hm'_out _ (Or.inr (by ssg_omega))] at heq
-      exact hE.q_inj i hi j hj heq,
+      dsimp only at heq; rw [hm'_q, hm'_q] at heq; exact hE.q_inj i hi j hj heq,
+    fun u => by dsimp only; rw [hm'_rk]; exact hE.rk_le u,
     fun u => by
-      dsimp only; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))]; exact hE.rk_le u,
-    fun u => by
-      dsimp only; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega)), hE.rk_pos_iff u]
-      exact ⟨fun ⟨i, hi, h⟩ => ⟨i, hi, by rw [hm'_out _ (Or.inr (by ssg_omega))]; exact h⟩,
-        fun ⟨i, hi, h⟩ => ⟨i, hi, by rw [hm'_out _ (Or.inr (by ssg_omega))] at h; exact h⟩⟩,
-    fun u hpos => by
-      dsimp only at hpos ⊢; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))] at hpos ⊢
-      exact hE.rk_ge_lvl u hpos,
-    fun u => by
-      dsimp only; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))]; exact hE.rk_gt_iff u,
+      dsimp only; rw [hm'_rk, hE.rk_pos_iff u]
+      exact ⟨fun ⟨i, hi, h⟩ => ⟨i, hi, by rw [hm'_q]; exact h⟩,
+        fun ⟨i, hi, h⟩ => ⟨i, hi, by rw [hm'_q] at h; exact h⟩⟩,
+    fun u hpos => by dsimp only at hpos ⊢; rw [hm'_rk] at hpos ⊢; exact hE.rk_ge_lvl u hpos,
+    fun u => by dsimp only; rw [hm'_rk]; exact hE.rk_gt_iff u,
     fun u hgt => by
-      dsimp only at hgt ⊢; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))] at hgt
+      dsimp only at hgt ⊢; rw [hm'_rk] at hgt
       obtain ⟨i, hi, heq⟩ := hE.rk_gt_popped u hgt
-      exact ⟨i, hi, by rw [hm'_out _ (Or.inr (by ssg_omega))]; exact heq⟩,
-    fun u hpos => by
-      dsimp only at hpos ⊢; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))] at hpos ⊢
-      exact hE.rk_sound u hpos,
+      exact ⟨i, hi, by rw [hm'_q]; exact heq⟩,
+    fun u hpos => by dsimp only at hpos ⊢; rw [hm'_rk] at hpos ⊢; exact hE.rk_sound u hpos,
     fun u hvt_u hrk_u => by
-      dsimp only at hrk_u ⊢
-      rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))] at hrk_u
+      dsimp only at hrk_u ⊢; rw [hm'_rk] at hrk_u
       rw [hpref_succ, List.count_append, List.count_singleton]
       dsimp only [m']
       by_cases hup : u = pred
       · subst hup; rw [Function.update_self, beq_self_eq_true]
         have hdg := hE.deg_eq u hvt_u hrk_u
-        dsimp only [p] at *
-        simp only [ite_true]
-        omega
-      · rw [Function.update_of_ne (by intro h; exact hup (Fin.ext (by ssg_omega))),
+        dsimp only [p] at *; simp only [ite_true]; omega
+      · rw [Function.update_of_ne (fun h => hup (Fin.ext (Nat.add_left_cancel h))),
           beq_eq_false_iff_ne.mpr (fun h => hup (Fin.ext h.symm))]
         simpa using hE.deg_eq u hvt_u hrk_u,
     fun u hvt_u hrk_u => by
-      dsimp only at hrk_u ⊢
-      rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))] at hrk_u
-      dsimp only [m']
+      dsimp only at hrk_u ⊢; rw [hm'_rk] at hrk_u; dsimp only [m']
       by_cases hup : u = pred
       · subst hup; rw [Function.update_self]; omega
-      · rw [Function.update_of_ne (by intro h; exact hup (Fin.ext (by ssg_omega)))]
+      · rw [Function.update_of_ne (fun h => hup (Fin.ext (Nat.add_left_cancel h)))]
         exact hE.deg_pos u hvt_u hrk_u,
     fun i hi u hqi hvt_u => by
-      dsimp only at hqi ⊢
-      rw [hm'_out _ (Or.inr (by ssg_omega))] at hqi
+      dsimp only at hqi ⊢; rw [hm'_q] at hqi
       obtain ⟨w', hsw, hwa, hrw, j, hj, hqj⟩ := hE.max_witness i hi u hqi hvt_u
-      exact ⟨w', by rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega)), hsw], hwa,
-        by rw [hm'_out _ (Or.inl (by have := w'.isLt; ssg_omega)),
-          hm'_out _ (Or.inl (by have := u.isLt; ssg_omega)), hrw],
-        j, hj, by rw [hm'_out _ (Or.inr (by ssg_omega)), hqj]⟩,
+      exact ⟨w', by rw [hm'_st, hsw], hwa, by rw [hm'_rk, hm'_rk, hrw], j, hj, by rw [hm'_q, hqj]⟩,
     fun i hi u hqi hvt_u w' hw' => by
-      dsimp only at hqi ⊢
-      rw [hm'_out _ (Or.inr (by ssg_omega))] at hqi
+      dsimp only at hqi ⊢; rw [hm'_q] at hqi
       obtain ⟨j, hj, hqj⟩ := hE.min_witness i hi u hqi hvt_u w' hw'
-      exact ⟨j, hj, by rw [hm'_out _ (Or.inr (by ssg_omega)), hqj]⟩,
+      exact ⟨j, hj, by rw [hm'_q, hqj]⟩,
     fun i hi c u hqi hvt_u hc => by
-      dsimp only at hqi ⊢
-      rw [hm'_out _ (Or.inr (by ssg_omega))] at hqi
-      rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))]
+      dsimp only at hqi ⊢; rw [hm'_q] at hqi; rw [hm'_rk]
       exact hE.max_popped_closed i hi c u hqi hvt_u hc,
     fun u hvt_u hum => by
-      dsimp only; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))]
+      dsimp only; rw [hm'_rk]
       rw [hpref_succ, List.mem_append, List.mem_singleton] at hum
       rcases hum with hprev | hnew
       · exact hE.pref_closed u hvt_u hprev
       · have hup : u = pred := Fin.ext hnew; subst hup; rw [hvt3] at hvt_u
         exact absurd hvt_u (by decide),
-    fun u hpos => by
-      dsimp only; rw [hm'_out _ (Or.inl (by have := u.isLt; ssg_omega))]; exact hE.rk_keep u hpos⟩
+    fun u hpos => by dsimp only; rw [hm'_rk]; exact hE.rk_keep u hpos⟩
 
 private theorem attrEdgeStep_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Perm (Fin inst.game.r)}
     {tLvl qh : ℕ} {cur : Fin inst.game.n} {e0 d : ℕ} {st : ℕ × ℕ} {s t : Memory.State}
@@ -3831,211 +3773,189 @@ private theorem attrEdgeStep_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Per
       rw [Fin.eta pred pred.isLt] at h1; omega
     dsimp only [p] at *; omega
   unfold attrEdgeStep
-  framed_triple
-  all_goals try first
-    | exact Set.mem_Ico.mpr ⟨by ssg_omega, by
-        first
-        | (rw [hpred_eq]; ssg_omega)
-        | (have h0 : t.mem (rankBase p + t.mem (revEdgeBase p + st.1)) = 0 := ‹_›
-           rw [hpred_eq] at h0
-           have := hst2_lt_of_rk0 h0
-           ssg_omega)⟩
-    | exact hw.of_le (by
-        first
-        | (rw [hpred_eq]; ssg_omega)
-        | (have h0 : t.mem (rankBase p + t.mem (revEdgeBase p + st.1)) = 0 := ‹_›
-           rw [hpred_eq] at h0
-           have := hst2_lt_of_rk0 h0
-           ssg_omega)
-        | (have h0 : t.mem (rankBase p + t.mem (revEdgeBase p + st.1)) = 0 := ‹_›
-           have h3 : t.mem (vtypeAddr (t.mem (revEdgeBase p + st.1))) = 3 := ‹_›
-           rw [hpred_eq] at h0 h3 ⊢
-           change t.mem (rankBase p + pred.val) = 0 at h0
-           change t.mem (vtypeAddr pred.val) = 3 at h3
-           rw [ht_in.vtype pred] at h3
-           have hdg := hdeg_le_m h0 ((vtype_tag_eq_iff _).2.2.2.1.mp h3)
-           change t.mem (degBase p + pred.val) - 1 ≤ _
-           ssg_omega))
-    | (rw [hpred_eq]; ssg_omega)
-    | ssg_omega
-  -- Branch 1: `rk = 0 ∧ vt = 2` (`.max`)
-  · have hrk0 : t.mem (rankBase p + pred.val) = 0 := by
-      have h0 : t.mem (rankBase p + t.mem (revEdgeBase p + st.1)) = 0 := ‹_›
-      rwa [hpred_eq] at h0
-    have hvt2 : inst.game.vtype pred = .max := by
-      have h2 : t.mem (vtypeAddr (t.mem (revEdgeBase p + st.1))) = 2 := ‹_›
-      rw [hpred_eq, ht_in.vtype pred] at h2; exact (vtype_tag_eq_iff _).2.2.1.mp h2
-    have hst2_lt := hst2_lt_of_rk0 hrk0
-    have hpred_rk := hpred_max_rk hrk0 hvt2
-    let m' := Function.update (Function.update (Function.update t.mem
-      (rankBase p + t.mem (revEdgeBase p + st.1)) lvl)
-      (stratBase p + t.mem (revEdgeBase p + st.1)) cur.val)
-      (queueBase p + st.2) (t.mem (revEdgeBase p + st.1))
-    have hm'_q_lt : ∀ i < st.2, m' (queueBase p + i) = t.mem (queueBase p + i) := fun i hi => by
-      update_simp [m', queueBase, degBase, stratBase, rankBase, hpred_eq]
-    have hm'_rk : ∀ u : Fin inst.game.n, m' (rankBase p + u.val) =
-        if u = pred then lvl else t.mem (rankBase p + u.val) := fun u => by
-      dsimp only [m']
-      rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
-        Function.update_of_ne (by have := u.isLt; rw [hpred_eq]; ssg_omega), hpred_eq]
-      by_cases hup : u = pred
-      · subst hup; rw [Function.update_self, ite_eq_left rfl]
-      · rw [Function.update_of_ne (by intro h; exact hup (Fin.ext (by dsimp only [pred]; omega))),
-          ite_eq_right hup]
-    have hm'_st : ∀ u : Fin inst.game.n, m' (stratBase p + u.val) =
-        if u = pred then cur.val else t.mem (stratBase p + u.val) := fun u => by
-      dsimp only [m']
-      rw [Function.update_of_ne (by have := u.isLt; ssg_omega), hpred_eq]
-      by_cases hup : u = pred
-      · subst hup; rw [Function.update_self, ite_eq_left rfl]
-      · rw [Function.update_of_ne (by intro h; exact hup (Fin.ext (by dsimp only [pred]; omega))),
-          Function.update_of_ne (by have := u.isLt; ssg_omega), ite_eq_right hup]
-    exact hE.enqueue (t' := ⟨m', t.frontier⟩) ht hst2_lt rfl hrk0 hpred_rk hm'_q_lt
-      (by dsimp only [m']; rw [Function.update_self, hpred_eq]) hm'_rk
-      (fun u hup => by dsimp only; rw [hm'_st u, ite_eq_right hup])
-      (fun u _ => by
+  refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr) ?_
+  rw [hpred_eq]
+  change Memory.FramedTriple w t (do
+    let rk ← Memory.read (rankBase p + pred.val)
+    if rk = 0 then
+      let vt ← Memory.read (vtypeAddr pred.val)
+      if vt = 2 then
+        Memory.write (rankBase p + pred.val) lvl
+        Memory.write (stratBase p + pred.val) cur.val
+        Memory.write (queueBase p + st.2) pred.val
+        pure (st.1 + 1, st.2 + 1)
+      else if vt = 3 then
+        let dg ← Memory.read (degBase p + pred.val)
+        let dg' := dg - 1
+        Memory.write (degBase p + pred.val) dg'
+        if dg' = 0 then
+          Memory.write (rankBase p + pred.val) lvl
+          Memory.write (queueBase p + st.2) pred.val
+          pure (st.1 + 1, st.2 + 1)
+        else
+          pure (st.1 + 1, st.2)
+      else
+        pure (st.1 + 1, st.2)
+    else
+      pure (st.1 + 1, st.2)) 8 (Set.Ico (rankBase p) (reachBase p))
+    (AttrEdgeInv inst π tLvl qh cur e0 s (d + 1))
+  have hskip : ∀ (hmin_ne : ∀ u, inst.game.vtype u = .min →
+      t.mem (rankBase (pInst inst) + u.val) = 0 → u ≠ pred)
+      (hmax_ok : inst.game.vtype pred = .max → 0 < t.mem (rankBase (pInst inst) + pred.val)),
+      AttrEdgeInv inst π tLvl qh cur e0 s (d + 1) (st.1 + 1, st.2) t := fun hmin_ne hmax_ok =>
+    ⟨by rw [hE.st1_eq, Nat.add_assoc], hqh_lt, hst2_le, hE.q_pref,
+      hE.q_lt, hE.q_inj, hE.rk_le, hE.rk_pos_iff, hE.rk_ge_lvl, hE.rk_gt_iff, hE.rk_gt_popped,
+      hE.rk_sound,
+      fun u hvt_u hrk_u => by
+        rw [show (List.range (d + 1)).map _ = prefEdges (d + 1) from rfl, hpref_succ,
+          List.count_append, List.count_singleton,
+          beq_eq_false_iff_ne.mpr (fun h => hmin_ne u hvt_u hrk_u (Fin.ext h.symm))]
+        simpa [prefEdges] using hE.deg_eq u hvt_u hrk_u,
+      hE.deg_pos, hE.max_witness, hE.min_witness, hE.max_popped_closed,
+      fun u hvt_u hum => by
+        rw [show (List.range (d + 1)).map _ = prefEdges (d + 1) from rfl, hpref_succ,
+          List.mem_append, List.mem_singleton] at hum
+        rcases hum with hprev | hnew
+        · exact hE.pref_closed u hvt_u hprev
+        · rw [Fin.ext hnew]; exact hmax_ok (Fin.ext hnew ▸ hvt_u),
+      hE.rk_keep⟩
+  refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr) ?_
+  by_cases hrk0 : t.mem (rankBase p + pred.val) = 0
+  · rw [ite_eq_left hrk0]
+    refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr) ?_
+    have hvt_eq : t.mem (vtypeAddr pred.val) = (inst.game.vtype pred).tag := ht_in.vtype pred
+    by_cases hvt2_tag : t.mem (vtypeAddr pred.val) = 2
+    · rw [ite_eq_left hvt2_tag]
+      have hvt2 : inst.game.vtype pred = .max :=
+        (vtype_tag_eq_iff _).2.2.1.mp (hvt_eq.symm.trans hvt2_tag)
+      have hst2_lt := hst2_lt_of_rk0 hrk0
+      have hpred_rk := hpred_max_rk hrk0 hvt2
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr)
+        (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr)
+        (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr)
+        (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      let m' := Function.update (Function.update (Function.update t.mem
+        (rankBase p + pred.val) lvl) (stratBase p + pred.val) cur.val)
+        (queueBase p + st.2) pred.val
+      have hm'_q_lt : ∀ i < st.2, m' (queueBase p + i) = t.mem (queueBase p + i) := fun i hi => by
         dsimp only [m']
-        rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
-          Function.update_of_ne (by have := u.isLt; rw [hpred_eq]; ssg_omega),
-          Function.update_of_ne (by have := u.isLt; rw [hpred_eq]; ssg_omega)])
-      (fun _ => by
-        have hcur_pos : 0 < s.mem (rankBase (pInst inst) + cur.val) := by rw [hcur_rk_eq]; omega
-        have hcur_ne : cur ≠ pred := fun h => by
-          have hkp := hE.rk_keep cur hcur_pos
-          rw [hcur_rk_eq] at hkp; rw [h] at hkp; dsimp only [p] at hrk0; omega
-        refine ⟨cur, by dsimp only; rw [hm'_st pred, ite_eq_left rfl], hcur_adj, ?_,
-          qh, hqh_lt, by dsimp only; rw [hm'_q_lt qh hqh_lt, hE.q_pref qh (by omega), hcur_q]⟩
-        dsimp only
-        rw [hm'_rk cur, ite_eq_right hcur_ne, hE.rk_keep cur hcur_pos, hcur_rk_eq])
-      (fun h => by rw [hvt2] at h; cases h)
-  -- Branch 2: `rk = 0 ∧ vt = 3 ∧ dg - 1 = 0` (`.min` reaches `deg = 0`)
-  · have hrk0 : t.mem (rankBase p + pred.val) = 0 := by
-      have h0 : t.mem (rankBase p + t.mem (revEdgeBase p + st.1)) = 0 := ‹_›
-      rwa [hpred_eq] at h0
-    have hvt3 : inst.game.vtype pred = .min := by
-      have h3 : t.mem (vtypeAddr (t.mem (revEdgeBase p + st.1))) = 3 := ‹_›
-      rw [hpred_eq, ht_in.vtype pred] at h3; exact (vtype_tag_eq_iff _).2.2.2.1.mp h3
-    have hdg1 : t.mem (degBase p + pred.val) = 1 := by
-      have hpos := hE.deg_pos pred hvt3 hrk0
-      have hsub : t.mem (degBase p + t.mem (revEdgeBase p + st.1)) - 1 = 0 := ‹_›
-      rw [hpred_eq] at hsub
-      change t.mem (degBase p + pred.val) - 1 = 0 at hsub
-      dsimp only [p] at hsub ⊢; omega
-    have hall_in := hpred_min_all_in hrk0 hvt3 hdg1
-    have hst2_lt := hst2_lt_of_rk0 hrk0
-    have hpred_rk : inst.game.permRank π pred = lvl :=
-      permRank_eq_of_mem_permAttr ht (hpred_not_gt hrk0)
-        (mem_permAttr_of_min_step hvt3 fun w hw => by
-          obtain ⟨j, hj, hqj⟩ := hall_in w hw
-          have hw_pos : 0 < t.mem (rankBase p + w.val) :=
-            (hE.rk_pos_iff w).mpr ⟨j, by omega, hqj⟩
-          have hw_ge : lvl ≤ inst.game.permRank π w := by
-            rw [← hE.rk_sound w hw_pos]; exact hE.rk_ge_lvl w hw_pos
-          exact (inst.game.lt_permRank_iff_mem_permAttr π w (Nat.sub_le _ _)).mp (by omega))
-    let m' := Function.update (Function.update (Function.update t.mem
-      (degBase p + t.mem (revEdgeBase p + st.1))
-      (t.mem (degBase p + t.mem (revEdgeBase p + st.1)) - 1))
-      (rankBase p + t.mem (revEdgeBase p + st.1)) lvl)
-      (queueBase p + st.2) (t.mem (revEdgeBase p + st.1))
-    have hm'_q_lt : ∀ i < st.2, m' (queueBase p + i) = t.mem (queueBase p + i) := fun i hi => by
-      update_simp [m', queueBase, degBase, stratBase, rankBase, hpred_eq]
-    exact hE.enqueue (t' := ⟨m', t.frontier⟩) ht hst2_lt rfl hrk0 hpred_rk hm'_q_lt
-      (by dsimp only [m']; rw [Function.update_self, hpred_eq])
-      (fun u => by
+        rw [Function.update_of_ne (fun h => Nat.ne_of_lt hi (Nat.add_left_cancel h)),
+          Function.update_of_ne (Ne.symm (strat_ne_queue pred.isLt)),
+          Function.update_of_ne (Ne.symm (rank_ne_queue pred.isLt))]
+      have hm'_rk : ∀ u : Fin inst.game.n, m' (rankBase p + u.val) =
+          if u = pred then lvl else t.mem (rankBase p + u.val) := fun u => by
         dsimp only [m']
-        rw [Function.update_of_ne (by have := u.isLt; ssg_omega), hpred_eq]
+        rw [Function.update_of_ne (rank_ne_queue u.isLt),
+          Function.update_of_ne (rank_ne_strat u.isLt)]
         by_cases hup : u = pred
         · subst hup; rw [Function.update_self, ite_eq_left rfl]
-        · rw [Function.update_of_ne
-              (by intro h; exact hup (Fin.ext (by dsimp only [pred]; ssg_omega))),
-            Function.update_of_ne (by have := u.isLt; ssg_omega), ite_eq_right hup])
-      (fun u _ => by
+        · rw [Function.update_of_ne (fun h => hup (Fin.ext (Nat.add_left_cancel h))),
+            ite_eq_right hup]
+      have hm'_st : ∀ u : Fin inst.game.n, m' (stratBase p + u.val) =
+          if u = pred then cur.val else t.mem (stratBase p + u.val) := fun u => by
         dsimp only [m']
-        rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
-          Function.update_of_ne (by have := u.isLt; rw [hpred_eq]; ssg_omega),
-          Function.update_of_ne (by have := u.isLt; rw [hpred_eq]; ssg_omega)])
-      (fun u hup => by
-        dsimp only [m']
-        rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
-          Function.update_of_ne (by have := u.isLt; rw [hpred_eq]; ssg_omega), hpred_eq,
-          Function.update_of_ne
-            (by intro h; exact hup (Fin.ext (by dsimp only [pred]; ssg_omega)))])
-      (fun h => by rw [hvt3] at h; cases h)
-      (fun _ w' hw' => by
-        obtain ⟨j, hj, hqj⟩ := hall_in w' hw'
-        exact ⟨j, by omega, by dsimp only; rw [hm'_q_lt j (by omega), hqj]⟩)
-  -- Branch 3: `rk = 0 ∧ vt = 3 ∧ dg - 1 ≠ 0`
-  · have hrk0 : t.mem (rankBase p + pred.val) = 0 := by
-      have h0 : t.mem (rankBase p + t.mem (revEdgeBase p + st.1)) = 0 := ‹_›
-      rwa [hpred_eq] at h0
-    have hvt3 : inst.game.vtype pred = .min := by
-      have h3 : t.mem (vtypeAddr (t.mem (revEdgeBase p + st.1))) = 3 := ‹_›
-      rw [hpred_eq, ht_in.vtype pred] at h3; exact (vtype_tag_eq_iff _).2.2.2.1.mp h3
-    have hdg_ne0 : t.mem (degBase p + pred.val) - 1 ≠ 0 := by
-      have hne : t.mem (degBase p + t.mem (revEdgeBase p + st.1)) - 1 ≠ 0 := ‹_›
-      rwa [hpred_eq] at hne
-    have hdg_gt1 : 1 < t.mem (degBase (pInst inst) + pred.val) := by
-      have := hE.deg_pos pred hvt3 hrk0; dsimp only [p] at hdg_ne0; omega
-    have hst_eq : (Memory.State.mk
-          (Function.update t.mem (degBase p + t.mem (revEdgeBase p + st.1))
-            (t.mem (degBase p + t.mem (revEdgeBase p + st.1)) - 1)) t.frontier) =
-        ⟨Function.update t.mem (degBase (pInst inst) + pred.val)
-          (t.mem (degBase (pInst inst) + pred.val) - 1), t.frontier⟩ := by
-      rw [hpred_eq]
-    change AttrEdgeInv inst π tLvl qh cur e0 s (d + 1) (st.1 + 1, st.2)
-      (Memory.State.mk (Function.update t.mem (degBase p + t.mem (revEdgeBase p + st.1))
-        (t.mem (degBase p + t.mem (revEdgeBase p + st.1)) - 1)) t.frontier)
-    rw [hst_eq]
-    exact attrEdgeStep_branch3 hE rfl hvt3 hdg_gt1
-  -- Branch 4: `rk = 0 ∧ vt ≠ 2 ∧ vt ≠ 3`
-  · have hvt_ne2 : inst.game.vtype pred ≠ .max := fun h => by
-      have h2 : t.mem (vtypeAddr (s.mem (revEdgeBase p + (e0 + d)))) = 2 := by
-        change t.mem (vtypeAddr pred.val) = 2
-        rw [ht_in.vtype pred]; exact (vtype_tag_eq_iff _).2.2.1.mpr h
-      rw [← hpred_eq] at h2; exact ‹t.mem (vtypeAddr (t.mem (revEdgeBase p + st.1))) ≠ 2› h2
-    have hvt_ne3 : inst.game.vtype pred ≠ .min := fun h => by
-      have h3 : t.mem (vtypeAddr (s.mem (revEdgeBase p + (e0 + d)))) = 3 := by
-        change t.mem (vtypeAddr pred.val) = 3
-        rw [ht_in.vtype pred]; exact (vtype_tag_eq_iff _).2.2.2.1.mpr h
-      rw [← hpred_eq] at h3; exact ‹t.mem (vtypeAddr (t.mem (revEdgeBase p + st.1))) ≠ 3› h3
-    change AttrEdgeInv inst π tLvl qh cur e0 s (d + 1) (st.1 + 1, st.2) t
-    refine ⟨by have := hE.st1_eq; omega, hqh_lt, hst2_le, hE.q_pref, hE.q_lt, hE.q_inj,
-      hE.rk_le, hE.rk_pos_iff, hE.rk_ge_lvl, hE.rk_gt_iff, hE.rk_gt_popped, hE.rk_sound,
-      fun u hvt_u hrk_u => by
-        have hup : u ≠ pred := fun h => by subst h; exact hvt_ne3 hvt_u
-        rw [show (List.range (d + 1)).map _ = prefEdges (d + 1) from rfl, hpref_succ,
-          List.count_append, List.count_singleton,
-          beq_eq_false_iff_ne.mpr (fun h => hup (Fin.ext h.symm))]
-        simpa [prefEdges] using hE.deg_eq u hvt_u hrk_u,
-      hE.deg_pos, hE.max_witness, hE.min_witness, hE.max_popped_closed,
-      fun u hvt_u hum => by
-        rw [show (List.range (d + 1)).map _ = prefEdges (d + 1) from rfl, hpref_succ,
-          List.mem_append, List.mem_singleton] at hum
-        rcases hum with hprev | hnew
-        · exact hE.pref_closed u hvt_u hprev
-        · exact absurd (Fin.ext hnew ▸ hvt_u) hvt_ne2,
-      hE.rk_keep⟩
-  -- Branch 5: `rk ≠ 0`
-  · have hrk_ne0 : t.mem (rankBase p + pred.val) ≠ 0 := by
-      have hne : t.mem (rankBase p + t.mem (revEdgeBase p + st.1)) ≠ 0 := ‹_›
-      rwa [hpred_eq] at hne
-    change AttrEdgeInv inst π tLvl qh cur e0 s (d + 1) (st.1 + 1, st.2) t
-    refine ⟨by have := hE.st1_eq; omega, hqh_lt, hst2_le, hE.q_pref, hE.q_lt, hE.q_inj,
-      hE.rk_le, hE.rk_pos_iff, hE.rk_ge_lvl, hE.rk_gt_iff, hE.rk_gt_popped, hE.rk_sound,
-      fun u hvt_u hrk_u => by
-        have hup : u ≠ pred := fun h => by subst h; dsimp only [p] at hrk_ne0; exact hrk_ne0 hrk_u
-        rw [show (List.range (d + 1)).map _ = prefEdges (d + 1) from rfl, hpref_succ,
-          List.count_append, List.count_singleton,
-          beq_eq_false_iff_ne.mpr (fun h => hup (Fin.ext h.symm))]
-        simpa [prefEdges] using hE.deg_eq u hvt_u hrk_u,
-      hE.deg_pos, hE.max_witness, hE.min_witness, hE.max_popped_closed,
-      fun u hvt_u hum => by
-        rw [show (List.range (d + 1)).map _ = prefEdges (d + 1) from rfl, hpref_succ,
-          List.mem_append, List.mem_singleton] at hum
-        rcases hum with hprev | hnew
-        · exact hE.pref_closed u hvt_u hprev
-        · rw [Fin.ext hnew]; dsimp only [p] at hrk_ne0; omega,
-      hE.rk_keep⟩
+        rw [Function.update_of_ne (strat_ne_queue u.isLt)]
+        by_cases hup : u = pred
+        · subst hup; rw [Function.update_self, ite_eq_left rfl]
+        · rw [Function.update_of_ne (fun h => hup (Fin.ext (Nat.add_left_cancel h))),
+            Function.update_of_ne (Ne.symm (rank_ne_strat pred.isLt)), ite_eq_right hup]
+      refine Memory.FramedTriple.pure (hE.enqueue (t' := ⟨m', t.frontier⟩) ht hst2_lt rfl hrk0
+        hpred_rk hm'_q_lt (by dsimp only [m']; rw [Function.update_self]) hm'_rk
+        (fun u hup => by dsimp only; rw [hm'_st u, ite_eq_right hup])
+        (fun u _ => by
+          dsimp only [m']
+          rw [Function.update_of_ne (deg_ne_queue u.isLt),
+            Function.update_of_ne (Ne.symm (strat_ne_deg pred.isLt)),
+            Function.update_of_ne (Ne.symm (rank_ne_deg pred.isLt))])
+        (fun _ => by
+          have hcur_pos : 0 < s.mem (rankBase (pInst inst) + cur.val) := by rw [hcur_rk_eq]; omega
+          have hcur_ne : cur ≠ pred := fun h => by
+            have hkp := hE.rk_keep cur hcur_pos
+            rw [hcur_rk_eq] at hkp; rw [h] at hkp; dsimp only [p] at hrk0; omega
+          refine ⟨cur, by dsimp only; rw [hm'_st pred, ite_eq_left rfl], hcur_adj, ?_,
+            qh, hqh_lt,
+            by dsimp only; rw [hm'_q_lt qh hqh_lt, hE.q_pref qh (Nat.lt_succ_self qh), hcur_q]⟩
+          dsimp only
+          rw [hm'_rk cur, ite_eq_right hcur_ne, hE.rk_keep cur hcur_pos, hcur_rk_eq])
+        (fun h => by rw [hvt2] at h; cases h))
+    · rw [ite_eq_right hvt2_tag]
+      by_cases hvt3_tag : t.mem (vtypeAddr pred.val) = 3
+      · rw [ite_eq_left hvt3_tag]
+        have hvt3 : inst.game.vtype pred = .min :=
+          (vtype_tag_eq_iff _).2.2.2.1.mp (hvt_eq.symm.trans hvt3_tag)
+        have hdg_le := hdeg_le_m hrk0 hvt3
+        refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr) ?_
+        refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr)
+          (hw.of_le ((Nat.sub_le _ 1).trans (hdg_le.trans (by ssg_omega))))
+          (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+        by_cases hdg0 : t.mem (degBase p + pred.val) - 1 = 0
+        · rw [ite_eq_left hdg0]
+          have hdg1 : t.mem (degBase p + pred.val) = 1 :=
+            Nat.le_antisymm (Nat.le_of_sub_eq_zero hdg0) (hE.deg_pos pred hvt3 hrk0)
+          have hall_in := hpred_min_all_in hrk0 hvt3 hdg1
+          have hst2_lt := hst2_lt_of_rk0 hrk0
+          have hpred_rk : inst.game.permRank π pred = lvl :=
+            permRank_eq_of_mem_permAttr ht (hpred_not_gt hrk0)
+              (mem_permAttr_of_min_step hvt3 fun w hw => by
+                obtain ⟨j, hj, hqj⟩ := hall_in w hw
+                have hw_pos : 0 < t.mem (rankBase p + w.val) :=
+                  (hE.rk_pos_iff w).mpr ⟨j, lt_of_lt_of_le hj (Nat.succ_le_of_lt hqh_lt), hqj⟩
+                have hw_ge : lvl ≤ inst.game.permRank π w := by
+                  rw [← hE.rk_sound w hw_pos]; exact hE.rk_ge_lvl w hw_pos
+                exact (inst.game.lt_permRank_iff_mem_permAttr π w (Nat.sub_le _ _)).mp (by omega))
+          refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr)
+            (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+          refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr)
+            (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+          let m' := Function.update (Function.update (Function.update t.mem
+            (degBase p + pred.val) (t.mem (degBase p + pred.val) - 1))
+            (rankBase p + pred.val) lvl) (queueBase p + st.2) pred.val
+          have hm'_q_lt : ∀ i < st.2, m' (queueBase p + i) = t.mem (queueBase p + i) :=
+            fun i hi => by
+              dsimp only [m']
+              rw [Function.update_of_ne (fun h => Nat.ne_of_lt hi (Nat.add_left_cancel h)),
+                Function.update_of_ne (Ne.symm (rank_ne_queue pred.isLt)),
+                Function.update_of_ne (Ne.symm (deg_ne_queue pred.isLt))]
+          refine Memory.FramedTriple.pure (hE.enqueue (t' := ⟨m', t.frontier⟩) ht hst2_lt rfl hrk0
+            hpred_rk hm'_q_lt (by dsimp only [m']; rw [Function.update_self])
+            (fun u => by
+              dsimp only [m']
+              rw [Function.update_of_ne (rank_ne_queue u.isLt)]
+              by_cases hup : u = pred
+              · subst hup; rw [Function.update_self, ite_eq_left rfl]
+              · rw [Function.update_of_ne (fun h => hup (Fin.ext (Nat.add_left_cancel h))),
+                  Function.update_of_ne (rank_ne_deg u.isLt), ite_eq_right hup])
+            (fun u _ => by
+              dsimp only [m']
+              rw [Function.update_of_ne (strat_ne_queue u.isLt),
+                Function.update_of_ne (Ne.symm (rank_ne_strat pred.isLt)),
+                Function.update_of_ne (strat_ne_deg u.isLt)])
+            (fun u hup => by
+              dsimp only [m']
+              rw [Function.update_of_ne (deg_ne_queue u.isLt),
+                Function.update_of_ne (Ne.symm (rank_ne_deg pred.isLt)),
+                Function.update_of_ne (fun h => hup (Fin.ext (Nat.add_left_cancel h)))])
+            (fun h => by rw [hvt3] at h; cases h)
+            (fun _ w' hw' => by
+              obtain ⟨j, hj, hqj⟩ := hall_in w' hw'
+              have hj2 : j < st.2 := lt_of_lt_of_le hj (Nat.succ_le_of_lt hqh_lt)
+              exact ⟨j, hj2, by dsimp only; rw [hm'_q_lt j hj2, hqj]⟩))
+        · rw [ite_eq_right hdg0]
+          have hdg_gt1 : 1 < t.mem (degBase (pInst inst) + pred.val) :=
+            Nat.lt_of_le_of_ne (hE.deg_pos pred hvt3 hrk0) (fun h => hdg0 (by rw [← h]))
+          exact Memory.FramedTriple.pure (attrEdgeStep_branch3 hE rfl hvt3 hdg_gt1)
+      · rw [ite_eq_right hvt3_tag]
+        have hvt_ne2 : inst.game.vtype pred ≠ .max := fun h =>
+          hvt2_tag (hvt_eq.trans ((vtype_tag_eq_iff _).2.2.1.mpr h))
+        have hvt_ne3 : inst.game.vtype pred ≠ .min := fun h =>
+          hvt3_tag (hvt_eq.trans ((vtype_tag_eq_iff _).2.2.2.1.mpr h))
+        exact Memory.FramedTriple.pure (hskip (fun u hvt_u _ h => hvt_ne3 (h ▸ hvt_u))
+          (fun h => absurd h hvt_ne2))
+  · rw [ite_eq_right hrk0]
+    exact Memory.FramedTriple.pure (hskip (fun _ _ hrk_u h => hrk0 (h ▸ hrk_u))
+      (fun _ => Nat.pos_of_ne_zero hrk0))
 
 private theorem attrPopBody_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Perm (Fin inst.game.r)}
     {tLvl qh qt : ℕ} {s : Memory.State}
@@ -4092,10 +4012,10 @@ private theorem attrPopBody_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Perm
       hinv.min_witness, hinv.max_popped_closed, fun _ _ h => by simp at h, fun _ _ => rfl⟩
     (fun d hd st t hE hmod => by
       have ht_base := ssgBaseSafe_of_modifies hbase hmod
-      have ht_in := hin.of_modifies (by ssg_omega) hmod fun a ha => by
-        have := (Set.mem_Ico.mp ha).1; ssg_omega
-      have hrev_t : ∀ a, revEdgeBase p ≤ a → a < permBase p → t.mem a = s.mem a := fun a h1 h2 =>
-        hmod.2 a (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).1; ssg_omega
+      have ht_in := hin.of_modifies_Ico hfr hmod (by ssg_omega)
+      have hrev_t : ∀ a, revEdgeBase p ≤ a → a < permBase p → t.mem a = s.mem a := fun a _ h2 =>
+        mem_eq_of_modifies_Ico_lt hfr hmod (lt_of_lt_of_le h2 (by ssg_omega))
+          (lt_of_lt_of_le h2 (by ssg_omega))
       exact attrEdgeStep_spec ht_base ht_in hrev hrev_t ht rfl hd rfl hcur_not_prev
         hcur_rk_eq hcur_permRank hE)
     (fun st t hE _ => by
@@ -4160,23 +4080,19 @@ private theorem attrPopBody_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Perm
   have hcur_isLt := cur.isLt
   refine ⟨⟨hbase, hqh_lt_n, hinv.qt_le, hinv.q_lt qh hlt, he_le, he1_le_m, hedge.1⟩, ?_⟩
   unfold attrPopBody
-  have hr_cur : Memory.FramedTriple w s (Memory.read (queueBase p + qh)) 1
-      (Set.Ico (rankBase p) (reachBase p)) fun v t => v = cur.val ∧ t = s := by
-    ssg_ft
   refine (Memory.FramedTriple.call (c₂ := 1 + (1 + 9 * (e1 - e0)))
-    hr_cur Set.Subset.rfl fun cval t ⟨hc, ht⟩ _ => ?_).mono
+    (ssg_read_ft hfr (by ssg_omega) rfl) Set.Subset.rfl fun cval t ⟨hc, ht⟩ _ => ?_).mono
       (by dsimp only [cur, p] at hdiff ⊢; omega) fun _ _ h => h
   subst cval; subst t
-  have hr_e0 : Memory.FramedTriple w s (Memory.read (revOffBase p + cur.val)) 1
-      (Set.Ico (rankBase p) (reachBase p)) fun v t => v = e0 ∧ t = s := by
-    ssg_ft
-  refine Memory.FramedTriple.call hr_e0 Set.Subset.rfl fun v0 t ⟨hv0, ht⟩ _ => ?_
+  refine Memory.FramedTriple.call
+    (ssg_read_ft hfr (Nat.lt_of_lt_of_le (Nat.add_lt_add_left cur.isLt _) (by ssg_omega)) rfl)
+    Set.Subset.rfl fun v0 t ⟨hv0, ht⟩ _ => ?_
   subst v0; subst t
-  have hr_e1 : Memory.FramedTriple w s (Memory.read (revOffBase p + cur.val + 1)) 1
-      (Set.Ico (rankBase p) (reachBase p)) fun v t => v = e1 ∧ t = s := by
-    have he1_addr : revOffBase p + cur.val + 1 = revOffBase p + (cur.val + 1) := by omega
-    ssg_ft
-  refine Memory.FramedTriple.call hr_e1 Set.Subset.rfl fun v1 t ⟨hv1, ht⟩ _ => ?_
+  refine Memory.FramedTriple.call
+    (ssg_read_ft (v := e1) hfr
+      (Nat.lt_of_lt_of_le (Nat.add_lt_add_right (Nat.add_lt_add_left cur.isLt _) 1) (by ssg_omega))
+      (by rw [Nat.add_assoc])) Set.Subset.rfl
+    fun v1 t ⟨hv1, ht⟩ _ => ?_
   subst v1; subst t
   refine (Memory.FramedTriple.call (c₂ := 0) hedge.2 Set.Subset.rfl
     fun res t hpost _ => ?_).mono (by omega) fun _ _ h => h
@@ -4213,8 +4129,7 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
       subst idx
       have ht_base := ssgBaseSafe_of_modifies hbase hmod
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
-      have ht_in := hin.of_modifies (by ssg_omega) hmod fun a ha => by
-        have := (Set.mem_Ico.mp ha).1; ssg_omega
+      have ht_in := hin.of_modifies_Ico hfr hmod (by ssg_omega)
       have hs0 : t.mem (offAddr p k) = ssgOffset inst.game k := ht_in.off ⟨k, by omega⟩
       have hs1 : t.mem (offAddr p (k + 1)) = ssgOffset inst.game (k + 1) :=
         ht_in.off ⟨k + 1, by omega⟩
@@ -4225,12 +4140,16 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         rw [ssgOffset_succ inst.game hk] at this; omega
       refine ⟨⟨ht_base, hk, by rw [hs0, hs1]; exact ssgOffset_mono (by omega)⟩, ?_⟩
       unfold attrResetStep
-      framed_triple
-      all_goals try first
-        | exact Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩
-        | exact hw.of_le (by rw [hs0, hs1, hdiff]; ssg_omega)
-        | ssg_omega
-      refine ⟨rfl, fun u hu => ?_, fun u hu => ?_⟩
+      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
+      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+        (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+        (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+        (hw.of_le (by rw [hs0, hs1, hdiff]; ssg_omega))
+        (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+      refine Memory.FramedTriple.pure ⟨rfl, fun u hu => ?_, fun u hu => ?_⟩
       · dsimp only
         rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
           Function.update_of_ne (by have := u.isLt; ssg_omega)]
@@ -4242,7 +4161,9 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         · rw [huk, Function.update_self, hs0, hs1, hdiff]
           exact congrArg (fun x => (inst.game.adj x).length) (Fin.ext huk.symm)
         · have := u.isLt
-          update_simp [degBase, stratBase, rankBase] using hdg u (by omega))
+          rw [Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega),
+            Function.update_of_ne (by ssg_omega)]
+          exact hdg u (by omega))
     (fun _ t ⟨_, hrk, hdg⟩ _ => ⟨fun u => hrk u u.isLt, fun u => hdg u u.isLt⟩)
   -- Step 2: `iterate attrLevelStep p (p.r + 1) (0, 0, 0)`
   let s1 := runState s₀ (iterate attrResetStep p p.n 0)
@@ -4250,17 +4171,13 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
     ssgBaseSafe_of_modifies hbase (framedTriple_iff_realization.mp hReset.2).2.2.1
   have hfr1 : memEnd p ≤ s1.frontier := hs1_base.2.2.2.2
   have hs1_in : InputIntact inst s1 :=
-    hin.of_modifies (by ssg_omega) (framedTriple_iff_realization.mp hReset.2).2.2.1
-      fun a ha => by have := (Set.mem_Ico.mp ha).1; ssg_omega
+    hin.of_modifies_Ico hfr (framedTriple_iff_realization.mp hReset.2).2.2.1 (by ssg_omega)
   have hs1_rand : RandListIntact inst s1 :=
-    hrand.of_modifies (by ssg_omega) (framedTriple_iff_realization.mp hReset.2).2.2.1
-      fun a ha => Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+    hrand.of_modifies_Ico hfr (framedTriple_iff_realization.mp hReset.2).2.2.1 (by ssg_omega)
   have hs1_rev : RevCSRIntact inst s1 :=
-    hrev.of_modifies (by ssg_omega) (framedTriple_iff_realization.mp hReset.2).2.2.1
-      fun a ha => Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+    hrev.of_modifies_Ico hfr (framedTriple_iff_realization.mp hReset.2).2.2.1 (by ssg_omega)
   have hs1_perm : PermIntact inst l s1 :=
-    hperm.of_modifies (by ssg_omega) (framedTriple_iff_realization.mp hReset.2).2.2.1
-      fun a ha => Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+    hperm.of_modifies_Ico hfr (framedTriple_iff_realization.mp hReset.2).2.2.1 le_rfl
   have hs1_post := (framedTriple_iff_realization.mp hReset.2).2.2.2
   let popPot : ℕ × ℕ → Memory.State → ℕ := fun st t =>
     3 * (p.n - st.1) + 9 * ∑ u ∈ Finset.univ.filter (fun u : Fin inst.game.n =>
@@ -4298,10 +4215,8 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         refine (framedTriple_and_modifies hft).mono le_rfl
           fun st' t' ⟨hmod', hst1', hq', hq_same, hrk_same⟩ => ?_
         have hb' := ssgBaseSafe_of_modifies hb hmod'
-        have hi' := hi.of_modifies (by have := hb.2.2.2.2; ssg_omega) hmod' fun a ha => by
-          have := (Set.mem_Ico.mp ha).1; ssg_omega
-        have hr' := hr.of_modifies (by have := hb.2.2.2.2; ssg_omega) hmod' fun a ha =>
-          Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+        have hi' := hi.of_modifies_Ico hb.2.2.2.2 hmod' (by ssg_omega)
+        have hr' := hr.of_modifies_Ico hb.2.2.2.2 hmod' (by ssg_omega)
         have hkeep' : ∀ u : Fin inst.game.n, 0 < t_in.mem (rankBase p + u.val) →
             t'.mem (rankBase p + u.val) = t_in.mem (rankBase p + u.val) := fun u hpos => by
           have hprev := hkeep u hpos
@@ -4428,14 +4343,10 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
     (fun tLvl ht st t ⟨hst1, hq_eq, hbody⟩ hmod => by
       have ht_base := ssgBaseSafe_of_modifies hs1_base hmod
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
-      have ht_in := hs1_in.of_modifies (by ssg_omega) hmod fun a ha => by
-        have := (Set.mem_Ico.mp ha).1; ssg_omega
-      have ht_rand := hs1_rand.of_modifies (by ssg_omega) hmod fun a ha =>
-        Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
-      have ht_rev := hs1_rev.of_modifies (by ssg_omega) hmod fun a ha =>
-        Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
-      have ht_perm := hs1_perm.of_modifies (by ssg_omega) hmod fun a ha =>
-        Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+      have ht_in := hs1_in.of_modifies_Ico hfr1 hmod (by ssg_omega)
+      have ht_rand := hs1_rand.of_modifies_Ico hfr1 hmod (by ssg_omega)
+      have ht_rev := hs1_rev.of_modifies_Ico hfr1 hmod (by ssg_omega)
+      have ht_perm := hs1_perm.of_modifies_Ico hfr1 hmod le_rfl
       rcases st with ⟨t0, qh, qt⟩
       dsimp only at hst1 hq_eq hbody
       subst t0; subst hq_eq
@@ -4478,8 +4389,7 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
             subst hres
             have ht'_base := ssgBaseSafe_of_modifies ht_base hmod'
             have hfr_t' : memEnd p ≤ t'.frontier := ht'_base.2.2.2.2
-            have ht'_in := ht_in.of_modifies (by ssg_omega) hmod' fun a ha => by
-              have := (Set.mem_Ico.mp ha).1; ssg_omega
+            have ht'_in := ht_in.of_modifies_Ico hfr_t hmod' (by ssg_omega)
             have hlen_le : (prefS1 k).length ≤ p.n :=
               le_trans (hps1_len k (Nat.le_of_lt hk)) (Nat.le_of_lt hk)
             have hlen_lt : (prefS1 k).length < p.n :=
@@ -4487,12 +4397,18 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
             have hvt : t'.mem (vtypeAddr k) = (inst.game.vtype ⟨k, hk⟩).tag := ht'_in.vtype ⟨k, hk⟩
             refine ⟨⟨ht'_base, hk, hlen_le⟩, ?_⟩
             unfold seedSink1Step
-            ssg_ft
-            · have hs1 : inst.game.vtype ⟨k, hk⟩ = .sink1 :=
-                (vtype_tag_eq_iff _).2.1.mp (by rwa [← hvt])
+            refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t') ?_
+            by_cases h1 : t'.mem (vtypeAddr k) = 1
+            · rw [ite_eq_left h1]
+              refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t')
+                (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+              refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t')
+                (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+              have hs1 : inst.game.vtype ⟨k, hk⟩ = .sink1 :=
+                (vtype_tag_eq_iff _).2.1.mp (hvt.symm.trans h1)
               have hbeq : (inst.game.vtype ⟨k, hk⟩ == .sink1) = true := by simp [hs1]
               have hs := hps1_succ k hk; rw [ite_eq_left hbeq] at hs
-              refine ⟨by rw [hs, List.length_append]; simp,
+              refine Memory.FramedTriple.pure ⟨by rw [hs, List.length_append]; simp,
                 fun j hj => ?_, fun u => ?_, fun u => ?_⟩
               · dsimp only
                 by_cases hlast : j = (prefS1 k).length
@@ -4516,11 +4432,12 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
                 rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
                   Function.update_of_ne (by have := u.isLt; ssg_omega)]
                 exact hdg_s u
-            · have hns1 : inst.game.vtype ⟨k, hk⟩ ≠ .sink1 := fun h =>
-                ‹t'.mem (vtypeAddr k) ≠ 1› (hvt.trans ((vtype_tag_eq_iff _).2.1.mpr h))
+            · rw [ite_eq_right h1]
+              have hns1 : inst.game.vtype ⟨k, hk⟩ ≠ .sink1 := fun h =>
+                h1 (hvt.trans ((vtype_tag_eq_iff _).2.1.mpr h))
               have hbeq : ¬((inst.game.vtype ⟨k, hk⟩ == .sink1) = true) := by simp [hns1]
               have hs := hps1_succ k hk; rw [ite_eq_right hbeq] at hs
-              refine ⟨by rw [hs], fun j hj => ?_, fun u => ?_, hdg_s⟩
+              refine Memory.FramedTriple.pure ⟨by rw [hs], fun j hj => ?_, fun u => ?_, hdg_s⟩
               · have hj' : j < (prefS1 k).length := by rwa [hs] at hj
                 rw [hq_s j hj']; congr 1; simp [hs]
               · rw [hrk_s u]
@@ -4579,18 +4496,14 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
                 rw [hdg_s u]
                 exact List.length_pos_iff.mpr (inst.game.adj_ne_nil u),
               fun i hi u hqi hmax => by
-                have hmem : (prefS1 p.n)[i]'(by omega) ∈ prefS1 p.n := List.getElem_mem _
-                have hs1 := (hmem_ps1 _).mp hmem
                 have hu_eq : u = (prefS1 p.n)[i]'(by omega) :=
                   Fin.ext (by rw [← hqi, hq_s i (by omega)])
-                rw [hu_eq, hs1] at hmax
+                rw [hu_eq, (hmem_ps1 _).mp (List.getElem_mem _)] at hmax
                 exact absurd hmax (by decide),
               fun i hi u hqi hmin => by
-                have hmem : (prefS1 p.n)[i]'(by omega) ∈ prefS1 p.n := List.getElem_mem _
-                have hs1 := (hmem_ps1 _).mp hmem
                 have hu_eq : u = (prefS1 p.n)[i]'(by omega) :=
                   Fin.ext (by rw [← hqi, hq_s i (by omega)])
-                rw [hu_eq, hs1] at hmin
+                rw [hu_eq, (hmem_ps1 _).mp (List.getElem_mem _)] at hmin
                 exact absurd hmin (by decide),
               fun _ hi => by omega⟩,
               fun u hs1 => by rw [hrk_s u, ite_eq_left ⟨u.isLt, hs1⟩]; omega⟩)
@@ -4599,19 +4512,14 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         have hsd_mod := (framedTriple_iff_realization.mp hSeed.2).2.2.1
         have hsd_post := (framedTriple_iff_realization.mp hSeed.2).2.2.2
         have hsd_base := ssgBaseSafe_of_modifies ht_base hsd_mod
-        have hsd_in := ht_in.of_modifies (by ssg_omega) hsd_mod fun a ha => by
-          have := (Set.mem_Ico.mp ha).1; ssg_omega
-        have hsd_rev := ht_rev.of_modifies (by ssg_omega) hsd_mod fun a ha =>
-          Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+        have hsd_in := ht_in.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
+        have hsd_rev := ht_rev.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
         have hDr := hdrain 0 (Nat.zero_le _) 0 r_sd.2 s_sd hsd_base hsd_in hsd_rev hsd_post.1
         refine ⟨⟨ht_base, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by
           dsimp only; rw [ite_eq_left rfl]; exact ⟨hSeed.1, hDr.1⟩⟩, ?_⟩
         unfold attrLevelStep
-        have hr0 : Memory.FramedTriple w t (Memory.read 0) 1
-            (Set.Ico (rankBase p) (reachBase p)) fun _ t' => t' = t := by
-          ssg_ft
-        refine (Memory.FramedTriple.call (c₂ := 3 * p.n + (3 * p.n + 9 * p.m)) hr0 Set.Subset.rfl
-          fun _ t' ht' _ => ?_).mono (by omega) fun _ _ h => h
+        refine (Memory.FramedTriple.call (c₂ := 3 * p.n + (3 * p.n + 9 * p.m))
+          (ssg_read0_ft hfr_t) Set.Subset.rfl fun _ t' ht' _ => ?_).mono (by omega) fun _ _ h => h
         subst t'
         rw [ite_eq_left rfl]
         refine Memory.FramedTriple.seq (k := fun seeded => do
@@ -4669,10 +4577,8 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
           have h2 : x ≠ rankBase p + aVert.val := fun h =>
             hnot (h ▸ Set.mem_Ico.mpr ⟨by ssg_omega, by have := aVert.isLt; ssg_omega⟩)
           rw [Function.update_of_ne h1, Function.update_of_ne h2]
-        have hsd_in := ht_in.of_modifies (by ssg_omega) hsd_mod fun a ha => by
-          have := (Set.mem_Ico.mp ha).1; ssg_omega
-        have hsd_rev := ht_rev.of_modifies (by ssg_omega) hsd_mod fun a ha =>
-          Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+        have hsd_in := ht_in.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
+        have hsd_rev := ht_rev.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
         have hsd_inv : AttrQueueInv inst π tLvl qh (qh + 1) s_sd := by
           have ha_avg : inst.game.vtype aVert = .avg := inst.game.vtype_randomVertex (π kIdx)
           have hq_cur : AttrQueueInv inst π tLvl qh qh t :=
@@ -4694,24 +4600,24 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
           exact hq_cur.enqueue (by omega) hqh_lt_n ha_rk0 ha_rk_val
             (fun i hi => by
               dsimp only [s_sd, writeMem]
-              rw [Function.update_of_ne (by ssg_omega),
-                Function.update_of_ne (by have := aVert.isLt; ssg_omega)])
+              rw [Function.update_of_ne (fun h => Nat.ne_of_lt hi (Nat.add_left_cancel h)),
+                Function.update_of_ne (Ne.symm (rank_ne_queue aVert.isLt))])
             (by dsimp only [s_sd, writeMem]; rw [Function.update_self])
             (fun u => by
               dsimp only [s_sd, writeMem]
-              rw [Function.update_of_ne (by have := u.isLt; ssg_omega)]
+              rw [Function.update_of_ne (rank_ne_queue u.isLt)]
               by_cases hua : u = aVert
               · subst hua; rw [Function.update_self, ite_eq_left rfl]
-              · rw [Function.update_of_ne (by intro h; exact hua (Fin.ext (by ssg_omega))),
+              · rw [Function.update_of_ne (fun h => hua (Fin.ext (Nat.add_left_cancel h))),
                   ite_eq_right hua])
             (fun u _ => by
               dsimp only [s_sd, writeMem]
-              rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
-                Function.update_of_ne (by have := aVert.isLt; ssg_omega)])
+              rw [Function.update_of_ne (strat_ne_queue u.isLt),
+                Function.update_of_ne (Ne.symm (rank_ne_strat aVert.isLt))])
             (fun u _ => by
               dsimp only [s_sd, writeMem]
-              rw [Function.update_of_ne (by have := u.isLt; ssg_omega),
-                Function.update_of_ne (by have := aVert.isLt; ssg_omega)])
+              rw [Function.update_of_ne (deg_ne_queue u.isLt),
+                Function.update_of_ne (Ne.symm (rank_ne_deg aVert.isLt))])
             (fun h => by rw [ha_avg] at h; cases h)
             (fun h => by rw [ha_avg] at h; cases h)
         have hDr := hdrain tLvl (by omega) qh (qh + 1) s_sd hsd_base hsd_in hsd_rev hsd_inv
@@ -4719,37 +4625,26 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
           dsimp only; rw [ite_eq_right ht0, hpi_eq, ha_eq]
           exact ⟨(π kIdx).isLt, aVert.isLt, hqh_lt_n, hDr.1⟩⟩, ?_⟩
         unfold attrLevelStep
-        have hr0 : Memory.FramedTriple w t (Memory.read 0) 1
-            (Set.Ico (rankBase p) (reachBase p)) fun _ t' => t' = t := by
-          ssg_ft
         refine (Memory.FramedTriple.call (c₂ := 1 + (1 + (1 + (1 + (3 * p.n + 9 * p.m)))))
-          hr0 Set.Subset.rfl fun _ t' ht' _ => ?_).mono (by omega) fun _ _ h => h
+          (ssg_read0_ft hfr_t) Set.Subset.rfl fun _ t' ht' _ => ?_).mono (by omega) fun _ _ h => h
         subst t'
         rw [ite_eq_right ht0]
-        have hr_pi : Memory.FramedTriple w t (Memory.read (permBase p + (p.r - tLvl))) 1
-            (Set.Ico (rankBase p) (reachBase p)) fun v t' => v = piVal ∧ t' = t := by
-          ssg_ft
-        refine Memory.FramedTriple.call hr_pi Set.Subset.rfl fun piv t' ⟨hpiv, ht'⟩ _ => ?_
+        refine Memory.FramedTriple.call (ssg_read_ft hfr_t (by ssg_omega) hpi_eq) Set.Subset.rfl
+          fun piv t' ⟨hpiv, ht'⟩ _ => ?_
         subst piv; subst t'
-        have hr_a : Memory.FramedTriple w t (Memory.read (randBase p + piVal)) 1
-            (Set.Ico (rankBase p) (reachBase p)) fun v t' => v = aVert.val ∧ t' = t := by
-          have hpi_lt := (π kIdx).isLt
-          ssg_ft
-        refine Memory.FramedTriple.call hr_a Set.Subset.rfl fun av t' ⟨hav, ht'⟩ _ => ?_
+        refine Memory.FramedTriple.call
+          (ssg_read_ft hfr_t (by have := (π kIdx).isLt; ssg_omega) ha_eq) Set.Subset.rfl
+          fun av t' ⟨hav, ht'⟩ _ => ?_
         subst av; subst t'
-        have hwr_rk : Memory.FramedTriple w t (Memory.write (rankBase p + aVert.val) lvl) 1
-            (Set.Ico (rankBase p) (reachBase p)) fun _ t' =>
-              t' = writeMem t (rankBase p + aVert.val) lvl := by
-          have ha_lt := aVert.isLt
-          ssg_ft
-        refine Memory.FramedTriple.call hwr_rk Set.Subset.rfl fun _ t' ht' _ => ?_
+        refine Memory.FramedTriple.call
+          (ssg_write_ft hw hfr_t (by have := aVert.isLt; ssg_omega) (by ssg_omega)
+            (Set.mem_Ico.mpr ⟨by ssg_omega, by have := aVert.isLt; ssg_omega⟩))
+          Set.Subset.rfl fun _ t' ht' _ => ?_
         subst t'
-        have hwr_q : Memory.FramedTriple w (writeMem t (rankBase p + aVert.val) lvl)
-            (Memory.write (queueBase p + qh) aVert.val) 1
-            (Set.Ico (rankBase p) (reachBase p)) fun _ t' => t' = s_sd := by
-          have ha_lt := aVert.isLt
-          ssg_ft
-        refine Memory.FramedTriple.call hwr_q Set.Subset.rfl fun _ t' ht' _ => ?_
+        refine Memory.FramedTriple.call
+          (ssg_write_ft hw hfr_t (by ssg_omega) (by have := aVert.isLt; ssg_omega)
+            (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩))
+          Set.Subset.rfl fun _ t' ht' _ => ?_
         subst t'
         refine (Memory.FramedTriple.call (c₂ := 0) hDr.2 Set.Subset.rfl
           fun drained t'' ⟨hd_eq, hq_fin, hkeep_dr⟩ _ => ?_).mono (by omega) fun _ _ h => h

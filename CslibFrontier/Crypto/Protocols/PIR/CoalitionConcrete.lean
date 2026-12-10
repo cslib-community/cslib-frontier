@@ -150,7 +150,7 @@ theorem isTPrivate_of_indistinguishableWithin {Resource : Type*}
       Game.IndistinguishableWithin (coalitionPrivacyGame P T i) (coalitionPrivacyGame P T i')
         (Within T) δ) :
     P.IsTPrivate t := by
-  rw [Scheme.isTPrivate_iff]
+  rw [IndexedScheme.isTPrivate_iff]
   intro T hT i i'
   have hclose := closeTo_coalitionQuery_of_indistinguishableWithin (hadm T) (hsec T hT i i')
   rw [hδ, ENNReal.coe_zero] at hclose
@@ -215,7 +215,7 @@ private theorem twoServer_full_support_xor {ι : Type} [Fintype ι] [DecidableEq
     (qs : ↥(Finset.univ : Finset Bool) → (ι → Bool))
     (hqs : qs ∈ (ProbComp.eval ((twoServer ι).coalitionQuery Finset.univ i)).support) :
     xor (qs ⟨false, Finset.mem_univ _⟩ i₀) (qs ⟨true, Finset.mem_univ _⟩ i₀) = b := by
-  rw [Scheme.eval_coalitionQuery] at hqs
+  rw [IndexedScheme.eval_coalitionQuery] at hqs
   obtain ⟨⟨r, q⟩, hrq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hqs
   have h0 := congrFun (query_add_query_twoServer hrq) i₀
   rw [Pi.add_apply, hb] at h0
@@ -367,11 +367,12 @@ theorem not_indistinguishableWithin_coalition_of_communication_lt
       ProbComp.eval (P.coalitionQuery T i) =
         (ProbComp.eval (P.coalitionQuery Finset.univ i)).map
           (fun qs (s : T) => qs ⟨s.val, Finset.mem_univ s.val⟩) := by
-    rw [Scheme.eval_coalitionQuery, Scheme.eval_coalitionQuery, PMF.map_comp]
+    rw [IndexedScheme.eval_coalitionQuery, IndexedScheme.eval_coalitionQuery, PMF.map_comp]
     rfl
-  have hpriv : P.IsTPrivate (Fintype.card S) := (Scheme.isTPrivate_iff _ _).2 fun T _ i i' => by
+  have hpriv : P.IsTPrivate (Fintype.card S) :=
+    (IndexedScheme.isTPrivate_iff _ _).2 fun T _ i i' => by
     rw [hT_eq T i, hT_eq T i', huniv i i']
-  exact absurd (Scheme.card_le_communication_of_card_le hcorrect hpriv le_rfl) hcomm.not_ge
+  exact absurd (IndexedScheme.card_le_communication_of_card_le hcorrect hpriv le_rfl) hcomm.not_ge
 
 end ConcreteSchemesAndLowerBounds
 

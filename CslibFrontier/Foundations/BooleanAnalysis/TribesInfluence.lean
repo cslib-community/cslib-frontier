@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -223,9 +224,7 @@ private theorem log_div_le_influence_tribes_of (hw : 1 ≤ w) (hs₁ : 2 ^ (w - 
   have hNpos : (0 : ℝ) < ((s * w : ℕ) : ℝ) := by rw [Nat.cast_mul]; positivity
   -- `log n ≤ 2 w - 1`
   have hlog : Real.log ((s * w : ℕ) : ℝ) ≤ 2 * w - 1 := by
-    rw [Nat.cast_mul, Real.log_mul hspos.ne' (by positivity)]
-    have h1 : Real.log s ≤ w * Real.log 2 := Real.log_pow 2 w ▸ Real.log_le_log hspos hs₂'.le
-    nlinarith [Real.log_le_sub_one_of_pos (show (0 : ℝ) < w by positivity), Real.log_two_lt_one]
+    real_log [hs₂', Real.log_le_sub_one_of_pos (by positivity : (0 : ℝ) < w), Real.log_two_lt_one]
   -- `w ≤ 2 ^ (-(w - 1)) n`
   have hyN : (w : ℝ) ≤ (2⁻¹ : ℝ) ^ (w - 1) * ((s * w : ℕ) : ℝ) := by
     rw [Nat.cast_mul, inv_pow, ← div_eq_inv_mul, le_div_iff₀ (by positivity)]

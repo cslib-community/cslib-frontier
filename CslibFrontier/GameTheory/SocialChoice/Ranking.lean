@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
+public import Mathlib.Logic.Equiv.Basic
 import CslibFrontier.Foundations.Relation.TopologicalOrder
+import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Order.WellFounded
 
 /-!
@@ -38,6 +40,11 @@ to Mathlib's unbundled order API.
   `Ranking.top` is the top alternative of a ranking of a finite nonempty type.
 * `Ranking.restrict`, `Ranking.extend`: restrict a ranking to a set of alternatives, and extend a
   ranking of a set to all alternatives by ranking the set above its complement.
+* `Ranking.relabel`, `Ranking.ofPerm`: transport a ranking along an equivalence, and build a
+  computable strict ranking on `Fin n` from a permutation.
+* `Ranking.Adjacent`, `Ranking.aboveSet`, `Ranking.rankNat`, `Ranking.rankEquiv`: immediate
+  adjacency, upper strict contour set, 0-based rank, and order-preserving bijection
+  `Fin (Fintype.card A) ≃ A` on finite types.
 * `WeakRanking`: a complete preorder, with strict part `WeakRanking.Prefers`, score constructor
   `WeakRanking.ofPreorder`, and set-prioritizing `WeakRanking.toTopSet`.
   `Ranking.toWeakRanking` views a ranking as a weak ranking with no ties.
@@ -298,6 +305,198 @@ theorem prefers_iff_swap {s t : Ranking A} {a b : A} (h : s.Prefers a b ↔ t.Pr
   by_cases hab : a = b
   · subst hab; exact h
   · rw [← s.not_prefers_iff hab, ← t.not_prefers_iff hab, h]
+
+/-- Transport a strict ranking along an equivalence of alternatives. -/
+def relabel {B : Type*} (e : A ≃ B) : Ranking B where
+  Prefers x y := r.Prefers (e.symm x) (e.symm y)
+  irrefl _ := r.irrefl _
+  trans _ _ _ := r.trans _ _ _
+  total _ _ hxy := r.total _ _ fun h => hxy (e.symm.injective h)
+
+@[simp] theorem relabel_prefers {B : Type*} (e : A ≃ B) {x y : B} :
+    (r.relabel e).Prefers x y ↔ r.Prefers (e.symm x) (e.symm y) := Iff.rfl
+
+/-- Two alternatives `a, b` are **adjacent** in `r` with `a` immediately above `b`. -/
+@[expose] def Adjacent (a b : A) : Prop :=
+  r.Prefers a b ∧ ∀ c, r.Prefers a c → ¬ r.Prefers c b
+
+theorem Adjacent.unique_right {r : Ranking A} {a b c : A}
+    (hab : r.Adjacent a b) (hac : r.Adjacent a c) : b = c := by
+  by_contra hbc
+  rcases r.total b c hbc with h | h
+  · exact hac.2 b hab.1 h
+  · exact hab.2 c hac.1 h
+
+theorem adjacent_relabel_swap_prefers [DecidableEq A] {r : Ranking A} {a b : A}
+    (hadj : r.Adjacent a b) {x y : A} :
+    (r.relabel (Equiv.swap a b)).Prefers x y ↔
+      if x = a ∧ y = b then False
+      else if x = b ∧ y = a then True
+      else r.Prefers x y := by
+  have hab : a ≠ b := r.ne_of_prefers hadj.1
+  have hstep : ∀ z, z ≠ a → z ≠ b → (r.Prefers z a ↔ r.Prefers z b) := fun z hza hzb =>
+    ⟨fun hza' => r.trans z a b hza' hadj.1, fun hzb' =>
+      r.prefers_of_not_prefers hza.symm fun haz => hadj.2 z haz hzb'⟩
+  have hstep' : ∀ z, z ≠ a → z ≠ b → (r.Prefers a z ↔ r.Prefers b z) := fun z hza hzb => by
+    rw [← r.not_prefers_iff hza, ← r.not_prefers_iff hzb, hstep z hza hzb]
+  rw [relabel_prefers, Equiv.symm_swap, Equiv.swap_apply_def, Equiv.swap_apply_def]
+  rcases eq_or_ne x a with rfl | hxa
+  · rcases eq_or_ne y x with rfl | hya
+    · simp [hab, r.irrefl]
+    · rcases eq_or_ne y b with rfl | hyb
+      · simp [hya, r.asymm hadj.1]
+      · simpa [hab, hya, hyb] using (hstep' y hya hyb).symm
+  · rcases eq_or_ne x b with rfl | hxb
+    · rcases eq_or_ne y a with rfl | hya
+      · simp [hab.symm, hadj.1]
+      · rcases eq_or_ne y x with rfl | hyb
+        · simp [hxa, r.irrefl]
+        · simpa [hxa, hya, hyb] using hstep' y hya hyb
+    · rcases eq_or_ne y a with rfl | hya
+      · simpa [hxa, hxb] using (hstep x hxa hxb).symm
+      · rcases eq_or_ne y b with rfl | hyb
+        · simpa [hxa, hxb, hya] using hstep x hxa hxb
+        · simp [hxa, hxb, hya, hyb]
+
+/-- The strict ranking on `Fin n` induced by a permutation `π : Equiv.Perm (Fin n)`, listing
+alternatives from most preferred (`π 0`) to least preferred (`π (n - 1)`), so `a` is preferred
+to `b` when `π.symm a < π.symm b`. -/
+def ofPerm {n : ℕ} (π : Equiv.Perm (Fin n)) : Ranking (Fin n) where
+  Prefers a b := π.symm a < π.symm b
+  irrefl _ := lt_irrefl _
+  trans _ _ _ := lt_trans
+  total _ _ hab := lt_or_gt_of_ne (π.symm.injective.ne hab)
+
+@[simp] theorem ofPerm_prefers {n : ℕ} (π : Equiv.Perm (Fin n)) {a b : Fin n} :
+    (ofPerm π).Prefers a b ↔ π.symm a < π.symm b := Iff.rfl
+
+theorem ofPerm_relabel {n : ℕ} (π σ : Equiv.Perm (Fin n)) :
+    (ofPerm π).relabel σ = ofPerm (π.trans σ) := by
+  ext a b
+  simp [ofPerm_prefers, relabel_prefers]
+
+theorem ofPerm_adjacent {n : ℕ} (π : Equiv.Perm (Fin n)) (k : Fin n) (hk : k.val + 1 < n) :
+    (ofPerm π).Adjacent (π k) (π ⟨k.val + 1, hk⟩) := by
+  refine ⟨by simp [Fin.lt_def], fun c h1 h2 => ?_⟩
+  simp only [ofPerm_prefers, Equiv.symm_apply_apply, Fin.lt_def] at h1 h2
+  omega
+
+section FiniteRank
+
+variable [Fintype A]
+
+/-- The finite set of alternatives strictly ranked above `a` in `r`. -/
+noncomputable def aboveSet (a : A) : Finset A :=
+  letI := Classical.decPred fun x => r.Prefers x a
+  Finset.univ.filter fun x => r.Prefers x a
+
+theorem mem_aboveSet {a x : A} : x ∈ r.aboveSet a ↔ r.Prefers x a := by
+  classical
+  unfold aboveSet
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+
+theorem notMem_aboveSet_self (a : A) : a ∉ r.aboveSet a :=
+  fun h => r.irrefl a (r.mem_aboveSet.1 h)
+
+theorem notMem_aboveSet_of_prefers {r : Ranking A} {a b : A} (h : r.Prefers a b) :
+    b ∉ r.aboveSet a :=
+  fun hb => r.asymm h (r.mem_aboveSet.1 hb)
+
+theorem aboveSet_of_adjacent {r : Ranking A} {a b : A} [DecidableEq A]
+    (hadj : r.Adjacent a b) : r.aboveSet b = insert a (r.aboveSet a) := by
+  ext x
+  simp only [mem_aboveSet, Finset.mem_insert]
+  rcases eq_or_ne x a with rfl | hxa
+  · exact iff_of_true hadj.1 (Or.inl rfl)
+  · exact ⟨fun hxb => Or.inr (r.prefers_of_not_prefers hxa.symm fun hax => hadj.2 x hax hxb),
+      fun h => h.elim (absurd · hxa) fun hxa' => r.trans x a b hxa' hadj.1⟩
+
+/-- The 0-based position (rank) of `a` in `r`: the number of alternatives strictly above `a`. -/
+noncomputable def rankNat (a : A) : ℕ :=
+  (r.aboveSet a).card
+
+theorem rankNat_lt_card (a : A) : r.rankNat a < Fintype.card A := by
+  unfold rankNat
+  have hsub : r.aboveSet a ⊂ Finset.univ := by
+    rw [Finset.ssubset_iff_subset_ne]
+    refine ⟨Finset.subset_univ _, fun h => ?_⟩
+    have ha : a ∈ r.aboveSet a := h.symm ▸ Finset.mem_univ a
+    exact r.irrefl a (r.mem_aboveSet.1 ha)
+  have hlt := Finset.card_lt_card hsub
+  rwa [Finset.card_univ] at hlt
+
+private theorem rankNat_lt_of_prefers {a b : A} (h : r.Prefers a b) :
+    r.rankNat a < r.rankNat b := by
+  unfold rankNat
+  have hsub : r.aboveSet a ⊂ r.aboveSet b := by
+    rw [Finset.ssubset_iff_of_subset]
+    · exact ⟨a, r.mem_aboveSet.2 h, fun ha => r.irrefl a (r.mem_aboveSet.1 ha)⟩
+    · intro x hx
+      exact r.mem_aboveSet.2 (r.trans x a b (r.mem_aboveSet.1 hx) h)
+  exact Finset.card_lt_card hsub
+
+theorem rankNat_lt_iff {a b : A} : r.rankNat a < r.rankNat b ↔ r.Prefers a b := by
+  refine ⟨fun h => ?_, r.rankNat_lt_of_prefers⟩
+  have hab : a ≠ b := fun he => (he ▸ h).false
+  exact (r.total a b hab).resolve_right fun hba => (r.rankNat_lt_of_prefers hba).asymm h
+
+theorem rankNat_injective : Function.Injective r.rankNat := by
+  intro a b h
+  by_contra hab
+  rcases r.total a b hab with h' | h'
+  · exact (r.rankNat_lt_of_prefers h').ne h
+  · exact (r.rankNat_lt_of_prefers h').ne h.symm
+
+/-- The unique order-preserving bijection `Fin (Fintype.card A) ≃ A` listing alternatives from top
+(`0`) to bottom (`card A - 1`). -/
+noncomputable def rankEquiv : Fin (Fintype.card A) ≃ A :=
+  let f : A → Fin (Fintype.card A) := fun a => ⟨r.rankNat a, r.rankNat_lt_card a⟩
+  have hf : Function.Injective f := fun _ _ h => r.rankNat_injective (congrArg Fin.val h)
+  (Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).2
+    ⟨hf, (Fintype.card_fin _).symm⟩)).symm
+
+theorem rankEquiv_symm_val (a : A) : (r.rankEquiv.symm a).val = r.rankNat a := by
+  simp [rankEquiv]
+
+theorem rankEquiv_prefers_iff {j k : Fin (Fintype.card A)} :
+    r.Prefers (r.rankEquiv j) (r.rankEquiv k) ↔ j < k := by
+  rw [← r.rankNat_lt_iff, ← r.rankEquiv_symm_val, ← r.rankEquiv_symm_val,
+    Equiv.symm_apply_apply, Equiv.symm_apply_apply, Fin.lt_def]
+
+theorem adjacent_iff_rankNat {a b : A} :
+    r.Adjacent a b ↔ r.rankNat b = r.rankNat a + 1 := by
+  constructor
+  · rintro ⟨hab, hno⟩
+    have hlt : r.rankNat a < r.rankNat b := r.rankNat_lt_of_prefers hab
+    by_contra hne
+    have hmid : r.rankNat a + 1 < r.rankNat b := by omega
+    have hbd : r.rankNat a + 1 < Fintype.card A := hmid.trans (r.rankNat_lt_card b)
+    let c := r.rankEquiv ⟨r.rankNat a + 1, hbd⟩
+    have hc : r.rankNat c = r.rankNat a + 1 := by
+      rw [← r.rankEquiv_symm_val]; simp [c]
+    exact hno c (r.rankNat_lt_iff.1 (by omega)) (r.rankNat_lt_iff.1 (by omega))
+  · intro h
+    refine ⟨r.rankNat_lt_iff.1 (by omega), fun c hac hcb => ?_⟩
+    have h1 := r.rankNat_lt_of_prefers hac
+    have h2 := r.rankNat_lt_of_prefers hcb
+    omega
+
+end FiniteRank
+
+theorem isTop_or_exists_adjacent [Finite A] (c : A) :
+    r.IsTop c ∨ ∃ p : A, r.Adjacent p c := by
+  have := Fintype.ofFinite A
+  cases h : r.rankNat c with
+  | zero =>
+    left
+    have hempty : r.aboveSet c = ∅ := Finset.card_eq_zero.1 h
+    exact fun x hxc => r.prefers_of_not_prefers hxc fun hxc' => by
+      simpa [hempty] using r.mem_aboveSet.2 hxc'
+  | succ k =>
+    right
+    have hk : k < Fintype.card A := by have := r.rankNat_lt_card c; omega
+    refine ⟨r.rankEquiv ⟨k, hk⟩, r.adjacent_iff_rankNat.2 ?_⟩
+    rw [h, ← r.rankEquiv_symm_val, Equiv.symm_apply_apply]
 
 end Ranking
 

@@ -34,6 +34,7 @@ open Cslib.Probability Cslib.WordRAM
 open Cslib.WordRAM.ExactLog
 open Cslib.DataStructure Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.WordRAM Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open scoped ENNReal
 
 /-- Concrete top-level table `T₁ : DoubleTabTopSeed 2 2 2` for symbolic execution test. -/
@@ -84,8 +85,9 @@ theorem obliviousSequenceImpl_nonvacuous :
       (hfit_keys : ∀ u : Fin 16, Fits 64 u.val),
       let H := impl (M := 3) hfit_space hfit_pow_b hfit_pow_M hfit_keys
       let O := obliviousSequenceImpl (k := 2) hU hfit_space hfit_pow_b hfit_pow_M hfit_keys
-      ∃ (ν₀ : PMF (LatentState O.Latent 17))
-        (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 3)) 17)) (T_ops : ℝ≥0∞),
+      ∃ (ν₀ : PMF (LatentState O.Latent (Data 17)))
+        (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 3)) (Data 17)))
+        (T_ops : ℝ≥0∞),
         ExecCodeDist 64 H.subroutineCode.initFresh x₀ (ν₀.map LatentState.data) O.initTime ∧
         O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
         (∀ t ∈ ν_final.support, t.data.Bounded 64) ∧
@@ -136,8 +138,9 @@ theorem provableObliviousSequenceImpl_nonvacuous :
       let O := provableObliviousSequenceImpl 2 3 8 16 4 hU hw hfit_space hfit_n hfit_U
       H.evalSteps ≤ provableEvalBound 2 3 ∧
       H.space ≤ provableSpaceFactor 2 3 * (8 + 1) ∧
-      ∃ (ν₀ : PMF (LatentState O.Latent 23))
-        (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 4)) 23)) (T_ops : ℝ≥0∞),
+      ∃ (ν₀ : PMF (LatentState O.Latent (Data 23)))
+        (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 4)) (Data 23)))
+        (T_ops : ℝ≥0∞),
         ExecCodeDist 64 H.subroutineCode.initFresh x₀ (ν₀.map LatentState.data) O.initTime ∧
         O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
         (∀ t ∈ ν_final.support, t.data.Bounded 64) ∧

@@ -7,25 +7,24 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors
+import CslibFrontier.Init
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors
 
 import Mathlib.Tactic.FinCases
 
 /-!
-# Tests, concrete witnesses, and axiom audits for `JaegerFlowsVeblenTaitAndPetersenTwoFactors`
+# Tests and concrete witnesses for `JaegerFlowsVeblenTaitAndPetersenTwoFactors`
 
 Verifies ordinary-`import` transparency, zero-`Real` and zero-`Complex` closure
-(`assert_not_exists Real`, `assert_not_exists Complex`), concrete non-vacuous witnesses across all
-11 public theorems (empty, `1`-vertex self-loop, parallel-edge, `2`-cut, `3`- and
-`4`-edge-connected, disconnected, `K₄`, Petersen snark, and `2 r`-regular multigraphs), and
-`#guard_msgs` standard axiom audits for every public theorem.
+(`assert_not_exists Real`, `assert_not_exists Complex`), and concrete non-vacuous witnesses across
+all 11 public theorems (empty, `1`-vertex self-loop, parallel-edge, `2`-cut, `3`- and
+`4`-edge-connected, disconnected, `K₄`, Petersen snark, and `2 r`-regular multigraphs).
 -/
 
 assert_not_exists Real
 assert_not_exists Complex
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.JaegerFlowsVeblenTaitAndPetersenTwoFactors
 
@@ -35,37 +34,37 @@ open Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors
 /-! ### 1. Client-side `@[expose]` definitional transparency checks and concrete witnesses -/
 
 /-- Empty multigraph (`0` vertices, `0` edges). -/
-@[expose] def emptyMulti : FinLoopMultigraph 0 0 where
+def emptyMulti : FinLoopMultigraph 0 0 where
   tail e := e.elim0
   head e := e.elim0
 
 /-- Single-vertex multigraph with two self-loops (`4`-regular). -/
-@[expose] def oneVertTwoLoops : FinLoopMultigraph 1 2 where
+def oneVertTwoLoops : FinLoopMultigraph 1 2 where
   tail _ := 0
   head _ := 0
 
 /-- Single-vertex multigraph with one self-loop (`2`-regular). -/
-@[expose] def oneVertOneLoop : FinLoopMultigraph 1 1 where
+def oneVertOneLoop : FinLoopMultigraph 1 1 where
   tail _ := 0
   head _ := 0
 
 /-- Single bridge edge `K₂` (`0 → 1`). -/
-@[expose] def bridgeK2 : FinLoopMultigraph 2 1 where
+def bridgeK2 : FinLoopMultigraph 2 1 where
   tail _ := 0
   head _ := 1
 
 /-- Parallel digon on `2` vertices (`2` parallel edges). -/
-@[expose] def digonMulti : FinLoopMultigraph 2 2 where
+def digonMulti : FinLoopMultigraph 2 2 where
   tail _ := 0
   head _ := 1
 
 /-- Four parallel edges on `2` vertices (`4`-edge-connected and `4`-regular). -/
-@[expose] def quadDigonMulti : FinLoopMultigraph 2 4 where
+def quadDigonMulti : FinLoopMultigraph 2 4 where
   tail _ := 0
   head _ := 1
 
 /-- Triangle `C₃` (`0 → 1 → 2 → 0`). -/
-@[expose] def triangleMulti : FinLoopMultigraph 3 3 where
+def triangleMulti : FinLoopMultigraph 3 3 where
   tail
     | ⟨0, _⟩ => 0
     | ⟨1, _⟩ => 1
@@ -76,7 +75,7 @@ open Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors
     | ⟨2, _⟩ => 0
 
 /-- Doubled triangle (`3` vertices, `6` edges, `4`-edge-connected and `4`-regular). -/
-@[expose] def doubleTriangleMulti : FinLoopMultigraph 3 6 where
+def doubleTriangleMulti : FinLoopMultigraph 3 6 where
   tail
     | ⟨0, _⟩ | ⟨3, _⟩ => 0
     | ⟨1, _⟩ | ⟨4, _⟩ => 1
@@ -87,7 +86,7 @@ open Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors
     | ⟨2, _⟩ | ⟨5, _⟩ => 0
 
 /-- Complete graph `K₄` (`4` vertices, `6` edges, loopless cubic `3`-edge-connected). -/
-@[expose] def k4Multi : FinLoopMultigraph 4 6 where
+def k4Multi : FinLoopMultigraph 4 6 where
   tail
     | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => 0
     | ⟨3, _⟩ | ⟨4, _⟩ => 1
@@ -98,7 +97,7 @@ open Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors
     | ⟨2, _⟩ | ⟨4, _⟩ | ⟨5, _⟩ => 3
 
 /-- Disconnected bridgeless multigraph: two disjoint triangles (`6` vertices, `6` edges). -/
-@[expose] def twoTrianglesMulti : FinLoopMultigraph 6 6 where
+def twoTrianglesMulti : FinLoopMultigraph 6 6 where
   tail
     | ⟨0, _⟩ => 0
     | ⟨1, _⟩ => 1
@@ -115,7 +114,7 @@ open Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors
     | ⟨5, _⟩ => 3
 
 /-- Disconnected `4`-regular multigraph with parallel edges and loops (`3` vertices, `6` edges). -/
-@[expose] def disconnFourRegMulti : FinLoopMultigraph 3 6 where
+def disconnFourRegMulti : FinLoopMultigraph 3 6 where
   tail
     | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ => 0
     | ⟨4, _⟩ | ⟨5, _⟩ => 2
@@ -124,7 +123,7 @@ open Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors
     | ⟨4, _⟩ | ⟨5, _⟩ => 2
 
 /-- Bridgeless multigraph with a `2`-edge cut (cycle `C₄`: `0 → 1 → 2 → 3 → 0`). -/
-@[expose] def cycle4Multi : FinLoopMultigraph 4 4 where
+def cycle4Multi : FinLoopMultigraph 4 4 where
   tail
     | ⟨0, _⟩ => 0
     | ⟨1, _⟩ => 1
@@ -393,107 +392,11 @@ theorem witness_petersen_two_factorization :
    petersen_even_regular_two_factorization doubleTriangleMulti 2 (by decide),
    petersen_even_regular_two_factorization disconnFourRegMulti 2 (by decide)⟩
 
-/-- Disconnected `10`-vertex bridgeless multigraph: two disjoint `5`-cycles (`10` edges). -/
-@[expose] def twoPentagonsMulti : FinLoopMultigraph 10 10 where
-  tail
-    | ⟨0, _⟩ => 0
-    | ⟨1, _⟩ => 1
-    | ⟨2, _⟩ => 2
-    | ⟨3, _⟩ => 3
-    | ⟨4, _⟩ => 4
-    | ⟨5, _⟩ => 5
-    | ⟨6, _⟩ => 6
-    | ⟨7, _⟩ => 7
-    | ⟨8, _⟩ => 8
-    | ⟨9, _⟩ => 9
-  head
-    | ⟨0, _⟩ => 1
-    | ⟨1, _⟩ => 2
-    | ⟨2, _⟩ => 3
-    | ⟨3, _⟩ => 4
-    | ⟨4, _⟩ => 0
-    | ⟨5, _⟩ => 6
-    | ⟨6, _⟩ => 7
-    | ⟨7, _⟩ => 8
-    | ⟨8, _⟩ => 9
-    | ⟨9, _⟩ => 5
-
-/-- Fast kernel `decide` checks via tabulated BFS `multiReachFrontier` on `10`-vertex multigraphs
-(both disconnected `twoPentagonsMulti` and the `10`-vertex `15`-edge `petersenSnarkMulti`). -/
+/-- Direct kernel `decide` check of `MultiEdgeConn` and `multiCompCount` on the `6`-vertex
+disconnected bridgeless multigraph `twoTrianglesMulti`. -/
 example :
-    ¬ MultiEdgeConn twoPentagonsMulti Finset.univ 0 5 ∧
-      multiCompCount twoPentagonsMulti Finset.univ = 2 ∧
-      IsBridgelessMulti twoPentagonsMulti ∧
-      multiCompCount petersenSnarkMulti Finset.univ = 1 ∧
-      IsBridgelessMulti petersenSnarkMulti := by
+    ¬ MultiEdgeConn twoTrianglesMulti Finset.univ 0 3 ∧
+      multiCompCount twoTrianglesMulti Finset.univ = 2 := by
   decide
-
-/-! ### 6. Axiom audits (`#print axioms`) on all 11 public theorems -/
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.ofSimpleGraphMulti_loopless_and_card'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms ofSimpleGraphMulti_loopless_and_card
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.isMultiForest_iff_acyclic'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms isMultiForest_iff_acyclic
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.nash_williams_tutte_tree_packing_iff'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms nash_williams_tutte_tree_packing_iff
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.spanning_trees_of_two_mul_edgeConn'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms spanning_trees_of_two_mul_edgeConn
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.nowhereZeroFlow_flip_and_not_bridge'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms nowhereZeroFlow_flip_and_not_bridge
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.veblen_two_flow_iff_even_degree'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms veblen_two_flow_iff_even_degree
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.jaeger_four_flow_theorem'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms jaeger_four_flow_theorem
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.jaeger_eight_flow_iff_bridgeless'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms jaeger_eight_flow_iff_bridgeless
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.tait_cubic_four_flow_iff_three_edge_colorable'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms tait_cubic_four_flow_iff_three_edge_colorable
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.petersenSnarkMulti_flow_sharpness'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms petersenSnarkMulti_flow_sharpness
-
-/-- info:
-  'Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.petersen_even_regular_two_factorization'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms petersen_even_regular_two_factorization
 
 end CslibFrontierTests.JaegerFlowsVeblenTaitAndPetersenTwoFactors

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -177,24 +178,13 @@ theorem agreement_le {ι U : Type*} [Finite ι] [Finite U] [Nonempty U] {S T : S
 `exp (-μ log 2 · n)` fraction of `q ^ n`, for `q ≥ 2`. -/
 theorem div_pow_le_exp {q R μ : ℝ} {n : ℕ} (hq : 2 ≤ q) (hR : 0 < R) (hμ : 0 ≤ μ)
     (h : Real.logb q R ≤ (1 - μ) * n) : R / q ^ n ≤ Real.exp (-(μ * Real.log 2 * n)) := by
-  have hq0 : 0 < q := by linarith
-  have hlq : Real.log 2 ≤ Real.log q := Real.log_le_log two_pos hq
-  have hlq0 : 0 < Real.log q := Real.log_pos (by linarith)
-  have hlogR : Real.log R ≤ (1 - μ) * n * Real.log q := by
-    rwa [Real.logb, div_le_iff₀ hlq0] at h
-  rw [← Real.exp_log hR, ← Real.exp_log (pow_pos hq0 n), ← Real.exp_sub, Real.exp_le_exp,
-    Real.log_pow]
-  nlinarith [mul_nonneg hμ (Nat.cast_nonneg (α := ℝ) n)]
+  real_log [Real.logb, hq, h, mul_nonneg hμ (Nat.cast_nonneg (α := ℝ) n)]
 
 /-- `log_q (K ^ 3 (v + 1) q ^ (w + 4)) = w + 4 + 3 log_q K + log_q (v + 1)`. -/
 private theorem logb_residual {q K v : ℝ} (hq : 1 < q) (hK : 0 < K) (hv : 0 ≤ v) (w : ℕ) :
     Real.logb q (K ^ 3 * (v + 1) * q ^ (w + 4)) =
       w + 4 + 3 * Real.logb q K + Real.logb q (v + 1) := by
-  have hq0 : 0 < q := by linarith
-  rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity)
-    (by positivity), Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hq]
-  push_cast
-  ring
+  real_log [Real.logb, Real.log_pos hq]
 
 /-- Raising a threshold to at least two keeps its logarithm sublinear. -/
 theorem isLittleO_logb_max_two {K : ℕ → ℕ}

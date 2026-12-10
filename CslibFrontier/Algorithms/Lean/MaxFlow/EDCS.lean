@@ -643,7 +643,9 @@ theorem truncated_hk_approx {m r : ℕ} {G : Fin m × Fin r → Bool}
     fun j hj => absurd hj (Nat.not_lt_zero j)
   simpa only [Nat.zero_add] using hkLoop_truncated_approx hadj K 0 _ hM0 hno0
 
-private theorem exists_matching_split_old {L R : Type*} [Fintype L] [Fintype R]
+/-- Given a matching `M'` of `G_curr`, there is a matching `M_old` of `G₀` satisfying
+`|M'| ≤ |M_old| + |E(G_curr) \ E(G₀)|`. -/
+theorem exists_matching_split_old {L R : Type*} [Fintype L] [Fintype R]
     [DecidableEq L] [DecidableEq R] {G₀ G_curr : L × R → Bool} {M' : Finset (L × R)}
     (hM' : IsMatching G_curr M') :
     ∃ M_old : Finset (L × R), IsMatching G₀ M_old ∧
