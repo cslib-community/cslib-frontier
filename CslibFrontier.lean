@@ -964,6 +964,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.OracleReplay
 public import CslibFrontier.Foundations.Data.ZMod.Two
 public import CslibFrontier.Crypto.Computational.CBCMAC.Concrete
+public import CslibFrontier.Crypto.Primitives.PRG.BRRY
 public import CslibFrontier.Foundations.Quantum.StabilizerNullity
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.GentleMeasurement
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded.Basic
