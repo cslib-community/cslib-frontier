@@ -31,11 +31,11 @@ import Mathlib.Tactic.Ring
 # Degree-`d` PTF integer-weight lower bounds via boundary elimination
 
 This module gives original finite quantitative lower bounds for explicit degree-`d` polynomial
-threshold functions (PTFs) on `n = 2 d k + 8 d` Boolean variables (`d ≥ 2`, `k = 2 ^ t ≥ 8`) and
-dummy-variable-padded extensions to all integers `n ≥ 24 d`, with an explicit top-degree monomial
-witness `S` (`#S = d`) chosen independently of the representing polynomial.
+threshold functions (PTFs) on `n = 2 d k + 8 d` Boolean variables (`d ≥ 1`, `k = 2 ^ t ≥ 4`) and
+dummy-variable-padded extensions to all integers `n ≥ 24 d` (`k = 2 ^ t ≥ 8`), with an explicit
+top-degree monomial witness `S` (`#S = d`) chosen independently of the representing polynomial.
 
-For every fixed `d ≥ 2` and `k = 2 ^ t ≥ 8`, every real unit-margin degree-`d` PTF
+For every fixed `d ≥ 1` and `k = 2 ^ t ≥ 4` (`t ≥ 2`), every real unit-margin degree-`d` PTF
 representation `q` (`1 ≤ signVal (f x) * q x` everywhere) satisfies
 `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d ≤ |fourierCoeff q S|`, and every `{0, 1}ⁿ`-basis
 integer representation `(a, θ)` satisfies `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|`.
@@ -56,11 +56,11 @@ bounds.
 ## Main results
 
 * `Cslib.BitString.exists_ptf_unitMargin_ge`: original finite lower bound giving an explicit
-  degree-`d` PTF and fixed target set `S` on `n = 2 * d * 2 ^ t + 8 * d` variables (`d ≥ 2`,
-  `t ≥ 3`), with real unit-margin Fourier lower bound `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d`
+  degree-`d` PTF and fixed target set `S` on `n = 2 * d * 2 ^ t + 8 * d` variables (`d ≥ 1`,
+  `t ≥ 2`), with real unit-margin Fourier lower bound `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d`
   and integer bit-basis lower bound `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2`.
 * `Cslib.BitString.exists_ptf_all_n_unitMargin_ge`: dummy-variable-padded extension to every integer
-  `n ≥ 24 * d` using `k = 2 ^ Nat.log 2 ((n - 8 * d) / (2 * d))`.
+  `n ≥ 24 * d` (`d ≥ 1`) using `k = 2 ^ Nat.log 2 ((n - 8 * d) / (2 * d)) ≥ 8`.
 
 ## References
 
@@ -184,8 +184,8 @@ private abbrev M (d t : ℕ) : ℕ := (2 ^ t) ^ d
 private theorem M_pos (d t : ℕ) : 0 < M d t :=
   pow_pos (pow_pos (by norm_num) t) d
 
-private noncomputable def eInt (d t : ℕ) : Fin (M d t) ≃ IntIdx d t :=
-  (Fintype.equivFinOfCardEq (by simp only [M, Fintype.card_fun, Fintype.card_fin])).symm
+private abbrev eInt (d t : ℕ) : Fin (M d t) ≃ IntIdx d t :=
+  finFunctionFinEquiv.symm
 
 private def zeroM (d t : ℕ) : Fin (M d t) := ⟨0, M_pos d t⟩
 
@@ -307,13 +307,11 @@ private def vVec (t : ℕ) : Matrix (Option (Fin (2 ^ t))) (Option (Fin (2 ^ t))
 /-- 1D realizable Sylvester–Hadamard row vectors `h_a = (0, (H_k)_{a, :})`. -/
 private def hVec (t : ℕ) : Matrix (Fin (2 ^ t)) (Option (Fin (2 ^ t))) ℚ
   | _, none => 0
-  | a, some j => (Matrix.sylvesterHadamard ℤ t a j : ℚ)
+  | a, some j => Matrix.sylvesterHadamard ℚ t a j
 
 private theorem hVec_pm_one (t : ℕ) (a j : Fin (2 ^ t)) :
-    hVec t a (some j) = 1 ∨ hVec t a (some j) = -1 := by
-  rcases Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℤ t a j with h | h
-  · left; simp only [hVec, h, Int.cast_one]
-  · right; simp only [hVec, h, Int.cast_neg, Int.cast_one]
+    hVec t a (some j) = 1 ∨ hVec t a (some j) = -1 :=
+  Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℚ t a j
 
 /-- Matrix of `L_{k+1}^{-1}` on `Option (Fin (2 ^ t))`. -/
 private def LInvMat (t : ℕ) : Matrix (Option (Fin (2 ^ t))) (Option (Fin (2 ^ t))) ℚ
@@ -389,7 +387,7 @@ private theorem hVec_mul_LInvMat (t : ℕ) (a : Fin (2 ^ t)) (b : Option (Fin (2
     (hVec t * LInvMat t) a b =
       match b with
       | none => 0
-      | some j => (2 : ℚ)⁻¹ * (Matrix.sylvesterHadamard ℤ t a j : ℚ) := by
+      | some j => (2 : ℚ)⁻¹ * Matrix.sylvesterHadamard ℚ t a j := by
   rw [Matrix.mul_apply, Fintype.sum_option]
   cases b with
   | none =>
@@ -448,55 +446,14 @@ private theorem kronD_LInvMat_mulVec_int {d t : ℕ} (y : Idx d t → ℚ) (a : 
   simp only [kronD_LInvMat_int_int, ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ,
     ↓reduceIte]
 
-/-! ### Tensor Sylvester–Hadamard matrix `H_M = H_k^{\otimes d}` -/
-
-/-- `M × M` tensor Sylvester–Hadamard matrix `H_M = H_{2^t}^{\otimes d}` over `ℚ`, obtained by
-reindexing `piKronecker` of `Matrix.sylvesterHadamard ℤ t` along `eInt d t`. -/
-private noncomputable def HM (d t : ℕ) : Matrix (Fin (M d t)) (Fin (M d t)) ℚ :=
-  (Cslib.Tensor.piKronecker fun _ : Fin d =>
-    (Matrix.sylvesterHadamard ℤ t).map Int.cast).submatrix (eInt d t) (eInt d t)
-
-private theorem HM_entry_pm_one (d t : ℕ) (i j : Fin (M d t)) :
-    HM d t i j = 1 ∨ HM d t i j = -1 := by
-  refine (abs_eq (by norm_num : (0 : ℚ) ≤ 1)).1 ?_
-  simp only [HM, Matrix.submatrix_apply, Cslib.Tensor.piKronecker_apply, Matrix.map_apply, abs_prod]
-  refine Finset.prod_eq_one fun s _ => ?_
-  rcases Matrix.sylvesterHadamard_apply_eq_one_or_neg_one ℤ t _ _ with h | h <;>
-    rw [h] <;> norm_num
-
-private theorem HM_mul_HM (d t : ℕ) : HM d t * HM d t = (M d t : ℚ) • 1 := by
-  have h1D :
-      ((Matrix.sylvesterHadamard ℤ t).map (Int.cast : ℤ → ℚ)) *
-        ((Matrix.sylvesterHadamard ℤ t).map (Int.cast : ℤ → ℚ)) = (2 ^ t : ℚ) • 1 := by
-    ext a b
-    have hH := (Matrix.isHadamard_sylvesterHadamard ℤ t).conjTranspose_mul
-    have hab := congrArg (fun X : Matrix _ _ ℤ => (X a b : ℚ)) hH
-    simp only [Matrix.mul_apply, Matrix.map_apply, Matrix.conjTranspose_apply, star_trivial,
-      show ∀ c, Matrix.sylvesterHadamard ℤ t c a = Matrix.sylvesterHadamard ℤ t a c from fun c =>
-        congrFun (congrFun (Matrix.transpose_sylvesterHadamard ℤ t) a) c,
-      Matrix.smul_apply, Matrix.one_apply, Fintype.card_fin, Int.cast_sum, Int.cast_mul,
-      smul_eq_mul] at hab ⊢
-    rw [hab]
-    split_ifs <;> simp
-  rw [HM, Matrix.submatrix_mul_equiv _ _ _ (eInt d t) _, Cslib.Tensor.piKronecker_mul, h1D]
-  have hpi :
-      (Cslib.Tensor.piKronecker fun _ : Fin d =>
-          (2 ^ t : ℚ) • (1 : Matrix (Fin (2 ^ t)) (Fin (2 ^ t)) ℚ)) =
-        (M d t : ℚ) • 1 := by
-    ext a b
-    simp only [Cslib.Tensor.piKronecker_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
-    by_cases hab : a = b
-    · subst hab; simp [M]
-    · obtain ⟨s, hs⟩ := Function.ne_iff.1 hab
-      simp only [hab, ↓reduceIte, mul_zero]
-      exact Finset.prod_eq_zero (Finset.mem_univ s) (by simp [hs])
-  rw [hpi, Matrix.submatrix_smul]
-  ext i j
-  simp [Matrix.one_apply]
+/-! ### Kronecker action of `hVec` against `tensorHadamard` -/
 
 private theorem kronD_hVec_LInvMat_mulVec {d t : ℕ} (y : Idx d t → ℚ) (i : Fin (M d t)) :
-    (kronD d (hVec t)).mulVec ((kronD d (LInvMat t)).mulVec y) (eInt d t i) =
-      ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t), HM d t i j * y (intEmbed (eInt d t j)) := by
+    ∑ q : Idx d t, (∏ s : Fin d, hVec t (eInt d t i s) (q s)) *
+        (kronD d (LInvMat t)).mulVec y q =
+      ((2 : ℚ) ^ d)⁻¹ *
+        ∑ j : Fin (M d t), tensorHadamard ℚ d t i j * y (intEmbed (eInt d t j)) := by
+  change (kronD d (hVec t)).mulVec ((kronD d (LInvMat t)).mulVec y) (eInt d t i) = _
   rw [Matrix.mulVec_mulVec, Cslib.Tensor.piKronecker_mul]
   simp only [Matrix.mulVec, dotProduct]
   rw [sum_idx_eq_sum_bdy_add_sum_int]
@@ -513,10 +470,10 @@ private theorem kronD_hVec_LInvMat_mulVec {d t : ℕ} (y : Idx d t → ℚ) (i :
   have hent :
       Cslib.Tensor.piKronecker (fun _ => hVec t * LInvMat t) (eInt d t i)
           (intEmbed (eInt d t j)) =
-        ((2 : ℚ) ^ d)⁻¹ * HM d t i j := by
+        ((2 : ℚ) ^ d)⁻¹ * tensorHadamard ℚ d t i j := by
     simp only [Cslib.Tensor.piKronecker_apply, intEmbed, hVec_mul_LInvMat,
-      Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin, inv_pow, HM,
-      Matrix.submatrix_apply, Matrix.map_apply]
+      Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin, inv_pow,
+      tensorHadamard_apply]
   rw [hent, mul_assoc]
 
 /-! ### Feature map `Φ` and single-input realization of `A` -/
@@ -724,7 +681,7 @@ private theorem realizeS4_avg {q : ℚ}
     norm_num
 
 /-- Unified slot-`s` target vector for dual-rail block `blk` (`X` or `U`) in row `r`. -/
-private noncomputable def rowRailTarget {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+private noncomputable def rowRailTarget {d t : ℕ} (hd : 1 ≤ d) (blk : RailBlock)
     (r : RowB d t) (s : Fin d) : Option (Fin (2 ^ t)) → ℚ :=
   match blk, r with
   | .X, .bdy p _ => vVec t (p.val s)
@@ -742,15 +699,15 @@ private noncomputable def rowRailTarget {d t : ℕ} (hd : 2 ≤ d) (blk : RailBl
   | .U, .cyc => vVec t (some (eInt d t (lastM d t) s))
 
 /-- Target slot-`s` `S`-average for row `r`. -/
-private noncomputable def rowSTarget {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) : ℚ :=
+private noncomputable def rowSTarget {d t : ℕ} (hd : 1 ≤ d) (r : RowB d t) (s : Fin d) : ℚ :=
   match r with
   | .bdy _ _ => 0
   | .top _ => 0
-  | .bot i => if s = ⟨0, by omega⟩ then -(1 / 2 : ℚ) * HM d t i (lastM d t) else 1 / 2
+  | .bot i => if s = ⟨0, by omega⟩ then -(1 / 2 : ℚ) * tensorHadamard ℚ d t i (lastM d t) else 1 / 2
   | .cyc => if s = ⟨0, by omega⟩ then -1 else 1
 
 /-- Explicit Boolean input `Z^{(r)} : VarB d t → Bool` realizing row `r` of `A`. -/
-private noncomputable def rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) : VarB d t → Bool
+private noncomputable def rowInput {d t : ℕ} (hd : 1 ≤ d) (r : RowB d t) : VarB d t → Bool
   | .x0 s rail => realizeRail (rowRailTarget hd .X r s none) rail
   | .xInt s i => realizeBit (rowRailTarget hd .X r s (some i))
   | .u0 s rail => realizeRail (rowRailTarget hd .U r s none) rail
@@ -780,7 +737,7 @@ private theorem pm_one_to_ternary {q : ℚ} (h : q = 1 ∨ q = -1) :
 private theorem neg_pm_one {q : ℚ} (h : q = 1 ∨ q = -1) : -q = 1 ∨ -q = -1 :=
   h.elim (fun h1 => Or.inr (by rw [h1])) (fun h1 => Or.inl (by rw [h1]; ring))
 
-private theorem rowRailTarget_none_ternary {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+private theorem rowRailTarget_none_ternary {d t : ℕ} (hd : 1 ≤ d) (blk : RailBlock)
     (r : RowB d t) (s : Fin d) :
     rowRailTarget hd blk r s none = -1 ∨
       rowRailTarget hd blk r s none = 0 ∨
@@ -811,7 +768,7 @@ private theorem rowRailTarget_none_ternary {d t : ℕ} (hd : 2 ≤ d) (blk : Rai
     | bot i => exact Or.inr (Or.inl rfl)
     | cyc => exact pm_one_to_ternary (vVec_pm_one t (some (eInt d t (lastM d t) s)) none)
 
-private theorem rowRailTarget_some_pm_one {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+private theorem rowRailTarget_some_pm_one {d t : ℕ} (hd : 1 ≤ d) (blk : RailBlock)
     (r : RowB d t) (s : Fin d) (j : Fin (2 ^ t)) :
     rowRailTarget hd blk r s (some j) = 1 ∨ rowRailTarget hd blk r s (some j) = -1 := by
   cases blk with
@@ -840,7 +797,7 @@ private theorem rowRailTarget_some_pm_one {d t : ℕ} (hd : 2 ≤ d) (blk : Rail
     | bot i => exact hVec_pm_one t (eInt d t i s) j
     | cyc => exact vVec_pm_one t (some (eInt d t (lastM d t) s)) (some j)
 
-private theorem railFeat_rowInput {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
+private theorem railFeat_rowInput {d t : ℕ} (hd : 1 ≤ d) (blk : RailBlock)
     (r : RowB d t) (s : Fin d) :
     railFeat blk (rowInput hd r) s = rowRailTarget hd blk r s := by
   funext o
@@ -850,7 +807,7 @@ private theorem railFeat_rowInput {d t : ℕ} (hd : 2 ≤ d) (blk : RailBlock)
   | some j =>
     cases blk <;> exact realizeBit_sgn (rowRailTarget_some_pm_one hd _ r s j)
 
-private theorem sBar_rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin d) :
+private theorem sBar_rowInput {d t : ℕ} (hd : 1 ≤ d) (r : RowB d t) (s : Fin d) :
     sBar (rowInput hd r) s = rowSTarget hd r s := by
   simp only [sBar, rowInput]
   refine realizeS4_avg ?_
@@ -860,7 +817,7 @@ private theorem sBar_rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin
   | bot i =>
     simp only [rowSTarget]
     split_ifs
-    · rcases HM_entry_pm_one d t i (lastM d t) with h | h
+    · rcases tensorHadamard_apply_eq_one_or_neg_one ℚ d t i (lastM d t) with h | h
       · exact Or.inr (Or.inr (Or.inr (Or.inl (by rw [h]; ring))))
       · exact Or.inr (Or.inl (by rw [h]; ring))
     · exact Or.inr (Or.inl rfl)
@@ -871,7 +828,7 @@ private theorem sBar_rowInput {d t : ℕ} (hd : 2 ≤ d) (r : RowB d t) (s : Fin
     · exact Or.inl rfl
 
 /-- The `(2 P + 1) × (2 P + 1)` matrix `A` whose rows are `Φ(Z^{(r)})`. -/
-private noncomputable def matA {d t : ℕ} (hd : 2 ≤ d) : Matrix (RowB d t) (ColB d t) ℚ :=
+private noncomputable def matA {d t : ℕ} (hd : 1 ≤ d) : Matrix (RowB d t) (ColB d t) ℚ :=
   fun r j => PhiQ (rowInput hd r) j
 
 private theorem prod_neg_at {d : ℕ} (s0 : Fin d) (f : Fin d → ℚ) :
@@ -893,7 +850,7 @@ private def LInvLift {d t : ℕ} (yX yU : Idx d t → ℚ) (γ : ℚ) : ColB d t
   | Sum.inr (Sum.inl q) => (kronD d (LInvMat t)).mulVec yU q
   | Sum.inr (Sum.inr ()) => γ
 
-private theorem matA_mulVec_LInvLift_expand {d t : ℕ} (hd : 2 ≤ d)
+private theorem matA_mulVec_LInvLift_expand {d t : ℕ} (hd : 1 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (r : RowB d t) :
     (matA hd).mulVec (LInvLift yX yU γ) r =
       (∑ q : Idx d t, (∏ s : Fin d, rowRailTarget hd .X r s (q s)) *
@@ -926,29 +883,25 @@ private theorem sum_vVec_neg_at_mul_LInv {d t : ℕ} (s0 : Fin d) (p : Idx d t) 
     exact Finset.prod_congr rfl fun s _ => by split_ifs <;> rfl
   simp only [hterm, neg_mul, Finset.sum_neg_distrib, sum_vVec_mul_LInv]
 
-private theorem matA_mulVec_bdy_false {d t : ℕ} (hd : 2 ≤ d)
-    (yX yU : Idx d t → ℚ) (γ : ℚ) (p : BdyIdx d t) :
-    (matA hd).mulVec (LInvLift yX yU γ) (.bdy p false) =
-      (kronD d (M1 t)).mulVec yX p.val + (kronD d (M1 t)).mulVec yU p.val := by
+private theorem matA_mulVec_bdy {d t : ℕ} (hd : 1 ≤ d)
+    (yX yU : Idx d t → ℚ) (γ : ℚ) (p : BdyIdx d t) (sign : Bool) :
+    (matA hd).mulVec (LInvLift yX yU γ) (.bdy p sign) =
+      if sign then (kronD d (M1 t)).mulVec yX p.val - (kronD d (M1 t)).mulVec yU p.val
+      else (kronD d (M1 t)).mulVec yX p.val + (kronD d (M1 t)).mulVec yU p.val := by
   have hzero : (∏ _s : Fin d, (0 : ℚ)) = 0 :=
     Finset.prod_eq_zero (Finset.mem_univ ⟨0, by omega⟩) rfl
   rw [matA_mulVec_LInvLift_expand]
-  simp only [rowRailTarget, rowSTarget, sum_vVec_mul_LInv, hzero, zero_mul, add_zero]
+  cases sign
+  · simp only [rowRailTarget, rowSTarget, sum_vVec_mul_LInv, hzero, zero_mul, add_zero,
+      Bool.false_eq_true, ↓reduceIte]
+  · simp only [rowRailTarget, rowSTarget, sum_vVec_mul_LInv, sum_vVec_neg_at_mul_LInv, hzero,
+      zero_mul, add_zero, sub_eq_add_neg, ↓reduceIte]
 
-private theorem matA_mulVec_bdy_true {d t : ℕ} (hd : 2 ≤ d)
-    (yX yU : Idx d t → ℚ) (γ : ℚ) (p : BdyIdx d t) :
-    (matA hd).mulVec (LInvLift yX yU γ) (.bdy p true) =
-      (kronD d (M1 t)).mulVec yX p.val - (kronD d (M1 t)).mulVec yU p.val := by
-  have hzero : (∏ _s : Fin d, (0 : ℚ)) = 0 :=
-    Finset.prod_eq_zero (Finset.mem_univ ⟨0, by omega⟩) rfl
-  rw [matA_mulVec_LInvLift_expand]
-  simp only [rowRailTarget, rowSTarget, sum_vVec_mul_LInv, sum_vVec_neg_at_mul_LInv, hzero,
-    zero_mul, add_zero, sub_eq_add_neg]
-
-private theorem matA_mulVec_top {d t : ℕ} (hd : 2 ≤ d)
+private theorem matA_mulVec_top {d t : ℕ} (hd : 1 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (i : Fin (M d t)) :
     (matA hd).mulVec (LInvLift yX yU γ) (.top i) =
-      ((2 : ℚ) ^ d)⁻¹ * (∑ j : Fin (M d t), HM d t i j * yX (intEmbed (eInt d t j))) +
+      ((2 : ℚ) ^ d)⁻¹ *
+        (∑ j : Fin (M d t), tensorHadamard ℚ d t i j * yX (intEmbed (eInt d t j))) +
       (kronD d (M1 t)).mulVec yU (intEmbed (eInt d t ((finRotate (M d t)).symm i))) := by
   have hzero : (∏ _s : Fin d, (0 : ℚ)) = 0 :=
     Finset.prod_eq_zero (Finset.mem_univ ⟨0, by omega⟩) rfl
@@ -957,50 +910,27 @@ private theorem matA_mulVec_top {d t : ℕ} (hd : 2 ≤ d)
   exact congrArg₂ (· + ·) (kronD_hVec_LInvMat_mulVec yX i)
     (sum_vVec_mul_LInv (intEmbed (eInt d t ((finRotate (M d t)).symm i))) yU)
 
-private theorem matA_mulVec_bot {d t : ℕ} (hd : 2 ≤ d)
+private theorem matA_mulVec_bot {d t : ℕ} (hd : 1 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) (i : Fin (M d t)) :
     (matA hd).mulVec (LInvLift yX yU γ) (.bot i) =
       -(kronD d (M1 t)).mulVec yX (intEmbed (eInt d t i)) +
-      ((2 : ℚ) ^ d)⁻¹ * (∑ j : Fin (M d t), HM d t i j * yU (intEmbed (eInt d t j))) -
-      ((2 : ℚ) ^ d)⁻¹ * HM d t i (lastM d t) * γ := by
+      ((2 : ℚ) ^ d)⁻¹ *
+        (∑ j : Fin (M d t), tensorHadamard ℚ d t i j * yU (intEmbed (eInt d t j))) -
+      ((2 : ℚ) ^ d)⁻¹ * tensorHadamard ℚ d t i (lastM d t) * γ := by
   rw [matA_mulVec_LInvLift_expand]
   simp only [rowRailTarget, rowSTarget]
   have hX := sum_vVec_neg_at_mul_LInv (⟨0, by omega⟩ : Fin d) (intEmbed (eInt d t i)) yX
   dsimp only [intEmbed] at hX
-  have hU :
-      ∑ q : Idx d t, (∏ s : Fin d, hVec t (eInt d t i s) (q s)) *
-          (kronD d (LInvMat t)).mulVec yU q =
-        ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t), HM d t i j * yU (intEmbed (eInt d t j)) :=
-    kronD_hVec_LInvMat_mulVec yU i
-  have hS :
-      (∏ s : Fin d, if s = ⟨0, by omega⟩ then -(1 / 2 : ℚ) * HM d t i (lastM d t) else 1 / 2) =
-        -((2 : ℚ) ^ d)⁻¹ * HM d t i (lastM d t) := by
-    let s0 : Fin d := ⟨0, by omega⟩
-    let cH : ℚ := HM d t i (lastM d t)
-    change (∏ s : Fin d, if s = s0 then -(1 / 2 : ℚ) * cH else 1 / 2) =
-      -((2 : ℚ) ^ d)⁻¹ * cH
-    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ s0)]
-    simp only [↓reduceIte]
-    have hrest :
-        ∏ s ∈ Finset.univ.erase s0,
-            (if s = s0 then -(1 / 2 : ℚ) * cH else 1 / 2) = (1 / 2 : ℚ) ^ (d - 1) := by
-      calc ∏ s ∈ Finset.univ.erase s0, (if s = s0 then -(1 / 2 : ℚ) * cH else 1 / 2)
-          = ∏ _s ∈ Finset.univ.erase s0, (1 / 2 : ℚ) :=
-            Finset.prod_congr rfl fun s hs => by
-              have hne : s ≠ s0 := (Finset.mem_erase.1 hs).left
-              simp only [hne, ↓reduceIte]
-        _ = (1 / 2 : ℚ) ^ (d - 1) := by
-            simp only [Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ s0),
-              Finset.card_univ, Fintype.card_fin]
-    rw [hrest]
-    have hd1 : d = (d - 1) + 1 := by omega
-    conv_rhs => rw [hd1]
-    rw [pow_succ, one_div, inv_pow, mul_inv]
-    ring
-  rw [hX, hU, hS]
+  have hfac (s : Fin d) :
+      (if s = ⟨0, by omega⟩ then -(1 / 2 : ℚ) * tensorHadamard ℚ d t i (lastM d t) else 1 / 2) =
+        (2 : ℚ)⁻¹ * (if s = ⟨0, by omega⟩ then -tensorHadamard ℚ d t i (lastM d t) else 1) := by
+    split_ifs <;> ring
+  rw [hX, kronD_hVec_LInvMat_mulVec]
+  simp only [hfac, Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ,
+    Fintype.card_fin, inv_pow, Finset.prod_ite_eq', Finset.mem_univ, ↓reduceIte]
   ring
 
-private theorem matA_mulVec_cyc {d t : ℕ} (hd : 2 ≤ d)
+private theorem matA_mulVec_cyc {d t : ℕ} (hd : 1 ≤ d)
     (yX yU : Idx d t → ℚ) (γ : ℚ) :
     (matA hd).mulVec (LInvLift yX yU γ) .cyc =
       (kronD d (M1 t)).mulVec yX (fun _ => none) +
@@ -1077,7 +1007,7 @@ private noncomputable def tb0Lin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] �
     congr 1 <;> exact Finset.sum_congr rfl fun q _ => by ring
 
 private noncomputable def rhsLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (Fin (M d t) → ℚ) :=
-  ((4 : ℚ) ^ d)⁻¹ • ((HM d t).mulVecLin.comp (tb2Lin d t)) +
+  ((4 : ℚ) ^ d)⁻¹ • ((tensorHadamard ℚ d t).mulVecLin.comp (tb2Lin d t)) +
   ((2 : ℚ) ^ d)⁻¹ • (tb1Lin d t) -
   ((((M d t : ℚ) / (4 : ℚ) ^ d) / (2 : ℚ) ^ d) • tb0Lin d t).smulRight
     (Pi.single (lastM d t) (1 : ℚ))
@@ -1086,7 +1016,7 @@ private noncomputable def betaLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (
   (bidiagInv ℚ (M d t) ((M d t : ℚ) / (4 : ℚ) ^ d)).mulVecLin.comp (rhsLin d t)
 
 private noncomputable def alphaLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] (Fin (M d t) → ℚ) :=
-  (M d t : ℚ)⁻¹ • ((HM d t).mulVecLin.comp (tb1Lin d t - (2 : ℚ) ^ d • betaLin d t))
+  (M d t : ℚ)⁻¹ • ((tensorHadamard ℚ d t).mulVecLin.comp (tb1Lin d t - (2 : ℚ) ^ d • betaLin d t))
 
 private noncomputable def gammaLin (d t : ℕ) : (RowB d t → ℚ) →ₗ[ℚ] ℚ :=
   (2 : ℚ) ^ d • (LinearMap.proj (zeroM d t)).comp (betaLin d t) - tb0Lin d t
@@ -1191,148 +1121,92 @@ private theorem yIdxLin_int {d t : ℕ}
     yIdxLin d t fb fi π b (intEmbed (eInt d t j)) = (2 : ℚ) ^ d * fi b (π j) := by
   simp only [yIdxLin, LinearMap.coe_mk, AddHom.coe_mk, eIdx_int, Equiv.symm_apply_apply]
 
-private theorem HM_mulVec_mulVec {d t : ℕ} (v : Fin (M d t) → ℚ) :
-    (HM d t).mulVec ((HM d t).mulVec v) = (M d t : ℚ) • v := by
-  rw [Matrix.mulVec_mulVec, HM_mul_HM, Matrix.smul_mulVec, Matrix.one_mulVec]
-
-private theorem matA_mulVec_solveBLin_bot {d t : ℕ} (hd : 2 ≤ d) (b : RowB d t → ℚ)
-    (i : Fin (M d t)) :
-    (matA hd).mulVec (LInvLift (yXLin d t b) (yULin d t b) (gammaLin d t b)) (.bot i) =
-      b (.bot i) := by
-  let alpha := alphaLin d t b
-  let beta := betaLin d t b
-  let gamma := gammaLin d t b
-  let tb1 := tb1Lin d t b
-  let tb2 := tb2Lin d t b
-  let tb0 := tb0Lin d t b
-  let ρ : ℚ := (M d t : ℚ) / (4 : ℚ) ^ d
-  have hM_ne : (M d t : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.pos_iff_ne_zero.1 (M_pos d t))
-  have h2_ne : (2 : ℚ) ^ d ≠ 0 := by positivity
-  have h4_ne : (4 : ℚ) ^ d ≠ 0 := by positivity
-  have h4_eq : (4 : ℚ) ^ d = (2 : ℚ) ^ d * (2 : ℚ) ^ d := by
-    rw [← mul_pow]
-    norm_num
-  rw [matA_mulVec_bot hd, kronD_M1_mulVec_int_split]
-  have hUsum :
-      ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t), HM d t i j * yULin d t b (intEmbed (eInt d t j)) =
-        (HM d t).mulVec ((upperShiftMatrix ℚ (M d t)).mulVec beta) i +
-          HM d t i (lastM d t) * beta (zeroM d t) := by
-    have h1 : ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t),
-        HM d t i j * yULin d t b (intEmbed (eInt d t j)) =
-        ∑ j : Fin (M d t), HM d t i j * beta (finRotate (M d t) j) := by
-      simp only [yIdxLin_int, beta]
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by field_simp
-    rw [h1]
-    simp only [apply_finRotate_eq_upperShift, mul_add, Finset.sum_add_distrib, mul_ite, mul_zero,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Matrix.mulVec, dotProduct]
-  have hHbeta : (HM d t).mulVec beta i +
-      ρ * (HM d t).mulVec ((upperShiftMatrix ℚ (M d t)).mulVec beta) i =
-        (HM d t).mulVec (rhsLin d t b) i := by
-    have hbidiag : beta + ρ • (upperShiftMatrix ℚ (M d t)).mulVec beta = rhsLin d t b := by
-      have hmul := congrArg (fun X : Matrix (Fin (M d t)) (Fin (M d t)) ℚ =>
-          X.mulVec (rhsLin d t b))
-        (one_add_smul_upperShiftMatrix_mul_bidiagInv (R := ℚ) (M d t) ρ)
-      rw [Matrix.one_mulVec, ← Matrix.mulVec_mulVec] at hmul
-      simpa only [beta, betaLin, LinearMap.comp_apply, Matrix.mulVecLin_apply, ρ,
-        Matrix.add_mulVec, Matrix.one_mulVec, Matrix.smul_mulVec] using hmul
-    simpa only [Matrix.mulVec_add, Matrix.mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      using congrFun (congrArg (HM d t).mulVec hbidiag) i
-  have hHrhs : (HM d t).mulVec (rhsLin d t b) i =
-      ρ * tb2 i + ((2 : ℚ) ^ d)⁻¹ * (HM d t).mulVec tb1 i -
-        (ρ / (2 : ℚ) ^ d) * tb0 * HM d t i (lastM d t) := by
-    have hsingle : (HM d t).mulVec (Pi.single (lastM d t) (1 : ℚ)) i = HM d t i (lastM d t) :=
-      congrFun (Matrix.mulVec_single_one (HM d t) (lastM d t)) i
-    have hrhs_eq : rhsLin d t b = ((4 : ℚ) ^ d)⁻¹ • (HM d t).mulVec tb2 +
-        ((2 : ℚ) ^ d)⁻¹ • tb1 - ((ρ / (2 : ℚ) ^ d) * tb0) • Pi.single (lastM d t) (1 : ℚ) := by
-      simp only [rhsLin, LinearMap.sub_apply, LinearMap.add_apply, LinearMap.smul_apply,
-        LinearMap.comp_apply, LinearMap.smulRight_apply, Matrix.mulVecLin_apply,
-        smul_eq_mul, tb1, tb2, tb0, ρ]
-    rw [hrhs_eq, Matrix.mulVec_sub, Matrix.mulVec_add, Matrix.mulVec_smul, Matrix.mulVec_smul,
-      Matrix.mulVec_smul, HM_mulVec_mulVec]
-    simp only [Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, hsingle, ρ]
-    field_simp
-  have halpha_i : alpha i =
-      (M d t : ℚ)⁻¹ * ((HM d t).mulVec tb1 i - (2 : ℚ) ^ d * (HM d t).mulVec beta i) := by
-    simp only [alpha, alphaLin, LinearMap.smul_apply, LinearMap.comp_apply, LinearMap.sub_apply,
-      Matrix.mulVecLin_apply, Matrix.mulVec_sub, Matrix.mulVec_smul, Pi.smul_apply,
-      Pi.sub_apply, smul_eq_mul, tb1, beta]
-  have hrho_ne : ρ ≠ 0 := div_ne_zero hM_ne h4_ne
-  have hHshift : (HM d t).mulVec ((upperShiftMatrix ℚ (M d t)).mulVec beta) i =
-      ρ⁻¹ * ((HM d t).mulVec (rhsLin d t b) i - (HM d t).mulVec beta i) := by
-    rw [← show ρ * (HM d t).mulVec ((upperShiftMatrix ℚ (M d t)).mulVec beta) i =
-      (HM d t).mulVec (rhsLin d t b) i - (HM d t).mulVec beta i by linarith]
-    field_simp
-  have hgamma_eq : gamma = (2 : ℚ) ^ d * beta (zeroM d t) - tb0 := by
-    simp only [gamma, gammaLin, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.comp_apply,
-      LinearMap.proj_apply, smul_eq_mul, beta, tb0]
-  rw [hUsum, yIdxLin_int, Equiv.refl_apply, show alphaLin d t b i = alpha i from rfl, halpha_i,
-    hHshift, hHrhs, show gammaLin d t b = gamma from rfl, hgamma_eq]
-  simp only [yIdxLin_bdy, tb2, tb2Lin, LinearMap.coe_mk, AddHom.coe_mk, ρ, h4_eq]
-  field_simp
-  ring
-
-private theorem matA_mulVec_solveBLin {d t : ℕ} (hd : 2 ≤ d) (b : RowB d t → ℚ) :
+private theorem matA_mulVec_solveBLin {d t : ℕ} (hd : 1 ≤ d) (b : RowB d t → ℚ) :
     (matA hd).mulVec (solveBLin d t b) = b := by
   have hM_ne : (M d t : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.pos_iff_ne_zero.1 (M_pos d t))
   have h2_ne : (2 : ℚ) ^ d ≠ 0 := by positivity
+  have hHsum (fb : (RowB d t → ℚ) →ₗ[ℚ] (BdyIdx d t → ℚ))
+      (fi : (RowB d t → ℚ) →ₗ[ℚ] (Fin (M d t) → ℚ))
+      (π : Equiv.Perm (Fin (M d t))) (i : Fin (M d t)) :
+      ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t),
+          tensorHadamard ℚ d t i j * yIdxLin d t fb fi π b (intEmbed (eInt d t j)) =
+        ∑ j : Fin (M d t), tensorHadamard ℚ d t i j * fi b (π j) := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [yIdxLin_int]
+    field_simp
   funext r
   change (matA hd).mulVec (LInvLift (yXLin d t b) (yULin d t b) (gammaLin d t b)) r = b r
   cases r with
   | bdy p sign =>
-    cases sign
-    · rw [matA_mulVec_bdy_false hd, kronD_M1_mulVec_bdy_inv _ _ (yIdxLin_bdy _ _ _ b) p,
-        kronD_M1_mulVec_bdy_inv _ _ (yIdxLin_bdy _ _ _ b) p]
-      ring
-    · rw [matA_mulVec_bdy_true hd, kronD_M1_mulVec_bdy_inv _ _ (yIdxLin_bdy _ _ _ b) p,
-        kronD_M1_mulVec_bdy_inv _ _ (yIdxLin_bdy _ _ _ b) p]
-      ring
+    rw [matA_mulVec_bdy hd, kronD_M1_mulVec_bdy_inv _ _ (yIdxLin_bdy _ _ _ b) p,
+      kronD_M1_mulVec_bdy_inv _ _ (yIdxLin_bdy _ _ _ b) p]
+    cases sign <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> ring
   | top i =>
-    rw [matA_mulVec_top hd, kronD_M1_mulVec_int_split]
-    have hXsum : ((2 : ℚ) ^ d)⁻¹ * ∑ j : Fin (M d t),
-        HM d t i j * yXLin d t b (intEmbed (eInt d t j)) = (HM d t).mulVec (alphaLin d t b) i := by
-      simp only [yIdxLin_int, Equiv.refl_apply, Matrix.mulVec, dotProduct]
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by field_simp
-    have hHalpha : (HM d t).mulVec (alphaLin d t b) i =
-        tb1Lin d t b i - (2 : ℚ) ^ d * betaLin d t b i := by
-      have hvec : (HM d t).mulVec (alphaLin d t b) =
-          tb1Lin d t b - (2 : ℚ) ^ d • betaLin d t b := by
-        simp only [alphaLin, LinearMap.smul_apply, LinearMap.comp_apply, LinearMap.sub_apply,
-          Matrix.mulVecLin_apply, Matrix.mulVec_smul, HM_mulVec_mulVec, smul_smul,
-          inv_mul_cancel₀ hM_ne, one_smul]
-      rw [hvec]
-      simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    rw [hXsum, hHalpha, yIdxLin_int, (finRotate (M d t)).apply_symm_apply]
-    simp only [yIdxLin_bdy, tb1Lin, LinearMap.coe_mk, AddHom.coe_mk]
+    rw [matA_mulVec_top hd, kronD_M1_mulVec_int_split, hHsum]
+    have hHalpha : (tensorHadamard ℚ d t).mulVec (alphaLin d t b) =
+        tb1Lin d t b - (2 : ℚ) ^ d • betaLin d t b := by
+      simp only [alphaLin, LinearMap.smul_apply, LinearMap.comp_apply, LinearMap.sub_apply,
+        Matrix.mulVecLin_apply, Matrix.mulVec_smul, tensorHadamard_mulVec_mulVec, smul_smul,
+        inv_mul_cancel₀ hM_ne, one_smul]
+    change (tensorHadamard ℚ d t).mulVec (alphaLin d t b) i + _ = b (.top i)
+    rw [hHalpha, yIdxLin_int, (finRotate (M d t)).apply_symm_apply]
+    simp only [yIdxLin_bdy, tb1Lin, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply,
+      Pi.smul_apply, smul_eq_mul]
     ring
-  | bot i => exact matA_mulVec_solveBLin_bot hd b i
+  | bot i =>
+    let H := tensorHadamard ℚ d t
+    let β := betaLin d t b
+    let ρ : ℚ := (M d t : ℚ) / (4 : ℚ) ^ d
+    have h4_eq : (4 : ℚ) ^ d = (2 : ℚ) ^ d * (2 : ℚ) ^ d := by
+      rw [← mul_pow]
+      norm_num
+    have hrho_ne : ρ ≠ 0 := div_ne_zero hM_ne (by positivity)
+    have hbidiag : β + ρ • (upperShiftMatrix ℚ (M d t)).mulVec β = rhsLin d t b := by
+      have h1 : (1 + ρ • upperShiftMatrix ℚ (M d t)).mulVec β = rhsLin d t b := by
+        simp only [β, betaLin, LinearMap.comp_apply, Matrix.mulVecLin_apply, ρ]
+        rw [Matrix.mulVec_mulVec, one_add_smul_upperShiftMatrix_mul_bidiagInv, Matrix.one_mulVec]
+      simpa only [Matrix.add_mulVec, Matrix.one_mulVec, Matrix.smul_mulVec] using h1
+    have hHbeta := congrFun (congrArg H.mulVec hbidiag) i
+    simp only [Matrix.mulVec_add, Matrix.mulVec_smul, rhsLin, LinearMap.sub_apply,
+      LinearMap.add_apply, LinearMap.smul_apply, LinearMap.comp_apply,
+      LinearMap.smulRight_apply, Matrix.mulVecLin_apply, Matrix.mulVec_sub,
+      tensorHadamard_mulVec_mulVec, Matrix.mulVec_single_one, Pi.sub_apply, Pi.add_apply,
+      Pi.smul_apply, smul_eq_mul, Matrix.col_apply, ρ, H] at hHbeta
+    rw [matA_mulVec_bot hd, kronD_M1_mulVec_int_split, hHsum]
+    have hUsum :
+        ∑ j : Fin (M d t), H i j * β (finRotate (M d t) j) =
+          H.mulVec ((upperShiftMatrix ℚ (M d t)).mulVec β) i + H i (lastM d t) * β (zeroM d t) := by
+      simp only [apply_finRotate_eq_upperShift, mul_add, Finset.sum_add_distrib, mul_ite,
+        mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Matrix.mulVec, dotProduct]
+    rw [hUsum, yIdxLin_int, Equiv.refl_apply]
+    simp only [yIdxLin_bdy, alphaLin, gammaLin, LinearMap.sub_apply, LinearMap.smul_apply,
+      LinearMap.comp_apply, LinearMap.proj_apply, Matrix.mulVecLin_apply, Matrix.mulVec_sub,
+      Matrix.mulVec_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, β, H]
+    apply mul_left_cancel₀ hrho_ne
+    simp only [ρ, h4_eq, β, tb2Lin, LinearMap.coe_mk, AddHom.coe_mk] at hHbeta ⊢
+    field_simp at hHbeta ⊢
+    linarith
   | cyc =>
-    rw [matA_mulVec_cyc hd]
-    have hnone_bdy : ∃ s : Fin d, (fun _ : Fin d => (none : Option (Fin (2 ^ t)))) s = none :=
-      ⟨⟨0, by omega⟩, rfl⟩
+    rw [matA_mulVec_cyc hd, kronD_M1_mulVec_int_split, yIdxLin_int, finRotate_lastM]
     have hXcyc : (kronD d (M1 t)).mulVec (yXLin d t b) (fun _ => none) =
         ∑ q : BdyIdx d t, kronD d (M1 t) (fun _ => none) q.val * yXbLin d t b q := by
-      simp only [Matrix.mulVec, dotProduct]
-      rw [sum_idx_eq_sum_bdy_add_sum_int]
       have h0 : ∑ a : IntIdx d t,
           kronD d (M1 t) (fun _ => none) (intEmbed a) * yXLin d t b (intEmbed a) = 0 :=
         Finset.sum_eq_zero fun a _ => by
-          rw [kronD_M1_bdy_int ⟨fun _ => none, hnone_bdy⟩ a, zero_mul]
-      rw [h0, add_zero]
+          rw [kronD_M1_bdy_int ⟨_, ⟨⟨0, by omega⟩, rfl⟩⟩ a, zero_mul]
+      rw [Matrix.mulVec, dotProduct, sum_idx_eq_sum_bdy_add_sum_int, h0, add_zero]
       exact Finset.sum_congr rfl fun q _ => by rw [yIdxLin_bdy]
-    have hgamma_eq : gammaLin d t b = (2 : ℚ) ^ d * betaLin d t b (zeroM d t) - tb0Lin d t b := by
-      simp only [gammaLin, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.comp_apply,
-        LinearMap.proj_apply, smul_eq_mul]
-    rw [hXcyc, kronD_M1_mulVec_int_split, yIdxLin_int, finRotate_lastM, hgamma_eq]
-    simp only [yIdxLin_bdy, tb0Lin, LinearMap.coe_mk, AddHom.coe_mk]
+    rw [hXcyc]
+    simp only [gammaLin, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.comp_apply,
+      LinearMap.proj_apply, smul_eq_mul, yIdxLin_bdy, tb0Lin, LinearMap.coe_mk, AddHom.coe_mk]
     ring
 
 /-- The inverse matrix `B = A^{-1}` via `LinearMap.toMatrix' (solveBLin d t)`. -/
 private noncomputable def matB (d t : ℕ) : Matrix (ColB d t) (RowB d t) ℚ :=
   LinearMap.toMatrix' (solveBLin d t)
 
-private theorem matB_mul_matA {d t : ℕ} (hd : 2 ≤ d) :
+private theorem matB_mul_matA {d t : ℕ} (hd : 1 ≤ d) :
     matB d t * matA (t := t) hd = 1 := by
   have hAB : matA (t := t) hd * matB d t = 1 := by
     rw [← Matrix.toMatrix'_mulVecLin (matA (t := t) hd * matB d t), Matrix.mulVecLin_mul]
@@ -1347,7 +1221,7 @@ private theorem matB_mul_matA {d t : ℕ} (hd : 2 ≤ d) :
 private noncomputable def cVec (d t : ℕ) : RowB d t → ℚ :=
   fun r => matB d t (targetCol d t) r
 
-private theorem dual_extract_real {d t : ℕ} (hd : 2 ≤ d) (w : ColB d t → ℝ) :
+private theorem dual_extract_real {d t : ℕ} (hd : 1 ≤ d) (w : ColB d t → ℝ) :
     ∑ r : RowB d t, (cVec d t r : ℝ) * (∑ j : ColB d t, (matA (t := t) hd r j : ℝ) * w j) =
       w (targetCol d t) := by
   have h1 :
@@ -1417,7 +1291,7 @@ private theorem cVec_cyc_eq {d t : ℕ} :
     one_mul, hbeta0]
 
 /-- Exact magnitude of the cyclic-break entry `|c_{cyc}| = (k / 4)^(d * k^d) / 2^d`. -/
-private theorem abs_cVec_cyc {d t : ℕ} (ht : 3 ≤ t) :
+private theorem abs_cVec_cyc {d t : ℕ} (ht : 2 ≤ t) :
     |(cVec d t .cyc : ℝ)| =
       (((2 ^ t / 4 : ℕ) : ℝ) ^ (d * (2 ^ t) ^ d)) / (2 : ℝ) ^ d := by
   rw [cVec_cyc_eq]
@@ -1474,18 +1348,18 @@ private def maskSign {d t : ℕ} (g : GSign d) : VarB d t → Bool
 private def actSign {d t : ℕ} (g : GSign d) (Z : VarB d t → Bool) : VarB d t → Bool :=
   Z + maskSign g
 
-private theorem parityOn_tail_shift {d : ℕ} (hd : 2 ≤ d) (c : Bool) (tail : Fin (d - 1) → Bool) :
+private theorem parityOn_tail_shift {d : ℕ} (hd : 1 ≤ d) (c : Bool) (tail : Fin (d - 1) → Bool) :
     parityOn Finset.univ (tailShift c tail) = c := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
   rw [tailShift_succ, parityOn_eq_sum, Fin.sum_univ_succ]
   simp only [Fin.cons_zero, Fin.cons_succ, ← parityOn_eq_sum]
   cases c <;> cases parityOn Finset.univ tail <;> rfl
 
-private theorem parityOn_epsU {d : ℕ} (hd : 2 ≤ d) (g : GSign d) :
+private theorem parityOn_epsU {d : ℕ} (hd : 1 ≤ d) (g : GSign d) :
     parityOn Finset.univ (epsU g) = chiSign g :=
   parityOn_tail_shift hd (chiSign g) (fun j => g (Sum.inr (Sum.inl j)))
 
-private theorem parityOn_epsS {d : ℕ} (hd : 2 ≤ d) (g : GSign d) :
+private theorem parityOn_epsS {d : ℕ} (hd : 1 ≤ d) (g : GSign d) :
     parityOn Finset.univ (epsS g) = chiSign g :=
   parityOn_tail_shift hd (chiSign g) (fun j => g (Sum.inr (Sum.inr j)))
 
@@ -1500,13 +1374,13 @@ private def railEps {d : ℕ} : RailBlock → GSign d → Fin d → Bool
   | .X => epsX
   | .U => epsU
 
-private theorem parityOn_railEps {d : ℕ} (hd : 2 ≤ d) (blk : RailBlock) (g : GSign d) :
+private theorem parityOn_railEps {d : ℕ} (hd : 1 ≤ d) (blk : RailBlock) (g : GSign d) :
     parityOn Finset.univ (railEps blk g) = chiSign g := by
   cases blk with
   | X => rfl
   | U => exact parityOn_epsU hd g
 
-private theorem PhiQ_actSign {d t : ℕ} (hd : 2 ≤ d) (g : GSign d)
+private theorem PhiQ_actSign {d t : ℕ} (hd : 1 ≤ d) (g : GSign d)
     (Z : VarB d t → Bool) (j : ColB d t) :
     PhiQ (actSign g Z) j = sgnQ (chiSign g) * PhiQ Z j := by
   have havg (a b e : Bool) : (sgnQ (a ^^ e) + sgnQ (b ^^ e)) / 2 =
@@ -1668,12 +1542,9 @@ private theorem expect_signVal_chiSign_mul_chi {d t : ℕ} (T : Finset (VarB d t
         (∑ s : Fin d, slotHas P .S s * epsS g s) := by
       have hfilt : ∑ k ∈ P, gBlock g k =
           ∑ k : SlotBlock × Fin d, decide (k ∈ P) * gBlock g k := by
-        rw [show (∑ k : SlotBlock × Fin d, decide (k ∈ P) * gBlock g k) =
-            ∑ k : SlotBlock × Fin d, if k ∈ P then gBlock g k else 0 from
-          Finset.sum_congr rfl fun k _ => by
-            by_cases hk : k ∈ P <;> simp [hk] <;> cases gBlock g k <;> rfl]
-        rw [← Finset.sum_filter]
-        exact Finset.sum_congr (by ext k; simp) fun _ _ => rfl
+        rw [← Finset.univ_inter P, ← Finset.sum_ite_mem Finset.univ P]
+        refine Finset.sum_congr rfl fun k _ => ?_
+        by_cases hk : k ∈ P <;> cases gBlock g k <;> simp [hk] <;> rfl
       rw [hfilt, Fintype.sum_prod_type, hsum3]
       simp only [slotHas, gBlock, epsX]
     have hU := sum_tail_shift_bool (slotHas P .U) (chiSign g) (fun j => g (.inr (.inl j)))
@@ -1717,27 +1588,9 @@ private theorem expect_signVal_chiSign_mul_chi {d t : ℕ} (T : Finset (VarB d t
     cases slotSignCoeff P idx <;> cases g idx <;> simp <;> rfl
   simp only [hchar, expect_chi]
 
-/-- Helper for extracting `∀ s, c s = 1` when `∀ s, 1 ≤ c s` and `∑ s, c s ≤ d`. -/
-private theorem eq_one_of_one_le_sum_le {d : ℕ} (c : Fin d → ℕ)
-    (hge : ∀ s : Fin d, 1 ≤ c s) (hsum : ∑ s : Fin d, c s ≤ d) (s : Fin d) :
-    c s = 1 := by
-  by_contra hne
-  have hge_s := hge s
-  have hgt : 2 ≤ c s := by omega
-  have hbig : d + 1 ≤ ∑ s' : Fin d, c s' := by
-    rw [← Finset.add_sum_erase Finset.univ c (Finset.mem_univ s)]
-    have hrest : d - 1 ≤ ∑ s' ∈ Finset.univ.erase s, c s' := by
-      calc d - 1 = ∑ _s' ∈ Finset.univ.erase s, 1 := by
-            simp only [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ s),
-              Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-        _ ≤ _ := Finset.sum_le_sum fun s' _ => hge s'
-    have hd1 : 1 ≤ d := Fin.pos s
-    omega
-  omega
-
 /-- Classification of degree-`≤ d` monomials surviving `G_sign`: they pick exactly one variable
 from each of the `d` slots within a single block (`X`, `U`, or `S`). -/
-private theorem classify_surviving_sign {d t : ℕ} (hd : 2 ≤ d)
+private theorem classify_surviving_sign {d t : ℕ} (hd : 1 ≤ d)
     {T : Finset (VarB d t)} (hcard : #T ≤ d) (hsupp : signSupport T = ∅) :
     ∃ blk : SlotBlock,
       (∀ s : Fin d, #(T.filter fun v => blockSlot v = (blk, s)) = 1) ∧
@@ -1772,20 +1625,16 @@ private theorem classify_surviving_sign {d t : ℕ} (hd : 2 ≤ d)
     have hd0 : 0 < d := by omega
     simpa [slotSignCoeff, s0, hd0] using hzero (.inl s)
   have hx_const (s : Fin d) : slotHas P .X s = slotHas P .X s0 := by
-    have h1 : (true ^^ slotHas P .X s) = (slotHas P .U s0 ^^ slotHas P .S s0) := hxor (hx_eq s)
-    have h2 : (true ^^ slotHas P .X s0) = (slotHas P .U s0 ^^ slotHas P .S s0) := hxor (hx_eq s0)
-    have h3 : (true ^^ slotHas P .X s) = (true ^^ slotHas P .X s0) := h1.trans h2.symm
-    simpa only [Bool.true_xor, Bool.not_inj_iff] using h3
+    have h1 := hxor (hx_eq s)
+    have h2 := hxor (hx_eq s0)
+    simpa only [Bool.true_xor, Bool.not_inj_iff] using h1.trans h2.symm
   have hAtLeastOne : ∃ blk : SlotBlock, slotHas P blk s0 = true := by
+    by_contra h
+    push Not at h
+    simp only [Bool.not_eq_true] at h
     have h1 := hx_eq s0
-    cases hx : slotHas P .X s0
-    · cases hu : slotHas P .U s0
-      · cases hs : slotHas P .S s0
-        · rw [hx, hu, hs] at h1
-          cases h1
-        · exact ⟨.S, hs⟩
-      · exact ⟨.U, hu⟩
-    · exact ⟨.X, hx⟩
+    simp only [h .X, h .U, h .S] at h1
+    cases h1
   obtain ⟨blk, hblk0⟩ := hAtLeastOne
   have hblk_all (s : Fin d) : slotHas P blk s = true := by
     cases blk
@@ -1794,8 +1643,7 @@ private theorem classify_surviving_sign {d t : ℕ} (hd : 2 ≤ d)
     · exact (hs_const s).trans hblk0
   let cnt (b : SlotBlock) (s : Fin d) : ℕ := #(T.filter fun v => blockSlot v = (b, s))
   have hge (s : Fin d) : 1 ≤ cnt blk s := by
-    have hmem : (blk, s) ∈ P := by simpa [slotHas] using hblk_all s
-    have hodd : Odd (cnt blk s) := mem_projectSet.1 hmem
+    have hodd : Odd (cnt blk s) := mem_projectSet.1 (of_decide_eq_true (hblk_all s))
     obtain ⟨m, hm⟩ := hodd
     omega
   have hfib : ∑ b : SlotBlock, ∑ s : Fin d, cnt b s = #T := by
@@ -1803,24 +1651,22 @@ private theorem classify_surviving_sign {d t : ℕ} (hd : 2 ≤ d)
     rw [← Fintype.sum_prod_type (f := fun p : SlotBlock × Fin d =>
       ∑ a ∈ T, if blockSlot a = p then 1 else 0), Finset.sum_comm]
     simp
-  have hsum_blk : ∑ s : Fin d, cnt blk s ≤ d := by
-    have hle : ∑ s : Fin d, cnt blk s ≤ ∑ b : SlotBlock, ∑ s : Fin d, cnt b s :=
-      Finset.single_le_sum (fun b _ => Finset.sum_nonneg fun s _ => Nat.zero_le _)
-        (Finset.mem_univ blk)
-    omega
-  have hall_one : ∀ s : Fin d, cnt blk s = 1 := eq_one_of_one_le_sum_le (cnt blk) hge hsum_blk
-  have hblk_d : ∑ s : Fin d, cnt blk s = d := by
-    simp only [hall_one, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  have hsum_blk : ∑ s : Fin d, cnt blk s = d := le_antisymm
+    ((Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ blk)).trans
+      (hfib.trans_le hcard))
+    (by simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+      using Finset.sum_le_sum (s := Finset.univ) fun s _ => hge s)
+  have hall_one : ∀ s : Fin d, cnt blk s = 1 := fun s =>
+    ((Finset.sum_eq_sum_iff_of_le fun s' _ => hge s').1
+      (by simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+        using hsum_blk.symm) s (Finset.mem_univ s)).symm
   refine ⟨blk, hall_one, fun blk' hne s => ?_⟩
   have hsplit := Finset.add_sum_erase Finset.univ (fun b => ∑ s', cnt b s') (Finset.mem_univ blk)
-  rw [hfib, hblk_d] at hsplit
+  rw [hfib, hsum_blk] at hsplit
   have hrest0 : ∑ b ∈ Finset.univ.erase blk, ∑ s', cnt b s' = 0 := by omega
-  have hb0 : ∑ s', cnt blk' s' = 0 :=
-    Nat.eq_zero_of_le_zero ((Finset.single_le_sum
-      (fun _ _ => Finset.sum_nonneg fun _ _ => Nat.zero_le _)
-      (Finset.mem_erase.2 ⟨hne, Finset.mem_univ blk'⟩)).trans hrest0.le)
-  exact Nat.eq_zero_of_le_zero ((Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-    (Finset.mem_univ s)).trans hb0.le)
+  exact Finset.sum_eq_zero_iff.1
+    (Finset.sum_eq_zero_iff.1 hrest0 blk' (Finset.mem_erase.2 ⟨hne, Finset.mem_univ blk'⟩))
+    s (Finset.mem_univ s)
 
 private theorem expect_gSwap_xRail {d : ℕ} (F : (Fin d → Bool) → ℝ) :
     𝔼 σ : GSwap d, F σ.xRail = 𝔼 a : Fin d → Bool, F a := by
@@ -1945,7 +1791,7 @@ private theorem expect_swap_chi_railBlock {d t : ℕ} (blk : RailBlock) {T : Fin
     simp only [hex, ↓reduceDIte, hchoose, railFeat, step, hi]
     cases blk <;> simp only [railVarInt, expect_const Finset.univ_nonempty, sgnQ_cast]
 
-private theorem expect_swap_chi_surviving {d t : ℕ} (hd : 2 ≤ d)
+private theorem expect_swap_chi_surviving {d t : ℕ} (hd : 1 ≤ d)
     {T : Finset (VarB d t)} (hcard : #T ≤ d) (hsupp : signSupport T = ∅)
     (Z : VarB d t → Bool) :
     𝔼 σ : GSwap d, chi ℝ T (actSwap σ Z) = PhiR Z (colOfT T) := by
@@ -1994,7 +1840,7 @@ private theorem expect_swap_chi_surviving {d t : ℕ} (hd : 2 ≤ d)
     | x0 _ _ | xInt _ _ | u0 _ _ | uInt _ _ =>
       simp only [hv, blockSlot, Prod.mk.injEq, reduceCtorEq, false_and] at hslot
 
-private theorem targetSet_survives {d t : ℕ} (hd : 2 ≤ d) :
+private theorem targetSet_survives {d t : ℕ} (hd : 1 ≤ d) :
     signSupport (targetSet d t) = ∅ := by
   classical
   have hmem (blk : SlotBlock) (s : Fin d) :
@@ -2030,7 +1876,7 @@ private theorem targetSet_survives {d t : ℕ} (hd : 2 ≤ d) :
   · simp [slotSignCoeff, slotHas, hmem]
   · simp [slotSignCoeff, slotHas, hmem]
 
-private theorem colOfT_targetSet {d t : ℕ} (hd : 2 ≤ d) :
+private theorem colOfT_targetSet {d t : ℕ} (hd : 1 ≤ d) :
     colOfT (targetSet d t) = targetCol d t := by
   let s0 : Fin d := ⟨0, by omega⟩
   have hnotX : ¬ ∃ s : Fin d, ∃ v ∈ targetSet d t, blockSlot v = (.X, s) := by
@@ -2089,7 +1935,7 @@ private noncomputable def wTilde {d t : ℕ} (q : (VarB d t → Bool) → ℝ) :
     ∑ T ∈ (Finset.univ.filter fun T : Finset (VarB d t) =>
       #T ≤ d ∧ signSupport T = ∅ ∧ colOfT T = j), fourierCoeff q T
 
-private theorem qTilde_eq_sum_wTilde {d t : ℕ} (hd : 2 ≤ d)
+private theorem qTilde_eq_sum_wTilde {d t : ℕ} (hd : 1 ≤ d)
     {q : (VarB d t → Bool) → ℝ} (hdeg : ∀ T : Finset (VarB d t), d < #T → fourierCoeff q T = 0)
     (Z : VarB d t → Bool) :
     qTilde q Z = ∑ j : ColB d t, wTilde q j * PhiR Z j := by
@@ -2158,7 +2004,7 @@ private theorem qTilde_eq_sum_wTilde {d t : ℕ} (hd : 2 ≤ d)
   have hcol : colOfT T = j := (Finset.mem_filter.1 hT).right.right.right
   rw [hcol]
 
-private theorem wTilde_targetCol {d t : ℕ} (hd : 2 ≤ d) (q : (VarB d t → Bool) → ℝ) :
+private theorem wTilde_targetCol {d t : ℕ} (hd : 1 ≤ d) (q : (VarB d t → Bool) → ℝ) :
     wTilde q (targetCol d t) = fourierCoeff q (targetSet d t) := by
   simp only [wTilde]
   have hfilt :
@@ -2229,7 +2075,7 @@ private theorem exists_nonvanishing_varB_ptf {d t : ℕ} (wStar : ColB d t → �
     funext Z; simp only [Rat.cast_lt_zero]
   exact ⟨eps, heps_pos, heps_lt_one, by simpa only [← heq] using isPTF_decide_lt_zero hdeg hPQ_ne⟩
 
-private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3 ≤ t) :
+private theorem exists_ptf_varB_unitMargin_ge {d t : ℕ} (hd : 1 ≤ d) (ht : 2 ≤ t) :
     ∃ (g : (VarB d t → Bool) → Bool) (S : Finset (VarB d t)),
       IsPTF d g ∧
       #S = d ∧
@@ -2328,13 +2174,13 @@ end BoundaryElim
 public section
 
 /-- **Original finite boundary-eliminated degree-`d` PTF weight lower bound on
-`n = 2 d k + 8 d`**: for every `d ≥ 2` and `k = 2 ^ t ≥ 8` (`t ≥ 3`), there exist an explicit
+`n = 2 d k + 8 d`**: for every `d ≥ 1` and `k = 2 ^ t ≥ 4` (`t ≥ 2`), there exist an explicit
 degree-`d` PTF `f` on `2 * d * k + 8 * d` Boolean variables and a fixed target monomial `S`
 (`#S = d`), independent of the representation, such that every real unit-margin degree-`d` PTF
 representation `q` satisfies `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ^ d ≤ |fourierCoeff q S|`, and
 every `{0, 1}ⁿ`-basis integer degree-`d` PTF representation `(a, θ)` satisfies
 `((k / 4 : ℕ) : ℝ) ^ (d * k ^ d) / 2 ≤ |(a S : ℝ)|`. -/
-theorem exists_ptf_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3 ≤ t) :
+theorem exists_ptf_unitMargin_ge {d t : ℕ} (hd : 1 ≤ d) (ht : 2 ≤ t) :
     let k := 2 ^ t
     ∃ (f : (Fin (2 * d * k + 8 * d) → Bool) → Bool) (S : Finset (Fin (2 * d * k + 8 * d))),
       IsPTF d f ∧
@@ -2359,15 +2205,15 @@ theorem exists_ptf_unitMargin_ge {d t : ℕ} (hd : 2 ≤ d) (ht : 3 ≤ t) :
     have hLB := hg_lb _ (hq.comp_equiv_symm e)
     rwa [fourierCoeff_comp_arrowCongr e q Sg] at hLB
   exact ⟨f, S, hg_ptf.comp_equiv e, hSd, hf_um, fun _ _ hrep =>
-    bitPTF_lb_of_unitMargin (by omega) hSd hf_um hrep⟩
+    bitPTF_lb_of_unitMargin hd hSd hf_um hrep⟩
 
 /-- **Original finite all-`n` degree-`d` PTF weight lower bound for `n ≥ 24 d`**:
-for every `d ≥ 2` and every integer `n ≥ 24 * d`, setting `t = Nat.log 2 ((n - 8 * d) / (2 * d))`
+for every `d ≥ 1` and every integer `n ≥ 24 * d`, setting `t = Nat.log 2 ((n - 8 * d) / (2 * d))`
 and `k = 2 ^ t ≥ 8` yields an explicit degree-`d` PTF on `Fin n` (padded with dummy coordinates
 from the `2 * d * k + 8 * d`-variable construction) and a single target set `S` (`#S = d`)
 satisfying `2 * d * k + 8 * d ≤ n`, `n - 8 * d < 4 * d * k`, and the same unit-margin and integer
 bit-basis lower bounds for every representation. -/
-theorem exists_ptf_all_n_unitMargin_ge {d n : ℕ} (hd : 2 ≤ d) (hn : 24 * d ≤ n) :
+theorem exists_ptf_all_n_unitMargin_ge {d n : ℕ} (hd : 1 ≤ d) (hn : 24 * d ≤ n) :
     let t := Nat.log 2 ((n - 8 * d) / (2 * d))
     let k := 2 ^ t
     ∃ (f : (Fin n → Bool) → Bool) (S : Finset (Fin n)),
@@ -2410,7 +2256,8 @@ theorem exists_ptf_all_n_unitMargin_ge {d n : ℕ} (hd : 2 ≤ d) (hn : 24 * d �
       rw [Nat.mul_add, mul_one]
       omega
     exact lt_of_lt_of_le hstrict hmul_le
-  obtain ⟨f0, S0, hf0_ptf, hS0, hf0_um, _⟩ := exists_ptf_unitMargin_ge hd ht
+  obtain ⟨f0, S0, hf0_ptf, hS0, hf0_um, _⟩ :=
+    exists_ptf_unitMargin_ge (t := t) hd (Nat.le_trans (by decide) ht)
   let f : (Fin n → Bool) → Bool := padDummy hle f0
   let S : Finset (Fin n) := S0.map (Fin.castLEEmb hle)
   have hSd : #S = d := by simpa only [S, Finset.card_map] using hS0
@@ -2423,7 +2270,7 @@ theorem exists_ptf_all_n_unitMargin_ge {d n : ℕ} (hd : 2 ≤ d) (hn : 24 * d �
     have hLB := hf0_um q' hq'
     rwa [hfc S0] at hLB
   exact ⟨f, S, hf0_ptf.padDummy hle, hSd, hle, hlt, hk_ge, hf_um, fun _ _ hrep =>
-    bitPTF_lb_of_unitMargin (by omega) hSd hf_um hrep⟩
+    bitPTF_lb_of_unitMargin hd hSd hf_um hrep⟩
 
 end
 

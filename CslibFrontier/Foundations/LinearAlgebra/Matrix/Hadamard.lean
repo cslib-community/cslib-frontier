@@ -28,7 +28,7 @@ indexed by an arbitrary finite type.
 
 * `Matrix.hadamard_det_sq_le`: `‖A.det‖ ^ 2 ≤ ∏ i, ∑ j, ‖A i j‖ ^ 2` for `A` over `[RCLike K]`.
 * `Matrix.det_sq_le_card_pow_mul_of_abs_le`: `A.det ^ 2 ≤ (card ι) ^ (card ι) * C ^ (2 * card ι)`
-  when `|A i j| ≤ C` for `0 ≤ C`.
+  when `|A i j| ≤ C`.
 -/
 
 public section
@@ -61,10 +61,10 @@ theorem hadamard_det_sq_le {K : Type*} [RCLike K] {n : ℕ} (A : Matrix (Fin n) 
       (EuclideanSpace.norm_sq_eq (v i))
 
 /-- Entrywise Hadamard determinant bound over `ℝ` for an arbitrary finite index type:
-if `|A i j| ≤ C` with `0 ≤ C`, then
+if `|A i j| ≤ C`, then
 `A.det ^ 2 ≤ (Fintype.card ι : ℝ) ^ Fintype.card ι * C ^ (2 * Fintype.card ι)`. -/
 theorem det_sq_le_card_pow_mul_of_abs_le {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (A : Matrix ι ι ℝ) {C : ℝ} (hC : 0 ≤ C) (hA : ∀ i j, |A i j| ≤ C) :
+    (A : Matrix ι ι ℝ) {C : ℝ} (hA : ∀ i j, |A i j| ≤ C) :
     A.det ^ 2 ≤ (Fintype.card ι : ℝ) ^ Fintype.card ι * C ^ (2 * Fintype.card ι) := by
   let n := Fintype.card ι
   let e : ι ≃ Fin n := Fintype.equivFin ι
@@ -81,7 +81,7 @@ theorem det_sq_le_card_pow_mul_of_abs_le {ι : Type*} [Fintype ι] [DecidableEq 
             ≤ ∑ _j : Fin n, C ^ 2 := by
               refine Finset.sum_le_sum fun j _ => ?_
               have h1 : |B i j| ≤ C := hA (e.symm i) (e.symm j)
-              nlinarith [sq_abs (B i j), abs_nonneg (B i j), hC]
+              nlinarith [sq_abs (B i j), abs_nonneg (B i j)]
           _ = (n : ℝ) * C ^ 2 := by
               simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     _ = (n : ℝ) ^ n * C ^ (2 * n) := by

@@ -606,7 +606,7 @@ theorem cramer_xNormSq_le {d m K₁ : ℕ} {B : Fin m → Matrix (Fin d) (Fin d)
       · exact_mod_cast hKB w hwG (r₀ u)
       · exact_mod_cast hKB (g v) (hgG v) (r₀ u)
     have hhad := Matrix.det_sq_le_card_pow_mul_of_abs_le
-      ((A_int.updateCol j b_int).map (Int.cast : ℤ → ℝ)) (Nat.cast_nonneg _) hcb
+      ((A_int.updateCol j b_int).map (Int.cast : ℤ → ℝ)) hcb
     simp only [Fintype.card_fin] at hhad
     change (((Int.castRingHom ℝ).mapMatrix (A_int.updateCol j b_int)).det) ^ 2 ≤ _ at hhad
     rw [← RingHom.map_det, ← Matrix.cramer_apply, pow_mul, ← mul_pow, Int.coe_castRingHom] at hhad
