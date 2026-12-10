@@ -473,9 +473,12 @@ private theorem eval_runROMUnextractedToken_eq (d : ℕ)
     (oracle' := fun q st =>
       (((romWordToTypedHandler d sdLen comLen rowLen chalLen n q).runState
         (Protocols.VOLE.verifyGatedHandlerProg
+          (Resp := ROMTokenSignSpec (List Bool) (List Bool) d (comLen n) (rowLen n)
+            (List Bool) (List Bool) (List Bool) (List Bool))
           (wordExpandBit sdLen rowLen expand n) (wordChalToIdxBit d chalLen chalToIdx n)
-          ROMTokenRequest.stmt ROMTokenRequest.proof
-          (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck) none
+          (fun req _ => some (req.stmt, req.proof))
+          (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
+          (fun _ msgs => pure (none, msgs)) (fun _ => none)
           (romTokenAcceptReal (S.toScheme n) keys))).run st).eval)
     rep inv
     (fun ⟨op, arg⟩ ⟨roSt, msgs⟩ hs a s' ha => by

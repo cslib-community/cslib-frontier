@@ -85,7 +85,8 @@ polynomially bounded existential quantification (`Cslib.Complexity.setOf_exists_
 theorem mem_PSPACE_of_isVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} {L : Set α}
     {T S : α × List Bool → ℕ}
       (hV : Turing.MultiTapeTM.ComputableInO V (encProd enc encBits) encBool T S)
-    (hS : PolyBounded (fun x => (encProd enc encBits x).length) S) (hL : IsVerifier enc p V L) :
+    (hS : PolyBounded (fun x => (encProd enc encBits x).length) S) (hL : ∀ a, a ∈ L ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :
     L ∈ PSPACE enc := by
   have hB : {x | V x = true} ∈ PSPACE (encProd enc encBits) :=
     mem_PSPACE_of_computableInO hV hS fun _ => Iff.rfl

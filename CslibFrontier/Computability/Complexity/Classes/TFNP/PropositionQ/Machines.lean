@@ -155,10 +155,11 @@ theorem propositionQ_iff_translate :
     have := hgR (delimit x ++ c)
     simp only [undelimit_delimit_append, dropDelimited_delimit_append] at this
     exact ⟨this.1, this.2 hc⟩
-  · intro h pN VN hVN hVu
+  · intro h
+    refine propositionQ_iff_verifier.2 fun pN VN hVN hVu => ?_
     obtain ⟨f, hf, hfN⟩ := h 0 pN (fun _ => true) VN
       ((ComputableInPolyTime.const true).computableInPolyTimeWithOracle A) hVN
-      fun x _ _ => (hVu x).1 trivial
+      fun x _ _ => hVu x
     exact ⟨fun x => f (x, []), hf.preprocess (by fun_prop),
       fun x => hfN x [] (verifierSearch_trivial x)⟩
 
@@ -169,7 +170,7 @@ theorem propositionQ_iff_P :
     PropositionQ A ↔ ∀ L ∈ PWithOracle A encBits, ∀ (p : Polynomial ℕ)
       (V : List Bool × List Bool → Bool),
       ComputableInPolyTimeWithOracle A V (encProd encBits encBits) encBool →
-      IsVerifier encBits p V L →
+      (∀ a, a ∈ L ↔ ∃ w : List Bool, w.length = p.eval (encBits a).length ∧ V (a, w) = true) →
         ∃ f : List Bool → List Bool, ComputableInPolyTimeWithOracle A f encBits encBits ∧
           ∀ x ∈ L, verifierSearch encBits p V x (f x) := by
   constructor
@@ -179,10 +180,11 @@ theorem propositionQ_iff_P :
       (hdL.preprocess (by fun_prop)) hV fun x _ hc => (hVL x).1 ((hL x).2 hc.2)
     exact ⟨fun x => f (x, []), hf.preprocess (by fun_prop),
       fun x hx => hfV x [] ⟨by simp, (hL x).1 hx⟩⟩
-  · intro h p V hV hVu
+  · intro h
+    refine propositionQ_iff_verifier.2 fun p V hV hVu => ?_
     obtain ⟨f, hf, hfV⟩ := h Set.univ
       ⟨fun _ => true, (ComputableInPolyTime.const true).computableInPolyTimeWithOracle A,
-        fun _ => by simp⟩ p V hV hVu
+        fun _ => by simp⟩ p V hV fun x => ⟨fun _ => hVu x, fun _ => trivial⟩
     exact ⟨f, hf, fun x => hfV x trivial⟩
 
 /-- **Q′ holds exactly when the first bit of an accepting computation translates between NP
@@ -208,10 +210,11 @@ theorem propositionQ'_iff_translate :
     obtain ⟨d, hd, hdg⟩ := hgR (delimit x ++ c)
     simp only [undelimit_delimit_append, dropDelimited_delimit_append] at hd
     exact ⟨d, ⟨hd.1, hd.2 hc⟩, hdg⟩
-  · intro h pN VN hVN hVu
+  · intro h
+    refine propositionQ'_iff_verifier.2 fun pN VN hVN hVu => ?_
     obtain ⟨f, hf, hfN⟩ := h 0 pN (fun _ => true) VN
       ((ComputableInPolyTime.const true).computableInPolyTimeWithOracle A) hVN
-      fun x _ _ => (hVu x).1 trivial
+      fun x _ _ => hVu x
     exact ⟨fun x => f (x, []), hf.preprocess (by fun_prop),
       fun x => hfN x [] (verifierSearch_trivial x)⟩
 
@@ -281,11 +284,12 @@ theorem propositionQ_iff_levin (hA : A ∈ P encBits) :
                (.bitsAppend (by fun_prop) ((bitsReplicate false).comp (by fun_prop))))
              isWitness_forwardWitness := fun x w hw => hN' x _ (hgN x w hw)
              isWitness_backwardWitness := fun x w hw => hg'R x _ (hN x w hw) }, rfl⟩
-  · intro h p V hV hVu
+  · intro h
+    refine propositionQ_iff_verifier.2 fun p V hV hVu => ?_
     let T : NPRelation encBits := ⟨0, fun _ => true, ComputableInPolyTime.const true⟩
     let S : NPRelation encBits := ⟨p, V, hV.computableInPolyTime hA⟩
     obtain ⟨r, hr⟩ := h T S id ComputableInPolyTime.id' fun x =>
-      ⟨fun _ => (hVu x).1 trivial, fun _ => ⟨[], by simp [T, NPRelation.IsWitness]⟩⟩
+      ⟨fun _ => hVu x, fun _ => ⟨[], by simp [T, NPRelation.IsWitness]⟩⟩
     refine ⟨fun x => r.forwardWitness (x, []),
       (r.computableInPolyTime_forwardWitness.comp' (by fun_prop)).computableInPolyTimeWithOracle A,
       fun x => ?_⟩
@@ -310,11 +314,12 @@ theorem propositionQ_iff_forwardWitness (hA : A ∈ P encBits) :
   · intro hQ R S f hf hRS
     obtain ⟨r, rfl⟩ := (propositionQ_iff_levin hA).1 hQ R S f hf hRS
     exact ⟨r.forwardWitness, r.computableInPolyTime_forwardWitness, r.isWitness_forwardWitness⟩
-  · intro h p V hV hVu
+  · intro h
+    refine propositionQ_iff_verifier.2 fun p V hV hVu => ?_
     let T : NPRelation encBits := ⟨0, fun _ => true, ComputableInPolyTime.const true⟩
     let S : NPRelation encBits := ⟨p, V, hV.computableInPolyTime hA⟩
     obtain ⟨g, hg, hgS⟩ := h T S id ComputableInPolyTime.id' fun x =>
-      ⟨fun _ => (hVu x).1 trivial, fun _ => ⟨[], by simp [T, NPRelation.IsWitness]⟩⟩
+      ⟨fun _ => hVu x, fun _ => ⟨[], by simp [T, NPRelation.IsWitness]⟩⟩
     exact ⟨fun x => g (x, []), (hg.comp' (by fun_prop)).computableInPolyTimeWithOracle A,
       fun x => hgS x [] (by simp [T, NPRelation.IsWitness])⟩
 

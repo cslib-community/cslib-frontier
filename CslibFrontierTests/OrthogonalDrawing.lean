@@ -14,7 +14,7 @@ import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRotation
 import CslibFrontier.Foundations.Geometry.Orthogonal.Layout
 import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
-import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+import CslibFrontier.Foundations.Geometry.Orthogonal
 
 /-!
 # Tests for orthogonal routes, contacts, macrocells, subdivision, paths, and drawings

@@ -27,16 +27,20 @@ machines that accept every input.
 * **Proposition Q′**: for every such machine, the first bit of some accepting computation is
   computable in polynomial time (`Cslib.Complexity.PropositionQ'`).
 
-An NP machine is a verifier `V` with certificates of length `p`, as in `Cslib.Complexity.NP`, and
-an accepting computation is an accepted certificate. Theorem and proposition numbers cited here
-are those of the 6 Nov 1995 preliminary version of [FennerFortnowNaikRogers2003], *On Inverting
-Onto Functions*, against which the statements were checked; in the 2003 journal version,
-Theorems 1 and 3 are Theorems 2 and 4. Every statement here is relative to an
-arbitrary oracle language `A`: the machines, the solvers and the classes compute in polynomial time
-relative to `A`. Relative to an oracle in `P`, in particular the empty oracle, these are the
-unrelativized statements of the source, since such an oracle adds nothing to polynomial time
-(`Cslib.Complexity.ComputableInPolyTimeWithOracle.computableInPolyTime`). The source works
-without oracles; all the proofs below relativize.
+An NP machine is a polynomially balanced witness set `W` in `P`, as in `Cslib.Complexity.NP`, and
+an accepting computation on `x` is a witness `w` with `(x, w) ∈ W`; the machine accepts every
+input when the projection of `W` is everything. In the source's wording, an NP machine is a
+verifier `V` with certificates of length `p`, and an accepting computation is an accepted
+certificate (`Cslib.Complexity.propositionQ_iff_verifier`).
+
+Theorem and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*, against which the statements were
+checked; in the 2003 journal version, Theorems 1 and 3 are Theorems 2 and 4. Every statement here
+is relative to an arbitrary oracle language `A`: the machines, the solvers and the classes compute
+in polynomial time relative to `A`. Relative to an oracle in `P`, in particular the empty oracle,
+these are the unrelativized statements of the source, since such an oracle adds nothing to
+polynomial time (`Cslib.Complexity.ComputableInPolyTimeWithOracle.computableInPolyTime`). The
+source works without oracles; all the proofs below relativize.
 
 ## Conventions
 
@@ -64,6 +68,8 @@ without oracles; all the proofs below relativize.
   values with certificates.
 * `Cslib.Complexity.propositionQ_iff_TFNP_subset_FPSearch`: Q holds exactly when
   `TFNP ⊆ FPSearch`, the form of Q used by Egidy, Glaßer and Pleyer [EgidyGlasserPleyer2026].
+* `Cslib.Complexity.propositionQ_iff_verifier`, `Cslib.Complexity.propositionQ'_iff_verifier`: Q and
+  Q′ with NP machines as verifiers with certificates of polynomial length, as in the source.
 * `Cslib.Complexity.propositionQ_iff_NPMV`: Q holds exactly when total `NPMV` functions have
   refinements in `PF` ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1, (1) ⇔ (3)).
 * `Cslib.Complexity.propositionQ'_iff_TFNP`: Q′ holds exactly when the first bit of a solution of
@@ -126,31 +132,36 @@ def NPbVWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (α → 
   {R | R ∈ NPMVWithOracle A enc ∧ ∀ a w, R a w → w.length = 1}
 
 /-- **Proposition Q** relative to `A` [FennerFortnowNaikRogers2003]: for every NP machine accepting
-every input, an accepting computation is computable in polynomial time. The machine is a verifier
-`V`, computed in polynomial time relative to `A`, with certificates of length `p`. -/
+every input, an accepting computation is computable in polynomial time. The accepting computations
+of the machines are the polynomially balanced witness sets `W` decided in polynomial time relative
+to `A`, and the machine accepts every input when the projection of `W` is everything. With the
+machine as a verifier with certificates of length `p`, as in the source, this is
+`propositionQ_iff_verifier`. -/
 def PropositionQ (A : Set (List Bool)) : Prop :=
-  ∀ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encProd encBits encBits) encBool →
-      IsVerifier encBits p V Set.univ →
-        PolyTimeSelectableWithOracle A encBits (verifierSearch encBits p V)
+  ∀ W : Set (List Bool × List Bool), PolyBalanced encBits W →
+    W ∈ PWithOracle A (encProd encBits encBits) → Prod.fst '' W = Set.univ →
+      PolyTimeSelectableWithOracle A encBits fun x w => (x, w) ∈ W
 
 /-- **Proposition Q′** relative to `A` [FennerFortnowNaikRogers2003]: for every NP machine
 accepting every input, the first bit of some accepting computation is computable in polynomial
-time. -/
+time. The machines are witness sets as in `PropositionQ`; with verifiers, this is
+`propositionQ'_iff_verifier`. -/
 def PropositionQ' (A : Set (List Bool)) : Prop :=
-  ∀ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encProd encBits encBits) encBool →
-      IsVerifier encBits p V Set.univ →
-        FirstBitSelectableWithOracle A encBits (verifierSearch encBits p V)
+  ∀ W : Set (List Bool × List Bool), PolyBalanced encBits W →
+    W ∈ PWithOracle A (encProd encBits encBits) → Prod.fst '' W = Set.univ →
+      FirstBitSelectableWithOracle A encBits fun x w => (x, w) ∈ W
 
 /-! ### Basic facts -/
 
 variable {R : α → List Bool → Prop}
 
-/-- A verifier accepting every input has a total search problem. -/
-theorem IsVerifier.isTotalSearch {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (h : IsVerifier enc p V Set.univ) : IsTotalSearch (verifierSearch enc p V) :=
-  fun a => (h a).1 trivial
+/-- The search problem of a polynomially balanced witness set in `P` relative to `A` with every
+instance in its projection is in `TFNP` relative to `A`. -/
+private theorem mem_TFNPWithOracle_of_image_fst_eq_univ {W : Set (α × List Bool)}
+    (hbal : PolyBalanced enc W) (hW : W ∈ PWithOracle A (encProd enc encBits))
+    (huniv : Prod.fst '' W = Set.univ) :
+    (fun x w => (x, w) ∈ W) ∈ TFNPWithOracle A enc :=
+  ⟨⟨hbal, hW⟩, isTotalSearch_iff_searchDomain_eq_univ.2 (image_fst_searchGraph.symm.trans huniv)⟩
 
 /-- A total relation in `FNP` relative to `A` is in `FPSearch` relative to `A` exactly when it is
 selectable in polynomial time relative to `A`. -/
@@ -297,16 +308,36 @@ theorem propositionQ_iff_TFNP_subset_FPSearch :
   constructor
   · rintro hQ R ⟨hR, htot⟩
     rw [mem_FPSearchWithOracle_iff_polyTimeSelectable hR htot]
+    exact hQ _ hR.1 hR.2
+      (image_fst_searchGraph.trans (isTotalSearch_iff_searchDomain_eq_univ.1 htot))
+  · intro h W hbal hW huniv
+    have hT := mem_TFNPWithOracle_of_image_fst_eq_univ hbal hW huniv
+    exact (mem_FPSearchWithOracle_iff_polyTimeSelectable hT.1 hT.2).1 (h hT)
+
+/-- **Proposition Q with NP machines as verifiers**, relative to every oracle, in the wording of
+[FennerFortnowNaikRogers2003]: Q holds exactly when, for every NP machine accepting every input,
+an accepting computation is computable in polynomial time. The machine is a verifier `V`, computed
+in polynomial time relative to `A`, with certificates of length `p`; it accepts every input when
+its search problem is total. -/
+theorem propositionQ_iff_verifier :
+    PropositionQ A ↔ ∀ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
+      ComputableInPolyTimeWithOracle A V (encProd encBits encBits) encBool →
+        IsTotalSearch (verifierSearch encBits p V) →
+          PolyTimeSelectableWithOracle A encBits (verifierSearch encBits p V) := by
+  rw [propositionQ_iff_TFNP_subset_FPSearch]
+  constructor
+  · intro h p V hV htot
+    exact (mem_FPSearchWithOracle_iff_polyTimeSelectable (verifierSearch_mem_FNPWithOracle hV)
+      htot).1 (h ⟨verifierSearch_mem_FNPWithOracle hV, htot⟩)
+  · rintro hQ R ⟨hR, htot⟩
+    rw [mem_FPSearchWithOracle_iff_polyTimeSelectable hR htot]
     obtain ⟨p, V, hV, hsound, hcomplete⟩ := exists_firstBit_verifier hR
-    obtain ⟨f, hf, hfV⟩ := hQ p V hV fun x => ⟨fun _ => by
-      obtain ⟨w, hw⟩ := htot x
-      obtain ⟨c, hc, -⟩ := hcomplete x w hw
-      exact ⟨c, hc⟩, fun _ => trivial⟩
+    obtain ⟨f, hf, hfV⟩ := hQ p V hV fun x =>
+      let ⟨w, hw⟩ := htot x
+      let ⟨c, hc, _⟩ := hcomplete x w hw
+      ⟨c, hc⟩
     exact ⟨fun x => certSolution (f x), hf.map (g := certSolution) (by
       unfold certSolution; fun_prop), fun x => (hsound x _ (hfV x)).1⟩
-  · intro h p V hV hVu
-    exact (mem_FPSearchWithOracle_iff_polyTimeSelectable (verifierSearch_mem_FNPWithOracle hV)
-      hVu.isTotalSearch).1 (h ⟨verifierSearch_mem_FNPWithOracle hV, hVu.isTotalSearch⟩)
 
 /-- Under Q every total relation in `FNP` is selectable in polynomial time. -/
 private theorem PropositionQ.polyTimeSelectable {R : List Bool → List Bool → Prop}
@@ -331,26 +362,42 @@ theorem propositionQ_iff_NPMV :
       exact ⟨z, hz⟩
     exact ⟨fun x => undelimit (f x), hf.map (g := undelimit) (by fun_prop),
       fun x => hTR x _ (hfT x)⟩
-  · intro h p V hV hVu
-    exact h _ (FNPWithOracle_subset_NPMVWithOracle (verifierSearch_mem_FNPWithOracle hV))
-      hVu.isTotalSearch
+  · intro h W hbal hW huniv
+    have hT := mem_TFNPWithOracle_of_image_fst_eq_univ hbal hW huniv
+    exact h _ (FNPWithOracle_subset_NPMVWithOracle hT.1) hT.2
 
 /-! ### Proposition Q′ -/
 
 /-- **Q′ is about `TFNP`**, relative to every oracle: Q′ holds exactly when the first bit of some
 solution of every `TFNP` problem is computable in polynomial time, the form in which Egidy, Glaßer
-and Pleyer state it [EgidyGlasserPleyer2026]. A solver first tests whether the empty word is a
-solution; otherwise the first bit of an accepted certificate is that of its solution. -/
+and Pleyer state it [EgidyGlasserPleyer2026]. -/
 theorem propositionQ'_iff_TFNP :
-    PropositionQ' A ↔ ∀ R ∈ TFNPWithOracle A encBits, FirstBitSelectableWithOracle A encBits R := by
+    PropositionQ' A ↔ ∀ R ∈ TFNPWithOracle A encBits, FirstBitSelectableWithOracle A encBits R :=
+  ⟨fun hQ _ ⟨hR, htot⟩ => hQ _ hR.1 hR.2
+    (image_fst_searchGraph.trans (isTotalSearch_iff_searchDomain_eq_univ.1 htot)),
+    fun h _ hbal hW huniv => h _ (mem_TFNPWithOracle_of_image_fst_eq_univ hbal hW huniv)⟩
+
+/-- **Proposition Q′ with NP machines as verifiers**, relative to every oracle, in the wording of
+[FennerFortnowNaikRogers2003]: Q′ holds exactly when, for every NP machine accepting every input,
+the first bit of some accepting computation is computable in polynomial time. A solver for a
+`TFNP` problem first tests whether the empty word is a solution; otherwise the first bit of an
+accepted certificate is that of its solution. -/
+theorem propositionQ'_iff_verifier :
+    PropositionQ' A ↔ ∀ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
+      ComputableInPolyTimeWithOracle A V (encProd encBits encBits) encBool →
+        IsTotalSearch (verifierSearch encBits p V) →
+          FirstBitSelectableWithOracle A encBits (verifierSearch encBits p V) := by
+  rw [propositionQ'_iff_TFNP]
   constructor
+  · intro h p V hV htot
+    exact h _ ⟨verifierSearch_mem_FNPWithOracle hV, htot⟩
   · rintro hQ R ⟨hR, htot⟩
     obtain ⟨p, V, hV, hsound, hcomplete⟩ := exists_firstBit_verifier hR
     obtain ⟨-, W, hW, hRW⟩ := mem_FNPWithOracle.1 hR
-    obtain ⟨f, hf, hfV⟩ := hQ p V hV fun x => ⟨fun _ => by
-      obtain ⟨w, hw⟩ := htot x
-      obtain ⟨c, hc, -⟩ := hcomplete x w hw
-      exact ⟨c, hc⟩, fun _ => trivial⟩
+    obtain ⟨f, hf, hfV⟩ := hQ p V hV fun x =>
+      let ⟨w, hw⟩ := htot x
+      let ⟨c, hc, _⟩ := hcomplete x w hw
+      ⟨c, hc⟩
     refine ⟨_, computableInPolyTimeWithOracle_ite_nil (computableInPolyTimeWithOracle_nil hW) hf,
       fun x => ?_⟩
     by_cases hnil : R x []
@@ -359,8 +406,6 @@ theorem propositionQ'_iff_TFNP :
       have hW' : W (x, []) = false := by simpa [hRW] using hnil
       exact ⟨_, (hsound x c hc).1, by
         rw [take_one_certSolution (hsound x c hc) hnil, hcf]; simp [hW']⟩
-  · intro h p V hV hVu
-    exact h _ ⟨verifierSearch_mem_FNPWithOracle hV, hVu.isTotalSearch⟩
 
 /-- Under Q′, the first bit of a solution of every `TFNP` problem is computable. -/
 private theorem PropositionQ'.firstBitSelectable {R : List Bool → List Bool → Prop}

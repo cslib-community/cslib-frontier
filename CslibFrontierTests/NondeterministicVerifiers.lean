@@ -230,11 +230,11 @@ example {k : ℕ} {State α : Type} [Finite State] (ntm : MultiTapeNTM k Bool St
     (decides_coin.mem_iff_exists_checkChoices (a := []) (by simp)).mp (Set.mem_univ _),
     ?_, by fun_prop⟩
   · obtain ⟨k, S, hf, m, _, _, hdec, -⟩ :=
-      IsVerifier.exists_decidesInTime (enc := encBits) (p := 1) (A := Set.univ) polyTime_headD
+      exists_decidesInTime_of_verifier (enc := encBits) (p := 1) (A := Set.univ) polyTime_headD
         fun _ => ⟨fun _ => ⟨[true], by simp, rfl⟩, fun _ => trivial⟩
     exact ⟨k, S, hf, m, ((hdec []).2).mp trivial⟩
   · obtain ⟨k, S, hf, m, _, _, hdec, -⟩ :=
-      IsVerifier.exists_decidesInTime (enc := encBits) (p := 0) (A := ∅) polyTime_headD
+      exists_decidesInTime_of_verifier (enc := encBits) (p := 0) (A := ∅) polyTime_headD
         fun _ => by simp
     exact ⟨k, S, hf, m, fun h => ((hdec []).2).mpr h⟩
   · obtain ⟨p, -, hhalt, hout⟩ := exists_path_coin false []

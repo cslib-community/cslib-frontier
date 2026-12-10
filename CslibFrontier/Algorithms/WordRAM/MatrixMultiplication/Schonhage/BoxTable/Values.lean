@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxValues
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Meaning
 public import Mathlib.Data.Nat.Count
-import CslibFrontier.Foundations.Data.Finset.LowestMax
+import CslibFrontier.Foundations.Data.Finset.Lowest
 import CslibFrontier.Foundations.Data.Nat.RadixUpdate
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp

@@ -1009,11 +1009,12 @@ private theorem seqCount_sub_step_range {α : Type*}
   rw [seqCount_snoc]
   split_ifs <;> push_cast <;> exact ⟨by linarith, by linarith⟩
 
-/-- **Azuma–Hoeffding upper tail for sequential event counts**: if at every step `t < n` and
-supported prefix `h`, the conditional probability of `E t h` is at most `p t`, then `seqCount E n`
-exceeds `∑ t < n, p t + ε` (`ε ≥ 0`) with probability at most `exp (-2 ε² / n)`. -/
+/-- **Azuma–Hoeffding upper tail for sequential event counts**: if `0 < n` and at every step
+`t < n` and supported prefix `h`, the conditional probability of `E t h` is at most `p t`, then
+`seqCount E n` exceeds `∑ t < n, p t + ε` (`ε ≥ 0`) with probability at most
+`exp (-2 ε² / n)`. -/
 theorem seqCount_ge_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF α)
-    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ)
+    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ) (hn : 0 < n)
     (hp : ∀ t, t < n → ∀ h ∈ (seqProcess step t).support,
       ((step t h).toOuterMeasure (E t h)).toReal ≤ p t)
     {ε : ℝ} (hε : 0 ≤ ε) :
@@ -1030,18 +1031,19 @@ theorem seqCount_ge_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF 
     exact ⟨fun hh => by linarith, fun hh => by linarith⟩
   rw [hset]
   refine (seqProcess_ge_le step X (fun _ => 1) n (fun k hk h hh => ?_)
-    (fun k _ h _ => ?_) hε).trans_eq ?_
+    (fun k _ h _ => ?_) (by simpa using hn) hε).trans_eq ?_
   · rw [tsum_seqCount_sub_step]
     linarith [hp k hk h hh]
   · obtain ⟨a, b, hab, hg⟩ := seqCount_sub_step_range E p k h
     exact ⟨a, b, hab, fun x _ => hg x⟩
   · simp
 
-/-- **Azuma–Hoeffding lower tail for sequential event counts**: if at every step `t < n` and
-supported prefix `h`, the conditional probability of `E t h` is at least `p t`, then `seqCount E n`
-falls at or below `∑ t < n, p t - ε` (`ε ≥ 0`) with probability at most `exp (-2 ε² / n)`. -/
+/-- **Azuma–Hoeffding lower tail for sequential event counts**: if `0 < n` and at every step
+`t < n` and supported prefix `h`, the conditional probability of `E t h` is at least `p t`, then
+`seqCount E n` falls at or below `∑ t < n, p t - ε` (`ε ≥ 0`) with probability at most
+`exp (-2 ε² / n)`. -/
 theorem seqCount_le_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF α)
-    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ)
+    (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (n : ℕ) (hn : 0 < n)
     (hp : ∀ t, t < n → ∀ h ∈ (seqProcess step t).support,
       p t ≤ ((step t h).toOuterMeasure (E t h)).toReal)
     {ε : ℝ} (hε : 0 ≤ ε) :
@@ -1058,7 +1060,7 @@ theorem seqCount_le_le {α : Type*} (step : ∀ t : ℕ, (Fin t → α) → PMF 
     exact ⟨fun hh => by linarith, fun hh => by linarith⟩
   rw [hset]
   refine (seqProcess_le_le step X (fun _ => 1) n (fun k hk h hh => ?_)
-    (fun k _ h _ => ?_) hε).trans_eq ?_
+    (fun k _ h _ => ?_) (by simpa using hn) hε).trans_eq ?_
   · rw [tsum_seqCount_sub_step]
     linarith [hp k hk h hh]
   · obtain ⟨a, b, hab, hg⟩ := seqCount_sub_step_range E p k h

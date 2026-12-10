@@ -68,23 +68,32 @@ private theorem isUniqueGame_parConflict : IsUniqueGame parConflict := by
   simp only [IsUniqueGame, parConflict, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq]; decide
 
-/-- `Fin 0` empty-alphabet separation, `GapUniqueGames` yes/no witnesses, and non-unique
-satisfiable rejection. -/
+/-- `Fin 0` empty-alphabet boundary (`unsatVal = 1`, not yes-instances), `GapUniqueGames` yes/no
+witnesses, and non-unique satisfiable rejection. -/
 example {s : ℝ} (hs : 2 / 3 ≤ s) (hs1 : s < 1) :
-    let g0 : Graph (Fin 0 → Fin 0) := ⟨1, []⟩
-    g0 ∈ (GapUniqueGames (Fin 0) 1 s).yes ∧ ¬ (g0.toGraph permutationEval).Satisfiable ∧
+    let gEmpty : Graph (Fin 0 → Fin 0) := ⟨1, []⟩
+    let gLoop : Graph (Fin 0 → Fin 0) := ⟨1, [⟨0, 0, id⟩]⟩
+    gEmpty ∉ (GapUniqueGames (Fin 0) 1 s).yes ∧
+    gLoop ∉ (GapUniqueGames (Fin 0) 1 s).yes ∧
+    gLoop ∈ (GapUniqueGames (Fin 0) 1 s).no ∧
+    1 - (gLoop.toGraph permutationEval).unsatVal = 0 ∧
+    ¬ (gEmpty.toGraph permutationEval).Satisfiable ∧
     cyc ∈ (GapUniqueGames (Fin 3) 1 s).yes ∧
     cycBad ∈ (GapUniqueGames (Fin 3) 1 s).no ∧
     ¬ (parConflict.toGraph permutationEval).Satisfiable ∧
     (constTables.toGraph permutationEval).Satisfiable ∧ ¬ IsUniqueGame constTables := by
   have hbad : ¬ (cycBad.toGraph permutationEval).Satisfiable := by
     rw [← solve_isSome_iff (fun a => List.mem_finRange a) isUniqueGame_cycBad]; decide
-  refine ⟨?_, not_satisfiable_fin_zero _,
+  have hs0 : 0 ≤ s := by linarith
+  refine ⟨?_, ?_, ?_, ?_, not_satisfiable_fin_zero _,
     mem_yes_gapUniqueGames_one_iff.2 ⟨isUniqueGame_cyc,
       (solve_isSome_iff (fun a => List.mem_finRange a) isUniqueGame_cyc).1 (by decide)⟩,
     ⟨⟨?_, hs1⟩, isUniqueGame_cycBad⟩, ?_,
     ⟨fun v => if v = 2 then 1 else 0, (check_eq_true_iff _ _).1 (by decide)⟩, ?_⟩
-  · rw [gapUniqueGames_zero_yes]; intro _ hd; cases hd
+  · simp [gapUniqueGames_zero_yes]
+  · simp [gapUniqueGames_zero_yes]
+  · simp [gapUniqueGames_zero_no, hs0, hs1]
+  · simp [ConstraintGraph.unsatVal_eq_one_of_isEmpty]
   · have h := (cycBad.toGraph permutationEval).inv_card_le_unsatVal hbad
     change ((Fintype.card (Fin 3) : ℕ) : ℝ)⁻¹ ≤ _ at h
     rw [Fintype.card_fin] at h; norm_num at h; linarith

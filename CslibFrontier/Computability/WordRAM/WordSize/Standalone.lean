@@ -606,35 +606,6 @@ theorem compileProgram_executesBounded_of_lt {isExact : Bool} {C r base S w₁ w
   | .loop _ body | .loopUntil _ body => rMaxConstBits body
   | .skip | .op _ | .grow _ | .shrink | .rand _ _ => 0
 
-private theorem evalResizable_to_op {B : Basis} {r w : ℕ} {o : Op B r} {x y : RData r}
-    (he : evalResizable w o x = some y) :
-    o.BoundedAccess x.frontier x.toData ∧ o.eval w x.toData = some y.toData ∧
-      y.frontier = x.frontier := by
-  cases o with
-  | const d v =>
-    simp only [evalResizable, RData.put, Op.eval, Data.put, Op.BoundedAccess] at he ⊢
-    split_ifs at he with h; cases he; exact ⟨trivial, by simp [h], rfl⟩
-  | copy d s =>
-    simp only [evalResizable, Op.eval, Op.BoundedAccess] at he ⊢
-    cases he; exact ⟨trivial, rfl, rfl⟩
-  | alu f d args =>
-    simp only [evalResizable, RData.put, Op.eval, Data.put, Op.BoundedAccess] at he ⊢
-    cases hf : B.interp w f (x.regs ∘ args) with
-    | none => simp [hf] at he
-    | some v =>
-      rw [hf] at he
-      obtain ⟨_, he1, he2⟩ := Option.bind_eq_some_iff.mp he
-      cases Option.some.inj he1
-      split_ifs at he2 with h
-      · cases Option.some.inj he2
-        exact ⟨trivial, by simp [hf, h, Data.ext_iff, RData.set], rfl⟩
-  | load d a =>
-    simp only [evalResizable, Op.eval, Op.BoundedAccess] at he ⊢
-    split_ifs at he with h; cases he; exact ⟨h, rfl, rfl⟩
-  | store a s =>
-    simp only [evalResizable, Op.eval, Op.BoundedAccess] at he ⊢
-    split_ifs at he with h; cases he; exact ⟨h, rfl, rfl⟩
-
 private abbrev rMkLoop {B : Basis} {r : ℕ} (isUntil : Bool) (t : Cond r) (body : RCode B r) :
     RCode B r :=
   if isUntil then .loopUntil t body else .loop t body
@@ -663,7 +634,7 @@ private theorem rdemonic_post_frontier_le {B : Basis} {r w L_peak T : ℕ} {c : 
     RDemonicExec w L_peak c x T fun y => P y ∧ y.frontier ≤ L_peak := by
   induction h with
   | skip hf hp => exact .skip hf ⟨hp, hf⟩
-  | op hf he hp => exact .op hf he ⟨hp, (evalResizable_to_op he).2.2.le.trans hf⟩
+  | op hf he hp => exact .op hf he ⟨hp, (evalResizable_eq_some he).2.2.le.trans hf⟩
   | grow hf hfit hp => exact .grow hf hfit fun m hm => ⟨hp m hm, hf⟩
   | shrink hf hk hp => exact .shrink hf hk ⟨hp, by dsimp; omega⟩
   | rand hf hfit hp => exact .rand hf hfit fun v hv => ⟨hp v hv, hf⟩
@@ -1084,7 +1055,7 @@ theorem compileRCodeSingleWithRand_exec {isExact : Bool} {r base S_peak w₁ w�
   induction h generalizing tgt with
   | skip hL hp => exact .skip (hrel.frontier_eq ▸ hleLp _ hL) ⟨_, hp, hrel, fun _ _ => rfl⟩
   | @op o x x' Q hL he hp =>
-    obtain ⟨hb, hop, hfr⟩ := evalResizable_to_op he
+    obtain ⟨hb, hop, hfr⟩ := evalResizable_eq_some he
     have hfp := hleLp _ hL
     obtain ⟨yd, hyd, hryd, hmem⟩ :=
       compileOpSingle_execBounded hw₂ hle (le_trans hfp hfitEnd.le) hrel.data_rel hb hop
@@ -1816,7 +1787,7 @@ private theorem compileRCodeMulti_exec_aux {isExact : Bool} {C r base S_peak w�
       fun b _ _ h => by cases b <;> cases h⟩
   | @op o x x' Q hL he hp =>
     refine ⟨fun tgt hr => ?_, fun b _ _ h => by cases b <;> cases h⟩
-    obtain ⟨hb, hop, hfr⟩ := evalResizable_to_op he
+    obtain ⟨hb, hop, hfr⟩ := evalResizable_eq_some he
     obtain ⟨yd, hyd, hryd, hmem⟩ := compileOpMulti_execBounded hw₂ hC
       (le_trans (hleLp _ hL) hfitEnd.le) (by cases o <;> exact hbits) hr.data_rel hb hop
     obtain ⟨hlift, hvb, hvd, hvsz⟩ := rMulti_lift_execBounded hr.tgt_bounded
