@@ -7,9 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Properties
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.Exec
+import CslibFrontier.Computability.WordRAM.Call
 
 /-!
 # Actual parameter computation in the assembled solver bank
