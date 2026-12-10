@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -269,8 +269,8 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
     intro x hx
     change x ∈ (Machine.closeEval
       ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom (liftNet (pure a)) fs)).support at hx
-    supp_cases hx [liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure,
-      Machine.closeEval_pure]
+    uc_norm at hx
+    supp_cases hx
     exact hfs
   | liftBind q cont ih =>
     cases q with
@@ -278,28 +278,27 @@ private theorem runFrom_liftNet_fsig_preserves {α : Type} (inv : SigState → P
       intro x hx
       change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
         (liftNet (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) fs)).support at hx
-      supp_cases hx [liftNet, Machine.closeEval_runFrom_liftRightProgram_sample_bind]
-        with ⟨a, hx'⟩
+      uc_norm at hx
+      supp_cases hx with ⟨a, hx'⟩
       exact ih a fs hfs x hx'
     | inr rq =>
       intro x hx
       change x ∈ (Machine.closeEval ((corruptRouter ∅ (fsig.toProtocol κ ∅)).runFrom
         (liftNet (ProbOracleComp.query rq >>= cont)) fs)).support at hx
-      supp_cases hx [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-        Machine.closeEval_runFrom_query_bind] with ⟨⟨r, fs₁⟩, hstep, hx'⟩
+      uc_norm at hx
+      supp_cases hx with ⟨⟨r, fs₁⟩, hstep, hx'⟩
       cases rq with
       | inl p =>
         supp_cases hstep [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty p.1),
-          StateT.run_pure, Machine.closeEval_pure]
+          uc_norm]
         exact ih (.inl none) fs₁ hfs x hx'
       | inr bq =>
         let step := fsigOnBackdoor bq fs
         have hs : Machine.closeEval
             (((corruptRouter ∅ (fsig.toProtocol κ ∅)).handle (.inr (.inr bq))).run fs) =
             PMF.pure (.inr step.1, step.2) := by
-          erw [corruptRouter_handle_inr_inr, StateT.run_map]
-          simp only [IdealFunctionality.toProtocol, fsig, StateT.run, ProbOracleComp.sample_pure]
-          rfl
+          erw [corruptRouter_handle_inr_inr]
+          uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
         exact ih r fs₁
           ((Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (hs ▸ hstep))).2 ▸ hback bq fs hfs) x hx'
 
@@ -319,9 +318,7 @@ private theorem idealEnvStep_inl
     idealEnvStep sim κ (.inl (i, inp)) st =
       PMF.pure ((fsigOnInput i inp st.2).1, (st.1, (fsigOnInput i inp st.2).2)) := by
   rw [idealEnvStep, execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i)]
-  simp only [IdealFunctionality.toProtocol, fsig, StateT.run, ProbOracleComp.sample_pure,
-    map_pure, Machine.closeEval_pure]
-  rfl
+  uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
 
 /-- Phase 1–2 invariant of `fsig` at `C = ∅`. -/
 private def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
@@ -714,8 +711,7 @@ theorem eufCma_of_emulatesOn (S : WordSignatureScheme)
   have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
     (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) []).isPPTOn
   have hclose := hw.close ∅ (sigForgerEnv forger) htests (fun _ => pure []) hdraw
-  simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
-    eval_exec_sigProtocol_sigForgerEnv, eval_exec_fsig_sigForgerEnv,
-    Game.advantage_pure_false] using hclose
+  simpa only [Computational.sampled, eval_exec_sigProtocol_sigForgerEnv,
+    eval_exec_fsig_sigForgerEnv, Game.advantage_pure_false, pmf_norm] using hclose
 
 end Cslib.Crypto.Protocols.UC

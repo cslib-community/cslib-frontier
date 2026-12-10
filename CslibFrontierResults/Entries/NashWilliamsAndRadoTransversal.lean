@@ -27,17 +27,18 @@ register_result "frank-weighted-matroid-intersection" where
     Cslib.Combinatorics.MatroidDuality.frank_maxWeight_eq_min_optSum
   ]
   review := .recorded
-  reviewNote := "Statements/definitions checked by up-srccheck-batch-b and cross-checked against \
-    Schrijver 2017 lecture notes §10.5–10.6 (SHA-256 771d9383); Frank1981/Edmonds1970/\
-    Schrijver2003 primary PDFs paywalled/unverified; not human review."
-  scope := "Computable finite submodular-rank matroids FinRankMatroid E on a Fintype E with \
-    DecidableEq E (bridged to Mathlib's Matroid via \
-    FinRankMatroid.toMatroid_indep_and_isBase_iff), with arbitrary signed integer weights \
-    w : E → ℤ and zero Real or LP dependencies. Proves fixed-cardinality k weight splitting \
-    (assuming a common k-independent set exists), unconstrained integer weight splitting \
-    w = w₁ + w₂ simultaneously certifying M₁- and M₂-optimality of a common independent set I, \
-    and strong integer min–max duality \
-    max_{I ∈ ℐ₁ ∩ ℐ₂} w(I) = min_{w = w₁ + w₂} (M₁.maxIndepWeight w₁ + M₂.maxIndepWeight w₂)."
+  reviewNote := "Prior FinRankMatroid statements/definitions checked by up-srccheck-batch-b \
+    against Schrijver 2017 lecture notes §10.5–10.6 (SHA-256 771d9383); migrated Matroid \
+    statements have not yet undergone a delta source check; Frank1981/Edmonds1970/Schrijver2003 \
+    primary PDFs paywalled/unverified; not human review."
+  scope := "Mathlib matroids M₁ M₂ : Matroid E on an arbitrary type E with arbitrary ground sets \
+    M₁.E, M₂.E, signed integer weights w : E → ℤ, and zero Real or LP dependencies. Under \
+    (M₁.E ∩ M₂.E).Finite (allowing M₁.E and M₂.E individually to be infinite), proves \
+    fixed-cardinality k weight splitting (assuming a common k-element independent set exists) and \
+    unconstrained integer weight splitting w = w₁ + w₂ simultaneously certifying M₁- and \
+    M₂-optimality of a common independent set I; under [M₁.Finite] [M₂.Finite], proves strong \
+    integer min–max duality \
+    max_{I ∈ ℐ₁ ∩ ℐ₂} w(I) = min_{w = w₁ + w₂} (maxIndepWeight M₁ w₁ + maxIndepWeight M₂ w₂)."
 
 register_result "rado-transversal-duality" where
   title := "Rado's matroid transversal theorem, Rado–Ore defect min–max, and weighted potential \
@@ -55,15 +56,18 @@ register_result "rado-transversal-duality" where
     Cslib.Combinatorics.MatroidDuality.rado_weighted_transversal_duality
   ]
   review := .recorded
-  reviewNote := "Statements/definitions checked by up-srccheck-batch-b and cross-checked against \
-    Schrijver 2017 lecture notes §10.5–10.6 (SHA-256 771d9383); primary PDFs paywalled/unverified; \
+  reviewNote := "Prior FinRankMatroid statements/definitions checked by up-srccheck-batch-b \
+    against Schrijver 2017 lecture notes §10.5–10.6 (SHA-256 771d9383); migrated Matroid \
+    statements have not yet undergone a delta source check; primary PDFs paywalled/unverified; \
     not human review."
-  scope := "Finite ground set E ([Fintype E] [DecidableEq E]), finite index type ι ([Fintype ι]), \
-    submodular-rank matroid M : FinRankMatroid E, family A : ι → Finset E, and signed integer \
-    incidence weights w : ι → E → ℤ. Proves the Rado–Ore partial-transversal defect min–max \
-    identity max |J| = min_{K ⊆ ι} (M.rk (⋃_{i ∈ K} A i) + |ι ∖ K|), Rado's exact full \
-    transversal iff (∀ J, J.card ≤ M.rk (J.biUnion A)), and weak + strong pure-ℤ weighted \
-    transversal potential duality against p ≥ 0 and u with w i e ≤ p i + u e on e ∈ A i."
+  scope := "Mathlib matroid M : Matroid E (arbitrary type E and arbitrary ground set M.E), finite \
+    index type ι ([Fintype ι] for min–max and weighted duality, [Finite ι] for Rado's iff), family \
+    A : ι → Finset E, and signed integer incidence weights w : ι → E → ℤ. Proves the Rado–Ore \
+    partial-transversal defect min–max identity \
+    max |J| = min_{K ⊆ ι} (M.eRk (⋃ i ∈ K, A i) + (|ι| - |K|)) in ℕ∞, Rado's exact full \
+    transversal iff (∀ J, (J.card : ℕ∞) ≤ M.eRk (⋃ i ∈ J, A i)), and (for [M.Finite]) weak + \
+    strong pure-ℤ weighted transversal potential duality against p ≥ 0 and u with \
+    w i e ≤ p i + u e on e ∈ A i."
 
 register_result "nash-williams-spanning-tree-packing" where
   title := "Nash-Williams–Tutte edge-disjoint spanning-tree packing theorem and 2k-edge-connected \
@@ -77,7 +81,6 @@ register_result "nash-williams-spanning-tree-packing" where
       locator := "J. Res. NBS 69B (1965), Section 2.2, p. 74" }
   ]
   theorems := [
-    Cslib.Combinatorics.MatroidDuality.graphicRankMatroid_indep_and_isBase_iff,
     Cslib.Combinatorics.MatroidDuality.nash_williams_spanning_tree_packing_iff,
     Cslib.Combinatorics.MatroidDuality.tutte_nash_williams_of_two_mul_edgeCut_le
   ]

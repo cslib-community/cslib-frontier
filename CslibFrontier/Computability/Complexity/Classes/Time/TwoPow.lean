@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Exponential time bounds in a space bound
@@ -50,10 +51,8 @@ theorem DTIME_two_pow_log2_add_subset {c : ℕ} {s : ℕ → ℕ} (hs : ∀ n, N
     DTIME enc (fun n => 2 ^ (c * (Nat.log2 n + s n + 1))) ⊆
       DTIME enc fun n => 2 ^ (2 * c * s n) := by
   refine DTIME_mono_of_le_mul_add (C := 2 ^ c) fun n => ?_
-  calc 2 ^ (c * (Nat.log2 n + s n + 1))
-      ≤ 2 ^ (2 * c * s n + c) := Nat.pow_le_pow_right (by omega) (by nlinarith [hs n])
-    _ = 2 ^ c * 2 ^ (2 * c * s n) := by rw [pow_add, Nat.mul_comm]
-    _ ≤ 2 ^ c * 2 ^ (2 * c * s n) + 2 ^ c := Nat.le_add_right _ _
+  have : c * (Nat.log2 n + s n + 1) ≤ c + 2 * c * s n := by nlinarith [hs n]
+  exact le_trans (by nat_log) (Nat.le_add_right _ _)
 
 /-- **In logarithmic space, the bound is polynomial**:
 `DTIME (2 ^ (d * (log₂ n + 1))) ⊆ DTIME (n ^ d)`, since `2 ^ log₂ n ≤ n`. -/

@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpannin
 public import Cslib.Foundations.Semantics.LTS.Basic
 import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Event-Driven Fragment-Phase Gallager–Humblet–Spira (GHS) Distributed MST Protocol
@@ -1976,8 +1976,7 @@ theorem FragReachable.msgs_total_le {V W : Type*} [Fintype V] [DecidableEq V]
   · rw [hinv.msgs_card_le_one h1]
     exact Nat.zero_le _
   · have h2' : 2 ≤ Fintype.card V := h2
-    have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) :=
-      Nat.le_log_of_pow_le (by decide) (by simpa using h2')
+    have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) := by nat_log
     have hbud := hinv.msgs_budget h2'
     dsimp only at hbud
     have hcoeff : (5 * (Nat.log 2 (Fintype.card V) - 1) + 3) * Fintype.card V ≤
@@ -2016,8 +2015,7 @@ theorem FragReachable.halted_msgs_total_add_four_card_le {V W : Type*} [Fintype 
       ext e
       rw [mem_edgeFinset, hinv.edgeSet_branchGraph, Finset.mem_coe]
     rwa [h2_eq] at h1
-  have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) :=
-    Nat.le_log_of_pow_le (by decide) (by simpa using h2)
+  have hL_pos : 1 ≤ Nat.log 2 (Fintype.card V) := by nat_log
   have hbud := hinv.msgs_budget h2
   dsimp only at hbud
   have hcoeff : (5 * (Nat.log 2 (Fintype.card V) - 1) + 3) * Fintype.card V +

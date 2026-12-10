@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -431,13 +432,10 @@ theorem bhWriteOnce_step_status (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
       (AdaptiveRouterState.mk ws ∅ tr))).map Prod.fst =
       (closeEval (R.runFrom (k e) (AdaptiveRouterState.mk ws ∅ tr))).map Prod.fst := by
   intro R e
-  refine (congrArg (PMF.map Prod.fst)
-    ((congrArg closeEval ((Machine.runFrom_bind R _ k _).trans
-      (congrArg (· >>= _) (Machine.runFrom_query R (.inl .status) _)))).trans
-      (closeEval_bind _ _))).trans ?_
+  uc_norm
   have h : closeEval ((R.handle (.inl .status)).run (AdaptiveRouterState.mk ws ∅ tr)) =
       PMF.pure (e, AdaptiveRouterState.mk ws ∅ tr) := closeEval_pure _
-  exact (PMF.map_bind _ _ _).trans ((congrArg (fun μ => PMF.bind μ _) h).trans (PMF.pure_bind _ _))
+  uc_norm [h]
 
 /-- Receiver-`1` adaptive corruption step of `(bhOTPChannel F d).withWriteOnce .nonErasing`. -/
 theorem bhWriteOnce_step_corrupt1 (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
@@ -454,16 +452,12 @@ theorem bhWriteOnce_step_corrupt1 (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
       (closeEval (R.runFrom (k (.corrupt (some rep)))
         (AdaptiveRouterState.mk { ws with inner := inn' } {1} tr))).map Prod.fst := by
   intro P R inn' rep
-  refine (congrArg (PMF.map Prod.fst)
-    ((congrArg closeEval ((Machine.runFrom_bind R _ k _).trans
-      (congrArg (· >>= _) (Machine.runFrom_query R (.inr (.corrupt 1)) _)))).trans
-      (closeEval_bind _ _))).trans ?_
+  uc_norm
   have h : closeEval ((R.handle (.inr (.corrupt 1))).run (AdaptiveRouterState.mk ws ∅ tr)) =
       PMF.pure (.corrupt (some rep), AdaptiveRouterState.mk { ws with inner := inn' } {1} tr) := by
     dsimp only [R, P, adaptiveRouter, AdaptiveProtocol.corruptionReport,
       AdaptiveProtocol.withWriteOnce, bhOTPChannel, StateT.run, rep, inn']
-    simp only [Finset.notMem_empty, ↓reduceIte, Finset.insert_empty]
-    exact closeEval_pure _
-  exact (PMF.map_bind _ _ _).trans ((congrArg (fun μ => PMF.bind μ _) h).trans (PMF.pure_bind _ _))
+    uc_norm [Finset.notMem_empty, ↓reduceIte, Finset.insert_empty]
+  uc_norm [h]
 
 end Cslib.Crypto.Protocols.UC
