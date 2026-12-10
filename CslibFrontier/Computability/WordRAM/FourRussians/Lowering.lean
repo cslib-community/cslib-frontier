@@ -8,6 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.FourRussians.Compile
+import CslibFrontier.Computability.WordRAM.BoundedAllocation
+import CslibFrontier.Computability.WordRAM.BoundedExecRename
+import CslibFrontier.Computability.WordRAM.RegisterFrame
+import CslibFrontier.Computability.WordRAM.Subroutine
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
+import CslibFrontier.Computability.WordRAM.Trace
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
@@ -68,115 +74,6 @@ private theorem clearMappedCode_execBounded {N w L : ℕ} :
       fun reg hne => by simp [Data.set, Function.update_of_ne (hne (Fin.last m)).symm,
         hpres reg fun k => hne k.castSucc]⟩
 
-private def mulConstCode {N : ℕ} (dst src : Fin N) : ℕ → Code .standard N
-  | 0 => .op (.const dst 0)
-  | c + 1 => .seq (mulConstCode dst src c) (.op (Op.bin .add dst dst src))
-
-private theorem mulConstCode_not_readsWidth {N : ℕ} (dst src : Fin N) :
-    ∀ c : ℕ, ¬(mulConstCode dst src c).ReadsWidth
-  | 0 => id
-  | _ + 1 => not_or.mpr ⟨mulConstCode_not_readsWidth dst src _, Op.readsWidth_bin _ _ _ _⟩
-
-private theorem mulConstCode_execWithin {N w : ℕ} (dst src : Fin N) (hne : dst ≠ src)
-    (d : Data N) : ∀ c : ℕ, Fits w (c * d.regs src) →
-    ExecWithin w (mulConstCode dst src c) d (d.set dst (c * d.regs src)) (c + 1)
-  | 0, _ => by simpa [mulConstCode] using ExecWithin.const (fits_zero w)
-  | c + 1, hfit => by
-    have ih := mulConstCode_execWithin dst src hne d c
-      (lt_of_le_of_lt (Nat.mul_le_mul_right _ (by omega)) hfit)
-    have hadd : ExecWithin w (.op (Op.bin .add dst dst src))
-        (d.set dst (c * d.regs src)) (d.set dst ((c + 1) * d.regs src)) 1 := by
-      simpa [BinOp.eval, Data.set, Function.update_self, Function.update_of_ne hne.symm,
-        Nat.succ_mul] using ExecWithin.bin (w := w) (f := .add) (d := dst) (i := dst) (j := src)
-        (x := d.set dst (c * d.regs src))
-        (by simpa [BinOp.eval, Data.set, Function.update_self, Function.update_of_ne hne.symm,
-          Nat.succ_mul] using hfit)
-    exact ih.seq hadd
-
-private def clearMemCode {N : ℕ} (rLim rIdx rZero rOne : Fin N) : Code .standard N :=
-  .seq (.op (.const rIdx 0)) (.seq (.op (.const rZero 0)) (.seq (.op (.const rOne 1))
-    (.loop (.lt rIdx rLim) (.seq (.op (.store rIdx rZero)) (.op (Op.bin .add rIdx rIdx rOne))))))
-
-private theorem clearMemCode_not_readsWidth {N : ℕ} (rLim rIdx rZero rOne : Fin N) :
-    ¬(clearMemCode rLim rIdx rZero rOne).ReadsWidth :=
-  not_or.mpr ⟨id, not_or.mpr ⟨id, not_or.mpr ⟨id, not_or.mpr ⟨id, Op.readsWidth_bin _ _ _ _⟩⟩⟩⟩
-
-private theorem clearMemLoop_execWithin {N w : ℕ} (rLim rIdx rZero rOne : Fin N)
-    (h10 : rIdx ≠ rLim) (h12 : rIdx ≠ rZero) (h13 : rIdx ≠ rOne) (lim : ℕ) (hfit : Fits w lim) :
-    ∀ k (d : Data N), d.regs rLim = lim → d.regs rZero = 0 → d.regs rOne = 1 →
-      d.regs rIdx ≤ lim → lim - d.regs rIdx ≤ k →
-      ∃ y, ExecWithin w (.loop (.lt rIdx rLim) (.seq (.op (.store rIdx rZero))
-          (.op (Op.bin .add rIdx rIdx rOne)))) d y (4 * (lim - d.regs rIdx) + 2) ∧
-        (∀ a < lim, a < d.regs rIdx → y.mem a = d.mem a) ∧
-        (∀ a < lim, d.regs rIdx ≤ a → y.mem a = 0) ∧
-        (∀ a, lim ≤ a → y.mem a = d.mem a) ∧
-        ∀ reg, reg ≠ rIdx → y.regs reg = d.regs reg
-  | 0, d, hl, _, _, hle, hk => by
-    have heq : d.regs rIdx = lim := by omega
-    refine ⟨d, ExecWithin.mono (.loop_exit (by simp [Cond.Holds, hl, heq])) (by simp [heq]),
-      fun _ _ _ => rfl, fun _ _ _ => by omega, fun _ _ => rfl, fun _ _ => rfl⟩
-  | k + 1, d, hl, hz, h1, hle, hk => by
-    by_cases hlt : d.regs rIdx < lim
-    · have hst : ExecWithin (B := .standard) w (.op (.store rIdx rZero)) d
-          (d.write (d.regs rIdx) 0) 1 := hz ▸ .store
-      have hadd : ExecWithin w (.op (Op.bin .add rIdx rIdx rOne))
-          (d.write (d.regs rIdx) 0) ((d.write (d.regs rIdx) 0).set rIdx (d.regs rIdx + 1)) 1 := by
-        simpa [BinOp.eval, h1, Data.write] using ExecWithin.bin (w := w)
-          (f := .add) (d := rIdx) (i := rIdx) (j := rOne) (x := d.write (d.regs rIdx) 0)
-          (by simpa [BinOp.eval, h1, Data.write, Fits] using Nat.lt_of_le_of_lt hlt hfit)
-      let d₁ := (d.write (d.regs rIdx) 0).set rIdx (d.regs rIdx + 1)
-      have hd₁r : d₁.regs rIdx = d.regs rIdx + 1 := by simp [d₁, Data.set, Data.write]
-      obtain ⟨y, hy, hm1, hm2, hm3, hpres⟩ := clearMemLoop_execWithin rLim rIdx rZero rOne h10
-        h12 h13 lim hfit k d₁
-        (by simp [d₁, Data.set, Data.write, Function.update_of_ne h10.symm, hl])
-        (by simp [d₁, Data.set, Data.write, Function.update_of_ne h12.symm, hz])
-        (by simp [d₁, Data.set, Data.write, Function.update_of_ne h13.symm, h1])
-        (by omega) (by omega)
-      refine ⟨y, ExecWithin.mono (.loop_iter (by simpa [Cond.Holds, hl] using hlt)
-        (hst.seq hadd) hy) (by omega),
-        fun a ha _ => by simpa [d₁, Data.set, Data.write,
-          Function.update_of_ne (by omega : a ≠ d.regs rIdx)] using hm1 a ha (by omega),
-        fun a ha ha' => by
-          by_cases hax : a = d.regs rIdx
-          · subst hax
-            simpa [d₁, Data.set, Data.write] using hm1 _ ha (by omega)
-          · exact hm2 a ha (by omega),
-        fun a ha => by simpa [d₁, Data.set, Data.write,
-          Function.update_of_ne (by omega : a ≠ d.regs rIdx)] using hm3 a ha,
-        fun reg hr => by
-          simpa [d₁, Data.set, Data.write, Function.update_of_ne hr] using hpres reg hr⟩
-    · have heq : d.regs rIdx = lim := by omega
-      refine ⟨d, ExecWithin.mono (.loop_exit (by simp [Cond.Holds, hl, heq])) (by simp [heq]),
-        fun _ _ _ => rfl, fun _ _ _ => by omega, fun _ _ => rfl, fun _ _ => rfl⟩
-
-private theorem clearMemCode_execWithin {N w : ℕ} (rLim rIdx rZero rOne : Fin N)
-    (hw : 1 ≤ w) (h0 : rLim ≠ rIdx ∧ rLim ≠ rZero ∧ rLim ≠ rOne)
-    (h12 : rIdx ≠ rZero) (h13 : rIdx ≠ rOne) (h23 : rZero ≠ rOne) (d : Data N) (lim : ℕ)
-    (hlim : d.regs rLim = lim) (hfit : Fits w lim) :
-    ∃ y, ExecWithin w (clearMemCode rLim rIdx rZero rOne) d y (4 * lim + 5) ∧
-      (∀ a < lim, y.mem a = 0) ∧ (∀ a, lim ≤ a → y.mem a = d.mem a) ∧
-      ∀ reg, reg ≠ rIdx → reg ≠ rZero → reg ≠ rOne → y.regs reg = d.regs reg := by
-  let d₁ := ((d.set rIdx 0).set rZero 0).set rOne 1
-  have h1 : ExecWithin (B := .standard) w (.op (.const rIdx 0)) d (d.set rIdx 0) 1 :=
-    .const (fits_zero w)
-  have h2 : ExecWithin (B := .standard) w (.op (.const rZero 0)) (d.set rIdx 0)
-      ((d.set rIdx 0).set rZero 0) 1 := .const (fits_zero w)
-  have h3 : ExecWithin (B := .standard) w (.op (.const rOne 1)) ((d.set rIdx 0).set rZero 0) d₁ 1 :=
-    .const (Nat.one_lt_two_pow_iff.mpr (by omega))
-  obtain ⟨y, hy, _, hm2, hm3, hpres⟩ := clearMemLoop_execWithin rLim rIdx rZero rOne h0.1.symm
-    h12 h13 lim hfit lim d₁
-    (by
-      dsimp only [d₁, Data.set]
-      update_simp
-      exact hlim)
-    (by simp [d₁, Data.set, Function.update_of_ne h23]) (by simp [d₁, Data.set])
-    (by simp [d₁, Data.set, Function.update_of_ne h13, Function.update_of_ne h12]) (by omega)
-  exact ⟨y, ExecWithin.mono (h1.seq (h2.seq (h3.seq hy))) (by omega),
-    fun a ha => hm2 a ha (by simp [d₁, Data.set, Function.update_of_ne h13,
-      Function.update_of_ne h12]), hm3, fun reg hr1 hr2 hr3 => by
-      simpa [d₁, Data.set, Function.update_of_ne hr1, Function.update_of_ne hr2,
-        Function.update_of_ne hr3] using hpres reg hr1⟩
-
 private theorem isRegOnlyCode_allOps {B : Basis} {r : ℕ} {c : Code B r} (h : IsRegOnlyCode c) :
     Code.AllOps IsRegOnlyOp c := by
   induction c with
@@ -187,45 +84,67 @@ private theorem isRegOnlyCode_allOps {B : Basis} {r : ℕ} {c : Code B r} (h : I
   | branch _ _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
   | loop _ _ ih | loopUntil _ _ ih => exact ih h
 
+private theorem isRegOnlyOp_mem_eq {B : Basis} {r w : ℕ} {o : Op B r} {z u : Data r}
+    (ho : IsRegOnlyOp o) (heo : o.eval w z = some u) : u.mem = z.mem :=
+  funext fun a => Op.eval_modifies heo a (by
+    cases o <;> simp_all [IsRegOnlyOp, Op.probes, Probe.writes])
+
 private def clearMemAndRegsCode {N : ℕ} (rLim rIdx rZero rOne rTwo : Fin N) :
     Code .standard N :=
-  .seq (clearMemCode rLim rIdx rZero rOne) (clearMappedCode ![rIdx, rZero, rOne, rTwo])
+  .seq (.op (.const rTwo 0))
+    (.seq (zeroFillSliceCode rTwo rLim rIdx rZero rOne)
+      (clearMappedCode ![rIdx, rZero, rOne, rTwo]))
 
 private theorem clearMemAndRegsCode_not_readsWidth {N : ℕ}
     (rLim rIdx rZero rOne rTwo : Fin N) :
     ¬(clearMemAndRegsCode rLim rIdx rZero rOne rTwo).ReadsWidth :=
-  not_or.mpr ⟨clearMemCode_not_readsWidth _ _ _ _, clearMappedCode_not_readsWidth _⟩
+  not_or.mpr ⟨id, not_or.mpr ⟨zeroFillSliceCode_not_readsWidth _ _ _ _ _,
+    clearMappedCode_not_readsWidth _⟩⟩
 
-private theorem clearMemAndRegsCode_execWithin {N w lim : ℕ}
-    (rLim rIdx rZero rOne rTwo : Fin N)
-    (map5 : Fin 5 → Fin N) (hmap : map5 = ![rLim, rIdx, rZero, rOne, rTwo])
-    (hinj : Function.Injective map5) (hw : 1 ≤ w) (d : Data N)
-    (hrlim : d.regs rLim = lim) (hfit : Fits w lim) (hzero : ∀ a, lim ≤ a → d.mem a = 0) :
-    ∃ y, ExecWithin w (clearMemAndRegsCode rLim rIdx rZero rOne rTwo) d y (4 * lim + 9) ∧
+private theorem clearMemAndRegsCode_execBounded {N w lim : ℕ}
+    (rLim rIdx rZero rOne rTwo : Fin N) (hnd : [rLim, rIdx, rZero, rOne, rTwo].Nodup)
+    (hw : 1 ≤ w) (d : Data N) (hrlim : d.regs rLim = lim) (hfit : Fits w lim)
+    (hzero : ∀ a, lim ≤ a → d.mem a = 0) :
+    ∃ y, ExecBounded w lim (clearMemAndRegsCode rLim rIdx rZero rOne rTwo) d y (6 * lim + 10) ∧
       y.mem = (fun _ => 0) ∧
       (y.regs rIdx = 0 ∧ y.regs rZero = 0 ∧ y.regs rOne = 0 ∧ y.regs rTwo = 0) ∧
       ∀ reg, reg ≠ rIdx → reg ≠ rZero → reg ≠ rOne → reg ≠ rTwo → y.regs reg = d.regs reg := by
-  have hne : ∀ a b : Fin 5, a ≠ b → map5 a ≠ map5 b := fun a b hab h => hab (hinj h)
-  obtain ⟨y₁, hy₁, hm1, hm2, hpres1⟩ := clearMemCode_execWithin rLim rIdx rZero rOne hw
-    ⟨by simpa [hmap] using hne 0 1 (by decide), by simpa [hmap] using hne 0 2 (by decide),
-      by simpa [hmap] using hne 0 3 (by decide)⟩ (by simpa [hmap] using hne 1 2 (by decide))
-    (by simpa [hmap] using hne 1 3 (by decide)) (by simpa [hmap] using hne 2 3 (by decide))
-    d lim hrlim hfit
-  obtain ⟨y₂, hy₂, hm_eq, h0, hpres2⟩ := clearMappedCode_execBounded (L := 0) (w := w)
-    ![rIdx, rZero, rOne, rTwo] y₁
-  refine ⟨y₂, ExecWithin.mono (hy₁.seq hy₂.toExecWithin) (by omega), funext fun a => by
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or,
+    List.nodup_nil, and_true] at hnd
+  obtain ⟨⟨h01, h02, h03, h04⟩, ⟨h12, h13, h14⟩, ⟨h23, h24⟩, h34, -⟩ := hnd
+  have hdb : [rTwo, rIdx, rZero, rOne].Nodup := by
+    simp [h14, h24, h34, h12, h13, h23, eq_comm]
+  have hdl : [rLim, rIdx, rZero, rOne].Nodup := by simp [h01, h02, h03, h12, h13, h23]
+  have h1 : ExecBounded (B := .standard) w lim (.op (.const rTwo 0)) d (d.set rTwo 0) 1 :=
+    ExecBounded.const (fits_zero w)
+  have hlim2 : (d.set rTwo 0).regs rLim = lim := by wram_simp [hrlim, h04]
+  have hr2 : (d.set rTwo 0).regs rTwo = 0 := by wram_simp
+  obtain ⟨y₁, hy₁, hm1_out, hm1_zero, _, hy1_lim, _, hpres1⟩ :=
+    zeroFillSliceCode_execBounded (L := lim) rTwo rLim rIdx rZero rOne hw hdb hdl
+      (hlim2 ▸ hfit) (by
+        rw [hr2, hlim2, zero_add]
+        exact hfit.le)
+      (by rw [hr2, hlim2, zero_add])
+  rw [hlim2] at hy₁
+  rw [hr2, hlim2, zero_add] at hm1_out hm1_zero
+  obtain ⟨y₂, hy₂, hm_eq, h0, hpres2⟩ :=
+    clearMappedCode_execBounded (L := lim) ![rIdx, rZero, rOne, rTwo] y₁
+  refine ⟨y₂, (h1.seq (hy₁.seq hy₂)).mono (by omega), funext fun a => by
       rw [hm_eq]
       by_cases ha : a < lim
-      · exact hm1 a ha
-      · rw [hm2 a (Nat.not_lt.mp ha), hzero a (Nat.not_lt.mp ha)],
-    ⟨h0 0, h0 1, h0 2, h0 3⟩, fun reg h1 h2 h3 h4 => by
+      · exact hm1_zero a (Nat.zero_le a) ha
+      · exact (hm1_out a (Or.inr (Nat.not_lt.mp ha))).trans (hzero a (Nat.not_lt.mp ha)),
+    ⟨h0 0, h0 1, h0 2, h0 3⟩, fun reg h1' h2' h3' h4' => by
       rw [hpres2 reg fun j => by
-          fin_cases j
-          · exact h1.symm
-          · exact h2.symm
-          · exact h3.symm
-          · exact h4.symm,
-        hpres1 reg h1 h2 h3]⟩
+        fin_cases j
+        · exact h1'.symm
+        · exact h2'.symm
+        · exact h3'.symm
+        · exact h4'.symm]
+      by_cases hreg_lim : reg = rLim
+      · subst hreg_lim
+        exact hy1_lim.trans (Data.set_regs_of_ne h04 0)
+      · rw [hpres1 reg h4' hreg_lim h1' h2' h3', Data.set_regs_of_ne h4']⟩
 
 private def friendlyInitCode (nReg nWork : ℕ) (srcL srcX : Fin nReg) (s cOp : ℕ) :
     Code .standard (nReg + nWork + 8) :=
@@ -239,38 +158,22 @@ private def friendlyInitCode (nReg nWork : ℕ) (srcL srcX : Fin nReg) (s cOp : 
   .seq (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
     (.seq (.op (.load ⟨srcL.val, by omega⟩ rOne)) (.seq (.op (.load ⟨srcX.val, by omega⟩ rTwo))
       (.seq (.op (.copy rTmp ⟨srcL.val, by omega⟩)) (.seq (.op (.const rZero (s + 1)))
-        (.seq (.op (Op.bin .add rTmp rTmp rZero))
-          (.seq (mulConstCode rIdx rTmp cOp)
+        (.seq (.op (Op.bin .add rTmp rTmp rZero)) (.seq (.op (.const rIdx cOp))
+          (.seq (.op (Op.bin .mul rIdx rIdx rTmp))
             (.seq (.op (.const rLim 1)) (.seq (.op (Op.bin .shiftLeft rLim rLim rIdx))
-              (.op (.const rTmp 0))))))))))))
+              (.op (.const rTmp 0)))))))))))))
     (clearMemAndRegsCode rLim rIdx rZero rOne rTwo)
 
 private theorem friendlyInitCode_not_readsWidth (nReg nWork : ℕ) (srcL srcX : Fin nReg)
-    (s cOp : ℕ) : ¬(friendlyInitCode nReg nWork srcL srcX s cOp).ReadsWidth :=
-  not_or.mpr ⟨not_or.mpr ⟨id, not_or.mpr ⟨id, not_or.mpr ⟨id, not_or.mpr ⟨id,
-    not_or.mpr ⟨id, not_or.mpr ⟨id, not_or.mpr ⟨Op.readsWidth_bin _ _ _ _,
-      not_or.mpr ⟨mulConstCode_not_readsWidth _ _ _, not_or.mpr ⟨id,
-        not_or.mpr ⟨Op.readsWidth_bin _ _ _ _, id⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩,
-    clearMemAndRegsCode_not_readsWidth _ _ _ _ _⟩
-
-private def friendlyInitPre (nReg nWork L : ℕ) (srcL srcX : Fin nReg) (s cOp : ℕ)
-    (x : Fin (2 ^ L)) : Data (nReg + nWork + 8) :=
-  let N := nReg + nWork + 8
-  { regs := fun reg =>
-      if reg = ⟨nReg + nWork + 7, by omega⟩ then 0
-      else if reg = ⟨nReg + nWork + 2, by omega⟩ then 2 ^ (cOp * (L + s + 1))
-      else if reg = ⟨nReg + nWork + 3, by omega⟩ then cOp * (L + s + 1)
-      else if reg = ⟨nReg + nWork + 4, by omega⟩ then s + 1
-      else if reg = ⟨nReg + nWork + 6, by omega⟩ then 2
-      else if reg = ⟨nReg + nWork + 5, by omega⟩ then 1
-      else if reg = ⟨srcX.val, by omega⟩ then x.val
-      else if reg = ⟨srcL.val, by omega⟩ then L else 0
-    mem := (Data.init [L, x.val] : Data N).mem }
+    (s cOp : ℕ) : ¬(friendlyInitCode nReg nWork srcL srcX s cOp).ReadsWidth := by
+  simp [friendlyInitCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+    clearMemAndRegsCode_not_readsWidth]
 
 private theorem friendlyInitCode_pre {nReg nWork w s cOp L : ℕ} (srcL srcX : Fin nReg)
-    (hne : srcL ≠ srcX) (hw : 2 ≤ w) (hs1 : Fits w (s + 1)) (hsum : Fits w (L + s + 1))
-    (hlim : Fits w (2 ^ (cOp * (L + s + 1)))) (x : Fin (2 ^ L)) :
+    (hne : srcL ≠ srcX) (hw : 2 ≤ w) (hcOp : 2 ≤ cOp) (hs1 : Fits w (s + 1))
+    (hsum : Fits w (L + s + 1)) (hlim : Fits w (2 ^ (cOp * (L + s + 1)))) (x : Fin (2 ^ L)) :
     let N := nReg + nWork + 8
+    let lim := 2 ^ (cOp * (L + s + 1))
     let rSrcL : Fin N := ⟨srcL.val, by omega⟩
     let rSrcX : Fin N := ⟨srcX.val, by omega⟩
     let rLim : Fin N := ⟨nReg + nWork + 2, by omega⟩
@@ -278,75 +181,79 @@ private theorem friendlyInitCode_pre {nReg nWork w s cOp L : ℕ} (srcL srcX : F
     let rZero : Fin N := ⟨nReg + nWork + 4, by omega⟩
     let rOne : Fin N := ⟨nReg + nWork + 5, by omega⟩
     let rTwo : Fin N := ⟨nReg + nWork + 6, by omega⟩
-    let rTmp : Fin N := ⟨nReg + nWork + 7, by omega⟩
-    ExecWithin w (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
+    ∃ d_pre, ExecBounded w lim (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
       (.seq (.op (.load rSrcL rOne)) (.seq (.op (.load rSrcX rTwo))
-        (.seq (.op (.copy rTmp rSrcL)) (.seq (.op (.const rZero (s + 1)))
-          (.seq (.op (Op.bin .add rTmp rTmp rZero)) (.seq (mulConstCode rIdx rTmp cOp)
-            (.seq (.op (.const rLim 1)) (.seq (.op (Op.bin .shiftLeft rLim rLim rIdx))
-              (.op (.const rTmp 0)))))))))))) (.init [L, x.val])
-      (friendlyInitPre nReg nWork L srcL srcX s cOp x) (cOp + 11) := by
-  intro N rSrcL rSrcX rLim rIdx rZero rOne rTwo rTmp
-  let lim := 2 ^ (cOp * (L + s + 1))
-  have h12 : rOne ≠ rTwo := Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_succ_self _))
-  have hL2 : rSrcL ≠ rTwo := Fin.ne_of_val_ne (Nat.ne_of_lt
-    (srcL.isLt.trans (Nat.lt_add_of_pos_right (Nat.add_pos_right nWork (by decide : 0 < 6)))))
+        (.seq (.op (.copy ⟨nReg + nWork + 7, by omega⟩ rSrcL))
+          (.seq (.op (.const rZero (s + 1)))
+            (.seq (.op (Op.bin .add ⟨nReg + nWork + 7, by omega⟩
+                ⟨nReg + nWork + 7, by omega⟩ rZero))
+              (.seq (.op (.const rIdx cOp))
+                (.seq (.op (Op.bin .mul rIdx rIdx ⟨nReg + nWork + 7, by omega⟩))
+                  (.seq (.op (.const rLim 1)) (.seq (.op (Op.bin .shiftLeft rLim rLim rIdx))
+                    (.op (.const ⟨nReg + nWork + 7, by omega⟩ 0)))))))))))))
+        (.init [L, x.val]) d_pre 12 ∧
+      d_pre.mem = (Data.init [L, x.val] : Data N).mem ∧
+      d_pre.regs rLim = lim ∧ d_pre.regs rSrcL = L ∧ d_pre.regs rSrcX = x.val ∧
+      ∀ reg : Fin N, reg ≠ rLim → reg ≠ rIdx → reg ≠ rZero → reg ≠ rOne → reg ≠ rTwo →
+        reg ≠ rSrcL → reg ≠ rSrcX → d_pre.regs reg = 0 := by
+  intro N lim rSrcL rSrcX rLim rIdx rZero rOne rTwo
+  let rTmp : Fin N := ⟨nReg + nWork + 7, by omega⟩
+  have := srcL.isLt
+  have := srcX.isLt
   have hsne : rSrcL ≠ rSrcX :=
     fun h => hne (Fin.ext (by simpa [rSrcL, rSrcX] using congrArg Fin.val h))
-  have hTZ : rTmp ≠ rZero :=
-    Fin.ne_of_val_ne (Nat.ne_of_gt (Nat.add_lt_add_left (by decide) (nReg + nWork)))
-  have hIT : rIdx ≠ rTmp :=
-    Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.add_lt_add_left (by decide) (nReg + nWork)))
-  have hLI : rLim ≠ rIdx := Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_succ_self _))
-  have hf1 : Fits w (1 : ℕ) := Nat.one_lt_two_pow_iff.mpr (by omega)
+  have h4lim : 4 ≤ lim := Nat.pow_le_pow_right two_pos (by nlinarith : 2 ≤ cOp * (L + s + 1))
+  have hf1 : Fits w (1 : ℕ) := fits_one (by omega)
   have hf2 : Fits w (2 : ℕ) := lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   let d₂ := ((Data.init [L, x.val] : Data N).set rOne 1).set rTwo 2
-  let d₅ := ((d₂.set rSrcL L).set rSrcX x.val).set rTmp L
-  let d₆ := d₅.set rZero (s + 1)
-  let d₇ := d₆.set rTmp (L + s + 1)
-  let d₉ := (d₇.set rIdx (cOp * (L + s + 1))).set rLim 1
-  have h3 : ExecWithin (B := .standard) w (.op (.load rSrcL rOne)) d₂ (d₂.set rSrcL L) 1 := by
-    simpa [d₂, Data.set, Data.init, Function.update_of_ne h12] using
-      ExecWithin.load (w := w) (d := rSrcL) (a := rOne) (x := d₂)
-  have h4 : ExecWithin (B := .standard) w (.op (.load rSrcX rTwo))
-      (d₂.set rSrcL L) ((d₂.set rSrcL L).set rSrcX x.val) 1 := by
-    simpa [d₂, Data.set, Data.init, Function.update_of_ne hL2.symm] using
-      ExecWithin.load (w := w) (d := rSrcX) (a := rTwo) (x := d₂.set rSrcL L)
-  have h5 : ExecWithin (B := .standard) w (.op (.copy rTmp rSrcL))
-      ((d₂.set rSrcL L).set rSrcX x.val) d₅ 1 := by
-    simpa [d₅, Data.set, Function.update_of_ne hsne] using
-      ExecWithin.copy (w := w) (d := rTmp) (s := rSrcL) (x := (d₂.set rSrcL L).set rSrcX x.val)
-  have h7 : ExecWithin w (.op (Op.bin .add rTmp rTmp rZero)) d₆ d₇ 1 := by
-    rw [show d₇ = d₆.set rTmp (L + (s + 1)) from congrArg (d₆.set rTmp) (Nat.add_assoc L s 1)]
-    simpa [d₆, d₅, Data.set, Function.update_of_ne hTZ, BinOp.eval] using
-      ExecWithin.bin (w := w) (f := .add) (d := rTmp) (i := rTmp) (j := rZero) (x := d₆)
-        (by simpa [d₆, d₅, Data.set, Function.update_of_ne hTZ, BinOp.eval, Nat.add_assoc]
-          using hsum)
-  have h8 : ExecWithin w (mulConstCode rIdx rTmp cOp) d₇ (d₇.set rIdx (cOp * (L + s + 1)))
-      (cOp + 1) := by
-    have htmp : d₇.regs rTmp = L + s + 1 := by simp [d₇, Data.set]
-    simpa [htmp] using mulConstCode_execWithin rIdx rTmp hIT d₇ cOp
-      (htmp ▸ Nat.lt_two_pow_self.trans hlim)
-  have h10 : ExecWithin w (.op (Op.bin .shiftLeft rLim rLim rIdx)) d₉ (d₉.set rLim lim) 1 := by
-    have hev : 1 <<< (cOp * (L + s + 1)) = lim := by simp [lim, Nat.shiftLeft_eq]
-    simpa [d₉, Data.set, Function.update_of_ne hLI.symm, BinOp.eval, hev] using
-      ExecWithin.bin (w := w) (f := .shiftLeft) (d := rLim) (i := rLim) (j := rIdx) (x := d₉)
-        (by simpa [d₉, Data.set, Function.update_of_ne hLI.symm, BinOp.eval, hev] using hlim)
-  have hd_eq : (d₉.set rLim lim).set rTmp 0 = friendlyInitPre nReg nWork L srcL srcX s cOp x :=
-    Data.ext (funext fun reg => by
-      have ⟨_, _⟩ : _ ∧ _ := ⟨srcL.isLt, srcX.isLt⟩
-      dsimp only [friendlyInitPre]
-      split_ifs <;>
-        update_simp [d₉, d₇, d₆, d₅, d₂, Data.init, rSrcL, rSrcX, rLim, rIdx, rZero, rOne,
-          rTwo, rTmp, lim, N] <;>
-        subst reg <;>
-        simp [d₂, Data.set, rSrcL, rSrcX, rOne, rTwo, N, Function.update, Fin.ext_iff] <;>
-        split_ifs <;> omega) rfl
-  exact hd_eq ▸ ExecWithin.mono ((ExecWithin.const hf1).seq ((ExecWithin.const hf2).seq
-    (h3.seq (h4.seq (h5.seq ((ExecWithin.const hs1).seq (h7.seq (h8.seq ((ExecWithin.const hf1).seq
-      (h10.seq (.const (fits_zero w)))))))))))) (by omega)
+  let d₄ := (d₂.set rSrcL L).set rSrcX x.val
+  have h3 : ExecBounded (B := .standard) w lim (.op (.load rSrcL rOne)) d₂ (d₂.set rSrcL L) 1 := by
+    have hr1 : d₂.regs rOne = 1 := by wram_simp [d₂]
+    have hm1 : d₂.mem 1 = L := by simp [d₂, Data.init]
+    have hlt1 : d₂.regs rOne < lim := by
+      rw [hr1]
+      omega
+    simpa [hr1, hm1] using ExecBounded.load (w := w) (L := lim) (d := rSrcL) (a := rOne) hlt1
+  have h4 : ExecBounded (B := .standard) w lim (.op (.load rSrcX rTwo))
+      (d₂.set rSrcL L) d₄ 1 := by
+    have hr2 : (d₂.set rSrcL L).regs rTwo = 2 := by wram_simp [d₂]
+    have hm2 : (d₂.set rSrcL L).mem 2 = x.val := by simp [d₂, Data.init]
+    have hlt2 : (d₂.set rSrcL L).regs rTwo < lim := by
+      rw [hr2]
+      omega
+    simpa [hr2, hm2, d₄] using
+      ExecBounded.load (w := w) (L := lim) (d := rSrcX) (a := rTwo) hlt2
+  have hcOp_fit : Fits w cOp :=
+    ((Nat.le_mul_of_pos_right cOp (Nat.succ_pos _)).trans_lt Nat.lt_two_pow_self).trans hlim
+  have hmul_fit : Fits w (cOp * (L + (s + 1))) :=
+    Nat.lt_two_pow_self.trans (by simpa [Nat.add_assoc, Fits] using hlim)
+  have hreg8 : ∃ d_pre, ExecWithin w (.seq (.op (.copy rTmp rSrcL))
+      (.seq (.op (.const rZero (s + 1)))
+        (.seq (.op (Op.bin .add rTmp rTmp rZero)) (.seq (.op (.const rIdx cOp))
+          (.seq (.op (Op.bin .mul rIdx rIdx rTmp)) (.seq (.op (.const rLim 1))
+            (.seq (.op (Op.bin .shiftLeft rLim rLim rIdx)) (.op (.const rTmp 0)))))))))
+      d₄ d_pre 8 ∧ d_pre.mem = d₄.mem ∧ d_pre.regs rLim = lim ∧
+      d_pre.regs rSrcL = L ∧ d_pre.regs rSrcX = x.val ∧
+      ∀ reg : Fin N, reg ≠ rLim → reg ≠ rIdx → reg ≠ rZero → reg ≠ rOne → reg ≠ rTwo →
+        reg ≠ rSrcL → reg ≠ rSrcX → d_pre.regs reg = 0 := by
+    wram_exec [d₄, d₂, Data.init, hs1,
+      show Fits w (L + (s + 1)) from Nat.add_assoc L s 1 ▸ hsum, hcOp_fit, hmul_fit, hf1,
+      show Fits w (1 <<< (cOp * (L + (s + 1)))) from by
+        simpa [Nat.shiftLeft_eq, Nat.add_assoc] using hlim, fits_zero]
+    refine ⟨rfl, by wram_simp [lim, Nat.shiftLeft_eq, Nat.one_mul, Nat.add_assoc],
+      by wram_simp [d₄, d₂, Data.init], by wram_simp [d₄, d₂, Data.init],
+      fun reg hL hI hZ hO hT hSL hSX => ?_⟩
+    by_cases hrTmp : reg = rTmp
+    · subst hrTmp
+      wram_simp
+    · wram_simp [d₄, d₂, Data.init]
+  obtain ⟨d_pre, hex8, hm, hL, hSL, hSX, h0⟩ := hreg8
+  exact ⟨d_pre, ((ExecBounded.const hf1).seq ((ExecBounded.const hf2).seq
+    (h3.seq (h4.seq (ExecBounded.of_execWithin_regOnly
+      (by simp [IsRegOnlyCode, IsRegOnlyOp, Op.bin]) hex8))))).mono (by omega),
+    hm, hL, hSL, hSX, h0⟩
 
-private theorem friendlyInitCode_execWithin {nReg nWork w s cOp L : ℕ} (srcL srcX : Fin nReg)
+private theorem friendlyInitCode_execBounded {nReg nWork w s cOp L : ℕ} (srcL srcX : Fin nReg)
     (hne : srcL ≠ srcX) (hw : 2 ≤ w) (hcOp : 2 ≤ cOp)
     (hs1 : Fits w (s + 1)) (hsum : Fits w (L + s + 1))
     (hlim : Fits w (2 ^ (cOp * (L + s + 1)))) (x : Fin (2 ^ L)) :
@@ -355,8 +262,8 @@ private theorem friendlyInitCode_execWithin {nReg nWork w s cOp L : ℕ} (srcL s
     let rSrcL : Fin N := ⟨srcL.val, by omega⟩
     let rSrcX : Fin N := ⟨srcX.val, by omega⟩
     let rLim : Fin N := ⟨nReg + nWork + 2, by omega⟩
-    ∃ y, ExecWithin w (friendlyInitCode nReg nWork srcL srcX s cOp)
-        (.init [L, x.val]) y (4 * lim + cOp + 20) ∧
+    ∃ y, ExecBounded w lim (friendlyInitCode nReg nWork srcL srcX s cOp)
+        (.init [L, x.val]) y (6 * lim + 22) ∧
       y.mem = (fun _ => 0) ∧ y.regs rSrcL = L ∧ y.regs rSrcX = x.val ∧ y.regs rLim = lim ∧
       ∀ reg, reg ≠ rSrcL → reg ≠ rSrcX → reg ≠ rLim → y.regs reg = 0 := by
   intro N lim rSrcL rSrcX rLim
@@ -364,56 +271,38 @@ private theorem friendlyInitCode_execWithin {nReg nWork w s cOp L : ℕ} (srcL s
   let rZero : Fin N := ⟨nReg + nWork + 4, by omega⟩
   let rOne : Fin N := ⟨nReg + nWork + 5, by omega⟩
   let rTwo : Fin N := ⟨nReg + nWork + 6, by omega⟩
-  have hpre := friendlyInitCode_pre (nReg := nReg) (nWork := nWork) srcL srcX hne hw hs1 hsum hlim x
-  let d_pre := friendlyInitPre nReg nWork L srcL srcX s cOp x
+  obtain ⟨d_pre, hpre, hm_pre, hL, hSL, hSX, h0⟩ :=
+    friendlyInitCode_pre (nReg := nReg) (nWork := nWork) srcL srcX hne hw hcOp hs1 hsum hlim x
   have h4lim : 4 ≤ lim := Nat.pow_le_pow_right two_pos (by nlinarith : 2 ≤ cOp * (L + s + 1))
-  obtain ⟨y, hy, hm, hy0, hpres⟩ := clearMemAndRegsCode_execWithin (lim := lim)
-    rLim rIdx rZero rOne rTwo ![rLim, rIdx, rZero, rOne, rTwo] rfl
-    (fun a b h => Fin.ext (by
-      fin_cases a <;> fin_cases b <;> simp [rLim, rIdx, rZero, rOne, rTwo] at h ⊢))
-    (by omega) d_pre (by simp [d_pre, friendlyInitPre, rLim, lim, Fin.ext_iff]) hlim (fun a ha => by
-      simp only [d_pre, friendlyInitPre, Data.init, show a ≠ 0 by omega, ↓reduceIte,
-        List.getD_eq_getElem?_getD]
+  have hnd : [rLim, rIdx, rZero, rOne, rTwo].Nodup := by
+    simp [rLim, rIdx, rZero, rOne, rTwo, Fin.ext_iff]
+  obtain ⟨y, hy, hm, hy0, hpres⟩ := clearMemAndRegsCode_execBounded (lim := lim)
+    rLim rIdx rZero rOne rTwo hnd (by omega) d_pre hL hlim (fun a ha => by
+      simp only [hm_pre, Data.init, show a ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD]
       rw [List.getElem?_eq_none (Nat.le_sub_of_add_le
         ((by simp : ([L, x.val] : List ℕ).length + 1 ≤ 3).trans ((by decide : 3 ≤ 4).trans
           (h4lim.trans ha))))]
       rfl)
-  have hkp : ∀ a : Fin N, a.val < nReg + nWork + 3 →
-      y.regs a = if a = rLim then lim else if a = rSrcX then x.val
-        else if a = rSrcL then L else 0 := fun a hlt => by
-    have ha : ∀ b : ℕ, nReg + nWork + 3 ≤ b → ∀ hb, a ≠ ⟨b, hb⟩ :=
-      fun _ h _ he => absurd (congrArg Fin.val he) (Nat.ne_of_lt (hlt.trans_le h))
-    rw [hpres a (ha _ (by omega) _) (ha _ (by omega) _) (ha _ (by omega) _) (ha _ (by omega) _)]
-    have := srcL.isLt
-    have := srcX.isLt
-    dsimp only [d_pre, friendlyInitPre, rLim, rSrcX, rSrcL, lim]
-    split_ifs <;> simp_all [Fin.ext_iff]
-  have hsne : rSrcL ≠ rSrcX :=
-    fun h => hne (Fin.ext (by simpa [rSrcL, rSrcX] using congrArg Fin.val h))
-  refine ⟨y, ExecWithin.mono (hpre.seq hy) (by omega), hm,
-    (by
-      have h := hkp rSrcL (Nat.lt_trans srcL.isLt (by omega))
-      have := srcL.isLt
-      dsimp only [rLim, rSrcX, rSrcL] at h
-      split_ifs at h <;> simp_all [Fin.ext_iff] <;> omega),
-    (by
-      have h := hkp rSrcX (Nat.lt_trans srcX.isLt (by omega))
-      have := srcX.isLt
-      dsimp only [rLim, rSrcX] at h
-      split_ifs at h <;> simp_all [Fin.ext_iff] <;> omega),
-    by simpa [rLim] using hkp rLim (Nat.lt_succ_self _),
+  have hne4 : ∀ r : Fin N, r.val < nReg + nWork + 3 →
+      r ≠ rIdx ∧ r ≠ rZero ∧ r ≠ rOne ∧ r ≠ rTwo := fun r hr => by
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> exact Fin.ne_of_val_ne (by
+      dsimp only [rIdx, rZero, rOne, rTwo]
+      omega)
+  have hSL_ne := hne4 rSrcL (srcL.isLt.trans (by omega))
+  have hSX_ne := hne4 rSrcX (srcX.isLt.trans (by omega))
+  have hL_ne := hne4 rLim (by
+    dsimp only [rLim]
+    omega)
+  refine ⟨y, (hpre.seq hy).mono (by omega), hm,
+    (hpres rSrcL hSL_ne.1 hSL_ne.2.1 hSL_ne.2.2.1 hSL_ne.2.2.2).trans hSL,
+    (hpres rSrcX hSX_ne.1 hSX_ne.2.1 hSX_ne.2.2.1 hSX_ne.2.2.2).trans hSX,
+    (hpres rLim hL_ne.1 hL_ne.2.1 hL_ne.2.2.1 hL_ne.2.2.2).trans hL,
     fun reg hl hx hln => ?_⟩
-  by_cases h1 : reg = rIdx
-  · exact h1 ▸ hy0.1
-  by_cases h2 : reg = rZero
-  · exact h2 ▸ hy0.2.1
-  by_cases h3 : reg = rOne
-  · exact h3 ▸ hy0.2.2.1
-  by_cases h4 : reg = rTwo
-  · exact h4 ▸ hy0.2.2.2
-  rw [hpres reg h1 h2 h3 h4]
-  dsimp only [d_pre, friendlyInitPre, rLim, rIdx, rZero, rOne, rTwo, rSrcX, rSrcL] at *
-  split_ifs <;> simp_all
+  by_cases htail : reg = rIdx ∨ reg = rZero ∨ reg = rOne ∨ reg = rTwo
+  · rcases htail with rfl | rfl | rfl | rfl <;> simp [hy0]
+  · push Not at htail
+    rw [hpres reg htail.1 htail.2.1 htail.2.2.1 htail.2.2.2]
+    exact h0 reg hln htail.1 htail.2.1 htail.2.2.1 htail.2.2.2 hl hx
 
 private def friendlySubCode (nReg nWork rSub : ℕ) (hr : rSub + 3 ≤ nWork)
     (d s0 s1 : Fin nReg) (p : Program .standard rSub) : Code .standard (nReg + nWork + 8) :=
@@ -434,16 +323,14 @@ private def friendlySubCode (nReg nWork rSub : ℕ) (hr : rSub + 3 ≤ nWork)
 private theorem friendlySubCode_not_readsWidth (nReg nWork rSub : ℕ) (hr : rSub + 3 ≤ nWork)
     (d s0 s1 : Fin nReg) (p : Program .standard rSub) (hnw : ¬p.ReadsWidth) :
     ¬(friendlySubCode nReg nWork rSub hr d s0 s1 p).ReadsWidth := by
-  simp only [friendlySubCode, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename]
-  exact not_or.mpr ⟨not_or.mpr ⟨id, not_or.mpr ⟨id, not_or.mpr ⟨id,
-    not_or.mpr ⟨id, not_or.mpr ⟨id, id⟩⟩⟩⟩⟩,
-    not_or.mpr ⟨ofProgramCode_not_readsWidth hnw, not_or.mpr ⟨id,
-      not_or.mpr ⟨clearMappedCode_not_readsWidth _,
-        clearMemAndRegsCode_not_readsWidth _ _ _ _ _⟩⟩⟩⟩
+  simp only [friendlySubCode, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename,
+    ofProgramCode_not_readsWidth hnw, clearMappedCode_not_readsWidth,
+    clearMemAndRegsCode_not_readsWidth]
+  decide
 
-private theorem friendlySubCode_pre {nReg nWork w rSub k : ℕ}
-    (s0 s1 : Fin nReg) (hw : 2 ≤ w) (x : Fin (2 ^ k)) (dat : Data (nReg + nWork + 8))
-    (hmem : dat.mem = (fun _ => 0))
+private theorem friendlySubCode_pre {nReg nWork w rSub k lim : ℕ}
+    (s0 s1 : Fin nReg) (hw : 2 ≤ w) (h4lim : 4 ≤ lim) (x : Fin (2 ^ k))
+    (dat : Data (nReg + nWork + 8)) (hmem : dat.mem = (fun _ => 0))
     (hk : dat.regs ⟨s0.val, by omega⟩ = k) (hx : dat.regs ⟨s1.val, by omega⟩ = x.val) :
     let N := nReg + nWork + 8
     let rZero : Fin N := ⟨nReg + nWork + 4, by omega⟩
@@ -452,51 +339,47 @@ private theorem friendlySubCode_pre {nReg nWork w rSub k : ℕ}
     let d₁ : Data N :=
       { regs := Function.update (Function.update (Function.update dat.regs rZero 0) rOne 1) rTwo 2
         mem := (Data.init [k, x.val] : Data rSub).mem }
-    ExecWithin (B := .standard) w (.seq (.op (.const rZero 0))
+    ExecBounded (B := .standard) w lim (.seq (.op (.const rZero 0))
       (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
         (.seq (.op (.store rZero rTwo)) (.seq (.op (.store rOne ⟨s0.val, by omega⟩))
           (.op (.store rTwo ⟨s1.val, by omega⟩))))))) dat d₁ 6 := by
   intro N rZero rOne rTwo d₁
-  let rArg0 : Fin N := ⟨s0.val, by omega⟩
-  let rArg1 : Fin N := ⟨s1.val, by omega⟩
+  have := s0.isLt
+  have := s1.isLt
+  have hf1 : Fits w (1 : ℕ) := fits_one (by omega)
+  have hf2 : Fits w (2 : ℕ) := lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   let p2 := ((dat.set rZero 0).set rOne 1).set rTwo 2
-  let p3 := p2.write 0 2
-  let p4 := p3.write 1 k
-  have h02 : rZero ≠ rTwo :=
-    Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.add_lt_add_left (by decide) (nReg + nWork)))
-  have h01 : rZero ≠ rOne :=
-    Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.add_lt_add_left (by decide) (nReg + nWork)))
-  have h12 : rOne ≠ rTwo :=
-    Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.add_lt_add_left (by decide) (nReg + nWork)))
-  have hs0 : ExecWithin (B := .standard) w (.op (.store rZero rTwo)) p2 p3 1 := by
-    simpa [p3, p2, Data.write, Data.set, Function.update_of_ne h02,
-      Function.update_of_ne h01] using
-      ExecWithin.store (w := w) (a := rZero) (s := rTwo) (x := p2)
-  have hs1 : ExecWithin (B := .standard) w (.op (.store rOne rArg0)) p3 p4 1 := by
-    have hlt0 := s0.isLt
-    have hra0 : p3.regs rArg0 = k := by
-      dsimp only [p3, p2, Data.write, Data.set, rArg0, rTwo, rOne, rZero]
-      update_simp
-      exact hk
-    have hst := ExecWithin.store (B := .standard) (w := w) (a := rOne) (s := rArg0) (x := p3)
-    rw [hra0] at hst
-    simpa [p4, p3, p2, Data.write, Data.set, Function.update_of_ne h12] using hst
-  have hs2 : ExecWithin (B := .standard) w (.op (.store rTwo rArg1)) p4 d₁ 1 := by
-    have hlt1 := s1.isLt
-    have hra1 : p4.regs rArg1 = x.val := by
-      dsimp only [p4, p3, p2, Data.write, Data.set, rArg1, rTwo, rOne, rZero]
-      update_simp
-      exact hx
-    have hm4 : p4.write 2 x.val = d₁ := Data.ext rfl (funext fun a => by
-      rcases a with _ | _ | _ | a <;> simp [p4, p3, p2, d₁, Data.write, Data.set, hmem, Data.init])
-    have hpr2 : p4.regs rTwo = 2 := by simp [p4, p3, p2, Data.write, Data.set]
-    have hst := ExecWithin.store (B := .standard) (w := w) (a := rTwo) (s := rArg1) (x := p4)
-    rw [hra1, hpr2, hm4] at hst
-    exact hst
-  exact (ExecWithin.const (fits_zero w)).seq
-    ((ExecWithin.const (Nat.one_lt_two_pow_iff.mpr (by omega))).seq
-      ((ExecWithin.const (lt_of_lt_of_le (by omega : 2 < 2 ^ 2)
-        (Nat.pow_le_pow_right two_pos hw))).seq (hs0.seq (hs1.seq hs2))))
+  have hs0 : ExecBounded (B := .standard) w lim (.op (.store rZero rTwo)) p2 (p2.write 0 2) 1 := by
+    have hr0 : p2.regs rZero = 0 := by wram_simp [p2]
+    have hr2 : p2.regs rTwo = 2 := by wram_simp [p2]
+    have hlt0 : p2.regs rZero < lim := by
+      rw [hr0]
+      omega
+    simpa [hr0, hr2] using ExecBounded.store (w := w) (L := lim) (a := rZero) (s := rTwo) hlt0
+  have hs1 : ExecBounded (B := .standard) w lim (.op (.store rOne ⟨s0.val, by omega⟩))
+      (p2.write 0 2) ((p2.write 0 2).write 1 k) 1 := by
+    have hr1 : (p2.write 0 2).regs rOne = 1 := by wram_simp [p2]
+    have hrs0 : (p2.write 0 2).regs ⟨s0.val, by omega⟩ = k := by wram_simp [p2, hk]
+    have hlt1 : (p2.write 0 2).regs rOne < lim := by
+      rw [hr1]
+      omega
+    simpa [hr1, hrs0] using
+      ExecBounded.store (w := w) (L := lim) (a := rOne) (s := ⟨s0.val, by omega⟩) hlt1
+  have hs2 : ExecBounded (B := .standard) w lim (.op (.store rTwo ⟨s1.val, by omega⟩))
+      ((p2.write 0 2).write 1 k) d₁ 1 := by
+    have hr2 : ((p2.write 0 2).write 1 k).regs rTwo = 2 := by wram_simp [p2]
+    have hrs1 : ((p2.write 0 2).write 1 k).regs ⟨s1.val, by omega⟩ = x.val := by
+      wram_simp [p2, hx]
+    have hm : (((p2.write 0 2).write 1 k).write 2 x.val) = d₁ :=
+      Data.ext rfl (funext fun a => by
+        rcases a with _ | _ | _ | a <;> simp [p2, d₁, Data.write, Data.set, hmem, Data.init])
+    have hlt2 : ((p2.write 0 2).write 1 k).regs rTwo < lim := by
+      rw [hr2]
+      omega
+    simpa [hr2, hrs1, hm] using
+      ExecBounded.store (w := w) (L := lim) (a := rTwo) (s := ⟨s1.val, by omega⟩) hlt2
+  exact (ExecBounded.const (fits_zero w)).seq ((ExecBounded.const hf1).seq
+    ((ExecBounded.const hf2).seq (hs0.seq (hs1.seq hs2))))
 
 private theorem friendlySubCode_comap {nReg nWork rSub k : ℕ} (hr : rSub + 3 ≤ nWork)
     (x : Fin (2 ^ k)) (dat : Data (nReg + nWork + 8))
@@ -512,12 +395,12 @@ private theorem friendlySubCode_comap {nReg nWork rSub k : ℕ} (hr : rSub + 3 �
     d₁.comap wMap = embedData ![0, 0, 0] (.init [k, x.val]) := by
   intro N wMap d₁
   have hbw : ∀ (u : Fin (rSub + 3)) (b : ℕ) (hb : b < N), nReg + nWork ≤ b →
-      wMap u ≠ ⟨b, hb⟩ := fun u _ _ hge => Fin.ne_of_val_ne
-    (Nat.ne_of_lt ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans_le hge))
+      wMap u ≠ ⟨b, hb⟩ := fun u _ _ hge =>
+    Fin.ne_of_val_ne (Nat.ne_of_lt ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans_le hge))
   have hr0_w : ∀ u : Fin (rSub + 3), dat.regs (wMap u) = 0 := fun u => hr0
-    ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans (Nat.lt_add_of_pos_right (by decide)))
-    (Nat.le_add_right _ _) (Nat.ne_of_gt ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans
-      (Nat.lt_add_of_pos_right (by decide))))
+    ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans (by omega))
+    (Nat.le_add_right _ _)
+    (Nat.ne_of_gt ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans (by omega)))
   refine Data.ext (funext (Fin.addCases (fun a => ?_) (fun u => ?_))) rfl
   · simp only [Data.comap, d₁, embedData, Function.comp_def]
     rw [Function.update_of_ne (hbw _ _ _ (by omega)), Function.update_of_ne (hbw _ _ _ (by omega)),
@@ -529,7 +412,7 @@ private theorem friendlySubCode_comap {nReg nWork rSub k : ℕ} (hr : rSub + 3 �
     fin_cases u <;> rfl
 
 private theorem friendlySubCode_post {nReg nWork rSub v : ℕ} (hr : rSub + 3 ≤ nWork)
-    (d : Fin nReg) (dat d₃ d₄ : Data (nReg + nWork + 8)) (d₂ : Data (nReg + nWork + 8))
+    (d : Fin nReg) (dat d₃ d₄ d₂ : Data (nReg + nWork + 8))
     (hr0 : ∀ {m : ℕ} (hm : m < nReg + nWork + 8),
       nReg ≤ m → nReg + nWork + 2 ≠ m → dat.regs ⟨m, hm⟩ = 0)
     (hm4 : d₄.mem = dat.mem)
@@ -551,7 +434,6 @@ private theorem friendlySubCode_post {nReg nWork rSub v : ℕ} (hr : rSub + 3 �
     d₄ = dat.set ⟨d.val, by omega⟩ v := by
   let N := nReg + nWork + 8
   let rDst : Fin N := ⟨d.val, by omega⟩
-  let rLim : Fin N := ⟨nReg + nWork + 2, by omega⟩
   let rIdx : Fin N := ⟨nReg + nWork + 3, by omega⟩
   let rZero : Fin N := ⟨nReg + nWork + 4, by omega⟩
   let rOne : Fin N := ⟨nReg + nWork + 5, by omega⟩
@@ -561,52 +443,42 @@ private theorem friendlySubCode_post {nReg nWork rSub v : ℕ} (hr : rSub + 3 �
   refine Data.ext (funext fun reg => ?_) hm4
   by_cases hrd : reg = rDst
   · subst hrd
-    have hdt : ∀ {b : ℕ} (hb : b < N), nReg + nWork ≤ b → rDst ≠ ⟨b, hb⟩ :=
-      fun _ h => Fin.ne_of_val_ne (Nat.ne_of_lt (hdl.trans_le (le_trans (Nat.le_add_right _ _) h)))
-    rw [hpres4 rDst (hdt _ (by omega)) (hdt _ (by omega)) (hdt _ (by omega)) (hdt _ (by omega)),
-      hpres3 rDst (fun u => Fin.ne_of_val_ne
-        (Nat.ne_of_gt (hdl.trans_le (Nat.le_add_right nReg u.val)))),
+    have hdr : rDst ≠ rIdx ∧ rDst ≠ rZero ∧ rDst ≠ rOne ∧ rDst ≠ rTwo ∧
+        ∀ u, wMap u ≠ rDst := by
+      refine ⟨?_, ?_, ?_, ?_, fun u => Fin.ne_of_val_ne (by
+        dsimp only [rDst, wMap]
+        omega)⟩ <;> exact Fin.ne_of_val_ne (by
+          dsimp only [rDst, rIdx, rZero, rOne, rTwo]
+          omega)
+    rw [hpres4 rDst hdr.1 hdr.2.1 hdr.2.2.1 hdr.2.2.2.1, hpres3 rDst hdr.2.2.2.2,
       Data.set_regs, Function.update_self, Data.set_regs, Function.update_self]
   by_cases hrw : ∃ u, wMap u = reg
   · obtain ⟨u, rfl⟩ := hrw
-    have hul := u.isLt
-    have hwt : ∀ {b : ℕ} (hb : b < N), nReg + nWork ≤ b → wMap u ≠ ⟨b, hb⟩ :=
-      fun _ h => Fin.ne_of_val_ne
-        (Nat.ne_of_lt ((Nat.add_lt_add_left (hul.trans_le hr) nReg).trans_le h))
-    rw [hpres4 (wMap u) (hwt _ (by omega)) (hwt _ (by omega)) (hwt _ (by omega))
-        (hwt _ (by omega)), h3_0 u, Data.set_regs, Function.update_of_ne hrd,
-      hr0 ((Nat.add_lt_add_left (hul.trans_le hr) nReg).trans
-          (Nat.lt_add_of_pos_right (by decide : 0 < 8)))
-        (Nat.le_add_right nReg u.val)
-        (Nat.ne_of_gt ((Nat.add_lt_add_left (hul.trans_le hr) nReg).trans
-          (Nat.lt_add_of_pos_right (by decide : 0 < 2))))]
+    have hwu : wMap u ≠ rIdx ∧ wMap u ≠ rZero ∧ wMap u ≠ rOne ∧ wMap u ≠ rTwo := by
+      refine ⟨?_, ?_, ?_, ?_⟩ <;> exact Fin.ne_of_val_ne (by
+        dsimp only [wMap, rIdx, rZero, rOne, rTwo]
+        omega)
+    rw [hpres4 (wMap u) hwu.1 hwu.2.1 hwu.2.2.1 hwu.2.2.2, h3_0 u, Data.set_regs,
+      Function.update_of_ne hrd, hr0 (by omega) (Nat.le_add_right nReg u.val) (by omega)]
   have hnw : ∀ u, wMap u ≠ reg := fun u hu => hrw ⟨u, hu⟩
-  have hfin : ∀ {reg1 : Fin N}, reg1 ≠ rDst → nReg + nWork ≤ reg1.val → reg1 ≠ rLim →
-      d₄.regs reg1 = 0 → d₄.regs reg1 = (dat.set rDst v).regs reg1 := fun {reg1} hrd' hge hnL h0 =>
-    by
-      have hrl : nReg + nWork + 2 ≠ reg1.val := fun he => hnL (Fin.ext he.symm)
-      rw [h0, Data.set_regs, Function.update_of_ne hrd',
-        hr0 reg1.isLt (le_trans (Nat.le_add_right nReg nWork) hge) hrl]
-  by_cases h1 : reg = rIdx
-  · exact hfin (h1 ▸ hrd) (by simp [h1, rIdx])
-      (h1 ▸ Fin.ne_of_val_ne (Nat.ne_of_gt (Nat.add_lt_add_left (by decide) (nReg + nWork))))
-      (h1 ▸ h4_0.1)
-  by_cases h2 : reg = rZero
-  · exact hfin (h2 ▸ hrd) (by simp [h2, rZero])
-      (h2 ▸ Fin.ne_of_val_ne (Nat.ne_of_gt (Nat.add_lt_add_left (by decide) (nReg + nWork))))
-      (h2 ▸ h4_0.2.1)
-  by_cases h3 : reg = rOne
-  · exact hfin (h3 ▸ hrd) (by simp [h3, rOne])
-      (h3 ▸ Fin.ne_of_val_ne (Nat.ne_of_gt (Nat.add_lt_add_left (by decide) (nReg + nWork))))
-      (h3 ▸ h4_0.2.2.1)
-  by_cases h4 : reg = rTwo
-  · exact hfin (h4 ▸ hrd) (by simp [h4, rTwo])
-      (h4 ▸ Fin.ne_of_val_ne (Nat.ne_of_gt (Nat.add_lt_add_left (by decide) (nReg + nWork))))
-      (h4 ▸ h4_0.2.2.2)
-  rw [hpres4 reg h1 h2 h3 h4, hpres3 reg hnw, Data.set_regs, Function.update_of_ne hrd,
-    hd2_out reg hnw h2 h3 h4, Data.set_regs, Function.update_of_ne hrd]
+  by_cases htail : reg = rIdx ∨ reg = rZero ∨ reg = rOne ∨ reg = rTwo
+  · have h0 : d₄.regs reg = 0 := by
+      rcases htail with rfl | rfl | rfl | rfl
+      · exact h4_0.1
+      · exact h4_0.2.1
+      · exact h4_0.2.2.1
+      · exact h4_0.2.2.2
+    have hge : nReg + nWork + 3 ≤ reg.val := by
+      rcases htail with rfl | rfl | rfl | rfl <;>
+        · dsimp only [rIdx, rZero, rOne, rTwo]
+          omega
+    rw [h0, Data.set_regs, Function.update_of_ne hrd, hr0 reg.isLt (by omega) (by omega)]
+  · push Not at htail
+    rw [hpres4 reg htail.1 htail.2.1 htail.2.2.1 htail.2.2.2, hpres3 reg hnw, Data.set_regs,
+      Function.update_of_ne hrd, hd2_out reg hnw htail.2.1 htail.2.2.1 htail.2.2.2,
+      Data.set_regs, Function.update_of_ne hrd]
 
-private theorem friendlySubCode_execWithin {nReg nWork w rSub cOp lim k t v : ℕ}
+private theorem friendlySubCode_execBounded {nReg nWork w rSub cOp lim k t v : ℕ}
     (hr : rSub + 3 ≤ nWork) (d s0 s1 : Fin nReg) (p : Program .standard rSub) (hnw : ¬p.ReadsWidth)
     (hcOp : 2 ≤ cOp) (hw : 2 ≤ w) (hw0 : cOp * (k + 1) ≤ w) (hlen : Fits w p.length)
     (hlim_le : 2 ^ (cOp * (k + 1)) ≤ lim) (hlim_fit : Fits w lim)
@@ -616,8 +488,8 @@ private theorem friendlySubCode_execWithin {nReg nWork w rSub cOp lim k t v : �
       nReg ≤ m → nReg + nWork + 2 ≠ m → dat.regs ⟨m, hm⟩ = 0)
     (hk : dat.regs ⟨s0.val, by omega⟩ = k) (hx : dat.regs ⟨s1.val, by omega⟩ = x.val)
     (he : Executes (cOp * (k + 1)) p (.init [k, x.val]) v t) :
-    ExecWithin w (friendlySubCode nReg nWork rSub hr d s0 s1 p) dat
-      (dat.set ⟨d.val, by omega⟩ v) ((2 * p.length + 6) * t + rSub + 4 * lim + 25) := by
+    ExecBounded w lim (friendlySubCode nReg nWork rSub hr d s0 s1 p) dat
+      (dat.set ⟨d.val, by omega⟩ v) ((2 * p.length + 6) * t + rSub + 6 * lim + 20) := by
   let N := nReg + nWork + 8
   let rLim : Fin N := ⟨nReg + nWork + 2, by omega⟩
   let rIdx : Fin N := ⟨nReg + nWork + 3, by omega⟩
@@ -627,9 +499,10 @@ private theorem friendlySubCode_execWithin {nReg nWork w rSub cOp lim k t v : �
   let rDst : Fin N := ⟨d.val, by omega⟩
   let wMap : Fin (rSub + 3) → Fin N := fun j => ⟨nReg + j.val, by omega⟩
   let d₁ : Data N :=
-    { regs := Function.update (Function.update (Function.update dat.regs rZero 0) rOne 1) rTwo 2
-      mem := (Data.init [k, x.val] : Data rSub).mem }
-  have hpre := friendlySubCode_pre (nWork := nWork) (rSub := rSub) s0 s1 hw x dat hmem hk hx
+    ⟨Function.update (Function.update (Function.update dat.regs rZero 0) rOne 1) rTwo 2,
+      (Data.init [k, x.val] : Data rSub).mem⟩
+  have h4lim : 4 ≤ lim :=
+    ((by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by nlinarith))).trans hlim_le
   have hin : InputFits (cOp * (k + 1)) [k, x.val] :=
     ⟨lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right two_pos (by nlinarith)),
       fun a ha => by
@@ -639,43 +512,42 @@ private theorem friendlySubCode_execWithin {nReg nWork w rSub cOp lim k t v : �
   obtain ⟨y_p, hyp_bnd, hymem, hyval, _⟩ :=
     ofProgramCode_execBounded hnw (by omega : 1 ≤ w) hw0 hlen.le (Data.Bounded.init hin) he
   have hinjW : Function.Injective wMap := fun _ _ h => Fin.ext (by simpa [wMap] using h)
-  have hren := ExecWithin.rename hinjW (x := d₁) ((show d₁.comap wMap = embedData ![0, 0, 0]
-    (.init [k, x.val]) from friendlySubCode_comap hr x dat hr0).symm ▸ hyp_bnd.toExecWithin)
+  have hren := ExecBounded.rename hinjW (x' := d₁) ((show d₁.comap wMap = embedData ![0, 0, 0]
+    (.init [k, x.val]) from friendlySubCode_comap hr x dat hr0).symm ▸ hyp_bnd.mono_bound hlim_le)
   let d₂ := y_p.extend wMap d₁
-  have hcopy : ExecWithin w (.op (.copy (B := .standard) rDst (wMap ⟨rSub + 2, by omega⟩))) d₂
+  have hcopy : ExecBounded w lim (.op (.copy (B := .standard) rDst (wMap ⟨rSub + 2, by omega⟩))) d₂
       (d₂.set rDst v) 1 := ((Data.extend_regs_of_eq hinjW _ _ _ _ rfl).trans hyval) ▸
-    ExecWithin.copy (B := .standard) (w := w) (d := rDst) (s := wMap ⟨rSub + 2, by omega⟩)
-  obtain ⟨d₃, hd₃, hm3, h3_0, hpres3⟩ := clearMappedCode_execBounded (L := 0) (w := w) wMap
+    ExecBounded.copy
+  obtain ⟨d₃, hd₃, hm3, h3_0, hpres3⟩ := clearMappedCode_execBounded (L := lim) (w := w) wMap
     (d₂.set rDst v)
-  have hwL : ∀ u : Fin (rSub + 3), wMap u ≠ rLim := fun u => Fin.ne_of_val_ne (Nat.ne_of_lt
-    ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans
-      (Nat.lt_add_of_pos_right (by decide : 0 < 2))))
-  have hL : ∀ {b : ℕ} (hb : b < N), nReg + nWork + 4 ≤ b → rLim ≠ ⟨b, hb⟩ := fun _ h =>
-    Fin.ne_of_val_ne (Nat.ne_of_lt (lt_of_lt_of_le (Nat.add_lt_add_left (by decide) _) h))
-  obtain ⟨d₄, hd₄, hm4, h4_0, hpres4⟩ := clearMemAndRegsCode_execWithin (lim := lim)
-    rLim rIdx rZero rOne rTwo ![rLim, rIdx, rZero, rOne, rTwo] rfl (fun a b h => Fin.ext (by
-      fin_cases a <;> fin_cases b <;> simp [rLim, rIdx, rZero, rOne, rTwo] at h ⊢)) (by omega) d₃
-    (by
-      have hLd : rLim ≠ rDst := Fin.ne_of_val_ne (Nat.ne_of_gt (d.isLt.trans
-        (Nat.lt_add_of_pos_right (Nat.add_pos_right nWork (by decide : 0 < 2)))))
-      rw [hpres3 rLim hwL, Data.set_regs, Function.update_of_ne hLd,
-        Data.extend_regs_of_notMem _ _ (fun ⟨u, hu⟩ => hwL u hu)]
-      simpa only [d₁, Function.update_of_ne (hL rTwo.isLt (Nat.le_add_right _ 2)),
-        Function.update_of_ne (hL rOne.isLt (Nat.le_succ _)),
-        Function.update_of_ne (hL rZero.isLt le_rfl)] using hrlim)
-    hlim_fit (fun a ha => by
-      have h4a : 4 ≤ a := ((by decide : 4 ≤ 2 ^ 2).trans
-        (Nat.pow_le_pow_right two_pos (by nlinarith))).trans (hlim_le.trans ha)
+  have hwL : ∀ u : Fin (rSub + 3), wMap u ≠ rLim := fun u => Fin.ne_of_val_ne (by
+    dsimp only [wMap, rLim]
+    omega)
+  have hnd : [rLim, rIdx, rZero, rOne, rTwo].Nodup := by
+    simp [rLim, rIdx, rZero, rOne, rTwo, Fin.ext_iff]
+  have hLd : rLim ≠ rDst := Fin.ne_of_val_ne (by
+    dsimp only [rLim, rDst]
+    omega)
+  have hLim_d3 : d₃.regs rLim = lim := by
+    rw [hpres3 rLim hwL, Data.set_regs, Function.update_of_ne hLd,
+      Data.extend_regs_of_forall_ne _ _ _ hwL]
+    dsimp only [d₁]
+    rw [Function.update_of_ne (by simp [rLim, rTwo, Fin.ext_iff]),
+      Function.update_of_ne (by simp [rLim, rOne, Fin.ext_iff]),
+      Function.update_of_ne (by simp [rLim, rZero, Fin.ext_iff]), hrlim]
+  obtain ⟨d₄, hd₄, hm4, h4_0, hpres4⟩ := clearMemAndRegsCode_execBounded (lim := lim)
+    rLim rIdx rZero rOne rTwo hnd (by omega) d₃ hLim_d3 hlim_fit (fun a ha => by
       rw [hm3, show (d₂.set rDst v).mem a = y_p.mem a from rfl, hymem a (hlim_le.trans ha)]
       simp [Data.init, show a ≠ 0 by omega, List.getElem?_eq_none
-        (Nat.le_sub_of_add_le ((by simp : ([k, x.val] : List ℕ).length + 1 ≤ 4).trans h4a))])
-  have hfinal := friendlySubCode_post hr d dat d₃ d₄ d₂ hr0 (hm4.trans hmem.symm) h3_0 hpres3 h4_0
+        (Nat.le_sub_of_add_le ((by simp : ([k, x.val] : List ℕ).length + 1 ≤ 4).trans
+          (h4lim.trans ha)))])
+  exact (friendlySubCode_post hr d dat d₃ d₄ d₂ hr0 (hm4.trans hmem.symm) h3_0 hpres3 h4_0
     hpres4 (fun reg hnw h2 h3 h4 => by
-      dsimp only [d₂, d₁]
-      rw [Data.extend_regs_of_notMem _ _ (fun ⟨u, hu⟩ => hnw u hu)]
-      update_simp)
-  exact hfinal ▸ ExecWithin.mono (hpre.seq (hren.seq (hcopy.seq (hd₃.toExecWithin.seq hd₄))))
-    (by omega)
+      rw [Data.extend_regs_of_forall_ne _ _ _ hnw]
+      dsimp only [d₁]
+      rw [Function.update_of_ne h4, Function.update_of_ne h3, Function.update_of_ne h2])) ▸
+    ((friendlySubCode_pre (nWork := nWork) (rSub := rSub) s0 s1 hw h4lim x dat hmem hk hx).seq
+      (hren.seq (hcopy.seq (hd₃.seq hd₄)))).mono (by omega)
 
 private theorem expandCode_capBitOps {B : Basis} {q r r' : ℕ} {ops : Fin q → BitOp}
     {cF : Op (extendBitOps B ops (fun _ => none)) r → Code .standard r'}
@@ -749,55 +621,6 @@ private theorem pairData_bounded {r w : ℕ} (a b : Fin r) {va vb : ℕ} {mem : 
     by_cases h2 : i = a
     · simpa [h2, show a ≠ b from h2 ▸ h1] using ha
     simp [h1, h2, fits_zero], hm⟩
-
-private noncomputable def regPatchEmb {r N : ℕ} (regMap : Fin r → Fin N) (d_bg : Data N)
-    (z : Data r) : Data N :=
-  { regs := Function.extend regMap z.regs d_bg.regs, mem := d_bg.mem }
-
-private theorem regPatchEmb_apply {r N : ℕ} {regMap : Fin r → Fin N}
-    (hinj : Function.Injective regMap) (d_bg : Data N) (z : Data r) (a : Fin r) :
-    (regPatchEmb regMap d_bg z).regs (regMap a) = z.regs a :=
-  hinj.extend_apply z.regs d_bg.regs a
-
-private theorem regPatchEmb_outside {r N : ℕ} {regMap : Fin r → Fin N} (d_bg : Data N)
-    (z : Data r) {reg : Fin N} (hne : ∀ a, regMap a ≠ reg) :
-    (regPatchEmb regMap d_bg z).regs reg = d_bg.regs reg :=
-  Function.extend_apply' z.regs d_bg.regs reg fun ⟨a, ha⟩ => hne a ha
-
-private theorem regPatchEmb_set {r N : ℕ} {regMap : Fin r → Fin N}
-    (hinj : Function.Injective regMap) (d_bg : Data N) (z : Data r) (a : Fin r) (v : ℕ) :
-    (regPatchEmb regMap d_bg z).set (regMap a) v = regPatchEmb regMap d_bg (z.set a v) := by
-  refine Data.ext (funext fun reg => ?_) rfl
-  by_cases h : ∃ a', regMap a' = reg
-  · obtain ⟨a', rfl⟩ := h
-    rw [regPatchEmb_apply hinj]
-    rcases eq_or_ne a' a with rfl | ha
-    · simp [Data.set]
-    · simp [Data.set, Function.update_of_ne (hinj.ne ha), Function.update_of_ne ha,
-        regPatchEmb_apply hinj]
-  · rw [Data.set_regs, Function.update_of_ne (fun he => h ⟨a, he.symm⟩),
-      regPatchEmb_outside _ _ (fun x hx => h ⟨x, hx⟩),
-      regPatchEmb_outside _ _ (fun x hx => h ⟨x, hx⟩)]
-
-private theorem regPatchEmb_bounded {r N w : ℕ} {regMap : Fin r → Fin N} {d_bg : Data N}
-    (hd : d_bg.Bounded w) {z : Data r} (hz : z.Bounded w) :
-    (regPatchEmb regMap d_bg z).Bounded w :=
-  ⟨fun reg => by
-    dsimp only [regPatchEmb, Function.extend]
-    split_ifs
-    exacts [hz.1 _, hd.1 reg], hd.2⟩
-
-private theorem traceExec_eq_nil_of_isRegOnly {q r w n : ℕ} {ops : Fin q → BitOp}
-    {caps? : Fin q → Option ℕ} {c : Code (extendBitOps .standard ops caps?) r}
-    {x y : Data r} {ts : List Probe}
-    (hc : IsRegOnlyCode c) (h : TraceExec w c x y n ts) : ts = [] := by
-  induction h with
-  | skip | loop_exit | loopUntil_exit => rfl
-  | @op o _ _ _ => cases o <;> simp_all [IsRegOnlyCode, IsRegOnlyOp, Op.probes]
-  | seq _ _ ih₁ ih₂ => simp [ih₁ hc.1, ih₂ hc.2]
-  | branch_pos _ _ ih => exact ih hc.1
-  | branch_neg _ _ ih => exact ih hc.2
-  | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ => simp [ih₁ hc, ih₂ hc]
 
 private theorem expandCode_stdOp_execBounded {q r N w lim K : ℕ} {ops : Fin q → BitOp}
     {caps? : Fin q → Option ℕ} (regMap : Fin r → Fin N) (emb : Data r → Data N)
@@ -874,45 +697,6 @@ private theorem expandCode_extendBitOps_execBounded {q r N w lim K : ℕ} {ops :
     hc hx hex
   exact ⟨_, hex', rfl, hy⟩
 
-private theorem expandCode_extendBitOps_execWithin {q r N w K : ℕ} {ops : Fin q → BitOp}
-    {caps? : Fin q → Option ℕ} (regMap : Fin r → Fin N) (emb : Data r → Data N)
-    (compileOp : Op (extendBitOps .standard ops caps?) r → Code .standard N)
-    (hK : 1 ≤ K) (hconst : ∀ d v, compileOp (.const d v) = .op (.const (regMap d) v))
-    (hcopy : ∀ d s, compileOp (.copy d s) = .op (.copy (regMap d) (regMap s)))
-    (halu_std : ∀ g d args,
-      compileOp (.alu (Sum.inl g) d args) = .op (.alu g (regMap d) (regMap ∘ args)))
-    (hreg : ∀ z a, (emb z).regs (regMap a) = z.regs a)
-    (hset : ∀ z a v, emb (z.set a v) = (emb z).set (regMap a) v)
-    (hinr : ∀ i d args z u,
-      (Op.alu (Sum.inr i) d args : Op (extendBitOps .standard ops caps?) r).eval w z = some u →
-      ∃ y, ExecWithin w (compileOp (.alu (Sum.inr i) d args)) (emb z) y K ∧ y = emb u)
-    {c : Code (extendBitOps .standard ops caps?) r} {x y : Data r} {T : ℕ}
-    (hc : IsRegOnlyCode c) (hex : ExecWithin w c x y T) :
-    ∃ y', ExecWithin w (expandCode compileOp regMap c) (emb x) y' (K * T) ∧ y' = emb y := by
-  rcases hex with ⟨n, hn, hex⟩
-  obtain ⟨ts, hts⟩ := hex.exists_trace
-  have hcond : ∀ (t : Cond r) z, (t.rename regMap).Holds (emb z) ↔ t.Holds z := fun t z => by
-    simp only [Cond.holds_rename]
-    cases t <;> simp [Cond.Holds, Data.comap, hreg]
-  refine ⟨emb y, (expandCode_traceExec emb (fun ts _ => ts = []) hK hcond
-    (fun o x₀ y₀ us ho hnil => ?_) hts
-    (traceExec_eq_nil_of_isRegOnly hc hts)).mono (Nat.mul_le_mul_left K hn), rfl⟩
-  have hpr : o.probes x₀ = [] := (List.append_eq_nil_iff.mp hnil).1
-  have hus : us = [] := (List.append_eq_nil_iff.mp hnil).2
-  have hro : IsRegOnlyOp o := by cases o <;> simp_all [IsRegOnlyOp, Op.probes]
-  cases o with
-  | alu f d args =>
-    cases f with
-    | inl g =>
-      exact ⟨(expandCode_stdOp_execBounded (lim := 0) regMap emb compileOp hK hconst hcopy
-        halu_std hreg hset _ x₀ y₀ hro (fun _ _ _ h => by cases h) ho).toExecWithin, hus⟩
-    | inr i =>
-      obtain ⟨y', hy', rfl⟩ := hinr i d args x₀ y₀ ho
-      exact ⟨hy', hus⟩
-  | const _ _ | copy _ _ | load _ _ | store _ _ =>
-    exact ⟨(expandCode_stdOp_execBounded (lim := 0) regMap emb compileOp hK hconst hcopy
-      halu_std hreg hset _ x₀ y₀ hro (fun _ _ _ h => by cases h) ho).toExecWithin, hus⟩
-
 private def friendlyCompileOp {q nReg nWork : ℕ} {ops : Fin q → BitOp}
     (rSub : Fin q → ℕ) (pSub : ∀ i, Program .standard (rSub i))
     (hrSub : ∀ i, rSub i + 3 ≤ nWork) {caps? : Fin q → Option ℕ} :
@@ -952,40 +736,39 @@ private theorem friendlyFullCode_not_readsWidth {q nReg nWork : ℕ} {ops : Fin 
 
 private theorem friendly_arith_bounds {cOp L s T nWork Lmax C : ℕ}
     (hc2 : 2 ≤ cOp)
-    (hMC : (2 * Lmax + 15 + nWork + 25) * (T + 1) + cOp + 40 + cOp * (s + 2) ≤ C) :
-    let M := (2 * Lmax + 15 + nWork + 25) * (T + 1) + cOp + 40
+    (hMC : (2 * Lmax + 15 + nWork + 25) * (T + 1) + 40 + cOp * (s + 2) ≤ C) :
+    let M := (2 * Lmax + 15 + nWork + 25) * (T + 1) + 40
     let w := C * (L + 1)
     let lim := 2 ^ (cOp * (L + s + 1))
-    let K_step := (2 * Lmax + 6) * lim + nWork + 4 * lim + 25
+    let K_step := (2 * Lmax + 6) * lim + nWork + 6 * lim + 20
     2 ≤ w ∧ cOp * (L + s + 1) < w ∧ s + 1 < w ∧ L + s + 1 < w ∧ Lmax < M ∧ M ≤ C ∧
-      4 * lim + cOp + 20 + K_step * T + 1 ≤ 2 ^ w := by
+      6 * lim + 22 + K_step * T + 1 ≤ 2 ^ w := by
   intro M w lim K_step
-  have hcMC : cOp ≤ M := (Nat.le_add_left cOp _).trans (Nat.le_add_right _ 40)
   have hM1 : 40 ≤ M := Nat.le_add_left 40 _
   have hC2 : 2 ≤ C :=
     ((by decide : 2 ≤ 40).trans hM1).trans ((Nat.le_add_right M _).trans hMC)
   have hw2 : 2 ≤ w := (by omega : 2 ≤ 2 * (L + 1)).trans (Nat.mul_le_mul_right _ hC2)
+  have hcMC : cOp ≤ M + cOp * (s + 2) := (Nat.le_mul_of_pos_right cOp (by omega)).trans
+    (Nat.le_add_left _ _)
   have hlim_exp : cOp * (L + s + 1) < w := by
-    have h1 : cOp * (L + s + 1) ≤ M * L + cOp * (s + 1) := by nlinarith only [hcMC]
-    have h2 : cOp * (s + 1) < M + cOp * (s + 2) := by nlinarith only [hc2, hM1]
-    have h_exp : (M + cOp * (s + 2)) * (L + 1) =
-        M * L + cOp * (s + 2) * L + M + cOp * (s + 2) := by ring
-    exact lt_of_lt_of_le (h1.trans_lt (by omega :
-      M * L + cOp * (s + 1) < (M + cOp * (s + 2)) * (L + 1))) (Nat.mul_le_mul_right _ hMC)
+    have h_mulL : cOp * L ≤ cOp * (s + 2) * L := Nat.mul_le_mul_right L (by nlinarith only [hc2])
+    have h1 : cOp * (L + s + 1) < (M + cOp * (s + 2)) * (L + 1) := by
+      nlinarith only [hc2, hM1, h_mulL]
+    exact lt_of_lt_of_le h1 (Nat.mul_le_mul_right _ hMC)
   have hs_w : s + 1 < w := (by nlinarith only [hc2] : s + 1 < cOp * (s + 2)).trans_le
     ((by omega : cOp * (s + 2) ≤ C).trans (Nat.le_mul_of_pos_right C (by omega)))
   have hLs_w : L + s + 1 < w :=
     (by nlinarith only [hc2] : L + s + 1 < cOp * (L + s + 1)).trans hlim_exp
-  have htime : 4 * lim + cOp + 20 + K_step * T + 1 ≤ 2 ^ w := by
-    have h1 : 4 * lim + cOp + 20 + K_step * T + 1 =
-        (4 + (2 * Lmax + 10) * T) * lim + ((nWork + 25) * T + cOp + 21) := by
+  have htime : 6 * lim + 22 + K_step * T + 1 ≤ 2 ^ w := by
+    have h1 : 6 * lim + 22 + K_step * T + 1 =
+        (6 + (2 * Lmax + 12) * T) * lim + ((nWork + 20) * T + 23) := by
       dsimp only [K_step]
       ring
-    have h2 : (nWork + 25) * T + cOp + 21 ≤ ((nWork + 25) * T + cOp + 21) * lim :=
+    have h2 : (nWork + 20) * T + 23 ≤ ((nWork + 20) * T + 23) * lim :=
       Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ two_pos)
-    have hT : (2 * Lmax + 10 + nWork + 25) * T ≤ (2 * Lmax + 15 + nWork + 25) * (T + 1) := by
+    have hT : (2 * Lmax + 12 + nWork + 20) * T ≤ (2 * Lmax + 15 + nWork + 25) * (T + 1) := by
       gcongr <;> omega
-    have h3 : 4 + (2 * Lmax + 10) * T + ((nWork + 25) * T + cOp + 21) ≤ M := by
+    have h3 : 6 + (2 * Lmax + 12) * T + ((nWork + 20) * T + 23) ≤ M := by
       dsimp only [M]
       linarith
     have h_exp_le : M + cOp * (L + s + 1) ≤ w :=
@@ -1037,21 +820,21 @@ private theorem friendly_sub_step {q nReg nWork w cOp L s : ℕ}
     (srcL srcX : Fin nReg) (y_init : Data (nReg + nWork + 8))
     (hc2 : 2 ≤ cOp) (hw2 : 2 ≤ w) (hlim_exp : cOp * (L + s + 1) < w)
     (hlen_max : ∀ i, (pSub i).length < w)
-    (hym : y_init.mem = (fun _ => 0))
     (hyLim : y_init.regs ⟨nReg + nWork + 2, by omega⟩ = 2 ^ (cOp * (L + s + 1)))
     (hy0 : ∀ reg : Fin (nReg + nWork + 8),
       reg ≠ ⟨srcL.val, by omega⟩ → reg ≠ ⟨srcX.val, by omega⟩ →
       reg ≠ ⟨nReg + nWork + 2, by omega⟩ → y_init.regs reg = 0) :
     let lift : Fin nReg → Fin (nReg + nWork + 8) := fun u => ⟨u.val, by omega⟩
-    let K_step := (2 * Finset.sup Finset.univ (fun i => (pSub i).length) + 6) *
-      2 ^ (cOp * (L + s + 1)) + nWork + 4 * 2 ^ (cOp * (L + s + 1)) + 25
-    ∀ i d args z u,
+    let lim := 2 ^ (cOp * (L + s + 1))
+    let K_step := (2 * Finset.sup Finset.univ (fun i => (pSub i).length) + 6) * lim +
+      nWork + 6 * lim + 20
+    ∀ i d args z u, z.mem = (fun _ => 0) →
       (Op.alu (Sum.inr i) d args :
         Op (extendBitOps .standard ops (fun _ => some (L + s))) nReg).eval w z = some u →
-      ∃ y, ExecWithin w (friendlyCompileOp rSub pSub hrSub (caps? := fun _ => some (L + s))
-        (.alu (Sum.inr i) d args)) (regPatchEmb lift y_init z) y K_step ∧
-        y = regPatchEmb lift y_init u := by
-  intro lift K_step i d args z u heo
+      ∃ y, ExecBounded w lim (friendlyCompileOp rSub pSub hrSub (caps? := fun _ => some (L + s))
+        (.alu (Sum.inr i) d args)) (z.extend lift y_init) y K_step ∧
+        y = u.extend lift y_init ∧ u.mem = (fun _ => 0) := by
+  intro lift lim K_step i d args z u hz_mem heo
   have hlinj : Function.Injective lift :=
     fun _ _ h => Fin.ext (by simpa [lift] using congrArg Fin.val h)
   obtain ⟨hk_le, hk2, _, rfl⟩ := extendBitOps_aluInr_some heo
@@ -1059,29 +842,30 @@ private theorem friendly_sub_step {q nReg nWork w cOp L s : ℕ}
     ⟨z.regs (args ⟨1, by simp [extendBitOps]⟩), hk2⟩
   have h_mul_le : cOp * (z.regs (args ⟨0, by simp [extendBitOps]⟩) + 1) ≤ cOp * (L + s + 1) :=
     Nat.mul_le_mul_left cOp (Nat.succ_le_succ hk_le)
-  have hsub := friendlySubCode_execWithin (hrSub i) d (args ⟨0, by simp [extendBitOps]⟩)
+  have hsub := friendlySubCode_execBounded (hrSub i) d (args ⟨0, by simp [extendBitOps]⟩)
     (args ⟨1, by simp [extendBitOps]⟩) (pSub i) (hpSpec i).1 hc2 hw2
     (lt_of_le_of_lt h_mul_le hlim_exp).le (lt_of_lt_of_le (hlen_max i) Nat.lt_two_pow_self.le)
     (Nat.pow_le_pow_right two_pos h_mul_le) (Nat.pow_lt_pow_right Nat.one_lt_two hlim_exp)
-    ⟨z.regs (args ⟨1, by simp [extendBitOps]⟩), hk2⟩ (regPatchEmb lift y_init z) hym
-    ((regPatchEmb_outside y_init z fun a => Fin.ne_of_val_ne (Nat.ne_of_lt (a.isLt.trans
-      (Nat.lt_add_of_pos_right (Nat.add_pos_right nWork (by decide : 0 < 2)))))).trans hyLim)
-    (fun {m} hm hnm hmL => (regPatchEmb_outside y_init z
+    ⟨z.regs (args ⟨1, by simp [extendBitOps]⟩), hk2⟩ (z.extend lift y_init) hz_mem
+    ((Data.extend_regs_of_forall_ne z y_init _ (fun a => Fin.ne_of_val_ne (Nat.ne_of_lt
+      (a.isLt.trans_le (Nat.le_add_right nReg (nWork + 2)))))).trans hyLim)
+    (fun {m} hm hnm hmL => (Data.extend_regs_of_forall_ne z y_init _
         (fun a => Fin.ne_of_val_ne (Nat.ne_of_lt (a.isLt.trans_le hnm)))).trans
-      (hy0 ⟨m, hm⟩ (Fin.ne_of_val_ne (Nat.ne_of_gt (srcL.isLt.trans_le hnm)))
-        (Fin.ne_of_val_ne (Nat.ne_of_gt (srcX.isLt.trans_le hnm))) (Fin.ne_of_val_ne hmL.symm)))
-    (regPatchEmb_apply hlinj _ _ _) (regPatchEmb_apply hlinj _ _ _) hex_p
-  have hcost : (2 * (pSub i).length + 6) * t_p + rSub i + 4 * 2 ^ (cOp * (L + s + 1)) + 25 ≤
-      K_step := by
+      (hy0 ⟨m, hm⟩
+        (Fin.ne_of_val_ne (Nat.ne_of_gt (srcL.isLt.trans_le hnm)))
+        (Fin.ne_of_val_ne (Nat.ne_of_gt (srcX.isLt.trans_le hnm)))
+        (Fin.ne_of_val_ne hmL.symm)))
+    (Data.extend_regs_of_eq hlinj _ _ _ _ rfl) (Data.extend_regs_of_eq hlinj _ _ _ _ rfl) hex_p
+  have hcost : (2 * (pSub i).length + 6) * t_p + rSub i + 6 * lim + 20 ≤ K_step := by
     have := Finset.le_sup (f := fun j => (pSub j).length) (Finset.mem_univ i)
     have := ht_p.trans (Nat.pow_le_pow_right two_pos h_mul_le)
     have := le_trans (Nat.le_add_right (rSub i) 3) (hrSub i)
-    dsimp only [K_step]
+    dsimp only [K_step, lim]
     gcongr
-  exact ⟨_, ((regPatchEmb_set hlinj y_init z d _).symm ▸ hsub).mono hcost, rfl⟩
+  exact ⟨_, ((Data.extend_set hlinj z y_init d _).symm ▸ hsub).mono hcost, rfl, hz_mem⟩
 
 private theorem friendly_init_emb {nReg nWork L : ℕ} (srcL srcX : Fin nReg)
-    (y_init : Data (nReg + nWork + 8)) (x : Fin (2 ^ L))
+    (y_init : Data (nReg + nWork + 8)) (x : Fin (2 ^ L)) (hym : y_init.mem = (fun _ => 0))
     (hyL : y_init.regs ⟨srcL.val, by omega⟩ = L) (hyX : y_init.regs ⟨srcX.val, by omega⟩ = x.val)
     (hy0 : ∀ reg : Fin (nReg + nWork + 8),
       reg ≠ ⟨srcL.val, by omega⟩ → reg ≠ ⟨srcX.val, by omega⟩ →
@@ -1090,24 +874,24 @@ private theorem friendly_init_emb {nReg nWork L : ℕ} (srcL srcX : Fin nReg)
     let d₀ : Data nReg :=
       { regs := Function.update (Function.update (fun _ => 0) srcL L) srcX x.val
         mem := fun _ => 0 }
-    y_init = regPatchEmb lift y_init d₀ := by
+    y_init = d₀.extend lift y_init := by
   intro lift d₀
   have hlinj : Function.Injective lift :=
     fun _ _ h => Fin.ext (by simpa [lift] using congrArg Fin.val h)
-  refine Data.ext (funext fun reg => ?_) rfl
+  refine Data.ext (funext fun reg => ?_) hym
   by_cases h : ∃ j, lift j = reg
   · obtain ⟨j, rfl⟩ := h
-    rw [regPatchEmb_apply hlinj]
+    rw [Data.extend_regs_of_eq hlinj _ _ _ _ rfl]
     by_cases h1 : j = srcX
     · subst h1
-      simpa [d₀, lift] using hyX
+      exact hyX.trans (by simp [d₀])
     by_cases h2 : j = srcL
     · subst h2
-      simpa [d₀, h1, lift] using hyL
-    simp [hy0 (lift j) (fun he => h2 (hlinj he)) (fun he => h1 (hlinj he))
-      (Fin.ne_of_val_ne (Nat.ne_of_lt ((j.isLt.trans_le (Nat.le_add_right nReg nWork)).trans
-        (Nat.lt_add_of_pos_right (by decide : 0 < 2))))), d₀, h1, h2]
-  · exact (regPatchEmb_outside y_init d₀ (fun j hj => h ⟨j, hj⟩)).symm
+      exact hyL.trans (by simp [d₀, h1])
+    rw [hy0 (lift j) (fun he => h2 (hlinj he)) (fun he => h1 (hlinj he))
+      (Fin.ne_of_val_ne (Nat.ne_of_lt (j.isLt.trans_le (Nat.le_add_right nReg (nWork + 2)))))]
+    simp [d₀, h1, h2]
+  · exact (Data.extend_regs_of_forall_ne d₀ y_init reg (fun j hj => h ⟨j, hj⟩)).symm
 
 /-- Every `LookupTableFriendly` bit operation is `LookupTableCompatible`. -/
 theorem LookupTableFriendly.toLookupTableCompatible {g : BitOp} :
@@ -1118,19 +902,13 @@ theorem LookupTableFriendly.toLookupTableCompatible {g : BitOp} :
   have hcOp : ∀ i, CompatibleAt cOp (ops i) := fun i => (Classical.choose_spec (hops i)).mono
     ((Finset.le_sup (f := fun j => Classical.choose (hops j)) (Finset.mem_univ i)).trans
       (le_max_right _ _))
-  let rSub : Fin q → ℕ := fun i => Classical.choose (hcOp i).2
-  let pSub : ∀ i, Program .standard (rSub i) :=
-    fun i => Classical.choose (Classical.choose_spec (hcOp i).2)
-  have hpSpec : ∀ i, ¬(pSub i).ReadsWidth ∧ ∀ k (x : Fin (2 ^ k)), ∃ t ≤ 2 ^ (cOp * (k + 1)),
-      Executes (cOp * (k + 1)) (pSub i) (.init [k, x.val]) (ops i k x) t :=
-    fun i => Classical.choose_spec (Classical.choose_spec (hcOp i).2)
+  choose rSub pSub hpSpec using fun i => (hcOp i).2
   let nWork := Finset.sup Finset.univ rSub + 3
   let hrSub : ∀ i, rSub i + 3 ≤ nWork :=
     fun i => Nat.add_le_add_right (Finset.le_sup (Finset.mem_univ i)) 3
   let lift : Fin nReg → Fin (nReg + nWork + 8) := fun u => ⟨u.val, by omega⟩
   let Lmax := Finset.sup Finset.univ fun i => (pSub i).length
-  let C := max 2 (max (a + w₀)
-    ((2 * Lmax + 15 + nWork + 25) * (T + 1) + cOp + 40 + cOp * (s + 2)))
+  let C := max 2 (max (a + w₀) ((2 * Lmax + 15 + nWork + 25) * (T + 1) + 40 + cOp * (s + 2)))
   refine ⟨C, le_max_left _ _, nReg + nWork + 8,
     (friendlyFullCode rSub pSub hrSub srcL srcX s cOp code).program (lift dst),
     Code.not_readsWidth_program (friendlyFullCode_not_readsWidth rSub pSub hrSub
@@ -1141,83 +919,57 @@ theorem LookupTableFriendly.toLookupTableCompatible {g : BitOp} :
     (cOp := cOp) (L := L) (s := s) (T := T) (nWork := nWork) (Lmax := Lmax) (C := C) hc2
     ((le_max_right _ _).trans (le_max_right _ _))
   let d₀ : Data nReg :=
-    { regs := Function.update (Function.update (fun _ => 0) srcL L) srcX x.val, mem := fun _ => 0 }
-  obtain ⟨y_init, hy_init, hym, hyL, hyX, hyLim, hy0⟩ := friendlyInitCode_execWithin
+    ⟨Function.update (Function.update (fun _ => 0) srcL L) srcX x.val, fun _ => 0⟩
+  obtain ⟨y_init, hy_init, hym, hyL, hyX, hyLim, hy0⟩ := friendlyInitCode_execBounded
     (nWork := nWork) (s := s) (L := L) srcL srcX hne hw2 hc2
     (lt_of_lt_of_le hs_w Nat.lt_two_pow_self.le) (lt_of_lt_of_le hLs_w Nat.lt_two_pow_self.le)
     (Nat.pow_lt_pow_right Nat.one_lt_two hlim_exp) x
   have h1aw : a + w₀ ≤ C := (le_max_left _ _).trans (le_max_right _ _)
-  have h2C : 2 ≤ C := le_max_left _ _
-  have hw_ge : a * L ≤ C * (L + 1) ∧ w₀ ≤ C * (L + 1) ∧ L < C * (L + 1) :=
-    ⟨by nlinarith, by nlinarith, by nlinarith⟩
+  have hw_ge : a * L ≤ w ∧ w₀ ≤ w ∧ L < w := by
+    dsimp only [w]
+    exact ⟨by nlinarith, by nlinarith, by nlinarith⟩
   obtain ⟨y_sub, hy_sub, hy_dst⟩ := hrun1 L w x d₀ (max_le hw_ge.1 hw_ge.2.1) (pairData_bounded
     srcL srcX (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos hw_ge.2.2.le))
     (x.isLt.trans (Nat.pow_lt_pow_right Nat.one_lt_two hw_ge.2.2)) (fun _ => fits_zero w))
     (by simp [d₀, Function.update_of_ne hne]) (by simp [d₀])
-  have hlinj : Function.Injective lift :=
-    fun _ _ h => Fin.ext (by simpa [lift] using congrArg Fin.val h)
-  obtain ⟨_, hbody_ex, rfl⟩ := expandCode_extendBitOps_execWithin lift (regPatchEmb lift y_init)
-    (friendlyCompileOp rSub pSub hrSub) (Nat.le_add_left 1 _) (fun _ _ => rfl) (fun _ _ => rfl)
-    (fun _ _ _ => rfl) (regPatchEmb_apply hlinj y_init)
-    (fun z a v => (regPatchEmb_set hlinj y_init z a v).symm)
+  have hlinj : Function.Injective lift := fun _ _ h => by simpa [lift, Fin.ext_iff] using h
+  have hcap_ro := (capBitOps_isRegOnly (L + s) code).mpr hreg
+  obtain ⟨_, hbody_ex, rfl, _⟩ := expandCode_extendBitOps_execBounded
+    (lim := 2 ^ (cOp * (L + s + 1))) lift (fun z => z.extend lift y_init)
+    (fun z => z.mem = (fun _ => 0)) (friendlyCompileOp rSub pSub hrSub) (Nat.le_add_left 1 _)
+    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
+    (fun z a => Data.extend_regs_of_eq hlinj z y_init a (lift a) rfl)
+    (fun z a v => Data.extend_set hlinj z y_init a v)
+    (fun _ _ _ ho hz heo => (isRegOnlyOp_mem_eq ho heo).trans hz)
     (friendly_sub_step (L := L) (s := s) rSub pSub hrSub hpSpec srcL srcX y_init hc2 hw2 hlim_exp
       (fun i => ((Finset.le_sup (f := fun j => (pSub j).length) (Finset.mem_univ i)).trans_lt
-        hLmax).trans_le (hMC'.trans (Nat.le_mul_of_pos_right C (Nat.succ_pos L)))) hym hyLim hy0)
-    ((capBitOps_isRegOnly (L + s) code).mpr hreg) (Nat.div_one L ▸ hy_sub)
+        hLmax).trans_le (hMC'.trans (Nat.le_mul_of_pos_right C (Nat.succ_pos L)))) hyLim hy0)
+    (isRegOnlyCode_allOps hcap_ro) rfl
+    (ExecBounded.of_execWithin_regOnly hcap_ro (Nat.div_one L ▸ hy_sub))
   rw [expandCode_capBitOps (cF := friendlyCompileOp rSub pSub hrSub) (cC := fun _ =>
     friendlyCompileOp rSub pSub hrSub) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) lift (L + s) code] at hbody_ex
   obtain ⟨n, hn, hex⟩ :=
-    ((friendly_init_emb (nWork := nWork) srcL srcX y_init x hyL hyX hy0) ▸ hy_init).seq hbody_ex
+    (((friendly_init_emb (nWork := nWork) srcL srcX y_init x hym hyL hyX hy0) ▸ hy_init).seq
+      hbody_ex).toExecWithin
   exact ⟨n + 1, (Nat.add_le_add_right hn 1).trans htime,
-    ((regPatchEmb_apply hlinj y_init y_sub dst).trans hy_dst) ▸ hex.executes (lift dst)⟩
+    ((Data.extend_regs_of_eq hlinj y_sub y_init dst (lift dst) rfl).trans hy_dst) ▸
+      hex.executes (lift dst)⟩
 
 private theorem mixed_div_bound (cMax : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∃ r, 1 ≤ r ∧ 2 * cMax ≤ r ∧
       ∀ N : ℕ, ((cMax + 1 : ℕ) : ℝ) * (N / r : ℕ) ≤ ε * N := by
   let r := max (2 * cMax) (max 1 ⌈((cMax + 1 : ℕ) : ℝ) / ε⌉₊)
   refine ⟨r, le_trans (le_max_left _ _) (le_max_right _ _), le_max_left _ _, fun N => ?_⟩
-  have hceil : ((cMax + 1 : ℕ) : ℝ) / ε ≤ (r : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_trans (le_max_right _ _) (le_max_right _ _))
   have hrpos : (0 : ℝ) < r := by
     exact_mod_cast lt_of_lt_of_le Nat.zero_lt_one (le_trans (le_max_left _ _) (le_max_right _ _))
   have hdiv : ((N / r : ℕ) : ℝ) ≤ (N : ℝ) / r :=
     (le_div_iff₀ hrpos).mpr (by exact_mod_cast Nat.div_mul_le_self N r)
-  have hc_le : ((cMax + 1 : ℕ) : ℝ) ≤ ε * r :=
-    mul_comm (r : ℝ) ε ▸ (div_le_iff₀ hε).mp hceil
-  calc
-    ((cMax + 1 : ℕ) : ℝ) * ((N / r : ℕ) : ℝ)
-      ≤ ((cMax + 1 : ℕ) : ℝ) * ((N : ℝ) / r) := mul_le_mul_of_nonneg_left hdiv (by positivity)
-    _ ≤ (ε * r) * ((N : ℝ) / r) :=
-      mul_le_mul_of_nonneg_right hc_le (div_nonneg (Nat.cast_nonneg N) hrpos.le)
-    _ = ε * N := by field_simp
-
-private theorem friendly_exp_sum_friendly {qF cMax r Lf : ℕ} {ε : ℝ}
-    (sF : Fin qF → ℕ) (qFSub : Fin qF → ℕ)
-    (hLr : ∀ N : ℕ, ((cMax + 1 : ℕ) : ℝ) * (N / r : ℕ) ≤ ε * N) :
-    (∑ j : Fin qF, ∑ _ : Fin (qFSub j),
-      ((2 ^ (Lf / r + sF j + 1) * 2 ^ (cMax * (Lf / r + sF j + 1)) : ℕ) : ℝ)) ≤
-      ((∑ j : Fin qF, qFSub j * 2 ^ ((cMax + 1) * (sF j + 1)) : ℕ) : ℝ) * (2 : ℝ) ^ (ε * Lf) := by
-  rw [Nat.cast_sum, Finset.sum_mul]
-  refine Finset.sum_le_sum fun j _ => ?_
-  have hexp : (((Lf / r + sF j + 1) + cMax * (Lf / r + sF j + 1) : ℕ) : ℝ) ≤
-      ((cMax + 1) * (sF j + 1) : ℕ) + ε * Lf := by
-    rw [show (Lf / r + sF j + 1) + cMax * (Lf / r + sF j + 1) =
-      (cMax + 1) * (Lf / r) + (cMax + 1) * (sF j + 1) by ring]
-    have h1 := hLr Lf
-    cast_linarith
-  have hp : ((2 ^ ((Lf / r + sF j + 1) + cMax * (Lf / r + sF j + 1)) : ℕ) : ℝ) ≤
-      ((2 ^ ((cMax + 1) * (sF j + 1)) : ℕ) : ℝ) * (2 : ℝ) ^ (ε * Lf) := by
-    have hrp := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hexp
-    rw [Real.rpow_add (by norm_num), Real.rpow_natCast, Real.rpow_natCast] at hrp
-    exact_mod_cast hrp
-  have hsum : (∑ _ : Fin (qFSub j),
-      ((2 ^ (Lf / r + sF j + 1) * 2 ^ (cMax * (Lf / r + sF j + 1)) : ℕ) : ℝ)) =
-      (qFSub j : ℝ) * ((2 ^ ((Lf / r + sF j + 1) + cMax * (Lf / r + sF j + 1)) : ℕ) : ℝ) := by
-    simp [← pow_add, Finset.sum_const, nsmul_eq_mul]
-  exact hsum ▸ ((mul_le_mul_of_nonneg_left hp (Nat.cast_nonneg _)).trans_eq (by
-    push_cast
-    ring))
+  have hc_le : ((cMax + 1 : ℕ) : ℝ) ≤ ε * r := mul_comm (r : ℝ) ε ▸ (div_le_iff₀ hε).mp
+    ((Nat.le_ceil _).trans (by exact_mod_cast le_trans (le_max_right _ _) (le_max_right _ _)))
+  exact (mul_le_mul_of_nonneg_left hdiv (by positivity)).trans
+    ((mul_le_mul_of_nonneg_right hc_le (div_nonneg (Nat.cast_nonneg N) hrpos.le)).trans_eq
+      (by field_simp))
 
 private theorem friendly_exp_sum_bound {qC qF qTab cMax r : ℕ} {ε : ℝ}
     (sF : Fin qF → ℕ) (qFSub : Fin qF → ℕ)
@@ -1250,14 +1002,34 @@ private theorem friendly_exp_sum_bound {qC qF qTab cMax r : ℕ} {ε : ℝ}
     rw [← Real.rpow_natCast (2 : ℝ) ((cMax + 1) * Lc)]
     push_cast
     ring
+  have hF : (∑ j : Fin qF, ∑ _ : Fin (qFSub j),
+      ((2 ^ (Lf / r + sF j + 1) * 2 ^ (cMax * (Lf / r + sF j + 1)) : ℕ) : ℝ)) ≤
+      ((∑ j : Fin qF, qFSub j * 2 ^ ((cMax + 1) * (sF j + 1)) : ℕ) : ℝ) * (2 : ℝ) ^ (ε * Lf) := by
+    rw [Nat.cast_sum, Finset.sum_mul]
+    refine Finset.sum_le_sum fun j _ => ?_
+    have hexp : (((Lf / r + sF j + 1) + cMax * (Lf / r + sF j + 1) : ℕ) : ℝ) ≤
+        ((cMax + 1) * (sF j + 1) : ℕ) + ε * Lf := by
+      rw [show (Lf / r + sF j + 1) + cMax * (Lf / r + sF j + 1) =
+        (cMax + 1) * (Lf / r) + (cMax + 1) * (sF j + 1) by ring]
+      have hlr := hLr Lf
+      cast_linarith
+    have hp := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hexp
+    rw [Real.rpow_add (by norm_num), Real.rpow_natCast, Real.rpow_natCast] at hp
+    have hsum : (∑ _ : Fin (qFSub j),
+        ((2 ^ (Lf / r + sF j + 1) * 2 ^ (cMax * (Lf / r + sF j + 1)) : ℕ) : ℝ)) =
+        (qFSub j : ℝ) * ((2 ^ ((Lf / r + sF j + 1) + cMax * (Lf / r + sF j + 1)) : ℕ) : ℝ) := by
+      simp [← pow_add, Finset.sum_const, nsmul_eq_mul]
+    exact hsum ▸ ((mul_le_mul_of_nonneg_left (by exact_mod_cast hp) (Nat.cast_nonneg _)).trans_eq
+      (by
+        push_cast
+        ring))
   rw [hC]
   exact ((add_le_add (h1 ▸ mul_le_mul_of_nonneg_right
     (by exact_mod_cast Nat.le_add_right _ _ : ((qC * 2 ^ (cMax + 1) : ℕ) : ℝ) ≤ (C : ℝ))
-    (by positivity)) ((friendly_exp_sum_friendly sF qFSub hLr).trans
-      (mul_le_mul_of_nonneg_right
-        (show ((∑ j, qFSub j * 2 ^ ((cMax + 1) * (sF j + 1)) : ℕ) : ℝ) ≤ (C : ℝ) from by
-          exact_mod_cast Nat.le_add_left _ _)
-        (by positivity))))).trans_eq (by ring)
+    (by positivity)) (hF.trans (mul_le_mul_of_nonneg_right
+      (by exact_mod_cast Nat.le_add_left _ _ :
+        ((∑ j, qFSub j * 2 ^ ((cMax + 1) * (sF j + 1)) : ℕ) : ℝ) ≤ (C : ℝ))
+      (by positivity))))).trans_eq (by ring)
 
 private def mixedFriendlyCompileOp {S : StorageBackend} (E : LookupEmitter S)
     {qTab r nReg qF : ℕ} (env : Fin (4 * qTab + 1) → Fin r)
@@ -1309,40 +1081,40 @@ private theorem mixedFriendly_step_post {S : StorageBackend} (E : LookupEmitter 
     (hscr_inj : Function.Injective scr)
     (u₀ : Fin qF) (opsF : Fin qF → BitOp) (d₀ : Fin nReg) (k₁ : ℕ) (x₁ : Fin (2 ^ k₁))
     (k₀ x₀ : ℕ) (z : Data nReg)
-    (hym_e : y_e.mem = d₂.mem) (hyd_e : y_e.regs (scr ⟨d₀.val, by omega⟩) = opsF u₀ k₁ x₁)
+    (hym_e : y_e.mem = (z.extend (fun a : Fin nReg => scr ⟨a.val, by omega⟩)
+      ((d₂.set (scr ⟨srcLF.val, by omega⟩) k₀).set (scr ⟨srcXF.val, by omega⟩) x₀)).mem)
+    (hyd_e : y_e.regs (scr ⟨d₀.val, by omega⟩) = opsF u₀ k₁ x₁)
     (hypres_e : ∀ reg, reg ≠ scr ⟨d₀.val, by omega⟩ →
       (∀ s : Fin E.nScr, scr ⟨rMax + s.val, by omega⟩ ≠ reg) →
-      y_e.regs reg = (regPatchEmb (fun a : Fin nReg => scr ⟨a.val, by omega⟩)
-        ((d₂.set (scr ⟨srcLF.val, by omega⟩) k₀).set (scr ⟨srcXF.val, by omega⟩) x₀) z).regs reg)
+      y_e.regs reg = (z.extend (fun a : Fin nReg => scr ⟨a.val, by omega⟩)
+        ((d₂.set (scr ⟨srcLF.val, by omega⟩) k₀).set (scr ⟨srcXF.val, by omega⟩) x₀)).regs reg)
     (hym_c : y_c.mem = y_e.mem)
     (hc_0 : ∀ s : Fin E.nScr, y_c.regs (scr ⟨rMax + s.val, by omega⟩) = 0)
     (hc_pres : ∀ reg, (∀ s : Fin E.nScr, scr ⟨rMax + s.val, by omega⟩ ≠ reg) →
       y_c.regs reg = y_e.regs reg) :
     let regMap (a : Fin nReg) : Fin r := scr ⟨a.val, by omega⟩
     let d₂' := (d₂.set (regMap srcLF) k₀).set (regMap srcXF) x₀
-    y_c = regPatchEmb regMap d₂' (z.set d₀ (opsF u₀ k₁ x₁)) := by
+    y_c = (z.set d₀ (opsF u₀ k₁ x₁)).extend regMap d₂' := by
   intro regMap d₂'
   let scrE (s : Fin E.nScr) : Fin r := scr ⟨rMax + s.val, by omega⟩
   obtain ⟨hreg_inj, _, hdis_RS⟩ := scr_split_prop scr hle hscr_inj
   refine Data.ext (funext fun reg => ?_) (hym_c.trans hym_e)
   by_cases h : ∃ a, regMap a = reg
   · obtain ⟨a, rfl⟩ := h
-    rw [hc_pres _ (fun s => (hdis_RS a s).symm), regPatchEmb_apply hreg_inj]
-    by_cases had : a = d₀
-    · subst had
-      simpa [Data.set] using hyd_e
+    rw [hc_pres _ (fun s => (hdis_RS a s).symm), Data.extend_regs_of_eq hreg_inj _ _ _ _ rfl]
+    rcases eq_or_ne a d₀ with rfl | had
+    · simpa [Data.set] using hyd_e
     · rw [hypres_e _ (hreg_inj.ne had) (fun s => (hdis_RS a s).symm),
-        regPatchEmb_apply hreg_inj, Data.set_regs, Function.update_of_ne had]
+        Data.extend_regs_of_eq hreg_inj _ _ _ _ rfl, Data.set_regs, Function.update_of_ne had]
   · by_cases hs : ∃ s, scrE s = reg
     · obtain ⟨s, rfl⟩ := hs
-      rw [hc_0 s, regPatchEmb_outside _ _ (fun a => hdis_RS a s)]
-      dsimp only [d₂', Data.set, scrE]
-      rw [Function.update_of_ne (fun h' => hdis_RS srcXF s h'.symm),
-        Function.update_of_ne (fun h' => hdis_RS srcLF s h'.symm), h2_0 s]
+      rw [hc_0 s, Data.extend_regs_of_forall_ne _ _ _ (fun a => hdis_RS a s)]
+      wram_simp [d₂', scrE, fun a => (hdis_RS a s).symm, (hdis_RS srcXF s).symm,
+        (hdis_RS srcLF s).symm, h2_0 s]
     · rw [hc_pres reg (fun s hs' => hs ⟨s, hs'⟩),
         hypres_e reg (fun h' => h ⟨d₀, h'.symm⟩) (fun s hs' => hs ⟨s, hs'⟩),
-        regPatchEmb_outside d₂' z (fun a ha => h ⟨a, ha⟩),
-        regPatchEmb_outside d₂' _ (fun a ha => h ⟨a, ha⟩)]
+        Data.extend_regs_of_forall_ne z _ _ (fun a ha => h ⟨a, ha⟩),
+        Data.extend_regs_of_forall_ne _ _ _ (fun a ha => h ⟨a, ha⟩)]
 
 private theorem mixedFriendly_env_eq {S : StorageBackend} (E : LookupEmitter S)
     {qTab r w rMax nReg : ℕ} (bank : TableBank S qTab)
@@ -1354,7 +1126,7 @@ private theorem mixedFriendly_env_eq {S : StorageBackend} (E : LookupEmitter S)
     (k₀ x₀ : ℕ) :
     let regMap (a : Fin nReg) : Fin r := scr ⟨a.val, by omega⟩
     let d₂' := (d₂.set (regMap srcLF) k₀).set (regMap srcXF) x₀
-    let emb := regPatchEmb regMap d₂'
+    let emb := fun u : Data nReg => u.extend regMap d₂'
     (∀ v', (emb z).regs (env v') = d.regs (env v')) ∧
       ((emb z).regs ∘ (fun b => env (Fin.castAdd 1 ⟨4 * t.val + b.val, by omega⟩)) =
         tableLayoutWords (bank.layouts t)) ∧
@@ -1362,7 +1134,7 @@ private theorem mixedFriendly_env_eq {S : StorageBackend} (E : LookupEmitter S)
         ((emb z).regs (env (Fin.natAdd (4 * qTab) 0))) := by
   intro regMap d₂' emb
   have hdenv : ∀ v', (emb z).regs (env v') = d.regs (env v') := fun v' => by
-    rw [regPatchEmb_outside d₂' z (fun a => (hdis ⟨a.val, by omega⟩).2.2.2 _)]
+    rw [Data.extend_regs_of_forall_ne z _ _ (fun a => (hdis ⟨a.val, by omega⟩).2.2.2 _)]
     simp [d₂', Data.set, regMap,
       Function.update_of_ne ((hdis ⟨srcXF.val, by omega⟩).2.2.2 v').symm,
       Function.update_of_ne ((hdis ⟨srcLF.val, by omega⟩).2.2.2 v').symm, hpres12 v']
@@ -1381,14 +1153,14 @@ private theorem mixedFriendly_step {S : StorageBackend} (E : LookupEmitter S)
     (htab_ops : ∀ u, bank.ops (tableIdx u) = opsF u) (htab_cap : ∀ u, bank.caps (tableIdx u) = capF)
     (hok : bank.Ok w) {d : Data r} (hrep : bank.Rep d.mem) (hcapw : capF + 1 < w)
     (hd : d.Bounded w) (henv : d.regs ∘ env = bank.env)
-    (d₂ : Data r) (hd2 : d₂.Bounded w) (hm12 : d₂.mem = d.mem)
+    (d₂ : Data r) (hd2 : d₂.Bounded w)
     (hpres12 : ∀ v', d₂.regs (env v') = d.regs (env v'))
     (h2_0 : ∀ s : Fin E.nScr, d₂.regs (scr ⟨rMax + s.val, by omega⟩) = 0)
     {k : ℕ} {x : Fin (2 ^ k)} (hrk : d.regs rk = k) (hrx : d.regs rx = x.val) :
     let regMap (a : Fin nReg) : Fin r := scr ⟨a.val, by omega⟩
     let scrE (s : Fin E.nScr) : Fin r := scr ⟨rMax + s.val, by omega⟩
     let d₂' := (d₂.set (regMap srcLF) k).set (regMap srcXF) x.val
-    let emb := regPatchEmb regMap d₂'
+    let emb := fun u : Data nReg => u.extend regMap d₂'
     ∀ u₀ d₀ args z u, z.Bounded w ∧ z.mem = d.mem →
       (Op.alu (Sum.inr u₀) d₀ args :
         Op (extendBitOps .standard opsF (fun _ => some capF)) nReg).eval w z = some u →
@@ -1410,19 +1182,17 @@ private theorem mixedFriendly_step {S : StorageBackend} (E : LookupEmitter S)
     ⟨z.regs (args ⟨1, by simp [extendBitOps]⟩), hk2⟩ (emb z) hscrE_inj
     (fun j => ⟨(hdis _).2.2.2 _, (hdis_RS _ j).symm, (hdis_RS _ j).symm, (hdis_RS _ j).symm,
       fun _ => (hdis _).2.2.2 _⟩)
-    (regPatchEmb_bounded ((hd2.set (hrk ▸ hd.1 rk)).set (hrx ▸ hd.1 rx)) hz.1)
+    (Data.Bounded.extend hreg_inj hz.1 ((hd2.set (hrk ▸ hd.1 rk)).set (hrx ▸ hd.1 rx)))
     hlay_e (hok.2 (tableIdx u₀)).1 hfr_ok (hok.2 (tableIdx u₀)).2.2.1
     (htab_cap u₀ ▸ hcapw) (htab_cap u₀ ▸ hkl)
-    (regPatchEmb_apply hreg_inj d₂' z (args ⟨0, by simp [extendBitOps]⟩))
-    (regPatchEmb_apply hreg_inj d₂' z (args ⟨1, by simp [extendBitOps]⟩))
+    (Data.extend_regs_of_eq hreg_inj z d₂' _ _ rfl) (Data.extend_regs_of_eq hreg_inj z d₂' _ _ rfl)
   obtain ⟨y_c, hy_c, hym_c, hc_0, hc_pres⟩ :=
     clearMappedCode_execBounded (w := w) (L := bank.tableEnd) scrE y_e
   have hyd_op : y_e.regs (scr ⟨d₀.val, by omega⟩) =
       opsF u₀ (z.regs (args ⟨0, by simp [extendBitOps]⟩))
         ⟨z.regs (args ⟨1, by simp [extendBitOps]⟩), hk2⟩ := by
     rw [hyd_e, ← htab_ops u₀]
-    simpa [emb, regPatchEmb, d₂', Data.set, hm12] using hrep (tableIdx u₀)
-      (z.regs (args ⟨0, by simp [extendBitOps]⟩))
+    simpa [emb, hz.2] using hrep (tableIdx u₀) (z.regs (args ⟨0, by simp [extendBitOps]⟩))
       ⟨z.regs (args ⟨1, by simp [extendBitOps]⟩), hk2⟩ (htab_cap u₀ ▸ hkl)
   refine ⟨y_c, ?_, mixedFriendly_step_post E scr hle srcLF srcXF h2_0 hscr_inj u₀ opsF d₀
       (z.regs (args ⟨0, by simp [extendBitOps]⟩))
@@ -1434,19 +1204,19 @@ private theorem mixedFriendly_step {S : StorageBackend} (E : LookupEmitter S)
 
 private theorem mixedFriendly_pre_eq {E_nScr r nReg rMax k : ℕ}
     (scr : Fin (rMax + E_nScr) → Fin r) (hle : nReg ≤ rMax) (hscr_inj : Function.Injective scr)
-    (srcLF srcXF : Fin nReg) (hsrc_ne : srcLF ≠ srcXF) (d d₂ : Data r) (x : Fin (2 ^ k))
-    (h1_0 : ∀ a : Fin nReg, d₂.regs (scr ⟨a.val, by omega⟩) = 0) :
+    (srcLF srcXF : Fin nReg) (hsrc_ne : srcLF ≠ srcXF) (d d₂ : Data r) (hm21 : d₂.mem = d.mem)
+    (x : Fin (2 ^ k)) (h1_0 : ∀ a : Fin nReg, d₂.regs (scr ⟨a.val, by omega⟩) = 0) :
     let regMap (a : Fin nReg) : Fin r := scr ⟨a.val, by omega⟩
     let d₂' := (d₂.set (regMap srcLF) k).set (regMap srcXF) x.val
     let z₀ : Data nReg :=
       { regs := Function.update (Function.update (fun _ => 0) srcLF k) srcXF x.val, mem := d.mem }
-    d₂' = regPatchEmb regMap d₂' z₀ := by
+    d₂' = z₀.extend regMap d₂' := by
   intro regMap d₂' z₀
   obtain ⟨hreg_inj, _, _⟩ := scr_split_prop scr hle hscr_inj
-  refine Data.ext (funext fun reg => ?_) rfl
+  refine Data.ext (funext fun reg => ?_) hm21
   by_cases h : ∃ a, regMap a = reg
   · obtain ⟨a, rfl⟩ := h
-    rw [regPatchEmb_apply hreg_inj]
+    rw [Data.extend_regs_of_eq hreg_inj _ _ _ _ rfl]
     rcases eq_or_ne a srcXF with rfl | hax
     · simp [d₂', Data.set, z₀]
     · rcases eq_or_ne a srcLF with rfl | hal
@@ -1454,29 +1224,7 @@ private theorem mixedFriendly_pre_eq {E_nScr r nReg rMax k : ℕ}
           Function.update_of_ne hsrc_ne]
       · simp [d₂', Data.set, regMap, Function.update_of_ne (hreg_inj.ne hax),
           Function.update_of_ne (hreg_inj.ne hal), h1_0 a, z₀, hax, hal]
-  · exact (regPatchEmb_outside d₂' z₀ (fun a ha => h ⟨a, ha⟩)).symm
-
-private theorem mixedFriendly_inv {nReg qF capF w : ℕ} (opsF : Fin qF → BitOp)
-    (mem₀ : ℕ → ℕ) (o : Op (extendBitOps .standard opsF (fun _ => some capF)) nReg)
-    (z u : Data nReg) (ho : IsRegOnlyOp o) (hz : z.Bounded w ∧ z.mem = mem₀)
-    (heo : o.eval w z = some u) :
-    u.Bounded w ∧ u.mem = mem₀ := by
-  refine ⟨(Exec.op heo).bounded hz.1, ?_⟩
-  cases o with
-  | const _ _ =>
-    simp only [Op.eval_const, Data.put] at heo
-    split_ifs at heo
-    exact (Option.some.inj heo).symm ▸ hz.2
-  | copy _ _ => exact (Option.some.inj (by simpa [Op.eval] using heo)).symm ▸ hz.2
-  | load _ _ | store _ _ => exact ho.elim
-  | alu f _ args =>
-    dsimp only [Op.eval, Bind.bind, Option.bind] at heo
-    rcases hv : (extendBitOps .standard opsF (fun _ => some capF)).interp w f (z.regs ∘ args) with
-      _ | _
-    · simp [hv] at heo
-    · simp only [hv, Data.put] at heo
-      split_ifs at heo
-      exact (Option.some.inj heo).symm ▸ hz.2
+  · exact (Data.extend_regs_of_forall_ne z₀ d₂' reg (fun a ha => h ⟨a, ha⟩)).symm
 
 private theorem mixedFriendly_execBounded {S : StorageBackend} (E : LookupEmitter S)
     {qTab r w rMax nReg qF capF T_run : ℕ} (bank : TableBank S qTab)
@@ -1509,28 +1257,30 @@ private theorem mixedFriendly_execBounded {S : StorageBackend} (E : LookupEmitte
   obtain ⟨d₂, hd₂, hm2, h2_0, hpres2⟩ :=
     clearMappedCode_execBounded (w := w) (L := bank.tableEnd) scrE d₁
   let d₂' := (d₂.set (regMap srcLF) k).set (regMap srcXF) x.val
+  have hrk2 : d₂.regs rk = k :=
+    (hpres2 rk fun s => (hdis _).1).trans ((hpres1 rk fun a => (hdis _).1).trans hrk)
+  have hrx2 : (d₂.set (regMap srcLF) k).regs rx = x.val := by
+    rw [Data.set_regs_of_ne (hdis _).2.1.symm, hpres2 rx fun s => (hdis _).2.1,
+      hpres1 rx fun a => (hdis _).2.1, hrx]
   have hcp1 : ExecBounded (B := .standard) w bank.tableEnd (.op (.copy (regMap srcLF) rk)) d₂
-      (d₂.set (regMap srcLF) k) 1 := by
-    rw [← hrk, ← hpres1 rk (fun a => (hdis _).1), ← hpres2 rk (fun s => (hdis _).1)]
-    exact ExecBounded.copy
-  have hrx' : (d₂.set (regMap srcLF) k).regs rx = x.val := by
-    rw [Data.set_regs, Function.update_of_ne (hdis ⟨srcLF.val, by omega⟩).2.1.symm,
-      hpres2 rx (fun s => (hdis _).2.1), hpres1 rx (fun a => (hdis _).2.1), hrx]
+      (d₂.set (regMap srcLF) k) 1 := hrk2 ▸ ExecBounded.copy
   have hcp2 : ExecBounded (B := .standard) w bank.tableEnd (.op (.copy (regMap srcXF) rx))
-      (d₂.set (regMap srcLF) k) d₂' 1 :=
-    (show d₂' = (d₂.set (regMap srcLF) k).set (regMap srcXF) ((d₂.set (regMap srcLF) k).regs rx)
-      from by simp [d₂', hrx']) ▸ ExecBounded.copy
-  let emb := regPatchEmb regMap d₂'
-  have hd₂'_eq := mixedFriendly_pre_eq scr hle hscr_inj srcLF srcXF hsrc_ne d d₂ x
+      (d₂.set (regMap srcLF) k) d₂' 1 := by
+    dsimp only [d₂']
+    exact hrx2 ▸ ExecBounded.copy
+  let emb : Data nReg → Data r := fun u => u.extend regMap d₂'
+  have hd₂'_eq := mixedFriendly_pre_eq scr hle hscr_inj srcLF srcXF hsrc_ne d d₂ (hm2.trans hm1) x
     (fun a => (hpres2 _ (fun s => (hdis_RS a s).symm)).trans (h1_0 a))
   obtain ⟨y_b, hy_b, rfl, _, hy₀_mem⟩ := expandCode_extendBitOps_execBounded (lim := bank.tableEnd)
     (K := max 1 (E.cost + E.nScr)) regMap emb (fun z => z.Bounded w ∧ z.mem = d.mem)
     (mixedFriendlyCompileOp E env tableIdx regMap scrE (caps? := fun _ => some capF))
     (Nat.le_max_left 1 _)
-    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) (regPatchEmb_apply hreg_inj d₂')
-    (fun z a v => (regPatchEmb_set hreg_inj d₂' z a v).symm) (mixedFriendly_inv opsF d.mem)
+    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
+    (fun z a => Data.extend_regs_of_eq hreg_inj z d₂' a (regMap a) rfl)
+    (fun z a v => Data.extend_set hreg_inj z d₂' a v)
+    (fun _ _ _ ho hz heo => ⟨(Exec.op heo).bounded hz.1, (isRegOnlyOp_mem_eq ho heo).trans hz.2⟩)
     (mixedFriendly_step E bank env tableIdx opsF scr hle rk rx dst srcLF srcXF hscr_inj hdis
-      htab_ops htab_cap hok hrep hcapw hd henv d₂ (hd₂.bounded (hd₁.bounded hd)) (hm2.trans hm1)
+      htab_ops htab_cap hok hrep hcapw hd henv d₂ (hd₂.bounded (hd₁.bounded hd))
       (fun v' => (hpres2 _ (fun s => (hdis _).2.2.2 v')).trans
         (hpres1 _ (fun a => (hdis _).2.2.2 v'))) h2_0 hrk hrx)
     (isRegOnlyCode_allOps ((capBitOps_isRegOnly capF code).mpr hreg))
@@ -1542,16 +1292,14 @@ private theorem mixedFriendly_execBounded {S : StorageBackend} (E : LookupEmitte
       mixedFriendlyCompileOp E env tableIdx regMap scrE (caps? := fun _ => some kMax))
     (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl)
     (fun _ _ _ => rfl) (fun _ _ _ => rfl) regMap capF code, ← hd₂'_eq] at hy_b
-  refine ⟨(emb y₀).set dst ((emb y₀).regs (regMap dstF)), (hd₁.seq (hd₂.seq (hcp1.seq
-    (hcp2.seq (hy_b.seq ExecBounded.copy))))).mono (by omega), hm2.trans hm1,
-    by simpa [Data.set, emb] using regPatchEmb_apply hreg_inj d₂' y₀ dstF, fun reg hdst hj => ?_⟩
-  dsimp only [Data.set]
-  rw [Function.update_of_ne hdst, regPatchEmb_outside d₂' y₀ (fun a h => hj ⟨a.val, by omega⟩ h)]
-  dsimp only [d₂', Data.set, regMap]
-  have hneX : scr ⟨srcXF.val, by omega⟩ ≠ reg := hj ⟨srcXF.val, by omega⟩
-  have hneL : scr ⟨srcLF.val, by omega⟩ ≠ reg := hj ⟨srcLF.val, by omega⟩
-  update_simp
-  rw [hpres2 reg (fun s h => hj ⟨rMax + s.val, by omega⟩ h),
+  refine ⟨(emb y₀).set dst ((emb y₀).regs (regMap dstF)),
+    (hd₁.seq (hd₂.seq (hcp1.seq (hcp2.seq (hy_b.seq ExecBounded.copy))))).mono (by omega), hy₀_mem,
+    by simpa [Data.set, emb] using Data.extend_regs_of_eq hreg_inj y₀ d₂' dstF (regMap dstF) rfl,
+    fun reg hdst hj => ?_⟩
+  rw [Data.set_regs, Function.update_of_ne hdst,
+    Data.extend_regs_of_forall_ne y₀ d₂' reg (fun a h => hj ⟨a.val, by omega⟩ h)]
+  wram_simp [d₂', regMap, (hj ⟨srcXF.val, by omega⟩).symm, (hj ⟨srcLF.val, by omega⟩).symm,
+    hpres2 reg (fun s h => hj ⟨rMax + s.val, by omega⟩ h),
     hpres1 reg (fun a h => hj ⟨a.val, by omega⟩ h)]
 
 /-- Mixed finite family pairing `LookupTableCompatible` (`compat`) and `LookupTableFriendly`
@@ -1710,49 +1458,15 @@ private theorem mixed_subCap_cMax_bound {F : MixedOpFamily} (P : MixedPlan F)
     simp only [mixedSubCap, h, Sum.elim_inr]
     nlinarith
 
-private theorem mixed_toBasis_compat {F : MixedOpFamily} {w r' Lc Lf v : ℕ}
-    {i : Fin (F.qCompat + F.qFriendly)} (hi : i.val < F.qCompat) {rk rx : Fin r'} {d : Data r'}
-    (he : (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) ![d.regs rk, d.regs rx] =
-      some v) :
-    d.regs rk ≤ Lc ∧ ∃ h : d.regs rx < 2 ^ d.regs rk,
-      v = F.compat ⟨i.val, hi⟩ (d.regs rk) ⟨d.regs rx, h⟩ := by
-  have hi_eq : Fin.castAdd F.qFriendly ⟨i.val, hi⟩ = i := Fin.ext rfl
-  dsimp only [MixedOpFamily.toBasis, extendBitOps] at he
-  split_ifs at he with hc
-  rw [show Fin.addCases (fun _ => some Lc) (fun _ => some Lf) i = some Lc from
-    by rw [← hi_eq, Fin.addCases_left]] at hc
-  have hkc : d.regs rk ≤ Lc := by
-    have h1 := hc.1
-    simp only [Option.all_some, Matrix.cons_val_zero] at h1
-    exact of_decide_eq_true h1
-  refine ⟨hkc, hc.2, (Option.some.inj he).symm.trans ?_⟩
-  have hfn : ∀ a b, Fin.addCases F.compat F.friendly i a b = F.compat ⟨i.val, hi⟩ a b :=
-    fun a b => by conv_lhs => rw [← hi_eq, Fin.addCases_left]
-  exact hfn _ _
-
-private theorem mixed_toBasis_friendly {F : MixedOpFamily} {w r' Lc Lf v : ℕ}
-    {i : Fin (F.qCompat + F.qFriendly)} (hni : ¬i.val < F.qCompat) {rk rx : Fin r'} {d : Data r'}
-    (he : (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) ![d.regs rk, d.regs rx] =
-      some v) :
-    let j : Fin F.qFriendly :=
-      ⟨i.val - F.qCompat, Nat.sub_lt_left_of_lt_add (Nat.not_lt.mp hni) i.isLt⟩
-    d.regs rk ≤ Lf ∧
-      ∃ h : d.regs rx < 2 ^ d.regs rk, v = F.friendly j (d.regs rk) ⟨d.regs rx, h⟩ := by
-  let j : Fin F.qFriendly :=
-    ⟨i.val - F.qCompat, Nat.sub_lt_left_of_lt_add (Nat.not_lt.mp hni) i.isLt⟩
-  have hi_eq : Fin.natAdd F.qCompat j = i :=
-    Fin.ext (by simp [j, Nat.add_sub_cancel' (Nat.not_lt.mp hni)])
-  dsimp only [MixedOpFamily.toBasis, extendBitOps] at he
-  split_ifs at he with hc
-  rw [← hi_eq, Fin.addCases_right] at hc
-  have hkf : d.regs rk ≤ Lf := by
-    have h1 := hc.1
-    simp only [Option.all_some, Matrix.cons_val_zero] at h1
-    exact of_decide_eq_true h1
-  refine ⟨hkf, hc.2, (Option.some.inj he).symm.trans ?_⟩
-  have hfn : ∀ a b, Fin.addCases F.compat F.friendly i a b = F.friendly j a b :=
-    fun a b => by conv_lhs => rw [← hi_eq, Fin.addCases_right]
-  exact hfn _ _
+private theorem extendBitOps_interp_inr {B : Basis} {q w : ℕ} {ops : Fin q → BitOp}
+    {caps? : Fin q → Option ℕ} {i : Fin q} {k x v : ℕ}
+    (h : (extendBitOps B ops caps?).interp w (.inr i) ![k, x] = some v) :
+    (∀ cap, caps? i = some cap → k ≤ cap) ∧ ∃ hx : x < 2 ^ k, v = ops i k ⟨x, hx⟩ := by
+  dsimp only [extendBitOps] at h
+  split_ifs at h with hc
+  exact ⟨fun cap hcap => of_decide_eq_true (by
+    rw [hcap] at hc
+    exact hc.1), hc.2, (Option.some.inj h).symm⟩
 
 private theorem mixed_emit_compat {S : StorageBackend} (E : LookupEmitter S) {F : MixedOpFamily}
     (P : MixedPlan F) {r r' w Lc Lf : ℕ} (bank : TableBank S P.qTab)
@@ -1768,8 +1482,10 @@ private theorem mixed_emit_compat {S : StorageBackend} (E : LookupEmitter S) {F 
     ∃ y, ExecBounded w bank.tableEnd (mixedEmitOp E P env i rk rx dst scr) d y E.cost ∧
       y.mem = d.mem ∧ y.regs dst = v ∧
       ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg := by
+  have hi_eq : Fin.castAdd F.qFriendly ⟨i.val, hi⟩ = i := Fin.ext rfl
   let t := P.equiv (.inl ⟨i.val, hi⟩)
-  obtain ⟨hkc, hrx2, hv_eq⟩ := mixed_toBasis_compat hi he
+  obtain ⟨hc_le, hrx2, hv_eq⟩ := extendBitOps_interp_inr he
+  have hkc : d.regs rk ≤ Lc := hc_le Lc (by rw [← hi_eq, Fin.addCases_left])
   have hlay_e : d.regs ∘ (fun b => env (Fin.castAdd 1 ⟨4 * t.val + b.val, by omega⟩)) =
       tableLayoutWords (bank.layouts t) := funext fun b => by
     rw [Function.comp_apply, ← Function.comp_apply (f := d.regs) (g := env), henv, bank.env_layout]
@@ -1786,7 +1502,10 @@ private theorem mixed_emit_compat {S : StorageBackend} (E : LookupEmitter S) {F 
       fun _ => (hdis _).2.2.2 _⟩) hd hlay_e (hok.2 t).1 hfr_ok (hok.2 t).2.2.1
     (hok.2 t).2.2.2 (by simpa [hcaps, mixedSubCap, t] using hkc) rfl rfl
   have hread := hrep t (d.regs rk) ⟨d.regs rx, hrx2⟩ (by simpa [hcaps, mixedSubCap, t] using hkc)
-  refine ⟨y, ?_, hym, (by simpa [hyd, hops, mixedSubOps, t, hv_eq] using hread),
+  have hv_compat : F.compat ⟨i.val, hi⟩ (d.regs rk) ⟨d.regs rx, hrx2⟩ = v := by
+    rw [hv_eq]
+    conv_rhs => rw [← hi_eq, Fin.addCases_left]
+  refine ⟨y, ?_, hym, (by simpa [hyd, hops, mixedSubOps, t, hv_compat] using hread),
     fun reg hdst hns => hyp reg hdst fun s => hns ⟨s.val, by omega⟩⟩
   rw [← Function.comp_apply (f := d.regs) (g := env), henv, bank.env_end] at hy
   simpa [mixedEmitOp, hi] using hy
@@ -1819,7 +1538,10 @@ private theorem mixed_emit_friendly {S : StorageBackend} (E : LookupEmitter S) {
       ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg := by
   let j : Fin F.qFriendly :=
     ⟨i.val - F.qCompat, Nat.sub_lt_left_of_lt_add (Nat.not_lt.mp hni) i.isLt⟩
-  obtain ⟨hkf, hrx2, hv_eq⟩ := mixed_toBasis_friendly hni he
+  have hi_eq : Fin.natAdd F.qCompat j = i :=
+    Fin.ext (by simp [j, Nat.add_sub_cancel' (Nat.not_lt.mp hni)])
+  obtain ⟨hc_le, hrx2, hv_eq⟩ := extendBitOps_interp_inr he
+  have hkf : d.regs rk ≤ Lf := hc_le Lf (by rw [← hi_eq, Fin.addCases_right])
   have hcF : Lf / r + P.sF j + 1 < w := by
     have := (Nat.mul_le_mul_right (Lf / r) h2c).trans (Nat.mul_div_le Lf r)
     have := (Nat.le_mul_of_pos_left Lf haMax1).trans ((le_max_left _ _).trans haw)
@@ -1850,7 +1572,9 @@ private theorem mixed_emit_friendly {S : StorageBackend} (E : LookupEmitter S) {
     have := P.hrMax j
     have := Finset.le_sup (f := TF) (Finset.mem_univ j)
     gcongr
-  refine ⟨y, ?_, hym, hyd.trans (hy₀_dst.trans hv_eq.symm), hyp⟩
+  have hv_friendly : F.friendly j (d.regs rk) ⟨d.regs rx, hrx2⟩ = v := by
+    rw [hv_eq, ← hi_eq, Fin.addCases_right]
+  refine ⟨y, ?_, hym, hyd.trans (hy₀_dst.trans hv_friendly), hyp⟩
   simpa [mixedEmitOp, hni] using hy.mono hcost_f
 
 private theorem mixed_subOps_compatible {F : MixedOpFamily} (P : MixedPlan F)

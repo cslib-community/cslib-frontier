@@ -159,14 +159,15 @@ private theorem bankMem_read_eq {F : MixedOpFamily}
       bankOffset L Lc Lf t.val + 2 ^ (L.subCap Lc Lf t + 1) := by
     simp [bankOffset, t.isLt]
   change bankMem L Lc Lf a = L.subOps t k x
+  have hidx : a - bankOffset L Lc Lf t.val = 2 ^ k + x.val := by simp [a, prefixIndex]
+  have hlog : Nat.log 2 (2 ^ k + x.val) = k := by
+    refine (Nat.log_eq_iff (Or.inr (by omega))).mpr ⟨by omega, ?_⟩
+    rw [pow_succ']
+    omega
   dsimp only [bankMem]
   split_ifs with hex hk_lt
   · have hch : Classical.choose hex = t :=
       bankOffset_unique L (Classical.choose_spec hex) ⟨by omega, by omega⟩
-    have hidx : a - bankOffset L Lc Lf t.val = 2 ^ k + x.val := by
-      simp [a, prefixIndex]
-    have hlog : Nat.log 2 (2 ^ k + x.val) = k :=
-      (Nat.log_eq_iff (Or.inr (by omega))).mpr ⟨by omega, by rw [pow_succ']; omega⟩
     have hxv : 2 ^ k + x.val - 2 ^ k = x.val := Nat.add_sub_cancel_left _ _
     have hres : ∀ (t' : Fin L.qTab) (_ : t' = t) (k' : ℕ) (_ : k' = k) (xv' : ℕ)
         (_ : xv' = x.val) (hfin : xv' < 2 ^ k'), L.subOps t' k' ⟨xv', hfin⟩ = L.subOps t k x := by
@@ -175,10 +176,6 @@ private theorem bankMem_read_eq {F : MixedOpFamily}
     exact hres _ hch _ (by rw [hch, hidx, hlog]) _ (by rw [hch, hidx, hlog, hxv]) _
   · have hch : Classical.choose hex = t :=
       bankOffset_unique L (Classical.choose_spec hex) ⟨by omega, by omega⟩
-    have hidx : a - bankOffset L Lc Lf t.val = 2 ^ k + x.val := by
-      simp [a, prefixIndex]
-    have hlog : Nat.log 2 (2 ^ k + x.val) = k :=
-      (Nat.log_eq_iff (Or.inr (by omega))).mpr ⟨by omega, by rw [pow_succ']; omega⟩
     rw [hch, hidx, hlog, Nat.add_sub_cancel_left] at hk_lt
     exact (hk_lt x.isLt).elim
   · exact (hex ⟨t, by omega, by omega⟩).elim

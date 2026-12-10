@@ -36,8 +36,6 @@ predicates or implicit `w = O(log n)` assumptions.
   preservation for `capBitOps`.
 * `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_exact`: constructor for
   `LookupTableCompatible` from structured `Code .exact` programs.
-* `Cslib.WordRAM.FourRussians.FullWordFriendly.toLookupTableFriendly`: embeds width-1 friendly
-  operations into `LookupTableFriendly`.
 * `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly.toLookupTableFriendly`: sequential lowering of
   1-round parallel queries into `LookupTableFriendly`.
 
