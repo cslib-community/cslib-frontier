@@ -429,7 +429,7 @@ private theorem stateHitCheck_le {M Query Target Preimage Payload : Type}
     (hlt : ∀ y p k, (qStar, (y, p, some k)) ∈ cache → k < hCount)
     (hsome : ∀ y p, (qStar, (y, p, some jStar.val)) ∈ cache →
       mStar ∉ signed → check y sigStar = true → 1 ≤ rhs)
-    (hnone : cache.lookup qStar = none → hCount = jStar.val →
+    (hnone : hCount = jStar.val →
       ((PMF.uniformOfFintype Target).map fun y => check y sigStar) true ≤ rhs) :
     stateHitCheck check q_H jStar mStar qStar sigStar cache signed hCount true ≤ rhs := by
   dsimp only [stateHitCheck]
@@ -460,29 +460,10 @@ private theorem stateHitCheck_le {M Query Target Preimage Payload : Type}
           congrArg Fin.val hidx_eq
       simp only [hidx_eq, decide_true, Bool.and_true]
       exact (PMF.map_true_mono _ fun y _ h => (Bool.and_eq_true_iff.mp h).1).trans
-        (hnone hlu hcnt_eq)
+        (hnone hcnt_eq)
     · simp only [decide_eq_false hidx_eq, Bool.and_false, PMF.map_apply, Bool.true_eq_false,
         ↓reduceIte, tsum_zero]
       exact zero_le
-
-private theorem bind_pi_eval {ι α β γ : Type} [Fintype ι] [Finite α]
-    (μ : ι → PMF α) (d : PMF β) (idx : β → ι) (k : α → β → PMF γ) :
-    ((PMF.pi μ).bind fun f => d.bind fun b => k (f (idx b)) b) =
-      d.bind fun b => (μ (idx b)).bind fun a => k a b := by
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-  rw [← PMF.pi_map_eval μ (idx b), PMF.bind_map]
-  rfl
-
-private theorem succProbability_bind_le_mul_of_keyGen {α : Type}
-    (keyGen : ProbComp α) (lhs rhs : α → ProbComp Bool) (c : ℕ)
-    (h : ∀ keys, ProbComp.eval (lhs keys) true ≤ (c : ℝ≥0∞) * ProbComp.eval (rhs keys) true) :
-    Experiment.succProbability (keyGen >>= lhs) ≤
-      (c : ℝ≥0) * Experiment.succProbability (keyGen >>= rhs) := by
-  rw [← ENNReal.coe_le_coe]
-  simp only [Experiment.succProbability, Game.coe_succProbability_ennreal, ENNReal.coe_mul,
-    ENNReal.coe_natCast, ProbComp.eval_bind]
-  exact PMF.bind_apply_le_mul_bind_apply _ h
 
 private theorem cache_cons_indexed {M Query Target Payload : Type}
     {keyMsg : Query → M}
@@ -510,19 +491,6 @@ private theorem cache_cons_unindexed {M Query Target Payload : Type}
   rintro q' y' p' (_ | ⟨_, htl⟩)
   · exact List.mem_cons_self
   · exact List.mem_cons_of_mem _ (hsign q' y' p' htl)
-
-private theorem runWith_hCount_le_of_hashCost {M Query Sig Target S α : Type}
-    (handler : (q : M ⊕ Query) → StateT S PMF (ROMSignature.ForgerSpec M Query Sig Target q))
-    (hCount : S → ℕ) {prog : ProbOracleComp (ROMSignature.ForgerSpec M Query Sig Target) α}
-    {q_H : ℕ} (hhash : IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost) prog q_H)
-    {init : S} (hinit : hCount init = 0)
-    (hstep : ∀ q s a s', (a, s') ∈ (handler q s).support →
-      hCount s' ≤ hCount s + ROMSignature.hashCost q)
-    {out : α} {st : S}
-    (hmem : (out, st) ∈ (ProbOracleComp.runWith handler prog init).support) :
-    hCount st ≤ q_H := by
-  simpa [hinit] using
-    ProbOracleComp.IsCostBounded.measure_runWith_le hhash handler hCount hstep hmem
 
 section EmbedTrack
 
@@ -803,12 +771,13 @@ private theorem embedTrack_uniform_guess_le_targetInv {PK SK Preimage σ : Type}
     simp only [PMF.map, Function.comp_def, pmf_norm]
   rw [hrhs]
   refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨mStar, sig⟩, st⟩ hmem => ?_
-  have hcount_le : st.hCount ≤ q_H :=
-    runWith_hCount_le_of_hashCost _ EmbedTrackState.hCount hhash rfl (fun q s a s' hx => by
-      rcases q with m | hq <;> dsimp only [embedTrackHandler, ROMSignature.hashCost] at hx ⊢
-      · supp_cases hx
-        exact le_rfl
-      · cases hlu : s.cache.lookup hq <;> supp_cases hx [hlu] <;> simp) hmem
+  have hcount_le : st.hCount ≤ q_H := by
+    simpa using ProbOracleComp.IsCostBounded.measure_runWith_le hhash _ EmbedTrackState.hCount
+      (fun q s a s' hx => by
+        rcases q with m | hq <;> dsimp only [embedTrackHandler, ROMSignature.hashCost] at hx ⊢
+        · supp_cases hx
+          exact le_rfl
+        · cases hlu : s.cache.lookup hq <;> supp_cases hx [hlu] <;> simp) hmem
   obtain ⟨hnone, hsign, hlt, hyj⟩ :=
     ProbOracleComp.runWith_invariant _ (EmbedTrackInv keyMsg jStar.val)
       (embedTrackInv_step signStep embedPayload otherHash keyMsg hsignStep jStar.val
@@ -823,7 +792,7 @@ private theorem embedTrack_uniform_guess_le_targetInv {PK SK Preimage σ : Type}
     (fun y p hm _ hchk => by
       rw [embedRelate, hyj _ y p hm]
       simp [hchk])
-    (fun _ hcnt => by
+    (fun hcnt => by
       rw [embedRelate, hnone hcnt.le]
       simp [pmf_norm])
 
@@ -1108,10 +1077,8 @@ private theorem saltedOverwrite_eq_psExperimentReal {Salt : Type} [DecidableEq M
     · simp only [RandomOracle.overwriteProgramHandler, saltedSamplePre, saltedPSHandler,
         TrapdoorPreimageSystem.sampleRealPair, ↓reduceDIte, StateT.run, runWith_norm, pmf_norm,
         ProbComp.eval_uniform]
-      refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-      exact bind_pi_eval (fun t => ProbComp.eval (sys.invert sk t))
-        (PMF.uniformOfFintype Target) id fun x y =>
-          PMF.pure ((r, x), (((m, r), y) :: cache, m :: signed))
+      pmf_swap with r y
+      rw [← PMF.pi_map_eval (fun t => ProbComp.eval (sys.invert sk t)) y, PMF.bind_map]; rfl
     · simp only [RandomOracle.overwriteProgramHandler, saltedPSHandler, memoize, StateT.run]
       cases cache.lookup hq <;> simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform]
   rw [hrun]
@@ -1156,14 +1123,14 @@ private theorem saltedSim_le_mul_targetExperiment {Salt : Type} [DecidableEq M] 
       (q_H + 1 : ℝ≥0) *
         Experiment.succProbability (Signature.targetExperiment sys.toRawScheme
           (fun _ => ProbComp.uniform Target) (saltedInverter sys Salt q_H forger)) := by
-  rw [← Nat.cast_add_one]
-  unfold psExperimentSim Signature.targetExperiment
-  dsimp only [TrapdoorPreimageSystem.toRawScheme]
-  refine succProbability_bind_le_mul_of_keyGen sys.keyGen _ _ (q_H + 1) fun ⟨pk, _⟩ => ?_
+  rw [Experiment.succProbability, Game.succProbability_le_iff_apply_true_le]
+  simp only [psExperimentSim, Signature.targetExperiment, TrapdoorPreimageSystem.toRawScheme,
+    Experiment.succProbability, Game.coe_succProbability_ennreal, ENNReal.coe_mul,
+    ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_one, ProbComp.eval_bind]
+  refine PMF.bind_apply_le_mul_bind_apply _ fun ⟨pk, _⟩ => ?_
   conv_lhs => simp only [saltedPSDistinguisher, runWith_norm, pmf_norm]
   conv_rhs => simp only [saltedInverter, pmf_norm, ProbComp.eval_uniform, ProbComp.eval_unifFin]
-  rw [Nat.cast_add_one,
-    runWith_uniform_guess_stateHitCheck (q_H := q_H) (sys.check pk) (fun m s => (m, s.1)) Prod.snd
+  rw [runWith_uniform_guess_stateHitCheck (q_H := q_H) (sys.check pk) (fun m s => (m, s.1)) Prod.snd
       id (fun v => v.1) (fun _ => rfl) (forger pk) _
       (fun j => embedTrackHandler (saltedSignStep (M := M) (Salt := Salt) sys pk) ()
         ((PMF.uniformOfFintype Target).map (·, ())) j (PMF.uniformOfFintype Target))
@@ -1991,12 +1958,13 @@ private theorem detSim_le_mul_detPSOneSim [DecidableEq M] [DecidableEq Target]
       (q_H + 1 : ℝ≥0) *
         Experiment.succProbability
           (psExperimentSim sys (detPSOneDistinguisher sys q_H forger)) := by
-  rw [← Nat.cast_add_one]
-  refine succProbability_bind_le_mul_of_keyGen sys.keyGen _ _ (q_H + 1) fun ⟨pk, _⟩ => ?_
+  rw [Experiment.succProbability, Game.succProbability_le_iff_apply_true_le]
+  simp only [psExperimentSim, Experiment.succProbability, Game.coe_succProbability_ennreal,
+    ENNReal.coe_mul, ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_one, ProbComp.eval_bind]
+  refine PMF.bind_apply_le_mul_bind_apply _ fun ⟨pk, _⟩ => ?_
   rw [eval_detPSOneDistinguisher]
   simp only [detPSDistinguisher, runWith_norm, pmf_norm]
-  rw [Nat.cast_add_one,
-    runWith_uniform_guess_stateHitCheck (q_H := q_H) (sys.check pk) (fun m _ => m) (fun x => x)
+  rw [runWith_uniform_guess_stateHitCheck (q_H := q_H) (sys.check pk) (fun m _ => m) (fun x => x)
       Prod.fst (fun v : Target × Option Preimage × Option ℕ => (v.1, v.2.1)) (fun _ => rfl)
       (forger pk) _ (fun _ => detTrackHandler sys pk none) ([], [], 0) id
       (detTrackHandler sys pk none) ⟨rfl, rfl⟩ (fun _ _ _ => PMF.map_id _)
@@ -2019,8 +1987,9 @@ private theorem detSim_le_mul_detPSOneSim [DecidableEq M] [DecidableEq Target]
         (ProbOracleComp.runWith (detTrackHandler sys pk none) (forger pk) ([], [], 0)).support
     · by_cases hbad : detTrackBad jStar.val (cache, signed, hCount)
       · obtain ⟨m₀, y₀, x₀, hm₀, hs₀⟩ := hbad
-        have hcount_le : hCount ≤ q_H :=
-          runWith_hCount_le_of_hashCost _ (fun st => st.2.2) (hforger pk).2 rfl
+        have hcount_le : hCount ≤ q_H := by
+          simpa using ProbOracleComp.IsCostBounded.measure_runWith_le (hforger pk).2 _
+            (fun st => st.2.2)
             (fun q ⟨c, s, h⟩ a s' hx => by
               rcases q with m | m <;>
                 dsimp only [detTrackHandler, ROMSignature.hashCost] at hx ⊢ <;>
@@ -2031,7 +2000,7 @@ private theorem detSim_le_mul_detPSOneSim [DecidableEq M] [DecidableEq Target]
         simp [nonpos_iff_eq_zero.mp (stateHitCheck_le (sys.check pk) jStar mStar mStar sigStar
           cache signed hCount 0 hcount_le (hsign mStar) (hlt mStar)
           (fun y x hm hns _ => absurd (huniq mStar y x m₀ y₀ x₀ hm hm₀ ▸ hs₀) hns)
-          (fun _ heq => absurd (heq ▸ hlt m₀ y₀ x₀ jStar.val hm₀) (Nat.lt_irrefl _)))]
+          (fun heq => absurd (heq ▸ hlt m₀ y₀ x₀ jStar.val hm₀) (Nat.lt_irrefl _)))]
       · rw [(detTrack_identicalUntilBad_detAbort sys pk jStar.val).run_apply (forger pk)
           ([], [], 0) (mStar, sigStar) (cache, signed, hCount) hbad]
         exact le_rfl
@@ -3083,11 +3052,10 @@ private theorem romBindingExperiment_saltedScheme_eq
       (PMF.uniformOfFintype Salt).bind fun s =>
         ((ROMSignature.oracle Target (m, s)).run c).bind fun x =>
           (ProbComp.eval (sys.invert sk x.1)).bind fun xOpt =>
-            PMF.pure (some (s, xOpt), x.2, accepted ++ [req]) :=
-    PMF.bind_congr_on_support _ _ _ fun s _ =>
-      bind_pi_eval (fun y => ProbComp.eval (sys.invert sk y))
-        ((ROMSignature.oracle Target (m, s)).run c) Prod.fst
-        fun xOpt yc => PMF.pure (some (s, xOpt), yc.2, accepted ++ [req])
+            PMF.pure (some (s, xOpt), x.2, accepted ++ [req]) := by
+    pmf_swap with s x
+    rw [← PMF.pi_map_eval (fun y => ProbComp.eval (sys.invert sk y)) x.1, PMF.bind_map]
+    rfl
   rcases q with (ir | sr) | ms <;>
     dsimp only [romExtractedIssuerHandler, saltedBindingHandler]
   · split_ifs
