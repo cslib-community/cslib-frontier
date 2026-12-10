@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Polynomial
+import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Measure.Haar.Unique
 import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
@@ -309,17 +309,17 @@ private theorem volume_mixedRegion_le {a b c d A B : ℝ}
     · simp only [hb, ↓reduceIte]
       refine (triangle (div_nonneg hA ha.le) ?_).trans_eq ?_
       · rintro p ⟨_, hp2, h1, _⟩
-        exact (lt_div_iff₀ ha).mpr (by nlinarith)
+        exact (lt_div_iff₀ ha).mpr (by nlinarith only [hb, hp2, h1])
       · congr 1; field_simp [ha.ne', hd.ne']
     · simp only [hb, ↓reduceIte]
       refine (triangle (div_nonneg (mul_nonneg hd.le hA) hdet.le) ?_).trans_eq ?_
       · rintro p ⟨_, _, h1, h2⟩
-        exact (lt_div_iff₀ hdet).mpr (by nlinarith [not_le.mp hb])
+        exact (lt_div_iff₀ hdet).mpr (by nlinarith only [hd, h1, h2, hB, not_le.mp hb])
       · congr 1; field_simp [hd.ne', hdet.ne']
   · simp only [hc, ↓reduceIte]
     have hemp : mixedRegion a b c d A B = ∅ := by
       ext p; simp only [mixedRegion, mem_ofPred_eq, mem_empty_iff_false, iff_false]
-      rintro ⟨hp1, hp2, _, h2⟩; nlinarith [not_lt.mp hc]
+      rintro ⟨hp1, hp2, _, h2⟩; nlinarith only [hd, hB, hp1, hp2, h2, not_lt.mp hc]
     rw [hemp, measure_empty, ENNReal.ofReal_zero]
 
 private theorem volume_quad_half_triangle_le {a b c d A B : ℝ}
@@ -329,7 +329,7 @@ private theorem volume_quad_half_triangle_le {a b c d A B : ℝ}
   have hsub : {p : ℝ × ℝ | 0 ≤ p.1 ∧ 0 ≤ p.2 ∧ a * p.1 + b * p.2 < A ∧ c * p.1 + d * p.2 < B} ⊆
       {p | 0 ≤ p.1 ∧ p.1 < A / a ∧ 0 + 0 * p.1 ≤ p.2 ∧ p.2 < B / d + (-c / d) * p.1} := by
     rintro p ⟨hp1, hp2, h1, h2⟩
-    refine ⟨hp1, (lt_div_iff₀ ha).mpr (by nlinarith), by linarith, ?_⟩
+    refine ⟨hp1, (lt_div_iff₀ ha).mpr (by nlinarith only [hb, hp2, h1]), by linarith, ?_⟩
     rw [show B / d + -c / d * p.1 = (B - c * p.1) / d by ring, lt_div_iff₀ hd]
     linarith
   refine (measure_mono hsub).trans
@@ -380,8 +380,8 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
     · simp only [hm01, hm10, and_self, ↓reduceIte]
       have hsub : MM ⊆ {p | 0 ≤ p.1 ∧ p.1 < A / m00 ∧ 0 + 0 * p.1 ≤ p.2 ∧
           p.2 < B / m11 + 0 * p.1} := fun p ⟨hp1, hp2, h1, h2⟩ =>
-        ⟨hp1, (lt_div_iff₀ hm00).mpr (by nlinarith), by linarith,
-          by rw [zero_mul, add_zero, lt_div_iff₀ hm11]; nlinarith⟩
+        ⟨hp1, (lt_div_iff₀ hm00).mpr (by nlinarith only [hm01, hp2, h1]), by linarith,
+          by rw [zero_mul, add_zero, lt_div_iff₀ hm11]; nlinarith only [hm10, hp1, h2]⟩
       refine ⟨(measure_mono hsub).trans
         ((volume_between_linear_le (div_nonneg hA hm00.le) fun _ _ _ => ?_).trans_eq ?_),
         by positivity⟩
@@ -404,9 +404,9 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
       have hnm01 : 0 ≤ -m01 := by linarith
       have hnm10 : 0 ≤ -m10 := by linarith
       have hu_nn : 0 ≤ (m11 * A - m01 * B) / (m00 * m11 - m01 * m10) :=
-        div_nonneg (by nlinarith) hdM.le
+        div_nonneg (by nlinarith only [hm11, hA, hm01, hB]) hdM.le
       have hv_nn : 0 ≤ (m00 * B - m10 * A) / (m00 * m11 - m01 * m10) :=
-        div_nonneg (by nlinarith) hdM.le
+        div_nonneg (by nlinarith only [hm00, hB, hm10, hA]) hdM.le
       exact ⟨(volume_quad_shoelace_le hm00 hm11 hdM hA hB hu_nn hv_nn).trans_eq
         (by congr 1; ring), by positivity⟩
   obtain ⟨hvMN, hnn2⟩ := volume_mixedRegion_le hm00 hm11p hdN2 hA hB
@@ -843,8 +843,8 @@ private theorem quadOut_pos_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
 
 private theorem quadOut_neg_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
     (hu1_nn : 0 ≤ u1) (hu2_nn : 0 ≤ u2) (hvx : 0 ≤ vx) (hvy : 0 ≤ vy)
-    (hx1_nn : 0 ≤ x1) (hx2_nn : 0 ≤ x2) (h1mx1 : 0 < 1 - x1) (h1px1 : 0 < 1 + x1)
-    (h1mx2 : 0 < 1 - x2) (h1px2 : 0 < 1 + x2) (hdetM : 0 < detM)
+    (hx1_nn : 0 ≤ x1) (hx2_nn : 0 ≤ x2) (h1mx1 : 0 < 1 - x1)
+    (h1mx2 : 0 < 1 - x2) (hdetM : 0 < detM)
     (hP_le_2x : P ≤ 2 * x1 * x2)
     (hx1_def : u1 * rb = x1) (hx2_def : u2 * rb = x2)
     (hP_def : u1 * u2 * vx * vy = P) (hdet_def : (1 - x1) * (1 - x2) - P = detM) :
@@ -877,14 +877,13 @@ private theorem quadOut_neg_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
   have hneg_nu2v : -(-u2) * vy = u2 * vy := by ring
   have hdet_eq : (1 - x1) * (1 - x2) - -u1 * vx * ((-u2) * vy) = detM := by
     rw [← hdet_def, ← hP_def]; ring
-  have hdiag {a b c d X Y : ℝ} (ha_nn : 0 ≤ a) (h1ma : 0 < 1 - a) (h1pa : 0 < 1 + a)
-      (hb_nn : 0 ≤ b) (h1mb : 0 < 1 - b) (h1pb : 0 < 1 + b)
-      (hc : 0 ≤ c) (hd : d ≤ 0) (hcd : c * d = -P) (hP2 : P ≤ 2 * a * b) :
+  have hdiag {a b c d X Y : ℝ} (h1ma : 0 < 1 - a) (h1pa : 0 < 1 + a)
+      (hb_nn : 0 ≤ b) (hc : 0 ≤ c) (hd : d ≤ 0) (hcd : c * d = -P) (hP2 : P ≤ 2 * a * b) :
       quadOutTerm (1 - a) (1 + a) c d (1 + b) (1 - b) X Y ≤
         X * Y / ((1 - a) * (1 + b)) + (-d) / 2 * (1 / ((1 - a) ^ 2 * (1 + b))) * X ^ 2 +
           c / 2 * (1 / (1 + a)) * Y ^ 2 := by
     have hD1 : 1 + a ≤ (1 + a) * (1 + b) + c * d := by
-      rw [hcd]; nlinarith only [hP2, ha_nn, hb_nn, h1ma, h1mb]
+      rw [hcd]; nlinarith only [hP2, hb_nn, h1ma]
     have hD2 : 1 + a ≤ (1 + a) * (1 + b) := by nlinarith only [hb_nn, h1pa]
     refine (quadOutTerm_le_of_nonneg_nonpos h1pa hc hd h1pa hD1 hD2).trans_eq ?_
     have heq : (1 + a) / (1 + a) ^ 2 = 1 / (1 + a) := by field_simp [h1pa.ne']
@@ -892,13 +891,13 @@ private theorem quadOut_neg_bounds {u1 u2 rb vx vy x1 x2 P detM A B : ℝ}
   rw [hx1_def, hnx2_add, hnx2_sub, hneg_nu2v]
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [quadOutTerm_swap]
-    refine (hdiag hx2_nn h1mx2 h1px2 hx1_nn h1mx1 h1px1 hu2v_nn hnu1v_np
+    refine (hdiag h1mx2 (by linarith only [hx2_nn]) hx1_nn hu2v_nn hnu1v_np
       (by rw [← hP_def]; ring) (by linarith only [hP_le_2x])).trans_eq (by ring)
   · exact (quadOutTerm_le_of_nonneg_nonneg hu1v_nn hu2v_nn).trans_eq (by ring)
   · refine (quadOutTerm_le_of_nonpos_nonpos h1mx1 h1mx2 hnu1v_np hnu2v_np hdetM hdet_eq.ge).trans_eq
       ?_
     rw [hdet_eq]; ring
-  · refine (hdiag hx1_nn h1mx1 h1px1 hx2_nn h1mx2 h1px2 hu1v_nn hnu2v_np
+  · refine (hdiag h1mx1 (by linarith only [hx1_nn]) hx2_nn hu1v_nn hnu2v_np
       (by rw [← hP_def]; ring) hP_le_2x).trans_eq (by ring)
 
 private theorem pairCAB_bounds {x1 x2 P detM : ℝ}
@@ -1048,7 +1047,7 @@ private theorem volume_planarRectSet_le_out_signed {b1 b2 rb vx vy : ℝ}
       _ ≤ _ := by linarith only [mul_le_mul_of_nonneg_right hcAB_p_le (mul_nonneg hA hB)]
   · rw [hsign_m hm]
     obtain ⟨hb1, hb2, hb3, hb4⟩ := quadOut_neg_bounds hu1_nn hu2_nn hvx hvy hx1_nn hx2_nn
-      h1mx1 h1px1 h1mx2 h1px2 hdetM hP_le_2x rfl rfl rfl rfl
+      h1mx1 h1mx2 hdetM hP_le_2x rfl rfl rfl rfl
     have hnx2 : -u2 * rb = -x2 := by dsimp only [x2]; ring
     have hnP : u1 * (-u2) * vx * vy = -P := by dsimp only [P]; ring
     refine (volume_planarRectSet_le_of_quad_bounds h1px1 h1mx1

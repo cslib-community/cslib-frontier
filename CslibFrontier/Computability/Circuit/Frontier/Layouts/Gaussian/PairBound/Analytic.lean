@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
@@ -1086,13 +1087,14 @@ private theorem integral_Ioi_cube_mul_exp_half :
   rw [show (-2⁻¹ : ℝ) * 0 ^ 2 = 0 by norm_num, exp_zero]
   norm_num
 
-private theorem integral_abs_pow_gaussianReal_std (k : ℕ) (hk : (-1 : ℝ) < k) {I : ℝ}
+private theorem integral_abs_pow_gaussianReal_std (k : ℕ) {I : ℝ}
     (hI : ∫ x in Ioi (0 : ℝ), x ^ k * exp (-2⁻¹ * x ^ 2) = I) :
     ∫ x, |x| ^ k ∂gaussianReal 0 1 = √(2 / π) * I := by
   rw [integral_gaussianReal_eq_integral_smul one_ne_zero]
   simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one, smul_eq_mul]
   let f : ℝ → ℝ := fun x => (√(2 * π))⁻¹ * exp (-2⁻¹ * x ^ 2) * |x| ^ k
   have hf_int : Integrable f := by
+    have hk : (-1 : ℝ) < k := lt_of_lt_of_le (by norm_num) (Nat.cast_nonneg k)
     have hfull : Integrable fun x : ℝ => |x| ^ k * exp (-2⁻¹ * x ^ 2) := by
       refine (integrable_rpow_mul_exp_neg_mul_sq (by norm_num : (0 : ℝ) < 2⁻¹) hk).norm.congr
         (ae_of_all _ fun x => ?_)
@@ -1125,7 +1127,7 @@ private theorem integral_abs_pow_gaussianReal_std (k : ℕ) (hk : (-1 : ℝ) < k
   rw [sq_sqrt zero_le_two]
   ring
 
-private theorem integral_abs_pow_gaussianReal (v : ℝ≥0) (k : ℕ) (hk : (-1 : ℝ) < k) {I : ℝ}
+private theorem integral_abs_pow_gaussianReal (v : ℝ≥0) (k : ℕ) {I : ℝ}
     (hI : ∫ x in Ioi (0 : ℝ), x ^ k * exp (-2⁻¹ * x ^ 2) = I) :
     ∫ x, |x| ^ k ∂gaussianReal 0 v = √(2 / π) * I * √(v : ℝ) ^ k := by
   have hmap : gaussianReal 0 v = (gaussianReal 0 1).map (fun x => √(v : ℝ) * x) := by
@@ -1134,22 +1136,22 @@ private theorem integral_abs_pow_gaussianReal (v : ℝ≥0) (k : ℕ) (hk : (-1 
   rw [hmap, integral_map (by fun_prop) (by fun_prop)]
   have hpt : (fun x : ℝ => |√(v : ℝ) * x| ^ k) = fun x => √(v : ℝ) ^ k * |x| ^ k := by
     funext x; rw [abs_mul, abs_of_nonneg (sqrt_nonneg _), mul_pow]
-  rw [hpt, integral_const_mul, integral_abs_pow_gaussianReal_std k hk hI]
+  rw [hpt, integral_const_mul, integral_abs_pow_gaussianReal_std k hI]
   ring
 
 private theorem integral_abs_gaussianReal (v : ℝ≥0) :
     ∫ x, |x| ∂gaussianReal 0 v = √(2 / π) * √(v : ℝ) := by
-  have h := integral_abs_pow_gaussianReal v 1 (by norm_num)
+  have h := integral_abs_pow_gaussianReal v 1
     (by simpa only [pow_one] using integral_Ioi_mul_exp_half)
   simpa only [pow_one, mul_one] using h
 
 private theorem integral_abs_cube_gaussianReal_std :
     ∫ x, |x| ^ 3 ∂gaussianReal 0 1 = 2 * √(2 / π) := by
-  rw [integral_abs_pow_gaussianReal_std 3 (by norm_num) integral_Ioi_cube_mul_exp_half, mul_comm]
+  rw [integral_abs_pow_gaussianReal_std 3 integral_Ioi_cube_mul_exp_half, mul_comm]
 
 private theorem integral_abs_cube_gaussianReal (v : ℝ≥0) :
     ∫ x, |x| ^ 3 ∂gaussianReal 0 v = 2 * √(2 / π) * √(v : ℝ) ^ 3 := by
-  rw [integral_abs_pow_gaussianReal v 3 (by norm_num) integral_Ioi_cube_mul_exp_half]; ring
+  rw [integral_abs_pow_gaussianReal v 3 integral_Ioi_cube_mul_exp_half]; ring
 
 private theorem integral_sq_gaussianReal (v : ℝ≥0) :
     ∫ x, x ^ 2 ∂gaussianReal 0 v = v := by
@@ -1170,11 +1172,12 @@ private theorem integrable_abs_cube_gaussianReal (v : ℝ≥0) :
   have h := (memLp_id_gaussianReal (μ := 0) (v := v) 3).integrable_norm_pow (by norm_num)
   simpa only [id_eq, Real.norm_eq_abs] using h
 
-private theorem integrable_and_integral_max_zero_even {f : ℝ → ℝ} {a : ℝ} (ha : 0 ≤ a)
+private theorem integrable_and_integral_max_zero_even {f F : ℝ → ℝ} {a : ℝ} (ha : 0 ≤ a)
     (hf : Continuous f) (heven : ∀ x, f (-x) = f x)
-    (hin : ∀ x, |x| ≤ a → 0 ≤ f x) (hout : ∀ x, a ≤ |x| → f x ≤ 0) :
+    (hin : ∀ x, |x| ≤ a → 0 ≤ f x) (hout : ∀ x, a ≤ |x| → f x ≤ 0)
+    (hF : ∀ x ∈ Icc 0 a, HasDerivAt F (f x) x) :
     Integrable (fun x => max 0 (f x)) ∧
-      ∫ x, max 0 (f x) = 2 * ∫ x in (0 : ℝ)..a, f x := by
+      ∫ x, max 0 (f x) = 2 * (F a - F 0) := by
   have hsupp : (fun x => max 0 (f x)) = (Ioc (-a) a).indicator f := by
     funext x
     by_cases hx : x ∈ Ioc (-a) a
@@ -1197,50 +1200,38 @@ private theorem integrable_and_integral_max_zero_even {f : ℝ → ℝ} {a : ℝ
       have h1 : ∫ x in (-a)..0, f x = ∫ x in (-a)..0, f (-x) :=
         intervalIntegral.integral_congr fun x _ => (heven x).symm
       rw [h1, intervalIntegral.integral_comp_neg, neg_zero, neg_neg]
-    rw [hleft, two_mul]
+    rw [hleft, ← two_mul,
+      intervalIntegral.integral_eq_sub_of_hasDerivAt (uIcc_of_le ha ▸ hF)
+        (hf.intervalIntegrable 0 a)]
 
 private theorem hat_cap_spec (c : ℝ) :
     Integrable (fun w : ℝ => max 0 (|c| - |w|)) ∧ ∫ w, max 0 (|c| - |w|) = c ^ 2 := by
-  obtain ⟨hi, heq⟩ := integrable_and_integral_max_zero_even (f := fun w => |c| - |w|) (abs_nonneg c)
+  obtain ⟨hi, heq⟩ := integrable_and_integral_max_zero_even
+    (f := fun w => |c| - |w|) (F := fun y => |c| * y - y ^ 2 / 2) (abs_nonneg c)
     (by fun_prop) (fun w => by rw [abs_neg]) (fun w hw => by linarith only [hw])
-    (fun w hw => by linarith only [hw])
-  refine ⟨hi, heq.trans ?_⟩
-  have hcongr : EqOn (fun w => |c| - |w|) (fun w => |c| - w) (uIcc 0 |c|) := fun w hw => by
-    rw [uIcc_of_le (abs_nonneg c)] at hw; dsimp only; rw [abs_of_nonneg hw.1]
-  rw [intervalIntegral.integral_congr hcongr]
-  have hd : ∀ x ∈ uIcc 0 |c|, HasDerivAt (fun y => |c| * y - y ^ 2 / 2) (|c| - x) x := fun x _ => by
-    refine (((hasDerivAt_id x).const_mul |c|).sub ((hasDerivAt_pow 2 x).div_const 2)).congr_deriv ?_
-    ring
-  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hd
-    ((continuous_const.sub continuous_id).intervalIntegrable 0 |c|)]
-  have hsq : |c| ^ 2 = c ^ 2 := sq_abs c
-  linarith only [hsq]
+    (fun w hw => by linarith only [hw]) fun x hx =>
+      (((hasDerivAt_id x).const_mul |c|).sub ((hasDerivAt_pow 2 x).div_const 2)).congr_deriv
+        (by rw [abs_of_nonneg hx.1]; ring)
+  exact ⟨hi, heq.trans (by rw [← sq_abs c]; ring)⟩
 
 private theorem integral_gaussianReal_le_inv_sqrt_mul {v : ℝ≥0} (hv : v ≠ 0) {f : ℝ → ℝ}
-    (hf_cont : Continuous f) (hf_int : Integrable f) (hf_nn : ∀ y, 0 ≤ f y) :
+    (hf_int : Integrable f) (hf_nn : ∀ y, 0 ≤ f y) :
     Integrable f (gaussianReal 0 v) ∧
       ∫ y, f y ∂gaussianReal 0 v ≤ (√(2 * π * v))⁻¹ * ∫ y, f y := by
   have hint_prod : Integrable (fun y => gaussianPDFReal 0 v y * f y) := by
     refine Integrable.mono' (hf_int.const_mul (√(2 * π * v))⁻¹)
-      ((by fun_prop : Continuous fun y => gaussianPDFReal 0 v y).mul hf_cont).aestronglyMeasurable
+      ((continuous_gaussianPDFReal 0 v).aestronglyMeasurable.mul hf_int.aestronglyMeasurable)
       (ae_of_all _ fun y => ?_)
     rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (gaussianPDFReal_nonneg _ _ _),
       abs_of_nonneg (hf_nn y)]
     exact mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 v y) (hf_nn y)
-  refine ⟨?_, ?_⟩
-  · rw [gaussianReal_of_var_ne_zero 0 hv,
-      integrable_withDensity_iff_integrable_smul' (measurable_gaussianPDF 0 v)
-        (ae_of_all _ fun y => by
-          rw [gaussianPDF]
-          exact ENNReal.ofReal_lt_top)]
-    simpa only [gaussianPDF, ENNReal.toReal_ofReal (gaussianPDFReal_nonneg _ _ _), smul_eq_mul]
-      using hint_prod
-  · rw [integral_gaussianReal_eq_integral_smul hv]
-    simp only [smul_eq_mul]
-    have hmono : ∫ y, gaussianPDFReal 0 v y * f y ≤ ∫ y, (√(2 * π * v))⁻¹ * f y :=
-      integral_mono hint_prod (hf_int.const_mul _) fun y =>
-        mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 v y) (hf_nn y)
-    rwa [integral_const_mul] at hmono
+  refine ⟨(integrable_gaussianReal_iff_integrable_mul_gaussianPDFReal hv).2 hint_prod, ?_⟩
+  rw [integral_gaussianReal_eq_integral_smul hv]
+  simp only [smul_eq_mul]
+  have hmono : ∫ y, gaussianPDFReal 0 v y * f y ≤ ∫ y, (√(2 * π * v))⁻¹ * f y :=
+    integral_mono hint_prod (hf_int.const_mul _) fun y =>
+      mul_le_mul_of_nonneg_right (gaussianPDFReal_le 0 v y) (hf_nn y)
+  rwa [integral_const_mul] at hmono
 
 private theorem integral_abs_add_gaussianReal_le {v : ℝ≥0} (hv : v ≠ 0) (c : ℝ) :
     ∫ w, |c + w| ∂gaussianReal 0 v ≤ √(2 / π) * √(v : ℝ) + c ^ 2 / √(2 * π * v) := by
@@ -1274,7 +1265,7 @@ private theorem integral_abs_add_gaussianReal_le {v : ℝ≥0} (hv : v ≠ 0) (c
     rw [hmax, add_max, add_zero, add_sub_cancel, max_comm]
   obtain ⟨hhat_i, hhat_eq⟩ := hat_cap_spec c
   obtain ⟨hint_hat_g, hhat_le⟩ :=
-    integral_gaussianReal_le_inv_sqrt_mul hv (by fun_prop) hhat_i (fun _ => le_max_left _ _)
+    integral_gaussianReal_le_inv_sqrt_mul hv hhat_i (fun _ => le_max_left _ _)
   rw [hhat_eq, inv_mul_eq_div] at hhat_le
   have havg : ∫ w, |c + w| ∂gaussianReal 0 v =
       ∫ w, |w| ∂gaussianReal 0 v + ∫ w, max 0 (|c| - |w|) ∂gaussianReal 0 v := by
@@ -1462,19 +1453,14 @@ theorem integral_abs_mul_abs_le_div_sqrt {w₁ w₂ : E}
 private theorem parab_cap_spec {c : ℝ} (hc : 0 ≤ c) :
     Integrable (fun x : ℝ => max 0 (c ^ 2 - x ^ 2)) ∧
       ∫ x, max 0 (c ^ 2 - x ^ 2) = 4 / 3 * c ^ 3 := by
-  obtain ⟨hi, heq⟩ := integrable_and_integral_max_zero_even (f := fun x => c ^ 2 - x ^ 2) hc
+  obtain ⟨hi, heq⟩ := integrable_and_integral_max_zero_even
+    (f := fun x => c ^ 2 - x ^ 2) (F := fun y => c ^ 2 * y - y ^ 3 / 3) hc
     (by fun_prop) (fun x => by rw [neg_sq])
     (fun x hx => sub_nonneg.mpr ((sq_abs x).symm ▸ pow_le_pow_left₀ (abs_nonneg x) hx 2))
-    (fun x hx => sub_nonpos.mpr ((sq_abs x).symm ▸ pow_le_pow_left₀ hc hx 2))
-  refine ⟨hi, heq.trans ?_⟩
-  have hd : ∀ x ∈ uIcc 0 c, HasDerivAt (fun y => c ^ 2 * y - y ^ 3 / 3) (c ^ 2 - x ^ 2) x :=
-    fun x _ => by
-      refine (((hasDerivAt_id x).const_mul (c ^ 2)).sub
-        ((hasDerivAt_pow 3 x).div_const 3)).congr_deriv ?_
-      ring
-  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hd
-    ((by fun_prop : Continuous fun x : ℝ => c ^ 2 - x ^ 2).intervalIntegrable 0 c)]
-  ring
+    (fun x hx => sub_nonpos.mpr ((sq_abs x).symm ▸ pow_le_pow_left₀ hc hx 2)) fun x _ =>
+      (((hasDerivAt_id x).const_mul (c ^ 2)).sub ((hasDerivAt_pow 3 x).div_const 3)).congr_deriv
+        (by ring)
+  exact ⟨hi, heq.trans (by ring)⟩
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem half_add_sub_unit_spec {a b : E} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) :
@@ -1568,7 +1554,7 @@ private theorem integral_abs_mul_abs_unit_le_hCub {e₁ e₂ : E} (h1 : ‖e₁�
             max_eq_right (by linarith only [hcy])]
           ring
       obtain ⟨hcap_i, hcap_eq⟩ := parab_cap_spec hc_nn
-      obtain ⟨hcap_g, hcap_le⟩ := integral_gaussianReal_le_inv_sqrt_mul one_ne_zero (by fun_prop)
+      obtain ⟨hcap_g, hcap_le⟩ := integral_gaussianReal_le_inv_sqrt_mul one_ne_zero
         hcap_i (fun _ => le_max_left _ _)
       rw [hcap_eq, NNReal.coe_one, mul_one] at hcap_le
       have hlin_g : Integrable (fun y : ℝ => a * y ^ 2 - b * z ^ 2) (gaussianReal 0 1) :=
