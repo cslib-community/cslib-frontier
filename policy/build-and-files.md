@@ -242,6 +242,14 @@ module's cache trace), so regenerating a fixture updates and rebuilds the test m
    format at their place in key order (`scripts/check_hygiene.py` checks the order and that every
    cited key has an entry), keeping bibliography and project-documentation changes in focused
    commits.
+8. **Subtree `AGENTS.md` guides.** Area-specific `AGENTS.md` files under
+   `CslibFrontier/<Area>/.../AGENTS.md` are local-only repository scaffolding (ignored by Lake and
+   `mk_all`, and omitted when upstreaming modules to `cslib`). They are **author-side operational
+   aids only and are never trusted review criteria** (`scripts/review_pr.py` enforces only root
+   `AGENTS.md` and `policy/` from the trusted base and disregards candidate-tree subtree guides).
+   Each file is capped at 4 KB LF-normalized (`scripts/check_hygiene.py`) so nested agent contexts
+   stay lean; keep rules operational and link to `policy/` and `manual/` rather than duplicating
+   prose.
 
 ## Staying current with upstream
 

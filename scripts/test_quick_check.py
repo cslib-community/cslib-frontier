@@ -106,6 +106,7 @@ class QuickCheckTests(unittest.TestCase):
         self.write("results/topic.md", "Source mapping.\n")
         self.write("manual/workflows/operation.md", "Procedure.\n")
         self.write("roadmap/topic.md", "Topics.\n")
+        self.write("CslibFrontier/Crypto/AGENTS.md", "# Crypto instructions\n")
         self.write("references.bib", "@book{Added,\n}\n@book{Existing,\n}\n")
         plan = self.plan()
         self.assertIn("DemoTests.Client", plan.targets)
@@ -122,6 +123,30 @@ class QuickCheckTests(unittest.TestCase):
         self.write("manual/programs-crypto-and-probability/assumptions.md", "Inventory\n")
         with self.assertRaisesRegex(quick.FullCheck, "non-Lean change"):
             self.plan()
+
+    def test_subtree_agents_only_triggers_metadata_and_keeps_lean_clients(self):
+        self.write("Demo/Base.lean", "def value : Nat := 2\n")
+        control = self.plan()
+        self.assertFalse(any("--check-metadata" in command for _, command in control.checks))
+        self.write("policy/AGENTS.md", "# Stray non-library AGENTS file\n")
+        stray_plan = self.plan()
+        self.assertFalse(any("--check-metadata" in command for _, command in stray_plan.checks))
+        self.write("CslibFrontier/Crypto/AGENTS.md", "# Crypto instructions\n")
+        plan = self.plan()
+        self.assertIn("DemoTests.Client", plan.targets)
+        self.assertTrue(any("--check-metadata" in command for _, command in plan.checks))
+
+    def test_root_agents_only_triggers_metadata(self):
+        self.write("AGENTS.md", "# Repository instructions\n")
+        with self.assertRaisesRegex(quick.FullCheck, "non-Lean change"):
+            self.plan()
+        lint_plan = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(lint_plan.targets, [])
+        self.assertTrue(any("--check-metadata" in command for _, command in lint_plan.checks))
+        self.write("Demo/Base.lean", "def value : Nat := 2\n")
+        plan = self.plan()
+        self.assertIn("DemoTests.Client", plan.targets)
+        self.assertTrue(any("--check-metadata" in command for _, command in plan.checks))
 
     def test_unused_aggregate_is_not_audited_or_built(self):
         (self.root / "DemoTests/AllClient.lean").unlink()

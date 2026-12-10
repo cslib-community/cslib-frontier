@@ -19,10 +19,10 @@ import tomllib
 
 try:
     from check_progress import run_logged
-    from ci.select_checks import prose_path
+    from ci.select_checks import is_subtree_agents_md, prose_path
 except ModuleNotFoundError:
     from scripts.check_progress import run_logged
-    from scripts.ci.select_checks import prose_path
+    from scripts.ci.select_checks import is_subtree_agents_md, prose_path
 
 
 class FullCheck(Exception):
@@ -769,7 +769,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                and path not in lint_ignored and path not in changed_inputs]
     hygiene = sorted(path for status, path in changes
                      if status != "D" and path.startswith(HYGIENE_ROOTS))
-    metadata = any(p in {"references.bib", "ROADMAP.md"} or p.startswith("roadmap/") for p in prose)
+    metadata = any(p in {"references.bib", "ROADMAP.md", "AGENTS.md"} or p.startswith("roadmap/")
+                   or is_subtree_agents_md(p) for p in prose)
     if hygiene or metadata:
         label = "source hygiene and bibliography/roadmap checks" if metadata else "source hygiene (changed files)"
         checks.insert(0, (label,
