@@ -11,20 +11,16 @@ public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Algorithms.Lean.Euler.Circuit
 import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.Hasse
 import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # General network cost-sharing schemes, nonoblivious `PoA ≤ 2`, and substantial moves
@@ -1322,22 +1318,11 @@ theorem substantial_steps_le_div_mul_log {ι : Type*} {S : ι → Type*} [Decida
     have := mul_nonpos_of_nonneg_of_nonpos (pow_nonneg h1δ.le t) hle
     linarith [hdecay t le_rfl]
   have hmax_pos : 0 < Φ_max := lt_of_lt_of_le hΦ0_pos h0
-  have hpow_le_exp : (1 - δ) ^ t ≤ Real.exp (-(t : ℝ) * δ) := by
-    rw [neg_mul]; exact Real.one_sub_pow_le_exp (by linarith) le_rfl
-  have hbound : Φ_min ≤ Real.exp (-(t : ℝ) * δ) * Φ_max :=
-    calc Φ_min
-        ≤ Φ (γ t) := ht
-      _ ≤ (1 - δ) ^ t * Φ (γ 0) := hdecay t le_rfl
-      _ ≤ (1 - δ) ^ t * Φ_max := mul_le_mul_of_nonneg_left h0 (pow_nonneg h1δ.le t)
-      _ ≤ Real.exp (-(t : ℝ) * δ) * Φ_max := mul_le_mul_of_nonneg_right hpow_le_exp hmax_pos.le
-  have hdiv : Φ_min / Φ_max ≤ Real.exp (-(t : ℝ) * δ) := (div_le_iff₀ hmax_pos).mpr hbound
-  have hlog := Real.log_le_log (div_pos hmin_pos hmax_pos) hdiv
-  rw [Real.log_exp, Real.log_div hmin_pos.ne' hmax_pos.ne'] at hlog
-  have hlog' : (t : ℝ) * δ ≤ Real.log (Φ_max / Φ_min) := by
-    rw [Real.log_div hmax_pos.ne' hmin_pos.ne']
-    linarith
+  have h1e : 1 - δ ≤ Real.exp (-δ) := by linarith [Real.add_one_le_exp (-δ)]
+  have hbound : Φ_min ≤ (1 - δ) ^ t * Φ_max :=
+    (ht.trans (hdecay t le_rfl)).trans (mul_le_mul_of_nonneg_left h0 (pow_nonneg h1δ.le t))
   rw [one_div, inv_mul_eq_div, le_div_iff₀ hδ0]
-  linarith
+  real_log [h1e, hbound]
 
 /-- **Exercise 19.12(a) (global connection game specialization)** ([TardosWexler2007], p. 514):
 in a `k`-player `FairConnectionGame` with edge costs in `[c_min, c_max]` (`0 < c_min`), any

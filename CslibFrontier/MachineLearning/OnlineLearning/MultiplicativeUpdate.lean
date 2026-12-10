@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Multiplicative updates for learning with experts
@@ -210,13 +209,9 @@ theorem sum_log_le_log_card_add [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (�
 their sum is then `2 √(T L)`. -/
 theorem sqrt_div_mul_add_div_sqrt_div {L T : ℝ} (hL : 0 < L) (hT : 0 < T) :
     √(L / T) * T + L / √(L / T) = 2 * √(T * L) := by
-  rw [sqrt_div hL.le, sqrt_mul hT.le]
-  have ha := sqrt_pos.mpr hL
-  have hb := sqrt_pos.mpr hT
-  have hL' := sq_sqrt hL.le
-  have hT' := sq_sqrt hT.le
-  field_simp
-  nlinarith [hL', hT']
+  have h1 : √(L / T) * T = √(T * L) := by real_log
+  have h2 : L / √(L / T) = √(T * L) := by real_log
+  linarith
 
 /-! ### Adaptive adversaries -/
 

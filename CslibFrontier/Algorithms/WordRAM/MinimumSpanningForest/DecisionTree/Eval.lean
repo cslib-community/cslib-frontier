@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contract
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -236,17 +237,6 @@ theorem dt_eval_msf_correct {v mask d intBase leafBase : ℕ} {mem : ℕ → ℕ
 
 /-! ## Section 2: Word-RAM Structures and Step Realizations -/
 
-private structure DTScanState where
-  idx : ℕ
-  mask : ℕ
-  deriving DecidableEq
-
-private word_enc_structure encDTScanState : DTScanState where
-  idx : wordWords,
-  mask : wordWords
-
-private instance : WordEncoding DTScanState := ⟨2, encDTScanState⟩
-
 private structure DTScanEnv where
   edgeBase : ℕ
   slotMap : ℕ
@@ -428,47 +418,45 @@ private theorem realizes_copy4 :
     obtain ⟨h16, hp1, hp2⟩ := h
     first | exact hp1 | exact hp2 | fits
 
-private def dtScanEdgeStep (x : DTScanEnv × DTScanState) : Memory.Prog DTScanState := do
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let u ← Memory.read (env.edgeBase + 4 * st.idx)
-  let v ← Memory.read (env.edgeBase + 4 * st.idx + 1)
+private def dtScanEdgeBody (x : (DTScanEnv × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let u ← Memory.read (x.1.1.edgeBase + 4 * x.1.2)
+  let v ← Memory.read (x.1.1.edgeBase + 4 * x.1.2 + 1)
   if u < v then
     let p := v * (v - 1) / 2 + u
-    Memory.write (env.slotMap + p) st.idx
-    pure ⟨st.idx + 1, st.mask ||| (1 <<< p)⟩
+    Memory.write (x.1.1.slotMap + p) x.1.2
+    pure (x.2 ||| (1 <<< p))
   else
     let p := u * (u - 1) / 2 + v
-    Memory.write (env.slotMap + p) st.idx
-    pure ⟨st.idx + 1, st.mask ||| (1 <<< p)⟩
+    Memory.write (x.1.1.slotMap + p) x.1.2
+    pure (x.2 ||| (1 <<< p))
 
-private def dtScanEdgeStepSafe (w : ℕ) (x : DTScanEnv × DTScanState)
-    (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let u := s.mem (env.edgeBase + 4 * st.idx)
-  let v := s.mem (env.edgeBase + 4 * st.idx + 1)
+private def dtScanEdgeBodySafe (w : ℕ) (x : (DTScanEnv × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  let u := s.mem (x.1.1.edgeBase + 4 * x.1.2)
+  let v := s.mem (x.1.1.edgeBase + 4 * x.1.2 + 1)
   let hi := if u < v then v else u
-  let lo := if u < v then u else v
-  let p := hi * (hi - 1) / 2 + lo
-  Fits w 16 ∧ Fits w (st.idx + 1) ∧ 1 ≤ hi ∧ Fits w (hi * (hi - 1)) ∧
-  Fits w (st.mask ||| (1 <<< p)) ∧
-  (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (dtScanEdgeStep x))
+  Fits w 16 ∧ 1 ≤ hi ∧ Fits w (hi * (hi - 1)) ∧ Fits w (x.2 ||| (1 <<< edgePairIdx u v))
 
-private theorem realizes_dtScanEdgeStep : Realizes .exact
-    dtScanEdgeStep
-    (appendWords (WordEncoding.encode (α := DTScanEnv)) (WordEncoding.encode (α := DTScanState)))
-    (WordEncoding.encode (α := DTScanState)) dtScanEdgeStepSafe (fun _ _ => 0) := by
-  unfold dtScanEdgeStep; realize
-  all_goals
-    obtain ⟨h16, hidx, hhi, hmul, hor, hv⟩ := h
-    dsimp only [dtScanEdgeStep, StateTransitionSpec.clientHistory] at hv
-    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
-    try simp only [hc, ite_true, ite_false] at hhi hmul hor hv
-    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.stepFn, Memory.write, Memory.valid] at hv
-    first | exact hhi | decide | fits
+private theorem realizes_dtScanEdgeLoop : Realizes .exact
+    (fun ((env, n), init) => forRangeFoldProg dtScanEdgeBody env n init)
+    WordEncoding.encode WordEncoding.encode
+    (fun w ((env, n), init) s =>
+      forRangeFoldSafe dtScanEdgeBody dtScanEdgeBodySafe w env n init s)
+    (fun _ _ => 0) :=
+  realizes_forRangeFoldProg
+    (by
+      unfold dtScanEdgeBody
+      realize with hv
+      all_goals
+        obtain ⟨h16, hhi, hmul, hor⟩ := h
+        rcases hv with ⟨h1, h2, hv⟩
+        simp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid, edgePairIdx,
+          pairIdx, PFunctor.FreeM.bind_eq_bind, pure_bind] at h1 h2 hhi hmul hor hv
+        try simp only [hc, ite_true, ite_false] at hhi hmul hor hv
+        simp only [StateTransitionSpec.runClient_lift_bind',
+          StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
+          Memory.valid] at hv
+        first | exact hhi | decide | fits [hmem.frontier_fits])
+    fun _ _ => by rw [dtScanEdgeBody, memoryCost_bind']; exact Nat.le_add_right 1 _
 
 private def dtFillOrigBody (x : DTFillEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
@@ -540,66 +528,69 @@ private theorem realizes_dtWalkStep : Realizes .exact
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
     first | exact h1 | exact ⟨h16, hnode, hv.right.right.right.right⟩ | fits
 
-private def dtEmitStep (x : DTEmitEnv × DTScanState) : Memory.Prog DTScanState := do
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let slot ← Memory.read (env.origSlot + st.idx)
-  if (env.ansMask >>> st.idx) &&& 1 = 1 then
-    copy4 (env.edgeBase + 4 * slot, env.outBase + 4 * st.mask)
-    pure ⟨st.idx + 1, st.mask + 1⟩
+private def dtEmitBody (x : (DTEmitEnv × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let slot ← Memory.read (x.1.1.origSlot + x.1.2)
+  if (x.1.1.ansMask >>> x.1.2) &&& 1 = 1 then
+    copy4 (x.1.1.edgeBase + 4 * slot, x.1.1.outBase + 4 * x.2)
+    pure (x.2 + 1)
   else
-    pure ⟨st.idx + 1, st.mask⟩
+    pure x.2
 
-private def dtEmitStepSafe (w : ℕ) (x : DTEmitEnv × DTScanState) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let st := Prod.snd x
-  Fits w 16 ∧ Fits w (st.idx + 1) ∧ Fits w (st.mask + 1) ∧
-  env.origSlot + st.idx < s.frontier ∧
-  ((env.ansMask >>> st.idx) &&& 1 = 1 →
-    env.edgeBase + 4 * s.mem (env.origSlot + st.idx) + 4 ≤ s.frontier ∧
-    env.outBase + 4 * st.mask + 4 ≤ s.frontier)
+private def dtEmitBodySafe (w : ℕ) (x : (DTEmitEnv × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  Fits w 16 ∧
+  ((x.1.1.ansMask >>> x.1.2) &&& 1 = 1 →
+    x.1.1.edgeBase + 4 * s.mem (x.1.1.origSlot + x.1.2) + 4 ≤ s.frontier ∧
+    x.1.1.outBase + 4 * x.2 + 4 ≤ s.frontier)
 
-private theorem realizes_dtEmitStep : Realizes .exact
-    dtEmitStep
-    (appendWords (WordEncoding.encode (α := DTEmitEnv)) (WordEncoding.encode (α := DTScanState)))
-    (WordEncoding.encode (α := DTScanState)) dtEmitStepSafe (fun _ _ => 0) := by
-  unfold dtEmitStep; realize [realizes_copy4] with hv
-  all_goals
-    obtain ⟨h16, hidx, hmask, hlt, hcopy⟩ := h
-    dsimp only [dtEmitStep, StateTransitionSpec.clientHistory] at hv
-    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
-    first | exact (hcopy hc).1 | exact (hcopy hc).2 | fits
+private theorem realizes_dtEmitLoop : Realizes .exact
+    (fun ((env, n), init) => forRangeFoldProg dtEmitBody env n init)
+    WordEncoding.encode WordEncoding.encode
+    (fun w ((env, n), init) s => forRangeFoldSafe dtEmitBody dtEmitBodySafe w env n init s)
+    (fun _ _ => 0) :=
+  realizes_forRangeFoldProg
+    (by
+      unfold dtEmitBody
+      realize [realizes_copy4] with hv
+      all_goals
+        obtain ⟨h16, hcopy⟩ := h
+        rcases hv with ⟨h1, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1
+        first
+        | exact (hcopy hc).1
+        | exact (hcopy hc).2
+        | fits [hmem.frontier_fits, (hcopy hc).1, (hcopy hc).2]
+        | fits [hmem.frontier_fits])
+    fun _ _ => by rw [dtEmitBody, memoryCost_bind']; exact Nat.le_add_right 1 _
 
 private def evalDTSetupWithSlotMap (d : DTSetupArgs) : Memory.Prog DTSetupOut := do
-  let scan ← iterate dtScanEdgeStep ⟨d.edgeBase, d.slotMap⟩ d.numEdges ⟨0, 0⟩
-  let entryPtr ← Memory.read (d.tableBase + scan.mask)
+  let mask ← forRangeFoldProg dtScanEdgeBody ⟨d.edgeBase, d.slotMap⟩ d.numEdges 0
+  let entryPtr ← Memory.read (d.tableBase + mask)
   let e ← Memory.read entryPtr
   let origSlot ← Memory.allocDirty e
   pure ⟨entryPtr, e, origSlot, d.slotMap⟩
 
 private def evalDTSetupWithSlotMapSafe (w : ℕ) (d : DTSetupArgs) (s : Memory.State) : Prop :=
-  let scan := (Memory.spec 0).clientResult s
-    (iterate dtScanEdgeStep ⟨d.edgeBase, d.slotMap⟩ d.numEdges ⟨0, 0⟩)
+  let mask := (Memory.spec 0).clientResult s
+    (forRangeFoldProg dtScanEdgeBody ⟨d.edgeBase, d.slotMap⟩ d.numEdges 0)
   let s1 := (Memory.spec 0).clientState s
-    (iterate dtScanEdgeStep ⟨d.edgeBase, d.slotMap⟩ d.numEdges ⟨0, 0⟩)
-  let entryPtr := s1.mem (d.tableBase + scan.mask)
+    (forRangeFoldProg dtScanEdgeBody ⟨d.edgeBase, d.slotMap⟩ d.numEdges 0)
+  let entryPtr := s1.mem (d.tableBase + mask)
   let e := s1.mem entryPtr
   Fits w 16 ∧ 1 ≤ d.numVerts ∧ Fits w (d.numVerts * (d.numVerts - 1)) ∧
-  Fits w (d.tableBase + scan.mask) ∧ Fits w (s1.frontier + e) ∧
-  d.tableBase + scan.mask < s1.frontier ∧ entryPtr < s1.frontier ∧
-  iterationSafe dtScanEdgeStep dtScanEdgeStepSafe w ⟨d.edgeBase, d.slotMap⟩ d.numEdges ⟨0, 0⟩ s
+  Fits w (d.tableBase + mask) ∧ Fits w (s1.frontier + e) ∧
+  d.tableBase + mask < s1.frontier ∧ entryPtr < s1.frontier ∧
+  forRangeFoldSafe dtScanEdgeBody dtScanEdgeBodySafe w ⟨d.edgeBase, d.slotMap⟩ d.numEdges 0 s
 
 private theorem realizes_evalDTSetupWithSlotMap : Realizes .exact
     evalDTSetupWithSlotMap (WordEncoding.encode (α := DTSetupArgs))
     (WordEncoding.encode (α := DTSetupOut)) evalDTSetupWithSlotMapSafe (fun _ _ => 0) := by
   unfold evalDTSetupWithSlotMap
-  realize [realizes_dtScanEdgeStep]
+  realize [realizes_dtScanEdgeLoop]
   all_goals
     obtain ⟨h16, hnv, hmul, htb, hs1, hlt1, hlt2, hit⟩ := h
     first
+    | exact hit
     | fits
-    | exact iterationSafe_imp hit (fun _ => rfl) (fun _ _ hs => hs)
 
 private def evalDTRunTree (d : DTRunArgs) : Memory.Prog ℕ := do
   forRangeProg dtFillOrigBody
@@ -609,9 +600,8 @@ private def evalDTRunTree (d : DTRunArgs) : Memory.Prog ℕ := do
     ⟨d.setup.entryPtr + 2 + d.setup.edgeCount, d.setup.origSlot, d.edgeBase⟩ depth 1
   let ansMask ← Memory.read
     (d.setup.entryPtr + 2 + d.setup.edgeCount + 2 * ((1 <<< depth) - 1) + (node - (1 <<< depth)))
-  let res ← iterate dtEmitStep
-    ⟨ansMask, d.setup.origSlot, d.edgeBase, d.outBase⟩ d.setup.edgeCount ⟨0, 0⟩
-  pure res.mask
+  forRangeFoldProg dtEmitBody
+    ⟨ansMask, d.setup.origSlot, d.edgeBase, d.outBase⟩ d.setup.edgeCount 0
 
 private def evalDTRunTreeSafe (w : ℕ) (d : DTRunArgs) (s : Memory.State) : Prop :=
   let fillEnv : DTFillEnv := ⟨d.setup.entryPtr + 2, d.setup.slotMap, d.setup.origSlot⟩
@@ -629,15 +619,15 @@ private def evalDTRunTreeSafe (w : ℕ) (d : DTRunArgs) (s : Memory.State) : Pro
   Fits w (d.setup.entryPtr + 2 + d.setup.edgeCount) ∧ Fits w ansMask ∧ Fits w leafAddr ∧
   d.setup.entryPtr + 1 < s1.frontier ∧ leafAddr < s2.frontier ∧
   iterationSafe dtWalkStep dtWalkStepSafe w walkEnv depth 1 s1 ∧
-  iterationSafe dtEmitStep dtEmitStepSafe w
-    ⟨ansMask, d.setup.origSlot, d.edgeBase, d.outBase⟩ d.setup.edgeCount ⟨0, 0⟩ s2
+  forRangeFoldSafe dtEmitBody dtEmitBodySafe w
+    ⟨ansMask, d.setup.origSlot, d.edgeBase, d.outBase⟩ d.setup.edgeCount 0 s2
 
 private theorem realizes_evalDTRunTree : Realizes .exact
     evalDTRunTree (WordEncoding.encode (α := DTRunArgs)) (WordEncoding.encode (α := ℕ))
     evalDTRunTreeSafe (fun _ _ => 0) := by
   unfold evalDTRunTree
   set_option realize.stageLoopEnv true in
-  realize [realizes_dtFillOrigLoop, realizes_dtWalkStep, realizes_dtEmitStep]
+  realize [realizes_dtFillOrigLoop, realizes_dtWalkStep, realizes_dtEmitLoop]
   all_goals
     obtain ⟨h16, hp, hle, hlt, hint, ham, hla, hd1, hl, hw, he⟩ := h
     first
@@ -817,36 +807,34 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
   let mask := dtGraphMask (C.map fun e => (e.u, e.v))
   let scanEnv : DTScanEnv := ⟨d.edgeBase, d.slotMap⟩
   let S_scan : Set ℕ := Set.Ico d.slotMap (d.slotMap + maxE)
-  let invCore (k : ℕ) (st : DTScanState) (t : Memory.State) : Prop :=
-    st.idx = k ∧ st.mask = dtGraphMask ((C.take k).map fun e => (e.u, e.v)) ∧
+  let invCore (k : ℕ) (curMask : ℕ) (t : Memory.State) : Prop :=
+    curMask = dtGraphMask ((C.take k).map fun e => (e.u, e.v)) ∧
     t.frontier = s.frontier ∧
     ∀ i (hi : i < k), ∀ (hiC : i < C.length),
       t.mem (d.slotMap + edgePairIdx (C[i]'hiC).u.val (C[i]'hiC).v.val) = i
-  let inv (k : ℕ) (st : DTScanState) (t : Memory.State) : Prop :=
-    invCore k st t ∧ Memory.WellFormed w t
-  obtain ⟨hsafe_loop, hft_scan⟩ := Memory.FramedTriple.iterate
-    (body := dtScanEdgeStep) (safe := dtScanEdgeStepSafe) (d := scanEnv) (c := 3) (n := C.length)
-    (a₀ := ⟨0, 0⟩) (S := S_scan) inv
-    ⟨⟨rfl, rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
-    (fun k hk_lt st t ⟨⟨hidx_eq, hmask_eq, htfr, hslots⟩, hwt⟩ hmod => by
-      subst hidx_eq
+  let inv (k : ℕ) (curMask : ℕ) (t : Memory.State) : Prop :=
+    invCore k curMask t ∧ Memory.WellFormed w t
+  obtain ⟨hsafe_loop, hft_scan⟩ := forRangeFoldProg_framed
+    (body := dtScanEdgeBody) (bodySafe := dtScanEdgeBodySafe) (env := scanEnv) (c := 3)
+    (n := C.length) (init := 0) (S := S_scan) inv
+    ⟨⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
+    (fun k hk_lt curMask t ⟨⟨hmask_eq, htfr, hslots⟩, hwt⟩ hmod => by
       have hin_t : HoldsIndexedEdges d.edgeBase C t.mem :=
         hin.congr fun a _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
-      obtain ⟨hu, hv, _, _⟩ := hin_t st.idx hk_lt
-      let u := C[st.idx].u.val; let v := C[st.idx].v.val
+      obtain ⟨hu, hv, _, _⟩ := hin_t k hk_lt
+      let u := C[k].u.val; let v := C[k].v.val
       let p := edgePairIdx u v
       have hp_lt : p < maxE := edgePairIdx_lt_choose_two _ (hno _ (List.getElem_mem hk_lt))
-      have hstep_body : Memory.FramedTriple w t (Memory.write (d.slotMap + p) st.idx >>= fun _ =>
-            pure (⟨st.idx + 1, st.mask ||| (1 <<< p)⟩ : DTScanState)) 1 S_scan
-            (invCore (st.idx + 1)) := by
+      have hstep_body : Memory.FramedTriple w t (Memory.write (d.slotMap + p) k >>= fun _ =>
+            pure (curMask ||| (1 <<< p))) 1 S_scan (invCore (k + 1)) := by
         framed_walk
-        refine ⟨rfl, ?_, htfr, fun i hi hiC => ?_⟩
-        · have htake : C.take (st.idx + 1) = C.take st.idx ++ [C[st.idx]] := by
+        refine ⟨?_, htfr, fun i hi hiC => ?_⟩
+        · have htake : C.take (k + 1) = C.take k ++ [C[k]] := by
             rw [List.take_add_one, List.getElem?_eq_getElem hk_lt]; simp
           dsimp only [dtGraphMask] at hmask_eq ⊢
           rw [htake, List.map_append, List.map_singleton, List.foldl_append, List.foldl_cons,
             List.foldl_nil, hmask_eq]
-        · by_cases hist : i = st.idx
+        · by_cases hist : i = k
           · subst hist; simp [p, u, v]
           · have hp_ne : edgePairIdx (C[i]'hiC).u.val (C[i]'hiC).v.val ≠ p := fun heq =>
               hist (congrArg Fin.val (hsimp'.2 (by
@@ -854,11 +842,11 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
                   (hno _ (List.getElem_mem hiC)) (hno _ (List.getElem_mem hk_lt)) heq :
                 edgeEnds (C.map IndexedEdge.toWeighted) ⟨i, (List.length_map _).symm ▸ hiC⟩ =
                 edgeEnds (C.map IndexedEdge.toWeighted)
-                  ⟨st.idx, (List.length_map _).symm ▸ hk_lt⟩)))
+                  ⟨k, (List.length_map _).symm ▸ hk_lt⟩)))
             dsimp only; rw [Function.update_of_ne (by omega)]; exact hslots i (by omega) hiC
-      have hft : Memory.FramedTriple w t (dtScanEdgeStep (scanEnv, st)) 3 S_scan
-          (inv (st.idx + 1)) := by
-        dsimp only [dtScanEdgeStep, scanEnv]
+      have hft : Memory.FramedTriple w t (dtScanEdgeBody ((scanEnv, k), curMask)) 3 S_scan
+          (inv (k + 1)) := by
+        dsimp only [dtScanEdgeBody, scanEnv]
         refine Memory.FramedTriple.wellFormed hwt (Memory.FramedTriple.read_bind (by omega)
           (Memory.FramedTriple.read_bind (by omega) ?_))
         rw [hu, hv]
@@ -867,45 +855,42 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
           exact hstep_body
         · rw [show u * (u - 1) / 2 + v = p by simp [p, u, v, edgePairIdx, pairIdx, huv]]
           exact hstep_body
-      exact hft.safe_and fun hv_st => by
-        have hne : u ≠ v := Fin.val_ne_of_ne (hno _ (List.getElem_mem hk_lt))
-        let hi := if u < v then v else u; let lo := if u < v then u else v
-        have hhi_le : hi ≤ d.numVerts := by
-          dsimp only [hi, u, v]
-          split_ifs <;> [exact C[st.idx].v.isLt.le; exact C[st.idx].u.isLt.le]
-        have hp_eq : hi * (hi - 1) / 2 + lo = p := by
-          dsimp only [hi, lo, p, edgePairIdx, pairIdx]; split_ifs <;> rfl
-        have hmask_lt : st.mask < 2 ^ maxE := hmask_eq ▸ dtGraphMask_lt _ fun e he => by
-          obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he; exact hno e₀ (List.mem_of_mem_take he₀)
-        dsimp only [dtScanEdgeStepSafe, scanEnv]; rw [hu, hv]
-        refine ⟨h16, by fits, by split_ifs <;> omega,
-          hfit_mul.of_le (Nat.mul_le_mul hhi_le (Nat.sub_le_sub_right hhi_le 1)), ?_, hv_st⟩
-        change Fits w (st.mask ||| (1 <<< (hi * (hi - 1) / 2 + lo)))
-        rw [hp_eq]
-        have hlt_2e : st.mask ||| (1 <<< p) < 2 ^ maxE :=
-          Nat.or_lt_two_pow hmask_lt (by rw [Nat.shiftLeft_eq, one_mul]
-                                         exact Nat.pow_lt_pow_right (by decide) hp_lt)
-        exact hwt.frontier_fits.of_le
+      refine ⟨?_, hft⟩
+      have hne : u ≠ v := Fin.val_ne_of_ne (hno _ (List.getElem_mem hk_lt))
+      let hi := if u < v then v else u
+      have hhi_le : hi ≤ d.numVerts := by
+        dsimp only [hi, u, v]
+        split_ifs <;> [exact C[k].v.isLt.le; exact C[k].u.isLt.le]
+      have hmask_lt : curMask < 2 ^ maxE := hmask_eq ▸ dtGraphMask_lt _ fun e he => by
+        obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he; exact hno e₀ (List.mem_of_mem_take he₀)
+      have hlt_2e : curMask ||| (1 <<< p) < 2 ^ maxE :=
+        Nat.or_lt_two_pow hmask_lt (by rw [Nat.shiftLeft_eq, one_mul]
+                                       exact Nat.pow_lt_pow_right (by decide) hp_lt)
+      dsimp only [dtScanEdgeBodySafe, scanEnv]
+      rw [hu, hv]
+      exact ⟨h16, by split_ifs <;> omega,
+        hfit_mul.of_le (Nat.mul_le_mul hhi_le (Nat.sub_le_sub_right hhi_le 1)),
+        hwt.frontier_fits.of_le
           ((hlt_2e.le.trans (Nat.pow_le_pow_right (by decide) (Nat.choose_le_choose 2 hvr))).trans
-            ((Nat.le_add_left _ _).trans (hbnd'.1.trans (htfr.symm ▸ htab_fr)))) )
+            ((Nat.le_add_left _ _).trans (hbnd'.1.trans (htfr.symm ▸ htab_fr))))⟩)
     fun _ _ h _ => h
-  obtain ⟨scan, s1, hscan_eq, hs1_eq, hft_scan_eq, hmod_scan,
-      ⟨_, hscan_mask, hs1_fr, hslots_s1⟩, hwf1⟩ := hft_scan.exists_eq
+  obtain ⟨scanMask, s1, hscan_eq, hs1_eq, hft_scan_eq, hmod_scan,
+      ⟨hscan_mask, hs1_fr, hslots_s1⟩, hwf1⟩ := hft_scan.exists_eq
   rw [List.take_of_length_le le_rfl] at hscan_mask
   obtain ⟨hmask_lt_v, hlen_mask, _, _⟩ := endsOfMask_reindex_indexedEdges C hsimp
   have htab_v := holdsDTTable_for_le htab hvr hmask_lt_v
   dsimp only at htab_v; obtain ⟨hmask_lt_r0, hep_e, _, _⟩ := htab_v
   have hbnd_m := hbnd'.2 mask hmask_lt_r0; dsimp only at hbnd_m
-  have htb_lt_tab : d.tableBase + scan.mask < tableFrontier := by
+  have htb_lt_tab : d.tableBase + scanMask < tableFrontier := by
     have := hbnd'.1; rw [hscan_mask]; omega
-  have hep_s1 : s1.mem (d.tableBase + scan.mask) = s.mem (d.tableBase + mask) := by
+  have hep_s1 : s1.mem (d.tableBase + scanMask) = s.mem (d.tableBase + mask) := by
     rw [hmod_scan.mem_eq_of_not_mem (by omega) (hslot_disj_tab _ htb_lt_tab), hscan_mask]
-  have hep_lt_tab : s1.mem (d.tableBase + scan.mask) < tableFrontier := by
+  have hep_lt_tab : s1.mem (d.tableBase + scanMask) < tableFrontier := by
     rw [hep_s1]; have : 1 ≤ 2 ^ s.mem (s.mem (d.tableBase + mask) + 1) := Nat.one_le_two_pow; omega
-  have he_s1 : s1.mem (s1.mem (d.tableBase + scan.mask)) = C.length := by
+  have he_s1 : s1.mem (s1.mem (d.tableBase + scanMask)) = C.length := by
     rw [hep_s1, hmod_scan.mem_eq_of_not_mem (by omega)
       (hslot_disj_tab _ (hep_s1 ▸ hep_lt_tab)), hep_e, hlen_mask]
-  have hfit_e : Fits w (s1.frontier + s1.mem (s1.mem (d.tableBase + scan.mask))) := by
+  have hfit_e : Fits w (s1.frontier + s1.mem (s1.mem (d.tableBase + scanMask))) := by
     rw [hs1_fr, he_s1]; exact hfit
   have hsafe : evalDTSetupWithSlotMapSafe w d s := by
     dsimp only [evalDTSetupWithSlotMapSafe]
@@ -1047,7 +1032,7 @@ private theorem iterate_dtWalkStep_spec {w v dInit intBase leafBase edgeBase ori
       ⟨ht_end, (show walkCompleteTree intBase leafBase s.mem cmp (dInit - dInit) res = res by
         rw [Nat.sub_self]; rfl).symm.trans hwalk_end⟩
 
-private theorem iterate_dtEmitStep_spec {w v e ansMask origSlot edgeBase outBase : ℕ}
+private theorem forRangeFold_dtEmit_spec {w v e ansMask origSlot edgeBase outBase : ℕ}
     {C : List (IndexedEdge v)} (σ : Fin C.length ≃ Fin e) (he_len : e = C.length)
     {s : Memory.State} (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hin : HoldsIndexedEdges edgeBase C s.mem)
@@ -1058,12 +1043,12 @@ private theorem iterate_dtEmitStep_spec {w v e ansMask origSlot edgeBase outBase
     (hout_disj_orig : origSlot + e ≤ outBase ∨ outBase + 4 * e ≤ origSlot)
     (horig : ∀ j (hj : j < e), s.mem (origSlot + j) = (σ.symm ⟨j, hj⟩).val) :
     let env : DTEmitEnv := ⟨ansMask, origSlot, edgeBase, outBase⟩
-    let prog := iterate dtEmitStep env e ⟨0, 0⟩
+    let prog := forRangeFoldProg dtEmitBody env e 0
     let F := ((List.finRange e).filter fun j => ansMask.testBit j.val).map
       fun j => C[(σ.symm j).val]
-    iterationSafe dtEmitStep dtEmitStepSafe w env e ⟨0, 0⟩ s ∧
+    forRangeFoldSafe dtEmitBody dtEmitBodySafe w env e 0 s ∧
     Memory.FramedTriple w s prog (9 * e) (Set.Ico outBase (outBase + 4 * e)) fun res s' =>
-      res.mask = F.length ∧ s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
+      res = F.length ∧ s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
       HoldsIndexedEdges outBase F s'.mem := by
   let env : DTEmitEnv := ⟨ansMask, origSlot, edgeBase, outBase⟩
   let S : Set ℕ := Set.Ico outBase (outBase + 4 * e)
@@ -1072,54 +1057,46 @@ private theorem iterate_dtEmitStep_spec {w v e ansMask origSlot edgeBase outBase
       fun j => C[(σ.symm j).val]
   have hpref_e : prefF e = ((List.finRange e).filter fun j => ansMask.testBit j.val).map
       fun j => C[(σ.symm j).val] := by
-    dsimp only [prefF]; rw [List.take_of_length_le (by simp)]
-  refine Memory.FramedTriple.iterate (S := S) (c := 9)
-    (fun k st t => st.idx = k ∧ st.mask = (prefF k).length ∧ t.frontier = s.frontier ∧
+    simp only [prefF, List.take_of_length_le (List.length_finRange (n := e)).le]
+  refine forRangeFoldProg_framed (S := S) (c := 9)
+    (fun k outCnt t => outCnt = (prefF k).length ∧ t.frontier = s.frontier ∧
       Memory.WellFormed w t ∧ HoldsIndexedEdges outBase (prefF k) t.mem)
-    ⟨rfl, rfl, rfl, hwf, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk st t ⟨hidx, hmask_len, htfr, hwt, ht_holds⟩ hmod => by
-      subst hidx
-      have hlen_le : (prefF st.idx).length ≤ st.idx := by
-        dsimp only [prefF]; rw [List.length_map]
-        exact (List.length_filter_le _ _).trans
-          (by rw [List.length_take]; exact Nat.min_le_left _ _)
-      have horig_eq : t.mem (origSlot + st.idx) = (σ.symm ⟨st.idx, hk⟩).val :=
-        (hmod.mem_eq_of_not_mem (by omega) (by region_omega)).trans (horig st.idx hk)
-      have hslot_lt : (σ.symm ⟨st.idx, hk⟩).val < C.length := (σ.symm ⟨st.idx, hk⟩).isLt
+    ⟨rfl, rfl, hwf, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk outCnt t ⟨hcnt_len, htfr, hwt, ht_holds⟩ hmod => by
+      have hlen_le : (prefF k).length ≤ k := by
+        simpa only [prefF, List.length_map] using (List.length_filter_le _ _).trans
+          (List.length_take .. ▸ Nat.min_le_left k (List.finRange e).length)
+      have horig_eq : t.mem (origSlot + k) = (σ.symm ⟨k, hk⟩).val :=
+        (hmod.mem_eq_of_not_mem (by omega) (by region_omega)).trans (horig k hk)
+      have hslot_lt : (σ.symm ⟨k, hk⟩).val < C.length := (σ.symm ⟨k, hk⟩).isLt
       have hin_t : HoldsIndexedEdges edgeBase C t.mem :=
         hin.congr fun a _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
-      have htake : (List.finRange e).take (st.idx + 1) =
-          (List.finRange e).take st.idx ++ [⟨st.idx, hk⟩] := by
-        rw [List.take_add_one,
-          List.getElem?_eq_getElem (by simp only [List.length_finRange]; exact hk)]
+      have htake : (List.finRange e).take (k + 1) = (List.finRange e).take k ++ [⟨k, hk⟩] := by
+        rw [List.take_add_one, List.getElem?_eq_getElem ((List.length_finRange (n := e)).symm ▸ hk)]
         simp
       refine ⟨?_, ?_⟩
-      · dsimp only [dtEmitStepSafe, env]
-        exact ⟨h16, by fits, by fits, by omega,
-          fun _ => ⟨by rw [horig_eq]; omega, by omega⟩⟩
+      · dsimp only [dtEmitBodySafe, env]
+        exact ⟨h16, fun _ => ⟨by omega, by omega⟩⟩
       obtain ⟨_, t', _, _, hcp_eq, hcp_mod, ht'_fr, hwt', hnew⟩ :=
-        (copy4_edge_spec hwt hslot_lt hin_t (by rcases hout_disj_in with h | h <;> omega)
-          (by omega) (by omega) (dst := outBase + 4 * st.mask)).exists_eq
-      unfold dtEmitStep
+        (copy4_edge_spec hwt hslot_lt hin_t (by omega)
+          (by omega) (by omega) (dst := outBase + 4 * outCnt)).exists_eq
+      unfold dtEmitBody
       framed_walk [horig_eq]
-      · have htb : ansMask.testBit st.idx = true :=
-          (testBit_eq_decide_shift_and ansMask st.idx).mp ‹_›
-        have hpref_next : prefF (st.idx + 1) =
-            prefF st.idx ++ [C[(σ.symm ⟨st.idx, hk⟩).val]] := by
-          dsimp only [prefF]; rw [htake, List.filter_append, List.map_append]; simp [htb]
-        refine ⟨rfl, by rw [hpref_next]; simp [hmask_len], ht'_fr.trans htfr, hwt', ?_⟩
+      · have htb : ansMask.testBit k = true := (testBit_eq_decide_shift_and ansMask k).mp ‹_›
+        have hpref_next : prefF (k + 1) = prefF k ++ [C[(σ.symm ⟨k, hk⟩).val]] := by
+          simp [prefF, htake, htb]
+        refine ⟨by simp [hpref_next, hcnt_len], ht'_fr.trans htfr, hwt', ?_⟩
         rw [hpref_next]
         exact holdsIndexedEdges_append
           (ht_holds.congr fun a _ _ => hcp_mod.mem_eq_of_not_mem (by omega) (by region_omega))
-          (hmask_len ▸ hnew)
+          (hcnt_len ▸ hnew)
       · rename_i hbit
-        have hbf : ansMask.testBit st.idx = false :=
-          Bool.eq_false_iff.mpr fun ht => hbit ((testBit_eq_decide_shift_and ansMask st.idx).mpr ht)
-        have hpref_next : prefF (st.idx + 1) = prefF st.idx := by
-          dsimp only [prefF]; rw [htake, List.filter_append, List.map_append]; simp [hbf]
-        exact ⟨rfl, by rw [hpref_next, hmask_len], htfr, hwt, hpref_next ▸ ht_holds⟩)
-    fun _ _ ⟨_, hmask_end, hfr_end, hwf_end, hholds_end⟩ _ =>
-      ⟨hpref_e ▸ hmask_end, hfr_end, hwf_end, hpref_e ▸ hholds_end⟩
+        have hbf : ansMask.testBit k = false :=
+          Bool.eq_false_iff.mpr fun ht => hbit ((testBit_eq_decide_shift_and ansMask k).mpr ht)
+        have hpref_next : prefF (k + 1) = prefF k := by simp [prefF, htake, hbf]
+        exact ⟨by rw [hpref_next, hcnt_len], htfr, hwt, hpref_next ▸ ht_holds⟩)
+    fun _ _ ⟨hcnt_end, hfr_end, hwf_end, hholds_end⟩ _ =>
+      ⟨hpref_e ▸ hcnt_end, hfr_end, hwf_end, hpref_e ▸ hholds_end⟩
 
 private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : DTRunArgs}
     {C : List (IndexedEdge v)} {s : Memory.State}
@@ -1227,7 +1204,7 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
     wram_omega [pow_succ' 2 dDepth, hbounds.1, hbounds.2]
   have hs2_fr : s2.frontier = s1.frontier := by rw [hs2_s1]
   have hwf2 : Memory.WellFormed w s2 := hs2_s1.symm ▸ hwf1
-  obtain ⟨hsafe_e, hft_e⟩ := iterate_dtEmitStep_spec (w := w) (ansMask := ansMask)
+  obtain ⟨hsafe_e, hft_e⟩ := forRangeFold_dtEmit_spec (w := w) (ansMask := ansMask)
     (origSlot := d.setup.origSlot) (edgeBase := d.edgeBase) (outBase := d.outBase) σ he_len h16
     hwf2 (hs2_s1.symm ▸ hin_s1) (by omega) (by omega) (by omega)
     (by rcases hout_disj_in with h | h <;> omega)

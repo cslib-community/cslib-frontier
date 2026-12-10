@@ -882,8 +882,7 @@ theorem refutableInSize_of_subgraph {ends : E → Sym2 V} (hG : (toSimpleGraph e
   obtain ⟨ls, hpf, hnil, hlen⟩ := h
   obtain ⟨ls', hpf', hsub_nil, ks, hks, -, hF2⟩ := hpf.restrictBy ρ
   obtain ⟨c0, hc0, hc0_sub⟩ := hsub_nil [] hnil (by simp)
-  have hc0_eq : c0 = [] :=
-    List.eq_nil_iff_forall_not_mem.2 fun l hl => List.not_mem_nil (hc0_sub l hl)
+  have hc0_eq : c0 = [] := List.sublist_nil.1 hc0_sub
   have hres_size : ((CNF.tseitinFormula ends χ).restrictBy ρ).RefutableInSize s :=
     ⟨ls', hpf', hc0_eq ▸ hc0, hF2.length_eq.le.trans (hks.length_le.trans hlen)⟩
   have hsubsumed : ∀ c ∈ (CNF.tseitinFormula ends χ).restrictBy ρ,

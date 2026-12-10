@@ -29,6 +29,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Logics.Propositional.DepthThree.SatisfiabilityCoding
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
@@ -673,25 +674,19 @@ private theorem two_rpow_le_min_muxBchEvalLang {n k : ℕ} (hn : 3 ≤ n) (hk : 
     exact_mod_cast two_pow_le_card_bchEvalSlice_mul (t := τ) hm
   have hcode := card_true_le_sigmaThreeSize_mul_two_rpow (d := 2 * τ + 1) hk (bchEvalSlice m τ)
     (fun x y hx hy hne => two_mul_add_one_lt_hammingDist_bchEvalSlice hm hx hy hne)
-  set A : ℝ := (1 - PPSZ.qbar k (2 * τ + 1)) * (m : ℝ)
-  set B : ℝ := ((d * τ + 1 : ℕ) : ℝ)
-  have hcomb : (2 : ℝ) ^ (m : ℝ) ≤
-      (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * (2 : ℝ) ^ (A + B) := by
-    calc (2 : ℝ) ^ (m : ℝ)
-        = (2 : ℝ) ^ m := Real.rpow_natCast 2 m
-      _ ≤ (#(univ.filter fun x : BitString m => bchEvalSlice m τ x = true) : ℝ) *
-            (2 : ℝ) ^ (d * τ + 1) := hcard
-      _ ≤ ((sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * (2 : ℝ) ^ A) *
-            (2 : ℝ) ^ (d * τ + 1) := mul_le_mul_of_nonneg_right hcode (by positivity)
-      _ = (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * ((2 : ℝ) ^ A * (2 : ℝ) ^ B) := by
-          rw [mul_assoc, Real.rpow_natCast]
-      _ = (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) * (2 : ℝ) ^ (A + B) := by
-          rw [Real.rpow_add zero_lt_two]
-  have hexp : (m : ℝ) - (A + B) = PPSZ.qbar k (2 * τ + 1) * (m : ℝ) - B := by
-    simp only [A]
-    ring
-  rw [← hexp, Real.rpow_sub zero_lt_two, div_le_iff₀ (by positivity)]
-  exact hcomb
+  have hflt_pos : (0 : ℝ) < #(univ.filter fun x : BitString m => bchEvalSlice m τ x = true) := by
+    by_contra hle
+    have h0 : (#(univ.filter fun x : BitString m => bchEvalSlice m τ x = true) : ℝ) = 0 :=
+      le_antisymm (not_lt.1 hle) (Nat.cast_nonneg _)
+    rw [h0, zero_mul] at hcard
+    linarith [pow_pos (by norm_num : (0 : ℝ) < 2) m]
+  have hpos : (0 : ℝ) < sigmaThreeSize k (bchEvalSlice m τ) := by
+    by_contra hle
+    have h0 : (sigmaThreeSize k (bchEvalSlice m τ) : ℝ) = 0 :=
+      le_antisymm (not_lt.1 hle) (Nat.cast_nonneg _)
+    rw [h0, zero_mul] at hcode
+    linarith
+  real_log [hcard, hcode]
 
 private theorem ppszBchParam_bounds (m : ℕ) :
     let d := Nat.clog 2 m
@@ -728,11 +723,10 @@ private theorem bch_redundancy_le_sqrt (m : ℕ) :
   have h1 : (Nat.clog 2 m : ℝ) * (ppszBchParam m : ℝ) ≤ D * Real.sqrt ((m : ℝ) / D) :=
     mul_le_mul (by linarith) (ppszBchParam_bounds m).1 (Nat.cast_nonneg _) hDpos.le
   refine h1.trans_eq ?_
-  rw [Real.sqrt_div (Nat.cast_nonneg m), Real.sqrt_mul (Nat.cast_nonneg m)]
-  have hsD : Real.sqrt D ≠ 0 := (Real.sqrt_pos.mpr hDpos).ne'
-  field_simp
-  rw [Real.sq_sqrt hDpos.le]
-  ring
+  rcases Nat.eq_zero_or_pos m with rfl | hm0
+  · simp only [Nat.cast_zero, zero_div, Real.sqrt_zero, mul_zero, zero_mul]
+  · have : (0 : ℝ) < m := Nat.cast_pos.2 hm0
+    real_log
 
 private theorem clog_add_one_le_two_mul_sqrt {m : ℕ} (hm : 17 ≤ m) :
     (Nat.clog 2 m : ℝ) + 1 ≤ 2 * Real.sqrt (m : ℝ) := by
@@ -761,12 +755,7 @@ private theorem tendsto_sqrt_div_clog_atTop :
     positivity
   have hsqrt_pos : 0 < Real.sqrt (m : ℝ) := Real.sqrt_pos.mpr hmpos
   have hdiv : Real.sqrt (m : ℝ) / 2 ≤ (m : ℝ) / ((Nat.clog 2 m : ℝ) + 1) := by
-    rw [div_le_div_iff₀ (by norm_num) (by positivity)]
-    calc Real.sqrt (m : ℝ) * ((Nat.clog 2 m : ℝ) + 1)
-        ≤ Real.sqrt (m : ℝ) * (2 * Real.sqrt (m : ℝ)) :=
-          mul_le_mul_of_nonneg_left hclog hsqrt_pos.le
-      _ = 2 * (Real.sqrt (m : ℝ) * Real.sqrt (m : ℝ)) := by ring
-      _ = (m : ℝ) * 2 := by rw [Real.mul_self_sqrt hmpos.le, mul_comm]
+    real_log [hclog]
   have hB0 : 0 ≤ max B 0 := le_max_right _ _
   have hB4 : (max B 0) ^ 4 * 4 ≤ (m : ℝ) := by
     have hceil : (max B 0) ^ 4 ≤ (Nat.ceil ((max B 0) ^ 4) : ℝ) := Nat.le_ceil _
@@ -785,11 +774,7 @@ private theorem tendsto_sqrt_div_clog_atTop :
 
 private theorem sqrt_mul_eq_div_sqrt_div {m D : ℝ} (hm : 0 < m) (hD : 0 < D) :
     Real.sqrt (m * D) = m / Real.sqrt (m / D) := by
-  rw [Real.sqrt_div hm.le, Real.sqrt_mul hm.le]
-  have hsm : Real.sqrt m ≠ 0 := (Real.sqrt_pos.mpr hm).ne'
-  have hsD : Real.sqrt D ≠ 0 := (Real.sqrt_pos.mpr hD).ne'
-  field_simp
-  rw [Real.sq_sqrt hm.le]
+  real_log
 
 /-- **Paturi–Saks–Zane `2 ^ (n - O(√(n log n)))` lower bound for `Σ₃^2` and `Π₃^2`**
 (after [PaturiSaksZane2000], proved here for the explicit `P`-uniform language

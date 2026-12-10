@@ -14,8 +14,8 @@ public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import all Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.Positivity
 
 /-!
 # Entropy bounds for partial binomial sums
@@ -78,9 +78,7 @@ private theorem pow_mul_exp_neg_mul_qaryEntropy_le {q n j : ℕ} {α : ℝ} (hq 
       have := mul_le_mul_of_nonneg_right hα hq0.le
       rwa [sub_mul, one_div, inv_mul_cancel₀ hq0.ne', one_mul] at this
     nlinarith
-  have hle : log α ≤ log (q - 1) + log (1 - α) := by
-    rw [← log_mul hq1.ne' h1α.ne']
-    exact log_le_log hα₀ hs
+  have hle : log α ≤ log (q - 1) + log (1 - α) := by real_log [hs]
   rw [← log_le_log_iff (by positivity) (by positivity), log_mul (by positivity) (by positivity),
     log_exp, log_mul (by positivity) (by positivity), log_pow, log_pow, log_pow, hnj, qaryEntropy,
     hcast, binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog, negMulLog]
@@ -160,15 +158,13 @@ theorem exp_mul_binEntropy_le_succ_mul_choose {n w : ℕ} (hw : w ≤ n) :
       _ = _ := by rw [sum_const, card_range, nsmul_eq_mul]; push_cast; ring
   have hent : p ^ w * (1 - p) ^ (n - w) = exp (-(n * binEntropy p)) := by
     have h1p : 0 < 1 - p := by linarith
-    rw [← exp_log (by positivity : 0 < p ^ w * (1 - p) ^ (n - w)), log_mul (by positivity)
-      (by positivity), log_pow, log_pow, Nat.cast_sub hw, binEntropy, log_inv, log_inv, ← hnp]
-    congr 1
-    ring
-  rw [mul_assoc, hent, exp_neg, ← mul_assoc] at hmode
-  calc exp (n * binEntropy p) = 1 * exp (n * binEntropy p) := (one_mul _).symm
-    _ ≤ ((n + 1) * n.choose w * (exp (n * binEntropy p))⁻¹) * exp (n * binEntropy p) :=
-        mul_le_mul_of_nonneg_right hmode (exp_pos _).le
-    _ = _ := by rw [mul_assoc, inv_mul_cancel₀ (exp_pos _).ne', mul_one]
+    have hnw : (n : ℝ) * (1 - p) = ((n - w : ℕ) : ℝ) := by
+      rw [Nat.cast_sub hw]
+      linarith
+    rw [binEntropy, mul_add, ← mul_assoc, ← mul_assoc, hnp, hnw]
+    real_log
+  have hch : 0 < n.choose w := Nat.choose_pos hw
+  real_log [hmode, hent]
 
 /-- **A simple upper bound on the binary entropy**: `h(y) ≤ y log (e / y)` for `0 < y < 1`, because
 `-(1 - y) log (1 - y) ≤ y`. -/
@@ -193,21 +189,10 @@ theorem exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow {q n e : ℕ}
     simp
   have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by cast_linarith
   have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn0
-  have hqeq : (((q : ℤ) - 1 : ℤ) : ℝ) = (q : ℝ) - 1 := by push_cast; ring
+  have hch : 0 < n.choose e := Nat.choose_pos hen
   have hbin := exp_mul_binEntropy_le_succ_mul_choose hen
-  have hpow : exp ((e : ℝ) * log ((q : ℝ) - 1)) = ((q : ℝ) - 1) ^ e := by
-    rw [exp_natCast_mul, exp_log hq1]
-  have hqent :
-      (n : ℝ) * qaryEntropy q ((e : ℝ) / n) =
-        (n : ℝ) * binEntropy ((e : ℝ) / n) + (e : ℝ) * log ((q : ℝ) - 1) := by
-    rw [qaryEntropy, hqeq]
-    field_simp [hnR.ne']
-    ring
-  rw [hqent, exp_add, hpow]
-  calc exp ((n : ℝ) * binEntropy ((e : ℝ) / n)) * ((q : ℝ) - 1) ^ e
-      ≤ ((n + 1 : ℝ) * n.choose e) * ((q : ℝ) - 1) ^ e :=
-        mul_le_mul_of_nonneg_right hbin (pow_nonneg hq1.le _)
-    _ = (n + 1 : ℝ) * ((n.choose e : ℝ) * ((q : ℝ) - 1) ^ e) := by ring
+  rw [qaryEntropy, Int.cast_sub, Int.cast_natCast, Int.cast_one]
+  real_log [hbin]
 
 /-- **Upper bound on the `q`-ary entropy**: for `q ≥ 2` and `0 ≤ p ≤ 1`,
 `H_q(p) ≤ log q` (in nats), via Gibbs' inequality `log x ≤ x - 1`. -/
@@ -218,9 +203,7 @@ theorem qaryEntropy_le_log {q : ℕ} (hq : 2 ≤ q) {p : ℝ} (hp0 : 0 ≤ p) (h
   rcases hp0.eq_or_lt with rfl | hp0'
   · simp [log_nonneg (by cast_linarith : (1 : ℝ) ≤ q)]
   rcases hp1.eq_or_lt with rfl | hp1'
-  · simp only [qaryEntropy_one]
-    have hcast : (((q : ℤ) - 1 : ℤ) : ℝ) = (q : ℝ) - 1 := by push_cast; ring
-    rw [hcast]
+  · rw [qaryEntropy_one, Int.cast_sub, Int.cast_natCast, Int.cast_one]
     exact log_le_log hq1 (by linarith)
   have h1p : 0 < 1 - p := sub_pos.2 hp1'
   have hl1 : log (((q : ℝ) - 1) / (q * p)) ≤ ((q : ℝ) - 1) / (q * p) - 1 :=
@@ -235,13 +218,7 @@ theorem qaryEntropy_le_log {q : ℕ} (hq : 2 ≤ q) {p : ℝ} (hp0 : 0 ≤ p) (h
       field_simp [hp0'.ne', h1p.ne', hq0.ne']
       ring
     linarith
-  have hcast : (((q : ℤ) - 1 : ℤ) : ℝ) = (q : ℝ) - 1 := by push_cast; ring
-  have hrewrite : qaryEntropy q p - log q =
-      p * log (((q : ℝ) - 1) / (q * p)) + (1 - p) * log (1 / (q * (1 - p))) := by
-    rw [qaryEntropy, hcast, binEntropy, log_inv, log_inv,
-      log_div hq1.ne' (by positivity), log_mul hq0.ne' hp0'.ne',
-      log_div one_ne_zero (by positivity), log_mul hq0.ne' h1p.ne', log_one]
-    ring
-  linarith
+  rw [qaryEntropy, Int.cast_sub, Int.cast_natCast, Int.cast_one, binEntropy]
+  real_log [hcomb]
 
 end Cslib

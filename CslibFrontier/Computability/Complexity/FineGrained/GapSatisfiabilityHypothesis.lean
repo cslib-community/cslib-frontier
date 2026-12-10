@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatis
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Fixed-power lower bounds for gap Max-3SAT
@@ -104,7 +105,7 @@ theorem gapThreeSAT_power_lower_bounds_of_nearLinear_reduction
   let μ (φ : CNF ℕ) := φ.numVars + φ.length + φ.vars.length
   obtain ⟨δ, hδ, hsmall⟩ :=
     exists_pos_add_mul_lt_one (b := 1) hp (by simpa only [one_mul] using hp')
-  obtain ⟨D, -, hlog⟩ := Nat.exists_size_add_one_pow_le_mul_rpow d hδ
+  obtain ⟨D, hD, hlog⟩ := Nat.exists_size_add_one_pow_le_mul_rpow d hδ
   obtain ⟨K, hK⟩ := exists_nat_ge ((C + 1 : ℝ) * D)
   have hsize (φ : CNF ℕ) :
       ((f φ).length + 1 : ℝ) ≤ (K + 1 : ℝ) * (μ φ + 1 : ℝ) ^ (1 + δ) := by
@@ -112,14 +113,10 @@ theorem gapThreeSAT_power_lower_bounds_of_nearLinear_reduction
     have hnat : (f φ).length + 1 ≤ (C + 1) * (s + 1) * (s.size + 1) ^ d := by
       rw [Nat.add_mul, Nat.one_mul, Nat.add_mul]
       exact Nat.add_le_add (hlen φ) (Nat.mul_pos (by omega) (Nat.pow_pos (by omega)))
-    calc ((f φ).length + 1 : ℝ) ≤ (C + 1) * (s + 1) * ((s.size + 1 : ℕ) : ℝ) ^ d := by
-           exact_mod_cast hnat
-      _ ≤ (C + 1) * (s + 1) * (D * (s + 1 : ℝ) ^ δ) :=
-        mul_le_mul_of_nonneg_left (hlog s) (by positivity)
-      _ = ((C + 1) * D) * (s + 1 : ℝ) ^ (1 + δ) := by
-        rw [Real.rpow_add (by positivity), Real.rpow_one]
-        ring
-      _ ≤ _ := mul_le_mul_of_nonneg_right (hK.trans (by linarith)) (by positivity)
+    have hnat' : ((f φ).length + 1 : ℝ) ≤ (C + 1) * (s + 1) * ((s.size + 1 : ℕ) : ℝ) ^ d := by
+      exact_mod_cast hnat
+    have hK' : ((C + 1 : ℝ) * D) ≤ K + 1 := hK.trans (by linarith)
+    real_log [hnat', hlog s, hK']
   exact gapThreeSAT_power_lower_bounds_of_clause_power_bound hf hyes hno hsize
     (by positivity) hp hsmall
 
