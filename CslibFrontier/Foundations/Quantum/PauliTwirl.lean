@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Pauli strings and the Pauli twirl
@@ -201,9 +202,7 @@ private theorem sum_signVal_mul_mul_signVal (u u' : ι → Bool) (c : ℂ) :
   simp only [dotProduct_comm u, dotProduct_comm u'] at h
   calc ∑ b : ι → Bool, (signVal (b ⬝ᵥ u) : ℂ) * c * signVal (b ⬝ᵥ u')
       = ((∑ b : ι → Bool, signVal (b ⬝ᵥ u) * signVal (b ⬝ᵥ u') : ℝ) : ℂ) * c := by
-        push_cast
-        rw [sum_mul]
-        exact sum_congr rfl fun b _ => by ring
+        sum_ring [Complex.ofReal_sum, Complex.ofReal_mul]
     _ = _ := by
         rw [h]
         split_ifs <;> simp

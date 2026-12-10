@@ -60,7 +60,6 @@ theorem exec {w n : ℕ} (x : Data 16) (hn : x.regs Reg.side = n)
   have hgroup_eq : 4 ^ (2 * ParameterChoice.blocks n) = ParameterChoice.groups n := rfl
   have hwin_eq : 4 ^ ParameterChoice.level n = ParameterChoice.window n := rfl
   dsimp only [wordBudget] at hfit
-  refine WP.exists_execWithin ?_
   unfold Post program
   wram_exec [hn]
   wram_call (NatLog.exec _ ..) canonical with b ⟨blog, bmem, -, -⟩

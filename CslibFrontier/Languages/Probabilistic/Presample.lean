@@ -37,6 +37,11 @@ case `ProbOracleComp.IsQueryBounded.eval_presample`.
 
 * `Cslib.ProbOracleComp.IsQueryBounded.run_interpret_presample`: presampling preserves the joint
   law of result and state.
+* `Cslib.ProbOracleComp.IsQueryBounded.runWith_withSampleList_map_congr`: two handlers agreeing on
+  all entries of a sufficiently long saved tape give the same `(result, state)` law.
+* `Cslib.ProbOracleComp.IsQueryBounded.runWith_withSampleList_eq_online_suffix`: presampling
+  retaining the full tape as `used ++ rem` splits into an online run followed by an independent
+  unused suffix.
 * `Cslib.ProbOracleComp.IsQueryBounded.eval_presample`: the same for closed probabilistic handlers.
 * `Cslib.OracleComp.IsQueryBounded.run_interpret_presample`: the same without private coins.
 
@@ -199,6 +204,90 @@ theorem IsQueryBounded.eval_presample {program : ProbOracleComp spec α} {count 
   simpa only [ProbComp.eval_bind, ProbComp.eval_map, eval_run_interpret, hstep,
     ProbComp.eval_replicate_iid] using h.run_interpret_presample (ProbComp.eval source) fallback
       (fun value q s => ProbComp.eval (oracle value q s)) s
+
+/-- **Congruence on saved tapes for `ProbOracleComp.runWith`**: if two stateful handlers agree on
+every entry of a saved tape `tape` of length at least `n`, then running any `n`-query program with
+`withSampleList` gives the same `(result, state)` marginal. -/
+theorem IsQueryBounded.runWith_withSampleList_map_congr {program : ProbOracleComp spec α} {n : ℕ}
+    (h : program.IsQueryBounded n) (fallback : Value)
+    (oracle₁ oracle₂ : Value → (q : Query) → StateT State PMF (spec q))
+    (P : Value → Prop) (hagree : ∀ v, P v → oracle₁ v = oracle₂ v)
+    (s : State) (tape : List Value) (hlen : n ≤ tape.length) (hsub : ∀ v ∈ tape, P v) :
+    (ProbOracleComp.runWith (withSampleList fallback oracle₁) program (s, tape)).map
+        (fun (result, next, _) => (result, next)) =
+      (ProbOracleComp.runWith (withSampleList fallback oracle₂) program (s, tape)).map
+        (fun (result, next, _) => (result, next)) := by
+  let selected : ℕ ⊕ Query → Bool := Sum.elim (fun _ => false) (fun _ => true)
+  let h₁ (v : Value) := sumHandler (m := StateT State PMF)
+    (fun k => StateT.lift (ProbComp.unifOracle k)) (oracle₁ v)
+  let h₂ (v : Value) := sumHandler (m := StateT State PMF)
+    (fun k => StateT.lift (ProbComp.unifOracle k)) (oracle₂ v)
+  have cost : (fun q => (selected q).toNat) = Sum.elim (fun _ => 0) (fun _ => 1) :=
+    funext fun q => by cases q <;> rfl
+  have saved (f : Value → (q : Query) → StateT State PMF (spec q)) :
+      withSampleListWhen selected fallback
+        (fun v => sumHandler (m := StateT State PMF)
+          (fun k => StateT.lift (ProbComp.unifOracle k)) (f v)) =
+      sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) (withSampleList fallback f) := by
+    funext q st
+    rcases q with k | q
+    · simp [withSampleListWhen, selected, sumHandler, StateT.lift, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, PMF.map_bind]
+    · rfl
+  have hcost : OracleComp.IsCostBounded (fun q => (selected q).toNat) program n := by
+    rwa [cost]
+  have hkey := OracleComp.IsCostBounded.run_interpret_sampleListWhen_congr selected hcost
+    fallback fallback h₁ h₂
+    (fun q hq => by cases q with | inl k => rfl | inr q => simp [selected] at hq)
+    tape tape hlen
+    (List.forall₂_same.mpr fun v hv q hq => by
+      cases q with
+      | inl k => simp [selected] at hq
+      | inr q => exact congrFun (hagree v (hsub v hv)) q) s
+  simpa only [ProbOracleComp.runWith_eq_run_interpret, h₁, h₂, saved] using hkey
+
+/-- **Presampling with independent unused suffix**: running an `n`-query program on `n` presampled
+values while exposing the full tape `used ++ tape` has the same joint law as running online while
+recording the consumed prefix `used'` and then appending `n + used.length - used'.length` fresh
+independent samples from `source`. -/
+theorem IsQueryBounded.runWith_withSampleList_eq_online_suffix {program : ProbOracleComp spec α}
+    {n : ℕ} (h : program.IsQueryBounded n) (source : PMF Value) (fallback : Value)
+    (oracle : Value → (q : Query) → StateT State PMF (spec q)) (s : State) (used : List Value) :
+    ((PMF.iid source n).map List.ofFn).bind (fun tape =>
+      (ProbOracleComp.runWith (withSampleList fallback oracle) program (s, tape)).map
+        fun (result, next, _) => (result, next, used ++ tape)) =
+      (ProbOracleComp.runWith (fun q (st : State × List Value) =>
+        source.bind fun v =>
+          (oracle v q st.1).map fun p => (p.1, (p.2, st.2 ++ [v]))) program (s, used)).bind
+        fun (result, next, used') =>
+          ((PMF.iid source (n + used.length - used'.length)).map List.ofFn).map
+            fun rem => (result, next, used' ++ rem) := by
+  induction h generalizing s used with
+  | pure a k =>
+    simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, PMF.monad_pure_eq_pure,
+      PMF.pure_map, PMF.pure_bind]
+    rw [Nat.add_sub_cancel]
+    simp only [pmf_norm]
+    exact PMF.bind_pure_comp _ _
+  | liftBind q cont k _ ih =>
+    cases q with
+    | inl k' =>
+      simp only [Sum.elim_inl, Nat.add_zero, ProbOracleComp.runWith_eq_run_interpret, interp_norm,
+        pmf_norm]
+      pmf_swap with b
+      simpa only [ProbOracleComp.runWith_eq_run_interpret, pmf_norm] using ih b s used
+    | inr q =>
+      simp only [Sum.elim_inr, PMF.iid, ProbOracleComp.runWith_eq_run_interpret,
+        OracleComp.run_interpret_bind, OracleComp.run_interpret_query, OracleComp.sumHandler,
+        withSampleList, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.headD_cons,
+        List.tail_cons, pmf_norm]
+      refine congrArg (PMF.bind source) (funext fun v => ?_)
+      pmf_swap with p
+      have hlen : k + (used ++ [v]).length = (k + 1) + used.length := by simp; omega
+      have hih := ih p.1 p.2 (used ++ [v])
+      rw [hlen] at hih
+      simpa only [ProbOracleComp.runWith_eq_run_interpret, List.append_assoc,
+        List.singleton_append, pmf_norm] using hih
 
 end ProbOracleComp
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
@@ -282,9 +283,7 @@ private lemma sympFormPair_self {m : ℕ} {K : Type u} [CommRing K]
 
 private lemma sympFormPair_antisymm {m : ℕ} {K : Type u} [CommRing K]
     (u v : Fin (2 * m) → K) : sympFormPair u v = -sympFormPair v u := by
-  rw [sympFormPair_eq_sum, sympFormPair_eq_sum, ← Finset.sum_neg_distrib]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [sympFormPair_eq_sum]
 
 private lemma sympFormPair_add_left {m : ℕ} {K : Type u} [CommRing K]
     (u₁ u₂ v : Fin (2 * m) → K) :
@@ -584,12 +583,8 @@ private lemma sympTransvecMat_mulVec {m : ℕ} {K : Type u} [CommRing K]
     sympTransvecMat u c *ᵥ x = x + (c * sympFormPair x u) • u := by
   rw [sympTransvecMat, Matrix.add_mulVec, Matrix.one_mulVec]
   ext i
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Matrix.mulVec, dotProduct, Matrix.of_apply,
+  sum_ring [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Matrix.mulVec, dotProduct, Matrix.of_apply,
     sympFormPair]
-  congr 1
-  rw [Finset.mul_sum, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  ring
 
 private lemma sympTransvecMat_mul_same {m : ℕ} {K : Type u} [CommRing K]
     (u : Fin (2 * m) → K) (c d : K) :
@@ -603,9 +598,7 @@ private lemma sympTransvecMat_mul_same {m : ℕ} {K : Type u} [CommRing K]
     have hfac : ∑ k : Fin (2 * m),
         c * u i * (darbouxSympForm m K *ᵥ u) k * (d * u k * (darbouxSympForm m K *ᵥ u) j) =
         (c * d * u i * (darbouxSympForm m K *ᵥ u) j) * sympFormPair u u := by
-      simp only [sympFormPair, dotProduct, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      ring
+      sum_ring [sympFormPair, dotProduct]
     rw [hfac, sympFormPair_self, mul_zero]
   rw [hzero]
   ring
@@ -640,32 +633,22 @@ private lemma sympTransvecMat_isSymp {m : ℕ} {K : Type u} [CommRing K]
     have hR : ∑ k : Fin (2 * m),
         darbouxSympForm m K i k * (c * u k * (darbouxSympForm m K *ᵥ u) j) =
         c * (darbouxSympForm m K *ᵥ u) i * (darbouxSympForm m K *ᵥ u) j := by
-      rw [hJui, Finset.mul_sum, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      ring
+      sum_ring [hJui]
     rw [hL, hR]
   have hRJR : R.transpose * darbouxSympForm m K * R = 0 := by
     ext i j
     rw [hRJ, Matrix.neg_mul, Matrix.neg_apply, Matrix.mul_apply]
     have hmul : ∑ k : Fin (2 * m), (darbouxSympForm m K * R) i k * R k j = 0 := by
       have hterm : ∀ k : Fin (2 * m), (darbouxSympForm m K * R) i k =
-          c * (darbouxSympForm m K *ᵥ u) i * (darbouxSympForm m K *ᵥ u) k := by
-        intro k
-        simp only [R, Matrix.mul_apply, Matrix.of_apply]
-        have hJui : (darbouxSympForm m K *ᵥ u) i =
-            ∑ l : Fin (2 * m), darbouxSympForm m K i l * u l := rfl
-        rw [hJui, Finset.mul_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun l _ => ?_
-        ring
+          c * (darbouxSympForm m K *ᵥ u) i * (darbouxSympForm m K *ᵥ u) k := fun k => by
+        sum_ring [R, Matrix.mul_apply, Matrix.of_apply, Matrix.mulVec, dotProduct]
       simp_rw [hterm]
       have hfac : ∑ k : Fin (2 * m),
           c * (darbouxSympForm m K *ᵥ u) i * (darbouxSympForm m K *ᵥ u) k *
             R k j =
           (c * c * (darbouxSympForm m K *ᵥ u) i * (darbouxSympForm m K *ᵥ u) j) *
             sympFormPair u u := by
-        simp only [R, Matrix.of_apply, sympFormPair, dotProduct, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        ring
+        sum_ring [R, Matrix.of_apply, sympFormPair, dotProduct]
       rw [hfac, sympFormPair_self, mul_zero]
     rw [hmul, neg_zero]
     rfl
@@ -760,9 +743,7 @@ private lemma isAlternatingMat_congr {n : ℕ} {K : Type u} [CommRing K]
   · intro i
     simp only [Matrix.mul_apply, Matrix.transpose_apply]
     have hrew : ∑ k : Fin n, (∑ l : Fin n, P l i * Ω l k) * P k i =
-        ∑ l : Fin n, ∑ k : Fin n, P l i * Ω l k * P k i := by
-      simp_rw [Finset.sum_mul]
-      exact Finset.sum_comm
+        ∑ l : Fin n, ∑ k : Fin n, P l i * Ω l k * P k i := by sum_ring
     rw [hrew]
     exact alternating_quad_eq_zero hΩ (fun l => P l i)
   · intro i j
@@ -2559,11 +2540,7 @@ private lemma permToSp4Mat_isSymp (σ : Equiv.Perm (Fin 6)) :
   simp only [add_dotProduct, dotProduct_add, sum_dotProduct, dotProduct_sum, smul_dotProduct,
     dotProduct_smul, smul_eq_mul, hc0, hc0', hcc, mul_zero, Finset.sum_const_zero, add_zero,
     sp4Basis6_dot]
-  simp only [Matrix.mul_apply, Matrix.transpose_apply, permToSp4Mat, Matrix.of_apply]
-  simp_rw [Finset.sum_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  refine Finset.sum_congr rfl fun l _ => ?_
-  ring
+  sum_ring [Matrix.mul_apply, Matrix.transpose_apply, permToSp4Mat, Matrix.of_apply]
 
 private def permToSp4Hom : Equiv.Perm (Fin 6) →* SympMatGroup 2 (ZMod 2) where
   toFun σ := ⟨sympMatrixToUnit (m := 2) (permToSp4Mat σ) (permToSp4Mat_isSymp σ),

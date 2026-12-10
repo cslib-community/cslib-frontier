@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -482,18 +483,12 @@ private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (e
     rw [Finset.disjoint_left]
     intro w hwA hwC
     obtain ⟨p, hp⟩ := mem_reachComp_iff.1 hwC
-    have hreach_closed : ∀ {a b : V} (q : B.Walk a b),
-        (∀ x ∈ q.support, x ∉ S) → a ∈ A → b ∈ A := by
-      intro a b q
-      induction q with
-      | nil => intro _ ha; exact ha
-      | @cons a₁ b₁ c₁ hab q' ih =>
-        intro hq ha₁
-        have hb₁ : b₁ ∉ S := hq b₁ (List.mem_cons_of_mem _ q'.start_mem_support)
-        exact ih (fun z hz => hq z (List.mem_cons_of_mem _ hz)) (hA_closed a₁ ha₁ b₁ hb₁ hab)
-    have hv_in_A : v ∈ A := hreach_closed p.reverse (fun x hx => by
+    have hp_rev : ∀ x ∈ p.reverse.support, x ∉ S := fun x hx => by
       rw [Walk.support_reverse, List.mem_reverse] at hx
-      exact hp x hx) hwA
+      exact hp x hx
+    have hv_in_A : v ∈ A :=
+      (p.reverse.induce Sᶜ hp_rev).reachable.imp_of_adj (P := fun x => x.val ∈ A)
+        (fun a b hab ha => hA_closed a.val ha b.val b.property hab) hwA
     exact hvA hv_in_A
   let A' := A ∪ C
   have hA'_sub : A' ⊆ Sᶜ := Finset.union_subset hAS reachComp_subset_compl

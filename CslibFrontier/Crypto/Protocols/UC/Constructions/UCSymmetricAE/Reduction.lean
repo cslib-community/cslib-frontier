@@ -170,60 +170,38 @@ private enc_structure encAERedState : AERedState where
       (encProd encUnary encBits) (encSilentOption encBits)).of_enc_eq fun ⟨_, w⟩ => ?_
   cases w with | nil => rfl | cons b _ => cases b <;> simp [decodeFixedLenOpt]
 
-/-- Caller parameters for the `C = ∅` AE reduction handler: security parameter and auxiliary
-word. -/
-private structure RedCaller where
+/-- Full input to one call of the `C = ∅` AE reduction handler (omitting the unused auxiliary word).
+-/
+private structure RedCall where
   /-- Security parameter `κ` (encoded in unary). -/
   secParam : ℕ
-  /-- Sampled auxiliary input word. -/
-  aux : List Bool
-
-/-- Framing encoding of `RedCaller`: unary `secParam` followed by `aux`, matching
-`encProd encUnary encBits`. -/
-private enc_structure encRedCaller : RedCaller where
-  secParam : encUnary, aux : encBits
-
-/-- Oracle request delivered to the `C = ∅` AE reduction handler: channel tag and request
-payload. -/
-private structure RedRequest where
   /-- Wire channel (party or network). -/
   channel : aeExecWire.Channel
   /-- Encoded request word on that channel. -/
   payload : List Bool
-
-/-- Full input to one call of the `C = ∅` AE reduction handler: caller, request, and state. -/
-private structure RedCall where
-  /-- Caller parameters `(κ, z)`. -/
-  caller : RedCaller
-  /-- Wire request `(ch, req)`. -/
-  request : RedRequest
   /-- Current reduction state. -/
   state : AERedState
 
 noncomputable section
 
-/-- Framing encoding of `RedRequest`: finite channel tag followed by `payload`, matching
-`encProd (encFinite aeExecWire.Channel) encBits`. -/
-private enc_structure encRedRequest : RedRequest where
-  channel : (encFinite aeExecWire.Channel), payload : encBits
-
-/-- Framing encoding of `RedCall`: `encRedCaller caller`, `encRedRequest request`, and
-`encAERedState state` in field order, matching
-`encHandlerCall (encProd encUnary encBits) (encFinite aeExecWire.Channel) encAERedState`. -/
+/-- Purely private right-nested `encProd` layout of `RedCall`:
+`(secParam, (channel, (payload, state)))` encoded with `encUnary`,
+`encFinite aeExecWire.Channel`, `encBits`, and `encAERedState`. -/
 private enc_structure encRedCall : RedCall where
-  caller : encRedCaller, request : encRedRequest, state : encAERedState
+  secParam : encUnary, channel : (encFinite aeExecWire.Channel), payload : encBits,
+  state : encAERedState
 
 private theorem red_party_isPPT (ctBound : ℕ → ℕ) :
     IsOraclePPTOn (Operation := Bool) encRedCall (encProd encBits encAERedState)
-      (fun x => aeReductionHandler x.caller.secParam (ctBound x.caller.secParam)
-        (.inl (), x.request.payload) x.state) := by
+      (fun x => aeReductionHandler x.secParam (ctBound x.secParam)
+        (.inl (), x.payload) x.state) := by
   have h : IsOraclePPTOn (Operation := Bool) encRedCall (encProd encBits encAERedState)
       (fun x =>
-        let q := aePartyPort.queryDecoder.decode x.request.payload
+        let q := aePartyPort.queryDecoder.decode x.payload
         if q.1 = 0 then
           match aeInputEquiv q.2 with
           | .inl m =>
-            if x.state.pending0.isNone && (m.length == x.caller.secParam) then
+            if x.state.pending0.isNone && (m.length == x.secParam) then
               pure (aePartyPort.reply none, { x.state with pending0 := some m })
             else pure (aePartyPort.reply none, x.state)
           | .inr () => pure (aePartyPort.reply none, x.state)
@@ -236,8 +214,8 @@ private theorem red_party_isPPT (ctBound : ℕ → ℕ) :
                 pure (aePartyPort.reply (some (.received (some m))),
                   { x.state with ready1 := none })
               | none => do
-                let w ← List.take (x.caller.secParam + 2) <$> ProbOracleComp.query (true, c)
-                pure (aePartyPort.reply (some (.received (decodeFixedLenOpt x.caller.secParam w))),
+                let w ← List.take (x.secParam + 2) <$> ProbOracleComp.query (true, c)
+                pure (aePartyPort.reply (some (.received (decodeFixedLenOpt x.secParam w))),
                   { x.state with ready1 := none })
           | .inl _ => pure (aePartyPort.reply none, x.state)) := by
     have : ComputableInPolyTime aeInputEquiv aeInputPort.query (encSum encBits encUnit) :=
@@ -247,23 +225,23 @@ private theorem red_party_isPPT (ctBound : ℕ → ℕ) :
     realize_ppt [aePartyPort, WordPort.party, aeInputPort]
   exact h.congr fun x _ _ _ => by
     dsimp only [aeReductionHandler]
-    split_ifs <;> cases (aePartyPort.queryDecoder.decode x.request.payload).2 <;> rfl
+    split_ifs <;> cases (aePartyPort.queryDecoder.decode x.payload).2 <;> rfl
 
 private theorem red_net_isPPT (ctBound : ℕ → ℕ)
     (hctPoly : ComputableInPolyTime ctBound encUnary encUnary) :
     IsOraclePPTOn (Operation := Bool) encRedCall (encProd encBits encAERedState)
-      (fun x => aeReductionHandler x.caller.secParam (ctBound x.caller.secParam)
-        (.inr (), x.request.payload) x.state) := by
+      (fun x => aeReductionHandler x.secParam (ctBound x.secParam)
+        (.inr (), x.payload) x.state) := by
   have h : IsOraclePPTOn (Operation := Bool) encRedCall (encProd encBits encAERedState)
       (fun x =>
-        match aeRealNetPort.queryDecoder.decode x.request.payload with
+        match aeRealNetPort.queryDecoder.decode x.payload with
         | .inl _ => pure (aeRealNetPort.reply (.inl none), x.state)
         | .inr nq => match aeNetQEquiv nq with
           | .inl () => match x.state.pending0 with
             | none => pure (aeRealNetPort.reply (.inr none), x.state)
             | some m =>
-              if m.length == x.caller.secParam then do
-                let c ← List.take (ctBound x.caller.secParam) <$> ProbOracleComp.query (false, m)
+              if m.length == x.secParam then do
+                let c ← List.take (ctBound x.secParam) <$> ProbOracleComp.query (false, m)
                 pure (aeRealNetPort.reply (.inr (some c)),
                   { x.state with
                     pending0 := none, table := insertTableIfAbsent x.state.table c m })
@@ -276,7 +254,7 @@ private theorem red_net_isPPT (ctBound : ℕ → ℕ)
     realize_ppt [aeRealNetPort, WordPort.sum, aeNetPort]
   exact h.congr fun x _ _ _ => by
     dsimp only [aeReductionHandler]
-    cases aeRealNetPort.queryDecoder.decode x.request.payload with
+    cases aeRealNetPort.queryDecoder.decode x.payload with
     | inl _ => rfl
     | inr nq => cases nq <;> rfl
 
@@ -368,13 +346,12 @@ theorem isOraclePPT_ucToAEAdversary {Q R : Type} (control : WordPort Q R) (ctBou
   have hZ' : Environment.IsPPT (absorbAdversary ∅ A Z) aePartyPort aeRealNetPort :=
     hZ.absorbAdversary_of_reachable hA ∅ hCap
   have hHandlerStruct : IsOraclePPTOn (Operation := Bool) encRedCall (encProd encBits encAERedState)
-      (fun x => aeReductionHandler x.caller.secParam (ctBound x.caller.secParam)
-        (x.request.channel, x.request.payload) x.state) :=
+      (fun x => aeReductionHandler x.secParam (ctBound x.secParam)
+        (x.channel, x.payload) x.state) :=
     IsOraclePPTOn.finite_cases (tagEncoding := encFinite aeExecWire.Channel)
-      (tag := fun x : RedCall => x.request.channel)
+      (tag := fun x : RedCall => x.channel)
       (branch := fun ch x =>
-        aeReductionHandler x.caller.secParam (ctBound x.caller.secParam)
-          (ch, x.request.payload) x.state)
+        aeReductionHandler x.secParam (ctBound x.secParam) (ch, x.payload) x.state)
       (by realize_ppt) (fun ch => by
         rcases ch with ⟨⟩ | ⟨⟩
         · exact red_party_isPPT ctBound
@@ -383,11 +360,11 @@ theorem isOraclePPT_ucToAEAdversary {Q R : Type} (control : WordPort Q R) (ctBou
       (encHandlerCall (encProd encUnary encBits) (encFinite aeExecWire.Channel) encAERedState)
       (encProd encBits encAERedState)
       (fun x => aeReductionHandler x.1.1 (ctBound x.1.1) x.2.1 x.2.2) :=
-    hHandlerStruct.preprocess (ComputableInPolyTime.of_eq
-      (encIn := encHandlerCall (encProd encUnary encBits)
-        (encFinite aeExecWire.Channel) encAERedState)
-      (f := fun p : (ℕ × List Bool) × ((aeExecWire.Channel × List Bool) × AERedState) =>
-        (⟨⟨p.1.1, p.1.2⟩, ⟨p.2.1.1, p.2.1.2⟩, p.2.2⟩ : RedCall)) fun _ => rfl)
+    hHandlerStruct.preprocess
+      (prepare := fun (((n, _), (ch, req), st) :
+          (ℕ × List Bool) × ((aeExecWire.Channel × List Bool) × AERedState)) =>
+        (⟨n, ch, req, st⟩ : RedCall))
+      (by realize_ppt [encHandlerCall])
   have hRun := hZ'.run_interpret_preprocess_open_of_bounded_growth (External := Bool)
     (operationEncoding := encFinite aeExecWire.Channel)
     (handler := fun c req st => aeReductionHandler c.1 (ctBound c.1) req st)

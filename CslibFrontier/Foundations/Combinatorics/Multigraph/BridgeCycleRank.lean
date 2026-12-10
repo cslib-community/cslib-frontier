@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Card
@@ -58,6 +59,8 @@ following [ItsyksonSmirnov2026], [RobertsonSeymour1986], and [CyganEtAl2015]:
 
 * `Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`: exact cycle-space cardinality
   identity on connected multigraphs.
+* `Cslib.Multigraph.exists_giant_compOf`: deleting fewer than `minBalancedCut ends` edges from a
+  multigraph with `2 ≤ |V|` leaves a unique giant connected component of size `> 2 |V| / 3`.
 * `Cslib.Multigraph.lt_card_edgeCut_of_isInseparable`: edge-cut lower bound from inseparability.
 * `Cslib.Multigraph.lt_three_mul_cycleRank_of_bridgeless`: bridgeless cycle-rank separator bound.
 * `Cslib.Multigraph.treewidth_le_max_of_bridgeCut`: bridge-cut treewidth preservation.
@@ -557,6 +560,65 @@ theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V}
         simp only [cycleRank, Finset.card_insert_of_notMem he, hnc]; omega
       rw [hrk, ← hcs, ih]
 
+omit [DecidableEq E] in
+/-- **Unique giant component lemma:** if `F.card < minBalancedCut ends` and `2 ≤ |V|`, then
+`graphWithout ends F` has a connected component containing strictly more than `2 |V| / 3` vertices
+(so every other component has strictly fewer than `|V| / 3` vertices). -/
+theorem exists_giant_compOf (ends : E → Sym2 V) {F : Finset E} (hV : 2 ≤ Fintype.card V)
+    (hF : F.card < minBalancedCut ends) :
+    ∃ v₀ : V, 2 * Fintype.card V < 3 * (compOf ends F v₀).card := by
+  classical
+  let comps := components ends F
+  have hcomps_disj : (comps : Set (Finset V)).PairwiseDisjoint id := fun _ h₁ _ h₂ hne => by
+    obtain ⟨u, _, rfl⟩ := mem_image.1 h₁
+    obtain ⟨v, _, rfl⟩ := mem_image.1 h₂
+    exact (compOf_eq_or_disjoint ends F u v).resolve_left hne
+  have hcomps_cover : comps.biUnion id = univ := eq_univ_iff_forall.2 fun u =>
+    mem_biUnion.2 ⟨compOf ends F u, mem_image_of_mem _ (mem_univ u), self_mem_compOf ends F u⟩
+  have hbig : ∃ v₀ : V, Fintype.card V < 2 * (compOf ends F v₀).card := by
+    by_contra hall
+    push Not at hall
+    by_cases hmid : ∃ v : V, Fintype.card V ≤ 3 * (compOf ends F v).card
+    · obtain ⟨v, hv⟩ := hmid
+      have hcut := minBalancedCut_le_card_edgeCut ends hv (by have := hall v; omega)
+      have hsub := card_le_card (edgeCut_compOf_subset ends F v)
+      omega
+    · push Not at hmid
+      let P := comps.powerset.filter fun T => Fintype.card V ≤ 3 * (T.biUnion id).card
+      obtain ⟨T, hTP, hTmin⟩ := P.exists_min_image card
+        ⟨comps, mem_filter.2 ⟨mem_powerset.2 Subset.rfl, by rw [hcomps_cover, card_univ]; omega⟩⟩
+      have hTsub : T ⊆ comps := mem_powerset.1 (mem_filter.1 hTP).1
+      have hTge : Fintype.card V ≤ 3 * (T.biUnion id).card := (mem_filter.1 hTP).2
+      obtain ⟨C, hCT⟩ : T.Nonempty := T.eq_empty_or_nonempty.resolve_left fun h => by
+        simp only [h, biUnion_empty, card_empty, mul_zero] at hTge
+        omega
+      obtain ⟨v, _, rfl⟩ := mem_image.1 (hTsub hCT)
+      let T' := T.erase (compOf ends F v)
+      have hT'lt : 3 * (T'.biUnion id).card < Fintype.card V := by_contra fun hge =>
+        not_lt.2 (hTmin T' (mem_filter.2
+          ⟨mem_powerset.2 ((erase_subset _ _).trans hTsub), not_lt.1 hge⟩))
+          (card_erase_lt_of_mem hCT)
+      have hdisj : Disjoint (compOf ends F v) (T'.biUnion id) :=
+        (disjoint_biUnion_right _ _ _).2 fun C' hC' =>
+          hcomps_disj (hTsub hCT) (hTsub (mem_of_mem_erase hC')) (mem_erase.1 hC').1.symm
+      have hcard_split : (T.biUnion id).card = (T'.biUnion id).card + (compOf ends F v).card := by
+        rw [← insert_erase hCT, biUnion_insert, id, card_union_of_disjoint hdisj, add_comm]
+      have hcut := minBalancedCut_le_card_edgeCut ends hTge (by have := hmid v; omega)
+      have hsub := card_le_card (s := edgeCut ends (T.biUnion id)) (t := F) fun e he => by
+        obtain ⟨a, ha, b, hb, hab⟩ := mem_edgeCut.1 he
+        obtain ⟨C', hC'T, haC'⟩ := mem_biUnion.1 ha
+        obtain ⟨u, _, rfl⟩ := mem_image.1 (hTsub hC'T)
+        exact edgeCut_compOf_subset ends F u (mem_edgeCut.2 ⟨a, haC', b,
+          mem_compl.2 fun hbC' => mem_compl.1 hb (mem_biUnion.2 ⟨_, hC'T, hbC'⟩), hab⟩)
+      omega
+  obtain ⟨v₀, hv₀⟩ := hbig
+  refine ⟨v₀, ?_⟩
+  have hScard := card_compl_add_card (compOf ends F v₀)
+  have hScut : (edgeCut ends (compOf ends F v₀)ᶜ).card < minBalancedCut ends :=
+    (edgeCut_compl ends _).symm ▸ lt_of_le_of_lt (card_le_card (edgeCut_compOf_subset ends F v₀)) hF
+  have hSlt := three_mul_card_lt_of_card_edgeCut_lt hScut (by omega)
+  omega
+
 open scoped Classical in
 /-- Induced sub-multigraph endpoints on a vertex subset `S` and internal edge subset `ES`. -/
 @[expose] noncomputable def subgraphEnds {ends : E → Sym2 V} {S : Finset V} {ES : Finset E}
@@ -613,26 +675,18 @@ theorem connected_subgraphEnds_compOf {ends : E → Sym2 V} (F : Finset E) (u₀
   let endsU := subgraphEnds hEU
   have : Nonempty {v // v ∈ U} := ⟨⟨u₀, self_mem_compOf ends F u₀⟩⟩
   refine SimpleGraph.Connected.mk fun ⟨x, hx⟩ ⟨y, hy⟩ => ?_
-  obtain ⟨p⟩ := (mem_compOf.1 hx).symm.trans (mem_compOf.1 hy)
-  have hlift : ∀ {a b : V} (q : (graphWithout ends F).Walk a b) (ha : a ∈ U),
-      (toSimpleGraph endsU).Reachable ⟨a, ha⟩
-        ⟨b, mem_compOf.2 ((mem_compOf.1 ha).trans ⟨q⟩)⟩ := by
-    intro a b q
-    induction q with
-    | nil => intro ha; exact SimpleGraph.Reachable.refl _
-    | @cons r s t hrs q' ih =>
-      intro hr
+  have hclosed : ∀ ⦃a b : V⦄, (graphWithout ends F).Adj a b → a ∈ (U : Set V) → b ∈ (U : Set V) :=
+    fun _ _ hab ha => mem_compOf.2 ((mem_compOf.1 ha).trans hab.reachable)
+  exact (((mem_compOf.1 hx).symm.trans (mem_compOf.1 hy)).induce_of_closed hclosed hx hy)
+    |>.map_of_adj_reachable id fun r s hrs => by
       have ⟨hne, e, heF, heends⟩ := hrs
-      have hs : s ∈ U := mem_compOf.2 ((mem_compOf.1 hr).trans ⟨SimpleGraph.Walk.cons hrs .nil⟩)
       have heEU : e ∈ EU := Finset.mem_filter.2 ⟨Finset.mem_univ e, heF, fun w hw => by
         rw [heends, Sym2.mem_iff] at hw
-        exact hw.elim (· ▸ hr) (· ▸ hs)⟩
-      have hadj : (toSimpleGraph endsU).Adj ⟨r, hr⟩ ⟨s, hs⟩ := by
+        exact hw.elim (· ▸ r.property) (· ▸ s.property)⟩
+      exact SimpleGraph.Adj.reachable <| by
         rw [toSimpleGraph, SimpleGraph.fromEdgeSet_adj]
         refine ⟨⟨⟨e, heEU⟩, Sym2.map.injective Subtype.val_injective
           ((subgraphEnds_map hEU ⟨e, heEU⟩).trans heends)⟩, fun h => hne (congrArg Subtype.val h)⟩
-      exact hadj.reachable.trans (ih hs)
-  exact hlift p hx
 
 end EdgeDeletionLemmas
 
@@ -673,33 +727,23 @@ theorem lt_card_edgeCut_of_isInseparable {ends : E → Sym2 V} {k : ℕ} {W U : 
   have hstay : ∀ x ∈ SimpleGraph.induceComp (toSimpleGraph ends) (Finset.univ \ S) v,
       x ∈ U ↔ v ∈ U := by
     intro x hx
-    obtain ⟨_, ⟨p⟩⟩ := (SimpleGraph.mem_induceComp hvS).1 hx
-    suffices ∀ {y z : {u // u ∈ Finset.univ \ S}}
-        (q : ((toSimpleGraph ends).induce ((Finset.univ \ S : Finset V) : Set V)).Walk y z),
-        y.val ∈ U ↔ z.val ∈ U from (this p).symm
-    intro y z q
-    induction q with
-    | nil => exact Iff.rfl
-    | @cons r s _ hrs _ ih =>
-      obtain ⟨⟨e, heends⟩, -⟩ := (SimpleGraph.fromEdgeSet_adj _).1 hrs
-      have hnotCut : e ∉ edgeCut ends U := fun hcut => by
-        have hex : ∃ a b, ends e = s(a, b) :=
-          Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (fun a b => ⟨a, b, rfl⟩) (ends e)
-        have hpick_mem : pickEnd e ∈ S := Finset.mem_image_of_mem pickEnd hcut
-        have hpick_end : pickEnd e ∈ ends e := by
-          obtain ⟨_, hb⟩ := Classical.choose_spec hex
-          rw [hb]
-          exact Sym2.mem_mk_left _ _
-        rw [heends, Sym2.mem_iff] at hpick_end
-        rcases hpick_end with h1 | h2
-        · have h1' : pickEnd e = r.val := h1
-          exact (Finset.mem_sdiff.1 r.property).2 (h1' ▸ hpick_mem)
-        · have h2' : pickEnd e = s.val := h2
-          exact (Finset.mem_sdiff.1 s.property).2 (h2' ▸ hpick_mem)
-      have hiff : r.val ∈ U ↔ s.val ∈ U := by
-        rw [mem_edgeCut_of_ends_eq heends] at hnotCut
-        tauto
-      exact hiff.trans ih
+    obtain ⟨_, hreach⟩ := (SimpleGraph.mem_induceComp hvS).1 hx
+    refine (hreach.iff_of_adj (P := fun y => y.val ∈ U) fun r s hrs => ?_).symm
+    obtain ⟨⟨e, heends⟩, -⟩ := (SimpleGraph.fromEdgeSet_adj _).1 hrs
+    have hnotCut : e ∉ edgeCut ends U := fun hcut => by
+      have hex : ∃ a b, ends e = s(a, b) :=
+        Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (fun a b => ⟨a, b, rfl⟩) (ends e)
+      have hpick_mem : pickEnd e ∈ S := Finset.mem_image_of_mem pickEnd hcut
+      have hpick_end : pickEnd e ∈ ends e := by
+        obtain ⟨_, hb⟩ := Classical.choose_spec hex
+        rw [hb]
+        exact Sym2.mem_mk_left _ _
+      rw [heends, Sym2.mem_iff] at hpick_end
+      rcases hpick_end with h1 | h2
+      · exact (Finset.mem_sdiff.1 r.property).2 (Eq.mp (congrArg (· ∈ S) h1) hpick_mem)
+      · exact (Finset.mem_sdiff.1 s.property).2 (Eq.mp (congrArg (· ∈ S) h2) hpick_mem)
+    rw [mem_edgeCut_of_ends_eq heends] at hnotCut
+    tauto
   by_cases hvU : v ∈ U
   · have hsub : SimpleGraph.induceComp (toSimpleGraph ends) (Finset.univ \ S) v ∩ W ⊆ U ∩ W :=
       fun x hx => Finset.mem_inter.2
@@ -730,33 +774,26 @@ private theorem compQuotient_connected {ends : E → Sym2 V} (hG : (toSimpleGrap
   refine SimpleGraph.Connected.mk fun ⟨U₁, hU₁⟩ ⟨U₂, hU₂⟩ => ?_
   obtain ⟨v₁, -, rfl⟩ := Finset.mem_image.1 hU₁
   obtain ⟨v₂, -, rfl⟩ := Finset.mem_image.1 hU₂
-  obtain ⟨p⟩ := hG.preconnected v₁ v₂
-  induction p with
-  | nil => exact SimpleGraph.Reachable.refl _
-  | @cons a b _ hab _ ih =>
-    obtain ⟨⟨e, heends⟩, hne⟩ := (SimpleGraph.fromEdgeSet_adj _).1 hab
-    have hstep : (compQuotient ends F).Reachable
-        ⟨compOf ends F a, Finset.mem_image_of_mem _ (Finset.mem_univ a)⟩
-        ⟨compOf ends F b, Finset.mem_image_of_mem _ (Finset.mem_univ b)⟩ := by
-      by_cases hsame : compOf ends F a = compOf ends F b
-      · have heq : (⟨compOf ends F a, Finset.mem_image_of_mem _ (Finset.mem_univ a)⟩ :
-            {U : Finset V // U ∈ components ends F}) =
-          ⟨compOf ends F b, Finset.mem_image_of_mem _ (Finset.mem_univ b)⟩ := Subtype.ext hsame
-        rw [heq]
-      · have heF : e ∈ F := by
-          by_contra heF'
-          exact hsame (compOf_eq_of_mem (mem_compOf.2
-            (SimpleGraph.Adj.reachable (G := graphWithout ends F) ⟨hne, e, heF', heends⟩))).symm
-        have hdisj := (compOf_eq_or_disjoint ends F a b).resolve_left hsame
-        exact SimpleGraph.Adj.reachable (G := compQuotient ends F)
-          ⟨fun h => hsame (congrArg Subtype.val h), e, heF,
-            (mem_edgeCut_of_ends_eq heends).2
-              ⟨fun _ => Finset.disjoint_right.1 hdisj (self_mem_compOf ends F b),
-                fun _ => self_mem_compOf ends F a⟩,
-            (mem_edgeCut_of_ends_eq heends).2
-              ⟨fun ha => absurd ha (Finset.disjoint_left.1 hdisj (self_mem_compOf ends F a)),
-                fun hb => absurd (self_mem_compOf ends F b) hb⟩⟩
-    exact hstep.trans (ih (Finset.mem_image_of_mem _ (Finset.mem_univ b)) hU₂)
+  let f : V → {U : Finset V // U ∈ components ends F} :=
+    fun x => ⟨compOf ends F x, Finset.mem_image_of_mem _ (Finset.mem_univ x)⟩
+  refine (hG.preconnected v₁ v₂).map_of_adj_reachable (H := compQuotient ends F) f
+    fun a b hab => ?_
+  obtain ⟨⟨e, heends⟩, hne⟩ := (SimpleGraph.fromEdgeSet_adj _).1 hab
+  by_cases hsame : compOf ends F a = compOf ends F b
+  · exact (Subtype.ext hsame : f a = f b) ▸ .rfl
+  · have heF : e ∈ F := by
+      by_contra heF'
+      exact hsame (compOf_eq_of_mem (mem_compOf.2
+        (SimpleGraph.Adj.reachable (G := graphWithout ends F) ⟨hne, e, heF', heends⟩))).symm
+    have hdisj := (compOf_eq_or_disjoint ends F a b).resolve_left hsame
+    exact SimpleGraph.Adj.reachable (G := compQuotient ends F)
+      ⟨fun h => hsame (congrArg Subtype.val h), e, heF,
+        (mem_edgeCut_of_ends_eq heends).2
+          ⟨fun _ => Finset.disjoint_right.1 hdisj (self_mem_compOf ends F b),
+            fun _ => self_mem_compOf ends F a⟩,
+        (mem_edgeCut_of_ends_eq heends).2
+          ⟨fun ha => absurd ha (Finset.disjoint_left.1 hdisj (self_mem_compOf ends F a)),
+            fun hb => absurd (self_mem_compOf ends F b) hb⟩⟩
 
 /-- Handshaking degree bound on components of a bridgeless multigraph: when every component in
 `components ends F` is proper, each component has cut degree at most `2 * cycleRank ends F`. -/

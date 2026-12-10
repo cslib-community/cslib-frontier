@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PushExecution
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PullAdvance
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
@@ -81,12 +81,8 @@ private theorem closeProgram_runFrom_iterate (S : PushSystem m Msg) (κ fuel : �
         ((SSP.parFin (S.node κ)).runFrom (OracleComp.iterate fuel (step S) ts) s) =
       OracleComp.iterate fuel (jointStep S κ) (ts, s) := by
   induction fuel with
-  | zero =>
-    simp only [OracleComp.iterate_zero, Machine.runFrom_pure, Machine.closeProgram_pure]
-  | succ fuel ih =>
-    rw [OracleComp.iterate_succ, Machine.runFrom_bind, Machine.closeProgram_bind, ih,
-      OracleComp.iterate_succ]
-    rfl
+  | zero => uc_norm [OracleComp.iterate_zero]
+  | succ fuel ih => uc_norm [OracleComp.iterate_succ, ih]
 
 private theorem pushRun_eq_map_iterate (S : PushSystem m Msg) (κ : ℕ) (z : List Bool)
     (fuel : ℕ) :
@@ -94,9 +90,7 @@ private theorem pushRun_eq_map_iterate (S : PushSystem m Msg) (κ : ℕ) (z : Li
       (TokenState.output ∘ Prod.fst) <$>
         (((TokenState.initialFor S.initial z, ·) <$> (SSP.parFin (S.node κ)).init) >>=
           OracleComp.iterate fuel (jointStep S κ)) := by
-  simp only [pushRun, Machine.run, Machine.link, Machine.closeProgram_bind,
-    Machine.closeProgram_sample, Machine.closeProgram_map, closeProgram_runFrom_iterate,
-    bind_map_left, map_bind, Functor.map_map, Function.comp_def]
+  uc_norm [pushRun, Machine.run, Machine.link, closeProgram_runFrom_iterate]
 
 private theorem jointStep_absorb (S : PushSystem m Msg) (κ : ℕ)
     (x : TokenState m Msg × (SSP.parFin (S.node κ)).State) (b : Bool)
@@ -105,8 +99,7 @@ private theorem jointStep_absorb (S : PushSystem m Msg) (κ : ℕ)
   have his : x.1.output.isSome := by
     simp only [Function.comp_apply] at hx
     simp only [hx, Option.isSome_some]
-  simp only [jointStep, step_of_output_isSome S his, Machine.runFrom_pure,
-    Machine.closeProgram_pure]
+  uc_norm [jointStep, step_of_output_isSome S his]
 
 /-- Fuel monotonicity for `pushRun`: once the initial node can halt with `some b`, increasing the
 step budget never decreases the probability of `some b`. -/
@@ -517,11 +510,10 @@ private theorem runAdvStep_eq_runFrom
       conv_lhs =>
         erw [runFrom_iterate_step_succ_of_not_mem_halted (ucPushSystem π A C Z) κ (f' + 1)
           (by dsimp; exact ho) (by simp [hh])]
-      dsimp only
-      simp only [ucPushSystem_node_2, protoNode, StateT.run, ucState3_2, bind_assoc, pure_bind,
-        update_ucState3_2, next_write_2_1]
+      uc_norm [ucPushSystem_node_2, protoNode, StateT.run, ucState3_2, update_ucState3_2,
+        next_write_2_1]
       erw [liftRight_runFrom_query]
-      simp only [bind_assoc, map_bind]
+      uc_norm
       conv_lhs =>
         erw [show (corruptRouter C (π κ C)).handle (Sum.inr rq) sP =
           ((corruptRouter C (π κ C)).handle (Sum.inr rq)).run sP from rfl]

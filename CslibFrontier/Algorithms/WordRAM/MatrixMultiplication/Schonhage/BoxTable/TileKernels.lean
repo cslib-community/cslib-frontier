@@ -119,12 +119,8 @@ theorem exec_addChild {w D V c e T p d r : ℕ} {a b : ℤ}
   wram_exec [*]
   wram_call (Signed.exec_add (r := 55) ha hb _
     (by wram_simp) (by wram_simp)) with u ⟨hsum, hframe⟩
-  have hud : u.regs Reg.term = d :=
-    (hframe.2 _ (Or.inr (by decide))).trans (by wram_simp [hd])
-  have hu1 : u.regs Reg.one = 1 :=
-    (hframe.2 _ (Or.inr (by decide))).trans (by wram_simp [h1])
-  have hfinc : Fits (w + 2) (d + 1) := hfit.of_le (by omega)
-  wram_exec [hsum, hud, hu1]
+  obtain ⟨hud, hu1⟩ : u.regs Reg.term = d ∧ u.regs Reg.one = 1 := by regs_frame
+  wram_exec *
   exact ⟨by wram_simp; rfl, by wram_simp, by simpa only [Data.set_mem] using hframe.1⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

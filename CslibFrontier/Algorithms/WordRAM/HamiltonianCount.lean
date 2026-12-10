@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
@@ -529,54 +530,53 @@ private word_enc_structure encStepVecArgs : StepVecArgs where
 
 private instance : WordEncoding StepVecArgs := ⟨4, encStepVecArgs⟩
 
-private def stepCellStep (x : StepVecArgs × ℕ) : Memory.Prog ℕ := do
+private def stepCellBody (x : StepVecArgs × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let u := Prod.snd x
   let inU ← Memory.read (env.inMaskBase + u)
   if inU = 1 then
     let acc ← stepInnerProg ⟨env.n, u, env.curBase⟩
     Memory.write (env.nextBase + u) acc
-    pure (u + 1)
   else
     Memory.write (env.nextBase + u) 0
-    pure (u + 1)
 
 private abbrev StepCellSafe (w : ℕ) (x : StepVecArgs × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let u := Prod.snd x
-  Fits w 1 ∧ Fits w (env.inMaskBase + u) ∧ Fits w (env.nextBase + u) ∧ Fits w (u + 1) ∧
+  Fits w 1 ∧ Fits w (env.inMaskBase + u) ∧ Fits w (env.nextBase + u) ∧
     (s.mem (env.inMaskBase + u) = 1 →
       Fits w env.n ∧ Fits w u ∧ Fits w env.curBase ∧
       iterationSafe stepInnerStep StepInnerSafe w ⟨env.n, u, env.curBase⟩ env.n ⟨0, 0⟩ s ∧
       Fits w ((Memory.spec 0).clientResult s (stepInnerProg ⟨env.n, u, env.curBase⟩)))
 
-private theorem stepCellStep_realizes :
-    Realizes .exact stepCellStep (appendWords encStepVecArgs wordWords) wordWords
-      StepCellSafe (fun _ _ => 0) := by
-  unfold stepCellStep
-  realize [stepInnerProg_realizes]
-  all_goals
-    obtain ⟨h1, hin, hnext, hu, hbr⟩ := h
-    first
-    | exact h1
-    | exact hin
-    | exact hnext
-    | exact hu
-    | exact (hbr (by assumption)).2.2.2.1
+private theorem stepCellLoop_realizes :
+    Realizes .exact (fun (env, n) => forRangeProg stepCellBody env n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w (env, n) s => forRangeSafe stepCellBody StepCellSafe w env n s) (fun _ _ => 0) :=
+  realizes_forRangeProg
+    (by
+      unfold stepCellBody
+      realize [stepInnerProg_realizes]
+      all_goals
+        obtain ⟨h1, hin, hnext, hbr⟩ := h
+        first
+        | exact h1 | exact hin | exact hnext
+        | exact (hbr (by assumption)).2.2.2.1)
+    fun _ _ => by rw [stepCellBody, memoryCost_bind']; exact Nat.le_add_right 1 _
 
 private def stepVecProg (a : StepVecArgs) : Memory.Prog Unit := do
-  let _ ← iterate stepCellStep a a.n 0
+  forRangeProg stepCellBody a a.n
   Memory.copy a.nextBase a.curBase a.n
 
 private theorem stepVecProg_realizes :
     Realizes .exact stepVecProg encStepVecArgs WordEncoding.encode
       (fun w a s =>
-        let s₁ := (Memory.spec 0).clientState s (iterate stepCellStep a a.n 0)
-        iterationSafe stepCellStep StepCellSafe w a a.n 0 s ∧
+        let s₁ := (Memory.spec 0).clientState s (forRangeProg stepCellBody a a.n)
+        forRangeSafe stepCellBody StepCellSafe w a a.n s ∧
         a.nextBase + a.n ≤ s₁.frontier ∧ a.curBase + a.n ≤ s₁.frontier)
       (fun _ _ => 0) := by
   unfold stepVecProg
-  realize [stepCellStep_realizes, realizes_copy]
+  realize [stepCellLoop_realizes, realizes_copy]
   all_goals
     obtain ⟨hiter, hnext, hcur⟩ := h
     first | exact hiter | exact hnext | exact hcur
@@ -588,8 +588,8 @@ private theorem stepVecProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
     (hin : VecAt ws (fun u => if u ∈ S then 1 else 0) s₀) (hcur : VecAt (ws + I.n) vec s₀)
     (hnext_fit : ∀ u : Fin I.n, Fits w (∑ v : Fin I.n, if u ∈ S ∧ I.adj u v then vec v else 0)) :
     let env : StepVecArgs := ⟨I.n, ws, ws + I.n, ws + 2 * I.n⟩
-    let s₁ := (Memory.spec 0).clientState s₀ (iterate stepCellStep env I.n 0)
-    (iterationSafe stepCellStep StepCellSafe w env I.n 0 s₀ ∧
+    let s₁ := (Memory.spec 0).clientState s₀ (forRangeProg stepCellBody env I.n)
+    (forRangeSafe stepCellBody StepCellSafe w env I.n s₀ ∧
       (ws + 2 * I.n) + I.n ≤ s₁.frontier ∧ (ws + I.n) + I.n ≤ s₁.frontier) ∧
       Memory.FramedTriple w s₀ (stepVecProg env) ((2 * I.n + 2) * I.n + 2 * I.n)
         (Set.Ico (ws + I.n) (ws + 3 * I.n)) fun _ t => t.frontier = s₀.frontier ∧
@@ -597,16 +597,15 @@ private theorem stepVecProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
   dsimp only
   let nextVec : Fin I.n → ℕ := fun u => ∑ v : Fin I.n, if u ∈ S ∧ I.adj u v then vec v else 0
   let env : StepVecArgs := ⟨I.n, ws, ws + I.n, ws + 2 * I.n⟩
-  obtain ⟨hsafe_it, hit⟩ : iterationSafe stepCellStep StepCellSafe w env I.n 0 s₀ ∧
-      Memory.FramedTriple w s₀ (iterate stepCellStep env I.n 0) ((2 * I.n + 2) * I.n)
+  obtain ⟨hsafe_it, hit⟩ : forRangeSafe stepCellBody StepCellSafe w env I.n s₀ ∧
+      Memory.FramedTriple w s₀ (forRangeProg stepCellBody env I.n) ((2 * I.n + 2) * I.n)
         (Set.Ico (ws + 2 * I.n) (ws + 3 * I.n)) fun _ t =>
           t.frontier = s₀.frontier ∧ VecAt (ws + 2 * I.n) nextVec t := by
-    refine Memory.FramedTriple.iterate (fun k i t => i = k ∧ t.frontier = s₀.frontier ∧
+    refine forRangeProg_framed (fun k t => t.frontier = s₀.frontier ∧
         ∀ u : Fin I.n, u.val < k → t.mem (ws + 2 * I.n + u.val) = nextVec u)
-      ⟨rfl, rfl, fun u hu => absurd hu (Nat.not_lt_zero _)⟩
-      (fun k hk i t ⟨hi, hfr_k, hdone⟩ hm => ?_)
-      fun _ t ⟨_, hfr_k, hdone⟩ _ => ⟨hfr_k, fun u => hdone u u.isLt⟩
-    subst i
+      ⟨rfl, fun u hu => absurd hu (Nat.not_lt_zero _)⟩
+      (fun k hk t ⟨hfr_k, hdone⟩ hm => ?_)
+      fun t ⟨hfr_k, hdone⟩ _ => ⟨hfr_k, fun u => hdone u u.isLt⟩
     dsimp only [env]
     have hfr_t := hm.1
     have hadj_t := hadj.frame hm (by omega) (by region_omega)
@@ -619,20 +618,20 @@ private theorem stepVecProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
     have huS_of (h1 : t.mem (ws + k) = 1) : uk ∈ S := by
       by_contra h
       simp [hin_k, h] at h1
-    have hpost (r : ℕ) (hr : r = nextVec uk) : k + 1 = k + 1 ∧ t.frontier = s₀.frontier ∧
+    have hpost (r : ℕ) (hr : r = nextVec uk) : t.frontier = s₀.frontier ∧
         ∀ u : Fin I.n, u.val < k + 1 →
           Function.update t.mem (ws + 2 * I.n + k) r (ws + 2 * I.n + u.val) = nextVec u := by
-      refine ⟨rfl, hfr_k, fun u hu => ?_⟩
+      refine ⟨hfr_k, fun u hu => ?_⟩
       rcases Nat.lt_succ_iff_lt_or_eq.1 hu with hu | hu
       · rw [Function.update_of_ne (by omega), hdone u hu]
       · obtain rfl : u = uk := Fin.ext hu
         simp [uk, hr]
-    refine ⟨⟨by region_omega, by region_omega, by region_omega, by region_omega, fun h1 => ?_⟩, ?_⟩
+    refine ⟨⟨by region_omega, by region_omega, by region_omega, fun h1 => ?_⟩, ?_⟩
     · have huS := huS_of h1
       refine ⟨by region_omega, by region_omega, by region_omega, (hinner huS).1, ?_⟩
       rw [((framedTriple_iff_realization.mp (hinner huS).2).2.2.2).1]
       simpa [nextVec, huS] using hnext_fit uk
-    · dsimp only [stepCellStep]
+    · dsimp only [stepCellBody]
       refine (Memory.FramedTriple.read_bind (c := max (2 * I.n + 1) 1) (by region_omega)
         (Memory.FramedTriple.ite_max (fun h1 => ?_) fun h1 => ?_)).mono (by omega) fun _ _ => id
       · have huS := huS_of h1
@@ -645,7 +644,7 @@ private theorem stepVecProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
         exact hpost _ (by simp [nextVec, show uk ∉ S from fun huS => h1 (by simp [hin_k, huS])])
   obtain ⟨-, -, -, hfr1, hnext1⟩ := framedTriple_iff_realization.mp hit
   have hcopy := Memory.FramedTriple.copy (w := w)
-    (s := (Memory.spec 0).clientState s₀ (iterate stepCellStep env I.n 0))
+    (s := (Memory.spec 0).clientState s₀ (forRangeProg stepCellBody env I.n))
     (src := ws + 2 * I.n) (dst := ws + I.n) (n := I.n)
     (Or.inr (by omega)) (by omega) (by omega)
     (fun i hi => by rw [hnext1 ⟨i, hi⟩]; exact hnext_fit _)
@@ -675,45 +674,41 @@ private word_enc_structure encRoundsArgs : RoundsArgs where
 
 private instance : WordEncoding RoundsArgs := ⟨5, encRoundsArgs⟩
 
-private def roundStep (x : RoundsArgs × ℕ) : Memory.Prog ℕ := do
+private def roundBody (x : RoundsArgs × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
-  let r := Prod.snd x
   let _ ← Memory.read 0
-  let _ ← stepVecProg ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩
-  pure (r + 1)
+  stepVecProg ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩
 
-private abbrev RoundStepSafe (w : ℕ) (x : RoundsArgs × ℕ) (s : Memory.State) : Prop :=
+private abbrev RoundBodySafe (w : ℕ) (x : RoundsArgs × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
-  let r := Prod.snd x
   let s₁ := (Memory.spec 0).clientState s
-    (iterate stepCellStep ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩ env.n 0)
-  Fits w (r + 1) ∧
-    iterationSafe stepCellStep StepCellSafe w
-      ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩ env.n 0 s ∧
+    (forRangeProg stepCellBody ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩ env.n)
+  forRangeSafe stepCellBody StepCellSafe w
+      ⟨env.n, env.inMaskBase, env.curBase, env.nextBase⟩ env.n s ∧
     env.nextBase + env.n ≤ s₁.frontier ∧ env.curBase + env.n ≤ s₁.frontier
 
-private theorem roundStep_realizes :
-    Realizes .exact roundStep (appendWords encRoundsArgs wordWords) wordWords
-      RoundStepSafe (fun _ _ => 0) := by
-  unfold roundStep
-  realize [stepVecProg_realizes]
-  all_goals
-    obtain ⟨hr, hcell, hnext, hcur⟩ := h
-    first
-    | exact hr
-    | exact hcell
-    | exact hnext
-    | exact hcur
+private theorem roundLoop_realizes :
+    Realizes .exact (fun (env, n) => forRangeProg roundBody env n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w (env, n) s => forRangeSafe roundBody RoundBodySafe w env n s) (fun _ _ => 0) :=
+  realizes_forRangeProg
+    (by
+      unfold roundBody
+      realize [stepVecProg_realizes]
+      all_goals
+        obtain ⟨hcell, hnext, hcur⟩ := h
+        first | exact hcell | exact hnext | exact hcur)
+    fun _ _ => by rw [roundBody, memoryCost_bind']; exact Nat.le_add_right 1 _
 
-private def roundsProg (a : RoundsArgs) : Memory.Prog ℕ :=
-  iterate roundStep a a.numRounds 0
+private def roundsProg (a : RoundsArgs) : Memory.Prog Unit :=
+  forRangeProg roundBody a a.numRounds
 
 private theorem roundsProg_realizes :
-    Realizes .exact roundsProg encRoundsArgs wordWords
-      (fun w a s => iterationSafe roundStep RoundStepSafe w a a.numRounds 0 s)
+    Realizes .exact roundsProg encRoundsArgs WordEncoding.encode
+      (fun w a s => forRangeSafe roundBody RoundBodySafe w a a.numRounds s)
       (fun _ _ => 0) := by
   unfold roundsProg
-  realize [roundStep_realizes]
+  realize [roundLoop_realizes]
   exact h
 
 private theorem roundsProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
@@ -723,25 +718,23 @@ private theorem roundsProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
     (hin : VecAt ws (fun u => if u ∈ S then 1 else 0) s₀)
     (hcur0 : VecAt (ws + I.n) (walkCountFrom I.adj S 0) s₀) :
     let env : RoundsArgs := ⟨I.n, ws, ws + I.n, ws + 2 * I.n, numRounds⟩
-    iterationSafe roundStep RoundStepSafe w env numRounds 0 s₀ ∧
+    forRangeSafe roundBody RoundBodySafe w env numRounds s₀ ∧
       Memory.FramedTriple w s₀ (roundsProg env)
         (((2 * I.n + 2) * I.n + 2 * I.n + 1) * numRounds) (Set.Ico (ws + I.n) (ws + 3 * I.n))
         fun _ t => t.frontier = s₀.frontier ∧
           VecAt (ws + I.n) (walkCountFrom I.adj S numRounds) t := by
   dsimp only
-  refine Memory.FramedTriple.iterate
-    (fun k i t => i = k ∧ t.frontier = s₀.frontier ∧ VecAt (ws + I.n) (walkCountFrom I.adj S k) t)
-    ⟨rfl, rfl, hcur0⟩ (fun k hk i t ⟨hi, hfr_t, hcur⟩ hm => ?_) fun _ _ h _ => h.2
-  subst i
+  refine forRangeProg_framed
+    (fun k t => t.frontier = s₀.frontier ∧ VecAt (ws + I.n) (walkCountFrom I.adj S k) t)
+    ⟨rfl, hcur0⟩ (fun k hk t ⟨hfr_t, hcur⟩ hm => ?_) fun _ h _ => h
   obtain ⟨hsafe, hsv⟩ := stepVecProg_spec I hfit S ws (walkCountFrom I.adj S k) t hws (by omega)
     hws_fit (hadj.frame hm (by omega) (by region_omega))
     (hin.frame hm (by omega) (by region_omega)) hcur
     fun u => hfit.of_le (walkCountFrom_le_wordBound I S (r := k + 1) (by omega) u)
-  refine ⟨⟨by region_omega, hsafe⟩, ?_⟩
-  dsimp only [roundStep]
-  framed_triple
-  obtain ⟨hfr', hcur'⟩ := (framedTriple_iff_realization.mp hsv).2.2.2
-  exact ⟨rfl, hfr'.trans hfr_t, hcur'⟩
+  refine ⟨hsafe, ?_⟩
+  dsimp only [roundBody]
+  exact Memory.FramedTriple.read_bind (by omega)
+    (hsv.mono le_rfl fun _ _ ⟨hfr', hcur'⟩ => ⟨hfr'.trans hfr_t, hcur'⟩)
 
 -- 6. Summing a length-`len` vector via `arrayFoldProg`
 
@@ -948,7 +941,7 @@ private def walksProg (env : MaskArgs) : Memory.Prog ℕ :=
     pure 1
   else do
     let _ ← Memory.copy env.ws (env.ws + env.n) env.n
-    let _ ← roundsProg ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩
+    roundsProg ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩
     sumVecProg (env.ws + env.n) env.n
 
 private abbrev WalksSafe (w : ℕ) (env : MaskArgs) (s : Memory.State) : Prop :=
@@ -957,8 +950,8 @@ private abbrev WalksSafe (w : ℕ) (env : MaskArgs) (s : Memory.State) : Prop :=
     (roundsProg ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩)
   Fits w 1 ∧ (env.n ≠ 0 → Fits w (env.ws + env.n) ∧ Fits w (env.ws + 2 * env.n) ∧
       env.ws + env.n ≤ s.frontier ∧ (env.ws + env.n) + env.n ≤ s.frontier ∧
-      iterationSafe roundStep RoundStepSafe w
-        ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩ (env.n - 1) 0 s₁ ∧
+      forRangeSafe roundBody RoundBodySafe w
+        ⟨env.n, env.ws, env.ws + env.n, env.ws + 2 * env.n, env.n - 1⟩ (env.n - 1) s₁ ∧
       Fits w ((env.ws + env.n) + env.n) ∧
       Fits w (∑ i : Fin env.n, s₂.mem ((env.ws + env.n) + i.val)))
 

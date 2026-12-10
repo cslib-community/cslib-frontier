@@ -24,8 +24,8 @@ These kernel-checked tests (with no `native_decide`) verify:
    `splaySeq`, single-node and empty-sequence boundary cases, and exact cost comparison against
    `splaySeqCost` (`touchedCost` and `stepCost`).
 3. **Wilber's First Lower Bound (`WilberFirst`):** exact evaluation of `completeBST`,
-   `bitRevLeaves`, `bitRev`, and `wilberFirst` on concrete 7-node complete trees (depth `3`,
-   including `bitRevLeaves 0 2 = [1, 5, 3, 7]` and 2 repetitions giving `wilberFirst = 13`),
+   `bitRevLeaves`, `Cslib.Radix.bitRev`, and `wilberFirst` on concrete 7-node complete trees (depth
+   `3`, including `bitRevLeaves 0 2 = [1, 5, 3, 7]` and 2 repetitions giving `wilberFirst = 13`),
    empty/single-key boundary cases, and concrete instantiations of `wilberFirst_le_two_mul_stepCost`
    and `bitRev_stepCost_lower_bound`.
 4. **Arboral satisfaction, independent rectangles, and Wilber's Second Lower Bound
@@ -132,7 +132,7 @@ example :
 -- On 2 passes (`r = 2`), `wilberFirst tree7 (List.replicate 2 [1, 5, 3, 7]).flatten = 13`.
 example :
     bitRevLeaves 0 2 = [1, 5, 3, 7] ∧
-      bitRevLeaves 0 2 = (List.range (2 ^ 2)).map (fun i => 2 * bitRev 2 i + 1) ∧
+      bitRevLeaves 0 2 = (List.range (2 ^ 2)).map (fun i => 2 * Cslib.Radix.bitRev 2 i + 1) ∧
       wilberFirst tree7 [] = 0 ∧
       wilberFirst tree7 [4, 4, 4] = 0 ∧
       wilberFirst tree7 (bitRevLeaves 0 2) = 5 ∧

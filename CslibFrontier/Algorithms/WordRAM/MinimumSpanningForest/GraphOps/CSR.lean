@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.FilterMap
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -232,63 +233,50 @@ private word_enc_structure encCSREnv : CSREnv where
 
 private instance : WordEncoding CSREnv := ⟨2, encCSREnv⟩
 
-private def csrCountStep (x : CSREnv × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst x
-  let j := Prod.snd x
+private def csrCountBody (x : CSREnv × ℕ) : Memory.Prog Unit := do
+  let (env, j) := x
   let u ← Memory.read (env.edgeBase + 4 * j)
   let cu ← Memory.read (env.bufBase + u)
   Memory.write (env.bufBase + u) (cu + 1)
   let v ← Memory.read (env.edgeBase + 4 * j + 1)
   let cv ← Memory.read (env.bufBase + v)
   Memory.write (env.bufBase + v) (cv + 1)
-  pure (j + 1)
 
-private def csrCountStepSafe (w : ℕ) (x : CSREnv × ℕ) (_ : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (Prod.snd x + 1)
-
-private theorem realizes_csrCountStep_history : Realizes .exact
-    csrCountStep (appendWords encCSREnv wordWords) wordWords
-    (fun w d s => csrCountStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (csrCountStep d)))
-    (fun _ _ => 0) := by
-  unfold csrCountStep
-  realize
-  all_goals
-    obtain ⟨⟨h16, hfit⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-      Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
-  all_goals fits
-
-private theorem realizes_csrCountStep : Realizes .exact
-    csrCountStep (appendWords encCSREnv wordWords) wordWords csrCountStepSafe (fun _ _ => 0) :=
-  realizes_csrCountStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
+private theorem realizes_csrCountProg : Realizes .exact
+    (fun (env, n) => forRangeProg csrCountBody env n) WordEncoding.encode WordEncoding.encode
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold csrCountBody
+      realize with hv
+      all_goals
+        rcases hv with ⟨h1, h2, ⟨h3, h4⟩, h5, h6, ⟨h7, h8⟩, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.step_write,
+          Memory.valid] at h1 h2 h3 h4 h5 h6 h7 h8
+        fits [hmem.frontier_fits])
+    (fun ⟨_, _⟩ _ => by rw [csrCountBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
 private theorem csrCount_framed {w n edgeBase offBase : ℕ} {es : List (IndexedEdge n)}
-    {s₀ : Memory.State} (h16 : Fits w 16) (hwf₀ : Memory.WellFormed w s₀)
-    (hfit_m1 : Fits w (es.length + 1)) (hfit_2m : Fits w (2 * es.length))
+    {s₀ : Memory.State} (hwf₀ : Memory.WellFormed w s₀)
+    (hfit_2m : Fits w (2 * es.length))
     (hin₀ : HoldsIndexedEdges edgeBase es s₀.mem)
     (hdisj : edgeBase + 4 * es.length ≤ offBase)
     (hoff_le : offBase + (n + 1) ≤ s₀.frontier)
     (hzero : ∀ j < n + 1, s₀.mem (offBase + j) = 0) :
     let S := Set.Ico offBase (offBase + n)
-    iterationSafe csrCountStep csrCountStepSafe w ⟨edgeBase, offBase⟩ es.length 0 s₀ ∧
-    Memory.FramedTriple w s₀ (iterate csrCountStep ⟨edgeBase, offBase⟩ es.length 0)
+    Memory.FramedTriple w s₀ (forRangeProg csrCountBody ⟨edgeBase, offBase⟩ es.length)
       (6 * es.length) S fun _ s₁ =>
         s₁.frontier = s₀.frontier ∧ Memory.WellFormed w s₁ ∧
         (∀ u : Fin n, s₁.mem (offBase + u.val) = edgeDegPrefix es es.length u) ∧
         s₁.mem (offBase + n) = 0 := by
-  have ⟨hsafe, h⟩ := Memory.FramedTriple.iterate (w := w) (body := csrCountStep)
-    (safe := csrCountStepSafe) (d := ⟨edgeBase, offBase⟩) (c := 6)
-    (S := Set.Ico offBase (offBase + n))
-    (fun k a t => a = k ∧ t.frontier = s₀.frontier ∧
+  have h := forRangeProg_framed_triple (w := w) (body := csrCountBody)
+    (env := ⟨edgeBase, offBase⟩) (c := 6) (S := Set.Ico offBase (offBase + n))
+    (fun k t => t.frontier = s₀.frontier ∧
       (∀ u : Fin n, t.mem (offBase + u.val) = edgeDegPrefix es k u) ∧ t.mem (offBase + n) = 0)
-    ⟨rfl, rfl, fun u => (hzero u (by omega)).trans (edgeDegPrefix_zero es u).symm,
+    ⟨rfl, fun u => (hzero u (by omega)).trans (edgeDegPrefix_zero es u).symm,
       hzero n (by omega)⟩
-    (fun k hk a t ⟨ha, htfr, hdeg, hend⟩ ⟨hfr, hframe⟩ => by
-      subst a
+    (fun k hk t ⟨htfr, hdeg, hend⟩ ⟨hfr, hframe⟩ => by
       obtain ⟨hu, hv, _, _⟩ :=
         hin₀.congr (fun x _ hx => hframe x (by omega) (by region_omega)) k hk
       have hu_lt := es[k].u.isLt
@@ -300,19 +288,18 @@ private theorem csrCount_framed {w n edgeBase offBase : ℕ} {es : List (Indexed
       have hv_mid : Function.update t.mem (offBase + t.mem (edgeBase + 4 * k))
           (t.mem (offBase + t.mem (edgeBase + 4 * k)) + 1) (edgeBase + 4 * k + 1) = es[k].v := by
         rw [Function.update_of_ne (by omega), hv]
-      refine ⟨⟨h16, hfit_m1.of_le (by omega)⟩, ?_⟩
-      unfold csrCountStep
+      unfold csrCountBody
       framed_triple
       · dsimp only; rw [hv_mid, hu, Function.update_apply]
         split_ifs <;> fits [hdeg es[k].u, hdeg es[k].v]
       · dsimp only; rw [hv_mid, hu]
-        refine ⟨rfl, htfr, fun u => ?_, ?_⟩
+        refine ⟨htfr, fun u => ?_, ?_⟩
         · rw [edgeDegPrefix_succ es hk u, ← hdeg u]
           simp only [Function.update_apply, add_right_inj, Fin.val_inj]
           split_ifs <;> subst_vars <;> first | omega | simp only [‹es[k].v = es[k].u›]
         · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), hend])
-    (n := es.length) fun _ _ h _ => h
-  exact ⟨hsafe, (h.wellFormed hwf₀).mono le_rfl fun _ _ ⟨⟨_, h1, h2, h3⟩, h4⟩ => ⟨h1, h4, h2, h3⟩⟩
+    (n := es.length) fun _ h _ => h
+  exact (h.wellFormed hwf₀).mono le_rfl fun _ _ ⟨⟨h1, h2, h3⟩, h4⟩ => ⟨h1, h4, h2, h3⟩
 
 private structure CSRScatterEnv where
   edgeBase : ℕ
@@ -326,9 +313,8 @@ private word_enc_structure encCSRScatterEnv : CSRScatterEnv where
 
 private instance : WordEncoding CSRScatterEnv := ⟨3, encCSRScatterEnv⟩
 
-private def csrScatterStep (x : CSRScatterEnv × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst x
-  let j := Prod.snd x
+private def csrScatterBody (x : CSRScatterEnv × ℕ) : Memory.Prog Unit := do
+  let (env, j) := x
   let u ← Memory.read (env.edgeBase + 4 * j)
   let v ← Memory.read (env.edgeBase + 4 * j + 1)
   let pu ← Memory.read (env.curBase + u)
@@ -339,30 +325,23 @@ private def csrScatterStep (x : CSRScatterEnv × ℕ) : Memory.Prog ℕ := do
   Memory.write (env.curBase + v) (pv + 1)
   Memory.write (env.adjBase + 2 * pv) u
   Memory.write (env.adjBase + 2 * pv + 1) j
-  pure (j + 1)
 
-private def csrScatterStepSafe (w : ℕ) (x : CSRScatterEnv × ℕ) (_ : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (Prod.snd x + 1)
-
-private theorem realizes_csrScatterStep_history : Realizes .exact
-    csrScatterStep (appendWords encCSRScatterEnv wordWords) wordWords
-    (fun w d s => csrScatterStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (csrScatterStep d)))
-    (fun _ _ => 0) := by
-  unfold csrScatterStep
-  realize
-  all_goals
-    obtain ⟨⟨h16, hfit⟩, hv⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-      Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
-  all_goals fits
-
-private theorem realizes_csrScatterStep : Realizes .exact
-    csrScatterStep (appendWords encCSRScatterEnv wordWords) wordWords csrScatterStepSafe
-    (fun _ _ => 0) :=
-  realizes_csrScatterStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
+private theorem realizes_csrScatterProg : Realizes .exact
+    (fun (env, n) => forRangeProg csrScatterBody env n) WordEncoding.encode WordEncoding.encode
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold csrScatterBody
+      realize with hv
+      all_goals
+        dsimp only [StateTransitionSpec.clientHistory] at hv
+        simp_all only [StateTransitionSpec.runClient_lift_bind',
+          StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
+          StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read,
+          Memory.step_write, Memory.valid]
+      all_goals fits)
+    (fun ⟨_, _⟩ _ => by rw [csrScatterBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
 /-- The half-edges at vertex `u` among the first `k` input edges, in the order the scatter loop
 writes them: edge `i` contributes `(v, i)` when its `u`-endpoint is `u`, then `(u, i)` when its
@@ -449,8 +428,7 @@ private theorem CSRSlots.push {n cur adj : ℕ} {mem : ℕ → ℕ} {off : Fin (
 
 private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
     {es : List (IndexedEdge n)} {t₂ : Memory.State} (offFn : Fin (n + 1) → ℕ)
-    (h16 : Fits w 16) (hfit_m1 : Fits w (es.length + 1)) (hfit_n1 : Fits w (n + 1))
-    (hfit_2m : Fits w (2 * es.length))
+    (hfit_n1 : Fits w (n + 1)) (hfit_2m : Fits w (2 * es.length))
     (hfEnd_rel : fEnd = cur + n ∧ cur = adj + 4 * es.length ∧ edgeBase + 4 * es.length ≤ adj)
     (ht₂_fr : t₂.frontier = fEnd) (hwt₂ : Memory.WellFormed w t₂)
     (ht₂_in : HoldsIndexedEdges edgeBase es t₂.mem)
@@ -459,8 +437,7 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
     (hoffVal_n : offFn ⟨n, Nat.lt_succ_self n⟩ = 2 * es.length)
     (ht₂_cur : ∀ u : Fin n, t₂.mem (cur + u.val) = offFn u.castSucc) :
     let S₃ := Set.Ico cur (cur + n) ∪ Set.Ico adj (adj + 4 * es.length)
-    iterationSafe csrScatterStep csrScatterStepSafe w ⟨edgeBase, cur, adj⟩ es.length 0 t₂ ∧
-    Memory.FramedTriple w t₂ (iterate csrScatterStep ⟨edgeBase, cur, adj⟩ es.length 0)
+    Memory.FramedTriple w t₂ (forRangeProg csrScatterBody ⟨edgeBase, cur, adj⟩ es.length)
       (10 * es.length) S₃ fun _ t₃ =>
         t₃.frontier = fEnd ∧ Memory.WellFormed w t₃ ∧
         ∀ u : Fin n, ((List.range (edgeDegPrefix es es.length u)).map fun j =>
@@ -470,18 +447,17 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
             (fun i => (es[i.val].v.val, i.val)) ++
            ((List.finRange es.length).filter fun i => decide (es[i.val].v = u)).map
             (fun i => (es[i.val].u.val, i.val))) := by
-  let inv₃ (k a : ℕ) (t : Memory.State) : Prop :=
-    a = k ∧ t.frontier = fEnd ∧ CSRSlots t.mem cur adj offFn (edgeHalves es k)
+  let inv₃ (k : ℕ) (t : Memory.State) : Prop :=
+    t.frontier = fEnd ∧ CSRSlots t.mem cur adj offFn (edgeHalves es k)
   have hmono : Monotone offFn := Fin.monotone_iff_le_succ.mpr hoffFn_mono
   have hlast : offFn (Fin.last n) = 2 * es.length := hoffVal_n
   have hadj_cur : adj + 2 * offFn (Fin.last n) ≤ cur := by omega
-  have hstep : ∀ k < es.length, ∀ a t, inv₃ k a t →
+  have hstep : ∀ k < es.length, ∀ t, inv₃ k t →
       Memory.Modifies (Set.Ico cur (cur + n) ∪ Set.Ico adj (adj + 4 * es.length)) t₂ t →
-      csrScatterStepSafe w (⟨edgeBase, cur, adj⟩, a) t ∧
-      Memory.FramedTriple w t (csrScatterStep (⟨edgeBase, cur, adj⟩, a)) 10
-        (Set.Ico cur (cur + n) ∪ Set.Ico adj (adj + 4 * es.length)) (inv₃ (k + 1)) := by
-    rintro k hk a t ⟨ha, htfr, hslots⟩ ⟨hfr, hframe⟩
-    subst a
+      Memory.FramedTriple w t (csrScatterBody (⟨edgeBase, cur, adj⟩, k)) 10
+        (Set.Ico cur (cur + n) ∪ Set.Ico adj (adj + 4 * es.length)) fun () t' =>
+          inv₃ (k + 1) t' := by
+    rintro k hk t ⟨htfr, hslots⟩ ⟨hfr, hframe⟩
     obtain ⟨hu, hv, _, _⟩ :=
       ht₂_in.congr (fun x _ hx => hframe x (by omega) (by region_omega)) k hk
     -- Edge `k` pushes `(v, k)` onto `u`'s slots, then `(u, k)` onto `v`'s.
@@ -509,15 +485,14 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
       hslots₁.push hmono hadj_cur es[k].v (es[k].u.val, k) (hL₂ ▸ hcap)
     rw [hL₂] at hslots₂
     rw [hlast] at hpos₁ hpos₂
-    refine ⟨⟨h16, hfit_m1.of_le (by omega)⟩, ?_⟩
-    unfold csrScatterStep
+    unfold csrScatterBody
     framed_walk [hu, hv]
-    exact ⟨rfl, htfr, hslots₂⟩
-  obtain ⟨hsafe₃, h₃⟩ := Memory.FramedTriple.iterate inv₃
-    ⟨rfl, ht₂_fr, fun u => ⟨by rw [ht₂_cur u]; rfl, fun j hj => absurd hj (Nat.not_lt_zero j)⟩⟩
-    hstep fun _ _ h _ => h
-  refine ⟨hsafe₃, (h₃.wellFormed hwt₂).mono le_rfl
-    fun _ _ ⟨⟨_, hfr₃, hslots₃⟩, hwt₃⟩ => ⟨hfr₃, hwt₃, fun u => ?_⟩⟩
+    exact ⟨htfr, hslots₂⟩
+  have h₃ := forRangeProg_framed_triple inv₃
+    ⟨ht₂_fr, fun u => ⟨by rw [ht₂_cur u]; rfl, fun j hj => absurd hj (Nat.not_lt_zero j)⟩⟩
+    hstep fun _ h _ => h
+  refine (h₃.wellFormed hwt₂).mono le_rfl
+    fun _ _ ⟨⟨hfr₃, hslots₃⟩, hwt₃⟩ => ⟨hfr₃, hwt₃, fun u => ?_⟩
   have hlen := length_edgeHalves es le_rfl u
   convert edgeHalves_perm es u using 1
   refine List.ext_getElem (by rw [List.length_map, List.length_range, hlen]) fun j hj _ => ?_
@@ -530,34 +505,28 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
 memory operations (`m = g.numEdges`, `n = g.numVertices`). -/
 def buildUndirCSR (g : GraphSlice) : Memory.Prog UndirCSR := do
   let off ← Memory.allocBlock (g.numVertices + 1)
-  let _ ← iterate csrCountStep ⟨g.edgeBase, off.base⟩ g.numEdges 0
+  forRangeProg csrCountBody ⟨g.edgeBase, off.base⟩ g.numEdges
   let _ ← prefixSumProg off.base (g.numVertices + 1)
   let adj ← Memory.allocBlockDirty (4 * g.numEdges)
   let cur ← Memory.allocBlockDirty g.numVertices
   Memory.copy off.base cur.base g.numVertices
-  let _ ← iterate csrScatterStep ⟨g.edgeBase, cur.base, adj.base⟩ g.numEdges 0
+  forRangeProg csrScatterBody ⟨g.edgeBase, cur.base, adj.base⟩ g.numEdges
   pure ⟨off.base, adj.base⟩
 
 private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
-    {s : Memory.State} (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    {s : Memory.State} (hwf : Memory.WellFormed w s)
     (hin : HoldsIndexedEdges edgeBase es s.mem)
     (hin_lt : edgeBase + 4 * es.length ≤ s.frontier)
     (hfit : Fits w (s.frontier + (2 * n + 4 * es.length + 1))) :
     let m := es.length
     let off := s.frontier
     let adj := off + (n + 1)
-    let cur := adj + 4 * m
-    let fEnd := cur + n
     let s₀ : Memory.State := ⟨clear s.mem off (n + 1), off + (n + 1)⟩
-    let s₁ := (Memory.spec 0).clientState s₀ (iterate csrCountStep ⟨edgeBase, off⟩ m 0)
+    let s₁ := (Memory.spec 0).clientState s₀ (forRangeProg csrCountBody ⟨edgeBase, off⟩ m)
     let s₂_pre := (Memory.spec 0).clientState s₁ (prefixSumProg off (n + 1))
-    let s₂_cur : Memory.State := ⟨s₂_pre.mem, fEnd⟩
-    let s₂ := (Memory.spec 0).clientState s₂_cur (Memory.copy off cur n)
-    iterationSafe csrCountStep csrCountStepSafe w ⟨edgeBase, off⟩ m 0 s₀ ∧
     s₁.frontier = adj ∧
     s₂_pre.frontier = adj ∧
     Fits w (∑ i ∈ Finset.range (n + 1), s₁.mem (off + i)) ∧
-    iterationSafe csrScatterStep csrScatterStepSafe w ⟨edgeBase, cur, adj⟩ m 0 s₂ ∧
     Memory.FramedTriple w s (buildUndirCSR ⟨n, m, edgeBase⟩) (16 * m + 5 * n + 6) ∅
       fun csr s' =>
         csr.offBase = off ∧ csr.adjBase = adj ∧
@@ -575,9 +544,8 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
     hin.congr fun x hx1 hx2 => clear_of_not_owns (by dsimp only [Block.Owns]; omega)
   have hzero₀ : ∀ j < n + 1, s₀.mem (off + j) = 0 := fun j hj =>
     clear_of_owns (Block.owns_add (b := ⟨off, n + 1⟩) hj)
-  obtain ⟨hsafe₁, hft_cnt⟩ := csrCount_framed h16 hwf₀ (by fits) (by fits) hin₀
-    (by omega) (by dsimp only [s₀]; omega) hzero₀
-  let s₁ := (Memory.spec 0).clientState s₀ (iterate csrCountStep ⟨edgeBase, off⟩ m 0)
+  have hft_cnt := csrCount_framed hwf₀ (by fits) hin₀ (by omega) (by dsimp only [s₀]; omega) hzero₀
+  let s₁ := (Memory.spec 0).clientState s₀ (forRangeProg csrCountBody ⟨edgeBase, off⟩ m)
   obtain ⟨hv₁, hm₁, hmod₁, hs₁_fr, hwf₁, hdeg₁, hend₁⟩ := framedTriple_iff_realization.mp hft_cnt
   let degAt (i : ℕ) : ℕ := if h : i < n then edgeDegPrefix es m ⟨i, h⟩ else 0
   have hdegAt_val : ∀ u : Fin n, degAt u.val = edgeDegPrefix es m u := fun u => dite_eq_left u.isLt
@@ -633,9 +601,9 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
   have hs₂_cur_eq : ∀ u : Fin n, s₂.mem (cur + u.val) = offFn u.castSucc := fun u => by
     rw [hs₂_mem_eq, Cslib.WordRAM.ArrayCopy.copyPrefix_read u.isLt]
     exact hoffFn_eq u.val (by omega)
-  obtain ⟨hsafe₃, hft_sc⟩ := csrScatter_framed offFn h16 (by fits) (by fits) (by fits)
+  have hft_sc := csrScatter_framed offFn (by fits) (by fits)
     ⟨rfl, rfl, by omega⟩ hs₂_fr_eq hwf₂ hs₂_in hoffFn_mono hoffFn_diff hoffVal_n hs₂_cur_eq
-  refine ⟨hsafe₁, hs₁_fr, hs₂_fr.trans hs₁_fr, hsum_fit, hsafe₃, ?_⟩
+  refine ⟨hs₁_fr, hs₂_fr.trans hs₁_fr, hsum_fit, ?_⟩
   exact Memory.FramedTriple.mono
     (Memory.FramedTriple.frame_empty_of_ge_frontier (S := Set.Ico off fEnd)
     (Memory.FramedTriple.allocBlock_bind hfit_off
@@ -678,18 +646,12 @@ theorem realizes_buildUndirCSR :
         let cur := adj + 4 * g.numEdges
         let fEnd := cur + g.numVertices
         let s₀ : Memory.State := ⟨clear s.mem off (g.numVertices + 1), adj⟩
-        let it₁ := iterate csrCountStep ⟨g.edgeBase, off⟩ g.numEdges 0
-        let s₁ := (Memory.spec 0).clientState s₀ it₁
-        let ps := prefixSumProg off (g.numVertices + 1)
-        let s₂_pre := (Memory.spec 0).clientState s₁ ps
-        let s₂_cur : Memory.State := ⟨s₂_pre.mem, fEnd⟩
-        let s₂ := (Memory.spec 0).clientState s₂_cur (Memory.copy off cur g.numVertices)
+        let s₁ := (Memory.spec 0).clientState s₀
+          (forRangeProg csrCountBody ⟨g.edgeBase, off⟩ g.numEdges)
+        let s₂_pre := (Memory.spec 0).clientState s₁ (prefixSumProg off (g.numVertices + 1))
         Fits w 16 ∧ Fits w fEnd ∧
         s₁.frontier = adj ∧ s₂_pre.frontier = adj ∧
-        iterationSafe csrCountStep csrCountStepSafe w ⟨g.edgeBase, off⟩ g.numEdges 0 s₀ ∧
-        Fits w (∑ i ∈ Finset.range (g.numVertices + 1), s₁.mem (off + i)) ∧
-        iterationSafe csrScatterStep csrScatterStepSafe w
-          ⟨g.edgeBase, cur, adj⟩ g.numEdges 0 s₂)
+        Fits w (∑ i ∈ Finset.range (g.numVertices + 1), s₁.mem (off + i)))
       (fun _ _ => 0) := by
     unfold buildUndirCSR
     have hblkZ_R : ∀ (st : Memory.State) (k : ℕ),
@@ -705,31 +667,30 @@ theorem realizes_buildUndirCSR :
     have hblkS : ∀ (st : Memory.State) (k : ℕ),
         (Memory.spec 0).clientState st (Memory.allocBlockDirty k) = ⟨st.mem, st.frontier + k⟩ :=
       fun _ _ => rfl
-    realize [realizes_allocBlock, realizes_csrCountStep, realizes_prefixSumProg,
-      realizes_allocBlockDirty, realizes_copy, realizes_csrScatterStep]
+    realize [realizes_allocBlock, realizes_csrCountProg, realizes_prefixSumProg,
+      realizes_allocBlockDirty, realizes_copy, realizes_csrScatterProg]
     all_goals
-      rcases h with ⟨h16, hfit, hs₁_fr, hs₂_fr, hsafe₁, hsum, hsafe₃⟩
-      try simp only [hblkZ_R, hblkZ_S] at hs₁_fr hs₂_fr hsafe₁ hsum hsafe₃ ⊢
+      rcases h with ⟨h16, hfit, hs₁_fr, hs₂_fr, hsum⟩
+      try simp only [hblkZ_R, hblkZ_S] at hs₁_fr hs₂_fr hsum ⊢
       first
+      | exact h16
       | exact hfit.of_le (by omega)
       | rw [hs₁_fr]
       | exact hsum
-      | exact iterationSafe_imp hsafe₁ (fun _ => rfl) (fun _ _ hs => hs)
       | (simp only [hblkR, hblkS, hs₂_fr] at *; omega)
   refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_)
     (fun _ _ => le_rfl)
   obtain ⟨es, hes_len, hin⟩ := exists_indexedEdges_of_mem_lt hedges
-  have hspec := buildUndirCSR_word_spec h16 hmem hin (hes_len ▸ hin_lt) (hes_len ▸ hfit)
-  rcases hspec with ⟨hsafe₁, hs₁_fr, hs₂_fr, hsum_fit, hsafe₃, _⟩
+  have hspec := buildUndirCSR_word_spec hmem hin (hes_len ▸ hin_lt) (hes_len ▸ hfit)
+  rcases hspec with ⟨hs₁_fr, hs₂_fr, hsum_fit, _⟩
   refine ⟨h16, hfit.of_le (by omega), by simpa [hes_len] using hs₁_fr,
-    by simpa [hes_len] using hs₂_fr, by simpa [hes_len] using hsafe₁,
-    by simpa [hes_len] using hsum_fit, by simpa [hes_len] using hsafe₃⟩
+    by simpa [hes_len] using hs₂_fr, by simpa [hes_len] using hsum_fit⟩
 
 /-- Framed specification for `buildUndirCSR`: allocates and populates an undirected CSR
 representation for `es` starting at `offBase = s.frontier` leaving all cells below `s.frontier`
 untouched, in at most `16 * es.length + 5 * n + 6` memory operations. -/
 theorem buildUndirCSR_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)} {s : Memory.State}
-    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (_h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hin : HoldsIndexedEdges edgeBase es s.mem)
     (hin_lt : edgeBase + 4 * es.length ≤ s.frontier)
     (hfit : Fits w (s.frontier + (2 * n + 4 * es.length + 1))) :
@@ -740,6 +701,6 @@ theorem buildUndirCSR_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)} {s :
         s'.frontier = s.frontier + (2 * n + 4 * es.length + 1) ∧
         Memory.WellFormed w s' ∧
         HoldsUndirCSR csr.offBase csr.adjBase es s'.mem :=
-  (buildUndirCSR_word_spec h16 hwf hin hin_lt hfit).2.2.2.2.2
+  (buildUndirCSR_word_spec hwf hin hin_lt hfit).2.2.2
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

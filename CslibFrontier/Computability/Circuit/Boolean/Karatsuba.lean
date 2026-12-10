@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Synthesis
 import Mathlib.Data.BitVec
 import Mathlib.Tactic.LinearCombination
@@ -118,26 +119,23 @@ private theorem setWidth_mul_setWidth {m W : ℕ} (h : m + m ≤ W) (x y : BitVe
   apply BitVec.eq_of_toNat_eq
   have hx := x.isLt
   have hy := y.isLt
-  have hxy : x.toNat * y.toNat < 2 ^ (m + m) := by
-    rw [pow_add]; exact Nat.mul_lt_mul'' hx hy
-  have hW : 2 ^ (m + m) ≤ 2 ^ W := Nat.pow_le_pow_right (by norm_num) h
-  have hm : 2 ^ m ≤ 2 ^ (m + m) := Nat.pow_le_pow_right (by norm_num) (by omega)
   simp only [toNat_setWidth, toNat_mul]
-  rw [Nat.mod_eq_of_lt (by omega : x.toNat < 2 ^ (m + m)),
-    Nat.mod_eq_of_lt (by omega : y.toNat < 2 ^ (m + m)), Nat.mod_eq_of_lt hxy,
-    Nat.mod_eq_of_lt (by omega : x.toNat < 2 ^ W), Nat.mod_eq_of_lt (by omega : y.toNat < 2 ^ W)]
+  rw [Nat.mod_eq_of_lt (by nat_log : x.toNat < 2 ^ (m + m)),
+    Nat.mod_eq_of_lt (by nat_log : y.toNat < 2 ^ (m + m)),
+    Nat.mod_eq_of_lt (by nat_log : x.toNat * y.toNat < 2 ^ (m + m)),
+    Nat.mod_eq_of_lt (by nat_log : x.toNat < 2 ^ W),
+    Nat.mod_eq_of_lt (by nat_log : y.toNat < 2 ^ W)]
 
 /-- Widening to `m + 1` bits before adding `m`-bit words loses nothing. -/
 private theorem setWidth_add_setWidth {m v W : ℕ} (h : m + 1 ≤ v) (x y : BitVec m) :
     (x.setWidth v + y.setWidth v).setWidth W = x.setWidth W + y.setWidth W := by
   have hx := x.isLt
   have hy := y.isLt
-  have hv : 2 ^ (m + 1) ≤ 2 ^ v := Nat.pow_le_pow_right (by norm_num) h
-  have hxy : x.toNat + y.toNat < 2 ^ v := by rw [pow_succ] at hv; omega
   have hsum : (x.setWidth v + y.setWidth v).toNat = x.toNat + y.toNat := by
     simp only [toNat_add, toNat_setWidth]
-    rw [Nat.mod_eq_of_lt (by omega : x.toNat < 2 ^ v),
-      Nat.mod_eq_of_lt (by omega : y.toNat < 2 ^ v), Nat.mod_eq_of_lt hxy]
+    rw [Nat.mod_eq_of_lt (by nat_log : x.toNat < 2 ^ v),
+      Nat.mod_eq_of_lt (by nat_log : y.toNat < 2 ^ v),
+      Nat.mod_eq_of_lt (by nat_log : x.toNat + y.toNat < 2 ^ v)]
   rw [setWidth_eq_natCast, hsum, setWidth_eq_natCast x, setWidth_eq_natCast y, Nat.cast_add]
 
 /-- The low `m` bits. -/
@@ -150,9 +148,8 @@ private def high (m : ℕ) {w : ℕ} (u : BitVec w) : BitVec m := (u >>> m).setW
 private theorem split {w m W : ℕ} (hw : w ≤ m + m) (u : BitVec w) :
     u.setWidth W = (low m u).setWidth W + (high m u).setWidth W * ((2 ^ m : ℕ) : BitVec W) := by
   have hu := u.isLt
-  have hdiv : u.toNat / 2 ^ m < 2 ^ m := by
-    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m), ← pow_add]
-    exact lt_of_lt_of_le hu (Nat.pow_le_pow_right (by norm_num) hw)
+  have hdiv : u.toNat / 2 ^ m < 2 ^ m :=
+    (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m)).2 (by nat_log)
   have hlo : (low m u).toNat = u.toNat % 2 ^ m := by simp [low]
   have hhi : (high m u).toNat = u.toNat / 2 ^ m := by
     simp only [high, toNat_setWidth, toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
@@ -167,8 +164,7 @@ private theorem carry_split {m W : ℕ} (u : BitVec (m + 1)) :
   have hu := u.isLt
   have hdiv : u.toNat / 2 ^ m = (u.getLsbD m).toNat := by
     rw [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
-    have : u.toNat / 2 ^ m < 2 := by
-      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m), ← pow_succ']; exact hu
+    have : u.toNat / 2 ^ m < 2 := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m)).2 (by nat_log)
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (Nat.lt_succ_iff.mp this) with h | h <;> simp [h]
   have hlo : (u.setWidth m).toNat = u.toNat % 2 ^ m := by simp
   rw [setWidth_eq_natCast u, setWidth_eq_natCast (u.setWidth m),
@@ -190,11 +186,10 @@ private theorem toNat_wideMul {w : ℕ} (u v : BitVec w) :
     (wideMul u v).toNat = u.toNat * v.toNat := by
   have hu := u.isLt
   have hv := v.isLt
-  have huv : u.toNat * v.toNat < 2 ^ (w + w) := by rw [pow_add]; exact Nat.mul_lt_mul'' hu hv
-  have h1 : 2 ^ w ≤ 2 ^ (w + w) := Nat.pow_le_pow_right (by norm_num) (by omega)
   simp only [wideMul, toNat_mul, toNat_setWidth]
-  rw [Nat.mod_eq_of_lt (by omega : u.toNat < 2 ^ (w + w)),
-    Nat.mod_eq_of_lt (by omega : v.toNat < 2 ^ (w + w)), Nat.mod_eq_of_lt huv]
+  rw [Nat.mod_eq_of_lt (by nat_log : u.toNat < 2 ^ (w + w)),
+    Nat.mod_eq_of_lt (by nat_log : v.toNat < 2 ^ (w + w)),
+    Nat.mod_eq_of_lt (by nat_log : u.toNat * v.toNat < 2 ^ (w + w))]
 
 section Step
 

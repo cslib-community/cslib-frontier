@@ -97,7 +97,6 @@ theorem exec_scan {w N capacity : ℕ} (child : Bool) (x : Data registers) (inpu
     · exact fun a hao has => (hmf a (by simpa only [hyo] using hao)
         (by simpa only [hys] using has)).trans (hframe a hao has)
     · exact fun i hi => (hrf i (fun h => hi (Or.inl h))).trans (hfrozen i hi)
-  refine WP.exists_execWithin ?_
   wram_exec (disch := first | fits | omega) [scan, scanSetup, h1]
   wram_call (ExecWithin.loop_count P (fun _ hy => (hy.2.2.2.2.2 count (by decide)).trans hN)
     hstep (by wram_simp; exact Nat.zero_le _)

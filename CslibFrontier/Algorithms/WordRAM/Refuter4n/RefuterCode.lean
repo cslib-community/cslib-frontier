@@ -267,7 +267,6 @@ private theorem exec_searchInit (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 
   obtain ⟨y₂, e₂, m₂, B₂, i₂, L₂, f₂, R₂⟩ : ∃ y, ExecWithin w (searchSetup d) y₁ y 20 ∧
       y.mem = y₁.mem ∧ y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧
       y.regs SReg.limit = 2 ^ d ∧ y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec * [searchSetup, b₁, N₁, E₁, n₁]
     all_goals exact ⟨rfl, by wram_simp; rw [hre]; omega, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp⟩
@@ -294,7 +293,6 @@ private theorem exec_latchCode {w R pt i : ℕ} {v o fd : Bool} (x : Data 48)
   obtain ⟨y, hy, hm, hR', hf', hi'⟩ : ∃ y, ExecWithin w latchCode x y 10 ∧ y.mem = x.mem ∧
       y.regs SReg.result = R + ((v != o) && !fd).toNat * (2 * pt + 1) ∧
       y.regs SReg.found = (fd || (v != o)).toNat ∧ y.regs SReg.index = i + 1 := by
-    refine WP.exists_execWithin ?_
     cases v <;> cases o <;> cases fd <;>
     · simp only [Bool.toNat_true, Bool.toNat_false] at hv ho hf
       wram_exec * [latchCode, hv, ho, hf, hR, hp, hi, Nat.zero_xor, Nat.xor_zero,

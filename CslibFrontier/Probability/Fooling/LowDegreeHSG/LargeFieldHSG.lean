@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -1418,14 +1419,7 @@ theorem exists_n_largeField_beats_pow {q d t B : ℕ} (hq : 2 ≤ q) (hB : 2 ≤
   refine ⟨2 ^ (4 * C + 9), fun n hn => ?_⟩
   have hn_pos : 0 < n := lt_of_lt_of_le (pow_pos two_pos _) hn
   set r := Nat.clog 2 (2 * n)
-  have hr_ge : 4 * C + 10 ≤ r := by
-    by_contra hlt
-    have hr_le : r ≤ 4 * C + 9 := by omega
-    have h2n_le : 2 * n ≤ 2 ^ r := Nat.le_pow_clog one_lt_two (2 * n)
-    have hpow_le : 2 ^ r ≤ 2 ^ (4 * C + 9) := Nat.pow_le_pow_right two_pos hr_le
-    have h2n_ge : 2 * 2 ^ (4 * C + 9) ≤ 2 * n := Nat.mul_le_mul_left 2 hn
-    have hpos2 : 0 < 2 ^ (4 * C + 9) := pow_pos two_pos _
-    omega
+  have hr_ge : 4 * C + 10 ≤ r := by nat_log
   have hr_lt : 2 ^ (r - 1) < 2 * n :=
     Nat.pow_pred_clog_lt_self 2 (by omega : 1 < 2 * n)
   have hr2_lt : 2 ^ (r - 2) < n := by
@@ -1457,11 +1451,8 @@ theorem exists_n_largeField_beats_pow {q d t B : ℕ} (hq : 2 ≤ q) (hB : 2 ≤
         _ ≤ C * (2 * r + 1) := Nat.mul_le_mul hkc_le_C (by omega)
         _ < 2 ^ (r - 2) := hdom
         _ < n := hr2_lt
-    calc q ^ largeFieldSeedExp q n d t
-        ≤ (2 ^ c) ^ largeFieldSeedExp q n d t := Nat.pow_le_pow_left hq_le_2c _
-      _ = 2 ^ (c * largeFieldSeedExp q n d t) := (pow_mul 2 c _).symm
-      _ < 2 ^ n := Nat.pow_lt_pow_right one_lt_two hexp_lt
-      _ ≤ B ^ n := Nat.pow_le_pow_left hB n
+    have hB2 : 2 ^ 1 ≤ B := hB
+    nat_log
   exact ⟨hseed_lt, hpow_lt⟩
 
 end Cslib.Circuits.Arithmetic

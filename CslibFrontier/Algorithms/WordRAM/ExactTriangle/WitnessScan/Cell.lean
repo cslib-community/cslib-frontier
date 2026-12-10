@@ -38,7 +38,6 @@ theorem exec_testVertex {w rb ra c : ℕ} {ab bc ac : ℤ} (x : Data 32)
     ∃ y, ExecWithin (w + 2) testVertex x y 36 ∧
       y.regs Signed.result = Signed.encode (ab + bc + ac) ∧ y.mem = x.mem ∧
       ∀ i : Fin 32, 9 ≤ i.val → i ≠ Reg.address → y.regs i = x.regs i := by
-  refine WP.exists_execWithin ?_
   unfold testVertex loadBC loadAC
   wram_exec [hrowB, hindex, hwab, hBC]
   wram_call (Signed.exec_add hab hbc _ (by wram_simp) (by wram_simp))

@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.WilberFirst
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
 /-!
 # Arboral Satisfaction, Independent Rectangles, and Wilber's Second Lower Bound
