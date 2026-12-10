@@ -39,8 +39,9 @@ theorem computableInPolyTime_isHalf :
   fun_prop
 
 /-- Even numbers in unary are verified by framed unary halves, padded to length `2 * n + 1`. -/
-theorem isVerifier_even : IsVerifier encUnary (2 * Polynomial.X + 1)
-    (witnessVerifier Decoder.unary isHalf) {n | ∃ m, m + m = n} :=
+theorem isVerifier_even : ∀ a, a ∈ {n | ∃ m, m + m = n} ↔
+    ∃ w : List Bool, w.length = (2 * Polynomial.X + 1).eval (encUnary a).length ∧
+    (witnessVerifier Decoder.unary isHalf) (a, w) = true :=
   isVerifier_witnessVerifier Decoder.unary isHalf_iff fun _ m h => ⟨m, h, by simp; omega⟩
 
 example : {n | ∃ m, m + m = n} ∈ NP encUnary :=
@@ -106,8 +107,9 @@ def DistinctEntries : Set (List ℕ × ℕ) :=
 /-- Checks that the selected list has `k` entries. -/
 def hasCount (y : (List ℕ × ℕ) × List ℕ) : Bool := decide (y.2.length = y.1.2)
 
-theorem isVerifier_distinctEntries : IsVerifier (encProd (encList encNat) encNat) Polynomial.X
-    (subsetVerifier (fun x => x.1) hasCount) DistinctEntries := by
+theorem isVerifier_distinctEntries : ∀ a, a ∈ DistinctEntries ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval ((encProd (encList encNat) encNat) a).length ∧
+    (subsetVerifier (fun x => x.1) hasCount) (a, w) = true := by
   refine isVerifier_subsetVerifier (fun x => ?_) fun x l hl _ => ?_
   · have := length_le_length_encList encNat x.1
     simp only [Polynomial.eval_X, length_encProd]

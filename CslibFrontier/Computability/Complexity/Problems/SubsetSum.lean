@@ -143,7 +143,8 @@ selected by the certificate mask sum to the target. -/
 /-- `SubsetSum.verifier` verifies `SubsetSum` with certificates as long as the encoded
 instance. -/
 theorem isVerifier :
-    IsVerifier encSubsetSum Polynomial.X verifier SubsetSum :=
+    ∀ a, a ∈ SubsetSum ↔ ∃ w : List Bool, w.length = Polynomial.X.eval (encSubsetSum a).length ∧
+      verifier (a, w) = true :=
   isVerifier_maskVerifier (fun x => by
     rw [Polynomial.eval_X]
     exact (length_le_length_encList _ _).trans (length_le_encProd_left _ _ (x.numbers, x.target)))

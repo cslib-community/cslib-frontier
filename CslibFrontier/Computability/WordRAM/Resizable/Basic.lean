@@ -57,6 +57,8 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
 
 * `Cslib.WordRAM.Resizable.clear_demonicGrow_eq`: clearing `[frontier, frontier + k)` after
   `DemonicGrow` recovers canonical zero-extended memory.
+* `Cslib.WordRAM.Resizable.evalResizable_eq_some`: extracting `Op.BoundedAccess`, `Op.eval`,
+  and unchanged frontier from a successful `evalResizable` step.
 * `Cslib.WordRAM.Resizable.RDemonicExec.of_execBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.of_realizesBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.mapSimulates`: lifting `ExecBounded`/`RealizesBounded`
@@ -254,6 +256,34 @@ theorem evalResizable_of_boundedAccess {w L : ℕ} {o : Op B r} {x : RData r} {y
     cases he
     have hlt : x.regs _ < x.frontier := lt_of_lt_of_le hb hL
     simp [evalResizable, hlt, RData.set, Data.set, RData.write, Data.write]
+
+/-- Any successful `evalResizable` step yields fixed-memory `Op.BoundedAccess` below `x.frontier`,
+matching `Op.eval` on `x.toData`, and unchanged `frontier`. -/
+theorem evalResizable_eq_some {w : ℕ} {o : Op B r} {x y : RData r}
+    (he : evalResizable w o x = some y) :
+    o.BoundedAccess x.frontier x.toData ∧ o.eval w x.toData = some y.toData ∧
+      y.frontier = x.frontier := by
+  cases o with
+  | const d v =>
+    simp only [evalResizable, RData.put] at he
+    split_ifs at he with hv
+    obtain rfl := Option.some.inj he
+    exact ⟨trivial, by simp [Op.eval, Data.put, hv, RData.toData, RData.set, Data.set], rfl⟩
+  | copy d s =>
+    cases he
+    exact ⟨trivial, rfl, rfl⟩
+  | alu f d args =>
+    rcases Option.bind_eq_some_iff.mp he with ⟨v, hv, hp⟩
+    simp only [RData.put] at hp
+    split_ifs at hp with hfit
+    obtain rfl := Option.some.inj hp
+    exact ⟨trivial,
+      by simp [Op.eval, bind, hv, Data.put, hfit, RData.toData, RData.set, Data.set], rfl⟩
+  | load d a | store a s =>
+    simp only [evalResizable] at he
+    split_ifs at he with ha
+    obtain rfl := Option.some.inj he
+    exact ⟨ha, by simp [Op.eval, RData.toData, RData.set, RData.write, Data.set, Data.write], rfl⟩
 
 /-- `evalResizable` preserves `RData.Bounded w`. -/
 theorem RData.Bounded.evalResizable {w : ℕ} {o : Op B r} {x y : RData r}

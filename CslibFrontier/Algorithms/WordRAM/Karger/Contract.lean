@@ -17,7 +17,7 @@ public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Workspace-relocatable randomized contraction on the word RAM
@@ -530,12 +530,11 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
         exact (update_matAddr_of_degAddr hstr hdisj m u i j _).trans (hymat i j)
       · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem] using
           modifies_step_update hymod (degAddr_mem_Ico (db := db) u) (rowDeg W u)
-      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
+      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem]
         obtain rfl | hne := eq_or_ne a u
         · exact Function.update_self _ _ _
         · have hau : a.val ≠ u_val := Fin.val_ne_of_ne hne
-          rw [Function.update_of_ne (by omega : db + a.val ≠ db + u_val), hqmem]
-          exact hydeg a (by omega)
+          update_simp using hydeg a (by omega)
     · rfl
   · intro _ _ _ ⟨hytot, hymat, hymod, hydeg⟩
     refine ⟨?_, ⟨hymat, fun a => hydeg a a.isLt⟩, hymod, hwBase, hdBase, hstride,
@@ -1035,11 +1034,11 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
     simp only [Data.set_mem, Data.write_mem]
     obtain rfl | hiv := eq_or_ne i v
     · simp [rowDeg_mergePair_v]
-    · rw [Function.update_of_ne (fun h => hiv (Fin.ext (by omega)))]
+    · update_simp
       obtain rfl | hiu := eq_or_ne i u
       · simp
-      · rw [Function.update_of_ne (fun h => hiu (Fin.ext (by omega))),
-          update_degAddr_of_matAddr hstr hdisj, hws.2 i, rowDeg_mergePair_other hW huv hiu hiv]
+      · update_simp [matAddr_ne_degAddr hstr hdisj]
+        rw [hws.2 i, rowDeg_mergePair_other hW huv hiu hiv]
   · intro i j
     simp only [Data.set_mem, Data.write_mem,
       update_matAddr_of_degAddr hstr hdisj, update_matAddr_eq hstr, hws.1 i j]
@@ -1212,15 +1211,7 @@ private theorem compactLoop_exec {w wb db str m t : ℕ}
       · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem,
           show c_val = c.castSucc.val from rfl, show i.val = i.castSucc.val from rfl,
           update_degAddr_of_matAddr hstr hdisj] using hydeg i
-      · have hne (a b : Fin (m + 1)) (ha : a.val < m) :
-            wb + m * str + c'.val ≠ wb + a.val * str + b.val := fun h =>
-          absurd (congrArg Fin.val (matAddr_inj hstr (i₁ := Fin.last m) (j₁ := c'.castSucc) h).1)
-            (by simp; omega)
-        simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-        rw [show c_val = c.castSucc.val from rfl,
-          Function.update_of_ne (hne c.castSucc v hc_lt),
-          Function.update_of_ne (hne v c.castSucc hv_lt)]
-        exact hyrowm c'
+      · update_simp using hyrowm c'
       · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
         change Function.update (Function.update mem
             (wb + (⟨v.val, hv_lt⟩ : Fin m).val * str + c.val) (W₁ (Fin.last m) c.castSucc))
@@ -1262,8 +1253,7 @@ private theorem compactPhase_exec {w wb db str m t : ℕ}
     rw [rowDeg_contractMatrix]; unfold embedCompact
     by_cases hiv : i.val = v.val
     · rw [hiv]; simp [W₁]
-    · rw [Function.update_of_ne (by omega : db + i.val ≠ db + v.val)]
-      simp only [hiv, ↓reduceIte]; exact hws1.2 i.castSucc
+    · update_simp using hws1.2 i.castSucc
   have hrowm : ∀ c : Fin m, Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m))
       (wb + m * str + c.val) = W₁ (Fin.last m) c.castSucc := fun c => by
     simpa only [Fin.val_last, Fin.val_castSucc] using

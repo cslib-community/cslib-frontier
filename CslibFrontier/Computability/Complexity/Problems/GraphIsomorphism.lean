@@ -169,7 +169,9 @@ theorem computableInPolyTime_verifier :
 /-- `verifier` is a verifier for `GraphIsomorphism` with certificates whose length is the square
 of the length of the encoded pair of graphs. -/
 theorem isVerifier :
-    IsVerifier encGraphIsomorphism (Polynomial.X ^ 2) verifier GraphIsomorphism := by
+    ∀ a, a ∈ GraphIsomorphism ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraphIsomorphism a).length ∧
+      verifier (a, w) = true := by
   have hset : GraphIsomorphism =
       {x : GraphIsomorphismInstance | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ x.second.vertices) ∧
         p.length = x.first.distinctVertices.length ∧
