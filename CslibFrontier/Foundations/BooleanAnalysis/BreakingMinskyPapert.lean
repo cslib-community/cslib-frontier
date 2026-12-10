@@ -25,7 +25,6 @@ import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.FieldSimp
