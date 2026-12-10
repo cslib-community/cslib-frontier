@@ -9,11 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.FormulaGraph
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.Chain
+import Mathlib.Data.List.NodupEquivFin
+import Mathlib.Data.List.ProdSigma
 
 /-!
 # Characteristic-Free Reversible Switch-Gadget Reduction from Boolean Sums of Formulas to `HC`
@@ -66,41 +69,25 @@ variable {K : Type u} {n m k : ℕ}
 
 /-! ### 1. Gated-Edge Enumeration and Vertex Type -/
 
-/-- Lexicographic enumeration of all pairs `(u, v) : Fin N × Fin N`. -/
-private def pairList (N : ℕ) : List (Fin N × Fin N) :=
-  (List.finRange N).flatMap fun u => (List.finRange N).map fun v => (u, v)
-
-private theorem nodup_pairList (N : ℕ) : (pairList N).Nodup := by
-  dsimp only [pairList]
-  rw [List.nodup_flatMap]
-  refine ⟨fun u _ => (List.nodup_finRange N).map fun _ _ h => (Prod.mk.inj h).2, ?_⟩
-  refine (List.nodup_finRange N).pairwise_of_forall_ne fun u _ v _ huv => ?_
-  intro p hp1 hp2
-  obtain ⟨_, _, rfl⟩ := List.mem_map.1 hp1
-  obtain ⟨_, _, heq⟩ := List.mem_map.1 hp2
-  exact huv (Prod.mk.inj heq).1.symm
-
-private theorem mem_pairList {N : ℕ} (p : Fin N × Fin N) : p ∈ pairList N :=
-  List.mem_flatMap.2 ⟨p.1, List.mem_finRange p.1,
-    List.mem_map.2 ⟨p.2, List.mem_finRange p.2, rfl⟩⟩
-
 /-- Ordered, duplicate-free list of DAG edges `(u, v)` gated by Boolean variable `r : Fin m`. -/
 private def gatedList (G : GatedDAG K n m k) (r : Fin m) :
     List (Fin (k + 2) × Fin (k + 2)) :=
-  (pairList (k + 2)).filter fun p =>
+  (List.finRange (k + 2) ×ˢ List.finRange (k + 2)).filter fun p =>
     match G.edge p.1 p.2 with
     | some (_, some r') => decide (r' = r)
     | _ => false
 
 private theorem nodup_gatedList (G : GatedDAG K n m k) (r : Fin m) : (gatedList G r).Nodup :=
-  (nodup_pairList (k + 2)).filter _
+  ((List.nodup_finRange (k + 2)).product (List.nodup_finRange (k + 2))).filter _
 
 private theorem mem_gatedList_iff (G : GatedDAG K n m k) (r : Fin m)
     (p : Fin (k + 2) × Fin (k + 2)) :
     p ∈ gatedList G r ↔ ∃ wt, G.edge p.1 p.2 = some (wt, some r) := by
   dsimp only [gatedList]
   rw [List.mem_filter]
-  refine ⟨fun ⟨_, h⟩ => ?_, fun ⟨wt, h⟩ => ⟨mem_pairList p, by rw [h]; exact decide_eq_true rfl⟩⟩
+  refine ⟨fun ⟨_, h⟩ => ?_, fun ⟨wt, h⟩ =>
+    ⟨List.mem_product.2 ⟨List.mem_finRange p.1, List.mem_finRange p.2⟩,
+      by rw [h]; exact decide_eq_true rfl⟩⟩
   cases he : G.edge p.1 p.2 with
   | none => rw [he] at h; cases h
   | some q =>
@@ -249,6 +236,7 @@ private theorem card_hcVertex (k m : ℕ) (sc : Fin m → ℕ) :
     Fintype.card_sigma]
   omega
 
+/-- Linear upper bound on the number of vertices in the switch-gadget graph. -/
 theorem card_hcVertex_le (G : GatedDAG K n m k) :
     Fintype.card (HCVertex k m (segCount G)) ≤ 2 + 9 * k + 3 * m + 4 * G.gatedEdgeCount := by
   rw [card_hcVertex, ← sum_segCount_eq_gatedEdgeCount G]
@@ -382,6 +370,7 @@ noncomputable def hcMatrix [CommSemiring K] (G : GatedDAG K n m k) :
     | none => 0
     | some w => Sum.elim X C w
 
+/-- Every entry of `hcMatrix G` is a constant or a single input indeterminate `X i`. -/
 theorem isSubstMatrix_hcMatrix [CommSemiring K] (G : GatedDAG K n m k) :
     IsSubstMatrix (hcMatrix G) := by
   intro x y
@@ -467,81 +456,25 @@ private theorem xorSwitch3 {V : Type*} [Fintype V] {σ : Perm V}
     subst hb
     exact hac (hx.symm.trans hbc')
 
-/-- Equivalence `Fin L.length ≃ V` induced by a duplicate-free complete list `L`. -/
-private noncomputable def equivOfCompleteNodup {V : Type*} (L : List V) (hnd : L.Nodup)
-    (hmem : ∀ x : V, x ∈ L) : Fin L.length ≃ V :=
-  Equiv.ofBijective (fun i : Fin L.length => L[i.val])
-    ⟨fun _ _ h => Fin.ext ((List.Nodup.getElem_inj_iff hnd).1 h),
-      fun x => by
-        obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.1 (hmem x)
-        exact ⟨⟨i, hi⟩, hget⟩⟩
-
-/-- Cyclic permutation induced by a duplicate-free complete list `L`. -/
-private noncomputable def cycleOfList {V : Type*} (L : List V) (hnd : L.Nodup)
-    (hmem : ∀ x : V, x ∈ L) : Perm V :=
-  (equivOfCompleteNodup L hnd hmem).permCongr (finRotate L.length)
-
-private theorem cycleOfList_apply_getElem {V : Type*} (L : List V) (hnd : L.Nodup)
-    (hmem : ∀ x : V, x ∈ L) (i : Fin L.length) :
-    cycleOfList L hnd hmem L[i.val] = L[(finRotate L.length i).val] := by
-  let e := equivOfCompleteNodup L hnd hmem
-  change e (finRotate L.length (e.symm (e i))) = e (finRotate L.length i)
-  rw [e.symm_apply_apply]
-
-private theorem cycleOfList_isCycleOn {V : Type*} (L : List V) (hnd : L.Nodup)
-    (hmem : ∀ x : V, x ∈ L) (hne : L ≠ []) :
-    (cycleOfList L hnd hmem).IsCycleOn Set.univ := by
-  let e := equivOfCompleteNodup L hnd hmem
-  have hrot_succ : ∀ n : ℕ, (finRotate (n + 1)).IsCycleOn Set.univ := fun n => by
-    have hpow : ∀ (t : ℕ) (ht : t < n + 1), (finRotate (n + 1) ^ t) 0 = ⟨t, ht⟩ := fun t => by
-      induction t with
-      | zero => intro _; rfl
-      | succ t ih =>
-        intro ht
-        rw [pow_succ', Perm.mul_apply, ih (by omega), finRotate_of_lt (by omega)]
-    refine ⟨Set.bijOn_univ.2 (finRotate _).bijective, fun a _ b _ => ?_⟩
-    have hreach (u : Fin (n + 1)) : (finRotate (n + 1)).SameCycle 0 u :=
-      ⟨(u.val : ℤ), by rw [zpow_natCast, hpow u.val u.isLt]⟩
-    exact (hreach a).symm.trans (hreach b)
-  have hrot : (finRotate L.length).IsCycleOn Set.univ := by
-    cases L with
-    | nil => exact absurd rfl hne
-    | cons _ tl => exact hrot_succ tl.length
-  refine ⟨Set.bijOn_univ.2 (cycleOfList L hnd hmem).bijective, fun x _ y _ => ?_⟩
-  obtain ⟨t, ht⟩ := hrot.2 (Set.mem_univ (e.symm x)) (Set.mem_univ (e.symm y))
-  refine ⟨t, ?_⟩
-  change (e.permCongr (finRotate L.length) ^ t) x = y
-  rw [show e.permCongr (finRotate L.length) ^ t = e.permCongr (finRotate L.length ^ t) from
-      (map_zpow e.permCongrHom _ t).symm,
-    Equiv.permCongr_apply, ht, e.apply_symm_apply]
-
-private theorem cycleOfList_rel_of_isChain {V : Type*} {R : V → V → Prop} :
-    ∀ (L : List V) (hnd : L.Nodup) (hmem : ∀ x : V, x ∈ L) (hne : L ≠ []),
-      List.IsChain R (L ++ [L.head hne]) → ∀ x : V, R x (cycleOfList L hnd hmem x)
+private theorem formPerm_rel_of_isChain {V : Type*} [DecidableEq V] {R : V → V → Prop} :
+    ∀ (L : List V) (_hnd : L.Nodup) (_hmem : ∀ x : V, x ∈ L) (hne : L ≠ []),
+      List.IsChain R (L ++ [L.head hne]) → ∀ x : V, R x (L.formPerm x)
   | [], _, _, hne, _, _ => absurd rfl hne
   | a :: tl, hnd, hmem, _, hc, x => by
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 (hmem x)
-    rw [cycleOfList_apply_getElem (a :: tl) hnd hmem ⟨i, hi⟩]
     have hstep := hc.getElem i (by simp only [List.length_append, List.length_singleton]; omega)
     rw [List.getElem_append_left hi] at hstep
     by_cases hlt : i + 1 < (a :: tl).length
-    · rw [List.getElem_append_left hlt] at hstep
-      have hne_last : (⟨i, hi⟩ : Fin (tl.length + 1)) ≠ Fin.last tl.length := fun h => by
-        have := congrArg Fin.val h
-        simp only [Fin.val_last, List.length_cons] at this hlt
+    · rw [List.formPerm_apply_lt_getElem (a :: tl) hnd i hlt]
+      rwa [List.getElem_append_left hlt] at hstep
+    · have hil : i = tl.length := by
+        simp only [List.length_cons] at hi hlt
         omega
-      have hrot : (finRotate (a :: tl).length ⟨i, hi⟩).val = i + 1 := by
-        simpa only [List.length_cons] using coe_finRotate_of_ne_last hne_last
-      simpa only [hrot] using hstep
-    · rw [List.getElem_append_right (by omega)] at hstep
-      have h0 : i + 1 - (a :: tl).length = 0 := by omega
-      simp only [h0, List.getElem_singleton, List.head_eq_getElem_zero] at hstep
-      have hlast : (⟨i, hi⟩ : Fin (tl.length + 1)) = Fin.last tl.length := Fin.ext (by
-        simp only [Fin.val_last, List.length_cons] at hlt hi ⊢
-        omega)
-      have hrot : (finRotate (a :: tl).length ⟨i, hi⟩).val = 0 := by
-        simp only [List.length_cons, hlast, finRotate_last, Fin.val_zero]
-      simpa only [hrot] using hstep
+      subst hil
+      rw [List.formPerm_apply_getElem_length]
+      rw [List.getElem_append_right (by simp only [List.length_cons]; omega)] at hstep
+      simpa only [List.length_cons, Nat.sub_self, List.getElem_singleton, List.head_cons] using
+        hstep
 
 private theorem listEdgeProd_eq_prod_fin {V R : Type*} [CommSemiring R] (w : V → V → R) :
     ∀ (L : List V) (a : V),
@@ -570,39 +503,25 @@ private theorem listEdgeProd_eq_prod_fin {V R : Type*} [CommSemiring R] (w : V �
       simp only [Fin.val_succ, List.getElem_cons_succ, List.length_cons,
         Nat.add_lt_add_iff_right]
 
-private theorem cycleOfList_prod_eq_listEdgeProd {V R : Type*} [Fintype V] [CommSemiring R]
-    (M : Matrix V V R) :
-    ∀ (L : List V) (hnd : L.Nodup) (hmem : ∀ x : V, x ∈ L) (hne : L ≠ []),
-      (∏ x : V, M x (cycleOfList L hnd hmem x)) =
-        listEdgeProd (fun a b => M a b) (L ++ [L.head hne])
+private theorem formPerm_prod_eq_listEdgeProd {V R : Type*} [DecidableEq V] [Fintype V]
+    [CommSemiring R] (M : Matrix V V R) :
+    ∀ (L : List V) (_hnd : L.Nodup) (_hmem : ∀ x : V, x ∈ L) (hne : L ≠ []),
+      (∏ x : V, M x (L.formPerm x)) = listEdgeProd (fun a b => M a b) (L ++ [L.head hne])
   | [], _, _, hne => absurd rfl hne
   | a :: tl, hnd, hmem, _ => by
-    let e := equivOfCompleteNodup (a :: tl) hnd hmem
-    rw [← Fintype.prod_equiv e (fun i => M (e i) (cycleOfList (a :: tl) hnd hmem (e i)))
-      (fun x => M x (cycleOfList (a :: tl) hnd hmem x)) (fun _ => rfl)]
-    rw [listEdgeProd_eq_prod_fin]
+    let e := List.Nodup.getEquivOfForallMemList (a :: tl) hnd hmem
+    rw [← Fintype.prod_equiv e (fun i => M (e i) ((a :: tl).formPerm (e i)))
+      (fun x => M x ((a :: tl).formPerm x)) (fun _ => rfl), listEdgeProd_eq_prod_fin]
     refine Finset.prod_congr rfl fun i _ => ?_
-    change M (a :: tl)[i.val] (cycleOfList (a :: tl) hnd hmem (a :: tl)[i.val]) = _
-    rw [cycleOfList_apply_getElem]
+    change M (a :: tl)[i.val] ((a :: tl).formPerm (a :: tl)[i.val]) = _
     by_cases hlt : i.val + 1 < (a :: tl).length
-    · rw [dite_eq_left hlt]
-      have hne_last : i ≠ Fin.last tl.length := fun h => by
-        have := congrArg Fin.val h
-        simp only [Fin.val_last, List.length_cons] at this hlt
-        omega
-      have hrot : (finRotate (a :: tl).length i).val = i.val + 1 := by
-        simpa only [List.length_cons] using coe_finRotate_of_ne_last hne_last
-      congr 1
-      simp only [hrot]
-    · rw [dite_eq_right hlt, List.head_eq_getElem_zero]
-      have hlast : i = Fin.last tl.length := Fin.ext (by
+    · rw [dite_eq_left hlt, List.formPerm_apply_lt_getElem (a :: tl) hnd i.val hlt]
+    · rw [dite_eq_right hlt, List.head_cons]
+      have hil : i.val = tl.length := by
         have := i.isLt
-        simp only [Fin.val_last, List.length_cons] at hlt this ⊢
-        omega)
-      have hrot : (finRotate (a :: tl).length i).val = 0 := by
-        simp only [List.length_cons, hlast, finRotate_last, Fin.val_zero]
-      congr 1
-      simp only [hrot]
+        simp only [List.length_cons] at this hlt
+        omega
+      simp only [hil, List.formPerm_apply_getElem_length]
 
 /-! ### 4. Structural Analysis of Valid Hamiltonian Cycles -/
 
@@ -1387,31 +1306,6 @@ private theorem chainNodes_getElem_last (S : Finset (Fin k)) :
   rw [List.getElem_cons_succ, List.getElem_append_right le_rfl]
   simp only [Nat.sub_self, List.getElem_singleton]
 
-private theorem mem_zip_tail_iff {α : Type*} (L : List α) (p : α × α) :
-    p ∈ L.zip L.tail ↔ ∃ (t : ℕ) (ht : t + 1 < L.length), L[t] = p.1 ∧ L[t + 1] = p.2 := by
-  induction L generalizing p with
-  | nil =>
-    simp only [List.tail_nil, List.zip_nil_left, List.not_mem_nil, false_iff, not_exists]
-    intro t ht; simp only [List.length_nil] at ht; omega
-  | cons a tl ih =>
-    cases tl with
-    | nil =>
-      simp only [List.tail_cons, List.zip_nil_right, List.not_mem_nil, false_iff, not_exists]
-      intro t ht; simp only [List.length_singleton] at ht; omega
-    | cons b rest =>
-      simp only [List.tail_cons, List.zip_cons_cons, List.mem_cons]
-      constructor
-      · rintro (h | h)
-        · exact ⟨0, by simp only [List.length_cons]; omega, (Prod.mk.inj h).1.symm,
-            (Prod.mk.inj h).2.symm⟩
-        · obtain ⟨t, ht, h1, h2⟩ := (ih p).1 h
-          exact ⟨t + 1, by simp only [List.length_cons] at ht ⊢; omega, h1, h2⟩
-      · rintro ⟨t, ht, h1, h2⟩
-        cases t with
-        | zero => exact Or.inl (Prod.ext h1.symm h2.symm)
-        | succ t' =>
-          exact Or.inr ((ih p).2 ⟨t', by simp only [List.length_cons] at ht ⊢; omega, h1, h2⟩)
-
 private abbrev DagStepAt (G : GatedDAG K n m k) (σ : Perm (HCVertex k m (segCount G)))
     (u v : Fin (k + 2)) : Prop :=
   ((∃ wt, G.edge u v = some (wt, none)) ∧ σ (dagSrcV u) = dagDstV v) ∨
@@ -1672,7 +1566,9 @@ private theorem validCycle_varSw_fwd_iff {σ : Perm (HCVertex k m (segCount G))}
     obtain ⟨t, ht, hget⟩ := List.mem_iff_getElem.1 hu_in_L
     have ht1 : t + 1 < (G.chainNodes (extractActive G σ)).length :=
       chainNodes_idx_lt_pred G _ ht hget hu_le
-    rw [mem_zip_tail_iff]
+    change ((gatedEdge G r l).1, (gatedEdge G r l).2) ∈
+      (G.chainNodes (extractActive G σ)).consecutivePairs
+    rw [List.mem_consecutivePairs_iff_exists_getElem]
     refine ⟨t, ht1, hget, ?_⟩
     rcases hspec t ht1 with ⟨_, hdir⟩ | ⟨r', l', he', _, h0', _, _, _⟩
     · rw [hget] at hdir
@@ -1683,7 +1579,9 @@ private theorem validCycle_varSw_fwd_iff {σ : Perm (HCVertex k m (segCount G))}
       obtain rfl : l = l' := eq_of_heq (HCVertex.varSw.inj hsw').2.1
       exact (Prod.mk.inj he').2.symm
   · intro hmem
-    rw [mem_zip_tail_iff] at hmem
+    change ((gatedEdge G r l).1, (gatedEdge G r l).2) ∈
+      (G.chainNodes (extractActive G σ)).consecutivePairs at hmem
+    rw [List.mem_consecutivePairs_iff_exists_getElem] at hmem
     obtain ⟨t, ht1, h1, h2⟩ := hmem
     rcases hspec t ht1 with ⟨⟨wt, hnone⟩, _⟩ | ⟨r', l', he', _, _, _, hfwd', _⟩
     · obtain ⟨wt', hsome⟩ := gatedEdge_spec G r l
@@ -2025,7 +1923,7 @@ private theorem mem_tourList (α : Fin m → Bool) (S : Finset (Fin k))
           ↓reduceDIte, Nat.succ_le_of_lt i.isLt, Nat.add_sub_cancel, Fin.eta]
       have hp : ((G.chainNodes S)[idx - 1], G.internal i) ∈
           (G.chainNodes S).zip (G.chainNodes S).tail :=
-        (mem_zip_tail_iff _ _).2 ⟨idx - 1, by omega, rfl,
+        List.mem_consecutivePairs_iff_exists_getElem.2 ⟨idx - 1, by omega, rfl,
           by simpa only [Nat.sub_add_cancel hpos] using hget⟩
       have hmem {v} (hv : v ∈ ([.dagIn i, .dagOut i] : List _)) : v ∈ tourList G α S :=
         mem_tourList_of_dagEdge G α S hp (List.mem_append_right _ (hseg.symm ▸ hv))
@@ -2041,7 +1939,7 @@ private theorem mem_tourList (α : Fin m → Bool) (S : Finset (Fin k))
       simpa only [show t + 1 = (G.chainNodes S).length - 1 from by omega] using
         chainNodes_getElem_last G S
     refine mem_tourList_of_dagEdge G α S
-      ((mem_zip_tail_iff (G.chainNodes S) ((G.chainNodes S)[t], G.snk)).2 ⟨t, by omega, rfl, hv⟩)
+      (List.mem_consecutivePairs_iff_exists_getElem.2 ⟨t, by omega, rfl, hv⟩)
       (List.mem_append_right _ ?_)
     simp [dagTargetSeg, snk]
   | dagIn i => exact (hdag_io i).1
@@ -2117,25 +2015,24 @@ private theorem sum_map_ite_const {β : Type} (L : List β) (p : β → Bool) (c
       simp only [↓reduceIte, List.length_cons, Nat.mul_succ]
       omega
 
-private theorem nodup_chainPairs (S : Finset (Fin k)) :
-    ((G.chainNodes S).zip (G.chainNodes S).tail).Nodup := by
-  have hnd : (G.chainNodes S).Nodup := (pairwise_lt_chainNodes G S).imp ne_of_lt
-  refine List.Nodup.of_map Prod.snd ?_
-  rw [List.map_snd_zip (by simp only [List.length_tail]; omega)]
-  exact hnd.tail
-
 private theorem isUsedEdge_eq_false_of_assign_false {α : Fin m → Bool} {S : Finset (Fin k)}
     (hact : G.IsActivePath α S) {r : Fin m} (hα : α r = false) (l : Fin (segCount G r)) :
     isUsedEdge G S (gatedEdge G r l) = false := by
   rw [isUsedEdge, decide_eq_false_iff_not]
   intro hused
-  obtain ⟨t, ht, h1, h2⟩ := (mem_zip_tail_iff (G.chainNodes S) _).1 hused
+  change ((gatedEdge G r l).1, (gatedEdge G r l).2) ∈ (G.chainNodes S).consecutivePairs at hused
+  obtain ⟨t, ht, h1, h2⟩ := List.mem_consecutivePairs_iff_exists_getElem.1 hused
   obtain ⟨wt, g, hedge, hact_e⟩ := List.isChain_iff_getElem.1 hact t ht
   obtain ⟨wt', he'⟩ := gatedEdge_spec G r l
   rw [← h1, ← h2, hedge] at he'
   have htrue := hact_e r (Prod.mk.inj (Option.some.inj he')).2
   rw [hα] at htrue
   cases htrue
+
+private theorem toFinset_filter_finRange_mem (S : Finset (Fin k)) :
+    ((List.finRange k).filter fun i => decide (i ∈ S)).toFinset = S :=
+  Finset.ext fun i => by
+    simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq]
 
 /-- Number of gated edges traversed by `G.chainNodes S`. -/
 private def gUsedCount (S : Finset (Fin k)) : ℕ :=
@@ -2166,18 +2063,11 @@ private theorem length_dagTour (S : Finset (Fin k)) :
       3 * (pairs.filter fun p => ((G.edge p.1 p.2).bind Prod.snd).isSome).length := by
     have h := sum_map_ite_const pairs (fun p => ((G.edge p.1 p.2).bind Prod.snd).isSome) 3 0
     omega
-  have htail : pairs.map Prod.snd = (G.chainNodes S).tail := by
-    have hlen := chainNodes_length_ge_two G S
-    cases hL : G.chainNodes S with
-    | nil => rw [hL] at hlen; simp only [List.length_nil] at hlen; omega
-    | cons a tl =>
-      simp only [pairs, hL, List.tail_cons]
-      exact List.map_snd_zip (by simp only [List.length_cons]; omega)
   have hsum_v : (pairs.map fun p => (dagTargetSeg (sc := segCount G) p.2).length).sum =
       2 * S.card + 1 := by
     rw [show (pairs.map fun p => (dagTargetSeg (sc := segCount G) p.2).length) =
         (pairs.map Prod.snd).map (fun v => (dagTargetSeg (sc := segCount G) v).length) from by
-          rw [List.map_map]; rfl, htail]
+          rw [List.map_map]; rfl, List.map_snd_consecutivePairs]
     dsimp only [chainNodes]
     rw [List.cons_append, List.tail_cons, List.map_append, List.sum_append, List.map_singleton,
       List.sum_singleton, List.map_map]
@@ -2190,12 +2080,8 @@ private theorem length_dagTour (S : Finset (Fin k)) :
       simp only [Function.comp_apply, dagTargetSeg, internal, Nat.add_eq_zero_iff, one_ne_zero,
         and_false, ↓reduceDIte, Nat.succ_le_of_lt i.isLt, List.length_cons, List.length_nil]
     rw [hsnk_len, List.map_congr_left hint_len, List.map_const', List.sum_replicate, smul_eq_mul,
-      ← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _)]
-    have hflt : ((List.finRange k).filter fun i => decide (i ∈ S)).toFinset = S :=
-      Finset.ext fun i => by
-        simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
-          decide_eq_true_eq]
-    rw [hflt, mul_comm]
+      ← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _),
+      toFinset_filter_finRange_mem, mul_comm]
   change (pairs.map _).sum + (pairs.map _).sum + 1 = _
   rw [hsum_g, hsum_v]
   dsimp only [pairs]
@@ -2212,10 +2098,8 @@ private theorem length_masterTour (S : Finset (Fin k)) :
         ↓reduceIte] <;> rfl)]
   have h1 := sum_map_ite_const (List.finRange k) (fun i => decide (i ∈ S)) 7 9
   have hflt : ((List.finRange k).filter fun i => decide (i ∈ S)).length = S.card := by
-    rw [← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _)]
-    exact congrArg Finset.card (Finset.ext fun i => by
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
-        decide_eq_true_eq])
+    rw [← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _),
+      toFinset_filter_finRange_mem]
   rw [List.length_finRange, hflt] at h1
   omega
 
@@ -2275,7 +2159,8 @@ private theorem length_varTour (α : Fin m → Bool) (S : Finset (Fin k))
     simp_rw [hcard_r]
     rw [← Finset.card_biUnion]
     · dsimp only [gUsedCount]
-      rw [← List.toFinset_card_of_nodup ((nodup_chainPairs G S).filter _)]
+      rw [← List.toFinset_card_of_nodup
+        ((List.Nodup.consecutivePairs ((pairwise_lt_chainNodes G S).imp ne_of_lt)).filter _)]
       refine congrArg Finset.card (Finset.ext fun p => ?_)
       simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, grFin, Finset.mem_image,
         Finset.mem_filter, List.mem_toFinset, List.mem_filter, isUsedEdge, decide_eq_true_eq]
@@ -2330,31 +2215,19 @@ private theorem listEdgeProd_eq_one_of_isChain {V R : Type*} [CommSemiring R] {w
     rw [hc.1, one_mul]
     exact listEdgeProd_eq_one_of_isChain hc.2
 
-private theorem cycleOfList_apply_of_pair {V : Type*} :
-    ∀ (L : List V) (hnd : L.Nodup) (hmem : ∀ x : V, x ∈ L) {pre suf : List V} {a b : V},
-      L = pre ++ a :: b :: suf → cycleOfList L hnd hmem a = b
-  | [], _, _, pre, _, _, _, hL => by simp at hL
-  | x :: tl, hnd, hmem, pre, suf, a, b, hL => by
-    have hi : pre.length < (x :: tl).length := by
-      rw [hL, List.length_append, List.length_cons, List.length_cons]
-      omega
-    have hi1 : pre.length + 1 < (x :: tl).length := by
-      rw [hL, List.length_append, List.length_cons, List.length_cons]
-      omega
-    have ha : (x :: tl)[pre.length] = a := by
-      simp only [hL, List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero]
-    have hb : (x :: tl)[pre.length + 1] = b := by
-      have hsub : pre.length + 1 - pre.length = 1 := by omega
-      simp only [hL, List.getElem_append_right (Nat.le_succ _), hsub,
-        List.getElem_cons_succ, List.getElem_cons_zero]
-    have hne_last : (⟨pre.length, hi⟩ : Fin (tl.length + 1)) ≠ Fin.last tl.length := fun h => by
-      have := congrArg Fin.val h
-      simp only [Fin.val_last, List.length_cons] at this hi1
-      omega
-    have hrot : (finRotate (x :: tl).length ⟨pre.length, hi⟩).val = pre.length + 1 := by
-      simpa only [List.length_cons] using coe_finRotate_of_ne_last hne_last
-    rw [← ha, cycleOfList_apply_getElem (x :: tl) hnd hmem ⟨pre.length, hi⟩]
-    simpa only [hrot] using hb
+private theorem formPerm_apply_of_pair {V : Type*} [DecidableEq V] (L : List V) (hnd : L.Nodup)
+    {pre suf : List V} {a b : V} (hL : L = pre ++ a :: b :: suf) :
+    L.formPerm a = b := by
+  have hi1 : pre.length + 1 < L.length := by
+    rw [hL, List.length_append, List.length_cons, List.length_cons]
+    omega
+  have ha : L[pre.length] = a := by
+    simp only [hL, List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero]
+  have hb : L[pre.length + 1] = b := by
+    have hsub : pre.length + 1 - pre.length = 1 := by omega
+    simp only [hL, List.getElem_append_right (Nat.le_succ _), hsub,
+      List.getElem_cons_succ, List.getElem_cons_zero]
+  rw [← ha, List.formPerm_apply_lt_getElem L hnd pre.length hi1, hb]
 
 private theorem isChain_finRange_flatMap {V : Type*} {R : V → V → Prop} :
     ∀ (N : ℕ) (block : Fin N → List V) (headV : Fin N → V) (endV : V),
@@ -2755,21 +2628,23 @@ private theorem tourList_chain_and_prod (α : Fin m → Bool) (S : Finset (Fin k
   refine ⟨List.isChain_split.2 ⟨hdag_ch, hvm_allow⟩, ?_⟩
   rw [listEdgeProd_append_mid, hdag_pr, hvm_prod, mul_one]
 
-/-- Permutation built from `(α, S)` with `hact : G.IsActivePath α S`. -/
-private noncomputable def buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))
-    (hact : G.IsActivePath α S) : Perm (HCVertex k m (segCount G)) :=
-  cycleOfList (tourList G α S) (tourList_nodup G α S hact) (mem_tourList G α S)
+/-- Permutation built from `(α, S)` via `List.formPerm`. -/
+private def buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k)) :
+    Perm (HCVertex k m (segCount G)) :=
+  (tourList G α S).formPerm
 
 private theorem buildTourPerm_valid (α : Fin m → Bool) (S : Finset (Fin k))
-    (hact : G.IsActivePath α S) : ValidCycle G (buildTourPerm G α S hact) := by
-  refine ⟨cycleOfList_isCycleOn _ _ _ (tourList_ne_nil G α S), fun x => ?_⟩
-  exact cycleOfList_rel_of_isChain _ _ _ (tourList_ne_nil G α S)
-    (tourList_chain_and_prod G α S hact).1 x
+    (hact : G.IsActivePath α S) : ValidCycle G (buildTourPerm G α S) := by
+  have hset : {a | a ∈ tourList G α S} = Set.univ :=
+    Set.eq_univ_iff_forall.2 (mem_tourList G α S)
+  refine ⟨hset ▸ (tourList_nodup G α S hact).isCycleOn_formPerm, fun x => ?_⟩
+  exact formPerm_rel_of_isChain (tourList G α S) (tourList_nodup G α S hact)
+    (mem_tourList G α S) (tourList_ne_nil G α S) (tourList_chain_and_prod G α S hact).1 x
 
 omit [CommSemiring K] in
 private theorem extractAssign_buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))
     (hact : G.IsActivePath α S) :
-    extractAssign G (buildTourPerm G α S hact) = α := by
+    extractAssign G (buildTourPerm G α S) = α := by
   funext r
   have hfr_split : ∃ l₁ l₂, List.finRange m = l₁ ++ r :: l₂ :=
     List.append_of_mem (List.mem_finRange r)
@@ -2791,8 +2666,7 @@ private theorem extractAssign_buildTourPerm (α : Fin m → Bool) (S : Finset (F
     dsimp only [tourList, varTour]
     rw [hl, List.flatMap_append, List.flatMap_cons, hsuf]
     simp only [List.append_assoc, List.cons_append]
-  have hstep := cycleOfList_apply_of_pair (tourList G α S) (tourList_nodup G α S hact)
-    (mem_tourList G α S) hL
+  have hstep := formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact) hL
   dsimp only [extractAssign, buildTourPerm]
   rw [hstep]
   cases α r with
@@ -2807,7 +2681,7 @@ private theorem extractAssign_buildTourPerm (α : Fin m → Bool) (S : Finset (F
 omit [CommSemiring K] in
 private theorem extractActive_buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))
     (hact : G.IsActivePath α S) :
-    extractActive G (buildTourPerm G α S hact) = S := by
+    extractActive G (buildTourPerm G α S) = S := by
   ext i
   simp only [extractActive, Finset.mem_filter, Finset.mem_univ, true_and]
   obtain ⟨l₁, l₂, hl⟩ := List.append_of_mem (List.mem_finRange i)
@@ -2822,8 +2696,7 @@ private theorem extractActive_buildTourPerm (α : Fin m → Bool) (S : Finset (F
       dsimp only [masterBlock]
       rw [ite_eq_left hi]
       simp only [List.append_assoc, List.cons_append, List.nil_append]
-    have hstep := cycleOfList_apply_of_pair (tourList G α S) (tourList_nodup G α S hact)
-      (mem_tourList G α S) hL
+    have hstep := formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact) hL
     exact ⟨fun _ => hi, fun _ => hstep⟩
   · have hL : tourList G α S =
         (dagTour G S ++ varTour G α S ++ l₁.flatMap (masterBlock G S) ++
@@ -2836,19 +2709,18 @@ private theorem extractActive_buildTourPerm (α : Fin m → Bool) (S : Finset (F
       dsimp only [masterBlock]
       rw [ite_eq_right hi]
       simp only [List.append_assoc, List.cons_append, List.nil_append]
-    have hstep := cycleOfList_apply_of_pair (tourList G α S) (tourList_nodup G α S hact)
-      (mem_tourList G α S) hL
+    have hstep := formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact) hL
     refine ⟨fun h => ?_, fun h => absurd h hi⟩
-    change buildTourPerm G α S hact (.eqSw1 i 1) = .eqSw1 i 0 at h
+    change buildTourPerm G α S (.eqSw1 i 1) = .eqSw1 i 0 at h
     dsimp only [buildTourPerm] at h
     rw [hstep] at h
     cases h
 
 private theorem prod_hcMatrix_buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))
     (hact : G.IsActivePath α S) :
-    (∏ x, hcMatrix G x (buildTourPerm G α S hact x)) = G.pathWeight α S := by
+    (∏ x, hcMatrix G x (buildTourPerm G α S x)) = G.pathWeight α S := by
   dsimp only [buildTourPerm]
-  rw [cycleOfList_prod_eq_listEdgeProd (hcMatrix G) (tourList G α S)
+  rw [formPerm_prod_eq_listEdgeProd (hcMatrix G) (tourList G α S)
     (tourList_nodup G α S hact) (mem_tourList G α S) (tourList_ne_nil G α S)]
   exact (tourList_chain_and_prod G α S hact).2
 
@@ -2890,8 +2762,7 @@ theorem hamiltonianCycleSum_hcMatrix [CommSemiring K] (G : GatedDAG K n m k) :
     exact G.pathWeight_eq_zero_of_not_isActivePath p.1 hnot
   rw [hrestrict_hc, hrestrict_rhs]
   symm
-  refine Finset.sum_bij (fun p hp =>
-      buildTourPerm G p.1 p.2 (Finset.mem_filter.1 hp).2)
+  refine Finset.sum_bij (fun p _ => buildTourPerm G p.1 p.2)
     (fun p hp => Finset.mem_filter.2 ⟨Finset.mem_univ _,
       buildTourPerm_valid G p.1 p.2 (Finset.mem_filter.1 hp).2⟩)
     (fun p₁ hp₁ p₂ hp₂ heq => by
@@ -2909,7 +2780,7 @@ theorem hamiltonianCycleSum_hcMatrix [CommSemiring K] (G : GatedDAG K n m k) :
         Finset.mem_filter.2 ⟨Finset.mem_univ _, hact⟩, ?_⟩
       exact Equiv.ext fun x =>
         (validCycle_apply_eq_nextV G (buildTourPerm_valid G _ _ hact) x).trans (by
-          rw [extractAssign_buildTourPerm, extractActive_buildTourPerm]
+          rw [extractAssign_buildTourPerm G _ _ hact, extractActive_buildTourPerm G _ _ hact]
           exact (validCycle_apply_eq_nextV G hv x).symm))
     (fun p hp => (prod_hcMatrix_buildTourPerm G p.1 p.2 (Finset.mem_filter.1 hp).2).symm)
 
