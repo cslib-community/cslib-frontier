@@ -10,7 +10,6 @@ public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import CslibFrontier.Probability.EntropicConeNonClosure
-import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -115,7 +114,7 @@ private lemma evalBool4_mem_of_spanList {p m : ℕ} [Fact (Nat.Prime p)]
     (hcheck : ∀ b0 b1 b2 b3 : Bool,
       let vs := (if b0 then gens 0 else []) ++ (if b1 then gens 1 else []) ++
         (if b2 then gens 2 else []) ++ (if b3 then gens 3 else [])
-      (spanList vs).length = p ^ f b0 b1 b2 b3 := by decide) :
+      (spanList vs).length = p ^ f b0 b1 b2 b3) :
     evalBool4 f ∈ SubspaceRankCone 4 := by
   let W : Fin 4 → Submodule (ZMod p) (Fin m → ZMod p) :=
     fun i => Submodule.span (ZMod p) ((gens i).toFinset : Set (Fin m → ZMod p))
@@ -218,7 +217,7 @@ private def rayQuad5B (b0 b1 b2 b3 : Bool) : ℕ :=
 
 private lemma rayU34_mem : evalBool4 rayU34B ∈ SubspaceRankCone 4 :=
   evalBool4_mem_of_spanList (p := 2) (m := 3)
-    ![[![1, 0, 0]], [![0, 1, 0]], [![0, 0, 1]], [![1, 1, 1]]] rayU34B
+    ![[![1, 0, 0]], [![0, 1, 0]], [![0, 0, 1]], [![1, 1, 1]]] rayU34B (by decide)
 
 private lemma rayU24_mem : evalBool4 rayU24B ∈ SubspaceRankCone 4 :=
   @evalBool4_mem_of_spanList 3 2 ⟨Nat.prime_three⟩
@@ -226,24 +225,100 @@ private lemma rayU24_mem : evalBool4 rayU24B ∈ SubspaceRankCone 4 :=
 
 private lemma rayU23_mem : evalBool4 rayU23B ∈ SubspaceRankCone 4 :=
   evalBool4_mem_of_spanList (p := 2) (m := 2)
-    ![[], [![1, 0]], [![0, 1]], [![1, 1]]] rayU23B
+    ![[], [![1, 0]], [![0, 1]], [![1, 1]]] rayU23B (by decide)
 
 private lemma rayU23Span_mem : evalBool4 rayU23SpanB ∈ SubspaceRankCone 4 :=
   evalBool4_mem_of_spanList (p := 2) (m := 2)
-    ![[![1, 0], ![0, 1]], [![1, 0]], [![0, 1]], [![1, 1]]] rayU23SpanB
+    ![[![1, 0], ![0, 1]], [![1, 0]], [![0, 1]], [![1, 1]]] rayU23SpanB (by decide)
 
 private lemma rayPlane_mem : evalBool4 rayPlaneB ∈ SubspaceRankCone 4 :=
   evalBool4_mem_of_spanList (p := 2) (m := 3)
-    ![[![1, 1, 0], ![0, 1, 1]], [![1, 0, 0]], [![0, 1, 0]], [![0, 0, 1]]] rayPlaneB
+    ![[![1, 1, 0], ![0, 1, 1]], [![1, 0, 0]], [![0, 1, 0]], [![0, 0, 1]]] rayPlaneB (by decide)
 
 private lemma rayDup_mem : evalBool4 rayDupB ∈ SubspaceRankCone 4 :=
   evalBool4_mem_of_spanList (p := 2) (m := 2)
-    ![[![1, 0]], [![1, 0]], [![0, 1]], [![1, 1]]] rayDupB
+    ![[![1, 0]], [![1, 0]], [![0, 1]], [![1, 1]]] rayDupB (by decide)
 
-private lemma rayStar4_mem : evalBool4 rayStar4B ∈ SubspaceRankCone 4 :=
-  evalBool4_mem_of_spanList (p := 2) (m := 4)
-    ![[![1, 0, 1, 1]], [![1, 0, 0, 0], ![0, 1, 0, 0]],
-      [![0, 0, 1, 0], ![0, 0, 0, 1]], [![1, 0, 1, 0], ![0, 1, 0, 1]]] rayStar4B
+private lemma evalBool4_mem_of_gens {m : ℕ} (G : Fin 4 → Fin 2 → Fin m → ZMod 2)
+    (f : Bool → Bool → Bool → Bool → ℕ)
+    (h : ∀ S : Finset (Fin 4),
+      Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) =
+        f (decide ((0 : Fin 4) ∈ S)) (decide ((1 : Fin 4) ∈ S))
+          (decide ((2 : Fin 4) ∈ S)) (decide ((3 : Fin 4) ∈ S))) :
+    evalBool4 f ∈ SubspaceRankCone 4 := by
+  refine IsSubspaceRankCone.of_subspace
+    ⟨ZMod 2, inferInstance, inferInstance, m,
+      fun i => Submodule.span (ZMod 2) (Set.range (G i)), ?_⟩
+  funext S
+  simp only [subspaceRankVec, evalBool4, h S]
+
+private lemma finrank_iSup_eq_of_pivot {m d : ℕ} (G : Fin 4 → Fin 2 → Fin m → ZMod 2)
+    (S : Finset (Fin 4)) (π : Fin d → Fin 4 × Fin 2) (j : Fin d → Fin m)
+    (hchk : (∀ r, (π r).1 ∈ S) ∧
+      (∀ k : Fin 4, k ∈ S → ∀ t : Fin 2, ∃ r, G (π r).1 (π r).2 = G k t) ∧
+      (∀ r, G (π r).1 (π r).2 (j r) ≠ 0) ∧
+      (∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0)) :
+    Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) = d :=
+  let ⟨hS, hcov, hd, ht⟩ := hchk
+  finrank_eq_of_pivot (b := fun r => G (π r).1 (π r).2)
+    (fun r => le_biSup (fun k => Submodule.span (ZMod 2) (Set.range (G k))) (hS r)
+      (Submodule.subset_span ⟨(π r).2, rfl⟩))
+    (iSup₂_le fun k hk => Submodule.span_le.mpr (Set.range_subset_iff.mpr fun t => by
+      obtain ⟨r, hr⟩ := hcov k hk t
+      exact Submodule.subset_span ⟨r, hr⟩))
+    j hd ht
+
+private lemma finrank_iSup_full_of_pivot {m : ℕ} (G : Fin 4 → Fin 2 → Fin m → ZMod 2)
+    (S : Finset (Fin 4)) (π : Fin m → Fin 4 × Fin 2) (j : Fin m → Fin m)
+    (hchk : (∀ r, (π r).1 ∈ S) ∧
+      (∀ r, G (π r).1 (π r).2 (j r) ≠ 0) ∧
+      (∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0)) :
+    Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) = m := by
+  rcases hchk with ⟨hS, hd, ht⟩
+  let v : Fin m → Fin m → ZMod 2 := fun r => G (π r).1 (π r).2
+  refine le_antisymm
+    (by simpa using Submodule.finrank_le (⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k)))) ?_
+  calc m = Module.finrank (ZMod 2) ↥(Submodule.span (ZMod 2) (Set.range v)) := by
+        simpa using (finrank_span_eq_card (linearIndependent_of_pivot v j hd ht)).symm
+    _ ≤ Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) :=
+        Submodule.finrank_mono (Submodule.span_le.mpr (Set.range_subset_iff.mpr fun r =>
+          le_biSup (fun k => Submodule.span (ZMod 2) (Set.range (G k))) (hS r)
+            (Submodule.subset_span ⟨(π r).2, rfl⟩)))
+
+private def star4G : Fin 4 → Fin 2 → Fin 4 → ZMod 2
+  | 0 => ![![1, 0, 1, 1], ![1, 0, 1, 1]]
+  | 1 => ![![1, 0, 0, 0], ![0, 1, 0, 0]]
+  | 2 => ![![0, 0, 1, 0], ![0, 0, 0, 1]]
+  | 3 => ![![1, 0, 1, 0], ![0, 1, 0, 1]]
+
+private lemma rayStar4_mem : evalBool4 rayStar4B ∈ SubspaceRankCone 4 := by
+  refine evalBool4_mem_of_gens star4G rayStar4B fun S => ?_
+  rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · simp [rayStar4B, bcount]
+  · exact finrank_iSup_eq_of_pivot star4G {0} ![(0, 0)] ![0] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {1} ![(1, 0), (1, 1)] ![0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {2} ![(2, 0), (2, 1)] ![2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {3} ![(3, 0), (3, 1)] ![0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {0, 1} ![(0, 0), (1, 0), (1, 1)] ![2, 0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {0, 2} ![(0, 0), (2, 0), (2, 1)] ![0, 2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot star4G {0, 3} ![(3, 1), (0, 0), (3, 0)] ![1, 3, 0] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {1, 2}
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {1, 3}
+      ![(3, 0), (3, 1), (1, 0), (1, 1)] ![2, 3, 0, 1] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {2, 3}
+      ![(3, 0), (3, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {1, 2, 3}
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {0, 2, 3}
+      ![(3, 0), (3, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {0, 1, 3}
+      ![(3, 0), (3, 1), (1, 0), (1, 1)] ![2, 3, 0, 1] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G {0, 1, 2}
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot star4G Finset.univ
+      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
 
 private def quad5G : Fin 4 → Fin 2 → Fin 5 → ZMod 2
   | 0 => ![![1, 0, 0, 0, 0], ![0, 1, 0, 0, 0]]
@@ -252,68 +327,36 @@ private def quad5G : Fin 4 → Fin 2 → Fin 5 → ZMod 2
   | 3 => ![![0, 1, 1, 0, 0], ![0, 0, 0, 1, 1]]
 
 private lemma rayQuad5_mem : evalBool4 rayQuad5B ∈ SubspaceRankCone 4 := by
-  let W : Fin 4 → Submodule (ZMod 2) (Fin 5 → ZMod 2) :=
-    fun i => Submodule.span (ZMod 2) (Set.range (quad5G i))
-  have hmem {S : Finset (Fin 4)} {i : Fin 4} (hi : i ∈ S) (r : Fin 2) :
-      quad5G i r ∈ ⨆ k ∈ S, W k := le_biSup W hi (Submodule.subset_span ⟨r, rfl⟩)
-  have rk2 (i : Fin 4) (j : Fin 2 → Fin 5)
-      (hd : ∀ r, quad5G i r (j r) ≠ 0 := by decide)
-      (ht : ∀ r s, r < s → quad5G i s (j r) = 0 := by decide) :
-      Module.finrank (ZMod 2) ↥(⨆ k ∈ ({i} : Finset (Fin 4)), W k) = 2 := by
-    rw [show (⨆ k ∈ ({i} : Finset (Fin 4)), W k) = W i by simp]
-    simpa [W] using finrank_span_eq_card (linearIndependent_of_pivot (quad5G i) j hd ht)
-  have rk4 (a b : Fin 4) (π : Fin 4 → Bool × Fin 2) (j : Fin 4 → Fin 5)
-      (hsurj : ∀ p : Bool × Fin 2, ∃ r, π r = p := by decide)
-      (hd : ∀ r, quad5G (if (π r).1 then a else b) (π r).2 (j r) ≠ 0 := by decide)
-      (ht : ∀ r s, r < s → quad5G (if (π s).1 then a else b) (π s).2 (j r) = 0 := by decide) :
-      Module.finrank (ZMod 2) ↥(⨆ k ∈ ({a, b} : Finset (Fin 4)), W k) = 4 := by
-    let v : Fin 4 → Fin 5 → ZMod 2 := fun r => quad5G (if (π r).1 then a else b) (π r).2
-    refine finrank_eq_of_pivot (b := v)
-      (fun r => hmem (by cases (π r).1 <;> simp) (π r).2)
-      (iSup₂_le fun k hk => Submodule.span_le.mpr (Set.range_subset_iff.mpr fun s => ?_))
-      j hd ht
-    rcases Finset.mem_insert.mp hk with rfl | hk'
-    · obtain ⟨r, hr⟩ := hsurj (true, s)
-      exact Submodule.subset_span ⟨r, by simp [v, hr]⟩
-    · rw [Finset.mem_singleton.mp hk']
-      obtain ⟨r, hr⟩ := hsurj (false, s)
-      exact Submodule.subset_span ⟨r, by simp [v, hr]⟩
-  have rk5 (S : Finset (Fin 4)) (π : Fin 5 → Fin 4 × Fin 2) (j : Fin 5 → Fin 5)
-      (hS : ∀ r, (π r).1 ∈ S := by decide)
-      (hd : ∀ r, quad5G (π r).1 (π r).2 (j r) ≠ 0 := by decide)
-      (ht : ∀ r s, r < s → quad5G (π s).1 (π s).2 (j r) = 0 := by decide) :
-      Module.finrank (ZMod 2) ↥(⨆ k ∈ S, W k) = 5 := by
-    let v : Fin 5 → Fin 5 → ZMod 2 := fun r => quad5G (π r).1 (π r).2
-    refine le_antisymm (by simpa using Submodule.finrank_le (⨆ k ∈ S, W k)) ?_
-    calc 5 = Module.finrank (ZMod 2) ↥(Submodule.span (ZMod 2) (Set.range v)) := by
-          simpa using (finrank_span_eq_card (linearIndependent_of_pivot v j hd ht)).symm
-      _ ≤ Module.finrank (ZMod 2) ↥(⨆ k ∈ S, W k) :=
-          Submodule.finrank_mono (Submodule.span_le.mpr (Set.range_subset_iff.mpr fun r =>
-            hmem (hS r) (π r).2))
-  refine IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 5, W, ?_⟩
-  funext S
-  unfold subspaceRankVec evalBool4
-  congr 1
-  symm
+  refine evalBool4_mem_of_gens quad5G rayQuad5B fun S => ?_
   rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · rw [show (⨆ i ∈ (∅ : Finset (Fin 4)), W i) = ⊥ by simp, finrank_bot]
-    rfl
-  · exact rk2 0 ![0, 1]
-  · exact rk2 1 ![2, 3]
-  · exact rk2 2 ![4, 0]
-  · exact rk2 3 ![1, 3]
-  · exact rk4 0 1 ![(true, 0), (true, 1), (false, 0), (false, 1)] ![0, 1, 2, 3]
-  · exact rk4 0 2 ![(true, 1), (false, 0), (false, 1), (true, 0)] ![1, 4, 2, 0]
-  · exact rk4 0 3 ![(true, 0), (false, 1), (false, 0), (true, 1)] ![0, 3, 2, 1]
-  · exact rk4 1 2 ![(true, 1), (false, 0), (false, 1), (true, 0)] ![3, 4, 0, 2]
-  · exact rk4 1 3 ![(false, 0), (true, 0), (false, 1), (true, 1)] ![1, 2, 4, 3]
-  · exact rk4 2 3 ![(true, 1), (false, 0), (false, 1), (true, 0)] ![0, 1, 3, 4]
-  · exact rk5 {1, 2, 3} ![(2, 1), (3, 0), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4]
-  · exact rk5 {0, 2, 3} ![(0, 1), (2, 1), (0, 0), (3, 1), (2, 0)] ![1, 2, 0, 3, 4]
-  · exact rk5 {0, 1, 3} ![(0, 0), (0, 1), (1, 0), (3, 1), (1, 1)] ![0, 1, 2, 4, 3]
-  · exact rk5 {0, 1, 2} ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4]
-  · exact rk5 Finset.univ ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4]
+  · simp [rayQuad5B, bcount]
+  · exact finrank_iSup_eq_of_pivot quad5G {0} ![(0, 0), (0, 1)] ![0, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {1} ![(1, 0), (1, 1)] ![2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {2} ![(2, 0), (2, 1)] ![4, 0] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {3} ![(3, 0), (3, 1)] ![1, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {0, 1}
+      ![(0, 0), (0, 1), (1, 0), (1, 1)] ![0, 1, 2, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {0, 2}
+      ![(0, 1), (2, 0), (2, 1), (0, 0)] ![1, 4, 2, 0] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {0, 3}
+      ![(0, 0), (3, 1), (3, 0), (0, 1)] ![0, 3, 2, 1] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {1, 2}
+      ![(1, 1), (2, 0), (2, 1), (1, 0)] ![3, 4, 0, 2] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {1, 3}
+      ![(3, 0), (1, 0), (3, 1), (1, 1)] ![1, 2, 4, 3] (by decide)
+  · exact finrank_iSup_eq_of_pivot quad5G {2, 3}
+      ![(2, 1), (3, 0), (3, 1), (2, 0)] ![0, 1, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {1, 2, 3}
+      ![(2, 1), (3, 0), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {0, 2, 3}
+      ![(0, 1), (2, 1), (0, 0), (3, 1), (2, 0)] ![1, 2, 0, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {0, 1, 3}
+      ![(0, 0), (0, 1), (1, 0), (3, 1), (1, 1)] ![0, 1, 2, 4, 3] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G {0, 1, 2}
+      ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
+  · exact finrank_iSup_full_of_pivot quad5G Finset.univ
+      ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
 
 end ExtremeRays
 
