@@ -58,6 +58,11 @@ abelian groups, including trivial groups, without computational representation c
 Its companion [exercise inventory](goldreich-2007-exercises.md) classifies the end-of-chapter
 exercises of chapters 2 and 5–10 as establishing new theory, covered, a source issue or routine.
 
+The [Katz–Lindell citation index](katz-lindell-2020.md), contributed by Jonathan Katz, lists
+items from *Introduction to Modern Cryptography* (3rd ed., `KatzLindell2020`) cited in Lean
+and records their formalization status. The list is searchable on the
+[Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell).
+
 ## Authoring
 
 For example, an entry records the source paper's theorem name or number separately from its

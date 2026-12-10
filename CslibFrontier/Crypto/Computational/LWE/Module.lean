@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 public import CslibFrontier.Crypto.Computational.SIS.Module
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Decision Module-LWE
@@ -230,9 +231,8 @@ theorem realGame_eq_uniform_bind (secretLaw : PMF (Fin d → Fin n → ZMod q))
       (PMF.uniformOfFintype (Matrix (Fin m) (Fin d) (Fin n → ZMod q))).bind fun A =>
         secretLaw.bind fun s => errorLaw.bind fun e =>
           ProbComp.eval (distinguisher A (sample A s e)) := by
-  simp only [realGame, eval_realExperiment, PMF.monad_bind_eq_bind]
-  rw [PMF.bind_comm (PMF.uniformOfFintype _) secretLaw]
-  exact congrArg _ (funext fun s => PMF.bind_comm _ _ _)
+  simp only [realGame, eval_realExperiment, pmf_norm]
+  pmf_swap
 
 /-- The random game draws one uniform pair. -/
 theorem randomGame_eq
@@ -243,7 +243,7 @@ theorem randomGame_eq
         (Matrix (Fin m) (Fin d) (Fin n → ZMod q) × (Fin m → Fin n → ZMod q))).bind fun p =>
           ProbComp.eval (distinguisher p.1 p.2) := by
   rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
-  simp only [randomGame, eval_randomExperiment, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [randomGame, eval_randomExperiment, pmf_norm]
 
 /-! ### Module-LWE is LWE over the negacyclic ring -/
 
@@ -410,17 +410,15 @@ theorem distinguishingGame_realEnsemble
     distinguishingGame (realEnsemble m d n q secret error κ) (W κ) =
       realGame (secret κ) (error κ) (Distinguisher.ofWords W κ) := by
   simp only [distinguishingGame_eq_bind, realEnsemble, sampleLaw, realGame, eval_realExperiment,
-    Distinguisher.ofWords, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
-    PMF.pure_bind, PMF.bind_bind, Function.comp_def]
-  congr 1 with s
-  rw [PMF.bind_comm]
+    Distinguisher.ofWords, pmf_norm]
+  pmf_swap
 
 /-- A word-level distinguisher on the encoded uniform sample runs the random game. -/
 theorem distinguishingGame_uniformEnsemble (W : Crypto.Distinguisher) (κ : ℕ) :
     distinguishingGame (uniformEnsemble m d n q κ) (W κ) =
       randomGame (Distinguisher.ofWords (m := m) (d := d) (n := n) (q := q) W κ) := by
   simp only [distinguishingGame_eq_bind, uniformEnsemble, randomGame_eq, Distinguisher.ofWords,
-    PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+    pmf_norm]
 
 end ModuleLWE
 

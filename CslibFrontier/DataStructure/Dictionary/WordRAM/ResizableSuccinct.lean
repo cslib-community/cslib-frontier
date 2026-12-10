@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Resizable Succinct Dynamic Dictionary on the Resizable Word RAM
@@ -139,6 +140,7 @@ open Cslib.WordRAM Cslib.WordRAM.Resizable
 open Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.WordRAM.Resizable.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
 open Cslib.DataStructure.Dictionary.FeistelQuotient
@@ -211,24 +213,17 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
       RDemonicExec w (base + 8) (initCode U V w) x₀ initSteps (· = y) ∧
       EpochRep U V w base (EpochState.empty U) (LatentSeed.empty U) y ∧
       (∀ addr < base, y.mem addr = x₀.mem addr) := by
-  have hfit8_const : Fits w 8 := hfit₈.of_le (Nat.le_add_left 8 base)
-  have hfit1 : Fits w 1 := hfit8_const.of_le (by decide)
-  have hfit_w : Fits w w := Nat.lt_two_pow_self
-  have hfit_kb : Fits w (keyBits U) :=
-    hfit_w.of_le ((Nat.clog_le_iff_le_pow one_lt_two).mpr hU.le)
-  have hfit_vb : Fits w (valBits V) :=
-    hfit_w.of_le ((Nat.clog_le_iff_le_pow one_lt_two).mpr hV)
   have hL₀ : x₀.frontier ≤ base + 8 := hfr₀ ▸ Nat.le_add_right base 8
   -- Step 1: `mK := 8` (1 step)
   let x₁ := x₀.set mK 8
-  obtain ⟨hs_k8, hx₁b⟩ := RDemonicExec.const_bdd mK 8 hx₀ hL₀ hfit8_const
+  obtain ⟨hs_k8, hx₁b⟩ := RDemonicExec.const_bdd mK 8 hx₀ hL₀ (by fits)
   have hx₁_fr : x₁.frontier = base := hfr₀
   have hx₁_k : x₁.regs mK = 8 := by simp [x₁]
   -- Step 2: `growZeroCode mK mRes mCur mIdx mZero mOne` (46 steps)
   let x₂ := growZeroPost mK mRes mCur mIdx mZero mOne x₁
   have hs_gz : RDemonicExec w (base + 8) (growZeroCode mK mRes mCur mIdx mZero mOne) x₁ 46
       (· = x₂) :=
-    (growZeroCode_exec hx₁b mGrow_nodup hfit1 (by rw [hx₁_fr, hx₁_k])
+    (growZeroCode_exec hx₁b mGrow_nodup (by fits) (by rw [hx₁_fr, hx₁_k])
       (by rwa [hx₁_fr, hx₁_k])).mono (by rw [hx₁_k]) fun _ h => h
   have hx₂_fr : x₂.frontier = base + 8 := by simp [x₂, growZeroPost, hx₁_fr, hx₁_k]
   have hx₂_res : x₂.regs mRes = base := by
@@ -236,7 +231,7 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
     rw [Function.update_of_ne (mReg_ne (by decide)),
       Function.update_of_ne (mReg_ne (by decide)), Function.update_self]
   have hx₂b : x₂.Bounded w :=
-    growZeroPost_bounded hx₁b hfit1 (by rwa [hx₁_fr, hx₁_k])
+    growZeroPost_bounded hx₁b (by fits) (by rwa [hx₁_fr, hx₁_k])
   -- Step 3: `mBase := mRes` (1 step)
   let x₃ := x₂.set mBase base
   obtain ⟨hs_cp, hx₃b⟩ := RDemonicExec.copy_bdd mBase mRes base hx₂b hx₂_fr.le hx₂_res
@@ -249,19 +244,19 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
       ∃ y : RData rResize, RDemonicExec w (base + 8) (initStoreConstCode off val) x 4 (· = y) ∧
         y.Bounded w ∧ y.frontier = base + 8 ∧ y.regs mBase = base ∧ y.mem (base + off) = val ∧
         ∀ a, a ≠ base + off → y.mem a = x.mem a := by
-    simpa only [hfr] using initStoreConstCode_exec hxb hfr.le hbase
-      (hfit8_const.of_le hoff.le) hval (by omega)
+    simpa only [hfr] using initStoreConstCode_exec hxb hfr.le hbase (by fits) hval (by omega)
   obtain ⟨x₄, hs_0, hx₄b, hx₄_fr, hx₄_base, hm₄_0, hm₄_ne⟩ :=
-    storeStep 0 (U - 1) hx₃b hx₂_fr hx₃_base (by decide) (hU.of_le (Nat.sub_le U 1))
+    storeStep 0 (U - 1) hx₃b hx₂_fr hx₃_base (by decide) (by fits)
   obtain ⟨x₅, hs_1, hx₅b, hx₅_fr, hx₅_base, hm₅_1, hm₅_ne⟩ :=
-    storeStep 1 (V - 1) hx₄b hx₄_fr hx₄_base (by decide)
-      (lt_of_lt_of_le (Nat.sub_lt hV_pos Nat.one_pos) hV)
+    storeStep 1 (V - 1) hx₄b hx₄_fr hx₄_base (by decide) (by fits)
   obtain ⟨x₆, hs_2, hx₆b, hx₆_fr, hx₆_base, hm₆_2, hm₆_ne⟩ :=
-    storeStep 2 w hx₅b hx₅_fr hx₅_base (by decide) hfit_w
+    storeStep 2 w hx₅b hx₅_fr hx₅_base (by decide) (by fits)
   obtain ⟨x₇, hs_3, hx₇b, hx₇_fr, hx₇_base, hm₇_3, hm₇_ne⟩ :=
-    storeStep 3 (keyBits U) hx₆b hx₆_fr hx₆_base (by decide) hfit_kb
+    storeStep 3 (keyBits U) hx₆b hx₆_fr hx₆_base (by decide)
+      (by unfold keyBits; fits [Nat.clog_le_of_le_pow hU.le])
   obtain ⟨y_fin, hs_4, hyb, hy_fin_fr, hy_base, hmy_4, hmy_ne⟩ :=
-    storeStep 4 (valBits V) hx₇b hx₇_fr hx₇_base (by decide) hfit_vb
+    storeStep 4 (valBits V) hx₇b hx₇_fr hx₇_base (by decide)
+      (by unfold valBits; fits [Nat.clog_le_of_le_pow hV])
   have hex_all : RDemonicExec w (base + 8) (initCode U V w) x₀ initSteps (· = y_fin) :=
     (hs_k8.seq_eq <| hs_gz.seq_eq <| hs_cp.seq_eq <|
       hs_0.seq_eq <| hs_1.seq_eq <| hs_2.seq_eq <| hs_3.seq_eq hs_4).mono
@@ -466,6 +461,112 @@ theorem obliviousPeakFits_of_succinctWords {U V w base : ℕ}
 
 /-! ## Section 3: `ObliviousSequenceImpl` Certificates and End-to-End Headline Theorems -/
 
+private abbrev ObliviousInitInv (U V w base : ℕ)
+    (ν₀ : PMF (LatentState (LatentSeed U) (RData rResize))) : Prop :=
+  (∀ t ∈ ν₀.support, EpochRep U V w base (EpochState.empty U) t.latent t.data) ∧
+    ∃ mem₀ : ℕ → ℕ, ∀ t ∈ ν₀.support, ∀ addr < base, t.data.mem addr = mem₀ addr
+
+private theorem obliviousImpl_frontier_le {U V w base : ℕ}
+    {ν : PMF (LatentState (LatentSeed U) (RData rResize))} (hinv : ObliviousInitInv U V w base ν)
+    {t : LatentState (LatentSeed U) (RData rResize)} (ht : t ∈ ν.support) :
+    base ≤ t.data.frontier ∧
+      t.data.frontier ≤ base + epochSpaceBound U V w [] ∧
+      t.data.regs (subroutineCode U V w).baseReg = base := by
+  have hfr := (hinv.1 t ht).compacted_rep.frontier_eq
+  dsimp only [EpochState.empty] at hfr
+  rw [Dictionary.dom_empty, Finset.card_empty] at hfr
+  have hsp0 : epochSpaceBound U V w [] = compactedEpochWords U V w 0 0 := by
+    simp [epochSpaceBound, EpochState.run, EpochState.empty]
+  exact ⟨hfr ▸ Nat.le_add_right _ _, by rw [hfr, hsp0], (hinv.1 t ht).base_reg_eq⟩
+
+private theorem obliviousImpl_init_exec {U V w base : ℕ}
+    (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V) (hV : V ≤ 2 ^ w)
+    {x₀ : RData rResize} (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
+    (hfit₀ : Fits w (base + epochSpaceBound U V w [])) :
+    ∃ ν₀ : PMF (LatentState (LatentSeed U) (RData rResize)),
+      ExecRCodeDist w (subroutineCode U V w).initCode x₀ (ν₀.map LatentState.data)
+        initSteps (base + epochSpaceBound U V w []) ∧
+      ObliviousInitInv U V w base ν₀ ∧
+      ∀ t ∈ ν₀.support, ∀ addr < base, t.data.mem addr = x₀.mem addr := by
+  rw [epochSpaceBound_nil] at hfit₀ ⊢
+  obtain ⟨y, hex_init, hrep_y, hbel_y⟩ :=
+    initCode_demonicExec hx₀ hfr₀ hU_pos hU hV_pos hV hfit₀
+  let s_init : LatentState (LatentSeed U) (RData rResize) := ⟨LatentSeed.empty U, y⟩
+  have hex_dist : ExecRCodeDist w (initCode U V w) x₀
+      ((PMF.pure s_init).map LatentState.data) initSteps (base + 8) :=
+    (ExecRCodeDist.of_demonicExec hex_init).congr_dist (by simp [s_init]) le_rfl
+  refine ⟨PMF.pure s_init, hex_dist, ⟨fun t ht => ?_, ⟨x₀.mem, fun t ht => ?_⟩⟩, fun t ht => ?_⟩
+  · rw [PMF.support_pure, Set.mem_singleton_iff] at ht
+    subst ht
+    exact hrep_y
+  · rw [PMF.support_pure, Set.mem_singleton_iff] at ht
+    subst ht
+    exact hbel_y
+  · rw [PMF.support_pure, Set.mem_singleton_iff] at ht
+    subst ht
+    exact hbel_y
+
+private theorem obliviousImpl_steps_exec {U V w base : ℕ}
+    (hw2 : Fits w 2) (hU_pos : 0 < U) (hU : Fits w U) (hV : V ≤ 2 ^ w)
+    (ops : List (Dynamic.Op U)) (ν₀ : PMF (LatentState (LatentSeed U) (RData rResize)))
+    (hv_seq : ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U)).ValidOpSeq ops)
+    (hfit_ops : ObliviousPeakFits w base (epochPeakSpaceBound U V w) [] ops)
+    (hinv₀ : ObliviousInitInv U V w base ν₀) :
+    ∃ (ν_final : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)))
+      (T_ops : ℝ≥0∞),
+      ExecSteps (subroutineCode U V w)
+        ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U))
+        (LatentSeed U) w base (epochSpaceBound U V w) (epochPeakSpaceBound U V w)
+        resizableEncode resizableDecode [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
+      ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U)).Contract
+        ops (ν_final.map SeqOutcome.transcript) ∧
+      T_ops ≤ ((0 : ℕ) : ℝ≥0∞) + ((ops.map fun _ => resizableCharge).sum : ℝ≥0∞) := by
+  obtain ⟨hrep₀, mem₀, hmem₀⟩ := hinv₀
+  have hvh : (Dynamic.spec U V U).ValidHistory (Dictionary.empty U) ops :=
+    ((Dynamic.spec U V U).validOpSeq_iff_validHistory (Dictionary.empty U) ops).mp hv_seq
+  have hr_fit : ReachedEpochsFit V w base (EpochState.run V (EpochState.empty U) []) ops :=
+    (obliviousPeakFits_iff_reachedEpochsFit [] ops).mp hfit_ops
+  have hanc₀ : EpochAnchorInv U
+      (Dictionary.dom (EpochState.run V (EpochState.empty U) []).dict).card
+      (EpochState.run V (EpochState.empty U) []).cap
+      (EpochState.run V (EpochState.empty U) []).initCount :=
+    epochAnchorInv_empty U
+  let ν_seq₀ : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)) :=
+    ν₀.map SeqOutcome.ofLatentState
+  have hseq_inv₀ : EpochSeqInv V w base (EpochState.run V (EpochState.empty U) [])
+      [] mem₀ ν_seq₀ := by
+    refine ⟨fun t ht => ?_, fun hpos => ?_⟩
+    · dsimp only [ν_seq₀] at ht
+      rw [PMF.mem_support_map_iff] at ht
+      obtain ⟨u, hu, rfl⟩ := ht
+      exact ⟨hrep₀ u hu, rfl, hmem₀ u hu⟩
+    · dsimp only [EpochState.run, EpochState.empty] at hpos
+      rw [Dictionary.dom_empty, Finset.card_empty] at hpos
+      exact absurd hpos (Nat.not_lt_zero 0)
+  obtain ⟨ν_final, T_ops, hex_steps, hinv_fin, hcost_fin⟩ :=
+    resizableOpCode_steps_expected_amortized (subroutineCode U V w) rfl rfl rfl
+      [] ops ν_seq₀ hw2 hU_pos hU hV hvh hr_fit hanc₀ hseq_inv₀
+  have hpot₀ : (∑' t, ν_seq₀ t *
+      (resizablePotential U w (EpochState.run V (EpochState.empty U) []).cap
+        (Dictionary.dom (EpochState.run V (EpochState.empty U) []).dict).card
+        (EpochState.run V (EpochState.empty U) []).initCount base t.data : ℝ≥0∞)) = 0 := by
+    dsimp only [EpochState.run, EpochState.empty]
+    rw [Dictionary.dom_empty, Finset.card_empty]
+    simp [resizablePotential_zero]
+  have hcontract : ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U)).Contract
+      ops (ν_final.map SeqOutcome.transcript) := by
+    rw [(Dynamic.spec U V U).toObliviousSequenceSpec_contract_iff_of_hasStepFn
+      (Dictionary.empty U) hvh]
+    intro out hout
+    rw [PMF.mem_support_map_iff] at hout
+    obtain ⟨t, ht, rfl⟩ := hout
+    have htr := (hinv_fin.1 t ht).2.1
+    simpa only [EpochState.run_nil, EpochState.empty, List.nil_append] using htr
+  refine ⟨ν_final, T_ops, hex_steps, hcontract, ?_⟩
+  rw [hpot₀, zero_add] at hcost_fin
+  simp only [Nat.cast_zero, zero_add, List.map_const', List.sum_replicate, smul_eq_mul]
+  exact (le_self_add (a := T_ops)).trans hcost_fin
+
 /-- Reusable `Resizable.Randomized.ObliviousSequenceImpl` certificate over `Basis.exact` for the
 resizable succinct dynamic dictionary (`initTime = 68`, `initPotential = 0`, constant per-operation
 charge `resizableCharge`, resting space `epochSpaceBound`, peak space `epochPeakSpaceBound`). -/
@@ -486,71 +587,11 @@ noncomputable def obliviousImpl {U V w base : ℕ}
   encode := resizableEncode
   decode := resizableDecode
   bounded := fun hinv _ ht => (hinv.1 _ ht).compacted_rep.bounded
-  frontier_le := fun hinv t ht => by
-    have hfr := (hinv.1 t ht).compacted_rep.frontier_eq
-    dsimp only [EpochState.empty] at hfr
-    rw [Dictionary.dom_empty, Finset.card_empty] at hfr
-    have hsp0 : epochSpaceBound U V w [] = compactedEpochWords U V w 0 0 := by
-      simp [epochSpaceBound, EpochState.run, EpochState.empty]
-    exact ⟨by rw [hfr]; exact Nat.le_add_right _ _, by rw [hfr, hsp0], (hinv.1 t ht).base_reg_eq⟩
-  init_exec := fun {x₀} hx₀ hfr₀ _ hfit₀ => by
-    rw [epochSpaceBound_nil] at hfit₀ ⊢
-    obtain ⟨y, hex_init, hrep_y, hbel_y⟩ :=
-      initCode_demonicExec hx₀ hfr₀ hU_pos hU hV_pos hV hfit₀
-    let s_init : LatentRState (LatentSeed U) rResize := ⟨LatentSeed.empty U, y⟩
-    have hex_dist : ExecRCodeDist w (initCode U V w) x₀
-        ((PMF.pure s_init).map LatentRState.data) initSteps (base + 8) :=
-      (ExecRCodeDist.of_demonicExec hex_init).congr_dist (by simp [s_init]) le_rfl
-    refine ⟨PMF.pure s_init, hex_dist, ⟨fun t ht => ?_, ⟨x₀.mem, fun t ht => ?_⟩⟩, fun t ht => ?_⟩
-    · rw [PMF.support_pure, Set.mem_singleton_iff] at ht; subst ht; exact hrep_y
-    · rw [PMF.support_pure, Set.mem_singleton_iff] at ht; subst ht; exact hbel_y
-    · rw [PMF.support_pure, Set.mem_singleton_iff] at ht; subst ht; exact hbel_y
+  frontier_le := fun hinv _ ht => by exact obliviousImpl_frontier_le hinv ht
+  init_exec := fun hx₀ hfr₀ _ hfit₀ => by
+    exact obliviousImpl_init_exec hU_pos hU hV_pos hV hx₀ hfr₀ hfit₀
   steps_exec := fun ops ν₀ hv_seq hfit_ops hinv₀ => by
-    obtain ⟨hrep₀, mem₀, hmem₀⟩ := hinv₀
-    have hvh : (Dynamic.spec U V U).ValidHistory (Dictionary.empty U) ops :=
-      ((Dynamic.spec U V U).validOpSeq_iff_validHistory (Dictionary.empty U) ops).mp hv_seq
-    have hr_fit : ReachedEpochsFit V w base (EpochState.run V (EpochState.empty U) []) ops :=
-      (obliviousPeakFits_iff_reachedEpochsFit [] ops).mp hfit_ops
-    have hanc₀ : EpochAnchorInv U
-        (Dictionary.dom (EpochState.run V (EpochState.empty U) []).dict).card
-        (EpochState.run V (EpochState.empty U) []).cap
-        (EpochState.run V (EpochState.empty U) []).initCount :=
-      epochAnchorInv_empty U
-    let ν_seq₀ : PMF (SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize) :=
-      ν₀.map SeqROutcome.ofLatentRState
-    have hseq_inv₀ : EpochSeqInv V w base (EpochState.run V (EpochState.empty U) [])
-        [] mem₀ ν_seq₀ := by
-      refine ⟨fun t ht => ?_, fun hpos => ?_⟩
-      · dsimp only [ν_seq₀] at ht
-        rw [PMF.mem_support_map_iff] at ht
-        obtain ⟨u, hu, rfl⟩ := ht
-        exact ⟨hrep₀ u hu, rfl, hmem₀ u hu⟩
-      · dsimp only [EpochState.run, EpochState.empty] at hpos
-        rw [Dictionary.dom_empty, Finset.card_empty] at hpos
-        exact absurd hpos (Nat.not_lt_zero 0)
-    obtain ⟨ν_final, T_ops, hex_steps, hinv_fin, hcost_fin⟩ :=
-      resizableOpCode_steps_expected_amortized (subroutineCode U V w) rfl rfl rfl
-        [] ops ν_seq₀ hw2 hU_pos hU hV hvh hr_fit hanc₀ hseq_inv₀
-    have hpot₀ : (∑' t, ν_seq₀ t *
-        (resizablePotential U w (EpochState.run V (EpochState.empty U) []).cap
-          (Dictionary.dom (EpochState.run V (EpochState.empty U) []).dict).card
-          (EpochState.run V (EpochState.empty U) []).initCount base t.data : ℝ≥0∞)) = 0 := by
-      dsimp only [EpochState.run, EpochState.empty]
-      rw [Dictionary.dom_empty, Finset.card_empty]
-      simp [resizablePotential_zero]
-    have hcontract : ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U)).Contract
-        ops (ν_final.map SeqROutcome.transcript) := by
-      rw [(Dynamic.spec U V U).toObliviousSequenceSpec_contract_iff_of_hasStepFn
-        (Dictionary.empty U) hvh]
-      intro out hout
-      rw [PMF.mem_support_map_iff] at hout
-      obtain ⟨t, ht, rfl⟩ := hout
-      have htr := (hinv_fin.1 t ht).2.1
-      simpa only [EpochState.run_nil, EpochState.empty, List.nil_append] using htr
-    refine ⟨ν_final, T_ops, hex_steps, hcontract, ?_⟩
-    rw [hpot₀, zero_add] at hcost_fin
-    simp only [Nat.cast_zero, zero_add, List.map_const', List.sum_replicate, smul_eq_mul]
-    exact (le_self_add (a := T_ops)).trans hcost_fin
+    exact obliviousImpl_steps_exec hw2 hU_pos hU hV ops ν₀ hv_seq hfit_ops hinv₀
 
 /-- Standard-basis (`Basis.standard`) `ObliviousSequenceImpl` certificate obtained via basis
 simulation (`ObliviousSequenceImpl.toStandard`). -/
@@ -585,12 +626,12 @@ theorem seq_expected_amortized {U V w base : ℕ} {x₀ : RData rResize}
       (Dictionary.empty U) ops) :
     let C := obliviousImpl (base := base) hw2 hU_pos hU hV_pos hV
     let n_fin := (Dictionary.dom ((Dynamic.spec U V U).run (Dictionary.empty U) ops).1).card
-    ∃ (ν₀ : PMF (LatentRState (LatentSeed U) rResize))
-      (ν_final : PMF (SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize))
+    ∃ (ν₀ : PMF (LatentState (LatentSeed U) (RData rResize)))
+      (ν_final : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)))
       (T_ops : ℝ≥0∞),
-      ExecRCodeDist w (initCode U V w) x₀ (ν₀.map LatentRState.data) initSteps (base + 8) ∧
+      ExecRCodeDist w (initCode U V w) x₀ (ν₀.map LatentState.data) initSteps (base + 8) ∧
       (∀ t ∈ ν₀.support, ∀ addr < base, t.data.mem addr = x₀.mem addr) ∧
-      C.Steps ops (ν₀.map SeqROutcome.ofLatentRState) ν_final T_ops ∧
+      C.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       (∀ t ∈ ν_final.support,
         t.data.Bounded w ∧
         (base ≤ t.data.frontier ∧
@@ -634,13 +675,13 @@ theorem seq_expected_amortized_standard {U V w base : ℕ} {x₀ : RData rResize
       (Dictionary.empty U) ops) :
     let C := obliviousImplStandard (base := base) hw2 hU_pos hU hV_pos hV
     let n_fin := (Dictionary.dom ((Dynamic.spec U V U).run (Dictionary.empty U) ops).1).card
-    ∃ (ν₀ : PMF (LatentRState (LatentSeed U) rResize))
-      (ν_final : PMF (SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize))
+    ∃ (ν₀ : PMF (LatentState (LatentSeed U) (RData rResize)))
+      (ν_final : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)))
       (T_ops : ℝ≥0∞),
-      ExecRCodeDist w (subroutineCodeStandard U V w).initCode x₀ (ν₀.map LatentRState.data)
+      ExecRCodeDist w (subroutineCodeStandard U V w).initCode x₀ (ν₀.map LatentState.data)
         initSteps (base + 8) ∧
       (∀ t ∈ ν₀.support, ∀ addr < base, t.data.mem addr = x₀.mem addr) ∧
-      C.Steps ops (ν₀.map SeqROutcome.ofLatentRState) ν_final T_ops ∧
+      C.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       (∀ t ∈ ν_final.support,
         t.data.Bounded w ∧
         (base ≤ t.data.frontier ∧

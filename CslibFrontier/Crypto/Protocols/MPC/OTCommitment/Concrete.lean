@@ -11,10 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security bounds and tightness attacks for OT-based commitment
@@ -139,9 +140,8 @@ theorem bindingGame_succWithin {Resource : Type*} (k : ℕ → ℕ)
     (Within : ℕ → Resource → ((n : ℕ) → BindingAdversary (k n)) → Prop) :
     Game.SuccWithin (bindingExperiment k) Within (fun n _ => (2 : ℝ≥0)⁻¹ ^ k n) := by
   intro n _ adv _
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_pow,
-    ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
-  exact binding (adv n).sender (k n) (adv n).initial (adv n).finish
+  ennreal_to_nnreal [Game.succProbability] using
+    binding (adv n).sender (k n) (adv n).initial (adv n).finish
 
 /-- Constant all-`false` table sender used for the binding tightness attack. -/
 private noncomputable def zeroTableSender : Sender Unit :=
@@ -194,16 +194,15 @@ theorem succProbability_bindingGuessAdversary_eq (k : ℕ) :
     congr 2 with c : 1
     exact congrArg PMF.pure (Bool.eq_iff_iff.mpr
       ((doubleOpens_bindingGuess_iff c).trans (iff_of_eq decide_eq_true_eq).symm))
-  rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal, hgame,
-    Probability.PMF.uniformOfFintype_map_apply]
   have huniq : Unique {c : Fin k → Bool // decide (c = fun _ => false) = true} :=
     ⟨⟨⟨fun _ => false, decide_eq_true_eq.mpr rfl⟩⟩, fun a =>
       Subtype.ext ((iff_of_eq decide_eq_true_eq).mp a.property)⟩
   let _ : Unique {c : Fin k → Bool // decide (c = fun _ => false) = true} := huniq
   have hcard : Nat.card {c : Fin k → Bool // decide (c = fun _ => false) = true} = 1 :=
     Nat.card_eq_fintype_card.trans Fintype.card_unique
-  rw [hcard, ENNReal.coe_pow, ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
-  simp [ENNReal.inv_pow]
+  ennreal_to_nnreal [Game.succProbability, hgame, Probability.PMF.uniformOfFintype_map_apply,
+    hcard, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_one, Nat.cast_pow,
+    Nat.cast_ofNat, one_div, inv_pow]
 
 /-! ### 2. Extraction & complete-sender `Game.IndistinguishableWithin` and asymptotics -/
 
@@ -321,25 +320,8 @@ private def submitTableStep (b : Bool) (_ : Unit) : WordOracleComp SenderOperati
   return ()
 
 private theorem isQueryBounded_submitTableStep (b : Bool) :
-    ProbOracleComp.IsQueryBounded (submitTableStep b ()) 1 := by
-  unfold submitTableStep
-  rw [map_eq_pure_bind, bind_assoc]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ => by
-    simp only [pure_bind]
-    exact .pure () 0
-
-private theorem isOraclePPTOn_query_take_zero_unit {α : Type} {encA : α ↪ List Bool}
-    (op : SenderOperation) {arg : α → List Bool} (harg : ComputableInPolyTime arg encA encBits) :
-    IsOraclePPTOn encA (encFinite Unit)
-      (fun x => do
-        let _ ← List.take 0 <$> ProbOracleComp.query (op, arg x)
-        return ()) :=
-  (IsOraclePPTOn.query_take op harg (.const 0)).seq
-    (ComputableInPolyTime.isOraclePPTOn (.const ()))
-
-private theorem submitTableStep_isOraclePPT (b : Bool) :
-    IsOraclePPTOn (encFinite Unit) (encFinite Unit) (submitTableStep b) :=
-  isOraclePPTOn_query_take_zero_unit (SenderOperation.table (table b false)) (.const [])
+    ProbOracleComp.IsQueryBounded (submitTableStep b ()) 1 :=
+  ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure () 0
 
 /-- General-`k` extraction-boundary sender: submits `k / 2` parity-`true` tables followed by
 `k - k / 2` parity-`false` tables, seals, and opens to `true` with constant `(false, true)` pairs.
@@ -358,19 +340,13 @@ def halfFlipSenderProgram (k : ℕ) : WordOracleComp SenderOperation Unit := do
 theorem isQueryBounded_halfFlipSenderProgram (k : ℕ) :
     ProbOracleComp.IsQueryBounded (halfFlipSenderProgram k) (k + 2) := by
   unfold halfFlipSenderProgram
-  have hk : k / 2 * 1 + ((k - k / 2) * 1 + (1 + (1 + 0))) = k + 2 := by omega
-  rw [← hk]
+  rw [show k + 2 = k / 2 * 1 + ((k - k / 2) * 1 + 2) by omega]
   refine (OracleComp.IsCostBounded.iterate (fun _ => isQueryBounded_submitTableStep true)
     (k / 2) ()).bind fun _ =>
     (OracleComp.IsCostBounded.iterate (fun _ => isQueryBounded_submitTableStep false)
       (k - k / 2) ()).bind fun _ => ?_
-  rw [map_eq_pure_bind, bind_assoc]
-  refine (ProbOracleComp.IsQueryBounded.query _).bind (m := 1 + 0) fun _ => ?_
-  simp only [pure_bind]
-  rw [map_eq_pure_bind, bind_assoc]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ => by
-    simp only [pure_bind]
-    exact .pure () 0
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure () 0
 
 private theorem openingWord_true_false (k : ℕ) :
     openingWord (k := k) (opening true (fun _ => false)) =
@@ -380,21 +356,17 @@ private theorem openingWord_true_false (k : ℕ) :
 /-- `halfFlipSenderProgram` is uniformly strict oracle PPT in the unary round count `k`. -/
 theorem halfFlipSenderProgram_isOraclePPT :
     IsOraclePPTOn encUnary (encFinite Unit) halfFlipSenderProgram := by
-  have hword : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun k : ℕ => openingWord (k := k) (opening true (fun _ => false))) encUnary encBits := by
     simp_rw [openingWord_true_false]
-    polytime
-  have h4 := isOraclePPTOn_query_take_zero_unit (SenderOperation.open true) hword
-  have h3 : IsOraclePPTOn encUnary encBits
-      (fun _ => List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])) :=
-    IsOraclePPTOn.query_take SenderOperation.seal (.const []) (.const 0)
-  have h2 : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun k => OracleComp.iterate (k - k / 2) (submitTableStep false) ()) :=
-    IsOraclePPTOn.iterate_of_bounded_growth (by polytime)
-      (.const ()) (submitTableStep_isOraclePPT false) (growth := 0) (fun _ _ _ => le_rfl)
-  have h1 := IsOraclePPTOn.iterate_of_bounded_growth (ComputableInPolyTime.unary_div_const 2)
-    (.const ()) (submitTableStep_isOraclePPT true) (growth := 0) (fun _ _ _ => le_rfl)
-  exact h1.seq (h2.seq (h3.seq h4))
+    realize_ppt
+  have hstep (b : Bool) : IsOraclePPTOn (encFinite Unit) (encFinite Unit) (submitTableStep b) := by
+    realize_ppt [submitTableStep]
+  have _ := IsOraclePPTOn.iterate_of_bounded_growth (count := fun k => k - k / 2)
+    (by realize_ppt) (.const ()) (hstep false) (growth := 0) (fun _ _ _ => le_rfl)
+  have _ := IsOraclePPTOn.iterate_of_bounded_growth (count := fun k => k / 2)
+    (by realize_ppt) (.const ()) (hstep true) (growth := 0) (fun _ _ _ => le_rfl)
+  realize_ppt [halfFlipSenderProgram]
 
 private def halfFlipSession (k : ℕ) : Session :=
   { tables := List.replicate (k / 2) (table true false) ++

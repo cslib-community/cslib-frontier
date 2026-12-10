@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeS
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSlackBounds
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -59,9 +60,8 @@ open Finset
 
 /-- Two factors below `2 ^ (L / 2)` have a product below any `n ≥ 2 ^ L`. -/
 private theorem mul_le_of_le_two_pow_half {a b L n : ℕ} (ha : a ≤ 2 ^ (L / 2))
-    (hb : b ≤ 2 ^ (L / 2)) (hn : 2 ^ L ≤ n) : a * b ≤ n :=
-  calc a * b ≤ 2 ^ (L / 2 + L / 2) := by rw [pow_add]; exact Nat.mul_le_mul ha hb
-    _ ≤ n := (Nat.pow_le_pow_right Nat.two_pos (by omega)).trans hn
+    (hb : b ≤ 2 ^ (L / 2)) (hn : 2 ^ L ≤ n) : a * b ≤ n := by
+  nat_log
 
 /-- From level `1` on, the lower load threshold is at most the expected load and fits in the key
 IDs. -/
@@ -101,9 +101,7 @@ private theorem clmul_of_schedule (P : TreeSchedule) {n r L : ℕ}
       = 2 ^ (2 * (L / 3)) * (6 * Nat.clog 2 (max P.paddedUniv 2) + 6) * r := by
         rw [hcap, max_eq_left hn2, ← hL_eq]
     _ ≤ 2 ^ (2 * (L / 3)) * ((6 * L ^ 2 + 6) * L) := by rw [Nat.mul_assoc]; gcongr
-    _ ≤ 2 ^ (2 * (L / 3)) * 2 ^ (L / 3) := Nat.mul_le_mul_left _ hpoly
-    _ = 2 ^ (3 * (L / 3)) := by ring
-    _ ≤ n := (Nat.pow_le_pow_right Nat.two_pos (by omega)).trans hn_2L
+    _ ≤ n := by nat_log
 
 /-- The shared leaf tables (matching permutations and minimap headers) and the carry-less
 multiplication table take at most `3 * n / r` bits. -/
@@ -133,66 +131,47 @@ private theorem leafAndClmul_of_schedule (P : TreeSchedule) {n r L t : ℕ}
   set s := t / 10
   have hp : 1024 ≤ 2 ^ (9 * s + 10) :=
     Nat.pow_le_pow_right Nat.two_pos (by omega : 10 ≤ 9 * s + 10)
-  have hr_2s : r ≤ 2 ^ (s + 1) := by
-    refine (Nat.pow_le_pow_iff_left (by decide : 10 ≠ 0)).mp ?_
-    rw [← Nat.pow_mul]
-    exact hr10.trans ((ht_eq ▸ Nat.lt_pow_succ_log_self Nat.one_lt_two L).le.trans
-      (Nat.pow_le_pow_right Nat.two_pos (by omega)))
-  have hnf_s : P.nFloor P.depth ≤ 2 ^ (9 * s + 10) :=
-    hnf_k_le.trans ((Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hr_2s 9)).trans_eq (by ring))
+  have hr_2s : r ≤ 2 ^ (s + 1) :=
+    (Nat.pow_le_pow_iff_left (by decide : 10 ≠ 0)).mp (by nat_log)
+  have hnf_s : P.nFloor P.depth ≤ 2 ^ (9 * s + 10) := by nat_log
   have hid : P.idBits P.depth ≤ 36 * s + 44 := by
-    have : Nat.clog 2 (2 * max (P.nFloor P.depth) 1) ≤ 9 * s + 11 :=
-      Nat.clog_le_of_le_pow (by
-        rw [max_eq_left (P.nFloor_pos P.depth le_rfl), pow_succ']; omega)
+    have : Nat.clog 2 (2 * max (P.nFloor P.depth) 1) ≤ 9 * s + 11 := by
+      rw [max_eq_left (P.nFloor_pos P.depth le_rfl)]
+      nat_log
     omega
   obtain ⟨hn_leaf_nf, hn_leaf_U⟩ : n_leaf ≤ P.nFloor P.depth ∧ n_leaf ≤ U_leaf :=
     P.nLow_le (by omega) le_rfl
   have hn_leaf_le : n_leaf ≤ 2 ^ (9 * s + 10) := hn_leaf_nf.trans hnf_s
   -- every exponent below is at most `48 * (s + 1) * 2 ^ (9 * s + 10)`, which is at most `L / 2`
   have hexp_half : 48 * (s + 1) * 2 ^ (9 * s + 10) ≤ L / 2 := by
-    have hd : s - 30 < 2 ^ (s - 30) := Nat.lt_two_pow_self
-    have h2t : 2 ^ t = 2 * 2 ^ (t - 1) := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
-    calc 48 * (s + 1) * 2 ^ (9 * s + 10)
-        ≤ 2 ^ 11 * 2 ^ (s - 30) * 2 ^ (9 * s + 10) := Nat.mul_le_mul_right _ (by omega)
-      _ = 2 ^ (11 + (s - 30) + (9 * s + 10)) := by rw [← pow_add, ← pow_add]
-      _ ≤ 2 ^ (t - 1) := Nat.pow_le_pow_right Nat.two_pos (by omega)
-      _ ≤ L / 2 := by omega
+    have h48 : 48 * (s + 1) ≤ 2 ^ 11 * 2 ^ (s - 30) := by
+      have : s - 30 < 2 ^ (s - 30) := Nat.lt_two_pow_self
+      omega
+    nat_log
   have hexp_lin : 48 * (s + 1) * 1024 ≤ L / 2 := (Nat.mul_le_mul_left _ hp).trans hexp_half
-  have hr_half : r ≤ 2 ^ (L / 2) := hr_2s.trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
+  have hr_half : r ≤ 2 ^ (L / 2) := by nat_log
   have hmatch_le : matchBits ≤ 2 ^ (L / 2) := by
-    have hU1 : 1 ≤ 2 ^ P.idBits P.depth := Nat.two_pow_pos _
-    have hcl : Nat.clog 2 (U_leaf + n_leaf + 1) ≤ P.idBits P.depth + 2 :=
-      Nat.clog_le_of_le_pow (by rw [pow_add]; omega)
-    calc matchBits
-        ≤ 2 ^ P.idBits P.depth * (2 * 2 ^ P.idBits P.depth) * 2 ^ (P.idBits P.depth + 2) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (hcl.trans Nat.lt_two_pow_self.le)
-      _ = 2 ^ (3 * P.idBits P.depth + 3) := by ring
-      _ ≤ 2 ^ (L / 2) := Nat.pow_le_pow_right Nat.two_pos (by omega)
+    have hUn : U_leaf + n_leaf ≤ 2 ^ (P.idBits P.depth + 1) := by nat_log
+    have hcl : Nat.clog 2 (U_leaf + n_leaf + 1) ≤ P.idBits P.depth + 2 := by nat_log
+    nat_log
   have hminimap_le : minimapTabBits ≤ 2 ^ (L / 2) := by
-    have hU_pow : U_leaf ≤ 2 ^ (36 * s + 44) := Nat.pow_le_pow_right Nat.two_pos hid
-    have hcl2 : Nat.clog 2 (2 * n_leaf ^ 2 + 2) ≤ 18 * s + 22 := by
-      have h1 : 1 ≤ (2 ^ (9 * s + 10)) ^ 2 := Nat.one_le_pow _ _ (Nat.two_pow_pos _)
-      have h2 := Nat.pow_le_pow_left hn_leaf_le 2
-      exact Nat.clog_le_of_le_pow (by
-        rw [show 18 * s + 22 = 2 + (9 * s + 10) * 2 by ring, pow_add, pow_mul]; omega)
-    calc minimapTabBits
-        ≤ (U_leaf * U_leaf.choose n_leaf * (2 * n_leaf) ^ n_leaf) * 2 ^ (18 * s + 22) :=
-          Nat.mul_le_mul (Minimap.queryTableSize_le (P.nLow_pos le_rfl))
-            (hcl2.trans Nat.lt_two_pow_self.le)
-      _ ≤ 2 ^ (36 * s + 44) * (2 ^ (36 * s + 44)) ^ n_leaf * (2 ^ (9 * s + 11)) ^ n_leaf *
-            2 ^ (18 * s + 22) := by
-          gcongr
-          · exact (Nat.choose_le_pow ..).trans (Nat.pow_le_pow_left hU_pow _)
-          · rw [pow_succ']; omega
-      _ = 2 ^ ((45 * s + 55) * n_leaf + (54 * s + 66)) := by
-          rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add, ← pow_add]; congr 1; ring
-      _ ≤ 2 ^ (L / 2) := Nat.pow_le_pow_right Nat.two_pos <|
-          calc (45 * s + 55) * n_leaf + (54 * s + 66)
-              ≤ (45 * s + 55) * 2 ^ (9 * s + 10) + (3 * s - 7) * 2 ^ (9 * s + 10) :=
-                Nat.add_le_add (Nat.mul_le_mul_left _ hn_leaf_le)
-                  ((by omega : 54 * s + 66 ≤ (3 * s - 7) * 1024).trans (Nat.mul_le_mul_left _ hp))
-            _ = 48 * (s + 1) * 2 ^ (9 * s + 10) := by rw [← Nat.add_mul]; congr 1; omega
-            _ ≤ L / 2 := hexp_half
+    have hU_pow : U_leaf ≤ 2 ^ (36 * s + 44) := by nat_log
+    have hcl2 : Nat.clog 2 (2 * n_leaf ^ 2 + 2) ≤ 18 * s + 22 := by nat_log
+    have h2nl : 2 * n_leaf ≤ 2 ^ (9 * s + 11) := by nat_log
+    have hch : U_leaf.choose n_leaf ≤ (2 ^ (36 * s + 44)) ^ n_leaf :=
+      (Nat.choose_le_pow ..).trans (Nat.pow_le_pow_left hU_pow _)
+    have hexp_mm : (36 * s + 44) + (36 * s + 44) * n_leaf + (9 * s + 11) * n_leaf +
+        (18 * s + 22) ≤ L / 2 := by
+      calc (36 * s + 44) + (36 * s + 44) * n_leaf + (9 * s + 11) * n_leaf + (18 * s + 22)
+          = (45 * s + 55) * n_leaf + (54 * s + 66) := by ring
+        _ ≤ (45 * s + 55) * 2 ^ (9 * s + 10) + (3 * s - 7) * 2 ^ (9 * s + 10) :=
+            Nat.add_le_add (Nat.mul_le_mul_left _ hn_leaf_le)
+              ((by omega : 54 * s + 66 ≤ (3 * s - 7) * 1024).trans (Nat.mul_le_mul_left _ hp))
+        _ = 48 * (s + 1) * 2 ^ (9 * s + 10) := by rw [← Nat.add_mul]; congr 1; omega
+        _ ≤ L / 2 := hexp_half
+    have hmq := Minimap.queryTableSize_le (U' := U_leaf) (n' := n_leaf)
+      (X := P.quotUniv P.depth * P.valBound) (P.nLow_pos le_rfl)
+    nat_log
   have hm_r := mul_le_of_le_two_pow_half hmatch_le hr_half hn_2L
   have hmm_r := mul_le_of_le_two_pow_half hminimap_le hr_half hn_2L
   rw [Nat.add_mul, Nat.add_mul]
@@ -272,10 +251,7 @@ private theorem dfs_of_schedule (P : TreeSchedule) {n r L t : ℕ}
     have ht31_L : 512 * t ^ 31 ≤ L := by
       have hd : t / 32 - 9 < 2 ^ (t / 32 - 9) := Nat.lt_two_pow_self
       have ht_2m : t ≤ 2 ^ 9 * 2 ^ (t / 32 - 9) := by omega
-      rw [← pow_add, Nat.add_sub_cancel' (by omega)] at ht_2m
-      calc 512 * t ^ 31 ≤ 2 ^ 9 * (2 ^ (t / 32)) ^ 31 := by gcongr; decide
-        _ = 2 ^ (9 + t / 32 * 31) := by rw [← pow_mul, ← pow_add]
-        _ ≤ L := (Nat.pow_le_pow_right Nat.two_pos (by omega)).trans ht_pow
+      nat_log
     have hsub_half : P.subtreeMetaBits 3 + P.idBits 3 ≤ L / 2 := by
       have hsum : P.subtreeMetaBits 3 ≤ 3 * t * (t ^ 11 * t ^ 15) := by
         refine (Finset.sum_le_card_nsmul _ _ (t ^ 11 * t ^ 15) fun j hj => ?_).trans ?_
@@ -334,12 +310,10 @@ theorem sharedTables_slack_le {U V n R p_min q_min p_max q_max : ℕ}
   have h1 := leafAndClmul_of_schedule P (L := L) (t := t) h.two_le_n rfl (by omega) rfl ht_ge
     hr10 (canonicalSchedule_cap h) hnf_k_le
     (by rw [canonicalSchedule_idBits_eq h _, canonicalSchedule_nFloor_eq h _]; rfl) hpad_L2
-  have hiter2_le : Nat.iterLog 2 U ≤ 3 * t :=
-    Nat.lt_succ_iff.mp <| Nat.log_lt_of_lt_pow' (Nat.succ_ne_zero _) <|
-      calc Nat.log 2 U ≤ (2 ^ (t + 1)) ^ 2 := h.log_univ_le_sq_log.trans
-            (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two L).le 2)
-        _ = 2 ^ (2 * t + 2) := by ring
-        _ < 2 ^ (3 * t + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+  have hiter2_le : Nat.iterLog 2 U ≤ 3 * t := by
+    have := h.log_univ_le_sq_log
+    simp only [Nat.iterLog]
+    nat_log
   -- from level `3` on, every level scale is at most `3 * t`
   have h4r : 3 ≤ P.depth → 4 * r < 3 * t + 1 := fun h3 =>
     (lt_iterLog_of_lt_treeDepth le_rfl (by omega : 2 < k)).trans_le (by omega)

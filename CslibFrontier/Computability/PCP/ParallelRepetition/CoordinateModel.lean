@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame
 public import CslibFrontier.Probability.ProductConditioning.SideInformation
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Split
 
@@ -134,7 +136,7 @@ theorem bind_pairGiven_inr :
     (G.questions.map Prod.snd).bind (fun y => pairGiven G (.inr y)) = G.questions := by
   have h := congrArg (PMF.map Prod.swap)
     (Cslib.Probability.PMF.bind_conditionalSnd (G.questions.map Prod.swap))
-  rw [PMF.map_bind, PMF.map_comp, PMF.map_comp, Prod.swap_swap_eq, PMF.map_id] at h
+  rw [PMF.map_bind, Cslib.Probability.PMF.map_map_eq_self _ fun _ => rfl] at h
   simp only [PMF.map_comp, Function.comp_def, Prod.swap_prod_mk] at h
   exact h
 
@@ -350,16 +352,14 @@ private theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
     calc _ = ((pi fun _ : {i // i ∉ C} => uniformOfFintype Bool).bind fun d =>
             (pi fun _ : {i // i ∉ C} => G.questions).map (d, ·)).map
           fun (d, b) => (mk a (fun i => rev (d i) (b i)), b) := by
-          rw [PMF.map_bind]
-          simp only [PMF.map_comp, Function.comp_def]
+          simp only [pmf_norm]
       _ = ((pi fun _ : {i // i ∉ C} => revLaw).bind fun r =>
             (pi fun i => kern (r i)).map (r, ·)).map
           fun (r, b) => (mk a r, b) := by
           rw [← h1, ← h2, h3, PMF.map_comp, PMF.map_comp, PMF.map_comp]
           rfl
       _ = _ := by
-          rw [PMF.map_bind]
-          simp only [PMF.map_comp, Function.comp_def]
+          simp only [pmf_norm]
   -- Split the question pairs into those on `C` and the free ones.
   have hsplit (d : {i // i ∉ C} → Bool) :
       (pi fun _ : Fin n => G.questions).map (fun q =>
@@ -369,8 +369,7 @@ private theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
             (mk a (fun i => rev (d i) (b i)), b) := by
     have h := congrArg (PMF.map fun (a, b) => (mk a (fun i => rev (d i) (b i)), b))
       (Cslib.Probability.PMF.pi_map_piEquivPiSubtypeProd (· ∈ C) fun _ : Fin n => G.questions)
-    rw [PMF.map_comp, PMF.map_bind] at h
-    simp only [PMF.map_comp, Function.comp_def] at h
+    simp only [pmf_norm] at h
     convert h using 3
     rfl
   have hmain :
@@ -379,10 +378,9 @@ private theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
       ((pi fun _ : C => G.questions).bind fun a =>
           (pi fun _ : {i // i ∉ C} => revLaw).map fun r => mk a r).bind
         fun t => (pi fun i => kern (free t i)).map (t, ·) := by
-    rw [sampleLaw, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def, hsplit]
+    simp only [sampleLaw, pmf_norm, hsplit]
     rw [PMF.bind_comm]
-    simp only [hinner, PMF.bind_bind, PMF.bind_map, Function.comp_def, hfree]
+    simp only [hinner, pmf_norm, hfree]
   have hT := congrArg (PMF.map Prod.fst) hmain
   rw [PMF.map_comp, Cslib.Probability.PMF.map_fst_bind_pair] at hT
   rw [show ((sampleLaw G C).map fun ω => mk (fun i => ω.2 i) (fun i => rev (ω.1 i) (ω.2 i))) = _
@@ -482,9 +480,7 @@ theorem map_snd_condLaw (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questi
     (condLaw G C ha hb hC).map Prod.snd =
       (pi fun _ : Fin n => G.questions).filter (winsOnPairs G C ha hb)
         (exists_mem_winsOnPairs_support hC) := by
-  rw [condLaw_eq_bind, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def, PMF.bind_const]
-  exact PMF.map_id _
+  rw [condLaw_eq_bind, Cslib.Probability.PMF.map_snd_bind_pair_const]
 
 /-- **The recombined questions** [Holenstein, proof of Lemma 6.4][Holenstein2009]: under `W_C`, the
 question tuples of the sample have the law of the questions of the repetition conditioned on

@@ -230,6 +230,30 @@ noncomputable def routerRound (ℓ : ℕ) :
       (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ))
       (P.routerRightUniv ℓ) (P.branchBits ℓ) seed
 
+/-- Evaluation formula for `P.routerRound` in the double-tabulation regime. -/
+@[simp]
+theorem routerRound_doubleTab (ℓ : ℕ) (h : P.usesDoubleTabRouter ℓ)
+    (seed : P.LargeRouterSeed ℓ) (x : Fin (P.routerRightUniv ℓ)) :
+    P.routerRound ℓ (.doubleTab h seed) x =
+      FeistelPerm.childRouterRound
+        (FeistelPerm.childRouterChars P.epsInv)
+        (FeistelPerm.childRouterRep P.epsInv P.alphaInv)
+        (FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
+          (P.routerRightUniv ℓ))
+        (P.branchBits ℓ) (P.routerRightUniv ℓ) seed x := by
+  rfl
+
+/-- Evaluation formula for `P.routerRound` in the small-node trinomial regime. -/
+@[simp]
+theorem routerRound_trinomial (ℓ : ℕ) (h : ¬ P.usesDoubleTabRouter ℓ)
+    (seed : P.SmallRouterSeed ℓ) (x : Fin (P.routerRightUniv ℓ)) :
+    P.routerRound ℓ (.trinomial h seed) x =
+      trinomialPolyHash
+        (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
+        (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ))
+        (P.routerRightUniv ℓ) (P.branchBits ℓ) seed x := by
+  rfl
+
 /-- Below `childRouterThreshold`, evaluating `routerRound` on a `.trinomial` seed equals evaluating
 `trinomialPolyHash` at the static degree `smallRouterMaxDegree P.epsInv P.alphaInv` on
 `padSmallRouterSeed ℓ seed`. -/
@@ -246,8 +270,9 @@ theorem routerRound_trinomial_eq_padded (hcr : P.ConcentrationReady) {ℓ : ℕ}
   let k := 2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)
   let M := smallRouterMaxDegree P.epsInv P.alphaInv
   apply Fin.ext
-  dsimp only [routerRound, trinomialPolyHash, trinomialPolyEval, polynomialHash,
-    SmallRouterSeed, trinomialDeg] at seed ⊢
+  rw [routerRound_trinomial]
+  dsimp only [trinomialPolyHash, trinomialPolyEval, polynomialHash, SmallRouterSeed,
+    trinomialDeg] at seed ⊢
   refine congrArg (fun z => (TrinomialField.equivFin t z).val % 2 ^ P.branchBits ℓ) ?_
   rw [← Finset.sum_filter_add_sum_filter_not (s := (Finset.univ : Finset (Fin M)))
     (p := fun i : Fin M => i.val < k)]
@@ -334,10 +359,11 @@ private theorem trinomial_conc_params {P : TreeSchedule} {ℓ : ℕ}
     rw [hu3, le_div_iff₀ (pow_pos two_pos s), mul_comm]
     exact_mod_cast hconc_hi
   have ha_pos : 0 < a := mul_pos (by norm_num) (Real.rpow_pos_of_pos hμ_pos _)
-  have hm_real : (1 : ℝ) ≤ m_hi := by exact_mod_cast hm1
   have hmμ : 2 * (m_hi : ℝ) ≤ 3 * μ := by
     rw [← hu3]
-    linarith [le_self_pow₀ (by linarith : (1 : ℝ) ≤ u) (by norm_num : 3 ≠ 0)]
+    have hm1R : (1 : ℝ) ≤ m_hi := Nat.one_le_cast.mpr hm1
+    have hu1 : (1 : ℝ) ≤ u := by linarith only [h150, hm1R]
+    linarith only [h150, le_self_pow₀ hu1 (by decide : 3 ≠ 0)]
   have hrat : 3 * (m_hi : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
     have ha2 : a ^ 2 = ((1 : ℝ) / 25) * u ^ 4 := by
       dsimp only [a]
@@ -413,8 +439,8 @@ private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} 
     (((FeistelPerm.dens_exists_bucketLoad_sub_ge_le hm1 hkw S hmμ ha_pos).trans
       (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hrat m_hi)
         (pow_nonneg (by norm_num) _))).trans hpow_real)
-  simp only [mem_filter, Finset.mem_univ, true_and, routerSeedTrinomialEquiv_apply,
-    routerRound] at hseed
+  simp only [mem_filter, Finset.mem_univ, true_and, routerSeedTrinomialEquiv_apply] at hseed
+  rw [funext (P.routerRound_trinomial ℓ hdt seed)] at hseed
   refine mem_filter.mpr ⟨mem_univ _, ?_⟩
   by_contra! hno
   dsimp only [μ, a, s, T, m_hi] at hno
@@ -460,13 +486,13 @@ private theorem dens_routerRound_outside_bounds_core (hcr : P.ConcentrationReady
       calc _ ≤ 2 ^ s * (150 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) ^ 3 := by gcongr
         _ ≤ #S := hconc_hi
     have h4S : (P.nFloor ℓ : ℝ) ^ 2 ≤ 4 * (#S : ℝ) ^ 2 := by
-      have : (P.nFloor ℓ : ℝ) ≤ 2 * #S := by exact_mod_cast h2m
-      nlinarith
+      have h : (P.nFloor ℓ : ℝ) ≤ 2 * (#S : ℝ) := by exact_mod_cast h2m
+      nlinarith only [h, hnF_pos]
     refine (NNRat.cast_le.mpr (dens_le_dens fun seed hseed => ?_)).trans
       ((FeistelPerm.dens_childRouter_bucketLoad_outside_le_of_domain_threshold (hcr.gap_bound ℓ hℓ)
         S hthresh hconc).trans (one_div_le_one_div_of_le (sq_pos_of_pos hnF_pos) h4S))
-    simp only [mem_filter, Finset.mem_univ, true_and, routerSeedDoubleTabEquiv_apply,
-      routerRound] at hseed ⊢
+    simp only [mem_filter, Finset.mem_univ, true_and, routerSeedDoubleTabEquiv_apply] at hseed ⊢
+    rw [funext (P.routerRound_doubleTab ℓ hdt seed)] at hseed
     exact fun hgood => hseed (hwin_imp _ hgood)
   · exact dens_routerRound_trinomial_outside_bounds_le hℓ hdt S hhi hconc_hi hwin_imp
 
@@ -776,10 +802,10 @@ open scoped Classical in
 theorem dens_not_isGoodNodeSeed_lt_half (hcr : P.ConcentrationReady) {ℓ : ℕ}
     (hℓ : ℓ ≤ P.depth) (S : Finset (P.PrimId ℓ)) (hlo : P.nLow ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ) :
     (dens {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g S} : ℝ) < 1 / 2 := by
-  have h6 : (6 : ℝ) ≤ P.nFloor ℓ := by exact_mod_cast hcr.six_le_nFloor ℓ hℓ
   refine (P.dens_not_isGoodNodeSeed_le hcr hℓ S hlo hhi).trans_lt ?_
-  rw [div_lt_iff₀ (by positivity)]
-  nlinarith
+  rw [div_lt_iff₀ (sq_pos_of_pos (Nat.cast_pos.2 (P.nFloor_pos ℓ hℓ)))]
+  have h6 : (6 : ℝ) ≤ (P.nFloor ℓ : ℝ) := by exact_mod_cast hcr.six_le_nFloor ℓ hℓ
+  nlinarith only [h6]
 
 /-- Every valid primitive-ID set `S` (`nLow ℓ ≤ #S ≤ nHigh ℓ`) admits at least one good seed
 `g : P.NodeSeed ℓ`. -/

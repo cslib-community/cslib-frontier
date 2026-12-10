@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.SumRing
 import Mathlib.GroupTheory.Perm.ViaEmbedding
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -1006,16 +1007,13 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
     calc (∑ s, (μ s).toReal * ((msg s).length : ℝ))
         = ∑ i : Fin F, ∑ s, (μ s).toReal *
             ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) := by
-          simp_rw [msg, outerProtocolMsg, List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum,
-            Finset.mul_sum]
-          exact Finset.sum_comm
+          sum_ring [msg, outerProtocolMsg, List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum]
       _ ≤ ∑ i : Fin F, ((2 + Real.logb 2 (((F - i.val) * m).choose m)) +
             (-gap) * ∑ s, (μ s).toReal * (if i ∈ halfSet ∧ goodXY s i then (1 : ℝ) else 0)) :=
           Finset.sum_le_sum fun i _ => PMF.sum_le_affine μ (fun s => hround_le s i)
       _ = _ := by
-          rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-            Fintype.card_fin, nsmul_eq_mul, ← Finset.mul_sum, hsum_half]
-          ring
+          rw [← hsum_half]
+          sum_ring [Fintype.card_fin]
   -- Bound halfSum indGoodXY ≥ (3 / 16) * F
   have hclaim41 : (F : ℝ) / 4 ≤ halfSum indGood :=
     T.quarter_fanout_le_sum_prob_isGoodSeg D_det n stride μ

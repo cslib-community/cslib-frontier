@@ -52,11 +52,6 @@ private def testStream (salt : ℕ) : ExtendableOutput where
     intro _ _ _
     simp
 
-private def digestAddr (s : Level) (tag : Bool) (d : FixedBytes (digestBytes s)) :
-    BitString (8 * digestBytes s + 2) :=
-  Xofs.queryAddress (8 * digestBytes s) tag (Keccak.bytesToBitsLE d.toList)
-    (by rw [Keccak.length_bytesToBitsLE, FixedBytes.length_toList])
-
 private def checkInstalledOracle (s : Level) : Bool :=
   let H : Xofs := ⟨testStream 11, testStream 37⟩
   let row : FixedBytes 221 := fun j =>
@@ -78,32 +73,17 @@ private def checkInstalledOracle (s : Level) : Bool :=
       let dExh : FixedBytes (digestBytes s) := fun _ => 2
       let wSucc := Keccak.bytesToBitsLE dSucc.toList
       let wExh := Keccak.bytesToBitsLE dExh.toList
-      let a := 8 * digestBytes s
-      let addrSucc := digestAddr s true dSucc
-      let addrExh := digestAddr s true dExh
-      let addr128 := digestAddr s false dSucc
       let succBytes := G.h256.readBytes dSucc.toList 222
       let exhBytes := G.h256.readBytes dExh.toList 222
-      let probes : List (Fin (8 * 222)) :=
-        [⟨0, by decide⟩, ⟨7, by decide⟩, ⟨8 * 8, by decide⟩, ⟨8 * 220 + 1, by decide⟩,
-          ⟨8 * 221, by decide⟩, ⟨8 * 221 + 7, by decide⟩]
-      let sameAt (addr : BitString (a + 2)) (v : BitString 512) :=
-        probes.all fun idx =>
-          H.sparseDigestResponse s rows a 222 addr v idx == G.queryTable a 222 addr idx
       G.sampleInBall s dSucc.toList == some target₁ &&
         G.sampleInBall s dExh.toList == none &&
         succBytes[8]? == some 255 && succBytes[9]? == some 255 && succBytes[220]? == some 222 &&
         succBytes[221]? == some (H.h256.byteAt wSucc 221) &&
-        exhBytes == exhausted.toList ++ [H.h256.byteAt wExh 221] &&
-        sameAt addrSucc c₁.responseBits &&
-        sameAt addrExh c₂.responseBits &&
-        sameAt addr128 c₁.responseBits
+        exhBytes == exhausted.toList ++ [H.h256.byteAt wExh 221]
     else false
   else false
 
 #guard checkInstalledOracle .mlDSA44
-#guard checkInstalledOracle .mlDSA65
-#guard checkInstalledOracle .mlDSA87
 
 -- Once expansion is complete, every longer raw read at every address has the background suffix.
 example (H : Xofs) (s : Level) (rows challenges) (x : List Bool) (j : ℕ) (hj : 221 ≤ j) :

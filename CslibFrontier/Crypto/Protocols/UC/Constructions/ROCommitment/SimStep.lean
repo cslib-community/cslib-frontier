@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Ports
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Internal Single-Step Support Classification for `roCommitSim`
@@ -35,7 +35,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.ROCommitmentInternal
 
 open Cslib.Probability Turing.MultiTapeTM
-open OracleComp (mem_supportWith_bind_iff eq_of_mem_supportWith_pure)
 
 /-- Every sample in the support of `dyadicSample bits κ` is strictly below `2 ^ bits κ`. -/
 theorem lt_two_pow_dyadic {bits : ℕ → ℕ} {κ y : ℕ}
@@ -85,7 +84,7 @@ private theorem stayP {sb ob : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q :
     (hr : (roCommitRealNetPort.reply r).length ≤ 4)
     (hy : y ∈ OracleComp.support (spec := idSpec) (pure (r, s))) :
     SimStepCase sb ob κ C q s y.1 y.2 :=
-  eq_of_mem_supportWith_pure hy ▸ .stay hr rfl
+  OracleComp.eq_of_mem_supportWith_pure hy ▸ .stay hr rfl
 
 private theorem supp_lt {bits : ℕ → ℕ} {κ v : ℕ}
     (h : v ∈ OracleComp.supportWith (fun _ => Set.univ)
@@ -93,21 +92,12 @@ private theorem supp_lt {bits : ℕ → ℕ} {κ v : ℕ}
     v < 2 ^ bits κ :=
   lt_two_pow_dyadic (by rwa [← ProbOracleComp.support_sample])
 
-private theorem supp_qPure {bq : ComIdealNetQ} {r : ROCommitRoutedR} {s' : ROCommitSimState}
-    {y : ROCommitRoutedR × ROCommitSimState}
-    (h : y ∈ OracleComp.support (spec := idSpec) (queryNet bq >>= fun _ => pure (r, s'))) :
-    y = (r, s') := by
-  obtain ⟨_, -, h2⟩ := mem_supportWith_bind_iff.mp h
-  exact eq_of_mem_supportWith_pure h2
-
 private theorem supp_ro {ob : ℕ → ℕ} {κ : ℕ} {rq : ROCommitQuery} {s : ROCommitSimState}
     {z : ℕ × ROCommitSimState} (h : z ∈ OracleComp.support ((simROEval ob κ rq).run s)) :
     ∃ ca', (z.1, ca') ∈ (memoize (fun _ => (dyadicSample ob κ).eval) rq s.cache).support ∧
       z.2 = { s with cache := ca' } := by
   rcases z with ⟨v, s'⟩
-  simp only [simROEval, StateT.run] at h
-  obtain ⟨⟨_, ca'⟩, hm, h1⟩ := mem_supportWith_bind_iff.mp h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_mem_supportWith_pure h1)
+  supp_cases h [simROEval, StateT.run] with ⟨⟨_, ca'⟩, hm, rfl, rfl⟩
   change (v, ca') ∈ OracleComp.support (ProbOracleComp.sample _) at hm
   rw [ProbOracleComp.support_sample, ProbComp.eval_memoize] at hm
   exact ⟨ca', hm, rfl⟩
@@ -121,8 +111,7 @@ private theorem supp_ro_pure {sb ob : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2
     (hy : y ∈ OracleComp.support (spec := idSpec)
       ((simROEval ob κ rq).run s >>= fun z => pure (wrap z.1, z.2))) :
     SimStepCase sb ob κ C q s y.1 y.2 := by
-  obtain ⟨⟨v, _⟩, hs₁, h2⟩ := mem_supportWith_bind_iff.mp hy
-  obtain rfl := eq_of_mem_supportWith_pure h2
+  supp_cases hy with ⟨⟨v, _⟩, hs₁, rfl⟩
   obtain ⟨ca', hm, rfl⟩ := supp_ro hs₁
   exact .roEval rq v ca' s.recState hqL hm (.inl rfl) (hw v) rfl
 
@@ -143,8 +132,7 @@ private theorem step_read_aux {sb ob : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
     exact stayP hrNone hy
   cases hopt : opt with
   | some a =>
-    rw [heqSome h0 a hopt] at hy
-    obtain rfl := eq_of_mem_supportWith_pure hy
+    supp_cases hy [heqSome h0 a hopt]
     exact hSome a hopt
   | none =>
     exact hNone h0 hopt hy
@@ -160,11 +148,9 @@ private theorem step_readCommit (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fi
     (fun h0 h hsc => by simp [roCommitSim, StateT.run, h0, hsc])
     (fun h hsc => .oldCommit h hsc rfl rfl)
     fun h0 hsc h1 => ?_
-  simp only [roCommitSim, StateT.run, h0, ↓reduceIte, hsc] at h1
-  obtain ⟨res, -, h2⟩ := mem_supportWith_bind_iff.mp h1
+  supp_cases h1 [roCommitSim, StateT.run, h0, hsc] with ⟨res, _, h2⟩
   rcases res with _ | (_ | _) <;> try exact stayP (by decide) h2
-  obtain ⟨h, hh, h3⟩ := mem_supportWith_bind_iff.mp h2
-  obtain rfl := eq_of_mem_supportWith_pure h3
+  supp_cases h2 with ⟨h, hh, rfl⟩
   exact .newCommit h hsc (supp_lt hh) rfl rfl
 
 private theorem step_readOpen (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -178,23 +164,14 @@ private theorem step_readOpen (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
     (fun h0 o hso => by simp [roCommitSim, StateT.run, h0, hso])
     (fun o hso => .oldOpen o hso rfl rfl)
     fun h0 hso h1 => ?_
-  simp only [roCommitSim, StateT.run, h0, ↓reduceIte, hso] at h1
-  obtain ⟨res, -, h2⟩ := mem_supportWith_bind_iff.mp h1
+  supp_cases h1 [roCommitSim, StateT.run, h0, hso] with ⟨res, _, h2⟩
   rcases res with _ | (_ | (_ | b)) <;> try exact stayP (by decide) h2
   cases hsc : s.simCommit with
   | some h =>
-    simp only [hsc] at h2
-    obtain ⟨h', hh, h3⟩ := mem_supportWith_bind_iff.mp h2
-    have eh : h' = h := eq_of_mem_supportWith_pure hh
-    subst eh
-    obtain ⟨rv, hrv, h4⟩ := mem_supportWith_bind_iff.mp h3
-    obtain rfl := eq_of_mem_supportWith_pure h4
-    exact .newOpen b rv h' hso (supp_lt hrv) (.inl hsc) rfl rfl
+    supp_cases h2 [hsc] with ⟨rv, hrv, rfl⟩
+    exact .newOpen b rv h hso (supp_lt hrv) (.inl hsc) rfl rfl
   | none =>
-    simp only [hsc] at h2
-    obtain ⟨h, hh, h3⟩ := mem_supportWith_bind_iff.mp h2
-    obtain ⟨rv, hrv, h4⟩ := mem_supportWith_bind_iff.mp h3
-    obtain rfl := eq_of_mem_supportWith_pure h4
+    supp_cases h2 [hsc] with ⟨h, hh, rv, hrv, rfl⟩
     exact .newOpen b rv h hso (supp_lt hrv) (.inr ⟨hsc, supp_lt hh⟩) rfl rfl
 
 private theorem step_delCommit (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (c : ℕ)
@@ -214,30 +191,23 @@ private theorem step_delCommit (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin
   | waiting =>
     rw [hrs] at hy
     by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte] at hy
-      obtain ⟨_, -, h2⟩ := mem_supportWith_bind_iff.mp hy
-      obtain rfl := supp_qPure h2
+    · supp_cases hy [h0] with ⟨_, _, _, _, rfl⟩
       exact .delCommit c rfl hrs _ _ _ (.inl rfl) (.inr ⟨rfl, .inl h0⟩) rfl rfl
     simp only [h0, ↓reduceIte] at hy
     cases hsc : s.simCommit with
     | some h =>
-      rw [hsc] at hy
-      by_cases hch : c = h <;> simp only [hch, ↓reduceIte] at hy
-      · obtain rfl := supp_qPure hy
-        exact .delCommit c rfl hrs s.simCommit (.committed c) s.extracted (.inl rfl)
+      supp_cases hy [hsc] with ⟨hch, _, _, rfl⟩ | ⟨_, rfl⟩
+      · exact .delCommit c rfl hrs s.simCommit (.committed c) s.extracted (.inl rfl)
           (.inr ⟨rfl, .inr (hch ▸ hsc)⟩) rfl (by simp only [hsc, hch])
-      · exact stayP (by decide) hy
+      · dsimp only
+        exact .stay (by decide) rfl
     | none =>
-      rw [hsc] at hy
-      obtain ⟨res, -, h2⟩ := mem_supportWith_bind_iff.mp hy
+      supp_cases hy [hsc] with ⟨res, _, h2⟩
       rcases res with _ | (_ | _) <;> try exact stayP (by decide) h2
-      obtain ⟨h, hh, h3⟩ := mem_supportWith_bind_iff.mp h2
-      by_cases hch : c = h <;> simp only [hch, ↓reduceIte] at h3
-      · obtain rfl := supp_qPure h3
-        exact .delCommit c rfl hrs (some h) (.committed c) s.extracted
+      supp_cases h2 with ⟨h, hh, ⟨hch, _, _, rfl⟩ | ⟨_, rfl⟩⟩
+      · exact .delCommit c rfl hrs (some h) (.committed c) s.extracted
           (.inr ⟨hsc, h, supp_lt hh, rfl⟩) (.inr ⟨rfl, .inr (hch ▸ rfl)⟩) rfl (by simp only [hch])
-      · obtain rfl := eq_of_mem_supportWith_pure h3
-        exact .delCommit c rfl hrs (some h) .waiting s.extracted
+      · exact .delCommit c rfl hrs (some h) .waiting s.extracted
           (.inr ⟨hsc, h, supp_lt hh, rfl⟩) (.inl rfl) rfl rfl
 
 private theorem step_delOpen (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (o : ROCommitQuery)
@@ -257,37 +227,26 @@ private theorem step_delOpen (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2
   | committed hRec =>
     rw [hrs] at hy
     by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte] at hy
-      obtain ⟨⟨v, _⟩, hs₁, h2⟩ := mem_supportWith_bind_iff.mp hy
+    · supp_cases hy [h0] with ⟨⟨v, _⟩, hs₁, h2⟩
       obtain ⟨ca', hm, rfl⟩ := supp_ro hs₁
       have hqL := length_encNat_le_roCommitRealNetPort_deliverOpen o
-      by_cases hc : v = hRec ∧ s.extracted = some o.1
-      · simp only [hc] at h2
-        obtain ⟨_, -, h3⟩ := mem_supportWith_bind_iff.mp h2
-        obtain rfl := supp_qPure h3
-        exact .roEval o v ca' .opened hqL hm (.inr ⟨⟨hRec, hrs⟩, rfl⟩) (.inl rfl)
+      rcases h2 with ⟨hc, _, _, _, _, rfl⟩ | ⟨_, rfl⟩
+      · exact .roEval o v ca' .opened hqL hm (.inr ⟨⟨hRec, hrs⟩, rfl⟩) (.inl rfl)
           (by simp only [hc.2])
-      · simp only [hc, ↓reduceIte] at h2
-        obtain rfl := eq_of_mem_supportWith_pure h2
-        exact .roEval o v ca' s.recState hqL hm (.inl rfl) (.inl rfl) rfl
+      · exact .roEval o v ca' s.recState hqL hm (.inl rfl) (.inl rfl) rfl
     simp only [h0, ↓reduceIte] at hy
     cases hso : s.simOpen with
     | some o' =>
-      rw [hso] at hy
-      by_cases heo : o = o' <;> simp only [heo, ↓reduceIte] at hy
-      · obtain rfl := supp_qPure hy
-        exact .closeRec hRec hrs rfl (by simp only [hso])
-      · exact stayP (by decide) hy
+      supp_cases hy [hso] with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩
+      · exact .closeRec hRec hrs rfl (by simp only [hso])
+      · dsimp only
+        exact .stay (by decide) rfl
     | none =>
-      rw [hso] at hy
-      obtain ⟨res, -, h2⟩ := mem_supportWith_bind_iff.mp hy
+      supp_cases hy [hso] with ⟨res, _, h2⟩
       rcases res with _ | (_ | (_ | b)) <;> try exact stayP (by decide) h2
-      obtain ⟨rv, hrv, h3⟩ := mem_supportWith_bind_iff.mp h2
-      by_cases heo : o = (b, rv) <;> simp only [heo, ↓reduceIte] at h3
-      · obtain rfl := supp_qPure h3
-        exact .delOpenReveal b rv hRec h0 hrs hso (supp_lt hrv) .opened (.inr rfl) rfl rfl
-      · obtain rfl := eq_of_mem_supportWith_pure h3
-        exact .delOpenReveal b rv hRec h0 hrs hso (supp_lt hrv) (.committed hRec) (.inl rfl) rfl rfl
+      supp_cases h2 with ⟨rv, hrv, ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩⟩
+      · exact .delOpenReveal b rv hRec h0 hrs hso (supp_lt hrv) .opened (.inr rfl) rfl rfl
+      · exact .delOpenReveal b rv hRec h0 hrs hso (supp_lt hrv) (.committed hRec) (.inl rfl) rfl rfl
 
 /-- Every supported single-step transition of `roCommitSim` falls into `SimStepCase`. -/
 theorem roCommitSim_step_cases (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))

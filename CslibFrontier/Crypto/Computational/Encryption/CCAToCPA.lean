@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 
@@ -75,14 +77,9 @@ theorem isOraclePPT_cpaToCCAAdversary {ctBound : ℕ → ℕ}
       (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
         cpaToCCAHandler (ctBound p.1.1) p.2) := by
     ppt [cpaToCCAHandler]
-  refine hadversary.interpret_preprocess_open'
+  exact (hadversary.interpret_preprocess_open
     (prepare := fun p : ℕ × List Bool => (p.1, ([] : List Bool)))
-    (resources := fun p _ => ctBound p.1) (by fun_prop) hhandler
-    (hctBound.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))
-    fun _ _ _ hreply => ?_
-  unfold cpaToCCAHandler at hreply
-  obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  exact List.length_take_le _ _
+    (by fun_prop) hhandler).isOraclePPT
 
 private theorem map_runWith_cpaToCCAHandler (E : SymmetricCipher) (ctBound : ℕ → ℕ) (bit : Bool)
     (n : ℕ) (k : List Bool)
@@ -90,19 +87,18 @@ private theorem map_runWith_cpaToCCAHandler (E : SymmetricCipher) (ctBound : ℕ
       ∀ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support, ct.length ≤ ctBound n)
     (request : Unit × List Bool) (queried : List (List Bool)) :
     (ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ccaOracle n k bit q s))
-        (cpaToCCAHandler (ctBound n) request) queried).map (fun x => (x.1, ())) =
-      (ProbComp.eval (symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
-        E.encrypt n k bit request)).map (·, ()) := by
+        (cpaToCCAHandler (ctBound n) request) queried).map Prod.fst =
+      ProbComp.eval (symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
+        E.encrypt n k bit request) := by
   simp only [cpaToCCAHandler, symmetricCPAReplyOn, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ccaOracle, Bool.false_eq_true, ↓reduceIte]
   by_cases hlen : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
     true
   · simp only [hlen, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
       PMF.pure_map, Prod.map_apply]
-    refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
+    refine (PMF.bind_congr_on_support _ _ _ fun ct hct => ?_).trans (PMF.bind_pure _)
     simp only [Bool.and_eq_true, beq_iff_eq] at hlen
-    simp only [Function.comp_apply,
-      List.take_of_length_le (hctBound _ (by cases bit <;> simp [hlen]) ct hct)]
+    simp only [List.take_of_length_le (hctBound _ (by cases bit <;> simp [hlen]) ct hct)]
   · simp only [hlen, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map,
       Prod.map_apply, List.take_nil]
 
@@ -117,19 +113,9 @@ theorem eval_ccaGame_cpaToCCAAdversary (E : SymmetricCipher) (ctBound : ℕ → 
   simp only [ccaGame, cpaGame, symmetricCPAGameOn, ProbOracleComp.run, cpaToCCAAdversary,
     runWith_norm, pmf_norm]
   peel_binds k
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := fun q s =>
-      ProbOracleComp.runWith (fun q' s' => ProbComp.eval (E.ccaOracle n k bit q' s'))
-      (cpaToCCAHandler (ctBound n) q) s)
-    (oracle' := fun q (s : Unit) =>
-      (ProbComp.eval (symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
-        E.encrypt n k bit q)).map (·, s))
-    (represent := fun _ => ())
-    (step := map_runWith_cpaToCCAHandler E ctBound bit n k (hctBound k k_mem))
-    (adversary n []) []
-  rw [ProbOracleComp.runWith_memoryless] at hsim
-  simpa only [pmf_norm, PMF.map, Function.comp_def, PMF.bind_pure] using
-    congrArg (PMF.map Prod.fst) hsim
+  exact (PMF.bind_pure_comp Prod.fst _).trans <|
+    ProbOracleComp.runWith_map_fst_of_reply _ _
+      (map_runWith_cpaToCCAHandler E ctBound bit n k (hctBound k k_mem)) (adversary n []) []
 
 /-- Adaptive chosen-ciphertext security implies adaptive chosen-plaintext security. -/
 theorem INDCCA.indcpa {E : SymmetricCipher} (h : E.INDCCA) : E.INDCPA := by

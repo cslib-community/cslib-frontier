@@ -15,6 +15,8 @@ public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -346,9 +348,7 @@ theorem isStationary_randomWalk_iff (hG : G.toSimpleGraph.Connected) (π : PMF V
           (Nat.cast_ne_zero.2 Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
   set f : V → ℝ := fun x => (π x).toReal
   have hf : ∀ y, ∑ x, (G.edgeCount y x : ℝ) * f x = Fintype.card D * f y := fun y => by
-    have := congrArg ENNReal.toReal (hst y)
-    simpa [f, ENNReal.toReal_sum fun x _ => ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (π.apply_ne_top x), ENNReal.toReal_mul] using this
+    ennreal_to_real using hst y
   obtain ⟨u⟩ := hG.nonempty
   have hconst : ∀ x, π x = π u := fun x =>
     (ENNReal.toReal_eq_toReal_iff' (π.apply_ne_top x) (π.apply_ne_top u)).1
@@ -390,8 +390,6 @@ omit [Fintype V] [DecidableEq V] in
 theorem randomWalk_lazy : G.lazy.randomWalk = G.randomWalk.lazy := by
   classical
   ext x y
-  refine (ENNReal.toReal_eq_toReal_iff' ((G.lazy.randomWalk x).apply_ne_top y)
-    ((G.randomWalk.lazy x).apply_ne_top y)).mp ?_
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
   have hlhs : G.lazy.edgeCount x y = G.edgeCount x y + if y = x then Fintype.card D else 0 := by
     rw [edgeCount_eq_card_filter, edgeCount_eq_card_filter, card_filter, card_filter,
@@ -399,13 +397,9 @@ theorem randomWalk_lazy : G.lazy.randomWalk = G.randomWalk.lazy := by
     simp only [neighbor_lazy_inl, neighbor_lazy_inr]
     congr 1
     by_cases hxy : x = y <;> simp [hxy, eq_comm]
-  have hne1 : (2 : ℝ≥0∞)⁻¹ * G.randomWalk x y ≠ ⊤ :=
-    ENNReal.mul_ne_top (by simp) ((G.randomWalk x).apply_ne_top y)
   have hne2 : (if y = x then (2 : ℝ≥0∞)⁻¹ else 0) ≠ ⊤ := by split_ifs <;> simp
-  rw [G.lazy.randomWalk_apply, MarkovChain.lazy_apply, ENNReal.toReal_div, ENNReal.toReal_natCast,
-    ENNReal.toReal_natCast, Fintype.card_sum, Nat.cast_add, hlhs, Nat.cast_add,
-    ENNReal.toReal_add hne1 hne2, ENNReal.toReal_mul, G.randomWalk_apply, ENNReal.toReal_div,
-    ENNReal.toReal_natCast, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  rw [G.lazy.randomWalk_apply, MarkovChain.lazy_apply, G.randomWalk_apply, Fintype.card_sum, hlhs]
+  ennreal_to_real
   split_ifs with hyx <;> simp <;> field_simp [hd.ne'] <;> ring
 
 omit [DecidableEq V] in
@@ -512,8 +506,8 @@ theorem conductance_randomWalk [Nonempty V] :
     have hterm (u v : V) :
         (PMF.uniformOfFintype V u).toReal * (G.randomWalk u v).toReal =
           (G.edgeCount u v : ℝ) / (Fintype.card V * Fintype.card D) := by
-      rw [PMF.uniformOfFintype_apply, randomWalk_apply, ENNReal.toReal_inv, ENNReal.toReal_div,
-        ENNReal.toReal_natCast, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
+      rw [PMF.uniformOfFintype_apply, randomWalk_apply]
+      ennreal_to_real
       ring
     simp_rw [hterm, ← sum_div]
     congr 1
@@ -523,8 +517,7 @@ theorem conductance_randomWalk [Nonempty V] :
     refine G.le_edgeExpansion_iff.2 fun S hS => ?_
     have hhalf : ∑ x ∈ S, (PMF.uniformOfFintype V x).toReal ≤ 1 / 2 := by
       rw [hmass, div_le_iff₀ hcard]
-      have hSR : (2 : ℝ) * #S ≤ Fintype.card V := by exact_mod_cast hS
-      linarith
+      cast_linarith only [hS]
     have hmul := G.randomWalk.conductance_mul_le (PMF.uniformOfFintype V) hhalf
     rw [hmass, hflow,
       le_div_iff₀ (by positivity : (0 : ℝ) < Fintype.card V * Fintype.card D)] at hmul

@@ -22,7 +22,7 @@ example : SAT ∈ PCP (fun n => Nat.log 2 n + 1) (fun _ => 1) encCNF :=
 example : {word : List Bool | word.headD false = true} ∈
     PCP (fun n => Nat.log 2 n + 1) (fun _ => 1) (encList encBool) := by
   rw [← NP_eq_PCP_log]
-  refine ⟨0, fun p => p.1.headD false, by fun_prop, ?_⟩
+  refine mem_NP.2 ⟨0, fun p => p.1.headD false, by fun_prop, ?_⟩
   intro word
   simp [Polynomial.eval_zero]
 

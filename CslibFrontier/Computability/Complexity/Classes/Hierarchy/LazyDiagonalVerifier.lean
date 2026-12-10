@@ -162,9 +162,7 @@ theorem exists_computableInO_sizeLength_le
         simp [encNat_apply, Nat.size_eq_bits_len]
   have h := ComputableInO.unaryLe.comp ((hsz.comp hz).prod hE)
   refine ⟨_, h.mono_time (T' := C) (8 + 4 * M + K) (fun p => ?_)⟩
-  have hn : p.1.length ≤ (encProd encBits encBits p).length := by
-    simp only [length_encProd, encBits_apply]
-    omega
+  have hn : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
   have hl := hzlen p
   have hc := hC p
   have hq := hQ p
@@ -177,11 +175,9 @@ theorem exists_computableInO_sizeLength_le
   have hcompare : (2 * Nat.size (z p).length + 1 + E p + 1) ^ 2 ≤
       (2 * (encProd encBits encBits p).length + 4 + E p) ^ 2 :=
     Nat.pow_le_pow_left (by omega) 2
-  simp only [Function.comp_apply, length_encProd (enc₁ := encUnary) (enc₂ := encUnary),
-    encUnary_apply, List.length_replicate] at ⊢
   have hscale : (8 + 4 * M + K) * (C p + 1) =
       8 * C p + 4 * (M * C p) + K * C p + (8 + 4 * M + K) := by ring
-  omega
+  enc_len [Function.comp_apply] at hc ⊢
 
 /-- Construct all three lazy-verifier tests from a unary horizon certificate. The common
 time budget covers input access and the comparison square; each test keeps its own space
@@ -207,8 +203,7 @@ theorem exists_computableInO_lazyTests
       (by fun_prop : ComputableInO (fun p : List Bool × List Bool => undelimit p.1)
         (encProd encBits encBits) encBits _ _)).mono_time (T' := C) 3 fun p => by
     have hu := length_undelimit_le p.1
-    have hn : p.1.length ≤ (encProd encBits encBits p).length := by
-      simpa only [encBits_apply] using length_le_encProd_left encBits encBits p
+    have hn : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
     have := hC p; omega
   obtain ⟨S₁, hc₁⟩ := exists_computableInO_sizeLength_le
     (ComputableInO.mono_le (f := fun p : List Bool × List Bool => p.1 ++ [false]) (by fun_prop)

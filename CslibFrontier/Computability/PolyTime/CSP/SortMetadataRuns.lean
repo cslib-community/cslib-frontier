@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Computability.PolyTime.CSP.MetadataRuns
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.SortedCount
 import Mathlib.Data.List.Pairwise
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Sorting once and closing every metadata group
@@ -255,18 +255,16 @@ finite-language or runtime-growth premise is input. -/
 theorem computableInPolyTime_sortAndCloseMetadataRuns (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => sortAndCloseMetadataRuns g w p.1 p.2)
       (encStateMetadata encRel) (encState encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hk := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  have hstored := hi.prod (computableInPolyTime_compute.comp hk)
-  have hI := ComputableInPolyTime.fst (encState encRel) encResult
+  have _ := computableInPolyTime_compute
   have hR := ComputableInPolyTime.snd (encState encRel) encResult
   have hscheduled := (computableInPolyTime_transposeSchedule g w encRel).comp
-    (hI.prod (encResult_requests_polyTime hR))
-  have hclose := (computableInPolyTime_closeMetadataRuns encRel).comp
-    (hscheduled.prod (encResult_sortedKeys_polyTime hR))
-  have hbad : ComputableInPolyTime
-      (fun p : State Rel × List ℕ => decide (p.2.length≠p.1.ports.length))
-      (encStateMetadata encRel) encBool := by fun_prop
-  exact (ComputableInPolyTime.ite_decide hbad hi (hclose.comp hstored)).of_enc_eq fun _ => rfl
+    ((ComputableInPolyTime.fst (encState encRel) encResult).prod (encResult_requests_polyTime hR))
+  have hclose := ((computableInPolyTime_closeMetadataRuns encRel).comp
+    (hscheduled.prod (encResult_sortedKeys_polyTime hR))).comp
+    (by polytime [encStateMetadata] : ComputableInPolyTime
+      (fun p : State Rel × List ℕ => (p.1, compute p.2)) (encStateMetadata encRel) _)
+  unfold sortAndCloseMetadataRuns
+  exact ComputableInPolyTime.ite_decide (by polytime [encStateMetadata])
+    (by polytime [encStateMetadata]) hclose
 
 end Cslib.Complexity.CSP.CrossInsertion

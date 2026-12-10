@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Reversible wire-routing and single-bit oracle query lemmas
@@ -564,11 +563,11 @@ section PolyTime
 
 open _root_.Turing.MultiTapeTM
 
+@[local fun_prop]
 private theorem computableInPolyTime_outQubit {γ : Type} {enc : γ ↪ List Bool} {z i : γ → ℕ}
     (hz : ComputableInPolyTime z enc encUnary) (hi : ComputableInPolyTime i enc encNat) :
     ComputableInPolyTime (fun c => Reversible.outQubit (z c) (i c)) enc encUnary := by
-  unfold Reversible.outQubit
-  fun_prop
+  polytime [Reversible.outQubit]
 
 theorem computableInPolyTime_notGate {γ : Type} {enc : γ ↪ List Bool} {tgt : γ → ℕ}
     (htgt : ComputableInPolyTime tgt enc encUnary) :
@@ -584,16 +583,14 @@ theorem computableInPolyTime_cnotGate {γ : Type} {enc : γ ↪ List Bool} {tgt 
 theorem computableInPolyTime_swapStoreCodes {γ : Type} {enc : γ ↪ List Bool} {a b : γ → ℕ}
     (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary) :
     ComputableInPolyTime (fun c => ([(false, a c, [b c]), (false, b c, [a c])] : List GateCode))
-      enc (encList encGateCode) :=
-  (computableInPolyTime_cnotGate ha hb).cons'
-    ((computableInPolyTime_cnotGate hb ha).cons' (.const []))
+      enc (encList encGateCode) := by
+  polytime
 
 @[fun_prop] theorem computableInPolyTime_moveInputCodes {γ : Type} {enc : γ ↪ List Bool}
     {xB ℓ : γ → ℕ} (hxB : ComputableInPolyTime xB enc encUnary)
     (hℓ : ComputableInPolyTime ℓ enc encUnary) :
     ComputableInPolyTime (fun c => moveInputCodes (xB c) (ℓ c)) enc (encList encGateCode) := by
-  unfold moveInputCodes
-  fun_prop
+  polytime [moveInputCodes]
 
 theorem computableInPolyTime_map_shift {γ : Type} {enc : γ ↪ List Bool}
     {o : γ → ℕ} {gs : γ → List GateCode}
@@ -603,7 +600,7 @@ theorem computableInPolyTime_map_shift {γ : Type} {enc : γ ↪ List Bool}
       enc (encList encGateCode) := by
   have hshift (o : ℕ) : GateCode.shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
   simp only [hshift]
-  fun_prop
+  polytime
 
 theorem computableInPolyTime_copyQueryCodes {γ : Type} {enc : γ ↪ List Bool}
     {xB z Q : γ → ℕ} {outputs : γ → List ℕ}
@@ -612,29 +609,8 @@ theorem computableInPolyTime_copyQueryCodes {γ : Type} {enc : γ ↪ List Bool}
     (hQ : ComputableInPolyTime Q enc encUnary)
     (hout : ComputableInPolyTime outputs enc (encList encNat)) :
     ComputableInPolyTime (fun c => copyQueryCodes (xB c) (z c) (Q c) (outputs c))
-      enc (encList encGateCode) :=
-  let hp1 := ComputableInPolyTime.fst enc encUnary
-  let hp2 := ComputableInPolyTime.snd enc encUnary
-  let hget := ComputableInPolyTime.listGetDWithInput (hout.comp hp1) hp2 0
-  let hctrl := ComputableInPolyTime.unary_add' (hxB.comp hp1)
-    (computableInPolyTime_outQubit (hz.comp hp1) hget)
-  ComputableInPolyTime.mapWithInput (f := fun c j =>
-      (false, j, [xB c + Reversible.outQubit (z c) ((outputs c).getD j 0)]))
-    (ComputableInPolyTime.range.comp hQ)
-    (computableInPolyTime_cnotGate hp2 hctrl)
-
-private theorem computableInPolyTime_copyOutCode {γ : Type} {enc : γ ↪ List Bool}
-    {xB z : γ → ℕ} {outputs : γ → List ℕ}
-    (hxB : ComputableInPolyTime xB enc encUnary)
-    (hz : ComputableInPolyTime z enc encUnary)
-    (hout : ComputableInPolyTime outputs enc (encList encNat)) :
-    ComputableInPolyTime
-      (fun c => ([(false, 0, [xB c + Reversible.outQubit (z c) ((outputs c).getD 0 0)])] :
-        List GateCode))
-      enc (encList encGateCode) :=
-  let hget := ComputableInPolyTime.listGetDWithInput hout (.const 0) 0
-  let hctrl := ComputableInPolyTime.unary_add' hxB (computableInPolyTime_outQubit hz hget)
-  (computableInPolyTime_cnotGate (.const 0) hctrl).cons' (.const [])
+      enc (encList encGateCode) := by
+  polytime [copyQueryCodes]
 
 theorem computableInPolyTime_compileBoolBitCodes {γ : Type} {enc : γ ↪ List Bool}
     {inW xB : γ → ℕ} {code : γ → List (Circuits.Boolean.Op × List ℕ) × List ℕ}
@@ -642,13 +618,11 @@ theorem computableInPolyTime_compileBoolBitCodes {γ : Type} {enc : γ ↪ List 
     (hxB : ComputableInPolyTime xB enc encUnary)
     (hcode : ComputableInPolyTime code enc Circuits.Boolean.encCode) :
     ComputableInPolyTime (fun c => compileBoolBitCodes (inW c) (xB c) (code c))
-      enc (encList encGateCode) :=
-  let hz := ComputableInPolyTime.unary_add' hinW
-    ((ComputableInPolyTime.length_list Circuits.Boolean.encGate).comp hcode.fst')
-  let hcodes := Reversible.computableInPolyTime_codes hinW hz hcode.fst'
-  ComputableInPolyTime.listAppend'
-    (computableInPolyTime_map_shift hxB hcodes)
-    (computableInPolyTime_copyOutCode hxB hz hcode.snd')
+      enc (encList encGateCode) := by
+  have hz : ComputableInPolyTime (fun c => inW c + (code c).1.length) enc encUnary := by polytime
+  have := computableInPolyTime_map_shift hxB
+    (Reversible.computableInPolyTime_codes hinW hz hcode.fst')
+  polytime [compileBoolBitCodes]
 
 theorem computableInPolyTime_toOracleGates {γ : Type} {enc : γ ↪ List Bool}
     {gs : γ → List GateCode} (hgs : ComputableInPolyTime gs enc (encList encGateCode)) :

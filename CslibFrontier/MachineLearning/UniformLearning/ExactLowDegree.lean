@@ -45,10 +45,8 @@ by `DecisionTree.comp_eval_mem_lowDegree` and `BitString.lowDegree_mono`. To rea
 sample, `exactLowDegreeHypothesis_eq` turns estimates within `2 ^ (-k)` into the function itself.
 The union bound over the estimates, `uniform_exists_abs_empiricalCoeff_sub_ge_le`, is in
 `CslibFrontier.MachineLearning.UniformLearning.LowDegree` and shared with the low-degree learner.
-Checked clients bound the union bound for sixteen examples of a parity, recover the one-bit
-dictator from two examples, and learn the functions of degree two on five bits, and so the
-decision trees of depth two, with confidence `9 / 10`, in
-[`CslibFrontierTests/BooleanAnalysisExactLearning.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisExactLearning.lean).
+Checked clients recover the one-bit dictator from balanced and unbalanced samples in
+[`CslibFrontierTests/BooleanAnalysis.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean).
 
 ## Main definitions
 

@@ -202,9 +202,6 @@ private theorem dens_medianOfMeans_joinSize_error_le [Fintype ι] [DecidableEq �
           ∑ a ∈ v.toFinset, (v.count a : ℝ) * sgn (h θ a)) ω - joinSize u v|} : ℝ) ≤
       (8 / 9) ^ r := by
   classical
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · rw [pow_zero]
-    exact_mod_cast dens_le_one
   have hι := hh.nonempty
   have hε : ∀ y, ((sgn y : ℝ)) ^ 2 = 1 := fun y => by exact_mod_cast hsq y
   have hε₀ : 𝔼 y, (sgn y : ℝ) = 0 := by
@@ -233,30 +230,13 @@ private theorem dens_medianOfMeans_joinSize_error_le [Fintype ι] [DecidableEq �
   have hvar : 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 ≤ 2 * B := by
     rw [hmean, hJ]
     exact hh.expect_sq_sum_mul_sign_mul_sum_mul_sign_sub_le hε hε₀ T _ _
+  have : NeZero k := ⟨by rintro rfl; norm_num at hk⟩
+  have hB0 : 0 ≤ B := by positivity
+  have hvar3 : 3 * 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 ≤ k * (η * √B) ^ 2 := by
+    rw [mul_pow, Real.sq_sqrt hB0]
+    nlinarith
   rw [hg, hB, ← hmean]
-  have hk0 : NeZero k := ⟨by rintro rfl; norm_num at hk⟩
-  rcases (show 0 ≤ B by positivity).eq_or_lt with hB0 | hBpos
-  · -- If one relation is empty, every estimate is exact.
-    set μ := 𝔼 θ, g θ
-    have hconst (θ : ι) : g θ = μ := by
-      have h0 : 𝔼 θ, (g θ - μ) ^ 2 = 0 :=
-        le_antisymm (by rw [← hB0, mul_zero] at hvar; exact hvar)
-          (Finset.expect_nonneg fun _ _ => sq_nonneg _)
-      exact sub_eq_zero.1 <| (pow_eq_zero_iff two_ne_zero).1 <|
-        (Finset.expect_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)).1 h0 θ (mem_univ θ)
-    have hempty : ({ω : Fin (2 * r) → Fin k → ι |
-        η * √B < |medianOfMeans g ω - μ|} : Finset _) = ∅ := by
-      have : Nonempty (Fin (2 * r)) := ⟨⟨0, by omega⟩⟩
-      refine filter_false_of_mem fun ω _ => ?_
-      simp only [medianOfMeans, hconst, Fintype.expect_const, median_const, sub_self, abs_zero,
-        not_lt]
-      positivity
-    rw [hempty, dens_empty, NNRat.cast_zero]
-    positivity
-  · have hvar3 : 3 * 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 ≤ k * (η * √B) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt hBpos.le]
-      nlinarith
-    exact dens_abs_medianOfMeans_sub_gt_le g (mul_pos hη (Real.sqrt_pos.2 hBpos)) hvar3
+  exact dens_abs_medianOfMeans_sub_gt_le (r := r) g (by positivity) hvar3
 
 /-- **The join sketch estimates join sizes** [AlonGibbonsMatiasSzegedy1999, Lemma 4.4 and
 Theorem 4.5]: with a four-wise independent family of signs of mean zero and `6 ≤ k η²`, the join

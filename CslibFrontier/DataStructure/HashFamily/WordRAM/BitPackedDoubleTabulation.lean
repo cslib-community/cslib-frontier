@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Branch
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.Primitive
-public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
@@ -26,6 +25,7 @@ import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -331,23 +331,20 @@ private theorem surjective_bitPackedProjHom {N k w : ℕ} (hw : 0 < w) :
   refine ⟨fun q r =>
     if hm : q.val * w + r.val < N * k then
       let hk : 0 < k := Nat.pos_of_ne_zero fun hk0 => by simp [hk0] at hm
-      target ⟨(q.val * w + r.val) / k, Nat.div_lt_of_lt_mul (Nat.mul_comm k N ▸ hm)⟩
+      target ⟨(q.val * w + r.val) / k, by stride_omega⟩
         ⟨(q.val * w + r.val) % k, Nat.mod_lt _ hk⟩
     else false, funext fun i => funext fun j => ?_⟩
   dsimp only [bitPackedProjHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
   have hm_eq : (i.val * k + j.val) / w * w + (i.val * k + j.val) % w = i.val * k + j.val := by
     rw [Nat.mul_comm _ w]; exact Nat.div_add_mod _ w
   have hm_lt : (i.val * k + j.val) / w * w + (i.val * k + j.val) % w < N * k := by
-    rw [hm_eq]; simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt i.isLt j.isLt
+    stride_omega [i.isLt, j.isLt]
   rw [dite_eq_left hm_lt]
-  have hk_pos : 0 < k := Nat.zero_lt_of_lt j.isLt
+  obtain ⟨hdiv, hmod⟩ : (i.val * k + j.val) / k = i.val ∧ (i.val * k + j.val) % k = j.val := by
+    stride_omega [j.isLt, Nat.mul_comm k ((i.val * k + j.val) / k)]
   congr 1
-  · exact Fin.ext (show ((i.val * k + j.val) / w * w + (i.val * k + j.val) % w) / k = i.val by
-      rw [hm_eq, Nat.add_comm, Nat.mul_comm i.val k, Nat.add_mul_div_left _ _ hk_pos,
-        Nat.div_eq_of_lt j.isLt, zero_add])
-  · exact Fin.ext (show ((i.val * k + j.val) / w * w + (i.val * k + j.val) % w) % k = j.val by
-      rw [hm_eq, Nat.add_comm, Nat.mul_comm i.val k, Nat.add_mul_mod_self_left,
-        Nat.mod_eq_of_lt j.isLt])
+  · exact Fin.ext (by dsimp only; rwa [hm_eq])
+  · exact Fin.ext (by dsimp only; rwa [hm_eq])
 
 /-- Map from a raw `w`-bit word slice `Fin (packedWords N k w) → Fin (2 ^ w)` to
 `Fin N → Fin (2 ^ k)` matching `extractPackedSlice`. -/
@@ -753,11 +750,32 @@ structure HashParamsRec where
   dTab : ℕ
 
 /-- Sixteen register words in field order, from the word width to the outer dimension. -/
-word_enc_structure encHashParamsRec : HashParamsRec where
-  w : wordWords, shiftR : wordWords, halfM : wordWords, twoHalfM : wordWords,
-  maskM : wordWords, maskHalf : wordWords, maskRem : wordWords, maskTop : wordWords,
-  bChar : wordWords, maskB : wordWords, powB : wordWords, mOut : wordWords,
-  offBot : wordWords, cPlusOne : wordWords, cTab : wordWords, dTab : wordWords
+@[expose] def encHashParamsRec : HashParamsRec ↪ (Fin 16 → ℕ) where
+  toFun r i := match i.val with
+    | 0 => r.w | 1 => r.shiftR | 2 => r.halfM | 3 => r.twoHalfM
+    | 4 => r.maskM | 5 => r.maskHalf | 6 => r.maskRem | 7 => r.maskTop
+    | 8 => r.bChar | 9 => r.maskB | 10 => r.powB | 11 => r.mOut
+    | 12 => r.offBot | 13 => r.cPlusOne | 14 => r.cTab | _ => r.dTab
+  inj' a b h := by
+    cases a
+    cases b
+    congr 1
+    · exact congrFun h 0
+    · exact congrFun h 1
+    · exact congrFun h 2
+    · exact congrFun h 3
+    · exact congrFun h 4
+    · exact congrFun h 5
+    · exact congrFun h 6
+    · exact congrFun h 7
+    · exact congrFun h 8
+    · exact congrFun h 9
+    · exact congrFun h 10
+    · exact congrFun h 11
+    · exact congrFun h 12
+    · exact congrFun h 13
+    · exact congrFun h 14
+    · exact congrFun h 15
 
 instance : WordEncoding HashParamsRec := ⟨16, encHashParamsRec⟩
 

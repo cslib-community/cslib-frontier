@@ -12,33 +12,44 @@ public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.Extractor.LeftoverHash
 public import CslibFrontier.Probability.MinEntropy
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
-# DKSS Lagrange Curve Mergers and Weak-Source Extractors
+# Concrete-Parameter Curve-Tube Incidence and High-Min-Entropy Curve-Merger Steps
 
-Building on the multivariate Hasse calculus, Multiplicity Schwartz–Zippel lemma, and Lagrange curve
-merger in `CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod`, this module
-formalizes the DKSS somewhere-source curve merger, two-universal hash composition, and weak-source
-seed-majority simulation:
+This module does **not** prove the full cited universal parameter-instantiation curve-merger
+theorem of [DvirKoppartySarafSudan2013] or a general somewhere-`k`-source merger. Instead,
+building on the multivariate Hasse calculus, multiplicity Schwartz–Zippel lemma, and Lagrange
+curve merger in `CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod`, it provides
+concrete-parameter steps for caller-supplied `CurveTubeParams`:
 
-1. **DKSS Lagrange curve-tube incidence and somewhere-source curve merger**: we prove the
+1. **Curve-tube incidence and high-min-entropy / somewhere-random curve-merger step**: we prove a
    heavy-tube incidence bound for degree-`(Λ - 1)` Lagrange curves (`curveTubeIncidenceBound_of_le`)
-   and deduce the somewhere-`k`-source curve merger (`isSource_curveMerger`) into
+   and deduce a concrete-parameter curve-merger bound (`isSource_curveMerger`) into
    `Cslib.Probability.PMF.IsSource` with exact min-entropy `log₂ K_out` (via
-   `Cslib.Probability.PMF.isSource_of_heavy_le_exact`, with zero `log₂(1 - ε)` loss), following
-   [DvirKoppartySarafSudan2013].
-2. **Two-universal hashing and weak-source seed-majority simulation**: composing `curveMergerDist`
+   `Cslib.Probability.PMF.isSource_of_heavy_le_exact`, with zero `log₂(1 - ε)` loss). Because the
+   parameter hypotheses `1 ≤ P.dropOrder ≤ P.mult` and
+   `K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n` force `P.mult ≤ P.polyDeg`
+   whenever `1 ≤ n` and `1 ≤ K_out`, the first term of `curveMergerError P k` is at least
+   `|F| ^ (n - 1) * 2 ^ (-k)` and hence `1 ≤ curveMergerError P k` whenever
+   `k ≤ (n - 1) * log₂ |F|`. The bound is therefore nontrivial only in the high-min-entropy /
+   somewhere-random regime `k > (n - 1) * log₂ |F|`. Proving the universal DKSS parameter
+   instantiation (`∀ Λ δ ε, ∃ ...`) and verifying primary-source locators remain open in #12425.
+2. **Two-universal hashing and seed-majority simulation steps**: composing `curveMergerDist`
    (with the curve seed `t : F` marginalized out) with two-universal hashing
-   (`dist_curveMergerTwoUniversal_le`, [HILL1999], [Vadhan2012]) bounds `(s, output)` statistical
-   distance to uniform on `Seed × Output`; for any bounded-error predicate `V : Output → Bool`,
-   voting over all seed pairs `(t, s)` in `seedMajority` yields a weak-source failure-probability
-   bound over `x ~ μ` (`toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`) and a
-   per-`(V, ans)` support witness (`exists_seedMajority_eq_of_curveMergerExtractor`).
+   (`dist_curveMergerTwoUniversal_le`) bounds `(s, output)` statistical distance to uniform on
+   `Seed × Output` in terms of `curveMergerError P k`; for any bounded-error predicate
+   `V : Output → Bool`, voting over all seed pairs `(t, s)` in `seedMajority` yields a
+   failure-probability bound over `x ~ μ`
+   (`toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`) and a per-`(V, ans)` support
+   witness (`exists_seedMajority_eq_of_curveMergerExtractor`).
 
 ## Main definitions
 
@@ -47,8 +58,8 @@ seed-majority simulation:
   incidence predicate for degree-`(Λ - 1)` Lagrange curves `Kakeya.lagrangeCurveMerger`.
 * `Cslib.Combinatorics.FiniteField.curveMergerDist`,
   `Cslib.Combinatorics.FiniteField.curveMergerError`,
-  `Cslib.Combinatorics.FiniteField.seedMajority`: DKSS somewhere-source curve merger distribution,
-  error bound, and strict-majority vote over `F × Seed`.
+  `Cslib.Combinatorics.FiniteField.seedMajority`: Lagrange curve merger distribution,
+  concrete-parameter error bound, and strict-majority vote over `F × Seed`.
 
 ## Main results
 
@@ -57,9 +68,9 @@ seed-majority simulation:
   `Cslib.Combinatorics.FiniteField.dist_curveMergerTwoUniversal_le`,
   `Cslib.Combinatorics.FiniteField.toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`,
   `Cslib.Combinatorics.FiniteField.exists_seedMajority_eq_of_curveMergerExtractor`:
-  DKSS curve-tube incidence discharge, exact-min-entropy somewhere-source merger bound,
-  two-universal hash composition, weak-source seed-majority failure bound, and support averaging
-  witness.
+  concrete-parameter curve-tube incidence discharge, high-min-entropy (`k > (n - 1) * log₂ |F|`)
+  curve-merger step, two-universal hash composition step, seed-majority failure bound, and
+  support averaging witness.
 
 ## References
 
@@ -77,7 +88,7 @@ namespace Cslib.Combinatorics.FiniteField
 open Finset MvPolynomial Cslib.Combinatorics.Kakeya Cslib.Probability Cslib.Probability.PMF
 open scoped BigOperators NNReal
 
-/-! ### Part 1: DKSS Lagrange Curve-Tube Incidence & Somewhere-Source Curve Merger -/
+/-! ### Part 1: Concrete-Parameter Curve-Tube Incidence & High-Min-Entropy Curve-Merger Step -/
 
 /-- Parameter record for DKSS degree-`(Λ - 1)` Lagrange curve incidence in `F ^ n`. -/
 structure CurveTubeParams (F : Type*) (n Λ : ℕ) where
@@ -102,8 +113,9 @@ structure CurveTubeParams (F : Type*) (n Λ : ℕ) where
         #{t : F | lagrangeCurveMerger P.nodes x t ∈ B} * (P.mult - P.dropOrder + 1) ≤
           P.polyDeg * (Λ - 1)
 
-/-- **Unconditional Discharge of Curve-Tube Incidence** [DvirKoppartySarafSudan2013]: holds
-whenever `1 ≤ P.dropOrder ≤ P.mult`. -/
+/-- Concrete-parameter curve-tube incidence discharge step (for caller-supplied `P`, not the
+universal parameter-instantiation theorem of [DvirKoppartySarafSudan2013], tracked in #12425):
+holds whenever `1 ≤ P.dropOrder ≤ P.mult`. -/
 theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {n Λ : ℕ} (P : CurveTubeParams F n Λ)
     (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult) :
@@ -167,7 +179,7 @@ theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [Decidab
             (P.mult - P.dropOrder + 1) := by rw [sum_const, smul_eq_mul]
       _ ≤ ∑ t ∈ univ.filter (fun t : F => lagrangeCurveMerger P.nodes x t ∈ B),
             g.rootMultiplicity t := sum_le_sum hrm_ge
-      _ ≤ g.natDegree := sum_rootMultiplicity_le_natDegree g _
+      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g _
       _ ≤ P.polyDeg * (Λ - 1) := hg_deg
 
 /-- Output distribution of the DKSS Lagrange curve merger on a joint block source `μ` (sampling
@@ -177,8 +189,11 @@ theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [Decidab
     (nodes : Fin Λ ↪ F) (μ : PMF (Fin Λ → (Fin n → F))) : PMF (Fin n → F) :=
   μ.bind fun x => (PMF.uniformOfFintype F).map fun t => lagrangeCurveMerger nodes x t
 
-/-- Error bound of the DKSS Lagrange curve merger at block min-entropy `k` (for parameters
-satisfying `1 ≤ P.dropOrder ≤ P.mult`). -/
+/-- Concrete-parameter error bound of the Lagrange curve merger at block min-entropy `k` (for
+parameters satisfying `1 ≤ P.dropOrder ≤ P.mult`). Whenever `1 ≤ n`, `1 ≤ K_out`, and
+`K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n`, the first term is at
+least `|F| ^ (n - 1) * 2 ^ (-k)`, so `1 ≤ curveMergerError P k` for all
+`k ≤ (n - 1) * log₂ |F|`. -/
 @[expose] noncomputable def curveMergerError {F : Type*} [Field F] [Fintype F] {n Λ : ℕ}
     (P : CurveTubeParams F n Λ) (k : ℝ) : ℝ≥0 :=
   ⟨((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) /
@@ -195,21 +210,13 @@ private theorem curveMergerDist_sum_finset {F : Type*} [Field F] [Fintype F] [De
       ∑ x : Fin Λ → Fin n → F, (μ x).toReal *
         ((#{t : F | lagrangeCurveMerger nodes x t = y} : ℝ) / Fintype.card F) := fun y => by
     dsimp only [curveMergerDist]
-    rw [PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun x _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
+    rw [bind_apply_toReal]
     refine sum_congr rfl fun x _ => ?_
-    rw [ENNReal.toReal_mul]
     congr 1
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun t _ => by
-      split_ifs <;> simp only [PMF.apply_ne_top, ENNReal.zero_ne_top, ne_eq, not_false_eq_true])]
-    calc _ = ∑ t : F, if lagrangeCurveMerger nodes x t = y then (Fintype.card F : ℝ)⁻¹ else 0 := by
-          refine sum_congr rfl fun t _ => ?_
-          by_cases ht : lagrangeCurveMerger nodes x t = y
-          · rw [ite_eq_left ht.symm, ite_eq_left ht, PMF.uniformOfFintype_apply,
-              ENNReal.toReal_inv, ENNReal.toReal_natCast]
-          · rw [ite_eq_right (Ne.symm ht), ite_eq_right ht, ENNReal.toReal_zero]
-      _ = (#{t : F | lagrangeCurveMerger nodes x t = y} : ℝ) / Fintype.card F := by
-          rw [← sum_filter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    rw [PMF.map_apply, tsum_fintype]
+    simp only [← Finset.sum_filter, PMF.uniformOfFintype_apply]
+    ennreal_to_real
+    simp only [sum_const, nsmul_eq_mul, div_eq_mul_inv, eq_comm]
   rw [sum_congr rfl fun y _ => hout_y y, Finset.sum_comm]
   refine sum_congr rfl fun x _ => ?_
   rw [← mul_sum, ← sum_div]
@@ -228,14 +235,9 @@ private theorem sum_filter_map_toReal {α β : Type*} [Fintype α] [DecidableEq 
   classical
   have hmap : ∀ z : β, ((μ.map f) z).toReal =
       ∑ x ∈ univ.filter (fun x => f x = z), (μ x).toReal := fun z => by
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun x _ => by
-      split_ifs <;> simp only [PMF.apply_ne_top, ENNReal.zero_ne_top, ne_eq, not_false_eq_true])]
-    calc _ = ∑ x : α, if f x = z then (μ x).toReal else 0 := by
-          refine sum_congr rfl fun x _ => ?_
-          by_cases hx : f x = z
-          · rw [ite_eq_left hx.symm, ite_eq_left hx]
-          · rw [ite_eq_right (Ne.symm hx), ite_eq_right hx, ENNReal.toReal_zero]
-      _ = ∑ x ∈ univ.filter (fun x => f x = z), (μ x).toReal := (sum_filter _ _).symm
+    rw [PMF.map_apply, tsum_fintype]
+    simp only [eq_comm (a := z), ← Finset.sum_filter]
+    ennreal_to_real
   rw [sum_congr rfl fun z _ => hmap z, ← Finset.sum_biUnion (fun z₁ _ z₂ _ hne =>
     Finset.disjoint_left.mpr fun x h1 h2 =>
       hne ((mem_filter.mp h1).2.symm.trans (mem_filter.mp h2).2))]
@@ -244,10 +246,13 @@ private theorem sum_filter_map_toReal {α β : Type*} [Fintype α] [DecidableEq 
     simp only [mem_biUnion, mem_filter, mem_univ, true_and]
     exact ⟨fun h => ⟨f x, h, rfl⟩, fun ⟨_, ha, h⟩ => h ▸ ha⟩) fun _ _ => rfl
 
-/-- **DKSS Somewhere-Source Curve Merger** [DvirKoppartySarafSudan2013]: if
-`1 ≤ P.dropOrder ≤ P.mult` and the `i₀`-th marginal of `μ` has min-entropy `≥ k`
-(i.e. `μ` is a somewhere-`k`-source at coordinate `i₀`), then `curveMergerDist P.nodes μ` is a
-`(Real.logb 2 K_out, curveMergerError P k)`-source (exact min-entropy via mass redistribution). -/
+/-- Concrete-parameter curve-merger step (not the full cited universal parameter-instantiation
+merger of [DvirKoppartySarafSudan2013] or a general somewhere-`k`-source merger; tracked in
+#12425): if `1 ≤ P.dropOrder ≤ P.mult` and the `i₀`-th marginal of `μ` has min-entropy `≥ k`,
+then `curveMergerDist P.nodes μ` is a `(Real.logb 2 K_out, curveMergerError P k)`-source (exact
+min-entropy via mass redistribution). Because `1 ≤ curveMergerError P k` whenever `1 ≤ n` and
+`k ≤ (n - 1) * log₂ |F|`, this bound is nontrivial only in the high-min-entropy /
+somewhere-random regime `k > (n - 1) * log₂ |F|`. -/
 theorem isSource_curveMerger
     {F : Type*} [Field F] [Fintype F] {n Λ : ℕ}
     (P : CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult)
@@ -333,12 +338,15 @@ theorem isSource_curveMerger
               (by positivity)
       _ = B_err := by rw [sum_toReal μ, one_mul]
 
-/-! ### Part 2: Two-Universal Hash Composition and Weak-Source Seed-Majority Simulation -/
+/-! ### Part 2: Two-Universal Hash Composition and Seed-Majority Simulation Steps -/
 
-/-- **Curve-Merger + Two-Universal Hashing Composition**: composing `curveMergerDist P.nodes μ`
-(with the curve seed `t : F` marginalized out) with a two-universal hash family (`IsTwoUniversal`,
-[HILL1999], [Vadhan2012]) produces `(s, hash s y)` (revealing only the hash seed `s : Seed`) within
-statistical distance `curveMergerError P k + δ / 2` of uniform on `Seed × Output`. -/
+/-- Concrete-parameter curve-merger and two-universal hashing composition step (not a general
+weak-source extractor; tracked in #12425): composing `curveMergerDist P.nodes μ` (with the curve
+seed `t : F` marginalized out) with a two-universal hash family (`IsTwoUniversal`) produces
+`(s, hash s y)` (revealing only the hash seed `s : Seed`) within statistical distance
+`curveMergerError P k + δ / 2` of uniform on `Seed × Output`. Nontrivial only when
+`k > (n - 1) * log₂ |F|` (for `1 ≤ n`, `k ≤ (n - 1) * log₂ |F|` gives
+`1 ≤ curveMergerError P k`). -/
 theorem dist_curveMergerTwoUniversal_le
     {F Seed Output : Type*} [Field F] [Fintype F]
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] {n Λ : ℕ}
@@ -385,29 +393,16 @@ private theorem curveMergerExtractor_expect_bool
         ((#{p : F × Seed | ext (lagrangeCurveMerger nodes x p.1) p.2 = y} : ℝ) /
           Fintype.card (F × Seed)) := fun y => by
     dsimp only [D, curveMergerDist]
-    rw [PMF.bind_bind, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun x _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
+    rw [PMF.bind_bind, bind_apply_toReal]
     refine sum_congr rfl fun x _ => ?_
-    rw [ENNReal.toReal_mul]
     congr 1
-    rw [PMF.bind_map, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun t _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
-    simp only [Function.comp_apply]
-    calc _ = ∑ t : F, ∑ s : Seed, if ext (lagrangeCurveMerger nodes x t) s = y then
-            (Fintype.card (F × Seed) : ℝ)⁻¹ else 0 := by
-          refine sum_congr rfl fun t _ => ?_
-          rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-            ENNReal.toReal_natCast, PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun s _ => by
-              split_ifs <;> simp only [PMF.apply_ne_top, ENNReal.zero_ne_top, ne_eq,
-                not_false_eq_true]), mul_sum]
-          refine sum_congr rfl fun s _ => ?_
-          by_cases hs : ext (lagrangeCurveMerger nodes x t) s = y
-          · rw [ite_eq_left hs.symm, ite_eq_left hs, PMF.uniformOfFintype_apply,
-              ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_prod, Nat.cast_mul, mul_inv]
-          · rw [ite_eq_right (Ne.symm hs), ite_eq_right hs, ENNReal.toReal_zero, mul_zero]
-      _ = (#{p : F × Seed | ext (lagrangeCurveMerger nodes x p.1) p.2 = y} : ℝ) /
-            Fintype.card (F × Seed) := by
-          rw [← Fintype.sum_prod_type', ← sum_filter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    rw [PMF.bind_map, PMF.bind_apply, tsum_fintype]
+    simp only [Function.comp_apply, PMF.uniformOfFintype_apply, PMF.map_apply, tsum_fintype,
+      ← Finset.sum_filter]
+    ennreal_to_real
+    simp only [mul_sum, Fintype.card_prod, Nat.cast_mul, sum_filter, mul_ite, mul_zero,
+      ← mul_inv, eq_comm]
+    rw [← Fintype.sum_prod_type', ← sum_filter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
   rw [sum_congr rfl fun y _ => by rw [hD_eq y, sum_mul], Finset.sum_comm]
   refine sum_congr rfl fun x _ => ?_
   simp only [mul_assoc, ← mul_sum]
@@ -471,11 +466,12 @@ private theorem seedMajority_fail_le_two_mul_err {α β : Type*} [Fintype α] [F
     · rw [ite_eq_right hne]
       positivity
 
-/-- **Weak-Source Seed-Majority Simulation Bound**: for any predicate `V : Output → Bool` and
-target answer `ans : Bool` whose uniform acceptance fraction on `Output` errs by at most `δ_V`
-(`1 - δ_V ≤ #{y | V y = true} / card Output` when `ans = true`, and
-`#{y | V y = true} / card Output ≤ δ_V` when `ans = false`), drawing `x ~ μ` from a
-somewhere-`k`-source and taking the strict majority vote `seedMajority P.nodes ext V x` over all
+/-- Concrete-parameter seed-majority simulation step (nontrivial only in the high-min-entropy /
+somewhere-random regime `k > (n - 1) * log₂ |F|`; tracked in #12425): for any predicate
+`V : Output → Bool` and target answer `ans : Bool` whose uniform acceptance fraction on `Output`
+errs by at most `δ_V` (`1 - δ_V ≤ #{y | V y = true} / card Output` when `ans = true`, and
+`#{y | V y = true} / card Output ≤ δ_V` when `ans = false`), drawing `x ~ μ` whose `i₀`-th block
+has min-entropy `≥ k` and taking the strict majority vote `seedMajority P.nodes ext V x` over all
 seed pairs `(t, s) : F × Seed` disagrees with `ans` with `μ`-probability at most
 `2 * (δ_V + curveMergerError P k + ε_ext)`. -/
 theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
@@ -506,10 +502,10 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
     split_ifs <;> norm_num
   have hD_score : ∑ y : Output, (D y).toReal * score y =
       (∑ y : Output, (D y).toReal * if V y = true then (1 : ℝ) else 0) - 1 / 2 := by
-    simp only [score, mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal, one_mul]
+    simp only [score, mul_sub, sum_sub_distrib, sum_toReal_mul_const]
   have hU_score : ∑ y : Output, ((PMF.uniformOfFintype Output) y).toReal * score y =
       (#{y : Output | V y = true} : ℝ) / Fintype.card Output - 1 / 2 := by
-    simp only [score, mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal, one_mul]
+    simp only [score, mul_sub, sum_sub_distrib, sum_toReal_mul_const]
     congr 1
     have hterm : ∀ y : Output, ((PMF.uniformOfFintype Output) y).toReal *
         (if V y = true then (1 : ℝ) else 0) =
@@ -528,17 +524,7 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
   | true =>
     have h1 := (abs_le.mp hgap_le).1
     have ht := hTrue rfl
-    have hrew : ∑ x : Fin Λ → Fin n → F, (μ x).toReal *
-        (if (true : Bool) = true then 1 -
-          (#{p : F × Seed | V (ext (lagrangeCurveMerger P.nodes x p.1) p.2) = true} : ℝ) /
-            Fintype.card (F × Seed)
-         else (#{p : F × Seed | V (ext (lagrangeCurveMerger P.nodes x p.1) p.2) = true} : ℝ) /
-            Fintype.card (F × Seed)) =
-        1 - ∑ x : Fin Λ → Fin n → F, (μ x).toReal *
-          ((#{p : F × Seed | V (ext (lagrangeCurveMerger P.nodes x p.1) p.2) = true} : ℝ) /
-            Fintype.card (F × Seed)) := by
-      simp only [↓reduceIte, mul_sub, mul_one, sum_sub_distrib, sum_toReal]
-    rw [hrew]
+    simp only [↓reduceIte, sum_toReal_mul_one_sub]
     linarith
   | false =>
     have h2 := (abs_le.mp hgap_le).2
@@ -546,11 +532,13 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
     simp only [Bool.false_eq_true, ↓reduceIte]
     linarith
 
-/-- **Seed-Majority Averaging Witness**: for a fixed predicate `V : Output → Bool` and target
-`ans : Bool` with `2 / 3` vs `1 / 3` uniform acceptance gap, if `curveMergerError P k + ε_ext <
-1 / 6`, then the `μ`-failure probability of `seedMajority P.nodes ext V` is strictly `< 1`, so
-there exists a sample `x ∈ μ.support` (depending on `V` and `ans`) with
-`seedMajority P.nodes ext V x = ans`. -/
+/-- Concrete-parameter seed-majority averaging witness (only satisfiable in the high-min-entropy /
+somewhere-random regime `k > (n - 1) * log₂ |F|` when `0 ≤ ε_ext`, since `1 ≤ curveMergerError P k`
+for `1 ≤ n` and `k ≤ (n - 1) * log₂ |F|`; tracked in #12425): for a fixed predicate
+`V : Output → Bool` and target `ans : Bool` with `2 / 3` vs `1 / 3` uniform acceptance gap, if
+`curveMergerError P k + ε_ext < 1 / 6`, then the `μ`-failure probability of
+`seedMajority P.nodes ext V` is strictly `< 1`, so there exists a sample `x ∈ μ.support`
+(depending on `V` and `ans`) with `seedMajority P.nodes ext V x = ans`. -/
 theorem exists_seedMajority_eq_of_curveMergerExtractor
     {F Seed Output : Type*} [Field F] [Fintype F]
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] {n Λ : ℕ}

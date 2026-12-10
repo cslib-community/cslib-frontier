@@ -221,51 +221,61 @@ private theorem coverWeight_coverIndices_le_sum (W : WeightedSetSystem) (I : Lis
       exact ⟨j, Finset.mem_toList.2 (Finset.mem_image.2 ⟨j, hjC, rfl⟩), j.isLt, huj⟩
     · simp only [Finset.length_toList, Finset.card_image_of_injective _ Fin.val_injective, hcard]
 
+private theorem minWeightedSetCover_opt_le (W : WeightedSetSystem) (I : List ℕ)
+    (hI : W.toSetSystem.isCoverList I = true) :
+    (W.optCoverWeight : ℝ) ≤ ((I.map fun i => (W.sets.getD i ⟨[], 0⟩).weight).sum : ℝ) := by
+  have hlt' : ∀ i ∈ I, i < W.toSetSystem.sets.length :=
+    (W.toSetSystem.isCoverList_eq_true_iff I).1 hI |>.1
+  have hlt : ∀ i ∈ I, i < W.sets.length := fun i hi => by
+    simpa [WeightedSetSystem.toSetSystem] using hlt' i hi
+  have hcov : W.IsCover
+      (Finset.univ.filter fun i : Fin W.sets.length => (i : ℕ) ∈ I.toFinset) := by
+    intro u hu
+    obtain ⟨i, hiI, hi, hui⟩ := ((W.toSetSystem.isCoverList_eq_true_iff I).1 hI).2 u hu
+    have hi' : i < W.sets.length := hlt i hiI
+    have h0 := hui
+    simp only [WeightedSetSystem.toSetSystem, List.getElem_map] at h0
+    exact ⟨⟨i, hi'⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, List.mem_toFinset.2 hiI⟩, h0⟩
+  exact_mod_cast (WeightedSetSystem.optCoverWeight_le hcov).trans
+    (coverWeight_coverIndices_le_sum W I)
+
+private theorem minWeightedSetCover_exists_opt (W : WeightedSetSystem) (hW : W.Coverable) :
+    ∃ I, W.toSetSystem.isCoverList I = true ∧
+      ((I.map fun i => (W.sets.getD i ⟨[], 0⟩).weight).sum : ℝ) = (W.optCoverWeight : ℝ) := by
+  obtain ⟨C, hC, hwt⟩ := WeightedSetSystem.exists_isCover_optCoverWeight hW
+  let I := (C.image Fin.val).toList
+  have hnd : I.Nodup := Finset.nodup_toList _
+  have hlt : ∀ i ∈ I, i < W.sets.length := fun i hi => by
+    rw [Finset.mem_toList] at hi
+    obtain ⟨j, -, rfl⟩ := Finset.mem_image.1 hi
+    exact j.isLt
+  refine ⟨I, (W.toSetSystem.isCoverList_eq_true_iff I).2 ⟨?_, ?_⟩, ?_⟩
+  · intro i hi
+    simpa [WeightedSetSystem.toSetSystem] using hlt i hi
+  · intro u hu
+    obtain ⟨j, hjC, huj⟩ := hC u hu
+    refine ⟨j, Finset.mem_toList.2 (Finset.mem_image.2 ⟨j, hjC, rfl⟩),
+      by simp [WeightedSetSystem.toSetSystem, j.isLt], ?_⟩
+    simpa [WeightedSetSystem.toSetSystem] using huj
+  · have hsum : (I.map fun i => (W.sets.getD i ⟨[], 0⟩).weight).sum = W.coverWeight C := by
+      rw [← List.sum_toFinset _ hnd]
+      have hI : I.toFinset = C.image Fin.val := by
+        ext x
+        simp [I]
+      rw [hI, Finset.sum_image (fun _ _ _ _ h => Fin.ext h), WeightedSetSystem.coverWeight]
+      refine Finset.sum_congr rfl fun j _ => ?_
+      simp only [List.getD_eq_getElem _ _ j.isLt]
+      rfl
+    exact_mod_cast hsum.trans hwt
+
 /-- Minimization problem view of weighted Set Cover with index-list witnesses. -/
 @[expose] noncomputable def minWeightedSetCover : MinOptProblem WeightedSetSystem (List ℕ) where
   IsValid := WeightedSetSystem.Coverable
   Feasible W I := W.toSetSystem.isCoverList I = true
   cost W I := ((I.map fun i => (W.sets.getD i ⟨[], 0⟩).weight).sum : ℝ)
   opt W := (W.optCoverWeight : ℝ)
-  opt_le W I _ hI := by
-    have hlt' : ∀ i ∈ I, i < W.toSetSystem.sets.length :=
-      (W.toSetSystem.isCoverList_eq_true_iff I).1 hI |>.1
-    have hlt : ∀ i ∈ I, i < W.sets.length := fun i hi => by
-      simpa [WeightedSetSystem.toSetSystem] using hlt' i hi
-    have hcov : W.IsCover
-        (Finset.univ.filter fun i : Fin W.sets.length => (i : ℕ) ∈ I.toFinset) := by
-      intro u hu
-      obtain ⟨i, hiI, hi, hui⟩ := ((W.toSetSystem.isCoverList_eq_true_iff I).1 hI).2 u hu
-      have hi' : i < W.sets.length := hlt i hiI
-      have h0 := hui
-      simp only [WeightedSetSystem.toSetSystem, List.getElem_map] at h0
-      exact ⟨⟨i, hi'⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, List.mem_toFinset.2 hiI⟩, h0⟩
-    exact_mod_cast (WeightedSetSystem.optCoverWeight_le hcov).trans
-      (coverWeight_coverIndices_le_sum W I)
-  exists_opt W hW := by
-    obtain ⟨C, hC, hwt⟩ := WeightedSetSystem.exists_isCover_optCoverWeight hW
-    let I := (C.image Fin.val).toList
-    have hnd : I.Nodup := Finset.nodup_toList _
-    have hlt : ∀ i ∈ I, i < W.sets.length := fun i hi => by
-      rw [Finset.mem_toList] at hi
-      obtain ⟨j, -, rfl⟩ := Finset.mem_image.1 hi
-      exact j.isLt
-    refine ⟨I, (W.toSetSystem.isCoverList_eq_true_iff I).2 ⟨?_, ?_⟩, ?_⟩
-    · intro i hi
-      simpa [WeightedSetSystem.toSetSystem] using hlt i hi
-    · intro u hu
-      obtain ⟨j, hjC, huj⟩ := hC u hu
-      refine ⟨j, Finset.mem_toList.2 (Finset.mem_image.2 ⟨j, hjC, rfl⟩),
-        by simp [WeightedSetSystem.toSetSystem, j.isLt], ?_⟩
-      simpa [WeightedSetSystem.toSetSystem] using huj
-    · have hsum : (I.map fun i => (W.sets.getD i ⟨[], 0⟩).weight).sum = W.coverWeight C := by
-        rw [← List.sum_toFinset _ hnd]
-        have hI : I.toFinset = C.image Fin.val := by ext x; simp [I]
-        rw [hI, Finset.sum_image (fun _ _ _ _ h => Fin.ext h), WeightedSetSystem.coverWeight]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [List.getD_eq_getElem _ _ j.isLt]
-        rfl
-      exact_mod_cast hsum.trans hwt
+  opt_le W I _ hI := by exact minWeightedSetCover_opt_le W I hI
+  exists_opt W hW := by exact minWeightedSetCover_exists_opt W hW
 
 /-- Unweighted Set Cover gap problem with instance-dependent threshold ratio `r : SetSystem → ℝ`,
 restricted to coverable set systems: yes-instances satisfy `optCoverSize x.system ≤ x.budget`,

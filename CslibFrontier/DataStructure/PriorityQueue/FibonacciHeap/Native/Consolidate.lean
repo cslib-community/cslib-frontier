@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Gat
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.ScatterList
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
 import CslibFrontier.DataStructure.Memory.RecordLink
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -62,10 +63,7 @@ private def finishBody (d : Fin 3 → ℕ) : Memory.Prog Unit := do
 private theorem realizes_finishBody : Realizes .exact finishBody (.refl _)
     (WordEncoding.encode (α := Unit)) finishSafe (fun _ _ => 0) := by
   realize [realizes_gather]
-  all_goals first
-    | exact h.1.of_le (by omega)
-    | exact h.2.1
-    | exact h.2.2
+  all_goals first | fits [h.1] | exact h.2.1 | exact h.2.2
 
 /-- The original final phase, with charged runtime-count staging and no new layout assumption. -/
 theorem realizes_finishRoots : Realizes .exact
@@ -95,8 +93,7 @@ theorem finishSafe_of_gathering {n sz w base md : ℕ} {mem : Memory.State}
       (layout n base).abs_write (m := mem) (i := .minRoot) trivial 0]
     rfl
   have hd : md ≤ n := SlotInv.le_n h.table le_rfl
-  have hmd : Fits w (md + 1) := hfit.of_le (by omega)
-  exact ⟨hfit, hmd,
+  exact ⟨hfit, show Fits w (md + 1) by fits,
     gatherSafe_of_gathering (k := md + 1) (d := 0) hfit halloc (ha.symm ▸ h)
       (fun _ _ => Nat.zero_le _) (by omega)⟩
 
@@ -170,7 +167,7 @@ private theorem scatterList_post {n sz w base k x md : ℕ} {z : Fin n} {prep : 
     (layout n base).Inv next ∧ ∃ slots',
       Consolidated sz (view n ((layout n base).abs mem)) (view n ((layout n base).abs next))
         (forestNodes (slots ++ rest)) slots' ((Memory.spec 0).clientResult mem p) := by
-  have hprog := wp_scatterList (hfit.of_le (by omega)) prep (Nat.lt_succ_self n) k h hlen hx
+  have hprog := wp_scatterList (w := w) (by fits) prep (Nat.lt_succ_self n) k h hlen hx
   obtain ⟨hrec, hpost⟩ := (Record.wp_iff _ _ _).mp hprog
   obtain ⟨_, hres, habs, hi'⟩ := (Record.refinement (layout n base) w).simulates_client
     (scatterList (n + 1) prep k x md) halloc hrec

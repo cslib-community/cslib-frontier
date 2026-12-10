@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Combinatorics.Hall.Finite
-import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -564,38 +564,6 @@ private theorem peel_xorFan {φ : CNF (V × Bool)} :
         have h2 := width_xorTrueClause_append_le u false tail
         omega
 
-omit [DecidableEq V] in
-private theorem exists_maximal_of_wellFounded {G : Digraph V} (hwf : WellFounded G.Adj)
-    {S : Finset V} (hSne : S.Nonempty) : ∃ v ∈ S, ∀ w ∈ S, ¬ G.Adj v w := by
-  by_contra hno
-  push Not at hno
-  have hstep : ∀ x : S, ∃ y : S, G.Adj x.val y.val := fun ⟨x, hx⟩ =>
-    let ⟨y, hy, hxy⟩ := hno x hx
-    ⟨⟨y, hy⟩, hxy⟩
-  choose f hf using hstep
-  obtain ⟨x₀, hx₀⟩ := hSne
-  let seq : ℕ → S := fun k => f^[k] ⟨x₀, hx₀⟩
-  have hinf : ∀ k, G.Adj (seq k).val (seq (k + 1)).val := fun k => by
-    simpa [seq, Function.iterate_succ_apply'] using hf (seq k)
-  obtain ⟨i, j, hij, heq⟩ := Finite.exists_ne_map_eq_of_infinite seq
-  wlog hlt : i < j generalizing i j
-  · exact this j i hij.symm heq.symm (by omega)
-  let C : Set V := { x | ∃ k, i ≤ k ∧ k < j ∧ (seq k).val = x }
-  have hCne : C.Nonempty := ⟨(seq i).val, i, le_rfl, hlt, rfl⟩
-  obtain ⟨m, hmC, hmin⟩ := hwf.has_min C hCne
-  obtain ⟨k, hki, hkj, rfl⟩ := hmC
-  let k' := if k = i then j - 1 else k - 1
-  have hmem : (seq k').val ∈ C :=
-    ⟨k', by dsimp only [k']; split_ifs <;> omega, by dsimp only [k']; split_ifs <;> omega, rfl⟩
-  have hadj : G.Adj (seq k').val (seq k).val := by
-    have h1 := hinf k'
-    by_cases hk0 : k = i
-    · simp only [k', hk0, ↓reduceIte] at h1 ⊢
-      rwa [show j - 1 + 1 = j by omega, ← heq] at h1
-    · simp only [k', hk0, ↓reduceIte] at h1 ⊢
-      rwa [show k - 1 + 1 = k by omega] at h1
-  exact hmin _ hmem hadj
-
 private theorem build_xor_pairs_step [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
     (hirrefl : ∀ v, ¬ G.Adj v v) {d n : ℕ} (hd : ∀ v, (Finset.univ.filter (G.Adj · v)).card ≤ d)
     (t : V) {S : Finset V} {v : V} (hvS : v ∈ S)
@@ -684,10 +652,10 @@ private theorem build_xor_pairs_closed [Fintype V] {G : Digraph V} [DecidableRel
     exact ⟨[], .nil, by simp, by simp, by simp⟩
   | n + 1, S, hSc, hcl => by
     have hSne : S.Nonempty := Finset.card_pos.1 (by omega)
-    obtain ⟨v, hvS, hvmax⟩ := exists_maximal_of_wellFounded hwf hSne
+    obtain ⟨v, hvS, hvmax⟩ := Relation.Acyclic.exists_maximal_mem hwf.transGen.irrefl hSne
     have hcl' : ∀ u w, G.Adj u w → w ∈ S.erase v → u ∈ S.erase v := fun u w huw hw => by
       obtain ⟨hwv, hwS⟩ := Finset.mem_erase.1 hw
-      exact Finset.mem_erase.2 ⟨fun huv => hvmax w hwS (huv ▸ huw), hcl u w huw hwS⟩
+      exact Finset.mem_erase.2 ⟨fun huv => hvmax w hwS (.single (huv ▸ huw)), hcl u w huw hwS⟩
     obtain ⟨ls, hls, hpre_S, hls_len, hls_w⟩ :=
       build_xor_pairs_closed hwf hd t n (S.erase v)
         (by rw [Finset.card_erase_of_mem hvS, hSc]; rfl) hcl'

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Algebra.Field.ZMod
 
@@ -168,16 +169,11 @@ theorem card_filter_quadratic_ringMacGap {n : ℕ} [NeZero n] (hn : 1 < n) :
   classical
   have : Fact n.minFac.Prime := ⟨Nat.minFac_prime (by omega)⟩
   set g := ZMod.castHom (Nat.minFac_dvd n) (ZMod n.minFac)
-  have hsplit : (Finset.univ.filter fun χ : ZMod n =>
-      ringMacGap n * χ ^ 2 + -ringMacGap n * χ + 0 = 0) =
-      (Finset.univ.filter fun χ : ZMod n => g χ = 0) ∪
-        Finset.univ.filter fun χ : ZMod n => g χ = 1 := by
-    ext χ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union]
-    rw [show ringMacGap n * χ ^ 2 + -ringMacGap n * χ + 0 = ringMacGap n * (χ * (χ - 1)) by ring,
-      ringMacGap_mul_eq_zero_iff, map_mul, map_sub, map_one, mul_eq_zero, sub_eq_zero]
-  rw [hsplit, Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr fun _ _ h0 h1 =>
-      zero_ne_one (h0.symm.trans h1)),
+  rw [Finset.card_filter_eq_add Finset.univ (p := fun χ : ZMod n => g χ = 0)
+      (q := fun χ : ZMod n => g χ = 1) (fun χ _ => by
+        rw [show ringMacGap n * χ ^ 2 + -ringMacGap n * χ + 0 = ringMacGap n * (χ * (χ - 1)) by
+          ring, ringMacGap_mul_eq_zero_iff, map_mul, map_sub, map_one, mul_eq_zero, sub_eq_zero])
+      (fun _ _ h0 h1 => zero_ne_one (h0.symm.trans h1)),
     ZMod.card_filter_castHom_eq (Nat.minFac_dvd n),
     ZMod.card_filter_castHom_eq (Nat.minFac_dvd n), two_mul]
 

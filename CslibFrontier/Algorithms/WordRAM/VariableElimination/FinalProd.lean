@@ -175,10 +175,9 @@ theorem finalResultProd_realizes :
   have hd := hf.1
   dsimp only at hbr_res ⊢
   rw [hst, hres]
-  refine ⟨⟨hmem.frontier_fits.of_le (by omega), hmem.frontier_fits.of_le (by omega), ?_, ?_⟩,
-    rfl, rest, rfl, hrest, hcap'⟩
+  refine ⟨⟨by fits, by fits, ?_, ?_⟩, rfl, rest, rfl, hrest, hcap'⟩
   · split_ifs
   · rw [hbr_res]
-    exact ⟨hmem.frontier_fits.of_le (by omega), hB.of_le hprod_le⟩
+    exact ⟨by fits, hB.of_le hprod_le⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination
