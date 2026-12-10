@@ -21,7 +21,9 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 elaborator of the VeriPB tool does (`veripb --elaborate`, version 3.0.2, crate `veripb-rules`,
 module `elaboration`). It is untrusted: its output is checked by the kernel checker. Of its
 parts, the propagation engine is proved sound
-(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`); that the elaborator is faithful to the
+(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`), and its operations on canonical forms
+are proved to agree with the kernel's rules, in
+`CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical`; that it is faithful to the
 augmented proof is not proved yet (#8782). It keeps its own database, with the number each
 constraint has in the augmented proof and the number it gets in the kernel proof, which differ
 once a rule elaborates into several kernel steps; references are translated through it. Section
@@ -70,7 +72,7 @@ change of the preserved set gets a subproof, possibly empty, as CakePB's parser 
 `rup` steps that the rest of the proof uses (by a private pass, `trim`), except when
 the core set is compared with a formula (an output section) or receives every constraint
 (`strengthening_to_core on`, `load_order`). Constraints are computed in canonical form in linear
-time (by private functions, `fadd`, …), with the results of the kernel's rules up to the
+time (`Cslib.Logic.PL.VeriPB.Elab.fadd`, …), with the results of the kernel's rules up to the
 order of terms.
 
 **Totality.** Every function of the elaborator, its parser and its propagation engine is total,
@@ -113,7 +115,7 @@ namespace Cslib.Logic.PL.VeriPB.Elab
 open PBConstr
 
 /-- A term of a canonical form: a variable, the sign of its literal, and a coefficient. -/
-private structure KTerm where
+structure KTerm where
   /-- The variable. -/
   var : ℕ
   /-- The literal is positive. -/
@@ -124,11 +126,11 @@ private structure KTerm where
 
 /-- A canonical form of a constraint, for comparison up to the order of terms: its normalized
 terms, sorted by variable, and its degree. -/
-private abbrev Key := Array KTerm × ℕ
+abbrev Key := Array KTerm × ℕ
 
 /-- The canonical form of a constraint: the normal form of `Cslib.Logic.PL.PBConstr.normalize`,
 computed with a hash map, its terms sorted by variable. -/
-private def keyOf (c : PBConstr) : Key := Id.run do
+def keyOf (c : PBConstr) : Key := Id.run do
   let mut idx : Std.HashMap ℕ ℕ := {}
   let mut lin : Array (ℕ × ℤ) := #[]
   let mut d : ℤ := c.degree
@@ -148,12 +150,13 @@ private def keyOf (c : PBConstr) : Key := Id.run do
 
 /-- `Cslib.Logic.PL.VeriPB.Elab.keyOf` of a constraint of the parser (`Parse.constr`), whose terms
 have positive coefficients on distinct variables: its terms sorted by variable. -/
-private def keyOfParsed (c : PBConstr) : Key :=
+def keyOfParsed (c : PBConstr) : Key :=
   ((c.terms.toArray.map fun t => (⟨termVar t, termPos t, t.1⟩ : KTerm)).qsort
     fun a b => a.var < b.var, c.degree)
 
 /-- The constraint of a canonical form. -/
-private def ofKey (k : Key) : PBConstr := ⟨k.1.toList.map fun t => (t.coeff, t.var, t.pos), k.2⟩
+@[expose] def ofKey (k : Key) : PBConstr :=
+  ⟨k.1.toList.map fun t => (t.coeff, t.var, t.pos), k.2⟩
 
 /-- A constraint of the elaborator's database. -/
 private structure Entry where
@@ -478,23 +481,23 @@ end St
 
 /-! ### Cutting planes
 
-The cutting-planes rules on canonical forms compute the results of the kernel checker's rules
-(`Cslib.Logic.PL.PBConstr.add`, …) up to the order of terms in linear time, where the kernel's
+The cutting-planes rules on canonical forms, with the results of the kernel checker's rules
+(`Cslib.Logic.PL.PBConstr.add`, …) up to the order of terms, in linear time, where the kernel's
 normalization is quadratic. On canonical forms the rules keep the terms sorted by variable:
 addition merges them, cancelling opposite literals, and the other rules map or filter them. -/
 
 /-- `Cslib.Logic.PL.PBConstr.normalize` of a constraint of the parser (`Parse.constr`), in linear
 time: its terms have positive coefficients on distinct variables, and then the normal form is the
 terms reversed, with the same degree. -/
-private def normalizeParsed (c : PBConstr) : PBConstr := ⟨c.terms.reverse, c.degree⟩
+def normalizeParsed (c : PBConstr) : PBConstr := ⟨c.terms.reverse, c.degree⟩
 
 /-- `Cslib.Logic.PL.PBConstr.negate` of a constraint of the parser, in linear time
 (`Cslib.Logic.PL.VeriPB.Elab.normalizeParsed`). -/
-private def negateParsed (c : PBConstr) : PBConstr :=
+def negateParsed (c : PBConstr) : PBConstr :=
   ⟨c.terms.reverse.map fun t => (t.1, Std.Sat.Literal.negate t.2), coeffSum c.terms + 1 - c.degree⟩
 
 /-- The literal axiom `ℓ ≥ 0` (`Cslib.Logic.PL.PBConstr.litAxiom`), in canonical form. -/
-private def litKey (l : Literal ℕ) : Key := (#[⟨l.1, l.2, 1⟩], 0)
+def litKey (l : Literal ℕ) : Key := (#[⟨l.1, l.2, 1⟩], 0)
 
 /-- Merge the sorted terms of `x` from `i` and `y` from `j` into `out`, adding to `dec` what the
 degree loses where opposite literals cancel: `a x + b ¬x = (a - b) x + b` for `a ≥ b`. -/
@@ -519,30 +522,30 @@ private def mergeTerms (x y : Array KTerm) (i j : ℕ) (out : Array KTerm) (dec 
 termination_by x.size - i + (y.size - j)
 
 /-- Addition, as `Cslib.Logic.PL.PBConstr.add`. -/
-private def fadd (c d : Key) : Key :=
+def fadd (c d : Key) : Key :=
   let (ts, dec) := mergeTerms c.1 d.1 0 0 (.mkEmpty (c.1.size + d.1.size)) 0
   (ts, c.2 + d.2 - dec)
 
 /-- Multiplication, as `Cslib.Logic.PL.PBConstr.mul`. -/
-private def fmul (c : Key) (k : ℕ) : Key :=
+def fmul (c : Key) (k : ℕ) : Key :=
   if k = 0 then (#[], 0) else (c.1.map fun t => { t with coeff := k * t.coeff }, k * c.2)
 
 /-- Division by `k > 0`, as `Cslib.Logic.PL.PBConstr.div`. -/
-private def fdiv (c : Key) (k : ℕ) : Key :=
+def fdiv (c : Key) (k : ℕ) : Key :=
   (c.1.map fun t => { t with coeff := ceilDiv t.coeff k }, ceilDiv c.2 k)
 
 /-- Saturation, as `Cslib.Logic.PL.PBConstr.saturate`. -/
-private def fsat (c : Key) : Key :=
+def fsat (c : Key) : Key :=
   if c.2 = 0 then (#[], 0)
   else if c.1.all (·.coeff ≤ c.2) then c
   else (c.1.map fun t => if t.coeff ≤ c.2 then t else { t with coeff := c.2 }, c.2)
 
 /-- Weakening, as `Cslib.Logic.PL.PBConstr.weaken`. -/
-private def fweaken (c : Key) (v : ℕ) : Key :=
+def fweaken (c : Key) (v : ℕ) : Key :=
   (c.1.filter (·.var != v), c.2 - (c.1.filter (·.var == v)).foldl (· + ·.coeff) 0)
 
 /-- The constraint is a contradiction: its coefficients sum to less than its degree. -/
-private def Key.isContradiction (c : Key) : Bool := c.1.foldl (· + ·.coeff) 0 < c.2
+def Key.isContradiction (c : Key) : Bool := c.1.foldl (· + ·.coeff) 0 < c.2
 
 /-- An operand of a `pol` step during elaboration: its constraint, as the kernel computes it up to
 the order of terms, in canonical form, and the kernel operations that push it. -/
