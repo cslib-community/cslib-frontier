@@ -7,7 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Properties
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Program
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Properties
 import CslibFrontier.Computability.WordRAM.Call
 
 /-!
