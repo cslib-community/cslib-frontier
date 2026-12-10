@@ -7,12 +7,9 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
@@ -25,7 +22,9 @@ Unconditional joint non-vacuity witnesses for `SingleServerCPIR` and `SingleServ
 `Fin ((n + 1) ^ 2)` databases under binary index encodings), negative correctness check, and
 concrete index-leaking refutations (`not_isCompPrivate_leakIndex`,
 `not_isChosenIndexPrivate_leakIndex`, `not_isCompPrivate_leakIndexFamily`,
-`not_isChosenIndexPrivate_leakIndexFamily`) linked from
+`not_isChosenIndexPrivate_leakIndexFamily`, plus empty-`n = 0`-fiber refutations
+`not_isCompPrivate_leakIndexFamilyEmptyZero` and
+`not_isChosenIndexPrivate_leakIndexFamilyEmptyZero`) linked from
 `manual/programs-crypto-and-probability/assumptions.md`, using plain module imports (no
 `import all`).
 -/
@@ -49,6 +48,13 @@ private def leakIndexCPIR : SingleServerCPIR (Fin 2) Bool where
 
 /-- Insecure growing family on `Fin ((n + 2) ^ 2)` leaking whether the target index is nonzero. -/
 private def leakIndexCPIRFamily : SingleServerCPIRFamily (fun n => Fin ((n + 2) ^ 2)) where
+  query _ i := pure ([], [decide (i.val ≠ 0)])
+  answer _ x _ := List.ofFn x
+  reconstruct _ i _ ans := ans.getD i.val false
+
+/-- Insecure growing family on `Fin (n ^ 2)` (with empty `n = 0` fiber `Fin 0`) leaking whether
+the target index is nonzero. -/
+private def leakIndexCPIRFamilyEmptyZero : SingleServerCPIRFamily (fun n => Fin (n ^ 2)) where
   query _ i := pure ([], [decide (i.val ≠ 0)])
   answer _ x _ := List.ofFn x
   reconstruct _ i _ ans := ans.getD i.val false
@@ -140,7 +146,8 @@ example :
     let encIdx : ∀ n, Fin ((n + 1) ^ 2) ↪ List Bool := fun _ => Fin.valEmbedding.trans encNat
     let A : ChosenIndexAdversaryFamily (fun n => Fin ((n + 1) ^ 2)) :=
       { choose := fun n =>
-          pure ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩), [])
+          pure (some ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩),
+            []))
         guess := fun _ _ q => pure (q.headD false) }
     F.IsCorrect ∧ F.HasCommBound (fun n => (n + 1) ^ 2) ∧ F.IsCompPrivate encIdx ∧
       F.IsChosenIndexPrivate encIdx ∧
@@ -174,10 +181,10 @@ example :
       hval.encoding_comp
     unfold Encryption.encChoiceOut
     dsimp only [A]
-    have hpure : ∀ n, ((fun ((a, b), st) => ((encIdx n a, encIdx n b), st)) <$>
-        (pure ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩), []) :
-          ProbComp ((Fin ((n + 1) ^ 2) × Fin ((n + 1) ^ 2)) × List Bool))) =
-        pure ((encNat 0, encNat ((n + 1) ^ 2 - 1)), []) := fun _ => rfl
+    have hpure : ∀ n, ((Option.map fun ((a, b), st) => ((encIdx n a, encIdx n b), st)) <$>
+        (pure (some ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩),
+          [])) : ProbComp (Option ((Fin ((n + 1) ^ 2) × Fin ((n + 1) ^ 2)) × List Bool)))) =
+        pure (some ((encNat 0, encNat ((n + 1) ^ 2 - 1)), [])) := fun _ => rfl
     simp only [hpure]
     realize_ppt
   · unfold Encryption.encGuessInput
@@ -231,26 +238,27 @@ private theorem not_isChosenIndexPrivate_leakIndex :
 
 /-- Negative privacy witness for `SingleServerCPIRFamily.IsCompPrivate`: `leakIndexCPIRFamily`
 exposes `decide (i.val ≠ 0)` as the first query bit, distinguished with advantage `1` along
-`i₀ n = 0` and `i₁ n = 1`. -/
+`i₀ n = some 0` and `i₁ n = some 1`. -/
 private theorem not_isCompPrivate_leakIndexFamily :
     ¬ leakIndexCPIRFamily.IsCompPrivate (fun _ => Fin.valEmbedding.trans encNat) := by
   intro hpriv
-  let i₀ : ∀ n, Fin ((n + 2) ^ 2) := fun _ => ⟨0, by positivity⟩
-  let i₁ : ∀ n, Fin ((n + 2) ^ 2) := fun _ => ⟨1, by rw [sq]; nlinarith⟩
+  let i₀ : ∀ n, Option (Fin ((n + 2) ^ 2)) := fun _ => some ⟨0, by positivity⟩
+  let i₁ : ∀ n, Option (Fin ((n + 2) ^ 2)) := fun _ => some ⟨1, by rw [sq]; nlinarith⟩
   let D : Distinguisher := fun _ q => pure (q.headD false)
   have hD : IsPPT encBool D := by dsimp only [D]; realize_ppt
-  have hneg := hpriv i₀ i₁ (.const (encNat 0)) (.const (encNat 1)) D hD
+  have hneg := hpriv i₀ i₁ (.const (some (encNat 0))) (.const (some (encNat 1))) D hD
   have h0 (n : ℕ) :
-      distinguishingGame (ProbComp.eval (leakIndexCPIRFamily.serverQuery n (i₀ n))) (D n) =
-        PMF.pure false := by
-    simp [D, i₀, leakIndexCPIRFamily, SingleServerCPIRFamily.serverQuery_eq,
+      distinguishingGame (ProbComp.eval (leakIndexCPIRFamily.serverQuery n ⟨0, by positivity⟩))
+        (D n) = PMF.pure false := by
+    simp [D, leakIndexCPIRFamily, SingleServerCPIRFamily.serverQuery_eq,
       distinguishingGame_eq_bind, pmf_norm]
   have h1 (n : ℕ) :
-      distinguishingGame (ProbComp.eval (leakIndexCPIRFamily.serverQuery n (i₁ n))) (D n) =
-        PMF.pure true := by
-    simp [D, i₁, leakIndexCPIRFamily, SingleServerCPIRFamily.serverQuery_eq,
+      distinguishingGame
+        (ProbComp.eval (leakIndexCPIRFamily.serverQuery n ⟨1, by rw [sq]; nlinarith⟩))
+        (D n) = PMF.pure true := by
+    simp [D, leakIndexCPIRFamily, SingleServerCPIRFamily.serverQuery_eq,
       distinguishingGame_eq_bind, pmf_norm]
-  simp only [h0, h1] at hneg
+  simp only [i₀, i₁, h0, h1] at hneg
   rw [Game.advantage_comm, Game.advantage_pure_false] at hneg
   simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
@@ -261,17 +269,17 @@ private theorem not_isChosenIndexPrivate_leakIndexFamily :
     ¬ leakIndexCPIRFamily.IsChosenIndexPrivate (fun _ => Fin.valEmbedding.trans encNat) := by
   intro hpriv
   let A : ChosenIndexAdversaryFamily (fun n => Fin ((n + 2) ^ 2)) :=
-    { choose := fun _ => pure ((⟨0, by positivity⟩, ⟨1, by rw [sq]; nlinarith⟩), [])
+    { choose := fun _ => pure (some ((⟨0, by positivity⟩, ⟨1, by rw [sq]; nlinarith⟩), []))
       guess := fun _ _ q => pure (q.headD false) }
   have hA : A.IsPPT (fun _ => Fin.valEmbedding.trans encNat) := by
     refine ⟨?_, ?_⟩
     · unfold Encryption.encChoiceOut
       dsimp only [A]
-      have hpure : ∀ n, ((fun ((a, b), st) =>
+      have hpure : ∀ n, ((Option.map fun ((a, b), st) =>
           (((Fin.valEmbedding.trans encNat) a, (Fin.valEmbedding.trans encNat) b), st)) <$>
-          (pure ((⟨0, by positivity⟩, ⟨1, by rw [sq]; nlinarith⟩), []) :
-            ProbComp ((Fin ((n + 2) ^ 2) × Fin ((n + 2) ^ 2)) × List Bool))) =
-          pure ((encNat 0, encNat 1), []) := fun _ => rfl
+          (pure (some ((⟨0, by positivity⟩, ⟨1, by rw [sq]; nlinarith⟩), [])) :
+            ProbComp (Option ((Fin ((n + 2) ^ 2) × Fin ((n + 2) ^ 2)) × List Bool)))) =
+          pure (some ((encNat 0, encNat 1), [])) := fun _ => rfl
       simp only [hpure]
       realize_ppt
     · unfold Encryption.encGuessInput; dsimp only [A]; realize_ppt
@@ -288,6 +296,55 @@ private theorem not_isChosenIndexPrivate_leakIndexFamily :
   rw [Game.advantage_comm, Game.advantage_pure_false] at hneg
   simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
+
+/-- Regression witness (#13905): an empty `n = 0` fiber (`Fin (0 ^ 2) = Fin 0`) does not collapse
+`SingleServerCPIRFamily.IsCompPrivate` across inhabited fibers `n ≥ 2`. -/
+private theorem not_isCompPrivate_leakIndexFamilyEmptyZero :
+    ¬ leakIndexCPIRFamilyEmptyZero.IsCompPrivate (fun n => encFinNat (n ^ 2)) := by
+  intro hpriv
+  let i₀ : ∀ n, Option (Fin (n ^ 2)) := fun n =>
+    if h : 2 ≤ n then some ⟨0, by nlinarith⟩ else none
+  let i₁ : ∀ n, Option (Fin (n ^ 2)) := fun n =>
+    if h : 2 ≤ n then some ⟨1, by nlinarith⟩ else none
+  have hi₀ : ComputableInPolyTime (fun n => (i₀ n).map (encFinNat (n ^ 2)))
+      encUnary (encSilentOption encBits) := by
+    have heq : (fun n => (i₀ n).map (encFinNat (n ^ 2))) =
+        fun n => if decide (2 ≤ n) then some (encNat 0) else none := by
+      funext n; by_cases h : 2 ≤ n <;> simp [i₀, h, encFinNat]
+    rw [heq]
+    realize_ppt
+  have hi₁ : ComputableInPolyTime (fun n => (i₁ n).map (encFinNat (n ^ 2)))
+      encUnary (encSilentOption encBits) := by
+    have heq : (fun n => (i₁ n).map (encFinNat (n ^ 2))) =
+        fun n => if decide (2 ≤ n) then some (encNat 1) else none := by
+      funext n; by_cases h : 2 ≤ n <;> simp [i₁, h, encFinNat]
+    rw [heq]
+    realize_ppt
+  let D : Distinguisher := fun _ q => pure (q.headD false)
+  have hD : IsPPT encBool D := by dsimp only [D]; realize_ppt
+  have hneg := hpriv i₀ i₁ hi₀ hi₁ D hD
+  refine not_negligible_of_eventually_eq_one ?_ hneg
+  refine Filter.eventually_atTop.2 ⟨2, fun n hn => ?_⟩
+  dsimp only
+  simp only [i₀, i₁, hn, ↓reduceDIte]
+  have h0 : distinguishingGame
+      (ProbComp.eval (leakIndexCPIRFamilyEmptyZero.serverQuery n ⟨0, by nlinarith⟩)) (D n) =
+      PMF.pure false := by
+    simp [D, leakIndexCPIRFamilyEmptyZero, SingleServerCPIRFamily.serverQuery_eq,
+      distinguishingGame_eq_bind, pmf_norm]
+  have h1 : distinguishingGame
+      (ProbComp.eval (leakIndexCPIRFamilyEmptyZero.serverQuery n ⟨1, by nlinarith⟩)) (D n) =
+      PMF.pure true := by
+    simp [D, leakIndexCPIRFamilyEmptyZero, SingleServerCPIRFamily.serverQuery_eq,
+      distinguishingGame_eq_bind, pmf_norm]
+  rw [h0, h1, Game.advantage_comm, Game.advantage_pure_false]
+  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+/-- Regression witness (#13905): an empty `n = 0` fiber (`Fin (0 ^ 2) = Fin 0`) does not collapse
+`SingleServerCPIRFamily.IsChosenIndexPrivate` across inhabited fibers `n ≥ 2`. -/
+private theorem not_isChosenIndexPrivate_leakIndexFamilyEmptyZero :
+    ¬ leakIndexCPIRFamilyEmptyZero.IsChosenIndexPrivate (fun n => encFinNat (n ^ 2)) :=
+  fun hpriv => not_isCompPrivate_leakIndexFamilyEmptyZero hpriv.isCompPrivate
 
 /-- Negative correctness check: a protocol that ignores the answer and always outputs `false` is
 not `IsCorrect` on non-empty databases. -/
