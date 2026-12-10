@@ -23,9 +23,25 @@ open MeasureTheory ProbabilityTheory Matrix WithLp Set
 
 namespace Cslib.Probability.MeasuredFloorTest
 
+/-- Four records with sample second-moment matrix `16 I` pass the test at `q = 3`, `σ² = 1`
+(threshold `12 I`). -/
+example : ![![4, 0], ![0, 4], 0, 0] ∈ floorAccept (m := 4) (d := 2) 3 1 := by
+  rw [mem_floorAccept]
+  intro v
+  simp [Fin.sum_univ_succ, dotProduct]
+  nlinarith [sq_nonneg (v 0), sq_nonneg (v 1)]
+
+/-- Records that vanish along the second coordinate fail the test, whatever their size along the
+first: the direction `v = (0, 1)` sees no noise. -/
+example : ![![4, 0], 0, 0, 0] ∉ floorAccept (m := 4) (d := 2) 3 1 := by
+  rw [mem_floorAccept]
+  intro h
+  have := h ![0, 1]
+  norm_num [Fin.sum_univ_succ, dotProduct] at this
+
 /-- Four noise-only test records gate `25` attack traces: advantage at most `1/4`. -/
 example {s₀ s₁ : Fin 25 → Fin 2 → ℝ} (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ (1 / 10) ^ 2)
-    {B : Set ((Fin 4 → Fin 2 → ℝ) × (Fin 25 → Fin 2 → ℝ))} (hB : MeasurableSet B) :
+    (B : Set ((Fin 4 → Fin 2 → ℝ) × (Fin 25 → Fin 2 → ℝ))) :
     |((Measure.pi fun _ : Fin 4 => (multivariateGaussian 0 !![2, 1; 1, 2]).map ofLp).prod
           (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₀ j)) !![2, 1; 1, 2]).map ofLp)).real
           (B ∩ floorAccept 3 1 ×ˢ univ) -
@@ -49,7 +65,7 @@ example {s₀ s₁ : Fin 25 → Fin 2 → ℝ} (hs : ∀ j, ∑ k, (s₀ j k - s
       div_le_iff₀ (by positivity)]
     nlinarith
   refine (abs_measureReal_floorAccept_prod_sub_le hK (fun _ => by rw [sub_self]; exact .zero)
-    (by norm_num) one_pos hs hB).trans (max_le ?_ ?_)
+    (by norm_num) one_pos hs B).trans (max_le ?_ ?_)
   · rw [show ((25 : ℕ) : ℝ) * (1 / 10) ^ 2 / (4 * 1) = (1 / 4) ^ 2 by norm_num]
     exact (Real.sqrt_sq (by norm_num)).le
   · have h0 : 0 ≤ 3 * Real.exp (1 - 3) := by positivity
