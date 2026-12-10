@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.FormulaValue
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Heavy-path dyadic formula balancing and flat Boolean specification for `FormulaValue`
@@ -77,22 +77,10 @@ private def logMaxToks (n : ℕ) : ℕ := Nat.size (maxToks n) - 1
 /-- Height `D = 4 * K + 2` of the fixed complete binary evaluation tree. -/
 private def treeHeight (n : ℕ) : ℕ := 4 * logMaxToks n + 2
 
-private theorem maxToks_pos (n : ℕ) : 1 ≤ maxToks n := by
-  dsimp only [maxToks]
-  omega
-
 private theorem log2_le_logMaxToks {n s : ℕ} (hs : s ≤ maxToks n) :
     Nat.log 2 s ≤ logMaxToks n := by
-  have h1 : 1 ≤ maxToks n := maxToks_pos n
-  have hsz_pos : 1 ≤ Nat.size (maxToks n) := Nat.size_pos.mpr h1
-  have hlt : maxToks n < 2 ^ Nat.size (maxToks n) := Nat.lt_size_self _
-  have hle : s < 2 ^ (logMaxToks n + 1) := by
-    dsimp only [logMaxToks]
-    rw [Nat.sub_add_cancel hsz_pos]
-    exact lt_of_le_of_lt hs hlt
-  rcases Nat.eq_zero_or_pos s with rfl | hs_pos
-  · simp
-  · exact Nat.lt_succ_iff.mp ((Nat.log_lt_iff_lt_pow (by decide) hs_pos.ne').mpr hle)
+  dsimp only [logMaxToks]
+  nat_log
 
 /-! #### Pure prefix-token balance and syntax characterization -/
 

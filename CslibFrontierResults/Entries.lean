@@ -2474,7 +2474,10 @@ register_result "magnification" where
     2^n-bit truth tables in standard binary order has De Morgan circuits of size \
     2^n·c·(n + s(n) + 1)^c, counting all operation gates. Hence if for some k and every c > 0 \
     some 2^n-bit slice of MCSP[n^k] needs more than 2^n·c·(n + 1)^c gates, then NP ⊄ P/poly \
-    and P ≠ NP. Size-only lower-bound hypothesis."
+    and P ≠ NP. Relative to McKay–Murray–Williams Theorem 1.4 (third bullet), this assumes a \
+    stronger lower-bound hypothesis: decision MCSP[s] (with no oracle, A = ∅) rather than \
+    search-MCSP^A[s], and a size-only lower bound rather than a simultaneous size-and-depth \
+    lower bound."
 
 register_result "gap-mcsp-magnification" where
   title := "Oliveira–Pich–Santhanam: N^(1+ε) lower bounds for Gap-MCSP imply NP ⊄ P/poly"
@@ -2551,9 +2554,10 @@ register_result "depth-five-imm-upper" where
   scope := "Over every commutative semiring and for every n ≥ 2, some syntactically \
     homogeneous ΣΠΣΠΣ circuit computes IMM_{n,n} as a formal polynomial with at most \
     n^(√n + 4) lower product, middle sum and upper product gates; for n ≤ r·t the exact count \
-    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves \
-    and bottom sums are not counted, and there are n^(r+1) upper products where the source \
-    has n^(r-1). With depth-five-imm the size is n^Θ(√n) over characteristic zero."
+    is r·n^(t+1) + r·n² + n^(r+1). Normalized model Cslib.Circuits.DepthFive.Circuit: leaves, \
+    bottom sums, and the output gate are not counted, and there are n^(r+1) upper products \
+    where the source has n^(r-1). With depth-five-imm the size is n^Θ(√n) over \
+    characteristic zero."
 
 register_result "hitting-set-derivative-closed" where
   title := "Polynomial hitting sets for small partial-derivative spaces"

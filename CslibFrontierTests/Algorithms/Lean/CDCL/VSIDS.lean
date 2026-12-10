@@ -7,18 +7,16 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Algorithms.Lean.CDCL.Luby
+import CslibFrontier.Algorithms.Lean.CDCL.Minimize
+import CslibFrontier.Algorithms.Lean.CDCL.Phase
 import CslibFrontier.Algorithms.Lean.CDCL.VSIDS
 
 /-!
-# VSIDS
+# CDCL heuristics and clause minimization: VSIDS, Luby restarts, phase saving, and minimization
 
-The kernel checks the activities: a fresh state picks the first unassigned variable; a bumped
-variable is picked first; a later bump outweighs an earlier one, because the increment grows;
-assigned variables are never picked; and an activity past the limit scales every activity down.
-It also runs the variable order, an indexed heap: inserting records each variable's position;
-popping gives the most active unassigned variable, skipping assigned variables and variables no
-longer occurring in the database, and breaks ties by variable; bumping moves a variable up, and
-past the limit rebuilds the heap; and with every variable assigned, popping empties the heap.
+Kernel-checked (`decide` / `decide +kernel`) tests for VSIDS activity and indexed variable-order
+heap, the Luby restart sequence, phase saving, and basic vs. recursive learned-clause minimization.
 -/
 
 set_option linter.privateModule false
@@ -130,5 +128,100 @@ example : (Assign.unassign ⟨#[]⟩ [1000000]).vals.size = 0 := by decide
 
 /-- Unassigning a variable within the array clears it and keeps the size. -/
 example : (Assign.unassign ⟨#[2, 1]⟩ [1]).vals = #[2, 0] := by decide
+
+section Luby
+
+/-- The first terms, with base 2. -/
+example : (List.range 15).map (luby 2) = [1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8] := by
+  decide
+
+/-- The recursive description: the complete subsequence of length `2 ^ (k + 1) - 1` is two copies
+of the one of length `2 ^ k - 1`, then `2 ^ k`; checked up to length 63. -/
+private def lubyRef : ℕ → List ℕ
+  | 0 => []
+  | k + 1 => lubyRef k ++ lubyRef k ++ [2 ^ k]
+
+example : (List.range 63).map (luby 2) = lubyRef 6 := by decide
+
+/-- With base 3. -/
+example : (List.range 7).map (luby 3) = [1, 1, 3, 1, 1, 3, 9] := by decide
+
+end Luby
+
+section Phase
+
+/-- Fresh variables are decided negative. -/
+example : (Phases.init 3).get 1 = false := by decide
+
+/-- Undoing `x₁` (true) and the decision `¬x₂` saves both values; `x₀` keeps its phase. -/
+example :
+    let P := (Phases.init 3).save [⟨(1, true), false⟩, ⟨(2, false), true⟩]
+    P.get 0 = false ∧ P.get 1 = true ∧ P.get 2 = false := by
+  decide
+
+/-- A later backjump overwrites a saved phase. -/
+example :
+    (((Phases.init 3).save [⟨(1, true), true⟩]).save [⟨(1, false), true⟩]).get 1 = false := by
+  decide
+
+/-- A phase saved once is kept until the variable is undone again. -/
+example : (((Phases.init 3).save [⟨(1, true), true⟩]).save [⟨(2, true), true⟩]).get 1 = true := by
+  decide
+
+-- Saving a variable past the end of the array grows it: the single positive literal for
+-- variable `1`, saved into the phases of one variable, reads back `true`.
+example : ((Phases.init 1).save [⟨(1, true), false⟩]).get 1 = true := by decide
+
+end Phase
+
+section Minimize
+
+open Cslib.Logic.PL Cslib.Logic.PL.CNF Cslib.Algorithms.WordRAM.ClauseCode
+
+/-- The five clauses of the formula, and the learned clause as the sixth. -/
+private abbrev fx : CNF ℕ :=
+  [[(0, true)], [(0, false), (1, true)], [(2, false), (3, true)], [(3, false), (4, true)],
+    [(2, false), (1, false), (5, true)], [(6, false), (4, false), (5, false), (2, false)]]
+
+/-- The array trail, oldest first (`0`, `1` at the root; decision `2`, implied `3`, `4`, `5`;
+newest decision `6` at position `6`), with variable positions `vpos`. -/
+private def tr : ATrail :=
+  (((((((ATrail.empty.push (litCode (0, true)) 2).push (litCode (1, true)) 3).push
+    (litCode (2, true)) 0).push (litCode (3, true)) 4).push (litCode (4, true)) 5).push
+    (litCode (5, true)) 6).push (litCode (6, true)) 0)
+
+private def vpos : Array ℕ := #[0, 1, 2, 3, 4, 5, 6]
+
+/-- The learned clause `¬d ∨ ¬c ∨ ¬e ∨ ¬a`. -/
+private abbrev C : Clause ℕ := [(6, false), (4, false), (5, false), (2, false)]
+
+/-- The minimized clause and the hints of its RUP step, via `ATrail.reasonAt`, `redundant`, and
+`ATrail.derivedHintsBelow` as `Learned.minimize` computes them at `p = 6`. -/
+private def minimized (recursive : Bool) : Clause ℕ × List ℕ :=
+  let inCArr := (⟨Array.replicate 7 0⟩ : Assign).markLits C
+  let r0 := tr.firstDecGo 0 6
+  let deep : ℕ → Bool :=
+    if recursive then fun _ => true
+    else fun v =>
+      let i := vpos.getD v 0
+      i < r0 && tr.lits.getD i 0 / 2 == v
+  let r := redundant (LRATLog.init fx) (tr.reasonAt vpos 6) inCArr.assigned deep (tr.size + 1)
+    (6, false) C ⟨Array.replicate 7 0⟩
+  ((6, false) :: C.filter fun y => !(y == (6, false)) && !r.memo.holds (y.1, true),
+    tr.derivedHintsBelow 6 r.memo ++ [6])
+
+/-- Basic minimization removes `¬e` and keeps `¬c`; the hints replay the root chain and `e`. -/
+example : minimized false = ([(6, false), (4, false), (2, false)], [1, 2, 5, 6]) := by
+  decide +kernel
+
+/-- Recursive minimization removes `¬c` and `¬e`, through `b`. -/
+example : minimized true = ([(6, false), (2, false)], [1, 2, 3, 4, 5, 6]) := by decide +kernel
+
+/-- Both RUP steps are accepted. -/
+example : ∀ recursive : Bool, propagateHints fx.lratDB
+    ((minimized recursive).1.map Std.Sat.Literal.negate) (minimized recursive).2 = true := by
+  decide +kernel
+
+end Minimize
 
 end CslibFrontierTests.Algorithms.Lean.CDCL.VSIDS

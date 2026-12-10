@@ -251,6 +251,22 @@ theorem smul {c : ℝ} (hc : 0 ≤ c) (hh : IsPolymatroid h) :
   mono hST := mul_le_mul_of_nonneg_left (hh.mono hST) hc
   submod S T := by nlinarith [hh.submod S T]
 
+/-- `IsPolymatroid` is closed under union-preserving subset-block pullbacks
+`S ↦ h (S.biUnion f)`. -/
+theorem comp_biUnion {m : ℕ} (hh : IsPolymatroid h) (f : Fin m → Finset (Fin n)) :
+    IsPolymatroid (fun S : Finset (Fin m) => h (S.biUnion f)) where
+  empty_eq := by simpa using hh.empty_eq
+  mono hST := hh.mono (Finset.biUnion_subset_biUnion_of_subset_left f hST)
+  submod S T := by
+    have h1 : (S ∪ T).biUnion f = S.biUnion f ∪ T.biUnion f := Finset.union_biUnion
+    have h2 : (S ∩ T).biUnion f ⊆ S.biUnion f ∩ T.biUnion f := fun x hx => by
+      rcases Finset.mem_biUnion.mp hx with ⟨i, hi, hix⟩
+      rw [Finset.mem_inter] at hi
+      exact Finset.mem_inter.mpr ⟨Finset.mem_biUnion.mpr ⟨i, hi.1, hix⟩,
+        Finset.mem_biUnion.mpr ⟨i, hi.2, hix⟩⟩
+    rw [h1]
+    linarith [hh.mono h2, hh.submod (S.biUnion f) (T.biUnion f)]
+
 theorem vecCondMutualInfo_nonneg (hh : IsPolymatroid h) (A B C : Finset (Fin n)) :
     0 ≤ vecCondMutualInfo h A B C := by
   have hsub := hh.submod (A ∪ C) (B ∪ C)

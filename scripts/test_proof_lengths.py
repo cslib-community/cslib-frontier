@@ -1530,11 +1530,10 @@ class ProofLengthsTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = self._init_temp_repo(tmp)
-            (repo / "CslibFrontierTests").mkdir()
-            (repo / "CslibFrontierKiCadTests").mkdir()
+            (repo / "CslibFrontierTests" / "KiCad").mkdir(parents=True)
             lib_file = repo / "CslibFrontier" / "Demo.lean"
             test_file = repo / "CslibFrontierTests" / "DemoTest.lean"
-            kicad_file = repo / "CslibFrontierKiCadTests" / "KiCadTest.lean"
+            kicad_file = repo / "CslibFrontierTests" / "KiCad" / "KiCadTest.lean"
             lib_file.write_text("theorem base : True := trivial\n", encoding="utf-8")
             test_file.write_text(mk_example(75, 0, "preexisting"), encoding="utf-8")
             kicad_file.write_text("example : True := trivial\n", encoding="utf-8")
@@ -1589,7 +1588,7 @@ class ProofLengthsTests(unittest.TestCase):
                     out.index("### Long unnamed example proofs (advisory)"),
                 )
                 self.assertIn(
-                    "- 68 lines: `example (line 2)` (CslibFrontierKiCadTests/KiCadTest.lean:2)",
+                    "- 68 lines: `example (line 2)` (CslibFrontierTests/KiCad/KiCadTest.lean:2)",
                     out,
                 )
                 self.assertIn(
@@ -1608,7 +1607,7 @@ class ProofLengthsTests(unittest.TestCase):
                 pack_notices = [n for n in notices if "title=Semicolon-packed proof::" in n]
                 self.assertEqual(len(ex_notices), 2)
                 self.assertEqual(len(pack_notices), 1)
-                self.assertIn("file=CslibFrontierKiCadTests/KiCadTest.lean", ex_notices[0])
+                self.assertIn("file=CslibFrontierTests/KiCad/KiCadTest.lean", ex_notices[0])
                 self.assertIn("file=CslibFrontier/Demo.lean", ex_notices[1])
                 self.assertIn("file=CslibFrontierTests/DemoTest.lean", pack_notices[0])
 
