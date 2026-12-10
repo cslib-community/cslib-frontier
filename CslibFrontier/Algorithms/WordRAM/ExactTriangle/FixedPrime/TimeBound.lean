@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounting
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Bounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity

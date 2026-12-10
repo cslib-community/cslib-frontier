@@ -91,15 +91,6 @@ Fiat–Shamir hash).
   an interactive honest-verifier fair-coin proof (`c ← sampleExp n d`) from an independent random
   ciphertext pair paired with a simulated proof.
 
-## Ideal-sampling steps
-
-* `Cslib.Crypto.PrimeOrderGroupFamily.efficientSpecialHVZK_equalPlaintexts_ideal`: statistical
-  special HVZK against the ideal-nonce prover `equalPlaintextsFamily`, consumed by
-  `advantage_chvzkGame_equalPlaintextsProbFamily_le`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.computationalSpecialHVZK_equalPlaintexts_ideal`:
-  computational special HVZK against the ideal-nonce prover `equalPlaintextsFamily`, consumed by
-  `computationalSpecialHVZK_equalPlaintexts`.
-
 ## Steps toward Theorems 20.2 and 20.3
 
 * In `Cslib.Crypto.Protocols.SigmaProtocol`:
@@ -511,11 +502,7 @@ theorem simulatorRealizedBy_equalPlaintextsSimulator :
       F.equalPlaintextsSimulator (fun i => 1 / 2 ^ i.1) :=
   fun i y c => F.simulatorRealizedBy_chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
-/-- Ideal-sampling step toward `computationalSpecialHVZK_equalPlaintexts`, not the cited Theorem
-19.10 / Definition 19.5(ii) special HVZK: transfers `efficientSpecialHVZK_chaumPedersen_ideal`
-against the ideal-nonce prover `equalPlaintextsFamily` via `EfficientSpecialHVZK.comap`. Consumed by
-`advantage_chvzkGame_equalPlaintextsProbFamily_le`. -/
-theorem efficientSpecialHVZK_equalPlaintexts_ideal :
+private theorem efficientSpecialHVZK_equalPlaintexts_ideal :
     EfficientSpecialHVZK F.equalPlaintextsFamily
       (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
       (fun i y c =>
@@ -536,11 +523,7 @@ theorem accepts_equalPlaintextsSimulator (i : ℕ × F.Desc)
       {tz | (F.equalPlaintextsFamily i).Accepts y tz.1 c tz.2} = 1 :=
   F.accepts_chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
-/-- Ideal-sampling step toward `computationalSpecialHVZK_equalPlaintexts`, not the cited Theorem
-19.10 / Definition 20.6 computational special HVZK: runs against the ideal-nonce prover
-`equalPlaintextsFamily` with zero acceptance error. Consumed by
-`computationalSpecialHVZK_equalPlaintexts`. -/
-theorem computationalSpecialHVZK_equalPlaintexts_ideal (setup : ℕ → PMF F.Desc) :
+private theorem computationalSpecialHVZK_equalPlaintexts_ideal (setup : ℕ → PMF F.Desc) :
     ComputationalSpecialHVZK F.equalPlaintextsFamily
       (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
       (fun i => F.encScalar i.2) (fun n => (setup n).map (n, ·))

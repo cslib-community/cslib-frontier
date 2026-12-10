@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pi
@@ -832,7 +833,7 @@ private theorem zqCfi_backAndForth_step {k q : ℕ} (hk : 2 ≤ k) (u₀ : Fin k
       rw [singleShiftIso_castAway_of_eq u w huw c hc]
     · have hpS : p ∈ S := (Set.mem_insert_iff.1 hp).resolve_left hpi
       obtain ⟨hpu, hbp⟩ := hS p hpS
-      refine ⟨by rw [Function.update_of_ne hpi]; exact haw p hpi, ?_⟩
+      refine ⟨by update_simp using haw p hpi, ?_⟩
       simp only [Function.update_of_ne hpi, RelIso.trans_apply]
       rw [singleShiftIso_castAway_of_ne u w huw (a p) hpu (haw p hpi), hbp]
   · refine ⟨u, φ, fun p hp => ?_⟩
@@ -842,7 +843,7 @@ private theorem zqCfi_backAndForth_step {k q : ℕ} (hk : 2 ≤ k) (u₀ : Fin k
       rw [shiftFiber_of_ne u w huw c hc]
     · have hpS : p ∈ S := (Set.mem_insert_iff.1 hp).resolve_left hpi
       obtain ⟨hpu, hbp⟩ := hS p hpS
-      refine ⟨by rw [Function.update_of_ne hpi]; exact hpu, ?_⟩
+      refine ⟨by update_simp using hpu, ?_⟩
       simp only [Function.update_of_ne hpi, hbp]
 
 /-- **One-sided `(k - 1)`-pebble bijective equivalence of `zqCfiGraph k q 0` and
@@ -1388,30 +1389,22 @@ private theorem OrbitMatch.update_of_mem {n s₁ e₁ s₂ e₂ v : ℕ} {a b : 
   refine ⟨fun p q => ?_, fun p => ?_, fun p => ?_, fun p q => ?_⟩
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact h.eq_iff j₀ q
-    · simp only [hq, Function.update_self, Function.update_of_ne hp]
-      exact h.eq_iff p j₀
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.eq_iff p q
+    · update_simp [hp] using h.eq_iff j₀ q
+    · update_simp [hq] using h.eq_iff p j₀
+    · update_simp using h.eq_iff p q
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact h.iso_iff j₀
-    · simp only [Function.update_of_ne hp]
-      exact h.iso_iff p
+    · update_simp using h.iso_iff p
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact h.apex_iff j₀
-    · simp only [Function.update_of_ne hp]
-      exact h.apex_iff p
+    · update_simp using h.apex_iff p
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self, SimpleGraph.irrefl]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact h.adj_iff j₀ q
-    · simp only [hq, Function.update_self, Function.update_of_ne hp]
-      exact h.adj_iff p j₀
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.adj_iff p q
+    · update_simp [hp] using h.adj_iff j₀ q
+    · update_simp [hq] using h.adj_iff p j₀
+    · update_simp using h.adj_iff p q
 
 private theorem OrbitMatch.update_of_fresh {n s₁ e₁ s₂ e₂ v : ℕ} {a b : Fin v → Fin n}
     (h : OrbitMatch (n := n) (s₁ := s₁) (e₁ := e₁) (s₂ := s₂) (e₂ := e₂) a b)
@@ -1427,31 +1420,24 @@ private theorem OrbitMatch.update_of_fresh {n s₁ e₁ s₂ e₂ v : ℕ} {a b 
   refine ⟨fun p q => ?_, fun p => ?_, fun p => ?_, fun p q => ?_⟩
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact iff_of_false (hc q hq).symm (hd q hq).symm
-    · simp only [hq, Function.update_self, Function.update_of_ne hp]
-      exact iff_of_false (hc p hp) (hd p hp)
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.eq_iff p q
+    · update_simp [hp] using iff_of_false (hc q hq).symm (hd q hq).symm
+    · update_simp [hq] using iff_of_false (hc p hp) (hd p hp)
+    · update_simp using h.eq_iff p q
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact hiso
-    · simp only [Function.update_of_ne hp]
-      exact h.iso_iff p
+    · update_simp using h.iso_iff p
   · by_cases hp : p = i
     · simp only [hp, Function.update_self]
       exact hapex
-    · simp only [Function.update_of_ne hp]
-      exact h.apex_iff p
+    · update_simp using h.apex_iff p
   · by_cases hp : p = i <;> by_cases hq : q = i
     · simp only [hp, hq, Function.update_self, SimpleGraph.irrefl]
-    · simp only [hp, Function.update_self, Function.update_of_ne hq]
-      exact hadj q hq
+    · update_simp [hp] using hadj q hq
     · simp only [hq, Function.update_self, Function.update_of_ne hp]
       rw [SimpleGraph.adj_comm, SimpleGraph.adj_comm (G := apexMatchGraph n s₂ e₂)]
       exact hadj p hp
-    · simp only [Function.update_of_ne hp, Function.update_of_ne hq]
-      exact h.adj_iff p q
+    · update_simp using h.adj_iff p q
 
 /-- Filtering two orbit-matched images by matching predicates gives equal cardinalities. -/
 private theorem card_image_filter_eq {α β : Type*} [DecidableEq β]
@@ -2007,8 +1993,7 @@ private theorem realize_foModTwo_apexMatch_iff
       by_cases hji : j = i
       · subst hji
         simp only [Function.update_self, mem_insert, true_or]
-      · rw [Function.update_of_ne hji]
-        exact Finset.mem_insert_of_mem (mem_image.2 ⟨j, mem_univ j, rfl⟩)
+      · update_simp using Finset.mem_insert_of_mem (mem_image.2 ⟨j, mem_univ j, rfl⟩)
     finset_card [hsub]
 
 open Classical in
