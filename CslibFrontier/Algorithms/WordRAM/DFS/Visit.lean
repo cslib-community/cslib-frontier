@@ -16,9 +16,23 @@ import CslibFrontier.Tactic.UpdateSimp
 /-!
 # Explicit-stack iterative CSR depth-first search (`O(N + M)`)
 
-Exports the DFS register invariant `DfsRegs` and proves the private single-root traversal
-specification `visitRootCode_spec` used by the forward DFS and Kosaraju passes through
-`import all`.
+Explicit-stack single-root traversal on a CSR graph, shared by the forward DFS and Kosaraju passes.
+
+## Main definitions
+
+* `Cslib.Algorithms.WordRAM.DFS.foldEmpty`: pure DFS fold from an empty finishing list.
+* `Cslib.Algorithms.WordRAM.DFS.VisAt`: visited-flag array invariant.
+* `Cslib.Algorithms.WordRAM.DFS.DfsRegs`: DFS register invariant for constants and array bases.
+* `Cslib.Algorithms.WordRAM.DFS.visitRootCode`: single-root explicit-stack DFS traversal.
+
+## Main results
+
+* `Cslib.Algorithms.WordRAM.DFS.foldEmpty_cons`: single-step unfolding of `foldEmpty`.
+* `Cslib.Algorithms.WordRAM.DFS.not_readsWidth_visitRootCode`,
+  `Cslib.Algorithms.WordRAM.DFS.isRandFree_visitRootCode`,
+  `Cslib.Algorithms.WordRAM.DFS.preserves_visitRootCode`: syntactic properties of `visitRootCode`.
+* `Cslib.Algorithms.WordRAM.DFS.visitRootCode_spec`: correctness and linear instruction budget of
+  `visitRootCode`.
 -/
 
 public section
@@ -33,7 +47,7 @@ open Reg
 
 /-- Pure depth-first search over the successor list `es` from the visited set `vis` with an empty
 finishing list. -/
-private def foldEmpty {V : Type*} [DecidableEq V] (adj : V → List V) (k : ℕ)
+@[expose] def foldEmpty {V : Type*} [DecidableEq V] (adj : V → List V) (k : ℕ)
     (es : List V) (vis : Finset V) : Cslib.Algorithms.Lean.DFS.State V :=
   es.foldl (fun t v => visit adj k v t) ⟨vis, []⟩
 
@@ -47,7 +61,9 @@ private theorem foldl_visit_append {V : Type*} [DecidableEq V] (adj : V → List
     rw [visit_eq_of_nil k v vis fin, foldl_visit_append adj k es _ _,
       foldl_visit_append adj k es _ _, List.append_assoc]
 
-private theorem foldEmpty_cons {V : Type*} [DecidableEq V] (adj : V → List V) (k : ℕ)
+/-- Folding `visit` over `v :: es` from an empty finishing list visits `v`, then folds over `es`
+and prepends `es`'s finished vertices to `v`'s. -/
+theorem foldEmpty_cons {V : Type*} [DecidableEq V] (adj : V → List V) (k : ℕ)
     (v : V) (es : List V) (vis : Finset V) :
     foldEmpty adj k (v :: es) vis =
       let s₁ := visit adj k v ⟨vis, []⟩
@@ -65,7 +81,7 @@ private theorem visit_eq_foldEmpty {V : Type*} [DecidableEq V] {adj : V → List
   simp [visit, hu, foldEmpty]
 
 /-- The visited flags at `visAddr` encode the set `vis`. -/
-private def VisAt {N : ℕ} (vis : Finset (Fin N)) (visAddr : ℕ) (mem : ℕ → ℕ) : Prop :=
+@[expose] def VisAt {N : ℕ} (vis : Finset (Fin N)) (visAddr : ℕ) (mem : ℕ → ℕ) : Prop :=
   ∀ w : Fin N, mem (visAddr + w.val) = (decide (w ∈ vis)).toNat
 
 /-- Register invariant of the depth-first search: constants and array bases. -/
@@ -79,7 +95,8 @@ structure DfsRegs (offAddr edgeAddr visAddr finAddr stkAddr : ℕ) (x : Data 28)
   hfin : x.regs finB = finAddr
   hstk : x.regs stkB = stkAddr
 
-private theorem dfsRegs_of_frame {offAddr edgeAddr visAddr finAddr stkAddr : ℕ} {x y : Data 28}
+/-- `DfsRegs` transfers to any state agreeing on registers below `18`. -/
+theorem dfsRegs_of_frame {offAddr edgeAddr visAddr finAddr stkAddr : ℕ} {x y : Data 28}
     (hx : DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x)
     (hfr : ∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) :
     DfsRegs offAddr edgeAddr visAddr finAddr stkAddr y := by
@@ -129,11 +146,24 @@ private def dfsLoop : Code .standard 28 :=
   .loop (.lt cZero pReg) dfsStepBody
 
 /-- Visit the root `uReg` if it is unvisited, running the DFS loop from it. -/
-private def visitRootCode : Code .standard 28 := ram[
+def visitRootCode : Code .standard 28 := ram[
   addr ← visB + uReg; jReg ← *addr;
   if jReg = cZero then [
     ⟪dfsPushRoot.seq dfsLoop⟫ ]
   else [ pReg ← cZero ] ]
+
+/-- `visitRootCode` does not read the word width. -/
+theorem not_readsWidth_visitRootCode : ¬ visitRootCode.ReadsWidth := by decide +kernel
+
+/-- `visitRootCode` is `rand`-free. -/
+theorem isRandFree_visitRootCode : visitRootCode.IsRandFree := by decide +kernel
+
+/-- `visitRootCode` preserves every register below `19`, `compIdxReg`, and `oldFinReg`. -/
+theorem preserves_visitRootCode (r : Fin 28)
+    (hr : r.val < 19 ∨ r = compIdxReg ∨ r = oldFinReg) :
+    visitRootCode.Preserves r := by
+  revert r hr
+  decide +kernel
 
 /-- Instruction budget of the DFS loop on the remaining successors `es` of a frame, given the
 vertices `new` finished during it. -/
@@ -466,16 +496,18 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
           have hvlt := v.isLt
           exact (outside' a (by lia)).trans ((outside a (by lia)).trans (hx₁_out a (by lia)))
 
-private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N))
-    (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
+/-- Visiting the root `r` in `uReg` executes `visit adj N r ⟨vis, []⟩`, writing the newly
+finished vertices in reverse order at `finAddr + F₀` within
+`16 + 60 * |finished| + 36 * outDegreeSum` instructions. -/
+theorem visitRootCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
+    (offAddr edgeAddr visAddr finAddr stkAddr : ℕ)
     (hdisj1 : offAddr + N + 1 ≤ visAddr)
-    (hdisj2 : edgeAddr + Mc ≤ visAddr)
+    (hdisj2 : edgeAddr + csrOffset adj N ≤ visAddr)
     (hdisj3 : visAddr + N ≤ finAddr)
     (hdisj4 : finAddr + N ≤ stkAddr)
-    (hmc : csrOffset adj N ≤ Mc)
-    (hfit : Fits w (stkAddr + 3 * N + Mc + 4))
+    (hfit : Fits w (stkAddr + 3 * N + csrOffset adj N + 4))
     (r : Fin N) (F₀ : ℕ) (vis : Finset (Fin N))
-    (hcons : F₀ + (N - vis.card) ≤ N)
+    (hcons : F₀ ≤ vis.card)
     {x : Data 28}
     (hregs : DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x)
     (hcsr : CSRAt adj offAddr edgeAddr x.mem)
@@ -541,7 +573,8 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
           r :: (foldEmpty adj k' (adj r) vis₁).finished⟩ :=
       (congrArg (fun fuel => visit adj fuel r ⟨vis, []⟩) hkN).trans (visit_eq_foldEmpty hmem)
     obtain ⟨z, run, hr, hc, hv, hp, hf, hfin, hm, hreg⟩ := dfsLoop_prefix adj offAddr
-      edgeAddr visAddr finAddr stkAddr Mc hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit k' r (adj r)
+      edgeAddr visAddr finAddr stkAddr (csrOffset adj N) hdisj1 hdisj2 hdisj3 hdisj4 le_rfl
+      hfit k' r (adj r)
       0 0 F₀ vis₁ x₁ (by simp) (by simp) hk' hcons_root
       (dfsRegs_of_frame hregs fun reg hreg => by wram_simp [hx₁])
       (hcsr.of_eqOn (fun _ _ => by update_simp [hx₁]) (fun _ _ => by update_simp [hx₁]))

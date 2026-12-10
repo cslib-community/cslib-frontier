@@ -11,18 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.IntegerMatrixPowering
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
-import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -353,34 +349,33 @@ private theorem haltsWithin_and_acceptCount_binarizeCTM {k : ℕ} {State : Type}
               [step0Action M b (q, j, idxF) c.inputSymbol c.workTapeSymbols,
                step1Action M b (q, j, idxF) c.inputSymbol c.workTapeSymbols] := by
             rw [binarizeCTM_actions_branch M b rfl (by simp only [j]; omega), hsym_in, hsym_wk]
+          have hbranch_apply (idx' : Fin (2 ^ b)) :
+              ({ inputTape := 0, workTapes := fun _ => (none, 0), output := none,
+                  state := some (q, ⟨j.val + 1, by dsimp only [j]; omega⟩, idx') } :
+                Turing.Action k Bool (BinarizeState State b)).apply (mkCfg j idxF) =
+                mkCfg j' idx' := by
+            apply Cfg.ext
+            · simp only [Turing.Action.apply_state, mkCfg, Option.some.injEq, Prod.mk.injEq,
+                true_and, j']
+              exact ⟨Fin.ext (by simp only [j]; omega), trivial⟩
+            · simp [Turing.Action.apply_inputPos, moveInputPos, mkCfg]
+            · funext i z
+              simp [Turing.Action.apply_workTapes, mkCfg]
+            · funext i
+              simp [Turing.Action.apply_workTapePos, mkCfg]
+            · simp [Turing.Action.apply_output, mkCfg]
           have hnext0 :
               (step0Action M b (q, j, idxF) c.inputSymbol c.workTapeSymbols).apply
                 (mkCfg j idxF) = mkCfg j' ⟨2 * idx, h2_0_b⟩ := by
-            dsimp only [step0Action, j, idxF]
-            rw [dite_eq_left (by omega)]
-            apply Cfg.ext
-            · simp only [Turing.Action.apply_state, mkCfg, Option.some.injEq, Prod.mk.injEq,
-                true_and, j']
-              exact ⟨Fin.ext (by simp only; omega),
-                Fin.ext (Nat.mod_eq_of_lt h2_0_b)⟩
-            · simp [Turing.Action.apply_inputPos, moveInputPos, mkCfg]
-            · funext i z; simp [Turing.Action.apply_workTapes, mkCfg]
-            · funext i; simp [Turing.Action.apply_workTapePos, mkCfg]
-            · simp [Turing.Action.apply_output, mkCfg]
+            dsimp only [step0Action]
+            rw [dite_eq_left (by simp only [j]; omega), hbranch_apply]
+            exact congrArg (mkCfg j') (Fin.ext (Nat.mod_eq_of_lt h2_0_b))
           have hnext1 :
               (step1Action M b (q, j, idxF) c.inputSymbol c.workTapeSymbols).apply
                 (mkCfg j idxF) = mkCfg j' ⟨2 * idx + 1, h2_1_b⟩ := by
-            dsimp only [step1Action, j, idxF]
-            rw [dite_eq_left (by omega)]
-            apply Cfg.ext
-            · simp only [Turing.Action.apply_state, mkCfg, Option.some.injEq, Prod.mk.injEq,
-                true_and, j']
-              exact ⟨Fin.ext (by simp only; omega),
-                Fin.ext (Nat.mod_eq_of_lt h2_1_b)⟩
-            · simp [Turing.Action.apply_inputPos, moveInputPos, mkCfg]
-            · funext i z; simp [Turing.Action.apply_workTapes, mkCfg]
-            · funext i; simp [Turing.Action.apply_workTapePos, mkCfg]
-            · simp [Turing.Action.apply_output, mkCfg]
+            dsimp only [step1Action]
+            rw [dite_eq_left (by simp only [j]; omega), hbranch_apply]
+            exact congrArg (mkCfg j') (Fin.ext (Nat.mod_eq_of_lt h2_1_b))
           have hc0 := ihd (by omega) (2 * idx) h2_0_lt
           have hc1 := ihd (by omega) (2 * idx + 1) h2_1_lt
           dsimp only at hc0 hc1
@@ -636,34 +631,20 @@ private theorem exists_binarized_polyClock_of_mem_SharpL {f : List Bool → ℕ}
   let b := bound
   have hpow : ∀ q sym work, (M.tr q sym work Empty.elim).length ≤ 2 ^ b := by
     intro q sym work
-    let cfg : Cfg k Bool State [] :=
+    let w : List Bool := match sym with | none => [] | some bit => [bit]
+    let cfg : Cfg k Bool State w :=
       { state := some q
-        inputPos := ⟨0, by omega⟩
+        inputPos := ⟨match sym with | none => 0 | some _ => 1, by cases sym <;> simp [w]⟩
         workTapes := fun i z => if z = 0 then work i else none
         workTapePos := fun _ => 0
         output := [] }
-    -- Use `hbound` via an input word exposing `sym`.
-    rcases sym with _ | bit
-    · have h1 := hbound [] cfg
-      have hin : cfg.inputSymbol = none := by
-        rw [Cfg.inputSymbol_eq_inputAt]; rfl
-      have hwk : cfg.workTapeSymbols = work := by
-        funext i; simp [Cfg.workTapeSymbols, cfg]
-      simp only [MultiTapeCTM.actions, cfg, hin, hwk, List.length_map] at h1
-      exact h1.trans (Nat.le_of_lt Nat.lt_two_pow_self)
-    · let cfg1 : Cfg k Bool State [bit] :=
-        { state := some q
-          inputPos := ⟨1, by omega⟩
-          workTapes := fun i z => if z = 0 then work i else none
-          workTapePos := fun _ => 0
-          output := [] }
-      have h1 := hbound [bit] cfg1
-      have hin : cfg1.inputSymbol = some bit := by
-        rw [Cfg.inputSymbol_eq_inputAt]; rfl
-      have hwk : cfg1.workTapeSymbols = work := by
-        funext i; simp [Cfg.workTapeSymbols, cfg1]
-      simp only [MultiTapeCTM.actions, cfg1, hin, hwk, List.length_map] at h1
-      exact h1.trans (Nat.le_of_lt Nat.lt_two_pow_self)
+    have h1 := hbound w cfg
+    have hin : cfg.inputSymbol = sym := by
+      rw [Cfg.inputSymbol_eq_inputAt]; cases sym <;> rfl
+    have hwk : cfg.workTapeSymbols = work := by
+      funext i; simp [Cfg.workTapeSymbols, cfg]
+    simp only [MultiTapeCTM.actions, cfg, hin, hwk, List.length_map] at h1
+    exact h1.trans (Nat.le_of_lt Nat.lt_two_pow_self)
   obtain ⟨d, hd⟩ := MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log
     (binarizeCTM M b).toNTM c
   refine ⟨k, State, inferInstance, M, b, c, d, fun w => ?_⟩
@@ -1144,6 +1125,32 @@ private theorem sum_accMat_pow_succ_eq_acceptCount (M : MultiTapeCTM k Bool Stat
   rw [Matrix.mulVec_mulVec, ← pow_succ, hstart] at hmain
   simpa only [Matrix.mulVec, dotProduct, Pi.one_apply, mul_one] using hmain
 
+/-- `List.ofFn`-indexed corollary of `sum_accMat_pow_succ_eq_acceptCount`. -/
+private theorem sum_accMat_pow_succ_ofFn (M : MultiTapeCTM k Bool State) (b c : ℕ)
+    {n t : ℕ} (x : BitString n)
+    (hs : (binarizeCTM M b).toNTM.RunsInSpace (List.ofFn x)
+      (c * (Nat.log2 (List.ofFn x).length + 1)))
+    (hhalt : (binarizeCTM M b).HaltsWithin t
+      (Cfg.init (binarizeCTM M b).initial (List.ofFn x))) :
+    let B := radix (radixExponent (BinarizeState State b) c) n
+    let A : Matrix (Fin (vertexBound (k := k) B)) (Fin (vertexBound (k := k) B)) ℕ :=
+      fun u z => accAdj M b B n u.val z.val (List.ofFn x)[queryIndex (k := k) B u.val]?
+    (∑ z : Fin (vertexBound (k := k) B),
+      (A ^ (t + 1)) ⟨startID (binarizeCTM M b).toNTM B, startID_lt (card_succ_lt_radix c n)⟩ z) =
+      (binarizeCTM M b).acceptCount t (Cfg.init (binarizeCTM M b).initial (List.ofFn x)) := by
+  have hgen : ∀ (w : List Bool) (m : ℕ) (_ : m = w.length)
+      (_ : (binarizeCTM M b).toNTM.RunsInSpace w (c * (Nat.log2 w.length + 1)))
+      (_ : (binarizeCTM M b).HaltsWithin t (Cfg.init (binarizeCTM M b).initial w)),
+      let B := radix (radixExponent (BinarizeState State b) c) m
+      let A : Matrix (Fin (vertexBound (k := k) B)) (Fin (vertexBound (k := k) B)) ℕ :=
+        fun u z => accAdj M b B m u.val z.val w[queryIndex (k := k) B u.val]?
+      (∑ z : Fin (vertexBound (k := k) B),
+        (A ^ (t + 1)) ⟨startID (binarizeCTM M b).toNTM B, startID_lt (card_succ_lt_radix c m)⟩ z) =
+        (binarizeCTM M b).acceptCount t (Cfg.init (binarizeCTM M b).initial w) := by
+    intro w m hm hsw hhw; subst hm
+    exact sum_accMat_pow_succ_eq_acceptCount M b c hsw hhw
+  exact hgen (List.ofFn x) n (List.length_ofFn (f := x)).symm hs hhalt
+
 /-! ### 3. Linear-workspace certificates for `accAdj` and `accRowSum` -/
 
 private theorem any_inSpace' {α ι : Type} {enc : α ↪ List Bool} {S : α → ℕ}
@@ -1269,151 +1276,137 @@ private theorem sum_fin_comb {V₁ V₂ : ℕ} (f : Fin (1 + V₁ + V₂ + 1) �
     exact Finset.sum_congr rfl fun v _ => dite_eq_left (by omega)
   rw [h0, hs, h1, h2]
 
-private theorem combMat_zero_zero {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ ⟨0, by omega⟩ = 0 := by
-  dsimp only [combMat]; rw [ite_eq_left rfl, ite_eq_right (by omega)]
+private theorem sum_combMat_zero {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
+    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂)
+    (f : Fin (1 + V₁ + V₂ + 1) → ℕ) :
+    (∑ v : Fin (1 + V₁ + V₂ + 1), combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ v * f v) =
+      f (emb1 s₁) + f (emb2 s₂) := by
+  rw [sum_fin_comb]
+  have hs₁ := s₁.isLt
+  have hs₂ := s₂.isLt
+  have h0 : combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ ⟨0, by omega⟩ = 0 := by
+    dsimp only [combMat]
+    rw [ite_eq_left rfl, ite_eq_right (by omega)]
+  have hs : combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ (sinkIdx V₁ V₂) = 0 := by
+    dsimp only [combMat, sinkIdx]
+    rw [ite_eq_left rfl, ite_eq_right (by omega)]
+  have h1 : ∀ v : Fin V₁, combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ (emb1 v) = if v = s₁ then 1 else 0 := by
+    intro v
+    dsimp only [combMat, emb1]
+    rw [ite_eq_left rfl]
+    have hv := v.isLt
+    by_cases h : v = s₁
+    · subst h
+      rw [ite_eq_left (Or.inl rfl), ite_eq_left rfl]
+    · have hne : v.val ≠ s₁.val := fun he => h (Fin.ext he)
+      rw [ite_eq_right (by omega), ite_eq_right h]
+  have h2 : ∀ v : Fin V₂, combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ (emb2 v) = if v = s₂ then 1 else 0 := by
+    intro v
+    dsimp only [combMat, emb2]
+    rw [ite_eq_left rfl]
+    have hv := v.isLt
+    by_cases h : v = s₂
+    · subst h
+      rw [ite_eq_left (Or.inr rfl), ite_eq_left rfl]
+    · have hne : v.val ≠ s₂.val := fun he => h (Fin.ext he)
+      rw [ite_eq_right (by omega), ite_eq_right h]
+  simp only [h0, hs, h1, h2, zero_mul, zero_add, add_zero, ite_mul, one_mul,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
-private theorem combMat_zero_emb1 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (v : Fin V₁) :
-    combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ (emb1 v) = if v = s₁ then 1 else 0 := by
-  dsimp only [combMat, emb1]
-  rw [ite_eq_left rfl]
-  have hv := v.isLt; have hs₁ := s₁.isLt; have hs₂ := s₂.isLt
-  by_cases h : v = s₁
-  · subst h; rw [ite_eq_left (Or.inl rfl), ite_eq_left rfl]
-  · have hne : v.val ≠ s₁.val := fun he => h (Fin.ext he)
-    rw [ite_eq_right (by omega), ite_eq_right h]
+private theorem sum_combMat_emb1 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
+    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₁)
+    (f : Fin (1 + V₁ + V₂ + 1) → ℕ) :
+    (∑ v : Fin (1 + V₁ + V₂ + 1), combMat A₁ A₂ s₁ s₂ (emb1 u) v * f v) =
+      ∑ v : Fin V₁, A₁ u v * f (emb1 v) := by
+  rw [sum_fin_comb]
+  have hu := u.isLt
+  have h0 : combMat A₁ A₂ s₁ s₂ (emb1 u) ⟨0, by omega⟩ = 0 := by
+    dsimp only [combMat, emb1]
+    rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_right (by omega)]
+  have h1 : ∀ v : Fin V₁, combMat A₁ A₂ s₁ s₂ (emb1 u) (emb1 v) = A₁ u v := fun v => by
+    dsimp only [combMat, emb1]
+    have hv := v.isLt
+    rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_left (by omega)]
+    congr 1 <;> exact Fin.ext (by simp only; omega)
+  have h2 : ∀ v : Fin V₂, combMat A₁ A₂ s₁ s₂ (emb1 u) (emb2 v) = 0 := fun v => by
+    dsimp only [combMat, emb1, emb2]
+    have hv := v.isLt
+    rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_right (by omega)]
+  have hs : combMat A₁ A₂ s₁ s₂ (emb1 u) (sinkIdx V₁ V₂) = 0 := by
+    dsimp only [combMat, emb1, sinkIdx]
+    rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_right (by omega)]
+  simp only [h0, h1, h2, hs, zero_mul, Finset.sum_const_zero, zero_add, add_zero]
 
-private theorem combMat_zero_emb2 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (v : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ (emb2 v) = if v = s₂ then 1 else 0 := by
-  dsimp only [combMat, emb2]
-  rw [ite_eq_left rfl]
-  have hv := v.isLt; have hs₁ := s₁.isLt; have hs₂ := s₂.isLt
-  by_cases h : v = s₂
-  · subst h; rw [ite_eq_left (Or.inr rfl), ite_eq_left rfl]
-  · have hne : v.val ≠ s₂.val := fun he => h (Fin.ext he)
-    rw [ite_eq_right (by omega), ite_eq_right h]
+private theorem sum_combMat_emb2 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
+    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₂)
+    (f : Fin (1 + V₁ + V₂ + 1) → ℕ) :
+    (∑ v : Fin (1 + V₁ + V₂ + 1), combMat A₁ A₂ s₁ s₂ (emb2 u) v * f v) =
+      (∑ v : Fin V₂, A₂ u v * f (emb2 v)) + (2 - ∑ z : Fin V₂, A₂ u z) * f (sinkIdx V₁ V₂) := by
+  rw [sum_fin_comb]
+  have hu := u.isLt
+  have h0 : combMat A₁ A₂ s₁ s₂ (emb2 u) ⟨0, by omega⟩ = 0 := by
+    dsimp only [combMat, emb2]
+    rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
+      dite_eq_right (by omega), ite_eq_right (by omega)]
+  have h1 : ∀ v : Fin V₁, combMat A₁ A₂ s₁ s₂ (emb2 u) (emb1 v) = 0 := fun v => by
+    dsimp only [combMat, emb2, emb1]
+    have hv := v.isLt
+    rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
+      dite_eq_right (by omega), ite_eq_right (by omega)]
+  have h2 : ∀ v : Fin V₂, combMat A₁ A₂ s₁ s₂ (emb2 u) (emb2 v) = A₂ u v := fun v => by
+    dsimp only [combMat, emb2]
+    have hv := v.isLt
+    rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
+      dite_eq_left (by omega)]
+    congr 1 <;> exact Fin.ext (by simp only; omega)
+  have hs : combMat A₁ A₂ s₁ s₂ (emb2 u) (sinkIdx V₁ V₂) = 2 - ∑ z : Fin V₂, A₂ u z := by
+    dsimp only [combMat, emb2, sinkIdx]
+    rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
+      dite_eq_right (by omega), ite_eq_left rfl]
+    congr 2
+    funext z
+    congr 1
+    exact Fin.ext (by simp only; omega)
+  simp only [h0, h1, h2, hs, zero_mul, Finset.sum_const_zero, zero_add]
 
-private theorem combMat_zero_sink {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ ⟨0, by omega⟩ (sinkIdx V₁ V₂) = 0 := by
-  dsimp only [combMat, sinkIdx]
-  have hs₁ := s₁.isLt; have hs₂ := s₂.isLt
-  rw [ite_eq_left rfl, ite_eq_right (by omega)]
-
-private theorem combMat_emb1_zero {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₁) :
-    combMat A₁ A₂ s₁ s₂ (emb1 u) ⟨0, by omega⟩ = 0 := by
-  dsimp only [combMat, emb1]; have hu := u.isLt
-  rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_right (by omega)]
-
-private theorem combMat_emb1_emb1 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u v : Fin V₁) :
-    combMat A₁ A₂ s₁ s₂ (emb1 u) (emb1 v) = A₁ u v := by
-  dsimp only [combMat, emb1]; have hu := u.isLt; have hv := v.isLt
-  rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_left (by omega)]
-  congr 1 <;> exact Fin.ext (by simp only; omega)
-
-private theorem combMat_emb1_emb2 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₁) (v : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ (emb1 u) (emb2 v) = 0 := by
-  dsimp only [combMat, emb1, emb2]; have hu := u.isLt; have hv := v.isLt
-  rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_right (by omega)]
-
-private theorem combMat_emb1_sink {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₁) :
-    combMat A₁ A₂ s₁ s₂ (emb1 u) (sinkIdx V₁ V₂) = 0 := by
-  dsimp only [combMat, emb1, sinkIdx]; have hu := u.isLt
-  rw [ite_eq_right (by omega), dite_eq_left (by omega), dite_eq_right (by omega)]
-
-private theorem combMat_emb2_zero {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ (emb2 u) ⟨0, by omega⟩ = 0 := by
-  dsimp only [combMat, emb2]; have hu := u.isLt
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
-    dite_eq_right (by omega), ite_eq_right (by omega)]
-
-private theorem combMat_emb2_emb1 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₂) (v : Fin V₁) :
-    combMat A₁ A₂ s₁ s₂ (emb2 u) (emb1 v) = 0 := by
-  dsimp only [combMat, emb2, emb1]; have hu := u.isLt; have hv := v.isLt
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
-    dite_eq_right (by omega), ite_eq_right (by omega)]
-
-private theorem combMat_emb2_emb2 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u v : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ (emb2 u) (emb2 v) = A₂ u v := by
-  dsimp only [combMat, emb2]; have hu := u.isLt; have hv := v.isLt
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
-    dite_eq_left (by omega)]
-  congr 1 <;> exact Fin.ext (by simp only; omega)
-
-private theorem combMat_emb2_sink {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ (emb2 u) (sinkIdx V₁ V₂) = 2 - ∑ z : Fin V₂, A₂ u z := by
-  dsimp only [combMat, emb2, sinkIdx]; have hu := u.isLt
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
-    dite_eq_right (by omega), ite_eq_left rfl]
-  congr 2; funext z; congr 1; exact Fin.ext (by simp only; omega)
-
-private theorem combMat_sink_zero {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ (sinkIdx V₁ V₂) ⟨0, by omega⟩ = 0 := by
-  dsimp only [combMat, sinkIdx]
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
-    ite_eq_right (by omega)]
-
-private theorem combMat_sink_emb1 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (v : Fin V₁) :
-    combMat A₁ A₂ s₁ s₂ (sinkIdx V₁ V₂) (emb1 v) = 0 := by
-  dsimp only [combMat, sinkIdx, emb1]; have hv := v.isLt
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
-    ite_eq_right (by omega)]
-
-private theorem combMat_sink_emb2 {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) (v : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ (sinkIdx V₁ V₂) (emb2 v) = 0 := by
-  dsimp only [combMat, sinkIdx, emb2]; have hv := v.isLt
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
-    ite_eq_right (by omega)]
-
-private theorem combMat_sink_sink {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
-    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂) :
-    combMat A₁ A₂ s₁ s₂ (sinkIdx V₁ V₂) (sinkIdx V₁ V₂) = 2 := by
-  dsimp only [combMat, sinkIdx]
-  rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega), ite_eq_left rfl]
+private theorem sum_combMat_sink {V₁ V₂ : ℕ} (A₁ : Matrix (Fin V₁) (Fin V₁) ℕ)
+    (A₂ : Matrix (Fin V₂) (Fin V₂) ℕ) (s₁ : Fin V₁) (s₂ : Fin V₂)
+    (f : Fin (1 + V₁ + V₂ + 1) → ℕ) :
+    (∑ v : Fin (1 + V₁ + V₂ + 1), combMat A₁ A₂ s₁ s₂ (sinkIdx V₁ V₂) v * f v) =
+      2 * f (sinkIdx V₁ V₂) := by
+  rw [Finset.sum_eq_single (sinkIdx V₁ V₂)]
+  · dsimp only [combMat, sinkIdx]
+    rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
+      ite_eq_left rfl]
+  · intro v _ hv
+    have hne : v.val ≠ 1 + V₁ + V₂ := fun h => hv (Fin.ext h)
+    dsimp only [combMat, sinkIdx]
+    rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
+      ite_eq_right hne, zero_mul]
+  · simp
 
 private theorem combMat_row_sum_le {V₁ V₂ : ℕ}
     {A₁ : Matrix (Fin V₁) (Fin V₁) ℕ} {A₂ : Matrix (Fin V₂) (Fin V₂) ℕ}
     (hrow₁ : ∀ u, ∑ v, A₁ u v ≤ 2) (hrow₂ : ∀ u, ∑ v, A₂ u v ≤ 2)
     (s₁ : Fin V₁) (s₂ : Fin V₂) (u : Fin (1 + V₁ + V₂ + 1)) :
     ∑ v : Fin (1 + V₁ + V₂ + 1), combMat A₁ A₂ s₁ s₂ u v ≤ 2 := by
-  rw [sum_fin_comb]
+  have h1 : (∑ v : Fin (1 + V₁ + V₂ + 1), combMat A₁ A₂ s₁ s₂ u v) =
+      ∑ v : Fin (1 + V₁ + V₂ + 1), combMat A₁ A₂ s₁ s₂ u v * 1 := by simp only [mul_one]
+  rw [h1]
   have hu_lt := u.isLt
   by_cases hu0 : u.val = 0
-  · have hu : u = ⟨0, by omega⟩ := Fin.ext hu0
-    rw [hu]
-    simp only [combMat_zero_zero, combMat_zero_emb1, combMat_zero_emb2, combMat_zero_sink,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, zero_add, add_zero, le_rfl]
+  · rw [show u = ⟨0, by omega⟩ from Fin.ext hu0, sum_combMat_zero]
   · by_cases hu1 : u.val < 1 + V₁
-    · have hu : u = emb1 ⟨u.val - 1, by omega⟩ := Fin.ext (by simp only [emb1]; omega)
-      rw [hu]
-      simp only [combMat_emb1_zero, combMat_emb1_emb1, combMat_emb1_emb2, combMat_emb1_sink,
-        Finset.sum_const_zero, zero_add, add_zero]
-      exact hrow₁ ⟨u.val - 1, by omega⟩
+    · rw [show u = emb1 ⟨u.val - 1, by omega⟩ from Fin.ext (by simp only [emb1]; omega),
+        sum_combMat_emb1]
+      simpa only [mul_one] using hrow₁ ⟨u.val - 1, by omega⟩
     · by_cases hu2 : u.val < 1 + V₁ + V₂
-      · have hu : u = emb2 ⟨u.val - (1 + V₁), by omega⟩ := Fin.ext (by simp only [emb2]; omega)
-        rw [hu]
-        simp only [combMat_emb2_zero, combMat_emb2_emb1, combMat_emb2_emb2, combMat_emb2_sink,
-          Finset.sum_const_zero, zero_add, add_zero]
+      · rw [show u = emb2 ⟨u.val - (1 + V₁), by omega⟩ from Fin.ext (by simp only [emb2]; omega),
+          sum_combMat_emb2]
         have hr2 := hrow₂ ⟨u.val - (1 + V₁), by omega⟩
+        simp only [mul_one]
         omega
-      · have hu : u = sinkIdx V₁ V₂ := Fin.ext (by simp only [sinkIdx]; omega)
-        rw [hu]
-        simp only [combMat_sink_zero, combMat_sink_emb1, combMat_sink_emb2, combMat_sink_sink,
-          Finset.sum_const_zero, zero_add, le_rfl]
+      · rw [show u = sinkIdx V₁ V₂ from Fin.ext (by simp only [sinkIdx]; omega), sum_combMat_sink]
 
 /-- Key additive identity for `combMat`: the filtered row sum at horizon `t + 1` satisfies
 `filteredSum + ∑ v, (A₂ ^ t) s₂ v = (∑ v, (A₁ ^ t) s₁ v) + 2 ^ t`. -/
@@ -1456,9 +1449,8 @@ private theorem combMat_filtered_pow_eq {V₁ V₂ : ℕ}
       intro u
       have hstep (w : Fin (1 + V₁ + V₂ + 1)) :
           (C ^ (m + 1)) (emb1 u) w = ∑ x : Fin V₁, A₁ u x * (C ^ m) (emb1 x) w := by
-        rw [pow_succ', Matrix.mul_apply, sum_fin_comb]
-        simp only [C, combMat_emb1_zero, combMat_emb1_emb1, combMat_emb1_emb2, combMat_emb1_sink,
-          zero_mul, Finset.sum_const_zero, zero_add, add_zero]
+        rw [pow_succ', Matrix.mul_apply]
+        exact sum_combMat_emb1 A₁ A₂ s₁ s₂ u _
       refine ⟨fun v => ?_, ?_, fun v => ?_, ?_⟩
       · rw [hstep, pow_succ', Matrix.mul_apply]
         exact Finset.sum_congr rfl fun x _ => by rw [(ih x).1 v]
@@ -1484,9 +1476,8 @@ private theorem combMat_filtered_pow_eq {V₁ V₂ : ℕ}
     | succ m ih =>
       have hstep (w : Fin (1 + V₁ + V₂ + 1)) :
           (C ^ (m + 1)) (sinkIdx V₁ V₂) w = 2 * (C ^ m) (sinkIdx V₁ V₂) w := by
-        rw [pow_succ', Matrix.mul_apply, sum_fin_comb]
-        simp only [C, combMat_sink_zero, combMat_sink_emb1, combMat_sink_emb2, combMat_sink_sink,
-          zero_mul, Finset.sum_const_zero, zero_add]
+        rw [pow_succ', Matrix.mul_apply]
+        exact sum_combMat_sink A₁ A₂ s₁ s₂ _
       refine ⟨by rw [hstep, ih.1, pow_succ'], fun v => by rw [hstep, ih.2.1 v, mul_zero],
         fun v => by rw [hstep, ih.2.2 v, mul_zero]⟩
   have hblock2 : ∀ m (u : Fin V₂),
@@ -1524,9 +1515,8 @@ private theorem combMat_filtered_pow_eq {V₁ V₂ : ℕ}
           (C ^ (m + 1)) (emb2 u) w =
             (∑ x : Fin V₂, A₂ u x * (C ^ m) (emb2 x) w) +
               (2 - ∑ z : Fin V₂, A₂ u z) * (C ^ m) (sinkIdx V₁ V₂) w := by
-        rw [pow_succ', Matrix.mul_apply, sum_fin_comb]
-        simp only [C, combMat_emb2_zero, combMat_emb2_emb1, combMat_emb2_emb2, combMat_emb2_sink,
-          zero_mul, Finset.sum_const_zero, zero_add]
+        rw [pow_succ', Matrix.mul_apply]
+        exact sum_combMat_emb2 A₁ A₂ s₁ s₂ u _
       refine ⟨fun v => ?_, fun v => ?_, ?_⟩
       · rw [hstep, (hsink m).2.1 v, mul_zero, add_zero]
         exact Finset.sum_eq_zero fun x _ => by rw [(ih x).1 v, mul_zero]
@@ -1547,10 +1537,8 @@ private theorem combMat_filtered_pow_eq {V₁ V₂ : ℕ}
         rw [← add_assoc, hcomb, ← add_mul, Nat.add_sub_cancel' hr2, pow_succ']
   have hroot (w : Fin (1 + V₁ + V₂ + 1)) :
       (C ^ (t + 1)) ⟨0, by omega⟩ w = (C ^ t) (emb1 s₁) w + (C ^ t) (emb2 s₂) w := by
-    rw [pow_succ', Matrix.mul_apply, sum_fin_comb]
-    simp only [C, combMat_zero_zero, combMat_zero_emb1, combMat_zero_emb2, combMat_zero_sink,
-      zero_mul, zero_add, add_zero, ite_mul, one_mul, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte]
+    rw [pow_succ', Matrix.mul_apply]
+    exact sum_combMat_zero A₁ A₂ s₁ s₂ _
   rw [sum_fin_comb]
   have hf0 : (if (1 ≤ (0 : ℕ) ∧ 0 < 1 + V₁) ∨ (0 : ℕ) = 1 + V₁ + V₂ then
       (C ^ (t + 1)) ⟨0, by omega⟩ ⟨0, by omega⟩ else 0) = 0 := by
@@ -1843,8 +1831,10 @@ private theorem eval_gapLCircuit_eq_true_iff {n : ℕ} (x : BitString n)
                 eval_singleBitMux x _ (fun s =>
                   entryBit (2 - accRowSum M₂ b₂ B₂ n (u.val - (1 + V₁)) s) 1),
                 entryBit_val (by omega)]
-              congr 1
-              exact (sum_accAdj_eq_accRowSum M₂ b₂ B₂ n (u.val - (1 + V₁)) _).symm
+              change 2 - accRowSum M₂ b₂ B₂ n (u.val - (1 + V₁)) _ =
+                2 - ∑ z : Fin (vertexBound (k := k₂) B₂),
+                  accAdj M₂ b₂ B₂ n (u.val - (1 + V₁)) z.val _
+              rw [sum_accAdj_eq_accRowSum]
             · rw [ite_eq_right hvs, ite_eq_right hvs, ite_eq_right hvs]; rfl
         · rw [ite_eq_right hu2, ite_eq_right hu2, dite_eq_right hu2]
           have hle : (if v.val = 1 + V₁ + V₂ then 2 else 0) ≤ 2 := by split_ifs <;> omega
@@ -1887,43 +1877,14 @@ private theorem eval_gapLCircuit_eq_true_iff {n : ℕ} (x : BitString n)
   rw [hfilt_eq]
   have hcomb_id := combMat_filtered_pow_eq (A₁ := A₁) hrow₂ s₁ s₂ (polyClock d n + 1)
   dsimp only at hcomb_id
-  have hlen : n = (List.ofFn x).length := (List.length_ofFn (f := x)).symm
   have hsum1 : (∑ v : Fin V₁, (A₁ ^ (polyClock d n + 1)) s₁ v) =
       (binarizeCTM M₁ b₁).acceptCount (polyClock d n)
-        (Cfg.init (binarizeCTM M₁ b₁).initial (List.ofFn x)) := by
-    have hgen : ∀ (w : List Bool) (m : ℕ) (hm : m = w.length)
-        (hsw : (binarizeCTM M₁ b₁).toNTM.RunsInSpace w (c₁ * (Nat.log2 w.length + 1)))
-        (hhw : (binarizeCTM M₁ b₁).HaltsWithin (polyClock d m)
-          (Cfg.init (binarizeCTM M₁ b₁).initial w)),
-        let Bm := gapRadix1 (S₁ := S₁) b₁ c₁ m
-        (∑ v : Fin (vertexBound (k := k₁) Bm),
-          ((Matrix.of fun u z : Fin (vertexBound (k := k₁) Bm) =>
-              accAdj M₁ b₁ Bm m u.val z.val w[queryIndex (k := k₁) Bm u.val]?) ^
-            (polyClock d m + 1))
-            ⟨startID (binarizeCTM M₁ b₁).toNTM Bm, startID_lt (card_succ_lt_radix c₁ m)⟩ v) =
-          (binarizeCTM M₁ b₁).acceptCount (polyClock d m)
-            (Cfg.init (binarizeCTM M₁ b₁).initial w) := by
-      intro w m hm hsw hhw; subst hm
-      exact sum_accMat_pow_succ_eq_acceptCount M₁ b₁ c₁ hsw hhw
-    exact hgen (List.ofFn x) n hlen hs₁ hh₁
+        (Cfg.init (binarizeCTM M₁ b₁).initial (List.ofFn x)) :=
+    sum_accMat_pow_succ_ofFn M₁ b₁ c₁ x hs₁ hh₁
   have hsum2 : (∑ v : Fin V₂, (A₂ ^ (polyClock d n + 1)) s₂ v) =
       (binarizeCTM M₂ b₂).acceptCount (polyClock d n)
-        (Cfg.init (binarizeCTM M₂ b₂).initial (List.ofFn x)) := by
-    have hgen : ∀ (w : List Bool) (m : ℕ) (hm : m = w.length)
-        (hsw : (binarizeCTM M₂ b₂).toNTM.RunsInSpace w (c₂ * (Nat.log2 w.length + 1)))
-        (hhw : (binarizeCTM M₂ b₂).HaltsWithin (polyClock d m)
-          (Cfg.init (binarizeCTM M₂ b₂).initial w)),
-        let Bm := gapRadix2 (S₂ := S₂) b₂ c₂ m
-        (∑ v : Fin (vertexBound (k := k₂) Bm),
-          ((Matrix.of fun u z : Fin (vertexBound (k := k₂) Bm) =>
-              accAdj M₂ b₂ Bm m u.val z.val w[queryIndex (k := k₂) Bm u.val]?) ^
-            (polyClock d m + 1))
-            ⟨startID (binarizeCTM M₂ b₂).toNTM Bm, startID_lt (card_succ_lt_radix c₂ m)⟩ v) =
-          (binarizeCTM M₂ b₂).acceptCount (polyClock d m)
-            (Cfg.init (binarizeCTM M₂ b₂).initial w) := by
-      intro w m hm hsw hhw; subst hm
-      exact sum_accMat_pow_succ_eq_acceptCount M₂ b₂ c₂ hsw hhw
-    exact hgen (List.ofFn x) n hlen hs₂ hh₂
+        (Cfg.init (binarizeCTM M₂ b₂).initial (List.ofFn x)) :=
+    sum_accMat_pow_succ_ofFn M₂ b₂ c₂ x hs₂ hh₂
   rw [hsum1, hsum2] at hcomb_id
   omega
 
@@ -1934,84 +1895,86 @@ private theorem depth_gapLCircuit_le :
   set E := max E₁ E₂
   set P := max (2 * E + 4) (2 * d + 6)
   refine ⟨(2 * P + 1) * (14 * (2 * P) + 8) + 2, fun n => ?_⟩
-  have hd : (gapLCircuit M₁ M₂ b₁ b₂ c₁ c₂ d n).depth ≤
-      (Nat.size (gapHorizon d n) + 1) *
-        (12 * Nat.size
-            (gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n *
-              (gapHorizon d n + 1)) +
-          2 * Nat.size (gapHorizon d n + 1) + 8) + 2 :=
-    depth_matPowCircuit_le n
-      (gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n)
-      (gapHorizon d n) (gapLBaseBitGate M₁ M₂ b₁ b₂ c₁ c₂ n)
-      (gapLAcceptRow (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n) 0
-      (gapStart_lt (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n)
-      (baseBitGateWf_gapLBaseBitGate M₁ M₂ b₁ b₂ c₁ c₂ n)
+  have hd := depth_matPowCircuit_le n
+    (gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n)
+    (gapHorizon d n) (gapLBaseBitGate M₁ M₂ b₁ b₂ c₁ c₂ n)
+    (gapLAcceptRow (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n) 0
+    (gapStart_lt (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n)
+    (baseBitGateWf_gapLBaseBitGate M₁ M₂ b₁ b₂ c₁ c₂ n)
   set L := Nat.log 2 n + 1
   have hL : 1 ≤ L := Nat.succ_pos _
-  have hn2 : n + 2 ≤ 2 ^ (L + 1) := by nat_log
+  have hn_lt : n < 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two n
+  have h2_le : 2 ≤ 2 ^ L := Nat.pow_le_pow_right two_pos hL
+  have h2L1 : 2 ^ (L + 1) = 2 * 2 ^ L := pow_succ' 2 L
+  have hn2 : n + 2 ≤ 2 ^ (L + 1) := by omega
+  have hV_bound (e : ℕ) (he : e ≤ E) : (n + 2) ^ e ≤ 2 ^ (E * (L + 1)) :=
+    calc (n + 2) ^ e ≤ (n + 2) ^ E := Nat.pow_le_pow_right (by omega) he
+      _ ≤ (2 ^ (L + 1)) ^ E := Nat.pow_le_pow_left hn2 E
+      _ = 2 ^ (E * (L + 1)) := by rw [← pow_mul, Nat.mul_comm]
   have hV1_le : gapV1 (k₁ := k₁) (S₁ := S₁) b₁ c₁ n ≤ 2 ^ (E * (L + 1)) := by
-    have hEq : gapV1 (k₁ := k₁) (S₁ := S₁) b₁ c₁ n = (n + 2) ^ E₁ := by
-      simp only [gapV1, gapRadix1, vertexBound, radix, ← pow_mul, E₁]
-    rw [hEq]
-    calc (n + 2) ^ E₁ ≤ (n + 2) ^ E := Nat.pow_le_pow_right (by omega) (le_max_left E₁ E₂)
-      _ ≤ (2 ^ (L + 1)) ^ E := Nat.pow_le_pow_left hn2 E
-      _ = 2 ^ ((L + 1) * E) := (pow_mul 2 (L + 1) E).symm
-      _ = 2 ^ (E * (L + 1)) := by rw [Nat.mul_comm]
+    simpa only [gapV1, gapRadix1, vertexBound, radix, ← pow_mul, E₁] using
+      hV_bound E₁ (le_max_left E₁ E₂)
   have hV2_le : gapV2 (k₂ := k₂) (S₂ := S₂) b₂ c₂ n ≤ 2 ^ (E * (L + 1)) := by
-    have hEq : gapV2 (k₂ := k₂) (S₂ := S₂) b₂ c₂ n = (n + 2) ^ E₂ := by
-      simp only [gapV2, gapRadix2, vertexBound, radix, ← pow_mul, E₂]
-    rw [hEq]
-    calc (n + 2) ^ E₂ ≤ (n + 2) ^ E := Nat.pow_le_pow_right (by omega) (le_max_right E₁ E₂)
-      _ ≤ (2 ^ (L + 1)) ^ E := Nat.pow_le_pow_left hn2 E
-      _ = 2 ^ ((L + 1) * E) := (pow_mul 2 (L + 1) E).symm
-      _ = 2 ^ (E * (L + 1)) := by rw [Nat.mul_comm]
+    simpa only [gapV2, gapRadix2, vertexBound, radix, ← pow_mul, E₂] using
+      hV_bound E₂ (le_max_right E₁ E₂)
   have hV_le : gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n ≤
       2 ^ (E * (L + 1) + 2) := by
     have hpos : 1 ≤ 2 ^ (E * (L + 1)) := Nat.one_le_two_pow
     have h4 : 2 ^ (E * (L + 1) + 2) = 4 * 2 ^ (E * (L + 1)) := by ring
-    dsimp only [gapVerts]; rw [h4]; omega
+    dsimp only [gapVerts]
+    omega
   have hT_le : gapHorizon d n + 1 < 2 ^ (d * (L + 1) + 4) := by
-    have h2n1 : 2 * (n + 1) ≤ 2 ^ (L + 1) := by nat_log
-    have hpow : (2 * (n + 1)) ^ d ≤ 2 ^ (d * (L + 1)) := by
-      calc (2 * (n + 1)) ^ d ≤ (2 ^ (L + 1)) ^ d := Nat.pow_le_pow_left h2n1 d
-        _ = 2 ^ ((L + 1) * d) := (pow_mul 2 (L + 1) d).symm
-        _ = 2 ^ (d * (L + 1)) := by rw [Nat.mul_comm]
+    have hpow : (2 * (n + 1)) ^ d ≤ 2 ^ (d * (L + 1)) :=
+      calc (2 * (n + 1)) ^ d ≤ (2 ^ (L + 1)) ^ d := Nat.pow_le_pow_left (by omega) d
+        _ = 2 ^ (d * (L + 1)) := by rw [← pow_mul, Nat.mul_comm]
+    have h16 : 2 ^ (d * (L + 1) + 4) = 16 * 2 ^ (d * (L + 1)) := by ring
+    have hpos : 1 ≤ 2 ^ (d * (L + 1)) := Nat.one_le_two_pow
     dsimp only [gapHorizon, polyClock]
-    nat_log
+    omega
   have hVW_lt :
       gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n * (gapHorizon d n + 1) <
-        2 ^ (E * (L + 1) + 2 + d * (L + 1) + 4) := by
-    have h1 := Nat.mul_le_mul_right (gapHorizon d n + 1) hV_le
-    have h2 := Nat.mul_lt_mul_of_pos_left hT_le (Nat.two_pow_pos (E * (L + 1) + 2))
-    nat_log
-  have hszT : Nat.size (gapHorizon d n) ≤ P * L := by
-    have h1 : Nat.size (gapHorizon d n) ≤ d * (L + 1) + 4 :=
-      Nat.size_le.mpr (lt_trans (Nat.lt_succ_self _) hT_le)
-    have hP : 2 * d + 6 ≤ P := le_max_right _ _
-    nlinarith
-  have hszW : Nat.size (gapHorizon d n + 1) ≤ P * L := by
-    have h1 : Nat.size (gapHorizon d n + 1) ≤ d * (L + 1) + 4 := Nat.size_le.mpr hT_le
-    have hP : 2 * d + 6 ≤ P := le_max_right _ _
-    nlinarith
+        2 ^ (E * (L + 1) + 2 + (d * (L + 1) + 4)) :=
+    calc gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n * (gapHorizon d n + 1)
+        ≤ 2 ^ (E * (L + 1) + 2) * (gapHorizon d n + 1) :=
+          Nat.mul_le_mul_right (gapHorizon d n + 1) hV_le
+      _ < 2 ^ (E * (L + 1) + 2) * 2 ^ (d * (L + 1) + 4) :=
+          Nat.mul_lt_mul_of_pos_left hT_le (Nat.two_pow_pos _)
+      _ = 2 ^ (E * (L + 1) + 2 + (d * (L + 1) + 4)) := (pow_add ..).symm
+  have hPL (a c : ℕ) (hac : 2 * a + c + 2 ≤ P) : a * (L + 1) + c ≤ P * L := by
+    have h1 : a + c ≤ (a + c + 2) * L :=
+      (by omega : a + c ≤ (a + c + 2) * 1).trans (Nat.mul_le_mul_left _ hL)
+    have h2 : (2 * a + c + 2) * L ≤ P * L := Nat.mul_le_mul_right L hac
+    have h3 : a * (L + 1) = a * L + a := by ring
+    have h4 : (2 * a + c + 2) * L = a * L + (a + c + 2) * L := by ring
+    omega
+  have hPL_d := hPL d 4 (le_max_right _ _)
+  have hPL_E := hPL E 2 (le_max_left _ _)
+  have h2PL : 2 * P * L = P * L + P * L := by ring
+  have hszT : Nat.size (gapHorizon d n) ≤ P * L :=
+    (Nat.size_le.mpr (lt_trans (Nat.lt_succ_self _) hT_le)).trans hPL_d
+  have hszW : Nat.size (gapHorizon d n + 1) ≤ P * L := (Nat.size_le.mpr hT_le).trans hPL_d
   have hszVW :
       Nat.size (gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n *
         (gapHorizon d n + 1)) ≤ 2 * P * L := by
     have h1 := Nat.size_le.mpr hVW_lt
-    have hPE : 2 * E + 4 ≤ P := le_max_left _ _
-    have hPd : 2 * d + 6 ≤ P := le_max_right _ _
-    nlinarith
-  have hL_le_sq : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
+    omega
   have h1_le_sq : 1 ≤ L ^ 2 := Nat.one_le_pow 2 L hL
-  have hfac1 : Nat.size (gapHorizon d n) + 1 ≤ (2 * P + 1) * L := by nlinarith
+  have hfac1 : Nat.size (gapHorizon d n) + 1 ≤ (2 * P + 1) * L := by
+    have h1 : (2 * P + 1) * L = P * L + P * L + L := by ring
+    omega
   have hfac2 :
       12 * Nat.size (gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n *
           (gapHorizon d n + 1)) +
-        2 * Nat.size (gapHorizon d n + 1) + 8 ≤ (14 * (2 * P) + 8) * L := by nlinarith
+        2 * Nat.size (gapHorizon d n + 1) + 8 ≤ (14 * (2 * P) + 8) * L := by
+    have h1 : (14 * (2 * P) + 8) * L = 12 * (2 * P * L) + 2 * (2 * P * L) + 8 * L := by ring
+    omega
   have hmul := Nat.mul_le_mul hfac1 hfac2
   have hmul_eq : (2 * P + 1) * L * ((14 * (2 * P) + 8) * L) =
       (2 * P + 1) * (14 * (2 * P) + 8) * L ^ 2 := by ring
   rw [hmul_eq] at hmul
-  nlinarith
+  have hfinal : ((2 * P + 1) * (14 * (2 * P) + 8) + 2) * L ^ 2 =
+      (2 * P + 1) * (14 * (2 * P) + 8) * L ^ 2 + 2 * L ^ 2 := by ring
+  exact hd.trans (by omega)
 
 private theorem polynomiallyBounded_gapLTotalGates :
     PolynomiallyBounded fun n =>

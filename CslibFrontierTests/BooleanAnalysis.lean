@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
-import CslibFrontier.Foundations.BooleanAnalysis.Peres
 import CslibFrontier.Foundations.BooleanAnalysis.Regularity
 import CslibFrontier.Foundations.BooleanAnalysis.TransitiveSymmetric
 import CslibFrontier.Foundations.BooleanAnalysis.Tribes
@@ -49,7 +48,7 @@ Consolidated concrete boundary checks, counterexamples, and axiom guards for
 * Håstad's Dictator-vs.-No-Notables test: empty test and noiseless Odd BLR (`δ = 0`) fail soundness;
 * PTF degree/sparsity boundaries for inner product and parity (`n = 0`, `p = 0`, strict bounds);
 * Linearity vs. affinity testing separation (`negParity₂` has BLR acceptance `0` and affinity `1`);
-* Unateness, LTF, and uniform noise stability separations (`notAnd`, `parity₂`, parities);
+* Unateness and LTF separations (`notAnd`, `parity₂`);
 * Transitive-symmetric vs. symmetric separations (`Tribes_{2,2}`, `and₂`, dictator);
 * Biased-parity identity and upper bound (Arora–Barak Ex. 17.1 corrected), Khintchine–Kahane
   sharpness (`IsLeast ... 2`), Fourier regularity vs. non-constant character, derandomized BLR
@@ -279,10 +278,7 @@ example : blrAcceptance negParity₂ = 0 ∧ affinityAcceptance negParity₂ = 1
 
 end LinearityVsAffinity
 
-section UnateAndUniformNoiseStability
-
-open Filter
-open scoped Topology
+section UnateAndLTF
 
 private def notAnd (x : Fin 2 → Bool) : Bool :=
   threshold 2 2 (![true, false] + fun i => x i)
@@ -306,27 +302,7 @@ example : ¬ IsUnate (parityOn ({0, 1} : Finset (Fin 2))) ∧
     simp [hne] at h0
   exact ⟨hnu, fun h => hnu h.isUnate⟩
 
--- Full parities are not uniformly noise-stable.
-example : ¬ IsUniformlyNoiseStable fun n f => f = parityOn (univ : Finset (Fin n)) := by
-  have hns (δ : ℝ) (n : ℕ) :
-      noiseSensitivity δ (parityOn (univ : Finset (Fin n))) = (1 - (1 - 2 * δ) ^ n) / 2 := by
-    rw [noiseSensitivity_eq_sum, sum_eq_single univ]
-    · simp [fourierCoeff_signVal_parityOn]
-    · intro S _ hS; simp [fourierCoeff_signVal_parityOn, hS]
-    · simp
-  rintro ⟨ε, hε, h⟩
-  have hhalf (δ : ℝ) (hδ : δ ∈ Set.Ioc (0 : ℝ) (1 / 2)) : 1 / 2 ≤ ε δ := by
-    have hlim : Tendsto (fun n : ℕ => (1 - (1 - 2 * δ) ^ n) / 2) atTop (𝓝 ((1 - 0) / 2)) :=
-      ((tendsto_pow_atTop_nhds_zero_of_lt_one (by linarith [hδ.2]) (by linarith [hδ.1])).const_sub
-        1).div_const 2
-    rw [sub_zero] at hlim
-    exact le_of_tendsto' hlim fun n => hns δ n ▸ h δ hδ n _ rfl
-  have hev : ∀ᶠ δ in 𝓝[>] (0 : ℝ), 1 / 2 ≤ ε δ :=
-    eventually_of_mem (Ioc_mem_nhdsGT (by norm_num : (0 : ℝ) < 1 / 2)) hhalf
-  have := ge_of_tendsto hε hev
-  norm_num at this
-
-end UnateAndUniformNoiseStability
+end UnateAndLTF
 
 section TransitiveSymmetric
 

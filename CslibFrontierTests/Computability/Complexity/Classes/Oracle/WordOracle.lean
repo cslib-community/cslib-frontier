@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for `CslibFrontier.Computability.Complexity.Classes.Oracle.WordOracle`
@@ -96,18 +97,27 @@ example (A : Set (List Bool)) :
       {w : List Bool | ∃ u : List Bool, u.length = w.length ∧ u ∈ A} ∈
         NPWithOracle A encBits := by
   classical
+  -- Witnesses are words of the instance's length in `A`; the program checks the length and asks
+  -- the oracle for membership.
   let prog (p : List Bool × List Bool) : WordQueryComp Unit Bool :=
-    (fun r => (r.drop 1).headD false) <$> (List.take 2 <$> OracleComp.query ((), p.2))
+    (fun r => decide (p.2.length = p.1.length) && (r.drop 1).headD false) <$>
+      (List.take 2 <$> OracleComp.query ((), p.2))
   have hmem : {w : List Bool | ∃ u : List Bool, u.length = w.length ∧ u ∈ A} ∈
       NPWithWordOracle (pairOracle A) encBits := by
-    refine ⟨Polynomial.X, fun p => decide (p.2 ∈ A), ⟨prog, ?_, fun p => ?_⟩, fun w => ?_⟩
+    refine ⟨{p | p.2.length = p.1.length ∧ p.2 ∈ A}, ⟨id, .id, fun x hx => by simp [hx.1]⟩,
+      ⟨prog, ?_, fun p => ?_⟩, ?_⟩
     · simpa only [prog, OracleComp.interpret_map, OracleComp.interpret_query] using
         (IsOraclePPTOn.query_take (input := encProd encBits encBits) ()
-          (.snd encBits encBits) (.const 2)).map computableInPolyTime_secondBit
+          (.snd encBits encBits) (.const 2)).map_with (output := encBool)
+          (f := fun (p : List Bool × List Bool) (r : List Bool) =>
+            decide (p.2.length = p.1.length) && (r.drop 1).headD false) (by polytime)
     · simp only [prog, OracleComp.interpret_map, OracleComp.interpret_query]
-      change decide (p.2 ∈ A) = true ↔ (((pairOracle A p.2).take 2).drop 1).headD false = true
+      change (p.2.length = p.1.length ∧ p.2 ∈ A) ↔
+        (decide (p.2.length = p.1.length) &&
+          (((pairOracle A p.2).take 2).drop 1).headD false) = true
       simp [pairOracle]
-    · simp [encBits]
+    · ext w
+      simp [Set.mem_image]
   exact ⟨hmem, NPWithWordOracle_subset_NPWithOracle
     (computableInPolyTimeWithOracle_pairOracle A) encBits hmem⟩
 

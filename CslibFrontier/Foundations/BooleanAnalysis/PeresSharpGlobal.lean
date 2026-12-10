@@ -275,7 +275,7 @@ theorem IsPTF.noiseSensitivity_inv_le_centralBinom {ι : Type*} [Fintype ι] [De
     noiseSensitivity (m : ℝ)⁻¹ f ≤ ((2 * (m / 2)).choose (m / 2) : ℝ) / 4 ^ (m / 2) := by
   have : NeZero m := ⟨by omega⟩
   have hmpos : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
-  rw [noiseSensitivity_inv_eq_expect_totalInfluence]
+  rw [noiseSensitivity_inv_eq_expect_totalInfluence _ _ (by omega)]
   have hbound (z : ι → Bool) (π : ι → Fin m) :
       totalInfluence (fun w : Fin m → Bool => signVal (f (z + fun i => w (π i)))) ≤
         (m : ℝ) * ((2 * (m / 2)).choose (m / 2) : ℝ) / 4 ^ (m / 2) := by

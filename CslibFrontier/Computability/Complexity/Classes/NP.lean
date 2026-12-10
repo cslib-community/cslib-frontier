@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -19,15 +19,19 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 /-!
 # The class NP
 
-`NP` is defined through polynomial-time verifiers [Arora and Barak, Definition 2.1][AroraBarak09]:
-`A ∈ NP enc` when there are a polynomial `p` and a function `V : α × List Bool → Bool`, computable
-in polynomial time on inputs `encProd enc encBits (a, w) = delimit (enc a) ++ w`, such that `a ∈ A`
-exactly when some certificate `w` of length `p (enc a).length` makes `V (a, w)` true.
+`NP` is the class of projections of polynomially balanced witness sets in `P`
+[Papadimitriou, Proposition 9.1][Papadimitriou94]: `A ∈ NP enc` when there is a set `W` of
+instance–witness pairs whose witnesses are at most polynomially long in the encoded instance
+(`Cslib.Complexity.PolyBalanced`), decided in polynomial time on inputs
+`encProd enc encBits (a, w) = delimit (enc a) ++ w`, such that `A = Prod.fst '' W`.
 
-Two details follow the textbook and matter for reductions. The certificate length is fixed, so the
-input length of the verifier is a function of the instance alone. And `p` is a polynomial, not
-merely a polynomially bounded function: a reduction from an `NP` problem must be able to compute
-where the certificate ends, which an arbitrary bound would not allow.
+Equivalently (`Cslib.Complexity.mem_NP`), `A` has a polynomial-time verifier
+[Arora and Barak, Definition 2.1][AroraBarak09]: a polynomial `p` and a function
+`V : α × List Bool → Bool` such that `a ∈ A` exactly when some certificate `w` of length exactly
+`p (enc a).length` makes `V (a, w)` true. This normal form is obtained by self-delimiting padding
+(`Cslib.Complexity.PolyBalanced.exists_exact_length`), and matters for reductions: the input length
+of the verifier is a function of the instance alone, and a reduction can compute where the
+certificate ends.
 
 `NP` is exactly the class of problems decided in polynomial time by nondeterministic machines
 with a binary alphabet and finitely many states (`Cslib.Complexity.mem_NP_iff_decidableInPolyTime`
@@ -38,11 +42,6 @@ Verifiers are usually built from short certificates padded with `false` to the p
 (`Cslib.Complexity.IsVerifier.of_padding`);
 `CslibFrontier.Computability.Complexity.Classes.NP.Witness`
 builds them from polynomial-time witness relations.
-
-Equivalently, `NP` is the class of projections `Prod.fst '' W` of the polynomially balanced
-witness sets `W` in `P` (`Cslib.Complexity.mem_NP_iff_polyBalanced`): witnesses need only be
-polynomially short, and the exact-length normal form above is recovered by self-delimiting padding
-(`Cslib.Complexity.PolyBalanced.exists_exact_length`).
 
 The verifier's efficiency can equally be stated in upstream terms: some machine computes it, in the
 sense of `Turing.MultiTapeTM.ComputableInTimeAndSpaceOfLength`, within time and space bounded by
@@ -56,8 +55,7 @@ the certificate (`Cslib.Complexity.mem_NP_iff_exists_computableInTimeAndSpaceOfL
 
 ## Main results
 
-* `Cslib.Complexity.mem_NP_iff_polyBalanced`: `NP` as the projections of polynomially balanced
-  witness sets in `P`.
+* `Cslib.Complexity.mem_NP`: `NP` by verifiers with certificates of exactly polynomial length.
 * `Cslib.Complexity.mem_NP_iff_exists_computableInTimeAndSpaceOfLength`: `NP` with verifiers
   computed in the sense of upstream `Turing.MultiTapeTM.ComputableInTimeAndSpaceOfLength`.
 * `Cslib.Complexity.IsVerifier.of_padding`: a verifier that accepts certificates of exactly the
@@ -87,29 +85,6 @@ def IsVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Boo
     Prop :=
   ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true
 
-/-- The problems with polynomial-time verifiers and polynomially long certificates, with respect to
-the encoding `enc` of instances [Arora and Barak, Definition 2.1][AroraBarak09]. -/
-def NP (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsVerifier enc p V A}
-
-theorem mem_NP {enc : α ↪ List Bool} {A : Set α} :
-    A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsVerifier enc p V A :=
-  Iff.rfl
-
-/-- **`NP` in upstream terms:** `A ∈ NP enc` exactly when, for a polynomial `p`, some verifier for
-`A` with certificates of length `p` is computed by a machine with a binary alphabet and finitely
-many states within time and space bounded by polynomially bounded functions of the length of the
-encoded pair of an instance and a certificate. -/
-theorem mem_NP_iff_exists_computableInTimeAndSpaceOfLength {enc : α ↪ List Bool} {A : Set α} :
-    A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool) (t s : ℕ → ℕ),
-      PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
-        ComputableInTimeAndSpaceOfLength V (encProd enc encBits) encBool t s ∧
-          IsVerifier enc p V A :=
-  ⟨fun ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩ => ⟨p, V, t, s, ht, hs, hV, hA⟩,
-    fun ⟨p, V, t, s, ht, hs, hV, hA⟩ => ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩⟩
-
 /-- A verifier verifies exactly the projection of the certificates of the prescribed length that it
 accepts. -/
 theorem isVerifier_iff_image_fst {enc : α ↪ List Bool} {p : Polynomial ℕ}
@@ -129,24 +104,49 @@ theorem IsVerifier.of_exact_length {enc : α ↪ List Bool} {p : Polynomial ℕ}
   isVerifier_iff_image_fst.2 <| congrArg _ <| Set.ext fun x =>
     ⟨fun h => (hf x).2 h.2, fun h => ⟨hlen x h, (hf x).1 h⟩⟩
 
-/-- **`NP` as projections of polynomially balanced witness sets in `P`**
-[Papadimitriou, Proposition 9.1][Papadimitriou94]: `A ∈ NP enc` exactly when `A` is the set of
-instances having a witness in a polynomially balanced set `W` of instance–witness pairs decided in
-polynomial time. Witnesses need not have a prescribed length; padding them to one is
-`PolyBalanced.exists_exact_length`. -/
+/-- The problems that are projections of polynomially balanced witness sets in `P`, with respect
+to the encoding `enc` of instances [Papadimitriou, Proposition 9.1][Papadimitriou94]: `A ∈ NP enc`
+when `A` is the set of instances having a witness in a polynomially balanced set `W` of
+instance–witness pairs decided in polynomial time. Verifiers with certificates of a prescribed
+polynomial length [Arora and Barak, Definition 2.1][AroraBarak09] are the normal form `mem_NP`. -/
+def NP (enc : α ↪ List Bool) : Set (Set α) :=
+  {A | ∃ W : Set (α × List Bool), PolyBalanced enc W ∧ W ∈ P (encProd enc encBits) ∧
+    Prod.fst '' W = A}
+
 theorem mem_NP_iff_polyBalanced {enc : α ↪ List Bool} {A : Set α} :
     A ∈ NP enc ↔ ∃ W : Set (α × List Bool), PolyBalanced enc W ∧ W ∈ P (encProd enc encBits) ∧
-      Prod.fst '' W = A := by
+      Prod.fst '' W = A :=
+  Iff.rfl
+
+/-- **`NP` by verifiers** [Arora and Barak, Definition 2.1][AroraBarak09]: `A ∈ NP enc` exactly
+when a polynomial-time verifier verifies `A` with certificates of length exactly
+`p (enc a).length` for a polynomial `p`. Witnesses are padded to this length by
+`PolyBalanced.exists_exact_length`. -/
+theorem mem_NP {enc : α ↪ List Bool} {A : Set α} :
+    A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsVerifier enc p V A := by
   constructor
+  · rintro ⟨W, hW, hWP, rfl⟩
+    obtain ⟨p, W', ⟨f, hf, hfW⟩, hlen, hW', -⟩ :=
+      hW.exists_exact_length (padWitnesses_mem_P hWP)
+    exact ⟨p, f, hf, hW' ▸ IsVerifier.of_exact_length hlen hfW⟩
   · rintro ⟨p, V, hV, hA⟩
     exact ⟨{x | x.2.length = p.eval (enc x.1).length ∧ V x = true},
       ⟨_, .polynomial_eval p, fun x hx => hx.1.le⟩,
       ⟨fun x => decide (x.2.length = p.eval (enc x.1).length) && V x, by fun_prop,
         fun x => by simp⟩, isVerifier_iff_image_fst.1 hA⟩
-  · rintro ⟨W, hW, hWP, rfl⟩
-    obtain ⟨p, W', ⟨f, hf, hfW⟩, hlen, hW', -⟩ :=
-      hW.exists_exact_length (padWitnesses_mem_P hWP)
-    exact ⟨p, f, hf, hW' ▸ IsVerifier.of_exact_length hlen hfW⟩
+
+/-- **`NP` in upstream terms:** `A ∈ NP enc` exactly when, for a polynomial `p`, some verifier for
+`A` with certificates of length `p` is computed by a machine with a binary alphabet and finitely
+many states within time and space bounded by polynomially bounded functions of the length of the
+encoded pair of an instance and a certificate. -/
+theorem mem_NP_iff_exists_computableInTimeAndSpaceOfLength {enc : α ↪ List Bool} {A : Set α} :
+    A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool) (t s : ℕ → ℕ),
+      PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
+        ComputableInTimeAndSpaceOfLength V (encProd enc encBits) encBool t s ∧
+          IsVerifier enc p V A :=
+  mem_NP.trans ⟨fun ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩ => ⟨p, V, t, s, ht, hs, hV, hA⟩,
+    fun ⟨p, V, t, s, ht, hs, hV, hA⟩ => ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩⟩
 
 /-! ### Padded certificates -/
 

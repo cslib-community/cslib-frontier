@@ -75,9 +75,10 @@ functions behind the proof are in `CslibFrontier.Foundations.BooleanAnalysis.Una
 Theorem 5.35 in `CslibFrontier.Foundations.BooleanAnalysis.NoiseSensitivityInfluence`.
 
 The checked clients in
-[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
-show that the parities of all lengths are not uniformly noise-stable, since
-`NS_δ[χ_[n]] = (1 - (1 - 2δ)ⁿ) / 2 → 1 / 2`.
+[CslibFrontierTests/BooleanAnalysisPeres.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisPeres.lean)
+apply both bounds to the majority of three bits at `δ = 1 / 4`, check that one `ε` bounds the
+noise sensitivity of every `majority n`, and show that the parities of all lengths are not
+uniformly noise-stable, since `NS_δ[χ_[n]] = (1 - (1 - 2δ)ⁿ) / 2 → 1 / 2`.
 
 ## References
 

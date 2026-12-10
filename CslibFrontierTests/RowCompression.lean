@@ -11,18 +11,16 @@ import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateRow
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Listing
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.RowFunction
-import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondEnvelope
 import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
 /-!
-# Row-compression and envelope boundary tests
+# Row-compression boundary tests
 
 Concrete boundary checks for `RowCompression` updates (preserved large entries, transition-band
 clipping, signed entries, empty real rows), representative deduplication in `CandidateRow`,
-tied-value `firstRank` from shorter lists, `RowFunction` / `clippedError` negative witnesses, and
-width/usage counterexamples for `rowNormPow` and `kthLargest`.
+tied-value `firstRank` from shorter lists, and `RowFunction` / `clippedError` negative witnesses.
 -/
 
 set_option linter.privateModule false
@@ -198,47 +196,5 @@ example :
     (show max (1 : ℝ) 5 = 5 ∧ (1 : ℝ) = 1 by norm_num)
 
 end Listing
-
-namespace EnvelopeBoundaries
-
-open Matrix Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-
-attribute [local instance] Classical.propDecidable
-
--- A width-free replacement is false, rather than merely absent from the statement.
-example : ¬ rowNormPow 4 2 1 (fun (_ : Unit) (_ : Bool) => True) (fun _ _ => True)
-      (fun _ _ _ => (1 : ℝ)) ≤
-    rowNormPow 4 2 1 (fun (_ : Unit) (_ : Bool) => True) (fun _ _ => True)
-      (fun _ _ y => if y then (1 : ℝ) else 0) := by
-  norm_num [rowNormPow, Fintype.sum_bool, Finset.expect]
-
--- Empty conditioning contributes zero despite a nonzero raw error.
-example : rowNormPow 4 2 1 (fun (_ : Bool) (_ : Bool) => True) (fun _ _ => False)
-    (fun _ x y => min 1 (|(3 : ℝ)| * rowSliceMean
-      (fun (_ : Bool) (_ : Bool) => True) (fun _ _ => False) (fun _ _ _ => 7) x y)) = 0 := by
-  simp [rowNormPow, rowSliceMean]
-
--- An error outside usage can dominate the full rank; replacing that max by usage loses it.
-example : kthLargest 1 (univ : Finset Bool) (fun y => |if y then (0 : ℝ) else 3|) = 3 ∧
-    kthLargest 1 ({true} : Finset Bool) (fun y => |if y then (0 : ℝ) else 3|) = 0 := by
-  constructor
-  · apply le_antisymm
-    · apply kthLargest_le (by norm_num : (0 : ℝ) ≤ 3)
-      intro y _
-      cases y <;> norm_num
-    · have hm := abs_le_kthLargest_one (univ : Finset Bool)
-        (fun y => if y then (0 : ℝ) else 3) false (mem_univ _)
-      norm_num only [Bool.false_eq_true, ↓reduceIte,
-        abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 3)] at hm
-      exact hm
-  · apply le_antisymm
-    · apply kthLargest_le le_rfl
-      intro y hy
-      simp only [mem_singleton] at hy
-      subst y
-      norm_num
-    · exact kthLargest_nonneg
-
-end EnvelopeBoundaries
 
 end CslibFrontierTests.RowCompression

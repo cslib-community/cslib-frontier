@@ -108,7 +108,10 @@ imported separately: the reverse Hölder inequality from
 `CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.ReverseTwoPoint`, and the
 tensorization lemmas `BitString.le_expect_mul_noiseOp_of_unit` and
 `BitString.le_expect_mul_noiseOp_of_unit_of_pos` (which extend another one-bit lower bound to every
-cube) from `CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Tensorization`.
+cube) from `CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Tensorization`. Checked
+instances of these theorems, including functions with zeros, the mixed cases at `r = -2`, and the
+small-set bound on opposite one-bit subcubes, are in
+[`CslibFrontierTests/BooleanAnalysisReverseHypercontractivity.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisReverseHypercontractivity.lean).
 
 ## Main results
 

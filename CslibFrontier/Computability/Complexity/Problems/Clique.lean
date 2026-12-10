@@ -182,7 +182,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `Clique` belongs to `NP`. -/
 theorem mem_NP : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end Clique
 
