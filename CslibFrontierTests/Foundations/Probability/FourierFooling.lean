@@ -25,7 +25,7 @@ Exercises the `FourierFooling` API via plain `import` (no `import all`):
   `Fin 3 → Bool`.
 * Concrete CHRT geometric Fourier-growth instantiation (`C = 1, t = 1 / 2, δ = 1 / 2`) on
   `Fin 2 → Bool` with independent biased coins and `AND₂`.
-* `ι = Empty` boundary test and `#guard_msgs in #print axioms` guards.
+* `ι = Empty` boundary test.
 -/
 
 public section
@@ -354,53 +354,5 @@ theorem empty_cube_boundary (X : PMF (Empty → Bool)) (f : (Empty → Bool) →
   exact ⟨hsum, bias_empty X, maxLevelBias_zero X,
     maxLevelBias_eq_zero_of_card_lt X (by simp),
     highDegreeL1_eq_zero_of_card_le f (by simp), hfools⟩
-
-/-! ### 5. Axiom guards (standard 3 axioms only) -/
-
-/--
-info: 'Cslib.Probability.fools_sum_maxLevelBias_mul_levelL1Norm' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_sum_maxLevelBias_mul_levelL1Norm
-
-/--
-info: 'Cslib.Probability.fools_of_isKWiseSmallBias' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_of_isKWiseSmallBias
-
-/--
-info: 'Cslib.Probability.fools_of_fourierGrowth' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_of_fourierGrowth
-
-/--
-info: 'Cslib.Probability.bias_xorPMF' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.bias_xorPMF
-
-/--
-info: 'Cslib.Probability.fools_xorPMF_of_isSmallBias_isKWiseIndependent' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.fools_xorPMF_of_isSmallBias_isKWiseIndependent
-
-/--
-info: 'Cslib.Probability.isKWiseSmallBias_hashPMF' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.isKWiseSmallBias_hashPMF
-
-/--
-info: 'Cslib.Probability.abs_expect_comp_hash_sub_expect_le_highDegreeL1' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.abs_expect_comp_hash_sub_expect_le_highDegreeL1
 
 end CslibFrontierTests.Foundations.Probability.FourierFooling

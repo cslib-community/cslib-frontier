@@ -1004,23 +1004,13 @@ private def gzMatB (N : ℕ) (ψ : CNF ℕ) (d : ℕ) : List (List ℚ) :=
 
 private theorem gzMatA_getD {N d i j : ℕ} {ψ : CNF ℕ} (hi : i < d) (hj : j < d) :
     ((gzMatA N ψ d).getD i []).getD j 0 = gzEntry N ψ i j := by
-  unfold gzMatA
-  have h1 :
-      i < ((List.range d).map fun a => (List.range d).map fun b => gzEntry N ψ a b).length := by
-    simp [hi]
-  have h2 : j < ((List.range d).map fun b => gzEntry N ψ i b).length := by simp [hj]
-  rw [List.getD_eq_getElem _ _ h1, List.getElem_map, List.getElem_range,
-    List.getD_eq_getElem _ _ h2, List.getElem_map, List.getElem_range]
+  simp only [gzMatA, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
+    List.getElem?_range hj, Option.map_some, Option.getD_some]
 
 private theorem gzMatB_getD {N d i j : ℕ} {ψ : CNF ℕ} (hi : i < d) (hj : j < d) :
     ((gzMatB N ψ d).getD i []).getD j 0 = gzEntry N ψ j i := by
-  unfold gzMatB
-  have h1 :
-      i < ((List.range d).map fun a => (List.range d).map fun b => gzEntry N ψ b a).length := by
-    simp [hi]
-  have h2 : j < ((List.range d).map fun b => gzEntry N ψ b i).length := by simp [hj]
-  rw [List.getD_eq_getElem _ _ h1, List.getElem_map, List.getElem_range,
-    List.getD_eq_getElem _ _ h2, List.getElem_map, List.getElem_range]
+  simp only [gzMatB, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
+    List.getElem?_range hj, Option.map_some, Option.getD_some]
 
 /-- Symmetric rational `BimatrixCode` (`matB = matAᵀ`) implementing the Conitzer–Sandholm game
 for a CNF formula `φ : CNF ℕ`. -/
@@ -1178,77 +1168,59 @@ private theorem gilboaZemelCode_A_eq (φ : CNF ℕ) (i j : Fin (gilboaZemelCode 
   rw [hA_lhs]
   dsimp only [gzEquiv, gzEquivToFun, Equiv.coe_fn_mk, gzEntry]
   by_cases hi0 : i.val = 0
-  · simp [hi0]
-  · simp only [hi0, ↓reduceIte, ↓reduceDIte]
+  · simp only [hi0, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_default, Rat.cast_one]
+  simp only [hi0, ↓reduceIte, ↓reduceDIte]
+  by_cases hjlit : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ
+  · have hj0 : j.val ≠ 0 := by omega
+    simp only [hjlit, and_self, hj0, ↓reduceIte, ↓reduceDIte]
     by_cases hi1 : i.val < 1 + 2 * paddedNumVars φ
-    · simp only [hi1, ↓reduceIte, ↓reduceDIte]
-      by_cases hj0 : j.val = 0
-      · simp [hj0]
-      · simp only [hj0, ↓reduceDIte]
-        by_cases hj1 : j.val < 1 + 2 * paddedNumVars φ
-        · have hj_ok : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ := by omega
-          simp only [hj1, ↓reduceDIte, hj_ok, and_self, ↓reduceIte, gilboaZemelGame_A_lit_lit,
-            Fin.mk.injEq]
-          have hiff : ((i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val) ↔
-              ((i.val - 1) / 2 = (j.val - 1) / 2 ∧
-                decide ((i.val - 1) % 2 = 0) ≠ decide ((j.val - 1) % 2 = 0)) := by
-            constructor
-            · rintro ⟨hq, hne⟩
-              refine ⟨hq, fun heq => hne ?_⟩
-              have hmod : ((i.val - 1) % 2 = 0) ↔ ((j.val - 1) % 2 = 0) :=
-                decide_eq_decide.1 heq
-              omega
-            · rintro ⟨hq, hne⟩
-              exact ⟨hq, fun heq => hne (by rw [heq])⟩
-          by_cases hcond : (i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val
-          · simp [hcond, hiff.1 hcond]
-          · have hcond' : ¬ ((i.val - 1) / 2 = (j.val - 1) / 2 ∧
-                decide ((i.val - 1) % 2 = 0) ≠ decide ((j.val - 1) % 2 = 0)) :=
-              fun h => hcond (hiff.2 h)
-            simp only [hcond, hcond', ↓reduceIte, Rat.cast_natCast]
-            rw [Nat.cast_sub hN1, Nat.cast_one]
-        · simp only [hj1, ↓reduceDIte, and_false, ↓reduceIte]
-          by_cases hj2 : j.val < 1 + 3 * paddedNumVars φ <;> simp [hj2]
-    · simp only [hi1, ↓reduceIte, ↓reduceDIte]
-      by_cases hi2 : i.val < 1 + 3 * paddedNumVars φ
-      · simp only [hi2, ↓reduceIte, ↓reduceDIte]
-        by_cases hj0 : j.val = 0
-        · simp [hj0]
-        · simp only [hj0, ↓reduceDIte]
-          by_cases hj1 : j.val < 1 + 2 * paddedNumVars φ
-          · have hj_ok : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ := by omega
-            simp only [hj1, ↓reduceDIte, hj_ok, and_self, ↓reduceIte, gilboaZemelGame_A_var_lit,
-              Fin.mk.injEq]
-            split_ifs <;> simp
-          · simp only [hj1, ↓reduceDIte, and_false, ↓reduceIte]
-            by_cases hj2 : j.val < 1 + 3 * paddedNumVars φ <;> simp [hj2]
-      · simp only [hi2, ↓reduceIte, ↓reduceDIte]
-        by_cases hj0 : j.val = 0
-        · simp [hj0]
-        · simp only [hj0, ↓reduceDIte]
-          by_cases hj1 : j.val < 1 + 2 * paddedNumVars φ
-          · have hj_ok : 1 ≤ j.val ∧ j.val < 1 + 2 * paddedNumVars φ := by omega
-            simp only [hj1, ↓reduceDIte, hj_ok, and_self, ↓reduceIte, gilboaZemelGame_A_cl_lit]
-            let cFin : Fin (paddedCNFFin φ).length :=
-              ⟨i.val - (1 + 3 * paddedNumVars φ), by rw [paddedCNFFin_length]; omega⟩
-            let vFin : Fin (paddedNumVars φ) := ⟨(j.val - 1) / 2, by omega⟩
-            have hmemIff :=
-              mem_paddedCNFFin_getElem_iff φ cFin vFin (decide ((j.val - 1) % 2 = 0))
-            by_cases hm : (vFin, decide ((j.val - 1) % 2 = 0)) ∈ (paddedCNFFin φ)[cFin.val]
-            · have hm' :
-                  ((j.val - 1) / 2, decide ((j.val - 1) % 2 = 0)) ∈
-                    (paddedCNF φ).getD cFin.val [] :=
-                hmemIff.1 hm
-              simp only [cFin, vFin] at hm hm'
-              simp only [hm, hm', ↓reduceIte, Rat.cast_zero]
-            · have hm' :
-                  ((j.val - 1) / 2, decide ((j.val - 1) % 2 = 0)) ∉
-                    (paddedCNF φ).getD cFin.val [] :=
-                fun h => hm (hmemIff.2 h)
-              simp only [cFin, vFin] at hm hm'
-              simp only [hm, hm', ↓reduceIte, Rat.cast_natCast]
-          · simp only [hj1, ↓reduceDIte, and_false, ↓reduceIte]
-            by_cases hj2 : j.val < 1 + 3 * paddedNumVars φ <;> simp [hj2]
+    · simp only [hi1, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_lit_lit, Fin.mk.injEq]
+      have hiff : ((i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val) ↔
+          ((i.val - 1) / 2 = (j.val - 1) / 2 ∧
+            decide ((i.val - 1) % 2 = 0) ≠ decide ((j.val - 1) % 2 = 0)) :=
+        ⟨fun ⟨hq, hne⟩ => ⟨hq, fun heq => hne (by have := decide_eq_decide.1 heq; omega)⟩,
+         fun ⟨hq, hne⟩ => ⟨hq, fun heq => hne (by rw [heq])⟩⟩
+      by_cases hcond : (i.val - 1) / 2 = (j.val - 1) / 2 ∧ i.val ≠ j.val
+      · rw [ite_eq_left hcond, ite_eq_left (hiff.1 hcond), Rat.cast_zero]
+      · rw [ite_eq_right hcond, ite_eq_right (fun h => hcond (hiff.2 h)), Rat.cast_natCast,
+          Nat.cast_sub hN1, Nat.cast_one]
+    · by_cases hi2 : i.val < 1 + 3 * paddedNumVars φ
+      · simp only [hi1, hi2, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_var_lit, Fin.mk.injEq]
+        split_ifs <;> simp only [Rat.cast_zero, Rat.cast_natCast]
+      · simp only [hi1, hi2, ↓reduceIte, ↓reduceDIte, gilboaZemelGame_A_cl_lit]
+        let cFin : Fin (paddedCNFFin φ).length :=
+          ⟨i.val - (1 + 3 * paddedNumVars φ), by rw [paddedCNFFin_length]; omega⟩
+        let vFin : Fin (paddedNumVars φ) := ⟨(j.val - 1) / 2, by omega⟩
+        have hmem := mem_paddedCNFFin_getElem_iff φ cFin vFin (decide ((j.val - 1) % 2 = 0))
+        by_cases hm : (vFin, decide ((j.val - 1) % 2 = 0)) ∈ (paddedCNFFin φ)[cFin.val]
+        · have hm' := hmem.1 hm
+          simp only [cFin, vFin] at hm hm'
+          simp only [hm, hm', ↓reduceIte, Rat.cast_zero]
+        · have hm' : ((j.val - 1) / 2, decide ((j.val - 1) % 2 = 0)) ∉
+              (paddedCNF φ).getD cFin.val [] := fun h => hm (hmem.2 h)
+          simp only [cFin, vFin] at hm hm'
+          simp only [hm, hm', ↓reduceIte, Rat.cast_natCast]
+  · simp only [hjlit, ↓reduceIte]
+    have hgj : ∀ s, (s = .default ∨ (∃ v, s = .var v) ∨ ∃ c, s = .cl c) →
+        (∀ v b, (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A (.lit v b) s = -2) ∧
+        (∀ v, (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A (.var v) s = -1) ∧
+        (∀ c, (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A (.cl c) s = -1) := by
+      rintro _ (rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩) <;>
+        exact ⟨fun _ _ => by simp, fun _ => by simp, fun _ => by simp⟩
+    have hcase : (gzEquivToFun φ j) = .default ∨
+        (∃ v, gzEquivToFun φ j = .var v) ∨ ∃ c, gzEquivToFun φ j = .cl c := by
+      dsimp only [gzEquivToFun]
+      split_ifs with h0 h1
+      · exact .inl rfl
+      · omega
+      · exact .inr (.inl ⟨_, rfl⟩)
+      · exact .inr (.inr ⟨_, rfl⟩)
+    obtain ⟨hL, hV, hC⟩ := hgj _ hcase
+    change _ = (gilboaZemelGame (paddedNumVars φ) (paddedCNFFin φ)).A _ (gzEquivToFun φ j)
+    split_ifs
+    · rw [hL, Rat.cast_neg, Rat.cast_ofNat]
+    · rw [hV, Rat.cast_neg, Rat.cast_one]
+    · rw [hC, Rat.cast_neg, Rat.cast_one]
 
 /-- Classification of all mixed Nash equilibria of `(gilboaZemelCode φ).toSymGame` obtained by
 transporting `isNash_gilboaZemelGame_iff` along `gzEquiv φ`. -/
@@ -1420,14 +1392,31 @@ private theorem computableInPolyTime_gzEntry {α : Type} {encIn : α ↪ List Bo
     (hi : ComputableInPolyTime i encIn encUnary)
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun x => gzEntry (N x) (ψ x) (i x) (j x)) encIn encRat := by
-  have : ComputableInPolyTime N encIn encNat := unary_to_binary.comp hN
-  have : ComputableInPolyTime j encIn encNat := unary_to_binary.comp hj
+  have hNb : ComputableInPolyTime N encIn encNat := unary_to_binary.comp hN
+  have hjb : ComputableInPolyTime j encIn encNat := unary_to_binary.comp hj
   have hCl : ComputableInPolyTime
       (fun x => decide (((j x - 1) / 2, decide ((j x - 1) % 2 = 0)) ∈
         (ψ x).getD (i x - (1 + 3 * N x)) [])) encIn encBool :=
     decide_mem (list := fun x => (ψ x).getD (i x - (1 + 3 * N x)) [])
       (value := fun x => ((j x - 1) / 2, decide ((j x - 1) % 2 = 0))) (by polytime) (by polytime)
-  polytime [gzEntry]
+  have hJ : ComputableInPolyTime (fun x => decide (1 ≤ j x ∧ j x < 1 + 2 * N x)) encIn encBool := by
+    polytime
+  have hNrat : ComputableInPolyTime (fun x => (N x : ℚ)) encIn encRat := rat_natCast.comp hNb
+  have hN1rat : ComputableInPolyTime (fun x => ((N x - 1 : ℕ) : ℚ)) encIn encRat :=
+    rat_natCast.comp (by polytime)
+  have hC1 : ComputableInPolyTime
+      (fun x => decide ((i x - 1) / 2 = (j x - 1) / 2 ∧ i x ≠ j x)) encIn encBool := by polytime
+  have hC2 : ComputableInPolyTime
+      (fun x => decide (i x - (1 + 2 * N x) = (j x - 1) / 2)) encIn encBool := by polytime
+  have hI0 : ComputableInPolyTime (fun x => decide (i x = 0)) encIn encBool := by polytime
+  have hI1 : ComputableInPolyTime (fun x => decide (i x < 1 + 2 * N x)) encIn encBool := by polytime
+  have hI2 : ComputableInPolyTime (fun x => decide (i x < 1 + 3 * N x)) encIn encBool := by polytime
+  have h0 : ComputableInPolyTime (fun _ : α => (0 : ℚ)) encIn encRat := const 0
+  have hBody := hI0.ite (const 1) (hI1.ite (hJ.ite (hC1.ite h0 hN1rat) (const (-2)))
+    (hI2.ite (hJ.ite (hC2.ite h0 hNrat) (const (-1))) (hJ.ite (hCl.ite h0 hNrat) (const (-1)))))
+  convert hBody using 1
+  ext x
+  simp only [gzEntry, decide_eq_true_eq]
 
 section PolyTimeCode
 

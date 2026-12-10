@@ -53,12 +53,6 @@ and affinity closeness results. Only `0 < ε` is assumed; the book takes `ε ∈
 per-term probability bound alone, use `Cslib.Logic.PL.Term.card_filter_eval_le`, an instance of
 `Cslib.BitString.card_le_of_forall_agree` for words that pairwise agree on a set of coordinates.
 
-The checked clients in
-[CslibFrontierTests/BooleanAnalysisDNFWidth.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisDNFWidth.lean)
-apply both forms to the formula `(x₀ ∧ x₁ ∧ x₂) ∨ ¬x₀` on three variables, with a width-three
-term, and to its dual, with `ε = 1 / 2`, and check that the per-term bound is attained by
-`x₀ ∧ ¬x₁`.
-
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Section 4.1.

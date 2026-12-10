@@ -7,7 +7,7 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Bouquet
-import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan
+import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 

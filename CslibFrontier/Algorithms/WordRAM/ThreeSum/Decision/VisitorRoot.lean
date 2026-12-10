@@ -11,8 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorLoop
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
-
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalInitialize
 import CslibFrontier.Computability.WordRAM.Sequence
 
 /-!

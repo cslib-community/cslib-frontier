@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Code.Plotkin.Asymptotic
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.IntermediateValue
@@ -567,7 +568,6 @@ theorem mrrw1_rate_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
         Real.logb 2 (Fintype.card ι : ℝ) / (Fintype.card ι : ℝ) := by
   set n := Fintype.card ι
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   rcases C.eq_empty_or_nonempty with rfl | hC
   · rw [show rate ((∅ : Finset (ι → Bool)) : Set (ι → Bool)) = 0 by simp [rate]]
     have hbin_nn : 0 ≤ Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)) :=
@@ -576,6 +576,7 @@ theorem mrrw1_rate_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
         exact_mod_cast (by omega : t + 1 ≤ n))
     have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
     have hlogn : 0 ≤ Real.logb 2 (n : ℝ) := Real.logb_nonneg one_lt_two hn1
+    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
     positivity
   have hcard_le := mrrw1_card_le hd ht1 h2t hr
   have h2t_le : 2 * ((t : ℝ) + 1) ≤ (n : ℝ) := by exact_mod_cast h2t
@@ -598,21 +599,9 @@ theorem mrrw1_rate_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
       _ ≤ (n : ℝ) * Real.exp ((n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ))) :=
           mul_le_mul_of_nonneg_left hchoose_le hn_pos.le
   have hC_pos : (0 : ℝ) < (C.card : ℝ) := Nat.cast_pos.mpr hC.card_pos
-  have hlog := Real.logb_le_logb_of_le one_lt_two hC_pos hcomb
-  rw [Real.logb_mul hn_pos.ne' (Real.exp_pos _).ne'] at hlog
-  have hlog_exp : Real.logb 2 (Real.exp ((n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)))) =
-      (n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)) / Real.log 2 := by
-    rw [Real.logb, Real.log_exp]
-  rw [hlog_exp] at hlog
   simp only [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, Fintype.card_bool, Nat.cast_ofNat]
-  rw [div_le_iff₀ hn_pos]
-  calc Real.logb 2 (C.card : ℝ)
-      ≤ Real.logb 2 (n : ℝ) + (n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)) / Real.log 2 :=
-        hlog
-    _ = (Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)) / Real.log 2 +
-          Real.logb 2 (n : ℝ) / (n : ℝ)) * (n : ℝ) := by
-        field_simp [hn_pos.ne', hlog2.ne']
-        ring
+  change Real.logb 2 (C.card : ℝ) / (n : ℝ) ≤ _
+  real_log [Real.logb, hcomb]
 
 end FiniteMRRW1
 
@@ -695,6 +684,27 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
     sub_nonneg.mpr ((div_le_one (Nat.cast_pos.mpr hm1)).mpr (by exact_mod_cast hm1))
   exact (by nlinarith : krawtchoukSmallestRoot n t ≤ δ * (n : ℝ)).trans (Nat.le_ceil _)
 
+private theorem eventually_rate_le_of_half {σ : Type*} {ιs : σ → Type*} [∀ s, Fintype (ιs s)]
+    {l : Filter σ} {C : ∀ s, Finset (ιs s → Bool)}
+    (hC : ∀ s, ∀ x ∈ C s, ∀ y ∈ C s, x ≠ y →
+      (1 / 2 : ℝ) * (Fintype.card (ιs s) : ℝ) ≤ hammingDist x y)
+    (hn : Tendsto (fun s => Fintype.card (ιs s)) l atTop) {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ s in l, rate (C s : Set (ιs s → Bool)) ≤ ε := by
+  have hplot := Filter.eventually_inf_principal.mp <|
+    eventually_logb_card_le_of_le_hammingDist (α := Bool)
+      (l := l ⊓ Filter.principal {s | (C s).Nonempty}) (C := C) (δ := 1 / 2)
+      (Filter.eventually_inf_principal.mpr (Filter.Eventually.of_forall fun _ h => h))
+      (by norm_num) (by norm_num) hC (hn.mono_left inf_le_left) hε
+  filter_upwards [hplot, hn.eventually_ge_atTop 1] with s hs hs1
+  have hn_pos : (0 : ℝ) < (Fintype.card (ιs s) : ℝ) := Nat.cast_pos.mpr hs1
+  simp only [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, Fintype.card_bool, Nat.cast_ofNat]
+  by_cases hne : (C s).Nonempty
+  · have hs' := hs hne
+    simp only [Fintype.card_bool, Nat.cast_ofNat] at hs'
+    rw [div_le_iff₀ hn_pos]
+    linarith
+  · simp [Finset.not_nonempty_iff_eq_empty.mp hne, hε.le]
+
 /-- **The asymptotic first MRRW bound** [McElieceRodemichRumseyWelch1977]: for every family of
 binary codes `C s : Finset (ιs s → Bool)` whose block lengths `|ιs s|` tend to infinity along a
 filter `l` and whose relative minimum distances are at least `δ ∈ [0, 1 / 2]`,
@@ -729,14 +739,7 @@ theorem eventually_rate_le_mrrw1 {σ : Type*} {ιs : σ → Type*} [∀ s, Finty
         rw [show (1 / 2 : ℝ) * (1 - 1 / 2) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
       rw [mrrw1Rate, hsq, sub_self, Real.binEntropy_zero, zero_div]
     rw [hmhalf, zero_add]
-    have hplot := eventually_logb_card_le_of_le_hammingDist (α := Bool) (l := l) (C := C)
-      (δ := 1 / 2) (by norm_num) (by norm_num) hC hn hε
-    filter_upwards [hplot, hn.eventually_ge_atTop 1] with s hs hs1
-    have hn_pos : (0 : ℝ) < (Fintype.card (ιs s) : ℝ) := Nat.cast_pos.mpr hs1
-    simp only [Fintype.card_bool, Nat.cast_ofNat] at hs
-    simp only [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, Fintype.card_bool, Nat.cast_ofNat]
-    rw [div_le_iff₀ hn_pos]
-    linarith
+    exact eventually_rate_le_of_half hC hn hε
   set τ : ℝ := 1 / 2 - Real.sqrt (δ * (1 - δ))
   have hsqrt_pos : 0 < Real.sqrt (δ * (1 - δ)) :=
     Real.sqrt_pos.mpr (mul_pos hδ_pos (by linarith))

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Admissible
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.ExecuteAt
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 
 /-!
 # Canonical native ordinary 3SUM visitor

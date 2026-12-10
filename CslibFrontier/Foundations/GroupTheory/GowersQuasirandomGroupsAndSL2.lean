@@ -32,29 +32,36 @@ public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.ToLin
 public import Mathlib.LinearAlgebra.Matrix.Trace
 public import Mathlib.RingTheory.Finiteness.Defs
+import CslibFrontier.Foundations.GroupTheory.IcosahedralRep
+import Mathlib.Analysis.Complex.Polynomial.Basic
+import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
+import Mathlib.Analysis.Matrix.PosDef
+import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.FieldTheory.IsSepClosed
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
-import Mathlib.LinearAlgebra.Charpoly.ToMatrix
-import Mathlib.LinearAlgebra.Eigenspace.Basic
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
-import Mathlib.LinearAlgebra.Trace
+import Mathlib.LinearAlgebra.Projectivization.Action
+import Mathlib.LinearAlgebra.Projectivization.Cardinality
+import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
+import Mathlib.Topology.Algebra.Monoid
+import Mathlib.Topology.Algebra.Order.Archimedean
+import Mathlib.Topology.NhdsWithin
 
 /-!
-# Gowers Quasirandom Groups, Pure-`ℚ` Mixing, and Frobenius Bounds for `SL₂(F)` and `Aₙ`
+# Gowers Quasirandom Groups, Rational Mixing, and Frobenius Bounds for `SL₂(F)` and `Aₙ`
 
-This module develops a strictly zero-`Real`, zero-`Complex` (`assert_not_exists Real` and
-`assert_not_exists Complex`) theory of quasirandom finite groups over algebraically closed fields of
-characteristic zero, pure-`ℚ`/`ℤ` Gowers mixing and Nikolov–Pyber triple-product coverage, and
-universal Frobenius lower bounds for `SL₂(F)` and alternating groups `Aₙ`.
+This module develops a uniform theory of quasirandom finite groups over algebraically closed fields
+of characteristic zero, rational/integer Gowers mixing and Nikolov–Pyber triple-product coverage,
+and universal Frobenius lower bounds for `SL₂(F)` and alternating groups `Aₙ`.
 
-In contrast to the `ℝ`-valued fixed-group modules
-`CslibFrontier/Foundations/GroupTheory/SL2F4Gowers.lean`,
-`CslibFrontier/Foundations/GroupTheory/SL2F4CayleyMixing.lean`, and
-`CslibFrontier/Foundations/GroupTheory/IcosahedralRep.lean` (which specialize to `SL₂(𝔽₄) ≅ A₅`
-via `Real.sqrt` and `Real.goldenRatio`), every result here is proved uniformly across all finite
-groups `G`, all finite fields `F`, and all `n ≥ 5` with zero analytic imports.
+The public API keeps `Real` and `Complex` out of its public signatures and public imports, while
+using Mathlib's real/complex spectral theory (`Analysis.Matrix.Spectrum`, `Analysis.Matrix.PosDef`)
+for the rational Rayleigh–trace multiplicity bound, finite abelian Pontryagin duality
+(`Analysis.Fourier.FiniteAbelian.PontryaginDuality`) for abelian collapse, and the faithful 3D
+icosahedral representation from `CslibFrontier.Foundations.GroupTheory.IcosahedralRep` for
+exactness at `A₅`.
 
 ## Main definitions
 
@@ -69,20 +76,20 @@ groups `G`, all finite fields `F`, and all `n ≥ 5` with zero analytic imports.
 
 ## Main results
 
-1. **Pure-algebraic quasirandomness foundations:**
+1. **Algebraic quasirandomness foundations:**
+   * `Cslib.GroupTheory.finrank_groupAugSpace`: `dim_K (groupAugSpace K α) = |α| - 1` for every
+     finite index type `α`.
    * `Cslib.GroupTheory.isQuasirandomGroup_iff_forall_nontrivial_rep`: equivalence with every
      nontrivial finite-dimensional `K`-representation having dimension at least `d`.
    * `Cslib.GroupTheory.IsQuasirandomGroup.of_surjective`: preservation under surjective
      homomorphisms.
    * `Cslib.GroupTheory.not_isQuasirandomGroup_two_of_commGroup` and
-     `Cslib.GroupTheory.commutator_eq_top_of_isQuasirandomGroup_two`: abelian collapse and
-     perfection (`[G, G] = G`) of `2`-quasirandom groups.
-2. **Pure-`ℚ`/`ℤ` Gowers mixing, Nikolov–Pyber `A * B * C = univ`, and Cayley bicliques:**
-   * `Cslib.GroupTheory.eq_zero_of_dotProduct_eigenspace_symm_rat` and
-     `Cslib.GroupTheory.rayleigh_mul_le_trace_mul_of_eigenspace_finrank_ge`: generic pure-`ℚ`
-     eigenspace dot-product non-degeneracy and Rayleigh–trace multiplicity bound for symmetric
-     positive semidefinite rational matrices via unnormalized `ℚ` Gram–Schmidt, cyclic trace,
-     squarefree minimal polynomial, and `Q ^ d ∣ T.charpoly` over `AlgebraicClosure ℚ`.
+     `Cslib.GroupTheory.commutator_eq_top_of_isQuasirandomGroup_two`: abelian collapse (via
+     Pontryagin duality) and perfection (`[G, G] = G`) of `2`-quasirandom groups.
+2. **Rational/integer Gowers mixing, Nikolov–Pyber `A * B * C = univ`, and Cayley bicliques:**
+   * `Cslib.GroupTheory.rayleigh_mul_le_trace_mul_of_eigenspace_finrank_ge`: generic Rayleigh–trace
+     multiplicity bound for symmetric positive semidefinite rational matrices via the spectral
+     theorem for real/complex Hermitian positive semidefinite matrices.
    * `Cslib.GroupTheory.gowers_conv_l2_sq_le`: convolution `ℓ₂` bound derived from
      `rayleigh_mul_le_trace_mul_of_eigenspace_finrank_ge`.
    * `Cslib.GroupTheory.gowers_bilinear_mixing_sq_le`,
@@ -101,14 +108,11 @@ groups `G`, all finite fields `F`, and all `n ≥ 5` with zero analytic imports.
      `Cslib.GroupTheory.nikolov_pyber_sl2_eq_univ` (after F. G. Frobenius 1896).
    * `Cslib.GroupTheory.isQuasirandomGroup_alternatingGroup` (`n - 2` for all `n ≥ 5`; note that
      Frobenius's 1901 exact bound is `d(A₅) = 3` and `d(Aₙ) = n - 1` for `n ≥ 6`),
-     `Cslib.GroupTheory.not_isQuasirandomGroup_four_alternatingGroup_five` (icosahedral `5A`
-     conference-matrix witness showing `d(A₅) = 3` is sharp), and
+     `Cslib.GroupTheory.not_isQuasirandomGroup_four_alternatingGroup_five` (via the faithful 3D
+     icosahedral representation `Cslib.icosahedralRep`, showing `d(A₅) = 3` is sharp), and
      `Cslib.GroupTheory.not_isQuasirandomGroup_alternatingGroup` (`¬ IsQuasirandomGroup n Aₙ`
      for all `n ≥ 3`).
 -/
-
-assert_not_exists Real
-assert_not_exists Complex
 
 public section
 
@@ -119,7 +123,7 @@ open scoped BigOperators Matrix Pointwise
 
 universe u v
 
-/-! ### Part 1. Pure-Algebraic `d`-Quasirandom Groups (`0` `Real`, `0` `Complex`) -/
+/-! ### Part 1. Algebraic `d`-Quasirandom Groups -/
 
 /-- The mean-zero (augmentation) subspace `{f : G → K | ∑ g : G, f g = 0}`. -/
 @[expose] def groupAugSpace (K : Type*) [CommRing K] (G : Type u) [Fintype G] :
@@ -133,9 +137,30 @@ universe u v
     rw [Set.mem_ofPred_eq] at hf ⊢
     simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, hf, mul_zero]
 
-/-- **Gowers's (2008) `d`-Quasirandom Finite Group** (strictly zero-`Real`, zero-`Complex` algebraic
-formulation): every nonzero left-`G`-invariant `K`-subspace of `groupAugSpace K G` over an
-algebraically closed field `K` of characteristic zero has dimension at least `d`. -/
+/-- The mean-zero (augmentation) subspace on a finite index type `α` has dimension `|α| - 1`
+(equalling `0` when `α` is empty). -/
+theorem finrank_groupAugSpace (K : Type*) [Field K] (α : Type*) [Fintype α] :
+    Module.finrank K (groupAugSpace K α) = Fintype.card α - 1 := by
+  classical
+  rcases isEmpty_or_nonempty α with h | h
+  · rw [Module.finrank_zero_of_subsingleton, Fintype.card_eq_zero]
+  · let sumMap : (α → K) →ₗ[K] K :=
+      { toFun := fun f => ∑ p : α, f p
+        map_add' := fun _ _ => Finset.sum_add_distrib
+        map_smul' := fun c f => by
+          simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, RingHom.id_apply] }
+    have hker : LinearMap.ker sumMap = groupAugSpace K α := by ext f; rfl
+    have hsurj : LinearMap.range sumMap = ⊤ := eq_top_iff.mpr fun r _ =>
+      ⟨Pi.single (Classical.arbitrary α) r, by
+        simp only [sumMap, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_pi_single',
+          Finset.mem_univ, ↓reduceIte]⟩
+    have hrn := LinearMap.finrank_range_add_finrank_ker sumMap
+    rw [hsurj, finrank_top, Module.finrank_self, hker, Module.finrank_pi] at hrn
+    omega
+
+/-- **Gowers's (2008) `d`-Quasirandom Finite Group** (algebraic formulation): every nonzero
+left-`G`-invariant `K`-subspace of `groupAugSpace K G` over an algebraically closed field `K` of
+characteristic zero has dimension at least `d`. -/
 @[expose] def IsQuasirandomGroup (d : ℕ) (G : Type u) [Group G] [Fintype G] : Prop :=
   ∀ (K : Type) [Field K] [IsAlgClosed K] [CharZero K] (W : Submodule K (G → K)),
     W ≠ ⊥ → W ≤ groupAugSpace K G →
@@ -463,348 +488,48 @@ theorem IsQuasirandomGroup.of_surjective {d : ℕ} {G : Type u} {H : Type v}
   rw [← hdim_eq]
   exact hd_le
 
-/-- Extending a character of a proper subgroup `H < G` of a finite abelian group over an
-algebraically closed field `K`. -/
-private theorem exists_strict_subgroup_char_extension {G : Type u} [CommGroup G] [Finite G]
-    {K : Type} [Field K] [IsAlgClosed K] {H : Subgroup G} (χ : H →* Kˣ)
-    {a : G} (ha : a ∉ H) :
-    ∃ (H' : Subgroup G) (χ' : H' →* Kˣ) (hH : H < H'),
-      ∀ x : H, χ' ⟨x.val, le_of_lt hH x.property⟩ = χ x := by
-  classical
-  have hS : ∃ k : ℕ, 0 < k ∧ a ^ k ∈ H := by
-    refine ⟨orderOf a, orderOf_pos a, ?_⟩
-    rw [pow_orderOf_eq_one]
-    exact H.one_mem
-  let m := Nat.find hS
-  have hm_pos : 0 < m := (Nat.find_spec hS).left
-  have hm_mem : a ^ m ∈ H := (Nat.find_spec hS).right
-  have hm_min : ∀ k : ℕ, 0 < k → k < m → a ^ k ∉ H := fun k hk hlt hmem =>
-    Nat.find_min hS hlt ⟨hk, hmem⟩
-  -- Pick an m-th root of χ ⟨a ^ m, hm_mem⟩ in Kˣ
-  let c : K := (χ ⟨a ^ m, hm_mem⟩ : K)
-  let poly : Polynomial K := Polynomial.X ^ m - Polynomial.C c
-  have hdeg : poly.degree ≠ 0 := by
-    have hnat : poly.natDegree = m := by
-      have hlt : (Polynomial.C c).natDegree < (Polynomial.X ^ m : Polynomial K).natDegree := by
-        rw [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]
-        exact hm_pos
-      rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt hlt, Polynomial.natDegree_X_pow]
-    intro h0
-    have : poly.natDegree = 0 := Polynomial.natDegree_eq_zero_iff_degree_le_zero.mpr (le_of_eq h0)
-    omega
-  obtain ⟨ζ, hζ_root⟩ := IsAlgClosed.exists_root poly hdeg
-  have hζ_pow : ζ ^ m = c := by
-    rw [Polynomial.IsRoot.def, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X,
-      Polynomial.eval_C, sub_eq_zero] at hζ_root
-    exact hζ_root
-  have hζ_ne : ζ ≠ 0 := by
-    intro h0
-    rw [h0, zero_pow hm_pos.ne'] at hζ_pow
-    exact (χ ⟨a ^ m, hm_mem⟩).ne_zero hζ_pow.symm
-  let ζu : Kˣ := Units.mk0 ζ hζ_ne
-  have hζu_pow : ζu ^ m = χ ⟨a ^ m, hm_mem⟩ := by
-    apply Units.ext
-    rw [Units.val_pow_eq_pow_val]
-    exact hζ_pow
-  let ψ : H × Multiplicative ℤ →* G :=
-    { toFun := fun p => p.fst.val * a ^ (Multiplicative.toAdd p.snd)
-      map_one' := by
-        simp only [Prod.fst_one, OneMemClass.coe_one, Prod.snd_one, toAdd_one, zpow_zero, mul_one]
-      map_mul' := fun p₁ p₂ => by
-        simp only [Prod.fst_mul, Subgroup.coe_mul, Prod.snd_mul, toAdd_mul, zpow_add]
-        ac_rfl }
-  let Φ : H × Multiplicative ℤ →* Kˣ :=
-    { toFun := fun p => χ p.fst * ζu ^ (Multiplicative.toAdd p.snd)
-      map_one' := by
-        simp only [Prod.fst_one, map_one, Prod.snd_one, toAdd_one, zpow_zero, mul_one]
-      map_mul' := fun p₁ p₂ => by
-        simp only [Prod.fst_mul, map_mul, Prod.snd_mul, toAdd_mul, zpow_add]
-        ac_rfl }
-  have hker_le : ψ.ker ≤ Φ.ker := by
-    intro p hp
-    rw [MonoidHom.mem_ker] at hp ⊢
-    change p.fst.val * a ^ (Multiplicative.toAdd p.snd) = 1 at hp
-    let z : ℤ := Multiplicative.toAdd p.snd
-    have haz_eq : a ^ z = p.fst.val⁻¹ := eq_inv_of_mul_eq_one_right hp
-    have haz_mem : a ^ z ∈ H := by
-      rw [haz_eq]
-      exact H.inv_mem p.fst.property
-    have hmZ_pos : (0 : ℤ) < (m : ℤ) := Int.natCast_pos.mpr hm_pos
-    let q : ℤ := z / (m : ℤ)
-    let r : ℤ := z % (m : ℤ)
-    have hzr : z = (m : ℤ) * q + r := (Int.mul_ediv_add_emod z (m : ℤ)).symm
-    have hr_nonneg : 0 ≤ r := Int.emod_nonneg z hmZ_pos.ne'
-    have hr_lt : r < (m : ℤ) := Int.emod_lt_of_pos z hmZ_pos
-    have har_mem : a ^ r.toNat ∈ H := by
-      have hr_cast : (r.toNat : ℤ) = r := Int.toNat_of_nonneg hr_nonneg
-      have h1 : a ^ r.toNat = a ^ z * ((a ^ m) ^ q)⁻¹ := by
-        rw [← zpow_natCast, hr_cast, ← zpow_natCast a m, ← zpow_mul, ← zpow_neg, ← zpow_add]
-        congr 1
-        linarith
-      rw [h1]
-      exact H.mul_mem haz_mem (H.inv_mem (H.zpow_mem hm_mem q))
-    have hr_zero : r.toNat = 0 := by
-      by_contra hne
-      have hlt_nat : r.toNat < m := by omega
-      exact hm_min r.toNat (Nat.pos_of_ne_zero hne) hlt_nat har_mem
-    have hz_eq : z = (m : ℤ) * q := by
-      have hr0 : r = 0 := by omega
-      linarith
-    have hp_eq : p.fst = (⟨a ^ m, hm_mem⟩ ^ q)⁻¹ := by
-      apply Subtype.ext
-      have h2 : p.fst.val = (a ^ z)⁻¹ := by
-        rw [haz_eq, inv_inv]
-      rw [h2, hz_eq, Subgroup.coe_inv, Subgroup.coe_zpow, zpow_mul, zpow_natCast]
-    change χ p.fst * ζu ^ z = 1
-    rw [hp_eq, map_inv, map_zpow, ← hζu_pow, hz_eq, zpow_mul, zpow_natCast, inv_mul_cancel]
-  -- Define χ' on ψ.range
-  have hmem_range_H : H ≤ ψ.range := by
-    intro h hh
-    refine ⟨(⟨h, hh⟩, 1), ?_⟩
-    simp only [ψ, MonoidHom.coe_mk, OneHom.coe_mk, toAdd_one, zpow_zero, mul_one]
-  have ha_range : a ∈ ψ.range := by
-    refine ⟨(1, Multiplicative.ofAdd (1 : ℤ)), ?_⟩
-    simp only [ψ, MonoidHom.coe_mk, OneHom.coe_mk, OneMemClass.coe_one, toAdd_ofAdd,
-      zpow_one, one_mul]
-  have hH_lt : H < ψ.range := lt_of_le_of_ne hmem_range_H fun hEq => ha (hEq ▸ ha_range)
-  let χ' : ψ.range →* Kˣ :=
-    { toFun := fun y => Φ (Classical.choose y.property)
-      map_one' := by
-        have hspec := Classical.choose_spec (ψ.range.one_mem)
-        have hker : Classical.choose (ψ.range.one_mem) ∈ ψ.ker := hspec
-        exact hker_le hker
-      map_mul' := fun y₁ y₂ => by
-        let p₁ := Classical.choose y₁.property
-        let p₂ := Classical.choose y₂.property
-        let p₁₂ := Classical.choose (ψ.range.mul_mem y₁.property y₂.property)
-        have hp₁ : ψ p₁ = y₁.val := Classical.choose_spec y₁.property
-        have hp₂ : ψ p₂ = y₂.val := Classical.choose_spec y₂.property
-        have hp₁₂ : ψ p₁₂ = y₁.val * y₂.val :=
-          Classical.choose_spec (ψ.range.mul_mem y₁.property y₂.property)
-        have hdiff : p₁₂ * (p₁ * p₂)⁻¹ ∈ ψ.ker := by
-          rw [MonoidHom.mem_ker, map_mul, map_inv, map_mul, hp₁₂, hp₁, hp₂, mul_inv_cancel]
-        have hΦdiff := hker_le hdiff
-        rw [MonoidHom.mem_ker, map_mul, map_inv, map_mul] at hΦdiff
-        exact eq_of_mul_inv_eq_one hΦdiff }
-  refine ⟨ψ.range, χ', hH_lt, ?_⟩
-  intro x
-  let p := Classical.choose (hmem_range_H x.property)
-  have hp : ψ p = x.val := Classical.choose_spec (hmem_range_H x.property)
-  have hp₀ : ψ (x, 1) = x.val := by
-    simp only [ψ, MonoidHom.coe_mk, OneHom.coe_mk, toAdd_one, zpow_zero, mul_one]
-  have hdiff : p * (x, 1)⁻¹ ∈ ψ.ker := by
-    rw [MonoidHom.mem_ker, map_mul, map_inv, hp, hp₀, mul_inv_cancel]
-  have hΦdiff := hker_le hdiff
-  rw [MonoidHom.mem_ker, map_mul, map_inv] at hΦdiff
-  have hEq : Φ p = Φ (x, 1) := eq_of_mul_inv_eq_one hΦdiff
-  simpa only [χ', MonoidHom.coe_mk, OneHom.coe_mk, Φ, toAdd_one, zpow_zero, mul_one] using hEq
-
 /-- Over an algebraically closed characteristic-zero field `K`, every `m ≥ 2` admits a nontrivial
 `m`-th root of unity `ζ ∈ Kˣ` with `ζ ^ m = 1`, `ζ ≠ 1`, and `∑ i ∈ range m, (ζ : K) ^ i = 0`. -/
 private theorem exists_nontrivial_root_of_unity {K : Type} [Field K] [IsAlgClosed K] [CharZero K]
     {m : ℕ} (hm : 2 ≤ m) :
     ∃ ζ : Kˣ, ζ ^ m = 1 ∧ ζ ≠ 1 ∧ ∑ i ∈ Finset.range m, (ζ : K) ^ i = 0 := by
-  let cycl : Polynomial K := ∑ i ∈ Finset.range m, Polynomial.X ^ i
-  have hcycl_deg : cycl.degree ≠ 0 := by
-    have hsum_deg : cycl.natDegree = m - 1 := by
-      have hm_eq : m = (m - 1) + 1 := (Nat.sub_add_cancel (by omega : 1 ≤ m)).symm
-      have h1 : cycl = (∑ i ∈ Finset.range (m - 1), Polynomial.X ^ i) + Polynomial.X ^ (m - 1) := by
-        change (∑ i ∈ Finset.range m, (Polynomial.X : Polynomial K) ^ i) = _
-        conv_lhs => rw [hm_eq, Finset.sum_range_succ]
-      rw [h1, Polynomial.natDegree_add_eq_right_of_natDegree_lt]
-      · exact Polynomial.natDegree_X_pow (m - 1)
-      · rw [Polynomial.natDegree_X_pow]
-        refine lt_of_le_of_lt (Polynomial.natDegree_sum_le _ _) ?_
-        rw [Finset.fold_max_lt]
-        refine ⟨by omega, fun i hi => ?_⟩
-        change (Polynomial.X ^ i : Polynomial K).natDegree < m - 1
-        rw [Polynomial.natDegree_X_pow]
-        exact Finset.mem_range.mp hi
-    intro h0
-    have := Polynomial.natDegree_eq_zero_iff_degree_le_zero.mpr (le_of_eq h0)
-    omega
-  obtain ⟨ζ, hζ_root⟩ := IsAlgClosed.exists_root cycl hcycl_deg
-  have hζ_sum : ∑ i ∈ Finset.range m, ζ ^ i = 0 := by
-    have h1 : Polynomial.evalRingHom ζ cycl = 0 := hζ_root
-    rw [map_sum] at h1
-    simpa only [Polynomial.coe_evalRingHom, Polynomial.eval_pow, Polynomial.eval_X] using h1
-  have hζ_ne_one : ζ ≠ 1 := by
-    intro h1
-    rw [h1] at hζ_sum
-    simp only [one_pow, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one,
-      Nat.cast_eq_zero] at hζ_sum
-    omega
-  have hζ_pow : ζ ^ m = 1 := by
-    have hgeom : (ζ - 1) * ∑ i ∈ Finset.range m, ζ ^ i = ζ ^ m - 1 := by
-      simpa only [mul_comm] using geom_sum_mul ζ m
-    rw [hζ_sum, mul_zero] at hgeom
-    exact sub_eq_zero.mp hgeom.symm
-  have hζ_ne_zero : ζ ≠ 0 := by
-    intro h0
-    rw [h0, zero_pow (by omega : m ≠ 0)] at hζ_pow
-    exact zero_ne_one hζ_pow
-  let ζu : Kˣ := Units.mk0 ζ hζ_ne_zero
-  refine ⟨ζu, Units.ext (by simpa only [Units.val_pow_eq_pow_val, Units.val_mk0]),
-    fun h => hζ_ne_one (congrArg Units.val h), hζ_sum⟩
+  have : NeZero (m : K) := ⟨Nat.cast_ne_zero.mpr (by omega)⟩
+  have : IsSepClosed K := IsSepClosed.of_isAlgClosed K
+  obtain ⟨ζ, hζ⟩ := HasEnoughRootsOfUnity.exists_isPrimitiveRoot K m
+  refine ⟨Units.mk0 ζ (hζ.ne_zero (by omega)),
+    Units.ext (by simpa only [Units.val_pow_eq_pow_val, Units.val_mk0, Units.val_one] using
+      hζ.pow_eq_one),
+    fun h => hζ.ne_one (by omega) (congrArg Units.val h), hζ.geom_sum_eq_zero (by omega)⟩
 
 /-- Unit-exact abelian collapse: no nontrivial finite abelian group is `2`-quasirandom. -/
 theorem not_isQuasirandomGroup_two_of_commGroup (G : Type u)
     [CommGroup G] [Fintype G] [Nontrivial G] :
     ¬ IsQuasirandomGroup 2 G := by
-  classical
   intro hG
-  let K := AlgebraicClosure ℚ
-  obtain ⟨g₀, hg₀_ne⟩ := exists_ne (1 : G)
-  let m := orderOf g₀
-  have hm_ge : 2 ≤ m := by
-    have hpos : 0 < m := orderOf_pos g₀
-    have hne1 : m ≠ 1 := fun h1 => hg₀_ne (orderOf_eq_one_iff.mp h1)
-    omega
-  obtain ⟨ζu, hζu_pow, hζu_ne_one, _⟩ := exists_nontrivial_root_of_unity (K := K) hm_ge
-  -- Character on zpowers g₀ via Multiplicative ℤ
-  let ψ₀ : Multiplicative ℤ →* G :=
-    { toFun := fun z => g₀ ^ (Multiplicative.toAdd z)
-      map_one' := by simp only [toAdd_one, zpow_zero]
-      map_mul' := fun z₁ z₂ => by simp only [toAdd_mul, zpow_add] }
-  let Φ₀ : Multiplicative ℤ →* Kˣ :=
-    { toFun := fun z => ζu ^ (Multiplicative.toAdd z)
-      map_one' := by simp only [toAdd_one, zpow_zero]
-      map_mul' := fun z₁ z₂ => by simp only [toAdd_mul, zpow_add] }
-  have hker₀ : ψ₀.ker ≤ Φ₀.ker := by
-    intro z hz
-    rw [MonoidHom.mem_ker] at hz ⊢
-    change g₀ ^ (Multiplicative.toAdd z) = 1 at hz
-    have hdvd : (m : ℤ) ∣ Multiplicative.toAdd z := orderOf_dvd_iff_zpow_eq_one.mpr hz
-    obtain ⟨q, hq⟩ := hdvd
-    change ζu ^ (Multiplicative.toAdd z) = 1
-    rw [hq, zpow_mul, zpow_natCast, hζu_pow, one_zpow]
-  have hg₀_mem₀ : g₀ ∈ ψ₀.range :=
-    ⟨Multiplicative.ofAdd (1 : ℤ), by simp only [ψ₀, MonoidHom.coe_mk, OneHom.coe_mk,
-      toAdd_ofAdd, zpow_one]⟩
-  let χ₀ : ψ₀.range →* Kˣ :=
-    { toFun := fun y => Φ₀ (Classical.choose y.property)
-      map_one' := hker₀ (Classical.choose_spec ψ₀.range.one_mem)
-      map_mul' := fun y₁ y₂ => by
-        let z₁ := Classical.choose y₁.property
-        let z₂ := Classical.choose y₂.property
-        let z₁₂ := Classical.choose (ψ₀.range.mul_mem y₁.property y₂.property)
-        have hdiff : z₁₂ * (z₁ * z₂)⁻¹ ∈ ψ₀.ker := by
-          rw [MonoidHom.mem_ker, map_mul, map_inv, map_mul,
-            Classical.choose_spec (ψ₀.range.mul_mem y₁.property y₂.property),
-            Classical.choose_spec y₁.property, Classical.choose_spec y₂.property, mul_inv_cancel]
-        have hΦ := hker₀ hdiff
-        rw [MonoidHom.mem_ker, map_mul, map_inv, map_mul] at hΦ
-        exact eq_of_mul_inv_eq_one hΦ }
-  have hχ₀_g₀ : χ₀ ⟨g₀, hg₀_mem₀⟩ = ζu := by
-    let z := Classical.choose hg₀_mem₀
-    have hz : ψ₀ z = g₀ := Classical.choose_spec hg₀_mem₀
-    have h1 : ψ₀ (Multiplicative.ofAdd (1 : ℤ)) = g₀ := by
-      simp only [ψ₀, MonoidHom.coe_mk, OneHom.coe_mk, toAdd_ofAdd, zpow_one]
-    have hdiff : z * (Multiplicative.ofAdd (1 : ℤ))⁻¹ ∈ ψ₀.ker := by
-      rw [MonoidHom.mem_ker, map_mul, map_inv, hz, h1, mul_inv_cancel]
-    have hΦ := hker₀ hdiff
-    rw [MonoidHom.mem_ker, map_mul, map_inv] at hΦ
-    have hEq := eq_of_mul_inv_eq_one hΦ
-    simpa only [χ₀, MonoidHom.coe_mk, OneHom.coe_mk, Φ₀, toAdd_ofAdd, zpow_one] using hEq
-  -- Extend maximally to all of G by strong induction on Fintype.card G - Fintype.card H
-  have hextend : ∀ k : ℕ, ∀ (H : Subgroup G) (χ : H →* Kˣ) (hg : g₀ ∈ H),
-      χ ⟨g₀, hg⟩ ≠ 1 → Fintype.card G - Fintype.card H ≤ k →
-      ∃ χG : G →* Kˣ, χG g₀ ≠ 1 := by
-    intro k
-    induction k with
-    | zero =>
-      intro H χ hg hχg hle
-      have hcard_ge : Fintype.card G ≤ Fintype.card H := by omega
-      have htop : H = ⊤ := by
-        rw [eq_top_iff]
-        intro x _
-        have hfin : Finset.univ.filter (fun g : G => g ∈ H) = Finset.univ := by
-          apply Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _)
-          rw [Finset.card_univ]
-          have hcardH : Fintype.card H = #{g : G | g ∈ H} := Fintype.card_subtype _
-          omega
-        have hx : x ∈ Finset.univ.filter (fun g : G => g ∈ H) := by
-          rw [hfin]; exact Finset.mem_univ x
-        exact (Finset.mem_filter.mp hx).right
-      let toH : G →* H :=
-        { toFun := fun g => ⟨g, htop ▸ Subgroup.mem_top g⟩
-          map_one' := rfl
-          map_mul' := fun _ _ => rfl }
-      exact ⟨χ.comp toH, hχg⟩
-    | succ k ih =>
-      intro H χ hg hχg hle
-      by_cases htop : H = ⊤
-      · let toH : G →* H :=
-          { toFun := fun g => ⟨g, htop ▸ Subgroup.mem_top g⟩
-            map_one' := rfl
-            map_mul' := fun _ _ => rfl }
-        exact ⟨χ.comp toH, hχg⟩
-      · have hex_not : ∃ a : G, a ∉ H := by
-          by_contra hall
-          push Not at hall
-          exact htop (eq_top_iff.mpr fun x _ => hall x)
-        obtain ⟨a, ha⟩ := hex_not
-        obtain ⟨H', χ', hH_lt, hχ'_ext⟩ := exists_strict_subgroup_char_extension χ ha
-        have hcard_lt : Fintype.card H < Fintype.card H' := by
-          have h1 : Fintype.card H = #{g : G | g ∈ H} := Fintype.card_subtype _
-          have h2 : Fintype.card H' = #{g : G | g ∈ H'} := Fintype.card_subtype _
-          rw [h1, h2]
-          apply Finset.card_lt_card
-          rw [Finset.ssubset_iff_of_subset]
-          · obtain ⟨b, hb', hb⟩ := exists_mem_notMem_of_lt hH_lt
-            refine ⟨b, ?_, ?_⟩
-            · simp only [Finset.mem_filter, Finset.mem_univ, true_and]; exact hb'
-            · simp only [Finset.mem_filter, Finset.mem_univ, true_and]; exact hb
-          · intro x hx
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-            exact le_of_lt hH_lt hx
-        have hcard_le : Fintype.card H' ≤ Fintype.card G := by
-          rw [Fintype.card_subtype]
-          exact Finset.card_filter_le _ _
-        refine ih H' χ' (le_of_lt hH_lt hg) ?_ (by omega)
-        rw [hχ'_ext ⟨g₀, hg⟩]
-        exact hχg
-  obtain ⟨χG, hχG_ne⟩ := hextend (Fintype.card G) ψ₀.range χ₀ hg₀_mem₀
-    (by rw [hχ₀_g₀]; exact hζu_ne_one) (Nat.sub_le _ _)
-  -- Now K ∙ (fun g => (χG g : K)) is a 1-dimensional G-invariant subspace of groupAugSpace K G
-  let f : G → K := fun g => (χG g : K)
-  let W : Submodule K (G → K) := Submodule.span K {f}
-  have hf_ne : f ≠ 0 := by
-    intro h0
-    have h1 : f 1 = 0 := congrFun h0 1
-    simp only [f, map_one, Units.val_one] at h1
-    exact one_ne_zero h1
-  have hW_ne : W ≠ ⊥ := by
-    intro hbot
-    have hf_mem : f ∈ W := Submodule.subset_span (Set.mem_singleton f)
-    rw [hbot, Submodule.mem_bot] at hf_mem
-    exact hf_ne hf_mem
-  have hsum_f : ∑ g : G, f g = 0 := by
-    have hshift : (χG g₀ : K) * ∑ g : G, f g = ∑ g : G, f g := by
-      rw [Finset.mul_sum]
-      calc
-        ∑ g : G, (χG g₀ : K) * f g = ∑ g : G, f (g₀ * g) := by
-          refine Finset.sum_congr rfl fun g _ => ?_
-          simp only [f, map_mul, Units.val_mul]
-        _ = ∑ g : G, f g := Fintype.sum_equiv (Equiv.mulLeft g₀) _ _ (fun _ => rfl)
-    have hmul : ((χG g₀ : K) - 1) * ∑ g : G, f g = 0 := by
-      rw [sub_mul, one_mul, hshift, sub_self]
-    have hne0 : (χG g₀ : K) - 1 ≠ 0 :=
-      sub_ne_zero.mpr (fun h => hχG_ne (Units.ext h))
-    exact (mul_eq_zero.mp hmul).resolve_left hne0
-  have hW_aug : W ≤ groupAugSpace K G := by
+  obtain ⟨g₀, hg₀⟩ := exists_ne (1 : G)
+  have hofMul_ne : Additive.ofMul g₀ ≠ 0 := fun h => hg₀ (Additive.ofMul.injective h)
+  obtain ⟨ψ, hψ⟩ := AddChar.exists_apply_ne_zero.mpr hofMul_ne
+  let f : G → ℂ := fun g => ψ (Additive.ofMul g)
+  let W : Submodule ℂ (G → ℂ) := Submodule.span ℂ {f}
+  have hf_ne : f ≠ 0 := fun h0 => one_ne_zero <| by
+    simpa only [f, ofMul_one, AddChar.map_zero_eq_one, Pi.zero_apply] using congrFun h0 1
+  have hW_ne : W ≠ ⊥ := fun hbot =>
+    hf_ne ((Submodule.mem_bot ℂ).mp (hbot ▸ Submodule.subset_span (Set.mem_singleton f)))
+  have hW_aug : W ≤ groupAugSpace ℂ G := by
     rw [Submodule.span_le, Set.singleton_subset_iff]
-    exact hsum_f
-  have hW_inv : ∀ (g : G) (v : G → K), v ∈ W → (fun x => v (g⁻¹ * x)) ∈ W := by
+    change ∑ g : G, ψ (Additive.ofMul g) = 0
+    have hψ_ne : ψ ≠ 0 := fun h0 => hψ (by rw [h0]; rfl)
+    simpa only [Fintype.sum_equiv Additive.ofMul _ (fun a => ψ a) (fun _ => rfl)] using
+      AddChar.sum_eq_zero_iff_ne_zero.mpr hψ_ne
+  have hW_inv : ∀ (g : G) (v : G → ℂ), v ∈ W → (fun x => v (g⁻¹ * x)) ∈ W := by
     intro g v hv
     rw [Submodule.mem_span_singleton] at hv ⊢
     obtain ⟨c, rfl⟩ := hv
-    refine ⟨c * (χG g⁻¹ : K), ?_⟩
-    ext x
-    simp only [Pi.smul_apply, smul_eq_mul, f, map_mul, Units.val_mul]
+    refine ⟨c * ψ (Additive.ofMul g⁻¹), funext fun x => ?_⟩
+    simp only [Pi.smul_apply, smul_eq_mul, f, ofMul_mul, AddChar.map_add_eq_mul]
     ring
-  have hdim_le : Module.finrank K W ≤ 1 := finrank_span_singleton hf_ne |>.le
-  have htwo_le : 2 ≤ Module.finrank K W := hG K W hW_ne hW_aug hW_inv
+  have hdim_le : Module.finrank ℂ W ≤ 1 := (finrank_span_singleton hf_ne).le
+  have htwo_le : 2 ≤ Module.finrank ℂ W := hG ℂ W hW_ne hW_aug hW_inv
   omega
 
 /-- Every `2`-quasirandom finite group is perfect (`[G, G] = G`). -/
@@ -837,1090 +562,44 @@ theorem commutator_eq_top_of_isQuasirandomGroup_two {G : Type u} [Group G] [Fint
     hG.of_surjective (QuotientGroup.mk'_surjective (commutator G))
   exact @not_isQuasirandomGroup_two_of_commGroup (G ⧸ commutator G) commInst _ hnt hQ
 
-/-! ### Part 2. Pure-`ℚ`/`ℤ` Gowers Mixing, Nikolov–Pyber `A * B * C = univ`, & Cayley Bicliques -/
+/-! ### Part 2. Rational/Integer Gowers Mixing, Nikolov–Pyber `A * B * C = univ`, & Bicliques -/
 
-private theorem dotProduct_self_nonneg_rat {ι : Type u} [Fintype ι] (v : ι → ℚ) :
-    0 ≤ dotProduct v v :=
-  Finset.sum_nonneg fun i _ => mul_self_nonneg (v i)
+/-- Lifting a symmetric positive semidefinite rational matrix to `ℝ` preserves positive
+semidefiniteness by density of `ℚ` in `ℝ`. -/
+private theorem posSemidef_map_real_of_rat {ι : Type u} [Fintype ι] {T : Matrix ι ι ℚ}
+    (hTsym : Tᵀ = T) (hTpsd : ∀ u : ι → ℚ, 0 ≤ dotProduct u (T.mulVec u)) :
+    (T.map (algebraMap ℚ ℝ)).PosSemidef :=
+  Matrix.posSemidef_iff_dotProduct_mulVec.mpr
+    ⟨Matrix.IsSymm.map hTsym (algebraMap ℚ ℝ), fun x =>
+      (DenseRange.piMap fun _ : ι => Rat.denseRange_cast (𝕜 := ℝ)).induction_on x
+        (isClosed_le continuous_const (by unfold dotProduct Matrix.mulVec; fun_prop)) fun u => by
+          simpa only [dotProduct, Matrix.mulVec, Matrix.map_apply, Pi.map, star_trivial,
+            eq_ratCast, ← Rat.cast_mul, ← Rat.cast_sum] using Rat.cast_nonneg.mpr (hTpsd u)⟩
 
-private theorem dotProduct_self_eq_zero_iff_rat {ι : Type u} [Fintype ι] (v : ι → ℚ) :
-    dotProduct v v = 0 ↔ v = 0 := by
-  constructor
-  · intro h
-    ext i
-    have hi : v i * v i = 0 :=
-      (Finset.sum_eq_zero_iff_of_nonneg fun j _ => mul_self_nonneg (v j)).mp h i (Finset.mem_univ i)
-    exact mul_self_eq_zero.mp hi
-  · rintro rfl
-    simp only [dotProduct, Pi.zero_apply, mul_zero, Finset.sum_const_zero]
+/-- Shifted `ℂ`-diagonalization of a real Hermitian rational matrix via its real eigenvector
+unitary. -/
+private theorem map_complex_sub_smul_eq {ι : Type u} [Fintype ι] [DecidableEq ι]
+    {T : Matrix ι ι ℚ} (hTR : (T.map (algebraMap ℚ ℝ)).IsHermitian) (r : ℝ) :
+    T.map (algebraMap ℚ ℂ) - (r : ℂ) • 1 =
+      Complex.ofRealHom.mapMatrix (hTR.eigenvectorUnitary : Matrix ι ι ℝ) *
+        Matrix.diagonal (fun i => (hTR.eigenvalues i : ℂ) - (r : ℂ)) *
+        Complex.ofRealHom.mapMatrix (star (hTR.eigenvectorUnitary : Matrix ι ι ℝ)) := by
+  let φ := Complex.ofRealHom.mapMatrix (m := ι)
+  let U : Matrix ι ι ℝ := hTR.eigenvectorUnitary
+  have hU : U * star U = 1 := hTR.eigenvectorUnitary.property.right
+  have hspec : T.map (algebraMap ℚ ℝ) = U * Matrix.diagonal hTR.eigenvalues * star U := by
+    simpa only [U, Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id, Function.id_comp]
+      using hTR.spectral_theorem
+  conv_lhs =>
+    rw [show T.map (algebraMap ℚ ℂ) = φ (T.map (algebraMap ℚ ℝ)) from
+        Matrix.ext fun i k => by simp [φ], hspec]
+  rw [map_mul, map_mul, show φ (Matrix.diagonal hTR.eigenvalues) =
+      Matrix.diagonal (fun i => (hTR.eigenvalues i : ℂ)) from Matrix.diagonal_map (map_zero _),
+    ← Matrix.diagonal_sub (fun i => (hTR.eigenvalues i : ℂ)) (fun _ => (r : ℂ)), Matrix.mul_sub,
+    Matrix.sub_mul, ← Matrix.smul_one_eq_diagonal, Matrix.mul_smul, Matrix.smul_mul,
+    Matrix.mul_one, ← map_mul, hU, map_one]
 
-private theorem dotProduct_self_pos_of_ne_zero_rat {ι : Type u} [Fintype ι] {v : ι → ℚ}
-    (hv : v ≠ 0) : 0 < dotProduct v v :=
-  lt_of_le_of_ne (dotProduct_self_nonneg_rat v)
-    (Ne.symm (mt (dotProduct_self_eq_zero_iff_rat v).mp hv))
-
-/-- Prepend a nonzero vector `u₀ ∈ U` to an orthogonal basis of its orthogonal complement in `U`. -/
-private theorem exists_orth_basis_rat_step {ι : Type u} [Fintype ι]
-    {k : ℕ} {U : Submodule ℚ (ι → ℚ)} (hdim : Module.finrank ℚ U = k + 1)
-    {u₀ : ι → ℚ} (hu₀_mem : u₀ ∈ U) (hu₀_ne : u₀ ≠ 0)
-    (hstep : ∀ U' : Submodule ℚ (ι → ℚ), Module.finrank ℚ U' = k →
-      ∃ b' : Module.Basis (Fin k) ℚ U',
-        ∀ i j : Fin k, i ≠ j → dotProduct (b' i).val (b' j).val = 0) :
-    ∃ b : Module.Basis (Fin (k + 1)) ℚ U,
-      (b 0).val = u₀ ∧ ∀ i j : Fin (k + 1), i ≠ j → dotProduct (b i).val (b j).val = 0 := by
-  have hdot_pos : 0 < dotProduct u₀ u₀ := dotProduct_self_pos_of_ne_zero_rat hu₀_ne
-  let φ : U →ₗ[ℚ] ℚ :=
-    { toFun := fun v => dotProduct u₀ v.val
-      map_add' := fun v₁ v₂ => dotProduct_add u₀ v₁.val v₂.val
-      map_smul' := fun c v => by
-        simp only [SetLike.val_smul, dotProduct_smul, smul_eq_mul, RingHom.id_apply] }
-  let U' : Submodule ℚ (ι → ℚ) := (LinearMap.ker φ).map U.subtype
-  have hU'_le : U' ≤ U := Submodule.map_subtype_le U (LinearMap.ker φ)
-  have hφ_surj : LinearMap.range φ = ⊤ := by
-    rw [eq_top_iff]
-    intro r _
-    refine ⟨(r / dotProduct u₀ u₀) • ⟨u₀, hu₀_mem⟩, ?_⟩
-    change dotProduct u₀ ((r / dotProduct u₀ u₀) • u₀) = r
-    rw [dotProduct_smul, smul_eq_mul, div_mul_cancel₀ _ hdot_pos.ne']
-  have hdim_ker : Module.finrank ℚ (LinearMap.ker φ) = k := by
-    have hrn := LinearMap.finrank_range_add_finrank_ker φ
-    rw [hφ_surj, finrank_top, Module.finrank_self, hdim] at hrn
-    omega
-  have hdim_U' : Module.finrank ℚ U' = k := by
-    have heq : LinearMap.range (U.subtype.comp (LinearMap.ker φ).subtype) = U' := by
-      rw [LinearMap.range_comp, Submodule.range_subtype]
-    rw [← heq, LinearMap.finrank_range_of_inj
-      (Subtype.val_injective.comp Subtype.val_injective), hdim_ker]
-  obtain ⟨b', hb'_orth⟩ := hstep U' hdim_U'
-  let v : Fin (k + 1) → U :=
-    Fin.cons ⟨u₀, hu₀_mem⟩ (fun i => ⟨(b' i).val, hU'_le (b' i).property⟩)
-  have hv_orth : ∀ i j : Fin (k + 1), i ≠ j → dotProduct (v i).val (v j).val = 0 := by
-    intro i j hij
-    obtain rfl | ⟨i', rfl⟩ := Fin.eq_zero_or_eq_succ i <;>
-      obtain rfl | ⟨j', rfl⟩ := Fin.eq_zero_or_eq_succ j
-    · exact absurd rfl hij
-    · have hmem : (b' j').val ∈ U' := (b' j').property
-      rw [Submodule.mem_map] at hmem
-      obtain ⟨y, hy_ker, hy_eq⟩ := hmem
-      change dotProduct u₀ (b' j').val = 0
-      rw [← hy_eq]
-      exact LinearMap.mem_ker.mp hy_ker
-    · have hmem : (b' i').val ∈ U' := (b' i').property
-      rw [Submodule.mem_map] at hmem
-      obtain ⟨y, hy_ker, hy_eq⟩ := hmem
-      change dotProduct (b' i').val u₀ = 0
-      rw [dotProduct_comm, ← hy_eq]
-      exact LinearMap.mem_ker.mp hy_ker
-    · exact hb'_orth i' j' (fun h => hij (congrArg Fin.succ h))
-  have hv_ne : ∀ i : Fin (k + 1), (v i).val ≠ 0 := by
-    intro i
-    obtain rfl | ⟨i', rfl⟩ := Fin.eq_zero_or_eq_succ i
-    · exact hu₀_ne
-    · intro h0
-      exact b'.ne_zero i' (Subtype.ext h0)
-  have hv_li : LinearIndependent ℚ v := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc i
-    have hdot : dotProduct (v i).val (∑ j : Fin (k + 1), c j • (v j).val) = 0 := by
-      have hsum : (∑ j : Fin (k + 1), c j • (v j).val) = 0 := by
-        have h1 := congrArg Subtype.val hc
-        simpa only [Submodule.coe_sum, SetLike.val_smul, ZeroMemClass.coe_zero] using h1
-      rw [hsum, dotProduct_zero]
-    rw [dotProduct_sum] at hdot
-    have hsingle : (∑ j : Fin (k + 1), dotProduct (v i).val (c j • (v j).val)) =
-        c i * dotProduct (v i).val (v i).val := by
-      rw [Finset.sum_eq_single i]
-      · rw [dotProduct_smul, smul_eq_mul]
-      · intro j _ hji
-        rw [dotProduct_smul, smul_eq_mul, hv_orth i j hji.symm, mul_zero]
-      · intro hi; exact absurd (Finset.mem_univ i) hi
-    rw [hsingle, mul_eq_zero] at hdot
-    exact hdot.resolve_right (dotProduct_self_pos_of_ne_zero_rat (hv_ne i)).ne'
-  have hv_span : ⊤ ≤ Submodule.span ℚ (Set.range v) := by
-    have hcard : Fintype.card (Fin (k + 1)) = Module.finrank ℚ U := by
-      rw [Fintype.card_fin, hdim]
-    exact (hv_li.span_eq_top_of_card_eq_finrank hcard).ge
-  refine ⟨Module.Basis.mk hv_li hv_span, ?_, ?_⟩
-  · simp only [Module.Basis.coe_mk, v, Fin.cons_zero]
-  · intro i j hij
-    simp only [Module.Basis.coe_mk]
-    exact hv_orth i j hij
-
-/-- Unnormalized orthogonal basis over `ℚ` for any subspace `U ≤ (ι → ℚ)`. -/
-private theorem exists_orth_basis_rat_aux {ι : Type u} [Fintype ι] :
-    ∀ (k : ℕ) (U : Submodule ℚ (ι → ℚ)), Module.finrank ℚ U = k →
-      ∃ b : Module.Basis (Fin k) ℚ U,
-        ∀ i j : Fin k, i ≠ j → dotProduct (b i).val (b j).val = 0 := by
-  intro k
-  induction k with
-  | zero =>
-    intro U hdim
-    have hbot : U = ⊥ := Submodule.finrank_eq_zero.mp hdim
-    have hsub : Subsingleton U := by
-      rw [hbot]
-      infer_instance
-    refine ⟨Module.Basis.mk (v := Fin.elim0) (linearIndependent_empty_type) ?_, fun i => i.elim0⟩
-    intro x _
-    have hx : x = 0 := Subsingleton.elim x 0
-    rw [hx]
-    exact Submodule.zero_mem _
-  | succ k ih =>
-    intro U hdim
-    have hU_ne : U ≠ ⊥ := by
-      intro hbot
-      rw [hbot, finrank_bot] at hdim
-      omega
-    obtain ⟨u₀, hu₀_mem, hu₀_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hU_ne
-    obtain ⟨b, _, hb_orth⟩ := exists_orth_basis_rat_step hdim hu₀_mem hu₀_ne ih
-    exact ⟨b, hb_orth⟩
-
-private theorem exists_orth_basis_rat_with_first {ι : Type u} [Fintype ι]
-    (U : Submodule ℚ (ι → ℚ)) {w : ι → ℚ} (hw_mem : w ∈ U) (hw_ne : w ≠ 0) :
-    ∃ (k : ℕ) (b : Module.Basis (Fin (k + 1)) ℚ U),
-      (b 0).val = w ∧ ∀ i j : Fin (k + 1), i ≠ j → dotProduct (b i).val (b j).val = 0 := by
-  have hU_ne : U ≠ ⊥ := fun hbot => hw_ne ((Submodule.mem_bot ℚ).mp (hbot ▸ hw_mem))
-  have hdim_pos : 0 < Module.finrank ℚ U := by
-    obtain ⟨x, hx_mem, hx_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hU_ne
-    exact Module.finrank_pos_iff_exists_ne_zero.mpr
-      ⟨⟨x, hx_mem⟩, fun h => hx_ne (congrArg Subtype.val h)⟩
-  let k := Module.finrank ℚ U - 1
-  have hdim : Module.finrank ℚ U = k + 1 := by omega
-  obtain ⟨b, hb0, hb_orth⟩ :=
-    exists_orth_basis_rat_step hdim hw_mem hw_ne (exists_orth_basis_rat_aux k)
-  exact ⟨k, b, hb0, hb_orth⟩
-
-private theorem diag_toMatrix_orth_basis_rat {ι : Type u} [Fintype ι]
-    {T : Matrix ι ι ℚ} {U : Submodule ℚ (ι → ℚ)} (hU : ∀ u ∈ U, T.mulVecLin u ∈ U)
-    {k : ℕ} (b : Module.Basis (Fin k) ℚ U)
-    (horth : ∀ i j : Fin k, i ≠ j → dotProduct (b i).val (b j).val = 0) (i : Fin k) :
-    LinearMap.toMatrix b b (T.mulVecLin.restrict hU) i i =
-      dotProduct (b i).val (T.mulVec (b i).val) / dotProduct (b i).val (b i).val := by
-  have hrepr : (T.mulVecLin.restrict hU) (b i) =
-      ∑ j : Fin k, LinearMap.toMatrix b b (T.mulVecLin.restrict hU) j i • b j := by
-    have h1 := b.sum_repr ((T.mulVecLin.restrict hU) (b i))
-    rw [← h1]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [LinearMap.toMatrix_apply]
-  have hval : T.mulVec (b i).val =
-      ∑ j : Fin k, LinearMap.toMatrix b b (T.mulVecLin.restrict hU) j i • (b j).val := by
-    have h1 := congrArg Subtype.val hrepr
-    rw [Submodule.coe_sum] at h1
-    change ((T.mulVecLin.restrict hU) (b i)).val = _
-    simpa only [SetLike.val_smul] using h1
-  have hdot : dotProduct (b i).val (T.mulVec (b i).val) =
-      LinearMap.toMatrix b b (T.mulVecLin.restrict hU) i i * dotProduct (b i).val (b i).val := by
-    rw [hval, dotProduct_sum, Finset.sum_eq_single i]
-    · rw [dotProduct_smul, smul_eq_mul]
-    · intro j _ hji
-      rw [dotProduct_smul, smul_eq_mul, horth i j hji.symm, mul_zero]
-    · intro hi; exact absurd (Finset.mem_univ i) hi
-  have hpos : 0 < dotProduct (b i).val (b i).val :=
-    dotProduct_self_pos_of_ne_zero_rat (fun h0 => b.ne_zero i (Subtype.ext h0))
-  rw [hdot, mul_div_cancel_right₀ _ hpos.ne']
-
-private theorem trace_restrict_nonneg_of_psd_rat {ι : Type u} [Fintype ι]
-    {T : Matrix ι ι ℚ} (hTpsd : ∀ u : ι → ℚ, 0 ≤ dotProduct u (T.mulVec u))
-    {U : Submodule ℚ (ι → ℚ)} (hU : ∀ u ∈ U, T.mulVecLin u ∈ U) :
-    0 ≤ LinearMap.trace ℚ U (T.mulVecLin.restrict hU) := by
-  obtain ⟨b, horth⟩ := exists_orth_basis_rat_aux (Module.finrank ℚ U) U rfl
-  rw [LinearMap.trace_eq_matrix_trace ℚ b, Matrix.trace]
-  refine Finset.sum_nonneg fun i _ => ?_
-  change 0 ≤ LinearMap.toMatrix b b (T.mulVecLin.restrict hU) i i
-  rw [diag_toMatrix_orth_basis_rat hU b horth i]
-  exact div_nonneg (hTpsd (b i).val) (dotProduct_self_nonneg_rat (b i).val)
-
-private theorem rayleigh_le_trace_restrict_mul_rat {ι : Type u} [Fintype ι]
-    {T : Matrix ι ι ℚ} (hTpsd : ∀ u : ι → ℚ, 0 ≤ dotProduct u (T.mulVec u))
-    {U : Submodule ℚ (ι → ℚ)} (hU : ∀ u ∈ U, T.mulVecLin u ∈ U)
-    {w : ι → ℚ} (hw_mem : w ∈ U) (hw_ne : w ≠ 0) :
-    dotProduct w (T.mulVec w) ≤
-      LinearMap.trace ℚ U (T.mulVecLin.restrict hU) * dotProduct w w := by
-  obtain ⟨k, b, hb0, horth⟩ := exists_orth_basis_rat_with_first U hw_mem hw_ne
-  rw [LinearMap.trace_eq_matrix_trace ℚ b, Matrix.trace]
-  have hnonneg : ∀ i : Fin (k + 1),
-      0 ≤ LinearMap.toMatrix b b (T.mulVecLin.restrict hU) i i := by
-    intro i
-    rw [diag_toMatrix_orth_basis_rat hU b horth i]
-    exact div_nonneg (hTpsd (b i).val) (dotProduct_self_nonneg_rat (b i).val)
-  have h0_le : LinearMap.toMatrix b b (T.mulVecLin.restrict hU) 0 0 ≤
-      ∑ i : Fin (k + 1), LinearMap.toMatrix b b (T.mulVecLin.restrict hU) i i :=
-    Finset.single_le_sum (fun i _ => hnonneg i) (Finset.mem_univ 0)
-  rw [diag_toMatrix_orth_basis_rat hU b horth 0, hb0] at h0_le
-  have hpos : 0 < dotProduct w w := dotProduct_self_pos_of_ne_zero_rat hw_ne
-  exact (div_le_iff₀ hpos).mp h0_le
-
-private theorem exists_eigenvector_of_isRoot_charpoly {ι : Type u} [Fintype ι] [DecidableEq ι]
-    {K : Type} [Field K] (M : Matrix ι ι K) {μ : K} (hroot : M.charpoly.IsRoot μ) :
-    ∃ v : ι → K, v ≠ 0 ∧ M.mulVec v = μ • v := by
-  have hdet : (Matrix.scalar ι μ - M).det = 0 := by
-    simpa only [Polynomial.IsRoot.def, Matrix.eval_charpoly] using hroot
-  obtain ⟨v, hv_ne, hv_ker⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hdet
-  refine ⟨v, hv_ne, ?_⟩
-  have hsub : (Matrix.scalar ι μ - M).mulVec v = μ • v - M.mulVec v := by
-    rw [Matrix.sub_mulVec, Matrix.scalar_apply]
-    ext i
-    simp only [Matrix.mulVec, dotProduct, Matrix.diagonal_apply, ite_mul, zero_mul,
-      Finset.sum_ite_eq, Finset.mem_univ, ite_true, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-  rw [hsub, sub_eq_zero] at hv_ker
-  exact hv_ker.symm
-
-private theorem aeval_mulVec_of_eigenvector {ι : Type u} [Fintype ι] [DecidableEq ι]
-    {K : Type} [Field K] {M : Matrix ι ι K} {μ : K} {v : ι → K} (hv : M.mulVec v = μ • v) :
-    ∀ S : Polynomial K, (Polynomial.aeval M S).mulVec v = (S.eval μ) • v := by
-  intro S
-  induction S using Polynomial.induction_on' with
-  | add p q hp hq =>
-    rw [map_add, Matrix.add_mulVec, hp, hq, Polynomial.eval_add, add_smul]
-  | monomial m a =>
-    rw [Polynomial.aeval_monomial, Polynomial.eval_monomial, Algebra.algebraMap_eq_smul_one,
-      Algebra.smul_mul_assoc, one_mul, Matrix.smul_mulVec]
-    have hpow : (M ^ m).mulVec v = (μ ^ m) • v := by
-      induction m with
-      | zero => simp only [pow_zero, Matrix.one_mulVec, one_smul]
-      | succ m ihm =>
-        rw [pow_succ', ← Matrix.mulVec_mulVec, ihm, Matrix.mulVec_smul, hv, smul_smul,
-          mul_comm (μ ^ m) μ, ← pow_succ']
-    rw [hpow, smul_smul]
-
-private theorem aeval_map_matrix {ι : Type u} [Fintype ι] [DecidableEq ι]
-    {K : Type} [Field K] (ιK : ℚ →+* K) (T : Matrix ι ι ℚ) (S : Polynomial ℚ) :
-    Polynomial.aeval (T.map ιK) (S.map ιK) = (Polynomial.aeval T S).map ιK := by
-  induction S using Polynomial.induction_on' with
-  | add p q hp hq =>
-    rw [Polynomial.map_add, map_add, map_add, hp, hq]
-    ext i j
-    simp only [Matrix.add_apply, Matrix.map_apply, map_add]
-  | monomial m a =>
-    rw [Polynomial.map_monomial, Polynomial.aeval_monomial, Polynomial.aeval_monomial,
-      Algebra.algebraMap_eq_smul_one, Algebra.algebraMap_eq_smul_one, Algebra.smul_mul_assoc,
-      one_mul, Algebra.smul_mul_assoc, one_mul]
-    have hpow : (T.map ιK) ^ m = (T ^ m).map ιK := by
-      induction m with
-      | zero =>
-        ext i j
-        by_cases hij : i = j
-        · subst hij; simp only [pow_zero, Matrix.one_apply_eq, Matrix.map_apply, map_one]
-        · simp only [pow_zero, Matrix.one_apply_ne hij, Matrix.map_apply, map_zero]
-      | succ m ihm =>
-        rw [pow_succ, pow_succ, ihm]
-        ext i j
-        simp only [Matrix.mul_apply, Matrix.map_apply, map_sum, map_mul]
-    rw [hpow]
-    ext i j
-    simp only [Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, map_mul]
-
-/-- Cyclic annihilator polynomial and invariant cyclic subspace for a nonzero vector `z : ι → ℚ`. -/
-private theorem exists_cyclic_subspace_charpoly_rat {ι : Type u} [Fintype ι] [DecidableEq ι]
-    (T : Matrix ι ι ℚ) {z : ι → ℚ} (hz : z ≠ 0) :
-    ∃ (Q : Polynomial ℚ) (U : Submodule ℚ (ι → ℚ)) (hU : ∀ u ∈ U, T.mulVecLin u ∈ U),
-      Q.Monic ∧ 1 ≤ Q.natDegree ∧ Q ∣ minpoly ℚ T ∧
-      z ∈ U ∧
-      (∀ S : Polynomial ℚ, (Polynomial.aeval T S).mulVec z = 0 ↔ Q ∣ S) ∧
-      (T.mulVecLin.restrict hU).charpoly = Q ∧
-      LinearMap.trace ℚ U (T.mulVecLin.restrict hU) = -Q.nextCoeff := by
-  classical
-  have hmin_ann : (Polynomial.aeval T (minpoly ℚ T)).mulVec z = 0 := by
-    rw [minpoly.aeval, Matrix.zero_mulVec]
-  have hdeg_ex : ∃ n : ℕ, ∃ Q : Polynomial ℚ,
-      Q.Monic ∧ Q.natDegree = n ∧ (Polynomial.aeval T Q).mulVec z = 0 :=
-    ⟨(minpoly ℚ T).natDegree, minpoly ℚ T, minpoly.monic (isIntegral_of_noetherian
-      (IsNoetherian.iff_fg.mpr inferInstance) T), rfl, hmin_ann⟩
-  obtain ⟨Q, hQ_monic, hQ_deg, hQ_ann⟩ := Nat.find_spec hdeg_ex
-  have hQ_min : ∀ R : Polynomial ℚ, R ≠ 0 → (Polynomial.aeval T R).mulVec z = 0 →
-      Q.natDegree ≤ R.natDegree := by
-    intro R hR_ne hR_ann
-    rw [hQ_deg]
-    refine Nat.find_min' hdeg_ex ⟨R * Polynomial.C R.leadingCoeff⁻¹, ?_, ?_, ?_⟩
-    · rw [Polynomial.Monic, Polynomial.leadingCoeff_mul, Polynomial.leadingCoeff_C,
-        mul_inv_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hR_ne)]
-    · rw [Polynomial.natDegree_mul_C (inv_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hR_ne))]
-    · rw [map_mul, Polynomial.aeval_C, ← Matrix.mulVec_mulVec, Algebra.algebraMap_eq_smul_one,
-        Matrix.smul_mulVec, Matrix.one_mulVec, Matrix.mulVec_smul, hR_ann, smul_zero]
-  have hQ_deg_pos : 1 ≤ Q.natDegree := by
-    by_contra hlt
-    have h0 : Q.natDegree = 0 := by omega
-    have hQ1 : Q = 1 := Polynomial.eq_one_of_monic_natDegree_zero hQ_monic h0
-    rw [hQ1, map_one, Matrix.one_mulVec] at hQ_ann
-    exact hz hQ_ann
-  have hQ_ne1 : Q ≠ 1 := fun hQ1 => by
-    rw [hQ1, Polynomial.natDegree_one] at hQ_deg_pos
-    omega
-  have hQ_iff : ∀ S : Polynomial ℚ, (Polynomial.aeval T S).mulVec z = 0 ↔ Q ∣ S := by
-    intro S
-    constructor
-    · intro hS
-      have hdiv : S = S %ₘ Q + Q * (S /ₘ Q) := (Polynomial.modByMonic_add_div S Q).symm
-      have hr_ann : (Polynomial.aeval T (S %ₘ Q)).mulVec z = 0 := by
-        have h1 : (Polynomial.aeval T S).mulVec z =
-            (Polynomial.aeval T (S %ₘ Q)).mulVec z +
-            (Polynomial.aeval T ((S /ₘ Q) * Q)).mulVec z := by
-          conv_lhs => rw [hdiv, mul_comm Q _]
-          rw [map_add, Matrix.add_mulVec]
-        rw [hS, map_mul, ← Matrix.mulVec_mulVec, hQ_ann, Matrix.mulVec_zero, add_zero] at h1
-        exact h1.symm
-      have hr_zero : S %ₘ Q = 0 := by
-        by_contra hr_ne
-        have hlt : (S %ₘ Q).natDegree < Q.natDegree :=
-          Polynomial.natDegree_modByMonic_lt S hQ_monic hQ_ne1
-        have hle := hQ_min (S %ₘ Q) hr_ne hr_ann
-        omega
-      exact (Polynomial.modByMonic_eq_zero_iff_dvd hQ_monic).mp hr_zero
-    · rintro ⟨R, rfl⟩
-      rw [mul_comm Q R, map_mul, ← Matrix.mulVec_mulVec, hQ_ann, Matrix.mulVec_zero]
-  let evalZ : Polynomial ℚ →ₗ[ℚ] (ι → ℚ) :=
-    { toFun := fun S => (Polynomial.aeval T S).mulVec z
-      map_add' := fun S₁ S₂ => by rw [map_add, Matrix.add_mulVec]
-      map_smul' := fun c S => by
-        simp only [map_smul, Matrix.smul_mulVec, RingHom.id_apply] }
-  let U : Submodule ℚ (ι → ℚ) := LinearMap.range evalZ
-  have hU : ∀ u ∈ U, T.mulVecLin u ∈ U := by
-    rintro _ ⟨S, rfl⟩
-    refine ⟨Polynomial.X * S, ?_⟩
-    change (Polynomial.aeval T (Polynomial.X * S)).mulVec z =
-      T.mulVec ((Polynomial.aeval T S).mulVec z)
-    rw [map_mul, Polynomial.aeval_X, Matrix.mulVec_mulVec]
-  have hz_mem : z ∈ U := ⟨1, by
-    change (Polynomial.aeval T 1).mulVec z = z
-    rw [map_one, Matrix.one_mulVec]⟩
-  let k := Q.natDegree
-  let v : Fin k → U := fun j =>
-    ⟨(T ^ j.val).mulVec z, ⟨Polynomial.X ^ j.val, by
-      change (Polynomial.aeval T (Polynomial.X ^ j.val)).mulVec z = _
-      rw [map_pow, Polynomial.aeval_X]⟩⟩
-  have haeval_lincomb : ∀ (c : Fin k → ℚ),
-      (Polynomial.aeval T (∑ j : Fin k, Polynomial.C (c j) * Polynomial.X ^ j.val)).mulVec z =
-        ∑ j : Fin k, c j • (v j).val := by
-    intro c
-    rw [map_sum, Matrix.sum_mulVec]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [map_mul, Polynomial.aeval_C, map_pow, Polynomial.aeval_X, Algebra.algebraMap_eq_smul_one,
-      Algebra.smul_mul_assoc, one_mul, Matrix.smul_mulVec]
-  have hcoeff_lincomb : ∀ (c : Fin k → ℚ) (m : ℕ),
-      (∑ j : Fin k, Polynomial.C (c j) * Polynomial.X ^ j.val).coeff m =
-        if hm : m < k then c ⟨m, hm⟩ else 0 := by
-    intro c m
-    have hsum : (∑ j : Fin k, Polynomial.C (c j) * Polynomial.X ^ j.val).coeff m =
-        ∑ j : Fin k, (Polynomial.C (c j) * Polynomial.X ^ j.val).coeff m :=
-      map_sum (Polynomial.lcoeff ℚ m) _ _
-    rw [hsum]
-    by_cases hm : m < k
-    · simp only [hm, dite_true]
-      rw [Finset.sum_eq_single ⟨m, hm⟩]
-      · simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, ite_true, mul_one]
-      · intro j _ hjm
-        have hne : m ≠ j.val := fun h => hjm (Fin.ext h.symm)
-        simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, hne, ite_false, mul_zero]
-      · intro hmem; exact absurd (Finset.mem_univ _) hmem
-    · simp only [hm, dite_false]
-      refine Finset.sum_eq_zero fun j _ => ?_
-      have hne : m ≠ j.val := by omega
-      simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, hne, ite_false, mul_zero]
-  have hv_li : LinearIndependent ℚ v := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc
-    let R : Polynomial ℚ := ∑ j : Fin k, Polynomial.C (c j) * Polynomial.X ^ j.val
-    have hR_ann : (Polynomial.aeval T R).mulVec z = 0 := by
-      rw [haeval_lincomb c]
-      have h2 := congrArg Subtype.val hc
-      simpa only [Submodule.coe_sum, SetLike.val_smul, ZeroMemClass.coe_zero] using h2
-    have hR_zero : R = 0 := by
-      by_contra hR_ne
-      have hR_deg : R.natDegree < k := by
-        refine lt_of_le_of_lt (Polynomial.natDegree_sum_le _ _) ?_
-        rw [Finset.fold_max_lt]
-        refine ⟨hQ_deg_pos, fun j _ => ?_⟩
-        change (Polynomial.C (c j) * Polynomial.X ^ j.val).natDegree < k
-        calc
-          (Polynomial.C (c j) * Polynomial.X ^ j.val).natDegree
-            ≤ (Polynomial.C (c j)).natDegree + (Polynomial.X ^ j.val).natDegree :=
-              Polynomial.natDegree_mul_le
-          _ = j.val := by rw [Polynomial.natDegree_C, zero_add, Polynomial.natDegree_X_pow]
-          _ < k := j.isLt
-      have hle := hQ_min R hR_ne hR_ann
-      omega
-    intro j
-    have hcoeff := hcoeff_lincomb c j.val
-    simp only [j.isLt, dite_true, Fin.eta] at hcoeff
-    rw [← hcoeff]
-    change R.coeff j.val = 0
-    rw [hR_zero, Polynomial.coeff_zero]
-  have hv_span : ⊤ ≤ Submodule.span ℚ (Set.range v) := by
-    intro u _
-    obtain ⟨S, hS⟩ := u.property
-    let r := S %ₘ Q
-    have hdiv : S = r + Q * (S /ₘ Q) := (Polynomial.modByMonic_add_div S Q).symm
-    have hu_eq : u.val = (Polynomial.aeval T r).mulVec z := by
-      rw [← hS]
-      change (Polynomial.aeval T S).mulVec z = _
-      conv_lhs => rw [hdiv, mul_comm Q _]
-      rw [map_add, Matrix.add_mulVec, map_mul, ← Matrix.mulVec_mulVec, hQ_ann,
-        Matrix.mulVec_zero, add_zero]
-    have hr_sum : r = ∑ j : Fin k, Polynomial.C (r.coeff j.val) * Polynomial.X ^ j.val := by
-      ext m
-      rw [hcoeff_lincomb]
-      by_cases hm : m < k
-      · simp only [hm, dite_true]
-      · simp only [hm, dite_false]
-        by_cases hr0 : r = 0
-        · rw [hr0, Polynomial.coeff_zero]
-        · apply Polynomial.coeff_eq_zero_of_natDegree_lt
-          have hlt : r.natDegree < k := Polynomial.natDegree_modByMonic_lt S hQ_monic hQ_ne1
-          omega
-    have hu_comb : u = ∑ j : Fin k, (r.coeff j.val) • v j := by
-      apply Subtype.ext
-      rw [hu_eq, Submodule.coe_sum]
-      conv_lhs => rw [hr_sum]
-      simpa only [SetLike.val_smul] using haeval_lincomb (fun j : Fin k => r.coeff j.val)
-    rw [hu_comb]
-    exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
-  let b : Module.Basis (Fin k) ℚ U := Module.Basis.mk hv_li hv_span
-  have hcharpoly_eq : (T.mulVecLin.restrict hU).charpoly = Q := by
-    let TU := T.mulVecLin.restrict hU
-    have haeval_zero : ∀ (P : Polynomial ℚ) (u : U),
-        (Polynomial.aeval TU P u).val = (Polynomial.aeval T P).mulVec u.val := by
-      intro P
-      induction P using Polynomial.induction_on' with
-      | add p q hp hq =>
-        intro u
-        simp only [map_add, LinearMap.add_apply, Submodule.coe_add, Matrix.add_mulVec, hp, hq]
-      | monomial n a =>
-        intro u
-        rw [Polynomial.aeval_monomial, Polynomial.aeval_monomial, Algebra.algebraMap_eq_smul_one,
-          Algebra.algebraMap_eq_smul_one, Algebra.smul_mul_assoc, one_mul,
-          Algebra.smul_mul_assoc, one_mul, LinearMap.smul_apply, SetLike.val_smul,
-          Matrix.smul_mulVec]
-        congr 1
-        induction n generalizing u with
-        | zero =>
-          simp only [pow_zero, one_apply_eq_self, Matrix.one_mulVec]
-        | succ n ihn =>
-          rw [pow_succ, mul_apply_eq_comp, pow_succ, ← Matrix.mulVec_mulVec]
-          exact ihn (TU u)
-    have hQ_dvd_cp : Q ∣ TU.charpoly := by
-      rw [← hQ_iff]
-      have hcp := LinearMap.aeval_self_charpoly TU
-      have h1 := congrArg (fun L : U →ₗ[ℚ] U => (L ⟨z, hz_mem⟩).val) hcp
-      rw [haeval_zero] at h1
-      simpa only [LinearMap.zero_apply, ZeroMemClass.coe_zero] using h1
-    have hcp_monic : TU.charpoly.Monic := LinearMap.charpoly_monic TU
-    have hcp_deg : TU.charpoly.natDegree = k := by
-      rw [← LinearMap.charpoly_toMatrix TU b, Matrix.charpoly_natDegree_eq_dim, Fintype.card_fin]
-    obtain ⟨H, hH⟩ := hQ_dvd_cp
-    have hH_ne : H ≠ 0 := by
-      intro h0
-      rw [h0, mul_zero] at hH
-      exact hcp_monic.ne_zero hH
-    have hH_deg : H.natDegree = 0 := by
-      have hdeg_mul := Polynomial.natDegree_mul hQ_monic.ne_zero hH_ne
-      rw [← hH, hcp_deg] at hdeg_mul
-      omega
-    have hH_monic : H.Monic := by
-      have hlc : TU.charpoly.leadingCoeff = Q.leadingCoeff * H.leadingCoeff := by
-        rw [hH, Polynomial.leadingCoeff_mul]
-      rw [hcp_monic.leadingCoeff, hQ_monic.leadingCoeff, one_mul] at hlc
-      exact hlc.symm
-    have hH1 : H = 1 := Polynomial.eq_one_of_monic_natDegree_zero hH_monic hH_deg
-    rw [hH, hH1, mul_one]
-  have htrace_eq : LinearMap.trace ℚ U (T.mulVecLin.restrict hU) = -Q.nextCoeff := by
-    rw [LinearMap.trace_eq_matrix_trace ℚ b, Matrix.trace_eq_neg_charpoly_nextCoeff,
-      LinearMap.charpoly_toMatrix, hcharpoly_eq]
-  exact ⟨Q, U, hU, hQ_monic, hQ_deg_pos, (hQ_iff _).mp hmin_ann, hz_mem, hQ_iff,
-    hcharpoly_eq, htrace_eq⟩
-
-private theorem neg_nextCoeff_nonneg_of_dvd_charpoly_rat {ι : Type u} [Fintype ι] [DecidableEq ι]
-    {T : Matrix ι ι ℚ} (hTpsd : ∀ u : ι → ℚ, 0 ≤ dotProduct u (T.mulVec u)) :
-    ∀ (H : Polynomial ℚ), H.Monic → H ∣ T.charpoly → 0 ≤ -H.nextCoeff := by
-  intro H
-  induction hdeg : H.natDegree using Nat.strong_induction_on generalizing H with
-  | ind n ih =>
-    intro hH_monic hH_dvd
-    by_cases hn0 : n = 0
-    · have hH1 : H = 1 := Polynomial.eq_one_of_monic_natDegree_zero hH_monic (hdeg.trans hn0)
-      rw [hH1]
-      have hnc1 : (1 : Polynomial ℚ).nextCoeff = 0 := by
-        unfold Polynomial.nextCoeff
-        simp only [Polynomial.natDegree_one, ite_true]
-      rw [hnc1, neg_zero]
-    · have hH_nu : ¬ IsUnit H := by
-        intro hu
-        have := Polynomial.natDegree_eq_zero_of_isUnit hu
-        omega
-      obtain ⟨P₀, hP₀_irr, hP₀_dvd⟩ := WfDvdMonoid.exists_irreducible_factor hH_nu hH_monic.ne_zero
-      let P : Polynomial ℚ := P₀ * Polynomial.C P₀.leadingCoeff⁻¹
-      have hP_monic : P.Monic := by
-        rw [Polynomial.Monic, Polynomial.leadingCoeff_mul, Polynomial.leadingCoeff_C,
-          mul_inv_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hP₀_irr.ne_zero)]
-      have hP_assoc : Associated P₀ P :=
-        associated_mul_unit_right P₀ _
-          (Polynomial.isUnit_C.mpr (isUnit_iff_ne_zero.mpr
-            (inv_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hP₀_irr.ne_zero))))
-      have hP_irr : Irreducible P := hP_assoc.irreducible hP₀_irr
-      obtain ⟨H', hH_eq⟩ := hP_assoc.dvd_iff_dvd_left.mp hP₀_dvd
-      have hH'_ne : H' ≠ 0 := fun h0 => hH_monic.ne_zero (by rw [hH_eq, h0, mul_zero])
-      have hH'_monic : H'.Monic := by
-        have hlc : H.leadingCoeff = P.leadingCoeff * H'.leadingCoeff := by
-          rw [hH_eq, Polynomial.leadingCoeff_mul]
-        rw [hH_monic.leadingCoeff, hP_monic.leadingCoeff, one_mul] at hlc
-        exact hlc.symm
-      have hP_deg_pos : 1 ≤ P.natDegree := by
-        by_contra hlt
-        have h0 : P.natDegree = 0 := by omega
-        have hP1 := Polynomial.eq_one_of_monic_natDegree_zero hP_monic h0
-        exact hP_irr.not_isUnit (hP1 ▸ isUnit_one)
-      have hP_dvd_cp : P ∣ T.charpoly := dvd_trans ⟨H', hH_eq⟩ hH_dvd
-      have hP_dvd_min : P ∣ minpoly ℚ T := by
-        let K := AlgebraicClosure ℚ
-        let ιK : ℚ →+* K := algebraMap ℚ K
-        have hP_map_deg : (P.map ιK).degree ≠ 0 := by
-          rw [Polynomial.degree_map_eq_of_injective ιK.injective]
-          intro h0
-          have := Polynomial.natDegree_eq_zero_iff_degree_le_zero.mpr (le_of_eq h0)
-          omega
-        obtain ⟨μ, hμ_root⟩ := IsAlgClosed.exists_root (P.map ιK) hP_map_deg
-        have hcp_map_dvd : P.map ιK ∣ (T.map ιK).charpoly := by
-          rw [Matrix.charpoly_map]
-          exact Polynomial.map_dvd ιK hP_dvd_cp
-        have hμ_cp : (T.map ιK).charpoly.IsRoot μ := hμ_root.dvd hcp_map_dvd
-        obtain ⟨v, hv_ne, hv_eig⟩ := exists_eigenvector_of_isRoot_charpoly (T.map ιK) hμ_cp
-        have hmin_eval : (minpoly ℚ T).eval₂ ιK μ = 0 := by
-          have h0 : (Polynomial.aeval (T.map ιK) ((minpoly ℚ T).map ιK)).mulVec v = 0 := by
-            rw [aeval_map_matrix, minpoly.aeval, Matrix.map_zero _ ιK.map_zero, Matrix.zero_mulVec]
-          rw [aeval_mulVec_of_eigenvector hv_eig, Polynomial.eval_map, smul_eq_zero] at h0
-          exact h0.resolve_right hv_ne
-        let g := EuclideanDomain.gcd P (minpoly ℚ T)
-        have hg_root : g.eval₂ ιK μ = 0 := by
-          have hP_eval : P.eval₂ ιK μ = 0 := by
-            simpa only [Polynomial.IsRoot.def, Polynomial.eval_map] using hμ_root
-          change (EuclideanDomain.gcd P (minpoly ℚ T)).eval₂ ιK μ = 0
-          rw [EuclideanDomain.gcd_eq_gcd_ab, Polynomial.eval₂_add,
-            Polynomial.eval₂_mul (p := P), Polynomial.eval₂_mul (p := minpoly ℚ T),
-            hP_eval, hmin_eval, zero_mul, zero_mul, add_zero]
-        have hg_nu : ¬ IsUnit g := by
-          intro hu
-          obtain ⟨c, hc_u, hcg⟩ := Polynomial.isUnit_iff.mp hu
-          rw [← hcg, Polynomial.eval₂_C] at hg_root
-          exact hc_u.ne_zero (ιK.injective (by rw [hg_root, map_zero]))
-        have hP_dvd_g : P ∣ g :=
-          ((hP_irr.dvd_iff.mp (EuclideanDomain.gcd_dvd_left P (minpoly ℚ T))).resolve_left
-            hg_nu).dvd
-        exact dvd_trans hP_dvd_g (EuclideanDomain.gcd_dvd_right P (minpoly ℚ T))
-      obtain ⟨R₀, hR₀⟩ := hP_dvd_min
-      have hR₀_ne : R₀ ≠ 0 := by
-        intro h0
-        rw [h0, mul_zero] at hR₀
-        exact minpoly.ne_zero (isIntegral_of_noetherian
-          (IsNoetherian.iff_fg.mpr inferInstance) T) hR₀
-      have hR₀_deg : R₀.natDegree < (minpoly ℚ T).natDegree := by
-        have hdeg_m := Polynomial.natDegree_mul hP_monic.ne_zero hR₀_ne
-        rw [← hR₀] at hdeg_m
-        omega
-      have haeval_R₀_ne : Polynomial.aeval T R₀ ≠ 0 := fun h0 =>
-        not_le_of_gt hR₀_deg (Polynomial.natDegree_le_of_dvd (minpoly.dvd ℚ T h0) hR₀_ne)
-      have hex_z : ∃ x : ι → ℚ, (Polynomial.aeval T R₀).mulVec x ≠ 0 := by
-        by_contra hall
-        push Not at hall
-        apply haeval_R₀_ne
-        ext i j
-        have hx := congrFun (hall (Pi.single j 1)) i
-        simpa only [Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
-          Finset.sum_ite_eq', Finset.mem_univ, ite_true, Pi.zero_apply, Matrix.zero_apply] using hx
-      obtain ⟨x, hx_ne⟩ := hex_z
-      let z := (Polynomial.aeval T R₀).mulVec x
-      have hP_ann_z : (Polynomial.aeval T P).mulVec z = 0 := by
-        change (Polynomial.aeval T P).mulVec ((Polynomial.aeval T R₀).mulVec x) = 0
-        rw [Matrix.mulVec_mulVec, ← map_mul, ← hR₀, minpoly.aeval, Matrix.zero_mulVec]
-      obtain ⟨Qz, Uz, hUz, hQz_monic, hQz_deg, _, _, hQz_iff, _, hQz_trace⟩ :=
-        exists_cyclic_subspace_charpoly_rat T hx_ne
-      have hQz_eq_P : Qz = P := by
-        have hdvd : Qz ∣ P := (hQz_iff P).mp hP_ann_z
-        have hQz_nu : ¬ IsUnit Qz := by
-          intro hu
-          have := Polynomial.natDegree_eq_zero_of_isUnit hu
-          omega
-        exact Polynomial.eq_of_monic_of_associated hQz_monic hP_monic
-          ((hP_irr.dvd_iff.mp hdvd).resolve_left hQz_nu).symm
-      have hP_nonneg : 0 ≤ -P.nextCoeff := by
-        rw [← hQz_eq_P, ← hQz_trace]
-        exact trace_restrict_nonneg_of_psd_rat hTpsd hUz
-      have hH'_deg_lt : H'.natDegree < n := by
-        have hdeg_m := Polynomial.natDegree_mul hP_monic.ne_zero hH'_ne
-        rw [← hH_eq, hdeg] at hdeg_m
-        omega
-      have hH'_nonneg : 0 ≤ -H'.nextCoeff :=
-        ih H'.natDegree hH'_deg_lt H' rfl hH'_monic
-          (dvd_trans ⟨P, by rw [mul_comm, ← hH_eq]⟩ hH_dvd)
-      rw [hH_eq, hP_monic.nextCoeff_mul hH'_monic, neg_add]
-      exact add_nonneg hP_nonneg hH'_nonneg
-
-private theorem squarefree_minpoly_of_symm_rat {ι : Type u} [Fintype ι] [DecidableEq ι]
-    {T : Matrix ι ι ℚ} (hTsym : Tᵀ = T) :
-    Squarefree (minpoly ℚ T) := by
-  have hint : IsIntegral ℚ T :=
-    isIntegral_of_noetherian (IsNoetherian.iff_fg.mpr inferInstance) T
-  have hmin_ne : minpoly ℚ T ≠ 0 := minpoly.ne_zero hint
-  have hsym_aeval : ∀ S : Polynomial ℚ, (Polynomial.aeval T S)ᵀ = Polynomial.aeval T S := by
-    intro S
-    induction S using Polynomial.induction_on' with
-    | add p q hp hq =>
-      rw [map_add, Matrix.transpose_add, hp, hq]
-    | monomial m a =>
-      rw [Polynomial.aeval_monomial, Algebra.algebraMap_eq_smul_one, Matrix.transpose_mul,
-        Matrix.transpose_smul, Matrix.transpose_one, Matrix.transpose_pow, hTsym,
-        Matrix.smul_mul, Matrix.one_mul, Matrix.mul_smul, Matrix.mul_one]
-  intro P hP2
-  by_contra hP_nu
-  have hP_ne : P ≠ 0 := fun h0 => hmin_ne (zero_dvd_iff.mp (by simpa only [h0, mul_zero] using hP2))
-  obtain ⟨R, hR⟩ := hP2
-  have hR_ne : R ≠ 0 := fun h0 => hmin_ne (by rw [hR, h0, mul_zero])
-  let S₀ : Polynomial ℚ := P * R
-  have hS₀_ne : S₀ ≠ 0 := mul_ne_zero hP_ne hR_ne
-  have hP_deg_pos : 1 ≤ P.natDegree := by
-    by_contra hlt
-    have h0 : P.natDegree = 0 := by omega
-    rw [Polynomial.eq_C_of_natDegree_eq_zero h0] at hP_nu hP_ne
-    exact hP_nu (Polynomial.isUnit_C.mpr (isUnit_iff_ne_zero.mpr
-      (fun hc => hP_ne (by rw [hc, map_zero]))))
-  have hS₀_deg : S₀.natDegree < (minpoly ℚ T).natDegree := by
-    have h1 : (minpoly ℚ T).natDegree = P.natDegree + S₀.natDegree := by
-      have heq : minpoly ℚ T = P * S₀ := by rw [hR]; ring
-      rw [heq, Polynomial.natDegree_mul hP_ne hS₀_ne]
-    omega
-  have haeval_S₀_ne : Polynomial.aeval T S₀ ≠ 0 := fun h0 =>
-    not_le_of_gt hS₀_deg (Polynomial.natDegree_le_of_dvd (minpoly.dvd ℚ T h0) hS₀_ne)
-  have hS₀_sq_zero : Polynomial.aeval T (S₀ * S₀) = 0 := by
-    have hdvd : minpoly ℚ T ∣ S₀ * S₀ := ⟨R, by rw [hR]; ring⟩
-    obtain ⟨Q, hQ⟩ := hdvd
-    rw [hQ, map_mul, minpoly.aeval, zero_mul]
-  have hall_zero : ∀ x : ι → ℚ, (Polynomial.aeval T S₀).mulVec x = 0 := by
-    intro x
-    rw [← dotProduct_self_eq_zero_iff_rat]
-    let A := Polynomial.aeval T S₀
-    have hA_sym : Aᵀ = A := hsym_aeval S₀
-    calc
-      dotProduct (A.mulVec x) (A.mulVec x)
-        = dotProduct x ((Aᵀ * A).mulVec x) := by
-          rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, Matrix.mulVec_mulVec,
-            dotProduct_comm]
-      _ = dotProduct x ((Polynomial.aeval T (S₀ * S₀)).mulVec x) := by
-          rw [hA_sym, map_mul]
-      _ = 0 := by rw [hS₀_sq_zero, Matrix.zero_mulVec, dotProduct_zero]
-  apply haeval_S₀_ne
-  ext i j
-  have hx := congrFun (hall_zero (Pi.single j 1)) i
-  simpa only [Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ite_true, Pi.zero_apply, Matrix.zero_apply] using hx
-
-private theorem dvd_of_map_dvd_map_rat {K : Type} [Field K] (ιK : ℚ →+* K)
-    {P R : Polynomial ℚ} (hP : P.Monic) (hdvd : P.map ιK ∣ R.map ιK) : P ∣ R := by
-  have hdiv : R = R %ₘ P + P * (R /ₘ P) := (Polynomial.modByMonic_add_div R P).symm
-  have hr_dvd : P.map ιK ∣ (R %ₘ P).map ιK := by
-    have hmap : R.map ιK = (R %ₘ P).map ιK + P.map ιK * (R /ₘ P).map ιK := by
-      conv_lhs => rw [hdiv]
-      rw [Polynomial.map_add, Polynomial.map_mul]
-    rw [hmap] at hdvd
-    exact (dvd_add_left (dvd_mul_right (P.map ιK) _)).mp hdvd
-  have hr_zero : R %ₘ P = 0 := by
-    by_contra hr_ne
-    have hrmap_ne : (R %ₘ P).map ιK ≠ 0 := fun h0 =>
-      hr_ne (Polynomial.map_injective ιK ιK.injective (by rw [h0, Polynomial.map_zero]))
-    have hP_ne1 : P ≠ 1 := fun h1 => hr_ne (by rw [h1, Polynomial.modByMonic_one])
-    have hlt : (R %ₘ P).natDegree < P.natDegree := Polynomial.natDegree_modByMonic_lt R hP hP_ne1
-    have hle : (P.map ιK).natDegree ≤ ((R %ₘ P).map ιK).natDegree :=
-      Polynomial.natDegree_le_of_dvd hr_dvd hrmap_ne
-    rw [Polynomial.natDegree_map_eq_of_injective ιK.injective,
-      Polynomial.natDegree_map_eq_of_injective ιK.injective] at hle
-    omega
-  exact (Polynomial.modByMonic_eq_zero_iff_dvd hP).mp hr_zero
-
-/-- For a matrix `M : Matrix ι ι K` annihilated by a separable polynomial `P`, the multiplicity
-of any eigenvalue `μ` in `M.charpoly` equals `finrank K (ker (M - μ • 1))`. -/
-private theorem rootMultiplicity_charpoly_eq_finrank_ker_of_separable
-    {ι : Type u} [Fintype ι] [DecidableEq ι] {K : Type} [Field K]
-    (M : Matrix ι ι K) {P : Polynomial K} (hP_sep : P.Separable) (hP_ann : Polynomial.aeval M P = 0)
-    (μ : K) :
-    M.charpoly.rootMultiplicity μ =
-      Module.finrank K (LinearMap.ker (M.mulVecLin - μ • LinearMap.id)) := by
-  classical
-  let L : (ι → K) →ₗ[K] (ι → K) := M.mulVecLin
-  let Lμ : (ι → K) →ₗ[K] (ι → K) := L - μ • LinearMap.id
-  have hLμ_apply : ∀ x : ι → K,
-      Lμ x = (Polynomial.aeval M (Polynomial.X - Polynomial.C μ)).mulVec x := by
-    intro x
-    simp only [Lμ, L, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply,
-      map_sub, Polynomial.aeval_X, Polynomial.aeval_C, Algebra.algebraMap_eq_smul_one,
-      Matrix.mulVecLin_apply, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec]
-  by_cases hroot : P.IsRoot μ
-  · obtain ⟨R, hPR⟩ := Polynomial.dvd_iff_isRoot.mpr hroot
-    have hcop : IsCoprime (Polynomial.X - Polynomial.C μ) R := by
-      have hndvd : ¬ (Polynomial.X - Polynomial.C μ) ∣ R := by
-        intro hdiv
-        obtain ⟨S, rfl⟩ := hdiv
-        have hsq : (Polynomial.X - Polynomial.C μ) * (Polynomial.X - Polynomial.C μ) ∣ P :=
-          ⟨S, by rw [hPR]; ring⟩
-        have hu := Polynomial.isUnit_of_self_mul_dvd_separable hP_sep hsq
-        have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-        rw [Polynomial.natDegree_X_sub_C] at hdeg0
-        omega
-      exact (Polynomial.irreducible_X_sub_C μ).coprime_iff_not_dvd.mpr hndvd
-    obtain ⟨A, B, hAB⟩ := hcop
-    have hcompl : IsCompl (LinearMap.ker Lμ) (LinearMap.range Lμ) := by
-      rw [isCompl_iff, disjoint_iff, codisjoint_iff]
-      constructor
-      · rw [Submodule.eq_bot_iff]
-        rintro v ⟨hv_ker, ⟨w, rfl⟩⟩
-        have hv_ker' : Lμ (Lμ w) = 0 := LinearMap.mem_ker.mp hv_ker
-        have hR_van : (Polynomial.aeval M R).mulVec (Lμ w) = 0 := by
-          rw [hLμ_apply w, Matrix.mulVec_mulVec, ← map_mul, mul_comm R _, ← hPR, hP_ann,
-            Matrix.zero_mulVec]
-        have h1 : (Polynomial.aeval M (A * (Polynomial.X - Polynomial.C μ) + B * R)).mulVec (Lμ w) =
-            Lμ w := by
-          rw [hAB, map_one, Matrix.one_mulVec]
-        rw [map_add, Matrix.add_mulVec, map_mul, map_mul, ← Matrix.mulVec_mulVec,
-          ← Matrix.mulVec_mulVec, hR_van, Matrix.mulVec_zero, add_zero] at h1
-        have hX_van : (Polynomial.aeval M (Polynomial.X - Polynomial.C μ)).mulVec (Lμ w) = 0 := by
-          rw [← hLμ_apply (Lμ w)]
-          exact hv_ker'
-        rw [hX_van, Matrix.mulVec_zero] at h1
-        exact h1.symm
-      · rw [eq_top_iff]
-        intro v _
-        let v₁ := (Polynomial.aeval M (B * R)).mulVec v
-        let v₂ := (Polynomial.aeval M (A * (Polynomial.X - Polynomial.C μ))).mulVec v
-        have hsum : v₁ + v₂ = v := by
-          change (Polynomial.aeval M (B * R)).mulVec v +
-            (Polynomial.aeval M (A * (Polynomial.X - Polynomial.C μ))).mulVec v = v
-          rw [← Matrix.add_mulVec, ← map_add, add_comm, hAB, map_one, Matrix.one_mulVec]
-        have hv₁ : v₁ ∈ LinearMap.ker Lμ := by
-          rw [LinearMap.mem_ker, hLμ_apply v₁]
-          change (Polynomial.aeval M (Polynomial.X - Polynomial.C μ)).mulVec
-            ((Polynomial.aeval M (B * R)).mulVec v) = 0
-          rw [Matrix.mulVec_mulVec, ← map_mul]
-          have hfac : (Polynomial.X - Polynomial.C μ) * (B * R) = B * P := by rw [hPR]; ring
-          rw [hfac, map_mul, hP_ann, mul_zero, Matrix.zero_mulVec]
-        have hv₂ : v₂ ∈ LinearMap.range Lμ := by
-          refine ⟨(Polynomial.aeval M A).mulVec v, ?_⟩
-          rw [hLμ_apply, Matrix.mulVec_mulVec, ← map_mul, mul_comm]
-        rw [← hsum]
-        exact Submodule.add_mem_sup hv₁ hv₂
-    have hinv₁ : ∀ v ∈ LinearMap.ker Lμ, L v ∈ LinearMap.ker Lμ := by
-      intro v hv
-      rw [LinearMap.mem_ker] at hv ⊢
-      have hv' : L v = μ • v := sub_eq_zero.mp hv
-      change L (L v) - μ • L v = 0
-      rw [hv', map_smul, hv', sub_self]
-    have hinv₂ : ∀ v ∈ LinearMap.range Lμ, L v ∈ LinearMap.range Lμ := by
-      rintro _ ⟨w, rfl⟩
-      refine ⟨L w, ?_⟩
-      simp only [Lμ, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply,
-        map_sub, map_smul]
-    let e := Submodule.prodEquivOfIsCompl (LinearMap.ker Lμ) (LinearMap.range Lμ) hcompl
-    have hconj : e.conj ((L.restrict hinv₁).prodMap (L.restrict hinv₂)) = L := by
-      apply LinearMap.ext
-      intro v
-      obtain ⟨⟨v₁, v₂⟩, hv⟩ := e.surjective v
-      rw [← hv]
-      simp only [LinearEquiv.conj_apply, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap,
-        LinearEquiv.symm_apply_apply, LinearMap.prodMap_apply]
-      change (L.restrict hinv₁ v₁).val + (L.restrict hinv₂ v₂).val = L (v₁.val + v₂.val)
-      rw [map_add]
-      rfl
-    have hcp_prod : M.charpoly = (L.restrict hinv₁).charpoly * (L.restrict hinv₂).charpoly := by
-      calc
-        M.charpoly = L.charpoly := (Matrix.charpoly_mulVecLin M).symm
-        _ = (e.conj ((L.restrict hinv₁).prodMap (L.restrict hinv₂))).charpoly := by rw [hconj]
-        _ = ((L.restrict hinv₁).prodMap (L.restrict hinv₂)).charpoly :=
-          LinearEquiv.charpoly_conj _ _
-        _ = (L.restrict hinv₁).charpoly * (L.restrict hinv₂).charpoly :=
-          LinearMap.charpoly_prodMap _ _
-    have hcp₁ : (L.restrict hinv₁).charpoly =
-        (Polynomial.X - Polynomial.C μ) ^ Module.finrank K (LinearMap.ker Lμ) := by
-      let b₁ := Module.finBasis K (LinearMap.ker Lμ)
-      rw [← LinearMap.charpoly_toMatrix (L.restrict hinv₁) b₁]
-      have hmat : LinearMap.toMatrix b₁ b₁ (L.restrict hinv₁) =
-          Matrix.diagonal (fun _ => μ) := by
-        ext i j
-        have heig : (L.restrict hinv₁) (b₁ j) = μ • b₁ j := by
-          apply Subtype.ext
-          have hj := LinearMap.mem_ker.mp (b₁ j).property
-          exact sub_eq_zero.mp hj
-        rw [LinearMap.toMatrix_apply, heig, map_smul, Finsupp.smul_apply,
-          Module.Basis.repr_self, Finsupp.single_apply, smul_eq_mul]
-        by_cases hij : j = i
-        · subst hij; simp only [ite_true, mul_one, Matrix.diagonal_apply_eq]
-        · have hne : i ≠ j := fun h => hij h.symm
-          simp only [hij, ite_false, mul_zero, Matrix.diagonal_apply_ne _ hne]
-      rw [hmat, Matrix.charpoly_diagonal, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-    have hcp₂_nroot : ¬ (L.restrict hinv₂).charpoly.IsRoot μ := by
-      intro hroot₂
-      let b₂ := Module.finBasis K (LinearMap.range Lμ)
-      let A₂ := LinearMap.toMatrix b₂ b₂ (L.restrict hinv₂)
-      rw [← LinearMap.charpoly_toMatrix (L.restrict hinv₂) b₂] at hroot₂
-      obtain ⟨c, hc_ne, hc_eig⟩ := exists_eigenvector_of_isRoot_charpoly A₂ hroot₂
-      let w : LinearMap.range Lμ := b₂.equivFun.symm c
-      have hw_ne : w ≠ 0 := fun h0 => hc_ne (by
-        have := congrArg b₂.equivFun h0
-        simpa only [w, LinearEquiv.apply_symm_apply, map_zero] using this)
-      have hw_eig : (L.restrict hinv₂) w = μ • w := by
-        apply b₂.equivFun.injective
-        have hlin := LinearMap.toMatrix_mulVec_repr b₂ b₂ (L.restrict hinv₂) w
-        have hrepr : ∀ j, b₂.repr w j = c j := fun j => by
-          change b₂.equivFun (b₂.equivFun.symm c) j = c j
-          rw [LinearEquiv.apply_symm_apply]
-        ext i
-        have hi : (A₂.mulVec (fun j => b₂.repr w j)) i = b₂.repr ((L.restrict hinv₂) w) i :=
-          congrFun hlin i
-        have hfun : (fun j => b₂.repr w j) = c := funext hrepr
-        rw [hfun, hc_eig] at hi
-        change b₂.repr ((L.restrict hinv₂) w) i = b₂.equivFun (μ • w) i
-        rw [← hi, map_smul]
-        change (μ • c) i = (μ • b₂.equivFun (b₂.equivFun.symm c)) i
-        rw [LinearEquiv.apply_symm_apply]
-      have hw_ker : w.val ∈ LinearMap.ker Lμ := by
-        rw [LinearMap.mem_ker]
-        have hval := congrArg Subtype.val hw_eig
-        change L w.val - μ • w.val = 0
-        rw [sub_eq_zero]
-        exact hval
-      have hw_bot : w.val ∈ (LinearMap.ker Lμ ⊓ LinearMap.range Lμ) := ⟨hw_ker, w.property⟩
-      rw [hcompl.inf_eq_bot, Submodule.mem_bot] at hw_bot
-      exact hw_ne (Subtype.ext hw_bot)
-    have hmul_ne : (L.restrict hinv₁).charpoly * (L.restrict hinv₂).charpoly ≠ 0 :=
-      mul_ne_zero (LinearMap.charpoly_monic _).ne_zero (LinearMap.charpoly_monic _).ne_zero
-    rw [hcp_prod, Polynomial.rootMultiplicity_mul hmul_ne, hcp₁,
-      Polynomial.rootMultiplicity_X_sub_C_pow,
-      Polynomial.rootMultiplicity_eq_zero_iff.mpr (fun h => absurd h hcp₂_nroot), add_zero]
-  · have hker_bot : LinearMap.ker Lμ = ⊥ := by
-      rw [Submodule.eq_bot_iff]
-      intro v hv
-      rw [LinearMap.mem_ker] at hv
-      have hv_eig : M.mulVec v = μ • v := sub_eq_zero.mp hv
-      have h0 : (P.eval μ) • v = 0 := by
-        rw [← aeval_mulVec_of_eigenvector hv_eig P, hP_ann, Matrix.zero_mulVec]
-      exact (smul_eq_zero.mp h0).resolve_left hroot
-    have hnroot_cp : ¬ M.charpoly.IsRoot μ := by
-      intro hcp_root
-      obtain ⟨v, hv_ne, hv_eig⟩ := exists_eigenvector_of_isRoot_charpoly M hcp_root
-      have hv_in : v ∈ LinearMap.ker Lμ := by
-        rw [LinearMap.mem_ker]
-        change M.mulVec v - μ • v = 0
-        rw [hv_eig, sub_self]
-      rw [hker_bot, Submodule.mem_bot] at hv_in
-      exact hv_ne hv_in
-    rw [hker_bot, finrank_bot,
-      Polynomial.rootMultiplicity_eq_zero_iff.mpr (fun h => absurd h hnroot_cp)]
-
-/-- Over an algebraically closed field `K`, a nonzero polynomial `p` divides `q` whenever every
-root has at least as large multiplicity in `q` as in `p`. -/
-private theorem dvd_of_rootMultiplicity_le_algClosed {K : Type} [Field K] [IsAlgClosed K] :
-    ∀ {p q : Polynomial K}, p ≠ 0 → q ≠ 0 →
-      (∀ μ : K, p.rootMultiplicity μ ≤ q.rootMultiplicity μ) → p ∣ q := by
-  intro p
-  induction hdeg : p.natDegree using Nat.strong_induction_on generalizing p with
-  | ind n ih =>
-    intro q hp hq hmult
-    by_cases hn0 : n = 0
-    · have hp0 : p.natDegree = 0 := hdeg.trans hn0
-      have hc : p = Polynomial.C (p.coeff 0) := Polynomial.eq_C_of_natDegree_eq_zero hp0
-      have hc_ne : p.coeff 0 ≠ 0 := fun h0 => hp (by rw [hc, h0, map_zero])
-      rw [hc]
-      exact (Polynomial.isUnit_C.mpr (isUnit_iff_ne_zero.mpr hc_ne)).dvd
-    · have hp_deg : p.degree ≠ 0 := by
-        intro h0
-        have := Polynomial.natDegree_eq_zero_iff_degree_le_zero.mpr (le_of_eq h0)
-        omega
-      obtain ⟨μ, hμ_p⟩ := IsAlgClosed.exists_root p hp_deg
-      have hrm_pos : 0 < p.rootMultiplicity μ := (Polynomial.rootMultiplicity_pos hp).mpr hμ_p
-      have hμ_q : q.IsRoot μ :=
-        (Polynomial.rootMultiplicity_pos hq).mp (lt_of_lt_of_le hrm_pos (hmult μ))
-      obtain ⟨p', hp'⟩ := Polynomial.dvd_iff_isRoot.mpr hμ_p
-      obtain ⟨q', hq'⟩ := Polynomial.dvd_iff_isRoot.mpr hμ_q
-      have hp'_ne : p' ≠ 0 := fun h0 => hp (by rw [hp', h0, mul_zero])
-      have hq'_ne : q' ≠ 0 := fun h0 => hq (by rw [hq', h0, mul_zero])
-      have hdeg_lt : p'.natDegree < n := by
-        have h1 := Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero μ) hp'_ne
-        rw [← hp', Polynomial.natDegree_X_sub_C, hdeg] at h1
-        omega
-      have hmult' : ∀ a : K, p'.rootMultiplicity a ≤ q'.rootMultiplicity a := by
-        intro a
-        have hm := hmult a
-        rw [hp', hq',
-          Polynomial.rootMultiplicity_mul (mul_ne_zero (Polynomial.X_sub_C_ne_zero μ) hp'_ne),
-          Polynomial.rootMultiplicity_mul (mul_ne_zero (Polynomial.X_sub_C_ne_zero μ) hq'_ne)] at hm
-        omega
-      have hdvd' : p' ∣ q' := ih p'.natDegree hdeg_lt rfl hp'_ne hq'_ne hmult'
-      rw [hp', hq']
-      exact mul_dvd_mul_left (Polynomial.X - Polynomial.C μ) hdvd'
-
-private theorem rootMultiplicity_pow_eq {K : Type} [Field K] {p : Polynomial K} (hp : p ≠ 0)
-    (μ : K) (d : ℕ) : (p ^ d).rootMultiplicity μ = d * p.rootMultiplicity μ := by
-  induction d with
-  | zero =>
-    simp only [pow_zero, zero_mul]
-    exact Polynomial.rootMultiplicity_eq_zero_iff.mpr fun h => by
-      rw [Polynomial.IsRoot.def, Polynomial.eval_one] at h
-      exact absurd h one_ne_zero
-  | succ k ihk =>
-    rw [pow_succ, Polynomial.rootMultiplicity_mul (mul_ne_zero (pow_ne_zero k hp) hp),
-      ihk, Nat.succ_mul]
-
-private theorem nextCoeff_pow_of_monic {Q : Polynomial ℚ} (hQ : Q.Monic) (d : ℕ) :
-    (Q ^ d).nextCoeff = (d : ℚ) * Q.nextCoeff := by
-  induction d with
-  | zero =>
-    have hnc1 : (1 : Polynomial ℚ).nextCoeff = 0 := by
-      unfold Polynomial.nextCoeff
-      simp only [Polynomial.natDegree_one, ite_true]
-    simp only [pow_zero, hnc1, Nat.cast_zero, zero_mul]
-  | succ k ihk =>
-    rw [pow_succ, (hQ.pow k).nextCoeff_mul hQ, ihk, Nat.cast_add, Nat.cast_one]
-    ring
-
-private theorem transpose_aeval_of_symm {ι : Type u} [Fintype ι] [DecidableEq ι]
-    {K : Type*} [Field K] {M : Matrix ι ι K} (hMsym : Mᵀ = M) (S : Polynomial K) :
-    (Polynomial.aeval M S)ᵀ = Polynomial.aeval M S := by
-  induction S using Polynomial.induction_on' with
-  | add p q hp hq => rw [map_add, Matrix.transpose_add, hp, hq]
-  | monomial m a =>
-    rw [Polynomial.aeval_monomial, Algebra.algebraMap_eq_smul_one, Algebra.smul_mul_assoc,
-      one_mul, Matrix.transpose_smul]
-    congr 1
-    induction m with
-    | zero => rw [pow_zero, Matrix.transpose_one]
-    | succ m ihm =>
-      calc (M ^ (m + 1))ᵀ = (M ^ m * M)ᵀ := by rw [pow_succ]
-        _ = Mᵀ * (M ^ m)ᵀ := Matrix.transpose_mul _ _
-        _ = M * M ^ m := by rw [hMsym, ihm]
-        _ = M ^ (m + 1) := (pow_succ' M m).symm
-
-private theorem eval_div_linear_ne_zero_of_separable {K : Type*} [Field K]
-    {m R : Polynomial K} {μ : K} (hm : m.Separable) (hR : m = (Polynomial.X - Polynomial.C μ) * R) :
-    R.eval μ ≠ 0 := by
-  intro hR0
-  obtain ⟨S, hS⟩ := Polynomial.dvd_iff_isRoot.mpr hR0
-  have hdvd2 : (Polynomial.X - Polynomial.C μ) ^ 2 ∣ m := ⟨S, by rw [hR, hS, sq]; ring⟩
-  have hle := Polynomial.rootMultiplicity_le_one_of_separable hm μ
-  have hge := (Polynomial.le_rootMultiplicity_iff hm.ne_zero).mpr hdvd2
-  omega
-
-/-- **Non-degeneracy of the standard dot product on eigenspaces of symmetric rational matrices:**
-for `T : Matrix ι ι ℚ` with `Tᵀ = T` and any characteristic-zero field `K`, the symmetric bilinear
-form `(u, w) ↦ dotProduct u w` is non-degenerate on each eigenspace `ker (T_K - μ I)`. -/
-theorem eq_zero_of_dotProduct_eigenspace_symm_rat {ι : Type u} [Fintype ι]
-    {T : Matrix ι ι ℚ} (hTsym : Tᵀ = T) {K : Type} [Field K] [CharZero K] (μ : K)
-    {u : ι → K} (hu : (T.map (algebraMap ℚ K)).mulVec u = μ • u)
-    (horth : ∀ w : ι → K, (T.map (algebraMap ℚ K)).mulVec w = μ • w → dotProduct u w = 0) :
-    u = 0 := by
-  classical
-  by_contra hu0
-  let ιK : ℚ →+* K := algebraMap ℚ K
-  let TK : Matrix ι ι K := T.map ιK
-  let m : Polynomial K := (minpoly ℚ T).map ιK
-  have hm_sep : m.Separable := (Polynomial.separable_map ιK).mpr
-    (PerfectField.separable_iff_squarefree.mpr (squarefree_minpoly_of_symm_rat hTsym))
-  have hm_ann : Polynomial.aeval TK m = 0 := by
-    rw [aeval_map_matrix, minpoly.aeval, Matrix.map_zero _ ιK.map_zero]
-  have hm_root : m.IsRoot μ := (smul_eq_zero.mp (by
-    rw [← aeval_mulVec_of_eigenvector hu m, hm_ann, Matrix.zero_mulVec])).resolve_right hu0
-  obtain ⟨R, hR⟩ := Polynomial.dvd_iff_isRoot.mpr hm_root
-  have hR_ne := eval_div_linear_ne_zero_of_separable hm_sep hR
-  have hTKsym : TKᵀ = TK := by ext i j; exact congrArg ιK (congrFun (congrFun hTsym i) j)
-  have hRsym := transpose_aeval_of_symm hTKsym R
-  have hprod0 : (TK - μ • (1 : Matrix ι ι K)) * Polynomial.aeval TK R = 0 := by
-    rw [show TK - μ • (1 : Matrix ι ι K) = Polynomial.aeval TK (Polynomial.X - Polynomial.C μ) by
-      rw [map_sub, Polynomial.aeval_X, Polynomial.aeval_C, Algebra.algebraMap_eq_smul_one],
-      ← map_mul, ← hR, hm_ann]
-  apply hu0; ext i
-  have hw : TK.mulVec ((Polynomial.aeval TK R).mulVec (Pi.single i 1)) =
-      μ • (Polynomial.aeval TK R).mulVec (Pi.single i 1) := by
-    have hmul := congrArg (fun A : Matrix ι ι K => A.mulVec (Pi.single i 1)) hprod0
-    rw [Matrix.zero_mulVec, ← Matrix.mulVec_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec,
-      Matrix.one_mulVec] at hmul
-    exact sub_eq_zero.mp hmul
-  have hdot : R.eval μ * dotProduct u (Pi.single i 1) = 0 := by
-    change R.eval μ • dotProduct u (Pi.single i 1) = 0
-    rw [← smul_dotProduct, ← aeval_mulVec_of_eigenvector hu R, ← hRsym,
-      Matrix.mulVec_transpose, ← Matrix.dotProduct_mulVec]
-    exact horth _ hw
-  simpa only [dotProduct, Pi.single_apply, Pi.zero_apply, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ite_true] using (mul_eq_zero.mp hdot).resolve_left hR_ne
-
-private theorem symm_rat_ker_range_decomp {ι : Type u} [Fintype ι]
-    {T : Matrix ι ι ℚ} (hTsym : Tᵀ = T) (v : ι → ℚ) :
-    ∃ y : ι → ℚ,
-      dotProduct v (T.mulVec v) = dotProduct (T.mulVec y) (T.mulVec (T.mulVec y)) ∧
-      dotProduct (T.mulVec y) (T.mulVec y) ≤ dotProduct v v := by
-  classical
-  have hker_inf : LinearMap.ker T.mulVecLin ⊓ LinearMap.range T.mulVecLin = ⊥ := by
-    rw [Submodule.eq_bot_iff]
-    rintro u ⟨hu_ker, ⟨y, rfl⟩⟩
-    rw [← dotProduct_self_eq_zero_iff_rat]
-    change dotProduct (T.mulVec y) (T.mulVec y) = 0
-    rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, hTsym,
-      show T.mulVec (T.mulVec y) = T.mulVecLin (T.mulVecLin y) from rfl,
-      LinearMap.mem_ker.mp hu_ker, zero_dotProduct]
-  have hsup : LinearMap.ker T.mulVecLin ⊔ LinearMap.range T.mulVecLin = ⊤ := by
-    apply Submodule.eq_top_of_finrank_eq
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq (LinearMap.ker T.mulVecLin)
-      (LinearMap.range T.mulVecLin)
-    have h2 := LinearMap.finrank_range_add_finrank_ker T.mulVecLin
-    rw [hker_inf, finrank_bot, add_zero] at h1; omega
-  obtain ⟨v₀, hv₀_ker, _, ⟨y, rfl⟩, hv_eq⟩ :=
-    Submodule.mem_sup.mp (show v ∈ _ by rw [hsup]; exact Submodule.mem_top)
-  change v₀ + T.mulVec y = v at hv_eq
-  have hv₀ : T.mulVec v₀ = 0 := LinearMap.mem_ker.mp hv₀_ker
-  have horth : ∀ z : ι → ℚ, dotProduct v₀ (T.mulVec z) = 0 := fun z => by
-    rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, hTsym, hv₀, zero_dotProduct]
-  refine ⟨y, ?_, ?_⟩
-  · rw [← hv_eq, Matrix.mulVec_add, hv₀, zero_add, add_dotProduct, horth (T.mulVec y), zero_add]
-  · rw [← hv_eq, add_dotProduct, dotProduct_add, dotProduct_add, horth y,
-      dotProduct_comm (T.mulVec y) v₀, horth y, add_zero, zero_add]
-    linarith [dotProduct_self_nonneg_rat v₀]
-
-private theorem pow_dvd_charpoly_of_eigenspace_finrank_ge {d : ℕ} {ι : Type u} [Fintype ι]
-    [DecidableEq ι] {T : Matrix ι ι ℚ} {Q : Polynomial ℚ}
-    (hQ_monic : Q.Monic) (hQ_dvd_min : Q ∣ minpoly ℚ T)
-    (hmin_sqf : Squarefree (minpoly ℚ T)) (hX_ndvd_Q : ¬ Polynomial.X ∣ Q)
-    (hmult : ∀ μ : AlgebraicClosure ℚ, μ ≠ 0 → LinearMap.ker
-        ((T.map (algebraMap ℚ (AlgebraicClosure ℚ))).mulVecLin - μ • LinearMap.id) ≠ ⊥ →
-      d ≤ Module.finrank (AlgebraicClosure ℚ) (LinearMap.ker
-        ((T.map (algebraMap ℚ (AlgebraicClosure ℚ))).mulVecLin - μ • LinearMap.id))) :
-    Q ^ d ∣ T.charpoly := by
-  let K := AlgebraicClosure ℚ
-  let ιK : ℚ →+* K := algebraMap ℚ K
-  have hQ_sep : Q.Separable :=
-    PerfectField.separable_iff_squarefree.mpr (hmin_sqf.squarefree_of_dvd hQ_dvd_min)
-  have hmin_sep : (minpoly ℚ T).Separable := PerfectField.separable_iff_squarefree.mpr hmin_sqf
-  have hQmap_ne : Q.map ιK ≠ 0 := fun h0 =>
-    hQ_monic.ne_zero (Polynomial.map_injective ιK ιK.injective (by rw [h0, Polynomial.map_zero]))
-  have hminK_ann : Polynomial.aeval (T.map ιK) ((minpoly ℚ T).map ιK) = 0 := by
-    rw [aeval_map_matrix, minpoly.aeval, Matrix.map_zero _ ιK.map_zero]
-  apply dvd_of_map_dvd_map_rat ιK (hQ_monic.pow d)
-  rw [Polynomial.map_pow, ← Matrix.charpoly_map]
-  refine dvd_of_rootMultiplicity_le_algClosed (pow_ne_zero d hQmap_ne)
-    (Matrix.charpoly_monic _).ne_zero fun μ => ?_
-  rw [rootMultiplicity_pow_eq hQmap_ne μ d]
-  by_cases hroot : (Q.map ιK).IsRoot μ
-  · have hrm1 := Polynomial.rootMultiplicity_le_one_of_separable
-      ((Polynomial.separable_map ιK).mpr hQ_sep) μ
-    have hμ_ne0 : μ ≠ 0 := by
-      rintro rfl
-      rw [Polynomial.IsRoot.def, Polynomial.eval_map, Polynomial.eval₂_at_zero] at hroot
-      exact hX_ndvd_Q (Polynomial.X_dvd_iff.mpr (ιK.injective (by rw [hroot, map_zero])))
-    have hrm_eq := rootMultiplicity_charpoly_eq_finrank_ker_of_separable (T.map ιK)
-      ((Polynomial.separable_map ιK).mpr hmin_sep) hminK_ann μ
-    rw [hrm_eq]
-    have hEμ_ne : LinearMap.ker ((T.map ιK).mulVecLin - μ • LinearMap.id) ≠ ⊥ := fun hbot => by
-      have hQ_cp : Q.map ιK ∣ (T.map ιK).charpoly :=
-        Matrix.charpoly_map T ιK ▸
-          Polynomial.map_dvd ιK (dvd_trans hQ_dvd_min (Matrix.minpoly_dvd_charpoly T))
-      have hpos := (Polynomial.rootMultiplicity_pos (Matrix.charpoly_monic _).ne_zero).mpr
-        (hroot.dvd hQ_cp)
-      rw [hrm_eq, hbot, finrank_bot] at hpos; omega
-    exact (Nat.mul_le_mul_left d hrm1).trans (by rw [mul_one]; exact hmult μ hμ_ne0 hEμ_ne)
-  · rw [Polynomial.rootMultiplicity_eq_zero_iff.mpr fun hr => absurd hr hroot, mul_zero]
-    exact Nat.zero_le _
-
-/-- **Pure-`ℚ` Rayleigh–Trace Multiplicity Bound:** if `T : Matrix ι ι ℚ` is symmetric and positive
+/-- **Rational Rayleigh–Trace Multiplicity Bound:** if `T : Matrix ι ι ℚ` is symmetric and positive
 semidefinite, and every nonzero eigenspace `ker (T_K - μ I)` over an algebraically closed field `K`
 of characteristic zero has dimension at least `d`, then
 `d * ⟨v, T v⟩ ≤ tr(T) * ⟨v, v⟩` for all `v : ι → ℚ`. -/
@@ -1934,45 +613,65 @@ theorem rayleigh_mul_le_trace_mul_of_eigenspace_finrank_ge {d : ℕ} {ι : Type 
     (v : ι → ℚ) :
     (d : ℚ) * dotProduct v (T.mulVec v) ≤ T.trace * dotProduct v v := by
   classical
-  have hTtrace_nn : 0 ≤ T.trace := Finset.sum_nonneg fun i _ => by
-    change 0 ≤ T i i
-    simpa only [dotProduct, Matrix.mulVec, Pi.single_apply, mul_ite, mul_one, mul_zero,
-      ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true] using
-      hTpsd (Pi.single i 1)
-  obtain ⟨y, hray_eq, hnorm_le⟩ := symm_rat_ker_range_decomp hTsym v
-  rw [hray_eq]
-  by_cases hw0 : T.mulVec y = 0
-  · rw [hw0, Matrix.mulVec_zero, dotProduct_zero, mul_zero]
-    exact mul_nonneg hTtrace_nn (dotProduct_self_nonneg_rat v)
-  obtain ⟨Q, U, hU, hQ_monic, _, hQ_dvd_min, hw_mem, hQ_iff, _, hQ_trace⟩ :=
-    exists_cyclic_subspace_charpoly_rat T hw0
-  have hmin_sqf : Squarefree (minpoly ℚ T) := squarefree_minpoly_of_symm_rat hTsym
-  have hX_ndvd_Q : ¬ Polynomial.X ∣ Q := fun hXQ => by
-    obtain ⟨R, hR⟩ := dvd_trans hXQ hQ_dvd_min
-    have hR_ann : (Polynomial.aeval T R).mulVec (T.mulVec y) = 0 := by
-      rw [Matrix.mulVec_mulVec, show Polynomial.aeval T R * T = Polynomial.aeval T
-        (Polynomial.X * R) by rw [mul_comm Polynomial.X R, map_mul, Polynomial.aeval_X],
-        ← hR, minpoly.aeval, Matrix.zero_mulVec]
-    have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit (hmin_sqf Polynomial.X
-      (hR ▸ mul_dvd_mul_left Polynomial.X (dvd_trans hXQ ((hQ_iff R).mp hR_ann))))
-    rw [Polynomial.natDegree_X] at hdeg0; omega
-  obtain ⟨H, hH_eq⟩ := pow_dvd_charpoly_of_eigenspace_finrank_ge hQ_monic hQ_dvd_min hmin_sqf
-    hX_ndvd_Q (fun μ => hmult (AlgebraicClosure ℚ) μ)
-  have hH_monic : H.Monic :=
-    (hQ_monic.pow d).of_mul_monic_left (hH_eq ▸ Matrix.charpoly_monic T)
-  have hH_nn := neg_nextCoeff_nonneg_of_dvd_charpoly_rat hTpsd H hH_monic
-    ⟨Q ^ d, by rw [mul_comm, ← hH_eq]⟩
-  have htrace_ge : (d : ℚ) * LinearMap.trace ℚ U (T.mulVecLin.restrict hU) ≤ T.trace := by
-    rw [Matrix.trace_eq_neg_charpoly_nextCoeff, hH_eq, (hQ_monic.pow d).nextCoeff_mul hH_monic,
-      nextCoeff_pow_of_monic hQ_monic d, hQ_trace]; linarith
-  have hray := rayleigh_le_trace_restrict_mul_rat hTpsd hU hw_mem hw0
-  calc (d : ℚ) * dotProduct (T.mulVec y) (T.mulVec (T.mulVec y))
-      ≤ ((d : ℚ) * LinearMap.trace ℚ U (T.mulVecLin.restrict hU)) *
-          dotProduct (T.mulVec y) (T.mulVec y) := by
-        rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hray (Nat.cast_nonneg d)
-    _ ≤ T.trace * dotProduct (T.mulVec y) (T.mulVec y) :=
-        mul_le_mul_of_nonneg_right htrace_ge (dotProduct_self_nonneg_rat _)
-    _ ≤ T.trace * dotProduct v v := mul_le_mul_of_nonneg_left hnorm_le hTtrace_nn
+  let TR : Matrix ι ι ℝ := T.map (algebraMap ℚ ℝ)
+  let TC : Matrix ι ι ℂ := T.map (algebraMap ℚ ℂ)
+  have hTR_psd : TR.PosSemidef := posSemidef_map_real_of_rat hTsym hTpsd
+  let hTR := hTR_psd.isHermitian
+  let μ := hTR.eigenvalues
+  let U : Matrix ι ι ℝ := hTR.eigenvectorUnitary
+  have hU_mul : U * star U = 1 := hTR.eigenvectorUnitary.property.right
+  have hTR_spec : TR = U * Matrix.diagonal μ * star U := by
+    simpa only [U, μ, Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id, Function.id_comp]
+      using hTR.spectral_theorem
+  have hμ_le (j : ι) : (d : ℝ) * μ j ≤ TR.trace := by
+    by_cases hμj : μ j = 0
+    · rw [hμj, mul_zero, hTR.trace_eq_sum_eigenvalues]
+      exact Finset.sum_nonneg fun i _ => hTR_psd.eigenvalues_nonneg i
+    let φ := Complex.ofRealHom.mapMatrix (m := ι)
+    have hrank : (TC - (μ j : ℂ) • 1).rank = Fintype.card {i : ι // μ i ≠ μ j} := by
+      have hU_unit : IsUnit U := Unitary.isUnit_coe (U := hTR.eigenvectorUnitary)
+      rw [map_complex_sub_smul_eq hTR (μ j), Matrix.rank_mul_eq_left_of_isUnit_det _ _
+          ((Matrix.isUnit_iff_isUnit_det _).mp (hU_unit.star.map φ)),
+        Matrix.rank_mul_eq_right_of_isUnit_det _ _
+          ((Matrix.isUnit_iff_isUnit_det _).mp (hU_unit.map φ)),
+        Matrix.rank_diagonal]
+      exact Fintype.card_congr <| Equiv.subtypeEquivRight fun i => by
+        rw [ne_eq, sub_eq_zero, Complex.ofReal_inj]
+    have hdim : Module.finrank ℂ (LinearMap.ker (TC.mulVecLin - (μ j : ℂ) • LinearMap.id)) =
+        Fintype.card {i : ι // μ i = μ j} := by
+      have hrn := LinearMap.finrank_range_add_finrank_ker (TC - (μ j : ℂ) • 1).mulVecLin
+      rw [Matrix.finrank_range_mulVecLin, hrank, Fintype.card_subtype_compl, Module.finrank_pi,
+        show (TC - (μ j : ℂ) • 1).mulVecLin = TC.mulVecLin - (μ j : ℂ) • LinearMap.id from
+          LinearMap.ext fun u => by simp] at hrn
+      exact Nat.add_left_cancel (hrn.trans (Nat.sub_add_cancel (Fintype.card_subtype_le _)).symm)
+    have hcard_ge : d ≤ #(Finset.univ.filter (fun i : ι => μ i = μ j)) :=
+      Fintype.card_subtype (fun i : ι => μ i = μ j) ▸ hdim ▸
+        hmult ℂ (μ j : ℂ) (Complex.ofReal_ne_zero.mpr hμj) fun hbot =>
+          ((Fintype.card_pos_iff (α := {i : ι // μ i = μ j})).mpr ⟨⟨j, rfl⟩⟩).ne
+            (by rwa [hbot, finrank_bot] at hdim)
+    calc (d : ℝ) * μ j ≤ (#(Finset.univ.filter (fun i : ι => μ i = μ j)) : ℝ) * μ j :=
+          mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard_ge) (hTR_psd.eigenvalues_nonneg j)
+      _ = ∑ i ∈ Finset.univ.filter (fun i : ι => μ i = μ j), μ i := by
+          rw [← nsmul_eq_mul, ← Finset.sum_const]
+          exact Finset.sum_congr rfl fun i hi => (Finset.mem_filter.mp hi).right.symm
+      _ ≤ TR.trace := hTR.trace_eq_sum_eigenvalues ▸
+          Finset.sum_le_univ_sum_of_nonneg hTR_psd.eigenvalues_nonneg
+  let vR : ι → ℝ := fun k => (v k : ℝ)
+  let w : ι → ℝ := (star U) *ᵥ vR
+  have hquad (f : ι → ℝ) : vR ⬝ᵥ ((U * Matrix.diagonal f * star U) *ᵥ vR) = ∑ i, w i ^ 2 * f i := by
+    rw [Matrix.mul_assoc, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, Matrix.dotProduct_mulVec,
+      ← Matrix.mulVec_transpose, ← Matrix.conjTranspose_eq_transpose_of_trivial U,
+      ← Matrix.star_eq_conjTranspose]
+    exact Finset.sum_congr rfl fun i _ => by simp only [w, Matrix.mulVec_diagonal]; ring
+  exact (Rat.cast_le (K := ℝ)).mp <| by
+    simpa only [TR, vR, dotProduct, Matrix.mulVec, Matrix.trace, Matrix.diag, Matrix.map_apply,
+      eq_ratCast, Rat.cast_mul, Rat.cast_natCast, Rat.cast_sum] using
+      show (d : ℝ) * (vR ⬝ᵥ (TR *ᵥ vR)) ≤ TR.trace * (vR ⬝ᵥ vR) by
+        rw [show vR ⬝ᵥ (TR *ᵥ vR) = ∑ i, w i ^ 2 * μ i from hTR_spec.symm ▸ hquad μ,
+          show vR ⬝ᵥ vR = ∑ i, w i ^ 2 by
+            simpa only [Matrix.diagonal_one, Matrix.mul_one, hU_mul, Matrix.one_mulVec,
+              mul_one] using hquad (fun _ => 1), Finset.mul_sum, Finset.mul_sum]
+        exact Finset.sum_le_sum fun i _ => by nlinarith [hμ_le i, sq_nonneg (w i)]
 
 private theorem convGram_eigenspace_sum_zero {G : Type u} [Group G] [Fintype G]
     {K : Type} [Field K] [CharZero K] {f : G → ℚ} (hf : ∑ g : G, f g = 0)
@@ -2420,34 +1119,6 @@ theorem gowers_cayley_biclique_free {d : ℕ} {G : Type u} [Group G] [Fintype G]
 
 /-! ### Part 3. Frobenius's (1896/1901) Universal `SL₂(F)` & Alternating `Aₙ` Quasirandomness -/
 
-private theorem mat2_ext {R : Type*} {A B : Matrix (Fin 2) (Fin 2) R}
-    (h00 : A 0 0 = B 0 0) (h01 : A 0 1 = B 0 1)
-    (h10 : A 1 0 = B 1 0) (h11 : A 1 1 = B 1 1) : A = B := by
-  ext i j
-  match i, j with
-  | 0, 0 => exact h00
-  | 0, 1 => exact h01
-  | 1, 0 => exact h10
-  | 1, 1 => exact h11
-
-private theorem vec2_ext {R : Type*} {u v : Fin 2 → R}
-    (h0 : u 0 = v 0) (h1 : u 1 = v 1) : u = v := by
-  ext i
-  match i with
-  | 0 => exact h0
-  | 1 => exact h1
-
-private theorem ringChar_prime_of_fintype_field (F : Type u) [Field F] [Finite F] :
-    (ringChar F).Prime := by
-  have hcp : CharP F (ringChar F) := ringChar.charP F
-  rcases CharP.char_is_prime_or_zero F (ringChar F) with hp | h0
-  · exact hp
-  · exfalso
-    have hcp0 : CharP F 0 := h0 ▸ hcp
-    have hcz : CharZero F := CharP.charP_to_charZero F
-    have hinf : Infinite F := Infinite.of_injective Nat.cast Nat.cast_injective
-    exact hinf.not_finite inferInstance
-
 /-- Exact cardinality of `SL₂(F)` over any finite field `F`: `|SL₂(F)| = q (q² - 1)`. -/
 theorem card_sl2_fin_two (F : Type u) [Field F] [Fintype F] [DecidableEq F] :
     Fintype.card (Matrix.SpecialLinearGroup (Fin 2) F) =
@@ -2467,164 +1138,43 @@ characteristic `2` and `(q - 1) / 2` in odd characteristic. -/
 @[expose] def frobeniusSL2Bound (charF q : ℕ) : ℕ :=
   if charF = 2 then q - 1 else (q - 1) / 2
 
-private def sl2U {F : Type u} [Field F] (b : F) : Matrix.SpecialLinearGroup (Fin 2) F :=
-  ⟨!![1, b; 0, 1], by
-    rw [Matrix.det_fin_two]
-    change (1 : F) * 1 - b * 0 = 1
-    ring⟩
-
-private def sl2L {F : Type u} [Field F] (c : F) : Matrix.SpecialLinearGroup (Fin 2) F :=
-  ⟨!![1, 0; c, 1], by
-    rw [Matrix.det_fin_two]
-    change (1 : F) * 1 - 0 * c = 1
-    ring⟩
-
-private def sl2W {F : Type u} [Field F] (a : Fˣ) : Matrix.SpecialLinearGroup (Fin 2) F :=
-  ⟨!![0, (a : F); -(a⁻¹ : F), 0], by
-    rw [Matrix.det_fin_two]
-    change (0 : F) * 0 - (a : F) * (-((a : F)⁻¹)) = 1
-    rw [zero_mul, mul_neg, sub_neg_eq_add, zero_add]
-    exact mul_inv_cancel₀ a.ne_zero⟩
-
-private def sl2T {F : Type u} [Field F] (a : Fˣ) : Matrix.SpecialLinearGroup (Fin 2) F :=
-  ⟨!![(a : F), 0; 0, (a⁻¹ : F)], by
-    rw [Matrix.det_fin_two]
-    change (a : F) * (a : F)⁻¹ - 0 * 0 = 1
-    rw [mul_zero, sub_zero]
-    exact mul_inv_cancel₀ a.ne_zero⟩
-
-private theorem sl2U_val {F : Type u} [Field F] (b : F) : (sl2U b).val = !![1, b; 0, 1] := rfl
-private theorem sl2L_val {F : Type u} [Field F] (c : F) : (sl2L c).val = !![1, 0; c, 1] := rfl
-private theorem sl2W_val {F : Type u} [Field F] (a : Fˣ) :
-    (sl2W a).val = !![0, (a : F); -(a⁻¹ : F), 0] := rfl
-private theorem sl2T_val {F : Type u} [Field F] (a : Fˣ) :
-    (sl2T a).val = !![(a : F), 0; 0, (a⁻¹ : F)] := rfl
-
-private theorem sl2U_zero {F : Type u} [Field F] : sl2U (0 : F) = 1 := by
+private theorem transvection_mul_diag2 {F : Type u} [Field F] (a : Fˣ) (b : F) :
+    Matrix.SpecialLinearGroup.transvection zero_ne_one b *
+      Matrix.SpecialLinearGroup.diag2 (a : F) a.ne_zero =
+    Matrix.SpecialLinearGroup.diag2 (a : F) a.ne_zero *
+      Matrix.SpecialLinearGroup.transvection zero_ne_one ((a⁻¹ : F) ^ 2 * b) := by
   apply Subtype.ext
-  apply mat2_ext <;> rfl
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.SpecialLinearGroup.transvection_coe, Matrix.SpecialLinearGroup.diag2_coe',
+      Matrix.mul_apply, Fin.sum_univ_two, pow_two, mul_assoc]
+  ring
 
-private theorem sl2U_add {F : Type u} [Field F] (b₁ b₂ : F) :
-    sl2U (b₁ + b₂) = sl2U b₁ * sl2U b₂ := by
-  apply Subtype.ext
-  rw [Matrix.SpecialLinearGroup.coe_mul, sl2U_val, sl2U_val, sl2U_val]
-  apply mat2_ext <;>
-    simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one] <;>
-    ring
-
-private theorem sl2W_eq_ULU {F : Type u} [Field F] (a : Fˣ) :
-    sl2W a = sl2U (a : F) * sl2L (-(a⁻¹ : F)) * sl2U (a : F) := by
-  apply Subtype.ext
-  rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul, sl2W_val, sl2U_val,
-    sl2L_val]
-  have hmul : (a : F) * (a : F)⁻¹ = 1 := mul_inv_cancel₀ a.ne_zero
-  apply mat2_ext <;>
-    simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one]
-  · linear_combination hmul
-  · linear_combination (a : F) * hmul
-  · ring
-  · linear_combination hmul
-
-private theorem sl2T_eq_WW {F : Type u} [Field F] (a : Fˣ) :
-    sl2T a = sl2W a * sl2W (-1) := by
-  apply Subtype.ext
-  rw [Matrix.SpecialLinearGroup.coe_mul, sl2T_val, sl2W_val, sl2W_val]
-  apply mat2_ext <;>
-    simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one, Units.val_neg, Units.val_one, inv_neg,
-      inv_one] <;>
-    ring
-
-private theorem sl2L_eq_conj_U {F : Type u} [Field F] (c : F) :
-    sl2L c = sl2W 1 * sl2U (-c) * (sl2W 1)⁻¹ := by
-  have hmul : sl2L c * sl2W 1 = sl2W 1 * sl2U (-c) := by
-    apply Subtype.ext
-    rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul, sl2L_val, sl2W_val,
-      sl2U_val]
-    apply mat2_ext <;>
-      simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one, Units.val_one, inv_one] <;>
-      ring
-  exact eq_mul_inv_of_mul_eq hmul
-
-private theorem sl2T_conj_sl2U {F : Type u} [Field F] (a : Fˣ) (b : F) :
-    (sl2T a)⁻¹ * sl2U b * sl2T a = sl2U ((a⁻¹ : F) ^ 2 * b) := by
-  have hmul : sl2U b * sl2T a = sl2T a * sl2U ((a⁻¹ : F) ^ 2 * b) := by
-    apply Subtype.ext
-    rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul, sl2U_val, sl2U_val,
-      sl2T_val]
-    have hinv : (a : F) * (a : F)⁻¹ = 1 := mul_inv_cancel₀ a.ne_zero
-    apply mat2_ext <;>
-      simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one]
-    · ring
-    · linear_combination -(a : F)⁻¹ * b * hinv
-    · ring
-    · ring
-  rw [mul_assoc, hmul, inv_mul_cancel_left]
-
-private theorem sl2_eq_trivial_of_sl2U_trivial {F : Type u} [Field F]
+private theorem sl2_eq_trivial_of_transvection_trivial {F : Type u} [Field F]
     {K : Type} [Field K] {V : Type u} [AddCommGroup V] [Module K V]
     (ρ : Matrix.SpecialLinearGroup (Fin 2) F →* (V →ₗ[K] V))
-    (hU : ∀ b : F, ρ (sl2U b) = LinearMap.id) :
+    (hU : ∀ b : F, ρ (Matrix.SpecialLinearGroup.transvection zero_ne_one b) = LinearMap.id) :
     ∀ g : Matrix.SpecialLinearGroup (Fin 2) F, ρ g = LinearMap.id := by
-  have hid : (1 : V →ₗ[K] V) = LinearMap.id := rfl
-  have hL : ∀ c : F, ρ (sl2L c) = LinearMap.id := by
-    intro c
-    rw [sl2L_eq_conj_U, map_mul, map_mul, hU (-c), ← hid, mul_one, ← map_mul, mul_inv_cancel,
-      map_one]
-  have hW : ∀ a : Fˣ, ρ (sl2W a) = LinearMap.id := by
-    intro a
-    rw [sl2W_eq_ULU, map_mul, map_mul, hU, hL, ← hid, mul_one, mul_one]
-  have hT : ∀ a : Fˣ, ρ (sl2T a) = LinearMap.id := by
-    intro a
-    rw [sl2T_eq_WW, map_mul, hW, hW, ← hid, mul_one]
-  have hbruhat : ∀ g : Matrix.SpecialLinearGroup (Fin 2) F, g.val 0 0 ≠ 0 →
-      ρ g = LinearMap.id := by
-    intro g hx
-    let a : Fˣ := Units.mk0 (g.val 0 0) hx
-    have hg_eq : g = sl2L (g.val 1 0 * (a⁻¹ : F)) * sl2T a * sl2U ((a⁻¹ : F) * g.val 0 1) := by
-      apply Subtype.ext
-      rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul, sl2L_val,
-        sl2T_val, sl2U_val]
-      have hdet : g.val 0 0 * g.val 1 1 - g.val 0 1 * g.val 1 0 = 1 := by
-        simpa only [Matrix.det_fin_two] using g.property
-      have ha_val : (a : F) = g.val 0 0 := rfl
-      apply mat2_ext <;>
-        simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-          Matrix.cons_val_one, Matrix.cons_val_fin_one, ha_val]
-      · ring
-      · field_simp [hx]
-        ring
-      · field_simp [hx]
-        ring
-      · field_simp [hx]
-        linear_combination hdet
-    rw [hg_eq, map_mul, map_mul, hL, hT, hU, ← hid, mul_one, mul_one]
+  let w : Matrix.SpecialLinearGroup (Fin 2) F := ⟨!![0, (1 : F); -1, 0], by
+    rw [Matrix.det_fin_two]; change (0 : F) * 0 - 1 * (-1) = 1; ring⟩
+  have hL_conj : ∀ c : F, Matrix.SpecialLinearGroup.transvection one_ne_zero c =
+      w * Matrix.SpecialLinearGroup.transvection zero_ne_one (-c) * w⁻¹ := fun c =>
+    eq_mul_inv_of_mul_eq <| Subtype.ext <| by
+      rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul]
+      ext i j
+      fin_cases i <;> fin_cases j <;>
+        simp [w, Matrix.SpecialLinearGroup.transvection_coe, Matrix.mul_apply, Fin.sum_univ_two,
+          Matrix.single]
   intro g
-  by_cases hx : g.val 0 0 ≠ 0
-  · exact hbruhat g hx
-  · have hx0 : g.val 0 0 = 0 := not_not.mp hx
-    have hz : g.val 1 0 ≠ 0 := by
-      intro hz0
-      have hdet := g.property
-      rw [Matrix.det_fin_two, hx0, hz0, zero_mul, mul_zero, sub_zero] at hdet
-      exact zero_ne_one hdet
-    let g' := sl2U (1 : F) * g
-    have hg'_00 : g'.val 0 0 ≠ 0 := by
-      have hval : g'.val 0 0 = g.val 1 0 := by
-        change (sl2U (1 : F) * g).val 0 0 = g.val 1 0
-        rw [Matrix.SpecialLinearGroup.coe_mul, sl2U_val]
-        simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.of_apply, Matrix.cons_val_zero,
-          Matrix.cons_val_one, Matrix.cons_val_fin_one, one_mul, hx0, zero_add]
-      rw [hval]
-      exact hz
-    have hρg' : ρ g' = LinearMap.id := hbruhat g' hg'_00
-    have hg_eq : g = sl2U (-1 : F) * g' := by
-      simp only [g', ← mul_assoc, ← sl2U_add, neg_add_cancel, sl2U_zero, one_mul]
-    rw [hg_eq, map_mul, hU, hρg', ← hid, mul_one]
+  refine Matrix.SL2.transvection_induction (fun x => ρ x = LinearMap.id) (fun i j hij c => ?_)
+    (fun A B hA hB => by rw [map_mul, hA, hB]; rfl) g
+  fin_cases i <;> fin_cases j
+  · exact absurd rfl hij
+  · exact hU c
+  · rw [hL_conj c, map_mul, map_mul, hU (-c)]
+    change ρ w * 1 * ρ w⁻¹ = 1
+    rw [mul_one, ← map_mul, mul_inv_cancel, map_one]
+  · exact absurd rfl hij
 
 /-- Nonzero joint eigenvectors for pairwise distinct characters of a family of endomorphisms are
 linearly independent over `K`. -/
@@ -2676,6 +1226,7 @@ private theorem linearIndependent_of_joint_eigenvectors {K : Type} [Field K]
     · exact hci₀
     · exact hc_all_s i his
 
+open Matrix.SpecialLinearGroup (transvection diag2) in
 /-- Core Frobenius unipotent-Fourier orbit lower bound for `SL₂(F)`: every nontrivial finite-dim
 representation over an algebraically closed char-0 field has dimension at least the number of
 nonzero squares `#{a ^ 2 | a : Fˣ}`. -/
@@ -2687,13 +1238,13 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
     (hnt : ∃ g : Matrix.SpecialLinearGroup (Fin 2) F, ρ g ≠ LinearMap.id) :
     #(Finset.univ.image (fun a : Fˣ => a ^ 2)) ≤ Module.finrank K V := by
   classical
-  have hU_nt : ∃ b₀ : F, ρ (sl2U b₀) ≠ LinearMap.id := by
+  have hU_nt : ∃ b₀ : F, ρ (transvection zero_ne_one b₀) ≠ LinearMap.id := by
     by_contra hall
     push Not at hall
     obtain ⟨g, hg⟩ := hnt
-    exact hg (sl2_eq_trivial_of_sl2U_trivial ρ hall g)
+    exact hg (sl2_eq_trivial_of_transvection_trivial ρ hall g)
   let p := ringChar F
-  have hp_prime : p.Prime := ringChar_prime_of_fintype_field F
+  have hp_prime : p.Prime := CharP.prime_ringChar F
   have : Fact p.Prime := ⟨hp_prime⟩
   have : CharP F p := ringChar.charP F
   let _ : Algebra (ZMod p) F := (ZMod.castHom (dvd_refl p) F).toAlgebra
@@ -2792,44 +1343,43 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
   -- Fourier projectors P a : V →ₗ[K] V
   have hcardF_K : (Fintype.card F : K) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_pos.ne'
   let P : (Fin k → ZMod p) → (V →ₗ[K] V) := fun a =>
-    ((Fintype.card F : K)⁻¹) • ∑ b : F, χ a (-b) • ρ (sl2U b)
+    ((Fintype.card F : K)⁻¹) • ∑ b : F, χ a (-b) • ρ (transvection zero_ne_one b)
   have hP_sum : ∑ a : Fin k → ZMod p, P a = LinearMap.id := by
     ext v
     simp only [P, LinearMap.sum_apply, LinearMap.smul_apply, LinearMap.id_apply]
     rw [← Finset.smul_sum, Finset.sum_comm]
-    have hinner : ∀ b : F, ∑ a : Fin k → ZMod p, χ a (-b) • ρ (sl2U b) v =
-        (∑ a : Fin k → ZMod p, χ a (-b)) • ρ (sl2U b) v := fun b =>
+    have hinner : ∀ b : F, ∑ a : Fin k → ZMod p, χ a (-b) • ρ (transvection zero_ne_one b) v =
+        (∑ a : Fin k → ZMod p, χ a (-b)) • ρ (transvection zero_ne_one b) v := fun b =>
       Finset.sum_smul.symm
     simp only [hinner, hχ_orth]
     rw [Finset.sum_eq_single (0 : F)]
-    · simp only [neg_zero, ite_true, sl2U_zero, map_one, one_apply_eq_self, smul_smul,
-        inv_mul_cancel₀ hcardF_K, one_smul]
+    · simp only [neg_zero, ite_true, Matrix.SpecialLinearGroup.transvection_coeff_zero, map_one,
+        one_apply_eq_self, smul_smul, inv_mul_cancel₀ hcardF_K, one_smul]
     · intro b _ hb
       have hnb : -b ≠ 0 := neg_ne_zero.mpr hb
       simp only [hnb, ite_false, zero_smul]
     · intro h0; exact absurd (Finset.mem_univ 0) h0
   have hP_eig : ∀ (a : Fin k → ZMod p) (c : F) (v : V),
-      ρ (sl2U c) (P a v) = χ a c • P a v := by
+      ρ (transvection zero_ne_one c) (P a v) = χ a c • P a v := by
     intro a c v
     simp only [P, LinearMap.smul_apply, LinearMap.sum_apply, map_smul, map_sum]
     rw [smul_comm]
     congr 1
     calc
-      ∑ b : F, χ a (-b) • ρ (sl2U c) (ρ (sl2U b) v)
-        = ∑ b : F, χ a (-b) • ρ (sl2U (c + b)) v := by
+      ∑ b : F, χ a (-b) • ρ (transvection zero_ne_one c) (ρ (transvection zero_ne_one b) v)
+        = ∑ b : F, χ a (-b) • ρ (transvection zero_ne_one (c + b)) v := by
           refine Finset.sum_congr rfl fun b _ => ?_
-          rw [sl2U_add, map_mul, mul_apply_eq_comp]
-      _ = ∑ d : F, χ a (-(d - c)) • ρ (sl2U d) v :=
+          rw [Matrix.SpecialLinearGroup.transvection_add, map_mul, mul_apply_eq_comp]
+      _ = ∑ d : F, χ a (-(d - c)) • ρ (transvection zero_ne_one d) v :=
           Fintype.sum_equiv (Equiv.addLeft c) _ _ fun b => by
-            change χ a (-b) • ρ (sl2U (c + b)) v = χ a (-((c + b) - c)) • ρ (sl2U (c + b)) v
-            rw [add_sub_cancel_left]
-      _ = ∑ d : F, χ a c • (χ a (-d) • ρ (sl2U d) v) := by
+            simp only [Equiv.coe_addLeft, add_sub_cancel_left]
+      _ = ∑ d : F, χ a c • (χ a (-d) • ρ (transvection zero_ne_one d) v) := by
           refine Finset.sum_congr rfl fun d _ => ?_
           rw [smul_smul]
           congr 1
           have hsub : -(d - c) = c + -d := by abel
           rw [hsub, hχ_add]
-      _ = χ a c • ∑ d : F, χ a (-d) • ρ (sl2U d) v := Finset.smul_sum.symm
+      _ = χ a c • ∑ d : F, χ a (-d) • ρ (transvection zero_ne_one d) v := Finset.smul_sum.symm
   -- Find a₀ ≠ 0 and v₀ ≠ 0 with P a₀ v₀ ≠ 0
   have hex_a₀ : ∃ (a₀ : Fin k → ZMod p) (v : V), a₀ ≠ 0 ∧ P a₀ v ≠ 0 := by
     by_contra hall
@@ -2848,7 +1398,8 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
     exact h1
   obtain ⟨a₀, v_raw, ha₀_ne, hv₀_ne⟩ := hex_a₀
   let v₀ : V := P a₀ v_raw
-  have hv₀_eig : ∀ b : F, ρ (sl2U b) v₀ = χ a₀ b • v₀ := fun b => hP_eig a₀ b v_raw
+  have hv₀_eig : ∀ b : F, ρ (transvection zero_ne_one b) v₀ = χ a₀ b • v₀ :=
+    fun b => hP_eig a₀ b v_raw
   have hex_b₁ : ∃ b₁ : F, χ a₀ b₁ ≠ 1 := by
     have hex_i : ∃ i : Fin k, a₀ i ≠ 0 := by
       by_contra hall
@@ -2888,29 +1439,22 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
   let pick : S → Fˣ := fun t => Classical.choose (Finset.mem_image.mp t.property)
   have hpick_sq : ∀ t : S, (pick t) ^ 2 = t.val := fun t =>
     (Classical.choose_spec (Finset.mem_image.mp t.property)).right
-  let vec : S → V := fun t => ρ (sl2T (pick t)) v₀
+  let vec : S → V := fun t => ρ (diag2 (pick t : F) (pick t).ne_zero) v₀
   let ψ : S → F → K := fun t b => χ a₀ (((pick t)⁻¹ : F) ^ 2 * b)
   have hvec_ne : ∀ t : S, vec t ≠ 0 := by
     intro t h0
     apply hv₀_ne
-    have h1 := congrArg (ρ (sl2T (pick t))⁻¹) h0
+    have h1 := congrArg (ρ (diag2 (pick t : F) (pick t).ne_zero)⁻¹) h0
     rw [map_zero] at h1
-    have h2 : ρ (sl2T (pick t))⁻¹ (ρ (sl2T (pick t)) v₀) = v₀ := by
+    have h2 : ρ (diag2 (pick t : F) (pick t).ne_zero)⁻¹
+        (ρ (diag2 (pick t : F) (pick t).ne_zero) v₀) = v₀ := by
       rw [← mul_apply_eq_comp, ← map_mul, inv_mul_cancel, map_one, one_apply_eq_self]
     exact h2.symm.trans h1
-  have hvec_eig : ∀ (t : S) (b : F), ρ (sl2U b) (vec t) = ψ t b • vec t := by
+  have hvec_eig : ∀ (t : S) (b : F), ρ (transvection zero_ne_one b) (vec t) = ψ t b • vec t := by
     intro t b
     dsimp only [vec, ψ]
-    have hconj : sl2U b * sl2T (pick t) = sl2T (pick t) * sl2U (((pick t)⁻¹ : F) ^ 2 * b) := by
-      rw [← sl2T_conj_sl2U (pick t) b, ← mul_assoc, mul_inv_cancel_left]
-    calc
-      ρ (sl2U b) (ρ (sl2T (pick t)) v₀)
-        = ρ (sl2U b * sl2T (pick t)) v₀ := by rw [map_mul, mul_apply_eq_comp]
-      _ = ρ (sl2T (pick t) * sl2U (((pick t)⁻¹ : F) ^ 2 * b)) v₀ := by rw [hconj]
-      _ = ρ (sl2T (pick t)) (ρ (sl2U (((pick t)⁻¹ : F) ^ 2 * b)) v₀) := by
-          rw [map_mul, mul_apply_eq_comp]
-      _ = ρ (sl2T (pick t)) (χ a₀ (((pick t)⁻¹ : F) ^ 2 * b) • v₀) := by rw [hv₀_eig]
-      _ = χ a₀ (((pick t)⁻¹ : F) ^ 2 * b) • ρ (sl2T (pick t)) v₀ := map_smul _ _ _
+    rw [← mul_apply_eq_comp, ← map_mul, transvection_mul_diag2, map_mul, mul_apply_eq_comp,
+      hv₀_eig, map_smul]
   have hψ_inj : Function.Injective ψ := by
     intro t₁ t₂ hEq
     apply Subtype.ext
@@ -2941,8 +1485,8 @@ private theorem card_squares_le_finrank_of_sl2_rep (F : Type u)
         _ = b₁ := by rw [mul_inv_cancel₀ hc_ne, one_mul]
     rw [harg] at hmul1
     exact hb₁ hmul1
-  have hli := linearIndependent_of_joint_eigenvectors (fun b => ρ (sl2U b)) ψ vec hvec_ne hvec_eig
-    hψ_inj
+  have hli := linearIndependent_of_joint_eigenvectors (fun b => ρ (transvection zero_ne_one b))
+    ψ vec hvec_ne hvec_eig hψ_inj
   have hle := hli.fintype_card_le_finrank
   simpa only [Fintype.card_coe] using hle
 
@@ -2958,7 +1502,7 @@ theorem isQuasirandomGroup_sl2_odd (F : Type u) [Field F] [Fintype F] [Decidable
   have htwo_ne : (2 : F) ≠ 0 := by
     intro h2
     have hdvd : ringChar F ∣ 2 := (ringChar.spec F 2).mp (by simpa only [Nat.cast_ofNat] using h2)
-    have hp_prime : (ringChar F).Prime := ringChar_prime_of_fintype_field F
+    have hp_prime : (ringChar F).Prime := CharP.prime_ringChar F
     rcases (Nat.dvd_prime Nat.prime_two).mp hdvd with h1 | h2'
     · exact hp_prime.ne_one h1
     · exact hchar h2'
@@ -3056,145 +1600,57 @@ private theorem sum_indicator_sub_eq_zero {α : Type*} [Fintype α] [DecidableEq
 /-- Projective-line Steinberg ceiling: `SL₂(F)` is never `(|F| + 1)`-quasirandom. -/
 theorem not_isQuasirandomGroup_card_succ_sl2 (F : Type u) [Field F] [Fintype F] [DecidableEq F] :
     ¬ IsQuasirandomGroup (Fintype.card F + 1) (Matrix.SpecialLinearGroup (Fin 2) F) := by
+  classical
   intro hG
   rw [isQuasirandomGroup_iff_forall_nontrivial_rep] at hG
   let K := AlgebraicClosure ℚ
-  let rep : F ⊕ Unit → (Fin 2 → F) := fun p =>
-    match p with
-    | Sum.inl x => ![x, 1]
-    | Sum.inr () => ![1, 0]
-  let proj : (Fin 2 → F) → F ⊕ Unit := fun v =>
-    if v 1 = 0 then Sum.inr () else Sum.inl (v 0 * (v 1)⁻¹)
-  have hproj_smul : ∀ (c : F) (v : Fin 2 → F), c ≠ 0 → proj (c • v) = proj v := by
-    intro c v hc
-    dsimp only [proj]
-    simp only [Pi.smul_apply, smul_eq_mul, mul_eq_zero, hc, false_or]
-    by_cases hv1 : v 1 = 0
-    · simp only [hv1, ite_true]
-    · simp only [hv1, ite_false]
-      congr 1
-      field_simp [hc, hv1]
-  have hrep_proj : ∀ v : Fin 2 → F, v ≠ 0 → ∃ c : F, c ≠ 0 ∧ v = c • rep (proj v) := by
-    intro v hv
-    by_cases hv1 : v 1 = 0
-    · have hv0 : v 0 ≠ 0 := by
-        intro hv0
-        exact hv (vec2_ext hv0 hv1)
-      refine ⟨v 0, hv0, ?_⟩
-      dsimp only [proj]
-      simp only [hv1, ite_true, rep]
-      apply vec2_ext
-      · change v 0 = v 0 * 1; rw [mul_one]
-      · change v 1 = v 0 * 0; rw [mul_zero, hv1]
-    · refine ⟨v 1, hv1, ?_⟩
-      dsimp only [proj]
-      simp only [hv1, ite_false, rep]
-      apply vec2_ext
-      · change v 0 = v 1 * (v 0 * (v 1)⁻¹); field_simp [hv1]
-      · change v 1 = v 1 * 1; rw [mul_one]
-  have hrep_ne : ∀ p : F ⊕ Unit, rep p ≠ 0 := by
-    intro p h0
-    cases p with
-    | inl x =>
-      have h1 := congrFun h0 1
-      exact one_ne_zero h1
-    | inr u =>
-      have h1 := congrFun h0 0
-      exact one_ne_zero h1
-  have hmulVec_ne : ∀ (g : Matrix.SpecialLinearGroup (Fin 2) F) (v : Fin 2 → F),
-      v ≠ 0 → g.val.mulVec v ≠ 0 := by
-    intro g v hv h0
-    apply hv
-    have h1 := congrArg (g⁻¹.val.mulVec) h0
-    rw [Matrix.mulVec_mulVec, ← Matrix.SpecialLinearGroup.coe_mul, inv_mul_cancel,
-      Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, Matrix.mulVec_zero] at h1
-    exact h1
-  let act : Matrix.SpecialLinearGroup (Fin 2) F → F ⊕ Unit → F ⊕ Unit := fun g p =>
-    proj (g.val.mulVec (rep p))
-  have hact_one : ∀ p : F ⊕ Unit, act 1 p = p := by
-    intro p
-    cases p with
-    | inl x =>
-      simp only [act, Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, rep, proj,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one, one_ne_zero, ite_false,
-        Matrix.cons_val_zero, inv_one, mul_one]
-    | inr u =>
-      cases u
-      simp only [act, Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, rep, proj,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one, ite_true]
-  have hact_mul : ∀ (g₁ g₂ : Matrix.SpecialLinearGroup (Fin 2) F) (p : F ⊕ Unit),
-      act (g₁ * g₂) p = act g₁ (act g₂ p) := by
-    intro g₁ g₂ p
-    dsimp only [act]
-    rw [Matrix.SpecialLinearGroup.coe_mul, ← Matrix.mulVec_mulVec]
-    obtain ⟨c, hc, hvc⟩ := hrep_proj (g₂.val.mulVec (rep p)) (hmulVec_ne g₂ _ (hrep_ne p))
-    conv_lhs => rw [hvc, Matrix.mulVec_smul]
-    exact hproj_smul c _ hc
-  let V := groupAugSpace K (F ⊕ Unit)
-  have hinv : ∀ (g : Matrix.SpecialLinearGroup (Fin 2) F) (f : F ⊕ Unit → K),
-      f ∈ V → (fun p => f (act g⁻¹ p)) ∈ V := by
-    intro g f hf
-    change ∑ p : F ⊕ Unit, f (act g⁻¹ p) = 0
-    let eg : F ⊕ Unit ≃ F ⊕ Unit :=
-      ⟨act g⁻¹, act g,
-       fun p => by rw [← hact_mul, mul_inv_cancel, hact_one],
-       fun p => by rw [← hact_mul, inv_mul_cancel, hact_one]⟩
-    exact (Fintype.sum_equiv eg _ _ fun _ => rfl).trans hf
+  let P1 := Projectivization F (Fin 2 → F)
+  let _ : Fintype P1 := Fintype.ofFinite P1
+  let V := groupAugSpace K P1
+  have hinv : ∀ (g : Matrix.SpecialLinearGroup (Fin 2) F) (f : P1 → K),
+      f ∈ V → (fun p => f (g⁻¹ • p)) ∈ V := fun g f hf =>
+    (Fintype.sum_equiv (MulAction.toPerm g⁻¹) _ _ fun _ => rfl).trans hf
   let ρ : Matrix.SpecialLinearGroup (Fin 2) F →* (V →ₗ[K] V) :=
     { toFun := fun g =>
-        { toFun := fun f => ⟨fun p => f.val (act g⁻¹ p), hinv g f.val f.property⟩
+        { toFun := fun f => ⟨fun p => f.val (g⁻¹ • p), hinv g f.val f.property⟩
           map_add' := fun _ _ => rfl
           map_smul' := fun _ _ => rfl }
       map_one' := by
         ext f p
-        simp only [LinearMap.coe_mk, AddHom.coe_mk, inv_one, hact_one, one_apply_eq_self]
+        simp only [LinearMap.coe_mk, AddHom.coe_mk, inv_one, one_smul, one_apply_eq_self]
       map_mul' := fun g₁ g₂ => by
         ext f p
-        simp only [LinearMap.coe_mk, AddHom.coe_mk, mul_inv_rev, hact_mul, mul_apply_eq_comp] }
+        simp only [LinearMap.coe_mk, AddHom.coe_mk, mul_inv_rev, mul_smul, mul_apply_eq_comp] }
   have hnt : ∃ g : Matrix.SpecialLinearGroup (Fin 2) F, ρ g ≠ LinearMap.id := by
-    refine ⟨sl2U 1, fun hEq => ?_⟩
-    let p₀ : F ⊕ Unit := Sum.inl 0
-    let p₁ : F ⊕ Unit := Sum.inl (-1)
-    have hp_ne : p₀ ≠ p₁ := fun h => by
-      have h0 : (0 : F) = -1 := Sum.inl.inj h
-      exact one_ne_zero (neg_eq_zero.mp h0.symm)
-    let f : F ⊕ Unit → K := fun p => if p = p₀ then 1 else if p = p₁ then -1 else 0
-    have hf_mem : f ∈ V := sum_indicator_sub_eq_zero hp_ne
-    have hact_u1 : act (sl2U (1 : F))⁻¹ p₀ = p₁ := by
-      have hinv_u : (sl2U (1 : F))⁻¹ = sl2U (-1 : F) := by
-        apply inv_eq_of_mul_eq_one_right
-        rw [← sl2U_add, add_neg_cancel, sl2U_zero]
-      rw [hinv_u]
-      simp only [act, sl2U, rep, proj, Matrix.mulVec, dotProduct, Fin.sum_univ_two,
-        Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one, mul_zero, mul_one, zero_add, one_ne_zero, ite_false,
-        inv_one, p₀, p₁]
+    let g : Matrix.SpecialLinearGroup (Fin 2) F :=
+      Matrix.SpecialLinearGroup.transvection zero_ne_one 1
+    have hmoved : ∃ p₀ : P1, g⁻¹ • p₀ ≠ p₀ := by
+      by_contra hall
+      push Not at hall
+      have hker : g⁻¹ ∈ (MulAction.toPermHom (Matrix.SpecialLinearGroup (Fin 2) F) P1).ker :=
+        Equiv.ext hall
+      rw [Matrix.SpecialLinearGroup.transvection_inv, Projectivization.SL_mulAction_ker,
+        Matrix.SpecialLinearGroup.transvection_mem_center_iff] at hker
+      exact neg_ne_zero.mpr one_ne_zero hker
+    obtain ⟨p₀, hp₀⟩ := hmoved
+    refine ⟨g, fun hEq => ?_⟩
+    let p₁ : P1 := g⁻¹ • p₀
+    let f : P1 → K := fun p => if p = p₀ then 1 else if p = p₁ then -1 else 0
+    have hf_mem : f ∈ V := sum_indicator_sub_eq_zero hp₀.symm
     have hval := congrArg (fun T : V →ₗ[K] V => (T ⟨f, hf_mem⟩).val p₀) hEq
     simp only [ρ, MonoidHom.coe_mk, OneHom.coe_mk, LinearMap.coe_mk, AddHom.coe_mk,
-      LinearMap.id_coe, id_eq, hact_u1] at hval
-    have hfp1 : f p₁ = -1 := by simp only [f, hp_ne.symm, ite_false, ite_true]
+      LinearMap.id_coe, id_eq] at hval
+    have hfp1 : f p₁ = -1 := by simp only [f, p₁, hp₀, ite_false, ite_true]
     have hfp0 : f p₀ = 1 := by simp only [f, ite_true]
+    change f p₁ = f p₀ at hval
     rw [hfp1, hfp0] at hval
-    have h2 : (2 : K) = 0 := by linear_combination -hval
-    exact two_ne_zero h2
+    exact two_ne_zero (by linear_combination -hval : (2 : K) = 0)
   have hdimV : Module.finrank K V = Fintype.card F := by
-    let sumMap : (F ⊕ Unit → K) →ₗ[K] K :=
-      { toFun := fun f => ∑ p : F ⊕ Unit, f p
-        map_add' := fun _ _ => Finset.sum_add_distrib
-        map_smul' := fun c f => by
-          simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, RingHom.id_apply] }
-    have hV_eq : V = LinearMap.ker sumMap := by
-      ext f
-      rfl
-    have hsurj : LinearMap.range sumMap = ⊤ := by
-      rw [eq_top_iff]
-      intro r _
-      refine ⟨fun p => if p = Sum.inr () then r else 0, ?_⟩
-      change ∑ p : F ⊕ Unit, (if p = Sum.inr () then r else 0) = r
-      simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-    have hrn := LinearMap.finrank_range_add_finrank_ker sumMap
-    rw [hsurj, finrank_top, Module.finrank_self, ← hV_eq, Module.finrank_pi,
-      Fintype.card_sum, Fintype.card_unit] at hrn
+    have hcardP1 : Fintype.card P1 = Fintype.card F + 1 := by
+      rw [← Nat.card_eq_fintype_card,
+        Projectivization.card_of_finrank_two F (Fin 2 → F) (Module.finrank_fin_fun F),
+        Nat.card_eq_fintype_card]
+    rw [finrank_groupAugSpace, hcardP1]
     omega
   have hle := hG K V ρ hnt
   omega
@@ -3333,41 +1789,10 @@ private theorem injective_of_nontrivial_rep_alternatingGroup {n : ℕ} (hn : 5 �
     Function.Injective ρ := by
   have hsimple : IsSimpleGroup (alternatingGroup (Fin n)) :=
     alternatingGroup.isSimpleGroup (by rw [Nat.card_eq_fintype_card, Fintype.card_fin]; exact hn)
-  let N : Subgroup (alternatingGroup (Fin n)) :=
-    { carrier := {g | ρ g = LinearMap.id}
-      mul_mem' := fun {a b} ha hb => by
-        rw [Set.mem_ofPred_eq] at ha hb ⊢
-        rw [map_mul, ha, hb]
-        rfl
-      one_mem' := by
-        rw [Set.mem_ofPred_eq, map_one]
-        rfl
-      inv_mem' := fun {a} ha => by
-        rw [Set.mem_ofPred_eq] at ha ⊢
-        have hmul : ρ a⁻¹ * ρ a = 1 := by rw [← map_mul, inv_mul_cancel, map_one]
-        have hid : (1 : V →ₗ[K] V) = LinearMap.id := rfl
-        rw [ha, ← hid, mul_one] at hmul
-        exact hmul }
-  have hN_norm : N.Normal :=
-    { conj_mem := fun g hg h => by
-        change ρ g = LinearMap.id at hg
-        change ρ (h * g * h⁻¹) = LinearMap.id
-        have hid : (1 : V →ₗ[K] V) = LinearMap.id := rfl
-        rw [map_mul, map_mul, hg, ← hid, mul_one, ← map_mul, mul_inv_cancel, map_one, hid] }
-  have hN_ne_top : N ≠ ⊤ := by
-    intro htop
-    obtain ⟨g, hg⟩ := hnt
-    have : g ∈ N := htop ▸ Subgroup.mem_top g
-    exact hg this
-  have hN_bot : N = ⊥ :=
-    (hsimple.eq_bot_or_eq_top_of_normal N).resolve_right hN_ne_top
-  intro g₁ g₂ hEq
-  have hmem : g₁ * g₂⁻¹ ∈ N := by
-    change ρ (g₁ * g₂⁻¹) = LinearMap.id
-    rw [map_mul, hEq, ← map_mul, mul_inv_cancel, map_one]
-    rfl
-  rw [hN_bot, Subgroup.mem_bot] at hmem
-  exact eq_of_mul_inv_eq_one hmem
+  rw [← MonoidHom.ker_eq_bot_iff]
+  refine (hsimple.eq_bot_or_eq_top_of_normal ρ.ker).resolve_right fun htop => ?_
+  obtain ⟨g, hg⟩ := hnt
+  exact hg (MonoidHom.mem_ker.mp (htop ▸ Subgroup.mem_top g))
 
 /-- Any cube root of unity in a field containing a primitive cube root `ω` is `1`, `ω`, or `ω²`. -/
 private theorem eq_one_or_omega_of_cube_eq_one {K : Type*} [Field K] {ω μ : K}
@@ -5179,539 +3604,26 @@ theorem isQuasirandomGroup_alternatingGroup {n : ℕ} (hn : 5 ≤ n) :
             le_trans (hVm_dim (n - 4) (by omega) (le_refl _)) (Submodule.finrank_mono hVm_le_ker)
           omega
 
-/-- Explicit `5`-cycle `(a b c d e)` in `alternatingGroup (Fin 5)`. -/
-private def fiveCycleA5 (a b c d e : Fin 5) (hab : a ≠ b) (hbc : b ≠ c) (hcd : c ≠ d)
-    (hde : d ≠ e) : alternatingGroup (Fin 5) :=
-  ⟨(Equiv.swap a b * Equiv.swap b c) * (Equiv.swap c d * Equiv.swap d e),
-    Subgroup.mul_mem _
-      (Equiv.Perm.mul_mem_alternatingGroup_of_isSwap ⟨a, b, hab, rfl⟩ ⟨b, c, hbc, rfl⟩)
-      (Equiv.Perm.mul_mem_alternatingGroup_of_isSwap ⟨c, d, hcd, rfl⟩ ⟨d, e, hde, rfl⟩)⟩
-
-/-- Six inverse-pair representatives for conjugacy class `5A` of `A₅`. -/
-private def class5ARep : Fin 6 → alternatingGroup (Fin 5)
-  | 0 => fiveCycleA5 0 1 2 3 4 (by decide) (by decide) (by decide) (by decide)
-  | 1 => fiveCycleA5 0 1 3 4 2 (by decide) (by decide) (by decide) (by decide)
-  | 2 => fiveCycleA5 0 1 4 2 3 (by decide) (by decide) (by decide) (by decide)
-  | 3 => fiveCycleA5 0 2 1 4 3 (by decide) (by decide) (by decide) (by decide)
-  | 4 => fiveCycleA5 0 2 3 1 4 (by decide) (by decide) (by decide) (by decide)
-  | 5 => fiveCycleA5 0 3 1 2 4 (by decide) (by decide) (by decide) (by decide)
-
-/-- The `6 × 6` icosahedral conference matrix `J` on the `6` inverse pairs of class `5A`. -/
-private def icosahedralJ : Matrix (Fin 6) (Fin 6) ℤ :=
-  Matrix.of fun i j =>
-    if i = j then 0
-    else if (class5ARep i * class5ARep j) ^ 3 = 1 then 1 else -1
-
 /-- **Icosahedral Exactness at `n = 5`:** `A₅` is `3`-quasirandom but NOT `4`-quasirandom, proving
 that the uniform `n ≥ 5` bound `n - 2` cannot be raised to `n - 1` at `n = 5`. -/
 theorem not_isQuasirandomGroup_four_alternatingGroup_five :
     ¬ IsQuasirandomGroup 4 (alternatingGroup (Fin 5)) := by
   intro hG
   rw [isQuasirandomGroup_iff_forall_nontrivial_rep] at hG
-  let K := AlgebraicClosure ℚ
-  -- 1. Prove the 12 elements {class5ARep i, (class5ARep i)⁻¹} are ALL conjugates of class5ARep 0
-  let C12 : Finset (alternatingGroup (Fin 5)) :=
-    Finset.univ.image class5ARep ∪ Finset.univ.image (fun i => (class5ARep i)⁻¹)
-  have hrep_disj : ∀ i j : Fin 6, class5ARep i ≠ (class5ARep j)⁻¹ := by
-    intro i j hEq
-    have hv := congrArg Subtype.val hEq
-    fin_cases i <;> fin_cases j <;> exact absurd hv (by decide)
-  have hrep_inj : Function.Injective class5ARep := by
-    intro i j hEq
-    have hv := congrArg Subtype.val hEq
-    fin_cases i <;> fin_cases j <;> first | rfl | exact absurd hv (by decide)
-  have hC12_card : #C12 = 12 := by
-    rw [Finset.card_union_of_disjoint, Finset.card_image_of_injective _ hrep_inj,
-      Finset.card_image_of_injective _ (fun i j h => hrep_inj (inv_injective h)), Finset.card_fin]
-    rw [Finset.disjoint_left]
-    intro x hx1 hx2
-    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hx1
-    obtain ⟨j, _, hEq⟩ := Finset.mem_image.mp hx2
-    exact hrep_disj i j hEq.symm
-  have hC12_conj : ∀ x ∈ C12, ∃ h : alternatingGroup (Fin 5), h * class5ARep 0 * h⁻¹ = x := by
-    have hpos : ∀ i : Fin 6,
-        ∃ h : alternatingGroup (Fin 5), h * class5ARep 0 * h⁻¹ = class5ARep i := by
-      intro i
-      fin_cases i
-      · exact ⟨1, by rw [one_mul, inv_one, mul_one]; rfl⟩
-      · exact ⟨threeCycleAlt (2 : Fin 5) 3 4 (by decide) (by decide), Subtype.ext (by decide)⟩
-      · exact ⟨threeCycleAlt (2 : Fin 5) 4 3 (by decide) (by decide), Subtype.ext (by decide)⟩
-      · exact ⟨⟨Equiv.swap 1 2 * Equiv.swap 3 4, Equiv.Perm.mul_mem_alternatingGroup_of_isSwap
-          ⟨1, 2, by decide, rfl⟩ ⟨3, 4, by decide, rfl⟩⟩,
-          Subtype.ext (by decide)⟩
-      · exact ⟨threeCycleAlt (1 : Fin 5) 2 3 (by decide) (by decide), Subtype.ext (by decide)⟩
-      · exact ⟨threeCycleAlt (1 : Fin 5) 3 2 (by decide) (by decide), Subtype.ext (by decide)⟩
-    have hinv0 : ∃ h : alternatingGroup (Fin 5), h * class5ARep 0 * h⁻¹ = (class5ARep 0)⁻¹ :=
-      ⟨⟨Equiv.swap 1 4 * Equiv.swap 2 3, Equiv.Perm.mul_mem_alternatingGroup_of_isSwap
-        ⟨1, 4, by decide, rfl⟩ ⟨2, 3, by decide, rfl⟩⟩,
-       Subtype.ext (by decide)⟩
-    obtain ⟨h0, hh0⟩ := hinv0
-    intro x hx
-    rcases Finset.mem_union.mp hx with hx1 | hx2
-    · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hx1
-      exact hpos i
-    · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hx2
-      obtain ⟨hi, hhi⟩ := hpos i
-      refine ⟨hi * h0, ?_⟩
-      calc
-        hi * h0 * class5ARep 0 * (hi * h0)⁻¹ = hi * (h0 * class5ARep 0 * h0⁻¹) * hi⁻¹ := by group
-        _ = hi * (class5ARep 0)⁻¹ * hi⁻¹ := by rw [hh0]
-        _ = (hi * class5ARep 0 * hi⁻¹)⁻¹ := by group
-        _ = (class5ARep i)⁻¹ := by rw [hhi]
-  -- Counting the orbit of class5ARep 0 in A₅ shows #orbit ≤ 12, so orbit = C12!
-  have hconj_mem_C12 : ∀ (h : alternatingGroup (Fin 5)) (i : Fin 6),
-      h * class5ARep i * h⁻¹ ∈ C12 := by
-    let orb : Finset (alternatingGroup (Fin 5)) :=
-      Finset.univ.image (fun h : alternatingGroup (Fin 5) => h * class5ARep 0 * h⁻¹)
-    have hC12_sub : C12 ⊆ orb := by
-      intro x hx
-      obtain ⟨h, rfl⟩ := hC12_conj x hx
-      exact Finset.mem_image_of_mem _ (Finset.mem_univ h)
-    have hcard_A5 : Fintype.card (alternatingGroup (Fin 5)) = 60 := by
-      rw [card_alternatingGroup, Fintype.card_fin]
-      decide
-    have hstab_ge5 : ∀ x ∈ orb,
-        5 ≤ #{h : alternatingGroup (Fin 5) | h * class5ARep 0 * h⁻¹ = x} := by
-      intro x hx
-      obtain ⟨h₀, _, rfl⟩ := Finset.mem_image.mp hx
-      let f : Fin 5 → alternatingGroup (Fin 5) := fun k => h₀ * (class5ARep 0) ^ k.val
-      have hf_inj : Function.Injective f := by
-        intro k₁ k₂ hEq
-        have hpow : (class5ARep 0) ^ k₁.val = (class5ARep 0) ^ k₂.val := mul_left_cancel hEq
-        have hv := congrArg Subtype.val hpow
-        fin_cases k₁ <;> fin_cases k₂ <;> first | rfl | exact absurd hv (by decide)
-      have hsub : Finset.univ.image f ⊆
-          Finset.univ.filter (fun h : alternatingGroup (Fin 5) =>
-            h * class5ARep 0 * h⁻¹ = h₀ * class5ARep 0 * h₀⁻¹) := by
-        intro y hy
-        obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp hy
-        rw [Finset.mem_filter]
-        refine ⟨Finset.mem_univ _, ?_⟩
-        have hcomm :
-            (class5ARep 0) ^ k.val * class5ARep 0 = class5ARep 0 * (class5ARep 0) ^ k.val :=
-          (Commute.pow_left (Commute.refl _) k.val).eq
-        dsimp only [f]
-        calc
-          h₀ * class5ARep 0 ^ k.val * class5ARep 0 * (h₀ * class5ARep 0 ^ k.val)⁻¹
-            = h₀ * (class5ARep 0 ^ k.val * class5ARep 0) * ((class5ARep 0 ^ k.val)⁻¹ * h₀⁻¹) := by
-              group
-          _ = h₀ * (class5ARep 0 * class5ARep 0 ^ k.val) * ((class5ARep 0 ^ k.val)⁻¹ * h₀⁻¹) := by
-              rw [hcomm]
-          _ = h₀ * class5ARep 0 * h₀⁻¹ := by group
-      calc
-        5 = #(Finset.univ.image f) := by
-          rw [Finset.card_image_of_injective _ hf_inj, Finset.card_fin]
-        _ ≤ _ := Finset.card_le_card hsub
-    have horb_le12 : #orb ≤ 12 := by
-      have hfw := Finset.card_eq_sum_card_fiberwise
-        (f := fun h : alternatingGroup (Fin 5) => h * class5ARep 0 * h⁻¹)
-        (s := Finset.univ) (t := orb) (fun h _ => Finset.mem_image_of_mem _ (Finset.mem_univ h))
-      rw [Finset.card_univ, hcard_A5] at hfw
-      have hsum_ge : 5 * #orb ≤ ∑ x ∈ orb,
-          #{h : alternatingGroup (Fin 5) | h * class5ARep 0 * h⁻¹ = x} := by
-        calc
-          5 * #orb = ∑ _x ∈ orb, 5 := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-          _ ≤ _ := Finset.sum_le_sum hstab_ge5
-      omega
-    have horb_eq : orb = C12 :=
-      (Finset.eq_of_subset_of_card_le hC12_sub (by rw [hC12_card]; exact horb_le12)).symm
-    intro h i
-    obtain ⟨hi, hhi⟩ := hC12_conj (class5ARep i)
-      (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
-    rw [← horb_eq]
-    have heq : h * class5ARep i * h⁻¹ = (h * hi) * class5ARep 0 * (h * hi)⁻¹ := by
-      rw [← hhi]; group
-    rw [heq]
-    exact Finset.mem_image_of_mem _ (Finset.mem_univ (h * hi))
-  -- 2. Signed permutation representation P : A₅ →* Matrix (Fin 6) (Fin 6) ℤ
-  have hex_sig : ∀ (h : alternatingGroup (Fin 5)) (i : Fin 6),
-      ∃ j : Fin 6, h * class5ARep i * h⁻¹ = class5ARep j ∨
-        h * class5ARep i * h⁻¹ = (class5ARep j)⁻¹ := by
-    intro h i
-    have hmem := hconj_mem_C12 h i
-    rcases Finset.mem_union.mp hmem with hm1 | hm2
-    · obtain ⟨j, _, hj⟩ := Finset.mem_image.mp hm1
-      exact ⟨j, Or.inl hj.symm⟩
-    · obtain ⟨j, _, hj⟩ := Finset.mem_image.mp hm2
-      exact ⟨j, Or.inr hj.symm⟩
-  let σ : alternatingGroup (Fin 5) → Fin 6 → Fin 6 := fun h i => Classical.choose (hex_sig h i)
-  let ε : alternatingGroup (Fin 5) → Fin 6 → ℤ := fun h i =>
-    if h * class5ARep i * h⁻¹ = class5ARep (σ h i) then 1 else -1
-  have hσε_spec : ∀ (h : alternatingGroup (Fin 5)) (i : Fin 6),
-      (ε h i = 1 ∧ h * class5ARep i * h⁻¹ = class5ARep (σ h i)) ∨
-      (ε h i = -1 ∧ h * class5ARep i * h⁻¹ = (class5ARep (σ h i))⁻¹) := by
-    intro h i
-    have hspec := Classical.choose_spec (hex_sig h i)
-    by_cases hpos : h * class5ARep i * h⁻¹ = class5ARep (σ h i)
-    · left; exact ⟨by simp only [ε, hpos, ite_true], hpos⟩
-    · right
-      exact ⟨by simp only [ε, hpos, ite_false], hspec.resolve_left hpos⟩
-  have hσε_uniq : ∀ (h : alternatingGroup (Fin 5)) (i j : Fin 6) (s : ℤ),
-      (s = 1 ∧ h * class5ARep i * h⁻¹ = class5ARep j) ∨
-      (s = -1 ∧ h * class5ARep i * h⁻¹ = (class5ARep j)⁻¹) →
-      σ h i = j ∧ ε h i = s := by
-    intro h i j s hcase
-    rcases hσε_spec h i with ⟨he, hc⟩ | ⟨he, hc⟩ <;> rcases hcase with ⟨hs, hc'⟩ | ⟨hs, hc'⟩
-    · exact ⟨hrep_inj (hc.symm.trans hc'), he.trans hs.symm⟩
-    · exact absurd (hc.symm.trans hc') (hrep_disj _ _)
-    · exact absurd (hc'.symm.trans hc) (hrep_disj _ _)
-    · exact ⟨hrep_inj (inv_injective (hc.symm.trans hc')), he.trans hs.symm⟩
-  have hσ_one : ∀ i : Fin 6, σ 1 i = i ∧ ε 1 i = 1 := fun i =>
-    hσε_uniq 1 i i 1 (Or.inl ⟨rfl, by rw [one_mul, inv_one, mul_one]⟩)
-  have hσ_mul : ∀ (h₁ h₂ : alternatingGroup (Fin 5)) (i : Fin 6),
-      σ (h₁ * h₂) i = σ h₁ (σ h₂ i) ∧ ε (h₁ * h₂) i = ε h₁ (σ h₂ i) * ε h₂ i := by
-    intro h₁ h₂ i
-    have hconj_comp : (h₁ * h₂) * class5ARep i * (h₁ * h₂)⁻¹ =
-        h₁ * (h₂ * class5ARep i * h₂⁻¹) * h₁⁻¹ := by group
-    rcases hσε_spec h₂ i with ⟨he2, hc2⟩ | ⟨he2, hc2⟩ <;>
-      rcases hσε_spec h₁ (σ h₂ i) with ⟨he1, hc1⟩ | ⟨he1, hc1⟩
-    · apply hσε_uniq (h₁ * h₂) i (σ h₁ (σ h₂ i)) (ε h₁ (σ h₂ i) * ε h₂ i)
-      left; refine ⟨by rw [he1, he2]; ring, by rw [hconj_comp, hc2, hc1]⟩
-    · apply hσε_uniq (h₁ * h₂) i (σ h₁ (σ h₂ i)) (ε h₁ (σ h₂ i) * ε h₂ i)
-      right; refine ⟨by rw [he1, he2]; ring, by rw [hconj_comp, hc2, hc1]⟩
-    · apply hσε_uniq (h₁ * h₂) i (σ h₁ (σ h₂ i)) (ε h₁ (σ h₂ i) * ε h₂ i)
-      right
-      refine ⟨by rw [he1, he2]; ring, ?_⟩
-      rw [hconj_comp, hc2]
-      calc
-        h₁ * (class5ARep (σ h₂ i))⁻¹ * h₁⁻¹ = (h₁ * class5ARep (σ h₂ i) * h₁⁻¹)⁻¹ := by group
-        _ = (class5ARep (σ h₁ (σ h₂ i)))⁻¹ := by rw [hc1]
-    · apply hσε_uniq (h₁ * h₂) i (σ h₁ (σ h₂ i)) (ε h₁ (σ h₂ i) * ε h₂ i)
-      left
-      refine ⟨by rw [he1, he2]; ring, ?_⟩
-      rw [hconj_comp, hc2]
-      calc
-        h₁ * (class5ARep (σ h₂ i))⁻¹ * h₁⁻¹ = (h₁ * class5ARep (σ h₂ i) * h₁⁻¹)⁻¹ := by group
-        _ = ((class5ARep (σ h₁ (σ h₂ i)))⁻¹)⁻¹ := by rw [hc1]
-        _ = class5ARep (σ h₁ (σ h₂ i)) := inv_inv _
-  have hσ_bij : ∀ h : alternatingGroup (Fin 5), Function.Bijective (σ h) := by
-    intro h
-    refine Function.bijective_iff_has_inverse.mpr ⟨σ h⁻¹, fun i => ?_, fun i => ?_⟩
-    · have := (hσ_mul h⁻¹ h i).left
-      rw [inv_mul_cancel, (hσ_one i).left] at this
-      exact this.symm
-    · have := (hσ_mul h h⁻¹ i).left
-      rw [mul_inv_cancel, (hσ_one i).left] at this
-      exact this.symm
-  let Pmat : alternatingGroup (Fin 5) →* Matrix (Fin 6) (Fin 6) ℤ :=
-    { toFun := fun h => Matrix.of fun i j => if i = σ h j then ε h j else 0
-      map_one' := by
-        ext i j
-        simp only [Matrix.of_apply, (hσ_one j).left, (hσ_one j).right]
-        by_cases hij : i = j
-        · subst hij; simp only [ite_true, Matrix.one_apply_eq]
-        · simp only [hij, ite_false, Matrix.one_apply_ne hij]
-      map_mul' := fun h₁ h₂ => by
-        ext i j
-        simp only [Matrix.of_apply, Matrix.mul_apply]
-        rw [Finset.sum_eq_single (σ h₂ j)]
-        · simp only [ite_true, (hσ_mul h₁ h₂ j).left, (hσ_mul h₁ h₂ j).right, ite_mul, zero_mul]
-        · intro k _ hkne
-          simp only [hkne, ite_false, mul_zero]
-        · intro hm; exact absurd (Finset.mem_univ _) hm }
-  -- 3. Conference matrix J satisfies J^2 = 5 • 1, trace J = 0, and Pmat h * J = J * Pmat h!
-  have hJ_sq : icosahedralJ * icosahedralJ = (5 : ℤ) • 1 := by
-    ext i j
-    fin_cases i <;> fin_cases j <;> decide
-  have hJ_trace : icosahedralJ.trace = 0 := by decide
-  have hJ_sign : ∀ i j : Fin 6, i ≠ j →
-      ((class5ARep i * class5ARep j) ^ 3 = 1 ↔ ((class5ARep i)⁻¹ * class5ARep j) ^ 3 ≠ 1) ∧
-      ((class5ARep i * class5ARep j) ^ 3 = 1 ↔ (class5ARep i * (class5ARep j)⁻¹) ^ 3 ≠ 1) ∧
-      ((class5ARep i * class5ARep j) ^ 3 = 1 ↔ ((class5ARep i)⁻¹ * (class5ARep j)⁻¹) ^ 3 = 1) := by
-    intro i j hij
-    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
-  have hJ_inv : ∀ (h : alternatingGroup (Fin 5)) (i j : Fin 6),
-      icosahedralJ (σ h i) (σ h j) = ε h i * ε h j * icosahedralJ i j := by
-    intro h i j
-    by_cases hij : i = j
-    · subst hij
-      simp only [icosahedralJ, Matrix.of_apply, ite_true, mul_zero]
-    · have hσ_ne : σ h i ≠ σ h j := (hσ_bij h).injective.ne hij
-      have hconj_ord : ∀ a b : alternatingGroup (Fin 5),
-          ((h * a * h⁻¹) * (h * b * h⁻¹)) ^ 3 = 1 ↔ (a * b) ^ 3 = 1 := by
-        intro a b
-        have h1 : ((h * a * h⁻¹) * (h * b * h⁻¹)) ^ 3 = h * (a * b) ^ 3 * h⁻¹ := by
-          have hm : (h * a * h⁻¹) * (h * b * h⁻¹) = h * (a * b) * h⁻¹ := by group
-          rw [hm, conj_pow]
-        rw [h1]
-        constructor
-        · intro h3
-          have := congrArg (fun x => h⁻¹ * x * h) h3
-          simpa only [mul_assoc, inv_mul_cancel_left, mul_inv_cancel_right, mul_one,
-            inv_mul_cancel] using this
-        · intro h3; rw [h3, mul_one, mul_inv_cancel]
-      have hord := hconj_ord (class5ARep i) (class5ARep j)
-      obtain ⟨hs1, hs2, hs3⟩ := hJ_sign (σ h i) (σ h j) hσ_ne
-      simp only [icosahedralJ, Matrix.of_apply, hij, hσ_ne, ite_false]
-      have hite_same : ∀ {P Q : Prop} [Decidable P] [Decidable Q], (Q ↔ P) →
-          (if Q then (1 : ℤ) else -1) = (if P then (1 : ℤ) else -1) := by
-        intro P Q _ _ hiff
-        by_cases hp : P
-        · simp only [hp, hiff.mpr hp, ite_true]
-        · simp only [hp, mt hiff.mp hp, ite_false]
-      have hite_opp : ∀ {P Q : Prop} [Decidable P] [Decidable Q], (Q ↔ ¬P) →
-          (if Q then (1 : ℤ) else -1) = -(if P then (1 : ℤ) else -1) := by
-        intro P Q _ _ hiff
-        by_cases hp : P
-        · have hnq : ¬Q := fun hq => hiff.mp hq hp
-          simp only [hp, hnq, ite_true, ite_false]
-        · simp only [hp, hiff.mpr hp, ite_true, ite_false]; ring
-      rcases hσε_spec h i with ⟨hei, hci⟩ | ⟨hei, hci⟩ <;>
-        rcases hσε_spec h j with ⟨hej, hcj⟩ | ⟨hej, hcj⟩
-      · rw [hei, hej, one_mul, one_mul]; rw [hci, hcj] at hord
-        exact hite_same hord
-      · rw [hei, hej, one_mul, neg_one_mul]; rw [hci, hcj] at hord
-        exact hite_opp (hs2.trans (not_congr hord))
-      · rw [hei, hej, neg_one_mul, neg_one_mul]; rw [hci, hcj] at hord
-        exact hite_opp (hs1.trans (not_congr hord))
-      · rw [hei, hej]; rw [hci, hcj] at hord
-        simpa only [neg_one_mul, neg_neg, one_mul] using hite_same (hs3.trans hord)
-  have hP_comm_J : ∀ h : alternatingGroup (Fin 5),
-      Pmat h * icosahedralJ = icosahedralJ * Pmat h := by
-    intro h
-    ext i j
-    simp only [Matrix.mul_apply, Pmat, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.of_apply]
-    obtain ⟨i₀, hi₀⟩ := (hσ_bij h).surjective i
-    rw [Finset.sum_eq_single i₀, Finset.sum_eq_single (σ h j)]
-    · rw [← hi₀]; simp only [↓reduceIte, hJ_inv h i₀ j]
-      have hsq : ε h j * ε h j = 1 := by
-        rcases hσε_spec h j with ⟨he, _⟩ | ⟨he, _⟩ <;> rw [he] <;> ring
-      linear_combination -(ε h i₀ * icosahedralJ i₀ j) * hsq
-    · intro k _ hk; simp only [hk, ite_false, mul_zero]
-    · intro hm; exact absurd (Finset.mem_univ _) hm
-    · intro k _ hk
-      have hne : i ≠ σ h k := fun he => hk ((hσ_bij h).injective (he.symm.trans hi₀.symm))
-      simp only [hne, ite_false, zero_mul]
-    · intro hm; exact absurd (Finset.mem_univ _) hm
-  -- 4. Project over K = AlgebraicClosure ℚ onto the 3-dimensional +√5 eigenspace of J
-  let ιZ : ℤ →+* K := Int.castRingHom K
-  let poly5 : Polynomial K := Polynomial.X ^ 2 - Polynomial.C 5
-  have hpoly5_deg : poly5.degree ≠ 0 := by
-    have hnat : poly5.natDegree = 2 := by
-      have hlt :
-          (Polynomial.C (5 : K)).natDegree < (Polynomial.X ^ 2 : Polynomial K).natDegree := by
-        rw [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]; omega
-      rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt hlt, Polynomial.natDegree_X_pow]
-    intro h0
-    have := Polynomial.natDegree_eq_zero_iff_degree_le_zero.mpr (le_of_eq h0)
-    omega
-  obtain ⟨s, hs_root⟩ := IsAlgClosed.exists_root poly5 hpoly5_deg
-  have hs2 : s ^ 2 = 5 := by
-    rw [Polynomial.IsRoot.def, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X,
-      Polynomial.eval_C, sub_eq_zero] at hs_root
-    exact hs_root
-  have hs_ne0 : s ≠ 0 := by
-    intro h0; rw [h0, zero_pow (by omega)] at hs2
-    exact (by norm_num : (0 : K) ≠ 5) hs2
-  let JK : Matrix (Fin 6) (Fin 6) K := icosahedralJ.map ιZ
-  let Pproj : Matrix (Fin 6) (Fin 6) K := (2 : K)⁻¹ • (1 + s⁻¹ • JK)
-  have hJK_sq : JK * JK = (5 : K) • 1 := by
-    have h1 := congrArg (Matrix.map · ιZ) hJ_sq
-    ext i j
-    have hij := congrFun (congrFun h1 i) j
-    simp only [JK, Matrix.map_apply, Matrix.mul_apply, map_sum, map_mul, Matrix.smul_apply,
-      smul_eq_mul, Matrix.one_apply] at hij ⊢
-    by_cases h : i = j
-    · subst h; simp only [↓reduceIte, map_one, ιZ, map_ofNat] at hij ⊢; exact hij
-    · simp only [h, ↓reduceIte, map_zero, mul_zero] at hij ⊢; exact hij
-  have hPproj_idem : Pproj * Pproj = Pproj := by
-    dsimp only [Pproj]
-    simp only [Matrix.smul_mul, Matrix.mul_smul, smul_smul, Matrix.add_mul, Matrix.mul_add,
-      Matrix.one_mul, Matrix.mul_one, hJK_sq]
-    ext i j
-    simp only [Matrix.smul_apply, Matrix.add_apply, smul_eq_mul]
-    field_simp [hs_ne0, two_ne_zero (α := K)]
-    linear_combination -(1 : Matrix (Fin 6) (Fin 6) K) i j * hs2
-  have hPproj_trace : Pproj.trace = 3 := by
-    have hJK_tr : JK.trace = 0 := by
-      simp only [JK, Matrix.trace, Matrix.diag, Matrix.map_apply, ← map_sum]
-      change ιZ icosahedralJ.trace = 0
-      rw [hJ_trace, map_zero]
-    simp only [Pproj, Matrix.trace_smul, Matrix.trace_add, Matrix.trace_one, Fintype.card_fin,
-      hJK_tr, smul_eq_mul]
-    field_simp [two_ne_zero (α := K)]
-    ring
-  let W : Submodule K (Fin 6 → K) := LinearMap.range Pproj.mulVecLin
-  have hW_dim3 : Module.finrank K W = 3 := by
-    let KPproj := LinearMap.ker Pproj.mulVecLin
-    have hcompl : IsCompl W KPproj := by
-      rw [isCompl_iff, disjoint_iff, codisjoint_iff]
-      constructor
-      · rw [Submodule.eq_bot_iff]
-        rintro _ ⟨⟨v, rfl⟩, hv⟩
-        have hv' : Pproj.mulVec (Pproj.mulVec v) = 0 := LinearMap.mem_ker.mp hv
-        rw [Matrix.mulVec_mulVec, hPproj_idem] at hv'
-        exact hv'
-      · rw [eq_top_iff]
-        intro v _
-        have hsplit : Pproj.mulVec v + (v - Pproj.mulVec v) = v := add_sub_cancel _ _
-        rw [← hsplit]
-        refine Submodule.add_mem_sup ⟨v, rfl⟩ ?_
-        rw [LinearMap.mem_ker]
-        change Pproj.mulVec (v - Pproj.mulVec v) = 0
-        rw [Matrix.mulVec_sub, Matrix.mulVec_mulVec, hPproj_idem, sub_self]
-    let bw := Module.finBasis K W
-    let bk := Module.finBasis K KPproj
-    let e6 := Submodule.prodEquivOfIsCompl W KPproj hcompl
-    let b := (bw.prod bk).map e6
-    have htr_eq : LinearMap.trace K (Fin 6 → K) Pproj.mulVecLin = (Module.finrank K W : K) := by
-      rw [LinearMap.trace_eq_matrix_trace K b, Matrix.trace]
-      have hdiag : ∀ i : Fin (Module.finrank K W) ⊕ Fin (Module.finrank K KPproj),
-          LinearMap.toMatrix b b Pproj.mulVecLin i i =
-            Sum.elim (fun _ => (1 : K)) (fun _ => 0) i := by
-        intro i
-        rw [LinearMap.toMatrix_apply]
-        have hbi : Pproj.mulVecLin (b i) = Sum.elim (fun _ => (1 : K)) (fun _ => 0) i • b i := by
-          cases i with
-          | inl i1 =>
-            obtain ⟨u, hu⟩ := (bw i1).property
-            have hfix : Pproj.mulVec (bw i1).val = (bw i1).val := by
-              rw [← hu]; change Pproj.mulVec (Pproj.mulVec u) = Pproj.mulVec u
-              rw [Matrix.mulVec_mulVec, hPproj_idem]
-            have hb_eq : b (Sum.inl i1) = (bw i1).val := by
-              dsimp only [b, e6]
-              rw [Module.Basis.map_apply, Module.Basis.prod_apply, Sum.elim_inl,
-                Function.comp_apply, LinearMap.inl_apply, prodEquivOfIsCompl_apply_eq]
-              simp only [ZeroMemClass.coe_zero, add_zero]
-            rw [hb_eq, Sum.elim_inl, one_smul]
-            exact hfix
-          | inr i2 =>
-            have h0 : Pproj.mulVec (bk i2).val = 0 := LinearMap.mem_ker.mp (bk i2).property
-            have hb_eq : b (Sum.inr i2) = (bk i2).val := by
-              dsimp only [b, e6]
-              rw [Module.Basis.map_apply, Module.Basis.prod_apply, Sum.elim_inr,
-                Function.comp_apply, LinearMap.inr_apply, prodEquivOfIsCompl_apply_eq]
-              simp only [ZeroMemClass.coe_zero, zero_add]
-            rw [hb_eq, Sum.elim_inr, zero_smul]
-            exact h0
-        rw [hbi, map_smul, Finsupp.smul_apply, Module.Basis.repr_self, Finsupp.single_apply]
-        simp only [↓reduceIte, smul_eq_mul, mul_one]
-      simp only [Matrix.diag, hdiag, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
-        Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one, mul_zero,
-        add_zero]
-    have htr_mat : LinearMap.trace K (Fin 6 → K) Pproj.mulVecLin = Pproj.trace := by
-      rw [LinearMap.trace_eq_matrix_trace K (Pi.basisFun K (Fin 6))]
-      congr 1
-      ext i j
-      simp only [LinearMap.toMatrix_apply, Pi.basisFun_repr, Pi.basisFun_apply,
-        Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one,
-        mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-    have hcast : (Module.finrank K W : K) = (3 : K) :=
-      htr_eq.symm.trans (htr_mat.trans hPproj_trace)
-    exact Nat.cast_injective hcast
-  let PK : alternatingGroup (Fin 5) → Matrix (Fin 6) (Fin 6) K := fun h => (Pmat h).map ιZ
-  have hPK_one : PK 1 = 1 := by
-    ext i j
-    simp only [PK, map_one, Matrix.map_apply, Matrix.one_apply]
-    by_cases h : i = j
-    · subst h; simp only [↓reduceIte, map_one]
-    · simp only [h, ↓reduceIte, map_zero]
-  have hPK_mul : ∀ h₁ h₂, PK (h₁ * h₂) = PK h₁ * PK h₂ := by
-    intro h₁ h₂
-    ext i j
-    simp only [PK, map_mul, Matrix.map_apply, Matrix.mul_apply, map_sum, map_mul]
-  have hPK_comm_Pproj : ∀ h : alternatingGroup (Fin 5), PK h * Pproj = Pproj * PK h := by
-    intro h
-    have hcommJ : PK h * JK = JK * PK h := by
-      have h1 := congrArg (Matrix.map · ιZ) (hP_comm_J h)
-      ext i j
-      have hij := congrFun (congrFun h1 i) j
-      simp only [PK, JK, Matrix.map_apply, Matrix.mul_apply, map_sum, map_mul] at hij ⊢
-      exact hij
-    dsimp only [Pproj]
-    rw [Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_add, Matrix.add_mul, Matrix.mul_one,
-      Matrix.one_mul, Matrix.mul_smul, Matrix.smul_mul, hcommJ]
-  have hW_inv : ∀ (h : alternatingGroup (Fin 5)) (v : Fin 6 → K), v ∈ W → (PK h).mulVec v ∈ W := by
-    rintro h _ ⟨u, rfl⟩
-    refine ⟨(PK h).mulVec u, ?_⟩
-    change Pproj.mulVec ((PK h).mulVec u) = (PK h).mulVec (Pproj.mulVec u)
-    rw [Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, hPK_comm_Pproj h]
-  let ρW : alternatingGroup (Fin 5) →* (W →ₗ[K] W) :=
-    { toFun := fun h => (PK h).mulVecLin.restrict (hW_inv h)
-      map_one' := by
-        ext ⟨v, hv⟩ i
-        change ((PK 1).mulVec v) i = v i
-        rw [hPK_one, Matrix.one_mulVec]
-      map_mul' := fun h₁ h₂ => by
-        ext ⟨v, hv⟩ i
-        change ((PK (h₁ * h₂)).mulVec v) i = ((PK h₁).mulVec ((PK h₂).mulVec v)) i
-        rw [hPK_mul, Matrix.mulVec_mulVec] }
-  have hnt : ∃ h : alternatingGroup (Fin 5), ρW h ≠ LinearMap.id := by
-    refine ⟨class5ARep 0, fun hEq => ?_⟩
-    have hmul_eq : PK (class5ARep 0) * Pproj = Pproj := by
-      ext i j
-      have hcol : (Pproj.mulVec (Pi.single j 1)) ∈ W := ⟨Pi.single j 1, rfl⟩
-      have hfix := congrArg
-        (fun L : W →ₗ[K] W => (L ⟨Pproj.mulVec (Pi.single j 1), hcol⟩).val i) hEq
-      change ((PK (class5ARep 0)).mulVec (Pproj.mulVec (Pi.single j 1))) i =
-        (Pproj.mulVec (Pi.single j 1)) i at hfix
-      rw [Matrix.mulVec_mulVec] at hfix
-      simpa only [Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
-        Finset.sum_ite_eq', Finset.mem_univ, ite_true] using hfix
-    have htr_eq : (PK (class5ARep 0) * Pproj).trace = 3 := by rw [hmul_eq, hPproj_trace]
-    have htrP0 : (Pmat (class5ARep 0)).trace = 1 := by
-      have hσ0 : σ (class5ARep 0) 0 = 0 ∧ ε (class5ARep 0) 0 = 1 :=
-        hσε_uniq (class5ARep 0) 0 0 1 (Or.inl ⟨rfl, by group⟩)
-      have hσ_ne : ∀ i : Fin 6, i ≠ 0 → σ (class5ARep 0) i ≠ i := by
-        intro i hi hfix
-        rcases hσε_spec (class5ARep 0) i with ⟨_, hc⟩ | ⟨_, hc⟩
-        · rw [hfix] at hc
-          have hv := congrArg Subtype.val hc
-          fin_cases i <;> first | exact absurd rfl hi | exact absurd hv (by decide)
-        · rw [hfix] at hc
-          have hv := congrArg Subtype.val hc
-          fin_cases i <;> first | exact absurd rfl hi | exact absurd hv (by decide)
-      simp only [Matrix.trace, Matrix.diag, Pmat, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.of_apply]
-      rw [Finset.sum_eq_single (0 : Fin 6)]
-      · rw [hσ0.left, hσ0.right]; simp only [↓reduceIte]
-      · intro i _ hi; simp only [(hσ_ne i hi).symm, ↓reduceIte]
-      · intro hm; exact absurd (Finset.mem_univ 0) hm
-    have htrPJ : (Pmat (class5ARep 0) * icosahedralJ).trace = 5 := by
-      have h0 := hσε_uniq (class5ARep 0) 0 0 1 (Or.inl ⟨rfl, Subtype.ext (by decide)⟩)
-      have h1 := hσε_uniq (class5ARep 0) 1 5 1 (Or.inl ⟨rfl, Subtype.ext (by decide)⟩)
-      have h2 := hσε_uniq (class5ARep 0) 2 3 (-1) (Or.inr ⟨rfl, Subtype.ext (by decide)⟩)
-      have h3 := hσε_uniq (class5ARep 0) 3 4 (-1) (Or.inr ⟨rfl, Subtype.ext (by decide)⟩)
-      have h4 := hσε_uniq (class5ARep 0) 4 1 1 (Or.inl ⟨rfl, Subtype.ext (by decide)⟩)
-      have h5 := hσε_uniq (class5ARep 0) 5 2 1 (Or.inl ⟨rfl, Subtype.ext (by decide)⟩)
-      have htr_sum : (Pmat (class5ARep 0) * icosahedralJ).trace =
-          ∑ k : Fin 6, ε (class5ARep 0) k * icosahedralJ k (σ (class5ARep 0) k) := by
-        simp only [Matrix.trace, Matrix.diag, Matrix.mul_apply, Pmat, MonoidHom.coe_mk,
-          OneHom.coe_mk, Matrix.of_apply]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [Finset.sum_eq_single (σ (class5ARep 0) k)]
-        · simp only [ite_true]
-        · intro i _ hi; simp only [hi, ite_false, zero_mul]
-        · intro hm; exact absurd (Finset.mem_univ _) hm
-      rw [htr_sum, Fin.sum_univ_six, h0.left, h0.right, h1.left, h1.right, h2.left, h2.right,
-        h3.left, h3.right, h4.left, h4.right, h5.left, h5.right]
-      decide
-    have htr_lhs : (PK (class5ARep 0) * Pproj).trace = (2 : K)⁻¹ * (1 + s⁻¹ * 5) := by
-      dsimp only [Pproj]
-      rw [Matrix.mul_smul, Matrix.mul_add, Matrix.mul_one, Matrix.mul_smul, Matrix.trace_smul,
-        Matrix.trace_add, Matrix.trace_smul]
-      have h1 : (PK (class5ARep 0)).trace = 1 := by
-        simp only [PK, Matrix.trace, Matrix.diag, Matrix.map_apply, ← map_sum]
-        change ιZ (Pmat (class5ARep 0)).trace = 1
-        rw [htrP0, map_one]
-      have h2 : (PK (class5ARep 0) * JK).trace = 5 := by
-        have hmulZ : PK (class5ARep 0) * JK = (Pmat (class5ARep 0) * icosahedralJ).map ιZ := by
-          ext i j; simp only [PK, JK, Matrix.mul_apply, Matrix.map_apply, map_sum, map_mul]
-        rw [hmulZ]
-        simp only [Matrix.trace, Matrix.diag, Matrix.map_apply, ← map_sum]
-        change ιZ (Pmat (class5ARep 0) * icosahedralJ).trace = 5
-        rw [htrPJ]; exact map_ofNat ιZ 5
-      rw [h1, h2, smul_eq_mul, smul_eq_mul]
-    rw [htr_lhs] at htr_eq
-    have hs1 : s = 1 := by
-      have h1 : (2 : K) * (s * ((2 : K)⁻¹ * (1 + s⁻¹ * 5))) = (2 : K) * (s * 3) :=
-        congrArg (fun x => (2 : K) * (s * x)) htr_eq
-      field_simp [hs_ne0, two_ne_zero (α := K)] at h1
-      have h5 : (5 : K) * (s - 1) = 0 := by linear_combination -h1
-      exact sub_eq_zero.mp ((mul_eq_zero.mp h5).resolve_left (by norm_num))
-    have h15 : (1 : K) = 5 := by rw [← hs2, hs1, one_pow]
-    exact (by norm_num : (1 : K) ≠ 5) h15
-  have h4_le := hG K W ρW hnt
+  let ρ : alternatingGroup (Fin 5) →* ((Fin 3 → ℂ) →ₗ[ℂ] (Fin 3 → ℂ)) :=
+    ((Matrix.toLinAlgEquiv' (R := ℂ) (n := Fin 3)).toMonoidHom.comp
+      Complex.ofRealHom.mapMatrix.toMonoidHom).comp
+      (Matrix.SpecialLinearGroup.coeMonoidHom.comp Cslib.icosahedralRep)
+  have hnt : ∃ g : alternatingGroup (Fin 5), ρ g ≠ LinearMap.id := by
+    refine ⟨threeCycleAlt (0 : Fin 5) 1 2 (by decide) (by decide), fun hEq =>
+      threeCycleAlt_ne_one (a := (0 : Fin 5)) (b := 1) (c := 2) (by decide) (by decide) (by decide)
+        (Cslib.icosahedralRep_injective <| Subtype.ext ?_)⟩
+    rw [map_one, Matrix.SpecialLinearGroup.coe_one]
+    exact Matrix.map_injective Complex.ofReal_injective <|
+      (Matrix.toLinAlgEquiv'.injective (by rw [Matrix.toLinAlgEquiv'_one]; exact hEq)).trans
+        (map_one Complex.ofRealHom.mapMatrix).symm
+  have hle := hG ℂ (Fin 3 → ℂ) ρ hnt
+  rw [Module.finrank_fin_fun] at hle
   omega
 
 /-- Standard `(n - 1)`-dimensional permutation ceiling: `Aₙ` is never `n`-quasirandom
@@ -5761,22 +3673,7 @@ theorem not_isQuasirandomGroup_alternatingGroup {n : ℕ} (hn : 3 ≤ n) :
     rw [hfi2, hfi0] at hval
     exact zero_ne_one hval
   have hdimV : Module.finrank K V = n - 1 := by
-    let sumMap : (Fin n → K) →ₗ[K] K :=
-      { toFun := fun f => ∑ i : Fin n, f i
-        map_add' := fun _ _ => Finset.sum_add_distrib
-        map_smul' := fun c f => by
-          simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, RingHom.id_apply] }
-    have hV_eq : V = LinearMap.ker sumMap := by ext f; rfl
-    have hsurj : LinearMap.range sumMap = ⊤ := by
-      rw [eq_top_iff]
-      intro r _
-      refine ⟨fun i => if i = ⟨0, by omega⟩ then r else 0, ?_⟩
-      change ∑ i : Fin n, (if i = ⟨0, by omega⟩ then r else 0) = r
-      simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-    have hrn := LinearMap.finrank_range_add_finrank_ker sumMap
-    rw [hsurj, finrank_top, Module.finrank_self, ← hV_eq, Module.finrank_pi,
-      Fintype.card_fin] at hrn
-    omega
+    rw [finrank_groupAugSpace, Fintype.card_fin]
   have hle := hG K V ρ hnt
   omega
 

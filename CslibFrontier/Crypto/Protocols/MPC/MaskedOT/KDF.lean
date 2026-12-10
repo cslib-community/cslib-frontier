@@ -12,12 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The masked oblivious transfer with a key-derivation mask
@@ -796,6 +794,7 @@ private def kdfMaskedOTReceiverGuessWords (H : F.Desc × List Bool → List Bool
 
 /-- `kdfMaskedOTReceiverGuessWords` is computable in polynomial time whenever `H` and its arguments
 are. -/
+@[local fun_prop]
 private theorem kdfMaskedOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {H : F.Desc × List Bool → List Bool}
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
@@ -808,18 +807,7 @@ private theorem kdfMaskedOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪
     ComputableInPolyTime
       (fun a => F.kdfMaskedOTReceiverGuessWords H (x a) (state a) (m₀ a) (m₁ a) (σ a))
       enc F.encMaskedOTReceiverGuessInputFields := by
-  have hpad : ComputableInPolyTime
-      (fun a => H ((x a).groupParameters, F.encode (x a).groupParameters (x a).leftPublic))
-      enc encBits :=
-    hH.comp (by fun_prop)
-  have hview : ComputableInPolyTime
-      (fun a => F.kdfMaskedOTReceiverViewWordsOf H (x a) (m₀ a) (m₁ a) (σ a))
-      enc encMaskedOTReceiverViewWords := by
-    dsimp only [kdfMaskedOTReceiverViewWordsOf]
-    fun_prop
-  exact (by fun_prop : ComputableInPolyTime (fun a => (x a).secParam) enc encUnary).prod
-    ((by fun_prop : ComputableInPolyTime (fun a => (x a).groupParameters) enc F.encDesc).prod
-      (hst.prod (hview.encoding_comp.prod (hσ.ite' hm₁ hm₀))))
+  realize_ppt [kdfMaskedOTReceiverGuessWords, kdfMaskedOTReceiverViewWordsOf]
 
 /-- `kdfMaskedOTReceiverGuessWords` agrees with the encoded fields of the view and output built by
 `maskedOTPadTest`. -/
@@ -864,15 +852,13 @@ theorem isPPT_maskedOTReceiverToKDFDistinguisher {H : F.Desc × List Bool → Li
       fun y => D y.secParam y.desc (y.views, y.outputs)) :
     (F.maskedOTReceiverToKDFDistinguisher H x D).IsPPT := by
   obtain ⟨W, hW, hWeq⟩ := hD.exists_bool_factor F.encMaskedOTReceiverGuessInput_apply
-  have hnd : ComputableInPolyTime (fun k : F.KDFInput => (k.secParam, k.groupParameters))
-      F.encKDFInput (encProd encUnary F.encDesc) := by fun_prop
   have hprog : IsPPTOn F.encKDFInput encBool fun k =>
       W (F.kdfMaskedOTReceiverGuessWords H k []
         (x k.secParam k.groupParameters 0).1
         (x k.secParam k.groupParameters 0).2
         (x k.secParam k.groupParameters 1)) :=
     hW.preprocess (F.kdfMaskedOTReceiverGuessWords_polyTime hH .id' (.const [])
-      (hm₀.comp hnd) (hm₁.comp hnd) (hσ.comp hnd))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt))
   refine hprog.congr fun k => congrArg ProbComp.eval ?_
   exact (congrArg W
     (F.kdfMaskedOTReceiverGuessWords_eq H k [] (x k.secParam k.groupParameters))).trans
@@ -923,33 +909,13 @@ theorem isPPT_roundEnvToKDFDistinguisher {H : F.Desc × List Bool → List Bool}
     {E : F.MaskedOTRoundEnv} (hE : E.IsPPT) :
     (F.roundEnvToKDFDistinguisher H E.toRoundEnv).IsPPT := by
   obtain ⟨W, hW, hWeq⟩ := hE.guess.exists_bool_factor F.encMaskedOTReceiverGuessInput_apply
-  have hchoose : IsPPTOn F.encKDFInput (encSum encBool encMaskedOTChallengeChoice) fun k =>
-      E.choose k.secParam k.groupParameters :=
-    hE.choose.preprocess (prepare := fun k : F.KDFInput => (k.secParam, k.groupParameters))
-      (by fun_prop)
-  have hflag_pt : ComputableInPolyTime
-      (fun p : F.KDFInput × MaskedOTChallengeChoice =>
-        if p.2.corruptSender then false else p.2.corruptReceiver)
-      (encProd F.encKDFInput encMaskedOTChallengeChoice) encBool :=
-    .ite' (encC := encBool) (by fun_prop) (.const false) (by fun_prop)
-  have hbranch : IsPPTOn (encProd F.encKDFInput encMaskedOTChallengeChoice) encBool fun p =>
-      if (if p.2.corruptSender then false else p.2.corruptReceiver) then
-        W (F.kdfMaskedOTReceiverGuessWords H p.1 p.2.state p.2.message₀ p.2.message₁ p.2.choiceBit)
-      else pure false :=
-    IsPPTOn.cond hflag_pt
-      (hW.preprocess (F.kdfMaskedOTReceiverGuessWords_polyTime hH (by fun_prop) (by fun_prop)
-        (by fun_prop) (by fun_prop) (by fun_prop)))
-      (ComputableInPolyTime.const false).isPPTOn
   have hprog : IsPPTOn F.encKDFInput encBool (fun k => do
       let r ← E.choose k.secParam k.groupParameters
       Sum.elim pure (fun ch =>
         if (if ch.corruptSender then false else ch.corruptReceiver) then
           W (F.kdfMaskedOTReceiverGuessWords H k ch.state ch.message₀ ch.message₁ ch.choiceBit)
-        else pure false) r) :=
-    hchoose.bind_with <| IsPPTOn.sumElimSnd
-      (by fun_prop : ComputableInPolyTime (fun p : F.KDFInput × Bool => p.2)
-        (encProd F.encKDFInput encBool) encBool).isPPTOn
-      hbranch
+        else pure false) r) := by
+    realize_ppt
   refine hprog.congr fun k => ?_
   simp only [roundEnvToKDFDistinguisher, MaskedOTRoundEnv.toRoundEnv, ProbComp.eval_bind,
     ProbComp.eval_map, PMF.bind_map, Function.comp_def]

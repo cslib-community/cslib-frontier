@@ -15,16 +15,13 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Hilbert-space two-cap bound on `cost_λ` and `U₂` Gaussian coefficients
@@ -572,17 +569,9 @@ private theorem logb_two_three_bounds :
     (3 / 2 : ℝ) ≤ Real.logb 2 3 ∧ Real.logb 2 3 ≤ 149 / 94 := by
   constructor
   · rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]
-    have hsq : ((2 : ℝ) ^ (3 / 2 : ℝ)) ^ 2 ≤ (3 : ℝ) ^ 2 := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      norm_num
-    nlinarith [Real.rpow_nonneg (by norm_num : (0 : ℝ) ≤ 2) (3 / 2 : ℝ)]
+    real_log [show (2 : ℝ) ^ 3 ≤ 3 ^ 2 by norm_num]
   · rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]
-    have hpow : (3 : ℝ) ^ (94 : ℕ) ≤ ((2 : ℝ) ^ (149 / 94 : ℝ)) ^ (94 : ℕ) := by
-      rw [← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul (by norm_num)]
-      norm_num
-    by_contra! hlt
-    have := pow_lt_pow_left₀ hlt (Real.rpow_nonneg (by norm_num) _) (by norm_num : 94 ≠ 0)
-    linarith
+    real_log [show (3 : ℝ) ^ 94 ≤ 2 ^ 149 by norm_num]
 
 /-- Convex-mix clean-pair bound at `λ = log₂ 3 - 1`:
 `(2 - 2λ) · (269265 / 1000000) + (2λ - 1) · (2 gaussianCoefficient) ≤ 271212 / 1000000`. -/

@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
+public import CslibFrontier.Crypto.Computational.RLWE.CenterLift
 public import CslibFrontier.Crypto.Computational.RLWE.KeySwitch
+public import CslibFrontier.Crypto.Computational.RLWE.Tensor
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 
 import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
@@ -26,10 +28,11 @@ scheme [CheonKimKimSong2017], reusing `Ciphertext`, `KeySwitchKey`, `keySwitch`,
 `CslibFrontier.Foundations.Data.ZMod.ModulusSwitch` and
 `CslibFrontier.Crypto.Computational.SIS.ModulusSwitch`:
 
-1. **Centered lift (`centerLiftPoly`)**: exact no-wrap recovery under `‖v‖_∞ < q / 2`
+1. **Centered lift guard**: real-valued form of the shared no-wrap recovery
+   `Cslib.Crypto.RLWE.centerLiftPoly_castPoly_eq` under `‖v‖_∞ < q / 2`
    (`centerLiftPoly_castPoly_eq_of_real`).
-2. **Encryption, decryption, and single-gate bounds (`encrypt`, `decrypt`, `QuadCiphertext`,
-   `mulRelin`, `rescale`, `rotate`)**:
+2. **Encryption, decryption, and single-gate bounds (`encrypt`, `decrypt`, `rescale`, `rotate`,
+   with the shared `Cslib.Crypto.RLWE.mulRelin`)**:
    - `add_phase_and_error_le`: additive phase and canonical-embedding error for `ct₁ + ct₂`.
    - `mulRelin_error_le`: relinearized multiplication error using the sharp `(2 ^ b - 1)` gadget
      digit bound from `phase_keySwitch_noise_le`.
@@ -44,12 +47,8 @@ scheme [CheonKimKimSong2017], reusing `Ciphertext`, `KeySwitchKey`, `keySwitch`,
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.CKKS.centerLiftPoly`.
 * `Cslib.Crypto.RLWE.CKKS.encrypt`, `Cslib.Crypto.RLWE.CKKS.decrypt`,
-  `Cslib.Crypto.RLWE.CKKS.IsKSK`, `Cslib.Crypto.RLWE.CKKS.QuadCiphertext`,
-  `Cslib.Crypto.RLWE.CKKS.tensorMul`, `Cslib.Crypto.RLWE.CKKS.relin`,
-  `Cslib.Crypto.RLWE.CKKS.mulRelin`, `Cslib.Crypto.RLWE.CKKS.rescale`,
-  `Cslib.Crypto.RLWE.CKKS.rotate`.
+  `Cslib.Crypto.RLWE.CKKS.rescale`, `Cslib.Crypto.RLWE.CKKS.rotate`.
 * `Cslib.Crypto.RLWE.CKKS.LeveledParams`, `Cslib.Crypto.RLWE.CKKS.Circuit`.
 
 ## Main results
@@ -91,43 +90,6 @@ open Cslib Cslib.Crypto Cslib.Crypto.RLWE
 
 /-! ### Centered Integer Lift -/
 
-/-- Coefficientwise centered integer lift `(-q/2, q/2]` of `p : Negacyclic (ZMod q) d`. -/
-@[expose] def centerLiftPoly {d q : ℕ} (p : Negacyclic (ZMod q) d) : Negacyclic ℤ d :=
-  Negacyclic.ofCoeffs fun i => ZMod.valMinAbs (p.coeffs i)
-
-@[simp] theorem coeffs_centerLiftPoly {d q : ℕ} (p : Negacyclic (ZMod q) d) (i : Fin d) :
-    (centerLiftPoly p).coeffs i = ZMod.valMinAbs (p.coeffs i) := rfl
-
-@[simp] theorem castPoly_centerLiftPoly {d q : ℕ} (p : Negacyclic (ZMod q) d) :
-    castPoly (q := q) (centerLiftPoly p) = p := by
-  ext i
-  simp [castPoly, centerLiftPoly]
-
-/-- No-wrap recovery of an integer polynomial from its reduction modulo `q`: if every coefficient
-satisfies `2 * |v.coeffs i| < q`, then `centerLiftPoly (castPoly v) = v`. -/
-theorem centerLiftPoly_castPoly_eq {d q : ℕ} {v : Negacyclic ℤ d}
-    (hv : ∀ i : Fin d, 2 * |v.coeffs i| < (q : ℤ)) :
-    centerLiftPoly (castPoly (q := q) v) = v := by
-  ext i
-  simp only [coeffs_centerLiftPoly, castPoly, coeffs_mapPoly, eq_intCast]
-  have hvi := hv i
-  have hq : 0 < q := by have := abs_nonneg (v.coeffs i); omega
-  have : NeZero q := ⟨hq.ne'⟩
-  obtain ⟨k, hk⟩ : (q : ℤ) ∣ ZMod.valMinAbs (v.coeffs i : ZMod q) - v.coeffs i := by
-    rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_sub, ZMod.coe_valMinAbs, sub_self]
-  have hle : 2 * |ZMod.valMinAbs (v.coeffs i : ZMod q)| ≤ (q : ℤ) := by
-    have hnat := ZMod.natAbs_valMinAbs_le (v.coeffs i : ZMod q)
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, Int.natCast_natAbs] using
-      (Int.ofNat_le.mpr (by omega) :
-        ((2 * (ZMod.valMinAbs (v.coeffs i : ZMod q)).natAbs : ℕ) : ℤ) ≤ (q : ℤ))
-  have habs : |ZMod.valMinAbs (v.coeffs i : ZMod q) - v.coeffs i| < (q : ℤ) := by
-    linarith [abs_sub (ZMod.valMinAbs (v.coeffs i : ZMod q)) (v.coeffs i)]
-  rw [hk, abs_mul, abs_of_pos (Int.natCast_pos.mpr hq)] at habs
-  have hk_bounds := abs_lt.mp (by nlinarith : |k| < 1)
-  have hk0 : k = 0 := by omega
-  rw [hk0, mul_zero] at hk
-  linarith
-
 /-- Real-guard form of `centerLiftPoly_castPoly_eq`: if `∀ i, |(v.coeffs i : ℝ)| < q / 2`,
 then `centerLiftPoly (castPoly v) = v`. -/
 theorem centerLiftPoly_castPoly_eq_of_real {d q : ℕ} {v : Negacyclic ℤ d}
@@ -160,13 +122,6 @@ noncomputable def decrypt {d q : ℕ} (hd : d ≠ 0) (Δ : ℝ)
     (ct : Ciphertext d q) (j : Fin (d / 2)) :
     decrypt hd Δ s ct j = decode hd Δ (centerLiftPoly (ct.phase s)) j := by rfl
 
-/-- Predicate asserting that `ksk` is a valid base-`2^b` CKKS key-switching key from `s_in` to `s`
-with integer noise vector `e_int`. -/
-@[expose] def IsKSK {d q ℓ : ℕ} (b : ℕ) (s s_in : Negacyclic (ZMod q) d)
-    (ksk : KeySwitchKey d q ℓ) (e_int : Fin ℓ → Negacyclic ℤ d) : Prop :=
-  ∀ j : Fin ℓ,
-    (ksk.entries j).phase s = (2 ^ (j.val * b) : ZMod q) • s_in + castPoly (e_int j)
-
 /-- Exact phase and canonical-embedding error bound for homomorphic addition `ct₁ + ct₂`. -/
 theorem add_phase_and_error_le {d q : ℕ} (hd : d ≠ 0) (s : Negacyclic (ZMod q) d)
     (ct₁ ct₂ : Ciphertext d q) (m₁ m₂ e₁ e₂ : Negacyclic ℤ d) {B₁ B₂ : ℝ}
@@ -182,81 +137,13 @@ theorem add_phase_and_error_le {d q : ℕ} (hd : d ≠ 0) (s : Negacyclic (ZMod 
   · rw [map_add, Pi.add_apply]
     exact (norm_add_le _ _).trans (add_le_add (hB₁ j) (hB₂ j))
 
-/-- A three-component quadratic CKKS ciphertext with phase `c0 - c1 * s + c2 * s^2`. -/
-@[ext]
-structure QuadCiphertext (d q : ℕ) where
-  /-- Constant term (`b₁ * b₂`). -/
-  c0 : Negacyclic (ZMod q) d
-  /-- Linear term (`a₁ * b₂ + a₂ * b₁`). -/
-  c1 : Negacyclic (ZMod q) d
-  /-- Quadratic term (`a₁ * a₂`). -/
-  c2 : Negacyclic (ZMod q) d
-
-/-- Quadratic decryption phase `c0 - c1 * s + c2 * s^2`. -/
-def QuadCiphertext.phase {d q : ℕ} (s : Negacyclic (ZMod q) d)
-    (qct : QuadCiphertext d q) : Negacyclic (ZMod q) d :=
-  qct.c0 - qct.c1 * s + qct.c2 * s ^ 2
-
-theorem QuadCiphertext.phase_eq {d q : ℕ} (s : Negacyclic (ZMod q) d) (qct : QuadCiphertext d q) :
-    qct.phase s = qct.c0 - qct.c1 * s + qct.c2 * s ^ 2 := by rfl
-
-/-- CKKS tensor product of two RLWE ciphertexts into a quadratic ciphertext. -/
-def tensorMul {d q : ℕ} (ct₁ ct₂ : Ciphertext d q) : QuadCiphertext d q where
-  c0 := ct₁.body * ct₂.body
-  c1 := ct₁.mask * ct₂.body + ct₂.mask * ct₁.body
-  c2 := ct₁.mask * ct₂.mask
-
-theorem tensorMul_eq {d q : ℕ} (ct₁ ct₂ : Ciphertext d q) :
-    tensorMul ct₁ ct₂ =
-      ⟨ct₁.body * ct₂.body, ct₁.mask * ct₂.body + ct₂.mask * ct₁.body,
-        ct₁.mask * ct₂.mask⟩ := by rfl
-
-theorem phase_tensorMul {d q : ℕ} (s : Negacyclic (ZMod q) d) (ct₁ ct₂ : Ciphertext d q) :
-    (tensorMul ct₁ ct₂).phase s = ct₁.phase s * ct₂.phase s := by
-  simp only [QuadCiphertext.phase, tensorMul, Ciphertext.phase]
-  ring
-
-/-- CKKS relinearization via `keySwitch` from `s^2` back to `s`. -/
-def relin {d q : ℕ} (b ℓ : ℕ) (rlk : KeySwitchKey d q ℓ)
-    (qct : QuadCiphertext d q) : Ciphertext d q :=
-  ⟨qct.c1, qct.c0⟩ - keySwitch b ℓ rlk ⟨qct.c2, 0⟩
-
-theorem relin_eq {d q : ℕ} (b ℓ : ℕ) (rlk : KeySwitchKey d q ℓ) (qct : QuadCiphertext d q) :
-    relin b ℓ rlk qct = ⟨qct.c1, qct.c0⟩ - keySwitch b ℓ rlk ⟨qct.c2, 0⟩ := by rfl
-
-/-- CKKS homomorphic multiplication followed by relinearization. -/
-def mulRelin {d q : ℕ} (b ℓ : ℕ) (rlk : KeySwitchKey d q ℓ)
-    (ct₁ ct₂ : Ciphertext d q) : Ciphertext d q :=
-  relin b ℓ rlk (tensorMul ct₁ ct₂)
-
-theorem mulRelin_eq {d q : ℕ} (b ℓ : ℕ) (rlk : KeySwitchKey d q ℓ)
-    (ct₁ ct₂ : Ciphertext d q) :
-    mulRelin b ℓ rlk ct₁ ct₂ = relin b ℓ rlk (tensorMul ct₁ ct₂) := by rfl
-
-/-- Relinearization phase identity and sharp `ℓ_∞` noise bound
-`‖e_ks‖_∞ ≤ ℓ * d * (2 ^ b - 1) * B_ksk`. -/
-theorem relin_phase_and_noise_le {d q : ℕ} [NeZero q] (b ℓ B_ksk : ℕ)
-    (hq : q ≤ 2 ^ (ℓ * b))
-    (s : Negacyclic (ZMod q) d) (rlk : KeySwitchKey d q ℓ)
-    (e_int : Fin ℓ → Negacyclic ℤ d) (hrlk : IsKSK b s (s ^ 2) rlk e_int)
-    (he : ∀ j i, |(e_int j).coeffs i| ≤ B_ksk) (qct : QuadCiphertext d q) :
-    let e_ks := polyDecomp b ℓ qct.c2 ⬝ᵥ e_int
-    (relin b ℓ rlk qct).phase s = qct.phase s + castPoly e_ks ∧
-      ∀ i : Fin d, |e_ks.coeffs i| ≤ ℓ * d * (2 ^ b - 1 : ℕ) * B_ksk := by
-  obtain ⟨hks_ph, hks_bd⟩ := phase_keySwitch_noise_le b ℓ B_ksk hq s (s ^ 2) rlk
-    e_int hrlk he ⟨qct.c2, 0⟩
-  refine ⟨?_, hks_bd⟩
-  rw [relin, Ciphertext.phase_sub, hks_ph]
-  simp only [Ciphertext.phase, QuadCiphertext.phase]
-  ring
-
 private theorem norm_embedInt_ks_le {d b ℓ B_ksk : ℕ} (hd : d ≠ 0) (e_ks : Negacyclic ℤ d)
-    (hbd : ∀ i : Fin d, |e_ks.coeffs i| ≤ ℓ * d * (2 ^ b - 1 : ℕ) * B_ksk)
+    (hbd : ∀ i : Fin d, |e_ks.coeffs i| ≤ (ℓ * d * (2 ^ b - 1) * B_ksk : ℕ))
     (j : Fin (d / 2)) :
     ‖embedInt hd e_ks j‖ ≤
       (d : ℝ) * (ℓ : ℝ) * (d : ℝ) * ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ) := by
   have h := norm_embedInt_le hd e_ks (fun i => by
-    have hi : |(e_ks.coeffs i : ℝ)| ≤ ((ℓ * d * (2 ^ b - 1 : ℕ) * B_ksk : ℕ) : ℝ) := by
+    have hi : |(e_ks.coeffs i : ℝ)| ≤ ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℝ) := by
       exact_mod_cast hbd i
     simpa only [Nat.cast_mul] using hi) j
   linarith

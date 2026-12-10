@@ -38,6 +38,8 @@ when `Set.EqOn w w' (w.dom ∩ w'.dom)`. No separate notion is introduced for ei
 * `Cslib.Complexity.PartialOracle.interpret_congr_of_eqOn`: runs against two partial oracles that
   agree on the words requested against one of them have the same result and the same requests
   [EgidyGlasserPleyer2026, Observations 4 and 5].
+* `Cslib.Complexity.PartialOracle.Extends.eq_of_dom_subset`: an extension with no larger domain is
+  the oracle itself; so extension is antisymmetric (`Extends.antisymm`).
 * `Cslib.Complexity.PartialOracle.IsDefinite.interpret_eq_of_extends`,
   `Cslib.Complexity.PartialOracle.IsDefinite.of_extends`: a definite run is unchanged under every
   extension of the oracle, and stays definite.
@@ -102,6 +104,24 @@ theorem extends_iff_eqOn : Extends w w' ↔ Set.EqOn w' w w.dom := by
     rw [hb, h hb]
   · intro h u b hu
     rw [h (show (w u).isSome by simp [hu]), hu]
+
+/-- An extension is defined wherever the oracle it extends is. -/
+theorem Extends.dom_subset (h : Extends w w') : w.dom ⊆ w'.dom := fun u hu => by
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hu
+  simp [h hb]
+
+/-- An extension defined only where the oracle it extends is defined is that oracle. -/
+theorem Extends.eq_of_dom_subset (h : Extends w w') (hdom : w'.dom ⊆ w.dom) : w = w' := by
+  funext u
+  rcases hu : w u with _ | b
+  · rcases hu' : w' u with _ | b
+    · rfl
+    · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (hdom (by simp [hu'] : u ∈ w'.dom))
+      simp [hc] at hu
+  · exact (h hu).symm
+
+theorem Extends.antisymm (h : Extends w w') (h' : Extends w' w) : w = w' :=
+  h.eq_of_dom_subset h'.dom_subset
 
 /-- A program is *definite* against a partial oracle when every word it requests against that
 oracle is in the domain [EgidyGlasserPleyer2026, Definition 2 and the paragraph after it]. -/

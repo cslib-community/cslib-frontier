@@ -3,8 +3,8 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test libraries
-   (CslibFrontierTests/, CslibFrontierKiCadTests/).
+2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
+   (CslibFrontierTests/).
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -49,7 +49,9 @@ Checks enforced by default (see AGENTS.md):
    keeps status and progress notes on issues, where the file says they belong.
 9. (Default selection or `--check-metadata`.) `AGENTS.md` is at most `AGENTS_MAX_BYTES` bytes
    after `CRLF`→`LF` normalization (matching the committed Git blob across LF and CRLF checkouts),
-   since some agent clients load only that much of it.
+   since some agent clients load only that much of it; every subtree `CslibFrontier/**/AGENTS.md`
+   is at most `SUBTREE_AGENTS_MAX_BYTES` bytes after the same normalization so nested agent contexts
+   stay lean.
 
 10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
    tactics in `-- upstream: candidate` modules under CslibFrontier/.
@@ -57,7 +59,7 @@ Checks enforced by default (see AGENTS.md):
    headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
    import variants, comments, multiline imports, and guillemet-escaped identifiers). With the
    default selection, umbrella imports are checked across all maintained Lean source sets
-   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierKiCadTests`, `CslibFrontierResults`,
+   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierResults`,
    `guide`, `scripts`, `tools`, plus top-level root aggregates) while other hygiene checks keep
    their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
@@ -90,6 +92,10 @@ from proof_lengths import (  # noqa: E402
 )
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 from upstream import upstream_markers  # noqa: E402
+try:
+    from ci.select_checks import is_subtree_agents_md  # noqa: E402
+except ModuleNotFoundError:
+    from scripts.ci.select_checks import is_subtree_agents_md  # noqa: E402
 
 UPSTREAM_STATUS_RE = re.compile(
     r"(?:"
@@ -139,10 +145,10 @@ REC_DEPTH_LIMIT = OptionLimit(
     "reduce recursion depth",
 )
 AGENTS_MAX_BYTES = 20 * 1024
+SUBTREE_AGENTS_MAX_BYTES = 4 * 1024
 DEFAULT_TARGETS = (
     "CslibFrontier",
     "CslibFrontierTests",
-    "CslibFrontierKiCadTests",
 )
 # Additional maintained Lean source sets checked for umbrella Mathlib imports on default runs
 # while keeping the other hygiene checks scoped to `DEFAULT_TARGETS`.
@@ -682,6 +688,50 @@ def check_extra_umbrella_imports(root: pathlib.Path = ROOT) -> list[str]:
     return errors
 
 
+def _find_repo_root(
+    path: pathlib.Path, stop_at: pathlib.Path | None = None
+) -> pathlib.Path | None:
+    """Return the innermost enclosing checkout root for `path`, stopping before `stop_at.parent`."""
+    resolved = path.resolve()
+    start = resolved if resolved.is_dir() else resolved.parent
+    limit = stop_at.resolve() if stop_at is not None else None
+    for anc in (start, *start.parents):
+        if limit is not None and anc != limit and not anc.is_relative_to(limit):
+            break
+        if (anc / "references.bib").is_file() and (
+            (anc / "lakefile.toml").is_file() or (anc / "CslibFrontier").is_dir()
+        ):
+            return anc
+        if limit is not None and anc == limit:
+            break
+    return None
+
+
+def _resolve_rel_and_root(
+    path: pathlib.Path,
+    root: pathlib.Path,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    """Resolve `path` relative to its innermost checkout or `DEFAULT_TARGETS` root."""
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_root):
+        rel_to_root = resolved_path.relative_to(resolved_root)
+        if rel_to_root.parts and rel_to_root.parts[0] in DEFAULT_TARGETS:
+            return rel_to_root, resolved_root
+        nested_root = _find_repo_root(resolved_path, stop_at=resolved_root)
+        if nested_root is not None:
+            return resolved_path.relative_to(nested_root), nested_root
+        return rel_to_root, resolved_root
+    target_root = _find_repo_root(resolved_path)
+    if target_root is not None:
+        return resolved_path.relative_to(target_root), target_root
+    dir_parts = resolved_path.parts[:-1]
+    for idx in range(len(dir_parts) - 1, -1, -1):
+        if dir_parts[idx] in DEFAULT_TARGETS:
+            return pathlib.Path(*resolved_path.parts[idx:]), pathlib.Path(*resolved_path.parts[:idx])
+    return path, root
+
+
 def check_file(
     path: pathlib.Path,
     root: pathlib.Path = ROOT,
@@ -691,7 +741,7 @@ def check_file(
     heartbeat_caps: dict[str, int] | None = None,
     rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
-    rel = path.relative_to(root) if path.is_relative_to(root) else path
+    rel, root = _resolve_rel_and_root(path, root)
     raw = path.read_text(encoding="utf-8")
     code, syntax = masks(raw)
     raw_lines = raw.split("\n")
@@ -883,6 +933,33 @@ def check_agents_size(path: pathlib.Path = ROOT / "AGENTS.md") -> list[str]:
             "shorten it and move detail to `policy/`"]
 
 
+def subtree_agents_files(root: pathlib.Path = ROOT) -> list[pathlib.Path]:
+    """Subtree `AGENTS.md` files under `CslibFrontier/<Area>/...`."""
+    lib_dir = root / "CslibFrontier"
+    if not lib_dir.is_dir():
+        return []
+    return sorted(
+        p for p in lib_dir.rglob("AGENTS.md")
+        if is_subtree_agents_md(p.relative_to(root).as_posix())
+    )
+
+
+def check_subtree_agents_sizes(root: pathlib.Path = ROOT) -> list[str]:
+    """Check 9 (subtree): each `CslibFrontier/<Area>/.../AGENTS.md` fits in
+    `SUBTREE_AGENTS_MAX_BYTES` LF-normalized bytes so nested instructions stay concise."""
+    errors: list[str] = []
+    for path in subtree_agents_files(root):
+        if not path.is_file():
+            continue
+        size = len(path.read_bytes().replace(b"\r\n", b"\n"))
+        if size > SUBTREE_AGENTS_MAX_BYTES:
+            rel = path.relative_to(root).as_posix()
+            errors.append(
+                f"{rel}: {size} LF-normalized bytes exceeds the {SUBTREE_AGENTS_MAX_BYTES}-byte "
+                "limit; keep subtree AGENTS.md concise and link to `policy/` or `manual/`")
+    return errors
+
+
 def _init_worker(
     root: pathlib.Path,
     check_simp: bool,
@@ -1004,8 +1081,25 @@ def main(
 ) -> int:
     args = parse_args(argv)
 
+    root = root.resolve()
     if args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
+        target_roots: set[pathlib.Path] = set()
+        for t in targets:
+            if t.is_relative_to(root):
+                rel_inside = t.relative_to(root)
+                if rel_inside.parts and rel_inside.parts[0] in DEFAULT_TARGETS:
+                    target_roots.add(root)
+                    continue
+                found = _find_repo_root(t, stop_at=root)
+            else:
+                found = _find_repo_root(t)
+            if found is None:
+                target_roots.clear()
+                break
+            target_roots.add(found)
+        if len(target_roots) == 1:
+            root = next(iter(target_roots))
     elif args.check_metadata:
         targets = []
     else:
@@ -1031,6 +1125,7 @@ def main(
     if not args.paths or args.check_metadata:
         errors += check_bibliography(bibliography)
         errors += check_agents_size(root / "AGENTS.md")
+        errors += check_subtree_agents_sizes(root)
         for roadmap in roadmap_files(root):
             errors += check_roadmap(roadmap.read_text(encoding="utf-8"),
                                     roadmap.relative_to(root).as_posix())

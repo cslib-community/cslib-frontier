@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.PrefixView
 public import Mathlib.Basic.Real.Basic
 
+import CslibFrontier.Crypto.Protocols.MPC.NoOracle
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
@@ -495,26 +496,6 @@ theorem not_exists_perfectly_fair_twoParty_coinFlip (r : ℕ) {p : ℝ} (hp0 : 0
   | .message _ receiver _ => receiver
   | .oracle op _ => op.elim
 
-private def execStepsNoOracle {m : ℕ} {State Out : Fin m → Type} {sc : Schedule m noOracleSpec}
-    (steps : Steps State Out sc) (st : (i : Fin m) → State i) :
-    (i : Fin m) → sc.Received i :=
-  match steps with
-  | .done _ => fun _ => ()
-  | .message (sender := sender) send next =>
-    let rHead : (i : Fin m) → _ := Round.deliverMessage (send (st sender))
-    let rTail := execStepsNoOracle next (fun i => (st i, rHead i))
-    fun i => (rHead i, rTail i)
-  | .oracle (op := op) _ _ => op.elim
-
-private theorem steps_evalWith_noOracle {m : ℕ} {State Out : Fin m → Type}
-    {sc : Schedule m noOracleSpec} (steps : Steps State Out sc)
-    (st : (i : Fin m) → State i) :
-    steps.evalWith noOracleWorld st = PMF.pure (execStepsNoOracle steps st) := by
-  induction steps with
-  | done _ => simp [execStepsNoOracle]
-  | message send next ih => simp [execStepsNoOracle, ih]
-  | @oracle _ _ op _ _ _ _ _ => exact op.elim
-
 /-- Prefix-view backup (fallback) output rules for a two-party inputless Boolean protocol over
 `noOracleSpec`. -/
 structure PrefixBackup {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
@@ -568,7 +549,7 @@ private theorem eval_pi_two {Coins : Fin 2 → Type} (samp : (i : Fin 2) → Pro
 private def mpcViews {sc : Schedule 2 noOracleSpec} {Coins : Fin 2 → Type}
     (proto : Protocol 2 noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
     (c : Coins 0 × Coins 1) (i : Fin 2) : PartyView (fun _ => Unit) Coins sc i :=
-  ⟨(), pairToFin2 c i, execStepsNoOracle proto.steps (fun j => ((), pairToFin2 c j)) i⟩
+  protocolViewDet proto (fun _ => ()) (pairToFin2 c) i
 
 private theorem protocol_evalWith_noOracle_two {sc : Schedule 2 noOracleSpec}
     {Coins : Fin 2 → Type}
@@ -578,7 +559,7 @@ private theorem protocol_evalWith_noOracle_two {sc : Schedule 2 noOracleSpec}
         (ProbComp.eval (proto.sampleCoins 1)).map (c₀, ·)).map
         (fun c => (mpcViews proto c, fun i => proto.outputOfView i (mpcViews proto c i))) := by
   rw [Protocol.evalWith_eq, eval_pi_two, PMF.bind_map]
-  simp_rw [steps_evalWith_noOracle, PMF.pure_map]
+  simp_rw [stepsEvalWith_noOracle_eq_pure, PMF.pure_map]
   rfl
 
 /-- Convert a two-party inputless Boolean `MPC.Protocol 2 noOracleSpec` (without self-messages,
@@ -603,7 +584,7 @@ noncomputable def twoPartyCoinFlipOfMpcProtocol
   out₀_zero_indep := ⟨fun c₀ => backup.eval 0 0 ⟨(), c₀, ()⟩, fun _ _ => rfl⟩
   out₁_zero_indep :=
     ⟨fun c₁ => backup.eval 1 0 ⟨(), c₁, ()⟩, fun _ _ => by
-      simp [prefixView, takeReceived, mpcViews, pairToFin2]⟩
+      simp [prefixView, takeReceived, mpcViews, protocolViewDet, pairToFin2]⟩
   out₀_step_const t hs c := by
     have hne : (0 : Fin 2) ≠ roundReceiver (sc.get t) := by
       rw [← hs]
