@@ -145,7 +145,7 @@ product space `E`, additive Haar measure `μ`, `r > 0`, `t ≥ 0`, and vector `u
 theorem addHaar_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
     (μ : Measure E) [μ.IsAddHaarMeasure]
-    {r M t : ℝ} (hr : 0 < r) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
+    {r M t : ℝ} (hr : 0 < r) (hM : 0 < M) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
     μ {w ∈ Metric.ball (0 : E) r | t ≤ ⟪u, w⟫} ≤
       ENNReal.ofReal (Real.exp (-(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2))) *
         μ (Metric.ball 0 r) := by
@@ -178,13 +178,15 @@ theorem addHaar_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpac
       show -(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2) =
         -((Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2)) by ring,
       neg_le_neg_iff]
-    gcongr
+    exact div_le_div_of_nonneg_left (by positivity) (by positivity)
+      (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
+        (sq_le_sq' (by linarith) hu) zero_le_two) (sq_nonneg r))
 
 /-- Translated upper-tail Euclidean ball-cap bound around an arbitrary center `v : E`. -/
 theorem addHaar_translated_ball_cap_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
     (μ : Measure E) [μ.IsAddHaarMeasure]
-    (v : E) {r M t : ℝ} (hr : 0 < r) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
+    (v : E) {r M t : ℝ} (hr : 0 < r) (hM : 0 < M) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
     μ {z ∈ Metric.ball v r | t ≤ ⟪u, z - v⟫} ≤
       ENNReal.ofReal (Real.exp (-(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2))) *
         μ (Metric.ball 0 r) := by
@@ -194,13 +196,13 @@ theorem addHaar_translated_ball_cap_le {E : Type*} [NormedAddCommGroup E] [Inner
     simp only [Set.mem_ofPred_eq, Set.mem_preimage, Metric.mem_ball, dist_eq_norm, sub_zero,
       neg_add_eq_sub]
   rw [hpre, measure_preimage_add]
-  exact addHaar_ball_cap_le μ hr ht hu
+  exact addHaar_ball_cap_le μ hr hM ht hu
 
 /-- Translated strict lower-tail Euclidean ball-cap bound around an arbitrary center `v : E`. -/
 theorem addHaar_translated_ball_cap_neg_lt_le {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
     (μ : Measure E) [μ.IsAddHaarMeasure]
-    (v : E) {r M t : ℝ} (hr : 0 < r) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
+    (v : E) {r M t : ℝ} (hr : 0 < r) (hM : 0 < M) (ht : 0 ≤ t) {u : E} (hu : ‖u‖ ≤ M) :
     μ {z ∈ Metric.ball v r | ⟪u, z - v⟫ < -t} ≤
       ENNReal.ofReal (Real.exp (-(Module.finrank ℝ E : ℝ) * t ^ 2 / (2 * M ^ 2 * r ^ 2))) *
         μ (Metric.ball 0 r) := by
@@ -208,7 +210,7 @@ theorem addHaar_translated_ball_cap_neg_lt_le {E : Type*} [NormedAddCommGroup E]
       {z ∈ Metric.ball v r | t ≤ ⟪-u, z - v⟫} := fun z ⟨hz, hlt⟩ =>
     ⟨hz, by rw [inner_neg_left]; linarith⟩
   have hnorm : ‖-u‖ ≤ M := by simpa only [norm_neg] using hu
-  exact (measure_mono hsub).trans (addHaar_translated_ball_cap_le μ v hr ht hnorm)
+  exact (measure_mono hsub).trans (addHaar_translated_ball_cap_le μ v hr hM ht hnorm)
 
 /-! ### Section 2: Internal nets and isometric padding on `EuclideanSpace ℝ (Fin k)` -/
 
@@ -311,6 +313,19 @@ when some witness `v` of norm at most `R` satisfies `⟪A i, v⟫ ≥ τ₁` for
   ∃ v : EuclideanSpace ℝ (Fin k), ‖v‖ ≤ R ∧
     (∀ i ∈ S, τ₁ ≤ ⟪A i, v⟫) ∧ (∀ i ∉ S, ⟪A i, v⟫ ≤ τ₀)
 
+private theorem pos_of_ball_cap_tail {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d₀) {M τ₁ τ₀ r : ℝ}
+    (hM_nn : 0 ≤ M)
+    (htail : Real.exp (-(k : ℝ) * ((τ₁ - τ₀) / 2) ^ 2 / (2 * M ^ 2 * r ^ 2)) ≤
+      (s : ℝ) / (16 * d₀)) : 0 < M := by
+  refine hM_nn.lt_of_ne' fun hM0 => ?_
+  rw [hM0] at htail
+  simp only [zero_pow two_ne_zero, mul_zero, zero_mul, div_zero, Real.exp_zero] at htail
+  have hsdR : (s : ℝ) ≤ d₀ := Nat.cast_le.mpr hsd
+  have hd_pos : (0 : ℝ) < d₀ := Nat.cast_pos.mpr (hs.trans hsd)
+  have hle : (s : ℝ) / (16 * d₀) ≤ 1 / 16 :=
+    (div_le_div_iff₀ (by positivity) (by norm_num)).2 (by linarith)
+  linarith
+
 /-- **Larsen–Nelson volume-packing bound for linearly separated `s`-subsets** [LarsenNelson2017]:
 given `d₀` vectors `A : Fin d₀ → EuclideanSpace ℝ (Fin k)` (`1 ≤ s ≤ d₀`) with
 `‖A i‖ ≤ M`, if `r > 0` makes the ball-cap tail at margin `η = (τ₁ - τ₀) / 2` at most
@@ -337,6 +352,8 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
   set τ : ℝ := (τ₁ + τ₀) / 2 with hτ_def
   have hs_pos : (0 : ℝ) < s := Nat.cast_pos.mpr hs
   have hd_pos : (0 : ℝ) < d₀ := lt_of_lt_of_le hs_pos (Nat.cast_le.mpr hsd)
+  have hM : 0 < M :=
+    pos_of_ball_cap_tail hs hsd ((norm_nonneg (A ⟨0, by omega⟩)).trans (hA ⟨0, by omega⟩)) htail
   have hBr_pos : 0 < μ.real (Metric.ball (0 : E) r) :=
     ENNReal.toReal_pos
       (IsOpen.measure_pos μ Metric.isOpen_ball ⟨0, Metric.mem_ball_self hr⟩).ne'
@@ -377,9 +394,9 @@ theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d
           μ (Metric.ball 0 r) ≤ ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r) :=
         mul_le_mul_of_nonneg_right (ENNReal.ofReal_le_ofReal htail) zero_le
       by_cases hi : i ∈ S <;> simp only [badSet, hi, ↓reduceIte]
-      · exact (addHaar_translated_ball_cap_neg_lt_le μ (v S) hr hη.le (hA i)).trans
+      · exact (addHaar_translated_ball_cap_neg_lt_le μ (v S) hr hM hη.le (hA i)).trans
           (by rwa [hfinrank])
-      · exact (addHaar_translated_ball_cap_le μ (v S) hr hη.le (hA i)).trans
+      · exact (addHaar_translated_ball_cap_le μ (v S) hr hM hη.le (hA i)).trans
           (by rwa [hfinrank])
     have hle : ((s / 4 + 1 : ℕ) : ℝ≥0∞) * μ (bad S) ≤
         (d₀ : ℝ≥0∞) * (ENNReal.ofReal ((s : ℝ) / (16 * d₀)) * μ (Metric.ball 0 r)) := by

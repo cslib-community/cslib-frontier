@@ -152,7 +152,7 @@ theorem IsTwoUniversal.conditionalEntropy_hash_le [Finite Seed] {seed : PMF Seed
 omit [Fintype Seed] [Fintype Output] in
 /-- Averaging over hash lengths `1, …, count` leaves at most the average logarithmic fiber size
 plus two bits, divided by `count`. This is the entropy bound in Holenstein's Lemma 3. -/
-theorem mean_conditionalEntropy_hash_le [Finite Seed] (count : ℕ) (seed : PMF Seed)
+theorem mean_conditionalEntropy_hash_le [Finite Seed] (count : ℕ) [NeZero count] (seed : PMF Seed)
     (source : PMF Input)
     (f : Input → Image) (hash : (i : Fin count) → Seed → Input → (Fin (i.val + 1) → Bool))
     (hhash : ∀ i, IsTwoUniversal seed (hash i)) (predicate : Fin count → Seed → Input → Bool) :
@@ -160,7 +160,7 @@ theorem mean_conditionalEntropy_hash_le [Finite Seed] (count : ℕ) (seed : PMF 
       (fun x => ((s, f x, hash i s x), predicate i s x))))) / count ≤
       ((∑ x, (source x).toReal * Real.logb 2 (Nat.card {y // f y = f x})) + 2) / count := by
   classical
-  apply div_le_div_of_nonneg_right _ (Nat.cast_nonneg count)
+  apply div_le_div_of_nonneg_right _ (Nat.cast_pos.2 (NeZero.pos count)).le
   calc
     _ ≤ ∑ i : Fin count, ∑ x, (source x).toReal *
         min 1 ((Nat.card {y // f y = f x} - 1 : ℕ) / (2 : ℝ) ^ (i.val + 1)) :=
