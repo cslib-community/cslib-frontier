@@ -37,7 +37,6 @@ import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.OfTuring.Space
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.EncLen
@@ -3461,16 +3460,10 @@ private theorem blockSimStep_iff_of_pure_next {r : ℕ} {p : Program .additive r
   cases hn
   exact hinv'
 
-private theorem ofFn_getD {r : ℕ} (f : Fin r → ℕ) (i : Fin r) :
-    (List.ofFn f).getD i.val 0 = f i := by
-  rw [List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact i.isLt), List.getElem_ofFn,
-    Option.getD_some]
-
 private theorem BlockSimInv.regs_getD {r : ℕ} {q : RAMBlockQuery r} {st : BlockSimState}
     {cur : State r} (hinv : BlockSimInv q st cur) (i : Fin r) :
     st.regs.getD i.val 0 = cur.data.regs i :=
-  hinv.2.2.2.2.2.1 ▸ ofFn_getD cur.data.regs i
+  hinv.2.2.2.2.2.1 ▸ List.getD_ofFn cur.data.regs i 0
 
 private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RAMBlockQuery r}
     {st : BlockSimState} {cur : State r} (hinv : BlockSimInv q st cur)
@@ -3484,7 +3477,6 @@ private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RA
       BlockSimInv q (blockSimStep (progToFlat p) st) nxt) := by
   have ⟨hok, hw, _, _, hpc, hregs, _, _, hbd, _⟩ := hinv
   have hgetD_reg := hinv.regs_getD
-  have hofFn_getD := ofFn_getD cur.data.regs
   let i0 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 0
   let i1 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 1
   rcases f with ⟨op, hop⟩
@@ -3504,7 +3496,7 @@ private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RA
       dsimp only [blockSimStep, blockSimCore]
       rw [hins_eq, hfl]
       simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Nat.reduceBEq,
-        beq_self_eq_true, hw, hregs, hofFn_getD,
+        beq_self_eq_true, hw, hregs, List.getD_ofFn,
         show cur.data.regs (args i0) + cur.data.regs (args i1) = res from rfl,
         decide_eq_true hfr, hpc, List.set_ofFn, Data.set, Bool.and_false, Bool.false_and]
     · refine blockSimStep_iff_of_fail ?_ fun nxt hn _ => by
@@ -3530,8 +3522,8 @@ private theorem blockSimStep_iff_alu {r : ℕ} {p : Program .additive r} {q : RA
     dsimp only [blockSimStep, blockSimCore]
     rw [hins_eq, hfl]
     simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Nat.reduceBEq, beq_self_eq_true,
-      hregs, hofFn_getD, show cur.data.regs (args i0) - cur.data.regs (args i1) = res from rfl, hpc,
-      List.set_ofFn, Data.set, Bool.and_false, Bool.false_and]
+      hregs, List.getD_ofFn, show cur.data.regs (args i0) - cur.data.regs (args i1) = res from rfl,
+      hpc, List.set_ofFn, Data.set, Bool.and_false, Bool.false_and]
 
 private theorem blockSimStep_iff_store {r : ℕ} {p : Program .additive r} {q : RAMBlockQuery r}
     {st : BlockSimState} {cur : State r}
@@ -3610,7 +3602,6 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
     (∀ nxt, Next q.w p cur nxt → Probe.writes (probes p cur) ⊆ q.endSnap.addrSet →
       BlockSimInv q (blockSimStep (progToFlat p) st) nxt) := by
   have ⟨hok, hw, _, _, hpc, hregs, _, _, _, _⟩ := hinv
-  have hofFn_getD := ofFn_getD cur.data.regs
   have hprog_get : (progToFlat p).getD st.pc faultFlatInstr =
       match p[cur.pc]? with | some ins => instrToFlat ins | none => faultFlatInstr := by
     rw [hpc, List.getD_eq_getElem?_getD, progToFlat, List.getElem?_map]
@@ -3647,12 +3638,12 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
       cases c with
       | eq a b =>
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, tpc, Cond.Holds, beq_iff_eq, Bool.and_false,
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, tpc, Cond.Holds, beq_iff_eq, Bool.and_false,
           Bool.false_and]
         by_cases h : cur.data.regs a = cur.data.regs b <;> simp [h]
       | lt a b =>
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, tpc, Cond.Holds, decide_eq_true_eq,
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, tpc, Cond.Holds, decide_eq_true_eq,
           Bool.and_false, Bool.false_and]
         by_cases h : cur.data.regs a < cur.data.regs b <;> simp [h]
     | op o =>
@@ -3677,7 +3668,7 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
         dsimp only [blockSimStep, blockSimCore]
         rw [hins_eq]
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, List.set_ofFn, Data.set, Bool.and_false,
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, List.set_ofFn, Data.set, Bool.and_false,
           Bool.false_and]
       | alu f d args => exact blockSimStep_iff_alu hinv hpc_ins hins_eq
       | load d addrReg =>
@@ -3689,8 +3680,8 @@ private theorem blockSimStep_step_iff {r : ℕ} {p : Program .additive r} {q : R
         dsimp only [blockSimStep, blockSimCore]
         rw [hins_eq]
         simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, instrToFlat, Nat.reduceBEq,
-          beq_self_eq_true, hpc, hregs, hofFn_getD, hlv, List.set_ofFn, Data.set, Bool.and_false,
-          Bool.false_and]
+          beq_self_eq_true, hpc, hregs, List.getD_ofFn, hlv, List.set_ofFn, Data.set,
+          Bool.and_false, Bool.false_and]
       | store addrReg valReg => exact blockSimStep_iff_store hend_sort hinv hpc_ins hins_eq
 
 private theorem blockSimStep_of_not_ok (prog : List FlatAddInstr) (st : BlockSimState)
@@ -4422,12 +4413,6 @@ private theorem qcomp_comp_pow {r D d D' C c_n K_l c_l : ℕ} {α β : Type}
       (Nat.mul_le_mul_left K_l (by simpa only [QT, pow_one] using qt_mono hD' q)) c_l))
     hw_f
 
-private theorem mem_ite_nil {α : Type} {b : Bool} {l : List α} {x : α}
-    (h : x ∈ if b then l else []) : b = true ∧ x ∈ l := by
-  split_ifs at h with hb
-  · exact ⟨hb, h⟩
-  · cases h
-
 private theorem listMax_encRAMWriteEntry_le {w W : ℕ} {ws : List RAMWriteEntry}
     (hw : w ≤ W) (hws : ∀ e ∈ ws, Fits w e.addr ∧ Fits w e.val) :
     listMax (fun e => (encRAMWriteEntry e).length) ws ≤ 3 * W + 1 :=
@@ -4810,8 +4795,8 @@ private theorem qcomp_gatherByKey {r D K_w : ℕ} {α : Type} {encα : α ↪ Li
   have hw_g := qcomp_ite hg (qcomp_of_lin (encRAMBlockQuery_w_inO r)) (qcomp_const 0 D)
   obtain ⟨_, hgbk⟩ := computableInO_gatherByKey (encα := encα) (encIn := encRAMBlockQuery r)
     defaultVal hw_g hdict hqs (M := fun q => (K_w + 2) * QS q)
-    (fun q p hp => let ⟨hgq, hp'⟩ := mem_ite_nil hp; hdict_bd q hgq p hp')
-    (fun q a ha => let ⟨hgq, ha'⟩ := mem_ite_nil ha; hqs_bd q hgq a ha')
+    (fun q p hp => let ⟨hgq, hp'⟩ := List.mem_ite_nil_right.mp hp; hdict_bd q hgq p hp')
+    (fun q a ha => let ⟨hgq, ha'⟩ := List.mem_ite_nil_right.mp ha; hqs_bd q hgq a ha')
   obtain ⟨D', hDD', hfin⟩ := qcomp_finish_gather hg hgbk hg_w
     (fun q => (Nat.size_le_size (by
       split_ifs with hgq
@@ -4843,8 +4828,8 @@ private theorem qcomp_gatherByIndex {r D K_w : ℕ} {α : Type} {encα : α ↪ 
   have hw_g := qcomp_ite hg (qcomp_of_lin (encRAMBlockQuery_w_inO r)) (qcomp_const 0 D)
   obtain ⟨_, hgbi⟩ := computableInO_gatherByIndex (encα := encα) (encIn := encRAMBlockQuery r)
     defaultVal hw_g htab hqs (M := fun q => (K_w + 2) * QS q)
-    (fun q v hv => let ⟨hgq, hv'⟩ := mem_ite_nil hv; htab_bd q hgq v hv')
-    (fun q a ha => let ⟨hgq, ha'⟩ := mem_ite_nil ha; hqs_bd q hgq a ha')
+    (fun q v hv => let ⟨hgq, hv'⟩ := List.mem_ite_nil_right.mp hv; htab_bd q hgq v hv')
+    (fun q a ha => let ⟨hgq, ha'⟩ := List.mem_ite_nil_right.mp ha; hqs_bd q hgq a ha')
   have hsum : ∀ q, (if g q then tab q else []).length + (if g q then qs q else []).length ≤
       2 * QN q + 1 := fun q => by
     split_ifs with hgq
