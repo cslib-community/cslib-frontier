@@ -193,11 +193,10 @@ feed, with their transitions) see:
   and the stored cross term `x₀ y₁ + z` is the domain-0 output register;
 * domain 1: `(x₁, y₁, x₁ y₀ + z)`;
 * the cross-domain cone of `x₀ y₁ + z`: `(x₀, y₁, z)`; that of `x₁ y₀ + z`: `(x₁, y₀, z)`. -/
-@[expose] def domIndepView₁ (s : F × F) (ω : F × F × F) : Fin 4 → F × F × F :=
-  ![(ω.1, ω.2.1, ω.1 * (s.2 - ω.2.1) + ω.2.2),
-    (s.1 - ω.1, s.2 - ω.2.1, (s.1 - ω.1) * ω.2.1 + ω.2.2),
-    (ω.1, s.2 - ω.2.1, ω.2.2),
-    (s.1 - ω.1, ω.2.1, ω.2.2)]
+@[expose] def domIndepView₁ (s : F × F) : F × F × F → Fin 4 → F × F × F
+  | (x₀, y₀, z) =>
+    ![(x₀, y₀, x₀ * (s.2 - y₀) + z), (s.1 - x₀, s.2 - y₀, (s.1 - x₀) * y₀ + z),
+      (x₀, s.2 - y₀, z), (s.1 - x₀, y₀, z)]
 
 /-- **Two consecutive evaluations.** The secret is the pair of consecutive inputs and every
 component sees its views in both evaluations, which covers the transition `h (old, new)` of every
@@ -246,13 +245,11 @@ leakage components (cones with the registers they feed, unused coordinates `0`) 
 * the two calculation cones, each combining its domain's shares with the other domain's blinded
   register and its own reshared correction: `(x₀, y₀, y₁ + z₀, x₀ z₀ + z₁)` and
   `(x₁, y₁, y₀ + z₀, x₁ z₀ + z₁)`. -/
-@[expose] def domDepView₁ (s : F × F) (ω : F × F × F × F) : Fin 6 → F × F × F × F :=
-  ![(ω.2.1, ω.2.2.1, 0, 0),
-    (s.2 - ω.2.1, ω.2.2.1, 0, 0),
-    (ω.1, ω.2.2.1, ω.2.2.2, 0),
-    (s.1 - ω.1, ω.2.2.1, ω.2.2.2, 0),
-    (ω.1, ω.2.1, s.2 - ω.2.1 + ω.2.2.1, ω.1 * ω.2.2.1 + ω.2.2.2),
-    (s.1 - ω.1, s.2 - ω.2.1, ω.2.1 + ω.2.2.1, (s.1 - ω.1) * ω.2.2.1 + ω.2.2.2)]
+@[expose] def domDepView₁ (s : F × F) : F × F × F × F → Fin 6 → F × F × F × F
+  | (x₀, y₀, z₀, z₁) =>
+    ![(y₀, z₀, 0, 0), (s.2 - y₀, z₀, 0, 0), (x₀, z₀, z₁, 0), (s.1 - x₀, z₀, z₁, 0),
+      (x₀, y₀, s.2 - y₀ + z₀, x₀ * z₀ + z₁),
+      (s.1 - x₀, s.2 - y₀, y₀ + z₀, (s.1 - x₀) * z₀ + z₁)]
 
 /-- Two consecutive evaluations, as for `domIndepView`. -/
 @[expose] def domDepView (s : Fin 2 → F × F) (ω : Fin 2 → F × F × F × F) :
@@ -261,8 +258,8 @@ leakage components (cones with the registers they feed, unused coordinates `0`) 
 
 /-- The secret-independent shape of each view. -/
 @[expose] def domDepShape : Fin 6 → F × F × F × F → F × F × F × F :=
-  ![fun p => (p.2.1, p.2.2.1, 0, 0), fun p => (p.2.1, p.2.2.1, 0, 0),
-    fun p => (p.1, p.2.2.1, p.2.2.2, 0), fun p => (p.1, p.2.2.1, p.2.2.2, 0), id, id]
+  ![fun | (_, y₀, z₀, _) => (y₀, z₀, 0, 0), fun | (_, y₀, z₀, _) => (y₀, z₀, 0, 0),
+    fun | (x₀, _, z₀, z₁) => (x₀, z₀, z₁, 0), fun | (x₀, _, z₀, z₁) => (x₀, z₀, z₁, 0), id, id]
 
 /-- The secret-dependent re-parametrization of the randomness behind each view. -/
 private def domDepRe (s : F × F) : Fin 6 → F × F × F × F → F × F × F × F :=
@@ -279,6 +276,7 @@ private def domDepReInv (s : F × F) : Fin 6 → F × F × F × F → F × F × 
 
 private theorem domDepView₁_eq (s : F × F) (ω : F × F × F × F) (i : Fin 6) :
     domDepView₁ s ω i = domDepShape i (domDepRe s i ω) := by
+  obtain ⟨a, b, c, d⟩ := ω
   fin_cases i <;> rfl
 
 private theorem domDepRe_injective (s : F × F) (i : Fin 6) :
