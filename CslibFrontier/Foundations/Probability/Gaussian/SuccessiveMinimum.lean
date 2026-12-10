@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
@@ -76,16 +77,8 @@ private theorem exp_neg_pi_mul_sq_intNeZeroEquiv (t : ℝ) (p : Bool × ℕ) :
 private theorem exp_neg_pi_mul_sq_add_one_le (t : ℝ) (m : ℕ) :
     Real.exp (-Real.pi * t ^ 2 * ((m : ℝ) + 1) ^ 2) ≤
       Real.exp (-Real.pi * t ^ 2) * Real.exp (-Real.pi * t ^ 2) ^ m := by
-  have hpow : Real.exp (-Real.pi * t ^ 2) * Real.exp (-Real.pi * t ^ 2) ^ m =
-      Real.exp (-Real.pi * t ^ 2 * ((m : ℝ) + 1)) := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_add]
-    congr 1
-    ring
-  rw [hpow]
-  apply Real.exp_le_exp.mpr
   have hm : (m : ℝ) + 1 ≤ ((m : ℝ) + 1) ^ 2 := by nlinarith [Nat.cast_nonneg (α := ℝ) m]
-  have hpt : 0 ≤ Real.pi * t ^ 2 := by positivity
-  nlinarith
+  real_log [hm, show (0 : ℝ) ≤ Real.pi * t ^ 2 by positivity]
 
 private theorem summable_nat_exp_neg_pi_mul_sq {t : ℝ} (ht : 0 < t) :
     Summable (fun m : ℕ ↦ Real.exp (-Real.pi * t ^ 2 * ((m : ℝ) + 1) ^ 2)) := by
@@ -203,12 +196,8 @@ private theorem dual_hyperplane_fiber_le
         have hvn : ‖v‖ ≠ 0 := hv_norm.ne'
         field_simp
         ring
-      simp only [gaussianWeight, ← Real.exp_add, hnorm_sq]
-      congr 1
-      have hsn : s ≠ 0 := hs.ne'
-      have hvn : ‖v‖ ≠ 0 := hv_norm.ne'
-      field_simp
-      ring
+      rw [gaussianWeight, gaussianWeight, hnorm_sq]
+      real_log
     rw [← ej.tsum_eq]
     simp_rw [hweight]
     rw [tsum_mul_left]

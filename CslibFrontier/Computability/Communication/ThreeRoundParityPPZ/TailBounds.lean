@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Fiber Clauses, Critical-Input Counting, and PPZ Tail Collapse
@@ -276,29 +274,10 @@ private theorem ppz_short_exp_lt {n L : ℕ}
     (hmain : (2 : ℝ) ^ n / 12 <
       (2 : ℝ) ^ L * (2 : ℝ) ^ ((n : ℝ) - (n : ℝ) / (4 * ((2 * L + 6 : ℕ) : ℝ)))) :
     (n : ℝ) < 4 * ((2 * L + 6 : ℕ) : ℝ) * ((L : ℝ) + 4) := by
-  have hpow_lhs : (2 : ℝ) ^ ((n : ℝ) - 4) < (2 : ℝ) ^ n / 12 := by
-    have h2m4 : (2 : ℝ) ^ ((n : ℝ) - 4) = (2 : ℝ) ^ n * (2 : ℝ) ^ (-4 : ℝ) := by
-      rw [sub_eq_add_neg, Real.rpow_add two_pos, Real.rpow_natCast]
-    have h16 : (2 : ℝ) ^ (-4 : ℝ) = 1 / 16 := by
-      rw [show (-4 : ℝ) = -((4 : ℕ) : ℝ) by norm_num, Real.rpow_neg two_pos.le,
-        Real.rpow_natCast]
-      norm_num
-    rw [h2m4, h16]
-    have hnpos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-    linarith
-  have hpow_rhs :
-      (2 : ℝ) ^ L * (2 : ℝ) ^ ((n : ℝ) - (n : ℝ) / (4 * ((2 * L + 6 : ℕ) : ℝ))) =
-        (2 : ℝ) ^ ((L : ℝ) + ((n : ℝ) - (n : ℝ) / (4 * ((2 * L + 6 : ℕ) : ℝ)))) := by
-    rw [Real.rpow_add two_pos, Real.rpow_natCast]
-  have hlt_pow :
-      (2 : ℝ) ^ ((n : ℝ) - 4) <
-        (2 : ℝ) ^ ((L : ℝ) + ((n : ℝ) - (n : ℝ) / (4 * ((2 * L + 6 : ℕ) : ℝ)))) := by
-    rw [← hpow_rhs]; exact hpow_lhs.trans hmain
-  have hexp : (n : ℝ) - 4 < (L : ℝ) + ((n : ℝ) - (n : ℝ) / (4 * ((2 * L + 6 : ℕ) : ℝ))) :=
-    (Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt_pow
-  have hw0_pos : (0 : ℝ) < 4 * ((2 * L + 6 : ℕ) : ℝ) := by positivity
-  have hdiv : (n : ℝ) / (4 * ((2 * L + 6 : ℕ) : ℝ)) < (L : ℝ) + 4 := by linarith
-  linarith [(div_lt_iff₀ hw0_pos).mp hdiv]
+  have h12 : (12 : ℝ) < 16 := by norm_num
+  have hlt : (2 : ℝ) ^ ((n : ℝ) / (4 * ((2 * L + 6 : ℕ) : ℝ))) < (2 : ℝ) ^ ((L : ℝ) + 4) := by
+    real_log [hmain, h12]
+  exact (div_lt_iff₀' (by positivity)).mp ((Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt)
 
 /-- **Real-analytic PPZ tail collapse:** converts the short-clause + long-clause cardinality bound
 at `L = ⌈2 * C⌉₊` into `Real.sqrt n / (4 * Real.sqrt 2) - 9 / 4 < C`. -/

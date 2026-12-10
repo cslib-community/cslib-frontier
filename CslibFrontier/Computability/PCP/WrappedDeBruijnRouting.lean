@@ -22,9 +22,13 @@ Theorem 5.8; [PolishchukSpielman1994]).
 Every permutation of `(k + 1)`-bit words is realized by one static switch setting when the graph
 has `(k + 1) ^ 2 ≤ m + 1` layers, from any starting layer
 (`WrappedDeBruijnSwitchSchedule`, `exists_wrappedDeBruijnRoute_perm`). The wires along those
-routes are colored by `exists_color_wrappedDeBruijnRoute_perm` when `(k + 1) ^ 2 ≤ m`. The gate
-constraints, the drawing of a circuit as a coloring instance, the size bounds and an executable
-callback remain open under #8457.
+routes are colored by `exists_color_wrappedDeBruijnRoute_perm` when `(k + 1) ^ 2 ≤ m`.
+`exists_color_wrappedDeBruijnWireGateInstance_iff` puts an optional Boolean gate on the same
+local view. Source colors extend to a valid coloring of the wires and the gates if and only if
+they extend to an assignment that stays constant on each wired route and equals the gate on the
+two successor colors. The vertex color is the output, and the zero-successor and one-successor
+colors are the inputs, in that order. Drawing a circuit as one coloring instance, the size
+bounds and an executable callback remain open under #8457.
 
 ## Main definitions
 
@@ -33,6 +37,8 @@ callback remain open under #8457.
 * `Cslib.PCP.wrappedDeBruijnWireAccepts`: the wire constraint at one vertex.
 * `Cslib.PCP.wrappedDeBruijnWireInstance`: the coloring instance with a wire constraint at every
   vertex.
+* `Cslib.PCP.wrappedDeBruijnWireGateInstance`: the wire constraint and an optional Boolean gate
+  at every vertex.
 
 ## Main results
 
@@ -48,6 +54,9 @@ callback remain open under #8457.
 * `Cslib.PCP.exists_color_wrappedDeBruijnWireInstance`: routes from one layer that are injective
   at every step, up to `depth` steps, extend any source colors to a coloring that satisfies
   every wire constraint.
+* `Cslib.PCP.exists_color_wrappedDeBruijnWireGateInstance_iff`: source colors extend to a valid
+  coloring of the wires and the gates if and only if they extend to an assignment that is
+  constant on each wired route and equals each gate on the two successor colors.
 
 ## References
 
@@ -190,5 +199,77 @@ theorem exists_color_wrappedDeBruijnWireInstance {A : Type*} [Inhabited A] {ι :
   rw [hon a s hs, Option.some_inj] at hd
   subst hd
   exact (hcolor a (s + 1) hs).trans (hcolor a s hs.le).symm
+
+/-- Wires together with an optional Boolean gate at every vertex. `k` and `m` are the word-width
+and layer parameters, as in `wrappedDeBruijnWireInstance`. The gate reads the same three colors
+as the wire constraint. Its output is the vertex color `c 0`, and its inputs are the
+zero-successor color `c 1` and the one-successor color `c 2`, in that order. `none` adds no
+gate. A unary operation is a function of the zero successor that ignores the one successor. A
+vertex may carry both a wire and a gate; the coloring then has to satisfy both, and the two
+constraints can disagree. -/
+@[expose]
+def wrappedDeBruijnWireGateInstance (k m : ℕ)
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)) :
+    WrappedDeBruijnColoringInstance Bool :=
+  ⟨k, m, fun v c =>
+    wrappedDeBruijnWireAccepts wire v c ∧ ∀ f, gate v = some f → c 0 = f (c 1) (c 2)⟩
+
+/-- Source colors extend along the wired routes to a coloring of `wrappedDeBruijnWireGateInstance`
+if and only if they extend to an assignment that carries each source color unchanged through
+step `t` and, at every gate, equals that gate applied to the zero-successor and one-successor
+colors.
+
+`hon` places the wire at each route step `s < t` in the direction `dir` takes there. `hoff`
+says every wire lies on one of those steps. The wire constraints are then exactly constancy on
+the routes: a valid coloring is constant by `color_wrappedDeBruijnRoute_eq`, and an assignment
+that is already constant on the routes satisfies every wire. The gate equations are imposed on
+the same assignment, so a gate that disagrees with the color a wire carries makes both sides
+false. Routes may share vertices. If they do and the source colors disagree, both sides are
+false, with no injectivity or layer hypothesis.
+
+The routes, the wires and the gates are given. This does not draw a circuit or choose the
+routes. That construction, the size bounds and the reduction remain open (#8457). -/
+theorem exists_color_wrappedDeBruijnWireGateInstance_iff {k m t : ℕ} {ι : Type*}
+    {wire : WrappedDeBruijnVertex k m → Option (ZMod 2)}
+    {gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)}
+    {dir : WrappedDeBruijnVertex k m → ZMod 2}
+    {src : ι → WrappedDeBruijnVertex k m}
+    (hon : ∀ a, ∀ s < t,
+      wire (wrappedDeBruijnRoute dir (src a) s) =
+        some (dir (wrappedDeBruijnRoute dir (src a) s)))
+    (hoff : ∀ u, wire u ≠ none →
+      ∃ a, ∃ s < t, wrappedDeBruijnRoute dir (src a) s = u)
+    (val : ι → Bool) :
+    (∃ color : WrappedDeBruijnVertex k m → Bool,
+      (∀ a, color (src a) = val a) ∧
+        ∀ v, (wrappedDeBruijnWireGateInstance k m wire gate).Valid color v) ↔
+      (∃ assign : WrappedDeBruijnVertex k m → Bool,
+        (∀ a, ∀ s ≤ t, assign (wrappedDeBruijnRoute dir (src a) s) = val a) ∧
+          ∀ v f, gate v = some f →
+            assign v = f (assign (wrappedDeBruijnSuccessor 0 v))
+              (assign (wrappedDeBruijnSuccessor 1 v))) := by
+  constructor
+  · rintro ⟨color, hsrc, hvalid⟩
+    refine ⟨color, fun a s hs => ?_, fun v f hf => ?_⟩
+    · have hconst : color (wrappedDeBruijnRoute dir (src a) s) = color (src a) :=
+        color_wrappedDeBruijnRoute_eq (fun r hr => hon a r (Nat.lt_of_lt_of_le hr hs))
+          (fun r _ => (hvalid (wrappedDeBruijnRoute dir (src a) r)).1)
+      exact hconst.trans (hsrc a)
+    · exact (hvalid v).2 f hf
+  · rintro ⟨assign, hcarry, hgate⟩
+    refine ⟨assign, fun a => hcarry a 0 (Nat.zero_le _), fun v => ?_⟩
+    have hwire : (wrappedDeBruijnWireInstance Bool k m wire).Valid assign v :=
+      valid_wrappedDeBruijnWireInstance_iff.mpr fun d hd => by
+        obtain ⟨a, s, hs, rfl⟩ := hoff v (hd ▸ Option.some_ne_none d)
+        rw [hon a s hs, Option.some_inj] at hd
+        subst hd
+        rw [show wrappedDeBruijnSuccessor (dir (wrappedDeBruijnRoute dir (src a) s))
+              (wrappedDeBruijnRoute dir (src a) s) =
+              wrappedDeBruijnRoute dir (src a) (s + 1) from rfl,
+            hcarry a (s + 1) hs, hcarry a s hs.le]
+    dsimp only [WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnWireGateInstance,
+      wrappedDeBruijnWireInstance] at hwire ⊢
+    exact ⟨hwire, fun f hf => hgate v f hf⟩
 
 end Cslib.PCP

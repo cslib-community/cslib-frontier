@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.GeometricTail
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Sparse query bounds
@@ -74,14 +75,12 @@ theorem saving_le_one (m : ℕ) : saving m ≤ 1 :=
 
 /-- `2^{-m/9} · 2^{m/9} = 1`. -/
 theorem saving_mul_two_rpow (m : ℕ) : saving m * (2 : ℝ) ^ ((m : ℝ) / 9) = 1 := by
-  rw [saving, ← Real.rpow_add two_pos, show -(m : ℝ) / 9 + (m : ℝ) / 9 = 0 by ring, Real.rpow_zero]
+  real_log [saving]
 
 /-- Express `saving m` as the real power `D^(-1/18)` for `D = D m`. -/
 theorem saving_eq_D_rpow (m : ℕ) : saving m = (D m : ℝ) ^ (-(1 / 18 : ℝ)) := by
-  rw [saving, D_eq_two_pow, ← Real.rpow_natCast 2 (2 * m), ← Real.rpow_mul two_pos.le]
-  congr 1
-  push_cast
-  ring
+  rw [D_eq_two_pow]
+  real_log [saving]
 
 /-! ### The first inequality -/
 
@@ -169,11 +168,8 @@ theorem sum_beta_large_orders_lt (m : ℕ) :
     simp only [mem_filter, mem_range, mem_Ico] at hd ⊢; omega
   refine (sum_beta_lt_of_subset m (m / 9 + 1) _ hs).trans_le ?_
   have hpow : (1 / 2 : ℝ) ^ (m / 9 + 1) ≤ saving m := by
-    have h12 : (1 / 2 : ℝ) ^ (m / 9 + 1) = (2 : ℝ) ^ (-((m / 9 + 1 : ℕ) : ℝ)) := by
-      rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, one_div, inv_pow]
-    rw [h12]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (by cast_linarith only [show m ≤ 9 * (m / 9 + 1) by omega])
+    real_log [saving, show (m : ℝ) ≤ 9 * ((m / 9 + 1 : ℕ) : ℝ) by
+      exact_mod_cast (show m ≤ 9 * (m / 9 + 1) by omega)]
   -- Multiply `hpow` by `2` and by `M`.
   gcongr
 
@@ -184,8 +180,7 @@ private theorem alpha_le (m d : ℕ) (hd : 9 * d ≤ m) :
     (alpha m d : ℝ)
       ≤ (72 : ℝ) ^ ((m : ℝ) / 9) * ((1 / 8 : ℝ) ^ d * 1 ^ (m - d) * (m.choose d : ℝ)) := by
   have hpow : (72 : ℝ) ^ d ≤ (72 : ℝ) ^ ((m : ℝ) / 9) := by
-    rw [← Real.rpow_natCast (72 : ℝ) d]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith only [hd])
+    real_log [show (9 * d : ℝ) ≤ m by exact_mod_cast hd]
   calc (alpha m d : ℝ) = (72 : ℝ) ^ d * ((1 / 8 : ℝ) ^ d * 1 ^ (m - d) * (m.choose d : ℝ)) := by
         rw [alpha, one_pow, mul_one, ← mul_assoc, ← mul_pow]
         push_cast
@@ -215,28 +210,9 @@ the stated positivity hypothesis. -/
 theorem sum_alpha_small_orders_lt (m : ℕ) (hm : 1 ≤ m) :
     ((∑ d ∈ (range (m + 1)).filter (fun d => 9 * d ≤ m), alpha m d : ℕ) : ℝ)
       < (2 : ℝ) ^ m * saving m := by
-  have hm9 : (0 : ℝ) < (m : ℝ) / 9 := by
-    have : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
-    positivity
+  have hm0 : (0 : ℝ) < m := by exact_mod_cast hm
   refine (sum_alpha_small_orders_le_aux m).trans_lt ?_
-  -- 72^{m/9} (9/8)^m = (72 · (9/8)^9)^{m/9}
-  have hleft : (72 : ℝ) ^ ((m : ℝ) / 9) * (9 / 8 : ℝ) ^ m
-      = (72 * (9 / 8 : ℝ) ^ 9) ^ ((m : ℝ) / 9) := by
-    rw [Real.mul_rpow (by norm_num) (by positivity), ← Real.rpow_natCast (9 / 8 : ℝ) 9,
-      ← Real.rpow_mul (by norm_num), ← Real.rpow_natCast (9 / 8 : ℝ) m]
-    congr 2
-    push_cast
-    ring
-  -- 256^{m/9} = 2^m · 2^{-m/9}
-  have hright : (256 : ℝ) ^ ((m : ℝ) / 9) = (2 : ℝ) ^ m * saving m := by
-    rw [saving, show (256 : ℝ) = (2 : ℝ) ^ ((8 : ℕ) : ℝ) by rw [Real.rpow_natCast]; norm_num,
-      ← Real.rpow_mul (by norm_num), ← Real.rpow_natCast (2 : ℝ) m, ← Real.rpow_add (by norm_num)]
-    congr 1
-    push_cast
-    ring
-  rw [hleft, ← hright]
-  -- `72 · (9/8)^9 < 208 < 256`.
-  exact Real.rpow_lt_rpow (by positivity) (by norm_num) hm9
+  real_log [saving, show (72 : ℝ) * (9 / 8 : ℝ) ^ (9 : ℕ) < 256 by norm_num]
 
 /-- The bound of `sum_alpha_small_orders_lt` with `≤`, which also holds for `m = 0`. -/
 private theorem sum_alpha_small_orders_le (m : ℕ) :
