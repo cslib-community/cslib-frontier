@@ -27,9 +27,9 @@ median of the `2 r` averages. Each group average has `k` times smaller variance
 `Cslib.Probability.expect_expect_sub_sq`), so by Chebyshev's inequality at most a third of the
 groups miss the mean by more than `ε` once `3 * PMF.variance p g ≤ k * ε ^ 2`; the median trick
 (`Cslib.Probability.pmf_iid_abs_median_sub_gt_le`) then gives failure probability at most
-`(8 / 9) ^ r` (`Cslib.Probability.pmf_medianOfMeans_abs_sub_gt_le`, with simultaneous union bounds
-`pmf_medianOfMeans_simultaneous_finset_le` and `pmf_medianOfMeans_simultaneous_le`, and uniform
-density form `dens_abs_medianOfMeans_sub_gt_le`). This is the amplification step of the frequency
+`(8 / 9) ^ r` (`Cslib.Probability.pmf_medianOfMeans_abs_sub_gt_le`, with simultaneous union bound
+`pmf_medianOfMeans_simultaneous_le`, and uniform density form `dens_abs_medianOfMeans_sub_gt_le`).
+This is the amplification step of the frequency
 moment estimators of Alon, Matias and Szegedy [AlonMatiasSzegedy1999, Theorem 2.2].
 
 ## Main definitions
@@ -42,8 +42,7 @@ moment estimators of Alon, Matias and Szegedy [AlonMatiasSzegedy1999, Theorem 2.
 
 * `Cslib.Probability.pmf_medianOfMeans_abs_sub_gt_le`: weighted-`PMF` median-of-means misses the
   mean by more than `ε` with probability at most `(8 / 9) ^ r`.
-* `Cslib.Probability.pmf_medianOfMeans_simultaneous_finset_le`,
-  `Cslib.Probability.pmf_medianOfMeans_simultaneous_le`: simultaneous union bounds over finitely
+* `Cslib.Probability.pmf_medianOfMeans_simultaneous_le`: simultaneous union bound over finitely
   many observables.
 * `Cslib.Probability.expect_expect_sub_sq`: the variance of an average of `k` independent uniform
   samples.
@@ -87,9 +86,7 @@ theorem pmf_medianOfMeans_abs_sub_gt_le {α : Type*} [Fintype α] (p : PMF α)
       ((PMF.iid p K).toOuterMeasure
         {v | ε < |(𝔼 l, g (v l)) - PMF.expect p g|}).toReal ≤ 1 / 3 := by
     rcases hε.eq_or_lt with rfl | hε'
-    · have h0 : PMF.variance p g = 0 :=
-        le_antisymm (by linarith) (Finset.sum_nonneg fun _ _ =>
-          mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
+    · have h0 : PMF.variance p g = 0 := le_antisymm (by linarith) (PMF.variance_nonneg p g)
       have hconst : ∀ x ∈ p.support, g x = PMF.expect p g := fun x hx => by
         have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
           mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).mp h0 x (mem_univ x)
@@ -115,30 +112,20 @@ theorem pmf_medianOfMeans_abs_sub_gt_le {α : Type*} [Fintype α] (p : PMF α)
   simpa only [medianOfMeansPMF, medianOfMeans,
     show (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 by norm_num] using hmed
 
-/-- Simultaneous weighted-`PMF` median-of-means bound over a finite index set `J`: if every
-`j ∈ J` satisfies `PMF.variance p (g j) ≤ V` and `3 * V ≤ K * ε ^ 2`, then the probability that
-any `j ∈ J` misses its mean by more than `ε` is at most `J.card * (8 / 9) ^ r`. -/
-theorem pmf_medianOfMeans_simultaneous_finset_le {α γ : Type*} [Fintype α] (p : PMF α)
-    (J : Finset γ) (g : γ → α → ℝ) {r K : ℕ} (hK : 0 < K) {V ε : ℝ} (hε : 0 ≤ ε)
-    (hvar : ∀ j ∈ J, PMF.variance p (g j) ≤ V) (hKV : 3 * V ≤ (K : ℝ) * ε ^ 2) :
-    ((medianOfMeansPMF p r K).toOuterMeasure
-      {ω | ∃ j ∈ J, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal ≤
-      (J.card : ℝ) * (8 / 9) ^ r :=
-  PMF.toOuterMeasure_toReal_le_card_mul (medianOfMeansPMF p r K) J
-    (fun j => {ω | ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|})
-    (fun _ hω => hω)
-    (fun j hj => pmf_medianOfMeans_abs_sub_gt_le p hK (g j) hε (by linarith [hvar j hj]))
-
-/-- Simultaneous weighted-`PMF` median-of-means bound over a finite index type `β`. -/
+/-- Simultaneous weighted-`PMF` median-of-means bound over a finite index type `β`: if every
+`j : β` satisfies `3 * PMF.variance p (g j) ≤ K * ε ^ 2`, then the probability that any `j : β`
+misses its mean by more than `ε` is at most `Fintype.card β * (8 / 9) ^ r`. -/
 theorem pmf_medianOfMeans_simultaneous_le {α β : Type*} [Fintype α] [Fintype β]
-    (p : PMF α) (g : β → α → ℝ) {r K : ℕ} (hK : 0 < K) {V ε : ℝ} (hε : 0 ≤ ε)
-    (hvar : ∀ j : β, PMF.variance p (g j) ≤ V) (hKV : 3 * V ≤ (K : ℝ) * ε ^ 2) :
+    (p : PMF α) (g : β → α → ℝ) {r K : ℕ} (hK : 0 < K) {ε : ℝ} (hε : 0 ≤ ε)
+    (hvar : ∀ j : β, 3 * PMF.variance p (g j) ≤ (K : ℝ) * ε ^ 2) :
     ((medianOfMeansPMF p r K).toOuterMeasure
       {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal ≤
       (Fintype.card β : ℝ) * (8 / 9) ^ r := by
-  simpa only [Finset.mem_univ, true_and, Finset.card_univ] using
-    pmf_medianOfMeans_simultaneous_finset_le p Finset.univ g (r := r) hK hε
-      (fun j _ => hvar j) hKV
+  rw [← Finset.card_univ]
+  exact PMF.toOuterMeasure_toReal_le_card_mul (medianOfMeansPMF p r K) Finset.univ
+    (fun j => {ω | ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|})
+    (fun _ ⟨j, hj⟩ => ⟨j, Finset.mem_univ j, hj⟩)
+    (fun j _ => pmf_medianOfMeans_abs_sub_gt_le p hK (g j) hε (hvar j))
 
 variable {Ω : Type*} [Fintype Ω]
 

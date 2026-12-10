@@ -40,8 +40,9 @@ uniform averages `𝔼` (`expect_uniformOfFintype`, `variance_uniformOfFintype`)
 
 * `Cslib.Probability.PMF.expect_const`, `.expect_add`, `.expect_sub`, `.expect_mul_const`,
   `.expect_sum`: linearity of finite `PMF` expectation.
-* `Cslib.Probability.PMF.variance_eq_expect_sq_sub_sq`, `.variance_le_expect_sq`,
-  `.variance_add_const`: second-moment formula, upper bound, and shift invariance of variance.
+* `Cslib.Probability.PMF.variance_nonneg`, `.variance_eq_expect_sq_sub_sq`,
+  `.variance_le_expect_sq`, `.variance_add_const`: nonnegativity, second-moment formula, upper
+  bound, and shift invariance of variance.
 * `Cslib.Probability.PMF.expect_uniformOfFintype`, `.variance_uniformOfFintype`: identification
   with uniform averages `𝔼`.
 * `Cslib.Probability.PMF.expect_iid_expect`, `.variance_iid_expect`,
@@ -90,6 +91,10 @@ theorem expect_mul_const (p : PMF α) (f : α → ℝ) (c : ℝ) :
 theorem expect_sum {ι : Type*} (s : Finset ι) (p : PMF α) (f : ι → α → ℝ) :
     expect p (fun x => ∑ i ∈ s, f i x) = ∑ i ∈ s, expect p (f i) :=
   (Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _).trans Finset.sum_comm
+
+/-- Variance is nonnegative. -/
+theorem variance_nonneg (p : PMF α) (f : α → ℝ) : 0 ≤ variance p f :=
+  Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
 
 /-- Second-moment formula `variance p f = expect p (f ^ 2) - (expect p f) ^ 2`. -/
 theorem variance_eq_expect_sq_sub_sq (p : PMF α) (f : α → ℝ) :

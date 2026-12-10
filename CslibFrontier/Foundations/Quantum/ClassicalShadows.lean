@@ -3171,8 +3171,8 @@ private theorem hkp_medianOfMeans_sampleComplexity {α β : Type*} [Fintype α] 
           {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal
           ≤ (Fintype.card β : ℝ) * (8 / 9) ^ shadowMedianRounds (Fintype.card β) δ :=
             pmf_medianOfMeans_simultaneous_le p g
-              (Nat.lt_of_lt_of_le Nat.zero_lt_one (one_le_shadowBatchSize V ε)) hε.le hvar
-              (three_mul_le_shadowBatchSize_mul_sq hε)
+              (Nat.lt_of_lt_of_le Nat.zero_lt_one (one_le_shadowBatchSize V ε)) hε.le
+              (fun j => by linarith [hvar j, three_mul_le_shadowBatchSize_mul_sq (V := V) hε])
       _ ≤ δ := mul_eight_ninths_pow_shadowMedianRounds_le hδ
   · have hr := shadowMedianRounds_le (Fintype.card β) δ
     have hK := shadowBatchSize_le hV ε
@@ -3339,7 +3339,8 @@ theorem hkp_pauli_witness_million {α : Type*} [Fintype α] (p : PMF α)
   have ⟨_, hr, _⟩ := hkp_pauli_witness_params
   have hprob :=
     pmf_medianOfMeans_simultaneous_le p g (r := 157) (K := 32400) (by omega)
-      (by norm_num : (0 : ℝ) ≤ 1 / 20) hvar (by norm_num)
+      (by norm_num : (0 : ℝ) ≤ 1 / 20)
+      (fun m => (mul_le_mul_of_nonneg_left (hvar m) (by norm_num)).trans (by norm_num))
   have hbound : ((10 ^ 6 : ℕ) : ℝ) * (8 / 9 : ℝ) ^ 157 ≤ 1 / 100 := by
     have h := mul_eight_ninths_pow_shadowMedianRounds_le (M := 10 ^ 6)
       (δ := (1 / 100 : ℝ)) (by norm_num)
