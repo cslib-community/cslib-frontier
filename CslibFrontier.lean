@@ -14263,6 +14263,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.StreamMalleability
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FloydWarshall
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SmallEpochProg
 public import CslibFrontier.Computability.Circuit.CastLE
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FinalProd
 public import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
