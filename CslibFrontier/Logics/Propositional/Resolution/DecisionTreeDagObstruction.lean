@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import CslibFrontier.Logics.Propositional.Tseitin
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.LinarithCast
@@ -21,7 +22,8 @@ import CslibFrontier.Tactic.LinarithCast
 
 This module proves two original proof-complexity results building directly on `Cslib.DecisionTree`,
 `Cslib.Logic.PL.IsSemanticRefutation` [Krajicek1997], `Cslib.Logic.PL.CNF.DuplicatorStrategy`
-[AtseriasDalmau2008], and `Cslib.Logic.PL.CNF.tseitinFormula` [Tseitin1983, BenSassonWigderson2001]:
+[AtseriasDalmau2008], `Cslib.Multigraph.graphWithout` / `compOf` / `exists_giant_compOf`, and
+`Cslib.Logic.PL.CNF.tseitinFormula` [Tseitin1983, BenSassonWigderson2001]:
 
 1. **Semantic decision-tree refutation width obstruction
    (`CNF.DuplicatorStrategy.not_isSemanticRefutation_of_depth_le`):**
@@ -34,34 +36,29 @@ This module proves two original proof-complexity results building directly on `C
    (`Tseitin.duplicatorStrategyOfLtMinBalancedCut`):**
    For every connected finite multigraph `ends : E → Sym2 V` with `2 ≤ |V|`, every charge function
    `χ : V → Bool`, and every `k < Multigraph.minBalancedCut ends`, deleting at most `k` edge labels
-   from `ends` always leaves a unique giant connected component of size strictly greater than
-   `2 |V| / 3` (`Tseitin.exists_giant_deletedCompVerts`). Consequently, the partial assignments of
-   size `≤ k` satisfying the Tseitin parity constraint on every small connected component
-   (`2 * |C| ≤ |V|`) form an explicit `k`-pebble `CNF.DuplicatorStrategy` for
-   `CNF.tseitinFormula ends χ`—without any clause-width exclusion. Combining both parts yields
-   unconditional nonexistence of depth-`w` semantic decision-tree refutations for every connected
-   multigraph with `3 * w < Multigraph.minBalancedCut ends`, for every finite multigraph of edge
-   expansion `h(G) ≥ h₀` with `3 * w < h₀ * |V| / 3`, and for the canonical expander Tseitin family
+   from `ends` leaves a unique giant connected component of size `> 2 |V| / 3`
+   (`Multigraph.exists_giant_compOf`). Consequently, the partial assignments of size `≤ k`
+   satisfying the Tseitin parity constraint on every small connected component (`2 * |C| ≤ |V|`)
+   form an explicit `k`-pebble `CNF.DuplicatorStrategy` for `CNF.tseitinFormula ends χ`—without
+   any clause-width exclusion. Combining both parts yields unconditional nonexistence of depth-`w`
+   semantic decision-tree refutations for every connected multigraph with
+   `3 * w < Multigraph.minBalancedCut ends`, for every finite multigraph of edge expansion
+   `h(G) ≥ h₀` with `3 * w < h₀ * |V| / 3`, and for the canonical expander Tseitin family
    `Tseitin.exists_expander_tseitinFormula`.
 
 ## Main definitions
 
-* `Cslib.Logic.PL.Tseitin.deleteEdges`, `Cslib.Logic.PL.Tseitin.deletedCompVerts`: simple graph and
-  connected-component vertex sets after deleting a subset `D : Finset E` of multigraph edge labels
-  (distinct from `SimpleGraph.deleteEdges`, which deletes unordered vertex pairs rather than
-  parallel-edge labels).
 * `Cslib.Logic.PL.Tseitin.duplicatorStrategyOfLtMinBalancedCut`: explicit connected-component
   parity `CNF.DuplicatorStrategy` for `CNF.tseitinFormula ends χ` with `k < minBalancedCut ends`.
 
 ## Main results
 
 * `Cslib.Logic.PL.CNF.DuplicatorStrategy.walk_decisionTree`: simulating any depth-`≤ d` decision
-  tree along an Atserias–Dalmau Duplicator strategy.
+  tree along an Atserias–Dalmau Duplicator strategy so all queried variables lie in the extended
+  domain (`t.queries σ' ⊆ d'`).
 * `Cslib.Logic.PL.CNF.DuplicatorStrategy.not_isSemanticRefutation_of_depth_le`: `3 * w`-pebble
   Duplicator strategies rule out all semantic refutations (`IsSemanticRefutation`) whose lines are
   decided by depth-`≤ w` decision trees.
-* `Cslib.Logic.PL.Tseitin.exists_giant_deletedCompVerts`: unique giant connected component of size
-  `> 2 |V| / 3` after deleting `< minBalancedCut ends` edges.
 * `Cslib.Logic.PL.Tseitin.not_isSemanticRefutation_of_three_mul_lt_minBalancedCut`,
   `Cslib.Logic.PL.Tseitin.not_isSemanticRefutation_of_edgeExpansion`,
   `Cslib.Logic.PL.Tseitin.exists_expander_duplicatorStrategy_and_not_isSemanticRefutation`:
@@ -91,18 +88,19 @@ namespace CNF.DuplicatorStrategy
 variable {V : Type*} [DecidableEq V] {φ : CNF V}
 
 /-- Walking a deterministic decision tree `t` starting from any Duplicator position `(σ, d)` with
-`#d + t.depth ≤ k` extends `(σ, d)` to a position `(σ', d')` (`#d' ≤ #d + t.depth`) and extracts a
-sub-assignment `(σ', q)` of size `#q ≤ t.depth` certifying a constant output `val` of `t`. -/
-theorem walk_decisionTree {k : ℕ} (S : DuplicatorStrategy φ k) :
-    ∀ (t : DecisionTree V Bool) {σ : V → Bool} {d : Finset V},
+`#d + t.depth ≤ k` extends `(σ, d)` to a position `(σ', d')` (`#d' ≤ #d + t.depth`) containing all
+variables queried along the path of `σ'` (`t.queries σ' ⊆ d'`). Callers obtain
+`#(t.queries σ') ≤ t.depth`, `S.Mem σ' (t.queries σ')`, and constant evaluation via
+`DecisionTree.card_queries_le_depth`, `S.restrict`, and
+`DecisionTree.eval_eq_of_forall_mem_queries`. -/
+theorem walk_decisionTree {β : Type*} {k : ℕ} (S : DuplicatorStrategy φ k) :
+    ∀ (t : DecisionTree V β) {σ : V → Bool} {d : Finset V},
       S.Mem σ d → #d + t.depth ≤ k →
-      ∃ (σ' : V → Bool) (d' q : Finset V) (val : Bool),
+      ∃ (σ' : V → Bool) (d' : Finset V),
         d ⊆ d' ∧ (∀ x ∈ d, σ' x = σ x) ∧ S.Mem σ' d' ∧ #d' ≤ #d + t.depth ∧
-        q ⊆ d' ∧ #q ≤ t.depth ∧ S.Mem σ' q ∧
-        ∀ z : V → Bool, (∀ x ∈ q, z x = σ' x) → t.eval z = val
-  | .leaf val, σ, d, hσ, _ =>
-    ⟨σ, d, ∅, val, Subset.rfl, fun _ _ => rfl, hσ, by simp, empty_subset d, by simp,
-      S.restrict hσ (empty_subset d), fun _ _ => rfl⟩
+        t.queries σ' ⊆ d'
+  | .leaf _, σ, d, hσ, _ =>
+    ⟨σ, d, Subset.rfl, fun _ _ => rfl, hσ, by simp, empty_subset d⟩
   | .node i t₀ t₁, σ, d, hσ, hcard => by
     have hstep : ∃ (σ₁ : V → Bool) (d₁ : Finset V), d ⊆ d₁ ∧ (∀ x ∈ d, σ₁ x = σ x) ∧
         i ∈ d₁ ∧ S.Mem σ₁ d₁ ∧ #d₁ ≤ #d + 1 := by
@@ -118,18 +116,13 @@ theorem walk_decisionTree {k : ℕ} (S : DuplicatorStrategy φ k) :
     simp only [DecisionTree.depth_node] at hcard
     let t' := cond (σ₁ i) t₁ t₀
     have ht'd : t'.depth ≤ max t₀.depth t₁.depth := by cases hbit : σ₁ i <;> simp [t', hbit]
-    obtain ⟨σ', d', q', val, hd'sub, hd'ag, hσ', hd'c, hq'sub, hq'c, _, heval⟩ :=
-      S.walk_decisionTree t' hσ₁ (by omega)
-    refine ⟨σ', d', insert i q', val, hd₁sub.trans hd'sub,
+    obtain ⟨σ', d', hd'sub, hd'ag, hσ', hd'c, hq'⟩ := S.walk_decisionTree t' hσ₁ (by omega)
+    refine ⟨σ', d', hd₁sub.trans hd'sub,
       fun x hx => (hd'ag x (hd₁sub hx)).trans (hd₁ag x hx), hσ',
-      by simp only [DecisionTree.depth_node]; omega,
-      insert_subset (hd'sub hi₁) hq'sub,
-      (card_insert_le i q').trans (by simp only [DecisionTree.depth_node]; omega),
-      S.restrict hσ' (insert_subset (hd'sub hi₁) hq'sub), fun z hz => ?_⟩
-    have hzi : z i = σ₁ i := (hz i (mem_insert_self i q')).trans (hd'ag i hi₁)
-    have hev := heval z fun x hx => hz x (mem_insert_of_mem hx)
-    simp only [DecisionTree.eval_node, hzi]
-    cases hbit : σ₁ i <;> simpa [t', hbit] using hev
+      by simp only [DecisionTree.depth_node]; omega, ?_⟩
+    have hi_eq : σ' i = σ₁ i := hd'ag i hi₁
+    simp only [DecisionTree.queries_node, hi_eq]
+    exact insert_subset (hd'sub hi₁) (by cases hbit : σ₁ i <;> simpa [t', hbit] using hq')
 termination_by t => t.depth
 decreasing_by
   simp only [DecisionTree.depth_node]
@@ -174,28 +167,28 @@ theorem not_isSemanticRefutation_of_depth_le {w s : ℕ} (S : DuplicatorStrategy
           Bool.eq_false_iff.2 fun hct => hfalse z hz (hcs z hct)
       · exact hfalse σ (fun _ _ => rfl) (huniv.symm ▸ Set.mem_univ σ)
       · obtain ⟨t₁, ht₁d, ht₁c⟩ := hcomp i₁
-        obtain ⟨σ₁, d₁, q₁, val₁, hd₁sub, hd₁ag, hσ₁, hd₁c, hq₁sub, hq₁c, hσ₁q, hev₁⟩ :=
-          S.walk_decisionTree t₁ hσ (by omega)
-        cases val₁ with
+        obtain ⟨σ₁, d₁, hd₁sub, hd₁ag, hσ₁, hd₁c, hq₁sub⟩ := S.walk_decisionTree t₁ hσ (by omega)
+        cases hval₁ : t₁.eval σ₁ with
         | false =>
           exact ih i₁.val hi₁ i₁.isLt
-            ⟨σ₁, q₁, hσ₁q, hq₁c.trans ht₁d, fun z hz hzm =>
-              Bool.false_ne_true ((hev₁ z hz).symm.trans ((ht₁c z).1 hzm))⟩
+            ⟨σ₁, t₁.queries σ₁, S.restrict hσ₁ hq₁sub, (t₁.card_queries_le_depth σ₁).trans ht₁d,
+              fun z hz hzm => Bool.false_ne_true
+                (hval₁.symm.trans ((t₁.eval_eq_of_forall_mem_queries hz).symm.trans
+                  ((ht₁c z).1 hzm)))⟩
         | true =>
           obtain ⟨t₂, ht₂d, ht₂c⟩ := hcomp i₂
-          obtain ⟨σ₂, _, q₂, val₂, _, hd₂ag, _, _, _, hq₂c, hσ₂q, hev₂⟩ :=
-            S.walk_decisionTree t₂ hσ₁ (by omega)
-          have hval₂ : val₂ = false := by
+          obtain ⟨σ₂, _, _, hd₂ag, hσ₂, _, hq₂sub⟩ := S.walk_decisionTree t₂ hσ₁ (by omega)
+          have hval₂ : t₂.eval σ₂ = false := by
             have hn2 : σ₂ ∉ D ⟨n, hn⟩ :=
               hfalse σ₂ fun x hx => (hd₂ag x (hd₁sub hx)).trans (hd₁ag x hx)
-            have ht1 : σ₂ ∈ D i₁ := (ht₁c σ₂).2 (hev₁ σ₂ fun x hx => hd₂ag x (hq₁sub hx))
-            have hf2 : σ₂ ∉ D i₂ := fun ht2 => hn2 (hsub ⟨ht1, ht2⟩)
-            have hne : t₂.eval σ₂ ≠ true := fun h => hf2 ((ht₂c σ₂).2 h)
-            rw [hev₂ σ₂ fun _ _ => rfl] at hne
-            exact Bool.eq_false_iff.2 hne
+            have ht1 : σ₂ ∈ D i₁ := (ht₁c σ₂).2 <|
+              (t₁.eval_eq_of_forall_mem_queries fun x hx => hd₂ag x (hq₁sub hx)).trans hval₁
+            exact Bool.eq_false_iff.2 fun ht2 => hn2 (hsub ⟨ht1, (ht₂c σ₂).2 ht2⟩)
           exact ih i₂.val hi₂ i₂.isLt
-            ⟨σ₂, q₂, hσ₂q, hq₂c.trans ht₂d, fun z hz hzm =>
-              Bool.false_ne_true (hval₂.symm.trans ((hev₂ z hz).symm.trans ((ht₂c z).1 hzm)))⟩
+            ⟨σ₂, t₂.queries σ₂, S.restrict hσ₂ hq₂sub, (t₂.card_queries_le_depth σ₂).trans ht₂d,
+              fun z hz hzm => Bool.false_ne_true
+                (hval₂.symm.trans ((t₂.eval_eq_of_forall_mem_queries hz).symm.trans
+                  ((ht₂c z).1 hzm)))⟩
   obtain ⟨r, hr⟩ := hD.2
   obtain ⟨σ₀, d₀, hσ₀⟩ := S.nonempty
   exact hno r.val r.isLt
@@ -203,307 +196,13 @@ theorem not_isSemanticRefutation_of_depth_le {w s : ℕ} (S : DuplicatorStrategy
 
 end CNF.DuplicatorStrategy
 
-/-! ### Part 2: Connected-component deletion and expander Tseitin `DuplicatorStrategy` -/
+/-! ### Part 2: Connected-component-parity expander Tseitin `DuplicatorStrategy` -/
 
 namespace Tseitin
 
-section Reachability
-
-variable {V E : Type*} (ends : E → Sym2 V)
-
-/-- Simple graph obtained from a multigraph `ends : E → Sym2 V` by deleting all edge labels in
-`D : Finset E`. Unlike `SimpleGraph.deleteEdges`, this preserves parallel edges outside `D`. -/
-@[expose] def deleteEdges (D : Finset E) : SimpleGraph V where
-  Adj u v := u ≠ v ∧ ∃ e, e ∉ D ∧ ends e = s(u, v)
-  symm := ⟨fun _ _ ⟨hne, e, he, h⟩ => ⟨hne.symm, e, he, by rwa [Sym2.eq_swap]⟩⟩
-  loopless := ⟨fun _ ⟨hne, _⟩ => hne rfl⟩
-
-/-- Vertex set of the connected component of `v` after deleting the edge labels in `D`. -/
-@[expose] noncomputable def deletedCompVerts [Fintype V] (D : Finset E) (v : V) : Finset V :=
-  open Classical in univ.filter fun u => (deleteEdges ends D).Reachable v u
-
-variable [Fintype V]
-
-private theorem mem_deletedCompVerts {D : Finset E} {u v : V} :
-    u ∈ deletedCompVerts ends D v ↔ (deleteEdges ends D).Reachable v u := by
-  classical simp [deletedCompVerts]
-
-private theorem self_mem_deletedCompVerts (D : Finset E) (v : V) : v ∈ deletedCompVerts ends D v :=
-  (mem_deletedCompVerts ends).2 .rfl
-
-private theorem deletedCompVerts_eq_of_mem {D : Finset E} {u v : V}
-    (h : u ∈ deletedCompVerts ends D v) :
-    deletedCompVerts ends D u = deletedCompVerts ends D v := by
-  ext w
-  simp only [mem_deletedCompVerts] at h ⊢
-  exact ⟨fun hw => h.trans hw, fun hw => h.symm.trans hw⟩
-
-private theorem deletedCompVerts_eq_or_disjoint (D : Finset E) (u v : V) :
-    deletedCompVerts ends D u = deletedCompVerts ends D v ∨
-      Disjoint (deletedCompVerts ends D u) (deletedCompVerts ends D v) := by
-  by_cases h : u ∈ deletedCompVerts ends D v
-  · exact .inl (deletedCompVerts_eq_of_mem ends h)
-  · right
-    rw [disjoint_left]
-    intro w hwu hwv
-    rw [mem_deletedCompVerts] at h hwu hwv
-    exact h (hwv.trans hwu.symm)
-
-private theorem deletedCompVerts_mono {D₁ D₂ : Finset E} (hsub : D₁ ⊆ D₂) (v : V) :
-    deletedCompVerts ends D₂ v ⊆ deletedCompVerts ends D₁ v := fun u hu => by
-  rw [mem_deletedCompVerts] at hu ⊢
-  have hle : deleteEdges ends D₂ ≤ deleteEdges ends D₁ :=
-    fun a b ⟨hne, e, he, heq⟩ => ⟨hne, e, fun hmem => he (hsub hmem), heq⟩
-  exact hu.mono hle
-
-/-- When deleting a non-bridge edge `e` (whose endpoints remain connected), all connected
-components remain unchanged. -/
-private theorem deletedCompVerts_insert_of_reachable [DecidableEq E] {D : Finset E} {e : E}
-    {x y : V}
-    (he : ends e = s(x, y)) (hreach : (deleteEdges ends (insert e D)).Reachable x y) (v : V) :
-    deletedCompVerts ends (insert e D) v = deletedCompVerts ends D v := by
-  refine Subset.antisymm (deletedCompVerts_mono ends (subset_insert e D) v) fun u hu => ?_
-  rw [mem_deletedCompVerts] at hu ⊢
-  obtain ⟨p⟩ := hu
-  induction p with
-  | nil => exact .rfl
-  | @cons a b c hadj _ ih =>
-    refine .trans ?_ ih
-    obtain ⟨hne, e', he'D, he'eq⟩ := hadj
-    by_cases heq : e' = e
-    · subst heq
-      rw [he] at he'eq
-      rcases Sym2.eq_iff.1 he'eq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact hreach
-      · exact hreach.symm
-    · exact (show (deleteEdges ends (insert e D)).Adj a b from
-        ⟨hne, e', fun hmem => (mem_insert.1 hmem).elim heq he'D, he'eq⟩).reachable
-
-/-- Deleting a non-loop edge `e ∉ D` splits `deletedCompVerts ends D x` into the union of the new
-components of `x` and `y`. -/
-private theorem bridge_split_union [DecidableEq V] [DecidableEq E] {D : Finset E} {e : E} {x y : V}
-    (he : ends e = s(x, y)) (hxy : x ≠ y) (heD : e ∉ D) :
-    deletedCompVerts ends D x =
-      deletedCompVerts ends (insert e D) x ∪ deletedCompVerts ends (insert e D) y := by
-  have hyx : y ∈ deletedCompVerts ends D x :=
-    (mem_deletedCompVerts ends).2
-      (show (deleteEdges ends D).Adj x y from ⟨hxy, e, heD, he⟩).reachable
-  refine Subset.antisymm ?_ (union_subset (deletedCompVerts_mono ends (subset_insert e D) x)
-    ((deletedCompVerts_mono ends (subset_insert e D) y).trans
-      (deletedCompVerts_eq_of_mem ends hyx).subset))
-  intro u hu
-  rw [mem_union, mem_deletedCompVerts, mem_deletedCompVerts]
-  obtain ⟨p⟩ := (mem_deletedCompVerts ends).1 hu
-  suffices hwalk : ∀ {a b : V}, (deleteEdges ends D).Walk a b →
-      ((deleteEdges ends (insert e D)).Reachable x a ∨
-        (deleteEdges ends (insert e D)).Reachable y a) →
-      ((deleteEdges ends (insert e D)).Reachable x b ∨
-        (deleteEdges ends (insert e D)).Reachable y b) from
-    hwalk p (.inl .rfl)
-  intro a b p
-  induction p with
-  | nil => exact id
-  | @cons a b c hadj _ ih =>
-    intro ha
-    refine ih ?_
-    obtain ⟨hne, e', he'D, he'eq⟩ := hadj
-    by_cases heq : e' = e
-    · subst heq
-      rw [he] at he'eq
-      rcases Sym2.eq_iff.1 he'eq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact .inr .rfl
-      · exact .inl .rfl
-    · have hadj' : (deleteEdges ends (insert e D)).Adj a b :=
-        ⟨hne, e', fun hmem => (mem_insert.1 hmem).elim heq he'D, he'eq⟩
-      exact ha.imp (fun h => h.trans hadj'.reachable) (fun h => h.trans hadj'.reachable)
-
-/-- Any vertex outside `deletedCompVerts ends D x` keeps the exact same connected component after
-deleting `e` (with `ends e = s(x, y)`). -/
-private theorem deletedCompVerts_insert_of_not_mem [DecidableEq E] {D : Finset E} {e : E}
-    {x y v : V} (he : ends e = s(x, y)) (hv : v ∉ deletedCompVerts ends D x) :
-    deletedCompVerts ends (insert e D) v = deletedCompVerts ends D v := by
-  refine Subset.antisymm (deletedCompVerts_mono ends (subset_insert e D) v) fun u hu => ?_
-  rw [mem_deletedCompVerts] at hu ⊢
-  obtain ⟨p⟩ := hu
-  suffices hwalk : ∀ {a b : V}, (deleteEdges ends D).Walk a b →
-      a ∉ deletedCompVerts ends D x → (deleteEdges ends (insert e D)).Reachable a b from
-    hwalk p hv
-  intro a b p
-  induction p with
-  | nil => intro _; exact .rfl
-  | @cons a b c hadj _ ih =>
-    intro ha
-    have hb : b ∉ deletedCompVerts ends D x := fun hbx =>
-      ha ((mem_deletedCompVerts ends).2
-        (((mem_deletedCompVerts ends).1 hbx).trans hadj.symm.reachable))
-    obtain ⟨hne, e', he'D, he'eq⟩ := hadj
-    have hne_e : e' ≠ e := by
-      intro h
-      subst h
-      rw [he] at he'eq
-      rcases Sym2.eq_iff.1 he'eq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ha (self_mem_deletedCompVerts ends D x)
-      · exact hb (self_mem_deletedCompVerts ends D x)
-    exact (show (deleteEdges ends (insert e D)).Adj a b from
-      ⟨hne, e', fun hmem => (mem_insert.1 hmem).elim hne_e he'D, he'eq⟩).reachable.trans (ih hb)
-
-end Reachability
-
 section MultigraphComponents
 
-variable {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
-variable (ends : E → Sym2 V)
-
-private theorem edgeCut_deletedCompVerts_subset (D : Finset E) (v : V) :
-    Multigraph.edgeCut ends (deletedCompVerts ends D v) ⊆ D := by
-  intro e he
-  have hrep : ∃ a b, ends e = s(a, b) := Sym2.ind (fun a b => ⟨a, b, rfl⟩) (ends e)
-  rcases hrep with ⟨a, b, hab⟩
-  have hcut := (Multigraph.mem_edgeCut_of_ends_eq hab).1 he
-  by_contra hneD
-  have step : ∀ {x y : V}, ends e = s(x, y) → x ∈ deletedCompVerts ends D v →
-      y ∉ deletedCompVerts ends D v → False := fun {x y} hxy hx hy =>
-    hy ((mem_deletedCompVerts ends).2 (((mem_deletedCompVerts ends).1 hx).trans
-      (show (deleteEdges ends D).Adj x y from ⟨fun h => hy (h ▸ hx), e, hneD, hxy⟩).reachable))
-  by_cases ha : a ∈ deletedCompVerts ends D v
-  · exact step hab ha (hcut.1 ha)
-  · exact step (hab.trans Sym2.eq_swap) (by tauto) ha
-
-private theorem edgeCut_biUnion_deletedCompVerts_subset (D : Finset E) (T : Finset (Finset V))
-    (hT : ∀ C ∈ T, ∃ v : V, C = deletedCompVerts ends D v) :
-    Multigraph.edgeCut ends (T.biUnion id) ⊆ D := by
-  intro e he
-  have hrep : ∃ a b, ends e = s(a, b) := Sym2.ind (fun a b => ⟨a, b, rfl⟩) (ends e)
-  rcases hrep with ⟨a, b, hab⟩
-  have hcut := (Multigraph.mem_edgeCut_of_ends_eq hab).1 he
-  have step : ∀ {x y : V}, ends e = s(x, y) → x ∈ T.biUnion id → y ∉ T.biUnion id → e ∈ D := by
-    intro x y hxy hx hy
-    obtain ⟨C, hCT, hxC⟩ := mem_biUnion.1 hx
-    obtain ⟨v, rfl⟩ := hT C hCT
-    have hyC : y ∉ deletedCompVerts ends D v := fun hy' => hy (mem_biUnion.2 ⟨_, hCT, hy'⟩)
-    exact edgeCut_deletedCompVerts_subset ends D v
-      ((Multigraph.mem_edgeCut_of_ends_eq hxy).2 (by tauto))
-  by_cases ha : a ∈ T.biUnion id
-  · exact step hab ha (hcut.1 ha)
-  · exact step (hab.trans Sym2.eq_swap) (by tauto) ha
-
-omit [Fintype E] in
-private theorem pairwiseDisjoint_image_deletedCompVerts (D : Finset E) (S : Finset V) :
-    ((S.image (deletedCompVerts ends D) : Finset (Finset V)) :
-      Set (Finset V)).PairwiseDisjoint id := by
-  intro C₁ hC₁ C₂ hC₂ hne
-  obtain ⟨u, _, rfl⟩ := mem_image.1 hC₁
-  obtain ⟨v, _, rfl⟩ := mem_image.1 hC₂
-  exact (deletedCompVerts_eq_or_disjoint ends D u v).resolve_left hne
-
-omit [Fintype E] in
-private theorem biUnion_image_deletedCompVerts_of_closed (D : Finset E) (S : Finset V)
-    (hclosed : ∀ u ∈ S, deletedCompVerts ends D u ⊆ S) :
-    (S.image (deletedCompVerts ends D)).biUnion id = S := by
-  classical
-  ext u
-  simp only [mem_biUnion, id, mem_image]
-  exact ⟨fun ⟨_, ⟨w, hwS, rfl⟩, huw⟩ => hclosed w hwS huw,
-    fun huS => ⟨deletedCompVerts ends D u, ⟨u, huS, rfl⟩, self_mem_deletedCompVerts ends D u⟩⟩
-
-/-- **Unique giant component lemma:** if `#D < Multigraph.minBalancedCut ends` and `2 ≤ |V|`,
-then `deleteEdges ends D` has a connected component containing strictly more than `2 |V| / 3`
-vertices (and therefore every other component has strictly fewer than `|V| / 3` vertices). -/
-theorem exists_giant_deletedCompVerts {D : Finset E} (hV : 2 ≤ Fintype.card V)
-    (hD : #D < Multigraph.minBalancedCut ends) :
-    ∃ v₀ : V, 2 * Fintype.card V < 3 * #(deletedCompVerts ends D v₀) := by
-  classical
-  let comps : Finset (Finset V) := univ.image (deletedCompVerts ends D)
-  have hcomps_disj := pairwiseDisjoint_image_deletedCompVerts ends D univ
-  have hcomps_cover : comps.biUnion id = univ :=
-    biUnion_image_deletedCompVerts_of_closed ends D univ fun _ _ => subset_univ _
-  have hbig : ∃ v₀ : V, Fintype.card V < 2 * #(deletedCompVerts ends D v₀) := by
-    by_contra hall
-    push Not at hall
-    by_cases hmid : ∃ v : V, Fintype.card V ≤ 3 * #(deletedCompVerts ends D v)
-    · obtain ⟨v, hv⟩ := hmid
-      have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends hv
-        (by have := hall v; omega)
-      have hsub := card_le_card (edgeCut_deletedCompVerts_subset ends D v)
-      omega
-    · push Not at hmid
-      let P : Finset (Finset (Finset V)) :=
-        comps.powerset.filter fun T => Fintype.card V ≤ 3 * #(T.biUnion id)
-      have hPne : P.Nonempty := ⟨comps, mem_filter.2 ⟨mem_powerset.2 Subset.rfl, by
-        rw [hcomps_cover, card_univ]; omega⟩⟩
-      obtain ⟨T, hTP, hTmin⟩ := P.exists_min_image Finset.card hPne
-      have hTsub : T ⊆ comps := mem_powerset.1 (mem_filter.1 hTP).1
-      have hTge : Fintype.card V ≤ 3 * #(T.biUnion id) := (mem_filter.1 hTP).2
-      obtain ⟨C, hCT⟩ : T.Nonempty :=
-        T.eq_empty_or_nonempty.resolve_left fun h => by simp [h] at hTge; omega
-      obtain ⟨v, _, rfl⟩ := mem_image.1 (hTsub hCT)
-      let T' := T.erase (deletedCompVerts ends D v)
-      have hT'lt : 3 * #(T'.biUnion id) < Fintype.card V := by
-        by_contra hge
-        exact not_lt.2 (hTmin T' (mem_filter.2
-          ⟨mem_powerset.2 ((erase_subset _ _).trans hTsub), not_lt.1 hge⟩))
-          (card_erase_lt_of_mem hCT)
-      have hdisj : Disjoint (deletedCompVerts ends D v) (T'.biUnion id) :=
-        (disjoint_biUnion_right _ _ _).2 fun C' hC' =>
-          hcomps_disj (hTsub hCT) (hTsub (mem_of_mem_erase hC')) (mem_erase.1 hC').1.symm
-      have hcard_split : #(T.biUnion id) = #(T'.biUnion id) + #(deletedCompVerts ends D v) := by
-        rw [← insert_erase hCT, biUnion_insert, id, card_union_of_disjoint hdisj, add_comm]
-      have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends hTge
-        (by have := hmid v; omega)
-      have hsub := card_le_card (edgeCut_biUnion_deletedCompVerts_subset ends D T fun C' hC' => by
-        obtain ⟨u, _, rfl⟩ := mem_image.1 (hTsub hC')
-        exact ⟨u, rfl⟩)
-      omega
-  obtain ⟨v₀, hv₀⟩ := hbig
-  refine ⟨v₀, ?_⟩
-  set S := (deletedCompVerts ends D v₀)ᶜ
-  have hScard : #S + #(deletedCompVerts ends D v₀) = Fintype.card V := card_compl_add_card _
-  have hScut : #(Multigraph.edgeCut ends S) < Multigraph.minBalancedCut ends := by
-    rw [Multigraph.edgeCut_compl]
-    exact lt_of_le_of_lt (card_le_card (edgeCut_deletedCompVerts_subset ends D v₀)) hD
-  have hSlt := Multigraph.three_mul_card_lt_of_card_edgeCut_lt hScut (by omega)
-  omega
-
-omit [Fintype V] in
-private theorem union_eq_symmDiff_of_disjoint {A B : Finset V} (h : Disjoint A B) :
-    A ∪ B = symmDiff A B := by
-  ext x
-  simp only [mem_union, mem_symmDiff]
-  have hnot : ¬ (x ∈ A ∧ x ∈ B) := fun ⟨ha, hb⟩ => disjoint_left.1 h ha hb
-  tauto
-
-omit [Fintype V] in
-private theorem biUnion_bool_sum_of_disj {f : Finset V → Bool} (hempty : f ∅ = false)
-    (hunion : ∀ {A B : Finset V}, Disjoint A B → f (A ∪ B) = xor (f A) (f B))
-    (T : Finset (Finset V)) (hdisj : (T : Set (Finset V)).PairwiseDisjoint id) :
-    f (T.biUnion id) = ∑ C ∈ T, f C := by
-  classical
-  induction T using Finset.induction with
-  | empty => exact hempty
-  | @insert C T hCT ih =>
-    have hdisj' : (T : Set (Finset V)).PairwiseDisjoint id := hdisj.subset (subset_insert C T)
-    have hCTdisj : Disjoint C (T.biUnion id) :=
-      (disjoint_biUnion_right _ _ _).2 fun C' hC' =>
-        hdisj (mem_insert_self C T) (mem_insert_of_mem hC') (fun h => hCT (h ▸ hC'))
-    rw [biUnion_insert, id, hunion hCTdisj, sum_insert hCT, ih hdisj', Bool.add_eq_xor]
-
-private theorem parityOn_edgeCut_biUnion (T : Finset (Finset V))
-    (hdisj : (T : Set (Finset V)).PairwiseDisjoint id) (σ : E → Bool) :
-    parityOn (Multigraph.edgeCut ends (T.biUnion id)) σ =
-      ∑ C ∈ T, parityOn (Multigraph.edgeCut ends C) σ := by
-  classical
-  exact biUnion_bool_sum_of_disj (f := fun C => parityOn (Multigraph.edgeCut ends C) σ)
-    (by simp)
-    (fun h => by
-      rw [union_eq_symmDiff_of_disjoint h, Multigraph.edgeCut_symmDiff, parityOn_symmDiff])
-    T hdisj
-
-omit [Fintype V] in
-private theorem parityOn_biUnion_disj (T : Finset (Finset V))
-    (hdisj : (T : Set (Finset V)).PairwiseDisjoint id) (χ : V → Bool) :
-    parityOn (T.biUnion id) χ = ∑ C ∈ T, parityOn C χ :=
-  biUnion_bool_sum_of_disj (f := fun C => parityOn C χ)
-    (by simp) (fun h => parityOn_union h χ) T hdisj
+variable {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] (ends : E → Sym2 V)
 
 omit [Fintype E] in
 private theorem exists_update_parityOn_eq [DecidableEq E] {S : Finset E} {e : E} (he : e ∈ S)
@@ -516,143 +215,39 @@ private theorem exists_update_parityOn_eq [DecidableEq E] {S : Finset E} {e : E}
     cases hp : parityOn S σ <;> cases target <;> simp_all
 
 /-- Small-component Tseitin parity invariant for partial assignments `(σ, D)` of size `#D ≤ k`:
-every connected component `C` of `deleteEdges ends D` with `2 * #C ≤ |V|` satisfies
+every connected component `C` of `Multigraph.graphWithout ends D` with `2 * #C ≤ |V|` satisfies
 `parityOn C χ = parityOn (Multigraph.edgeCut ends C) σ`. -/
 private def smallCompParity (χ : V → Bool) (k : ℕ) (σ : E → Bool) (D : Finset E) : Prop :=
-  #D ≤ k ∧ ∀ v : V, 2 * #(deletedCompVerts ends D v) ≤ Fintype.card V →
-    parityOn (deletedCompVerts ends D v) χ =
-      parityOn (Multigraph.edgeCut ends (deletedCompVerts ends D v)) σ
+  #D ≤ k ∧ ∀ v : V, 2 * #(Multigraph.compOf ends D v) ≤ Fintype.card V →
+    parityOn (Multigraph.compOf ends D v) χ =
+      parityOn (Multigraph.edgeCut ends (Multigraph.compOf ends D v)) σ
 
 private theorem smallCompParity_restrict {χ : V → Bool} {k : ℕ} {σ : E → Bool}
     {D D' : Finset E} (h : smallCompParity ends χ k σ D) (hsub : D' ⊆ D) :
     smallCompParity ends χ k σ D' := by
   classical
   refine ⟨(card_le_card hsub).trans h.1, fun v hv => ?_⟩
-  set C' := deletedCompVerts ends D' v
-  let T : Finset (Finset V) := C'.image (deletedCompVerts ends D)
-  have hTdisj := pairwiseDisjoint_image_deletedCompVerts ends D C'
-  have hclosed : ∀ w ∈ C', deletedCompVerts ends D w ⊆ C' := fun w hwC' =>
-    (deletedCompVerts_mono ends hsub w).trans (deletedCompVerts_eq_of_mem ends hwC').subset
-  have hTunion : T.biUnion id = C' := biUnion_image_deletedCompVerts_of_closed ends D C' hclosed
-  have hpar : ∀ C ∈ T, parityOn C χ = parityOn (Multigraph.edgeCut ends C) σ := by
-    intro C hCT
-    obtain ⟨u, huC', rfl⟩ := mem_image.1 hCT
-    exact h.2 u (by have := card_le_card (hclosed u huC'); omega)
-  rw [← hTunion, parityOn_biUnion_disj T hTdisj χ, parityOn_edgeCut_biUnion ends T hTdisj σ]
-  exact sum_congr rfl hpar
+  set C' := Multigraph.compOf ends D' v
+  let T : Finset (Finset V) := C'.image (Multigraph.compOf ends D)
+  have hTdisj : (T : Set (Finset V)).PairwiseDisjoint id := fun C₁ h₁ C₂ h₂ hne => by
+    obtain ⟨u, _, rfl⟩ := mem_image.1 h₁
+    obtain ⟨w, _, rfl⟩ := mem_image.1 h₂
+    exact (Multigraph.compOf_eq_or_disjoint ends D u w).resolve_left hne
+  have hclosed : ∀ w ∈ C', Multigraph.compOf ends D w ⊆ C' := fun w hwC' =>
+    (Multigraph.compOf_subset_of_subset hsub w).trans (Multigraph.compOf_eq_of_mem hwC').subset
+  have hTunion : T.biUnion id = C' := by
+    ext u
+    simp only [T, mem_biUnion, id, mem_image]
+    exact ⟨fun ⟨_, ⟨w, hwC', rfl⟩, huw⟩ => hclosed w hwC' huw,
+      fun huC' => ⟨Multigraph.compOf ends D u, ⟨u, huC', rfl⟩, Multigraph.self_mem_compOf ends D u⟩⟩
+  rw [← hTunion, Multigraph.parityOn_edgeCut_eq_parityOn_incidence, parityOn_biUnion hTdisj,
+    parityOn_biUnion hTdisj]
+  refine parityOn_congr fun C hCT => ?_
+  obtain ⟨u, huC', rfl⟩ := mem_image.1 hCT
+  rw [← Multigraph.parityOn_edgeCut_eq_parityOn_incidence]
+  exact h.2 u (by have := card_le_card (hclosed u huC'); omega)
 
 variable [DecidableEq E]
-
-private theorem smallCompParity_extend_bridge_small {χ : V → Bool} {k : ℕ} {σ : E → Bool}
-    {D : Finset E} {e : E} {x y : V} (h : smallCompParity ends χ k σ D)
-    (hlt : #D < k) (he : ends e = s(x, y)) (hxy : x ≠ y) (heD : e ∉ D)
-    (hnr : ¬ (deleteEdges ends (insert e D)).Reachable x y)
-    (hKsmall : 2 * #(deletedCompVerts ends D x) ≤ Fintype.card V) :
-    ∃ τ : E → Bool, (∀ e' ∈ D, τ e' = σ e') ∧ smallCompParity ends χ k τ (insert e D) := by
-  set K := deletedCompVerts ends D x
-  set K₁ := deletedCompVerts ends (insert e D) x
-  set K₂ := deletedCompVerts ends (insert e D) y
-  have hdisj : Disjoint K₁ K₂ :=
-    (deletedCompVerts_eq_or_disjoint ends (insert e D) x y).resolve_left fun heq =>
-      hnr ((mem_deletedCompVerts ends).1 (heq.symm ▸ self_mem_deletedCompVerts ends (insert e D) y))
-  have hunion : K = K₁ ∪ K₂ := bridge_split_union ends he hxy heD
-  have heK₁ : e ∈ Multigraph.edgeCut ends K₁ :=
-    (Multigraph.mem_edgeCut_of_ends_eq he).2
-      ⟨fun _ hy => hnr ((mem_deletedCompVerts ends).1 hy),
-        fun _ => self_mem_deletedCompVerts ends (insert e D) x⟩
-  obtain ⟨b, hb⟩ := exists_update_parityOn_eq heK₁ σ (parityOn K₁ χ)
-  let τ := update σ e b
-  have hτD : ∀ e' ∈ D, τ e' = σ e' := fun e' he' =>
-    update_of_ne (fun (h' : e' = e) => heD (h' ▸ he')) b σ
-  have hK₂eq : parityOn K₂ χ = parityOn (Multigraph.edgeCut ends K₂) τ := by
-    have hKsym : K = symmDiff K₁ K₂ := hunion.trans (union_eq_symmDiff_of_disjoint hdisj)
-    have hKpar : parityOn K χ = parityOn (Multigraph.edgeCut ends K) τ := by
-      rw [h.2 x hKsmall]
-      exact parityOn_congr fun e' he' =>
-        (hτD e' (edgeCut_deletedCompVerts_subset ends D x he')).symm
-    rw [hKsym, parityOn_symmDiff, Multigraph.edgeCut_symmDiff, parityOn_symmDiff, hb] at hKpar
-    cases h1 : parityOn K₁ χ <;> cases h2 : parityOn K₂ χ <;>
-      cases h3 : parityOn (Multigraph.edgeCut ends K₂) τ <;> simp_all
-  refine ⟨τ, hτD, (card_insert_le e D).trans (by omega), fun v hv => ?_⟩
-  by_cases hvK : v ∈ K
-  · rcases mem_union.1 (hunion ▸ hvK) with hv₁ | hv₂
-    · rw [deletedCompVerts_eq_of_mem ends hv₁]
-      exact hb.symm
-    · rw [deletedCompVerts_eq_of_mem ends hv₂]
-      exact hK₂eq
-  · rw [deletedCompVerts_insert_of_not_mem ends he hvK] at hv ⊢
-    rw [h.2 v hv]
-    exact parityOn_congr fun e' he' => (hτD e' (edgeCut_deletedCompVerts_subset ends D v he')).symm
-
-private theorem smallCompParity_extend_bridge_giant_side {χ : V → Bool} {k : ℕ} {σ : E → Bool}
-    {D : Finset E} {e : E} {x y : V} {Kbig Ksmall : Finset V}
-    (h : smallCompParity ends χ k σ D) (hlt : #D < k) (he : ends e = s(x, y)) (heD : e ∉ D)
-    (hunion : deletedCompVerts ends D x = Kbig ∪ Ksmall)
-    (hKbig : Fintype.card V < 2 * #Kbig) (heKsmall : e ∈ Multigraph.edgeCut ends Ksmall)
-    (hcomp_big : ∀ v ∈ Kbig, deletedCompVerts ends (insert e D) v = Kbig)
-    (hcomp_small : ∀ v ∈ Ksmall, deletedCompVerts ends (insert e D) v = Ksmall) :
-    ∃ τ : E → Bool, (∀ e' ∈ D, τ e' = σ e') ∧ smallCompParity ends χ k τ (insert e D) := by
-  obtain ⟨b, hb⟩ := exists_update_parityOn_eq heKsmall σ (parityOn Ksmall χ)
-  let τ := update σ e b
-  have hτD : ∀ e' ∈ D, τ e' = σ e' := fun e' he' =>
-    update_of_ne (fun (h' : e' = e) => heD (h' ▸ he')) b σ
-  refine ⟨τ, hτD, (card_insert_le e D).trans (by omega), fun v hv => ?_⟩
-  by_cases hvK : v ∈ deletedCompVerts ends D x
-  · rcases mem_union.1 (hunion ▸ hvK) with hvB | hvS
-    · rw [hcomp_big v hvB] at hv
-      omega
-    · rw [hcomp_small v hvS]
-      exact hb.symm
-  · rw [deletedCompVerts_insert_of_not_mem ends he hvK] at hv ⊢
-    rw [h.2 v hv]
-    exact parityOn_congr fun e' he' => (hτD e' (edgeCut_deletedCompVerts_subset ends D v he')).symm
-
-private theorem smallCompParity_extend_bridge_giant {χ : V → Bool} {k : ℕ} {σ : E → Bool}
-    {D : Finset E} {e : E} {x y : V} (hV : 2 ≤ Fintype.card V)
-    (hk : k < Multigraph.minBalancedCut ends) (h : smallCompParity ends χ k σ D)
-    (hlt : #D < k) (he : ends e = s(x, y)) (hxy : x ≠ y) (heD : e ∉ D)
-    (hnr : ¬ (deleteEdges ends (insert e D)).Reachable x y)
-    (hKbig : Fintype.card V < 2 * #(deletedCompVerts ends D x)) :
-    ∃ τ : E → Bool, (∀ e' ∈ D, τ e' = σ e') ∧ smallCompParity ends χ k τ (insert e D) := by
-  set K := deletedCompVerts ends D x
-  set K₁ := deletedCompVerts ends (insert e D) x
-  set K₂ := deletedCompVerts ends (insert e D) y
-  have hunion : K = K₁ ∪ K₂ := bridge_split_union ends he hxy heD
-  have hcardIns : #(insert e D) < Multigraph.minBalancedCut ends :=
-    lt_of_le_of_lt ((card_insert_le e D).trans (by omega)) hk
-  obtain ⟨v₀, hv₀⟩ := exists_giant_deletedCompVerts ends hV hcardIns
-  have hbig_in_K : v₀ ∈ K := by
-    by_contra hnot
-    have hdisjK : Disjoint (deletedCompVerts ends D v₀) K :=
-      (deletedCompVerts_eq_or_disjoint ends D v₀ x).resolve_left fun heq =>
-        hnot (show v₀ ∈ deletedCompVerts ends D x from
-          heq ▸ self_mem_deletedCompVerts ends D v₀)
-    have hsub := card_le_card (deletedCompVerts_mono ends (subset_insert e D) v₀)
-    have hsum := card_union_of_disjoint hdisjK
-    have hle : #(deletedCompVerts ends D v₀ ∪ K) ≤ Fintype.card V := card_le_univ _
-    omega
-  have heK₁ : e ∈ Multigraph.edgeCut ends K₁ :=
-    (Multigraph.mem_edgeCut_of_ends_eq he).2
-      ⟨fun _ hy => hnr ((mem_deletedCompVerts ends).1 hy),
-        fun _ => self_mem_deletedCompVerts ends (insert e D) x⟩
-  have heK₂ : e ∈ Multigraph.edgeCut ends K₂ :=
-    (Multigraph.mem_edgeCut_of_ends_eq he).2
-      ⟨fun hx => absurd ((mem_deletedCompVerts ends).1 hx) (fun hr => hnr hr.symm),
-        fun _ => absurd (self_mem_deletedCompVerts ends (insert e D) y) (by tauto)⟩
-  rcases mem_union.1 (hunion ▸ hbig_in_K) with hv₀₁ | hv₀₂
-  · have hK₁big : Fintype.card V < 2 * #K₁ := by
-      have hEq : deletedCompVerts ends (insert e D) v₀ = K₁ := deletedCompVerts_eq_of_mem ends hv₀₁
-      rw [hEq] at hv₀
-      omega
-    exact smallCompParity_extend_bridge_giant_side ends h hlt he heD hunion hK₁big heK₂
-      (fun _ => deletedCompVerts_eq_of_mem ends) (fun _ => deletedCompVerts_eq_of_mem ends)
-  · have hK₂big : Fintype.card V < 2 * #K₂ := by
-      have hEq : deletedCompVerts ends (insert e D) v₀ = K₂ := deletedCompVerts_eq_of_mem ends hv₀₂
-      rw [hEq] at hv₀
-      omega
-    exact smallCompParity_extend_bridge_giant_side ends h hlt he heD (hunion.trans (union_comm _ _))
-      hK₂big heK₁
-      (fun _ => deletedCompVerts_eq_of_mem ends) (fun _ => deletedCompVerts_eq_of_mem ends)
 
 private theorem smallCompParity_extend {χ : V → Bool} {k : ℕ} {σ : E → Bool} {D : Finset E}
     (hV : 2 ≤ Fintype.card V) (hk : k < Multigraph.minBalancedCut ends)
@@ -660,16 +255,63 @@ private theorem smallCompParity_extend {χ : V → Bool} {k : ℕ} {σ : E → B
     ∃ τ : E → Bool, (∀ e' ∈ D, τ e' = σ e') ∧ smallCompParity ends χ k τ (insert e D) := by
   by_cases heD : e ∈ D
   · exact ⟨σ, fun _ _ => rfl, by rwa [insert_eq_of_mem heD]⟩
-  · have hrep : ∃ x y, ends e = s(x, y) := Sym2.ind (fun x y => ⟨x, y, rfl⟩) (ends e)
-    rcases hrep with ⟨x, y, he⟩
-    by_cases hreach : (deleteEdges ends (insert e D)).Reachable x y
-    · refine ⟨σ, fun _ _ => rfl, (card_insert_le e D).trans (by omega), fun v hv => ?_⟩
-      rw [deletedCompVerts_insert_of_reachable ends he hreach v] at hv ⊢
-      exact h.2 v hv
-    · have hxy : x ≠ y := fun hEq => hreach (hEq ▸ .rfl)
-      by_cases hK : 2 * #(deletedCompVerts ends D x) ≤ Fintype.card V
-      · exact smallCompParity_extend_bridge_small ends h hlt he hxy heD hreach hK
-      · exact smallCompParity_extend_bridge_giant ends hV hk h hlt he hxy heD hreach (not_le.1 hK)
+  obtain ⟨x, y, he⟩ : ∃ x y, ends e = s(x, y) := Sym2.ind (fun x y => ⟨x, y, rfl⟩) (ends e)
+  by_cases hreach : (Multigraph.graphWithout ends (insert e D)).Reachable x y
+  · refine ⟨σ, fun _ _ => rfl, (card_insert_le e D).trans (by omega), fun v hv => ?_⟩
+    rw [Multigraph.compOf_insert_of_reachable he hreach v] at hv ⊢
+    exact h.2 v hv
+  obtain ⟨hunion_xy, _⟩ := Multigraph.compOf_insert_union_of_not_reachable he heD hreach
+  have hpick : ∃ a b : V, ends e = s(a, b) ∧
+      ¬ (Multigraph.graphWithout ends (insert e D)).Reachable a b ∧
+      (2 * #(Multigraph.compOf ends D a) ≤ Fintype.card V ∨
+        Fintype.card V < 2 * #(Multigraph.compOf ends (insert e D) b)) := by
+    by_cases hK : 2 * #(Multigraph.compOf ends D x) ≤ Fintype.card V
+    · exact ⟨x, y, he, hreach, Or.inl hK⟩
+    · obtain ⟨v₀, hv₀⟩ := Multigraph.exists_giant_compOf ends hV
+        (lt_of_le_of_lt ((card_insert_le e D).trans (by omega)) hk)
+      have hv₀K : v₀ ∈ Multigraph.compOf ends D x := by_contra fun hnot => by
+        have hdisjK := (Multigraph.compOf_eq_or_disjoint ends D v₀ x).resolve_left fun heq =>
+          hnot (heq ▸ Multigraph.self_mem_compOf ends D v₀)
+        have hsub := card_le_card (Multigraph.compOf_subset_of_subset (ends := ends)
+          (subset_insert e D) v₀)
+        have hsum : #(Multigraph.compOf ends D v₀) + #(Multigraph.compOf ends D x) ≤
+            Fintype.card V := (card_union_of_disjoint hdisjK).symm.trans_le (card_le_univ _)
+        omega
+      rcases mem_union.1 (hunion_xy.symm ▸ hv₀K) with hv₀₁ | hv₀₂
+      · rw [Multigraph.compOf_eq_of_mem hv₀₁] at hv₀
+        exact ⟨y, x, he.trans Sym2.eq_swap, fun hr => hreach hr.symm, Or.inr (by omega)⟩
+      · rw [Multigraph.compOf_eq_of_mem hv₀₂] at hv₀
+        exact ⟨x, y, he, hreach, Or.inr (by omega)⟩
+  obtain ⟨a, b, hab, hnr, hside⟩ := hpick
+  obtain ⟨hunion, hdisj⟩ := Multigraph.compOf_insert_union_of_not_reachable hab heD hnr
+  set Ka := Multigraph.compOf ends (insert e D) a
+  set Kb := Multigraph.compOf ends (insert e D) b
+  have heKa : e ∈ Multigraph.edgeCut ends Ka := (Multigraph.mem_edgeCut_of_ends_eq hab).2
+    ⟨fun _ hb => hnr (Multigraph.mem_compOf.1 hb),
+      fun _ => Multigraph.self_mem_compOf ends (insert e D) a⟩
+  obtain ⟨bval, hbval⟩ := exists_update_parityOn_eq heKa σ (parityOn Ka χ)
+  let τ := update σ e bval
+  have hτD : ∀ e' ∈ D, τ e' = σ e' := fun e' he' =>
+    update_of_ne (fun (h' : e' = e) => heD (h' ▸ he')) bval σ
+  have hτ_cut (u : V) : parityOn (Multigraph.edgeCut ends (Multigraph.compOf ends D u)) τ =
+      parityOn (Multigraph.edgeCut ends (Multigraph.compOf ends D u)) σ :=
+    parityOn_congr fun e' he' => hτD e' (Multigraph.edgeCut_compOf_subset ends D u he')
+  refine ⟨τ, hτD, (card_insert_le e D).trans (by omega), fun v hv => ?_⟩
+  by_cases hvK : v ∈ Multigraph.compOf ends D a
+  · rcases mem_union.1 (hunion.symm ▸ hvK) with hva | hvb
+    · rw [Multigraph.compOf_eq_of_mem hva]
+      exact hbval.symm
+    · rw [Multigraph.compOf_eq_of_mem hvb] at hv ⊢
+      rcases hside with hKsmall | hKbbig
+      · have hKpar := (h.2 a hKsmall).trans (hτ_cut a).symm
+        rw [← hunion, ← hdisj.symmDiff_eq_sup, parityOn_symmDiff,
+          Multigraph.edgeCut_symmDiff, parityOn_symmDiff, hbval] at hKpar
+        cases h1 : parityOn Ka χ <;> cases h2 : parityOn Kb χ <;>
+          cases h3 : parityOn (Multigraph.edgeCut ends Kb) τ <;> simp_all
+      · change 2 * #Kb ≤ Fintype.card V at hv
+        omega
+  · rw [Multigraph.compOf_insert_eq_of_not_mem_compOf hab hvK] at hv ⊢
+    exact (h.2 v hv).trans (hτ_cut v).symm
 
 private theorem smallCompParity_not_falsifies {χ : V → Bool} {k : ℕ} {σ : E → Bool}
     {D : Finset E} (hV : 2 ≤ Fintype.card V) (h : smallCompParity ends χ k σ D)
@@ -686,9 +328,9 @@ private theorem smallCompParity_not_falsifies {χ : V → Bool} {k : ℕ} {σ : 
   have hagree : ∀ e ∈ Multigraph.incidence ends v, σ e = y e := fun e he => by
     have hne := (hfal (e, !y e) (Clause.mem_exclude.2 ⟨he, rfl⟩)).2
     cases hσe : σ e <;> cases hye : y e <;> simp_all
-  have hcomp : deletedCompVerts ends D v = {v} := by
+  have hcomp : Multigraph.compOf ends D v = {v} := by
     ext u
-    rw [mem_deletedCompVerts, mem_singleton]
+    rw [Multigraph.mem_compOf, mem_singleton]
     refine ⟨fun ⟨p⟩ => ?_, fun h => h ▸ .rfl⟩
     cases p with
     | nil => rfl
@@ -709,13 +351,9 @@ def duplicatorStrategyOfLtMinBalancedCut {χ : V → Bool} {k : ℕ}
     CNF.DuplicatorStrategy (CNF.tseitinFormula ends χ) k where
   Mem := smallCompParity ends χ k
   nonempty := ⟨fun _ => false, ∅, Nat.zero_le k, fun v hv => by
-    have hall : deletedCompVerts ends ∅ v = univ := by
+    have hall : Multigraph.compOf ends ∅ v = univ := by
       ext u
-      rw [mem_deletedCompVerts]
-      have hEq : deleteEdges ends ∅ = Multigraph.toSimpleGraph ends := by
-        ext a b
-        simp [deleteEdges, Multigraph.toSimpleGraph_adj]
-      rw [hEq]
+      rw [Multigraph.mem_compOf, Multigraph.graphWithout_empty]
       exact ⟨fun _ => mem_univ u, fun _ => hconn v u⟩
     rw [hall, card_univ] at hv
     omega⟩
@@ -740,13 +378,13 @@ theorem not_isSemanticRefutation_of_three_mul_lt_minBalancedCut {χ : V → Bool
     hinit hD hcomp
 
 /-- **Edge-expansion to semantic decision-tree refutation width lower bound:**
-if a finite multigraph `ends : E → Sym2 V` with `2 ≤ |V|` has edge expansion at least `h₀ > 0`
+if a finite multigraph `ends : E → Sym2 V` with `2 ≤ |V|` has edge expansion at least `h₀`
 (i.e. `h₀ * #S ≤ #(Multigraph.edgeCut ends S)` for every `S` with `1 ≤ #S` and `2 * #S ≤ |V|`),
 then for every `w` satisfying `3 * w < h₀ * |V| / 3`, `CNF.tseitinFormula ends χ` admits a
 `3 * w`-pebble Atserias–Dalmau `DuplicatorStrategy` and has no depth-`w` semantic decision-tree
 refutation of any size. -/
 theorem not_isSemanticRefutation_of_edgeExpansion {χ : V → Bool} {h₀ : ℝ} {w : ℕ}
-    (hV : 2 ≤ Fintype.card V) (hh₀ : 0 < h₀)
+    (hV : 2 ≤ Fintype.card V)
     (hexp : ∀ S : Finset V, 1 ≤ #S → 2 * #S ≤ Fintype.card V →
       h₀ * (#S : ℝ) ≤ #(Multigraph.edgeCut ends S))
     (hw : (3 * w : ℝ) < h₀ * (Fintype.card V : ℝ) / 3) :
@@ -756,6 +394,12 @@ theorem not_isSemanticRefutation_of_edgeExpansion {χ : V → Bool} {h₀ : ℝ}
         IsSemanticRefutation init D →
         (∀ v : Fin s, ∃ t : DecisionTree E Bool, t.depth ≤ w ∧
           ∀ z : E → Bool, z ∈ D v ↔ t.eval z = true) → False := by
+  have hh₀ : 0 < h₀ := by
+    have hVpos : (0 : ℝ) < Fintype.card V := by cast_linarith
+    have hmul : 0 < h₀ * (Fintype.card V : ℝ) := by
+      have hw0 : (0 : ℝ) ≤ (3 * w : ℝ) := by positivity
+      linarith
+    exact pos_of_mul_pos_left hmul hVpos.le
   have hconn : (Multigraph.toSimpleGraph ends).Connected := by
     rw [Multigraph.connected_toSimpleGraph_iff]
     refine ⟨Fintype.card_pos_iff.1 (by omega), fun S hSne hSuniv => ?_⟩
@@ -793,13 +437,16 @@ theorem not_isSemanticRefutation_of_edgeExpansion {χ : V → Bool} {h₀ : ℝ}
       not_isSemanticRefutation_of_three_mul_lt_minBalancedCut ends hconn hV hw_nat hinit hD hcomp⟩
 
 /-- **Unconditional expander Tseitin semantic decision-tree refutation lower bound family:**
-for every `n ≥ 2` and `w : ℕ` with `54000 * w < n`, there exists an unsatisfiable bounded-width
-Tseitin CNF on `m ≤ 120 * n` variables (clauses of length `≤ 120`, count `≤ 2 ^ 120 * n`)
-admitting a `3 * w`-pebble Atserias–Dalmau `DuplicatorStrategy` and having no depth-`w`
+for every `n ≥ 2` and `w : ℕ` with `54000 * w < n`, there exist a connected multigraph
+`ends : Fin m → Sym2 (Fin n)` (`m ≤ 120 * n`) and charge `χ : Fin n → Bool` whose Tseitin formula
+`φ = CNF.tseitinFormula ends χ` is unsatisfiable, has at most `2 ^ 120 * n` clauses of length at
+most `120`, admits a `3 * w`-pebble Atserias–Dalmau `DuplicatorStrategy`, and has no depth-`w`
 `IsSemanticRefutation` of any size. -/
 theorem exists_expander_duplicatorStrategy_and_not_isSemanticRefutation (n w : ℕ)
     (hn : 2 ≤ n) (hw : 54000 * w < n) :
-    ∃ m ≤ 120 * n, ∃ φ : CNF (Fin m),
+    ∃ m ≤ 120 * n, ∃ (ends : Fin m → Sym2 (Fin n)) (χ : Fin n → Bool),
+      let φ := CNF.tseitinFormula ends χ
+      (Multigraph.toSimpleGraph ends).Connected ∧
       φ.length ≤ 2 ^ 120 * n ∧ (∀ c ∈ φ, c.length ≤ 120) ∧ ¬ φ.Satisfiable ∧
       Nonempty (CNF.DuplicatorStrategy φ (3 * w)) ∧
       ∀ (s : ℕ) (init : Set (Set (Fin m → Bool))) (D : Fin s → Set (Fin m → Bool)),
@@ -811,7 +458,7 @@ theorem exists_expander_duplicatorStrategy_and_not_isSemanticRefutation (n w : �
     exists_expander_tseitinFormula n hn
   have hw_lt : 3 * w < Multigraph.minBalancedCut ends := by cast_linarith
   have hV : 2 ≤ Fintype.card (Fin n) := by simpa using hn
-  exact ⟨m, hm, CNF.tseitinFormula ends χ, hlen, hclen, hunsat,
+  exact ⟨m, hm, ends, χ, hconn, hlen, hclen, hunsat,
     ⟨duplicatorStrategyOfLtMinBalancedCut ends hconn hV hw_lt⟩,
     fun _ _ _ hinit hD hcomp =>
       not_isSemanticRefutation_of_three_mul_lt_minBalancedCut ends hconn hV hw_lt hinit hD hcomp⟩
