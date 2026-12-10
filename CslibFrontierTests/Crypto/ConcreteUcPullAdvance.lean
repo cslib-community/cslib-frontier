@@ -97,8 +97,8 @@ end CostBoundedAdvance
 
 section WaitSupportBudget
 
--- `mem_support_advance_wait_isCostBounded` for coin-free `ProbOracleComp.IsQueryBounded`, verifying
--- both `1 ≤ 2` and tight residual budget `2 - 1 = 1` on the witnessed continuation.
+-- `mem_support_advance_wait_isCostBounded` for coin-free `ProbOracleComp.IsQueryBounded`,
+-- verifying the tight residual budget `2 - 1 = 1` on the witnessed continuation.
 example :
     let cont : Bool → ProbOracleComp (fun _ : Bool => Bool) Bool := fun r =>
       if r then ProbOracleComp.query (spec := fun _ : Bool => Bool) false else pure false
