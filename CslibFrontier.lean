@@ -9038,6 +9038,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.OneWayInversion
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
+public import CslibFrontier.Foundations.BooleanAnalysis.TwoHalfspacesThresholdDegree
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava
